@@ -42,10 +42,13 @@ a query bound.
 
 ## Main definitions
 
+* `Cslib.Crypto.rsaHalfGame`: the RSA half-predicate prediction experiment.
 * `Cslib.Crypto.halfToLSBPredictor`: a half predictor precomposed with halving, as a
   least-significant-bit predictor.
 
 ## Main results
+
+* `Cslib.Crypto.rsaHalfGame_eq`: `rsaHalfGame` expanded over `gen n` and uniform `Fin desc.modulus`.
 
 * `Cslib.Crypto.lsbRecover_map_decide_lt_two_mul`: part (a), for odd `N ≤ 2 ^ m`, the half
   predicate at `2 ^ 0, …, 2 ^ (m - 1)` determines `x < N` through `lsbRecover`.
@@ -112,6 +115,28 @@ private theorem decide_lt_two_mul_mul_half_mod {N z : ℕ} (hN : Odd N) (hz : z 
   rw [ht, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod,
     show 2 * (z * (t + 1)) = z + (2 * t + 1) * z by ring, Nat.add_mul_mod_self_left,
     Nat.mod_eq_of_lt hz]
+
+/-! ### The half-predicate game and halving reduction -/
+
+/-- The RSA half-predicate prediction experiment ([BonehShoup2023], Exercise 12.21, pp. 519–520):
+sample `desc ← gen n` and uniform `x : Fin desc.modulus`, feed `(pk, x ^ e % N)` to `predictor`,
+and accept when it returns `decide (N < 2 * x)`. -/
+@[expose] noncomputable def rsaHalfGame (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
+    Game := do
+  let desc ← gen n
+  ProbComp.eval (predictionExperiment (ProbComp.uniform (Fin desc.modulus)) desc.publicKey.eval
+    (fun x => decide (desc.modulus < 2 * x)) (predictor n desc.publicKey))
+
+/-- `rsaHalfGame` written out as a bind over `gen n` and uniform `x : Fin desc.modulus`. -/
+theorem rsaHalfGame_eq (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
+    rsaHalfGame gen predictor n = (do
+      let desc ← gen n
+      let x ← PMF.uniformOfFintype (Fin desc.modulus)
+      let guess ← ProbComp.eval (predictor n desc.publicKey (desc.publicKey.eval x))
+      return guess == decide (desc.modulus < 2 * x)) := by
+  simp only [rsaHalfGame, predictionExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
+  rfl
 
 /-- A half predictor as a least-significant-bit predictor: on `y`, ask the half predictor `H`
 about `y * ((N + 1) / 2) ^ e % N`, which is the RSA image of half the preimage of `y` modulo

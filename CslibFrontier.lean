@@ -3106,6 +3106,7 @@ public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Evaln
 public import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 public import CslibFrontier.Computability.Probabilistic.Selection
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
+public import CslibFrontier.Crypto.Computational.RSATrapdoor.Concrete
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorBounds
 public import CslibFrontier.Foundations.Combinatorics.Design.OrthogonalSignDesign
 public import CslibFrontier.MachineLearning.StatisticalQuery.Dimension
@@ -3490,6 +3491,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationSy
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
+public import CslibFrontier.Crypto.Computational.Factoring.Concrete
 public import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Probability.StatisticalDistance.CommitmentAmplification
@@ -9034,7 +9036,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.EncodingSize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
 public import CslibFrontier.Algorithms.PlantedClique.Correctness
 public import CslibFrontier.Crypto.Computational.Kilian.Micali
-public import CslibFrontier.Crypto.Computational.RSASignature.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyLifting

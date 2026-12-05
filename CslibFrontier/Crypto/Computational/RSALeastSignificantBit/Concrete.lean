@@ -9,48 +9,43 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSAHalfPredicate
 public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
-public import CslibFrontier.Crypto.Computational.RSASignature.Concrete
+public import CslibFrontier.Crypto.Computational.RSATrapdoor.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Concrete `(t, ε)` security of RSA least-significant-bit and half-predicate prediction
 
 This module lifts the certified doubling reductions `Cslib.Crypto.lsbInverter`
-(`CslibFrontier.Crypto.Computational.RSALeastSignificantBit`) and
-`Cslib.Crypto.halfToLSBPredictor` (`CslibFrontier.Crypto.Computational.RSAHalfPredicate`) into
-quantitative concrete `Game.SuccWithin` security bounds.
+(`CslibFrontier/Crypto/Computational/RSALeastSignificantBit.lean`) and
+`Cslib.Crypto.halfToLSBPredictor` (`CslibFrontier/Crypto/Computational/RSAHalfPredicate.lean`) into
+quantitative average-case bounds for `Cslib.Crypto.rsaLSBGame` and `Cslib.Crypto.rsaHalfGame`.
 
-Unlike the noiseless impossibility theorems in the base modules (which rule out predictors that
-are exact on every residue `z : Fin N`), we prove a quantitative average-case union bound over the
-`N.size` doubling queries:
-
-* Because multiplication by `2 ^ k` is a bijection on `Fin N` for every odd `N`, each doubling
-  query `2 ^ ((k + 1) * e) * y % N` (for `lsbInverter`) and `2 ^ (k * e) * y % N` (for
-  `lsbInverter (halfToLSBPredictor H)`, via `lsbInverter_halfToLSBPredictor`) has the same uniform
-  marginal distribution as `rsaLSBGame` and `rsaHalfGame`.
-* A subtraction-free union bound across the `N.size` queries yields
-  `1 ≤ succProbability (rsaInversionGame gen (lsbInverter P) n) + maxBits * (1 - succProbability
-  (rsaLSBGame gen P n))` (and the exact analogue for `halfInverter H` and `rsaHalfGame gen H n`)
-  whenever every `desc ∈ (gen n).support` is odd with `desc.modulus.size ≤ maxBits`.
-* Rearranging gives explicit concrete `Game.SuccWithin` bounds strictly below `1`:
-  `succProbability (rsaLSBGame gen P n) ≤ 1 - (1 - ε_rsa) / maxBits` and
-  `succProbability (rsaHalfGame gen H n) ≤ 1 - (1 - ε_rsa) / maxBits` (so an average-case
-  predictor cannot err with probability smaller than `(1 - ε_rsa) / maxBits`).
+Resource model and source conventions:
+* **Original full-residue bound vs. Katz–Lindell Theorem 12.31 and Boneh–Shoup Exercise 12.21:**
+  Katz–Lindell Theorem 12.31 (Section 12.5.3, pp. 443–445) bounds unit-LSB prediction by `1/2 +`
+  negligible error, and Boneh–Shoup Exercise 12.21 (pp. 519–520) addresses exact always-correct
+  half-predicate prediction. Here we prove a quantitative union bound over `N.size ≤ maxBits`
+  doubling queries on full residues `Fin N`:
+  `1 ≤ succProbability (rsaInversionGame gen A n) + maxBits * (1 - succProbability predGame)`,
+  yielding `succProbability predGame ≤ 1 - (1 - ε_rsa) / maxBits` in the high-accuracy regime
+  (`ε_rsa < 1`).
+* **No asymptotic recovery from halting steps alone (`#5285`):** `WithinRSAPredictorTimeUpTo`
+  (`Game.WithinTimeOnUpTo`) bounds transitions of a finite-control machine without bounding its
+  installed control-table size. The concrete transfers below are therefore conditional steps
+  (`…_of_reduction_le`), while uniform strict-PPT impossibility remains
+  `RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor` and
+  `RSAOneWay.not_frequently_alwaysCorrect_halfPredictor`.
 
 ## Main definitions
 
-* `Cslib.Crypto.RSABitConcrete.WithinRSAPredictorTime`,
-  `Cslib.Crypto.RSABitConcrete.WithinRSAPredictorTimeUpTo`: concrete halting-step predicates on
-  `RSAPredictor`.
-* `Cslib.Crypto.RSABitConcrete.rsaHalfGame`: the RSA half-predicate prediction game.
-* `Cslib.Crypto.RSABitConcrete.halfInverter`: the composed half-predicate inverter
+* `Cslib.Crypto.RSABitConcrete.WithinRSAPredictorTimeUpTo`: scalar halting-step predicate on
+  `RSAPredictor` up to encoded input bit length `maxLen n`.
+* `Cslib.Crypto.RSABitConcrete.halfInverter`: composed half-predicate inverter
   `lsbInverter (halfToLSBPredictor H)`.
 
 ## Main results
@@ -63,27 +58,14 @@ are exact on every residue `z : Fin N`), we prove a quantitative average-case un
 * `Cslib.Crypto.RSABitConcrete.one_le_succProbability_halfInverter_add_mul_halfError`,
   `Cslib.Crypto.RSABitConcrete.succProbability_rsaHalfGame_le_of_halfInverter`: quantitative
   average-case union bound for `halfInverter`.
-* `Cslib.Crypto.RSABitConcrete.exists_withinRSATime_lsbInverter`,
-  `Cslib.Crypto.RSABitConcrete.exists_withinRSATimeUpTo_lsbInverter`,
-  `Cslib.Crypto.RSABitConcrete.exists_withinRSATime_halfInverter`,
-  `Cslib.Crypto.RSABitConcrete.exists_withinRSATimeUpTo_halfInverter`: monotone polynomial halting
-  step schedules.
-* `Cslib.Crypto.RSABitConcrete.succWithin_rsaLSBGame_of_rsa`,
-  `Cslib.Crypto.RSABitConcrete.succWithin_rsaHalfGame_of_rsa`,
-  `Cslib.Crypto.RSABitConcrete.succProbability_rsaLSBGame_le_of_rsaWithinTimeUpTo`,
-  `Cslib.Crypto.RSABitConcrete.succProbability_rsaHalfGame_le_of_rsaWithinTimeUpTo`: concrete
-  `(t, ε)` `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction.
-* `Cslib.Crypto.RSABitConcrete.not_alwaysCorrect_lsbPredictor_of_rsaWithinTimeUpTo`,
-  `Cslib.Crypto.RSABitConcrete.not_alwaysCorrect_halfPredictor_of_rsaWithinTimeUpTo`: concrete
-  finite impossibility of always-correct PPT predictors whenever `ε_rsa < 1`.
-* `Cslib.Crypto.RSABitConcrete.not_frequently_alwaysCorrect_lsbPredictor_of_withinRSATime`,
-  `Cslib.Crypto.RSABitConcrete.not_frequently_alwaysCorrect_halfPredictor_of_withinRSATime`:
-  asymptotic recovery.
+* `Cslib.Crypto.RSABitConcrete.succWithin_rsaLSBGame_of_rsa_of_reduction_le`,
+  `Cslib.Crypto.RSABitConcrete.succWithin_rsaHalfGame_of_rsa_of_reduction_le`: conditional
+  concrete `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 12.5.3, pp. 443–445.
+  Section 12.5.3, Theorem 12.31, pp. 443–445.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Exercise 12.21, pp. 519–520.
 -/
@@ -95,38 +77,13 @@ namespace Cslib.Crypto.RSABitConcrete
 open Probability Turing.MultiTapeTM Cslib.Crypto.RSAConcrete
 open scoped NNReal ENNReal
 
-/-! ### Resource predicates, half-predicate game, and composed inverter -/
+/-! ### Resource predicate and composed half-predicate inverter -/
 
-/-- Length-schedule halting step predicate on an `RSAPredictor`: one uniform halting fair-coin
-machine reads `encRSAInput` and outputs a bit within `T (encRSAInput x).length` steps. -/
-@[expose] def WithinRSAPredictorTime (_n : ℕ) (T : ℕ → ℕ) (P : RSAPredictor) : Prop :=
-  ComputesInTimeOn encRSAInput encBool (fun x => T (encRSAInput x).length)
+/-- Scalar halting-step predicate on an `RSAPredictor` up to encoded input bit length `maxLen n`.
+Bounds transitions only, without bounding finite-control code size (`#5285`). -/
+abbrev WithinRSAPredictorTimeUpTo (maxLen : ℕ → ℕ) (n t : ℕ) (P : RSAPredictor) : Prop :=
+  Game.WithinTimeOnUpTo encRSAInput encBool maxLen n t
     (fun x => P x.secParam x.publicKey x.challenge)
-
-/-- Scalar halting step predicate on an `RSAPredictor` up to encoded input bit length `maxLen n`
-(non-degenerate, supplied by the caller). -/
-@[expose] def WithinRSAPredictorTimeUpTo (maxLen : ℕ → ℕ) (n t : ℕ) (P : RSAPredictor) : Prop :=
-  ∃ T : ℕ → ℕ, (∀ m ≤ maxLen n, T m ≤ t) ∧ WithinRSAPredictorTime n T P
-
-/-- The RSA half-predicate prediction experiment ([BonehShoup2023], Exercise 12.21, pp. 519–520):
-sample `desc ← gen n` and uniform `x : Fin desc.modulus`, feed `(pk, x ^ e % N)` to `predictor`,
-and accept when it returns `decide (N < 2 * x)`. -/
-@[expose] noncomputable def rsaHalfGame (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
-    Game := do
-  let desc ← gen n
-  ProbComp.eval (predictionExperiment (ProbComp.uniform (Fin desc.modulus)) desc.publicKey.eval
-    (fun x => decide (desc.modulus < 2 * x)) (predictor n desc.publicKey))
-
-/-- `rsaHalfGame` written out as a bind over `gen n` and uniform `x : Fin desc.modulus`. -/
-theorem rsaHalfGame_eq (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
-    rsaHalfGame gen predictor n = (do
-      let desc ← gen n
-      let x ← PMF.uniformOfFintype (Fin desc.modulus)
-      let guess ← ProbComp.eval (predictor n desc.publicKey (desc.publicKey.eval x))
-      return guess == decide (desc.modulus < 2 * x)) := by
-  simp only [rsaHalfGame, predictionExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure]
-  rfl
 
 /-- The RSA inverter built from a half-predicate predictor `H` via `halfToLSBPredictor` and
 `lsbInverter`. -/
@@ -137,39 +94,32 @@ theorem rsaHalfGame_eq (gen : RSAGen) (predictor : RSAPredictor) (n : ℕ) :
 theorem isPPT_halfInverter {H : RSAPredictor} (hH : H.IsPPT) : (halfInverter H).IsPPT :=
   isPPT_lsbInverter (isPPT_halfToLSBPredictor hH)
 
-/-! ### Odd-modulus doubling bijection and subtraction-free `List.mapM` union bound -/
+/-! ### Odd-modulus doubling permutation and subtraction-free union bound -/
 
-private theorem two_mul_half_modEq_one {N : ℕ} (hN : Odd N) :
-    2 * ((N + 1) / 2) ≡ 1 [MOD N] := by
-  obtain ⟨t, rfl⟩ := hN
-  rw [Nat.ModEq, show (2 * t + 1 + 1) / 2 = t + 1 by omega,
-    show 2 * (t + 1) = 1 + (2 * t + 1) * 1 by omega, Nat.add_mul_mod_self_left]
+private def mulTwoPowFin {N : ℕ} [NeZero N] (k : ℕ) (x : Fin N) : Fin N :=
+  ⟨2 ^ k * x % N, Nat.mod_lt _ (NeZero.pos N)⟩
 
-private def mulTwoPowEquiv {N : ℕ} (hN : Odd N) (k : ℕ) : Fin N ≃ Fin N where
-  toFun x := ⟨2 ^ k * x % N, Nat.mod_lt _ x.pos⟩
-  invFun y := ⟨((N + 1) / 2) ^ k * y % N, Nat.mod_lt _ y.pos⟩
-  left_inv x := by
-    ext
-    have hinv := (two_mul_half_modEq_one hN).pow k
-    have hmul : ((N + 1) / 2) ^ k * (2 ^ k * x % N) ≡ x [MOD N] :=
-      calc ((N + 1) / 2) ^ k * (2 ^ k * x % N)
-          ≡ ((N + 1) / 2) ^ k * (2 ^ k * x) [MOD N] :=
-            Nat.ModEq.mul_left _ (Nat.mod_modEq _ _)
-        _ = (2 * ((N + 1) / 2)) ^ k * x := by rw [mul_pow]; ring
-        _ ≡ 1 ^ k * x [MOD N] := hinv.mul_right x
-        _ = x := by rw [one_pow, one_mul]
-    exact Eq.trans hmul (Nat.mod_eq_of_lt x.isLt)
-  right_inv y := by
-    ext
-    have hinv := (two_mul_half_modEq_one hN).pow k
-    have hmul : 2 ^ k * (((N + 1) / 2) ^ k * y % N) ≡ y [MOD N] :=
-      calc 2 ^ k * (((N + 1) / 2) ^ k * y % N)
-          ≡ 2 ^ k * (((N + 1) / 2) ^ k * y) [MOD N] :=
-            Nat.ModEq.mul_left _ (Nat.mod_modEq _ _)
-        _ = (2 * ((N + 1) / 2)) ^ k * y := by rw [mul_pow]; ring
-        _ ≡ 1 ^ k * y [MOD N] := hinv.mul_right y
-        _ = y := by rw [one_pow, one_mul]
-    exact Eq.trans hmul (Nat.mod_eq_of_lt y.isLt)
+private theorem mulTwoPowFin_eq_zmod {N : ℕ} [NeZero N] (hN : Odd N) (k : ℕ) (x : Fin N) :
+    mulTwoPowFin k x =
+      (ZMod.finEquiv N).symm
+        (((ZMod.unitOfCoprime 2 hN.coprime_two_left ^ k : (ZMod N)ˣ) : ZMod N) *
+          ZMod.finEquiv N x) := by
+  apply Fin.ext
+  rw [ZMod.val_finEquiv_symm, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime,
+    ZMod.finEquiv_eq_natCast, ← Nat.cast_pow, ← Nat.cast_mul, ZMod.val_natCast]
+  rfl
+
+private theorem mulTwoPowFin_bijective {N : ℕ} [NeZero N] (hN : Odd N) (k : ℕ) :
+    Function.Bijective (mulTwoPowFin (N := N) k) := by
+  have heq : mulTwoPowFin (N := N) k =
+      (fun z => (ZMod.finEquiv N).symm z) ∘
+        (fun z => ((ZMod.unitOfCoprime 2 hN.coprime_two_left ^ k : (ZMod N)ˣ) : ZMod N) * z) ∘
+        (fun x => ZMod.finEquiv N x) :=
+    funext (mulTwoPowFin_eq_zmod hN k)
+  rw [heq]
+  exact (ZMod.finEquiv N).symm.bijective.comp
+    ((Units.mulLeft_bijective (ZMod.unitOfCoprime 2 hN.coprime_two_left ^ k)).comp
+      (ZMod.finEquiv N).bijective)
 
 private theorem eval_mapM_cons_apply {α β : Type} (f : α → ProbComp β)
     (a : α) (list : List α) (y : β) (ys : List β) :
@@ -211,14 +161,6 @@ private theorem one_le_eval_mapM_add_sum_false {α : Type}
           add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_right hp1 zero_le)) le_rfl
       _ = p * q + (e + E) := by rw [one_mul]; ring
 
-private theorem sum_map_range_eq_finset_sum (m : ℕ) (h : ℕ → ℝ≥0∞) :
-    ((List.range m).map h).sum = ∑ k ∈ Finset.range m, h k := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
-      Finset.sum_range_succ, ih]
-
 private theorem rsaInversionGame_pure_true_eq (A : RSAInverter) (n : ℕ) (desc : RSADesc) :
     (rsaInversionGame (fun _ => PMF.pure desc) A n) true =
       (desc.modulus : ℝ≥0∞)⁻¹ *
@@ -245,26 +187,23 @@ private theorem predGame_pure_false_eq (pred : (N : ℕ) → Fin N → Bool)
     ← Finset.mul_sum]
   congr 1
   refine Finset.sum_congr rfl fun z _ => ?_
-  rw [Finset.sum_eq_single (!(pred desc.modulus z))
-    (fun b _ hb => by cases b <;> cases h : pred desc.modulus z <;> simp_all) (by simp)]
   cases pred desc.modulus z <;> simp
 
 private theorem one_le_doublingInverter_apply_add_sum
     {pred : (N : ℕ) → Fin N → Bool} {shift : ℕ} {P : RSAPredictor} {n : ℕ}
-    {pk : RSAPublicKey} (hN : Odd pk.N) (x : Fin pk.N)
+    {pk : RSAPublicKey} [NeZero pk.N] (x : Fin pk.N)
     (hrec : lsbRecover pk.N pk.N.size
-      ((List.range pk.N.size).map fun k =>
-        pred pk.N (mulTwoPowEquiv hN (k + shift) x)) = (x : ℕ)) :
+      ((List.range pk.N.size).map fun k => pred pk.N (mulTwoPowFin (k + shift) x)) = (x : ℕ)) :
     (1 : ℝ≥0∞) ≤
       ProbComp.eval (do
         let bits ← (List.range pk.N.size).mapM fun k =>
-          P n pk (pk.eval (mulTwoPowEquiv hN (k + shift) x))
+          P n pk (pk.eval (mulTwoPowFin (k + shift) x))
         return ⟨lsbRecover pk.N pk.N.size bits % pk.N, Nat.mod_lt _ x.pos⟩) x +
       ∑ k ∈ Finset.range pk.N.size,
-        ProbComp.eval (P n pk (pk.eval (mulTwoPowEquiv hN (k + shift) x)))
-          (!(pred pk.N (mulTwoPowEquiv hN (k + shift) x))) := by
-  let f : ℕ → ProbComp Bool := fun k => P n pk (pk.eval (mulTwoPowEquiv hN (k + shift) x))
-  let g : ℕ → Bool := fun k => pred pk.N (mulTwoPowEquiv hN (k + shift) x)
+        ProbComp.eval (P n pk (pk.eval (mulTwoPowFin (k + shift) x)))
+          (!(pred pk.N (mulTwoPowFin (k + shift) x))) := by
+  let f : ℕ → ProbComp Bool := fun k => P n pk (pk.eval (mulTwoPowFin (k + shift) x))
+  let g : ℕ → Bool := fun k => pred pk.N (mulTwoPowFin (k + shift) x)
   have hfin : (⟨lsbRecover pk.N pk.N.size ((List.range pk.N.size).map g) % pk.N,
       Nat.mod_lt _ x.pos⟩ : Fin pk.N) = x :=
     Fin.ext ((congrArg (· % pk.N) hrec).trans (Nat.mod_eq_of_lt x.isLt))
@@ -275,7 +214,7 @@ private theorem one_le_doublingInverter_apply_add_sum
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ ((List.range pk.N.size).map g))
     simp [hfin]
-  rw [← sum_map_range_eq_finset_sum]
+  rw [← List.sum_map_range_eq_sum_range]
   exact (one_le_eval_mapM_add_sum_false f g (List.range pk.N.size)).trans (add_le_add hle le_rfl)
 
 private theorem one_le_doublingInverter_desc_ennreal
@@ -284,13 +223,13 @@ private theorem one_le_doublingInverter_desc_ennreal
     (hform : ∀ x : Fin desc.modulus,
       A n desc.publicKey (desc.publicKey.eval x) = (do
         let bits ← (List.range desc.modulus.size).mapM fun k =>
-          P n desc.publicKey (desc.publicKey.eval (mulTwoPowEquiv hN (k + shift) x))
+          P n desc.publicKey (desc.publicKey.eval (mulTwoPowFin (k + shift) x))
         return ⟨lsbRecover desc.modulus desc.modulus.size bits % desc.modulus,
           Nat.mod_lt _ x.pos⟩))
     (hrec : ∀ x : Fin desc.modulus,
       lsbRecover desc.modulus desc.modulus.size
         ((List.range desc.modulus.size).map fun k =>
-          pred desc.modulus (mulTwoPowEquiv hN (k + shift) x)) = (x : ℕ)) :
+          pred desc.modulus (mulTwoPowFin (k + shift) x)) = (x : ℕ)) :
     (1 : ℝ≥0∞) ≤
       (rsaInversionGame (fun _ => PMF.pure desc) A n) true +
         (desc.modulus.size : ℝ≥0∞) *
@@ -312,31 +251,32 @@ private theorem one_le_doublingInverter_desc_ennreal
             (ProbComp.eval (A n desc.publicKey (desc.publicKey.eval x)) x +
               ∑ k ∈ Finset.range desc.modulus.size,
                 ProbComp.eval (P n desc.publicKey
-                    (desc.publicKey.eval (mulTwoPowEquiv hN (k + shift) x)))
-                  (!(pred desc.modulus (mulTwoPowEquiv hN (k + shift) x)))) := by
+                    (desc.publicKey.eval (mulTwoPowFin (k + shift) x)))
+                  (!(pred desc.modulus (mulTwoPowFin (k + shift) x)))) := by
           refine Finset.sum_le_sum fun x _ => ?_
           rw [hform x]
           exact one_le_doublingInverter_apply_add_sum (pred := pred) (shift := shift)
-            (P := P) (n := n) (pk := desc.publicKey) hN x (hrec x)
+            (P := P) (n := n) (pk := desc.publicKey) x (hrec x)
       _ = (∑ x : Fin desc.modulus,
             ProbComp.eval (A n desc.publicKey (desc.publicKey.eval x)) x) +
           ∑ k ∈ Finset.range desc.modulus.size,
             ∑ x : Fin desc.modulus,
               ProbComp.eval (P n desc.publicKey
-                  (desc.publicKey.eval (mulTwoPowEquiv hN (k + shift) x)))
-                (!(pred desc.modulus (mulTwoPowEquiv hN (k + shift) x))) := by
+                  (desc.publicKey.eval (mulTwoPowFin (k + shift) x)))
+                (!(pred desc.modulus (mulTwoPowFin (k + shift) x))) := by
           rw [Finset.sum_add_distrib, Finset.sum_comm]
       _ = _ := by
           congr 1
           have hshift (k : ℕ) :
               (∑ x : Fin desc.modulus,
                 ProbComp.eval (P n desc.publicKey
-                    (desc.publicKey.eval (mulTwoPowEquiv hN (k + shift) x)))
-                  (!(pred desc.modulus (mulTwoPowEquiv hN (k + shift) x)))) =
+                    (desc.publicKey.eval (mulTwoPowFin (k + shift) x)))
+                  (!(pred desc.modulus (mulTwoPowFin (k + shift) x)))) =
               ∑ z : Fin desc.modulus,
                 ProbComp.eval (P n desc.publicKey (desc.publicKey.eval z))
                   (!(pred desc.modulus z)) :=
-            Fintype.sum_equiv (mulTwoPowEquiv hN (k + shift)) _ _ fun _ => rfl
+            Fintype.sum_bijective (mulTwoPowFin (k + shift))
+              (mulTwoPowFin_bijective hN (k + shift)) _ _ fun _ => rfl
           simp_rw [hshift]
           simp [Finset.sum_const, Finset.card_range]
   calc (1 : ℝ≥0∞) = (desc.modulus : ℝ≥0∞)⁻¹ * (desc.modulus : ℝ≥0∞) :=
@@ -383,20 +323,13 @@ private theorem one_le_succProbability_of_desc_bound
         _ = _ := by rw [mul_add, mul_left_comm]
     · simp only [PMF.mem_support_iff, not_not] at hmem
       simp [hmem]
-  have hfalse_nn : (predGame false).toNNReal = 1 - Game.succProbability predGame := by
-    have hsum : Game.succProbability predGame + (predGame false).toNNReal = 1 := by
-      unfold Game.succProbability
-      rw [← ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-        PMF.apply_true_add_apply_false]
-      simp
-    exact eq_tsub_of_add_eq (add_comm (Game.succProbability predGame) _ ▸ hsum)
   have hnn := ENNReal.toNNReal_mono
     (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
       ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)⟩) henn
   rw [ENNReal.toNNReal_one, ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
       (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)),
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, hfalse_nn] at hnn
-  exact hnn
+    ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast] at hnn
+  simpa only [Game.failProbability_eq] using hnn
 
 private theorem succProbability_le_of_one_le_add_mul {s r : ℝ≥0} {m : ℕ}
     (hs1 : s ≤ 1) (hm : 0 < m) (h1 : (1 : ℝ≥0) ≤ r + (m : ℝ≥0) * (1 - s)) :
@@ -409,6 +342,8 @@ private theorem succProbability_le_of_one_le_add_mul {s r : ℝ≥0} {m : ℕ}
   exact le_tsub_of_add_le_right (by
     calc s + (1 - r) / (m : ℝ≥0) ≤ s + (1 - s) := add_le_add le_rfl hdiv
       _ = 1 := add_tsub_cancel_of_le hs1)
+
+/-! ### Quantitative average-case LSB and half-predicate bounds -/
 
 /-- **Quantitative average-case union bound for `lsbInverter`:** whenever every key in
 `(gen n).support` has an odd modulus of bit length at most `maxBits`, the RSA inversion success
@@ -432,23 +367,25 @@ theorem one_le_succProbability_lsbInverter_add_mul_lsbError
     funext k
     congr 1
     ext
-    simp only [RSAPublicKey.val_eval, mulTwoPowEquiv, Equiv.coe_fn_mk]
+    simp only [RSAPublicKey.val_eval, mulTwoPowFin]
     exact (Nat.mod_mod _ _).trans (two_pow_mul_rsaEval desc.modulus desc.e (k + 1) x)
   · intro x
     exact lsbRecover_eq x.isLt (Nat.lt_size_self desc.modulus).le _
       (binaryValue_testBit_two_pow_mul_mod hN x.isLt desc.modulus.size)
 
-/-- **Quantitative upper bound on `rsaLSBGame` from `lsbInverter`:** whenever `0 < maxBits` and
-every modulus in `(gen n).support` is odd with bit length at most `maxBits`,
+/-- **Quantitative upper bound on `rsaLSBGame` from `lsbInverter`:** whenever every modulus in
+`(gen n).support` is odd with bit length at most `maxBits`,
 `succProbability (rsaLSBGame gen P n) ≤ 1 - (1 - succProbability (rsaInversionGame gen
-(lsbInverter P) n)) / maxBits`. -/
+(lsbInverter P) n)) / maxBits`. Nonemptiness of `(gen n).support` ensures `0 < maxBits`. -/
 theorem succProbability_rsaLSBGame_le_of_lsbInverter
-    (gen : RSAGen) (P : RSAPredictor) {n maxBits : ℕ} (hpos : 0 < maxBits)
+    (gen : RSAGen) (P : RSAPredictor) {n maxBits : ℕ}
     (hodd : ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits) :
     Game.succProbability (rsaLSBGame gen P n) ≤
       1 - (1 - Game.succProbability (rsaInversionGame gen (lsbInverter P) n)) /
-        (maxBits : ℝ≥0) :=
-  succProbability_le_of_one_le_add_mul (Game.succProbability_le_one _) hpos
+        (maxBits : ℝ≥0) := by
+  obtain ⟨desc, hdesc⟩ := (gen n).support_nonempty
+  have hpos : 0 < maxBits := (Nat.size_pos.mpr desc.modulus_pos).trans_le (hodd desc hdesc).2
+  exact succProbability_le_of_one_le_add_mul (Game.succProbability_le_one _) hpos
     (one_le_succProbability_lsbInverter_add_mul_lsbError gen P hodd)
 
 /-- **Quantitative average-case union bound for `halfInverter`:** whenever every key in
@@ -473,202 +410,72 @@ theorem one_le_succProbability_halfInverter_add_mul_halfError
     funext k
     congr 1
     ext
-    simp only [RSAPublicKey.val_eval, mulTwoPowEquiv, Equiv.coe_fn_mk, Nat.add_zero]
+    simp only [RSAPublicKey.val_eval, mulTwoPowFin, Nat.add_zero]
     exact two_pow_mul_rsaEval desc.modulus desc.e k x
   · intro x
-    simpa only [mulTwoPowEquiv, Equiv.coe_fn_mk, Nat.add_zero, mul_comm (2 ^ _)] using
+    simpa only [mulTwoPowFin, Nat.add_zero, mul_comm (2 ^ _)] using
       lsbRecover_map_decide_lt_two_mul hN x.isLt (Nat.lt_size_self desc.modulus).le
 
-/-- **Quantitative upper bound on `rsaHalfGame` from `halfInverter`:** whenever `0 < maxBits` and
-every modulus in `(gen n).support` is odd with bit length at most `maxBits`,
+/-- **Quantitative upper bound on `rsaHalfGame` from `halfInverter`:** whenever every modulus in
+`(gen n).support` is odd with bit length at most `maxBits`,
 `succProbability (rsaHalfGame gen H n) ≤ 1 - (1 - succProbability (rsaInversionGame gen
-(halfInverter H) n)) / maxBits`. -/
+(halfInverter H) n)) / maxBits`. Nonemptiness of `(gen n).support` ensures `0 < maxBits`. -/
 theorem succProbability_rsaHalfGame_le_of_halfInverter
-    (gen : RSAGen) (H : RSAPredictor) {n maxBits : ℕ} (hpos : 0 < maxBits)
+    (gen : RSAGen) (H : RSAPredictor) {n maxBits : ℕ}
     (hodd : ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits) :
     Game.succProbability (rsaHalfGame gen H n) ≤
       1 - (1 - Game.succProbability (rsaInversionGame gen (halfInverter H) n)) /
-        (maxBits : ℝ≥0) :=
-  succProbability_le_of_one_le_add_mul (Game.succProbability_le_one _) hpos
+        (maxBits : ℝ≥0) := by
+  obtain ⟨desc, hdesc⟩ := (gen n).support_nonempty
+  have hpos : 0 < maxBits := (Nat.size_pos.mpr desc.modulus_pos).trans_le (hodd desc hdesc).2
+  exact succProbability_le_of_one_le_add_mul (Game.succProbability_le_one _) hpos
     (one_le_succProbability_halfInverter_add_mul_halfError gen H hodd)
 
-/-! ### Monotone polynomial halting schedules -/
-
-/-- Extract a monotone polynomial halting step schedule for `lsbInverter P`. -/
-theorem exists_withinRSATime_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, WithinRSATime n T_red (lsbInverter P) :=
-  exists_withinRSATime (isPPT_lsbInverter hP)
-
-/-- Extract a monotone polynomial scalar `WithinRSATimeUpTo maxLen` schedule for `lsbInverter P`. -/
-theorem exists_withinRSATimeUpTo_lsbInverter (maxLen : ℕ → ℕ)
-    {P : RSAPredictor} (hP : P.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, WithinRSATimeUpTo maxLen n (T_red (maxLen n)) (lsbInverter P) :=
-  exists_withinRSATimeUpTo maxLen (isPPT_lsbInverter hP)
-
-/-- Extract a monotone polynomial halting step schedule for `halfInverter H`. -/
-theorem exists_withinRSATime_halfInverter {H : RSAPredictor} (hH : H.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, WithinRSATime n T_red (halfInverter H) :=
-  exists_withinRSATime (isPPT_halfInverter hH)
-
-/-- Extract a monotone polynomial scalar `WithinRSATimeUpTo maxLen` schedule for
-`halfInverter H`. -/
-theorem exists_withinRSATimeUpTo_halfInverter (maxLen : ℕ → ℕ)
-    {H : RSAPredictor} (hH : H.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, WithinRSATimeUpTo maxLen n (T_red (maxLen n)) (halfInverter H) :=
-  exists_withinRSATimeUpTo maxLen (isPPT_halfInverter hH)
-
-/-! ### Concrete `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction -/
+/-! ### Conditional `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction -/
 
 private theorem one_sub_div_mono_right {a b m : ℝ≥0} (hab : a ≤ b) :
     1 - (1 - a) / m ≤ 1 - (1 - b) / m :=
   tsub_le_tsub_left (div_le_div_of_nonneg_right (tsub_le_tsub_left hab 1) zero_le) 1
 
-/-- **Concrete `Game.SuccWithin` bound for RSA LSB prediction:** under concrete
-`WithinRSATimeUpTo maxLen` RSA inversion security with bound `ε_rsa` and odd moduli of bit length
-at most `maxBits n > 0`, every predictor `P` within `WithinRSAPredictorTimeUpTo maxLen` whose
-doubling inverter `lsbInverter P` halts within `redTime n t` steps satisfies
-`succProbability (rsaLSBGame gen P n) ≤ 1 - (1 - ε_rsa n (redTime n t)) / maxBits n`. -/
-theorem succWithin_rsaLSBGame_of_rsa
-    (gen : RSAGen) (maxLen maxBits : ℕ → ℕ) {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    (hpos : ∀ n, 0 < maxBits n)
+/-- **Conditional concrete bound for RSA LSB prediction:** under RSA inversion security
+`Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa` and odd moduli of bit length at most
+`maxBits n`, any target predicate `WithinTarget` certifying
+`WithinRSA n (rRSA n r) (lsbInverter P)` bounds `rsaLSBGame` success by
+`1 - (1 - ε_rsa n (rRSA n r)) / maxBits n` (original full-residue high-accuracy bound, distinct from
+unit-LSB `1/2 + negl` in Katz–Lindell Theorem 12.31). -/
+theorem succWithin_rsaLSBGame_of_rsa_of_reduction_le
+    {Res ResRSA : Type*} (gen : RSAGen) (maxBits : ℕ → ℕ)
+    (WithinRSA : ℕ → ResRSA → RSAInverter → Prop)
+    {ε_rsa : ℕ → ResRSA → ℝ≥0}
+    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa)
     (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    (redTime : ℕ → ℕ → ℕ) :
-    Game.SuccWithin (rsaLSBGame gen)
-      (fun n t P => WithinRSAPredictorTimeUpTo maxLen n t P ∧
-        WithinRSATimeUpTo maxLen n (redTime n t) (lsbInverter P))
-      (fun n t => 1 - (1 - ε_rsa n (redTime n t)) / (maxBits n : ℝ≥0)) := by
-  rintro n t P ⟨_, hred⟩
-  exact (succProbability_rsaLSBGame_le_of_lsbInverter gen P (hpos n) (hodd n)).trans
-    (one_sub_div_mono_right (hrsa n (redTime n t) (lsbInverter P) hred))
+    (rRSA : ℕ → Res → ResRSA)
+    (WithinTarget : ℕ → Res → RSAPredictor → Prop)
+    (hred : ∀ n r P, WithinTarget n r P → WithinRSA n (rRSA n r) (lsbInverter P)) :
+    Game.SuccWithin (rsaLSBGame gen) WithinTarget
+      (fun n r => 1 - (1 - ε_rsa n (rRSA n r)) / (maxBits n : ℝ≥0)) :=
+  fun n r P hw =>
+    (succProbability_rsaLSBGame_le_of_lsbInverter gen P (hodd n)).trans
+      (one_sub_div_mono_right (hrsa n (rRSA n r) (lsbInverter P) (hred n r P hw)))
 
-/-- **Concrete `Game.SuccWithin` bound for RSA half-predicate prediction:** under concrete
-`WithinRSATimeUpTo maxLen` RSA inversion security with bound `ε_rsa` and odd moduli of bit length
-at most `maxBits n > 0`, every predictor `H` within `WithinRSAPredictorTimeUpTo maxLen` whose
-doubling inverter `halfInverter H` halts within `redTime n t` steps satisfies
-`succProbability (rsaHalfGame gen H n) ≤ 1 - (1 - ε_rsa n (redTime n t)) / maxBits n`. -/
-theorem succWithin_rsaHalfGame_of_rsa
-    (gen : RSAGen) (maxLen maxBits : ℕ → ℕ) {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    (hpos : ∀ n, 0 < maxBits n)
+/-- **Conditional concrete bound for RSA half-predicate prediction:** under RSA inversion security
+`Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa` and odd moduli of bit length at most
+`maxBits n`, any target predicate `WithinTarget` certifying
+`WithinRSA n (rRSA n r) (halfInverter H)` bounds `rsaHalfGame` success by
+`1 - (1 - ε_rsa n (rRSA n r)) / maxBits n`. -/
+theorem succWithin_rsaHalfGame_of_rsa_of_reduction_le
+    {Res ResRSA : Type*} (gen : RSAGen) (maxBits : ℕ → ℕ)
+    (WithinRSA : ℕ → ResRSA → RSAInverter → Prop)
+    {ε_rsa : ℕ → ResRSA → ℝ≥0}
+    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa)
     (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    (redTime : ℕ → ℕ → ℕ) :
-    Game.SuccWithin (rsaHalfGame gen)
-      (fun n t H => WithinRSAPredictorTimeUpTo maxLen n t H ∧
-        WithinRSATimeUpTo maxLen n (redTime n t) (halfInverter H))
-      (fun n t => 1 - (1 - ε_rsa n (redTime n t)) / (maxBits n : ℝ≥0)) := by
-  rintro n t H ⟨_, hred⟩
-  exact (succProbability_rsaHalfGame_le_of_halfInverter gen H (hpos n) (hodd n)).trans
-    (one_sub_div_mono_right (hrsa n (redTime n t) (halfInverter H) hred))
-
-/-- **Scalar `(t, ε)` RSA LSB prediction bound for any uniform strict PPT predictor:** under
-concrete `WithinRSATimeUpTo maxLen` security, every uniform strict PPT `RSAPredictor` admits a
-monotone polynomial schedule `T_red` bounding its `rsaLSBGame` success probability by
-`1 - (1 - ε_rsa n (T_red (maxLen n))) / maxBits n`. -/
-theorem succProbability_rsaLSBGame_le_of_rsaWithinTimeUpTo
-    (gen : RSAGen) (maxLen maxBits : ℕ → ℕ) {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    (hpos : ∀ n, 0 < maxBits n)
-    (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    {P : RSAPredictor} (hP : P.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, Game.succProbability (rsaLSBGame gen P n) ≤
-        1 - (1 - ε_rsa n (T_red (maxLen n))) / (maxBits n : ℝ≥0) := by
-  obtain ⟨T_red, hmono, hpoly, hwithin⟩ := exists_withinRSATimeUpTo_lsbInverter maxLen hP
-  refine ⟨T_red, hmono, hpoly, fun n => ?_⟩
-  exact (succProbability_rsaLSBGame_le_of_lsbInverter gen P (hpos n) (hodd n)).trans
-    (one_sub_div_mono_right (hrsa n (T_red (maxLen n)) (lsbInverter P) (hwithin n)))
-
-/-- **Scalar `(t, ε)` RSA half-predicate prediction bound for any uniform strict PPT predictor:**
-under concrete `WithinRSATimeUpTo maxLen` security, every uniform strict PPT `RSAPredictor` admits
-a monotone polynomial schedule `T_red` bounding its `rsaHalfGame` success probability by
-`1 - (1 - ε_rsa n (T_red (maxLen n))) / maxBits n`. -/
-theorem succProbability_rsaHalfGame_le_of_rsaWithinTimeUpTo
-    (gen : RSAGen) (maxLen maxBits : ℕ → ℕ) {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    (hpos : ∀ n, 0 < maxBits n)
-    (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    {H : RSAPredictor} (hH : H.IsPPT) :
-    ∃ T_red : ℕ → ℕ, Monotone T_red ∧ PolynomiallyBounded T_red ∧
-      ∀ n, Game.succProbability (rsaHalfGame gen H n) ≤
-        1 - (1 - ε_rsa n (T_red (maxLen n))) / (maxBits n : ℝ≥0) := by
-  obtain ⟨T_red, hmono, hpoly, hwithin⟩ := exists_withinRSATimeUpTo_halfInverter maxLen hH
-  refine ⟨T_red, hmono, hpoly, fun n => ?_⟩
-  exact (succProbability_rsaHalfGame_le_of_halfInverter gen H (hpos n) (hodd n)).trans
-    (one_sub_div_mono_right (hrsa n (T_red (maxLen n)) (halfInverter H) (hwithin n)))
-
-/-! ### Concrete finite noiseless impossibility & asymptotic recovery -/
-
-/-- **Concrete finite impossibility for always-correct RSA LSB predictors:** whenever concrete
-`WithinRSATimeUpTo maxLen` RSA security gives `ε_rsa n t < 1` for every step budget `t`, no
-uniform strict PPT predictor `P` can be always correct on all RSA images modulo odd keys in
-`(gen n).support`. -/
-theorem not_alwaysCorrect_lsbPredictor_of_rsaWithinTimeUpTo
-    {gen : RSAGen} {maxLen : ℕ → ℕ} {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    {n : ℕ} (hε : ∀ t, ε_rsa n t < 1)
-    (hodd : ∀ desc ∈ (gen n).support, Odd desc.modulus)
-    {P : RSAPredictor} (hP : P.IsPPT) :
-    ¬ ∀ desc ∈ (gen n).support, ∀ z : Fin desc.modulus,
-      ProbComp.eval (P n desc.publicKey (desc.publicKey.eval z)) =
-        PMF.pure ((z : ℕ).testBit 0) := by
-  intro hcorr
-  obtain ⟨T_red, _, _, hwithin⟩ := exists_withinRSATimeUpTo_lsbInverter maxLen hP
-  have h1 := succProbability_rsaInversionGame_lsbInverter hodd hcorr
-  have hle := hrsa n (T_red (maxLen n)) (lsbInverter P) (hwithin n)
-  rw [h1] at hle
-  exact not_lt_of_ge hle (hε (T_red (maxLen n)))
-
-/-- **Concrete finite impossibility for always-correct RSA half-predicate predictors:** whenever
-concrete `WithinRSATimeUpTo maxLen` RSA security gives `ε_rsa n t < 1` for every step budget `t`,
-no uniform strict PPT predictor `H` can be always correct on all RSA images modulo odd keys in
-`(gen n).support`. -/
-theorem not_alwaysCorrect_halfPredictor_of_rsaWithinTimeUpTo
-    {gen : RSAGen} {maxLen : ℕ → ℕ} {ε_rsa : ℕ → ℕ → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) (WithinRSATimeUpTo maxLen) ε_rsa)
-    {n : ℕ} (hε : ∀ t, ε_rsa n t < 1)
-    (hodd : ∀ desc ∈ (gen n).support, Odd desc.modulus)
-    {H : RSAPredictor} (hH : H.IsPPT) :
-    ¬ ∀ desc ∈ (gen n).support, ∀ w : Fin desc.modulus,
-      ProbComp.eval (H n desc.publicKey (desc.publicKey.eval w)) =
-        PMF.pure (decide (desc.modulus < 2 * w)) := by
-  intro hcorr
-  obtain ⟨T_red, _, _, hwithin⟩ := exists_withinRSATimeUpTo_halfInverter maxLen hH
-  have h1 := succProbability_rsaInversionGame_halfToLSBPredictor hodd hcorr
-  have hle := hrsa n (T_red (maxLen n)) (halfInverter H) (hwithin n)
-  rw [halfInverter, h1] at hle
-  exact not_lt_of_ge hle (hε (T_red (maxLen n)))
-
-/-- Concrete `WithinRSATime` security recovers asymptotic noiseless impossibility for RSA LSB
-predictors (`RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor`). -/
-theorem not_frequently_alwaysCorrect_lsbPredictor_of_withinRSATime {gen : RSAGen}
-    {ε_rsa : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSATime ε_rsa)
-    (hneg : ∀ T : ℕ → ℕ, Monotone T → PolynomiallyBounded T →
-      Negligible (fun n => ε_rsa n T))
-    (hodd : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, Odd desc.modulus)
-    {P : RSAPredictor} (hP : P.IsPPT) :
-    ¬ ∃ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, ∀ z : Fin desc.modulus,
-      ProbComp.eval (P n desc.publicKey (desc.publicKey.eval z)) =
-        PMF.pure ((z : ℕ).testBit 0) :=
-  (rsaOneWay_of_withinRSATime hrsa hneg).not_frequently_alwaysCorrect_lsbPredictor hodd hP
-
-/-- Concrete `WithinRSATime` security recovers asymptotic noiseless impossibility for RSA
-half-predicate predictors (`RSAOneWay.not_frequently_alwaysCorrect_halfPredictor`). -/
-theorem not_frequently_alwaysCorrect_halfPredictor_of_withinRSATime {gen : RSAGen}
-    {ε_rsa : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSATime ε_rsa)
-    (hneg : ∀ T : ℕ → ℕ, Monotone T → PolynomiallyBounded T →
-      Negligible (fun n => ε_rsa n T))
-    (hodd : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, Odd desc.modulus)
-    {H : RSAPredictor} (hH : H.IsPPT) :
-    ¬ ∃ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, ∀ w : Fin desc.modulus,
-      ProbComp.eval (H n desc.publicKey (desc.publicKey.eval w)) =
-        PMF.pure (decide (desc.modulus < 2 * w)) :=
-  (rsaOneWay_of_withinRSATime hrsa hneg).not_frequently_alwaysCorrect_halfPredictor hodd hH
+    (rRSA : ℕ → Res → ResRSA)
+    (WithinTarget : ℕ → Res → RSAPredictor → Prop)
+    (hred : ∀ n r H, WithinTarget n r H → WithinRSA n (rRSA n r) (halfInverter H)) :
+    Game.SuccWithin (rsaHalfGame gen) WithinTarget
+      (fun n r => 1 - (1 - ε_rsa n (rRSA n r)) / (maxBits n : ℝ≥0)) :=
+  fun n r H hw =>
+    (succProbability_rsaHalfGame_le_of_halfInverter gen H (hodd n)).trans
+      (one_sub_div_mono_right (hrsa n (rRSA n r) (halfInverter H) (hred n r H hw)))
 
 end Cslib.Crypto.RSABitConcrete
