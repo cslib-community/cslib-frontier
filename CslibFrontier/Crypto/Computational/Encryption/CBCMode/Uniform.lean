@@ -606,16 +606,6 @@ theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
       rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
       exact ProbOracleComp.IsQueryBounded.query _) _ _
 
-/-- Exposed definitional equation relating `BlockCipher.cbcToPrpDistinguisher` to
-`ivModeToPrfDistinguisher`. -/
-theorem BlockCipher.cbcToPrpDistinguisher_eq (E : BlockCipher)
-    (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ) (aux : List Bool) :
-    E.cbcToPrpDistinguisher adversary bit n aux =
-      ivModeToPrfDistinguisher cbcBodyQueries (fun _ _ => adversary n []) bit
-        (E.blockLen n) aux := by
-  unfold BlockCipher.cbcToPrpDistinguisher cbcToPrfDistinguisher
-  rfl
-
 /-- **Efficiency of the block-cipher reduction.** For every `BlockCipher` `E` and every uniform
 strict oracle-PPT adversary, `E.cbcToPrpDistinguisher adversary bit` is uniform strict oracle
 PPT. -/

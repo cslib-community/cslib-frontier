@@ -116,15 +116,6 @@ noncomputable def ivModeToPrfDistinguisher
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   fun n _ => ProbOracleComp.simulate (ivModePrfHandler bodyQueries n bit) (adversary n [])
 
-/-- Exposed definitional equation for `ivModeToPrfDistinguisher`. -/
-theorem ivModeToPrfDistinguisher_eq
-    (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool))
-    (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ) (x : List Bool) :
-    ivModeToPrfDistinguisher bodyQueries adversary bit n x =
-      ProbOracleComp.simulate (ivModePrfHandler bodyQueries n bit) (adversary n []) := by
-  unfold ivModeToPrfDistinguisher
-  rfl
-
 /-! ### Efficiency -/
 
 /-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
@@ -432,17 +423,6 @@ theorem length_le_of_mem_support_ivModeHandler
     (hreply : reply ∈ OracleComp.support (ivModePrfHandler bodyQueries n bit request)) :
     reply.length ≤ n + request.2.length :=
   length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
-
-/-- Exposed definitional equation for `ivStreamToPrfDistinguisher`. -/
-theorem ivStreamToPrfDistinguisher_eq
-    (keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool))
-    (adversary : OracleDistinguisher) (bit : Bool) :
-    ivStreamToPrfDistinguisher keystreamQueries adversary bit =
-      ivModeToPrfDistinguisher (fun n iv msg =>
-        (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n))
-        adversary bit := by
-  unfold ivStreamToPrfDistinguisher ivStreamBodyQueries
-  rfl
 
 /-- Strict-oracle-PPT certificate for the keystream-XOR body program of
 `ivStreamToPrfDistinguisher`. -/

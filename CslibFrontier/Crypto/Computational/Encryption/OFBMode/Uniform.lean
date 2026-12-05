@@ -462,10 +462,4 @@ theorem PseudorandomFunction.indcpa_ofbWordEncrypt {family : List Bool → List 
     (isOraclePPT_ofbToPrfDistinguisher hadversary true)
   negligible using fun n => advantage_ofbWordCPAGame_le hprf.length_eq adversary (hq n) (hl n)
 
-/-- Unfolding equation for `ofbWordEncrypt` over `ivStreamEncrypt`. -/
-theorem ofbWordEncrypt_eq (family : List Bool → List Bool → List Bool) :
-    ofbWordEncrypt family = ivStreamEncrypt (ofbWordKeystream family) := by
-  unfold ofbWordEncrypt
-  rfl
-
 end Cslib.Crypto
