@@ -5331,8 +5331,8 @@ The cone is the closure of the directions in the ultralimit of the rescalings of
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Coordinate exchange](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L327-L341).
 [Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
-[QuotientPoincare.lean](../CslibFrontier/Foundations/Combinatorics/Expander/QuotientPoincare.lean) collapses a regular graph along a surjection whose fibers embed in bounded slots.
-It keeps dart multiplicities and fills unused slots with loops.
+[QuotientPoincare.lean](../CslibFrontier/Foundations/Combinatorics/Expander/QuotientPoincare.lean) proves a metric comparison for `RotationMap.contract` when each target vertex has an occupied slot.
+Contraction keeps dart multiplicities and fills unused slots with loops.
 For a slot set `Q`, the squared-distance comparison constant increases by at most `|Q|²`.
 The manuscript obtains `4q` with balanced fibers and `q` slots per target vertex.
 For fixed `Q`, a bound uniform in the target order suffices for the common-order port argument.
