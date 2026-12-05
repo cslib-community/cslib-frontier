@@ -21,6 +21,9 @@ original; a conditional or restricted stand-in is named and documented as a step
 the cited objective open, and is never presented as the cited result in the title, description or
 inventory (a "Limitations" list does not substitute for this). Name any stand-in this change
 supersedes and removes.
+For a headline presented as a cited theorem, proposition, or equation, name its
+`register_result` entry and link the independent source check once it is recorded. A citation
+that credits a proof technique can stay on the named step that uses it.
 Computational security theorems follow AGENTS.md#security-theorems: they assume only named
 hardness assumptions, the adversary's class and properties of components the cited result takes as
 given, never anything about a reduction, simulator or extractor that the proof constructs, and
