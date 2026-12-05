@@ -1098,6 +1098,7 @@ public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+public import CslibFrontier.Crypto.Computational.Kilian.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Modulus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Encode
@@ -5351,6 +5352,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterProgram
 public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Computability.Communication.Lifting.FullRange
+public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
@@ -8629,6 +8631,7 @@ public import CslibFrontier.GameTheory.Cooperative.Core
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
+public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedCrossover
 public import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
