@@ -7,10 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.MPC.AllToAll.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.CDM.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval.Concrete
-public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.MPC.AllToAll.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.CDM.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.CircuitEval.Concrete
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete Game-Based Tests for GMW CircuitEval, CDM Multiplication, and AllToAll Channels
@@ -31,8 +31,9 @@ refutable hypotheses:
 2. **CDM Multiplication (`CDM.Concrete`):**
    - Multiplicative 2-out-of-3 Shamir MSP `shamir23` over `ZMod 5` with Lagrange product weights
      `shamir23Rho`.
-   - Unauthorized coalition `{0}` view privacy, fresh-sharing secret independence, accepted `{0, 1}`
-     multiplication reconstruction correctness, and the exact privacy dichotomy
+   - Unauthorized coalition `{0}` view privacy, fresh-sharing secret independence, `1 / 5`
+     unauthorized secret-recovery bound (`mulProtocol_secretRecovery_succWithin`), accepted
+     `{0, 1}` multiplication reconstruction correctness, and the exact privacy dichotomy
      (`mulFreshSharing_privacy_iff_not_accepts`).
    - Accepted `{0, 1}` secret recovery & distinguishing refutations, plus zero-recombination
      failure.
@@ -42,7 +43,7 @@ refutable hypotheses:
      refutations for both transcript indistinguishability and output correctness.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteMpcCircuitCdmAllToAll
 
@@ -162,29 +163,8 @@ private def shamir23Rho : ProductRecombination shamir23
   | 1, _, _ => 2
   | 2, _, _ => 1
 
-private theorem shamir23_isMultiplicative : IsMultiplicative shamir23 shamir23Rho := by
-  intro k₁ k₂
-  have hsum1 : ∀ (i : Fin 3) (f : Fin (shamir23.rowDim i) → ZMod 5),
-      ∑ α, f α = f ⟨0, Nat.zero_lt_one⟩ := fun _ f => Fin.sum_univ_one f
-  have hsum2 : ∀ (f : Fin (shamir23.tailDim + 1) → ZMod 5), ∑ x, f x = f 0 + f 1 :=
-    fun f => Fin.sum_univ_two f
-  have hmul (i : Fin 3) (w c : ZMod 5)
-      (hw : shamir23Rho i ⟨0, Nat.zero_lt_one⟩ ⟨0, Nat.zero_lt_one⟩ = w)
-      (hm0 : shamir23.matrix i ⟨0, Nat.zero_lt_one⟩ 0 = 1)
-      (hm1 : shamir23.matrix i ⟨0, Nat.zero_lt_one⟩ 1 = c) :
-      localProduct shamir23 shamir23Rho i ((shamir23.matrix i).mulVec k₁)
-          ((shamir23.matrix i).mulVec k₂) =
-        w * (k₁ 0 + c * k₁ 1) * (k₂ 0 + c * k₂ 1) := by
-    dsimp only [localProduct, Matrix.mulVec, dotProduct]
-    rw [hsum1 i, hsum1 i, hsum2, hsum2, hw, hm0, hm1]
-    ring
-  have hpoly : ∀ a₁ a₂ u₁ u₂ : ZMod 5,
-      (3 : ZMod 5) * (a₁ + u₁) * (a₂ + u₂) + 2 * (a₁ + 2 * u₁) * (a₂ + 2 * u₂) +
-        (a₁ + 3 * u₁) * (a₂ + 3 * u₂) = a₁ * a₂ := by
-    decide
-  rw [Fin.sum_univ_three,
-    hmul 0 3 1 rfl rfl rfl, hmul 1 2 2 rfl rfl rfl, hmul 2 1 3 rfl rfl rfl]
-  simpa only [one_mul] using hpoly (k₁ 0) (k₂ 0) (k₁ 1) (k₂ 1)
+private theorem shamir23_isMultiplicative : IsMultiplicative shamir23 shamir23Rho :=
+  (isMultiplicative_iff_sum_transpose_mul shamir23 shamir23Rho).mpr (by decide)
 
 private theorem shamir23_not_accepts_zero : ¬ shamir23.Accepts ({0} : Finset (Fin 3)) := by
   refine MonotoneSpanProgram.not_accepts_of_exists_nullVector shamir23 ![1, 4] rfl fun i hi => ?_
@@ -227,11 +207,18 @@ private theorem cdm_shamir23_privacy_dichotomy_unauthorized :
       ¬ shamir23.Accepts ({0} : Finset (Fin 3)) :=
   mulFreshSharing_privacy_iff_not_accepts shamir23 shamir23Rho (trueWithin _) ⟨0, (), trivial⟩
 
+private theorem cdm_shamir23_unauthorized_recovery_bound :
+    Game.SuccWithin
+      (mulSecretRecoveryGame shamir23 shamir23Rho ({0} : Finset (Fin 3)) 3)
+      (trueWithin _) (fun _ _ => (5 : ℝ≥0)⁻¹) :=
+  (mulProtocol_secretRecovery_succWithin shamir23 shamir23Rho
+    shamir23_not_accepts_zero 3 _).mono fun _ _ => by simp [ZMod.card]
+
 private theorem cdm_shamir23_authorized_recovers :
     ¬ Game.SuccWithin
-        (mulSecretRecoveryGame shamir23 shamir23Rho ({0, 1} : Finset (Fin 3)) 2 3)
+        (mulSecretRecoveryGame shamir23 shamir23Rho ({0, 1} : Finset (Fin 3)) 3)
         (trueWithin _) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_mulSecretRecovery_succWithin_of_accepts shamir23 shamir23Rho shamir23_accepts_01 2 3
+  not_mulSecretRecovery_succWithin_of_accepts shamir23 shamir23Rho shamir23_accepts_01 3
     (κ := 0) (r := ()) trivial half_lt_one_nnreal
 
 private theorem cdm_shamir23_authorized_distinguishes :
@@ -325,14 +312,5 @@ private theorem allToAll2_tamper_output_fails :
     (κ := 1) (r := 0) ⟨le_refl 1, true, fun _ => ProbComp.eval_pure true⟩ half_lt_one_nnreal
 
 end AllToAllTests
-
-theorem allToAll2_inline_delivery_correct :
-    Game.SuccWithin
-      (allToAllDeliveryErrorGame 2
-        (fun s (x : ZMod 5) r => (r.val + 1 : ZMod 5) * x + s.val)
-        (fun i x inbox => (i.val : ZMod 5) + x + ∑ s : Fin 2, inbox s)
-        noOracleWorld ![2, 4])
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  allToAll_delivery_succWithin 2 _ _ noOracleWorld ![2, 4] _
 
 end CslibFrontierTests.Crypto.ConcreteMpcCircuitCdmAllToAll

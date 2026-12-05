@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete View Privacy, Correctness, and Refutations for CDM Multiplication
@@ -31,10 +33,13 @@ This module provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithi
      `linearReconstruct_output_mulProtocol_eq_mul` to a `0`-error `Game.SuccWithin` reconstruction
      guarantee for multiplicative `IsMultiplicative P ρ` and accepted coalitions `P.Accepts s`.
 3. **Concrete authorized-coalition secret recovery and sharpness refutations:**
-   - `mulSecretRecoveryGame`, `authorizedSecretRecoverer`,
-     `succProbability_mulSecretRecoveryGame_authorized`,
+   - `mulSecretRecoveryGame`, `succProbability_mulSecretRecoveryGame_of_not_accepts`,
+     `mulProtocol_secretRecovery_succWithin`: samples the first secret `a` uniformly over `F`,
+     bounding every unauthorized coalition `¬ P.Accepts I` to exact success probability
+     `1 / |F|`.
+   - `authorizedSecretRecoverer`, `succProbability_mulSecretRecoveryGame_authorized`,
      `not_mulSecretRecovery_succWithin_of_accepts`:
-     any accepted coalition `P.Accepts I` recovers secret `a` with probability `1`.
+     any accepted coalition `P.Accepts I` recovers the sampled secret `a` with probability `1`.
    - `authorizedSecretDistinguisher`, `advantage_mulFreshSharingViewGame_ne_of_accepts`,
      `not_mulFreshSharing_indistinguishableWithin_of_accepts`: exact `1`-advantage distinguishing
      refutation between `(a₀, b)` and `(a₁, b)` whenever `P.Accepts I` and `a₀ ≠ a₁`.
@@ -43,10 +48,9 @@ This module provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithi
    - `not_mulProtocol_reconstruct_succWithin_zeroRecomb`: exact `1`-probability correctness failure
      when `ρ = 0` and `a * b ≠ 0` against the constant-`true` tester `fun _ => pure true`.
 
-As in `CslibFrontier.Crypto.Protocols.MPC.CDM` (intermediate building block toward #5829, with
-simulator efficiency tracked in #5293), privacy here is view-only with an unrestricted `ProbComp`
-simulator rather than joint view-and-output `PerfectSemiHonestPrivate` with a PPT efficiency
-certificate (#5829, #5293).
+As in `CslibFrontier.Crypto.Protocols.MPC.CDM`, privacy here is view-only rather than joint
+view-and-output `PerfectSemiHonestPrivate` and uses an unrestricted `ProbComp` simulator without a
+PPT efficiency certificate (tracked in #5293).
 
 ## Main definitions
 
@@ -59,7 +63,7 @@ certificate (#5829, #5293).
   secret-recovery games.
 * `Cslib.Crypto.Protocols.MPC.CDM.authorizedSecretRecoverer`,
   `Cslib.Crypto.Protocols.MPC.CDM.authorizedSecretDistinguisher`: `noncomputable`
-  authorized-coalition attack witnesses (via `linearReconstruct`).
+  authorized-coalition attack witnesses using `Classical.choose` via `linearReconstruct`.
 
 ## Main results
 
@@ -68,11 +72,12 @@ certificate (#5829, #5293).
   unauthorized-coalition view privacy bounds.
 * `Cslib.Crypto.Protocols.MPC.CDM.mulProtocol_reconstruct_succWithin`: `0`-error concrete
   reconstruction correctness.
-* `Cslib.Crypto.Protocols.MPC.CDM.not_mulSecretRecovery_succWithin_of_accepts`,
+* `Cslib.Crypto.Protocols.MPC.CDM.mulProtocol_secretRecovery_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.CDM.not_mulSecretRecovery_succWithin_of_accepts`,
   `Cslib.Crypto.Protocols.MPC.CDM.not_mulFreshSharing_indistinguishableWithin_of_accepts`,
   `Cslib.Crypto.Protocols.MPC.CDM.mulFreshSharing_privacy_iff_not_accepts`,
   `Cslib.Crypto.Protocols.MPC.CDM.not_mulProtocol_reconstruct_succWithin_zeroRecomb`:
-  arbitrary-`{Within}` refutations and dichotomy.
+  unauthorized recovery bound, arbitrary-`{Within}` refutations, and dichotomy.
 -/
 
 public section
@@ -81,7 +86,7 @@ namespace Cslib.Crypto.Protocols.MPC.CDM
 
 open Cslib.Probability Cslib.ProbComp Cslib.Crypto Cslib.Circuits
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped NNReal
+open scoped NNReal ENNReal
 
 section Games
 
@@ -124,15 +129,17 @@ reconstructed product differs from `a * b` and tester `A` accepts it. -/
     let recVal := linearReconstruct P s (fun i => res.snd i.val)
     if recVal = a * b then PMF.pure false else ProbComp.eval (A recVal)
 
-/-- Concrete secret-recovery game for `mulProtocol P ρ`: adversary `A` receives coalition `I`'s
-views from a fresh sharing of `(a, b)` and wins iff it outputs `a`. -/
-@[expose] noncomputable def mulSecretRecoveryGame (I : Finset (Fin m)) (a b : F)
+/-- Concrete secret-recovery game for `mulProtocol P ρ`: samples the first secret `a` uniformly
+from `F` and sharing keys `(k₁, k₂)` for `(a, b)`, gives coalition `I`'s views to adversary `A`,
+and outputs `true` iff `A` recovers `a`. -/
+@[expose] noncomputable def mulSecretRecoveryGame (I : Finset (Fin m)) (b : F)
     (A : MulViewTuple P I → ProbComp F) (_ : ℕ) : Game :=
-  ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>
-      ((mulProtocol P ρ).evalWith noOracleWorld
-        (fun i => (linearShare P k.fst a i, linearShare P k.snd b i))).map
-        (fun r => I.restrict r.fst)).bind fun v =>
-    (ProbComp.eval (A v)).map fun guess => decide (guess = a)
+  (PMF.uniformOfFintype F).bind fun a =>
+    ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>
+        ((mulProtocol P ρ).evalWith noOracleWorld
+          (fun i => (linearShare P k.fst a i, linearShare P k.snd b i))).map
+          (fun r => I.restrict r.fst)).bind fun v =>
+      (ProbComp.eval (A v)).map fun guess => decide (guess = a)
 
 end Games
 
@@ -151,7 +158,7 @@ theorem mulView_advantage_eq_zero {I : Finset (Fin m)} (hI : ¬ P.Accepts I)
   simp only [mulRealViewGame, mulSimViewGame, ProbComp.eval_bind,
     map_restrict_evalWith_mulProtocol P ρ hI uv, Game.advantage_self]
 
-/-- **Concrete `0`-error view privacy** (view-only with unrestricted simulator; #5829, #5293):
+/-- **Concrete `0`-error view privacy** (view-only with unrestricted `ProbComp` simulator; #5293):
 for every unauthorized coalition `¬ P.Accepts I`, `mulRealViewGame` and `mulSimViewGame` are
 `(Within, 0)`-indistinguishable over any `Within`. -/
 theorem mulProtocol_view_indistinguishableWithin {Resource : Type*} {I : Finset (Fin m)}
@@ -162,9 +169,9 @@ theorem mulProtocol_view_indistinguishableWithin {Resource : Type*} {I : Finset 
       Within (fun _ _ => 0) :=
   fun _ _ D _ => le_of_eq (mulView_advantage_eq_zero P ρ hI uv D _)
 
-/-- **Concrete `0`-error secret independence on fresh sharings** (view-only with unrestricted
-simulator; #5829, #5293): for any unauthorized coalition `¬ P.Accepts I` and any pairs `(a, b)`
-and `(a', b')`, `mulFreshSharingViewGame` has distinguishing advantage `0` over any `Within`. -/
+/-- **Concrete `0`-error secret independence on fresh sharings** (view-only real-view equality;
+#5293): for any unauthorized coalition `¬ P.Accepts I` and any pairs `(a, b)` and `(a', b')`,
+`mulFreshSharingViewGame` has distinguishing advantage `0` over any `Within`. -/
 theorem mulProtocol_freshSharing_indistinguishableWithin {Resource : Type*} {I : Finset (Fin m)}
     (hI : ¬ P.Accepts I)
     (Within : ℕ → Resource → (MulViewTuple P I → ProbComp Bool) → Prop)
@@ -189,6 +196,33 @@ theorem mulProtocol_reconstruct_succWithin [DecidableEq F] {Resource : Type*}
     have hrec := linearReconstruct_output_mulProtocol_eq_mul P hρ k₁ k₂ a b hres hs
     simp [hrec]
   simp [Game.succProbability, hgame]
+
+/-- For an unauthorized coalition `¬ P.Accepts I`, every adversary `A` wins
+`mulSecretRecoveryGame` with exact probability `(Fintype.card F : ℝ≥0)⁻¹`. -/
+theorem succProbability_mulSecretRecoveryGame_of_not_accepts [DecidableEq F]
+    {I : Finset (Fin m)} (hI : ¬ P.Accepts I) (b : F)
+    (A : MulViewTuple P I → ProbComp F) (r : ℕ) :
+    Game.succProbability (mulSecretRecoveryGame P ρ I b A r) = (Fintype.card F : ℝ≥0)⁻¹ := by
+  have hprob : (mulSecretRecoveryGame P ρ I b A r) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    simp only [mulSecretRecoveryGame]
+    simp_rw [bind_map_restrict_evalWith_mulProtocol_eq P ρ hI _ b 0 b]
+    rw [PMF.bind_comm]
+    refine Cslib.Probability.PMF.bind_apply_of_forall _ fun v => ?_
+    simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+    rw [PMF.bind_comm]
+    refine Cslib.Probability.PMF.bind_apply_of_forall _ fun guess => ?_
+    exact Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true guess
+  simp [Game.succProbability, hprob]
+
+/-- **Concrete `|F|⁻¹`-error unauthorized secret-recovery bound**: when `¬ P.Accepts I`, any
+adversary `A` recovers the uniformly sampled secret `a` with probability at most
+`(Fintype.card F : ℝ≥0)⁻¹` over any `Within`. -/
+theorem mulProtocol_secretRecovery_succWithin [DecidableEq F] {Resource : Type*}
+    {I : Finset (Fin m)} (hI : ¬ P.Accepts I) (b : F)
+    (Within : ℕ → Resource → (MulViewTuple P I → ProbComp F) → Prop) :
+    Game.SuccWithin (mulSecretRecoveryGame P ρ I b) Within
+      (fun _ _ => (Fintype.card F : ℝ≥0)⁻¹) :=
+  fun _ _ A _ => le_of_eq (succProbability_mulSecretRecoveryGame_of_not_accepts P ρ hI b A _)
 
 end Positive
 
@@ -242,16 +276,26 @@ private theorem bind_mulProtocol_reconstruct_eq_pure {I : Finset (Fin m)} (hI : 
   simp [Finset.restrict, hin, linearReconstruct_linearShare P k.fst a hI]
 
 /-- Every execution of `mulSecretRecoveryGame` on an accepted coalition `P.Accepts I` lets
-`authorizedSecretRecoverer P I` reconstruct `a` with probability `1`. -/
+`authorizedSecretRecoverer P I` reconstruct the sampled secret `a` with probability `1`. -/
 theorem succProbability_mulSecretRecoveryGame_authorized {I : Finset (Fin m)} (hI : P.Accepts I)
-    (a b : F) (r : ℕ) :
+    (b : F) (r : ℕ) :
     Game.succProbability
-      (mulSecretRecoveryGame P ρ I a b (authorizedSecretRecoverer P I) r) = 1 := by
-  have hgame : mulSecretRecoveryGame P ρ I a b (authorizedSecretRecoverer P I) r =
+      (mulSecretRecoveryGame P ρ I b (authorizedSecretRecoverer P I) r) = 1 := by
+  have hgame : mulSecretRecoveryGame P ρ I b (authorizedSecretRecoverer P I) r =
       PMF.pure true := by
     simp only [mulSecretRecoveryGame, authorizedSecretRecoverer, ProbComp.eval_pure,
       PMF.pure_map]
-    simpa using bind_mulProtocol_reconstruct_eq_pure P ρ hI a b (fun guess => decide (guess = a))
+    have hinner : ∀ a : F,
+        ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>
+            ((mulProtocol P ρ).evalWith noOracleWorld
+              (fun i => (linearShare P k.fst a i, linearShare P k.snd b i))).map
+              (fun r => I.restrict r.fst)).bind
+            (fun v => PMF.pure (decide
+              (linearReconstruct P I (fun i => (v i).input.fst) = a))) =
+          PMF.pure true := fun a => by
+      simpa using bind_mulProtocol_reconstruct_eq_pure P ρ hI a b
+        (fun guess => decide (guess = a))
+    simp only [hinner, PMF.bind_const]
   rw [hgame]
   simp [Game.succProbability]
 
@@ -259,14 +303,14 @@ theorem succProbability_mulSecretRecoveryGame_authorized {I : Finset (Fin m)} (h
 `P.Accepts I` and `Within` admits `authorizedSecretRecoverer P I`, no recovery bound `ε κ r < 1`
 can hold. -/
 theorem not_mulSecretRecovery_succWithin_of_accepts {Resource : Type*} {I : Finset (Fin m)}
-    (hI : P.Accepts I) (a b : F)
+    (hI : P.Accepts I) (b : F)
     {Within : ℕ → Resource → (MulViewTuple P I → ProbComp F) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
     (hA : Within κ r (authorizedSecretRecoverer P I)) (hlt : ε κ r < 1) :
-    ¬ Game.SuccWithin (mulSecretRecoveryGame P ρ I a b) Within ε := by
+    ¬ Game.SuccWithin (mulSecretRecoveryGame P ρ I b) Within ε := by
   intro hsucc
   have hle := hsucc κ r (authorizedSecretRecoverer P I) hA
-  rw [succProbability_mulSecretRecoveryGame_authorized P ρ hI a b κ] at hle
+  rw [succProbability_mulSecretRecoveryGame_authorized P ρ hI b κ] at hle
   exact (hlt.trans_le hle).false
 
 /-- On an accepted coalition `P.Accepts I`, `authorizedSecretDistinguisher P I a₀` achieves
@@ -276,7 +320,6 @@ theorem advantage_mulFreshSharingViewGame_ne_of_accepts {I : Finset (Fin m)} (hI
     Game.advantage
       (mulFreshSharingViewGame P ρ I a₀ b (authorizedSecretDistinguisher P I a₀) r)
       (mulFreshSharingViewGame P ρ I a₁ b (authorizedSecretDistinguisher P I a₀) r) = 1 := by
-  classical
   have heval : ∀ a : F,
       mulFreshSharingViewGame P ρ I a b (authorizedSecretDistinguisher P I a₀) r =
         PMF.pure (decide (a = a₀)) := fun a => by

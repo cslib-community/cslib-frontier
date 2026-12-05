@@ -38,12 +38,13 @@ This module provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithi
      `not_gmwCircuitView_indistinguishableWithin_of_ne`: exact `1`-advantage coalition input
      distinguishing whenever `j ∈ I` has distinct inputs (e.g. `I = Finset.univ` even when
      functionality outputs agree).
-   - `wrongCircuitProtocol`, `not_wrongCircuit_correctness_succWithin`: exact `1`-probability
-     correctness failure against `fun _ => pure true` when outputs are negated.
+   - `wrongCircuitProtocol`, `evalWith_wrongCircuitProtocol`,
+     `not_wrongCircuit_correctness_succWithin`: exact `1`-probability correctness failure against
+     `fun _ => pure true` when outputs are negated.
 
 All bounds in the `sharedMulWorld m`-hybrid model are statistical (`0` error over arbitrary
-`{Within}`); simulator polynomial-time efficiency is only certified after composing with
-`OT₁⁴` in `CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
+`{Within}` with unrestricted `ProbComp` simulation); simulator polynomial-time efficiency is only
+certified after composing with `OT₁⁴` in `CslibFrontier.Crypto.Protocols.MPC.PolyTime`.
 
 ## Main definitions
 
@@ -64,10 +65,11 @@ All bounds in the `sharedMulWorld m`-hybrid model are statistical (`0` error ove
   view hiding under matching `I`-inputs and `I`-outputs.
 * `Cslib.Crypto.Protocols.MPC.gmwCircuit_correctness_succWithin`: concrete `0`-error circuit
   correctness in `Game.SuccWithin`.
-* `Cslib.Crypto.Protocols.MPC.not_gmwCircuit_indistinguishableWithin_of_ne_output`,
+* `Cslib.Crypto.Protocols.MPC.evalWith_wrongCircuitProtocol`,
+  `Cslib.Crypto.Protocols.MPC.not_gmwCircuit_indistinguishableWithin_of_ne_output`,
   `Cslib.Crypto.Protocols.MPC.not_gmwCircuitView_indistinguishableWithin_of_ne`,
-  `Cslib.Crypto.Protocols.MPC.not_wrongCircuit_correctness_succWithin`: arbitrary-`{Within}`
-  concrete refutations.
+  `Cslib.Crypto.Protocols.MPC.not_wrongCircuit_correctness_succWithin`: behavioral specification
+  for `wrongCircuitProtocol` and arbitrary-`{Within}` concrete refutations.
 -/
 
 public section
@@ -83,15 +85,14 @@ variable (m n k : ℕ) [NeZero m]
   (C : Cslib.Circuits.Circuit Boolean.signature (m * n) (m * k))
   (I : Finset (Fin m)) (x : (i : Fin m) → BitString n)
 
-/-- Shorthand for the coalition view-and-output pair type of `gmwCircuitProtocol m n k C`. -/
-abbrev GMWCircuitJoint (I : Finset (Fin m)) : Type :=
-  ((i : I) → PartyView (fun _ => BitString n) (fun _ => Fin n → Fin (m - 1) → Bool)
-    (gmwCircuitSchedule m n k C) i.val) × ((i : Fin m) → BitString k)
-
 /-- Shorthand for the coalition view tuple type of `gmwCircuitProtocol m n k C`. -/
 abbrev GMWCircuitViews (I : Finset (Fin m)) : Type :=
   (i : I) → PartyView (fun _ => BitString n) (fun _ => Fin n → Fin (m - 1) → Bool)
     (gmwCircuitSchedule m n k C) i.val
+
+/-- Shorthand for the coalition view-and-output pair type of `gmwCircuitProtocol m n k C`. -/
+abbrev GMWCircuitJoint (I : Finset (Fin m)) : Type :=
+  GMWCircuitViews m n k C I × ((i : Fin m) → BitString k)
 
 /-- Real concrete semi-honest game for `gmwCircuitProtocol m n k C`: runs the real joint
 distribution in `sharedMulWorld m` on input `x` and feeds `(views_I, outputs)` to `D`. -/
@@ -143,7 +144,8 @@ theorem gmwCircuit_semiHonestAdvantage_eq_zero (I : Finset (Fin m)) (x : (i : Fi
     (perfectSemiHonestPrivate_gmwCircuit m n k C I x).symm, Game.advantage_self]
 
 /-- **Concrete `0`-error semi-honest privacy** of `gmwCircuitProtocol m n k C` in `sharedMulWorld m`
-against any concrete resource predicate `Within`. -/
+against any concrete resource predicate `Within` (using the unrestricted `ProbComp` simulator
+`gmwCircuitSim m n k C I`). -/
 theorem gmwCircuit_indistinguishableWithin {Resource : Type*} (I : Finset (Fin m))
     (Within : ℕ → Resource → (GMWCircuitJoint m n k C I → ProbComp Bool) → Prop)
     (x : (i : Fin m) → BitString n) :
@@ -232,7 +234,6 @@ theorem succProbability_gmwCircuitRealGame_outputDistinguisher (I : Finset (Fin 
         (gmwCircuitRealGame m n k C I x₀ (gmwJointOutputDistinguisher m n k C I x₀) r) = 1 ∧
       Game.succProbability
         (gmwCircuitRealGame m n k C I x₁ (gmwJointOutputDistinguisher m n k C I x₀) r) = 0 := by
-  classical
   have heval : ∀ x : (i : Fin m) → BitString n,
       gmwCircuitRealGame m n k C I x (gmwJointOutputDistinguisher m n k C I x₀) r =
         PMF.pure (decide (circuitFunctionality m n k C x = circuitFunctionality m n k C x₀)) := by
@@ -289,7 +290,6 @@ theorem advantage_gmwCircuitRealViewGame_ne (I : Finset (Fin m)) (j : Fin m) (hj
         (gmwCoalitionInputDistinguisher m n k C I j hj (x₀ j)) r)
       (gmwCircuitRealViewGame m n k C I x₁
         (gmwCoalitionInputDistinguisher m n k C I j hj (x₀ j)) r) = 1 := by
-  classical
   have heval : ∀ x : (i : Fin m) → BitString n,
       gmwCircuitRealViewGame m n k C I x
         (gmwCoalitionInputDistinguisher m n k C I j hj (x₀ j)) r =
@@ -356,6 +356,23 @@ noncomputable def wrongCircuitProtocol :
   sampleCoins := (gmwCircuitProtocol m n k C).sampleCoins
   steps := mapNegOutSteps (gmwCircuitProtocol m n k C).steps
 
+/-- Behavioral specification of `wrongCircuitProtocol m n k C`: executing it in `sharedMulWorld m`
+preserves the exact view distribution of `gmwCircuitProtocol m n k C` while bitwise negating
+every party's output vector. -/
+theorem evalWith_wrongCircuitProtocol (x : (i : Fin m) → BitString n) :
+    (wrongCircuitProtocol m n k C).evalWith (sharedMulWorld m) x =
+      ((gmwCircuitProtocol m n k C).evalWith (sharedMulWorld m) x).map
+        (fun res => (res.1, fun i idx => !(res.2 i idx))) := by
+  rw [Protocol.evalWith_eq, Protocol.evalWith_eq, PMF.map_bind]
+  refine congrArg (PMF.bind _) (funext fun r => ?_)
+  have hsteps : (wrongCircuitProtocol m n k C).steps.evalWith (sharedMulWorld m)
+        (fun i => (x i, r i)) =
+      (gmwCircuitProtocol m n k C).steps.evalWith (sharedMulWorld m) (fun i => (x i, r i)) := by
+    simp only [Steps.evalWith, wrongCircuitProtocol, run_mapNegOutSteps]
+  rw [hsteps, PMF.map_comp]
+  refine congrArg (fun f => PMF.map f _) (funext fun recv => ?_)
+  exact Prod.ext rfl (funext fun i => outputAt_mapNegOutSteps _ i _ _)
+
 /-- When `0 < k`, `wrongCircuitProtocol` fails output correctness with probability `1` against
 `fun _ => pure true`, refuting concrete `Game.SuccWithin` below `1` over arbitrary `{Within}`. -/
 theorem not_wrongCircuit_correctness_succWithin {Resource : Type*} (hk : 0 < k)
@@ -365,22 +382,9 @@ theorem not_wrongCircuit_correctness_succWithin {Resource : Type*} (hk : 0 < k)
     (hA : Within κ r (fun _ => pure true)) (hlt : ε κ r < 1) :
     ¬ Game.SuccWithin
         (gmwCircuitCorrectErrorGame m n k C x (wrongCircuitProtocol m n k C)) Within ε := by
-  classical
-  have hrun : (wrongCircuitProtocol m n k C).evalWith (sharedMulWorld m) x =
-      ((gmwCircuitProtocol m n k C).evalWith (sharedMulWorld m) x).map
-        (fun res => (res.1, fun i idx => !(res.2 i idx))) := by
-    rw [Protocol.evalWith_eq, Protocol.evalWith_eq, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    have hsteps : (wrongCircuitProtocol m n k C).steps.evalWith (sharedMulWorld m)
-          (fun i => (x i, r i)) =
-        (gmwCircuitProtocol m n k C).steps.evalWith (sharedMulWorld m) (fun i => (x i, r i)) := by
-      simp only [Steps.evalWith, wrongCircuitProtocol, run_mapNegOutSteps]
-    rw [hsteps, PMF.map_comp]
-    refine congrArg (fun f => PMF.map f _) (funext fun recv => ?_)
-    exact Prod.ext rfl (funext fun i => outputAt_mapNegOutSteps _ i _ _)
   have hgame : gmwCircuitCorrectErrorGame m n k C x (wrongCircuitProtocol m n k C)
       (fun _ => pure true) κ = PMF.pure true := by
-    rw [gmwCircuitCorrectErrorGame, hrun, PMF.bind_map]
+    rw [gmwCircuitCorrectErrorGame, evalWith_wrongCircuitProtocol, PMF.bind_map]
     refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
     have hout := snd_eq_circuitFunctionality_of_mem_support_evalWith C x hres
     have hneq : (fun i idx => !(res.2 i idx)) ≠ circuitFunctionality m n k C x := by
