@@ -9,6 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -16,6 +20,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Concrete `(t, q, ε)` security for basic and length-prepended CBC-MAC
@@ -40,6 +46,9 @@ PRF/random-function oracle, while carrying explicit structural query-blowup cert
   `Cslib.Crypto.isQueryBounded_lengthPrependedToPrfConcrete`,
   `Cslib.Crypto.isQueryBounded_restrictLengthConcrete`: exact query-blowup factors (`q * ℓ n`,
   `q * (L n + 1)`, and `q`).
+* `Cslib.Crypto.isOraclePPT_cbcMacToPrfConcrete`,
+  `Cslib.Crypto.isOraclePPT_lengthPrependedToPrfConcrete`: uniform strict oracle-PPT witnesses
+  for the concrete CBC-MAC and length-prepended reductions.
 * `Cslib.Crypto.indistinguishableWithin_cbcMac_prefixFree_of_prfQueries`,
   `Cslib.Crypto.indistinguishableWithin_cbcMac_fixedBlock_of_prfQueries`,
   `Cslib.Crypto.indistinguishableWithin_lengthPrependedCbcMac_of_prfQueries`: concrete `(t, q, ε)`
@@ -165,23 +174,6 @@ theorem isQueryBounded_cbcMacQueriesConcrete (n : ℕ) (msg : List Bool) :
     iterate_cbcMacStepConcrete_isQueryBounded n (msg.length / n)
       (BitString.listRows (msg.length / n) n msg, List.replicate n false)
 
-private theorem interpret_sumHandler_isQueryBounded_cbc {Operation External β : Type}
-    {handler : Operation × List Bool → WordOracleComp External (List Bool)} {c q : ℕ}
-    (hhandler : ∀ req, (handler req).IsQueryBounded c)
-    {program : WordOracleComp Operation β} (hq : program.IsQueryBounded q) :
-    (OracleComp.interpret (OracleComp.sumHandler
-      (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) handler) program).IsQueryBounded
-      (q * c) := by
-  have hscaled := OracleComp.IsCostBounded.mul_of_le
-    (cost' := Sum.elim (fun _ => 0) (fun _ => c)) (c := c) hq
-    fun req => by cases req <;> simp
-  change OracleComp.IsCostBounded _ _ (q * c)
-  refine hscaled.interpret fun req => ?_
-  rcases req with k | req
-  · dsimp only [OracleComp.sumHandler, Sum.elim_inl]
-    exact ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)
-  · exact hhandler req
-
 private theorem div_le_of_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} {msg : List Bool}
     (hv : cbcBlockValid ℓ n msg = true) : msg.length / n ≤ ℓ n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -207,7 +199,9 @@ private theorem prepend_div_le_of_lpBlockValid {L : ℕ → ℕ} {n : ℕ} {msg 
 theorem isQueryBounded_cbcMacToPrfConcrete (ℓ : ℕ → ℕ) (adversary : OracleDistinguisher)
     {n q : ℕ} (hq : (adversary n []).IsQueryBounded q) :
     (cbcMacToPrfConcrete ℓ adversary n []).IsQueryBounded (q * ℓ n) := by
-  refine interpret_sumHandler_isQueryBounded_cbc (fun req => ?_) hq
+  rw [cbcMacToPrfConcrete, ← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => ℓ n)
+    (fun req => ?_) (hq.mul_of_le (c := ℓ n) fun req => by cases req <;> simp)
   dsimp only [cbcMacQueryConcrete]
   split_ifs with hv
   · exact (isQueryBounded_cbcMacQueriesConcrete n req.2).mono (div_le_of_cbcBlockValid hv)
@@ -217,7 +211,9 @@ theorem isQueryBounded_cbcMacToPrfConcrete (ℓ : ℕ → ℕ) (adversary : Orac
 theorem isQueryBounded_lengthPrependedToPrfConcrete (L : ℕ → ℕ) (adversary : OracleDistinguisher)
     {n q : ℕ} (hq : (adversary n []).IsQueryBounded q) :
     (lengthPrependedToPrfConcrete L adversary n []).IsQueryBounded (q * (L n + 1)) := by
-  refine interpret_sumHandler_isQueryBounded_cbc (fun req => ?_) hq
+  rw [lengthPrependedToPrfConcrete, ← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => L n + 1)
+    (fun req => ?_) (hq.mul_of_le (c := L n + 1) fun req => by cases req <;> simp)
   dsimp only [lengthPrependedQueryConcrete]
   split_ifs with hv
   · exact (isQueryBounded_cbcMacQueriesConcrete n _).mono (prepend_div_le_of_lpBlockValid hv)
@@ -227,13 +223,134 @@ theorem isQueryBounded_lengthPrependedToPrfConcrete (L : ℕ → ℕ) (adversary
 theorem isQueryBounded_restrictLengthConcrete (inLen : ℕ → ℕ) (adversary : OracleDistinguisher)
     {n q : ℕ} (hq : (adversary n []).IsQueryBounded q) :
     (restrictLengthConcrete inLen adversary n []).IsQueryBounded q := by
-  rw [restrictLengthConcrete]
-  simpa only [mul_one] using interpret_sumHandler_isQueryBounded_cbc (c := 1) (fun req => by
-    dsimp only [restrictLengthQueryConcrete]
-    split_ifs
-    · simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.IsQueryBounded.query _
-    · exact OracleComp.IsCostBounded.pure [] 1) hq
+  rw [restrictLengthConcrete, ← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate]
+  refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hq
+  dsimp only [restrictLengthQueryConcrete]
+  split_ifs
+  · simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  · exact OracleComp.IsCostBounded.pure [] 1
+
+private theorem isOraclePPTOn_cbcMacStepConcrete :
+    IsOraclePPTOn (Operation := Unit)
+      (encProd (encProd encUnary encBits) (encProd (encList encBits) encBits))
+      (encProd (encList encBits) encBits)
+      (fun p => cbcMacStepConcrete p.1.1 p.2) := by
+  let EStep := encProd (encProd encUnary encBits) (encProd (encList encBits) encBits)
+  have hquery : IsOraclePPTOn (Operation := Unit) EStep encBits
+      (fun p : (ℕ × List Bool) × (List (List Bool) × List Bool) =>
+        List.take p.1.1 <$>
+          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+            ((), List.zipWith xor p.2.2 (p.2.1.headD []))) :=
+    IsOraclePPTOn.query_take ()
+      (ComputableInPolyTime.bitsZipWithInput xor (by dsimp only [EStep]; fun_prop)
+        (by dsimp only [EStep]; fun_prop))
+      (by dsimp only [EStep]; fun_prop)
+  have hp := ComputableInPolyTime.id' (encIn := encProd EStep encBits)
+  exact hquery.map_with (f := fun p tag => (p.2.1.tail, tag))
+    (((ComputableInPolyTime.tail (encA := encBits) (encL := encList encBits)).comp
+      hp.fst'.snd'.fst').prod hp.snd')
+
+private theorem isOraclePPTOn_cbcMacQueriesConcrete :
+    IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
+      (fun p => cbcMacQueriesConcrete p.1 p.2) := by
+  let EIn := encProd encUnary encBits
+  let EState := encProd (encList encBits) encBits
+  have hn : ComputableInPolyTime (fun a : ℕ × List Bool => a.1) EIn encUnary := by fun_prop
+  have hblocks : ComputableInPolyTime
+      (fun a : ℕ × List Bool => BitString.listRows (a.2.length / a.1) a.1 a.2)
+      EIn (encList encBits) :=
+    ComputableInPolyTime.bitsRowsWithInput (by fun_prop) hn (by fun_prop)
+  refine (IsOraclePPTOn.iterateWith_of_bounded_growth (stateEncoding := EState)
+    (initial := fun a : ℕ × List Bool =>
+      (BitString.listRows (a.2.length / a.1) a.1 a.2, List.replicate a.1 false))
+    (count := fun a : ℕ × List Bool => (BitString.listRows (a.2.length / a.1) a.1 a.2).length)
+    (step := fun (a : ℕ × List Bool) s => cbcMacStepConcrete a.1 s)
+    ((ComputableInPolyTime.length_list encBits).comp hblocks)
+    (hblocks.prod ((ComputableInPolyTime.bitsReplicate false).comp hn))
+    isOraclePPTOn_cbcMacStepConcrete (growth := fun a : ℕ × List Bool => a.1) hn.polyBounded
+    ?_).map (f := Prod.snd) (by dsimp only [EState]; fun_prop)
+  intro a ⟨blocks, state⟩ next hnext
+  obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
+  have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
+    ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
+  have htake := List.length_take_le a.1 raw
+  simp only [EState, length_encProd, encBits_apply]
+  omega
+
+private theorem length_le_of_mem_support_cbcMacQueriesConcrete (n : ℕ) (msg reply : List Bool)
+    (hreply : reply ∈ OracleComp.support (cbcMacQueriesConcrete n msg)) : reply.length ≤ n := by
+  dsimp only [cbcMacQueriesConcrete] at hreply
+  obtain ⟨⟨_, tag⟩, hstate, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+  refine OracleComp.iterate_invariant (invariant := fun _ (_, s) => s.length ≤ n)
+    (by simp) (fun _ _ _ _ next hnext => ?_) _ hstate
+  obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
+  exact List.length_take_le n raw
+
+private theorem isOraclePPT_wordGuard_concrete
+    {valid : ℕ → List Bool → Bool}
+    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
+      (encProd encUnary encBits) encBool)
+    {call : ℕ × List Bool → WordOracleComp Unit (List Bool)}
+    (hcall : IsOraclePPTOn (encProd encUnary encBits) encBits call)
+    (hlen : ∀ n msg reply, reply ∈ OracleComp.support (call (n, msg)) → reply.length ≤ n)
+    {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool (fun n aux =>
+      OracleComp.interpret
+        (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
+          (fun req => if valid n req.2 then call (n, req.2) else pure []))
+        (adversary n aux)) := by
+  let ECall := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
+  let guard : ℕ → Unit × List Bool → WordOracleComp Unit (List Bool) :=
+    fun n req => if valid n req.2 then call (n, req.2) else pure []
+  have hpair : ComputableInPolyTime
+      (fun c : (ℕ × List Bool) × (Unit × List Bool) => (c.1.1, c.2.2))
+      ECall (encProd encUnary encBits) := by
+    dsimp only [ECall]; fun_prop
+  have hhandler : IsOraclePPTOn ECall encBits
+      (fun c : (ℕ × List Bool) × (Unit × List Bool) => guard c.1.1 c.2) :=
+    IsOraclePPTOn.cond (hvalid.comp hpair) (hcall.preprocess hpair)
+      (ComputableInPolyTime.const []).isPPTOn.isOraclePPTOn
+  refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+    (handler := fun c => guard c.1) (prepare := id) (resources := fun c _ => c.1)
+    ComputableInPolyTime.id' hhandler (by polytime) ?_).isOraclePPT
+  intro caller request reply hreply
+  dsimp only [guard] at hreply
+  split_ifs at hreply
+  · exact hlen caller.1 request.2 reply hreply
+  · rw [OracleComp.eq_of_mem_supportWith_pure hreply]
+    exact Nat.zero_le _
+
+/-- `cbcMacToPrfConcrete ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is unary
+polynomial-time and `adversary` is uniform strict oracle PPT. -/
+theorem isOraclePPT_cbcMacToPrfConcrete {ℓ : ℕ → ℕ}
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {adversary : OracleDistinguisher}
+    (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool (cbcMacToPrfConcrete ℓ adversary) :=
+  isOraclePPT_wordGuard_concrete (computableInPolyTime_cbcBlockValid hℓ)
+    isOraclePPTOn_cbcMacQueriesConcrete length_le_of_mem_support_cbcMacQueriesConcrete hadversary
+
+/-- `lengthPrependedToPrfConcrete L adversary` is uniform strict oracle PPT whenever `L` is unary
+polynomial-time and `adversary` is uniform strict oracle PPT. -/
+theorem isOraclePPT_lengthPrependedToPrfConcrete {L : ℕ → ℕ}
+    (hL : ComputableInPolyTime L encUnary encUnary) {adversary : OracleDistinguisher}
+    (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool (lengthPrependedToPrfConcrete L adversary) := by
+  have hn : ComputableInPolyTime (fun a : ℕ × List Bool => a.1)
+      (encProd encUnary encBits) encUnary := by fun_prop
+  have hprep : ComputableInPolyTime (fun a : ℕ × List Bool => prependLengthWord a.1 a.2)
+      (encProd encUnary encBits) encBits :=
+    ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsLow hn
+      (ComputableInPolyTime.unary_to_binary.comp
+        (ComputableInPolyTime.unary_div'
+          (ComputableInPolyTime.length_bits.comp (by fun_prop)) hn))) (by fun_prop)
+  exact isOraclePPT_wordGuard_concrete (computableInPolyTime_lpBlockValid hL)
+    (isOraclePPTOn_cbcMacQueriesConcrete.preprocess (hn.prod hprep))
+    (fun n msg reply h =>
+      length_le_of_mem_support_cbcMacQueriesConcrete n (prependLengthWord n msg) reply h)
+    hadversary
 
 /-- Restricting queries to a single length `inLen n` makes `restrictLengthConcrete` prefix-free
 on every domain `valid`. -/

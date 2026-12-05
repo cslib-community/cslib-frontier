@@ -121,30 +121,15 @@ theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) 
     rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
     exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
 
-private theorem interpret_sumHandler_isQueryBounded {Operation External β : Type}
-    {handler : Operation × List Bool → WordOracleComp External (List Bool)} {c q : ℕ}
-    (hhandler : ∀ req, (handler req).IsQueryBounded c)
-    {program : WordOracleComp Operation β} (hq : program.IsQueryBounded q) :
-    (OracleComp.interpret (OracleComp.sumHandler
-      (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) handler) program).IsQueryBounded
-      (q * c) := by
-  have hscaled := OracleComp.IsCostBounded.mul_of_le
-    (cost' := Sum.elim (fun _ => 0) (fun _ => c)) (c := c) hq
-    fun req => by cases req <;> simp
-  change OracleComp.IsCostBounded _ _ (q * c)
-  refine hscaled.interpret fun req => ?_
-  rcases req with k | req
-  · dsimp only [OracleComp.sumHandler, Sum.elim_inl]
-    exact ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)
-  · exact hhandler req
-
 /-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
 most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
 theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
     (hq : (adversary n []).IsQueryBounded q) :
     (lubyRackoffAdversary adversary n []).IsQueryBounded (3 * q) := by
-  rw [Nat.mul_comm]
-  refine interpret_sumHandler_isQueryBounded (fun req => ?_) hq
+  rw [lubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 3)
+    (fun req => ?_) (hq.mul_of_le (c := 3) fun req => by cases req <;> simp)
   dsimp only [lubyRackoffQuery]
   split_ifs
   · exact isQueryBounded_feistelNetworkQuery [0, 1, 2] n req.2
@@ -155,8 +140,10 @@ query count by at most `4`. -/
 theorem isQueryBounded_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher} {n q : ℕ}
     (hq : (adversary n []).IsQueryBounded q) :
     (strongLubyRackoffAdversary adversary n []).IsQueryBounded (4 * q) := by
-  rw [Nat.mul_comm]
-  refine interpret_sumHandler_isQueryBounded (fun ⟨inv, block⟩ => ?_) hq
+  rw [strongLubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 4)
+    (fun ⟨inv, block⟩ => ?_) (hq.mul_of_le (c := 4) fun req => by cases req <;> simp)
   dsimp only [strongLubyRackoffQuery]
   split_ifs
   · exact isQueryBounded_feistelNetworkInvQuery [0, 1, 2, 3] n block
