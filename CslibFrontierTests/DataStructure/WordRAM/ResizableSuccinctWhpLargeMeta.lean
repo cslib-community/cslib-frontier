@@ -228,9 +228,9 @@ theorem test_largeMeta_framedTriple_unfit_frontier :
   intro saltRes splitRes splitSt reconRes reconSt
   have hfr_unfit : 1 + BitPackedDoubleTabulation.space 16 1 1 2 2 ≤ feistelSUnfit.frontier := by
     decide
-  have hsalt_ft := evalSaltedBoundedProg_framedTriple (U := 256) (s_max := 2) (L := feistelL)
-    (s := feistelSUnfit) (by decide) (by decide) (by decide) rfl (feistel_hrep _) hfr_unfit
-    ⟨1, by decide⟩ ⟨53, by decide⟩
+  have hsalt_ft := evalSaltedBoundedProg_framedTriple (U := 256) (s_max := 10) (L := feistelL)
+    (s := feistelSUnfit) (by decide) (by decide) rfl (feistel_hrep _) hfr_unfit
+    ⟨1, by decide⟩ (by decide) ⟨53, by decide⟩
   obtain ⟨_, _, _, hsalt_res, _⟩ := framedTriple_iff_realization.mp hsalt_ft
   have hft_s := feistelSplitBoundedProg_framedTriple (U := 256) (L := feistelL)
     (s := feistelSUnfit) (by decide) (by decide) rfl (feistel_hrep _) hfr_unfit ⟨53, by decide⟩
@@ -295,8 +295,8 @@ theorem test_native_execBounded_largeMeta :
       y.regs out = 53 ∧ y ≠ x) := by
   have hsalt_ft := framedTriple_iff_realization.mp <|
     evalSaltedBoundedProg_framedTriple (U := 256) (s_max := 2) (L := feistelL) (s := feistelS)
-      (by decide) (by decide) (by decide) rfl (feistel_hrep _) le_rfl
-      ⟨1, by decide⟩ ⟨53, by decide⟩
+      (by decide) (by decide) rfl (feistel_hrep _) le_rfl
+      ⟨1, by decide⟩ (by decide) ⟨53, by decide⟩
   have hsplit_ft := framedTriple_iff_realization.mp <|
     feistelSplitBoundedProg_framedTriple (U := 256) (L := feistelL) (s := feistelS)
       (by decide) (by decide) rfl (feistel_hrep _) le_rfl ⟨53, by decide⟩

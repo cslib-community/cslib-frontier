@@ -195,39 +195,6 @@ section RtSafety
 
 variable {c U V w₀ n_max w base ep : ℕ}
 
-theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < trieChildEntriesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-
 /-- The two header words and the three packed tables of `rt` lie inside the large-space segment
 starting at `base`. -/
 structure BufRtSegLe (c U V w n_max base : ℕ) (rt : BufRt) : Prop where
@@ -259,6 +226,39 @@ theorem rt_seg_le (c U V w n_max base ep : ℕ) (hep : ep = 0 ∨ ep = 1) :
        hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]
      simp only [↓reduceIte, Nat.one_ne_zero]
      omega)
+
+theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < trieChildEntriesWhp c n_max) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
+  obtain rfl := henv.2.2.1
+  have hbits := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hseg := (rt_seg_le c U V w n_max base ep hep).child_le
+  exact henv.packed_safe_of_le hbits hidx
+    (Nat.le_of_add_le_add_left (by simpa only [Nat.add_assoc, brGBits, mkBufRt] using hseg))
+
+theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
+  obtain rfl := henv.2.2.1
+  have hbits := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hseg := (rt_seg_le c U V w n_max base ep hep).meta_le
+  exact henv.packed_safe_of_le hbits hidx
+    (Nat.le_of_add_le_add_left (by simpa only [Nat.add_assoc, brGBits, mkBufRt] using hseg))
+
+theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) := by
+  obtain rfl := henv.2.2.1
+  have hbits := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hseg := (rt_seg_le c U V w n_max base ep hep).items_le
+  exact henv.packed_safe_of_le hbits hidx
+    (Nat.le_of_add_le_add_left (by simpa only [Nat.add_assoc, brGBits, mkBufRt] using hseg))
 
 end RtSafety
 

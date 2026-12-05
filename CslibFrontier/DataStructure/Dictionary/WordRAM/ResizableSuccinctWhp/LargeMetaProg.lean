@@ -243,47 +243,7 @@ word_enc_structure encFeistelHashLayout : FeistelHashLayout where
 
 instance : WordEncoding FeistelHashLayout := ⟨9, encFeistelHashLayout⟩
 
-private structure HashParamsRec where
-  /-- Machine word width `w`. -/
-  w : ℕ
-  /-- Shift count `w₀ - rBits`. -/
-  shiftR : ℕ
-  /-- Half-chunk bit-width `⌊(w₀ - 1) / 2⌋`. -/
-  halfM : ℕ
-  /-- Double half-chunk bit-width `2 * ⌊(w₀ - 1) / 2⌋`. -/
-  twoHalfM : ℕ
-  /-- Low `(w₀ - 1)`-bit mask `2 ^ (w₀ - 1) - 1`. -/
-  maskM : ℕ
-  /-- Half-chunk mask `2 ^ halfM - 1`. -/
-  maskHalf : ℕ
-  /-- Upper-half remainder mask `2 ^ ((w₀ - 1) - halfM) - 1`. -/
-  maskRem : ℕ
-  /-- Top odd-bit mask `2 ^ ((w₀ - 1) - twoHalfM) - 1`. -/
-  maskTop : ℕ
-  /-- Character bit-width `bChar`. -/
-  bChar : ℕ
-  /-- Character mask `2 ^ bChar - 1`. -/
-  maskB : ℕ
-  /-- Character radix `2 ^ bChar`. -/
-  powB : ℕ
-  /-- Output bit-width `bBits`. -/
-  mOut : ℕ
-  /-- Bottom-table word offset `offBot`. -/
-  offBot : ℕ
-  /-- Chunk count plus one `cTab + 1`. -/
-  cPlusOne : ℕ
-  /-- Chunk count `cTab`. -/
-  cTab : ℕ
-  /-- Outer dimension `dTab`. -/
-  dTab : ℕ
-
-private word_enc_structure encHashParamsRec : HashParamsRec where
-  w : wordWords, shiftR : wordWords, halfM : wordWords, twoHalfM : wordWords,
-  maskM : wordWords, maskHalf : wordWords, maskRem : wordWords, maskTop : wordWords,
-  bChar : wordWords, maskB : wordWords, powB : wordWords, mOut : wordWords,
-  offBot : wordWords, cPlusOne : wordWords, cTab : wordWords, dTab : wordWords
-
-private instance : WordEncoding HashParamsRec := ⟨16, encHashParamsRec⟩
+open BitPackedDoubleTabulation (HashParamsRec encHashParamsRec)
 
 private def mkHashParamsRecProg : FeistelHashLayout → Memory.Prog HashParamsRec
   | L => do
@@ -298,8 +258,10 @@ private def mkHashParamsRecProg : FeistelHashLayout → Memory.Prog HashParamsRe
     let powB ← pure (1 <<< L.bChar)
     let maskB ← pure (powB - 1)
     let cPlusOne ← pure (L.cTab + 1)
-    pure ⟨L.w, shiftR, halfM, twoHalfM, maskM, maskHalf, maskRem, maskTop,
-      L.bChar, maskB, powB, L.bBits, L.offBot, cPlusOne, L.cTab, L.dTab⟩
+    pure {
+      w := L.w, shiftR, halfM, twoHalfM, maskM, maskHalf, maskRem, maskTop,
+      bChar := L.bChar, maskB, powB, mOut := L.bBits, offBot := L.offBot, cPlusOne,
+      cTab := L.cTab, dTab := L.dTab }
 
 private def MkHashParamsPre (w : ℕ) : FeistelHashLayout → Memory.State → Prop
   | L, _s => w = L.w ∧ 0 < L.w₀ ∧ L.w₀ ≤ w ∧ L.bChar < w ∧ L.cTab + 1 < 2 ^ w
@@ -366,9 +328,9 @@ private theorem clientResult_mkHashParamsProg {L : FeistelHashLayout} (s : Memor
   unfold mkHashParamsProg mkHashParamsRecProg
   simp only [pure_bind, bind_assoc, StateTransitionSpec.clientResult_bind, clientResult_subSatProg,
     StateTransitionSpec.clientResult_pure, Nat.shiftRight_eq_div_pow _ 1, pow_one]
-  funext i
-  fin_cases i <;>
-    simp [toHashParams, BitPackedDoubleTabulation.mkHashParams, hoff, Nat.shiftLeft_eq 1, two_mul]
+  simp only [toHashParams, BitPackedDoubleTabulation.mkHashParams, hoff, Nat.shiftLeft_eq 1,
+    one_mul, two_mul]
+  rfl
 
 private theorem realizesBounded_mkHashParams :
     RealizesBounded .exact mkHashParamsProg
@@ -470,30 +432,29 @@ theorem realizesBounded_evalSaltedBounded :
 /-- Read-only `Memory.FramedTriple` specification for `evalSaltedBoundedProg` (`S = ∅`, unchanged
 state), cost bound `≤ 1 + 2 * L.dTab * (L.cTab + 2)`, returning
 `(BitPackedDoubleTabulation.evalSalted ... θ (salt, u)).val` under only the minimal read-only
-hypotheses (`0 < L.w`, `0 < L.w₀`, `s_max ≤ 2 ^ L.bChar`, `L.offBot = offBot ...`, `SeedRep`, and
+hypotheses (`0 < L.w`, `0 < L.w₀`, `salt.val < 2 ^ L.bChar`, `L.offBot = offBot ...`, `SeedRep`, and
 `L.hashBase + space ≤ s.frontier`). -/
 theorem evalSaltedBoundedProg_framedTriple {U s_max : ℕ} {L : FeistelHashLayout}
     {θ : BitPackedDoubleTabulation.Seed L.w₀ L.cTab L.dTab L.bChar L.bBits} {s : Memory.State}
-    (hw : 0 < L.w) (hw₀ : 0 < L.w₀) (hs_max : s_max ≤ 2 ^ L.bChar)
+    (hw : 0 < L.w) (hw₀ : 0 < L.w₀)
     (hoff : L.offBot = BitPackedDoubleTabulation.offBot L.w L.cTab L.dTab L.bChar)
     (hrep : BitPackedDoubleTabulation.SeedRep L.hashBase L.w L.w₀ L.cTab L.dTab L.bChar
       L.bBits θ s.mem)
     (hfr : L.hashBase + BitPackedDoubleTabulation.space L.w L.cTab L.dTab L.bChar L.bBits ≤
       s.frontier)
-    (salt : Fin s_max) (u : Fin U) :
+    (salt : Fin s_max) (hsalt : salt.val < 2 ^ L.bChar) (u : Fin U) :
     Memory.FramedTriple L.w s (evalSaltedBoundedProg (L, (salt.val, u.val)))
       (1 + 2 * L.dTab * (L.cTab + 2)) ∅ fun r t =>
         r = (BitPackedDoubleTabulation.evalSalted U L.w₀ L.rBits L.cTab L.dTab L.bChar
           L.bBits s_max θ (salt, u)).val ∧ t = s := by
   obtain ⟨hres_ev, hst_ev⟩ := BitPackedDoubleTabulation.evalProg_spec (R := L.rBits)
-    hw₀ hs_max hrep salt u
+    hw₀ le_rfl hrep ⟨salt.val, hsalt⟩ u
   have hvh : (Memory.spec L.w).ValidHistory s
       ((Memory.spec L.w).clientHistory s (evalSaltedBoundedProg (L, (salt.val, u.val)))) := by
     unfold evalSaltedBoundedProg
     refine validHistory_bind_step (validHistory_mkHashParamsProg L.w L s) ?_
     rw [clientState_mkHashParamsProg, clientResult_mkHashParamsProg s hoff]
-    exact BitPackedDoubleTabulation.validHistory_evalGenProg rfl hw
-      (salt.isLt.trans_le hs_max) hfr
+    exact BitPackedDoubleTabulation.validHistory_evalGenProg rfl hw hsalt hfr
   have hst : (Memory.spec 0).clientState s (evalSaltedBoundedProg (L, (salt.val, u.val))) = s := by
     unfold evalSaltedBoundedProg
     rw [StateTransitionSpec.clientState_bind, clientState_mkHashParamsProg,
@@ -571,8 +532,8 @@ theorem feistelSplitBoundedProg_framedTriple {U : ℕ} {L : FeistelHashLayout}
   have hq_lt : keyQuotient L.bBits u.val < U := (Nat.div_le_self u.val _).trans_lt u.isLt
   have hq_eq : u.val >>> L.bBits = keyQuotient L.bBits u.val :=
     Nat.shiftRight_eq_div_pow u.val L.bBits
-  have hev := evalSaltedBoundedProg_framedTriple (U := U) (s_max := 1) hw hw₀ Nat.one_le_two_pow
-    hoff hrep hfr ⟨0, Nat.zero_lt_one⟩ ⟨keyQuotient L.bBits u.val, hq_lt⟩
+  have hev := evalSaltedBoundedProg_framedTriple (U := U) (s_max := 1) hw hw₀
+    hoff hrep hfr ⟨0, Nat.zero_lt_one⟩ (Nat.two_pow_pos _) ⟨keyQuotient L.bBits u.val, hq_lt⟩
   dsimp only at hev
   unfold feistelSplitBoundedProg
   framed_triple [pure_bind, hq_eq]
@@ -650,8 +611,8 @@ theorem feistelReconBoundedProg_framedTriple {U bkt qVal : ℕ} {L : FeistelHash
         r = feistelReconstruct L.bBits
             (BitPackedDoubleTabulation.evalSaltedZero U L.w₀ L.rBits L.cTab L.dTab L.bChar
               L.bBits θ) bkt qVal ∧ t = s := by
-  have hev := evalSaltedBoundedProg_framedTriple (U := U) (s_max := 1) hw hw₀ Nat.one_le_two_pow
-    hoff hrep hfr ⟨0, Nat.zero_lt_one⟩ ⟨qVal, hq_lt⟩
+  have hev := evalSaltedBoundedProg_framedTriple (U := U) (s_max := 1) hw hw₀
+    hoff hrep hfr ⟨0, Nat.zero_lt_one⟩ (Nat.two_pow_pos _) ⟨qVal, hq_lt⟩
   dsimp only at hev
   unfold feistelReconBoundedProg
   framed_triple [pure_bind]

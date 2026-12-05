@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.W
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 -- Unfolds unexposed `Memory.Prog` bodies in `WindowOps` (`winGrowRightGenProg`..).
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega

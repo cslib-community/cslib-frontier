@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Branch
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.WordRAM.Realization.Reindex
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
@@ -61,7 +62,7 @@ tabulation hashing with bit-packed lookup tables:
 * `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.extractSeed`, `SeedRep`,
   `resampleCode`, `resampleSteps`.
 * `Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation.HashParams`, `mkHashParams`,
-  `evalGenProg`, `evalProg`.
+  `stage1RedGenProg`, `evalGenProg`, `evalProg`.
 
 ## Main results
 
@@ -72,10 +73,10 @@ tabulation hashing with bit-packed lookup tables:
   `toOuterMeasure_not_injOn_multiplyShiftReduced_le` and `card_not_isKUnique_le`.
 * `resampleCode_execRand`, `map_extractSeed_eval_resampleComp`: exact `ExecRand` semantics and
   product uniformity of bit-packed seed resampling.
+* `realizes_stage1RedGen`: exact Word-RAM certificate for the key reduction.
 * `realizesBounded_evalGen`, `clientState_evalGenProg`, `memoryCost_evalGenProg`, `evalProg_spec`,
   `validHistory_evalGenProg`: frontier-bounded `RealizesBounded .exact` certificate, read-only state
-  preservation, functional correctness, memory admissibility, and cost of `evalGenProg` /
-  `evalProg`.
+  preservation, functional correctness, admissibility, and cost of `evalGenProg` / `evalProg`.
 
 ## References
 
@@ -742,25 +743,62 @@ theorem map_extractSeed_eval_resampleComp {base w w₀ c_tab d b_char M_out : �
 
 instance : WordEncoding HashParams := ⟨16, Function.Embedding.refl (Fin 16 → ℕ)⟩
 
+/-- Named fields of the sixteen-word bit-packed hash parameter block. -/
+structure HashParamsRec where
+  /-- Machine word width `w`. -/
+  w : ℕ
+  /-- Shift count `w₀ - rBits`. -/
+  shiftR : ℕ
+  /-- Half-chunk bit-width `⌊(w₀ - 1) / 2⌋`. -/
+  halfM : ℕ
+  /-- Double half-chunk bit-width `2 * ⌊(w₀ - 1) / 2⌋`. -/
+  twoHalfM : ℕ
+  /-- Low `(w₀ - 1)`-bit mask `2 ^ (w₀ - 1) - 1`. -/
+  maskM : ℕ
+  /-- Half-chunk mask `2 ^ halfM - 1`. -/
+  maskHalf : ℕ
+  /-- Upper-half remainder mask `2 ^ ((w₀ - 1) - halfM) - 1`. -/
+  maskRem : ℕ
+  /-- Top odd-bit mask `2 ^ ((w₀ - 1) - twoHalfM) - 1`. -/
+  maskTop : ℕ
+  /-- Character bit-width `bChar`. -/
+  bChar : ℕ
+  /-- Character mask `2 ^ bChar - 1`. -/
+  maskB : ℕ
+  /-- Character radix `2 ^ bChar`. -/
+  powB : ℕ
+  /-- Output bit-width `bBits`. -/
+  mOut : ℕ
+  /-- Bottom-table word offset `offBot`. -/
+  offBot : ℕ
+  /-- Chunk count plus one `cTab + 1`. -/
+  cPlusOne : ℕ
+  /-- Chunk count `cTab`. -/
+  cTab : ℕ
+  /-- Outer dimension `dTab`. -/
+  dTab : ℕ
+
+/-- Sixteen register words in field order, from the word width to the outer dimension. -/
+word_enc_structure encHashParamsRec : HashParamsRec where
+  w : wordWords, shiftR : wordWords, halfM : wordWords, twoHalfM : wordWords,
+  maskM : wordWords, maskHalf : wordWords, maskRem : wordWords, maskTop : wordWords,
+  bChar : wordWords, maskB : wordWords, powB : wordWords, mOut : wordWords,
+  offBot : wordWords, cPlusOne : wordWords, cTab : wordWords, dTab : wordWords
+
+instance : WordEncoding HashParamsRec := ⟨16, encHashParamsRec⟩
+
 /-- Construct the 16-word parameter vector for `(w, w₀, R, c_tab, d, b_char, M_out)`. -/
-@[expose] def mkHashParams (w w₀ R c_tab d b_char M_out : ℕ) : HashParams := fun i =>
-  match i.val with
-  | 0 => w
-  | 1 => w₀ - R
-  | 2 => (w₀ - 1) / 2
-  | 3 => 2 * ((w₀ - 1) / 2)
-  | 4 => 2 ^ (w₀ - 1) - 1
-  | 5 => 2 ^ ((w₀ - 1) / 2) - 1
-  | 6 => 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1
-  | 7 => 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1
-  | 8 => b_char
-  | 9 => 2 ^ b_char - 1
-  | 10 => 2 ^ b_char
-  | 11 => M_out
-  | 12 => offBot w c_tab d b_char
-  | 13 => c_tab + 1
-  | 14 => c_tab
-  | _ => d
+@[expose] def mkHashParams (w w₀ R c_tab d b_char M_out : ℕ) : HashParams :=
+  let m := w₀ - 1
+  let halfM := m / 2
+  let twoHalfM := 2 * halfM
+  let powB := 2 ^ b_char
+  encHashParamsRec {
+    w, shiftR := w₀ - R, halfM, twoHalfM,
+    maskM := 2 ^ m - 1, maskHalf := 2 ^ halfM - 1,
+    maskRem := 2 ^ (m - halfM) - 1, maskTop := 2 ^ (m - twoHalfM) - 1,
+    bChar := b_char, maskB := powB - 1, powB, mOut := M_out,
+    offBot := offBot w c_tab d b_char, cPlusOne := c_tab + 1, cTab := c_tab, dTab := d }
 
 /-- Word width $w$ in the hash parameter vector. -/
 @[expose] def hpW (hp : HashParams) : ℕ := hp 0
@@ -1062,8 +1100,10 @@ private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {
     have hy' := Nat.xor_lt_two_pow hy (readPacked_lt (base + 1) b_char w s.mem
       ((j * (c_tab + 1) + i) * 2 ^ b_char + (r &&& (2 ^ b_char - 1))))
     have hsafe_m := (ih (i + 1) _ (r >>> b_char) (by simp only [hpCTab_mk]; omega) hy').1
-    exact ⟨⟨hpre, hsafe_m⟩, clientState_iterate_innerStep _ _ _ s,
-      innerLoop_acc_lt (m + 1) i y r hy⟩
+    refine ⟨⟨hpre, ?_⟩, clientState_iterate_innerStep _ _ _ s, innerLoop_acc_lt (m + 1) i y r hy⟩
+    rw [show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl,
+      clientResult_innerStepGenProg]
+    simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using hsafe_m
 
 /-- Precondition for `outerStepGenProg`. -/
 private def OuterStepGenPre (w : ℕ) :
@@ -1140,27 +1180,68 @@ private theorem outerLoop_invariant {w : ℕ} {hp : HashParams} {base s_val rKey
       clientResult_outerStepGenProg]
     exact (ih (j + 1) _ (by omega) (Nat.xor_lt_two_pow hout (readPacked_lt _ _ _ _ _))).1
 
+/-- Precondition for reducing `uVal` using the multiplier at `base` and the masks in `hp`. -/
+@[expose] def Stage1RedPre (w : ℕ) (d : HashParams × (ℕ × ℕ)) (s : Memory.State) : Prop :=
+  HashEnv w d.1 d.2.1 ∧
+  s.mem d.2.1 ≤ hpMaskM d.1 ∧
+  d.2.2 ≤ (hpMaskM d.1 <<< 1) + 1
+
+/-- Four-limb `oddMulModWord` universe reduction using the multiplier at `d.2.1`. -/
+@[expose] def stage1RedGenProg (d : HashParams × (ℕ × ℕ)) : Memory.Prog ℕ := do
+  let α_val ← Memory.read d.2.1
+  let x' ← pure (d.2.2 &&& hpMaskM d.1)
+  let α₀ ← pure (α_val &&& hpMaskHalf d.1)
+  let α₁ ← pure (α_val >>> hpHalfM d.1)
+  let x₀ ← pure (x' &&& hpMaskHalf d.1)
+  let x₁ ← pure (x' >>> hpHalfM d.1)
+  let p₀ ← pure ((α₀ * x₀) &&& hpMaskM d.1)
+  let p₁ ← pure (((α₀ * x₁) &&& hpMaskRem d.1) <<< hpHalfM d.1)
+  let p₂ ← pure (((α₁ * x₀) &&& hpMaskRem d.1) <<< hpHalfM d.1)
+  let p₃ ← pure (((α₁ &&& hpMaskTop d.1) * (x₁ &&& hpMaskTop d.1)) <<< hpTwoHalfM d.1)
+  let s₁ ← pure ((p₀ + p₁) &&& hpMaskM d.1)
+  let s₂ ← pure ((s₁ + p₂) &&& hpMaskM d.1)
+  let hm ← pure ((s₂ + p₃) &&& hpMaskM d.1)
+  let one_v ← pure 1
+  pure (((d.2.2 &&& one_v) +
+    ((((d.2.2 >>> one_v) + hm) &&& hpMaskM d.1) <<< one_v)) >>> hpShiftR d.1)
+
+/-- Exact Word-RAM realization of the stage-1 key reduction. -/
+theorem realizes_stage1RedGen :
+    Realizes .exact stage1RedGenProg
+      (WordEncoding.encode (α := HashParams × (ℕ × ℕ)))
+      (WordEncoding.encode (α := ℕ))
+      Stage1RedPre
+      (fun _ _ => 0) := by
+  unfold stage1RedGenProg
+  realize
+  all_goals (
+    rcases d with ⟨hp, hBase, u_val⟩
+    obtain ⟨henv, hα_le, hu_le⟩ := h
+    obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, hw, hw₀, hw₀_le, _, _, _, _, _, _, hfit_sp,
+      heq_hp⟩ := henv
+    subst heq_hp
+    simp only [hpHalfM_mk, hpTwoHalfM_mk, hpMaskM_mk, hpMaskHalf_mk, hpMaskRem_mk,
+      hpMaskTop_mk] at *
+    have hα_lt : s.mem hBase < 2 ^ (w₀ - 1) := by fits
+    have hu_lt : u_val < 2 ^ w₀ := by fits
+    have hpow : 2 ^ w₀ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw₀_le
+    obtain ⟨h1, h2, h3, h4, h5, _, h7, h8, h9, h10, h11, _, h13⟩ :=
+      oddMulModWord_parts_lt hw₀ hα_lt hu_lt
+    change _ < 2 ^ w
+    first
+    | exact h1.trans_le hpow | exact h2.trans_le hpow | exact h3.trans_le hpow
+    | exact h4.trans_le hpow | exact h5.trans_le hpow | exact h7.trans_le hpow
+    | exact h8.trans_le hpow | exact h9.trans_le hpow | exact h10.trans_le hpow
+    | exact h11.trans_le hpow | exact h13.trans_le hpow
+    | exact Nat.one_lt_two_pow hw.ne'
+  )
+
 /-- Parameter-free `Memory.Prog` hash evaluation (`p = (hp, ((base, s_val), u_val))`):
 computes `rKey = oddMulModWord w₀ (s.mem base) u_val >>> (w₀ - R)` and evaluates `(c_tab + 1, d)`
 bit-packed double tabulation in `O(c_tab * d)` deterministic steps. -/
 @[expose] def evalGenProg : HashParams × ((ℕ × ℕ) × ℕ) → Memory.Prog ℕ
   | (hp, ((base, s_val), u_val)) => do
-    let α_val ← Memory.read base
-    let x' ← pure (u_val &&& hpMaskM hp)
-    let α₀ ← pure (α_val &&& hpMaskHalf hp)
-    let α₁ ← pure (α_val >>> hpHalfM hp)
-    let x₀ ← pure (x' &&& hpMaskHalf hp)
-    let x₁ ← pure (x' >>> hpHalfM hp)
-    let p₀ ← pure ((α₀ * x₀) &&& hpMaskM hp)
-    let p₁ ← pure (((α₀ * x₁) &&& hpMaskRem hp) <<< hpHalfM hp)
-    let p₂ ← pure (((α₁ * x₀) &&& hpMaskRem hp) <<< hpHalfM hp)
-    let p₃ ← pure (((α₁ &&& hpMaskTop hp) * (x₁ &&& hpMaskTop hp)) <<< hpTwoHalfM hp)
-    let s₁ ← pure ((p₀ + p₁) &&& hpMaskM hp)
-    let s₂ ← pure ((s₁ + p₂) &&& hpMaskM hp)
-    let hm ← pure ((s₂ + p₃) &&& hpMaskM hp)
-    let one_v ← pure 1
-    let rKey ← pure (((u_val &&& one_v) +
-      ((((u_val >>> one_v) + hm) &&& hpMaskM hp) <<< one_v)) >>> hpShiftR hp)
+    let rKey ← stage1RedGenProg (hp, (base, u_val))
     let zero_v ← pure 0
     let out ← outerLoopGenProg
       (((hp, (base, (s_val, rKey))), (zero_v, zero_v)), hpD hp)
@@ -1188,6 +1269,8 @@ theorem realizesBounded_evalGen :
       (fun _ _ => 0) := by
   have hcost : ∀ p s, 1 ≤ memoryCost (outerStepGenProg p) s := fun ⟨⟨_, _, _, _⟩, _, _⟩ s => by
     rw [memoryCost_outerStepGenProg]; omega
+  unfold evalGenProg stage1RedGenProg
+  simp only [bind_assoc]
   realize [realizesBounded_outerStepGen, hcost]
   all_goals (
     rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
@@ -1327,7 +1410,7 @@ private theorem iterate_outerStep_eq {base w w₀ R c_tab d b_char M_out s_max :
 theorem clientState_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (evalGenProg d) = s := by
   rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
-  unfold evalGenProg outerLoopGenProg
+  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
   simp only [pure_bind]
   rw [StateTransitionSpec.clientState_bind,
     show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
@@ -1355,7 +1438,7 @@ theorem evalProg_spec {U w w₀ R c_tab d b_char M_out s_max base : ℕ}
   have hout := iterate_outerStep_eq hs_max hrep salt (multiplyShiftReduced U w₀ R θ.1 u) d 0
     (by omega)
   simp only [zero_add, val_finXorPrefix_zero] at hout
-  unfold evalProg evalGenProg outerLoopGenProg
+  simp only [evalProg, evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
   simp only [pure_bind, hpMaskM_mk, hpMaskHalf_mk, hpHalfM_mk, hpMaskRem_mk, hpMaskTop_mk,
     hpTwoHalfM_mk, hpShiftR_mk, hpD_mk]
   have hst : (Memory.spec 0).clientState s (Memory.read base) = s := rfl
@@ -1372,7 +1455,7 @@ and memory state `s`. -/
 theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     memoryCost (evalGenProg d) s = 1 + 2 * hpD d.1 * (hpCTab d.1 + 2) := by
   rcases d with ⟨hp, ⟨base, s_val⟩, u_val⟩
-  unfold evalGenProg outerLoopGenProg
+  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
   simp only [pure_bind, memoryCost_bind', memoryCost_pure]
   rw [show memoryCost (Memory.read base) s = 1 from rfl,
     show (Memory.spec 0).clientState s (Memory.read base) = s from rfl,
@@ -1420,7 +1503,7 @@ theorem validHistory_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (evalGenProg (hp, ((base, s_val), u_val)))) := by
   subst hhp
-  unfold evalGenProg outerLoopGenProg
+  simp only [evalGenProg, stage1RedGenProg, outerLoopGenProg, bind_assoc]
   rw [validHistory_bind']
   refine ⟨⟨show base < s.frontier by wram_omega, trivial⟩, ?_⟩
   change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s _)

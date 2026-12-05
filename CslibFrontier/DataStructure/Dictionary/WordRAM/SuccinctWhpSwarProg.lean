@@ -994,6 +994,12 @@ theorem realizes_splitFullNodeGen :
       (wpGlobalPtrBits cp, wpW cp)), idxRoot)
     pure (alloc, root)
 
+/-- Both words of a B-tree slice header lie inside the bucket metadata block. -/
+private theorem sliceHeaderWordIdx_lt {n_max sIdx off : ℕ} (hoff : off ≤ 11)
+    (hsIdx : sIdx < 3 * numBucketsWhp n_max) :
+    16 * (sIdx / 3) + off + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by
+  omega
+
 theorem readSliceHeaderGenProg_spec {c U V w n_max base sIdx : ℕ} {sl : BTreeSlice}
     {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
     (hsIdx : sIdx < 3 * numBucketsWhp n_max)
@@ -1004,8 +1010,8 @@ theorem readSliceHeaderGenProg_spec {c U V w n_max base sIdx : ℕ} {sl : BTreeS
     memoryCost prog s = 4 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  have hidxA : 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
-  have hidxR : 16 * (sIdx / 3) + 11 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
+  have hidxA := sliceHeaderWordIdx_lt (off := 10) (by decide) hsIdx
+  have hidxR := sliceHeaderWordIdx_lt (off := 11) (by decide) hsIdx
   have hba_le : base + offBktMeta c U V w n_max +
       packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
@@ -1037,7 +1043,7 @@ theorem realizes_readSliceHeaderGen :
     | decide
     | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
+    | exact henv.bktMeta_safe (sliceHeaderWordIdx_lt (by decide) hsIdx)
 
 /-- Write `alloc := d.2` (`≤ wpNSlice`) for slice `sIdx = d.1.2`. -/
 @[expose] def writeSliceAllocGenProg : ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
@@ -1064,7 +1070,7 @@ theorem writeSliceAllocGenProg_spec {c U V w n_max base sIdx newAlloc : ℕ}
   have hba_le : base + offBktMeta c U V w n_max +
       packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
-  have hidxA : 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
+  have hidxA := sliceHeaderWordIdx_lt (off := 10) (by decide) hsIdx
   unfold writeSliceAllocGenProg
   simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
   exact ⟨rfl, rfl, validProg_writePacked hw (globalPtrBits_le_of_lt_pow hnU hU) hidxA hba_le⟩
@@ -1131,8 +1137,10 @@ theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
   have h0_lt : 0 < 2 ^ globalPtrBits n_max := Nat.two_pow_pos _
   set idxA := 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3)
   set idxR := 16 * (sIdx / 3) + 11 + 2 * (sIdx % 3)
-  have hidxA : idxA < 16 * numBucketsWhp n_max := by omega
-  have hidxR : idxR < 16 * numBucketsWhp n_max := by omega
+  have hidxA : idxA < 16 * numBucketsWhp n_max :=
+    sliceHeaderWordIdx_lt (off := 10) (by decide) hsIdx
+  have hidxR : idxR < 16 * numBucketsWhp n_max :=
+    sliceHeaderWordIdx_lt (off := 11) (by decide) hsIdx
   have hAR_ne : idxA ≠ idxR := by omega
   unfold resetBTreeSliceGenProg
   simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
@@ -1193,7 +1201,7 @@ theorem realizes_resetBTreeSliceGen :
     | decide
     | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
+    | exact henv.bktMeta_safe (sliceHeaderWordIdx_lt (by decide) hsIdx)
 
 /-- Read `(metaWord, (keysWord, valsWord))` of node `u = d.2` in slice `sIdx = d.1.2`. -/
 @[expose] def readBTreeNodeGenProg :
