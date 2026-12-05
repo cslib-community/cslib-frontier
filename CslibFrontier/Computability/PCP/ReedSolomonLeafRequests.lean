@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import Mathlib.Data.List.Basic
+import Mathlib.Data.List.GetD
 
 /-!
 # Reading an encoded Reed–Solomon leaf query plan
@@ -168,6 +169,15 @@ theorem isCostBounded_read (p : ReedSolomonLeafRequestPlan) (coinCost : ℕ → 
     (fun request _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.query (Sum.inr request)))
 
+/-- Every external query is one of the listed requests. -/
+theorem queriesSatisfy_read (p : ReedSolomonLeafRequestPlan) :
+    p.read.QueriesSatisfy (· ∈ p.requests) := by
+  unfold read
+  apply (OracleComp.queriesSatisfy_map_iff _ _).mpr
+  apply OracleComp.QueriesSatisfy.mapM
+  intro request hrequest
+  exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hrequest)
+
 /-- With fixed replies, reading selects the indexed word and interprets it at the field width. -/
 theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
     p.read.run (fun request => pure (reply request)) =
@@ -184,6 +194,17 @@ theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool →
   | succ index =>
     simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_map]
     cases p.requests[index]? <;> simp [BitString.ofList_take]
+
+/-- Fixed replies with the same capped, zero-padded bits give the same assembled leaf word. -/
+theorem run_read_congr (p : ReedSolomonLeafRequestPlan)
+    {left right : Bool × List Bool → List Bool}
+    (h : ∀ q ∈ p.requests, BitString.ofList p.width (left q) = BitString.ofList p.width (right q)) :
+    p.read.run (fun q => pure (left q)) = p.read.run (fun q => pure (right q)) := by
+  have hviews : ([] :: p.requests.map left).map (BitString.ofList p.width) =
+      ([] :: p.requests.map right).map (BitString.ofList p.width) := by
+    simp only [List.map_cons, List.map_map]
+    exact congrArg (BitString.ofList p.width [] :: ·) (List.map_congr_left h)
+  simp only [run_read, ← List.getD_map, hviews]
 
 private theorem polyTime_assemble :
     ComputableInPolyTime (Function.uncurry assemble)
@@ -289,6 +310,12 @@ def ofPathFrames (width : ℕ) (table : List (List (List Bool))) (frames : List 
     (terminal : List (List Bool)) : ReedSolomonLeafRequestPlan :=
   ofSourceRows width ((reedSolomonLeafPointWords width terminal).map fun point =>
     ⟨point, some (reedSolomonPathRequest table frames point)⟩)
+
+/-- The compiled plan reads replies at the supplied coordinate width. -/
+theorem width_ofPathFrames (width : ℕ) (table : List (List (List Bool)))
+    (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
+    (ofPathFrames width table frames terminal).width = width := by
+  rfl
 
 /-- The compiled path requests at most 64 oracle values, including for arbitrary frame words. -/
 theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List Bool)))

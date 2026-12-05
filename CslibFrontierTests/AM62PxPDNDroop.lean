@@ -61,15 +61,12 @@ by an untrusted generator; the kernel checks that its transfer function is `W`:
   output (`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`, by Lerch's theorem). So the
   droop below is a property of the impedance of the netlist, not of the realization.
 
-## Frequency and time domain, kept apart
+## Stability of the droop realization
 
-The banded target of `AM62PxPDN` is a statement about `Z (iω)` on the imaginary axis. The droop
-is a time-domain statement, and it needs a stability fact of its own: the poles of `Z`, the
-zeros of the admittance, must lie in the open left half plane. This is stability of the network
-driven by a current at the port (port open), not the stability with the port shorted that
-`AM62PxPDN.pdn_guarantee` certifies. Here the decay certificate of the step band proves it for
-the realization `droopLTI` (`droop_stable`), and the time-domain theorems use it through
-`StepBandCert.encloses`. No frequency-domain bound is used to prove a time-domain one.
+The decay certificate of the step band proves internal exponential stability of the nine-state
+realization `droopLTI` (`droop_stable`). The time-domain bounds follow from
+`StepBandCert.encloses`. The comparison `droop_lt_heuristic` uses a frequency-domain estimate
+of the impedance `Z` from `AM62PxPDN`.
 
 ## What is certified
 
@@ -91,7 +88,7 @@ For every `ΔI ≥ 0` (amperes), with `droop ΔI t = -ΔV (t)` (volts):
   `12 mΩ` band the certified bound of `AM62PxPDN.lump_impedance_le` is `10.7 mΩ`, and on the
   whole Table 7-9 range up to `50 MHz` the model reaches about `26.2 mΩ` at `50 MHz` (untrusted
   scan), so the heuristic reads `10.6–10.7 mV/A` on the first band and `26.2 mV/A` over all
-  three, against a certified peak below `8 mV/A`.
+  three, against a certified peak of at most `8 mV/A`.
 
 An untrusted simulation of the same model gives the peak droop `7.52 mV/A` at `0.81 µs`. The rise
 time matters near `t = 0` only through `droop ΔI 0 = ΔI L_par / τ`: for `τ` up to about `10 ns` this
@@ -105,9 +102,9 @@ L_par / 26.2 mΩ ≈ 3.2 ns`.
 it. Each step is `k · 2⁻²⁷ s` with `k ∈ {2, …, 12}` (about `15–89 ns`): the untrusted generator
 takes the longest step whose row still meets the claims below, so the steps are short where the
 certified slope bound is large or the claims are tight. The certificate `droopCert` uses Taylor
-order 10, `expLower` with 16 terms, and a decay certificate with rate `α = 10⁶ /s` (the slowest
-pole of `Z` decays at about `1.26 · 10⁶ /s`) whose Lyapunov matrix was chosen by an untrusted
-semidefinite program to make the certified slope bound, which sets the widths of the rows, small.
+order 10, `expLower` with 16 terms, and a decay certificate with rate `α = 10⁶ /s`. An untrusted
+semidefinite program chose the Lyapunov matrix to reduce the certified slope bound, which sets
+the widths of the rows.
 The band is for the strictly proper part `droopLTI₀` of the realization (the step-band checker
 requires no feedthrough), and `droop_eq` adds the feedthrough `L_par / τ` back.
 
@@ -768,9 +765,8 @@ theorem droop_check : droopCert.check droopLTI₀ [1] 0 droopBand = true := by
   refine rowsOkZ_of_stepsOkZ _ _ _ _ _ 10 _ _ droop_steps₄.1 ?_
   exact droop_steps₄.2
 
-/-- **The network driven at the open port is exponentially stable**: the decay certificate of the
-step band proves it for `droopLTI`, whose poles are those of `Z` and the pole `-1 / τ` of the
-load current's lag. This is the stability hypothesis of the time-domain statements below. -/
+/-- The state matrix of the nine-state realization `droopLTI` is exponentially stable, as
+certified by the decay certificate of the step band. -/
 theorem droop_stable : (toEuclideanCLM (𝕜 := ℝ) droopLTI.toSystem.A).IsExponentiallyStable := by
   have h := droop_check
   simp only [StepBandCert.check, Bool.and_eq_true] at h
@@ -818,7 +814,7 @@ theorem droop_zero (ΔI : ℝ) : droop ΔI 0 = ΔI * (483 / 569390) := by
   simp [droopD]
 
 /-- **Bounds on `[0, ∞)`**: for `ΔI ≥ 0`, `0.5 mV/A · ΔI ≤ droop ΔI t ≤ 8 mV/A · ΔI` at every
-`t ≥ 0`. The upper bound is the certified **maximum droop**; the lower one says the rail never
+`t ≥ 0`. The upper estimate bounds the maximum droop. The lower one says the rail never
 rises above its value before the step. -/
 theorem droop_bounds {ΔI : ℝ} (hI : 0 ≤ ΔI) {t : ℝ} (ht : 0 ≤ t) :
     ΔI * (1 / 2000) ≤ droop ΔI t ∧ droop ΔI t ≤ ΔI * (8 / 1000) := by

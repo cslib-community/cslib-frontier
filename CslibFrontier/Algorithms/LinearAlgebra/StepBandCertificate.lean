@@ -426,6 +426,20 @@ theorem abs_output_le_nrm {o : Fin p} {g : ℚ} (hγ : K.γ ≤ g ^ 2) (hg : 0 �
   rw [hF, ← mul_pow, ← sq_abs] at h
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
 
+omit hI in
+/-- If `2 (xᵀ P x + yᵀ P y) ≤ δ²` and `δ ≥ 0`, the sum of the two energy seminorms is at
+most `δ`. This bounds the first omitted Taylor term and the rounding error together. -/
+theorem add_energyNorm_le_of_quadForm {x y : List ℚ} {δ : ℚ} (hδ : 0 ≤ δ)
+    (h : 2 * (quadForm n P x + quadForm n P y) ≤ δ ^ 2) :
+    ‖WithLp.toLp 2 (F *ᵥ realOfList n x)‖ + ‖WithLp.toLp 2 (F *ᵥ realOfList n y)‖ ≤ δ := by
+  have hc : (2 * ((realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x) +
+      (realOfList n y ⬝ᵥ realOfRows n n P *ᵥ realOfList n y)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
+    rw [← cast_quadForm, ← cast_quadForm]
+    exact_mod_cast h
+  rw [hF, hF] at hc
+  refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
+  nlinarith [sq_nonneg (nrm F (realOfList n x) - nrm F (realOfList n y))]
+
 /-- **One Taylor step in the energy norm.** Let `P` satisfy the decay inequalities of `G`, with
 `‖w‖_P = ‖F w‖₂`, and let `‖z - c‖_P ≤ r`. For `h ≥ 0`, let `T` be the Taylor sum of order
 `order` of `exp (h A) c` and `q` its first omitted term (`taylor`), both exact, and let
@@ -463,15 +477,7 @@ theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 �
     rw [← hQ, hF, hF] at h
     rw [hT]
     exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-  -- rounding and remainder together
-  have hsum : nrm F Q + nrm F d ≤ δ := by
-    have hc : (2 * ((d ⬝ᵥ realOfRows n n P *ᵥ d) +
-        (Q ⬝ᵥ realOfRows n n P *ᵥ Q)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
-      rw [← cast_quadForm, ← cast_quadForm]
-      exact_mod_cast hchk
-    rw [hF, hF] at hc
-    refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
-    nlinarith [sq_nonneg (nrm F Q - nrm F d)]
+  have hsum : nrm F d + nrm F Q ≤ δ := add_energyNorm_le_of_quadForm hF hδ hchk
   calc nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq')
       ≤ nrm F (E *ᵥ (z - realOfList n cq)) + (nrm F (E *ᵥ realOfList n cq - T) +
           nrm F d) := by
@@ -862,19 +868,43 @@ omitted term over the common denominator `M = K! eᴷ D` (`taylorZ`, `taylorZ_sp
 forms (`tayOkZ`, `tayOkZ_sound`). The row computations are those of `RowMatrix.lean` at `ℤ`:
 `rowsMulVec`, `quadForm`, `zLin`, and the scalings `ratOfZ`, `ratRowsOfZ`. -/
 
+/-- The integer Taylor sum and first omitted term, with optional observations of the terms. -/
+structure TaylorOut where
+  /-- The integer Taylor sum. -/
+  sum : List ℤ
+  /-- The integer first omitted term. -/
+  term : List ℤ
+  /-- The observations of the included terms, in order, or empty when no observer is supplied. -/
+  outs : List ℤ
+
 /-- The integer Taylor recurrence from index `j`: `K` more steps of `u ↦ ĥ (Â u)` and
-`σ ↦ (j + 1) e (σ + u)`. -/
-@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) :
-    ℕ → ℕ → List ℤ → List ℤ → List ℤ × List ℤ
-  | _, 0, u, σ => (σ, u)
-  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
-      (zLin ((j + 1) * e) ((j + 1) * e) σ u)
+`σ ↦ (j + 1) e (σ + u)`. When supplied, `observe` records one integer for each included term. -/
+@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ)
+    (observe : Option (List ℤ → ℤ)) : ℕ → ℕ → List ℤ → List ℤ → TaylorOut
+  | _, 0, u, σ => ⟨σ, u, []⟩
+  | j, K + 1, u, σ =>
+    let nextTerm := (rowsMulVec n n A u).map (hn * ·)
+    let nextSum := zLin ((j + 1) * e) ((j + 1) * e) σ u
+    match observe with
+    | none => taylorZAux n A e hn none (j + 1) K nextTerm nextSum
+    | some output =>
+      let r := taylorZAux n A e hn (some output) (j + 1) K nextTerm nextSum
+      { r with outs := output u :: r.outs }
+
+/-- Observing the included terms preserves the sum and the first omitted term. -/
+theorem taylorZAux_sum_term (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (output : List ℤ → ℤ) :
+    ∀ (K j : ℕ) (u σ : List ℤ),
+      (taylorZAux n A e hn (some output) j K u σ).sum = (taylorZAux n A e hn none j K u σ).sum ∧
+      (taylorZAux n A e hn (some output) j K u σ).term = (taylorZAux n A e hn none j K u σ).term
+  | 0, _, _, _ => ⟨rfl, rfl⟩
+  | K + 1, j, _, _ => taylorZAux_sum_term n A e hn output K (j + 1) _ _
 
 /-- The integer Taylor sum and first omitted term of order `K` at the integer center `c`, both
 over the common denominator `K! eᴷ D` when `c` is over `D` (`taylorZ_spec`). -/
 @[expose] def taylorZ (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (K : ℕ) (c : List ℤ) :
     List ℤ × List ℤ :=
-  taylorZAux n A e hn 0 K c []
+  let r := taylorZAux n A e hn none 0 K c []
+  (r.sum, r.term)
 
 /-- **The integer Taylor recurrence.** If `ĥ Z = h E A` on real vectors (`Z` the integer
 matrix, `A` the real one), the invariant `u = j! Eʲ D (hʲ / j!) Aʲ c` and
@@ -886,10 +916,10 @@ private theorem taylorZAux_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A :
       realOfZ n u = (j.factorial * (e : ℝ) ^ j * D) • ((h ^ j / j.factorial) • (Aq ^ j *ᵥ c)) →
       realOfZ n σ = (j.factorial * (e : ℝ) ^ j * D) •
         ∑ i ∈ Finset.range j, (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) →
-      realOfZ n (taylorZAux n A e hn j K u σ).1 =
+      realOfZ n (taylorZAux n A e hn none j K u σ).sum =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ∑ i ∈ Finset.range (j + K), (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) ∧
-        realOfZ n (taylorZAux n A e hn j K u σ).2 =
+        realOfZ n (taylorZAux n A e hn none j K u σ).term =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ((h ^ (j + K) / (j + K).factorial) • (Aq ^ (j + K) *ᵥ c))
   | 0, j, u, σ, hu, hs => by simpa [taylorZAux] using ⟨hs, hu⟩
@@ -939,6 +969,14 @@ theorem num_smul_realOfZRows_mulVec {n a : ℕ} {A : List (List ℤ)} (ha : 0 < 
   push_cast
   field_simp
 
+/-- Checks the squared Taylor remainder and rounding error using a precomputed integer
+Taylor sum and omitted term over `M`, and a next center `c'` over `D'`. -/
+@[expose] def tayResidualOkZ (n : ℕ) (P : List (List ℤ)) (p : ℕ) (M : ℤ)
+    (sum term c' : List ℤ) (D' : ℕ) (δ : ℚ) : Bool :=
+  let dz := zLin D' (-M) sum c'
+  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P term : ℤ) : ℚ) * D' ^ 2) ≤
+    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+
 /-- The integer form of the Taylor check of `StepBandCert.stepOk`, for `A = Â / a`,
 `P = P̂ / p`, the step `h = ĥ / d` (`h.num / h.den`) and centers `c = ĉ / D`, `c' = ĉ' / D'`:
 with `e = a d` and `M = K! eᴷ D`, the deviation `M D' (T - c') = D' σ - M ĉ'` and the omitted
@@ -949,9 +987,7 @@ multiplied by `p M² D'²`. -/
   let e : ℤ := a * h.den
   let tz := taylorZ n A e h.num K c
   let M : ℤ := K.factorial * e ^ K * D
-  let dz := zLin D' (-M) tz.1 c'
-  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) ≤
-    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+  tayResidualOkZ n P p M tz.1 tz.2 c' D' δ
 
 /-- **Soundness of the integer Taylor check**: an accepted `tayOkZ` gives the Taylor check of
 `StepBandCert.stepOk` for the rational data it scales. -/
@@ -961,7 +997,7 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
     2 * (quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
         (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c')) +
       quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2) ≤ δ ^ 2 := by
-  simp only [tayOkZ, decide_eq_true_eq] at hchk
+  simp only [tayOkZ, tayResidualOkZ, decide_eq_true_eq] at hchk
   set e : ℤ := a * h.den with he
   set M : ℤ := K.factorial * e ^ K * D with hM
   set tz := taylorZ n A e h.num K c
@@ -1060,10 +1096,14 @@ structure GridPointZ where
 
 variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o : Fin p)
 
-/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
-@[expose] def IntData.ok (z : IntData) : Bool :=
+/-- Whether `z` scales the state matrix of `G` and an energy matrix `P`: `a, p > 0`,
+`G.A = Â / a` and `P = P̂ / p`. The step-band and `L¹` checkers share this guard. -/
+@[expose] def IntData.scales (z : IntData) (P : List (List ℚ)) : Bool :=
   decide (0 < z.a) && decide (0 < z.p) && decide (G.A = ratRowsOfZ z.a z.A) &&
-    decide (c.decay.P = ratRowsOfZ z.p z.P)
+    decide (P = ratRowsOfZ z.p z.P)
+
+/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
+@[expose] def IntData.ok (z : IntData) : Bool := z.scales G c.decay.P
 
 /-- `StepBandCert.stepOk` with the Taylor check in integer arithmetic (`tayOkZ`). -/
 @[expose] def stepOkZ (z : IntData) (b b' : BandRow) (q q' : GridPointZ) : Bool :=
@@ -1087,12 +1127,17 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
 
 variable {c G v o}
 
+/-- What an accepted `IntData.scales` gives. -/
+theorem IntData.scales_spec {z : IntData} {P : List (List ℚ)} (hz : z.scales G P = true) :
+    0 < z.a ∧ 0 < z.p ∧ G.A = ratRowsOfZ z.a z.A ∧ P = ratRowsOfZ z.p z.P := by
+  simp only [IntData.scales, Bool.and_eq_true, decide_eq_true_eq] at hz
+  exact ⟨hz.1.1.1, hz.1.1.2, hz.1.2, hz.2⟩
+
 /-- **An accepted integer step is an accepted step.** -/
 theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
     {q q' : GridPointZ} (h : c.stepOkZ G v o z b b' q q' = true) :
     c.stepOk G v o b b' q.toGridPoint q'.toGridPoint = true := by
-  simp only [IntData.ok, Bool.and_eq_true, decide_eq_true_eq] at hz
-  obtain ⟨⟨⟨ha, hp⟩, hA⟩, hP⟩ := hz
+  obtain ⟨ha, hp, hA, hP⟩ := IntData.scales_spec hz
   simp only [stepOkZ, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hD⟩, hD'⟩, ht⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := h
   simp only [stepOk, GridPointZ.toGridPoint, Bool.and_eq_true, decide_eq_true_eq, hA, hP]
