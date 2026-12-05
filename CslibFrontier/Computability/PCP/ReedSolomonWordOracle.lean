@@ -57,6 +57,12 @@ private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) : F ↪ List 
 private theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) :
     (fieldBits B x).length = n := List.length_ofFn
 
+private theorem fieldBits_append_inj (B : Basis (Fin n) (ZMod 2) F)
+    {x y : F} {u v : List Bool} (h : fieldBits B x ++ u = fieldBits B y ++ v) :
+    x = y ∧ u = v := by
+  obtain ⟨hxy, htail⟩ := List.append_inj h (by simp only [length_fieldBits])
+  exact ⟨(fieldBits B).injective hxy, htail⟩
+
 private def proofCellBits (x y : List Bool) : List Bool := false :: false :: (x ++ y)
 
 private def proofBranchBits (row : Bool) (label child : List Bool) : List Bool :=
@@ -70,21 +76,20 @@ private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
 
 private theorem proofAddressBits_injective (B : Basis (Fin n) (ZMod 2) F) :
     Function.Injective (proofAddressBits (bases := bases) (L := L) B) := by
-  have hfield := (fieldBits B).injective
   intro a b hab
   induction a
   case value _ a =>
     cases b <;> simp only [proofAddressBits, proofCellBits, proofBranchBits, Bool.not_true,
       Bool.not_false, List.cons.injEq, reduceCtorEq, true_and, false_and] at hab
-    obtain ⟨hx, hy⟩ := List.append_inj hab (by simp only [length_fieldBits])
-    have : a = _ := Subtype.ext (Prod.ext (hfield hx) (hfield hy))
+    obtain ⟨hx, hy⟩ := fieldBits_append_inj B hab
+    have : a = _ := Subtype.ext (Prod.ext hx ((fieldBits B).injective hy))
     subst a
     rfl
   case row _ label _ ih | column _ label _ ih =>
     cases b <;> simp only [proofAddressBits, proofCellBits, proofBranchBits, Bool.not_true,
       Bool.not_false, List.cons.injEq, reduceCtorEq, true_and, false_and] at hab
-    obtain ⟨hlabel, htail⟩ := List.append_inj hab (by simp only [length_fieldBits])
-    have : label = _ := Subtype.ext (hfield hlabel)
+    obtain ⟨hlabel, htail⟩ := fieldBits_append_inj B hab
+    have : label = _ := Subtype.ext hlabel
     subst label
     congr 1
     exact ih htail
@@ -275,6 +280,57 @@ def reedSolomonPullbackRequest (table : List (List (List Bool))) (parent : List 
   else if row then
     reedSolomonTableRequestOfBasis table parent request.2 (verticalWord table parent choice)
   else reedSolomonTableRequestOfBasis table parent choice request.2
+
+/-- The parent oracle can keep its input replies, prescribe every off-graph cell of the
+split table and realize independent child proof replies for each row and column. A child
+proof request is routed by its branch tag and fixed-width label, even for arbitrary payloads. -/
+theorem ReedSolomonSplit.exists_reply_of_slices (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (L : Submodule (ZMod 2) F)
+    (input : List Bool → List Bool) (cells : split.proofAddresses L → List Bool)
+    (rows : split.rowLabels → List Bool → List Bool)
+    (columns : split.columnLabels → List Bool → List Bool) :
+    ∃ reply : Bool × List Bool → List Bool,
+      (∀ x, reply (false, x) = input x) ∧
+      (∀ a : split.proofAddresses L, reply (split.encodeTableSource B (.inr a)) = cells a) ∧
+      (∀ table parent (label : split.rowLabels) request,
+        reply (reedSolomonPullbackRequest table parent true
+          (List.ofFn (BinaryField.basisEquivBits B label.val)) (true, request)) =
+          rows label request) ∧
+      (∀ table parent (label : split.columnLabels) request,
+        reply (reedSolomonPullbackRequest table parent false
+          (List.ofFn (BinaryField.basisEquivBits B label.val)) (true, request)) =
+          columns label request) := by
+  let Address := split.proofAddresses L ⊕
+    ((split.rowLabels × List Bool) ⊕ (split.columnLabels × List Bool))
+  let encode : Address → List Bool
+    | .inl a => proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2)
+    | .inr (.inl (label, request)) => proofBranchBits true (fieldBits B label.val) request
+    | .inr (.inr (label, request)) => proofBranchBits false (fieldBits B label.val) request
+  have hinj : Function.Injective encode := by
+    intro a b h
+    rcases a with a | ⟨a, x⟩ | ⟨a, x⟩ <;> rcases b with b | ⟨b, y⟩ | ⟨b, y⟩ <;>
+      simp only [encode, proofCellBits, proofBranchBits, Bool.not_true, Bool.not_false,
+        List.cons.injEq, reduceCtorEq, true_and, false_and] at h
+    · obtain ⟨hx, hy⟩ := fieldBits_append_inj B h
+      exact congrArg Sum.inl (Subtype.ext (Prod.ext hx ((fieldBits B).injective hy)))
+    all_goals
+      obtain ⟨hlabel, htail⟩ := fieldBits_append_inj B h
+      have h : a = b := Subtype.ext hlabel
+      subst b
+      subst y
+      rfl
+  let values : Address → List Bool
+    | .inl a => cells a
+    | .inr (.inl (label, request)) => rows label request
+    | .inr (.inr (label, request)) => columns label request
+  let proof := Function.extend encode values (fun _ => [])
+  refine ⟨fun q => if q.1 then proof q.2 else input q.2, fun _ => rfl, ?_, ?_, ?_⟩
+  · intro a
+    exact hinj.extend_apply values (fun _ => []) (.inl a)
+  · intro table parent label request
+    exact hinj.extend_apply values (fun _ => []) (.inr (.inl (label, request)))
+  · intro table parent label request
+    exact hinj.extend_apply values (fun _ => []) (.inr (.inr (label, request)))
 
 open ComputableInPolyTime in
 /-- Lifting one request is polynomial time in the supplied table, parent basis, branch
