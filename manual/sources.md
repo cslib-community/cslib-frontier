@@ -4829,6 +4829,19 @@ Roger B. Myerson.
 Bibliographic metadata from `references.bib`; the journal text was not directly inspected in this pass, so no internal section or theorem numbers are claimed.
 Cited bibliographically via [Hartline and Karlin](#hartlinekarlin07), §13.2, and [Roughgarden](#roughgarden13cs364a) for Myerson's Lemma, virtual valuations, optimal single-parameter auctions, and convex-hull ironing of irregular distributions.
 
+<a id="myersonsatterthwaite83"></a>
+## myersonsatterthwaite83
+
+Roger B. Myerson and Mark A. Satterthwaite.
+“Efficient Mechanisms for Bilateral Trading.”
+*Journal of Economic Theory* 29(2), 265–281, 1983 (bibliography key `MyersonSatterthwaite1983`). https://doi.org/10.1016/0022-0531(83)90048-0 . Checked against the [published journal scan](https://www.cs.princeton.edu/courses/archive/spr06/cos444/reading/MS83/MS83.pdf) (PDF page = printed page − 264).
+Theorem 1 (§2, p. 269) characterizes which allocation rules can be implemented by a Bayesian incentive-compatible and interim individually rational mechanism with a single transfer.
+Corollary 1 (§3, p. 273), derived from Eq. (7) on p. 272, gives the impossibility of ex-post efficiency in that model with overlapping valuation intervals and positive densities.
+Section 5 (pp. 278–279) allows distinct buyer and seller transfers and gives the expected budget identity in the display after Theorem 3.
+[MyersonSatterthwaite.lean](../CslibFrontier/GameTheory/Mechanism/MyersonSatterthwaite.lean) extends that identity to atomless laws with integrable transfers and deduces failure of ex-ante weak budget balance for overlapping positive-density laws.
+The example after Corollary 1 uses overlapping intervals with probability mass at the endpoints.
+The Lean fixed-transfer boundary lemma uses intervals separated by the trade price.
+
 <a id="nagamochiibaraki92"></a>
 ## nagamochiibaraki92
 

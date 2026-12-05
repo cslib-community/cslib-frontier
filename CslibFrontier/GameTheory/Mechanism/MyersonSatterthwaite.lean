@@ -18,7 +18,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# The Myerson–Satterthwaite impossibility theorem
+# Budget deficits in efficient bilateral trade
 
 In bilateral trade, a buyer with private valuation `v_b` and a seller with private cost `v_s`
 independently draw their types from distributions `μ_b` on `[a_b, b_b]` and `μ_s` on `[a_s, b_s]`.
@@ -27,31 +27,45 @@ A direct-revelation bilateral trade mechanism (`BilateralTrade.Mechanism`) maps 
 (paid by the buyer) and `sellerPayment v_b v_s` (received by the seller). The buyer's quasilinear
 utility is `v_b · q − p_b` and the seller's net utility over retaining the item is `p_s − v_s · q`.
 
-The **Myerson–Satterthwaite impossibility theorem** ([MyersonSatterthwaite1983], Theorem 1; locator
-not re-verified against primary PDF) states that whenever the supports have overlapping open
-interiors (`max a_b a_s < min b_b b_s`) and positive densities on their interiors, no Bayesian
-incentive-compatible (`IsBIC`), interim individually rational (`IsInterimIR`), ex-post efficient
-(`IsExPostEfficient`) bilateral trade mechanism can be ex-ante weakly budget-balanced
-(`IsExAnteBudgetBalanced`, i.e., `E[p_b − p_s] ≥ 0`).
+With independent valuation laws whose interval interiors overlap and whose densities are positive
+there, every Bayesian incentive-compatible (`IsBIC`), interim individually rational
+(`IsInterimIR`), ex-post efficient (`IsExPostEfficient`) mechanism with integrable payments runs a
+strict expected deficit. Hence it fails ex-ante weak budget balance (`IsExAnteBudgetBalanced`,
+i.e., `E[p_b − p_s] ≥ 0`).
+
+The Myerson–Satterthwaite impossibility result is [Corollary 1, §3, p. 273][MyersonSatterthwaite1983].
+In that result the buyer and seller share a single transfer, so the expected surplus is zero.
+This module uses the paper's broker model (§5, pp. 278–279), where the buyer payment is `x₂`, the
+seller payment is `x₁`, and their expected difference is the broker's expected profit `U₀`.
+Lean assumes product-integrable payments and states efficiency on all unequal real reports.
+Extending the paper's allocation outside the type intervals by the same efficiency rule leaves
+the interim utilities on the intervals unchanged. Atomlessness makes the allocation on ties
+irrelevant to these utilities.
 
 The proof uses Myerson's one-dimensional utility identity on arbitrary intervals `[a, b]`
 (`SingleParameter.IsTruthfulOn.utility_sub_utility_eq_integral`) together with Fubini's
 theorem on the upper/lower tails and the layer-cake identity for expected gains from trade:
 for any atomless distributions supported on `[a_b, b_b]` and `[a_s, b_s]` with
-`max a_b a_s ≤ min b_b b_s`, every BIC, ex-post efficient mechanism satisfies the exact identity
+`max a_b a_s ≤ min b_b b_s`, every BIC, ex-post efficient mechanism with integrable payments
+satisfies the exact identity
 ```
   E[p_b − p_s] + U_b(a_b) + U_s(b_s)
     = − ∫ t in (max a_b a_s, min b_b b_s], μ_b([t, ∞)) · μ_s((−∞, t]) dt.
 ```
+The display after Theorem 3 (p. 279) gives the identity for the paper's continuous positive
+densities. In its notation, `U₂(a₂) = U_b(a_b)` and `U₁(b₁) = U_s(b_s)`. The tail product
+equals `(1 - F₂) F₁` and vanishes outside the common interval within the paper's integration
+bounds `[a₂, b₁]`. The atomless formulation also allows the intervals to touch.
+
 When the densities are positive on `(a_b, b_b)` and `(a_s, b_s)` and `max a_b a_s < min b_b b_s`,
 the integral on the right is strictly positive, so interim individual rationality
 (`U_b(a_b) ≥ 0`, `U_s(b_s) ≥ 0`) forces strictly negative expected budget surplus
 `E[p_b − p_s] < 0`. For independent `Uniform[0, 1]` types, the deficit is at least `1/6`
 (`E[p_b − p_s] ≤ −1/6`).
 
-Conversely, when the supports do not overlap (`b_s ≤ c ≤ a_b`), the posted-price mechanism
-`BilateralTrade.fixedPrice c` is BIC, interim IR, ex-post efficient, and strictly budget-balanced
-(`E[p_b − p_s] = 0`).
+When a price separates the supports (`b_s ≤ c ≤ a_b`), `BilateralTrade.fixedPrice c` trades at
+that price throughout the type intervals and is BIC, interim IR, ex-post efficient, and exactly
+budget-balanced (`E[p_b − p_s] = 0`).
 
 ## Main definitions
 
@@ -59,15 +73,15 @@ Conversely, when the supports do not overlap (`b_s ≤ c ≤ a_b`), the posted-p
   density `f`.
 * `BilateralTrade.Mechanism`: bilateral trade allocation and transfer rules.
 * `BilateralTrade.Mechanism.IsBIC`, `IsInterimIR`, `IsExPostEfficient`, `IsExAnteBudgetBalanced`.
-* `BilateralTrade.fixedPrice`: posted-price trade mechanism at price `c`.
+* `BilateralTrade.fixedPrice`: efficient trade rule with a fixed transfer `c` on trade.
 
 ## Main results
 
 * `BilateralTrade.Mechanism.IsBIC.budget_surplus_eq_of_isExPostEfficient`: exact budget surplus
   identity for atomless overlapping distributions.
-* `BilateralTrade.Mechanism.not_isExAnteBudgetBalanced_of_hasValueDensityOn`:
-  **Myerson–Satterthwaite impossibility theorem** for general positive-density distributions on
-  overlapping intervals `[a_b, b_b]` and `[a_s, b_s]`.
+* `BilateralTrade.Mechanism.budget_surplus_neg_of_hasValueDensityOn` and
+  `BilateralTrade.Mechanism.not_isExAnteBudgetBalanced_of_hasValueDensityOn`: strict expected
+  deficit and failure of ex-ante weak budget balance for overlapping positive-density laws.
 * `BilateralTrade.Mechanism.budget_surplus_uniform_eq`,
   `BilateralTrade.Mechanism.budget_surplus_uniform_le_neg_one_sixth`,
   `BilateralTrade.Mechanism.not_isExAnteBudgetBalanced_uniform`: explicit `Uniform[0, 1]` deficit
@@ -341,7 +355,7 @@ private theorem integral_gains_from_trade {μ_b μ_s : Measure ℝ}
       (f := fun p t => G (p, t)) hGint]
   exact setIntegral_congr_fun measurableSet_Ioc fun t _ => hR t
 
-/-! ### Exact budget surplus identity and Myerson–Satterthwaite impossibility -/
+/-! ### Exact budget surplus identity and strict deficit -/
 
 /-- Under atomless `μ_s` and ex-post efficiency, the buyer's interim trade probability is
 `Q_b(v_b) = μ_s((−∞, v_b])`. -/
@@ -396,11 +410,10 @@ private theorem integrableOn_Ici_mul_Iic (μ_b μ_s : Measure ℝ)
       measureReal_le_one)
     c d
 
-/-- **Exact budget surplus identity for ex-post efficient bilateral trade**
-([MyersonSatterthwaite1983], Theorem 1; locator not re-verified against primary PDF): for
-independent atomless probability measures `μ_b` supported on `[a_b, b_b]` and `μ_s` supported on
-`[a_s, b_s]` with `max a_b a_s ≤ min b_b b_s`, every BIC, ex-post efficient mechanism with
-integrable payments satisfies
+/-- Budget-surplus identity extending the display after Theorem 3 in
+[§5, p. 279][MyersonSatterthwaite1983] to atomless laws. For independent
+atomless laws supported on `[a_b, b_b]` and `[a_s, b_s]` with `max a_b a_s ≤ min b_b b_s`, every
+BIC, ex-post efficient mechanism with integrable payments satisfies
 `E[p_b − p_s] + U_b(a_b) + U_s(b_s) = − ∫_{max a_b a_s}^{min b_b b_s} μ_b([t, ∞)) μ_s((−∞, t])`. -/
 theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     {μ_b μ_s : Measure ℝ} [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s]
@@ -586,11 +599,9 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     (g := fun p : ℝ × ℝ => M.sellerPayment p.1 p.2) hpb hps, hEb, hEs]
   linarith [hGFT, hcomb]
 
-/-- **Myerson–Satterthwaite impossibility theorem** ([MyersonSatterthwaite1983], Theorem 1;
-locator not re-verified against primary PDF): for independent buyer and seller distributions with
-positive densities on intervals `[a_b, b_b]` and `[a_s, b_s]` whose open interiors overlap
-(`max a_b a_s < min b_b b_s`), every BIC, interim individually rational, ex-post efficient
-bilateral trade mechanism with integrable payments has strictly negative expected budget surplus. -/
+/-- The budget-surplus identity forces a strict expected deficit for every BIC, interim IR,
+ex-post efficient bilateral trade mechanism with integrable payments when the independent buyer
+and seller laws have positive densities on intervals with overlapping interiors. -/
 theorem budget_surplus_neg_of_hasValueDensityOn {M : Mechanism}
     {μ_b μ_s : Measure ℝ} [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s]
     {f_b f_s : ℝ → NNReal} {a_b b_b a_s b_s : ℝ}
@@ -622,10 +633,9 @@ theorem budget_surplus_neg_of_hasValueDensityOn {M : Mechanism}
     exact (Real.volume_Ioo ▸ ENNReal.ofReal_pos.2 (sub_pos.2 hover)).trans_le (measure_mono hsub)
   linarith [hIR.1 a_b ⟨le_rfl, hab⟩, hIR.2 b_s ⟨has, le_rfl⟩]
 
-/-- **Myerson–Satterthwaite impossibility theorem** ([MyersonSatterthwaite1983], Theorem 1;
-locator not re-verified against primary PDF): no BIC, interim IR, ex-post efficient bilateral trade
-mechanism with integrable payments is ex-ante weakly budget-balanced when buyer and seller
-distributions have positive densities on overlapping intervals. -/
+/-- As a consequence of the strict expected deficit, no BIC, interim IR, ex-post efficient
+bilateral trade mechanism with integrable payments is ex-ante weakly budget-balanced when the
+independent buyer and seller laws have positive densities on intervals with overlapping interiors. -/
 theorem not_isExAnteBudgetBalanced_of_hasValueDensityOn {M : Mechanism}
     {μ_b μ_s : Measure ℝ} [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s]
     {f_b f_s : ℝ → NNReal} {a_b b_b a_s b_s : ℝ}
@@ -655,8 +665,8 @@ private theorem unif_real_Ici {t : ℝ} (ht : t ∈ Icc (0 : ℝ) 1) :
   rw [measureReal_def, Measure.restrict_apply measurableSet_Ici, hset, Real.volume_Icc,
     ENNReal.toReal_ofReal (sub_nonneg.2 ht.2)]
 
-/-- **Exact `Uniform[0, 1]` bilateral trade budget identity**: for independent `Uniform[0, 1]`
-buyer and seller valuations, every BIC, ex-post efficient mechanism satisfies
+/-- For independent `Uniform[0, 1]` buyer and seller valuations, every BIC, ex-post efficient
+mechanism with integrable payments satisfies
 `E[p_b − p_s] + U_b(0) + U_s(1) = −1/6`. -/
 theorem budget_surplus_uniform_eq {M : Mechanism}
     (hBIC : M.IsBIC (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) 0 1 0 1)
@@ -687,9 +697,9 @@ theorem budget_surplus_uniform_eq {M : Mechanism}
       integral_id, integral_pow]
     norm_num
 
-/-- **Explicit `Uniform[0, 1]` Myerson–Satterthwaite deficit**: every BIC, interim IR, ex-post
-efficient bilateral trade mechanism for independent `Uniform[0, 1]` types runs an expected deficit
-of at least `1/6` (`E[p_b − p_s] ≤ −1/6`). -/
+/-- For independent `Uniform[0, 1]` types, the budget-surplus identity gives an expected deficit
+of at least `1/6` for every BIC, interim IR, ex-post efficient bilateral trade mechanism with
+integrable payments. -/
 theorem budget_surplus_uniform_le_neg_one_sixth {M : Mechanism}
     (hBIC : M.IsBIC (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) 0 1 0 1)
     (hIR : M.IsInterimIR (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) 0 1 0 1)
@@ -719,10 +729,11 @@ theorem not_isExAnteBudgetBalanced_uniform {M : Mechanism}
 
 end Mechanism
 
-/-! ### Boundary check: posted-price trade on non-overlapping supports -/
+/-! ### A fixed transfer on price-separated supports -/
 
-/-- The posted-price bilateral trade mechanism at fixed price `c`: trade occurs whenever
-`v_s ≤ v_b`, with the buyer paying `c` directly to the seller. -/
+/-- Trade occurs whenever the reported cost satisfies `v_s ≤ v_b`, with the buyer paying `c`
+directly to the seller. On type intervals separated by `b_s ≤ c ≤ a_b`, this rule agrees with
+trading whenever both agents accept price `c`. -/
 @[expose] noncomputable def fixedPrice (c : ℝ) : Mechanism where
   trade v_b v_s := if v_s ≤ v_b then 1 else 0
   buyerPayment v_b v_s := if v_s ≤ v_b then c else 0
