@@ -109,7 +109,12 @@ open scoped NNReal
 
 /-- Two families of games are concretely `(Within, ε)`-indistinguishable when at every security
 parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary` has
-distinguishing advantage at most `ε n r`. -/
+distinguishing advantage at most `ε n r`.
+
+Pointwise quantification chooses `adversary` independently at each `n`: never instantiate `Within`
+with asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine), and
+time-based predicates must bound control-state count or description size (#5285). Query-only
+statistical bounds are unaffected. -/
 @[expose] def IndistinguishableWithin {Adversary Resource : Type*}
     (game1 game2 : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -119,7 +124,12 @@ distinguishing advantage at most `ε n r`. -/
 
 /-- A family of one-sided search or forgery games is concretely `(Within, ε)`-secure when at every
 security parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary`
-succeeds with probability at most `ε n r`. -/
+succeeds with probability at most `ε n r`.
+
+Pointwise quantification chooses `adversary` independently at each `n`: never instantiate `Within`
+with asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine), and
+time-based predicates must bound control-state count or description size (#5285). Query-only
+statistical bounds are unaffected. -/
 @[expose] def SuccWithin {Adversary Resource : Type*}
     (game : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -331,19 +341,34 @@ end SuccWithin
 /-! ### Standard query, time, and `(t, q)` concrete resource predicates -/
 
 /-- At parameter `n`, the empty-auxiliary execution `adversary n []` makes at most `q` external
-queries on every path. -/
+queries on every path. It inspects only empty auxiliary input `[]`, so games calling
+`adversary n (z n)` with `z n ≠ []` are unconstrained on non-empty auxiliary inputs. -/
 @[expose] def WithinQueries {Query α : Type} {spec : Query → Type}
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   (adversary n []).IsQueryBounded q
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting fair-coin machine taking at most
-`t` steps on all auxiliary inputs of length at most `auxLen n`. -/
+`t` steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesInTime` does not bound finite-control state count or description size (#5285), so
+inside pointwise `IndistinguishableWithin` or `SuccWithin` an arbitrary-state lookup/trie machine
+meets linear `t` once `t` covers input reading and output writing, collapsing non-trivial error
+bounds. Query-only bounds are unaffected; for description-size tracking, see `AttackResources` (or
+`WithinOracleCircuits` for uniform quantum oracle circuits). -/
 @[expose] def WithinTimeUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → ProbComp β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-fair-coin machine taking at most `t` steps. -/
+fair-coin machine taking at most `t` steps.
+
+Warning: `ComputesInTime` does not bound finite-control state count or description size (#5285), so
+inside pointwise `IndistinguishableWithin` or `SuccWithin` an arbitrary-state lookup/trie machine
+meets linear `t` once `t` covers input reading and output writing, collapsing non-trivial error
+bounds. It also inspects only empty auxiliary input `[]`, so games passing `z n ≠ []` are
+unconstrained unless `WithinTimeUpTo` covers `(z n).length`. Query-only bounds are unaffected; for
+description-size tracking, see `AttackResources` (or `WithinOracleCircuits` for uniform quantum
+oracle circuits). -/
 abbrev WithinTime {β : Type} (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → ProbComp β) → Prop :=
   WithinTimeUpTo output (fun _ => 0)
@@ -356,14 +381,29 @@ theorem withinTime_iff {β : Type} {output : β ↪ List Bool} {n t : ℕ}
   simp [WithinTime, WithinTimeUpTo]
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting oracle machine taking at most `t`
-steps on all auxiliary inputs of length at most `auxLen n`. -/
+steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesOracleInTime` does not bound finite-control state count or description size
+(#5285), so inside pointwise `IndistinguishableWithin` or `SuccWithin` an arbitrary-state
+lookup/trie machine meets linear `t` once `t` covers reading inputs and oracle replies (and writing
+the output), collapsing non-trivial error bounds. Query-only bounds are unaffected; for
+description-size tracking, see `AttackResources` (or `WithinOracleCircuits` for uniform quantum
+oracle circuits). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesOracleInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-oracle machine taking at most `t` steps. -/
+oracle machine taking at most `t` steps.
+
+Warning: `ComputesOracleInTime` does not bound finite-control state count or description size
+(#5285), so inside pointwise `IndistinguishableWithin` or `SuccWithin` an arbitrary-state
+lookup/trie machine meets linear `t` once `t` covers reading inputs and oracle replies (and writing
+the output), collapsing non-trivial error bounds. It also inspects only empty auxiliary input `[]`,
+so games passing `z n ≠ []` are unconstrained unless `WithinOracleTimeUpTo` covers `(z n).length`.
+Query-only bounds are unaffected; for description-size tracking, see `AttackResources` (or
+`WithinOracleCircuits` for uniform quantum oracle circuits). -/
 abbrev WithinOracleTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → WordOracleComp Operation β) → Prop :=
@@ -379,7 +419,16 @@ theorem withinOracleTime_iff {Operation β : Type} [DecidableEq Operation]
 
 /-- Joint `(t, q)` concrete adversary predicate at parameter `n`: `adversary` is realized by a
 uniform halting oracle machine within `t` steps on `(n, [])` and makes at most `q` external queries
-on `(n, [])`. -/
+on `(n, [])`.
+
+Warning: `ComputesOracleInTime` does not bound finite-control state count or description size
+(#5285), so inside pointwise `IndistinguishableWithin` or `SuccWithin` an arbitrary-state
+lookup/trie machine meets linear `t` once `t` covers reading inputs and oracle replies (and writing
+the output), collapsing non-trivial computational error bounds (query-only bounds on `q` are
+unaffected). Both conjuncts also inspect only empty auxiliary input `[]`, so games passing
+`z n ≠ []` are unconstrained unless `WithinOracleTimeUpTo` covers `(z n).length` alongside a query
+bound on `adversary n (z n)`. For description-size tracking, see `AttackResources` (or
+`WithinOracleCircuits` for uniform quantum oracle circuits). -/
 @[expose] def WithinTimeAndQueries {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (n : ℕ) (r : ℕ × ℕ)
     (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
