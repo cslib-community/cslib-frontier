@@ -583,8 +583,8 @@ theorem realizesBounded_compQOffset :
   all_goals try exact hbsum
   change _ < 2 ^ w; omega
 
-/-- Advance a word-and-bit offset `(wOff, bOff)` by `delta` bits on a `wVal`-bit machine
-without overflowing a `wVal`-bit word. -/
+/-- Advance a word-and-bit offset `(wOff, bOff)` by `delta` bits on a `wVal`-bit machine;
+every intermediate and output value fits in `wVal` bits under `AdvanceBitOffsetPre`. -/
 def advanceBitOffsetProg : (ℕ × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((wOff, bOff), (delta, wVal)) =>
     let bsum := bOff + delta

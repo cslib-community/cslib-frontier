@@ -49,8 +49,8 @@ W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
   `EpochValid`, `targetCap`: root header and epoch capacity invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.wOffQ`, `bOffQ`, `wOffV`, `bOffV`,
   `pairQuotAt`, `pairValAt`, `writePairQuot`, `writePairVal`,
-  `compactedItemWords`, `compQuotAt`, `compValAt`, `writeCompQuot`, `writeCompVal`: overflow-free
-  dense pair-stream packing.
+  `compactedItemWords`, `compQuotAt`, `compValAt`, `writeCompQuot`, `writeCompVal`: two-word
+  dense pair-stream packing (for field widths `≤ w`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.epochHdrWords`, `offCompLM`,
   `offCompLMSub`, `offCompGM`, `offTailToDense`, `offDenseToTail`, `offCompItems`,
   `compactedEpochWords`: compacted epoch word offsets and total footprint.
@@ -169,13 +169,15 @@ theorem wOffV_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (h
     Nat.div_eq_of_lt (bOffV_lt hw), add_zero] at hdiv
   omega
 
-/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`. -/
+/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`
+(definitionally `packedWords n (quotientBits U N + valBits V) w`; inlined here so
+`@[wram_arith]` unfolds the formula directly without tagging `packedWords`). -/
 @[expose, wram_arith] def compactedItemWords (U V w N n : ℕ) : ℕ :=
-  packedWords n (quotientBits U N + valBits V) w
+  (n * (quotientBits U N + valBits V) + w - 1) / w + 2
 
 theorem compactedItemWords_mono {U V w N n₁ n₂ : ℕ} (h : n₁ ≤ n₂) :
     compactedItemWords U V w N n₁ ≤ compactedItemWords U V w N n₂ := by
-  unfold compactedItemWords packedWords
+  unfold compactedItemWords
   gcongr
 
 /-- Adding `1` live item increases `compactedItemWords` by at most `2` words when `U, V ≤ 2 ^ w`. -/
@@ -184,7 +186,7 @@ theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
     compactedItemWords U V w N (n + 1) - compactedItemWords U V w N n ≤ 2 := by
   have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU
   have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-  unfold compactedItemWords packedWords
+  unfold compactedItemWords
   have hdiv : ((n + 1) * (quotientBits U N + valBits V) + w - 1) / w ≤
       (n * (quotientBits U N + valBits V) + w - 1) / w + 2 := by
     rw [Nat.add_mul, Nat.one_mul]
@@ -194,19 +196,23 @@ theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
           Nat.add_mul_div_right _ _ hw
   omega
 
-/-- Unguarded extraction of the `q_bits`-bit first field at slot `d` from `itemBase`. -/
+/-- Unguarded two-word slice read of the `q_bits`-bit first field at slot `d` from `itemBase`
+(represents the full `q_bits`-bit field when `q_bits ≤ w`). -/
 abbrev pairQuotAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
   readBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem
 
-/-- Unguarded extraction of the `v_bits`-bit second field at slot `d` from `itemBase`. -/
+/-- Unguarded two-word slice read of the `v_bits`-bit second field at slot `d` from `itemBase`
+(represents the full `v_bits`-bit field when `v_bits ≤ w`). -/
 abbrev pairValAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
   readBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem
 
-/-- Unguarded write of `q` into the `q_bits`-bit first field at slot `d` at `itemBase`. -/
+/-- Unguarded two-word slice write of `q` into the `q_bits`-bit first field at slot `d` at
+`itemBase` (represents the full `q_bits`-bit field when `q_bits ≤ w`). -/
 abbrev writePairQuot (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem q
 
-/-- Unguarded write of `v` into the `v_bits`-bit second field at slot `d` at `itemBase`. -/
+/-- Unguarded two-word slice write of `v` into the `v_bits`-bit second field at slot `d` at
+`itemBase` (represents the full `v_bits`-bit field when `v_bits ≤ w`). -/
 abbrev writePairVal (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem v
 

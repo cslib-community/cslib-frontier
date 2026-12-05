@@ -91,9 +91,8 @@ private theorem compactedEpochWords_pos_le_div_add {U V w N n : ℕ}
     (n * (quotientBits U N + valBits V) + localMetaLen N * effBucketPosBits N +
       globalMetaLen N * globalPtrBits N + (2 * maxTailItems N) * globalPtrBits N) 38
     (2 * N) 1 w
-  rw [compactedItemWords, packedWords]
   unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM epochHdrWords
-    epochHashSpace epochQBits epochHashB lmSubWords
+    epochHashSpace epochQBits epochHashB lmSubWords compactedItemWords
   unfold hashSpace qBits hashB at hh
   omega
 

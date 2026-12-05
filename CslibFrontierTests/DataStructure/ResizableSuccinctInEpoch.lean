@@ -21,6 +21,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Tactic.StrideOmega
 
 public section
 
@@ -816,4 +818,16 @@ theorem test_reconstructKeyAt_concrete_eval :
     exact test_quot
   · rw [Nat.zero_add, h_items]
     exact test_val
+
+example (U V N n : ℕ) :
+    compactedItemWords U V 1 N n = n * (quotientBits U N + valBits V) + 2 := by
+  wram_omega
+
+example (U V N n : ℕ) :
+    compactedItemWords U V 1 N n = n * (quotientBits U N + valBits V) + 2 := by
+  stride_omega
+
+example (U V w N n : ℕ) :
+    compactedItemWords U V w N n = packedWords n (quotientBits U N + valBits V) w := by
+  rfl
 

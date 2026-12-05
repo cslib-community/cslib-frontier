@@ -66,7 +66,7 @@ theorem compactedItemWords_eq_wOffQ_add {U V w N m : ℕ} (hw : 0 < w) :
     compactedItemWords U V w N m =
       wOffQ (quotientBits U N) (valBits V) w m +
         (if bOffQ (quotientBits U N) (valBits V) w m = 0 then 2 else 3) := by
-  unfold compactedItemWords packedWords
+  unfold compactedItemWords
   have hid := wOffQ_mul_add_bOffQ (q_bits := quotientBits U N) (v_bits := valBits V) (w := w)
     (d := m)
   have hb_lt : bOffQ (quotientBits U N) (valBits V) w m < w := bOffQ_lt hw
