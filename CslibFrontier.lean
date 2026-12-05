@@ -2145,6 +2145,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineP
 public import CslibFrontier.Probability.MarkovChain.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.SwitchedLayout
+public import CslibFrontier.Crypto.Primitives.PRF.RandomOracleModel.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardInduction
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Tarjan
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
