@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.RingTheory.Specialization
+import CslibFrontier.Computability.Circuit.Arithmetic.Specialization
 
 /-!
 # Constants in an algebraically closed field of the same characteristic
@@ -22,12 +23,11 @@ Appendices A and B of *VP ≠ VNP over every field* [AnthropicVPVNP2026].
 * `Separation.lem_transfer_approx` (Lemma lem:transfer-approx): an approximation within `s` nodes
   gives a circuit with constants in `KK[ε, ε⁻¹]` whose output is `q + ε KK[ε][x]`.
 
-Both proofs push the circuit into a common ring of the two fields (`Cslib.exists_common_ring`). The
-finitely many constants are then lifted to a subring that has a homomorphism to `KK`
-(`Arithmetic.ComputedWithin.exists_finset_lift`, `Cslib.exists_specialisation`), and the circuit
-is mapped along it. In the approximate case the constants are first cut off to Laurent polynomials
-(`Arithmetic.ApproximatedWithin.exists_laurentPolynomial`), and the lift goes coefficient by
-coefficient (`AddMonoidAlgebra.range_map`).
+The exact transfer uses `Circuit.exists_specialization_of_rename_polynomial_eq` with the input
+renaming of the given circuit. The approximate transfer pushes the circuit into a common ring of
+the two fields (`Cslib.exists_common_ring`), cuts its constants off to Laurent polynomials
+(`Arithmetic.ApproximatedWithin.exists_laurentPolynomial`), and lifts their coefficients into a
+subring that has a homomorphism to `KK` (`Cslib.exists_specialisation`).
 
 From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Paper.Transfer`.
 
@@ -50,17 +50,9 @@ algebraically closed field of that characteristic. -/
 theorem lem_transfer (p : ℕ) [CharP F p] [CharP KK p] (q : MvPolynomial X ℤ) {S : ℕ}
     (h : ComputedWithin (map (Int.castRingHom F) q) S) :
     ComputedWithin (map (Int.castRingHom KK) q) S := by
-  obtain ⟨T, _, _, ⟨f⟩, ⟨g⟩⟩ := exists_common_ring F KK p
-  obtain ⟨C, hC⟩ := (h.map f).exists_finset_lift
-  obtain ⟨A, hA, ⟨ψ⟩⟩ := exists_specialisation g C
-  obtain ⟨Q, hQ, e⟩ := hC A.subtype fun t ht => ⟨⟨t, hA ht⟩, rfl⟩
-  have e1 : Q = map (Int.castRingHom A) q := by
-    apply map_injective A.subtype A.subtype_injective
-    rw [e, map_map, map_map]
-    exact congrArg (fun r => map r q) (Subsingleton.elim _ _)
-  have h2 := hQ.map ψ
-  rw [e1, map_map] at h2
-  exact (congrArg (fun r => ComputedWithin (map r q) S) (Subsingleton.elim _ _)).mp h2
+  obtain ⟨n, x, c, hs, hc⟩ := h
+  obtain ⟨φ, hφ⟩ := c.exists_specialization_of_rename_polynomial_eq KK p x 0 q hc
+  exact ⟨n, x, c.mapOp (ArithOp.map φ), hs, hφ⟩
 
 /-- **Paper: Lemma lem:transfer-approx.** "An approximating circuit for a polynomial with integer
 coefficients, over a field of characteristic p, gives one of the same size with constants in

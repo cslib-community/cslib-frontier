@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
-public import CslibFrontier.Foundations.RingTheory.Specialization
+public import Mathlib.FieldTheory.IsAlgClosed.Basic
+import CslibFrontier.Computability.Circuit.Arithmetic.Specialization
 
 /-!
 # Specialization of circuits computing Boolean multilinear representatives
@@ -47,26 +48,14 @@ theorem Circuit.exists_specialization_of_computesMultilinear {F : Type*} [Field 
     (c : Circuit (arithSignature F) n 1) {f : (Fin n → Bool) → Bool}
     (hf : c.ComputesMultilinear f) :
     ∃ φ : F → K, (c.mapOp (ArithOp.map φ)).ComputesMultilinear f := by
-  classical
-  obtain ⟨T, _, _, ⟨ι⟩, ⟨κ⟩⟩ := exists_common_ring F K p
-  let d := c.mapOp (ArithOp.map ι)
-  obtain ⟨S, hS⟩ := d.exists_finset_lift_constants
-  obtain ⟨A, hA, ⟨ψ⟩⟩ := exists_specialisation κ S
-  obtain ⟨g, hg⟩ := hS A.subtype fun t ht => ⟨⟨t, hA ht⟩, rfl⟩
-  let e := d.mapOp (ArithOp.map g)
-  have he : e.ComputesMultilinear f := by
-    change e.polynomial 0 = _
-    apply MvPolynomial.map_injective A.subtype A.subtype_injective
-    rw [hg 0, BitString.map_multilinearExtension, Circuit.polynomial_mapOp_ringHom]
-    change c.polynomial 0 = _ at hf
-    rw [hf, BitString.map_multilinearExtension]
-    simp only [Function.comp_def, BitString.map_bitVal]
-  refine ⟨ψ ∘ g ∘ ι, ?_⟩
-  change (c.mapOp _).polynomial 0 = _
-  change e.polynomial 0 = _ at he
-  have h := congrArg (MvPolynomial.map ψ) he
-  rw [← Circuit.polynomial_mapOp_ringHom, BitString.map_multilinearExtension] at h
-  simp only [Function.comp_def, BitString.map_bitVal] at h
-  simpa only [e, d, ← Circuit.mapOp_comp, ArithOp.map_comp, Function.comp_assoc] using h
+  let q : MvPolynomial (Fin n) ℤ := BitString.multilinearExtension (BitString.bitVal ℤ ∘ f)
+  change c.polynomial 0 = _ at hf
+  obtain ⟨φ, hφ⟩ := c.exists_specialization_of_rename_polynomial_eq K p id 0 q (by
+    simpa only [MvPolynomial.rename_id_apply, q, BitString.map_multilinearExtension,
+      Function.comp_def, BitString.map_bitVal] using hf)
+  refine ⟨φ, ?_⟩
+  change (c.mapOp (ArithOp.map φ)).polynomial 0 = _
+  simpa only [MvPolynomial.rename_id_apply, q, BitString.map_multilinearExtension,
+    Function.comp_def, BitString.map_bitVal] using hφ
 
 end Cslib.Circuits

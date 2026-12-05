@@ -186,7 +186,7 @@ theorem Circuit.Computes.mapOp [φ.Preserves I J] {c : Circuit σ n m}
   fun x => (Circuit.eval_mapOp c x).trans (hc x)
 
 /-- The support interpretation depends only on the arities of the operations. -/
-instance Signature.Hom.preserves_supportInterpretation (φ : σ.Hom τ) (n : ℕ) :
+private instance Signature.Hom.preserves_supportInterpretation (φ : σ.Hom τ) (n : ℕ) :
     φ.Preserves (supportInterpretation σ n) (supportInterpretation τ n) where
   interpret_eq op x := by
     ext i

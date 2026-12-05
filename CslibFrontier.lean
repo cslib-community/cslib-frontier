@@ -10206,6 +10206,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
 public import CslibFrontier.Foundations.Data.Nat.ChooseLog
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
+public import CslibFrontier.Computability.Circuit.Arithmetic.Specialization
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandExec
 public import CslibFrontier.Computability.Communication.Lifting.LogarithmicLifting
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Amplification
