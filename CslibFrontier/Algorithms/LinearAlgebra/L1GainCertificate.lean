@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
+import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 
@@ -17,8 +18,9 @@ import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 For a rational model `G` (`Cslib.LinearAlgebra.RatLTI`, no direct feedthrough), an output `o` and
 an input `j`, `Cslib.LinearAlgebra.L1Cert.check` checks rational bounds
 `lo ≤ ∫₀^∞ |h t| dt ≤ hi` on the entry `h t = (C exp (t A) B) o j` of the response kernel. The
-upper bound is the peak-to-peak gain that `LTISystem.abs_zeroStateOutput_apply_le` turns into
-`|y t| ≤ (|D| + hi) sup |u|`; the lower bound shows how far the upper bound is from `‖h‖₁`.
+certified `hi` supplies an upper estimate of the kernel integral in the pointwise output
+bound `LTISystem.abs_zeroStateOutput_apply_le`. In the scalar case it gives
+`|y t| ≤ (|D| + hi) U` for continuous inputs bounded by `U` on `[0, t]`.
 
 ## The certificate
 
@@ -40,17 +42,14 @@ flow does not increase `‖·‖_P`, and the Taylor remainder at `s ≤ H` is at
   keeps one sign on the step;
 * `∫_{tₖ}^{tₖ₊₁} |h| ≥ |∑ᵢ yᵢ H / (i + 1)| - H g rₖ₊₁`.
 
-The second bound is exact up to `H g rₖ₊₁`, so the upper and lower bounds differ only on the
-steps where `p` may change sign; a generator takes short steps near the zeros of `h`.
+When the sign check succeeds, the upper and lower bounds differ by at most `2 H g rₖ₊₁`
+after clamping the lower bound to zero. Short steps near the zeros of `h` can reduce the gap
+when `p` may change sign.
 
 After the last grid time `t_N`, `|h (t_N + s)| ≤ g e^{-α s} ‖z t_N‖_P`, so the tail is at most
 `g (‖c_N‖_P + r_N) / α`, which the checker compares with a rational `τ` through squares. The
-upper bound sums the first bounds and `τ`, the lower bound the positive parts of the second.
-
-The lower bound is `∑ₖ |∫_{Iₖ} h|` up to the enclosure errors, and its signs `σₖ` describe a
-near-worst input: the input equal to `σₖ` where `t - s ∈ [tₖ, tₖ₊₁]` has output at time
-`t ≥ t_N` equal to `∑ₖ |∫_{Iₖ} h|`. That input is discontinuous; that bounded continuous inputs
-approach the gain is not formalized here.
+upper bound sums the applicable per-step upper bounds and `τ`. The lower bound sums the
+positive parts of the per-step lower bounds.
 
 **Integer steps.** The Taylor recurrence runs on integer vectors over the shared denominator
 `K! eᴷ D` (`Cslib.LinearAlgebra.taylorZ` of the step-band checker) for `A = Â / a`, `P = P̂ / p`
@@ -251,10 +250,11 @@ squares. -/
     match c.stepZ n q q', rows n (q' :: qs) with
     | ⟨a, u, l⟩, ⟨a', u', l'⟩ => ⟨a && a', u + u', l + l'⟩
 
-/-- The check of the first grid point: time `0`, center `B eⱼ` exactly, radius `r₀ ≥ 0`. -/
+/-- Checks that the first grid point has time `0`, a positive center denominator,
+center `B eⱼ` exactly, and radius `r₀ ≥ 0`. -/
 @[expose] def headOk (G : RatLTI n m p) (j : Fin m) : List L1Point → Bool
   | [] => false
-  | q :: _ => q.t == 0 && decide (0 ≤ q.r) &&
+  | q :: _ => q.t == 0 && decide (0 < q.D) && decide (0 ≤ q.r) &&
       decide (ratOfZ q.D q.c = List.ofFn fun i : Fin n => (G.B.getD i []).getD j 0)
 
 /-- Whether the integer data scale the model and the certificate: `a, p, c_d > 0`,
@@ -388,22 +388,6 @@ private theorem integral_abs_bounds {f : ℝ → ℝ} (hf : Continuous f) {H E :
     have hs := abs_sub_abs_le_abs_sub (∑ i ∈ Finset.range K, Y i * (H / (i + 1)))
       (∫ s in 0..H, f s)
     linarith
-
-/-- `∫₀ᵀ e^{-α s} ds ≤ 1 / α`. -/
-private theorem integral_exp_neg_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
-    ∫ s in 0..T, Real.exp (-α * s) ≤ 1 / α := by
-  have hd : ∀ x ∈ uIcc 0 T, HasDerivAt (fun s => -Real.exp (-α * s) / α)
-      (Real.exp (-α * x)) x := fun x _ => by
-    have h1 : HasDerivAt (fun s => -α * s) (-α) x := by
-      simpa using (hasDerivAt_id x).const_mul (-α)
-    convert h1.exp.neg.div_const α using 1
-    field_simp
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd
-    ((Real.continuous_exp.comp (continuous_const.mul continuous_id)).intervalIntegrable _ _)]
-  have := Real.exp_pos (-α * T)
-  rw [mul_zero, Real.exp_zero, show -Real.exp (-α * T) / α - -1 / α = (1 - Real.exp (-α * T)) / α
-    by ring]
-  exact div_le_div_of_nonneg_right (by linarith) hα.le
 
 /-! ### Soundness -/
 
@@ -569,7 +553,8 @@ private theorem tail_bound {tN R : ℝ} (hR : nrm F (zf G j tN) ≤ R) {T : ℝ}
     _ = c.g * R * ∫ s in 0..T - tN, Real.exp (-(c.decay.α : ℝ) * s) :=
         intervalIntegral.integral_const_mul _ _
     _ ≤ c.g * R * (1 / c.decay.α) :=
-        mul_le_mul_of_nonneg_left (integral_exp_neg_le hα _) (by positivity)
+        mul_le_mul_of_nonneg_left (by simpa only [neg_mul] using
+          LTISystem.integral_exp_neg_mul_le hα (T - tN)) (by positivity)
     _ = c.g * R / c.decay.α := by ring
 
 end Sound
@@ -899,7 +884,7 @@ theorem sound {lo hi : ℚ} (h : c.check G o j lo hi = true) :
   | cons q qs =>
     rw [hp] at hhead hsums
     simp only [headOk, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hhead
-    obtain ⟨⟨ht0, hr0⟩, hcen⟩ := hhead
+    obtain ⟨⟨⟨ht0, -⟩, hr0⟩, hcen⟩ := hhead
     obtain ⟨hok, hup, hlo⟩ : (c.rows n (q :: qs)).ok = true ∧ (c.rows n (q :: qs)).up ≤ hi ∧
         lo ≤ (c.rows n (q :: qs)).low := by
       revert hsums

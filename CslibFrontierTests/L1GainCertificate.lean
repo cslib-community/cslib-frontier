@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Control.Except
 
 /-! # Tests for `L¹` certificates: an LC supply filter
 
-Every certificate below was produced by an untrusted exact generator and is checked by the
+The LC filter certificates were produced by an untrusted exact generator and are checked by the
 kernel (`decide +kernel`).
 
 ## The circuit
@@ -50,26 +50,14 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
 * `lc_hinf_le`, `lc_hinf_gt`: the frequency-domain gain `|Z (i ω)|` is at most `0.4085 Ω` at every
   `ω` (a bounded-real certificate), and above `0.408 Ω` at `ω = 10⁵ rad/s` (an exact
   evaluation).
-* `lc_hinf_lt_l1`: the certified `L¹` lower bound `|D| + ‖h‖₁ ≥ 0.5152 Ω` exceeds the `H∞` upper
-  bound `0.4085 Ω`.
-
-## When the two differ
-
-`|Z (i ω)| ≤ |D| + ‖h‖₁` always. The two agree when `h` has one sign, for instance for an RC
-filter, whose kernel is a decaying exponential: then `‖h‖₁ = |∫ h| = |Z (0) - D|`. Here the
-filter rings: `h` changes sign every half period of the `15.8 kHz` resonance, so `‖h‖₁` sums
-the half-period lobes while `|Z (i ω)|` is the amplitude of the response to one sinusoid. The
-ratio approaches `4 / π` for a lightly damped resonance; here it is about `1.26`. A frequency-
-domain bound thus controls the response to sinusoids, while a load current that switches with
-the ringing, `u (s) = sign h (t - s)`, moves the rail at time `t` by `∫₀ᵗ |h|`, which tends to
-`‖h‖₁` (plus `|D|` from the value of `u` at `s = t`): about `0.515 V` per ampere, more than
-`0.4085 Ω` times its amplitude. That input is discontinuous; that continuous inputs come
-arbitrarily close is not formalized here.
+* `lc_hinf_lt_l1`: the certified frequency upper estimate `0.4085 Ω` lies below
+  `|D| + ‖h‖₁`, the coefficient in the pointwise bound for a bounded load current.
 
 ## Rejections
 
-A smaller upper bound (`0.51071`, below the certified `0.51085`), a corrupted grid center and a
-model with another winding resistance are rejected.
+The checker rejects a smaller upper bound (`0.51071`), a corrupted grid center, a model with
+another winding resistance, and a singleton zero-kernel certificate whose center denominator
+is zero.
 
 Kernel cost (`decide +kernel`, one thread): about `9.6 s` for `lcL1_check`, `9.2 s` for the
 smaller upper bound (the whole grid is checked before the sums are compared), `2 s` for the
@@ -612,8 +600,8 @@ theorem lc_hinf_gt :
   push_cast at this ⊢
   exact this
 
-/-- **The peak-to-peak gain exceeds the `H∞` gain.** The certified lower bound on
-`|D| + ‖h‖₁` is above the certified upper bound `0.4085 Ω` on `|Z (i ω)|`. -/
+/-- The certified upper bound `0.4085 Ω` on `|Z (i ω)|` is below `|D| + ‖h‖₁`, the
+coefficient in the pointwise output bound. -/
 theorem lc_hinf_lt_l1 :
     (4085/10000 : ℝ) <
       |lcG.toSystem.D 0 0| + ∫ t in Ioi 0, |lcG.toSystem.responseKernel t 0 0| := by
@@ -630,11 +618,38 @@ theorem lc_hinf_lt_l1 :
 example : lcL1Cert.check lcG₀ 0 0 (33445/65536) (33470/65536) = false := by decide +kernel
 
 /-- A corrupted grid center is not accepted. -/
-example : ({ lcL1Cert with points := lcL1Pts.set 100 ⟨100/1048576, [0, 0], 1, 0⟩ } : L1Cert).check
-    lcG₀ 0 0 (33445/65536) (33479/65536) = false := by decide +kernel
+example : ({ lcL1Cert with points := lcL1Pts.modify 100 fun q => { q with c := [0, 0] } } :
+    L1Cert).check lcG₀ 0 0 (33445/65536) (33479/65536) = false := by decide +kernel
 
 /-- A model with another winding resistance (`R1 = 40 mΩ`) is not accepted. -/
 example : lcL1Cert.check ({ lcG₀ with A := [[-45000, -1000000], [10000, 0]] } : RatLTI 2 1 1)
     0 0 (33445/65536) (33479/65536) = false := by decide +kernel
+
+/-- A stable scalar model with zero input matrix and therefore a zero response kernel. -/
+private def zeroKernelModel : RatLTI 1 1 1 where
+  A := [[-1]]
+  B := [[0]]
+  C := [[1]]
+  D := [[0]]
+
+/-- A singleton grid for the zero response kernel, with a variable center denominator. -/
+private def zeroKernelCert (denominator : ℕ) : L1Cert :=
+  let w : LDLCert := ⟨[[1]], [0]⟩
+  { decay := {
+      α := 1, lo := 1, hi := 1, γ := 1, β := 0, P := [[1]]
+      decayW := w, loW := w, hiW := w, outputW := w, inputW := w }
+    z := ⟨[[-1]], 1, [[1]], 1⟩
+    g := 1
+    co := [1]
+    cd := 1
+    order := 0
+    tail := 0
+    points := [⟨0, [0], denominator, 0⟩] }
+
+/-- The zero kernel admits a singleton grid with a positive center denominator. -/
+example : (zeroKernelCert 1).check zeroKernelModel 0 0 0 0 = true := by decide +kernel
+
+/-- The same grid with a zero center denominator is rejected. -/
+example : (zeroKernelCert 0).check zeroKernelModel 0 0 0 0 = false := by decide +kernel
 
 end CslibFrontierTests.L1GainCertificate
