@@ -585,6 +585,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Algorithms.Lean.Matrix.SMAWK
 public import CslibFrontier.Foundations.Data.Nat.ResidueSum
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceMovePerturbation
+public import CslibFrontier.Computability.MCSP.MonotoneForest
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Spec
 public import CslibFrontier.Algorithms.ShortestPaths.FloydWarshall
 public import CslibFrontier.Computability.PolyTime.GaloisRingUnits
@@ -7176,6 +7177,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverO
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFExpansion
 public import CslibFrontier.Crypto.Protocols.VOLE.CircuitPrivacy
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Counting
+public import CslibFrontier.Computability.MCSP.MonotoneForest.Segments
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting
 public import CslibFrontier.Computability.Interactive.GKR.Layered
