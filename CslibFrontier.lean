@@ -5294,6 +5294,7 @@ public import CslibFrontier.Computability.Communication.TopDown.Parity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalCompound
 public import CslibFrontier.Computability.Complexity.Problems.BalancedFormula
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
+public import CslibFrontier.Crypto.Protocols.FROST.Concrete
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.DiscreteClinching
 public import CslibFrontier.Computability.Complexity.Problems.UDistance
@@ -8910,6 +8911,7 @@ public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle
 public import CslibFrontier.MachineLearning.InductiveInference.Basic
 public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
+public import CslibFrontier.Crypto.Protocols.AOSRingSig.Concrete
 public import CslibFrontier.Foundations.Probability.Gaussian.Convolution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
