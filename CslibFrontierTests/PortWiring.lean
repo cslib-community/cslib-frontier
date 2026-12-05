@@ -433,8 +433,9 @@ theorem hn2I_portForm :
   decide +kernel
 
 /-- **Admittances add, from the direct check**: the parallel inclusion
-(`Decomposition.dcPortBehavior_le_parallelConn_of_paired`) with the certified pairing gives `Y = Y_I + Y_2I` for any admittance matrix `Y` of the connection, without solving
-the connection. -/
+(`Decomposition.dcPortBehavior_le_parallelConn_of_paired`) with the certified pairing gives
+`Y = Y_I + Y_2I` for any admittance matrix `Y` of the connection, without solving the
+connection. -/
 theorem hnScaled_admittance {Y : Matrix (Fin 2) (Fin 2) ℝ}
     (hY : ∀ V I, hnScaled.DCPortBehavior hnPorts 0 V I ↔ SatisfiesAdmittance Y V I) :
     Y = !![((1 / 2 : ℚ) : ℝ), (0 : ℚ); (-1 / 2 : ℚ), (1 : ℚ)] +
