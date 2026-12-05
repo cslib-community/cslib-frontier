@@ -23,11 +23,10 @@ same finite map:
 2. `WellFormedVal`, `SemEquiv`, `EnvEquiv`, `UsesKeyOrd` admissibility boundaries (rejecting
    unregistered comparators and nested map value types), and a sharpness witness showing
    `WellFormedVal` is required for `OpsMapCompatible.respects_equiv` / `Expr.eval_congr_envEquiv`;
-3. concrete `rfl`/`decide` evaluations of `Expr.eval`, `Expr.costAt`, and `Expr.widthAt` agreeing on
-   reordered maps while distinguishing branch costs and concrete output association lists;
-4. `Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`, `Expr.costAt_congr_envEquiv`, and
-   `Expr.widthAt_congr_envEquiv` applied to composite `.mGet`/`.mSet`/`.caseOpt`/`.ite`/`.op`,
-   unclamped `.mapB`, `.caseList`, and `.whileB` expressions over the reordered maps.
+3. concrete `rfl`/`decide` evaluations of `Expr.eval` and `Expr.costAt` agreeing on reordered maps
+   while distinguishing branch costs and concrete output association lists;
+4. `Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`, and `Expr.costAt_congr_envEquiv` applied to
+   composite `.mGet`/`.mSet`/`.caseOpt`/`.ite`/`.op` expressions over the reordered maps.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -293,10 +292,9 @@ example :
     Expr.eval_wellFormed test_ord_lawful test_compat eMap eMap_usesKeyOrd hw₁,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide⟩
 
-/-- Parametric congruence over an arbitrary key `k : TagKey` and width `W : ℕ` on reordered
-environments: `Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`, `Expr.costAt_congr_envEquiv`, and
-`Expr.widthAt_congr_envEquiv`. -/
-example (k : TagKey) (W : ℕ) :
+/-- Parametric congruence over an arbitrary key `k : TagKey` on reordered environments:
+`Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`, and `Expr.costAt_congr_envEquiv`. -/
+example (k : TagKey) :
     let ρ₁ : Env testSort [.base .tag, .map 4 (.base .tag) .nat] := .cons k (.cons m₁ .nil)
     let ρ₂ : Env testSort [.base .tag, .map 4 (.base .tag) .nat] := .cons k (.cons m₂ .nil)
     WellFormedVal testInterp testKeyOrd (.map 4 (.base .tag) .nat) (eMap.eval testInterp ρ₁) ∧
@@ -304,8 +302,7 @@ example (k : TagKey) (W : ℕ) :
       SemEquiv testInterp testKeyOrd (.map 4 (.base .tag) .nat)
         (eMap.eval testInterp ρ₁) (eMap.eval testInterp ρ₂) ∧
       eObs.eval testInterp ρ₁ = eObs.eval testInterp ρ₂ ∧
-      eObs.costAt testInterp ρ₁ = eObs.costAt testInterp ρ₂ ∧
-      eObs.widthAt testInterp W ρ₁ = eObs.widthAt testInterp W ρ₂ := by
+      eObs.costAt testInterp ρ₁ = eObs.costAt testInterp ρ₂ := by
   intro ρ₁ ρ₂
   have hw₁ : EnvWellFormed testInterp testKeyOrd ρ₁ := ⟨trivial, m₁_wellFormed, trivial⟩
   have hw₂ : EnvWellFormed testInterp testKeyOrd ρ₂ := ⟨trivial, m₂_wellFormed, trivial⟩
@@ -316,46 +313,4 @@ example (k : TagKey) (W : ℕ) :
     Expr.eval_wellFormed test_ord_lawful test_compat eMap eMap_usesKeyOrd hw₂,
     Expr.eval_congr_envEquiv test_ord_lawful test_compat eMap eMap_usesKeyOrd hw₁ hw₂ heq,
     hObs,
-    Expr.costAt_congr_envEquiv test_ord_lawful test_compat eObs eObs_usesKeyOrd hw₁ hw₂ heq,
-    Expr.widthAt_congr_envEquiv test_ord_lawful test_compat eObs eObs_usesKeyOrd W hw₁ hw₂ heq⟩
-
-private def eListLoop :
-    Expr testOpSig [.list (.base .tag), .map 4 (.base .tag) .nat] .nat :=
-  .snd <| .whileB (.len .v0) (.pair (.mapB .v0 .v0) (.nat 0))
-    (.caseList (.fst .v0) .none
-      (.some (.pair .v1 (.add (.snd (.var (.succ (.succ .zero))))
-        (.caseOpt
-          (.mGet tagKeyOrd.eqE tagKeyOrd.ltE
-            (.var (.succ (.succ (.succ (.succ .zero))))) .v0)
-          (.nat 0) .v0)))))
-
-private theorem eListLoop_usesKeyOrd : UsesKeyOrd testKeyOrd eListLoop := by
-  dsimp only [eListLoop, UsesKeyOrd]
-  exact ⟨trivial, ⟨⟨trivial, trivial⟩, trivial⟩,
-    ⟨trivial, trivial, ⟨trivial, ⟨trivial,
-      ⟨⟨⟨tagKeyOrd, rfl, rfl, rfl⟩, rfl, rfl, trivial, trivial⟩, trivial, trivial⟩⟩⟩⟩⟩
-
-/-- Unclamped `.mapB`, `.caseList`, and `.whileB` agree in `eval`, `costAt`, and `widthAt` on
-reordered maps `m₁` vs `m₂`, both concretely and parametrically for any key list `ks` and width
-`W`. -/
-example (ks : List TagKey) (W : ℕ) :
-    let ρ₁ : Env testSort [.list (.base .tag), .map 4 (.base .tag) .nat] :=
-      .cons ks (.cons m₁ .nil)
-    let ρ₂ : Env testSort [.list (.base .tag), .map 4 (.base .tag) .nat] :=
-      .cons ks (.cons m₂ .nil)
-    eListLoop.eval testInterp (.cons [⟨1⟩, ⟨3⟩, ⟨2⟩] (.cons m₁ .nil)) = 30 ∧
-      eListLoop.eval testInterp (.cons [⟨1⟩, ⟨3⟩, ⟨2⟩] (.cons m₂ .nil)) = 30 ∧
-      eListLoop.eval testInterp ρ₁ = eListLoop.eval testInterp ρ₂ ∧
-      eListLoop.costAt testInterp ρ₁ = eListLoop.costAt testInterp ρ₂ ∧
-      eListLoop.widthAt testInterp W ρ₁ = eListLoop.widthAt testInterp W ρ₂ := by
-  intro ρ₁ ρ₂
-  have hw₁ : EnvWellFormed testInterp testKeyOrd ρ₁ := ⟨fun _ _ => trivial, m₁_wellFormed, trivial⟩
-  have hw₂ : EnvWellFormed testInterp testKeyOrd ρ₂ := ⟨fun _ _ => trivial, m₂_wellFormed, trivial⟩
-  have heq : EnvEquiv testInterp testKeyOrd ρ₁ ρ₂ :=
-    ⟨List.forall₂_same.2 fun _ _ => rfl, m₁_m₂_semEquiv, trivial⟩
-  exact ⟨rfl, rfl,
-    Expr.eval_congr_envEquiv test_ord_lawful test_compat eListLoop eListLoop_usesKeyOrd hw₁ hw₂ heq,
-    Expr.costAt_congr_envEquiv test_ord_lawful test_compat eListLoop eListLoop_usesKeyOrd
-      hw₁ hw₂ heq,
-    Expr.widthAt_congr_envEquiv test_ord_lawful test_compat eListLoop eListLoop_usesKeyOrd
-      W hw₁ hw₂ heq⟩
+    Expr.costAt_congr_envEquiv test_ord_lawful test_compat eObs eObs_usesKeyOrd hw₁ hw₂ heq⟩

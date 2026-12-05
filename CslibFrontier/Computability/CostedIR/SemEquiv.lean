@@ -8,22 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.Widths
-import CslibFrontier.Foundations.Data.List.Forall2
+import Mathlib.Data.List.Forall2
 
 /-!
 # Machine-Free Map-Order Semantic Equivalence for `CostedIR`
 
 Defines the machine-free semantic equivalence layer over `CostedIR.Expr`, establishing that the
 association-list order of finite maps (`Ty.map cap k v`) is unobservable through admissible
-expressions (`UsesKeyOrd`), in evaluated result (`Expr.eval_congr_envEquiv`), declared
-input-specialized cost (`Expr.costAt_congr_envEquiv`), and the conservative width annotation
-(`Expr.widthAt_congr_envEquiv`), and that admissible expressions preserve map well-formedness
-(`Expr.eval_wellFormed`).
+expressions (`UsesKeyOrd`), both in evaluated result (`Expr.eval_congr_envEquiv`) and in declared
+input-specialized cost (`Expr.costAt_congr_envEquiv`), and that admissible expressions preserve map
+well-formedness (`Expr.eval_wellFormed`).
 
 This establishes the machine-free list-order irrelevance boundary (`#2205`) described in
-`CslibFrontier.Computability.CostedIR.Core` and `CslibFrontier.Computability.CostedIR.Widths`,
-for follow-up compilation work (`#2205`), without referencing any `Cslib.WordRAM` representation,
-word width, or register realization:
+`CslibFrontier/Computability/CostedIR/Core.lean` and
+`CslibFrontier/Computability/CostedIR/Widths.lean`, for follow-up compilation work (`#2205`),
+without referencing any `Cslib.WordRAM` representation, word width, or register realization:
 
 1. **Comparator registration and map-free admissibility (`LawfulMapEqFamily`, `Ty.mapFree`,
    `UsesKeyOrd`):** registers at most one syntactic `(eqE, ltE : MapKeyOrd O k)` per key type `k`
@@ -42,9 +41,9 @@ word width, or register realization:
    map's length via `MapEquiv.length_eq`), automatic whenever all operations have map-free domains
    and codomains (`OpsMapCompatible.of_mapFree`).
 4. **Preservation and congruence (`Expr.eval_wellFormed`, `Expr.eval_congr_envEquiv`,
-   `Expr.costAt_congr_envEquiv`, `Expr.widthAt_congr_envEquiv`):** every `UsesKeyOrd` expression
-   maps well-formed environments to well-formed values and produces `SemEquiv` results and
-   identical `Expr.costAt` and `Expr.widthAt` annotations on `EnvEquiv` well-formed environments.
+   `Expr.costAt_congr_envEquiv`):** every `UsesKeyOrd` expression maps well-formed environments to
+   well-formed values and produces `SemEquiv` results and identical `Expr.costAt` annotations on
+   `EnvEquiv` well-formed environments.
 
 ## Main definitions
 
@@ -69,14 +68,10 @@ word width, or register realization:
   environments.
 * `Cslib.Computability.CostedIR.OpsMapCompatible.of_mapFree`: automatic compatibility for map-free
   operation signatures.
-* `Expr.eval_foldr_step_congr`, `Expr.eval_while_step_congr`: preservation of well-formed,
-  equivalent states by fold and while steps.
-* `WellFormedVal.forall₂`: well-formed equivalent lists have related entries.
 * `Cslib.Computability.CostedIR.Expr.eval_wellFormed`: well-formedness preservation.
 * `Cslib.Computability.CostedIR.Expr.eval_congr_envEquiv`,
-  `Cslib.Computability.CostedIR.Expr.costAt_congr_envEquiv`,
-  `Cslib.Computability.CostedIR.Expr.widthAt_congr_envEquiv`: list-order irrelevance of
-  `Expr.eval`, `Expr.costAt`, and `Expr.widthAt` on `EnvEquiv` well-formed environments.
+  `Cslib.Computability.CostedIR.Expr.costAt_congr_envEquiv`: list-order irrelevance of `Expr.eval`
+  and `Expr.costAt` on `EnvEquiv` well-formed environments.
 -/
 
 public section
@@ -103,8 +98,7 @@ open Cslib
 /-- Syntactic admissibility of map comparators in `e`: every `.mEmpty` key has a registered
 comparator with `k.mapFree = true` and `v.mapFree = true`, and every `.mGet`/`.mSet` requires
 `k.mapFree = true`, `v.mapFree = true`, and `eqE`/`ltE` matching the registered comparator for
-its key type `k` (retaining `ko.ltE = ltE` for the compiler in `#2205`). Comparator staticness
-is a separate condition in `Expr.IsStatic`. -/
+its key type `k` (retaining `ko.ltE = ltE` for the follow-up compiler in `#2205`). -/
 @[expose] def UsesKeyOrd {B : Type} {O : OpSig B}
     (keyOrd : (k : Ty B) → Option (MapKeyOrd O k)) :
     {Γ : List (Ty B)} → {t : Ty B} → Expr O Γ t → Prop
@@ -113,12 +107,11 @@ is a separate condition in `Expr.IsStatic`. -/
   | _, _, .snd a | _, _, .inl a | _, _, .inr a | _, _, .some a | _, _, .op _ a
   | _, _, .len a => UsesKeyOrd keyOrd a
   | _, _, .add a b | _, _, .sub a b | _, _, .lt a b | _, _, .eqN a b | _, _, .and a b
-  | _, _, .pair a b | _, _, .letE a b | _, _, .cons a b | _, _, .take a b
-  | _, _, .appendL a b | _, _, .findB a b | _, _, .anyB a b
-  | _, _, .mapB a b => UsesKeyOrd keyOrd a ∧ UsesKeyOrd keyOrd b
+  | _, _, .pair a b | _, _, .letE a b | _, _, .cons a b | _, _, .take _ a b
+  | _, _, .appendL _ a b | _, _, .findB _ a b | _, _, .anyB _ a b
+  | _, _, .mapB _ a b => UsesKeyOrd keyOrd a ∧ UsesKeyOrd keyOrd b
   | _, _, .ite a b c | _, _, .caseOpt a b c | _, _, .caseSum a b c
-  | _, _, .caseList a b c | _, _, .foldrB a b c
-  | _, _, .whileB a b c => UsesKeyOrd keyOrd a ∧ UsesKeyOrd keyOrd b ∧ UsesKeyOrd keyOrd c
+  | _, _, .foldrB _ a b c => UsesKeyOrd keyOrd a ∧ UsesKeyOrd keyOrd b ∧ UsesKeyOrd keyOrd c
   | _, _, .mEmpty (k := k) (v := v) =>
       (keyOrd k).isSome ∧ k.mapFree = true ∧ v.mapFree = true
   | _, _, .mGet (k := k) (v := v) eqE ltE m key =>
@@ -168,18 +161,6 @@ are compared by lookup equality and admissible maps have map-free keys and value
     {Γ : List (Ty B)} → Env S Γ → Prop
   | _, .nil => True
   | _, .cons (t := t) x ρ => WellFormedVal OI keyOrd t x ∧ EnvWellFormed OI keyOrd ρ
-
-/-- Well-formed equivalent lists have well-formed, equivalent entries at each position. -/
-theorem WellFormedVal.forall₂ {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    {t : Ty B} {l₁ l₂ : List (t.denote S)}
-    (hw₁ : WellFormedVal OI keyOrd (.list t) l₁) (hw₂ : WellFormedVal OI keyOrd (.list t) l₂)
-    (hl : List.Forall₂ (SemEquiv OI keyOrd t) l₁ l₂) :
-    List.Forall₂ (fun a b => WellFormedVal OI keyOrd t a ∧ WellFormedVal OI keyOrd t b ∧
-      SemEquiv OI keyOrd t a b) l₁ l₂ :=
-  List.forall₂_iff_get.2 ⟨hl.length_eq, fun i hi₁ hi₂ =>
-    ⟨hw₁ _ (List.getElem_mem hi₁), hw₂ _ (List.getElem_mem hi₂),
-     (List.forall₂_iff_get.1 hl).2 i hi₁ hi₂⟩⟩
 
 /-- Entry-wise `SemEquiv` between two typed environments. -/
 @[expose] def EnvEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -372,16 +353,6 @@ private theorem eval_wellFormed_list_foldr {B : Type} {S : SortInterp B} {O : Op
   | cons x _ ih =>
     exact hf x _ (hxs x List.mem_cons_self) (ih fun a ha => hxs a (List.mem_cons_of_mem _ ha))
 
-private theorem eval_wellFormed_while {α : Type} {P : α → Prop} {step : α → Option α}
-    (hstep : ∀ s, P s → ∀ s' ∈ step s, P s') :
-    ∀ n s, P s → P (whileEval step n s)
-  | 0, _, hs => hs
-  | n + 1, s, hs => by
-    simp only [whileEval]
-    cases h : step s with
-    | none => exact hs
-    | some s' => exact eval_wellFormed_while hstep n s' (hstep s hs s' h)
-
 private theorem eval_wellFormed_var {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} :
     ∀ {Γ : List (Ty B)} {t : Ty B} (v : Var Γ t) {ρ : Env S Γ},
@@ -401,7 +372,7 @@ theorem Expr.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B}
   induction e with
   | var v => intro _ _ hρ; exact eval_wellFormed_var v hρ
   | unit | bool _ | nat _ | add _ _ | sub _ _ | mulK _ _ | divK _ _ | modK _ _
-  | lt _ _ | eqN _ _ | not _ | and _ _ | len _ | anyB _ _ => intro _ _ _; trivial
+  | lt _ _ | eqN _ _ | not _ | and _ _ | len _ | anyB _ _ _ => intro _ _ _; trivial
   | none | nil => intro _ _ _ _ h; exact nomatch h
   | some _ iha => intro hu _ hρ _ ha; cases ha; exact iha hu hρ
   | pair _ _ iha ihb => intro hu _ hρ; exact ⟨iha hu.1 hρ, ihb hu.2 hρ⟩
@@ -419,34 +390,25 @@ theorem Expr.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B}
     intro hu ρ hρ; simp only [Expr.eval]; have he := ihe hu.1 hρ; cases h : e.eval OI ρ
     · rw [h] at he; exact ihl hu.2.1 ⟨he, hρ⟩
     · rw [h] at he; exact ihr hu.2.2 ⟨he, hρ⟩
-  | caseList e _ _ ihe ihn ihc =>
-    intro hu ρ hρ; simp only [Expr.eval]; have he := ihe hu.1 hρ; cases h : e.eval OI ρ
-    · exact ihn hu.2.1 hρ
-    · rw [h] at he
-      exact ihc hu.2.2 ⟨he _ List.mem_cons_self, fun a ha => he a (List.mem_cons_of_mem _ ha), hρ⟩
   | op o _ iha => intro hu _ hρ; exact hcompat.wellFormed_cod o _ (iha hu hρ)
   | cons _ _ ihx ihl =>
     intro hu _ hρ y hy; rcases List.mem_cons.1 hy with rfl | hy
     exacts [ihx hu.1 hρ, ihl hu.2 hρ y hy]
-  | take _ _ _ ihl => intro hu _ hρ y hy; exact ihl hu.2 hρ y (List.mem_of_mem_take hy)
-  | appendL _ _ iha ihb =>
-    intro hu _ hρ y hy; rcases List.mem_append.1 hy with hy | hy
+  | take _ _ _ _ ihl => intro hu _ hρ y hy; exact ihl hu.2 hρ y (List.mem_of_mem_take hy)
+  | appendL _ _ _ iha ihb =>
+    intro hu _ hρ y hy; rcases List.mem_append.1 (List.mem_of_mem_take hy) with hy | hy
     exacts [iha hu.1 hρ y hy, ihb hu.2 hρ y hy]
-  | findB _ _ ihl _ =>
-    intro hu _ hρ y hy; exact ihl hu.1 hρ y (List.mem_of_find?_eq_some hy)
-  | mapB _ _ ihl ihf =>
+  | findB _ _ _ ihl _ =>
+    intro hu _ hρ y hy; exact ihl hu.1 hρ y (List.mem_of_mem_take (List.mem_of_find?_eq_some hy))
+  | mapB _ _ _ ihl ihf =>
     intro hu ρ hρ y hy; simp only [Expr.eval, List.mem_map] at hy
     obtain ⟨x, hx, rfl⟩ := hy
-    exact ihf hu.2 (ρ := .cons x ρ) ⟨ihl hu.1 hρ x hx, hρ⟩
-  | foldrB _ _ f ihl ihz ihf =>
+    exact ihf hu.2 (ρ := .cons x ρ) ⟨ihl hu.1 hρ x (List.mem_of_mem_take hx), hρ⟩
+  | foldrB _ _ _ f ihl ihz ihf =>
     intro hu ρ hρ
     exact eval_wellFormed_list_foldr f
       (fun x acc hx ha => ihf hu.2.2 (ρ := .cons x (.cons acc ρ)) ⟨hx, ha, hρ⟩)
-      (ihl hu.1 hρ) (ihz hu.2.1 hρ)
-  | whileB _ _ _ _ ihi ihs =>
-    intro hu ρ hρ
-    exact eval_wellFormed_while
-      (fun s hs s' hs' => ihs hu.2.2 (ρ := .cons s ρ) ⟨hs, hρ⟩ s' hs') _ _ (ihi hu.2.1 hρ)
+      (fun a ha => ihl hu.1 hρ a (List.mem_of_mem_take ha)) (ihz hu.2.1 hρ)
   | mEmpty =>
     intro hu _ _; obtain ⟨ko, hko⟩ := Option.isSome_iff_exists.1 hu.1
     exact ⟨ko, hko, Nat.zero_le _, .nil⟩
@@ -456,7 +418,56 @@ theorem Expr.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B}
     obtain ⟨ko', hko', hwf⟩ := ihm hu.2.2.2.1 hρ; rw [hko] at hko'; cases hko'
     exact ⟨ko, hko, hwf.mSetVal (hord _ ko hko) _ _⟩
 
-/-! ## 5. Congruence of `Expr.eval` Modulo `EnvEquiv` -/
+/-! ## 5. Congruence of `Expr.eval` and `Expr.costAt` Modulo `EnvEquiv` -/
+
+private theorem forall₂_find? {α : Type} {R : α → α → Prop} {p₁ p₂ : α → Bool} :
+    ∀ {xs ys : List α}, List.Forall₂ R xs ys →
+      (∀ x ∈ xs, ∀ y ∈ ys, R x y → p₁ x = p₂ y) →
+      (xs.find? p₁ = none ∧ ys.find? p₂ = none) ∨
+        ∃ a b, xs.find? p₁ = some a ∧ ys.find? p₂ = some b ∧ R a b
+  | [], [], .nil, _ => Or.inl ⟨rfl, rfl⟩
+  | x :: _, y :: _, .cons hxy htl, hp => by
+    have hpe := hp x List.mem_cons_self y List.mem_cons_self hxy
+    simp only [List.find?_cons, hpe]
+    cases p₂ y
+    · exact forall₂_find? htl fun a ha b hb hr =>
+        hp a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb) hr
+    · exact Or.inr ⟨x, y, rfl, rfl, hxy⟩
+
+private theorem forall₂_any {α : Type} {R : α → α → Prop} {p₁ p₂ : α → Bool} :
+    ∀ {xs ys : List α}, List.Forall₂ R xs ys →
+      (∀ x ∈ xs, ∀ y ∈ ys, R x y → p₁ x = p₂ y) → xs.any p₁ = ys.any p₂
+  | [], [], .nil, _ => rfl
+  | x :: _, y :: _, .cons hxy htl, hp => by
+    simp only [List.any_cons, hp x List.mem_cons_self y List.mem_cons_self hxy,
+      forall₂_any htl fun a ha b hb hr =>
+        hp a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb) hr]
+
+private theorem forall₂_map {α β : Type} {R : α → α → Prop} {Q : β → β → Prop} {f₁ f₂ : α → β} :
+    ∀ {xs ys : List α}, List.Forall₂ R xs ys →
+      (∀ x ∈ xs, ∀ y ∈ ys, R x y → Q (f₁ x) (f₂ y)) →
+      List.Forall₂ Q (xs.map f₁) (ys.map f₂)
+  | [], [], .nil, _ => .nil
+  | x :: _, y :: _, .cons hxy htl, hf => .cons (hf x List.mem_cons_self y List.mem_cons_self hxy)
+    (forall₂_map htl fun a ha b hb hr =>
+      hf a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb) hr)
+
+private theorem forall₂_foldr {α β : Type} {R : α → α → Prop} {PA PB : β → Prop}
+    {Q : β → β → Prop} {f₁ f₂ : α → β → β} {z₁ z₂ : β} :
+    ∀ {xs ys : List α}, List.Forall₂ R xs ys → PA z₁ → PB z₂ → Q z₁ z₂ →
+      (∀ x ∈ xs, ∀ a, PA a → PA (f₁ x a)) →
+      (∀ y ∈ ys, ∀ b, PB b → PB (f₂ y b)) →
+      (∀ x ∈ xs, ∀ y ∈ ys, ∀ a b, PA a → PB b → R x y → Q a b → Q (f₁ x a) (f₂ y b)) →
+      PA (xs.foldr f₁ z₁) ∧ PB (ys.foldr f₂ z₂) ∧ Q (xs.foldr f₁ z₁) (ys.foldr f₂ z₂)
+  | [], [], .nil, hpa, hpb, hz, _, _, _ => ⟨hpa, hpb, hz⟩
+  | x :: _, y :: _, .cons hxy htl, hpa, hpb, hz, hf₁, hf₂, hf => by
+    obtain ⟨iha, ihb, ihq⟩ := forall₂_foldr htl hpa hpb hz
+      (fun a ha => hf₁ a (List.mem_cons_of_mem _ ha))
+      (fun b hb => hf₂ b (List.mem_cons_of_mem _ hb))
+      (fun a ha b hb s₁ s₂ hs₁ hs₂ hr hs =>
+        hf a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb) s₁ s₂ hs₁ hs₂ hr hs)
+    exact ⟨hf₁ x List.mem_cons_self _ iha, hf₂ y List.mem_cons_self _ ihb,
+      hf x List.mem_cons_self y List.mem_cons_self _ _ iha ihb hxy ihq⟩
 
 private theorem eval_congr_mapPrep {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
@@ -514,19 +525,46 @@ private theorem eval_congr_mSet {B : Type} {S : SortInterp B} {O : OpSig B}
 
 private theorem eval_congr_take {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    {Γ : List (Ty B)} {t : Ty B} (n : Expr O Γ .nat) (l : Expr O Γ (.list t))
+    {Γ : List (Ty B)} {t : Ty B} (K : ℕ) (n : Expr O Γ .nat) (l : Expr O Γ (.list t))
     {ρ₁ ρ₂ : Env S Γ} (hn : SemEquiv OI keyOrd .nat (n.eval OI ρ₁) (n.eval OI ρ₂))
     (hl : SemEquiv OI keyOrd (.list t) (l.eval OI ρ₁) (l.eval OI ρ₂)) :
-    SemEquiv OI keyOrd (.list t) ((Expr.take n l).eval OI ρ₁) ((Expr.take n l).eval OI ρ₂) := by
+    SemEquiv OI keyOrd (.list t) ((Expr.take K n l).eval OI ρ₁)
+      ((Expr.take K n l).eval OI ρ₂) := by
   have hn' : n.eval OI ρ₁ = n.eval OI ρ₂ := hn
-  change List.Forall₂ _ ((l.eval OI ρ₁).take (n.eval OI ρ₁)) ((l.eval OI ρ₂).take (n.eval OI ρ₂))
+  change List.Forall₂ _ ((l.eval OI ρ₁).take (min (n.eval OI ρ₁) K))
+    ((l.eval OI ρ₂).take (min (n.eval OI ρ₂) K))
   rw [hn']
-  exact List.forall₂_take (n.eval OI ρ₂) hl
+  exact List.forall₂_take (min (n.eval OI ρ₂) K) hl
+
+private theorem eval_congr_appendL {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    {Γ : List (Ty B)} {t : Ty B} (K : ℕ) (a b : Expr O Γ (.list t)) {ρ₁ ρ₂ : Env S Γ}
+    (ha : SemEquiv OI keyOrd (.list t) (a.eval OI ρ₁) (a.eval OI ρ₂))
+    (hb : SemEquiv OI keyOrd (.list t) (b.eval OI ρ₁) (b.eval OI ρ₂)) :
+    SemEquiv OI keyOrd (.list t) ((Expr.appendL K a b).eval OI ρ₁)
+      ((Expr.appendL K a b).eval OI ρ₂) :=
+  List.forall₂_take K (List.rel_append (R := SemEquiv OI keyOrd t) ha hb)
+
+private theorem eval_congr_listElem {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
+    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
+    {Γ : List (Ty B)} {t u : Ty B} (K : ℕ) (l : Expr O Γ (.list t)) (hl : UsesKeyOrd keyOrd l)
+    {f : Expr O (t :: Γ) u} {ρ₁ ρ₂ : Env S Γ}
+    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
+    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
+    (ihf : ∀ {ρ₁' ρ₂' : Env S (t :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
+      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
+      SemEquiv OI keyOrd u (f.eval OI ρ₁') (f.eval OI ρ₂'))
+    {x y : t.denote S} (hx : x ∈ (l.eval OI ρ₁).take K) (hy : y ∈ (l.eval OI ρ₂).take K)
+    (hxy : SemEquiv OI keyOrd t x y) :
+    SemEquiv OI keyOrd u (f.eval OI (.cons x ρ₁)) (f.eval OI (.cons y ρ₂)) :=
+  ihf ⟨Expr.eval_wellFormed hord hcompat l hl hw₁ _ (List.mem_of_mem_take hx), hw₁⟩
+    ⟨Expr.eval_wellFormed hord hcompat l hl hw₂ _ (List.mem_of_mem_take hy), hw₂⟩ ⟨hxy, heq⟩
 
 private theorem eval_congr_findB {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t : Ty B} (l : Expr O Γ (.list t)) (p : Expr O (t :: Γ) .bool)
+    {Γ : List (Ty B)} {t : Ty B} (K : ℕ) (l : Expr O Γ (.list t)) (p : Expr O (t :: Γ) .bool)
     (hl : UsesKeyOrd keyOrd l) {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
     (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
@@ -534,19 +572,14 @@ private theorem eval_congr_findB {B : Type} {S : SortInterp B} {O : OpSig B}
     (ihp : ∀ {ρ₁' ρ₂' : Env S (t :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd .bool (p.eval OI ρ₁') (p.eval OI ρ₂')) :
-    SemEquiv OI keyOrd (.opt t) ((Expr.findB l p).eval OI ρ₁) ((Expr.findB l p).eval OI ρ₂) := by
-  have hrel := WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hl hw₁)
-    (Expr.eval_wellFormed hord hcompat l hl hw₂) ihl
-  rcases hrel.find? (fun a b ⟨hx, hy, hxy⟩ =>
-      ihp (ρ₁' := .cons a ρ₁) (ρ₂' := .cons b ρ₂) ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩)
-    with h | ⟨a, b, h₁, h₂, hxy⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨a, b, h₁, h₂, hxy.2.2⟩
+    SemEquiv OI keyOrd (.opt t) ((Expr.findB K l p).eval OI ρ₁) ((Expr.findB K l p).eval OI ρ₂) :=
+  forall₂_find? (List.forall₂_take K ihl) fun _ hx _ hy hxy =>
+    eval_congr_listElem hord hcompat K l hl hw₁ hw₂ heq ihp hx hy hxy
 
 private theorem eval_congr_anyB {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t : Ty B} (l : Expr O Γ (.list t)) (p : Expr O (t :: Γ) .bool)
+    {Γ : List (Ty B)} {t : Ty B} (K : ℕ) (l : Expr O Γ (.list t)) (p : Expr O (t :: Γ) .bool)
     (hl : UsesKeyOrd keyOrd l) {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
     (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
@@ -554,15 +587,14 @@ private theorem eval_congr_anyB {B : Type} {S : SortInterp B} {O : OpSig B}
     (ihp : ∀ {ρ₁' ρ₂' : Env S (t :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd .bool (p.eval OI ρ₁') (p.eval OI ρ₂')) :
-    SemEquiv OI keyOrd .bool ((Expr.anyB l p).eval OI ρ₁) ((Expr.anyB l p).eval OI ρ₂) :=
-  (WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hl hw₁)
-    (Expr.eval_wellFormed hord hcompat l hl hw₂) ihl).any_eq
-    fun _ _ ⟨hx, hy, hxy⟩ => ihp ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩
+    SemEquiv OI keyOrd .bool ((Expr.anyB K l p).eval OI ρ₁) ((Expr.anyB K l p).eval OI ρ₂) :=
+  forall₂_any (List.forall₂_take K ihl) fun _ hx _ hy hxy =>
+    eval_congr_listElem hord hcompat K l hl hw₁ hw₂ heq ihp hx hy hxy
 
 private theorem eval_congr_mapB {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t u : Ty B} (l : Expr O Γ (.list t)) (f : Expr O (t :: Γ) u)
+    {Γ : List (Ty B)} {t u : Ty B} (K : ℕ) (l : Expr O Γ (.list t)) (f : Expr O (t :: Γ) u)
     (hl : UsesKeyOrd keyOrd l) {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
     (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
@@ -570,38 +602,15 @@ private theorem eval_congr_mapB {B : Type} {S : SortInterp B} {O : OpSig B}
     (ihf : ∀ {ρ₁' ρ₂' : Env S (t :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd u (f.eval OI ρ₁') (f.eval OI ρ₂')) :
-    SemEquiv OI keyOrd (.list u) ((Expr.mapB l f).eval OI ρ₁) ((Expr.mapB l f).eval OI ρ₂) :=
-  List.rel_map (fun {_ _} ⟨hx, hy, hxy⟩ => ihf ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩)
-    (WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hl hw₁)
-      (Expr.eval_wellFormed hord hcompat l hl hw₂) ihl)
-
-/-- A right-fold step preserves the relation of well-formed, equivalent accumulators whenever
-it gives equivalent results on well-formed, equivalent extended environments. -/
-theorem Expr.eval_foldr_step_congr {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t u : Ty B} (f : Expr O (t :: u :: Γ) u)
-    (hf : UsesKeyOrd keyOrd f) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hEval : ∀ {η₁ η₂ : Env S (t :: u :: Γ)}, EnvWellFormed OI keyOrd η₁ →
-      EnvWellFormed OI keyOrd η₂ → EnvEquiv OI keyOrd η₁ η₂ →
-      SemEquiv OI keyOrd u (f.eval OI η₁) (f.eval OI η₂))
-    {x y : t.denote S} {a b : u.denote S}
-    (hxy : WellFormedVal OI keyOrd t x ∧ WellFormedVal OI keyOrd t y ∧ SemEquiv OI keyOrd t x y)
-    (hab : WellFormedVal OI keyOrd u a ∧ WellFormedVal OI keyOrd u b ∧ SemEquiv OI keyOrd u a b) :
-    WellFormedVal OI keyOrd u (f.eval OI (.cons x (.cons a ρ₁))) ∧
-      WellFormedVal OI keyOrd u (f.eval OI (.cons y (.cons b ρ₂))) ∧
-      SemEquiv OI keyOrd u (f.eval OI (.cons x (.cons a ρ₁))) (f.eval OI (.cons y (.cons b ρ₂))) :=
-  ⟨Expr.eval_wellFormed hord hcompat f hf ⟨hxy.1, hab.1, hw₁⟩,
-    Expr.eval_wellFormed hord hcompat f hf ⟨hxy.2.1, hab.2.1, hw₂⟩,
-    hEval ⟨hxy.1, hab.1, hw₁⟩ ⟨hxy.2.1, hab.2.1, hw₂⟩ ⟨hxy.2.2, hab.2.2, heq⟩⟩
+    SemEquiv OI keyOrd (.list u) ((Expr.mapB K l f).eval OI ρ₁) ((Expr.mapB K l f).eval OI ρ₂) :=
+  forall₂_map (List.forall₂_take K ihl) fun _ hx _ hy hxy =>
+    eval_congr_listElem hord hcompat K l hl hw₁ hw₂ heq ihf hx hy hxy
 
 private theorem eval_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
     {Γ : List (Ty B)} {t u : Ty B}
-    (l : Expr O Γ (.list t)) (z : Expr O Γ u) (f : Expr O (t :: u :: Γ) u)
+    (K : ℕ) (l : Expr O Γ (.list t)) (z : Expr O Γ u) (f : Expr O (t :: u :: Γ) u)
     (hl : UsesKeyOrd keyOrd l) (hz : UsesKeyOrd keyOrd z)
     (hf : UsesKeyOrd keyOrd f) {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
@@ -611,65 +620,19 @@ private theorem eval_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
     (ihf : ∀ {ρ₁' ρ₂' : Env S (t :: u :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
       EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
       SemEquiv OI keyOrd u (f.eval OI ρ₁') (f.eval OI ρ₂')) :
-    SemEquiv OI keyOrd u ((Expr.foldrB l z f).eval OI ρ₁) ((Expr.foldrB l z f).eval OI ρ₂) :=
-  (List.rel_foldr (P := (fun a b =>
-      WellFormedVal OI keyOrd u a ∧ WellFormedVal OI keyOrd u b ∧ SemEquiv OI keyOrd u a b))
-    (fun {x y} hxy {a b} hab =>
-      Expr.eval_foldr_step_congr hord hcompat f hf hw₁ hw₂ heq ihf
-        (x := x) (y := y) (a := a) (b := b) hxy hab)
-    ⟨Expr.eval_wellFormed hord hcompat z hz hw₁, Expr.eval_wellFormed hord hcompat z hz hw₂, ihz⟩
-    (WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hl hw₁)
-      (Expr.eval_wellFormed hord hcompat l hl hw₂) ihl)).2.2
-
-/-- A while step takes well-formed, equivalent states to matching stop decisions or to
-well-formed, equivalent successor states. -/
-theorem Expr.eval_while_step_congr {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {s : Ty B} (step : Expr O (s :: Γ) (.opt s))
-    (hs : UsesKeyOrd keyOrd step) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hEval : ∀ {η₁ η₂ : Env S (s :: Γ)}, EnvWellFormed OI keyOrd η₁ →
-      EnvWellFormed OI keyOrd η₂ → EnvEquiv OI keyOrd η₁ η₂ →
-      SemEquiv OI keyOrd (.opt s) (step.eval OI η₁) (step.eval OI η₂))
-    (a b : s.denote S)
-    (hab : WellFormedVal OI keyOrd s a ∧ WellFormedVal OI keyOrd s b ∧ SemEquiv OI keyOrd s a b) :
-    (step.eval OI (.cons a ρ₁) = Option.none ∧ step.eval OI (.cons b ρ₂) = Option.none) ∨
-      ∃ a' b', step.eval OI (.cons a ρ₁) = Option.some a' ∧
-        step.eval OI (.cons b ρ₂) = Option.some b' ∧
-        WellFormedVal OI keyOrd s a' ∧ WellFormedVal OI keyOrd s b' ∧
-        SemEquiv OI keyOrd s a' b' := by
-  have hr := hEval (η₁ := .cons a ρ₁) (η₂ := .cons b ρ₂)
-    ⟨hab.1, hw₁⟩ ⟨hab.2.1, hw₂⟩ ⟨hab.2.2, heq⟩
-  rcases hr with hstop | ⟨a', b', h₁, h₂, hRel⟩
-  · exact Or.inl hstop
-  · exact Or.inr ⟨a', b', h₁, h₂,
-      Expr.eval_wellFormed hord hcompat step hs (ρ := .cons a ρ₁) ⟨hab.1, hw₁⟩ a' h₁,
-      Expr.eval_wellFormed hord hcompat step hs (ρ := .cons b ρ₂) ⟨hab.2.1, hw₂⟩ b' h₂, hRel⟩
-
-private theorem eval_congr_whileB {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {s : Ty B}
-    (b : Expr O Γ .nat) (init : Expr O Γ s) (step : Expr O (s :: Γ) (.opt s))
-    (hi : UsesKeyOrd keyOrd init) (hs : UsesKeyOrd keyOrd step) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (ihb : SemEquiv OI keyOrd .nat (b.eval OI ρ₁) (b.eval OI ρ₂))
-    (ihi : SemEquiv OI keyOrd s (init.eval OI ρ₁) (init.eval OI ρ₂))
-    (ihs : ∀ {ρ₁' ρ₂' : Env S (s :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      SemEquiv OI keyOrd (.opt s) (step.eval OI ρ₁') (step.eval OI ρ₂')) :
-    SemEquiv OI keyOrd s ((Expr.whileB b init step).eval OI ρ₁)
-      ((Expr.whileB b init step).eval OI ρ₂) := by
-  have hb : b.eval OI ρ₁ = b.eval OI ρ₂ := ihb
-  simp only [Expr.eval, hb]
-  exact (whileEval_congr (R := (fun a b =>
-      WellFormedVal OI keyOrd s a ∧ WellFormedVal OI keyOrd s b ∧ SemEquiv OI keyOrd s a b))
-    (Expr.eval_while_step_congr hord hcompat step hs hw₁ hw₂ heq ihs) _
-    ⟨Expr.eval_wellFormed hord hcompat init hi hw₁, Expr.eval_wellFormed hord hcompat init hi hw₂,
-      ihi⟩).2.2
+    SemEquiv OI keyOrd u ((Expr.foldrB K l z f).eval OI ρ₁)
+      ((Expr.foldrB K l z f).eval OI ρ₂) :=
+  (forall₂_foldr (List.forall₂_take K ihl)
+    (Expr.eval_wellFormed hord hcompat z hz hw₁) (Expr.eval_wellFormed hord hcompat z hz hw₂) ihz
+    (fun x hx a ha => Expr.eval_wellFormed hord hcompat f hf (ρ := .cons x (.cons a ρ₁))
+      ⟨Expr.eval_wellFormed hord hcompat l hl hw₁ x (List.mem_of_mem_take hx), ha, hw₁⟩)
+    (fun y hy b hb => Expr.eval_wellFormed hord hcompat f hf (ρ := .cons y (.cons b ρ₂))
+      ⟨Expr.eval_wellFormed hord hcompat l hl hw₂ y (List.mem_of_mem_take hy), hb, hw₂⟩)
+    (fun x hx y hy a b ha hb hxy hab =>
+      ihf (ρ₁' := .cons x (.cons a ρ₁)) (ρ₂' := .cons y (.cons b ρ₂))
+      ⟨Expr.eval_wellFormed hord hcompat l hl hw₁ x (List.mem_of_mem_take hx), ha, hw₁⟩
+      ⟨Expr.eval_wellFormed hord hcompat l hl hw₂ y (List.mem_of_mem_take hy), hb, hw₂⟩
+      ⟨hxy, hab, heq⟩)).2.2
 
 /-- Case split on `SemEquiv` at `.opt t`, lifting `EnvWellFormed` and `EnvEquiv` to the `some`
 branch. -/
@@ -723,32 +686,6 @@ theorem SemEquiv.caseSum_cases {B : Type} {S : SortInterp B} {O : OpSig B}
   · exact hinl ⟨hxw₁, hw₁⟩ ⟨hxw₂, hw₂⟩ ⟨ha, heq⟩
   · exact hinr ⟨hxw₁, hw₁⟩ ⟨hxw₂, hw₂⟩ ⟨hb, heq⟩
 
-private theorem caseList_cases {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    {Γ : List (Ty B)} {t : Ty B} {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    {xs₁ xs₂ : List (t.denote S)}
-    (hxw₁ : WellFormedVal OI keyOrd (.list t) xs₁)
-    (hxw₂ : WellFormedVal OI keyOrd (.list t) xs₂)
-    (hx : SemEquiv OI keyOrd (.list t) xs₁ xs₂)
-    (P : List (t.denote S) → List (t.denote S) → Prop)
-    (hnil : P [] [])
-    (hcons : ∀ {a₁ a₂ : t.denote S} {tl₁ tl₂ : List (t.denote S)},
-      EnvWellFormed OI keyOrd (.cons a₁ (.cons (t := .list t) tl₁ ρ₁)) →
-      EnvWellFormed OI keyOrd (.cons a₂ (.cons (t := .list t) tl₂ ρ₂)) →
-      EnvEquiv OI keyOrd (.cons a₁ (.cons (t := .list t) tl₁ ρ₁))
-        (.cons a₂ (.cons (t := .list t) tl₂ ρ₂)) →
-      P (a₁ :: tl₁) (a₂ :: tl₂)) :
-    P xs₁ xs₂ := by
-  cases hx with
-  | nil => exact hnil
-  | cons ha htl =>
-    exact hcons
-      ⟨hxw₁ _ List.mem_cons_self, fun a hm => hxw₁ a (List.mem_cons_of_mem _ hm), hw₁⟩
-      ⟨hxw₂ _ List.mem_cons_self, fun a hm => hxw₂ a (List.mem_cons_of_mem _ hm), hw₂⟩
-      ⟨ha, htl, heq⟩
-
 private theorem eval_congr_caseSum_arms {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
@@ -798,30 +735,6 @@ private theorem eval_congr_caseOpt_arm {B : Type} {S : SortInterp B} {O : OpSig 
       (match o₂ with | none => n.eval OI ρ₂ | some x => s.eval OI (.cons x ρ₂)))
     ihn (fun hw1' hw2' heq' => ihs hw1' hw2' heq')
 
-private theorem eval_congr_caseList_arm {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t u : Ty B}
-    (e : Expr O Γ (.list t)) (n : Expr O Γ u) (c : Expr O (t :: .list t :: Γ) u)
-    (he : UsesKeyOrd keyOrd e) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (ihe : SemEquiv OI keyOrd (.list t) (e.eval OI ρ₁) (e.eval OI ρ₂))
-    (ihn : SemEquiv OI keyOrd u (n.eval OI ρ₁) (n.eval OI ρ₂))
-    (ihc : ∀ {ρ₁' ρ₂' : Env S (t :: .list t :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      SemEquiv OI keyOrd u (c.eval OI ρ₁') (c.eval OI ρ₂')) :
-    SemEquiv OI keyOrd u ((Expr.caseList e n c).eval OI ρ₁)
-      ((Expr.caseList e n c).eval OI ρ₂) := by
-  simp only [Expr.eval]
-  exact caseList_cases hw₁ hw₂ heq
-    (Expr.eval_wellFormed hord hcompat e he hw₁)
-    (Expr.eval_wellFormed hord hcompat e he hw₂) ihe
-    (fun l₁ l₂ => SemEquiv OI keyOrd u
-      (match l₁ with | [] => n.eval OI ρ₁ | x :: tl => c.eval OI (.cons x (.cons tl ρ₁)))
-      (match l₂ with | [] => n.eval OI ρ₂ | x :: tl => c.eval OI (.cons x (.cons tl ρ₂))))
-    ihn (fun hw1' hw2' heq' => ihc hw1' hw2' heq')
-
 /-- Admissible expressions respect `EnvEquiv` modulo `SemEquiv`. -/
 theorem Expr.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
@@ -859,9 +772,6 @@ theorem Expr.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
   case caseSum e l r ihe ihl ihr =>
     exact eval_congr_caseSum_arms hord hcompat e l r hu.1 hw₁ hw₂ heq
       (ihe hu.1 hw₁ hw₂ heq) (ihl hu.2.1) (ihr hu.2.2)
-  case caseList e n c ihe ihn ihc =>
-    exact eval_congr_caseList_arm hord hcompat e n c hu.1 hw₁ hw₂ heq
-      (ihe hu.1 hw₁ hw₂ heq) (ihn hu.2.1 hw₁ hw₂ heq) (ihc hu.2.2)
   case letE a _ iha ihb =>
     exact ihb hu.2 ⟨Expr.eval_wellFormed hord hcompat a hu.1 hw₁, hw₁⟩
       ⟨Expr.eval_wellFormed hord hcompat a hu.1 hw₂, hw₂⟩ ⟨iha hu.1 hw₁ hw₂ heq, heq⟩
@@ -871,21 +781,18 @@ theorem Expr.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
   case cons _ _ iha ihl => exact .cons (iha hu.1 hw₁ hw₂ heq) (ihl hu.2 hw₁ hw₂ heq)
   case len _ ihl => exact (ihl hu hw₁ hw₂ heq).length_eq
   case take =>
-    rename_i ihn ihl; exact eval_congr_take _ _ (ihn hu.1 hw₁ hw₂ heq) (ihl hu.2 hw₁ hw₂ heq)
-  case appendL _ _ iha ihb =>
-    exact List.rel_append (R := SemEquiv OI keyOrd _) (iha hu.1 hw₁ hw₂ heq) (ihb hu.2 hw₁ hw₂ heq)
-  case findB l p ihl ihp =>
-    exact eval_congr_findB hord hcompat l p hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihp hu.2)
-  case anyB l p ihl ihp =>
-    exact eval_congr_anyB hord hcompat l p hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihp hu.2)
-  case mapB l f ihl ihf =>
-    exact eval_congr_mapB hord hcompat l f hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihf hu.2)
-  case foldrB l z f ihl ihz ihf =>
-    exact eval_congr_foldrB hord hcompat l z f hu.1 hu.2.1 hu.2.2 hw₁ hw₂ heq
+    rename_i ihn ihl; exact eval_congr_take _ _ _ (ihn hu.1 hw₁ hw₂ heq) (ihl hu.2 hw₁ hw₂ heq)
+  case appendL K a b iha ihb =>
+    exact eval_congr_appendL K a b (iha hu.1 hw₁ hw₂ heq) (ihb hu.2 hw₁ hw₂ heq)
+  case findB K l p ihl ihp =>
+    exact eval_congr_findB hord hcompat K l p hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihp hu.2)
+  case anyB K l p ihl ihp =>
+    exact eval_congr_anyB hord hcompat K l p hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihp hu.2)
+  case mapB K l f ihl ihf =>
+    exact eval_congr_mapB hord hcompat K l f hu.1 hw₁ hw₂ heq (ihl hu.1 hw₁ hw₂ heq) (ihf hu.2)
+  case foldrB K l z f ihl ihz ihf =>
+    exact eval_congr_foldrB hord hcompat K l z f hu.1 hu.2.1 hu.2.2 hw₁ hw₂ heq
       (ihl hu.1 hw₁ hw₂ heq) (ihz hu.2.1 hw₁ hw₂ heq) (ihf hu.2.2)
-  case whileB b init step ihb ihi ihs =>
-    exact eval_congr_whileB hord hcompat b init step hu.2.1 hu.2.2 hw₁ hw₂ heq
-      (ihb hu.1 hw₁ hw₂ heq) (ihi hu.2.1 hw₁ hw₂ heq) (ihs hu.2.2)
   case mEmpty =>
     obtain ⟨ko, hko⟩ := Option.isSome_iff_exists.1 hu.1; exact ⟨ko, hko, fun _ => rfl⟩
   case mGet eqE ltE m key _ _ ihm ihk =>
@@ -896,136 +803,57 @@ theorem Expr.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
       (ihm hu.2.2.2.1 hw₁ hw₂ heq) (ihk hu.2.2.2.2.1 hw₁ hw₂ heq) (ihv hu.2.2.2.2.2 hw₁ hw₂ heq)
   all_goals simp [SemEquiv, Expr.eval]
 
-/-! ## 6. Congruence of `Expr.costAt` and `Expr.widthAt` Modulo `EnvEquiv` -/
-
-private theorem eval_match_opt_congr {B : Type} {S : SortInterp B} {O : OpSig B}
+private theorem costAt_congr_caseOpt {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t : Ty B} {α : Type} (e : Expr O Γ (.opt t)) (he : UsesKeyOrd keyOrd e)
+    {Γ : List (Ty B)} {t u : Ty B} (e : Expr O Γ (.opt t)) (n : Expr O Γ u)
+    (s : Expr O (t :: Γ) u) (hu : UsesKeyOrd keyOrd (.caseOpt e n s))
     {ρ₁ ρ₂ : Env S Γ} (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (fn : Env S Γ → α) (fs : Env S (t :: Γ) → α)
-    (hn : fn ρ₁ = fn ρ₂)
+    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂) (he : e.costAt OI ρ₁ = e.costAt OI ρ₂)
+    (hn : n.costAt OI ρ₁ = n.costAt OI ρ₂)
     (hs : ∀ {a₁ a₂ : t.denote S},
       EnvWellFormed OI keyOrd (.cons a₁ ρ₁) → EnvWellFormed OI keyOrd (.cons a₂ ρ₂) →
       EnvEquiv OI keyOrd (.cons a₁ ρ₁) (.cons a₂ ρ₂) →
-      fs (.cons a₁ ρ₁) = fs (.cons a₂ ρ₂)) :
-    (match e.eval OI ρ₁ with | Option.none => fn ρ₁ | Option.some x => fs (.cons x ρ₁)) =
-    (match e.eval OI ρ₂ with | Option.none => fn ρ₂ | Option.some x => fs (.cons x ρ₂)) :=
-  SemEquiv.caseOpt_cases hw₁ hw₂ heq
-    (Expr.eval_wellFormed hord hcompat e he hw₁) (Expr.eval_wellFormed hord hcompat e he hw₂)
-    (Expr.eval_congr_envEquiv hord hcompat e he hw₁ hw₂ heq)
-    (fun o₁ o₂ =>
-      (match o₁ with | Option.none => fn ρ₁ | Option.some x => fs (.cons x ρ₁)) =
-      (match o₂ with | Option.none => fn ρ₂ | Option.some x => fs (.cons x ρ₂)))
-    hn hs
+      s.costAt OI (.cons a₁ ρ₁) = s.costAt OI (.cons a₂ ρ₂)) :
+    (Expr.caseOpt e n s).costAt OI ρ₁ = (Expr.caseOpt e n s).costAt OI ρ₂ := by
+  simp only [Expr.costAt, he]
+  exact congrArg (e.costAt OI ρ₂ + · + 1) <|
+    SemEquiv.caseOpt_cases hw₁ hw₂ heq
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₁)
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₂)
+      (Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq)
+      (fun o₁ o₂ =>
+        (match o₁ with | none => n.costAt OI ρ₁ | some x => s.costAt OI (.cons x ρ₁)) =
+        (match o₂ with | none => n.costAt OI ρ₂ | some x => s.costAt OI (.cons x ρ₂)))
+      hn hs
 
-private theorem eval_match_sum_congr {B : Type} {S : SortInterp B} {O : OpSig B}
+private theorem costAt_congr_caseSum {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t₁ t₂ : Ty B} {α : Type} (e : Expr O Γ (.sum t₁ t₂))
-    (he : UsesKeyOrd keyOrd e) {ρ₁ ρ₂ : Env S Γ}
+    {Γ : List (Ty B)} {t₁ t₂ u : Ty B} (e : Expr O Γ (.sum t₁ t₂))
+    (l : Expr O (t₁ :: Γ) u) (r : Expr O (t₂ :: Γ) u)
+    (hu : UsesKeyOrd keyOrd (.caseSum e l r)) {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (fl : Env S (t₁ :: Γ) → α) (fr : Env S (t₂ :: Γ) → α)
+    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂) (he : e.costAt OI ρ₁ = e.costAt OI ρ₂)
     (hl : ∀ {a₁ a₂ : t₁.denote S},
       EnvWellFormed OI keyOrd (.cons a₁ ρ₁) → EnvWellFormed OI keyOrd (.cons a₂ ρ₂) →
       EnvEquiv OI keyOrd (.cons a₁ ρ₁) (.cons a₂ ρ₂) →
-      fl (.cons a₁ ρ₁) = fl (.cons a₂ ρ₂))
+      l.costAt OI (.cons a₁ ρ₁) = l.costAt OI (.cons a₂ ρ₂))
     (hr : ∀ {b₁ b₂ : t₂.denote S},
       EnvWellFormed OI keyOrd (.cons b₁ ρ₁) → EnvWellFormed OI keyOrd (.cons b₂ ρ₂) →
       EnvEquiv OI keyOrd (.cons b₁ ρ₁) (.cons b₂ ρ₂) →
-      fr (.cons b₁ ρ₁) = fr (.cons b₂ ρ₂)) :
-    (match e.eval OI ρ₁ with | .inl x => fl (.cons x ρ₁) | .inr y => fr (.cons y ρ₁)) =
-    (match e.eval OI ρ₂ with | .inl x => fl (.cons x ρ₂) | .inr y => fr (.cons y ρ₂)) :=
-  SemEquiv.caseSum_cases hw₁ hw₂ heq
-    (Expr.eval_wellFormed hord hcompat e he hw₁) (Expr.eval_wellFormed hord hcompat e he hw₂)
-    (Expr.eval_congr_envEquiv hord hcompat e he hw₁ hw₂ heq)
-    (fun x₁ x₂ =>
-      (match x₁ with | .inl x => fl (.cons x ρ₁) | .inr y => fr (.cons y ρ₁)) =
-      (match x₂ with | .inl x => fl (.cons x ρ₂) | .inr y => fr (.cons y ρ₂)))
-    hl hr
-
-private theorem eval_match_list_congr {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t : Ty B} {α : Type} (e : Expr O Γ (.list t)) (he : UsesKeyOrd keyOrd e)
-    {ρ₁ ρ₂ : Env S Γ} (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (fn : Env S Γ → α) (fc : Env S (t :: .list t :: Γ) → α)
-    (hn : fn ρ₁ = fn ρ₂)
-    (hc : ∀ {a₁ a₂ : t.denote S} {tl₁ tl₂ : List (t.denote S)},
-      EnvWellFormed OI keyOrd (.cons a₁ (.cons (t := .list t) tl₁ ρ₁)) →
-      EnvWellFormed OI keyOrd (.cons a₂ (.cons (t := .list t) tl₂ ρ₂)) →
-      EnvEquiv OI keyOrd (.cons a₁ (.cons (t := .list t) tl₁ ρ₁))
-        (.cons a₂ (.cons (t := .list t) tl₂ ρ₂)) →
-      fc (.cons a₁ (.cons (t := .list t) tl₁ ρ₁)) =
-        fc (.cons a₂ (.cons (t := .list t) tl₂ ρ₂))) :
-    (match e.eval OI ρ₁ with | [] => fn ρ₁ | x :: tl => fc (.cons x (.cons tl ρ₁))) =
-    (match e.eval OI ρ₂ with | [] => fn ρ₂ | x :: tl => fc (.cons x (.cons tl ρ₂))) :=
-  caseList_cases hw₁ hw₂ heq
-    (Expr.eval_wellFormed hord hcompat e he hw₁) (Expr.eval_wellFormed hord hcompat e he hw₂)
-    (Expr.eval_congr_envEquiv hord hcompat e he hw₁ hw₂ heq)
-    (fun l₁ l₂ =>
-      (match l₁ with | [] => fn ρ₁ | x :: tl => fc (.cons x (.cons tl ρ₁))) =
-      (match l₂ with | [] => fn ρ₂ | x :: tl => fc (.cons x (.cons tl ρ₂))))
-    hn hc
-
-private theorem costAt_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t u : Ty B}
-    (l : Expr O Γ (.list t)) (z : Expr O Γ u) (f : Expr O (t :: u :: Γ) u)
-    (hu : UsesKeyOrd keyOrd (.foldrB l z f)) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hlc : l.costAt OI ρ₁ = l.costAt OI ρ₂) (hzc : z.costAt OI ρ₁ = z.costAt OI ρ₂)
-    (ihf : ∀ {ρ₁' ρ₂' : Env S (t :: u :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      f.costAt OI ρ₁' = f.costAt OI ρ₂') :
-    (Expr.foldrB l z f).costAt OI ρ₁ = (Expr.foldrB l z f).costAt OI ρ₂ := by
-  have hfc := foldrCostAt_congr (Q := (fun a b =>
-      WellFormedVal OI keyOrd u a ∧ WellFormedVal OI keyOrd u b ∧ SemEquiv OI keyOrd u a b))
-    (f₁ := fun x a => f.eval OI (.cons x (.cons a ρ₁)))
-    (f₂ := fun y b => f.eval OI (.cons y (.cons b ρ₂)))
-    (WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 hw₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 hw₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 hw₁ hw₂ heq))
-    ⟨Expr.eval_wellFormed hord hcompat z hu.2.1 hw₁, Expr.eval_wellFormed hord hcompat z hu.2.1 hw₂,
-      Expr.eval_congr_envEquiv hord hcompat z hu.2.1 hw₁ hw₂ heq⟩
-    (fun _ _ _ _ => Expr.eval_foldr_step_congr hord hcompat f hu.2.2 hw₁ hw₂ heq
-      (Expr.eval_congr_envEquiv hord hcompat f hu.2.2))
-    (fun x y a b ⟨hx, hy, hxy⟩ ⟨ha, hb, hab⟩ =>
-      ihf (ρ₁' := .cons x (.cons a ρ₁)) (ρ₂' := .cons y (.cons b ρ₂))
-        ⟨hx, ha, hw₁⟩ ⟨hy, hb, hw₂⟩ ⟨hxy, hab, heq⟩)
-  simp only [Expr.costAt, hlc, hzc, hfc]
-
-private theorem costAt_congr_whileB {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {s : Ty B}
-    (b : Expr O Γ .nat) (init : Expr O Γ s) (step : Expr O (s :: Γ) (.opt s))
-    (hu : UsesKeyOrd keyOrd (.whileB b init step)) {ρ₁ ρ₂ : Env S Γ}
-    (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
-    (heq : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hbc : b.costAt OI ρ₁ = b.costAt OI ρ₂) (hic : init.costAt OI ρ₁ = init.costAt OI ρ₂)
-    (ihs : ∀ {ρ₁' ρ₂' : Env S (s :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      step.costAt OI ρ₁' = step.costAt OI ρ₂') :
-    (Expr.whileB b init step).costAt OI ρ₁ = (Expr.whileB b init step).costAt OI ρ₂ := by
-  have hb : b.eval OI ρ₁ = b.eval OI ρ₂ :=
-    Expr.eval_congr_envEquiv hord hcompat b hu.1 hw₁ hw₂ heq
-  have hwc := whileCostAt_congr (R := (fun a b =>
-      WellFormedVal OI keyOrd s a ∧ WellFormedVal OI keyOrd s b ∧ SemEquiv OI keyOrd s a b))
-    (Expr.eval_while_step_congr hord hcompat step hu.2.2 hw₁ hw₂ heq
-      (Expr.eval_congr_envEquiv hord hcompat step hu.2.2))
-    (fun a₁ a₂ ⟨ha₁, ha₂, hab⟩ => ihs (ρ₁' := .cons a₁ ρ₁) (ρ₂' := .cons a₂ ρ₂)
-      ⟨ha₁, hw₁⟩ ⟨ha₂, hw₂⟩ ⟨hab, heq⟩)
-    (b.eval OI ρ₂)
-    ⟨Expr.eval_wellFormed hord hcompat init hu.2.1 hw₁,
-      Expr.eval_wellFormed hord hcompat init hu.2.1 hw₂,
-      Expr.eval_congr_envEquiv hord hcompat init hu.2.1 hw₁ hw₂ heq⟩
-  simp only [Expr.costAt, hbc, hic, hb, hwc]
+      r.costAt OI (.cons b₁ ρ₁) = r.costAt OI (.cons b₂ ρ₂)) :
+    (Expr.caseSum e l r).costAt OI ρ₁ = (Expr.caseSum e l r).costAt OI ρ₂ := by
+  simp only [Expr.costAt, he]
+  exact congrArg (e.costAt OI ρ₂ + · + 1) <|
+    SemEquiv.caseSum_cases hw₁ hw₂ heq
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₁)
+      (Expr.eval_wellFormed hord hcompat e hu.1 hw₂)
+      (Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq)
+      (fun x₁ x₂ =>
+        (match x₁ with | .inl x => l.costAt OI (.cons x ρ₁) | .inr y => r.costAt OI (.cons y ρ₁)) =
+        (match x₂ with | .inl x => l.costAt OI (.cons x ρ₂) | .inr y => r.costAt OI (.cons y ρ₂)))
+      hl hr
 
 /-- Admissible expressions have identical `Expr.costAt` on `EnvEquiv` well-formed environments. -/
 theorem Expr.costAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -1042,48 +870,15 @@ theorem Expr.costAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
   | inl _ iha | inr _ iha | some _ iha | op _ _ iha | len _ iha =>
     intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, iha hu hw₁ hw₂ heq]
   | add _ _ iha ihb | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb
-  | pair _ _ iha ihb | cons _ _ iha ihb =>
+  | pair _ _ iha ihb | cons _ _ iha ihb | take _ _ _ iha ihb | appendL _ _ _ iha ihb =>
     intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, iha hu.1 hw₁ hw₂ heq, ihb hu.2 hw₁ hw₂ heq]
-  | take n l ihn ihl =>
-    intro hu _ _ hw₁ hw₂ heq
-    have hn : n.eval OI _ = n.eval OI _ := Expr.eval_congr_envEquiv hord hcompat n hu.1 hw₁ hw₂ heq
-    have hl := (Expr.eval_congr_envEquiv hord hcompat l hu.2 hw₁ hw₂ heq).length_eq
-    simp only [Expr.costAt, ihn hu.1 hw₁ hw₂ heq, ihl hu.2 hw₁ hw₂ heq, hn, hl]
-  | appendL a _ iha ihb =>
-    intro hu _ _ hw₁ hw₂ heq
-    have ha := (Expr.eval_congr_envEquiv hord hcompat a hu.1 hw₁ hw₂ heq).length_eq
-    simp only [Expr.costAt, iha hu.1 hw₁ hw₂ heq, ihb hu.2 hw₁ hw₂ heq, ha]
   | mGet _ _ _ _ _ _ ihm ihk =>
     intro hu _ _ hw₁ hw₂ heq
     simp only [Expr.costAt, ihm hu.2.2.2.1 hw₁ hw₂ heq, ihk hu.2.2.2.2 hw₁ hw₂ heq]
-  | findB l p ihl ihp | anyB l p ihl ihp =>
-    intro hu ρ₁ ρ₂ hw₁ hw₂ heq
-    have hl := WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 hw₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 hw₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 hw₁ hw₂ heq)
-    have hfc := findCostAt_congr hl
-      (fun x y ⟨hx, hy, hxy⟩ => Expr.eval_congr_envEquiv hord hcompat p hu.2
-        (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂) ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩)
-      (fun x y ⟨hx, hy, hxy⟩ => ihp hu.2 (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂)
-        ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩)
-    simp only [Expr.costAt, ihl hu.1 hw₁ hw₂ heq, hfc]
-  | mapB l _ ihl ihf =>
-    intro hu ρ₁ ρ₂ hw₁ hw₂ heq
-    have hl := WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 hw₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 hw₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 hw₁ hw₂ heq)
-    have hmc := mapCostAt_congr hl
-      (fun x y ⟨hx, hy, hxy⟩ => ihf hu.2 (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂)
-        ⟨hx, hw₁⟩ ⟨hy, hw₂⟩ ⟨hxy, heq⟩)
-    simp only [Expr.costAt, ihl hu.1 hw₁ hw₂ heq, hmc]
-  | foldrB l z f ihl ihz ihf =>
-    intro hu _ _ hw₁ hw₂ heq
-    exact costAt_congr_foldrB hord hcompat l z f hu hw₁ hw₂ heq
-      (ihl hu.1 hw₁ hw₂ heq) (ihz hu.2.1 hw₁ hw₂ heq) (ihf hu.2.2)
-  | whileB b init step ihb ihi ihs =>
-    intro hu _ _ hw₁ hw₂ heq
-    exact costAt_congr_whileB hord hcompat b init step hu hw₁ hw₂ heq
-      (ihb hu.1 hw₁ hw₂ heq) (ihi hu.2.1 hw₁ hw₂ heq) (ihs hu.2.2)
+  | findB _ _ _ ihl _ | anyB _ _ _ ihl _ | mapB _ _ _ ihl _ =>
+    intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihl hu.1 hw₁ hw₂ heq]
+  | foldrB _ _ _ _ ihl ihz _ =>
+    intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihl hu.1 hw₁ hw₂ heq, ihz hu.2.1 hw₁ hw₂ heq]
   | mSet _ _ _ _ _ _ _ ihm ihk ihv =>
     intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihm hu.2.2.2.1 hw₁ hw₂ heq,
       ihk hu.2.2.2.2.1 hw₁ hw₂ heq, ihv hu.2.2.2.2.2 hw₁ hw₂ heq]
@@ -1099,152 +894,13 @@ theorem Expr.costAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
     split <;> [exact congrArg (c.costAt OI _ + · + 1) (iha hu.2.1 hw₁ hw₂ heq);
       exact congrArg (c.costAt OI _ + · + 1) (ihb hu.2.2 hw₁ hw₂ heq)]
   | caseOpt e n s ihe ihn ihs =>
-    intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihe hu.1 hw₁ hw₂ heq]
-    exact congrArg (e.costAt OI _ + · + 1) <|
-      eval_match_opt_congr hord hcompat e hu.1 hw₁ hw₂ heq (n.costAt OI) (s.costAt OI)
-        (ihn hu.2.1 hw₁ hw₂ heq) (fun hw1 hw2 heq' => ihs hu.2.2 hw1 hw2 heq')
+    intro hu _ _ hw₁ hw₂ heq
+    exact costAt_congr_caseOpt hord hcompat e n s hu hw₁ hw₂ heq
+      (ihe hu.1 hw₁ hw₂ heq) (ihn hu.2.1 hw₁ hw₂ heq) (fun hw1 hw2 heq' => ihs hu.2.2 hw1 hw2 heq')
   | caseSum e l r ihe ihl ihr =>
-    intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihe hu.1 hw₁ hw₂ heq]
-    exact congrArg (e.costAt OI _ + · + 1) <|
-      eval_match_sum_congr hord hcompat e hu.1 hw₁ hw₂ heq (l.costAt OI) (r.costAt OI)
-        (fun hw1 hw2 heq' => ihl hu.2.1 hw1 hw2 heq') (fun hw1 hw2 heq' => ihr hu.2.2 hw1 hw2 heq')
-  | caseList e n c ihe ihn ihc =>
-    intro hu _ _ hw₁ hw₂ heq; simp only [Expr.costAt, ihe hu.1 hw₁ hw₂ heq]
-    exact congrArg (e.costAt OI _ + · + 1) <|
-      eval_match_list_congr hord hcompat e hu.1 hw₁ hw₂ heq (n.costAt OI) (c.costAt OI)
-        (ihn hu.2.1 hw₁ hw₂ heq) (fun hw1 hw2 heq' => ihc hu.2.2 hw1 hw2 heq')
-
-private theorem widthAt_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t u : Ty B}
-    (l : Expr O Γ (.list t)) (z : Expr O Γ u) (f : Expr O (t :: u :: Γ) u)
-    (hu : UsesKeyOrd keyOrd (.foldrB l z f)) (W : ℕ) {ρ₁ ρ₂ : Env S Γ}
-    (h₁ : EnvWellFormed OI keyOrd ρ₁) (h₂ : EnvWellFormed OI keyOrd ρ₂)
-    (h : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hlw : l.widthAt OI W ρ₁ = l.widthAt OI W ρ₂) (hzw : z.widthAt OI W ρ₁ = z.widthAt OI W ρ₂)
-    (ihf : ∀ (W' : ℕ) {ρ₁' ρ₂' : Env S (t :: u :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      f.widthAt OI W' ρ₁' = f.widthAt OI W' ρ₂') :
-    (Expr.foldrB l z f).widthAt OI W ρ₁ = (Expr.foldrB l z f).widthAt OI W ρ₂ := by
-  simp only [Expr.widthAt, hlw, hzw]
-  exact foldrWidthAt_congr (Q := (fun a b =>
-      WellFormedVal OI keyOrd u a ∧ WellFormedVal OI keyOrd u b ∧ SemEquiv OI keyOrd u a b)) _
-    (WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 h₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 h₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 h₁ h₂ h))
-    ⟨Expr.eval_wellFormed hord hcompat z hu.2.1 h₁, Expr.eval_wellFormed hord hcompat z hu.2.1 h₂,
-      Expr.eval_congr_envEquiv hord hcompat z hu.2.1 h₁ h₂ h⟩
-    (fun _ _ _ _ => Expr.eval_foldr_step_congr hord hcompat f hu.2.2 h₁ h₂ h
-      (Expr.eval_congr_envEquiv hord hcompat f hu.2.2))
-    (fun W' x y a b ⟨hx, hy, hxy⟩ ⟨ha, hb, hab⟩ =>
-      ihf W' (ρ₁' := .cons x (.cons a ρ₁)) (ρ₂' := .cons y (.cons b ρ₂))
-        ⟨hx, ha, h₁⟩ ⟨hy, hb, h₂⟩ ⟨hxy, hab, h⟩)
-
-private theorem widthAt_congr_whileB {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {s : Ty B}
-    (b : Expr O Γ .nat) (init : Expr O Γ s) (step : Expr O (s :: Γ) (.opt s))
-    (hu : UsesKeyOrd keyOrd (.whileB b init step)) (W : ℕ) {ρ₁ ρ₂ : Env S Γ}
-    (h₁ : EnvWellFormed OI keyOrd ρ₁) (h₂ : EnvWellFormed OI keyOrd ρ₂)
-    (h : EnvEquiv OI keyOrd ρ₁ ρ₂)
-    (hbw : b.widthAt OI W ρ₁ = b.widthAt OI W ρ₂)
-    (hiw : init.widthAt OI W ρ₁ = init.widthAt OI W ρ₂)
-    (ihs : ∀ (W' : ℕ) {ρ₁' ρ₂' : Env S (s :: Γ)}, EnvWellFormed OI keyOrd ρ₁' →
-      EnvWellFormed OI keyOrd ρ₂' → EnvEquiv OI keyOrd ρ₁' ρ₂' →
-      step.widthAt OI W' ρ₁' = step.widthAt OI W' ρ₂') :
-    (Expr.whileB b init step).widthAt OI W ρ₁ = (Expr.whileB b init step).widthAt OI W ρ₂ := by
-  have hb : b.eval OI ρ₁ = b.eval OI ρ₂ := Expr.eval_congr_envEquiv hord hcompat b hu.1 h₁ h₂ h
-  simp only [Expr.widthAt, hbw, hiw, hb]
-  exact whileWidthAt_congr
-    (Expr.eval_while_step_congr hord hcompat step hu.2.2 h₁ h₂ h
-      (Expr.eval_congr_envEquiv hord hcompat step hu.2.2))
-    (fun W' a₁ a₂ ⟨ha₁, ha₂, hab⟩ => ihs W' (ρ₁' := .cons a₁ ρ₁) (ρ₂' := .cons a₂ ρ₂)
-      ⟨ha₁, h₁⟩ ⟨ha₂, h₂⟩ ⟨hab, h⟩)
-    (b.eval OI ρ₂) _
-    ⟨Expr.eval_wellFormed hord hcompat init hu.2.1 h₁,
-      Expr.eval_wellFormed hord hcompat init hu.2.1 h₂,
-      Expr.eval_congr_envEquiv hord hcompat init hu.2.1 h₁ h₂ h⟩
-
-/-- Admissible expressions have identical `Expr.widthAt` on `EnvEquiv` well-formed environments. -/
-theorem Expr.widthAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
-    (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
-    {Γ : List (Ty B)} {t : Ty B} (e : Expr O Γ t) (hu : UsesKeyOrd keyOrd e) (W : ℕ)
-    {ρ₁ ρ₂ : Env S Γ} (h₁ : EnvWellFormed OI keyOrd ρ₁) (h₂ : EnvWellFormed OI keyOrd ρ₂)
-    (h : EnvEquiv OI keyOrd ρ₁ ρ₂) : e.widthAt OI W ρ₁ = e.widthAt OI W ρ₂ := by
-  induction e generalizing W with
-  | var _ | unit | bool _ | nat _ | none | nil | mEmpty => rfl
-  | divK _ _ iha | modK _ _ iha | not _ iha | fst _ iha | snd _ iha
-  | inl _ iha | inr _ iha | some _ iha | op _ _ iha | len _ iha =>
-    simp only [Expr.widthAt, iha hu W h₁ h₂ h]
-  | mulK _ a iha =>
-    have ha : a.eval OI ρ₁ = a.eval OI ρ₂ := Expr.eval_congr_envEquiv hord hcompat a hu h₁ h₂ h
-    simp only [Expr.widthAt, iha hu W h₁ h₂ h, ha]
-  | sub _ _ iha ihb | lt _ _ iha ihb | eqN _ _ iha ihb | and _ _ iha ihb
-  | pair _ _ iha ihb | take _ _ iha ihb =>
-    simp only [Expr.widthAt, iha hu.1 W h₁ h₂ h, ihb hu.2 W h₁ h₂ h]
-  | add a b iha ihb =>
-    have ha : a.eval OI ρ₁ = a.eval OI ρ₂ := Expr.eval_congr_envEquiv hord hcompat a hu.1 h₁ h₂ h
-    have hb : b.eval OI ρ₁ = b.eval OI ρ₂ := Expr.eval_congr_envEquiv hord hcompat b hu.2 h₁ h₂ h
-    simp only [Expr.widthAt, iha hu.1 W h₁ h₂ h, ihb hu.2 W h₁ h₂ h, ha, hb]
-  | cons _ l ihx ihl =>
-    have hl := (Expr.eval_congr_envEquiv hord hcompat l hu.2 h₁ h₂ h).length_eq
-    simp only [Expr.widthAt, ihx hu.1 W h₁ h₂ h, ihl hu.2 W h₁ h₂ h, hl]
-  | appendL a b iha ihb =>
-    have ha := (Expr.eval_congr_envEquiv hord hcompat a hu.1 h₁ h₂ h).length_eq
-    have hb := (Expr.eval_congr_envEquiv hord hcompat b hu.2 h₁ h₂ h).length_eq
-    simp only [Expr.widthAt, iha hu.1 W h₁ h₂ h, ihb hu.2 W h₁ h₂ h, ha, hb]
-  | mGet _ _ _ _ _ _ ihm ihk =>
-    simp only [Expr.widthAt, ihm hu.2.2.2.1 W h₁ h₂ h, ihk hu.2.2.2.2 W h₁ h₂ h]
-  | mSet _ _ _ _ _ _ _ ihm ihk ihv =>
-    simp only [Expr.widthAt, ihm hu.2.2.2.1 W h₁ h₂ h, ihk hu.2.2.2.2.1 W h₁ h₂ h,
-      ihv hu.2.2.2.2.2 W h₁ h₂ h]
-  | letE a _ iha ihb =>
-    simp only [Expr.widthAt, iha hu.1 W h₁ h₂ h]
-    exact ihb hu.2 _ ⟨Expr.eval_wellFormed hord hcompat a hu.1 h₁, h₁⟩
-      ⟨Expr.eval_wellFormed hord hcompat a hu.1 h₂, h₂⟩
-      ⟨Expr.eval_congr_envEquiv hord hcompat a hu.1 h₁ h₂ h, h⟩
-  | ite c _ _ ihc iha ihb =>
-    have hc : c.eval OI ρ₁ = c.eval OI ρ₂ := Expr.eval_congr_envEquiv hord hcompat c hu.1 h₁ h₂ h
-    simp only [Expr.widthAt, ihc hu.1 W h₁ h₂ h, hc]
-    split <;> [rw [iha hu.2.1 W h₁ h₂ h]; rw [ihb hu.2.2 W h₁ h₂ h]]
-  | caseOpt e n s ihe ihn ihs =>
-    simp only [Expr.widthAt, ihe hu.1 W h₁ h₂ h]
-    exact eval_match_opt_congr hord hcompat e hu.1 h₁ h₂ h (n.widthAt OI _) (s.widthAt OI _)
-      (ihn hu.2.1 _ h₁ h₂ h) (fun hw1 hw2 heq => ihs hu.2.2 _ hw1 hw2 heq)
-  | caseSum e l r ihe ihl ihr =>
-    simp only [Expr.widthAt, ihe hu.1 W h₁ h₂ h]
-    exact eval_match_sum_congr hord hcompat e hu.1 h₁ h₂ h (l.widthAt OI _) (r.widthAt OI _)
-      (fun hw1 hw2 heq => ihl hu.2.1 _ hw1 hw2 heq) (fun hw1 hw2 heq => ihr hu.2.2 _ hw1 hw2 heq)
-  | caseList e n c ihe ihn ihc =>
-    simp only [Expr.widthAt, ihe hu.1 W h₁ h₂ h]
-    exact eval_match_list_congr hord hcompat e hu.1 h₁ h₂ h (n.widthAt OI _) (c.widthAt OI _)
-      (ihn hu.2.1 _ h₁ h₂ h) (fun hw1 hw2 heq => ihc hu.2.2 _ hw1 hw2 heq)
-  | findB l p ihl ihp | anyB l p ihl ihp =>
-    have hl := WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 h₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 h₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 h₁ h₂ h)
-    simp only [Expr.widthAt, ihl hu.1 W h₁ h₂ h]
-    exact findWidthAt_congr _ hl
-      (fun x y ⟨hx, hy, hxy⟩ => Expr.eval_congr_envEquiv hord hcompat p hu.2
-        (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂) ⟨hx, h₁⟩ ⟨hy, h₂⟩ ⟨hxy, h⟩)
-      (fun x y ⟨hx, hy, hxy⟩ => ihp hu.2 _ (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂)
-        ⟨hx, h₁⟩ ⟨hy, h₂⟩ ⟨hxy, h⟩)
-  | mapB l _ ihl ihf =>
-    have hl := WellFormedVal.forall₂ (Expr.eval_wellFormed hord hcompat l hu.1 h₁)
-      (Expr.eval_wellFormed hord hcompat l hu.1 h₂)
-      (Expr.eval_congr_envEquiv hord hcompat l hu.1 h₁ h₂ h)
-    simp only [Expr.widthAt, ihl hu.1 W h₁ h₂ h]
-    exact mapWidthAt_congr _ hl
-      (fun x y ⟨hx, hy, hxy⟩ => ihf hu.2 _ (ρ₁ := .cons x ρ₁) (ρ₂ := .cons y ρ₂)
-        ⟨hx, h₁⟩ ⟨hy, h₂⟩ ⟨hxy, h⟩)
-  | foldrB l z f ihl ihz ihf =>
-    exact widthAt_congr_foldrB hord hcompat l z f hu W h₁ h₂ h
-      (ihl hu.1 W h₁ h₂ h) (ihz hu.2.1 W h₁ h₂ h) (ihf hu.2.2)
-  | whileB b init step ihb ihi ihs =>
-    exact widthAt_congr_whileB hord hcompat b init step hu W h₁ h₂ h
-      (ihb hu.1 W h₁ h₂ h) (ihi hu.2.1 W h₁ h₂ h) (ihs hu.2.2)
+    intro hu _ _ hw₁ hw₂ heq
+    exact costAt_congr_caseSum hord hcompat e l r hu hw₁ hw₂ heq
+      (ihe hu.1 hw₁ hw₂ heq) (fun hw1 hw2 heq' => ihl hu.2.1 hw1 hw2 heq')
+      (fun hw1 hw2 heq' => ihr hu.2.2 hw1 hw2 heq')
 
 end Cslib.Computability.CostedIR

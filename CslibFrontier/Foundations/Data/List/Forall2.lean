@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.List.Forall2
 
 /-!
-# Composing, splitting, and searching aligned lists
+# Composing and splitting aligned lists
 
 Two lists aligned by `List.Forall₂ R` can be cut at matching positions: a cut of one side, as an
 append or around a middle element, gives a cut of the other side with the same lengths, and the
@@ -27,8 +27,6 @@ hole triples and runs of a search, split them all around the element that change
 * `List.Forall₂.split_of_length_eq`: two appends aligned with parts of equal lengths.
 * `List.Forall₂.exists_mem_of_mem`: each element has an aligned partner.
 * `List.Forall₂.flatMap`: aligned lists with aligned images have aligned `flatMap`s.
-* `List.Forall₂.find?`, `List.Forall₂.any_eq`: searches agree on related lists when their
-  predicates agree on related entries.
 -/
 
 public section
@@ -104,26 +102,5 @@ theorem flatMap {γ δ : Type*} {S : γ → δ → Prop} {l : List α} {l' : Lis
     rw [List.flatMap_cons, List.flatMap_cons]
     exact List.rel_append (hf _ List.mem_cons_self _ List.mem_cons_self hab) (ih fun a ha b hb =>
       hf a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb))
-
-/-- The results of two first-match searches are related if their predicates agree at each
-aligned pair of entries. -/
-theorem find? {l : List α} {l' : List β} {p : α → Bool} {q : β → Bool}
-    (h : Forall₂ R l l') (hp : ∀ a b, R a b → p a = q b) :
-    (l.find? p = none ∧ l'.find? q = none) ∨
-      ∃ a b, l.find? p = some a ∧ l'.find? q = some b ∧ R a b := by
-  induction h with
-  | nil => exact Or.inl ⟨rfl, rfl⟩
-  | cons hab _ ih =>
-    simp only [List.find?_cons, hp _ _ hab]
-    cases q _
-    · exact ih
-    · exact Or.inr ⟨_, _, rfl, rfl, hab⟩
-
-/-- Predicates agreeing at every aligned pair give equal `List.any` results. -/
-theorem any_eq {l : List α} {l' : List β} {p : α → Bool} {q : β → Bool}
-    (h : Forall₂ R l l') (hp : ∀ a b, R a b → p a = q b) : l.any p = l'.any q := by
-  rw [← List.isSome_find?, ← List.isSome_find?]
-  rcases h.find? hp with ⟨h₁, h₂⟩ | ⟨_, _, h₁, h₂, _⟩ <;>
-    simp only [h₁, h₂, Option.isSome_none, Option.isSome_some]
 
 end List.Forall₂

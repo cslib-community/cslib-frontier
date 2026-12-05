@@ -28,7 +28,7 @@ oracle-extended `Cslib.WordRAM` machines is tracked in #2205. This module proves
 running-time bound. By contrast, `Comp.isCostBounded_eval` grounds `Comp.queriesAt` (and hence
 `Comp.queries`) in the library's semantic query budget `Cslib.OracleComp.IsCostBounded`, and
 `Comp.fits_eval_at` bounds the `Ty.Fits` size of every possible output in `(c.eval OI II ρ).support`
-by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodies`.
+by `W + c.costAt OI ρ` under size-honest interpretations.
 
 ## Main definitions
 
@@ -37,8 +37,6 @@ by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodie
   coin-only interface.
 - `Comp`: monadic programs over `(O : OpSig B)` and `(I : IfaceSig B)`.
 - `Comp.cost`, `Comp.queries`: static cost and weighted query annotations.
-- `Comp.IsStatic`, `Comp.HasStaticBodies`: static-cost conditions for bounding the dynamic
-  cost annotation and the result width.
 - `SampInterp`, `IfaceInterp`, `IfaceInterp.coinOnly`: semantic interpretations of samplers and
   oracle interfaces into `Cslib.ProbComp` and `Cslib.OracleComp`.
 - `consumeFirstML`, `Comp.eval`: early-stopping monadic mark-first scan and program evaluation.
@@ -49,16 +47,15 @@ by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodie
 
 ## Main results
 
-- `Comp.costAt_le_cost`: input-specialized program cost never exceeds `Comp.cost` on
-  `Comp.IsStatic` programs.
+- `Comp.costAt_le_cost`: input-specialized program cost never exceeds `Comp.cost`.
 - `Comp.queriesAt_le_queries`: input-specialized query weight never exceeds `Comp.queries`.
 - `Comp.pureEval?_sound`: whenever `Comp.pureEval?` returns `some x`, `Comp.eval` equals `pure x`.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
   are deterministic (`∃ v, c.eval OI II ρ = pure v`), even when they contain bounded loops.
-- `Comp.fits_eval_at`: every possible result of `Comp.eval` fits at `W + c.costAt OI ρ` for
-  `Comp.HasStaticBodies` under size-honest interpretations.
-- `mem_support_consumeFirstML`: support characterization for `consumeFirstML`.
+- `Comp.fits_eval_at`, `mem_support_consumeFirstML`: every possible result of `Comp.eval` fits at
+  `W + c.costAt OI ρ` under size-honest interpretations, and support characterization for
+  `consumeFirstML`.
 -/
 
 public section
@@ -142,38 +139,10 @@ inductive Comp {B : Type} (O : OpSig B) (I : IfaceSig B) : List (Ty B) → Ty B 
   | foldM {Γ t u} (K : ℕ) : Expr O Γ (.list t) → Expr O Γ u → Comp O I (t :: u :: Γ) u →
       Comp O I Γ u
 
-/-- A program is static when every embedded expression satisfies `Expr.IsStatic`.
-On these programs, `Comp.costAt OI ρ ≤ c.cost` in every environment
-(`Comp.costAt_le_cost`). -/
-@[expose] def Comp.IsStatic {B : Type} {O : OpSig B} {I : IfaceSig B} :
-    {Γ : List (Ty B)} → {t : Ty B} → Comp O I Γ t → Prop
-  | _, _, .ret e | _, _, .sample _ e | _, _, .query _ e => e.IsStatic
-  | _, _, .bind c k => c.IsStatic ∧ k.IsStatic
-  | _, _, .ite b c d | _, _, .caseOpt b c d | _, _, .caseSum b c d =>
-      b.IsStatic ∧ c.IsStatic ∧ d.IsStatic
-  | _, _, .iter _ e body | _, _, .findM _ e body | _, _, .anyM _ e body | _, _, .mapM _ e body =>
-      e.IsStatic ∧ body.IsStatic
-  | _, _, .consumeFirstM _ l p mk => l.IsStatic ∧ p.IsStatic ∧ mk.IsStatic
-  | _, _, .foldM _ l z f => l.IsStatic ∧ z.IsStatic ∧ f.IsStatic
-
-/-- The static-cost condition for `Comp.fits_eval_at`. Bind continuations and the bodies of
-`iter`, `mapM`, and `foldM` must satisfy `Comp.IsStatic`. The mark expression of `consumeFirstM`
-must satisfy `Expr.IsStatic`. The predicates of `findM`, `anyM`, and `consumeFirstM` may be
-arbitrary because they only select a list entry or produce a Boolean. -/
-@[expose] def Comp.HasStaticBodies {B : Type} {O : OpSig B} {I : IfaceSig B} :
-    {Γ : List (Ty B)} → {t : Ty B} → Comp O I Γ t → Prop
-  | _, _, .ret _ | _, _, .sample _ _ | _, _, .query _ _
-  | _, _, .findM _ _ _ | _, _, .anyM _ _ _ => True
-  | _, _, .bind c k => c.HasStaticBodies ∧ k.IsStatic
-  | _, _, .ite _ c d | _, _, .caseOpt _ c d | _, _, .caseSum _ c d =>
-      c.HasStaticBodies ∧ d.HasStaticBodies
-  | _, _, .iter _ _ body | _, _, .mapM _ _ body | _, _, .foldM _ _ _ body => body.IsStatic
-  | _, _, .consumeFirstM _ _ _ mk => mk.IsStatic
-
-/-- Declared static cost annotation of a program. It bounds `Comp.costAt` on `Comp.IsStatic`
-programs. A `sample` or `query` node adds `sCost` or `qCost` to the cost of its argument
-expression. The expression contributes at least one even if the sampler or query charge is
-zero. -/
+/-- Declared static worst-case cost annotation of a program. A `sample` or `query` node adds its
+declared cost `sCost` or `qCost` to the cost of its argument expression `e` (without an extra
+`+ 1`; because every `Expr` satisfies `e.cost ≥ 1`, no zero-cost chain can arise even when `sCost`
+or `qCost` is zero). This is a declared annotation, not a running-time bound. -/
 @[expose] def Comp.cost {B : Type} {O : OpSig B} {I : IfaceSig B} :
     {Γ : List (Ty B)} → {t : Ty B} → Comp O I Γ t → ℕ
   | _, _, .ret e => e.cost + 1
@@ -400,52 +369,37 @@ its continuation when `Comp.pureEval?` returns the value of its first part and u
 
 /-! ## 5. Annotation Bounds and Semantic Soundness -/
 
-/-- Every static-cost program (`Comp.IsStatic`) has static bodies (`Comp.HasStaticBodies`). -/
-private theorem Comp.IsStatic.hasStaticBodies {B : Type} {O : OpSig B} {I : IfaceSig B}
-    {Γ : List (Ty B)} {t : Ty B} {c : Comp O I Γ t} (h : c.IsStatic) :
-    c.HasStaticBodies := by
-  induction c with
-  | ret | sample | query | findM | anyM => trivial
-  | bind _ _ ih1 _ => exact ⟨ih1 h.1, h.2⟩
-  | ite _ _ _ ih1 ih2 | caseOpt _ _ _ ih1 ih2
-  | caseSum _ _ _ ih1 ih2 => exact ⟨ih1 h.2.1, ih2 h.2.2⟩
-  | iter | mapM => exact h.2
-  | consumeFirstM | foldM => exact h.2.2
-
-/-- Input-specialized computation cost never exceeds the static cost `Comp.cost` on
-`Comp.IsStatic` programs. -/
+/-- Input-specialized computation cost never exceeds the static cost `Comp.cost`. -/
 theorem Comp.costAt_le_cost {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
-    (OI : OpsInterp S O) {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (hs : c.IsStatic)
-    (ρ : Env S Γ) :
+    (OI : OpsInterp S O) {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (ρ : Env S Γ) :
     c.costAt OI ρ ≤ c.cost := by
   induction c with
-  | ret e | sample _ e | query _ e =>
-    have := e.costAt_le_cost OI hs ρ; simp only [Comp.costAt, Comp.cost]; omega
-  | iter _ e _ | findM _ e _ | anyM _ e _ | mapM _ e _ | consumeFirstM _ e _ _ =>
-    have := e.costAt_le_cost OI hs.1 ρ; simp only [Comp.costAt, Comp.cost]; omega
+  | ret e | sample _ e | query _ e | iter _ e _ | findM _ e _ | anyM _ e _
+  | mapM _ e _ | consumeFirstM _ e _ _ =>
+    have := e.costAt_le_cost OI ρ; simp only [Comp.costAt, Comp.cost]; omega
   | foldM _ l z _ =>
-    have := l.costAt_le_cost OI hs.1 ρ; have := z.costAt_le_cost OI hs.2.1 ρ
+    have := l.costAt_le_cost OI ρ; have := z.costAt_le_cost OI ρ
     simp only [Comp.costAt, Comp.cost]; omega
   | bind c k ihc ihk =>
-    have := ihc hs.1 ρ; simp only [Comp.costAt, Comp.cost]
+    have := ihc ρ; simp only [Comp.costAt, Comp.cost]
     split
-    · next x _ => have := ihk hs.2 (.cons x ρ); omega
+    · next x _ => have := ihk (.cons x ρ); omega
     · omega
   | ite b c d ihc ihd =>
-    have := b.costAt_le_cost OI hs.1 ρ; have := ihc hs.2.1 ρ; have := ihd hs.2.2 ρ
+    have := b.costAt_le_cost OI ρ; have := ihc ρ; have := ihd ρ
     simp only [Comp.costAt, Comp.cost]; split <;> omega
   | caseOpt e n s ihn ihs =>
-    have := e.costAt_le_cost OI hs.1 ρ; have := ihn hs.2.1 ρ
+    have := e.costAt_le_cost OI ρ; have := ihn ρ
     simp only [Comp.costAt, Comp.cost]
     split
     · omega
-    · next x _ => have := ihs hs.2.2 (.cons x ρ); omega
+    · next x _ => have := ihs (.cons x ρ); omega
   | caseSum e l r ihl ihr =>
-    have := e.costAt_le_cost OI hs.1 ρ
+    have := e.costAt_le_cost OI ρ
     simp only [Comp.costAt, Comp.cost]
     split
-    · next x _ => have := ihl hs.2.1 (.cons x ρ); omega
-    · next y _ => have := ihr hs.2.2 (.cons y ρ); omega
+    · next x _ => have := ihl (.cons x ρ); omega
+    · next y _ => have := ihr (.cons y ρ); omega
 
 /-- Input-specialized weighted query count never exceeds the static count `Comp.queries`. -/
 theorem Comp.queriesAt_le_queries {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
@@ -690,14 +644,13 @@ private theorem fits_iterate {B : Type} {S : SortInterp B} {ι : Type} {T : Orac
     (by simpa using hinit) (fun i s _ hs s' hs' =>
       Ty.fits_mono (by rw [Nat.succ_mul]; omega) _ _ (hstep _ s (by omega) hs s' hs')) y hy
 
-/-- **Result-size soundness for monadic programs.** Evaluating a `Comp.HasStaticBodies` program `c`
-in an environment that fits at `W`, under size-honest interpretations `OI` and `II`, produces only
-outputs in `(c.eval OI II ρ).support` that fit at `W + c.costAt OI ρ`. -/
+/-- **Result-size soundness for monadic programs.** Evaluating `c` in an environment that fits at
+`W`, under size-honest interpretations `OI` and `II`, produces only outputs in
+`(c.eval OI II ρ).support` that fit at `W + c.costAt OI ρ`. -/
 theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : IfaceSig B}
     {ι : Type} {T : OracleSpec ι} {OI : OpsInterp S O} {II : IfaceInterp S I T}
     (hO : OI.SizeHonest) (hI : II.SizeHonest)
-    {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (hs : c.HasStaticBodies)
-    (W : ℕ) (ρ : Env S Γ) (hρ : Env.Fits S W ρ) :
+    {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) (W : ℕ) (ρ : Env S Γ) (hρ : Env.Fits S W ρ) :
     ∀ y ∈ (c.eval OI II ρ).support, t.Fits S (W + c.costAt OI ρ) y := by
   induction c generalizing W with
     (intro y hy; simp only [Comp.eval, Comp.costAt] at hy ⊢)
@@ -707,28 +660,26 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
   | bind c k ihc ihk =>
     rcases hp : c.pureEval? OI ρ with _ | a <;> dsimp only
     · obtain ⟨a, ha, hy⟩ := OracleComp.mem_supportWith_bind_iff.1 hy
-      exact Ty.fits_mono (by have := k.costAt_le_cost OI hs.2 (.cons a ρ); omega) _ _
-        (ihk hs.2.hasStaticBodies _ (.cons a ρ)
-          ⟨ihc hs.1 W ρ hρ a ha, Env.fits_mono (by omega) ρ hρ⟩ y hy)
+      exact Ty.fits_mono (by have := k.costAt_le_cost OI (.cons a ρ); omega) _ _
+        (ihk _ (.cons a ρ) ⟨ihc W ρ hρ a ha, Env.fits_mono (by omega) ρ hρ⟩ y hy)
     · have hc := c.pureEval?_sound OI II ρ hp; rw [hc, pure_bind] at hy
       exact Ty.fits_mono (by omega) _ _
-        (ihk hs.2.hasStaticBodies _ (.cons a ρ)
-          ⟨ihc hs.1 W ρ hρ a (by rw [hc]; rfl), Env.fits_mono (by omega) ρ hρ⟩ y hy)
+        (ihk _ (.cons a ρ) ⟨ihc W ρ hρ a (by rw [hc]; rfl), Env.fits_mono (by omega) ρ hρ⟩ y hy)
   | ite b _ _ ihc ihd =>
     cases hb : b.eval OI ρ <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] at hy ⊢ <;>
-      [exact Ty.fits_mono (by omega) _ _ (ihd hs.2 W ρ hρ y hy);
-       exact Ty.fits_mono (by omega) _ _ (ihc hs.1 W ρ hρ y hy)]
+      [exact Ty.fits_mono (by omega) _ _ (ihd W ρ hρ y hy);
+       exact Ty.fits_mono (by omega) _ _ (ihc W ρ hρ y hy)]
   | caseOpt e _ _ ihn ihs =>
     rcases he : e.eval OI ρ with _ | a <;> simp only [he] at hy ⊢
-    · exact Ty.fits_mono (by omega) _ _ (ihn hs.1 W ρ hρ y hy)
-    · exact Ty.fits_mono (by omega) _ _ (ihs hs.2 _ (.cons a ρ)
-        ⟨he ▸ Expr.fits_eval_at hO e W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩ y hy)
+    · exact Ty.fits_mono (by omega) _ _ (ihn W ρ hρ y hy)
+    · exact Ty.fits_mono (by omega) _ _
+        (ihs _ (.cons a ρ) ⟨he ▸ Expr.fits_eval_at hO e W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩ y hy)
   | caseSum e _ _ ihl ihr =>
     have heF := Expr.fits_eval_at hO e W ρ hρ
     have hE := Env.fits_mono (Nat.le_add_right W (e.costAt OI ρ)) ρ hρ
     rcases he : e.eval OI ρ with a | b <;> simp only [he] at hy heF ⊢ <;>
-      [exact Ty.fits_mono (by omega) _ _ (ihl hs.1 _ (.cons a ρ) ⟨heF, hE⟩ y hy);
-       exact Ty.fits_mono (by omega) _ _ (ihr hs.2 _ (.cons b ρ) ⟨heF, hE⟩ y hy)]
+      [exact Ty.fits_mono (by omega) _ _ (ihl _ (.cons a ρ) ⟨heF, hE⟩ y hy);
+       exact Ty.fits_mono (by omega) _ _ (ihr _ (.cons b ρ) ⟨heF, hE⟩ y hy)]
   | sample s e =>
     rw [OracleComp.support, OracleComp.supportWith_interpret] at hy
     exact Ty.fits_mono (by omega) _ _ (hI.1 s _ _ (Expr.fits_eval_at hO e W ρ hρ) y
@@ -738,9 +689,9 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
     exact Ty.fits_mono (by omega) _ _ (hI.2 g _ _ (Expr.fits_eval_at hO e W ρ hρ) r)
   | iter n e body ih =>
     exact Ty.fits_mono (by omega) _ _ (fits_iterate (D := body.cost + 1) n
-      (Expr.fits_eval_at hO e W ρ hρ) (fun A s hA hs' s' hs'' => Ty.fits_mono
-        (by have := body.costAt_le_cost OI hs (.cons s ρ); omega) _ _
-        (ih hs.hasStaticBodies A (.cons s ρ) ⟨hs', Env.fits_mono (by omega) ρ hρ⟩ s' hs'')) hy)
+      (Expr.fits_eval_at hO e W ρ hρ) (fun A s hA hs s' hs' => Ty.fits_mono
+        (by have := body.costAt_le_cost OI (.cons s ρ); omega) _ _
+        (ih A (.cons s ρ) ⟨hs, Env.fits_mono (by omega) ρ hρ⟩ s' hs')) hy)
   | findM _ l _ _ =>
     exact Ty.fits_opt_iff.2 fun a ha => Ty.fits_mono (by omega) _ _ ((Expr.fits_eval_at hO l W ρ
       hρ).2 a (List.mem_of_mem_take
@@ -749,18 +700,17 @@ theorem Comp.fits_eval_at {B : Type} {S : SortInterp B} {O : OpSig B} {I : Iface
   | mapM K l f ih =>
     exact Ty.fits_mono (by omega) _ _ (fits_mapM_take (D := f.cost) K
       (Expr.fits_eval_at hO l W ρ hρ) (fun x hx y' hy' => Ty.fits_mono
-        (by have := f.costAt_le_cost OI hs (.cons x ρ); omega) _ _
-        (ih hs.hasStaticBodies _ (.cons x ρ) ⟨hx, Env.fits_mono (by omega) ρ hρ⟩ y' hy')) hy)
+        (by have := f.costAt_le_cost OI (.cons x ρ); omega) _ _
+        (ih _ (.cons x ρ) ⟨hx, Env.fits_mono (by omega) ρ hρ⟩ y' hy')) hy)
   | consumeFirstM K l p mk _ =>
     exact Ty.fits_mono (by omega) _ _ (fits_consumeFirstML_take (D := p.cost + mk.cost) K
       (Expr.fits_eval_at hO l W ρ hρ) (fun x hx => Ty.fits_mono
-        (by have := mk.costAt_le_cost OI hs (.cons x ρ); omega) _ _
+        (by have := mk.costAt_le_cost OI (.cons x ρ); omega) _ _
         (Expr.fits_eval_at hO mk _ (.cons x ρ) ⟨hx, Env.fits_mono (by omega) ρ hρ⟩)) hy)
   | foldM K l z f ih =>
     exact Ty.fits_mono (by omega) _ _ (fits_foldlM_take (D := f.cost + 1) K
       (Expr.fits_eval_at hO l W ρ hρ) (Expr.fits_eval_at hO z W ρ hρ) (fun x A b hA hx hb b' hb' =>
-        Ty.fits_mono (by have := f.costAt_le_cost OI hs (.cons x (.cons b ρ)); omega) _ _
-          (ih hs.hasStaticBodies A (.cons x (.cons b ρ))
-            ⟨hx, hb, Env.fits_mono (by omega) ρ hρ⟩ b' hb')) hy)
+        Ty.fits_mono (by have := f.costAt_le_cost OI (.cons x (.cons b ρ)); omega) _ _
+          (ih A (.cons x (.cons b ρ)) ⟨hx, hb, Env.fits_mono (by omega) ρ hρ⟩ b' hb')) hy)
 
 end Cslib.Computability.CostedIR
