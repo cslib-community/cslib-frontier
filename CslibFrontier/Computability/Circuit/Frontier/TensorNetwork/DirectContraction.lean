@@ -131,9 +131,6 @@ def weightMod (P : ℕ) (d : ExplicitTensorNetwork ℕ) (word : List Bool) : ℕ
   d.vertices.foldl (fun acc v => acc * entry v.2 (v.1.map fun i => word.getD i false) % 2 ^ P)
     (1 % 2 ^ P)
 
-/-- The accumulator component of a `BooleanFold` stream state `(j, (n, acc))`. -/
-abbrev foldAcc {β : Type} (s : ℕ × (ℕ × β)) : β := s.2.2
-
 /-- The explicit network component of a contraction input `(P, r, d)`. -/
 abbrev inputNetwork (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ExplicitTensorNetwork ℕ := x.2.2
 
@@ -147,7 +144,9 @@ def sumStep : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ) 
 edges of `d`, accumulating their weights modulo `2 ^ P`. The number `r` of row vertices is not
 used. -/
 def directContraction : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ
-  | (P, _, d) => (foldAcc (BooleanFold.run sumStep d.numEdges ((P, d), 0))).2
+  | (P, _, d) =>
+    let (_, _, (_, acc)) := BooleanFold.run sumStep d.numEdges ((P, d), 0)
+    acc
 
 /-! ### Input encoding -/
 
@@ -190,8 +189,8 @@ theorem directContraction_eq (P r : ℕ) (d : ExplicitTensorNetwork ℕ) :
     directContraction (P, r, d) = d.contraction % 2 ^ P := by
   have h := foldl_sumStep P d.numEdges d (enumList d.numEdges) 0
   rw [Nat.zero_mod] at h
-  rw [directContraction, foldAcc, BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList,
-    contraction]
+  change (BooleanFold.run sumStep d.numEdges ((P, d), 0)).2.2.2 = _
+  rw [BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList, contraction]
   simp only [weightMod_ofFn]
   exact (Finset.sum_nat_mod _ _ _).symm
 
@@ -310,11 +309,13 @@ theorem sumStep_polyTime :
 and the accumulator is the sum of the weights of the visited words modulo `2 ^ P`, so it stays
 below `2 ^ P`. -/
 theorem runPrefix_sumStep (P : ℕ) (d : ExplicitTensorNetwork ℕ) (j : ℕ) :
-    foldAcc (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)) =
+    let (_, _, acc) := BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)
+    acc =
       ((P, d), (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum % 2 ^ P) := by
   have h := foldl_sumStep P d.numEdges d ((List.range j).map (lowBits d.numEdges)) 0
   rw [Nat.zero_mod, Nat.zero_add] at h
-  rw [foldAcc, BooleanFold.prefix_accumulator, ← h, List.foldl_map]
+  change (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 = _
+  rw [BooleanFold.prefix_accumulator, ← h, List.foldl_map]
 
 /-- The width of the loop: the number of edges, in unary. -/
 theorem numEdges_polyTime :
@@ -346,15 +347,15 @@ noncomputable def directContractionCertificate :
 /-- The live state of every prefix is at most three times as long as the input: it retains the
 precision and the network, and its accumulator is below `2 ^ P`. -/
 private theorem length_runPrefix_sumStep_le (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) (j : ℕ) :
-    (encSumState (foldAcc (BooleanFold.runPrefix sumStep (inputNetwork x).numEdges j
-        ((x.1, inputNetwork x), 0)))).length ≤
+    (encSumState (BooleanFold.runPrefix sumStep x.2.2.numEdges j ((x.1, x.2.2), 0)).2.2).length ≤
       3 * (encContractionInput x).length := by
   obtain ⟨P, r, d⟩ := x
-  rw [runPrefix_sumStep]
+  rw [show (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 = _ from
+    runPrefix_sumStep P d j]
   have h := length_encNat_le_of_lt_two_pow
     (Nat.mod_lt (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum
       (Nat.two_pow_pos P))
-  enc_len [encContractionInput, inputNetwork]
+  enc_len [encContractionInput]
 
 /-- **The bounds of direct summation**, on every input `(P, r, d)`: polynomial workspace in the
 input length, and time `2 ^ m + 1` times a polynomial in the input length, where `m` is the number
