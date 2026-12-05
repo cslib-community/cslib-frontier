@@ -6305,6 +6305,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.RecordCircuit
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceBoundedness
+public import CslibFrontier.Crypto.Computational.MAC.Concrete
 public import CslibFrontier.Foundations.Data.MvPolynomial.DividedDifferences
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleTranscript
 public import CslibFrontier.Foundations.Data.BiTape
