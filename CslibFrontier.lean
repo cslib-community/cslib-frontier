@@ -4561,6 +4561,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct
+public import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
 public import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 public import CslibFrontier.DataStructure.DisjointSet.Tarjan
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
@@ -6194,6 +6195,7 @@ public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLocalEmission
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
+public import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
 public import CslibFrontier.Logics.SecondOrder.WordMSO.StarFree
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PlaceMemory
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Sturm
@@ -6388,6 +6390,7 @@ public import CslibFrontier.Foundations.Data.List.ModifyLast
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
+public import CslibFrontier.Crypto.Computational.LinearEncryption.Security
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal
 public import CslibFrontier.Computability.Machines.AuxPDA.Sequential
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CutIntervalGenus
