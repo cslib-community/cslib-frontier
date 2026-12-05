@@ -30,14 +30,16 @@ type `C n`):
 1. Length-leakage sharpness on `variableLengthOTPCipher (L n)` (`Experiment.advantage = 1` when
    `0 < L n` and `valid` admits `([], [false])`), refuting any `< 1` `Game.IndistinguishableWithin`
    bound under any `Within` admitting `varLenDistinguisher`.
-2. Shannon's key-count argument
-   ([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)) shows that
+2. Shannon's key-count argument ([Shannon 1949, §10, pp. 680–681][Shannon1949Secrecy]) shows that
    perfect secrecy for deterministic ciphers `Cipher.ofPure enc dec` with left-inverse decryption
-   requires `|M n| ≤ |K n|`. As a quantitative game extension when `|K n| < |M n|`, any
-   starting message `m₀` with a valid challenge pair `(m₀, m₁)` (`m₁ ≠ m₀`) and `c₀ : C n` lets
-   `keyShortageDistinguisher m₀ m₁ c₀` attain advantage at least `(Fintype.card (K n) : ℝ≥0)⁻¹`,
-   refuting any `< |K n|⁻¹` `Game.IndistinguishableWithin` bound under any admitting predicate
-   `Within`.
+   requires `|M n| ≤ |K n|`. As a quantitative game extension when `|K n| < |M n|`, for each
+   starting message `m₀` the proof chooses a particular `m₁ ≠ m₀` and `c₀ : C n` from the cipher
+   and key law (`exists_keyShortageDistinguisher_advantage_ge`) so that
+   `keyShortageDistinguisher m₀ m₁ c₀` attains advantage at least `(Fintype.card (K n) : ℝ≥0)⁻¹`
+   conditional on that chosen pair `(m₀, m₁)` being valid. The game refutation
+   `not_keyShortage_indistinguishableWithin_lt` therefore assumes `valid n m₀ m₁ = true` for every
+   `m₁ ≠ m₀` and `Within n r` for every point-testing family obtained by inserting `m₁, c₀` at rank
+   `n`, refuting any `< |K n|⁻¹` `Game.IndistinguishableWithin` bound.
 -/
 
 public section
@@ -320,10 +322,11 @@ private theorem exists_mem_inv_le_pmf_of_card_le {α : Type}
   exact absurd (hltSum.trans_le hbound) (lt_irrefl 1)
 
 /-- Quantitative game extension of Shannon's key-count argument
-([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)): for any
-deterministic cipher `Cipher.ofPure enc dec` with decryption left-inverse `hdec` and `|K| < |M|`,
-any message `m₀ : M` admits `m₁ ≠ m₀` and `c₀ : C` such that `keyShortageDistinguisher m₀ m₁ c₀`
-attains advantage at least `|K|⁻¹` whenever `valid m₀ m₁ = true`. -/
+([Shannon 1949, §10, pp. 680–681][Shannon1949Secrecy]): for any deterministic cipher
+`Cipher.ofPure enc dec` with decryption left-inverse `hdec` and `|K| < |M|`, each starting message
+`m₀ : M` determines a particular `m₁ ≠ m₀` and `c₀ : C` (from the cipher and key law) such that
+`keyShortageDistinguisher m₀ m₁ c₀` attains advantage at least `|K|⁻¹` conditional on that chosen
+pair satisfying `valid m₀ m₁ = true`. -/
 theorem exists_keyShortageDistinguisher_advantage_ge
     {K M C : Type} [Fintype K] [Nonempty K] [Fintype M] [DecidableEq C]
     (enc : K → M → C) (dec : K → C → M) (hdec : ∀ k, Function.LeftInverse (dec k) (enc k))
@@ -367,9 +370,9 @@ theorem exists_keyShortageDistinguisher_advantage_ge
   exact hc₀mass
 
 /-- Quantitative key-shortage impossibility extending Shannon's key-count argument
-([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)): when
-`|K n| < |M n|`, `valid n` admits a valid challenge pair `(m₀, m₁)` with `m₁ ≠ m₀`, and an
-admitting predicate `Within` accepts `keyShortageDistinguisher`, no concrete
+([Shannon 1949, §10, pp. 680–681][Shannon1949Secrecy]): when `|K n| < |M n|`, `valid n m₀ m₁ = true`
+holds for every `m₁ ≠ m₀`, and `Within n r` admits every point-testing family obtained by inserting
+`keyShortageDistinguisher m₀ m₁ c₀` at rank `n` (over a fallback family `base`), no concrete
 `Game.IndistinguishableWithin` bound with `ε n r < |K n|⁻¹` can hold. -/
 theorem not_keyShortage_indistinguishableWithin_lt
     {K M C : ℕ → Type} {Resource : Type*}
