@@ -85,7 +85,7 @@ theorem isStrongLiar_of_prime {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 
   · have hpow : (a ^ ordCompl[2] (p - 1)) ^ (2 ^ (p - 1).factorization 2) = 1 := by
       rw [← pow_mul, mul_comm, Nat.ordProj_mul_ordCompl_eq_self]
       exact ZMod.pow_card_sub_one_eq_one ha
-    obtain ⟨j, hj, hjne, hjsq⟩ := exists_pow_two_pow_ne_one_sq_eq_one hx hpow
+    obtain ⟨j, hj, hjne, hjsq⟩ := exists_pow_pow_ne_one_pow_eq_one hx hpow
     refine Or.inr ⟨j, hj, ?_⟩
     rw [mul_comm, pow_mul]
     exact (sq_eq_one_iff.mp hjsq).resolve_left hjne
