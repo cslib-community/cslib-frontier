@@ -3769,6 +3769,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Construction
 public import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
+public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification.Concrete
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter.Remainders
