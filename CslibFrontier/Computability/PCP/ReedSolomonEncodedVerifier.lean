@@ -23,7 +23,9 @@ uses at most the supplied coordinate width from each reply.
 The program is strict oracle PPT in the supplied unary width, multiplication table and root
 basis. It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64 external
 queries for `k` root basis words. The resource bounds apply to arbitrary encodings and replies.
-The proof-size and acceptance results for this executable program remain part of #10719.
+Distributional agreement with the codec-backed `reedSolomonWordOracleCheck` for fixed input
+and proof data remains open in #10719, along with the proof-size, completeness and soundness
+results for the executable program.
 
 ## Main definitions
 

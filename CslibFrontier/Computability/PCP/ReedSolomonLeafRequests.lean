@@ -168,11 +168,6 @@ theorem isCostBounded_read (p : ReedSolomonLeafRequestPlan) (coinCost : ℕ → 
     (fun request _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.query (Sum.inr request)))
 
-/-- Reading the plan uses at most one query for every listed request. -/
-theorem isQueryBounded_read (p : ReedSolomonLeafRequestPlan) :
-    (p.read).IsQueryBounded p.requests.length := by
-  simpa only [Nat.mul_one] using p.isCostBounded_read (fun _ => 0) 1
-
 /-- With fixed replies, reading selects the indexed word and interprets it at the field width. -/
 theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
     p.read.run (fun request => pure (reply request)) =

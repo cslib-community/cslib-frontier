@@ -6,10 +6,12 @@ Authors: Erik Demaine
 
 module
 
-import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier -- Unfold the assembled check.
+-- Evaluate the bodies of reedSolomonLeafCheck and reedSolomonLeafOracleCheck.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+-- Reduce ofPathFrames, ofSourceRows and sourceRequests to the compiled plan.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle -- Reduce reedSolomonPathRequest.
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 
