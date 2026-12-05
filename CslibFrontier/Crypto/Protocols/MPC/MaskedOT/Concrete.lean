@@ -38,7 +38,8 @@ This module lifts the corrupted-sender and corrupted-receiver pad-test results o
 * `Cslib.Crypto.Protocols.MPC.maskedOT_receiver_indistinguishableWithin_of_padTest_le`: zero-loss
   transfer from `(PadWithin, εPad)` pad-hiding bounds on `maskedOTPadTest` to
   `maskedOTReceiverIdealGame` vs. `maskedOTReceiverRealGame`. Statistical instantiations (such as
-  uniform independent XOR pads in the concrete MPC/OT test suite) hold unconditionally; any computational instantiation of `PadWithin` / `TargetWithin` must charge
+  uniform independent XOR pads in the concrete MPC/OT test suite) hold unconditionally;
+  any computational instantiation of `PadWithin` / `TargetWithin` must charge
   adversary description size alongside runtime (`#5285`), and downstream computational pad-transfer
   or KDF reductions are deferred under `#6045`.
 -/
