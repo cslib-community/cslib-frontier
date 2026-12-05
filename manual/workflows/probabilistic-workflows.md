@@ -573,6 +573,15 @@ cryptographic development:
    `cpaAdvantage`
    ([PKE/ExplicitCoin.lean](../../CslibFrontier/Crypto/Protocols/PKE/ExplicitCoin.lean)) rather than
    fixed message pairs.
+
+   For a concrete-to-asymptotic claim, check whether the concrete game admits a different machine
+   at each security parameter. With unbounded finite control, a machine can recognize any finite
+   set of encoded inputs within a common linear transition bound. If two challenge distributions
+   have disjoint supports, a finite subset of the real support with mass above one half then gives
+   a constant advantage at each parameter. A negligible error along that transition budget is
+   unsatisfiable. When the source counts installed code or precomputation, track it as a separate
+   resource and check that the reduction preserves its bound.
+   [Program-size accounting and counterexample](https://github.com/cslib-community/cslib-frontier/issues/5285#issuecomment-7432925496)
 2. **Write every reduction as an explicit program with a strict-PPT witness.** Prove `isPPT_…` or
    `isOraclePPT_…` from the adversary's certificate and any component efficiency hypotheses, prove
    the concrete advantage inequality `Adv(A, n) ≤ f(Adv(B A, n)) + δ n` as a lemma, and derive the
