@@ -94,7 +94,7 @@ computes the body of `msg` from initial value `iv` with queries to the function 
 ([BonehShoup2023], proof of Theorem 5.3): on an admissible pair, draw a uniform `n`-bit initial
 value and output it followed by the body of the message selected by `bit`; answer inadmissible
 requests with `[]` and no query. -/
-@[expose] noncomputable def ivModePrfHandler
+private noncomputable def ivModePrfHandler
     (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)) (n : ℕ)
     (bit : Bool) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
@@ -398,31 +398,6 @@ noncomputable def ivStreamToPrfDistinguisher
     (keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool))
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   ivModeToPrfDistinguisher (ivStreamBodyQueries keystreamQueries) adversary bit
-
-/-- Public strict-oracle-PPT certificate for the `ivModeToPrfDistinguisher` per-request handler. -/
-theorem isOraclePPTOn_ivModeHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encKeyedInput encBits) encBits
-      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (bit : Bool) :
-    IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun pair : ℕ × List Bool => ivModePrfHandler bodyQueries pair.1 bit ((), pair.2)) := by
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × List Bool => ((p.1, ([] : List Bool)), ((), p.2)))
-      (encProd encUnary encBits)
-      (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) := by
-    fun_prop
-  exact (isOraclePPTOn_ivModePrfHandler hbody bit).preprocess hprep
-
-/-- Output-length bound for the public `ivModeToPrfDistinguisher` per-request handler. -/
-theorem length_le_of_mem_support_ivModeHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
-      reply.length ≤ msg.length)
-    {n : ℕ} {bit : Bool} {request : Unit × List Bool} {reply : List Bool}
-    (hreply : reply ∈ OracleComp.support (ivModePrfHandler bodyQueries n bit request)) :
-    reply.length ≤ n + request.2.length :=
-  length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
 
 /-- Strict-oracle-PPT certificate for the keystream-XOR body program of
 `ivStreamToPrfDistinguisher`. -/

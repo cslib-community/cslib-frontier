@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
@@ -486,7 +485,7 @@ private theorem cbcChainWords_congr_of_length {g₁ g₂ : List Bool → List Bo
 
 /-- `cbcBodyQueries` is strict oracle PPT on `(1ⁿ, iv, msg)`: each step makes one `n`-truncated
 oracle query and grows the encoded state by at most `3 n` bits. -/
-theorem isOraclePPTOn_cbcBodyQueries :
+private theorem isOraclePPTOn_cbcBodyQueries :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => cbcBodyQueries n iv msg) := by
   let EIn := encProd encUnary (encProd encBits encBits)
@@ -549,7 +548,7 @@ theorem isOraclePPTOn_cbcBodyQueries :
     (by dsimp only [EState]; fun_prop)
 
 /-- Every supported output of `cbcBodyQueries n iv msg` has at most `msg.length` bits. -/
-theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
+private theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
     (hreply : reply ∈ OracleComp.support (cbcBodyQueries n iv msg)) :
     reply.length ≤ msg.length := by
   dsimp only [cbcBodyQueries] at hreply
@@ -593,18 +592,6 @@ cbcBodyQueries` at block width `E.blockLen n` on `adversary n []`. -/
 noncomputable def BlockCipher.cbcToPrpDistinguisher (E : BlockCipher)
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   fun n aux => cbcToPrfDistinguisher (fun _ _ => adversary n []) bit (E.blockLen n) aux
-
-/-- Each call to `cbcBodyQueries n iv msg` issues `msg.length / n` block-cipher oracle queries. -/
-theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
-    (cbcBodyQueries n iv msg).IsQueryBounded (msg.length / n) := by
-  dsimp only [cbcBodyQueries]
-  conv_rhs => rw [← BitString.length_listRows (msg.length / n) n msg]
-  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  simpa only [mul_one] using OracleComp.IsCostBounded.iterate
-    (cost := Sum.elim (fun _ => 0) fun _ => 1) (c := 1) (fun st => by
-      dsimp only [cbcBodyStep]
-      rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.IsQueryBounded.query _) _ _
 
 /-- **Efficiency of the block-cipher reduction.** For every `BlockCipher` `E` and every uniform
 strict oracle-PPT adversary, `E.cbcToPrpDistinguisher adversary bit` is uniform strict oracle
