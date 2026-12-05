@@ -130,6 +130,16 @@ theorem advantage_map_le_of_closeTo {α : Type} {μ ν : PMF α} {ε : ℝ≥0}
     advantage (μ.map f) (ν.map f) ≤ ε :=
   closeTo_iff_advantage_le.mp (h.map f)
 
+/-- If two games are `ε`-close, the success probability of the second exceeds the first by at most
+`ε`. -/
+theorem succProbability_le_of_closeTo {μ ν : Game} {ε : ℝ≥0}
+    (h : CloseTo μ ν (ε : ℝ≥0∞)) :
+    succProbability ν ≤ succProbability μ + ε := by
+  have h1 : ν true ≤ μ true + ε := by
+    simpa only [PMF.toOuterMeasure_apply_singleton] using h.symm {true}
+  rwa [← coe_succProbability_ennreal, ← coe_succProbability_ennreal, ← ENNReal.coe_add,
+    ENNReal.coe_le_coe] at h1
+
 /-- Running any randomized Boolean distinguisher `test : α → Game` on `ε`-close distributions has
 `(advantage : ℝ≥0∞) ≤ ε`, without finiteness assumptions on `α`. -/
 theorem coe_advantage_bind_le_of_closeTo {α : Type} {μ ν : PMF α} {ε : ℝ≥0∞}

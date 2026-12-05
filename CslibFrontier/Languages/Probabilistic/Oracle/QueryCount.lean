@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.SuppCases
 
@@ -340,5 +341,39 @@ theorem queriesSatisfy_of_forall_mem_transcript [∀ q, Nonempty (spec q)] {p : 
       simp [hall entry hentry]
   exact hcost.of_le fun q => by
     cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all
+
+/-- A larger query budget is still a query budget. -/
+theorem IsQueryBounded.mono {program : ProbOracleComp spec α} {Q₁ Q₂ : ℕ}
+    (hQ : program.IsQueryBounded Q₁) (hle : Q₁ ≤ Q₂) : program.IsQueryBounded Q₂ :=
+  OracleComp.IsCostBounded.mono hQ hle
+
+/-- Against any stateful list-valued oracle whose transitions add at most one element per step,
+a `Q`-query `ProbOracleComp` program grows the state list by at most `Q`. -/
+theorem runWith_list_length_le_of_isQueryBounded {Query : Type} {spec : Query → Type}
+    {α β : Type} (oracle : (q : Query) → StateT (List α) PMF (spec q))
+    (hstep : ∀ req s a s', (a, s') ∈ (oracle req s).support → s'.length ≤ s.length + 1)
+    {Q : ℕ} {prog : ProbOracleComp spec β} (hQ : prog.IsQueryBounded Q)
+    (s : List α) {res : β} {s' : List α}
+    (hmem : (res, s') ∈ (ProbOracleComp.runWith oracle prog s).support) :
+    s'.length ≤ s.length + Q := by
+  classical
+  induction hQ generalizing s with
+  | pure a Q =>
+    simp only [runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rw [hmem.2]
+    exact Nat.le_add_right _ _
+  | liftBind q cont Q _ ih =>
+    rcases q with k | extQ
+    · simp only [runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.mem_support_bind_iff] at hmem
+      rcases hmem with ⟨r, -, hr⟩
+      rw [← runWith_eq_run_interpret] at hr
+      simpa using ih r s hr
+    · simp only [runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.mem_support_bind_iff] at hmem
+      rcases hmem with ⟨⟨a, s₁⟩, hs₁, hr⟩
+      rw [← runWith_eq_run_interpret] at hr
+      have hlen1 := hstep extQ s a s₁ hs₁
+      have hlen2 := ih a s₁ hr
+      simp only [Sum.elim_inr]
+      omega
 
 end Cslib.ProbOracleComp

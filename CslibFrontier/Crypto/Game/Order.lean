@@ -136,4 +136,29 @@ theorem sq_sub_mul_le_bind {α : Type*} (ν : PMF α) (G H : α → Game) {κ : 
     _ ≤ ∑' a, (ν a).toReal * f a :=
         (hsumg2.sub (hsumg.mul_left κ)).tsum_le_tsum hpoint hsumf
 
+/-- Pointwise additive bounds `succProbability (g₁ x) ≤ succProbability (g₂ x) + err` on the
+support of `μ` transfer to the mixture games `μ.bind g₁` and `μ.bind g₂`. -/
+theorem succProbability_bind_le_of_support {α : Type} (μ : PMF α)
+    (g₁ g₂ : α → Game) (err : ℝ≥0)
+    (h : ∀ x ∈ μ.support, succProbability (g₁ x) ≤ succProbability (g₂ x) + err) :
+    succProbability (μ.bind g₁) ≤ succProbability (μ.bind g₂) + err := by
+  have hle : (μ.bind g₁) true ≤ (μ.bind g₂) true + (err : ℝ≥0∞) := by
+    rw [PMF.bind_apply, PMF.bind_apply]
+    have hpt : ∀ x, μ x * g₁ x true ≤ μ x * (g₂ x true + (err : ℝ≥0∞)) := by
+      intro x
+      by_cases hx : x ∈ μ.support
+      · have hcoe : g₁ x true ≤ g₂ x true + (err : ℝ≥0∞) := by
+          have hx' := h x hx
+          rwa [← ENNReal.coe_le_coe, ENNReal.coe_add,
+            ENNReal.coe_toNNReal ((g₁ x).apply_ne_top true),
+            ENNReal.coe_toNNReal ((g₂ x).apply_ne_top true)] at hx'
+        exact mul_le_mul_of_nonneg_left hcoe zero_le
+      · have hz : μ x = 0 := (PMF.mem_support_iff μ x).not.mp hx |> not_not.mp
+        simp [hz]
+    refine (tsum_le_tsum hpt).trans_eq ?_
+    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  rwa [← ENNReal.coe_toNNReal ((μ.bind g₁).apply_ne_top true),
+    ← ENNReal.coe_toNNReal ((μ.bind g₂).apply_ne_top true), ← ENNReal.coe_add,
+    ENNReal.coe_le_coe] at hle
+
 end Cslib.Crypto.Game
