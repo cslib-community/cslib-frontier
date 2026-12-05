@@ -225,6 +225,5 @@ example :
       (Ty.map 0 .nat .nat).Fits S 1 [] ∧ ¬ (Ty.map 0 .nat .nat).Fits S 0 [] ∧
       (Ty.map 0 .nat .nat).Fits S 1 [(0, 1)] ∧
       ¬ MapWellFormed (v := .nat) OI 0 (MapKeyOrd.nat O).eqE [(0, 1)] := by
-  have hzero : RAM.bitLength 0 = 1 := rfl
   have hone : RAM.bitLength 1 = 1 := rfl
-  simp [Ty.Fits, MapWellFormed, hzero, hone]
+  simp [Ty.Fits, MapWellFormed, hone]
