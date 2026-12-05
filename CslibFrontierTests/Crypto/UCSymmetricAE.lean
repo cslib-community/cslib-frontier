@@ -273,7 +273,7 @@ example :
 private def unitNetControlPort : WordPort Unit AENetR where
   query := encUnit
   queryDecoder := Decoder.unit
-  reply := encOption encBits
+  reply := encSilentOption encBits
   replyDecoder := Decoder.option Decoder.bits
 
 private def keyProbeAdv :
@@ -297,7 +297,7 @@ private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetContr
       (encPPTParam 2) encUnary).comp (ComputableInPolyTime.fst _ _)
   have hDec :
       ComputableInPolyTime (fun z : Call × List Bool => aeRealNetPort.replyDecoder.decode z.2)
-      (encProd encC encBits) (encSum aePartyPort.reply (encOption encBits)) :=
+      (encProd encC encBits) (encSum aePartyPort.reply (encSilentOption encBits)) :=
     (aeRealNetPort.replyDecoder.computableInPolyTime.comp
       (ComputableInPolyTime.snd encC encBits)).of_enc_eq fun _ => by
         simp [aeRealNetPort, WordPort.sum, aeNetPort]
@@ -310,7 +310,8 @@ private theorem keyProbeAdv_isPPT : keyProbeAdv.IsPPT aeRealNetPort unitNetContr
       (left := fun _ (_ : Option AEOutput) => (unitNetControlPort.reply none, encUnit ()))
       (right := fun _ (r : Option (List Bool)) => (unitNetControlPort.reply r, encUnit ()))
       hDec (ComputableInPolyTime.const (unitNetControlPort.reply none, encUnit ()))
-      ((ComputableInPolyTime.snd (encProd encC encBits) (encOption encBits)).encoding_comp.prod
+      ((ComputableInPolyTime.snd (encProd encC encBits)
+        (encSilentOption encBits)).encoding_comp.prod
         (ComputableInPolyTime.const (encUnit ())))).of_enc_eq fun z => by
           cases aeRealNetPort.replyDecoder.decode z.2 <;> rfl
   have hHandle : IsOraclePPTOn (Operation := (WordInterface.net aeRealNetPort).Channel)
