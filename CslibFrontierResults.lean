@@ -32,8 +32,8 @@ import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.FDivergence
-import CslibFrontierResults.Entries.AdlerPLL
 import CslibFrontierResults.Entries.STConnectivity
+import CslibFrontierResults.Entries.AdlerPLL
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
