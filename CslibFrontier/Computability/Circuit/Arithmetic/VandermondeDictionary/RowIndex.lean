@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.List.GetD
-public import Mathlib.Data.List.Range
+import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Range
 
 /-!
 # Ranking bit strings subject to an integer budget
@@ -19,6 +19,19 @@ is a family of bit strings under a sum-of-costs constraint. Its suffix counts gi
 lexicographic ranks and inverse ranks without enumerating the admissible strings.
 This step establishes the finite recurrence, the count bit bound, and the correctness
 of ranking and decoding. Machine-cost bounds for these operations remain part of #8623.
+
+## Main definitions
+
+* `Cslib.PartyTensor.RowIndex.cost`, `Cslib.PartyTensor.RowIndex.update` and
+  `Cslib.PartyTensor.RowIndex.table`: mask cost and the bounded suffix-count computation.
+* `Cslib.PartyTensor.RowIndex.count`, `Cslib.PartyTensor.RowIndex.rank` and
+  `Cslib.PartyTensor.RowIndex.unrank`: counting, ranking and decoding.
+
+## Main results
+
+* `Cslib.PartyTensor.RowIndex.rank_spec`, `Cslib.PartyTensor.RowIndex.unrank_spec` and
+  `Cslib.PartyTensor.RowIndex.rank_lt_rank_of_lex`: inverse and strict ordering properties.
+* `Cslib.PartyTensor.RowIndex.count_le_two_pow_length`: a bit bound on the suffix count.
 
 ## References
 
@@ -63,8 +76,10 @@ private theorem table_getD (cs : List ℕ) {a A : ℕ} (ha : a ≤ A) :
     rw [ih ha]
     rw [ih (by omega : a - c ≤ A)]
 
+/-- The empty cost list admits exactly the empty mask, at every budget. -/
 @[simp] theorem count_nil (A : ℕ) : count [] A = 1 := table_getD [] le_rfl
 
+/-- Split the count into masks beginning with `false` and affordable masks beginning with `true`. -/
 theorem count_cons (c : ℕ) (cs : List ℕ) (a : ℕ) :
     count (c :: cs) a = count cs a + if c ≤ a then count cs (a - c) else 0 := by
   simp only [count, table_getD _ le_rfl, suffixCount]
@@ -77,6 +92,7 @@ theorem count_le_two_pow_length (cs : List ℕ) (a : ℕ) : count cs a ≤ 2 ^ c
     rw [count_cons, List.length_cons, Nat.pow_succ]
     split <;> have := ih a <;> have := ih (a - c) <;> omega
 
+/-- The bit bound holds at each budget in the table, with zero as the out-of-range default. -/
 theorem table_entry_le (cs : List ℕ) (A i : ℕ) : (table A cs).getD i 0 ≤ 2 ^ cs.length := by
   by_cases h : i ≤ A
   · rw [table_getD _ h, ← table_getD _ (le_rfl : i ≤ i)]
@@ -125,10 +141,11 @@ theorem rank_spec {cs : List ℕ} {xs : List Bool} {a : ℕ}
         obtain ⟨hr, hu⟩ := ih hlen (by omega : cost cs xs ≤ a - c)
         simp [rank, unrank, count_cons, hca, hr, hu]
 
-/-- Ranking strictly preserves false-before-true lexicographic order on admissible masks. -/
+/-- For masks of the prescribed length, false-before-true lexicographic order gives strictly
+increasing ranks when the earlier mask is within budget. -/
 theorem rank_lt_rank_of_lex {cs : List ℕ} {xs ys : List Bool} {a : ℕ}
     (hxs : xs.length = cs.length) (hys : ys.length = cs.length)
-    (hxc : cost cs xs ≤ a) (hyc : cost cs ys ≤ a) (hlex : List.Lex (· < ·) xs ys) :
+    (hxc : cost cs xs ≤ a) (hlex : List.Lex (· < ·) xs ys) :
     rank cs a xs < rank cs a ys := by
   induction hlex generalizing cs a with
   | nil =>
@@ -150,11 +167,11 @@ theorem rank_lt_rank_of_lex {cs : List ℕ} {xs ys : List Bool} {a : ℕ}
     | cons c cs =>
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hxs hys
       cases x
-      · simp only [cost, Bool.false_eq_true, ite_false, Nat.zero_add] at hxc hyc
-        simpa only [rank, Bool.false_eq_true, ite_false] using ih hxs hys hxc hyc
-      · simp only [cost, ite_true] at hxc hyc
+      · simp only [cost, Bool.false_eq_true, ite_false, Nat.zero_add] at hxc
+        simpa only [rank, Bool.false_eq_true, ite_false] using ih hxs hys hxc
+      · simp only [cost, ite_true] at hxc
         simp only [rank, ite_true]
-        exact Nat.add_lt_add_left (ih hxs hys (by omega) (by omega)) _
+        exact Nat.add_lt_add_left (ih hxs hys (by omega)) _
 
 /-- Every number below the suffix count decodes to an admissible mask of that rank. -/
 theorem unrank_spec {cs : List ℕ} {a k : ℕ} (hk : k < count cs a) :
