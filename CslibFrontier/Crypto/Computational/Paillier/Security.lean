@@ -70,6 +70,8 @@ hypothesis `hsize` of `DCR.indcpaOn_paillier`: every modulus the generator outpu
 
 * `Cslib.Crypto.Paillier.isPPTOn_dcrDistinguisher`: the reduction distinguishers are uniform
   strict PPT.
+* `Cslib.Crypto.Paillier.advantage_gameOn_le_dcr`: quantitative CPA-to-DCR advantage bound at a
+  single security parameter.
 * `Cslib.Crypto.Paillier.DCR.indcpaOn_paillier`: DCR implies IND-CPA security of Paillier
   encryption ([KatzLindell2020], Theorem 15.13, with the hypothesis `hsize`).
 
@@ -249,8 +251,8 @@ private theorem advantage_encrypt_dcrReal_le (d : Desc) (n : ℕ)
 IND-CPA experiment for challenge bit `b` is within `5 / 2 ^ n` of the DCR real game of
 `dcrDistinguisher adversary b`, for generators whose primes have at least `n` bits. -/
 private theorem advantage_gameOn_dcrRealGame_le {gen : ℕ → ProbComp Desc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (adversary : AdversaryOf ℕ) (bit : Bool) (n : ℕ) :
+    {adversary : AdversaryOf ℕ} {bit : Bool} {n : ℕ}
+    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) :
     Game.advantage (ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary bit n))
       (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary bit) n) ≤
       5 / 2 ^ n := by
@@ -263,7 +265,7 @@ private theorem advantage_gameOn_dcrRealGame_le {gen : ℕ → ProbComp Desc}
   refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
   by_cases hv : validMessages n (encNat d.modulus) choice.1.1 choice.1.2 = true
   · simp only [hv, ↓reduceIte]
-    exact advantage_encrypt_dcrReal_le d n (hsize n d hd) adversary choice.2 _
+    exact advantage_encrypt_dcrReal_le d n (hsize d hd) adversary choice.2 _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
 
 /-- Ingredient of the proof of [KatzLindell2020], Theorem 15.13 (the case `y` uniform): the DCR
@@ -275,6 +277,41 @@ private theorem dcrRandomGame_dcrDistinguisher_false_eq_true (setup : ℕ → PM
       dcrRandomGame setup (dcrDistinguisher adversary true) n := by
   simp only [dcrRandomGame, Game.withSetup, dcrDistinguisher_eq_paillierToDCR]
   exact congrArg _ (funext fun d => eval_dcrRandomExperiment_paillierToDCR _ false true)
+
+/-- **Quantitative IND-CPA advantage bound for Paillier encryption** (after [KatzLindell2020],
+Theorem 15.13): at any security parameter `n` where `gen n` draws primes of at least `n` bits, the
+IND-CPA advantage of `(keyGen gen, encrypt)` against `adversary` is at most the sum of the DCR
+advantages of `dcrDistinguisher adversary false` and `dcrDistinguisher adversary true` plus
+`10 / 2 ^ n`. -/
+theorem advantage_gameOn_le_dcr {gen : ℕ → ProbComp Desc} {n : ℕ}
+    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : AdversaryOf ℕ) :
+    Game.advantage (ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
+      (ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n)) ≤
+      Game.advantage
+        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n)
+        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n) +
+      Game.advantage
+        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n)
+        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n) +
+      10 / 2 ^ n := by
+  have hrand := dcrRandomGame_dcrDistinguisher_false_eq_true
+    (fun k => ProbComp.eval (gen k)) adversary n
+  set real := dcrRealGame (fun k => ProbComp.eval (gen k))
+  set rand := dcrRandomGame (fun k => ProbComp.eval (gen k))
+  have hmid : Game.advantage (real (dcrDistinguisher adversary false) n)
+      (real (dcrDistinguisher adversary true) n) ≤
+      Game.advantage (real (dcrDistinguisher adversary false) n)
+        (rand (dcrDistinguisher adversary false) n) +
+      Game.advantage (real (dcrDistinguisher adversary true) n)
+        (rand (dcrDistinguisher adversary true) n) := by
+    refine (Game.advantage_triangle _ (rand (dcrDistinguisher adversary false) n) _).trans_eq ?_
+    rw [hrand, Game.advantage_comm (rand (dcrDistinguisher adversary true) n)]
+  have h5 : (10 : ℝ≥0) / 2 ^ n = 5 / 2 ^ n + 5 / 2 ^ n := by rw [← add_div]; norm_num
+  refine (Game.advantage_four_hop_le (advantage_gameOn_dcrRealGame_le hsize)
+    (advantage_gameOn_dcrRealGame_le hsize)).trans ?_
+  rw [h5, add_comm (5 / 2 ^ n : ℝ≥0), add_assoc]
+  exact add_le_add hmid le_rfl
 
 /-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13): if
 the decisional composite residuosity problem is hard relative to the generator's law, then
@@ -288,17 +325,7 @@ theorem DCR.indcpaOn_paillier {gen : ℕ → ProbComp Desc}
     INDCPAOn validMessages encNat (keyGen gen) encrypt := by
   intro adversary hA
   have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
-  have hmid : Negligible fun n => Game.advantage
-      (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary false) n)
-      (dcrRealGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary true) n) :=
-    negligible_of_le ((hD false).add (hD true)) fun n =>
-      (Game.advantage_triangle _
-        (dcrRandomGame (fun n => ProbComp.eval (gen n)) (dcrDistinguisher adversary false) n)
-        _).trans (add_le_add le_rfl
-          (dcrRandomGame_dcrDistinguisher_false_eq_true _ _ _ ▸ (Game.advantage_comm _ _).le))
-  have h5 := negligible_const_div_two_pow 5
-  exact negligible_of_le ((h5.add hmid).add h5) fun n =>
-    Game.advantage_four_hop_le (advantage_gameOn_dcrRealGame_le hsize adversary false n)
-      (advantage_gameOn_dcrRealGame_le hsize adversary true n)
+  exact negligible_of_le (((hD false).add (hD true)).add (negligible_const_div_two_pow 10))
+    fun n => advantage_gameOn_le_dcr (hsize n) adversary
 
 end Cslib.Crypto.Paillier

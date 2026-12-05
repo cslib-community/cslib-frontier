@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Group parameters with an attached public key
@@ -42,6 +44,10 @@ from DDH for `F` under `setup`. The reduction `ddhSampleKey` draws the key itsel
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhRandomGame_ddhSampleKey`: it plays the DDH games of
   `F.withKey` exactly.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.withKey`: DDH for `F` gives DDH for `F.withKey`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.WithinDDHProfile`: concrete step-profile predicate on DDH
+  distinguishers.
+* `Cslib.Crypto.PrimeOrderGroupFamily.ddhWithKey_of_ddhWithin`: finite conditional concrete DDH
+  transfer from `F` to `F.withKey`.
 
 ## References
 
@@ -153,5 +159,55 @@ theorem DDH.withKey {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {ke
   intro distinguisher hD
   have h := hDDH _ (isPPT_ddhSampleKey hkeyLen hD)
   simpa only [ddhRealGame_ddhSampleKey, ddhRandomGame_ddhSampleKey] using h
+
+/-- A DDH distinguisher runs within the step profile `T` of its encoded input `F.encDDHInput`.
+Because `WithinStepProfile` bounds halting transitions without bounding finite-control size
+(`#5285`, `#11120`), this predicate is used only for finite conditional transfers rather than
+asymptotic recovery. -/
+abbrev WithinDDHProfile (F : PrimeOrderGroupFamily) (n : ℕ) (T : ℕ → ℕ)
+    (distinguisher : F.DDHDistinguisher) : Prop :=
+  WithinStepProfile F.encDDHInput encBool n T fun x =>
+    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
+
+/-- **Finite conditional base-to-keyed concrete DDH transfer.** If every DDH distinguisher for `F`
+under `setup` running within step profile `T'` has advantage at most `εD n T'`, and `keyLen` is
+computable in polynomial time, then there exist glue constants `(c, d)` (depending only on `F` and
+`keyLen`) such that every keyed DDH distinguisher for `F.withKey` under `withKeySetup setup keyLen`
+running within step profile `T` has advantage at most
+`εD n (seqTime (gluePoly c d) (stepEnvelope T))`. -/
+theorem ddhWithKey_of_ddhWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    {εD : ℕ → (ℕ → ℕ) → NNReal}
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      F.WithinDDHProfile εD) :
+    ∃ c d : ℕ, Game.IndistinguishableWithin
+      (F.withKey.ddhRealGame (F.withKeySetup setup keyLen))
+      (F.withKey.ddhRandomGame (F.withKeySetup setup keyLen))
+      F.withKey.WithinDDHProfile
+      fun n T => εD n (seqTime (gluePoly c d) (stepEnvelope T)) := by
+  let prep : F.DDHInput → ProbComp F.withKey.DDHInput := fun x =>
+    (fun k => (⟨⟨x.secParam, (x.groupParameters, k),
+      x.leftPublic, x.rightPublic⟩, x.candidateShared⟩ : F.withKey.DDHInput)) <$>
+      BitString.sampleList (keyLen x.secParam)
+  have hprepPPT : IsPPTOn F.encDDHInput F.withKey.encDDHInput prep := by
+    refine (hkeyLen.comp (by fun_prop)).sampleList.map_with ?_
+    exact F.withKey.encDDHInput_mk_polyTime (by fun_prop) (by fun_prop)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+  obtain ⟨T₀, hT₀, hcomp₀⟩ := exists_withinStepProfile_of_isPPTOn hprepPPT
+  obtain ⟨c, d, -, -, hle⟩ := exists_le_gluePoly hT₀
+  refine ⟨c, d, fun n T distinguisher hD => ?_⟩
+  rw [← F.ddhRealGame_ddhSampleKey setup keyLen distinguisher n,
+    ← F.ddhRandomGame_ddhSampleKey setup keyLen distinguisher n]
+  refine hDDH n _ _ ?_
+  have htime : ComputesInTimeOn F.encDDHInput encBool
+      (fun x => seqTime (gluePoly c d) (stepEnvelope T) (F.encDDHInput x).length)
+      (fun x => prep x >>= fun y =>
+        distinguisher y.secParam y.groupParameters y.leftPublic y.rightPublic y.candidateShared) :=
+    ComputesInTimeOn.bind_seqTime (stepEnvelope_mono T)
+      ((hcomp₀ n).mono fun x => hle _)
+      (hD.mono fun y => le_stepEnvelope T le_rfl)
+  exact htime.congr fun x => by
+    simp only [prep, ddhSampleKey, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
+    rfl
 
 end Cslib.Crypto.PrimeOrderGroupFamily

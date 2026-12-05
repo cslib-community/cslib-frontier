@@ -47,6 +47,8 @@ This module provides:
   `Cslib.Crypto.Game.WithinTimeUpTo`, `Cslib.Crypto.Game.WithinOracleTime`,
   `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete query, halting-time, and `(t, q)` adversary
   predicates.
+* `Cslib.Crypto.WithinStepProfile`, `Cslib.Crypto.WithinStepProfileUpTo`: step-profile and scalar
+  length-capped step-profile predicates on programs.
 
 ## Main results
 
@@ -631,3 +633,34 @@ theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [Decidabl
   · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))
 
 end Cslib.Crypto.Game
+
+namespace Cslib.Crypto
+
+open Cslib.Probability Turing.MultiTapeTM
+
+/-- A program on `input`-encoded arguments runs within the length-indexed step profile `T`: one
+halting fair-coin machine realizes it within `T m` steps on every encoded input of length `m`. The
+parameter `n` is unused, and the predicate bounds only halting transitions without bounding
+finite-control state count or description size; accordingly it supports finite conditional
+transfers rather than concrete-to-asymptotic recovery of computational assumptions. -/
+@[expose] def WithinStepProfile {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (_n : ℕ) (T : ℕ → ℕ) (program : α → ProbComp β) : Prop :=
+  ComputesInTimeOn input output (fun a => T (input a).length) program
+
+/-- A program respects the scalar budget `t` on all encoded inputs of length at most `maxLen n`:
+some step profile within `t` up to `maxLen n` realizes it. Inputs longer than `maxLen n` are
+unconstrained in the bound; callers must choose `maxLen n` to cover actual game inputs. Like
+`WithinStepProfile`, it bounds halting transitions without bounding finite-control size. -/
+@[expose] def WithinStepProfileUpTo {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (maxLen : ℕ → ℕ) (n t : ℕ) (program : α → ProbComp β) : Prop :=
+  ∃ T : ℕ → ℕ, (∀ m ≤ maxLen n, T m ≤ t) ∧ WithinStepProfile input output n T program
+
+/-- Every uniform strict PPT program satisfies `WithinStepProfile` for some polynomial step
+profile `T` across all security parameters `n`. -/
+theorem exists_withinStepProfile_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
+    ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧ ∀ n, WithinStepProfile input output n T program := by
+  obtain ⟨t, ⟨T, hT, hle⟩, hc⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp h
+  exact ⟨T, hT, fun _ => hc.mono hle⟩
+
+end Cslib.Crypto
