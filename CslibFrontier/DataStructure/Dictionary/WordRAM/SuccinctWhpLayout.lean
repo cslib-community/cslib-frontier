@@ -1096,9 +1096,8 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
     have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
     have hkw_log := keysWordBitsWhp_lt_log hth
     have hvw_log := valsWordBitsWhp_lt_log hth
-    have hM_le_n : numBucketsWhp n_max ≤ n_max := by
-      have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-      exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le hth)
+    have hM_le_n : numBucketsWhp n_max ≤ n_max :=
+      numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     have hch := largeOffsetChain c U V w n_max
     have hkl_pos : 0 < keyLaneBitsWhp n_max := Nat.succ_pos _
     have hfp_w : fpBitsWhp n_max < w := by dsimp only [fpBitsWhp]; omega
