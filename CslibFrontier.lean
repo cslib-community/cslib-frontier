@@ -2456,6 +2456,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Unique
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothCode
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
 public import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModelRelative
+public import CslibFrontier.Computability.CostedIR.WordRAM.Realize
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFSecurity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.ParametersSpace
