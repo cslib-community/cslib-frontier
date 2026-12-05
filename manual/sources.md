@@ -5390,10 +5390,12 @@ OpenAI.
 *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 9.1, Proposition 9.3, §9.4 and §10.3.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
-[OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) proves the one-dimensional derivative facts used in the threshold rank argument of Lemma 9.1.
-Pointwise convex convergence gives convergence of the old suppliers' right bias derivatives at differentiability points, and right continuity handles the final common downward shift of the ordinary biases.
-The module also proves countability of convex kinks and a directional sum inequality.
-[Threshold rank, the derivative squeeze and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L114).
+[OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) supplies the one-dimensional derivative steps for the threshold rank argument of Lemma 9.1.
+The pointwise limit is convex, and at each differentiability point the left and right secants squeeze the right derivatives of the approximating functions.
+The argument applies this convergence to the old suppliers' bias coordinates.
+The right derivative is right-continuous, which handles the final common downward shift of the ordinary biases.
+The module also proves that convex kinks form a countable set and gives a directional sum inequality.
+[Threshold rank, the derivative squeeze and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
