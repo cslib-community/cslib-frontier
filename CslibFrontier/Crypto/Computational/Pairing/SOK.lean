@@ -296,9 +296,9 @@ theorem isPPTOn_sokExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome P.encSOKTranscript P.encSOKKey)
       (fun a => P.sokExecutionProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encPair encIn encNat) encIn := .fst _ _
+  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
   have hfst₂ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => p.fst.fst)
-      (encPair (encPair encIn encNat) encNat) encIn := hfst.comp (.fst _ _)
+      (encProd (encProd encIn encNat) encNat) encIn := hfst.comp (.fst _ _)
   exact (P.G₀.isPPTOn_sampleExp hn hd).bind_with
     ((P.G₀.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
       ((P.G₀.isPPTOn_sampleExp (hn.comp hfst₂) (hd.comp hfst₂)).bind_with
