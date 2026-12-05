@@ -1090,9 +1090,28 @@ theorem realizesWithin_fot_of_realizesWithin_otSFE {M NQ NR : Type}
     RealizesWithin (compose (otInSFEHybrid M) π) (fot M)
       ((compSimPoly 2).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 1) κ) := by
-  have hcomp := RealizesWithin.compose_trans (otInSFEHybrid_polyBounded M) hπ
-    (otInSFEHybrid_realizesWithin M) (fun _ _ _ _ _ => le_rfl)
-  exact hcomp.mono fun _ _ _ => le_of_eq (add_zero _)
+  intro AdvQ AdvR A pA hA
+  obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ :=
+    EmulatesWithin.compose (otInSFEHybrid_polyBounded M) hπ AdvQ AdvR A pA hA
+  let pMid : Polynomial ℕ := (compSimPoly (g.comp (Polynomial.X + 1) + 1)).comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    otInSFEHybrid_realizesWithin M AdvQ AdvR S₂ pMid (hS₂.mono hS₂g.le_eval_comp)
+  have hbound : SimPolyBound
+      ((compSimPoly 2).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
+      pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z => ?_⟩
+  have htri := advantage_triangle (compose (otInSFEHybrid M) π)
+    (compose (otInSFEHybrid M) (otSFE M).toProtocol) (fot M).toProtocol
+    A S₂ S₃ C Z κ z
+  have hsum : advantage (compose (otInSFEHybrid M) π)
+        (compose (otInSFEHybrid M) (otSFE M).toProtocol) A S₂ C Z κ z +
+      advantage (compose (otInSFEHybrid M) (otSFE M).toProtocol) (fot M).toProtocol
+        S₂ S₃ C Z κ z ≤ ε 1 (absorbPoly (absorbPoly pZ pA) 1) κ := by
+    simpa only [add_zero] using add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z)
+  exact htri.trans hsum
 
 /-- **Concrete dummy-adversary vertical composition (`EmulatesDummyWithin`):** any concrete
 dummy-adversary realization `EmulatesDummyWithin π (otSFE M).toProtocol pD ε` composes with
