@@ -4323,6 +4323,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Pus
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 public import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Certificates
+public import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalLoop
 public import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerMarginals
