@@ -153,34 +153,35 @@ precision is within the schedule. -/
 theorem child (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p) (h : OnSchedule C m x)
     (ha : active x = true) {c : State} (hc : c ∈ children x) :
     OnSchedule C m (FastContraction.child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   have hA := h.active_of_active ha
   have hb := hB _ _ _ hA
   obtain ⟨-, -, hg⟩ := lt_of_mem_children hc
   have hK := pow_slots_le_edges_of_active ha
   have hu := level_lt_levels hc
   obtain ⟨-, -, -, hua, -, -, -⟩ := by simpa only [active, decide_eq_true_eq] using ha
-  have hia : level x ((nodes x).getD c.1 0) < slots x := hu.trans_le hua
+  have hia : level x ((nodes x).getD j 0) < slots x := hu.trans_le hua
   have hslots : slots x = slotBits m x.depth := by rw [slots, h.scale_eq]
   have hlevels : levels x = taper m x.depth := by rw [levels, h.scale_eq]
   -- The child's edges.
-  have h16 : 16 * (FastContraction.child x nativeMk c).edges ≤ x.edges := by
+  have h16 : 16 * (FastContraction.child x nativeMk (j, i, β, g)).edges ≤ x.edges := by
     have := sixteen_mul_numEdges_nativeChild_le h.wf.2 hK hia h.degree_le
       (Δ := degreeBound m) (by rw [hslots]; exact hb.degree_mul_pairs_sq_le) x.fl
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 [])
-      c.2.2.1 ⟨c.2.2.2, hg⟩
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i [])
+      β ⟨g, hg⟩
     simpa only [FastContraction.child, nativeMk_eq h.wf ha hc, Call.edges] using this
   have hM := one_le_edges_of_active ha
-  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha c hc, fun v hv => ?_, ?_, ?_⟩
+  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha _ hc, fun v hv => ?_, ?_, ?_⟩
   · refine length_le_of_mem_vertices_nativeChild h.wf.2 hK hia h.degree_le
-      (by rw [hslots]; exact hb.two_mul_slots_le) x.fl (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) c.2.2.1 ⟨c.2.2.2, hg⟩ ?_
+      (by rw [hslots]; exact hb.two_mul_slots_le) x.fl (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) β ⟨g, hg⟩ ?_
     simpa only [FastContraction.child, nativeMk_eq h.wf ha hc] using hv
   · change _ < x.edges
     omega
-  · by_cases hs : (FastContraction.child x nativeMk c).edges ≤ leafSize m
+  · by_cases hs : (FastContraction.child x nativeMk (j, i, β, g)).edges ≤ leafSize m
     · exact Or.inl hs
     · refine Or.inr (hA.child h16 (by omega) ?_)
-      change nodePrec x c.1 ≤ _
+      change nodePrec x j ≤ _
       unfold nodePrec
       rw [hslots]
       refine hb.nodePrecision_le _ _ (by rw [← hlevels]; exact hu) ?_
@@ -222,10 +223,9 @@ theorem onSchedule_root {x₀ : Call T} (hC : 1 ≤ C) (hs : x₀.scale = m) (he
 /-- **The tuples of weight below `p` of the modes** are the mode budget of the weights `b + 1`. -/
 theorem length_budgetTuples_modeWeights (P T p : ℕ) :
     (BudgetTuples.budgetTuples (modeWeights P T p) p).length =
-      Finset.card (TensorNetwork.modeBudget
-        (fun Z : Fin P × Fin T × Fin p => (Z.2.2 : ℕ) + 1) p) := by
+      Finset.card (TensorNetwork.modeBudget (modeWeight (Fin P) (Fin T) p) p) := by
   have h := BudgetTuples.sum_filter_weight_lt_eq (nodup_modeList P T p) mem_modeList
-    (w := fun Z : Fin P × Fin T × Fin p => (Z.2.2 : ℕ) + 1) (fun _ => Nat.succ_pos _) p
+    (w := modeWeight (Fin P) (Fin T) p) (fun _ => Nat.succ_pos _) p
     (S := ℕ) (fun _ => 1)
   rw [map_modeList_weight] at h
   simp only [Finset.sum_const, smul_eq_mul, mul_one, List.map_const', List.sum_replicate] at h
