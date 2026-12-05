@@ -6256,6 +6256,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TseitinSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
+public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 public import CslibFrontier.Algorithms.WordRAM.CountingSort
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
@@ -7938,6 +7939,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 public import CslibFrontier.Probability.Freivalds
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit
+public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.GateClosure
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Tiles
