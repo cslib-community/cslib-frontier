@@ -34,9 +34,7 @@ follow-up corrupted-server `C = {0}` and Gap-CDH / One-More Gap-DH honest-server
   simulator oracle computation monad.
 * `Cslib.Crypto.Protocols.UC.OPRF.simQueryStatus`,
   `Cslib.Crypto.Protocols.UC.OPRF.simInitCore`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simSyncBlinded`,
   `Cslib.Crypto.Protocols.UC.OPRF.simEnsureH1`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simSampleH2`,
   `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO`,
   `Cslib.Crypto.Protocols.UC.OPRF.simHandleNet`,
   `Cslib.Crypto.Protocols.UC.OPRF.simWithCore`,
@@ -45,6 +43,13 @@ follow-up corrupted-server `C = {0}` and Gap-CDH / One-More Gap-DH honest-server
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashGroup`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_of_some`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_corruptServer`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_corruptClient`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_fresh`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simWithCore_of_mem_client`,
+  `Cslib.Crypto.Protocols.UC.OPRF.simWithCore_of_not_mem_client`: handler equations.
 * `Cslib.Crypto.Protocols.UC.OPRF.oprfSim_polyBounded`: constant-polynomial call budget
   `Polynomial.C 6` for `oprfSim`.
 
@@ -123,8 +128,7 @@ abbrev SimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
     let k ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order st.param)))
     return { desc := st.param, key := k.val }
 
-/-- Synchronize `simBlinded` with `st.pending` for an honest client (`1 ∉ C`). -/
-@[expose] noncomputable def simSyncBlinded (F : DecodablePrimeOrderGroupFamily)
+private noncomputable def simSyncBlinded (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (st : OPRFStatus F.Desc) (c : OPRFSimCore F) :
     SimProg F (OPRFSimCore F) :=
   if (1 : Fin 2) ∈ C then pure c
@@ -132,9 +136,8 @@ abbrev SimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
     match c.simBlinded with
     | some _ => pure c
     | none => do
-      let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc))ˣ)
-      return { c with
-        simBlinded := some (UnitScalar.ofUnit r, F.encode c.desc (r • F.generator c.desc)) }
+      let (r, w) ← ProbOracleComp.sample (sampleUnitElem F c.desc)
+      return { c with simBlinded := some (UnitScalar.ofUnit r, w) }
   else pure { c with simBlinded := none }
 
 /-- Look up or lazily sample the trapdoor `UnitScalar` for `H₁(c.desc, x)`. -/
@@ -143,23 +146,22 @@ abbrev SimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
   match c.h1Trapdoor.lookup x with
   | some sc => pure (sc, c)
   | none => do
-    let t ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc))ˣ)
+    let (t, _) ← ProbOracleComp.sample (sampleUnitElem F c.desc)
     let sc := UnitScalar.ofUnit t
     return (sc, { c with h1Trapdoor := (x, sc) :: c.h1Trapdoor })
 
-/-- Sample a fresh `outBits κ`-bit digest and cache it under `(x, u)`. -/
-@[expose] noncomputable def simSampleH2 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private noncomputable def simSampleH2 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (x u : List Bool) (c : OPRFSimCore F) :
     SimProg F (OPRFROValue × OPRFSimCore F) := do
   let y ← ProbOracleComp.sample (dyadicSample outBits κ)
   return (.digest y, { c with h2Cache := ((x, u), y) :: c.h2Cache })
 
 /-- Simulate one `oprfRO` query inside `oprfSim`. In the `0 ∈ C ∧ 1 ∉ C` branch, the fallback
-`simSampleH2` after `offlineEval` is unreachable against `foprf` (which always returns
-`.evalResult (some y)` when `0 ∈ C`). In the `0 ∉ C ∧ 1 ∈ C` branch, the fallback `simSampleH2`
+`H₂` sample after `offlineEval` is unreachable against `foprf` (which always returns
+`.evalResult (some y)` when `0 ∈ C`). In the `0 ∉ C ∧ 1 ∈ C` branch, the fallback `H₂` sample
 when `.inl (1, .eval x)` returns `none` is reachable on ticket exhaustion and marks the one-more
 Diffie–Hellman bad event. -/
-@[expose] noncomputable def simHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+noncomputable def simHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (q : OPRFROQuery F) (c : OPRFSimCore F) :
     SimProg F (OPRFROValue × OPRFSimCore F) :=
   match q with
@@ -172,8 +174,7 @@ Diffie–Hellman bad event. -/
       match c.h1Other.lookup key with
       | some w => pure (.groupElem w, c)
       | none => do
-        let u ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d))ˣ)
-        let w := F.encode d (u • F.generator d)
+        let (_, w) ← ProbOracleComp.sample (sampleUnitElem F d)
         return (.groupElem w, { c with h1Other := (key, w) :: c.h1Other })
   | .hashOut x u =>
     match c.h2Cache.lookup (x, u) with
@@ -232,7 +233,7 @@ Diffie–Hellman bad event. -/
 /-- Query `foprf.status`, initialize/synchronize `OPRFSimCore`, and execute `k st c₁`. The
 `fallback` return is unreachable against `foprf`, whose `status` query always returns
 `.status _`. -/
-@[expose] noncomputable def simWithCore {α : Type} (F : DecodablePrimeOrderGroupFamily)
+noncomputable def simWithCore {α : Type} (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (fallback : α)
     (k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (α × OPRFSimCore F))
     (s : OPRFSimState F) : SimProg F (α × OPRFSimState F) := do
@@ -273,6 +274,127 @@ across all static corruption sets `C : Finset (Fin 2)` (proved for `C = {0, 1}` 
   init := pure { secParam := κ }
   handle q s := oprfSimHandle F outBits C q s }
 
+/-! ### Simulator handler equations -/
+
+/-- Unfolding equation for `simHandleRO` on a `hashGroup` query. -/
+theorem simHandleRO_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (x : List Bool) (c : OPRFSimCore F) :
+    simHandleRO F outBits κ C (.hashGroup d x) c =
+      if F.encDesc d == F.encDesc c.desc then do
+        let (sc, c₁) ← simEnsureH1 F x c
+        return (.groupElem (blindWord F c.desc sc (F.encode c.desc (F.generator c.desc))), c₁)
+      else
+        let key := OPRFROQuery.hashGroup d x
+        match c.h1Other.lookup key with
+        | some w => pure (.groupElem w, c)
+        | none => do
+          let (_, w) ← ProbOracleComp.sample (sampleUnitElem F d)
+          return (.groupElem w, { c with h1Other := (key, w) :: c.h1Other }) := rfl
+
+/-- `simHandleRO` returns a cached `H₂` digest without touching `foprf`. -/
+theorem simHandleRO_hashOut_of_some (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) {x u : List Bool} {y : ℕ} {c : OPRFSimCore F}
+    (hlk : c.h2Cache.lookup (x, u) = some y) :
+    simHandleRO F outBits κ C (.hashOut x u) c = pure (.digest y, c) := by
+  simp only [simHandleRO, hlk]
+
+/-- `simHandleRO` on `H₂(x, u)` under corrupted server (`0 ∈ C ∧ 1 ∉ C`) and valid `u` unblinds
+`u` via `simEnsureH1` and queries `foprf.offlineEval`. -/
+theorem simHandleRO_hashOut_corruptServer (F : DecodablePrimeOrderGroupFamily)
+    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C)
+    {x u : List Bool} {c : OPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none)
+    (hu : F.isElem (c.desc, u) = true) :
+    simHandleRO F outBits κ C (.hashOut x u) c = do
+      let (sc, c₁) ← simEnsureH1 F x c
+      match ← queryNet (NetQ := OPRFIdealNetQ) (NetR := OPRFIdealNetR F)
+          (.inr (.offlineEval (unblindWord F c.desc sc u) x)) with
+      | .inr (.evalResult (some y)) =>
+        return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
+      | _ => do
+        let y ← ProbOracleComp.sample (dyadicSample outBits κ)
+        return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache }) := by
+  simp only [simHandleRO, hlk, hC, ↓reduceIte, hu, simSampleH2]
+  congr 1; funext ⟨sc, c₁⟩
+  congr 1; funext r
+  rcases r with _ | (_ | (_ | _)) <;> rfl
+
+/-- `simHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) forwards an `eval` query
+for `x` when `u` matches `c.key • H₁(c.desc, x)` and lazily samples a fallback digest otherwise. -/
+theorem simHandleRO_hashOut_corruptClient (F : DecodablePrimeOrderGroupFamily)
+    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C)
+    {x u : List Bool} {c : OPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none) :
+    simHandleRO F outBits κ C (.hashOut x u) c = do
+      let (sc, c₁) ← simEnsureH1 F x c
+      let h := blindWord F c.desc sc (F.encode c.desc (F.generator c.desc))
+      if u == F.smul (c.desc, c.key, h) then
+        match ← queryNet (NetQ := OPRFIdealNetQ) (NetR := OPRFIdealNetR F)
+            (.inl (1, .eval x)) with
+        | .inl (some (.value y)) =>
+          return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
+        | _ => do
+          let y ← ProbOracleComp.sample (dyadicSample outBits κ)
+          return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
+      else do
+        let y ← ProbOracleComp.sample (dyadicSample outBits κ)
+        return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache }) := by
+  have hnot : ¬ ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) := fun h => hC.1 h.1
+  simp only [simHandleRO, hlk, hnot, ↓reduceIte, hC, simSampleH2]
+  congr 1; funext ⟨sc, c₁⟩
+  dsimp only; split_ifs
+  · congr 1; funext r
+    rcases r with (_ | (_ | _)) | _ <;> rfl
+  · rfl
+
+/-- `simHandleRO` on an uncached `H₂(x, u)` when server and client share corruption status
+(`C = ∅` or `C = {0, 1}`) lazily samples a fresh `outBits κ`-bit digest. -/
+theorem simHandleRO_hashOut_fresh (F : DecodablePrimeOrderGroupFamily)
+    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    (h01 : ¬ ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C))
+    (h10 : ¬ ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C))
+    {x u : List Bool} {c : OPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none) :
+    simHandleRO F outBits κ C (.hashOut x u) c = do
+      let y ← ProbOracleComp.sample (dyadicSample outBits κ)
+      return (.digest y, { c with h2Cache := ((x, u), y) :: c.h2Cache }) := by
+  simp only [simHandleRO, hlk, h01, h10, ↓reduceIte, simSampleH2]
+
+/-- When party `1` is corrupted (`1 ∈ C`), `simWithCore` skips blinded-message synchronization and
+passes `simInitCore` directly to `k`. -/
+theorem simWithCore_of_mem_client {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    {C : Finset (Fin 2)} (hC : (1 : Fin 2) ∈ C) (fallback : α)
+    (k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (α × OPRFSimCore F))
+    (s : OPRFSimState F) :
+    simWithCore F C fallback k s = do
+      let some st ← simQueryStatus F | return (fallback, s)
+      let c₀ ← simInitCore F st s
+      let (r, c₂) ← k st c₀
+      return (r, { s with core := some c₂ }) := by
+  unfold simWithCore; congr 1; funext opt; cases opt with
+  | none => rfl
+  | some st => simp only [simSyncBlinded, hC, ↓reduceIte, pure_bind]
+
+/-- When party `1` is honest (`1 ∉ C`), `simWithCore` synchronizes `simBlinded` with
+`st.pending` via `sampleUnitElem` before calling `k`. -/
+theorem simWithCore_of_not_mem_client {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    {C : Finset (Fin 2)} (hC : (1 : Fin 2) ∉ C) (fallback : α)
+    (k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (α × OPRFSimCore F))
+    (s : OPRFSimState F) :
+    simWithCore F C fallback k s = do
+      let some st ← simQueryStatus F | return (fallback, s)
+      let c₀ ← simInitCore F st s
+      let c₁ ←
+        if st.pending then
+          match c₀.simBlinded with
+          | some _ => pure c₀
+          | none => do
+            let (r, w) ← ProbOracleComp.sample (sampleUnitElem F c₀.desc)
+            return { c₀ with simBlinded := some (UnitScalar.ofUnit r, w) }
+        else pure { c₀ with simBlinded := none }
+      let (r, c₂) ← k st c₁
+      return (r, { s with core := some c₂ }) := by
+  unfold simWithCore; congr 1; funext opt; cases opt with
+  | none => rfl
+  | some st => simp only [simSyncBlinded, hC, ↓reduceIte]
+
 /-! ### Simulator call budget -/
 
 private theorem simEnsureH1_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
@@ -280,8 +402,7 @@ private theorem simEnsureH1_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
   unfold simEnsureH1; cases c.h1Trapdoor.lookup x with
   | some _ => exact OracleComp.IsCostBounded.pure _ 1
   | none =>
-    exact ((Machine.isQueryBounded_sample
-      (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc))ˣ)).bind fun _ =>
+    exact ((Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 private theorem simSampleH2_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -301,8 +422,7 @@ private theorem simHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily) 
     · cases c.h1Other.lookup (.hashGroup d x) with
       | some _ => exact OracleComp.IsCostBounded.pure _ 3
       | none =>
-        exact ((Machine.isQueryBounded_sample
-          (ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ)).bind fun _ =>
+        exact ((Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F d)).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   | hashOut x u =>
     dsimp only [simHandleRO]
@@ -358,7 +478,7 @@ private theorem simWithCore_isQueryBounded {α : Type} (F : DecodablePrimeOrderG
       | some _ => exact OracleComp.IsCostBounded.pure _ 1
       | none =>
         exact ((Machine.isQueryBounded_sample
-          (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc))ˣ)).bind fun _ =>
+          (sampleUnitElem_isQueryBounded F c.desc)).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
     · exact OracleComp.IsCostBounded.pure _ 1
   unfold simWithCore

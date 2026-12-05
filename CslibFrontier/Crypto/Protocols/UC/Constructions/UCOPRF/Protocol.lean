@@ -94,6 +94,7 @@ certificates tracked in #5293 and #6043.
   `Cslib.Crypto.Protocols.UC.OPRF.unblindWord`: word-level blinding and unblinding operations used
   by `oprfHybridHandle`.
 * `Cslib.Crypto.Protocols.UC.OPRF.OPRFROQuery`, `Cslib.Crypto.Protocols.UC.OPRF.OPRFROValue`,
+  `Cslib.Crypto.Protocols.UC.OPRF.sampleUnitElem`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfROSample`, `Cslib.Crypto.Protocols.UC.OPRF.oprfRO`: local
   random oracle for `H₁` and `H₂`.
 * `Cslib.Crypto.Protocols.UC.OPRF.ClientSession`, `Cslib.Crypto.Protocols.UC.OPRF.OPRFNetQ`,
@@ -222,12 +223,25 @@ instance (F : DecodablePrimeOrderGroupFamily) : LawfulBEq (OPRFROQuery F) where
     · change (F.encDesc _ == F.encDesc _ && _ == _) = true; simp
     · change (_ == _ && _ == _) = true; simp
 
+/-- Sample a uniform unit scalar `u : (ZMod (F.order d))ˣ` together with its encoded group
+element `F.encode d (u • F.generator d)` (nonzero since `F.generator d` has prime order). -/
+@[expose] noncomputable def sampleUnitElem (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+    ProbComp ((ZMod (F.order d))ˣ × List Bool) := do
+  let u ← ProbComp.uniform (ZMod (F.order d))ˣ
+  return (u, F.encode d (u • F.generator d))
+
+/-- `sampleUnitElem F d` makes one private sample call. -/
+theorem sampleUnitElem_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+    (sampleUnitElem F d).IsQueryBounded 1 :=
+  ((ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind fun _ =>
+    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
 /-- Fresh-answer sampler for `oprfRO`. -/
 @[expose] noncomputable def oprfROSample (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) : OPRFROQuery F → ProbComp OPRFROValue
   | .hashGroup d _ => do
-    let u ← ProbComp.uniform (ZMod (F.order d))ˣ
-    return .groupElem (F.encode d (u • F.generator d))
+    let (_, w) ← sampleUnitElem F d
+    return .groupElem w
   | .hashOut _ _ => do
     let y ← dyadicSample outBits κ
     return .digest y
@@ -243,7 +257,7 @@ theorem oprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
   have hb : ∀ κ q, (oprfROSample F outBits κ q).IsQueryBounded 1 := by
     intro κ q; cases q with
     | hashGroup d _ =>
-      exact ((ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind fun _ =>
+      exact ((sampleUnitElem_isQueryBounded F d).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
     | hashOut _ _ =>
       exact ((dyadicSample_isQueryBounded outBits κ).bind fun _ =>
