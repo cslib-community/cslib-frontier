@@ -261,8 +261,9 @@ private theorem exec_phaseLoop {w bOff : ℕ} {inst : SparseInstance} :
       omega
 
 /-- **In-memory `O((1 + m + r + |E|) (1 + √ν))` execution of Hopcroft–Karp (`coreCode`).**
-Starting from any state `x` with `BaseRegs inst bOff x` and `CSRMem inst bOff x.mem`, `coreCode`
-terminates within `coreTime inst.m inst.r inst.numEdges inst.maxMatchingCard` instructions, leaving
+Assume `BaseRegs inst bOff x`, `CSRMem inst bOff x.mem`, and
+`Fits w (bOff + 7 * inst.m + 5 * inst.r + inst.numEdges + 8)`. From `x`, `coreCode` terminates
+within `coreTime inst.m inst.r inst.numEdges inst.maxMatchingCard` instructions, leaving
 the maximum matching `res.mate` in `colMate[0..r)` and the closed alternating-layer distances
 `res.dist` in `dist[0..m)`, while preserving `BaseRegs`, `CSRMem`, and all memory outside the
 workspace `[bOff + m + 1 + numEdges, outBase)`. -/
