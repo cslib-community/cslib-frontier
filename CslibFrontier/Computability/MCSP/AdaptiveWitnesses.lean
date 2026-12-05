@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Uladzislau Artsemyeu
 -/
 module
--- upstream: local-only (finite adaptive witness bounds for the quadratic MCSP slice)
+-- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.Restrictions
 import CslibFrontier.Computability.MCSP.SuperTwoN

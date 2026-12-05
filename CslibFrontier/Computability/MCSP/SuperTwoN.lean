@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Uladzislau Artsemyeu
 -/
 module
--- upstream: local-only (unconditional super-2N De Morgan circuit lower bound for mcspSquare)
+-- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.MonotoneForest
 public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
@@ -84,8 +84,7 @@ private theorem synthesis_affine_comp {n : ℕ} {s : Set (BooleanFunction n)} :
       have hEq : (fun x : BitString n => affine a b0 (fun i => vars i x)) =
           fun x => affine (Fin.tail a) b0 (fun i => vars i.succ x) := by
         funext x
-        rw [affine_succ, ha0]
-        simp
+        rw [affine_succ, ha0, Bool.false_and, Bool.false_xor]
         rfl
       rw [hEq]
       exact ih.mono Set.Subset.rfl Set.Subset.rfl (by omega)
@@ -96,8 +95,7 @@ private theorem synthesis_affine_comp {n : ℕ} {s : Set (BooleanFunction n)} :
           (fun x : BitString n => vars 0 x ^^ affine (Fin.tail a) b0 (fun i => vars i.succ x)) =
           fun x => affine a b0 (fun i => vars i x) := by
         funext x
-        rw [affine_succ, ha0]
-        simp
+        rw [affine_succ, ha0, Bool.true_and]
         rfl
       rw [hEq] at hXor
       exact hXor.mono Set.Subset.rfl Set.Subset.rfl (by omega)
@@ -245,8 +243,8 @@ private theorem dot_basisVec : ∀ {m : ℕ} (i : Fin m) (w : BitString m),
       rw [show Fin.tail (fun j : Fin (m + 1) => decide (j = i'.succ)) =
         (fun j : Fin m => decide (j = i')) from funext fun j => by simp [Fin.tail, Fin.succ_inj],
         dot_basisVec i' (Fin.tail w)]
-      simp [(Fin.succ_ne_zero i').symm]
-      rfl
+      simp only [(Fin.succ_ne_zero i').symm, decide_false, Bool.false_and, Bool.false_xor,
+        Fin.tail]
 
 private theorem affine_bitXor_param {m : ℕ} (a a' : BitString m) (b0 b0' : Bool) (z : BitString m) :
     affine (bitXor a a') (b0 ^^ b0') z = (affine a b0 z ^^ affine a' b0' z) := by
