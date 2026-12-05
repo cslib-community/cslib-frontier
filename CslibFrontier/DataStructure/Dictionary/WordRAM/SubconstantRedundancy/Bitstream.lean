@@ -207,7 +207,7 @@ def writeBitsAtGenProg : BitAccess × ℕ → Memory.Prog Unit
     a.width a.wordBits s
 
 /-- `readBitsAtGenProg` leaves the memory state unchanged. -/
-@[simp] theorem clientState_readBitsAtGenProg (a : BitAccess) (s : Memory.State) :
+theorem clientState_readBitsAtGenProg (a : BitAccess) (s : Memory.State) :
     (Memory.spec 0).clientState s (readBitsAtGenProg a) = s :=
   clientState_readBitSliceGenProg _ s
 
