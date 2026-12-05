@@ -87,8 +87,9 @@ generator matrices and composed monotone span programs to
 * `Cslib.Crypto.Protocols.SecretSharing.masseyMSP_accepts_iff`,
   `Cslib.Crypto.Protocols.SecretSharing.masseyMSP_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.masseyCodeword_of_linearShare`,
-  `Cslib.Crypto.Protocols.SecretSharing.linearShare_of_masseyCodeword`: set-level correspondence
-  between Massey's linear-code LSSS and `masseyMSP G h`.
+  `Cslib.Crypto.Protocols.SecretSharing.linearShare_of_masseyCodeword`,
+  `Cslib.Crypto.Protocols.SecretSharing.massey_weight_sum_eq`: set-level correspondence and
+  explicit-weight reconstruction between Massey's linear-code LSSS and `masseyMSP G h`.
 * `Cslib.Crypto.Protocols.SecretSharing.or_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.and_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.linearShare_or_inl`,
@@ -602,6 +603,24 @@ theorem linearShare_of_masseyCodeword (G : Matrix (Fin k) (Fin (n + 1)) F)
       dotProduct u (masseyPartyCol G i)
     rw [hv_cons, ← masseyCoordEquiv_partyCol G htarget i, hdot, LinearEquiv.symm_apply_apply,
       dotProduct_comm]
+
+/-- Any linear combination `∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G`
+reconstructs `secret` from `linearShare (masseyMSP G htarget) ρ secret` without invoking
+`Classical.choose`. -/
+theorem massey_weight_sum_eq (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) {A : Finset (Fin n)} (w : A → F)
+    (hw : ∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G)
+    (ρ : LinearKey (masseyMSP G htarget)) (secret : F) :
+    ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩ =
+      secret := by
+  obtain ⟨u, hu0, hui⟩ := masseyCodeword_of_linearShare G htarget ρ secret
+  calc
+    ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩
+      = ∑ i : A, w i * (u ᵥ* G) i.val.succ := by
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [hui i.val]
+    _ = (u ᵥ* G) 0 := massey_codeword_reconstruct G w hw u
+    _ = secret := hu0
 
 end MasseyToMSP
 
