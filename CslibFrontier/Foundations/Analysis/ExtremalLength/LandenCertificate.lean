@@ -8,7 +8,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Landen
-public import Mathlib.Analysis.Real.Pi.Bounds
+public import CslibFrontier.Foundations.Data.Rat.Rounding
+import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Rational certificates for the Landen bounds
@@ -18,16 +19,16 @@ The Landen bounds of `Landen.lean` end in a real inequality with `log` and `π`
 rational enclosures with proved soundness, so that a whole comparison of two two-slit rings is a
 single Boolean check on `ℚ` that the kernel can decide.
 
-* `Real.expUpper D r y` is a rational upper bound on `exp y` for `0 ≤ y < 2 ^ r`: the bound
-  `exp x ≤ 1 / (1 - x)` at `x = y / 2 ^ r`, squared `r` times, rounding up to the grid `1 / D`
-  after each squaring (`Real.exp_le_expUpper`).
+* `Real.expUpper D r y` bounds `exp y` from above when `0 < D` and `0 ≤ y < 2 ^ r`. It takes
+  `1 / (1 - y / 2 ^ r)` as an upper bound on `exp (y / 2 ^ r)`, squares it `r` times, and
+  rounds up to the grid `1 / D` after each squaring (`Real.exp_le_expUpper`).
 * `Real.logLowerOk D r x ℓ` checks `exp ℓ ≤ expUpper D r ℓ ≤ x`, hence `ℓ ≤ log x`
   (`Real.le_log_of_logLowerOk`).
 * `Complex.landenCertOk` bundles an up-chain for `s`, a down-chain for `s'`, two `log` lower
   bounds and an upper bound `p` on `π` (checked against Mathlib's `Real.pi_lt_d6`), and checks
   `d * 2 ^ (n + m) * p ^ 2 < ℓA * ℓB`. If it holds, then `twoSlitCap s ≤ d * twoSlitCap s'` is
-  false (`Complex.not_twoSlitCap_le_mul`): no rational map of degree `d` can map the first ring
-  into the second.
+  false (`Complex.not_twoSlitCap_le_mul`), ruling out rational maps of degree at most `d` that
+  satisfy the condenser pull-back hypotheses for the two rings.
 
 The last statement is the one a minimum-order checker calls: the filter theorem gives
 `twoSlitCap s ≤ d * twoSlitCap s'` for a filter of degree `d`, and the certificate refutes it.
@@ -36,8 +37,13 @@ The last statement is the one a minimum-order checker calls: the filter theorem 
 
 The comparison `(2 / π) log A / 2 ^ n ≤ d * 2 ^ m * (2 π / log B)` of
 `Complex.le_mul_of_twoSlitCap_le_mul` is equivalent to `log A * log B ≤ d * 2 ^ (n + m) * π ^ 2`,
-so only lower bounds on the two logarithms and an upper bound on `π` are needed. The relative
-error of `expUpper` is about `y ^ 2 / 2 ^ (r + 1)` plus `r` roundings of size `1 / D`.
+so only lower bounds on the two logarithms and an upper bound on `π` are needed.
+
+After each squaring in `expUpper`, rounding gives a reduced denominator dividing `D`. This keeps
+successive denominators bounded. The Taylor estimator `Cslib.LinearAlgebra.expUpper` uses
+exact powering, which raises the reduced denominator of its base to the full exponent.
+Later squarings can amplify the error from earlier roundings, so the grid scale affects
+whether `logLowerOk` accepts a candidate lower bound.
 -/
 
 @[expose] public section
@@ -46,21 +52,14 @@ open Real
 
 namespace Real
 
-/-- Round a rational up to the grid `1 / D`: `⌈q * D⌉ / D`. -/
-def roundUp (D : ℕ) (q : ℚ) : ℚ := ⌈q * D⌉ / D
-
-/-- `roundUp` rounds up. -/
-theorem le_roundUp {D : ℕ} (hD : 0 < D) (q : ℚ) : q ≤ roundUp D q := by
-  rw [roundUp, le_div_iff₀ (by exact_mod_cast hD)]
-  exact Int.le_ceil _
-
-/-- A rational upper bound on `exp y` for `0 ≤ y < 2 ^ r`: `1 / (1 - y / 2 ^ r)`, squared `r`
-times with rounding up to the grid `1 / D` after each squaring. -/
+/-- For `0 < D` and `0 ≤ y < 2 ^ r`, an upper bound on `exp y` obtained by squaring
+`1 / (1 - y / 2 ^ r)` a total of `r` times and rounding up to the grid `1 / D` after each
+squaring. -/
 def expUpper (D : ℕ) : ℕ → ℚ → ℚ
   | 0, y => 1 / (1 - y)
-  | r + 1, y => roundUp D (expUpper D r (y / 2) ^ 2)
+  | r + 1, y => Rat.roundUp D (expUpper D r (y / 2) ^ 2)
 
-/-- **Soundness of `expUpper`.** For `0 ≤ y < 2 ^ r`, `exp y ≤ expUpper D r y`. -/
+/-- The estimate bounds `exp y` from above for a positive grid scale and `0 ≤ y < 2 ^ r`. -/
 theorem exp_le_expUpper {D : ℕ} (hD : 0 < D) (r : ℕ) {y : ℚ} (hy0 : 0 ≤ y) (hy : y < 2 ^ r) :
     exp y ≤ expUpper D r y := by
   induction r generalizing y with
@@ -75,10 +74,11 @@ theorem exp_le_expUpper {D : ℕ} (hD : 0 < D) (r : ℕ) {y : ℚ} (hy0 : 0 ≤ 
     calc exp y = exp ((y / 2 : ℚ) : ℝ) ^ 2 := by
           rw [← exp_natCast_mul]; push_cast; ring_nf
       _ ≤ ((expUpper D r (y / 2) : ℚ) : ℝ) ^ 2 := by gcongr
-      _ ≤ _ := by exact_mod_cast le_roundUp hD _
+      _ ≤ _ := by exact_mod_cast Rat.le_roundUp (Nat.cast_pos.mpr hD) _
 
-/-- The check that `ℓ` is a lower bound on `log x`: `0 ≤ ℓ < 2 ^ r` and
-`expUpper D r ℓ ≤ x`. -/
+/-- Checks `ℓ ≤ log x` using `expUpper D r ℓ ≤ x` with grid scale `0 < D` and
+`0 ≤ ℓ < 2 ^ r`. The strict bound excludes `ℓ = 2 ^ r`, where the initial denominator in
+`expUpper` is zero. -/
 def logLowerOk (D r : ℕ) (x ℓ : ℚ) : Bool :=
   decide (0 < D) && decide (0 ≤ ℓ) && decide (ℓ < 2 ^ r) && decide (expUpper D r ℓ ≤ x)
 

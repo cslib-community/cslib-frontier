@@ -15,9 +15,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 /-!
 # Tests for the Landen bounds on the capacity of a two-slit ring
 
-The two-slit ring with plates `[0, 16 / 25]` and `[1, ∞]` (`κ = 4 / 5`) has capacity
-`2 K(κ) / K'(κ) ≈ 2.2794` (untrusted numerics, mpmath). The base bounds alone give `[0.965, 4.532]`
-(see `CondenserCapacity.lean`). One Landen step on each side tightens this:
+The base bounds put the capacity of the two-slit ring with plates `[0, 16 / 25]` and `[1, ∞]`
+in `[0.85, 4.6]` (see `CondenserCapacity.lean`). One Landen step on each side tightens this:
 
 * up-chain `[4 / 5]`: the inner plate becomes `16 / 5 / (81 / 25) = 80 / 81`, and the semicircle
   bound there, halved, is `log 161 / π ≈ 1.617`;
@@ -28,7 +27,7 @@ The two-slit ring with plates `[0, 16 / 25]` and `[1, ∞]` (`κ = 4 / 5`) has c
 The test certifies that the capacity lies in `[1.5, 3.2]`. The chain conditions are decided by the
 kernel on `ℚ`; the logarithm and `π` inequalities use Mathlib's bounds on `e` and `π`.
 
-The last test is a whole comparison checked by `landenCertOk` alone: no rational map of degree at
+A whole comparison is checked by `landenCertOk` alone: no rational map of degree at
 most 2 sends this ring into the one with inner plate `[0, 1 / 10000]`. The certificate is the
 up-chain `[4 / 5]`, an empty down-chain with annulus parameter `1 / 39000`, `log 161 ≥ 5`,
 `log 39000 ≥ 10.5` (each by 10 squarings on the grid `10⁻²⁰`) and `π ≤ 3.141593`; the check is
@@ -84,6 +83,10 @@ example :
     refine ENNReal.ofReal_le_ofReal ?_
     rw [mul_div_assoc', div_le_iff₀ (by linarith)]
     nlinarith
+
+/-- The logarithm check rejects the endpoint where the exponential estimate divides by zero. -/
+example : Real.logLowerOk 1 3 100 (2 ^ 3) = false := by
+  decide +kernel
 
 /-- No rational map of degree at most 2 sends the two-slit ring with inner plate `[0, 16 / 25]`
 into the one with inner plate `[0, 1 / 10000]`: the capacity comparison of the pull-back lemma

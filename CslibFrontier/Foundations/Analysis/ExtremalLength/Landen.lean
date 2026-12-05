@@ -13,21 +13,19 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
 # Landen steps for the capacity of a two-slit ring
 
 The two-slit ring `T(s)` is the condenser with plates `[0, s]` and `[1, ∞]` on the real axis
-(`Complex.twoSlitCap s`; in the notation of #10482, milestone 6, `s = κ ^ 2`). Its capacity is
-`2 K(κ) / K'(κ)`, but no elliptic integral appears here. Instead, the two elementary bounds of
-`BaseBounds.lean` are sharpened by **Landen steps**.
+(`Complex.twoSlitCap s`; in the notation of #10482, milestone 6, `s = κ ^ 2`). Landen steps
+give finite bounds on its capacity by transporting the elementary estimates of
+`BaseBounds.lean` to different inner plates.
 
 The Landen step is the degree-2 rational map `z ↦ m_t(z) ^ 2`, where
 `m_t(z) = (-(1 + t) z + 2 t) / ((1 + t) z - 2)` is the Möbius map of `BaseBounds.lean`. It sends
-`[0, 4 t / (1 + t) ^ 2]` onto `[0, t ^ 2]`, `[1, ∞)` into `[1, ∞)` apart from one pole, and `∞`
+`[0, 4 t / (1 + t) ^ 2]` into `[0, t ^ 2]`, `[1, ∞)` into `[1, ∞)` apart from one pole, and `∞`
 to `1`, so the pull-back lemma `condenserCap_le_mul_of_rational` gives
 
   `twoSlitCap (4 t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2)`
 
-(`twoSlitCap_le_two_mul`). In fact this is an equality, Landen's transformation of the modulus,
-but only the inequality is needed. Read one way it bounds a ring from above by a thinner one, read
-the other way it bounds a ring from below by a fatter one; either way each step halves the error
-of the base bound it feeds, and both chains converge to `2 K / K'`.
+(`twoSlitCap_le_two_mul`). This gives an upper bound at the larger inner plate in terms of the
+smaller one and a lower bound at the smaller plate in terms of the larger one.
 
 The iterated bounds are stated in a **rational-parameter form** with no square roots. A chain is a
 list of rational parameters `t`. Each step rounds in the safe direction by monotonicity of the
@@ -60,10 +58,11 @@ filter.
 
 ## Implementation notes
 
-The Landen step is proved here from the pull-back lemma. The map is Landen's degree-2
-transformation in the form of the squaring map of Ahlfors (*Conformal Invariants*, AMS Chelsea
-2010, §4-8, p. 63) after a Möbius normalization; Landen's equality
-`M(T(κ)) = 2 M(T((1 - κ') / (1 + κ')))` is not used.
+The one-sided capacity inequality is an original application of the condenser pull-back lemma
+inspired by [Ahlfors, §4-8, p. 63][Ahlfors2010], where squaring relates two curve families in
+the unit disk. The finite bounds depend on the chosen rational parameters. For example, repeating
+`t = 1 / 4` from `s = 16 / 25` gives up-chains whose lower bounds tend to zero, while repeating
+it from `s = 1 / 16` with `b = 1 / 60` gives down-chains whose upper bounds double at each step.
 -/
 
 @[expose] public section
@@ -93,9 +92,10 @@ theorem eval_landen (t : ℝ) (z : ℂ) :
       ((mobiusNum t).eval z / (mobiusDen t).eval z) ^ 2 := by
   rw [landenNum, landenDen, eval_pow, eval_pow, div_pow]
 
-/-- **The Landen step.** For `0 < t < 1`, the degree-2 map `m_t ^ 2` sends the two-slit ring with
-inner plate `[0, 4 t / (1 + t) ^ 2]` into the one with inner plate `[0, t ^ 2]`, so the pull-back
-lemma gives `twoSlitCap (4 t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2)`. -/
+/-- **The one-sided Landen step.** For `0 < t < 1`, the degree-2 map `m_t ^ 2` sends the
+plates of the two-slit ring with inner plate `[0, 4 t / (1 + t) ^ 2]` into the corresponding
+plates of the ring with inner plate `[0, t ^ 2]`. The condenser pull-back lemma gives
+`twoSlitCap (4 t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2)`. -/
 theorem twoSlitCap_le_two_mul {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
     twoSlitCap (4 * t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2) := by
   have hden1 : (mobiusDen t).eval 1 ≠ 0 := by
