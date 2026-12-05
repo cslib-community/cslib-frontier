@@ -383,10 +383,8 @@ theorem exists_reedSolomon_graph_of_slice_bounds
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite split.rowLabels
   let := Fintype.ofFinite split.columnLabels
-  have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis (Subtype.val ∘ b) hv hk
-  obtain ⟨htable, hcolLabels, hrowSize, hcolSize⟩ :=
-    natCard_reedSolomonSplitOfBasis b hk
+  obtain ⟨hinj, htable, hcolLabels, hrowSize, hcolSize⟩ :=
+    reedSolomonSplitOfBasis_injOn_and_card b hk
   change ∀ l : F, Nat.card (split.rowSpace l) = 2 ^ (k / 2 + 3) at hrowSize
   have hcard : Nat.card L = 2 ^ k := by
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,

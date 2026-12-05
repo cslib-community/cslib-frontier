@@ -81,12 +81,13 @@ theorem finrank_children_lt_of_reedSolomonSplitOfSubmodule [FiniteDimensional (Z
     reedSolomon_row_column_domains_of_submodule bases L hlarge
   exact ⟨fun label => (hrows label).trans_lt (by omega), hcolumns.trans_lt (by omega)⟩
 
-/-- Point counts for the full table, column labels, and recursive slices of the split
-defined by an ordered basis of the input domain. -/
-theorem natCard_reedSolomonSplitOfBasis [FiniteDimensional (ZMod 2) F]
+/-- The split's vertical map is injective on row labels. The table, column labels, and
+recursive slices have the indicated point counts. -/
+theorem reedSolomonSplitOfBasis_injOn_and_card [FiniteDimensional (ZMod 2) F]
     {k : ℕ} {L : Submodule (ZMod 2) F} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
-    Nat.card split.tableAddresses = 8 * Nat.card L ∧
+    Set.InjOn split.vertical.eval split.rowLabels ∧
+      Nat.card split.tableAddresses = 8 * Nat.card L ∧
       Nat.card split.columnLabels = 4 * 2 ^ (k / 2) ∧
       (∀ label, Nat.card (split.rowSpace label) = 2 ^ (k / 2 + 3)) ∧
       Nat.card split.columnSpace = 2 ^ (k - k / 2) := by
@@ -94,10 +95,10 @@ theorem natCard_reedSolomonSplitOfBasis [FiniteDimensional (ZMod 2) F]
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let v : Fin k → F := Subtype.val ∘ b
   have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  obtain ⟨_, _, _, _, hrowDim, hcolDim⟩ := reedSolomon_row_column_domains_of_basis v hv hk
+  obtain ⟨hinj, _, _, _, hrowDim, hcolDim⟩ := reedSolomon_row_column_domains_of_basis v hv hk
   have card (S : Submodule (ZMod 2) F) : Nat.card S = 2 ^ finrank (ZMod 2) S := by
     rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-  refine ⟨?_, ?_, fun l => (card _).trans (congrArg (2 ^ ·) (hrowDim l)),
+  refine ⟨hinj, ?_, ?_, fun l => (card _).trans (congrArg (2 ^ ·) (hrowDim l)),
     (card _).trans (congrArg (2 ^ ·) hcolDim)⟩
   · rw [card L, finrank_eq_card_basis b, Fintype.card_fin]
     exact natCard_reedSolomonSplitOfBasis_tableAddresses v hv hk
@@ -180,7 +181,7 @@ theorem graph_disagreement_fraction_le [FiniteDimensional (ZMod 2) F]
         f a.val.1 a.val.2 ≠ g a.val.1 a.val.2} : ℝ) / Nat.card split.tableAddresses) := by
   intro split
   have htable : Nat.card split.tableAddresses = 8 * Nat.card L :=
-    (natCard_reedSolomonSplitOfBasis (bases L) (by omega)).1
+    (reedSolomonSplitOfBasis_injOn_and_card (bases L) (by omega)).2.1
   rw [htable, Nat.cast_mul, Nat.cast_ofNat, ← mul_div_assoc, mul_div_mul_left _ _ (by norm_num)]
   exact div_le_div_of_nonneg_right (Nat.cast_le.mpr
     (card_graph_disagreements_le_table (bases L) (by omega) f g)) (Nat.cast_nonneg _)
@@ -221,9 +222,7 @@ theorem exists_reedSolomon_graph_of_row_fits [FiniteDimensional (ZMod 2) F]
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite split.rowLabels
   let v : Fin k → F := Subtype.val ∘ b
-  have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis (Subtype.val ∘ b) hv hk
-  obtain ⟨_, hcols, hrows, _⟩ := natCard_reedSolomonSplitOfBasis b hk
+  obtain ⟨hinj, _, hcols, hrows, _⟩ := reedSolomonSplitOfBasis_injOn_and_card b hk
   refine ⟨fun z => Q.evalEval z (split.vertical.eval z), ?_, ?_⟩
   · rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
       finrank_eq_card_basis b, Fintype.card_fin]
@@ -305,9 +304,8 @@ theorem exists_reedSolomon_graph_of_row_column_fits [FiniteDimensional (ZMod 2) 
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite split.rowLabels
   let := Fintype.ofFinite split.columnLabels
+  obtain ⟨hinj, _, hcolLabels, _, hcolSize⟩ := reedSolomonSplitOfBasis_injOn_and_card b hk
   have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis (Subtype.val ∘ b) hv hk
-  obtain ⟨_, hcolLabels, _, hcolSize⟩ := natCard_reedSolomonSplitOfBasis b hk
   obtain ⟨hrowCut, hcolCut⟩ := additive_rowColumn_cutoffs (Subtype.val ∘ b) hv hk
   let hA := Set.toFinite (split.columnLabels : Set F)
   let hB := Set.toFinite (split.columnSpace : Set F)
