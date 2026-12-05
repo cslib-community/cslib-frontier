@@ -8,16 +8,16 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.CauchyIntegral
-public import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
 public import Mathlib.MeasureTheory.Function.Jacobian
-public import Mathlib.RingTheory.Complex
-public import Mathlib.RingTheory.Norm.Transitivity
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Analysis.Calculus.Deriv.Polynomial
 public import Mathlib.Topology.Algebra.Polynomial
+import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
+import Mathlib.RingTheory.Complex
+import Mathlib.RingTheory.Norm.Transitivity
 
 /-!
-# The area formula with multiplicity for holomorphic maps
+# Weighted area inequalities with multiplicity for holomorphic maps
 
 A holomorphic map `f` of an open set `Ω ⊆ ℂ` that takes each value at most `d` times stretches
 area by `‖f'‖ ^ 2` and covers each point of its image at most `d` times. So for every measurable
@@ -43,7 +43,7 @@ pulled-back metric `ρ (f z) * ‖f' z‖` by `d` times that of `ρ`.
   real-linear map of the plane, has determinant `‖c‖ ^ 2`.
 * `Complex.lintegral_image_eq_lintegral_enorm_deriv_sq_mul`: change of variables for a holomorphic
   injection.
-* `Complex.lintegral_enorm_deriv_sq_mul_comp_le`: the area inequality with multiplicity for a
+* `Complex.lintegral_enorm_deriv_sq_mul_comp_le`: the weighted area inequality for a
   holomorphic map with fibres of size at most `d`.
 * `Polynomial.lintegral_enorm_deriv_sq_mul_comp_div_le`: the same for a nonconstant rational
   function of degree at most `d`, over all of `ℂ`.
@@ -183,8 +183,8 @@ private theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Di
   rw [encard_coe_eq_coe_finsetCard] at this
   exact_mod_cast this
 
-/-- **The area formula with multiplicity.** If `f` is holomorphic on an open set `Ω` and takes each
-value at most `d` times on `Ω`, then for every measurable weight `g`,
+/-- **Weighted area inequality with multiplicity.** If `f` is holomorphic on an open set `Ω`
+and takes each value at most `d` times on `Ω`, then for every measurable weight `g`,
 `∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w`. -/
 theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
     {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) {g : ℂ → ℝ≥0∞} (hg : Measurable g) :
@@ -241,7 +241,7 @@ theorem forall_sub_C_mul_ne_zero_of_eval_div_ne {z₁ z₂ : ℂ} (h₁ : q.eval
 polynomials have degree at most `d` and `p - C u * q ≠ 0` for every `u`.
 The off-pole fibre is contained in the roots of `p - C w * q`.
 When `q = 0` the fibre off its zeros is empty. -/
-theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
+private theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
     (hnc : ∀ w : ℂ, p - C w * q ≠ 0) (w : ℂ) :
     {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w}.encard ≤ d := by
   have hsub : {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w} ⊆
@@ -254,8 +254,8 @@ theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
   exact (encard_le_encard hsub).trans (encard_le_coe_iff_finite_ncard_le.mpr
     ⟨rootSet_finite _ _, (ncard_rootSet_le _ _).trans hdeg⟩)
 
-/-- **The area formula with multiplicity for a rational function.** If `p` and `q` have degree at
-most `d`, `q ≠ 0`, and `p - C w * q ≠ 0` for every `w`, then for every measurable weight `g`,
+/-- **Weighted area inequality for a rational function.** If `p` and `q` have degree at most
+`d`, `q ≠ 0`, and `p - C w * q ≠ 0` for every `w`, then for every measurable weight `g`,
 `∫⁻ z, ‖(p / q)'‖ₑ ^ 2 * g (p / q) ≤ d * ∫⁻ w, g w`. The zeros of `q`, where Lean's `p / q` is
 `0`, form a finite and hence null set. With `g = ‖∇v‖ ^ 2` the inequality bounds the weighted
 integral used to estimate the energy of the condenser pull-back of `v`. -/
