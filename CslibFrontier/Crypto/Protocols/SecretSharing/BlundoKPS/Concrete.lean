@@ -44,10 +44,11 @@ fixed challenge value.
 
 The threshold is sharp for every mix. With `t + 1` helper parties, the `interpolationAttack`
 learns the key that each helper shares with one target party, by corrupting the helper or by
-asking for that key, as a predicate on the helpers prescribes. It interpolates the key polynomial
-of the target party and recognises the target key. It makes `t + 1` requests and has advantage
-exactly `1 - 1 / |F|` (`advantage_keyGame_interpolationAttack`). In particular `t + 1` leaked
-keys break a pair without any corruption.
+asking for that key, as a predicate `corrupt` on the helpers prescribes. It makes one request per
+helper in phase 1 (`queriesWith_interpolationAttack`), zero requests after the challenge
+(`queriesWith_interpolationAttack_test`, `queriesSatisfy_interpolationAttack`), and recognizes the
+target key with advantage `1 - 1 / |F|` (`advantage_keyGame_interpolationAttack`). In particular
+`t + 1` leaked keys break a pair without any corruption.
 
 The games count requests and not running time. A randomized adversary is a distribution over
 deterministic strategies; the strategies and their tests are arbitrary functions. Requests for a
@@ -61,8 +62,7 @@ are excluded by `FreshFor` together with the target key; nothing is proved about
   a `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.Guess`.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.IsRequestBounded`: at most `q` requests in
   total.
-* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.FreshFor`: a request does not give away the
-  target key by itself.
+* `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.FreshFor`: a request avoids the target pair.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.keyGame`: the key-indistinguishability game.
 * `Cslib.Crypto.Protocols.SecretSharing.BlundoKPS.interpolationAttack`: the attack with `t + 1`
   helpers.
@@ -117,20 +117,25 @@ key, whatever the answers and the challenge. -/
 @[expose] def IsRequestBounded {F : Type} [Semiring F] (P : Strategy F) (q : ℕ) : Prop :=
   ∀ k, (P >>= fun g => g.test k).IsQueryBounded q
 
-section Fixed
+section Answer
 
-variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {t : ℕ}
+variable {F : Type} [CommSemiring F] {t : ℕ}
 
-omit [Fintype F] [DecidableEq F] in
 /-- The dealer's answer to a request under the master polynomial `A`: the key polynomial of a
 corrupted party, or the key of a pair. -/
 @[expose] noncomputable def answer (A : SymBivar F t) : (r : Request F) → requestSpec F r
   | .inl x => keyPoly A x
   | .inr p => pairKey A p.1 p.2
 
+end Answer
+
+section Fixed
+
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {t : ℕ}
+
 omit [Field F] [Fintype F] [DecidableEq F] in
-/-- The request does not by itself give away the key of `u` and `v`: a corrupted party is neither
-of them, and a requested key involves a party other than them. -/
+/-- The request avoids the target pair `u`, `v`: a corrupted party is neither of them, and a
+requested key involves a party other than them. -/
 @[expose] def FreshFor (u v : F) : Request F → Prop
   | .inl x => x ≠ u ∧ x ≠ v
   | .inr p => (p.1 ≠ u ∧ p.1 ≠ v) ∨ (p.2 ≠ u ∧ p.2 ≠ v)
@@ -304,35 +309,24 @@ private theorem bind_fresh_key_eq (log : SymBivar F t → List (Request F))
         exact PMF.uniformOfFintype_bind_add_left (pairKey A (u A) (v A)) fun x =>
           PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) && decide (x = g)))
 
-/-- Guessing a value `a` by an independent uniform draw succeeds with probability `1 / |F|`. -/
-private theorem uniform_bind_and_decide_apply_true (f : F → Bool) (a : F) :
-    ((PMF.uniformOfFintype F).bind fun x => PMF.pure (f x && decide (x = a))) true =
-      (Fintype.card F : ℝ≥0∞)⁻¹ * (PMF.pure (f a)) true := by
-  rw [PMF.bind_apply, tsum_eq_single a fun x hx => by simp [hx], PMF.uniformOfFintype_apply]
-  simp
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-/-- A common factor of the success probabilities of the branches is a factor of the whole. -/
-private theorem bind_apply_true_eq_mul {Ω : Type} {p : PMF Ω} {q q' : Ω → PMF Bool} {c : ℝ≥0∞}
-    (h : ∀ ω, (q ω) true = c * (q' ω) true) : (p.bind q) true = c * (p.bind q') true := by
-  rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-  exact tsum_congr fun ω => by rw [h, mul_left_comm]
-
-/-- A strategy with at most `t` requests accepts the key of its target and a uniform field
-element with the same probability. -/
-private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsRequestBounded P q)
-    (hq : q ≤ t) : (keyRun t true P) true = (keyRun t false P) true := by
-  let run : SymBivar F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
-  let key : SymBivar F t → F := fun A => pairKey A (run A).left (run A).right
-  let log : SymBivar F t → F → List (Request F) := fun A k =>
-    OracleComp.queriesWith (answer A) P ++ OracleComp.queriesWith (answer A) ((run A).test k)
-  let bit : SymBivar F t → F → Bool := fun A k =>
-    OracleComp.interpret (m := Id) (answer A) ((run A).test k)
-  let O : SymBivar F t → F → Bool := fun A k =>
-    bit A k && decide (∀ r ∈ log A k, FreshFor (run A).left (run A).right r)
-  have hloc : ∀ k A A', (∀ r ∈ log A k, answer A' r = answer A r) →
-      log A' k = log A k ∧ (run A').left = (run A).left ∧ (run A').right = (run A).right ∧
-        bit A' k = bit A k := fun k A A' h => by
+omit [Fintype F] [DecidableEq F] in
+/-- Locality and query-length bound for the two-phase trace of `P` at challenge `k`. -/
+private theorem keyRun_view_local {P : Strategy F} {q : ℕ} (hP : IsRequestBounded P q)
+    (hq : q ≤ t) (k : F) :
+    let run : SymBivar F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
+    let log : SymBivar F t → List (Request F) := fun A =>
+      OracleComp.queriesWith (answer A) P ++ OracleComp.queriesWith (answer A) ((run A).test k)
+    let bit : SymBivar F t → Bool := fun A =>
+      OracleComp.interpret (m := Id) (answer A) ((run A).test k)
+    (∀ A, (log A).length ≤ t) ∧
+      ∀ A A', (∀ r ∈ log A, answer A' r = answer A r) →
+        log A' = log A ∧ (run A').left = (run A).left ∧ (run A').right = (run A).right ∧
+          bit A' = bit A := by
+  refine ⟨fun A => ?_, fun A A' h => ?_⟩
+  · have h := OracleComp.IsQueryBounded.length_queriesWith_le (answer A) (hP k)
+    rw [OracleComp.queriesWith_bind] at h
+    exact h.trans hq
+  · let run : SymBivar F t → Guess F := fun B => OracleComp.interpret (m := Id) (answer B) P
     obtain ⟨hrun, hlog⟩ := OracleComp.interpret_id_congr (answer A) (answer A') P fun r hr =>
       h r (List.mem_append_left _ hr)
     have hrun' : run A' = run A := hrun
@@ -348,37 +342,63 @@ private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsReq
         OracleComp.interpret (m := Id) (answer A) ((run A).test k)
       rw [hrun']
       exact hbit
-  have hlen : ∀ k A, (log A k).length ≤ t := fun k A => by
-    have h := OracleComp.IsQueryBounded.length_queriesWith_le (answer A) (hP k)
-    rw [OracleComp.queriesWith_bind] at h
-    exact h.trans hq
-  have hXY : ((PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
-      (PMF.uniformOfFintype F).bind fun g => PMF.pure (O A g && decide (g = key A))) =
+
+/-- A strategy with at most `t` requests accepts the key of its target and a uniform field
+element with the same probability. -/
+private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsRequestBounded P q)
+    (hq : q ≤ t) : (keyRun t true P) true = (keyRun t false P) true := by
+  let run : SymBivar F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
+  let key : SymBivar F t → F := fun A => pairKey A (run A).left (run A).right
+  let log : SymBivar F t → F → List (Request F) := fun A k =>
+    OracleComp.queriesWith (answer A) P ++ OracleComp.queriesWith (answer A) ((run A).test k)
+  let bit : SymBivar F t → F → Bool := fun A k =>
+    OracleComp.interpret (m := Id) (answer A) ((run A).test k)
+  let O : SymBivar F t → F → Bool := fun A k =>
+    bit A k && decide (∀ r ∈ log A k, FreshFor (run A).left (run A).right r)
+  let μ₁ : PMF (Bool × F) :=
+    (PMF.uniformOfFintype (SymBivar F t)).map fun A => (O A (key A), key A)
+  let μ₂ : PMF (Bool × F) :=
+    (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+      (PMF.uniformOfFintype F).map fun c => (O A c, c)
+  have hreal : keyRun t true P = μ₁.map Prod.fst := by
+    simp only [keyRun, ite_true, PMF.pure_map, μ₁, PMF.map_comp, Function.comp_def]
+    rfl
+  have hrand : keyRun t false P = μ₂.map Prod.fst := by
+    simp only [keyRun, Bool.false_eq_true, ite_false, μ₂, PMF.map_bind, PMF.map_comp,
+      Function.comp_def]
+    rfl
+  have hmatch : ∀ g : F,
+      (μ₁.map fun p => p.1 && decide (p.2 = g)) =
+        μ₂.map fun p => p.1 && decide (p.2 = g) := fun g => by
+    have h₁ : (μ₁.map fun p => p.1 && decide (p.2 = g)) =
         (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
-          (PMF.uniformOfFintype F).bind fun g => (PMF.uniformOfFintype F).bind fun c =>
-            PMF.pure (O A g && decide (c = g)) :=
-    (PMF.bind_comm _ _ _).trans ((congrArg _ (funext fun g =>
-      bind_fresh_key_eq (fun A => log A g) (fun A => (run A).left) (fun A => (run A).right)
-        (fun A => bit A g) (hlen g) (hloc g) g)).trans (PMF.bind_comm _ _ _))
-  have hreal : keyRun t true P =
-      (PMF.uniformOfFintype (SymBivar F t)).bind fun A => PMF.pure (O A (key A)) := by
-    simp only [keyRun, ite_true, PMF.pure_map]
-    rfl
-  have hrand : keyRun t false P = (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
-      (PMF.uniformOfFintype F).bind fun g => PMF.pure (O A g) := by
-    simp only [keyRun, Bool.false_eq_true, ite_false]
-    rfl
-  have hX := bind_apply_true_eq_mul (p := PMF.uniformOfFintype (SymBivar F t)) fun A =>
-    uniform_bind_and_decide_apply_true (O A) (key A)
-  have hY := bind_apply_true_eq_mul (p := PMF.uniformOfFintype (SymBivar F t)) fun A =>
-    bind_apply_true_eq_mul (p := PMF.uniformOfFintype F) fun g =>
-      uniform_bind_and_decide_apply_true (fun _ => O A g) g
-  have hne : (Fintype.card F : ℝ≥0∞)⁻¹ ≠ 0 := ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-  have hne' : (Fintype.card F : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-  rw [hreal, hrand]
-  refine (ENNReal.mul_right_inj hne hne').mp ?_
-  rw [← hX, ← hY, hXY]
+          PMF.pure (O A g && decide (g = key A)) := by
+      simp only [μ₁, PMF.map_comp, Function.comp_def]
+      rw [← PMF.bind_pure_comp]
+      refine congrArg _ (funext fun A => ?_)
+      by_cases hkg : key A = g
+      · simp only [Function.comp_def, hkg, decide_true, Bool.and_true]
+      · have hgk : g ≠ key A := Ne.symm hkg
+        simp only [Function.comp_def, hkg, hgk, decide_false, Bool.and_false]
+    have h₂ : (μ₂.map fun p => p.1 && decide (p.2 = g)) =
+        (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+          (PMF.uniformOfFintype F).bind fun c =>
+            PMF.pure (O A g && decide (c = g)) := by
+      rw [show μ₂ = (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+          (PMF.uniformOfFintype F).map fun c => (O A c, c) from rfl, PMF.map_bind]
+      refine congrArg _ (funext fun A => ?_)
+      rw [PMF.map_comp, ← PMF.bind_pure_comp]
+      refine congrArg _ (funext fun c => ?_)
+      by_cases hcg : c = g
+      · simp only [Function.comp_def, hcg, decide_true, Bool.and_true]
+      · simp only [Function.comp_def, hcg, decide_false, Bool.and_false]
+    obtain ⟨hlen, hloc⟩ := keyRun_view_local (t := t) hP hq g
+    rw [h₁, h₂]
+    exact bind_fresh_key_eq (fun A => log A g) (fun A => (run A).left)
+      (fun A => (run A).right) (fun A => bit A g) hlen hloc g
+  rw [hreal, hrand, PMF.map_fst_apply_true_eq_card_mul_uniform_guess μ₁,
+    PMF.map_fst_apply_true_eq_card_mul_uniform_guess μ₂]
+  simp only [hmatch]
 
 /-! ### The interpolation attack above the threshold -/
 
@@ -421,8 +441,9 @@ private theorem interpret_askKey (A : SymBivar F t) (corrupt : F → Bool) (v x 
   · rfl
 
 omit [Fintype F] [DecidableEq F] in
-private theorem queriesWith_askKey (A : SymBivar F t) (corrupt : F → Bool) (v x : F) :
-    OracleComp.queriesWith (answer A) (askKey corrupt v x) =
+private theorem queriesWith_askKey (ans : (r : Request F) → requestSpec F r)
+    (corrupt : F → Bool) (v x : F) :
+    OracleComp.queriesWith ans (askKey corrupt v x) =
       [if corrupt x then Sum.inl x else Sum.inr (x, v)] := by
   rw [askKey]
   split_ifs <;> simp
@@ -448,18 +469,58 @@ private theorem interpret_collectKeys (A : SymBivar F t) (corrupt : F → Bool) 
       exact interpret_collectKeys A corrupt v xs ((List.mem_cons.mp hw).resolve_left hwx)
 
 omit [Fintype F] in
-private theorem mem_queriesWith_collectKeys (A : SymBivar F t) (corrupt : F → Bool) (v : F) :
-    ∀ (xs : List F) {r : Request F},
-      r ∈ OracleComp.queriesWith (answer A) (collectKeys corrupt v xs) →
-        ∃ x ∈ xs, r = Sum.inl x ∨ r = Sum.inr (x, v)
-  | [], r, hr => by simp [collectKeys] at hr
-  | x :: xs, r, hr => by
-    rw [collectKeys, OracleComp.queriesWith_bind, queriesWith_askKey, OracleComp.queriesWith_bind,
-      OracleComp.queriesWith_pure, List.append_nil, List.mem_append, List.mem_singleton] at hr
-    rcases hr with rfl | hr
-    · exact ⟨x, List.mem_cons_self, by split_ifs <;> simp⟩
-    · obtain ⟨y, hy, h⟩ := mem_queriesWith_collectKeys A corrupt v xs hr
-      exact ⟨y, List.mem_cons_of_mem _ hy, h⟩
+private theorem queriesWith_collectKeys (ans : (r : Request F) → requestSpec F r)
+    (corrupt : F → Bool) (v : F) (xs : List F) :
+    OracleComp.queriesWith ans (collectKeys corrupt v xs) =
+      xs.map fun x => if corrupt x then Sum.inl x else Sum.inr (x, v) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [collectKeys, OracleComp.queriesWith_bind, queriesWith_askKey,
+      OracleComp.queriesWith_pure, List.append_nil, List.map_cons, ih, List.singleton_append]
+
+omit [Fintype F] in
+/-- In phase 1 against any handler `ans`, `interpolationAttack corrupt xs u v` makes one
+request per helper `x` in `xs`: corrupting `x` (`Sum.inl x`) when `corrupt x = true`, and
+asking for the key of `x` and `v` (`Sum.inr (x, v)`) when `corrupt x = false`. -/
+theorem queriesWith_interpolationAttack (ans : (r : Request F) → requestSpec F r)
+    (corrupt : F → Bool) (xs : List F) (u v : F) :
+    OracleComp.queriesWith ans (interpolationAttack corrupt xs u v) =
+      xs.map fun x => if corrupt x then Sum.inl x else Sum.inr (x, v) := by
+  rw [interpolationAttack, OracleComp.queriesWith_map, queriesWith_collectKeys]
+
+omit [Fintype F] in
+/-- Phase 2 of `interpolationAttack corrupt xs u v` makes no requests after receiving the
+challenge key. -/
+@[simp] theorem queriesWith_interpolationAttack_test
+    (ans : (r : Request F) → requestSpec F r) (corrupt : F → Bool) (xs : List F) (u v k : F) :
+    OracleComp.queriesWith ans
+      ((OracleComp.interpret (m := Id) ans (interpolationAttack corrupt xs u v)).test k) = [] := by
+  rw [interpolationAttack, OracleComp.interpret_map]
+  rfl
+
+omit [Fintype F] in
+/-- Across both phases, every request of `interpolationAttack corrupt xs u v` satisfies any
+predicate `p` holding on each helper's prescribed request. -/
+theorem queriesSatisfy_interpolationAttack {p : Request F → Prop} (corrupt : F → Bool)
+    {xs : List F} {u v : F}
+    (hp : ∀ x ∈ xs, p (if corrupt x then Sum.inl x else Sum.inr (x, v))) (k : F) :
+    OracleComp.QueriesSatisfy p (interpolationAttack corrupt xs u v >>= fun g => g.test k) := by
+  rw [interpolationAttack, bind_map_left]
+  refine OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
+  induction xs with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
+  | cons x xs ih =>
+    have hask : OracleComp.QueriesSatisfy p (askKey corrupt v x) := by
+      have hx := hp x List.mem_cons_self
+      rw [askKey]
+      split_ifs with hc
+      · simp only [hc, ↓reduceIte] at hx
+        simpa using OracleComp.QueriesSatisfy.query hx
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hx
+        exact OracleComp.QueriesSatisfy.query hx
+    exact hask.bind fun _ => (ih fun z hz => hp z (List.mem_cons_of_mem _ hz)).bind fun _ =>
+      OracleComp.QueriesSatisfy.pure _
 
 omit [Fintype F] in
 private theorem isQueryBounded_collectKeys (corrupt : F → Bool) (v : F) (xs : List F) :
@@ -477,7 +538,9 @@ private theorem isQueryBounded_collectKeys (corrupt : F → Bool) (v : F) (xs : 
     omega
 
 omit [Fintype F] in
-/-- The interpolation attack makes one request for each helper, and none after the challenge. -/
+/-- The interpolation attack makes at most `xs.length` requests in total across both phases; see
+`queriesWith_interpolationAttack` and `queriesWith_interpolationAttack_test` for the exact
+phase-1 request list and zero phase-2 requests. -/
 theorem isRequestBounded_interpolationAttack (corrupt : F → Bool) (xs : List F) (u v : F) :
     IsRequestBounded (interpolationAttack corrupt xs u v) xs.length := fun k => by
   rw [interpolationAttack, bind_map_left]
@@ -509,18 +572,19 @@ private theorem keyRun_interpolationAttack (real : Bool) (corrupt : F → Bool) 
       hrec]
   have hfresh : ∀ r ∈ OracleComp.queriesWith (answer A) (interpolationAttack corrupt xs u v),
       FreshFor u v r := fun r hr => by
-    rw [interpolationAttack, OracleComp.queriesWith_map] at hr
-    obtain ⟨x, hx, rfl | rfl⟩ := mem_queriesWith_collectKeys A corrupt v xs hr
+    rw [queriesWith_interpolationAttack] at hr
+    obtain ⟨x, hx, hreq⟩ := List.mem_map.mp hr
+    split_ifs at hreq <;> subst hreq
     · exact ⟨ne_of_mem_of_not_mem hx hu, ne_of_mem_of_not_mem hx hv⟩
     · exact Or.inl ⟨ne_of_mem_of_not_mem hx hu, ne_of_mem_of_not_mem hx hv⟩
   simp only [hg, OracleComp.interpret_pure, OracleComp.queriesWith_pure, List.append_nil,
     decide_eq_true hfresh, Bool.and_true]
   rfl
 
-/-- **The threshold is sharp.** With `t + 1` distinct helpers other than the target parties, the
-interpolation attack makes `t + 1` requests, each a corruption or a key request as `corrupt`
-prescribes, and distinguishes the target key from a uniform field element with advantage
-`1 - 1 / |F|`. -/
+/-- **The threshold is sharp.** With at least `t + 1` distinct helpers other than the target
+parties, `interpolationAttack` distinguishes the target key from a uniform field element with
+advantage `1 - 1 / |F|` (making `t + 1` phase-1 requests as specified by
+`queriesWith_interpolationAttack` and `queriesSatisfy_interpolationAttack`). -/
 theorem advantage_keyGame_interpolationAttack (corrupt : F → Bool) {xs : List F}
     (hxs : xs.Nodup) (hlen : t + 1 ≤ xs.length) {u v : F} (hu : u ∉ xs) (hv : v ∉ xs) :
     Game.advantage (keyGame t true (PMF.pure (interpolationAttack corrupt xs u v)))
@@ -552,7 +616,8 @@ randomized adversary adaptively corrupts parties and asks for keys of pairs, nam
 and continues after it receives the challenge. If it makes at most `q` requests in total, all
 fresh for the target, it distinguishes the key of the target from a uniform field element with
 advantage `0` when `q ≤ t`. For `q > t` the bound is the trivial `1`, and
-`advantage_keyGame_interpolationAttack` shows that `1 - 1 / |F|` is reached at `q = t + 1`. -/
+`advantage_keyGame_interpolationAttack` shows that `1 - 1 / |F|` is reached at `q = t + 1`
+(whenever `t + 2 ≤ |F|`, or `t + 3 ≤ |F|` for distinct target parties). -/
 theorem keyGame_indistinguishableWithin (t : ℕ → ℕ) :
     Game.IndistinguishableWithin
       (fun (A : ∀ κ, PMF (Strategy (F κ))) κ => keyGame (t κ) true (A κ))
