@@ -5765,6 +5765,7 @@ public import CslibFrontier.Probability.UniversalHash.MultiSample
 public import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.ZKDistinguisher
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
+public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction
 public import CslibFrontier.Foundations.Data.Finset.DisjointCard
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGraph
