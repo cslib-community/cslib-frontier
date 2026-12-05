@@ -472,111 +472,174 @@ theorem ConcreteEmulatesWith.toEmulatesOn
   exact ⟨S, w.toComputationalWitness PolyRes₁ h_join (h_elig_tgt S)
     (fun C Z hz => h_test_sched A C Z hA hz) (h_test_back A S) h_sampler_sched hneg⟩
 
-/-- Honest concrete clock and sampler-output budget for the strict-PPT UC adapter.
+/-- Honest concrete clock, finite-control, and sampler-output budget for the strict-PPT UC adapter.
 Every field corresponds directly to a quantity certified by `computationalConcreteProfile`:
 * `testerClockCoeff`, `testerDegree`: at security parameter `κ`, the tester's realizing oracle
   machine halts in at most `testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ testerDegree`
   steps on `e : EnvParam` with `e.secParam = κ` (with `e.replyBound` and `e.aux.length` supplied
   per call);
+* `testerTapes`, `testerStates`: tape count `k` and finite-control state count `Nat.card Control`
+  of the tester's realizing oracle machine at `κ`;
 * `samplerTime`: halting step bound of the auxiliary-input sampler at `κ`;
-* `samplerOutputBits`: maximum bit-length of auxiliary words in the support of `draw κ`.
+* `samplerOutputBits`: maximum bit-length of auxiliary words in the support of `draw κ`;
+* `samplerTapes`, `samplerStates`: tape count `k` and finite-control state count `Nat.card State`
+  of the sampler's realizing machine at `κ`.
 
-Unlike `UCBudget`, this budget makes no uncertified claims about `codeSize`, peak `workspace`,
-per-port `queries`, or `maxMsgLen`. -/
+Unlike `UCBudget`, this budget makes no uncertified claims about peak `workspace`, per-port
+`queries`, or per-port `maxMsgLen`. -/
 @[ext] structure ClockOutputBudget where
   /-- Multiplicative clock coefficient for the tester oracle machine at `κ`. -/
   testerClockCoeff : ℕ
   /-- Constant polynomial degree exponent for the tester oracle-clock majorant. -/
   testerDegree : ℕ
+  /-- Tape count upper bound for the tester oracle machine at `κ`. -/
+  testerTapes : ℕ
+  /-- Finite-control state count upper bound (`Nat.card Control`) for the tester at `κ`. -/
+  testerStates : ℕ
   /-- Halting step bound for the auxiliary-input sampler at `κ`. -/
   samplerTime : ℕ
   /-- Maximum output bit-length of auxiliary words emitted by the sampler at `κ`. -/
   samplerOutputBits : ℕ
+  /-- Tape count upper bound for the auxiliary-input sampler machine at `κ`. -/
+  samplerTapes : ℕ
+  /-- Finite-control state count upper bound (`Nat.card State`) for the sampler at `κ`. -/
+  samplerStates : ℕ
 
 instance : PartialOrder ClockOutputBudget where
   le a b := a.testerClockCoeff ≤ b.testerClockCoeff ∧ a.testerDegree ≤ b.testerDegree ∧
-    a.samplerTime ≤ b.samplerTime ∧ a.samplerOutputBits ≤ b.samplerOutputBits
-  le_refl _ := ⟨le_rfl, le_rfl, le_rfl, le_rfl⟩
+    a.testerTapes ≤ b.testerTapes ∧ a.testerStates ≤ b.testerStates ∧
+    a.samplerTime ≤ b.samplerTime ∧ a.samplerOutputBits ≤ b.samplerOutputBits ∧
+    a.samplerTapes ≤ b.samplerTapes ∧ a.samplerStates ≤ b.samplerStates
+  le_refl _ := ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
   le_trans _ _ _ h₁ h₂ := by
-    rcases h₁ with ⟨hc₁, hd₁, ht₁, ho₁⟩
-    rcases h₂ with ⟨hc₂, hd₂, ht₂, ho₂⟩
-    exact ⟨hc₁.trans hc₂, hd₁.trans hd₂, ht₁.trans ht₂, ho₁.trans ho₂⟩
+    rcases h₁ with ⟨hc₁, hd₁, htt₁, hts₁, ht₁, ho₁, hst₁, hss₁⟩
+    rcases h₂ with ⟨hc₂, hd₂, htt₂, hts₂, ht₂, ho₂, hst₂, hss₂⟩
+    exact ⟨hc₁.trans hc₂, hd₁.trans hd₂, htt₁.trans htt₂, hts₁.trans hts₂,
+      ht₁.trans ht₂, ho₁.trans ho₂, hst₁.trans hst₂, hss₁.trans hss₂⟩
   le_antisymm _ _ hab hba := by
-    rcases hab with ⟨hc₁, hd₁, ht₁, ho₁⟩
-    rcases hba with ⟨hc₂, hd₂, ht₂, ho₂⟩
+    rcases hab with ⟨hc₁, hd₁, htt₁, hts₁, ht₁, ho₁, hst₁, hss₁⟩
+    rcases hba with ⟨hc₂, hd₂, htt₂, hts₂, ht₂, ho₂, hst₂, hss₂⟩
     exact ClockOutputBudget.ext (Nat.le_antisymm hc₁ hc₂) (Nat.le_antisymm hd₁ hd₂)
+      (Nat.le_antisymm htt₁ htt₂) (Nat.le_antisymm hts₁ hts₂)
       (Nat.le_antisymm ht₁ ht₂) (Nat.le_antisymm ho₁ ho₂)
+      (Nat.le_antisymm hst₁ hst₂) (Nat.le_antisymm hss₁ hss₂)
 
 instance : SemilatticeSup ClockOutputBudget where
   sup a b := ⟨max a.testerClockCoeff b.testerClockCoeff, max a.testerDegree b.testerDegree,
-    max a.samplerTime b.samplerTime, max a.samplerOutputBits b.samplerOutputBits⟩
-  le_sup_left _ _ := ⟨le_max_left _ _, le_max_left _ _, le_max_left _ _, le_max_left _ _⟩
-  le_sup_right _ _ := ⟨le_max_right _ _, le_max_right _ _, le_max_right _ _, le_max_right _ _⟩
+    max a.testerTapes b.testerTapes, max a.testerStates b.testerStates,
+    max a.samplerTime b.samplerTime, max a.samplerOutputBits b.samplerOutputBits,
+    max a.samplerTapes b.samplerTapes, max a.samplerStates b.samplerStates⟩
+  le_sup_left _ _ := ⟨le_max_left _ _, le_max_left _ _, le_max_left _ _, le_max_left _ _,
+    le_max_left _ _, le_max_left _ _, le_max_left _ _, le_max_left _ _⟩
+  le_sup_right _ _ := ⟨le_max_right _ _, le_max_right _ _, le_max_right _ _, le_max_right _ _,
+    le_max_right _ _, le_max_right _ _, le_max_right _ _, le_max_right _ _⟩
   sup_le _ _ _ ha hb := by
-    rcases ha with ⟨hc₁, hd₁, ht₁, ho₁⟩
-    rcases hb with ⟨hc₂, hd₂, ht₂, ho₂⟩
-    exact ⟨max_le hc₁ hc₂, max_le hd₁ hd₂, max_le ht₁ ht₂, max_le ho₁ ho₂⟩
+    rcases ha with ⟨hc₁, hd₁, htt₁, hts₁, ht₁, ho₁, hst₁, hss₁⟩
+    rcases hb with ⟨hc₂, hd₂, htt₂, hts₂, ht₂, ho₂, hst₂, hss₂⟩
+    exact ⟨max_le hc₁ hc₂, max_le hd₁ hd₂, max_le htt₁ htt₂, max_le hts₁ hts₂,
+      max_le ht₁ ht₂, max_le ho₁ ho₂, max_le hst₁ hst₂, max_le hss₁ hss₂⟩
 
 /-- A `ClockOutputBudget` schedule is polynomial when `testerClockCoeff`, `samplerTime`, and
-`samplerOutputBits` are polynomially bounded in `κ` and `testerDegree` is uniformly bounded by a
-constant. -/
+`samplerOutputBits` are polynomially bounded in `κ`, and the oracle-clock degree `testerDegree`
+together with all four finite-control machine dimensions (`testerTapes`, `testerStates`,
+`samplerTapes`, `samplerStates`) are uniformly bounded by constants independent of `κ`. -/
 structure ClockOutputBudget.IsPolynomial (r : ℕ → ClockOutputBudget) : Prop where
   /-- Tester clock-coefficient schedule is polynomially bounded. -/
   testerClockCoeff : PolynomiallyBounded fun κ => (r κ).testerClockCoeff
   /-- Tester polynomial degree exponent is uniformly bounded by a constant. -/
   testerDegree : ∃ D : ℕ, ∀ κ, (r κ).testerDegree ≤ D
+  /-- Tester tape count is uniformly bounded by a constant. -/
+  testerTapes : ∃ T : ℕ, ∀ κ, (r κ).testerTapes ≤ T
+  /-- Tester finite-control state count is uniformly bounded by a constant. -/
+  testerStates : ∃ S : ℕ, ∀ κ, (r κ).testerStates ≤ S
   /-- Sampler halting-time schedule is polynomially bounded. -/
   samplerTime : PolynomiallyBounded fun κ => (r κ).samplerTime
   /-- Sampler output-length schedule is polynomially bounded. -/
   samplerOutputBits : PolynomiallyBounded fun κ => (r κ).samplerOutputBits
+  /-- Sampler tape count is uniformly bounded by a constant. -/
+  samplerTapes : ∃ T : ℕ, ∀ κ, (r κ).samplerTapes ≤ T
+  /-- Sampler finite-control state count is uniformly bounded by a constant. -/
+  samplerStates : ∃ S : ℕ, ∀ κ, (r κ).samplerStates ≤ S
+
+private theorem exists_constBound_max {f g : ℕ → ℕ}
+    (hf : ∃ B : ℕ, ∀ κ, f κ ≤ B) (hg : ∃ B : ℕ, ∀ κ, g κ ≤ B) :
+    ∃ B : ℕ, ∀ κ, max (f κ) (g κ) ≤ B := by
+  obtain ⟨B₁, hB₁⟩ := hf
+  obtain ⟨B₂, hB₂⟩ := hg
+  exact ⟨max B₁ B₂, fun κ => max_le ((hB₁ κ).trans (le_max_left _ _))
+    ((hB₂ κ).trans (le_max_right _ _))⟩
 
 /-- Pointwise suprema of polynomial `ClockOutputBudget` schedules are polynomial. -/
 theorem ClockOutputBudget.IsPolynomial.sup
     {r₁ r₂ : ℕ → ClockOutputBudget}
     (h₁ : ClockOutputBudget.IsPolynomial r₁) (h₂ : ClockOutputBudget.IsPolynomial r₂) :
-    ClockOutputBudget.IsPolynomial (fun κ => r₁ κ ⊔ r₂ κ) := by
-  obtain ⟨D₁, hD₁⟩ := h₁.testerDegree
-  obtain ⟨D₂, hD₂⟩ := h₂.testerDegree
-  exact ⟨h₁.testerClockCoeff.max h₂.testerClockCoeff,
-    ⟨max D₁ D₂, fun κ =>
-      max_le ((hD₁ κ).trans (le_max_left _ _)) ((hD₂ κ).trans (le_max_right _ _))⟩,
+    ClockOutputBudget.IsPolynomial (fun κ => r₁ κ ⊔ r₂ κ) :=
+  ⟨h₁.testerClockCoeff.max h₂.testerClockCoeff,
+    exists_constBound_max h₁.testerDegree h₂.testerDegree,
+    exists_constBound_max h₁.testerTapes h₂.testerTapes,
+    exists_constBound_max h₁.testerStates h₂.testerStates,
     h₁.samplerTime.max h₂.samplerTime,
-    h₁.samplerOutputBits.max h₂.samplerOutputBits⟩
+    h₁.samplerOutputBits.max h₂.samplerOutputBits,
+    exists_constBound_max h₁.samplerTapes h₂.samplerTapes,
+    exists_constBound_max h₁.samplerStates h₂.samplerStates⟩
 
 /-- Canonical `ClockOutputBudget`-indexed concrete profile lifted from a
 `UC.Computational.Profile`.
 * `adversary`: resource-independent `p.Eligible control A`.
-* `tester κ b A C Z`: `p.tester A C Z` together with a realizing oracle machine at `κ` halting in
-  at most `b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree` steps for all
-  `e : EnvParam` with `e.secParam = κ`. Note that admission at each `κ` existentially quantifies
-  over the realizing machine; the one-way bridge `computationalConcreteProfile_toEmulatesOn`
-  retains the original uniform strict-PPT tester certificate `Z.IsPPT` on both sides.
-* `sampler κ b draw`: a realizing machine for `draw` halting at `κ` within `b.samplerTime` steps
-  and emitting words of bit-length at most `b.samplerOutputBits`. -/
+* `tester κ b A C Z`: `p.tester A C Z` together with a realizing oracle machine at `κ` having
+  at most `b.testerTapes` work tapes, `b.testerStates` finite-control states (`Nat.card Control`),
+  and halting in at most `b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree`
+  steps for all `e : EnvParam` with `e.secParam = κ`. Bounding finite control alongside the clock
+  prevents unbounded per-`κ` control-table cheating along `ClockOutputBudget.IsPolynomial`, while
+  `computationalConcreteProfile_toEmulatesOn` still retains the uniform strict-PPT tester
+  certificate `Z.IsPPT` on both sides.
+* `sampler κ b draw`: a realizing machine for `draw` with at most `b.samplerTapes` work tapes and
+  `b.samplerStates` finite-control states (`Nat.card State`), halting at `κ` within `b.samplerTime`
+  steps and emitting words of bit-length at most `b.samplerOutputBits`. -/
 @[expose] def computationalConcreteProfile
     (p : Computational.Profile n I O N₁ R₁ Q R)
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R) :
     ConcreteProfile n I O N₁ R₁ Q R ClockOutputBudget where
   adversary A := p.Eligible control A
-  tester κ b A C Z := p.tester A C Z ∧ ∃ tZ : EnvParam → ℕ,
-    ComputesOracleInTimeOn encEnvParam encBool tZ
-      (fun e => ProbOracleComp.lowerWith (WordInterface.exec party control) e.replyBound
-        (Z e.secParam e.aux)) ∧
-    ∀ e : EnvParam, e.secParam = κ →
-      tZ e ≤ b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree
+  tester κ b A C Z := p.tester A C Z ∧ ∃ (tZ : EnvParam → ℕ)
+    (k : ℕ) (Control : Type) (_ : Finite Control)
+    (machine : Turing.MultiTapePTM k Bool Control (WordInterface.exec party control).Channel),
+    k ≤ b.testerTapes ∧
+    Nat.card Control ≤ b.testerStates ∧
+    (∀ e : EnvParam, e.secParam = κ →
+      tZ e ≤ b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree) ∧
+    ∀ (e : EnvParam) (State : Type)
+      (oracle : (WordInterface.exec party control).Channel × List Bool →
+        StateT State PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle
+          (encBool <$> ProbOracleComp.lowerWith (WordInterface.exec party control) e.replyBound
+            (Z e.secParam e.aux)) s =
+        ProbOracleComp.runWith oracle (machine.runOracle (tZ e) (encEnvParam e)) s ∧
+      ∀ final ∈ (ProbOracleComp.runWith oracle
+          (machine.runOracleConfigFrom (tZ e) (machine.initialConfig (encEnvParam e))) s).support,
+        final.1.tapes.state = none
   tester_mono κ {b₁ b₂} hb A C Z h := by
-    rcases hb with ⟨hcoeff, hdeg, _, _⟩
-    rcases h with ⟨ht, tZ, hcomp, hle⟩
-    refine ⟨ht, tZ, hcomp, fun e he => (hle e he).trans ?_⟩
+    rcases hb with ⟨hcoeff, hdeg, htapes, hstates, _⟩
+    rcases h with ⟨ht, tZ, k, Control, hfin, machine, hk, hctrl, hle, hmachine⟩
+    refine ⟨ht, tZ, k, Control, hfin, machine, hk.trans htapes, hctrl.trans hstates,
+      fun e he => (hle e he).trans ?_, hmachine⟩
     exact Nat.mul_le_mul hcoeff (Nat.pow_le_pow_right (Nat.succ_pos _) hdeg)
-  sampler κ b draw := ∃ tS : ℕ → ℕ,
-    ComputesInTimeOn encUnary encBits tS draw ∧
+  sampler κ b draw := ∃ (tS : ℕ → ℕ)
+    (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State),
+    k ≤ b.samplerTapes ∧
+    Nat.card State ≤ b.samplerStates ∧
     tS κ ≤ b.samplerTime ∧
-    ∀ w ∈ (ProbComp.eval (draw κ)).support, w.length ≤ b.samplerOutputBits
+    (∀ w ∈ (ProbComp.eval (draw κ)).support, w.length ≤ b.samplerOutputBits) ∧
+    ∀ a, (ProbComp.eval (draw a)).map encBits =
+      ProbComp.eval (machine.runClosed (tS a) (encUnary a)) ∧
+      ∀ final ∈ (ProbComp.eval (machine.runConfigFrom (ProbComp.uniform Bool) Empty.elim
+        (tS a) (machine.initialConfig (encUnary a)))).support,
+        final.tapes.state = none
   sampler_mono κ {b₁ b₂} hb draw h := by
-    rcases hb with ⟨_, _, htimeB, houtB⟩
-    rcases h with ⟨tS, hcomp, htime, hlen⟩
-    exact ⟨tS, hcomp, htime.trans htimeB, fun w hw => (hlen w hw).trans houtB⟩
+    rcases hb with ⟨_, _, _, _, htimeB, houtB, htapes, hstates⟩
+    rcases h with ⟨tS, k, State, hfin, machine, hk, hst, htime, hlen, hmachine⟩
+    exact ⟨tS, k, State, hfin, machine, hk.trans htapes, hst.trans hstates,
+      htime.trans htimeB, fun w hw => (hlen w hw).trans houtB, hmachine⟩
 
 private theorem length_encEnvParam_add_one_le (e : EnvParam) :
     (encEnvParam e).length + 1 ≤
@@ -595,14 +658,18 @@ theorem computationalConcreteProfile_tester_of_isPPT
     ∃ r : ℕ → ClockOutputBudget,
       ClockOutputBudget.IsPolynomial r ∧
       ∀ κ, (computationalConcreteProfile p party control).tester κ (r κ) A C Z := by
-  obtain ⟨tZ, htZ, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hZ.1
+  obtain ⟨tZ, htZ, _, k, Control, hfin, machine, hmachine⟩ :=
+    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hZ.1
   obtain ⟨c, d, hcd⟩ := htZ.exists_le
-  let r : ℕ → ClockOutputBudget := fun κ => ⟨c * (4 * κ + 5) ^ d, d, 0, 0⟩
+  let r : ℕ → ClockOutputBudget :=
+    fun κ => ⟨c * (4 * κ + 5) ^ d, d, k, Nat.card Control, 0, 0, 0, 0⟩
   have hr : ClockOutputBudget.IsPolynomial r := by
-    refine ⟨?_, ⟨d, fun _ => le_rfl⟩, .const 0, .const 0⟩
+    refine ⟨?_, ⟨d, fun _ => le_rfl⟩, ⟨k, fun _ => le_rfl⟩, ⟨Nat.card Control, fun _ => le_rfl⟩,
+      .const 0, .const 0, ⟨0, fun _ => le_rfl⟩, ⟨0, fun _ => le_rfl⟩⟩
     exact (PolynomiallyBounded.const c).mul
       (((PolynomiallyBounded.const 4).mul .id |>.add (.const 5)).pow d)
-  refine ⟨r, hr, fun κ => ⟨hZ.2, tZ, hcomp, fun e he => ?_⟩⟩
+  refine ⟨r, hr, fun κ => ⟨hZ.2, tZ, k, Control, hfin, machine, le_rfl, le_rfl, fun e he => ?_,
+    hmachine⟩⟩
   subst he
   calc tZ e ≤ c * ((encEnvParam e).length + 1) ^ d := hcd e
     _ ≤ c * ((4 * e.secParam + 5) * (e.replyBound + e.aux.length + 1)) ^ d :=
@@ -625,9 +692,13 @@ theorem computationalConcreteProfile_sampler_of_isPPT
   have hpoly : PolynomiallyBounded tS :=
     PolynomiallyBounded.of_forall_le c d fun κ => by
       simpa only [encUnary_apply, List.length_replicate] using hcd κ
-  refine ⟨fun κ => ⟨0, 0, tS κ, tS κ⟩, ⟨.const 0, ⟨0, fun _ => le_rfl⟩, hpoly, hpoly⟩,
-    fun κ => ⟨tS, hcomp, le_rfl, fun w hw => by
-      simpa only [encBits_apply] using hcomp.length_le κ hw⟩⟩
+  have hlen : ∀ κ w, w ∈ (ProbComp.eval (draw κ)).support → w.length ≤ tS κ := fun κ w hw => by
+    simpa only [encBits_apply] using hcomp.length_le κ hw
+  obtain ⟨k, State, hfin, machine, hmachine⟩ := hcomp
+  exact ⟨fun κ => ⟨0, 0, 0, 0, tS κ, tS κ, k, Nat.card State⟩,
+    ⟨.const 0, ⟨0, fun _ => le_rfl⟩, ⟨0, fun _ => le_rfl⟩, ⟨0, fun _ => le_rfl⟩, hpoly, hpoly,
+      ⟨k, fun _ => le_rfl⟩, ⟨Nat.card State, fun _ => le_rfl⟩⟩,
+    fun κ => ⟨tS, k, State, hfin, machine, le_rfl, le_rfl, le_rfl, hlen κ, hmachine⟩⟩
 
 /-- One-way concrete-to-asymptotic witness bridge on `computationalConcreteProfile`: whenever `ε`
 is negligible along every `ClockOutputBudget.IsPolynomial` schedule, a concrete witness yields

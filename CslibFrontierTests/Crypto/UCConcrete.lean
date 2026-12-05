@@ -121,12 +121,61 @@ example : UCBudget.IsPolynomial
   refine testTransformer_preserves_isPolynomial _ ?_
   exact ⟨.pow .id 2, .const 1, .id, fun _ => .id, fun _ => (PolynomiallyBounded.const 2).mul .id⟩
 
--- `ClockOutputBudget.IsPolynomial` keeps the oracle-clock degree exponent uniformly bounded,
--- rejecting non-constant degree growth `testerDegree := κ` that would allow exponential clocks.
-example : ¬ ClockOutputBudget.IsPolynomial (fun κ => ⟨κ, κ, 0, 0⟩) := by
+-- `ClockOutputBudget.IsPolynomial` keeps the oracle-clock degree exponent and all four
+-- finite-control dimensions uniformly bounded, rejecting growing degree or growing state counts.
+example : ¬ ClockOutputBudget.IsPolynomial (fun κ => ⟨κ, κ, 0, 0, 0, 0, 0, 0⟩) := by
   intro h
   obtain ⟨D, hD⟩ := h.testerDegree
   exact absurd (hD (D + 1)) (by simp)
+
+example : ¬ ClockOutputBudget.IsPolynomial (fun κ => ⟨0, 0, 0, κ, 0, 0, 0, 0⟩) := by
+  intro h
+  obtain ⟨S, hS⟩ := h.testerStates
+  exact absurd (hS (S + 1)) (by simp)
+
+example : ¬ ClockOutputBudget.IsPolynomial (fun κ => ⟨0, 0, 0, 0, 0, 0, 0, κ⟩) := by
+  intro h
+  obtain ⟨S, hS⟩ := h.samplerStates
+  exact absurd (hS (S + 1)) (by simp)
+
+-- Coordinatewise `≤` on `ClockOutputBudget` rejects insufficient finite-control state bounds even
+-- when all clock and tape coordinates have slack.
+example : ¬ (⟨0, 0, 0, 5, 0, 0, 0, 0⟩ : ClockOutputBudget) ≤
+    ⟨1000, 1000, 1000, 4, 1000, 1000, 1000, 1000⟩ := by
+  intro h
+  have : (5 : ℕ) ≤ 4 := h.2.2.2.1
+  omega
+
+example : ¬ (⟨0, 0, 0, 0, 0, 0, 0, 5⟩ : ClockOutputBudget) ≤
+    ⟨1000, 1000, 1000, 1000, 1000, 1000, 1000, 4⟩ := by
+  intro h
+  have : (5 : ℕ) ≤ 4 := h.2.2.2.2.2.2.2
+  omega
+
+-- `computationalConcreteProfile` enforces `Nat.card Control ≤ b.testerStates` and
+-- `Nat.card State ≤ b.samplerStates`: because every realizing `MultiTapePTM` has an initial state
+-- (`Nonempty`), zero finite-control states reject both tester and sampler admission even with
+-- clock and tape slack.
+example {n : ℕ} {I O N₁ R₁ Q R : Type}
+    (p : Computational.Profile n I O N₁ R₁ Q R)
+    (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
+    (κ : ℕ) (A : ExecAdversary n I O N₁ R₁ Q R) (C : Finset (Fin n))
+    (Z : Environment n I O Q R) :
+    ¬ (computationalConcreteProfile p party control).tester κ
+        ⟨1000, 10, 100, 0, 0, 0, 0, 0⟩ A C Z := by
+  rintro ⟨_, _, _, Control, hfin, machine, _, hctrl, _⟩
+  have : Nonempty Control := ⟨machine.initial⟩
+  exact absurd Nat.card_pos (Nat.not_lt_of_ge hctrl)
+
+example {n : ℕ} {I O N₁ R₁ Q R : Type}
+    (p : Computational.Profile n I O N₁ R₁ Q R)
+    (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
+    (κ : ℕ) (draw : Computational.Sampler) :
+    ¬ (computationalConcreteProfile p party control).sampler κ
+        ⟨0, 0, 0, 0, 1000, 1000, 100, 0⟩ draw := by
+  rintro ⟨_, _, State, hfin, machine, _, hst, _⟩
+  have : Nonempty State := ⟨machine.initial⟩
+  exact absurd Nat.card_pos (Nat.not_lt_of_ge hst)
 
 /-! ### 2. Concrete Coin Tossing (`ClockOutputBudget`) and one-way asymptotic bridge -/
 
