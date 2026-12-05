@@ -63,10 +63,15 @@ which frames each bit. -/
 abbrev encTestInput (encC : C ↪ List Bool) : C × List Bool ↪ List Bool :=
   encProd encC (encList encBool)
 
+/-- Retained matching word of a streaming search state `(index, (width, (ctx, result)))`. -/
+abbrev result (s : ℕ × (ℕ × (C × Option (List Bool)))) : Option (List Bool) :=
+  (BooleanFold.accumulator s).2
+
 /-- Retain the context and the first match, using the existing list-search step. -/
 @[expose] def step (test : C × List Bool → Bool)
     (p : (ℕ × List Bool) × (C × Option (List Bool))) : C × Option (List Bool) :=
-  (p.2.1, if p.2.2.isSome then p.2.2 else if test (p.2.1, p.1.2) then some p.1.2 else none)
+  let ((_, word), (ctx, acc)) := p
+  (ctx, if acc.isSome then acc else if test (ctx, word) then some word else none)
 
 /-- Prefix state: binary index, unary width, context and at most one matching word. -/
 @[expose] def runPrefix (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
@@ -76,7 +81,7 @@ abbrev encTestInput (encC : C ↪ List Bool) : C × List Bool ↪ List Bool :=
 /-- Stream all words of the runtime width and return the first match in enumeration order.
 After finding a match the traversal retains it and makes no further calls to the test. -/
 @[expose] def run (test : C × List Bool → Bool) (p : C × ℕ) : Option (List Bool) :=
-  (runPrefix test p (2 ^ p.2)).2.2.2
+  result (runPrefix test p (2 ^ p.2))
 
 private theorem foldl_step (test : C × List Bool → Bool) (ctx : C)
     (words : List (List Bool)) (acc : Option (List Bool)) :
@@ -96,7 +101,7 @@ private theorem foldl_step (test : C × List Bool → Bool) (ctx : C)
 /-- Every prefix retains the original context and the first match among the visited words.
 The list on the right is specification-only, not a stored traversal history. -/
 theorem prefix_accumulator (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (runPrefix test p j).2.2 =
+    BooleanFold.accumulator (runPrefix test p j) =
       (p.1, ((List.range j).map (lowBits p.2)).find? fun w => test (p.1, w)) := by
   rw [runPrefix, BooleanFold.prefix_accumulator]
   change (List.range j).foldl
@@ -113,8 +118,7 @@ theorem prefix_accumulator (test : C × List Bool → Bool) (p : C × ℕ) (j : 
 /-- The streaming result has exactly the first-match semantics of the existing enumeration. -/
 theorem run_eq_find? (test : C × List Bool → Bool) (p : C × ℕ) :
     run test p = (enumList p.2).find? fun w => test (p.1, w) := by
-  unfold run
-  rw [prefix_accumulator, BooleanFold.decoded_range_eq_enumList]
+  rw [run, result, prefix_accumulator, BooleanFold.decoded_range_eq_enumList]
 
 /-- A returned word passes the test and every earlier word in enumeration order fails it. -/
 theorem run_eq_some_iff (test : C × List Bool → Bool) (p : C × ℕ) (word : List Bool) :
@@ -126,9 +130,9 @@ theorem run_eq_some_iff (test : C × List Bool → Bool) (p : C × ℕ) (word : 
 
 /-- A match retained at any prefix has the requested width and passes the test. -/
 theorem prefix_some (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ)
-    {word : List Bool} (h : (runPrefix test p j).2.2.2 = some word) :
+    {word : List Bool} (h : result (runPrefix test p j) = some word) :
     word.length = p.2 ∧ test (p.1, word) = true := by
-  rw [prefix_accumulator] at h
+  rw [result, prefix_accumulator] at h
   have hm := List.mem_of_find?_eq_some h
   obtain ⟨i, _, hi⟩ := List.mem_map.mp hm
   refine ⟨?_, List.find?_some (p := fun w => test (p.1, w)) h⟩
@@ -156,8 +160,8 @@ variable {encC : C ↪ List Bool}
 
 /-- A prefix stores at most one width-sized result, including the option tag and list framing. -/
 theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (encResult (runPrefix test p j).2.2.2).length ≤ 3 * p.2 + 1 := by
-  cases h : (runPrefix test p j).2.2.2 with
+    (encResult (result (runPrefix test p j))).length ≤ 3 * p.2 + 1 := by
+  cases h : result (runPrefix test p j) with
   | none => simp
   | some word =>
     have hw := (prefix_some test p j h).1
@@ -167,12 +171,13 @@ theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) 
 /-- The complete captured accumulator has polynomial size at every prefix, independently of
 the number of visited assignments. -/
 theorem length_prefix_accumulator_le (test : C × List Bool → Bool) (p : C × ℕ) (j : ℕ) :
-    (encProd encC encResult (runPrefix test p j).2.2).length ≤
+    (encProd encC encResult (BooleanFold.accumulator (runPrefix test p j))).length ≤
       2 * (encC p.1).length + 3 * p.2 + 2 := by
   rw [length_encProd]
-  have hc : (runPrefix test p j).2.2.1 = p.1 := by rw [prefix_accumulator]
+  have hc : (BooleanFold.accumulator (runPrefix test p j)).1 = p.1 := by rw [prefix_accumulator]
   rw [hc]
-  have := length_prefix_result_le test p j
+  have hr : (encResult (BooleanFold.accumulator (runPrefix test p j)).2).length ≤ 3 * p.2 + 1 :=
+    length_prefix_result_le test p j
   omega
 
 /-- The full index/width/context/result state stays polynomial even at the terminal prefix. -/
@@ -254,10 +259,11 @@ preparation, initialization, decoding, the selected test calls and output projec
 noncomputable def certificate {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool) :
     NativeCertificate (run test) (encProd encC encUnary) encResult :=
-  ((BooleanFold.certificate
-    (NativeCertificate.linear (ComputableInO.snd encC encUnary))
-    ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
-      (NativeCertificate.const none)) (stepCertificate ct)).snd.snd.snd).congr (fun _ => rfl)
+  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd
+    (BooleanFold.certificate
+      (NativeCertificate.linear (ComputableInO.snd encC encUnary))
+      ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
+        (NativeCertificate.const none)) (stepCertificate ct))))).congr (fun _ => rfl)
 
 private theorem stepCertificate_bounds {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool)
@@ -401,7 +407,7 @@ theorem exists_computableInO_of_bounds {test : C × List Bool → Bool}
         (BooleanFold.visitCertificate (stepCertificate ct)).space (runPrefix test p j) ≤
           glueS (runPrefix test p j) + ct.space (p.1, Cslib.BitString.lowBits p.2 j) := by
     have h := stepCertificate_bounds ct (prepare (runPrefix test p j))
-    have hc : (runPrefix test p j).2.2.1 = p.1 := by rw [prefix_accumulator]
+    have hc : (runPrefix test p j).2.2.1 = p.1 := congrArg Prod.fst (prefix_accumulator test p j)
     have hi : (runPrefix test p j).1 = j := IndexFold.run_index _ _ _
     have hn : (runPrefix test p j).2.1 = p.2 := BooleanFold.prefix_width _ _ _ _
     change (encState (runPrefix test p j)).length + (cp.time (runPrefix test p j) +

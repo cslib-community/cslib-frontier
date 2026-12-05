@@ -167,6 +167,7 @@ private theorem foldl_countStep (pred : P → List Bool → Bool) (x : ℕ × P)
 
 private theorem prefix_payload_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.1 = x := by
+  change Prod.fst (BooleanFold.accumulator _) = _
   rw [BooleanFold.prefix_accumulator,
     ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
     foldl_countStep]
@@ -174,6 +175,7 @@ private theorem prefix_payload_eq (pred : P → List Bool → Bool) (x : ℕ × 
 private theorem prefix_count_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 =
       ((List.range j).map (lowBits x.1)).countP (pred x.2) := by
+  change Prod.snd (BooleanFold.accumulator _) = _
   rw [BooleanFold.prefix_accumulator,
     ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
     foldl_countStep, Nat.zero_add]
@@ -186,6 +188,7 @@ private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ
 private theorem run_count_eq_card_filter (pred : P → List Bool → Bool) (x : ℕ × P) :
     (BooleanFold.run (countStep pred) x.1 (x, 0)).2.2.2 =
       (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card := by
+  change Prod.snd (BooleanFold.accumulator _) = _
   rw [BooleanFold.run_accumulator, foldl_countStep, Nat.zero_add, countP_enumList]
 
 open ComputableInPolyTime in
