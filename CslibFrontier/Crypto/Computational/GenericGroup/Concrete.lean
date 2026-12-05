@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -14,22 +14,43 @@ public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 public import CslibFrontier.Crypto.Game.Concrete
--- `import all` only to unfold `cdhGame` and `dlogGame`, whose bodies are not exposed upstream.
-import all CslibFrontier.Crypto.Computational.GenericGroup.DiffieHellman
--- `import all` only to unfold `dlogGame` when evaluating BSGS and `recursiveDlog` games.
-import all CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Sum
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete query-bounded generic-group security and matching upper bounds
 
 Packages Shoup's generic-group lower bounds (`dlogGame`, `cdhGame`, `linearGame`) into
 resource-indexed `Game.SuccWithin` bounds (`[BonehShoup2023]`, §16.3), pairs them with exact
-`succProbability = 1` solvers (`bsgsDlogAdversary`, `bsgsCdhAdversary`, `recursiveDlog` on
-`q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and composite-order refutations.
+`succProbability = 1` solvers (`bsgsDlogAdversary`, `bsgsCdhAdversary`, `recursiveDlogAdversary`
+on `q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and power-of-two refutations.
+
+## Main definitions
+
+* `Cslib.Crypto.GenericGroup.dlogFamilyGame`, `Cslib.Crypto.GenericGroup.WithinGroupDlog`,
+  `Cslib.Crypto.GenericGroup.cdhFamilyGame`, `Cslib.Crypto.GenericGroup.WithinGroupCdh`,
+  `Cslib.Crypto.GenericGroup.linearFamilyGame`, `Cslib.Crypto.GenericGroup.WithinGroupLinear`:
+  family-indexed generic-group games and query-budget admissibility predicates.
+* `Cslib.Crypto.GenericGroup.bsgsDlogAdversary`, `Cslib.Crypto.GenericGroup.bsgsSqrtDlogAdversary`,
+  `Cslib.Crypto.GenericGroup.bsgsCdhAdversary`, `Cslib.Crypto.GenericGroup.bsgsSqrtCdhAdversary`,
+  `Cslib.Crypto.GenericGroup.recursiveDlogAdversary`: query-bounded generic-group solvers.
+
+## Main results
+
+* `Cslib.Crypto.GenericGroup.succWithin_dlogFamilyGame_choose`,
+  `Cslib.Crypto.GenericGroup.succWithin_cdhFamilyGame_choose`,
+  `Cslib.Crypto.GenericGroup.succWithin_linearFamilyGame`: concrete `Game.SuccWithin` query bounds
+  packaging the registered sharp bounds in `DiscreteLog`, `DiffieHellman`, and `LinearGame`.
+* `Cslib.Crypto.GenericGroup.not_succWithin_dlogFamilyGame_of_bsgs`,
+  `Cslib.Crypto.GenericGroup.not_succWithin_cdhFamilyGame_of_bsgs`,
+  `Cslib.Crypto.GenericGroup.not_succWithin_dlogFamilyGame_of_two_pow`: unconditional
+  `¬ Game.SuccWithin` tightness and power-of-two refutations.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 16.3,
+  Theorem 16.3 (pp. 693–695), Exercise 16.5(a) (p. 708), and Section 16.1.2 (p. 684).
 -/
 
 public section
@@ -39,30 +60,15 @@ namespace Cslib.Crypto.GenericGroup
 open Cslib Probability OracleComp
 open scoped NNReal
 
-/-! ### Helper for embedding pure oracle programs into `runLabeled` -/
-
-private theorem interpret_pure_eq_evalPure {ι α : Type} {spec : OracleSpec ι}
-    (answer : (q : ι) → spec q) (prog : OracleComp spec α) :
-    OracleComp.interpret (fun q => PMF.pure (answer q)) prog = PMF.pure (prog.evalPure answer) := by
-  induction prog with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    change (PMF.pure (answer q)).bind (fun x =>
-      OracleComp.interpret (fun q => PMF.pure (answer q)) (cont x)) = _
-    rw [PMF.pure_bind, ih (answer q)]
-    rfl
-
-private theorem bind_eq_const {ι α : Type} (p : PMF ι) (f : ι → PMF α) (c : PMF α)
-    (h : ∀ x ∈ p.support, f x = c) : p.bind f = c :=
-  (Cslib.Probability.PMF.bind_congr_on_support p f (fun _ => c) h).trans (PMF.bind_const p c)
+/-! ### Helpers for embedding pure oracle programs into `runLabeled` -/
 
 private theorem runLabeled_liftRight {q : ℕ} {S α : Type} (L : ZMod q → S)
     (prog : OracleComp (GroupOracleSpec q S) α) :
     runLabeled L (OracleComp.liftRight (spec₁ := unifSpec) prog) =
       PMF.pure (prog.evalPure (answer L)) := by
   unfold runLabeled
-  rw [OracleComp.interpret_sumHandler_liftRight]
-  exact interpret_pure_eq_evalPure (answer L) prog
+  rw [OracleComp.interpret_sumHandler_liftRight, ← OracleComp.evalWith_eq_interpret,
+    OracleComp.evalWith_pure_oracle]
 
 private theorem succProbability_dlogGame_liftRight_eq_one {q : ℕ} {S : Type}
     [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
@@ -72,10 +78,16 @@ private theorem succProbability_dlogGame_liftRight_eq_one {q : ℕ} {S : Type}
     (dlogGame (fun g u => OracleComp.liftRight (prog g u))).succProbability = 1 := by
   have heq : dlogGame (fun g u => OracleComp.liftRight (prog g u)) = PMF.pure true := by
     unfold dlogGame
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight]
-    refine bind_eq_const _ _ _ fun L _ => bind_eq_const _ _ _ fun α _ => ?_
-    simp [heval L α]
+    simp [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, heval,
+      PMF.bind_const]
   simp [Game.succProbability, heq]
+
+private theorem le_succ_sqrt_mul_self {q : ℕ} [NeZero q] :
+    q ≤ (Nat.sqrt (q - 1) + 1) * (Nat.sqrt (q - 1) + 1) := by
+  have hlt := Nat.lt_succ_sqrt (q - 1)
+  have hpos := Nat.pos_of_ne_zero (NeZero.ne q)
+  rw [Nat.succ_eq_add_one] at hlt
+  omega
 
 /-! ### Family-indexed `Game.SuccWithin` query bounds -/
 
@@ -84,7 +96,7 @@ section FamilyBounds
 variable (q : ℕ → ℕ) (S : ℕ → Type)
 
 /-- Family-indexed generic-group discrete-logarithm game. -/
-noncomputable def dlogFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
+@[expose] noncomputable def dlogFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     [∀ n, Nonempty (ZMod (q n) ↪ S n)]
     (A : ∀ n, S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (ZMod (q n))) (n : ℕ) :
     Game :=
@@ -95,17 +107,18 @@ noncomputable def dlogFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     (A : ∀ n, S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (ZMod (q n))) : Prop :=
   ∀ g u, (A n g u).IsQueryBounded T
 
-/-- **Concrete DLOG query bound, sharp binomial form** ([BonehShoup2023], Theorem 16.3,
-eq. (16.6)). -/
+/-- **Concrete DLOG query bound, sharp binomial form**: packages the registered unrounded
+`.choose 2` bound `succProbability_dlogGame_le_choose` (before rounding to `[BonehShoup2023]`,
+Theorem 16.3, eq. (16.6)). -/
 theorem succWithin_dlogFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     [∀ n, Nonempty (ZMod (q n) ↪ S n)] (hq : ∀ n, (q n).Prime) :
     Game.SuccWithin (dlogFamilyGame q S) (WithinGroupDlog q S)
       (fun n T => (((3 * T + 2).choose 2 + 1 : ℕ) : ℝ≥0) / q n) :=
   fun n _ _ hA => succProbability_dlogGame_le_choose (hq n) hA
 
-/-- Family-indexed generic-group CDH game and admissibility predicate. -/
-noncomputable def cdhFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
-    [∀ n, Nonempty (ZMod (q n) ↪ S n)]
+/-- Family-indexed generic-group CDH game. -/
+@[expose] noncomputable def cdhFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
+    [∀ n, DecidableEq (S n)] [∀ n, Nonempty (ZMod (q n) ↪ S n)]
     (A : ∀ n, S n → S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (S n)) (n : ℕ) :
     Game :=
   cdhGame (A n)
@@ -115,7 +128,8 @@ noncomputable def cdhFamilyGame [∀ n, NeZero (q n)] [∀ n, Fintype (S n)] [�
     (A : ∀ n, S n → S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (S n)) : Prop :=
   ∀ g u v, (A n g u v).IsQueryBounded T
 
-/-- **Concrete CDH query bound, sharp binomial form** ([BonehShoup2023], Exercise 16.5(a)). -/
+/-- **Concrete CDH query bound, sharp binomial form**: packages the registered adapted bound
+`succProbability_cdhGame_le_choose` (`[BonehShoup2023]`, Exercise 16.5(a), p. 708). -/
 theorem succWithin_cdhFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     [∀ n, DecidableEq (S n)] [∀ n, Nonempty (ZMod (q n) ↪ S n)] (hq : ∀ n, (q n).Prime) :
     Game.SuccWithin (cdhFamilyGame q S) (WithinGroupCdh q S)
@@ -123,7 +137,7 @@ theorem succWithin_cdhFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S
   fun n _ _ hA => succProbability_cdhGame_le_choose (hq n) hA
 
 /-- Family-indexed generic-group game with linear inputs. -/
-noncomputable def linearFamilyGame {ι κ γ : ℕ → Type} [∀ n, Fintype (ι n)]
+@[expose] noncomputable def linearFamilyGame {ι κ γ : ℕ → Type} [∀ n, Fintype (ι n)]
     [∀ n, DecidableEq (ι n)] [∀ n, Fintype (κ n)] [∀ n, DecidableEq (κ n)]
     [∀ n, NeZero (q n)] [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
     [∀ n, Nonempty (ZMod (q n) ↪ S n)]
@@ -138,7 +152,8 @@ noncomputable def linearFamilyGame {ι κ γ : ℕ → Type} [∀ n, Fintype (ι
       ProbOracleComp (GroupOracleSpec (q n) (S n)) (γ n × (κ n → S n))) : Prop :=
   ∀ g u, (A n g u).IsQueryBounded T
 
-/-- **Concrete linear-input generic-group query bound.** -/
+/-- **Concrete linear-input generic-group query bound**: packages `succProbability_linearGame_le`.
+-/
 theorem succWithin_linearFamilyGame {ι κ γ : ℕ → Type} [∀ n, Fintype (ι n)]
     [∀ n, DecidableEq (ι n)] [∀ n, Fintype (κ n)] [∀ n, DecidableEq (κ n)]
     [∀ n, NeZero (q n)] [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
@@ -193,11 +208,7 @@ theorem succProbability_dlogGame_bsgs_eq_one [NeZero q] [Fintype S] [DecidableEq
 theorem succProbability_dlogGame_bsgsSqrt_eq_one [NeZero q] [Fintype S] [DecidableEq S]
     [Nonempty (ZMod q ↪ S)] :
     (dlogGame (bsgsSqrtDlogAdversary (S := S) q)).succProbability = 1 :=
-  succProbability_dlogGame_bsgs_eq_one (by
-    have hlt := Nat.lt_succ_sqrt (q - 1)
-    have hpos := Nat.pos_of_ne_zero (NeZero.ne q)
-    rw [Nat.succ_eq_add_one] at hlt
-    omega)
+  succProbability_dlogGame_bsgs_eq_one le_succ_sqrt_mul_self
 
 /-- **Tightness of the concrete generic-group DLOG bound**: any sub-`1` `Game.SuccWithin` bound on
 `dlogFamilyGame` fails once the query budget reaches `2 * Nat.sqrt (q n₀ - 1)`. -/
@@ -264,23 +275,15 @@ theorem succProbability_cdhGame_bsgs_eq_one [NeZero q] [Fintype S] [DecidableEq 
         (Nat.pos_of_ne_zero h0), ZMod.natCast_zmod_val]
   have heq : cdhGame (bsgsCdhAdversary (q := q) (S := S) m n) = PMF.pure true := by
     unfold cdhGame bsgsCdhAdversary
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight]
-    refine bind_eq_const _ _ _ fun L _ => bind_eq_const _ _ _ fun α _ =>
-      bind_eq_const _ _ _ fun β _ => ?_
-    rw [PMF.pure_bind, heval L α β]
-    simp
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, PMF.pure_bind,
+      heval, decide_true, PMF.bind_const]
   simp [Game.succProbability, heq]
 
 /-- `bsgsSqrtCdhAdversary q` wins `cdhGame` with probability `1` for every `q ≠ 0`. -/
 theorem succProbability_cdhGame_bsgsSqrt_eq_one [NeZero q] [Fintype S] [DecidableEq S]
     [Nonempty (ZMod q ↪ S)] :
-    (cdhGame (bsgsSqrtCdhAdversary (S := S) q)).succProbability = 1 := by
-  have hle : q ≤ (Nat.sqrt (q - 1) + 1) * (Nat.sqrt (q - 1) + 1) := by
-    have hlt := Nat.lt_succ_sqrt (q - 1)
-    rw [Nat.succ_eq_add_one] at hlt
-    have hpos := Nat.pos_of_ne_zero (NeZero.ne q)
-    omega
-  exact succProbability_cdhGame_bsgs_eq_one hle
+    (cdhGame (bsgsSqrtCdhAdversary (S := S) q)).succProbability = 1 :=
+  succProbability_cdhGame_bsgs_eq_one le_succ_sqrt_mul_self
 
 /-- **Tightness of the concrete generic-group CDH bound**: any sub-`1` `Game.SuccWithin` bound on
 `cdhFamilyGame` fails once the query budget reaches
@@ -300,7 +303,7 @@ theorem not_succWithin_cdhFamilyGame_of_bsgs {q : ℕ → ℕ} {S : ℕ → Type
 
 end BSGS
 
-/-! ### Composite-order Pohlig–Hellman (`q = 2 ^ ℓ`) refutation of the prime bound -/
+/-! ### Power-of-two Pohlig–Hellman (`q = 2 ^ ℓ`) refutation of the prime bound -/
 
 section CompositeOrderBreak
 
@@ -320,29 +323,30 @@ theorem isQueryBounded_recursiveDlogAdversary {S : Type} [DecidableEq S] {ℓ : 
   simpa [show Nat.clog 2 2 = 1 by decide, mul_one, Nat.mul_comm ℓ 2] using
     isQueryBounded_recursiveDlog hb (by omega : 2 ≤ 2) ℓ hℓ g u
 
-/-- **Exact `dlogGame` success prob of `recursiveDlog` on `q = 2 ^ ℓ`** (`1 ≤ ℓ`): wins with `1`. -/
+/-- **Exact `dlogGame` success probability of `recursiveDlog` on `q = 2 ^ ℓ`** (`1 ≤ ℓ`): wins
+with probability `1`. -/
 theorem succProbability_dlogGame_recursive_two_pow_eq_one {S : Type} {ℓ : ℕ} [Fintype S]
     [DecidableEq S] [Nonempty (ZMod (2 ^ ℓ) ↪ S)] (hℓ : 1 ≤ ℓ) :
     (dlogGame (recursiveDlogAdversary (S := S) ℓ)).succProbability = 1 :=
   succProbability_dlogGame_liftRight_eq_one _ fun L α => by
     simp [(recursiveDlog_two_pow hℓ L.injective α).1]
 
-/-- **Composite-order necessity in Theorem 16.3**: for composite group order `2 ^ ℓ` (`1 ≤ ℓ`),
-any sub-`1` `Game.SuccWithin` bound on `dlogFamilyGame` fails once the query budget reaches
-`2 * ℓ + 6 * ℓ * Nat.clog 2 ℓ`. -/
-theorem not_succWithin_dlogFamilyGame_of_two_pow {ℓ : ℕ} {S : ℕ → Type}
-    [∀ n, Fintype (S n)] [∀ n, Nonempty (ZMod (2 ^ ℓ) ↪ S n)]
-    {ε : ℕ → ℕ → ℝ≥0} {n₀ T : ℕ} (hℓ : 1 ≤ ℓ)
-    (hT : 2 * ℓ + 6 * ℓ * Nat.clog 2 ℓ ≤ T) (hε : ε n₀ T < 1) :
-    ¬ Game.SuccWithin (dlogFamilyGame (fun _ => 2 ^ ℓ) S)
-      (WithinGroupDlog (fun _ => 2 ^ ℓ) S) ε := by
+/-- **Power-of-two Pohlig–Hellman refutation**: for a family of orders `2 ^ ℓ n` with `1 ≤ ℓ n₀`
+(composite for `2 ≤ ℓ n₀`), any sub-`1` `Game.SuccWithin` bound on `dlogFamilyGame` fails once the
+query budget reaches `2 * ℓ n₀ + 6 * ℓ n₀ * Nat.clog 2 (ℓ n₀)`. -/
+theorem not_succWithin_dlogFamilyGame_of_two_pow {ℓ : ℕ → ℕ} {S : ℕ → Type}
+    [∀ n, Fintype (S n)] [∀ n, Nonempty (ZMod (2 ^ ℓ n) ↪ S n)]
+    {ε : ℕ → ℕ → ℝ≥0} {n₀ T : ℕ} (hℓ : 1 ≤ ℓ n₀)
+    (hT : 2 * ℓ n₀ + 6 * ℓ n₀ * Nat.clog 2 (ℓ n₀) ≤ T) (hε : ε n₀ T < 1) :
+    ¬ Game.SuccWithin (dlogFamilyGame (fun n => 2 ^ ℓ n) S)
+      (WithinGroupDlog (fun n => 2 ^ ℓ n) S) ε := by
   classical
   intro h
-  let A : ∀ n, S n → S n → ProbOracleComp (GroupOracleSpec (2 ^ ℓ) (S n)) (ZMod (2 ^ ℓ)) :=
-    fun _ g u => recursiveDlogAdversary ℓ g u
-  have hwithin : WithinGroupDlog (fun _ => 2 ^ ℓ) S n₀ T A := fun g u =>
+  let A : ∀ n, S n → S n → ProbOracleComp (GroupOracleSpec (2 ^ ℓ n) (S n)) (ZMod (2 ^ ℓ n)) :=
+    fun n g u => recursiveDlogAdversary (ℓ n) g u
+  have hwithin : WithinGroupDlog (fun n => 2 ^ ℓ n) S n₀ T A := fun g u =>
     (isQueryBounded_recursiveDlogAdversary hℓ g u).mono hT
-  have h1 : (dlogFamilyGame (fun _ => 2 ^ ℓ) S A n₀).succProbability = 1 :=
+  have h1 : (dlogFamilyGame (fun n => 2 ^ ℓ n) S A n₀).succProbability = 1 :=
     succProbability_dlogGame_recursive_two_pow_eq_one hℓ
   exact not_lt_of_ge (h1 ▸ h n₀ T A hwithin) hε
 
