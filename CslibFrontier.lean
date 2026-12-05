@@ -9430,7 +9430,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.ConsistencyTest
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Complete
 public import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-public import CslibFrontier.Crypto.Computational.MasseyOmura.Security
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
 public import CslibFrontier.Foundations.Data.Rat.Basic
