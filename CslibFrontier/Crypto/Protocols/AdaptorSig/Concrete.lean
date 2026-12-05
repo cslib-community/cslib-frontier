@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,24 +9,24 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 
 /-!
 # Concrete security bounds and attacks for Schnorr adaptor signatures
 
-This module connects `Cslib.Crypto.Protocols.AdaptorSig` to `Game.IndistinguishableWithin` and
-`Game.SuccWithin` along four concrete security statements:
+This module connects `Cslib.Crypto.Protocols.AdaptorSig` to `Game.IndistinguishableWithin`:
 
 1. **Multi-session `Q`-query marginal unlinkability (`adaptMultiGame_indistinguishableWithin`):**
    against any adaptive `ProbOracleComp` distinguisher making at most `Q` oracle calls `(m, t)`
    (`Game.WithinQueries`), an oracle returning adapted signatures
    `adapt g (preSign g H sk m (t • g) r) t` with `δ₁ n`-close nonces `ν₁ n` is indistinguishable
    from a fresh standard-Schnorr oracle with `δ₂ n`-close nonces `ν₂ n` within advantage
-   `(Q : ℝ≥0) * (δ₁ n + δ₂ n)` (and `0` when both use exact uniform nonces,
-   `adaptMultiGame_uniform_indistinguishableWithin`).
+   `(Q : ℝ≥0) * (δ₁ n + δ₂ n)`. Under exact uniform nonces, the two oracles are identical
+   and give zero distinguishing error against any predicate `Within`
+   (`adaptMultiGame_uniform_indistinguishableWithin`).
 2. **Asymptotic bridge (`adaptMultiGame_indistinguishable`):** when `δ₁` and `δ₂` are negligible,
    the multi-session concrete bound yields `Game.Indistinguishable` against all adversaries with a
    polynomially bounded query schedule.
@@ -35,55 +35,47 @@ This module connects `Cslib.Crypto.Protocols.AdaptorSig` to `Game.Indistinguisha
    adapted signature deterministically reveals `t = extract ps sig`, allowing
    `jointExtractDistinguisher` to distinguish any `t₀ ≠ t₁` with exact `Game.advantage = 1` for
    every nonce distribution.
-4. **Conditional extraction reductions (`adaptComplete_succWithin_of_reduction_le`,
-   `atomicSwap_succWithin_of_reduction_le`):** single-step `Game.SuccWithin.of_reduction` helpers
-   showing that any `SuccWithin` bound on target-witness recovery (respectively Chain-1 completion)
-   transfers cleanly to adaptor completion matching `ps.R + t • g` (respectively Chain-2 atomic-swap
-   completion) without extra query or time overhead claims.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.AdaptorSig.AdaptorQuerySpec`,
+  `Cslib.Crypto.Protocols.AdaptorSig.adaptQueryOracle`,
+  `Cslib.Crypto.Protocols.AdaptorSig.schnorrQueryOracle`,
+  `Cslib.Crypto.Protocols.AdaptorSig.adaptMultiGame`,
+  `Cslib.Crypto.Protocols.AdaptorSig.schnorrMultiGame`: oracle query specification, reply laws,
+  and multi-session distinguishing games for adapted vs. standard Schnorr signatures.
+* `Cslib.Crypto.Protocols.AdaptorSig.jointPreAndAdaptGame`,
+  `Cslib.Crypto.Protocols.AdaptorSig.jointExtractDistinguisher`: joint `(ps, sig)` witness-leakage
+  experiment and deterministic distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.AdaptorSig.closeTo_adaptWithNonce_schnorrWithNonce`: single-sample
+  closeness between adapted and standard Schnorr signatures under biased nonces.
+* `Cslib.Crypto.Protocols.AdaptorSig.adaptMultiGame_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.AdaptorSig.adaptMultiGame_uniform_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.AdaptorSig.adaptMultiGame_indistinguishable`: concrete `Q`-query and
+  asymptotic marginal unlinkability.
+* `Cslib.Crypto.Protocols.AdaptorSig.advantage_jointPreAndAdaptGame_distinguisher`: exact
+  `advantage = 1` distinguishing attack on joint `(ps, sig)` observations.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.AdaptorSig
 
-open Cslib.Crypto Cslib.Probability Cslib.Interactive
+open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
 section MultiSessionUnlinkability
-
-variable {q : ℕ} {G M : Type}
 
 /-- Query signature `(m, t) ↦ SchnorrSig G q` for multi-session adaptor-signature unlinkability. -/
 abbrev AdaptorQuerySpec (G M : Type) (q : ℕ) : OracleSpec (M × ZMod q) :=
   fun _ => SchnorrSig G q
 
-variable [AddCommGroup G] [Module (ZMod q) G]
+section Closeness
 
-/-- Stateful query handler returning adapted signatures `adapt g (preSign g H sk m (t • g) r) t`
-with nonce `r` sampled from `ν n`. -/
-@[expose] noncomputable def adaptQueryOracle (ν : ℕ → PMF (ZMod q)) (g : G)
-    (H : G → G → M → ZMod q) (sk : ZMod q) (n : ℕ) :
-    (M × ZMod q) → StateT Unit PMF (SchnorrSig G q) :=
-  fun req s => (ν n).map fun r => (adapt g (preSign g H sk req.fst (req.snd • g) r) req.snd, s)
-
-/-- Stateful query handler returning fresh standard Schnorr signatures `schnorrSign g H sk m r`
-with nonce `r` sampled from `ν n`. -/
-@[expose] noncomputable def schnorrQueryOracle (ν : ℕ → PMF (ZMod q)) (g : G)
-    (H : G → G → M → ZMod q) (sk : ZMod q) (n : ℕ) :
-    (M × ZMod q) → StateT Unit PMF (SchnorrSig G q) :=
-  fun req s => (ν n).map fun r => (schnorrSign g H sk req.fst r, s)
-
-/-- Adaptive multi-session game interacting with `adaptQueryOracle`. -/
-@[expose] noncomputable def adaptMultiGame (ν : ℕ → PMF (ZMod q)) (g : G)
-    (H : G → G → M → ZMod q) (sk : ZMod q)
-    (adversary : ℕ → List Bool → ProbOracleComp (AdaptorQuerySpec G M q) Bool) (n : ℕ) : Game :=
-  (ProbOracleComp.runWith (adaptQueryOracle ν g H sk n) (adversary n []) ()).map Prod.fst
-
-/-- Adaptive multi-session game interacting with `schnorrQueryOracle`. -/
-@[expose] noncomputable def schnorrMultiGame (ν : ℕ → PMF (ZMod q)) (g : G)
-    (H : G → G → M → ZMod q) (sk : ZMod q)
-    (adversary : ℕ → List Bool → ProbOracleComp (AdaptorQuerySpec G M q) Bool) (n : ℕ) : Game :=
-  (ProbOracleComp.runWith (schnorrQueryOracle ν g H sk n) (adversary n []) ()).map Prod.fst
+variable {q : ℕ} {G M : Type*} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- Single-sample statistical closeness between adapted signatures under `ν₁` and fresh standard
 Schnorr signatures under `ν₂`, mediated by `preSignAdaptProb_eq_schnorrSignProb`. -/
@@ -101,6 +93,40 @@ theorem closeTo_adaptWithNonce_schnorrWithNonce [NeZero q] (ν₁ ν₂ : PMF (Z
   rw [preSignAdaptProb_eq_schnorrSignProb] at ha
   exact ha.trans hs
 
+end Closeness
+
+section Games
+
+variable {q : ℕ} {G M : Type} [AddCommGroup G] [Module (ZMod q) G]
+
+/-- Oracle reply law returning adapted signatures `adapt g (preSign g H sk m (t • g) r) t`
+with nonce `r` sampled from `ν n`. -/
+@[expose] noncomputable def adaptQueryOracle (ν : ℕ → PMF (ZMod q)) (g : G)
+    (H : G → G → M → ZMod q) (sk : ZMod q) (n : ℕ) :
+    (M × ZMod q) → PMF (SchnorrSig G q) :=
+  fun req => (ν n).map fun r => adapt g (preSign g H sk req.fst (req.snd • g) r) req.snd
+
+/-- Oracle reply law returning fresh standard Schnorr signatures `schnorrSign g H sk m r`
+with nonce `r` sampled from `ν n`. -/
+@[expose] noncomputable def schnorrQueryOracle (ν : ℕ → PMF (ZMod q)) (g : G)
+    (H : G → G → M → ZMod q) (sk : ZMod q) (n : ℕ) :
+    (M × ZMod q) → PMF (SchnorrSig G q) :=
+  fun req => (ν n).map fun r => schnorrSign g H sk req.fst r
+
+/-- Adaptive multi-session game interacting with `adaptQueryOracle`. -/
+@[expose] noncomputable def adaptMultiGame (ν : ℕ → PMF (ZMod q)) (g : G)
+    (H : G → G → M → ZMod q) (sk : ZMod q)
+    (adversary : ℕ → List Bool → ProbOracleComp (AdaptorQuerySpec G M q) Bool) (n : ℕ) : Game :=
+  OracleComp.evalWith
+    (OracleComp.sumHandler ProbComp.unifOracle (adaptQueryOracle ν g H sk n)) (adversary n [])
+
+/-- Adaptive multi-session game interacting with `schnorrQueryOracle`. -/
+@[expose] noncomputable def schnorrMultiGame (ν : ℕ → PMF (ZMod q)) (g : G)
+    (H : G → G → M → ZMod q) (sk : ZMod q)
+    (adversary : ℕ → List Bool → ProbOracleComp (AdaptorQuerySpec G M q) Bool) (n : ℕ) : Game :=
+  OracleComp.evalWith
+    (OracleComp.sumHandler ProbComp.unifOracle (schnorrQueryOracle ν g H sk n)) (adversary n [])
+
 /-- **Concrete `Q`-query marginal unlinkability:** every adaptive `ProbOracleComp` adversary making
 at most `Q` queries (`Game.WithinQueries`) has distinguishing advantage at most `Q * (δ₁ n + δ₂ n)`
 between adapted signatures (with `δ₁`-close nonces) and fresh Schnorr signatures (with `δ₂`-close
@@ -112,44 +138,31 @@ theorem adaptMultiGame_indistinguishableWithin [NeZero q] (ν₁ ν₂ : ℕ →
     Game.IndistinguishableWithin (adaptMultiGame ν₁ g H sk) (schnorrMultiGame ν₂ g H sk)
       Game.WithinQueries (fun n Q => (Q : ℝ≥0) * (δ₁ n + δ₂ n)) := by
   intro n Q adversary hQ
-  have hstep : ∀ qop (s : Unit),
-      CloseTo
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          (adaptQueryOracle ν₁ g H sk n) qop s)
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          (schnorrQueryOracle ν₂ g H sk n) qop s)
-        (((Sum.elim (fun _ => 0) (fun _ => 1) qop : ℕ) : ℝ≥0∞) *
-          ((δ₁ n + δ₂ n : ℝ≥0) : ℝ≥0∞)) := by
-    rintro (k | req) s
-    · simp only [OracleComp.sumHandler, Sum.elim_inl, Nat.cast_zero, zero_mul]
-      exact CloseTo.refl _
-    · simp only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul,
-        adaptQueryOracle, schnorrQueryOracle, ENNReal.coe_add]
-      have hsig := closeTo_adaptWithNonce_schnorrWithNonce (ν₁ n) (ν₂ n) g H sk req.fst req.snd
-        (h₁ n) (h₂ n)
-      simpa [PMF.map_comp, Function.comp_def] using hsig.map (fun sig => (sig, s))
-  have hrun := hQ.closeTo_runWith hstep ()
-  have hcast : (Q : ℝ≥0∞) * ((δ₁ n + δ₂ n : ℝ≥0) : ℝ≥0∞) =
-      (((Q : ℝ≥0) * (δ₁ n + δ₂ n) : ℝ≥0) : ℝ≥0∞) := by
-    push_cast
-    rfl
-  rw [hcast] at hrun
-  exact Game.advantage_map_le_of_closeTo hrun Prod.fst
+  refine Game.closeTo_iff_advantage_le.mp ?_
+  simpa only [adaptMultiGame, schnorrMultiGame, ENNReal.coe_mul, ENNReal.coe_natCast,
+    ENNReal.coe_add] using
+    (ProbOracleComp.LipschitzAt.of_isQueryBounded hQ (adaptQueryOracle ν₁ g H sk n))
+      (schnorrQueryOracle ν₂ g H sk n) ((δ₁ n + δ₂ n : ℝ≥0) : ℝ≥0∞) fun req =>
+        by
+          simpa only [adaptQueryOracle, schnorrQueryOracle, ENNReal.coe_add] using
+            closeTo_adaptWithNonce_schnorrWithNonce (ν₁ n) (ν₂ n) g H sk req.fst req.snd
+              (h₁ n) (h₂ n)
 
-/-- With exact uniform nonces, multi-session adapted and fresh Schnorr signatures are concretely
-indistinguishable with zero error against arbitrary `Q`-query adaptive adversaries. -/
+/-- With exact uniform nonces, `adaptQueryOracle` and `schnorrQueryOracle` coincide pointwise,
+yielding zero concrete distinguishing error over any predicate `Within`. -/
 theorem adaptMultiGame_uniform_indistinguishableWithin [NeZero q] (g : G)
-    (H : G → G → M → ZMod q) (sk : ZMod q) :
+    (H : G → G → M → ZMod q) (sk : ZMod q) {Resource : Type*}
+    (Within : ℕ → Resource →
+      (ℕ → List Bool → ProbOracleComp (AdaptorQuerySpec G M q) Bool) → Prop) :
     Game.IndistinguishableWithin
       (adaptMultiGame (fun _ => PMF.uniformOfFintype (ZMod q)) g H sk)
       (schnorrMultiGame (fun _ => PMF.uniformOfFintype (ZMod q)) g H sk)
-      Game.WithinQueries (fun _ _ => 0) := by
-  have h := adaptMultiGame_indistinguishableWithin
-    (fun _ => PMF.uniformOfFintype (ZMod q)) (fun _ => PMF.uniformOfFintype (ZMod q))
-    g H sk (fun _ => 0) (fun _ => 0)
-    (fun _ => by simp)
-    (fun _ => by simp)
-  simpa using h
+      Within (fun _ _ => 0) := by
+  intro n _ adv _
+  have heq : adaptQueryOracle (fun _ => PMF.uniformOfFintype (ZMod q)) g H sk n =
+      schnorrQueryOracle (fun _ => PMF.uniformOfFintype (ZMod q)) g H sk n :=
+    funext fun req => preSignAdaptProb_eq_schnorrSignProb g H sk req.fst req.snd
+  simp [adaptMultiGame, schnorrMultiGame, heq]
 
 /-- **Asymptotic multi-session unlinkability bridge:** when the nonce statistical errors `δ₁` and
 `δ₂` are negligible, every polynomially query-bounded `ProbOracleComp` distinguisher has negligible
@@ -164,6 +177,8 @@ theorem adaptMultiGame_indistinguishable [NeZero q] (ν₁ ν₂ : ℕ → PMF (
   refine (adaptMultiGame_indistinguishableWithin ν₁ ν₂ g H sk δ₁ δ₂ h₁ h₂).indistinguishable
     PolynomiallyBounded (fun _ h => h) fun Q hQ => ?_
   simpa only [mul_comm, Pi.add_apply] using (hneg₁.add hneg₂).polynomiallyBounded_mul hQ
+
+end Games
 
 end MultiSessionUnlinkability
 
@@ -205,129 +220,5 @@ theorem advantage_jointPreAndAdaptGame_distinguisher (g : G) (H : G → G → M 
   simp [Game.succProbability]
 
 end JointWitnessLeakage
-
-section ConditionalReductions
-
-/-- Target experiment for completing a valid pre-signature `ps n` into a signature `sig` satisfying
-`verify (g n) (H n) (pk n) (m n) sig` and `sig.R = (ps n).R + t n • g n`. -/
-@[expose] noncomputable def adaptCompleteGame {q : ℕ → ℕ} {G M : ℕ → Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
-    (g pk : ∀ n, G n) (H : ∀ n, G n → G n → M n → ZMod (q n)) (m : ∀ n, M n)
-    (t : ∀ n, ZMod (q n)) (ps : ∀ n, PreSig (G n) (q n))
-    (adv : ∀ n, G n → PreSig (G n) (q n) → PMF (SchnorrSig (G n) (q n))) (n : ℕ) : Game :=
-  (adv n (pk n) (ps n)).map fun sig =>
-    decide (verify (g n) (H n) (pk n) (m n) sig ∧ sig.R = (ps n).R + t n • g n)
-
-/-- Source witness-recovery experiment asking for `t' = t n` from `(g n, t n • g n)`. -/
-@[expose] noncomputable def witnessRecoveryGame {q : ℕ → ℕ} {G : ℕ → Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    (g : ∀ n, G n) (t : ∀ n, ZMod (q n))
-    (adv : ∀ n, G n → G n → PMF (ZMod (q n))) (n : ℕ) : Game :=
-  (adv n (g n) (t n • g n)).map fun t' => decide (t' = t n)
-
-/-- Deterministic extractor mapping an adaptor-completion adversary to a witness-recovery
-adversary via `extract (ps n)`. -/
-@[expose] noncomputable def adaptToWitnessAdv {q : ℕ → ℕ} {G : ℕ → Type*}
-    (pk : ∀ n, G n) (ps : ∀ n, PreSig (G n) (q n))
-    (adv : ∀ n, G n → PreSig (G n) (q n) → PMF (SchnorrSig (G n) (q n))) :
-    ∀ n, G n → G n → PMF (ZMod (q n)) :=
-  fun n _ _ => (adv n (pk n) (ps n)).map (extract (ps n))
-
-/-- **Step helper (`Game.SuccWithin.of_reduction`, #5285 / #11120):** when `q n` is prime,
-`g n ≠ 0`, and `ps n` is a valid pre-signature under `t n • g n`, any `SuccWithin` bound on
-`witnessRecoveryGame` transfers through `adaptToWitnessAdv` to `adaptCompleteGame` with loss `1`
-and error `0`. No asymptotic or time/query-bounded reduction claim is made here beyond the explicit
-`Within` predicates. -/
-theorem adaptComplete_succWithin_of_reduction_le {q : ℕ → ℕ} {G M : ℕ → Type*}
-    {SourceResource TargetResource : Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    [∀ n, DecidableEq (G n)] [∀ n, Fact (q n).Prime]
-    {g pk : ∀ n, G n} (hg : ∀ n, g n ≠ 0)
-    (H : ∀ n, G n → G n → M n → ZMod (q n)) (m : ∀ n, M n) (t : ∀ n, ZMod (q n))
-    {ps : ∀ n, PreSig (G n) (q n)}
-    (hpre : ∀ n, preVerify (g n) (H n) (pk n) (m n) (t n • g n) (ps n))
-    {SourceWithin : ℕ → SourceResource → (∀ n, G n → G n → PMF (ZMod (q n))) → Prop}
-    {TargetWithin : ℕ → TargetResource →
-      (∀ n, G n → PreSig (G n) (q n) → PMF (SchnorrSig (G n) (q n))) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hsource : Game.SuccWithin (witnessRecoveryGame g t) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hwithin : ∀ n r adv, TargetWithin n r adv →
-      SourceWithin n (mapRes n r) (adaptToWitnessAdv pk ps adv)) :
-    Game.SuccWithin (adaptCompleteGame g pk H m t ps) TargetWithin
-      (fun n r => ε n (mapRes n r)) := by
-  have hred : Game.SuccWithin (adaptCompleteGame g pk H m t ps) TargetWithin
-      (fun n r => 1 * ε n (mapRes n r) + 0) :=
-    Game.SuccWithin.of_reduction hsource (adaptToWitnessAdv pk ps) mapRes
-      (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ adv _ => by
-        simp only [one_mul, add_zero, Game.succProbability, adaptCompleteGame, witnessRecoveryGame,
-          adaptToWitnessAdv, PMF.map_comp, Function.comp_def]
-        refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-        simp only [PMF.map_apply]
-        refine tsum_le_tsum fun sig => ?_
-        by_cases hsig : verify (g n) (H n) (pk n) (m n) sig ∧ sig.R = (ps n).R + t n • g n
-        · have hext : extract (ps n) sig = t n :=
-            extract_eq_of_verify (hg n) (hpre n) hsig.1 hsig.2
-          simp [hsig, hext]
-        · simp [hsig]
-  simpa only [one_mul, add_zero] using hred
-
-/-- Cross-chain atomic-swap reduction mapping a Chain-2 completion adversary to a Chain-1
-completion adversary via `atomicSwap_extract_and_adapt`. -/
-@[expose] noncomputable def swapChain2ToChain1Adv {q : ℕ → ℕ} {G₁ G₂ : ℕ → Type*}
-    [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
-    (g₁ : ∀ n, G₁ n) (pkB : ∀ n, G₂ n) (psB : ∀ n, PreSig (G₂ n) (q n))
-    (advB : ∀ n, G₂ n → PreSig (G₂ n) (q n) → PMF (SchnorrSig (G₂ n) (q n))) :
-    ∀ n, G₁ n → PreSig (G₁ n) (q n) → PMF (SchnorrSig (G₁ n) (q n)) :=
-  fun n _ ps1 => (advB n (pkB n) (psB n)).map fun sigB =>
-    adapt (g₁ n) ps1 (extract (psB n) sigB)
-
-/-- **Atomic-swap step helper (`Game.SuccWithin.of_reduction`, #5285 / #11120):** given valid
-pre-signatures `psA` and `psB` locked to `t n`, concrete hardness (`Game.SuccWithin`) of Chain-1
-completion transfers through `swapChain2ToChain1Adv` to Chain-2 completion. -/
-theorem atomicSwap_succWithin_of_reduction_le {q : ℕ → ℕ} {G₁ G₂ M₁ M₂ : ℕ → Type*}
-    {SourceResource TargetResource : Type*}
-    [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)] [∀ n, DecidableEq (G₁ n)]
-    [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)] [∀ n, DecidableEq (G₂ n)]
-    [∀ n, Fact (q n).Prime]
-    (g₁ : ∀ n, G₁ n) {g₂ : ∀ n, G₂ n} (hg₂ : ∀ n, g₂ n ≠ 0)
-    (pkA : ∀ n, G₁ n) (pkB : ∀ n, G₂ n)
-    (H₁ : ∀ n, G₁ n → G₁ n → M₁ n → ZMod (q n))
-    (H₂ : ∀ n, G₂ n → G₂ n → M₂ n → ZMod (q n))
-    (mA : ∀ n, M₁ n) (mB : ∀ n, M₂ n) (t : ∀ n, ZMod (q n))
-    {psA : ∀ n, PreSig (G₁ n) (q n)} {psB : ∀ n, PreSig (G₂ n) (q n)}
-    (hpsA : ∀ n, preVerify (g₁ n) (H₁ n) (pkA n) (mA n) (t n • g₁ n) (psA n))
-    (hpsB : ∀ n, preVerify (g₂ n) (H₂ n) (pkB n) (mB n) (t n • g₂ n) (psB n))
-    {SourceWithin : ℕ → SourceResource →
-      (∀ n, G₁ n → PreSig (G₁ n) (q n) → PMF (SchnorrSig (G₁ n) (q n))) → Prop}
-    {TargetWithin : ℕ → TargetResource →
-      (∀ n, G₂ n → PreSig (G₂ n) (q n) → PMF (SchnorrSig (G₂ n) (q n))) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hsource : Game.SuccWithin (adaptCompleteGame g₁ pkA H₁ mA t psA) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hwithin : ∀ n r advB, TargetWithin n r advB →
-      SourceWithin n (mapRes n r) (swapChain2ToChain1Adv g₁ pkB psB advB)) :
-    Game.SuccWithin (adaptCompleteGame g₂ pkB H₂ mB t psB) TargetWithin
-      (fun n r => ε n (mapRes n r)) := by
-  have hred : Game.SuccWithin (adaptCompleteGame g₂ pkB H₂ mB t psB) TargetWithin
-      (fun n r => 1 * ε n (mapRes n r) + 0) :=
-    Game.SuccWithin.of_reduction hsource (swapChain2ToChain1Adv g₁ pkB psB) mapRes
-      (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ advB _ => by
-        simp only [one_mul, add_zero, Game.succProbability, adaptCompleteGame,
-          swapChain2ToChain1Adv, PMF.map_comp, Function.comp_def]
-        refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-        simp only [PMF.map_apply]
-        refine tsum_le_tsum fun sigB => ?_
-        by_cases hsigB : verify (g₂ n) (H₂ n) (pkB n) (mB n) sigB ∧
-            sigB.R = (psB n).R + t n • g₂ n
-        · have hswap := atomicSwap_extract_and_adapt (hg₂ n) (hpsA n) (hpsB n) hsigB.1 hsigB.2
-          have hR1 : (adapt (g₁ n) (psA n) (extract (psB n) sigB)).R =
-              (psA n).R + t n • g₁ n := by
-            rw [adapt, hswap.1]
-          simp [hsigB, hswap.2, hR1]
-        · simp [hsigB]
-  simpa only [one_mul, add_zero] using hred
-
-end ConditionalReductions
 
 end Cslib.Crypto.Protocols.AdaptorSig

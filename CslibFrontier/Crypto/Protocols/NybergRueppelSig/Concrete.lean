@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
-# Concrete security bounds, attacks, and fork reductions for Nyberg–Rueppel signatures
+# Concrete security bounds and attacks for Nyberg–Rueppel signatures
 
 This module connects `Cslib.Crypto.Protocols.NybergRueppelSig` to
 `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin`:
@@ -24,9 +25,9 @@ This module connects `Cslib.Crypto.Protocols.NybergRueppelSig` to
 1. **Multi-query `r`-component message privacy (`nrPartRMultiGame_indistinguishableWithin`):**
    for prime `q`, `g ≠ 0`, and injective `f`, an oracle returning only `(sign g f sk m k).r` under
    fresh `δ₀`/`δ₁`-close nonces keeps any `Q`-query adaptive distinguisher (`Game.WithinQueries`)
-   within advantage `(Q : ℝ≥0) * (δ₀ n + δ₁ n)` (`0` for uniform nonces,
-   `nrPartRMultiGame_uniform_indistinguishableWithin`, and `Game.Indistinguishable` when `δ₀, δ₁`
-   are negligible, `nrPartRMultiGame_indistinguishable`).
+   within advantage `(Q : ℝ≥0) * (δ₀ n + δ₁ n)` (`0` over arbitrary `Within` for exact uniform
+   nonces, `nrPartRMultiGame_uniform_indistinguishableWithin`, and `Game.Indistinguishable` when
+   `δ₀, δ₁` are negligible, `nrPartRMultiGame_indistinguishable`).
 2. **Multi-query `s`-component nonce privacy under uniform messages
    (`nrPartSMultiGame_indistinguishableWithin`):** for prime `q` and `sk ≠ 0`, an oracle returning
    `(sign g f sk m k).s` under `δ₀`/`δ₁`-close message laws keeps `Q`-query nonce distinguishers
@@ -40,39 +41,55 @@ This module connects `Cslib.Crypto.Protocols.NybergRueppelSig` to
    probability at most `(q : ℝ≥0)⁻¹` (`nrSingleSigKeyGame_succWithin`); conversely, two signatures
    with the same nonce on distinct messages `m₁ ≠ m₂` reveal `sk` with probability `1`
    (`nrNonceReuseKeyGame_extractSK_succ`).
-5. **Conditional two-fork key extraction (`nrFork_succWithin_of_reduction_le`):** single-step
-   `Game.SuccWithin.of_reduction` transfer from `nrKeyRecoveryGame` to `nrForkGame` via
-   `extractSK` with loss `1` and error `0`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.NybergRueppelSig.NRComponentQuerySpec`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartROracle`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartRMultiGame`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartSOracle`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartSMultiGame`: single-component oracle query
+  specification, reply laws, and multi-query privacy games.
+* `Cslib.Crypto.Protocols.NybergRueppelSig.nrFullSigGame`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrRecoverDistinguisher`: full-signature recovery game
+  and distinguisher.
+* `Cslib.Crypto.Protocols.NybergRueppelSig.nrSingleSigKeyGame`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrNonceReuseKeyGame`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrNonceReuseKeyAttack`: single-signature key-guessing
+  game and two-signature nonce-reuse key-recovery attack.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.NybergRueppelSig.closeTo_nrPartR`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartRMultiGame_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartRMultiGame_uniform_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartRMultiGame_indistinguishable`: concrete and
+  asymptotic `r`-component message privacy.
+* `Cslib.Crypto.Protocols.NybergRueppelSig.nrPartSMultiGame_indistinguishableWithin`: concrete
+  `Q`-query `s`-component nonce privacy under biased messages.
+* `Cslib.Crypto.Protocols.NybergRueppelSig.advantage_nrFullSigGame_recoverDistinguisher`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrSingleSigKeyGame_apply_true`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrSingleSigKeyGame_succWithin`,
+  `Cslib.Crypto.Protocols.NybergRueppelSig.nrNonceReuseKeyGame_extractSK_succ`: exact recovery
+  attacks and the `1 / q` key-guessing bound.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.NybergRueppelSig
 
-open Cslib.Crypto Cslib.Probability Cslib.Interactive
+open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
 section MultiQueryPrivacy
-
-variable {q : ℕ} {G : Type}
 
 /-- Query signature `(x₀, x₁) ↦ ZMod q` for single-component Nyberg–Rueppel games. -/
 abbrev NRComponentQuerySpec (q : ℕ) : OracleSpec (ZMod q × ZMod q) :=
   fun _ => ZMod q
 
-variable [AddCommGroup G] [Module (ZMod q) G]
+section Closeness
 
-/-- Stateful oracle returning `(sign g f sk (if b then m₁ else m₀) k).r` with nonce `k ← ν n`. -/
-@[expose] noncomputable def nrPartROracle (ν : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
-    (sk : ZMod q) (b : Bool) (n : ℕ) :
-    (ZMod q × ZMod q) → StateT Unit PMF (ZMod q) :=
-  fun req s => (ν n).map fun k => ((sign g f sk (if b then req.snd else req.fst) k).r, s)
-
-/-- Adaptive multi-query `r`-component distinguishing game against `nrPartROracle`. -/
-@[expose] noncomputable def nrPartRMultiGame (ν : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
-    (sk : ZMod q) (b : Bool)
-    (adversary : ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) (n : ℕ) : Game :=
-  (ProbOracleComp.runWith (nrPartROracle ν g f sk b n) (adversary n []) ()).map Prod.fst
+variable {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- Single-query statistical closeness of `(sign g f sk m k).r` under `ν₀` and `ν₁`. -/
 theorem closeTo_nrPartR [Fact q.Prime] {g : G} (hg : g ≠ 0) (f : G → ZMod q)
@@ -90,32 +107,23 @@ theorem closeTo_nrPartR [Fact q.Prime] {g : G} (hg : g ≠ 0) (f : G → ZMod q)
       (h₁.map fun k => (sign g f sk m₁ k).r).symm
   exact ha.trans hb
 
-private theorem nrComponentOracle_indistinguishableWithin
-    (o₁ o₂ : ℕ → (ZMod q × ZMod q) → StateT Unit PMF (ZMod q)) (δ : ℕ → ℝ≥0)
-    (hreq : ∀ n (req : ZMod q × ZMod q) (s : Unit),
-      CloseTo (o₁ n req s) (o₂ n req s) (δ n : ℝ≥0∞)) :
-    Game.IndistinguishableWithin
-      (fun (adv : ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) n =>
-        (ProbOracleComp.runWith (o₁ n) (adv n []) ()).map Prod.fst)
-      (fun (adv : ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) n =>
-        (ProbOracleComp.runWith (o₂ n) (adv n []) ()).map Prod.fst)
-      Game.WithinQueries (fun n Q => (Q : ℝ≥0) * δ n) := by
-  intro n Q adversary hQ
-  have hstep : ∀ qop (s : Unit),
-      CloseTo
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) (o₁ n) qop s)
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) (o₂ n) qop s)
-        (((Sum.elim (fun _ => 0) (fun _ => 1) qop : ℕ) : ℝ≥0∞) * ((δ n : ℝ≥0) : ℝ≥0∞)) := by
-    rintro (k | req) s
-    · simp only [OracleComp.sumHandler, Sum.elim_inl, Nat.cast_zero, zero_mul]
-      exact CloseTo.refl _
-    · simpa only [OracleComp.sumHandler, Sum.elim_inr, Nat.cast_one, one_mul] using hreq n req s
-  have hrun := hQ.closeTo_runWith hstep ()
-  have hcast : (Q : ℝ≥0∞) * ((δ n : ℝ≥0) : ℝ≥0∞) = (((Q : ℝ≥0) * δ n : ℝ≥0) : ℝ≥0∞) := by
-    push_cast
-    rfl
-  rw [hcast] at hrun
-  exact Game.advantage_map_le_of_closeTo hrun Prod.fst
+end Closeness
+
+section Games
+
+variable {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G]
+
+/-- Oracle reply law returning `(sign g f sk (if b then m₁ else m₀) k).r` with `k ← ν n`. -/
+@[expose] noncomputable def nrPartROracle (ν : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
+    (sk : ZMod q) (b : Bool) (n : ℕ) : (ZMod q × ZMod q) → PMF (ZMod q) :=
+  fun req => (ν n).map fun k => (sign g f sk (if b then req.snd else req.fst) k).r
+
+/-- Adaptive multi-query `r`-component distinguishing game against `nrPartROracle`. -/
+@[expose] noncomputable def nrPartRMultiGame (ν : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
+    (sk : ZMod q) (b : Bool)
+    (adversary : ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) (n : ℕ) : Game :=
+  OracleComp.evalWith
+    (OracleComp.sumHandler ProbComp.unifOracle (nrPartROracle ν g f sk b n)) (adversary n [])
 
 /-- **Concrete `Q`-query `r`-component message privacy:** every `Q`-query adaptive distinguisher
 (`Game.WithinQueries`) has advantage at most `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`. -/
@@ -127,27 +135,29 @@ theorem nrPartRMultiGame_indistinguishableWithin [Fact q.Prime] {g : G} (hg : g 
     Game.IndistinguishableWithin (nrPartRMultiGame ν₀ g f sk false)
       (nrPartRMultiGame ν₁ g f sk true) Game.WithinQueries
       (fun n Q => (Q : ℝ≥0) * (δ₀ n + δ₁ n)) := by
-  refine nrComponentOracle_indistinguishableWithin
-    (nrPartROracle ν₀ g f sk false) (nrPartROracle ν₁ g f sk true) (fun n => δ₀ n + δ₁ n)
-    fun n req s => ?_
-  simp only [nrPartROracle, Bool.false_eq_true, ↓reduceIte, ENNReal.coe_add]
-  have hr := closeTo_nrPartR hg f hf (ν₀ n) (ν₁ n) sk req.fst req.snd (h₀ n) (h₁ n)
-  simpa [PMF.map_comp, Function.comp_def] using hr.map (fun r => (r, s))
+  intro n Q adversary hQ
+  refine Game.closeTo_iff_advantage_le.mp ?_
+  simpa only [nrPartRMultiGame, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_add] using
+    (ProbOracleComp.LipschitzAt.of_isQueryBounded hQ (nrPartROracle ν₀ g f sk false n))
+      (nrPartROracle ν₁ g f sk true n) ((δ₀ n + δ₁ n : ℝ≥0) : ℝ≥0∞) fun req => by
+        simpa only [nrPartROracle, Bool.false_eq_true, ↓reduceIte, ENNReal.coe_add] using
+          closeTo_nrPartR hg f hf (ν₀ n) (ν₁ n) sk req.fst req.snd (h₀ n) (h₁ n)
 
-/-- With exact uniform nonces, `nrPartRMultiGame` gives zero distinguishing advantage against every
-`Q`-query adaptive distinguisher. -/
+/-- With exact uniform nonces, `nrPartROracle` outputs `PMF.uniformOfFintype (ZMod q)` on both
+branches, giving zero distinguishing advantage over any predicate `Within`. -/
 theorem nrPartRMultiGame_uniform_indistinguishableWithin [Fact q.Prime] {g : G} (hg : g ≠ 0)
-    (f : G → ZMod q) (hf : Function.Injective f) (sk : ZMod q) :
+    (f : G → ZMod q) (hf : Function.Injective f) (sk : ZMod q) {Resource : Type*}
+    (Within : ℕ → Resource →
+      (ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) → Prop) :
     Game.IndistinguishableWithin
       (nrPartRMultiGame (fun _ => PMF.uniformOfFintype (ZMod q)) g f sk false)
       (nrPartRMultiGame (fun _ => PMF.uniformOfFintype (ZMod q)) g f sk true)
-      Game.WithinQueries (fun _ _ => 0) := by
-  have h := nrPartRMultiGame_indistinguishableWithin hg f hf
-    (fun _ => PMF.uniformOfFintype (ZMod q)) (fun _ => PMF.uniformOfFintype (ZMod q))
-    sk (fun _ => 0) (fun _ => 0)
-    (fun _ => by simp)
-    (fun _ => by simp)
-  simpa using h
+      Within (fun _ _ => 0) := by
+  intro n _ adv _
+  have heq : nrPartROracle (fun _ => PMF.uniformOfFintype (ZMod q)) g f sk false n =
+      nrPartROracle (fun _ => PMF.uniformOfFintype (ZMod q)) g f sk true n :=
+    funext fun req => by simp [nrPartROracle, map_sign_r_uniform hg f hf sk]
+  simp [nrPartRMultiGame, heq]
 
 /-- **Asymptotic `r`-component privacy:** negligible nonce closeness gives `Game.Indistinguishable`
 against all polynomially query-bounded `ProbOracleComp` distinguishers. -/
@@ -165,17 +175,17 @@ theorem nrPartRMultiGame_indistinguishable [Fact q.Prime] {g : G} (hg : g ≠ 0)
   refine hbase.indistinguishable PolynomiallyBounded (fun _ h => h) fun Q hQ => ?_
   simpa only [mul_comm, Pi.add_apply] using (hneg₀.add hneg₁).polynomiallyBounded_mul hQ
 
-/-- Stateful oracle returning `(sign g f sk m (if b then k₁ else k₀)).s` with `m ← μ n`. -/
+/-- Oracle reply law returning `(sign g f sk m (if b then k₁ else k₀)).s` with `m ← μ n`. -/
 @[expose] noncomputable def nrPartSOracle (μ : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
-    (sk : ZMod q) (b : Bool) (n : ℕ) :
-    (ZMod q × ZMod q) → StateT Unit PMF (ZMod q) :=
-  fun req st => (μ n).map fun m => ((sign g f sk m (if b then req.snd else req.fst)).s, st)
+    (sk : ZMod q) (b : Bool) (n : ℕ) : (ZMod q × ZMod q) → PMF (ZMod q) :=
+  fun req => (μ n).map fun m => (sign g f sk m (if b then req.snd else req.fst)).s
 
 /-- Adaptive multi-query `s`-component nonce-privacy game against `nrPartSOracle`. -/
 @[expose] noncomputable def nrPartSMultiGame (μ : ℕ → PMF (ZMod q)) (g : G) (f : G → ZMod q)
     (sk : ZMod q) (b : Bool)
     (adversary : ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) (n : ℕ) : Game :=
-  (ProbOracleComp.runWith (nrPartSOracle μ g f sk b n) (adversary n []) ()).map Prod.fst
+  OracleComp.evalWith
+    (OracleComp.sumHandler ProbComp.unifOracle (nrPartSOracle μ g f sk b n)) (adversary n [])
 
 /-- **Concrete `Q`-query `s`-component nonce privacy under uniform messages:** for prime `q` and
 `sk ≠ 0`, `s` hides the nonce `(k₀, k₁)` within `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`. -/
@@ -186,19 +196,23 @@ theorem nrPartSMultiGame_indistinguishableWithin [Fact q.Prime] (g : G) (f : G �
     Game.IndistinguishableWithin (nrPartSMultiGame μ₀ g f sk false)
       (nrPartSMultiGame μ₁ g f sk true) Game.WithinQueries
       (fun n Q => (Q : ℝ≥0) * (δ₀ n + δ₁ n)) := by
-  refine nrComponentOracle_indistinguishableWithin
-    (nrPartSOracle μ₀ g f sk false) (nrPartSOracle μ₁ g f sk true) (fun n => δ₀ n + δ₁ n)
-    fun n req st => ?_
-  simp only [nrPartSOracle, Bool.false_eq_true, ↓reduceIte, ENNReal.coe_add]
-  have ha : CloseTo ((μ₀ n).map fun m => (sign g f sk m req.fst).s)
-      (PMF.uniformOfFintype (ZMod q)) (δ₀ n : ℝ≥0∞) := by
-    simpa only [map_sign_s_of_msg_uniform g f hsk req.fst] using
-      (h₀ n).map fun m => (sign g f sk m req.fst).s
-  have hb : CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((μ₁ n).map fun m => (sign g f sk m req.snd).s) (δ₁ n : ℝ≥0∞) := by
-    simpa only [map_sign_s_of_msg_uniform g f hsk req.snd] using
-      ((h₁ n).map fun m => (sign g f sk m req.snd).s).symm
-  simpa [PMF.map_comp, Function.comp_def] using (ha.trans hb).map (fun sVal => (sVal, st))
+  intro n Q adversary hQ
+  refine Game.closeTo_iff_advantage_le.mp ?_
+  simpa only [nrPartSMultiGame, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_add] using
+    (ProbOracleComp.LipschitzAt.of_isQueryBounded hQ (nrPartSOracle μ₀ g f sk false n))
+      (nrPartSOracle μ₁ g f sk true n) ((δ₀ n + δ₁ n : ℝ≥0) : ℝ≥0∞) fun req => by
+        simp only [nrPartSOracle, Bool.false_eq_true, ↓reduceIte, ENNReal.coe_add]
+        have ha : CloseTo ((μ₀ n).map fun m => (sign g f sk m req.fst).s)
+            (PMF.uniformOfFintype (ZMod q)) (δ₀ n : ℝ≥0∞) := by
+          simpa only [map_sign_s_of_msg_uniform g f hsk req.fst] using
+            (h₀ n).map fun m => (sign g f sk m req.fst).s
+        have hb : CloseTo (PMF.uniformOfFintype (ZMod q))
+            ((μ₁ n).map fun m => (sign g f sk m req.snd).s) (δ₁ n : ℝ≥0∞) := by
+          simpa only [map_sign_s_of_msg_uniform g f hsk req.snd] using
+            ((h₁ n).map fun m => (sign g f sk m req.snd).s).symm
+        exact ha.trans hb
+
+end Games
 
 end MultiQueryPrivacy
 
@@ -249,61 +263,37 @@ signature without `pk`. -/
 theorem nrSingleSigKeyGame_apply_true [NeZero q] (g : G) (f : G → ZMod q)
     (adv : Signature q → PMF (ZMod q)) :
     nrSingleSigKeyGame g f adv true = (q : ℝ≥0∞)⁻¹ := by
-  have hinner : ∀ sk : ZMod q,
-      ((PMF.uniformOfFintype (ZMod q × ZMod q)).bind fun mk =>
-        (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) true =
-      ∑' (sig : Signature q), (Fintype.card (Signature q) : ℝ≥0∞)⁻¹ *
-        ((adv sig).map fun sk' => decide (sk' = sk)) true := by
-    intro sk
-    have hfun : (fun mk : ZMod q × ZMod q =>
-        (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) =
-        (fun sig : Signature q => (adv sig).map fun sk' => decide (sk' = sk)) ∘
-          Function.uncurry (sign g f sk) := rfl
-    have hmap := map_sign_eq_uniform g f sk
-    calc ((PMF.uniformOfFintype (ZMod q × ZMod q)).bind fun mk =>
-            (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) true
-        = (((PMF.uniformOfFintype (ZMod q × ZMod q)).map (Function.uncurry (sign g f sk))).bind
-            fun sig => (adv sig).map fun sk' => decide (sk' = sk)) true := by
-            rw [PMF.bind_map, hfun]
-      _ = ((PMF.uniformOfFintype (Signature q)).bind
-            fun sig => (adv sig).map fun sk' => decide (sk' = sk)) true := by
-            rw [hmap]
-      _ = ∑' (sig : Signature q), (Fintype.card (Signature q) : ℝ≥0∞)⁻¹ *
-            ((adv sig).map fun sk' => decide (sk' = sk)) true := by
-            simp [PMF.bind_apply, PMF.uniformOfFintype_apply]
-  have houter : nrSingleSigKeyGame g f adv true =
-      ∑ sk : ZMod q, ∑ sig : Signature q,
-        (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ * ((Fintype.card (Signature q) : ℝ≥0∞)⁻¹ *
-          ((adv sig).map fun sk' => decide (sk' = sk)) true) := by
-    simp only [nrSingleSigKeyGame, PMF.bind_apply, PMF.uniformOfFintype_apply, hinner,
-      tsum_fintype, Finset.mul_sum]
-  rw [houter, Finset.sum_comm]
-  have hterm : ∀ sig : Signature q,
-      (∑ sk : ZMod q, (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ *
-        ((Fintype.card (Signature q) : ℝ≥0∞)⁻¹ *
-          ((adv sig).map fun sk' => decide (sk' = sk)) true)) =
-      (Fintype.card (Signature q) : ℝ≥0∞)⁻¹ * (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ := by
-    intro sig
-    have hinnerSum : ∀ sk : ZMod q,
-        ((adv sig).map fun sk' => decide (sk' = sk)) true = adv sig sk := fun sk => by
-      simp [PMF.map_apply, eq_comm]
-    simp_rw [hinnerSum, mul_left_comm (Fintype.card (ZMod q) : ℝ≥0∞)⁻¹
-      (Fintype.card (Signature q) : ℝ≥0∞)⁻¹, ← Finset.mul_sum]
-    have hsumOne : (∑ sk : ZMod q, adv sig sk) = 1 := by
-      simpa [tsum_fintype] using (adv sig).tsum_coe
-    rw [hsumOne, mul_one]
-  simp_rw [hterm, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
-  have hne0 : (Fintype.card (Signature q) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hnetop : (Fintype.card (Signature q) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [ENNReal.mul_inv_cancel hne0 hnetop, one_mul, ZMod.card]
+  have hgame : nrSingleSigKeyGame g f adv =
+      (PMF.uniformOfFintype (Signature q)).bind fun sig =>
+        (adv sig).bind fun sk' =>
+          (PMF.uniformOfFintype (ZMod q)).bind fun sk => PMF.pure (decide (sk' = sk)) := by
+    calc nrSingleSigKeyGame g f adv
+        = (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
+            (PMF.uniformOfFintype (Signature q)).bind fun sig =>
+              (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk)) := by
+            refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun sk => ?_)
+            rw [show (fun mk : ZMod q × ZMod q =>
+                (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) =
+                (fun sig => (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk))) ∘
+                  Function.uncurry (sign g f sk) from rfl,
+              ← PMF.bind_map, map_sign_eq_uniform]
+      _ = (PMF.uniformOfFintype (Signature q)).bind fun sig =>
+            (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
+              (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk)) := PMF.bind_comm _ _ _
+      _ = _ := by
+            refine congrArg (PMF.uniformOfFintype (Signature q)).bind
+              (funext fun sig => PMF.bind_comm _ _ _)
+  rw [hgame]
+  refine PMF.bind_apply_of_forall _ fun sig => PMF.bind_apply_of_forall _ fun sk' => ?_
+  rw [PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
 
 /-- **Concrete `1 / q` key-guessing security for a single uniform-`(m, k)` signature:** every
 computationally unbounded adversary `adv : ℕ → Signature q → PMF (ZMod q)` has `Game.SuccWithin`
-bound `(q : ℝ≥0)⁻¹`. -/
-theorem nrSingleSigKeyGame_succWithin [NeZero q] (g : G) (f : G → ZMod q) :
+bound `(q : ℝ≥0)⁻¹` over arbitrary `Within`. -/
+theorem nrSingleSigKeyGame_succWithin [NeZero q] (g : G) (f : G → ZMod q) {Resource : Type*}
+    (Within : ℕ → Resource → (ℕ → Signature q → PMF (ZMod q)) → Prop) :
     Game.SuccWithin (fun (adv : ℕ → Signature q → PMF (ZMod q)) n =>
-      nrSingleSigKeyGame g f (adv n)) (fun _ (_ : Unit) _ => True) (fun _ _ => (q : ℝ≥0)⁻¹) := by
+      nrSingleSigKeyGame g f (adv n)) Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro n _ adv _
   rw [Game.succProbability, nrSingleSigKeyGame_apply_true]
   simp
@@ -335,66 +325,5 @@ theorem nrNonceReuseKeyGame_extractSK_succ [Fact q.Prime] (g : G) (f : G → ZMo
   simp [Game.succProbability]
 
 end HonestAttacksAndBounds
-
-section ForkReduction
-
-/-- Target two-fork experiment: adversary receives `(g n, sk n • g n)` and outputs two signatures
-`(sig₁, sig₂)` sharing the commitment point `s • g + r • pk` with distinct `r` components. -/
-@[expose] noncomputable def nrForkGame {q : ℕ → ℕ} {G : ℕ → Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
-    (g : ∀ n, G n) (sk : ∀ n, ZMod (q n))
-    (adv : ∀ n, G n → G n → PMF (Signature (q n) × Signature (q n))) (n : ℕ) : Game :=
-  (adv n (g n) (sk n • g n)).map fun pair =>
-    decide (pair.fst.s • g n + pair.fst.r • (sk n • g n) =
-      pair.snd.s • g n + pair.snd.r • (sk n • g n) ∧ pair.fst.r ≠ pair.snd.r)
-
-/-- Source secret-key recovery experiment asking for `sk' = sk n` from `(g n, sk n • g n)`. -/
-@[expose] noncomputable def nrKeyRecoveryGame {q : ℕ → ℕ} {G : ℕ → Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    (g : ∀ n, G n) (sk : ∀ n, ZMod (q n))
-    (adv : ∀ n, G n → G n → PMF (ZMod (q n))) (n : ℕ) : Game :=
-  (adv n (g n) (sk n • g n)).map fun sk' => decide (sk' = sk n)
-
-/-- Deterministic key-extraction wrapper `extractSK sig₁ sig₂` on a two-fork adversary. -/
-@[expose] noncomputable def nrForkToKeyAdv {q : ℕ → ℕ} {G : ℕ → Type*}
-    (adv : ∀ n, G n → G n → PMF (Signature (q n) × Signature (q n))) :
-    ∀ n, G n → G n → PMF (ZMod (q n)) :=
-  fun n g0 pk0 => (adv n g0 pk0).map fun pair => extractSK pair.fst pair.snd
-
-/-- **Conditional two-fork step helper (`Game.SuccWithin.of_reduction`, #5285 / #11120):** when
-`q n` is prime and `g n ≠ 0`, any `SuccWithin` bound on `nrKeyRecoveryGame` transfers through
-`nrForkToKeyAdv` to `nrForkGame` with loss `1` and error `0`. No asymptotic or time/query-bounded
-reduction claim is made here beyond the explicit `Within` predicates. -/
-theorem nrFork_succWithin_of_reduction_le {q : ℕ → ℕ} {G : ℕ → Type*}
-    {SourceResource TargetResource : Type*}
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    [∀ n, DecidableEq (G n)] [∀ n, Fact (q n).Prime]
-    {g : ∀ n, G n} (hg : ∀ n, g n ≠ 0) (sk : ∀ n, ZMod (q n))
-    {SourceWithin : ℕ → SourceResource → (∀ n, G n → G n → PMF (ZMod (q n))) → Prop}
-    {TargetWithin : ℕ → TargetResource →
-      (∀ n, G n → G n → PMF (Signature (q n) × Signature (q n))) → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hsource : Game.SuccWithin (nrKeyRecoveryGame g sk) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hwithin : ∀ n r adv, TargetWithin n r adv → SourceWithin n (mapRes n r) (nrForkToKeyAdv adv)) :
-    Game.SuccWithin (nrForkGame g sk) TargetWithin (fun n r => ε n (mapRes n r)) := by
-  have hred : Game.SuccWithin (nrForkGame g sk) TargetWithin
-      (fun n r => 1 * ε n (mapRes n r) + 0) :=
-    Game.SuccWithin.of_reduction hsource nrForkToKeyAdv mapRes
-      (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ adv _ => by
-        simp only [one_mul, add_zero, Game.succProbability, nrForkGame, nrKeyRecoveryGame,
-          nrForkToKeyAdv, PMF.map_comp, Function.comp_def]
-        refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-        simp only [PMF.map_apply]
-        refine tsum_le_tsum fun pair => ?_
-        by_cases hfork : pair.fst.s • g n + pair.fst.r • (sk n • g n) =
-            pair.snd.s • g n + pair.snd.r • (sk n • g n) ∧ pair.fst.r ≠ pair.snd.r
-        · have hext : extractSK pair.fst pair.snd = sk n :=
-            extractSK_eq_of_fork (hg n) (sk n) hfork.1 hfork.2
-          simp [hfork, hext]
-        · simp [hfork]
-  simpa only [one_mul, add_zero] using hred
-
-end ForkReduction
 
 end Cslib.Crypto.Protocols.NybergRueppelSig
