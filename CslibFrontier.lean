@@ -8400,6 +8400,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
 public import CslibFrontier.Foundations.Data.List.CourseOfValues
+public import CslibFrontier.Crypto.Primitives.AggregateMAC.Concrete
 public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Computability.Circuit.Boolean.Hamming
 public import CslibFrontier.Tactic.FOOperator
