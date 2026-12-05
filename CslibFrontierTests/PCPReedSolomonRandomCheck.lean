@@ -355,6 +355,31 @@ example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))
         ([false, false] ++ bits x ++ bits y))) := by
   rfl
 
+-- The rank-seven root can read an off-graph cell, while its chosen row needs no proof.
+example :
+    let basis := (BinaryField.basis (by decide : 7 ≠ 0)).map Submodule.topEquiv.symm
+    let v := Subtype.val ∘ basis
+    let split := reedSolomonSplitOfBasis v (by decide)
+    (0, split.vertical.eval (v 6)) ∈ reedSolomonBasisProofCells basis [] ∧
+      reedSolomonBasisProofCells basis [.inl (v 6)] = ∅ := by
+  classical
+  intro basis v split
+  have hv := basis.linearIndependent.map' (Submodule.subtype _) (Submodule.ker_subtype _)
+  have hlabel : v 6 ∈ split.rowLabels :=
+    Submodule.subset_span ⟨6, Finset.mem_Ici.mpr (by decide), rfl⟩
+  have hinj := (reedSolomon_row_column_domains_of_basis v hv (by decide)).1
+  constructor
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    refine ⟨⟨v 6, hlabel, zero_mem _, rfl⟩, ?_⟩
+    intro hgraph
+    exact hv.ne_zero 6 (hinj hlabel (zero_mem _) hgraph.2)
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    change (if v 6 ∈ split.rowLabels then
+      reedSolomonBasisProofCells (reedSolomonRowBasis v hv (by decide) (v 6)) []
+      else ∅) = ∅
+    rw [ite_eq_left hlabel]
+    exact reedSolomonBasisProofCells_of_small _ (by decide : 7 / 2 + 3 ≤ 6) []
+
 -- Enumerating the two column points gives an off-graph proof request, then a graph request.
 example :
     let table := BinaryField.fieldTable 3

@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.Finset.Sort
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.Data.Nat.Log
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Randomized checking of additive Reed–Solomon proof trees
@@ -34,8 +35,10 @@ give perfect completeness. For arbitrary trees, rejection probability bounds
 the input's distance to the code with a factor exponential in the recursion depth.
 The field-valued traversal that carries the ordered basis along each branch uses
 the same terminal test and admits the same distance bound for arbitrary field
-values at its proof-cell addresses. Its decision law also supplies soundness for
-encoded execution. The verifier and its resource bounds are tracked in #10719.
+values at its proof-cell addresses. These addresses form a finite family of off-graph
+tables, indexed by valid branch paths. Changing values outside this family preserves
+the decision distribution. The decision law also supplies soundness for encoded
+execution. The verifier and its resource bounds are tracked in #10719.
 -/
 
 public section
@@ -319,6 +322,128 @@ theorem reedSolomonBasisRandomCheck_of_large [Finite F] {k : ℕ}
           reedSolomonBasisRandomCheck (reedSolomonColumnBasis v hv hsplit)
             (fun z => combined label z) (fun path => proof (.inr label.val :: path)) := by
   rw [reedSolomonBasisRandomCheck, dite_eq_left hk]
+
+/-- Off-graph coordinates in the proof table at a path from the supplied ordered basis.
+A path follows row labels (`Sum.inl`) or column labels (`Sum.inr`) in the current split.
+Invalid labels and terminal nodes have empty domains. -/
+noncomputable def reedSolomonBasisProofCells {k : ℕ} {L : Submodule (ZMod 2) F}
+    (basis : Basis (Fin k) (ZMod 2) L) (path : List (F ⊕ F)) : Set (F × F) :=
+  open Classical in
+  if hk : 7 ≤ k then
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis v hsplit
+    match path with
+    | [] => split.proofAddresses L
+    | .inl label :: rest =>
+      if label ∈ split.rowLabels then
+        reedSolomonBasisProofCells (reedSolomonRowBasis v hv hsplit label) rest
+      else ∅
+    | .inr label :: rest =>
+      if label ∈ split.columnLabels then
+        reedSolomonBasisProofCells (reedSolomonColumnBasis v hv hsplit) rest
+      else ∅
+  else ∅
+termination_by path.length
+
+/-- A terminal basis has no proof cells. -/
+theorem reedSolomonBasisProofCells_of_small {k : ℕ} {L : Submodule (ZMod 2) F}
+    (basis : Basis (Fin k) (ZMod 2) L) (hk : k ≤ 6) (path : List (F ⊕ F)) :
+    reedSolomonBasisProofCells basis path = ∅ := by
+  rw [reedSolomonBasisProofCells, dite_eq_right (by omega : ¬ 7 ≤ k)]
+
+open Classical in
+/-- At a split, the empty path selects the current table. A valid first label
+selects the child's table domains, using that child's ordered basis. -/
+theorem reedSolomonBasisProofCells_of_large {k : ℕ} {L : Submodule (ZMod 2) F}
+    (basis : Basis (Fin k) (ZMod 2) L) (hk : 7 ≤ k) (path : List (F ⊕ F)) :
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis v hsplit
+    reedSolomonBasisProofCells basis path =
+      match path with
+      | [] => split.proofAddresses L
+      | .inl label :: rest =>
+        if label ∈ split.rowLabels then
+          reedSolomonBasisProofCells (reedSolomonRowBasis v hv hsplit label) rest
+        else ∅
+      | .inr label :: rest =>
+        if label ∈ split.columnLabels then
+          reedSolomonBasisProofCells (reedSolomonColumnBasis v hv hsplit) rest
+        else ∅ := by
+  rw [reedSolomonBasisProofCells, dite_eq_left hk]
+  cases path <;> rfl
+
+private theorem length_le_of_mem_reedSolomonBasisProofCells {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) {path : List (F ⊕ F)}
+    {cell : F × F} (hcell : cell ∈ reedSolomonBasisProofCells basis path) :
+    path.length ≤ k := by
+  classical
+  induction path generalizing k L with
+  | nil => simp
+  | cons label path ih =>
+    by_cases hk : 7 ≤ k
+    · rw [reedSolomonBasisProofCells_of_large basis hk] at hcell
+      cases label <;> dsimp only at hcell <;> split_ifs at hcell <;> try exact hcell.elim
+      all_goals
+        have h := ih _ hcell
+        simp only [List.length_cons]
+        omega
+    rw [reedSolomonBasisProofCells_of_small basis (by omega)] at hcell
+    exact hcell.elim
+
+/-- There are finitely many proof cells across all valid paths in a finite field. -/
+theorem finite_reedSolomonBasisProofCells [Finite F] {k : ℕ} {L : Submodule (ZMod 2) F}
+    (basis : Basis (Fin k) (ZMod 2) L) :
+    Finite (Σ path, reedSolomonBasisProofCells basis path) := by
+  let := (List.finite_length_le (F ⊕ F) k).to_subtype
+  let encode (a : Σ path, reedSolomonBasisProofCells basis path) :
+      {path : List (F ⊕ F) // path.length ≤ k} × (F × F) :=
+    (⟨a.1, length_le_of_mem_reedSolomonBasisProofCells basis a.2.property⟩, a.2.val)
+  refine Finite.of_injective encode ?_
+  rintro ⟨p, a⟩ ⟨q, b⟩ h
+  have hp : p = q := congrArg (fun x => x.1.val) h
+  subst q
+  have ha : a = b := Subtype.ext (congrArg Prod.snd h)
+  rw [ha]
+
+/-- Agreement on the proof-cell domains suffices for equal decision distributions. -/
+theorem reedSolomonBasisRandomCheck_congr_proof [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) (word : L → F)
+    {left right : List (F ⊕ F) → F → F → F}
+    (h : ∀ path (cell : F × F), cell ∈ reedSolomonBasisProofCells basis path →
+      left path cell.1 cell.2 = right path cell.1 cell.2) :
+    reedSolomonBasisRandomCheck basis word left = reedSolomonBasisRandomCheck basis word right := by
+  classical
+  induction k using Nat.strong_induction_on generalizing L word left right with
+  | ind k ih =>
+    by_cases hsmall : k ≤ 6
+    · rw [reedSolomonBasisRandomCheck_of_small basis hsmall,
+        reedSolomonBasisRandomCheck_of_small basis hsmall]
+    have hk : 7 ≤ k := by omega
+    have hsplit : 5 ≤ k := by omega
+    let v := Subtype.val ∘ basis
+    let split := reedSolomonSplitOfBasis v hsplit
+    have hroot :
+        (fun a : split.proofAddresses L => left [] a.val.1 a.val.2) =
+          (fun a : split.proofAddresses L => right [] a.val.1 a.val.2) := by
+      funext a
+      apply h
+      rw [reedSolomonBasisProofCells_of_large basis hk]
+      exact a.property
+    rw [reedSolomonBasisRandomCheck_of_large basis hk,
+      reedSolomonBasisRandomCheck_of_large basis hk, hroot]
+    congr 1
+    funext row
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
+    all_goals
+      apply ih _ (by omega)
+      intro path cell hcell
+      apply h
+      rw [reedSolomonBasisProofCells_of_large basis hk]
+      simpa only [ite_eq_left label.property] using hcell
 
 variable [FiniteDimensional (ZMod 2) F]
 
