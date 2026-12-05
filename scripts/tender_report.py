@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List open pull requests that are ready to move but not queued, for the tender.
+"""Find open pull requests that need review, queueing or other tender action.
 
 Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo OWNER/NAME]
        python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
@@ -16,6 +16,9 @@ Read-only: it never comments, queues, pushes or restacks. It reads each open non
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
 REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
 
+* **Needs review**: ready, unqueued PRs whose exact current head has neither a recorded verdict
+  nor a live review claim. Held heads and heads above a blocked or unverified stack root are
+  listed under **Review deferred**. Recheck the live head and thread before claiming.
 * **Ready to queue**: approved at the exact current head (a submitted approving review on that
   commit, or a verdict line `**APPROVE** at <sha>` naming it), with no request for changes after
   that approval; based on `main` and not retargeted since the approval; the required checks
@@ -63,7 +66,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -74,7 +77,8 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gh_records as gr  # noqa: E402
-from queue_pr import REQUIRED_CHECKS  # noqa: E402
+from queue_pr import REQUIRED_CHECKS, supersedes  # noqa: E402
+from stale_notices import request_unanswered  # noqa: E402
 
 APPROVED_WORD = re.compile(r"\bAPPROVED?\b")
 AUTHOR_ID = re.compile(r"^[ \t]*`([A-Za-z0-9][\w.\-/@]*)`")
@@ -145,6 +149,10 @@ class Analysis:
     @property
     def head(self) -> str:
         return self.pr["head"]["sha"]
+
+    def active_claims(self, now: datetime) -> list[gr.Claim]:
+        return [c for c in self.claims
+                if c.head == self.head and c.ended_by is None and c.expires > now]
 
 
 def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
@@ -258,6 +266,33 @@ def lower_pr(gh: gr.GitHub, pr: dict, open_heads: dict[str, int]) -> tuple[str, 
     return "unknown", None
 
 
+def stack_root(pr: dict, open_pulls: dict[int, dict], open_heads: dict[str, int]) -> dict | None:
+    """Follow known open lower PRs to the layer based on `main`."""
+    visited = {pr["number"]}
+    while (base := pr["base"]["ref"]) != "main":
+        lower = open_heads.get(base)
+        if lower is None or lower in visited:
+            return None
+        visited.add(lower)
+        pr = open_pulls[lower]
+    return pr
+
+
+def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -> bool:
+    """Whether this stack root has an uncleared request unanswered for 48 hours."""
+    verdicts = [v for v in gr.verdicts(a.posts) if gr.sha_matches(v.sha, a.head)]
+    for i, request in enumerate(verdicts):
+        if request.decision != "REQUEST_CHANGES" or now - request.post.when < timedelta(hours=48):
+            continue
+        cleared = any(v.decision == "APPROVE" and v.post.when > request.post.when
+                      and ((request.reviewer and v.reviewer == request.reviewer)
+                           or supersedes(v.post.body, request.reviewer or None))
+                      for v in verdicts[i + 1:])
+        if not cleared and request_unanswered(a.pr, events, a.posts, request):
+            return True
+    return False
+
+
 def queue_command(number: int, sha: str, repo: str) -> str:
     return f"python3 {TRUSTED}/scripts/queue_pr.py {number} {sha} --repo {repo}"
 
@@ -286,13 +321,16 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
     scan.sort(key=lambda p: p["number"])
     drafts.sort(key=lambda p: p["number"])
     timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
-    analyses = [analyze(p, events, gh.can_write, maintainer)
-                for p, events in zip(scan, timelines[:len(scan)])]
+    scan_events = {p["number"]: events for p, events in zip(scan, timelines)}
+    analyses = [analyze(p, scan_events[p["number"]], gh.can_write, maintainer) for p in scan]
     draft_items = [(p, gr.posts(p, events)) for p, events in zip(drafts, timelines[len(scan):])]
+    open_pulls = {p["number"]: p for p in pulls}
+    scanned = {a.number: a for a in analyses}
 
     report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
               "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
-              "ready": [], "needs_check": [], "blocked": [], "restack": [],
+              "needs_review": [], "review_deferred": [], "ready": [],
+              "needs_check": [], "blocked": [], "restack": [],
               "expired_holds": [], "stale_claims": [], "released": []}
 
     def row(a: Analysis, **extra) -> dict:
@@ -301,6 +339,32 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         return {"number": a.number, "title": a.pr.get("title", ""), "url": a.pr.get("html_url", ""),
                 "head": a.head, "approval_url": approval.url if approval else "",
                 "approval_age": gr.fmt_age(now, approval.when) if approval else "", **extra}
+
+    def review_intake(a: Analysis, active_holds: list[str]) -> None:
+        if (a.pr.get("draft") or a.active_claims(now)
+                or any(gr.sha_matches(v.sha, a.head) for v in gr.verdicts(a.posts))):
+            return
+        base = a.pr["base"]["ref"]
+        reasons = list(active_holds)
+        if base != "main":
+            root = stack_root(a.pr, open_pulls, open_heads)
+            if root is None:
+                reasons.append("verify the lower PRs")
+            elif root.get("draft"):
+                reasons.append(f"stack root #{root['number']} is a draft")
+            elif (root_analysis := scanned.get(root["number"])) is None:
+                reasons.append(f"stack root #{root['number']} was outside this scan")
+            elif has_stalled_change_request(root_analysis, scan_events[root_analysis.number], now):
+                reasons.append(f"stack root #{root['number']} has an unanswered "
+                               "change request for at least 48 hours")
+        author = next(p for p in a.posts if p.kind == "body")
+        entry = {"number": a.number, "title": a.pr.get("title", ""),
+                 "url": a.pr.get("html_url", ""), "head": a.head,
+                 "author": author.author, "author_can_write": author.writer, "base": base}
+        if reasons:
+            report["review_deferred"].append({**entry, "reasons": reasons})
+        else:
+            report["needs_review"].append(entry)
 
     def release_row(pr_data: dict, release: gr.Release, analysis: Analysis | None = None) -> dict:
         extra = {
@@ -355,6 +419,9 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     "until": gr.fmt_time(claim.expires), "url": claim.post.url, "notes": notes})
         if a.queued:
             continue
+        active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.until)}: {h.reason}"
+                        for h in a.holds if h.state(now) == "active"]
+        review_intake(a, active_holds)
         if a.pr["base"]["ref"] != "main":
             if not a.approval:
                 continue
@@ -375,10 +442,8 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     next=(f"scripts/check_restack.py {a.approval.sha} {a.head}; "
                           "review any differences")))
             continue
-        active = [h for h in a.holds if h.state(now) == "active"]
-        if active:
-            report["blocked"].append(row(a, reasons=[
-                f"HOLD by `{h.owner}` until {gr.fmt_time(h.until)}: {h.reason}" for h in active]))
+        if active_holds:
+            report["blocked"].append(row(a, reasons=active_holds))
             continue
         candidates.append(a)
 
@@ -408,8 +473,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                    for h in a.holds if h.state(now) == "expired"]
         checks += a.notes
         checks += [f"{link(c.post, 'review CLAIM')} by `{c.by}` active until "
-                   f"{gr.fmt_time(c.expires)}" for c in a.claims
-                   if c.head == a.head and c.ended_by is None and c.expires > now]
+                   f"{gr.fmt_time(c.expires)}" for c in a.active_claims(now)]
         if not a.at_head:
             checks.append(f"{link(a.other_approval, 'approval of this head')} is not a verdict "
                           "line")
@@ -423,6 +487,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         if release := gr.open_release(items, author=pr_author):
             report["released"].append(release_row(pr_data, release))
     report["released"].sort(key=lambda e: e["number"])
+    report["needs_review"].sort(key=lambda e: (e["author_can_write"], e["number"]))
     return report
 
 
@@ -460,6 +525,21 @@ def render(report: dict) -> str:
     out = [f"# Tender report for {report['repo']} at {report['generated_at']}", "",
            f"Scanned {report['scanned']} open PRs{drafts_note}"
            ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
+
+    for key, title in (("needs_review", "Needs review"), ("review_deferred", "Review deferred")):
+        rows = report[key]
+        deferred = key == "review_deferred"
+        out += [f"## {title} ({len(rows)})", ""]
+        if rows:
+            out += ["| PR | Head | Author | Base |" + (" Why |" if deferred else ""),
+                    "|---|---|---|---|" + ("---|" if deferred else "")]
+            for e in rows:
+                row = (f"| {pr_cell(e)} | `{e['head']}` | `{e['author']}` | "
+                       f"`{gr.markdown_cell(e['base'])}` |")
+                if deferred:
+                    row += " " + gr.markdown_cell("; ".join(e["reasons"])) + " |"
+                out.append(row)
+            out.append("")
 
     out += [f"## Ready to queue ({len(report['ready'])})", ""]
     if report["ready"]:

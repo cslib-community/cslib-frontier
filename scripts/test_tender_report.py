@@ -256,6 +256,69 @@ class TenderReportTests(unittest.TestCase):
             tr.build_report(fake_github(self.run_routes), NOW, [1, 99])
 
 
+class ReviewIntakeTests(unittest.TestCase):
+    def test_exact_heads_and_expired_claims(self):
+        live = "2026-11-21T12:30Z"
+        pulls = [pr(n, head=f"{n:x}" * 40) for n in range(1, 9)]
+        pulls[6]["user"]["login"] = "outside"
+        events = {
+            1: [comment(f"**REQUEST_CHANGES** at {OLD} by rev", 2),
+                comment(f"CLAIM review head={OLD} by=rev until={live}", 23.5)],
+            2: [comment(f"CLAIM review head={'2' * 40} by=rev until={live}", 23.5)],
+            3: [comment(f"CLAIM review head={'3' * 40} by=rev until={live}", 23)],
+            4: [review("changes_requested", "4" * 40, 2)],
+            5: [{"event": "added_to_merge_queue", "created_at": stamp(2)}],
+            6: [comment(f"**REQUEST_CHANGES** at {'6' * 12} by rev", 2)],
+            7: [comment(f"**REQUEST_CHANGES** at {'7' * 40} by outside", 2, login="outside")],
+            8: [comment(f"CLAIM review head={'8' * 40} by=rev until={live}", 23.5),
+                comment(f"CLAIM-RELEASED head={'8' * 40} by=rev reason=stepping back", 23.75)],
+        }
+        gh = fake_github(routes(pulls, events, extra=permission("outside", "read")))
+        report = tr.build_report(gh, NOW)
+        self.assertEqual([(e["number"], e["head"]) for e in report["needs_review"]],
+                         [(n, str(n) * 40) for n in (7, 1, 3, 8)])
+        self.assertEqual(report["review_deferred"], [])
+        rendered = tr.render(report)
+        self.assertIn("## Needs review (4)", rendered)
+        self.assertIn(f"`{'1' * 40}`", rendered)
+
+    def test_holds_and_stack_roots(self):
+        now = NOW + timedelta(hours=48)
+        pulls = [pr(1, draft=True), pr(2, base="feat/1"), pr(3, base="feat/2"),
+                 pr(4), pr(5, base="feat/4"), pr(6), pr(7, base="feat/6"),
+                 pr(8), pr(9, base="feat/8"), pr(10, base="missing"), pr(11), pr(12),
+                 pr(13), pr(14, base="feat/13")]
+        events = {n: [] for n in range(1, 15)}
+        events[4] = [comment(f"**REQUEST_CHANGES** at {sha(4)} by rev", 24),
+                     approve(4, hours=25, head=OLD)]
+        events[6] = [comment(f"**REQUEST_CHANGES** at {sha(6)} by rev", 2),
+                     comment("Working on the fix.", 5, login="author")]
+        events[8] = [comment(f"**REQUEST_CHANGES** at {OLD} by rev", 1)]
+        events[11] = [comment("HOLD owner=maintainer until=2026-11-24T00:00Z reason=wait", 2)]
+        events[12] = [comment("HOLD owner=maintainer until=2026-11-22T00:00Z reason=wait", 2)]
+        events[13] = [comment(f"**REQUEST_CHANGES** at {sha(13)} by rev", 2),
+                      approve(13, hours=4, extra="\n\nSupersedes: rev — conflict fixed")]
+        listing = routes(pulls, events, checks={13: runs()}, mergeable={13: {"mergeable": True}})
+        report = tr.build_report(fake_github(listing), now)
+        self.assertEqual([e["number"] for e in report["needs_review"]], [7, 8, 9, 12, 14])
+        self.assertEqual({e["number"]: e["reasons"] for e in report["review_deferred"]}, {
+            2: ["stack root #1 is a draft"],
+            3: ["stack root #1 is a draft"],
+            5: ["stack root #4 has an unanswered change request for at least 48 hours"],
+            10: ["verify the lower PRs"],
+            11: ["HOLD by `maintainer` until 2026-11-24T00:00Z: wait"],
+        })
+        self.assertIn("## Review deferred (5)", tr.render(report))
+
+        gh = fake_github(listing)
+        filtered = tr.build_report(gh, now, [1, 2, 7])
+        self.assertEqual([e["reasons"] for e in filtered["review_deferred"]], [
+            ["stack root #1 is a draft"], ["stack root #6 was outside this scan"],
+        ])
+        self.assertNotIn(f"repos/{REPO}/issues/6/timeline?per_page=100",
+                         [endpoint for _, endpoint, _ in gh._run.calls])
+
+
 class ReleaseTests(unittest.TestCase):
     def test_released_prs_require_owner_identity_include_drafts_and_check_takeover(self):
         released = "RELEASED by=`agy-1` reason=session stopped"
