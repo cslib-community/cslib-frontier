@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Outp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
@@ -48,6 +49,10 @@ oracle state.
   deterministic first-step dispatch into a state-mapped submachine.
 * `Turing.MultiTapePTM.ComputesTidily.length_output_le`: any supported output of a tidy run has
   length at most the step budget.
+* `Turing.MultiTapePTM.runOracleConfigFrom_empty`: an oracle run with an `Empty` operation type
+  samples its closed run.
+* `Turing.MultiTapePTM.runsWords_closed_halted`: every supported outcome of a closed `RunsWords`
+  phase halts when its clock expires.
 
 ## References
 
@@ -715,5 +720,28 @@ theorem length_output_le (h : machine.ComputesTidily x time program)
   (h []).length_emit_le oracle s hw
 
 end ComputesTidily
+
+/-- Running an oracle configuration with an `Empty` operation signature samples its closed run. -/
+theorem runOracleConfigFrom_empty (M : MultiTapePTM k Symbol State) (fuel : ℕ)
+    (cfg : Config k Symbol State Empty input) :
+    M.runOracleConfigFrom fuel cfg = ProbOracleComp.sample (M.runClosedConfigFrom fuel cfg) := by
+  simp only [runOracleConfigFrom, runClosedConfigFrom, runConfigFrom, ProbOracleComp.sample,
+    OracleComp.substitute_eq_interpret, MultiTapeMachine.interpret_runConfigFrom]
+  congr 2 with op : 1
+  exact op.elim
+
+/-- Every supported outcome of a closed word phase has halted when its clock expires. -/
+theorem runsWords_closed_halted {x : List Bool} {ws₀ : Fin k → List Bool} {out₀ : List Bool}
+    {t : ℕ} {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
+    {ws₁ : α → Fin k → List Bool} {emit : α → List Bool}
+    (M : MultiTapePTM k Bool State)
+    (h : M.RunsWords x ws₀ out₀ t prog ws₁ emit)
+    (cfg : Config k Bool State Empty x)
+    (htapes : cfg.tapes = wordsCfg x (some M.initial) ws₀ out₀) :
+    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t cfg)).support,
+      final.tapes.state = none := by
+  simpa only [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.support_map,
+    Set.forall_mem_image] using
+    h.halted (fun q : Empty × List Bool => q.1.elim) () cfg htapes (fun op => op.elim)
 
 end Turing.MultiTapePTM

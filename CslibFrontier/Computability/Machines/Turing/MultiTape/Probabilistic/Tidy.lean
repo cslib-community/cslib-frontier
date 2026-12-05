@@ -12,9 +12,11 @@ public import Mathlib.Data.Fintype.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy.Redirect
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 
 /-!
 # Tidy combinators for probabilistic oracle machines
@@ -40,6 +42,9 @@ state, and maintains clean query buffers at phase boundaries.
   composition through an injective encoding, without an executed decoder.
 * `Turing.MultiTapePTM.ComputesTidily.append`: tidy output concatenation.
 * `Turing.MultiTapePTM.ComputesTidily.ite`: tidy conditional execution.
+* `Turing.MultiTapePTM.ComputesTidily.closed_halted`: closed halting bound from `ComputesTidily`.
+* `Turing.MultiTapePTM.ComputesTidily.eval_runClosed_sample`: closed sample law from
+  `ComputesTidily`.
 
 ## References
 
@@ -482,5 +487,24 @@ theorem ComputesTidily.ite {tmc : MultiTapePTM k₀ Bool State₀ Operation}
     (by split_ifs <;> omega)
   dsimp only [itePTM]
   simpa only [List.nil_append] using hseq
+
+/-- A closed `ComputesTidily` machine halts on every supported execution at its step bound. -/
+theorem ComputesTidily.closed_halted {time : ℕ}
+    {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) (List Bool)}
+    {M : MultiTapePTM k Bool State} (h : M.ComputesTidily x time prog) :
+    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom time (M.initialConfig x))).support,
+      final.tapes.state = none :=
+  M.runsWords_closed_halted (h []) (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x)
+
+/-- A closed `ComputesTidily` machine sampling `prog` realizes `ProbComp.eval prog`. -/
+theorem ComputesTidily.eval_runClosed_sample {time : ℕ} {prog : ProbComp (List Bool)}
+    {M : MultiTapePTM k Bool State} (h : M.ComputesTidily x time (ProbOracleComp.sample prog)) :
+    ProbComp.eval (M.runClosed time x) = ProbComp.eval prog := by
+  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle (fun q : Empty × List Bool => q.1.elim) ())
+  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
+  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
+  rw [hid, PMF.map_id, PMF.map_id] at hlaw
+  exact hlaw
 
 end Turing.MultiTapePTM

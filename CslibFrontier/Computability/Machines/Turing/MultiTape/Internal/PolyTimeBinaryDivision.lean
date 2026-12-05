@@ -14,63 +14,103 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 
 /-!
 # Direct certificates for the existing binary subtraction and division algorithms
 
 The word programs and their arithmetic laws are unchanged. Subtraction reuses the shared charged
 schoolbook certificate. Division uses direct bit, pair, append and full-prefix fold primitives,
-retaining binary magnitudes throughout.
+retaining binary magnitudes throughout, and provides degree-`(2, 1)` certificates from which the
+`ComputableInPolyTime` rules follow directly.
 -/
 
 public section
-namespace Turing.MultiTapeTM.ComputableInPolyTime
+namespace Turing.MultiTapeTM
 
-/-- Truncated binary subtraction. -/
-theorem binary_sub : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
-    (encProd encNat encNat) encNat :=
-  ComputableInDegree.natSub.computableInPolyTime
+namespace ComputableInDegree
 
-private theorem divModStep_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-      BinaryDiv.divModStep p.1.1 p.1.2 p.2)
-      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) := by
-  have hs := fst (encProd encNat (encProd encNat encNat)) encBool
-  have hb := hs.fst'
-  have hq := hs.snd'.fst'
-  have hr := hs.snd'.snd'
-  have hd := (of_finite (encIn := encBool) (encOut := encNat)
-    fun bit : Bool => if bit then 1 else 0).comp
-      (snd (encProd encNat (encProd encNat encNat)) encBool)
-  have hr' := binary_add.comp ((binary_add.comp (hr.prod hr)).prod hd)
-  have hq' := binary_add.comp (hq.prod hq)
-  have hz : ComputableInPolyTime
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
-      (encProd (encProd encNat (encProd encNat encNat)) encBool) encBool := by
-    convert binary_le.comp (hb.prod (const 0)) using 1
-    funext p
-    simp
-  have hle := binary_le.comp (hb.prod hr')
-  have hfit := (binary_add.comp (hq'.prod (const 1))).prod
-    (binary_sub.comp (hr'.prod hb))
-  have h := hz.ite ((const 0).prod hr') (hle.ite hfit (hq'.prod hr'))
-  convert h using 1
-  funext p
-  simp only [BinaryDiv.divModStep, Function.comp_def, two_mul, decide_eq_true_eq]
+private abbrev divModStateEnc := encProd encNat (encProd encNat encNat)
+private abbrev divModInEnc := encProd divModStateEnc encBool
 
-/-- Quotient and remainder by the original shift-and-subtract binary long division.
-The zero-divisor branch is retained; both outputs stay binary. -/
-theorem binary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
-    (encProd encNat encNat) (encProd encNat encNat) := by
-  have hbits : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
-  have hlist := bitsReverse.comp (hbits.comp (fst encNat encNat))
+private theorem divMod_b :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) divModInEnc encNat 1 1 :=
+  ((fst encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool)).mono
+
+private theorem divMod_q :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1) divModInEnc encNat 1 1 :=
+  ((fst encNat encNat).comp
+    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
+
+private theorem divMod_r :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) divModInEnc encNat 1 1 :=
+  ((snd encNat encNat).comp
+    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
+
+private theorem divMod_nextR :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
+      p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0)) divModInEnc encNat 1 1 :=
+  have hd : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) divModInEnc encNat 1 1 :=
+    ((of_finite (encIn := encBool) (encMid := encNat)
+      (fun b : Bool => if b then 1 else 0)).comp (snd divModStateEnc encBool)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  (natAdd.comp ((natAdd.comp (divMod_r.prod divMod_r)).prod hd)).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
+private theorem divModStep_nz :
+    ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
+        if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then (1 : ℕ) else 0) then
+          (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
+        else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
+      divModInEnc (encProd encNat encNat) 1 1 := by
+  have hq' : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1 + p.1.2.1)
+      divModInEnc encNat 1 1 :=
+    (natAdd.comp (divMod_q.prod divMod_q)).mono (d' := 1) (e' := 1) (by omega) (by omega)
+  have hle : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
+      divModInEnc encBool 1 1 :=
+    (natLe.comp (divMod_b.prod divMod_nextR)).mono (d' := 1) (e' := 1) (by omega) (by omega)
+  have hfit : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
+        (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1))
+      divModInEnc (encProd encNat encNat) 1 1 :=
+    ((natSucc.comp hq').prod ((natSub.comp (divMod_nextR.prod divMod_b)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega))).mono (d' := 1) (e' := 1) (by omega) (by omega)
+  exact hle.ite_le hfit ((hq'.prod divMod_nextR).mono (d' := 1) (e' := 1) (by omega) (by omega))
+    (by decide) (by decide)
+
+private theorem divModStep :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => BinaryDiv.divModStep p.1.1 p.1.2 p.2)
+      divModInEnc (encProd encNat encNat) 1 1 := by
+  have hz : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
+      divModInEnc encBool 1 1 :=
+    (natIsZero.comp divMod_b).mono (d' := 1) (e' := 1) (by omega) (by omega)
+  have hzero : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
+      divModInEnc (encProd encNat encNat) 1 1 :=
+    ((const (encIn := divModInEnc) (0 : ℕ)).prod divMod_nextR).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  refine (hz.ite_le hzero divModStep_nz (by decide) (by decide)).of_enc_eq fun p => ?_
+  by_cases h0 : p.1.1 = 0 <;> simp [BinaryDiv.divModStep, h0, two_mul]
+
+/-- Quotient and remainder by shift-and-subtract binary long division have degree `(2, 1)`. -/
+theorem binary_divMod :
+    ComputableInDegree (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
+      (encProd encNat encNat) (encProd encNat encNat) 2 1 := by
+  have hbits : ComputableInDegree Nat.bits encNat encBits 1 1 := .of_eq fun _ => rfl
+  have hlist := (bitsReverse.comp (hbits.comp (fst encNat encNat))).mono (d' := 1) (e' := 1)
   have hfold := foldlWith (encP := encNat) (encA := encBool) (encL := encBits)
     (encB := encProd encNat encNat) (par := Prod.snd) (list := fun p : ℕ × ℕ => p.1.bits.reverse)
     (init := fun _ => (0, 0)) (step := BinaryDiv.divModStep)
-    (snd encNat encNat) hlist (const (0, 0)) divModStep_polyTime
+    (snd encNat encNat) hlist (const (0, 0)) divModStep
     (B := fun p => 3 * (encProd encNat encNat p).length + 1)
-    (((PolyBounded.const 3).mul .self).add (.const 1)) (by
-      intro p i _
+    ((DegreeBounded.self.smul 3).add_const 1)
+    (fun p i _ => by
       have hlen := BinaryDiv.length_encProd_foldl_divModStep_le p.2 (p.1.bits.reverse.take i)
       have htake : (p.1.bits.reverse.take i).length ≤ (encProd encNat encNat p).length := by
         calc (p.1.bits.reverse.take i).length
@@ -78,14 +118,43 @@ theorem binary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, 
           _ = (encNat p.1).length := by simp
           _ ≤ (encProd encNat encNat p).length := length_le_encProd_left encNat encNat p
       omega)
-  simpa only [BinaryDiv.divMod_eq] using hfold
+  exact hfold.of_enc_eq fun p => by simp only [BinaryDiv.divMod_eq]
+
+/-- Binary quotient `(a, b) ↦ a / b` has degree `(2, 1)`. -/
+theorem binary_div : ComputableInDegree (fun p : ℕ × ℕ => p.1 / p.2)
+    (encProd encNat encNat) encNat 2 1 :=
+  ((fst encNat encNat).comp binary_divMod).mono (d' := 2) (e' := 1) (by decide) (by decide)
+
+/-- Binary remainder `(a, b) ↦ a % b` has degree `(2, 1)`. -/
+theorem binary_mod : ComputableInDegree (fun p : ℕ × ℕ => p.1 % p.2)
+    (encProd encNat encNat) encNat 2 1 :=
+  ((snd encNat encNat).comp binary_divMod).mono (d' := 2) (e' := 1) (by decide) (by decide)
+
+end ComputableInDegree
+
+namespace ComputableInPolyTime
+
+/-- Truncated binary subtraction. -/
+theorem binary_sub : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
+    (encProd encNat encNat) encNat :=
+  ComputableInDegree.natSub.computableInPolyTime
+
+/-- Quotient and remainder by the original shift-and-subtract binary long division.
+The zero-divisor branch is retained; both outputs stay binary. -/
+theorem binary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
+    (encProd encNat encNat) (encProd encNat encNat) :=
+  ComputableInDegree.binary_divMod.computableInPolyTime
 
 /-- Binary quotient, with `a / 0 = 0`. This named rule adds no encoding-search alternative. -/
 theorem binary_div : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
-    (encProd encNat encNat) encNat := binary_divMod.fst'
+    (encProd encNat encNat) encNat :=
+  ComputableInDegree.binary_div.computableInPolyTime
 
 /-- Binary remainder, with `a % 0 = a`. This named rule adds no encoding-search alternative. -/
 theorem binary_mod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
-    (encProd encNat encNat) encNat := binary_divMod.snd'
+    (encProd encNat encNat) encNat :=
+  ComputableInDegree.binary_mod.computableInPolyTime
 
-end Turing.MultiTapeTM.ComputableInPolyTime
+end ComputableInPolyTime
+
+end Turing.MultiTapeTM
