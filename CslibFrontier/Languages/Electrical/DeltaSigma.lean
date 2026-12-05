@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.NumberTheory.Chebyshev
 public import Mathlib.RingTheory.PowerSeries.Basic
+import CslibFrontier.Foundations.Data.Int.Residue
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Choose.Vandermonde
@@ -1472,15 +1473,8 @@ private theorem map_acc_toMASH (M : ℕ) (s : State) :
 
 private theorem toMASH_acc_lt {M : ℕ} (hM : 0 < M) (s : State) :
     ∀ u ∈ toMASH M s, u.acc < M := by
-  have h : ∀ a : ℤ, (a % (M : ℤ)).toNat < M := fun a => by
-    have h1 := Int.emod_lt_of_pos a (by exact_mod_cast hM : (0 : ℤ) < M)
-    generalize a % (M : ℤ) = b at h1
-    omega
+  have h : ∀ a : ℤ, (a % (M : ℤ)).toNat < M := fun _ => Int.natMod_lt hM.ne'
   simp [toMASH, macc, h]
-
-private theorem cast_toNat_emod {M : ℕ} (hM : 0 < M) (a : ℤ) :
-    ((a % (M : ℤ)).toNat : ℤ) = a % M :=
-  Int.toNat_of_nonneg (Int.emod_nonneg _ (by exact_mod_cast hM.ne'))
 
 /-- **One cycle of `EFM2` is one cycle of the second-order MASH on `macc`**: modulo `M`, the
 new error gives `d ↦ d + x` and `a ↦ a + (d + x)`, whatever the registers of the MASH state. -/
@@ -1491,8 +1485,8 @@ private theorem macc_step {M : ℕ} (hM : 0 < M) (x : ℕ) (s : State) {ss : Lis
     simp only [macc, List.map_cons, List.map_nil, List.cons.injEq, reduceCtorEq, and_true,
       and_false] at h
   obtain ⟨h₁, h₂⟩ := h
-  have a₁ : (u₁.acc : ℤ) = (s.e2 - s.e1) % M := by rw [h₁, cast_toNat_emod hM]
-  have a₂ : (u₂.acc : ℤ) = (-s.e1) % M := by rw [h₂, cast_toNat_emod hM]
+  have a₁ : (u₁.acc : ℤ) = (s.e2 - s.e1) % M := by rw [h₁, Int.natCast_toNat_emod hM]
+  have a₂ : (u₂.acc : ℤ) = (-s.e1) % M := by rw [h₂, Int.natCast_toNat_emod hM]
   set q := ((x : ℤ) - 2 * s.e1 + s.e2) / M
   have c₁ : (((u₁.acc + x) % M : ℕ) : ℤ) = (s.e1 - (M * q - (x - 2 * s.e1 + s.e2))) % M := by
     push_cast
@@ -1524,7 +1518,7 @@ private theorem eq_of_macc_eq {M : ℕ} (hM : 0 < M) {s s' : State}
   obtain ⟨hd, ha⟩ := h
   have ha' := congrArg (fun n : ℕ => (n : ℤ)) ha
   have hd' := congrArg (fun n : ℕ => (n : ℤ)) hd
-  simp only [cast_toNat_emod hM] at ha' hd'
+  simp only [Int.natCast_toNat_emod hM] at ha' hd'
   rw [Int.emod_eq_of_lt (by omega) (by omega), Int.emod_eq_of_lt (by omega) (by omega)] at ha'
   have e1 : s.e1 = s'.e1 := by omega
   rw [e1] at hd'
