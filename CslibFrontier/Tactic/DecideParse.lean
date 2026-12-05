@@ -43,6 +43,16 @@ open Lean Meta Elab Tactic
 def kernelWhnf (e : Expr) : MetaM Expr := do
   ofExceptKernelException (Kernel.whnf (← getEnv) (← getLCtx) e)
 
+/-- Run `tac`. If it fails with an error and `explain` gives a message, fail with that message
+in place of the error. Diagnostics only: `explain` proves nothing, and errors it throws are
+ignored. `decide_step_band` uses it too. -/
+def withExplanation (tac : TacticM Unit) (explain : MetaM (Option MessageData)) :
+    TacticM Unit := do
+  try tac catch ex =>
+    let .error ref _ := ex | throw ex
+    let some msg ← (try explain catch _ => pure none) | throw ex
+    throw (.error ref msg)
+
 /-- The characters of the closed term `l : List Char`, reduced by the kernel; `none` if it does
 not reduce to a list of at most `fuel` character literals. -/
 private partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char)) := do
@@ -111,12 +121,10 @@ def evalDecideParse : Tactic := fun _ => do
     | Except.error _ _ _ => pure ``Except.error?_eq_some_iff
     | _ => throwError "decide_parse expects a right-hand side `.ok a` or `.error e`, got\
         {indentExpr rhs}"
-  try
-    evalTactic (← `(tactic| refine ($(mkCIdent iff)).mp ?_))
-    evalTactic (← `(tactic| decide +kernel))
-  catch ex =>
-    let .error ref _ := ex | throw ex
-    let some msg ← (try explain ε lhs rhs catch _ => pure none) | throw ex
-    throw (.error ref m!"decide_parse: {msg}")
+  withExplanation
+    (do
+      evalTactic (← `(tactic| refine ($(mkCIdent iff)).mp ?_))
+      evalTactic (← `(tactic| decide +kernel)))
+    (return (← explain ε lhs rhs).map (m!"decide_parse: {·}"))
 
 end Cslib.Tactic

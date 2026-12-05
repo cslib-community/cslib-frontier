@@ -53,7 +53,7 @@ public meta section
 namespace Cslib.Tactic.DecideStepBand
 
 open Lean Meta Elab Tactic
-open Cslib.Tactic.DecideParse (kernelWhnf)
+open Cslib.Tactic.DecideParse (kernelWhnf withExplanation)
 
 /-- The value of a closed natural number term, reduced by the kernel. -/
 private partial def natOf (e : Expr) : MetaM (Option ℕ) := do
@@ -305,7 +305,7 @@ private def explainConjunct (P : Expr) : MetaM (Option MessageData) := do
 
 end DecideStepBand
 
-open Lean Meta Elab Tactic DecideStepBand
+open Lean Meta Elab Tactic DecideStepBand DecideParse
 
 /-- `decide_step_band` proves a closed decidable goal by `decide +kernel`, typically a claim
 about a step-response band: `c.check G v o band = true`, `band.settles yf ε Ts = true`,
@@ -318,13 +318,10 @@ syntax (name := decideStepBand) "decide_step_band" : tactic
 @[tactic decideStepBand, inherit_doc decideStepBand]
 def evalDecideStepBand : Tactic := fun _ => do
   let tgt ← instantiateMVars (← getMainTarget)
-  try
-    evalTactic (← `(tactic| decide +kernel))
-  catch ex =>
-    let .error ref _ := ex | throw ex
+  withExplanation (evalTactic (← `(tactic| decide +kernel))) do
     for P in conjuncts tgt.consumeMData do
       if let some msg ← (try explainConjunct P catch _ => pure none) then
-        throw (.error ref m!"decide_step_band: {msg}")
-    throw ex
+        return some m!"decide_step_band: {msg}"
+    return none
 
 end Cslib.Tactic

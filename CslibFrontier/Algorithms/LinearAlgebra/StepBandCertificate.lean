@@ -53,6 +53,10 @@ Every check is exact rational arithmetic that the kernel evaluates (`decide +ker
 soundness theorem `Cslib.LinearAlgebra.StepBandCert.encloses` states the band for the step
 response of `G.toSystem`, and `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse` that the
 response tends to the rational final value `C x∞`. A rejected certificate proves nothing.
+The checks are stated once, as lists of Booleans and comparisons (`StepBandCert.headChecks`,
+`StepBandCert.stepComparisons`, `StepBandCert.tailComparisons`, `StepBand.settlesRow`,
+`StepBand.maxLeRow`), and the tactic `decide_step_band` reads the same lists to say which check
+rejects a claim.
 
 ## Main definitions
 
@@ -62,8 +66,6 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
 * `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`, with its checks
   before the rows (`StepBandCert.headChecks`) and the comparisons of a step and of the last row
   (`StepBandCert.Comparison`, `StepBandCert.stepComparisons`, `StepBandCert.tailComparisons`).
-  The tactic `decide_step_band` (`CslibFrontier.Tactic.DecideStepBand`) reads the same lists
-  to say which check rejects a certificate.
 
 ## Main results
 
