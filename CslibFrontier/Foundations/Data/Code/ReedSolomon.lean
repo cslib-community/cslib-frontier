@@ -13,7 +13,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Data.Code.Linear
 import Mathlib.LinearAlgebra.Dimension.Constructions
-public import Mathlib.LinearAlgebra.Lagrange
+import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Reed–Solomon codes
@@ -67,7 +67,7 @@ Reed–Solomon codes meet the Singleton bound `Cslib.Code.finrank_add_le_card_ad
   Tolerance*][Rabin1989]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Code
 
@@ -77,7 +77,7 @@ variable {F ι : Type*} [Field F]
 
 /-- The *Reed–Solomon code* with degree bound `k` and evaluation points `α`: the words `i ↦ p (α i)`
 for the polynomials `p` of degree less than `k`. The points are usually distinct. -/
-noncomputable def reedSolomon (α : ι → F) (k : ℕ) : Submodule F (ι → F) :=
+@[expose] noncomputable def reedSolomon (α : ι → F) (k : ℕ) : Submodule F (ι → F) :=
   (degreeLT F k).map (LinearMap.pi fun i => leval (α i))
 
 variable {α : ι → F} {k : ℕ}
@@ -96,15 +96,15 @@ theorem eval_mem_reedSolomon (α : ι → F) {p : F[X]} (hp : p.degree < k) :
 
 /-- The linear **Reed–Solomon evaluation encoder** mapping a coefficient vector `msg : Fin k → F`
 to the codeword `i ↦ (∑ j : Fin k, msg j * (α i) ^ (j : ℕ))` in `reedSolomon α k`, formed by
-composing `LinearMap.pi fun i => leval (α i)` with `Polynomial.degreeLTEquiv.symm`.
-No distinctness hypothesis on `α` is needed for encoding. -/
+composing `(LinearMap.pi fun i => leval (α i)).domRestrict (degreeLT F k)` with
+`Polynomial.degreeLTEquiv.symm`. No distinctness hypothesis on `α` is needed for encoding. -/
 noncomputable def reedSolomonEncode (α : ι → F) (k : ℕ) : (Fin k → F) →ₗ[F] (ι → F) :=
-  (LinearMap.pi fun i => leval (α i)).comp
-    ((degreeLT F k).subtype.comp (degreeLTEquiv F k).symm.toLinearMap)
+  ((LinearMap.pi fun i => leval (α i)).domRestrict (degreeLT F k)).comp
+    (degreeLTEquiv F k).symm.toLinearMap
 
 @[simp]
 theorem reedSolomonEncode_apply (α : ι → F) (k : ℕ) (msg : Fin k → F) (i : ι) :
-    reedSolomonEncode α k msg i = (((degreeLTEquiv F k).symm msg : F[X])).eval (α i) :=
+    reedSolomonEncode α k msg i = (((degreeLTEquiv F k).symm msg : F[X])).eval (α i) := by
   rfl
 
 /-- Vandermonde expansion ([Rabin1989], Section 2, p. 339): each coordinate of
@@ -118,14 +118,8 @@ theorem reedSolomonEncode_eval_eq_sum (α : ι → F) (k : ℕ) (msg : Fin k →
 /-- The range of `reedSolomonEncode α k` is `reedSolomon α k`. -/
 theorem range_reedSolomonEncode (α : ι → F) (k : ℕ) :
     LinearMap.range (reedSolomonEncode α k) = reedSolomon α k := by
-  ext w
-  simp only [LinearMap.mem_range, reedSolomon, Submodule.mem_map, LinearMap.comp_apply,
-    Submodule.coe_subtype, LinearEquiv.coe_coe, reedSolomonEncode]
-  constructor
-  · rintro ⟨msg, rfl⟩
-    exact ⟨_, ((degreeLTEquiv F k).symm msg).property, rfl⟩
-  · rintro ⟨p, hp, rfl⟩
-    exact ⟨degreeLTEquiv F k ⟨p, hp⟩, by simp⟩
+  rw [reedSolomonEncode, LinearMap.range_comp_of_range_eq_top _ (LinearEquiv.range _),
+    LinearMap.range_domRestrict, reedSolomon]
 
 /-- Every encoded message `reedSolomonEncode α k msg` belongs to `reedSolomon α k`. -/
 @[simp]
@@ -153,11 +147,9 @@ theorem reedSolomonErasureDecode_reedSolomonEncode_eq {α : ι → F} {k : ℕ} 
     rw [card_univ, Fintype.card_coe]
     exact lt_of_lt_of_le (mem_degreeLT.1 ((degreeLTEquiv F k).symm msg).property)
       (by exact_mod_cast hS)
-  have hInjS : Set.InjOn (fun i : S => α i) (Finset.univ : Finset S) := fun a _ b _ hab =>
-    Subtype.ext (hInj a.property b.property hab)
   have hinterp :
       Lagrange.interpolate Finset.univ (fun i : S => α i) (fun i => p.eval (α i)) = p :=
-    (Lagrange.eq_interpolate hInjS hdeg).symm
+    (Lagrange.eq_interpolate hInj.injective.injOn hdeg).symm
   ext j
   dsimp only [reedSolomonErasureDecode]
   simp_rw [reedSolomonEncode_apply]

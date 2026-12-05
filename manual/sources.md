@@ -5454,7 +5454,7 @@ Michael O. Rabin.
 "Efficient Dispersal of Information for Security, Load Balancing, and Fault Tolerance."
 *Journal of the ACM* 36(2), 335–348, 1989. https://doi.org/10.1145/62044.62050 ; scan at https://web.archive.org/web/20100628214521id_/http://discovery.csc.ncsu.edu/~aliu3/reading_group/p335-rabin.pdf . Bibliography key `Rabin1989`.
 Section 2 (pp. 337–338) decomposes the file into blocks of `m` symbols and reconstructs a block from any `m` selected rows, p. 339 instantiates the dispersal vectors as Vandermonde rows `(1, α_i, …, α_i^(m - 1))` at distinct evaluation points `α_i`, and p. 340 notes possible disclosure of partial information from fewer than `m` pieces.
-Formalized for a single field-symbol block over arbitrary fields (using `Cslib.Code.reedSolomonEncode` and `Cslib.Code.reedSolomonErasureDecode` via Lagrange interpolation in [ReedSolomon.lean](../CslibFrontier/Foundations/Data/Code/ReedSolomon.lean), plus under-threshold coordinate equivocation in [RabinIDA.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/RabinIDA.lean)); multi-block packing, matrix inversion, bit-length accounting, and computational bounds stay open.
+Formalized for a single field-symbol block over arbitrary fields (using `Cslib.Code.reedSolomonEncode` and `Cslib.Code.reedSolomonErasureDecode` via Lagrange interpolation in [ReedSolomon.lean](../CslibFrontier/Foundations/Data/Code/ReedSolomon.lean)); multi-block packing, matrix inversion, partial-disclosure analysis, bit-length accounting, and computational bounds stay open.
 
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97

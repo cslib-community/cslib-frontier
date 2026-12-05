@@ -7,12 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.SecretSharing.RabinIDA
+public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 
 /-!
-# Tests for `Cslib.Crypto.Protocols.SecretSharing.RabinIDA`
+# Tests for Reed–Solomon encoding and erasure recovery
 
 Non-vacuity and boundary witnesses over `ZMod 11`:
 * non-vacuity of `(3, 5)` `Cslib.Code.reedSolomonEncode` and
@@ -26,7 +26,6 @@ public section
 namespace CslibFrontierTests.Crypto.RabinIDA
 
 open Cslib.Code
-open Cslib.Crypto.Protocols.SecretSharing.RabinIDA
 
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
@@ -43,10 +42,9 @@ example :
   reedSolomonErasureDecode_reedSolomonEncode_eq
     (Set.injOn_of_injective (by decide : Function.Injective point35)) (by decide) ![2, 5, 9]
 
-/-- Under-threshold linear leak boundary: for `![1, 10, 2, 3, 4]` over `ZMod 11`, shares on
-`{0, 1}` (`1` and `-1 mod 11`) uniquely determine the middle coordinate `msg 1`, showing why
-`underThreshold_equivocation_last` and `underThreshold_equivocation_const` do not extend to
-arbitrary middle coordinates. -/
+/-- Under-threshold linear leak boundary: for `![1, 10, 2, 3, 4]` over `ZMod 11`, two observations
+on `{0, 1}` (`1` and `-1 mod 11`) uniquely determine the middle coordinate `msg 1` of a degree-`< 3`
+Reed–Solomon block. -/
 example (msg msg' : Fin 3 → ZMod 11)
     (h : ∀ i ∈ ({0, 1} : Finset (Fin 5)),
       reedSolomonEncode pointSym 3 msg' i = reedSolomonEncode pointSym 3 msg i) :
