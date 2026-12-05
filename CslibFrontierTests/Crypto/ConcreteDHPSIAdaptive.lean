@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.AdaptiveConcrete
-public import Mathlib.NumberTheory.LucasLehmer
+import Mathlib.NumberTheory.LucasLehmer
 
 /-!
 # Tests of DH-PSI correctness against adaptive adversaries
@@ -43,22 +43,23 @@ local instance : Fact (Nat.Prime (2 ^ 127 - 1)) :=
   ⟨lucas_lehmer_sufficiency 127 (by norm_num) (by norm_num)⟩
 
 /-- Adversaries with a hash oracle `ZMod p → ZMod p` that output the two input sets. -/
-abbrev PsiAdversary (p : ℕ) : Type :=
+private abbrev PsiAdversary (p : ℕ) : Type :=
   ProbOracleComp (fun _ : ZMod p => ZMod p) (Finset (ZMod p) × Finset (ZMod p))
 
 /-- The adaptive DH-PSI correctness game with inputs and hash values in `ZMod p` and both keys
 `1`. -/
-noncomputable abbrev psiFamily (p : ℕ) [Fact p.Prime] (A : ℕ → PsiAdversary p) (κ : ℕ) : Game :=
+private noncomputable abbrev psiFamily (p : ℕ) [Fact p.Prime] (A : ℕ → PsiAdversary p) (κ : ℕ) :
+    Game :=
   DHPSI.adaptiveCorrectnessGame (ZMod p) (1 : (ZMod p)ˣ) 1 (A κ)
 
 /-- The adversaries with at most `r.queries` hash queries and at most `r.pairs` cross pairs. -/
-abbrev PsiWithin (p : ℕ) (κ : ℕ) (r : DHPSI.AdaptiveBudget)
+private abbrev PsiWithin (p : ℕ) (κ : ℕ) (r : DHPSI.AdaptiveBudget)
     (A : ℕ → PsiAdversary p) : Prop :=
   (A κ).IsQueryBounded r.queries ∧ ∀ H : ZMod p → ZMod p,
     ∀ s ∈ ((A κ).run fun x => pure (H x)).eval.support, s.1.card * s.2.card ≤ r.pairs
 
 /-- The residues `0, …, k - 1` modulo `p`, for `k ≤ p`. -/
-def points (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p) : Fin k ↪ ZMod p :=
+private def points (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p) : Fin k ↪ ZMod p :=
   (Fin.castLEEmb hk).trans (ZMod.finEquiv p).toEquiv.toEmbedding
 
 /-! ### Adaptive correctness and the birthday attack -/
@@ -66,14 +67,20 @@ def points (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p) : Fin k ↪ ZMod p 
 /-- An adversary with at most `queries` hash queries and at most `pairs` cross pairs wins with
 probability at most `(queries.choose 2 + pairs) / p`. -/
 theorem psi_adaptive_correct (p : ℕ) [Fact p.Prime] :
-    Game.SuccWithin (psiFamily p) (PsiWithin p)
+    Game.SuccWithin
+      (fun (A : ℕ → ProbOracleComp (fun _ : ZMod p => ZMod p)
+          (Finset (ZMod p) × Finset (ZMod p))) κ =>
+        DHPSI.adaptiveCorrectnessGame (ZMod p) (1 : (ZMod p)ˣ) 1 (A κ))
+      (fun κ (r : DHPSI.AdaptiveBudget) A => (A κ).IsQueryBounded r.queries ∧
+        ∀ H : ZMod p → ZMod p,
+          ∀ s ∈ ((A κ).run fun x => pure (H x)).eval.support, s.1.card * s.2.card ≤ r.pairs)
       (fun _ r => ((r.queries.choose 2 + r.pairs : ℕ) : ℝ≥0) / p) :=
   (DHPSI.adaptiveCorrectnessGame_succWithin (G := fun _ => ZMod p) (X := fun _ => ZMod p)
     (q := fun _ => p) (fun _ => 1) (fun _ => 1)).mono fun _ _ => by simp [ZMod.card]
 
 /-- No error below `min (k * (k - 1) / (4 * p)) 0.63` holds at the budget of `k ≤ p` queries and
 one cross pair, by the birthday adversary on the points `0, …, k - 1`. -/
-theorem psi_birthday (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p)
+private theorem psi_birthday (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p)
     {ε : ℕ → DHPSI.AdaptiveBudget → ℝ≥0}
     (hε : (ε 0 ⟨k, 1⟩ : ℝ) < min ((k : ℝ) * (k - 1) / (4 * p)) 0.63) :
     ¬ Game.SuccWithin (psiFamily p) (PsiWithin p) ε := fun H => by
@@ -87,7 +94,7 @@ theorem psi_birthday (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : k ≤ p)
 
 /-- For `p ≥ 5` the bound `pairs / p` of adversaries without hash queries fails for adaptive
 adversaries: three queries and one cross pair win with probability more than `1 / p`. -/
-theorem psi_pairs_bound_fails (p : ℕ) [Fact p.Prime] (hp : 5 ≤ p) :
+private theorem psi_pairs_bound_fails (p : ℕ) [Fact p.Prime] (hp : 5 ≤ p) :
     ¬ Game.SuccWithin (psiFamily p) (PsiWithin p) (fun _ r => (r.pairs : ℝ≥0) / p) := by
   have hp' : (5 : ℝ) ≤ p := by exact_mod_cast hp
   refine psi_birthday p (k := 3) (by omega) (lt_min ?_ ?_)
@@ -104,7 +111,7 @@ theorem psi_pairs_bound_fails (p : ℕ) [Fact p.Prime] (hp : 5 ≤ p) :
 example :
     Game.SuccWithin (psiFamily 7) (PsiWithin 7)
       (fun _ r => ((r.queries.choose 2 + r.pairs : ℕ) : ℝ≥0) / 7) := by
-  simpa using psi_adaptive_correct 7
+  simpa only [Nat.cast_ofNat] using psi_adaptive_correct 7
 
 example : ¬ Game.SuccWithin (psiFamily 7) (PsiWithin 7) (fun _ r => (r.pairs : ℝ≥0) / 7) := by
   simpa using psi_pairs_bound_fails 7 (by norm_num)

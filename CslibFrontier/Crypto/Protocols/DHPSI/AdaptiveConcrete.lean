@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.DHPSI
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -14,12 +15,12 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.Product.Event
 
 /-!
 # Concrete correctness of DH-PSI against adaptive adversaries
@@ -48,8 +49,10 @@ and wins exactly when `k` independent uniform values of `G` are not distinct
 `min (k * (k - 1) / (4 * |G|)) 0.63`
 (`min_le_succProbability_adaptiveCorrectnessGame_birthdayAdversary`). So the bound `pairs / |G|`,
 which is the case `queries = 0` of an adversary that fixes the inputs before the hash function is
-drawn, fails for adaptive adversaries, and the upper bound is tight up to the constant factor
-between `queries.choose 2` and `queries * (queries - 1) / 4`.
+drawn, fails for adaptive adversaries; at `pairs = 1` and in the pre-saturation regime
+`k * (k - 1) ≤ 4 * 0.63 * |G|`, the upper bound matches the birthday lower bound up to a constant
+factor (at most `4` for `k ≥ 2`, approaching `2` as `k` grows, and capped at `0.63` past
+saturation; tightness in `pairs` is not proved).
 
 The blinding keys are arbitrary units: correctness does not depend on them. The statement is about
 correctness only. It bounds the number of hash queries, not the running time, uses no hardness
@@ -134,19 +137,11 @@ private theorem complete_map_decide_eq_apply_true (c : Cache (fun _ : X => G)) {
     (hxy : x ≠ y) (hx : c x = none) :
     ((complete (fun _ => PMF.uniformOfFintype G) c).map fun H => decide (H x = H y)) true =
       (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  classical
-  set p : X → PMF G := fun k => (c k).elim (PMF.uniformOfFintype G) PMF.pure with hp
-  have hpx : p x = PMF.uniformOfFintype G := by simp [hp, hx]
-  have hmarg : ∀ v : G, ((PMF.pi (Function.update p x (PMF.pure v))).bind fun H =>
-      PMF.pure (decide (v = H y))) true = p y v := fun v => by
-    have hy : (PMF.pi (Function.update p x (PMF.pure v))).map (fun H => H y) = p y := by
-      rw [PMF.pi_map_eval, Function.update_of_ne hxy.symm]
-    rw [← PMF.bind_pure_decide_eq_apply_true (p y) v, ← hy, PMF.bind_map]
-    rfl
-  have hsplit := PMF.bind_pi_update p x fun v H => PMF.pure (decide (v = H y))
-  rw [complete, ← PMF.bind_pure_comp, show (PMF.pure ∘ fun H : X → G => decide (H x = H y)) =
-    fun H => PMF.pure (decide (H x = H y)) from rfl, ← hsplit, hpx, PMF.bind_apply]
-  simp only [hmarg, PMF.uniformOfFintype_apply, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  have hset : (fun H : X → G => decide (H x = H y)) ⁻¹' {true} = {H | H x = H y} :=
+    Set.ext fun _ => by simp
+  rw [hset]
+  exact PMF.toOuterMeasure_pi_eq_of_uniform _ hxy (by simp [hx])
 
 /-- Under a completion of a collision-free cache, some party's output on fixed sets is wrong with
 probability at most `A.card * B.card / |G|`. -/
@@ -192,7 +187,7 @@ private theorem runWith_answer_collision_le
     (ProbOracleComp.runWith (answer fun _ : X => PMF.uniformOfFintype G) A
       fun _ => none).toOuterMeasure {p | CacheCollides p.2} ≤
         (n.choose 2 : ℝ≥0∞) / Fintype.card G := by
-  rw [show (fun _ : X => (none : Option G)) = ofList [] from rfl,
+  rw [← ofList_nil,
     ← run_interpret_memoize_prob (fun _ : X => PMF.uniformOfFintype G) A [],
     PMF.toOuterMeasure_map_apply]
   refine (MeasureTheory.measure_mono fun p hp => ?_).trans
@@ -218,97 +213,51 @@ private theorem adaptiveCorrectnessGame_apply_true_le (α β : (ZMod q)ˣ)
   simp only [PMF.monad_bind_eq_bind, complete_empty, PMF.pi_uniformOfFintype,
     ProbOracleComp.interpret_pure_eq_eval_run] at hjoint
   have hgame : adaptiveCorrectnessGame G α β A =
-      μ.bind fun p => (complete (fun _ => PMF.uniformOfFintype G) p.2).map fun H =>
-        decide (WrongOutput H α β p.1.1 p.1.2) := by
-    have h := congrArg (PMF.map fun p : (Finset X × Finset X) × (X → G) =>
-      decide (WrongOutput p.2 α β p.1.1 p.1.2)) hjoint
+      μ.bind fun ⟨⟨A', B'⟩, c⟩ => (complete (fun _ => PMF.uniformOfFintype G) c).map fun H =>
+        decide (WrongOutput H α β A' B') := by
+    have h := congrArg (PMF.map fun ⟨⟨A', B'⟩, H⟩ =>
+      decide (WrongOutput H α β A' B')) hjoint
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at h
     rw [adaptiveCorrectnessGame]
     exact h.symm
-  have hsupp : ∀ p ∈ μ.support, p.1.1.card * p.1.2.card ≤ m := fun p hp => by
-    have hfst : p.1 ∈ (μ.map Prod.fst).support :=
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨p, hp, rfl⟩
+  have hsupp : ∀ A' B' c, ((A', B'), c) ∈ μ.support → A'.card * B'.card ≤ m := fun A' B' c hp => by
+    have hfst : (A', B') ∈ (μ.map Prod.fst).support :=
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨((A', B'), c), hp, rfl⟩
     rw [← uniform_interpret_prob_eq_lazy A, PMF.monad_bind_eq_bind,
       PMF.mem_support_bind_iff] at hfst
     obtain ⟨H, -, hH⟩ := hfst
     rw [ProbOracleComp.interpret_pure_eq_eval_run] at hH
-    exact hm H p.1 hH
+    exact hm H (A', B') hH
   rw [hgame]
   refine (PMF.bind_apply_le_add_const_on_support μ true
     (g := fun p => PMF.pure (decide (CacheCollides p.2)))
-    (c := (m : ℝ≥0∞) * (Fintype.card G : ℝ≥0∞)⁻¹) fun p hp => ?_).trans ?_
-  · by_cases hcol : CacheCollides p.2
+    (c := (m : ℝ≥0∞) * (Fintype.card G : ℝ≥0∞)⁻¹) fun ⟨⟨A', B'⟩, c⟩ hp => ?_).trans ?_
+  · by_cases hcol : CacheCollides c
     · simp only [hcol, decide_true, PMF.pure_apply, ↓reduceIte]
       exact le_add_of_le_left (PMF.coe_le_one _ _)
-    · refine le_add_of_le_right ((complete_map_wrongOutput_apply_true_le p.2 hcol α β p.1.1
-        p.1.2).trans ?_)
+    · refine le_add_of_le_right ((complete_map_wrongOutput_apply_true_le c hcol α β A' B').trans ?_)
       gcongr
-      exact_mod_cast hsupp p hp
-  · have hcol : (μ.bind fun p => PMF.pure (decide (CacheCollides p.2))) true =
-        μ.toOuterMeasure {p | CacheCollides p.2} := by
-      rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun p => ?_
-      by_cases hp : CacheCollides p.2 <;> simp [Set.indicator, hp]
-    rw [hcol, Nat.cast_add, add_mul]
+      exact_mod_cast hsupp A' B' c hp
+  · rw [PMF.bind_pure_decide_apply_true μ fun p => CacheCollides p.2, Nat.cast_add, add_mul]
     exact add_le_add ((runWith_answer_collision_le hA).trans_eq (div_eq_mul_inv _ _)) le_rfl
 
 /-! ### The birthday adversary -/
 
-/-- The singleton input sets at the first collision of the table `tbl` of points and hash values,
-or the empty sets if it has none. -/
-@[expose] def collisionSets (tbl : List (X × G)) : Finset X × Finset X :=
-  match (tbl ×ˢ tbl).find? fun (e, e') => e.1 ≠ e'.1 ∧ e.2 = e'.2 with
-  | some (e, e') => ({e.1}, {e'.1})
-  | none => (∅, ∅)
-
 /-- The birthday adversary: query the hash function at the `k` distinct points `xs`, and output
 two of them that collide as the two input sets, or empty sets if none do. -/
-@[expose] def birthdayAdversary {k : ℕ} (xs : Fin k ↪ X) :
+def birthdayAdversary {k : ℕ} (xs : Fin k ↪ X) :
     ProbOracleComp (fun _ : X => G) (Finset X × Finset X) :=
-  collisionSets <$> (List.ofFn xs).mapM fun x =>
-    (fun y => (x, y)) <$> ProbOracleComp.query (spec := fun _ : X => G) x
+  (Option.elim · (∅, ∅) fun ⟨m, m', _⟩ => ({m}, {m'})) <$>
+    bruteForceFinder (fun x => ProbOracleComp.query (spec := fun _ : X => G) x) xs
 
 omit [AddCommGroup G] [Fintype G] [Fintype X] in
 /-- The birthday adversary makes at most `k` hash queries. -/
 theorem isQueryBounded_birthdayAdversary {k : ℕ} (xs : Fin k ↪ X) :
     (birthdayAdversary (G := G) xs).IsQueryBounded k := by
   apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-  refine (OracleComp.IsCostBounded.mapM (inputs := List.ofFn xs) fun x _ =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : X => G) x)).mono ?_
-  simp only [List.length_ofFn, Nat.mul_one, le_refl]
-
-omit [AddCommGroup G] [Fintype G] [Fintype X] in
-/-- Against a fixed hash function the birthday adversary outputs `collisionSets` of the table of
-its points. -/
-private theorem run_birthdayAdversary {k : ℕ} (xs : Fin k ↪ X) (H : X → G) :
-    (birthdayAdversary xs).run (fun x => pure (H x)) =
-      pure (collisionSets (List.ofFn fun i => (xs i, H (xs i)))) := by
-  simp [birthdayAdversary, ProbOracleComp.run_mapM, Function.comp_def]
-
-omit [AddCommGroup G] [Fintype G] [Fintype X] in
-/-- On the table of the points `xs`, `collisionSets` returns two distinct points with the same
-hash value, or the hash function is injective on `xs` and it returns empty sets. -/
-private theorem collisionSets_ofFn {k : ℕ} (xs : Fin k ↪ X) (H : X → G) :
-    (∃ i j, xs i ≠ xs j ∧ H (xs i) = H (xs j) ∧
-        collisionSets (List.ofFn fun i => (xs i, H (xs i))) = ({xs i}, {xs j})) ∨
-      (Function.Injective (fun i => H (xs i)) ∧
-        collisionSets (List.ofFn fun i => (xs i, H (xs i))) = (∅, ∅)) := by
-  unfold collisionSets
-  split
-  next e e' hfind =>
-    obtain ⟨hne, heq⟩ : e.1 ≠ e'.1 ∧ e.2 = e'.2 := by
-      simpa only [decide_eq_true_eq] using List.find?_some hfind
-    obtain ⟨h₁, h₂⟩ := List.mem_product.mp (List.mem_of_find?_eq_some hfind)
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp h₁
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp h₂
-    exact .inl ⟨i, j, hne, heq, rfl⟩
-  next hfind =>
-    refine .inr ⟨fun i j hij => ?_, rfl⟩
-    by_contra hne
-    exact List.find?_eq_none.mp hfind ((xs i, H (xs i)), (xs j, H (xs j)))
-      (List.mem_product.mpr ⟨List.mem_ofFn.mpr ⟨i, rfl⟩, List.mem_ofFn.mpr ⟨j, rfl⟩⟩)
-      (decide_eq_true ⟨fun hx => hne (xs.injective hx), hij⟩)
+  simpa using isQueryBounded_bruteForceFinder (spec := fun _ : X => G)
+    (digest := fun x => ProbOracleComp.query (spec := fun _ : X => G) x)
+    (ms := xs) fun i => ProbOracleComp.IsQueryBounded.query (xs i)
 
 omit [AddCommGroup G] [Fintype G] [Fintype X] in
 /-- The birthday adversary outputs at most one cross pair. -/
@@ -316,25 +265,37 @@ theorem card_mul_card_le_one_of_mem_support_birthdayAdversary {k : ℕ} (xs : Fi
     (H : X → G) {s : Finset X × Finset X}
     (hs : s ∈ ((birthdayAdversary xs).run fun x => pure (H x)).eval.support) :
     s.1.card * s.2.card ≤ 1 := by
-  rw [run_birthdayAdversary, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hs
-  rcases collisionSets_ofFn xs H with ⟨i, j, -, -, h⟩ | ⟨-, h⟩ <;> simp [hs, h]
+  rw [birthdayAdversary, ProbOracleComp.run_map, ProbComp.eval_map,
+    eval_run_bruteForceFinder H H (fun _ => rfl), PMF.pure_map, PMF.mem_support_pure_iff] at hs
+  subst hs
+  cases collidingPair? xs (fun i => H (xs i)) <;> simp
 
 omit [Fintype G] [Fintype X] in
-/-- On the table of the points `xs`, the output of `collisionSets` is wrong for some party exactly
-when two of the hash values collide. -/
-private theorem wrongOutput_collisionSets_iff {k : ℕ} (xs : Fin k ↪ X) (H : X → G)
+/-- The sets extracted from `collidingPair?` give a wrong output for some party exactly when two
+of the hash values collide. -/
+private theorem wrongOutput_collidingPair_iff {k : ℕ} (xs : Fin k ↪ X) (H : X → G)
     (α β : (ZMod q)ˣ) :
-    WrongOutput H α β (collisionSets (List.ofFn fun i => (xs i, H (xs i)))).1
-        (collisionSets (List.ofFn fun i => (xs i, H (xs i)))).2 ↔
-      ¬ Function.Injective fun i => H (xs i) := by
-  rcases collisionSets_ofFn xs H with ⟨i, j, hne, heq, h⟩ | ⟨hinj, h⟩
-  · rw [h]
-    refine iff_of_true (Or.inl ?_) fun hinj => hne (congrArg xs (hinj heq))
-    simp [clientOutput_eq_filter, heq, mul_comm β α, hne]
-  · rw [h]
+    let s : Finset X × Finset X :=
+      Option.elim (collidingPair? xs fun i => H (xs i)) (∅, ∅) fun ⟨m, m', _⟩ => ({m}, {m'})
+    WrongOutput H α β s.1 s.2 ↔ ¬ Function.Injective fun i => H (xs i) := by
+  cases hc : collidingPair? xs (fun i => H (xs i)) with
+  | none =>
+    simp only [Option.elim_none]
+    have hinj : Function.Injective fun i => H (xs i) := fun i j hij => by
+      by_contra hne
+      have hsome : (collidingPair? xs fun i => H (xs i)).isSome :=
+        isSome_collidingPair?_iff.mpr ⟨i, j, hij, xs.injective.ne hne⟩
+      simp [hc] at hsome
     refine iff_of_false (fun hw => ?_) (not_not.mpr hinj)
     obtain ⟨x, hx, -⟩ := exists_collision_of_wrongOutput hw
     exact absurd hx (Finset.notMem_empty x)
+  | some p =>
+    rcases p with ⟨m, m', d⟩
+    obtain ⟨hne, i, j, rfl, rfl, hd, hd'⟩ := collidingPair?_eq_some hc
+    have heq : H (xs i) = H (xs j) := hd.trans hd'.symm
+    simp only [Option.elim_some]
+    refine iff_of_true (Or.inl ?_) fun hinj => hne (congrArg xs (hinj heq))
+    simp [clientOutput_eq_filter, heq, mul_comm β α, hne]
 
 /-- **The birthday term is real.** The birthday adversary with `k` distinct points wins the
 adaptive correctness game exactly when two of `k` independent uniform hash values collide. It
@@ -346,15 +307,15 @@ theorem succProbability_adaptiveCorrectnessGame_birthdayAdversary (α β : (ZMod
         {v | ¬ Function.Injective v}).toNNReal := by
   classical
   have hgame : adaptiveCorrectnessGame G α β (birthdayAdversary xs) =
-      ((PMF.uniformOfFintype (X → G)).map fun H i => H (xs i)).map fun v =>
-        decide (¬ Function.Injective v) := by
-    simp only [adaptiveCorrectnessGame, run_birthdayAdversary, ProbComp.eval_pure, PMF.pure_map,
-      wrongOutput_collisionSets_iff, PMF.map_comp, Function.comp_def]
-    rfl
+      ((PMF.uniformOfFintype (X → G)).map fun H i => H (xs i)).bind fun v =>
+        PMF.pure (decide (¬ Function.Injective v)) := by
+    rw [adaptiveCorrectnessGame, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun H => ?_)
+    rw [birthdayAdversary, ProbOracleComp.run_map, ProbComp.eval_map,
+      eval_run_bruteForceFinder H H (fun _ => rfl), PMF.pure_map, PMF.pure_map]
+    exact congrArg PMF.pure (decide_eq_decide.mpr (wrongOutput_collidingPair_iff xs H α β))
   rw [hgame, PMF.uniformOfFintype_pi_map_comp_embedding xs, ← PMF.iid_uniformOfFintype,
-    Game.succProbability, PMF.map_apply_true, PMF.toOuterMeasure_apply]
-  refine congrArg _ (tsum_congr fun v => ?_)
-  by_cases hv : Function.Injective v <;> simp [Set.indicator, hv]
+    Game.succProbability, PMF.bind_pure_decide_apply_true]
 
 /-- **The birthday term is necessary.** The birthday adversary with `k` distinct points, which
 makes `k` queries and outputs at most one cross pair, wins the adaptive correctness game with
