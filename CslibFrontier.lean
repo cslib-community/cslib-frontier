@@ -6804,6 +6804,7 @@ public import CslibFrontier.Probability.DonskerVaradhan
 public import CslibFrontier.Computability.PCP.Encoded.Amplification
 public import CslibFrontier.Languages.Probabilistic.Traverse
 public import CslibFrontier.Computability.USTCON.Space
+public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks.Concrete
 public import CslibFrontier.Computability.MCSP.Partial
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.RandomGraph
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate
