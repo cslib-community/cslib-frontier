@@ -8,25 +8,28 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Persistent AVL map ordering, lookups, and comparator realizations for `CostedIR`
 
 Layers `CostedIR`-specific `(eqE, ltE)` BST ordering (`MapAVL.Ordered`, `MapAVL.Valid`), pure
 BST lookup (`MapAVL.get`), the capacity-indexed logarithmic height bound
-(`MapAVL.height_le_two_mul_bitLength`), and the compiled comparator contract `OrdRealization` onto
+(`MapAVL.height_le_two_mul_bitLength`), and the compiled comparator code/certificate contracts
+(`OrdCode`, `OrdRealization`) onto
 the shared `MapAVL` model and `MapAVL.Rep` 6-word arena layout defined in
 `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`, reusing `AVLTree.HeightConsistent`,
 `AVLTree.Balanced`, and `AVLTree.fib_height_le_numNodes_add_one` from
-`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Follow-up balanced path-copying `mSet` and `Expr`
-compilation are tracked under #2205.
+`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Balanced path-copying `mSet` lives in
+`PersistentMap.{Balance, Set}`; follow-up `Expr` compilation is tracked under #2205.
 
 ## Main definitions
 
 - `MapAVL.Ordered`, `MapAVL.Valid`: BST ordering with respect to `ltE`, and combined validity with
   `AVLTree.HeightConsistent` and `AVLTree.Balanced`.
 - `MapAVL.get`: pure BST lookup on `MapAVL` using `(eqE, ltE)`.
-- `OrdRealization`: certified Word-RAM comparator contract for `(eqE, ltE)`.
+- `OrdCode`: width-independent comparator register indices and compiled `(eqCode, ltCode)`.
+- `OrdRealization`: certified Word-RAM comparator contract extending `OrdCode` for `(eqE, ltE)`.
 
 ## Main results
 
@@ -36,6 +39,8 @@ compilation are tracked under #2205.
 - `MapAVL.Ordered.mapWellFormed`, `MapAVL.Ordered.get_eq_mapLookup`: `MapWellFormed` and lookup
   agreement with `mapLookup` under `LawfulMapOrd`.
 - `MapAVL.Rep.to_valRep`: lifting `MapAVL.Rep` and `Ordered` to `ValRep (.map cap k v)`.
+- `OrdRealization.callBank_execWithin`: shared register-bank comparator call lemma used by `mGet`
+  and `mSet`.
 -/
 
 public section
@@ -92,15 +97,6 @@ variable {B : Type} {S : SortInterp B} {O : OpSig B} {k v : Ty B}
     (t : MapAVL (k.denote S) (v.denote S)) : Prop :=
   Ordered OI ltE t ∧ t.HeightConsistent ∧ t.Balanced
 
-private theorem lt_not_eq (hord : LawfulMapOrd OI eqE ltE) {x y : k.denote S}
-    (hlt : ltE.eval OI (.cons x (.cons y .nil)) = true) :
-    eqE.eval OI (.cons x (.cons y .nil)) = false := by
-  by_contra h
-  have heq : eqE.eval OI (.cons x (.cons y .nil)) = true := Bool.eq_true_of_not_eq_false h
-  have hirr := hord.lt_irrefl y
-  rw [← hord.lt_congr_left x y y heq] at hirr
-  exact Bool.false_ne_true (hirr.symm.trans hlt)
-
 private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
     ∀ {t : MapAVL (k.denote S) (v.denote S)}, Ordered OI ltE t →
       (toList t).Pairwise fun a b => ltE.eval OI (.cons a.1 (.cons b.1 .nil)) = true
@@ -116,7 +112,7 @@ private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
 private theorem Ordered.pairwise_eq_false (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) :
     (toList t).Pairwise fun a b => eqE.eval OI (.cons a.1 (.cons b.1 .nil)) = false :=
-  (ht.pairwise_lt hord).imp (lt_not_eq hord)
+  (ht.pairwise_lt hord).imp hord.lt_not_eq
 
 private theorem Ordered.pairwise_ne (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) :
@@ -138,29 +134,6 @@ theorem Ordered.mapWellFormed (hord : LawfulMapOrd OI eqE ltE) {cap : ℕ}
     if eqE.eval OI (.cons k₀ (.cons key .nil)) then some v₀
     else if ltE.eval OI (.cons key (.cons k₀ .nil)) then get OI eqE ltE key l
     else get OI eqE ltE key r
-
-private theorem mapLookup_append (l₁ l₂ : List (k.denote S × v.denote S)) (key : k.denote S) :
-    mapLookup OI eqE (l₁ ++ l₂) key =
-      (mapLookup OI eqE l₁ key).or (mapLookup OI eqE l₂ key) := by
-  simp only [mapLookup, List.find?_append]
-  cases l₁.find? _ <;> rfl
-
-private theorem mapLookup_eq_none_of_lt (hord : LawfulMapOrd OI eqE ltE)
-    {l : List (k.denote S × v.denote S)} {key : k.denote S}
-    (hlt : ∀ p ∈ l, ltE.eval OI (.cons p.1 (.cons key .nil)) = true) :
-    mapLookup OI eqE l key = none :=
-  Option.not_isSome_iff_eq_none.1 fun h => by
-    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
-    exact Bool.false_ne_true ((lt_not_eq hord (hlt p hp)).symm.trans heq)
-
-private theorem mapLookup_eq_none_of_gt (hord : LawfulMapOrd OI eqE ltE)
-    {l : List (k.denote S × v.denote S)} {key : k.denote S}
-    (hgt : ∀ p ∈ l, ltE.eval OI (.cons key (.cons p.1 .nil)) = true) :
-    mapLookup OI eqE l key = none :=
-  Option.not_isSome_iff_eq_none.1 fun h => by
-    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
-    exact Bool.false_ne_true
-      ((lt_not_eq hord (hgt p hp)).symm.trans ((hord.eq_symm _ _).trans heq))
 
 /-- On an `Ordered` tree under `LawfulMapOrd`, `MapAVL.get` equals `mapLookup` on its in-order
 list. -/
@@ -208,7 +181,26 @@ end ArenaRep
 
 end MapAVL
 
-/-! ## 4. Compiled Comparator Contract (`OrdRealization`) -/
+/-! ## 4. Compiled Comparator Contract (`OrdCode`, `OrdRealization`) -/
+
+/-- Width-independent compiled comparator register indices and code for persistent map routines,
+decoupling code generation (`mGetCode`, `mSetCode`) from width-indexed execution certificates
+(`#2205`). -/
+structure OrdCode (r : ℕ) where
+  /-- Register holding the first key operand. -/
+  lhsReg : Fin r
+  /-- Register holding the second key operand. -/
+  rhsReg : Fin r
+  /-- Register receiving the Boolean result (`1` for `true`, `0` for `false`). -/
+  resReg : Fin r
+  /-- Register holding the append-only arena frontier `hp`. -/
+  hpReg : Fin r
+  /-- Register holding constant `1`. -/
+  oneReg : Fin r
+  /-- Compiled equality routine. -/
+  eqCode : Code .standard r
+  /-- Compiled strict-order routine. -/
+  ltCode : Code .standard r
 
 /-- Certified Word-RAM realization of a map key comparator `(eqE, ltE : Expr O [k, k] .bool)`
 under `OI : OpsInterp S O` and `BRep : BaseRepr S w`.
@@ -220,17 +212,7 @@ preservation of every register outside the bank via `Cslib.WordRAM.Code.preserve
 or `Cslib.WordRAM.Code.preserves_rename_of_forall_ne`. -/
 structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
     (OI : OpsInterp S O) {w : ℕ} (BRep : BaseRepr S w) {k : Ty B}
-    (eqE ltE : Expr O [k, k] .bool) (r : ℕ) where
-  /-- Register holding the first key operand. -/
-  lhsReg : Fin r
-  /-- Register holding the second key operand. -/
-  rhsReg : Fin r
-  /-- Register receiving the Boolean result (`1` for `true`, `0` for `false`). -/
-  resReg : Fin r
-  /-- Register holding the append-only arena frontier `hp`. -/
-  hpReg : Fin r
-  /-- Register holding constant `1`. -/
-  oneReg : Fin r
+    (eqE ltE : Expr O [k, k] .bool) (r : ℕ) extends OrdCode r where
   /-- The four input registers `(hpReg, oneReg, lhsReg, rhsReg)` are pairwise distinct. -/
   inputs_nodup : (List.ofFn ![hpReg, oneReg, lhsReg, rhsReg]).Nodup
   /-- Instruction bound for `eqCode`. -/
@@ -241,10 +223,6 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
   eqSpace : ℕ
   /-- Arena word allocation bound for `ltCode`. -/
   ltSpace : ℕ
-  /-- Compiled equality routine. -/
-  eqCode : Code .standard r
-  /-- Compiled strict-order routine. -/
-  ltCode : Code .standard r
   /-- `eqCode` is deterministic (`rand`-free). -/
   eq_isRandFree : eqCode.IsRandFree
   /-- `ltCode` is deterministic (`rand`-free). -/
@@ -281,5 +259,81 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
       PrefixFrame (x.regs hpReg) (x.regs hpReg) (y.regs hpReg) x.mem y.mem ∧
       y.regs hpReg ≤ x.regs hpReg + ltSpace ∧
       y.regs resReg = (if ltE.eval OI (.cons a (.cons b .nil)) then 1 else 0)
+
+/-- Shared helper for calling an `OrdRealization` comparator (`isEq = true` for `eqCode`,
+`isEq = false` for `ltCode`) in an offset register bank `Fin.natAdd base`, charging `T + 6`
+instructions, framing `mem` via `PrefixFrame`, writing the Boolean output into `cmp`, and
+preserving all other low registers `< base`. -/
+theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
+    {OI : OpsInterp S O} {w base rOrd W : ℕ} {BRep : BaseRepr S w} {k : Ty B}
+    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd)) (a b : k.denote S) (x : Data (base + rOrd))
+    (hhp0 : hp.val < base) (hone0 : one.val < base) (hlhs0 : lhsR.val < base)
+    (hrhs0 : rhsR.val < base) (hhpCmp : hp ≠ cmp)
+    (hpos : 1 ≤ x.regs hp) (hone : x.regs one = 1)
+    (haFits : k.Fits S W a) (hbFits : k.Fits S W b)
+    (hW : W + cond isEq eqE.cost ltE.cost ≤ w)
+    (hSpace : Fits w (x.regs hp + cond isEq R.eqSpace R.ltSpace))
+    (haRep : ValRep BRep (x.regs hp) x.mem k a (x.regs lhsR))
+    (hbRep : ValRep BRep (x.regs hp) x.mem k b (x.regs rhsR)) :
+    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
+    let rHp := f R.hpReg; let rOne := f R.oneReg; let rLhs := f R.lhsReg
+    let rRhs := f R.rhsReg; let rRes := f R.resReg
+    let seg : Code .standard (base + rOrd) := ram[
+      rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
+      ⟪(cond isEq R.eqCode R.ltCode).rename f⟫;
+      hp ← rHp; cmp ← rRes ]
+    let bVal := cond isEq (eqE.eval OI (.cons a (.cons b .nil)))
+      (ltE.eval OI (.cons a (.cons b .nil)))
+    ∃ y, ExecWithin w seg x y (cond isEq R.eqTime R.ltTime + 6) ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      y.regs hp ≤ x.regs hp + cond isEq R.eqSpace R.ltSpace ∧
+      y.regs cmp = (if bVal then 1 else 0) ∧
+      ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j := by
+  intro f rHp rOne rLhs rRhs rRes seg bVal
+  have hf : Function.Injective f := Fin.natAdd_injective rOrd base
+  have hlow (u : Fin rOrd) {j : Fin (base + rOrd)} (hj : j.val < base) : f u ≠ j := fun h => by
+    have := congrArg Fin.val h; simp [f] at this; omega
+  have hnd : ∀ i j : Fin 4, i ≠ j →
+      f (![R.hpReg, R.oneReg, R.lhsReg, R.rhsReg] i) ≠
+        f (![R.hpReg, R.oneReg, R.lhsReg, R.rhsReg] j) :=
+    fun i j hij e => hij (List.nodup_ofFn.1 R.inputs_nodup (hf e))
+  have h01 : f R.hpReg ≠ f R.oneReg := hnd 0 1 (by decide)
+  have h02 : f R.hpReg ≠ f R.lhsReg := hnd 0 2 (by decide)
+  have h03 : f R.hpReg ≠ f R.rhsReg := hnd 0 3 (by decide)
+  have h12 : f R.oneReg ≠ f R.lhsReg := hnd 1 2 (by decide)
+  have h13 : f R.oneReg ≠ f R.rhsReg := hnd 1 3 (by decide)
+  have h23 : f R.lhsReg ≠ f R.rhsReg := hnd 2 3 (by decide)
+  have hspec : ∀ (z : Data rOrd),
+      1 ≤ z.regs R.hpReg → z.regs R.oneReg = 1 →
+      ValRep BRep (z.regs R.hpReg) z.mem k a (z.regs R.lhsReg) →
+      ValRep BRep (z.regs R.hpReg) z.mem k b (z.regs R.rhsReg) →
+      Fits w (z.regs R.hpReg + cond isEq R.eqSpace R.ltSpace) →
+      ∃ b', ExecWithin w (cond isEq R.eqCode R.ltCode) z b' (cond isEq R.eqTime R.ltTime) ∧
+        PrefixFrame (z.regs R.hpReg) (z.regs R.hpReg) (b'.regs R.hpReg) z.mem b'.mem ∧
+        b'.regs R.hpReg ≤ z.regs R.hpReg + cond isEq R.eqSpace R.ltSpace ∧
+        b'.regs R.resReg = (if bVal then 1 else 0) := by
+    cases isEq
+    · exact fun z h1 h2 h3 h4 h5 => R.lt_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
+    · exact fun z h1 h2 h3 h4 h5 => R.eq_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
+  apply WP.exists_execWithin
+  dsimp only [seg]
+  wram_exec
+  wram_call (hspec _) renamed hf with y ⟨⟨hext, hsp, hres⟩, hframe⟩
+  · wram_exec
+    have hres_hp : f R.resReg ≠ hp := hlow R.resReg hhp0
+    have hl0 : x.regs hp = ((((x.set (f R.hpReg) (x.regs hp)).set (f R.oneReg) (x.regs one)).set
+        (f R.lhsReg) (x.regs lhsR)).set (f R.rhsReg) (x.regs rhsR)).regs (f R.hpReg) := by
+      rw [Data.set_regs, Function.update_of_ne h03, Data.set_regs, Function.update_of_ne h02,
+        Data.set_regs, Function.update_of_ne h01, Data.set_regs, Function.update_self]
+    refine ⟨?_, ?_, ?_, fun j hj jhp jcmp => ?_⟩
+    · wram_simp [hres_hp]; exact hl0 ▸ hext
+    · wram_simp [hres_hp]; exact hl0 ▸ hsp
+    · wram_simp [hres_hp]; exact hres
+    · wram_simp [jcmp, jhp]
+      rw [hframe j (hlow · hj), Data.set_regs, Function.update_of_ne (hlow R.rhsReg hj).symm,
+        Data.set_regs, Function.update_of_ne (hlow R.lhsReg hj).symm, Data.set_regs,
+        Function.update_of_ne (hlow R.oneReg hj).symm, Data.set_regs,
+        Function.update_of_ne (hlow R.hpReg hj).symm]
 
 end Cslib.Computability.CostedIR
