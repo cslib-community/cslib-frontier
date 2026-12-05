@@ -1096,10 +1096,14 @@ structure GridPointZ where
 
 variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o : Fin p)
 
-/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
-@[expose] def IntData.ok (z : IntData) : Bool :=
+/-- Whether `z` scales the state matrix of `G` and an energy matrix `P`: `a, p > 0`,
+`G.A = Â / a` and `P = P̂ / p`. The step-band and `L¹` checkers share this guard. -/
+@[expose] def IntData.scales (z : IntData) (P : List (List ℚ)) : Bool :=
   decide (0 < z.a) && decide (0 < z.p) && decide (G.A = ratRowsOfZ z.a z.A) &&
-    decide (c.decay.P = ratRowsOfZ z.p z.P)
+    decide (P = ratRowsOfZ z.p z.P)
+
+/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
+@[expose] def IntData.ok (z : IntData) : Bool := z.scales G c.decay.P
 
 /-- `StepBandCert.stepOk` with the Taylor check in integer arithmetic (`tayOkZ`). -/
 @[expose] def stepOkZ (z : IntData) (b b' : BandRow) (q q' : GridPointZ) : Bool :=
@@ -1123,12 +1127,17 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
 
 variable {c G v o}
 
+/-- What an accepted `IntData.scales` gives. -/
+theorem IntData.scales_spec {z : IntData} {P : List (List ℚ)} (hz : z.scales G P = true) :
+    0 < z.a ∧ 0 < z.p ∧ G.A = ratRowsOfZ z.a z.A ∧ P = ratRowsOfZ z.p z.P := by
+  simp only [IntData.scales, Bool.and_eq_true, decide_eq_true_eq] at hz
+  exact ⟨hz.1.1.1, hz.1.1.2, hz.1.2, hz.2⟩
+
 /-- **An accepted integer step is an accepted step.** -/
 theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
     {q q' : GridPointZ} (h : c.stepOkZ G v o z b b' q q' = true) :
     c.stepOk G v o b b' q.toGridPoint q'.toGridPoint = true := by
-  simp only [IntData.ok, Bool.and_eq_true, decide_eq_true_eq] at hz
-  obtain ⟨⟨⟨ha, hp⟩, hA⟩, hP⟩ := hz
+  obtain ⟨ha, hp, hA, hP⟩ := IntData.scales_spec hz
   simp only [stepOkZ, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hD⟩, hD'⟩, ht⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := h
   simp only [stepOk, GridPointZ.toGridPoint, Bool.and_eq_true, decide_eq_true_eq, hA, hP]

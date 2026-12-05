@@ -64,8 +64,7 @@ certificate proves nothing.
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.idxSum`, `Cslib.LinearAlgebra.polyMid`, `Cslib.LinearAlgebra.polyAbs`,
-  `Cslib.LinearAlgebra.polySignOk`.
+* `Cslib.LinearAlgebra.polyMid`, `Cslib.LinearAlgebra.polyAbs`, `Cslib.LinearAlgebra.polySignOk`.
 * `Cslib.LinearAlgebra.L1Point`, `Cslib.LinearAlgebra.L1Cert`, `Cslib.LinearAlgebra.L1Cert.check`.
 
 ## Main results
@@ -104,36 +103,33 @@ private theorem getD_outs_taylorZAux : ∀ (K j : ℕ) (u σ : List ℤ) (i : �
 
 end TaylorOut
 
-/-- The sum `∑ₖ f (i + k) xₖ` over the entries `xₖ` of a list, computed by recursion. -/
-@[expose] def idxSum {β : Type*} [AddCommMonoid β] (f : ℕ → ℤ → β) : ℕ → List ℤ → β
-  | _, [] => 0
-  | i, x :: xs => f i x + idxSum f (i + 1) xs
-
-/-- `idxSum` is a finite sum. -/
-theorem idxSum_eq {β : Type*} [AddCommMonoid β] (f : ℕ → ℤ → β) : ∀ (l : List ℤ) (i : ℕ),
-    idxSum f i l = ∑ k ∈ Finset.range l.length, f (i + k) (l.getD k 0)
-  | [], _ => by simp [idxSum]
-  | x :: xs, i => by
-    rw [idxSum, idxSum_eq f xs (i + 1), List.length_cons, Finset.sum_range_succ']
-    simp only [List.getD_cons_succ, List.getD_cons_zero, add_zero]
-    rw [add_comm]
-    exact congrArg (· + _) (Finset.sum_congr rfl fun k _ => by rw [add_assoc, add_comm 1 k])
+/-- A sum over the entries of a list with their indices is a finite sum. -/
+private theorem sum_zipWith_range {β : Type*} [AddCommMonoid β] (f : ℕ → ℤ → β) (l : List ℤ) :
+    (List.zipWith f (List.range l.length) l).sum =
+      ∑ k ∈ Finset.range l.length, f k (l.getD k 0) := by
+  induction l generalizing f with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.length_cons, List.range_succ_eq_map, List.zipWith_cons_cons, List.zipWith_map_left,
+      List.sum_cons, ih, Finset.sum_range_succ', add_comm]
+    simp
 
 /-- The integer weighted sum `∑ᵢ oᵢ (K! / (i + 1)!) e^{K - 1 - i}` of the outputs `oᵢ` of the
 Taylor terms: `∑ᵢ yᵢ H / (i + 1)` over the denominator `c_d D K! e^{K - 1}` and times `H`. -/
 @[expose] def polyMid (K : ℕ) (e : ℤ) (outs : List ℤ) : ℤ :=
-  idxSum (fun i o => o * (((K.factorial / (i + 1).factorial : ℕ) : ℤ) * e ^ (K - 1 - i))) 0 outs
+  (List.zipWith (fun i o => o * (((K.factorial / (i + 1).factorial : ℕ) : ℤ) * e ^ (K - 1 - i)))
+    (List.range outs.length) outs).sum
 
 /-- `polyMid` with `|oᵢ|` in place of `oᵢ`. -/
 @[expose] def polyAbs (K : ℕ) (e : ℤ) (outs : List ℤ) : ℤ :=
-  idxSum (fun i o => |o| * (((K.factorial / (i + 1).factorial : ℕ) : ℤ) * e ^ (K - 1 - i))) 0
-    outs
+  (List.zipWith (fun i o => |o| * (((K.factorial / (i + 1).factorial : ℕ) : ℤ) * e ^ (K - 1 - i)))
+    (List.range outs.length) outs).sum
 
 /-- Whether `∑ᵢ |yᵢ| ≤ 2 |y₀|`, so that the Taylor polynomial keeps one sign on the step:
 `∑ᵢ |oᵢ| (K! / i!) e^{K - i} ≤ 2 |o₀| K! e^K`. -/
 @[expose] def polySignOk (K : ℕ) (e : ℤ) (outs : List ℤ) : Bool :=
-  decide (idxSum (fun i o => |o| * (((K.factorial / i.factorial : ℕ) : ℤ) * e ^ (K - i))) 0 outs ≤
-    2 * |outs.getD 0 0| * (K.factorial * e ^ K))
+  decide ((List.zipWith (fun i o => |o| * (((K.factorial / i.factorial : ℕ) : ℤ) * e ^ (K - i)))
+      (List.range outs.length) outs).sum ≤ 2 * |outs.getD 0 0| * (K.factorial * e ^ K))
 
 /-! ### Certificates -/
 
@@ -221,12 +217,11 @@ center `B eⱼ` exactly, and radius `r₀ ≥ 0`. -/
   | q :: _ => q.t == 0 && decide (0 < q.D) && decide (0 ≤ q.r) &&
       decide (ratOfZ q.D q.c = List.ofFn fun i : Fin n => (G.B.getD i []).getD j 0)
 
-/-- Whether the integer data scale the model and the certificate: `a, p, c_d > 0`,
-`A = Â / a`, `P = P̂ / p` and row `o` of `C` is `ĉₒ / c_d`. -/
+/-- Whether the integer data scale the model and the certificate: `A = Â / a` and `P = P̂ / p`
+with `a, p > 0` (`StepBandCert.IntData.scales`, shared with the step-band checker), and row `o`
+of `C` is `ĉₒ / c_d` with `c_d > 0`. -/
 @[expose] def intOk (G : RatLTI n m p) (o : Fin p) : Bool :=
-  decide (0 < c.z.a) && decide (0 < c.z.p) && decide (0 < c.cd) &&
-    decide (G.A = ratRowsOfZ c.z.a c.z.A) && decide (c.decay.P = ratRowsOfZ c.z.p c.z.P) &&
-    decide (G.C.getD o [] = ratOfZ c.cd c.co)
+  c.z.scales G c.decay.P && decide (0 < c.cd) && decide (G.C.getD o [] = ratOfZ c.cd c.co)
 
 /-- Whether the summed result is accepted and within the claimed bounds. -/
 @[expose] def sumsOk (s : L1Sums) (lo hi : ℚ) : Bool :=
@@ -252,106 +247,78 @@ private theorem integral_abs_bounds {f : ℝ → ℝ} (hf : Continuous f) {H E :
       |∑ i ∈ Finset.range K, Y i * (H / (i + 1))| - H * E ≤ ∫ s in 0..H, |f s| ∧
       (∑ i ∈ Finset.range K, |Y i| ≤ 2 * |Y 0| →
         ∫ s in 0..H, |f s| ≤ |∑ i ∈ Finset.range K, Y i * (H / (i + 1))| + H * E) := by
-  have hpow : ∀ i : ℕ, ∫ s in 0..H, (s / H) ^ i = H / (i + 1) := fun i => by
+  have hcp : ∀ Z : ℕ → ℝ, Continuous fun s : ℝ => ∑ i ∈ Finset.range K, (s / H) ^ i * Z i :=
+    fun Z => continuous_finsetSum _ fun i _ =>
+      ((continuous_id.div_const H).pow i).mul continuous_const
+  -- the integral of the polynomial, used for `Y` and for `|Y|`
+  have hpoly : ∀ Z : ℕ → ℝ, ∫ s in 0..H, ∑ i ∈ Finset.range K, (s / H) ^ i * Z i =
+      ∑ i ∈ Finset.range K, Z i * (H / (i + 1)) := fun Z => by
+    rw [intervalIntegral.integral_finsetSum (f := fun i s => (s / H) ^ i * Z i) fun i _ =>
+      (((continuous_id.div_const H).pow i).mul continuous_const).intervalIntegrable _ _]
+    refine Finset.sum_congr rfl fun i _ => ?_
     simp_rw [div_pow]
-    rw [intervalIntegral.integral_div, integral_pow, zero_pow (Nat.succ_ne_zero i), sub_zero]
+    rw [intervalIntegral.integral_mul_const, intervalIntegral.integral_div, integral_pow,
+      zero_pow (Nat.succ_ne_zero i), sub_zero]
     have : H ^ i ≠ 0 := pow_ne_zero _ hH.ne'
     field_simp
     ring
-  have hcp : ∀ i : ℕ, Continuous fun s : ℝ => (s / H) ^ i := fun i =>
-    (continuous_id.div_const H).pow i
-  have hpoly : ∫ s in 0..H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i =
-      ∑ i ∈ Finset.range K, Y i * (H / (i + 1)) := by
-    rw [intervalIntegral.integral_finsetSum (f := fun i s => (s / H) ^ i * Y i) fun i _ =>
-      ((hcp i).mul continuous_const).intervalIntegrable _ _]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [intervalIntegral.integral_mul_const, hpow, mul_comm]
-  have hpc : Continuous fun s : ℝ => ∑ i ∈ Finset.range K, (s / H) ^ i * Y i :=
-    continuous_finsetSum _ fun i _ => (hcp i).mul continuous_const
-  have hpa : Continuous fun s : ℝ => ∑ i ∈ Finset.range K, (s / H) ^ i * |Y i| :=
-    continuous_finsetSum _ fun i _ => (hcp i).mul continuous_const
-  have hfE : ∫ s in 0..H, |f s| ≤
-      (∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i|) + H * E := by
-    calc ∫ s in 0..H, |f s| ≤ ∫ s in 0..H, (|∑ i ∈ Finset.range K, (s / H) ^ i * Y i| + E) := by
-          refine intervalIntegral.integral_mono_on hH.le (hf.abs.intervalIntegrable _ _)
-            ((hpc.abs.add continuous_const).intervalIntegrable _ _) fun s hs => ?_
-          have h3 := abs_sub_abs_le_abs_sub (f s) (∑ i ∈ Finset.range K, (s / H) ^ i * Y i)
-          linarith [hfp s hs]
-      _ = _ := by
-          rw [intervalIntegral.integral_add (hpc.abs.intervalIntegrable _ _)
-            (continuous_const.intervalIntegrable _ _), intervalIntegral.integral_const,
-            smul_eq_mul, sub_zero]
-  refine ⟨?_, ?_, fun hY => hfE.trans ?_⟩
-  rotate_left 2
-  · -- the polynomial keeps one sign on `[0, H]`
-    suffices key : ∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
-        |∑ i ∈ Finset.range K, Y i * (H / (i + 1))| by linarith
-    have hsign : (∀ s ∈ Icc 0 H, 0 ≤ ∑ i ∈ Finset.range K, (s / H) ^ i * Y i) ∨
-        (∀ s ∈ Icc 0 H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i ≤ 0) := by
-      cases K with
-      | zero => simp
-      | succ K =>
-        have hrest : ∀ s ∈ Icc 0 H,
-            |∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1)| ≤ |Y 0| := fun s hs => by
-          have hY' := hY
-          rw [Finset.sum_range_succ'] at hY'
-          refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun i _ => ?_).trans
-            (by linarith))
-          rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)]
-          exact mul_le_of_le_one_left (abs_nonneg _)
-            (pow_le_one₀ (div_nonneg hs.1 hH.le) ((div_le_one hH).2 hs.2))
-        simp_rw [Finset.sum_range_succ' _ K, pow_zero, one_mul]
-        rcases le_total 0 (Y 0) with h0 | h0
-        · left
-          intro s hs
-          have := hrest s hs
-          rw [abs_of_nonneg h0] at this
-          linarith [neg_abs_le (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
-        · right
-          intro s hs
-          have := hrest s hs
-          rw [abs_of_nonpos h0] at this
-          linarith [le_abs_self (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
-    rw [← hpoly]
-    rcases hsign with h | h
-    · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonneg (h s (by
-        rwa [uIcc_of_le hH.le] at hs))]
-      exact le_abs_self _
-    · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonpos (h s (by
-        rwa [uIcc_of_le hH.le] at hs)), intervalIntegral.integral_neg]
-      exact neg_le_abs _
-  · calc ∫ s in 0..H, |f s| ≤
-          ∫ s in 0..H, (∑ i ∈ Finset.range K, (s / H) ^ i * |Y i| + E) := by
-          refine intervalIntegral.integral_mono_on hH.le (hf.abs.intervalIntegrable _ _)
-            ((continuous_finsetSum _ fun i _ => (hcp i).mul continuous_const).add
-              continuous_const |>.intervalIntegrable _ _) fun s hs => ?_
-          have h1 := hfp s hs
-          have h2 : |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
-              ∑ i ∈ Finset.range K, (s / H) ^ i * |Y i| :=
-            (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun i _ => by
-              rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)])
-          have h3 := abs_sub_abs_le_abs_sub (f s) (∑ i ∈ Finset.range K, (s / H) ^ i * Y i)
-          linarith
-      _ = ∑ i ∈ Finset.range K, |Y i| * (H / (i + 1)) + H * E := by
-          rw [intervalIntegral.integral_add (hpa.intervalIntegrable _ _)
-            (continuous_const.intervalIntegrable _ _), intervalIntegral.integral_const,
-            intervalIntegral.integral_finsetSum (f := fun i s => (s / H) ^ i * |Y i|) fun i _ =>
-              ((hcp i).mul continuous_const).intervalIntegrable _ _, smul_eq_mul, sub_zero]
-          congr 1
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [intervalIntegral.integral_mul_const, hpow, mul_comm]
-  · have hd : ‖∫ s in 0..H, (∑ i ∈ Finset.range K, (s / H) ^ i * Y i - f s)‖ ≤ E * |H - 0| := by
-      refine intervalIntegral.norm_integral_le_of_norm_le_const fun s hs => ?_
+  -- `∫ |f|` and `∫ |p|` differ by at most `H E`
+  have hd := intervalIntegral.norm_integral_le_of_norm_le_const (a := 0) (b := H)
+    (f := fun s => |f s| - |∑ i ∈ Finset.range K, (s / H) ^ i * Y i|) (C := E) fun s hs => by
       rw [uIoc_of_le hH.le] at hs
-      rw [Real.norm_eq_abs, abs_sub_comm]
-      exact hfp s (Ioc_subset_Icc_self hs)
-    rw [intervalIntegral.integral_sub (hpc.intervalIntegrable _ _)
-      (hf.intervalIntegrable _ _), hpoly, sub_zero, abs_of_pos hH, Real.norm_eq_abs] at hd
-    have ha := intervalIntegral.abs_integral_le_integral_abs (f := f) (a := 0) (b := H)
-      (μ := volume) hH.le
-    have hs := abs_sub_abs_le_abs_sub (∑ i ∈ Finset.range K, Y i * (H / (i + 1)))
-      (∫ s in 0..H, f s)
-    linarith
+      exact (abs_abs_sub_abs_le_abs_sub _ _).trans (hfp s (Ioc_subset_Icc_self hs))
+  rw [intervalIntegral.integral_sub (hf.abs.intervalIntegrable _ _)
+    ((hcp Y).abs.intervalIntegrable _ _), Real.norm_eq_abs, sub_zero, abs_of_pos hH,
+    abs_le] at hd
+  have hlow := intervalIntegral.abs_integral_le_integral_abs
+    (f := fun s => ∑ i ∈ Finset.range K, (s / H) ^ i * Y i) (μ := volume) hH.le
+  rw [hpoly] at hlow
+  refine ⟨?_, by linarith [hd.1], fun hY => ?_⟩
+  · have hle : ∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
+        ∫ s in 0..H, ∑ i ∈ Finset.range K, (s / H) ^ i * |Y i| :=
+      intervalIntegral.integral_mono_on hH.le ((hcp Y).abs.intervalIntegrable _ _)
+        ((hcp fun i => |Y i|).intervalIntegrable _ _) fun s hs =>
+          (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun i _ => by
+            rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)])
+    rw [hpoly fun i => |Y i|] at hle
+    linarith [hd.2]
+  -- the polynomial keeps one sign on `[0, H]`
+  suffices key : ∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
+      |∑ i ∈ Finset.range K, Y i * (H / (i + 1))| by linarith [hd.2]
+  have hsign : (∀ s ∈ Icc 0 H, 0 ≤ ∑ i ∈ Finset.range K, (s / H) ^ i * Y i) ∨
+      (∀ s ∈ Icc 0 H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i ≤ 0) := by
+    cases K with
+    | zero => simp
+    | succ K =>
+      have hrest : ∀ s ∈ Icc 0 H,
+          |∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1)| ≤ |Y 0| := fun s hs => by
+        have hY' := hY
+        rw [Finset.sum_range_succ'] at hY'
+        refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun i _ => ?_).trans
+          (by linarith))
+        rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)]
+        exact mul_le_of_le_one_left (abs_nonneg _)
+          (pow_le_one₀ (div_nonneg hs.1 hH.le) ((div_le_one hH).2 hs.2))
+      simp_rw [Finset.sum_range_succ' _ K, pow_zero, one_mul]
+      rcases le_total 0 (Y 0) with h0 | h0
+      · left
+        intro s hs
+        have := hrest s hs
+        rw [abs_of_nonneg h0] at this
+        linarith [neg_abs_le (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
+      · right
+        intro s hs
+        have := hrest s hs
+        rw [abs_of_nonpos h0] at this
+        linarith [le_abs_self (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
+  rw [← hpoly]
+  rcases hsign with h | h
+  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonneg (h s (by
+      rwa [uIcc_of_le hH.le] at hs))]
+    exact le_abs_self _
+  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonpos (h s (by
+      rwa [uIcc_of_le hH.le] at hs)), intervalIntegral.integral_neg]
+    exact neg_le_abs _
 
 /-! ### Soundness -/
 
@@ -535,11 +502,14 @@ private theorem factorial_div_mul {K i : ℕ} (h : i ≤ K) :
 private theorem polySums_eq {K : ℕ} {e : ℤ} (he : 0 < e) {D : ℕ} (hD : 0 < D) (hcd : 0 < c.cd)
     {outs : List ℤ} (hlen : outs.length = K) (H : ℚ) :
     (polyMid K e outs : ℚ) * H / (c.cd * D * K.factorial * e ^ (K - 1)) =
-        idxSum (fun i o => c.outVal e D i o * (H / (i + 1))) 0 outs ∧
+        (List.zipWith (fun i o => c.outVal e D i o * (H / (i + 1)))
+          (List.range outs.length) outs).sum ∧
       (polyAbs K e outs : ℚ) * H / (c.cd * D * K.factorial * e ^ (K - 1)) =
-        idxSum (fun i o => |c.outVal e D i o| * (H / (i + 1))) 0 outs ∧
+        (List.zipWith (fun i o => |c.outVal e D i o| * (H / (i + 1)))
+          (List.range outs.length) outs).sum ∧
       (polySignOk K e outs = true ↔
-        idxSum (fun i o => |c.outVal e D i o|) 0 outs ≤ 2 * |c.outVal e D 0 (outs.getD 0 0)|) := by
+        (List.zipWith (fun i o => |c.outVal e D i o|) (List.range outs.length) outs).sum ≤
+          2 * |c.outVal e D 0 (outs.getD 0 0)|) := by
   have he' : (0 : ℚ) < e := by exact_mod_cast he
   have hD' : (0 : ℚ) < D := by exact_mod_cast hD
   have hcd' : (0 : ℚ) < c.cd := by exact_mod_cast hcd
@@ -556,7 +526,8 @@ private theorem polySums_eq {K : ℕ} {e : ℤ} (he : 0 < e) {D : ℕ} (hD : 0 <
     push_cast [Nat.factorial_succ]
     ring
   have hk0 : (k : ℕ) → (k.factorial : ℚ) ≠ 0 := fun k => by positivity
-  simp only [polyMid, polyAbs, polySignOk, idxSum_eq, hlen, decide_eq_true_eq, outVal, zero_add,
+  simp only [polyMid, polyAbs, polySignOk, sum_zipWith_range]
+  simp only [hlen, decide_eq_true_eq, outVal,
     Int.cast_sum, Int.cast_mul, Int.cast_natCast, Int.cast_pow, Int.cast_abs]
   refine ⟨?_, ?_, ?_⟩
   · rw [Finset.sum_mul, Finset.sum_div]
@@ -607,7 +578,8 @@ private theorem outVal_eq (hc : c.intOk G o = true) {q : L1Point} (hD : 0 < q.D)
         0 c.order q.c []).outs.getD i 0) : ℚ)
         : ℝ) = yt G o H (cen q) i := by
   simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨⟨⟨⟨ha, -⟩, hcd⟩, hA⟩, -⟩, hC⟩ := hc
+  obtain ⟨⟨hz, hcd⟩, hC⟩ := hc
+  obtain ⟨ha, -, hA, -⟩ := StepBandCert.IntData.scales_spec hz
   set e : ℤ := c.z.a * H.den
   have he : (0 : ℝ) < e := by simp only [e]; push_cast; positivity
   have hAq : G.toSystem.A = realOfRows n n (ratRowsOfZ c.z.a c.z.A) := by
@@ -662,8 +634,8 @@ private theorem stepZ_spec (hc : c.intOk G o = true) {q q' : L1Point}
           (taylor n G.A (q'.t - q.t) c.order (ratOfZ q.D q.c)).1 (ratOfZ q'.D q'.c)) +
         quadForm n c.decay.P (taylor n G.A (q'.t - q.t) c.order (ratOfZ q.D q.c)).2) ≤
         (q'.r - q.r) ^ 2 := by
-  simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨⟨⟨⟨ha, hp⟩, -⟩, hA⟩, hP⟩, -⟩ := hc
+  simp only [intOk, Bool.and_eq_true] at hc
+  obtain ⟨ha, hp, hA, hP⟩ := StepBandCert.IntData.scales_spec hc.1.1
   simp only [stepZ, Bool.and_eq_true, decide_eq_true_eq] at hok
   obtain ⟨⟨⟨⟨hH, hδ⟩, hD⟩, hD'⟩, hchk⟩ := hok
   have ht : tayOkZ n c.z.A c.z.a c.z.P c.z.p c.order (q'.t - q.t) q.c q.D q'.c q'.D
@@ -743,7 +715,7 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
     have hlen : outs.length = c.order := length_outs_taylorZAux c.order 0 q.c []
     have hpos : 0 < c.z.a ∧ 0 < c.cd := by
       simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact ⟨hc.1.1.1.1.1, hc.1.1.1.2⟩
+      exact ⟨(StepBandCert.IntData.scales_spec hc.1.1).1, hc.1.2⟩
     have hepos : (0 : ℤ) < c.z.a * H.den := by
       have := hpos.1; have := H.den_pos; positivity
     obtain ⟨b1, b2, b3⟩ := c.polySums_eq hepos hD hpos.2 hlen H
@@ -751,10 +723,10 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
       fun i hi => outVal_eq hc hD (Finset.mem_range.1 hi)
     have hsum (f : ℕ → ℚ → ℚ) (g : ℕ → ℝ → ℝ)
         (hfg : ∀ i x, (f i x : ℝ) = g i x) :
-        ((idxSum (fun i o => f i (y i o)) 0 outs : ℚ) : ℝ) =
+        (((List.zipWith (fun i o => f i (y i o)) (List.range outs.length) outs).sum : ℚ) : ℝ) =
           ∑ i ∈ Finset.range c.order, g i (yt G o H (cen q) i) := by
-      rw [idxSum_eq, hlen, Rat.cast_sum]
-      exact Finset.sum_congr rfl fun i hi => by rw [zero_add, hfg, hy i hi]
+      rw [sum_zipWith_range, hlen, Rat.cast_sum]
+      exact Finset.sum_congr rfl fun i hi => by rw [hfg, hy i hi]
     have hmid := hsum (fun i x => x * (H / (i + 1))) (fun i x => x * ((H : ℝ) / (i + 1)))
       (by intros; push_cast; rfl)
     have habs := hsum (fun i x => |x| * (H / (i + 1))) (fun i x => |x| * ((H : ℝ) / (i + 1)))
@@ -771,17 +743,18 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
           rcases Nat.eq_zero_or_pos c.order with h0 | h0
           · simp only [h0, Finset.range_zero, Finset.sum_empty]; positivity
           · have := hy 0 (Finset.mem_range.2 h0)
-            have hc' : ((idxSum (fun i o => |y i o|) 0 outs : ℚ) : ℝ) ≤
+            have hc' : (((List.zipWith (fun i o => |y i o|) (List.range outs.length)
+                outs).sum : ℚ) : ℝ) ≤
                 ((2 * |y 0 (outs.getD 0 0)| : ℚ) : ℝ) := by exact_mod_cast hcond
             push_cast at hc'
             rw [this] at hc'
             rw [← hs1]
             exact_mod_cast hc'
-        push_cast
+        push_cast [-Rat.cast_list_sum]
         rw [hmid]
         linarith [hup' hcond']
       · rw [b2]
-        push_cast
+        push_cast [-Rat.cast_list_sum]
         rw [habs]
         linarith [hup]
     have hlowS : (((c.stepZ n q q').low : ℚ) : ℝ) ≤ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| := by
@@ -789,7 +762,7 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
         intervalIntegral.integral_nonneg (by linarith) fun _ _ => abs_nonneg _
       simp only [stepZ]
       rw [← hHdef, b1]
-      push_cast
+      push_cast [-Rat.cast_list_sum]
       rw [hmid]
       exact max_le hnn (by linarith [hlow])
     have hint : ∀ a b : ℝ, IntervalIntegrable (fun t => |hk G o j t|) volume a b :=
