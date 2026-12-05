@@ -7,7 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
+public import Cslib.Computability.Circuit.Boolean.Basic
+public import CslibFrontier.Computability.Circuit.Program
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Crypto.Protocols.UC.SFE
@@ -41,8 +43,9 @@ composition `gmwFotProtocol` under `UC.composeMulti`.
      `CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean` (`twoPartyMulProtocol`). To run directly
      against `UC.fot Bool`, each `.and` and `.or` gate here uses **two** 1-out-of-2 bit-OT calls on
      the cross terms `a₀ ∧ b₁` and `a₁ ∧ b₀`, following [BonehShoup2023] (v0.6, Exercises 23.4–23.5,
-     pp. 1093–1094). The share formulas `mulShare0` / `mulShare1` are the `q = 2` case of
-     `MPC.shareMulFromOTOut` in `CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean`. Unlike
+     pp. 1093–1094). The `.and` branch of `mulShare0` / `mulShare1` is the `q = 2` case of
+     `MPC.shareMulFromOTOut` in `CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean`, while
+     the `.or` branch adds the linear `a ⊕ b` terms (`a ∨ b = a ⊕ b ⊕ (a ∧ b)`). Unlike
      `MPC.shareMulFromOTProtocol`, whose two transfers have opposite roles `(0, 1)` and `(1, 0)`,
      party `0` is the sender in both transfers here because `UC.fot` fixes party `0` as the sender;
      so the statements about `MPC.shareMulFromOTProtocol` do not apply literally.
@@ -158,17 +161,18 @@ inductive BinaryGate : Type
   deriving DecidableEq, Repr
 
 /-- Party `0`'s local output share for a nonlinear gate (`BinaryGate.and` or `BinaryGate.or`) given
-its input wire shares `(a₀, b₀)` and mask bits `(r, sc)`. As a formula over GF(2), this is the
-`q = 2` case of `MPC.shareMulFromOTOut`, with party `0` acting as OT sender in both transfers. -/
+its input wire shares `(a₀, b₀)` and mask bits `(r, sc)`. The `.and` branch is the `q = 2` case of
+`MPC.shareMulFromOTOut` (with party `0` acting as OT sender in both transfers), while `.or` adds
+the linear term `a₀ ⊕ b₀` (`a ∨ b = a ⊕ b ⊕ (a ∧ b)`). -/
 @[expose] def mulShare0 (op : BinaryGate) (a₀ b₀ r sc : Bool) : Bool :=
   match op with
   | .and => xor (xor (a₀ && b₀) r) sc
   | .or => xor (xor (xor (xor a₀ b₀) (a₀ && b₀)) r) sc
 
 /-- Party `1`'s local output share for a nonlinear gate (`BinaryGate.and` or `BinaryGate.or`) given
-its input wire shares `(a₁, b₁)` and received OT bits `(t₀, t₁)`. As a formula over GF(2), this is
-the `q = 2` case of `MPC.shareMulFromOTOut`, with party `1` acting as OT receiver in both
-transfers. -/
+its input wire shares `(a₁, b₁)` and received OT bits `(t₀, t₁)`. The `.and` branch is the `q = 2`
+case of `MPC.shareMulFromOTOut` (with party `1` acting as OT receiver in both transfers), while
+`.or` adds the linear term `a₁ ⊕ b₁` (`a ∨ b = a ⊕ b ⊕ (a ∧ b)`). -/
 @[expose] def mulShare1 (op : BinaryGate) (a₁ b₁ t₀ t₁ : Bool) : Bool :=
   match op with
   | .and => xor (xor (a₁ && b₁) t₀) t₁

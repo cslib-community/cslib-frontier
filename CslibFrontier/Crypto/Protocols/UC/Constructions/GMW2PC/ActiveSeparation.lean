@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Negligible.Basic
@@ -58,8 +59,8 @@ For the single-gate conjunction circuit `andCircuit` delivering `x 0 0 && x 1 0`
 * `Cslib.Crypto.Protocols.UC.GMW2PC.andCircuit`: one-gate two-party Boolean conjunction circuit.
 * `Cslib.Crypto.Protocols.UC.GMW2PC.ActiveNetQ`, `Cslib.Crypto.Protocols.UC.GMW2PC.ActiveNetR`:
   network ports of `gmwFotProtocol andCircuit` behind `dummyAdversary`.
-* `Cslib.Crypto.Protocols.UC.GMW2PC.maliciousAndEnv`: distinguishing environment for `C = {0}`
-  making `13` queries (proved call budget `Polynomial.C 13`).
+* `Cslib.Crypto.Protocols.UC.GMW2PC.maliciousAndEnv`: `@[expose]` distinguishing environment for
+  `C = {0}` making `13` queries (`maliciousAndEnv_polyBounded` proves budget `Polynomial.C 13`).
 
 ## Main results
 
@@ -88,7 +89,8 @@ their conjunction `x 0 0 && x 1 0`. -/
       else .input (finProdFinEquiv (1, 0))⟩
   outputs := fun _ => .gate 0
 
-private def andGate0 : Fin andCircuit.size := ⟨0, Nat.zero_lt_one⟩
+/-- The single gate index `0 : Fin andCircuit.size` of `andCircuit`. -/
+@[expose] def andGate0 : Fin andCircuit.size := ⟨0, Nat.zero_lt_one⟩
 
 private theorem circuitFunctionality_andCircuit (x : Fin 2 → BitString 1) (i : Fin 2) :
     circuitFunctionality 2 1 1 andCircuit x i 0 = (x 0 0 && x 1 0) := by
@@ -108,7 +110,7 @@ abbrev ActiveNetR : Type :=
 
 /-- Extract party `0`'s share `c₀` (computed honestly from `inputShare0`) and party `1`'s share
 `a₁ = m₀ 0` of wire `0` from party `0`'s view reply, to craft `⟨!c₀, !(xor c₀ a₁)⟩`. -/
-private def extractAttackPair (r : ActiveNetR) : Bool × Bool :=
+@[expose] def extractAttackPair (r : ActiveNetR) : Bool × Bool :=
   match r with
   | .inr (.inl (.view (some (.party0 v)))) =>
     let a₀ := inputShare0 v.input v.ownMask v.peerInShare (finProdFinEquiv (0, 0))
@@ -118,53 +120,55 @@ private def extractAttackPair (r : ActiveNetR) : Bool × Bool :=
     (mulShare0 .and a₀ b₀ masks.fstBit masks.sndBit, a₁)
   | _ => (false, false)
 
-private def maliciousAndAdvSteps :
-    ProbOracleComp (execSpec 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      ActiveNetQ ActiveNetR) Unit := do
-  let _ ← queryAdv (.inl (0, .input fun _ => false))
-  let _ ← queryAdv (.inr (.outer (.shareInput 0)))
-  let _ ← queryAdv (.inr (.outer (.shareInput 1)))
-  let _ ← queryAdv (.inr (.outer .prepMulGate))
-  let vr ← queryAdv (.inr (.outer (.readView 0)))
-  let (c₀, a₁) := extractAttackPair vr
-  let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inl (0, .send ⟨!c₀, !(xor c₀ a₁)⟩))))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inl (0, .send ⟨false, false⟩))))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inr .deliver)))
-  let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inr .deliver)))
-  let _ ← queryAdv (.inr (.outer .finishMulGate))
-  let _ ← queryAdv (.inr (.outer (.deliverOutput 1)))
-  return ()
-
 /-- Distinguishing environment for `gmwFotProtocol andCircuit` at `C = {0}`: honest party `1`
 submits `false`, corrupted party `0` injects deviated OT tables into `slot andGate0 false` and
 `slot andGate0 true`, and the environment accepts iff honest party `1` outputs `true`. -/
-def maliciousAndEnv :
+@[expose] def maliciousAndEnv :
     Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR :=
   fun _ _ => do
     let _ ← queryParty 1 (.input fun _ => false)
-    let _ ← maliciousAndAdvSteps
+    let _ ← (do
+      let _ ← queryAdv (.inl (0, .input fun _ => false))
+      let _ ← queryAdv (.inr (.outer (.shareInput 0)))
+      let _ ← queryAdv (.inr (.outer (.shareInput 1)))
+      let _ ← queryAdv (.inr (.outer .prepMulGate))
+      let vr ← queryAdv (.inr (.outer (.readView 0)))
+      let (c₀, a₁) := extractAttackPair vr
+      let _ ← queryAdv (.inr (.sub (slot andGate0 false)
+        (.inl (0, .send ⟨!c₀, !(xor c₀ a₁)⟩))))
+      let _ ← queryAdv (.inr (.sub (slot andGate0 true)
+        (.inl (0, .send ⟨false, false⟩))))
+      let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inr .deliver)))
+      let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inr .deliver)))
+      let _ ← queryAdv (.inr (.outer .finishMulGate))
+      let _ ← queryAdv (.inr (.outer (.deliverOutput 1)))
+      return () : ProbOracleComp
+        (execSpec 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR)
+        Unit)
     let out1 ← queryParty 1 .query
     return decide (out1 = some (.output fun _ => true))
 
-private theorem maliciousAndEnv_polyBounded :
+/-- `maliciousAndEnv` makes at most `13` oracle calls (`Polynomial.C 13`). -/
+theorem maliciousAndEnv_polyBounded :
     maliciousAndEnv.PolyBounded (Polynomial.C 13) := by
   intro κ _
   rw [Polynomial.eval_C]
-  dsimp only [maliciousAndEnv, maliciousAndAdvSteps]
-  exact OracleComp.IsCostBounded.liftBind _ _ 12 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 11 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 10 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 9 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 8 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 7 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 6 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 5 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 4 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 3 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 2 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 1 fun _ =>
-    OracleComp.IsCostBounded.liftBind _ _ 0 fun _ =>
-    OracleComp.IsCostBounded.pure _ 0
+  dsimp only [maliciousAndEnv]
+  refine OracleComp.IsCostBounded.liftBind _ _ 12 fun _ => ?_
+  refine OracleComp.IsCostBounded.bind (n := 11) (m := 1) ?_ fun _ => ?_
+  · exact OracleComp.IsCostBounded.liftBind _ _ 10 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 9 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 8 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 7 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 6 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 5 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 4 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 3 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 2 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 1 fun _ =>
+      OracleComp.IsCostBounded.liftBind _ _ 0 fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  · exact OracleComp.IsCostBounded.liftBind _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-! ### Ideal-world probability `0` for every simulator `S` -/
 
@@ -240,14 +244,14 @@ private theorem eval_exec_fsfe_maliciousAndEnv
       corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
     simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, hsfe0, ProbOracleComp.sample_pure]
     erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
-  rw [Machine.bind_closeEval_runFrom_query_pure M _ _ _ _ _ _ hstep1]
+  rw [Machine.closeEval_runFrom_query_pure M _ _ _ _ _ hstep1]
   erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.bind_bind]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_).trans (PMF.bind_const _ _)
   rcases y with ⟨_, sS₁, sF₁⟩
   have hlock : sF₁.inputs 1 = some (fun _ => false) :=
     Machine.mem_support_closeEval_runFrom_invariant M (fun _ => True)
       (fun a b => a.2.inputs 1 = some (fun _ => false) → b.2.inputs 1 = some (fun _ => false))
-      (fun _ h => h) (fun h1 h2 h => h2 (h1 h)) maliciousAndAdvSteps
+      (fun _ h => h) (fun h1 h2 h => h2 (h1 h)) _
       (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) _ hy
       (fun q s {_} _ hy' hs => execMachine_fsfe_preserves_input1 S κ q s hs hy')
       (by simp only [Function.update_self])
@@ -259,7 +263,7 @@ private theorem eval_exec_fsfe_maliciousAndEnv
       corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
     simp only [IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure]
     erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]; rfl
-  erw [Machine.bind_closeEval_runFrom_query_pure M _ _ _ _ _ _ hstep9, Machine.runFrom_pure,
+  erw [Machine.closeEval_runFrom_query_pure M _ _ _ _ _ hstep9, Machine.runFrom_pure,
     Machine.closeEval_pure, PMF.pure_bind]
   have hne := fsfe_andCircuit_never_true hlock
   simp only [hne, decide_false]; rfl
@@ -340,30 +344,37 @@ private theorem closeEval_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitStri
   rw [dite_eq_left (show (andStateIn m₀ m₁).ctrl.gateDone < andCircuit.size from Nat.zero_lt_one)]
   rw [show (⟨(andStateIn m₀ m₁).ctrl.gateDone, Nat.zero_lt_one⟩ : Fin andCircuit.size) = andGate0
     from rfl, andCircuit_binaryWires]
-  erw [liftMultiParty_bind, liftMultiParty_sample, Machine.closeEval_runFrom_sample_bind,
-    ProbComp.eval_uniform, PMF.map_bind]
+  dsimp only
+  erw [closeEval_runFrom_liftMultiParty_sample_bind, ProbComp.eval_uniform, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun r => ?_)
-  erw [liftMultiParty_bind, liftMultiParty_sample, Machine.closeEval_runFrom_sample_bind,
-    ProbComp.eval_uniform, PMF.map_bind]
+  erw [closeEval_runFrom_liftMultiParty_sample_bind, ProbComp.eval_uniform, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun sc => ?_)
   have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have hnot1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  simp only [liftMultiParty, queryOT]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem0]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem0]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_notMem _ _ hnot1, IdealFunctionality.toProtocol, fot,
-    StateT.run, Fin.reduceEq, ↓reduceIte, Function.update_eq_self]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_notMem _ _ hnot1, StateT.run, Fin.reduceEq, ↓reduceIte]
-  erw [pure_bind, OracleComp.interpret_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
+  let ot0 : activeAndOTState {0} κ := fun _ => {}
+  have hsend (ot : activeAndOTState {0} κ) (j : Fin (2 * andCircuit.size)) (msg : OTMessages Bool) :
+      Machine.closeEval (((corruptRouter {0} ((fot Bool).toProtocol κ {0})).handle
+        (.inl (0, .send msg))).run (ot j)) = PMF.pure (none, ot j) := by
+    rw [corruptRouter_handle_inl_of_mem _ _ hmem0]; rfl
+  have hchoose (choice : Bool) :
+      Machine.closeEval (((corruptRouter {0} ((fot Bool).toProtocol κ {0})).handle
+        (.inl (1, .choose choice))).run ({} : OTState Bool)) =
+        PMF.pure (none, { receiverChoice := some choice }) := by
+    rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
+    dsimp only [IdealFunctionality.toProtocol, fot, StateT.run]
+    simp only [Fin.reduceEq, ↓reduceIte]; rfl
+  dsimp only [queryOT]
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ ot0 _ _ _
+    (hsend ot0 (slot andGate0 false) _)]
+  erw [Function.update_eq_self]
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ ot0 _ _ _
+    (hsend ot0 (slot andGate0 true) _)]
+  erw [Function.update_eq_self]
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ ot0 _ _ _ (hchoose _)]
+  have hne : slot andGate0 true ≠ slot andGate0 false := by decide
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ _ _ _ _
+    (by erw [Function.update_of_ne hne]; exact hchoose _)]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   have hw := andStateIn_wireShares m₀ m₁
   refine congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
   fin_cases j
@@ -431,139 +442,114 @@ private theorem closeEval_active_finishMulGate_and (κ : ℕ) (m₀ m₁ : BitSt
   rw [show (⟨sP.ctrl.gateDone, Nat.zero_lt_one⟩ : Fin andCircuit.size) = andGate0 from rfl,
     andCircuit_binaryWires]
   dsimp only
-  simp only [liftMultiParty, queryOT]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_notMem _ _ hnot1, IdealFunctionality.toProtocol, fot,
-    StateT.run, Fin.reduceEq, ↓reduceIte, ProbOracleComp.sample_pure]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_notMem _ _ hnot1, StateT.run, Fin.reduceEq, ↓reduceIte,
-    ProbOracleComp.sample_pure]
-  erw [pure_bind, ho0, ho1, OracleComp.interpret_pure, Machine.runFrom_pure,
-    Machine.closeEval_pure, PMF.pure_map]
-  refine congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
-  fin_cases j <;> rfl
+  dsimp only [queryOT]
+  have hquery (j : Fin (2 * andCircuit.size)) (o : Option (OTOutput Bool))
+      (ho : (otD j).receiverOutput = o) :
+      Machine.closeEval (((corruptRouter {0} ((fot Bool).toProtocol κ {0})).handle
+        (.inl (1, OTInput.query))).run (otD j)) = PMF.pure (o, otD j) := by
+    rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
+    dsimp only [IdealFunctionality.toProtocol, fot, StateT.run]
+    simp only [Fin.reduceEq, ↓reduceIte, ho, ProbOracleComp.sample_pure]; rfl
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ otD _ _ _
+    (hquery _ _ ho0), Function.update_eq_self]
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {0} _ _ otD _ _ _
+    (hquery _ _ ho1), Function.update_eq_self]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
-private theorem closeEval_active_deliverAndQuery_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
-    (otD : activeAndOTState {0} κ) (t₀ : Bool)
-    (ht0 : t₀ = (OTMessages.mk (!(mulShare0 .and (m₀ 0) (m₁ 0) r sc))
-      (!(xor (mulShare0 .and (m₀ 0) (m₁ 0) r sc) (m₀ 0)))).select (m₁ 0)) :
-    let sDone := stepFinishMulGate (andStatePrep m₀ m₁ r sc) andGate0 .and
-      (.input (finProdFinEquiv (0, 0))) (.input (finProdFinEquiv (1, 0)))
-      (some (.delivered t₀)) (some (.delivered false))
-    (Machine.closeEval ((activeAndMachine {0} κ).runFrom (do
-      let _ ← queryAdv (n := 2) (In := SFEInput (BitString 1)) (Out := SFEOutput (BitString 1))
-        (AdvQ := ActiveNetQ) (AdvR := ActiveNetR) (.inr (.outer (.deliverOutput 1)))
-      let out1 ← queryParty 1 .query
-      return decide (out1 = some (.output fun _ => true))) (sDone, otD))).bind
-      (fun y => PMF.pure y.1) = PMF.pure true := by
-  intro sDone
-  have hnot1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hdel : Machine.closeEval
-      (((activeAndMachine {0} κ).handle (.inr (.inr (.outer (.deliverOutput 1))))).run
-        (sDone, otD)) =
+private theorem closeEval_active_partyInput1_and (κ : ℕ) (ot0 : activeAndOTState {0} κ) :
+    Machine.closeEval (((activeAndMachine {0} κ).handle (.inl (1, .input fun _ => false))).run
+        ({}, ot0)) =
+      PMF.pure (none, ({ inputs := Function.update (fun _ => none) 1 (some fun _ => false) },
+        ot0)) := by
+  rw [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
+  dsimp only [gmwHybrid, StateT.run]
+  simp only [Option.isNone_none, ↓reduceIte]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+
+private theorem closeEval_active_advInput0_and (κ : ℕ) (ot0 : activeAndOTState {0} κ) :
+    let s1 : GMWState 1 andCircuit.size :=
+      { inputs := Function.update (fun _ => none) 1 (some fun _ => false) }
+    Machine.closeEval
+        (((activeAndMachine {0} κ).handle (.inr (.inl (0, .input fun _ => false)))).run (s1, ot0)) =
+      PMF.pure (.inl none, ({ s1 with
+        inputs := Function.update s1.inputs 0 (some fun _ => false) }, ot0)) := by
+  intro s1
+  have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  erw [closeEval_corruptRouter_inr_inl_mem _ _ hmem0]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
+  dsimp only [gmwHybrid, StateT.run, s1]
+  simp only [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.isNone_none, ↓reduceIte]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
+    PMF.pure_map]; rfl
+
+private theorem closeEval_active_readView0_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
+    (ot : activeAndOTState {0} κ) :
+    let sP := andStatePrep m₀ m₁ r sc
+    Machine.closeEval (((activeAndMachine {0} κ).handle (.inr (.inr (.outer (.readView 0))))).run
+        (sP, ot)) =
+      PMF.pure (.inr (.inl (.view (some (sP.extractView andCircuit 0)))), (sP, ot)) := by
+  intro sP
+  have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  erw [closeEval_active_outer]; dsimp only [gmwHybrid, StateT.run]
+  simp only [hmem0, ↓reduceIte]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+
+private theorem active_extractAttackPair_eq (m₀ m₁ : BitString 1) (r sc : Bool) :
+    extractAttackPair
+        (.inr (.inl (.view (some ((andStatePrep m₀ m₁ r sc).extractView andCircuit 0))))) =
+      (mulShare0 .and (m₀ 0) (m₁ 0) r sc, m₀ 0) := by
+  dsimp only [extractAttackPair, GMWState.extractView, andStatePrep, stepPrepMulGate, andStateIn,
+    inputShare0]
+  simp only [↓reduceIte, Equiv.symm_apply_apply, Function.update_self,
+    Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
+    Bool.false_xor, Fin.reduceEq]
+
+private theorem closeEval_active_deliverOutput1_and (κ : ℕ) (sDone : GMWState 1 andCircuit.size)
+    (otD : activeAndOTState {0} κ) (hcd : sDone.ctrl.canDeliver andCircuit.size = true) :
+    Machine.closeEval
+        (((activeAndMachine {0} κ).handle (.inr (.inr (.outer (.deliverOutput 1))))).run
+          (sDone, otD)) =
       PMF.pure (.inr (.inl .ack),
         ({ sDone with ctrl := { sDone.ctrl with
             delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) := by
-    erw [closeEval_active_outer]
-    dsimp only [gmwHybrid, StateT.run]
-    have hcd : sDone.ctrl.canDeliver andCircuit.size = true := rfl
-    rw [ite_eq_left hcd]
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _ hdel]
-  have hq : Machine.closeEval (((activeAndMachine {0} κ).handle (.inl (1, .query))).run
-      ({ sDone with ctrl := { sDone.ctrl with
-          delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) =
+  erw [closeEval_active_outer]
+  dsimp only [gmwHybrid, StateT.run]
+  rw [ite_eq_left hcd]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+
+private theorem closeEval_active_partyQuery1_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool)
+    (sDone : GMWState 1 andCircuit.size) (otD : activeAndOTState {0} κ) (t₀ : Bool)
+    (ht0 : t₀ = (OTMessages.mk (!(mulShare0 .and (m₀ 0) (m₁ 0) r sc))
+      (!(xor (mulShare0 .and (m₀ 0) (m₁ 0) r sc) (m₀ 0)))).select (m₁ 0))
+    (hsDone : sDone = stepFinishMulGate (andStatePrep m₀ m₁ r sc) andGate0 .and
+      (.input (finProdFinEquiv (0, 0))) (.input (finProdFinEquiv (1, 0)))
+      (some (.delivered t₀)) (some (.delivered false))) :
+    Machine.closeEval (((activeAndMachine {0} κ).handle (.inl (1, .query))).run
+        ({ sDone with ctrl := { sDone.ctrl with
+            delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) =
       PMF.pure (some (.output fun _ => true),
         ({ sDone with ctrl := { sDone.ctrl with
             delivered := Function.update sDone.ctrl.delivered 1 true } }, otD)) := by
-    rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
-    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
-    erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-    dsimp only [gmwHybrid, StateT.run, GMWState.partyOutput]
-    simp only [Function.update_self, ↓reduceIte]
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    refine congrArg PMF.pure (Prod.ext (congrArg (some ∘ SFEOutput.output) ?_) rfl)
-    funext idx
-    have hout : andCircuit.outputs (finProdFinEquiv (1, idx)) = Wire.gate andGate0 := rfl
-    have hw := andStateIn_wireShares m₀ m₁
-    dsimp only [GMWState.reconstructOutput, GMWState.wireShare0, GMWState.wireShare1, wireShare]
-    rw [hout]
-    dsimp only [sDone, stepFinishMulGate, andStatePrep, stepPrepMulGate]
-    simp only [Function.update_self, Option.getD_some, ht0]
-    dsimp only [GMWState.wireShare0, GMWState.wireShare1, wireShare] at hw ⊢
-    rw [hw.1, hw.2.1, hw.2.2.1, hw.2.2.2]
-    exact active_attack_algebra (m₀ 0) (m₀ 0) (m₁ 0) (m₁ 0) r sc
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _ hq,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
-  simp only [decide_true]
-
-private theorem eval_active_postPrep_and (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
-    (Machine.closeEval ((activeAndMachine {0} κ).runFrom (do
-      let vr ← queryAdv (n := 2) (In := SFEInput (BitString 1)) (Out := SFEOutput (BitString 1))
-        (AdvQ := ActiveNetQ) (AdvR := ActiveNetR) (.inr (.outer (.readView 0)))
-      let (c₀, a₁) := extractAttackPair vr
-      let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inl (0, .send ⟨!c₀, !(xor c₀ a₁)⟩))))
-      let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inl (0, .send ⟨false, false⟩))))
-      let _ ← queryAdv (.inr (.sub (slot andGate0 false) (.inr .deliver)))
-      let _ ← queryAdv (.inr (.sub (slot andGate0 true) (.inr .deliver)))
-      let _ ← queryAdv (.inr (.outer .finishMulGate))
-      let _ ← queryAdv (.inr (.outer (.deliverOutput 1)))
-      let out1 ← queryParty 1 .query
-      return decide (out1 = some (.output fun _ => true)))
-      (andStatePrep m₀ m₁ r sc, andOTPrep {0} κ m₀ m₁))).bind
-      (fun y => PMF.pure y.1) = PMF.pure true := by
-  let sP := andStatePrep m₀ m₁ r sc
-  let ot2 := andOTPrep {0} κ m₀ m₁
-  have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
-  let c₀ := mulShare0 .and (m₀ 0) (m₁ 0) r sc
-  let msgA : OTMessages Bool := ⟨!c₀, !(xor c₀ (m₀ 0))⟩
-  let msgB : OTMessages Bool := ⟨false, false⟩
-  let otA : activeAndOTState {0} κ :=
-    Function.update ot2 (slot andGate0 false)
-      { ot2 (slot andGate0 false) with senderMsgs := some msgA }
-  let otB : activeAndOTState {0} κ :=
-    Function.update otA (slot andGate0 true)
-      { otA (slot andGate0 true) with senderMsgs := some msgB }
-  let otC : activeAndOTState {0} κ :=
-    Function.update otB (slot andGate0 false)
-      { otB (slot andGate0 false) with delivered := true }
-  let otD : activeAndOTState {0} κ :=
-    Function.update otC (slot andGate0 true)
-      { otC (slot andGate0 true) with delivered := true }
-  have hread : Machine.closeEval
-      (((activeAndMachine {0} κ).handle (.inr (.inr (.outer (.readView 0))))).run (sP, ot2)) =
-      PMF.pure (.inr (.inl (.view (some (sP.extractView andCircuit 0)))), (sP, ot2)) := by
-    erw [closeEval_active_outer]; dsimp only [gmwHybrid, StateT.run]
-    simp only [hmem0, ↓reduceIte]
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  have hpair : extractAttackPair (.inr (.inl (.view (some (sP.extractView andCircuit 0))))) =
-      (c₀, m₀ 0) := by
-    dsimp only [extractAttackPair, GMWState.extractView, sP, andStatePrep, stepPrepMulGate,
-      andStateIn, c₀, inputShare0]
-    simp only [↓reduceIte, Equiv.symm_apply_apply, Function.update_self,
-      Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
-      Bool.false_xor, Fin.reduceEq]
-  rw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _ hread, hpair]
-  dsimp only
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ (sP, otA) _ _
-    (closeEval_active_sub_send κ sP ot2 (slot andGate0 false) msgA rfl)]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ (sP, otB) _ _
-    (closeEval_active_sub_send κ sP otA (slot andGate0 true) msgB rfl)]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ (sP, otC) _ _
-    (closeEval_active_sub_deliver κ sP otB (slot andGate0 false) rfl rfl rfl)]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ (sP, otD) _ _
-    (closeEval_active_sub_deliver κ sP otC (slot andGate0 true) rfl rfl rfl)]
-  have ho0 : (otD (slot andGate0 false)).receiverOutput = some (.delivered (msgA.select (m₁ 0))) :=
-    rfl
-  have ho1 : (otD (slot andGate0 true)).receiverOutput = some (.delivered false) := by
-    change some (OTOutput.delivered (if m₀ 0 then false else false)) =
-      some (OTOutput.delivered false)
-    simp only [ite_self]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _
-    (closeEval_active_finishMulGate_and κ m₀ m₁ r sc otD _ ho0 ho1)]
-  exact closeEval_active_deliverAndQuery_and κ m₀ m₁ r sc otD _ rfl
+  rw [corruptRouter_handle_inl_of_notMem _ _ (by decide : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)))]
+  dsimp only [gmwFotProtocol, composeMulti, composeFamily]
+  erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
+  dsimp only [gmwHybrid, StateT.run, GMWState.partyOutput]
+  simp only [Function.update_self, ↓reduceIte]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  refine congrArg PMF.pure (Prod.ext (congrArg (some ∘ SFEOutput.output) ?_) rfl)
+  funext idx
+  have hout : andCircuit.outputs (finProdFinEquiv (1, idx)) = Wire.gate andGate0 := rfl
+  have hw := andStateIn_wireShares m₀ m₁
+  dsimp only [GMWState.reconstructOutput, GMWState.wireShare0, GMWState.wireShare1, wireShare]
+  rw [hout, hsDone]
+  dsimp only [stepFinishMulGate, andStatePrep, stepPrepMulGate]
+  simp only [Function.update_self, Option.getD_some, ht0]
+  dsimp only [GMWState.wireShare0, GMWState.wireShare1, wireShare] at hw ⊢
+  rw [hw.1, hw.2.1, hw.2.2.1, hw.2.2.2]
+  exact active_attack_algebra (m₀ 0) (m₀ 0) (m₁ 0) (m₁ 0) r sc
 
 private theorem bind_active_shareInput_and (κ : ℕ) (s : GMWState 1 andCircuit.size)
     (ot : activeAndOTState {0} κ) (i : Fin 2) (hi : (s.inputs i).isSome = true)
@@ -587,8 +573,7 @@ private theorem bind_active_shareInput_and (κ : ℕ) (s : GMWState 1 andCircuit
     erw [closeEval_active_outer]
     dsimp only [gmwHybrid, StateT.run]
     simp only [hi, hm, ha, Bool.not_false, Bool.and_self, ↓reduceIte]
-    erw [liftMultiParty_bind, liftMultiParty_sample, Machine.closeEval_runFrom_sample_bind,
-      ProbComp.eval_uniform, PMF.map_bind]
+    rw [closeEval_runFrom_liftMultiParty_sample_bind, ProbComp.eval_uniform, PMF.map_bind]
     change (PMF.uniformOfFintype (BitString 1)).bind _ = (PMF.uniformOfFintype (BitString 1)).bind _
     refine congrArg (PMF.bind _) (funext fun mask => ?_)
     erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
@@ -596,23 +581,13 @@ private theorem bind_active_shareInput_and (κ : ℕ) (s : GMWState 1 andCircuit
     PMF.bind_map]
   rfl
 
-private theorem bind_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitString 1)
-    {β : Type} (cont : ActiveNetR → ProbOracleComp
-      (execSpec 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) ActiveNetQ ActiveNetR) β)
-    (f : β × (activeAndMachine {0} κ).State → PMF Bool) :
-    (Machine.closeEval ((activeAndMachine {0} κ).runFrom
-      (queryAdv (n := 2) (In := SFEInput (BitString 1)) (Out := SFEOutput (BitString 1))
-        (AdvQ := ActiveNetQ) (AdvR := ActiveNetR) (.inr (.outer .prepMulGate)) >>= cont)
-      (andStateIn m₀ m₁, (fun _ => {} : activeAndOTState {0} κ)))).bind f =
-      (PMF.uniformOfFintype Bool).bind fun r => (PMF.uniformOfFintype Bool).bind fun sc =>
-        (Machine.closeEval ((activeAndMachine {0} κ).runFrom (cont (.inr (.inl .ack)))
-          (andStatePrep m₀ m₁ r sc, andOTPrep {0} κ m₀ m₁))).bind f := by
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.bind_bind,
-    closeEval_active_prepMulGate_and κ m₀ m₁, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun r => ?_)
-  erw [PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun sc => ?_)
-  erw [PMF.pure_bind]; rfl
+private theorem eval_init_activeAndMachine (κ : ℕ) :
+    (activeAndMachine {0} κ).init.eval =
+      PMF.pure (({} : GMWState 1 andCircuit.size), (fun _ => {} : activeAndOTState {0} κ)) := by
+  dsimp only [activeAndMachine, corruptRouter, gmwFotProtocol, composeMulti, composeFamily,
+    Machine.comp, multiHybridWrap, gmwHybrid, sessionRouter, SSP.parFin, SSP.prodOfDep,
+    SSP.parFinDep, IdealFunctionality.toProtocol, fot]
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
 
 /-- In the `UC.composeMulti` execution of `gmwFotProtocol andCircuit` at `C = {0}`,
 `maliciousAndEnv` accepts with probability `1`. -/
@@ -623,56 +598,57 @@ private theorem eval_exec_gmwFot_maliciousAndEnv (κ : ℕ) (z : List Bool) :
   change Machine.closeEval ((activeAndMachine {0} κ).link (maliciousAndEnv κ z)) = PMF.pure true
   simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map,
     ← PMF.bind_pure_comp]
-  let ot0 : activeAndOTState {0} κ := fun _ => {}
-  have hinit : (activeAndMachine {0} κ).init.eval =
-      PMF.pure (({} : GMWState 1 andCircuit.size), ot0) := by
-    dsimp only [activeAndMachine, ot0, corruptRouter, gmwFotProtocol, composeMulti,
-      composeFamily, Machine.comp, multiHybridWrap, gmwHybrid, sessionRouter, SSP.parFin,
-      IdealFunctionality.toProtocol, fot]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]; rfl
-  erw [hinit, PMF.pure_bind]
-  have hmem0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
-  have hnot1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  let s1 : GMWState 1 andCircuit.size :=
-    { inputs := Function.update (fun _ => none) 1 (some fun _ => false) }
-  let s01 : GMWState 1 andCircuit.size :=
-    { inputs := Function.update (Function.update (fun _ => none) 1 (some fun _ => false))
-        0 (some fun _ => false) }
-  have hstep1 : Machine.closeEval
-      (((activeAndMachine {0} κ).handle (.inl (1, .input fun _ => false))).run ({}, ot0)) =
-      PMF.pure (none, (s1, ot0)) := by
-    rw [corruptRouter_handle_inl_of_notMem _ _ hnot1]
-    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
-    erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-    dsimp only [gmwHybrid, StateT.run, s1]
-    simp only [Option.isNone_none, ↓reduceIte]
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  have hstep0 : Machine.closeEval
-      (((activeAndMachine {0} κ).handle (.inr (.inl (0, .input fun _ => false)))).run (s1, ot0)) =
-      PMF.pure (.inl none, (s01, ot0)) := by
-    erw [closeEval_corruptRouter_inr_inl_mem _ _ hmem0]
-    dsimp only [gmwFotProtocol, composeMulti, composeFamily]
-    erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
-    dsimp only [gmwHybrid, StateT.run, s1, s01]
-    simp only [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.isNone_none,
-      ↓reduceIte]
-    erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-      PMF.pure_map]; rfl
-  dsimp only [maliciousAndEnv, maliciousAndAdvSteps]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _ hstep1,
-    bind_assoc]
-  erw [Machine.bind_closeEval_runFrom_query_pure (activeAndMachine {0} κ) _ _ _ _ _ _ hstep0,
-    bind_assoc]
-  erw [bind_active_shareInput_and κ s01 ot0 0 rfl rfl rfl]
+  erw [eval_init_activeAndMachine, PMF.pure_bind]
+  dsimp only [maliciousAndEnv]
+  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (closeEval_active_partyInput1_and κ _),
+    bind_assoc,
+    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (closeEval_active_advInput0_and κ _),
+    bind_assoc, bind_active_shareInput_and κ _ _ 0 rfl rfl rfl]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun m₀ _ => ?_).trans (PMF.bind_const _ _)
-  erw [bind_assoc, bind_active_shareInput_and κ _ ot0 1 rfl rfl rfl]
+  erw [bind_assoc, bind_active_shareInput_and κ _ _ 1 rfl rfl rfl]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun m₁ _ => ?_).trans (PMF.bind_const _ _)
-  erw [bind_assoc, bind_active_prepMulGate_and κ m₀ m₁]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun r _ =>
-    (Probability.PMF.bind_congr_on_support _ _ _ fun sc _ => ?_).trans
-      (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-  erw [bind_assoc]
-  exact eval_active_postPrep_and κ m₀ m₁ r sc
+  erw [bind_assoc, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
+    PMF.bind_bind, closeEval_active_prepMulGate_and κ m₀ m₁, PMF.bind_bind]
+  refine (Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_).trans (PMF.bind_const _ _)
+  erw [PMF.bind_bind]
+  refine (Probability.PMF.bind_congr_on_support _ _ _ fun sc _ => ?_).trans (PMF.bind_const _ _)
+  erw [PMF.pure_bind, bind_assoc]
+  let sP := andStatePrep m₀ m₁ r sc
+  let ot2 := andOTPrep {0} κ m₀ m₁
+  let msgA : OTMessages Bool :=
+    ⟨!(mulShare0 .and (m₀ 0) (m₁ 0) r sc), !(xor (mulShare0 .and (m₀ 0) (m₁ 0) r sc) (m₀ 0))⟩
+  let otA := Function.update ot2 (slot andGate0 false)
+    { ot2 (slot andGate0 false) with senderMsgs := some msgA }
+  let otB := Function.update otA (slot andGate0 true)
+    { otA (slot andGate0 true) with senderMsgs := some ⟨false, false⟩ }
+  let otC := Function.update otB (slot andGate0 false)
+    { otB (slot andGate0 false) with delivered := true }
+  let otD := Function.update otC (slot andGate0 true)
+    { otC (slot andGate0 true) with delivered := true }
+  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+    (closeEval_active_readView0_and κ m₀ m₁ r sc ot2)]
+  rw [active_extractAttackPair_eq]
+  dsimp only
+  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ (sP, otA) _
+      (closeEval_active_sub_send κ sP ot2 (slot andGate0 false) msgA rfl),
+    Machine.closeEval_runFrom_query_pure _ _ _ _ (sP, otB) _
+      (closeEval_active_sub_send κ sP otA (slot andGate0 true) ⟨false, false⟩ rfl),
+    Machine.closeEval_runFrom_query_pure _ _ _ _ (sP, otC) _
+      (closeEval_active_sub_deliver κ sP otB (slot andGate0 false) rfl rfl rfl),
+    Machine.closeEval_runFrom_query_pure _ _ _ _ (sP, otD) _
+      (closeEval_active_sub_deliver κ sP otC (slot andGate0 true) rfl rfl rfl)]
+  have ho1 : (otD (slot andGate0 true)).receiverOutput = some (.delivered false) := by
+    change some (OTOutput.delivered (if m₀ 0 then false else false)) =
+      some (OTOutput.delivered false)
+    simp only [ite_self]
+  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+      (closeEval_active_finishMulGate_and κ m₀ m₁ r sc otD _ rfl ho1),
+    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+      (closeEval_active_deliverOutput1_and κ _ otD rfl),
+    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+      (closeEval_active_partyQuery1_and κ m₀ m₁ r sc _ otD _ rfl rfl),
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
+  simp only [decide_true]; rfl
 
 /-! ### Headline separation -/
 

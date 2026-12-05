@@ -230,16 +230,17 @@ example (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
       Fin.ext hgd,
     hbw]
   dsimp only
-  simp only [liftMultiParty, queryOT]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
-  erw [pure_bind, OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler_inr,
-    Machine.runFrom_bind, Machine.runFrom_query, SSP.parFin_handle]
-  simp only [corruptRouter_handle_inl_of_mem _ _ hmem1]
-  erw [pure_bind, OracleComp.interpret_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-    PMF.pure_map]
-  refine congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)))
-  fin_cases j <;> rfl
+  simp only [queryOT]
+  have hdrop (b : Bool) : Machine.closeEval (((corruptRouter ({1} : Finset (Fin 2))
+      ((fot Bool).toProtocol κ {1})).handle (.inl (1, OTInput.query))).run
+        (otDel (GMW2PC.slot ⟨0, Nat.zero_lt_one⟩ b))) =
+      PMF.pure (none, otDel (GMW2PC.slot ⟨0, Nat.zero_lt_one⟩ b)) := by
+    rw [corruptRouter_handle_inl_of_mem _ _ hmem1]; rfl
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {1} _ _ _ _ _ _
+    (hdrop false), Function.update_eq_self]
+  erw [closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {1} _ _ _ _ _ _
+    (hdrop true), Function.update_eq_self]
+  erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  rfl
 
 end CslibFrontierTests.Crypto.UCGMW2PCProtocol

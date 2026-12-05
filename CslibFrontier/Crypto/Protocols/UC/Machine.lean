@@ -363,14 +363,14 @@ theorem closeEval_runFrom_sample_bind (M : Machine OracleSpec.empty E) (p : Prob
   erw [runFrom_bind, runFrom_sample, closeEval_bind, closeEval_map, closeEval_sample, PMF.bind_map]
   rfl
 
-/-- Stepping a deterministic machine query inside a bound `closeEval (M.runFrom ...)` expression. -/
-theorem bind_closeEval_runFrom_query_pure (M : Machine OracleSpec.empty E)
+/-- Stepping a deterministic machine query inside `closeEval (M.runFrom ...)`. -/
+theorem closeEval_runFrom_query_pure (M : Machine OracleSpec.empty E)
     (q : ιE) (s : M.State) (r : E q) (s' : M.State)
-    (cont : E q → ProbOracleComp E α) (f : α × M.State → PMF β)
+    (cont : E q → ProbOracleComp E α)
     (hstep : closeEval ((M.handle q).run s) = PMF.pure (r, s')) :
-    (closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s)).bind f =
-      (closeEval (M.runFrom (cont r) s')).bind f := by
-  rw [runFrom_bind, runFrom_query, closeEval_bind, PMF.bind_bind, hstep, PMF.pure_bind]
+    closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
+      closeEval (M.runFrom (cont r) s') := by
+  rw [runFrom_bind, runFrom_query, closeEval_bind, hstep, PMF.pure_bind]
 
 end RunFrom
 
