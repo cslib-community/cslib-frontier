@@ -2805,6 +2805,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
+public import CslibFrontier.Crypto.Protocols.OT.TetrahedralConcrete
 public import CslibFrontier.Foundations.Analysis.ENNRealTsum
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Prefix
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Correct
@@ -8962,6 +8963,7 @@ public import CslibFrontier.Foundations.Data.Finset.Holder
 public import CslibFrontier.Computability.ExternalMemory.BTree
 public import CslibFrontier.Foundations.Data.Finset.PowersetCardSum
 public import CslibFrontier.Algorithms.ExactTriangle.CountPrime.Extraction
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloomConcrete
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandEncode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.WithOracle
 public import CslibFrontier.Foundations.Data.Code.Concatenation
