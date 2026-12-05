@@ -9635,6 +9635,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
 public import CslibFrontier.Probability.Guessing
+public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Extract
 public import CslibFrontier.Crypto.Game.Distributional
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationParameters
@@ -12402,6 +12403,7 @@ public import CslibFrontier.GameTheory.Extensive.PerfectInfo
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.MatrixProduct
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxesFromLeaves
+public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridPath
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Scatter
