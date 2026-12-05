@@ -119,6 +119,14 @@ theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
   rw [Nat.clog_of_two_le (by decide : 1 < 2) (show 2 ≤ k - 5 by omega)]
   exact Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) _
 
+/-- After the branch bit, the remaining budget pays for `m` label bits and a child of
+dimension `d`. The drop in the depth bound pays for at most four extra bits at this split. -/
+theorem label_add_child_budget_le {k d m : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3)
+    (hlocal : 1 + m + d ≤ k + 4) :
+    m + (d + 4 * Nat.clog 2 (d - 5)) ≤ k + 4 * Nat.clog 2 (k - 5) - 1 := by
+  have hdepth := child_clog_lt hk hd
+  omega
+
 /-- Charge each sampling request by its index. Every request has index `1` and draws a fair bit. -/
 theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     (cost : ℕ → ℕ)
@@ -152,9 +160,8 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
       refine ((uniform_basis_cost cost _).bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
         (isCostBounded_sampler cost bases split.columnSpace)).mono ?_
       rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels, hcolumns']
-      have hc := child_clog_lt hk (d := k - k / 2) (by omega)
       rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk (by omega) (by omega))
     · simp only [ite_true]
       have hrec (label : split.rowLabels) :
           OracleComp.IsCostBounded cost
@@ -165,9 +172,8 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
         rwa [hrows' label] at h
       refine ((uniform_basis_cost cost _).bind hrec).mono ?_
       rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels]
-      have hr := child_clog_lt hk (d := k / 2 + 3) le_rfl
       rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk le_rfl (by omega))
 termination_by finrank (ZMod 2) L
 decreasing_by
   · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).2
