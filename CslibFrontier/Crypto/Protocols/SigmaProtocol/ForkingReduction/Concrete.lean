@@ -277,28 +277,33 @@ theorem succProbability_forkingProgramGame_le {Coins Req Reply M T C Z Point Log
   simpa using h
 
 /-- Hash-query budget predicate on explicit-coin `ForkingReduction` adversary families. -/
-def WithinForkingQueries {Coins Req Reply M T C Z Point : Type}
+def WithinForkingQueries {Coins Req Reply M T C Z Point : ℕ → Type}
     (n Qro : ℕ)
-    (A : ℕ → Coins → OracleComp (ForgerSpec Req Point Reply C) (M × (T × Z))) : Prop :=
+    (A : ∀ m, Coins m → OracleComp (ForgerSpec (Req m) (Point m) (Reply m) (C m))
+      (M m × (T m × Z m))) : Prop :=
   ∀ s, IsCostBounded hashCost (A n s) Qro
 
 /-- Concrete `Game.IndistinguishableWithin` bound for `forkingProgramGame` whenever forking has
 probability `0` (e.g., on false statements with no witness). -/
-theorem forkingProgramGame_false_within {Coins Req Reply M T C Z Point Log S : Type}
-    [DecidableEq Point] [Fintype C] [Nonempty C] [DecidableEq C]
-    (first : ℕ → PMF Coins) (σ : ℕ → Signer Req Reply Point C Log S)
-    (κ : ℕ → Coins → Check M T C Z Point Log)
+theorem forkingProgramGame_false_within {Coins Req Reply M T C Z Point Log S : ℕ → Type}
+    [∀ n, DecidableEq (Point n)] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    [∀ n, DecidableEq (C n)]
+    (first : ∀ n, PMF (Coins n))
+    (σ : ∀ n, Signer (Req n) (Reply n) (Point n) (C n) (Log n) (S n))
+    (κ : ∀ n, Coins n → Check (M n) (T n) (C n) (Z n) (Point n) (Log n))
     (hκ : ∀ n s, RejectsProgrammed (σ n) (κ n s))
-    (samples : ℕ → Coins → List S) {fallback : C}
-    (hzero : ∀ n Qro (A : ℕ → Coins → OracleComp (ForgerSpec Req Point Reply C) (M × (T × Z))),
+    (samples : ∀ n, Coins n → List (S n)) {fallback : ∀ n, C n}
+    (hzero : ∀ n Qro
+      (A : ∀ m, Coins m → OracleComp (ForgerSpec (Req m) (Point m) (Reply m) (C m))
+        (M m × (T m × Z m))),
       WithinForkingQueries n Qro A →
-      (Forking.fork (first n) (forkingAlgorithm fallback (Qro + 1)
+      (Forking.fork (first n) (forkingAlgorithm (fallback n) (Qro + 1)
         fun s => program (σ n) (κ n s) (A n s) (samples n s))).map Option.isSome true ≤ 0) :
     Game.IndistinguishableWithin
       (fun A n => forkingProgramGame (first n) (σ n) (κ n) (A n) (samples n))
       (fun _ _ => PMF.pure false)
       WithinForkingQueries
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0)) := by
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n Qro A hwithin
   simpa using succProbability_forkingProgramGame_le (first n) (σ n) (κ n) (hκ n)
@@ -306,18 +311,20 @@ theorem forkingProgramGame_false_within {Coins Req Reply M T C Z Point Log S : T
 
 /-- Asymptotic `Negligible` recovery from `forkingProgramGame_false_within` along any
 polynomially bounded hash-query schedule whenever `(|C n| : ℝ≥0)⁻¹` is negligible. -/
-theorem forkingProgramGame_of_within {Coins Req Reply M T C Z Point Log S : Type}
-    [DecidableEq Point] [Fintype C] [Nonempty C]
-    {first : ℕ → PMF Coins} {σ : ℕ → Signer Req Reply Point C Log S}
-    {κ : ℕ → Coins → Check M T C Z Point Log}
-    {samples : ℕ → Coins → List S}
+theorem forkingProgramGame_of_within {Coins Req Reply M T C Z Point Log S : ℕ → Type}
+    [∀ n, DecidableEq (Point n)] [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    {first : ∀ n, PMF (Coins n)}
+    {σ : ∀ n, Signer (Req n) (Reply n) (Point n) (C n) (Log n) (S n)}
+    {κ : ∀ n, Coins n → Check (M n) (T n) (C n) (Z n) (Point n) (Log n)}
+    {samples : ∀ n, Coins n → List (S n)}
     (hwithin : Game.IndistinguishableWithin
       (fun A n => forkingProgramGame (first n) (σ n) (κ n) (A n) (samples n))
       (fun _ _ => PMF.pure false)
       WithinForkingQueries
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0)))
-    (hC : Negligible fun _ : ℕ => ((Fintype.card C : ℝ≥0)⁻¹))
-    {A : ℕ → Coins → OracleComp (ForgerSpec Req Point Reply C) (M × (T × Z))}
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)))
+    (hC : Negligible fun n => ((Fintype.card (C n) : ℝ≥0)⁻¹))
+    {A : ∀ n, Coins n → OracleComp (ForgerSpec (Req n) (Point n) (Reply n) (C n))
+      (M n × (T n × Z n))}
     {Qro : ℕ → ℕ} (hQ : PolynomiallyBounded Qro)
     (hA : ∀ n, WithinForkingQueries n (Qro n) A) :
     Negligible fun n =>

@@ -126,18 +126,18 @@ theorem polynomiallyBounded_fiatShamirTimeOverhead {T Qp Qro : ℕ → ℕ}
   exact ((hT.add (hQp.mul (.const t_prove))).add (hQro.mul (.const t_hash))).add (.const c₀)
 
 /-- Concrete `(Qp, Qro)` query-budget predicate for adaptive multi-theorem NIZK distinguishers. -/
-def WithinNIZKCalls (X Y T C Z : Type) (n : ℕ) (r : ℕ × ℕ)
-    (D : ℕ → OracleComp (NIZKDistinguisherSpec X Y T C Z) Bool) : Prop :=
+def WithinNIZKCalls (X Y T C Z : ℕ → Type) (n : ℕ) (r : ℕ × ℕ)
+    (D : ∀ m, OracleComp (NIZKDistinguisherSpec (X m) (Y m) (T m) (C m) (Z m)) Bool) : Prop :=
   NIZKCallBounded (D n) r.1 r.2
 
 /-- Concrete `Qro` query-budget predicate for plain NIZK cheating provers on statement `y n`. -/
-def WithinNIZKPlainQueries (Y T C Z : Type) (y : ℕ → Y) (n Qro : ℕ)
-    (A : ℕ → NIZKProver Y T C Z) : Prop :=
+def WithinNIZKPlainQueries (Y T C Z : ℕ → Type) (y : ∀ n, Y n) (n Qro : ℕ)
+    (A : ∀ m, NIZKProver (Y m) (T m) (C m) (Z m)) : Prop :=
   ∀ s, IsQueryBounded ((A n).prove (y n) s) Qro
 
 /-- Concrete `(Qp, Qro)` query-budget predicate for adaptive NIZK cheating provers. -/
-def WithinNIZKSimProverCalls (X Y T C Z : Type) (n : ℕ) (r : ℕ × ℕ)
-    (A : ℕ → NIZKSimProver X Y T C Z) : Prop :=
+def WithinNIZKSimProverCalls (X Y T C Z : ℕ → Type) (n : ℕ) (r : ℕ × ℕ)
+    (A : ∀ m, NIZKSimProver (X m) (Y m) (T m) (C m) (Z m)) : Prop :=
   (A n).CallBounded r.1 r.2
 
 end ResourceBudgets
@@ -257,10 +257,13 @@ theorem advantage_fiatShamirNIZKRealGame_simGame_closeTo_le {X Y T C Z : Type}
 
 /-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge bound for
 `fiatShamirNIZKRealGame` vs `fiatShamirNIZKSimGame`. -/
-theorem fiatShamirNIZK_zk_within {X Y T C Z : Type} [DecidableEq Y] [DecidableEq T]
-    [Fintype C] [Nonempty C]
-    (P : ℕ → SigmaProtocol X Y T C Z) (R : ℕ → X → Y → Prop)
-    (simulate : ℕ → Y → C → PMF (T × Z)) (valid : ℕ → X → Y → Bool) (δ : ℕ → ℝ≥0)
+theorem fiatShamirNIZK_zk_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R : ∀ n, X n → Y n → Prop)
+    (simulate : ∀ n, Y n → C n → PMF (T n × Z n))
+    (valid : ∀ n, X n → Y n → Bool) (δ : ℕ → ℝ≥0)
     (hvalid : ∀ n x y, valid n x y = true → R n x y)
     (hHVZK : ∀ n, (P n).SpecialHVZK (R n) (simulate n))
     (hUnpred : ∀ n, (P n).UnpredictableCommitments (R n) (δ n)) :
@@ -275,11 +278,13 @@ theorem fiatShamirNIZK_zk_within {X Y T C Z : Type} [DecidableEq Y] [DecidableEq
 
 /-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge bound against an
 approximate simulator family `simulate'`. -/
-theorem fiatShamirNIZK_zk_closeTo_within {X Y T C Z : Type} [DecidableEq Y] [DecidableEq T]
-    [Fintype C] [Nonempty C]
-    (P : ℕ → SigmaProtocol X Y T C Z) (R : ℕ → X → Y → Prop)
-    (simulate simulate' : ℕ → Y → C → PMF (T × Z)) (valid : ℕ → X → Y → Bool)
-    (δ δsim : ℕ → ℝ≥0)
+theorem fiatShamirNIZK_zk_closeTo_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R : ∀ n, X n → Y n → Prop)
+    (simulate simulate' : ∀ n, Y n → C n → PMF (T n × Z n))
+    (valid : ∀ n, X n → Y n → Bool) (δ δsim : ℕ → ℝ≥0)
     (hvalid : ∀ n x y, valid n x y = true → R n x y)
     (hHVZK : ∀ n, (P n).SpecialHVZK (R n) (simulate n))
     (hUnpred : ∀ n, (P n).UnpredictableCommitments (R n) (δ n))
@@ -296,38 +301,44 @@ theorem fiatShamirNIZK_zk_closeTo_within {X Y T C Z : Type} [DecidableEq Y] [Dec
     (hclose n) hD
 
 /-- `k`-fold parallel-repetition concrete Fiat–Shamir NIZK zero-knowledge bound with exponentially
-tightened error `nizkZKError Qp Qro (δ ^ k)`. -/
-theorem fiatShamirNIZK_zk_parallelRepetition_within {X Y T C Z : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
-    (P : ℕ → SigmaProtocol X Y T C Z) (R : ℕ → X → Y → Prop)
-    (simulate : ℕ → Y → C → PMF (T × Z)) (valid : ℕ → X → Y → Bool) (δ : ℕ → ℝ≥0)
-    (k : ℕ)
+tightened error `nizkZKError Qp Qro (δ n ^ k n)`. -/
+theorem fiatShamirNIZK_zk_parallelRepetition_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R : ∀ n, X n → Y n → Prop)
+    (simulate : ∀ n, Y n → C n → PMF (T n × Z n))
+    (valid : ∀ n, X n → Y n → Bool) (δ : ℕ → ℝ≥0) (k : ℕ → ℕ)
     (hvalid : ∀ n x y, valid n x y = true → R n x y)
     (hHVZK : ∀ n, (P n).SpecialHVZK (R n) (simulate n))
     (hUnpred : ∀ n, (P n).UnpredictableCommitments (R n) (δ n)) :
     Game.IndistinguishableWithin
-      (fun D n => fiatShamirNIZKRealGame ((P n).parallelRepetition k) (valid n) (D n))
-      (fun D n => fiatShamirNIZKSimGame (parallelSimulate (simulate n) k) (valid n) (D n))
-      (WithinNIZKCalls X Y (Fin k → T) (Fin k → C) (Fin k → Z))
-      (fun n r => nizkZKError r.1 r.2 (δ n ^ k)) :=
-  fiatShamirNIZK_zk_within (fun n => (P n).parallelRepetition k) R
-    (fun n => parallelSimulate (simulate n) k) valid (fun n => δ n ^ k) hvalid
+      (fun D n => fiatShamirNIZKRealGame ((P n).parallelRepetition (k n)) (valid n) (D n))
+      (fun D n => fiatShamirNIZKSimGame (parallelSimulate (simulate n) (k n)) (valid n) (D n))
+      (WithinNIZKCalls X Y (fun n => Fin (k n) → T n) (fun n => Fin (k n) → C n)
+        (fun n => Fin (k n) → Z n))
+      (fun n r => nizkZKError r.1 r.2 (δ n ^ k n)) :=
+  fiatShamirNIZK_zk_within (fun n => (P n).parallelRepetition (k n)) R
+    (fun n => parallelSimulate (simulate n) (k n)) valid (fun n => δ n ^ k n) hvalid
     (fun n => parallelRepetition_specialHVZK (hHVZK n))
-    (fun n => (hUnpred n).parallelRepetition k)
+    (fun n => (hUnpred n).parallelRepetition (k n))
 
 /-- Asymptotic `Negligible` Fiat–Shamir NIZK zero-knowledge recovery along every polynomially
 bounded `(Qp, Qro)` query schedule whenever `δ` is negligible. -/
-theorem fiatShamirNIZK_zk_of_within {X Y T C Z : Type} [DecidableEq Y] [DecidableEq T]
-    [Fintype C] [Nonempty C]
-    {P : ℕ → SigmaProtocol X Y T C Z} {simulate : ℕ → Y → C → PMF (T × Z)}
-    {valid : ℕ → X → Y → Bool} {δ : ℕ → ℝ≥0}
+theorem fiatShamirNIZK_zk_of_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    {P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n)}
+    {simulate : ∀ n, Y n → C n → PMF (T n × Z n)}
+    {valid : ∀ n, X n → Y n → Bool} {δ : ℕ → ℝ≥0}
     (hwithin : Game.IndistinguishableWithin
       (fun D n => fiatShamirNIZKRealGame (P n) (valid n) (D n))
       (fun D n => fiatShamirNIZKSimGame (simulate n) (valid n) (D n))
       (WithinNIZKCalls X Y T C Z)
       (fun n r => nizkZKError r.1 r.2 (δ n)))
     (hδ : Negligible δ)
-    {D : ℕ → OracleComp (NIZKDistinguisherSpec X Y T C Z) Bool} {Qp Qro : ℕ → ℕ}
+    {D : ∀ n, OracleComp (NIZKDistinguisherSpec (X n) (Y n) (T n) (C n) (Z n)) Bool}
+    {Qp Qro : ℕ → ℕ}
     (hQp : PolynomiallyBounded Qp) (hQro : PolynomiallyBounded Qro)
     (hD : ∀ n, NIZKCallBounded (D n) (Qp n) (Qro n)) :
     Negligible fun n =>
@@ -361,17 +372,19 @@ theorem nizkAdaptiveSoundnessError_le_target {Qp Qro cardC : ℕ} {δ target : �
 
 /-- Concrete `Qro` `Game.IndistinguishableWithin` soundness bound on false statements in the plain
 random-oracle model (`fiatShamirNIZKPokGame`). -/
-theorem fiatShamirNIZK_pokSoundness_within {X Y T C Z W : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
-    (P : ℕ → SigmaProtocol X Y T C Z) (R : ℕ → W → Y → Prop)
-    (extract : ℕ → Y → T → C → Z → C → Z → W)
+theorem fiatShamirNIZK_pokSoundness_within {X Y T C Z W : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R : ∀ n, W n → Y n → Prop)
+    (extract : ∀ n, Y n → T n → C n → Z n → C n → Z n → W n)
     (hsound : ∀ n, (P n).SpecialSoundness (R n) (extract n))
-    (y : ℕ → Y) (hfalse : ∀ n w, ¬ R n w (y n)) :
+    (y : ∀ n, Y n) (hfalse : ∀ n w, ¬ R n w (y n)) :
     Game.IndistinguishableWithin
       (fun A n => fiatShamirNIZKPokGame (P n) (A n) (y n))
       (fun _ _ => PMF.pure false)
       (WithinNIZKPlainQueries Y T C Z y)
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0)) := by
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n Qro A hQro
   rw [← NNReal.coe_le_coe]
@@ -379,49 +392,53 @@ theorem fiatShamirNIZK_pokSoundness_within {X Y T C Z W : Type}
   exact succProbability_fiatShamirNIZKPokGame_le_of_false (hsound n) (hfalse n) (A n) hQro
 
 /-- Concrete `Qro` `Game.IndistinguishableWithin` false-statement soundness bound for `k`-fold
-`parallelRepetition`, shrinking the soundness error to `(Qro + 1) / |C| ^ k`. -/
-theorem fiatShamirNIZK_pokSoundness_parallelRepetition_within {X Y T C Z W : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C] [Inhabited W]
-    (P : ℕ → SigmaProtocol X Y T C Z) (R : ℕ → W → Y → Prop)
-    (extract : ℕ → Y → T → C → Z → C → Z → W) (k : ℕ)
+`parallelRepetition`, shrinking the soundness error to `(Qro + 1) / |C n| ^ k n`. -/
+theorem fiatShamirNIZK_pokSoundness_parallelRepetition_within {X Y T C Z W : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)] [∀ n, Inhabited (W n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R : ∀ n, W n → Y n → Prop)
+    (extract : ∀ n, Y n → T n → C n → Z n → C n → Z n → W n) (k : ℕ → ℕ)
     (hsound : ∀ n, (P n).SpecialSoundness (R n) (extract n))
-    (y : ℕ → Y) (hfalse : ∀ n w, ¬ R n w (y n)) :
+    (y : ∀ n, Y n) (hfalse : ∀ n w, ¬ R n w (y n)) :
     Game.IndistinguishableWithin
-      (fun A n => fiatShamirNIZKPokGame ((P n).parallelRepetition k) (A n) (y n))
+      (fun A n => fiatShamirNIZKPokGame ((P n).parallelRepetition (k n)) (A n) (y n))
       (fun _ _ => PMF.pure false)
-      (WithinNIZKPlainQueries Y (Fin k → T) (Fin k → C) (Fin k → Z) y)
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / ((Fintype.card C ^ k : ℕ) : ℝ≥0)) := by
+      (WithinNIZKPlainQueries Y (fun n => Fin (k n) → T n) (fun n => Fin (k n) → C n)
+        (fun n => Fin (k n) → Z n) y)
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / ((Fintype.card (C n) ^ k n : ℕ) : ℝ≥0)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n Qro A hQro
   classical
   rw [← NNReal.coe_le_coe]
   have h := succProbability_fiatShamirNIZKPokGame_le_of_false
-    (parallelRepetition_specialSoundness (k := k) (hsound n)) (hfalse n) (A n) hQro
+    (parallelRepetition_specialSoundness (k := k n) (hsound n)) (hfalse n) (A n) hQro
   rw [Fintype.card_fun, Fintype.card_fin] at h
   push_cast at h ⊢
   exact h
 
 /-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` adaptive soundness bound on `admissible`
 false statements after `Qp` adaptive prove queries and `Qro` direct hash queries. -/
-theorem fiatShamirNIZK_adaptiveSoundness_within {X Y T C Z W : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
-    (P : ℕ → SigmaProtocol X Y T C Z)
-    (R_honest : ℕ → X → Y → Prop) (R : ℕ → W → Y → Prop)
-    (simulate : ℕ → Y → C → PMF (T × Z))
-    (extract : ℕ → Y → T → C → Z → C → Z → W)
-    (valid : ℕ → X → Y → Bool) (δ : ℕ → ℝ≥0)
+theorem fiatShamirNIZK_adaptiveSoundness_within {X Y T C Z W : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    (P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n))
+    (R_honest : ∀ n, X n → Y n → Prop) (R : ∀ n, W n → Y n → Prop)
+    (simulate : ∀ n, Y n → C n → PMF (T n × Z n))
+    (extract : ∀ n, Y n → T n → C n → Z n → C n → Z n → W n)
+    (valid : ∀ n, X n → Y n → Bool) (δ : ℕ → ℝ≥0)
     (hvalid : ∀ n x y, valid n x y = true → R_honest n x y)
     (hsound : ∀ n, (P n).SpecialSoundness (R n) (extract n))
     (hHVZK : ∀ n, (P n).SpecialHVZK (R_honest n) (simulate n))
     (hUnpred : ∀ n, (P n).UnpredictableCommitments (R_honest n) (δ n))
-    (src : ∀ n, SimCoinSource Y T C Z (simulate n))
-    (admissible : ℕ → Y → Bool)
+    (src : ∀ n, SimCoinSource (Y n) (T n) (C n) (Z n) (simulate n))
+    (admissible : ∀ n, Y n → Bool)
     (hfalse : ∀ n y, admissible n y = true → ∀ w, ¬ R n w y) :
     Game.IndistinguishableWithin
       (fun A n => fiatShamirNIZKRealExtGameOn (admissible n) (P n) (valid n) (A n))
       (fun _ _ => PMF.pure false)
       (WithinNIZKSimProverCalls X Y T C Z)
-      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card C) (δ n)) := by
+      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (δ n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n r A hA
   rw [← NNReal.coe_le_coe]
@@ -460,17 +477,19 @@ theorem fiatShamirNIZK_adaptiveSoundness_le_target {X Y T C Z W : Type}
 
 /-- Asymptotic `Negligible` plain Fiat–Shamir NIZK soundness recovery from
 `fiatShamirNIZK_pokSoundness_within`. -/
-theorem fiatShamirNIZK_pokSoundness_of_within {X Y T C Z : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
-    {P : ℕ → SigmaProtocol X Y T C Z} {y : ℕ → Y}
+theorem fiatShamirNIZK_pokSoundness_of_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    {P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n)} {y : ∀ n, Y n}
     (hwithin : Game.IndistinguishableWithin
       (fun A n => fiatShamirNIZKPokGame (P n) (A n) (y n))
       (fun _ _ => PMF.pure false)
       (WithinNIZKPlainQueries Y T C Z y)
-      (fun _ Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0)))
-    (hC : Negligible fun _ : ℕ => ((Fintype.card C : ℝ≥0)⁻¹))
-    {A : ℕ → NIZKProver Y T C Z} {Qro : ℕ → ℕ}
-    (hQ : PolynomiallyBounded Qro) (hA : ∀ n, WithinNIZKPlainQueries Y T C Z y n (Qro n) A) :
+      (fun n Qro => ((Qro + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0)))
+    (hC : Negligible fun n => ((Fintype.card (C n) : ℝ≥0)⁻¹))
+    {A : ∀ n, NIZKProver (Y n) (T n) (C n) (Z n)} {Qro : ℕ → ℕ}
+    (hQ : PolynomiallyBounded Qro)
+    (hA : ∀ n, WithinNIZKPlainQueries Y T C Z y n (Qro n) A) :
     Negligible fun n => Game.succProbability (fiatShamirNIZKPokGame (P n) (A n) (y n)) := by
   have hind := hwithin.indistinguishable PolynomiallyBounded (fun _ h => h)
     (fun Q hQ' => by
@@ -479,17 +498,18 @@ theorem fiatShamirNIZK_pokSoundness_of_within {X Y T C Z : Type}
 
 /-- Asymptotic `Negligible` adaptive Fiat–Shamir NIZK soundness recovery from
 `fiatShamirNIZK_adaptiveSoundness_within`. -/
-theorem fiatShamirNIZK_adaptiveSoundness_of_within {X Y T C Z : Type}
-    [DecidableEq Y] [DecidableEq T] [Fintype C] [Nonempty C]
-    {P : ℕ → SigmaProtocol X Y T C Z} {valid : ℕ → X → Y → Bool}
-    {admissible : ℕ → Y → Bool} {δ : ℕ → ℝ≥0}
+theorem fiatShamirNIZK_adaptiveSoundness_of_within {X Y T C Z : ℕ → Type}
+    [∀ n, DecidableEq (Y n)] [∀ n, DecidableEq (T n)] [∀ n, Fintype (C n)]
+    [∀ n, Nonempty (C n)]
+    {P : ∀ n, SigmaProtocol (X n) (Y n) (T n) (C n) (Z n)}
+    {valid : ∀ n, X n → Y n → Bool} {admissible : ∀ n, Y n → Bool} {δ : ℕ → ℝ≥0}
     (hwithin : Game.IndistinguishableWithin
       (fun A n => fiatShamirNIZKRealExtGameOn (admissible n) (P n) (valid n) (A n))
       (fun _ _ => PMF.pure false)
       (WithinNIZKSimProverCalls X Y T C Z)
-      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card C) (δ n)))
-    (hδ : Negligible δ) (hC : Negligible fun _ : ℕ => ((Fintype.card C : ℝ≥0)⁻¹))
-    {A : ℕ → NIZKSimProver X Y T C Z} {Qp Qro : ℕ → ℕ}
+      (fun n r => nizkAdaptiveSoundnessError r.1 r.2 (Fintype.card (C n)) (δ n)))
+    (hδ : Negligible δ) (hC : Negligible fun n => ((Fintype.card (C n) : ℝ≥0)⁻¹))
+    {A : ∀ n, NIZKSimProver (X n) (Y n) (T n) (C n) (Z n)} {Qp Qro : ℕ → ℕ}
     (hQp : PolynomiallyBounded Qp) (hQro : PolynomiallyBounded Qro)
     (hA : ∀ n, WithinNIZKSimProverCalls X Y T C Z n (Qp n, Qro n) A) :
     Negligible fun n =>
@@ -501,7 +521,8 @@ theorem fiatShamirNIZK_adaptiveSoundness_of_within {X Y T C Z : Type}
     (fun r ⟨h1, h2⟩ => by
       have hzk : Negligible fun n => nizkZKError (r n).1 (r n).2 (δ n) := by
         simpa only [nizkZKError, mul_comm] using hδ.polynomiallyBounded_mul (h1.mul (h1.add h2))
-      have hch : Negligible fun n => (((r n).2 + 1 : ℕ) : ℝ≥0) / (Fintype.card C : ℝ≥0) := by
+      have hch : Negligible fun n =>
+          (((r n).2 + 1 : ℕ) : ℝ≥0) / (Fintype.card (C n) : ℝ≥0) := by
         simpa only [div_eq_mul_inv, mul_comm] using hC.polynomiallyBounded_mul (h2.add (.const 1))
       exact hzk.add hch)
   simpa using hind A ⟨fun n => (Qp n, Qro n), ⟨hQp, hQro⟩, fun n => hA n⟩

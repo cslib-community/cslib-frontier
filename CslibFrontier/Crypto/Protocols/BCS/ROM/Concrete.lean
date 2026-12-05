@@ -198,29 +198,32 @@ structure BCSProverBudget where
 cheating provers: `P n` makes at most `b.fsQueries` Fiat–Shamir calls, `b.mtQueries` Merkle calls,
 and `bcsVerifyROM` makes at most `b.verQueries` Merkle calls on every `(x, prf) ∈ (P n).support`.
 -/
-def WithinBCSProverQueries {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+def WithinBCSProverQueries {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (encSym : ∀ n, Sym n → List Bool)
     (n : ℕ) (b : BCSProverBudget)
-    (P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
+    (P : ∀ m, OracleComp (BCSROMSpec (Stmt m) (Chal m)) (Stmt m × BCSProof r (Sym m))) : Prop :=
   IsCostBounded bcsFSCost (P n) b.fsQueries ∧
     IsCostBounded bcsMTCost (P n) b.mtQueries ∧
     ∀ x prf, (x, prf) ∈ (P n).support →
-      IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) b.verQueries
+      IsCostBounded bcsMTCost (bcsVerifyROM (iop n) (encSym n) x prf) b.verQueries
 
 /-- Concrete combined `(t_FS, Q_MT)` query budget for BCS cheating provers. -/
-def WithinBCSCombinedQueries {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+def WithinBCSCombinedQueries {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (encSym : ∀ n, Sym n → List Bool)
     (n : ℕ) (q : ℕ × ℕ)
-    (P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
+    (P : ∀ m, OracleComp (BCSROMSpec (Stmt m) (Chal m)) (Stmt m × BCSProof r (Sym m))) : Prop :=
   IsCostBounded bcsFSCost (P n) q.1 ∧
-    IsCostBounded bcsMTCost (bcsExecROM iop encSym (P n)) q.2
+    IsCostBounded bcsMTCost (bcsExecROM (iop n) (encSym n) (P n)) q.2
 
-theorem WithinBCSProverQueries.toCombined {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {encSym : Sym → List Bool}
-    {b : BCSProverBudget} {P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)}
+theorem WithinBCSProverQueries.toCombined {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    {iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n)}
+    {encSym : ∀ n, Sym n → List Bool} {b : BCSProverBudget}
+    {P : ∀ m, OracleComp (BCSROMSpec (Stmt m) (Chal m)) (Stmt m × BCSProof r (Sym m))}
     {n : ℕ} (h : WithinBCSProverQueries iop encSym n b P) :
     WithinBCSCombinedQueries iop encSym n (b.fsQueries, b.mtQueries + b.verQueries) P :=
-  ⟨h.1, isCostBounded_bcsMTCost_bcsExecROM iop encSym h.2.1 h.2.2⟩
+  ⟨h.1, isCostBounded_bcsMTCost_bcsExecROM (iop n) (encSym n) h.2.1 h.2.2⟩
 
 end ResourceBudgets
 
@@ -228,80 +231,94 @@ section ConcreteSoundness
 
 /-- Concrete `(t_FS, t_MT, q_V)` `Game.IndistinguishableWithin` adaptive ROM soundness bound for
 `bcsSoundnessGame`. -/
-theorem bcsROMSoundness_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (lang : Set Stmt)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (hrbr : IOPRoundByRoundSoundness iop lang doomed goodStep)
+theorem bcsROMSoundness_within {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (lang : ∀ n, Set (Stmt n))
+    (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
+    (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
+      OracleTable (d n) (Sym n) → Chal n → Prop)
+    (hrbr : ∀ n, IOPRoundByRoundSoundness (iop n) (lang n) (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
-    (hescape : ∀ n, ∀ x ∉ lang, ∀ pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ (ε_rbr n : ℝ≥0∞))
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ → ℕ) :
+    (hescape : ∀ n, ∀ x ∉ lang n, ∀ pref π, doomed n x pref →
+      (PMF.uniformOfFintype (Chal n)).toOuterMeasure {c | ¬ goodStep n x pref π c} ≤
+        (ε_rbr n : ℝ≥0∞))
+    (encSym : ∀ n, Sym n → List Bool) (decSym : ∀ n, List Bool → Sym n)
+    (hdec : ∀ n, Function.LeftInverse (decSym n) (encSym n))
+    (defaultSym : ∀ n, Sym n) (σ : ℕ → ℕ) :
     Game.IndistinguishableWithin
-      (fun P n => bcsSoundnessGame iop encSym lang (P n) (σ n))
+      (fun P n => bcsSoundnessGame (iop n) (encSym n) (lang n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
       (WithinBCSProverQueries iop encSym)
       (fun n b =>
-        bcsROMError r (σ n) (Fintype.card Chal) b.fsQueries (b.mtQueries + b.verQueries)
+        bcsROMError r (σ n) (Fintype.card (Chal n)) b.fsQueries (b.mtQueries + b.verQueries)
           (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n b P hP
   rw [← ENNReal.coe_le_coe, Game.succProbability,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMSoundness_bound_of_prover_verifier hrbr (hescape n) hdec defaultSym (σ n)
-    hP.2.1 hP.1 hP.2.2
+  exact bcsROMSoundness_bound_of_prover_verifier (hrbr n) (hescape n) (hdec n) (defaultSym n)
+    (σ n) hP.2.1 hP.1 hP.2.2
 
 /-- Combined `(t_FS, Q_MT)` `Game.IndistinguishableWithin` adaptive ROM soundness bound for
 `bcsSoundnessGame`. -/
-theorem bcsROMSoundness_combined_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (lang : Set Stmt)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (hrbr : IOPRoundByRoundSoundness iop lang doomed goodStep)
+theorem bcsROMSoundness_combined_within {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (lang : ∀ n, Set (Stmt n))
+    (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
+    (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
+      OracleTable (d n) (Sym n) → Chal n → Prop)
+    (hrbr : ∀ n, IOPRoundByRoundSoundness (iop n) (lang n) (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
-    (hescape : ∀ n, ∀ x ∉ lang, ∀ pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ (ε_rbr n : ℝ≥0∞))
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ → ℕ) :
+    (hescape : ∀ n, ∀ x ∉ lang n, ∀ pref π, doomed n x pref →
+      (PMF.uniformOfFintype (Chal n)).toOuterMeasure {c | ¬ goodStep n x pref π c} ≤
+        (ε_rbr n : ℝ≥0∞))
+    (encSym : ∀ n, Sym n → List Bool) (decSym : ∀ n, List Bool → Sym n)
+    (hdec : ∀ n, Function.LeftInverse (decSym n) (encSym n))
+    (defaultSym : ∀ n, Sym n) (σ : ℕ → ℕ) :
     Game.IndistinguishableWithin
-      (fun P n => bcsSoundnessGame iop encSym lang (P n) (σ n))
+      (fun P n => bcsSoundnessGame (iop n) (encSym n) (lang n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
-      (fun n (q : ℕ × ℕ) (P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) =>
+      (fun n (q : ℕ × ℕ)
+          (P : ∀ m, OracleComp (BCSROMSpec (Stmt m) (Chal m)) (Stmt m × BCSProof r (Sym m))) =>
         IsCostBounded bcsFSCost (P n) q.1 ∧
-        IsCostBounded bcsMTCost (bcsSoundnessProg iop encSym lang (P n)) q.2)
-      (fun n q => bcsROMError r (σ n) (Fintype.card Chal) q.1 q.2 (ε_rbr n)) := by
+        IsCostBounded bcsMTCost (bcsSoundnessProg (iop n) (encSym n) (lang n) (P n)) q.2)
+      (fun n q => bcsROMError r (σ n) (Fintype.card (Chal n)) q.1 q.2 (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n q P hP
   rw [← ENNReal.coe_le_coe, Game.succProbability,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMSoundness_bound hrbr (hescape n) hdec defaultSym (σ n) hP.1 hP.2
+  exact bcsROMSoundness_bound (hrbr n) (hescape n) (hdec n) (defaultSym n) (σ n) hP.1 hP.2
 
 /-- Asymptotic `Negligible` BCS ROM soundness recovery along any polynomially bounded
 prover/verifier query schedules. -/
-theorem bcsROMSoundness_of_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {encSym : Sym → List Bool} {lang : Set Stmt}
+theorem bcsROMSoundness_of_within {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    {iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n)}
+    {encSym : ∀ n, Sym n → List Bool} {lang : ∀ n, Set (Stmt n)}
     {σ : ℕ → ℕ} {ε_rbr : ℕ → ℝ≥0}
     (hwithin : Game.IndistinguishableWithin
-      (fun P n => bcsSoundnessGame iop encSym lang (P n) (σ n))
+      (fun P n => bcsSoundnessGame (iop n) (encSym n) (lang n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
       (WithinBCSProverQueries iop encSym)
       (fun n b =>
-        bcsROMError r (σ n) (Fintype.card Chal) b.fsQueries (b.mtQueries + b.verQueries)
+        bcsROMError r (σ n) (Fintype.card (Chal n)) b.fsQueries (b.mtQueries + b.verQueries)
           (ε_rbr n)))
-    (hε : Negligible ε_rbr) (hC : Negligible fun _ : ℕ => ((Fintype.card Chal : ℝ≥0)⁻¹))
+    (hε : Negligible ε_rbr) (hC : Negligible fun n => ((Fintype.card (Chal n) : ℝ≥0)⁻¹))
     (hσ : Negligible fun n => (((2 ^ σ n : ℕ) : ℝ≥0)⁻¹))
-    {P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)}
+    {P : ∀ n, OracleComp (BCSROMSpec (Stmt n) (Chal n)) (Stmt n × BCSProof r (Sym n))}
     {t_FS t_MT q_V : ℕ → ℕ}
     (htFS : PolynomiallyBounded t_FS) (htMT : PolynomiallyBounded t_MT)
     (hqV : PolynomiallyBounded q_V)
     (hP : ∀ n, WithinBCSProverQueries iop encSym n ⟨t_FS n, t_MT n, q_V n⟩ P) :
-    Negligible fun n => Game.succProbability (bcsSoundnessGame iop encSym lang (P n) (σ n)) := by
+    Negligible fun n =>
+      Game.succProbability (bcsSoundnessGame (iop n) (encSym n) (lang n) (P n) (σ n)) := by
   have hind := hwithin.indistinguishable
     (fun b : ℕ → BCSProverBudget => PolynomiallyBounded (fun n => (b n).fsQueries) ∧
       PolynomiallyBounded (fun n => (b n).mtQueries) ∧
@@ -316,84 +333,104 @@ section ConcreteKnowledgeSoundness
 
 /-- Concrete `(t_FS, t_MT, q_V)` `Game.IndistinguishableWithin` straight-line ROM knowledge
 soundness bound for `bcsKnowledgeSoundnessGame`. -/
-theorem bcsROMKnowledgeSoundness_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (rel : Stmt → Wit → Prop)
-    (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+theorem bcsROMKnowledgeSoundness_within {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (rel : ∀ n, Stmt n → Wit n → Prop)
+    (iopExtract : ∀ n, Stmt n → (Fin r → OracleTable (d n) (Sym n)) → Wit n)
+    (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
+    (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
+      OracleTable (d n) (Sym n) → Chal n → Prop)
+    (hks : ∀ n, IOPRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
+      (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
-    (hescape : ∀ n, ∀ x pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ (ε_rbr n : ℝ≥0∞))
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ → ℕ) :
+    (hescape : ∀ n, ∀ x pref π, doomed n x pref →
+      (PMF.uniformOfFintype (Chal n)).toOuterMeasure {c | ¬ goodStep n x pref π c} ≤
+        (ε_rbr n : ℝ≥0∞))
+    (encSym : ∀ n, Sym n → List Bool) (decSym : ∀ n, List Bool → Sym n)
+    (hdec : ∀ n, Function.LeftInverse (decSym n) (encSym n))
+    (defaultSym : ∀ n, Sym n) (σ : ℕ → ℕ) :
     Game.IndistinguishableWithin
-      (fun P n => bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym (P n) (σ n))
+      (fun P n => bcsKnowledgeSoundnessGame (iop n) (rel n) (iopExtract n) (encSym n)
+        (decSym n) (defaultSym n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
       (WithinBCSProverQueries iop encSym)
       (fun n b =>
-        bcsROMError r (σ n) (Fintype.card Chal) b.fsQueries (b.mtQueries + b.verQueries)
+        bcsROMError r (σ n) (Fintype.card (Chal n)) b.fsQueries (b.mtQueries + b.verQueries)
           (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n b P hP
   rw [← ENNReal.coe_le_coe, Game.succProbability,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMKnowledgeSoundness_bound_of_prover_verifier hks (hescape n) hdec defaultSym (σ n)
-    hP.2.1 hP.1 hP.2.2
+  exact bcsROMKnowledgeSoundness_bound_of_prover_verifier (hks n) (hescape n) (hdec n)
+    (defaultSym n) (σ n) hP.2.1 hP.1 hP.2.2
 
 /-- Combined `(t_FS, Q_MT)` `Game.IndistinguishableWithin` straight-line ROM knowledge soundness
 bound for `bcsKnowledgeSoundnessGame`. -/
-theorem bcsROMKnowledgeSoundness_combined_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (rel : Stmt → Wit → Prop)
-    (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+theorem bcsROMKnowledgeSoundness_combined_within {r : ℕ} {d : ℕ → ℕ}
+    {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    (iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n))
+    (rel : ∀ n, Stmt n → Wit n → Prop)
+    (iopExtract : ∀ n, Stmt n → (Fin r → OracleTable (d n) (Sym n)) → Wit n)
+    (doomed : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) → Prop)
+    (goodStep : ∀ n, Stmt n → List (OracleTable (d n) (Sym n) × Chal n) →
+      OracleTable (d n) (Sym n) → Chal n → Prop)
+    (hks : ∀ n, IOPRoundByRoundKnowledgeSoundness (iop n) (rel n) (iopExtract n)
+      (doomed n) (goodStep n))
     (ε_rbr : ℕ → ℝ≥0)
-    (hescape : ∀ n, ∀ x pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ (ε_rbr n : ℝ≥0∞))
-    (encSym : Sym → List Bool) (decSym : List Bool → Sym)
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ : ℕ → ℕ) :
+    (hescape : ∀ n, ∀ x pref π, doomed n x pref →
+      (PMF.uniformOfFintype (Chal n)).toOuterMeasure {c | ¬ goodStep n x pref π c} ≤
+        (ε_rbr n : ℝ≥0∞))
+    (encSym : ∀ n, Sym n → List Bool) (decSym : ∀ n, List Bool → Sym n)
+    (hdec : ∀ n, Function.LeftInverse (decSym n) (encSym n))
+    (defaultSym : ∀ n, Sym n) (σ : ℕ → ℕ) :
     Game.IndistinguishableWithin
-      (fun P n => bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym (P n) (σ n))
+      (fun P n => bcsKnowledgeSoundnessGame (iop n) (rel n) (iopExtract n) (encSym n)
+        (decSym n) (defaultSym n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
       (WithinBCSCombinedQueries iop encSym)
-      (fun n q => bcsROMError r (σ n) (Fintype.card Chal) q.1 q.2 (ε_rbr n)) := by
+      (fun n q => bcsROMError r (σ n) (Fintype.card (Chal n)) q.1 q.2 (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n q P hP
   rw [← ENNReal.coe_le_coe, Game.succProbability,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMKnowledgeSoundness_bound hks (hescape n) hdec defaultSym (σ n) hP.1 hP.2
+  exact bcsROMKnowledgeSoundness_bound (hks n) (hescape n) (hdec n) (defaultSym n) (σ n)
+    hP.1 hP.2
 
 /-- Asymptotic `Negligible` BCS straight-line ROM knowledge-soundness recovery along any
 polynomially bounded prover/verifier query schedules. -/
-theorem bcsROMKnowledgeSoundness_of_within {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
-    {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
-    {encSym : Sym → List Bool} {decSym : List Bool → Sym} {defaultSym : Sym}
-    {σ : ℕ → ℕ} {ε_rbr : ℕ → ℝ≥0}
+theorem bcsROMKnowledgeSoundness_of_within {r : ℕ} {d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → Type}
+    [∀ n, DecidableEq (Stmt n)] [∀ n, DecidableEq (Chal n)] [∀ n, Fintype (Chal n)]
+    [∀ n, Nonempty (Chal n)]
+    {iop : ∀ n, PublicCoinIOP r (d n) (Stmt n) (Wit n) (Sym n) (Chal n)}
+    {rel : ∀ n, Stmt n → Wit n → Prop}
+    {iopExtract : ∀ n, Stmt n → (Fin r → OracleTable (d n) (Sym n)) → Wit n}
+    {encSym : ∀ n, Sym n → List Bool} {decSym : ∀ n, List Bool → Sym n}
+    {defaultSym : ∀ n, Sym n} {σ : ℕ → ℕ} {ε_rbr : ℕ → ℝ≥0}
     (hwithin : Game.IndistinguishableWithin
-      (fun P n => bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym (P n) (σ n))
+      (fun P n => bcsKnowledgeSoundnessGame (iop n) (rel n) (iopExtract n) (encSym n)
+        (decSym n) (defaultSym n) (P n) (σ n))
       (fun _ _ => PMF.pure false)
       (WithinBCSProverQueries iop encSym)
       (fun n b =>
-        bcsROMError r (σ n) (Fintype.card Chal) b.fsQueries (b.mtQueries + b.verQueries)
+        bcsROMError r (σ n) (Fintype.card (Chal n)) b.fsQueries (b.mtQueries + b.verQueries)
           (ε_rbr n)))
-    (hε : Negligible ε_rbr) (hC : Negligible fun _ : ℕ => ((Fintype.card Chal : ℝ≥0)⁻¹))
+    (hε : Negligible ε_rbr) (hC : Negligible fun n => ((Fintype.card (Chal n) : ℝ≥0)⁻¹))
     (hσ : Negligible fun n => (((2 ^ σ n : ℕ) : ℝ≥0)⁻¹))
-    {P : ℕ → OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)}
+    {P : ∀ n, OracleComp (BCSROMSpec (Stmt n) (Chal n)) (Stmt n × BCSProof r (Sym n))}
     {t_FS t_MT q_V : ℕ → ℕ}
     (htFS : PolynomiallyBounded t_FS) (htMT : PolynomiallyBounded t_MT)
     (hqV : PolynomiallyBounded q_V)
     (hP : ∀ n, WithinBCSProverQueries iop encSym n ⟨t_FS n, t_MT n, q_V n⟩ P) :
     Negligible fun n =>
       Game.succProbability
-        (bcsKnowledgeSoundnessGame iop rel iopExtract encSym decSym defaultSym (P n) (σ n)) := by
+        (bcsKnowledgeSoundnessGame (iop n) (rel n) (iopExtract n) (encSym n) (decSym n)
+          (defaultSym n) (P n) (σ n)) := by
   have hind := hwithin.indistinguishable
     (fun b : ℕ → BCSProverBudget => PolynomiallyBounded (fun n => (b n).fsQueries) ∧
       PolynomiallyBounded (fun n => (b n).mtQueries) ∧
