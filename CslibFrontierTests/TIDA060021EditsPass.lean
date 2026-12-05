@@ -20,7 +20,8 @@ realization, and meets a stop-band reading at J3 on all of `[4.53 MHz, ∞)`:
   `f₀ = 28462896 / (2π) Hz`.
 
 These passes are certified, but they are not evidence that the parts are redundant for the board:
-the stop-band rows say nothing about the pass band. The DC gain of each edited board is certified
+the stop-band rows say nothing about the pass band, and no pass-band row is checked for the edited
+boards. The DC gain of each edited board is certified
 with it (`_Gain_zero`). Opening `R1` or `R2` removes the DC feedback of a stage, and the DC gain
 to J3 rises from `44.56` to about `8.7 · 10⁶` and `2.5 · 10⁶`. Opening `R3` or `R6`
 disconnects the signal path and opening `R9` disconnects J3, so the gain is below `1.0002 · 10⁻⁶` at
@@ -2845,9 +2846,10 @@ theorem shortR9_witness_check :
       (500 / 999 : ℚ) ^ 2 < shortR9LTI.sqGainAt 0 0 28462896 := by
   decide +kernel
 
-/-- **Shorting `R9` fails the reading at J3 against unity**: at the exact frequency
+/-- **Shorting `R9` fails the `500 / 999` level at J3**: at the exact frequency
 `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain to J3 is more than `500 / 999`
-(about `0.955`). A violation witness (#8991, `RatLTI.pointOk`). -/
+(about `0.955`). A violation witness (#8991, `RatLTI.pointOk`). The reading against unity passes
+(`shortR9_stopband`). -/
 theorem shortR9_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ (500 / 999 : ℝ) < shortR9Gain (28462896 / (2 * π)) := by
   refine ⟨le_stop_witness, ?_⟩
@@ -2882,9 +2884,10 @@ theorem shortR9_stopband {f : ℝ} (h : 4530000 ≤ f) : shortR9Gain f ≤ 47767
 
 /-- **The stop-band readings alone do not need `R1`, `R2`, `R3`, `R6` or `R9`** (`50 Ω`
 generator): opening any of them gives a stable board whose gain to J3 stays below `500 / 999`
-on `[4.53 MHz, ∞)`. Each of these boards fails the pass band: the DC gain becomes about
-`8.7 · 10⁶` (`R1`), `2.5 · 10⁶` (`R2`) or `0` (`R3`, `R6`, `R9`), against `44.56` nominal
-(`board_dcGain`). -/
+on `[4.53 MHz, ∞)`. The certified DC gains of these boards, about `8.7 · 10⁶` (`R1`),
+`2.5 · 10⁶` (`R2`) and `0` (`R3`, `R6`, `R9`), are far from the nominal `44.56`
+(`board_dcGain`), but no pass-band row is checked for them, so the pass band is not certified
+either way. -/
 theorem stopband_only_redundant {f : ℝ} (h : 4530000 ≤ f) :
     openR1Gain f ≤ 500 / 999 ∧ openR2Gain f ≤ 500 / 999 ∧ openR3Gain f ≤ 500 / 999 ∧
       openR6Gain f ≤ 500 / 999 ∧ openR9Gain f ≤ 500 / 999 := by

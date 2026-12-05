@@ -12,7 +12,7 @@ public import CslibFrontier.Languages.Electrical.DCCertificate
 import Mathlib.Data.List.TakeWhile
 
 /-!
-# Edits of netlist text
+# Edits of netlist text, and rejection of ill-posed netlist text
 
 A small language of edits on the netlists read by `Cslib.Electrical.Text.parse`: open a branch,
 short a branch, replace an element line or a value, and bypass a named stage. An edit acts on the
@@ -213,18 +213,13 @@ lines. -/
 def cardsOk (cs : List Card) : Bool :=
   cs.all Card.isPrintable && (cs.dropWhile (!isProbeCard ·)).all isProbeCard
 
-/-- The printed text of printable cards reads as the resolution of their names. -/
-theorem parse_printCards_of_all {cs : List Card} (h : cs.all Card.isPrintable = true) :
-    parse (String.ofList (printCards cs)) = resolve cs :=
-  parse_printCards fun c hc => Card.printable_of_isPrintable (List.all_eq_true.1 h c hc)
-
 /-! ### The reader is faithful on printed cards -/
 
 section Faithful
 
 /-- The name of the node numbered by `nodeIndex` is the node itself, for the ground and the
 nodes of the table. -/
-theorem nodeName_nodeIndex {names : List (List Char)} {w : List Char}
+private theorem nodeName_nodeIndex {names : List (List Char)} {w : List Char}
     (hw : w = ['0'] ∨ w ∈ names) : nodeName names (nodeIndex names w) = w := by
   by_cases h0 : w = ['0']
   · simp [nodeIndex, nodeName, h0]
@@ -233,7 +228,7 @@ theorem nodeName_nodeIndex {names : List (List Char)} {w : List Char}
       List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hm), List.getElem_idxOf]
 
 /-- The element line of the branch read from an element line is that line. -/
-theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name : List Char}
+private theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name : List Char}
     {nodes : List (List Char)} {v : ℚ} {ac : Bool}
     (hp : (Card.element name nodes v ac).isPrintable = true)
     (hn : ∀ w ∈ nodes, w = ['0'] ∨ w ∈ names) :
@@ -262,7 +257,7 @@ theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name : List Ch
     simp_all [branchNodes, elemValue, elemInput, nodeName_nodeIndex]
 
 /-- `branchesOf` ignores probe lines. -/
-theorem branchesOf_append_probes {names : List (List Char)} :
+private theorem branchesOf_append_probes {names : List (List Char)} :
     ∀ (es ps : List Card) (k : ℕ), (∀ c ∈ ps, isProbeCard c = true) →
       branchesOf names k (es ++ ps) = branchesOf names k es
   | [], [], _, _ => rfl
@@ -283,7 +278,7 @@ theorem branchesOf_append_probes {names : List (List Char)} :
     | probeI => simp only [List.cons_append, branchesOf]; exact branchesOf_append_probes es ps k h
 
 /-- The element lines are read back from their branches and names. -/
-theorem zipWith_branchCard {names : List (List Char)} :
+private theorem zipWith_branchCard {names : List (List Char)} :
     ∀ (es : List Card) (k : ℕ), (∀ c ∈ es, isProbeCard c = false ∧ c.isPrintable = true) →
       (∀ c ∈ es, ∀ w ∈ c.nodeWords, w = ['0'] ∨ w ∈ names) →
       List.zipWith (branchCard names) (elementNames es) (branchesOf names k es) = es
@@ -300,7 +295,7 @@ theorem zipWith_branchCard {names : List (List Char)} :
     | probeI => simp [isProbeCard] at he
 
 /-- The probe lines are read back from their probes. -/
-theorem map_probeCardOf {Q : ParsedNetlist} {names enames : List (List Char)}
+private theorem map_probeCardOf {Q : ParsedNetlist} {names enames : List (List Char)}
     (hnames : Q.nodeNames = names) (henames : Q.branchNames = enames) :
     ∀ (ps : List Card) (probes : List Probe), ps.mapM (toProbe names enames) = .ok probes →
       probes.map (probeCardOf Q) = ps
@@ -338,7 +333,8 @@ theorem map_probeCardOf {Q : ParsedNetlist} {names enames : List (List Char)}
 
 /-- The element names of element lines followed by probe lines are those of the element
 lines. -/
-theorem elementNames_append_probes {es ps : List Card} (h : ∀ c ∈ ps, isProbeCard c = true) :
+private theorem elementNames_append_probes {es ps : List Card}
+    (h : ∀ c ∈ ps, isProbeCard c = true) :
     elementNames (es ++ ps) = elementNames es := by
   rw [elementNames, List.filterMap_append, ← elementNames, ← elementNames]
   suffices elementNames ps = [] by rw [this, List.append_nil]
@@ -403,7 +399,7 @@ variable {e : Edit} {P Q : ParsedNetlist}
 reads the edited text as the resolution of their names. -/
 theorem parse_text (h : (e.apply (toCards P)).all Card.isPrintable = true) :
     parse (e.text P) = resolve (e.apply (toCards P)) :=
-  parse_printCards_of_all h
+  parse_printCards fun c hc => Card.printable_of_isPrintable (List.all_eq_true.1 h c hc)
 
 /-- **An edit produces the intended netlist.** If the edited lines are printable, element lines
 before probe lines, and the edited text reads as the netlist `Q`, then the lines of `Q` are the

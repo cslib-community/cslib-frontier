@@ -42,7 +42,7 @@ the gain of the checked realization below the level.
 `TIDA060021EditsFail` |
 | short `R3`, `R5`, `R6`, `R8` | fails both | gain `1.57`, `1.53`, `2.51`, `1.83` at `f₀` |
 `TIDA060021EditsFail` |
-| short `R9` | fails `500 / 999`, passes `1` | gain `0.955` at `f₀`; `‖H‖ ≤ 0.95534` |
+| short `R9` | fails `500 / 999` (see below), passes `1` | gain `0.955` at `f₀`; `‖H‖ ≤ 0.95534` |
 `TIDA060021EditsPass` |
 | open `R1`, `R2` | passes both | `‖H‖ ≤ 0.42131`, `0.45575`; DC gain `8.7 · 10⁶`, `2.5 · 10⁶` |
 `TIDA060021EditsPass` |
@@ -53,14 +53,18 @@ the gain of the checked realization below the level.
 Here `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz`, and the gains are rounded (the certified
 statements are against the levels).
 
-**Findings.** Every capacitor is necessary, and shorting any resistor but `R9` breaks the stop
-band. No part is redundant for the board, but five resistors are redundant for the stop-band rows
-alone: opening `R1` or `R2` (the DC feedback resistors) leaves a stable board within the stop
-band, with a DC gain of millions, and opening `R3`, `R6` or `R9` cuts the signal path. These
-passes are certified; they show that the stop-band rows do not express that the filter passes
-signal, and that a necessity question for these parts needs a pass-band row as well (#10362
-certifies two pass-band readings of the nominal board; the edits are not checked against them
-here).
+**Findings.** Every capacitor is necessary, and shorting any of `R1`, `R2`, `R3`, `R5`, `R6`, `R8`
+breaks the stop band (a violation of both readings, or instability). `R9` is necessary only for the
+`500 / 999` level held fixed at J3: shorting it fails that level but meets `‖H‖ ≤ 1`, and opening it
+passes both. That level is `40 dB` below nominal at the op-amp output only through the `R9`/`RLOAD`
+divider `50 / 99.9`; with `R9` shorted, J3 is the op-amp output `voB` itself, where the level of the
+same reading would be `1`, which the edit meets. Five resistors are redundant for the stop-band rows
+alone: opening `R1` or `R2` (the DC feedback resistors) leaves a stable board within the stop band,
+and opening `R3`, `R6` or `R9` cuts the signal path. These passes are certified; they show that the
+stop-band rows do not express that the filter passes signal. Whether these parts are needed for the
+board is not certified here: the certified DC gains of the edited boards (`8.7 · 10⁶`, `2.5 · 10⁶`
+and `0`, against `44.56` nominal) are far from the nominal gain, but no pass-band row is checked for
+them (#10362 certifies two pass-band readings of the nominal board, relative to its DC gain).
 
 **Scope.** The nominal component values and the macromodel of `CslibFrontierTests.TIDA060021`,
 as in #10362; no tolerances (milestone 3 of #10482), and only single edits.
