@@ -25,8 +25,9 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    `C = ∅`, client delivery validation under `C = ∅` and `C = {0}`, pending-slot `eval` no-op, and
    corrupted-client server membership boundaries including identity acceptance.
 4. `oprfSim` handler boundaries (`oprfSimHandle` `.readBlinded` sync under `C = {0, 1}` and
-   `C = ∅`, `deliverToServer` / `deliverToClient` under `C = {0, 1}`, `C = {0}`, and `C = ∅`,
-   `simHandleRO` under `C = {0}` `offlineEval` and `C = {1}` `eval` / refusal fallback).
+   `C = ∅`, `deliverToServer` under `C = {0, 1}` and `C = ∅`, `deliverToClient` under `C = {0}`
+   and `C = ∅`, `simHandleRO` under `C = {0}` `offlineEval` and `C = {1}` `eval` / refusal
+   fallback).
 5. Non-vacuous concrete `C = {0, 1}` UC emulation witness (`eval_exec_oprf_corruptBoth`) where the
    environment queries `H₁(d23, [true])` through corrupted party `0` and through the RO backdoor,
    checking `isElem` and RO consistency.
@@ -159,8 +160,9 @@ example :
   have h2 : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true := by
     rw [schnorrDecodableGroups_isElem]; decide
   have hne : (2 : ℕ).bits ≠ (4 : ℕ).bits := by decide
-  refine ⟨by simp [oprfHybridHandle, h2], by simp [oprfHybridHandle, hne],
-    by simp [oprfHybridHandle]⟩
+  refine ⟨by simp [oprfHybridHandle, allowDeliverToServer, h2],
+    by simp [oprfHybridHandle, allowDeliverToServer, hne],
+    by simp [oprfHybridHandle, allowDeliverToServer]⟩
 
 -- Authenticated client delivery under `C = ∅`: client rejects valid `(4 : ℕ).bits` when
 -- `serverResp` holds `(2 : ℕ).bits`; and under `C = {0}` client rejects invalid `(5 : ℕ).bits`,
@@ -185,8 +187,10 @@ example :
     rw [schnorrDecodableGroups_isElem]; decide
   have hnc : schnorrDecodableGroups.isElem (d23, [true, false]) = false := by
     rw [schnorrDecodableGroups_isElem]; decide
-  refine ⟨by simp [oprfHybridHandle, hne], by simp [oprfHybridHandle, h5],
-    by simp [oprfHybridHandle, h0], by simp [oprfHybridHandle, hnc]⟩
+  refine ⟨by simp [oprfHybridHandle, allowDeliverToClient, hne],
+    by simp [oprfHybridHandle, allowDeliverToClient, h5],
+    by simp [oprfHybridHandle, allowDeliverToClient, h0],
+    by simp [oprfHybridHandle, allowDeliverToClient, hnc]⟩
 
 -- Pending-slot boundary in `oprfHybridHandle`: honest `eval` while `clientPending.isSome` is no-op.
 example :
@@ -227,9 +231,12 @@ example :
     rw [schnorrDecodableGroups_isElem]; decide
   have h1 : schnorrDecodableGroups.isElem (d23, (1 : ℕ).bits) = true := by
     rw [schnorrDecodableGroups_isElem]; decide
-  refine ⟨by simp [oprfHybridHandle, h5], by simp [oprfHybridHandle, h0],
-    by simp [oprfHybridHandle, hnc], by simp [oprfHybridHandle],
-    by simp [oprfHybridHandle, h2], by simp [oprfHybridHandle, h1, -Nat.one_bits]⟩
+  refine ⟨by simp [oprfHybridHandle, allowDeliverToServer, h5],
+    by simp [oprfHybridHandle, allowDeliverToServer, h0],
+    by simp [oprfHybridHandle, allowDeliverToServer, hnc],
+    by simp [oprfHybridHandle, allowDeliverToServer],
+    by simp [oprfHybridHandle, allowDeliverToServer, h2],
+    by simp [oprfHybridHandle, allowDeliverToServer, h1, -Nat.one_bits]⟩
 
 /-! ### 4. `oprfSim` handler boundaries on `d23` -/
 
@@ -255,8 +262,16 @@ example :
   have h2 : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true := by
     rw [schnorrDecodableGroups_isElem]; decide
   have hne : ((2 : ℕ).bits == (4 : ℕ).bits) = false := by decide
-  refine ⟨by simp [simHandleNet], by simp [simHandleNet, hne], by simp [simHandleNet, h2],
-    by simp [simHandleNet]⟩
+  refine ⟨by simp [simHandleNet, allowDeliverToServer],
+    by simp [simHandleNet, allowDeliverToServer, hne],
+    by simp [simHandleNet, allowDeliverToServer, h2],
+    by simp [simHandleNet, allowDeliverToServer]⟩
+
+private noncomputable def testFoprfBack (C : Finset (Fin 2)) :
+    (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
+      (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
+  Machine.closeEval
+    (((corruptRouter C ((foprf (fun _ => pure d23) out8).toProtocol 0 C)).handle (.inr q)).run f)
 
 -- Under `C = {0}`, `simHandleRO` on `.hashOut [true] (2 : ℕ).bits` unblinds `(2 : ℕ).bits` using
 -- the `H₁` trapdoor `u3`, queries `foprf.offlineEval`, and caches the returned digest `42`.
@@ -267,12 +282,7 @@ example :
         table := [((some tag, [true]), 42)] }
     let c0 : OPRFSimCore schnorrDecodableGroups :=
       { desc := d23, key := 5, h1Trapdoor := [([true], UnitScalar.ofUnit u3)] }
-    let hBack : (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
-        (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
-      Machine.closeEval
-        (((corruptRouter {0} ((foprf (fun _ => pure d23) out8).toProtocol 0 {0})).handle
-          (.inr q)).run f)
-    ProbOracleComp.runWith hBack
+    ProbOracleComp.runWith (testFoprfBack {0})
         (simHandleRO schnorrDecodableGroups out8 0 {0} (.hashOut [true] (2 : ℕ).bits) c0) f0 =
       PMF.pure ((.digest 42, { c0 with h2Cache := [(([true], (2 : ℕ).bits), 42)] }), f0) := by
   let tag := unblindWord schnorrDecodableGroups d23 (UnitScalar.ofUnit u3) (2 : ℕ).bits
@@ -281,11 +291,6 @@ example :
       table := [((some tag, [true]), 42)] }
   let c0 : OPRFSimCore schnorrDecodableGroups :=
     { desc := d23, key := 5, h1Trapdoor := [([true], UnitScalar.ofUnit u3)] }
-  let hBack : (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
-      (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
-    Machine.closeEval
-      (((corruptRouter {0} ((foprf (fun _ => pure d23) out8).toProtocol 0 {0})).handle
-        (.inr q)).run f)
   have hcond : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) ∧ (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by
     decide
   have h2 : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true := by
@@ -294,29 +299,20 @@ example :
   have hlk2 : ([((some tag, [true]), 42)] :
       List ((Option (List Bool) × List Bool) × ℕ)).lookup (some tag, [true]) = some 42 := by
     simp [List.lookup]
-  have hback : hBack (.inr (.offlineEval tag [true])) f0 =
+  have hback : testFoprfBack {0} (.inr (.offlineEval tag [true])) f0 =
       PMF.pure (.inr (.evalResult (some 42)), f0) := by
-    dsimp only [hBack]
-    erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
-      Machine.closeEval_sample]
-    change PMF.map (fun p => (Sum.inr p.1, p.2))
-      ((foprfOnBackdoor out8 (.offlineEval tag [true]) f0).eval) = _
-    simp only [foprfOnBackdoor, f0, ↓reduceIte, evalTable, evalRandomOracle, StateT.run]
-    rw [memoize_of_some _ _ _ _ hlk2]
-    simp [ProbComp.eval_pure, PMF.pure_map]
-  change ProbOracleComp.runWith hBack
+    dsimp only [testFoprfBack]
+    erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inr]
+    simp [foprf, foprfOnBackdoor, f0, evalTable, evalRandomOracle, StateT.run,
+      memoize_of_some _ _ _ _ hlk2, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  change ProbOracleComp.runWith (testFoprfBack {0})
       (simHandleRO schnorrDecodableGroups out8 0 {0} (.hashOut [true] (2 : ℕ).bits) c0) f0 =
     PMF.pure ((.digest 42, { c0 with h2Cache := [(([true], (2 : ℕ).bits), 42)] }), f0)
   rw [simHandleRO_hashOut_corruptServer schnorrDecodableGroups out8 0 hcond hlkCache h2]
   simp only [c0, simEnsureH1, List.lookup, beq_self_eq_true, pure_bind]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hback, PMF.pure_bind]
   simp [ProbOracleComp.runWith_pure]
-
-private noncomputable def testFoprfBack (C : Finset (Fin 2)) :
-    (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
-      (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
-  Machine.closeEval
-    (((corruptRouter C ((foprf (fun _ => pure d23) out8).toProtocol 0 C)).handle (.inr q)).run f)
 
 -- Through `oprfSimHandle ... (.inr (.inl .readBlinded))`, `oprfSim` skips blinded sync when
 -- `1 ∈ C` (`C = {0, 1}`), and under `C = ∅` clears `simBlinded` when `pending = none`, preserves
@@ -366,17 +362,8 @@ example :
   have h1not : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
   have hq : ∀ (C : Finset (Fin 2)) (f : OPRFState schnorrDecodableGroups.Desc),
       ProbOracleComp.runWith (testFoprfBack C) (simQueryStatus schnorrDecodableGroups) f =
-        PMF.pure (some f.toStatus, f) := fun C f => by
-    unfold simQueryStatus
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    have hstat : testFoprfBack C (.inr .status) f = PMF.pure (.inr (.status f.toStatus), f) := by
-      dsimp only [testFoprfBack]
-      erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
-        Machine.closeEval_sample]
-      change PMF.map (fun p => (Sum.inr p.1, p.2))
-        ((foprfOnBackdoor out8 .status f).eval) = _
-      simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map]
-    rw [hstat, PMF.pure_bind, ProbOracleComp.runWith_pure]
+        PMF.pure (some f.toStatus, f) := fun C f =>
+    runWith_simQueryStatus_foprf schnorrDecodableGroups (fun _ => pure d23) out8 0 C f
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [oprfSimHandle, simWithCore_of_mem_client _ h1cb, ProbOracleComp.runWith_bind, hq,
       PMF.pure_bind]
@@ -426,8 +413,9 @@ example :
   have h4 : schnorrDecodableGroups.isElem (d23, (4 : ℕ).bits) = true := by
     rw [schnorrDecodableGroups_isElem]; decide
   have hne : ((4 : ℕ).bits == (5 : ℕ).bits) = false := by decide
-  refine ⟨by simp [simHandleNet, h0in, h1out, h4], by simp [simHandleNet, h4],
-    by simp [simHandleNet, hne]⟩
+  refine ⟨by simp [simHandleNet, allowDeliverToClient, h0in, h1out, h4],
+    by simp [simHandleNet, allowDeliverToClient, h4],
+    by simp [simHandleNet, allowDeliverToClient, hne]⟩
 
 -- Under `C = {1}`, `simHandleRO` on `.hashOut [true] (k_sim • H₁(d23, [true]))` calls `foprf`
 -- as party `1` when an allowance is available, and samples a fresh digest on refusal.
@@ -441,16 +429,11 @@ example :
       { secParam := 0, param := d23, serverCorrupt := false, clientCorrupt := true,
         allowed := 1, used := 0, table := [((none, [true]), 77)] }
     let fEx : OPRFState schnorrDecodableGroups.Desc := { fOk with used := 1 }
-    let hBack : (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
-        (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
-      Machine.closeEval
-        (((corruptRouter {1} ((foprf (fun _ => pure d23) out8).toProtocol 0 {1})).handle
-          (.inr q)).run f)
-    ProbOracleComp.runWith hBack
+    ProbOracleComp.runWith (testFoprfBack {1})
         (simHandleRO schnorrDecodableGroups out8 0 {1} (.hashOut [true] u) c0) fOk =
       PMF.pure ((.digest 77, { c0 with h2Cache := [(([true], u), 77)] }),
         { fOk with used := 1 }) ∧
-    ProbOracleComp.runWith hBack
+    ProbOracleComp.runWith (testFoprfBack {1})
         (simHandleRO schnorrDecodableGroups out8 0 {1} (.hashOut [true] u) c0) fEx =
       (ProbComp.eval (dyadicSample out8 0)).map fun y =>
         ((.digest y, { c0 with h2Cache := [(([true], u), y)] }), fEx) := by
@@ -463,11 +446,6 @@ example :
     { secParam := 0, param := d23, serverCorrupt := false, clientCorrupt := true,
       allowed := 1, used := 0, table := [((none, [true]), 77)] }
   let fEx : OPRFState schnorrDecodableGroups.Desc := { fOk with used := 1 }
-  let hBack : (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
-      (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
-    Machine.closeEval
-      (((corruptRouter {1} ((foprf (fun _ => pure d23) out8).toProtocol 0 {1})).handle
-        (.inr q)).run f)
   have h0not : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have hmem1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
   have h10 : (1 : Fin 2) ≠ 0 := by decide
@@ -476,31 +454,25 @@ example :
   have hlkCache : c0.h2Cache.lookup ([true], u) = none := rfl
   have hsim := simHandleRO_hashOut_corruptClient schnorrDecodableGroups out8 0 ⟨h0not, hmem1⟩
     hlkCache
-  have hbackOk : hBack (.inl (1, .eval [true])) fOk =
+  have hbackOk : testFoprfBack {1} (.inl (1, .eval [true])) fOk =
       PMF.pure (.inl (some (.value 77)), { fOk with used := 1 }) := by
-    dsimp only [hBack]
-    erw [corruptRouter_handle_inr_inl_of_mem _ _ hmem1, StateT.run_map, Machine.closeEval_map,
-      Machine.closeEval_sample]
-    change PMF.map (fun p => (Sum.inl p.1, p.2))
-      ((foprfOnInput out8 1 (.eval [true]) fOk).eval) = _
-    simp [foprfOnInput, fOk, h10, evalTable, evalRandomOracle, StateT.run,
-      memoize_of_some _ _ _ _ hlk, PMF.pure_map]
-  have hbackEx : hBack (.inl (1, .eval [true])) fEx = PMF.pure (.inl none, fEx) := by
-    dsimp only [hBack]
-    erw [corruptRouter_handle_inr_inl_of_mem _ _ hmem1, StateT.run_map, Machine.closeEval_map,
-      Machine.closeEval_sample]
-    change PMF.map (fun p => (Sum.inl p.1, p.2))
-      ((foprfOnInput out8 1 (.eval [true]) fEx).eval) = _
-    simp [foprfOnInput, fEx, fOk, h10, ProbComp.eval_pure, PMF.pure_map]
+    dsimp only [testFoprfBack]
+    erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inl]
+    simp [hmem1, foprf, foprfOnInput, fOk, h10, evalTable, evalRandomOracle, StateT.run,
+      memoize_of_some _ _ _ _ hlk, ProbComp.eval_pure, PMF.pure_map]
+  have hbackEx : testFoprfBack {1} (.inl (1, .eval [true])) fEx = PMF.pure (.inl none, fEx) := by
+    dsimp only [testFoprfBack]
+    erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inl]
+    simp [hmem1, foprf, foprfOnInput, fEx, fOk, h10, StateT.run, ProbComp.eval_pure, PMF.pure_map]
   refine ⟨?_, ?_⟩
-  · change ProbOracleComp.runWith hBack
+  · change ProbOracleComp.runWith (testFoprfBack {1})
         (simHandleRO schnorrDecodableGroups out8 0 {1} (.hashOut [true] u) c0) fOk = _
     rw [hsim, ProbOracleComp.runWith_bind]
     simp only [c0, simEnsureH1, List.lookup, beq_self_eq_true, ProbOracleComp.runWith_pure,
       PMF.pure_bind, u, h1, ↓reduceIte]
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hbackOk, PMF.pure_bind]
     simp [ProbOracleComp.runWith_pure, fOk]
-  · change ProbOracleComp.runWith hBack
+  · change ProbOracleComp.runWith (testFoprfBack {1})
         (simHandleRO schnorrDecodableGroups out8 0 {1} (.hashOut [true] u) c0) fEx = _
     rw [hsim, ProbOracleComp.runWith_bind]
     simp only [c0, simEnsureH1, List.lookup, beq_self_eq_true, ProbOracleComp.runWith_pure,

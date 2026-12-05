@@ -43,13 +43,6 @@ follow-up corrupted-server `C = {0}` and Gap-CDH / One-More Gap-DH honest-server
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashGroup`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_of_some`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_corruptServer`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_corruptClient`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simHandleRO_hashOut_fresh`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simWithCore_of_mem_client`,
-  `Cslib.Crypto.Protocols.UC.OPRF.simWithCore_of_not_mem_client`: handler equations.
 * `Cslib.Crypto.Protocols.UC.OPRF.oprfSim_polyBounded`: constant-polynomial call budget
   `Polynomial.C 6` for `oprfSim`.
 
@@ -210,18 +203,14 @@ noncomputable def simHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits : �
   | .readBlinded => pure (.msg (c.simBlinded.map Prod.snd), c)
   | .readResponse => pure (.msg c.simResp, c)
   | .deliverToServer a =>
-    let authOk : Bool :=
-      if (1 : Fin 2) ∈ C then true
-      else c.simResp.isNone && (c.simBlinded.map Prod.snd == some a)
-    if (0 : Fin 2) ∉ C ∧ c.serverUsed < st.allowed ∧ authOk = true ∧
-        F.isElem (c.desc, a) = true then
+    if allowDeliverToServer F C c.desc c.serverUsed st.allowed c.simResp
+        (c.simBlinded.map Prod.snd) a then
       pure (.ack, { c with
         simResp := some (F.smul (c.desc, c.key, a)), serverUsed := c.serverUsed + 1 })
     else pure (.ack, c)
   | .deliverToClient b => match c.simBlinded with
     | some (sc, _) =>
-      let authOk : Bool := if (0 : Fin 2) ∈ C then true else c.simResp == some b
-      if (1 : Fin 2) ∉ C ∧ authOk = true ∧ F.isElem (c.desc, b) = true then do
+      if allowDeliverToClient F C c.desc c.simResp b then do
         let tag : Option (List Bool) :=
           if (0 : Fin 2) ∈ C then some (unblindWord F c.desc sc b) else none
         let _ ← queryNet (NetQ := OPRFIdealNetQ) (NetR := OPRFIdealNetR F) (.inr (.deliver tag))
@@ -394,6 +383,28 @@ theorem simWithCore_of_not_mem_client {α : Type} (F : DecodablePrimeOrderGroupF
     by_cases hp : st.pending
     · simp only [hp, ↓reduceIte]; cases c₀.simBlinded <;> rfl
     · simp only [hp, ↓reduceIte, Bool.false_eq_true]
+
+/-- Closed evaluation of `simQueryStatus F` against a corruption-routed `foprf` ideal
+functionality returns `some f.toStatus` without changing state `f`. -/
+theorem runWith_simQueryStatus_foprf (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (f : OPRFState F.Desc) :
+    ProbOracleComp.runWith
+        (fun (q : OPRFIdealNetQ) (s : OPRFState F.Desc) =>
+          Machine.closeEval
+            (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle (.inr q)).run s))
+        (simQueryStatus F) f = PMF.pure (some f.toStatus, f) := by
+  unfold simQueryStatus
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  have hstat :
+      Machine.closeEval (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle
+        (.inr (.inr .status))).run f) = PMF.pure (.inr (.status f.toStatus), f) := by
+    erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
+      Machine.closeEval_sample]
+    change PMF.map (fun p => (Sum.inr p.1, p.2)) ((foprfOnBackdoor outBits .status f).eval) = _
+    simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map]
+  erw [hstat]
+  rw [PMF.pure_bind, ProbOracleComp.runWith_pure]
 
 /-! ### Simulator call budget -/
 

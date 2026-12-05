@@ -89,8 +89,10 @@ operation that replaces many sessions in one step.
   `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
   machine.
 * `Cslib.Crypto.Protocols.UC.liftParty_pure`, `Cslib.Crypto.Protocols.UC.liftParty_bind`,
-  `Cslib.Crypto.Protocols.UC.liftParty_sample`, `Cslib.Crypto.Protocols.UC.liftParty_query`:
-  `liftParty` commutes with the constructors of a program.
+  `Cslib.Crypto.Protocols.UC.liftParty_sample`, `Cslib.Crypto.Protocols.UC.liftParty_query`,
+  `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftParty`,
+  `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftParty_sample_bind`: `liftParty` commutes with
+  program constructors and closed machine runs.
 * `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inl`,
   `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inr_inl`,
   `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inr_inr`: handler equations for `hybridWrap`.
@@ -413,6 +415,41 @@ theorem liftParty_query (i : Fin n) (x : In) :
     liftParty (NetQ := NetQ) (NetR := NetR)
       (ProbOracleComp.query (spec := partySpec n In Out) (i, x)) = queryParty i x :=
   OracleComp.interpret_query _ _
+
+/-- Closed evaluation of a party-port program `liftParty prog` run against a machine `M` with
+party and network ports is `ProbOracleComp.runWith` of `prog` on the closed evaluation of `M`'s
+party port. -/
+theorem closeEval_runFrom_liftParty
+    (M : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (prog : ProbOracleComp (partySpec n In Out) α) (s : M.State) :
+    Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR) prog) s) =
+      ProbOracleComp.runWith
+        (fun q t => Machine.closeEval ((M.handle (.inl q)).run t)) prog s := by
+  induction prog using ProbOracleComp.induction generalizing s with
+  | pure a => rw [liftParty_pure]; erw [Machine.runFrom_pure]; exact Machine.closeEval_pure _
+  | sample_bind _ cont ih =>
+    rw [liftParty_bind, liftParty_sample, ProbOracleComp.runWith_sample_bind]
+    erw [Machine.runFrom_bind, Machine.runFrom_sample]
+    simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
+      PMF.bind_map]
+    exact bind_congr fun a => ih a s
+  | query_bind q cont ih =>
+    rcases q with ⟨i, x⟩
+    rw [liftParty_bind, liftParty_query, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    erw [Machine.runFrom_bind, Machine.runFrom_query]
+    rw [Machine.closeEval_bind]
+    congr 1; funext ⟨r, t⟩; exact ih r t
+
+/-- Private samples lifted through `liftParty` marginalize out of closed evaluation. -/
+theorem closeEval_runFrom_liftParty_sample_bind {β : Type}
+    (M : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (p : ProbComp α) (k : α → ProbOracleComp (partySpec n In Out) β) (s : M.State) :
+    Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR)
+        (ProbOracleComp.sample p >>= k)) s) =
+      p.eval.bind fun a =>
+        Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR) (k a)) s) := by
+  rw [closeEval_runFrom_liftParty, ProbOracleComp.runWith_sample_bind]
+  simp only [← closeEval_runFrom_liftParty]
 
 /-- Party-input handler equation for `hybridWrap`. -/
 theorem hybridWrap_handle_inl

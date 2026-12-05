@@ -72,19 +72,6 @@ private noncomputable def idealOracle [DecidableEq X] [DecidableEq T] [Decidable
   Machine.closeEval
     (((execMachine (fzkMembership cfg.rel).toProtocol (sigmaZKSim cfg simComp) κ C).handle q).run s)
 
-private theorem closeEval_runFrom_liftParty_sample_bind {κ : ℕ} {C : Finset (Fin 2)} {α β : Type}
-    (p : ProbComp α)
-    (k : α → ProbOracleComp (partySpec 2 (ValComInput E) (ValComOutput E)) β)
-    (fc : ValComState E) :
-    Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom
-      (liftParty (ProbOracleComp.sample p >>= k)) fc) =
-      p.eval.bind fun a => Machine.closeEval
-        ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom (liftParty (k a)) fc) := by
-  rw [liftParty_bind, liftParty_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map]
-  rfl
-
 private theorem fcomVal_runFrom_liftParty_query_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     {i : Fin 2} (hi : i ∉ C) (cx : ValComInput E)
     (k : Option (ValComOutput E) →
@@ -242,7 +229,7 @@ private theorem closeEval_ensureProverCommitPMF_bind {κ : ℕ} {C : Finset (Fin
       cases ValComState.receiverView fc with
       | none => simp only [PMF.pure_map]; rfl
       | some _ =>
-        rw [closeEval_runFrom_liftParty_sample_bind, PMF.map_comp]; rfl
+        erw [closeEval_runFrom_liftParty_sample_bind]; rw [PMF.map_comp]; rfl
   rw [liftParty_bind]
   erw [Machine.runFrom_bind]
   simp only [Machine.closeEval_bind]
@@ -337,7 +324,7 @@ private theorem realOracle_eq_realStep [DecidableRel cfg.rel] [DecidableEq X] [D
         cases v with
         | committed _ | opened _ _ _ | done _ => exact PMF.pure_map _ _
         | idle =>
-          rw [closeEval_runFrom_liftParty_sample_bind, PMF.map_bind]
+          erw [closeEval_runFrom_liftParty_sample_bind]; rw [PMF.map_bind]
           refine congrArg (PMF.bind _) (funext fun e => ?_)
           rw [fcomVal_runFrom_liftParty_query_bind h1 (.commit e) _ fc
             (r := none) (fc' := (ValComState.stepInput 1 1 (.commit e) fc).2) (by cases fc <;> rfl)]

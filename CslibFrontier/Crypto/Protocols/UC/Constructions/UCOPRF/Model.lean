@@ -126,43 +126,6 @@ private noncomputable def partyROHandler (F : DecodablePrimeOrderGroupFamily) (o
     if i ∈ C then PMF.pure (none, ro)
     else ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map fun r => (some r.1, r.2)
 
-private theorem runRO_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (a : α)
-    (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
-    runRO F outBits κ C (pure a) ro = PMF.pure (a, ro) := by
-  unfold runRO; rw [liftParty_pure]; erw [Machine.runFrom_pure]; exact Machine.closeEval_pure _
-
-private theorem runRO_bind {α β : Type} (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2))
-    (p : ProbOracleComp (partySpec 2 (OPRFROQuery F) OPRFROValue) α)
-    (next : α → ProbOracleComp (partySpec 2 (OPRFROQuery F) OPRFROValue) β)
-    (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
-    runRO F outBits κ C (p >>= next) ro =
-      (runRO F outBits κ C p ro).bind fun r => runRO F outBits κ C (next r.1) r.2 := by
-  unfold runRO; rw [liftParty_bind]; erw [Machine.runFrom_bind]; exact Machine.closeEval_bind _ _
-
-private theorem runRO_sample {α : Type} (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (p : ProbComp α)
-    (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
-    runRO F outBits κ C (ProbOracleComp.sample p) ro = p.eval.map (·, ro) := by
-  unfold runRO; rw [liftParty_sample]; erw [Machine.runFrom_sample, Machine.closeEval_map]
-  rw [Machine.closeEval_sample]; rfl
-
-private theorem runRO_callRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {i : Fin 2} (hi : i ∉ C) (roQ : OPRFROQuery F)
-    (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
-    runRO F outBits κ C (callRO i roQ) ro =
-      ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map
-        fun r => (some r.1, r.2) := by
-  unfold runRO callRO
-  rw [liftParty_query]
-  erw [Machine.runFrom_query]
-  rw [corruptRouter_handle_inl_of_notMem C _ hi]
-  change Machine.closeEval (ProbOracleComp.sample
-    ((evalRandomOracle (oprfROSample F outBits) roQ).run ro >>= fun r =>
-      pure (some r.1, r.2))) = _
-  rw [Machine.closeEval_sample, ProbComp.eval_bind]; rfl
-
 open Classical in
 private theorem evalRO_map_ofList (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (roQ : OPRFROQuery F) (ro : RandomOracleState (OPRFROQuery F) OPRFROValue)
@@ -179,26 +142,24 @@ private theorem runRO_eq_runWith {α : Type} (F : DecodablePrimeOrderGroupFamily
     (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
     runRO F outBits κ C prog ro =
       ProbOracleComp.runWith (partyROHandler F outBits C) prog ro := by
-  induction prog using ProbOracleComp.induction generalizing ro with
-  | pure a => rw [runRO_pure, ProbOracleComp.runWith_pure]
-  | sample_bind n cont ih =>
-    rw [runRO_bind, runRO_sample, ProbOracleComp.runWith_sample_bind, PMF.bind_map]
-    exact congrArg (PMF.bind _) (funext fun i => ih i ro)
-  | query_bind q cont ih =>
-    rcases q with ⟨i, roQ⟩
-    rw [runRO_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    have hq : runRO F outBits κ C (ProbOracleComp.query ⟨i, roQ⟩) ro =
-        partyROHandler F outBits C ⟨i, roQ⟩ ro := by
-      by_cases hi : i ∈ C
-      · unfold runRO; rw [liftParty_query]; erw [Machine.runFrom_query]
-        rw [corruptRouter_handle_inl_of_mem C _ hi]
-        erw [StateT.run_pure, Machine.closeEval_pure]
-        simp only [partyROHandler, hi, ↓reduceIte]; rfl
-      · change runRO F outBits κ C (callRO i roQ) ro = _
-        rw [runRO_callRO F outBits κ C hi]
-        simp only [partyROHandler, hi, ↓reduceIte]
-    rw [hq]
-    exact congrArg (PMF.bind _) (funext fun r => ih r.1 r.2)
+  rw [runRO]
+  erw [closeEval_runFrom_liftParty]
+  have horacle :
+      (fun (q : Fin 2 × OPRFROQuery F) t => Machine.closeEval
+        (((corruptRouter C ((oprfRO F outBits).toProtocol κ C)).handle (.inl q)).run t)) =
+        partyROHandler F outBits C := by
+    funext ⟨i, roQ⟩ s
+    by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C _ hi]
+      erw [StateT.run_pure, Machine.closeEval_pure]
+      simp only [partyROHandler, hi, ↓reduceIte]; rfl
+    · rw [corruptRouter_handle_inl_of_notMem C _ hi]
+      change Machine.closeEval (ProbOracleComp.sample
+        ((evalRandomOracle (oprfROSample F outBits) roQ).run s >>= fun r =>
+          pure (some r.1, r.2))) = _
+      rw [Machine.closeEval_sample, ProbComp.eval_bind]
+      simp only [partyROHandler, hi, ↓reduceIte]; rfl
+  erw [horacle]; rfl
 
 private theorem partyROHandler_secParam (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (C : Finset (Fin 2)) (q : Fin 2 × OPRFROQuery F)
@@ -220,18 +181,10 @@ private theorem runRO_secParam_eq {α : Type} (F : DecodablePrimeOrderGroupFamil
     (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) (r : α × _)
     (hr : r ∈ (runRO F outBits κ C prog ro).support) : r.2.secParam = ro.secParam := by
   rw [runRO_eq_runWith] at hr
-  induction prog using ProbOracleComp.induction generalizing ro with
-  | pure a =>
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr
-    rw [hr]
-  | sample_bind n cont ih =>
-    rw [ProbOracleComp.runWith_sample_bind, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨i, -, hr⟩
-    exact ih i ro hr
-  | query_bind q cont ih =>
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨⟨a, ro₁⟩, hq, hr⟩
-    exact (ih a ro₁ hr).trans (partyROHandler_secParam F outBits C q ro hq)
+  exact ProbOracleComp.runWith_invariant (partyROHandler F outBits C)
+    (fun s => s.secParam = ro.secParam)
+    (fun q s hs a s' h => (partyROHandler_secParam F outBits C q s h).trans hs)
+    prog ro rfl r.1 r.2 hr
 
 open Classical in
 private theorem runRO_map_ofList {α : Type} (F : DecodablePrimeOrderGroupFamily)
@@ -342,9 +295,13 @@ private theorem real_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
     erw [Machine.closeEval_comp_handle, hybridWrap_handle_inl, PMF.map_comp]
     change (runRO F outBits κ C (oprfHybridHandle F C (.inl (i, x)) p) ro).map _ = _
     by_cases h0 : i = 0
-    · subst h0; simp only [oprfHybridHandle, hi, ↓reduceIte, runRO_pure]; erw [PMF.pure_map]; rfl
+    · subst h0
+      simp only [oprfHybridHandle, hi, ↓reduceIte, runRO_eq_runWith, ProbOracleComp.runWith_pure]
+      erw [PMF.pure_map]; rfl
     · have h1 : i = 1 := by omega
-      subst h1; simp only [oprfHybridHandle, h0, hi, ↓reduceIte, runRO_pure]
+      subst h1
+      simp only [oprfHybridHandle, h0, hi, ↓reduceIte, runRO_eq_runWith,
+        ProbOracleComp.runWith_pure]
       erw [PMF.pure_map]; rfl
   · have hch := corruptRouter_handle_inr_inl_of_notMem C (oprfReal F gen outBits κ C) hi x
     change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle

@@ -99,6 +99,8 @@ certificates tracked in #5293 and #6043.
   random oracle for `H₁` and `H₂`.
 * `Cslib.Crypto.Protocols.UC.OPRF.ClientSession`, `Cslib.Crypto.Protocols.UC.OPRF.OPRFNetQ`,
   `Cslib.Crypto.Protocols.UC.OPRF.OPRFNetR`, `Cslib.Crypto.Protocols.UC.OPRF.OPRFProtoState`,
+  `Cslib.Crypto.Protocols.UC.OPRF.allowDeliverToServer`,
+  `Cslib.Crypto.Protocols.UC.OPRF.allowDeliverToClient`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfHybridHandle`, `Cslib.Crypto.Protocols.UC.OPRF.oprfHybrid`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfReal`: `fro`-hybrid and composed real protocols (with handler
   helpers `callRO`, `extractGroupElem`, `extractDigest`).
@@ -340,6 +342,23 @@ structure OPRFProtoState (F : DecodablePrimeOrderGroupFamily) : Type where
     ProbOracleComp (partySpec 2 (OPRFROQuery F) OPRFROValue) (Option OPRFROValue) :=
   ProbOracleComp.query (spec := partySpec 2 (OPRFROQuery F) OPRFROValue) (i, q)
 
+/-- Shared server-wire admission predicate for `deliverToServer a` across `oprfHybridHandle` and
+`simHandleNet`: requires server `0` honest, `used < allowed`, valid `F.isElem (desc, a)`, and
+(when client `1` is honest) no prior `serverResp` with `a` matching the pending blinded word. -/
+@[expose] def allowDeliverToServer (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (desc : F.Desc) (used allowed : ℕ) (serverResp blinded : Option (List Bool))
+    (a : List Bool) : Bool :=
+  let authOk : Bool := if (1 : Fin 2) ∈ C then true else serverResp.isNone && (blinded == some a)
+  decide ((0 : Fin 2) ∉ C) && decide (used < allowed) && authOk && F.isElem (desc, a)
+
+/-- Shared client-wire admission predicate for `deliverToClient b` across `oprfHybridHandle` and
+`simHandleNet`: requires client `1` honest, `F.isElem (desc, b)`, and (when server `0` is honest)
+`b` matching `serverResp`. -/
+@[expose] def allowDeliverToClient (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (desc : F.Desc) (serverResp : Option (List Bool)) (b : List Bool) : Bool :=
+  let authOk : Bool := if (0 : Fin 2) ∈ C then true else serverResp == some b
+  decide ((1 : Fin 2) ∉ C) && authOk && F.isElem (desc, b)
+
 /-- Explicit transition handler of `oprfHybrid F gen` on `OPRFProtoState F`. -/
 @[expose] noncomputable def oprfHybridHandle (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (q : (Fin 2 × OPRFInput) ⊕ OPRFNetQ) (s : OPRFProtoState F) :
@@ -380,17 +399,14 @@ structure OPRFProtoState (F : DecodablePrimeOrderGroupFamily) : Type where
     | .readBlinded => pure (.msg (s.clientPending.map (·.blindedMsg)), s)
     | .readResponse => pure (.msg s.serverResp, s)
     | .deliverToServer a =>
-      let authOk : Bool :=
-        if (1 : Fin 2) ∈ C then true
-        else s.serverResp.isNone && (s.clientPending.map (·.blindedMsg) == some a)
-      if (0 : Fin 2) ∉ C ∧ s.used < s.allowed ∧ authOk = true ∧ F.isElem (s.desc, a) = true then
+      if allowDeliverToServer F C s.desc s.used s.allowed s.serverResp
+          (s.clientPending.map (·.blindedMsg)) a then
         pure (.ack, { s with
           serverResp := some (F.smul (s.desc, s.key, a)), used := s.used + 1 })
       else pure (.ack, s)
     | .deliverToClient b => match s.clientPending with
       | some sess =>
-        let authOk : Bool := if (0 : Fin 2) ∈ C then true else s.serverResp == some b
-        if (1 : Fin 2) ∉ C ∧ authOk = true ∧ F.isElem (s.desc, b) = true then do
+        if allowDeliverToClient F C s.desc s.serverResp b then do
           let yOpt ← callRO 1 (.hashOut sess.input (unblindWord F s.desc sess.blind b))
           let resp' := if (0 : Fin 2) ∈ C then s.serverResp else none
           return (.ack, { s with
@@ -497,8 +513,9 @@ theorem oprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
       F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)) :=
     unblindWord_smul_blindWord F s.desc s.key r (H₁ s.desc x)
   have hlt : s.used < s.allowed + 1 := Nat.lt_succ_of_le hu
-  simp [oprfHybridHandle, s₁, hr, hlt, ha, hb, callRO, fixedOPRFRO, hunb, extractDigest,
-    -blindWord_ofUnit_encode, -unblindWord_ofUnit_encode]
+  simp [oprfHybridHandle, allowDeliverToServer, allowDeliverToClient, s₁, hr, hlt, ha, hb,
+    callRO, fixedOPRFRO, hunb, extractDigest, -blindWord_ofUnit_encode,
+    -unblindWord_ofUnit_encode]
 
 /-- Honest-run agreement with `serverEval`: under `C = ∅`, an honest oblivious evaluation of `x`
 returns the exact same output distribution as direct server evaluation `serverEval x`. -/
