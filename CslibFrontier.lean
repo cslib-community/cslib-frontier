@@ -7306,6 +7306,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TaperedRecovery
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit.PolyTime
+public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Indexing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Input
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
@@ -7402,6 +7403,7 @@ public import CslibFrontier.Computability.Communication.Lifting.DangerousProbabi
 public import CslibFrontier.Probability.PMF.TailQuantile
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
+public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Setup
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
@@ -7920,6 +7922,7 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.DataStructure.BPlusTree.Erase.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Computability.PCP.Approximation.KCenter
+public import CslibFrontier.Crypto.Computational.Encryption.ECB.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpTwoSATPower
