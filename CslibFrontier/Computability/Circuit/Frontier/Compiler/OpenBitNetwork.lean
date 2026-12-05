@@ -32,9 +32,11 @@ namespace Cslib.Circuits.Frontier.Compiler
 
 open Set
 
-variable {σ : Signature} {n m : ℕ} (c : Circuit σ n m)
+variable {σ : Signature} {n m : ℕ}
 
 section InputSite
+
+variable (c : Circuit σ n m)
 
 private noncomputable abbrev inputSite (i : Fin n) : Vertex c ⊕ Fin n :=
   (site c i).elim (.inr i) Sum.inl
@@ -148,7 +150,7 @@ end Acceptance
 
 section GraphTensor
 
-variable (I : Interpretation σ Bool) (R : Type*) [CommSemiring R]
+variable (c : Circuit σ n m) (I : Interpretation σ Bool) (R : Type*) [CommSemiring R]
 
 private noncomputable def graphSite : Fin n ⊕ Fin m → Vertex c ⊕ Fin n
   | .inl i => inputSite c i
@@ -159,8 +161,9 @@ private theorem graphSite_injective : Function.Injective (graphSite c) := by
   · change inputSite c i = inputSite c j at h
     cases hi : site c i with
     | none =>
-      cases hj : site c j <;> simp [inputSite, hi, hj] at h
-      exact congrArg Sum.inl h
+      cases hj : site c j with
+      | none => exact congrArg Sum.inl (by simpa [inputSite, hi, hj] using h)
+      | some v => simp [inputSite, hi, hj] at h
     | some v =>
       have hj : site c j = some v := (inputSite_inl c).mp
         (h.symm.trans ((inputSite_inl c).mpr hi))
@@ -172,7 +175,7 @@ private theorem graphSite_injective : Function.Injective (graphSite c) := by
     cases h
   · obtain ⟨_, h⟩ := site_eq_some ((inputSite_inl c).mp h.symm)
     cases h
-  · simpa [graphSite] using h
+  · exact congrArg Sum.inr (Vertex.output.inj (Sum.inl.inj h))
 
 open Classical in
 /-- The graph tensor of a Boolean circuit, with each input and output exposed as a separate bit.
@@ -305,7 +308,7 @@ public theorem openGraphNetwork_contraction [Fintype (Vertex c)] [Fintype (Edge 
   classical
   simp only [TensorNetwork.contraction, Finset.sum_apply, Finset.prod_apply,
     openGraphNetwork_weight]
-  split_ifs with h
+  by_cases h : ∀ o, c.eval I (fun i => z (.inl i)) o = z (.inr o)
   · simp [h, Finset.sum_ite_eq']
   · simp [h]
 
