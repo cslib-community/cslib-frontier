@@ -6434,7 +6434,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3
 public import CslibFrontier.Crypto.Primitives.Hash.MGF1
 public import CslibFrontier.Foundations.Data.Finset.BiUnionFinTwo
 public import CslibFrontier.Computability.Probabilistic.Oracle.SingleOracle
-public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode.Concrete
 public import CslibFrontier.Computability.Machines.Memory.Tape
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple.Flatten
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Batch
@@ -8035,6 +8034,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilist
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Outer
 public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
+public import CslibFrontier.Crypto.Protocols.PIR.Concrete
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Expand
 public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.TimeBound
