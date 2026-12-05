@@ -34,9 +34,9 @@ For root ranks at most seven, the decision distribution agrees with the codec-ba
 a fixed proof gives perfect completeness. For arbitrary fixed replies, the rejection
 probability bounds the decoded input's relative distance to the code up to a rank-dependent
 factor. At every rank, the decision distribution agrees with the field-valued check
-that carries the ordered basis along each branch. The paper-facing field-symbol formulation
-and the comparison with the codec-backed verifier's global basis assignment above rank seven
-remain open in #10719.
+that carries the ordered basis along each branch and supplies a symbol at each legal
+proof cell. The comparison with the codec-backed verifier's global basis assignment
+above rank seven remains open in #10719.
 
 ## Main definitions
 
@@ -53,8 +53,8 @@ remain open in #10719.
 * `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_seven`: agreement
   through the first recursive rank.
-* `eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck`: agreement at every rank
-  with field-valued recursion along the chosen bases.
+* `eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck`: agreement at every rank
+  with the field-valued verifier on the decoded structured proof.
 * `exists_proof_reedSolomonEncodedOracleCheck_of_mem`: perfect completeness.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
 -/
@@ -429,7 +429,7 @@ open scoped ENNReal
 /-- Against any fixed replies, the encoded verifier has the same decision distribution
 as the field-valued traversal carrying the ordered basis along each branch. The typed
 input and proof replies are obtained by decoding the corresponding tagged word replies. -/
-theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k : ℕ} (hw : 2 ≤ w)
+private theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
     {L : Submodule (ZMod 2) (BinaryField w)} (basis : Basis (Fin k) (ZMod 2) L)
@@ -553,6 +553,25 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_
   · exact terminal (S := split.rowSpace label) (d := k / 2 + 3) (by omega) _
       (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
 
+/-- Reading each legal proof cell and each input coordinate as a field symbol gives
+the structured proof and word with the same decision distribution as the encoded verifier. -/
+theorem eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck {w k : ℕ}
+    (hw : 2 ≤ w) {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} (basis : Basis (Fin k) (ZMod 2) L)
+    (reply : Bool × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
+    let word := fun z : L => BinaryField.fieldOfBits B (reply (false, encode z.val))
+    let proof : ReedSolomonBasisProof basis := fun path cell =>
+      BinaryField.fieldOfBits B (reply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2))
+    ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run (fun q => pure (reply q))) =
+      proof.randomCheck word := by
+  intro B encode parent word proof
+  apply (eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck hw htable basis reply).trans
+  exact (proof.randomCheck_eq_of_agree word _ (fun _ _ => rfl)).symm
+
 /-- For every fixed reply function, rejection by the encoded verifier bounds the
 decoded input's relative symbol distance to the Reed–Solomon code, up to
 `880 ^ Nat.clog 2 (k - 5)` at rank `k`.
@@ -564,8 +583,8 @@ bit lists, decoded from their first `w` bits with missing bits set to zero.
 The proof uses the inductive distance transfer of [BenSassonSudan2008], Lemma 6.11
 (pp. 591–594). For `k ≥ 3`, the strict cutoff `Nat.card L / 8` gives the same inclusive
 degree `2 ^ (k - 3) - 1` as in the paper. Below rank three the code contains only the
-zero word. The paper's formulation with field-symbol input and structured proof data
-remains open in #10719. -/
+zero word. The bound follows from decision agreement with the field-valued check
+on the structured proof decoded from the replies. -/
 theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
@@ -581,8 +600,7 @@ theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
           ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
             (fun q => pure (reply q))) false := by
   intro B encode parent word
-  rw [eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck hw htable b reply]
-  exact exists_reedSolomon_close_of_basisRandomCheck b word
-    (fun path x y => BinaryField.fieldOfBits B (reply (reedSolomonProofCellRequest B path x y)))
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable b reply]
+  exact ReedSolomonBasisProof.exists_reedSolomon_close_of_randomCheck _ word
 
 end Cslib.PCP

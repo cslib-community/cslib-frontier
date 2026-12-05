@@ -37,9 +37,11 @@ The field-valued traversal that carries the ordered basis along each branch uses
 the same terminal test and admits the same distance bound for arbitrary field
 values at its proof-cell addresses. These addresses form a finite family of off-graph
 tables indexed by valid branch paths, with size at most `8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5)`
-at rank `k`. Changing values outside this family preserves
-the decision distribution. The decision law also supplies soundness for encoded
-execution. The verifier and its resource bounds are tracked in #10719.
+at rank `k`. A structured proof supplies just these cells. The structured
+check has perfect completeness and the same distance bound, and every extension
+of its proof replies gives the same verdict distribution. The decision law also
+supplies soundness for encoded execution. The verifier and its resource bounds
+are tracked in #10719.
 -/
 
 public section
@@ -586,6 +588,96 @@ theorem reedSolomonBasisRandomCheck_congr_proof [Finite F] {k : ℕ}
       rw [reedSolomonBasisProofCells_of_large basis hk]
       simpa only [ite_eq_left label.property] using hcell
 
+/-- A structured Reed–Solomon proof supplies one field symbol at each legal
+off-graph coordinate of each node reached from the ordered root basis. -/
+abbrev ReedSolomonBasisProof {k : ℕ} {L : Submodule (ZMod 2) F}
+    (basis : Basis (Fin k) (ZMod 2) L) :=
+  (path : List (F ⊕ F)) → reedSolomonBasisProofCells basis path → F
+
+namespace ReedSolomonBasisProof
+
+/-- The field-valued check with a structured proof. The zero extension supplies
+values outside the proof domain, where they have no effect on the verdict. -/
+noncomputable def randomCheck [Finite F] {k : ℕ} {L : Submodule (ZMod 2) F}
+    {basis : Basis (Fin k) (ZMod 2) L} (proof : ReedSolomonBasisProof basis)
+    (word : L → F) : PMF Bool :=
+  open Classical in
+  reedSolomonBasisRandomCheck basis word fun path x y =>
+    if h : (x, y) ∈ reedSolomonBasisProofCells basis path then proof path ⟨(x, y), h⟩ else 0
+
+/-- Every reply function extending the structured proof gives the same decision distribution. -/
+theorem randomCheck_eq_of_agree [Finite F] {k : ℕ} {L : Submodule (ZMod 2) F}
+    {basis : Basis (Fin k) (ZMod 2) L} (proof : ReedSolomonBasisProof basis)
+    (word : L → F) (reply : List (F ⊕ F) → F → F → F)
+    (h : ∀ path (cell : reedSolomonBasisProofCells basis path),
+      proof path cell = reply path cell.val.1 cell.val.2) :
+    proof.randomCheck word = reedSolomonBasisRandomCheck basis word reply := by
+  classical
+  apply reedSolomonBasisRandomCheck_congr_proof basis word
+  intro path cell hc
+  rw [dite_eq_left hc]
+  exact h path ⟨cell, hc⟩
+
+private theorem exists_basisRandomCheck_eq_pure_true [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) {word : L → F}
+    (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
+    ∃ reply : List (F ⊕ F) → F → F → F,
+      reedSolomonBasisRandomCheck basis word reply = PMF.pure true := by
+  classical
+  induction k using Nat.strong_induction_on generalizing L with
+  | ind k ih =>
+    by_cases hsmall : k ≤ 6
+    · refine ⟨fun _ _ _ => 0, ?_⟩
+      rw [reedSolomonBasisRandomCheck_of_small basis hsmall, decide_eq_true hword]
+    have hk : 7 ≤ k := by omega
+    have hsplit : 5 ≤ k := by omega
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let split := reedSolomonSplitOfBasis v hsplit
+    obtain ⟨cells, hrows, hcolumns⟩ :=
+      ReedSolomonSplit.exists_proofValues_mem_reedSolomon_slices basis hsplit hword
+    choose rows hrow using fun label : split.rowLabels =>
+      ih (k / 2 + 3) (by omega) (reedSolomonRowBasis v hv hsplit label.val) (hrows label)
+    choose columns hcolumn using fun label : split.columnLabels =>
+      ih (k - k / 2) (by omega) (reedSolomonColumnBasis v hv hsplit) (hcolumns label)
+    let reply : List (F ⊕ F) → F → F → F
+      | [], x, y => if h : (x, y) ∈ split.proofAddresses L then cells ⟨(x, y), h⟩ else 0
+      | .inl label :: path, x, y =>
+        if h : label ∈ split.rowLabels then rows ⟨label, h⟩ path x y else 0
+      | .inr label :: path, x, y =>
+        if h : label ∈ split.columnLabels then columns ⟨label, h⟩ path x y else 0
+    have hcells : (fun a : split.proofAddresses L => reply [] a.val.1 a.val.2) = cells := by
+      funext a
+      rcases a with ⟨⟨x, y⟩, ha⟩
+      simp only [reply, dite_eq_left ha]
+    refine ⟨reply, ?_⟩
+    rw [reedSolomonBasisRandomCheck_of_large basis hk, hcells]
+    apply Probability.PMF.bind_eq_pure_of_forall_mem_support
+    intro row _
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;>
+      apply Probability.PMF.bind_eq_pure_of_forall_mem_support <;> intro label _
+    · refine Eq.trans ?_ (hcolumn label)
+      congr 1
+      funext path x y
+      rcases label with ⟨l, hl⟩
+      simp only [reply, dite_eq_left (show l ∈ split.columnLabels from hl)]
+    · refine Eq.trans ?_ (hrow label)
+      congr 1
+      funext path x y
+      rcases label with ⟨l, hl⟩
+      simp only [reply, dite_eq_left (show l ∈ split.rowLabels from hl)]
+
+/-- Every Reed–Solomon codeword admits a structured proof that is accepted with probability one. -/
+theorem exists_randomCheck_eq_pure_true_of_mem [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) {word : L → F}
+    (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
+    ∃ proof : ReedSolomonBasisProof basis, proof.randomCheck word = PMF.pure true := by
+  obtain ⟨reply, happ⟩ := exists_basisRandomCheck_eq_pure_true basis hword
+  let proof : ReedSolomonBasisProof basis := fun path a => reply path a.val.1 a.val.2
+  exact ⟨proof, (proof.randomCheck_eq_of_agree word reply (fun _ _ => rfl)).trans happ⟩
+
+end ReedSolomonBasisProof
+
 variable [FiniteDimensional (ZMod 2) F]
 
 namespace AdditiveReedSolomonProofTree
@@ -877,7 +969,7 @@ times `880 ^ Nat.clog 2 (k - 5)` at rank `k`. This is a soundness step for the
 basis-carrying check, using the distance transfer from [BenSassonSudan2008], Lemma 6.11
 (pp. 591–594). The cutoff is the strict degree bound `Nat.card L / 8`, with the
 zero word as the only codeword when `k < 3`. -/
-theorem exists_reedSolomon_close_of_basisRandomCheck [Finite F]
+private theorem exists_reedSolomon_close_of_basisRandomCheck [Finite F]
     {k : ℕ} {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L)
     (word : L → F) (proof : List (F ⊕ F) → F → F → F) :
     ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
@@ -888,6 +980,19 @@ theorem exists_reedSolomon_close_of_basisRandomCheck [Finite F]
   rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr Nat.card_pos.ne') (by simp)]
   convert hcount using 1
   ac_rfl
+
+omit [FiniteDimensional (ZMod 2) F] in
+/-- For any structured proof, the relative symbol distance to a codeword is at most
+`880 ^ Nat.clog 2 (k - 5)` times the rejection probability at rank `k`. The code
+uses the strict degree cutoff `Nat.card L / 8`, which leaves only the zero word
+below rank three. -/
+theorem ReedSolomonBasisProof.exists_reedSolomon_close_of_randomCheck [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} {basis : Basis (Fin k) (ZMod 2) L}
+    (proof : ReedSolomonBasisProof basis) (word : L → F) :
+    ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) / Nat.card L ≤
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * proof.randomCheck word false :=
+  exists_reedSolomon_close_of_basisRandomCheck basis word _
 
 namespace AdditiveReedSolomonProofTree
 
