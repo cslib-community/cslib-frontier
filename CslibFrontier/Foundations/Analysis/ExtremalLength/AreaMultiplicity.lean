@@ -10,14 +10,12 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Complex
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Algebra.Polynomial.AlgebraMap
+import CslibFrontier.Foundations.Analysis.Complex.Area
 import Mathlib.Analysis.Complex.CauchyIntegral
-import Mathlib.MeasureTheory.Function.Jacobian
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
-import Mathlib.RingTheory.Complex
-import Mathlib.RingTheory.Norm.Transitivity
 
 /-!
 # Weighted area inequalities with multiplicity for holomorphic maps
@@ -43,25 +41,20 @@ pulled-back metric `ρ (f z) * ‖f' z‖` by `d` times that of `ρ`.
 
 ## Main results
 
-* `ContinuousLinearMap.det_restrictScalars_smulRight_one`: multiplication by `c : ℂ`, read as a
-  real-linear map of the plane, has determinant `‖c‖ ^ 2`.
-* `Complex.lintegral_image_eq_lintegral_enorm_deriv_sq_mul`: change of variables for a holomorphic
-  injection.
 * `Complex.lintegral_enorm_deriv_sq_mul_comp_le`: the weighted area inequality for a
   holomorphic map with fibres of size at most `d`.
 * `Polynomial.lintegral_enorm_deriv_sq_mul_comp_div_le`: the same over all of `ℂ` for the
   quotient of two polynomials of degree at most `d`.
+* `Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne`: two distinct quotient values off the
+  zeros of `q` rule out `p = C w * q`.
 
 ## Implementation notes
 
-The determinant formula and the change of variables for a holomorphic injection follow
-`ContinuousLinearMap.det_restrictScalars_smulRight_one` in Tau Ceti's
-[`Analysis/Complex/Determinant`](https://github.com/TauCetiProject/TauCeti/blob/32819c6c3c7255b1a891cb44bc195bdf59da7a46/TauCeti/Analysis/Complex/Determinant.lean)
-and `TauCeti.lintegral_image_eq_lintegral_enorm_deriv_sq_mul` with its helpers in
+On each injective piece the proof applies the weighted change of variables
+`Complex.lintegral_image_eq_lintegral_enorm_deriv_sq_mul` from
+`CslibFrontier.Foundations.Analysis.Complex.Area`, which is ported from Tau Ceti's
 [`Analysis/Complex/Conformal/Area`](https://github.com/TauCetiProject/TauCeti/blob/32819c6c3c7255b1a891cb44bc195bdf59da7a46/TauCeti/Analysis/Complex/Conformal/Area.lean)
-(Apache 2.0, by the Tau Ceti contributors). Tau Ceti proves the determinant formula from
-`LinearMap.det_restrictScalars_eq_normSq`, which this library's Mathlib does not have; here it
-comes from `LinearMap.det_restrictScalars` and `Algebra.norm_complex_apply`.
+(Apache 2.0, by the Tau Ceti contributors).
 
 The multiplicity version does not remove the critical points as a finite set: the integrand
 vanishes where `deriv f = 0`, so only the open set where `f` is locally injective matters. That
@@ -79,44 +72,9 @@ public section
 open MeasureTheory Set Filter Topology Polynomial Function
 open scoped ENNReal
 
-namespace ContinuousLinearMap
-
-/-- **The Jacobian of a complex dilation-rotation.** Multiplication by `c : ℂ`, read as an
-`ℝ`-linear map of the plane, has determinant `‖c‖ ^ 2`. -/
-theorem det_restrictScalars_smulRight_one (c : ℂ) :
-    ((smulRight (1 : ℂ →L[ℂ] ℂ) c).restrictScalars ℝ).det = ‖c‖ ^ 2 := by
-  rw [det, coe_restrictScalars, LinearMap.det_restrictScalars, ← det,
-    det_smulRight, Algebra.norm_complex_apply, Complex.normSq_eq_norm_sq]
-  simp
-
-end ContinuousLinearMap
-
 namespace Complex
 
-variable {f : ℂ → ℂ} {s Ω : Set ℂ}
-
-/-- At each point of `s` where `f` is complex differentiable, the real derivative of `f` within
-`s` is multiplication by `deriv f z`. -/
-private theorem hasFDerivWithinAt_smulRight_deriv (hf : ∀ z ∈ s, DifferentiableAt ℂ f z) :
-    ∀ z ∈ s, HasFDerivWithinAt f
-      ((ContinuousLinearMap.smulRight (1 : ℂ →L[ℂ] ℂ) (deriv f z)).restrictScalars ℝ) s z :=
-  fun z hz => ((hf z hz).hasDerivAt.hasFDerivAt.restrictScalars ℝ).hasFDerivWithinAt
-
-/-- The real Jacobian of a holomorphic map, as an extended nonnegative real, is `‖f'‖ₑ ^ 2`. -/
-private theorem ofReal_abs_det_smulRight_one (c : ℂ) :
-    ENNReal.ofReal
-        |((ContinuousLinearMap.smulRight (1 : ℂ →L[ℂ] ℂ) c).restrictScalars ℝ).det| = ‖c‖ₑ ^ 2 := by
-  rw [ContinuousLinearMap.det_restrictScalars_smulRight_one, abs_of_nonneg (by positivity),
-    ← ofReal_norm, ENNReal.ofReal_pow (norm_nonneg _)]
-
-/-- **Change of variables for a holomorphic injection.** Integrating over the image `f '' s` is
-integrating the pulled-back weight against the area distortion `‖deriv f z‖ ^ 2` over `s`. -/
-theorem lintegral_image_eq_lintegral_enorm_deriv_sq_mul (hf : ∀ z ∈ s, DifferentiableAt ℂ f z)
-    (hs : MeasurableSet s) (hinj : InjOn f s) (g : ℂ → ℝ≥0∞) :
-    ∫⁻ w in f '' s, g w = ∫⁻ z in s, ‖deriv f z‖ₑ ^ 2 * g (f z) := by
-  rw [lintegral_image_eq_lintegral_abs_det_fderiv_mul volume hs
-    (hasFDerivWithinAt_smulRight_deriv hf) hinj g]
-  exact lintegral_congr fun z => by rw [ofReal_abs_det_smulRight_one]
+variable {f : ℂ → ℂ} {Ω : Set ℂ}
 
 /-- A holomorphic map is injective on an open neighbourhood of each point where its derivative
 does not vanish. -/
