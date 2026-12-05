@@ -7,30 +7,37 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# Exact Corrupted-Both UC Emulation for Hashed-DH (`2HashDH`) OPRF
+# Exact Both-Corrupted Black-Box Execution Equality for Hashed-DH (`2HashDH`) UC OPRF
 
-This module proves exact black-box dummy-adversary UC realization of `foprf gen outBits` by
-`oprfReal F gen outBits` with ideal-side simulator `oprfSim F outBits` when both server and client
-are corrupted (`C = {0, 1}`), as equality of the environment-output law:
+This module proves exact black-box execution equality between `oprfReal F gen outBits` and
+`(foprf gen outBits).toProtocol` with ideal-side simulator `oprfSim F outBits` at the fixed
+both-corrupted set `C = {0, 1}` in the typed pull and programmable-RO model:
 
 * `Cslib.Crypto.Protocols.UC.OPRF.eval_exec_oprf_corruptBoth`:
   `(exec (oprfReal F gen outBits) A {0, 1} Z κ z).eval =`
   `(exec (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A) {0, 1} Z κ z).eval`.
 
+The theorem quantifies over every typed adversary `A` and establishes the output-law equality
+component of black-box dummy-adversary UC emulation (`C = {0, 1}`), while strict machine PPT
+execution remains open in `#6043` (background: [Canetti2020], ePrint 2000/067 of Feb 11, 2020,
+§4.3.1 Definition 10 and Claim 11, §4.3.2 Definition 12 and Claim 13, and §4.4).
+
 Since both parties are corrupted, the party-input steps are inert while the oracle and network
-steps still execute; the theorem certifies that `oprfSim`'s programmed trapdoor `H₁`, lazy `H₂`,
+steps still execute; the proof certifies that `oprfSim`'s programmed trapdoor `H₁`, lazy `H₂`,
 and `readParams` relay (via `foprf`'s `status`) reproduce the exact environment-output law of the
 real execution. Exact simulation for `C = {0}` and the Gap-CDH and one-more gap Diffie–Hellman
-reductions for `C = ∅` and `C = {1}` are not proved here; they are tracked in `#8377`.
+reductions for `C = ∅` and `C = {1}` are not proved here; they remain tracked in `#8377` and
+`#5293`.
 
 ## Main results
 
@@ -38,8 +45,9 @@ reductions for `C = ∅` and `C = {1}` are not proved here; they are tracked in 
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC emulation and dummy-adversary
-  completeness.
+* [R. Canetti, *Universally Composable Security*][Canetti2020] (ePrint 2000/067 of Feb 11, 2020),
+  Section 4.3.1 (Definition 10 and Claim 11), Section 4.3.2 (Definition 12 and Claim 13), and
+  Section 4.4: dummy-adversary completeness, black-box simulation, and UC hybrid composition.
 -/
 
 public section
@@ -155,18 +163,17 @@ private def CoreCBInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
 
 private def IdealCBInv (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (d : F.Desc)
     (st : OPRFSimState F × OPRFState F.Desc) : Prop :=
-  st.1.secParam = κ ∧ st.2.secParam = κ ∧ st.2.param = d ∧
-    ∀ c, st.1.core = some c → CoreCBInv F d c
+  st.1.secParam = κ ∧ st.2.param = d ∧ ∀ c, st.1.core = some c → CoreCBInv F d c
 
-private noncomputable def toCBRo (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (st : OPRFSimState F × OPRFState F.Desc) : OPRFROQuery F → Option OPRFROValue :=
-  match st.1.core with
+private noncomputable def toCBRo (F : DecodablePrimeOrderGroupFamily)
+    (sim : OPRFSimState F) : OPRFROQuery F → Option OPRFROValue :=
+  match sim.core with
   | none => fun _ => none
   | some c => fun
     | .hashGroup d' x =>
-      if F.encDesc d' == F.encDesc d then
+      if F.encDesc d' == F.encDesc c.desc then
         (c.h1Trapdoor.lookup x).map fun sc =>
-          .groupElem (blindWord F d sc (F.encode d (F.generator d)))
+          .groupElem (blindWord F c.desc sc (F.encode c.desc (F.generator c.desc)))
       else (c.h1Other.lookup (.hashGroup d' x)).map .groupElem
     | .hashOut x u => (c.h2Cache.lookup (x, u)).map .digest
 
@@ -186,8 +193,7 @@ private theorem cb_runWith_simWithCore {α : Type} (F : DecodablePrimeOrderGroup
             (k f.toStatus { desc := d, key := key.val }) f).map
             fun r => ((r.1.1, { sim with core := some r.1.2 }), r.2) := by
   have h1 : (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) := by decide
-  rw [simWithCore_of_mem_client F h1]
-  rw [ProbOracleComp.runWith_bind]
+  rw [simWithCore_of_mem_client F h1, ProbOracleComp.runWith_bind]
   dsimp only [foprfNetHandler]
   erw [runWith_simQueryStatus_foprf F gen outBits κ {0, 1} f]
   rw [PMF.pure_bind]
@@ -195,7 +201,8 @@ private theorem cb_runWith_simWithCore {α : Type} (F : DecodablePrimeOrderGroup
   | some c =>
     simp only [simInitCore, hsc, pure_bind, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_pure]
-    rw [← PMF.bind_pure_comp]; rfl
+    rw [← PMF.bind_pure_comp]
+    rfl
   | none =>
     subst hf
     simp only [simInitCore, hsc, bind_assoc, pure_bind, OPRFState.toStatus]
@@ -203,25 +210,28 @@ private theorem cb_runWith_simWithCore {α : Type} (F : DecodablePrimeOrderGroup
     refine congrArg (PMF.bind _) (funext fun _ => ?_)
     rw [ProbOracleComp.runWith_bind]
     simp only [ProbOracleComp.runWith_pure]
-    rw [← PMF.bind_pure_comp]; rfl
+    rw [← PMF.bind_pure_comp]
+    rfl
 
 open Classical in
-private theorem toCBRo_update_h1 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F)
-    (x : List Bool) (sc : UnitScalar) :
-    toCBRo F d ({ sim with core := some { c with h1Trapdoor := (x, sc) :: c.h1Trapdoor } }, f) =
-      Function.update (toCBRo F d ({ sim with core := some c }, f)) (.hashGroup d x)
-        (some (.groupElem (blindWord F d sc (F.encode d (F.generator d))))) := by
-  funext q; cases q with
+private theorem toCBRo_update_h1 (F : DecodablePrimeOrderGroupFamily)
+    (sim : OPRFSimState F) (c : OPRFSimCore F) (x : List Bool) (sc : UnitScalar) :
+    toCBRo F { sim with core := some { c with h1Trapdoor := (x, sc) :: c.h1Trapdoor } } =
+      Function.update (toCBRo F { sim with core := some c }) (.hashGroup c.desc x)
+        (some (.groupElem (blindWord F c.desc sc (F.encode c.desc (F.generator c.desc))))) := by
+  funext q
+  cases q with
   | hashGroup d' x' =>
-    by_cases hdx : (OPRFROQuery.hashGroup d' x') = .hashGroup d x
+    by_cases hdx : (OPRFROQuery.hashGroup d' x') = .hashGroup c.desc x
     · cases hdx
       simp only [toCBRo, beq_self_eq_true, ↓reduceIte, Function.update_self]
       change Option.map _ (RandomOracle.ofList ((x, sc) :: c.h1Trapdoor) x) = _
-      rw [RandomOracle.ofList_cons, Function.update_self]; rfl
+      rw [RandomOracle.ofList_cons, Function.update_self]
+      rfl
     · simp only [toCBRo, Function.update_of_ne hdx]
-      by_cases hdd : F.encDesc d' == F.encDesc d
-      · have hxne : x' ≠ x := fun hx => hdx (by rw [F.encDesc.injective (beq_iff_eq.mp hdd), hx])
+      by_cases hdd : F.encDesc d' == F.encDesc c.desc
+      · have hxne : x' ≠ x := fun hx =>
+          hdx (by rw [F.encDesc.injective (beq_iff_eq.mp hdd), hx])
         simp only [hdd, ↓reduceIte]
         change Option.map _ (RandomOracle.ofList ((x, sc) :: c.h1Trapdoor) x') =
           Option.map _ (RandomOracle.ofList c.h1Trapdoor x')
@@ -230,14 +240,14 @@ private theorem toCBRo_update_h1 (F : DecodablePrimeOrderGroupFamily) (d : F.Des
   | hashOut _ _ => simp [toCBRo, Function.update]
 
 open Classical in
-private theorem toCBRo_update_h1Other (F : DecodablePrimeOrderGroupFamily) (d d' : F.Desc)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F)
-    (x : List Bool) (w : List Bool) (hdd : (F.encDesc d' == F.encDesc d) = false) :
-    toCBRo F d
-        ({ sim with core := some { c with h1Other := (.hashGroup d' x, w) :: c.h1Other } }, f) =
-      Function.update (toCBRo F d ({ sim with core := some c }, f)) (.hashGroup d' x)
+private theorem toCBRo_update_h1Other (F : DecodablePrimeOrderGroupFamily) (d' : F.Desc)
+    (sim : OPRFSimState F) (c : OPRFSimCore F) (x w : List Bool)
+    (hdd : (F.encDesc d' == F.encDesc c.desc) = false) :
+    toCBRo F { sim with core := some { c with h1Other := (.hashGroup d' x, w) :: c.h1Other } } =
+      Function.update (toCBRo F { sim with core := some c }) (.hashGroup d' x)
         (some (.groupElem w)) := by
-  funext q; cases q with
+  funext q
+  cases q with
   | hashGroup d'' x'' =>
     by_cases hq : OPRFROQuery.hashGroup d'' x'' = .hashGroup d' x
     · cases hq
@@ -245,9 +255,10 @@ private theorem toCBRo_update_h1Other (F : DecodablePrimeOrderGroupFamily) (d d'
       change Option.map OPRFROValue.groupElem
         (RandomOracle.ofList ((OPRFROQuery.hashGroup d' x, w) :: c.h1Other)
           (.hashGroup d' x)) = _
-      rw [RandomOracle.ofList_cons, Function.update_self]; rfl
+      rw [RandomOracle.ofList_cons, Function.update_self]
+      rfl
     · simp only [toCBRo, Function.update_of_ne hq]
-      by_cases hdd'' : F.encDesc d'' == F.encDesc d
+      by_cases hdd'' : F.encDesc d'' == F.encDesc c.desc
       · simp only [hdd'', ↓reduceIte]
       · simp only [hdd'', Bool.false_eq_true, ↓reduceIte]
         change Option.map OPRFROValue.groupElem
@@ -259,13 +270,13 @@ private theorem toCBRo_update_h1Other (F : DecodablePrimeOrderGroupFamily) (d d'
   | hashOut _ _ => simp [toCBRo, Function.update]
 
 open Classical in
-private theorem toCBRo_update_h2 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F)
-    (x u : List Bool) (y : ℕ) :
-    toCBRo F d ({ sim with core := some { c with h2Cache := ((x, u), y) :: c.h2Cache } }, f) =
-      Function.update (toCBRo F d ({ sim with core := some c }, f)) (.hashOut x u)
+private theorem toCBRo_update_h2 (F : DecodablePrimeOrderGroupFamily)
+    (sim : OPRFSimState F) (c : OPRFSimCore F) (x u : List Bool) (y : ℕ) :
+    toCBRo F { sim with core := some { c with h2Cache := ((x, u), y) :: c.h2Cache } } =
+      Function.update (toCBRo F { sim with core := some c }) (.hashOut x u)
         (some (.digest y)) := by
-  funext q; cases q with
+  funext q
+  cases q with
   | hashGroup _ _ => simp [toCBRo, Function.update]
   | hashOut x' u' =>
     by_cases hq : (OPRFROQuery.hashOut x' u' : OPRFROQuery F) = .hashOut x u
@@ -273,7 +284,8 @@ private theorem toCBRo_update_h2 (F : DecodablePrimeOrderGroupFamily) (d : F.Des
       simp only [toCBRo, Function.update_self]
       change Option.map OPRFROValue.digest
         (RandomOracle.ofList (((x, u), y) :: c.h2Cache) (x, u)) = _
-      rw [RandomOracle.ofList_cons, Function.update_self]; rfl
+      rw [RandomOracle.ofList_cons, Function.update_self]
+      rfl
     · have hne : (x', u') ≠ (x, u) := fun h => hq (by cases h; rfl)
       simp only [toCBRo, Function.update_of_ne hq]
       change Option.map OPRFROValue.digest
@@ -281,25 +293,36 @@ private theorem toCBRo_update_h2 (F : DecodablePrimeOrderGroupFamily) (d : F.Des
         Option.map OPRFROValue.digest (RandomOracle.ofList c.h2Cache (x', u'))
       rw [RandomOracle.ofList_cons, Function.update_of_ne hne]
 
+private theorem toCBRo_none (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sim : OPRFSimState F) (hsc : sim.core = none) (key : ZMod (F.order d)) :
+    toCBRo F { sim with core := some { desc := d, key := key.val } } = toCBRo F sim := by
+  funext q
+  cases q with
+  | hashGroup d' _ =>
+    simp only [toCBRo, hsc]
+    split_ifs <;> rfl
+  | hashOut _ _ => simp [toCBRo, hsc]
+
 open Classical in
 private theorem cb_simHandleRO_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (roQ : OPRFROQuery F) (sim : OPRFSimState F)
-    (f : OPRFState F.Desc) (c : OPRFSimCore F) (hc : c.desc = d) (hsec : sim.secParam = κ) :
+    (outBits : ℕ → ℕ) (κ : ℕ) (roQ : OPRFROQuery F) (sim : OPRFSimState F)
+    (f : OPRFState F.Desc) (c : OPRFSimCore F) (hsec : sim.secParam = κ) :
     ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
         (simHandleRO F outBits sim.secParam {0, 1} roQ c) f).map
-          fun r => (r.1.1, toCBRo F d ({ sim with core := some r.1.2 }, f))) =
-      stepROFn F outBits κ roQ (toCBRo F d ({ sim with core := some c }, f)) := by
+          fun r => (r.1.1, toCBRo F { sim with core := some r.1.2 })) =
+      stepROFn F outBits κ roQ (toCBRo F { sim with core := some c }) := by
   have h01 : ¬ ((0 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) ∧
       (1 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) := by decide
   have h10 : ¬ ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2)) ∧
       (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2))) := by decide
-  subst hsec; subst hc
+  subst hsec
   cases roQ with
   | hashGroup d' x =>
     rw [simHandleRO_hashGroup]
     by_cases hdd : F.encDesc d' == F.encDesc c.desc
     · have hdEq : d' = c.desc := F.encDesc.injective (beq_iff_eq.mp hdd)
-      subst hdEq; simp only [hdd, ↓reduceIte, simEnsureH1]
+      subst hdEq
+      simp only [hdd, ↓reduceIte, simEnsureH1]
       cases hlk : c.h1Trapdoor.lookup x with
       | some sc =>
         simp only [ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, PMF.pure_bind,
@@ -310,8 +333,9 @@ private theorem cb_simHandleRO_step (F : DecodablePrimeOrderGroupFamily) (gen : 
         simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           ProbOracleComp.runWith_pure, sampleUnitElem, oprfROSample, ProbComp.eval_uniform,
           pmf_norm]
-        congr 1; funext t
-        rw [toCBRo_update_h1 F c.desc sim f c x (.ofUnit t), blindWord_ofUnit_encode]
+        congr 1
+        funext t
+        rw [toCBRo_update_h1 F sim c x (.ofUnit t), blindWord_ofUnit_encode]
     · simp only [Bool.not_eq_true] at hdd
       simp only [hdd, Bool.false_eq_true, ↓reduceIte]
       cases hlk : c.h1Other.lookup (.hashGroup d' x) with
@@ -322,8 +346,9 @@ private theorem cb_simHandleRO_step (F : DecodablePrimeOrderGroupFamily) (gen : 
         rw [stepROFn, RandomOracle.answer_of_none _ _ _ (by simp [toCBRo, hdd, hlk])]
         simp only [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, oprfROSample,
           pmf_norm]
-        congr 1; funext ⟨_, w⟩
-        rw [toCBRo_update_h1Other F c.desc d' sim f c x w hdd]
+        congr 1
+        funext ⟨_, w⟩
+        rw [toCBRo_update_h1Other F d' sim c x w hdd]
   | hashOut x u =>
     cases hlk : c.h2Cache.lookup (x, u) with
     | some y =>
@@ -331,100 +356,185 @@ private theorem cb_simHandleRO_step (F : DecodablePrimeOrderGroupFamily) (gen : 
       simp only [ProbOracleComp.runWith_pure, PMF.pure_map, stepROFn, RandomOracle.answer,
         toCBRo, hlk, Option.map_some]
     | none =>
-      rw [simHandleRO_hashOut_fresh F outBits sim.secParam h01 h10 hlk]
-      rw [stepROFn, RandomOracle.answer_of_none _ _ _ (by simp [toCBRo, hlk])]
+      rw [simHandleRO_hashOut_fresh F outBits sim.secParam h01 h10 hlk,
+        stepROFn, RandomOracle.answer_of_none _ _ _ (by simp [toCBRo, hlk])]
       simp only [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, oprfROSample,
         pmf_norm]
-      congr 1; funext y
-      rw [toCBRo_update_h2 F c.desc sim f c x u y]
+      congr 1
+      funext y
+      rw [toCBRo_update_h2 F sim c x u y]
 
-private theorem toCBRo_none (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (hsc : sim.core = none) (key : ZMod (F.order d)) :
-    toCBRo F d ({ sim with core := some { desc := d, key := key.val } }, f) =
-      toCBRo F d (sim, f) := by
-  funext q; cases q with
-  | hashGroup d' _ => simp only [toCBRo, hsc]; split_ifs <;> rfl
-  | hashOut _ _ => simp [toCBRo, hsc]
+private theorem cb_keep_ro (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
+    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (roQ : OPRFROQuery F)
+    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F) (hc : CoreCBInv F d c)
+    (r : (OPRFROValue × OPRFSimCore F) × OPRFState F.Desc)
+    (hm : r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+      (simHandleRO F outBits sim.secParam {0, 1} roQ c) f).support) :
+    CoreCBInv F d r.1.2 ∧ r.2 = f := by
+  have h01 : ¬ ((0 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) ∧
+      (1 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) := by decide
+  have h10 : ¬ ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2)) ∧
+      (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2))) := by decide
+  cases roQ with
+  | hashGroup d' x =>
+    rw [simHandleRO_hashGroup] at hm
+    split_ifs at hm
+    · unfold simEnsureH1 at hm
+      cases hlk : c.h1Trapdoor.lookup x <;>
+        simp only [hlk, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_sample, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
+          PMF.mem_support_bind_iff] at hm
+      · rcases hm with ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩
+        exact ⟨hc, rfl⟩
+      · rcases hm with ⟨⟨_, _⟩, ⟨rfl, rfl⟩, rfl⟩
+        exact ⟨hc, rfl⟩
+    · cases hlk : c.h1Other.lookup (.hashGroup d' x) <;>
+        simp only [hlk, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample_bind,
+          PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at hm
+      · rcases hm with ⟨_, -, rfl⟩
+        exact ⟨hc, rfl⟩
+      · rw [hm]
+        exact ⟨hc, rfl⟩
+  | hashOut x u =>
+    cases hlk : c.h2Cache.lookup (x, u) with
+    | some _ =>
+      rw [simHandleRO_hashOut_of_some F outBits sim.secParam {0, 1} hlk,
+        ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm
+      rw [hm]
+      exact ⟨hc, rfl⟩
+    | none =>
+      rw [simHandleRO_hashOut_fresh F outBits sim.secParam h01 h10 hlk,
+        ProbOracleComp.runWith_sample_bind] at hm
+      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff] at hm
+      rcases hm with ⟨_, -, rfl⟩
+      exact ⟨hc, rfl⟩
 
-private theorem cb_ideal_step_ro {α : Type} (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (roQ : OPRFROQuery F)
-    (fallback : α) (wrap : OPRFROValue → α) (sim : OPRFSimState F) (f : OPRFState F.Desc)
-    (hinv : IdealCBInv F κ d (sim, f)) :
-    (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-        (simWithCore F {0, 1} fallback (fun _ c => do
-          let (v, c') ← simHandleRO F outBits sim.secParam {0, 1} roQ c
-          return (wrap v, c')) sim) f).map
-          (fun r => (r.1.1, toCBRo F d (r.1.2, r.2))) =
-      (stepROFn F outBits κ roQ (toCBRo F d (sim, f))).map fun (v, ro') => (wrap v, ro') := by
-  have hwrap : ∀ c, c.desc = d →
+private theorem cb_net_core_spec (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
+    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (netQ : OPRFNetQ)
+    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F) (hc : CoreCBInv F d c) :
+    (∀ r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+        (simHandleNet F {0, 1} f.toStatus netQ c) f).support, CoreCBInv F d r.1.2 ∧ r.2 = f) ∧
       ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-          (do let (v, c') ← simHandleRO F outBits sim.secParam {0, 1} roQ c
-              return (wrap v, c')) f).map
-          fun r => ((r.1.1, { sim with core := some r.1.2 }), r.2)).map
-          (fun r : (α × OPRFSimState F) × OPRFState F.Desc =>
-            (r.1.1, toCBRo F d (r.1.2, r.2))) =
-        (stepROFn F outBits κ roQ (toCBRo F d ({ sim with core := some c }, f))).map
-          fun (v, ro') => (wrap v, ro') := fun c hc => by
-    rw [ProbOracleComp.runWith_bind, PMF.map_comp, PMF.map_bind]
-    have hsub := congrArg (PMF.map fun (v, ro') => (wrap v, ro'))
-      (cb_simHandleRO_step F gen outBits κ d roQ sim f c hc hinv.1)
-    rw [PMF.map_comp] at hsub; rw [← hsub, ← PMF.bind_pure_comp]
-    congr 1; funext ⟨⟨v, c'⟩, f'⟩
-    simp [ProbOracleComp.runWith_pure, PMF.pure_map, toCBRo]
-  rw [cb_runWith_simWithCore F gen outBits κ d fallback _ sim f hinv.2.2.1]
+          (simHandleNet F {0, 1} f.toStatus netQ c) f).map
+        fun r => (.inr (.inl r.1.1), toCBRo F { sim with core := some r.1.2 })) =
+        corruptBothHandler F outBits κ d (.inr (.inr (.inl netQ)))
+          (toCBRo F { sim with core := some c }) := by
+  have h0d : decide ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) = false := by decide
+  refine ⟨fun r hr => ?_, ?_⟩
+  · cases netQ with
+    | readParams | readBlinded | readResponse =>
+      simp only [simHandleNet, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr
+      rw [hr]
+      exact ⟨hc, rfl⟩
+    | deliverToServer _ =>
+      simp only [simHandleNet, allowDeliverToServer, h0d, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr
+      rw [hr]
+      exact ⟨hc, rfl⟩
+    | deliverToClient _ =>
+      simp only [simHandleNet, hc.2.1, ProbOracleComp.runWith_pure,
+        PMF.mem_support_pure_iff] at hr
+      rw [hr]
+      exact ⟨hc, rfl⟩
+  · cases netQ with
+    | readParams | readBlinded | readResponse | deliverToServer _ | deliverToClient _ =>
+      simp only [simHandleNet, allowDeliverToServer, hc.1, hc.2.1, hc.2.2, h0d, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map, Option.map_none,
+        corruptBothHandler]
+
+private theorem cb_ro_core_spec {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (roQ : OPRFROQuery F)
+    (wrap : OPRFROValue → α) (sim : OPRFSimState F) (f : OPRFState F.Desc)
+    (hsec : sim.secParam = κ) (c : OPRFSimCore F) (hc : CoreCBInv F d c) :
+    (∀ r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+        (simHandleRO F outBits sim.secParam {0, 1} roQ c) f).support,
+        CoreCBInv F d r.1.2 ∧ r.2 = f) ∧
+      ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+          (simHandleRO F outBits sim.secParam {0, 1} roQ c) f).map
+        fun r => (wrap r.1.1, toCBRo F { sim with core := some r.1.2 })) =
+        (stepROFn F outBits κ roQ (toCBRo F { sim with core := some c })).map
+          fun (v, ro') => (wrap v, ro') := by
+  refine ⟨cb_keep_ro F gen outBits κ d roQ sim f c hc, ?_⟩
+  rw [← cb_simHandleRO_step F gen outBits κ roQ sim f c hsec, PMF.map_comp]
+  rfl
+
+private theorem cb_simWithCore_spec {α β : Type} (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (fb : α)
+    (wrap : β → α)
+    (k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (β × OPRFSimCore F))
+    (ref : (OPRFROQuery F → Option OPRFROValue) →
+      PMF (α × (OPRFROQuery F → Option OPRFROValue)))
+    (sim : OPRFSimState F) (f : OPRFState F.Desc) (hst : IdealCBInv F κ d (sim, f))
+    (hk : ∀ c : OPRFSimCore F, CoreCBInv F d c →
+      (∀ r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+          (k f.toStatus c) f).support, CoreCBInv F d r.1.2 ∧ r.2 = f) ∧
+        ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+            (k f.toStatus c) f).map
+          fun r => (wrap r.1.1, toCBRo F { sim with core := some r.1.2 })) =
+          ref (toCBRo F { sim with core := some c })) :
+    (∀ y ∈ ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+        (simWithCore F {0, 1} fb (fun st c => do
+          let (v, c') ← k st c; return (wrap v, c')) sim) f).map
+          (Equiv.prodAssoc _ _ _)).support,
+      IdealCBInv F κ d y.2) ∧
+      (((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+        (simWithCore F {0, 1} fb (fun st c => do
+          let (v, c') ← k st c; return (wrap v, c')) sim) f).map
+          (Equiv.prodAssoc _ _ _)).map (Prod.map id (fun st => toCBRo F st.1))) =
+        ref (toCBRo F sim) := by
+  have hcore : ∀ c : OPRFSimCore F, CoreCBInv F d c →
+      toCBRo F { sim with core := some c } = toCBRo F sim →
+      (∀ y ∈ ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+          (do let (v, c') ← k f.toStatus c; return (wrap v, c')) f).map
+          fun r => (r.1.1, ({ sim with core := some r.1.2 }, r.2))).support,
+        IdealCBInv F κ d y.2) ∧
+        (((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+            (do let (v, c') ← k f.toStatus c; return (wrap v, c')) f).map
+            fun r => (r.1.1, ({ sim with core := some r.1.2 }, r.2))).map
+          (Prod.map id (fun st => toCBRo F st.1))) = ref (toCBRo F sim) := by
+    intro c hc hro
+    obtain ⟨hkeepc, hstepc⟩ := hk c hc
+    refine ⟨fun y hy => ?_, ?_⟩
+    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.mem_support_map_iff,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hy
+      rcases hy with ⟨r, ⟨r₀, hr₀, rfl⟩, rfl⟩
+      obtain ⟨hc', rfl⟩ := hkeepc r₀ hr₀
+      exact ⟨hst.1, hst.2.1, fun _ h => by cases h; exact hc'⟩
+    · rw [ProbOracleComp.runWith_bind, PMF.map_comp, PMF.map_bind, ← hro, ← hstepc,
+        ← PMF.bind_pure_comp]
+      congr 1
+      funext ⟨⟨v, c'⟩, f'⟩
+      simp [ProbOracleComp.runWith_pure, PMF.pure_map]
+  have hmap : ∀ p : PMF ((α × OPRFSimCore F) × OPRFState F.Desc),
+      (p.map fun r => ((r.1.1, { sim with core := some r.1.2 }), r.2)).map
+          (Equiv.prodAssoc _ _ _) =
+        p.map fun r => (r.1.1, ({ sim with core := some r.1.2 }, r.2)) := fun p => by
+    rw [PMF.map_comp]
+    rfl
+  rw [cb_runWith_simWithCore F gen outBits κ d fb _ sim f hst.2.1]
   cases hsc : sim.core with
   | some c =>
-    have hro : toCBRo F d ({ sim with core := some c }, f) = toCBRo F d (sim, f) := by
-      simp [toCBRo, hsc]
-    have h := hwrap c (hinv.2.2.2 c hsc).1
-    rwa [hro] at h
+    rw [hmap]
+    exact hcore c (hst.2.2 c hsc) (by simp [toCBRo, hsc])
   | none =>
-    simp only [PMF.map_bind]
-    have hstep' : ∀ key : ZMod (F.order d),
-        ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-            (do let (v, c') ← simHandleRO F outBits sim.secParam {0, 1} roQ
-                  { desc := d, key := key.val }
-                return (wrap v, c')) f).map
-            fun r => ((r.1.1, { sim with core := some r.1.2 }), r.2)).map
-            (fun r : (α × OPRFSimState F) × OPRFState F.Desc =>
-              (r.1.1, toCBRo F d (r.1.2, r.2))) =
-          (stepROFn F outBits κ roQ (toCBRo F d (sim, f))).map
-            fun (v, ro') => (wrap v, ro') := fun key => by
-      rw [← toCBRo_none F d sim f hsc key]; exact hwrap { desc := d, key := key.val } rfl
-    simp only [hstep']; exact PMF.bind_const _ _
-
-private theorem cb_ideal_step_net (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (netQ : OPRFNetQ)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (hst : IdealCBInv F κ d (sim, f)) :
-    (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-        (simWithCore F {0, 1} (.inr (.inl .ack)) (fun st c => do
-          let (r, c') ← simHandleNet F {0, 1} st netQ c
-          return (.inr (.inl r), c')) sim) f).map
-          (fun r => (r.1.1, toCBRo F d (r.1.2, r.2))) =
-      corruptBothHandler F outBits κ d (.inr (.inr (.inl netQ))) (toCBRo F d (sim, f)) := by
-  have hnet : ∀ c : OPRFSimCore F, CoreCBInv F d c →
-      toCBRo F d ({ sim with core := some c }, f) = toCBRo F d (sim, f) →
-      ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-          (do let (r, c') ← simHandleNet F {0, 1} f.toStatus netQ c
-              return (.inr (.inl r), c')) f).map
-          fun r => ((r.1.1, { sim with core := some r.1.2 }), r.2)).map
-          (fun r => (r.1.1, toCBRo F d (r.1.2, r.2))) =
-        corruptBothHandler F outBits κ d (.inr (.inr (.inl netQ))) (toCBRo F d (sim, f)) :=
-    fun c ⟨hc, hsb, hsr⟩ hro => by
-      have h0d : decide ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) = false := by decide
-      cases netQ with
-      | readParams | readBlinded | readResponse | deliverToServer _ | deliverToClient _ =>
-        simp only [simHandleNet, allowDeliverToServer, hc, hsb, hsr, h0d, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-          PMF.pure_bind, PMF.pure_map, Option.map_none, hro, corruptBothHandler]
-  rw [cb_runWith_simWithCore F gen outBits κ d _ _ sim f hst.2.2.1]
-  cases hsc : sim.core with
-  | some c => exact hnet c (hst.2.2.2 c hsc) (by simp [toCBRo, hsc])
-  | none =>
-    simp only [PMF.map_bind]
-    have hconst := fun key : ZMod (F.order d) =>
-      hnet { desc := d, key := key.val } ⟨rfl, rfl, rfl⟩ (toCBRo_none F d sim f hsc key)
-    simp only [hconst]; exact PMF.bind_const _ _
+    simp only [PMF.map_bind, hmap]
+    have hall : ∀ key : ZMod (F.order d),
+        (∀ y ∈ ((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+            (do let (v, c') ← k f.toStatus { desc := d, key := key.val }; return (wrap v, c'))
+              f).map fun r => (r.1.1, ({ sim with core := some r.1.2 }, r.2))).support,
+          IdealCBInv F κ d y.2) ∧
+          (((ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
+            (do let (v, c') ← k f.toStatus { desc := d, key := key.val }; return (wrap v, c'))
+              f).map fun r => (r.1.1, ({ sim with core := some r.1.2 }, r.2))).map
+            (Prod.map id (fun st => toCBRo F st.1))) = ref (toCBRo F sim) := fun key =>
+      hcore { desc := d, key := key.val } ⟨rfl, rfl, rfl⟩ (toCBRo_none F d sim hsc key)
+    refine ⟨fun y hy => ?_, ?_⟩
+    · rw [PMF.mem_support_bind_iff] at hy
+      rcases hy with ⟨key, -, hy⟩
+      exact (hall key).1 y hy
+    · refine (congrArg (PMF.bind _) (funext fun key => (hall key).2)).trans ?_
+      exact PMF.bind_const _ _
 
 private theorem cb_ideal_handle_inr (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (outBits : ℕ → ℕ) (κ : ℕ) (q' : RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
@@ -440,181 +550,63 @@ private theorem cb_ideal_handle_inr (F : DecodablePrimeOrderGroupFamily) (gen : 
     (closeEval_runFrom_liftNet (corruptRouter {0, 1} ((foprf gen outBits).toProtocol κ {0, 1}))
       (oprfSimHandle F outBits {0, 1} q' sim) f)
 
-private theorem cb_ideal_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
+private theorem cb_ideal_spec (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
     (st : OPRFSimState F × OPRFState F.Desc) (hst : IdealCBInv F κ d st) :
-    (oprfIdealHandler F gen outBits κ {0, 1} q st).map (Prod.map id (toCBRo F d)) =
-      corruptBothHandler F outBits κ d q (toCBRo F d st) := by
+    (∀ y ∈ (oprfIdealHandler F gen outBits κ {0, 1} q st).support, IdealCBInv F κ d y.2) ∧
+      (oprfIdealHandler F gen outBits κ {0, 1} q st).map (Prod.map id (fun s => toCBRo F s.1)) =
+        corruptBothHandler F outBits κ d q (toCBRo F st.1) := by
   rcases st with ⟨sim, f⟩
   have hmem : ∀ i : Fin 2, i ∈ ({0, 1} : Finset (Fin 2)) := fun i => by fin_cases i <;> decide
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-  · change (Machine.closeEval (((execMachine (foprf gen outBits).toProtocol (oprfSim F outBits)
-      κ {0, 1}).handle (.inl (i, x))).run (sim, f))).map _ = _
-    erw [execMachine_handle_inl_of_mem _ _ _ _ (hmem i), StateT.run_pure, Machine.closeEval_pure,
-      PMF.pure_map]; rfl
+  · have hEq : oprfIdealHandler F gen outBits κ {0, 1} (.inl (i, x)) (sim, f) =
+        PMF.pure (none, (sim, f)) := by
+      change Machine.closeEval (((execMachine (foprf gen outBits).toProtocol (oprfSim F outBits)
+        κ {0, 1}).handle (.inl (i, x))).run (sim, f)) = _
+      erw [execMachine_handle_inl_of_mem _ _ _ _ (hmem i), StateT.run_pure, Machine.closeEval_pure]
+      rfl
+    rw [hEq, PMF.pure_map]
+    exact ⟨fun y hy => by rw [PMF.mem_support_pure_iff] at hy; rw [hy]; exact hst, by
+      simp [corruptBothHandler]⟩
   · rw [cb_ideal_handle_inr]
-    simp [oprfSimHandle, ProbOracleComp.runWith_pure, PMF.pure_map, corruptBothHandler]
-  · rw [cb_ideal_handle_inr]; simp only [oprfSimHandle, PMF.map_comp]
-    simpa only [Function.comp_def, Equiv.prodAssoc_apply, Prod.map_apply, id_eq] using
-      cb_ideal_step_net F gen outBits κ d netQ sim f hst
+    simp only [oprfSimHandle, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.mem_support_pure_iff,
+      corruptBothHandler]
+    exact ⟨fun y hy => by rw [hy]; exact hst, rfl⟩
   · rw [cb_ideal_handle_inr]
-    simp only [oprfSimHandle, hmem i, ↓reduceIte, PMF.map_comp, Function.comp_def,
-      Equiv.prodAssoc_apply, Prod.map_apply, id_eq, corruptBothHandler]
-    have h := cb_ideal_step_ro (α := RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F))
-      F gen outBits κ d roQ (.inr (.inr (.inl none))) (fun v => .inr (.inr (.inl (some v))))
-      sim f hst
-    dsimp only at h; exact h
+    simp only [oprfSimHandle]
+    exact cb_simWithCore_spec F gen outBits κ d (.inr (.inl .ack)) (fun r => .inr (.inl r))
+      (fun st c => simHandleNet F {0, 1} st netQ c)
+      (fun ro => corruptBothHandler F outBits κ d (.inr (.inr (.inl netQ))) ro)
+      sim f hst (cb_net_core_spec F gen outBits κ d netQ sim f)
   · rw [cb_ideal_handle_inr]
-    simp only [oprfSimHandle, PMF.map_comp, Function.comp_def, Equiv.prodAssoc_apply,
-      Prod.map_apply, id_eq, corruptBothHandler]
-    have h := cb_ideal_step_ro (α := RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F))
-      F gen outBits κ d roQ (.inr (.inr (.inr (.digest 0)))) (fun v => .inr (.inr (.inr v)))
-      sim f hst
-    dsimp only at h; exact h
-
-private theorem cb_keep_ro (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (roQ : OPRFROQuery F)
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (c : OPRFSimCore F) (hc : CoreCBInv F d c)
-    (r : (OPRFROValue × OPRFSimCore F) × OPRFState F.Desc)
-    (hm : r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-      (simHandleRO F outBits sim.secParam {0, 1} roQ c) f).support) :
-    CoreCBInv F d r.1.2 ∧ r.2 = f := by
-  have h01 : ¬ ((0 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) ∧
-      (1 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) := by decide
-  have h10 : ¬ ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2)) ∧
-      (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2))) := by decide
-  cases roQ with
-  | hashGroup d' x =>
-    rw [simHandleRO_hashGroup] at hm; split_ifs at hm
-    · unfold simEnsureH1 at hm
-      cases hlk : c.h1Trapdoor.lookup x <;>
-        simp only [hlk, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
-          PMF.mem_support_bind_iff] at hm
-      · rcases hm with ⟨_, ⟨_, ⟨_, -, rfl⟩, rfl⟩, rfl⟩; exact ⟨hc, rfl⟩
-      · rcases hm with ⟨⟨_, _⟩, ⟨rfl, rfl⟩, rfl⟩; exact ⟨hc, rfl⟩
-    · cases hlk : c.h1Other.lookup (.hashGroup d' x) <;>
-        simp only [hlk, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample_bind,
-          PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at hm
-      · rcases hm with ⟨_, -, rfl⟩; exact ⟨hc, rfl⟩
-      · rw [hm]; exact ⟨hc, rfl⟩
-  | hashOut x u =>
-    cases hlk : c.h2Cache.lookup (x, u) with
-    | some _ =>
-      rw [simHandleRO_hashOut_of_some F outBits sim.secParam {0, 1} hlk,
-        ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm
-      rw [hm]; exact ⟨hc, rfl⟩
-    | none =>
-      rw [simHandleRO_hashOut_fresh F outBits sim.secParam h01 h10 hlk,
-        ProbOracleComp.runWith_sample_bind] at hm
-      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hm
-      rcases hm with ⟨_, -, rfl⟩; exact ⟨hc, rfl⟩
-
-private theorem cb_keep_net (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (netQ : OPRFNetQ) (f : OPRFState F.Desc)
-    (c : OPRFSimCore F) (hc : CoreCBInv F d c)
-    (r : (OPRFNetR F.Desc × OPRFSimCore F) × OPRFState F.Desc)
-    (hm : r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-      (simHandleNet F {0, 1} f.toStatus netQ c) f).support) :
-    CoreCBInv F d r.1.2 ∧ r.2 = f := by
-  have h0d : decide ((0 : Fin 2) ∉ ({0, 1} : Finset (Fin 2))) = false := by decide
-  cases netQ with
-  | readParams | readBlinded | readResponse =>
-    simp only [simHandleNet, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm
-    rw [hm]; exact ⟨hc, rfl⟩
-  | deliverToServer _ =>
-    simp only [simHandleNet, allowDeliverToServer, h0d, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm
-    rw [hm]; exact ⟨hc, rfl⟩
-  | deliverToClient _ =>
-    simp only [simHandleNet, hc.2.1, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm
-    rw [hm]; exact ⟨hc, rfl⟩
-
-private theorem cb_keep_core {α β : Type} (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc) (fb : α)
-    (wrap : β → α)
-    (k : OPRFStatus F.Desc → OPRFSimCore F → SimProg F (β × OPRFSimCore F))
-    (sim : OPRFSimState F) (f : OPRFState F.Desc) (hst : IdealCBInv F κ d (sim, f))
-    (hk : ∀ c, CoreCBInv F d c →
-      ∀ r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-        (k f.toStatus c) f).support, CoreCBInv F d r.1.2 ∧ r.2 = f)
-    (r : (α × OPRFSimState F) × OPRFState F.Desc)
-    (hr : r ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-      (simWithCore F {0, 1} fb (fun st c => do
-        let (v, c') ← k st c; return (wrap v, c')) sim) f).support) :
-    IdealCBInv F κ d (r.1.2, r.2) := by
-  have hk' : ∀ c, CoreCBInv F d c →
-      ∀ r' ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ {0, 1})
-        (do let (v, c') ← k f.toStatus c; return (wrap v, c')) f).support,
-        CoreCBInv F d r'.1.2 ∧ r'.2 = f := fun c hc r' hr' => by
-    rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hr'
-    rcases hr' with ⟨r₀, hr₀, hr'⟩
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hr'
-    subst hr'; exact hk c hc r₀ hr₀
-  rw [cb_runWith_simWithCore F gen outBits κ d fb _ sim f hst.2.2.1] at hr
-  cases hsc : sim.core with
-  | some c =>
-    simp only [hsc, PMF.mem_support_map_iff] at hr
-    rcases hr with ⟨r₀, hr₀, rfl⟩
-    obtain ⟨hc', rfl⟩ := hk' c (hst.2.2.2 c hsc) r₀ hr₀
-    exact ⟨hst.1, hst.2.1, hst.2.2.1, fun _ h => by cases h; exact hc'⟩
-  | none =>
-    simp only [hsc, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hr
-    rcases hr with ⟨key, -, r₀, hr₀, rfl⟩
-    obtain ⟨hc', rfl⟩ := hk' { desc := d, key := key.val } ⟨rfl, rfl, rfl⟩ r₀ hr₀
-    exact ⟨hst.1, hst.2.1, hst.2.2.1, fun _ h => by cases h; exact hc'⟩
-
-private theorem cb_ideal_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (outBits : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
-    (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
-    (st : OPRFSimState F × OPRFState F.Desc) (hst : IdealCBInv F κ d st)
-    (y : OPRFExecSpec F q × (OPRFSimState F × OPRFState F.Desc))
-    (hy : y ∈ (oprfIdealHandler F gen outBits κ {0, 1} q st).support) :
-    IdealCBInv F κ d y.2 := by
-  have hmem : ∀ i : Fin 2, i ∈ ({0, 1} : Finset (Fin 2)) := fun i => by fin_cases i <;> decide
-  rcases st with ⟨sim, f⟩
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-  · have hm : y ∈ (PMF.pure (none, (sim, f))).support := by
-      change y ∈ (Machine.closeEval (((execMachine (foprf gen outBits).toProtocol
-        (oprfSim F outBits) κ {0, 1}).handle (.inl (i, x))).run (sim, f))).support at hy
-      erw [execMachine_handle_inl_of_mem _ _ _ _ (hmem i), StateT.run_pure,
-        Machine.closeEval_pure] at hy
-      exact hy
-    rw [PMF.mem_support_pure_iff] at hm; rw [hm]; exact hst
-  · rw [cb_ideal_handle_inr, oprfSimHandle, ProbOracleComp.runWith_pure, PMF.pure_map,
-      PMF.mem_support_pure_iff] at hy
-    rw [hy]; exact hst
-  · rw [cb_ideal_handle_inr, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
-    simp only [oprfSimHandle] at hr
-    have hk := cb_keep_core F gen outBits κ d (.inr (.inl .ack)) (fun r => .inr (.inl r))
-      (fun st c => simHandleNet F {0, 1} st netQ c) sim f hst
-      (fun c hc r₀ hr₀ => cb_keep_net F gen outBits κ d netQ f c hc r₀ hr₀) r
-    dsimp only at hk; exact hk hr
-  · rw [cb_ideal_handle_inr, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
-    simp only [oprfSimHandle, hmem i, ↓reduceIte] at hr
-    have hk := cb_keep_core F gen outBits κ d (.inr (.inr (.inl none)))
+    simp only [oprfSimHandle, hmem i, ↓reduceIte, corruptBothHandler]
+    exact cb_simWithCore_spec (α := RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F))
+      F gen outBits κ d (.inr (.inr (.inl none)))
       (fun v => .inr (.inr (.inl (some v))))
-      (fun _ c => simHandleRO F outBits sim.secParam {0, 1} roQ c) sim f hst
-      (fun c hc r₀ hr₀ => cb_keep_ro F gen outBits κ d roQ sim f c hc r₀ hr₀) r
-    dsimp only at hk; exact hk hr
-  · rw [cb_ideal_handle_inr, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
-    simp only [oprfSimHandle] at hr
-    have hk := cb_keep_core F gen outBits κ d (.inr (.inr (.inr (.digest 0))))
+      (fun _ c => simHandleRO F outBits sim.secParam {0, 1} roQ c)
+      (fun ro => (stepROFn F outBits κ roQ ro).map fun (v, ro') =>
+        (.inr (.inr (.inl (some v))), ro'))
+      sim f hst (cb_ro_core_spec F gen outBits κ d roQ
+        (fun v => (.inr (.inr (.inl (some v))) : RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)))
+        sim f hst.1)
+  · rw [cb_ideal_handle_inr]
+    simp only [oprfSimHandle, corruptBothHandler]
+    exact cb_simWithCore_spec (α := RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F))
+      F gen outBits κ d (.inr (.inr (.inr (.digest 0))))
       (fun v => .inr (.inr (.inr v)))
-      (fun _ c => simHandleRO F outBits sim.secParam {0, 1} roQ c) sim f hst
-      (fun c hc r₀ hr₀ => cb_keep_ro F gen outBits κ d roQ sim f c hc r₀ hr₀) r
-    dsimp only at hk; exact hk hr
+      (fun _ c => simHandleRO F outBits sim.secParam {0, 1} roQ c)
+      (fun ro => (stepROFn F outBits κ roQ ro).map fun (v, ro') => (.inr (.inr (.inr v)), ro'))
+      sim f hst (cb_ro_core_spec F gen outBits κ d roQ
+        (fun v => (.inr (.inr (.inr v)) : RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)))
+        sim f hst.1)
 
-/-- **Exact simulation when both parties are corrupted (`C = {0, 1}`):** equality of the
-environment-output law (`(exec ...).eval`) between `oprfReal F gen outBits` and the ideal
-execution of `foprf gen outBits` under `oprfSim F outBits`. The party-input steps are inert while
-the oracle and network steps still execute; the theorem certifies that the simulator's oracle and
-`readParams` relay reproduce the exact environment-output law of the real execution. -/
+/-- **Exact both-corrupted execution equality (`C = {0, 1}`):** exact equality of the
+environment-output law (`(exec ...).eval`) between `oprfReal F gen outBits` and the ideal execution
+of `foprf gen outBits` under `compSim (oprfSim F outBits) A` in the typed pull and
+programmable-RO model, quantified over every typed adversary `A` (establishing the equality
+component of black-box simulation for `C = {0, 1}`, while strict machine PPT remains open in
+`#6043`). -/
 theorem eval_exec_oprf_corruptBoth (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
@@ -632,16 +624,18 @@ theorem eval_exec_oprf_corruptBoth (F : DecodablePrimeOrderGroupFamily)
       (ProbOracleComp.runWith (oprfIdealHandler F gen outBits κ {0, 1})
         (absorbAdversary {0, 1} A Z κ z) s).map Prod.fst)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
-  congr 1; funext d
+  congr 1
+  funext d
   exact (ProbOracleComp.runWith_map_fst_of_invariant
     (oprfIdealHandler F gen outBits κ {0, 1}) (corruptBothHandler F outBits κ d)
-    (toCBRo F d) (IdealCBInv F κ d)
-    (fun q st hst _ st' hy => cb_ideal_keep F gen outBits κ d q st hst (_, st') hy)
-    (cb_ideal_step F gen outBits κ d) (absorbAdversary {0, 1} A Z κ z)
+    (fun st => toCBRo F st.1) (IdealCBInv F κ d)
+    (fun q st hst _ st' hy => (cb_ideal_spec F gen outBits κ d q st hst).1 (_, st') hy)
+    (fun q st hst => (cb_ideal_spec F gen outBits κ d q st hst).2)
+    (absorbAdversary {0, 1} A Z κ z)
     ({ secParam := κ }, {
       secParam := κ, param := d
       serverCorrupt := decide ((0 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)))
       clientCorrupt := decide ((1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)))
-    }) ⟨rfl, rfl, rfl, fun _ h => by cases h⟩).symm
+    }) ⟨rfl, rfl, fun _ h => by cases h⟩).symm
 
 end Cslib.Crypto.Protocols.UC.OPRF
