@@ -21,8 +21,10 @@ import Mathlib.Tactic.Ring
 
 Implements the divide-and-conquer Half-GCD recursion (`hgcd`), extended Euclidean algorithm
 (`fastExtGCDCore`), and modular polynomial inversion (`fastInvMod`) for univariate polynomials
-over prime fields `ZMod p`, proving exact algebraic correctness, unimodularity, degree reduction
-below `d / 2`, and matrix entry-degree invariants.
+over prime fields `ZMod p` and proves their algebraic correctness. For a nonzero first input
+of natural degree `d` and a second input that is zero or has smaller natural degree, Half-GCD
+returns a unimodular matrix with bounded entry degrees. The second transformed polynomial is
+zero or has natural degree below `(d + 1) / 2`.
 
 ## Scope and Provenance
 
@@ -42,13 +44,13 @@ a concrete machine model is left as future work.
 
 ## Main results
 
-- `Cslib.Algorithms.PolynomialArithmetic.hgcd_spec`: unimodularity, degree reduction
-  below `d / 2`, and matrix entry-degree bounds.
+- `Cslib.Algorithms.PolynomialArithmetic.hgcd_spec`: unimodularity, matrix entry-degree bounds,
+  and a second output that is zero or has natural degree below `(d + 1) / 2`.
 - `Cslib.Algorithms.PolynomialArithmetic.fastExtGCDCore_spec`: Bézout correctness and GCD
   universality for a nonzero first input and a second input that is zero or has smaller
   natural degree.
-- `Cslib.Algorithms.PolynomialArithmetic.fastInvMod_spec`: modular inversion correctness
-  for coprime polynomials in `(ZMod p)[X]`.
+- `Cslib.Algorithms.PolynomialArithmetic.fastInvMod_spec`: for a nonzero modulus, every
+  returned inverse satisfies the congruence, and coprime inputs yield an inverse.
 -/
 public section
 
@@ -478,17 +480,13 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
           · exact Or.inl h0
           · exact Or.inr (Polynomial.natDegree_lt_natDegree h0 (Polynomial.degree_mod_lt b₀ hb₁_ne))
         have hq_deg : q.natDegree ≤ b₀.natDegree - b₁.natDegree := by
-          by_cases hq0 : q = 0
-          · simp [hq0]
-          · have hdiv : b₁ * q + b₂ = b₀ := EuclideanDomain.div_add_mod b₀ b₁
-            have hmul_deg : (b₁ * q).natDegree = b₁.natDegree + q.natDegree :=
-              Polynomial.natDegree_mul hb₁_ne hq0
-            have hb0_deg' : b₀.natDegree = (b₁ * q).natDegree := by
-              rw [← hdiv]
-              rcases hb₂_lt with hb20 | hb2lt
-              · rw [hb20, add_zero]
-              · exact Polynomial.natDegree_add_eq_left_of_natDegree_lt (by omega)
-            omega
+          have hdegree := Polynomial.degree_lt_degree hb₁_lt_b₀
+          have hq_ne : q ≠ 0 := fun hq0 ↦
+            hdegree.not_ge ((Polynomial.div_eq_zero_iff hb₁_ne).mp hq0).le
+          have hdiv := Polynomial.degree_add_div hb₁_ne hdegree.le
+          rw [Polynomial.degree_eq_natDegree hb₁_ne, Polynomial.degree_eq_natDegree hq_ne,
+            Polynomial.degree_eq_natDegree hb₀_ne, ← Nat.cast_add, Nat.cast_inj] at hdiv
+          omega
         have hR₁_deg : R₁.EntryDegLe (r₀.natDegree - b₁.natDegree) := by
           have hstep := PolyMat2.entryDegLe_euclidStep_mul hRdeg_r₀ hq_deg
           exact PolyMat2.entryDegLe_mono hstep (by omega)
