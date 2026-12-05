@@ -1097,6 +1097,14 @@ Hans L. Bodlaender, Bart M. P. Jansen and Stefan Kratsch.
 *SIAM Journal on Discrete Mathematics* 28(1), 277–305, 2014. https://doi.org/10.1137/120880240 . Inspected the arXiv version [1206.5941v1](https://arxiv.org/abs/1206.5941v1) on 2026-11-08: Definition 1 (kernelization, generalized kernelization, p. 4), Definition 2 (compression, p. 5), Proposition 1 (p. 5), Definition 4 (weak OR-distillation, p. 5), Theorem 2 (Fortnow–Santhanam, p. 6), Lemma 1 (complementary witness lemma, attributed to Dell and van Melkebeek, p. 7), Definition 8 (polynomial equivalence relation, p. 8), Definition 9 (and/or-cross-composition, p. 8), Theorem 5 and Corollary 2 (p. 9), Theorem 6 with its proof (pp. 10–11), the attribution of the k-Path kernel lower bound in Section 1 (p. 2) and the equivalence relation in the proof of Theorem 7 (p. 13).
 Locators follow that arXiv numbering; the journal numbering was not checked.
 
+<a id="bonehbunzfisch2018"></a>
+## bonehbunzfisch2018
+
+Dan Boneh, Benedikt Bünz and Ben Fisch.
+"A Survey of Two Verifiable Delay Functions."
+Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
+Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security over `QR_N^+`.
+
 <a id="borodin72"></a>
 ## borodin72
 
@@ -5792,6 +5800,14 @@ The independent source check inspected the typeset JACM article [§2, p. 18](htt
 In [Driver.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/OptimalMSF/Driver.lean), `optimalMSF_simpleGraph_isMST_spec` (registered as `pettie-ramachandran-optimal-mst-wordram`) realizes Theorem 5.8 via one deterministic, width-blind, random-free standard-basis Word-RAM program independent of word width on connected simple graphs `G : SimpleGraph (Fin n)` with word-representable natural weights that may tie, returning an encoded minimum spanning tree (`Kruskal.encode` / `Kruskal.encodeEdges`, `ExecutesList`) certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST` in `C * (optDepthMN m n + 1)` instructions whenever logarithmic sufficient width fits `optimalMSFWordBound n m` and edge weights (with `optDepthMN_eq_exact` matching exact `(m, n)` decision-tree depth and any larger word width allowed).
 The underlying raw-multigraph driver result `optimalMSF_wordRAM_spec` computes a minimum spanning forest in `C * (optDepthMN m n + m + n + 1)` instructions (accounting for `m > n.choose 2` saturation and isolated vertices), while the downstream word-sized natural-weight Word-RAM linear-time composition in [LinearTime.lean](../CslibFrontier/Algorithms/WordRAM/MinimumSpanningForest/LinearTime.lean) remains unregistered toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624), and the comparison-only opaque-key linear-time objective and Section 6's pointer-machine realization remain open under [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624).
 [Independent optimal MSF Word-RAM source check](https://github.com/cslib-community/cslib-frontier/pull/8967#pullrequestreview-6088523312).
+
+<a id="pietrzak2019"></a>
+## pietrzak2019
+
+Krzysztof Pietrzak.
+"Simple Verifiable Delay Functions."
+*10th Innovations in Theoretical Computer Science Conference (ITCS 2019)*, Leibniz International Proceedings in Informatics (LIPIcs) 124, 60:1--60:15, Schloss Dagstuhl -- Leibniz-Zentrum für Informatik, 2019 (bibliography key `Pietrzak2019`). https://doi.org/10.4230/LIPIcs.ITCS.2019.60 ; Cryptology ePrint Archive, Paper 2018/627, https://eprint.iacr.org/2018/627 . Bibliographic metadata was verified via search record on 2026-12-04; the full PDF was not read locally, so no theorem or page locators are claimed.
+Cited alongside [bonehbunzfisch2018](#bonehbunzfisch2018) as the originating reference for Pietrzak's recursive halving VDF construction and [PietrzakVDF.lean](../CslibFrontier/Crypto/Protocols/PietrzakVDF.lean).
 
 <a id="pighizzini2009"></a>
 ## pighizzini2009
