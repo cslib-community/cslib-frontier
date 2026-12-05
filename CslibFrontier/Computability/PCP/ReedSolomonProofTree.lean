@@ -44,8 +44,8 @@ seven. -/
     (L : Submodule (ZMod 2) F) (hlarge : 7 ≤ finrank (ZMod 2) L) : ReedSolomonSplit F :=
   reedSolomonSplitOfBasis (Subtype.val ∘ bases L) (by omega)
 
-private theorem span_basis_val {L : Submodule (ZMod 2) F}
-    (b : Basis (Fin (finrank (ZMod 2) L)) (ZMod 2) L) :
+private theorem span_basis_val {ι : Type*} {L : Submodule (ZMod 2) F}
+    (b : Basis ι (ZMod 2) L) :
     Submodule.span (ZMod 2) (Set.range (Subtype.val ∘ b)) = L := by
   rw [show Set.range (Subtype.val ∘ b) = L.subtype '' Set.range b from Set.range_comp _ _,
     ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
@@ -159,6 +159,48 @@ private theorem combinedTable_eq_of_agree (split : ReedSolomonSplit F) {L : Subm
   split_ifs with h
   · exact (agree ⟨x, h.1⟩).symm.trans (congrArg (table x) h.2.symm)
   · rfl
+
+/-- For any ordered basis of the current domain, a Reed–Solomon codeword has off-graph
+proof values that make every row and column of its combined table a codeword. -/
+theorem exists_proofValues_mem_reedSolomon_slices [FiniteDimensional (ZMod 2) F]
+    {k : ℕ} {L : Submodule (ZMod 2) F} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k)
+    {word : L → F} (hword : word ∈ reedSolomon Subtype.val (Nat.card L / 8)) :
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
+    ∃ values : split.proofAddresses L → F,
+      (∀ label : split.rowLabels,
+        (fun z : split.rowSpace label => split.combinedTable word values z
+          (split.vertical.eval label.val)) ∈
+          reedSolomon Subtype.val (Nat.card (split.rowSpace label) / 8)) ∧
+      (∀ x : split.columnLabels,
+        (fun y : split.columnSpace => split.combinedTable word values x y) ∈
+          reedSolomon Subtype.val (Nat.card split.columnSpace / 8)) := by
+  intro split
+  have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
+  have hcard : Nat.card L = 2 ^ k := by
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
+      finrank_eq_card_basis b, Fintype.card_fin]
+  have hdegree : p.natDegree < 2 ^ k / 8 := by
+    by_cases hp0 : p = 0
+    · rw [hp0, natDegree_zero]
+      exact Nat.div_pos (Nat.pow_le_pow_right (by decide : 0 < 2) (show 3 ≤ k by omega))
+        (by decide)
+    · exact (natDegree_lt_iff_degree_lt hp0).2 (hcard ▸ hp)
+  obtain ⟨table, hagree, hrow, hcol⟩ :=
+    exists_additive_reedSolomon_recursive_table (Subtype.val ∘ b) hv hk p hdegree
+  obtain ⟨_, _, _, hcolumnAddresses, _, _⟩ :=
+    reedSolomon_row_column_domains_of_basis (Subtype.val ∘ b) hv hk
+  let values : split.proofAddresses L → F := fun a => table a.val.1 a.val.2
+  have htable {x y : F} (hxy : (x, y) ∈ split.tableAddresses) :
+      split.combinedTable (fun z : L => p.eval z) values x y = table x y :=
+    split.combinedTable_eq_of_agree (fun z => hagree z ((span_basis_val b).symm ▸ z.property)) hxy
+  refine ⟨values, fun label => ?_, fun x => ?_⟩
+  · convert hrow label label.property using 1
+    funext z
+    exact htable ⟨label, label.property, z.property, rfl⟩
+  · convert hcol x x.property using 1
+    funext y
+    exact htable ((Set.ext_iff.mp (hcolumnAddresses x x.property) y).mpr y.property)
 
 end ReedSolomonSplit
 
@@ -478,52 +520,25 @@ theorem exists_allLeavesAccept_of_mem_reedSolomon (bases : ReedSolomonBases F)
   · exact ⟨.leaf hsmall, fun _ => hword⟩
   have hlarge : 7 ≤ finrank (ZMod 2) L := by omega
   let split := reedSolomonSplitOfSubmodule bases L hlarge
-  let v : Fin (finrank (ZMod 2) L) → F := Subtype.val ∘ bases L
-  have hv : LinearIndependent (ZMod 2) v :=
-    (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-  have hspan : Submodule.span (ZMod 2) (Set.range v) = L := span_basis_val (bases L)
-  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
-  have hcard : Nat.card L = 2 ^ finrank (ZMod 2) L := by
-    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-  have hp' : p.natDegree < 2 ^ finrank (ZMod 2) L / 8 := by
-    rw [← hcard]
-    by_cases hp0 : p = 0
-    · rw [hp0, natDegree_zero, hcard]
-      exact Nat.div_pos (Nat.pow_le_pow_right (by decide : 0 < 2)
-        (show 3 ≤ finrank (ZMod 2) L by omega)) (by decide)
-    · exact (natDegree_lt_iff_degree_lt hp0).2 hp
-  obtain ⟨table, hagree, hrow, hcol⟩ :=
-    exists_additive_reedSolomon_recursive_table v hv (by omega) p hp'
-  obtain ⟨_, _, _, hcolumnAddresses, _, _⟩ :=
-    reedSolomon_row_column_domains_of_submodule bases L hlarge
-  have htable {x y : F} (hxy : (x, y) ∈ split.tableAddresses) :
-      split.combinedTable (fun z : L => p.eval z) (fun a => table a.val.1 a.val.2) x y =
-        table x y :=
-    split.combinedTable_eq_of_agree (fun z => hagree z (hspan.symm ▸ z.property)) hxy
+  obtain ⟨values, hrow, hcol⟩ :=
+    ReedSolomonSplit.exists_proofValues_mem_reedSolomon_slices (bases L) (by omega) hword
   have rows (label : split.rowLabels) :
       ∃ tree : AdditiveReedSolomonProofTree bases (split.rowSpace label),
-        tree.AllLeavesAccept (fun x => table x (split.vertical.eval label)) :=
-    exists_allLeavesAccept_of_mem_reedSolomon bases _ (hrow label label.property)
+        tree.AllLeavesAccept (fun x => split.combinedTable word values x
+          (split.vertical.eval label.val)) :=
+    exists_allLeavesAccept_of_mem_reedSolomon bases _ (hrow label)
   have columns (x : split.columnLabels) :
       ∃ tree : AdditiveReedSolomonProofTree bases split.columnSpace,
-        tree.AllLeavesAccept (fun y => table x y) :=
-    exists_allLeavesAccept_of_mem_reedSolomon bases _ (hcol x x.property)
+        tree.AllLeavesAccept (fun y => split.combinedTable word values x y) :=
+    exists_allLeavesAccept_of_mem_reedSolomon bases _ (hcol x)
   choose rowTree hrowTree using rows
   choose columnTree hcolumnTree using columns
-  refine ⟨.node hlarge (fun a => table a.val.1 a.val.2) rowTree columnTree, ?_⟩
+  refine ⟨.node hlarge values rowTree columnTree, ?_⟩
   intro path
   cases path with
   | leaf hsmall => omega
-  | row _ label path =>
-    change (rowTree label).AcceptsPath path _
-    convert hrowTree label path using 1
-    funext z
-    exact htable ⟨label, label.property, z.property, rfl⟩
-  | column _ x path =>
-    change (columnTree x).AcceptsPath path _
-    convert hcolumnTree x path using 1
-    funext y
-    exact htable ((Set.ext_iff.mp (hcolumnAddresses x x.property) y).mpr y.property)
+  | row _ label path => exact hrowTree label path
+  | column _ x path => exact hcolumnTree x path
 termination_by finrank (ZMod 2) L
 decreasing_by
   · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label

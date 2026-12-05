@@ -1437,9 +1437,8 @@ theorem initTime_impl_le {c U V w n_max base : ℕ}
   · omega
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     obtain ⟨htb1, htb2, htb3, _, _, _⟩ := sublinear_table_bits_le hth
-    have hM_le : numBucketsWhp n_max ≤ n_max := by
-      have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-      exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le hth)
+    have hM_le : numBucketsWhp n_max ≤ n_max :=
+      numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     have hps_le : poolSizeWhp n_max ≤ n_max := Nat.sub_le _ _
     have htw : BitPackedDoubleTabulation.topWords w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) ≤
         n_max + 2 :=

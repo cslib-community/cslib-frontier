@@ -6,11 +6,24 @@ Authors: Erik Demaine
 
 module
 
+-- Evaluate reedSolomonColumnBasisWords and reedSolomonRowBasisWords.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
+-- Replay sampleReedSolomonEncodedPath through the private advance and extend.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
+-- Replay sampleReedSolomonPathStep and evaluate the deterministic reedSolomonPathStep.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
+-- Replay the assembled reedSolomonEncodedOracleCheck and its leaf continuation.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck -- Unfold reedSolomonLeafOracleCheck.
+-- Evaluate ofSourceRows and ofPathFrames and replay the plan's read and assemble.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+-- Evaluate the codec, reedSolomonWordProofOracle and the word-routing functions.
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+-- Evaluate subspaceEvalWords through its private subspaceEvalStep.
 import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
-import all CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Simulation
 import Mathlib.Data.Finset.Sort
 
 -- This module only supplies regression tests.
@@ -35,17 +48,38 @@ private theorem interpret_uniformBool (tape : List Bool) :
     tape.drop 1) = _
   rw [Equiv.symm_apply_apply]
 
+private theorem interpret_sampleList_append (mask suffix : List Bool) :
+    (OracleComp.interpret tapeOracle (BitString.sampleList mask.length)).run (mask ++ suffix) =
+      (mask, suffix) := by
+  induction mask with
+  | nil => rfl
+  | cons bit mask ih =>
+    simp only [List.length_cons, List.cons_append, BitString.sampleList,
+      OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+      interpret_uniformBool, List.headD_cons, List.drop_succ_cons, List.drop_zero]
+    dsimp only [Bind.bind, Pure.pure, Id.instMonad]
+    rw [ih]
+
 private theorem interpret_sampleList (tape : List Bool) :
     (OracleComp.interpret tapeOracle (BitString.sampleList tape.length)).run tape =
       (tape, []) := by
-  induction tape with
-  | nil => rfl
-  | cons bit tape ih =>
-    simp only [List.length_cons, BitString.sampleList, OracleComp.interpret_bind,
-      OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, interpret_uniformBool,
-      List.headD_cons, List.drop_succ_cons, List.drop_zero]
-    dsimp only [Bind.bind, Pure.pure, Id.instMonad]
-    rw [ih]
+  simpa only [List.append_nil] using interpret_sampleList_append tape []
+
+private theorem interpret_sampleReedSolomonPathStep
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool))
+    (row : Bool) (mask suffix : List Bool)
+    (hmask : mask.length = reedSolomonMaskLength parent.length row) :
+    (OracleComp.interpret tapeOracle (sampleReedSolomonPathStep width table parent)).run
+        (row :: (mask ++ suffix)) =
+      (reedSolomonPathStep width table parent row mask, suffix) := by
+  simp only [sampleReedSolomonPathStep, OracleComp.interpret_bind, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, interpret_uniformBool, List.headD_cons, List.drop_succ_cons,
+    List.drop_zero]
+  change (fun result : List Bool × List Bool =>
+    (reedSolomonPathStep width table parent row result.1, result.2))
+      ((OracleComp.interpret tapeOracle
+        (BitString.sampleList (reedSolomonMaskLength parent.length row))).run (mask ++ suffix)) = _
+  rw [← hmask, interpret_sampleList_append]
 
 private def firstRowLabel {F : Type} [Field F] [Algebra (ZMod 2) F]
     {bases : ReedSolomonBases F} {L : Submodule (ZMod 2) F} :
@@ -178,6 +212,97 @@ example :
       (values.getD 1 []).any id = true ∧ values.getD 2 [] = [false, false, false] := by
   decide +kernel
 
+-- The odd-length parent keeps both suffix vectors in order after the vertical map.
+example :
+    let table := BinaryField.fieldTable 3
+    let parent := [[true, false, false], [false, true, false], [false, false, true]]
+    reedSolomonColumnBasisWords table parent = [[false, true, true], [false, true, false]] := by
+  decide +kernel
+
+-- A label in the common prefix takes the fallback, while an outside label is kept.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    reedSolomonRowBasisWords parent (word 4) = parent.take 5 ++ [word 5] ∧
+      reedSolomonRowBasisWords parent (word 6) = parent.take 5 ++ [word 6] := by
+  decide +kernel
+
+-- A row mask starts at the split. A column mask starts at the first parent vector.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    let row := reedSolomonPathStep 7 [] parent true [false, false, false, true]
+    let colParent := [[true, false, false], [false, true, false], [false, false, true]]
+    let col := reedSolomonPathStep 3 (BinaryField.fieldTable 3) colParent false [true, false, false]
+    row.frame.choice = word 6 ∧ row.child = parent.take 5 ++ [word 6] ∧
+      col.frame.choice = [true, false, false] ∧
+      col.child = [[false, true, true], [false, true, false]] := by
+  decide +kernel
+
+-- At dimension seven the row reads four coefficients and the column reads five.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let parent := List.ofFn word
+    let suffix := [true, false]
+    let step := OracleComp.interpret tapeOracle (sampleReedSolomonPathStep 7 [] parent)
+    let row := step.run (true :: ([false, false, false, true] ++ suffix))
+    let column := step.run (false :: ([false, false, false, false, true] ++ suffix))
+    row.1.frame.choice = word 6 ∧ row.2 = suffix ∧
+      column.1.frame.choice = word 4 ∧ column.2 = suffix := by
+  dsimp only
+  rw [interpret_sampleReedSolomonPathStep _ _ _ true _ _ (by decide),
+    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
+  decide +kernel
+
+-- At rank eight the column step reaches a leaf before the two-round clock expires.
+-- The spare round must preserve both the path and the unused random tape.
+example :
+    let parent := List.replicate 8 [true]
+    let mask := [true, false, false, false, false, false]
+    let suffix := [true, false]
+    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run
+        (false :: (mask ++ suffix)) =
+      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) := by
+  dsimp only
+  unfold sampleReedSolomonEncodedPath
+  rw [show Nat.clog 2 ((List.replicate 8 [true]).length - 5) = 1 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind,
+    ReedSolomonEncodedPath.advance, ite_eq_left (by decide : 6 < (List.replicate 8 [true]).length),
+    OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
+  dsimp only [Bind.bind, Id.instMonad, ReedSolomonEncodedPath.extend]
+  rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
+  rfl
+
+-- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
+-- The complete run must read both its graph input and a specific off-graph proof cell.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
+    let logRequest (q : Bool × List Bool) :
+        StateT (List (Bool × List Bool)) (StateM (List Bool)) (List Bool) :=
+      fun log => pure ([], q :: log)
+    let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
+    let mask := [false, true, false, false, false]
+    let tape := false :: (mask ++ [true])
+    let run := ((OracleComp.interpret replay
+      (reedSolomonEncodedOracleCheck 7 table (List.ofFn word))).run []).run tape
+    let height := [true, true, false, false, true, true, false]
+    (false, word 1) ∈ run.1.2 ∧
+      (true, [false, false] ++ word 1 ++ height) ∈ run.1.2 ∧ run.2 = [true] := by
+  dsimp only
+  rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind, ProbOracleComp.interpret_sample,
+    OracleComp.run_interpret_lift, StateT.run_bind, StateT.run_map]
+  unfold sampleReedSolomonEncodedPath
+  simp only [List.length_ofFn]
+  rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
+    ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
+      (by decide)]
+  dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
+  decide +kernel
+
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
 example :
@@ -189,6 +314,48 @@ example :
     reedSolomonTableRequestOfBasis table parent x graphY = (false, x) ∧
       reedSolomonTableRequestOfBasis table parent x otherY =
         (true, [false, false] ++ x ++ otherY) := by
+  decide +kernel
+
+-- Pull back a row input to an off-graph cell, a column input to the graph,
+-- and existing proof payloads through both branch tags.
+example :
+    let table := BinaryField.fieldTable 3
+    let one := [true, false, false]
+    let choice := [false, true, false]
+    let parent := [one, choice, [false, false, true]]
+    let height := [false, true, true]
+    let proof := [false, false] ++ one ++ height
+    reedSolomonPullbackRequest table parent true choice (false, one) = (true, proof) ∧
+      reedSolomonPullbackRequest table parent false choice (false, height) = (false, choice) ∧
+      reedSolomonPullbackRequest table parent true choice (true, proof) =
+        (true, [false, true] ++ choice ++ proof) ∧
+      reedSolomonPullbackRequest table parent false choice (true, proof) =
+        (true, [true, false] ++ choice ++ proof) := by
+  decide +kernel
+
+-- The inner column produces an off-graph proof-cell address. The outer row prefixes it.
+example :
+    let table := BinaryField.fieldTable 3
+    let rootLabel := [true, false, false]
+    let childColumn := [false, true, false]
+    let parent := [rootLabel, childColumn, [false, false, true]]
+    let point := [false, false, false]
+    let frames : List ReedSolomonPathFrame :=
+      [⟨parent, true, rootLabel⟩, ⟨parent, false, childColumn⟩]
+    reedSolomonPathRequest table frames point =
+      (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
+  decide +kernel
+
+-- Enumerating the two column points gives an off-graph proof request, then a graph request.
+example :
+    let table := BinaryField.fieldTable 3
+    let column := [false, true, false]
+    let parent := [[true, false, false], column, [false, false, true]]
+    let zero := [false, false, false]
+    let height := [false, true, true]
+    let plan := ReedSolomonLeafRequestPlan.ofPathFrames 3 table [⟨parent, false, column⟩] [height]
+    plan.requests = [(true, [false, false] ++ column ++ zero), (false, column)] ∧
+      plan.rows.map (·.point) = [zero, height] ∧ plan.rows.map (·.replyIndex) = [1, 2] := by
   decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck

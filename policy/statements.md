@@ -84,8 +84,9 @@ author:
 
 - **Word-RAM** (`Computability/WordRAM/`, `RAMTIME`): instruction counts at a stated word width
   and basis. This is the default for algorithm running times. Dijkstra
-  (`Algorithms/Lean/Dijkstra/`) and Karger (`Algorithms/Lean/Karger/Memory*`) are worked examples;
-  [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
+  (`Algorithms/Lean/Dijkstra/Native/`, exported in `Algorithms/WordRAM/Dijkstra/`) and Karger
+  (`Algorithms/WordRAM/KargerMinCut.lean`, `Algorithms/WordRAM/KargerStein.lean`) are worked
+  examples; [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
 - **Multi-tape Turing machines** (`ComputableInO`, `ComputableInPolyTime`): polynomial-time and
   complexity-class claims, and bounds the source states on Turing machines.
 
