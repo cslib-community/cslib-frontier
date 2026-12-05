@@ -128,29 +128,30 @@ example :
 
 example :
     let Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR := fun _ _ => do
-      let _ ← queryAdv (.inr (.inl (.inl (0, .send [true, false]))))
-      let r0 ← queryAdv (.inr (.inl (.inr .leak)))
-      let _ ← queryAdv (.inr (.inl (.inl (0, .send [true]))))
-      let r1 ← queryAdv (.inr (.inl (.inr .leak)))
+      let _ ← queryAdv (.inr (.sub 1 (.inl (0, .send [true, false]))))
+      let r0 ← queryAdv (.inr (.sub 1 (.inr .leak)))
+      let _ ← queryAdv (.inr (.sub 1 (.inl (0, .send [true]))))
+      let r1 ← queryAdv (.inr (.sub 1 (.inr .leak)))
       pure (match r0, r1 with
-        | .inr (.inl (.inr none)), .inr (.inl (.inr (some [true]))) => true
+        | .inr (.inr ⟨1, .inr none⟩), .inr (.inr ⟨1, .inr (some [true])⟩) => true
         | _, _ => false)
     (exec (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) {0} Z 1 []).eval =
       PMF.pure true := by
   intro Z
-  have hstep : ∀ (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
+  have hstep : ∀ (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j))
       (x : (execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor) 1 {0}).State),
       Machine.closeEval (((execMachine (fsmt PadScheme.xor.msgDom).toProtocol (padSimClean .xor)
-        1 {0}).handle (.inr (.inr a))).run x) =
-        PMF.pure ((Sum.inr (padIdealNet .xor 1 {0} [] a (x.1.clean .xor 1 {0}, x.2)).1 : PadRealR),
-          (padIdealNet .xor 1 {0} [] a (x.1.clean .xor 1 {0}, x.2)).2) := by
-    rintro a ⟨s, f⟩
+        1 {0}).handle (.inr (.inr (.sub j a)))).run x) =
+        PMF.pure ((Sum.inr (Sum.inr ⟨j, (padIdealNet .xor 1 {0} [] j a
+            (x.1.clean .xor 1 {0}, x.2)).1⟩) : PadRealR),
+          (padIdealNet .xor 1 {0} [] j a (x.1.clean .xor 1 {0}, x.2)).2) := by
+    rintro j a ⟨s, f⟩
     change PadSimState at s; change SmtState at f
     have hdraw : padDraws ({0} : Finset (Fin 2)) (s.clean .xor 1 {0}, f) = false := by
       simp only [padDraws, PadSimState.needsCt, Finset.mem_singleton, not_true_eq_false,
         decide_false, Bool.false_and]
     change Machine.closeEval (((padIdealMachine .xor PadScheme.xor.ctGen 1 {0}).handle
-      (.inr (.inr a))).run (s.clean .xor 1 {0}, f)) = _
+      (.inr (.inr (.sub j a)))).run (s.clean .xor 1 {0}, f)) = _
     rw [padIdealMachine_handle_net]
     simp only [hdraw, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]; rfl
   change Machine.closeEval ((execMachine (fsmt PadScheme.xor.msgDom).toProtocol
@@ -165,7 +166,7 @@ example :
   erw [PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_bind, PMF.pure_map]
   refine congrArg PMF.pure ?_
   simp only [padIdealNet, padFetchP, PadSimState.initial, PadSimState.clean, PadSimState.observe,
-    PadSimState.needsCt, PadSimState.materialise, PadSimState.stepP, PadSimState.flush,
+    PadSimState.needsCt, PadSimState.materialise, PadSimState.stepSubP, PadSimState.flush,
     PadSimState.due, authRouted, smtRouted, routedPure, routeNet, SmtState.backdoor,
     AuthState.input, AuthState.backdoor, AuthSlot.submit, PadScheme.xor]
   decide
@@ -173,11 +174,9 @@ example :
 /-! ### Certificates, bounds, and headline emulation at `PadScheme.xor` -/
 
 example {Q R : Type}
-    (A : ExecAdversary 2 SmtInput (List Bool) (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
-      (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R)
+    (A : ExecAdversary 2 SmtInput (List Bool) PadHetNetQ PadHetNetR Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R) (κ : ℕ) (z : List Bool) :
-    (exec (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-        A C Z κ z).eval =
+    (exec (padHybridProtocol .xor) A C Z κ z).eval =
       (exec (fsmt PadScheme.xor.msgDom).toProtocol (compSim (padSimClean .xor) A) C Z κ z).eval :=
   eval_exec_padProtocol_eq_padSimClean .xor A C Z κ z
 
@@ -186,20 +185,17 @@ example : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
 
 example :
     ¬ Machine.IsReplyBounded (padSimWith .xor PadScheme.xor.ctGen)
-      (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) :=
+      (WordInterface.net smtNet) (WordInterface.net padRealPort) :=
   not_isReplyBounded_padSimWith .xor PadScheme.xor.ctGen
 
 example :
     Nonempty (PPTCertificate (padSimCleanWith .xor PadScheme.xor.ctGen)
-      (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack))) :=
+      (WordInterface.net smtNet) (WordInterface.net padRealPort)) :=
   ⟨padSimCleanCertificate .xor xorPad_efficient⟩
 
 example :
     Machine.IsReplyBounded (padSimCleanWith .xor PadScheme.xor.ctGen)
-      (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) :=
+      (WordInterface.net smtNet) (WordInterface.net padRealPort) :=
   padSimCleanWith_isReplyBounded .xor xorPad_efficient
 
 example :
@@ -216,8 +212,7 @@ example :
 
 example {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn smtParty ctl (padSource Q R) (padTarget Q R)
-      (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom).toProtocol :=
+      (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom).toProtocol :=
   xorPad_emulatesOn ctl
 
 end CslibFrontierTests.Crypto.UCOTPSecureChannelCertificates
