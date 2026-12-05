@@ -82,8 +82,8 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
   game to the `L₁`-nearest strategy on the `(τ = 1 / m)`-grid yields a `(d * τ)`-Nash equilibrium.
 * `Cslib.GameTheory.GraphicalGame.approxTreeNash_isApproxNash`,
   `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium steps
-  underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With at most `d` neighbors per vertex,
-  the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium has a
+  underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With `ε > 0` and at most `d` neighbors
+  per vertex, the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium has a
   grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁` distance,
   at the spacing `τ` chosen so that `d * τ ≤ ε`.
 

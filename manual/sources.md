@@ -3723,7 +3723,7 @@ The Lean downstream invariant and nondeterministic output equivalence hold over 
 The profile `treeNash` selects one valid output by classical choice.
 Lemma 7.4 is formalized for binary actions with payoffs in `[0, 1]`.
 Theorem 7.5 (p. 167) bounds the number of upstream parents per vertex and describes closeness in `L₁`.
-The Lean equilibrium steps use binary tree games with payoffs in `[0, 1]` and maximum graph degree at most `d`.
+The Lean equilibrium steps assume `ε > 0` and use binary tree games with payoffs in `[0, 1]` and maximum graph degree at most `d`.
 They select a grid `ε`-Nash equilibrium noncomputably and, for each exact equilibrium, establish a grid `ε`-Nash output whose `L₁` distance is at most `τ` for each player's strategy.
 The spacing `τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊` satisfies `d * τ ≤ ε`.
 See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/Graphical.lean).
