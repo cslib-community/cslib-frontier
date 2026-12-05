@@ -33,7 +33,8 @@ there, every Bayesian incentive-compatible (`IsBIC`), interim individually ratio
 strict expected deficit. Hence it fails ex-ante weak budget balance (`IsExAnteBudgetBalanced`,
 i.e., `E[p_b − p_s] ≥ 0`).
 
-The Myerson–Satterthwaite impossibility result is [Corollary 1, §3, p. 273][MyersonSatterthwaite1983].
+The Myerson–Satterthwaite impossibility result is
+[Corollary 1, §3, p. 273][MyersonSatterthwaite1983].
 In that result the buyer and seller share a single transfer, so the expected surplus is zero.
 This module uses the paper's broker model (§5, pp. 278–279), where the buyer payment is `x₂`, the
 seller payment is `x₁`, and their expected difference is the broker's expected profit `U₀`.
@@ -638,7 +639,8 @@ theorem budget_surplus_neg_of_hasValueDensityOn {M : Mechanism}
 
 /-- As a consequence of the strict expected deficit, no BIC, interim IR, ex-post efficient
 bilateral trade mechanism with integrable payments is ex-ante weakly budget-balanced when the
-independent buyer and seller laws have positive densities on intervals with overlapping interiors. -/
+independent buyer and seller laws have positive densities on intervals with overlapping
+interiors. -/
 theorem not_isExAnteBudgetBalanced_of_hasValueDensityOn {M : Mechanism}
     {μ_b μ_s : Measure ℝ} [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s]
     {f_b f_s : ℝ → NNReal} {a_b b_b a_s b_s : ℝ}
