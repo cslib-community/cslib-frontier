@@ -1303,6 +1303,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Repetition
 public import CslibFrontier.GameTheory.Cooperative.VertexCoverCostSharing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ToeplitzHash
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
+public import CslibFrontier.Crypto.Protocols.MPC.BGW.Concrete
 public import CslibFrontier.Logics.Propositional.Parity.DepthThree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
@@ -1353,6 +1354,7 @@ public import CslibFrontier.Foundations.Analysis.Convex.ApproximateCaratheodory
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Random
 public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefixData
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.PolyTime
 public import CslibFrontier.Computability.DecisionTree.Sensitivity
@@ -7163,6 +7165,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSize
+public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.Concrete
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
@@ -10294,6 +10297,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Foundations.Combinatorics.CompositionMoment
+public import CslibFrontier.Crypto.Protocols.MPC.Beaver.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.Reorient
 public import CslibFrontier.Foundations.Relation.DerivationHeight
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors
