@@ -318,19 +318,21 @@ private noncomputable def cca2MultiHybridCont {Msg Out : Type}
     (adversary : MultiCCA2AdversaryOf Msg) (n : ℕ)
     (keys : List Bool × List Bool)
     (choice : List (Msg × Msg) × List Bool) (split : ℕ) : ProbComp Bool := do
-  let ctsFront ← (choice.1.take split).mapM (fun p => encrypt n keys.1 p.2)
-  let ctsBack ← (choice.1.drop split).mapM (fun p => encrypt n keys.1 p.1)
+  let (pk, sk) := keys
+  let (challenges, state) := choice
+  let ctsFront ← (challenges.take split).mapM (fun (_, m₁) => encrypt n pk m₁)
+  let ctsBack ← (challenges.drop split).mapM (fun (m₀, _) => encrypt n pk m₀)
   let cts := ctsFront ++ ctsBack
-  let guessOut ← (OracleComp.interpret
+  let (guess, _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2MultiPhase2Oracle encOut decrypt n keys.2 cts))
-    (adversary.guess n choice.2 cts)).run ()
-  return guessOut.1
+      (cca2MultiPhase2Oracle encOut decrypt n sk cts))
+    (adversary.guess n state cts)).run ()
+  return guess
 
 /-- Hybrid multi-challenge CCA experiment at index `split : ℕ` ([BonehShoup2023], Section 12.1,
-Theorem 12.1, printed p. 468): encrypt the first `split` challenge pairs (`choice.1.take split`)
-using the right (`true`) message `p.2` and the remaining challenge pairs (`choice.1.drop split`)
-using the left (`false`) message `p.1`. -/
+Theorem 12.1, printed p. 468): encrypt the first `split` challenge pairs (`challenges.take split`)
+using the right (`true`) message `m₁` and the remaining challenge pairs (`challenges.drop split`)
+using the left (`false`) message `m₀`. -/
 noncomputable def cca2MultiHybridGameOn {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
@@ -338,14 +340,13 @@ noncomputable def cca2MultiHybridGameOn {Msg Out : Type}
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (adversary : MultiCCA2AdversaryOf Msg) (split n : ℕ) : ProbComp Bool := do
-  let keys ← keyGen n
-  let choiceOut ← (OracleComp.interpret
+  let (pk, sk) ← keyGen n
+  let ((challenges, state), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2Phase1Oracle encOut decrypt n keys.2))
-    (adversary.choose n keys.1)).run ()
-  let choice := choiceOut.1
-  if choice.1.all (fun p => valid n keys.1 p.1 p.2) then
-    cca2MultiHybridCont encOut encrypt decrypt adversary n keys choice split
+      (cca2Phase1Oracle encOut decrypt n sk))
+    (adversary.choose n pk)).run ()
+  if challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁) then
+    cca2MultiHybridCont encOut encrypt decrypt adversary n (pk, sk) (challenges, state) split
   else
     return false
 

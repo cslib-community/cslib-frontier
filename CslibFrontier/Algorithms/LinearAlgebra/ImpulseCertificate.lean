@@ -258,6 +258,32 @@ it is a lower bound for `exp x` (`Cslib.LinearAlgebra.expLower_le_exp`), so a ch
 theorem expLower_le_exp (N : ℕ) {x : ℚ} (hx : 0 ≤ x) : (expLower N x : ℝ) ≤ Real.exp x := by
   simpa [expLower] using Real.sum_le_exp_of_nonneg (x := (x : ℝ)) (by exact_mod_cast hx) N
 
+/-- Powers of the Taylor lower bound: `expLower N y ^ m ≤ exp (m y)` for `y ≥ 0`, so a large
+exponent `x ≥ m y` is bounded below through a small argument `y`. -/
+theorem expLower_pow_le_exp (N m : ℕ) {y : ℚ} (hy : 0 ≤ y) :
+    ((expLower N y ^ m : ℚ) : ℝ) ≤ Real.exp (m * y) := by
+  rw [Real.exp_natCast_mul, Rat.cast_pow]
+  have h0 : (0 : ℝ) ≤ (expLower N y : ℝ) := by
+    exact_mod_cast Finset.sum_nonneg fun k _ => by positivity
+  exact pow_le_pow_left₀ h0 (expLower_le_exp N hy) m
+
+/-- **A certified upper bound for the exponential**: `(expLower N y + y ^ N (N + 1) / (N! N)) ^ m`
+bounds `exp (m y)` from above for `0 ≤ y ≤ 1` and `N > 0` (`exp_le_expUpper`, from Mathlib's
+`Real.exp_bound'`), and the kernel evaluates it exactly. -/
+@[expose] def expUpper (N m : ℕ) (y : ℚ) : ℚ :=
+  (expLower N y + y ^ N * (N + 1) / (N.factorial * N)) ^ m
+
+theorem exp_le_expUpper {N : ℕ} (hN : 0 < N) (m : ℕ) {y : ℚ} (h0 : 0 ≤ y) (h1 : y ≤ 1) :
+    Real.exp (m * y) ≤ expUpper N m y := by
+  rw [Real.exp_natCast_mul]
+  have hb := Real.exp_bound' (x := (y : ℝ)) (by exact_mod_cast h0) (by exact_mod_cast h1) hN
+  have hc : (((expLower N y + y ^ N * (N + 1) / (N.factorial * N) : ℚ)) : ℝ) =
+      (∑ k ∈ Finset.range N, (y : ℝ) ^ k / k.factorial) +
+        (y : ℝ) ^ N * (N + 1) / (N.factorial * N) := by
+    simp [expLower]
+  rw [expUpper, Rat.cast_pow, hc]
+  exact pow_le_pow_left₀ (Real.exp_pos _).le hb m
+
 /-- From `a ≤ b * expLower N x` with `x ≥ 0` and `b ≥ 0`: `a * exp (-x) ≤ b`. -/
 private theorem mul_exp_neg_le {a b x : ℚ} {N : ℕ} (hx : 0 ≤ x) (hb : 0 ≤ b)
     (h : a ≤ b * expLower N x) : (a : ℝ) * Real.exp (-x) ≤ b := by

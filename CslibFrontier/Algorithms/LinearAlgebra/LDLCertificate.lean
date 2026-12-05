@@ -1110,8 +1110,9 @@ theorem ofLists_shiftRows (n : ℕ) (ε : ℚ) (A : List (List ℚ)) :
       one_apply_ne hij]
 
 /-- The quadratic form `xᵀ P x` of the `n × n` matrix with rows `P` at the `n`-vector `x`,
-both padded with zeros, computed on lists. -/
-@[expose] def quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) : ℚ :=
+both padded with zeros, computed on lists, over any scalars (the checkers use `ℚ` and `ℤ`). -/
+@[expose] def quadForm {α : Type*} [Mul α] [Add α] [Zero α] (n : ℕ) (P : List (List α))
+    (x : List α) : α :=
   rowDot (x.take n) (P.map fun r => rowDot (r.take n) x)
 
 private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} (hk : k < n) :
@@ -1119,7 +1120,8 @@ private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} 
   simp only [List.getD_eq_getElem?_getD, List.getElem?_take, hk, ite_true]
 
 /-- `quadForm` computes `x ⬝ᵥ P *ᵥ x`, with no shape hypothesis. -/
-theorem quadForm_eq (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
+theorem quadForm_eq {α : Type*} [NonUnitalNonAssocSemiring α] (n : ℕ) (P : List (List α))
+    (x : List α) :
     quadForm n P x = ofList n x ⬝ᵥ ofLists n n P *ᵥ ofList n x := by
   rw [quadForm, rowDot_eq_sum _ (List.length_take_le _ _)]
   refine Finset.sum_congr rfl fun k _ => ?_

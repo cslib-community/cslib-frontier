@@ -26,7 +26,8 @@ its interpretation are arbitrary (the variables `B`, `S`, `O`, `OI`). The exampl
    `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, and `MapEquiv.mSetVal`, on
    two lists that differ in order and are equivalent as maps;
 4. comparators: witnesses violating `LawfulMapEq` and `LawfulMapOrd`;
-5. `Expr.fits_eval_at` on a composite expression whose results are larger than its inputs.
+5. `Expr.fits_eval_at` on a composite expression whose results are larger than its inputs;
+6. logarithmic collection widths, including empty collections and maps over capacity.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -188,12 +189,41 @@ example :
   intro S₀ O₀ OI₀ t e ρ r
   have hO : OI₀.SizeHonest := fun _ (x : ℕ) W (hx : RAM.bitLength x ≤ W) => by
     change RAM.bitLength (x + 1) ≤ W + 1
-    have hAdd := RAM.bitLength_add_le_max x 1
-    have hPos := RAM.one_le_bitLength x
-    have hOne : RAM.bitLength 1 = 1 := by decide
-    omega
+    exact (RAM.bitLength_add_le x 1).trans (Nat.add_le_add_right hx 1)
   have hρ : Env.Fits S₀ 3 ρ :=
     ⟨(by decide : RAM.bitLength 7 ≤ 3), (by decide : RAM.bitLength 5 ≤ 3), trivial⟩
   refine ⟨hO, rfl, hρ, Expr.fits_eval_at hO e 3 ρ hρ, fun h => ?_, fun h => ?_⟩
   · exact (by decide : ¬ RAM.bitLength 15 ≤ 3) (h.2 15 (by simp [r]))
   · exact (by decide : ¬ RAM.bitLength 8 ≤ 3) (h.2 (5, (8 : ℕ)) (by simp [r])).2
+
+/-! ## 6. Logarithmic collection-length bounds in `Ty.Fits` -/
+
+/-- A ten-element list of small naturals first fits at width four, the bit length of its count. -/
+example :
+    let S₀ : SortInterp Empty := { den := fun e => e.elim, words := fun e => e.elim }
+    let xs : List ℕ := List.replicate 10 3
+    (Ty.list .nat).Fits S₀ 4 xs ∧ ¬ (Ty.list .nat).Fits S₀ 3 xs := by
+  intro S₀ xs
+  refine ⟨⟨by decide, fun x hx => ?_⟩, fun h => (by decide : ¬ RAM.bitLength 10 ≤ 3) h.1⟩
+  have hx' : x = 3 := List.eq_of_mem_replicate hx
+  subst hx'; change RAM.bitLength 3 ≤ 4; decide
+
+/-- A ten-entry association list of one-bit pairs also needs four bits for its count. -/
+example :
+    let entries : List (ℕ × ℕ) := List.replicate 10 (0, 1)
+    (Ty.map 10 .nat .nat).Fits S 4 entries ∧ ¬ (Ty.map 10 .nat .nat).Fits S 3 entries := by
+  intro entries
+  refine ⟨⟨(by decide : RAM.bitLength 10 ≤ 4), fun p hp => ?_⟩,
+    fun h => (by decide : ¬ RAM.bitLength 10 ≤ 3) h.1⟩
+  obtain rfl := List.eq_of_mem_replicate hp
+  exact ⟨(by decide : RAM.bitLength 0 ≤ 4), (by decide : RAM.bitLength 1 ≤ 4)⟩
+
+/-- Empty collections need one bit for the entry count. A map can fit the width bound at one bit
+and still exceed its capacity. -/
+example :
+    (Ty.list .nat).Fits S 1 [] ∧ ¬ (Ty.list .nat).Fits S 0 [] ∧
+      (Ty.map 0 .nat .nat).Fits S 1 [] ∧ ¬ (Ty.map 0 .nat .nat).Fits S 0 [] ∧
+      (Ty.map 0 .nat .nat).Fits S 1 [(0, 1)] ∧
+      ¬ MapWellFormed (v := .nat) OI 0 (MapKeyOrd.nat O).eqE [(0, 1)] := by
+  have hone : RAM.bitLength 1 = 1 := rfl
+  simp [Ty.Fits, MapWellFormed, hone]
