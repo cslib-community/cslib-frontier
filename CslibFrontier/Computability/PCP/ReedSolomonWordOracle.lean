@@ -254,6 +254,25 @@ A coordinate outside both source domains has value zero. -/
   let read := BinaryField.fieldOfBits B ∘ reply ∘ split.encodeTableSource B (L := L)
   split.combinedTable (fun z => read (.inl z)) (fun a => read (.inr a)) x y
 
+/-- An oracle with separate input and proof functions decodes to the table of their
+respective values at the input coordinates and encoded proof cells. -/
+theorem ReedSolomonSplit.combinedTableOfReply_eq (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (L : Submodule (ZMod 2) F)
+    (input proof : List Bool → List Bool) (word : L → F) (cells : split.proofAddresses L → F)
+    (hword : ∀ z : L, BinaryField.fieldOfBits B
+      (input (List.ofFn (BinaryField.basisEquivBits B z.val))) = word z)
+    (hcells : ∀ a : split.proofAddresses L,
+      BinaryField.fieldOfBits B (proof (split.encodeTableSource B (.inr a)).2) = cells a) :
+    split.combinedTableOfReply B L (fun q => if q.1 then proof q.2 else input q.2) =
+      split.combinedTable word cells := by
+  exact congrArg₂ split.combinedTable (funext hword) (funext hcells)
+
+/-- A proof cell is addressed on the proof channel. -/
+theorem ReedSolomonSplit.encodeTableSource_proof_tag (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (a : split.proofAddresses L) :
+    (split.encodeTableSource B (.inr a)).1 = true := by
+  rfl
+
 private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZMod 2) F)
     (split : ReedSolomonSplit F) (x y : F) (request : Bool × List Bool)
     (hsource : (split.tableSource L x y).map (split.encodeTableSource B) = some request)
@@ -292,6 +311,12 @@ def reedSolomonPullbackRequest (table : List (List (List Bool))) (parent : List 
   else if row then
     reedSolomonTableRequestOfBasis table parent request.2 (verticalWord table parent choice)
   else reedSolomonTableRequestOfBasis table parent choice request.2
+
+/-- Pulling back a proof request keeps it on the proof channel. -/
+theorem reedSolomonPullbackRequest_proof_tag (table : List (List (List Bool)))
+    (parent : List (List Bool)) (row : Bool) (choice request : List Bool) :
+    (reedSolomonPullbackRequest table parent row choice (true, request)).1 = true := by
+  rfl
 
 /-- The parent oracle can keep its input replies, prescribe every off-graph cell of the
 split table and realize independent child proof replies for each row and column. A child

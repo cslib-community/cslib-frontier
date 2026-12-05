@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+import CslibFrontier.Computability.PCP.ReedSolomonProofTree
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The assembled encoded additive Reed–Solomon verifier
@@ -28,8 +30,9 @@ queries for `k` root basis words. The resource bounds apply to arbitrary encodin
 A single finite address set covers the proof channel across all runs. A table of fixed-width
 replies on just those addresses preserves the decision distribution for every fixed input word.
 At a terminal root the program agrees with the codec-backed `reedSolomonWordOracleCheck`
-against every fixed word oracle. Recursive distributional agreement, completeness and soundness
-remain open in #10719.
+against every fixed word oracle. For any input codeword, a fixed proof gives perfect
+completeness. Recursive distributional agreement and quantitative soundness remain open
+in #10719.
 
 ## Main definitions
 
@@ -44,6 +47,7 @@ remain open in #10719.
 * `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
 * `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
 * `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
+* `exists_proof_reedSolomonEncodedOracleCheck_of_mem`: perfect completeness.
 -/
 
 public section
@@ -124,6 +128,123 @@ theorem eval_run_reedSolomonEncodedOracleCheck_of_large (width : ℕ)
   exact congrArg ProbComp.eval
     (run_reedSolomonLeafOracleCheck_ofPathFrames_cons width table step.frame
       path.frames path.basis reply)
+
+/-- For an input codeword, a fixed proof makes the encoded verifier accept with
+probability one. The proof works for every input reply function that decodes to the
+codeword at its encoded coordinates. Child proofs use the ordered bases computed
+by the verifier along each path. -/
+theorem exists_proof_reedSolomonEncodedOracleCheck_of_mem {w k : ℕ} (hw : 2 ≤ w)
+    {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} (b : Module.Basis (Fin k) (ZMod 2) L)
+    {word : L → BinaryField w} (hword : word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8)) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
+    ∃ proof : List Bool → List Bool, ∀ input : List Bool → List Bool,
+      (∀ z : L, BinaryField.fieldOfBits B (input (encode z.val)) = word z) →
+      ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+        (fun q => pure (if q.1 then proof q.2 else input q.2))) = PMF.pure true := by
+  classical
+  let B := BinaryField.basis (by omega : w ≠ 0)
+  let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+  induction k using Nat.strong_induction_on generalizing L with
+  | ind k ih =>
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
+    by_cases hsmall : k ≤ 6
+    · refine ⟨fun _ => [], fun input hagree => ?_⟩
+      have hleaf := run_reedSolomonEncodedOracleCheck_of_small hw hsmall htable b
+        (fun q => if q.1 then [] else input q.2)
+      let decoded := fun z : L => BinaryField.fieldOfBits B (input (encode z.val))
+      change (reedSolomonEncodedOracleCheck w table parent).run
+        (fun q => pure (if q.1 then [] else input q.2)) =
+          pure (decide (decoded ∈ Code.reedSolomon Subtype.val (Nat.card L / 8))) at hleaf
+      change ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+        (fun q => pure (if q.1 then [] else input q.2))) = PMF.pure true
+      rw [hleaf, show decoded = word from funext hagree, decide_eq_true hword, ProbComp.eval_pure]
+    have hk : 7 ≤ k := by omega
+    have hk' : 5 ≤ k := by omega
+    have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk'
+    obtain ⟨cells, hrows, hcolumns⟩ :=
+      ReedSolomonSplit.exists_proofValues_mem_reedSolomon_slices b hk' hword
+    let combined := split.combinedTable word cells
+    have childProof {d : ℕ} {S : Submodule (ZMod 2) (BinaryField w)} (hd : d < k)
+        (childWords : List (List Bool))
+        (hbasis : ∃ basis : Module.Basis (Fin d) (ZMod 2) S,
+          childWords = List.ofFn (encode ∘ Subtype.val ∘ basis))
+        (slice : S → BinaryField w)
+        (hmem : slice ∈ Code.reedSolomon Subtype.val (Nat.card S / 8)) :
+        ∃ proof : List Bool → List Bool, ∀ input : List Bool → List Bool,
+          (∀ z : S, BinaryField.fieldOfBits B (input (encode z.val)) = slice z) →
+          ProbComp.eval ((reedSolomonEncodedOracleCheck w table childWords).run
+            (fun q => pure (if q.1 then proof q.2 else input q.2))) = PMF.pure true := by
+      obtain ⟨child, rfl⟩ := hbasis
+      exact ih d hd child hmem
+    choose rows hrow using fun label : split.rowLabels =>
+      childProof (d := k / 2 + 3) (by omega) _
+        (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
+        (fun z => combined z (split.vertical.eval label.val)) (hrows label)
+    choose columns hcolumn using fun label : split.columnLabels =>
+      childProof (d := k - k / 2) (by omega) _
+        (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
+        (fun z => combined label z) (hcolumns label)
+    obtain ⟨base, _, hcells, hrowProof, hcolumnProof⟩ := split.exists_reply_of_slices B L
+      (fun _ => []) (encode ∘ cells) rows columns
+    let proof := fun q => base (true, q)
+    refine ⟨proof, fun input hagree => ?_⟩
+    let reply := fun q : Bool × List Bool => if q.1 then proof q.2 else input q.2
+    have hcombined : split.combinedTableOfReply B L reply = combined := by
+      refine split.combinedTableOfReply_eq B L input proof word cells hagree fun a => ?_
+      change BinaryField.fieldOfBits B (base (true, (split.encodeTableSource B (.inr a)).2)) =
+        cells a
+      rw [← split.encodeTableSource_proof_tag B a, Prod.eta, hcells,
+        Function.comp_apply, BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm,
+        AddEquiv.symm_apply_apply]
+    have hchild {S : Submodule (ZMod 2) (BinaryField w)} {slice : S → BinaryField w}
+        {row : Bool} {label : List Bool} {child : List (List Bool)}
+        {childProof : List Bool → List Bool}
+        (hproof : ∀ q, base (reedSolomonPullbackRequest table parent row label (true, q)) =
+          childProof q)
+        (haccept : ∀ childInput : List Bool → List Bool,
+          (∀ z : S, BinaryField.fieldOfBits B (childInput (encode z.val)) = slice z) →
+          ProbComp.eval ((reedSolomonEncodedOracleCheck w table child).run
+            (fun q => pure (if q.1 then childProof q.2 else childInput q.2))) = PMF.pure true)
+        (hdecode : (fun z : S => BinaryField.fieldOfBits B (reply
+          (reedSolomonPullbackRequest table parent row label (false, encode z.val)))) = slice) :
+        ProbComp.eval ((reedSolomonEncodedOracleCheck w table child).run
+          (fun q => pure (reply (reedSolomonPullbackRequest table parent row label q)))) =
+          PMF.pure true := by
+      let childInput := fun x =>
+        reply (reedSolomonPullbackRequest table parent row label (false, x))
+      convert haccept childInput (congrFun hdecode) using 3
+      ext ⟨tag, payload⟩
+      cases tag
+      · rfl
+      · let address := reedSolomonPullbackRequest table parent row label (true, payload)
+        have htag : address.1 = true := reedSolomonPullbackRequest_proof_tag _ _ _ _ _
+        change pure (reply address) = pure (childProof payload)
+        apply congrArg pure
+        rw [show reply address = base address by
+          simp only [reply, htag, ite_true, proof]
+          exact congrArg base (Prod.ext htag.symm rfl)]
+        exact hproof payload
+    change ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+      (fun q => pure (reply q))) = PMF.pure true
+    have hlarge : 6 < parent.length := by
+      simpa only [parent, List.length_ofFn] using (show 6 < k by omega)
+    rw [eval_run_reedSolomonEncodedOracleCheck_of_large _ _ _ hlarge,
+      show ProbComp.eval (sampleReedSolomonPathStep w table parent) = _
+        from eval_sampleReedSolomonPathStep_of_basis B htable _ hv hk, PMF.bind_bind]
+    refine (PMF.bind_congr_on_support _ _ _ fun row _ => ?_).trans (PMF.bind_const _ _)
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_map] <;>
+      refine (PMF.bind_congr_on_support _ _ _ fun label _ => ?_).trans (PMF.bind_const _ _)
+    · refine hchild (hcolumnProof table parent label) (hcolumn label) ?_
+      rw [← hcombined]
+      exact fieldOfBits_reedSolomonPullbackRequest_column B htable b hk' reply label
+    · refine hchild (hrowProof table parent label) (hrow label) ?_
+      rw [← hcombined]
+      exact fieldOfBits_reedSolomonPullbackRequest_row B htable b hk' reply label
 
 /-- The entire check is strict oracle PPT. The input preparation computes the unary width,
 table and root basis, and every external reply is processed at the supplied width. -/
