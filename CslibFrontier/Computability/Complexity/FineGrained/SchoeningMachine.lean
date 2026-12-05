@@ -49,9 +49,10 @@ Every residue `i < m` has at least `⌊2 ^ w / m⌋` preimages, so each transiti
 probability factor `(1 - k / 2 ^ w) ^ (3 n)` is at least `1 / 2`. For fixed `k` this costs
 `O(n)` fair bits per step and `O(n ^ 2)` per trial. There are no rejection loops.
 
-Running `2 * schoeningTrials k φ.numVars c` independent restarts via the binary-counter compiler
-`Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one finite-control
-fair-coin `MultiTapePTM` on `encCNF` that:
+The binary countdown allows up to `2 * schoeningTrials k φ.numVars c` independent trials.
+Each iteration runs a fresh trial until the first success, after which it keeps the successful
+result. The compiler `Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one
+finite-control fair-coin `MultiTapePTM` on `encCNF` that:
 
 * halts on every branch within `O(((2 (k - 1)) / k) ^ n * (L + 1) ^ E)` steps
   (`n = φ.numVars`, `L = (encCNF φ).length`),
@@ -68,8 +69,9 @@ fair-coin `MultiTapePTM` on `encCNF` that:
 
 ## Main results
 
-* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: `w = 2 |V| + k + 3` fair
-  bits per step preserve at least half of the ideal single-trial success probability.
+* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: if every clause has length
+  at most `k`, using `w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal
+  single-trial success probability.
 * `Cslib.Complexity.Schoening.isPPTOn_schoeningTrialProg`: the single-trial program on `encCNF` is
   strict PPT.
 * `Cslib.Complexity.Schoening.computableInPolyTime_two_mul_schoeningTrials`: the binary trial count
@@ -227,8 +229,9 @@ private theorem half_le_bernoulli_factor (n k : ℕ) :
   push_cast at hbern
   linarith [show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
 
-/-- **Fair-coin Schöning trial domination.** Using `w = 2 |V| + k + 3` fair bits per step preserves
-at least half of the ideal single-trial success probability. -/
+/-- **Fair-coin Schöning trial domination.** If every clause has length at most `k`, using
+`w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal single-trial success
+probability. -/
 theorem half_mul_succeedProb_trial_le_fairTrial [Fintype V] {k : ℕ} {φ : CNF V}
     (hlen : ∀ c ∈ φ, c.length ≤ k) :
     (1 / 2 : ℝ) * succeedProb φ (trial φ) ≤

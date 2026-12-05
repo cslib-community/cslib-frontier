@@ -5653,8 +5653,9 @@ register_result "schoening-multitape" where
     a polynomial factor. For each fixed width k ≥ 3 and confidence c : Nat, Lean supplies one \
     strict finite-control fair-coin MultiTapePTM on encCNF (CNF Nat), with n = φ.numVars and \
     L the input length in bits. It reduces w = 2n + k + 3 fair bits modulo the clause length at \
-    each sampled step and preserves at least half the ideal one-trial success probability. A \
-    binary encNat countdown runs 2R trials, with \
+    each sampled step. If every clause has length at most k, the fair-coin trial preserves at \
+    least half the ideal one-trial success probability. The binary encNat countdown has 2R \
+    iterations and draws a fresh independent trial while none has succeeded, with \
     R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c. There are constants C and E depending on \
     k and c such that every branch halts within C * (2(k - 1)/k)^n * (L + 1)^E steps and uses at \
     most C * (L + 1)^E work-tape cells. It rejects outside KSAT k with probability one and \
