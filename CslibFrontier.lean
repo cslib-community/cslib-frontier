@@ -7183,6 +7183,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
+public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete
 public import CslibFrontier.Computability.WordRAM.Signed.Fits
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
