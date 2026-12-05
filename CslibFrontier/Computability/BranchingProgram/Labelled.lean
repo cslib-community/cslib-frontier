@@ -78,6 +78,7 @@ def edgeCount : {n : ℕ} → LabelledBP L n → ℕ
 
 /-- `P.addLayer edges` is `P` followed by `m` new nodes, the `i`-th with the edges `edges i`. All
 heads are nodes of `P`, so no edge joins two new nodes. -/
+@[no_expose]
 def addLayer (P : LabelledBP L n) : {m : ℕ} → (Fin m → List (L × Fin n)) → LabelledBP L (n + m)
   | 0, _ => P
   | m + 1, edges =>

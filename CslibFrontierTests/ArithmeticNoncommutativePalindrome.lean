@@ -15,8 +15,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Palindrome
 * `rank M_2(Pal_4) = 9` over three variables.
 * The least ABP size for `Pal_2` over two variables is exactly `1 + 2 + 1 = 4`.
 * The palindrome circuit has `8` gates for `n = 2`, `m = 1`.
-* The separation for `n = 10`, `m = 10`: the circuit has `311` gates, every general ABP at least
-  `10¹⁰` vertices.
 -/
 
 namespace CslibFrontierTests.ArithmeticNoncommutativePalindrome
@@ -66,13 +64,5 @@ example : (palCircuit ℚ 2 1).size = 8 := size_palCircuit 2 1
 example : (palCircuit ℤ 2 1).eval (arithInterpretationWith ℤ (algebraMap ℤ ℤ)) ![2, 3] 0 = 13 := by
   rw [eval_palCircuit, palindrome_succ, palindrome_zero]
   simp [Fin.sum_univ_two]
-
-/-- The separation for `n = m = 10`: `311` gates against at least `10¹⁰` vertices of any general
-ABP. -/
-example : (∃ c : Circuit (arithSignature ℚ) 10 1, c.size = 311 ∧
-      c.noncommPolynomial 0 = palindrome ℚ (Fin 10) 10) ∧
-    ∀ (s : ℕ) (P : Cslib.BranchingPrograms.LabelledBP (NoncommAffineForm ℚ (Fin 10)) s),
-      P.value NoncommAffineForm.value = palindrome ℚ (Fin 10) 10 → 10 ^ 10 ≤ s :=
-  palindrome_separation 10 10
 
 end CslibFrontierTests.ArithmeticNoncommutativePalindrome

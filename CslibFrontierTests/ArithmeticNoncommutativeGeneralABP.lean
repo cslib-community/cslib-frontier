@@ -19,6 +19,8 @@ import Mathlib.Tactic.NoncommRing
 * A four-vertex program with an edge labelled `1` computes `Pal_2 + 1`, which is not homogeneous.
   Its linear representation keeps the constant term, and by the rank of the Hankel matrix every
   general ABP computing `Pal_2 + 1` has at least `4` vertices.
+* A four-vertex program computes `x₀ x₁`. Its linear representation has coefficient `1` at the word
+  `x₀ x₁` and `0` at `x₁ x₀`, so it keeps the order of the labels on a path.
 * The bound on a single Nisan matrix applies to values that are not homogeneous: a general ABP
   computing `1 + Pal_4` over three variables has at least `9` vertices.
 -/
@@ -122,6 +124,23 @@ example : ∃ r : Rep ℚ (Fin 2) (Fin 4), r.series [] = 1 ∧ r.series [0, 0] =
     rw [coeff_one, Finsupp.single_eq_of_ne fun h => by
       simpa using congrArg (fun u => u.toList.length) h, add_zero, ite_eq_left_iff.mpr]
     exact fun hne => absurd (funext fun i => by fin_cases i; rfl) hne
+
+/-- The source reads `x₀` into the vertex computing `x₁`. -/
+private def crossed : LabelledBP (NoncommAffineForm ℚ (Fin 2)) 4 :=
+  letters.node [(var 0, Fin.last 2)]
+
+/-- Labels are multiplied in path order, and the linear representation keeps that order: `crossed`
+computes `x₀ x₁`, with coefficient `1` at `[0, 1]` and `0` at `[1, 0]`. -/
+example : ∃ r : Rep ℚ (Fin 2) (Fin 4), r.series [0, 1] = 1 ∧ r.series [1, 0] = 0 := by
+  have hv : crossed.value NoncommAffineForm.value =
+      FreeMonoid.lift (ι ℚ) (FreeMonoid.of (0 : Fin 2) * FreeMonoid.of 1) := by
+    rw [crossed, LabelledBP.value, LabelledBP.source, LabelledBP.sums_node_last]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      sums_letters_two, value_var, map_mul, FreeMonoid.lift_eval_of]
+  obtain ⟨r, h⟩ := crossed.exists_rep
+  refine ⟨r, ?_, ?_⟩ <;> rw [h] <;> simp only [hv, coeff_lift_ι]
+  · exact Finsupp.single_eq_same
+  · exact Finsupp.single_eq_of_ne fun e => by simpa using congrArg FreeMonoid.toList e
 
 /-- The Hankel bound counts words of all lengths together: no Nisan matrix of `Pal_2 + 1` over two
 variables has rank above `2`, but a general ABP computing it has at least `4` vertices, as `shifted`

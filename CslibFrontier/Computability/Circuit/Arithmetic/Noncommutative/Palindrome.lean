@@ -253,9 +253,10 @@ theorem _root_.Cslib.BranchingPrograms.LabelledBP.pow_le_of_value_eq_palindrome 
   have h := P.rank_nisanMatrix_value_le m m
   rwa [hP, rank_nisanMatrix_palindrome] at h
 
-/-- **Lower bound for the double, general ABPs** (by Nisan's rank method
-[Nisan1991NonCommutative]). A general non-commutative ABP computing `Doub_{2m}` has at least
-`|X| ^ m` vertices. -/
+/-- **Lower bound for the double, general ABPs** ([Saptharishi2026Survey], Theorem 11.4, by
+Nisan's rank method [Nisan1991NonCommutative]). A general non-commutative ABP computing
+`Doub_{2m}` has at least `|X| ^ m` vertices. The survey states the bound as `n^Ω(d)` for
+`d = 2m`. -/
 theorem _root_.Cslib.BranchingPrograms.LabelledBP.pow_le_of_value_eq_doubled {s : ℕ}
     (P : LabelledBP (NoncommAffineForm K X) s)
     (hP : P.value NoncommAffineForm.value = doubled K X m) : Fintype.card X ^ m ≤ s := by

@@ -27,7 +27,10 @@ register_result "nisan-general-noncommutative-abp" where
       locator := "ECCC TR19-100, p. 2, p. 3 and Appendix A (p. 19)" },
     { paper := FijalkowLagardeOhlmann2018,
       theorem := "Theorem 7 (the lower bound, its first part) and the proof of Theorem 2",
-      locator := "ECCC TR18-038, §2, pp. 3–7" }
+      locator := "ECCC TR18-038, §2, pp. 3–7" },
+    { paper := Saptharishi2026Survey,
+      theorem := "Theorem 11.4 (the lower bounds for the double and the palindrome)",
+      locator := "revision af95c539, chapter 11 (chap_PDM.tex), §11.1.1" }
   ]
   theorems := [
     Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_value_eq,
@@ -60,7 +63,14 @@ register_result "nisan-general-noncommutative-abp" where
     circuit with (3n + 1)m + 1 gates. Not covered: the other half of Fliess's theorem, a \
     representation with as many states as the rank of the Hankel matrix, and an exact size for \
     f = 0 or degree 0."
-  review := .recorded
-  reviewNote := "Not yet checked against the sources by a non-author. The authoring agents read \
-    the listed pages of the two ECCC reports and of the open copy of the extended abstract, not \
-    the published versions."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source checks at 666c0b955. \
+    coordinator-codex-21e9f5b9 checked ECCC TR18-038, Definition 6 and the first assertion of \
+    Theorem 7 (printed p. 5), against Rep.cRank_hankel_le in \
+    https://github.com/cslib-community/cslib-frontier/pull/10856#pullrequestreview-6182543453, \
+    and §§3 and 4.2 of Nisan's extended abstract (PDF pp. 5–6) and ECCC TR19-100, Definition 1, \
+    Theorem 1, the affine-DAG remark and Appendix A, against the ABP size and palindrome claims \
+    in https://github.com/cslib-community/cslib-frontier/pull/10856#pullrequestreview-6182633325. \
+    In the whole review, codex-abp-whole read the quoted Nisan, ECCC and survey source passages, \
+    in https://github.com/cslib-community/cslib-frontier/pull/10856#pullrequestreview-6184575816. \
+    Nisan's paper was read in an open copy of the extended abstract, not in the ACM pagination."
