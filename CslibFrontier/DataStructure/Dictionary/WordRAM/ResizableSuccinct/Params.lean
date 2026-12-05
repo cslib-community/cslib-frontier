@@ -148,39 +148,34 @@ theorem wOffQ_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
   have hb := bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
   rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
 
-private theorem wOff_add_one_lt_packedWords {n q_bits v_bits w wOff bOff g : ℕ}
-    (hw : 0 < w) (hb : bOff < w) (hid : wOff * w + bOff = g)
-    (hle : g ≤ n * (q_bits + v_bits)) :
-    wOff + 1 < packedWords n (q_bits + v_bits) w := by
-  unfold packedWords
-  have hdiv : wOff ≤ (n * (q_bits + v_bits) + w - 1) / w := by
-    simpa [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb] using
-      Nat.div_le_div_right (c := w) (hle.trans (by omega))
-  omega
-
 /-- Every quotient slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
 words (`wOffQ + 1 < packedWords`). -/
 theorem wOffQ_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffQ q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w :=
-  wOff_add_one_lt_packedWords hw (bOffQ_lt hw) wOffQ_mul_add_bOffQ
-    (Nat.mul_le_mul_right _ hd.le)
+    wOffQ q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w := by
+  rw [wOffQ_eq_div hw, ← wordOffset_eq_mul_div hw]
+  exact wordOffset_add_one_lt_packedWords hw hd
 
 /-- Every value slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
 words (`wOffV + 1 < packedWords`). -/
 theorem wOffV_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffV q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w :=
-  wOff_add_one_lt_packedWords hw (bOffV_lt hw) wOffV_mul_add_bOffV (by
+    wOffV q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w := by
+  have hid := wOffV_mul_add_bOffV (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
+  have hle : d * (q_bits + v_bits) + q_bits ≤ n * (q_bits + v_bits) + w - 1 := by
     have := Nat.add_one_mul d (q_bits + v_bits) ▸ Nat.mul_le_mul_right _ hd
-    omega)
+    omega
+  unfold packedWords
+  have hdiv := Nat.div_le_div_right (c := w) hle
+  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw,
+    Nat.div_eq_of_lt (bOffV_lt hw), add_zero] at hdiv
+  omega
 
-/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`
-(definitionally `packedWords n (quotientBits U N + valBits V) w`). -/
+/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`. -/
 @[expose, wram_arith] def compactedItemWords (U V w N n : ℕ) : ℕ :=
-  (n * (quotientBits U N + valBits V) + w - 1) / w + 2
+  packedWords n (quotientBits U N + valBits V) w
 
 theorem compactedItemWords_mono {U V w N n₁ n₂ : ℕ} (h : n₁ ≤ n₂) :
     compactedItemWords U V w N n₁ ≤ compactedItemWords U V w N n₂ := by
-  unfold compactedItemWords
+  unfold compactedItemWords packedWords
   gcongr
 
 /-- Adding `1` live item increases `compactedItemWords` by at most `2` words when `U, V ≤ 2 ^ w`. -/
@@ -189,7 +184,7 @@ theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
     compactedItemWords U V w N (n + 1) - compactedItemWords U V w N n ≤ 2 := by
   have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU
   have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-  unfold compactedItemWords
+  unfold compactedItemWords packedWords
   have hdiv : ((n + 1) * (quotientBits U N + valBits V) + w - 1) / w ≤
       (n * (quotientBits U N + valBits V) + w - 1) / w + 2 := by
     rw [Nat.add_mul, Nat.one_mul]
@@ -363,18 +358,16 @@ theorem compQuotAt_writeCompVal {itemBase U V w N n d d' v : ℕ} (hw : 0 < w) (
 theorem writeCompQuot_outside {itemBase U V w N n d q addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompQuot itemBase U V w N mem d q addr = mem addr := by
-  unfold writeCompQuot writePairQuot writeBitSlice
   have hlt : wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
     wOffQ_add_one_lt_packedWords hw hd
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact writeBitSlice_outside (by omega) (by omega)
 
 theorem writeCompVal_outside {itemBase U V w N n d v addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompVal itemBase U V w N mem d v addr = mem addr := by
-  unfold writeCompVal writePairVal writeBitSlice
   have hlt : wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
     wOffV_add_one_lt_packedWords hw hd
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact writeBitSlice_outside (by omega) (by omega)
 
 /-- Copying the compacted item words preserves the quotient and value arrays at their new base. -/
 theorem compItemViews_eq_of_copy {src dst U V w N n : ℕ} (hw : 0 < w) {srcMem dstMem : ℕ → ℕ}
@@ -382,9 +375,9 @@ theorem compItemViews_eq_of_copy {src dst U V w N n : ℕ} (hw : 0 < w) {srcMem 
     compQuotAt dst U V w N n dstMem = compQuotAt src U V w N n srcMem ∧
     compValAt dst U V w N n dstMem = compValAt src U V w N n srcMem := by
   have hread (off bit width : ℕ) (h : off + 1 < compactedItemWords U V w N n) :
-      readBitSlice dst off bit width w dstMem = readBitSlice src off bit width w srcMem := by
-    simp only [readBitSlice, Nat.add_assoc,
-      hcopy _ (Nat.lt_trans (Nat.lt_succ_self _) h), hcopy _ h]
+      readBitSlice dst off bit width w dstMem = readBitSlice src off bit width w srcMem :=
+    readBitSlice_congr (hcopy off (by omega))
+      (by simpa only [Nat.add_assoc] using hcopy (off + 1) h)
   constructor
   · funext d
     by_cases hd : d < n

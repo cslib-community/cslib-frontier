@@ -59,6 +59,8 @@ write programs over `ℕ → ℕ`.
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
   `(idx * k) / w` and `(idx * k) % w`.
+* `readBitSlice_congr`, `writeBitSlice_outside`, `writeBitSlice_lt_two_pow`: two-word congruence,
+  two-address frame, and word-boundedness laws for `readBitSlice` and `writeBitSlice`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
   `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
   for `readPacked` and `writePacked`.
@@ -414,6 +416,23 @@ theorem readBitSlice_writeBitSlice_of_disjoint {base wOff bOff k wOff' bOff' k' 
   · rw [show base + wOff' + 1 = base + (wOff' + 1) by omega,
       hdisj_sub (wOff' + 1) 0 k₁' (by omega) (by omega)]
 
+/-- `readBitSlice` depends only on the two backing words at `base + wOff` and `base + wOff + 1`
+(allowing distinct bases and word offsets). -/
+theorem readBitSlice_congr {base₁ wOff₁ base₂ wOff₂ bOff k w : ℕ} {mem₁ mem₂ : ℕ → ℕ}
+    (h0 : mem₁ (base₁ + wOff₁) = mem₂ (base₂ + wOff₂))
+    (h1 : mem₁ (base₁ + wOff₁ + 1) = mem₂ (base₂ + wOff₂ + 1)) :
+    readBitSlice base₁ wOff₁ bOff k w mem₁ = readBitSlice base₂ wOff₂ bOff k w mem₂ := by
+  dsimp only [readBitSlice]
+  rw [h0, h1]
+
+/-- Writing a bit slice at `(base + wOff, bOff)` leaves every address other than `base + wOff`
+and `base + wOff + 1` unchanged. -/
+theorem writeBitSlice_outside {base wOff bOff k w : ℕ} {mem : ℕ → ℕ} {val addr : ℕ}
+    (h0 : addr ≠ base + wOff) (h1 : addr ≠ base + wOff + 1) :
+    writeBitSlice base wOff bOff k w mem val addr = mem addr := by
+  dsimp only [writeBitSlice]
+  rw [Function.update_of_ne h1, Function.update_of_ne h0]
+
 /-- Read the `k`-bit entry at index `idx` from bit-packed array at `base` on a `w`-bit machine. -/
 @[expose]
 def readPacked (base k w : ℕ) (mem : ℕ → ℕ) (idx : ℕ) : ℕ :=
@@ -471,8 +490,7 @@ theorem writePacked_outside {base N k w : ℕ} (hw : 0 < w) (mem : ℕ → ℕ)
     (haddr : ¬(base ≤ addr ∧ addr < base + packedWords N k w)) :
     writePacked base k w mem idx val addr = mem addr := by
   have := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  dsimp only [writePacked, writeBitSlice]
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact writeBitSlice_outside (by omega) (by omega)
 
 /-- `readPacked` depends only on memory addresses in `[base, base + packedWords N k w)`. -/
 theorem readPacked_congr {base N k w : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
@@ -480,8 +498,7 @@ theorem readPacked_congr {base N k w : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ �
     {idx : ℕ} (hidx : idx < N) :
     readPacked base k w mem₁ idx = readPacked base k w mem₂ idx := by
   have := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  dsimp only [readPacked, readBitSlice]
-  rw [h _ ⟨by omega, by omega⟩, h _ ⟨by omega, by omega⟩]
+  exact readBitSlice_congr (h _ ⟨by omega, by omega⟩) (h _ ⟨by omega, by omega⟩)
 
 /-- `readPacked` on `[off_r, off_r + packedWords N_r k_r w)` is invariant under `writePacked` on a
 disjoint segment `[off_w, off_w + packedWords N_w k_w w)`. -/

@@ -248,7 +248,7 @@ theorem test_noop_rejected_by_active_insert (x y : RData rEpoch)
     ¬CompactedRep 64 (2 ^ 64) 64 4 3 n_init base s_abs' y := by
   intro hrep'
   have hgrow : compactedEpochWords 64 (2 ^ 64) 64 4 2 < compactedEpochWords 64 (2 ^ 64) 64 4 3 := by
-    unfold compactedEpochWords compactedItemWords
+    unfold compactedEpochWords compactedItemWords WordRAM.BitPackedArray.packedWords
     simp only [Nat.reduceEqDiff, ↓reduceIte]
     have hq : 0 ≤ quotientBits 64 4 := Nat.zero_le _
     have hv : valBits (2 ^ 64) = 64 := by decide

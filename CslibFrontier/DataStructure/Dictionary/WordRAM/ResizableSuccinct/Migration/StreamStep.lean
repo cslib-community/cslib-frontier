@@ -1303,12 +1303,10 @@ private theorem unread_old_quot_val_eq {U V w N_old n oldItemBase d : ℕ}
   have hqv_ge : wOffQ (quotientBits U N_old) (valBits V) w d ≤
       wOffV (quotientBits U N_old) (valBits V) w d := Nat.le_add_right _ _
   refine ⟨?_, ?_⟩
-  · unfold compQuotAt pairQuotAt readBitSlice
-    simp only [hd, ↓reduceIte]
-    rw [habove _ (by omega) (by omega), habove _ (by omega) (by omega)]
-  · unfold compValAt pairValAt readBitSlice
-    simp only [hd, ↓reduceIte]
-    rw [habove _ (by omega) (by omega), habove _ (by omega) (by omega)]
+  · simp only [compQuotAt, hd, ↓reduceIte]
+    exact readBitSlice_congr (habove _ (by omega) (by omega)) (habove _ (by omega) (by omega))
+  · simp only [compValAt, hd, ↓reduceIte]
+    exact readBitSlice_congr (habove _ (by omega) (by omega)) (habove _ (by omega) (by omega))
 
 theorem streamAllItemsProg_spec {U V w N_old N_new n oldMetaBase newMetaBase arenaBase : ℕ}
     {θ_old : QuotHashSeed U N_old} {θ_new : QuotHashSeed U N_new}

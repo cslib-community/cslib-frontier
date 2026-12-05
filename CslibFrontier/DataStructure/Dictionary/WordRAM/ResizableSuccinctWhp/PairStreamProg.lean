@@ -47,7 +47,7 @@ the combined item width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit
 
 * `pairQuotAt_writePair_self`, `pairValAt_writePair_self`, `pairQuotAt_writePair_of_ne`,
   `pairValAt_writePair_of_ne`, `writePair_outside`: readback, isolation, and outside-frame array
-  laws for 2-slice `(q_bits, v_bits)` dense pair streams (`V ≤ 2 ^ w`).
+  laws for 2-slice `(q_bits, v_bits)` dense pair streams.
 * `realizesBounded_readPairGen`, `realizesBounded_writePairGen`: parameter-free
   `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `readPairGenProg_framedTriple`, `writePairGenProg_framedTriple`, `wellFormed_writePair`:
@@ -110,12 +110,10 @@ theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 
     (mem : ℕ → ℕ)
     (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + packedWords n (q_bits + v_bits) w)) :
     writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
-  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
+  have hltQ := wOffQ_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
   have hltV := wOffV_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
-  unfold writePair writePairVal writePairQuot writeBitSlice
-  dsimp only
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  unfold writePair writePairVal writePairQuot
+  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
 
 /-! ## Section 2: `Memory.Prog` 2-Slice Pair Accessors via `RealizesBounded` and `FramedTriple` -/
 
@@ -305,18 +303,23 @@ theorem realizesBounded_writePairGen :
   · exact ⟨hw, rfl, hv, hbV, hfr⟩
 
 /-- Framed triple specification for `writePairGenProg` (`cost = 8`, modifying at most
-`[itemBase, itemBase + packedWords n (qBits + vBits) w)`). -/
+`[itemBase, itemBase + packedWords n (qBits + vBits) w)` whenever `d < n` and the selected
+slot's accessed words lie below `s.frontier`). -/
 theorem writePairGenProg_framedTriple {cfg : PairStreamCfg} {n d q v : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed cfg.w s)
-    (hw : 0 < cfg.w) (hq : cfg.qBits ≤ cfg.w) (hv : cfg.vBits ≤ cfg.w) (hd : d < n)
-    (hfr : cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w ≤ s.frontier) :
+    (hq : cfg.qBits ≤ cfg.w) (hv : cfg.vBits ≤ cfg.w) (hd : d < n)
+    (hfr : cfg.itemBase + wOffV cfg.qBits cfg.vBits cfg.w d + 1 < s.frontier) :
     Memory.FramedTriple cfg.w s (writePairGenProg ((cfg, d), (q, v))) 8
       (Set.Ico cfg.itemBase (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w))
       fun r t => r = () ∧
         t = { mem := writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v,
               frontier := s.frontier } := by
-  have hltQ := wOffQ_add_one_lt_packedWords (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd
-  have hltV := wOffV_add_one_lt_packedWords (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd
+  have hw : 0 < cfg.w := Nat.pos_of_ne_zero fun h0 => by
+    have h1 : s.frontier < 2 ^ cfg.w := hwf.frontier_fits
+    rw [h0, pow_zero] at h1
+    omega
+  have hleQV : wOffQ cfg.qBits cfg.vBits cfg.w d ≤ wOffV cfg.qBits cfg.vBits cfg.w d :=
+    Nat.le_add_right _ _
   have hvh : (Memory.spec cfg.w).ValidHistory s
       ((Memory.spec cfg.w).clientHistory s (writePairGenProg ((cfg, d), (q, v)))) := by
     unfold writePairGenProg
@@ -331,11 +334,7 @@ theorem writePairGenProg_framedTriple {cfg : PairStreamCfg} {n d q v : ℕ} {s :
     rw [clientState_writeBitSliceGenProg] at hwf1 ⊢
     refine validHistory_bind_step (validHistory_advanceBitOffset _ _ _) ?_
     rw [clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg]
-    have hfrV : cfg.itemBase + (wOffQ cfg.qBits cfg.vBits cfg.w d +
-        (bOffQ cfg.qBits cfg.vBits cfg.w d + cfg.qBits) / cfg.w) + 1 < s.frontier := by
-      unfold wOffV at hltV
-      omega
-    exact validHistory_writeBitSliceGen hwf1 ⟨hw, rfl, hv, bOffV_lt hw, hfrV⟩
+    exact validHistory_writeBitSliceGen hwf1 ⟨hw, rfl, hv, bOffV_lt hw, hfr⟩
   refine framedTriple_iff_realization.mpr ⟨hvh, (memoryCost_writePairGenProg _ s).le, ?_,
     rfl, clientState_writePairGenProg cfg d q v s⟩
   rw [clientState_writePairGenProg]

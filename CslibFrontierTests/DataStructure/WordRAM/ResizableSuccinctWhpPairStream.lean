@@ -18,7 +18,8 @@ Exercises `PairStreamProg` via plain imports:
 1. Full-width `V = 2 ^ w` (`w = 8`, `qBits = 8`, `vBits = 8`) 2-slice `writePair` /
    `readPairGenProg` readback (`pairQuotAt`, `pairValAt`), cross-slot isolation, sentinel
    preservation, unconditional `wellFormed_writePair` at a sub-array frontier (`frontier = 2`) and
-   at `w = 0`, and `readPairGenProg_framedTriple` without width premises.
+   at `w = 0`, `readPairGenProg_framedTriple` without width premises, and
+   `writePairGenProg_framedTriple` at a slot-local sub-buffer frontier (`frontier = 4 < 7`).
 2. Non-zero word-carry bit-offset advance (`w = 8`, `qBits = 6`, `vBits = 5`, slot `2`: bit `22`
    gives `wOffQ = 2`, `bOffQ = 6`, `bOffQ + qBits = 12 ≥ 8`, carrying `+1` word to `wOffV = 3`,
    `bOffV = 4` at bit `28`), exercising pure readback, cross-slot isolation, sentinel preservation,
@@ -147,7 +148,6 @@ private theorem runNativeReadPair {cfg : PairStreamCfg} {d q v frVal : ℕ} {xMe
 private theorem runNativeWritePair {cfg : PairStreamCfg} {n d q v frVal : ℕ} {xMem : ℕ → ℕ}
     (hwEq : cfg.w = 8) (hwf : Memory.WellFormed 8 ⟨xMem, frVal⟩)
     (hqw : cfg.qBits ≤ cfg.w) (hvw : cfg.vBits ≤ cfg.w) (hdn : d < n)
-    (hfrLe : cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w ≤ frVal)
     (hd : ∀ i, Fits 8 (WordEncoding.encode ((cfg, d), (q, v)) i))
     (hpre : ReadPairPre 8 (cfg, d) ⟨xMem, frVal⟩)
     (hqLt : q < 2 ^ cfg.qBits) (hvLt : v < 2 ^ cfg.vBits)
@@ -166,8 +166,11 @@ private theorem runNativeWritePair {cfg : PairStreamCfg} {n d q v frVal : ℕ} {
       y.mem 0 = 99 ∧ y ≠ x := by
   have hwPos : 0 < cfg.w := by omega
   have hwfCfg : Memory.WellFormed cfg.w ⟨xMem, frVal⟩ := hwEq.symm ▸ hwf
+  have hfrSlot : cfg.itemBase + wOffV cfg.qBits cfg.vBits cfg.w d + 1 < frVal := by
+    have h := hpre.2.2.2.2
+    rwa [hwEq]
   have hft := writePairGenProg_framedTriple (cfg := cfg) (n := n) (d := d) (q := q) (v := v)
-    hwfCfg hwPos hqw hvw hdn hfrLe
+    hwfCfg hqw hvw hdn hfrSlot
   have hvh : (Memory.spec 8).ValidHistory ⟨xMem, frVal⟩
       ((Memory.spec 8).clientHistory ⟨xMem, frVal⟩ (writePairGenProg ((cfg, d), (q, v)))) :=
     hwEq ▸ (framedTriple_iff_realization.mp hft).1
@@ -229,14 +232,18 @@ private theorem carry_hwf_any (fr : ℕ) (hfr : Fits 8 fr) : Memory.WellFormed 8
 
 /-- Full-width `V = 2 ^ w` (`w = 8`, `qBits = 8`, `vBits = 8`) 2-slice `writePair` /
 `readPairGenProg` readback (`pairQuotAt`, `pairValAt`), sentinel preservation, unconditional
-`wellFormed_writePair` at `frontier = 2` and `w = 0`, and `readPairGenProg_framedTriple` without
-width premises. -/
+`wellFormed_writePair` at `frontier = 2` and `w = 0`, `readPairGenProg_framedTriple` without
+width premises, and `writePairGenProg_framedTriple` at the slot-local sub-buffer frontier
+`frontier = 4 < pairFr = 7` (frame `[1, 7)`). -/
 theorem test_pairStream_accessors :
     pairQuotAt 1 8 8 8 pairM2 0 = 255 ∧ pairValAt 1 8 8 8 pairM2 0 = 255 ∧
     pairQuotAt 1 8 8 8 pairM2 1 = 170 ∧ pairValAt 1 8 8 8 pairM2 1 = 85 ∧
     pairM2 0 = 99 ∧ Memory.WellFormed 8 ⟨pairM2, 2⟩ ∧
     Memory.WellFormed 0 ⟨writePair 0 0 0 0 (fun _ => 0) 0 0 0, 0⟩ ∧
-    (Memory.spec 0).clientResult ⟨pairM2, pairFr⟩ (readPairGenProg (pairCfg, 1)) = (170, 85) := by
+    (Memory.spec 0).clientResult ⟨pairM2, pairFr⟩ (readPairGenProg (pairCfg, 1)) = (170, 85) ∧
+    4 < pairFr ∧
+    Memory.FramedTriple 8 ⟨pairM0, 4⟩ (writePairGenProg ((pairCfg, 0), (255, 255))) 8
+      (Set.Ico 1 pairFr) (fun r t => r = () ∧ t = ⟨writePair 1 8 8 8 pairM0 0 255 255, 4⟩) := by
   have hq0 : pairQuotAt 1 8 8 8 pairM2 0 = 255 := by
     dsimp only [pairM2]
     rw [pairQuotAt_writePair_of_ne (by decide) _ (by decide),
@@ -260,7 +267,10 @@ theorem test_pairStream_accessors :
     (by decide)
   have hres := (framedTriple_iff_realization.mp hft).2.2.2.1
   rw [hq1, hv1] at hres
-  exact ⟨hq0, hv0, hq1, hv1, hsent, pair_hwf2_any 2 (by decide), hwfZero, hres⟩
+  have hftSub := writePairGenProg_framedTriple (cfg := pairCfg) (n := 2) (d := 0) (q := 255)
+    (v := 255) (s := ⟨pairM0, 4⟩) (pair_hwf0_any 4 (by decide)) (by decide) (by decide) (by decide)
+    (by decide)
+  exact ⟨hq0, hv0, hq1, hv1, hsent, pair_hwf2_any 2 (by decide), hwfZero, hres, by decide, hftSub⟩
 
 /-- Word-carry bit-offset advance (`w = 8`, `qBits = 6`, `vBits = 5`, slot `2`): confirms
 `wOffQ = 2`, `bOffQ = 6`, carry into `wOffV = 3`, `bOffV = 4`, cross-slot isolation at slot `1`
@@ -326,12 +336,12 @@ theorem test_native_execBounded_pairAccessors :
       memoryState fr y = (Memory.spec 8).clientState (memoryState fr x) (writePairGenProg d) ∧
       pairQuotAt 1 8 8 8 y.mem 0 = 255 ∧ pairValAt 1 8 8 8 y.mem 0 = 255 ∧
       y.mem 0 = 99 ∧ y ≠ x) := by
-  obtain ⟨_, _, hq1, hv1, _, _, _, _⟩ := test_pairStream_accessors
+  obtain ⟨_, _, hq1, hv1, _, _, _, _, _, _⟩ := test_pairStream_accessors
   exact ⟨runNativeReadPair rfl (pair_hwf2_any pairFr (by decide))
       (fun i => by fin_cases i <;> decide) ⟨by decide, rfl, by decide, by decide, by decide⟩
       (by decide) hq1 hv1 (by decide),
     runNativeWritePair (n := 2) rfl (pair_hwf0_any pairFr (by decide)) (by decide) (by decide)
-      (by decide) le_rfl (fun i => by fin_cases i <;> decide)
+      (by decide) (fun i => by fin_cases i <;> decide)
       ⟨by decide, rfl, by decide, by decide, by decide⟩ (by decide) (by decide) (by decide) rfl
       (by decide)⟩
 
@@ -370,7 +380,7 @@ theorem test_native_execBounded_pairCarry :
       (fun i => by fin_cases i <;> decide) ⟨by decide, rfl, by decide, by decide, by decide⟩
       (by decide) hq2 hv2 (by decide),
     runNativeWritePair (n := 3) rfl (pair_hwf0_any carryFr (by decide)) (by decide) (by decide)
-      (by decide) le_rfl (fun i => by fin_cases i <;> decide)
+      (by decide) (fun i => by fin_cases i <;> decide)
       ⟨by decide, rfl, by decide, by decide, by decide⟩ (by decide) (by decide) (by decide) rfl
       (by decide)⟩
 

@@ -172,7 +172,7 @@ private theorem compactedItemWords_le_div_optBits (U V w : ℕ) {N n : ℕ}
   have h6n : 6 * n ≤ 6 * n * Dynamic.logLogFactor n := Nat.le_mul_of_pos_right _ hll_n
   have hnum0 : n * (quotientBits U N + valBits V) ≤
       Dynamic.optBits U V n + 11 * n * Dynamic.logLogFactor n := by nlinarith
-  unfold compactedItemWords
+  unfold compactedItemWords packedWords
   exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 2
 
 /-- **`1 · OPT` Migration Peak Word-Space Bound (`migratePeakWords_le_succinctWords`):**
@@ -221,7 +221,7 @@ theorem compactedItemWords_le_linear {U V w N n : ℕ}
     compactedItemWords U V w N n ≤ 2 * n + 2 := by
   have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU
   have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-  unfold compactedItemWords
+  unfold compactedItemWords packedWords
   have hmul2 : n * (quotientBits U N + valBits V) ≤ (2 * n) * w := by
     calc n * (quotientBits U N + valBits V)
         ≤ n * (2 * w) := Nat.mul_le_mul_left n (by omega)
