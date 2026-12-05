@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.Landen
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -27,6 +27,12 @@ The two-slit ring with plates `[0, 16 / 25]` and `[1, ∞]` (`κ = 4 / 5`) has c
 
 The test certifies that the capacity lies in `[1.5, 3.2]`. The chain conditions are decided by the
 kernel on `ℚ`; the logarithm and `π` inequalities use Mathlib's bounds on `e` and `π`.
+
+The last test is a whole comparison checked by `landenCertOk` alone: no rational map of degree at
+most 2 sends this ring into the one with inner plate `[0, 1 / 10000]`. The certificate is the
+up-chain `[4 / 5]`, an empty down-chain with annulus parameter `1 / 39000`, `log 161 ≥ 5`,
+`log 39000 ≥ 10.5` (each by 10 squarings on the grid `10⁻²⁰`) and `π ≤ 3.141593`; the check is
+`2 * 2 * 3.141593² ≈ 39.5 < 52.5`.
 -/
 
 open Complex Real
@@ -78,3 +84,13 @@ example :
     refine ENNReal.ofReal_le_ofReal ?_
     rw [mul_div_assoc', div_le_iff₀ (by linarith)]
     nlinarith
+
+/-- No rational map of degree at most 2 sends the two-slit ring with inner plate `[0, 16 / 25]`
+into the one with inner plate `[0, 1 / 10000]`: the capacity comparison of the pull-back lemma
+is refuted by a kernel-checked Landen certificate. -/
+example : ¬ twoSlitCap (16 / 25) ≤ 2 * twoSlitCap (1 / 10000) := by
+  have h := not_twoSlitCap_le_mul (s := 16 / 25) (s' := 1 / 10000) (d := 2) (ts := [4 / 5])
+    (us := []) (b := 1 / 39000) (D := 10 ^ 20) (r := 10) (ℓA := 5) (ℓB := 21 / 2)
+    (p := 3141593 / 1000000) (by decide +kernel)
+  norm_num at h
+  exact not_le.mpr h
