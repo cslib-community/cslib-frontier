@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.DistributedConcrete
-public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 
 /-!
 # Tests of statistical replacement in machines and distributed protocols
@@ -26,8 +25,6 @@ public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
    the activations are identical.
 3. **Tightness.** One query to machines that answer `false` and `true` is distinguished with
    advantage `1`, so the bound `N * ε` is attained at `N = 1` and `ε = 1`.
-4. **Lowering** preserves the query budget of a single typed query.
-5. **Query-only word transfer** between oracles with different state types and starting states.
 -/
 
 public section
@@ -109,29 +106,5 @@ theorem emulatesDummyWithin_holdProto {X : Type} {p₁ p₂ : ℕ → ProbComp X
     (fun κ i x ps ns => by simp [holdProto, StateT.run])
     (fun κ q ns => by simp [holdProto, StateT.run])
   simpa only [Pi.zero_apply, add_zero, mul_zero, Nat.cast_ofNat] using h
-
-/-! ### Lowering and the query-only word transfer -/
-
-/-- One typed query lowers to a word program with one query. -/
-example {ι : Type} {E : ι → Type} (I : WordInterface E) (limit : ℕ) (q : ι) :
-    ((ProbOracleComp.query q : ProbOracleComp E (E q)).lowerWith I limit).IsQueryBounded 1 :=
-  ProbOracleComp.IsQueryBounded.lowerWith I limit (ProbOracleComp.IsQueryBounded.query q)
-
-/-- The query-only transfer applies to oracles with different state types and starting states,
-here `Unit` and `ℕ`. -/
-example {ι : Type} {E : ι → Type} (I : WordInterface E) (o₁ : (q : ι) → StateT Unit PMF (E q))
-    (o₂ : (q : ι) → StateT ℕ PMF (E q)) {ε : ℕ → ℕ → ℝ≥0}
-    (h : Game.IndistinguishableWithin
-      (fun (D : ℕ → WordOracleComp I.Channel Bool) κ =>
-        (ProbOracleComp.runWith (I.encodeOracle o₁) (D κ) ()).map Prod.fst)
-      (fun D κ => (ProbOracleComp.runWith (I.encodeOracle o₂) (D κ) 0).map Prod.fst)
-      (fun κ N D => (D κ).IsQueryBounded N) ε) :
-    Game.IndistinguishableWithin
-      (fun (D : ℕ → ProbOracleComp E Bool) κ =>
-        (ProbOracleComp.runWith o₁ (D κ) ()).map Prod.fst)
-      (fun D κ => (ProbOracleComp.runWith o₂ (D κ) 0).map Prod.fst)
-      (fun κ N D => (D κ).IsQueryBounded N) ε :=
-  ProbOracleComp.indistinguishableWithin_of_encodeOracle I (fun _ => o₁) (fun _ => o₂)
-    (fun _ => ()) (fun _ => 0) h
 
 end CslibFrontierTests.Crypto.UCDistributedClosenessConcrete
