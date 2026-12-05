@@ -56,12 +56,9 @@ Two simulation regimes follow from this shared machine construction:
   simulations, including `Basis.additive` (exponent `3`) and bit-list inputs with logarithmic
   word size.
 * `Cslib.WordRAM.isPPTOn_of_dyadic_of_polyTime`,
-  `Cslib.WordRAM.withinTimeUpTo_of_dyadic`, `Cslib.WordRAM.withinTime_of_dyadic`: uniform strict
-  PPT and concrete `Game.WithinTimeUpTo` / `Game.WithinTime` realizations in the exact dyadic
-  regime.
+  `Cslib.WordRAM.withinTime_of_dyadic`: uniform strict PPT and concrete `Game.WithinTime`
+  realizations in the exact dyadic regime.
 * `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_of_hasDegree`,
-  `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_steps`,
-  `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_additive`,
   `Cslib.WordRAM.exists_sim_computesInTimeOn_and_closeTo_bits`,
   `Cslib.WordRAM.exists_sim_isPPTOn_and_closeTo_of_polyTime`,
   `Cslib.WordRAM.exists_sim_withinTimeUpTo_and_advantage_le`,
@@ -72,12 +69,14 @@ Two simulation regimes follow from this shared machine construction:
 ## Background references
 
 The deterministic polynomial-time Word-RAM-to-TM simulation [Cook and Reckhow][CookReckhow1973]
-and single-draw fair-coin modular sampling distance [Boneh and Shoup][BonehShoup2023] serve as
+(Section 4, Theorem 2(a)) and single-draw fair-coin modular sampling distance
+[Boneh and Shoup][BonehShoup2023] (v0.6, Section 3.11, Example 3.2, printed p. 86) serve as
 background for this original randomized bridge:
 
-* [S. A. Cook and R. A. Reckhow, *Time bounded random access machines*][CookReckhow1973]
+* [S. A. Cook and R. A. Reckhow, *Time bounded random access machines*][CookReckhow1973],
+  Section 4, Theorem 2(a) (deterministic background).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Section 3.11.
+  v0.6, Section 3.11, Example 3.2, printed p. 86.
 -/
 
 public section
@@ -92,7 +91,7 @@ section Helpers
 variable {B : Basis} {r : ℕ} {α : Type} {encIn : α ↪ List Bool}
 
 private theorem prep_inO_arith (r lenE Tw Te Ts Tp Lc Ls : ℕ) :
-    Ts + (Tw + Tp + (Ls + (lenE + ((lenE + r * lenE) + (lenE + (Te + (Lc + 1) ^ 3)))))) ≤
+    Ts + (Tw + (Tp + (Ls + (lenE + ((lenE + r * lenE) + (lenE + (Te + (Lc + 1) ^ 3))))))) ≤
       (r + 16) * (lenE + Tw + Te + Ts + Tp + Lc ^ 3 + Ls + 1 + 1) := by
   have hlc : Lc ^ 2 ≤ Lc ^ 3 := by
     rcases Lc with _ | n
@@ -153,10 +152,7 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
     (FiniteRandCfg.running_degree.inO_one.comp initCert.computes).mono 1
       (fun _ => by omega) (fun _ => by omega)
   have hall : Turing.MultiTapeTM.ComputableInO prep encIn (loopStateEnc B r) _ _ :=
-    (Turing.MultiTapeTM.ComputableInO.prod hsteps
-      (Turing.MultiTapeTM.ComputableInO.prod
-        (Turing.MultiTapeTM.ComputableInO.prod hwidth hprec) hcfg0)).of_enc_eq fun _ =>
-      loopStateEnc_mk _ _ _ _
+    loopStateEnc_mk_inO B r hsteps hwidth hprec hcfg0
   refine hall.mono (r + 16) (fun a => ?_) (fun a => ?_)
   · simp only [initCert, memCert, FiniteState.initConstCertificate,
       FiniteState.constRegsCertificate, NativeCertificate.const_time, initMemoryCertificate,
@@ -472,6 +468,45 @@ private theorem eval_dyadic_map_eq {w T : ℕ} {p : Program B r} {words : List �
   have hm := congrArg (PMF.map f) h2
   rwa [PMF.map_comp, show f ∘ FiniteRandCfg.denote = ext from funext hden] at hm
 
+private theorem bits_sim_time_le (C len rest : ℕ) :
+    C * (len + ((len + 1) ^ 2 + ((len + 1) ^ 2 + rest))) ≤ 3 * C * ((len + 1) ^ 2 + rest) := by
+  have h1 : len ≤ (len + 1) ^ 2 := by nlinarith
+  calc C * (len + ((len + 1) ^ 2 + ((len + 1) ^ 2 + rest)))
+      ≤ C * (3 * ((len + 1) ^ 2 + rest)) := Nat.mul_le_mul_left C (by omega)
+    _ = 3 * C * ((len + 1) ^ 2 + rest) := by ring
+
+private theorem computesInTimeOn_of_dyadic_of_degree_aux
+    {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D) {p : Program B r}
+    (hdet : ComputableInDegree
+      (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
+      (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e)
+    {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
+    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hfits : ∀ a, InputFits (width a) (words a))
+    (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
+    {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
+    (hden : ∀ cfg : FiniteRandCfg B r, f cfg.denote = ext cfg)
+    (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
+    ∃ C : ℕ, ComputesInTimeOn encIn encOut
+      (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
+        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D))
+      (fun a => f <$> runRand (width a) p (steps a) (.running (State.init (words a)))) := by
+  have hprec : Turing.MultiTapeTM.ComputableInO (fun _ : α => (0 : ℕ)) encIn encUnary
+      (fun a => (encIn a).length) (fun a => (encIn a).length) :=
+    (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
+  obtain ⟨C, hcomp⟩ := runRandSim_computesInTimeOn_of_degree_aux hD he heD hdet
+    hwidth hwords hsteps hprec hfits hext
+  refine ⟨2 * C, (hcomp.congr fun a => eval_dyadic_map_eq hden (hdyadic a)).mono fun a => ?_⟩
+  have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
+      (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ D ≤
+      2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
+        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D) := by
+    simp only [Nat.add_zero]
+    omega
+  exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
+
 /-- **Exact dyadic fair-coin simulation (`ComputesInTimeOn`).** When every `unifFin n` range
 executed along `runRand` satisfies `IsDyadicBound n` (`∃ k, n + 1 = 2 ^ k`), setting `prec = 0`
 realizes `f <$> runRand ...` identically on a fair-coin Turing machine. -/
@@ -489,20 +524,9 @@ theorem computesInTimeOn_of_dyadic_of_hasDegree
     ∃ C : ℕ, ComputesInTimeOn encIn encOut
       (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((words a).length + steps a + 1) * (width a + 1) + 1) ^ max 3 d))
-      (fun a => f <$> runRand (width a) p (steps a) (.running (State.init (words a)))) := by
-  have hprec : Turing.MultiTapeTM.ComputableInO (fun _ : α => (0 : ℕ)) encIn encUnary
-      (fun a => (encIn a).length) (fun a => (encIn a).length) :=
-    (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
-  obtain ⟨C, hcomp⟩ := runRandSim_computesInTimeOn_of_hasDegree (p := p) hN hwidth hwords hsteps
-    hprec hfits hext
-  refine ⟨2 * C, (hcomp.congr fun a => eval_dyadic_map_eq hden (hdyadic a)).mono fun a => ?_⟩
-  have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
-      (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ max 3 d ≤
-      2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
-        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ max 3 d) := by
-    simp only [Nat.add_zero]
-    omega
-  exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
+      (fun a => f <$> runRand (width a) p (steps a) (.running (State.init (words a)))) :=
+  computesInTimeOn_of_dyadic_of_degree_aux (le_max_left 3 d) le_rfl (by omega)
+    (detStepFinite_degree_of_hasDegree N p hN) hwidth hwords hsteps hfits hdyadic hden hext
 
 /-- **Additive randomized word RAM, with exponent `3`.** -/
 theorem computesInTimeOn_of_dyadic_additive
@@ -545,17 +569,8 @@ theorem computesInTimeOn_of_dyadic_bits
     (logWidthBound_degree k).inO bitsToNats_degree.inO hsteps
     (fun l => inputFits_map_toNat hk l) hdyadic hden hext
   refine ⟨3 * C, hcomp.mono fun l => ?_⟩
-  simp only [encBits_apply, List.length_map]
-  have h1 : l.length ≤ (l.length + 1) ^ 2 := by nlinarith
-  calc C * (l.length + (l.length + 1) ^ 2 + (l.length + 1) ^ 2 + Ts l +
-        (steps l + 1) * ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) + 1) ^
-          max 3 d)
-      ≤ C * (3 * ((l.length + 1) ^ 2 + Ts l + (steps l + 1) *
-          ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) + 1) ^ max 3 d)) :=
-        Nat.mul_le_mul_left C (by omega)
-    _ = 3 * C * ((l.length + 1) ^ 2 + Ts l + (steps l + 1) *
-          ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) + 1) ^ max 3 d) := by
-        ring
+  simp only [encBits_apply, List.length_map, add_assoc]
+  exact bits_sim_time_le C l.length _
 
 /-- General polynomial-time basis instantiation for exact dyadic `ComputesInTimeOn`. -/
 theorem computesInTimeOn_of_dyadic_of_polyTime
@@ -574,19 +589,9 @@ theorem computesInTimeOn_of_dyadic_of_polyTime
       (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D))
       (fun a => f <$> runRand (width a) p (steps a) (.running (State.init (words a)))) := by
-  have hprec : Turing.MultiTapeTM.ComputableInO (fun _ : α => (0 : ℕ)) encIn encUnary
-      (fun a => (encIn a).length) (fun a => (encIn a).length) :=
-    (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
-  obtain ⟨D, hD, C, hcomp⟩ :=
-    runRandSim_computesInTimeOn_of_polyTime (p := p) hop hwidth hwords hsteps hprec hfits hext
-  refine ⟨D, hD, 2 * C, (hcomp.congr fun a => eval_dyadic_map_eq hden (hdyadic a)).mono fun a => ?_⟩
-  have hle : (encIn a).length + Tw a + Te a + Ts a + (encIn a).length +
-      (steps a + 1) * (((words a).length + steps a + 1) * (width a + 1) + 0 + 1) ^ D ≤
-      2 * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
-        (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D) := by
-    simp only [Nat.add_zero]
-    omega
-  exact (Nat.mul_le_mul_left C hle).trans_eq (by ring)
+  obtain ⟨D, hD, hdet⟩ := detStepFinite_degree_of_polyTime hop p
+  exact ⟨D, hD, computesInTimeOn_of_dyadic_of_degree_aux hD (by omega) le_rfl hdet
+    hwidth hwords hsteps hfits hdyadic hden hext⟩
 
 /-- Uniform strict `IsPPTOn` for exact dyadic randomized word-RAM programs when `steps` and
 schedule bounds `Tw`, `Te`, `Ts` are polynomially bounded in `|encIn a|` (unary `width` and framed
@@ -614,36 +619,6 @@ theorem isPPTOn_of_dyadic_of_polyTime
   obtain ⟨D, _, C, hcomp⟩ := computesInTimeOn_of_dyadic_of_polyTime hop hwidth hwords hsteps
     hfits hdyadic hden hext
   exact hcomp.isPPTOn (by growth_poly)
-
-/-- Exact dyadic `Game.WithinTimeUpTo` realization on `(n, aux)` with explicit monotone
-simulation overhead `Bnd n aux.length`. -/
-theorem withinTimeUpTo_of_dyadic
-    {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
-    {p : Program B r} {words : ℕ × List Bool → List ℕ}
-    {width steps Tw Sw Te Se Ts Ss : ℕ × List Bool → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width (encProd encUnary encBits) encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words (encProd encUnary encBits)
-      (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps (encProd encUnary encBits) encNat Ts Ss)
-    (hfits : ∀ a, InputFits (width a) (words a))
-    (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
-    {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
-    (hden : ∀ cfg : FiniteRandCfg B r, f cfg.denote = ext cfg)
-    (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1)
-    (auxLen : ℕ → ℕ) (Bnd : ℕ → ℕ → ℕ) (hMono : ∀ n, Monotone (Bnd n))
-    (hBnd : ∀ n (aux : List Bool),
-      (encProd encUnary encBits (n, aux)).length + Tw (n, aux) + Te (n, aux) + Ts (n, aux) +
-        (steps (n, aux) + 1) *
-          (((words (n, aux)).length + steps (n, aux) + 1) * (width (n, aux) + 1) + 1) ^ max 3 d ≤
-        Bnd n aux.length) :
-    ∃ C : ℕ, ∀ n, Crypto.Game.WithinTimeUpTo encOut auxLen n (C * Bnd n (auxLen n))
-      (fun n aux => f <$> runRand (width (n, aux)) p (steps (n, aux))
-        (.running (State.init (words (n, aux))))) := by
-  obtain ⟨C, hcomp⟩ := computesInTimeOn_of_dyadic_of_hasDegree hN hwidth hwords hsteps hfits
-    hdyadic hden hext
-  refine ⟨C, fun n => ⟨fun k m => C * Bnd k m,
-    fun m hm => Nat.mul_le_mul_left C (hMono n hm),
-    hcomp.mono fun a => Nat.mul_le_mul_left C (hBnd a.1 a.2)⟩⟩
 
 /-- Exact dyadic `Game.WithinTime` realization on empty auxiliary input `[]`. -/
 theorem withinTime_of_dyadic
@@ -728,55 +703,16 @@ theorem exists_sim_computesInTimeOn_and_closeTo_of_hasDegree
     hext
   exact ⟨sim, C, hcomp, fun a => closeTo_eval_runRandSim_map (hcalls a) hden⟩
 
-/-- Unconditional general `unifFin` approximate simulation using the trivial `R = steps` call
-bound. -/
-theorem exists_sim_computesInTimeOn_and_closeTo_steps
-    {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
-    {p : Program B r} {words : α → List ℕ}
-    {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
-    (hfits : ∀ a, InputFits (width a) (words a))
-    {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
-    (hden : ∀ cfg : FiniteRandCfg B r, f cfg.denote = ext cfg)
-    (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
-    ∃ (sim : α → ProbComp γ) (C : ℕ),
-      ComputesInTimeOn encIn encOut
-        (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + Tp a + (steps a + 1) *
-          (((words a).length + steps a + 1) * (width a + 1) + prec a + 1) ^ max 3 d))
-        sim ∧
-      ∀ a, CloseTo
-        (ProbComp.eval (f <$> runRand (width a) p (steps a) (.running (State.init (words a)))))
-        (ProbComp.eval (sim a)) ((steps a : ℝ≥0∞) / 2 ^ prec a) :=
-  exists_sim_computesInTimeOn_and_closeTo_of_hasDegree hN hwidth hwords hsteps hprec hfits
-    (fun a => runRand_isQueryBounded_steps (width a) (steps a) p (State.init (words a)))
-    hden hext
-
-/-- Additive word-RAM (`Basis.additive`, exponent `3`) approximate simulation for `unifFin`. -/
-theorem exists_sim_computesInTimeOn_and_closeTo_additive
-    {p : Program .additive r} {words : α → List ℕ}
-    {width steps prec R Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
-    (hfits : ∀ a, InputFits (width a) (words a))
-    (hcalls : ∀ a, RandCallsBounded (width a) p (State.init (words a)) (steps a) (R a))
-    {f : RandCfg r → γ} {ext : FiniteRandCfg .additive r → γ}
-    (hden : ∀ cfg : FiniteRandCfg .additive r, f cfg.denote = ext cfg)
-    (hext : ComputableInDegree ext (FiniteRandCfg.encoding .additive r) encOut 1 1) :
-    ∃ (sim : α → ProbComp γ) (C : ℕ),
-      ComputesInTimeOn encIn encOut
-        (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + Tp a + (steps a + 1) *
-          (((words a).length + steps a + 1) * (width a + 1) + prec a + 1) ^ 3))
-        sim ∧
-      ∀ a, CloseTo
-        (ProbComp.eval (f <$> runRand (width a) p (steps a) (.running (State.init (words a)))))
-        (ProbComp.eval (sim a)) ((R a : ℝ≥0∞) / 2 ^ prec a) :=
-  exists_sim_computesInTimeOn_and_closeTo_of_hasDegree Basis.additive.quadraticPrimitives_hasDegree
-    hwidth hwords hsteps hprec hfits hcalls hden hext
+private theorem advantage_bind_le_of_closeTo_div_two_pow {β : Type}
+    {p q : ProbComp β} {R prec : ℕ}
+    (hcl : CloseTo (ProbComp.eval p) (ProbComp.eval q) ((R : ℝ≥0∞) / 2 ^ prec))
+    (ctx : β → Crypto.Game) :
+    Crypto.Game.advantage ((ProbComp.eval p).bind ctx) ((ProbComp.eval q).bind ctx) ≤
+      (R : ℝ≥0) / 2 ^ prec := by
+  have hcast : ((R : ℝ≥0∞) / 2 ^ prec) = (((R : ℝ≥0) / 2 ^ prec : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
+      ENNReal.coe_ofNat]
+  exact Crypto.Game.advantage_bind_le_of_closeTo (hcast ▸ hcl) ctx
 
 /-- Bit-list + logarithmic word-size approximate simulation for general `unifFin`. -/
 theorem exists_sim_computesInTimeOn_and_closeTo_bits
@@ -802,17 +738,8 @@ theorem exists_sim_computesInTimeOn_and_closeTo_bits
     (logWidthBound_degree k).inO bitsToNats_degree.inO hsteps hprec
     (fun l => inputFits_map_toNat hk l) hcalls hden hext
   refine ⟨sim, 3 * C, hcomp.mono fun l => ?_, hclose⟩
-  simp only [encBits_apply, List.length_map]
-  have h1 : l.length ≤ (l.length + 1) ^ 2 := by nlinarith
-  calc C * (l.length + (l.length + 1) ^ 2 + (l.length + 1) ^ 2 + Ts l + Tp l +
-        (steps l + 1) * ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) +
-          prec l + 1) ^ max 3 d)
-      ≤ C * (3 * ((l.length + 1) ^ 2 + Ts l + Tp l + (steps l + 1) *
-          ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) + prec l + 1) ^
-            max 3 d)) := Nat.mul_le_mul_left C (by omega)
-    _ = 3 * C * ((l.length + 1) ^ 2 + Ts l + Tp l + (steps l + 1) *
-          ((l.length + steps l + 1) * (k * (Nat.size l.length + 1) + 1) + prec l + 1) ^
-            max 3 d) := by ring
+  simp only [encBits_apply, List.length_map, add_assoc]
+  exact bits_sim_time_le C l.length _
 
 /-- General polynomial-time basis instantiation yielding an `IsPPTOn` approximate sampler
 within `R a / 2 ^ prec a` statistical distance (unary `width`/`prec` and framed `words`
@@ -884,13 +811,8 @@ theorem exists_sim_withinTimeUpTo_and_advantage_le
     hN hwidth hwords hsteps hprec hfits hcalls hden hext
   refine ⟨fun n aux => sim (n, aux), C, fun n => ⟨fun k m => C * Bnd k m,
     fun m hm => Nat.mul_le_mul_left C (hMono n hm),
-    hcomp.mono fun a => Nat.mul_le_mul_left C (hBnd a.1 a.2)⟩, fun n aux ctx => ?_⟩
-  have hcl := hclose (n, aux)
-  have hcast : ((R (n, aux) : ℝ≥0∞) / 2 ^ prec (n, aux)) =
-      (((R (n, aux) : ℝ≥0) / 2 ^ prec (n, aux) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-      ENNReal.coe_ofNat]
-  exact Crypto.Game.advantage_bind_le_of_closeTo (hcast ▸ hcl) ctx
+    hcomp.mono fun a => Nat.mul_le_mul_left C (hBnd a.1 a.2)⟩,
+    fun n aux ctx => advantage_bind_le_of_closeTo_div_two_pow (hclose (n, aux)) ctx⟩
 
 /-- **Asymptotic game-security transfer for single-sample games from `Game.IndistinguishableWithin`
 on fair-coin machines to arbitrary randomized word-RAM programs.** Applies to pairs of games
@@ -933,8 +855,10 @@ theorem negligible_game_advantage_of_withinTime_approx
       (fun a => (encProd encUnary encBits a).length)
       (fun a => (encProd encUnary encBits a).length) :=
     (ComputableInDegree.fst encUnary encBits).inO_one
-  obtain ⟨sim0, C, hcomp, hclose⟩ := exists_sim_computesInTimeOn_and_closeTo_steps hN
-    hwidth hwords hsteps hprec hfits hden hext
+  obtain ⟨sim0, C, hcomp, hclose⟩ := exists_sim_computesInTimeOn_and_closeTo_of_hasDegree hN
+    hwidth hwords hsteps hprec hfits
+    (fun a => runRand_isQueryBounded_steps (width a) (steps a) p (State.init (words a)))
+    hden hext
   let sim : ℕ → List Bool → ProbComp γ := fun n aux => sim0 (n, aux)
   have hWithin : ∀ n, Crypto.Game.WithinTime encOut n (C * Bnd n 0) sim := fun n =>
     Crypto.Game.withinTime_iff.mpr ⟨fun k m => C * Bnd k m, le_rfl,
@@ -963,13 +887,8 @@ theorem negligible_game_advantage_of_withinTime_approx
   refine Crypto.negligible_of_eventually_le hSum (Filter.Eventually.of_forall fun n => ?_)
   have hadv (ctx : γ → Crypto.Game) :
       Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
-        ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
-    have hcl := hclose (n, [])
-    have hcast : ((steps (n, []) : ℝ≥0∞) / 2 ^ n) =
-        (((steps (n, []) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-      rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-        ENNReal.coe_ofNat]
-    exact Crypto.Game.advantage_bind_le_of_closeTo (hcast ▸ hcl) ctx
+        ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
+    advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
   have h1 : Crypto.Game.advantage (game1 raw n) (game1 sim n) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
     rw [hg1 raw n, hg1 sim n]; exact hadv (ctx1 n)
   have h2 : Crypto.Game.advantage (game1 sim n) (game2 sim n) ≤ ε n (C * Bnd n 0) :=

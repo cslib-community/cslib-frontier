@@ -33,81 +33,68 @@ namespace Turing.MultiTapeTM
 
 namespace ComputableInDegree
 
+private abbrev divModStateEnc := encProd encNat (encProd encNat encNat)
+private abbrev divModInEnc := encProd divModStateEnc encBool
+
+private theorem divMod_b :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) divModInEnc encNat 1 1 :=
+  ((fst encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool)).mono
+
+private theorem divMod_q :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1) divModInEnc encNat 1 1 :=
+  ((fst encNat encNat).comp
+    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
+
+private theorem divMod_r :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) divModInEnc encNat 1 1 :=
+  ((snd encNat encNat).comp
+    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
+
+private theorem divMod_nextR :
+    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
+      p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0)) divModInEnc encNat 1 1 :=
+  have hd : ComputableInDegree
+      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) divModInEnc encNat 1 1 :=
+    ((of_finite (encIn := encBool) (encMid := encNat)
+      (fun b : Bool => if b then 1 else 0)).comp (snd divModStateEnc encBool)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
+  (natAdd.comp ((natAdd.comp (divMod_r.prod divMod_r)).prod hd)).mono
+    (d' := 1) (e' := 1) (by omega) (by omega)
+
 private theorem divModStep_nz :
     ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
         if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then (1 : ℕ) else 0) then
           (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
         else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 := by
-  let encS := encProd encNat (encProd encNat encNat)
-  let encIn := encProd encS encBool
-  have hs : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1) encIn encS 1 1 :=
-    .fst encS encBool
-  have hb : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) encIn encNat 1 1 :=
-    ((fst encNat (encProd encNat encNat)).comp hs).mono
-  have hqr : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2)
-      encIn (encProd encNat encNat) 1 1 :=
-    ((snd encNat (encProd encNat encNat)).comp hs).mono
-  have hq : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1) encIn encNat 1 1 :=
-    ((fst encNat encNat).comp hqr).mono
-  have hr : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) encIn encNat 1 1 :=
-    ((snd encNat encNat).comp hqr).mono
-  have hd : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) encIn encNat 1 1 :=
-    ((of_finite (encIn := encBool) (encMid := encNat)
-      (fun b : Bool => if b then 1 else 0)).comp (snd encS encBool)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  have hr' : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0))
-      encIn encNat 1 1 :=
-    (natAdd.comp ((natAdd.comp (hr.prod hr)).prod hd)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  have hq' : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1 + p.1.2.1) encIn encNat
-      1 1 :=
-    (natAdd.comp (hq.prod hq)).mono (d' := 1) (e' := 1) (by omega) (by omega)
+      divModInEnc (encProd encNat encNat) 1 1 := by
+  have hq' : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1 + p.1.2.1)
+      divModInEnc encNat 1 1 :=
+    (natAdd.comp (divMod_q.prod divMod_q)).mono (d' := 1) (e' := 1) (by omega) (by omega)
   have hle : ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      encIn encBool 1 1 :=
-    (natLe.comp (hb.prod hr')).mono (d' := 1) (e' := 1) (by omega) (by omega)
+      divModInEnc encBool 1 1 :=
+    (natLe.comp (divMod_b.prod divMod_nextR)).mono (d' := 1) (e' := 1) (by omega) (by omega)
   have hfit : ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
         (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1))
-      encIn (encProd encNat encNat) 1 1 :=
-    ((natSucc.comp hq').prod
-      ((natSub.comp (hr'.prod hb)).mono (d' := 1) (e' := 1) (by omega) (by omega))).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  exact hle.ite_le hfit ((hq'.prod hr').mono (d' := 1) (e' := 1) (by omega) (by omega))
+      divModInEnc (encProd encNat encNat) 1 1 :=
+    ((natSucc.comp hq').prod ((natSub.comp (divMod_nextR.prod divMod_b)).mono
+      (d' := 1) (e' := 1) (by omega) (by omega))).mono (d' := 1) (e' := 1) (by omega) (by omega)
+  exact hle.ite_le hfit ((hq'.prod divMod_nextR).mono (d' := 1) (e' := 1) (by omega) (by omega))
     (by decide) (by decide)
 
 private theorem divModStep :
     ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => BinaryDiv.divModStep p.1.1 p.1.2 p.2)
-      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 := by
-  let encS := encProd encNat (encProd encNat encNat)
-  let encIn := encProd encS encBool
-  have hs : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1) encIn encS 1 1 :=
-    .fst encS encBool
-  have hb : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) encIn encNat 1 1 :=
-    ((fst encNat (encProd encNat encNat)).comp hs).mono
-  have hr : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) encIn encNat 1 1 :=
-    ((snd encNat encNat).comp ((snd encNat (encProd encNat encNat)).comp hs)).mono
-  have hd : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) encIn encNat 1 1 :=
-    ((of_finite (encIn := encBool) (encMid := encNat)
-      (fun b : Bool => if b then 1 else 0)).comp (snd encS encBool)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  have hr' : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0))
-      encIn encNat 1 1 :=
-    (natAdd.comp ((natAdd.comp (hr.prod hr)).prod hd)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
+      divModInEnc (encProd encNat encNat) 1 1 := by
   have hz : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
-      encIn encBool 1 1 :=
-    (natIsZero.comp hb).mono (d' := 1) (e' := 1) (by omega) (by omega)
+      divModInEnc encBool 1 1 :=
+    (natIsZero.comp divMod_b).mono (d' := 1) (e' := 1) (by omega) (by omega)
   have hzero : ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool => ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      encIn (encProd encNat encNat) 1 1 :=
-    ((const (encIn := encIn) (0 : ℕ)).prod hr').mono (d' := 1) (e' := 1) (by omega) (by omega)
+      divModInEnc (encProd encNat encNat) 1 1 :=
+    ((const (encIn := divModInEnc) (0 : ℕ)).prod divMod_nextR).mono
+      (d' := 1) (e' := 1) (by omega) (by omega)
   refine (hz.ite_le hzero divModStep_nz (by decide) (by decide)).of_enc_eq fun p => ?_
   by_cases h0 : p.1.1 = 0 <;> simp [BinaryDiv.divModStep, h0, two_mul]
 

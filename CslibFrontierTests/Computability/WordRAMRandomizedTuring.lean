@@ -23,9 +23,10 @@ Exercises `CslibFrontier.Computability.WordRAM.Randomized.Turing`:
   `exists_sim_isPPTOn_and_closeTo_of_polyTime`, `negligible_game_advantage_of_withinTime_approx`)
   with quantitative `1 / 2 ^ prec` distance and nontrivial distinct-game `Crypto.Game.advantage`
   transfer.
-* Negative boundary witnesses: width overflow (`¬ Fits 3 8`) causing `stepRand` / `evalRand` to
-  fault cleanly, and nonzero statistical bias of modular sampling at `prec = 0` (`1 / 2 ≠ 1 / 3`,
-  refuting `CloseTo ... 0`).
+* Negative boundary and direct `runRandSim` witnesses: width overflow (`¬ Fits 3 8`) causing both
+  `evalRand` and direct `runRandSim` execution to fault cleanly (`runRandSim_not_fits_faults`),
+  and nonzero statistical bias of direct `runRandSim` execution at `prec = 0` (`1 / 2 ≠ 1 / 3` on
+  `sampleProg 2`, refuting `CloseTo ... 0` in `runRandSim_zero_prec_biased`).
 -/
 
 -- This test module intentionally exports no declarations.
@@ -351,7 +352,7 @@ private theorem mod3Prog_negligible_game_transfer :
 private theorem width_three_not_fits_eight : ¬ Fits 3 8 := by
   simp [Fits]
 
-private theorem rand_not_fits_faults :
+private theorem eval_rand_not_fits_faults :
     let prog : Program .additive 1 := [.rand 0 0, .halt 0]
     let s : State 1 := ⟨0, ⟨fun _ => 8, fun _ => 0⟩⟩
     evalRand 3 prog 2 s = PMF.pure .faulted := by
@@ -360,24 +361,70 @@ private theorem rand_not_fits_faults :
   rw [runRand_succ, stepRand_rand_of_not_fits (dst := 0) (src := 0)
     rfl (by simp [s, Fits]), pure_bind, runRand_faulted, ProbComp.eval_pure]
 
-private theorem sampleModNat_zero_prec_biased :
-    ¬ CloseTo (ProbComp.eval (ProbComp.sampleModNat 2 3))
-        (ProbComp.eval (Fin.val <$> ProbComp.unifFin 2)) 0 := by
+private theorem runRandSim_not_fits_faults :
+    let prog : Program .additive 1 := [.op (.const 0 1), .op (.load 0 0), .rand 0 0, .halt 0]
+    (ProbComp.eval (runRandSim 3 0 prog 4 (.running (initState .additive 1 [8])))).map
+        FiniteRandCfg.denote =
+      PMF.pure .faulted := by
+  intro prog
+  rw [eval_runRandSim_eq_interpret, FiniteRandCfg.denote_running_initState]
+  have hop1 : step 3 prog (State.init [8]) = .next ⟨1, (Data.init [8]).set 0 1⟩ :=
+    step_op (s := State.init [8]) (o := .const 0 1)
+      (by simp [prog, State.init]) (by simp [Op.eval, Data.put, Fits]; rfl)
+  have hop2 : step 3 prog ⟨1, (Data.init [8]).set 0 1⟩ =
+      .next ⟨2, ((Data.init [8]).set 0 1).set 0 8⟩ :=
+    step_op (s := ⟨1, (Data.init [8]).set 0 1⟩) (o := .load 0 0)
+      (by simp [prog]) (by simp [Op.eval, Data.set, Data.init])
+  rw [runRand_succ, stepRand_of_step_eq_next hop1, OracleComp.interpret_bind,
+    OracleComp.interpret_pure, pure_bind,
+    runRand_succ, stepRand_of_step_eq_next hop2, OracleComp.interpret_bind,
+    OracleComp.interpret_pure, pure_bind,
+    runRand_succ, stepRand_rand_of_not_fits (dst := 0) (src := 0)
+      (by simp [prog]) (by simp [Data.set, Fits]),
+    OracleComp.interpret_bind, OracleComp.interpret_pure, pure_bind,
+    runRand_faulted, OracleComp.interpret_pure, ProbComp.eval_pure]
+
+private theorem sampleModNat_two_three_apply_zero :
+    ProbComp.eval (ProbComp.sampleModNat 2 3) 0 = (1 / 2 : ℝ≥0∞) := by
+  rw [ProbComp.eval_sampleModNat, PMF.map_apply, tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin]
+  change (∑ x : Fin 4, if 0 = x.val % 3 then (4 : ℝ≥0∞)⁻¹ else 0) = 1 / 2
+  rw [Fin.sum_univ_four, show (1 / 2 : ℝ≥0∞) = (4 : ℝ≥0∞)⁻¹ + 4⁻¹ by
+    rw [one_div]
+    simpa using congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by norm_num : (2 : ℝ≥0)⁻¹ = 4⁻¹ + 4⁻¹)]
+  norm_num
+
+private theorem runRandSim_zero_prec_biased :
+    ¬ CloseTo
+        (ProbComp.eval (FiniteRandCfg.outputD <$>
+          runRandSim 2 0 (sampleProg 2) 3 (.running (initState .additive 1 []))))
+        (ProbComp.eval (RandCfg.outputD <$>
+          runRand 2 (sampleProg 2) 3 (.running (State.init [])))) 0 := by
   intro hclose
   have h0 := hclose ({0} : Set ℕ)
   rw [add_zero, PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at h0
-  have hlhs : ProbComp.eval (ProbComp.sampleModNat 2 3) 0 = (1 / 2 : ℝ≥0∞) := by
-    rw [ProbComp.eval_sampleModNat, PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    change (∑ x : Fin 4, if 0 = x.val % 3 then (4 : ℝ≥0∞)⁻¹ else 0) = 1 / 2
-    rw [Fin.sum_univ_four, show (1 / 2 : ℝ≥0∞) = (4 : ℝ≥0∞)⁻¹ + 4⁻¹ by
-      rw [one_div]
-      simpa using congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by norm_num : (2 : ℝ≥0)⁻¹ = 4⁻¹ + 4⁻¹)]
-    norm_num
-  have hrhs : ProbComp.eval (Fin.val <$> ProbComp.unifFin 2) 0 = (1 / 3 : ℝ≥0∞) := by
-    rw [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype, Fin.sum_univ_three]
+  have hsim : ProbComp.eval (FiniteRandCfg.outputD <$>
+      runRandSim 2 0 (sampleProg 2) 3 (.running (initState .additive 1 []))) 0 =
+      (1 / 2 : ℝ≥0∞) := by
+    have hmap : ProbComp.eval (FiniteRandCfg.outputD <$>
+        runRandSim 2 0 (sampleProg 2) 3 (.running (initState .additive 1 []))) =
+        PMF.map RandCfg.outputD ((ProbComp.eval (runRandSim 2 0 (sampleProg 2) 3
+          (.running (initState .additive 1 [])))).map FiniteRandCfg.denote) := by
+      rw [ProbComp.eval_map, PMF.map_comp, show RandCfg.outputD ∘ FiniteRandCfg.denote =
+        FiniteRandCfg.outputD from funext FiniteRandCfg.outputD_denote]
+    rw [hmap, eval_runRandSim_eq_interpret, FiniteRandCfg.denote_running_initState,
+      runRand_sampleProg_eq (w := 2) (v := 2) (by simp [Fits]), ProbComp.unifFin,
+      OracleComp.interpret_bind, OracleComp.interpret_query]
+    simp only [OracleComp.interpret_pure, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, Function.comp_def]
+    simpa [show Nat.size 2 + 0 = 2 by decide, ProbComp.eval_sampleModNat, PMF.map_apply,
+      RandCfg.outputD] using sampleModNat_two_three_apply_zero
+  have hrhs : ProbComp.eval (RandCfg.outputD <$>
+      runRand 2 (sampleProg 2) 3 (.running (State.init []))) 0 = (1 / 3 : ℝ≥0∞) := by
+    rw [evalRand_sampleProg_outputD (by simp [Fits]), PMF.map_apply, tsum_fintype,
+      Fin.sum_univ_three]
     norm_num [PMF.uniformOfFintype_apply]
-  rw [hlhs, hrhs] at h0
+  rw [hsim, hrhs] at h0
   norm_num at h0
 
 end CslibFrontierTests.Computability.WordRAMRandomizedTuring
