@@ -5348,7 +5348,8 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [SplitWedge.lean](../CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/SplitWedge.lean) constructs wedge maps for each split of a total exterior degree.
-When two supplier maps have ranges spanning the ambient space, the sum of the split wedge maps is surjective and provides a decomposition of every vector of the merged exterior power.
+When two supplier maps have ranges spanning the ambient space, the sum of the split wedge maps is surjective, so every vector of the merged exterior power lifts to the direct sum over the splits.
+The expansion in local bases of each split is left to the planned `SupplierMergeSectors` client (#8623).
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L128-L138).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 
