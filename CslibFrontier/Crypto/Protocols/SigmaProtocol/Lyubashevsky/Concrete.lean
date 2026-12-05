@@ -32,11 +32,9 @@ Fiat–Shamir signing, visible ROM simulation, and homogeneous SIS forking resul
 
 * `WithinLyubashevskyProverTime` charges both stages of a `MaliciousProver LyubashevskyParams`
   under explicit halting fair-coin step schedules (`ComputesInTimeOn`).
-* `succWithin_lyubashevskyAcceptance_of_extraction_le`,
-  `succWithin_lyubashevskyDirectAttack_of_reduction_le`, and
+* `succWithin_lyubashevskyAcceptance_of_extraction_le` and
   `succProbability_lyubashevskyFork_le_sis_add` are **conditional concrete step helpers** (`#5285`,
-  `#11120`): the direct-attack bound corresponds to `[BonehShoup2023]`, eq. (19.18) (a step toward
-  Theorem 19.14, `#5293`, without certifying relaxed-to-homogeneous SIS efficiency across keys).
+  `#11120`).
 * `inv_two_pow_le_succProbability_acceptanceGame_guessing`,
   `not_succWithin_lyubashevskyAcceptance_of_guessing`,
   `inv_two_pow_le_succProbability_directAttack`,
@@ -60,9 +58,8 @@ Fiat–Shamir signing, visible ROM simulation, and homogeneous SIS forking resul
 ## Main results
 
 * `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_lyubashevskyAcceptance_le_add_sqrt`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_lyubashevskyAcceptance_of_extraction_le`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_lyubashevskyDirectAttack_of_reduction_le`:
-  concrete extraction and direct-attack bounds.
+  `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_lyubashevskyAcceptance_of_extraction_le`:
+  concrete extraction bounds.
 * `Cslib.Crypto.Protocols.SigmaProtocol.isPPT_lyubashevskyGuessingProver`,
   `Cslib.Crypto.Protocols.SigmaProtocol.exists_withinLyubashevskyProverTime_guessing`,
   `Cslib.Crypto.Protocols.SigmaProtocol.inv_two_pow_le_succProbability_acceptanceGame_guessing`,
@@ -337,28 +334,6 @@ noncomputable def lyubashevskyDirectGuessingImpersonator (n m k q : ℕ) :
   State := Unit
   commit _ := PMF.pure (0, ())
   respond _ _ := PMF.pure (some 0)
-
-/-- Conditional concrete direct-attack step helper (`#5285`, `#11120`, `#5293`), packaging
-`lyubashevsky_succProbability_directAttack_le` into `Game.SuccWithin` relative to relaxed-SIS
-extraction probability `εExtract n r` on `Impersonator.rewind`. -/
-theorem succWithin_lyubashevskyDirectAttack_of_reduction_le {Resource : Type*}
-    (n m k q γ β : ℕ)
-    (keyGen : PMF (Matrix (Fin m) (Fin k) ℤ ×
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))))
-    (Within : ℕ → Resource → Impersonator
-      (Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
-      (Fin n → ZMod q) (BitString k) (Option (Fin m → ℤ)) → Prop)
-    (εExtract : ℕ → Resource → ℝ≥0)
-    (hextract : ∀ κ r A, Within κ r A →
-      Game.succProbability (oneWayGame (keyGen.map fun key => ((0 : Fin m ⊕ Fin k → ℤ), key.2))
-        (fun u y => SIS.IsSolution (Matrix.fromCols y.1 y.2) (max (2 * (γ - β)) 1) u)
-        (A.rewind (lyubashevskyExtract n m k q))) ≤ εExtract κ r) :
-    Game.SuccWithin (lyubashevskyDirectGame n m k q γ β keyGen) Within
-      (fun κ r => Real.toNNReal (1 / 2 ^ k + √(εExtract κ r))) := by
-  intro κ r A hA
-  have hle := (lyubashevsky_succProbability_directAttack_le keyGen A).trans
-    (add_le_add le_rfl (Real.sqrt_le_sqrt (NNReal.coe_le_coe.mpr (hextract κ r A hA))))
-  simpa [lyubashevskyDirectGame] using Real.toNNReal_le_toNNReal hle
 
 /-- **Sharp `1 / 2 ^ k` direct-attack lower bound**: `lyubashevskyDirectGuessingImpersonator` wins
 `lyubashevskyDirectGame` with probability at least `(2 ^ k : ℝ≥0)⁻¹` for every `keyGen`. -/
