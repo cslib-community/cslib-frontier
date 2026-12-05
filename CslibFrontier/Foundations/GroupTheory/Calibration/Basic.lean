@@ -97,16 +97,12 @@ theorem isSolver_of_smul_eq {s : ι → X} (hs : fixingSubgroup G (Set.range s) 
     IsSolver s solve :=
   fun g => eq_of_smul_eq hs (h g)
 
-/-- A solver for the standards `s` exists **iff they identify** the instrument. -/
+/-- A solver for the standards `s` exists **iff they identify** the instrument: a solver is a
+left inverse of the readings map `g ↦ g • s`, which is injective when the standards identify. -/
 theorem exists_isSolver_iff {s : ι → X} :
     (∃ solve : (ι → X) → G, IsSolver s solve) ↔ fixingSubgroup G (Set.range s) = ⊥ := by
-  classical
   refine ⟨fun ⟨_, h⟩ => h.fixingSubgroup_eq_bot, fun hs => ?_⟩
-  refine ⟨fun m => if h : ∃ g : G, g • s = m then h.choose else 1, fun g => ?_⟩
-  have h : ∃ g' : G, g' • s = g • s := ⟨g, rfl⟩
-  dsimp only
-  split_ifs
-  exact eq_of_smul_eq hs fun i => congrFun h.choose_spec i
+  exact Function.Injective.hasLeftInverse fun g g' h => eq_of_smul_eq hs (congrFun h)
 
 /-- **Exact recovery**: correcting the reading `g • x` with the instrument that a solver
 identifies from the standards returns `x`. -/
