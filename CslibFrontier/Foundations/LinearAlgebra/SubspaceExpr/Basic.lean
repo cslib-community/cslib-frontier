@@ -33,6 +33,13 @@ universal inclusion, additivity on direct sums, and the rank–nullity identity
 `dim T = dim (A T) + dim (T ∩ ker A)` for every scalar matrix `A`. These are axioms of the interface
 used by the subsequent threshold-rank construction.
 
+Evaluation works for modules and output types in any universe. Universal inclusion quantifies over
+modules in `Type`, and a dimension calculus is defined on expressions with output types in `Type`,
+which is where the threshold-rank construction uses them. The four laws do not normalize the
+unrestricted line: the zero function satisfies them. The manuscript's normalization, the
+threshold-rank formula `dim_* T = r(P; Q) - r(Q)` and the construction of a calculus from a
+threshold rank belong to the client, and remain open under #8623.
+
 ## Main definitions
 
 * `Cslib.SubspaceExpr.PPExpr`, `Cslib.SubspaceExpr.PPExpr.eval`, `Cslib.SubspaceExpr.PPExpr.Le`.
@@ -63,7 +70,6 @@ structure PPExpr (e : Type*) where
   /-- The inputs. -/
   σ : Type
   [fintypeσ : Fintype σ]
-  [decEqσ : DecidableEq σ]
   /-- The constraint rows. -/
   γ : Type
   [fintypeγ : Fintype γ]
@@ -74,7 +80,7 @@ structure PPExpr (e : Type*) where
   /-- The constraint rows. -/
   Q : Matrix γ σ K
 
-attribute [instance] PPExpr.fintypeσ PPExpr.decEqσ PPExpr.fintypeγ
+attribute [instance] PPExpr.fintypeσ PPExpr.fintypeγ
 
 variable {K J}
 
@@ -101,7 +107,8 @@ theorem mem_eval {T : PPExpr K J e} {S : J → Submodule K M} {w : e → M} :
   · rintro ⟨v, ⟨h1, h2⟩, h3⟩; exact ⟨v, h1, h2, h3⟩
   · rintro ⟨v, h1, h2, h3⟩; exact ⟨v, ⟨h1, h2⟩, h3⟩
 
-/-- **Universal inclusion**: `T ⊆ T'` at every substitution. -/
+/-- **Universal inclusion**: `T ⊆ T'` at every substitution. The substitution ranges over
+`K`-modules in `Type`; evaluation itself accepts modules in any universe. -/
 @[expose] def Le {e : Type*} (T T' : PPExpr K J e) : Prop :=
   ∀ (N : Type) [AddCommGroup N] [Module K N] (S : J → Submodule K N), T.eval S ≤ T'.eval S
 
@@ -172,10 +179,13 @@ theorem mem_eval_dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type
 
 end PPExpr
 
-/-- A *dimension calculus* on subspace expressions: the laws of
-[OpenAI2026HamiltonianPermanent, Proposition 9.2] for the dimension `dim_* T = r(P;Q) - r(Q)`
-defined from a threshold rank. It is nonnegative, monotone under universal inclusion, additive on
-finite direct sums, and satisfies `dim T = dim (A T) + dim (T ∩ ker A)` for scalar matrices `A`. -/
+/-- A *dimension calculus* on subspace expressions with output types in `Type`: the laws of
+[OpenAI2026HamiltonianPermanent, Proposition 9.2]. It is nonnegative, monotone under universal
+inclusion, additive on finite direct sums, and satisfies `dim T = dim (A T) + dim (T ∩ ker A)` for
+scalar matrices `A`. In the manuscript these laws hold for the dimension `dim_* T = r(P; Q) - r(Q)`
+defined from a threshold rank. The laws alone do not normalize the unrestricted line, since the
+zero function satisfies them; that normalization and the threshold-rank construction are the
+client's. -/
 structure DimCalculus (K J : Type) [Field K] where
   /-- The dimension of an expression. -/
   dim : ∀ {e : Type} [Fintype e], PPExpr K J e → ℝ
