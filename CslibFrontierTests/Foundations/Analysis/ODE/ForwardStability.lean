@@ -7,9 +7,10 @@ Authors: Matthew Doty
 import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
-# Forward stability rejects finite-time escape
+# Forward stability and finite-time escape
 
 The stability notions `IsLyapunovStableAt` and `IsExponentiallyStableAt` of
 `CslibFrontier/Foundations/Analysis/ODE/Autonomous.lean` require a solution on `[0, ∞)` from every
@@ -18,6 +19,9 @@ standard example of finite-time escape: for `ẋ = x ^ 2` no solution on `[0, �
 `c > 0` (the solution `c / (1 - c t)` blows up at `t = 1 / c`), so the equilibrium `0` is neither
 Lyapunov nor exponentially stable. A definition that quantified only over global solutions would
 hold vacuously here, since the only global solution near `0` is `x ≡ 0`.
+
+For `ẋ = -x`, the forward solution from `a` is `a * exp (-t)`. Uniqueness yields the
+exponential estimate at rate `1` for every forward solution, including nonzero initial values.
 -/
 
 namespace CslibFrontierTests.ODEForwardStability
@@ -66,5 +70,33 @@ theorem not_isLyapunovStableAt_sq : ¬ IsLyapunovStableAt (fun x : ℝ => x ^ 2)
 theorem not_isExponentiallyStableAt_sq (α : ℝ) :
     ¬ IsExponentiallyStableAt (fun x : ℝ => x ^ 2) 0 α :=
   fun h => not_isLyapunovStableAt_sq h.isLyapunovStableAt
+
+private noncomputable def decay (a t : ℝ) : ℝ := a * Real.exp (-t)
+
+private theorem decay_zero (a : ℝ) : decay a 0 = a := by simp [decay]
+
+private theorem decay_solution (a : ℝ) :
+    IsIntegralCurve (decay a) (fun _ (x : ℝ) => -x) := by
+  intro t
+  have h := ((Real.hasDerivAt_exp (-t)).comp t (hasDerivAt_id t).neg).const_mul a
+  change HasDerivAt (fun y : ℝ => a * Real.exp (-y)) (-(a * Real.exp (-t))) t
+  simpa using h
+
+/-- Every forward solution of `ẋ = -x` obeys the rate `1` estimate. -/
+theorem isExponentiallyStableAt_neg : IsExponentiallyStableAt (fun x : ℝ => -x) 0 1 := by
+  refine ⟨one_pos, 1, one_pos, 1, ?_, ?_⟩
+  · intro a _
+    exact ⟨decay a, decay_zero a, (decay_solution a).isIntegralCurveOn _⟩
+  · intro x hx _ t ht
+    have hneg : LipschitzWith 1 (fun y : ℝ => -y) := isometry_neg.lipschitzWith
+    rw [hx.eqOn_Ici hneg ((decay_solution (x 0)).isIntegralCurveOn _) (decay_zero _).symm ht]
+    simp only [decay, Real.dist_eq, sub_zero, abs_mul, abs_of_pos (Real.exp_pos _), one_mul]
+    rw [mul_comm]
+
+example : IsLyapunovStableAt (fun x : ℝ => -x) 0 :=
+  isExponentiallyStableAt_neg.isLyapunovStableAt
+
+example : ∃ x : ℝ → ℝ, x 0 = 1 / 2 ∧ IsIntegralCurveOn x (fun _ (y : ℝ) => -y) (Set.Ici 0) :=
+  ⟨decay (1 / 2), decay_zero _, (decay_solution _).isIntegralCurveOn _⟩
 
 end CslibFrontierTests.ODEForwardStability

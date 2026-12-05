@@ -49,12 +49,13 @@ with a right derivative at `0`, as the trajectories on `Ici 0` of the linear not
   all `t ≥ 0`. This is local exponential stability with the rate `α` stated, the constants
   chosen before the solution.
 
-These are the standard definitions: [Khalil2002], Def. 4.1, p. 112 (stability, with the remark
-on p. 113 that it implicitly requires the solutions to be defined for all `t ≥ 0`) and
-Def. 4.5, p. 150 (exponential stability, open ball, constants fixed in advance). Here that
-existence is an explicit clause. Because of it, an equilibrium near which solutions escape in
-finite time is not stable: for `v x = x ^ 2` on `ℝ` no forward solution starts at any `c > 0`,
-so `0` is not Lyapunov stable (checked in the test module
+We adapt the bounds of [Khalil2002], Def. 4.1, pp. 112–113, and Def. 4.5, p. 150.
+Khalil studies the origin of a locally Lipschitz system on a domain in `ℝⁿ`.
+For the exponential bound we take the autonomous case of Def. 4.5 with initial time `0`
+and make the rate a parameter of the predicate. We work at an arbitrary center in a real
+normed space and require the bound for every forward solution. We make forward existence
+explicit as described after Def. 4.1. For `v x = x ^ 2` on `ℝ` no forward solution starts at any
+`c > 0`, so `0` is not Lyapunov stable (checked in the test module
 `CslibFrontierTests.Foundations.Analysis.ODE.ForwardStability`).
 
 * `IsExponentiallyStableAt.of_isIntegralCurve`: for a Lipschitz field with a global solution
