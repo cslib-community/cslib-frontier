@@ -69,9 +69,9 @@ bounds on the order are `semi / (2 ^ (n + m) circ)`:
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-Measured with `LEAN_NUM_THREADS=1`, three runs on a shared machine: `ripple_check` takes
-`0.05–0.07 s`, `dc_check` `0.09–0.14 s` and `halfPower_check` `0.14–0.19 s`; type checking of the
-whole file takes about `0.55 s`.
+Measured with `LEAN_NUM_THREADS=1`, six runs on a shared machine: `ripple_check` takes
+`0.05–0.07 s`, `dc_check` `0.09–0.14 s` and `halfPower_check` `0.14–0.22 s`; type checking of the
+whole file takes `0.45–0.58 s`.
 -/
 
 set_option linter.privateModule false
