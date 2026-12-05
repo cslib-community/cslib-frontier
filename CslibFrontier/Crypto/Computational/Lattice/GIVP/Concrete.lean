@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import Mathlib.Algebra.Module.ZLattice.Basic
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Support
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Floor.Ring
 
@@ -25,8 +27,7 @@ This module lifts the lattice problem predicates `Cslib.Crypto.GDD.IsSolution`,
 `Game.SuccWithin` experiments together with exact probability-`1` refutations over arbitrary
 `{Within}` admissibility predicates:
 
-* Concrete experiments `gddGame`, `givpGame`, `incGDDGame`, `incGDDFailGame`, and basis-revealing
-  `revealedGIVPGame`.
+* Concrete experiments `gddGame`, `givpGame`, `incGDDGame`, and basis-revealing `revealedGIVPGame`.
 * Monotonicity and parameter-scaling `Game.SuccWithin` transfers (`gddGame_succWithin_mono`,
   `gddGame_succWithin_of_param_le`, `givpGame_succWithin_mono`, `givpGame_succWithin_of_param_le`,
   `incGDDGame_succWithin_mono_g`, `gddGame_succWithin_of_incGDD`).
@@ -34,6 +35,28 @@ This module lifts the lattice problem predicates `Cslib.Crypto.GDD.IsSolution`,
   `stdIncGDDSolver`), standard-basis solver `stdGIVPSolver`, zero-target solver `zeroIncGDDSolver`,
   and basis-revealing solver `revealBasisSolver` refuting naive `Game.SuccWithin` bounds below `1`
   over arbitrary `{Within}`.
+
+## Main definitions
+
+* `Cslib.Crypto.GDDSolver`, `Cslib.Crypto.GIVPSolver`, `Cslib.Crypto.IncGDDInstance`,
+  `Cslib.Crypto.IncGDDSolver`, `Cslib.Crypto.RevealedGIVPSolver`: solver and instance types.
+* `Cslib.Crypto.gddGame`, `Cslib.Crypto.givpGame`, `Cslib.Crypto.incGDDGame`,
+  `Cslib.Crypto.revealedGIVPGame`: concrete lattice search games.
+* `Cslib.Crypto.stdSupLattice`, `Cslib.Crypto.roundVecSup`, `Cslib.Crypto.stdGDDSolver`,
+  `Cslib.Crypto.stdGIVPSolver`, `Cslib.Crypto.revealBasisSolver`, `Cslib.Crypto.stdIncGDDSolver`,
+  `Cslib.Crypto.zeroIncGDDSolver`: standard-lattice witness and concrete attack solvers.
+
+## Main results
+
+* `Cslib.Crypto.gddGame_succWithin_mono`, `Cslib.Crypto.gddGame_succWithin_of_param_le`,
+  `Cslib.Crypto.givpGame_succWithin_mono`, `Cslib.Crypto.givpGame_succWithin_of_param_le`,
+  `Cslib.Crypto.incGDDGame_succWithin_mono_g`, `Cslib.Crypto.gddGame_succWithin_of_incGDD`:
+  concrete `Game.SuccWithin` monotonicity, parameter-scaling, and `IncGDD`-to-`GDD` transfers.
+* `Cslib.Crypto.not_gddGame_succWithin_stdSupLattice`,
+  `Cslib.Crypto.not_givpGame_succWithin_stdSupLattice`,
+  `Cslib.Crypto.not_revealedGIVPGame_succWithin`,
+  `Cslib.Crypto.not_incGDDGame_succWithin_stdSupLattice`,
+  `Cslib.Crypto.succProbability_incGDDGame_zero`: exact probability-`1` attacks and refutations.
 -/
 
 @[expose] public section
@@ -45,74 +68,30 @@ open scoped ENNReal NNReal
 
 section ConcreteHelpers
 
-/-- Pointwise implication on supported `(a, b)` pairs transfers `Game.succProbability` across a
-dependent two-stage `PMF.bind`/`PMF.map` experiment. -/
-theorem succProbability_bind_le_of_imp {α : Type*} {β : α → Type*}
+private theorem succProbability_bind_le_of_imp {α : Type*} {β : α → Type*}
     (μ : PMF α) (f : ∀ a, PMF (β a)) (p q : ∀ a, β a → Prop)
     (hpq : ∀ a ∈ μ.support, ∀ b ∈ (f a).support, p a b → q a b) :
     Game.succProbability (μ.bind fun a => (f a).map fun b =>
         @decide (p a b) (Classical.propDecidable _)) ≤
       Game.succProbability (μ.bind fun a => (f a).map fun b =>
-        @decide (q a b) (Classical.propDecidable _)) := by
-  refine Game.succProbability_mono ?_
-  simp only [PMF.bind_apply, PMF.map_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ μ.support
-  · refine mul_le_mul_of_nonneg_left (tsum_le_tsum fun b => ?_) (by positivity)
-    by_cases hb : b ∈ (f a).support
-    · by_cases hp : p a b
-      · have hq : q a b := hpq a ha b hb hp
-        simp [hp, hq]
-      · simp [hp]
-    · have h0 : (f a) b = 0 := not_not.mp (mt (PMF.mem_support_iff _ _).mpr hb)
-      simp [h0]
-  · have h0 : μ a = 0 := not_not.mp (mt (PMF.mem_support_iff _ _).mpr ha)
-    simp [h0]
+        @decide (q a b) (Classical.propDecidable _)) :=
+  Game.succProbability_mono <|
+    Probability.PMF.bind_apply_mono_on_support μ true fun a ha =>
+      Probability.PMF.map_true_mono (f a) fun b hb hp => by
+        classical
+        simpa using hpq a ha b hb (by simpa using hp)
 
-/-- When a predicate fails on every supported outcome of a dependent two-stage experiment, its
-success probability equals `0`. -/
-theorem succProbability_bind_eq_zero_of_forall_not {α : Type*} {β : α → Type*}
-    (μ : PMF α) (f : ∀ a, PMF (β a)) (p : ∀ a, β a → Prop)
-    (hnp : ∀ a ∈ μ.support, ∀ b ∈ (f a).support, ¬ p a b) :
-    Game.succProbability (μ.bind fun a => (f a).map fun b =>
-        @decide (p a b) (Classical.propDecidable _)) = 0 := by
-  have h0 : (μ.bind fun a => (f a).map fun b =>
-      @decide (p a b) (Classical.propDecidable _)) true = 0 := by
-    simp only [PMF.bind_apply, PMF.map_apply, tsum_eq_zero_iff, mul_eq_zero]
-    intro a
-    by_cases ha : a ∈ μ.support
-    · right
-      intro b
-      by_cases hb : b ∈ (f a).support
-      · simp [hnp a ha b hb]
-      · simp [not_not.mp (mt (PMF.mem_support_iff _ _).mpr hb)]
-    · left
-      exact not_not.mp (mt (PMF.mem_support_iff _ _).mpr ha)
-  simp [Game.succProbability, h0]
-
-/-- When a predicate holds for every supported outcome of a dependent two-stage experiment, its
-success probability equals `1`. -/
-theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
+private theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
     (μ : PMF α) (f : ∀ a, PMF (β a)) (p : ∀ a, β a → Prop)
     (hp : ∀ a ∈ μ.support, ∀ b ∈ (f a).support, p a b) :
     Game.succProbability (μ.bind fun a => (f a).map fun b =>
         @decide (p a b) (Classical.propDecidable _)) = 1 := by
-  let g : Game := μ.bind fun a => (f a).map fun b => @decide (p a b) (Classical.propDecidable _)
-  have hf0 : g false = 0 := by
-    simp only [g, PMF.bind_apply, PMF.map_apply, tsum_eq_zero_iff, mul_eq_zero]
-    intro a
-    by_cases ha : a ∈ μ.support
-    · right
-      intro b
-      by_cases hb : b ∈ (f a).support
-      · simp [hp a ha b hb]
-      · simp [not_not.mp (mt (PMF.mem_support_iff _ _).mpr hb)]
-    · left
-      exact not_not.mp (mt (PMF.mem_support_iff _ _).mpr ha)
-  have hfail : Game.failProbability g = 0 := by simp [Game.failProbability, hf0]
-  have hsum := Game.succProbability_add_failProbability g
-  rw [hfail, add_zero] at hsum
-  exact hsum
+  have h1 : (μ.bind fun a => (f a).map fun b =>
+      @decide (p a b) (Classical.propDecidable _)) = PMF.pure true :=
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun a ha =>
+      Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
+        @decide_eq_true _ (Classical.propDecidable _) (hp a ha b hb)
+  simp [h1, Game.succProbability]
 
 end ConcreteHelpers
 
@@ -166,16 +145,6 @@ noncomputable def incGDDGame {E : Type*} [NormedAddCommGroup E]
   (sampleIncGDD κ).bind fun inst =>
     (solver κ inst.L inst.S inst.t inst.r).map fun x =>
       @decide (IncGDD.IsSolution g inst.L inst.S inst.t inst.r x) (Classical.propDecidable _)
-
-/-- Concrete `IncGDD^φ_{γ, g}` failure game: succeeds (returns `true`) when the sampled instance
-is valid (`IncGDD.IsValidInstance`) and the solver fails to satisfy `IncGDD.IsSolution`. -/
-noncomputable def incGDDFailGame {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (φ : Submodule ℤ E → ℝ) (γ g : ℝ) (sampleIncGDD : ℕ → PMF (IncGDDInstance E))
-    (solver : IncGDDSolver E) (κ : ℕ) : Game :=
-  (sampleIncGDD κ).bind fun inst =>
-    (solver κ inst.L inst.S inst.t inst.r).map fun x =>
-      @decide (IncGDD.IsValidInstance φ γ inst.L inst.S inst.r ∧
-        ¬ IncGDD.IsSolution g inst.L inst.S inst.t inst.r x) (Classical.propDecidable _)
 
 end Games
 
@@ -269,8 +238,7 @@ theorem incGDDGame_succWithin_mono_g {E Resource : Type*} [NormedAddCommGroup E]
   refine succProbability_bind_le_of_imp (sampleIncGDD κ)
     (fun inst => solver κ inst.L inst.S inst.t inst.r) _ _ ?_
   intro inst _ _ _ hx
-  refine ⟨hx.mem, hx.dist_le.trans ?_⟩
-  exact add_le_add (div_le_div_of_nonneg_left (norm_nonneg inst.S) hg' hg) le_rfl
+  exact incGDD_isSolution_mono_g hx hg' hg
 
 /-- Every `GDD^φ_γ` solution also solves `IncGDD` on valid instances with `r > γ * φ L` and
 `0 < g`. -/
