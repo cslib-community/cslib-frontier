@@ -5229,6 +5229,7 @@ public import CslibFrontier.DataStructure.BTree.MinMax
 public import CslibFrontier.DataStructure.BTree.WordRAM.Insert
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 public import CslibFrontier.Foundations.Data.Code.RandomLinear
+public import CslibFrontier.Crypto.Computational.Signature.VerificationQueries
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Decode
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Child
@@ -12198,6 +12199,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
+public import CslibFrontier.Crypto.Computational.Forgery.VerificationQueries
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.WorstCase
 public import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
