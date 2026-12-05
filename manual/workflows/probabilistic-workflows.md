@@ -501,6 +501,47 @@ To propagate query budgets and instantiate external handlers:
   ([OraclePlainSubstitution.lean](../../CslibFrontierTests/OraclePlainSubstitution.lean),
   [OracleRunStatePPT.lean](../../CslibFrontierTests/OracleRunStatePPT.lean)).
 
+## Certify strict PPT and UC oracle handlers
+
+For deterministic polynomial-time, closed PPT, and strict oracle-PPT certificates—especially UC
+simulator, protocol, and reduction handlers—start with the syntax-directed tactic
+[`realize_ppt`](../../CslibFrontier/Tactic/RealizePPT.lean) rather than assembling manual
+`.comp`/`.prod`/`.fst`/`.snd`/`sumElim` combinator chains:
+
+1. **Try `realize_ppt [def₁, …]` first.** It flattens irrefutable product matches, converts
+   `Option` and `Sum` matches via
+   [`option_match_to_elim`](../../CslibFrontier/Tactic/OptionMatch.lean) and
+   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), handles capped oracle calls
+   (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, `Bool`-conditioned
+   `if … then … else …` branches (`IsOraclePPTOn.cond` and `ComputableInPolyTime.ite`),
+   `Option.elim`, and oracle `Sum.elim` (dispatching
+   [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
+   explicitly alongside `@[fun_prop]` head rules such as `enc_structure`, `enc_inductive`, and
+   `WordPort.isOraclePPTOn_netCall`), and finite-domain subterms without Aesop search blowups. See
+   [RealizePPT.lean](../../CslibFrontierTests/Tactic/RealizePPT.lean) and
+   [SumMatch.lean](../../CslibFrontierTests/SumMatch.lean).
+2. **Use `ppt` / `polytime` or a `.congr` hop when a routine hides non-syntactic rewrites.** If a
+   handler needs a small rewrite (for instance replacing an opaque non-`@[expose]` port's `.query`
+   or `.reply` encoding via a 1-line `DFunLike.ext` lemma in its defining module, or rewriting a
+   complex expression to a cleaner normal form), apply `.congr` or `rw` first and hand the
+   resulting term to `realize_ppt`. If a genuinely reusable primitive or eliminator is missing,
+   register a `@[fun_prop]` rule or add a general branch in a low-fan-in module instead of writing
+   one-off manual combinator ladders.
+3. **Generate UC ports and decoders with [`PortCodec.lean`](../../CslibFrontier/Crypto/Protocols/UC/PortCodec.lean).**
+   Declare typed record and sum codecs with `dec_structure`, `dec_inductive`, and `port_equiv`,
+   build ports and state codecs with `WordPort.ofDecoder`, `WordPort.ofEquiv`, and
+   `WordCodec.ofDecoder`, discharge `PPTCertificate.normalize` in one line via
+   `WordCodec.computable_normalize_ofDecoder`, and let `realize_ppt` dispatch lowered `queryNet`
+   calls automatically via `WordPort.isOraclePPTOn_netCall`.
+4. **Pick the matching UC composition certificate in [`UC/PPT/Composition.lean`](../../CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean).**
+   Use `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (or `_nongrowing`) when callee
+   replies are uniformly length-bounded, `PPTCertificate.isPPT_comp_of_steady` for steady
+   request-bounded state growth, and `PPTCertificate.isPPT_comp_of_stepRel` when reply and state
+   bounds hold only along a reachable step relation. Because `IsReplyBounded` quantifies over all
+   decoded states, sanitize or discard malformed off-invariant states in simulators (see
+   `not_isReplyBounded_padSimWith` in
+   [OTPSecureChannel/Certificates.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Certificates.lean)).
+
 ## Connect a randomized RAM loop to its answer law
 
 When certifying a randomized algorithm on the Word-RAM rather than a Turing machine, import
