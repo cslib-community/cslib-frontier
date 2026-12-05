@@ -48,7 +48,7 @@ UC execution model of `CslibFrontier/Crypto/Protocols/UC/Execution.lean`.
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution framework and static
   corruptions.
-* [J. Groth, R. Ostrovsky, A. Sahai, *Perfect Non-interactive Zero Knowledge for NP*][GrothOS2012]:
+* J. Groth, R. Ostrovsky, A. Sahai, *Perfect Non-interactive Zero Knowledge for NP*:
   multi-instance ideal NIZK background.
 -/
 
