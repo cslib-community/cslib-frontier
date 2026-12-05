@@ -471,6 +471,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester.Enumeration
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
 public import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
+public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Concrete
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.EverPresent
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
