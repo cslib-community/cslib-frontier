@@ -41,7 +41,7 @@ exactly from `Φ`, `ρ` and `P` by the checker), the certificates below are chec
   rate variant of `SchurCert`. `PolytopeSchurCert.checkBox` applies it to a matrix that depends
   multi-affinely on parameters in a box (`Cslib.LinearAlgebra.MultiaffineRows`, as for
   `PolytopeLyapunovCert.checkBox`).
-* **`Cslib.LinearAlgebra.SchurInstabilityCert`**: for a possibly indefinite `P`, a rate
+* **`Cslib.LinearAlgebra.SchurInstabilityCert`**: for a symmetric, possibly indefinite `P`, a rate
   `μ > 0`, a vector `x₀` with `x₀ᵀ P x₀ < 0` and a witness for `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. Acceptance
   proves these inequalities over `ℝ` (`SchurInstabilityCert.sound_of_check`), hence
   `‖Φ ^ k x₀‖ ≥ c μ ^ k` with `c > 0` (`Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and an
@@ -323,7 +323,7 @@ end PolytopeSchurCert
 
 /-! ### Instability certificates -/
 
-/-- An instability (or slow-decay) certificate for `x (k + 1) = Φ x k` with a matrix
+/-- An instability (or slow-decay) certificate for `x (k + 1) = Φ x k` with the symmetric matrix
 `P`, which need not be definite: a rational rate `μ > 0`, an initial vector `x₀` with
 `x₀ᵀ P x₀ < 0`, and an `LDLᵀ` witness for `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. -/
 structure SchurInstabilityCert where
@@ -337,11 +337,11 @@ structure SchurInstabilityCert where
 namespace SchurInstabilityCert
 
 /-- Whether `c` certifies, for the `n × n` matrices with rows `Φ` and `P`, that `μ = c.rate` is
-positive, `x₀ᵀ P x₀ < 0` and `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. Unlike `InstabilityCert.check`, it does not
-check that `P` is symmetric: soundness does not use it (`quadForm_eq` needs no shape, and the
-`⪰ 0` witness makes the residual symmetric). -/
+positive, `P` is symmetric, `x₀ᵀ P x₀ < 0` and `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. The check
+requires `P` to list `n` rows of `n` entries and to be symmetric, as `InstabilityCert.check` does,
+although the soundness theorems below use neither condition. -/
 @[expose] def check (c : SchurInstabilityCert) (n : ℕ) (Φ P : List (List ℚ)) : Bool :=
-  isShape n n Φ && c.x₀.length == n &&
+  isShape n n Φ && isShape n n P && ListMatrix.transpose n P == P && c.x₀.length == n &&
     decide (0 < c.rate) && decide (quadForm n P c.x₀ < 0) &&
     c.Q.checkPosSemidef n (steinResidual n c.rate Φ P)
 
