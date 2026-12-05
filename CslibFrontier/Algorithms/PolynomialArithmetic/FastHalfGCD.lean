@@ -45,7 +45,8 @@ a concrete machine model is left as future work.
 - `Cslib.Algorithms.PolynomialArithmetic.hgcd_spec`: unimodularity, degree reduction
   below `d / 2`, and matrix entry-degree bounds.
 - `Cslib.Algorithms.PolynomialArithmetic.fastExtGCDCore_spec`: Bézout correctness and GCD
-  universality.
+  universality for a nonzero first input and a second input that is zero or has smaller
+  natural degree.
 - `Cslib.Algorithms.PolynomialArithmetic.fastInvMod_spec`: modular inversion correctness
   for coprime polynomials in `(ZMod p)[X]`.
 -/
@@ -562,8 +563,9 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
             exact PolyMat2.entryDegLe_mono hcomp (by omega)
           exact ⟨hfinal_det, hd₀_ne, by omega, by omega, hd₁_lt_m, hfinal_deg⟩
 
-/-- Extended Euclidean algorithm using `hgcd`, returning `(g, u, v)` with
-`u * r₀ + v * r₁ = g`, `g ∣ r₀`, and `g ∣ r₁`. -/
+/-- Core of the extended Euclidean algorithm using `hgcd`.
+When `r₀ ≠ 0` and `r₁` is zero or has smaller natural degree than `r₀`, returns
+`(g, u, v)`, where `g` is a nonzero greatest common divisor and `u * r₀ + v * r₁ = g`. -/
 noncomputable def fastExtGCDCore {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[X]) :
     (ZMod p)[X] × (ZMod p)[X] × (ZMod p)[X] :=
   if r₁ = 0 then
@@ -590,7 +592,8 @@ noncomputable def fastExtGCDCore {p : ℕ} [Fact p.Prime] (r₀ r₁ : (ZMod p)[
         (b₁, R₁.a, R₁.b)
 termination_by r₀.natDegree
 
-/-- Correctness specification of `fastExtGCDCore` for `r₁.natDegree < r₀.natDegree`. -/
+/-- Correctness of `fastExtGCDCore` for a nonzero first input and a second input that is
+zero or has smaller natural degree. -/
 theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
     ∀ (r₀ r₁ : (ZMod p)[X]),
       r₀ ≠ 0 → (r₁ = 0 ∨ r₁.natDegree < r₀.natDegree) →
@@ -721,10 +724,7 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
   have hG'_lt : G' = 0 ∨ G'.natDegree < M.natDegree := by
     by_cases h0 : G' = 0
     · exact Or.inl h0
-    · right
-      have hlt := Polynomial.degree_mod_lt G hM
-      rw [Polynomial.degree_eq_natDegree h0, Polynomial.degree_eq_natDegree hM] at hlt
-      exact WithBot.coe_lt_coe.mp hlt
+    · exact Or.inr (Polynomial.natDegree_lt_natDegree h0 (Polynomial.degree_mod_lt G hM))
   have hspec := fastExtGCDCore_spec M G' hM hG'_lt
   rcases hgcd_eq : fastExtGCDCore M G' with ⟨g, u, v⟩
   rw [hgcd_eq] at hspec
@@ -742,46 +742,14 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
         rw [hg_eq]
       rw [← map_mul, inv_mul_cancel₀ hlc_ne, map_one]
     have hG_eq : G = M * (G / M) + G' := (EuclideanDomain.div_add_mod G M).symm
-    have hdiff : ((C g.leadingCoeff⁻¹ * v) % M) * G - 1 =
-        M * ((((C g.leadingCoeff⁻¹ * v) % M) * (G / M)) -
-          (C g.leadingCoeff⁻¹ * v / M) * G' - C g.leadingCoeff⁻¹ * u) := by
-      have hv_mod : C g.leadingCoeff⁻¹ * v = M * (C g.leadingCoeff⁻¹ * v / M) +
-          (C g.leadingCoeff⁻¹ * v) % M := (EuclideanDomain.div_add_mod _ M).symm
-      have hbez_scaled : C g.leadingCoeff⁻¹ * u * M + C g.leadingCoeff⁻¹ * v * G' = 1 := by
-        calc
-          C g.leadingCoeff⁻¹ * u * M + C g.leadingCoeff⁻¹ * v * G'
-              = C g.leadingCoeff⁻¹ * (u * M + v * G') := by ring
-          _ = C g.leadingCoeff⁻¹ * g := by rw [hbez]
-          _ = 1 := h1
-      calc
-        ((C g.leadingCoeff⁻¹ * v) % M) * G - 1
-            = ((C g.leadingCoeff⁻¹ * v) % M) * (M * (G / M) + G') - 1 := by rw [← hG_eq]
-        _ = M * (((C g.leadingCoeff⁻¹ * v) % M) * (G / M)) +
-              (C g.leadingCoeff⁻¹ * v - M * (C g.leadingCoeff⁻¹ * v / M)) * G' -
-              (C g.leadingCoeff⁻¹ * u * M + C g.leadingCoeff⁻¹ * v * G') := by
-              rw [← hbez_scaled]; linear_combination -G' * hv_mod
-        _ = _ := by ring
-    set A := ((C g.leadingCoeff⁻¹ * v) % M) * G
-    set Q := (((C g.leadingCoeff⁻¹ * v) % M) * (G / M)) -
-      (C g.leadingCoeff⁻¹ * v / M) * G' - C g.leadingCoeff⁻¹ * u
-    have hmod_diff : A % M - 1 % M = M * (Q - A / M + 1 / M) := by
-      have hA := EuclideanDomain.div_add_mod A M
-      have h1m := EuclideanDomain.div_add_mod (1 : (ZMod p)[X]) M
-      linear_combination hdiff + hA - h1m
-    by_contra hne
-    have hsub_ne : A % M - 1 % M ≠ 0 := sub_ne_zero.mpr hne
-    have hdeg_lt : (A % M - 1 % M).degree < M.degree :=
-      (Polynomial.degree_sub_le _ _).trans_lt
-        (max_lt (Polynomial.degree_mod_lt A hM) (Polynomial.degree_mod_lt 1 hM))
-    have hR_ne : Q - A / M + 1 / M ≠ 0 := by
-      intro h0
-      rw [h0, mul_zero] at hmod_diff
-      exact hsub_ne hmod_diff
-    have hdeg_ge : M.degree ≤ (M * (Q - A / M + 1 / M)).degree := by
-      rw [Polynomial.degree_mul]
-      exact le_add_of_nonneg_right (Polynomial.zero_le_degree_iff.mpr hR_ne)
-    rw [hmod_diff] at hdeg_lt
-    exact not_lt_of_ge hdeg_ge hdeg_lt
+    have hv_mod : C g.leadingCoeff⁻¹ * v = M * (C g.leadingCoeff⁻¹ * v / M) +
+        (C g.leadingCoeff⁻¹ * v) % M := (EuclideanDomain.div_add_mod _ M).symm
+    have hbez_scaled : C g.leadingCoeff⁻¹ * u * M + C g.leadingCoeff⁻¹ * v * G' = 1 := by
+      linear_combination C g.leadingCoeff⁻¹ * hbez + h1
+    apply Polynomial.mod_eq_of_dvd_sub
+    refine ⟨((C g.leadingCoeff⁻¹ * v) % M) * (G / M) -
+      (C g.leadingCoeff⁻¹ * v / M) * G' - C g.leadingCoeff⁻¹ * u, ?_⟩
+    linear_combination ((C g.leadingCoeff⁻¹ * v) % M) * hG_eq - G' * hv_mod + hbez_scaled
   by_cases hg : g.natDegree = 0 ∧ g ≠ 0
   · have hcond : (g.natDegree = 0 ∧ g ≠ 0) = True := eq_true hg
     simp only [hcond, ↓reduceIte]
