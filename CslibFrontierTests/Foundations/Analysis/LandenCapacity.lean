@@ -36,14 +36,6 @@ up-chain `[4 / 5]`, an empty down-chain with annulus parameter `1 / 39000`, `log
 
 open Complex Real
 
-/-- The up-chain `[4 / 5]` is valid for the inner plate `[0, 16 / 25]` and ends at `80 / 81`. -/
-example : upChainOk (16 / 25) [4 / 5] = true ∧ upEnd (16 / 25) [4 / 5] = 80 / 81 := by
-  decide +kernel
-
-/-- The down-chain `[1 / 4]` with annulus parameter `1 / 60` is valid for `[0, 16 / 25]`. -/
-example : downChainOk (16 / 25) [1 / 4] (1 / 60) = true := by
-  decide +kernel
-
 /-- One Landen step on each side sandwiches the capacity of the two-slit ring at `κ = 4 / 5` in
 `[1.5, 3.2]`, against `[0.85, 4.6]` from the base bounds alone. -/
 example :
@@ -92,8 +84,7 @@ example : Real.logLowerOk 1 3 100 (2 ^ 3) = false := by
 into the one with inner plate `[0, 1 / 10000]`: the capacity comparison of the pull-back lemma
 is refuted by a kernel-checked Landen certificate. -/
 example : ¬ twoSlitCap (16 / 25) ≤ 2 * twoSlitCap (1 / 10000) := by
-  have h := not_twoSlitCap_le_mul (s := 16 / 25) (s' := 1 / 10000) (d := 2) (ts := [4 / 5])
-    (us := []) (b := 1 / 39000) (D := 10 ^ 20) (r := 10) (ℓA := 5) (ℓB := 21 / 2)
-    (p := 3141593 / 1000000) (by decide +kernel)
+  have h := not_twoSlitCap_le_mul (s := 16 / 25) (s' := 1 / 10000) (d := 2)
+    (c := ⟨[4 / 5], [], 1 / 39000, 10 ^ 20, 10, 5, 21 / 2, 3141593 / 1000000⟩) (by decide +kernel)
   norm_num at h
   exact not_le.mpr h

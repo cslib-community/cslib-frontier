@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -398,49 +399,22 @@ theorem IsReplicatorTrajectory.isFeasible_relative (h1 : G.rate () = 1) {lStar :
     fun e => (hlat e).comp_continuousOn (by unfold edgeFlow; fun_prop)
   have hcost_cont : ContinuousOn (fun t => G.cost (x t)) (Ici 0) := by
     unfold cost pathLatency; fun_prop
-  have hpos_all : ∀ t ∈ Ici (0 : ℝ), lStar / 2 < G.cost (x t) := by
-    by_contra h
-    push Not at h
-    let S : Set ℝ := {t | 0 ≤ t ∧ G.cost (x t) ≤ lStar / 2}
-    have hSne : S.Nonempty := h
-    have hSbdd : BddBelow S := ⟨0, fun t ht => ht.1⟩
-    have hSclosed : IsClosed S := by
-      have h1' : IsClosed (Ici (0 : ℝ)) := isClosed_Ici
-      exact hcost_cont.preimage_isClosed_of_isClosed h1' isClosed_Iic
-    let T := sInf S
-    have hTmem : T ∈ S := hSclosed.csInf_mem hSne hSbdd
-    have hT0 : 0 ≤ T := hTmem.1
-    have hTle : G.cost (x T) ≤ lStar / 2 := hTmem.2
-    have hTpos : 0 < T := by
-      rcases hT0.eq_or_lt with h0T | hpos
-      · have h0cost : lStar ≤ G.cost (x 0) := hmin (x 0) h0
-        rw [← h0T] at hTle
-        linarith
-      · exact hpos
-    have hgt_Ico : ∀ s ∈ Ico (0 : ℝ) T, lStar / 2 < G.cost (x s) := by
-      intro s hs
-      by_contra hle
-      push Not at hle
-      exact (csInf_le hSbdd ⟨hs.1, hle⟩).not_gt hs.2
-    have hge_T : lStar / 2 ≤ G.cost (x T) := by
-      have hsub : Ico (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
-      have htend : Filter.Tendsto (fun s => G.cost (x s)) (𝓝[Ico 0 T] T) (𝓝 (G.cost (x T))) :=
-        (hcost_cont T hT0).mono hsub
-      have : (𝓝[Ico (0 : ℝ) T] T).NeBot := by
-        rw [← mem_closure_iff_nhdsWithin_neBot, closure_Ico hTpos.ne]
-        exact ⟨hT0, le_rfl⟩
-      exact ge_of_tendsto htend (Filter.eventually_of_mem self_mem_nhdsWithin fun s hs =>
-        (hgt_Ico s hs).le)
-    have hne_Icc : ∀ s ∈ Icc (0 : ℝ) T, G.cost (x s) ≠ 0 := fun s hs => by
-      rcases hs.2.lt_or_eq with hlt | rfl
-      · linarith [hgt_Ico s ⟨hs.1, hlt⟩]
-      · linarith
-    have hsubT : Icc (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
-    have hfeasT : G.IsFeasible (x T) :=
-      isFeasible_on_Icc h1 hT0 (fun s hs p => (hx s hs.1 p).mono hsubT) h0
-        ((hcost_cont.mono hsubT).inv₀ hne_Icc) (fun e => (hlat_cont e).mono hsubT)
-        T ⟨hT0, le_rfl⟩
-    linarith [hmin (x T) hfeasT]
+  -- Up to the first time the cost falls to `lStar / 2`, the trajectory stays feasible, so its
+  -- cost is at least `lStar`.
+  have hpos_all : ∀ t ∈ Ici (0 : ℝ), lStar / 2 < G.cost (x t) := fun t ht => by
+    have hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, -G.cost (x s) ≤ -(lStar / 2)) →
+        -G.cost (x T) < -(lStar / 2) := fun T hT0 hle => by
+      have hne_Icc : ∀ s ∈ Icc (0 : ℝ) T, G.cost (x s) ≠ 0 := fun s hs => by
+        linarith [hle s hs]
+      have hsubT : Icc (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
+      have hfeasT : G.IsFeasible (x T) :=
+        isFeasible_on_Icc h1 hT0 (fun s hs p => (hx s hs.1 p).mono hsubT) h0
+          ((hcost_cont.mono hsubT).inv₀ hne_Icc) (fun e => (hlat_cont e).mono hsubT)
+          T ⟨hT0, le_rfl⟩
+      linarith [hmin (x T) hfeasT]
+    have h := ContinuousOn.lt_of_firstExit (f := fun t => -G.cost (x t)) hcost_cont.neg
+      (show -G.cost (x 0) ≤ -(lStar / 2) by linarith [hmin (x 0) h0]) hstep ht
+    linarith
   exact hx.isFeasible h1 h0 (hcost_cont.inv₀ fun t ht => by linarith [hpos_all t ht]) hlat
 
 end Invariance
@@ -993,51 +967,26 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
     linarith
   -- Step 3: no coordinate ever reaches `3 / 2`, so every coordinate stays in `[0, 1]`.
   have hlt_three_halves : ∀ t ≥ 0, ∀ p : P, x t p < 3 / 2 := by
-    by_contra h
-    push Not at h
-    let S : Set ℝ := {s | 0 ≤ s ∧ ∃ p, 3 / 2 ≤ x s p}
-    have hSne : S.Nonempty := by
-      obtain ⟨t, ht, p, hp⟩ := h
-      exact ⟨t, ht, p, hp⟩
-    have hSbdd : BddBelow S := ⟨0, fun s hs => hs.1⟩
-    have hSclosed : IsClosed S := by
-      have hU : S = ⋃ p : P, {s | 0 ≤ s ∧ 3 / 2 ≤ x s p} := by
-        ext s; simp only [S, mem_iUnion, mem_ofPred_eq, exists_and_left]
-      rw [hU]
-      exact isClosed_iUnion_of_finite fun p =>
-        isClosed_Ici.inter (isClosed_le continuous_const (hx_coord_cont p))
-    let T := sInf S
-    have hTmem : T ∈ S := hSclosed.csInf_mem hSne hSbdd
-    have hT0 : 0 ≤ T := hTmem.1
-    obtain ⟨p₀, hp₀⟩ := hTmem.2
-    have hx₀_le1 : ∀ p, x 0 p ≤ 1 := fun p => by
-      rw [hx0]
-      obtain ⟨hnn0, hsum0⟩ := (isFeasible_unit_iff h1).1 hx₀
-      exact (Finset.single_le_sum (fun q _ => hnn0 q) (Finset.mem_univ p)).trans hsum0.le
-    have hTpos : 0 < T := lt_of_le_of_ne hT0 fun h0T => by
-      rw [← h0T] at hp₀
-      linarith [hx₀_le1 p₀]
-    have hle2 : ∀ s ∈ Icc (0 : ℝ) T, ∀ p, x s p ≤ 2 := fun s hs p => by
-      rcases hs.2.lt_or_eq with hlt | rfl
-      · have hlt' : x s p < 3 / 2 := by
-          by_contra hge
-          push Not at hge
-          exact (csInf_le hSbdd ⟨hs.1, p, hge⟩).not_gt hlt
+    obtain ⟨hnn0, hsum0⟩ := (isFeasible_unit_iff h1).1 hx₀
+    have hne : (Finset.univ : Finset P).Nonempty :=
+      Finset.nonempty_of_sum_ne_zero (f := x₀) (by rw [hsum0]; exact one_ne_zero)
+    -- The largest coordinate stays below `3 / 2`: while it is at most `3 / 2`, the coordinates
+    -- sum to `1`, so each is at most `1`.
+    let m : ℝ → ℝ := fun t => Finset.univ.sup' hne fun p => x t p
+    have hm : ContinuousOn m (Ici 0) :=
+      (Continuous.finset_sup'_apply hne fun p _ => hx_coord_cont p).continuousOn
+    have hle1 : ∀ T, 0 ≤ T → (∑ p, x T p = 1) → m T < 3 / 2 := fun T hT hsum =>
+      (Finset.sup'_lt_iff hne).2 fun p _ => by
+        have := (Finset.single_le_sum (fun q _ => hnn T hT q) (Finset.mem_univ p)).trans hsum.le
         linarith
-      · have : (𝓝[Ico (0 : ℝ) T] T).NeBot := by
-          rw [← mem_closure_iff_nhdsWithin_neBot, closure_Ico hTpos.ne]
-          exact ⟨hT0, le_rfl⟩
-        have hle32 : x T p ≤ 3 / 2 :=
-          le_of_tendsto ((hx_coord_cont p).continuousAt.tendsto.mono_left nhdsWithin_le_nhds)
-            (Filter.eventually_of_mem (self_mem_nhdsWithin (s := Ico (0 : ℝ) T)) fun u hu => by
-              by_contra hge
-              push Not at hge
-              exact (csInf_le hSbdd ⟨hu.1, p, hge.le⟩).not_gt hu.2)
-        linarith
-    have hsumT : ∑ p, x T p = 1 := hsum_on_Icc hT0 hle2 T ⟨hT0, le_rfl⟩
-    have hp₀_le1 : x T p₀ ≤ 1 :=
-      (Finset.single_le_sum (fun q _ => hnn T hT0 q) (Finset.mem_univ p₀)).trans hsumT.le
-    linarith
+    have hm0 : m 0 ≤ 3 / 2 := (hle1 0 le_rfl (by rw [hx0]; exact hsum0)).le
+    have hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, m s ≤ 3 / 2) → m T < 3 / 2 := fun T hT hle =>
+      hle1 T hT (hsum_on_Icc hT (fun s hs p =>
+        ((Finset.le_sup' (fun p => x s p) (Finset.mem_univ p)).trans (hle s hs)).trans
+          (by norm_num)) T ⟨hT, le_rfl⟩)
+    exact fun t ht p =>
+      (Finset.le_sup' (fun p => x t p) (Finset.mem_univ p)).trans_lt
+        (hm.lt_of_firstExit hm0 hstep ht)
   have hfeas : ∀ t ≥ 0, G.IsFeasible (x t) := fun t ht => by
     rw [isFeasible_unit_iff h1]
     exact ⟨hnn t ht,
