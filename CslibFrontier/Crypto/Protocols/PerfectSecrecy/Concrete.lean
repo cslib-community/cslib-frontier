@@ -253,7 +253,7 @@ private theorem eval_oneTimeExperiment_keyShortageDistinguisher
       PMF.pure_bind, PMF.map_bind, PMF.pure_map]
 
 /-- When `m₁` can never encrypt to `c₀`, `keyShortageDistinguisher m₀ m₁ c₀` achieves advantage
-equal to `(ciphertextDist sampleKey m₀ c₀).toNNReal`. -/
+equal to `((ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀).toNNReal`. -/
 theorem advantage_oneTimeExperiment_keyShortageDistinguisher
     {K M C : Type} [DecidableEq C]
     (enc : K → M → C) (dec : K → C → M) (sampleKey : ProbComp K)
@@ -264,17 +264,17 @@ theorem advantage_oneTimeExperiment_keyShortageDistinguisher
           (keyShortageDistinguisher m₀ m₁ c₀) false)
         ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
           (keyShortageDistinguisher m₀ m₁ c₀) true) =
-      ((Cipher.ofPure enc dec).ciphertextDist sampleKey m₀ c₀).toNNReal := by
+      ((ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀).toNNReal := by
   have heval0 := eval_oneTimeExperiment_keyShortageDistinguisher
     enc dec sampleKey valid c₀ hvalid false
   have heval1 := eval_oneTimeExperiment_keyShortageDistinguisher
     enc dec sampleKey valid c₀ hvalid true
   have hp0 : (ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
       (keyShortageDistinguisher m₀ m₁ c₀) false)) true =
-      (Cipher.ofPure enc dec).ciphertextDist sampleKey m₀ c₀ := by
+      (ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀ := by
     rw [heval0, PMF.map_apply]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [tsum_eq_single c₀ (fun c hc => by simp [hc])]
+    rw [tsum_eq_single c₀ (fun c hc => by simp [hc]), ciphertextDist_ofPure]
     simp
   have hp1 : (ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
       (keyShortageDistinguisher m₀ m₁ c₀) true)) true = 0 := by
@@ -362,7 +362,8 @@ theorem exists_keyShortageDistinguisher_advantage_ge
   have hzero : ∀ k, enc k m₁ ≠ c₀ := fun k heq =>
     hm₁_not (Finset.mem_image.mpr ⟨k, Finset.mem_univ _, by rw [← heq, hdec k m₁]⟩)
   refine ⟨m₁, c₀, hm₁_ne, hzero, fun hvalid => ?_⟩
-  rw [advantage_oneTimeExperiment_keyShortageDistinguisher enc dec sampleKey valid hvalid hzero]
+  rw [advantage_oneTimeExperiment_keyShortageDistinguisher enc dec sampleKey valid hvalid hzero,
+    ← ciphertextDist_ofPure]
   exact hc₀mass
 
 /-- Concrete key-shortage impossibility: when `|K n| < |M n|`, `valid n` admits all distinct pairs,
