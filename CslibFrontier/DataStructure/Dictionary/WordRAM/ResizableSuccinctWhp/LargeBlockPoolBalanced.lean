@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 All definitions and theorems in this module are **original**. They prove `CoreValid` and logical
 coordinate lookup preservation across the single-step rebalancing primitives (`actStepOne`,
 `maybeStartBktJob`, `topSwapStepOne`, `topCleanOne`) of `BlockPoolState` as an intermediate step
-toward `#3167` and `#5356` (motivated by [BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–5;
+toward `#3167` and `#5356` (motivated by [BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6;
 no Word-RAM running-time, metadata-space, or dictionary theorem is proved here).
 
 ## Main results
@@ -25,6 +25,8 @@ no Word-RAM running-time, metadata-space, or dictionary theorem is proved here).
 * `BlockPoolState.CoreValid.actStepOne_spec`: advancing an active promotion or demotion job
   (assuming `actCode b = K → q b < maxSlabs`) preserves `CoreValid`, `nSide`, `bktCount`, and every
   live lookup across `applySwaps osw.toList`.
+* `BlockPoolState.CoreValid.maybeStartPromote_frame`: shared metadata-frame facts when starting a
+  promotion job on an idle bucket.
 * `BlockPoolState.CoreValid.maybeStartBktJob_spec`: starting a promotion or demotion job on an idle
   bucket preserves `CoreValid`, `nSide`, `bktCount`, and every live `toPhys` coordinate (`0` swaps).
 * `BlockPoolState.CoreValid.topSwapStepOne_spec`: advancing or committing an active top-boundary
@@ -37,7 +39,7 @@ no Word-RAM running-time, metadata-space, or dictionary theorem is proved here).
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
-  Sections 4–5][BenderFarachColtonKuszmaulKuszmaul2024]
+  Sections 4–6][BenderFarachColtonKuszmaulKuszmaul2024]
 -/
 
 public section
@@ -57,22 +59,6 @@ private theorem circOffset_add_shift {M hd shift rk k k' : ℕ}
   have hrew : ((hd + shift) % M + k') % M = rk := by
     rw [Nat.mod_add_mod, hmod, ← heq, add_circOffset_mod hrk]
   exact hrew ▸ circOffset_add_mod hk'
-
-private theorem div_mod_of_between {loc v K : ℕ}
-    (h1 : v * K ≤ loc) (h2 : loc < (v + 1) * K) :
-    loc / K = v ∧ loc % K = loc - v * K := by
-  have hdv : loc / K = v := Nat.div_eq_of_lt_le h1 h2
-  have := Nat.div_add_mod loc K
-  rw [hdv, Nat.mul_comm] at this
-  exact ⟨hdv, by omega⟩
-
-private theorem swap_lt_iff {S D B P : ℕ} (hS : S < B) (hD : D < B) :
-    Equiv.swap S D P < B ↔ P < B := by
-  rw [Equiv.swap_apply_def]; split_ifs <;> omega
-
-private theorem swap_le_iff {S D B P : ℕ} (hS : S ≤ B) (hD : D ≤ B) :
-    Equiv.swap S D P ≤ B ↔ P ≤ B := by
-  rw [Equiv.swap_apply_def]; split_ifs <;> omega
 
 private theorem CoreValid.blkTag_lt_top_of_retag {bp : BlockPoolState} (hv : bp.CoreValid)
     (bp' : BlockPoolState) {P₀ : ℕ} (hP₀_lt : P₀ < bp.bFull)
@@ -253,6 +239,37 @@ private theorem CoreValid.tailRing_inj_live {bp : BlockPoolState} (hv : bp.CoreV
     (Nat.add_lt_add_left (hlt₂.trans (hv.bkt_bounds b₁ hb₁).2.1) _) hrk_eq
   exact ⟨rfl, Nat.add_left_cancel h1⟩
 
+private theorem CoreValid.promote_cur_slot_facts {bp₁ : BlockPoolState} (hv₁ : bp₁.CoreValid)
+    {b cur : ℕ} (hb : b < bp₁.M) (hc0 : bp₁.actCode b ≠ 0) (hcur_K : cur < bp₁.K)
+    (htr_cur : bp₁.tailRing b ((bp₁.head b + cur) % (6 * bp₁.K)) =
+      bp₁.blkMeta2 (bp₁.actBlk b) * bp₁.K + cur) :
+    let P_act := bp₁.actBlk b
+    bp₁.physOfTail (bp₁.tailRing b ((bp₁.head b + cur) % (6 * bp₁.K))) =
+      bp₁.effBlk P_act cur * bp₁.K + cur ∧
+    (∀ P ≤ bp₁.bFull, ∀ off < bp₁.K, (bp₁.blkTag P = 0 ∨ bp₁.blkTag P = 2) →
+      let t := bp₁.blkMeta2 P * bp₁.K + off
+      bp₁.tailOwnerBkt t = b → bp₁.tailOwnerRing t < 6 * bp₁.K →
+      bp₁.tailRing b (bp₁.tailOwnerRing t) = t →
+      circOffset (6 * bp₁.K) (bp₁.head b) (bp₁.tailOwnerRing t) = cur →
+      P = P_act ∧ off = cur) := by
+  obtain ⟨hP_lt, hP_tag, _⟩ := hv₁.act_fwd b hb hc0
+  obtain ⟨_, htb_P⟩ := hv₁.tbAlloc.tb_fwd (bp₁.actBlk b) hP_lt.le (Or.inr hP_tag)
+  refine ⟨by rw [htr_cur]; unfold physOfTail
+             rw [Nat.mul_add_div_of_lt _ hcur_K, Nat.mul_add_mod_of_lt hcur_K, htb_P],
+    fun P hP off hoff h02 _ hrko htr hce => ?_⟩
+  have hrk_eq : bp₁.tailOwnerRing (bp₁.blkMeta2 P * bp₁.K + off) =
+      (bp₁.head b + cur) % (6 * bp₁.K) := by rw [← hce, add_circOffset_mod hrko]
+  rw [hrk_eq, htr_cur] at htr
+  have hoff_eq : off = cur := by
+    have h1 := congrArg (· % bp₁.K) htr
+    rw [Nat.mul_add_mod_of_lt hcur_K, Nat.mul_add_mod_of_lt hoff] at h1
+    exact h1.symm
+  have hP_eq : P = bp₁.actBlk b := by
+    have h1 := congrArg (· / bp₁.K) htr
+    rw [Nat.mul_add_div_of_lt _ hcur_K, Nat.mul_add_div_of_lt _ hoff] at h1
+    rw [← (hv₁.tbAlloc.tb_fwd P hP h02).2, ← h1, htb_P]
+  exact ⟨hP_eq, hoff_eq⟩
+
 private theorem promoteMid_actCur {bp₁ : BlockPoolState} {b : ℕ}
     (hc0 : bp₁.actCode b ≠ 0) (hcK : bp₁.actCode b < bp₁.K) :
     bp₁.actCur b = bp₁.actCode b - 1 ∧
@@ -269,11 +286,9 @@ private theorem CoreValid.promote_mid_coreValid {bp₁ : BlockPoolState} (hv₁ 
     (htr_cur : bp₁.tailRing b ((bp₁.head b + (bp₁.actCode b - 1)) % (6 * bp₁.K)) =
       bp₁.blkMeta2 (bp₁.actBlk b) * bp₁.K + (bp₁.actCode b - 1)) :
     (promoteMidState bp₁ b).CoreValid := by
-  set cur := bp₁.actCode b - 1
-  set P_act := bp₁.actBlk b
-  set bp' := promoteMidState bp₁ b
-  obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hv₁.act_fwd b hb hc0
-  obtain ⟨_, htb_P⟩ := hv₁.tb_fwd P_act hP_lt.le (Or.inr hP_tag)
+  set cur := bp₁.actCode b - 1; set P_act := bp₁.actBlk b; set bp' := promoteMidState bp₁ b
+  obtain ⟨_, hP_tag, hP_m1⟩ := hv₁.act_fwd b hb hc0
+  obtain ⟨_, hslot_eq⟩ := hv₁.promote_cur_slot_facts hb hc0 (by omega) htr_cur
   obtain ⟨hcur_eq, hac_b, hac_ne⟩ := promoteMid_actCur hc0 hcK
   obtain ⟨h1, h2, h3, _, _⟩ := hv₁.bkt_bounds b hb
   obtain ⟨hact_f, hact_b⟩ := hv₁.retag_act_same bp' hc0
@@ -288,14 +303,11 @@ private theorem CoreValid.promote_mid_coreValid {bp₁ : BlockPoolState} (hv₁ 
         by rw [hac_b]; change cur + 1 ≤ bp₁.r b; omega⟩
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
       (fun b' hne => Function.update_of_ne hne ..)
-    act_fwd := hact_f
-    act_bwd := hact_b
-    tail_fwd := fun b' hb' k hk_ge hk_lt => ?_
-    tail_bwd := fun P hP off hoff hlt hor => ?_ }
-  · have hk_ge₁ : bp₁.actCur b' ≤ k := by
-      by_cases he : b' = b
-      · obtain rfl := he; rw [hac_b] at hk_ge; rw [hcur_eq]; omega
-      · rwa [hac_ne b' he] at hk_ge
+    act_fwd := hact_f, act_bwd := hact_b, tbAlloc := { hv₁.tbAlloc with }
+    tail_fwd := fun b' hb' k hk_ge hk_lt => ?_, tail_bwd := fun P hP off hoff hlt hor => ?_ }
+  · have hk_ge₁ : bp₁.actCur b' ≤ k :=
+      if he : b' = b then by subst he; rw [hac_b] at hk_ge; rw [hcur_eq]; omega
+      else by rwa [hac_ne b' he] at hk_ge
     have htf := hv₁.tail_fwd b' hb' k hk_ge₁ hk_lt; dsimp only at htf
     refine ⟨htf.1, htf.2.1, htf.2.2.1, ?_, htf.2.2.2.2.1, htf.2.2.2.2.2⟩
     rcases htf.2.2.2.1 with h0 | ⟨hPl, ht2, hge_o⟩
@@ -310,7 +322,7 @@ private theorem CoreValid.promote_mid_coreValid {bp₁ : BlockPoolState} (hv₁ 
         have hne_cur : tIdx % bp₁.K ≠ cur := fun hce => by
           have ht_eq : tIdx = bp₁.tailRing b ((bp₁.head b + cur) % (6 * bp₁.K)) := by
             rw [htr_cur, ← hce, ← hP_eq, htf.2.2.1, Nat.mul_comm, Nat.div_add_mod]
-          obtain ⟨rfl, hk_eq⟩ := hv₁.tailRing_inj_live hb' hk_ge₁ hk_lt hb hcur_eq.le hcur_r ht_eq
+          obtain ⟨rfl, _⟩ := hv₁.tailRing_inj_live hb' hk_ge₁ hk_lt hb hcur_eq.le hcur_r ht_eq
           rw [hac_b] at hk_ge; omega
         omega
       · rwa [hac_ne _ hbm]
@@ -318,9 +330,8 @@ private theorem CoreValid.promote_mid_coreValid {bp₁ : BlockPoolState} (hv₁ 
     have hor₁ : bp₁.blkTag P = 0 ∨ (bp₁.blkTag P = 2 ∧ bp₁.actCur (bp₁.blkMeta1 P) ≤ off) :=
       hor.imp id fun ⟨h2, hge⟩ => ⟨h2, by
         change bp'.actCur (bp₁.blkMeta1 P) ≤ off at hge
-        by_cases hbm : bp₁.blkMeta1 P = b
-        · rw [hbm, hac_b] at hge; rw [hbm, hcur_eq]; omega
-        · rwa [hac_ne _ hbm] at hge⟩
+        exact if hbm : bp₁.blkMeta1 P = b then by rw [hbm, hac_b] at hge; rw [hbm, hcur_eq]; omega
+          else by rwa [hac_ne _ hbm] at hge⟩
     obtain ⟨hbo, hrko, hge, hlt', htr⟩ := hv₁.tail_bwd P hP off hoff hlt hor₁
     refine ⟨hbo, hrko, ?_, hlt', htr⟩
     set t := bp₁.blkMeta2 P * bp₁.K + off
@@ -329,18 +340,8 @@ private theorem CoreValid.promote_mid_coreValid {bp₁ : BlockPoolState} (hv₁ 
     by_cases hbe : bp₁.tailOwnerBkt t = b
     · rw [hbe, hac_b]; rw [hbe, hcur_eq] at hge
       have hne : circOffset (6 * bp₁.K) (bp₁.head b) (bp₁.tailOwnerRing t) ≠ cur := fun hce => by
-        have hrk_eq : bp₁.tailOwnerRing t = (bp₁.head b + cur) % (6 * bp₁.K) := by
-          rw [← hce, add_circOffset_mod hrko]
-        rw [hbe, hrk_eq, htr_cur] at htr
-        have hoff_eq : off = cur := by
-          have h1 := congrArg (· % bp₁.K) htr; dsimp only [t] at h1
-          rw [Nat.mul_add_mod_of_lt (by omega : cur < bp₁.K), Nat.mul_add_mod_of_lt hoff] at h1
-          exact h1.symm
-        have hP_eq : P = P_act := by
-          have h1 := congrArg (· / bp₁.K) htr; dsimp only [t] at h1
-          rw [Nat.mul_add_div_of_lt _ (by omega : cur < bp₁.K),
-            Nat.mul_add_div_of_lt _ hoff] at h1
-          rw [← (hv₁.tb_fwd P hP (hor₁.imp id And.left)).2, ← h1, htb_P]
+        obtain ⟨hP_eq, hoff_eq⟩ :=
+          hslot_eq P hP off hoff (hor₁.imp id And.left) hbe hrko (hbe ▸ htr) hce
         rcases hor with ht0 | ⟨_, hge_o⟩
         · change bp₁.blkTag P = 0 at ht0; rw [hP_eq, hP_tag] at ht0; exact absurd ht0 (by decide)
         · change bp'.actCur (bp₁.blkMeta1 P) ≤ off at hge_o
@@ -352,15 +353,12 @@ private theorem CoreValid.promoteCommit_setup {bp₁ : BlockPoolState} (hv₁ : 
     {b : ℕ} (hb : b < bp₁.M) (hcK : bp₁.actCode b = bp₁.K) :
     bp₁.actCur b = bp₁.K - 1 ∧
     bp₁.actBlk b < bp₁.bFull ∧ bp₁.blkTag (bp₁.actBlk b) = 2 ∧
-    bp₁.tbPhysBlk (bp₁.blkMeta2 (bp₁.actBlk b)) = bp₁.actBlk b ∧
     (promoteCommitState bp₁ b).actCur b = 0 ∧
     (∀ b' ≠ b, (promoteCommitState bp₁ b).actCur b' = bp₁.actCur b') := by
   have hK := hv₁.K_pos
-  have hc0 : bp₁.actCode b ≠ 0 := by omega
-  obtain ⟨hP_lt, hP_tag, _⟩ := hv₁.act_fwd b hb hc0
-  obtain ⟨_, htb_P⟩ := hv₁.tb_fwd (bp₁.actBlk b) hP_lt.le (Or.inr hP_tag)
+  obtain ⟨hP_lt, hP_tag, _⟩ := hv₁.act_fwd b hb (by omega)
   exact ⟨by rw [actCur_of_val hcK, ite_eq_right (by omega), ite_eq_left le_rfl],
-    hP_lt, hP_tag, htb_P,
+    hP_lt, hP_tag,
     by rw [actCur_of_val (Function.update_self ..), ite_eq_left rfl],
     fun b' hne => actCur_of_eq rfl (Function.update_of_ne hne ..)⟩
 
@@ -370,24 +368,24 @@ private theorem CoreValid.promote_commit_tailInv {bp₁ : BlockPoolState} (hv₁
       bp₁.blkMeta2 (bp₁.actBlk b) * bp₁.K + (bp₁.K - 1)) :
     TailInv (promoteCommitState bp₁ b) := by
   have hK := hv₁.K_pos
-  set P_act := bp₁.actBlk b
-  set bp' := promoteCommitState bp₁ b
+  set P_act := bp₁.actBlk b; set bp' := promoteCommitState bp₁ b
   obtain ⟨_, hP_tag, hP_m1⟩ := hv₁.act_fwd b hb (by omega)
-  obtain ⟨hcur_eq, _, _, htb_P, hac_b, hac_ne⟩ := hv₁.promoteCommit_setup hb hcK
+  obtain ⟨hcur_eq, _, _, hac_b, hac_ne⟩ := hv₁.promoteCommit_setup hb hcK
+  obtain ⟨_, hslot_eq⟩ := hv₁.promote_cur_slot_facts hb (by omega) (by omega) htr_cur
   refine ⟨fun b' hb' k hge hlt => ?_, fun P hP off hoff hdom hor => ?_⟩
   · have hcall : ∃ k₀, bp₁.actCur b' ≤ k₀ ∧ k₀ < bp₁.r b' ∧
         (bp'.head b' + k) % (6 * bp₁.K) = (bp₁.head b' + k₀) % (6 * bp₁.K) ∧
         ¬(b' = b ∧ k₀ = bp₁.K - 1) := by
       by_cases he : b' = b
       · obtain rfl := he
-        have hr' : bp'.r b' = bp₁.r b' - bp₁.K := Function.update_self ..
-        have hhd' : bp'.head b' = (bp₁.head b' + bp₁.K) % (6 * bp₁.K) := Function.update_self ..
-        rw [hr'] at hlt; rw [hhd', Nat.mod_add_mod, Nat.add_assoc]
+        rw [show bp'.r b' = bp₁.r b' - bp₁.K from Function.update_self ..] at hlt
+        rw [show bp'.head b' = (bp₁.head b' + bp₁.K) % (6 * bp₁.K) from Function.update_self ..,
+          Nat.mod_add_mod, Nat.add_assoc]
         exact ⟨bp₁.K + k, by rw [hcur_eq]; omega, by omega, rfl, by omega⟩
-      · have hr' : bp'.r b' = bp₁.r b' := Function.update_of_ne he ..
-        have hhd' : bp'.head b' = bp₁.head b' := Function.update_of_ne he ..
-        rw [hr'] at hlt; rw [hac_ne b' he] at hge; rw [hhd']
-        exact ⟨k, hge, hlt, rfl, fun h => he h.1⟩
+      · rw [show bp'.r b' = bp₁.r b' from Function.update_of_ne he ..] at hlt
+        rw [hac_ne b' he] at hge
+        exact ⟨k, hge, hlt, by rw [show bp'.head b' = bp₁.head b' from Function.update_of_ne he ..],
+          fun h => he h.1⟩
     obtain ⟨k₀, hge₀, hlt₀, hrk_eq, hnot_cur⟩ := hcall
     have htf := hv₁.tail_fwd b' hb' k₀ hge₀ hlt₀; dsimp only at htf
     set t := bp₁.tailRing b' ((bp₁.head b' + k₀) % (6 * bp₁.K))
@@ -420,14 +418,11 @@ private theorem CoreValid.promote_commit_tailInv {bp₁ : BlockPoolState} (hv₁
     have hor₁ : bp₁.blkTag P = 0 ∨ (bp₁.blkTag P = 2 ∧ bp₁.actCur (bp₁.blkMeta1 P) ≤ off) :=
       hor.imp (fun h0 => htagP.symm.trans h0) fun ⟨h2, hge⟩ => by
         rw [htagP] at h2
-        have hPl : P < bp₁.bFull := by
-          by_contra hg
-          have hPe : P = bp₁.bFull := by change P ≤ bp₁.bFull at hP; omega
-          rw [hPe, hv₁.blkTag_top] at h2; exact absurd h2 (by decide)
+        have hPl : P < bp₁.bFull :=
+          lt_of_le_of_ne hP fun he => by rw [he, hv₁.blkTag_top] at h2; exact absurd h2 (by decide)
         have hbm : bp₁.blkMeta1 P ≠ b :=
           fun h => hneP ((hv₁.act_bwd P hPl h2).2.2.symm.trans (by rw [h]))
-        change bp'.actCur (bp₁.blkMeta1 P) ≤ off at hge
-        rw [hac_ne _ hbm] at hge; exact ⟨h2, hge⟩
+        change bp'.actCur (bp₁.blkMeta1 P) ≤ off at hge; rw [hac_ne _ hbm] at hge; exact ⟨h2, hge⟩
     obtain ⟨hbo, hrko, hge, hlt', htr⟩ := hv₁.tail_bwd P hP off hoff hdom hor₁
     dsimp only
     rw [show bp'.M = bp₁.M from rfl, show bp'.K = bp₁.K from rfl,
@@ -440,14 +435,8 @@ private theorem CoreValid.promote_commit_tailInv {bp₁ : BlockPoolState} (hv₁
     · set k₀ := circOffset (6 * bp₁.K) (bp₁.head b) (bp₁.tailOwnerRing t)
       have hgeK : bp₁.K ≤ k₀ := by
         rw [hbe, hcur_eq] at hge
-        have hne_c : k₀ ≠ bp₁.K - 1 := fun hce => by
-          have hrk_e : bp₁.tailOwnerRing t = (bp₁.head b + (bp₁.K - 1)) % (6 * bp₁.K) := by
-            rw [← hce, add_circOffset_mod hrko]
-          rw [hbe, hrk_e, htr_cur] at htr
-          have h1 := congrArg (· / bp₁.K) htr; dsimp only [t] at h1
-          rw [Nat.mul_add_div_of_lt _ (by omega : bp₁.K - 1 < bp₁.K),
-            Nat.mul_add_div_of_lt _ hoff] at h1
-          exact hneP ((hv₁.tb_fwd P hP (hor₁.imp id And.left)).2.symm.trans (by rw [← h1, htb_P]))
+        have hne_c : k₀ ≠ bp₁.K - 1 := fun hce =>
+          hneP (hslot_eq P hP off hoff (hor₁.imp id And.left) hbe hrko (hbe ▸ htr) hce).1
         omega
       have hco := circOffset_add_shift (hd := bp₁.head b) (shift := bp₁.K) hrko
         (by have := (hv₁.bkt_bounds b hb).2.1; rw [hbe] at hlt'; omega : k₀ - bp₁.K < 6 * bp₁.K)
@@ -466,22 +455,16 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
     (htr_cur : bp₁.tailRing b ((bp₁.head b + (bp₁.K - 1)) % (6 * bp₁.K)) =
       bp₁.blkMeta2 (bp₁.actBlk b) * bp₁.K + (bp₁.K - 1)) :
     (promoteCommitState bp₁ b).CoreValid := by
-  have hK := hv₁.K_pos
-  have hc0 : bp₁.actCode b ≠ 0 := by omega
+  have hK := hv₁.K_pos; have hc0 : bp₁.actCode b ≠ 0 := by omega
   set P_act := bp₁.actBlk b; set vp := bp₁.q b; set bp' := promoteCommitState bp₁ b
   obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hv₁.act_fwd b hb hc0
   have hac_b : bp'.actCur b = 0 := by rw [actCur_of_val (Function.update_self ..), ite_eq_left rfl]
   have htag_P : bp'.blkTag P_act = 1 := Function.update_self ..
-  have htag_ne : ∀ P ≠ P_act, bp'.blkTag P = bp₁.blkTag P :=
-    fun P hne => Function.update_of_ne hne ..
+  have htag_ne : ∀ P ≠ P_act, bp'.blkTag P = bp₁.blkTag P := fun _ h => Function.update_of_ne h ..
   have hdom_tb : ∀ P, (P ≤ bp'.bFull ∧ (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2)) ↔
-      (P ≤ bp₁.bFull ∧ (bp₁.blkTag P = 0 ∨ bp₁.blkTag P = 2) ∧ P ≠ P_act) := fun P => by
-    by_cases hPe : P = P_act
-    · subst hPe; simp [htag_P]
-    · simp [htag_ne P hPe, hPe, show bp'.bFull = bp₁.bFull from rfl]
-  obtain ⟨htb_f, hft_v, hft_i, hthw_s, hthw_m⟩ :=
-    hv₁.freeTb_inv (bp' := bp') hP_lt.le (Or.inr hP_tag) rfl rfl rfl rfl rfl
-      (fun P hP ht => Function.update_of_ne ((hdom_tb P).mp ⟨hP, ht⟩).2.2 ..) hdom_tb
+      (P ≤ bp₁.bFull ∧ (bp₁.blkTag P = 0 ∨ bp₁.blkTag P = 2) ∧ P ≠ P_act) := fun P =>
+    if hPe : P = P_act then by subst hPe; simp [htag_P]
+    else by simp [htag_ne P hPe, hPe, show bp'.bFull = bp₁.bFull from rfl]
   obtain ⟨hu_f, hu_b⟩ := hv₁.retag_preserves_unres bp' (P₀ := P_act) (by rw [hP_tag]; decide)
     (by rw [htag_P]; decide) rfl rfl rfl htag_ne (fun _ _ => rfl)
   obtain ⟨ha_f, ha_b⟩ := hv₁.retag_act_remove bp' hb hc0 rfl rfl rfl rfl (Function.update_self ..)
@@ -493,20 +476,19 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
   refine
     { M_pos := hv₁.M_pos, K_ge := hv₁.K_ge, blkTag_lt := hbt_lt, blkTag_top := hbt_top
       bkt_bounds := hv₁.bkt_bounds_of_single_bkt bp' rfl rfl rfl
-        ⟨by change Function.update bp₁.q b (bp₁.q b + 1) b ≤ bp₁.maxSlabs
-            rw [Function.update_self]; omega,
-          by change Function.update bp₁.r b (bp₁.r b - bp₁.K) b < 6 * bp₁.K
-             rw [Function.update_self]; omega,
-          by change Function.update bp₁.head b _ b < 6 * bp₁.K
-             rw [Function.update_self]; exact Nat.mod_lt _ (by omega),
-          by change Function.update bp₁.actCode b 0 b ≤ 2 * bp₁.K
-             rw [Function.update_self]; exact Nat.zero_le _,
+        ⟨by rw [show bp'.q b = vp + 1 from Function.update_self ..,
+                show bp'.maxSlabs = bp₁.maxSlabs from rfl]; omega,
+          by rw [show bp'.r b = bp₁.r b - bp₁.K from Function.update_self ..,
+                 show bp'.K = bp₁.K from rfl]; omega,
+          by rw [show bp'.head b = _ from Function.update_self ..,
+                 show bp'.K = bp₁.K from rfl]; exact Nat.mod_lt _ (by omega),
+          by rw [show bp'.actCode b = 0 from Function.update_self ..]; exact Nat.zero_le _,
           by rw [hac_b]; exact Nat.zero_le _⟩
-        (fun b' hne => Function.update_of_ne hne ..) (fun b' hne => Function.update_of_ne hne ..)
-        (fun b' hne => Function.update_of_ne hne ..) (fun b' hne => Function.update_of_ne hne ..)
+        (fun _ h => Function.update_of_ne h ..) (fun _ h => Function.update_of_ne h ..)
+        (fun _ h => Function.update_of_ne h ..) (fun _ h => Function.update_of_ne h ..)
       unres_fwd := hu_f, unres_bwd := hu_b, act_fwd := ha_f, act_bwd := ha_b
-      tb_fwd := htb_f, freeTb_valid := hft_v, freeTb_inj := hft_i
-      tbHighWater_supply := hthw_s, tbHighWater_le_max := hthw_m
+      tbAlloc := hv₁.freeTb_inv (bp' := bp') hP_lt.le (Or.inr hP_tag) rfl rfl rfl rfl rfl
+        (fun P hP ht => Function.update_of_ne ((hdom_tb P).mp ⟨hP, ht⟩).2.2 ..) hdom_tb
       topSwap_act_le := hv₁.topSwap_act_le
       topSwap_valid := hv₁.retag_preserves_topSwap bp' (P₀ := P_act) (by rw [hP_tag]; decide)
         rfl rfl rfl rfl rfl rfl htag_ne
@@ -518,10 +500,9 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
       rw [Function.update_self, Function.update_self, Function.update_self, Function.update_self]
       exact ⟨hP_lt, rfl, hP_m1, rfl⟩
     · rw [Function.update_update_apply_of_ne hpair]
-      have hv_lt₁ : v < bp₁.q b' := by
-        by_cases he : b' = b
-        · obtain rfl := he; rw [Function.update_self] at hv_lt; omega
-        · rwa [Function.update_of_ne he] at hv_lt
+      have hv_lt₁ : v < bp₁.q b' :=
+        if he : b' = b then by subst he; rw [Function.update_self] at hv_lt; omega
+        else by rwa [Function.update_of_ne he] at hv_lt
       obtain ⟨a1, a2, a3, a4⟩ := hv₁.slab_fwd b' hb' v hv_lt₁
       have hne : bp₁.slabOf b' v ≠ P_act :=
         fun h => by rw [h, hP_tag] at a2; exact absurd a2 (by decide)
@@ -536,9 +517,8 @@ private theorem CoreValid.promote_commit_coreValid {bp₁ : BlockPoolState} (hv�
       obtain ⟨a1, a2, a3⟩ := hv₁.slab_bwd P hP ht1
       rw [Function.update_update_apply_of_ne (fun ⟨hm1, _⟩ => by rw [hm1] at a2; omega)]
       refine ⟨a1, ?_, a3⟩
-      by_cases he : bp₁.blkMeta1 P = b
-      · rw [he, Function.update_self]; rw [he] at a2; omega
-      · rw [Function.update_of_ne he]; exact a2
+      exact if he : bp₁.blkMeta1 P = b then by rw [he, Function.update_self]; rw [he] at a2; omega
+        else by rw [Function.update_of_ne he]; exact a2
 
 private theorem CoreValid.promote_commit_toPhys {bp₁ : BlockPoolState} (hv₁ : bp₁.CoreValid)
     {b : ℕ} (hb : b < bp₁.M) (hcK : bp₁.actCode b = bp₁.K) (hcur_r : bp₁.K - 1 < bp₁.r b)
@@ -548,42 +528,39 @@ private theorem CoreValid.promote_commit_toPhys {bp₁ : BlockPoolState} (hv₁ 
     (∀ b' < bp₁.M, ∀ loc' < bp₁.bktCount b',
       (promoteCommitState bp₁ b).toPhys b' loc' = bp₁.toPhys b' loc') := by
   have hK := hv₁.K_pos
-  set P_act := bp₁.actBlk b
-  set vp := bp₁.q b
-  set bp' := promoteCommitState bp₁ b
-  obtain ⟨hcur_eq, _, _, htb_P, hac_b, hac_ne⟩ := hv₁.promoteCommit_setup hb hcK
+  set P_act := bp₁.actBlk b; set vp := bp₁.q b; set bp' := promoteCommitState bp₁ b
+  obtain ⟨hcur_eq, _, _, hac_b, hac_ne⟩ := hv₁.promoteCommit_setup hb hcK
+  obtain ⟨hphys_cur, _⟩ := hv₁.promote_cur_slot_facts hb (by omega) (by omega) htr_cur
   have heff' : ∀ P o, bp'.effBlk P o = bp₁.effBlk P o := fun _ _ => rfl
   have hpot' : ∀ t, bp'.physOfTail t = bp₁.physOfTail t := fun _ => rfl
   refine ⟨fun b' => ?_, fun b' _ loc' _ => ?_⟩
   · unfold bktCount; dsimp only [bp', promoteCommitState, freeTb]
     by_cases he : b' = b
-    · obtain rfl := he
-      rw [Function.update_self, Function.update_self, Nat.add_one_mul]; omega
+    · obtain rfl := he; rw [Function.update_self, Function.update_self, Nat.add_one_mul]; omega
     · rw [Function.update_of_ne he, Function.update_of_ne he]
-  · unfold toPhys; dsimp only
-    rw [heff', hpot']
+  · unfold toPhys; dsimp only; rw [heff', hpot']
     by_cases he : b' = b
     · obtain rfl := he; rw [hac_b, hcur_eq]
       rw [show bp'.q b' = vp + 1 from Function.update_self ..,
         show bp'.head b' = (bp₁.head b' + bp₁.K) % (6 * bp₁.K) from Function.update_self ..,
         show bp'.K = bp₁.K from rfl, show bp'.tailRing = bp₁.tailRing from rfl]
-      have hsl_eq : ∀ v, bp'.slabOf b' v = if v = vp then P_act else bp₁.slabOf b' v := fun v => by
-        dsimp only [bp', promoteCommitState, freeTb]
-        rw [Function.update_self, Function.update_apply]
+      have hsl_eq : ∀ v, bp'.slabOf b' v = if v = vp then P_act else bp₁.slabOf b' v :=
+        fun v => by
+          dsimp only [bp', promoteCommitState, freeTb]
+          rw [Function.update_self, Function.update_apply]
       by_cases h1 : loc' < vp * bp₁.K
       · have h2 : loc' < (vp + 1) * bp₁.K := by rw [Nat.add_one_mul]; omega
-        have hdv : loc' / bp₁.K < vp := (Nat.div_lt_iff_lt_mul hK).mpr h1
-        rw [ite_eq_left h2, ite_eq_left h1, hsl_eq, ite_eq_right (ne_of_lt hdv)]
+        rw [ite_eq_left h2, ite_eq_left h1, hsl_eq,
+          ite_eq_right (ne_of_lt ((Nat.div_lt_iff_lt_mul hK).mpr h1))]
       · by_cases h2 : loc' < (vp + 1) * bp₁.K
-        · obtain ⟨hdv, hmd⟩ := div_mod_of_between (Nat.le_of_not_lt h1) h2
+        · have hdv : loc' / bp₁.K = vp := Nat.div_eq_of_lt_le (Nat.le_of_not_lt h1) h2
+          have hmd : loc' % bp₁.K = loc' - vp * bp₁.K := by rw [Nat.mod_eq_sub_div_mul, hdv]
           rw [ite_eq_left h2, ite_eq_right h1, hsl_eq, ite_eq_left hdv, hmd]
           set k := loc' - vp * bp₁.K
           by_cases hk : k < bp₁.K - 1
           · rw [ite_eq_left hk]
           · have hk_eq : k = bp₁.K - 1 := by rw [Nat.add_one_mul] at h2; dsimp only [k]; omega
-            rw [ite_eq_right hk, hk_eq, htr_cur]; unfold physOfTail
-            rw [Nat.mul_add_div_of_lt _ (by omega : bp₁.K - 1 < bp₁.K),
-              Nat.mul_add_mod_of_lt (by omega : bp₁.K - 1 < bp₁.K), htb_P]
+            rw [ite_eq_right hk, hk_eq, hphys_cur]
         · rw [ite_eq_right h2, ite_eq_right h1, ite_eq_right (Nat.not_lt_zero _),
             ite_eq_right (by dsimp only [vp] at h2; rw [Nat.add_one_mul] at h2; omega),
             Nat.mod_add_mod, Nat.add_assoc,
@@ -606,7 +583,7 @@ private theorem CoreValid.demote_step_setup {bp : BlockPoolState} (hv : bp.CoreV
   obtain ⟨_, hr_lt, _, hc_le, hcur_le_r⟩ := hv.bkt_bounds b hb
   have hc0 : bp.actCode b ≠ 0 := by omega
   obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hv.act_fwd b hb hc0
-  obtain ⟨htb_lt, htb_P⟩ := hv.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
+  obtain ⟨htb_lt, htb_P⟩ := hv.tbAlloc.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
   have hcur_eq : bp.actCur b = bp.actCode b - bp.K := by
     rw [actCur_of_val rfl, ite_eq_right hc0, ite_eq_right (not_le.mpr hc_gt)]
   exact ⟨hr_lt, hP_lt, hP_tag, hP_m1, htb_lt, htb_P, hcur_eq, by omega,
@@ -640,14 +617,14 @@ private theorem CoreValid.demote_tail_fwd {bp bp' : BlockPoolState} (hv : bp.Cor
       (fun ⟨h2, hm⟩ => Or.inr ⟨hP_lt, h2, by rw [hm, hac_b]; exact ho⟩)
   intro b' hb' k hge hlt
   rw [hM] at hb'; rw [hr] at hlt; dsimp only
-  rw [hM, hK', hBf, hrem, hhd, hm2, htb, htr, hob, hor]; dsimp only [demoteStepBase]
+  rw [hM, hK', hBf, hrem, hhd, hm2, htb, htr, hob, hor]; dsimp only [demoteStepBase, bindTailSlot]
   by_cases hnew : b' = b ∧ k = cur'
   · obtain ⟨rfl, rfl⟩ := hnew
     rw [Function.update_self, Function.update_self, Nat.mul_add_div_of_lt _ hcur'_K,
       Nat.mul_add_mod_of_lt hcur'_K, htb_P, Function.update_self, Function.update_self]
     have ht_lt : tIdx < 8 * bp.M * bp.K := by
       dsimp only [tIdx]; rw [Nat.mul_comm (bp.blkMeta2 P_act)]
-      exact Nat.mul_add_lt_mul_of_lt_of_lt (htb_lt.trans_le hv.tbHighWater_le_max) hcur'_K
+      exact Nat.mul_add_lt_mul_of_lt_of_lt (htb_lt.trans_le hv.tbAlloc.tbHighWater_le_max) hcur'_K
     exact ⟨ht_lt, hP_lt.le, rfl, hP_cond cur' le_rfl, rfl, rfl⟩
   · have hge₁ : bp.actCur b' ≤ k := by
       by_cases he : b' = b
@@ -703,7 +680,7 @@ private theorem CoreValid.demote_tail_bwd {bp bp' : BlockPoolState} (hv : bp.Cor
   set tIdx := bp.blkMeta2 P_act * bp.K + cur'
   intro P hP off hoff hdom hor'
   rw [hBf] at hP; rw [hK'] at hoff; rw [hBf, hrem] at hdom; dsimp only
-  rw [hM, hK', hr, hhd, hm2, htr, hob, hor]; dsimp only [demoteStepBase]
+  rw [hM, hK', hr, hhd, hm2, htr, hob, hor]; dsimp only [demoteStepBase, bindTailSlot]
   by_cases hnew : P = P_act ∧ off = cur'
   · obtain ⟨rfl, rfl⟩ := hnew
     rw [Function.update_self, Function.update_self, Function.update_self, Function.update_self,
@@ -720,7 +697,7 @@ private theorem CoreValid.demote_tail_bwd {bp bp' : BlockPoolState} (hv : bp.Cor
           by_cases hPe : P = P_act
           · exact hPe ▸ Or.inr hP_tag
           · rw [htag_ne P hPe] at hor'; exact hor'.imp id And.left
-        exact (hv.tb_fwd P hP ht02).2.symm.trans (by rw [h1, htb_P])
+        exact (hv.tbAlloc.tb_fwd P hP ht02).2.symm.trans (by rw [h1, htb_P])
       exact hnew ⟨hP_eq, ho_eq⟩
     have hor₁ : bp.blkTag P = 0 ∨ (bp.blkTag P = 2 ∧ bp.actCur (bp.blkMeta1 P) ≤ off) := by
       by_cases hPe : P = P_act
@@ -764,7 +741,7 @@ private theorem CoreValid.demote_toPhys {bp bp' : BlockPoolState} (hv : bp.CoreV
   obtain ⟨_, hr_lt, _, hc_le, hcur_le_r⟩ := hv.bkt_bounds b hb
   have hc0 : bp.actCode b ≠ 0 := by omega
   obtain ⟨hP_lt, hP_tag, _⟩ := hv.act_fwd b hb hc0
-  obtain ⟨_, htb_P⟩ := hv.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
+  obtain ⟨_, htb_P⟩ := hv.tbAlloc.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
   set cur := bp.actCode b - bp.K
   set cur' := cur - 1
   have hcur_eq : bp.actCur b = cur := by
@@ -777,7 +754,7 @@ private theorem CoreValid.demote_toPhys {bp bp' : BlockPoolState} (hv : bp.CoreV
     unfold physOfTail; rw [htb, hK', heff']
   intro b' _ loc' hloc'
   unfold toPhys; dsimp only; rw [hq, hK', hsl, hab, hhd, htr, heff', hpot']
-  dsimp only [demoteStepBase]
+  dsimp only [demoteStepBase, bindTailSlot]
   by_cases hslab : loc' < bp.q b' * bp.K
   · rw [ite_eq_left hslab, ite_eq_left hslab]
   · rw [ite_eq_right hslab, ite_eq_right hslab]
@@ -813,96 +790,100 @@ private theorem CoreValid.demote_step_spec {bp : BlockPoolState} (hv : bp.CoreVa
     osw = none ∧
     (∀ b' < bp.M, ∀ loc' < bp.bktCount b', bp'.toPhys b' loc' = bp.toPhys b' loc') := by
   have hc0 : bp.actCode b ≠ 0 := by omega
-  set P_act := bp.actBlk b
-  obtain ⟨a1, a2, a3, hc_le, hcur_le_r⟩ := hv.bkt_bounds b hb
-  obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hv.act_fwd b hb hc0
-  unfold actStepOne; rw [ite_eq_right hc0, ite_eq_right (not_le.mpr hc_gt)]; dsimp only
-  by_cases h1 : 1 < bp.actCode b - bp.K
-  · rw [ite_eq_left h1]; dsimp only
-    set bp' : BlockPoolState :=
-      { demoteStepBase bp b with
-        actCode := Function.update (demoteStepBase bp b).actCode b (bp.actCode b - 1) }
-    have hac_b : bp'.actCur b = bp.actCode b - bp.K - 1 := by
-      rw [actCur_of_val (Function.update_self ..), show bp'.K = bp.K from rfl,
+  set P_act := bp.actBlk b; obtain ⟨a1, a2, a3, hc_le, hcur_le_r⟩ := hv.bkt_bounds b hb
+  have hP_fwd : P_act < bp.bFull ∧ bp.blkTag P_act = 2 ∧ bp.blkMeta1 P_act = b :=
+    hv.act_fwd b hb hc0
+  obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hP_fwd
+  have hce : bp.actCur b = bp.actCode b - bp.K := by
+    rw [actCur_of_val rfl, ite_eq_right hc0, ite_eq_right (not_le.mpr hc_gt)]
+  set bp' : BlockPoolState := if 1 < bp.actCode b - bp.K then
+    { bp.demoteStepBase b with
+      actCode := Function.update (bp.demoteStepBase b).actCode b (bp.actCode b - 1) }
+    else let bp₂ := (bp.demoteStepBase b).unresPush P_act
+      { bp₂ with actCode := Function.update bp₂.actCode b 0 }
+  rw [show bp.actStepOne b = (bp', none) by
+    unfold actStepOne; rw [ite_eq_right hc0, ite_eq_right (not_le.mpr hc_gt)]
+    dsimp only [bp']; split_ifs <;> rfl]; dsimp only
+  have ⟨hM, hK, hms, hn, hBf, hrem, hq, hr, hhd, hab, hsl, hm2, htb, htr, hob, hor,
+      htsa, htss, htsd, htsc, hac_ne_code, hac_b_le⟩ :
+      bp'.M = bp.M ∧ bp'.K = bp.K ∧ bp'.maxSlabs = bp.maxSlabs ∧ bp'.nSide = bp.nSide ∧
+      bp'.bFull = bp.bFull ∧ bp'.rem = bp.rem ∧ bp'.q = bp.q ∧ bp'.r = bp.r ∧
+      bp'.head = bp.head ∧ bp'.actBlk = bp.actBlk ∧ bp'.slabOf = bp.slabOf ∧
+      bp'.blkMeta2 = bp.blkMeta2 ∧ bp'.tbPhysBlk = bp.tbPhysBlk ∧
+      bp'.tailRing = (bp.demoteStepBase b).tailRing ∧
+      bp'.tailOwnerBkt = (bp.demoteStepBase b).tailOwnerBkt ∧
+      bp'.tailOwnerRing = (bp.demoteStepBase b).tailOwnerRing ∧
+      bp'.topSwapAct = bp.topSwapAct ∧ bp'.topSwapSrc = bp.topSwapSrc ∧
+      bp'.topSwapDst = bp.topSwapDst ∧ bp'.topSwapCur = bp.topSwapCur ∧
+      (∀ b' ≠ b, bp'.actCode b' = bp.actCode b') ∧ bp'.actCode b ≤ 2 * bp.K := by
+    dsimp only [bp']; split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => Function.update_of_ne h ..,
+      by change Function.update bp.actCode b _ b ≤ 2 * bp.K; rw [Function.update_self]; omega⟩
+  have ⟨htag_ne, hm1_ne, hP_ok⟩ : (∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P) ∧
+      (∀ P ≠ P_act, bp'.blkMeta1 P = bp.blkMeta1 P) ∧
+      ((bp'.blkTag P_act = 0 ∧ bp.actCode b - bp.K - 1 = 0) ∨
+        (bp'.blkTag P_act = 2 ∧ bp'.blkMeta1 P_act = b)) := by
+    dsimp only [bp']; split_ifs with h1
+    · exact ⟨fun _ _ => rfl, fun _ _ => rfl, Or.inr ⟨hP_tag, hP_m1⟩⟩
+    · exact ⟨fun _ h => Function.update_of_ne h .., fun _ h => Function.update_of_ne h ..,
+        Or.inl ⟨Function.update_self .., by omega⟩⟩
+  have hac_ne : ∀ b' ≠ b, bp'.actCur b' = bp.actCur b' :=
+    fun b' h => actCur_of_eq hK (hac_ne_code b' h)
+  have hac_b : bp'.actCur b = bp.actCode b - bp.K - 1 := by
+    dsimp only [bp']; split_ifs with h1
+    · rw [actCur_of_val (Function.update_self ..), show (bp.demoteStepBase b).K = bp.K from rfl,
         ite_eq_right (by omega), ite_eq_right (by omega)]; omega
-    have hac_ne : ∀ b' ≠ b, bp'.actCur b' = bp.actCur b' := fun b' hne =>
-      actCur_of_eq rfl (Function.update_of_ne hne ..)
+    · rw [actCur_of_val (Function.update_self ..), ite_eq_left rfl]; omega
+  have htf := hv.demote_tail_fwd hb hc_gt hM hK hBf hrem hr hhd hm2 htb htr hob hor hac_b hac_ne
+    htag_ne hm1_ne (hP_ok.imp And.left id)
+  have htb_i := hv.demote_tail_bwd hb hc_gt hM hK hBf hrem hr hhd hm2 htr hob hor hac_b hac_ne
+    htag_ne hm1_ne hP_ok
+  have htp := hv.demote_toPhys hb hc_gt hK hq hhd hab hsl htb htr htsa htss htsd htsc hac_b hac_ne
+  have hbkt := hv.bkt_bounds_of_single_bkt bp' hM hK hms
+    ⟨by rw [hq, hms]; exact a1, by rw [hr, hK]; exact a2, by rw [hhd, hK]; exact a3,
+      by rw [hK]; exact hac_b_le, by rw [hac_b, hr]; rw [hce] at hcur_le_r; omega⟩
+    (fun _ _ => congrFun hq _) (fun _ _ => congrFun hr _) (fun _ _ => congrFun hhd _) hac_ne_code
+  refine ⟨?_, hn, fun b' => by unfold bktCount; rw [hq, hK, hr], rfl, htp⟩
+  by_cases h1 : 1 < bp.actCode b - bp.K
+  · have hdef : bp' = { bp.demoteStepBase b with
+        actCode := Function.update (bp.demoteStepBase b).actCode b (bp.actCode b - 1) } :=
+      ite_eq_left h1
     obtain ⟨ha_f, ha_b⟩ := hv.retag_act_same bp' hc0
-      (by change Function.update bp.actCode b (bp.actCode b - 1) b ≠ 0
-          rw [Function.update_self]; omega)
-      rfl rfl rfl rfl rfl (fun b' hne => Function.update_of_ne hne ..)
-    have hce : bp.actCur b = bp.actCode b - bp.K := by
-      rw [actCur_of_val rfl, ite_eq_right hc0, ite_eq_right (not_le.mpr hc_gt)]
-    refine ⟨{ hv with
-      bkt_bounds := hv.bkt_bounds_of_single_bkt bp' rfl rfl rfl
-        ⟨a1, a2, a3,
-          by change Function.update bp.actCode b (bp.actCode b - 1) b ≤ 2 * bp.K
-             rw [Function.update_self]; omega,
-          by rw [hac_b]; change bp.actCode b - bp.K - 1 ≤ bp.r b; rw [hce] at hcur_le_r; omega⟩
-        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun b' hne => Function.update_of_ne hne ..)
-      act_fwd := ha_f, act_bwd := ha_b
-      tail_fwd := hv.demote_tail_fwd hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        hac_b hac_ne (fun _ _ => rfl) (fun _ _ => rfl) (Or.inr ⟨hP_tag, hP_m1⟩)
-      tail_bwd := hv.demote_tail_bwd hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        hac_b hac_ne (fun _ _ => rfl) (fun _ _ => rfl) (Or.inr ⟨hP_tag, hP_m1⟩) },
-      rfl, fun _ => rfl, rfl,
-      hv.demote_toPhys hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hac_b hac_ne⟩
-  · rw [ite_eq_right h1]; dsimp only
-    have hsub0 : bp.actCode b - bp.K - 1 = 0 := by omega
-    change P_act < bp.bFull at hP_lt
-    change bp.blkTag P_act = 2 at hP_tag
-    set bp₁ := demoteStepBase bp b
-    set bp' : BlockPoolState :=
-      { bp₁.unresPush P_act with actCode := Function.update (bp₁.unresPush P_act).actCode b 0 }
-    have hac_b : bp'.actCur b = bp.actCode b - bp.K - 1 := by
-      rw [actCur_of_val (Function.update_self ..), ite_eq_left rfl, hsub0]
-    have hac_ne : ∀ b' ≠ b, bp'.actCur b' = bp.actCur b' := fun b' hne =>
-      actCur_of_eq rfl (Function.update_of_ne hne ..)
-    have htag_P : bp'.blkTag P_act = 0 := Function.update_self ..
-    have htag_ne : ∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P :=
-      fun P hne => Function.update_of_ne hne ..
-    have hm1_ne : ∀ P ≠ P_act, bp'.blkMeta1 P = bp.blkMeta1 P :=
-      fun P hne => Function.update_of_ne hne ..
-    have hdom_u : ∀ P, (P < bp'.bFull ∧ bp'.blkTag P = 0) ↔
-        ((P < bp.bFull ∧ bp.blkTag P = 0) ∨ P = P_act) := fun P => by
-      by_cases hPe : P = P_act
-      · subst hPe; simp [htag_P, show bp'.bFull = bp.bFull from rfl, hP_lt]
-      · simp [htag_ne P hPe, hPe, show bp'.bFull = bp.bFull from rfl]
+      (by rw [hdef]; change Function.update bp.actCode b _ b ≠ 0; rw [Function.update_self]; omega)
+      hM hBf hab (by rw [hdef]; rfl) (by rw [hdef]; rfl) hac_ne_code
+    rw [hdef] at hbkt ha_f ha_b htf htb_i ⊢
+    exact { hv with
+      bkt_bounds := hbkt, act_fwd := ha_f, act_bwd := ha_b
+      tbAlloc := hv.tb_inv_of_same_tag02 rfl rfl rfl rfl rfl rfl rfl fun _ _ => Iff.rfl
+      tail_fwd := htf, tail_bwd := htb_i }
+  · have hdef : bp' = { (bp.demoteStepBase b).unresPush P_act with
+        actCode := Function.update ((bp.demoteStepBase b).unresPush P_act).actCode b 0 } :=
+      ite_eq_right h1
+    have htag_P : bp'.blkTag P_act = 0 := by rw [hdef]; exact Function.update_self ..
     obtain ⟨hu_f, hu_b⟩ := hv.unresPush_unres (bp' := bp') (P_add := P_act)
-      (fun h => by rw [hP_tag] at h; exact absurd h.2 (by decide)) rfl rfl (fun _ _ _ => rfl) hdom_u
-    obtain ⟨hs_f, hs_b⟩ := hv.retag_preserves_slab bp' (P₀ := P_act) (by omega)
-      (by rw [htag_P]; decide) rfl rfl rfl rfl rfl htag_ne
+      (fun h => by rw [hP_tag] at h; exact absurd h.2 (by decide))
+      (by rw [hdef]; rfl) (by rw [hdef]; rfl) (fun _ _ _ => by rw [hdef]; rfl) fun P =>
+        if hPe : P = P_act then by subst hPe; simp only [htag_P, hBf, hP_lt, and_true, or_true]
+        else by simp only [htag_ne P hPe, hPe, hBf, or_false]
+    obtain ⟨hs_f, hs_b⟩ := hv.retag_preserves_slab bp' (P₀ := P_act) (by rw [hP_tag]; decide)
+      (by rw [htag_P]; decide) hM hBf hq hsl hm2 htag_ne
       (fun P _ ht1 => hm1_ne P (fun h => by rw [h, hP_tag] at ht1; omega))
-    obtain ⟨ha_f, ha_b⟩ := hv.retag_act_remove bp' hb hc0 rfl rfl rfl rfl (Function.update_self ..)
-      (fun b' hne => Function.update_of_ne hne ..) (by rw [htag_P]; decide) htag_ne hm1_ne
-    obtain ⟨htb_f, hft_v, hft_i, hthw_s, hthw_m⟩ := hv.tb_inv_of_same_tag02 (bp' := bp')
-      rfl rfl rfl rfl rfl rfl rfl fun P _ => by
-        by_cases hPe : P = P_act
-        · subst hPe; simp [htag_P, hP_tag]
-        · simp [htag_ne P hPe]
+    obtain ⟨ha_f, ha_b⟩ := hv.retag_act_remove bp' hb hc0 rfl hM hBf hab
+      (by rw [hdef]; exact Function.update_self ..) hac_ne_code (by rw [htag_P]; decide)
+      htag_ne hm1_ne
     obtain ⟨hbt_lt, hbt_top⟩ :=
-      hv.blkTag_lt_top_of_retag bp' hP_lt rfl (by rw [htag_P]; decide) htag_ne
-    refine ⟨
-      { M_pos := hv.M_pos, K_ge := hv.K_ge, blkTag_lt := hbt_lt, blkTag_top := hbt_top
-        bkt_bounds := hv.bkt_bounds_of_single_bkt bp' rfl rfl rfl
-          ⟨a1, a2, a3, by change Function.update bp.actCode b 0 b ≤ 2 * bp.K
-                          rw [Function.update_self]; exact Nat.zero_le _,
-            by rw [hac_b, hsub0]; exact Nat.zero_le _⟩
-          (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-          (fun b' hne => Function.update_of_ne hne ..)
-        unres_fwd := hu_f, unres_bwd := hu_b, slab_fwd := hs_f, slab_bwd := hs_b
-        act_fwd := ha_f, act_bwd := ha_b, tb_fwd := htb_f, freeTb_valid := hft_v
-        freeTb_inj := hft_i, tbHighWater_supply := hthw_s, tbHighWater_le_max := hthw_m
-        topSwap_act_le := hv.topSwap_act_le
-        topSwap_valid := hv.retag_preserves_topSwap bp' (P₀ := P_act) (by omega)
-          rfl rfl rfl rfl rfl rfl htag_ne
-        tail_fwd := hv.demote_tail_fwd hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          hac_b hac_ne htag_ne hm1_ne (Or.inl htag_P)
-        tail_bwd := hv.demote_tail_bwd hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          hac_b hac_ne htag_ne hm1_ne (Or.inl ⟨htag_P, hsub0⟩) },
-      rfl, fun _ => rfl, rfl,
-      hv.demote_toPhys hb hc_gt rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hac_b hac_ne⟩
+      hv.blkTag_lt_top_of_retag bp' hP_lt hBf (by rw [htag_P]; decide) htag_ne
+    exact
+      { M_pos := hM.symm ▸ hv.M_pos, K_ge := hK.symm ▸ hv.K_ge, bkt_bounds := hbkt
+        blkTag_lt := hbt_lt, blkTag_top := hbt_top, unres_fwd := hu_f, unres_bwd := hu_b
+        slab_fwd := hs_f, slab_bwd := hs_b, act_fwd := ha_f, act_bwd := ha_b
+        tbAlloc := hv.tb_inv_of_same_tag02 (bp' := bp') hM hBf (by rw [hdef]; rfl)
+          (by rw [hdef]; rfl) (by rw [hdef]; rfl) htb hm2 fun P _ =>
+            if hPe : P = P_act then by subst hPe; simp only [htag_P, hP_tag, true_or, or_true]
+            else by simp only [htag_ne P hPe]
+        topSwap_act_le := htsa.symm ▸ hv.topSwap_act_le
+        topSwap_valid := hv.retag_preserves_topSwap bp' (P₀ := P_act) (by rw [hP_tag]; decide)
+          hK hBf htsa htss htsd htsc htag_ne, tail_fwd := htf, tail_bwd := htb_i }
 
 private theorem CoreValid.promote_step_spec {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b ≠ 0) (hcK : bp.actCode b ≤ bp.K)
@@ -949,8 +930,9 @@ private theorem CoreValid.promote_step_spec {bp : BlockPoolState} (hv : bp.CoreV
       have hcv' := hv₁.promote_mid_coreValid (hM₁.symm ▸ hb) hc0₁ hcK₁
         (by rw [hac₁, hr₁]; exact hcur_r) htr_cur
       obtain ⟨hcur₁, hac_b, hac_ne⟩ := promoteMid_actCur hc0₁ hcK₁
-      obtain ⟨hP₁_lt, hP₁_tag, _⟩ := hv₁.act_fwd b (hM₁.symm ▸ hb) hc0₁
-      obtain ⟨_, htb_P₁⟩ := hv₁.tb_fwd (bp₁.actBlk b) hP₁_lt.le (Or.inr hP₁_tag)
+      obtain ⟨hphys_cur, _⟩ :=
+        hv₁.promote_cur_slot_facts (hM₁.symm ▸ hb) hc0₁ (by omega : bp₁.actCode b - 1 < bp₁.K)
+          htr_cur
       have htp' : ∀ b' loc', (promoteMidState bp₁ b).toPhys b' loc' = bp₁.toPhys b' loc' := by
         intro b' loc'; set bp' := promoteMidState bp₁ b; unfold toPhys; dsimp only
         rw [show bp'.q = bp₁.q from rfl, show bp'.K = bp₁.K from rfl,
@@ -967,9 +949,7 @@ private theorem CoreValid.promote_step_spec {bp : BlockPoolState} (hv : bp.CoreV
             · rw [ite_eq_left (by omega : k < bp₁.actCode b' - 1 + 1), ite_eq_left hlt]
             · by_cases heq : k = bp₁.actCode b' - 1
               · rw [heq, ite_eq_left (by omega : bp₁.actCode b' - 1 < bp₁.actCode b' - 1 + 1),
-                  ite_eq_right (by omega), htr_cur]; unfold physOfTail
-                rw [Nat.mul_add_div_of_lt _ (by omega : bp₁.actCode b' - 1 < bp₁.K),
-                  Nat.mul_add_mod_of_lt (by omega : bp₁.actCode b' - 1 < bp₁.K), htb_P₁]
+                  ite_eq_right (by omega), hphys_cur]
               · rw [ite_eq_right (by omega : ¬(k < bp₁.actCode b' - 1 + 1)), ite_eq_right hlt]
         · rw [hac_ne b' hbe]
       exact ⟨hcv', hn₁, hbc₁, hsw_lt, fun arr b' loc' hb' hloc' =>
@@ -1011,70 +991,88 @@ theorem CoreValid.actStepOne_spec {bp : BlockPoolState} (hv : bp.CoreValid)
       exact ⟨hcv', hn', hbc', fun _ h => by simp at h, fun arr b' loc' hb' hloc' =>
         congrArg arr (htp' b' hb' loc' hloc')⟩
 
+/-- Shared metadata-frame facts for `maybeStartPromoteState bp b`: retags only
+`P_act = unresStack findPromoteIdx` from `0` to `2` with `P_act + 3 ≤ bFull`, avoids active
+top-swap endpoints, preserves `blkMeta1` on all non-unreserved blocks, and preserves `actCur`. -/
+theorem CoreValid.maybeStartPromote_frame {bp : BlockPoolState} (hv : bp.CoreValid)
+    {b : ℕ} (hc0 : bp.actCode b = 0) (h5 : 5 ≤ bp.unresLen) :
+    let P_act := bp.unresStack bp.findPromoteIdx
+    let bp' := maybeStartPromoteState bp b
+    bp.findPromoteIdx < bp.unresLen ∧ P_act < bp.bFull ∧ P_act + 3 ≤ bp.bFull ∧
+    bp.blkTag P_act = 0 ∧
+    (bp.topSwapAct = 0 ∨ (P_act ≠ bp.topSwapDst ∧ P_act ≠ bp.topSwapSrc)) ∧
+    bp'.blkTag P_act = 2 ∧ (∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P) ∧
+    (∀ P, bp.blkTag P ≠ 0 → bp'.blkMeta1 P = bp.blkMeta1 P) ∧
+    (∀ b', bp'.actCur b' = bp.actCur b') := by
+  have hK := hv.K_pos
+  obtain ⟨_, hidx_lt, hP_add3, hP_avoids⟩ := hv.findPromoteIdx_spec h5
+  obtain ⟨hP_lt, hP_tag0, _⟩ := hv.unres_fwd bp.findPromoteIdx hidx_lt
+  refine ⟨hidx_lt, hP_lt, hP_add3, hP_tag0, hP_avoids, Function.update_self ..,
+    fun _ h => Function.update_of_ne h .., fun P ht =>
+      (Function.update_of_ne (fun h => ht (by rw [h]; exact hP_tag0)) ..).trans
+        (hv.unresRemoveAt_blkMeta1_ne0 ht),
+    fun b' => by
+      by_cases he : b' = b
+      · subst he
+        rw [actCur_of_val (Function.update_self ..), actCur_of_val hc0, ite_eq_left rfl,
+          ite_eq_right (by decide), ite_eq_left (by change 1 ≤ bp.K; omega)]
+      · exact actCur_of_eq rfl (Function.update_of_ne he ..)⟩
+
 private theorem CoreValid.maybeStart_promote_spec {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0) (h5 : 5 ≤ bp.unresLen) :
     let bp' := maybeStartPromoteState bp b
     bp'.CoreValid ∧ bp'.nSide = bp.nSide ∧ (∀ b', bp'.bktCount b' = bp.bktCount b') ∧
     (∀ b' < bp.M, ∀ loc' < bp.bktCount b', bp'.toPhys b' loc' = bp.toPhys b' loc') := by
   have hK := hv.K_pos
-  obtain ⟨_, hidx_lt, _, hP_avoids⟩ := hv.findPromoteIdx_spec h5
-  obtain ⟨hP_lt, hP_tag0, _⟩ := hv.unres_fwd bp.findPromoteIdx hidx_lt
   set P_act := bp.unresStack bp.findPromoteIdx; set bp' := maybeStartPromoteState bp b
-  have hac_eq : ∀ b', bp'.actCur b' = bp.actCur b' := fun b' => by
-    by_cases he : b' = b
-    · obtain rfl := he
-      rw [actCur_of_val (Function.update_self ..), actCur_of_val hc0, ite_eq_left rfl,
-        ite_eq_right (by decide), ite_eq_left (by change 1 ≤ bp.K; omega)]
-    · exact actCur_of_eq rfl (Function.update_of_ne he ..)
-  have htag_P : bp'.blkTag P_act = 2 := Function.update_self ..
-  have htag_ne : ∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P := fun _ h => Function.update_of_ne h ..
-  have hm1_ne0 : ∀ P, bp.blkTag P ≠ 0 → bp'.blkMeta1 P = bp.blkMeta1 P := fun P ht =>
-    (Function.update_of_ne (fun h => ht (by rw [h]; exact hP_tag0)) ..).trans
-      (hv.unresRemoveAt_blkMeta1_ne0 ht)
+  obtain ⟨hidx_lt, hP_lt, _, hP_tag0, hP_avoids, htag_P, htag_ne, hm1_ne0, hac_eq⟩ :=
+    hv.maybeStartPromote_frame hc0 h5
+  change bp.blkTag P_act = 0 at hP_tag0
+  change bp'.blkTag P_act = 2 at htag_P
+  change ∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P at htag_ne
+  change ∀ P, bp.blkTag P ≠ 0 → bp'.blkMeta1 P = bp.blkMeta1 P at hm1_ne0
+  change ∀ b', bp'.actCur b' = bp.actCur b' at hac_eq
   have hdom_u : ∀ P, (P < bp'.bFull ∧ bp'.blkTag P = 0) ↔
-      (P < bp.bFull ∧ bp.blkTag P = 0 ∧ P ≠ P_act) := fun P => by
-    by_cases hPe : P = P_act
-    · subst hPe; simp [htag_P]
-    · simp [htag_ne P hPe, hPe, show bp'.bFull = bp.bFull from rfl]
+      (P < bp.bFull ∧ bp.blkTag P = 0 ∧ P ≠ P_act) := fun P =>
+    if hPe : P = P_act then by
+      subst hPe
+      simp only [htag_P, show (2 : ℕ) = 0 ↔ False by decide, and_false, ne_eq, not_true_eq_false]
+    else by
+      rw [htag_ne P hPe, show bp'.bFull = bp.bFull from rfl]
+      exact ⟨fun ⟨h1, h2⟩ => ⟨h1, h2, hPe⟩, fun ⟨h1, h2, _⟩ => ⟨h1, h2⟩⟩
   obtain ⟨hu_f, hu_b⟩ := hv.unresRemoveAt_unres (bp' := bp') hidx_lt rfl rfl
     (fun P hP ht0 => Function.update_of_ne ((hdom_u P).mp ⟨hP, ht0⟩).2.2 ..) hdom_u
   obtain ⟨hs_f, hs_b⟩ := hv.retag_preserves_slab bp' (P₀ := P_act) (by rw [hP_tag0]; decide)
     (by rw [htag_P]; decide) rfl rfl rfl rfl rfl htag_ne (fun P _ ht1 => hm1_ne0 P (by omega))
   obtain ⟨ha_f, ha_b⟩ := hv.retag_act_add bp' hb hc0 hP_lt (by rw [hP_tag0]; decide) rfl rfl
-    (Function.update_self ..) (fun b' hne => Function.update_of_ne hne ..)
-    (by change Function.update bp.actCode b 1 b ≠ 0; rw [Function.update_self]; decide)
-    (fun b' hne => Function.update_of_ne hne ..) htag_P htag_ne (Function.update_self ..)
+    (Function.update_self ..) (fun _ h => Function.update_of_ne h ..)
+    (by rw [show bp'.actCode b = 1 from Function.update_self ..]; decide)
+    (fun _ h => Function.update_of_ne h ..) htag_P htag_ne (Function.update_self ..)
     (fun P _ ht2 => hm1_ne0 P (by omega))
-  obtain ⟨htb_f, hft_v, hft_i, hthw_s, hthw_m⟩ := hv.tb_inv_of_same_tag02 (bp' := bp')
-    rfl rfl rfl rfl rfl rfl rfl fun P _ => by
-      by_cases hPe : P = P_act
-      · subst hPe; simp [htag_P, hP_tag0]
-      · simp [htag_ne P hPe]
   obtain ⟨hbt_lt, hbt_top⟩ :=
     hv.blkTag_lt_top_of_retag bp' hP_lt rfl (by rw [htag_P]; decide) htag_ne
   obtain ⟨a1, a2, a3, _, a5⟩ := hv.bkt_bounds b hb
   refine ⟨
     { M_pos := hv.M_pos, K_ge := hv.K_ge, blkTag_lt := hbt_lt, blkTag_top := hbt_top
       bkt_bounds := hv.bkt_bounds_of_single_bkt bp' rfl rfl rfl
-        ⟨a1, a2, a3, by change Function.update bp.actCode b 1 b ≤ 2 * bp.K
-                        rw [Function.update_self]; omega,
+        ⟨a1, a2, a3, by rw [show bp'.actCode b = 1 from Function.update_self ..,
+                            show bp'.K = bp.K from rfl]; omega,
           by rw [hac_eq]; exact a5⟩
-        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun b' hne => Function.update_of_ne hne ..)
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ h => Function.update_of_ne h ..)
       unres_fwd := hu_f, unres_bwd := hu_b, slab_fwd := hs_f, slab_bwd := hs_b
-      act_fwd := ha_f, act_bwd := ha_b, tb_fwd := htb_f, freeTb_valid := hft_v
-      freeTb_inj := hft_i, tbHighWater_supply := hthw_s, tbHighWater_le_max := hthw_m
+      act_fwd := ha_f, act_bwd := ha_b
+      tbAlloc := hv.tb_inv_of_same_tag02 (bp' := bp') rfl rfl rfl rfl rfl rfl rfl fun P _ =>
+        if hPe : P = P_act then by subst hPe; simp only [htag_P, hP_tag0, or_true, true_or]
+        else by simp only [htag_ne P hPe]
       topSwap_act_le := hv.topSwap_act_le
       topSwap_valid := fun ha => by
         change bp.topSwapAct = 1 at ha
         obtain ⟨b1, b2, b3, b4, b5⟩ := hv.topSwap_valid ha
-        have hne : bp.topSwapDst ≠ P_act :=
-          hP_avoids.elim (fun h0 => by omega) (fun h => h.1.symm)
+        have hne : bp.topSwapDst ≠ P_act := hP_avoids.elim (fun h0 => by omega) (fun h => h.1.symm)
         exact ⟨b1, b2, b3, by change bp'.blkTag bp.topSwapDst = 0; rw [htag_ne _ hne]; exact b4, b5⟩
       tail_fwd := fun b' hb' k hge hlt => ?_, tail_bwd := fun P hP off hoff hdom hor => ?_ },
     rfl, fun _ => rfl, fun b' _ loc' _ => ?_⟩
-  · rw [hac_eq] at hge
-    have htf := hv.tail_fwd b' hb' k hge hlt; dsimp only at htf
+  · rw [hac_eq] at hge; have htf := hv.tail_fwd b' hb' k hge hlt; dsimp only at htf
     refine ⟨htf.1, htf.2.1, htf.2.2.1, ?_, htf.2.2.2.2.1, htf.2.2.2.2.2⟩
     set P := bp.tbPhysBlk (bp.tailRing b' ((bp.head b' + k) % (6 * bp.K)) / bp.K)
     change (bp'.blkTag P = 0 ∧ _) ∨ (P < _ ∧ bp'.blkTag P = 2 ∧ bp'.actCur (bp'.blkMeta1 P) ≤ _)
@@ -1083,15 +1081,12 @@ private theorem CoreValid.maybeStart_promote_spec {bp : BlockPoolState} (hv : bp
       rw [show bp'.blkMeta1 P_act = b from Function.update_self .., hac_eq,
         actCur_of_val hc0, ite_eq_left rfl]; exact Nat.zero_le _
     · rw [htag_ne P hPe]
-      rcases htf.2.2.2.1 with h0 | ⟨hPl, ht2, hgo⟩
-      · exact Or.inl h0
-      · exact Or.inr ⟨hPl, ht2, by rw [hm1_ne0 P (by omega), hac_eq]; exact hgo⟩
-  · have hor₁ : bp.blkTag P = 0 ∨ (bp.blkTag P = 2 ∧ bp.actCur (bp.blkMeta1 P) ≤ off) := by
-      by_cases hPe : P = P_act
-      · exact Or.inl (hPe ▸ hP_tag0)
-      · exact hor.imp (fun h0 => by rwa [htag_ne P hPe] at h0) fun ⟨h2, hgo⟩ => by
-          rw [htag_ne P hPe] at h2
-          rw [hm1_ne0 P (by omega), hac_eq] at hgo; exact ⟨h2, hgo⟩
+      exact htf.2.2.2.1.imp id fun ⟨hPl, ht2, hgo⟩ =>
+        ⟨hPl, ht2, by rw [hm1_ne0 P (by omega), hac_eq]; exact hgo⟩
+  · have hor₁ : bp.blkTag P = 0 ∨ (bp.blkTag P = 2 ∧ bp.actCur (bp.blkMeta1 P) ≤ off) :=
+      if hPe : P = P_act then Or.inl (hPe ▸ hP_tag0)
+      else hor.imp (fun h0 => by rwa [htag_ne P hPe] at h0) fun ⟨h2, hgo⟩ => by
+        rw [htag_ne P hPe] at h2; rw [hm1_ne0 P (by omega), hac_eq] at hgo; exact ⟨h2, hgo⟩
     have htb := hv.tail_bwd P hP off hoff hdom hor₁
     change _ ∧ _ ∧ bp'.actCur _ ≤ _ ∧ _; rwa [hac_eq]
   · unfold toPhys; dsimp only
@@ -1112,32 +1107,40 @@ private theorem CoreValid.maybeStart_demote_meta {bp : BlockPoolState} (hv : bp.
     {b : ℕ} (hb : b < bp.M) (hq_pos : 0 < bp.q b) :
     let P_act := bp.slabOf b (bp.q b - 1)
     let bp' := maybeStartDemoteState bp b
-    P_act < bp.bFull ∧ bp.blkTag P_act = 1 ∧ bp.blkMeta1 P_act = b ∧
-    bp.blkMeta2 P_act = bp.q b - 1 ∧ bp'.M = bp.M ∧ bp'.K = bp.K ∧
-    bp'.bFull = bp.bFull ∧ bp'.rem = bp.rem ∧ bp'.actCur b = bp.K ∧
-    (∀ b' ≠ b, bp'.actCur b' = bp.actCur b') ∧
-    bp'.blkTag P_act = 2 ∧ (∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P) ∧
-    (∀ P ≠ P_act, bp'.blkMeta1 P = bp.blkMeta1 P) ∧
-    (∀ P ≠ P_act, bp'.blkMeta2 P = bp.blkMeta2 P) ∧
-    (∀ P o, bp'.effBlk P o = bp.effBlk P o) := by
+    (P_act < bp.bFull ∧ bp.blkTag P_act = 1 ∧ bp.blkMeta1 P_act = b ∧
+      bp.blkMeta2 P_act = bp.q b - 1) ∧
+    (bp'.M = bp.M ∧ bp'.K = bp.K ∧ bp'.bFull = bp.bFull ∧ bp'.rem = bp.rem ∧
+      bp'.tailRing = bp.tailRing ∧ bp'.tailOwnerBkt = bp.tailOwnerBkt ∧
+      bp'.tailOwnerRing = bp.tailOwnerRing) ∧
+    (bp'.actCur b = bp.K ∧ (∀ b' ≠ b, bp'.actCur b' = bp.actCur b') ∧
+      (∀ b' ≠ b, bp'.q b' = bp.q b') ∧ (∀ b' ≠ b, bp'.r b' = bp.r b') ∧
+      (∀ b' ≠ b, bp'.head b' = bp.head b') ∧ (∀ b' ≠ b, bp'.actCode b' = bp.actCode b')) ∧
+    (bp'.blkTag P_act = 2 ∧ (∀ P ≠ P_act, bp'.blkTag P = bp.blkTag P) ∧
+      (∀ P ≠ P_act, bp'.blkMeta1 P = bp.blkMeta1 P) ∧
+      (∀ P ≠ P_act, bp'.blkMeta2 P = bp.blkMeta2 P) ∧
+      (∀ P o, bp'.effBlk P o = bp.effBlk P o)) := by
   have hK := hv.K_pos
   set P_act := bp.slabOf b (bp.q b - 1)
   obtain ⟨hP_lt, hP_tag1, hP_m1, hP_m2⟩ := hv.slab_fwd b hb (bp.q b - 1) (by omega)
-  obtain ⟨hM₁, hK₁, _, hn₁, _, _, _, hac₁, _, _, _, hbt₁, hm1₁, _, _, _, _,
+  obtain ⟨hM₁, hK₁, _, hn₁, hq₁, hr₁, hhd₁, hac₁, _, _, htr₁, hbt₁, hm1₁, _, _, hob₁, hor₁,
     htsa₁, htss₁, htsd₁, htsc₁, hm2₁⟩ := bp.allocTbFor_unchanged P_act
   set bp' := maybeStartDemoteState bp b
-  refine ⟨hP_lt, hP_tag1, hP_m1, hP_m2, hM₁, hK₁,
-    by dsimp only [bFull, bp', maybeStartDemoteState]; rw [hn₁, hK₁],
-    by dsimp only [rem, bp', maybeStartDemoteState]; rw [hn₁, hK₁], ?_,
-    fun b' hne => actCur_of_eq hK₁ ((Function.update_of_ne hne ..).trans (congrFun hac₁ b')),
-    Function.update_self .., fun P hne => (Function.update_of_ne hne ..).trans (congrFun hbt₁ P),
-    fun P hne => (Function.update_of_ne hne ..).trans (congrFun hm1₁ P), hm2₁, fun P o => by
-      unfold effBlk; rw [show bp'.topSwapAct = bp.topSwapAct from htsa₁,
-        show bp'.topSwapCur = bp.topSwapCur from htsc₁,
-        show bp'.topSwapSrc = bp.topSwapSrc from htss₁,
-        show bp'.topSwapDst = bp.topSwapDst from htsd₁]⟩
-  rw [actCur_of_val (Function.update_self ..), show bp'.K = bp.K from hK₁,
-    ite_eq_right (by omega), ite_eq_right (by omega)]; omega
+  refine ⟨⟨hP_lt, hP_tag1, hP_m1, hP_m2⟩,
+    ⟨hM₁, hK₁, by dsimp only [bFull, bp', maybeStartDemoteState]; rw [hn₁, hK₁],
+      by dsimp only [rem, bp', maybeStartDemoteState]; rw [hn₁, hK₁], htr₁, hob₁, hor₁⟩,
+    ⟨by rw [actCur_of_val (Function.update_self ..), show bp'.K = bp.K from hK₁,
+            ite_eq_right (by omega), ite_eq_right (by omega)]; omega,
+      fun b' hne => actCur_of_eq hK₁ ((Function.update_of_ne hne ..).trans (congrFun hac₁ b')),
+      fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hq₁ b'),
+      fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hr₁ b'),
+      fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hhd₁ b'),
+      fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hac₁ b')⟩,
+    ⟨Function.update_self .., fun P hne => (Function.update_of_ne hne ..).trans (congrFun hbt₁ P),
+      fun P hne => (Function.update_of_ne hne ..).trans (congrFun hm1₁ P), hm2₁, fun P o => by
+        unfold effBlk; rw [show bp'.topSwapAct = bp.topSwapAct from htsa₁,
+          show bp'.topSwapCur = bp.topSwapCur from htsc₁,
+          show bp'.topSwapSrc = bp.topSwapSrc from htss₁,
+          show bp'.topSwapDst = bp.topSwapDst from htsd₁]⟩⟩
 
 private theorem CoreValid.maybeStart_demote_tb_inv {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hq_pos : 0 < bp.q b) :
@@ -1148,15 +1151,15 @@ private theorem CoreValid.maybeStart_demote_tb_inv {bp : BlockPoolState} (hv : b
       bp.tbPhysBlk (ti / bp.K) ≠ bp.slabOf b (bp.q b - 1) ∧
       bp'.tbPhysBlk (ti / bp.K) = bp.tbPhysBlk (ti / bp.K)) := by
   set P_act := bp.slabOf b (bp.q b - 1)
-  obtain ⟨hP_lt, hP_tag1, _, _, hM', _, hBf', _, _, _, htag_P, htag_ne, _, hm2_ne, _⟩ :=
-    hv.maybeStart_demote_meta hb hq_pos
+  obtain ⟨⟨hP_lt, hP_tag1, _, _⟩, ⟨hM', _, hBf', _, _, _, _⟩, _,
+    ⟨htag_P, htag_ne, _, hm2_ne, _⟩⟩ := hv.maybeStart_demote_meta hb hq_pos
   set bp' := maybeStartDemoteState bp b
   have hdom_tb : ∀ P, (P ≤ bp'.bFull ∧ (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2)) ↔
       ((P ≤ bp.bFull ∧ (bp.blkTag P = 0 ∨ bp.blkTag P = 2)) ∨ P = P_act) := fun P => by
     rw [hBf']
-    by_cases hPe : P = P_act
-    · subst hPe; exact ⟨fun _ => Or.inr rfl, fun _ => ⟨hP_lt.le, Or.inr htag_P⟩⟩
-    · simp [htag_ne P hPe, hPe]
+    exact if hPe : P = P_act then
+      by subst hPe; exact ⟨fun _ => Or.inr rfl, fun _ => ⟨hP_lt.le, Or.inr htag_P⟩⟩
+    else by simp only [htag_ne P hPe, hPe, or_false]
   have htb_inv : bp'.TbAllocInv :=
     hv.allocTbFor_inv (bp' := bp') (P_in := P_act) (fun h => by rw [hP_tag1] at h; omega)
       hM' rfl rfl rfl rfl (fun _ _ _ => rfl) hdom_tb
@@ -1165,19 +1168,19 @@ private theorem CoreValid.maybeStart_demote_tb_inv {bp : BlockPoolState} (hv : b
   set ti := bp.tailRing bi ((bp.head bi + ki) % (6 * bp.K))
   have hP02 := htf.2.2.2.1.imp And.left (fun h => h.2.1)
   have hne : bp.tbPhysBlk (ti / bp.K) ≠ P_act := fun h => by rw [h, hP_tag1] at hP02; omega
-  have h1 := (htb_inv.1 _ (hBf'.symm ▸ htf.2.1) ((hdom_tb _).mpr (Or.inl ⟨htf.2.1, hP02⟩)).2).2
+  have h1 := (htb_inv.tb_fwd _ (hBf'.symm ▸ htf.2.1) ((hdom_tb _).mpr (Or.inl ⟨htf.2.1, hP02⟩)).2).2
   exact ⟨hne, by rwa [hm2_ne _ hne, htf.2.2.1] at h1⟩
 
 private theorem CoreValid.maybeStart_demote_tailInv {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0) (hq_pos : 0 < bp.q b)
     (hr_le : 2 * bp.r b ≤ 7 * bp.K) :
     TailInv (maybeStartDemoteState bp b) := by
-  set P_act := bp.slabOf b (bp.q b - 1)
-  obtain ⟨_, _, _, _, hM', hK', hBf', hrem', hac_b, hac_ne, htag_P, htag_ne, hm1_ne, hm2_ne, _⟩ :=
+  set P_act := bp.slabOf b (bp.q b - 1); set bp' := maybeStartDemoteState bp b
+  obtain ⟨_, ⟨hM', hK', hBf', hrem', htr', hob', hor'⟩,
+    ⟨hac_b, hac_ne, _, hr_ne, hhd_ne, _⟩, ⟨htag_P, htag_ne, hm1_ne, hm2_ne, _⟩⟩ :=
     hv.maybeStart_demote_meta hb hq_pos
-  obtain ⟨_, _, _, _, _, hr₁, hhd₁, _, _, _, htr₁, _, _, _, _, hob₁, htor₁, _, _, _, _, _⟩ :=
-    bp.allocTbFor_unchanged P_act
-  set bp' := maybeStartDemoteState bp b
+  have hr_b : bp'.r b = bp.r b + bp.K := Function.update_self ..
+  have hhd_b : bp'.head b = (bp.head b + 5 * bp.K) % (6 * bp.K) := Function.update_self ..
   have hcur0 : bp.actCur b = 0 := by rw [actCur_of_val hc0, ite_eq_left rfl]
   have htb_live := (hv.maybeStart_demote_tb_inv hb hq_pos).2
   refine ⟨fun b' hb' k hge hlt => ?_, fun P hP off hoff hdom hor => ?_⟩
@@ -1185,33 +1188,24 @@ private theorem CoreValid.maybeStart_demote_tailInv {bp : BlockPoolState} (hv : 
     have hcall : ∃ k₀, bp.actCur b' ≤ k₀ ∧ k₀ < bp.r b' ∧
         (bp'.head b' + k) % (6 * bp.K) = (bp.head b' + k₀) % (6 * bp.K) := by
       by_cases he : b' = b
-      · obtain rfl := he
-        rw [show bp'.r b' = bp.r b' + bp.K from Function.update_self ..] at hlt
-        rw [hac_b] at hge
-        rw [show bp'.head b' = (bp.head b' + 5 * bp.K) % (6 * bp.K) from Function.update_self ..,
-          Nat.mod_add_mod, Nat.add_assoc]
+      · obtain rfl := he; rw [hr_b] at hlt; rw [hac_b] at hge
+        rw [hhd_b, Nat.mod_add_mod, Nat.add_assoc]
         refine ⟨k - bp.K, by rw [hcur0]; exact Nat.zero_le _, by omega, ?_⟩
         rw [show bp.head b' + (5 * bp.K + k) = 6 * bp.K + (bp.head b' + (k - bp.K)) by omega,
           Nat.add_mod_left]
-      · rw [show bp'.r b' = bp.r b' from
-            (Function.update_of_ne he ..).trans (congrFun hr₁ b')] at hlt
-        rw [hac_ne b' he] at hge
-        exact ⟨k, hge, hlt, by
-          rw [show bp'.head b' = bp.head b' from
-            (Function.update_of_ne he ..).trans (congrFun hhd₁ b')]⟩
+      · rw [hr_ne b' he] at hlt; rw [hac_ne b' he] at hge
+        exact ⟨k, hge, hlt, by rw [hhd_ne b' he]⟩
     obtain ⟨k₀, hge₀, hlt₀, hrk_eq⟩ := hcall
     have htf := hv.tail_fwd b' hb' k₀ hge₀ hlt₀; dsimp only at htf
     obtain ⟨hneP, htb_e⟩ := htb_live b' k₀ hb' hge₀ hlt₀
     dsimp only
-    rw [hM', hK', hBf', hrem', show bp'.tailRing = bp.tailRing from htr₁,
-      show bp'.tailOwnerBkt = bp.tailOwnerBkt from hob₁,
-      show bp'.tailOwnerRing = bp.tailOwnerRing from htor₁,
-      hrk_eq, htb_e, hm2_ne _ hneP, htag_ne _ hneP, hm1_ne _ hneP]
+    rw [hM', hK', hBf', hrem', htr', hob', hor', hrk_eq, htb_e,
+      hm2_ne _ hneP, htag_ne _ hneP, hm1_ne _ hneP]
     refine ⟨htf.1, htf.2.1, htf.2.2.1, ?_, htf.2.2.2.2.1, htf.2.2.2.2.2⟩
-    rcases htf.2.2.2.1 with h0 | ⟨hPl, ht2, hgo⟩
-    · exact Or.inl h0
-    · have hbm : bp.blkMeta1 _ ≠ b := fun h => (hv.act_bwd _ hPl ht2).2.1 (h ▸ hc0)
-      exact Or.inr ⟨hPl, ht2, by rwa [hac_ne _ hbm]⟩
+    exact htf.2.2.2.1.imp id fun ⟨hPl, ht2, hgo⟩ =>
+      ⟨hPl, ht2, by
+        have hbm : bp.blkMeta1 _ ≠ b := fun h => (hv.act_bwd _ hPl ht2).2.1 (h ▸ hc0)
+        rwa [hac_ne _ hbm]⟩
   · rw [hBf'] at hP; rw [hK'] at hoff; rw [hBf', hrem'] at hdom
     have hneP : P ≠ P_act := fun h => by
       subst h; have hmP : bp'.blkMeta1 P_act = b := Function.update_self ..
@@ -1219,16 +1213,12 @@ private theorem CoreValid.maybeStart_demote_tailInv {bp : BlockPoolState} (hv : 
     rw [htag_ne P hneP, hm1_ne P hneP] at hor
     have hor₁ : bp.blkTag P = 0 ∨ (bp.blkTag P = 2 ∧ bp.actCur (bp.blkMeta1 P) ≤ off) :=
       hor.imp id fun ⟨h2, hgo⟩ => ⟨h2, by
-        have hPl : P < bp.bFull := by
-          by_contra hg
-          rw [show P = bp.bFull by omega, hv.blkTag_top] at h2; exact absurd h2 (by decide)
+        have hPl : P < bp.bFull :=
+          lt_of_le_of_ne hP fun he => by rw [he, hv.blkTag_top] at h2; exact absurd h2 (by decide)
         have hbm : bp.blkMeta1 P ≠ b := fun h => (hv.act_bwd P hPl h2).2.1 (h ▸ hc0)
         rwa [hac_ne _ hbm] at hgo⟩
     obtain ⟨hbo, hrko, hge, hlt', htr⟩ := hv.tail_bwd P hP off hoff hdom hor₁
-    dsimp only
-    rw [hM', hK', show bp'.tailRing = bp.tailRing from htr₁,
-      show bp'.tailOwnerBkt = bp.tailOwnerBkt from hob₁,
-      show bp'.tailOwnerRing = bp.tailOwnerRing from htor₁, hm2_ne P hneP]
+    dsimp only; rw [hM', hK', htr', hob', hor', hm2_ne P hneP]
     set t := bp.blkMeta2 P * bp.K + off
     by_cases hbe : bp.tailOwnerBkt t = b
     · have hco := circOffset_add_shift (hd := bp.head b) (shift := 5 * bp.K) hrko
@@ -1238,14 +1228,9 @@ private theorem CoreValid.maybeStart_demote_tailInv {bp : BlockPoolState} (hv : 
           (bp.K + circOffset (6 * bp.K) (bp.head b) (bp.tailOwnerRing t)) =
             6 * bp.K + (bp.head b + circOffset (6 * bp.K) (bp.head b) (bp.tailOwnerRing t)) by
             omega, Nat.add_mod_left]) rfl
-      rw [hbe, show bp'.head b = (bp.head b + 5 * bp.K) % (6 * bp.K) from Function.update_self ..,
-        show bp'.r b = bp.r b + bp.K from Function.update_self .., hac_b, hco]
-      rw [hbe] at hlt'; exact ⟨hb, hrko, by omega, by omega, hbe ▸ htr⟩
-    · rw [show bp'.head _ = bp.head _ from
-          (Function.update_of_ne hbe ..).trans (congrFun hhd₁ _),
-        show bp'.r _ = bp.r _ from
-          (Function.update_of_ne hbe ..).trans (congrFun hr₁ _), hac_ne _ hbe]
-      exact ⟨hbo, hrko, hge, hlt', htr⟩
+      rw [hbe, hhd_b, hr_b, hac_b, hco]; rw [hbe] at hlt'
+      exact ⟨hb, hrko, by omega, by omega, hbe ▸ htr⟩
+    · rw [hhd_ne _ hbe, hr_ne _ hbe, hac_ne _ hbe]; exact ⟨hbo, hrko, hge, hlt', htr⟩
 
 private theorem CoreValid.maybeStart_demote_coreValid {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0) (hq_pos : 0 < bp.q b)
@@ -1253,20 +1238,18 @@ private theorem CoreValid.maybeStart_demote_coreValid {bp : BlockPoolState} (hv 
     (maybeStartDemoteState bp b).CoreValid := by
   have hK := hv.K_pos
   set vp := bp.q b - 1; set P_act := bp.slabOf b vp; set bp' := maybeStartDemoteState bp b
-  obtain ⟨hP_lt, hP_tag1, hP_m1, hP_m2, hM', hK', hBf', _, hac_b, _, htag_P, htag_ne, hm1_ne,
-    hm2_ne, _⟩ := hv.maybeStart_demote_meta hb hq_pos
-  obtain ⟨_, _, hms₁, _, hq₁, hr₁, hhd₁, hac₁, hab₁, hsl₁, _, _, _, huL₁, huS₁,
+  obtain ⟨⟨hP_lt, hP_tag1, hP_m1, hP_m2⟩, ⟨hM', hK', hBf', _, _, _, _⟩,
+    ⟨hac_b, _, hq_ne, hr_ne, hhd_ne, hac_ne⟩, ⟨htag_P, htag_ne, hm1_ne, hm2_ne, _⟩⟩ :=
+    hv.maybeStart_demote_meta hb hq_pos
+  obtain ⟨_, _, hms₁, _, _, _, _, _, hab₁, hsl₁, _, _, _, huL₁, huS₁,
     _, _, htsa₁, htss₁, htsd₁, htsc₁, _⟩ := bp.allocTbFor_unchanged P_act
-  obtain ⟨⟨htb_f, hft_v, hft_i, hthw_s, hthw_m⟩, _⟩ := hv.maybeStart_demote_tb_inv hb hq_pos
   obtain ⟨hu_f, hu_b⟩ := hv.retag_preserves_unres bp' (P₀ := P_act) (by rw [hP_tag1]; decide)
     (by rw [htag_P]; decide) hBf' huL₁ huS₁ htag_ne hm1_ne
   obtain ⟨ha_f, ha_b⟩ := hv.retag_act_add bp' hb hc0 hP_lt (by rw [hP_tag1]; decide) hM' hBf'
     (Function.update_self ..)
     (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hab₁ b'))
-    (by change Function.update (bp.allocTbFor P_act).actCode b (2 * bp.K) b ≠ 0
-        rw [Function.update_self]; omega)
-    (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hac₁ b'))
-    htag_P htag_ne (Function.update_self ..)
+    (by rw [show bp'.actCode b = 2 * bp.K from Function.update_self ..]; omega)
+    hac_ne htag_P htag_ne (Function.update_self ..)
     (fun P _ ht2 => hm1_ne P (fun h => by rw [h, hP_tag1] at ht2; omega))
   obtain ⟨hbt_lt, hbt_top⟩ :=
     hv.blkTag_lt_top_of_retag bp' hP_lt hBf' (by rw [htag_P]; decide) htag_ne
@@ -1283,26 +1266,19 @@ private theorem CoreValid.maybeStart_demote_coreValid {bp : BlockPoolState} (hv 
              exact Nat.mod_lt _ (by omega),
           by rw [show bp'.actCode b = 2 * bp.K from Function.update_self .., hK'],
           by rw [hac_b, show bp'.r b = bp.r b + bp.K from Function.update_self ..]; omega⟩
-        (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hq₁ b'))
-        (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hr₁ b'))
-        (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hhd₁ b'))
-        (fun b' hne => (Function.update_of_ne hne ..).trans (congrFun hac₁ b'))
+        hq_ne hr_ne hhd_ne hac_ne
       unres_fwd := hu_f, unres_bwd := hu_b, act_fwd := ha_f, act_bwd := ha_b
-      tb_fwd := htb_f, freeTb_valid := hft_v, freeTb_inj := hft_i
-      tbHighWater_supply := hthw_s, tbHighWater_le_max := hthw_m
+      tbAlloc := (hv.maybeStart_demote_tb_inv hb hq_pos).1
       topSwap_act_le := htsa₁.symm ▸ hv.topSwap_act_le
       topSwap_valid := hv.retag_preserves_topSwap bp' (P₀ := P_act) (by rw [hP_tag1]; decide)
         hK' hBf' htsa₁ htss₁ htsd₁ htsc₁ htag_ne
       slab_fwd := fun b' hb' v hv_lt => ?_, slab_bwd := fun P hP ht1 => ?_
       tail_fwd := htf, tail_bwd := htb }
   · rw [hM'] at hb'
-    have hv_lt' : v < bp.q b' ∧ ¬(b' = b ∧ v = vp) := by
-      by_cases he : b' = b
-      · obtain rfl := he; rw [show bp'.q b' = vp from Function.update_self ..] at hv_lt
-        exact ⟨by omega, by omega⟩
-      · rw [show bp'.q b' = bp.q b' from
-            (Function.update_of_ne he ..).trans (congrFun hq₁ b')] at hv_lt
-        exact ⟨hv_lt, fun h => he h.1⟩
+    have hv_lt' : v < bp.q b' ∧ ¬(b' = b ∧ v = vp) :=
+      if he : b' = b then by
+        subst he; rw [show bp'.q b' = vp from Function.update_self ..] at hv_lt; omega
+      else by rw [hq_ne b' he] at hv_lt; exact ⟨hv_lt, fun h => he h.1⟩
     obtain ⟨s1, s2, s3, s4⟩ := hv.slab_fwd b' hb' v hv_lt'.1
     have hne : bp.slabOf b' v ≠ P_act :=
       fun h => hv_lt'.2 ⟨s3.symm.trans (h ▸ hP_m1), s4.symm.trans (h ▸ hP_m2)⟩
@@ -1318,39 +1294,33 @@ private theorem CoreValid.maybeStart_demote_coreValid {bp : BlockPoolState} (hv 
     · rw [he, show bp'.q b = vp from Function.update_self ..]; rw [he] at s2
       have hvne : bp.blkMeta2 P ≠ vp := fun h => hne (s3.symm.trans (by rw [he, h]))
       omega
-    · rw [show bp'.q _ = bp.q _ from (Function.update_of_ne he ..).trans (congrFun hq₁ _)]; exact s2
+    · rw [hq_ne _ he]; exact s2
 
 private theorem CoreValid.maybeStart_demote_toPhys {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0) (hq_pos : 0 < bp.q b) :
     let bp' := maybeStartDemoteState bp b
     bp'.nSide = bp.nSide ∧ (∀ b', bp'.bktCount b' = bp.bktCount b') ∧
     (∀ b' < bp.M, ∀ loc' < bp.bktCount b', bp'.toPhys b' loc' = bp.toPhys b' loc') := by
-  set vp := bp.q b - 1
-  set P_act := bp.slabOf b vp
-  obtain ⟨_, _, _, _, _, hK', _, _, hac_b, hac_ne, _, _, _, _, heff'⟩ :=
-    hv.maybeStart_demote_meta hb hq_pos
-  obtain ⟨_, _, _, hn₁, hq₁, hr₁, hhd₁, _, hab₁, hsl₁, htr₁, _, _, _, _,
-    _, _, _, _, _, _, _⟩ := bp.allocTbFor_unchanged P_act
-  set bp' := maybeStartDemoteState bp b
+  set vp := bp.q b - 1; set P_act := bp.slabOf b vp; set bp' := maybeStartDemoteState bp b
+  obtain ⟨_, ⟨_, hK', _, _, htr', _, _⟩, ⟨hac_b, hac_ne, hq_ne, hr_ne, hhd_ne, _⟩,
+    ⟨_, _, _, _, heff'⟩⟩ := hv.maybeStart_demote_meta hb hq_pos
+  obtain ⟨_, _, _, hn₁, _, _, _, _, hab₁, hsl₁, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
+    bp.allocTbFor_unchanged P_act
   have hcur0 : bp.actCur b = 0 := by rw [actCur_of_val hc0, ite_eq_left rfl]
   have htb_live := (hv.maybeStart_demote_tb_inv hb hq_pos).2
   have hpot_old : ∀ bi ki, bi < bp.M → bp.actCur bi ≤ ki → ki < bp.r bi →
       bp'.physOfTail (bp.tailRing bi ((bp.head bi + ki) % (6 * bp.K))) =
         bp.physOfTail (bp.tailRing bi ((bp.head bi + ki) % (6 * bp.K))) :=
-    fun bi ki hbi hge hlt => by
-    unfold physOfTail; rw [hK', heff', (htb_live bi ki hbi hge hlt).2]
+    fun bi ki hbi hge hlt => by unfold physOfTail; rw [hK', heff', (htb_live bi ki hbi hge hlt).2]
   have hq_eq : vp * bp.K + bp.K = bp.q b * bp.K := by
     rw [← Nat.add_one_mul, Nat.sub_add_cancel hq_pos]
   refine ⟨hn₁, fun b' => ?_, fun b' hb' loc' hloc' => ?_⟩
   · unfold bktCount; rw [hK']
-    by_cases he : b' = b
-    · obtain rfl := he
-      rw [show bp'.q b' = vp from Function.update_self ..,
-        show bp'.r b' = bp.r b' + bp.K from Function.update_self ..]; omega
-    · rw [show bp'.q b' = bp.q b' from (Function.update_of_ne he ..).trans (congrFun hq₁ b'),
-        show bp'.r b' = bp.r b' from (Function.update_of_ne he ..).trans (congrFun hr₁ b')]
-  · unfold toPhys; dsimp only
-    rw [hK', show bp'.slabOf = bp.slabOf from hsl₁, show bp'.tailRing = bp.tailRing from htr₁]
+    exact if he : b' = b then by
+        subst he; rw [show bp'.q b' = vp from Function.update_self ..,
+          show bp'.r b' = bp.r b' + bp.K from Function.update_self ..]; omega
+      else by rw [hq_ne b' he, hr_ne b' he]
+  · unfold toPhys; dsimp only; rw [hK', show bp'.slabOf = bp.slabOf from hsl₁, htr']
     by_cases he : b' = b
     · obtain rfl := he
       rw [show bp'.q b' = vp from Function.update_self ..,
@@ -1359,8 +1329,9 @@ private theorem CoreValid.maybeStart_demote_toPhys {bp : BlockPoolState} (hv : b
       by_cases h1 : loc' < vp * bp.K
       · rw [ite_eq_left h1, ite_eq_left (by omega : loc' < bp.q b' * bp.K), heff']
       · by_cases h2 : loc' < bp.q b' * bp.K
-        · obtain ⟨hdv, hmd⟩ :=
-            div_mod_of_between (Nat.le_of_not_lt h1) (by rw [Nat.add_one_mul]; omega)
+        · have hdv : loc' / bp.K = vp :=
+            Nat.div_eq_of_lt_le (Nat.le_of_not_lt h1) (by rw [Nat.add_one_mul]; omega)
+          have hmd : loc' % bp.K = loc' - vp * bp.K := by rw [Nat.mod_eq_sub_div_mul, hdv]
           rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left (by omega : loc' - vp * bp.K < bp.K),
             hdv, hmd, heff']
         · rw [ite_eq_right h1, ite_eq_right h2,
@@ -1370,11 +1341,9 @@ private theorem CoreValid.maybeStart_demote_toPhys {bp : BlockPoolState} (hv : b
               6 * bp.K + (bp.head b' + (loc' - bp.q b' * bp.K)) by omega, Nat.add_mod_left]
           exact hpot_old b' _ hb' (by rw [hcur0]; exact Nat.zero_le _)
             (by unfold bktCount at hloc'; omega)
-    · rw [show bp'.q b' = bp.q b' from (Function.update_of_ne he ..).trans (congrFun hq₁ b'),
+    · rw [hq_ne b' he, hhd_ne b' he, hac_ne b' he,
         show bp'.actBlk b' = bp.actBlk b' from
-          (Function.update_of_ne he ..).trans (congrFun hab₁ b'),
-        show bp'.head b' = bp.head b' from (Function.update_of_ne he ..).trans (congrFun hhd₁ b'),
-        hac_ne b' he]
+          (Function.update_of_ne he ..).trans (congrFun hab₁ b')]
       split_ifs with h1 h2
       · exact congrArg (· * bp.K + loc' % bp.K) (heff' _ _)
       · exact congrArg (· * bp.K + _) (heff' _ _)
@@ -1473,9 +1442,9 @@ private theorem CoreValid.commitTopSwap_tbPhysBlk {bp : BlockPoolState} (hv : bp
   obtain ⟨_, hS_lt, hD_lt, hD_tag0, hSD⟩ := hv.topSwap_valid ha1
   set S := bp.topSwapSrc
   set D := bp.topSwapDst
-  obtain ⟨_, htbD_eq⟩ := hv.tb_fwd D hD_lt.le (Or.inl hD_tag0)
+  obtain ⟨_, htbD_eq⟩ := hv.tbAlloc.tb_fwd D hD_lt.le (Or.inl hD_tag0)
   intro P hP ht
-  have htb_P := (hv.tb_fwd P hP ht).2
+  have htb_P := (hv.tbAlloc.tb_fwd P hP ht).2
   have h_updD : P ≠ S → Function.update bp.tbPhysBlk (bp.blkMeta2 D) S (bp.blkMeta2 P) =
       Equiv.swap S D P := fun hPS => by
     by_cases hPD : P = D
@@ -1485,7 +1454,7 @@ private theorem CoreValid.commitTopSwap_tbPhysBlk {bp : BlockPoolState} (hv : bp
   have h_tb_swap : (bp.blkTag S = 0 ∨ bp.blkTag S = 2) →
       Function.update (Function.update bp.tbPhysBlk (bp.blkMeta2 D) S) (bp.blkMeta2 S) D
         (bp.blkMeta2 P) = Equiv.swap S D P := fun hS02 => by
-    have htbS := (hv.tb_fwd S hS_lt.le hS02).2
+    have htbS := (hv.tbAlloc.tb_fwd S hS_lt.le hS02).2
     by_cases hPS : P = S
     · obtain rfl := hPS; rw [Function.update_self]; exact (Equiv.swap_apply_left S D).symm
     · have hneS : bp.blkMeta2 P ≠ bp.blkMeta2 S := fun h => hPS (htb_P.symm.trans (h ▸ htbS))
@@ -1557,10 +1526,12 @@ private theorem CoreValid.commitTopSwap_coreValid {bp : BlockPoolState} (hv : bp
   obtain ⟨_, hS_lt, hD_lt, _, _⟩ := hv.topSwap_valid ha1
   have hτ_inv : ∀ P, Equiv.swap bp.topSwapSrc bp.topSwapDst
       (Equiv.swap bp.topSwapSrc bp.topSwapDst P) = P := Equiv.swap_apply_self _ _
+  have hbij_lt := Equiv.bijOn_swap (s := Set.Iio bp.bFull) hS_lt hD_lt
+  have hbij_le := Equiv.bijOn_swap (s := Set.Iic bp.bFull) hS_lt.le hD_lt.le
   have hτ_lt : ∀ P, Equiv.swap bp.topSwapSrc bp.topSwapDst P < bp.bFull ↔ P < bp.bFull :=
-    fun _ => swap_lt_iff hS_lt hD_lt
+    fun P => ⟨fun h => hτ_inv P ▸ hbij_lt.mapsTo h, fun h => hbij_lt.mapsTo h⟩
   have hτ_le : ∀ P, Equiv.swap bp.topSwapSrc bp.topSwapDst P ≤ bp.bFull ↔ P ≤ bp.bFull :=
-    fun _ => swap_le_iff hS_lt.le hD_lt.le
+    fun P => ⟨fun h => hτ_inv P ▸ hbij_le.mapsTo h, fun h => hbij_le.mapsTo h⟩
   have hτ_top : Equiv.swap bp.topSwapSrc bp.topSwapDst bp.bFull = bp.bFull :=
     Equiv.swap_apply_of_ne_of_ne (ne_of_lt hS_lt).symm (ne_of_lt hD_lt).symm
   obtain ⟨hf, hbt, hm1, hm2, huS⟩ := hv.commitTopSwap_fields_and_unres ha1
@@ -1598,35 +1569,24 @@ private theorem CoreValid.commitTopSwap_coreValid {bp : BlockPoolState} (hv : bp
         rw [hBf] at hP; rw [hbt] at ht; rw [hM, hm1, hac]
         obtain ⟨a1, a2, a3⟩ := hv.act_bwd _ ((hτ_lt P).mpr hP) ht
         exact ⟨a1, a2, by rw [hab _ a1 a2, a3, hτ_inv]⟩
-      tb_fwd := fun P hP ht => by
-        rw [hBf] at hP; rw [hbt] at ht; rw [hm2, hthw]
-        exact ⟨(hv.tb_fwd _ ((hτ_le P).mpr hP) ht).1, by rw [htb _ ((hτ_le P).mpr hP) ht, hτ_inv]⟩
-      freeTb_valid := fun i hi => by
-        rw [hft] at hi; rw [hfs, hthw]
-        exact ⟨(hv.freeTb_valid i hi).1, fun P hP ht => by
-          rw [hBf] at hP; rw [hbt] at ht; rw [hm2]
-          exact (hv.freeTb_valid i hi).2 _ ((hτ_le P).mpr hP) ht⟩
-      freeTb_inj := by rw [hft, hfs]; exact hv.freeTb_inj
-      tbHighWater_supply := by
-        rw [hthw, hft, hBf]
-        have hcard : ((Finset.range (bp.bFull + 1)).filter
-              (fun P => bp.commitTopSwap.blkTag P = 0 ∨ bp.commitTopSwap.blkTag P = 2)).card =
-            ((Finset.range (bp.bFull + 1)).filter
-              (fun P => bp.blkTag P = 0 ∨ bp.blkTag P = 2)).card :=
-          Finset.card_bij (fun P _ => Equiv.swap bp.topSwapSrc bp.topSwapDst P)
-            (fun P hP => by
-              obtain ⟨hlt, ht⟩ := mem_filter.mp hP; rw [hbt] at ht
-              exact mem_filter.mpr ⟨mem_range.mpr
-                (Nat.lt_succ_of_le ((hτ_le P).mpr (Nat.lt_succ_iff.mp (mem_range.mp hlt)))), ht⟩)
-            (fun _ _ _ _ he => by
-              simpa only [hτ_inv] using congrArg (Equiv.swap bp.topSwapSrc bp.topSwapDst) he)
-            (fun Q hQ => by
-              obtain ⟨hlt, ht⟩ := mem_filter.mp hQ
-              exact ⟨Equiv.swap bp.topSwapSrc bp.topSwapDst Q, mem_filter.mpr ⟨mem_range.mpr
-                (Nat.lt_succ_of_le ((hτ_le Q).mpr (Nat.lt_succ_iff.mp (mem_range.mp hlt)))),
-                by rwa [hbt, hτ_inv]⟩, hτ_inv Q⟩)
-        rw [hcard]; exact hv.tbHighWater_supply
-      tbHighWater_le_max := by rw [hthw, hM]; exact hv.tbHighWater_le_max
+      tbAlloc :=
+        { tb_fwd := fun P hP ht => by
+            rw [hBf] at hP; rw [hbt] at ht; rw [hm2, hthw]
+            exact ⟨(hv.tbAlloc.tb_fwd _ ((hτ_le P).mpr hP) ht).1,
+              by rw [htb _ ((hτ_le P).mpr hP) ht, hτ_inv]⟩
+          freeTb_valid := fun i hi => by
+            rw [hft] at hi; rw [hfs, hthw]
+            exact ⟨(hv.tbAlloc.freeTb_valid i hi).1, fun P hP ht => by
+              rw [hBf] at hP; rw [hbt] at ht; rw [hm2]
+              exact (hv.tbAlloc.freeTb_valid i hi).2 _ ((hτ_le P).mpr hP) ht⟩
+          freeTb_inj := by rw [hft, hfs]; exact hv.tbAlloc.freeTb_inj
+          tbHighWater_supply := by
+            rw [hthw, hft, hBf, Finset.card_equiv (Equiv.swap bp.topSwapSrc bp.topSwapDst)
+              (t := (Finset.range (bp.bFull + 1)).filter
+                (fun P => bp.blkTag P = 0 ∨ bp.blkTag P = 2))
+              fun P => by simp only [mem_filter, mem_range, Nat.lt_succ_iff, hbt, hτ_le]]
+            exact hv.tbAlloc.tbHighWater_supply
+          tbHighWater_le_max := by rw [hthw, hM]; exact hv.tbAlloc.tbHighWater_le_max }
       topSwap_act_le := by rw [htsa]; decide
       topSwap_valid := fun h => by rw [htsa] at h; exact absurd h (by decide)
       tail_fwd := fun b hb k hge hlt => by
@@ -1698,43 +1658,34 @@ private theorem CoreValid.topSwap_mid_toPhys {bp : BlockPoolState} (hv : bp.Core
       arr (bp.toPhys b' loc') := by
   have hK := hv.K_pos
   obtain ⟨hcur_lt, _, _, _, _⟩ := hv.topSwap_valid ha1
-  set S := bp.topSwapSrc
-  set D := bp.topSwapDst
-  set cur := bp.topSwapCur
+  set S := bp.topSwapSrc; set D := bp.topSwapDst; set cur := bp.topSwapCur
   set bp' : BlockPoolState := { bp with topSwapCur := cur + 1 }
   set sw : PhysSwap := ⟨S * bp.K + cur, D * bp.K + cur⟩
+  have hsw_eq : ∀ x, sw.apply arr x = arr (Equiv.swap sw.p₁ sw.p₂ x) := fun x => by
+    unfold PhysSwap.apply; split_ifs with h
+    · rw [h, Equiv.swap_self, Equiv.refl_apply]
+    · rw [Equiv.swap_comm]; exact congrFun (Equiv.comp_swap_eq_update sw.p₂ sw.p₁ arr).symm x
+  let f : ℕ → ℕ := fun P => P * bp.K + cur
+  have hf_inj : Function.Injective f := fun _ _ h =>
+    Nat.eq_of_mul_eq_mul_right hK (Nat.add_right_cancel h)
   have hstep : ∀ P off, off < bp.K →
       sw.apply arr (bp'.effBlk P off * bp.K + off) = arr (bp.effBlk P off * bp.K + off) :=
     fun P off hoff => by
       by_cases ho : off = cur
       · rw [ho]
-        have he0 : bp.effBlk P cur = P := by unfold effBlk; simp [cur]
+        have he0 : bp.effBlk P cur = P := by
+          unfold effBlk; simp only [cur, lt_self_iff_false, and_false, ↓reduceIte]
         have he1 : bp'.effBlk P cur = Equiv.swap S D P := by
-          unfold effBlk; simp [bp', ha1, S, D]
-        rw [he0, he1, Equiv.swap_apply_def]
-        by_cases hS : P = S
-        · rw [hS, ite_eq_left rfl]; exact PhysSwap.apply_p₂ sw arr
-        · rw [ite_eq_right hS]
-          by_cases hD : P = D
-          · rw [hD, ite_eq_left rfl]; exact PhysSwap.apply_p₁ sw arr
-          · rw [ite_eq_right hD]
-            exact PhysSwap.apply_of_ne sw arr
-              (fun h => hS (by
-                have := congrArg (· / bp.K) h
-                rwa [Nat.mul_add_div_of_lt _ hcur_lt, Nat.mul_add_div_of_lt _ hcur_lt] at this))
-              (fun h => hD (by
-                have := congrArg (· / bp.K) h
-                rwa [Nat.mul_add_div_of_lt _ hcur_lt, Nat.mul_add_div_of_lt _ hcur_lt] at this))
+          unfold effBlk; simp only [bp', ha1, S, D, Nat.lt_succ_self, and_self, ↓reduceIte]
+        rw [he0, he1, hsw_eq]
+        change arr (Equiv.swap (f S) (f D) (f (Equiv.swap S D P))) = arr (f P)
+        rw [hf_inj.swap_apply, Equiv.swap_apply_self]
       · have he_eq : bp'.effBlk P off = bp.effBlk P off := by
-          unfold effBlk; simp [bp', ha1, cur, show off < cur + 1 ↔ off < cur by omega]
-        rw [he_eq]
-        exact PhysSwap.apply_of_ne sw arr
-          (fun h => ho (by
-            have := congrArg (· % bp.K) h
-            rwa [Nat.mul_add_mod_of_lt hoff, Nat.mul_add_mod_of_lt hcur_lt] at this))
-          (fun h => ho (by
-            have := congrArg (· % bp.K) h
-            rwa [Nat.mul_add_mod_of_lt hoff, Nat.mul_add_mod_of_lt hcur_lt] at this))
+          unfold effBlk; simp only [bp', cur, show off < cur + 1 ↔ off < cur by omega]
+        have hmod_ne : ∀ Q, bp.effBlk P off * bp.K + off ≠ Q * bp.K + cur := fun Q h => ho (by
+          have := congrArg (· % bp.K) h
+          rwa [Nat.mul_add_mod_of_lt hoff, Nat.mul_add_mod_of_lt hcur_lt] at this)
+        rw [he_eq]; exact PhysSwap.apply_of_ne sw arr (hmod_ne S) (hmod_ne D)
   change sw.apply arr (bp'.toPhys b' loc') = arr (bp.toPhys b' loc')
   unfold toPhys; dsimp only
   rw [show bp'.q = bp.q from rfl, show bp'.K = bp.K from rfl, show bp'.slabOf = bp.slabOf from rfl,
@@ -1774,7 +1725,8 @@ theorem CoreValid.topSwapStepOne_spec {bp : BlockPoolState} (hv : bp.CoreValid) 
       (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hD_lt hcur_lt).trans_le (by omega)
     by_cases hmid : bp.topSwapCur + 1 < bp.K
     · rw [ite_eq_left hmid]; dsimp only
-      refine ⟨{ hv with topSwap_valid := fun _ => ⟨hmid, hS_lt, hD_lt, hD_tag0, hSD⟩ },
+      refine ⟨{ hv with tbAlloc := { hv.tbAlloc with }
+                        topSwap_valid := fun _ => ⟨hmid, hS_lt, hD_lt, hD_tag0, hSD⟩ },
         rfl, fun _ => rfl, fun sw h => by injection h with he; rw [← he]; exact ⟨hpS, hpD⟩,
         fun arr b' loc' hb' _ => by
           simp only [Option.toList_some, applySwaps_cons, applySwaps_nil]
@@ -1825,23 +1777,9 @@ theorem CoreValid.topCleanOne_spec {bp : BlockPoolState} (hv : bp.CoreValid)
           · rw [ite_eq_left h3]
             obtain ⟨_, hidx_lt, hD_add3⟩ := hv.findTopSwapIdx_spec h3
             obtain ⟨hD_lt, hD_tag0, _⟩ := hv.unres_fwd bp.findTopSwapIdx hidx_lt
-            set bp_s : BlockPoolState :=
-              { bp with
-                topSwapAct := 1
-                topSwapSrc := P
-                topSwapDst := bp.unresStack bp.findTopSwapIdx
-                topSwapCur := 0 }
-            have hv_s : bp_s.CoreValid :=
-              { hv with
-                topSwap_act_le := le_rfl
-                topSwap_valid := fun _ =>
-                  ⟨hK, show P < bp.bFull by omega, hD_lt, hD_tag0,
-                    show P ≠ bp.unresStack bp.findTopSwapIdx by omega⟩ }
-            have htp_s : ∀ b' loc', bp_s.toPhys b' loc' = bp.toPhys b' loc' := fun b' loc' => by
-              have heff_s : ∀ E o, bp_s.effBlk E o = bp.effBlk E o := fun E o => by
-                unfold effBlk; simp [bp_s, ha1]
-              unfold toPhys physOfTail; dsimp only
-              simp only [bp_s, actCur, heff_s]; rfl
+            set bp_s := bp.startTopSwap P (bp.unresStack bp.findTopSwapIdx)
+            obtain ⟨hv_s, htp_s⟩ :=
+              hv.startTopSwap_coreValid (S := P) ha1 (by omega) hD_lt hD_tag0 (by omega)
             have hspec := hv_s.topSwapStepOne_spec
             rcases hstep : bp_s.topSwapStepOne with ⟨bp', osw⟩
             rw [hstep] at hspec

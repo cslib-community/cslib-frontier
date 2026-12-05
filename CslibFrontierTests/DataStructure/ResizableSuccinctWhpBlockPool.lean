@@ -18,7 +18,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 Concrete `decide` boundary tests (including `freeTbTop > 0` recycled tail-block ID allocation and
 all `topDebt` branches), non-vacuity `Balanced` witnesses across empty, wrapped-tail, recycled-ID,
 block-rollover (`rem = K - 1`), block-shrink (`0 < nSide ∧ rem = 0`), active promotion/demotion,
-and active top-swap regimes, and plain-import multi-step specification smoke checks for
+and active top-swap regimes, and plain-import staged and end-to-end specification smoke checks for
 `CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps`.
 -/
 
@@ -162,25 +162,27 @@ private theorem mkWrapPool_balanced {slabP topAct topDst topCur r1 ft : ℕ} (hs
         subst he; simp only [↓reduceIte]; exact ⟨by decide, by decide, trivial⟩
       act_fwd := fun _ _ hne => absurd rfl hne
       act_bwd := fun _ _ h2 => by dsimp only [mkWrapPool] at h2; split_ifs at h2; omega
-      tb_fwd := fun P hP hor => by
-        dsimp only [mkWrapPool, BlockPoolState.bFull] at hP hor ⊢
-        have hne : P ≠ slabP := by rcases hor with h0 | h2 <;> split_ifs at * <;> omega
-        rw [hBf_eq] at hP ⊢; split_ifs at hP ⊢ <;> omega
-      freeTb_valid := fun i hi => by
-        dsimp only [mkWrapPool, BlockPoolState.bFull] at hi ⊢
-        refine ⟨by omega, fun P hP hor => ?_⟩
-        have hne : P ≠ slabP := by rcases hor with h0 | h2 <;> split_ifs at * <;> omega
-        rw [hBf_eq] at hP ⊢; split_ifs at hP ⊢ <;> omega
-      freeTb_inj := fun i _ j _ heq => by dsimp only [mkWrapPool] at heq; omega
-      tbHighWater_supply := by
-        have hcard : ∀ bf ∈ ({6, 7} : Finset ℕ), ∀ s < 5,
-            bf ≤ ((Finset.range (bf + 1)).filter fun P =>
-              (if P = s then 1 else 0) = 0 ∨ (if P = s then 1 else 0) = 2).card := by decide
-        have hmem : (mkWrapPool slabP topAct topDst topCur r1 ft).bFull ∈ ({6, 7} : Finset ℕ) := by
-          change (320 + r1) / 64 ∈ _; rw [hBf_eq]; split_ifs <;> decide
-        have hc := hcard _ hmem slabP hs
-        exact (Nat.add_comm _ ft).le.trans (Nat.add_le_add_left hc ft)
-      tbHighWater_le_max := by dsimp only [mkWrapPool]; rw [hBf_eq]; split_ifs <;> omega
+      tbAlloc :=
+        { tb_fwd := fun P hP hor => by
+            dsimp only [mkWrapPool, BlockPoolState.bFull] at hP hor ⊢
+            have hne : P ≠ slabP := by rcases hor with h0 | h2 <;> split_ifs at * <;> omega
+            rw [hBf_eq] at hP ⊢; split_ifs at hP ⊢ <;> omega
+          freeTb_valid := fun i hi => by
+            dsimp only [mkWrapPool, BlockPoolState.bFull] at hi ⊢
+            refine ⟨by omega, fun P hP hor => ?_⟩
+            have hne : P ≠ slabP := by rcases hor with h0 | h2 <;> split_ifs at * <;> omega
+            rw [hBf_eq] at hP ⊢; split_ifs at hP ⊢ <;> omega
+          freeTb_inj := fun i _ j _ heq => by dsimp only [mkWrapPool] at heq; omega
+          tbHighWater_supply := by
+            have hcard : ∀ bf ∈ ({6, 7} : Finset ℕ), ∀ s < 5,
+                bf ≤ ((Finset.range (bf + 1)).filter fun P =>
+                  (if P = s then 1 else 0) = 0 ∨ (if P = s then 1 else 0) = 2).card := by decide
+            have hmem : (mkWrapPool slabP topAct topDst topCur r1 ft).bFull ∈
+                ({6, 7} : Finset ℕ) := by
+              change (320 + r1) / 64 ∈ _; rw [hBf_eq]; split_ifs <;> decide
+            have hc := hcard _ hmem slabP hs
+            exact (Nat.add_comm _ ft).le.trans (Nat.add_le_add_left hc ft)
+          tbHighWater_le_max := by dsimp only [mkWrapPool]; rw [hBf_eq]; split_ifs <;> omega }
       topSwap_act_le := ha_le
       topSwap_valid := fun ha => by
         obtain ⟨hcur, hdst, hne⟩ := hswap ha
@@ -452,12 +454,13 @@ theorem actMidPool_balanced : actMidPool.Balanced where
         have hlt2 : P < 2 := by split_ifs at h2; omega
         have : P = 0 ∨ P = 1 := by omega
         rcases this with rfl | rfl <;> decide
-      tb_fwd := fun P hP _ => by
-        dsimp only [actMidPool, BlockPoolState.bFull] at hP ⊢; exact ⟨by omega, rfl⟩
-      freeTb_valid := fun _ hi => by dsimp only [actMidPool] at hi; omega
-      freeTb_inj := fun _ hi => by dsimp only [actMidPool] at hi; omega
-      tbHighWater_supply := by decide
-      tbHighWater_le_max := by decide
+      tbAlloc :=
+        { tb_fwd := fun P hP _ => by
+            dsimp only [actMidPool, BlockPoolState.bFull] at hP ⊢; exact ⟨by omega, rfl⟩
+          freeTb_valid := fun _ hi => by dsimp only [actMidPool] at hi; omega
+          freeTb_inj := fun _ hi => by dsimp only [actMidPool] at hi; omega
+          tbHighWater_supply := by decide
+          tbHighWater_le_max := by decide }
       topSwap_act_le := by decide
       topSwap_valid := fun h => by simp [actMidPool] at h
       tail_fwd := actMidPool_tail_fwd
@@ -534,5 +537,76 @@ theorem stepAppend_stepPopBack_chain_smoke (arr : ℕ → ℕ) :
   have hn2_eq : ((wrapPool.stepAppend 0).1.stepPopBack 1).1.nSide = 420 := by
     rw [hn₂, hn₁]; decide
   rw [← hbc2_eq, hnew₃, hn2_eq]; exact hpop_eq
+
+theorem staged_append_binary_doubling_smoke (arr : ℕ → ℕ) :
+    let bp0 := wrapPool.rawPostAppend 0
+    let r1 := BlockPoolState.runBktTicks 0 8 bp0
+    let r2 := BlockPoolState.runBktTicks 0 8 r1.1
+    (r2.1, r1.2 ++ r2.2) = wrapPool.stepAppend 0 ∧
+    bp0.StepInv 0 16 ∧
+    bp0.toPhys 0 320 = 420 ∧
+    r2.1.StepInv 0 0 ∧
+    (r1.2 ++ r2.2).length ≤ 16 ∧
+    applySwaps (r1.2 ++ r2.2) arr (r2.1.toPhys 0 320) = arr 420 := by
+  obtain ⟨hsi0, hM0, _, _, hn0, hbc0, _, _, hnew0, _⟩ :=
+    wrapPool_balanced.rawPostAppend_spec (b := 0) (by decide) (by decide)
+  have hsplit : wrapPool.stepAppend 0 =
+      let r1 := BlockPoolState.runBktTicks 0 8 (wrapPool.rawPostAppend 0)
+      let r2 := BlockPoolState.runBktTicks 0 8 r1.1
+      (r2.1, r1.2 ++ r2.2) := by
+    rw [BlockPoolState.stepAppend_eq, show (16 : ℕ) = 8 + 8 by decide,
+      BlockPoolState.runBktTicks_add]
+  have h16 := BlockPoolState.StepInv.runBktTicks_spec 16 (hM0.symm ▸ (by decide : 0 < wrapPool.M))
+    hsi0
+  rw [← BlockPoolState.stepAppend_eq, hsplit] at h16
+  obtain ⟨hsi_fin, _, _, _, _, _, _, hlen, _, harr⟩ := h16
+  refine ⟨hsplit.symm, hsi0, hnew0, hsi_fin, hlen, ?_⟩
+  exact (harr arr 0 320 (hM0.symm ▸ by decide) (by rw [hbc0]; decide)).trans (congrArg arr hnew0)
+
+theorem staged_popBack_binary_doubling_smoke (arr : ℕ → ℕ) :
+    let p0 := topDirtyIdlePool.prepPopBktBack 1
+    let bp_c := p0.1.commitPopBktBack 1
+    let rb := BlockPoolState.runBktTicks 1 16 bp_c
+    let rc1 := BlockPoolState.runTopCleanTicks 8 rb.1
+    let rc2 := BlockPoolState.runTopCleanTicks 8 rc1.1
+    (rc2.1, p0.2.toList ++ rb.2 ++ (rc1.2 ++ rc2.2)) = topDirtyIdlePool.stepPopBack 1 ∧
+    bp_c.StepInv 1 16 ∧
+    rb.1.StepInv 1 0 ∧
+    rc2.1.StepInv 1 0 ∧
+    rc2.1.topDebt = rb.1.topDebt - 16 ∧
+    (rc1.2 ++ rc2.2).length ≤ 16 ∧
+    applySwaps (rc1.2 ++ rc2.2) arr (rc2.1.toPhys 0 0) = arr (rb.1.toPhys 0 0) := by
+  dsimp only
+  rcases hp0 : topDirtyIdlePool.prepPopBktBack 1 with ⟨bp1, osw0⟩
+  dsimp only
+  have hprep :=
+    BlockPoolState.Balanced.prepPopBktBack_spec.{0} topDirtyIdlePool_balanced (b := 1)
+      (by decide) (by decide)
+  rw [hp0] at hprep
+  obtain ⟨hbal1, hM1, _, _, hn1, hbc1, _, htp_end, _, _⟩ := hprep
+  obtain ⟨hsi_c, hM_c, _, _, _, _, hbc_ne_c, _, _⟩ :=
+    hbal1.commitPopBktBack_spec (b := 1) (by rw [hM1]; decide) (by rw [hbc1 1]; decide)
+      (by rw [hbc1 1, hn1]; exact htp_end)
+  rcases hrb_eq : BlockPoolState.runBktTicks 1 16 (bp1.commitPopBktBack 1) with ⟨bp2, sws1⟩
+  dsimp only
+  have hrb := BlockPoolState.StepInv.runBktTicks_spec.{0} 16 (by rw [hM_c, hM1]; decide) hsi_c
+  rw [hrb_eq] at hrb
+  obtain ⟨hsi2, hM2, _, _, _, hbc2, _, _, _, _⟩ := hrb
+  have hsplit_c : BlockPoolState.runTopCleanTicks 16 bp2 =
+      let rc1 := BlockPoolState.runTopCleanTicks 8 bp2
+      let rc2 := BlockPoolState.runTopCleanTicks 8 rc1.1
+      (rc2.1, rc1.2 ++ rc2.2) := by
+    rw [show (16 : ℕ) = 8 + 8 by decide, BlockPoolState.runTopCleanTicks_add]
+  have hrc := BlockPoolState.StepInv.runTopCleanTicks_spec 16 hsi2
+  rw [hsplit_c] at hrc
+  obtain ⟨hsi_fin, _, _, _, _, _, hdebt_fin, hlen_c, _, harr_c⟩ := hrc
+  have hstep : topDirtyIdlePool.stepPopBack 1 =
+      let rc1 := BlockPoolState.runTopCleanTicks 8 bp2
+      let rc2 := BlockPoolState.runTopCleanTicks 8 rc1.1
+      (rc2.1, osw0.toList ++ sws1 ++ (rc1.2 ++ rc2.2)) := by
+    rw [BlockPoolState.stepPopBack_eq, hp0]; dsimp only; rw [hrb_eq]; dsimp only; rw [hsplit_c]
+  refine ⟨hstep.symm, hsi_c, hsi2, hsi_fin, hdebt_fin, hlen_c,
+    harr_c arr 0 0 (by rw [hM2, hM_c, hM1]; decide)
+      (by rw [hbc2 0, hbc_ne_c 0 (by decide), hbc1 0]; decide)⟩
 
 end CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
