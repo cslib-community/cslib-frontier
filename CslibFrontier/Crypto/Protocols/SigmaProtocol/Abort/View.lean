@@ -90,10 +90,10 @@ theorem SpecialHVZK.bind_respond_challenge_eq {X Y T C Z : Type u} {Rel : X → 
     {R : Type*} {P : SigmaProtocol X Y T C Z} {simulate : Y → C → PMF (T × Z)}
     (h : P.SpecialHVZK Rel simulate) {x x' : X} {y : Y} (hx : Rel x y) (hx' : Rel x' y)
     (kernel : T → PMF (C × R)) :
-    ((P.commit x y).bind fun ts => (kernel ts.fst).map fun cr =>
-      (ts.fst, cr.fst, P.respond x y ts.snd cr.fst, cr.snd)) =
-    (P.commit x' y).bind fun ts => (kernel ts.fst).map fun cr =>
-      (ts.fst, cr.fst, P.respond x' y ts.snd cr.fst, cr.snd) :=
+    ((P.commit x y).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, P.respond x y ts.2 cr.1, cr.2)) =
+    (P.commit x' y).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, P.respond x' y ts.2 cr.1, cr.2) :=
   bind_respond_challenge_eq_of_transcript_eq P (h.transcript_eq_of_rel hx hx') kernel
 
 /-- Every special honest-verifier zero-knowledge Sigma protocol is witness indistinguishable
@@ -102,8 +102,8 @@ theorem SpecialHVZK.map_respond_challenge_eq {X Y T C Z : Type u} {Rel : X → Y
     {P : SigmaProtocol X Y T C Z} {simulate : Y → C → PMF (T × Z)}
     (h : P.SpecialHVZK Rel simulate) {x x' : X} {y : Y} (hx : Rel x y) (hx' : Rel x' y)
     (challenge : T → C) :
-    ((P.commit x y).map fun ts => (ts.fst, P.respond x y ts.snd (challenge ts.fst))) =
-      (P.commit x' y).map fun ts => (ts.fst, P.respond x' y ts.snd (challenge ts.fst)) :=
+    ((P.commit x y).map fun ts => (ts.1, P.respond x y ts.2 (challenge ts.1))) =
+      (P.commit x' y).map fun ts => (ts.1, P.respond x' y ts.2 (challenge ts.1)) :=
   map_respond_challenge_eq_of_transcript_eq P (h.transcript_eq_of_rel hx hx') challenge
 
 end Cslib.Crypto.Protocols.SigmaProtocol

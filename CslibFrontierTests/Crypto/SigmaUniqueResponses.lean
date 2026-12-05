@@ -107,16 +107,16 @@ example : (schnorr (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5)).SpecialSound
   haveI : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
   (schnorr_strongSpecialSoundness one_ne_zero).specialSoundness
 
-/-- Checks `okamoto_not_uniqueResponses_of_smul` over composite `ZMod 6` (`Fact.Prime` not needed)
-and `okamoto_not_uniqueResponses_of_card_eq` over `ZMod 5`. -/
+/-- Checks `okamoto_not_uniqueResponses_of_smul` over composite `ZMod 6` with nonzero dependent
+second generator `2 • 2 = 4 ≠ 0` (`Fact.Prime` not needed) and
+`okamoto_not_uniqueResponses_of_card_lt` over `ZMod 5` (`5 < 5 * 5`). -/
 example : ¬ (okamoto (Function.Embedding.refl (ZMod 6)) (2 : ZMod 6)
-    ((3 : ZMod 6) • (2 : ZMod 6))).UniqueResponses :=
+    ((2 : ZMod 6) • (2 : ZMod 6))).UniqueResponses :=
   haveI : Nontrivial (ZMod 6) := ⟨⟨0, 1, by decide⟩⟩
-  okamoto_not_uniqueResponses_of_smul 3
+  okamoto_not_uniqueResponses_of_smul 2
 
 example : ¬ (okamoto (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5) 2).UniqueResponses :=
-  haveI : Nontrivial (ZMod 5) := ⟨⟨0, 1, by decide⟩⟩
-  okamoto_not_uniqueResponses_of_card_eq (ZMod.card 5)
+  okamoto_not_uniqueResponses_of_card_lt (by rw [ZMod.card]; decide)
 
 /-- Checks `okamoto_uniqueResponsesAt_iff` negatively on `ZMod 5` and positively on degenerate
 `ZMod 1` (boundary for `[Nontrivial (ZMod q)]`). -/
@@ -127,10 +127,11 @@ example : ¬ (okamoto (Function.Embedding.refl (ZMod 5)) (1 : ZMod 5) 2).UniqueR
 example : (okamoto (Function.Embedding.refl (ZMod 1)) (0 : ZMod 1) 0).UniqueResponses :=
   fun _ => okamoto_uniqueResponsesAt_iff.mpr fun _ _ _ => Subsingleton.elim _ _
 
-/-- Checks `linearSystem_not_uniqueResponses_of_card_lt` for a 2-generator representation over
-composite `ZMod 6` (`6 ^ 1 < 6 ^ 2`) and positive unique responses on `ZMod 5 × ZMod 5`. -/
-example : ¬ (linearSystem (G := ZMod 6) (Function.Embedding.refl (ZMod 6)) 1 2).UniqueResponses :=
-  linearSystem_not_uniqueResponses_of_card_lt (by rw [ZMod.card]; decide)
+/-- Checks `linearSystem_not_uniqueResponsesAt_of_card_lt` at a concrete nonzero `1 × 2` system
+over composite `ZMod 6` (`6 ^ 1 < 6 ^ 2`) and positive unique responses on `ZMod 5 × ZMod 5`. -/
+example : ¬ (linearSystem (Function.Embedding.refl (ZMod 6)) 1 2).UniqueResponsesAt
+    ((fun _ => ![(1 : ZMod 6), 2]), fun _ => (0 : ZMod 6)) :=
+  linearSystem_not_uniqueResponsesAt_of_card_lt (by rw [ZMod.card]; decide)
 
 example : (linearSystem (Function.Embedding.refl (ZMod 5)) 1 2).UniqueResponsesAt
     ((fun _ => ![(1, 0), (0, 1)]), fun _ => (0 : ZMod 5 × ZMod 5)) := by

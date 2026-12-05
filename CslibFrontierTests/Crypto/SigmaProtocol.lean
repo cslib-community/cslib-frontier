@@ -138,17 +138,17 @@ example (c : ZMod 11) :
   okamoto_specialHVZK.transcript_eq_of_rel (by decide) (by decide) c
 
 example (kernel : ZMod 11 → PMF (ZMod 11 × Bool)) :
-    (((okamoto ι (1 : ZMod 11) 3).commit (4, 1) 7).bind fun ts => (kernel ts.fst).map fun cr =>
-      (ts.fst, cr.fst, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.snd cr.fst, cr.snd)) =
-    ((okamoto ι (1 : ZMod 11) 3).commit (1, 2) 7).bind fun ts => (kernel ts.fst).map fun cr =>
-      (ts.fst, cr.fst, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.snd cr.fst, cr.snd) :=
+    (((okamoto ι (1 : ZMod 11) 3).commit (4, 1) 7).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.2 cr.1, cr.2)) =
+    ((okamoto ι (1 : ZMod 11) 3).commit (1, 2) 7).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.2 cr.1, cr.2) :=
   okamoto_specialHVZK.bind_respond_challenge_eq (by decide) (by decide) kernel
 
 example (challenge : ZMod 11 → ZMod 11) :
     (((okamoto ι (1 : ZMod 11) 3).commit (4, 1) 7).map fun ts =>
-      (ts.fst, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.snd (challenge ts.fst))) =
+      (ts.1, (okamoto ι (1 : ZMod 11) 3).respond (4, 1) 7 ts.2 (challenge ts.1))) =
     ((okamoto ι (1 : ZMod 11) 3).commit (1, 2) 7).map fun ts =>
-      (ts.fst, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.snd (challenge ts.fst)) :=
+      (ts.1, (okamoto ι (1 : ZMod 11) 3).respond (1, 2) 7 ts.2 (challenge ts.1)) :=
   okamoto_specialHVZK.map_respond_challenge_eq (by decide) (by decide) challenge
 
 /-- `(3, 8, 2)` is not a Diffie–Hellman triple, so no two of its accepting conversations share a
