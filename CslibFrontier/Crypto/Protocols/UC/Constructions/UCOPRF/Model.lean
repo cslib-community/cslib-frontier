@@ -204,6 +204,24 @@ private theorem runRO_map_ofList {α : Type} (F : DecodablePrimeOrderGroupFamily
     · simp only [partyROHandler, fnPartyRO, hi, ↓reduceIte, PMF.map_comp]
       rw [← evalRO_map_ofList F outBits κ roQ ro hro, PMF.map_comp]; rfl
 
+private theorem real_handle_ro_step (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (roNetQ : RoutedNetQ 2 (OPRFROQuery F) (OPRFROQuery F)) (p : OPRFProtoState F)
+    (ro : RandomOracleState (OPRFROQuery F) OPRFROValue) :
+    oprfRealHandler F gen outBits κ C (.inr (.inr (.inr roNetQ))) (p, ro) =
+      (Machine.closeEval (((corruptRouter C ((oprfRO F outBits).toProtocol κ C)).handle
+        (.inr roNetQ)).run ro)).map
+          fun (r, ro') => (.inr (.inr r), (p, ro')) := by
+  have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inr roNetQ)
+  change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
+    (.inr (.inr (.inr roNetQ)))).run (p, ro)) = _
+  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
+  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
+    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
+      (.inr (.inr roNetQ))).run (p, ro))).map _ = _
+  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inr, Machine.runFrom_map,
+    Machine.runFrom_query, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]; rfl
+
 private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (roQ : OPRFROQuery F) (p : OPRFProtoState F)
@@ -213,15 +231,7 @@ private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
         ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map
           fun r => (.inr (.inr (.inl (some r.1))), (p, r.2))
       else PMF.pure (.inr (.inr (.inl none)), (p, ro)) := by
-  have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inr (.inl (i, roQ)))
-  change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
-    (.inr (.inr (.inr (.inl (i, roQ)))))).run (p, ro)) = _
-  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
-  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
-    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
-      (.inr (.inr (.inl (i, roQ))))).run (p, ro))).map _ = _
-  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inr, Machine.runFrom_map,
-    Machine.runFrom_query, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
+  rw [real_handle_ro_step]
   by_cases hi : i ∈ C
   · erw [corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map]
     rw [Machine.closeEval_map]; erw [PMF.map_comp]
@@ -233,7 +243,7 @@ private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
     rw [← PMF.bind_pure_comp]; congr 1; funext a; erw [PMF.pure_map]; rfl
   · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
     rw [Machine.closeEval_pure, PMF.pure_map]
-    simp only [hi, ↓reduceIte]; rfl
+    simp only [hi, ↓reduceIte]
 
 private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -242,15 +252,7 @@ private theorem real_handle_ro_backdoor (F : DecodablePrimeOrderGroupFamily)
     oprfRealHandler F gen outBits κ C (.inr (.inr (.inr (.inr roQ)))) (p, ro) =
       ((evalRandomOracle (oprfROSample F outBits) roQ).run ro).eval.map
         fun r => (.inr (.inr (.inr r.1)), (p, r.2)) := by
-  have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inr (.inr roQ))
-  change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
-    (.inr (.inr (.inr (.inr roQ))))).run (p, ro)) = _
-  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
-  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
-    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
-      (.inr (.inr (.inr roQ)))).run (p, ro))).map _ = _
-  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inr, Machine.runFrom_map,
-    Machine.runFrom_query, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
+  rw [real_handle_ro_step]
   erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, PMF.map_comp]
   change (Machine.closeEval (ProbOracleComp.sample
     ((evalRandomOracle (oprfROSample F outBits) roQ).run ro))).map _ = _

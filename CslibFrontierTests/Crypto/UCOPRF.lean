@@ -247,7 +247,7 @@ example :
 example :
     let c0 : OPRFSimCore schnorrDecodableGroups := { desc := d23, key := 5 }
     let stPend : OPRFStatus schnorrDecodableGroups.Desc :=
-      { param := d23, allowed := 1, pending := true }
+      { param := d23, allowed := 2, pending := true }
     let cAuth : OPRFSimCore schnorrDecodableGroups :=
       { desc := d23, key := 5, simBlinded := some (UnitScalar.ofUnit u3, (2 : ℕ).bits) }
     let resp := schnorrDecodableGroups.smul (d23, 5, (2 : ℕ).bits)
@@ -388,7 +388,7 @@ example :
     congr 1
 
 -- `simHandleNet` on `deliverToClient`: under `C = {0}`, delivers `some tag` and keeps `simResp`;
--- under `C = ∅`, delivers `none` and clears `simResp`, rejecting mismatched `b`.
+-- under `C = ∅`, delivers `none` and clears `simResp`, rejecting valid mismatched `(2 : ℕ).bits`.
 example :
     let resp := schnorrDecodableGroups.smul (d23, 5, (2 : ℕ).bits)
     let tag := unblindWord schnorrDecodableGroups d23 (UnitScalar.ofUnit u3) (4 : ℕ).bits
@@ -406,17 +406,19 @@ example :
       (queryNet (NetQ := OPRFIdealNetQ) (NetR := OPRFIdealNetR schnorrDecodableGroups)
         (.inr (.deliver none)) >>= fun _ =>
         pure (.ack, { cBoth with simResp := none, simBlinded := none })) ∧
-    simHandleNet schnorrDecodableGroups ∅ stPend (.deliverToClient (5 : ℕ).bits)
+    simHandleNet schnorrDecodableGroups ∅ stPend (.deliverToClient (2 : ℕ).bits)
         { cBoth with simResp := some (4 : ℕ).bits } =
       pure (.ack, { cBoth with simResp := some (4 : ℕ).bits }) := by
   have h0in : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1out : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  have h2 : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true := by
+    rw [schnorrDecodableGroups_isElem]; decide
   have h4 : schnorrDecodableGroups.isElem (d23, (4 : ℕ).bits) = true := by
     rw [schnorrDecodableGroups_isElem]; decide
-  have hne : ((4 : ℕ).bits == (5 : ℕ).bits) = false := by decide
+  have hne : ((4 : ℕ).bits == (2 : ℕ).bits) = false := by decide
   refine ⟨by simp [simHandleNet, allowDeliverToClient, h0in, h1out, h4],
     by simp [simHandleNet, allowDeliverToClient, h4],
-    by simp [simHandleNet, allowDeliverToClient, hne]⟩
+    by simp [simHandleNet, allowDeliverToClient, h2, hne]⟩
 
 -- Under `C = {1}`, `simHandleRO` on `.hashOut [true] (k_sim • H₁(d23, [true]))` calls `foprf`
 -- as party `1` when an allowance is available, and samples a fresh digest on refusal.

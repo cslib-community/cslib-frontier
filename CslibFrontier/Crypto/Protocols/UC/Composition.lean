@@ -425,20 +425,8 @@ theorem closeEval_runFrom_liftParty
     Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR) prog) s) =
       ProbOracleComp.runWith
         (fun q t => Machine.closeEval ((M.handle (.inl q)).run t)) prog s := by
-  induction prog using ProbOracleComp.induction generalizing s with
-  | pure a => rw [liftParty_pure]; erw [Machine.runFrom_pure]; exact Machine.closeEval_pure _
-  | sample_bind _ cont ih =>
-    rw [liftParty_bind, liftParty_sample, ProbOracleComp.runWith_sample_bind]
-    erw [Machine.runFrom_bind, Machine.runFrom_sample]
-    simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-      PMF.bind_map]
-    exact bind_congr fun a => ih a s
-  | query_bind q cont ih =>
-    rcases q with ⟨i, x⟩
-    rw [liftParty_bind, liftParty_query, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    erw [Machine.runFrom_bind, Machine.runFrom_query]
-    rw [Machine.closeEval_bind]
-    congr 1; funext ⟨r, t⟩; exact ih r t
+  rw [liftParty, closeEval_runFrom_interpret_sumHandler]
+  simp only [queryParty, Machine.runFrom_query]
 
 /-- Private samples lifted through `liftParty` marginalize out of closed evaluation. -/
 theorem closeEval_runFrom_liftParty_sample_bind {β : Type}
@@ -447,9 +435,8 @@ theorem closeEval_runFrom_liftParty_sample_bind {β : Type}
     Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR)
         (ProbOracleComp.sample p >>= k)) s) =
       p.eval.bind fun a =>
-        Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR) (k a)) s) := by
-  rw [closeEval_runFrom_liftParty, ProbOracleComp.runWith_sample_bind]
-  simp only [← closeEval_runFrom_liftParty]
+        Machine.closeEval (M.runFrom (liftParty (NetQ := NetQ) (NetR := NetR) (k a)) s) :=
+  closeEval_runFrom_interpret_sumHandler_sample_bind M _ p k s
 
 /-- Party-input handler equation for `hybridWrap`. -/
 theorem hybridWrap_handle_inl

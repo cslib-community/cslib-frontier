@@ -92,18 +92,6 @@ private theorem fcomVal_runFrom_liftParty_query_bind {κ : ℕ} {C : Finset (Fin
   rw [liftParty_bind]
   erw [Machine.runFrom_bind, hq, pure_bind]
 
-private theorem closeEval_runFrom_liftNet_sample_bind {κ : ℕ} {C : Finset (Fin 2)} {α β : Type}
-    (p : ProbComp α) (k : α → ProbOracleComp (FzkMembershipNetSpec X W) β) (sf : ZKState X) :
-    Machine.closeEval ((corruptRouter C ((fzkMembership cfg.rel).toProtocol κ C)).runFrom
-      (liftNet (ProbOracleComp.sample p >>= k)) sf) =
-      p.eval.bind fun a => Machine.closeEval
-        ((corruptRouter C ((fzkMembership cfg.rel).toProtocol κ C)).runFrom
-          (liftNet (k a)) sf) := by
-  simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map]
-  rfl
-
 private theorem fzkMembership_runFrom_liftNet_backdoor_bind {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
     (bq : ZKBackdoor X) (sf : ZKState X) {r : Option X} {sf' : ZKState X}
     (h : ((fzkMembership cfg.rel).onBackdoor bq).run sf = pure (r, sf'))
@@ -519,7 +507,7 @@ private theorem closeEval_simEnsureTranscriptPMF_bind {simComp : ℕ → X → E
           cases sf.stmt with
           | none => simp only [PMF.pure_map]; rfl
           | some x =>
-            rw [closeEval_runFrom_liftNet_sample_bind cfg, PMF.map_comp]; rfl
+            erw [closeEval_runFrom_liftNet_sample_bind]; rw [PMF.map_comp]; rfl
   simp only [liftNet, Machine.liftRightProgram_bind]
   erw [Machine.runFrom_bind]
   simp only [Machine.closeEval_bind]
@@ -568,7 +556,7 @@ private theorem idealOracle_eq_idealStep [DecidableRel cfg.rel] [DecidableEq X] 
         cases ss.verifier with
         | committed _ | opened _ _ _ | done _ => exact PMF.pure_map _ _
         | idle =>
-          rw [closeEval_runFrom_liftNet_sample_bind cfg, PMF.map_bind]
+          erw [closeEval_runFrom_liftNet_sample_bind]; rw [PMF.map_bind]
           exact congrArg (PMF.bind _) (funext fun _ => PMF.pure_map _ _)
     | readCommit =>
       dsimp only [idealStep, sigmaZKSim, StateT.run]

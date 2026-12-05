@@ -397,10 +397,8 @@ theorem runWith_simQueryStatus_foprf (F : DecodablePrimeOrderGroupFamily)
   have hstat :
       Machine.closeEval (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle
         (.inr (.inr .status))).run f) = PMF.pure (.inr (.status f.toStatus), f) := by
-    erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
-      Machine.closeEval_sample]
-    change PMF.map (fun p => (Sum.inr p.1, p.2)) ((foprfOnBackdoor outBits .status f).eval) = _
-    simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map]
+    erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inr]
+    simp only [foprf, foprfOnBackdoor, StateT.run, ProbComp.eval_pure, PMF.pure_map]; rfl
   erw [hstat]
   rw [PMF.pure_bind, ProbOracleComp.runWith_pure]
 
