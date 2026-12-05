@@ -168,10 +168,11 @@ private theorem scatter_whileSafe {n sz w base : ℕ} {z : Fin n}
 root is discarded by the original finite cutoff. The degree accumulator remains a runtime word. -/
 @[expose] def scatterSafe (w : ℕ) (d : Fin 4 → ℕ) (mem : Memory.State) : Prop :=
   Fits w (d 1 + (9 * d 0 + 5)) ∧ d 2 < d 0 ∧
-    whileSafe (fun (_ : Unit) (a : Option ℕ × ℕ) => optionWords a.1 0 ≠ 0)
-      (fun a : Unit × (Option ℕ × ℕ) => DataStructure.link (E := Memory.spec 0)
-        ((layout (d 0) (d 1)).methods 0) (scatterStep (optionWords a.2.1 1, a.2.2)))
-      (fun w a mem => scatterStepSafe w ![d 0, d 1, optionWords a.2.1 1, a.2.2] mem)
+    whileSafe (fun (_ : Unit) ((root, _) : Option ℕ × ℕ) => optionWords root 0 ≠ 0)
+      (fun ((_, (root, md)) : Unit × (Option ℕ × ℕ)) => DataStructure.link (E := Memory.spec 0)
+        ((layout (d 0) (d 1)).methods 0) (scatterStep (optionWords root 1, md)))
+      (fun w ((_, (root, md)) : Unit × (Option ℕ × ℕ)) mem =>
+        scatterStepSafe w ![d 0, d 1, optionWords root 1, md] mem)
       w () (d 0 + 1) (some (d 2), d 3) mem
 
 /-- The original placement invariant supplies the native loop domain. Each collision removes
