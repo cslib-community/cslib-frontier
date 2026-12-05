@@ -80,6 +80,14 @@ hashing, arbitrary key universes `n_max ≤ U`, value payloads `Fin V`, and arbi
   Thorup's `k`-uniqueness threshold holds for all `whpThreshold c ≤ n_max`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.sum_sub_capFront_le_poolSize`:
   3-case front-yard/backyard conservation bound across all `0 ≤ n ≤ n_max`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.quotient_val_whp_bits_le_optBits`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.key_val_bits_le_optBits_of_le_two_pow`:
+  shared `(quotient, value)` and uncompressed `(key, value)` bit-accounting bounds against
+  `Dynamic.optBits`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.totalBTreeNodesWhp_bits_le`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.hash_tables_space_le`:
+  3-role SWAR B+-tree bit budget and combined double-tabulation word bound for
+  `whpThreshold c ≤ n_max`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.whpSpace_le_succinctWords`:
   `whpSpace c U V w n_max ≤ Dynamic.succinctWords (whpSpaceFactor c) whpSpaceConst U V w n_max`
   for every `w` and every `n_max ≤ U`.
@@ -220,6 +228,11 @@ theorem whpThreshold_pos (c : ℕ) : 0 < whpThreshold c := by
 /-- Number of Feistel buckets `M = 2 ^ bWhp n_max`. -/
 @[expose] def numBucketsWhp (n_max : ℕ) : ℕ :=
   2 ^ bWhp n_max
+
+/-- For every positive capacity `0 < n_max`, `numBucketsWhp n_max ≤ n_max`. -/
+theorem numBucketsWhp_le {n_max : ℕ} (hn : 0 < n_max) :
+    numBucketsWhp n_max ≤ n_max :=
+  (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)).trans (Nat.pow_log_le_self 2 hn.ne')
 
 /-- Stored quotient bit-width `keyBits U - bWhp n_max`. -/
 @[expose] def quotBitsWhp (U n_max : ℕ) : ℕ :=
@@ -742,56 +755,46 @@ theorem headerWords_le_largeSpaceWhp (c U V w n_max : ℕ) : 32 ≤ largeSpaceWh
 /-- Universal additive `w`-bit word slack (`160` words, independent of `c, U, V, w, n_max`). -/
 @[expose, wram_arith] def whpSpaceConst : ℕ := 160
 
-/-- Universal bit accounting for `n_max` quotients of `quotBitsWhp U n_max` bits and `n_max` values
-of `valBits V` bits across all `n_max ≤ U`. -/
-private theorem quotient_val_whp_bits_le_optBits {U V n_max : ℕ} (hnU : n_max ≤ U) :
-    n_max * quotBitsWhp U n_max + n_max * valBits V ≤
-      Dynamic.optBits U V n_max + 14 * n_max * Dynamic.logLogFactor n_max := by
-  have hpow_n : n_max ≤ 2 ^ (bWhp n_max + 12 * Dynamic.logLogFactor n_max + 1) := by
-    rcases Nat.eq_zero_or_pos n_max with rfl | _
+/-- Universal bit accounting for `n` quotients of `quotBitsWhp U N` bits and `n` values of
+`valBits V` bits whenever `n ≤ N ≤ U`. -/
+theorem quotient_val_whp_bits_le_optBits {U V n N : ℕ} (hnN : n ≤ N) (hNU : N ≤ U) :
+    n * quotBitsWhp U N + n * valBits V ≤
+      Dynamic.optBits U V n + 12 * n * Dynamic.logLogFactor N + 2 * n := by
+  have hpow_N : N ≤ 2 ^ (bWhp N + 12 * Dynamic.logLogFactor N + 1) := by
+    rcases Nat.eq_zero_or_pos N with rfl | _
     · exact Nat.zero_le _
-    · exact (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le.trans
+    · exact (Nat.lt_pow_succ_log_self Nat.one_lt_two N).le.trans
         (Nat.pow_le_pow_right (by decide) (by wram_omega))
-  have hexp : n_max * keyBits U ≤
-      n_max + n_max * (bWhp n_max + 12 * Dynamic.logLogFactor n_max + 1) +
-        Nat.clog 2 (U.choose n_max) :=
-    Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU hpow_n
-  have hsplit : keyBits U = quotBitsWhp U n_max + bWhp n_max := (quotBitsWhp_add_bWhp hnU).symm
-  have hnl := Nat.le_mul_of_pos_right n_max (Dynamic.one_le_logLogFactor n_max)
+  have hexp : n * keyBits U ≤
+      n + n * (bWhp N + 12 * Dynamic.logLogFactor N + 1) + Nat.clog 2 (U.choose n) :=
+    Nat.mul_clog_le_add_clog_choose Nat.one_lt_two (hnN.trans hNU) (hnN.trans hpow_N)
+  have hsplit : keyBits U = quotBitsWhp U N + bWhp N := (quotBitsWhp_add_bWhp hNU).symm
   rw [hsplit, Nat.mul_add] at hexp
   unfold Dynamic.optBits valBits
-  have hr : n_max * (bWhp n_max + 12 * Dynamic.logLogFactor n_max + 1) =
-      n_max * bWhp n_max + 12 * (n_max * Dynamic.logLogFactor n_max) + n_max := by ring
-  have h14 : 14 * n_max * Dynamic.logLogFactor n_max =
-      14 * (n_max * Dynamic.logLogFactor n_max) := by ring
+  have hr : n * (bWhp N + 12 * Dynamic.logLogFactor N + 1) =
+      n * bWhp N + 12 * n * Dynamic.logLogFactor N + n := by ring
   omega
 
-/-- Small-`n_max` bit accounting (`n_max < whpThreshold c` and `n_max ≤ U`). -/
-private theorem small_bits_le_optBits {c U V n_max : ℕ} (hsmall : n_max < whpThreshold c)
-    (hnU : n_max ≤ U) :
-    n_max * 1 + n_max * keyBits U + n_max * valBits V ≤
-      Dynamic.optBits U V n_max + (bMinWhp c + 2) * n_max * Dynamic.logLogFactor n_max := by
-  have hpow_n : n_max ≤ 2 ^ bMinWhp c := by
-    unfold whpThreshold at hsmall
-    exact hsmall.le
-  have hexp : n_max * keyBits U ≤
-      n_max + n_max * bMinWhp c + Nat.clog 2 (U.choose n_max) :=
-    Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU hpow_n
-  have hll : 1 ≤ Dynamic.logLogFactor n_max := Dynamic.one_le_logLogFactor n_max
-  have hmul1 : (bMinWhp c + 2) * n_max ≤ (bMinWhp c + 2) * n_max * Dynamic.logLogFactor n_max :=
-    Nat.le_mul_of_pos_right _ hll
-  have hdist : (bMinWhp c + 2) * n_max = n_max * bMinWhp c + 2 * n_max := by ring
-  wram_omega
+/-- Universal bit accounting for `n` uncompressed `(key, value)` pairs whenever `n ≤ U` and
+`n ≤ 2 ^ b`. -/
+theorem key_val_bits_le_optBits_of_le_two_pow {U V n b : ℕ} (hnU : n ≤ U) (hn_pow : n ≤ 2 ^ b) :
+    n * keyBits U + n * valBits V ≤
+      Dynamic.optBits U V n + (b + 1) * n * Dynamic.logLogFactor n := by
+  have hexp : n * keyBits U ≤ n + n * b + Nat.clog 2 (U.choose n) :=
+    Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU hn_pow
+  have hmul : (b + 1) * n ≤ (b + 1) * n * Dynamic.logLogFactor n :=
+    Nat.le_mul_of_pos_right _ (Dynamic.one_le_logLogFactor n)
+  have hdist : (b + 1) * n = n * b + n := by ring
+  unfold Dynamic.optBits valBits
+  omega
 
-/-- Upper bound on `globalPtrBits n_max` when `whpThreshold c ≤ n_max`:
-`globalPtrBits n_max ≤ 2 * slabScale n_max`. -/
-private theorem globalPtrBits_le_two_mul_slabScale' {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    globalPtrBits n_max ≤ 2 * slabScale n_max := by
-  have hb : 0 < bucketBits n_max := by
-    have h := log_ge_mul_ell hth
-    have h1 := Dynamic.one_le_logLogFactor n_max
-    wram_omega
-  exact globalPtrBits_le_two_mul_slabScale hb
+/-- For every `whpThreshold c ≤ n_max`, the Feistel bucket bit-width `bucketBits n_max` is
+strictly positive. -/
+theorem bucketBits_pos_of_whpThreshold {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+    0 < bucketBits n_max := by
+  have h := log_ge_mul_ell hth
+  have h1 := Dynamic.one_le_logLogFactor n_max
+  wram_omega
 
 /-- Upper bound on `poolSizeWhp n_max` when `whpThreshold c ≤ n_max`:
 `poolSizeWhp n_max ≤ n_max / slabScale n_max`. -/
@@ -823,16 +826,6 @@ private theorem poolSizeWhp_le_div_scale {c n_max : ℕ} (hth : whpThreshold c �
     have := Nat.div_mul_le_self n_max (2 * slabScale n_max)
     linarith
   rw [poolSizeWhp_eq]; omega
-
-/-- Ceiling-division subadditivity for two word-bounded blocks, derived from
-`BitPackedArray.div_add_packedWords_le`. -/
-private theorem ceil_div_add_le (A c₁ B c₂ w : ℕ) :
-    ((A + w - 1) / w + c₁) + ((B + w - 1) / w + c₂) ≤
-      (A + B + w - 1) / w + (c₁ + c₂ + 1) := by
-  have h := div_add_packedWords_le A c₁ B 1 w
-  unfold packedWords at h
-  rw [Nat.mul_one] at h
-  omega
 
 /-- When `whpThreshold c ≤ n_max`, `2 ^ (3 * bCharWhp n_max) ≤ n_max`. -/
 theorem two_pow_three_mul_bCharWhp_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
@@ -885,8 +878,8 @@ theorem sublinear_table_bits_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max)
           Nat.mul_le_mul_right _ (two_le_slabScale n_max)
       _ = (slabScale n_max) ^ 2 := by ring
       _ ≤ (slabScale n_max) ^ 24 := Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-    exact ((globalPtrBits_le_two_mul_slabScale' hth).trans hsc).trans
-      (slabScale_pow24_le_pow_bChar hth)
+    exact ((globalPtrBits_le_two_mul_slabScale (bucketBits_pos_of_whpThreshold hth)).trans
+      hsc).trans (slabScale_pow24_le_pow_bChar hth)
   have hmaxTrie_lt : 6 * maxTrieNodesWhp c n_max ≤ 2 ^ bc := by
     have hc48 := le_cTabWhp c
     have hexp : cTabWhp c + 18 * Dynamic.logLogFactor n_max + 8 ≤ bc := calc
@@ -939,37 +932,26 @@ theorem sublinear_table_bits_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     htri _ _ _ hd_lt le_rfl hfp_lt_pow, htri _ _ _ (by omega : maxTrieNodesWhp c n_max ≤ 2 ^ bc)
       le_rfl hptr_lt_pow, hpair _ _ hmaxTrie_lt hptr_lt_pow, hpair _ _ hq6_lt hptr_lt_pow⟩
 
-private def auxPackedList (c n_max : ℕ) : List (ℕ × ℕ × ℕ) :=
+private def auxPackedList (c n_max : ℕ) : List PackedBlock :=
   let ell := Dynamic.logLogFactor n_max
   let M := numBucketsWhp n_max
-  [(1, n_max, 12 * ell + 4),
-   (1, M * (capFrontWhp n_max + capBackWhp n_max), 2),
-   (1, 16 * M, globalPtrBits n_max),
-   (1, M + 1, globalPtrBits n_max),
-   (1, M * capBackWhp n_max, globalPtrBits n_max),
-   (1, M * capBackWhp n_max, 12 * ell + 4),
-   (2, poolSizeWhp n_max, globalPtrBits n_max),
-   (1, totalBTreeNodesWhp n_max, nodeMetaBitsWhp n_max),
-   (1, totalBTreeNodesWhp n_max, keysWordBitsWhp n_max),
-   (1, totalBTreeNodesWhp n_max, valsWordBitsWhp n_max),
-   (2, maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max, globalPtrBits n_max),
-   (2, 6 * maxTrieNodesWhp c n_max, globalPtrBits n_max),
-   (2, 6 * qEpochWhp n_max + 6, globalPtrBits n_max)]
+  [⟨1, n_max, 12 * ell + 4⟩,
+   ⟨1, M * (capFrontWhp n_max + capBackWhp n_max), 2⟩,
+   ⟨1, 16 * M, globalPtrBits n_max⟩,
+   ⟨1, M + 1, globalPtrBits n_max⟩,
+   ⟨1, M * capBackWhp n_max, globalPtrBits n_max⟩,
+   ⟨1, M * capBackWhp n_max, 12 * ell + 4⟩,
+   ⟨2, poolSizeWhp n_max, globalPtrBits n_max⟩,
+   ⟨1, totalBTreeNodesWhp n_max, nodeMetaBitsWhp n_max⟩,
+   ⟨1, totalBTreeNodesWhp n_max, keysWordBitsWhp n_max⟩,
+   ⟨1, totalBTreeNodesWhp n_max, valsWordBitsWhp n_max⟩,
+   ⟨2, maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max, globalPtrBits n_max⟩,
+   ⟨2, 6 * maxTrieNodesWhp c n_max, globalPtrBits n_max⟩,
+   ⟨2, 6 * qEpochWhp n_max + 6, globalPtrBits n_max⟩]
 
-private theorem sum_mul_packedWords_le (w : ℕ) :
-    ∀ l : List (ℕ × ℕ × ℕ),
-      (l.map fun t => t.1 * packedWords t.2.1 t.2.2 w).sum ≤
-        ((l.map fun t => t.1 * t.2.1 * t.2.2).sum + w - 1) / w + 3 * (l.map (·.1)).sum
-  | [] => by simp
-  | t :: l => by
-    have ih := sum_mul_packedWords_le w l
-    have hstep := div_add_mul_packedWords_le t.1
-      (l.map fun x => x.1 * x.2.1 * x.2.2).sum (3 * (l.map (·.1)).sum) t.2.1 t.2.2 w
-    rw [Nat.add_comm ((l.map fun x => x.1 * x.2.1 * x.2.2).sum) (t.1 * t.2.1 * t.2.2)] at hstep
-    simp only [List.map_cons, List.sum_cons]
-    omega
-
-private theorem totalBTreeNodesWhp_bits_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+/-- Combined 3-role SWAR B+-tree node metadata, key, and value bit budget is at most
+`44928 * (n_max * Dynamic.logLogFactor n_max)` when `whpThreshold c ≤ n_max`. -/
+theorem totalBTreeNodesWhp_bits_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     totalBTreeNodesWhp n_max * nodeMetaBitsWhp n_max +
       totalBTreeNodesWhp n_max * keysWordBitsWhp n_max +
       totalBTreeNodesWhp n_max * valsWordBitsWhp n_max ≤
@@ -985,13 +967,18 @@ private theorem totalBTreeNodesWhp_bits_le {c n_max : ℕ} (hth : whpThreshold c
       have h1 := Nat.div_mul_le_self (32 * L ^ 12) (tMinWhp n_max - 1)
       have h3 : 32 * L ^ 12 / (tMinWhp n_max - 1) * tMinWhp n_max ≤ 64 * L ^ 12 := calc
         32 * L ^ 12 / (tMinWhp n_max - 1) * tMinWhp n_max
-            ≤ 32 * L ^ 12 / (tMinWhp n_max - 1) * (2 * (tMinWhp n_max - 1)) := by gcongr; omega
+            ≤ 32 * L ^ 12 / (tMinWhp n_max - 1) * (2 * (tMinWhp n_max - 1)) := by
+              gcongr
+              omega
         _ = 2 * (32 * L ^ 12 / (tMinWhp n_max - 1) * (tMinWhp n_max - 1)) := by ring
         _ ≤ 64 * L ^ 12 := by linarith
       have ht_le_L12 : 64 * tMinWhp n_max ≤ 64 * L ^ 12 := Nat.mul_le_mul_left 64 <|
         (tMinWhp_le_slabScale n_max).trans
           ((pow_one L).symm.trans_le (Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)))
-      unfold nSliceWhp; rw [Nat.add_mul]; dsimp only [L] at h3 ht_le_L12 ⊢; omega
+      unfold nSliceWhp
+      rw [Nat.add_mul]
+      dsimp only [L] at h3 ht_le_L12 ⊢
+      omega
     calc (3 * M * nSliceWhp n_max) * tMinWhp n_max
         = 3 * M * (nSliceWhp n_max * tMinWhp n_max) := by ring
       _ ≤ 3 * M * (128 * L ^ 12) := Nat.mul_le_mul_left _ hns
@@ -1019,11 +1006,11 @@ private theorem totalBTreeNodesWhp_bits_le {c n_max : ℕ} (hth : whpThreshold c
   linarith
 
 private theorem largeSpaceWhp_auxBits_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    ((auxPackedList c n_max).map fun t => t.1 * t.2.1 * t.2.2).sum ≤
+    ((auxPackedList c n_max).map fun b => b.copies * b.count * b.bits).sum ≤
       45030 * (n_max * Dynamic.logLogFactor n_max) := by
   have ⟨_, _, _, htc, htm, htl⟩ := sublinear_table_bits_le hth
   have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
-  have hptr := globalPtrBits_le_two_mul_slabScale' hth
+  have hptr := globalPtrBits_le_two_mul_slabScale (bucketBits_pos_of_whpThreshold hth)
   have hpool := poolSizeWhp_le_div_scale hth
   have hell := Dynamic.one_le_logLogFactor n_max
   have hL2 := two_le_slabScale n_max
@@ -1084,6 +1071,27 @@ private theorem largeSpaceWhp_auxBits_le {c n_max : ℕ} (hth : whpThreshold c �
   have htc' : maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max * globalPtrBits n_max ≤ n_max := htc
   linarith
 
+/-- Combined word space of the bucket and fingerprint double-tabulation tables is at most
+`(4 * n_max + w - 1) / w + 13` when `whpThreshold c ≤ n_max`. -/
+theorem hash_tables_space_le {c w n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+    BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (bWhp n_max) +
+    BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max) ≤
+      (4 * n_max + w - 1) / w + 13 := by
+  obtain ⟨htb1, htb2, htb3, _, _, _⟩ := sublinear_table_bits_le hth
+  let topB := BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) *
+    bCharWhp n_max
+  let b₁ := topB + BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) * bWhp n_max
+  let b₂ := topB +
+    BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) * fpBitsWhp n_max
+  have hsp_bkt := BitPackedDoubleTabulation.space_le w (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (bWhp n_max)
+  have hsp_fp := BitPackedDoubleTabulation.space_le w (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (fpBitsWhp n_max)
+  have hsum := ceil_div_add_le b₁ b₂ w
+  have hdiv := Nat.div_le_div_right (c := w) (show b₁ + b₂ + w - 1 ≤ 4 * n_max + w - 1 by omega)
+  dsimp only [b₁, b₂, topB] at hsum hdiv
+  omega
+
 /-- **Master succinct word-space bound** valid across all `c, U, V, w, n_max` with `n_max ≤ U`:
 `whpSpace c U V w n_max ≤ Dynamic.succinctWords (whpSpaceFactor c) whpSpaceConst U V w n_max`. -/
 theorem whpSpace_le_succinctWords {c U V w n_max : ℕ} (hnU : n_max ≤ U) :
@@ -1096,63 +1104,58 @@ theorem whpSpace_le_succinctWords {c U V w n_max : ℕ} (hnU : n_max ≤ U) :
     have h123 := div_add_packedWords_le (n_max * 1 + n_max * keyBits U) 5 n_max (valBits V) w
     have hnum : n_max * 1 + n_max * keyBits U + n_max * valBits V ≤
         Dynamic.optBits U V n_max + whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max := by
+      have hpow : n_max ≤ 2 ^ bMinWhp c := by
+        unfold whpThreshold at hsmall
+        exact hsmall.le
+      have hkv := key_val_bits_le_optBits_of_le_two_pow (V := V) hnU hpow
+      have hnl : n_max ≤ n_max * Dynamic.logLogFactor n_max :=
+        Nat.le_mul_of_pos_right _ (Dynamic.one_le_logLogFactor n_max)
       have hfac : bMinWhp c + 2 ≤ whpSpaceFactor c := by wram_omega
-      calc n_max * 1 + n_max * keyBits U + n_max * valBits V
-          ≤ Dynamic.optBits U V n_max + (bMinWhp c + 2) * n_max * Dynamic.logLogFactor n_max :=
-            small_bits_le_optBits hsmall hnU
-        _ ≤ Dynamic.optBits U V n_max +
-              whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max := by gcongr
+      have hmul : (bMinWhp c + 2) * n_max * Dynamic.logLogFactor n_max ≤
+          whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max := by gcongr
+      nlinarith
     have hdiv : (n_max * 1 + n_max * keyBits U + n_max * valBits V + w - 1) / w ≤
         (Dynamic.optBits U V n_max + whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max +
           w - 1) / w :=
       Nat.div_le_div_right (by omega)
     wram_omega [h12, h123, hdiv]
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsmall
-    obtain ⟨htb1, htb2, htb3, _, _, _⟩ := sublinear_table_bits_le hth
     have hell := Dynamic.one_le_logLogFactor n_max
     set ell := Dynamic.logLogFactor n_max
-    let B_bkt := BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) *
-        bCharWhp n_max +
-      BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) * bWhp n_max
-    let B_fp := BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) *
-        bCharWhp n_max +
-      BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) * fpBitsWhp n_max
     let B_qv := n_max * quotBitsWhp U n_max + n_max * valBits V
-    let B_aux := ((auxPackedList c n_max).map fun t => t.1 * t.2.1 * t.2.2).sum
+    let B_aux := ((auxPackedList c n_max).map fun b => b.copies * b.count * b.bits).sum
     have haux_words := sum_mul_packedWords_le w (auxPackedList c n_max)
     conv_lhs at haux_words =>
       simp only [auxPackedList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
         Nat.add_zero, one_mul]
-    have haux_c : 3 * ((auxPackedList c n_max).map (·.1)).sum = 51 := by simp [auxPackedList]
+    have haux_c : 3 * ((auxPackedList c n_max).map PackedBlock.copies).sum = 51 := by
+      simp [auxPackedList]
     rw [haux_c] at haux_words
     have hqv_words := packedWords_add_le n_max (quotBitsWhp U n_max) n_max (valBits V) w
-    have hsp_bkt := BitPackedDoubleTabulation.space_le w (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (bWhp n_max)
-    have hsp_fp := BitPackedDoubleTabulation.space_le w (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (fpBitsWhp n_max)
-    have hcomb1 := ceil_div_add_le B_bkt 6 B_fp 6 w
-    have hcomb2 := ceil_div_add_le (B_bkt + B_fp) 13 B_qv 5 w
-    have hcomb3 := ceil_div_add_le (B_bkt + B_fp + B_qv) 19 B_aux 51 w
-    have htot_bits : B_bkt + B_fp + B_qv + B_aux ≤
+    have hhash := hash_tables_space_le (w := w) hth
+    have hcomb2 := ceil_div_add_le (4 * n_max) B_qv w
+    have hcomb3 := ceil_div_add_le (4 * n_max + B_qv) B_aux w
+    have htot_bits : 4 * n_max + B_qv + B_aux ≤
         Dynamic.optBits U V n_max + whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max := by
       have hne : n_max ≤ n_max * ell := Nat.le_mul_of_pos_right _ hell
       have haux : B_aux ≤ 45030 * (n_max * ell) := largeSpaceWhp_auxBits_le hth
-      have hqv := quotient_val_whp_bits_le_optBits (V := V) hnU
+      have hqv := quotient_val_whp_bits_le_optBits (V := V) le_rfl hnU
       have hfac : 60000 ≤ whpSpaceFactor c := by wram_omega
-      have h60k : B_bkt + B_fp + B_qv + B_aux ≤
+      have h60k : 4 * n_max + B_qv + B_aux ≤
           Dynamic.optBits U V n_max + 60000 * (n_max * ell) := by
-        dsimp only [B_bkt, B_fp, B_qv]
+        dsimp only [B_qv]
         linarith
-      calc B_bkt + B_fp + B_qv + B_aux
+      calc 4 * n_max + B_qv + B_aux
           ≤ Dynamic.optBits U V n_max + 60000 * (n_max * ell) := h60k
         _ = Dynamic.optBits U V n_max + 60000 * n_max * Dynamic.logLogFactor n_max := by
-            dsimp only [ell]; ring
+            dsimp only [ell]
+            ring
         _ ≤ Dynamic.optBits U V n_max + whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max := by
             gcongr
-    have hdiv : (B_bkt + B_fp + B_qv + B_aux + w - 1) / w ≤
+    have hdiv : (4 * n_max + B_qv + B_aux + w - 1) / w ≤
         (Dynamic.optBits U V n_max + whpSpaceFactor c * n_max * Dynamic.logLogFactor n_max +
           w - 1) / w := Nat.div_le_div_right (by omega)
-    wram_omega [hcomb1, hcomb2, hcomb3, hdiv, haux_words]
+    wram_omega [hhash, hcomb2, hcomb3, hdiv, haux_words]
 
 /-- Branching cube bound for SWAR B+-tree height: when `whpThreshold c ≤ n_max`,
 `slabScale n_max ≤ (tMinWhp n_max) ^ 3`. -/

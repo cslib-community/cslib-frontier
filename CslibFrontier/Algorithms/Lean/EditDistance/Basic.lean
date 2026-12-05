@@ -38,7 +38,8 @@ theorem is about scripts (alignments, traces). Wagner and Fischer also consider 
 operations applied one after another at arbitrary positions, and show that under their cost
 conditions the least cost of such a sequence equals the least cost of a trace.
 `CslibFrontier.Algorithms.Lean.EditDistance.Unit` proves this equivalence for unit costs and derives
-the Levenshtein metric laws. The weighted sequence equivalence remains open.
+the Levenshtein metric laws. General-cost weighted sequence equivalence under the metric
+criterion is proved in `CslibFrontier.Algorithms.Lean.EditDistance.TraceEquivalence`.
 
 Mathlib used to have `Levenshtein.Cost` and `levenshtein` (`Mathlib/Data/List/EditDistance`), with
 the same three cost fields over separate source and target alphabets and the same recurrence, but
