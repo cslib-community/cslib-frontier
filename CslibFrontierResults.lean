@@ -99,6 +99,7 @@ import CslibFrontierResults.Entries.PolynomialHashing
 import CslibFrontierResults.Entries.EXPCollapse
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
+import CslibFrontierResults.Entries.CompressedSensingRIP
 import CslibFrontierResults.Entries.TwoProverNEXP
 import CslibFrontierResults.Entries.BPPPHCollapse
 import CslibFrontierResults.Entries.HamPathAny
