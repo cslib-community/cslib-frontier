@@ -96,7 +96,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
   `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_eq_ofTransfer_mul`,
   `TwoPort.star_assoc`.
 * `TwoPort.satisfiesScattering_terminate_iff`, `TwoPort.deembed_terminate`,
-  `TwoPort.terminate_deembed`.
+  `TwoPort.terminate_deembed`, `TwoPort.one_sub_mul_deembed`.
 
 ## References
 
@@ -601,18 +601,22 @@ theorem deembed_terminate (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K} (hΓ : 1 - S 1 1 *
   field_simp
   ring
 
+/-- The termination denominator at a de-embedded load:
+`1 - S₂₂ deembed S Γ = S₁₂ S₂₁ / (S₁₂ S₂₁ + S₂₂ (Γ - S₁₁))`, when the denominator of
+`deembed S Γ` is nonzero. -/
+theorem one_sub_mul_deembed {Γ : K} (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) :
+    1 - S 1 1 * deembed S Γ = S 0 1 * S 1 0 / (S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0)) := by
+  rw [deembed, eq_div_iff hΓ]
+  field_simp
+  ring
+
 /-- Termination inverts de-embedding: `terminate S (deembed S Γ) = Γ` when `S₁₂ S₂₁ ≠ 0` and the
 denominator `S₁₂ S₂₁ + S₂₂ (Γ - S₁₁)` of `deembed S Γ` is nonzero. -/
 theorem terminate_deembed (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K}
     (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) : terminate S (deembed S Γ) = Γ := by
   obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 hS
-  simp only [deembed, terminate]
-  generalize hD : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
-  have e : 1 - S 1 1 * ((Γ - S 0 0) / d) = S 0 1 * S 1 0 / d := by
-    field_simp
-    subst hD
-    ring
-  rw [e]
+  rw [terminate, one_sub_mul_deembed hΓ, deembed]
+  generalize S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
   field_simp
   ring
 

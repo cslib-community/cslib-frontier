@@ -128,6 +128,8 @@ checked exactly by the kernel; see `CslibFrontierTests.VNACalibration`.
 ## Main results
 
 * `oslDenom_mul_prod`, `oslDenom_ne_zero_iff`, `oslSolve_measure`.
+* `OnePortError.one_sub_S_mul_correct`: the denominator `1 - S Γ` at a corrected value
+  `Γ = e.correct m` is `R / (R + S (m - D))` (`TwoPort.one_sub_mul_deembed`).
 * `OnePortError.toPGL_smul_coe`, `OnePortError.toPGL_inv_smul_coe`, `det_oslMatrix`,
   `oslMobius_smul_coe`, `oslDenom_ne_zero_iff_fixingSubgroup`.
 * `TwoPortError.correct_measure`, `solt_measure`, `soltNoRx_measure_eq_iff`,
@@ -218,6 +220,18 @@ theorem measure_correct {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
     (hm : e.R + e.S * (m - e.D) ≠ 0) : e.measure (e.correct m) = m :=
   terminate_deembed (by simpa [box] using hR) (by simpa [box] using hm)
 
+/-- The denominator `1 - S Γ` at a corrected value `Γ = e.correct m`: it is `R / (R + S (m - D))`
+(`TwoPort.one_sub_mul_deembed`). -/
+theorem one_sub_S_mul_correct {e : OnePortError K} {m : K} (hm : e.R + e.S * (m - e.D) ≠ 0) :
+    1 - e.S * e.correct m = e.R / (e.R + e.S * (m - e.D)) := by
+  simpa [correct, box] using one_sub_mul_deembed (S := e.box) (by simpa [box] using hm)
+
+/-- A corrected value `Γ = e.correct m` has `1 - S Γ ≠ 0`, when `R ≠ 0` and `R + S (m - D) ≠ 0`. -/
+theorem one_sub_S_mul_correct_ne_zero {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
+    (hm : e.R + e.S * (m - e.D) ≠ 0) : 1 - e.S * e.correct m ≠ 0 := by
+  rw [one_sub_S_mul_correct hm]
+  exact div_ne_zero hR hm
+
 /-! ### The error box as a Möbius map -/
 
 section Mobius
@@ -248,11 +262,8 @@ theorem toPGL_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 -
 theorem toPGL_inv_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
     (hm : e.R + e.S * (m - e.D) ≠ 0) :
     (e.toPGL hR)⁻¹ • (m : OnePoint K) = (e.correct m : OnePoint K) := by
-  have h : 1 - e.S * e.correct m ≠ 0 := by
-    rw [correct_eq, show 1 - e.S * ((m - e.D) / (e.R + e.S * (m - e.D))) =
-      e.R / (e.R + e.S * (m - e.D)) by field_simp; ring]
-    exact div_ne_zero hR hm
-  rw [inv_smul_eq_iff, toPGL_smul_coe hR h, measure_correct hR hm]
+  rw [inv_smul_eq_iff, toPGL_smul_coe hR (one_sub_S_mul_correct_ne_zero hR hm),
+    measure_correct hR hm]
 
 end Mobius
 
@@ -682,11 +693,8 @@ theorem sub_correct_oslSolve {e : OnePortError K} {x c' : Fin 3 → K}
   set P := oslSolve c' fun i => e.measure (x i)
   have hPR : P.R ≠ 0 := oslSolve_R_ne_zero hd hc' hm
   have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
-  have hPz : 1 - P.S * P.correct (e.measure z) ≠ 0 := by
-    rw [OnePortError.correct_eq, show 1 - P.S * ((e.measure z - P.D) /
-        (P.R + P.S * (e.measure z - P.D))) = P.R / (P.R + P.S * (e.measure z - P.D)) by
-      field_simp; ring]
-    exact div_ne_zero hPR hPw
+  have hPz : 1 - P.S * P.correct (e.measure z) ≠ 0 :=
+    OnePortError.one_sub_S_mul_correct_ne_zero hPR hPw
   have hmP : (fun i => P.measure (c' i)) = fun i => e.measure (x i) :=
     funext fun i => measure_oslSolve hd (hPS i)
   have hdx : oslDenom x (fun i => P.measure (c' i)) ≠ 0 := by
