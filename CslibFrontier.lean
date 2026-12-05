@@ -152,6 +152,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
 public import CslibFrontier.Foundations.Geometry.ArcStar
 public import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
+public import CslibFrontier.Crypto.Protocols.MPC.Concrete
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.Computability.PCP.Approximation.ParitySearch
@@ -7209,6 +7210,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.DataStructure.BPlusTree.Range
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalModel
@@ -8838,6 +8840,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NonconstantCost
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Drawing
+public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Client
@@ -9341,6 +9344,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ric
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ScatterList
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.LoopFree
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Readback
+public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Syntax
 public import CslibFrontier.Logics.Propositional.LinearEquationalCalculus.Interpolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Nondeterministic
