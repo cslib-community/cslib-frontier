@@ -156,16 +156,17 @@ def read (p : ReedSolomonLeafRequestPlan) : WordOracleComp Bool (List (List Bool
   p.assemble <$> p.requests.mapM fun request =>
     List.take p.width <$> ProbOracleComp.query request
 
-/-- Reading the plan uses at most one query for every listed request. -/
-theorem isQueryBounded_read (p : ReedSolomonLeafRequestPlan) :
-    (p.read).IsQueryBounded p.requests.length := by
+/-- The reader draws no private coins and pays one external charge per listed request. -/
+theorem isCostBounded_read (p : ReedSolomonLeafRequestPlan) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost)) p.read
+      (p.requests.length * queryCost) := by
   unfold read
-  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  simpa only [Nat.mul_one] using OracleComp.IsCostBounded.mapM (inputs := p.requests)
-    (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (n := 1)
+  rw [OracleComp.isCostBounded_map_iff]
+  exact OracleComp.IsCostBounded.mapM (inputs := p.requests)
+    (cost := Sum.elim coinCost (fun _ => queryCost)) (n := queryCost)
     (program := fun request => List.take p.width <$> ProbOracleComp.query request)
     (fun request _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query request))
+      (OracleComp.IsCostBounded.query (Sum.inr request)))
 
 /-- With fixed replies, reading selects the indexed word and interprets it at the field width. -/
 theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :

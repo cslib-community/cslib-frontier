@@ -25,8 +25,8 @@ test in the base case of [BenSassonSudan2008], Definition 6.7, which checks the 
 the domain has at most 64 points. For a leaf size divisible by eight, the strict cutoff
 `size / 8` corresponds to the paper's inclusive degree `size / 8 - 1`.
 A multiplication table and the coordinate width are inputs to the machine.
-For a supplied encoded query plan the reader assembles the leaf word before running the
-membership test. Computing the plan from the recursive verifier remains open in #10719.
+For an encoded query plan the reader assembles the leaf word before running the membership
+test. This step is used in the assembled encoded verifier tracked in #10719.
 -/
 
 public section
@@ -136,12 +136,12 @@ def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
 
-/-- Leaf membership uses only the queries issued by the supplied plan's reader. -/
-theorem isQueryBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
-    (plan : ReedSolomonLeafRequestPlan) :
-    (reedSolomonLeafOracleCheck tab plan).IsQueryBounded plan.requests.length := by
-  simpa only [reedSolomonLeafOracleCheck, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff] using plan.isQueryBounded_read
+/-- Leaf membership pays only the reader's charge for the listed external requests. -/
+theorem isCostBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (reedSolomonLeafOracleCheck tab plan) (plan.requests.length * queryCost) :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (plan.isCostBounded_read coinCost queryCost)
 
 /-- Reading a computed encoded plan and checking the assembled word is strict oracle PPT.
 The runtime charges for the encoded plan, the supplied multiplication table, the reply prefixes
