@@ -11881,7 +11881,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Braverman.AlmostResili
 public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Reduction
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT
 public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
 public import CslibFrontier.Foundations.Combinatorics.CompositionMomentLinear
