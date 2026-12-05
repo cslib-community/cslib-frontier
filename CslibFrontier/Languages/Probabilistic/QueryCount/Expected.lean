@@ -50,9 +50,9 @@ randomized data structure whose answers depend on its state, with its own Wald i
   Wald's identity, support-guarded continuation congruence, zero-cost prefix elimination, and
   commutativity of independent oracle computations.
 * `Cslib.OracleComp.expectedCost_le_of_isCostBounded`: a budget bounds the expected cost.
-* `Cslib.OracleComp.expectedCost_sum`, `Cslib.OracleComp.expectedCost_mono`,
-  `Cslib.OracleComp.expectedCost_foldlM_congr`: linearity, monotonicity, and `List.foldlM`
-  congruence in the cost.
+* `Cslib.OracleComp.expectedCost_sum`, `Cslib.OracleComp.expectedCost_const_mul`,
+  `Cslib.OracleComp.expectedCost_mono`, `Cslib.OracleComp.expectedCost_foldlM_congr`: linearity,
+  scaling, monotonicity, and `List.foldlM` congruence in the cost.
 * `Cslib.OracleComp.expectedCost_interpret`: the expected cost of a program run through a handler.
 -/
 
@@ -210,6 +210,16 @@ theorem expectedCost_mono {cost cost' : ι → ℝ≥0∞} (hcost : cost ≤ cos
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind, expectedCost_query_bind, expectedCost_query_bind]
     exact add_le_add (hcost q) (tsum_le_tsum fun a => mul_le_mul_right (ih a) _)
+
+/-- Scaling a cost function by a constant `c` scales the expected cost by `c`. -/
+theorem expectedCost_const_mul (c : ℝ≥0∞) (cost : ι → ℝ≥0∞) (program : OracleComp spec α) :
+    expectedCost h (fun q => c * cost q) program = c * expectedCost h cost program := by
+  induction program using OracleComp.induction with
+  | pure => simp
+  | query_bind q cont ih =>
+    rw [PFunctor.FreeM.bind_eq_bind, expectedCost_query_bind, expectedCost_query_bind, mul_add,
+      ← ENNReal.tsum_mul_left]
+    exact congrArg (_ + ·) (tsum_congr fun a => by rw [ih a, mul_left_comm])
 
 /-- Two cost functions whose single-step expected costs agree across all elements of `l` yield the
 same expected cost for `l.foldlM f init`. -/

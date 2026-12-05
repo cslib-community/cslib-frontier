@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.Option
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Joint laws with an optional second outcome
@@ -20,6 +22,7 @@ whole joint law. This recovers an aborted commitment's mass without discarding t
 
 * `Cslib.Probability.PMF.map_optionMap_apply_none`: mapping `Option.map f` leaves the `none`
   probability unchanged.
+* `Cslib.Probability.PMF.tsum_some_mul_eq_map`: reindexing a `some`-sum via `Option.map`.
 * `Cslib.Probability.PMF.map_option_prod_apply_some`: erasure preserves every successful atom.
 * `Cslib.Probability.PMF.ext_prod_option`: the marginal and erased projection determine the law.
 -/
@@ -39,6 +42,15 @@ theorem map_optionMap_apply_none {α β : Type*} (p : PMF (Option α)) (f : α �
   · rintro (_ | a) ho
     · exact absurd rfl ho
     · simp
+
+/-- Reindexing an `ℝ≥0∞`-weighted sum over `some` outcomes via `Option.map f` equals the
+corresponding `some`-sum under `μ.map (Option.map f)`. -/
+theorem tsum_some_mul_eq_map {β γ : Type*} (μ : PMF (Option β)) (f : β → γ) (g : γ → ℝ≥0∞) :
+    ∑' b : β, μ (some b) * g (f b) = ∑' c : γ, (μ.map (Option.map f)) (some c) * g c := by
+  have h := tsum_map_mul μ (Option.map f) (fun o => o.elim (0 : ℝ≥0∞) g)
+  rw [tsum_option_eq, tsum_option_eq] at h
+  simpa only [Option.map_none, Option.map_some, Option.elim_none, Option.elim_some,
+    mul_zero, zero_add] using h.symm
 
 /-- Erasing the first component only on `none` preserves every successful point mass. -/
 theorem map_option_prod_apply_some {α β : Type*} (p : PMF (α × Option β)) (a : α) (b : β) :
