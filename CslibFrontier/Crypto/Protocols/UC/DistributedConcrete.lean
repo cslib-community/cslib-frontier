@@ -24,8 +24,12 @@ Let `fP` and `fN` map the party and network states of `P₁` to those of `P₂`.
 initial state is `εP`-close, the initial network state is `εN`-close, and every input and network
 activation is `ε`-close, all along these maps, then `P₁.toProtocol` emulates `P₂.toProtocol` with
 the dummy adversary as its own simulator and error `n * εP κ + εN κ + pZ κ * ε κ` against
-environments making `pZ κ` calls. The `n` initial party states are independent, so their errors
-add; an activation touches one party's state and the network state, so each call costs `ε`.
+environments with call bound `pZ κ`. The `n` initial party states are independent, so their errors
+add; an activation touches one party's state and the network state, so each query costs `ε`.
+
+The bound `pZ κ` of `Environment.PolyBounded` counts all calls of the environment, its private
+samples included, while only its queries reach the protocol. The error is stated in that coarser
+count; `UC.MachineClosenessConcrete` has the statements that count queries directly.
 
 The statements are statistical and use no computational assumption. Only the static compilation
 `DistributedProtocol.toProtocol` is treated; the snapshot-adaptive compilation
@@ -159,11 +163,7 @@ theorem closeTo_closeEval_toMachine_handle (κ : ℕ) {ε : ℝ≥0∞}
       rw [PMF.map_comp, PMF.map_comp]
       congr 1
       funext r
-      refine Prod.ext rfl (DistributedState.ext (funext fun j => ?_) rfl)
-      by_cases hj : j = i
-      · subst hj
-        simp [DistributedState.map]
-      · simp [DistributedState.map, Function.update_of_ne hj]
+      exact Prod.ext rfl (DistributedState.ext (Function.comp_update fP s.parties i r.2.1) rfl)
     erw [closeEval_toMachine_handle_inl P₁, closeEval_toMachine_handle_inl P₂, key]
     exact (hIn i x (s.parties i) s.net).map _
   · erw [closeEval_toMachine_handle_inr P₁, closeEval_toMachine_handle_inr P₂, PMF.map_comp]
@@ -175,8 +175,8 @@ theorem closeTo_closeEval_toMachine_handle (κ : ℕ) {ε : ℝ≥0∞}
 of `P₂` along `fP` and `fN` at every security parameter: party initialization by `εP κ`, network
 initialization by `εN κ`, and every activation by `ε κ`. Then `P₁.toProtocol` emulates
 `P₂.toProtocol` with the dummy adversary as its own simulator, with error
-`n * εP κ + εN κ + pZ κ * ε κ` against environments making at most `pZ κ` calls. No computational
-assumption is used. -/
+`n * εP κ + εN κ + pZ κ * ε κ` against environments with call bound `pZ κ`, which counts their
+private samples as well as their queries. No computational assumption is used. -/
 theorem emulatesDummyWithin_toProtocol {εP εN ε : ℕ → ℝ≥0}
     (hP : ∀ κ i, CloseTo ((P₁.initParty κ i).eval.map fP) (P₂.initParty κ i).eval (εP κ))
     (hN : ∀ κ, CloseTo ((P₁.initNet κ).eval.map fN) (P₂.initNet κ).eval (εN κ))

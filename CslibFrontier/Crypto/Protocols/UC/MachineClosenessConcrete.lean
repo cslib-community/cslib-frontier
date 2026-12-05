@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
-public import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
+import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 
 /-!
 # Statistical replacement of machines against query-bounded programs
@@ -20,17 +20,29 @@ the states of the first machine, for programs with any number of queries. This m
 complementary bound, which needs no invariant on the states: if every activation of `M₁` is
 `ε`-close to the activation of `M₂` from the corresponding state, then a program that makes at most
 `N` queries to the machine has `N * ε`-close runs, and `δ + N * ε`-close runs from `δ`-close
-initial states. Private samples of the program are free. The states of the two machines are
-related by a map `rep`, so that the machines may have different state types.
+initial states. The states of the two machines are related by a map `rep`, so that the machines
+may have different state types.
 
 The typical use replaces an exact sampler inside a machine by an approximate one, for instance
 exact uniform exponents by `PrimeOrderGroupFamily.sampleExp`: each activation that draws once is
 `ε`-close, whatever the state.
 
+## What is counted
+
+The machine statements count the queries of the program to the machine, by
+`ProbOracleComp.IsQueryBounded`: private samples of the program cost nothing. They are instances of
+`OracleComp.closeTo_run_interpret_simulation` with the deterministic change of state
+`fun s => PMF.pure (rep s)`, cost `0` for a private sample and cost `1` for a query.
+
+The protocol statement is phrased with `Environment.PolyBounded`, which is a bound `pZ κ` on all
+calls of the environment, its private samples included. The proof weakens that bound to a bound on
+the queries alone before applying the machine statement. The error `δ κ + pZ κ * ε κ` is therefore
+stated in the coarser count: an environment that draws many private samples and makes few queries
+is charged for the samples too.
+
 For static-corruption UC protocols the bound passes through `corruptRouter`, which makes at most
 one activation of the protocol per query. Two protocols with close activations therefore emulate
-each other with the dummy adversary as its own simulator, with error `δ κ + pZ κ * ε κ` against
-environments making `pZ κ` calls.
+each other with the dummy adversary as its own simulator.
 
 All statements here are statistical: they have no computational assumption and hold for
 environments and adversaries of unbounded computation.
@@ -50,8 +62,9 @@ environments and adversaries of unbounded computation.
 
 ## References
 
-These bounds are original infrastructure. The underlying accumulation of error over a
-query-bounded program is `Cslib.OracleComp.IsCostBounded.closeTo_runWith`.
+These bounds are original infrastructure. The accumulation of error over a cost-bounded program is
+`Cslib.OracleComp.closeTo_run_interpret_simulation`, and the laws of fixed-state and initialized
+machine runs are `Machine.closeEval_runFrom_eq_interpret` and `Machine.eval_run_eq_bind_closeEval`.
 -/
 
 public section
@@ -69,7 +82,7 @@ variable {ιE : Type} {E : ιE → Type} {α : Type}
 to states of `M₂`, and suppose every activation of `M₁`, with its final state mapped by `rep`, is
 `ε`-close to the activation of `M₂` from the mapped state. Then a program making at most `N`
 queries to the machine, run from corresponding states, gives `N * ε`-close joint distributions of
-result and final state. -/
+result and final state. Private samples of the program are not counted. -/
 theorem closeTo_closeEval_runFrom_of_isQueryBounded (M₁ M₂ : Machine OracleSpec.empty E)
     (rep : M₁.State → M₂.State) {ε : ℝ≥0∞}
     (hstep : ∀ q s, CloseTo ((closeEval ((M₁.handle q).run s)).map (Prod.map _root_.id rep))
@@ -77,35 +90,26 @@ theorem closeTo_closeEval_runFrom_of_isQueryBounded (M₁ M₂ : Machine OracleS
     {prog : ProbOracleComp E α} {N : ℕ} (hN : prog.IsQueryBounded N) (s : M₁.State) :
     CloseTo ((closeEval (M₁.runFrom prog s)).map (Prod.map _root_.id rep))
       (closeEval (M₂.runFrom prog (rep s))) (N * ε) := by
-  induction prog using OracleComp.induction generalizing s N with
-  | pure a =>
-    simp only [runFrom_pure, closeEval_pure, PMF.pure_map, Prod.map_apply, _root_.id_eq]
-    exact (CloseTo.refl _).mono zero_le
-  | query_bind q cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hN
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    rw [runFrom_bind M₁, runFrom_bind M₂, closeEval_bind, closeEval_bind, PMF.map_bind]
-    rcases q with k | q
-    · rw [runFrom_query_inl M₁, runFrom_query_inl M₂, closeEval_map, closeEval_map,
-        PMF.bind_map, PMF.bind_map]
-      exact CloseTo.bind_right _ fun a _ => ih a (hcont a) s
-    · erw [runFrom_query, runFrom_query]
-      obtain ⟨m, rfl⟩ : ∃ m, N = m + 1 := ⟨N - 1, (Nat.sub_add_cancel hle).symm⟩
-      have h₁ := CloseTo.bind_right (closeEval ((M₁.handle q).run s))
-        (f := fun x => (closeEval (M₁.runFrom (cont x.1) x.2)).map (Prod.map _root_.id rep))
-        (g := fun x => closeEval (M₂.runFrom (cont x.1) (rep x.2)))
-        fun x _ => ih x.1 (hcont x.1) x.2
-      have h₂ := (hstep q s).bind_left fun y => closeEval (M₂.runFrom (cont y.1) y.2)
-      rw [PMF.bind_map] at h₂
-      refine (h₁.trans h₂).mono (le_of_eq ?_)
-      rw [Nat.cast_succ, add_mul, one_mul]
-      rfl
-
-/-- The law of `M.run prog`: sample the initial state, run `prog`, and keep its result. -/
-private theorem eval_run_eq (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
-    (M.run prog).eval = M.init.eval.bind fun s => (closeEval (M.runFrom prog s)).map Prod.fst := by
-  simp only [run, link, closeProgram_bind, closeProgram_sample, ProbComp.eval_bind,
-    closeProgram_map, ProbComp.eval_map, closeEval]
+  have h := OracleComp.closeTo_run_interpret_simulation (Sum.elim (fun _ => 0) fun _ => 1)
+    (fun q t => (closeProgram (M₁.handler q t)).eval)
+    (fun q t => (closeProgram (M₂.handler q t)).eval)
+    (fun t => PMF.pure (rep t)) ε (fun q t => ?_) prog hN s
+  · rw [closeEval_runFrom_eq_interpret, closeEval_runFrom_eq_interpret]
+    simp only [PMF.pure_bind, PMF.pure_map] at h
+    exact h
+  · rcases q with k | q
+    · change CloseTo
+        ((closeEval ((M₁.handler (.inl k)).run t)).bind fun x => (PMF.pure (rep x.2)).map (x.1, ·))
+        ((PMF.pure (rep t)).bind fun t' => closeEval ((M₂.handler (.inl k)).run t')) _
+      rw [PMF.pure_bind, closeEval_handler_coin, closeEval_handler_coin]
+      simp only [PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
+      exact (CloseTo.refl _).mono zero_le
+    · change CloseTo
+        ((closeEval ((M₁.handle q).run t)).bind fun x => (PMF.pure (rep x.2)).map (x.1, ·))
+        ((PMF.pure (rep t)).bind fun t' => closeEval ((M₂.handle q).run t')) (((1 : ℕ) : ℝ≥0∞) * ε)
+      rw [PMF.pure_bind, Nat.cast_one, one_mul]
+      simp only [PMF.pure_map]
+      exact hstep q t
 
 /-- **Statistical replacement for `Machine.run`.** If moreover the initial states, mapped by
 `rep`, are `δ`-close, then a program making at most `N` queries to the machine has
@@ -117,7 +121,7 @@ theorem closeTo_eval_run_of_isQueryBounded (M₁ M₂ : Machine OracleSpec.empty
       (closeEval ((M₂.handle q).run (rep s))) ε)
     {prog : ProbOracleComp E α} {N : ℕ} (hN : prog.IsQueryBounded N) :
     CloseTo (M₁.run prog).eval (M₂.run prog).eval (δ + N * ε) := by
-  rw [eval_run_eq, eval_run_eq, add_comm]
+  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, add_comm]
   have h₁ := CloseTo.bind_right M₁.init.eval
     (f := fun s => (closeEval (M₁.runFrom prog s)).map Prod.fst)
     (g := fun s => (closeEval (M₂.runFrom prog (rep s))).map Prod.fst) fun s _ => by
@@ -129,7 +133,9 @@ theorem closeTo_eval_run_of_isQueryBounded (M₁ M₂ : Machine OracleSpec.empty
 
 /-- **Concrete indistinguishability of two machine families.** For Boolean programs, the bound of
 `closeTo_eval_run_of_isQueryBounded` is `Game.IndistinguishableWithin` at the resource "at most
-`N` queries to the machine", with error `δ κ + N * ε κ`. -/
+`N` queries to the machine", with error `δ κ + N * ε κ`. The resource counts queries only; a
+bound on all calls of a program, as in `Environment.PolyBounded`, implies it. This is the form
+that `emulatesDummyWithin_of_closeTo_handle` applies to the routed protocol machines. -/
 theorem indistinguishableWithin_run (M₁ M₂ : ℕ → Machine OracleSpec.empty E)
     (rep : ∀ κ, (M₁ κ).State → (M₂ κ).State) {δ ε : ℕ → ℝ≥0}
     (hinit : ∀ κ, CloseTo ((M₁ κ).init.eval.map (rep κ)) (M₂ κ).init.eval (δ κ))
@@ -186,8 +192,13 @@ theorem closeTo_closeEval_corruptRouter_handle (C : Finset (Fin n))
 /-- **Statistical emulation from close activations.** Let two protocols with the same interface
 have, at every security parameter and corrupted set, `δ κ`-close initial states and `ε κ`-close
 activations, along state maps `rep κ C`. Then the first emulates the second with the dummy
-adversary as its own simulator: an environment making at most `pZ κ` calls distinguishes them with
-advantage at most `δ κ + pZ κ * ε κ`. No computational assumption is used. -/
+adversary as its own simulator: an environment with call bound `pZ κ` distinguishes them with
+advantage at most `δ κ + pZ κ * ε κ`. No computational assumption is used.
+
+`Environment.PolyBounded` bounds all calls of the environment, its private samples included, by
+`pZ κ`. Only its queries reach the protocol, so the proof weakens the bound to
+`ProbOracleComp.IsQueryBounded` and applies `Machine.indistinguishableWithin_run`, which counts
+queries directly. -/
 theorem emulatesDummyWithin_of_closeTo_handle {π₁ π₂ : Protocol n In Out NetQ NetR}
     (rep : ∀ κ C, (π₁ κ C).State → (π₂ κ C).State) {δ ε : ℕ → ℝ≥0}
     (hinit : ∀ κ C, CloseTo ((π₁ κ C).init.eval.map (rep κ C)) (π₂ κ C).init.eval (δ κ))
@@ -198,12 +209,11 @@ theorem emulatesDummyWithin_of_closeTo_handle {π₁ π₂ : Protocol n In Out N
   refine ⟨dummyAdversary n _ _, dummyAdversary_polyBounded n _ _, fun C Z pZ hZ κ z => ?_⟩
   have hN : ProbOracleComp.IsQueryBounded (Z κ z) (pZ.eval κ) :=
     (hZ κ z).of_le fun q => by cases q <;> simp
-  have h := Machine.closeTo_eval_run_of_isQueryBounded (corruptRouter C (π₁ κ C))
-    (corruptRouter C (π₂ κ C)) (rep κ C) (hinit κ C)
-    (closeTo_closeEval_corruptRouter_handle C _ _ (rep κ C) (hstep κ C)) hN
   rw [advantage, exec_dummyAdversary, exec_dummyAdversary]
-  exact Game.closeTo_iff_advantage_le.mp (by
-    simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast] using h)
+  exact Machine.indistinguishableWithin_run (fun κ => corruptRouter C (π₁ κ C))
+    (fun κ => corruptRouter C (π₂ κ C)) (fun κ => rep κ C) (fun κ => hinit κ C)
+    (fun κ => closeTo_closeEval_corruptRouter_handle C _ _ (rep κ C) (hstep κ C))
+    κ (pZ.eval κ) (fun κ => Z κ z) hN
 
 end Protocols
 
