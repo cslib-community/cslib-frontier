@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
 public import CslibFrontier.Crypto.Computational.Kilian.Soundness
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # Concrete rewinding, extraction amplification, and soundness witness for Kilian's protocol
@@ -69,18 +69,6 @@ extraction succeeds with probability at least `(q + 1)⁻¹`. -/
 @[expose] def kilianAmplifyRounds (q r : ℕ) : ℕ :=
   (q + 1) * r
 
-private theorem one_sub_inv_pow_le_half {a : ℕ} (ha : 1 ≤ a) :
-    (1 - (a : ℝ)⁻¹) ^ a ≤ (1 / 2 : ℝ) := by
-  have ha0 : (a : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have h1 : 0 ≤ 1 - (a : ℝ)⁻¹ := sub_nonneg.mpr (inv_le_one_of_one_le₀ (by exact_mod_cast ha))
-  calc (1 - (a : ℝ)⁻¹) ^ a
-      ≤ (Real.exp (-(a : ℝ)⁻¹)) ^ a := pow_le_pow_left₀ h1 (Real.one_sub_le_exp_neg _) a
-    _ = Real.exp (-1) := by
-        rw [← Real.exp_natCast_mul]
-        congr 1
-        field_simp
-    _ ≤ 1 / 2 := Real.exp_neg_one_lt_half.le
-
 /-- **Calibrated finite rewinding bound (structured provers)**: setting `T = kilianRewindAttempts`
 with `V.coins cm.stmt ≤ mBits` bounds `kilianAcceptGame` by `((num : ℝ) / den) ^ n + (p + 1)⁻¹ +
 2 ^ (-κ)` plus the extractor's binding and fractional-extraction probabilities. -/
@@ -111,7 +99,8 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
   have hMtail : ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits ≤
       (1 / 2 : ℝ) ^ κ := by
     have hpow := pow_le_pow_left₀ (a := (1 - θ) ^ (n * (p + 1) + 1)) (b := (1 / 2 : ℝ))
-      (by positivity) (one_sub_inv_pow_le_half (by omega : 1 ≤ n * (p + 1) + 1)) (κ + mBits)
+      (by positivity) (one_sub_pow_le_half hθ0 hθ1 (by rw [mul_inv_cancel₀ (by positivity)]))
+      (κ + mBits)
     rw [← pow_mul] at hpow
     calc ((2 ^ mBits : ℕ) : ℝ) * (1 - θ) ^ kilianRewindAttempts p n κ mBits
         ≤ (2 : ℝ) ^ mBits * ((1 / 2 : ℝ) ^ (κ + mBits)) := by
@@ -192,7 +181,9 @@ theorem succWithin_kilianExtractionFailGame {α : Type}
     calc _ ≤ (1 - ((q n + 1 : ℕ) : ℝ)⁻¹) ^ ((q n + 1) * r n) := pow_le_pow_left₀ hnonneg h1sub _
       _ = ((1 - ((q n + 1 : ℕ) : ℝ)⁻¹) ^ (q n + 1)) ^ r n := pow_mul _ _ _
       _ ≤ (1 / 2 : ℝ) ^ r n := pow_le_pow_left₀
-          (pow_nonneg (sub_nonneg.mpr h1) _) (one_sub_inv_pow_le_half (Nat.succ_pos _)) _
+          (pow_nonneg (sub_nonneg.mpr h1) _)
+          (one_sub_pow_le_half (by positivity) h1
+            (by rw [Nat.cast_add, Nat.cast_one, mul_inv_cancel₀ (by positivity)])) _
   exact_mod_cast hnot ▸ hfail ▸ hpow
 
 /-! ### Tight `(1 / 2) ^ n` soundness witness -/
@@ -258,7 +249,9 @@ private theorem eval_kilianChallenges_equiv_all (b : Bool) (n : ℕ) :
         simp [h0]
   have hrhs : (ProbComp.eval (BitString.sampleList 1)).toOuterMeasure
       {ρ | decide (ρ = [b]) = true} = (1 / 2 : ℝ≥0∞) := by
-    rw [show {ρ : List Bool | decide (ρ = [b]) = true} = {[b]} from by ext ρ; simp,
+    rw [show {ρ : List Bool | decide (ρ = [b]) = true} = {[b]} from by
+        ext ρ
+        simp,
       PMF.toOuterMeasure_apply_singleton, eval_sampleList_one]
   rw [kilianChallenges, show equivVerifier.coins true = 1 from rfl, ← hlhs, hrep, hrhs]
 

@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Crypto.Computational.Kilian.Concrete
+import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 

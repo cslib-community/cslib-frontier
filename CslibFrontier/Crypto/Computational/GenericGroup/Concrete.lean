@@ -22,9 +22,10 @@ import CslibFrontier.Languages.Probabilistic.Sum
 # Concrete query-bounded generic-group security and matching upper bounds
 
 Packages Shoup's generic-group lower bounds (`dlogGame`, `cdhGame`, `linearGame`) into
-resource-indexed `Game.SuccWithin` bounds (`[BonehShoup2023]`, §16.3), pairs them with exact
-`succProbability = 1` solvers (`bsgsDlogAdversary`, `bsgsCdhAdversary`, `recursiveDlogAdversary`
-on `q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and power-of-two refutations.
+resource-indexed `Game.SuccWithin` bounds (`[BonehShoup2023]`, §§16.3, 16.7), pairs them with
+exact `succProbability = 1` solvers (`bsgsDlogAdversary`, `bsgsCdhAdversary`,
+`recursiveDlogAdversary` on `q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and
+power-of-two refutations.
 
 ## Main definitions
 
@@ -41,7 +42,10 @@ on `q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and power-of-two r
 * `Cslib.Crypto.GenericGroup.succWithin_dlogFamilyGame_choose`,
   `Cslib.Crypto.GenericGroup.succWithin_cdhFamilyGame_choose`,
   `Cslib.Crypto.GenericGroup.succWithin_linearFamilyGame`: concrete `Game.SuccWithin` query bounds
-  packaging the registered sharp bounds in `DiscreteLog`, `DiffieHellman`, and `LinearGame`.
+  packaging the sharp `.choose 2` / linear bounds from `DiscreteLog`, `DiffieHellman`, and
+  `LinearGame` (where `generic-group-dlog-lower-bound` and `generic-group-cdh-lower-bound`
+  register the rounded bounds and note the `.choose 2` bounds in scope, and `LinearGame` is
+  unregistered).
 * `Cslib.Crypto.GenericGroup.not_succWithin_dlogFamilyGame_of_bsgs`,
   `Cslib.Crypto.GenericGroup.not_succWithin_cdhFamilyGame_of_bsgs`,
   `Cslib.Crypto.GenericGroup.not_succWithin_dlogFamilyGame_of_two_pow`: unconditional
@@ -49,8 +53,10 @@ on `q = 2 ^ ℓ`), and derives `¬ Game.SuccWithin` tightness and power-of-two r
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 16.3,
-  Theorem 16.3 (pp. 693–695), Exercise 16.5(a) (p. 708), and Section 16.1.2 (p. 684).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section
+  16.1.1 (pp. 682–683, BSGS), Section 16.1.2.1–16.1.2.2 (pp. 684–686, Algorithm RDL /
+  `recursiveDlog`), Section 16.3, Theorem 16.3 (pp. 693–695), and Section 16.7, Exercise 16.5(a)
+  (p. 708).
 -/
 
 public section
@@ -107,9 +113,10 @@ variable (q : ℕ → ℕ) (S : ℕ → Type)
     (A : ∀ n, S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (ZMod (q n))) : Prop :=
   ∀ g u, (A n g u).IsQueryBounded T
 
-/-- **Concrete DLOG query bound, sharp binomial form**: packages the registered unrounded
-`.choose 2` bound `succProbability_dlogGame_le_choose` (before rounding to `[BonehShoup2023]`,
-Theorem 16.3, eq. (16.6)). -/
+/-- **Concrete DLOG query bound, sharp binomial form**: unregistered packaging of the pre-rounding
+`.choose 2` bound `succProbability_dlogGame_le_choose` noted in the scope of
+`generic-group-dlog-lower-bound` (which registers the rounded bound `succProbability_dlogGame_le`
+for `[BonehShoup2023]`, Theorem 16.3, eq. (16.6)). -/
 theorem succWithin_dlogFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     [∀ n, Nonempty (ZMod (q n) ↪ S n)] (hq : ∀ n, (q n).Prime) :
     Game.SuccWithin (dlogFamilyGame q S) (WithinGroupDlog q S)
@@ -128,8 +135,10 @@ theorem succWithin_dlogFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (
     (A : ∀ n, S n → S n → S n → ProbOracleComp (GroupOracleSpec (q n) (S n)) (S n)) : Prop :=
   ∀ g u v, (A n g u v).IsQueryBounded T
 
-/-- **Concrete CDH query bound, sharp binomial form**: packages the registered adapted bound
-`succProbability_cdhGame_le_choose` (`[BonehShoup2023]`, Exercise 16.5(a), p. 708). -/
+/-- **Concrete CDH query bound, sharp binomial form**: unregistered packaging of the pre-rounding
+`.choose 2` bound `succProbability_cdhGame_le_choose` noted in the scope of
+`generic-group-cdh-lower-bound` (which registers the rounded bound `succProbability_cdhGame_le` for
+`[BonehShoup2023]`, Section 16.7, Exercise 16.5(a), p. 708). -/
 theorem succWithin_cdhFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S n)]
     [∀ n, DecidableEq (S n)] [∀ n, Nonempty (ZMod (q n) ↪ S n)] (hq : ∀ n, (q n).Prime) :
     Game.SuccWithin (cdhFamilyGame q S) (WithinGroupCdh q S)
@@ -152,8 +161,8 @@ theorem succWithin_cdhFamilyGame_choose [∀ n, NeZero (q n)] [∀ n, Fintype (S
       ProbOracleComp (GroupOracleSpec (q n) (S n)) (γ n × (κ n → S n))) : Prop :=
   ∀ g u, (A n g u).IsQueryBounded T
 
-/-- **Concrete linear-input generic-group query bound**: packages `succProbability_linearGame_le`.
--/
+/-- **Concrete linear-input generic-group query bound**: unregistered packaging of
+`succProbability_linearGame_le` from `LinearGame`. -/
 theorem succWithin_linearFamilyGame {ι κ γ : ℕ → Type} [∀ n, Fintype (ι n)]
     [∀ n, DecidableEq (ι n)] [∀ n, Fintype (κ n)] [∀ n, DecidableEq (κ n)]
     [∀ n, NeZero (q n)] [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]

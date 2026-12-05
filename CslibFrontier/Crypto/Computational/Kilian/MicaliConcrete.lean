@@ -17,10 +17,11 @@ import CslibFrontier.Probability.PMF.Bool
 /-!
 # Concrete query-bounded ROM soundness and tradeoffs for Micali's CS proofs
 
-Packages `MicaliSoundness` and `MicaliRaw` ([Micali2000]; [ChiesaYogev2024], Construction 21.1.1
-and Theorem 21.2.1, printed pp. 239–242) into `Game.SuccWithin` ROM bounds over `MicaliBudget`,
-gives calibrated `(m, σ)` parameters achieving `(2⁻¹) ^ κ` soundness error, and proves the
-`fsGrindProver` (`1 - (1 / 2) ^ (t_FS + 1)`) Fiat–Shamir grinding break for all `t_FS : ℕ`.
+Unregistered `Game.SuccWithin` packaging and `(m, σ)` parameter calibration on top of
+`MicaliSoundness` and `MicaliRaw` (the unsalted two-channel ROM adaptation of `[Micali2000]` and
+`[ChiesaYogev2024]`, Construction 21.1.1 and Theorem 21.2.1, printed pp. 239–242) over
+`MicaliBudget`, achieving `(2⁻¹) ^ κ` soundness error, together with the `fsGrindProver`
+(`1 - (1 / 2) ^ (t_FS + 1)`) Fiat–Shamir grinding break for all `t_FS : ℕ`.
 
 ## Main definitions
 
@@ -106,7 +107,8 @@ private theorem micaliErr_cast (σ m : ℕ → ℕ) (n : ℕ) (r : MicaliBudget)
             ((1 : ℝ≥0∞) / 2 ^ σ n)) = (micaliSoundnessErr σ m n r : ℝ≥0∞) := by
   simp [micaliSoundnessErr, one_div, ENNReal.inv_pow]
 
-/-- **Concrete two-channel ROM soundness for Micali's construction**. -/
+/-- Unregistered `Game.SuccWithin` packaging of `micaliSoundness_bound_of_prover_verifier` (the
+unsalted two-channel ROM soundness bound for structured Micali proofs). -/
 theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
     (L : Set α) (σ m : ℕ → ℕ)
     (hsound : ∀ x ∉ L, ∀ π : List Bool,
@@ -118,7 +120,8 @@ theorem succWithin_micaliSoundnessGame {α : Type} [DecidableEq α] (V : PCPVeri
     ((micaliSoundness_bound_of_prover_verifier V L (σ n) (m n) hsound hMT hFS hV).trans_eq
       (micaliErr_cast σ m n r))).trans_eq (ENNReal.toNNReal_coe _)
 
-/-- **Concrete two-channel ROM soundness for bounded-prefix raw Micali proofs**. -/
+/-- Unregistered `Game.SuccWithin` packaging of `micaliRawSoundness_bound` (the unsalted
+two-channel ROM soundness bound for bounded-prefix raw Micali proofs). -/
 theorem succWithin_micaliRawSoundnessGame {α : Type} [DecidableEq α] (V : PCPVerifier α)
     (L : Set α) (σ m : ℕ → ℕ) (d : ℕ)
     (hsound : ∀ x ∉ L, ∀ π : List Bool,
@@ -262,7 +265,9 @@ private def fsGrindLoop (fallback : List Bool) :
 /-- Adaptive Fiat–Shamir grinding loop querying `t` distinct roots `List.replicate i true`
 (`i = 0, ..., t - 1`) in `m = 1` repetition; on receiving `[[true]]`, it stops and returns that
 winning root. If all `t` queries miss, it returns the fresh unqueried root `List.replicate t true`,
-yielding `t + 1` independent trials (matching `fsProver + 1` in `micaliSoundnessErr`). -/
+yielding `t + 1` independent trials (matching `fsProver + 1` in `micaliSoundnessErr`). Because
+structured `micaliVerify` does not enforce `proof.root.length = σ`, `List.replicate i true` stays
+distinct for every `σ : ℕ` even when `t + 1 > 2 ^ σ`. -/
 def fsGrindProver (t : ℕ) : OracleComp (MicaliSpec Bool) (Bool × MicaliProof) :=
   fsGrindLoop (List.replicate t true) t
 
@@ -423,9 +428,11 @@ private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m :
       Bool.false_eq_true, ↓reduceIte, mul_zero, pow_succ', one_div]
     ring
 
-/-- **Adaptive Fiat–Shamir grinding bound (`m = 1`)**: for every `t_FS : ℕ`, `fsGrindProver t_FS`
+/-- **Adaptive Fiat–Shamir grinding bound (`m = 1`)**: for every `σ t_FS : ℕ`, `fsGrindProver t_FS`
 makes `0` Merkle queries and at most `t_FS` Fiat–Shamir queries while breaking `micaliSoundnessGame`
-on `grindVerifier` with exact probability `1 - (1 / 2) ^ (t_FS + 1)`. -/
+on `grindVerifier` with exact probability `1 - (1 / 2) ^ (t_FS + 1)` (structured `micaliVerify`
+does not enforce `proof.root.length = σ`, so `List.replicate i true` stays distinct even when
+`t_FS + 1 > 2 ^ σ`). -/
 theorem succProbability_micali_grinding (σ t_FS : ℕ) :
     Game.succProbability (micaliSoundnessGame grindVerifier {false} (fsGrindProver t_FS) σ 1) =
       1 - (1 / 2 : ℝ≥0) ^ (t_FS + 1) := by
