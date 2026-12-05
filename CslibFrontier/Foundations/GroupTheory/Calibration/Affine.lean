@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
 public import Mathlib.Algebra.Order.Field.Basic
+public import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
@@ -200,8 +201,9 @@ section Bound
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] [DecidableEq K]
 
 /-- **Closed-form bound**: if the reference errors satisfy `|x'ᵢ - xᵢ| ≤ rᵢ`, the corrected value
-of `z` is within `r₀ |(x₁ - z) / (x₁ - x₀)| + r₁ |(z - x₀) / (x₁ - x₀)|` of `z`; this is at most
-`max r₀ r₁` between the references. -/
+of `z` is within `r₀ |(x₁ - z) / (x₁ - x₀)| + r₁ |(z - x₀) / (x₁ - x₀)|` of `z`. Between the
+references the two weights are nonnegative and sum to `1`, so the bound is then at most
+`max r₀ r₁`. -/
 theorem abs_twoPoint_smul_sub_le {x x' : Fin 2 → K} (hx : x 0 ≠ x 1) (hx' : x' 0 ≠ x' 1)
     {r : Fin 2 → K} (hε : ∀ i, |x' i - x i| ≤ r i) (z : K) :
     |twoPoint x x' • z - z| ≤

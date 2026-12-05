@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Group.Action.Pi
 public import Mathlib.GroupTheory.GroupAction.FixingSubgroup
-public import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
-import Mathlib.GroupTheory.GroupAction.SubMulAction.OfFixingSubgroup
 
 /-!
 # Calibration as identification of an unknown instrument in a group
@@ -34,10 +33,11 @@ identifies `g` from the readings `g • s`, and corrects a reading by `g⁻¹`.
   but they are assumed to be `s'`, and `k • s = s'`, then the corrected value of the reading of
   `x` is `k • x`, whatever the instrument. The element `k` depends only on the true and the
   assumed standards, and is unique when they identify.
-* **A criterion** (`Cslib.Calibration.fixingSubgroup_range_eq_bot_of_injective`). If `G` is
-  `n`-transitive and one `n`-tuple of distinct points identifies, every one does. For such an
-  action (sharply `n`-transitive), any `n` distinct standards identify, and any distinct true and
-  assumed standards are related by some `k`.
+* **Sharply transitive actions.** If `G` is `n`-transitive and one `n`-tuple of distinct points
+  identifies, every one does: move the first tuple onto the second and conjugate the joint
+  stabilizer (Mathlib's `SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`; for the
+  Möbius instance, `OnePoint.fixingSubgroup_range_eq_bot`). For such an action, any `n` distinct
+  standards identify, and any distinct true and assumed standards are related by some `k`.
 
 The Möbius instance (`PGL(2, K)` on `OnePoint K`, three standards) is
 `CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine`; it is used by the
@@ -54,7 +54,6 @@ one-port VNA calibration. The affine instance (gain and offset, two standards) i
   `Cslib.Calibration.isSolver_of_smul_eq`.
 * `Cslib.Calibration.IsSolver.inv_smul_smul`.
 * `Cslib.Calibration.inv_smul_smul_eq_smul`, `Cslib.Calibration.IsSolver.inv_smul_smul_eq_smul`.
-* `Cslib.Calibration.fixingSubgroup_range_eq_bot_of_injective`.
 
 ## References
 
@@ -67,7 +66,6 @@ public section
 namespace Cslib.Calibration
 
 open MulAction
-open scoped Pointwise
 
 variable {G X ι : Type*} [Group G] [MulAction G X]
 
@@ -136,19 +134,5 @@ theorem IsSolver.inv_smul_smul_eq_smul {s s' : ι → X} {solve : (ι → X) →
     rw [show g • s = (g * k⁻¹) • s' from funext fun i => by
       rw [Pi.smul_apply, Pi.smul_apply, mul_smul, ← hk i, _root_.inv_smul_smul], h]
     rw [mul_smul, ← hk i, _root_.inv_smul_smul]) x
-
-/-- **An identifiability criterion.** If `G` acts `n`-transitively and one `n`-tuple of distinct
-points has a trivial joint stabilizer, then so does every `n`-tuple of distinct points. With the
-transitivity, this makes the action sharply `n`-transitive: any `n` distinct standards identify
-the instrument. The proof moves the first tuple onto the second and conjugates the stabilizer
-(`SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`). -/
-theorem fixingSubgroup_range_eq_bot_of_injective {n : ℕ} [IsMultiplyPretransitive G X n]
-    {s₀ : Fin n → X} (hs₀ : Function.Injective s₀) (h₀ : fixingSubgroup G (Set.range s₀) = ⊥)
-    {s : Fin n → X} (hs : Function.Injective s) : fixingSubgroup G (Set.range s) = ⊥ := by
-  obtain ⟨h, hh⟩ := exists_smul_eq G (⟨s₀, hs₀⟩ : Fin n ↪ X) ⟨s, hs⟩
-  have hr : Set.range s = h • Set.range s₀ := by
-    rw [← Set.range_smul]
-    exact congrArg Set.range (funext fun i => (congrArg (· i) hh).symm)
-  rw [hr, SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj, h₀, Subgroup.map_bot]
 
 end Cslib.Calibration

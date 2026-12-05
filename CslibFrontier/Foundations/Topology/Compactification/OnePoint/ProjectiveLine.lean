@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.GroupTheory.GroupAction.FixingSubgroup
+public import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 public import Mathlib.Topology.Compactification.OnePoint.ProjectiveLine
-import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
+import Mathlib.GroupTheory.GroupAction.SubMulAction.OfFixingSubgroup
 
 /-!
 # Möbius maps act sharply 3-transitively on the extended line
@@ -22,9 +23,8 @@ projectivization is 2-transitive, but not 3-transitivity or the triviality of st
 Here `PGL(2, K)` acts on `OnePoint K` (`OnePoint.instPGLAction`), and the action is **sharply
 3-transitive**:
 
-* `OnePoint.exists_smul_eq_of_injective`, and the instance
-  `IsMultiplyPretransitive PGL(2, K) (OnePoint K) 3`: any three distinct points are the image of
-  `∞, 0, 1`;
+* the instance `IsMultiplyPretransitive PGL(2, K) (OnePoint K) 3`: any three distinct points are
+  the image of `∞, 0, 1`;
 * `OnePoint.fixingSubgroup_range_eq_bot`: a Möbius map fixing three distinct points is the
   identity;
 * `OnePoint.fixingSubgroup_range_eq_bot_iff`: when `K` has an element other than `0` and `1`,
@@ -46,7 +46,7 @@ public section
 
 open Matrix Matrix.ProjGenLinGroup MulAction Projectivization
 
-open scoped MatrixGroups LinearAlgebra.Projectivization
+open scoped MatrixGroups LinearAlgebra.Projectivization Pointwise
 
 namespace OnePoint
 
@@ -127,7 +127,7 @@ private theorem exists_gl_smul_eq {a b c : OnePoint K} (hab : a ≠ b) (hbc : b 
 
 /-- **3-transitivity**: three distinct points of the extended line are the image of `∞, 0, 1`
 under a Möbius map. -/
-theorem exists_smul_eq_of_injective {p : Fin 3 → OnePoint K} (hp : Function.Injective p) :
+private theorem exists_smul_eq_of_injective {p : Fin 3 → OnePoint K} (hp : Function.Injective p) :
     ∃ g : PGL(2, K), g • (∞ : OnePoint K) = p 0 ∧ g • ((0 : K) : OnePoint K) = p 1 ∧
       g • ((1 : K) : OnePoint K) = p 2 := by
   obtain ⟨g, h⟩ := exists_gl_smul_eq (hp.ne (by decide : (0 : Fin 3) ≠ 1))
@@ -170,10 +170,17 @@ private theorem fixingSubgroup_std : fixingSubgroup PGL(2, K) (Set.range (std (K
   rw [this, mk_scalar]
 
 /-- **Sharp 3-transitivity**: a Möbius map fixing three distinct points of the extended line is
-the identity. -/
+the identity. A Möbius map `h` moves `∞, 0, 1` onto the three points, and the joint stabilizer
+of the image is the conjugate by `h` of that of `∞, 0, 1`
+(`SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`). -/
 theorem fixingSubgroup_range_eq_bot {p : Fin 3 → OnePoint K} (hp : Function.Injective p) :
-    fixingSubgroup PGL(2, K) (Set.range p) = ⊥ :=
-  Cslib.Calibration.fixingSubgroup_range_eq_bot_of_injective std_injective fixingSubgroup_std hp
+    fixingSubgroup PGL(2, K) (Set.range p) = ⊥ := by
+  obtain ⟨h, hh⟩ := exists_smul_eq PGL(2, K) (⟨std, std_injective⟩ : Fin 3 ↪ OnePoint K) ⟨p, hp⟩
+  have hr : Set.range p = h • Set.range std := by
+    rw [← Set.range_smul]
+    exact congrArg Set.range (funext fun i => (congrArg (· i) hh).symm)
+  rw [hr, SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj, fixingSubgroup_std,
+    Subgroup.map_bot]
 
 /-- Away from the field with two elements, any two points are fixed by a Möbius map other than
 the identity. -/
