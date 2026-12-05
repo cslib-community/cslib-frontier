@@ -19,10 +19,9 @@ This module defines the candidate unified dummy-adversary simulator `oprfSim` fo
 `C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Polynomial.C 6`
 (`oprfSim_polyBounded`).
 
-Exact simulation against `foprf` when both parties are corrupted (`C = {0, 1}`) is proved in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean` (tracked alongside
-follow-up corrupted-server `C = {0}` and Gap-CDH / One-More Gap-DH honest-server reductions in
-`#8377`, `#5293`, and `#6043`).
+Follow-up UC security proofs against `foprf`—both-corrupted `C = {0, 1}` emulation,
+corrupted-server `C = {0}` simulation, and Gap-CDH / One-More Gap-DH honest-server reductions—are
+tracked in `#8377`, `#5293`, and `#6043`.
 
 ## Main definitions
 
@@ -253,8 +252,7 @@ noncomputable def simWithCore {α : Type} (F : DecodablePrimeOrderGroupFamily)
       return (.inr (.inr (.inr v)), c')) s
 
 /-- Candidate unified dummy-adversary simulator `oprfSim F outBits` for `oprfReal` against `foprf`
-across all static corruption sets `C : Finset (Fin 2)` (proved for `C = {0, 1}` only via
-`eval_exec_oprf_corruptBoth`). -/
+across all static corruption sets `C : Finset (Fin 2)` (emulation proofs tracked in `#8377`). -/
 @[expose] noncomputable def oprfSim (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
     ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) OPRFBackQ (OPRFBackR F.Desc)
       (RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
