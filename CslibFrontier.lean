@@ -376,6 +376,7 @@ public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Crypto.Protocols.PIR.Interactive
 public import CslibFrontier.Foundations.Data.List.ListsUpTo
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Layout
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ShortRegisters
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Layout
@@ -2743,6 +2744,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.GadgetCycl
 public import CslibFrontier.Computability.DecisionTree.InnerProduct
 public import CslibFrontier.Computability.PCP.SelectedComposition
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearity
+public import CslibFrontier.Foundations.Analysis.Complex.Area
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Catalyst
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Relation
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
@@ -8832,6 +8834,7 @@ public import CslibFrontier.Logics.BooleanClone.Post
 public import CslibFrontier.Computability.WordRAM.Width
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
 public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 public import CslibFrontier.Crypto.Computational.Encryption.Functional
 public import CslibFrontier.Computability.Circuit.Arithmetic.DegreeComponentBorder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayBounds

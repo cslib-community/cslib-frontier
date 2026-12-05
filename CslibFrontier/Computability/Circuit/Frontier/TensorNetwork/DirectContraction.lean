@@ -131,17 +131,22 @@ def weightMod (P : ℕ) (d : ExplicitTensorNetwork ℕ) (word : List Bool) : ℕ
   d.vertices.foldl (fun acc v => acc * entry v.2 (v.1.map fun i => word.getD i false) % 2 ^ P)
     (1 % 2 ^ P)
 
+/-- The explicit network component of a contraction input `(P, r, d)`. -/
+abbrev inputNetwork (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ExplicitTensorNetwork ℕ := x.2.2
+
 /-- One step of direct summation, as a `BooleanFold` body: add the weight of the current word to
 the accumulator modulo `2 ^ P`, retaining the precision `P` and the network. -/
-def sumStep (s : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ)) :
-    (ℕ × ExplicitTensorNetwork ℕ) × ℕ :=
-  (s.2.1, (s.2.2 + weightMod s.2.1.1 s.2.1.2 s.1.2) % 2 ^ s.2.1.1)
+def sumStep : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ) →
+    (ℕ × ExplicitTensorNetwork ℕ) × ℕ
+  | ((_, word), ((P, d), acc)) => ((P, d), (acc + weightMod P d word) % 2 ^ P)
 
 /-- **Direct summation** on the input `(P, r, d)`: stream over the `2 ^ m` assignments to the `m`
 edges of `d`, accumulating their weights modulo `2 ^ P`. The number `r` of row vertices is not
 used. -/
-def directContraction (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
-  (BooleanFold.run sumStep x.2.2.numEdges ((x.1, x.2.2), 0)).2.2.2
+def directContraction : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ
+  | (P, _, d) =>
+    let (_, _, (_, acc)) := BooleanFold.run sumStep d.numEdges ((P, d), 0)
+    acc
 
 /-! ### Input encoding -/
 
@@ -304,11 +309,12 @@ theorem sumStep_polyTime :
 and the accumulator is the sum of the weights of the visited words modulo `2 ^ P`, so it stays
 below `2 ^ P`. -/
 theorem runPrefix_sumStep (P : ℕ) (d : ExplicitTensorNetwork ℕ) (j : ℕ) :
-    (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 =
+    let (_, _, acc) := BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)
+    acc =
       ((P, d), (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum % 2 ^ P) := by
   have h := foldl_sumStep P d.numEdges d ((List.range j).map (lowBits d.numEdges)) 0
   rw [Nat.zero_mod, Nat.zero_add] at h
-  change BooleanFold.accumulator _ = _
+  change BooleanFold.accumulator (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)) = _
   rw [BooleanFold.prefix_accumulator, ← h, List.foldl_map]
 
 /-- The width of the loop: the number of edges, in unary. -/
@@ -344,7 +350,8 @@ private theorem length_runPrefix_sumStep_le (x : ℕ × ℕ × ExplicitTensorNet
     (encSumState (BooleanFold.runPrefix sumStep x.2.2.numEdges j ((x.1, x.2.2), 0)).2.2).length ≤
       3 * (encContractionInput x).length := by
   obtain ⟨P, r, d⟩ := x
-  rw [runPrefix_sumStep]
+  rw [show (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 = _ from
+    runPrefix_sumStep P d j]
   have h := length_encNat_le_of_lt_two_pow
     (Nat.mod_lt (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum
       (Nat.two_pow_pos P))
@@ -357,7 +364,7 @@ theorem directContractionCertificate_bounds :
     PolyBounded (fun x => (encContractionInput x).length) directContractionCertificate.space ∧
       ∃ T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ,
         PolyBounded (fun x => (encContractionInput x).length) T ∧
-        ∀ x, directContractionCertificate.time x ≤ (2 ^ x.2.2.numEdges + 1) * T x :=
+        ∀ x, directContractionCertificate.time x ≤ (2 ^ (inputNetwork x).numEdges + 1) * T x :=
   BooleanFold.certificate_bounds (NativeCertificate.ofPolyTime_isPolynomial numEdges_polyTime)
     (NativeCertificate.ofPolyTime_isPolynomial initial_polyTime)
     (NativeCertificate.ofPolyTime_isPolynomial sumStep_polyTime)
@@ -369,21 +376,21 @@ private theorem exists_le_of_bounds {enc : ℕ × ℕ × ExplicitTensorNetwork �
     {time space T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ}
     (hspace : PolyBounded (fun x => (enc x).length) space)
     (hT : PolyBounded (fun x => (enc x).length) T)
-    (htime : ∀ x, time x ≤ (2 ^ x.2.2.numEdges + 1) * T x) :
-    ∃ K : ℕ, ∀ x, time x ≤ K * ((enc x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+    (htime : ∀ x, time x ≤ (2 ^ (inputNetwork x).numEdges + 1) * T x) :
+    ∃ K : ℕ, ∀ x, time x ≤ K * ((enc x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
       space x ≤ K * ((enc x).length + 1) ^ K := by
   obtain ⟨ct, dt, hct⟩ := hT.exists_le
   obtain ⟨cs, ds, hcs⟩ := hspace.exists_le
   refine ⟨2 * ct + cs + dt + ds, fun x => ⟨?_, ?_⟩⟩
-  · have h1 : 2 ^ x.2.2.numEdges + 1 ≤ 2 * 2 ^ x.2.2.numEdges := by
-      have := Nat.one_le_two_pow (n := x.2.2.numEdges)
+  · have h1 : 2 ^ (inputNetwork x).numEdges + 1 ≤ 2 * 2 ^ (inputNetwork x).numEdges := by
+      have := Nat.one_le_two_pow (n := (inputNetwork x).numEdges)
       omega
     have h2 : ((enc x).length + 1) ^ dt ≤ ((enc x).length + 1) ^ (2 * ct + cs + dt + ds) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
     calc time x
-        ≤ (2 * 2 ^ x.2.2.numEdges) * (ct * ((enc x).length + 1) ^ dt) :=
+        ≤ (2 * 2 ^ (inputNetwork x).numEdges) * (ct * ((enc x).length + 1) ^ dt) :=
           (htime x).trans (Nat.mul_le_mul h1 (hct x))
-      _ = 2 * ct * ((enc x).length + 1) ^ dt * 2 ^ x.2.2.numEdges := by ac_rfl
+      _ = 2 * ct * ((enc x).length + 1) ^ dt * 2 ^ (inputNetwork x).numEdges := by ac_rfl
       _ ≤ _ := Nat.mul_le_mul_right _ (Nat.mul_le_mul (by omega) h2)
   · exact (hcs x).trans (Nat.mul_le_mul (by omega)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)))
@@ -396,7 +403,7 @@ contraction contract. -/
 theorem exists_directContractionCertificate_le :
     ∃ K : ℕ, ∀ x : ℕ × ℕ × ExplicitTensorNetwork ℕ,
       directContractionCertificate.time x ≤
-          K * ((encContractionInput x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+          K * ((encContractionInput x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
         directContractionCertificate.space x ≤ K * ((encContractionInput x).length + 1) ^ K :=
   let ⟨hspace, _, hT, htime⟩ := directContractionCertificate_bounds
   exists_le_of_bounds hspace hT htime
@@ -511,7 +518,7 @@ theorem contraction_mod_two_pow_min (P : ℕ) (d : ExplicitTensorNetwork ℕ) :
 
 /-- Cap the precision at the encoded length of the network. -/
 def capPrecision (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ × ℕ × ExplicitTensorNetwork ℕ :=
-  (min (encExplicitNetwork x.2.2).length x.1, x.2)
+  (min (encExplicitNetwork (inputNetwork x)).length x.1, x.2)
 
 /-- **Capping is computable in polynomial time**, from the precision in binary to the capped
 precision in unary. -/
@@ -529,10 +536,10 @@ theorem capPrecision_polyTime :
 input `(P, r, d)` is encoded as `P` in binary, then `r` in binary and the network, and the output is
 `d.contraction % 2 ^ P` in binary. -/
 noncomputable def directContractionBinaryCertificate :
-    NativeCertificate (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ => x.2.2.contraction % 2 ^ x.1)
-      encBinaryInput encNat :=
+    NativeCertificate (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ =>
+      (inputNetwork x).contraction % 2 ^ x.1) encBinaryInput encNat :=
   (directContractionCertificate.comp (NativeCertificate.ofPolyTime capPrecision_polyTime)).congr
-    fun x => (directContraction_eq _ x.2.1 x.2.2).trans (contraction_mod_two_pow_min x.1 x.2.2)
+    fun (P, r, d) => (directContraction_eq _ r d).trans (contraction_mod_two_pow_min P d)
 
 /-- **The bounds of direct summation with the precision in binary**, on every input `(P, r, d)`:
 polynomial workspace in the input length, and time `2 ^ m + 1` times a polynomial in the input
@@ -541,7 +548,8 @@ theorem directContractionBinaryCertificate_bounds :
     PolyBounded (fun x => (encBinaryInput x).length) directContractionBinaryCertificate.space ∧
       ∃ T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ,
         PolyBounded (fun x => (encBinaryInput x).length) T ∧
-        ∀ x, directContractionBinaryCertificate.time x ≤ (2 ^ x.2.2.numEdges + 1) * T x := by
+        ∀ x, directContractionBinaryCertificate.time x ≤
+          (2 ^ (inputNetwork x).numEdges + 1) * T x := by
   obtain ⟨hspace, T, hT, htime⟩ := directContractionCertificate_bounds
   have hcap := NativeCertificate.ofPolyTime_isPolynomial capPrecision_polyTime
   have hlen : PolyBounded (fun x => (encBinaryInput x).length)
@@ -561,7 +569,7 @@ such that on every input the time is at most `K (n + 1) ^ K 2 ^ m` and the works
 theorem exists_directContractionBinaryCertificate_le :
     ∃ K : ℕ, ∀ x : ℕ × ℕ × ExplicitTensorNetwork ℕ,
       directContractionBinaryCertificate.time x ≤
-          K * ((encBinaryInput x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+          K * ((encBinaryInput x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
         directContractionBinaryCertificate.space x ≤ K * ((encBinaryInput x).length + 1) ^ K :=
   let ⟨hspace, _, hT, htime⟩ := directContractionBinaryCertificate_bounds
   exists_le_of_bounds hspace hT htime
