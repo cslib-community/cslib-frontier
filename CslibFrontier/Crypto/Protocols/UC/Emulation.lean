@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Crypto.Protocols.UC.ConcreteTransport
 
 /-!
 # UC emulation against budgeted adversaries and environments
@@ -26,9 +27,9 @@ protocol of the functionality `F`.
 The simulator is chosen after the adversary and before the environment, so one simulator serves
 every environment. Like every `ExecAdversary`, it is a family `S κ C` that receives the static
 corruption set `C`, as in static-corruption UC. Emulation is reflexive with zero error
-(`UC.EmulatesWithin.refl`) and transitive (`UC.EmulatesWithin.trans`): the simulators compose and
-the errors add, the second error being evaluated at the budget `g₁₂.comp (X + pA)` of the
-intermediate simulator, which requires that error to be monotone in the adversary's budget.
+(`UC.EmulatesWithin.refl`) and transitive (`UC.EmulatesWithin.trans`): the simulators compose,
+the intermediate simulator's polynomial budget is normalized to `g₁₂.comp (X + pA)`, and the errors
+add directly via `Game.GameTransport.trans` with no monotonicity premise on the second error.
 
 Budgets count calls (`Cslib.Crypto.Protocols.UC.Machine.IsBounded`); they bound interaction, not
 running time.
@@ -151,26 +152,38 @@ theorem refl (π : Protocol n In Out NetQ NetR) : EmulatesWithin π π Polynomia
   fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by simp⟩
 
 /-- Transitivity of concrete UC emulation. If `π₁` emulates `π₂` with overhead `g₁₂` and error
-`ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃` monotone in the adversary's
-budget, then `π₁` emulates `π₃`: the simulator for `π₂`'s simulator is a simulator for the original
-adversary, and the errors add, the second at the intermediate simulator's budget bound. -/
+`ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃`, then `π₁` emulates `π₃`:
+normalizing the intermediate simulator's budget to `g₁₂.comp (X + pA)` avoids any monotonicity
+hypothesis on `ε₂₃` and delegates advantage composition directly to `Game.GameTransport.trans`. -/
 theorem trans {π₁ : Protocol n In Out NetQ₁ NetR₁} {π₂ : Protocol n In Out NetQ₂ NetR₂}
     {π₃ : Protocol n In Out NetQ₃ NetR₃} {g₁₂ g₂₃ : Polynomial ℕ}
     {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : EmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : EmulatesWithin π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : EmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : EmulatesWithin π₂ π₃ g₂₃ ε₂₃) :
     EmulatesWithin π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
-  calc advantage π₁ π₃ A S₃ C Z κ z
-      ≤ advantage π₁ π₂ A S₂ C Z κ z + advantage π₂ π₃ S₂ S₃ C Z κ z :=
-        advantage_triangle π₁ π₂ π₃ A S₂ S₃ C Z κ z
-    _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
-        add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+  let pMid : Polynomial ℕ := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR S₂ pMid (hS₂.mono hS₂g.le_eval_comp)
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  let adm : ℕ → CallBudget → Finset (Fin n) × Environment n In Out AdvQ AdvR × List Bool → Prop :=
+    fun _ b ctx => ctx.2.1.PolyBounded b.poly
+  let gt₁₂ : Game.GameTransport (fun ctx κ => (exec π₁ A ctx.1 ctx.2.1 κ ctx.2.2).eval)
+      (fun ctx κ => (exec π₂ S₂ ctx.1 ctx.2.1 κ ctx.2.2).eval)
+      adm adm Game.CostTransformer.id (fun κ b => ε₁₂ pA b.poly κ) :=
+    { carry := fun _ _ _ h => h
+      close := fun κ b ctx hZ => hadv₁₂ ctx.1 ctx.2.1 b.poly hZ κ ctx.2.2 }
+  let gt₂₃ : Game.GameTransport (fun ctx κ => (exec π₂ S₂ ctx.1 ctx.2.1 κ ctx.2.2).eval)
+      (fun ctx κ => (exec π₃ S₃ ctx.1 ctx.2.1 κ ctx.2.2).eval)
+      adm adm Game.CostTransformer.id (fun κ b => ε₂₃ pMid b.poly κ) :=
+    { carry := fun _ _ _ h => h
+      close := fun κ b ctx hZ => hadv₂₃ ctx.1 ctx.2.1 b.poly hZ κ ctx.2.2 }
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z => ?_⟩
+  exact (gt₁₂.trans gt₂₃).close κ ⟨pZ⟩ (C, Z, z) hZ
 
 end EmulatesWithin
 

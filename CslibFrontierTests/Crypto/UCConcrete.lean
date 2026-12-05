@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Game.Transport
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Crypto.Protocols.UC.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
@@ -17,23 +18,25 @@ public import CslibFrontierTests.Crypto.UCCoinTossingPPT
 /-!
 # Client Tests for Concrete Machine-Polymorphic UC Security and Model-Independent Transport
 
-Exercises `UCBudget`, `UCBudget.ofAttackResources`, `CallBudget`, `CostTransformer` (Mathlib
-`OrderHom`), `GameTransport`, `ClockOutputBudget`, `ConcreteProfile`, `ConcreteWitness`,
+Exercises `UCBudget`, `UCBudget.ofAttackResources`, `CallBudget`, `Game.CostTransformer` (Mathlib
+`OrderHom`), `Game.GameTransport`, `ClockOutputBudget`, `ConcreteProfile`, `ConcreteWitness`,
 `ConcreteEmulatesWith`, concrete composition (`ConcreteEmulatesWith.trans`,
-`oneChild_of_emulatesWith`, `emulatesWithin_trans_via_concrete`), and both unification bridges:
+`oneChild_of_emulatesWith`, `EmulatesWithin.trans`), and both unification bridges:
 
-1. Componentwise `UCBudget.Fits` coordinate-rejection checks, `AttackResources.Fits` bridge, and
-   `CostTransformer` (`OrderHom`) composition.
-2. `ClockOutputBudget.IsPolynomial` growing-degree rejection and end-to-end strict-PPT Coin Tossing
-   (`coinTossProtocol` -> `fcoin.toProtocol`) recovering `Computational.EmulatesOn` via the one-way
-   bridge and driving the non-dummy `scheduleAdv` / `scheduleEnv` execution.
-3. Call-bounded unification (`callConcreteProfile` / `callBudgetProfile`), shared transitivity
-   (`emulatesWithin_trans_via_concrete`), and concrete one-child composition
-   (`oneChild_of_emulatesWith` + `trans`) instantiating `roCommitProtocol` inside `coinTossHybrid`.
-4. Checked non-static consumers of model-independent `GameTransport` against existing adaptive UC
+1. Componentwise `UCBudget.Fits` coordinate-rejection checks, `AttackResources.Fits` bridge
+   requiring explicit full-reply-length bounds (`replyBits` prefix separation), and
+   `Game.CostTransformer` (`OrderHom`) composition.
+2. `ClockOutputBudget.IsPolynomial` growing-degree rejection, finite-control boundary checks, and
+   end-to-end strict-PPT Coin Tossing (`coinTossProtocol` -> `fcoin.toProtocol`) recovering
+   `Computational.EmulatesOn` via the one-way bridge and driving `coinToss_nonvacuous_fairCoin`.
+3. Call-bounded unification (`callConcreteProfile` over `CallBudget`, separate from per-port
+   `UCBudget.queries` via private-sample rejection witness), strengthened `EmulatesWithin.trans`
+   (without `hmono`), and concrete one-child composition (`oneChild_of_emulatesWith` + `trans`)
+   instantiating `roCommitProtocol` inside `coinTossHybrid`.
+4. Checked non-static consumers of `Game.GameTransport` against adaptive UC
    (`UC.AdaptiveEmulatesWithin`, `adaptiveExec`) and global-setup UC (`UC.GEmulatesWithin`,
    `GlobalExec`), plus parameter-, budget-, and hop-indexed `GameTransport.hybrid`.
-5. Non-vacuity advantage-1 negative witnesses proving `GameTransport`, `ConcreteWitness`, and
+5. Non-vacuity advantage-1 negative witnesses proving `Game.GameTransport`, `ConcreteWitness`, and
    `ConcreteEmulatesWith` fail whenever `ε < 1`.
 -/
 
@@ -41,7 +44,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.UCConcrete
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.Game Cslib.Crypto.Protocols.UC Cslib.Probability
 open Polynomial Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
@@ -89,10 +92,24 @@ example : ¬ (⟨0, 0, 0, fun _ => 0, fun b => if b then 17 else 0⟩ : UCBudget
   have : (17 : ℕ) ≤ 16 := by simpa [sampleBudget] using h.maxMsgLen true
   omega
 
--- Explicit bridge from `Game.AttackResources.Fits` to `UCBudget.Fits`.
-example (used budget : Game.AttackResources) (h : used.Fits budget) :
-    (UCBudget.ofAttackResources Bool used).Fits (UCBudget.ofAttackResources Bool budget) :=
-  UCBudget.fits_of_attackResources_fits Bool h
+-- Explicit bridge from `Game.AttackResources.Fits` together with explicit full-reply bounds
+-- to `UCBudget.Fits`, keeping `replyBits` (attack-read prefix) distinct from full message length.
+example (used budget : Game.AttackResources) {usedFullReply budgetFullReply : ℕ}
+    (h : used.Fits budget) (hrep : usedFullReply ≤ budgetFullReply) :
+    (UCBudget.ofAttackResources Bool used usedFullReply).Fits
+      (UCBudget.ofAttackResources Bool budget budgetFullReply) :=
+  UCBudget.fits_of_attackResources_fits Bool h hrep
+
+-- A small `AttackResources.execution.replyBits` (`1`) does not bound a longer full reply (`8`)
+-- under `UCBudget.ofAttackResources`, even when `used.Fits budget` holds with `replyBits = 1`.
+example (used budget : Game.AttackResources) (hreq : used.execution.requestBits = 0)
+    (hbreq : budget.execution.requestBits = 0) :
+    ¬ (UCBudget.ofAttackResources Bool used 8).Fits
+        (UCBudget.ofAttackResources Bool budget 1) := by
+  intro h
+  have hlen : (8 : ℕ) ≤ 1 := by
+    simpa [UCBudget.ofAttackResources, hreq, hbreq] using h.maxMsgLen true
+  omega
 
 /-- Constant two-port overhead budget used in transformer composition tests. -/
 @[expose] def shiftBudget : UCBudget Bool :=
@@ -239,32 +256,8 @@ theorem roCommit_callConcrete (saltBits outBits : ℕ → ℕ)
       (fun κ r => roCommitError saltBits outBits pA r.poly κ) :=
   (realizesWithin_roCommit saltBits outBits).toConcreteEmulatesWith AdvQ AdvR pA
 
-/-- `realizesWithin_roCommit` lifted directly to `ConcreteEmulatesWith` over `callBudgetProfile`
-(`UCBudget Unit`), where `b.queries ()` bounds environment queries at `κ`. -/
-theorem roCommit_ucBudgetConcrete (saltBits outBits : ℕ → ℕ)
-    (AdvQ AdvR : Type) (pA : Polynomial ℕ) :
-    ConcreteEmulatesWith
-      (callBudgetProfile 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
-        AdvQ AdvR pA)
-      (callBudgetProfile 2 CommitmentInput CommitmentOutput
-        CommitmentBackdoor (Option CommitmentOutput) AdvQ AdvR
-        ((compSimPoly 3).comp (Polynomial.X + pA)))
-      (roCommitProtocol saltBits outBits) fcom.toProtocol CostTransformer.id
-      (fun κ b =>
-        roCommitDummyError saltBits outBits (absorbPoly (Polynomial.C (b.queries ())) pA) κ) := by
-  have h : EmulatesWithin (roCommitProtocol saltBits outBits) fcom.toProtocol (compSimPoly 3)
-      (fun pA pZ κ =>
-        roCommitDummyError saltBits outBits (absorbPoly (Polynomial.C (pZ.eval κ)) pA) κ) := by
-    intro Q' R' A pA' hA'
-    obtain ⟨S, pS, hS, hSg, hadv⟩ := realizesWithin_roCommit saltBits outBits Q' R' A pA' hA'
-    refine ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z => ?_⟩
-    let Z' : Environment 2 CommitmentInput CommitmentOutput Q' R' := fun _ z' => Z κ z'
-    have hZ' : Z'.PolyBounded (Polynomial.C (pZ.eval κ)) := fun _ z' => by
-      simpa only [Z', Polynomial.eval_C] using hZ κ z'
-    exact hadv C Z' (Polynomial.C (pZ.eval κ)) hZ' κ z
-  exact h.toUCBudgetConcreteEmulatesWith
-    (δ := fun pA q κ => roCommitDummyError saltBits outBits (absorbPoly (Polynomial.C q) pA) κ)
-    AdvQ AdvR pA
+-- Keep `roCommit_callConcrete` over `CallBudget`; drop `roCommit_ucBudgetConcrete` over conflated
+-- `UCBudget Unit` and replace with an explicit private-sample separation witness below.
 
 private noncomputable def roCommitDummyProfile :
     ConcreteProfile 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
@@ -353,17 +346,14 @@ theorem coinTossHybrid_roCommit_to_fcoin (saltBits outBits : ℕ → ℕ)
       (realizesWithin_coinToss.toConcreteEmulatesWith Q R
         ((compSimPoly 4).comp (Polynomial.X + pA)))
 
--- Check `emulatesWithin_trans_via_concrete` (derived through `ConcreteEmulatesWith.trans` and
--- `GameTransport.trans` with middle-simulator certificate normalization and no `hmono`).
+-- `emulatesWithin_trans_via_concrete` removed; strengthened `EmulatesWithin.trans` replaces it.
 example (saltBits outBits : ℕ → ℕ) :
     EmulatesWithin (compose coinTossHybrid (roCommitProtocol saltBits outBits)) fcoin.toProtocol
       ((compSimPoly 4).comp (Polynomial.X + compSimPoly 4))
       (fun pA pZ κ =>
         roCommitDummyError saltBits outBits (absorbPoly (absorbPoly pZ pA) 3) κ + 0) :=
-  emulatesWithin_trans_via_concrete
-    (concreteEmulatesWith_callProfile_to_emulatesWithin
-      (coinTossHybrid_roCommit_to_coinTossProtocol saltBits outBits))
-    realizesWithin_coinToss
+  (concreteEmulatesWith_callProfile_to_emulatesWithin
+    (coinTossHybrid_roCommit_to_coinTossProtocol saltBits outBits)).trans realizesWithin_coinToss
 
 /-! ### 4. Checked non-static consumers of `GameTransport` (Adaptive UC and Global-Setup UC) -/
 
@@ -537,13 +527,61 @@ private theorem eval_exec_constBool (b : Bool)
     Machine.closeProgram_bind, ProbComp.eval_bind]
   cases b <;> simp [PMF.bind_const]
 
+/-- Environment that only samples one private coin bit and makes zero external port queries. -/
+@[expose] def privateBitEnv : Environment 1 Unit Bool ConstAdvQ ConstAdvR := fun _ _ => do
+  let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  return false
+
+/-- Separation witness between external port-only queries (`ProbOracleComp.IsQueryBounded`) and
+all-call `CallBudget` (`OracleComp.IsQueryBounded`): `privateBitEnv` issues 0 external port queries,
+yet `CallBudget` charges its private coin sample and rejects it at budget `0` while admitting it at
+budget `1`. -/
+theorem privateBitEnv_unit_separation (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (privateBitEnv κ z) 0 ∧
+      ¬ (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 0).tester κ
+        ⟨0⟩ (dummyAdversary 1 _ _) ∅ privateBitEnv ∧
+      (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 0).tester κ
+        ⟨1⟩ (dummyAdversary 1 _ _) ∅ privateBitEnv := by
+  refine ⟨?_, ?_, ?_⟩
+  · dsimp only [privateBitEnv]
+    exact (ProbOracleComp.isCostBounded_sample (spec := _) _ (ProbComp.unifFin 1)).bind
+      fun _ => OracleComp.IsCostBounded.pure _ 0
+  · intro h
+    have h0 := h κ []
+    dsimp only [privateBitEnv] at h0
+    have hq : OracleComp.IsQueryBounded
+        (OracleComp.query (spec := probOracleSpec (execSpec 1 Unit Bool ConstAdvQ ConstAdvR))
+            (Sum.inl 1) >>=
+          fun _ => (pure false : ProbOracleComp (execSpec 1 Unit Bool ConstAdvQ ConstAdvR) Bool))
+        0 := by
+      have hsub : ProbOracleComp.sample (spec := execSpec 1 Unit Bool ConstAdvQ ConstAdvR)
+            (ProbComp.unifFin 1) =
+          OracleComp.query (spec := probOracleSpec (execSpec 1 Unit Bool ConstAdvQ ConstAdvR))
+            (Sum.inl 1) :=
+        OracleComp.substitute_query _ _
+      simpa only [Polynomial.eval_zero, hsub] using h0
+    have hle : (1 : ℕ) ≤ 0 := (OracleComp.IsCostBounded.liftBind_iff.mp hq).1
+    omega
+  · intro κ' z'
+    dsimp only [privateBitEnv]
+    have hsub : ProbOracleComp.sample (spec := execSpec 1 Unit Bool ConstAdvQ ConstAdvR)
+          (ProbComp.unifFin 1) =
+        OracleComp.query (spec := probOracleSpec (execSpec 1 Unit Bool ConstAdvQ ConstAdvR))
+          (Sum.inl 1) :=
+      OracleComp.substitute_query _ _
+    simpa only [Polynomial.eval_one, hsub] using
+      OracleComp.IsCostBounded.mono
+        ((OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inl 1)).bind
+          fun _ => OracleComp.IsCostBounded.pure _ 0)
+        (by simp)
+
 /-- Non-vacuity negative witness for model-independent `GameTransport`: whenever `ε κ b < 1` at
-the 1-query budget `b`, no `GameTransport` relates `(constBoolIdeal true).toProtocol` and
+the 1-call `CallBudget`, no `GameTransport` relates `(constBoolIdeal true).toProtocol` and
 `(constBoolIdeal false).toProtocol`. -/
 theorem constBool_not_gameTransport
-    {Φ : CostTransformer (UCBudget Unit) (UCBudget Unit)}
-    {ε : ℕ → UCBudget Unit → ℝ≥0} {κ : ℕ}
-    (hε : ε κ ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩ < 1)
+    {Φ : CostTransformer CallBudget CallBudget}
+    {ε : ℕ → CallBudget → ℝ≥0} {κ : ℕ}
+    (hε : ε κ ⟨1⟩ < 1)
     (S : ExecAdversary 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR) :
     ¬ GameTransport
       (fun ctx κ => Computational.sampled
@@ -552,15 +590,15 @@ theorem constBool_not_gameTransport
       (fun ctx κ => Computational.sampled
         (exec (constBoolIdeal false).toProtocol S ctx.corrupted ctx.env)
         ctx.sampler κ)
-      ((callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits
+      ((callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits
         (dummyAdversary 1 _ _))
-      ((callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits S)
+      ((callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits S)
       Φ ε := by
   intro gt
-  let b : UCBudget Unit := ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩
-  have hZ : (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).tester
-      κ b (dummyAdversary 1 _ _) ∅ constCheckEnv := fun z' => by
-    simpa only [b, Polynomial.eval_one] using constCheckEnv_polyBounded κ z'
+  let b : CallBudget := ⟨1⟩
+  have hZ : (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).tester
+      κ b (dummyAdversary 1 _ _) ∅ constCheckEnv :=
+    constCheckEnv_polyBounded
   have had := gt.close κ b ⟨∅, constCheckEnv, fun _ => pure []⟩ ⟨hZ, trivial⟩
   have h1 : Game.advantage
       (Computational.sampled (exec (constBoolIdeal true).toProtocol (dummyAdversary 1 _ _) ∅
@@ -573,29 +611,29 @@ theorem constBool_not_gameTransport
     simp [Game.succProbability]
   exact absurd (h1 ▸ had) (not_le_of_gt hε)
 
-/-- Non-vacuity negative witness: whenever `ε κ b < 1` for the constant-`1` budget `b`, no
+/-- Non-vacuity negative witness: whenever `ε κ ⟨1⟩ < 1` for the constant-`1` `CallBudget`, no
 simulator `S` and cost transformer `Φ` can make `(constBoolIdeal true).toProtocol` concretely
 emulate `(constBoolIdeal false).toProtocol` with error `ε`. -/
 theorem constBool_not_concreteWitness
-    {Φ : CostTransformer (UCBudget Unit) (UCBudget Unit)}
-    {ε : ℕ → UCBudget Unit → ℝ≥0} {κ : ℕ}
-    (hε : ε κ ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩ < 1)
+    {Φ : CostTransformer CallBudget CallBudget}
+    {ε : ℕ → CallBudget → ℝ≥0} {κ : ℕ}
+    (hε : ε κ ⟨1⟩ < 1)
     (S : ExecAdversary 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR) :
     ¬ ConcreteWitness
-      (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
-      (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
+      (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
+      (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
       (constBoolIdeal true).toProtocol (constBoolIdeal false).toProtocol
       (dummyAdversary 1 _ _) S Φ ε :=
   fun w => constBool_not_gameTransport hε S w.toGameTransport
 
-/-- Non-vacuity at the `ConcreteEmulatesWith` level: no simulator exists when `ε κ b < 1`. -/
+/-- Non-vacuity at the `ConcreteEmulatesWith` level: no simulator exists when `ε κ ⟨1⟩ < 1`. -/
 theorem constBool_not_concreteEmulatesWith
-    {Φ : CostTransformer (UCBudget Unit) (UCBudget Unit)}
-    {ε : ℕ → UCBudget Unit → ℝ≥0} {κ : ℕ}
-    (hε : ε κ ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩ < 1) :
+    {Φ : CostTransformer CallBudget CallBudget}
+    {ε : ℕ → CallBudget → ℝ≥0} {κ : ℕ}
+    (hε : ε κ ⟨1⟩ < 1) :
     ¬ ConcreteEmulatesWith
-      (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
-      (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
+      (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
+      (callConcreteProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
       (constBoolIdeal true).toProtocol (constBoolIdeal false).toProtocol Φ ε := by
   intro h
   obtain ⟨S, w⟩ := h (dummyAdversary 1 _ _) (dummyAdversary_polyBounded 1 _ _)

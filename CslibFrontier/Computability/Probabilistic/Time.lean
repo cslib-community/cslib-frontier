@@ -35,6 +35,8 @@ schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
 
 ## Main definitions
 
+* `Cslib.Probability.MachineRealizesInTimeOn`: fixed-machine halting fair-coin realization within
+  an explicit step schedule.
 * `Cslib.Probability.ComputesInTimeOn`: uniform halting fair-coin realization within an explicit
   step schedule on encoded inputs.
 * `Cslib.Probability.ComputesInTime`: uniform halting fair-coin realization parameterized by a
@@ -66,16 +68,24 @@ namespace Cslib.Probability
 
 open Turing.MultiTapeTM
 
+/-- A fixed fair-coin machine realizes the encoded program within `t a` steps on every input `a`
+and has halted on every supported configuration at step `t a`. -/
+@[expose] def MachineRealizesInTimeOn {k : ℕ} {State : Type}
+    (machine : Turing.MultiTapePTM k Bool State) {α β : Type}
+    (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (t : α → ℕ) (program : α → ProbComp β) : Prop :=
+  ∀ a, (ProbComp.eval (program a)).map output =
+    ProbComp.eval (machine.runClosed (t a) (input a)) ∧
+    ∀ final ∈ (ProbComp.eval (machine.runConfigFrom (ProbComp.uniform Bool) Empty.elim
+      (t a) (machine.initialConfig (input a)))).support,
+      final.tapes.state = none
+
 /-- One finite fair-coin machine realizes the encoded program within `t a` steps on every input `a`
 and has halted on every supported configuration at step `t a`. -/
 @[expose] def ComputesInTimeOn {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
     (t : α → ℕ) (program : α → ProbComp β) : Prop :=
   ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State),
-    ∀ a, (ProbComp.eval (program a)).map output =
-      ProbComp.eval (machine.runClosed (t a) (input a)) ∧
-      ∀ final ∈ (ProbComp.eval (machine.runConfigFrom (ProbComp.uniform Bool) Empty.elim
-        (t a) (machine.initialConfig (input a)))).support,
-        final.tapes.state = none
+    MachineRealizesInTimeOn machine input output t program
 
 /-- Uniform halting fair-coin realization on a unary security parameter and auxiliary bit string,
 indexed by `(n, aux.length)`. -/
@@ -201,7 +211,8 @@ theorem computesInTimeOn_iff_encoded {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {t : α → ℕ} {program : α → ProbComp β} :
     ComputesInTimeOn input output t program ↔
       ComputesInTimeOn input encBits t (fun a => output <$> program a) := by
-  simp only [ComputesInTimeOn, ProbComp.eval_map, encBits, Function.Embedding.coe_refl, PMF.map_id]
+  simp only [ComputesInTimeOn, MachineRealizesInTimeOn, ProbComp.eval_map, encBits,
+    Function.Embedding.coe_refl, PMF.map_id]
 
 end Cslib.Probability
 

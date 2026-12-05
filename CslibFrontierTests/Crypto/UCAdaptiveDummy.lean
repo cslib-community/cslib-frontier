@@ -116,7 +116,7 @@ def Z_star :
 
 theorem Z_star_polyBounded : Z_star.PolyBounded 5 := fun κ z => by
   simp only [Polynomial.eval_ofNat]
-  change (Z_star κ z).IsQueryBounded 5
+  change OracleComp.IsQueryBounded (Z_star κ z) 5
   unfold Z_star
   refine (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>

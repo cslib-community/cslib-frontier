@@ -2753,6 +2753,7 @@ public import CslibFrontier.Foundations.Combinatorics.InclusionMatrix
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Invariant
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
+public import CslibFrontier.Crypto.Game.Transport
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import CslibFrontier.Computability.QueryComplexity.DecisionTreeRevealment
 public import CslibFrontier.Logics.BooleanClone.Classification

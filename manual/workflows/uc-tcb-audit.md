@@ -76,10 +76,13 @@ To triage any UC headline theorem, open only the definitions in its unfolding ch
 items:
 
 1. **Check the security layer.** Distinguish `Computational.EmulatesOn` / `Computational.Witness`
-   (uniform strict PPT), `Realizes` / `Emulates` (call-bounded statistical with computationally
-   unbounded simulators), `AdaptiveEmulates` / `GRealizes` (call-bounded extensions), and concrete
-   advantage reductions (`advantage_crsCommit_dummy_le`, `advantage_pvwOT_dummy_sampled_le_ideal`)
-   that carry no PPT reduction witness yet.
+   (uniform strict PPT), `ConcreteEmulatesWith` / `ConcreteWitness` (explicit-error concrete UC
+   with `Game.CostTransformer`, delegating game transport to `Game.GameTransport`, lifting one-way
+   from `computationalConcreteProfile` to `Computational.EmulatesOn`, and matching all-call
+   `EmulatesWithin` two-way on `callConcreteProfile`), `Realizes` / `Emulates` (call-bounded
+   statistical with computationally unbounded simulators), `AdaptiveEmulates` / `GRealizes`
+   (call-bounded extensions), and concrete advantage reductions (`advantage_crsCommit_dummy_le`,
+   `advantage_pvwOT_dummy_sampled_le_ideal`) that carry no PPT reduction witness yet.
 2. **Unfold `Profile.adversary` and `Profile.tester`.** For `Computational.EmulatesOn` or
    `Computational.Witness`, read the source and target `Profile` definitions (`Certificates.lean`,
    `Hybrid.lean`, or `Realize.lean`). Check whether `adversary` is `fun _ => True` and `tester` is
@@ -120,7 +123,9 @@ chain, plus the external foundations below.
 | [Machine.lean](../../CslibFrontier/Crypto/Protocols/UC/Machine.lean) | `Machine`, `handler`, `runFrom`, `link`, `comp`, `id`, `closeProgram`, `run`, `IsBounded` | Stateful probabilistic package exporting `E` and importing `I`; `comp` stacks machines, `link`/`run` execute a caller against one, `IsBounded` bounds `init` and per-activation calls. |
 | [Linking.lean](../../CslibFrontier/Crypto/Protocols/UC/Linking.lean) | `Machine.liftRightProgram`, `Machine.liftRight` | Lifts a right-port program or machine past a pass-through left port; unfolds inside `liftNet`, `liftAdversary`, and `execMachine`. |
 | [Execution.lean](../../CslibFrontier/Crypto/Protocols/UC/Execution.lean) | `partySpec`, `netSpec`, `protocolSpec`, `execSpec`, `Protocol`, `IdealFunctionality`, `IdealFunctionality.toProtocol`, `Adversary`, `Environment`, `RoutedNetQ`, `RoutedNetR`, `ExecAdversary`, `routeNet`, `corruptRouter`, `liftNet`, `liftAdversary`, `execMachine`, `exec`, `advantage`, `Protocol.PolyBounded`, `Adversary.PolyBounded`, `Environment.PolyBounded`, `SimPolyBound` | Pull-based `n`-party static-corruption execution: `corruptRouter C` routes honest party ports to `Z` and corrupted ones to `A`; `exec` runs `Z κ z` against `execMachine`; `advantage` is `Game.advantage` of two `exec` laws. |
-| [Emulation.lean](../../CslibFrontier/Crypto/Protocols/UC/Emulation.lean) | `EmulatesWithin`, `RealizesWithin`, `Emulates`, `Realizes` | Call-bounded emulation: every `Adversary.PolyBounded` adversary `A` has an `Adversary.PolyBounded` (unbounded-time) simulator `S` with concrete or negligible advantage for all `Environment.PolyBounded` `Z`, `C`, and `z`. `Realizes` targets `IdealFunctionality.toProtocol`. |
+| [Emulation.lean](../../CslibFrontier/Crypto/Protocols/UC/Emulation.lean) | `EmulatesWithin`, `RealizesWithin`, `Emulates`, `Realizes` | Call-bounded emulation: every `Adversary.PolyBounded` adversary `A` has an `Adversary.PolyBounded` (unbounded-time) simulator `S` with concrete or negligible advantage for all `Environment.PolyBounded` `Z`, `C`, and `z`; `EmulatesWithin.trans` normalizes the intermediate simulator budget and delegates to `Game.GameTransport.trans` with no error-monotonicity premise. `Realizes` targets `IdealFunctionality.toProtocol`. |
+| [ConcreteTransport.lean](../../CslibFrontier/Crypto/Protocols/UC/ConcreteTransport.lean) | `UCBudget`, `UCBudget.Fits`, `UCBudget.ofAttackResources`, `CallBudget` | UC resource budgets: `UCBudget` separates `(time, codeSize, workspace, queries, maxMsgLen)` per port (`UCBudget.ofAttackResources` requires an explicit `fullReplyBits` bound rather than `AttackResources.execution.replyBits`, which bounds only the read reply prefix); `CallBudget` wraps total `OracleComp` call counts (`OracleComp.IsQueryBounded`, charging private samples as well as port queries) separately from per-port `UCBudget.queries`. |
+| [Concrete.lean](../../CslibFrontier/Crypto/Protocols/UC/Concrete.lean) | `ConcreteTest`, `ConcreteProfile`, `ConcreteProfile.Admits`, `ConcreteWitness`, `ConcreteEmulatesWith`, `ConcreteRealizesWith`, `ClockOutputBudget`, `computationalConcreteProfile`, `callConcreteProfile` | Static concrete UC profiles and explicit-error emulation (`Φ` transforms `tester` and `sampler` independently while `adversary`/`t.adversary` eligibility stays resource-independent). `computationalConcreteProfile` reuses `OracleMachineRealizesInTimeOn` on `lowerWith ... e.replyBound` at the caller-supplied reply-prefix bound and `MachineRealizesInTimeOn` for samplers (with finite tape/state bounds); the typed `exec` game provides no reachable-reply cap or end-to-end runtime clock here. |
 | [DummyAdversary.lean](../../CslibFrontier/Crypto/Protocols/UC/DummyAdversary.lean) | `dummyAdversary`, `compSim`, `absorbAdversary`, `absorbPoly`, `compSimPoly`, `EmulatesDummyWithin`, `EmulatesBlackBoxWithin`, `EmulatesDummy` | Forwarding adversary (`Machine.id`), black-box simulator (`A` over dummy simulator), and environment absorbing `A` internally. |
 | [Composition.lean](../../CslibFrontier/Crypto/Protocols/UC/Composition.lean) | `HybridProtocol`, `HybridProtocol.PolyBounded`, `hybridWrap`, `routeCorrupt`, `compose`, `absorbHybrid`, `hybridSim` | Single-subroutine hybrid protocol and replacement `compose ρ σ`, wiring `σ` behind `corruptRouter C` beside `ρ`'s network port. |
 | [WordInterface.lean](../../CslibFrontier/Crypto/Protocols/UC/WordInterface.lean) | `WordPort`, `WordPort.party`, `WordInterface`, `WordInterface.protocol`, `WordInterface.exec`, `WordInterface.lowerQuery`, `ProbOracleComp.lowerWith` | Total polynomial-time bit-string codecs for typed ports; `lowerQuery` and `lowerWith` truncate incoming word replies to a prefix bound before decoding. |
@@ -130,7 +135,8 @@ chain, plus the external foundations below.
 | Target construction files | Functionality, [FirstWriteTable.lean](../../CslibFrontier/Crypto/Protocols/UC/Functionality/FirstWriteTable.lean) (`insertTableIfAbsent`), protocol, `Profile`, `Ports.lean`, [PortCodec.lean](../../CslibFrontier/Crypto/Protocols/UC/PortCodec.lean) (`WordPort.ofDecoder`, `WordPort.ofEquiv`, `WordCodec.ofDecoder`, codec elaborators) | Specific ideal box, real protocol, profiles, and port encodings (inspect generated `Ports.lean` decoders via `#print` or `PortCodec.lean`). For concrete reductions, the named DDH distinguishers (`fixedCRSRun` in [Security.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Security.lean), `pvwDDHDistinguisher` in [HonestSender.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCObliviousTransfer/HonestSender.lean)) and named simulators (`crsCommitSim`, `pvwOTSimIdeal`) are also in the TCB. |
 
 - **External TCB foundations (outside `UC/`):** [Game.lean](../../CslibFrontier/Crypto/Game.lean)
-  (`Game.advantage`, `Game.Indistinguishable`), upstream `Cslib.Crypto.Negligible` (`Negligible`,
+  (`Game.advantage`, `Game.Indistinguishable`), [Game/Transport.lean](../../CslibFrontier/Crypto/Game/Transport.lean)
+  (`Game.CostTransformer`, `Game.GameTransport`), upstream `Cslib.Crypto.Negligible` (`Negligible`,
   re-exported with `fun_prop` automation via [Negligible.lean](../../CslibFrontier/Crypto/Negligible.lean)),
   [Basic.lean](../../CslibFrontier/Languages/Probabilistic/Basic.lean) (`ProbComp`, `ProbComp.eval`,
   `OracleComp.evalWith`), [Oracle.lean](../../CslibFrontier/Languages/Probabilistic/Oracle.lean)
@@ -138,6 +144,10 @@ chain, plus the external foundations below.
   (`OracleComp.supportWith`, `OracleComp.support`, `OracleComp.runWith`),
   [QueryCount.lean](../../CslibFrontier/Languages/Probabilistic/QueryCount.lean)
   (`OracleComp.IsQueryBounded`, `OracleComp.IsCostBounded`),
+  [Time.lean](../../CslibFrontier/Computability/Probabilistic/Time.lean)
+  (`MachineRealizesInTimeOn`, `ComputesInTimeOn`),
+  [Oracle/Time/Basic.lean](../../CslibFrontier/Computability/Probabilistic/Oracle/Time/Basic.lean)
+  (`OracleMachineRealizesInTimeOn`, `ComputesOracleInTimeOn`),
   [PPT.lean](../../CslibFrontier/Computability/Probabilistic/PPT.lean) (`IsPPTOn`),
   [Oracle.lean](../../CslibFrontier/Computability/Probabilistic/Oracle.lean) (`IsOraclePPTOn`),
   [PolyTime.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/PolyTime.lean)

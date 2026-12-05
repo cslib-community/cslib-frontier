@@ -699,7 +699,8 @@ theorem computesOracleInTimeOn_iff_encoded {Operation α β : Type} [DecidableEq
     {program : α → WordOracleComp Operation β} :
     ComputesOracleInTimeOn input output t program ↔
       ComputesOracleInTimeOn input encBits t (fun a => output <$> program a) := by
-  simp only [ComputesOracleInTimeOn, encBits, Function.Embedding.coe_refl, id_map]
+  simp only [ComputesOracleInTimeOn, OracleMachineRealizesInTimeOn, encBits,
+    Function.Embedding.coe_refl, id_map]
 
 /-- Lift a closed halting realization to an open oracle realization via `ProbOracleComp.sample`,
 preserving the exact step schedule `t`. -/

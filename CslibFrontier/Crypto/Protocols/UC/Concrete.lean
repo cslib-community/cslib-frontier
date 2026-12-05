@@ -37,34 +37,31 @@ and `sampler` admission independently (`carry_tester` holds even when no sampler
   witness, emulation, and ideal-functionality realization.
 * `Cslib.Crypto.Protocols.UC.ClockOutputBudget`,
   `Cslib.Crypto.Protocols.UC.ClockOutputBudget.IsPolynomial`,
-  `Cslib.Crypto.Protocols.UC.computationalConcreteProfile`: honest clock/output budget matching
-  the exact oracle-clock and sampler-output certificates checked by the strict-PPT UC adapter.
-* `Cslib.Crypto.Protocols.UC.callConcreteProfile`,
-  `Cslib.Crypto.Protocols.UC.callBudgetProfile`: call-bounded concrete profiles over `CallBudget`
-  and `UCBudget Unit`.
+  `Cslib.Crypto.Protocols.UC.computationalConcreteProfile`: honest clock/output budget reusing
+  `OracleMachineRealizesInTimeOn` on `lowerWith` at a supplied reply-prefix bound `e.replyBound`,
+  `MachineRealizesInTimeOn` for samplers, and finite-control tape/state counts.
+* `Cslib.Crypto.Protocols.UC.callConcreteProfile`: all-call concrete profile over `CallBudget`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.ConcreteWitness.toGameTransport`, `.refl`, `.mono`, `.trans`, and
   `Cslib.Crypto.Protocols.UC.ConcreteEmulatesWith.refl`, `.mono`, `.trans`: static concrete UC
-  algebra delegating closeness transport to `GameTransport` with exact composed transformer
+  algebra delegating closeness transport to `Game.GameTransport` with exact composed transformer
   `Φ₂.comp Φ₁` and error `ε₁ κ r + ε₂ κ (Φ₁ κ r)`.
 * `Cslib.Crypto.Protocols.UC.oneChildWitness`,
   `Cslib.Crypto.Protocols.UC.oneChild_of_emulatesWith`: exact single-child concrete composition
-  via `GameTransport.pullback`, `Computational.real_endpoint`, and `Computational.ideal_endpoint`
-  with outer error `ε_child κ (Φ_absorb κ r)`.
+  via `Game.GameTransport.pullback`, `Computational.real_endpoint`, and
+  `Computational.ideal_endpoint` with outer error `ε_child κ (Φ_absorb κ r)`.
 * `Cslib.Crypto.Protocols.UC.ConcreteWitness.toComputationalWitness`,
   `Cslib.Crypto.Protocols.UC.ConcreteEmulatesWith.toEmulatesOn`,
   `Cslib.Crypto.Protocols.UC.computationalConcreteProfile_toWitness`,
   `Cslib.Crypto.Protocols.UC.computationalConcreteProfile_toEmulatesOn`: one-way asymptotic
   bridges to `UC.Computational.EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.EmulatesWithin.toConcreteEmulatesWith`,
-  `Cslib.Crypto.Protocols.UC.concreteEmulatesWith_callProfile_iff_emulatesWithin`,
-  `Cslib.Crypto.Protocols.UC.emulatesWithin_trans_via_concrete`,
-  `Cslib.Crypto.Protocols.UC.EmulatesWithin.toUCBudgetConcreteEmulatesWith`,
-  `Cslib.Crypto.Protocols.UC.ucBudgetConcreteEmulatesWith_toEmulatesWithin`: two-way call-bounded
-  bridges to `UC.EmulatesWithin` and call-bounded transitivity derived through the shared concrete
-  composition law.
+  `Cslib.Crypto.Protocols.UC.concreteEmulatesWith_callProfile_iff_emulatesWithin`: two-way
+  all-call bridges to `UC.EmulatesWithin` over `CallBudget` (`callConcreteProfile`), kept cleanly
+  separate from per-port `UCBudget.queries` (since `OracleComp.IsQueryBounded` charges private
+  coin samples as well as external port queries).
 
 All definitions and theorems here are original infrastructure for Frontier's fixed-party,
 static-corruption UC model (#11047, #6043, #8377, #4088).
@@ -74,7 +71,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto Cslib.Crypto.Game Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
 /-! ### Static-corruption concrete UC core -/
@@ -586,16 +583,20 @@ theorem ClockOutputBudget.IsPolynomial.sup
 /-- Canonical `ClockOutputBudget`-indexed concrete profile lifted from a
 `UC.Computational.Profile`.
 * `adversary`: resource-independent `p.Eligible control A`.
-* `tester κ b A C Z`: `p.tester A C Z` together with a realizing oracle machine at `κ` having
-  at most `b.testerTapes` work tapes, `b.testerStates` finite-control states (`Nat.card Control`),
-  and halting in at most `b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree`
-  steps for all `e : EnvParam` with `e.secParam = κ`. Bounding finite control alongside the clock
-  prevents unbounded per-`κ` control-table cheating along `ClockOutputBudget.IsPolynomial`, while
-  `computationalConcreteProfile_toEmulatesOn` still retains the uniform strict-PPT tester
+* `tester κ b A C Z`: `p.tester A C Z` together with a shared `OracleMachineRealizesInTimeOn`
+  witness at `κ` having at most `b.testerTapes` work tapes, `b.testerStates` finite-control states
+  (`Nat.card Control`), and halting in at most
+  `b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree` steps for all
+  `e : EnvParam` with `e.secParam = κ`. This tester clock covers `ProbOracleComp.lowerWith` at
+  the caller-supplied reply-prefix bound `e.replyBound`; the typed `exec` game itself enforces no
+  reachable-reply cap and no end-to-end runtime clock here. Bounding finite control alongside the
+  clock prevents unbounded per-`κ` control-table cheating along `ClockOutputBudget.IsPolynomial`,
+  while `computationalConcreteProfile_toEmulatesOn` retains the uniform strict-PPT tester
   certificate `Z.IsPPT` on both sides.
-* `sampler κ b draw`: a realizing machine for `draw` with at most `b.samplerTapes` work tapes and
-  `b.samplerStates` finite-control states (`Nat.card State`), halting at `κ` within `b.samplerTime`
-  steps and emitting words of bit-length at most `b.samplerOutputBits`. -/
+* `sampler κ b draw`: a shared `MachineRealizesInTimeOn` witness for `draw` with at most
+  `b.samplerTapes` work tapes and `b.samplerStates` finite-control states (`Nat.card State`),
+  halting at `κ` within `b.samplerTime` steps and emitting words of length at most
+  `b.samplerOutputBits`. -/
 @[expose] def computationalConcreteProfile
     (p : Computational.Profile n I O N₁ R₁ Q R)
     (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R) :
@@ -608,16 +609,9 @@ theorem ClockOutputBudget.IsPolynomial.sup
     Nat.card Control ≤ b.testerStates ∧
     (∀ e : EnvParam, e.secParam = κ →
       tZ e ≤ b.testerClockCoeff * (e.replyBound + e.aux.length + 1) ^ b.testerDegree) ∧
-    ∀ (e : EnvParam) (State : Type)
-      (oracle : (WordInterface.exec party control).Channel × List Bool →
-        StateT State PMF (List Bool)) s,
-      ProbOracleComp.runWith oracle
-          (encBool <$> ProbOracleComp.lowerWith (WordInterface.exec party control) e.replyBound
-            (Z e.secParam e.aux)) s =
-        ProbOracleComp.runWith oracle (machine.runOracle (tZ e) (encEnvParam e)) s ∧
-      ∀ final ∈ (ProbOracleComp.runWith oracle
-          (machine.runOracleConfigFrom (tZ e) (machine.initialConfig (encEnvParam e))) s).support,
-        final.1.tapes.state = none
+    OracleMachineRealizesInTimeOn machine encEnvParam encBool tZ
+      (fun e => ProbOracleComp.lowerWith (WordInterface.exec party control) e.replyBound
+        (Z e.secParam e.aux))
   tester_mono κ {b₁ b₂} hb A C Z h := by
     rcases hb with ⟨hcoeff, hdeg, htapes, hstates, _⟩
     rcases h with ⟨ht, tZ, k, Control, hfin, machine, hk, hctrl, hle, hmachine⟩
@@ -630,11 +624,7 @@ theorem ClockOutputBudget.IsPolynomial.sup
     Nat.card State ≤ b.samplerStates ∧
     tS κ ≤ b.samplerTime ∧
     (∀ w ∈ (ProbComp.eval (draw κ)).support, w.length ≤ b.samplerOutputBits) ∧
-    ∀ a, (ProbComp.eval (draw a)).map encBits =
-      ProbComp.eval (machine.runClosed (tS a) (encUnary a)) ∧
-      ∀ final ∈ (ProbComp.eval (machine.runConfigFrom (ProbComp.uniform Bool) Empty.elim
-        (tS a) (machine.initialConfig (encUnary a)))).support,
-        final.tapes.state = none
+    MachineRealizesInTimeOn machine encUnary encBits tS draw
   sampler_mono κ {b₁ b₂} hb draw h := by
     rcases hb with ⟨_, _, _, _, htimeB, houtB, htapes, hstates⟩
     rcases h with ⟨tS, k, State, hfin, machine, hk, hst, htime, hlen, hmachine⟩
@@ -813,91 +803,6 @@ theorem concreteEmulatesWith_callProfile_iff_emulatesWithin {n : ℕ}
     EmulatesWithin π φ g ε :=
   ⟨concreteEmulatesWith_callProfile_to_emulatesWithin,
     fun h AdvQ AdvR pA => h.toConcreteEmulatesWith AdvQ AdvR pA⟩
-
-/-- Call-bounded transitivity for `UC.EmulatesWithin` derived directly through the shared concrete
-composition law `ConcreteEmulatesWith.trans` (and `GameTransport.trans`). Normalizing the middle
-simulator's certificate to `g₁₂.comp (Polynomial.X + pA)` keeps the intermediate tester budget
-fixed (`CostTransformer.id`) and instantiates `h₂₃` at the normalized adversary budget directly,
-avoiding any monotonicity hypothesis on `ε₂₃`. -/
-theorem emulatesWithin_trans_via_concrete {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ NetQ₃ NetR₃ : Type}
-    {π₁ : Protocol n In Out NetQ₁ NetR₁}
-    {π₂ : Protocol n In Out NetQ₂ NetR₂}
-    {π₃ : Protocol n In Out NetQ₃ NetR₃}
-    {g₁₂ g₂₃ : Polynomial ℕ}
-    {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : EmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : EmulatesWithin π₂ π₃ g₂₃ ε₂₃) :
-    EmulatesWithin π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
-      (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
-  refine concreteEmulatesWith_callProfile_to_emulatesWithin fun AdvQ AdvR pA => ?_
-  let pMid : Polynomial ℕ := g₁₂.comp (Polynomial.X + pA)
-  have hcomp := (h₁₂.toConcreteEmulatesWith AdvQ AdvR pA).trans
-    (h₂₃.toConcreteEmulatesWith AdvQ AdvR pMid)
-  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA
-      (g₂₃.comp (Polynomial.X + pMid)) :=
-    SimPolyBound.trans (pS₂ := pMid)
-      (fun κ => by simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X,
-        le_rfl])
-      (fun κ => by simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
-  intro A hA
-  obtain ⟨T, w⟩ := hcomp A hA
-  exact ⟨T, w.eligible.mono hbound.le_eval_comp, w.carry_tester, w.carry_sampler, w.close⟩
-
-/-- `UCBudget Unit`-indexed concrete profile for call-bounded protocols: at security parameter `κ`,
-`b.queries ()` bounds the environment's oracle calls per execution across all auxiliary words. -/
-@[expose] def callBudgetProfile (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type)
-    (pA : Polynomial ℕ) :
-    ConcreteProfile n In Out NetQ NetR AdvQ AdvR (UCBudget Unit) where
-  adversary A := A.PolyBounded pA
-  tester κ b _ _ Z := ∀ z : List Bool, OracleComp.IsQueryBounded (Z κ z) (b.queries ())
-  tester_mono _ _ _ hb _ _ _ hZ z := (hZ z).mono (hb.queries ())
-  sampler _ _ _ := True
-  sampler_mono _ _ _ _ _ h := h
-
-/-- Bridge helper: any `UC.EmulatesWithin` bound whose error depends on the environment's call
-bound `pZ.eval κ` at `κ` instantiates `ConcreteEmulatesWith` on `callBudgetProfile`
-(`UCBudget Unit`). -/
-theorem EmulatesWithin.toUCBudgetConcreteEmulatesWith {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {g : Polynomial ℕ} {δ : Polynomial ℕ → ℕ → ℕ → ℝ≥0}
-    (h : EmulatesWithin π φ g (fun pA pZ κ => δ pA (pZ.eval κ) κ))
-    (AdvQ AdvR : Type) (pA : Polynomial ℕ) :
-    ConcreteEmulatesWith
-      (callBudgetProfile n In Out NetQ₁ NetR₁ AdvQ AdvR pA)
-      (callBudgetProfile n In Out NetQ₂ NetR₂ AdvQ AdvR (g.comp (Polynomial.X + pA)))
-      π φ CostTransformer.id (fun κ b => δ pA (b.queries ()) κ) := by
-  intro A hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
-  refine ⟨S, hS.mono hSg.le_eval_comp, fun _ _ _ _ hz => hz, fun _ _ _ hs => hs, ?_⟩
-  intro κ b ctx ⟨hZ, _⟩
-  let Z' : Environment n In Out AdvQ AdvR := fun _ z => ctx.env κ z
-  have hZ' : Z'.PolyBounded (Polynomial.C (b.queries ())) := fun _ z => by
-    simpa only [Z', Polynomial.eval_C] using hZ z
-  refine Game.advantage_bind_le_nnreal (ctx.sampler κ).eval _ _ fun z => ?_
-  have hle := hadv ctx.corrupted Z' (Polynomial.C (b.queries ())) hZ' κ z
-  simpa only [exec, Z', advantage, Polynomial.eval_C] using hle
-
-/-- Recover `UC.EmulatesWithin` from `ConcreteEmulatesWith` on `callBudgetProfile`
-(`UCBudget Unit`). -/
-theorem ucBudgetConcreteEmulatesWith_toEmulatesWithin {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ : Type}
-    {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out NetQ₂ NetR₂}
-    {g : Polynomial ℕ} {δ : Polynomial ℕ → ℕ → ℕ → ℝ≥0}
-    (h : ∀ AdvQ AdvR (pA : Polynomial ℕ), ConcreteEmulatesWith
-      (callBudgetProfile n In Out NetQ₁ NetR₁ AdvQ AdvR pA)
-      (callBudgetProfile n In Out NetQ₂ NetR₂ AdvQ AdvR (g.comp (Polynomial.X + pA)))
-      π φ CostTransformer.id (fun κ b => δ pA (b.queries ()) κ)) :
-    EmulatesWithin π φ g (fun pA pZ κ => δ pA (pZ.eval κ) κ) := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, w⟩ := h AdvQ AdvR pA A hA
-  refine ⟨S, g.comp (Polynomial.X + pA), w.eligible, fun κ => ?_, fun C Z pZ hZ κ z => ?_⟩
-  · rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-  · let b : UCBudget Unit := ⟨0, 0, 0, fun _ => pZ.eval κ, fun _ => 0⟩
-    have hz_b : (callBudgetProfile n In Out NetQ₁ NetR₁ AdvQ AdvR pA).tester κ b A C Z :=
-      fun z' => by simpa only [b] using hZ κ z'
-    have had := w.close_for C Z (fun _ => pure z) κ b hz_b trivial
-    simpa only [b, advantage, Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using had
 
 end CallBoundedBridge
 

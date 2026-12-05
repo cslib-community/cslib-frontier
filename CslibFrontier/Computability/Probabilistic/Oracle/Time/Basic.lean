@@ -21,6 +21,7 @@ The `Oracle.Time` facade exports their machine-construction and quantitative clo
 
 ## Main definitions
 
+* `OracleMachineRealizesInTimeOn`: fixed-machine halting oracle realization contract.
 * `ComputesOracleInTimeOn`, `ComputesOracleInTime`: explicit halting clocks.
 * `ComputesOracleInTimeAndQueriesOn`, `ComputesOracleInTimeAndQueries`: separate query bounds.
 -/
@@ -32,6 +33,20 @@ namespace Cslib.Probability
 open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM
   _root_.Turing.MultiTapePTM
 
+/-- A fixed oracle machine realizes the joint output and external-state distribution of `program`
+within `t a` steps across all shared stateful handlers, and has halted on every supported
+execution at step `t a`. -/
+@[expose] def OracleMachineRealizesInTimeOn {Operation α β : Type} [DecidableEq Operation]
+    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Operation)
+    (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (t : α → ℕ) (program : α → WordOracleComp Operation β) : Prop :=
+  ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
+    ProbOracleComp.runWith oracle (output <$> program a) s =
+      ProbOracleComp.runWith oracle (machine.runOracle (t a) (input a)) s ∧
+    ∀ final ∈ (ProbOracleComp.runWith oracle
+        (machine.runOracleConfigFrom (t a) (machine.initialConfig (input a))) s).support,
+      final.1.tapes.state = none
+
 /-- One finite-control oracle machine realizes the joint output and external-state distribution of
 `program` within `t a` steps across all shared stateful handlers, and has halted on every supported
 execution at step `t a`. -/
@@ -40,12 +55,7 @@ execution at step `t a`. -/
     (program : α → WordOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation),
-    ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
-      ProbOracleComp.runWith oracle (output <$> program a) s =
-        ProbOracleComp.runWith oracle (machine.runOracle (t a) (input a)) s ∧
-      ∀ final ∈ (ProbOracleComp.runWith oracle
-          (machine.runOracleConfigFrom (t a) (machine.initialConfig (input a))) s).support,
-        final.1.tapes.state = none
+    OracleMachineRealizesInTimeOn machine input output t program
 
 /-- Uniform halting oracle realization on a unary security parameter and auxiliary word, indexed by
 `(n, aux.length)`. -/
