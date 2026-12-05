@@ -10691,6 +10691,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Probability.DDGTree.Rejection
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.CoefficientMatrices
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Input
+public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Concrete
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Convex
 public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
@@ -10829,6 +10830,7 @@ public import CslibFrontier.GameTheory.Reputation.PeerPrediction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.SLTowers
 public import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
+public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScopeIndex
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
