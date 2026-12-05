@@ -245,7 +245,7 @@ private theorem isOraclePPT_singleToChannelForger {adversary : AggMacForger}
     fun_prop
   fun_prop
 
-private theorem isOraclePPTOn_phase1 {K : Type} [Finite K] [DecidableEq K]
+private theorem isOraclePPTOn_phase1 {K : Type} [DecidableEq K]
     (encK : K ↪ List Bool)
     {adversary : ℕ → List Bool → WordOracleComp K (AggMacForgery (Entry K (List Bool)))}
     (hadversary : IsOraclePPT (encAggMacForgery (encAggEntry encK)) adversary) :
@@ -255,18 +255,11 @@ private theorem isOraclePPTOn_phase1 {K : Type} [Finite K] [DecidableEq K]
         (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
           (macChannelLogHandlerOn (fun n msg => msg.length == n) id (Function.uncurry Entry.mk)
             caller.1))
-        (adversary caller.1 caller.2)).run []) := by
-  have : Fintype K := Fintype.ofFinite K
-  refine isOraclePPTOn_run_macChannelLogHandlerOn (by fun_prop) ComputableInPolyTime.id' encK
+        (adversary caller.1 caller.2)).run []) :=
+  isOraclePPTOn_run_macChannelLogHandlerOn (by fun_prop) ComputableInPolyTime.id' encK
     (record := Function.uncurry Entry.mk) (encL := encAggEntry encK)
-    (slack := 2 * Finset.univ.sup (fun k : K => (encK k).length) + 2)
-    (encAggEntry_mk_polyTime encK (.fst _ _) (.snd _ _)) (fun request => ?_) hadversary
+    (encAggEntry_mk_polyTime encK (.fst _ _) (.snd _ _)) hadversary
     (aux := id) ComputableInPolyTime.id'
-  have hk : (encK request.1).length ≤ Finset.univ.sup (fun k : K => (encK k).length) :=
-    Finset.le_sup (f := fun k : K => (encK k).length) (Finset.mem_univ request.1)
-  simp only [Function.uncurry, encAggEntry_apply, Turing.MultiTapeTM.length_encProd,
-    Turing.MultiTapeTM.encBits_apply]
-  omega
 
 private structure ChannelVerifyInput (K : Type) where
   param : ℕ
@@ -570,7 +563,7 @@ private theorem eval_aggMacChannelCore_real_eq {K : Type} [DecidableEq K]
         (macChannelLogHandlerOn (fun n msg => msg.length == n) id (Function.uncurry Entry.mk) n))
       (adversary n [])).run []) fun request => pure (oracle request)) = _ from
     eval_run_macChannelLogHandlerOn (Function.uncurry Entry.mk) n oracle
-      (fun request hv => hlen request (beq_iff_eq.mp hv)) (adversary n []) []]
+      (fun request hv => (hlen request (beq_iff_eq.mp hv)).le) (adversary n []) []]
   refine congrArg (PMF.bind _) (funext fun ⟨attempt, queried⟩ => ?_)
   by_cases hcond : (attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
       hasOddFreshEntry queried attempt.batch) = true
@@ -798,7 +791,7 @@ private theorem eval_idealChannelGame_bind_complete {K : Type} [Fintype K] [Deci
         pure (randomFunctionOracle n (fun m => table (req.1, m)) req.2)) :=
     (eval_run_macChannelLogHandlerOn (Function.uncurry Entry.mk) n
       (fun request => randomFunctionOracle n (fun m => table (request.1, m)) request.2)
-      (fun request hv => hlen table request (beq_iff_eq.mp hv)) (adversary n []) []).symm
+      (fun request hv => (hlen table request (beq_iff_eq.mp hv)).le) (adversary n []) []).symm
   have hword : c.wordOracle (m := ProbComp) (fun q => pure (table q)) =
       fun req => pure (randomFunctionOracle n (fun m => table (req.1, m)) req.2) := by
     funext ⟨k, msg⟩
