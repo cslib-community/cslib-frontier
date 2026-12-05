@@ -9,12 +9,12 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Complex
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-public import Mathlib.Algebra.Polynomial.AlgebraMap
+public import Mathlib.Algebra.Polynomial.Eval.Defs
+public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Foundations.Analysis.Complex.Area
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
 
 /-!
@@ -215,7 +215,7 @@ theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hp : p.natDegree ≤ d)
   by_cases hq0 : q = 0
   · simp [hq0]
   set Ω := {z : ℂ | q.eval z ≠ 0}
-  have hΩ : IsOpen Ω := isOpen_ne_fun q.continuous continuous_const
+  have hΩ : IsOpen Ω := isOpen_ne_fun q.differentiable.continuous continuous_const
   have hf : DifferentiableOn ℂ (fun z => p.eval z / q.eval z) Ω := fun z hz =>
     (p.differentiable.differentiableAt.div q.differentiable.differentiableAt
       hz).differentiableWithinAt
