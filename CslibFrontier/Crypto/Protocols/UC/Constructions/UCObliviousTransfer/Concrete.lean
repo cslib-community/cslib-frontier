@@ -34,8 +34,9 @@ no DDH assumption.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.pvwBothHonestQueryOverhead`: explicit query overhead `(q + 1)` on the
-  honest-party CRS setup and `draw` call in `C = ∅`.
+* `Cslib.Crypto.Protocols.UC.pvwBothHonestQueryOverhead`: schedule/bookkeeping helper (`q + 1`)
+  passed into `mapRes`/`hWithin` in the `C = ∅` CRS-setup setting (not a proved `IsQueryBounded`
+  bound on `pvwDDHDistinguisher`).
 
 ## Main results
 
@@ -71,8 +72,10 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-- Explicit per-execution CRS/query overhead added by `pvwDDHDistinguisher` in the both-honest
-setting (`1` fresh CRS exponent `y` in addition to the `q` environment oracle steps). -/
+/-- Schedule/bookkeeping helper (`q + 1`) passed into `mapRes` and `hWithin` in the `C = ∅`
+setting to account for the additional fresh CRS exponent `y` alongside the `q` lowered environment
+steps (`pvwDDHDistinguisher` uses `noncomputable` `pvwUnifExp` and is not proven `IsQueryBounded`
+here). -/
 @[expose] def pvwBothHonestQueryOverhead (q : ℕ) : ℕ := q + 1
 
 private theorem advantage_pvwOT_le_ideal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)

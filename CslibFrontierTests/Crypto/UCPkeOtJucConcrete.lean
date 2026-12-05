@@ -86,15 +86,42 @@ private def trivialPKEEnv : Environment 2 PKEInput PKEOutput
     (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) :=
   fun _ _ => pure true
 
--- Concrete-to-asymptotic bridge: `(WordCCA2WithinTimeAndQueries, 0)` on `trivialPKE` yields
--- `Encryption.INDCCA2On`.
+-- Concrete-to-asymptotic bridge: `(WordCCA2WithinTimeAndQueries pkLen scLen, 0)` on `trivialPKE`
+-- with non-zero polynomial `(pkLen κ := κ + 1, scLen κ t₁ := 2 * t₁ + κ + 2)` yields
+-- `Encryption.INDCCA2On`, plus negative query-budget witness on `pk = [true]`.
 example :
     Encryption.INDCCA2On trivialPKE.validPair encBits encBits
       trivialPKE.keyGen trivialPKE.encrypt trivialPKE.decrypt := by
-  refine indcca2On_of_wordCCA2WithinTimeAndQueries _ encBits _ _ _ (fun _ _ => 0)
+  have hpk : PolynomiallyBounded (fun κ : ℕ => κ + 1) := .add .id (.const 1)
+  have hsc : ∀ t₁ : ℕ → ℕ, PolynomiallyBounded t₁ →
+      PolynomiallyBounded (fun κ => 2 * t₁ κ + κ + 2) := fun t₁ ht₁ =>
+    ((((PolynomiallyBounded.const 2).mul ht₁).add .id).add (.const 2))
+  refine indcca2On_of_wordCCA2WithinTimeAndQueries _ encBits _ _ _
+    (fun κ => κ + 1) hpk (fun κ t₁ => 2 * t₁ + κ + 2) hsc (fun _ _ => 0)
     (fun κ _ adv _ => ?_) (fun _ _ _ _ _ _ _ _ => negligible_zero)
   dsimp only
   rw [trivialPKE_cca2_eq adv κ, Game.advantage_self]
+
+private def twoQueryChooseAdv : Encryption.WordCCA2Adversary where
+  choose _ _ := do
+    let _ ← ProbOracleComp.query ((), [])
+    let _ ← ProbOracleComp.query ((), [])
+    pure (([], []), [])
+  guess _ _ _ := pure false
+
+example (κ t₁ t₂ q₂ : ℕ) :
+    ¬ WordCCA2WithinTimeAndQueries (fun _ => 1) (fun _ _ => 2) κ ((t₁, 1), (t₂, q₂))
+        twoQueryChooseAdv := by
+  intro ⟨⟨_, hq⟩, _⟩
+  have h1 := hq [true] le_rfl
+  have hlen := h1.length_transcript_le
+    (oracle := fun _ (s : Unit) => PMF.pure ([], s))
+    (s := ()) (s' := ()) (result := (([], []), []))
+    (transcript := [⟨((), []), []⟩, ⟨((), []), []⟩]) (by
+      simp only [twoQueryChooseAdv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure]
+      simp [OracleComp.withTranscript])
+  norm_num at hlen
 
 -- Unconditional `0`-error corrupted-decryptor bounds (`C = {0}` and `C = {0, 1}`), plus
 -- honest-decryptor concrete `PKESavedCoinWithin` bound (`C = ∅`) on `trivialPKEEnv`.

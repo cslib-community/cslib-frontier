@@ -75,38 +75,43 @@ open scoped NNReal
 /-! ### Concrete two-stage resource predicate for `WordCCA2Adversary` -/
 
 /-- Concrete two-stage `(t₁, q₁, t₂, q₂)` resource budget for a `WordCCA2Adversary` at security
-parameter `κ`: Phase 1 (`choose`) halts in `≤ r.1.1` steps with `≤ r.1.2` decryption queries on
-every public key of length `≤ pkLen κ`, and Phase 2 (`guess`) halts in `≤ r.2.1` steps with
-`≤ r.2.2` decryption queries on every `(state, ct)` pair of encoded length `≤ scLen κ`. -/
-@[expose] def WordCCA2WithinTimeAndQueries (pkLen scLen : ℕ → ℕ) (κ : ℕ)
+parameter `κ`: Phase 1 (`choose`) halts in `≤ t₁` steps with `≤ q₁` decryption queries on every
+public key of length `≤ pkLen κ`, and Phase 2 (`guess`) halts in `≤ t₂` steps with `≤ q₂`
+decryption queries on every `(state, ct)` pair of encoded length `≤ scLen κ t₁`. -/
+@[expose] def WordCCA2WithinTimeAndQueries (pkLen : ℕ → ℕ) (scLen : ℕ → ℕ → ℕ) (κ : ℕ)
     (r : (ℕ × ℕ) × (ℕ × ℕ)) (adv : Encryption.WordCCA2Adversary) : Prop :=
   let (phase1, phase2) := r
   let (t₁, q₁) := phase1
   let (t₂, q₂) := phase2
   (Game.WithinOracleTimeUpTo (Encryption.encChoiceOut encBits) pkLen κ t₁ adv.choose ∧
     ∀ pk, pk.length ≤ pkLen κ → (adv.choose κ pk).IsQueryBounded q₁) ∧
-  ((∃ T₂ : ℕ → ℕ → ℕ, (∀ m ≤ scLen κ, T₂ κ m ≤ t₂) ∧
+  ((∃ T₂ : ℕ → ℕ → ℕ, (∀ m ≤ scLen κ t₁, T₂ κ m ≤ t₂) ∧
       ComputesOracleInTimeOn Encryption.encGuessInput encBool
         (fun x => T₂ x.1 (encProd encBits encBits x.2).length)
         (fun x =>
           let (n, sc) := x
           let (state, ct) := sc
           adv.guess n state ct)) ∧
-    ∀ state ct, (encProd encBits encBits (state, ct)).length ≤ scLen κ →
+    ∀ state ct, (encProd encBits encBits (state, ct)).length ≤ scLen κ t₁ →
       (adv.guess κ state ct).IsQueryBounded q₂)
 
 /-- Concrete `(WordCCA2WithinTimeAndQueries pkLen scLen, ε)` security with negligible loss along
-every polynomial schedule implies asymptotic `Encryption.INDCCA2On`. -/
+every polynomial schedule (for polynomially bounded `pkLen` and `scLen`) implies asymptotic
+`Encryption.INDCCA2On`. -/
 theorem indcca2On_of_wordCCA2WithinTimeAndQueries
     {Out : Type} (valid : ℕ → List Bool → List Bool → List Bool → Bool) (encOut : Out ↪ List Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
+    (pkLen : ℕ → ℕ) (hpkLen : PolynomiallyBounded pkLen)
+    (scLen : ℕ → ℕ → ℕ)
+    (hscLen : ∀ t₁ : ℕ → ℕ, PolynomiallyBounded t₁ →
+      PolynomiallyBounded (fun κ => scLen κ (t₁ κ)))
     (ε : ℕ → (ℕ × ℕ) × (ℕ × ℕ) → ℝ≥0)
     (hConc : Game.IndistinguishableWithin
       (fun adv κ => (Encryption.cca2GameOn valid encOut keyGen encrypt decrypt adv false κ).eval)
       (fun adv κ => (Encryption.cca2GameOn valid encOut keyGen encrypt decrypt adv true κ).eval)
-      (WordCCA2WithinTimeAndQueries (fun _ => 0) (fun _ => 0)) ε)
+      (WordCCA2WithinTimeAndQueries pkLen scLen) ε)
     (hNeg : ∀ t₁ q₁ t₂ q₂ : ℕ → ℕ,
       PolynomiallyBounded t₁ → PolynomiallyBounded q₁ →
       PolynomiallyBounded t₂ → PolynomiallyBounded q₂ →
@@ -121,36 +126,35 @@ theorem indcca2On_of_wordCCA2WithinTimeAndQueries
   obtain ⟨ct₂, dt₂, hle₂⟩ := hT₂P.exists_le
   obtain ⟨cq₁, dq₁, hq₁⟩ := hAdv.choose.query_bounds
   obtain ⟨cq₂, dq₂, hq₂⟩ := hAdv.guess.query_bounds
-  let t₁ : ℕ → ℕ := fun κ => ct₁ * (2 * κ + 4) ^ dt₁
-  let q₁ : ℕ → ℕ := fun κ => cq₁ * (κ + 2) ^ dq₁
-  let t₂ : ℕ → ℕ := fun κ => ct₂ * (2 * κ + 4) ^ dt₂
-  let q₂ : ℕ → ℕ := fun κ => cq₂ * (2 * κ + 4) ^ dq₂
-  have ht₁P : PolynomiallyBounded t₁ :=
-    (PolynomiallyBounded.const ct₁).mul
-      ((((PolynomiallyBounded.const 2).mul .id).add (.const 4)).pow dt₁)
-  have hq₁P : PolynomiallyBounded q₁ :=
-    (PolynomiallyBounded.const cq₁).mul ((PolynomiallyBounded.id.add (.const 2)).pow dq₁)
-  have ht₂P : PolynomiallyBounded t₂ :=
-    (PolynomiallyBounded.const ct₂).mul
-      ((((PolynomiallyBounded.const 2).mul .id).add (.const 4)).pow dt₂)
-  have hq₂P : PolynomiallyBounded q₂ :=
-    (PolynomiallyBounded.const cq₂).mul
-      ((((PolynomiallyBounded.const 2).mul .id).add (.const 4)).pow dq₂)
+  let t₁ : ℕ → ℕ := fun κ => ct₁ * (2 * κ + pkLen κ + 4) ^ dt₁
+  let q₁ : ℕ → ℕ := fun κ => cq₁ * (κ + pkLen κ + 2) ^ dq₁
+  let sLen : ℕ → ℕ := fun κ => scLen κ (t₁ κ)
+  let t₂ : ℕ → ℕ := fun κ => ct₂ * (2 * κ + sLen κ + 4) ^ dt₂
+  let q₂ : ℕ → ℕ := fun κ => cq₂ * (2 * κ + sLen κ + 4) ^ dq₂
+  have ht₁P : PolynomiallyBounded t₁ := (PolynomiallyBounded.const ct₁).mul
+    (((((PolynomiallyBounded.const 2).mul .id).add hpkLen).add (.const 4)).pow dt₁)
+  have hq₁P : PolynomiallyBounded q₁ := (PolynomiallyBounded.const cq₁).mul
+    (((PolynomiallyBounded.id.add hpkLen).add (.const 2)).pow dq₁)
+  have hsLenP : PolynomiallyBounded sLen := hscLen t₁ ht₁P
+  have ht₂P : PolynomiallyBounded t₂ := (PolynomiallyBounded.const ct₂).mul
+    (((((PolynomiallyBounded.const 2).mul .id).add hsLenP).add (.const 4)).pow dt₂)
+  have hq₂P : PolynomiallyBounded q₂ := (PolynomiallyBounded.const cq₂).mul
+    (((((PolynomiallyBounded.const 2).mul .id).add hsLenP).add (.const 4)).pow dq₂)
   refine negligible_of_le (hNeg t₁ q₁ t₂ q₂ ht₁P hq₁P ht₂P hq₂P) fun κ => ?_
   refine hConc κ ((t₁ κ, q₁ κ), (t₂ κ, q₂ κ)) adv ⟨⟨⟨fun n m => ct₁ * (2 * n + m + 4) ^ dt₁,
-    fun m hm => by dsimp only [t₁]; rw [Nat.eq_zero_of_le_zero hm, Nat.add_zero], hT₁.mono fun x =>
+    fun m hm => Nat.mul_le_mul_left ct₁ (Nat.pow_le_pow_left (by omega) dt₁),
+    hT₁.mono fun x =>
       (hle₁ x).trans (Nat.mul_le_mul_left ct₁ (Nat.pow_le_pow_left (by enc_len) dt₁))⟩,
-    fun pk hpk => by
-      have hp0 : pk.length = 0 := Nat.eq_zero_of_le_zero hpk
-      exact (hq₁ κ pk).1.mono (by simp only [hp0, Nat.add_zero, q₁, le_rfl])⟩,
+    fun pk hpk => (hq₁ κ pk).1.mono
+      (Nat.mul_le_mul_left cq₁ (Nat.pow_le_pow_left (by omega) dq₁))⟩,
     ⟨⟨fun n m => ct₂ * (2 * n + m + 4) ^ dt₂,
-      fun m hm => by dsimp only [t₂]; rw [Nat.eq_zero_of_le_zero hm, Nat.add_zero],
+      fun m hm =>
+        Nat.mul_le_mul_left ct₂ (Nat.pow_le_pow_left (by dsimp only [sLen]; omega) dt₂),
       hT₂.mono fun x =>
         (hle₂ x).trans (Nat.mul_le_mul_left ct₂ (Nat.pow_le_pow_left (by enc_len) dt₂))⟩,
-      fun state ct hsc => by
-        have h0 : (encProd encBits encBits (state, ct)).length = 0 := Nat.eq_zero_of_le_zero hsc
-        exact (hq₂ (κ, state, ct)).1.mono
-          (Nat.mul_le_mul_left cq₂ (Nat.pow_le_pow_left (by enc_len at h0 ⊢) dq₂))⟩⟩
+      fun state ct hsc => (hq₂ (κ, state, ct)).1.mono
+        (Nat.mul_le_mul_left cq₂
+          (Nat.pow_le_pow_left (by dsimp only [sLen]; enc_len at hsc ⊢) dq₂))⟩⟩
 
 /-! ### Exact concrete saved-coin identity and four-corruption `IndistinguishableWithin` bounds -/
 
