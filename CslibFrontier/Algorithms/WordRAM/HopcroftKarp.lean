@@ -24,23 +24,27 @@ import Mathlib.Tactic.Linarith
 # Hopcroft–Karp maximum bipartite matching on the word RAM
 
 This file implements and proves machine-level running-time bounds on the standard-basis word RAM
-(`Basis.standard`) for:
+(`Basis.standard`). Write `ν` for the maximum matching cardinality and `|E|` for the number of CSR
+edge entries, including duplicates.
 
-1. **Sparse Hopcroft–Karp (`O((m + r + |E|) √ν)`):** given a bipartite graph on `Fin m × Fin r`
-   represented in compressed sparse row (CSR) format (`SparseInstance`), `coreCode` alternates
-   queue-based breadth-first layering (`O(m + r + |E|)` instructions per round,
+1. **Sparse Hopcroft–Karp (`O((1 + m + r + |E|) (1 + √ν))`).** Given a bipartite graph on
+   `Fin m × Fin r` in compressed sparse row (CSR) format (`SparseInstance`), `coreCode` alternates
+   queue-based breadth-first layering (`O(1 + m + r + |E|)` instructions per round,
    `CslibFrontier.Algorithms.WordRAM.HopcroftKarp.BFS`) and iterative explicit-stack depth-first
-   augmentation (`O(m + r + |E|)` instructions per phase,
+   augmentation (`O(1 + m + r + |E|)` instructions per phase,
    `CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS`), matching the pure specification
    `Cslib.Algorithms.Lean.MaxFlow.hopcroftKarp` (`IsMaxMatching`, at most `2⌊√ν⌋` augmenting
    phases by `IsPhaseRun.le_two_mul_sqrt`). This yields end-to-end `State.init` programs for
    maximum matching (`sparseMatchingProgram`), matching cardinality (`sparseCardProgram`), and
    balanced perfect-matching decision (`sparsePerfectProgram`).
-2. **Dense Hopcroft–Karp (`O((m + r)² √ν)`):** given an `m × r` `0/1` adjacency matrix
-   (`DenseInstance`), converts the input matrix into exact CSR neighbour lists (`exactBipAdj`) in
-   `O(m + m r)` instructions (`buildCSRCode` / `matrixSetupCode`,
+2. **Dense Hopcroft–Karp (`O((1 + m + r)² (1 + √ν))`).** Given an `m × r` `0/1` adjacency matrix in
+   row-major order (`DenseInstance`), the program builds exact CSR neighbour lists (`exactBipAdj`)
+   in `O(1 + m + m r)` instructions (`buildCSRCode` / `matrixSetupCode`,
    `CslibFrontier.Algorithms.WordRAM.HopcroftKarp.MatrixCSR`) and invokes `coreCode`, agreeing
    with `hopcroftKarpDense`.
+
+The end-to-end bounds assume `Fits w inst.wordBound`. The phase factor includes the final
+breadth-first search, which runs even when `ν = 0`.
 
 The `O(n^{5/2})` Dilworth minimum chain cover and maximum antichain endpoints built on top of
 `matrixSetupCode` and `coreCode` live in `CslibFrontier.Algorithms.WordRAM.ChainCover`.
@@ -70,10 +74,10 @@ The `O(n^{5/2})` Dilworth minimum chain cover and maximum antichain endpoints bu
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.core_exec`: in-memory CSR execution of Hopcroft–Karp in
-  `O((m + r + |E|) (√ν + 1))` instructions.
+  `O((1 + m + r + |E|) (1 + √ν))` instructions.
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_buildCSRCode`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_matrixSetupCode`: dense/square `0/1`-matrix to CSR
-  conversion in `O(m + m r)` instructions.
+  conversion in `O(1 + m + m r)` instructions.
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.SparseInstance.getElem_matchingWords_even`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.SparseInstance.getElem_matchingWords_odd`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.DenseInstance.isMaxMatching_matchingPairs`: flat-word
@@ -81,11 +85,12 @@ The `O(n^{5/2})` Dilworth minimum chain cover and maximum antichain endpoints bu
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.executesList_sparseMatching`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.computesListInTime_sparseMatching`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.executes_sparseCard`,
-  `Cslib.Algorithms.WordRAM.HopcroftKarp.decidesInTime_sparsePerfect`: sparse `O((m + r + |E|) √ν)`
-  endpoints.
+  `Cslib.Algorithms.WordRAM.HopcroftKarp.decidesInTime_sparsePerfect`:
+  sparse `O((1 + m + r + |E|) (1 + √ν))` endpoints.
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.executesList_denseMatching`,
   `Cslib.Algorithms.WordRAM.HopcroftKarp.computesListInTime_denseMatching`,
-  `Cslib.Algorithms.WordRAM.HopcroftKarp.executes_denseCard`: dense `O((m + r)² √ν)` endpoints.
+  `Cslib.Algorithms.WordRAM.HopcroftKarp.executes_denseCard`:
+  dense `O((1 + m + r)² (1 + √ν))` endpoints.
 
 ## References
 
@@ -146,7 +151,7 @@ def coreCode : Code .standard 34 :=
 private def roundTime (m r E : ℕ) : ℕ :=
   100 * m + 47 * r + 112 * E + 48
 
-/-- Instruction bound `O((m + r + E) (√ν + 1))` for `coreCode` on a CSR graph with sides `m, r`,
+/-- Instruction bound `O((1 + m + r + E) (1 + √ν))` for `coreCode` on a CSR graph with sides `m, r`,
 `E` edge entries, and maximum matching cardinality `ν`. -/
 @[expose] def coreTime (m r E ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (100 * m + 47 * r + 112 * E + 48) + 5 * r + 6
@@ -255,7 +260,7 @@ private theorem exec_phaseLoop {w bOff : ℕ} {inst : SparseInstance} :
       simp only [Nat.sub_self, Nat.zero_add, Nat.one_mul, roundTime]
       omega
 
-/-- **In-memory `O((m + r + |E|) (√ν + 1))` execution of Hopcroft–Karp (`coreCode`).**
+/-- **In-memory `O((1 + m + r + |E|) (1 + √ν))` execution of Hopcroft–Karp (`coreCode`).**
 Starting from any state `x` with `BaseRegs inst bOff x` and `CSRMem inst bOff x.mem`, `coreCode`
 terminates within `coreTime inst.m inst.r inst.numEdges inst.maxMatchingCard` instructions, leaving
 the maximum matching `res.mate` in `colMate[0..r)` and the closed alternating-layer distances
@@ -536,12 +541,12 @@ and admitting a perfect matching, `0` otherwise). -/
 def sparsePerfectProgram : Program .standard 34 :=
   (sparseCode.seq checkPerfectTail).program acc
 
-/-- Instruction bound `O((m + r + E) (√ν + 1))` for `sparseMatchingProgram`, `sparseCardProgram`,
-and `sparsePerfectProgram`. -/
+/-- Instruction bound `O((1 + m + r + E) (1 + √ν))` for `sparseMatchingProgram`,
+`sparseCardProgram`, and `sparsePerfectProgram`. -/
 @[expose] def sparseTime (m r E ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (100 * m + 47 * r + 112 * E + 48) + 18 * r + 45
 
-/-- Instance-only `O((m + r + E) √(min m r))` upper bound on `sparseTime`. -/
+/-- Instance-only `O((1 + m + r + E) (1 + √(min m r)))` upper bound on `sparseTime`. -/
 @[expose] def sparseTimeSqrtMin (m r E : ℕ) : ℕ :=
   sparseTime m r E (min m r)
 
@@ -627,7 +632,7 @@ private theorem exec_sparseCode {w : ℕ} (inst : SparseInstance) (hw : Fits w i
   unfold sparseTime coreTime
   omega
 
-/-- **`O((m + r + |E|) √ν)` Word-RAM maximum bipartite matching (`ExecutesList`).** -/
+/-- **`O((1 + m + r + |E|) (1 + √ν))` Word-RAM maximum bipartite matching (`ExecutesList`).** -/
 theorem executesList_sparseMatching {w : ℕ} (inst : SparseInstance) (hw : Fits w inst.wordBound) :
     ∃ steps, ExecutesList w sparseMatchingProgram (.init inst.encode) inst.matchingWords steps ∧
       steps ≤ sparseTime inst.m inst.r inst.numEdges inst.maxMatchingCard := by
@@ -636,7 +641,8 @@ theorem executesList_sparseMatching {w : ℕ} (inst : SparseInstance) (hw : Fits
   unfold sparseTime at ht ⊢
   omega
 
-/-- Instance-only `O((m + r + |E|) √(min m r))` corollary of `executesList_sparseMatching`. -/
+/-- Instance-only `O((1 + m + r + |E|) (1 + √(min m r)))` corollary of
+`executesList_sparseMatching`. -/
 theorem executesList_sparseMatching_sqrt_min {w : ℕ} (inst : SparseInstance)
     (hw : Fits w inst.wordBound) :
     ∃ steps, ExecutesList w sparseMatchingProgram (.init inst.encode) inst.matchingWords steps ∧
@@ -651,7 +657,7 @@ theorem computesListInTime_sparseMatching :
       (fun inst w => Fits w inst.wordBound) SparseInstance.matchingWords :=
   fun inst _ hw _ => executesList_sparseMatching inst hw
 
-/-- **`O((m + r + |E|) √ν)` Word-RAM maximum matching cardinality (`Executes`).** -/
+/-- **`O((1 + m + r + |E|) (1 + √ν))` Word-RAM maximum matching cardinality (`Executes`).** -/
 theorem executes_sparseCard {w : ℕ} (inst : SparseInstance) (hw : Fits w inst.wordBound) :
     ∃ steps, Executes w sparseCardProgram (.init inst.encode) inst.maxMatchingCard steps ∧
       steps ≤ sparseTime inst.m inst.r inst.numEdges inst.maxMatchingCard := by
@@ -667,7 +673,7 @@ theorem computesInTime_sparseCard :
       (fun inst w => Fits w inst.wordBound) SparseInstance.maxMatchingCard :=
   fun inst _ hw _ => executes_sparseCard inst hw
 
-/-- **`O((m + r + |E|) √ν)` Word-RAM perfect-matching decision (`Executes`).** -/
+/-- **`O((1 + m + r + |E|) (1 + √ν))` Word-RAM perfect-matching decision (`Executes`).** -/
 theorem executes_sparsePerfect {w : ℕ} (inst : SparseInstance) (hw : Fits w inst.wordBound) :
     ∃ steps, Executes w sparsePerfectProgram (.init inst.encode)
         (if inst.m = inst.r ∧ inst.maxMatchingCard = inst.m then 1 else 0) steps ∧
@@ -719,7 +725,8 @@ def denseMatchingProgram : Program .standard 34 :=
 def denseCardProgram : Program .standard 34 :=
   denseCode.program acc
 
-/-- Instruction bound `O((m + r)² √ν)` for `denseMatchingProgram` and `denseCardProgram`. -/
+/-- Instruction bound `O((1 + m + r)² (1 + √ν))` for `denseMatchingProgram`
+and `denseCardProgram`. -/
 @[expose] def denseTime (m r ν : ℕ) : ℕ :=
   (2 * Nat.sqrt ν + 1) * (112 * m * r + 100 * m + 47 * r + 48) +
     9 * m * r + 8 * m + 18 * r + 50
@@ -778,7 +785,7 @@ private theorem exec_denseCode {w : ℕ} (inst : DenseInstance) (hw : Fits w ins
         (13 * inst.r + 7)) ≤ _
   omega
 
-/-- **`O((m + r)² √ν)` Word-RAM dense maximum bipartite matching (`ExecutesList`).** -/
+/-- **`O((1 + m + r)² (1 + √ν))` Word-RAM dense maximum bipartite matching (`ExecutesList`).** -/
 theorem executesList_denseMatching {w : ℕ} (inst : DenseInstance) (hw : Fits w inst.wordBound) :
     ∃ steps, ExecutesList w denseMatchingProgram (.init inst.encode) inst.matchingWords steps ∧
       steps ≤ denseTime inst.m inst.r inst.maxMatchingCard := by
@@ -794,7 +801,7 @@ theorem computesListInTime_denseMatching :
       (fun inst w => Fits w inst.wordBound) DenseInstance.matchingWords :=
   fun inst _ hw _ => executesList_denseMatching inst hw
 
-/-- **`O((m + r)² √ν)` Word-RAM dense maximum matching cardinality (`Executes`).** -/
+/-- **`O((1 + m + r)² (1 + √ν))` Word-RAM dense maximum matching cardinality (`Executes`).** -/
 theorem executes_denseCard {w : ℕ} (inst : DenseInstance) (hw : Fits w inst.wordBound) :
     ∃ steps, Executes w denseCardProgram (.init inst.encode) inst.maxMatchingCard steps ∧
       steps ≤ denseTime inst.m inst.r inst.maxMatchingCard := by
