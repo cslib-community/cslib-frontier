@@ -443,20 +443,6 @@ bounding computational runtime. -/
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   ∀ input : List Bool, (adversary n input).IsQueryBounded q
 
-/-- Widening the query budget preserves `WithinAllQueries`. -/
-theorem WithinAllQueries.mono {Query α : Type} {spec : Query → Type}
-    {n q q' : ℕ} {adversary : ℕ → List Bool → ProbOracleComp spec α}
-    (h : WithinAllQueries n q adversary) (hle : q ≤ q') :
-    WithinAllQueries n q' adversary :=
-  fun input => (h input).mono hle
-
-/-- Input-uniform `WithinAllQueries` implies the empty-auxiliary bound `WithinQueries`. -/
-theorem WithinAllQueries.withinQueries {Query α : Type} {spec : Query → Type}
-    {n q : ℕ} {adversary : ℕ → List Bool → ProbOracleComp spec α}
-    (h : WithinAllQueries n q adversary) :
-    WithinQueries n q adversary :=
-  h []
-
 /-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` and `IsPPT` -/
 
 /-- **Query-bounded concrete-to-asymptotic bridge.** If every `Q`-query execution `adversary n []`

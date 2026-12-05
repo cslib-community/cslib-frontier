@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
 import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
