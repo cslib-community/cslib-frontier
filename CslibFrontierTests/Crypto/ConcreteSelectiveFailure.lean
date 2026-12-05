@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Mayank Rathee. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Phillipp Schoppmann
 -/
 
 module
