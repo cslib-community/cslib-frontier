@@ -29,7 +29,7 @@ This module pairs `CslibFrontier.Crypto.Computational.AuxiliaryInput` with the r
   Boolean security experiments indexed by an auxiliary-input schedule `z : ℕ → List Bool`.
 * Explicit quantitative AI-OWF to distributional-AI-OWF total variation bounds
   (`one_sub_le_succProbability_of_closeTo`, `not_closeTo_aiDistInverterJoint_of_succWithin`,
-  `aiDistInverterJoint_not_closeTo_const`).
+  `IsAIOWF.aiDistInverterJoint_not_closeTo_const`).
 * Explicit AI-PRG to AI-OWF concrete advantage-to-inversion reductions (`aiPrgInverterDist`,
   `succProbability_aiInversionGame_le_advantage_aiPrg`,
   `aiInversion_succWithin_of_prg_indistinguishableWithin`) and finite-seed brute-force PRG breaks
@@ -149,7 +149,7 @@ theorem not_closeTo_aiDistInverterJoint_of_succWithin {Adversary : Type*} (f : A
 
 /-- Quantitative strengthening of `IsAIOWF.isDistAIOWF`: for any constant `δ < 1`, every uniform
 PPT algorithm leaves total variation distance strictly above `δ` on arbitrarily long `z`. -/
-theorem aiDistInverterJoint_not_closeTo_const {f : AuxInputFamily} (hf : IsAIOWF f)
+theorem IsAIOWF.aiDistInverterJoint_not_closeTo_const {f : AuxInputFamily} (hf : IsAIOWF f)
     {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ < 1)
     (A : List Bool → List Bool → ProbComp (List Bool))
     (hA : IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2)) (N : ℕ) :
