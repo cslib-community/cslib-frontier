@@ -5386,6 +5386,7 @@ public import CslibFrontier.Algorithms.WordRAM.Auction.Loop
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.QuadForm
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxPartition
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander
+public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 public import CslibFrontier.Probability.PMF.PolynomialAgreement
 public import CslibFrontier.GameTheory.Graphical.MarkovNetwork
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Cost
@@ -7393,6 +7394,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborRecovery
 public import CslibFrontier.Computability.Circuit.Boolean.Lookup
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
+public import CslibFrontier.Crypto.Computational.WatersIBE.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 public import CslibFrontier.Computability.PCP.Approximation.MaxExactThreeSAT
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CharacteristicPorts
