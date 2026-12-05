@@ -21,7 +21,6 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
   specification with passband `[0, 4]`, stopband `[5, ∞)`, passband ratio `101 / 100` (about
   `0.043` dB) and stopband ratio `101` (about `20.04` dB). The two rings are those of the last test
   in `LandenCapacity.lean` (inner plates `16 / 25` and `1 / 10000`), and so is the certificate.
-* **Decibel enclosures.** `1.25 ≤ 10 ^ (1 / 10) ≤ 1.26`, the power ratio of `1` dB.
 -/
 
 public section
@@ -67,9 +66,3 @@ example {P Q : ℝ[X]} {c : ℝ} (h : MeetsGainSpec P Q 4 5 (101 / 100) 101 c) (
   exact lt_max_natDegree_of_filterCertOk (e2 := 1 / 100) (a2 := 101)
     (cert := ⟨[4 / 5], [], 1 / 39000, 10 ^ 20, 10, 5, 21 / 2, 3141593 / 1000000⟩)
     (by decide +kernel) h' hc (by norm_num) (by norm_num) (by norm_num)
-
-/-- The power ratio of `1` dB lies in `[1.25, 1.26]`. -/
-example : (5 / 4 : ℝ) ≤ (10 : ℝ) ^ (((1 : ℕ) : ℝ) / ((10 : ℕ) : ℝ)) ∧
-    (10 : ℝ) ^ (((1 : ℕ) : ℝ) / ((10 : ℕ) : ℝ)) ≤ 63 / 50 :=
-  ⟨Real.le_rpow_div_of_pow_le (by norm_num) (by norm_num) (by norm_num) (by norm_num),
-    Real.rpow_div_le_of_pow_le (by norm_num) (by norm_num) (by norm_num) (by norm_num)⟩

@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificat
 public import Mathlib.Algebra.Polynomial.Expand
 public import Mathlib.Algebra.Polynomial.Reverse
 public import Mathlib.Analysis.RCLike.Lemmas
+import Mathlib.RingTheory.Polynomial.Content
+import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # From a filter specification to two-slit capacities
@@ -41,7 +43,7 @@ the kernel, so a minimum-order claim for a concrete specification costs one `dec
 * `Polynomial.magSq P`: the real polynomial with `P.magSq.eval (ω ^ 2) = ‖P (i ω)‖ ^ 2`.
 * `Polynomial.gainSq P Q ω`: the squared gain `‖P (i ω)‖ ^ 2 / ‖Q (i ω)‖ ^ 2`.
 * `Complex.MeetsGainSpec`: the two-band gain specification.
-* `Complex.LandenCert`, `Complex.filterCertOk`: the certificate and the check.
+* `Complex.filterCertOk`: the check, with a `Complex.LandenCert` certificate.
 
 ## Main results
 
@@ -51,14 +53,12 @@ the kernel, so a minimum-order claim for a concrete specification costs one `dec
   the plates of one two-slit ring into those of another compares their capacities.
 * `Complex.twoSlitCap_le_mul_of_meetsGainSpec`: the reduction of a filter to two-slit rings.
 * `Complex.lt_max_natDegree_of_filterCertOk`: the certified lower bound on the filter degree.
-* `Real.rpow_div_le_of_pow_le`, `Real.le_rpow_div_of_pow_le`: rational enclosures of decibel
-  ratios such as `10 ^ (1 / 10)`.
 
 ## Implementation notes
 
-The reduction follows Lemma 1 of the proof recorded for #10482, milestone 6. The capacity of a
-condenser is that of [Dubinin2014], §1.2, p. 6, and equals the modulus of the family of curves
-joining its plates ([Ahlfors2010], Def. 4-1, p. 51); the reduction itself is proved here.
+The reduction follows Lemma 1 of the proof recorded for #10482, milestone 6. The capacity is the
+condenser capacity of `Complex.condenserCap`, a variant of [Dubinin2014], §1.2, p. 6, over
+arbitrary sets; the reduction itself is proved here.
 
 `|P(i ω)|²` is a polynomial in `ω ²` because `P` has real coefficients: `P(s) P(-s)` is even, so it
 is `R(s ²)` for `R = contract 2 (P(X) P(-X))`, and `|P(i ω)|² = P(i ω) P(-i ω) = R(-ω ²)`.
@@ -283,25 +283,19 @@ theorem twoSlitCap_le_mul_of_eval_div {N D : ℝ[X]} {d : ℕ} {s s' : ℝ} (hD 
       by_cases hDx : D.eval x = 0
       · exact ⟨(hval x (Or.inl (hpole x hx hDx))).1, fun h => absurd hDx h⟩
       · exact ⟨(hval x (Or.inr hDx)).1, fun _ => (hval x (Or.inr hDx)).2⟩
-  have hnc : ∀ w : ℂ, p - C w * q ≠ 0 := by
-    intro w hw
-    have hpw : ∀ z, p.eval z = w * q.eval z := fun z => by
-      simpa [sub_eq_zero] using congrArg (eval z) hw
-    have h0 := hval 0 (Or.inr (hE 0 ⟨le_rfl, hs⟩).1)
-    have hq0' : q.eval ((0 : ℝ) : ℂ) ≠ 0 := fun h => (hE 0 ⟨le_rfl, hs⟩).1 (h0.1.mp h)
-    rw [hpw, mul_div_cancel_right₀ _ hq0'] at h0
-    obtain ⟨h1, h1'⟩ := hval' 1 le_rfl
-    by_cases hD1 : D.eval 1 = 0
-    · exact hpq _ (h1.mpr hD1) (by rw [hpw, h1.mpr hD1, mul_zero])
-    have hq1 : q.eval ((1 : ℝ) : ℂ) ≠ 0 := fun h => hD1 (h1.mp h)
-    have h1'' := h1' hD1
-    rw [hpw, mul_div_cancel_right₀ _ hq1, h0.2, ofReal_inj] at h1''
-    have := (hE 0 ⟨le_rfl, hs⟩).2.2
-    have := hF 1 le_rfl hD1
+  -- a constant cannot map `0` into `[0, s']` and `1` into `[1, ∞)`
+  have hd : d ≠ 0 := by
+    rintro rfl
+    have hN0 := eq_C_of_natDegree_le_zero hN
+    have hD0 := eq_C_of_natDegree_le_zero hDd
+    have hc : D.coeff 0 ≠ 0 := fun h => hD (by rw [hD0, h, C_0])
+    have h0 := (hE 0 ⟨le_rfl, hs⟩).2.2
+    have h1 := hF 1 le_rfl (by rw [hD0, eval_C]; exact hc)
+    rw [hN0, hD0, eval_C, eval_C] at h0 h1
     linarith
   have hmul := condenserCap_le_mul_of_rational (E := ((↑) : ℝ → ℂ) '' Icc 0 s')
     (F := ((↑) : ℝ → ℂ) '' Ici 1) (E' := ((↑) : ℝ → ℂ) '' Icc 0 s)
-    (F' := ((↑) : ℝ → ℂ) '' Ici 1) hq0 (hpN.trans hN) (hqD.trans hDd) hnc hpq ?_ ?_ ?_
+    (F' := ((↑) : ℝ → ℂ) '' Ici 1) hd (hpN.trans hN) (hqD.trans hDd) hpq ?_ ?_ ?_
   · exact hmul
   · rintro _ ⟨x, hx, rfl⟩
     have h := hval x (Or.inr (hE x hx).1)
@@ -427,36 +421,13 @@ theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d
     rw [hD, sub_zero] at h0
     exact (mul_pos hc (hstop y hy).1).ne' h0
 
-/-- A **Landen certificate** for `Complex.landenCertOk`: an up-chain for the source ring, a
-down-chain and annulus parameter for the target ring, the grid and number of squarings of the
-`exp` upper bounds, lower bounds on the two logarithms, and an upper bound on `π`. -/
-structure LandenCert where
-  /-- The up-chain parameters, for a lower bound on the capacity of the source ring. -/
-  up : List ℚ
-  /-- The down-chain parameters, for an upper bound on the capacity of the target ring. -/
-  down : List ℚ
-  /-- The annulus parameter that ends the down-chain. -/
-  annulus : ℚ
-  /-- The rounding grid `1 / grid` of the `exp` upper bounds. -/
-  grid : ℕ
-  /-- The number of squarings in the `exp` upper bounds. -/
-  squarings : ℕ
-  /-- A lower bound on `log ((1 + e) / (1 - e))` at the end `e` of the up-chain. -/
-  logUp : ℚ
-  /-- A lower bound on `log (1 / annulus)`. -/
-  logDown : ℚ
-  /-- An upper bound on `π`, at least `3.141593`. -/
-  piUpper : ℚ
-deriving Repr
-
 /-- **The filter certificate check.** For rational band edges `wp`, `ws`, a rational upper bound
 `e2` on the passband ratio minus one and a rational lower bound `a2` on the stopband ratio, it
 checks `0 ≤ wp`, `0 < ws`, `0 ≤ e2 < a2 - 1`, and the Landen certificate refuting
 `twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap (e2 / (a2 - 1))`. -/
 def filterCertOk (wp ws e2 a2 : ℚ) (d : ℕ) (cert : LandenCert) : Bool :=
   decide (0 ≤ wp) && decide (0 < ws) && decide (0 ≤ e2) && decide (e2 < a2 - 1) &&
-    landenCertOk ((wp / ws) ^ 2) (e2 / (a2 - 1)) d cert.up cert.down cert.annulus cert.grid
-      cert.squarings cert.logUp cert.logDown cert.piUpper
+    landenCertOk ((wp / ws) ^ 2) (e2 / (a2 - 1)) d cert
 
 /-- **The certified lower bound on the order of a filter.** If `filterCertOk wp ws e2 a2 d cert`
 holds, then every real-rational `P / Q` meeting the gain specification with passband `[0, wp]`,
@@ -485,24 +456,3 @@ theorem lt_max_natDegree_of_filterCertOk {P Q : ℝ[X]} {wp ws e2 a2 : ℚ} {L M
   exact hcap.trans (by gcongr; exact twoSlitCap_mono hmono)
 
 end Complex
-
-namespace Real
-
-/-- **A rational upper bound on a decibel ratio.** If `x ^ m ≤ q ^ n`, then `x ^ (m / n) ≤ q`; for
-instance `10 ^ (1 / 10) ≤ q` (the power ratio of `1` dB) follows from `10 ≤ q ^ 10`. -/
-theorem rpow_div_le_of_pow_le {x q : ℝ} {m n : ℕ} (hx : 0 ≤ x) (hq : 0 ≤ q) (hn : n ≠ 0)
-    (h : x ^ m ≤ q ^ n) : x ^ ((m : ℝ) / n) ≤ q := by
-  rw [div_eq_mul_inv, rpow_mul hx, rpow_natCast]
-  calc (x ^ m) ^ (n⁻¹ : ℝ) ≤ (q ^ n) ^ (n⁻¹ : ℝ) :=
-        rpow_le_rpow (by positivity) h (by positivity)
-    _ = q := pow_rpow_inv_natCast hq hn
-
-/-- **A rational lower bound on a decibel ratio.** If `q ^ n ≤ x ^ m` and `0 ≤ q`, then
-`q ≤ x ^ (m / n)`. -/
-theorem le_rpow_div_of_pow_le {x q : ℝ} {m n : ℕ} (hx : 0 ≤ x) (hq : 0 ≤ q) (hn : n ≠ 0)
-    (h : q ^ n ≤ x ^ m) : q ≤ x ^ ((m : ℝ) / n) := by
-  rw [div_eq_mul_inv, rpow_mul hx, rpow_natCast]
-  calc q = (q ^ n) ^ (n⁻¹ : ℝ) := (pow_rpow_inv_natCast hq hn).symm
-    _ ≤ (x ^ m) ^ (n⁻¹ : ℝ) := rpow_le_rpow (by positivity) h (by positivity)
-
-end Real
