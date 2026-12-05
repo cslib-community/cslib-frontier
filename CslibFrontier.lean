@@ -12079,6 +12079,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetPartitioned
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 public import CslibFrontier.Foundations.BooleanAnalysis.Concentration
+public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCoefficients
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAssignments
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
