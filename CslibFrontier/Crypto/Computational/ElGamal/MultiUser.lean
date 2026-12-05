@@ -364,6 +364,62 @@ private theorem keepInputTime_polyBounded {α : Type} (input : α ↪ List Bool)
   change PolynomiallyBounded (fun L => _ * (L + 1) ^ _)
   exact (PolynomiallyBounded.const _).mul ((PolynomiallyBounded.id.add (.const 1)).pow _)
 
+private theorem eval_seq_keep {α : Type} {input : α ↪ List Bool}
+    {tk tp : ℕ}
+    {kk kp : ℕ} {StateK StateP : Type}
+    (tmK : MultiTapeTM kk Bool StateK) (mP : MultiTapePTM kp Bool StateP)
+    {a : α}
+    (htmK : tmK.ComputesTidilyInTimeAndSpace (input a) (encBits ((delimit ∘ ⇑input) a)) tk tk)
+    (hmP_halt : ∀ final ∈ (ProbComp.eval (mP.runClosedConfigFrom tp
+        (MultiTapeMachine.initialConfig mP (input a)))).support,
+      final.tapes.state = none) :
+    let kMax := max kk kp
+    let mK : MultiTapePTM kMax Bool StateK :=
+      (ofDeterministic tmK).extendTapes (Fin.castLEEmb (le_max_left kk kp))
+    let mS : MultiTapePTM kMax Bool StateP :=
+      mP.extendTapes (Fin.castLEEmb (le_max_right kk kp))
+    ProbComp.eval ((mK.seq mS).runClosedConfigFrom (tk + tp)
+      (MultiTapeMachine.initialConfig (mK.seq mS) (input a))) =
+    PMF.map (Sequential.right ∘ fun f => f.prependOutput (delimit (input a)))
+      (ProbComp.eval (mS.runClosedConfigFrom tp
+        (MultiTapeMachine.initialConfig mS (input a)))) := by
+  intro kMax mK mS
+  let pre := delimit (input a)
+  obtain ⟨ready, hcfgK, hreadyState, hstart⟩ := prefix_keep_ready tmK mP htmK
+  have hcfgK' : ProbComp.eval
+      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a))) =
+      PMF.pure ready := hcfgK
+  have hhaltK : ∀ r ∈ (ProbComp.eval
+      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
+      r.tapes.state = none := by
+    intro r hr; rw [hcfgK', PMF.mem_support_pure_iff] at hr; rw [hr]; exact hreadyState
+  have hS_pre :
+      mS.runClosedConfigFrom tp (Sequential.start mS ready) =
+        (fun f => f.prependOutput pre) <$>
+          mS.runClosedConfigFrom tp (MultiTapeMachine.initialConfig mS (input a)) := by
+    rw [hstart]
+    exact runConfigFrom_prependOutput mS _ _ tp (MultiTapeMachine.initialConfig mS (input a)) pre
+  have hhaltS : ∀ r ∈ (ProbComp.eval
+      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
+      ∀ final ∈ (ProbComp.eval (mS.runClosedConfigFrom tp (Sequential.start mS r))).support,
+        final.tapes.state = none := by
+    intro r hr final hfinal
+    rw [hcfgK', PMF.mem_support_pure_iff] at hr; subst hr
+    rw [hS_pre, ProbComp.eval_map, PMF.mem_support_map_iff] at hfinal
+    obtain ⟨f, hf, rfl⟩ := hfinal
+    rw [MultiTapeMachine.initialConfig_extendTapes, runClosedConfigFrom,
+      MultiTapePTM.runConfigFrom_embed, ProbComp.eval_map, PMF.mem_support_map_iff] at hf
+    obtain ⟨f₀, hf₀, rfl⟩ := hf
+    simp only [Config.prependOutput, Config.embed, Cfg.prependOutput, embed]
+    exact hmP_halt f₀ hf₀
+  have hseq := eval_runClosedConfigFrom_seq mK mS (MultiTapeMachine.initialConfig mK (input a))
+    tk tp hhaltK hhaltS
+  rw [show Sequential.left mS (MultiTapeMachine.initialConfig mK (input a)) =
+    MultiTapeMachine.initialConfig (mK.seq mS) (input a) from rfl, hcfgK',
+    PMF.monad_bind_eq_bind, PMF.pure_bind,
+    hS_pre, ProbComp.eval_map, PMF.map_comp] at hseq
+  exact hseq
+
 private theorem computesInTimeOn_keep {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {t : α → ℕ} {prog : α → ProbComp β}
     (hprog : ComputesInTimeOn input output t prog) :
@@ -381,43 +437,15 @@ private theorem computesInTimeOn_keep {α β : Type} {input : α ↪ List Bool}
   refine ⟨kMax, StateK ⊕ StateP, inferInstance, mK.seq mS, fun a => ?_⟩
   let tk := keepInputTime input (input a).length
   let pre := delimit (input a)
-  obtain ⟨ready, hcfgK, hreadyState, hstart⟩ := prefix_keep_ready tmK mP (htmK a)
-  have hcfgK' : ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a))) =
-      PMF.pure ready := hcfgK
-  have hhaltK : ∀ r ∈ (ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
-      r.tapes.state = none := by
-    intro r hr; rw [hcfgK', PMF.mem_support_pure_iff] at hr; rw [hr]; exact hreadyState
-  have hS_pre :
-      mS.runClosedConfigFrom (t a) (Sequential.start mS ready) =
-        (fun f => f.prependOutput pre) <$>
-          mS.runClosedConfigFrom (t a) (MultiTapeMachine.initialConfig mS (input a)) := by
-    rw [hstart]
-    exact runConfigFrom_prependOutput mS _ _ (t a) (MultiTapeMachine.initialConfig mS (input a)) pre
-  have hhaltS : ∀ r ∈ (ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
-      ∀ final ∈ (ProbComp.eval (mS.runClosedConfigFrom (t a) (Sequential.start mS r))).support,
-        final.tapes.state = none := by
-    intro r hr final hfinal
-    rw [hcfgK', PMF.mem_support_pure_iff] at hr; subst hr
-    rw [hS_pre, ProbComp.eval_map, PMF.mem_support_map_iff] at hfinal
-    obtain ⟨f, hf, rfl⟩ := hfinal
-    rw [MultiTapeMachine.initialConfig_extendTapes, runClosedConfigFrom,
-      MultiTapePTM.runConfigFrom_embed, ProbComp.eval_map, PMF.mem_support_map_iff] at hf
-    obtain ⟨f₀, hf₀, rfl⟩ := hf
-    simp only [Config.prependOutput, Config.embed, Cfg.prependOutput, embed]
-    exact (hmP a).2 f₀ hf₀
-  have hseq := eval_runClosedConfigFrom_seq mK mS (MultiTapeMachine.initialConfig mK (input a))
-    tk (t a) hhaltK hhaltS
-  rw [show Sequential.left mS (MultiTapeMachine.initialConfig mK (input a)) =
-    MultiTapeMachine.initialConfig (mK.seq mS) (input a) from rfl, hcfgK',
-    PMF.monad_bind_eq_bind, PMF.pure_bind,
-    hS_pre, ProbComp.eval_map, PMF.map_comp] at hseq
+  have hseq : ProbComp.eval ((mK.seq mS).runClosedConfigFrom (tk + t a)
+      (MultiTapeMachine.initialConfig (mK.seq mS) (input a))) =
+      PMF.map (Sequential.right ∘ fun f => f.prependOutput pre)
+        (ProbComp.eval (mS.runClosedConfigFrom (t a)
+          (MultiTapeMachine.initialConfig mS (input a)))) :=
+    eval_seq_keep tmK mP (htmK a) (hmP a).2
   refine ⟨?_, ?_⟩
-  · simp only [tk] at hseq
-    dsimp only
-    rw [runClosed_eq_map]
+  · dsimp only
+    rw [show keepInputTime input (input a).length = tk from rfl, runClosed_eq_map]
     simp only [ProbComp.eval_map]
     rw [hseq, PMF.map_comp, PMF.map_comp]
     have hrunS : (ProbComp.eval (mS.runClosedConfigFrom (t a)
@@ -1238,13 +1266,11 @@ theorem withinMultiDDHTime_batchToMultiDDH
         fun a _ hb => ?_).congr fun p => ?_
     · exact polyTimeBound_monotone _ (hguess_pre.length_le a hb)
     · simp [ProbComp.eval_map]
-  have h23 := withinTimeOnSchedule_bind_stage (batchPostTime_monotone F husers hchallenges) hpost h3
-  have hmono1 : Monotone (fun m => keepInputTime F.encMultiDDHInput m +
-      (2 * batchPKTime F m + (Finset.range (m + 1)).sup T.1 + 4)) := fun a b hab =>
-    Nat.add_le_add (keepInputTime_monotone _ hab)
-      (Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 2 (polyTimeBound_monotone _ hab))
-        (Finset.sup_mono (Finset.range_mono (Nat.add_le_add_right hab 1)))) 4)
-  have h123 := withinTimeOnSchedule_bind_stage hmono1 hchoose h23
+  have h23 := withinTimeOnSchedule_bind_stage hpost h3
+  have h123 := withinTimeOnSchedule_bind_stage
+    (genTime := fun L => keepInputTime F.encMultiDDHInput L +
+      (2 * batchPKTime F L + (Finset.range (L + 1)).sup T.1 + 4))
+    hchoose h23
   refine withinTimeOnSchedule_congr (h123.mono fun x => ?_) fun x => ?_
   · dsimp only [batchToMultiDDHSchedule]; exact le_rfl
   · simp only [batchToMultiDDH, batchPostChooseDet, batchPKInput, ProbComp.eval_bind,
@@ -1629,28 +1655,6 @@ theorem advantage_multiUserBatchGame_le_ddh (setup : ℕ → PMF F.Desc)
   calc _ ≤ _ := add_le_add h0 h1
     _ = _ := by ring
 
-private theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
-    (prog : ProbComp α) (μ : PMF α) {c : ℝ≥0}
-    (hc : ∀ k : α → Game, Game.advantage ((ProbComp.eval prog).bind k) (μ.bind k) ≤ c)
-    (k : List α → Game) :
-    Game.advantage
-      ((ProbComp.eval (OracleComp.replicate count prog)).bind k)
-      ((PMF.iid μ count).bind fun tuple => k (List.ofFn tuple)) ≤
-      (count : ℝ≥0) * c := by
-  induction count generalizing k with
-  | zero => simp [OracleComp.replicate_zero, PMF.iid, List.ofFn_zero]
-  | succ m ih =>
-    simp only [OracleComp.replicate_succ, PMF.iid, ProbComp.eval_bind, ProbComp.eval_map,
-      PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def, List.ofFn_succ]
-    refine (Game.advantage_triangle _
-      (μ.bind fun x => (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs =>
-        k (x :: xs)) _).trans ?_
-    have hhead := hc fun x =>
-      (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)
-    have htail := Game.advantage_bind_le_nnreal μ _ _ fun x => ih (fun xs => k (x :: xs))
-    calc _ ≤ c + (m : ℝ≥0) * c := add_le_add hhead htail
-      _ = ((m + 1 : ℕ) : ℝ≥0) * c := by push_cast; ring
-
 private theorem advantage_single_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : ℕ)
     (u : F.Carrier (d n)) (msg : List Bool) (hm : F.isElem (d n, msg) = true)
     (k : List Bool → Game) :
@@ -1748,6 +1752,61 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
             List.map_map, Function.comp_def, List.getD_cons_zero, List.getD_cons_succ] using htail
       _ = ((rest.length + 1 : ℕ) : ℝ≥0) / 2 ^ n := by push_cast; ring
 
+private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
+    (users challenges : ℕ → ℕ)
+    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
+    let k_α : List (ZMod (F.order (d n))) → Game := fun α =>
+      let pks := α.map fun a => a • F.generator (d n)
+      (ProbComp.eval (A.choose n (d n) pks)).bind fun out =>
+        if F.batchQueriesValid (users n) (challenges n) (d n) out.queries then
+          (ProbComp.eval (out.queries.mapM fun qry =>
+            F.elGamalEncryptProb (fun _ m => m) d n
+              (encProd F.encDesc encBits (d n, F.encode (d n) (pks.getD qry.userIdx 0)))
+              (if bit then qry.rightMsg else qry.leftMsg))).bind fun cts =>
+            ProbComp.eval (A.guess n out.advState cts)
+        else PMF.pure false
+    Game.advantage (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
+        k_α (List.ofFn α)) ≤
+      (users n : ℝ≥0) * (1 / 2 ^ n) := by
+  intro k_α
+  have hmap := PrimeOrderGroupFamily.advantage_replicate_iid_le (users n)
+    ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
+    (PMF.uniformOfFintype (ZMod (F.order (d n))))
+    (fun k => by
+      rw [ProbComp.eval_map, PMF.bind_map]
+      exact F.advantage_bind_sampleExp_le n (d n) k) k_α
+  have hrep_map :
+      ProbComp.eval (OracleComp.replicate (users n)
+        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
+      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).map
+        (List.map Nat.cast) := by
+    induction (users n) with
+    | zero => simp [OracleComp.replicate_zero]
+    | succ m ih =>
+      simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
+        PMF.map_bind, PMF.bind_map, Function.comp_def, ih]
+      congr 1; funext a
+      rw [PMF.map_comp, PMF.map_comp]
+      rfl
+  have hrep_eq :
+      ((ProbComp.eval (OracleComp.replicate (users n)
+        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n)))).bind
+        fun x => k_α x) =
+      ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n) := by
+    rw [hrep_map, PMF.bind_map]
+    simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, Function.comp_def]
+    congr 1; funext α
+    have hdo (x : List ℕ) :
+        (do let a ← x; pure (↑a : ZMod (F.order (d n)))) = x.map Nat.cast := by
+      induction x with
+      | nil => rfl
+      | cons a t ih => exact congrArg (List.cons (a : ZMod (F.order (d n)))) ih
+    rw [hdo]
+    simp [List.map_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_bind,
+      ProbComp.eval_pure]
+  simpa [hrep_eq] using hmap
+
 theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
@@ -1765,46 +1824,7 @@ theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.De
             (if bit then qry.rightMsg else qry.leftMsg))).bind fun cts =>
           ProbComp.eval (A.guess n out.advState cts)
       else PMF.pure false
-  have hrep : Game.advantage (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
-        k_α (List.ofFn α)) ≤
-      (users n : ℝ≥0) * (1 / 2 ^ n) := by
-    have hmap := advantage_replicate_iid_le (users n)
-      ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
-      (PMF.uniformOfFintype (ZMod (F.order (d n))))
-      (fun k => by
-        rw [ProbComp.eval_map, PMF.bind_map]
-        exact F.advantage_bind_sampleExp_le n (d n) k) k_α
-    have hrep_map :
-        ProbComp.eval (OracleComp.replicate (users n)
-          ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
-        (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).map
-          (List.map Nat.cast) := by
-      induction (users n) with
-      | zero => simp [OracleComp.replicate_zero]
-      | succ m ih =>
-        simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-          PMF.map_bind, PMF.bind_map, Function.comp_def, ih]
-        congr 1; funext a
-        rw [PMF.map_comp, PMF.map_comp]
-        rfl
-    have hrep_eq :
-        ((ProbComp.eval (OracleComp.replicate (users n)
-          ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n)))).bind
-          fun x => k_α x) =
-        ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n) := by
-      rw [hrep_map, PMF.bind_map]
-      simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, Function.comp_def]
-      congr 1; funext α
-      have hdo (x : List ℕ) :
-          (do let a ← x; pure (↑a : ZMod (F.order (d n)))) = x.map Nat.cast := by
-        induction x with
-        | nil => rfl
-        | cons a t ih => exact congrArg (List.cons (a : ZMod (F.order (d n)))) ih
-      rw [hdo]
-      simp [List.map_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_bind,
-        ProbComp.eval_pure]
-    simpa [hrep_eq] using hmap
+  have hrep := advantage_multiUserBatchProbGame_rep_le d users challenges A bit n
   have hq : Game.advantage
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
         k_α (List.ofFn α))
@@ -2008,16 +2028,8 @@ theorem DDH.multiUserBatchProb_indcpa {d : ℕ → F.Desc} {users challenges : �
         (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))) := by
   intro A hA
   have hideal := DDH.multiUserBatch_indcpa hDDH husers hchallenges A hA
-  have husers_poly : PolynomiallyBounded users := by
-    obtain ⟨c, d', hc⟩ := husers.polyBounded_length.exists_le
-    exact ((PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (.const 1)).pow d')).mono_of_le
-      fun n => by simpa only [encUnary_apply, List.length_replicate] using hc n
-  have hchall_poly : PolynomiallyBounded challenges := by
-    obtain ⟨c, d', hc⟩ := hchallenges.polyBounded_length.exists_le
-    exact ((PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (.const 1)).pow d')).mono_of_le
-      fun n => by simpa only [encUnary_apply, List.length_replicate] using hc n
+  have husers_poly : PolynomiallyBounded users := husers.polynomiallyBounded
+  have hchall_poly : PolynomiallyBounded challenges := hchallenges.polynomiallyBounded
   negligible using F.advantage_multiUserBatchProbGame_le_ideal d users challenges A
 
 end ConcreteAndAsymptotic
@@ -2678,6 +2690,34 @@ private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ
         rw [Function.update_of_ne hne])
     (cont (reply b)) (cnt + 1) le_rfl
 
+private theorem runWith_adaptiveMultiDDH_real_invalid_step (users challenges : ℕ → ℕ)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
+    (q : Unit × List Bool) (cont : List Bool → WordOracleComp Unit Bool) (cnt step : ℕ)
+    (hor : F.adaptiveElGamalOracle (users n) (challenges n) d
+      (List.ofFn fun i => α i • F.generator d) bit q cnt = PMF.pure ([], step))
+    (hddh : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
+      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+        ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
+        q cnt) = PMF.pure ([], step))
+    (ih : ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+      fun β => (ProbOracleComp.runWith (fun req st =>
+        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+          ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
+          req st)) (cont []) step).map Prod.fst) =
+      (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
+        (List.ofFn fun i => α i • F.generator d) bit) (cont []) step).map Prod.fst) :
+    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+      fun β => (ProbOracleComp.runWith (fun req st =>
+        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+          ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
+          req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
+      (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
+        (List.ofFn fun i => α i • F.generator d) bit)
+        (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    hddh, hor, PMF.pure_bind]
+  exact ih
+
 private theorem runWith_adaptiveMultiDDH_real_eq (users challenges : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
     (p : WordOracleComp Unit Bool) :
@@ -2704,22 +2744,9 @@ private theorem runWith_adaptiveMultiDDH_real_eq (users challenges : ℕ → ℕ
     by_cases hcnt : cnt < challenges n
     · cases hdec : decodeQueryWord q.2 with
       | none =>
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, ite_true, hdec,
-          PMF.pure_map, PMF.map_bind]
-        have hrhs : ((PMF.pure ([], cnt + 1)).bind fun x =>
-            (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-              (List.ofFn fun i => α i • F.generator d) bit) (cont x.1) x.2).map Prod.fst) =
-            (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-              (List.ofFn fun i => α i • F.generator d) bit) (cont []) (cnt + 1)).map Prod.fst :=
-          PMF.pure_bind _ _
-        have hstep : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-              ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-              q cnt) = PMF.pure ([], cnt + 1) := fun _ => by
-          simp [adaptiveMultiDDHOracle, hcnt, hdec]
-        simp only [hstep, PMF.pure_bind, hrhs]
-        exact ih [] (cnt + 1)
+        exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt
+          (cnt + 1) (by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, hdec])
+          (fun _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec]) (ih [] (cnt + 1))
       | some qry =>
         by_cases hguard :
             (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg))
@@ -2728,30 +2755,12 @@ private theorem runWith_adaptiveMultiDDH_real_eq (users challenges : ℕ → ℕ
             hcnt hdec hguard ih
         · have hgf : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
               F.isElem (d, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, hdec, hgf,
-            Bool.false_eq_true, ↓reduceIte, PMF.pure_map, PMF.map_bind]
-          have hrhs : ((PMF.pure ([], cnt + 1)).bind fun x =>
-              (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-                (List.ofFn fun i => α i • F.generator d) bit) (cont x.1) x.2).map Prod.fst) =
-              (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-                (List.ofFn fun i => α i • F.generator d) bit) (cont []) (cnt + 1)).map Prod.fst :=
-            PMF.pure_bind _ _
-          have hstep : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-                q cnt) = PMF.pure ([], cnt + 1) := fun _ => by
-            simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]
-          simp only [hstep, PMF.pure_bind, hrhs]
-          exact ih [] (cnt + 1)
-    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        adaptiveElGamalOracle, hcnt, ↓reduceIte, PMF.map_bind, PMF.pure_bind]
-      have hstep : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-          ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-            ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-            q cnt) = PMF.pure ([], cnt) := fun _ => by simp [adaptiveMultiDDHOracle, hcnt]
-      simp only [hstep, PMF.pure_bind]
-      exact ih [] cnt
+          exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt
+            (cnt + 1) (by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, hdec, hgf])
+            (fun _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]) (ih [] (cnt + 1))
+    · exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt cnt
+        (by simp [adaptiveElGamalOracle, hcnt])
+        (fun _ => by simp [adaptiveMultiDDHOracle, hcnt]) (ih [] cnt)
 
 /-- Exact distributional identity between `multiDDHRealGame` on `adaptiveToMultiDDH` and
 `multiUserAdaptiveGame`. -/
@@ -2837,6 +2846,111 @@ private theorem uniform_pi_double_swap {ι κ ε : Type*} [Fintype ι] [Decidabl
   congr 1; funext β; congr 1; funext b; congr 1; funext γ
   simp only [Function.update_self, hcongr₁]
 
+private theorem runWith_adaptiveMultiDDH_random_swap_prep (users challenges : ℕ → ℕ)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
+    (msg : List Bool) (hm : F.isElem (d, msg) = true)
+    (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ)
+    (ih : ∀ a cnt',
+      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+        fun β =>
+          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+            fun γ =>
+              (ProbOracleComp.runWith (fun req st =>
+                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+                  req st)) (cont a) cnt').map Prod.fst) =
+      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+        (cont a) cnt').map Prod.fst) :
+    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+        (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+          (cont (encProd encBits encBits
+            (F.encode d (b • F.generator d), F.encode d (c • F.generator d))))
+          (cnt + 1)).map Prod.fst) =
+    (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+      fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+          fun γ => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+            (ProbOracleComp.runWith (fun req st =>
+              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+                req st))
+              (cont (encProd encBits encBits (F.encode d (b • F.generator d),
+                F.add (d, F.encode d (c • F.generator d), msg))))
+              (cnt + 1)).map Prod.fst := by
+  let reply : List Bool → List Bool → List Bool := fun w1 w2 => encProd encBits encBits (w1, w2)
+  have hshift :
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+            (cont (reply (F.encode d (b • F.generator d)) (F.encode d (c • F.generator d))))
+            (cnt + 1)).map Prod.fst) =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+            (cont (reply (F.encode d (b • F.generator d))
+              (F.add (d, F.encode d (c • F.generator d), msg))))
+            (cnt + 1)).map Prod.fst := by
+    congr 1; funext b
+    exact (uniform_add_encode_eq F d msg hm fun w2 =>
+      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+        (cont (reply (F.encode d (b • F.generator d)) w2)) (cnt + 1)).map Prod.fst).symm
+  rw [hshift]
+  simp only [← ih _ (cnt + 1)]
+  have hsw1 : ∀ b : ZMod (F.order d),
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+          fun β => (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
+            ZMod (F.order d))).bind fun γ =>
+            (ProbOracleComp.runWith (fun req st =>
+              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+                req st))
+              (cont (reply (F.encode d (b • F.generator d))
+                (F.add (d, F.encode d (c • F.generator d), msg))))
+              (cnt + 1)).map Prod.fst) =
+      (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+        fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
+          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+            fun γ =>
+            (ProbOracleComp.runWith (fun req st =>
+              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+                req st))
+              (cont (reply (F.encode d (b • F.generator d))
+                (F.add (d, F.encode d (c • F.generator d), msg))))
+              (cnt + 1)).map Prod.fst :=
+    fun _ => PMF.bind_comm _ _ _
+  simp only [hsw1]
+  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
+    (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d)))]
+  congr 1; funext β; congr 1; funext b
+  exact PMF.bind_comm _ _ _
+
+private theorem randDDHBlocks_runWith_update (users challenges : ℕ → ℕ)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
+    (idx₀ : Fin (users n) × Fin (challenges n))
+    (f f' : Fin (users n) × Fin (challenges n) → ZMod (F.order d))
+    (pair : Fin (users n) × Fin (challenges n) →
+      (Fin (users n) × Fin (challenges n) → ZMod (F.order d)) →
+      F.Carrier d × F.Carrier d)
+    (hcongr : ∀ a j, (a, j) ≠ idx₀ → pair (a, j) f' = pair (a, j) f)
+    (prog : WordOracleComp Unit Bool) (cnt : ℕ) (hidx : (idx₀.2 : ℕ) = cnt) :
+    let mkBlocks := fun g =>
+      List.ofFn fun a : Fin (users n) =>
+        (α a • F.generator d, List.ofFn fun j : Fin (challenges n) => pair (a, j) g)
+    (ProbOracleComp.runWith (fun req st =>
+      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks f'⟩ req st))
+      prog (cnt + 1)).map Prod.fst =
+    (ProbOracleComp.runWith (fun req st =>
+      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks f⟩ req st))
+      prog (cnt + 1)).map Prod.fst :=
+  congrArg (PMF.map Prod.fst) (runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _
+    (cnt + 1) (hidx ▸ ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n)
+      (challenges n) d α f' f (fun a j _ => pair (a, j) f') (fun a j _ => pair (a, j) f) idx₀
+      fun i j hj => hcongr i j fun h => hj (congrArg Prod.snd h))
+    prog (cnt + 1) le_rfl)
+
 private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
     (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
@@ -2896,75 +3010,7 @@ private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : �
     simp only [adaptiveRandomElGamalOracle, hcnt, ite_true, hdec, hguard]; rfl
   rw [hrhs_step, PMF.bind_bind]
   simp only [PMF.bind_bind, PMF.pure_bind]
-  have hshift :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-            (cont (reply (F.encode d (b • F.generator d)) (F.encode d (c • F.generator d))))
-            (cnt + 1)).map Prod.fst) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-            (cont (reply (F.encode d (b • F.generator d))
-              (F.add (d, F.encode d (c • F.generator d), msg))))
-            (cnt + 1)).map Prod.fst := by
-    congr 1; funext b
-    exact (uniform_add_encode_eq F d msg hm fun w2 =>
-      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        (cont (reply (F.encode d (b • F.generator d)) w2)) (cnt + 1)).map Prod.fst).symm
-  rw [hshift]
-  have heq_ih :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-            (cont (reply (F.encode d (b • F.generator d))
-              (F.add (d, F.encode d (c • F.generator d), msg))))
-            (cnt + 1)).map Prod.fst) =
-      (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-            (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-              fun γ =>
-                (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-                  (ProbOracleComp.runWith (fun req st =>
-                    ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                      ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily
-                        (users n) (challenges n) d α β γ⟩
-                      req st))
-                    (cont (reply (F.encode d (b • F.generator d))
-                      (F.add (d, F.encode d (c • F.generator d), msg))))
-                    (cnt + 1)).map Prod.fst := by
-    simp only [← ih _ (cnt + 1)]
-    have hsw1 : ∀ b : ZMod (F.order d),
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun β => (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
-              ZMod (F.order d))).bind fun γ =>
-              (ProbOracleComp.runWith (fun req st =>
-                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                  req st))
-                (cont (reply (F.encode d (b • F.generator d))
-                  (F.add (d, F.encode d (c • F.generator d), msg))))
-                (cnt + 1)).map Prod.fst) =
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-            (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-              fun γ =>
-              (ProbOracleComp.runWith (fun req st =>
-                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                  req st))
-                (cont (reply (F.encode d (b • F.generator d))
-                  (F.add (d, F.encode d (c • F.generator d), msg))))
-                (cnt + 1)).map Prod.fst :=
-      fun _ => PMF.bind_comm _ _ _
-    simp only [hsw1]
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-      (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d)))]
-    congr 1; funext β; congr 1; funext b
-    exact PMF.bind_comm _ _ _
-  rw [heq_ih]
+  rw [runWith_adaptiveMultiDDH_random_swap_prep users challenges bit n d α msg hm cont cnt ih]
   refine (uniform_pi_double_swap idx₀
     (fun b c β γ =>
       (ProbOracleComp.runWith (fun req st =>
@@ -2973,28 +3019,46 @@ private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : �
           req st))
         (cont (reply (F.encode d (b • F.generator d))
           (F.add (d, F.encode d (c • F.generator d), msg)))) (cnt + 1)).map Prod.fst)
-    (fun b c β γ v => congrArg (PMF.map Prod.fst) (by
-      unfold randDDHBlocks
-      exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _ (cnt + 1)
-        (ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n) (challenges n) d α
-          (Function.update β idx₀ v) β
-          (fun a j x => (x • F.generator d, γ (a, j) • F.generator d))
-          (fun a j x => (x • F.generator d, γ (a, j) • F.generator d))
-          idx₀ fun i j hj => by
-            have hne : (i, j) ≠ idx₀ := fun h => hj (congrArg Prod.snd h)
-            rw [Function.update_of_ne hne])
-        _ (cnt + 1) le_rfl))
-    (fun b c β γ v => congrArg (PMF.map Prod.fst) (by
-      unfold randDDHBlocks
-      exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _ (cnt + 1)
-        (ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n) (challenges n) d α
-          (Function.update γ idx₀ v) γ
-          (fun a j x => (β (a, j) • F.generator d, x • F.generator d))
-          (fun a j x => (β (a, j) • F.generator d, x • F.generator d))
-          idx₀ fun i j hj => by
-            have hne : (i, j) ≠ idx₀ := fun h => hj (congrArg Prod.snd h)
-            rw [Function.update_of_ne hne])
-        _ (cnt + 1) le_rfl))).symm
+    (fun b c β γ v =>
+      randDDHBlocks_runWith_update users challenges bit n d α idx₀
+        β (Function.update β idx₀ v)
+        (fun ij g => (g ij • F.generator d, γ ij • F.generator d))
+        (fun _ _ hne => by simp [Function.update_of_ne hne]) _ cnt rfl)
+    (fun b c β γ v =>
+      randDDHBlocks_runWith_update users challenges bit n d α idx₀
+        γ (Function.update γ idx₀ v)
+        (fun ij g => (β ij • F.generator d, g ij • F.generator d))
+        (fun _ _ hne => by simp [Function.update_of_ne hne]) _ cnt rfl)).symm
+
+private theorem runWith_adaptiveMultiDDH_random_invalid_step (users challenges : ℕ → ℕ)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
+    (q : Unit × List Bool) (cont : List Bool → WordOracleComp Unit Bool) (cnt step : ℕ)
+    (hor : F.adaptiveRandomElGamalOracle (users n) (challenges n) d q cnt = PMF.pure ([], step))
+    (hddh : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
+      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+        ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+        q cnt) = PMF.pure ([], step))
+    (ih : ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+      fun β =>
+        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+          fun γ => (ProbOracleComp.runWith (fun req st =>
+            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+              ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+              req st)) (cont []) step).map Prod.fst) =
+      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+        (cont []) step).map Prod.fst) :
+    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+      fun β =>
+        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
+          fun γ => (ProbOracleComp.runWith (fun req st =>
+            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+              ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
+              req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
+      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+        (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    hddh, hor, PMF.pure_bind]
+  exact ih
 
 private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
@@ -3039,14 +3103,9 @@ private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → �
     by_cases hcnt : cnt < challenges n
     · cases hdec : decodeQueryWord q.2 with
       | none =>
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          adaptiveRandomElGamalOracle, hcnt, ite_true, hdec, PMF.map_bind, PMF.pure_bind]
-        have hstep : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-              ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-              q cnt) = PMF.pure ([], cnt + 1) := fun _ _ => by
-          simp [adaptiveMultiDDHOracle, hcnt, hdec]
-        simp only [hstep, PMF.pure_bind]; exact ih [] (cnt + 1)
+        exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt
+          (cnt + 1) (by simp [adaptiveRandomElGamalOracle, hcnt, hdec])
+          (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec]) (ih [] (cnt + 1))
       | some qry =>
         by_cases hguard :
             (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg))
@@ -3055,22 +3114,12 @@ private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → �
             cnt hcnt hdec hguard ih
         · have hgf : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
               F.isElem (d, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            adaptiveRandomElGamalOracle, hcnt, hdec, hgf,
-            Bool.false_eq_true, ↓reduceIte, PMF.map_bind, PMF.pure_bind]
-          have hstep : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                q cnt) = PMF.pure ([], cnt + 1) := fun _ _ => by
-            simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]
-          simp only [hstep, PMF.pure_bind]; exact ih [] (cnt + 1)
-    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        adaptiveRandomElGamalOracle, hcnt, ↓reduceIte, PMF.map_bind, PMF.pure_bind]
-      have hstep : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-          ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-            ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-            q cnt) = PMF.pure ([], cnt) := fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt]
-      simp only [hstep, PMF.pure_bind]; exact ih [] cnt
+          exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt
+            (cnt + 1) (by simp [adaptiveRandomElGamalOracle, hcnt, hdec, hgf])
+            (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]) (ih [] (cnt + 1))
+    · exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt cnt
+        (by simp [adaptiveRandomElGamalOracle, hcnt])
+        (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt]) (ih [] cnt)
 
 /-- Exact bit-independence of `multiDDHRandomGame` on `adaptiveToMultiDDH`: challenge
 ciphertexts mask the bit unconditionally when tuples come from `multiDDHRandomBlockLaw`. -/
@@ -3275,6 +3324,60 @@ theorem DDH.multiUserAdaptive_indcpa {setup : ℕ → PMF F.Desc} {users challen
   have h1 := hmddh _ (F.isPPT_adaptiveToMultiDDH husers hchallenges hA true)
   negligible using F.advantage_multiUserAdaptiveGame_le_multiDDH setup users challenges A
 
+private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
+    (d : ℕ → F.Desc) (users challenges Q₀ : ℕ → ℕ)
+    (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    {ce ke cq dq : ℕ}
+    (hele : ∀ desc : F.Desc, ∀ y : F.Carrier desc,
+      (F.encode desc y).length ≤ ce * ((F.encDesc desc).length + 1) ^ ke)
+    (hqle : ∀ x, Q₀ x ≤ cq * (x + 1) ^ dq)
+    (hbounds : ∀ n input,
+      (A n input).IsQueryBounded (Q₀ (n + input.length)) ∧
+        (A n input).QueriesSatisfy fun req => req.2.length ≤ Q₀ (n + input.length))
+    (hchal : ∀ n, challenges n =
+      cq * (n + (2 * n + 2 * (F.encDesc (d n)).length +
+        users n * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) + 2) + 1) ^ dq) :
+    ∀ n, ∀ desc ∈ (PMF.pure (d n)).support, ∀ pks : List (F.Carrier desc),
+      pks.length = users n →
+      (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, desc, pks⟩)).IsQueryBounded
+        (challenges n) := by
+  intro n desc hdesc pks hpks
+  rw [PMF.mem_support_pure_iff] at hdesc
+  subst hdesc
+  have hlist : ∀ l : List (F.Carrier (d n)),
+      (encList encBits (l.map (F.encode (d n)))).length ≤
+        l.length * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) := by
+    intro l
+    induction l with
+    | nil => simp [encList_nil]
+    | cons hd tl ih =>
+      have hhd := hele (d n) hd
+      calc (encList encBits ((hd :: tl).map (F.encode (d n)))).length
+          = 2 * (F.encode (d n) hd).length + 1 +
+              (encList encBits (tl.map (F.encode (d n)))).length := by
+            simp [encList_cons, length_delimit]
+        _ ≤ (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) +
+              tl.length * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) :=
+            Nat.add_le_add (by omega) ih
+        _ = (hd :: tl).length * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) := by
+            simp [List.length_cons, Nat.succ_mul]; ring
+  have hlist_pks := hlist pks
+  have hlen_inp :
+      (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length ≤
+        2 * n + 2 * (F.encDesc (d n)).length +
+          users n * (2 * (ce * ((F.encDesc (d n)).length + 1) ^ ke) + 2) + 2 := by
+    simp only [encMultiUserPKInput_apply, encProd_apply, List.length_append, length_delimit,
+      encUnary_apply, List.length_replicate, encCarrierList_eq_map, encBits_apply]
+    rw [hpks] at hlist_pks
+    omega
+  have hqb := (hbounds n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).1
+  have hq_le :
+      Q₀ (n + (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length) ≤
+        challenges n := by
+    rw [hchal n]
+    exact (hqle _).trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
+  exact hqb.mono hq_le
+
 /-- **Asymptotic uncapped adaptive LR-oracle multi-user ElGamal IND-CPA security under DDH** for
 any polynomial-time group description schedule `d : ℕ → F.Desc`. -/
 theorem DDH.multiUserAdaptiveUncapped_indcpa {d : ℕ → F.Desc} {users : ℕ → ℕ}
@@ -3305,44 +3408,7 @@ theorem DDH.multiUserAdaptiveUncapped_indcpa {d : ℕ → F.Desc} {users : ℕ �
     open Turing.MultiTapeTM.ComputableInPolyTime in
     exact unary_mul' (const cq) ((unary_pow dq).comp
       (unary_add' (unary_add' id' hpkBound) (const 1)))
-  have hcap : ∀ n, ∀ desc ∈ (PMF.pure (d n)).support, ∀ pks : List (F.Carrier desc),
-      pks.length = users n →
-      (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, desc, pks⟩)).IsQueryBounded
-        (challenges n) := by
-    intro n desc hdesc pks hpks
-    rw [PMF.mem_support_pure_iff] at hdesc
-    subst hdesc
-    have hlist : ∀ l : List (F.Carrier (d n)),
-        (encList encBits (l.map (F.encode (d n)))).length ≤
-          l.length * (2 * (ce * (dLen n + 1) ^ ke) + 2) := by
-      intro l
-      induction l with
-      | nil => simp [encList_nil]
-      | cons hd tl ih =>
-        have hhd := hele (d n) hd
-        calc (encList encBits ((hd :: tl).map (F.encode (d n)))).length
-            = 2 * (F.encode (d n) hd).length + 1 +
-                (encList encBits (tl.map (F.encode (d n)))).length := by
-              simp [encList_cons, length_delimit]
-          _ ≤ (2 * (ce * (dLen n + 1) ^ ke) + 2) +
-                tl.length * (2 * (ce * (dLen n + 1) ^ ke) + 2) :=
-              Nat.add_le_add (by dsimp only [dLen]; omega) ih
-          _ = (hd :: tl).length * (2 * (ce * (dLen n + 1) ^ ke) + 2) := by
-              simp [List.length_cons, Nat.succ_mul]; ring
-    have hlist_pks := hlist pks
-    have hlen_inp :
-        (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length ≤ pkBound n := by
-      simp only [encMultiUserPKInput_apply, encProd_apply, List.length_append, length_delimit,
-        encUnary_apply, List.length_replicate, encCarrierList_eq_map, encBits_apply]
-      rw [hpks] at hlist_pks
-      dsimp only [pkBound, dLen] at hlist_pks ⊢
-      omega
-    have hqb := (hbounds n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).1
-    have hq_le :
-        Q₀ (n + (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩).length) ≤
-          challenges n :=
-      (hqle _).trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
-    exact hqb.mono hq_le
+  have hcap := isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)
   have hneg := DDH.multiUserAdaptive_indcpa hDDH husers hch A hA
   refine negligible_of_le hneg fun n => le_of_eq ?_
   rw [F.multiUserAdaptiveUncappedGame_eq_multiUserAdaptiveGame_of_isQueryBounded
@@ -3353,6 +3419,3 @@ theorem DDH.multiUserAdaptiveUncapped_indcpa {d : ℕ → F.Desc} {users : ℕ �
 end AdaptiveReductions
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
-
-
-

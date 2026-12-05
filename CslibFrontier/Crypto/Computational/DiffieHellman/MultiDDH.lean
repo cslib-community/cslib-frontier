@@ -610,7 +610,8 @@ theorem isPPT_singleSecretMultiDDHToDDHDistinguisher {count : ℕ → ℕ}
   unfold singleSecretMultiDDHToDDHDistinguisher
   simp [OracleComp.replicate_map, bind_map_left, hfun]
 
-private theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
+/-- Advantage bound for `OracleComp.replicate` versus `PMF.iid` under a single-step bound `c`. -/
+theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
     (prog : ProbComp α) (μ : PMF α) {c : ℝ≥0}
     (hc : ∀ k : α → Game, Game.advantage ((ProbComp.eval prog).bind k) (μ.bind k) ≤ c)
     (k : List α → Game) :
@@ -1056,6 +1057,24 @@ theorem encList_encMultiDDHBlock (d : F.Desc)
         (blocks.map fun b =>
           (F.encode d b.1, b.2.map fun p => (F.encode d p.1, F.encode d p.2))) := by
   simp [encList, encMultiDDHBlock, List.flatMap_map, Function.comp_def]
+
+/-- Uniform strict-PPT witness for `F.encMultiDDHBlock`-encoded `ddhShiftAndRerandomizeComp`. -/
+theorem isPPTOn_encMultiDDHBlock_ddhShiftAndRerandomizeComp {pairCount : ℕ → ℕ}
+    (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
+    IsPPTOn F.encDDHInput encBits fun x =>
+      F.encMultiDDHBlock x.groupParameters <$>
+        F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
+          x.leftPublic x.rightPublic x.candidateShared := by
+  have hmap : ComputableInPolyTime
+      (⇑(encProd encBits (encList (encProd encBits encBits))))
+      (encProd encBits (encList (encProd encBits encBits))) encBits :=
+    ComputableInPolyTime.encoding_comp ComputableInPolyTime.id'
+  refine ((F.isPPTOn_encode_ddhShiftAndRerandomizeComp_ddhInput hpair).map hmap).congr
+    fun x => ?_
+  simp only [ProbComp.eval_map, PMF.map_comp]
+  congr 1
+  funext b
+  simp [encProd_apply, F.encMultiDDHBlock_apply, F.encList_encCarrierPair]
 
 /-- The input of a two-parameter $(n, m)$ Multi-DDH (I) distinguisher ([BonehShoup2023],
 Section 10.11, Exercise 10.11, p. 426): the security parameter, public group parameters `d`, and a

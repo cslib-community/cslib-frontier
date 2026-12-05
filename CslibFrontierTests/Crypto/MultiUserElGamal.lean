@@ -306,4 +306,141 @@ example (setup : ℕ → PMF schnorrDecodableGroups.Desc) (users challenges : �
   schnorrDecodableGroups.guessingAdvantage_multiUserAdaptiveGuessGame_le_ddh
     setup users challenges toyAdaptiveAdversary n
 
+/-! ### Concrete `MultiDDH.Concrete` and `ElGamal.MultiUser` instantiations -/
+
+example {setup : ℕ → PMF schnorrDecodableGroups.Desc} {count : ℕ → ℕ}
+    (hcount : ComputableInPolyTime count encUnary encUnary)
+    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHTimeUpTo ddhLen) ε_ddh)
+    (n t : ℕ) (D : schnorrDecodableGroups.SingleSecretMultiDDHDistinguisher)
+    (hD : schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinSingleSecretMultiDDHTimeUpTo
+      (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.singleSecretMultiDDHOverheadLen
+        count hcount (ddhLen k)) n t D) :
+    Game.advantage
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
+          D n)
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
+          D n) ≤
+      ε_ddh n (schnorrDecodableGroups.toPrimeOrderGroupFamily.singleSecretMultiDDHTimeMap
+        count hcount ddhLen n t) +
+        (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (4 * count n : ℝ≥0) / 2 ^ n :=
+  PrimeOrderGroupFamily.DDH.singleSecretMultiDDH_within hcount hDDH n t D hD
+
+example {setup : ℕ → PMF schnorrDecodableGroups.Desc} {users challenges : ℕ → ℕ}
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
+    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHTimeUpTo ddhLen) ε_ddh)
+    (n t : ℕ) (D : schnorrDecodableGroups.MultiDDHDistinguisher)
+    (hD : schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinMultiDDHTimeUpTo
+      (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+        users challenges husers hchallenges (ddhLen k)) n t D) :
+    Game.advantage
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
+          D n)
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
+          D n) ≤
+      ε_ddh n (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHTimeMap
+        users challenges husers hchallenges ddhLen n t) +
+        (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n :=
+  PrimeOrderGroupFamily.DDH.multiDDH_within husers hchallenges hDDH n t D hD
+
+example {setup : ℕ → PMF schnorrDecodableGroups.Desc} {count users challenges : ℕ → ℕ}
+    (hcount : ComputableInPolyTime count encUnary encUnary)
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
+    {ε_ddh : ℕ → (ℕ → ℕ) → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHTime ε_ddh)
+    (hneg_ddh : ∀ T : ℕ → ℕ, Cslib.PolynomiallyBounded T → Negligible (fun n => ε_ddh n T))
+    (hord : Negligible fun n =>
+      (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal) :
+    schnorrDecodableGroups.toPrimeOrderGroupFamily.SingleSecretMultiDDH setup count ∧
+    schnorrDecodableGroups.toPrimeOrderGroupFamily.MultiDDH setup users challenges :=
+  ⟨PrimeOrderGroupFamily.DDH.singleSecretMultiDDH_of_within hcount hDDH hneg_ddh hord,
+   PrimeOrderGroupFamily.DDH.multiDDH_of_within husers hchallenges hDDH hneg_ddh hord⟩
+
+example {setup : ℕ → PMF schnorrDecodableGroups.Desc} {users challenges : ℕ → ℕ}
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
+    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame setup)
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHTimeUpTo ddhLen) ε_ddh)
+    (n : ℕ) (t : ℕ × ℕ)
+    (hA : WithinBatchTimeUpTo
+      (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+        users challenges husers hchallenges (ddhLen k))
+      (batchGuessLen schnorrDecodableGroups users challenges husers hchallenges
+        (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+          users challenges husers hchallenges (ddhLen k))) n t toyBatchAdversary) :
+    Game.advantage
+        (schnorrDecodableGroups.multiUserBatchGame setup users challenges toyBatchAdversary
+          false n)
+        (schnorrDecodableGroups.multiUserBatchGame setup users challenges toyBatchAdversary
+          true n) ≤
+      2 * (ε_ddh n (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHTimeMap
+        users challenges husers hchallenges ddhLen n
+        (batchToMultiDDHTimeMap schnorrDecodableGroups users challenges husers hchallenges
+          (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+            users challenges husers hchallenges (ddhLen k)) n t)) +
+        (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) ∧
+    Game.guessingAdvantage
+        (schnorrDecodableGroups.multiUserBatchGuessGame setup users challenges
+          toyBatchAdversary n) ≤
+      ε_ddh n (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHTimeMap
+        users challenges husers hchallenges ddhLen n
+        (batchToMultiDDHTimeMap schnorrDecodableGroups users challenges husers hchallenges
+          (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+            users challenges husers hchallenges (ddhLen k)) n t)) +
+        (∑' d, setup n d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n :=
+  ⟨DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_within husers hchallenges hDDH
+      n t toyBatchAdversary hA,
+   DecodablePrimeOrderGroupFamily.DDH.multiUserBatchGuess_within husers hchallenges hDDH
+      n t toyBatchAdversary hA⟩
+
+example {d : ℕ → schnorrDecodableGroups.Desc} {users challenges : ℕ → ℕ}
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
+    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRealGame (PMF.pure ∘ d))
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.ddhRandomGame (PMF.pure ∘ d))
+      (schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinDDHTimeUpTo ddhLen) ε_ddh)
+    (n : ℕ) (t : ℕ × ℕ)
+    (hA : WithinBatchTimeUpTo
+      (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+        users challenges husers hchallenges (ddhLen k))
+      (batchGuessLen schnorrDecodableGroups users challenges husers hchallenges
+        (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+          users challenges husers hchallenges (ddhLen k))) n t toyBatchAdversary) :
+    Game.advantage
+        (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame d users challenges
+          toyBatchAdversary false n))
+        (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame d users challenges
+          toyBatchAdversary true n)) ≤
+      2 * (ε_ddh n (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHTimeMap
+        users challenges husers hchallenges ddhLen n
+        (batchToMultiDDHTimeMap schnorrDecodableGroups users challenges husers hchallenges
+          (fun k => schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHOverheadLen
+            users challenges husers hchallenges (ddhLen k)) n t)) +
+        (schnorrDecodableGroups.order (d n) : ℝ≥0)⁻¹ +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
+        2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) :=
+  DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_within husers hchallenges hDDH
+    n t toyBatchAdversary hA
+
 end CslibFrontierTests.Crypto.MultiUserElGamal

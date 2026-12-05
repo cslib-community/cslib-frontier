@@ -174,7 +174,7 @@ theorem withinTimeOnUpTo_bind_stage {α β γ : Type}
 
 theorem withinTimeOnSchedule_bind_stage {α β γ : Type}
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {genTime : ℕ → ℕ} (hmono : Monotone genTime)
+    {genTime : ℕ → ℕ}
     {gen : α → ProbComp β}
     (hgen : ComputesInTimeOn input middle (fun a => genTime (input a).length) gen)
     {cont : β → ProbComp γ} {n : ℕ} {T_cont : ℕ → ℕ}
@@ -182,7 +182,6 @@ theorem withinTimeOnSchedule_bind_stage {α β γ : Type}
     WithinTimeOnSchedule input output n
       (fun L => 2 * genTime L + (Finset.range (genTime L + 1)).sup T_cont + 4)
       (fun a => gen a >>= cont) := by
-  have _ := hmono
   refine hgen.bind hcont fun a b hb => ?_
   exact Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le (hgen.length_le a hb)))
 
@@ -340,7 +339,6 @@ theorem withinDDHTime_singleSecretMultiDDHToDDH (F : PrimeOrderGroupFamily) {cou
         (Finset.range (F.singleSecretMultiDDHOverheadLen count hcount L + 1)).sup T + 4)
       (F.singleSecretMultiDDHToDDHDistinguisher count D) := by
   refine withinTimeOnSchedule_congr (withinTimeOnSchedule_bind_stage
-    (F.singleSecretMultiDDHOverheadLen_monotone hcount)
     (computesInTimeOn_singleSecretMultiDDHPairsComp F hcount) hD) fun x => ?_
   simp [singleSecretMultiDDHPairsComp, singleSecretMultiDDHToDDHDistinguisher]
 
@@ -355,65 +353,29 @@ private noncomputable def multiDDHBlocksComp (F : PrimeOrderGroupFamily)
       x.leftPublic x.rightPublic x.candidateShared)
   return ⟨x.secParam, x.groupParameters, blocks⟩
 
-private theorem isPPTOn_encode_ddhShiftAndRerandBlock (F : PrimeOrderGroupFamily)
-    {pairCount : ℕ → ℕ} (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
-    IsPPTOn F.encDDHInput (encProd encBits (encList (encProd encBits encBits))) fun x =>
-      (fun (b : F.Carrier x.groupParameters ×
-          List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) =>
-        (F.encode x.groupParameters b.1,
-          b.2.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2))) <$>
-        F.ddhShiftAndRerandomizeComp (pairCount x.secParam) x.secParam x.groupParameters
-          x.leftPublic x.rightPublic x.candidateShared := by
-  let E1 := encProd F.encDDHInput encNat
-  let E2 := encProd E1 (encList (encProd encBits encBits))
-  have hn : ComputableInPolyTime (fun q : F.DDHInput × ℕ => q.1.secParam) E1 encUnary := by
-    fun_prop
-  have hd : ComputableInPolyTime (fun q : F.DDHInput × ℕ => q.1.groupParameters) E1 F.encDesc := by
-    fun_prop
-  have hshift : ComputableInPolyTime
-      (fun q : F.DDHInput × ℕ =>
-        (F.encode q.1.groupParameters
-          (F.ddhShift q.1.groupParameters q.1.leftPublic q.1.rightPublic
-            q.1.candidateShared q.2).1,
-         F.encode q.1.groupParameters
-          (F.ddhShift q.1.groupParameters q.1.leftPublic q.1.rightPublic
-            q.1.candidateShared q.2).2)) E1 (encProd encBits encBits) :=
-    F.computableInPolyTime_encode_ddhShift hd
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hrep := (F.isPPTOn_encode_ddhFixedURerandomizeComp
-    (v := fun q : F.DDHInput × ℕ => q.1.rightPublic) hn hd hshift.fst'
-    (by fun_prop) hshift.snd').replicate (hpair.comp hn)
-  have hpair_out : ComputableInPolyTime
-      (fun r : (F.DDHInput × ℕ) × List (List Bool × List Bool) =>
-        (F.encode r.1.1.groupParameters
-          (F.ddhShift r.1.1.groupParameters r.1.1.leftPublic r.1.1.rightPublic
-            r.1.1.candidateShared r.1.2).1, r.2))
-      E2 (encProd encBits (encList (encProd encBits encBits))) :=
-    (hshift.fst'.comp (by fun_prop)).prod (by fun_prop)
-  have hsample := F.isPPTOn_sampleExp
-    (F.encDDHInput_secParam_polyTime .id') (F.encDDHInput_groupParameters_polyTime .id')
-  refine (hsample.bind_pair (hrep.map_pair hpair_out)).congr fun x => ?_
-  simp [ddhShiftAndRerandomizeComp, OracleComp.replicate_map, map_bind]
-
 private theorem isPPTOn_multiDDHBlocksComp (F : PrimeOrderGroupFamily)
     {secretCount pairCount : ℕ → ℕ}
     (hsecret : ComputableInPolyTime secretCount encUnary encUnary)
     (hpair : ComputableInPolyTime pairCount encUnary encUnary) :
     IsPPTOn F.encDDHInput F.encMultiDDHInput
       (multiDDHBlocksComp F secretCount pairCount) := by
-  have hrep := (isPPTOn_encode_ddhShiftAndRerandBlock F hpair).replicate
+  have hrep := (F.isPPTOn_encMultiDDHBlock_ddhShiftAndRerandomizeComp hpair).replicate
     (hsecret.comp (F.encDDHInput_secParam_polyTime .id'))
   have hmap : ComputableInPolyTime
-      (fun q : F.DDHInput × List (List Bool × List (List Bool × List Bool)) =>
-        encProd encUnary
-          (encProd F.encDesc (encList (encProd encBits (encList (encProd encBits encBits)))))
+      (fun q : F.DDHInput × List (List Bool) =>
+        encProd encUnary (encProd F.encDesc (encList encBits))
           (q.1.secParam, q.1.groupParameters, q.2))
-      (encProd F.encDDHInput (encList (encProd encBits (encList (encProd encBits encBits)))))
-      encBits := by
+      (encProd F.encDDHInput (encList encBits)) encBits := by
     fun_prop
   refine isPPTOn_of_encoded ((hrep.map_pair hmap).congr fun x => ?_)
-  simp [multiDDHBlocksComp, OracleComp.replicate_map,
-    F.encMultiDDHInput_apply, F.encList_encMultiDDHBlock]
+  simp only [multiDDHBlocksComp, OracleComp.replicate_map, Function.comp_apply, encProd_apply,
+    encUnary_apply, bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
+  congr 1
+  funext a
+  dsimp only [Function.comp_def]
+  rw [F.encMultiDDHInput_apply, encProd_apply, encProd_apply, encUnary_apply]
+  dsimp only
+  rw [encBits_apply, ← encList_eq_encList_bits_map]
 
 private theorem exists_multiDDHOverhead (F : PrimeOrderGroupFamily) {secretCount pairCount : ℕ → ℕ}
     (hsecret : ComputableInPolyTime secretCount encUnary encUnary)
@@ -496,7 +458,6 @@ theorem withinDDHTime_multiDDHToDDH (F : PrimeOrderGroupFamily)
           (F.multiDDHOverheadLen secretCount pairCount hsecret hpair L + 1)).sup T + 4)
       (F.multiDDHToDDHDistinguisher secretCount pairCount D) := by
   refine withinTimeOnSchedule_congr (withinTimeOnSchedule_bind_stage
-    (F.multiDDHOverheadLen_monotone hsecret hpair)
     (computesInTimeOn_multiDDHBlocksComp F hsecret hpair) hD) fun x => ?_
   simp [multiDDHBlocksComp, multiDDHToDDHDistinguisher]
 
@@ -633,13 +594,6 @@ theorem DDH.multiDDH_within_schedule {F : PrimeOrderGroupFamily}
       (by ring))).mono
     fun _ _ => le_of_eq (by rw [one_mul, add_assoc])
 
-private theorem polynomiallyBounded_of_unary_polyTime {f : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encUnary encUnary) : PolynomiallyBounded f := by
-  obtain ⟨c, d, hc⟩ := hf.polyBounded_length.exists_le
-  refine ((PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (.const 1)).pow d)).mono_of_le
-    fun n => by simpa only [encUnary_apply, List.length_replicate] using hc n
-
 private theorem indistinguishable_of_within_schedule
     {DType α : Type} {enc : α ↪ List Bool}
     {realGame randomGame : DType → ℕ → Game}
@@ -683,7 +637,7 @@ theorem DDH.singleSecretMultiDDH_of_within {F : PrimeOrderGroupFamily}
     (hneg_ddh : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible (fun n => ε_ddh n T))
     (hord : Negligible (fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)) :
     F.SingleSecretMultiDDH setup count := by
-  have hcount_poly : PolynomiallyBounded count := polynomiallyBounded_of_unary_polyTime hcount
+  have hcount_poly : PolynomiallyBounded count := hcount.polynomiallyBounded
   exact indistinguishable_of_within_schedule
     (DDH.singleSecretMultiDDH_within_schedule hcount hDDH)
     SingleSecretMultiDDHDistinguisher.isPPT_iff
@@ -702,10 +656,8 @@ theorem DDH.multiDDH_of_within {F : PrimeOrderGroupFamily}
     (hneg_ddh : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible (fun n => ε_ddh n T))
     (hord : Negligible (fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal)) :
     F.MultiDDH setup secretCount pairCount := by
-  have hsec_poly : PolynomiallyBounded secretCount :=
-    polynomiallyBounded_of_unary_polyTime hsecret
-  have hpair_poly : PolynomiallyBounded pairCount :=
-    polynomiallyBounded_of_unary_polyTime hpair
+  have hsec_poly : PolynomiallyBounded secretCount := hsecret.polynomiallyBounded
+  have hpair_poly : PolynomiallyBounded pairCount := hpair.polynomiallyBounded
   exact indistinguishable_of_within_schedule
     (DDH.multiDDH_within_schedule hsecret hpair hDDH)
     MultiDDHDistinguisher.isPPT_iff
