@@ -7,6 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Completeness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
 import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -14,8 +16,9 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Executable Protocol and Scheduler Tests for VOLE-ACT (`voleACTProtocol`)
 
-Strict private `module` test suite exercising
-`CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Protocol.lean`:
+Strict private `module` test suite exercising `voleACTProtocol` across
+`CslibFrontier/Crypto/Protocols/UC/Constructions/AnonymousCreditToken/Protocol.lean`,
+`Invariant.lean`, and `Completeness.lean`:
 
 1. **End-to-end 22-step honest execution on `voleACTProtocol` and handler-invariant checks**:
    discharges `toyCfg.AdmitsHonestRun`, runs `eval_exec_voleACT_honestIssueSpend` on
@@ -32,10 +35,10 @@ Strict private `module` test suite exercising
    `voleACTOnInput 0 (.issueDecide 0 true)`, `readIssueReply 0`, anonymous spend submission over
    `fanon`, `issuerPollSpend`, `issuerFinishVerifySpend`, `spendRefund`,
    `anon (.inl (1, .pollReply 0))`, and conflicting double-spend rejection via
-   `voleACTOnNet_issuerPollSpend_rejects_conflict` (handler steps, not an `exec`-level theorem).
+   `voleACTOnNet_issuerPollSpend_spent` (handler steps, not an `exec`-level theorem).
 4. **Request deduplication and post-decision cached replay**: confirms repeated `deliverIssueReq`
    and repeated `issuerPollSpend` are no-ops, and confirms a post-decision exact replay receives
-   the cached certified reply via `voleACTOnNet_issuerPollSpend_replays_cached` and settles the
+   the cached certified reply via `voleACTOnNet_issuerPollSpend_spent` and settles the
    honest client's change note.
 5. **Concurrent-replay single-pending queuing, same-activation resolution, and rejection
    promotion**: replays the full 14-step concurrent-replay interleaving (`C = {2}` copying honest
@@ -100,28 +103,16 @@ private def initHonestState : VOLEACTState 2 :=
 
 private noncomputable def toyNIZKOracle (q : Fin 3 × NIZKInput) (st : NIZKState 2) :
     PMF (Option NIZKOutput × NIZKState 2) :=
-  PMF.pure (fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  PMF.pure (fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
     toyCfg.proofBound q.1 q.2 st)
 
 private def toyNIZKIn (i : Fin 3) (x : NIZKInput) (st : NIZKState 2) :
     Option NIZKOutput × NIZKState 2 :=
-  fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
     toyCfg.proofBound i x st
 
 private def toyNIZKBack (q : NIZKBackQ) (st : NIZKState 2) : NIZKState 2 :=
-  (fnizkOnBackdoor (actNIZKRel toyCfg.toRelConfig) toyCfg.witBound toyCfg.proofBound q st).2
-
-private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (i : Fin n) (x : In) (s : S) :
-    routedPure C onIn onBack (.inl (i, x)) s =
-      if i ∈ C then (.inl (onIn i x s).1, (onIn i x s).2) else (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp [routedPure, routeNet, hi]
-
-private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (q : BackQ) (s : S) :
-    routedPure C onIn onBack (.inr q) s = (.inr (onBack q s).1, (onBack q s).2) := rfl
+  (fnizkOnBackdoor (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.witBound toyCfg.proofBound q st).2
 
 /-! ### 1. End-to-end 22-step honest run on `voleACTProtocol`, budgets, and handler `Inv` -/
 
@@ -141,7 +132,7 @@ private theorem toyCfg_admitsHonestRun : toyCfg.AdmitsHonestRun 0 toyCtx 5 3 2 :
 private theorem voleACT_honest_protocol_complete_and_bounded (z : List Bool) :
     (exec (voleACTProtocol toyCfg 2) (dummyAdversary 3 _ _) ∅
         (honestIssueSpendEnv 2 (1 : Fin 3) toyCtx 5 3 2) 0 z).eval = PMF.pure true ∧
-      (voleACTProtocol toyCfg 2).PolyBounded (0 + 0 + 0 + 0 + 0 + 2) ∧
+      (voleACTProtocol toyCfg 2).PolyBounded (0 + 0 + 0 + Polynomial.C 0 + 0 + 2) ∧
       (∀ s ∈ (ProbComp.eval (voleACTInit toyCfg 2 0 ∅)).support,
         ∀ y ∈ OracleComp.support ((voleACTOnInput toyCfg 1 (.issueReq toyCtx 5)).run s),
           y.2.Inv toyCfg) ∧
@@ -154,7 +145,7 @@ private theorem voleACT_honest_protocol_complete_and_bounded (z : List Bool) :
       (fun _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
       (fun _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
       (fun _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
-      (fun _ _ _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
       (fun _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0),
     fun _ hs _ hy =>
       voleACTOnInput_preserves_inv toyCfg 1 (.issueReq toyCtx 5)
@@ -166,9 +157,9 @@ private theorem voleACT_honest_protocol_complete_and_bounded (z : List Bool) :
 /-! ### 2. Corrupt-issuer bad-signature rejection, `spend_witness_valid`, and settle `Inv` -/
 
 private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
-    let c := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
+    let c := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 5 []
     let σ := Conservation.wordTag c 0
-    let c' := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
+    let c' := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 2 []
     let sBadIss0 : VOLEACTState 2 :=
       { secParam := 0, corrupt := {0}, ck := [], issuerPK := some toyPK, issuerSK := none,
         anon := { secParam := 0 },
@@ -191,7 +182,8 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
         pure (.ack, sBadIss1) ∧
       sBadIss1.clientIssues[0]? = some { client := 1, phase := .finalized none } ∧
       sBadIss1.wallets 1 = [] ∧
-      actNIZKRel toyCfg.toRelConfig 0 (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
+      actNIZKRel toyCfg.toVOLEACTRelConfig 0
+        (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
         (encProofWitness (.spend ⟨5, [], 0, σ, toyNf1, 2, []⟩)) = true ∧
       (voleACTOnNet toyCfg (.anon (.inl (0, .sendReply 0 badRep)))).run sBadSp0 =
         pure (.anonReply (.inl none), sBadSp1) ∧
@@ -216,7 +208,7 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
         simp only [sBadSp0, Option.some.injEq] at hpk; subst hpk; decide
       · simp only [sBadSp0, Function.update_of_ne hi] at hm; exact (List.not_mem_nil hm).elim
     · simp only [sBadSp0, List.mem_singleton] at hm; subst hm; exact ⟨by decide, rfl⟩
-  have hwit : actNIZKRel toyCfg.toRelConfig 0
+  have hwit : actNIZKRel toyCfg.toVOLEACTRelConfig 0
       (encActNIZKStmt ([], .spend ⟨toyPK, toyCtx, toyNf0, 3, c'⟩))
       (encProofWitness (.spend ⟨5, [], 0, σ, toyNf1, 2, []⟩)) = true :=
     hinvSp0.spend_witness_valid (i := 1) (old := note₀)
@@ -242,11 +234,11 @@ private theorem voleACT_corruptIssuer_badSig_through_voleACTOnNet :
 
 /-! ### 3. Corrupt-client (`C = {1}`) issuance, accepted spend, and double-spend rejection -/
 
-private abbrev corrCom0 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
+private abbrev corrCom0 : List Bool := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 5 []
 private abbrev corrSig0 : List Bool := Conservation.wordTag corrCom0 0
-private abbrev corrCom1 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
+private abbrev corrCom1 : List Bool := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 2 []
 private abbrev corrSig1 : List Bool := Conservation.wordTag corrCom1 2
-private abbrev corrCom2 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 1 []
+private abbrev corrCom2 : List Bool := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 1 []
 private abbrev corrIssStmt : List Bool := encActNIZKStmt ([], .issue ⟨toyCtx, corrCom0, 5⟩)
 private abbrev corrIssWit : List Bool := encProofWitness (.issue ⟨toyNf0, []⟩)
 private abbrev corrSpStmt : List Bool :=
@@ -299,13 +291,13 @@ private theorem voleACT_corruptClient_issue_via_corruptIssueReq_and_readIssueRep
       toyCtx.length ≤ toyCfg.ctxBound corrS0.secParam ∧ 1 ≤ 5 ∧
       5 < toyCfg.maxCredit corrS0.secParam := by decide
   have hck0 : corrS0.ck = [] := rfl
-  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify corrIssStmt []) corrN2 = (some (.verifyHandle 0), corrN3) := rfl
   have hget1 : corrS1.issuerIssues[0]? =
       some
         { clientReqId := none, client := 1, ctx := toyCtx, amt := 5, com := corrCom0,
           phase := .verifying 0 } := rfl
-  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 0) corrN4 = (some (.verified true), corrN4) := rfl
   have hpend2 : corrS2.nextPendingIssue = some (.pendingIssue 0 1 toyCtx 5) := rfl
   have hget2 : corrS2.issuerIssues[0]? =
@@ -359,9 +351,9 @@ private def corrS5 : VOLEACTState 2 := { corrS3 with anon := corrAnon1 }
 private def corrS6 : VOLEACTState 2 :=
   { corrS5 with
     seenAnonHandles := [0]
-    issuerSpends := [.verifying 1 0 toyCtx toyNf0 3 corrCom1] }
+    issuerSpends := [.verifying 1 ⟨0, toyCtx, toyNf0, 3, corrCom1⟩] }
 private def corrS7 : VOLEACTState 2 :=
-  { corrS6 with issuerSpends := [.pending 0 toyCtx toyNf0 3 corrCom1] }
+  { corrS6 with issuerSpends := [.pending ⟨0, toyCtx, toyNf0, 3, corrCom1⟩] }
 private def corrS8 : VOLEACTState 2 :=
   { corrS7 with
     anon := corrAnon2
@@ -417,14 +409,15 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   have hctx5 : toyCtx.length ≤ toyCfg.ctxBound corrS5.secParam := by decide
   have hdeb5 : 3 < toyCfg.maxCredit corrS5.secParam := by decide
   have hf5 : corrS5.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify corrSpStmt []) corrN6 = (some (.verifyHandle 1), corrN7) := rfl
-  have hget6 : corrS6.issuerSpends[0]? = some (.verifying 1 0 toyCtx toyNf0 3 corrCom1) := rfl
-  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hget6 : corrS6.issuerSpends[0]? =
+      some (.verifying 1 ⟨0, toyCtx, toyNf0, 3, corrCom1⟩) := rfl
+  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 1) corrN8 = (some (.verified true), corrN8) := rfl
   have hf6 : corrS6.findSpentRecord toyCtx toyNf0 = none := rfl
   have hhp6 : corrS6.hasPendingNullifier toyCtx toyNf0 = false := by decide
-  have hget7 : corrS7.issuerSpends[0]? = some (.pending 0 toyCtx toyNf0 3 corrCom1) := rfl
+  have hget7 : corrS7.issuerSpends[0]? = some (.pending ⟨0, toyCtx, toyNf0, 3, corrCom1⟩) := rfl
   have hf7 : corrS7.findSpentRecord toyCtx toyNf0 = none := rfl
   have h2lt7 : 2 < toyCfg.maxCredit corrS7.secParam := by decide
   have hsk7 : corrS7.issuerSK = some [false] := rfl
@@ -439,9 +432,14 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
   have h1m9 : (1 : Fin 3) ∈ corrS9.corrupt := by decide
   have hpr9 : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1 (.pollReply 0)
       corrS9.anon = (some (.reply (encSpendRepWire (some (2, corrSig1)))), corrS9.anon) := rfl
-  have hrej := voleACTOnNet_issuerPollSpend_rejects_conflict toyCfg corrSConf (by decide) rfl
-    (hAnon := 1) (w := corrSpendConflict) rfl (by decide) (by decide) (by decide)
-    (record := corrRecord) rfl (Or.inl (by decide))
+  have hrej :
+      (voleACTOnNet toyCfg .issuerPollSpend).run corrSConf = pure (.ack, corrSConfAfter) := by
+    have hsp := voleACTOnNet_issuerPollSpend_spent toyCfg corrSConf (by decide) rfl
+      (hAnon := 1) (w := corrSpendConflict) rfl (by decide) (by decide) (by decide)
+      (record := corrRecord) rfl
+    have hrep : spentReplyFor corrRecord 4 corrCom2 = none := by decide
+    rw [hrep] at hsp
+    exact hsp
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hrej, rfl⟩
   · simp only [voleACTOnNet, StateT.run, routedPure_inl, h1m3, ↓reduceIte, hsr3]; rfl
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdelR]; rfl
@@ -464,9 +462,9 @@ private theorem voleACT_corruptClient_spend_and_conflict_rejected :
 /-! ### 4. Request deduplication and post-decision cached reply -/
 
 private theorem voleACT_dedup_and_antiReplay_cached_reply :
-    let c := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
+    let c := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 5 []
     let σ := Conservation.wordTag c 0
-    let c' := actCom toyCfg.toRelConfig 0 [] toyNf1 toyCtx 2 []
+    let c' := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf1 toyCtx 2 []
     let σ' := Conservation.wordTag c' 2
     let note₀ : VOLEACTNote :=
       { id := 0, nf := toyNf0, ctx := toyCtx, credit := 5, refund := 0, opening := [],
@@ -513,9 +511,14 @@ private theorem voleACT_dedup_and_antiReplay_cached_reply :
   intro c σ c' σ' note₀ sDel sSeen wReplay record sRace sRaceReplied sRaceDel sRaceSettled
   have h10 : (1 : Fin 3) ≠ 0 := by decide
   have hrepDom : actAnonRepDom toyCfg 0 (encSpendRepWire (some (2, σ'))) = true := by decide
-  have hrep := voleACTOnNet_issuerPollSpend_replays_cached toyCfg sRace (by decide) rfl
-    (hAnon := 1) (w := wReplay) rfl (by decide) (by decide) (by decide)
-    (record := record) rfl ⟨rfl, rfl⟩
+  have hrep : (voleACTOnNet toyCfg .issuerPollSpend).run sRace = pure (.ack, sRaceReplied) := by
+    have hsp := voleACTOnNet_issuerPollSpend_spent toyCfg sRace (by decide) rfl
+      (hAnon := 1) (w := wReplay) rfl (by decide) (by decide) (by decide)
+      (record := record) rfl
+    have hmatch : spentReplyFor record 3 c' = some (2, σ') := by
+      simp only [spentReplyFor, record, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+    rw [hmatch] at hsp
+    exact hsp
   have hfindRace : findVOLEACTNoteIdx (sRaceDel.wallets 1) 0 toyCtx = some (note₀, 0) := by
     simp only [sRaceDel, sRaceReplied, sRace, note₀, Function.update_self, findVOLEACTNoteIdx,
       List.zipIdx_cons, List.zipIdx_nil, List.find?_cons, beq_self_eq_true, Bool.and_self]
@@ -551,9 +554,9 @@ private theorem voleACT_dedup_and_antiReplay_cached_reply :
 
 /-! ### 5. Concurrent-replay 14-step regression trace, queuing, resolution, and promotion -/
 
-private abbrev raceCom0 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 5 []
+private abbrev raceCom0 : List Bool := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 5 []
 private abbrev raceSig0 : List Bool := Conservation.wordTag raceCom0 0
-private abbrev raceCom1 : List Bool := actCom toyCfg.toRelConfig 0 [] toyNf0 toyCtx 2 []
+private abbrev raceCom1 : List Bool := actCom toyCfg.toVOLEACTRelConfig 0 [] toyNf0 toyCtx 2 []
 private abbrev raceSig1 : List Bool := Conservation.wordTag raceCom1 2
 private abbrev raceNote0 : VOLEACTNote :=
   { id := 0, nf := toyNf0, ctx := toyCtx, credit := 5, refund := 0, opening := [],
@@ -618,20 +621,24 @@ private def raceS4 : VOLEACTState 2 := { raceS2 with anon := raceAnon2 }
 private def raceS5 : VOLEACTState 2 :=
   { raceS4 with
     seenAnonHandles := [1]
-    issuerSpends := [.verifying 0 1 toyCtx toyNf0 3 raceCom1] }
+    issuerSpends := [.verifying 0 ⟨1, toyCtx, toyNf0, 3, raceCom1⟩] }
 private def raceS6 : VOLEACTState 2 := { raceS5 with anon := raceAnon3 }
 private def raceS7 : VOLEACTState 2 :=
   { raceS6 with
     seenAnonHandles := [0, 1]
     issuerSpends :=
-      [.verifying 0 1 toyCtx toyNf0 3 raceCom1, .verifying 1 0 toyCtx toyNf0 3 raceCom1] }
+      [.verifying 0 ⟨1, toyCtx, toyNf0, 3, raceCom1⟩,
+       .verifying 1 ⟨0, toyCtx, toyNf0, 3, raceCom1⟩] }
 private def raceS8 : VOLEACTState 2 :=
   { raceS7 with
     issuerSpends :=
-      [.pending 1 toyCtx toyNf0 3 raceCom1, .verifying 1 0 toyCtx toyNf0 3 raceCom1] }
+      [.pending ⟨1, toyCtx, toyNf0, 3, raceCom1⟩,
+       .verifying 1 ⟨0, toyCtx, toyNf0, 3, raceCom1⟩] }
 private def raceS9 : VOLEACTState 2 :=
   { raceS7 with
-    issuerSpends := [.pending 1 toyCtx toyNf0 3 raceCom1, .queued 0 toyCtx toyNf0 3 raceCom1] }
+    issuerSpends :=
+      [.pending ⟨1, toyCtx, toyNf0, 3, raceCom1⟩,
+       .queued ⟨0, toyCtx, toyNf0, 3, raceCom1⟩] }
 private def raceS10 : VOLEACTState 2 :=
   { raceS9 with
     anon := raceAnon4
@@ -660,12 +667,12 @@ private theorem voleACT_concurrent_replay_steps_1_to_4 :
   have hbal0 : raceNote0.balance - 3 = 2 := by decide
   have hnfS : toyCfg.nullifierSample 0 = pure toyNf0 := rfl
   have hopS : toyCfg.com.openSample 0 = pure [] := rfl
-  have hpr0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hpr0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 1 (.prove raceStmt raceWit) { secParam := 0 } =
       (some (.proveHandle 0), raceN1) := rfl
   have hget1 : raceS1.clientSpends[0]? =
       some { client := 1, phase := .awaitProof 0 0 toyCtx 3 toyNf0 toyNf0 2 [] raceCom1 } := rfl
-  have hpp0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hpp0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 1 (.pollProof 0) raceN2 = (some (.proof []), raceN2) := rfl
   have hsr0 : fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 1 (.sendReq racePayload)
       raceS1.anon = (some (.handle 0), raceAnon0) := rfl
@@ -703,7 +710,7 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx4 : toyCtx.length ≤ toyCfg.ctxBound raceS4.secParam := by decide
   have hdeb4 : 3 < toyCfg.maxCredit raceS4.secParam := by decide
   have hf4 : raceS4.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify raceStmt []) raceN2 = (some (.verifyHandle 0), raceN3) := rfl
   have hdr0 : fanonOnBackdoor (.deliverReq 0) raceS5.anon = (.ack, raceAnon3) := rfl
   have h0nm6 : (0 : Fin 3) ∉ raceS6.corrupt := by decide
@@ -715,7 +722,7 @@ private theorem voleACT_concurrent_replay_steps_5_to_8 :
   have hctx6 : toyCtx.length ≤ toyCfg.ctxBound raceS6.secParam := by decide
   have hdeb6 : 3 < toyCfg.maxCredit raceS6.secParam := by decide
   have hf6 : raceS6.findSpentRecord toyCtx toyNf0 = none := rfl
-  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.verify raceStmt []) raceN3 = (some (.verifyHandle 1), raceN4) := rfl
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [voleACTOnNet, StateT.run, routedPure_inr, hdr1]; rfl
@@ -743,24 +750,24 @@ private theorem voleACT_concurrent_replay_steps_9_to_14 :
           ((voleACTOnInput toyCfg 0 (.spendRefund 0 (some 2))).run raceS9) raceN5 =
         PMF.pure ((none, raceS10), raceN5) ∧
       raceS10.nextPendingSpend = none ∧
-      (∀ ph ∈ raceS10.issuerSpends, ∀ hA deb cCom,
-        ph.openData? ≠ some (hA, toyCtx, toyNf0, deb, cCom)) ∧
+      (∀ ph ∈ raceS10.issuerSpends, ∀ d, ph.openData? = some d → d.ctx ≠ toyCtx ∨ d.nf ≠ toyNf0) ∧
       (voleACTOnNet toyCfg (.anon (.inr (.deliverReply 0)))).run raceS10 =
         pure (.anonReply (.inr .ack), raceS11) ∧
       (voleACTOnNet toyCfg (.clientFinishSpend 0)).run raceS11 = pure (.ack, raceS12) ∧
       (voleACTOnInput toyCfg 1 (.pollSpend 0)).run raceS12 =
         pure (some (.spendResult (some ⟨1, 2⟩)), raceS12) ∧
       (raceS12.wallets 1).map (fun n => (n.id, n.credit, n.refund)) = [(1, 2, 2)] := by
-  have hget7 : raceS7.issuerSpends[0]? = some (.verifying 0 1 toyCtx toyNf0 3 raceCom1) := rfl
-  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hget7 : raceS7.issuerSpends[0]? =
+      some (.verifying 0 ⟨1, toyCtx, toyNf0, 3, raceCom1⟩) := rfl
+  have hpv0 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 0) raceN5 = (some (.verified true), raceN5) := rfl
   have hf7 : raceS7.findSpentRecord toyCtx toyNf0 = none := rfl
   have hhp7 : raceS7.hasPendingNullifier toyCtx toyNf0 = false := by decide
-  have hq := voleACTOnNet_issuerFinishVerifySpend_queues_concurrent toyCfg raceS8 1 1 0 3 toyCtx
-    toyNf0 raceCom1 rfl rfl (by decide)
-  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toRelConfig) toyCfg.stmtBound toyCfg.witBound
+  have hq := voleACTOnNet_issuerFinishVerifySpend_queues_concurrent toyCfg raceS8 1 1
+    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ rfl rfl (by decide)
+  have hpv1 : fnizkOnInput (actNIZKRel toyCfg.toVOLEACTRelConfig) toyCfg.stmtBound toyCfg.witBound
       toyCfg.proofBound 0 (.pollVerify 1) raceN5 = (some (.verified true), raceN5) := rfl
-  have hget9 : raceS9.issuerSpends[0]? = some (.pending 1 toyCtx toyNf0 3 raceCom1) := rfl
+  have hget9 : raceS9.issuerSpends[0]? = some (.pending ⟨1, toyCtx, toyNf0, 3, raceCom1⟩) := rfl
   have hf9 : raceS9.findSpentRecord toyCtx toyNf0 = none := rfl
   have h2lt9 : 2 < toyCfg.maxCredit raceS9.secParam := by decide
   have hsk9 : raceS9.issuerSK = some [false] := rfl
@@ -772,8 +779,8 @@ private theorem voleACT_concurrent_replay_steps_9_to_14 :
         (.sendReply 1 (encSpendRepWire (some (2, raceSig1)))) raceS9.anon).2
       (raceS9.issuerSpends.set 0 (.decided (some 2))) =
       (raceAnon4, [.decided (some 2), .decided (some 2)]) := rfl
-  have hnoOpen : ∀ ph ∈ raceS10.issuerSpends, ∀ hA deb cCom,
-      ph.openData? ≠ some (hA, toyCtx, toyNf0, deb, cCom) := by
+  have hnoOpen : ∀ ph ∈ raceS10.issuerSpends,
+      ∀ d, ph.openData? = some d → d.ctx ≠ toyCtx ∨ d.nf ≠ toyNf0 := by
     have h := resolveSpentEntries_no_open_nullifier toyCfg raceRecord
       (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
         (.sendReply 1 (encSpendRepWire (some (2, raceSig1)))) raceS9.anon).2
@@ -810,23 +817,23 @@ private theorem voleACT_reject_promotion_and_spent_pending_resolution :
         pure (none, { raceS9 with
           anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
             (.sendReply 1 (encSpendRepWire none)) raceS9.anon).2
-          issuerSpends := [.decided none, .pending 0 toyCtx toyNf0 3 raceCom1] }) ∧
+          issuerSpends := [.decided none, .pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩] }) ∧
       (let sAlready : VOLEACTState 2 :=
           { raceS9 with
-            issuerSpends := [.pending 0 toyCtx toyNf0 3 raceCom1]
+            issuerSpends := [.pending ⟨0, toyCtx, toyNf0, 3, raceCom1⟩]
             spentLedger := [raceRecord] };
         (voleACTOnInput toyCfg 0 (.spendRefund 0 none)).run sAlready =
           pure (none, { sAlready with
             anon := (fanonOnInput (actAnonReqDom toyCfg) (actAnonRepDom toyCfg) 0
               (.sendReply 0 (encSpendRepWire (some (2, raceSig1)))) sAlready.anon).2
             issuerSpends := [.decided (some 2)] })) := by
-  have hprom := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg raceS9 0 1 3 toyCtx toyNf0
-    raceCom1 rfl (by decide)
+  have hprom := voleACTOnInput_spendRefund_reject_promotes_queued toyCfg raceS9 0
+    ⟨1, toyCtx, toyNf0, 3, raceCom1⟩ rfl (by decide)
   have hrepA : spentReplyFor raceRecord 3 raceCom1 = some (2, raceSig1) := rfl
   refine ⟨hprom, ?_⟩
   intro sAlready
-  have hsp := voleACTOnInput_spendRefund_resolves_spent toyCfg sAlready 0 0 3 toyCtx toyNf0
-    raceCom1 none rfl (record := raceRecord) rfl
+  have hsp := voleACTOnInput_spendRefund_resolves_spent toyCfg sAlready 0
+    ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ none rfl (record := raceRecord) rfl
   simpa only [hrepA, Option.map_some, sAlready, List.set_cons_zero] using hsp
 
 end CslibFrontierTests.Crypto.UCVOLEACTProtocol
