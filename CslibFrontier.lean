@@ -6383,6 +6383,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.GoemansWilliam
 public import CslibFrontier.Computability.Program.Structured
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Export
+public import CslibFrontier.Crypto.Computational.FROST.Security
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Program
 public import CslibFrontier.Foundations.Data.List.ModifyLast
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
@@ -7599,6 +7600,7 @@ public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Initial
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Body
+public import CslibFrontier.Crypto.Computational.FROST.Scheme
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
