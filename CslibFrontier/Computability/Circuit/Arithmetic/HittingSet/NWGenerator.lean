@@ -60,9 +60,9 @@ this module does not use.
 * [Z. Dvir, A. Shpilka, A. Yehudayoff, *Hardness-randomness tradeoffs for bounded depth
   arithmetic circuits*][DvirShpilkaYehudayoff2009]: the hybrid argument at bounded depth.
 * [C.-N. Chou, M. Kumar, N. Solomon, *Closure results for polynomial
-  factorization*][ChouKumarSolomon2019], arXiv:1803.05933, Lemma 7.1 and Theorem 2.3: the
-  hybrid argument and the hitting set for constant-depth circuits. Here the restricted generator
-  polynomials are written as sums of monomials, which adds one to the product-depth.
+  factorization*][ChouKumarSolomon2019], arXiv:1803.05933v1, proof of Lemma 7.1 for the hybrid step
+  in the timed PIT of Theorem 2.3. Writing the restricted generator polynomials as sums of
+  monomials adds one to their product-depth.
 -/
 
 @[expose] public section
@@ -135,7 +135,8 @@ private theorem nodeCount_ofSparse_X_or_C_le [CommSemiring K] [Nontrivial K]
       (support_monomial_subset (s := (0 : Fin (m + 1) →₀ ℕ)) (a := c))).trans_eq (card_singleton _)
     rw [totalDegree_C, C_apply]; omega
 
-/-- **The hybrid argument** ([KabanetsImpagliazzo2004]; [ChouKumarSolomon2019], Lemma 7.1). If
+/-- The root-producing step of the hybrid argument in the proof of
+[ChouKumarSolomon2019, Lemma 7.1], using [KabanetsImpagliazzo2004]. If
 `f` is multilinear, any two blocks share at most `a` seed variables, and a nonzero polynomial
 computed by a formula `C` of product-depth at most `Δ` vanishes at the generator, then a nonzero
 polynomial in `m + 1` variables, computed by a formula of product-depth at most `Δ + 1` and with

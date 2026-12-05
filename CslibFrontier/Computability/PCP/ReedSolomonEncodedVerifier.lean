@@ -27,8 +27,9 @@ basis. It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at 
 queries for `k` root basis words. The resource bounds apply to arbitrary encodings and replies.
 A single finite address set covers the proof channel across all runs. A table of fixed-width
 replies on just those addresses preserves the decision distribution for every fixed input word.
-Distributional agreement with the codec-backed `reedSolomonWordOracleCheck` for fixed input and
-proof data remains open in #10719, along with completeness and soundness.
+At a terminal root the program agrees with the codec-backed `reedSolomonWordOracleCheck`
+against every fixed word oracle. Recursive distributional agreement, completeness and soundness
+remain open in #10719.
 
 ## Main definitions
 
@@ -40,6 +41,9 @@ proof data remains open in #10719, along with completeness and soundness.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
+* `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
+* `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
+* `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
 -/
 
 public section
@@ -55,6 +59,71 @@ noncomputable def reedSolomonEncodedOracleCheck (width : ℕ) (table : List (Lis
   let path ← ProbOracleComp.sample (sampleReedSolomonEncodedPath width table parent)
   reedSolomonLeafOracleCheck table
     (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
+
+open Classical in
+/-- At a terminal basis, the assembled verifier decides membership of the decoded input
+word in the Reed–Solomon code on that domain. -/
+theorem run_reedSolomonEncodedOracleCheck_of_small {w k : ℕ} (hw : 2 ≤ w) (hk : k ≤ 6)
+    {tab : List (List (List Bool))}
+    (htab : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) tab)
+    {L : Submodule (ZMod 2) (BinaryField w)} (b : Module.Basis (Fin k) (ZMod 2) L)
+    (reply : Bool × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+    let word := fun z : L => BinaryField.fieldOfBits B
+      (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val)))
+    (reedSolomonEncodedOracleCheck w tab parent).run (fun a => pure (reply a)) =
+      pure (decide (word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8))) := by
+  intro B parent word
+  have hlength : parent.length ≤ 6 := by simpa only [parent, List.length_ofFn] using hk
+  rw [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    sampleReedSolomonEncodedPath_of_small _ _ hlength, pure_bind]
+  exact run_reedSolomonLeafOracleCheck_ofPathFrames_nil hw hk htab b reply
+
+/-- On a root of dimension at most six, the encoded and codec-backed verifiers have the
+same run against any fixed word replies. Both stop immediately at the root and check its word. -/
+theorem run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small {w : ℕ} (hw : 2 ≤ w)
+    {tab : List (List (List Bool))}
+    (htab : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) tab)
+    (bases : ReedSolomonBases (BinaryField w)) (L : Submodule (ZMod 2) (BinaryField w))
+    (hsmall : Module.finrank (ZMod 2) L ≤ 6) (reply : Bool × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
+    (reedSolomonEncodedOracleCheck w tab parent).run (fun a => pure (reply a)) =
+      (reedSolomonWordOracleCheck B bases L).run (fun a => pure (reply a)) := by
+  intro B parent
+  have hlength : parent.length ≤ 6 := by simpa only [parent, List.length_ofFn] using hsmall
+  rw [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    sampleReedSolomonEncodedPath_of_small _ _ hlength, pure_bind,
+    run_reedSolomonWordOracleCheck, AdditiveReedSolomonPath.sampler, dite_eq_left hsmall, pure_bind]
+  have hleaf := run_reedSolomonLeafOracleCheck_ofPathFrames hw htab
+    (AdditiveReedSolomonPath.leaf (bases := bases) hsmall) (bases L) reply
+  dsimp only at hleaf
+  rw [AdditiveReedSolomonPath.requestFrames_leaf] at hleaf
+  exact hleaf
+
+/-- At a nonterminal root, the decision law is one sampled descent followed by a fresh
+encoded check on that child. The child oracle routes each request through the sampled frame.
+This holds for arbitrary fixed replies and raw basis and multiplication words. -/
+theorem eval_run_reedSolomonEncodedOracleCheck_of_large (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (hlarge : 6 < parent.length)
+    (reply : Bool × List Bool → List Bool) :
+    ProbComp.eval ((reedSolomonEncodedOracleCheck width table parent).run
+      (fun a => pure (reply a))) =
+      (ProbComp.eval (sampleReedSolomonPathStep width table parent)).bind fun step =>
+        ProbComp.eval ((reedSolomonEncodedOracleCheck width table step.child).run
+          (fun a => pure (reply (reedSolomonPullbackRequest table
+            step.frame.parent step.frame.row step.frame.choice a)))) := by
+  simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbComp.eval_bind, eval_sampleReedSolomonEncodedPath_of_large _ _ _ hlarge,
+    PMF.bind_bind, PMF.bind_map]
+  congr 1
+  funext step
+  congr 1
+  funext path
+  exact congrArg ProbComp.eval
+    (run_reedSolomonLeafOracleCheck_ofPathFrames_cons width table step.frame
+      path.frames path.basis reply)
 
 /-- The entire check is strict oracle PPT. The input preparation computes the unary width,
 table and root basis, and every external reply is processed at the supplied width. -/

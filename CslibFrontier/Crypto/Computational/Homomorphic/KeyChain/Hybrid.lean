@@ -80,10 +80,8 @@ theorem eval_generateKeys_splice (n beforeCount afterCount : ℕ) :
 number of links and number of bit encryptions in each link are retained. -/
 def encryptZeroKeyLinks (n : ℕ) (keys : List (List Bool × List Bool)) :
     ProbComp (List (List (List Bool))) :=
-  (keys.zip keys.tail).mapM (fun adjacent =>
-    let prev := adjacent.1
-    let next := adjacent.2
-    E.encryptBits n next.1 (List.replicate prev.2.length false))
+  (keys.zip keys.tail).mapM (fun ((_, prevSk), (nextPk, _)) =>
+    E.encryptBits n nextPk (List.replicate prevSk.length false))
 
 /-- Encrypt real secrets in the first `cut` links, and zero words in the remaining links.
 The two key segments overlap at their boundary key; each link is sampled exactly once. -/

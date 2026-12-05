@@ -311,6 +311,17 @@ def ofPathFrames (width : ℕ) (table : List (List (List Bool))) (frames : List 
   ofSourceRows width ((reedSolomonLeafPointWords width terminal).map fun point =>
     ⟨point, some (reedSolomonPathRequest table frames point)⟩)
 
+/-- A prepended frame can be interpreted by pulling the fixed reply oracle back to the child.
+The resulting data are equal even when routing merges several child requests. -/
+theorem run_read_ofPathFrames_cons (width : ℕ) (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) (reply : Bool × List Bool → List Bool) :
+    (ofPathFrames width table (frame :: frames) terminal).read.run (fun a => pure (reply a)) =
+      (ofPathFrames width table frames terminal).read.run (fun a => pure
+        (reply (reedSolomonPullbackRequest table frame.parent frame.row frame.choice a))) := by
+  simp only [ofPathFrames, run_read_ofSourceRows, List.map_map, reedSolomonPathRequest_cons]
+  rfl
+
 /-- The compiled plan reads replies at the supplied coordinate width. -/
 theorem width_ofPathFrames (width : ℕ) (table : List (List (List Bool)))
     (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
@@ -415,6 +426,26 @@ theorem run_read_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
   | none => simp [ReedSolomonQueryPlan.word, h, ← hbits]
   | some a => simp [ReedSolomonQueryPlan.word, h, hbits]
 
+/-- A terminal basis and agreement on every encoded source identify the compiled plan. -/
+theorem ofPathFrames_eq_ofQueryPlan_of_source {k : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
+    (table : List (List (List Bool))) (frames : List ReedSolomonPathFrame)
+    (plan : ReedSolomonQueryPlan F Addr) (encode : Addr → Bool × List Bool)
+    (terminal : Module.Basis (Fin k) (ZMod 2) plan.domain)
+    (hsource : ∀ z, (plan.source z).map encode =
+      some (reedSolomonPathRequest table frames
+        (List.ofFn (BinaryField.basisEquivBits B z.val)))) :
+    let points := (BitString.enum k).map (BinaryField.basisEquivBits terminal).symm
+    ofPathFrames n table frames
+      (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (terminal i).val)) =
+      ofQueryPlan B plan encode points := by
+  have hk : k ≤ 6 := by
+    have hsmall := plan.small
+    rwa [Module.finrank_eq_card_basis terminal, Fintype.card_fin] at hsmall
+  dsimp only
+  unfold ofPathFrames ofQueryPlan typedSourceRows
+  rw [reedSolomonLeafPointWords_of_basis B terminal hk]
+  simp only [List.map_map, Function.comp_def, hsource]
+
 end TypedPlan
 
 /-- For a typed path, the executable compiler yields the same leaf plan as the typed
@@ -430,15 +461,9 @@ theorem ofPathFrames_eq_ofQueryPlan {F : Type} [Field F] [Algebra (ZMod 2) F]
     ofPathFrames n table (path.requestFrames B)
       (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (terminal i).val)) =
       ofQueryPlan B path.queryPlan (reedSolomonOracleCodec B bases L).encodeQuery points := by
-  dsimp only
-  unfold ofPathFrames ofQueryPlan typedSourceRows
-  rw [reedSolomonLeafPointWords_of_basis B terminal path.queryPlan.small]
-  simp only [List.map_map]
-  congr 1
-  apply List.map_congr_left
-  intro mask _
-  simp only [Function.comp_apply]
-  rw [reedSolomonPathRequest_eq_encodeQuery B htable]
+  exact ofPathFrames_eq_ofQueryPlan_of_source B table (path.requestFrames B) path.queryPlan
+    (reedSolomonOracleCodec B bases L).encodeQuery terminal
+    (reedSolomonPathRequest_eq_encodeQuery B htable path)
 
 end ReedSolomonLeafRequestPlan
 
