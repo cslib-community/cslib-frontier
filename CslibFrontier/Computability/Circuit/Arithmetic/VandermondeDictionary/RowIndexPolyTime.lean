@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndex
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
@@ -20,7 +22,8 @@ import Mathlib.Data.List.GetD
 
 For the packed-row indexing algorithm of [OpenAI2026HamiltonianPermanent, Theorem 11.2],
 the costs and the remaining budget are unary. The suffix counts and the selected rank are
-binary.
+binary. The packing theorem, the order theorem, the ranking-time bound, and the
+retained-index application remain part of #8623.
 
 ## Main results
 
@@ -40,7 +43,6 @@ public section
 namespace Cslib.PartyTensor.RowIndex
 
 open Turing.MultiTapeTM ComputableInPolyTime
-open Cslib.Encoding (encProd length_encProd)
 
 private theorem update_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × ℕ => update p.1.1 p.2 p.1.2)
@@ -97,7 +99,7 @@ private theorem table_polyTime :
       simp only [encIn, length_encProd, encUnary_apply, List.length_replicate]
       omega
 
-/-- The suffix count is polynomial-time with binary output. -/
+/-- The suffix count takes polynomial time with unary budget and costs and a binary result. -/
 theorem count_polyTime :
     ComputableInPolyTime (fun p : ℕ × List ℕ => count p.2 p.1)
       (encProd encUnary (encList encUnary)) encNat := by
@@ -145,8 +147,8 @@ private theorem decodeStep_polyTime :
     (binary_sub' k z)).prod (bitsAppend out (const [true]))
   simpa only [decodeStep, Function.comp_apply, decide_eq_true_eq] using test.ite hfalse htrue
 
-/-- With costs and capacity in unary and rank in binary, the lexical decoder runs in
-polynomial time on a multitape Turing machine. Its output is the raw bit string. -/
+/-- With costs and capacity in unary and rank in binary, the row-mask decoder `unrank` runs
+in polynomial time on a multitape Turing machine. Its output is the raw bit string. -/
 theorem unrank_polyTime :
     ComputableInPolyTime (fun ((a, k), costs) => unrank costs a k)
       (encProd (encProd encUnary encNat) (encList encUnary)) encBits := by
