@@ -119,38 +119,33 @@ variable (c : ParamNetlist)
 /-- The parameter of branch `b`. -/
 @[expose] def paramOf (b : ℕ) : Option ℕ := c.params.getD b none
 
-/-- The branch with the value of parameter `q` (if any) at `p`. -/
-@[expose] def setParam (p : ℕ → ℚ) (q : Option ℕ) (br : Branch) : Branch :=
-  match q with
-  | none => br
-  | some k => { br with elem := br.elem.withValue (p k) }
-
-/-- The branches from position `b₀` on, with the parameter values `p`. -/
-@[expose] def instFrom (p : ℕ → ℚ) : ℕ → List Branch → List Branch
-  | _, [] => []
-  | b, br :: bs => setParam p (c.paramOf b) br :: instFrom p (b + 1) bs
-
 /-- **The netlist at the parameter values `p`.** -/
 @[expose] def inst (p : ℕ → ℚ) : Netlist :=
-  { c.netlist with branches := c.instFrom p 0 c.netlist.branches }
+  { c.netlist with branches := c.netlist.branches.mapIdx fun b => setParam (c.paramOf b) }
+where
+  /-- The branch with the value of parameter `q` (if any) at `p`. -/
+  setParam (q : Option ℕ) (br : Branch) : Branch :=
+    match q with
+    | none => br
+    | some k => { br with elem := br.elem.withValue (p k) }
 
 /-- The parameter of the equation in row `r`: that of the branch of a branch row. -/
 @[expose] def rowParam (r : ℕ) : Option ℕ :=
   if r < c.netlist.nodes then none else c.paramOf (r - c.netlist.nodes)
 
-/-- The entry `(r, j)` of a matrix of the modified nodal equations (`f` is `Netlist.eEntry` or
-`Netlist.fEntry`) as a polynomial `a + d x_{k+1}` in the parameter `p_k` of the row. -/
-@[expose] def symEntry (f : Netlist → ℕ → ℕ → ℚ) (r j : ℕ) : SymPoly :=
-  let a := f (c.inst fun _ => 0) r j
-  match c.rowParam r with
-  | none => const a
-  | some k =>
-    let d := f (c.inst fun _ => 1) r j - a
-    if d = 0 then const a else const a ++ [⟨[k + 1], d⟩]
-
 /-- Entry `(r, j)` of the pencil `s E (p) - F (p)`, with `s` the variable `0`. -/
 @[expose] def pencilEntry (r j : ℕ) : SymPoly :=
-  mul (var 0) (c.symEntry Netlist.eEntry r j) ++ scale (-1) (c.symEntry Netlist.fEntry r j)
+  mul (var 0) (symEntry Netlist.eEntry) ++ scale (-1) (symEntry Netlist.fEntry)
+where
+  /-- The entry `(r, j)` of a matrix of the modified nodal equations (`f` is `Netlist.eEntry` or
+  `Netlist.fEntry`) as a polynomial `a + d x_{k+1}` in the parameter `p_k` of the row. -/
+  symEntry (f : Netlist → ℕ → ℕ → ℚ) : SymPoly :=
+    let a := f (c.inst fun _ => 0) r j
+    match c.rowParam r with
+    | none => const a
+    | some k =>
+      let d := f (c.inst fun _ => 1) r j - a
+      if d = 0 then const a else const a ++ [⟨[k + 1], d⟩]
 
 /-- **The symbolic pencil** `s E (p) - F (p)`, by rows. -/
 @[expose] def pencilRows : List (List SymPoly) :=
@@ -165,28 +160,17 @@ variable (c : ParamNetlist)
 
 variable {c}
 
-private theorem length_instFrom (p : ℕ → ℚ) :
-    ∀ (b : ℕ) (bs : List Branch), (c.instFrom p b bs).length = bs.length
-  | _, [] => rfl
-  | b, _ :: bs => by simp [instFrom, length_instFrom p (b + 1) bs]
-
-private theorem getD_instFrom (p : ℕ → ℚ) :
-    ∀ (b₀ : ℕ) (bs : List Branch) (b : ℕ), (c.instFrom p b₀ bs).getD b default =
-      if b < bs.length then setParam p (c.paramOf (b₀ + b)) (bs.getD b default) else default
-  | _, [], b => by simp [instFrom]
-  | b₀, br :: bs, 0 => by simp [instFrom]
-  | b₀, br :: bs, b + 1 => by
-    simp only [instFrom, List.getD_cons_succ, getD_instFrom p (b₀ + 1) bs b, List.length_cons,
-      Nat.add_lt_add_iff_right, show b₀ + 1 + b = b₀ + (b + 1) by omega]
-
 /-- Instantiation keeps the number of unknowns. -/
 theorem size_inst (p : ℕ → ℚ) : (c.inst p).size = c.netlist.size := by
-  simp [inst, Netlist.size, length_instFrom]
+  simp [inst, Netlist.size, List.length_mapIdx]
 
+/-- The branch lookup of `c.inst p`, from `List.getElem?_mapIdx`. -/
 private theorem branch_inst (p : ℕ → ℚ) (b : ℕ) : (c.inst p).branch b =
-    if b < c.netlist.branches.length then setParam p (c.paramOf b) (c.netlist.branch b)
-    else default := by
-  simp only [inst, Netlist.branch, getD_instFrom, zero_add]
+    (c.netlist.branches[b]?.map (inst.setParam p (c.paramOf b))).getD default := by
+  simp only [inst, Netlist.branch, List.getD_eq_getElem?_getD, List.getElem?_mapIdx]
+
+private theorem branch_eq (b : ℕ) : c.netlist.branch b = c.netlist.branches[b]?.getD default :=
+  List.getD_eq_getElem?_getD ..
 
 private theorem nodes_inst (p : ℕ → ℚ) : (c.inst p).nodes = c.netlist.nodes := rfl
 
@@ -201,14 +185,15 @@ private theorem ports_branch_inst (p : ℕ → ℚ) (b : ℕ) :
       ((c.inst p).branch b).elem.stamp.cp = (c.netlist.branch b).elem.stamp.cp ∧
       ((c.inst p).branch b).elem.stamp.cn = (c.netlist.branch b).elem.stamp.cn ∧
       ((c.inst p).branch b).elem.stamp.input = (c.netlist.branch b).elem.stamp.input := by
-  rw [branch_inst]
-  split_ifs with hb
-  · unfold setParam
+  rw [branch_inst, branch_eq]
+  cases c.netlist.branches[b]? with
+  | none => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | some br =>
+    unfold inst.setParam
     split
     · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨h₁, h₂, h₃⟩ := withValue_ports (c.netlist.branch b).elem (p _)
+    · obtain ⟨h₁, h₂, h₃⟩ := withValue_ports br.elem (p _)
       exact ⟨rfl, rfl, h₁, h₂, h₃⟩
-  · simp [Netlist.branch, List.getD_eq_getElem?_getD, hb]
 
 /-- The stamp of an element is affine in its value. -/
 private theorem stamp_withValue (e : Element) (v : ℚ) :
@@ -224,6 +209,25 @@ private theorem stamp_withValue (e : Element) (v : ℚ) :
         v * ((e.withValue 1).stamp.fC - (e.withValue 0).stamp.fC) := by
   cases e <;> simp [Element.withValue, Element.stamp]
 
+/-- A quantity `g` of a branch that is affine in the element value is affine in the parameter of
+the branch: the common branch lookup of `eEntry_inst` and `fEntry_inst`. -/
+private theorem affine_branch_inst (g : Branch → ℚ)
+    (hg : ∀ (br : Branch) (v : ℚ), g { br with elem := br.elem.withValue v } =
+      g { br with elem := br.elem.withValue 0 } +
+        v * (g { br with elem := br.elem.withValue 1 } - g { br with elem := br.elem.withValue 0 }))
+    (p : ℕ → ℚ) (b : ℕ) :
+    g ((c.inst p).branch b) = match c.paramOf b with
+      | none => g ((c.inst fun _ => 0).branch b)
+      | some k => g ((c.inst fun _ => 0).branch b) +
+          p k * (g ((c.inst fun _ => 1).branch b) - g ((c.inst fun _ => 0).branch b)) := by
+  simp only [branch_inst]
+  cases c.netlist.branches[b]? with
+  | none => cases c.paramOf b <;> simp
+  | some br =>
+    cases c.paramOf b with
+    | none => rfl
+    | some k => exact hg br (p k)
+
 /-- The value of an entry of `E` at `p`: `a + p_k d` in the parameter `p_k` of the row,
 and `a` in a row without parameter (`Netlist.eEntry`). -/
 theorem eEntry_inst (p : ℕ → ℚ) (r j : ℕ) :
@@ -234,18 +238,12 @@ theorem eEntry_inst (p : ℕ → ℚ) (r j : ℕ) :
   unfold rowParam
   by_cases hr : r < c.netlist.nodes
   · simp [Netlist.eEntry, nodes_inst, hr]
-  · simp only [hr, ite_false, Netlist.eEntry, nodes_inst, branch_inst]
-    by_cases hb : r - c.netlist.nodes < c.netlist.branches.length
-    · simp only [hb, ite_true]
-      cases hq : c.paramOf (r - c.netlist.nodes) with
-      | none => simp [setParam]
-      | some k =>
-        simp only [setParam]
-        obtain ⟨h₁, h₂, -⟩ := stamp_withValue (c.netlist.branch (r - c.netlist.nodes)).elem (p k)
-        rw [h₁, h₂]
-        ring
-    · simp only [hb, ite_false]
-      cases c.paramOf (r - c.netlist.nodes) <;> simp
+  · simp only [hr, ite_false, Netlist.eEntry, nodes_inst]
+    refine affine_branch_inst (fun br => br.elem.stamp.eV * vrow c.netlist.nodes br.pos br.neg j +
+      br.elem.stamp.eI * crow c.netlist.nodes (r - c.netlist.nodes) j) (fun br v => ?_) p _
+    obtain ⟨h₁, h₂, -⟩ := stamp_withValue br.elem v
+    simp only [h₁, h₂]
+    ring
 
 /-- The value of an entry of `F` at `p` (`Netlist.fEntry`); see `eEntry_inst`. -/
 theorem fEntry_inst (p : ℕ → ℚ) (r j : ℕ) :
@@ -257,33 +255,27 @@ theorem fEntry_inst (p : ℕ → ℚ) (r j : ℕ) :
   by_cases hr : r < c.netlist.nodes
   · simp [Netlist.fEntry, nodes_inst, hr, Branch.incidence, (ports_branch_inst _ _).1,
       (ports_branch_inst _ _).2.1]
-  · simp only [hr, ite_false, Netlist.fEntry, nodes_inst, branch_inst]
-    by_cases hb : r - c.netlist.nodes < c.netlist.branches.length
-    · simp only [hb, ite_true]
-      cases hq : c.paramOf (r - c.netlist.nodes) with
-      | none => simp [setParam]
-      | some k =>
-        simp only [setParam]
-        set e := (c.netlist.branch (r - c.netlist.nodes)).elem
-        obtain ⟨-, -, h₃, h₄, h₅⟩ := stamp_withValue e (p k)
-        simp only [(withValue_ports e _).1, (withValue_ports e _).2.1]
-        rw [h₃, h₄, h₅]
-        ring
-    · simp only [hb, ite_false]
-      cases c.paramOf (r - c.netlist.nodes) <;> simp
+  · simp only [hr, ite_false, Netlist.fEntry, nodes_inst]
+    refine affine_branch_inst (fun br => br.elem.stamp.fV * vrow c.netlist.nodes br.pos br.neg j +
+      br.elem.stamp.fI * crow c.netlist.nodes (r - c.netlist.nodes) j +
+      br.elem.stamp.fC * vrow c.netlist.nodes br.elem.stamp.cp br.elem.stamp.cn j)
+      (fun br v => ?_) p _
+    obtain ⟨-, -, h₃, h₄, h₅⟩ := stamp_withValue br.elem v
+    simp only [h₃, h₄, h₅, (withValue_ports br.elem _).1, (withValue_ports br.elem _).2.1]
+    ring
 
 /-- The value of a symbolic entry at `(s, p)`. -/
-private theorem eval_symEntry {K : Type*} [Field K] [CharZero K] [Algebra ℚ K]
+private theorem eval_symEntry {K : Type*} [CommRing K] [Algebra ℚ K]
     {f : Netlist → ℕ → ℕ → ℚ}
     (hf : ∀ p r j, f (c.inst p) r j = match c.rowParam r with
       | none => f (c.inst fun _ => 0) r j
       | some k => f (c.inst fun _ => 0) r j +
           p k * (f (c.inst fun _ => 1) r j - f (c.inst fun _ => 0) r j))
     (s : K) (p : ℕ → ℚ) (r j : ℕ) :
-    eval (pt s fun k => algebraMap ℚ K (p k)) (c.symEntry f r j) =
+    eval (pt s fun k => algebraMap ℚ K (p k)) (pencilEntry.symEntry c r j f) =
       algebraMap ℚ K (f (c.inst p) r j) := by
   rw [hf]
-  unfold symEntry
+  unfold pencilEntry.symEntry
   dsimp only
   split
   · simp
@@ -410,36 +402,6 @@ end ParamCert
 
 namespace Text
 
-/-- The parameter of a value word `{name}`: the name, in lower case. -/
-@[expose] def paramName? : List Char → Option (List Char)
-  | '{' :: rest =>
-    match rest.getLast? with
-    | some '}' => if isName rest.dropLast then some (lower rest.dropLast) else none
-    | _ => none
-  | _ => none
-
-/-- Whether `c` (lower case) is the first letter of an element whose value may be a parameter:
-`R`, `C`, `L`, `G` or `E`. -/
-@[expose] def isParamElement (c : Char) : Bool :=
-  c == 'r' || c == 'c' || c == 'l' || c == 'g' || c == 'e'
-
-/-- A line whose first word names an `R`, `C`, `L`, `G` or `E` element and whose last word is a
-parameter `{name}`: the line with that word replaced by `1`, and the element and parameter names.
-Every other line is returned unchanged. -/
-@[expose] def substLine (l : List Char) : List Char × Option (List Char × List Char) :=
-  match words l with
-  | w@(k :: _) :: ws =>
-    match ws.getLast? with
-    | some v =>
-      match paramName? v with
-      | some n =>
-        if isParamElement k.toLower then
-          ([' '].intercalate (w :: (ws.dropLast ++ [['1']])), some (w, n))
-        else (l, none)
-      | none => (l, none)
-    | none => (l, none)
-  | _ => (l, none)
-
 /-- A netlist text with symbolic values, read: the parsed netlist with every symbolic value set
 to `1`, the parameter names in order, and the parameter of each branch. -/
 structure ParsedParamNetlist where
@@ -475,6 +437,31 @@ parameter of its branch. -/
     | .error e => .error e
     | .ok P => .ok { parsed := P, paramNames := names
                      params := P.branchNames.map fun b => (syms.lookup b).map names.idxOf }
+where
+  /-- The parameter of a value word `{name}`: the name, in lower case. -/
+  paramName? : List Char → Option (List Char)
+    | '{' :: rest =>
+      match rest.getLast? with
+      | some '}' => if isName rest.dropLast then some (lower rest.dropLast) else none
+      | _ => none
+    | _ => none
+  /-- A line whose first word names a supported element other than a source (`R`, `C`, `L`, `G`
+  or `E`: `arity` nonzero, not `isSource`) and whose last word is a parameter `{name}`: the line
+  with that word replaced by `1`, and the element and parameter names. Every other line is
+  returned unchanged. -/
+  substLine (l : List Char) : List Char × Option (List Char × List Char) :=
+    match words l with
+    | w@(k :: _) :: ws =>
+      match ws.getLast? with
+      | some v =>
+        match paramName? v with
+        | some n =>
+          if arity k.toLower != 0 && !isSource k.toLower then
+            ([' '].intercalate (w :: (ws.dropLast ++ [['1']])), some (w, n))
+          else (l, none)
+        | none => (l, none)
+      | none => (l, none)
+    | _ => (l, none)
 
 end Text
 

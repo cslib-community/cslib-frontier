@@ -57,78 +57,31 @@ variable {S} [DecidableEq ι] {κ ρ : Type*} [Fintype κ] [Fintype ρ] [Decidab
   [DecidableEq ρ] (D : S.IndexOneDecoupling κ ρ)
 
 /-- A real matrix read over `ℂ`. -/
-private noncomputable abbrev cx {a b : Type*} (X : Matrix a b ℝ) : Matrix a b ℂ :=
-  X.map (algebraMap ℝ ℂ)
+local notation "cx " X:max => Matrix.map X (algebraMap ℝ ℂ)
 
-private theorem cx_mul {a b c : Type*} [Fintype b] (X : Matrix a b ℝ) (Y : Matrix b c ℝ) :
-    cx (X * Y) = cx X * cx Y :=
-  Matrix.map_mul
+/-- The differential rows of the pencil, from `P₁ E = Q₁'` and `P₁ F = A Q₁'`:
+`P₁ (s E - F) = (s I - A) Q₁'`. -/
+private theorem P₁_mul_pencil (s : ℂ) :
+    cx D.P₁ * S.pencil s = (s • 1 - cx D.A) * cx D.Q₁' := by
+  rw [pencil, Matrix.mul_sub, Matrix.mul_smul, ← Matrix.map_mul, ← Matrix.map_mul, P₁_mul_E,
+    P₁_mul_F, Matrix.map_mul, Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul]
 
-private theorem cx_mul₃ {a b c d : Type*} [Fintype b] [Fintype c] (X : Matrix a b ℝ)
-    (Y : Matrix b c ℝ) (Z : Matrix c d ℝ) : cx X * cx Y * cx Z = cx (X * Y * Z) := by
-  rw [cx_mul, cx_mul]
-
-private theorem cx_one {a : Type*} [DecidableEq a] : cx (1 : Matrix a a ℝ) = 1 :=
-  Matrix.map_one _ (map_zero _) (map_one _)
-
-private theorem cx_zero {a b : Type*} : cx (0 : Matrix a b ℝ) = 0 :=
-  Matrix.map_zero _ (map_zero _)
-
-/-- The pencil in the coordinates of the decoupling: `P₁ (s E - F) Q₁ = s I - A`. -/
-private theorem P₁_pencil_Q₁ (s : ℂ) :
-    cx D.P₁ * S.pencil s * cx D.Q₁ = s • 1 - cx D.A := by
-  rw [pencil, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, cx_mul₃,
-    cx_mul₃, D.E₁₁, cx_one, A]
-
-private theorem P₁_pencil_Q₂ (s : ℂ) : cx D.P₁ * S.pencil s * cx D.Q₂ = 0 := by
-  rw [pencil, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, cx_mul₃,
-    cx_mul₃, D.E₁₂, D.F₁₂, cx_zero, smul_zero, sub_zero]
-
-private theorem P₂_pencil_Q₁ (s : ℂ) : cx D.P₂ * S.pencil s * cx D.Q₁ = 0 := by
-  rw [pencil, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, cx_mul₃,
-    cx_mul₃, D.E₂₁, D.F₂₁, cx_zero, smul_zero, sub_zero]
-
-private theorem P₂_pencil_Q₂ (s : ℂ) : cx D.P₂ * S.pencil s * cx D.Q₂ = -1 := by
-  rw [pencil, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, cx_mul₃,
-    cx_mul₃, D.E₂₂, D.F₂₂, cx_zero, cx_one, smul_zero, zero_sub]
-
-private theorem P_inv_cx : cx D.P₁' * cx D.P₁ + cx D.P₂' * cx D.P₂ = 1 := by
-  rw [← cx_mul, ← cx_mul, ← Matrix.map_add _ (map_add _), D.P_inv]
-  exact cx_one
-
-private theorem Q_inv_cx : cx D.Q₁ * cx D.Q₁' + cx D.Q₂ * cx D.Q₂' = 1 := by
-  rw [← cx_mul, ← cx_mul, ← Matrix.map_add _ (map_add _), D.Q_inv]
-  exact cx_one
-
-private theorem Q₁'_Q₁_cx : cx D.Q₁' * cx D.Q₁ = 1 := by
-  rw [← cx_mul, D.Q₁'_Q₁, cx_one]
+/-- The algebraic rows of the pencil, from `P₂ E = 0` and `P₂ F = Q₂'`:
+`P₂ (s E - F) = -Q₂'`. -/
+private theorem P₂_mul_pencil (s : ℂ) : cx D.P₂ * S.pencil s = -cx D.Q₂' := by
+  rw [pencil, Matrix.mul_sub, Matrix.mul_smul, ← Matrix.map_mul, ← Matrix.map_mul, P₂_mul_E,
+    P₂_mul_F, Matrix.map_zero _ (map_zero _), smul_zero, zero_sub]
 
 /-- **An invertible pencil gives an invertible `s I - A`.** If `s E - F` is invertible over `ℂ`,
 then `s` is not an eigenvalue of the reduced state matrix `A` of an index-one decoupling: the
-matrix `Q₁' (s E - F)⁻¹ P₁'` is an inverse of `s I - A`. -/
+matrix `Q₁' (s E - F)⁻¹ E Q₁` is an inverse of `s I - A`. -/
 theorem isUnit_smul_one_sub_A {s : ℂ} (h : IsUnit (S.pencil s)) :
     IsUnit (s • (1 : Matrix κ κ ℂ) - D.A.map (algebraMap ℝ ℂ)) := by
-  have hM : (S.pencil s)⁻¹ * S.pencil s = 1 :=
-    Matrix.nonsing_inv_mul _ ((Matrix.isUnit_iff_isUnit_det _).1 h)
-  have hP : cx D.P₁' * cx D.P₁ = 1 - cx D.P₂' * cx D.P₂ := eq_sub_of_add_eq (P_inv_cx D)
-  have hL : cx D.Q₁' * (S.pencil s)⁻¹ * cx D.P₁' * (s • 1 - cx D.A) = 1 := calc
-    _ = cx D.Q₁' * (S.pencil s)⁻¹ * (cx D.P₁' * cx D.P₁) * S.pencil s * cx D.Q₁ := by
-        rw [← P₁_pencil_Q₁]; simp only [Matrix.mul_assoc]
-    _ = cx D.Q₁' * ((S.pencil s)⁻¹ * S.pencil s) * cx D.Q₁ -
-          cx D.Q₁' * (S.pencil s)⁻¹ * cx D.P₂' * (cx D.P₂ * S.pencil s * cx D.Q₁) := by
-        rw [hP]; simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.mul_assoc]
-    _ = 1 := by rw [hM, P₂_pencil_Q₁, Matrix.mul_one, Q₁'_Q₁_cx, Matrix.mul_zero, sub_zero]
-  exact ⟨⟨_, _, mul_eq_one_comm.1 hL, hL⟩, rfl⟩
-
-/-- `G = (s E - F) W`, split along the coordinates of the decoupling. -/
-private theorem mul_G_eq {a : Type*} (X : Matrix a ι ℂ) {s : ℂ} {W : Matrix ι m ℂ}
-    (hMW : S.pencil s * W = cx S.G) :
-    X * cx S.G = X * S.pencil s * cx D.Q₁ * (cx D.Q₁' * W) +
-      X * S.pencil s * cx D.Q₂ * (cx D.Q₂' * W) := by
-  rw [← hMW]
-  conv_lhs => rw [show W = (cx D.Q₁ * cx D.Q₁' + cx D.Q₂ * cx D.Q₂') * W by
-    rw [Q_inv_cx, Matrix.one_mul]]
-  simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_assoc]
+  have hR : (s • 1 - cx D.A) * (cx D.Q₁' * (S.pencil s)⁻¹ * cx (S.E * D.Q₁)) = 1 := by
+    rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, ← P₁_mul_pencil,
+      Matrix.mul_nonsing_inv_cancel_right _ _ ((Matrix.isUnit_iff_isUnit_det _).1 h),
+      ← Matrix.map_mul, ← Matrix.mul_assoc, D.E₁₁, Matrix.map_one _ (map_zero _) (map_one _)]
+  exact ⟨⟨_, _, hR, mul_eq_one_comm.1 hR⟩, rfl⟩
 
 /-- **The transfer function of a decoupled descriptor system.** Wherever the pencil `s E - F`
 is invertible, the realization of an index-one decoupling with output map `H` has the transfer
@@ -141,28 +94,29 @@ theorem transferFunction_realization {p : Type*} (H : Matrix p ι ℝ) {s : ℂ}
     rw [← Matrix.mul_assoc, Matrix.mul_nonsing_inv _ ((Matrix.isUnit_iff_isUnit_det _).1 h),
       Matrix.one_mul]
   have hA : IsUnit (s • 1 - cx D.A) := isUnit_smul_one_sub_A D h
-  -- the differential coordinates of `W = (s E - F)⁻¹ G`
+  -- the differential coordinates of `W = (s E - F)⁻¹ G`, from the differential rows
   have h₁ : cx D.Q₁' * ((S.pencil s)⁻¹ * cx S.G) =
       (s • 1 - cx D.A)⁻¹ * (cx D.P₁ * cx S.G) := by
-    have e := mul_G_eq D (cx D.P₁) hMW
-    rw [P₁_pencil_Q₁, P₁_pencil_Q₂, Matrix.zero_mul, add_zero] at e
-    rw [e, ← Matrix.mul_assoc (s • 1 - cx D.A)⁻¹,
-      Matrix.nonsing_inv_mul _ ((Matrix.isUnit_iff_isUnit_det _).1 hA),
-      Matrix.one_mul]
-  -- the algebraic coordinates of `W`
+    have e := congrArg (cx D.P₁ * ·) hMW
+    simp only [← Matrix.mul_assoc, P₁_mul_pencil] at e
+    rw [← e]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (s • 1 - cx D.A)⁻¹,
+      Matrix.nonsing_inv_mul _ ((Matrix.isUnit_iff_isUnit_det _).1 hA), Matrix.one_mul]
+  -- the algebraic coordinates of `W`, from the algebraic rows
   have h₂ : cx D.Q₂' * ((S.pencil s)⁻¹ * cx S.G) = -(cx D.P₂ * cx S.G) := by
-    have e := mul_G_eq D (cx D.P₂) hMW
-    rw [P₂_pencil_Q₁, P₂_pencil_Q₂, Matrix.zero_mul, zero_add, Matrix.neg_mul,
-      Matrix.one_mul] at e
-    rw [e, neg_neg]
+    have e := congrArg (cx D.P₂ * ·) hMW
+    simp only [← Matrix.mul_assoc, P₂_mul_pencil, Matrix.neg_mul] at e
+    rw [← e, neg_neg, Matrix.mul_assoc]
   have hW : (S.pencil s)⁻¹ * cx S.G = cx D.Q₁ * (cx D.Q₁' * ((S.pencil s)⁻¹ * cx S.G)) +
       cx D.Q₂ * (cx D.Q₂' * ((S.pencil s)⁻¹ * cx S.G)) := by
     rw [← Matrix.mul_assoc (cx D.Q₁) (cx D.Q₁'), ← Matrix.mul_assoc (cx D.Q₂) (cx D.Q₂'),
-      ← Matrix.add_mul, Q_inv_cx, Matrix.one_mul]
+      ← Matrix.add_mul, ← Matrix.map_mul, ← Matrix.map_mul, ← Matrix.map_add _ (map_add _),
+      D.Q_inv, Matrix.map_one _ (map_zero _) (map_one _), Matrix.one_mul]
   rw [Matrix.mul_assoc, hW, h₁, h₂]
   simp only [LTISystem.transferFunction, realization, B]
   rw [Matrix.map_neg _ (map_neg _)]
-  simp only [cx_mul, Matrix.mul_add, Matrix.mul_neg, Matrix.mul_assoc]
+  simp only [Matrix.map_mul, Matrix.mul_add, Matrix.mul_neg, Matrix.mul_assoc]
 
 end IndexOneDecoupling
 

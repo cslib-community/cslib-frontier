@@ -27,21 +27,28 @@ component values `p` are symbols: the variables are the Laplace variable `s` and
 ## Polynomials as term lists
 
 A `Cslib.LinearAlgebra.SymPoly` is a list of terms (`SymPoly.Term`), each a monomial `vars` (a
-list of variable indices, with repetitions, kept sorted) and a rational coefficient `coeff`. Its
-meaning is the polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at
-`v : ℕ → K` in any commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that
-polynomial. Products (`SymPoly.mul`, which multiplies monomials by inserting variables with
+list of variable indices, with repetitions) and a rational coefficient `coeff`. Its meaning is
+the polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at `v : ℕ → K` in
+any commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that polynomial.
+Products (`SymPoly.mul`, which multiplies monomials by inserting variables with
 `List.insertSorted`, the kernel-evaluable `List.orderedInsert`) and sums (`++`) are computed
-term by term; `SymPoly.normalize` sorts the terms, merges equal monomials and drops zero
-coefficients, so the kernel decides `P = 0` as `SymPoly.isZero P`: whether `normalize P` is
-empty. Only soundness is proved
-(`SymPoly.toMvPolynomial_eq_zero_of_isZero`): `isZero P` implies that `P` is the zero
-polynomial. A failed check proves nothing.
+term by term.
+
+By convention the variable list of a monomial is **sorted** (`[0, 2, 2]` for `x₀ x₂²`); `mul`
+keeps sorted lists sorted. `SymPoly.normalize` sorts the terms by core's lexicographic
+`List.lex` on their variable lists, merges terms whose variable lists are equal **as written**
+and drops zero coefficients. `SymPoly.isZero P`, whether `normalize P` is empty, is a **sound
+zero check**: `isZero P` implies that `P` is the zero polynomial
+(`SymPoly.toMvPolynomial_eq_zero_of_isZero`), and only that is proved. It may reject the zero
+polynomial: `[⟨[0, 1], 1⟩, ⟨[1, 0], -1⟩]` is zero but fails the check, because its two variable
+lists differ as written. A failed check proves nothing.
 
 ## The adjugate check
 
 `Cslib.LinearAlgebra.adjCheck N M Y D` checks, for `N × N` matrices `M` and `Y` of term lists
-given by their rows, that every entry of `M Y - D I` is the zero polynomial. Acceptance gives
+given by their rows, that every entry of `M Y - D I` passes the zero check. It reads `M` and `Y`
+at the given dimension `N`: a missing row or entry is the zero polynomial, and rows and entries
+beyond `N` are ignored (as in `Cslib.LinearAlgebra.SymPoly.evalRows`). Acceptance gives
 `M (v) Y (v) = D (v) I` at every point `v` of every commutative `ℚ`-algebra
 (`Cslib.LinearAlgebra.adjCheck_mul`), and, in a field, at every point with `D (v) ≠ 0`, that
 `M (v)` is invertible with inverse `Y (v) / D (v)` (`Cslib.LinearAlgebra.adjCheck_inv`).
@@ -69,8 +76,8 @@ namespace Cslib.LinearAlgebra
 
 /-- A term of a `SymPoly`: a monomial and its coefficient. -/
 structure SymPoly.Term where
-  /-- The monomial, as the sorted list of its variables with repetitions (`[0, 2, 2]` is
-  `x₀ x₂²`). -/
+  /-- The monomial, as the list of its variables with repetitions, sorted by convention
+  (`[0, 2, 2]` is `x₀ x₂²`). -/
   vars : List ℕ
   /-- The coefficient. -/
   coeff : ℚ
@@ -100,38 +107,33 @@ namespace SymPoly
 @[expose] def scale (c : ℚ) (P : SymPoly) : SymPoly :=
   P.map fun t => { t with coeff := c * t.coeff }
 
-/-- The product of two sorted monomials, sorted: the variables of `xs` inserted into `ys` by
-`List.insertSorted`, which is `List.orderedInsert (· ≤ ·)` with a body the kernel can evaluate in
-a module that imports this one. -/
-@[expose] def mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr List.insertSorted ys
-
 /-- The product, term by term. -/
 @[expose] def mul (P Q : SymPoly) : SymPoly :=
   P.flatMap fun t => Q.map fun u => ⟨mergeVars t.vars u.vars, t.coeff * u.coeff⟩
+where
+  /-- The product of two sorted monomials, sorted: the variables of `xs` inserted into `ys` by
+  `List.insertSorted`, which is `List.orderedInsert (· ≤ ·)` with a body the kernel can evaluate
+  in a module that imports this one. -/
+  mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr List.insertSorted ys
 
-/-- The lexicographic order of sorted monomials: core's lexicographic `<` on `List ℕ`, written
-out as a structurally recursive `Bool` function for `addTerm`. -/
-@[expose] def monoLt : List ℕ → List ℕ → Bool
-  | [], [] => false
-  | [], _ :: _ => true
-  | _ :: _, [] => false
-  | a :: l, b :: m => a < b || (a == b && monoLt l m)
-
-/-- Add a term to a term list, merging it with a term of the same monomial and dropping a zero
-coefficient. If the list is sorted by `monoLt` without repeated monomials, so is the result. -/
-@[expose] def addTerm (t : Term) : SymPoly → SymPoly
-  | [] => if t.coeff = 0 then [] else [t]
-  | u :: P =>
-    if t.vars = u.vars then
-      (if t.coeff + u.coeff = 0 then P else ⟨u.vars, t.coeff + u.coeff⟩ :: P)
-    else if monoLt t.vars u.vars then (if t.coeff = 0 then u :: P else t :: u :: P)
-    else u :: addTerm t P
-
-/-- The normal form: sorted terms, equal monomials merged, zero coefficients dropped. -/
+/-- The normal form: terms sorted by `List.lex` on their variable lists, terms with equal
+variable lists (as written) merged, zero coefficients dropped. -/
 @[expose] def normalize (P : SymPoly) : SymPoly := P.foldr addTerm []
+where
+  /-- Add a term to a term list, merging it with a term of the same variable list and dropping a
+  zero coefficient. If the list is sorted by `List.lex` without repeated variable lists, so is
+  the result. -/
+  addTerm (t : Term) : SymPoly → SymPoly
+    | [] => if t.coeff = 0 then [] else [t]
+    | u :: P =>
+      if t.vars = u.vars then
+        (if t.coeff + u.coeff = 0 then P else ⟨u.vars, t.coeff + u.coeff⟩ :: P)
+      else if t.vars.lex u.vars then (if t.coeff = 0 then u :: P else t :: u :: P)
+      else u :: addTerm t P
 
-/-- Whether the normal form is empty; then `P` is the zero polynomial
-(`toMvPolynomial_eq_zero_of_isZero`). -/
+/-- **The sound zero check**: whether the normal form is empty; then `P` is the zero polynomial
+(`toMvPolynomial_eq_zero_of_isZero`). Variable lists are compared as written, so the check can
+reject the zero polynomial when they are not sorted (`[⟨[0, 1], 1⟩, ⟨[1, 0], -1⟩]`). -/
 @[expose] def isZero (P : SymPoly) : Bool := (normalize P).isEmpty
 
 @[simp] theorem toMvPolynomial_nil : toMvPolynomial [] = 0 := rfl
@@ -160,16 +162,16 @@ theorem toMvPolynomial_cons (t : Term) (P : SymPoly) :
     rw [toMvPolynomial_cons, toMvPolynomial_cons, ih, map_mul]
     ring
 
-private theorem mergeVars_perm (xs ys : List ℕ) : (mergeVars xs ys).Perm (xs ++ ys) := by
+private theorem mergeVars_perm (xs ys : List ℕ) : (mul.mergeVars xs ys).Perm (xs ++ ys) := by
   induction xs with
-  | nil => simp [mergeVars]
+  | nil => simp [mul.mergeVars]
   | cons x xs ih =>
-    simp only [mergeVars, List.foldr_cons] at ih ⊢
+    simp only [mul.mergeVars, List.foldr_cons] at ih ⊢
     rw [List.insertSorted_eq_orderedInsert]
     exact (List.perm_orderedInsert _ x _).trans (ih.cons x)
 
 private theorem toMvPolynomial_map_mul (t : Term) (Q : SymPoly) :
-    toMvPolynomial (Q.map fun u => ⟨mergeVars t.vars u.vars, t.coeff * u.coeff⟩) =
+    toMvPolynomial (Q.map fun u => ⟨mul.mergeVars t.vars u.vars, t.coeff * u.coeff⟩) =
       C t.coeff * (t.vars.map X).prod * toMvPolynomial Q := by
   induction Q with
   | nil => simp
@@ -188,16 +190,17 @@ private theorem toMvPolynomial_map_mul (t : Term) (Q : SymPoly) :
     rw [ih, toMvPolynomial_cons, add_mul, toMvPolynomial_map_mul]
 
 /-- `addTerm` adds the term. -/
-theorem toMvPolynomial_addTerm (t : Term) (P : SymPoly) :
-    toMvPolynomial (addTerm t P) = C t.coeff * (t.vars.map X).prod + toMvPolynomial P := by
+private theorem toMvPolynomial_addTerm (t : Term) (P : SymPoly) :
+    toMvPolynomial (normalize.addTerm t P) =
+      C t.coeff * (t.vars.map X).prod + toMvPolynomial P := by
   induction P with
   | nil =>
-    unfold addTerm
+    unfold normalize.addTerm
     split_ifs with h
     · simp [h]
     · simp [toMvPolynomial_cons]
   | cons u P ih =>
-    unfold addTerm
+    unfold normalize.addTerm
     split_ifs with h₁ h₂ h₃ h₄
     · rw [toMvPolynomial_cons, h₁, ← add_assoc, ← add_mul, ← map_add, h₂]
       simp
@@ -257,7 +260,7 @@ theorem eval_eq_of_isZero_sub {P Q : SymPoly} (h : isZero (P ++ scale (-1) Q) = 
   rw [eval, eval, toMvPolynomial_eq_of_isZero_sub h]
 
 /-- The value of a sum of term lists. -/
-theorem eval_flatMap {α : Type*} (l : List α) (f : α → SymPoly) :
+private theorem eval_flatMap {α : Type*} (l : List α) (f : α → SymPoly) :
     eval v (l.flatMap f) = (l.map fun a => eval v (f a)).sum := by
   induction l with
   | nil => simp
@@ -278,16 +281,16 @@ end SymPoly
 
 open SymPoly
 
-/-- Entry `(r, j)` of `M Y - D I`, as a term list. -/
-@[expose] def adjResidual (N : ℕ) (M Y : List (List SymPoly)) (D : SymPoly) (r j : ℕ) :
-    SymPoly :=
-  ((List.range N).flatMap fun c => mul (entry M r c) (entry Y c j)) ++
-    (if r = j then scale (-1) D else [])
-
-/-- **The adjugate check**: every entry of `M Y - D I` is the zero polynomial, for `N × N`
-matrices `M` and `Y` of term lists. -/
+/-- **The adjugate check**: every entry of `M Y - D I` passes the zero check, for `N × N`
+matrices `M` and `Y` of term lists, read at the dimension `N` (`SymPoly.entry`: missing rows and
+entries are zero, rows and entries beyond `N` are ignored). -/
 @[expose] def adjCheck (N : ℕ) (M Y : List (List SymPoly)) (D : SymPoly) : Bool :=
-  (List.range N).all fun r => (List.range N).all fun j => isZero (adjResidual N M Y D r j)
+  (List.range N).all fun r => (List.range N).all fun j => isZero (residual r j)
+where
+  /-- Entry `(r, j)` of `M Y - D I`, as a term list. -/
+  residual (r j : ℕ) : SymPoly :=
+    ((List.range N).flatMap fun c => mul (entry M r c) (entry Y c j)) ++
+      (if r = j then scale (-1) D else [])
 
 variable {K : Type*} [CommRing K] [Algebra ℚ K]
 
@@ -300,7 +303,7 @@ theorem adjCheck_mul {N : ℕ} {M Y : List (List SymPoly)} {D : SymPoly}
   have hz := eval_eq_zero_of_isZero v (by
     simp only [adjCheck, List.all_eq_true, List.mem_range] at h
     exact h r r.is_lt j j.is_lt)
-  rw [adjResidual, eval_append, eval_flatMap] at hz
+  rw [adjCheck.residual, eval_append, eval_flatMap] at hz
   have hs : ((List.range N).map fun c => eval v (mul (entry M r c) (entry Y c j))).sum =
       (evalRows v N N M * evalRows v N N Y) r j := by
     rw [Matrix.mul_apply, List.sum_map_range]

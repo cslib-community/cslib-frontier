@@ -72,6 +72,21 @@ abbrev rcParsed : ParsedParamNetlist where
 theorem rcText_parse : parseParam rcText = .ok rcParsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
+/-- Two branches spelling one parameter in different case (`{R}`, `{r}`). -/
+def sharedText : String := "Shared parameter, two spellings
+V1 in 0 ac 1
+R1 in out {R}
+R2 out 0 {r}
+.end
+"
+
+/-- **Parameter names are compared in lower case**: both resistors of `sharedText` receive the
+one parameter `0`, named `r`. -/
+theorem sharedText_params :
+    (parseParam sharedText).toOption.map (fun P => (P.paramNames, P.params)) =
+      some (["r".toList], [none, some 0, some 0]) := by
+  decide +kernel
+
 /-- The parametric netlist of `rcText`. -/
 abbrev rc : ParamNetlist := rcParsed.toParamNetlist
 
