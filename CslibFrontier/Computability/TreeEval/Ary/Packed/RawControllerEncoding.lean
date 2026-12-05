@@ -38,7 +38,7 @@ abbrev encFrame : Frame ↪ List Bool :=
 
 /-- One framed bank, one framed continuation stack and the optional call mode. -/
 abbrev encState : State ↪ List Bool :=
-  encProd (encList encNat) (encProd (encList encFrame) (encOption (encProd encNat encNat)))
+  encProd (encList encNat) (encProd (encList encFrame) (encSilentOption (encProd encNat encNat)))
 
 /-- Runtime parameters stored beside their state, with all framing charged. -/
 abbrev encFullState : Params × State ↪ List Bool := encProd encParams encState
@@ -81,7 +81,7 @@ theorem length_encFrame_ofFrame_le [NeZero p] (fr : Ary.Iter.Frame (ZMod p) d)
   omega
 
 private theorem encMode_ofMode [NeZero p] (mode : Ary.Iter.Mode (ZMod p) d) :
-    encOption (encProd encNat encNat) (ofMode mode) =
+    encSilentOption (encProd encNat encNat) (ofMode mode) =
       Ary.Iter.encMode (Ary.Iter.encField p) mode := by
   cases mode <;> rfl
 
