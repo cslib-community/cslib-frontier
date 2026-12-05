@@ -56,9 +56,9 @@ not used by any proof. Since `N < 3` in every reading, an order-3 elliptic filte
 specification: one is certified in #11064 (`CslibFrontierTests/TIDA060021Order3.lean`). So the
 minimum order for the normalized magnitude bands is exactly `3`, and the order `4` of TI's board
 (two MFB stages; ten states with the op-amp macromodel of `CslibFrontierTests.TIDA060021Board`) is
-not forced by those bands. TI gives its own reasons: two cascaded MFB stages for `40 dB` of gain without
-inverting the input (TIDUEH7B §1, p. 2) and a `0.05°` equiripple linear-phase response, between
-Bessel and Butterworth (§2.2.2, p. 4).
+not forced by those bands. TI gives its own reasons: two cascaded MFB stages for `40 dB` of gain
+without inverting the input (TIDUEH7B §1, p. 2) and a `0.05°` equiripple linear-phase response,
+between Bessel and Butterworth (§2.2.2, p. 4).
 
 ## The certificates
 
