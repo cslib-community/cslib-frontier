@@ -84,19 +84,15 @@ rule 4).
 
 ## Hypotheses are checked one at a time
 
-- Decide whether each hypothesis is necessary from the *statement*, not only from Lean's
-  `unusedArguments` linter: classify each as **dropped** (unnecessary for the statement),
-  **derived** (implied by the remaining hypotheses), **needed to state** (required to type the
-  statement), or **kept** (essential, backed by a concrete counterexample when dropped; #9654,
-  #9889, #10316).
+- Classify each hypothesis from the *statement*, not only from the `unusedArguments` linter:
+  **dropped** (unnecessary), **derived** (implied by the others), **needed to state** (required to
+  type the statement) or **kept** (essential, with a counterexample when dropped; #9654, #9889).
 - Every hypothesis of a corollary is needed by that corollary, not inherited from the headline it
   follows. Ask whether a stronger lemma already on `main` removes it.
-- Check natural generality before fixing a concrete domain (`Type*` instead of a fixed universe,
-  `[RCLike K]` instead of `ℝ` or `ℂ` when the proof is uniform, `[CharP F 2]` instead of `ZMod 2`
-  when only characteristic 2 is used; #10317, #10318, #10319). Avoid dropping a generality the
-  proof already establishes—such as an order predicate (`AntitoneOn`, `StrictAntiOn`) or an
-  `ε`-bound—when callers want the general statement and the specialized corollary follows
-  immediately (#9654).
+- Check natural generality before fixing a concrete domain (`Type*` rather than a fixed universe,
+  `[RCLike K]` rather than `ℝ` when the proof is uniform, `[CharP F 2]` rather than `ZMod 2`;
+  #10317), and do not drop a generality the proof already establishes (an order predicate, an
+  `ε`-bound) when callers want it and the special case follows at once (#9654).
 - No proof arguments the definition ignores (`sha256 input (_h : Valid input)`).
 - No hypothesis whose variables do not appear in the conclusion or in another hypothesis that
   does.
@@ -111,9 +107,8 @@ parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or `k < 2`. Check ever
 statement at these boundaries: a theorem that compiles only because a junk value makes an
 inequality or equality hold trivially (or masks a missing positivity or nonemptiness hypothesis)
 misstates the mathematics. Prefer a stronger codomain (`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free
-predicate or an explicit domain hypothesis over arbitrary default outputs, or verify that the
-boundary case matches the intended mathematical meaning (#7841, #9816, #9826, #9829, #9882, #9883,
-#9884, #10328).
+predicate or an explicit domain hypothesis, or check that the boundary case means what is intended
+(#7841, #9816, #10328).
 
 ## Words match what is proved
 
@@ -161,8 +156,7 @@ makes no claim about running time. Those are documented and need no issue.
 An arithmetic identity needed in a second file is a lemma in a shared module, not a second inline
 `have` (`((q - a % q : ℕ) : ZMod q) = -a` appeared in five files). A migration that makes helper
 lemmas into pass-throughs deletes them and tidies their call sites in the same change.
-The same rule applies to proof structure and construction families: when mirrored branches make
-the same argument and factoring makes the proof clearer, parameterize once over `Bool` or a
-direction (or use `wlog`) instead of copying them (leave branches that only look alike alone),
-and factor repeated wiring, induction or builder machinery into a shared module when a second
-module needs it.
+The same holds for proof structure: mirrored branches that make the same argument are proved once
+over `Bool`, a direction or `wlog` when that is clearer, and wiring, induction or builder machinery
+a second module needs moves to a shared module
+([causes of long proofs](workflow.md#targeting-long-proofs)).

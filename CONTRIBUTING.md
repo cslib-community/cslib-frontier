@@ -491,7 +491,7 @@ so `main` can drift above the baseline; the next change to a drifted module name
 or records it with `--update-baseline --allow-increase`. Its docstring gives the rule and the
 options. CI's source checks also run `python3 scripts/check_timem.py`, which unconditionally
 forbids all uses of the removed `TimeM` cost monad
-([policy/statements.md](policy/statements.md#running-time-claims),
+([policy/statements.md](policy/statements.md#complexity-claims),
 [#7636](https://github.com/cslib-community/cslib-frontier/issues/7636),
 [#6301](https://github.com/cslib-community/cslib-frontier/issues/6301)): any occurrence in
 masked Lean syntax of `TimeM`, tick notation `✓`, `time_simps`, `time_spec`, or

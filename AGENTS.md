@@ -381,12 +381,8 @@ cleanup only for a specific technical dependency or an independently substantial
 accepted by the reviewing coordinator and recorded in an issue naming the declarations, clients,
 approach and owner. A follow-up issue does not discharge cleanup that fits in the change.
 
-For proactive refactoring, run read-only triage over large proofs
-(`scripts/proof_lengths.py --path <dir> --top N`; check open PRs with `--limit 300`), classify
-substantial incidental length (wrong route/representation, bypassed machinery/automation,
-unfactored symmetry/duplication, tactic verbosity) vs. essential or API-blocked length, and fix
-only bad reasons—never split into single-use helpers or `def` bodies
-([targeting long proofs](policy/workflow.md#targeting-long-proofs)).
+For proactive refactoring, triage long proofs read-only and fix only incidental length, never by
+splitting into single-use helpers ([targeting long proofs](policy/workflow.md#targeting-long-proofs)).
 
 ### Check the API through its callers
 
@@ -427,13 +423,11 @@ lake exe checkInitImports
 ```
 
 For Lean, dependency or build changes, all of these and the other CI checks must pass on the
-final revision before integration; a successful hosted run for that revision supplies this, so
-run `scripts/check.sh` locally only when asked or when hosted coverage is unavailable. During
-development, check affected modules and representative clients with `scripts/check.sh --focused`
-or `scripts/check.sh --quick --no-full-fallback`; exit status 3 means "run focused checks and
-leave the full run to CI". Documentation-only changes need consistency and link checks, not a
-rebuild. Run `lake exe mk_all` after adding a file; new tests go in `CslibFrontierTests/`
-([details](policy/build-and-files.md#validation-sequence)).
+final revision; a successful hosted run supplies this, so run `scripts/check.sh` locally only when
+asked or when CI is unavailable. During development use `scripts/check.sh --focused` or
+`--quick --no-full-fallback` (exit 3: run focused checks, leave the rest to CI). Documentation-only
+changes need consistency and link checks, not a rebuild. Run `lake exe mk_all` after adding a
+file; new tests go in `CslibFrontierTests/` ([details](policy/build-and-files.md#validation-sequence)).
 
 ## File rules
 
@@ -475,9 +469,11 @@ allows ([query and procedure](policy/build-and-files.md#upstream-changes-labelle
   The tidy computability calculus is being deleted (#862); tidiness survives only as a machine-level
   kernel inside the Machines layer, used inside proofs of plain rules.
 - Programs are `PFunctor.FreeM` values; a machine's clocked run is itself a program.
-- Running times are Word-RAM or multi-tape Turing-machine theorems. `TimeM` is permanently
-  removed and forbidden (#7636, #6301; enforced by `scripts/check_timem.py`): its ticks are
-  unchecked annotations ([Running-time claims](policy/statements.md#running-time-claims)).
+- Every complexity claim (time, space, queries, rounds, circuit size, class membership), in a
+  theorem, name, docstring, title or inventory, is a checked theorem in a model whose costs come
+  from its semantics: Word-RAM, multi-tape Turing machines, or the model's own cost measure.
+  `TimeM` is forbidden (#7636; `scripts/check_timem.py`): its ticks are unchecked annotations
+  ([Complexity claims](policy/statements.md#complexity-claims)).
 - The universal machine is an interpreter program certified by the calculus, not a hand-built
   machine.
 - Do not cite the unpublished draft "A Small Calculus of Finite Computation" in source or PR text.

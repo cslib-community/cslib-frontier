@@ -35,72 +35,27 @@ lake exe lint-style
 lake exe checkInitImports
 ```
 
-`scripts/check.sh` runs every locally reproducible step of CI's `source-checks` and `lean-checks`
-jobs, whose results feed the required `ci-checks` aggregator (`lean-checks` and `full_check.py`
-pass `CslibFrontierTests`, `lake test`'s library driver, directly to `lake build --wfail --iofail`
-so ready test modules overlap with library compilation). `scripts/full_check.py` lists the
-steps and records why the remaining ones stay CI-only. The manual checks catch source and link
-drift in the maintained manual pages.
-For Lean, dependency or build changes, all of these must pass on the final source revision before
-integration. A successful hosted run covering that revision supplies full validation; do not
-repeat it locally merely to satisfy a second reporting requirement. Run local full validation
-(`scripts/check.sh`) only when explicitly requested or hosted coverage is unavailable; changes
-to validation machinery also need direct checks of the changed behavior. The required `ci-checks` always
-checks source validation. A PR confined to allowlisted prose
-can skip the Lean job. Merge groups still run it. The HTTP origin suite runs on main and on
-PR or queue changes outside the known Lean, bibliography and prose paths, and `lean-checks` skips
-its Lean-fixture Python tooling unit tests on PR and merge-group diffs confined to library, test and
-result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `references.bib`,
-`prose_path` and `manual/` Markdown (`main` pushes and manual runs always run them, and
-`source-checks` always runs the non-Lean Python unit tests). Set the repository
-variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
-`source-checks` (and local `scripts/check.sh` / `--quick`) runs
-`scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
-`private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
-module-docstring entries) and unused private single-tactic `import Mathlib.Tactic.*` lines
-(honoring `-- shake: keep` and `-- shake: keep-all`; pre-existing findings in modified files are
-noted without blocking; `--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
-`lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
---lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
-thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
-early source and PR-description advisory notices (`scripts/proof_copies.py`,
-`scripts/proof_lengths.py`, `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py`,
-`scripts/check_pr_names.py`), including
-when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
-(`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
-in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
-declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
-whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
-environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. The whole-library advisory security-premise, reduction-witness and
-named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
-result (PRs check changed modules). Merge groups build the same targets with Lake's
-`--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
-pull requests, pushes and manual runs build every target and report every error.
+For Lean, dependency or build changes, all of these and the other required CI checks must pass on
+the final revision before integration. A successful hosted run covering that revision supplies this;
+run `scripts/check.sh` (every locally reproducible CI step; `scripts/full_check.py` lists them) only
+when asked or when hosted coverage is unavailable. Changes to validation machinery also need direct
+checks of the changed behavior. What CI runs on each event is described in
+[the validation guide](../manual/workflows/contributing.md#validate-the-client-then-the-change).
 
 During development, check affected modules and representative clients before requesting review;
-a PR may use CI for the full run. For documentation-only changes, check consistency, links and
-any Lean examples introduced; a local whole-library rebuild is unnecessary.
+a PR may use CI for the full run. Documentation-only changes need consistency, link and
+introduced-Lean-example checks, not a rebuild or quick mode. At local checkpoints,
+`scripts/check.sh --quick --no-full-fallback [--base REF]` builds changed modules and their
+importing clients, checks the aggregates and runs the source-only lints against the merge base
+with local `origin/main`; `--focused` also defers the unchanged smoke and axiom test leaves. Neither
+is full validation. Exit status 3 means quick mode cannot plan the change: run focused checks and
+leave the full run to CI.
 
-At local validation checkpoints, `scripts/check.sh --quick --no-full-fallback [--base REF]`
-builds changed Lean modules and their transitive importing clients, checks import aggregates and
-runs the source-only lints. It compares with the merge base of local `origin/main` and does not
-fetch. It is not full validation. Exit status 3 means the change is outside what quick mode
-supports: run focused checks for the changed files and representative clients, and leave the full
-run to hosted CI. `scripts/check.sh --focused` applies the same guard and can defer the unchanged
-global smoke and axiom test leaves to full CI. It lists the deferred tests. Both modes can plan
-a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
-checks need not invoke quick mode.
-
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
-`CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
-A test that reads a committed file with `include_str` goes in a dedicated small test library
-instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
-`[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
-does not track `include_str` itself. Editing such a file then rebuilds only that library. A
-module of `CslibFrontierTests` (for KiCad, `CslibFrontierTests/KiCad.lean`) imports each of its
-modules so that `lake test` checks them, and the dedicated library does not import
-`CslibFrontierTests`.
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New tests go in
+`CslibFrontierTests/` (a Lake glob; no aggregator). A test that reads a committed file with
+`include_str` goes in a dedicated small test library that lists the file as an `[[input_file]]` in
+its `needs` (as `CslibFrontierKiCadTests/` does), imported from a `CslibFrontierTests` module so
+that `lake test` checks it ([details](../manual/workflows/contributing.md#validate-the-client-then-the-change)).
 
 ## File rules
 
@@ -113,14 +68,9 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    `## Main results` and `## References` sections; omit empty sections. Use `public section`
    with `private` helpers, or per-declaration `public`. Add `@[expose]` only to definitions
    whose bodies downstream clients need to unfold; do not default to blanket exposure.
-   Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
-   linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
-   (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered
-   instances and their auxiliaries, auto-generated declarations and proof-valued projections,
-   among others) and run lint via `scripts/check.sh --quick --no-full-fallback` or
-   `python3 -B scripts/quick_check.py --lint-only --no-full-fallback`. If `--no-full-fallback`
-   exits `3` without running lint because quick mode cannot plan the change, run `lake lint` or
-   rely on hosted Lean CI.
+   Promoting a declaration from `private` needs a `/-- ... -/` docstring (Batteries' `docBlame`),
+   which `scripts/build.sh` does not check: run `scripts/check.sh --quick --no-full-fallback` or
+   `python3 -B scripts/quick_check.py --lint-only --no-full-fallback` (exit `3`: rely on CI).
    ```lean
    /-
    Copyright (c) <year> <authors>. All rights reserved.
@@ -166,14 +116,12 @@ modules so that `lake test` checks them, and the dedicated library does not impo
 
    deprecated_module "upstreamed to cslib" (since := "YYYY-MM-DD")
    ```
-   `deprecated_module` is Lean's core command, and Mathlib writes its stubs the same way:
-   importing the shim warns and names `Cslib.X` as the replacement. Because `--wfail` builds fail
-   on that warning, the same commit points every in-repository import at `Cslib.X`; only the
-   generated `CslibFrontier.lean` imports the shim, under its `-- deprecated_module: ignore`
-   pragma. Shims are the one exception to the rule against compatibility wrappers under
-   [Proof hygiene](../AGENTS.md#proof-hygiene). Delete a shim once its `since` date is six months old,
-   Mathlib's window for removing deprecations; a pin bump that moves or removes `Cslib.X`
-   repoints or deletes the shim itself.
+   Importing the shim warns and names `Cslib.X`; since `--wfail` builds fail on that warning, the
+   same commit points every in-repository import at `Cslib.X`, and only the generated
+   `CslibFrontier.lean` imports the shim, under its `-- deprecated_module: ignore` pragma. Shims
+   are the one exception to the rule against compatibility wrappers
+   ([Proof hygiene](../AGENTS.md#proof-hygiene)). Delete a shim six months after its `since` date;
+   a pin bump that moves or removes `Cslib.X` repoints or deletes it.
    A port keeps the authors of the files it is ported from: v1's PCP internals, Sipser–Lautemann
    and containment internals are by Bolton Bailey, so their ports carry
    `Copyright (c) 2026 Bolton Bailey, Samuel Schlesinger` and `Authors: Bolton Bailey, Samuel

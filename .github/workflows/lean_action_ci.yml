@@ -106,7 +106,7 @@ jobs:
       - name: "Bibliography cross-index"
         run: python3 -B scripts/check_bib_sources.py --check
       # `TimeM` annotations are unchecked, so all running-time bounds must use checked machine
-      # models and `TimeM` is permanently forbidden (policy/statements.md#running-time-claims;
+      # models and `TimeM` is permanently forbidden (policy/statements.md#complexity-claims;
       # #7636, #6301). Sources only: no Lean.
       - name: "Forbid TimeM"
         run: python3 -B scripts/check_timem.py --report

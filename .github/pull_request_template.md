@@ -14,8 +14,8 @@ For long-proof refactors, state why the proof was long, before/after proof-body 
 target and every touched or added file (`python3 scripts/proof_lengths.py --file-totals origin/main`),
 elaboration cost and what remains long (policy/workflow.md#targeting-long-proofs).
 New or changed statements follow AGENTS.md#encodings-in-statements; explain any exception.
-Running-time claims are Word-RAM or Turing-machine theorems, never `TimeM`
-(policy/statements.md#running-time-claims, #7636).
+Every complexity claim is a checked Word-RAM, Turing-machine or model-cost theorem, never `TimeM`
+(policy/statements.md#complexity-claims, #7636).
 For each headline (AGENTS.md#faithful-headlines), say whether it states the cited result or is
 original; a conditional or restricted stand-in is named and documented as a step or helper, leaves
 the cited objective open, and is never presented as the cited result in the title, description or

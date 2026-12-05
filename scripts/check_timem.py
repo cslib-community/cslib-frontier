@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Forbid all uses of the removed `TimeM` cost monad (policy/statements.md#running-time-claims; #7636, #6301).
+"""Forbid all uses of the removed `TimeM` cost monad (policy/statements.md#complexity-claims; #7636, #6301).
 
 `TimeM` annotations are trusted: nothing ties a tick to the work a program does, so a `TimeM` bound
 puts the algorithm's own source in the trusted base. All frontier bounds have moved to checked
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     if current:
         print(
             "check_timem: forbidden TimeM usage found. Running times must be stated in a "
-            "checked machine model (policy/statements.md#running-time-claims; #7636, #6301).",
+            "checked machine model (policy/statements.md#complexity-claims; #7636, #6301).",
             file=sys.stderr,
         )
         for path, n in sorted(current.items()):
