@@ -289,7 +289,8 @@ theorem simHandleRO_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits : �
         | some w => pure (.groupElem w, c)
         | none => do
           let (_, w) ← ProbOracleComp.sample (sampleUnitElem F d)
-          return (.groupElem w, { c with h1Other := (key, w) :: c.h1Other }) := rfl
+          return (.groupElem w, { c with h1Other := (key, w) :: c.h1Other }) := by
+  simp only [simHandleRO]; rfl
 
 /-- `simHandleRO` returns a cached `H₂` digest without touching `foprf`. -/
 theorem simHandleRO_hashOut_of_some (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -313,10 +314,8 @@ theorem simHandleRO_hashOut_corruptServer (F : DecodablePrimeOrderGroupFamily)
       | _ => do
         let y ← ProbOracleComp.sample (dyadicSample outBits κ)
         return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache }) := by
-  simp only [simHandleRO, hlk, hC, ↓reduceIte, hu, simSampleH2]
-  congr 1; funext ⟨sc, c₁⟩
-  congr 1; funext r
-  rcases r with _ | (_ | (_ | _)) <;> rfl
+  simp only [simHandleRO, hlk, hC.1, hC.2, not_false_eq_true, and_self, ↓reduceIte, hu,
+    simSampleH2]; rfl
 
 /-- `simHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) forwards an `eval` query
 for `x` when `u` matches `c.key • H₁(c.desc, x)` and lazily samples a fallback digest otherwise. -/
@@ -337,13 +336,8 @@ theorem simHandleRO_hashOut_corruptClient (F : DecodablePrimeOrderGroupFamily)
       else do
         let y ← ProbOracleComp.sample (dyadicSample outBits κ)
         return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache }) := by
-  have hnot : ¬ ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) := fun h => hC.1 h.1
-  simp only [simHandleRO, hlk, hnot, ↓reduceIte, hC, simSampleH2]
-  congr 1; funext ⟨sc, c₁⟩
-  dsimp only; split_ifs
-  · congr 1; funext r
-    rcases r with (_ | (_ | _)) | _ <;> rfl
-  · rfl
+  simp only [simHandleRO, hlk, hC.1, hC.2, not_true_eq_false, not_false_eq_true, and_self,
+    ↓reduceIte, simSampleH2]; rfl
 
 /-- `simHandleRO` on an uncached `H₂(x, u)` when server and client share corruption status
 (`C = ∅` or `C = {0, 1}`) lazily samples a fresh `outBits κ`-bit digest. -/
@@ -381,19 +375,25 @@ theorem simWithCore_of_not_mem_client {α : Type} (F : DecodablePrimeOrderGroupF
     simWithCore F C fallback k s = do
       let some st ← simQueryStatus F | return (fallback, s)
       let c₀ ← simInitCore F st s
-      let c₁ ←
+      let c₁ : OPRFSimCore F ←
         if st.pending then
           match c₀.simBlinded with
           | some _ => pure c₀
-          | none => do
+          | none => (do
             let (r, w) ← ProbOracleComp.sample (sampleUnitElem F c₀.desc)
-            return { c₀ with simBlinded := some (UnitScalar.ofUnit r, w) }
+            return { c₀ with simBlinded := some (UnitScalar.ofUnit r, w) } :
+              SimProg F (OPRFSimCore F))
         else pure { c₀ with simBlinded := none }
       let (r, c₂) ← k st c₁
       return (r, { s with core := some c₂ }) := by
   unfold simWithCore; congr 1; funext opt; cases opt with
   | none => rfl
-  | some st => simp only [simSyncBlinded, hC, ↓reduceIte]
+  | some st =>
+    simp only [simSyncBlinded, hC, ↓reduceIte]
+    congr 1; funext c₀
+    by_cases hp : st.pending
+    · simp only [hp, ↓reduceIte]; cases c₀.simBlinded <;> rfl
+    · simp only [hp, ↓reduceIte, Bool.false_eq_true]
 
 /-! ### Simulator call budget -/
 

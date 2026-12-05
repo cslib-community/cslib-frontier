@@ -193,7 +193,7 @@ private theorem runRO_eq_runWith {α : Type} (F : DecodablePrimeOrderGroupFamily
       · unfold runRO; rw [liftParty_query]; erw [Machine.runFrom_query]
         rw [corruptRouter_handle_inl_of_mem C _ hi]
         erw [StateT.run_pure, Machine.closeEval_pure]
-        simp only [partyROHandler, hi, ↓reduceIte]
+        simp only [partyROHandler, hi, ↓reduceIte]; rfl
       · change runRO F outBits κ C (callRO i roQ) ro = _
         rw [runRO_callRO F outBits κ C hi]
         simp only [partyROHandler, hi, ↓reduceIte]
@@ -381,7 +381,7 @@ private theorem real_handle_secParam (F : DecodablePrimeOrderGroupFamily)
   · rw [real_handle_inl] at hy
     by_cases hi : i ∈ C
     · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-      rw [hy.2]; exact hsec
+      rw [hy.2.2]; exact hsec
     · simp only [hi, ↓reduceIte, PMF.mem_support_map_iff] at hy
       rcases hy with ⟨r, hr, hEq⟩
       rw [← congrArg (fun x => x.2.2) hEq]
@@ -399,7 +399,7 @@ private theorem real_handle_secParam (F : DecodablePrimeOrderGroupFamily)
       rw [← congrArg (fun x => x.2.2) hEq]
       exact (evalRandomOracle_secParam_eq _ _ _ hr).trans hsec
     · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
-      rw [hy.2]; exact hsec
+      rw [hy.2.2]; exact hsec
   · rw [real_handle_ro_backdoor, PMF.mem_support_map_iff] at hy
     rcases hy with ⟨r, hr, hEq⟩
     rw [← congrArg (fun x => x.2.2) hEq]

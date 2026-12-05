@@ -310,7 +310,13 @@ example :
   rw [simHandleRO_hashOut_corruptServer schnorrDecodableGroups out8 0 hcond hlkCache h2]
   simp only [c0, simEnsureH1, List.lookup, beq_self_eq_true, pure_bind]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hback, PMF.pure_bind]
-  simp [ProbOracleComp.runWith_pure, c0]
+  simp [ProbOracleComp.runWith_pure]
+
+private noncomputable def testFoprfBack (C : Finset (Fin 2)) :
+    (q : OPRFIdealNetQ) → StateT (OPRFState schnorrDecodableGroups.Desc) PMF
+      (OPRFIdealNetR schnorrDecodableGroups) := fun q f =>
+  Machine.closeEval
+    (((corruptRouter C ((foprf (fun _ => pure d23) out8).toProtocol 0 C)).handle (.inr q)).run f)
 
 -- Through `oprfSimHandle ... (.inr (.inl .readBlinded))`, `oprfSim` skips blinded sync when
 -- `1 ∈ C` (`C = {0, 1}`), and under `C = ∅` clears `simBlinded` when `pending = none`, preserves
@@ -326,27 +332,21 @@ example :
     let fCB : OPRFState schnorrDecodableGroups.Desc :=
       { secParam := 0, param := d23, serverCorrupt := true, clientCorrupt := true,
         allowed := 1, pending := some [true] }
-    let hBack : (C : Finset (Fin 2)) → (q : OPRFIdealNetQ) →
-        StateT (OPRFState schnorrDecodableGroups.Desc) PMF (OPRFIdealNetR schnorrDecodableGroups) :=
-      fun C q f =>
-        Machine.closeEval
-          (((corruptRouter C ((foprf (fun _ => pure d23) out8).toProtocol 0 C)).handle
-            (.inr q)).run f)
-    ProbOracleComp.runWith (hBack {0, 1})
+    ProbOracleComp.runWith (testFoprfBack {0, 1})
         (oprfSimHandle schnorrDecodableGroups out8 {0, 1} (.inr (.inl .readBlinded))
           { secParam := 0, core := some c0 }) fCB =
       PMF.pure ((.inr (.inl (.msg none)), { secParam := 0, core := some c0 }), fCB) ∧
-    ProbOracleComp.runWith (hBack ∅)
+    ProbOracleComp.runWith (testFoprfBack ∅)
         (oprfSimHandle schnorrDecodableGroups out8 ∅ (.inr (.inl .readBlinded))
           { secParam := 0, core := some cAuth }) fIdle =
       PMF.pure ((.inr (.inl (.msg none)),
         { secParam := 0, core := some { cAuth with simBlinded := none } }), fIdle) ∧
-    ProbOracleComp.runWith (hBack ∅)
+    ProbOracleComp.runWith (testFoprfBack ∅)
         (oprfSimHandle schnorrDecodableGroups out8 ∅ (.inr (.inl .readBlinded))
           { secParam := 0, core := some cAuth }) fPend =
       PMF.pure ((.inr (.inl (.msg (some (2 : ℕ).bits))),
         { secParam := 0, core := some cAuth }), fPend) ∧
-    ProbOracleComp.runWith (hBack ∅)
+    ProbOracleComp.runWith (testFoprfBack ∅)
         (oprfSimHandle schnorrDecodableGroups out8 ∅ (.inr (.inl .readBlinded))
           { secParam := 0, core := some c0 }) fPend =
       (ProbComp.eval (sampleUnitElem schnorrDecodableGroups d23)).map fun (r, w) =>
@@ -362,43 +362,42 @@ example :
   let fCB : OPRFState schnorrDecodableGroups.Desc :=
     { secParam := 0, param := d23, serverCorrupt := true, clientCorrupt := true,
       allowed := 1, pending := some [true] }
-  let hBack : (C : Finset (Fin 2)) → (q : OPRFIdealNetQ) →
-      StateT (OPRFState schnorrDecodableGroups.Desc) PMF (OPRFIdealNetR schnorrDecodableGroups) :=
-    fun C q f =>
-      Machine.closeEval
-        (((corruptRouter C ((foprf (fun _ => pure d23) out8).toProtocol 0 C)).handle
-          (.inr q)).run f)
   have h1cb : (1 : Fin 2) ∈ ({0, 1} : Finset (Fin 2)) := by decide
   have h1not : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by decide
-  have hq : ∀ C f, ProbOracleComp.runWith (hBack C) (simQueryStatus schnorrDecodableGroups) f =
-      PMF.pure (some f.toStatus, f) := fun C f => by
+  have hq : ∀ (C : Finset (Fin 2)) (f : OPRFState schnorrDecodableGroups.Desc),
+      ProbOracleComp.runWith (testFoprfBack C) (simQueryStatus schnorrDecodableGroups) f =
+        PMF.pure (some f.toStatus, f) := fun C f => by
     unfold simQueryStatus
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    have hstat : hBack C (.inr .status) f = PMF.pure (.inr (.status f.toStatus), f) := by
-      dsimp only [hBack]
+    have hstat : testFoprfBack C (.inr .status) f = PMF.pure (.inr (.status f.toStatus), f) := by
+      dsimp only [testFoprfBack]
       erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
         Machine.closeEval_sample]
-      simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map]; rfl
+      change PMF.map (fun p => (Sum.inr p.1, p.2))
+        ((foprfOnBackdoor out8 .status f).eval) = _
+      simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map]
     rw [hstat, PMF.pure_bind, ProbOracleComp.runWith_pure]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [oprfSimHandle, simWithCore_of_mem_client _ h1cb]
-    simp only [ProbOracleComp.runWith_bind, hq {0, 1} fCB, PMF.pure_bind, simInitCore,
-      simHandleNet, ProbOracleComp.runWith_pure, c0, Option.map_none]
-  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not]
-    simp only [ProbOracleComp.runWith_bind, hq ∅ fIdle, PMF.pure_bind, simInitCore, fIdle,
-      OPRFState.toStatus, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.runWith_pure, simHandleNet, cAuth, Option.map_none]
-  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not]
-    simp only [ProbOracleComp.runWith_bind, hq ∅ fPend, PMF.pure_bind, simInitCore, fPend,
-      OPRFState.toStatus, Option.isSome_some, ↓reduceIte, cAuth, ProbOracleComp.runWith_pure,
-      simHandleNet, Option.map_some, Prod.snd]
-  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not]
-    simp only [ProbOracleComp.runWith_bind, hq ∅ fPend, PMF.pure_bind, simInitCore, fPend,
-      OPRFState.toStatus, Option.isSome_some, ↓reduceIte, c0, bind_assoc, pure_bind]
+  · rw [oprfSimHandle, simWithCore_of_mem_client _ h1cb, ProbOracleComp.runWith_bind, hq,
+      PMF.pure_bind]
+    simp only [simInitCore, simHandleNet, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+      PMF.pure_bind, Option.map_none]
+  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not, ProbOracleComp.runWith_bind, hq,
+      PMF.pure_bind]
+    simp only [simInitCore, OPRFState.toStatus, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind, simHandleNet,
+      Option.map_none]
+  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not, ProbOracleComp.runWith_bind, hq,
+      PMF.pure_bind]
+    simp only [simInitCore, OPRFState.toStatus, Option.isSome_some, ↓reduceIte,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind, simHandleNet,
+      Option.map_some]
+  · rw [oprfSimHandle, simWithCore_of_not_mem_client _ h1not, ProbOracleComp.runWith_bind, hq,
+      PMF.pure_bind]
+    simp only [simInitCore, OPRFState.toStatus, Option.isSome_some, ↓reduceIte, bind_assoc,
+      pure_bind]
     rw [ProbOracleComp.runWith_sample_bind, ← PMF.bind_pure_comp]
-    congr 1; funext ⟨r, w⟩
-    simp only [simHandleNet, Option.map_some, Prod.snd, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_pure, PMF.pure_bind]
+    congr 1
 
 -- `simHandleNet` on `deliverToClient`: under `C = {0}`, delivers `some tag` and keeps `simResp`;
 -- under `C = ∅`, delivers `none` and clears `simResp`, rejecting mismatched `b`.
@@ -500,7 +499,7 @@ example :
     simp only [c0, simEnsureH1, List.lookup, beq_self_eq_true, ProbOracleComp.runWith_pure,
       PMF.pure_bind, u, h1, ↓reduceIte]
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hbackOk, PMF.pure_bind]
-    simp [ProbOracleComp.runWith_pure, c0, u, h1, fOk]
+    simp [ProbOracleComp.runWith_pure, fOk]
   · change ProbOracleComp.runWith hBack
         (simHandleRO schnorrDecodableGroups out8 0 {1} (.hashOut [true] u) c0) fEx = _
     rw [hsim, ProbOracleComp.runWith_bind]
