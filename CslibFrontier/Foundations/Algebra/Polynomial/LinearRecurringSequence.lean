@@ -61,7 +61,11 @@ itself, which the Berlekamp–Massey algorithm computes from them [Lidl and
 Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997]. Both statements are about the
 first terms of the sequence, not any window of consecutive terms: the sequence `(1, 0, 0, ...)`
 over `𝔽₂` has minimal polynomial `X` and the zero sequence has minimal polynomial `1`, both of
-degree at most `1`, yet their terms at indices `1` and `2` agree. This file does not formalize
+degree at most `1`, yet their terms at indices `1` and `2` agree. When the minimal polynomials
+have nonzero constant term (over a finite field: when the sequences are purely periodic), any
+`2k` consecutive terms do determine the sequence
+(`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`), since the recurrence can then be run
+backwards. This file does not formalize
 that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
 polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
 `CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
@@ -99,6 +103,10 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
   `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`: two sequences with nonzero minimal
   polynomials that agree on their first `L₁ + L₂` terms are equal; so a sequence of linear
   complexity at most `k` is determined by its first `2k` terms.
+* `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`,
+  `Cslib.LinearRecurringSeq.eq_of_isSolution_of_forall_lt_two_mul_add`: when the minimal
+  polynomials have nonzero constant term, any `2k` consecutive terms determine the sequence; an
+  LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output terms.
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
   a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
   `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
@@ -411,21 +419,23 @@ theorem eq_zero_of_monic {w : ℕ → K} {m : K[X]} (hm : m.Monic) (hmw : aeval 
   funext fun j => eq_zero_of_monic_of_lt hm (n := j + 1) (fun i _ => congrFun hmw i) hinit j
     (Nat.lt_succ_self j)
 
+/-- The product of the minimal polynomials of `u` and `v` annihilates `u - v`. -/
+private theorem aeval_minpoly_mul_minpoly_sub (u v : ℕ → K) :
+    aeval shift (minpoly u * minpoly v) (u - v) = 0 := by
+  rw [map_sub, map_mul, mul_apply_eq_comp, mul_apply_eq_comp, aeval_minpoly v, map_zero,
+    sub_zero, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
 /-- **Two sequences with nonzero minimal polynomials that agree on their first
 `linearComplexity u + linearComplexity v` terms are equal**: the product of the minimal
 polynomials, monic of that degree, annihilates the difference. -/
 theorem eq_of_forall_lt_linearComplexity_add {u v : ℕ → K} (hu : minpoly u ≠ 0)
     (hv : minpoly v ≠ 0) (h : ∀ j < linearComplexity u + linearComplexity v, u j = v j) :
     u = v := by
-  have e₁ : aeval shift (minpoly u * minpoly v) u = 0 := by
-    rw [mul_comm, map_mul, mul_apply_eq_comp, aeval_minpoly, map_zero]
-  have e₂ : aeval shift (minpoly u * minpoly v) v = 0 := by
-    rw [map_mul, mul_apply_eq_comp, aeval_minpoly, map_zero]
-  refine sub_eq_zero.1 (eq_zero_of_monic ((monic_minpoly hu).mul (monic_minpoly hv)) ?_ ?_)
-  · rw [map_sub, e₁, e₂, sub_zero]
-  · intro j hj
-    rw [natDegree_mul hu hv] at hj
-    exact sub_eq_zero.2 (h j hj)
+  refine sub_eq_zero.1 (eq_zero_of_monic ((monic_minpoly hu).mul (monic_minpoly hv))
+    (aeval_minpoly_mul_minpoly_sub u v) fun j hj => ?_)
+  rw [natDegree_mul hu hv] at hj
+  exact sub_eq_zero.2 (h j hj)
 
 /-- **A sequence of linear complexity at most `k` is determined by its first `2k` terms**: two
 sequences with nonzero minimal polynomials of degree at most `k` that agree on the terms at
@@ -437,6 +447,84 @@ theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : m
     {k : ℕ} (huk : linearComplexity u ≤ k) (hvk : linearComplexity v ≤ k)
     (h : ∀ j < 2 * k, u j = v j) : u = v :=
   eq_of_forall_lt_linearComplexity_add hu hv fun j hj => h j (by omega)
+
+/-- The minimal polynomial of a shifted sequence `n ↦ u (n + m)` divides that of `u`. -/
+theorem minpoly_shift_dvd (u : ℕ → K) (m : ℕ) : minpoly (fun n => u (n + m)) ∣ minpoly u := by
+  have hs : (fun n => u (n + m)) = aeval shift (X ^ m : K[X]) u := funext fun n => by
+    rw [map_pow, aeval_X, shift_pow_apply]
+  rw [hs, minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
+/-- **Running a recurrence backwards**: a sequence annihilated by a polynomial with nonzero
+constant term that vanishes from index `m` on is `0`, since each term is determined by the
+later ones. -/
+theorem eq_zero_of_coeff_zero_ne_zero {w : ℕ → K} {f : K[X]} (hf : f.coeff 0 ≠ 0)
+    (hfw : aeval shift f w = 0) {m : ℕ} (h : ∀ n, w (n + m) = 0) : w = 0 := by
+  have key : ∀ d n, w (n + (m - d)) = 0 := by
+    intro d
+    induction d with
+    | zero => exact h
+    | succ d ih =>
+      intro n
+      rcases Nat.lt_or_ge d m with hd | hd
+      · have e := congrFun hfw (n + (m - (d + 1)))
+        rw [aeval_shift_apply, Finset.sum_range_succ', Finset.sum_eq_zero fun i _ => by
+          rw [show n + (m - (d + 1)) + (i + 1) = n + i + (m - d) by omega, ih, mul_zero],
+          zero_add, add_zero, Pi.zero_apply] at e
+        exact (mul_eq_zero.1 e).resolve_left hf
+      · rw [show m - (d + 1) = m - d by omega]
+        exact ih n
+  funext n
+  simpa using key m n
+
+/-- **For minimal polynomials with nonzero constant term, any `2k` consecutive terms determine
+the sequence**: two sequences of linear complexity at most `k` whose minimal polynomials have
+nonzero constant term and that agree on the terms at `m, …, m + 2k - 1` are equal. The shifted
+sequences `n ↦ u (n + m)` and `n ↦ v (n + m)` have minimal polynomials dividing those of `u` and
+`v`, so they agree by `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`; the nonzero constant
+terms then let the recurrence run backwards to index `0`
+(`Cslib.LinearRecurringSeq.eq_zero_of_coeff_zero_ne_zero`). Over a finite field, a nonzero
+constant term means that the sequence is purely periodic
+(`Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`).
+
+The hypothesis on the constant terms is needed: over `𝔽₂` the sequence `1, 0, 0, …` has
+minimal polynomial `X`, with constant term `0`, and agrees with the zero sequence (minimal
+polynomial `1`) at indices `1` and `2`, a window of `2k` terms for `k = 1`. -/
+theorem eq_of_forall_lt_two_mul_add {u v : ℕ → K} (hu : (minpoly u).coeff 0 ≠ 0)
+    (hv : (minpoly v).coeff 0 ≠ 0) {k : ℕ} (huk : linearComplexity u ≤ k)
+    (hvk : linearComplexity v ≤ k) (m : ℕ) (h : ∀ i < 2 * k, u (m + i) = v (m + i)) : u = v := by
+  have hs (w : ℕ → K) (hw : (minpoly w).coeff 0 ≠ 0) (hwk : linearComplexity w ≤ k) :
+      minpoly (fun n => w (n + m)) ≠ 0 ∧ linearComplexity (fun n => w (n + m)) ≤ k := by
+    have hw0 : minpoly w ≠ 0 := fun h0 => hw (by rw [h0, coeff_zero])
+    exact ⟨ne_zero_of_dvd_ne_zero hw0 (minpoly_shift_dvd w m),
+      (natDegree_le_of_dvd (minpoly_shift_dvd w m) hw0).trans hwk⟩
+  have e := eq_of_forall_lt_two_mul (hs u hu huk).1 (hs v hv hvk).1 (hs u hu huk).2
+    (hs v hv hvk).2 fun j hj => by simp only [add_comm j m, h j hj]
+  refine sub_eq_zero.1 (eq_zero_of_coeff_zero_ne_zero ?_ (aeval_minpoly_mul_minpoly_sub u v)
+    (m := m) fun n => sub_eq_zero.2 (congrFun e n))
+  rw [mul_coeff_zero]
+  exact mul_ne_zero hu hv
+
+/-- **An LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output
+terms**, for instance any `2L` consecutive output bits over `𝔽₂`: outputs `u` and `v` of linear
+recurrences `E` and `F` of order at most `L` whose characteristic polynomials have nonzero
+constant term, and that agree on the terms at `m, …, m + 2L - 1`, are equal. For a recurrence
+of positive order the constant term of `E.charPoly` is `-E.coeffs 0`, so the hypothesis says
+that the oldest term enters the feedback with a nonzero coefficient. Without it the statement
+fails, as for `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`: the sequence `1, 0, 0, …`
+solves `u (n + 1) = 0 * u n` and agrees with the zero sequence at indices `1` and `2`. -/
+theorem eq_of_isSolution_of_forall_lt_two_mul_add {E F : LinearRecurrence K}
+    (hE : E.charPoly.coeff 0 ≠ 0) (hF : F.charPoly.coeff 0 ≠ 0) {L : ℕ} (hEL : E.order ≤ L)
+    (hFL : F.order ≤ L) {u v : ℕ → K} (hu : E.IsSolution u) (hv : F.IsSolution v) (m : ℕ)
+    (h : ∀ i < 2 * L, u (m + i) = v (m + i)) : u = v := by
+  have key (E : LinearRecurrence K) (u : ℕ → K) (hE : E.charPoly.coeff 0 ≠ 0)
+      (hu : E.IsSolution u) : (minpoly u).coeff 0 ≠ 0 ∧ linearComplexity u ≤ E.order := by
+    obtain ⟨r, hr⟩ := minpoly_dvd_iff.2 ((E.isSolution_iff_aeval_shift u).1 hu)
+    refine ⟨fun h0 => hE (by rw [hr, mul_coeff_zero, h0, zero_mul]), ?_⟩
+    rw [linearComplexity, ← natDegree_eq_of_degree_eq_some E.charPoly_degree_eq_order]
+    exact natDegree_le_of_dvd ⟨r, hr⟩ E.charPoly_monic.ne_zero
+  exact eq_of_forall_lt_two_mul_add (key E u hE hu).1 (key F v hF hv).1
+    ((key E u hE hu).2.trans hEL) ((key F v hF hv).2.trans hFL) m h
 
 /-! ### Hankel certificates -/
 
