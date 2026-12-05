@@ -8601,6 +8601,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FlattenScope
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.CurveGap
+public import CslibFrontier.Crypto.Computational.Encryption.CCA.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryIrreducible
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
