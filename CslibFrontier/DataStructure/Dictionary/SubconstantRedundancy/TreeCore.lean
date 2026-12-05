@@ -40,6 +40,10 @@ printed pp. 26–29 and 34–35).
 * `TreeSchedule.TreeState.mem_dfsSubtreeMeta_iff`,
   `TreeSchedule.TreeState.length_dfsSubtreeMeta`: exact descendant coverage (`InSubtree ℓ u`) and
   subtree node count (`∑ j ∈ Icc ℓ depth, numNodes j / numNodes ℓ`) of `dfsSubtreeMeta`.
+* `TreeSchedule.ValidStoreLvl.card_filter_lt_add_nLow`,
+  `TreeSchedule.ValidStoreLvl.card_filter_eq_one_add`: semantic cardinality characterizations
+  partitioning `activeAt ℓ u` (`2 ≤ ℓ`) into above-`ℓ` vs. `nLow ℓ` subtree-stored keys and
+  `activeAt 1 u₁` into level-1 vs. child-subtree keys.
 * `TreeSchedule.TreeState.subtree_stored_card_eq_nLow`: every level-`ℓ` (`2 ≤ ℓ ≤ depth`) subtree
   stores `nLow ℓ` keys in total.
 * `TreeSchedule.TreeState.card_nodeWait_dom_eq`, `TreeSchedule.TreeState.card_root_dom_add_eq`,

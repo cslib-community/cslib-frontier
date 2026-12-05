@@ -195,11 +195,9 @@ private theorem ancestor_loads_gt_nLow_of_delete {z : Fin P.paddedUniv} (hz : z 
     P.nLow j < (st.seeds.activeAt (P.paddedDom d) j (hj.trans hℓ₀) (P.ancestorAt hj u₀)).card := by
   let u_j := P.ancestorAt hj u₀
   have hlo := (seeds'.load_bounds_of_allGoodSeeds hgood' (hj.trans hℓ₀) u_j).1
-  have hact_eq : seeds'.activeAt ((P.paddedDom d).erase z) j (hj.trans hℓ₀) u_j =
-      st.seeds.activeAt ((P.paddedDom d).erase z) j (hj.trans hℓ₀) u_j := Finset.ext fun x => by
-    simp only [SeedAssignment.mem_activeAt_iff,
-      (SeedAssignment.primCoordAt_congr_ancestors (hj.trans hℓ₀) u_j
-        (fun i hi => houtside i (hi.le.trans (hj.trans hℓ₀)) _ fun ⟨hg, _⟩ => by omega) x).1]
+  have hact_eq := SeedAssignment.activeAt_congr_ancestors ((P.paddedDom d).erase z)
+    (hj.trans hℓ₀) u_j fun i hi =>
+      houtside i (hi.le.trans (hj.trans hℓ₀)) _ fun ⟨hg, _⟩ => by omega
   have hnz_j : st.seeds.nodeAt j (hj.trans hℓ₀) z = u_j := by
     dsimp only [u_j]; rw [← hu₀, st.seeds.ancestorAt_nodeAt hj hℓ₀ z]
   rw [hact_eq, SeedAssignment.activeAt, filter_erase] at hlo

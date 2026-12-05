@@ -182,20 +182,16 @@ private theorem activeAt_eq_of_outside {S : Finset (Fin P.paddedUniv)}
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = seeds.seed j hj v)
     {j : ℕ} (hj : j ≤ P.depth) (v : Fin (P.numNodes j)) (hnot : ¬ P.InSubtree ℓ₀ u₀ j v) :
-    seeds'.activeAt S j hj v = seeds.activeAt S j hj v := by
-  ext x
-  simp only [SeedAssignment.mem_activeAt_iff,
-    (SeedAssignment.primCoordAt_congr_ancestors hj v (fun i hi =>
-      houtside i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hnot)) x).1]
+    seeds'.activeAt S j hj v = seeds.activeAt S j hj v :=
+  SeedAssignment.activeAt_congr_ancestors S hj v fun i hi =>
+    houtside i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hnot)
 
 private theorem activeAt_rehash_root {S : Finset (Fin P.paddedUniv)} (hℓ₀ : ℓ₀ ≤ P.depth)
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = seeds.seed j hj v) :
-    seeds'.activeAt S ℓ₀ hℓ₀ u₀ = seeds.activeAt S ℓ₀ hℓ₀ u₀ := by
-  ext x
-  simp only [SeedAssignment.mem_activeAt_iff,
-    (SeedAssignment.primCoordAt_congr_ancestors hℓ₀ u₀
-      (fun i hi => houtside i (hi.le.trans hℓ₀) _ fun ⟨hge, _⟩ => by omega) x).1]
+    seeds'.activeAt S ℓ₀ hℓ₀ u₀ = seeds.activeAt S ℓ₀ hℓ₀ u₀ :=
+  SeedAssignment.activeAt_congr_ancestors S hℓ₀ u₀ fun i hi =>
+    houtside i (hi.le.trans hℓ₀) _ fun ⟨hge, _⟩ => by omega
 
 private theorem levelCoordEquiv_eq_of_outside
     (houtside : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
@@ -289,18 +285,12 @@ private theorem card_wait_rehash_eq :
     (A₀.filter fun w => storeLvl w < ℓ₀).card = (A₀.filter fun w => canonLvl w < ℓ₀).card := by
   intro S A₀ canonLvl
   have hp1 := card_filter_add_card_filter_not (s := A₀) (p := fun w => storeLvl w < ℓ₀)
-  have hp2 := card_filter_add_card_filter_not (s := A₀) (p := fun w => canonLvl w < ℓ₀)
   have h1 : (A₀.filter fun w => ¬ storeLvl w < ℓ₀).card = P.nLow ℓ₀ := by
     rw [filter_congr (fun _ _ => by omega : ∀ w ∈ A₀, ¬ storeLvl w < ℓ₀ ↔ ℓ₀ ≤ storeLvl w)]
     dsimp only [A₀]; rw [activeAt_rehash_root hℓ₀ houtside]
     exact hpre.subtree_card h2₀
-  have h2 : (A₀.filter fun w => ¬ canonLvl w < ℓ₀).card = P.nLow ℓ₀ := by
-    have hwf_c := P.wellFormedPadded_buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
-    have hsc := P.seeds_buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
-    rw [filter_congr (fun _ _ => by omega : ∀ w ∈ A₀, ¬ canonLvl w < ℓ₀ ↔ ℓ₀ ≤ canonLvl w),
-      show A₀ = (P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood').seeds.activeAt
-        S ℓ₀ hℓ₀ u₀ by simp [A₀, hsc]]
-    exact subtree_stored_card_eq_nLow hwf_c h2₀ hℓ₀ u₀
+  have h2 : (A₀.filter fun w => canonLvl w < ℓ₀).card + P.nLow ℓ₀ = A₀.card :=
+    (validStoreLvl_canonicalStoreLvl seeds' S hgood').card_filter_lt_add_nLow h2₀ hℓ₀ u₀
   omega
 
 private noncomputable def rehashWaitEquiv :

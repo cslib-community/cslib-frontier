@@ -223,8 +223,9 @@ private theorem of_update_none_eq_some {d : P.PaddedDict} {z w : Fin P.paddedUni
   rw [Function.update_of_ne hwz] at h
   exact ⟨hwz, h, (P.mem_paddedDom_iff d w).mpr (by simp [h])⟩
 
-/-- Seen from any level `j` above `ℓ`, a prefix deletion up to `ℓ` leaves the storage levels of
-the keys other than `z` unchanged. -/
+/-- For any key `w ≠ z` and level `j` beyond the deleted prefix (`ℓ < j`), a prefix deletion up
+to `ℓ` preserves both `storeLvl · = j` and `storeLvl · < j`; storage levels within the prefix
+(`≤ ℓ`) can change. -/
 theorem DeletePrefixPost.storeLvl_iff
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st st' : P.TreeState} {d : P.PaddedDict} {storeLvl storeLvl' : Fin P.paddedUniv → ℕ}

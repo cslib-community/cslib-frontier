@@ -677,6 +677,27 @@ theorem nodeWait_replaceAtNode_other
   exacts [by rw [h], h.symm ▸ st.nodeWait_updateInner_other h2L hlt uL nd h2 hℓ u hdiff,
     h.symm ▸ st.nodeWait_updateLeaf_other uL ln h2 hℓ u hdiff]
 
+private theorem untouched_updateInner (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L)
+    (hlt : L < P.depth) (uL : Fin (P.numNodes L)) (nd : P.InnerNode L) :
+    (st.updateInner L h2L hlt uL nd).roots = st.roots ∧
+    (∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt' : ℓ < P.depth) (u : Fin (P.numNodes ℓ)),
+      (∀ h_eq : ℓ = L, h_eq ▸ u ≠ uL) →
+        (st.updateInner L h2L hlt uL nd).inner ℓ h2 hlt' u = st.inner ℓ h2 hlt' u) ∧
+    (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = L, h_eq ▸ u ≠ uL) →
+      (st.updateInner L h2L hlt uL nd).leaves u = st.leaves u) :=
+  ⟨rfl, fun h2 hlt' u hdiff => st.inner_updateInner_of_ne h2L hlt uL nd h2 hlt' u hdiff,
+    fun _ _ => rfl⟩
+
+private theorem untouched_updateLeaf (st : P.TreeState) (uL : Fin (P.numNodes P.depth))
+    (ln : P.LeafNode) :
+    (st.updateLeaf uL ln).roots = st.roots ∧
+    (∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (u : Fin (P.numNodes ℓ)),
+      (∀ h_eq : ℓ = P.depth, h_eq ▸ u ≠ uL) →
+        (st.updateLeaf uL ln).inner ℓ h2 hlt u = st.inner ℓ h2 hlt u) ∧
+    (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = P.depth, h_eq ▸ u ≠ uL) →
+      (st.updateLeaf uL ln).leaves u = st.leaves u) :=
+  ⟨rfl, fun _ _ _ _ => rfl, fun u hdiff => by simp [updateLeaf, hdiff rfl]⟩
+
 /-- `removeWaitAtNode` leaves all root nodes and all inner/leaf nodes other than `(L, uL)`
 untouched. -/
 theorem untouched_removeWaitAtNode (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L)
@@ -689,10 +710,8 @@ theorem untouched_removeWaitAtNode (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L)
       (st.removeWaitAtNode L h2L hLL uL k).leaves u = st.leaves u) := by
   rcases st.removeWaitAtNode_cases h2L hLL uL k with
     ⟨hlt, nd, _, _, h⟩ | ⟨rfl, ln, _, _, h⟩
-  · exact h.symm ▸
-      ⟨rfl, fun h2 hlt' u hdiff => st.inner_updateInner_of_ne h2L hlt uL nd h2 hlt' u hdiff,
-        fun _ _ => rfl⟩
-  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun u hdiff => by simp [updateLeaf, hdiff rfl]⟩
+  exacts [h.symm ▸ st.untouched_updateInner h2L hlt uL nd,
+    h.symm ▸ st.untouched_updateLeaf uL ln]
 
 /-- `replaceAtNode` leaves all root nodes and all inner/leaf nodes other than `(L, uL)`
 untouched. -/
@@ -712,11 +731,9 @@ theorem untouched_replaceAtNode
       (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).leaves u = st.leaves u) := by
   rcases st.replaceAtNode_cases scheme h2L hLL uL wait' k_old k_new qv_new with
     h | ⟨hlt, nd, _, h⟩ | ⟨rfl, ln, _, h⟩
-  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
-  · exact h.symm ▸
-      ⟨rfl, fun h2 hlt' u hdiff => st.inner_updateInner_of_ne h2L hlt uL nd h2 hlt' u hdiff,
-        fun _ _ => rfl⟩
-  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun u hdiff => by simp [updateLeaf, hdiff rfl]⟩
+  exacts [h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩,
+    h.symm ▸ st.untouched_updateInner h2L hlt uL nd,
+    h.symm ▸ st.untouched_updateLeaf uL ln]
 
 end TreeSchedule.TreeState
 
