@@ -13,8 +13,6 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Exact Both-Corrupted Black-Box Execution Equality for Hashed-DH (`2HashDH`) UC OPRF
@@ -27,10 +25,10 @@ both-corrupted set `C = {0, 1}` in the typed pull and programmable-RO model:
   `(exec (oprfReal F gen outBits) A {0, 1} Z κ z).eval =`
   `(exec (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A) {0, 1} Z κ z).eval`.
 
-The theorem quantifies over every typed adversary `A` and establishes the output-law equality
-component of black-box dummy-adversary UC emulation (`C = {0, 1}`), while strict machine PPT
-execution remains open in `#6043` (background: [Canetti2020], ePrint 2000/067 of Feb 11, 2020,
-§4.3.1 Definition 10 and Claim 11, §4.3.2 Definition 12 and Claim 13, and §4.4).
+This exact fixed-corruption (`C = {0, 1}`) execution equality is an original lemma for the
+local typed pull and programmable-RO model: it quantifies over every typed adversary `A` and
+establishes the output-law equality component of black-box dummy-adversary emulation (while strict
+machine PPT execution remains open in `#6043`; background: [Canetti2020], Feb 11, 2020 revision).
 
 Since both parties are corrupted, the party-input steps are inert while the oracle and network
 steps still execute; the proof certifies that `oprfSim`'s programmed trapdoor `H₁`, lazy `H₂`,
@@ -45,9 +43,10 @@ reductions for `C = ∅` and `C = {1}` are not proved here; they remain tracked 
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020] (ePrint 2000/067 of Feb 11, 2020),
-  Section 4.3.1 (Definition 10 and Claim 11), Section 4.3.2 (Definition 12 and Claim 13), and
-  Section 4.4: dummy-adversary completeness, black-box simulation, and UC hybrid composition.
+* [R. Canetti, *Universally Composable Security*][Canetti2020] (ePrint 2000/067, Feb 11, 2020
+  revision): Sections 4.3.1–4.3.2 (dummy adversary and black-box simulation), Section 4.4
+  (variants including perfect emulation), and Section 6.1 (universal composition), cited as
+  background for the original fixed-corruption lemma proved here in the local model.
 -/
 
 public section
