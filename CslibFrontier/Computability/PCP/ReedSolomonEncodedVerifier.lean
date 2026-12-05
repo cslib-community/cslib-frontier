@@ -553,77 +553,6 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_
   · exact terminal (S := split.rowSpace label) (d := k / 2 + 3) (by omega) _
       (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
 
-private theorem exists_reedSolomon_count_le_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
-    {table : List (List (List Bool))}
-    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
-    {L : Submodule (ZMod 2) (BinaryField w)} (b : Basis (Fin k) (ZMod 2) L)
-    (reply : Bool × List Bool → List Bool) :
-    let B := BinaryField.basis (by omega : w ≠ 0)
-    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
-    let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
-    let word := fun z : L => BinaryField.fieldOfBits B (reply (false, encode z.val))
-    ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
-      (Nat.card {z : L | word z ≠ codeword z} : ℝ≥0∞) ≤
-        (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) *
-          ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
-            (fun q => pure (reply q))) false := by
-  classical
-  let B := BinaryField.basis (by omega : w ≠ 0)
-  let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
-  let result := fun (parent : List (List Bool)) (reply : Bool × List Bool → List Bool) =>
-    ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run (fun q => pure (reply q)))
-  induction k using Nat.strong_induction_on generalizing L reply with
-  | ind k ih =>
-    let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
-    let word := fun z : L => BinaryField.fieldOfBits B (reply (false, encode z.val))
-    change ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
-      (Nat.card {z : L | word z ≠ codeword z} : ℝ≥0∞) ≤
-        (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * result parent reply false
-    by_cases hsmall : k ≤ 6
-    · have hleaf : result parent reply =
-          PMF.pure (decide (word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8))) := by
-        exact (congrArg ProbComp.eval
-          (run_reedSolomonEncodedOracleCheck_of_small hw hsmall htable b reply)).trans
-          (ProbComp.eval_pure _)
-      rw [hleaf, Nat.clog_of_right_le_one (show k - 5 ≤ 1 by omega), pow_zero, mul_one]
-      exact exists_reedSolomon_count_le_decide_rejection word
-    have hk : 7 ≤ k := by omega
-    have hk' : 5 ≤ k := by omega
-    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk'
-    let f := split.combinedTableOfReply B L reply
-    let pulled := fun row label => reply ∘ reedSolomonPullbackRequest table parent row label
-    let rows := fun label : split.rowLabels =>
-      result (reedSolomonRowBasisWords parent (encode label.val)) (pulled true (encode label.val))
-    let columns := fun label : split.columnLabels =>
-      result (reedSolomonColumnBasisWords table parent) (pulled false (encode label.val))
-    have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-    have childBound {d : ℕ} {S : Submodule (ZMod 2) (BinaryField w)} (hd : d < k)
-        {child : List (List Bool)} {reply' : Bool × List Bool → List Bool}
-        {slice : S → BinaryField w} {basis : Basis (Fin d) (ZMod 2) S}
-        (hbasis : child = List.ofFn (encode ∘ Subtype.val ∘ basis))
-        (hslice : (fun z : S => BinaryField.fieldOfBits B (reply' (false, encode z.val))) = slice) :
-        ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card S / 8),
-          (Nat.card {z : S | slice z ≠ codeword z} : ℝ≥0∞) ≤
-            (Nat.card S : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) S - 5) *
-              result child reply' false := by
-      rw [hbasis, ← hslice, finrank_eq_card_basis basis, Fintype.card_fin]
-      exact ih d hd basis reply'
-    obtain ⟨codeword, hcode, hdist⟩ :=
-      ReedSolomonSplit.exists_reedSolomon_graph_of_slice_rejection b hk f rows columns
-        (fun label => childBound (d := k / 2 + 3) (by omega)
-          (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
-          (fieldOfBits_reedSolomonPullbackRequest_row B htable b hk' reply label))
-        (fun label => childBound (d := k - k / 2) (by omega)
-          (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
-          (fieldOfBits_reedSolomonPullbackRequest_column B htable b hk' reply label))
-    have hresult := eval_run_reedSolomonEncodedOracleCheck_of_split B htable b hk reply
-    change result parent reply = _ at hresult
-    refine ⟨codeword, hcode, ?_⟩
-    rw [hresult]
-    change (Nat.card {z : L | f z (split.vertical.eval z) ≠ codeword z} : ℝ≥0∞) ≤ _ at hdist
-    simp only [f, ReedSolomonSplit.combinedTableOfReply_on_graph] at hdist
-    exact hdist
-
 /-- For every fixed reply function, rejection by the encoded verifier bounds the
 decoded input's relative symbol distance to the Reed–Solomon code, up to
 `880 ^ Nat.clog 2 (k - 5)` at rank `k`.
@@ -652,10 +581,8 @@ theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
           ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
             (fun q => pure (reply q))) false := by
   intro B encode parent word
-  obtain ⟨codeword, hcode, hdist⟩ := exists_reedSolomon_count_le_encoded_rejection hw htable b reply
-  refine ⟨codeword, hcode, ?_⟩
-  rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr Nat.card_pos.ne') (by simp)]
-  convert hdist using 1
-  ac_rfl
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck hw htable b reply]
+  exact exists_reedSolomon_close_of_basisRandomCheck b word
+    (fun path x y => BinaryField.fieldOfBits B (reply (reedSolomonProofCellRequest B path x y)))
 
 end Cslib.PCP

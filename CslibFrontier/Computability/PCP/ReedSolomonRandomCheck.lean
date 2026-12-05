@@ -32,10 +32,10 @@ step and then chooses its label uniformly. It checks the word at the selected
 leaf, following Definition 6.7 of [BenSassonSudan2008]. Honest proof trees
 give perfect completeness. For arbitrary trees, rejection probability bounds
 the input's distance to the code with a factor exponential in the recursion depth.
-The field-valued basis traversal below uses the same terminal test and samples
-its splits from the ordered basis carried by each branch. It supplies the comparison
-for encoded execution at arbitrary ranks. The encoded verifier and its resource
-bounds are tracked in #10719.
+The field-valued traversal that carries the ordered basis along each branch uses
+the same terminal test and admits the same distance bound for arbitrary field
+values at its proof-cell addresses. Its decision law also supplies soundness for
+encoded execution. The verifier and its resource bounds are tracked in #10719.
 -/
 
 public section
@@ -482,7 +482,7 @@ theorem exists_reedSolomon_graph_of_slice_bounds
 /-- Combine child rejection bounds at a nonterminal node. The node chooses the branch
 fairly and then a uniform label. Each child's dimension spends one level of the parent's
 logarithmic depth budget. -/
-theorem exists_reedSolomon_graph_of_slice_rejection
+private theorem exists_reedSolomon_graph_of_slice_rejection
     {k : ℕ} {L : Submodule (ZMod 2) F} (b : Basis (Fin k) (ZMod 2) L) (hk : 7 ≤ k)
     (f : F → F → F) :
     let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) (by omega)
@@ -550,7 +550,7 @@ omit [FiniteDimensional (ZMod 2) F] in
 open Classical in
 /-- The deterministic code membership test has enough rejection probability to bound
 the distance to a codeword at a terminal node. -/
-theorem exists_reedSolomon_count_le_decide_rejection {L : Submodule (ZMod 2) F}
+private theorem exists_reedSolomon_count_le_decide_rejection {L : Submodule (ZMod 2) F}
     [Finite L] (word : L → F) :
     ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
       (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) ≤
@@ -562,6 +562,66 @@ theorem exists_reedSolomon_count_le_decide_rejection {L : Submodule (ZMod 2) F}
   · refine ⟨0, Submodule.zero_mem _, ?_⟩
     rw [decide_eq_false hw, PMF.pure_apply_self, mul_one]
     exact Nat.cast_le.mpr (Nat.card_le_card_of_injective Subtype.val Subtype.val_injective)
+
+omit [FiniteDimensional (ZMod 2) F] in
+/-- Bound the disagreement count from the field-valued traversal's rejection probability. -/
+private theorem exists_reedSolomon_count_le_basisRejection [Finite F]
+    {k : ℕ} {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L)
+    (word : L → F) (proof : List (F ⊕ F) → F → F → F) :
+    ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) ≤
+        (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) *
+          reedSolomonBasisRandomCheck basis word proof false := by
+  classical
+  induction k using Nat.strong_induction_on generalizing L word proof with
+  | ind k ih =>
+    by_cases hsmall : k ≤ 6
+    · rw [reedSolomonBasisRandomCheck_of_small basis hsmall,
+        Nat.clog_of_right_le_one (show k - 5 ≤ 1 by omega), pow_zero, mul_one]
+      exact exists_reedSolomon_count_le_decide_rejection word
+    have hk : 7 ≤ k := by omega
+    have hsplit : 5 ≤ k := by omega
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let split := reedSolomonSplitOfBasis v hsplit
+    let f := split.combinedTable word (fun a => proof [] a.val.1 a.val.2)
+    have child {d : ℕ} {S : Submodule (ZMod 2) F} (hd : d < k)
+        (b : Basis (Fin d) (ZMod 2) S) (slice : S → F) (subproof : List (F ⊕ F) → F → F → F) :
+        ∃ w ∈ reedSolomon Subtype.val (Nat.card S / 8),
+          (Nat.card {z : S | slice z ≠ w z} : ℝ≥0∞) ≤
+            (Nat.card S : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) S - 5) *
+              reedSolomonBasisRandomCheck b slice subproof false := by
+      rw [finrank_eq_card_basis b, Fintype.card_fin]
+      exact ih d hd b slice subproof
+    obtain ⟨w, hw, hcount⟩ := ReedSolomonSplit.exists_reedSolomon_graph_of_slice_rejection
+      basis hk f _ _
+      (fun label => child (by omega) (reedSolomonRowBasis v hv hsplit label.val)
+        (fun z => f z (split.vertical.eval label)) (fun path => proof (.inl label.val :: path)))
+      (fun label => child (by omega) (reedSolomonColumnBasis v hv hsplit)
+        (fun z => f label z) (fun path => proof (.inr label.val :: path)))
+    rw [reedSolomonBasisRandomCheck_of_large basis hk]
+    change (Nat.card {z : L | f z (split.vertical.eval z) ≠ w z} : ℝ≥0∞) ≤ _ at hcount
+    simp only [f, ReedSolomonSplit.combinedTable_on_graph] at hcount
+    exact ⟨w, hw, hcount⟩
+
+omit [FiniteDimensional (ZMod 2) F] in
+/-- For an arbitrary field-valued proof indexed by branch choices and cell coordinates,
+the relative distance to a Reed–Solomon codeword is at most the rejection probability
+times `880 ^ Nat.clog 2 (k - 5)` at rank `k`. This is a soundness step for the
+basis-carrying check, using the distance transfer from [BenSassonSudan2008], Lemma 6.11
+(pp. 591–594). The cutoff is the strict degree bound `Nat.card L / 8`, with the
+zero word as the only codeword when `k < 3`. -/
+theorem exists_reedSolomon_close_of_basisRandomCheck [Finite F]
+    {k : ℕ} {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L)
+    (word : L → F) (proof : List (F ⊕ F) → F → F → F) :
+    ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ w z} : ℝ≥0∞) / Nat.card L ≤
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * reedSolomonBasisRandomCheck basis word proof false := by
+  obtain ⟨w, hw, hcount⟩ := exists_reedSolomon_count_le_basisRejection basis word proof
+  refine ⟨w, hw, ?_⟩
+  rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr Nat.card_pos.ne') (by simp)]
+  convert hcount using 1
+  ac_rfl
 
 namespace AdditiveReedSolomonProofTree
 
