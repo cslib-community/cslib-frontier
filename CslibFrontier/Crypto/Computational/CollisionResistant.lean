@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -213,6 +214,15 @@ abbrev CollisionResistantFor {Param : Type} {Digest : Param → Type}
     (encParam : Param ↪ List Bool) (setup : ℕ → PMF Param)
     (H : (d : Param) → List Bool → Digest d) : Prop :=
   CollisionResistantForOn encParam setup H (fun _ _ _ => true)
+
+/-- A collision finder runs within the step profile `T` of its encoded input
+`encProd encUnary encParam (n, d)`. Because `WithinStepProfile` bounds halting transitions
+without bounding finite-control size (`#5285`, `#11120`), this predicate is used only for
+finite conditional transfers rather than asymptotic recovery. -/
+abbrev WithinCollisionProfile {Param : Type} (encParam : Param ↪ List Bool) (n : ℕ) (T : ℕ → ℕ)
+    (finder : CollisionFinderFor Param) : Prop :=
+  WithinStepProfile (encProd encUnary encParam) (encProd encBits encBits) n T
+    (fun p => finder p.1 p.2)
 
 /-- Setup-parameterized collision resistance gives negligible collision-finding probability for
 every strict PPT collision finder. -/
