@@ -98,11 +98,13 @@ That requirement is genuinely strong—stronger than stand-alone hiding and bind
 example is bit commitment. In the plain model (without trusted setup such as a common reference
 string or random oracle), {name}`not_realizes_fcom` and
 {name}`not_realizes_fcom_of_perfectlyComplete` prove a special case of the Canetti–Fischlin
-impossibility theorem for {name}`fcom`: no perfectly complete plain-model scheme with one
-commitment message, one opening message and polynomial-call-bounded verification realizes
-{name}`fcom` in the call-bounded sense of {name}`Realizes`, because a simulator that must both
-extract from a corrupted committer and equivocate to a corrupted receiver could be turned against
-binding (the computational UC impossibility case remains open). Seeing why `fcom` is impossible in
+impossibility theorem for {name}`fcom`: no plain-model scheme with one commitment message, one
+opening message, polynomial-call-bounded verification, and nontrivial completeness
+(`acceptProb κ false + acceptProb κ true` eventually at least `1 + c` for some `c > 0`;
+{name}`not_realizes_fcom_of_perfectlyComplete` specializes this to perfectly complete schemes)
+realizes {name}`fcom` in the call-bounded sense of {name}`Realizes`, because a simulator that must
+both extract from a corrupted committer and equivocate to a corrupted receiver could be turned
+against binding (the computational UC impossibility case remains open). Seeing why `fcom` is
 the plain model—and later in *Computational Strict-PPT UC* below how adding a local random oracle
 (`froDyadic`) bypasses the obstruction—motivates every piece of the UC machinery.
 
@@ -132,10 +134,11 @@ From {name}`Machine`, the UC execution layer defines the standard participant ro
   `onInput : Fin n → In → StateT State ProbComp (Option Out)`, and
   `onBackdoor : BackQ → StateT State ProbComp BackR`, embedded as a protocol via
   {name}`IdealFunctionality.toProtocol`.
-* {name}`Adversary` and {name}`ExecAdversary`: a machine with internal oracle access to the routed
-  network {name}`RoutedNetQ` / {name}`RoutedNetR` (which routes inputs and outputs of corrupted
-  parties `i ∈ C` to the adversary via {name}`corruptRouter`) and external port `AdvQ → AdvR`
-  exposed to the environment.
+* {name}`Adversary` and {name}`ExecAdversary`: an {name}`Adversary` is a machine parameterized by
+  generic internal network port types `NetQ`/`NetR` and external port `AdvQ → AdvR` exposed to the
+  environment; {name}`ExecAdversary` specializes `NetQ`/`NetR` to the routed network
+  {name}`RoutedNetQ` / {name}`RoutedNetR` (which redirects party I/O for corrupted parties `i ∈ C`
+  to the adversary via {name}`corruptRouter`).
 * {name}`Environment`: a finite oracle program
   `ℕ → List Bool → ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool` given security parameter `κ`
   and auxiliary input `z : List Bool`, executed against the linked protocol and adversary via
@@ -218,11 +221,13 @@ tag := "uc-emulation-and-composition"
 
 * *Call-bounded statistical UC* ({name}`EmulatesWithin`, {name}`RealizesWithin`, {name}`Emulates`,
   {name}`Realizes`): budgets ({name}`Protocol.PolyBounded`, {name}`Adversary.PolyBounded`,
-  {name}`Environment.PolyBounded`) count oracle queries and coin flips per activation or globally,
-  while leaving local computation, state size, and message lengths unbounded for adversaries,
-  environments, and simulators alike. This layer is weaker in simulator power than Canetti's
-  Section 4.4 statistical UC (whose simulator is PPT), and lets us prove structural theorems
-  without bit-string Turing-machine encodings.
+  {name}`Environment.PolyBounded`) bound `IsQueryBounded` counts—where each oracle call and each
+  private `ProbComp.unifFin` draw counts as `1` call (rather than raw fair coin flips)—per
+  activation or globally, while leaving local computation, state size, and message lengths unbounded
+  for adversaries, environments, and simulators alike. This layer gives a weaker security guarantee
+  than Canetti's Section 4.4 statistical UC (because the simulator is computationally
+  unbounded—i.e., more powerful—rather than PPT), and lets us prove structural theorems without
+  bit-string Turing-machine encodings.
 * *Uniform strict-PPT computational UC* ({name}`Computational.EmulatesOn`): the adversary, the
   simulator, and the environment carry explicit multi-tape Turing-machine certificates
   ({name}`Adversary.IsPPT`, {name}`Environment.IsPPT`) over bit-string {name}`WordPort` encodings,
@@ -377,18 +382,25 @@ machines to multi-tape probabilistic Turing machines via four components:
    paired with injective encodings with total polynomial-time decoders (which map malformed
    off-image bit strings safely to fallback defaults).
 2. *Bounded reply lowering* ({name}`ProbOracleComp.lowerWith`): a Turing-machine execution takes a
-   `replyBound : ℕ` cap from its parameter (`PPTParam`) and truncates incoming oracle reply words at
-   `replyBound` bits before decoding. This guarantees strict polynomial runtime on every tape even
-   if a mathematical oracle type could encode arbitrarily large words.
-3. *Machine certificates* ({name}`PPTCertificate`, {name}`Adversary.IsPPT`,
-   {name}`Environment.IsPPT`): a certificate fixes a bit-string `codec` for the machine's state and
+   `replyBound : ℕ` cap from its parameter ({name}`PPTParam` for stateful machines,
+   {name}`EnvParam` for environments) and truncates incoming oracle reply words at `replyBound` bits
+   before decoding. This guarantees strict polynomial runtime on every tape even if a mathematical
+   oracle type could encode arbitrarily large words.
+3. *Strict-PPT certificates* ({name}`PPTCertificate`, {name}`Adversary.IsPPT`,
+   {name}`Protocol.IsPPT`, and stateless {name}`Environment.IsPPT`): for a stateful machine
+   ({name}`Adversary.IsPPT` and the separate honest-protocol certificate {name}`Protocol.IsPPT`), a
+   {name}`PPTCertificate` over {name}`PPTParam` fixes a bit-string `codec` for the machine's state,
    proves that initialization and each lowered word activation are realized by uniform strict
-   (oracle-)PPT machines, that re-encoding an arbitrary state word (`enc ∘ decode`) is
-   polynomial-time, and that the encoded state grows by at most a polynomial (`growth`, `preserve`)
-   per activation. (Honest-protocol runtime certificates like {name}`Protocol.IsPPT` are separate.)
-   To compose a simulator with an adversary (`compSim S A`) without blowing up tape lengths, we pair
-   certificates with reply-length bounds ({name}`Machine.IsReplyBounded`) and reachable cap
-   predicates ({name}`Computational.ReplyCap`, {name}`Computational.AdversaryCap`).
+   (oracle-)PPT machines, proves `enc ∘ decode` (`normalize`) is polynomial-time, and bounds
+   encoded-state growth by a polynomial (`growth`, `preserve`) per activation. By contrast, an
+   {name}`Environment` is a stateless `ProbOracleComp` program rather than a `Machine`, so
+   {name}`Environment.IsPPT` uses no `PPTCertificate`, `PPTParam`, state `codec`, `init`,
+   `normalize`, or `growth`/`preserve`; it directly asserts `IsOraclePPTOn encEnvParam encBool` on
+   `ProbOracleComp.lowerWith (WordInterface.exec party adv) e.replyBound (Z e.secParam e.aux)`,
+   taking `replyBound` from {name}`EnvParam`. To compose a simulator with an adversary
+   (`compSim S A`) without blowing up tape lengths, we pair machine certificates with reply-length
+   bounds ({name}`Machine.IsReplyBounded`) and reachable cap predicates
+   ({name}`Computational.ReplyCap`, {name}`Computational.AdversaryCap`).
 4. *Source and target profiles* ({name}`Computational.Profile`): a {name}`Computational.Profile`
    packages the network `WordPort`, an `adversary` eligibility predicate, and a `tester`
    admissibility predicate `(A, C, Z)`. The headline predicate {name}`Computational.EmulatesOn`
@@ -536,9 +548,11 @@ example {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
   adaptiveExec_adaptive_ofStatic P A C Z κ z
 ```
 
-Note the boundary documented in `Adaptive.lean`: this is an algebraic snapshot corruption model in
-the call-bounded setting, not yet full Canetti 2020 (§7.1.1) write-once coin-exposure simulation
-or adaptive PPT composition.
+Note the boundary documented in `Adaptive.lean` and `AdaptiveStorage.lean`: the base module
+models algebraic snapshot corruptions, and `AdaptiveStorage.lean` adds a call-bounded
+`withWriteOnce` coin-logging wrapper recording per-party inputs, outputs, `ProbComp.unifFin` draws,
+and post-views, still short of Canetti 2020 (§7.1.1) write-once PPT ITM worktapes and adaptive
+PPT composition.
 
 ## Global Setup and Non-Programmability
 %%%
