@@ -256,7 +256,7 @@ theorem reedSolomonPathStep_row_of_basis (B : Basis (Fin n) (ZMod 2) F)
 
 /-- The column transition records the label obtained by decoding the mask in the typed
 prefix basis and returns the ordered basis words for that column. -/
-theorem reedSolomonPathStep_column_of_basis [FiniteDimensional (ZMod 2) F]
+theorem reedSolomonPathStep_column_of_basis
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 5 ≤ k) (mask : BitString (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k)).card) :
@@ -276,7 +276,7 @@ theorem reedSolomonPathStep_column_of_basis [FiniteDimensional (ZMod 2) F]
 
 /-- One encoded descent has the law of drawing the branch and its typed label, then
 recording that label and computing the corresponding ordered child basis words. -/
-theorem eval_sampleReedSolomonPathStep_of_basis [FiniteDimensional (ZMod 2) F]
+theorem eval_sampleReedSolomonPathStep_of_basis
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 7 ≤ k) :
@@ -332,7 +332,7 @@ theorem eval_sampleReedSolomonPathStep_of_basis [FiniteDimensional (ZMod 2) F]
 
 /-- The encoded sampler has the same joint law of branch and label as the typed sampler
 at an internal node. The label is represented in the ambient bit basis. -/
-theorem eval_sampleReedSolomonPathStep_choice [FiniteDimensional (ZMod 2) F]
+theorem eval_sampleReedSolomonPathStep_choice
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 7 ≤ k) :
