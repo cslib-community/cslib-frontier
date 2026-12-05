@@ -785,6 +785,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.FrameChannel
 public import CslibFrontier.Crypto.Primitives.Garbling.SizeLowerBound
 public import CslibFrontier.Computability.Automata.MPDA.WellNestedWitness
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Runner
+public import CslibFrontier.Crypto.Computational.TreeSignature.Concrete
 public import CslibFrontier.Computability.MCSP.PartialETH
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
@@ -902,6 +903,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Build
+public import CslibFrontier.Crypto.Computational.Stretch.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GlueDeterminant
 public import CslibFrontier.Foundations.Data.Fin.Prod
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
@@ -1975,6 +1977,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreStep
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleWords
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 public import CslibFrontier.Computability.Streaming.MultiPass
+public import CslibFrontier.Crypto.Computational.OneTimeSignature.Concrete
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
 public import CslibFrontier.Algorithms.LinearAlgebra.UnstabilizableCertificate
 public import CslibFrontier.Computability.Communication.Discrepancy.Symmetry
@@ -5854,6 +5857,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Probability.BernoulliComparison
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.ReadHeader
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
+public import CslibFrontier.Crypto.Computational.MerkleTree.Concrete
 public import CslibFrontier.Foundations.Data.Nat.Primrec
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Next
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.VariableFibers
