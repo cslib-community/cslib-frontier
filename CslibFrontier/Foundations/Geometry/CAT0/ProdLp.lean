@@ -27,7 +27,7 @@ is complete when both factors are complete.
 public section
 
 /-- Squared distances add in the binary Euclidean product. -/
-theorem WithLp.prod_dist_sq_eq_add {Y Z : Type*} [PseudoMetricSpace Y] [PseudoMetricSpace Z]
+theorem WithLp.prod_dist_sq_eq_add {Y Z : Type*} [Dist Y] [Dist Z]
     (a b : WithLp 2 (Y × Z)) :
     dist a b ^ 2 = dist a.fst b.fst ^ 2 + dist a.snd b.snd ^ 2 := by
   rw [WithLp.prod_dist_eq_add (by norm_num)]
