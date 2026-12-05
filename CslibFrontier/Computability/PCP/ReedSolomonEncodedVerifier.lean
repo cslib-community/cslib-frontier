@@ -235,7 +235,7 @@ theorem exists_proof_reedSolomonEncodedOracleCheck_of_mem {w k : ℕ} (hw : 2 �
         (fun z => combined z (split.vertical.eval label.val)) (hrows label)
     choose columns hcolumn using fun label : split.columnLabels =>
       childProof (d := k - k / 2) (by omega) _
-        (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
+        ⟨_, reedSolomonColumnBasisWords_of_basis B htable _ hv hk'⟩
         (fun z => combined label z) (hcolumns label)
     obtain ⟨base, _, hcells, hrowProof, hcolumnProof⟩ := split.exists_reply_of_slices B L
       (fun _ => []) (encode ∘ cells) rows columns
@@ -471,7 +471,7 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_
   funext row
   cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
   · exact terminal (S := split.columnSpace) (d := k - k / 2) (by omega) _
-      (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
+      ⟨_, reedSolomonColumnBasisWords_of_basis B htable _ hv hk'⟩
   · exact terminal (S := split.rowSpace label) (d := k / 2 + 3) (by omega) _
       (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
 
@@ -538,7 +538,7 @@ private theorem exists_reedSolomon_count_le_encoded_rejection {w k : ℕ} (hw : 
           (reedSolomonRowBasisWords_of_basis B _ hv hk' label.val)
           (fieldOfBits_reedSolomonPullbackRequest_row B htable b hk' reply label))
         (fun label => childBound (d := k - k / 2) (by omega)
-          (reedSolomonColumnBasisWords_of_basis B htable _ hv hk')
+          ⟨_, reedSolomonColumnBasisWords_of_basis B htable _ hv hk'⟩
           (fieldOfBits_reedSolomonPullbackRequest_column B htable b hk' reply label))
     have hresult := eval_run_reedSolomonEncodedOracleCheck_of_split B htable b hk reply
     change result parent reply = _ at hresult
