@@ -226,13 +226,11 @@ residue. -/
   runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl) (one x.fl)
     (zero x.fl) vals (children x) (one x.fl, zero x.fl, [])
 
-/-- The stored values of a cursor accumulator `(prodAcc, sumAcc, stored)`. -/
-abbrev accStored {α : Type*} (acc : Acc α) : List α := acc.2.2
-
 /-- **The value of an active call** from its final accumulator: native recovery from the table of
 the stored values. -/
 @[expose] def finishValue (acc : Acc (List ℕ)) : List ℕ :=
-  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x (accStored acc))
+  let (_, _, stored) := acc
+  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x stored)
 
 /-- **The value of a leaf**: direct summation in `A_p`. -/
 @[expose] def leafValue : List ℕ :=
@@ -464,7 +462,8 @@ the hypothesis of the one-call correctness of Lemma D.5 at that node. -/
 theorem val_table_runLoop (h : active x = true) (vals : State → List ℕ) {j : ℕ}
     (hj : j < (nodes x).length) {i : ℕ} (hi : i < numPoints x) :
     val (nodePrec x j) x.fl
-        (((table x (accStored (runLoop x vals))).getD ((nodes x)[j]) []).getD i []) =
+        (((table x (let (_, _, stored) := runLoop x vals; stored)).getD ((nodes x)[j]) []).getD
+          i []) =
       ((Cslib.BudgetTuples.budgetTuples (weights x j) (nodePrec x j)).map fun β =>
         ((List.range 64).map fun g => val (nodePrec x j) x.fl (vals (j, i, β, g))).prod).sum := by
   have hM := one_le_edges_of_active h
