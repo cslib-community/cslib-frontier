@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Family
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
@@ -65,7 +66,6 @@ concrete transfers rather than asymptotic `ROMSignature.EUFCMA` recovery from pe
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.encDiscreteLogInput`: encoding for discrete-log inputs.
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinDiscreteLogTime`: concrete `(n, t)` runtime predicate
   for discrete-log adversaries against a deterministic group-description family.
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinMachineTimeAndQueries`: concrete `(t, q)` runtime and
@@ -102,11 +102,6 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open scoped ENNReal NNReal
 
 section ConcretePredicates
-
-/-- Encoding for discrete-logarithm adversary inputs `(secParam, desc, encodedGroupElement)`. -/
-abbrev encDiscreteLogInput (F : PrimeOrderGroupFamily) :
-    (ℕ × F.Desc × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc encBits)
 
 /-- Concrete `(n, t)` runtime predicate for discrete-logarithm adversaries: `adversary` is realized
 by a uniform halting machine taking at most `t` steps on `(n, description n, F.encode _ u)` for
