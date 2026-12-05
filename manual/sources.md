@@ -5395,6 +5395,7 @@ The exchange bound keeps the paper's root-mean-square form, giving second moment
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
 [Centering.lean](../CslibFrontier/Foundations/Geometry/CAT0/Centering.lean) proves the cone step of Section 10.2, Equation (10.2): in a Euclidean cone, if the tip minimizes the sum of squared distances to finitely many points, the points are centered.
+It also proves the projection step: in a complete CAT(0) space, a point minimizing that sum over a midpoint-convex set containing the points minimizes it over the whole space, by projecting onto the closure of the set (`MidConvex.closure` in [Convexity.lean](../CslibFrontier/Foundations/Geometry/CAT0/Convexity.lean)).
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L98-L110).
 [Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
 

@@ -38,7 +38,7 @@ Facts about midpoints in a complete CAT(0) space `Y`, derived from the CN inequa
 * `Cslib.CAT0.dist_mid_mid_le`, `Cslib.CAT0.dist_mid_mid_le_add`.
 * `Cslib.CAT0.mid_apply`, `Cslib.CAT0.dist_mid_apply_le`.
 * `Cslib.CAT0.midConvex_closedBall`, `Cslib.CAT0.midConvex_setOf_dist_apply_le`,
-  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`.
+  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`, `Cslib.CAT0.MidConvex.closure`.
 * `Cslib.CAT0.infDist_mid_sq_le`.
 * `Cslib.CAT0.exists_isMinOn_of_midConvex`.
 
@@ -104,6 +104,19 @@ theorem MidConvex.inter {F G : Set Y} (hF : MidConvex F) (hG : MidConvex G) :
 theorem MidConvex.iInter {ι : Sort*} {F : ι → Set Y} (hF : ∀ i, MidConvex (F i)) :
     MidConvex (⋂ i, F i) := fun x hx v hv =>
   Set.mem_iInter.2 fun i => hF i x (Set.mem_iInter.1 hx i) v (Set.mem_iInter.1 hv i)
+
+/-- The closure of a convex set is convex: the midpoint is `1/2`-Lipschitz in each end
+(`Cslib.CAT0.dist_mid_mid_le_add`). -/
+theorem MidConvex.closure {F : Set Y} (hF : MidConvex F) : MidConvex (closure F) :=
+  fun _ hx _ hv =>
+  map_mem_closure₂'
+    (fun x => (LipschitzWith.of_dist_le' (K := 1) fun a b => by
+      linarith [dist_mid_mid_le_add x a x b, dist_self x, dist_nonneg (x := a) (y := b)])
+      |>.continuous)
+    (fun v => (LipschitzWith.of_dist_le' (K := 1) fun a b => by
+      linarith [dist_mid_mid_le_add a v b v, dist_self v, dist_nonneg (x := a) (y := b)])
+      |>.continuous)
+    hx hv hF
 
 /-- Closed balls are convex. -/
 theorem midConvex_closedBall (p : Y) (ρ : ℝ) : MidConvex (closedBall p ρ) := by
