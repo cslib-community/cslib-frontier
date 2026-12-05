@@ -2,7 +2,7 @@
 Copyright (c) 2024 Yaël Dillies, Damiano Testa. All rights reserved.
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Yaël Dillies, Damiano Testa, Samuel Schlesinger
+Authors: Yaël Dillies, Damiano Testa, Samuel Schlesinger, Christian Reitwiessner
 -/
 
 -- upstream: local-only (project scaffolding)
@@ -21,7 +21,7 @@ options, module-style inference and update exit codes follow that script.
 Each library is scanned relative to its configured `srcDir`, so a root such as `src/Lib.lean`
 imports `Lib.*`, without a `src` prefix.
 The shared `Mathlib.Util.GetAllModules` utility supplies discovery.
-Unlike Mathlib's script, this one writes the imports in hash order (`importLt`), not alphabetically.
+Unlike Mathlib's script, this one writes the imports in hash order (`importHash`), not alphabetically.
 -/
 
 namespace CslibFrontierScripts.MkAll
@@ -68,13 +68,11 @@ def importHash (name : String) : UInt64 :=
   let h := (h ^^^ (h >>> 33)) * 0xc4ceb9fe1a85ec53
   h ^^^ (h >>> 33)
 
-/-- Whether module `a`'s import precedes module `b`'s in an aggregator: by `importHash`, then by
-name. Alphabetical order puts the modules of one directory next to each other, so two pull requests
-that add modules to the same directory insert lines into the same gap and conflict as text on
-GitHub, which ignores the local merge driver. Hash order scatters those lines over the whole file
-(#8486). `scripts/aggregate_order.py` implements the same order for the Python tools. -/
-def importLt (a b : String) : Bool :=
-  importHash a < importHash b || (importHash a == importHash b && a < b)
+/-- Sort by module-name hash to spread concurrent insertions across the aggregator (#8486).
+Compute each hash once. The name breaks ties, matching `scripts/aggregate_order.py`. -/
+private def sortImports (modules : Array String) : Array String :=
+  let keyed := modules.map fun name => (importHash name, name)
+  (keyed.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)).map Prod.snd
 
 /-- Generate or check one aggregator in its library's source directory, restoring the caller's
 working directory even if scanning or writing fails. -/
@@ -99,7 +97,7 @@ def updateRoot (root : LibraryRoot) (git check moduleFlag : Bool) : IO Bool := d
             Fix or delete the file, then re-run `mk_all` (with `--module` if you want a \
             module-style aggregator)."
       else pure false
-    let mut allFiles := (← getAllModulesSorted git d).qsort importLt
+    let mut allFiles := sortImports (← getAllModulesSorted git d)
     if d == "Mathlib" then
       allFiles := #["Std", "Batteries"] ++ allFiles
     let fileContent :=

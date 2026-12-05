@@ -42,6 +42,8 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,10 +187,10 @@ def listed_identifiers(text: str) -> list[str]:
 
 
 def unresolved_doc_names(rel: str, text: str, by_last: dict[str, set[str]],
-                         syntax: set[str]) -> list[str]:
+                         load_syntax: Callable[[], set[str]]) -> list[str]:
     errors = []
     for token in dict.fromkeys(listed_identifiers(text)):
-        if token in syntax or token in UPSTREAM_SYNTAX or resolves(token, by_last):
+        if token in UPSTREAM_SYNTAX or resolves(token, by_last) or token in load_syntax():
             continue
         offset = max(text.find(f"`{token}`"), text.find(f"`@{token}`"), 0)
         errors.append(f"{rel}:{text.count(chr(10), 0, offset) + 1}: `{token}` is listed in a "
@@ -202,10 +204,17 @@ def check_doc_names(root: Path, modules: list[str], load_ileans) -> list[str]:
     if not any(map(listed_identifiers, texts.values())):
         return []
     by_last = known_names(load_ileans())
-    syntax = set().union(*(syntax_names(p.read_text(encoding="utf-8"))
-                           for p in sorted((root / "CslibFrontier").rglob("*.lean"))))
+
+    # Most module docs name only compiled declarations. Look for project syntax on the first miss.
+    @cache
+    def load_syntax() -> set[str]:
+        names = set()
+        for path in (root / "CslibFrontier").rglob("*.lean"):
+            names.update(syntax_names(path.read_text(encoding="utf-8")))
+        return names
+
     return [error for rel, text in texts.items()
-            for error in unresolved_doc_names(rel, text, by_last, syntax)]
+            for error in unresolved_doc_names(rel, text, by_last, load_syntax)]
 
 
 # --- Restatement-only tests ---------------------------------------------------------------------

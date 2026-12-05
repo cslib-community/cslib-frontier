@@ -49,7 +49,7 @@ ILEANS = {
 class DocNameTests(unittest.TestCase):
     def check(self, text: str, ileans: dict = ILEANS) -> list[str]:
         syntax = c.syntax_names('syntax (name := demoTactic) "demo_tactic" : tactic\n')
-        return c.unresolved_doc_names("CslibFrontier/Demo.lean", text, c.known_names(ileans), syntax)
+        return c.unresolved_doc_names("CslibFrontier/Demo.lean", text, c.known_names(ileans), lambda: syntax)
 
     def test_listed_names_resolve(self) -> None:
         self.assertEqual(self.check(MODULE + "-/\n"), [])
@@ -113,6 +113,14 @@ Mentions `Ignored.name` in prose.
 """
         self.assertEqual(c.listed_names(doc), [
             "Foo.bar", "Foo.baz", "Long.first", "Long.second", "relative", "Foo.bar_spec"])
+
+    def test_resolved_declarations_do_not_scan_sources_for_syntax(self) -> None:
+        text = "/-!\n## Main results\n* `thing_spec`: a result.\n-/\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "Demo.lean").write_text(text)
+            with mock.patch.object(pathlib.Path, "rglob", side_effect=AssertionError("scanned sources")):
+                self.assertEqual(c.check_doc_names(root, ["Demo.lean"], lambda: ILEANS), [])
 
     def test_syntax_names(self) -> None:
         text = ('syntax (name := foSimp) "fo_simp" (simpArgs)? : tactic\n'

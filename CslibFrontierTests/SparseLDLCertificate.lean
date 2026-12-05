@@ -7,8 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
-public import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
+import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -24,7 +24,7 @@ for `A = !![0, 1; -2, -3]`, generated regression certificates for RLC ladders an
 the check of the 32-state ladder by ranges of rows.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.LinearAlgebra.SparseLDLCertificateTests
 

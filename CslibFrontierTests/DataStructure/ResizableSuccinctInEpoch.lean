@@ -7,22 +7,22 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
-public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
-public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
-public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
-public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
+import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
+import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
+import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
+import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
+import CslibFrontier.Computability.WordRAM.Resizable.Basic
 
-public section
+set_option linter.privateModule false
 
 open Cslib
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
