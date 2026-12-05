@@ -5353,7 +5353,7 @@ Precomposing supplier maps induces tensor restrictions, and factoring through th
 The supplier construction uses a finite-dimensional ambient space, pointwise finite copies, and an explicit volume form.
 The underlying sector form projects to the `finrank` degree, which is the top degree in that finite-dimensional setting.
 The source also uses supplier inclusions to bound the sector under restriction.
-[Pinned source, supplier monotonicity](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L108-L109).
+[Pinned source, supplier monotonicity](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L120-L121).
 [Pinned source, Section 8, exterior sectors and supplier maps](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L14-L43).
 
 <a id="openai-sorted-memory26"></a>

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
-public import Mathlib.LinearAlgebra.Basis.Basic
+public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.Multilinear.Basic
 
 /-!
@@ -34,7 +34,7 @@ variable {K : Type} [CommSemiring K]
   entry x := F fun i => a i (x i)
 
 /-- Evaluating a multilinear form on local lists restricts its tensor in local bases. -/
-theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X : ι → Type}
+theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X : ι → Type*}
     [∀ i, AddCommMonoid (X i)] [∀ i, Module K (X i)] {α β : ι → Type}
     [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)] [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
     (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) (b : ∀ i, Basis (β i) K (X i)) :

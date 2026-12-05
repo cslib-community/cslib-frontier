@@ -7,11 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Equivalent
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Multilinear
-public import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
+public import Mathlib.LinearAlgebra.ExteriorAlgebra.Basis
 public import Mathlib.LinearAlgebra.Pi
+public import Mathlib.Order.Antisymmetrization
 
 /-!
 # Exterior sectors for a list of supplier spaces
