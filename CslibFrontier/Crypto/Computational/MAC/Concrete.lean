@@ -10,222 +10,170 @@ module
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.Negligible
 
 /-!
-# Concrete security for PRF-based MACs and verification queries
+# Concrete resource transfers for PRF-based MACs and verification queries
 
-This module provides explicit `(t, q, ε)` concrete security bounds directly over
-`Cslib.Crypto.Game.SuccWithin` and `Cslib.Crypto.Game.IndistinguishableWithin` for the PRF-to-MAC
-and verification-query reductions in `CslibFrontier/Crypto/Computational/MAC.lean` and
-`CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean`, together with concrete-to-
-asymptotic recovery theorems for `EUFCMA`, `SUFCMA`, and `SUFCMAVq`:
+This module provides finite `(q, ε)` query-budget transfers and conditional reduction-side
+time-and-query helper steps over `Cslib.Crypto.Game.SuccWithin` and
+`Cslib.Crypto.Game.IndistinguishableWithin` for `prfMACOver`, `prfMAC`, and `MACScheme.SUFCMAVq`.
 
-* **`prfMACOver` (`macToPrfOnDistinguisher`):** concrete `EUFCMA` and `SUFCMA` bounds
-  `ε_PRF (t, q + 1) + 1 / 2 ^ outLen n` for arbitrary input/output widths `(inLen, outLen)`.
-* **`prfMAC` (`macToPrfDistinguisher`):** concrete `EUFCMA` and `SUFCMA` bounds
-  `ε_PRF (t, q + 1) + 1 / 2 ^ n`, plus general `MACScheme` concrete `EUFCMA` vs `SUFCMA` bridges
-  under unique valid tags.
-* **Generic VQ-to-SUF transfer (`MACScheme.vqToSufForger`):** query-bounded `WithinVqQueries` and
-  time-and-query `VqSufWithinTimeAndQueries` concrete reductions from `sufCmaVqGame` to `sufCmaGame`
-  with explicit `q_v * ε_SUF (t, q_s) + q_v / 2 ^ width n` (and exact `q_v * ε_SUF (t, q_s)` when
-  `q_v = 0` or `q_v ∣ 2 ^ width n`).
-* **Tight PRF-to-MAC VQ bound (`vqMacToPrfDistinguisher`):** concrete `sufCmaVqGame` bound
-  `ε_PRF (t, q_s + q_v) + q_v / 2 ^ n`, avoiding the generic `q_v * ε` loss.
+**Finite-transfer scope (`#5285`, `#11120`):** The `…_queries` theorems bound only external oracle
+queries with unbounded finite control / runtime. Because a length-preserving PRF with `n`-bit keys
+has distinguishing error at least `1 - 2 ^ (-n)` at `2` queries under query-only budgets, the
+computational `hPRF` premises can only hold with non-negligible `ε` (`≥ 1 - 2 ^ (-n)`, making the
+MAC bound `≥ 1` for `q ≥ 1`) until the shared description-budget infrastructure (`#5285`) exists.
+They are therefore finite conditional resource transfers rather than standalone concrete
+computational security theorems; genuine unconditional instantiations come from
+information-theoretic primitives (truly random functions or zero-signing-query `secretKeyTagMAC`).
+
+Genuine query-budget transfer theorems bound the outer forger's external query count
+(`IsQueryBounded` or `WithinVqQueries`), tracking exact query overheads (`q + 1` for the final PRF
+tag check in `macToPrfOnDistinguisher` / `macToPrfDistinguisher`, `q.signQueries` for
+`vqToSufForger`, and `q.signQueries + q.verifyQueries` for `vqMacToPrfDistinguisher`).
+
+The time-and-query helper lemmas (`…_of_reduction_le`) take an explicit `Game.WithinOracleTime`
+bound on the constructed reduction (`PrfMacOverWithinReduction`, `PrfMacWithinReduction`,
+`VqSufWithinReduction`, `VqPrfMacWithinReduction`), using named resource-budget structures
+`TimeQueryBudget`, `VqQueryBudget`, and `VqReductionBudget`. Because that predicate lives inside
+the admitted class, they are conditional algebraic reduction steps rather than standalone security
+theorems (`#11131`); for uniform asymptotic `IsOraclePPT` security, use
+`CslibFrontier.Crypto.Computational.MAC` and
+`CslibFrontier.Crypto.Computational.MAC.VerificationQueries`.
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinVqQueries`: concrete `(q_s, q_v)` signing and verification query budget for
+* `Cslib.Crypto.TimeQueryBudget`, `Cslib.Crypto.VqQueryBudget`,
+  `Cslib.Crypto.VqReductionBudget`: named concrete query and reduction-time resource records.
+* `Cslib.Crypto.WithinVqQueries`: separate signing-query and verification-query budgets for
   `VqForger`.
-* `Cslib.Crypto.PrfMacOverWithinTimeAndQueries`, `Cslib.Crypto.PrfMacWithinTimeAndQueries`:
-  concrete `(t, q)` resource predicates combining `Game.WithinOracleTime` on the PRF reduction with
-  forger query budget `q`.
-* `Cslib.Crypto.VqSufWithinTimeAndQueries`, `Cslib.Crypto.VqPrfMacWithinTimeAndQueries`:
-  concrete `(t, q)` resource predicates for verification-query MAC forgers.
+* `Cslib.Crypto.PrfMacOverWithinReduction`, `Cslib.Crypto.PrfMacWithinReduction`,
+  `Cslib.Crypto.VqSufWithinReduction`, `Cslib.Crypto.VqPrfMacWithinReduction`: reduction-side
+  resource predicates bounding the constructed reduction's oracle runtime together with the outer
+  forger's queries.
 
 ## Main results
 
 * `Cslib.Crypto.sufCma_prfMACOver_succWithin_queries`,
-  `Cslib.Crypto.sufCma_prfMACOver_succWithin`: concrete query-bounded and `(t, q)` `SUFCMA` bounds
-  for `prfMACOver`.
-* `Cslib.Crypto.eufCma_prfMACOver_succWithin_queries`,
-  `Cslib.Crypto.eufCma_prfMACOver_succWithin`: concrete `EUFCMA` bounds for `prfMACOver`.
-* `Cslib.Crypto.sufCma_prfMAC_succWithin_queries`, `Cslib.Crypto.sufCma_prfMAC_succWithin`,
-  `Cslib.Crypto.eufCma_prfMAC_succWithin_queries`, `Cslib.Crypto.eufCma_prfMAC_succWithin`:
-  concrete `SUFCMA` and `EUFCMA` bounds for `prfMAC`.
+  `Cslib.Crypto.eufCma_prfMACOver_succWithin_queries`: query-bounded concrete `SUFCMA` and
+  `EUFCMA` bounds for `prfMACOver` (`ε_PRF n (q + 1) + 1 / 2 ^ outLen n`).
+* `Cslib.Crypto.sufCma_prfMAC_succWithin_queries`,
+  `Cslib.Crypto.eufCma_prfMAC_succWithin_queries`: query-bounded concrete `SUFCMA` and `EUFCMA`
+  bounds for `prfMAC` (`ε_PRF n (q + 1) + 1 / 2 ^ n`).
 * `Cslib.Crypto.eufCma_succWithin_of_sufCma`,
-  `Cslib.Crypto.sufCma_succWithin_iff_eufCma_of_unique_tag`: general `MACScheme` concrete `EUFCMA`
-  vs `SUFCMA` bridges.
+  `Cslib.Crypto.sufCma_succWithin_iff_eufCma_of_unique_tag`,
+  `Cslib.Crypto.sufCma_prfMAC_succWithin_iff_eufCma`: resource-parametric `EUFCMA`/`SUFCMA`
+  equivalences.
 * `Cslib.Crypto.sufCmaVq_succWithin_withinQueries_add`,
-  `Cslib.Crypto.sufCmaVq_succWithin_withinQueries`, `Cslib.Crypto.sufCmaVq_succWithin_add`,
-  `Cslib.Crypto.sufCmaVq_succWithin`: generic concrete VQ-to-SUF `Game.SuccWithin` reductions.
-* `Cslib.Crypto.sufCmaVq_prfMAC_succWithin_queries`, `Cslib.Crypto.sufCmaVq_prfMAC_succWithin`:
-  tight concrete `SUFCMAVq` bounds for `prfMAC` without the `q_v * ε` factor.
-* `Cslib.Crypto.sufCma_prfMACOver_of_concrete`, `Cslib.Crypto.eufCma_prfMACOver_of_concrete`,
-  `Cslib.Crypto.sufCma_prfMAC_of_concrete`, `Cslib.Crypto.eufCma_prfMAC_of_concrete`,
-  `Cslib.Crypto.sufCmaVq_of_concrete`, `Cslib.Crypto.sufCmaVq_prfMAC_of_concrete`: asymptotic
-  security recovery theorems from concrete bounds.
+  `Cslib.Crypto.sufCmaVq_succWithin_withinQueries`: query-bounded `SUFCMAVq`-to-`SUFCMA` transfers
+  with `q.verifyQueries * ε_SUF + q.verifyQueries / 2 ^ width n` and exact divisibility.
+* `Cslib.Crypto.sufCmaVq_prfMAC_succWithin_queries`: tight query-bounded `SUFCMAVq` bound for
+  `prfMAC` (`ε_PRF n (q.signQueries + q.verifyQueries) + q.verifyQueries / 2 ^ n`).
+* `Cslib.Crypto.sufCma_prfMACOver_succWithin_of_reduction_le`,
+  `Cslib.Crypto.eufCma_prfMACOver_succWithin_of_reduction_le`,
+  `Cslib.Crypto.sufCma_prfMAC_succWithin_of_reduction_le`,
+  `Cslib.Crypto.eufCma_prfMAC_succWithin_of_reduction_le`,
+  `Cslib.Crypto.sufCmaVq_succWithin_add_of_reduction_le`,
+  `Cslib.Crypto.sufCmaVq_succWithin_of_reduction_le`,
+  `Cslib.Crypto.sufCmaVq_prfMAC_succWithin_of_reduction_le`: conditional reduction-side time-and-
+  query helper steps.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Section 6.2 (Theorem 6.1, pp. 220–223), Section 6.3 (Theorem 6.2, p. 224), and Section 6.14
+  (Exercise 6.2, p. 246).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
-open Probability ProbOracleComp
+open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-private theorem exists_withinOracleTime_of_isOraclePPT {Operation β : Type}
-    [DecidableEq Operation] {output : β ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    (hPPT : IsOraclePPT output program) :
-    ∃ t : ℕ → ℕ, PolynomiallyBounded t ∧
-      ∀ n, Game.WithinOracleTime output n (t n) program := by
-  obtain ⟨T, hTPb, hT⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp hPPT
-  obtain ⟨c, d, hc⟩ := hTPb.exists_le
-  refine ⟨fun n => c * (n + 1) ^ d, by growth_poly, fun n => ⟨T, fun m hm => ?_, hT⟩⟩
-  dsimp only at hm
-  exact (hc (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
+/-! ### Named concrete resource budgets and reduction predicates -/
 
-private theorem exists_queryBound_of_isOraclePPT {Operation β : Type} [DecidableEq Operation]
-    {output : β ↪ List Bool} {program : ℕ → List Bool → WordOracleComp Operation β}
-    (hPPT : IsOraclePPT output program) :
-    ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (program n []).IsQueryBounded (Q n) := by
-  obtain ⟨Q, _, hQPb, hQ⟩ := hPPT.exists_computable_queryBound
-  exact ⟨Q, hQPb, fun n => by simpa only [List.length_nil, Nat.add_zero] using (hQ n []).1⟩
+/-- Named concrete resource budget tracking the constructed reduction's oracle halting step bound
+`redTime` together with the outer forger's external query limit `queries`. -/
+structure TimeQueryBudget where
+  /-- Oracle halting step bound on the constructed reduction. -/
+  redTime : ℕ
+  /-- Query limit on the outer forger. -/
+  queries : ℕ
 
-private theorem exists_computableQueryBound_of_isOraclePPT {Operation β : Type}
-    [DecidableEq Operation] {output : β ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    (hPPT : IsOraclePPT output program) :
-    ∃ Q : ℕ → ℕ,
-      Turing.MultiTapeTM.ComputableInPolyTime Q Turing.MultiTapeTM.encUnary
-        Turing.MultiTapeTM.encUnary ∧
-      PolynomiallyBounded Q ∧ ∀ n, (program n []).IsQueryBounded (Q n) := by
-  obtain ⟨Q, hQPoly, hQPb, hQ⟩ := hPPT.exists_computable_queryBound
-  exact ⟨Q, hQPoly, hQPb, fun n => by
-    simpa only [List.length_nil, Nat.add_zero] using (hQ n []).1⟩
+/-- Named concrete query budget separating signing queries and verification queries for a
+`VqForger`. -/
+structure VqQueryBudget where
+  /-- Signing-query limit `(false, msg)`. -/
+  signQueries : ℕ
+  /-- Verification-query limit `(true, raw)`. -/
+  verifyQueries : ℕ
 
-/-! ### Query-budget and `(t, q)` resource predicates -/
+/-- Named concrete resource budget tracking the constructed reduction's oracle halting step bound
+`redTime` together with separate signing and verification query limits for a `VqForger`. -/
+structure VqReductionBudget where
+  /-- Oracle halting step bound on the constructed reduction. -/
+  redTime : ℕ
+  /-- Signing-query limit `(false, msg)` on the outer `VqForger`. -/
+  signQueries : ℕ
+  /-- Verification-query limit `(true, raw)` on the outer `VqForger`. -/
+  verifyQueries : ℕ
 
-/-- Concrete `(q_s, q_v)` signing and verification query budget for `VqForger`: at security
-parameter `n` on empty auxiliary input `[]`, the forger makes at most `q.1` signing queries and at
-most `q.2` verification queries. -/
-def WithinVqQueries (n : ℕ) (q : ℕ × ℕ) (adversary : VqForger) : Prop :=
-  IsWordSigningQueryBounded (adversary n []) q.1 ∧
-    IsWordVerificationQueryBounded (adversary n []) q.2
+/-- Concrete signing- and verification-query budget on `adversary n []`. -/
+@[expose] def WithinVqQueries (n : ℕ) (q : VqQueryBudget) (adversary : VqForger) : Prop :=
+  IsWordSigningQueryBounded (adversary n []) q.signQueries ∧
+    IsWordVerificationQueryBounded (adversary n []) q.verifyQueries
 
-/-- Total query budget `(adversary n []).IsQueryBounded q` yields `WithinVqQueries n (q, q)`. -/
+/-- A combined total query budget `q` on `adversary n []` induces `WithinVqQueries n ⟨q, q⟩`. -/
 theorem WithinVqQueries.of_isQueryBounded {adversary : VqForger} {n q : ℕ}
-    (hQ : (adversary n []).IsQueryBounded q) :
-    WithinVqQueries n (q, q) adversary :=
+    (hQ : (adversary n []).IsQueryBounded q) : WithinVqQueries n ⟨q, q⟩ adversary :=
   ⟨IsWordSigningQueryBounded.of_isQueryBounded hQ,
     IsWordVerificationQueryBounded.of_isQueryBounded hQ⟩
 
-/-- Concrete `(t, q)` resource predicate for `prfMACOver` forgers combining `Game.WithinOracleTime`
-on `macToPrfOnDistinguisher` with forger query budget `r.2`. -/
-def PrfMacOverWithinTimeAndQueries (inLen outLen : ℕ → ℕ) (n : ℕ) (r : ℕ × ℕ)
+/-- Reduction-side `(redTime, queries)` predicate for `prfMACOver`: bounds `Game.WithinOracleTime`
+of the constructed PRF distinguisher `macToPrfOnDistinguisher` by `r.redTime` and the outer
+forger's signing queries by `r.queries`. -/
+@[expose] def PrfMacOverWithinReduction (inLen outLen : ℕ → ℕ) (n : ℕ) (r : TimeQueryBudget)
     (adversary : Forger) : Prop :=
-  Game.WithinOracleTime Turing.MultiTapeTM.encBool n r.1
+  Game.WithinOracleTime encBool n r.redTime
       (macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary) ∧
-    (adversary n []).IsQueryBounded r.2
+    (adversary n []).IsQueryBounded r.queries
 
-/-- Every oracle-PPT `Forger` admits polynomially bounded `(t, q)` schedules satisfying
-`PrfMacOverWithinTimeAndQueries`. -/
-theorem exists_prfMacOverWithinTimeAndQueries_of_isOraclePPT {inLen outLen : ℕ → ℕ}
-    (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (houtLen : Turing.MultiTapeTM.ComputableInPolyTime outLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    {adversary : Forger}
-    (hAdv : IsOraclePPT (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      adversary) :
-    ∃ t q : ℕ → ℕ, PolynomiallyBounded t ∧ PolynomiallyBounded q ∧
-      ∀ n, PrfMacOverWithinTimeAndQueries inLen outLen n (t n, q n) adversary := by
-  have hvalid : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun (m, msg) => msg.length == inLen m)
-      (Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
-      Encoding.encBool := by
-    change Turing.MultiTapeTM.ComputableInPolyTime
-      (fun x : ℕ × List Bool => x.2.length == inLen x.1) _ _
-    fun_prop
-  obtain ⟨t, ht, hWt⟩ := exists_withinOracleTime_of_isOraclePPT
-    (isOraclePPT_macToPrfOnDistinguisher (valid := fun m msg => msg.length == inLen m)
-      hvalid houtLen hAdv)
-  obtain ⟨q, hq, hWq⟩ := exists_queryBound_of_isOraclePPT hAdv
-  exact ⟨t, q, ht, hq, fun n => ⟨hWt n, hWq n⟩⟩
+/-- Reduction-side `(redTime, queries)` predicate for `prfMAC`: bounds `Game.WithinOracleTime` of
+the constructed PRF distinguisher `macToPrfDistinguisher` by `r.redTime` and the outer forger's
+signing queries by `r.queries`. -/
+@[expose] def PrfMacWithinReduction (n : ℕ) (r : TimeQueryBudget) (adversary : Forger) : Prop :=
+  Game.WithinOracleTime encBool n r.redTime (macToPrfDistinguisher adversary) ∧
+    (adversary n []).IsQueryBounded r.queries
 
-/-- Concrete `(t, q)` resource predicate for `prfMAC` forgers combining `Game.WithinOracleTime` on
-`macToPrfDistinguisher` with forger query budget `r.2`. -/
-def PrfMacWithinTimeAndQueries (n : ℕ) (r : ℕ × ℕ) (adversary : Forger) : Prop :=
-  Game.WithinOracleTime Turing.MultiTapeTM.encBool n r.1 (macToPrfDistinguisher adversary) ∧
-    (adversary n []).IsQueryBounded r.2
-
-/-- Every oracle-PPT `Forger` admits polynomially bounded `(t, q)` schedules satisfying
-`PrfMacWithinTimeAndQueries`. -/
-theorem exists_prfMacWithinTimeAndQueries_of_isOraclePPT {adversary : Forger}
-    (hAdv : IsOraclePPT (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      adversary) :
-    ∃ t q : ℕ → ℕ, PolynomiallyBounded t ∧ PolynomiallyBounded q ∧
-      ∀ n, PrfMacWithinTimeAndQueries n (t n, q n) adversary := by
-  obtain ⟨t, ht, hWt⟩ := exists_withinOracleTime_of_isOraclePPT
-    (isOraclePPT_macToPrfDistinguisher hAdv)
-  obtain ⟨q, hq, hWq⟩ := exists_queryBound_of_isOraclePPT hAdv
-  exact ⟨t, q, ht, hq, fun n => ⟨hWt n, hWq n⟩⟩
-
-/-- Concrete `(t, q_s)` resource predicate for `VqForger` under `MACScheme.vqToSufForger` at
-verification-query budget `Qv`. -/
-def VqSufWithinTimeAndQueries (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
-    (n : ℕ) (r : ℕ × ℕ) (adversary : VqForger) : Prop :=
-  Game.WithinOracleTime
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits) n r.1
+/-- Reduction-side resource predicate for `MACScheme.vqToSufForger`: bounds
+`Game.WithinOracleTime` of `M.vqToSufForger tagBound width Qv adversary` by `r.redTime` and the
+outer `VqForger`'s signing/verification queries by `r.signQueries` and `r.verifyQueries`. -/
+@[expose] def VqSufWithinReduction (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
+    (n : ℕ) (r : VqReductionBudget) (adversary : VqForger) : Prop :=
+  Game.WithinOracleTime (encProd encBits encBits) n r.redTime
       (M.vqToSufForger tagBound width Qv adversary) ∧
-    WithinVqQueries n (r.2, Qv n) adversary
+    IsWordSigningQueryBounded (adversary n []) r.signQueries ∧
+    IsWordVerificationQueryBounded (adversary n []) r.verifyQueries
 
-/-- Every oracle-PPT `VqForger` admits polynomially bounded `(t, q_s, Qv)` schedules with
-polynomial-time `Qv` satisfying `VqSufWithinTimeAndQueries`. -/
-theorem exists_vqSufWithinTimeAndQueries_of_isOraclePPT (M : MACScheme)
-    {tagBound width : ℕ → ℕ}
-    (htagBound : Turing.MultiTapeTM.ComputableInPolyTime tagBound Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hwidth : Turing.MultiTapeTM.ComputableInPolyTime width Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    {adversary : VqForger}
-    (hAdv : IsOraclePPT (Turing.MultiTapeTM.encFinEnum Unit) adversary) :
-    ∃ t qs Qv : ℕ → ℕ,
-      Turing.MultiTapeTM.ComputableInPolyTime Qv Turing.MultiTapeTM.encUnary
-        Turing.MultiTapeTM.encUnary ∧
-      PolynomiallyBounded t ∧ PolynomiallyBounded qs ∧ PolynomiallyBounded Qv ∧
-      ∀ n, VqSufWithinTimeAndQueries M tagBound width Qv n (t n, qs n) adversary := by
-  obtain ⟨Q, hQPoly, hQPb, hQ⟩ := exists_computableQueryBound_of_isOraclePPT hAdv
-  obtain ⟨t, ht, hWt⟩ := exists_withinOracleTime_of_isOraclePPT
-    (M.isOraclePPT_vqToSufForger htagBound hwidth hQPoly hAdv)
-  exact ⟨t, Q, Q, hQPoly, ht, hQPb, hQPb, fun n =>
-    ⟨hWt n, WithinVqQueries.of_isQueryBounded (hQ n)⟩⟩
-
-/-- Concrete `(t, (q_s, q_v))` resource predicate for `VqForger` combining
-`Game.WithinOracleTime` on `vqMacToPrfDistinguisher` with `WithinVqQueries`. -/
-def VqPrfMacWithinTimeAndQueries (n : ℕ) (r : ℕ × (ℕ × ℕ)) (adversary : VqForger) : Prop :=
-  Game.WithinOracleTime Turing.MultiTapeTM.encBool n r.1 (vqMacToPrfDistinguisher adversary) ∧
-    WithinVqQueries n r.2 adversary
-
-/-- Every oracle-PPT `VqForger` admits polynomially bounded `(t, q_s, q_v)` schedules satisfying
-`VqPrfMacWithinTimeAndQueries`. -/
-theorem exists_vqPrfMacWithinTimeAndQueries_of_isOraclePPT {adversary : VqForger}
-    (hAdv : IsOraclePPT (Turing.MultiTapeTM.encFinEnum Unit) adversary) :
-    ∃ t qs qv : ℕ → ℕ, PolynomiallyBounded t ∧ PolynomiallyBounded qs ∧ PolynomiallyBounded qv ∧
-      ∀ n, VqPrfMacWithinTimeAndQueries n (t n, (qs n, qv n)) adversary := by
-  obtain ⟨t, ht, hWt⟩ := exists_withinOracleTime_of_isOraclePPT
-    (isOraclePPT_vqMacToPrfDistinguisher hAdv)
-  obtain ⟨Q, hq, hQ⟩ := exists_queryBound_of_isOraclePPT hAdv
-  exact ⟨t, Q, Q, ht, hq, hq, fun n => ⟨hWt n, WithinVqQueries.of_isQueryBounded (hQ n)⟩⟩
+/-- Reduction-side resource predicate for `vqMacToPrfDistinguisher`: bounds
+`Game.WithinOracleTime` of `vqMacToPrfDistinguisher adversary` by `r.redTime` and the outer
+`VqForger`'s signing/verification queries by `r.signQueries` and `r.verifyQueries`. -/
+@[expose] def VqPrfMacWithinReduction (n : ℕ) (r : VqReductionBudget)
+    (adversary : VqForger) : Prop :=
+  Game.WithinOracleTime encBool n r.redTime (vqMacToPrfDistinguisher adversary) ∧
+    IsWordSigningQueryBounded (adversary n []) r.signQueries ∧
+    IsWordVerificationQueryBounded (adversary n []) r.verifyQueries
 
 /-! ### Section 1: Concrete security for `prfMACOver` (`macToPrfOnDistinguisher`) -/
 
-/-- Query-bounded concrete `SUFCMA` bound for `prfMACOver` (`ε_PRF (q + 1) + 1 / 2 ^ outLen n`)
-over `Game.SuccWithin`. -/
+/-- Finite query-budget `SUFCMA` transfer for `prfMACOver`: a forger making at most `q` signing
+queries reduces to `macToPrfOnDistinguisher` making at most `q + 1` PRF queries (`+ 1` for the
+final candidate-tag verification), giving `ε_PRF n (q + 1) + 1 / 2 ^ outLen n`. Note (`#5285`,
+`#11120`): under query-only budgets with unbounded runtime, a length-preserving keyed PRF has error
+`≥ 1 - 2 ^ (-n)` at `2` queries, so this is a finite query transfer until description budgets
+exist. -/
 theorem sufCma_prfMACOver_succWithin_queries {inLen outLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
@@ -251,8 +199,9 @@ theorem sufCma_prfMACOver_succWithin_queries {inLen outLen : ℕ → ℕ}
   exact (succProbability_sufCmaGame_prfMACOver_le hinLen hpoly hlen adversary n).trans
     (by dsimp only; gcongr)
 
-/-- Query-bounded concrete `EUFCMA` bound for `prfMACOver` (`ε_PRF (q + 1) + 1 / 2 ^ outLen n`)
-over `Game.SuccWithin`. -/
+/-- Finite query-budget `EUFCMA` transfer for `prfMACOver` (`ε_PRF n (q + 1) + 1 / 2 ^ outLen n`),
+with the same query-only unbounded-runtime caveat (`#5285`, `#11120`) as
+`sufCma_prfMACOver_succWithin_queries`. -/
 theorem eufCma_prfMACOver_succWithin_queries {inLen outLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
@@ -276,9 +225,12 @@ theorem eufCma_prfMACOver_succWithin_queries {inLen outLen : ℕ → ℕ}
       adversary n).trans
       (sufCma_prfMACOver_succWithin_queries hinLen hpoly hlen hPRF n q adversary hQ)
 
-/-- Time-and-query concrete `SUFCMA` bound for `prfMACOver` (`ε_PRF (r.1, r.2 + 1) +
-1 / 2 ^ outLen n`) over `Game.SuccWithin`. -/
-theorem sufCma_prfMACOver_succWithin {inLen outLen : ℕ → ℕ}
+/-- Conditional reduction step (helper, not a security theorem): given `PrfMacOverWithinReduction`
+(bounding `macToPrfOnDistinguisher`'s oracle runtime by `r.redTime` and the forger's queries by
+`r.queries`), transfers a concrete `(Game.WithinTimeAndQueries, ε)` PRF bound to
+`prfMACOver.sufCmaGame`. For uniform asymptotic `IsOraclePPT` security, use
+`PseudorandomFunctionOver.sufCma_prfMACOver` in `CslibFrontier/Crypto/Computational/MAC.lean`. -/
+theorem sufCma_prfMACOver_succWithin_of_reduction_le {inLen outLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
       Turing.MultiTapeTM.encUnary)
@@ -294,18 +246,18 @@ theorem sufCma_prfMACOver_succWithin {inLen outLen : ℕ → ℕ}
       (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε) :
     Game.SuccWithin
       (fun adversary n => ((prfMACOver inLen hinLen family hpoly).sufCmaGame adversary n).eval)
-      (PrfMacOverWithinTimeAndQueries inLen outLen)
-      (fun n r => ε n (r.1, r.2 + 1) + 1 / 2 ^ outLen n) := by
+      (PrfMacOverWithinReduction inLen outLen)
+      (fun n r => ε n (r.redTime, r.queries + 1) + 1 / 2 ^ outLen n) := by
   intro n r adversary ⟨hT, hQ⟩
-  have hRed := hPRF n (r.1, r.2 + 1)
+  have hRed := hPRF n (r.redTime, r.queries + 1)
     (macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary)
     ⟨hT, isQueryBounded_macToPrfOnDistinguisher _ outLen adversary hQ⟩
   exact (succProbability_sufCmaGame_prfMACOver_le hinLen hpoly hlen adversary n).trans
     (by dsimp only; gcongr)
 
-/-- Time-and-query concrete `EUFCMA` bound for `prfMACOver` (`ε_PRF (r.1, r.2 + 1) +
-1 / 2 ^ outLen n`) over `Game.SuccWithin`. -/
-theorem eufCma_prfMACOver_succWithin {inLen outLen : ℕ → ℕ}
+/-- Conditional reduction step (helper, not a security theorem): `EUFCMA` corollary of
+`sufCma_prfMACOver_succWithin_of_reduction_le` over `PrfMacOverWithinReduction`. -/
+theorem eufCma_prfMACOver_succWithin_of_reduction_le {inLen outLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
       Turing.MultiTapeTM.encUnary)
@@ -321,74 +273,20 @@ theorem eufCma_prfMACOver_succWithin {inLen outLen : ℕ → ℕ}
       (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε) :
     Game.SuccWithin
       (fun adversary n => ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n).eval)
-      (PrfMacOverWithinTimeAndQueries inLen outLen)
-      (fun n r => ε n (r.1, r.2 + 1) + 1 / 2 ^ outLen n) :=
+      (PrfMacOverWithinReduction inLen outLen)
+      (fun n r => ε n (r.redTime, r.queries + 1) + 1 / 2 ^ outLen n) :=
   fun n r adversary hW =>
     ((prfMACOver inLen hinLen family hpoly).succProbability_eufCmaGame_le_sufCmaGame
       adversary n).trans
-      (sufCma_prfMACOver_succWithin hinLen hpoly hlen hPRF n r adversary hW)
-
-/-- Asymptotic `SUFCMA` recovery for `prfMACOver` from a concrete PRF bound over
-`Game.WithinTimeAndQueries`. -/
-theorem sufCma_prfMACOver_of_concrete {inLen outLen : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (houtLen : Turing.MultiTapeTM.ComputableInPolyTime outLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits)
-    (hlen : ∀ key query, query.length = inLen key.length →
-      (family key query).length = outLen key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame inLen family D n).eval)
-      (fun D n => (prfIdealGame inLen outLen D n).eval)
-      (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n)))
-    (hguess : Negligible (fun n => (1 : ℝ≥0) / 2 ^ outLen n)) :
-    (prfMACOver inLen hinLen family hpoly).SUFCMA := by
-  refine Game.SuccWithin.indistinguishable_pure_false
-    (PolyResource := fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    (sufCma_prfMACOver_succWithin hinLen hpoly hlen hPRF)
-    (fun adversary hAdv => ?_) (fun r ⟨ht, hq⟩ => ?_)
-  · obtain ⟨t, q, ht, hq, hw⟩ :=
-      exists_prfMacOverWithinTimeAndQueries_of_isOraclePPT hinLen houtLen hAdv
-    exact ⟨fun n => (t n, q n), ⟨ht, hq⟩, hw⟩
-  · have hqPlus : PolynomiallyBounded (fun n => (r n).2 + 1) := by growth_poly
-    exact (hnegl ht hqPlus).add hguess
-
-/-- Asymptotic `EUFCMA` recovery for `prfMACOver` from a concrete PRF bound over
-`Game.WithinTimeAndQueries`. -/
-theorem eufCma_prfMACOver_of_concrete {inLen outLen : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hinLen : Turing.MultiTapeTM.ComputableInPolyTime inLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (houtLen : Turing.MultiTapeTM.ComputableInPolyTime outLen Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits)
-    (hlen : ∀ key query, query.length = inLen key.length →
-      (family key query).length = outLen key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame inLen family D n).eval)
-      (fun D n => (prfIdealGame inLen outLen D n).eval)
-      (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n)))
-    (hguess : Negligible (fun n => (1 : ℝ≥0) / 2 ^ outLen n)) :
-    (prfMACOver inLen hinLen family hpoly).EUFCMA :=
-  (sufCma_prfMACOver_of_concrete hinLen houtLen hpoly hlen hPRF hnegl hguess).eufCma
+      (sufCma_prfMACOver_succWithin_of_reduction_le hinLen hpoly hlen hPRF n r adversary hW)
 
 /-! ### Section 2: Concrete security for `prfMAC` and general `MACScheme` bridges -/
 
-/-- Query-bounded concrete `SUFCMA` bound for `prfMAC` (`ε_PRF (q + 1) + 1 / 2 ^ n`) over
-`Game.SuccWithin`. -/
+/-- Finite query-budget `SUFCMA` transfer for `prfMAC`: a forger making at most `q` signing queries
+reduces to `macToPrfDistinguisher` making at most `q + 1` PRF queries (`+ 1` for the final
+candidate-tag check), giving `ε_PRF n (q + 1) + 1 / 2 ^ n`. Note (`#5285`, `#11120`): under
+query-only budgets with unbounded runtime, a length-preserving keyed PRF has error `≥ 1 - 2 ^ (-n)`
+at `2` queries, so this is a finite query transfer until description budgets exist. -/
 theorem sufCma_prfMAC_succWithin_queries {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
@@ -408,8 +306,9 @@ theorem sufCma_prfMAC_succWithin_queries {family : List Bool → List Bool → L
     (isQueryBounded_macToPrfDistinguisher hQ)
   exact (succProbability_sufCmaGame_prfMAC_le hpoly hlen adversary n).trans (by dsimp only; gcongr)
 
-/-- Query-bounded concrete `EUFCMA` bound for `prfMAC` (`ε_PRF (q + 1) + 1 / 2 ^ n`) over
-`Game.SuccWithin`. -/
+/-- Finite query-budget `EUFCMA` transfer for `prfMAC` (`ε_PRF n (q + 1) + 1 / 2 ^ n`), with the
+same query-only unbounded-runtime caveat (`#5285`, `#11120`) as
+`sufCma_prfMAC_succWithin_queries`. -/
 theorem eufCma_prfMAC_succWithin_queries {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
@@ -429,9 +328,12 @@ theorem eufCma_prfMAC_succWithin_queries {family : List Bool → List Bool → L
   rw [← eval_sufCmaGame_prfMAC hpoly adversary n]
   exact sufCma_prfMAC_succWithin_queries hpoly hlen hPRF n q adversary hQ
 
-/-- Time-and-query concrete `SUFCMA` bound for `prfMAC` (`ε_PRF (r.1, r.2 + 1) + 1 / 2 ^ n`)
-over `Game.SuccWithin`. -/
-theorem sufCma_prfMAC_succWithin {family : List Bool → List Bool → List Bool}
+/-- Conditional reduction step (helper, not a security theorem): given `PrfMacWithinReduction`
+(bounding `macToPrfDistinguisher`'s oracle runtime by `r.redTime` and the forger's queries by
+`r.queries`), transfers a concrete `(Game.WithinTimeAndQueries, ε)` PRF bound to
+`prfMAC.sufCmaGame`. For uniform asymptotic `IsOraclePPT` security, use
+`PseudorandomFunction.sufCma_prfMAC` in `CslibFrontier/Crypto/Computational/MAC.lean`. -/
+theorem sufCma_prfMAC_succWithin_of_reduction_le {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBits)
@@ -443,16 +345,16 @@ theorem sufCma_prfMAC_succWithin {family : List Bool → List Bool → List Bool
       (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε) :
     Game.SuccWithin
       (fun adversary n => ((prfMAC family hpoly).sufCmaGame adversary n).eval)
-      PrfMacWithinTimeAndQueries
-      (fun n r => ε n (r.1, r.2 + 1) + 1 / 2 ^ n) := by
+      PrfMacWithinReduction
+      (fun n r => ε n (r.redTime, r.queries + 1) + 1 / 2 ^ n) := by
   intro n r adversary ⟨hT, hQ⟩
-  have hRed := hPRF n (r.1, r.2 + 1) (macToPrfDistinguisher adversary)
+  have hRed := hPRF n (r.redTime, r.queries + 1) (macToPrfDistinguisher adversary)
     ⟨hT, isQueryBounded_macToPrfDistinguisher hQ⟩
   exact (succProbability_sufCmaGame_prfMAC_le hpoly hlen adversary n).trans (by dsimp only; gcongr)
 
-/-- Time-and-query concrete `EUFCMA` bound for `prfMAC` (`ε_PRF (r.1, r.2 + 1) + 1 / 2 ^ n`)
-over `Game.SuccWithin`. -/
-theorem eufCma_prfMAC_succWithin {family : List Bool → List Bool → List Bool}
+/-- Conditional reduction step (helper, not a security theorem): `EUFCMA` corollary of
+`sufCma_prfMAC_succWithin_of_reduction_le` over `PrfMacWithinReduction`. -/
+theorem eufCma_prfMAC_succWithin_of_reduction_le {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBits)
@@ -464,55 +366,12 @@ theorem eufCma_prfMAC_succWithin {family : List Bool → List Bool → List Bool
       (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε) :
     Game.SuccWithin
       (fun adversary n => ((prfMAC family hpoly).eufCmaGame adversary n).eval)
-      PrfMacWithinTimeAndQueries
-      (fun n r => ε n (r.1, r.2 + 1) + 1 / 2 ^ n) := by
+      PrfMacWithinReduction
+      (fun n r => ε n (r.redTime, r.queries + 1) + 1 / 2 ^ n) := by
   intro n r adversary hW
   dsimp only
   rw [← eval_sufCmaGame_prfMAC hpoly adversary n]
-  exact sufCma_prfMAC_succWithin hpoly hlen hPRF n r adversary hW
-
-/-- Asymptotic `SUFCMA` recovery for `prfMAC` from a concrete PRF bound over
-`Game.WithinTimeAndQueries`. -/
-theorem sufCma_prfMAC_of_concrete {family : List Bool → List Bool → List Bool}
-    (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    (prfMAC family hpoly).SUFCMA := by
-  refine Game.SuccWithin.indistinguishable_pure_false
-    (PolyResource := fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    (sufCma_prfMAC_succWithin hpoly hlen hPRF)
-    (fun adversary hAdv => ?_) (fun r ⟨ht, hq⟩ => ?_)
-  · obtain ⟨t, q, ht, hq, hw⟩ := exists_prfMacWithinTimeAndQueries_of_isOraclePPT hAdv
-    exact ⟨fun n => (t n, q n), ⟨ht, hq⟩, hw⟩
-  · have hqPlus : PolynomiallyBounded (fun n => (r n).2 + 1) := by growth_poly
-    have hinv : Negligible (fun n => (1 : ℝ≥0) / 2 ^ n) := by negligible
-    exact (hnegl ht hqPlus).add hinv
-
-/-- Asymptotic `EUFCMA` recovery for `prfMAC` from a concrete PRF bound over
-`Game.WithinTimeAndQueries`. -/
-theorem eufCma_prfMAC_of_concrete {family : List Bool → List Bool → List Bool}
-    (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    (prfMAC family hpoly).EUFCMA :=
-  (sufCma_prfMAC_of_concrete hpoly hlen hPRF hnegl).eufCma
+  exact sufCma_prfMAC_succWithin_of_reduction_le hpoly hlen hPRF n r adversary hW
 
 /-- Any concrete `SUFCMA` bound (`Game.SuccWithin`) on a `MACScheme` transfers directly to a
 concrete `EUFCMA` bound with zero overhead. -/
@@ -549,123 +408,106 @@ theorem sufCma_prfMAC_succWithin_iff_eufCma
         Within ε ↔
       Game.SuccWithin (fun adversary n => ((prfMAC family hpoly).eufCmaGame adversary n).eval)
         Within ε := by
-  constructor
-  · exact eufCma_succWithin_of_sufCma (prfMAC family hpoly)
-  · intro hEUF n r adversary hW
-    dsimp only
-    rw [eval_sufCmaGame_prfMAC hpoly adversary n]
-    exact hEUF n r adversary hW
+  refine forall_congr' fun n => forall_congr' fun r => forall_congr' fun adversary =>
+    forall_congr' fun _ => ?_
+  dsimp only
+  rw [eval_sufCmaGame_prfMAC]
 
-/-! ### Section 3: Verification-query concrete bounds (`vqToSufForger`, `vqMacToPrfDistinguisher`)
--/
+/-! ### Section 3: Concrete `SUFCMAVq` bounds (Theorem 6.1 and Exercise 6.2) -/
 
-/-- Query-bounded concrete `SUFCMAVq` bound (`q_v * ε_SUF q_s + q_v / 2 ^ width n`) via
-`MACScheme.vqToSufForger`. -/
+/-- Query-bounded concrete `SUFCMAVq` reduction from `SUFCMA` ([BonehShoup2023], Theorem 6.1,
+pp. 221–223) with fair-coin residue bias `q.verifyQueries / 2 ^ width n`: `M.vqToSufForger`
+makes at most `q.signQueries` signing queries and achieves
+`q.verifyQueries * ε_SUF n q.signQueries + q.verifyQueries / 2 ^ width n`. -/
 theorem sufCmaVq_succWithin_withinQueries_add (M : MACScheme) (tagBound width : ℕ → ℕ)
     (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
+      ∀ msg : List Bool, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
     {ε : ℕ → ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (fun n q adversary => (adversary n []).IsQueryBounded q) ε) :
+    (hSUF : Game.SuccWithin (fun F n => (M.sufCmaGame F n).eval)
+      (fun n q F => (F n []).IsQueryBounded q) ε) :
     Game.SuccWithin (fun adversary n => (M.sufCmaVqGame adversary n).eval)
-      WithinVqQueries (fun n q => (q.2 : ℝ≥0) * ε n q.1 + (q.2 : ℝ≥0) / 2 ^ width n) := by
-  intro n q adversary ⟨hQs, hQv⟩
-  have hRed := hSUF n q.1 (M.vqToSufForger tagBound width (fun _ => q.2) adversary)
-    (M.isQueryBounded_vqToSufForger tagBound width (fun _ => q.2) hQs)
-  exact (M.succProbability_sufCmaVqGame_le_mul_add width (fun _ => q.2) (htag n) hQv).trans
-    (by dsimp only; gcongr)
+      WithinVqQueries
+      (fun n q => q.verifyQueries * ε n q.signQueries + q.verifyQueries / 2 ^ width n) := by
+  intro n q adversary ⟨hs, hv⟩
+  have hRed := hSUF n q.signQueries (M.vqToSufForger tagBound width (fun _ => q.verifyQueries)
+    adversary) (M.isQueryBounded_vqToSufForger tagBound width (fun _ => q.verifyQueries) hs)
+  exact (M.succProbability_sufCmaVqGame_le_mul_add width (fun _ => q.verifyQueries) (htag n)
+    hv).trans (by dsimp only; gcongr)
 
-/-- Query-bounded concrete `SUFCMAVq` bound (`q_v * ε_SUF q_s`) when `q_v = 0` or
-`q_v ∣ 2 ^ width n`, eliminating the additive division term. -/
+/-- Query-bounded concrete `SUFCMAVq` reduction from `SUFCMA` without additive residue bias
+when `q.verifyQueries = 0 ∨ q.verifyQueries ∣ 2 ^ width n` ([BonehShoup2023], Theorem 6.1). -/
 theorem sufCmaVq_succWithin_withinQueries (M : MACScheme) (tagBound width : ℕ → ℕ)
     (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
+      ∀ msg : List Bool, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
     {ε : ℕ → ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (fun n q adversary => (adversary n []).IsQueryBounded q) ε) :
+    (hSUF : Game.SuccWithin (fun F n => (M.sufCmaGame F n).eval)
+      (fun n q F => (F n []).IsQueryBounded q) ε) :
     Game.SuccWithin (fun adversary n => (M.sufCmaVqGame adversary n).eval)
-      (fun n q adversary => WithinVqQueries n q adversary ∧ (q.2 = 0 ∨ q.2 ∣ 2 ^ width n))
-      (fun n q => (q.2 : ℝ≥0) * ε n q.1) := by
-  intro n q adversary ⟨⟨hQs, hQv⟩, hdiv⟩
-  have hRed := hSUF n q.1 (M.vqToSufForger tagBound width (fun _ => q.2) adversary)
-    (M.isQueryBounded_vqToSufForger tagBound width (fun _ => q.2) hQs)
-  exact (M.succProbability_sufCmaVqGame_le_mul width (fun _ => q.2) (htag n) hdiv hQv).trans
-    (by dsimp only; gcongr)
+      (fun n q adversary => WithinVqQueries n q adversary ∧
+        (q.verifyQueries = 0 ∨ q.verifyQueries ∣ 2 ^ width n))
+      (fun n q => q.verifyQueries * ε n q.signQueries) := by
+  intro n q adversary ⟨⟨hs, hv⟩, hdvd⟩
+  have hRed := hSUF n q.signQueries (M.vqToSufForger tagBound width (fun _ => q.verifyQueries)
+    adversary) (M.isQueryBounded_vqToSufForger tagBound width (fun _ => q.verifyQueries) hs)
+  exact (M.succProbability_sufCmaVqGame_le_mul width (fun _ => q.verifyQueries) (htag n)
+    hdvd hv).trans (mul_le_mul_of_nonneg_left hRed zero_le)
 
-/-- Time-and-query concrete `SUFCMAVq` bound (`Qv n * ε_SUF (r.1, r.2) + Qv n / 2 ^ width n`)
-over `Game.SuccWithin` and `VqSufWithinTimeAndQueries`. -/
-theorem sufCmaVq_succWithin_add (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
+/-- Conditional reduction step (helper, not a security theorem): given `VqSufWithinReduction`
+(bounding `M.vqToSufForger`'s oracle runtime by `r.redTime` and the outer `VqForger`'s queries
+by `r.signQueries`, `r.verifyQueries`), transfers a `(Game.WithinTimeAndQueries, ε)` `SUFCMA`
+bound to `M.sufCmaVqGame` with fair-coin residue bias `r.verifyQueries / 2 ^ width n`. For
+uniform asymptotic `IsOraclePPT` security, use `MACScheme.SUFCMA.sufCmaVq` in
+`CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean`. -/
+theorem sufCmaVq_succWithin_add_of_reduction_le (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
     (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
+      ∀ msg : List Bool, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
     {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (Game.WithinTimeAndQueries
-        (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)) ε) :
+    (hSUF : Game.SuccWithin (fun F n => (M.sufCmaGame F n).eval)
+      (Game.WithinTimeAndQueries (Encoding.encProd Turing.MultiTapeTM.encBits
+        Turing.MultiTapeTM.encBits)) ε) :
     Game.SuccWithin (fun adversary n => (M.sufCmaVqGame adversary n).eval)
-      (VqSufWithinTimeAndQueries M tagBound width Qv)
-      (fun n r => (Qv n : ℝ≥0) * ε n (r.1, r.2) + (Qv n : ℝ≥0) / 2 ^ width n) := by
-  intro n r adversary ⟨hT, hQs, hQv⟩
-  have hRed := hSUF n (r.1, r.2) (M.vqToSufForger tagBound width Qv adversary)
-    ⟨hT, M.isQueryBounded_vqToSufForger tagBound width Qv hQs⟩
+      (fun n r adversary =>
+        VqSufWithinReduction M tagBound width Qv n r adversary ∧ r.verifyQueries ≤ Qv n)
+      (fun n r => Qv n * ε n (r.redTime, r.signQueries) + Qv n / 2 ^ width n) := by
+  intro n r adversary ⟨⟨hT, hs, hv⟩, hle⟩
+  have hRed := hSUF n (r.redTime, r.signQueries)
+    (M.vqToSufForger tagBound width Qv adversary)
+    ⟨hT, M.isQueryBounded_vqToSufForger tagBound width Qv hs⟩
+  have hQv : IsWordVerificationQueryBounded (adversary n []) (Qv n) := hv.mono hle
   exact (M.succProbability_sufCmaVqGame_le_mul_add width Qv (htag n) hQv).trans
     (by dsimp only; gcongr)
 
-/-- Exact multiplicative time-and-query concrete `SUFCMAVq` bound (`Qv n * ε_SUF (r.1, r.2)`)
-when `Qv n = 0` or `Qv n ∣ 2 ^ width n` for every `n`. -/
-theorem sufCmaVq_succWithin (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
+/-- Conditional reduction step (helper, not a security theorem): exact-divisibility variant of
+`sufCmaVq_succWithin_add_of_reduction_le` when `Qv n = 0 ∨ Qv n ∣ 2 ^ width n`. -/
+theorem sufCmaVq_succWithin_of_reduction_le (M : MACScheme) (tagBound width Qv : ℕ → ℕ)
     (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
-    (hdiv : ∀ n, Qv n = 0 ∨ Qv n ∣ 2 ^ width n)
+      ∀ msg : List Bool, msg.length = M.msgLen n →
+      ∀ tag ∈ (M.sign sk msg).eval.support, tag.length ≤ tagBound n)
+    (hdvd : ∀ n, Qv n = 0 ∨ Qv n ∣ 2 ^ width n)
     {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (Game.WithinTimeAndQueries
-        (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)) ε) :
+    (hSUF : Game.SuccWithin (fun F n => (M.sufCmaGame F n).eval)
+      (Game.WithinTimeAndQueries (Encoding.encProd Turing.MultiTapeTM.encBits
+        Turing.MultiTapeTM.encBits)) ε) :
     Game.SuccWithin (fun adversary n => (M.sufCmaVqGame adversary n).eval)
-      (VqSufWithinTimeAndQueries M tagBound width Qv)
-      (fun n r => (Qv n : ℝ≥0) * ε n (r.1, r.2)) := by
-  intro n r adversary ⟨hT, hQs, hQv⟩
-  have hRed := hSUF n (r.1, r.2) (M.vqToSufForger tagBound width Qv adversary)
-    ⟨hT, M.isQueryBounded_vqToSufForger tagBound width Qv hQs⟩
-  exact (M.succProbability_sufCmaVqGame_le_mul width Qv (htag n) (hdiv n) hQv).trans
-    (by dsimp only; gcongr)
+      (fun n r adversary =>
+        VqSufWithinReduction M tagBound width Qv n r adversary ∧ r.verifyQueries ≤ Qv n)
+      (fun n r => Qv n * ε n (r.redTime, r.signQueries)) := by
+  intro n r adversary ⟨⟨hT, hs, hv⟩, hle⟩
+  have hRed := hSUF n (r.redTime, r.signQueries)
+    (M.vqToSufForger tagBound width Qv adversary)
+    ⟨hT, M.isQueryBounded_vqToSufForger tagBound width Qv hs⟩
+  have hQv : IsWordVerificationQueryBounded (adversary n []) (Qv n) := hv.mono hle
+  exact (M.succProbability_sufCmaVqGame_le_mul width Qv (htag n) (hdvd n) hQv).trans
+    (mul_le_mul_of_nonneg_left hRed zero_le)
 
-/-- Asymptotic `SUFCMAVq` recovery from concrete `SUFCMA` (`Game.SuccWithin` over
-`Game.WithinTimeAndQueries`). -/
-theorem sufCmaVq_of_concrete (M : MACScheme) (tagBound : ℕ → ℕ)
-    (htagBound : Turing.MultiTapeTM.ComputableInPolyTime tagBound Turing.MultiTapeTM.encUnary
-      Turing.MultiTapeTM.encUnary)
-    (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (Game.WithinTimeAndQueries
-        (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    M.SUFCMAVq := by
-  refine MACScheme.SUFCMAVq.of_negligible fun adversary hAdv => ?_
-  obtain ⟨t, qs, Qv, hQvPoly, ht, hqs, hQvPb, hw⟩ :=
-    exists_vqSufWithinTimeAndQueries_of_isOraclePPT M htagBound
-      Turing.MultiTapeTM.ComputableInPolyTime.id' hAdv
-  have hConc := sufCmaVq_succWithin_add M tagBound id Qv htag hSUF
-  have hmain : Negligible (fun n => (Qv n : ℝ≥0) * ε n (t n, qs n)) := by
-    simpa only [mul_comm] using (hnegl ht hqs).mul_polynomiallyBounded hQvPb
-  have hdiv : Negligible (fun n => (Qv n : ℝ≥0) / 2 ^ (id n)) := by
-    obtain ⟨d, hEv⟩ := hQvPb
-    have hbound : ∀ᶠ n in Filter.atTop, (Qv n : ℝ≥0) / 2 ^ n ≤ (n : ℝ≥0) ^ d / 2 ^ n :=
-      hEv.mono fun n hn => by gcongr; exact_mod_cast hn
-    negligible eventually hbound
-  have hsum : Negligible
-      (fun n => (Qv n : ℝ≥0) * ε n (t n, qs n) + (Qv n : ℝ≥0) / 2 ^ (id n)) := hmain.add hdiv
-  exact negligible_of_le hsum fun n => hConc n (t n, qs n) adversary (hw n)
-
-/-- Tight query-bounded concrete `SUFCMAVq` bound for `prfMAC` (`ε_PRF (q_s + q_v) + q_v / 2 ^ n`)
-via `vqMacToPrfDistinguisher`, avoiding the generic `q_v * ε` multiplication loss. -/
+/-- Tight finite query-budget `SUFCMAVq` transfer for `prfMAC` ([BonehShoup2023], Exercise 6.2,
+p. 246): `vqMacToPrfDistinguisher` makes at most `q.signQueries + q.verifyQueries` PRF queries and
+avoids any `q.verifyQueries` factor on `ε_PRF`. As with `sufCma_prfMAC_succWithin_queries`, this is
+a finite query-budget transfer whose query-only `hPRF` premise can only hold with non-negligible
+error under unbounded runtime until `#5285` description budgets land. -/
 theorem sufCmaVq_prfMAC_succWithin_queries {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
@@ -676,16 +518,23 @@ theorem sufCmaVq_prfMAC_succWithin_queries {family : List Bool → List Bool →
       (fun D n => (prfRealGame id family D n).eval)
       (fun D n => (prfIdealGame id id D n).eval)
       (fun n q D => (D n []).IsQueryBounded q) ε) :
-    Game.SuccWithin (fun adversary n => ((prfMAC family hpoly).sufCmaVqGame adversary n).eval)
-      WithinVqQueries (fun n q => ε n (q.1 + q.2) + (q.2 : ℝ≥0) / 2 ^ n) := by
-  intro n q adversary ⟨hQs, hQv⟩
-  have hRed := hPRF n (q.1 + q.2) (vqMacToPrfDistinguisher adversary)
-    (isQueryBounded_vqMacToPrfDistinguisher hQs hQv)
-  exact (succProbability_sufCmaVqGame_prfMAC_le hpoly hlen hQv).trans (by dsimp only; gcongr)
+    Game.SuccWithin
+      (fun adversary n => ((prfMAC family hpoly).sufCmaVqGame adversary n).eval)
+      WithinVqQueries
+      (fun n q => ε n (q.signQueries + q.verifyQueries) + q.verifyQueries / 2 ^ n) := by
+  intro n q adversary ⟨hs, hv⟩
+  have hRed := hPRF n (q.signQueries + q.verifyQueries) (vqMacToPrfDistinguisher adversary)
+    (isQueryBounded_vqMacToPrfDistinguisher hs hv)
+  exact (succProbability_sufCmaVqGame_prfMAC_le hpoly hlen hv).trans (by dsimp only; gcongr)
 
-/-- Tight time-and-query concrete `SUFCMAVq` bound for `prfMAC` (`ε_PRF (r.1, r.2.1 + r.2.2) +
-r.2.2 / 2 ^ n`) over `Game.SuccWithin` and `VqPrfMacWithinTimeAndQueries`. -/
-theorem sufCmaVq_prfMAC_succWithin {family : List Bool → List Bool → List Bool}
+/-- Conditional reduction step (helper, not a security theorem): given `VqPrfMacWithinReduction`
+(bounding `vqMacToPrfDistinguisher`'s oracle runtime by `r.redTime` and the outer `VqForger`'s
+signing/verification queries by `r.signQueries`, `r.verifyQueries`), transfers a
+`(Game.WithinTimeAndQueries, ε)` PRF bound to `(prfMAC family hpoly).sufCmaVqGame` without a
+`q_v * ε_PRF` factor. For uniform asymptotic `IsOraclePPT` security, use
+`PseudorandomFunction.sufCmaVq_prfMAC` in
+`CslibFrontier/Crypto/Computational/MAC/VerificationQueries.lean`. -/
+theorem sufCmaVq_prfMAC_succWithin_of_reduction_le {family : List Bool → List Bool → List Bool}
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
       (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBits)
@@ -695,41 +544,13 @@ theorem sufCmaVq_prfMAC_succWithin {family : List Bool → List Bool → List Bo
       (fun D n => (prfRealGame id family D n).eval)
       (fun D n => (prfIdealGame id id D n).eval)
       (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε) :
-    Game.SuccWithin (fun adversary n => ((prfMAC family hpoly).sufCmaVqGame adversary n).eval)
-      VqPrfMacWithinTimeAndQueries
-      (fun n (t, qs, qv) => ε n (t, qs + qv) + (qv : ℝ≥0) / 2 ^ n) := by
-  intro n ⟨t, qs, qv⟩ adversary ⟨hT, hQs, hQv⟩
-  have hRed := hPRF n (t, qs + qv) (vqMacToPrfDistinguisher adversary)
-    ⟨hT, isQueryBounded_vqMacToPrfDistinguisher hQs hQv⟩
-  exact (succProbability_sufCmaVqGame_prfMAC_le hpoly hlen hQv).trans (by dsimp only; gcongr)
-
-/-- Tight asymptotic `SUFCMAVq` recovery for `prfMAC` from a concrete PRF bound over
-`Game.WithinTimeAndQueries`. -/
-theorem sufCmaVq_prfMAC_of_concrete {family : List Bool → List Bool → List Bool}
-    (hpoly : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      Turing.MultiTapeTM.encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (Game.WithinTimeAndQueries Turing.MultiTapeTM.encBool) ε)
-    (hnegl : ∀ {T Q : ℕ → ℕ}, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    (prfMAC family hpoly).SUFCMAVq := by
-  refine MACScheme.SUFCMAVq.of_negligible fun adversary hAdv => ?_
-  obtain ⟨t, qs, qv, ht, hqs, hqv, hw⟩ :=
-    exists_vqPrfMacWithinTimeAndQueries_of_isOraclePPT hAdv
-  have hConc := sufCmaVq_prfMAC_succWithin hpoly hlen hPRF
-  have hqSum : PolynomiallyBounded (fun n => qs n + qv n) := by growth_poly
-  have hdiv : Negligible (fun n => (qv n : ℝ≥0) / 2 ^ n) := by
-    obtain ⟨d, hEv⟩ := hqv
-    have hbound : ∀ᶠ n in Filter.atTop, (qv n : ℝ≥0) / 2 ^ n ≤ (n : ℝ≥0) ^ d / 2 ^ n :=
-      hEv.mono fun n hn => by gcongr; exact_mod_cast hn
-    negligible eventually hbound
-  have hsum : Negligible (fun n => ε n (t n, qs n + qv n) + (qv n : ℝ≥0) / 2 ^ n) :=
-    (hnegl ht hqSum).add hdiv
-  exact negligible_of_le hsum fun n => hConc n (t n, (qs n, qv n)) adversary (hw n)
+    Game.SuccWithin
+      (fun adversary n => ((prfMAC family hpoly).sufCmaVqGame adversary n).eval)
+      VqPrfMacWithinReduction
+      (fun n r => ε n (r.redTime, r.signQueries + r.verifyQueries) + r.verifyQueries / 2 ^ n) := by
+  intro n r adversary ⟨hT, hs, hv⟩
+  have hRed := hPRF n (r.redTime, r.signQueries + r.verifyQueries)
+    (vqMacToPrfDistinguisher adversary) ⟨hT, isQueryBounded_vqMacToPrfDistinguisher hs hv⟩
+  exact (succProbability_sufCmaVqGame_prfMAC_le hpoly hlen hv).trans (by dsimp only; gcongr)
 
 end Cslib.Crypto

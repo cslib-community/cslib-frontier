@@ -14,6 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Compo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
@@ -48,8 +52,9 @@ schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
 * `Cslib.Probability.ComputesInTimeOn.uniform_bool`: drawing a fair bit in `1` step.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.computesInTimeOn`: plain deterministic computations
   lift with exact step bound `t`.
-* `Cslib.Probability.ComputesInTimeOn.bind`, `.preprocess`, `.map`: quantitative composition with
-  explicit step bounds.
+* `Cslib.Probability.ComputesInTimeOn.bind`, `.keep_input`, `.bind_with`, `.map_with`,
+  `.preprocess`, `.map`: quantitative composition (including retained-input variants) with explicit
+  step bounds.
 * `Cslib.Probability.isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
   `Cslib.Probability.isPPT_iff_exists_polyBounded_computesInTime`: equivalence with `IsPPTOn` and
   `IsPPT`.
@@ -186,6 +191,62 @@ theorem bind {first : α → ProbComp β} {second : β → ProbComp γ}
   rw [m₂.eval_runClosed_eq_of_halted (middle b) (ht₂ a b hb) (hm₂ b).2]
   exact (hm₂ b).1
 
+/-- Retain the encoded caller input as a delimited prefix beside a probabilistic output, charging
+framing and rewind (`4 * (input a).length + 8` steps). -/
+theorem keep_input {program : α → ProbComp β}
+    (hprogram : ComputesInTimeOn input middle t program) :
+    ComputesInTimeOn input (encProd input middle)
+      (fun a => 4 * (input a).length + 8 + t a)
+      (fun a => (fun b => (a, b)) <$> program a) := by
+  obtain ⟨k, State, hfinite, machine, hmachine⟩ := hprogram
+  let delimit0 := Encodings.frameT.toTM.seq (rewindInput Bool)
+  let e : Fin 0 ↪ Fin k := Function.Embedding.ofIsEmpty
+  let prepare := delimit0.extendTapes e
+  refine ⟨k, _, inferInstance, (Turing.MultiTapePTM.ofDeterministic prepare).seq machine,
+    fun a => ?_⟩
+  obtain ⟨hout, hhalt⟩ := hmachine a
+  have htidy0 : delimit0.ComputesTidilyInTimeAndSpace (input a) (delimit (input a))
+      (4 * (input a).length + 8) 0 := by
+    simpa only [Encodings.frameT_q₀, Encodings.frameT_run] using
+      Encodings.frameT.computesTidily (input a)
+  have hrun0 : delimit0.runFrom (delimit0.initCfg (input a)) (4 * (input a).length + 8) =
+      Turing.wordsCfg (input a) none (fun _ => []) (delimit (input a)) :=
+    htidy0.runFrom_initCfg_eq
+  have hprep : prepare.runFrom (prepare.initCfg (input a)) (4 * (input a).length + 8) =
+      Turing.wordsCfg (input a) none (fun _ => []) (delimit (input a)) := by
+    dsimp only [prepare]
+    rw [Turing.MultiTapeTM.runFrom_extendTapes,
+      show Turing.MultiTapeTM.viewCfg e ((delimit0.extendTapes e).initCfg (input a)) =
+          delimit0.initCfg (input a) from
+        Turing.Cfg.ext rfl rfl (funext fun j => Fin.elim0 j)
+          (funext fun j => Fin.elim0 j) rfl, hrun0]
+    refine Turing.Cfg.ext rfl rfl ?_ ?_ rfl <;> funext l <;>
+      · simp only [Turing.MultiTapeTM.embed, Turing.wordsCfg]
+        cases h : Turing.MultiTapeTM.partialInv e l with
+        | none => first | rfl | (apply funext; intro z; cases z <;> rfl)
+        | some j => exact Fin.elim0 j
+  refine ⟨?_, Turing.MultiTapePTM.seq_prependOutput_halted prepare machine (input a)
+    (delimit (input a)) (4 * (input a).length + 8) (t a) hprep hhalt⟩
+  rw [Turing.MultiTapePTM.eval_seq_prependOutput prepare machine (input a) (delimit (input a))
+    (4 * (input a).length + 8) (t a) hprep hhalt, ← hout, ProbComp.eval_map, PMF.map_comp,
+    PMF.map_comp]
+  rfl
+
+/-- Monadic composition where the continuation also receives the caller's original input `a`. -/
+theorem bind_with {first : α → ProbComp β} {second : α → β → ProbComp γ}
+    {t₂ : α × β → ℕ} {t₂' : α → ℕ}
+    (hfirst : ComputesInTimeOn input middle t₁ first)
+    (hsecond : ComputesInTimeOn (encProd input middle) output t₂ (fun p => second p.1 p.2))
+    (ht₂ : ∀ a b, b ∈ (ProbComp.eval (first a)).support → t₂ (a, b) ≤ t₂' a) :
+    ComputesInTimeOn input output (fun a => 2 * (4 * (input a).length + 8 + t₁ a) + t₂' a + 4)
+      (fun a => do
+        let b ← first a
+        second a b) := by
+  refine (hfirst.keep_input.bind hsecond (fun a p hp => ?_)).congr (fun a => by simp)
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hp
+  obtain ⟨b, hb, rfl⟩ := hp
+  exact ht₂ a b hb
+
 /-- A polynomially bounded halting schedule gives a uniform strict PPT certificate. -/
 theorem isPPTOn (ht : PolyBounded (fun a => (input a).length) t)
     (h : ComputesInTimeOn input output t program) :
@@ -258,6 +319,18 @@ theorem ComputesInTimeOn.map {α β γ : Type} {input : α ↪ List Bool}
     ComputesInTimeOn input output (fun a => 2 * tp a + tf' a + 4)
       (fun a => f <$> program a) := by
   simpa only [bind_pure_comp] using hprogram.bind hf.computesInTimeOn htf
+
+/-- Deterministically postprocess every sampled result using both the input and the sample. -/
+theorem ComputesInTimeOn.map_with {α β γ : Type} {input : α ↪ List Bool}
+    {middle : β ↪ List Bool} {output : γ ↪ List Bool}
+    {t₁ tf' : α → ℕ} {tf sf : α × β → ℕ} {program : α → ProbComp β} {f : α → β → γ}
+    (hprogram : ComputesInTimeOn input middle t₁ program)
+    (hf : ComputableInTimeAndSpace (fun p => f p.1 p.2) (encProd input middle) output tf sf)
+    (htf : ∀ a b, b ∈ (ProbComp.eval (program a)).support → tf (a, b) ≤ tf' a) :
+    ComputesInTimeOn input output (fun a => 2 * (4 * (input a).length + 8 + t₁ a) + tf' a + 4)
+      (fun a => f a <$> program a) := by
+  simpa only [bind_pure_comp] using
+    hprogram.bind_with (second := fun a b => pure (f a b)) hf.computesInTimeOn htf
 
 /-- Postprocess with a deterministic length-indexed bound under a monotone step function, using
 `hprogram.length_le` to bound the intermediate encoded word length by `tp a`. -/
@@ -348,5 +421,49 @@ theorem isPPT_iff_exists_polyBounded_computesInTime {β : Type}
           rw [Nat.mul_pow, ← Nat.mul_assoc]
   · rintro ⟨t, ht, hcomp⟩
     exact hcomp.isPPT ht
+
+/-- Running prefix maximum `max_{i ≤ k} f i`, turning any schedule into a monotone one. -/
+@[expose] def natMaxPrefix (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => f 0
+  | k + 1 => max (natMaxPrefix f k) (f (k + 1))
+
+theorem le_natMaxPrefix (f : ℕ → ℕ) (k : ℕ) : f k ≤ natMaxPrefix f k := by
+  cases k with
+  | zero => exact le_rfl
+  | succ k => exact le_max_right _ _
+
+theorem natMaxPrefix_mono {f : ℕ → ℕ} {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
+    natMaxPrefix f k₁ ≤ natMaxPrefix f k₂ := by
+  induction h with
+  | refl => exact le_rfl
+  | step _ ih => exact ih.trans (le_max_left _ _)
+
+theorem natMaxPrefix_le_of_forall {f : ℕ → ℕ} {K t : ℕ} (h : ∀ m ≤ K, f m ≤ t)
+    {m : ℕ} (hm : m ≤ K) : natMaxPrefix f m ≤ t := by
+  induction m with
+  | zero => exact h 0 hm
+  | succ m ih => exact max_le (ih (Nat.le_of_succ_le hm)) (h (m + 1) hm)
+
+theorem natMaxPrefix_mono_fn {f g : ℕ → ℕ} (h : ∀ m, f m ≤ g m) (k : ℕ) :
+    natMaxPrefix f k ≤ natMaxPrefix g k := by
+  induction k with
+  | zero => exact h 0
+  | succ k ih => exact max_le (ih.trans (le_max_left _ _)) ((h (k + 1)).trans (le_max_right _ _))
+
+/-- Two-variable prefix maximum `max_{i ≤ a, j ≤ b} f i j`, monotone in both arguments. -/
+@[expose] def natMaxPrefix2 (f : ℕ → ℕ → ℕ) (a b : ℕ) : ℕ :=
+  natMaxPrefix (fun i => natMaxPrefix (f i) b) a
+
+theorem le_natMaxPrefix2 (f : ℕ → ℕ → ℕ) (a b : ℕ) : f a b ≤ natMaxPrefix2 f a b :=
+  (le_natMaxPrefix (f a) b).trans (le_natMaxPrefix (fun i => natMaxPrefix (f i) b) a)
+
+theorem natMaxPrefix2_mono {f : ℕ → ℕ → ℕ} {a₁ a₂ b₁ b₂ : ℕ} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂) :
+    natMaxPrefix2 f a₁ b₁ ≤ natMaxPrefix2 f a₂ b₂ :=
+  (natMaxPrefix_mono ha).trans (natMaxPrefix_mono_fn (fun _ => natMaxPrefix_mono hb) a₂)
+
+theorem natMaxPrefix2_le_of_forall {f : ℕ → ℕ → ℕ} {A B t : ℕ}
+    (h : ∀ a ≤ A, ∀ b ≤ B, f a b ≤ t) {a b : ℕ} (ha : a ≤ A) (hb : b ≤ B) :
+    natMaxPrefix2 f a b ≤ t :=
+  natMaxPrefix_le_of_forall (fun i hi => natMaxPrefix_le_of_forall (fun j hj => h i hi j hj) hb) ha
 
 end Cslib.Probability
