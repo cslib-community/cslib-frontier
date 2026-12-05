@@ -437,23 +437,6 @@ theorem runFrom_liftNet_bind_of_pure {α β : Type}
   dsimp only [liftNet] at h ⊢
   rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
 
-private theorem closeEval_runFrom {ιE : Type} {E : ιE → Type} {α : Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s : M.State) :
-    Machine.closeEval (M.runFrom prog s) =
-      ProbOracleComp.runWith (fun q t => Machine.closeEval ((M.handle q).run t)) prog s := by
-  induction prog using ProbOracleComp.induction generalizing s with
-  | pure a => erw [Machine.runFrom_pure]; exact Machine.closeEval_pure _
-  | sample_bind _ cont ih =>
-    erw [Machine.runFrom_bind, Machine.runFrom_sample]
-    rw [ProbOracleComp.runWith_sample_bind]
-    simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-      PMF.bind_map]
-    exact bind_congr fun a => ih a s
-  | query_bind q cont ih =>
-    erw [Machine.runFrom_bind, Machine.runFrom_query]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, Machine.closeEval_bind]
-    congr 1; funext ⟨r, t⟩; exact ih r t
-
 /-- Library infrastructure (no cited result): closed evaluation of a program interpreted through
 a port-forwarding `sumHandler` against a closed machine `M` is `ProbOracleComp.runWith` of the
 closed evaluation of `M.runFrom (h q)`. -/
@@ -468,8 +451,8 @@ theorem closeEval_runFrom_interpret_sumHandler {ιK ιE : Type} {K : ιK → Typ
   have hs : (fun k => OracleComp.query (spec := probOracleSpec E) (.inl k)) =
       fun k => ProbOracleComp.sample (ProbComp.unifFin k) :=
     funext fun k => (ProbOracleComp.sample_unifFin k).symm
-  rw [hs, closeEval_runFrom, ProbOracleComp.runWith_interpret_sumHandler]
-  congr 1; funext q t; exact (closeEval_runFrom M (h q) t).symm
+  rw [hs, Machine.closeEval_runFrom, ProbOracleComp.runWith_interpret_sumHandler]
+  congr 1; funext q t; exact (Machine.closeEval_runFrom M (h q) t).symm
 
 /-- Library infrastructure (no cited result): private samples interpreted through a port-forwarding
 `sumHandler` marginalize out of closed evaluation. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 
 /-!
@@ -56,6 +57,9 @@ running time: pure computation between calls, message sizes and state growth are
   imports preserves its call budget.
 * `Cslib.Crypto.Protocols.UC.Machine.closeEval_comp_handle`: the closed distribution of one
   activation of a sequential composition.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_eq_interpret`,
+  `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom`: fixed-state closed evaluation of a closed
+  machine run via `OracleComp.interpret` and `ProbOracleComp.runWith`.
 * `Cslib.Crypto.Protocols.UC.Machine.runFrom_interpret_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_interpret_le_intertwine`,
@@ -217,6 +221,39 @@ theorem closeEval_comp_handle (A : Machine J E) (P : Machine OracleSpec.empty J)
     closeEval (((A.comp P).handle q).run (sA, sP)) =
       (closeEval (P.runFrom ((A.handle q).run sA) sP)).map (Equiv.prodAssoc _ _ _) := by
   exact closeEval_map (Equiv.prodAssoc _ _ _) (P.runFrom ((A.handle q).run sA) sP)
+
+/-- Closing a program interprets it, so closing is a monad morphism. -/
+private theorem isMonadHom_closeProgram :
+    IsMonadHom (ProbOracleComp OracleSpec.empty) ProbComp @closeProgram :=
+  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ℕ ⊕ Empty, probOracleSpec OracleSpec.empty⟩)
+    (sumHandler ProbComp.unifFin fun q => q.elim)
+
+/-- Fixed-state closed evaluation of a closed machine run presented as `OracleComp.interpret` over
+closed activation kernels. -/
+theorem closeEval_runFrom_eq_interpret (M : Machine OracleSpec.empty E)
+    (program : ProbOracleComp E α) (s : M.State) :
+    closeEval (M.runFrom program s) =
+      (OracleComp.interpret (m := StateT M.State PMF)
+        (fun q state => (closeProgram (M.handler q state)).eval) program).run s := by
+  simp only [closeEval, runFrom]
+  rw [OracleComp.map_run_interpret isMonadHom_closeProgram,
+    OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
+
+/-- Closing and evaluating a fixed-state run of a closed machine equals `ProbOracleComp.runWith`
+against the closed evaluation of its activations. -/
+theorem closeEval_runFrom (M : Machine OracleSpec.empty E) (program : ProbOracleComp E α)
+    (s : M.State) :
+    closeEval (M.runFrom program s) =
+      ProbOracleComp.runWith (fun q t => closeEval ((M.handle q).run t)) program s := by
+  rw [closeEval_runFrom_eq_interpret, ProbOracleComp.runWith_eq_run_interpret]
+  refine congrArg
+    (fun h => (OracleComp.interpret (m := StateT M.State PMF) h program).run s)
+    (funext fun q => funext fun state => ?_)
+  rcases q with n | q
+  · simp only [handler, sumHandler, StateT.lift, closeProgram_bind, closeProgram_sample,
+      closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_unifFin]
+    rfl
+  · rfl
 
 /-- Support of `closeEval (pure a)`. -/
 theorem mem_support_closeEval_pure {a x : α} :
