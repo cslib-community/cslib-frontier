@@ -8,18 +8,22 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
-public import Mathlib.Analysis.SpecialFunctions.PolarCoord
-public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-public import Mathlib.Analysis.InnerProductSpace.Calculus
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
+import Mathlib.Analysis.SpecialFunctions.PolarCoord
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.Analysis.InnerProductSpace.Calculus
+import Mathlib.MeasureTheory.Integral.CircleIntegral
+import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # Base bounds for the capacity of a two-slit ring
 
 The two-slit ring `T(κ)` is the condenser with plates `[0, κ ^ 2]` and `[1, ∞]` on the real axis.
-Its capacity is `2 K(κ) / K'(κ)` (Dubinin, *Condenser Capacities and Symmetrization in Geometric
-Function Theory*, Birkhäuser 2014, Ex. 5.5(1)–(2), p. 154, stated as an exercise). This file proves
-two elementary bounds on it, with no elliptic integrals, in the normalizations of #10482,
-milestone 6:
+Its capacity is `2 K(κ) / K'(κ)` ([Dubinin2014], Exercises 5.5(1)–(2), p. 154, stated as an
+exercise). This file proves two elementary bounds on it, with no elliptic integrals, in the
+normalizations of #10482, milestone 6:
 
 * the **semicircle lower bound** `(2 / π) * log ((1 + κ²) / (1 - κ²)) ≤ condenserCap`
   (`ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit`, with `s = κ ^ 2`);
@@ -36,8 +40,9 @@ the pull-back lemma `condenserCap_le_mul_of_rational`) sharpen them.
   of radius `r` about `c` joins the two points; the fundamental theorem of calculus, the
   Cauchy–Schwarz inequality on the circle and polar coordinates give the bound.
 * `condenserCap_closedBall_le`: the condenser with plates the closed disc of radius `ρ₁` and
-  `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)` (Ahlfors, *Conformal Invariants*,
-  p. 53; Dubinin, Thm 1.7, p. 5). The test functions are radial `C¹` ramps whose derivative is
+  `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)`, the upper half of the classical
+  annulus value ([Ahlfors2010], p. 53; [Dubinin2014], Exercise 1.2(6), p. 12, and the computation
+  in the proof of Theorem 1.7, p. 5). The test functions are radial `C¹` ramps whose derivative is
   `∝ 1 / r` on a plateau `[a, b]`; their energies tend to the bound as the plateau fills the
   annulus.
 * `ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit` and `condenserCap_twoSlit_le`: the two
@@ -48,12 +53,13 @@ the pull-back lemma `condenserCap_le_mul_of_rational`) sharpen them.
 ## Implementation notes
 
 Both bounds are proved here. The semicircle bound is not stated in either text cited above; it is
-an assembly of the rectangle and annulus values, the parallel law and comparison (Ahlfors §4-2,
-pp. 52–53, (4-5), p. 56, and Thm 4-1, p. 54). Polar coordinates come from Mathlib's
+an assembly of the rectangle and annulus values, the parallel law and comparison ([Ahlfors2010],
+§4-2, pp. 52–53, (4-5), p. 56, and Theorem 4-1, p. 54). The radial ramps of the annulus bound are
+built from `Cslib.smoothSwitch`. Polar coordinates come from Mathlib's
 `Complex.lintegral_comp_polarCoord_symm`; Tau Ceti's circle-integral library was not needed.
 -/
 
-@[expose] public section
+public section
 
 open MeasureTheory Set Filter Topology Real
 open scoped Polynomial
@@ -63,28 +69,23 @@ namespace Complex
 
 variable {v : ℂ → ℝ}
 
-/-- The circle of radius `r` about `c`, parametrized by angle. -/
-theorem hasDerivAt_circle (c : ℂ) (r θ : ℝ) :
-    HasDerivAt (fun θ : ℝ => c + r * exp (θ * I)) (r * (exp (θ * I) * I)) θ := by
-  have h : HasDerivAt (fun θ : ℝ => (θ : ℂ) * I) (1 * I) θ :=
-    (hasDerivAt_id θ).ofReal_comp.mul_const I
-  simpa using (h.cexp.const_mul (r : ℂ)).const_add c
-
 /-- **Fundamental theorem of calculus along an arc.** The change of a `C¹` function along an arc
 of the circle of radius `r` is at most `r` times the integral of its gradient there. -/
-theorem abs_sub_le_mul_integral_norm_fderiv_arc (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
+private theorem abs_sub_le_mul_integral_norm_fderiv_arc (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
     (hr : 0 ≤ r) {α β : ℝ} (hαβ : α ≤ β) :
     |v (c + r * exp (β * I)) - v (c + r * exp (α * I))| ≤
       r * ∫ θ in α..β, ‖fderiv ℝ v (c + r * exp (θ * I))‖ := by
-  set γ : ℝ → ℂ := fun θ => c + r * exp (θ * I)
-  set γ' : ℝ → ℂ := fun θ => r * (exp (θ * I) * I)
-  have hγ : Continuous γ := by fun_prop
-  have hγ' : Continuous γ' := by fun_prop
+  change |v (circleMap c r β) - v (circleMap c r α)| ≤
+    r * ∫ θ in α..β, ‖fderiv ℝ v (circleMap c r θ)‖
+  set γ : ℝ → ℂ := circleMap c r
+  set γ' : ℝ → ℂ := fun θ => circleMap 0 r θ * I
+  have hγ : Continuous γ := continuous_circleMap c r
+  have hγ' : Continuous γ' := (continuous_circleMap 0 r).mul continuous_const
   have hD : Continuous fun θ => fderiv ℝ v (γ θ) :=
     (hv.continuous_fderiv one_ne_zero).comp hγ
   have hderiv : ∀ θ, HasDerivAt (fun θ => v (γ θ)) (fderiv ℝ v (γ θ) (γ' θ)) θ := fun θ =>
     ((hv.differentiable one_ne_zero) (γ θ)).hasFDerivAt.comp_hasDerivAt θ
-      (hasDerivAt_circle c r θ)
+      (hasDerivAt_circleMap c r θ)
   have hcont : Continuous fun θ => fderiv ℝ v (γ θ) (γ' θ) := hD.clm_apply hγ'
   rw [← intervalIntegral.integral_eq_sub_of_hasDerivAt (fun θ _ => hderiv θ)
     (hcont.intervalIntegrable _ _), ← intervalIntegral.integral_const_mul]
@@ -93,12 +94,12 @@ theorem abs_sub_le_mul_integral_norm_fderiv_arc (hv : ContDiff ℝ 1 v) (c : ℂ
     ((continuous_const.mul hD.norm).intervalIntegrable _ _) fun θ _ => ?_
   rw [← Real.norm_eq_abs, mul_comm]
   refine ((fderiv ℝ v (γ θ)).le_opNorm _).trans_eq ?_
-  simp [γ', norm_exp_ofReal_mul_I, abs_of_nonneg hr, γ]
+  simp [γ', γ, circleMap, norm_exp_ofReal_mul_I, abs_of_nonneg hr]
 
 /-- On a circle about `c` through a point where `v = 0` and a point where `v = 1` at opposite
 ends of a diameter, the gradient of `v` integrates to at least `2 / r`: each of the two
 semicircles joins the two points. -/
-theorem two_div_le_integral_norm_fderiv_circle (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
+private theorem two_div_le_integral_norm_fderiv_circle (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
     (hr : 0 < r) (h0 : v (c - r) = 0) (h1 : v (c + r) = 1) :
     2 / r ≤ ∫ θ in (-π)..π, ‖fderiv ℝ v (c + r * exp (θ * I))‖ := by
   have hD : Continuous fun θ : ℝ => ‖fderiv ℝ v (c + r * exp (θ * I))‖ :=
@@ -119,7 +120,7 @@ theorem two_div_le_integral_norm_fderiv_circle (hv : ContDiff ℝ 1 v) (c : ℂ)
 
 /-- The squared gradient on such a circle integrates to at least `2 / (π * r ^ 2)`, by the
 Cauchy–Schwarz inequality. -/
-theorem div_le_integral_norm_fderiv_sq_circle (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
+private theorem div_le_integral_norm_fderiv_sq_circle (hv : ContDiff ℝ 1 v) (c : ℂ) {r : ℝ}
     (hr : 0 < r) (h0 : v (c - r) = 0) (h1 : v (c + r) = 1) :
     2 / (π * r ^ 2) ≤ ∫ θ in (-π)..π, ‖fderiv ℝ v (c + r * exp (θ * I))‖ ^ 2 := by
   set N : ℝ → ℝ := fun θ => ‖fderiv ℝ v (c + r * exp (θ * I))‖
@@ -145,23 +146,21 @@ theorem div_le_integral_norm_fderiv_sq_circle (hv : ContDiff ℝ 1 v) (c : ℂ) 
   have hm0 : 0 ≤ m := by positivity
   nlinarith [mul_le_mul_of_nonneg_left h1N (by positivity : (0 : ℝ) ≤ 2 * m)]
 
-/-- **Polar coordinates about `c`.** For radii in a measurable set `s ⊆ (0, ∞)`, the iterated
-integral over circles about `c` is the integral over the corresponding annular region. -/
-theorem setLIntegral_lintegral_circle_eq {G : ℂ → ℝ≥0∞} (hG : Measurable G) (c : ℂ)
-    (s : Set ℝ) :
-    ∫⁻ r in s, ∫⁻ θ in Ioo (-π) π, ENNReal.ofReal r * G (c + r * exp (θ * I)) =
-      ∫⁻ p in s ×ˢ Ioo (-π) π, ENNReal.ofReal p.1 * G (c + p.1 * exp (p.2 * I)) := by
-  rw [Measure.volume_eq_prod, setLIntegral_prod]
-  exact (ENNReal.measurable_ofReal.comp measurable_fst |>.mul
-    (hG.comp (by fun_prop : Continuous fun p : ℝ × ℝ => c + p.1 * exp (p.2 * I)).measurable))
-    |>.aemeasurable
+/-- **Tonelli on a coordinate rectangle.** For a set of radii `s`, the integral over
+`s ×ˢ Ioo (-π) π` is the iterated integral, first over the angle. -/
+private theorem setLIntegral_prod_Ioo_pi {G : ℝ × ℝ → ℝ≥0∞} (hG : Measurable G) (s : Set ℝ) :
+    ∫⁻ p in s ×ˢ Ioo (-π) π, G p = ∫⁻ r in s, ∫⁻ θ in Ioo (-π) π, G (r, θ) := by
+  rw [Measure.volume_eq_prod, setLIntegral_prod _ hG.aemeasurable]
 
 /-- Integrating over the circles about `c` with radii in `s ⊆ (0, ∞)` gives at most the integral
 over the plane. -/
-theorem setLIntegral_lintegral_circle_le {G : ℂ → ℝ≥0∞} (hG : Measurable G) (c : ℂ) {s : Set ℝ}
-    (hs0 : s ⊆ Ioi 0) :
+private theorem setLIntegral_lintegral_circle_le {G : ℂ → ℝ≥0∞} (hG : Measurable G) (c : ℂ)
+    {s : Set ℝ} (hs0 : s ⊆ Ioi 0) :
     ∫⁻ r in s, ∫⁻ θ in Ioo (-π) π, ENNReal.ofReal r * G (c + r * exp (θ * I)) ≤ ∫⁻ z, G z := by
-  rw [setLIntegral_lintegral_circle_eq hG c s, ← lintegral_add_left_eq_self G c,
+  rw [← setLIntegral_prod_Ioo_pi (G := fun p => ENNReal.ofReal p.1 * G (c + p.1 * exp (p.2 * I)))
+    (ENNReal.measurable_ofReal.comp measurable_fst |>.mul
+      (hG.comp (by fun_prop : Continuous fun p : ℝ × ℝ => c + p.1 * exp (p.2 * I)).measurable)) s,
+    ← lintegral_add_left_eq_self G c,
     ← Complex.lintegral_comp_polarCoord_symm]
   refine (lintegral_mono_set (prod_mono hs0 subset_rfl)).trans_eq ?_
   refine setLIntegral_congr_fun (Complex.polarCoord.open_target.measurableSet) fun p _ => ?_
@@ -215,9 +214,9 @@ namespace AnnulusRamp
 
 variable (a₀ a b b₀ : ℝ)
 
-/-- A continuous trapezoid: `0` outside `(a₀, b₀)`, `1` on `[a, b]`, linear in between. -/
+/-- A continuous bump: `0` outside `(a₀, b₀)`, `1` on `[a, b]`, built from two smooth switches. -/
 private noncomputable def ψ (r : ℝ) : ℝ :=
-  max 0 (min 1 (min ((r - a₀) / (a - a₀)) ((b₀ - r) / (b₀ - b))))
+  Cslib.smoothSwitch a₀ a r * (1 - Cslib.smoothSwitch b b₀ r)
 
 /-- The radial density `ψ r / r`, written with `max r a₀` so that it is continuous at `0`. -/
 private noncomputable def χ (r : ℝ) : ℝ := ψ a₀ a b b₀ r / max r a₀
@@ -236,27 +235,32 @@ include h0 h1 h2 h3
 
 omit h0 h1 h2 h3 in
 private theorem continuous_ψ : Continuous (ψ a₀ a b b₀) := by
-  unfold ψ; fun_prop
+  unfold ψ
+  have := Cslib.continuous_smoothSwitch
+  fun_prop
 
 omit h0 h1 h2 h3 in
-private theorem ψ_nonneg (r : ℝ) : 0 ≤ ψ a₀ a b b₀ r := le_max_left _ _
+private theorem ψ_nonneg (r : ℝ) : 0 ≤ ψ a₀ a b b₀ r :=
+  mul_nonneg (Cslib.smoothSwitch_nonneg _ _ _) (sub_nonneg.mpr (Cslib.smoothSwitch_le_one _ _ _))
 
 omit h0 h1 h2 h3 in
-private theorem ψ_le_one (r : ℝ) : ψ a₀ a b b₀ r ≤ 1 :=
-  max_le zero_le_one (min_le_left _ _)
+private theorem ψ_le_one (r : ℝ) : ψ a₀ a b b₀ r ≤ 1 := by
+  have := Cslib.smoothSwitch_le_one a₀ a r
+  have := Cslib.smoothSwitch_nonneg a₀ a r
+  have := Cslib.smoothSwitch_le_one b b₀ r
+  have := Cslib.smoothSwitch_nonneg b b₀ r
+  unfold ψ
+  nlinarith
 
 omit h0 h2 in
 private theorem ψ_eq_zero {r : ℝ} (hr : r ≤ a₀ ∨ b₀ ≤ r) : ψ a₀ a b b₀ r = 0 := by
-  refine max_eq_left (min_le_of_right_le ?_)
   rcases hr with hr | hr
-  · exact min_le_of_left_le (div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith))
-  · exact min_le_of_right_le (div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith))
+  · rw [ψ, Cslib.smoothSwitch_of_le h1 hr, zero_mul]
+  · rw [ψ, Cslib.smoothSwitch_of_ge h3 hr, sub_self, mul_zero]
 
 omit h0 h2 in
 private theorem ψ_eq_one {r : ℝ} (hr : r ∈ Icc a b) : ψ a₀ a b b₀ r = 1 := by
-  have e1 : 1 ≤ (r - a₀) / (a - a₀) := by rw [le_div_iff₀ (by linarith)]; linarith [hr.1]
-  have e2 : 1 ≤ (b₀ - r) / (b₀ - b) := by rw [le_div_iff₀ (by linarith)]; linarith [hr.2]
-  rw [ψ, min_eq_left (le_min e1 e2), max_eq_right zero_le_one]
+  rw [ψ, Cslib.smoothSwitch_of_ge h1 hr.1, Cslib.smoothSwitch_of_le h3 hr.2, sub_zero, mul_one]
 
 omit h1 h2 h3 in
 private theorem continuous_χ : Continuous (χ a₀ a b b₀) :=
@@ -416,9 +420,9 @@ private theorem lintegral_u_le :
         nlinarith
     _ = ∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (χ a₀ a b b₀ r / J a₀ a b b₀ ^ 2) *
           ENNReal.ofReal (2 * π) := by
-        rw [Measure.volume_eq_prod, setLIntegral_prod
-          (fun p : ℝ × ℝ => ENNReal.ofReal (χ a₀ a b b₀ p.1 / J a₀ a b b₀ ^ 2))
-          (hmeas.comp measurable_fst).aemeasurable]
+        rw [setLIntegral_prod_Ioo_pi
+          (G := fun p : ℝ × ℝ => ENNReal.ofReal (χ a₀ a b b₀ p.1 / J a₀ a b b₀ ^ 2))
+          (hmeas.comp measurable_fst)]
         refine setLIntegral_congr_fun measurableSet_Ioi fun r _ => ?_
         dsimp only
         rw [setLIntegral_const, Real.volume_Ioo]
@@ -440,7 +444,7 @@ end AnnulusRamp
 plates the closed disc of radius `ρ₁` and the exterior of the circle of radius `ρ₂` has capacity at
 most `2 * π / log (b / a)`: a radial `C¹` ramp that is `≈ log ‖z‖` on `a ≤ ‖z‖ ≤ b` is a test
 function. -/
-theorem condenserCap_closedBall_le_of_lt {ρ₁ ρ₂ a b : ℝ} (h1 : 0 < ρ₁) (ha : ρ₁ < a)
+private theorem condenserCap_closedBall_le_of_lt {ρ₁ ρ₂ a b : ℝ} (h1 : 0 < ρ₁) (ha : ρ₁ < a)
     (hab : a < b) (hb : b < ρ₂) :
     condenserCap (Metric.closedBall 0 ρ₁) {z | ρ₂ ≤ ‖z‖} ≤
       ENNReal.ofReal (2 * π / Real.log (b / a)) := by
@@ -453,9 +457,10 @@ theorem condenserCap_closedBall_le_of_lt {ρ₁ ρ₂ a b : ℝ} (h1 : 0 < ρ₁
     (Real.log_pos ((one_lt_div (by linarith)).mpr hab)) (AnnulusRamp.log_le_J h0 h1' hab h3))
 
 /-- **The annulus upper bound.** For `0 < ρ₁ < ρ₂`, the condenser with plates the closed disc of
-radius `ρ₁` and the exterior `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)`, the
-capacity of the round annulus (Ahlfors, *Conformal Invariants*, p. 53; Dubinin, Thm 1.7, p. 5).
-The smoothing loss of `condenserCap_closedBall_le_of_lt` disappears in the limit. -/
+radius `ρ₁` and the exterior `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)`. Only this
+upper half of the classical value of the round annulus is proved ([Ahlfors2010], p. 53;
+[Dubinin2014], Exercise 1.2(6), p. 12). The smoothing loss of the plateau ramps disappears in the
+limit. -/
 theorem condenserCap_closedBall_le {ρ₁ ρ₂ : ℝ} (h1 : 0 < ρ₁) (h12 : ρ₁ < ρ₂) :
     condenserCap (Metric.closedBall 0 ρ₁) {z | ρ₂ ≤ ‖z‖} ≤
       ENNReal.ofReal (2 * π / Real.log (ρ₂ / ρ₁)) := by
@@ -487,12 +492,12 @@ theorem condenserCap_closedBall_le {ρ₁ ρ₂ : ℝ} (h1 : 0 < ρ₁) (h12 : �
 
 /-! ### The two-slit ring -/
 
-/-- **The semicircle lower bound for the two-slit ring.** For `0 < s < 1`, the condenser with
+/-- **The semicircle lower bound for the two-slit ring.** For `0 ≤ s < 1`, the condenser with
 plates `[0, s]` and `[1, ∞]` on the real axis has capacity at least
 `(2 / π) * log ((1 + s) / (1 - s))`. The circles about the gap midpoint `(1 + s) / 2` with radii in
 `((1 - s) / 2, (1 + s) / 2)` meet `[0, s]` and `[1, ∞)` at the two ends of a horizontal diameter.
 With `s = κ ^ 2` this is the bound `semi(κ)` of #10482, milestone 6. -/
-theorem ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit {s : ℝ} (hs0 : 0 < s) (hs1 : s < 1) :
+theorem ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s < 1) :
     ENNReal.ofReal (2 / π * Real.log ((1 + s) / (1 - s))) ≤
       condenserCap (((↑) : ℝ → ℂ) '' Icc 0 s) (((↑) : ℝ → ℂ) '' Ici 1) := by
   refine le_iInf₂ fun v hv => ?_
@@ -505,8 +510,10 @@ theorem ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit {s : ℝ} (hs0 : 0 < s
   convert h using 4
   field_simp
 
-/-- The numerator `-(1 + t) X + 2 t` of the Möbius map `m_t` sending the two-slit ring with inner
-plate `[0, 4 t / (1 + t) ^ 2]` to the slit annulus `S(t)`. -/
+/-- The numerator `-(1 + t) X + 2 t` of the Möbius map
+`m_t(z) = (-(1 + t) z + 2 t) / ((1 + t) z - 2)`, which sends the two-slit ring with inner plate
+`[0, 4 t / (1 + t) ^ 2]` into the annulus condenser with plates the closed disc of radius `t` and
+`{1 ≤ ‖z‖}`. -/
 noncomputable def mobiusNum (t : ℝ) : ℂ[X] := Polynomial.C (-(1 + t : ℂ)) * Polynomial.X +
   Polynomial.C (2 * t : ℂ)
 
@@ -523,59 +530,70 @@ noncomputable def mobiusDen (t : ℝ) : ℂ[X] := Polynomial.C (1 + t : ℂ) * P
 @[simp] theorem eval_mobiusDen (t : ℝ) (z : ℂ) : (mobiusDen t).eval z = (1 + t) * z - 2 := by
   simp [mobiusDen, sub_eq_add_neg]
 
+/-- The numerator of `m_t` has degree at most one. -/
+theorem natDegree_mobiusNum_le (t : ℝ) : (mobiusNum t).natDegree ≤ 1 :=
+  Polynomial.natDegree_linear_le
+
+/-- The denominator of `m_t` has degree at most one. -/
+theorem natDegree_mobiusDen_le (t : ℝ) : (mobiusDen t).natDegree ≤ 1 :=
+  Polynomial.natDegree_linear_le
+
+/-- For `t ≠ 1`, the numerator and denominator of `m_t` have no common zero: at the pole
+`z = 2 / (1 + t)` the numerator is `2 t - 2`. -/
+theorem eval_mobiusNum_ne_zero {t : ℝ} (ht : t ≠ 1) {z : ℂ} (hz : (mobiusDen t).eval z = 0) :
+    (mobiusNum t).eval z ≠ 0 := by
+  rw [eval_mobiusDen] at hz
+  rw [eval_mobiusNum, show -(1 + (t : ℂ)) * z = -((1 + t) * z) by ring, sub_eq_zero.mp hz]
+  exact_mod_cast (show -2 + 2 * t ≠ (0 : ℝ) from fun h => ht (by linarith))
+
 /-- On the real axis, `m_t` is the real Möbius map `x ↦ (-(1 + t) x + 2 t) / ((1 + t) x - 2)`. -/
 theorem eval_mobius_ofReal (t x : ℝ) :
     (mobiusNum t).eval (x : ℂ) / (mobiusDen t).eval (x : ℂ) =
       ((-(1 + t) * x + 2 * t) / ((1 + t) * x - 2) : ℝ) := by
   simp
 
-/-- `m_t` maps `[0, 4 t / (1 + t) ^ 2]` into `[-t, t]`. -/
-theorem abs_mobius_le {t x : ℝ} (ht0 : 0 < t) (ht1 : t < 1) (hx0 : 0 ≤ x)
+/-- For `0 ≤ t < 1`, `m_t` maps `[0, 4 t / (1 + t) ^ 2]` into `[-t, t]`, with no pole there. -/
+theorem abs_mobius_le {t x : ℝ} (ht0 : 0 ≤ t) (ht1 : t < 1) (hx0 : 0 ≤ x)
     (hx : x ≤ 4 * t / (1 + t) ^ 2) :
     (1 + t) * x - 2 < 0 ∧ |(-(1 + t) * x + 2 * t) / ((1 + t) * x - 2)| ≤ t := by
   have hx' : (1 + t) ^ 2 * x ≤ 4 * t := by rwa [le_div_iff₀ (by positivity), mul_comm] at hx
   have hden : (1 + t) * x - 2 < 0 := by nlinarith
   refine ⟨hden, ?_⟩
   rw [abs_div, abs_of_neg hden, div_le_iff₀ (by linarith), abs_le]
-  have h1 : 0 ≤ (1 + t) * x * (1 - t) := by
-    have := mul_nonneg (mul_nonneg (by linarith : (0 : ℝ) ≤ 1 + t) hx0) (by linarith : 0 ≤ 1 - t)
-    exact this
+  have h1 : 0 ≤ (1 + t) * x * (1 - t) :=
+    mul_nonneg (mul_nonneg (by linarith) hx0) (by linarith)
   constructor <;> nlinarith
 
-/-- `m_t` maps `[1, ∞)` into `{|y| ≥ 1}`, apart from its pole. -/
-theorem one_le_abs_mobius {t x : ℝ} (ht0 : 0 < t) (ht1 : t < 1) (hx : 1 ≤ x)
+/-- For `-1 ≤ t ≤ 1`, `m_t` maps `[1, ∞)` into `{|y| ≥ 1}`, apart from its pole: the squares of
+the numerator and denominator differ by `4 (1 - t ^ 2) (x - 1)`. -/
+theorem one_le_abs_mobius {t x : ℝ} (ht0 : -1 ≤ t) (ht1 : t ≤ 1) (hx : 1 ≤ x)
     (hden : (1 + t) * x - 2 ≠ 0) :
     1 ≤ |(-(1 + t) * x + 2 * t) / ((1 + t) * x - 2)| := by
-  rw [abs_div, one_le_div (abs_pos.mpr hden)]
-  rcases hden.lt_or_gt with h | h
-  · rw [abs_of_neg h, abs_of_neg (by nlinarith)]; nlinarith
-  · rw [abs_of_pos h, abs_of_neg (by nlinarith)]; nlinarith
+  rw [abs_div, one_le_div (abs_pos.mpr hden), ← sq_le_sq₀ (abs_nonneg _) (abs_nonneg _), sq_abs,
+    sq_abs]
+  nlinarith [mul_nonneg (mul_nonneg (sub_nonneg.mpr ht1) (neg_le_iff_add_nonneg.mp ht0))
+    (sub_nonneg.mpr hx)]
 
-/-- `m_t z → -1` as `z → ∞`. -/
-theorem tendsto_mobius_cocompact {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
+/-- For `t ≠ -1`, `m_t z → -1` as `z → ∞`: `m_t(z) = -1 + (2 t - 2) / ((1 + t) z - 2)` and the
+denominator, a polynomial of degree one, tends to `∞`. -/
+theorem tendsto_mobius_cocompact {t : ℝ} (ht : t ≠ -1) :
     Tendsto (fun z => (mobiusNum t).eval z / (mobiusDen t).eval z) (cocompact ℂ) (𝓝 (-1)) := by
-  rw [Metric.tendsto_nhds]
-  intro ε hε
-  filter_upwards [tendsto_norm_cocompact_atTop.eventually_gt_atTop (2 / ε + 2)] with z hz
-  have hq : 2 / ε < ‖(mobiusDen t).eval z‖ := by
-    rw [eval_mobiusDen]
-    calc 2 / ε < 1 * ‖z‖ - 2 := by linarith
-      _ ≤ ‖(1 + t : ℂ)‖ * ‖z‖ - ‖(2 : ℂ)‖ := by
-        gcongr
-        · rw [show (1 + t : ℂ) = ((1 + t : ℝ) : ℂ) by push_cast; ring, norm_real,
-            Real.norm_of_nonneg (by linarith)]
-          linarith
-        · simp
-      _ ≤ ‖(1 + t) * z - 2‖ := by rw [← norm_mul]; exact norm_sub_norm_le _ _
-  have hq0 : 0 < ‖(mobiusDen t).eval z‖ := lt_trans (by positivity) hq
-  rw [dist_eq_norm, sub_neg_eq_add, div_add_one (norm_pos_iff.mp hq0), norm_div,
-    div_lt_iff₀ hq0]
-  have hsum : (mobiusNum t).eval z + (mobiusDen t).eval z = ((2 * t - 2 : ℝ) : ℂ) := by
-    simp; ring
-  rw [hsum, norm_real, Real.norm_of_nonpos (by linarith)]
-  calc -(2 * t - 2) ≤ 2 := by linarith
-    _ = ε * (2 / ε) := by field_simp
-    _ < ε * ‖(mobiusDen t).eval z‖ := by gcongr
+  have h1t : (1 + t : ℂ) ≠ 0 := by exact_mod_cast (show 1 + t ≠ 0 from fun h => ht (by linarith))
+  have hdeg : 0 < (mobiusDen t).degree := by
+    rw [mobiusDen, Polynomial.degree_linear h1t]; exact zero_lt_one
+  have hden : Tendsto (fun z => ‖(mobiusDen t).eval z‖) (cocompact ℂ) atTop :=
+    (mobiusDen t).tendsto_norm_atTop hdeg tendsto_norm_cocompact_atTop
+  have hinv : Tendsto (fun z => ((mobiusDen t).eval z)⁻¹) (cocompact ℂ) (𝓝 0) :=
+    tendsto_inv₀_cobounded.comp (tendsto_norm_atTop_iff_cobounded.mp hden)
+  have hlim := (hinv.const_mul ((2 * t - 2 : ℝ) : ℂ)).const_add (-1)
+  rw [mul_zero, add_zero] at hlim
+  refine hlim.congr' ?_
+  filter_upwards [hden.eventually_gt_atTop 0] with z hz
+  have hz0 : (mobiusDen t).eval z ≠ 0 := norm_pos_iff.mp hz
+  field_simp
+  simp only [eval_mobiusNum, eval_mobiusDen] at hz0 ⊢
+  push_cast
+  ring
 
 /-- **The annulus upper bound for the two-slit ring.** For `0 < t < 1`, the condenser with plates
 `[0, 4 t / (1 + t) ^ 2]` and `[1, ∞]` on the real axis has capacity at most `2 * π / log (1 / t)`.
@@ -587,35 +605,11 @@ disc of radius `t` and the exterior of the unit circle (`condenserCap_le_mul_of_
 theorem condenserCap_twoSlit_le {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
     condenserCap (((↑) : ℝ → ℂ) '' Icc 0 (4 * t / (1 + t) ^ 2)) (((↑) : ℝ → ℂ) '' Ici 1) ≤
       ENNReal.ofReal (2 * π / Real.log (1 / t)) := by
-  have hden1 : (mobiusDen t).eval 1 ≠ 0 := by
-    rw [eval_mobiusDen]
-    exact_mod_cast (show (1 + t) * 1 - 2 ≠ (0 : ℝ) by linarith)
-  have hden0 : (mobiusDen t).eval 0 ≠ 0 := by simp
-  have hq0 : mobiusDen t ≠ 0 := fun h => hden0 (by rw [h, Polynomial.eval_zero])
-  have hpdeg : (mobiusNum t).natDegree ≤ 1 := Polynomial.natDegree_linear_le
-  have hqdeg : (mobiusDen t).natDegree ≤ 1 := Polynomial.natDegree_linear_le
-  have e0 : (mobiusNum t).eval 0 / (mobiusDen t).eval 0 = -t := by
-    rw [eval_mobiusNum, eval_mobiusDen]; field_simp; ring
-  have e1 : (mobiusNum t).eval 1 / (mobiusDen t).eval 1 = 1 := by
-    rw [div_eq_one_iff_eq hden1, eval_mobiusNum, eval_mobiusDen]; ring
-  have hnc := Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne hden0 hden1 (p := mobiusNum t)
-    (by
-      rw [e0, e1]
-      intro h
-      have := congrArg Complex.re h
-      simp at this
-      linarith)
   calc _ ≤ ((1 : ℕ) : ℝ≥0∞) * condenserCap (Metric.closedBall 0 t) {z | 1 ≤ ‖z‖} := by
-        refine condenserCap_le_mul_of_rational hq0 hpdeg hqdeg hnc ?_ ?_ ?_ ?_
-        · intro z hq hp
-          rw [eval_mobiusDen] at hq
-          rw [eval_mobiusNum, show -(1 + (t : ℂ)) * z = -((1 + t) * z) by ring,
-            sub_eq_zero.mp hq] at hp
-          have := congrArg Complex.re hp
-          simp at this
-          linarith
+        refine condenserCap_le_mul_of_rational one_ne_zero (natDegree_mobiusNum_le t)
+          (natDegree_mobiusDen_le t) (fun z hz => eval_mobiusNum_ne_zero ht1.ne hz) ?_ ?_ ?_
         · rintro _ ⟨x, ⟨hx0, hx⟩, rfl⟩
-          obtain ⟨hd, hab⟩ := abs_mobius_le ht0 ht1 hx0 hx
+          obtain ⟨hd, hab⟩ := abs_mobius_le ht0.le ht1 hx0 hx
           refine ⟨?_, ?_⟩
           · rw [eval_mobiusDen]
             exact_mod_cast hd.ne
@@ -629,8 +623,8 @@ theorem condenserCap_twoSlit_le {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
             exact_mod_cast hd
           · right
             rw [eval_mobius_ofReal, mem_ofPred_eq, norm_real, Real.norm_eq_abs]
-            exact one_le_abs_mobius ht0 ht1 hx hd
-        · refine ((tendsto_mobius_cocompact ht0 ht1).mono_right ?_)
+            exact one_le_abs_mobius (by linarith) ht1.le hx hd
+        · refine ((tendsto_mobius_cocompact (by linarith)).mono_right ?_)
           exact (nhds_le_nhdsSet (show (-1 : ℂ) ∈ {z : ℂ | 1 ≤ ‖z‖} by simp)).trans le_sup_left
     _ ≤ ENNReal.ofReal (2 * π / Real.log (1 / t)) := by
         rw [Nat.cast_one, one_mul]
