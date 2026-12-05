@@ -40,11 +40,11 @@ number of inputs in the source correspond to trees of them.
 so every wire of a positive netlist is `0` (`Cslib.Digital.Netlist.getD_precharge`). In the
 *evaluation* phase the inputs and the flip-flop outputs take valid dual-rail values `u` and `x`,
 and the wires take the values `N.signals u x`. No wire rises from the evaluation phase back to the
-precharge phase (`Cslib.Digital.Netlist.risingWires_precharge`), so the `0 → 1` transitions of a cycle are
-those from `N.precharge` to `N.signals u x`. The flip-flops take their next state `N.step u x` at
-the end of the evaluation phase; in a WDDL netlist it is again a valid dual-rail state
-(`Cslib.Digital.DualRailNetlist.stateValid_step`), so the registers of a WDDL netlist switch once
-per cycle between valid states.
+precharge phase (`Cslib.Digital.Netlist.risingWires_precharge`), so the `0 → 1` transitions of
+a cycle are those from `N.precharge` to `N.signals u x`. The flip-flops take their next state
+`N.step u x` at the end of the evaluation phase; in a WDDL netlist it is again a valid dual-rail
+state (`Cslib.Digital.DualRailNetlist.stateValid_step`), so the registers of a WDDL netlist switch
+once per cycle between valid states.
 
 **The switching theorem.** In a WDDL netlist with valid dual-rail inputs and state, every pair
 ends the evaluation phase in a valid state
