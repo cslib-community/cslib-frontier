@@ -36,6 +36,7 @@ inequalities, fractional or not, is then a pseudo-expectation of degree `1`
 
 * `Cslib.Logic.PL.Ineq.toPoly`: the polynomial `∑ᵥ aᵥ xᵥ - b` of `∑ᵥ aᵥ xᵥ ≥ b`.
 * `Cslib.Logic.PL.SOS.Psatz.cnfIneqs`: the inequality constraints of a CNF formula.
+* `Cslib.Logic.PL.SOS.Psatz.boxIneqs`: the `0/1` box inequalities `xᵥ ≥ 0` and `1 - xᵥ ≥ 0`.
 * `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`: the Boolean axioms `xᵥ ² - xᵥ = 0`.
 * `Cslib.Logic.PL.SOS.Psatz.degreeOnePseudoExpectation`: the degree-`1` pseudo-expectation of a
   fractional point.
@@ -148,6 +149,10 @@ noncomputable def cnfIneqs (φ : CNF V) : Set (MvPolynomial V R) :=
 noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
   Set.range fun v => X v ^ 2 - X v
 
+/-- The `0/1` **box inequalities** `Xᵥ ≥ 0` and `1 - Xᵥ ≥ 0`. -/
+noncomputable def boxIneqs (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range X ∪ Set.range fun v => 1 - X v
+
 theorem toPoly_mem_cnfIneqs {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
     (c.toIneq.toPoly : MvPolynomial V R) ∈ cnfIneqs φ :=
   ⟨_, Or.inl (Or.inl (CNF.toIneq_mem_toIneqs hc)), rfl⟩
@@ -179,6 +184,19 @@ omit [DecidableEq V] in
 theorem X_sq_sub_X_mem_booleanAxioms (v : V) :
     (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
   ⟨v, rfl⟩
+
+omit [DecidableEq V] in
+theorem mem_boxIneqs {f : MvPolynomial V R} :
+    f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=
+  Iff.rfl
+
+omit [DecidableEq V] in
+theorem X_mem_boxIneqs (v : V) : (X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inl ⟨v, rfl⟩
+
+omit [DecidableEq V] in
+theorem one_sub_X_mem_boxIneqs (v : V) : (1 - X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inr ⟨v, rfl⟩
 
 variable [LinearOrder R] [IsStrictOrderedRing R]
 
