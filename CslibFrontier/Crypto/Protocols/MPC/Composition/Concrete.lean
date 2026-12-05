@@ -1,18 +1,20 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
-public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
-import CslibFrontier.Crypto.Game.Order
-import Mathlib.Tactic.NormNum
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
+public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridIndex
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete composition bounds and tightness for `Cslib.Crypto.Protocols.MPC.Composition`
@@ -31,7 +33,8 @@ bound, and gives an explicit `2 ^ L - 1`-round tightness construction:
    `(OuterWithin, εOuter)` bound transfers with zero loss through `composeDistinguisher`.
 2. **`replacementCost`-bounded and uniform `oracleRounds * εSub` composition
    (`semiHonestAdvantage_compose_le_add_replacementCost`,
-   `replacementCost_const_le_oracleRounds_mul`, `semiHonestAdvantage_compose_le_add_mul`,
+   `replacementCost_const_eq_oracleRounds_mul`, `replacementCost_const_le_oracleRounds_mul`,
+   `semiHonestAdvantage_compose_le_add_mul`,
    `compose_indistinguishableWithin_of_outer_and_sub_le`)**:
    Chains `semiHonestAdvantage_compose_le_replacementBound` with
    `replacementBound_le_replacementCost`, lifts `εOuter + oracleRounds * εSub` to
@@ -42,16 +45,51 @@ bound, and gives an explicit `2 ^ L - 1`-round tightness construction:
    Transfers outer security plus either per-round `composeRoundEnv` hybrid bounds or a single
    `2 ^ L`-scaled coin-sampled uniform-hop environment bound.
 4. **Sharpness of additive and round-hybrid composition (`tightCompose_equality`)**:
-   For every `L ≥ 1`, constructs an `r = 2 ^ L - 1` oracle-round protocol `tightOuter L` using
-   `ProbComp.sampleBinaryNat L` coins together with a `1`-party leaky subprotocol `tightSub` and
-   output distinguisher `tightDist` such that the composed advantage equals `1`, the outer advantage
-   equals `1 / 2 ^ L`, and every one of the `2 ^ L - 1` round hybrids equals `1 / 2 ^ L` — attaining
-   exact equality in `semiHonestAdvantage_compose_le_sum_roundGame`.
+   For every `L : ℕ`, constructs an `r = 2 ^ L - 1` oracle-round protocol `tightOuter L` using
+   `ProbComp.sampleBinaryNat L` coins together with a `1`-party subprotocol `tightSub` (which leaks
+   party `0`'s query bit via its output, breaking correctness to witness joint view-and-output
+   `semiHonestAdvantage` tightness) and output distinguisher `tightDist` such that the composed
+   advantage equals `1`, the outer advantage equals `1 / 2 ^ L`, and every one of the `2 ^ L - 1`
+   round hybrids equals `1 / 2 ^ L` — attaining exact equality in
+   `semiHonestAdvantage_compose_le_sum_roundGame`.
 
 **Scope note:** All conditional composition theorems (`*_of_*`) are finite reduction step helpers
 transferring caller-supplied `(Within, ε)` bounds through `composeDistinguisher` and
 `composeRoundEnv`. Meaningful computational bounds require `Within` to charge adversary
-descriptions and runtime rather than transition bounds alone (#5285, #11120).
+descriptions and runtime rather than transition bounds alone (#5285, #6045, #11120).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.composeOuterIdealGame`,
+  `Cslib.Crypto.Protocols.MPC.composeOuterRealGame`,
+  `Cslib.Crypto.Protocols.MPC.composeIdealGame`, `Cslib.Crypto.Protocols.MPC.composeRealGame`,
+  `Cslib.Crypto.Protocols.MPC.composeRoundIdealGame`,
+  `Cslib.Crypto.Protocols.MPC.composeRoundRealGame`,
+  `Cslib.Crypto.Protocols.MPC.composeUniformHopEnv`: concrete game and uniform-hop wrappers for
+  composed semi-honest MPC protocols.
+* `Cslib.Crypto.Protocols.MPC.tightSpec`, `Cslib.Crypto.Protocols.MPC.tightWorld`,
+  `Cslib.Crypto.Protocols.MPC.tightSub`, `Cslib.Crypto.Protocols.MPC.tightSubSim`,
+  `Cslib.Crypto.Protocols.MPC.tightSchedule`, `Cslib.Crypto.Protocols.MPC.tightOuter`,
+  `Cslib.Crypto.Protocols.MPC.tightOuterFunc`, `Cslib.Crypto.Protocols.MPC.tightOuterSim`,
+  `Cslib.Crypto.Protocols.MPC.tightDist`: round-hybrid tightness witness construction.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.compose_indistinguishableWithin_of_perfectSub`,
+  `Cslib.Crypto.Protocols.MPC.compose_indistinguishableWithin_of_outer_and_sub_le`,
+  `Cslib.Crypto.Protocols.MPC.compose_indistinguishableWithin_of_roundGame_sum_le`,
+  `Cslib.Crypto.Protocols.MPC.compose_indistinguishableWithin_of_uniformHop_le`: conditional
+  concrete-security composition transfer step helpers.
+* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_compose_le_add_replacementCost`,
+  `Cslib.Crypto.Protocols.MPC.replacementCost_const_eq_oracleRounds_mul`,
+  `Cslib.Crypto.Protocols.MPC.replacementCost_const_le_oracleRounds_mul`,
+  `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_compose_le_add_mul`: uniform per-round
+  `Composition.replacementCost` and additive `oracleRounds * ε` bounds.
+* `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_tightOuter_compose_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_tightOuter_eq`,
+  `Cslib.Crypto.Protocols.MPC.tightRoundGame_advantage_eq`,
+  `Cslib.Crypto.Protocols.MPC.tightCompose_equality`: exact sharpness of
+  `semiHonestAdvantage_compose_le_sum_roundGame`.
 -/
 
 public section
@@ -208,6 +246,34 @@ theorem semiHonestAdvantage_compose_le_add_replacementCost {m : ℕ} {spec₁ sp
   refine add_le_add le_rfl (tsum_le_tsum fun c₁ => mul_le_mul' le_rfl ?_)
   exact replacementBound_le_replacementCost hcost I P.steps _ _
 
+/-- A constant per-round cost `ε` gives exact `Composition.replacementCost` equal to
+`sc₁.oracleRounds * ε`. -/
+theorem replacementCost_const_eq_oracleRounds_mul {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type} (ε : ℝ≥0∞)
+    (W₁ : MultiOracleWorld spec₁) (W₂ : MultiOracleWorld spec₂)
+    (Sub : (op : spec₁.Op) →
+      Protocol (spec₁.arity op) spec₂ (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op))
+    (S₂ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      CoalitionSimulator (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op) J)
+    (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
+    (steps : Steps State Out sc₁) (st : (i : Fin m) → State i)
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
+        ProbComp Bool) :
+    replacementCost (fun _ _ _ _ => ε) W₁ W₂ Sub S₂ I steps st D =
+      (sc₁.oracleRounds : ℝ≥0∞) * ε := by
+  induction steps with
+  | done _ => simp [replacementCost, Schedule.oracleRounds]
+  | @message _ _ _ _ _ _ _ next ih =>
+    simpa [replacementCost, Schedule.oracleRounds] using ih _ _
+  | @oracle _ _ op parties sc query next ih =>
+    rw [replacementCost, Schedule.oracleRounds]
+    simp only [ih _ _]
+    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    push_cast
+    ring
+
 /-- A uniform per-round bound `cost op J q D' ≤ ε` bounds `Composition.replacementCost` by
 `sc₁.oracleRounds * ε`. -/
 theorem replacementCost_const_le_oracleRounds_mul {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
@@ -228,55 +294,13 @@ theorem replacementCost_const_le_oracleRounds_mul {m : ℕ} {spec₁ spec₂ : M
     (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
       Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
         ProbComp Bool) :
-    replacementCost cost W₁ W₂ Sub S₂ I steps st D ≤ (sc₁.oracleRounds : ℝ≥0∞) * ε := by
-  induction steps with
-  | done _ => simp [replacementCost, Schedule.oracleRounds]
-  | @message _ _ _ _ _ _ _ next ih =>
-    simpa [replacementCost, Schedule.oracleRounds] using ih _ _
-  | @oracle _ _ op parties sc query next ih =>
-    rw [replacementCost, Schedule.oracleRounds]
-    have htail :
-        (∑' r, ((Sub op).realJoint W₂ (subCoalition parties I)
-            (fun s => query s (st (parties s)))) r *
-          replacementCost cost W₁ W₂ Sub S₂ I next
-            (fun i => (st i, Round.deliverOracle parties r.2 i))
-            (fun res => D (fun i : I =>
-              ((pushTupleRestrict parties I (fun s => (r.1 s).coins) i, (res.1 i).1),
-                Schedule.Received.append
-                  (pushScheduleReceivedRestrict parties I (sc₂ op)
-                    (fun s => (r.1 s).received) i)
-                  (res.1 i).2),
-              res.2))) ≤
-        (Schedule.oracleRounds sc : ℝ≥0∞) * ε := by
-      calc
-        _ ≤ ∑' r, ((Sub op).realJoint W₂ (subCoalition parties I)
-              (fun s => query s (st (parties s)))) r * ((Schedule.oracleRounds sc : ℝ≥0∞) * ε) := by
-          refine tsum_le_tsum fun r => ?_
-          refine mul_le_mul' le_rfl ?_
-          exact ih _ _
-        _ = (Schedule.oracleRounds sc : ℝ≥0∞) * ε := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    calc
-      cost op (subCoalition parties I) (fun s => query s (st (parties s)))
-          (roundDistinguisher W₁ S₂ I next st D) +
-        ∑' r, ((Sub op).realJoint W₂ (subCoalition parties I)
-            (fun s => query s (st (parties s)))) r *
-          replacementCost cost W₁ W₂ Sub S₂ I next
-            (fun i => (st i, Round.deliverOracle parties r.2 i))
-            (fun res => D (fun i : I =>
-              ((pushTupleRestrict parties I (fun s => (r.1 s).coins) i, (res.1 i).1),
-                Schedule.Received.append
-                  (pushScheduleReceivedRestrict parties I (sc₂ op)
-                    (fun s => (r.1 s).received) i)
-                  (res.1 i).2),
-              res.2))
-          ≤ ε + (Schedule.oracleRounds sc : ℝ≥0∞) * ε := add_le_add (hε _ _ _ _) htail
-      _ = ((Schedule.oracleRounds sc + 1 : ℕ) : ℝ≥0∞) * ε := by
-        push_cast
-        ring
+    replacementCost cost W₁ W₂ Sub S₂ I steps st D ≤ (sc₁.oracleRounds : ℝ≥0∞) * ε :=
+  (replacementCost_mono hε W₁ W₂ Sub S₂ I steps st D).trans_eq
+    (replacementCost_const_eq_oracleRounds_mul ε W₁ W₂ Sub S₂ I steps st D)
 
-/-- Uniform subprotocol advantage bound `≤ ε` across all operations/inputs yields
-`semiHonestAdvantage (P.compose Sub) ≤ semiHonestAdvantage P + sc₁.oracleRounds * ε`. -/
+/-- Uniform subprotocol advantage bound `≤ ε` across all operations/inputs and all (unbounded)
+distinguishers `D'` yields `semiHonestAdvantage (P.compose Sub) ≤ semiHonestAdvantage P +
+sc₁.oracleRounds * ε`. -/
 theorem semiHonestAdvantage_compose_le_add_mul {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {In Coins₁ Out : Fin m → Type}
@@ -306,23 +330,18 @@ theorem semiHonestAdvantage_compose_le_add_mul {m : ℕ} {spec₁ spec₂ : Mult
           W₁ W₂ Sub S₂ I P.steps (fun i => (x i, c₁ i))
           (fun res => D (fun i : I =>
             ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2))) ≤
-      (sc₁.oracleRounds : ℝ≥0∞) * ε := by
-    calc
-      _ ≤ ∑' c₁, ProbComp.eval (OracleComp.pi P.sampleCoins) c₁ *
-          ((sc₁.oracleRounds : ℝ≥0∞) * ε) := by
-        refine tsum_le_tsum fun c₁ => mul_le_mul' le_rfl ?_
-        exact replacementCost_const_le_oracleRounds_mul _ ε
-          (fun op J q D' => ENNReal.coe_le_coe.mpr (hε op J q D')) W₁ W₂ Sub S₂ I P.steps _ _
-      _ = (sc₁.oracleRounds : ℝ≥0∞) * ε := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      (sc₁.oracleRounds : ℝ≥0∞) * ε :=
+    Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun _ =>
+      replacementCost_const_le_oracleRounds_mul _ ε
+        (fun op J q D' => ENNReal.coe_le_coe.mpr (hε op J q D')) W₁ W₂ Sub S₂ I P.steps _ _
   have hle := hmain.trans (add_le_add le_rfl hsum)
   rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add, ENNReal.coe_le_coe] at hle
   exact hle
 
 /-- Conditional reduction step helper: transfers an `(OuterWithin, εOuter)` bound on outer
-protocol `P` plus a uniform per-oracle-round subprotocol bound `εSub` to
-`Game.IndistinguishableWithin (composeIdealGame ...) (composeRealGame ...)` with loss
-`εOuter n (mapRes n r) + (sc₁ n).oracleRounds * εSub n`. -/
+protocol `P` plus a uniform per-oracle-round subprotocol bound `εSub` (over all unbounded
+subprotocol distinguishers `d`) to `Game.IndistinguishableWithin (composeIdealGame ...)
+(composeRealGame ...)` with loss `εOuter n (mapRes n r) + (sc₁ n).oracleRounds * εSub n`. -/
 theorem compose_indistinguishableWithin_of_outer_and_sub_le {OuterResource TargetResource : Type*}
     {m : ℕ → ℕ} {spec₁ spec₂ : ℕ → MultiOracleSpec}
     {sc₁ : (n : ℕ) → Schedule (m n) (spec₁ n)}
@@ -613,9 +632,9 @@ oracle round `j`, and accumulating `c = 0` with all round answers. -/
   | r + 1, i => (fun _ _ => false, tightFalseReceived r i)
 
 /-- Outer simulator sampling `c ← sampleBinaryNat L` with all-`false` oracle answers. -/
-@[expose] noncomputable def tightOuterSim (L : ℕ) :
+@[expose] noncomputable def tightOuterSim (L : ℕ) (J : Finset (Fin 1)) :
     CoalitionSimulator (tightSchedule (2 ^ L - 1)) (fun _ => Unit) (fun _ => ℕ)
-      (fun _ => Bool) ({0} : Finset (Fin 1)) :=
+      (fun _ => Bool) J :=
   fun _ _ => do
     let c ← ProbComp.sampleBinaryNat L
     return fun i => ⟨(), c, tightFalseReceived (2 ^ L - 1) i.val⟩
@@ -660,23 +679,6 @@ private theorem tightSub_realJoint_pure (J : Finset (Fin 1)) (q : (i : Fin 1) �
   subst hi
   rfl
 
-private theorem eval_tightSteps_ideal (r₀ k : ℕ) {State : Fin 1 → Type} (coin : State 0 → ℕ)
-    (acc : State 0 → Bool) (st : (i : Fin 1) → State i) :
-    ((tightSteps r₀ k coin acc).evalWith tightWorld st).map
-        (fun recv => (tightSteps r₀ k coin acc).outputAt 0 (st 0) (recv 0)) =
-      PMF.pure (acc (st 0)) := by
-  induction k generalizing r₀ State with
-  | zero =>
-    simp [tightSteps, Steps.outputAt, Steps.evalWith_done]
-  | succ k ih =>
-    simp only [tightSteps, Steps.evalWith_oracle, tightWorld, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.map_comp, Function.comp_def, Steps.outputAt]
-    convert ih (r₀ + 1) _ _
-      (fun i => (st i, Round.deliverOracle (spec := tightSpec) (op := ())
-        (Function.Embedding.refl (Fin 1)) (fun _ => false) i))
-      using 2
-    simp [Round.deliverOracle]
-
 private theorem tightQuery_eq {State : Fin 1 → Type} (coin : State 0 → ℕ)
     (st : (i : Fin 1) → State i) (r₀ : ℕ) :
     (fun s : Fin 1 =>
@@ -686,41 +688,6 @@ private theorem tightQuery_eq {State : Fin 1 → Type} (coin : State 0 → ℕ)
   have hs : s = 0 := Fin.eq_zero s
   subst hs
   rfl
-
-private theorem eval_tightSteps_composed (r₀ k : ℕ) {State : Fin 1 → Type} (coin : State 0 → ℕ)
-    (acc : State 0 → Bool) (st : (i : Fin 1) → State i) :
-    (kernelRun (fun _ J q => tightSub.realJoint noOracleWorld J q) {0}
-        (tightSteps r₀ k coin acc) st).map (fun res => res.2 0) =
-      PMF.pure (acc (st 0) || decide (r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀ + k)) := by
-  induction k generalizing r₀ State with
-  | zero =>
-    simp only [tightSteps, kernelRun, Nat.add_zero]
-    have hf : ¬ (r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀) := by omega
-    simp [hf]
-  | succ k ih =>
-    rw [tightSteps, kernelRun_oracle, PMF.map_bind, tightSub_realJoint_pure, PMF.pure_bind]
-    have hst := ih (r₀ + 1)
-      (fun (p : State 0 × (Round.oracle (spec := tightSpec) ()
-        (Function.Embedding.refl (Fin 1))).Received 0) => coin p.1)
-      (fun (p : State 0 × (Round.oracle (spec := tightSpec) ()
-        (Function.Embedding.refl (Fin 1))).Received 0) => acc p.1 || p.2 0 rfl)
-      (fun i => (st i, Round.deliverOracle (spec := tightSpec) (op := ())
-        (Function.Embedding.refl (Fin 1)) (fun _ => decide (coin (st 0) = r₀)) i))
-    rw [tightQuery_eq, PMF.map_comp, Function.comp_def]
-    simp only [Round.deliverOracle] at hst ⊢
-    rw [hst]
-    refine congrArg PMF.pure ?_
-    by_cases hc0 : acc (st 0) = true
-    · simp [hc0]
-    · by_cases h1 : coin (st 0) = r₀
-      · have hlt : r₀ < r₀ + (k + 1) := by omega
-        simp [hc0, h1, hlt]
-      · by_cases h2 : r₀ + 1 ≤ coin (st 0) ∧ coin (st 0) < r₀ + 1 + k
-        · have hle : r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀ + (k + 1) := by omega
-          simp [hc0, h2, hle]
-        · have hnot : ¬ (r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀ + (k + 1)) := by omega
-          rw [decide_eq_false h1, decide_eq_false h2, decide_eq_false hnot]
-          simp [hc0]
 
 private theorem idealJoint_tightWorld_pure (J : Finset (Fin 1)) (q : (i : Fin 1) → Bool) :
     ProbComp.eval (idealJoint (tightWorld ()) J (tightSubSim J) q) =
@@ -789,25 +756,36 @@ private theorem roundEnv_tightSteps_eq (r₀ k j : ℕ) {State : Fin 1 → Type}
       have hmin : min (j + 1) (k + 1) = min j k + 1 := by omega
       simp only [Round.deliverOracle, hmin]
       refine congrArg PMF.pure ?_
-      by_cases hc0 : acc (st 0) = true
-      · simp [hc0]
-      · by_cases h1 : coin (st 0) = r₀
-        · have hlt : r₀ < r₀ + (min j k + 1) := by omega
-          simp [hc0, h1, hlt]
-        · by_cases h2 : r₀ + 1 ≤ coin (st 0) ∧ coin (st 0) < r₀ + 1 + min j k
-          · have hle : r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀ + (min j k + 1) := by omega
-            simp [hc0, h2, hle]
-          · have hnot : ¬ (r₀ ≤ coin (st 0) ∧ coin (st 0) < r₀ + (min j k + 1)) := by omega
-            simp only [hc0, h1, h2, hnot, Bool.false_or, decide_false]
+      rw [Bool.or_assoc]
+      congr 1
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      omega
 
 private theorem eval_sampleBinaryNat_point (L c : ℕ) (hc : c < 2 ^ L) :
     (ProbComp.eval (ProbComp.sampleBinaryNat L)) c = (2 ^ L : ℝ≥0∞)⁻¹ := by
-  rw [ProbComp.eval_sampleBinaryNat, PMF.map_apply,
-    tsum_eq_single ⟨c, hc⟩ (fun x hx => by
-      simp only [ite_eq_right_iff]
-      intro heq
-      exact absurd (Fin.ext heq.symm) hx)]
+  rw [ProbComp.eval_sampleBinaryNat,
+    show c = (⟨c, hc⟩ : Fin (2 ^ L)).val from rfl,
+    Cslib.Probability.PMF.map_apply_of_injective _ Fin.val_injective]
   simp [Fintype.card_fin]
+
+private theorem composeRoundEnv_tightOuter_eq (L j' : ℕ) (hj' : j' ≤ 2 ^ L - 1) :
+    ((composeRoundEnv (tightOuter L) tightWorld noOracleWorld (fun _ => tightSub)
+        (fun _ => tightSubSim) ({0} : Finset (Fin 1)) (fun _ => ()) tightDist j').bind
+      (roundGame fun _ J q => ProbComp.eval (idealJoint (tightWorld ()) J (tightSubSim J) q))) =
+    (ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
+      PMF.pure (decide (c ≤ j')) := by
+  rw [composeRoundEnv,
+    show (tightOuter L).sampleCoins = fun _ : Fin 1 => ProbComp.sampleBinaryNat L from rfl,
+    eval_pi_fin1, PMF.bind_map, Function.comp_def, PMF.bind_bind]
+  refine congrArg _ (funext fun c => ?_)
+  rw [tightOuter, roundEnv_tightSteps_eq 1 (2 ^ L - 1) j' (fun st => st.2)
+    (fun st => decide (st.2 = 0)) (fun _ => ((), c)) _ (fun _ _ => by simp [tightDist]),
+    Nat.min_eq_left hj']
+  refine congrArg PMF.pure ?_
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  omega
 
 private theorem bind_decide_le_succ_succProbability (L j : ℕ) (hj : j + 1 < 2 ^ L) :
     Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
@@ -840,95 +818,43 @@ private theorem bind_decide_le_succ_succProbability (L j : ℕ) (hj : j + 1 < 2 
     ENNReal.toNNReal_add (PMF.apply_ne_top _ true) (by simp)]
   simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
-private theorem tightOuter_composed_realJoint_step (L c : ℕ) (hL : 1 ≤ L) (hc : c < 2 ^ L) :
-    ((kernelRun (fun _ J q => tightSub.realJoint noOracleWorld J q) {0}
-        (tightOuter L).steps (fun _ => ((), c))).map fun res =>
-          (fun i : ({0} : Finset (Fin 1)) =>
-            (⟨(), (c, (res.1 i).1), (res.1 i).2⟩ :
-              PartyView (fun _ => Unit)
-                (Schedule.ComposedCoins (fun _ _ => Unit) (fun _ => ℕ)
-                  (tightSchedule (2 ^ L - 1)))
-                (Schedule.compose (fun _ => []) (tightSchedule (2 ^ L - 1))) i.val),
-            res.2)).bind (fun r => ProbComp.eval (tightDist r)) = PMF.pure true := by
-  have hmap :
-      ((kernelRun (fun _ J q => tightSub.realJoint noOracleWorld J q) {0}
-          (tightOuter L).steps (fun _ => ((), c))).map fun res =>
-            (fun i : ({0} : Finset (Fin 1)) =>
-              (⟨(), (c, (res.1 i).1), (res.1 i).2⟩ :
-                PartyView (fun _ => Unit)
-                  (Schedule.ComposedCoins (fun _ _ => Unit) (fun _ => ℕ)
-                    (tightSchedule (2 ^ L - 1)))
-                  (Schedule.compose (fun _ => []) (tightSchedule (2 ^ L - 1))) i.val),
-              res.2)).bind (fun r => ProbComp.eval (tightDist r)) =
-        (kernelRun (fun _ J q => tightSub.realJoint noOracleWorld J q) {0}
-          (tightOuter L).steps (fun _ => ((), c))).map fun res => res.2 0 := by
-    rw [PMF.bind_map]
-    change (kernelRun _ _ _ _).bind _ = (kernelRun _ _ _ _).bind _
-    refine congrArg _ (funext fun res => ?_)
-    simp [tightDist]
-  rw [hmap, tightOuter, eval_tightSteps_composed]
-  have hsub : 1 + (2 ^ L - 1) = 2 ^ L := by
-    have hp : 2 ≤ 2 ^ L := Nat.le_self_pow (by omega) 2
-    omega
-  refine congrArg PMF.pure ?_
-  dsimp only
-  simp only [Bool.or_eq_true, decide_eq_true_eq]
-  omega
-
-private theorem tightOuter_composed_realJoint_eq_true (L : ℕ) (hL : 1 ≤ L) :
-    (((tightOuter L).compose fun _ => tightSub).realJoint noOracleWorld ({0} : Finset (Fin 1))
-        (fun _ => ())).bind (fun r => ProbComp.eval (tightDist r)) = PMF.pure true := by
-  rw [Protocol.realJoint_compose_eq_kernelRun,
-    show (tightOuter L).sampleCoins = fun _ : Fin 1 => ProbComp.sampleBinaryNat L from rfl,
-    eval_pi_fin1, PMF.bind_map, Function.comp_def, PMF.bind_bind]
-  have hcoins :
-      ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-          ((kernelRun (fun _ J q => tightSub.realJoint noOracleWorld J q) {0}
-            (tightOuter L).steps (fun _ => ((), c))).map fun res =>
-              (fun i : ({0} : Finset (Fin 1)) =>
-                (⟨(), (c, (res.1 i).1), (res.1 i).2⟩ :
-                  PartyView (fun _ => Unit)
-                    (Schedule.ComposedCoins (fun _ _ => Unit) (fun _ => ℕ)
-                      (tightSchedule (2 ^ L - 1)))
-                    (Schedule.compose (fun _ => []) (tightSchedule (2 ^ L - 1))) i.val),
-                res.2)).bind (fun r => ProbComp.eval (tightDist r))) =
-        (ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun _ => PMF.pure true := by
-    refine PMF.ext fun b => ?_
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun c => ?_
-    by_cases hc : c < 2 ^ L
-    · rw [← PMF.bind_apply, tightOuter_composed_realJoint_step L c hL hc]
-    · have hz : (ProbComp.eval (ProbComp.sampleBinaryNat L)) c = 0 := by
-        by_contra hne
-        exact hc ((ProbComp.mem_support_sampleBinaryNat_iff L c).mp hne)
-      simp [hz]
-  rw [hcoins, PMF.bind_const]
-
 /-- Exact composed advantage for `(tightOuter L).compose fun _ => tightSub`: equals `1` for every
-`L ≥ 1`. -/
-theorem semiHonestAdvantage_tightOuter_compose_eq_one (L : ℕ) (hL : 1 ≤ L) :
+`L : ℕ` (including `L = 0`, where `2 ^ 0 - 1 = 0` oracle rounds). -/
+theorem semiHonestAdvantage_tightOuter_compose_eq_one (L : ℕ) :
     semiHonestAdvantage ((tightOuter L).compose fun _ => tightSub) noOracleWorld tightOuterFunc
-      ({0} : Finset (Fin 1)) (composeSim (tightOuter L) (tightOuterSim L) fun _ => tightSubSim)
+      ({0} : Finset (Fin 1)) (composeSim (tightOuter L) (tightOuterSim L {0}) fun _ => tightSubSim)
       (fun _ => ()) tightDist = 1 := by
   have hideal :
       ProbComp.eval (idealJoint tightOuterFunc ({0} : Finset (Fin 1))
-        (composeSim (tightOuter L) (tightOuterSim L) fun _ => tightSubSim) (fun _ => ()) >>=
+        (composeSim (tightOuter L) (tightOuterSim L {0}) fun _ => tightSubSim) (fun _ => ()) >>=
           tightDist) = PMF.pure false := by
     simp only [idealJoint, tightOuterFunc, composeSim, tightDist, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, PMF.bind_const]
-  rw [semiHonestAdvantage, hideal, tightOuter_composed_realJoint_eq_true L hL,
-    Game.advantage_pure_false_left, Game.succProbability, PMF.pure_apply]
+  have hreal :
+      (((tightOuter L).compose fun _ => tightSub).realJoint noOracleWorld ({0} : Finset (Fin 1))
+          (fun _ => ())).bind (fun r => ProbComp.eval (tightDist r)) = PMF.pure true := by
+    rw [← composeRoundEnv_bind_roundGame_of_oracleRounds_le (tightOuter L) tightWorld noOracleWorld
+        (fun _ => tightSub) (fun _ => tightSubSim) {0} (fun _ => ()) tightDist
+        (fun _ J q => ProbComp.eval (idealJoint (tightWorld ()) J (tightSubSim J) q))
+        (schedule_oracleRounds_tight (2 ^ L - 1)).le,
+      composeRoundEnv_tightOuter_eq L (2 ^ L - 1) le_rfl]
+    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
+      fun c hc => ?_).trans (PMF.bind_const _ _)
+    have hlt : c < 2 ^ L := (ProbComp.mem_support_sampleBinaryNat_iff L c).mp hc
+    rw [decide_eq_true (Nat.le_sub_one_of_lt hlt)]
+  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
+    PMF.pure_apply]
   simp
 
 /-- Exact outer advantage of `tightOuter L` in `tightWorld` against `composeDistinguisher`:
 equals `(2 ^ L : ℝ≥0)⁻¹`. -/
 theorem semiHonestAdvantage_tightOuter_eq (L : ℕ) :
     semiHonestAdvantage (tightOuter L) tightWorld tightOuterFunc ({0} : Finset (Fin 1))
-      (tightOuterSim L) (fun _ => ())
+      (tightOuterSim L {0}) (fun _ => ())
       (composeDistinguisher (tightOuter L) (fun _ => tightSubSim) ({0} : Finset (Fin 1))
         (fun _ => ()) tightDist) = (2 ^ L : ℝ≥0)⁻¹ := by
   have hideal :
-      ProbComp.eval (idealJoint tightOuterFunc ({0} : Finset (Fin 1)) (tightOuterSim L)
+      ProbComp.eval (idealJoint tightOuterFunc ({0} : Finset (Fin 1)) (tightOuterSim L {0})
         (fun _ => ()) >>= composeDistinguisher (tightOuter L) (fun _ => tightSubSim)
         ({0} : Finset (Fin 1)) (fun _ => ()) tightDist) = PMF.pure false := by
     simp only [idealJoint, tightOuterFunc, composeDistinguisher, tightDist, ProbComp.eval_bind,
@@ -938,35 +864,14 @@ theorem semiHonestAdvantage_tightOuter_eq (L : ℕ) :
           (fun r => ProbComp.eval (composeDistinguisher (tightOuter L) (fun _ => tightSubSim)
             ({0} : Finset (Fin 1)) (fun _ => ()) tightDist r)) =
         (ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c => PMF.pure (decide (c = 0)) := by
-    rw [Protocol.realJoint, Protocol.evalWith_eq, PMF.bind_map, Function.comp_def, PMF.bind_bind]
-    rw [show (tightOuter L).sampleCoins = fun _ : Fin 1 => ProbComp.sampleBinaryNat L from rfl,
-      eval_pi_fin1, PMF.bind_map, Function.comp_def]
-    refine congrArg _ (funext fun c => ?_)
-    rw [PMF.bind_map, Function.comp_def]
-    have hstep := eval_tightSteps_ideal 1 (2 ^ L - 1) (fun st => st.2)
-      (fun st => decide (st.2 = 0)) (fun i => ((), c))
-    have hmap :
-        ((tightOuter L).steps.evalWith tightWorld (fun i => ((), c))).bind
-          (fun recv => ProbComp.eval (composeDistinguisher (tightOuter L) (fun _ => tightSubSim)
-            ({0} : Finset (Fin 1)) (fun _ => ()) tightDist
-            (fun i => ⟨(), c, recv i.val⟩, fun i => (tightOuter L).outputOfView i
-              ⟨(), c, recv i⟩))) =
-        ((tightOuter L).steps.evalWith tightWorld (fun i => ((), c))).map
-          (fun recv => (tightOuter L).steps.outputAt 0 ((), c) (recv 0)) := by
-      change _ = ((tightOuter L).steps.evalWith tightWorld (fun i => ((), c))).bind fun recv =>
-        PMF.pure ((tightOuter L).steps.outputAt 0 ((), c) (recv 0))
-      refine congrArg _ (funext fun recv => ?_)
-      simp only [composeDistinguisher, tightDist, Protocol.outputOfView, ProbComp.eval_bind,
-        ProbComp.eval_pure]
-      exact PMF.bind_const _ _
-    exact hmap.trans hstep
+    rw [← composeRoundEnv_zero_bind_roundGame (tightOuter L) tightWorld noOracleWorld
+        (fun _ => tightSub) (fun _ => tightSubSim) {0} (fun _ => ()) tightDist,
+      composeRoundEnv_tightOuter_eq L 0 (Nat.zero_le _)]
+    simp only [Nat.le_zero]
   rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    PMF.bind_apply]
-  simp only [PMF.pure_apply, mul_ite, mul_one, mul_zero]
-  rw [tsum_eq_single 0 (fun c hc => by simp [hc]),
+    Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
     eval_sampleBinaryNat_point L 0 (Nat.two_pow_pos L)]
-  simp only [decide_true, ↓reduceIte, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat]
+  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 /-- Exact round-hybrid advantage at hop `j < 2 ^ L - 1` for `tightOuter L`: equals
 `(2 ^ L : ℝ≥0)⁻¹`. -/
@@ -978,30 +883,9 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
       ((composeRoundEnv (tightOuter L) tightWorld noOracleWorld (fun _ => tightSub)
           (fun _ => tightSubSim) ({0} : Finset (Fin 1)) (fun _ => ()) tightDist j).bind
         (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) = (2 ^ L : ℝ≥0)⁻¹ := by
-  have heq_j (j' : ℕ) (hj' : j' ≤ 2 ^ L - 1) :
-      ((composeRoundEnv (tightOuter L) tightWorld noOracleWorld (fun _ => tightSub)
-          (fun _ => tightSubSim) ({0} : Finset (Fin 1)) (fun _ => ()) tightDist j').bind
-        (roundGame fun _ J q => ProbComp.eval (idealJoint (tightWorld ()) J (tightSubSim J) q))) =
-      (ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
-        PMF.pure (decide (c ≤ j')) := by
-    rw [composeRoundEnv,
-      show (tightOuter L).sampleCoins = fun _ : Fin 1 => ProbComp.sampleBinaryNat L from rfl,
-      eval_pi_fin1, PMF.bind_map, Function.comp_def, PMF.bind_bind]
-    refine congrArg _ (funext fun c => ?_)
-    rw [tightOuter, roundEnv_tightSteps_eq 1 (2 ^ L - 1) j' (fun st => st.2)
-      (fun st => decide (st.2 = 0)) (fun i => ((), c)) _ (fun _ _ => by simp [tightDist])]
-    refine congrArg PMF.pure ?_
-    have hmin : min j' (2 ^ L - 1) = j' := Nat.min_eq_left hj'
-    rw [hmin]
-    by_cases h0 : c = 0
-    · simp [h0]
-    · by_cases hle : c ≤ j'
-      · have hband : 1 ≤ c ∧ c < 1 + j' := by omega
-        simp [h0, hle, hband]
-      · have hnot : ¬ (1 ≤ c ∧ c < 1 + j') := by omega
-        simp [h0, hle, hnot]
-  rw [← composeRoundEnv_succ_bind_roundGame, heq_j j (Nat.le_of_lt hj),
-    heq_j (j + 1) (by omega), Game.advantage, NNReal.nndist_eq,
+  rw [← composeRoundEnv_succ_bind_roundGame,
+    composeRoundEnv_tightOuter_eq L j (Nat.le_of_lt hj),
+    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nndist_eq,
     bind_decide_le_succ_succProbability L j (by omega)]
   have hzero :
       Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
@@ -1011,12 +895,13 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
     tsub_eq_zero_of_le (le_self_add)
   rw [hzero, add_tsub_cancel_left, max_eq_right zero_le]
 
-/-- **Tightness of `semiHonestAdvantage_compose_le_sum_roundGame`**: for every `L ≥ 1`, the outer
+/-- **Tightness of `semiHonestAdvantage_compose_le_sum_roundGame`**: for every `L : ℕ`, the outer
 term `(2 ^ L : ℝ≥0)⁻¹` and all `2 ^ L - 1` round-hybrid terms `(2 ^ L : ℝ≥0)⁻¹` sum to `1`,
-matching `semiHonestAdvantage ((tightOuter L).compose fun _ => tightSub)` identically. -/
-theorem tightCompose_equality (L : ℕ) (hL : 1 ≤ L) :
+matching `semiHonestAdvantage ((tightOuter L).compose fun _ => tightSub)` identically (including
+`L = 0`, where `2 ^ 0 - 1 = 0` oracle rounds). -/
+theorem tightCompose_equality (L : ℕ) :
     semiHonestAdvantage (tightOuter L) tightWorld tightOuterFunc ({0} : Finset (Fin 1))
-        (tightOuterSim L) (fun _ => ())
+        (tightOuterSim L {0}) (fun _ => ())
         (composeDistinguisher (tightOuter L) (fun _ => tightSubSim) ({0} : Finset (Fin 1))
           (fun _ => ()) tightDist) +
       ∑ j ∈ Finset.range (tightSchedule (2 ^ L - 1)).oracleRounds,
@@ -1030,13 +915,12 @@ theorem tightCompose_equality (L : ℕ) (hL : 1 ≤ L) :
             (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) =
       semiHonestAdvantage ((tightOuter L).compose fun _ => tightSub) noOracleWorld tightOuterFunc
         ({0} : Finset (Fin 1))
-        (composeSim (tightOuter L) (tightOuterSim L) fun _ => tightSubSim)
+        (composeSim (tightOuter L) (tightOuterSim L {0}) fun _ => tightSubSim)
         (fun _ => ()) tightDist := by
-  rw [semiHonestAdvantage_tightOuter_eq, semiHonestAdvantage_tightOuter_compose_eq_one L hL,
+  rw [semiHonestAdvantage_tightOuter_eq, semiHonestAdvantage_tightOuter_compose_eq_one L,
     schedule_oracleRounds_tight,
     Finset.sum_congr rfl fun j hj => tightRoundGame_advantage_eq L j (Finset.mem_range.mp hj)]
   simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  have hp : (1 : ℝ≥0) ≤ 2 ^ L := by exact_mod_cast Nat.one_le_two_pow
   have hne : (2 ^ L : ℝ≥0) ≠ 0 := by positivity
   calc
     (2 ^ L : ℝ≥0)⁻¹ + ((2 ^ L - 1 : ℕ) : ℝ≥0) * (2 ^ L : ℝ≥0)⁻¹
