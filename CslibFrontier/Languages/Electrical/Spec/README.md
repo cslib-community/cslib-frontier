@@ -33,6 +33,17 @@ Every field and kind carries one of these markers.
   [§10](#10-open-questions).
 - **Not yet specified.** A later addition, sketched in [§8](#8-later-additions-not-yet-specified).
   The reader rejects it until a later draft fixes it.
+- **Reserved (rejected).** The name is kept for a field or kind whose meaning is not yet settled
+  (for example because its subject has no syntax yet, Q10). The reader rejects it with a message
+  naming the open question, exactly as it rejects an unknown name.
+- **Provisional.** A rule this draft fixes so that the meaning is complete, but which the
+  maintainers have not yet decided; the open question that may change it is named.
+
+A checker named in these markers is a checker of a **rational model** (a `RatLTI`, a box of
+matrices, a list of points). The bridge from the spec's netlist, with its terminations and edits,
+to that model is part of #10797 milestone 4 and does not exist yet for most kinds; where a bridge
+exists on `main`, the kind names it. Until a bridge exists, a passing check establishes the claim
+for the model or netlist text it was run on, not yet for the spec's own reading of the netlist.
 
 Lean names are given without the `Cslib.` prefix where the namespace is clear (`RatLTI.gainLe` is
 `Cslib.LinearAlgebra.RatLTI.gainLe`; `Text.parse` is `Cslib.Electrical.Text.parse`).
@@ -56,7 +67,9 @@ theorem certify_sound (N : SpiceNetlist) (spec : Spec) (certs : Certs) :
   `[[alternates]]` claim. It is defined on `N`'s own semantics, not on a linearization or an
   extracted model; those are proof devices connected to `N` by bridge theorems (#10797
   milestone 4).
-- `spec.assumptions.Hold N` is the conjunction of the entries of `[assumptions]` and `[models]`.
+- `spec.assumptions.Hold N` is the conjunction of the entries of `[assumptions]` and `[models]`,
+  read on `N` and on every edited netlist that a variant, `[[required]]` or `[[alternates]]`
+  entry produces from `N` (the same entries, with their patterns matched in the edited netlist).
   They are hypotheses of the theorem and are never certified.
 - `certify` is a checker. An untrusted generator produces `certs`; `certify` runs the library's
   checkers on them in the kernel (`decide +kernel` or kernel reduction). It never runs compiled
@@ -131,6 +144,27 @@ lint it, but the theorem is about the library's own reader, not about any TOML l
   `/`. A pattern that matches nothing is rejected. No other glob syntax.
 - **Port names** are the keys of `[ports]`.
 
+### Empty and reversed domains
+
+A claim quantified over an empty set, or a conjunction over an empty list, would hold for no
+reason. The reader therefore rejects, with a message (specified):
+
+- an interval `[lo, hi]` with `lo > hi`: bands, time windows, `range`, `tolerance`, the factors
+  of `factors` and the rows of `mask`; and a factor with `1 + lo ≤ 0` (a nonpositive value);
+- a frequency or time interval that lies outside `[0, inf]`, and a `[models]` range with
+  `valid_from > valid_up_to`;
+- an empty array where the field lists what a claim is about or quantifies over: `asserts`,
+  `breaks`, `part`, `changes`, `options`, `mask`, `ports` of `passivity` and `reciprocity`,
+  `elements`, `each`, `registers`, `devices`, `from` and `to` of `noninterference`, and `of`;
+- a pattern or name list that matches nothing, in `N` or in the edited netlist it is read in;
+- a stimulus bound of zero (`amplitude_at_most`, `at_most` of an envelope), which leaves only
+  the zero input;
+- an integer count below `1` (`slots`, `window`, `cumulative_over`, `reactive_elements`), and an
+  advantage outside `(0, 1]`;
+- a kind with none of its bound fields (for example a `gain` assertion with no bound).
+
+A one-point interval (`lo = hi`) is accepted.
+
 ## 4. Quantities and conventions
 
 ### Quantity strings
@@ -143,10 +177,11 @@ number    ::= [sign] digits ["." digits] [("e" | "E") [sign] digits]
 ratio     ::= [sign] digits "/" digits                 (dimensionless; denominator nonzero)
 unit      ::= [prefix] symbol
 prefix    ::= "T" | "G" | "M" | "k" | "m" | "u" | "µ" | "μ" | "n" | "p" | "f"
-symbol    ::= "Hz" | "rad/s" | "s" | "V" | "A" | "Ω" | "ohm" | "F" | "H" | "W" | "deg" | "dB"
+symbol    ::= "Hz" | "rad/s" | "s" | "V" | "A" | "Ω" | "ohm" | "S" | "F" | "H" | "W" | "deg" | "dB"
 ```
 
-Examples: `"1.04 MHz"`, `"10 us"`, `"12 mΩ"`, `"1%"`, `"-40 dB"`, `"1/16"`, `"45 deg"`, `"inf"`.
+Examples: `"1.04 MHz"`, `"10 us"`, `"12 mΩ"`, `"20 mS"`, `"1%"`, `"-40 dB"`, `"1/16"`,
+`"45 deg"`, `"inf"`.
 
 - **Exactly one space** separates the number from the unit. `"10us"` is rejected, so that a unit
   cannot be read as part of an exponent.
@@ -156,7 +191,11 @@ Examples: `"1.04 MHz"`, `"10 us"`, `"12 mΩ"`, `"1%"`, `"-40 dB"`, `"1/16"`, `"4
 - **SPICE scale suffixes are not accepted** (`"1.04meg"`, `"10u"`). In SPICE `M` means milli; in
   SI it means mega. A spec only uses SI, so a value copied from a netlist must be rewritten
   (`2.2meg` becomes `"2.2 MΩ"`). See Q1.
-- **`inf`** is accepted only as the upper end of a band or time window.
+- **`S` is the siemens** (conductance, admittance, and the gain from a voltage to a current).
+  It is case-sensitive like the prefixes: `"20 mS"` is `2/100` siemens, while `s` is the second.
+- **`inf`** is accepted in exactly these places, and rejected everywhere else: the upper end of
+  a band or time window (including `[models].valid_up_to`), and `gain_margin.at_least`, where it
+  means that there is no phase crossover. It is never a value that arithmetic is done on.
 
 **Reading is exact.** The number is read by the same arithmetic as the netlist's value reader
 `Text.value?` (sign, integer part, fraction, exponent), with no scale suffix, into `ℚ`. The prefix
@@ -165,9 +204,9 @@ multiplies by an exact power of ten, `%` divides by 100, and `p/q` is the ration
 
 **Dimensions are checked.** Every field below lists its dimension, and a quantity with another
 unit is rejected: a frequency field takes `Hz` or `rad/s`, a time field `s`, a resistance or
-impedance field `Ω`, a phase field `deg`, a level field `dB`, and a dimensionless field a number,
-a ratio or a percentage. A frequency keeps its unit tag: the reader never converts between hertz
-and radians per second, because that needs `π`.
+impedance field `Ω`, a conductance or admittance field `S`, a phase field `deg`, a level field
+`dB`, and a dimensionless field a number, a ratio or a percentage. A frequency keeps its unit
+tag: the reader never converts between hertz and radians per second, because that needs `π`.
 
 ### Conventions fixed by the language
 
@@ -181,8 +220,8 @@ and radians per second, because that needs `π`.
   ratio of impedances) means `20 log₁₀ m = L`, that is `m = 10^(L/20)`. There are no power
   decibels in this draft. A future field about a power ratio `p` (delivered power, transducer
   gain) will be named for it and use `10 log₁₀ p`, which is the same number when `p = m²`.
-  dB limits are decided exactly: `RatLTI.dbLe` and `dbGe` compare `|H|²` with `10^(L/10)`
-  through integer powers, with no logarithm or rounding.
+  dB limits are decided exactly: `dbLe` and `dbGe` (`Cslib.LinearAlgebra.dbLe`) compare `|H|²`
+  with `10^(L/10)` through integer powers, with no logarithm or rounding.
 - **Magnitude, not magnitude squared.** Every linear limit on a gain, impedance or scattering
   entry bounds the magnitude `|H|`. Checkers that work with squares (`RatLTI.gainLe` takes `γ²`)
   square the limit; the spec never states `|H|²`.
@@ -197,10 +236,23 @@ and radians per second, because that needs `π`.
   `M = (1 + θ) y∞` for `y∞ > 0`, and fixes the sign for negative steps.
 - **Settling** within `ε` by `t_s` means `|y(t) - y∞| ≤ ε` for every `t ≥ t_s` (`StepBand.settles`).
   `ε` may be absolute (with a unit) or relative (a percentage of `|y∞ - y₀|`).
+- **Relative step quantities** (overshoot, undershoot, relative settling) divide by
+  `|y∞ - y₀|`, so they are defined only for a response that starts at rest and converges to a
+  different value. An assertion that uses one (specified):
+  - must have `initial = "rest"`, so that `y₀` is the output at the operating point; with
+    `initial = "any"` it is rejected;
+  - is quantified over the **nonzero** steps of its class, `0 < |Δ| ≤ A`; the step `Δ = 0` is
+    excluded from it, and the class with `A = 0` is rejected ([§3](#empty-and-reversed-domains));
+  - also claims, for every such step and parameter point, that `y(t)` converges to a limit
+    `y∞` and that `y∞ ≠ y₀`. A circuit whose output does not move fails the assertion.
+
+  Absolute bounds (`at_most`, `at_least`, absolute settling) need none of this and keep the step
+  class as written.
 - **Port currents** flow into the port's `pos` terminal and out of its `neg` terminal, as in
   `Electrical.Port`. Port voltage is `v(pos) - v(neg)`.
 - **Phase** is in degrees. A phase margin is `180° + ∠L` at a gain crossover, measured as
-  `arg (-L)` without choosing a branch of `∠L` (`RatLTI.phaseMarginGe`).
+  `arg (-L)` with Mathlib's principal argument in `(-180°, 180°]`, without choosing a branch of
+  `∠L` (`RatLTI.phaseMarginGe`).
 
 ## 5. Sections
 
@@ -236,22 +288,96 @@ Each key is a port name; its value is an inline table:
 |---|---|---|---|---|
 | `pos` | node name | yes | — | Positive terminal. |
 | `neg` | node name | no | `"0"` | Negative terminal (ground by default). |
-| `z0` | resistance | no | `"50 Ω"` | Reference impedance for scattering parameters at this port. Used only by kinds that read `S`. |
-| `drive` | `"voltage"` or `"current"` | no | `"voltage"` | How the port is driven when it is an input: a voltage source behind `source_impedance`, or a current source in parallel with it. |
-| `source_impedance` | resistance, `"open"` or `"short"` | no | `"short"` for voltage, `"open"` for current | The impedance of the driving source. `"short"` with `drive = "voltage"` is an ideal voltage source; `"open"` with `drive = "current"` an ideal current source. |
-| `load` | resistance, `"open"` or `"short"` | no | `"open"` | The termination when the port is not driven. |
-| `measure` | `"voltage"` or `"current"` | no | `"voltage"` | The signal read when the port is an output. |
+| `drive` | `"voltage"` or `"current"` | no | `"voltage"` for a source port | Makes the port a **source port** (below): a voltage source in series with `source_impedance`, or a current source in parallel with it. |
+| `source_impedance` | resistance, `"open"` or `"short"` | no | `"short"` for voltage, `"open"` for current | Also makes the port a source port. `"open"` with a voltage drive and `"short"` with a current drive are rejected (the source could not drive the port). |
+| `load` | resistance, `"open"` or `"short"` | no | `"open"` | Only for a **load port**; rejected together with `drive` or `source_impedance`. |
+| `measure` | `"voltage"` or `"current"` | no | `"voltage"` | The signal read when the port is an output (below). |
+| `z0` | positive resistance | no | `"50 Ω"` | Reference impedance for scattering parameters. Never attached to the circuit (below). |
 
-- **The spec adds the terminations.** The netlist describes the board; generators and loads are
-  added from `[ports]` when an assertion is checked, in the way `Netlist.withPorts` adds drives
-  (#10456). The netlist itself may still contain sources and `.probe` lines; see Q3.
-- **Every port is terminated in every claim.** A port that is neither an assertion's input nor
-  its output carries its `load`. So "stable" always has a termination, as #9678 requires: a
-  circuit can be stable with a port shorted and unstable with it open.
-- **Per-assertion overrides.** An assertion's `ports` field is a table of the same shape, keyed
-  by port name, whose fields replace the declared ones for that assertion only.
+#### The terminated netlist of a claim
+
+Every frequency, time and DC claim is about a **terminated netlist** `N_a`, built from `N` and
+`[ports]` as follows (specified):
+
+- **Source ports and load ports.** A port that sets `drive` or `source_impedance` is a source
+  port; every other port is a load port.
+- **Passive termination.** Each port has one: for a load port its `load`; for a source port the
+  source with value zero, which leaves `source_impedance` across the port (a short for an ideal
+  voltage source, an open circuit for an ideal current source).
+- **Ports that are not the claim's input** carry their passive termination. This includes the
+  output port: the `50 Ω` load at a measured output is attached, and the output is read across it.
+  So "stable" always has a termination, as #9678 requires: a circuit can be stable with a port
+  shorted and unstable with it open.
+- **The input port** (`from`) must be a source port, and carries its source with value `u`: a
+  voltage source `u` in series with `source_impedance`, or a current source `u` in parallel with
+  it. `u` is the claim's input signal (the stimulus).
+- **Input equal to output** (`from = to`, for example the voltage at a driven port): the port
+  carries only its source, not a load, and the output is read at the port's own terminals
+  `pos`, `neg`, on the netlist side of `source_impedance`.
+- **What `measure` reads.** `"voltage"`: the port voltage `v(pos) - v(neg)`. `"current"`: the
+  port current of [§4](#conventions-fixed-by-the-language) and `Electrical.Port`, which enters
+  `N` at `pos` and leaves it at `neg`. At a loaded output this is minus the current through the
+  load (for a resistive load `R`, `-v / R`); at a driven port it is the current the source
+  delivers into `N`. A current read at a port whose termination in the claim is open is
+  rejected: it is identically zero.
+- **No input (zero drive).** Kinds without an input port (`stability`, `dc_operating_point`,
+  `operating_region`, and `impedance`, `passivity` and `reciprocity` for their unlisted ports)
+  give every port its passive termination.
+- **Immittance kinds.** `impedance`, `passivity` and `reciprocity` attach nothing at the ports
+  they list. Those ports are where the port voltages `V` and currents `I` are related, as in
+  `Netlist.withPorts`, and the claim is about that relation (`Z` with `V = Z I`, or `Y`).
+- **The netlist's own sources (provisional, Q3).** The independent sources in `N` keep their DC
+  values in every claim, so they set the operating point. A kind that reads the response to the
+  input (`gain`, `step`, `peak`, `attenuation`, the margins) reads the deviation from the
+  response with `u = 0`. For a linear netlist this is the response to the port source alone,
+  so the transfer function does not depend on `N`'s own sources. The `ac` values of `N`'s
+  sources are ignored.
+- **Probes (provisional, Q3).** The `.probe` lines of `N` are ignored; outputs come only from
+  `[ports]`.
+- **Units of a transfer function.** The input is in V (voltage drive) or A (current drive), the
+  output in V or A, so a gain is dimensionless, in `Ω` or in `S`.
 - Terminations other than a resistance, open or short (a one-port subcircuit, a frequency-
   dependent load) are not yet specified.
+
+**Status: no bridge yet.** `Netlist.withPorts` (`Port.lean`, on `main`) adds only an ideal current
+drive of arbitrary value at each port; it is the construction behind the immittance kinds
+(`portForm?`), not the terminated netlist above, and it attaches no source impedance and no load.
+Today a checker's theorem is about a netlist text that already contains the terminations as
+lines: the TIDA-060021 board text `boardText` has the generator `V1` with `RS`, the load `RLOAD`
+and `.probe v out`. The construction of `N_a` from `N` and `[ports]`, and the theorem that it
+is the text the checkers read, are planned (#10797 milestone 4). Until then a pass on such a
+text is evidence for the claim, and the claim itself is provisional.
+
+#### Reference impedances and scattering parameters
+
+Kinds that read a scattering matrix (`passivity` and `reciprocity` with `form = "scattering"`)
+use the following convention (specified):
+
+- **The matrix.** For the listed ports, with port voltages `V` and port currents `I` as above,
+  the incident and reflected waves are `a = V + z0 I` and `b = V - z0 I`, and `S` is the matrix
+  with `b = S a` (`SatisfiesScattering`, `Scattering.lean`, on `main`). For an impedance matrix
+  `Z` this is `S = (Z - z0 1)(Z + z0 1)⁻¹` (`scatteringOfImpedance`), defined where
+  `Z + z0 1` is invertible. The power-wave factor `1 / (2 √z0)` scales `a` and `b` alike and does
+  not change `S`.
+- **Reference, not termination.** `z0` is not attached to the circuit. The listed ports carry
+  none of their `load`, `drive` or `source_impedance`; `Z` is the immittance of `N` at those
+  ports, with every unlisted port at its passive termination. A user's load therefore changes `S`
+  only when it sits on an unlisted port.
+- **One reference impedance.** `z0` is a positive resistance (`"open"`, `"short"`, zero and
+  negative values are rejected). All ports listed by one scattering claim must have the same
+  `z0`, as `SatisfiesScattering` has one `z0` for all ports. Different reference impedances per
+  port need the power-wave normalization, which does change `S`; they are not yet specified
+  (Q15).
+- **Data.** A Touchstone file carries its own reference impedance, which the data kinds use;
+  `z0` does not apply to it.
+
+#### Overrides
+
+An assertion's `port_overrides` field is a table of the same shape as `[ports]`, keyed by port
+name, whose fields replace the declared ones for that assertion only. It may not change a port
+from a load port into a source port or back, and may not add a port. The field is named
+`port_overrides` so that it does not collide with the `ports` field of `passivity` and
+`reciprocity`, which selects ports.
 
 ### `[parameters]`
 
@@ -288,15 +414,25 @@ Each key is a parameter name; its value is an inline table.
   - `fixed`: one value for all time. Frequency kinds need it: a transfer function is defined
     only for fixed values. Example: `PolytopeLyapunovCert.isExponentiallyStable_of_checkBox`
     proves stability for every fixed point of a box.
-  - `time_varying`: any path `θ(t)` that stays in the range. Only kinds whose meaning is defined
-    for time-varying circuits accept it (`stability`, `step` with an envelope certificate,
-    `peak`); a frequency kind over a time-varying parameter is rejected with a message. Example:
-    `PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox` proves exponential decay for every
-    path in the box, through a common Lyapunov matrix.
-- **Quantification.** An assertion holds when its meaning holds at every point of the box
-  (every combination of parameter values, chosen independently). A `fails` claim at `witness`
-  strength holds when the meaning fails at some point; at `robust` strength, when it fails at
-  every point.
+  - `time_varying` (provisional, Q16): any path `θ(t)` that stays in the range at every
+    `t ≥ 0`. Only kinds whose meaning is defined for time-varying circuits accept it
+    (`stability`, `step` with an envelope certificate, `peak`); a frequency kind over a
+    time-varying parameter is rejected with a message. The claim is about every **solution that
+    exists** on `[0, ∞)` for the path (continuous, with the right derivative the equations
+    give); it does not claim that a solution exists for every path. This is what the cited
+    theorem proves: `PolytopeLyapunovCert.exists_norm_le_exp_of_checkBox` bounds
+    `‖x(t)‖ ≤ M e^{-α t} ‖x(0)‖` for every path in the box and every such solution of
+    `ẋ = A(θ(t)) x`, through a common Lyapunov matrix. It is a theorem about the matrix family
+    `A(θ)`; how a netlist element with a time-varying value enters the circuit equations
+    (`i = C v'` or `i = (C v)'`) is not yet defined, and no bridge from a netlist to `A(θ)`
+    exists, so `time_varying` claims are provisional.
+- **The box of an assertion.** The parameter space has one coordinate per declared parameter
+  (one per matched element for `each`). The box `B_a` of an assertion `a` is the product of the
+  ranges after its overrides; a coordinate whose parameter `a` does not range over is fixed at
+  its nominal value, and with `parameters = "nominal"` the box is the single nominal point.
+  An assertion holds when its meaning holds at **every** point of `B_a` (every combination of
+  parameter values, chosen independently). The `fails` claims of variants are defined in
+  [`[[variant]]`](#variant).
 - **Overrides.** An assertion's `parameters` field is either the string `"nominal"` (the
   netlist's values, no box) or a table keyed by declared parameter names whose fields replace
   the declared ones for that assertion only (as in #10797's `step` sketch). A table may not
@@ -321,13 +457,14 @@ printed. Specified as a closed list of entry names; the meaning of each entry is
 
   | `model` | Fields | Meaning |
   |---|---|---|
-  | `"gaussian_floor"` | `sd` (the output's unit), `port` (port name, optional) | Independent Gaussian noise of at least this standard deviation on every sample observed at the port, independent of the secret. |
+  | `"gaussian_floor"` | `sd` (the output's unit), `port` (port name, optional) | Every sample observed at the port carries Gaussian noise of one variance `v ≥ sd²`, independent across samples and traces and independent of the secret. |
   | `"clt_bound"` | `inputs` (patterns: the dither), `independent` (boolean, must be `true`), `variance_at_least`, `third_moment_at_most` | The dither's contributions are independent with the stated moment bounds, so their sum is close to Gaussian by a Berry–Esseen-type bound. |
   | `"discrete_mixture"` | `inputs` (patterns: the dither), `law` (`"uniform"` or an array of ratios) | The dither's exact discrete law; the observation is the corresponding finite mixture. |
 
   `trace_count` uses the soundness theorem that matches the declared model, and the report
-  names that theorem. Specified; the theorems are planned in #10769 milestone 4b (only the
-  Gaussian case has a theorem today, in #10866, open).
+  names that theorem. Only `gaussian_floor` gives `trace_count` a meaning in this draft (#10866,
+  open); `clt_bound` and `discrete_mixture` are specified as assumptions, and their theorems are
+  planned in #10769 milestone 4b.
 - Entries for the operating point, averaging and acquisition are later additions
   ([§8](#8-later-additions-not-yet-specified)).
 - An entry may carry `rationale` (free text), printed next to it.
@@ -363,7 +500,7 @@ to every kind:
 | `name` | entry name | yes | — | Unique; the key of its certificate. |
 | `kind` | kind name | yes | — | One of [§6](#6-assertion-kinds). |
 | `parameters` | `"nominal"` or table | no | the global box | Override of `[parameters]`. |
-| `ports` | table | no | `{}` | Override of `[ports]`. |
+| `port_overrides` | table | no | `{}` | Override of `[ports]` ([Overrides](#overrides)). |
 | `stimulus` | inline table | kind-dependent | kind-dependent | The class of inputs (below). |
 | `uses` | array of entry names | no | `[]` | Assertions whose conclusions this one's certificate may use. |
 | `claimed` | boolean | no | `true` | `false`: a reading only, used by other entries and not claimed of the design (Q7). |
@@ -385,8 +522,8 @@ to every kind:
 
 | `class` | Fields | Inputs | Example source |
 |---|---|---|---|
-| `step` | `amplitude_at_most` (with the input's unit) | Every step `u(t) = Δ` for `t ≥ 0` with `|Δ| ≤` the bound, from the initial state below. | #9894 R5 (a 10 MHz frequency step); #9372 step bands |
-| `envelope` | `at_most` | Every input continuous on `[0, ∞)` with `|u(t)| ≤` the bound for all `t`. | #9376 milestone 6 (`|i(t)| ≤ I`); #10824 |
+| `step` | `amplitude_at_most` (with the input's unit) | Every step `u(t) = Δ` for `t ≥ 0` with `\|Δ\| ≤` the bound, from the initial state below (only `Δ ≠ 0` for relative quantities, [§4](#conventions-fixed-by-the-language)). | #9894 R5 (a 10 MHz frequency step); #9372 step bands |
+| `envelope` | `at_most` | Every input continuous on `[0, ∞)` with `\|u(t)\| ≤` the bound for all `t`. | #9376 milestone 6 (`\|i(t)\| ≤ I`); #10824 |
 | `sinusoid` | `band`, `amplitude_at_most` | Every sinusoid of frequency in the band and amplitude at most the bound, in steady state. The default of the frequency kinds. | #8974 |
 | `any` | — | Every input continuous on `[0, ∞)`. | #11041's differential-mode statements |
 
@@ -412,27 +549,59 @@ A claim about a changed copy of the netlist. Specified.
 | `expect` | `"holds"` or `"fails"` | yes | — | The claim. |
 | `asserts` | array of entry names | no | every claimed assertion | The assertions the claim is about. |
 | `strength` | `"witness"` or `"robust"` | no | `"witness"` | For `fails` only (below). |
-| `parameters` | `"nominal"` or table | no | the global box | Override for every listed assertion. |
+| `parameters` | `"nominal"` or table | no | each assertion's own box | Replaces the `parameters` of every listed assertion (below). |
 | `rationale` | string | no | — | Printed. |
 
 - **Edits.** `open`, `short`, `bypass` and value changes are the edits of #10482 milestone 1,
   implemented in #10757 (open: `Text.Edit`, `Edit.text`, `Edit.parse_text`): the edited netlist is
   a printed text that `Text.parse` reads, so it shares the reader's round trip. The edits apply
   in the order `open`, `short`, `bypass`, `substitute`, `insert`. A variant with no edit is a
-  claim about the design under a different box.
-- **`holds`**: the changed netlist satisfies every listed assertion. It is certified like an
-  assertion.
-- **`fails`**: the changed netlist violates at least one listed assertion, at the strength given.
-  A changed netlist that is ill-posed (no operating point, an undetermined probe, no unique
-  response) fails every frequency and time assertion, because those assertions claim that the
-  response is defined (#9678). #10757 certifies such failures with DC ambiguity certificates
-  (`Text.checkText_eq_false_of_checkDCAmbiguity`) and instability certificates.
-- **Strengths** (#10482):
+  claim about the design under a different box. #10757's edits act on nominal texts; the
+  transport of the declarations below is specified here and has no implementation yet.
+- **Transport of declarations to the edited netlist `N'`** (specified):
+  - *Parameters.* A coordinate of the parameter space whose element is removed (`open`,
+    `short`, `bypass`) or whose value or line is replaced by `substitute` is dropped from the
+    box: a removed element has no value, and a substituted one has the value written in the
+    variant, fixed. A shared parameter keeps its other elements. Elements added by `insert` or
+    inside a substituted subcircuit are fixed at their written values.
+  - *Ports.* Port terminals are node names, read in `N'`. A port whose terminal node no longer
+    exists, or whose `pos` and `neg` become the same node (after `short` or `bypass`), makes the
+    variant **rejected** by the reader, with a message; it is not a failure of the design.
+  - *Elements named by assertions* (`loop` of the margins, `devices`, `registers`, `signal`,
+    the keys of `[models]`) and patterns are read in `N'`. A named element that the edit
+    removes, or a pattern that then matches nothing, makes the variant rejected.
+  - *Assumptions* are read in `N'` as well ([§2](#the-statement)).
+- **The box of each listed assertion.** Without a `parameters` field on the variant, each
+  listed assertion keeps its own box `B_a` ([`[parameters]`](#parameters)), transported to `N'`.
+  With the field, its value replaces each listed assertion's own `parameters` (it is applied to
+  `[parameters]`, not on top of the assertion's override), so all listed assertions then share
+  one box `B`.
+- **Quantifiers.** Write `A` for the listed assertions and `a(θ)` for "the meaning of `a` holds
+  for `N'_a` at the parameter point `θ`". Then:
 
-  | Strength | Claim | Certificate |
-  |---|---|---|
-  | `witness` | fails at **some** point of the box | one point, and a frequency or time where exact evaluation breaks the bound (#10482 milestone 2; checker in #10757 (open)) |
-  | `robust` | fails at **every** point of the box | a whole-box violation certificate (#10449; #10482 milestone 3). No checker yet. |
+  | `expect`, `strength` | Claim |
+  |---|---|
+  | `holds` | `∀ a ∈ A, ∀ θ ∈ B_a, a(θ)` |
+  | `fails`, `witness` | `∃ a ∈ A, ∃ θ ∈ B_a, ¬ a(θ)`: some listed assertion fails at some point of its box |
+  | `fails`, `robust` | `∀ θ ∈ B, ∃ a ∈ A, ¬ a(θ)`: at every point of the common box some listed assertion fails, possibly a different one at different points |
+
+  `robust` requires one common box `B`: either the variant sets `parameters`, or every listed
+  assertion has the same box after transport; otherwise the variant is rejected. The stronger
+  reading `∃ a ∈ A, ∀ θ ∈ B, ¬ a(θ)` (one assertion fails on the whole box) implies this one; it
+  is what a single-assertion whole-box certificate gives, and whether the language should also
+  offer it is Q17. With one listed assertion the two readings agree.
+- **`holds`** is certified like an assertion.
+- **Ill-posed edited netlists.** An edited netlist whose terminated netlist is ill-posed (no
+  operating point, an undetermined output, no unique response) violates every frequency and time
+  assertion, because those assertions claim that the response is defined (#9678). #10757
+  certifies such failures with DC ambiguity certificates
+  (`Text.checkText_eq_false_of_checkDCAmbiguity`) and instability certificates.
+- **Certificates** (#10482):
+
+  | Strength | Certificate |
+  |---|---|
+  | `witness` | one assertion, one point, and a frequency or time where exact evaluation breaks the bound (#10482 milestone 2; checker in #10757 (open)) |
+  | `robust` | a cover of the box by sub-boxes, each with an assertion and a whole-box violation certificate (#10449; #10482 milestone 3). No checker yet. |
 
 ### `[[required]]`
 
@@ -444,7 +613,7 @@ Shorthand for `fails` variants: removing a part breaks the design. Specified.
 | `changes` | array of `"open"`, `"short"` | no | `["open"]` | One claim per change. Shorting is opt-in, so requiring a part does not silently also claim that shorting it breaks the design. |
 | `strength` | `"witness"` or `"robust"` | no | `"witness"` | As for variants. |
 | `breaks` | array of entry names | no | every claimed assertion | The changed netlist fails at least one of these. |
-| `parameters` | `"nominal"` or table | no | the global box | As for variants. |
+| `parameters` | `"nominal"` or table | no | each assertion's own box | As for variants. |
 | `rationale` | string | no | — | Printed. |
 
 Each (part, change) pair means exactly the variant
@@ -520,8 +689,11 @@ precision). Unless a kind says otherwise, it uses its ports' terminations, is qu
 parameter box, and claims that the response it reads is defined (the terminated netlist is
 well-posed, and for frequency kinds has no pole on the band).
 
-All kinds are **specified** in syntax and meaning by this reference. The status line names the
-checkers.
+All kinds are **specified** in syntax and meaning by this reference, except the reserved ones:
+`divider_range`, `average_ratio` and `spur_offsets` (their subjects are open, Q10), and the
+reserved fields named in `stability`, `period` and `trace_count`. The reader rejects those. The
+status lines name the checkers; [§1](#1-status-markers) says what a checker on a rational model
+does and does not establish without a bridge.
 
 ### Frequency and immittance
 
@@ -529,12 +701,12 @@ checkers.
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `from`, `to` | port names | yes | Input port (driven) and output port (measured). |
+| `from`, `to` | port names | yes | Input port (a source port, driven) and output port (measured); they may be the same port ([§5](#the-terminated-netlist-of-a-claim)). |
 | `band` | `[lo, hi]` frequencies | yes | Closed band; `hi` may be `"inf"`. |
-| `reference` | `"absolute"` or `"dc"` | no (`"absolute"`) | Divide by `|H(0)|` for `"dc"`. |
-| `at_most`, `at_least` | magnitude (dimensionless, or `Ω`/`S` across mixed measures) | at least one bound | Bounds on `|H|`. |
+| `reference` | `"absolute"` or `"dc"` | no (`"absolute"`) | Divide by `\|H(0)\|` for `"dc"`. |
+| `at_most`, `at_least` | magnitude (dimensionless, or `Ω`/`S` across mixed measures) | at least one bound | Bounds on `\|H\|`. |
 | `at_most_db`, `at_least_db` | level | | The same in dB. At most one upper and one lower bound in all. |
-| `ripple_db` | level | | `max |H| / min |H|` over the band is at most `10^(r/20)`. |
+| `ripple_db` | level | | `max \|H\| / min \|H\|` over the band is at most `10^(r/20)`. |
 
 - **Meaning.** For every fixed parameter point, `H(s)`, the transfer function from the input
   port's source to the output port's measured signal, has no pole at `i ω` for `ω = 2 π f`,
@@ -559,8 +731,9 @@ An impedance mask at a port: `|Z| ≤ target` on bands (#9376).
 | `mask` | array of `{ band, at_most, at_least }` | yes | One row per band; every row must hold. At a frequency in two closed bands, both rows apply (#9678's pitfall at exactly 1 MHz). |
 
 - **Meaning.** For every parameter point, the driving-point impedance (or admittance) at the
-  port, with the other ports terminated, has no pole on each band, and its magnitude lies within
-  the row's bounds there.
+  port, with nothing attached there and every other port at its passive termination
+  ([§5](#the-terminated-netlist-of-a-claim)), has no pole on each band, and its magnitude lies
+  within the row's bounds there.
 - **Certificate.** Checker on `main`: `Immittance.checkOn`, `Immittance.drivingPointImpedance_holds`,
   `ImmittanceBounds.Holds.inv` (`PortImmittance.lean`, #10141). For a parallel bank, the
   branch-sum route `SeriesBank.bandCheck` (`SeriesBankBounds.lean`, #10565). Over a declared box:
@@ -575,46 +748,72 @@ Passivity of a netlist or of data (#10721, #11039).
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `ports` | array of port names | one of `ports`, `data` | The netlist seen at these ports. |
+| `ports` | array of port names | one of `ports`, `data` | The netlist seen at these ports ([immittance kinds](#the-terminated-netlist-of-a-claim)). |
 | `data` | path of a Touchstone file | one of `ports`, `data` | Scattering data at listed points; the file's own reference impedance. |
-| `form` | `"impedance"` or `"scattering"` | no (`"impedance"` for netlists) | Positive-real `Z`, or bounded-real `S` with each port's `z0`. Data are always `"scattering"`. |
-| `band` | `[lo, hi]` | no (all frequencies) | For netlists: restrict to a band. For data: only listed points in the band. |
-| `gain_at_most` | dimensionless | no (`"1"`) | Data: `‖S v‖ ≤ g ‖v‖` for all `v`; `1` is passivity. |
+| `form` | `"impedance"` or `"scattering"` | no (`"impedance"` for netlists) | Netlists: the `Z` matrix, or `S` with the ports' common `z0` ([§5](#reference-impedances-and-scattering-parameters)). Data are always `"scattering"`. |
+| `sense` | `"frequency"` or `"energy"` | no (`"frequency"`) | Netlists only: an inequality on the imaginary axis, or energy passivity in time. |
+| `band` | `[lo, hi]` | no (all frequencies) | `sense = "frequency"` and data only: restrict to a band; for data, only listed points in the band. Rejected with `sense = "energy"`. |
+| `gain_at_most` | dimensionless | no (`"1"`) | Scattering form and data only: the bound `g` below. `"1"` is passivity. |
 | `precision` | `{ terms, grid }` | no | Data in `MA`/`DB` format: series terms and rounding grid of the enclosures. |
 
-- **Meaning.** Netlist: `Re (vᴴ Z(i ω) v) ≥ 0` for every `v` and every `ω` in the band (or the
-  energy inequality for all inputs, when the band is all frequencies). Data: at each listed
-  frequency in the band, `1 - Sᴴ S ⪰ 0` (`‖S v‖ ≤ g ‖v‖`), for the exact value of each entry.
-- **Certificate.** Netlist, checker on `main`: `PositiveRealCert.check`, `PositiveRealCert.isPassive`,
-  refuted by `GainWitness` (`PositiveRealCertificate.lean`); `BoundedRealCert` for the scattering
-  form. Data in `RI` format: checker in #10721 (open): `passivityVerdict`, `gainLeVerdict`
-  (`LDLᴴ` over `ℚ(i)`). Data in `MA`/`DB` format: checker in #11039 (open): `gainLeMargin` on
-  certified disks (`maDisk_contains`, `dbDisk_contains`).
-- **Results.** Pass; fail with a frequency and a vector `v`; undecided. With `MA`/`DB` data a
-  point exactly on the boundary is always undecided, and a coarse `precision` can leave a narrow
-  failure undecided (#11039's tests). Passivity at listed points says nothing between them.
+- **Meaning, netlist, `sense = "frequency"`.** For every parameter point and every `ω = 2 π f`
+  with `f` in the band: `i ω` is not a pole, and, in the impedance form,
+  `Z(i ω) + Z(i ω)ᴴ ⪰ 0`; in the scattering form, `g² I - S(i ω)ᴴ S(i ω) ⪰ 0`, that is
+  `‖S(i ω) v‖ ≤ g ‖v‖` for every `v`. This is an inequality on the imaginary axis only; it does
+  not say that the netlist is stable or that it cannot deliver energy in a transient.
+- **Meaning, netlist, `sense = "energy"`** (impedance form only). For every parameter point and
+  every input continuous on `[0, T]`, the solution from the zero state satisfies
+  `∫₀ᵀ ⟨I, V⟩ dt ≥ 0`: the ports absorb energy (`LTISystem.IsPassive`, `PositiveReal.lean`). The
+  two senses are different properties, and a spec claims the one it needs.
+- **Meaning, data.** At each listed frequency in the band, `g² I - Sᴴ S ⪰ 0` for the exact value
+  of each entry.
+- **Certificate.** Netlist, checker on `main`, on a rational realization of the port relation:
+  `PositiveRealCert.check` with `PositiveRealCert.isPassive` (`sense = "energy"`) and
+  `PositiveRealCert.posSemidef_transferFunction_add_conjTranspose` (all `ω`, with a Hurwitz
+  `A`) or `posSemidef_transferFunction_add_conjTranspose_of_isUnit` (each `ω` that is not a
+  pole), refuted by `GainWitness` (`PositiveRealCertificate.lean`); for the scattering form,
+  `BoundedRealCert.check` with `γ² = g²` and `BoundedRealCert.sq_norm_transferFunction_mulVec_le`
+  (`BoundedRealCertificate.lean`). These certify the whole axis; a band-restricted check has
+  no checker yet. The bridge from the netlist's port relation to the realization is not yet
+  written ([§1](#1-status-markers)). Data in `RI` format: checker in #10721 (open):
+  `passivityVerdict`, `gainLeVerdict` (`LDLᴴ` over `ℚ(i)`). Data in `MA`/`DB` format: checker
+  in #11039 (open): `gainLeMargin` on certified disks (`maDisk_contains`, `dbDisk_contains`).
+- **Results.** Pass; fail with a frequency and a vector `v`; undecided. A check on enclosures
+  (`MA`/`DB` data) passes only with a positive margin, so at a point where the inequality holds
+  with equality it cannot pass; a coarse `precision` can leave a narrow failure undecided
+  (#11039's tests). Whether an exact check can pass at equality depends on the checker
+  ([§7](#three-valued-results)).
+  Passivity at listed points says nothing between them.
 
 #### `reciprocity`
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
 | `ports` / `data` | as for `passivity` | one | |
-| `within` | dimensionless | no (`"0"`) | `|S_ij - S_ji| ≤ ε` for every pair. |
+| `form` | `"impedance"` or `"scattering"` | no (`"impedance"` for netlists) | The matrix compared with its transpose. Data are always `"scattering"`. |
+| `band` | `[lo, hi]` | no (all frequencies) | As for `passivity`. |
+| `within` | `Ω` (impedance form) or dimensionless (scattering form, data) | no (`"0 Ω"` or `"0"`) | `ε` below; a value in the other form's unit is rejected. |
 | `precision` | as for `passivity` | no | |
 
-- **Meaning.** Netlist: `Z(i ω) = Z(i ω)ᵀ` on the band, within `ε` entrywise. Data: at each
-  listed point, every pair within `ε`.
+- **Meaning.** Netlist, impedance form: for every parameter point and every `ω` in the band that
+  is not a pole, `|Z_ij(i ω) - Z_ji(i ω)| ≤ ε` for every pair `i ≠ j`. Netlist, scattering form:
+  the same for `S` with the ports' common `z0`. Data: at each listed point in the band,
+  `|S_ij - S_ji| ≤ ε` for every pair. With `ε = 0` the two netlist forms agree wherever both
+  are defined (with one real `z0`, `Z = Zᵀ` exactly when `S = Sᵀ`); with `ε > 0` they are
+  different claims, which is why `ε` carries the form's unit.
 - **Certificate.** Data: checker in #10721 (open): `nonReciprocalPairs`; with margins, #11039
   (open): `reciprocityPair`, `reciprocityReport`. Netlist: no checker yet.
-- **Results.** Pass; fail with a pair and a point; undecided. Exact reciprocity (`ε = 0`) of
-  `MA`/`DB` data is always undecided, because its enclosures have positive radius.
+- **Results.** Pass; fail with a pair and a point; undecided. With `MA`/`DB` data, a pass at
+  `ε = 0` is impossible (the enclosures have positive radius), but a fail is not: an enclosure
+  of `S_ij - S_ji` that excludes the disk of radius `ε` proves the pair non-reciprocal, at
+  `ε = 0` as at any other tolerance.
 
 #### `phase_margin`
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
 | `loop` | element name | yes | A `G` or `E` element; the loop is its return ratio. |
-| `at_least` | phase | yes | Margin at every gain crossover. |
+| `at_least` | phase, `0 deg ≤ φ < 180 deg` | yes | Margin at every gain crossover. Other values are rejected. |
 | `crossover_band` | `[lo, hi]` | no | Also claim that every crossover lies in the band. |
 
 - **Meaning.** Let `T` be Bode's return ratio of the element (`Netlist.returnRatio`: the element
@@ -623,12 +822,16 @@ Passivity of a netlist or of data (#10721, #11039).
   with `|T(i ω)| = 1`: `arg (-T(i ω)) ≥ φ`. A phase margin is not a stability proof; a spec that
   needs stability claims `stability` as well.
 - **Certificate.** Checker on `main`: `RatLTI.phaseMarginGe` with `RatLTI.phaseMargin_of_phaseMarginGe`
-  (`MarginCertificate.lean`, #9997), on the loop of `LoopCert` (`ReturnRatio.lean`, #10203), through
-  `LoopCert.phaseMargin_of_phaseMarginGe`; refuted by `RatLTI.phaseMarginRefuted`. A loop gain
-  uncertain by a real factor in an interval is handled by the checker's gain interval.
+  (`MarginCertificate.lean`, #9997), applied to `LoopCert.loopLTI`, whose transfer function is the
+  return ratio by `LoopCert.transferFunction_loopLTI` (`ReturnRatio.lean`, #10203); refuted by
+  `RatLTI.phaseMarginRefuted`. A loop gain uncertain by a real factor in an interval is handled by
+  the checker's gain interval. The checker also proves that every crossover lies in its band
+  `[ω₁, ω₂]`.
 - **Results.** Pass; fail with a band containing a crossover where the margin is smaller;
-  undecided. The checker works with `arctan t` for rational `t`, so an angle `φ` needs a rational
-  `t ≥ tan φ`, chosen by the certificate.
+  undecided. **Supported range.** The checker's sector is `arctan t ≤ arg (-L) ≤ 180°` for a
+  rational `t ≥ 0` (`arctan_le_arg_iff`), so it certifies margins `0 deg ≤ φ < 90 deg` only, with
+  a rational `t ≥ tan φ` chosen by the certificate. A claim with `90 deg ≤ φ < 180 deg` is
+  specified but has no checker yet, and is undecided.
 
 #### `gain_margin`
 
@@ -651,21 +854,27 @@ Passivity of a netlist or of data (#10721, #11039).
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `domain` | `"continuous"` or `"sampled"` | no (`"continuous"`) | |
+| `domain` | `"continuous"`; `"sampled"` reserved | no (`"continuous"`) | `"sampled"` is reserved and rejected until its subject is specified (Q10). |
 | `decay_rate_at_least` | `1/s` (written `"15000 Hz"`; see Q9) | no | Exponential decay at least this fast. |
-| `spectral_radius_at_most` | dimensionless | no | Sampled only. |
-| `model` | — | — | Sampled only; not yet specified: which sampled model of the netlist (#9896). |
+| `spectral_radius_at_most` | dimensionless | — | Reserved (sampled only); rejected. |
+| `model` | — | — | Reserved (sampled only; which sampled model of the netlist, #9896); rejected. |
 
 - **Meaning.** Continuous: for every parameter point (or every path, for `time_varying`
   parameters), the terminated netlist with zero input is well-posed and every trajectory
-  satisfies `‖x(t)‖ ≤ M e^{-α t} ‖x(0)‖`. Sampled: the sampled model is Schur stable, with
-  spectral radius at most `ρ`.
+  satisfies `‖x(t)‖ ≤ M e^{-α t} ‖x(0)‖`; for `time_varying` parameters, every solution that
+  exists ([`[parameters]`](#parameters)). Sampled (reserved): the sampled model is Schur stable,
+  with spectral radius at most `ρ`; it is accepted once Q10 fixes how the sampled model is
+  named.
 - **Certificate.** Continuous, checker on `main`: `NetlistCert.check` and `Text.checkText` with
   `NetlistCert.Guarantee` (`NetlistCertificate.lean`), built on `LyapunovCert.check` and
   `DecayCert`; over a box `PolytopeLyapunovCert.checkBox` (fixed:
   `isExponentiallyStable_of_checkBox`; time-varying: `exists_norm_le_exp_of_checkBox`). Refuted
-  by `InstabilityCert` (`LDLCertificate.lean`; `NetlistInstability.lean`). Sampled: checker in
-  #10575 (open): `SchurCert`, `PolytopeSchurCert.checkBox`, `SchurInstabilityCert`.
+  by `InstabilityCert` (`LDLCertificate.lean`; `NetlistInstability.lean`). `Text.checkText` is
+  the one netlist-level bridge on `main`: it ties the certificate to the parsed netlist text, which
+  today must contain its terminations as lines ([§5](#the-terminated-netlist-of-a-claim)). The box
+  theorems are about a matrix family `A(θ)`, with no bridge from a netlist box yet. Sampled
+  (reserved): checker in #10575 (open): `SchurCert`, `PolytopeSchurCert.checkBox`,
+  `SchurInstabilityCert`.
 - **Results.** Pass; fail with an instability witness (an unstable mode and its growth rate) at
   a parameter point; undecided.
 
@@ -700,7 +909,7 @@ The worst case over all inputs in an envelope.
 |---|---|---|---|
 | `from`, `to` | port names | yes | |
 | `stimulus` | `{ class = "envelope", at_most = U }` | yes | |
-| `at_most` | the output's unit | yes | `|y(t)| ≤ Y` for every `t ≥ 0`. |
+| `at_most` | the output's unit | yes | `\|y(t)\| ≤ Y` for every `t ≥ 0`. |
 
 - **Meaning.** For every input continuous on `[0, ∞)` with `|u(t)| ≤ U` and the initial state
   `rest`, the output deviation satisfies `|y(t)| ≤ Y` for all `t`.
@@ -789,8 +998,8 @@ These kinds read the digital netlist of `[design]` with `format = "digital"` (#1
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `registers` | array of patterns | one of `registers`, `modulator` | The state whose period is claimed. |
-| `modulator` | — | — | Not yet specified: how a modulator model that is not a netlist is named (Q10). |
+| `registers` | array of patterns | yes | The state whose period is claimed. |
+| `modulator` | — | — | Reserved and rejected: how a modulator model that is not a netlist is named (Q10). |
 | `equals`, `divides`, `multiple_of` | integer or string `"2^k"`, `"2^k - 1"` | one | The minimal period, from every allowed starting state. |
 | `from_states` | `"nonzero"`, `"any"` or `"seed"` | no (`"nonzero"`) | Which starting states. |
 
@@ -830,8 +1039,11 @@ These kinds read the digital netlist of `[design]` with `format = "digital"` (#1
 ### Modulators and frequency plans
 
 These kinds are about a delta-sigma modulator or a synthesizer's frequency plan, which are not
-netlists today. Their subjects are not yet specified (Q10); the fields below are what the
-checkers need.
+netlists today. Their subjects are not yet specified (Q10), so **all three kinds are reserved**:
+the reader rejects them, as it rejects `stability` with `domain = "sampled"` and `period` with
+`modulator`. One rule covers all of these: a kind or field whose required subject has no syntax
+yet is rejected, not accepted and left undecided. The fields below record what the checkers
+need, for the draft that specifies the subjects.
 
 #### `divider_range` and `average_ratio`
 
@@ -866,25 +1078,39 @@ checkers need.
 
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
-| `attack` | `"single_sample"` or `"any_test"` | yes | The class of distinguishers. |
-| `at_least` | integer or ratio | one of | Number of traces needed for advantage `δ`. |
-| `factor_at_least` | dimensionless | one of | Relative to the design without the countermeasure. |
-| `advantage` | dimensionless | with `at_least` | `δ`. |
-| `observe` | port name | no | Where traces are measured; default the supply port. |
+| `attack` | `"any_test"`; `"single_sample"` reserved | yes | The class of distinguishers. `"single_sample"` is reserved and rejected (Q13). |
+| `at_least` | integer | yes | `n`: the number of observed samples, in all traces together, that any test needs. |
+| `advantage` | dimensionless, in `(0, 1]` | yes | `δ`. |
+| `observe` | port name | yes | Where the samples are taken; read as `measure` says. |
+| `factor_at_least` | — | — | Reserved and rejected (Q13): a factor relative to the design without the countermeasure. |
 
-- **Meaning.** Under the `[assumptions]` leakage and `noise` models, every distinguisher in the class that
-  separates two secret values with advantage at least `δ` needs at least the stated number of
-  traces (or the stated factor more than the unprotected design).
+- **Meaning** (specified for `attack = "any_test"` with `noise.model = "gaussian_floor"`; the
+  other noise models are accepted by `[assumptions]` but this kind has no meaning under them yet).
+  The experiment: fix any two secret values `s₀`, `s₁`. An observer records `N` traces of `d`
+  samples each, at times `τ(r, k) ≥ 0` fixed in advance. Trace `r` is a run of the terminated
+  netlist from an initial state that does not depend on the secret; its inputs may depend on
+  the secret and on `r`. Each sample is the noiseless signal at `observe` at that time plus
+  Gaussian noise of one variance `v ≥ sd²`, independent across samples and traces and of the
+  secret (the `gaussian_floor` assumption). A **test** is any measurable set `A` of
+  observation vectors, and its **advantage** is `|P_{s₀}(A) - P_{s₁}(A)|`. The claim: every
+  test with advantage at least `δ` has `N d ≥ n`. There is no baseline design in this form;
+  the count is absolute.
 - **Certificate.** Checker in #10866 (open):
-  `Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub` (sampled LTI
-  outputs in Gaussian noise); random shifts in #10862 (open): `mul_sq_integral_gaussianMixture_eval_sub_le`
-  (the `p²` factor for single samples) and `klDiv_gaussianMixture_le` (no gain against every
-  test). Its premises come from the assertions in `uses`. Which soundness theorem applies is
-  set by `[assumptions].noise`: `gaussian_floor` uses the Gaussian theorems above; `clt_bound`
-  and `discrete_mixture` use theorems planned in #10769 milestone 4b (no checker yet). A
-  `trace_count` assertion without a `noise` entry is rejected, and the report names the theorem
-  used.
-- **Results.** Pass; undecided. There is no fail result: a trace count is a lower bound.
+  `Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub`. For an LTI
+  netlist in which the secret changes only one input, by at most `I` at every time, it gives
+  `4 δ² σ² ≤ N d (ε I)²`, where `ε` bounds `|D| + ‖h‖₁` for that input and the observed output.
+  The bound `ε I` is the conclusion of an `attenuation` assertion named in `uses`. No bridge from
+  the netlist to the theorem's system yet, and no checker for the digital leakage model of
+  #11009 (its `leakage` assumption).
+- **Reserved forms.** The `p²` factor of random shifts in #10862 (open:
+  `mul_sq_integral_gaussianMixture_eval_sub_le`, and `klDiv_gaussianMixture_le` against every
+  test) compares signal-to-noise ratios of fixed linear statistics; it is not a bound on trace
+  counts, and the translation into a count is a small-correlation approximation (#11009
+  milestone 5). So `factor_at_least` and `attack = "single_sample"` are reserved until Q13 fixes
+  the adversary, the comparison experiment and its baseline design, and the hypotheses
+  (independence across traces, the noise model, the variance factor).
+- **Results.** Pass; undecided. There is no fail result: a trace count is a lower bound, and a
+  failure would need an explicit test.
 
 ### Hiding kinds
 
@@ -952,24 +1178,35 @@ netlist.
 
 ### Three-valued results
 
-Every claim gets one of three results (#9678, #11039).
+Every claim gets one of three results (#9678, #11039). PASS and FAIL are statements of the same
+strength as `certify_sound`: both are conditional on `spec.assumptions.Hold N` (which includes
+`[models]` and, for edited netlists, the assumptions read in `N'`, [§2](#the-statement)) and on
+the model of `N` that `Satisfies` uses, and both are about the claim's own quantifiers
+([§5](#variant)).
 
-- **Pass.** The certificate checks; the claim holds. For bounds, the report gives the certified
-  margin to the limit.
-- **Fail.** A checked witness refutes the claim: a parameter point with a frequency, time, vector
-  or path, or a structural witness (a DC contradiction, an unstable mode). The report gives the
-  witness and, where there is a number, how far past the limit it lies.
+- **Pass.** The certificate checks, and so `Hold N →` the claim. For bounds, the report gives the
+  certified margin to the limit.
+- **Fail.** A checked witness gives `Hold N →` the negation of the claim: a parameter point with
+  a frequency, time, vector or path, or a structural witness (a DC contradiction, an unstable
+  mode). The report gives the witness and, where there is a number, how far past the limit it
+  lies. A failed claim gives this theorem whatever the other claims say (#9678).
 - **Undecided.** With a reason:
   - no certificate in the bundle;
   - the certificate did not check, with where it failed (for example, a negative pivot at index
     `i`);
-  - the certificate checked but is not tight enough, or the precision is too coarse.
+  - the certificate checked but is not tight enough, or the precision is too coarse;
+  - the kind has no checker yet, or no bridge from the netlist to its checker
+    ([§1](#1-status-markers)); such a claim is reported as undecided with that reason.
 
-**Undecided is not fail.** `certify` returns `true` only when every claim passes. A failed claim
-also gives its own theorem, the negation of the claim, whatever the other claims say (#9678).
-Kinds whose checks are exact (Sturm-based frequency bands, exact DC certificates) still leave a
-claim undecided when the true value equals the limit: no witness exists then, and the positive
-certificate needs slack where it uses enclosures.
+**Undecided is not fail.** `certify` returns `true` only when every claim passes.
+
+**Equality.** Whether a claim that holds with equality can pass depends on the checker, not on a
+blanket rule. An exact check can pass at equality: `dbLe x L` decides `0 ≤ x ≤ 10^(L/10)` for a
+squared gain `x`, and `dbLe 1 0` is `true`, so a gain of exactly `1` passes
+`at_most_db = "0 dB"`. A check on enclosures (`MA`/`DB` data, the rational enclosure of `π` at a
+band end in hertz) needs slack, so a claim tight at such a point stays undecided. The converse
+also holds for enclosures: a strict violation can be proved by an enclosure that excludes the
+limit, even at tolerance zero (non-reciprocity of `MA`/`DB` data, [`reciprocity`](#reciprocity)).
 
 ### What `certify` prints (planned)
 
@@ -1042,8 +1279,8 @@ netlist = "tida060021_board.cir"
 title   = "TIDA-060021 fourth-order 1 MHz low-pass"
 
 [ports]
-in  = { pos = "vin", source_impedance = "50 Ω" }   # 50 Ω generator at J4
-out = { pos = "out", load = "50 Ω" }               # 50 Ω load at J3
+in  = { pos = "vin", drive = "voltage", source_impedance = "50 Ω" }   # 50 Ω generator at J4
+out = { pos = "out", load = "50 Ω" }                                  # 50 Ω load at J3
 
 [parameters]
 R = { each = ["R1", "R2", "R3", "R5", "R6", "R8", "R9"], tolerance = "1%" }
@@ -1062,7 +1299,7 @@ to         = "out"
 band       = ["0 Hz", "1.04 MHz"]
 reference  = "dc"
 at_most_db = "1 dB"
-source     = "TIDUEH7B Table 1, p. 2: pass-band ripple < 1 dB (read as no peaking)"
+source     = "TIDUEH7B Table 1, p. 2: pass-band ripple < 1 dB; this file reads it as no peaking"
 
 [[assert]]
 name     = "stopband"
@@ -1070,8 +1307,8 @@ kind     = "gain"
 from     = "in"
 to       = "out"
 band     = ["4.53 MHz", "inf"]
-at_most  = "500/999"          # 40 dB below the nominal gain of 100 at the op-amp output
-source   = "TIDUEH7B Table 1, p. 2: 40 dB from 4.53 MHz"
+at_most  = "500/999"          # unity at the op-amp output, through the nominal R9 divider
+source   = "TIDUEH7B Table 1, p. 2: 40 dB from 4.53 MHz, read against the nominal gain 100"
 
 [[assert]]
 name       = "stopband-nominal"
@@ -1127,14 +1364,35 @@ rationale         = "#10482: the specification needs order 3; the board's order-
 
 | Claim | Means | Status today |
 |---|---|---|
-| `stable` | With the 50 Ω generator and load, the nominal board is exponentially stable. | Pass: `Text.checkText` on #10362's `boardText` (`NetlistCert.Guarantee`). |
-| `passband` | For every BOM point, `|H(f)| ≤ 10^(1/20) |H(0)|` on `[0, 1.04 MHz]`. | Nominal only: `board_passband_le` (#10362). Over the box: undecided, no certificate; the intended checker is a whole-box gain check (#10720, open, covers bands `[f₀, ∞)` only). |
-| `stopband` | For every BOM point, `|H(f)| ≤ 500/999` on `[4.53 MHz, ∞)`. | **Fail**: the fast corner of the BOM box violates it at an exact frequency (`board_bom_corners`, #10365). |
-| `stopband-nominal` | The same at the nominal values. | Pass: `board_stopband_nominal` (#10362). |
+| `stable` | With the generator zeroed (its `50 Ω` across `in`) and the `50 Ω` load at `out`, the nominal board is exponentially stable. | Pass on `boardText`: `Text.checkText` (`NetlistCert.Guarantee`, `board_guarantee`). |
+| `passband` | For every BOM point, `\|H(f)\| ≤ 10^(1/20) \|H(0)\|` on `[0, 1.04 MHz]`. This is a chosen reading of "ripple < 1 dB" (no peaking); `flat` is the other. | Nominal only: `board_passband_le` (#10362). Over the box: undecided, no certificate; the intended checker is a whole-box gain check (#10720, open, covers bands `[f₀, ∞)` only). |
+| `stopband` | For every BOM point, `\|H(f)\| ≤ 500/999` at J3 on `[4.53 MHz, ∞)`. | **Fail**, by a conversion that is not yet a Lean theorem (below). The Lean witness, `fastBoard_violation_db` (#10365), is about the op-amp output at the fast corner, so as checked it is evidence for the op-amp-output reading `\|H_voB\| ≤ 1`. |
+| `stopband-nominal` | The same at the nominal values. | Pass on `boardText`: `board_stopband_nominal` (#10362). |
 | `flat`, `attenuation` | Readings: within 1 dB of DC on the pass band; 40 dB below DC on the stop band. | Not claimed. The board meets neither (#10362: flat only up to 720 kHz; 39.33 dB at 4.53 MHz, `board_stopband_violation`). |
 | `no-R9` | With `R9` shorted, the nominal board exceeds `500/999` somewhere on the stop band. | Pass at `witness` strength: #10757 (open), gain 0.955 at the witness frequency. |
 | `required` | Opening any of `C8`, `C9`, `C12`, `C13` breaks `stopband-nominal`. | Pass at `witness` strength: #10757 (open), gains 2.17, 3.18, 1.08, 1.14 at the witness frequency. |
 | `minimal` | Every RLC-and-controlled-source circuit meeting `flat` and `attenuation` has at least 3 capacitors and inductors. | No checker yet: needs #10482 milestone 5 (degree bound) and milestone 6 (order 2 impossible for this specification; not yet proved). |
+
+Every status above is about netlist texts that contain the terminations as lines (`boardText`
+and #10365's corner texts), not yet about the terminated netlist built from this spec
+([§5](#the-terminated-netlist-of-a-claim)). Up to element and node names, `boardText` is the
+terminated netlist of every claim here: the generator `V1` with `RS = 50 Ω` at `in`, and
+`RLOAD = 50 Ω` at `out`.
+
+**The fast corner at J3.** #10365's corner texts probe the U1B output `voB`, not J3. At the fast
+BOM corner (`fastBoardText`, `R9 = 50.399 Ω`), `fastBoard_violation_db` gives, at the exact
+frequency `f₀ = 28462896 / (2π) Hz ≥ 4.53 MHz` (`le_stop_witness`),
+`|H_voB(f₀)| ≥ 10^(1.2/20) > 1.148`. The node J3 (`out`) carries only `R9` and the `50 Ω` load,
+so its voltage is the fixed fraction `50 / (50 + 50.399) = 50 / 100.399` of `voB` at that
+corner, and
+
+`|H_J3(f₀)| ≥ 1.148 · 50 / 100.399 > 0.5717 > 500/999 ≈ 0.5005`.
+
+So the corner violates `stopband` at J3 by about 1.16 dB. The divider step is read off the
+netlist; it is not a Lean theorem (`TIDA060021Board.lean` says the same of the nominal divider).
+It needs the corner's own `R9`: from `|H_voB| > 1` alone the bound would be
+`50 / 100.399 ≈ 0.4980 < 500/999`, which does not decide it. Over the BOM box the J3 limit
+`500/999` and the op-amp-output limit `1` are different claims, because `R9` varies.
 
 Notes on the example:
 
@@ -1201,13 +1459,6 @@ kind   = "joint_uniform"
 signal = "u_sel/delay_*"
 window = 256
 
-[[assert]]
-name            = "dpa-cost"
-kind            = "trace_count"
-attack          = "single_sample"
-factor_at_least = "256"
-uses            = ["delay-law", "delays-fresh", "delays-secret-free"]
-
 [[variant]]
 name       = "plain-lfsr"
 substitute = { part = "u_gen", subckt = "LFSR31" }
@@ -1222,7 +1473,6 @@ rationale  = "a plain 31-bit LFSR: 62 delay bits determine all later ones (#1100
 | `delays-secret-free` | No path in the netlist from any key input to the generator or the selector. | No checker yet: kernel-decided reachability (#11009 milestone 2). |
 | `delay-law` | With a uniform seed, each delay is uniform on 16 slots (`p̂ = 1/16`), and the sum of 10 consecutive delays has the law of a sum of independent uniform delays. | No checker yet (enumeration or the rank argument). |
 | `delays-fresh` | With a uniform seed, the delay bits over 256 cycles are jointly uniform. | Matrix extraction in #10808 (open, `step_eq_mulVec`); right-inverse check: no checker yet. With a 16-bit seed and 4 delay bits per cycle this window needs entropy injection (an `entropy` assumption); as written, the claim is expected to fail, which a kernel vector `vᵀ M = 0` would show. |
-| `dpa-cost` | Under the leakage model and given the three claims it uses, a single-sample attacker needs at least `256 = 16²` times the traces of the undelayed design. | Random-shift bound in #10862 (open, `mul_sq_integral_gaussianMixture_eval_sub_le`); the composition with the design: #11009 milestone 5, no checker yet. |
 | `plain-lfsr` | With a plain 31-bit LFSR as generator, `delays-fresh` fails. | Witness: a linear relation among the delay bits, from Berlekamp–Massey (#11040, open); the check of `vᵀ M = 0`: no checker yet. |
 
 Notes on the example:
@@ -1231,12 +1481,14 @@ Notes on the example:
   uniform, and 256 cycles of 4-bit delays are 1024 bits. The spec is left this way on purpose: it
   shows that the window is part of the claim. #11009's recommended design injects entropy, which
   the spec states as `[assumptions].entropy` with a rate, and `inputs` on `delays-fresh`.
-- **`dpa-cost` and `factor_at_least`.** The `p²` factor is a ratio of signal-to-noise ratios for
+- **No trace-count claim.** The cost of a DPA attack on this design would be a `trace_count`
+  claim with `factor_at_least = "256"` (`256 = 16²`, the `p²` factor of #10862 for single
+  samples, with `uses = ["delay-law", "delays-fresh", "delays-secret-free"]`). That form is
+  reserved and the reader rejects it: the `p²` factor is a ratio of signal-to-noise ratios for
   fixed linear statistics (#10862), not a bound against every test, and its translation into trace
   counts is a small-correlation approximation from the literature, as #11009 milestone 5
-  records. The claim's meaning must state those hypotheses
-  before a checker can exist; `attack = "single_sample"` names the class, and the remaining
-  hypotheses are open (Q13).
+  records. The adversary, the comparison with the undelayed design and the hypotheses are Q13.
+  The `leakage` and `noise` entries are kept, as the assumptions such a claim will need.
 
 ## 10. Open questions
 
@@ -1247,8 +1499,10 @@ Notes on the example:
 - **Q2. Digital netlist format.** #10797's sketch uses a Verilog file (`aes_rd.v`). The library
   has no Verilog reader; this draft uses #10808's synchronous text (`format = "digital"`). Whether a
   Verilog subset reader is planned is open.
-- **Q3. Sources and probes in the netlist.** This draft adds generators and loads from `[ports]`.
-  Should the netlist's own `ac` sources and `.probe` lines be rejected, ignored, or used as ports?
+- **Q3. Sources and probes in the netlist.** This draft adds generators and loads from `[ports]`
+  and, provisionally, keeps the DC values of the netlist's own independent sources, ignores their
+  `ac` values, and ignores `.probe` lines ([§5](#the-terminated-netlist-of-a-claim)). The
+  alternatives are to reject netlists with `ac` sources or probes, or to use them as ports.
 - **Q4. Parameters on sources and environment.** Supply voltages and load currents can be
   `elements` of a parameter (independent sources have values). Temperature, and a load-current
   *envelope* in time (#10449), need more than a value per element and are not yet specified.
@@ -1268,18 +1522,41 @@ Notes on the example:
 - **Q9. Units of rates.** Decay rates are in `1/s`, which this draft writes as `Hz`. A separate
   symbol (`1/s`) would avoid confusing a rate with a frequency.
 - **Q10. Subjects that are not netlists.** Modulators (#10568), frequency plans (#10364) and
-  sampled loop models (#9896) are certified objects but not netlists. #9678's design note proposes
-  typed subjects with declared semantics; this draft leaves their syntax open.
+  sampled loop models (#9896) are certified objects but not netlists. #9678's design note
+  proposes typed subjects with declared semantics; this draft leaves their syntax open, and
+  reserves (rejects) every kind and field that needs such a subject: `stability` with
+  `domain = "sampled"`, `period` with `modulator`, `divider_range`, `average_ratio` and
+  `spur_offsets`.
 - **Q11. Counting reactive elements.** With a flattened macromodel, the reader cannot tell the
   macromodel's capacitors from the filter's. This draft asks for macromodels as `.subckt`
   instances when `[[minimal]]` is compared with the design.
 - **Q12. Buses.** #10797's sketch writes `key[127:0]`. Net names in the netlist texts cannot
   contain brackets (`Text.isName`), so this draft uses patterns (`key_*`). A bus notation would
   need a naming convention in #10808's text first.
-- **Q13. Hypotheses of `trace_count`.** Which hypotheses of #10862 and #11009 milestone 5
-  (`Cov(H, O) = 0`, the variance factor, the small-correlation regime, independence across
-  traces) are fields of the kind, entries of `[assumptions]`, or fixed by the kind's meaning.
+- **Q13. The reserved forms of `trace_count`.** This draft specifies only `any_test` with an
+  absolute sample count under `gaussian_floor`, the setting of #10866's theorem. For
+  `single_sample` and `factor_at_least` it must still fix: the adversary class, the advantage
+  and the experiment that compares the protected design with a baseline (which design, under
+  which inputs), and which hypotheses of #10862 and #11009 milestone 5 (`Cov(H, O) = 0`, the
+  variance factor, the small-correlation regime, independence across traces) are fields of the
+  kind, entries of `[assumptions]`, or fixed by its meaning. The meaning under `clt_bound` and
+  `discrete_mixture` waits for #10769 milestone 4b.
 - **Q14. Placement of this reference.** It sits next to the code that will implement it
   (`CslibFrontier/Languages/Electrical/Spec/`), like other development READMEs. The manual's
   reference chapters are frozen, and its procedure pages describe procedures, so neither fits a
   maintained language reference; a manual appendix is the alternative.
+- **Q15. Reference impedances per port.** This draft requires one `z0` for all ports of a
+  scattering claim, as `SatisfiesScattering` on `main` has. Different real reference impedances
+  per port need a choice between power waves (`a = (V + z0 I) / (2 √z0)` per port, which keeps
+  `‖S v‖ ≤ ‖v‖` equivalent to passivity) and pseudo-waves, and complex reference impedances a
+  further one.
+- **Q16. Time-varying element values.** `variation = "time_varying"` needs a circuit semantics
+  for an element whose value changes in time (for a capacitor, `i = C v'` or `i = (C v)'`), and a
+  bridge from the netlist to the matrix family `A(θ)` of `PolytopeLyapunovCert`. Until both are
+  fixed, such claims are provisional. This draft claims bounds only for solutions that exist,
+  as the box theorem does; whether the language should also claim existence is open.
+- **Q17. Quantifier order of `robust` failures.** This draft reads `robust` as `∀ θ, ∃ a, ¬ a(θ)`
+  (at every point of the box some listed assertion fails). The stronger `∃ a, ∀ θ, ¬ a(θ)` (one
+  assertion fails on the whole box) is what a single-assertion whole-box certificate proves, and
+  might be offered as a third strength. A related choice is that a variant's `parameters`
+  replaces, rather than refines, each listed assertion's own override.
