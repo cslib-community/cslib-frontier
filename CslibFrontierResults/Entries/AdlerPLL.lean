@@ -44,7 +44,10 @@ register_result "adler-locking-condition" where
     a = arcsin (Δω / K). For |Δω| ≤ K the equilibria are exactly a + 2πk and π - a + 2πk \
     (sin a = Δω / K, Eq. 12b), and the π - a + 2πk are not Lyapunov stable (the pendulum's \
     unstable position π - α∞ in §VII). Adler.Locks K Δω φ is defined here as convergence to a \
-    Lyapunov-stable equilibrium. For |Δω| < K (Eq. 13a, |K_A| < 1 in Eq. 15c) a solution \
+    Lyapunov-stable equilibrium. The stability notions IsLyapunovStableAt and \
+    IsExponentiallyStableAt are the standard forward ones: they quantify over solutions on \
+    [0, ∞) (IsIntegralCurveOn on Ici 0) and require such a solution from every point near the \
+    equilibrium. For |Δω| < K (Eq. 13a, |K_A| < 1 in Eq. 15c) a solution \
     locks iff it does not start at an unstable equilibrium; at |Δω| = K no equilibrium is \
     Lyapunov stable, so no solution locks although every solution converges to an equilibrium \
     (Adler.tendsto_equilibrium); for |Δω| > K no solution converges. Adler states the \

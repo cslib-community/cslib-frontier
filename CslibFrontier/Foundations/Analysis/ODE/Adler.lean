@@ -117,7 +117,7 @@ theorem lipschitzWith_field (K Δω : ℝ) : LipschitzWith (Real.nnabs K) (field
 /-- **Existence.** Through every initial phase there is a solution defined for all time. -/
 theorem exists_solution (K Δω φ₀ : ℝ) :
     ∃ φ : ℝ → ℝ, φ 0 = φ₀ ∧ IsIntegralCurve φ (fun _ => field K Δω) := by
-  refine exists_isIntegralCurve_of_lipschitzWith (L := Real.nnabs Δω + Real.nnabs K)
+  refine exists_isIntegralCurve_of_norm_le_of_lipschitzWith (L := Real.nnabs Δω + Real.nnabs K)
     (fun y => ?_) (lipschitzWith_field K Δω) φ₀
   simp only [field, Real.norm_eq_abs, NNReal.coe_add, Real.coe_nnabs]
   calc |Δω - K * sin y| ≤ |Δω| + |K * sin y| := abs_sub _ _
@@ -146,25 +146,27 @@ private theorem add_int_mul_two_pi (hφ : IsIntegralCurve φ (fun _ => field K �
     IsIntegralCurve (fun t => φ t + k * (2 * π)) (fun _ => field K Δω) := fun t => by
   simpa only [field_add_int_mul_two_pi] using (hφ t).add_const (k * (2 * π))
 
-/-- Reflecting a solution, `φ ↦ -φ`, gives a solution for the opposite offset `-Δω`. -/
-private theorem neg_solution (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
-    IsIntegralCurve (fun t => -φ t) (fun _ => field K (-Δω)) := fun t => by
-  have h := (hφ t).neg
+/-- Reflecting a solution on a time set `s`, `φ ↦ -φ`, gives a solution for the opposite offset
+`-Δω`. -/
+private theorem neg_solution {s : Set ℝ} (hφ : IsIntegralCurveOn φ (fun _ => field K Δω) s) :
+    IsIntegralCurveOn (fun t => -φ t) (fun _ => field K (-Δω)) s := fun t ht => by
+  have h := (hφ t ht).neg
   rwa [← field_neg] at h
 
 /-- Lyapunov stability is preserved by the reflection `(Δω, e) ↦ (-Δω, -e)`. -/
 private theorem isLyapunovStableAt_neg {e : ℝ} (hst : IsLyapunovStableAt (field K Δω) e) :
     IsLyapunovStableAt (field K (-Δω)) (-e) := by
   intro ε hε
-  obtain ⟨δ, hδ, H⟩ := hst ε hε
-  refine ⟨δ, hδ, fun x hx h0 t ht => ?_⟩
-  have hx' : IsIntegralCurve (fun t => -x t) (fun _ => field K Δω) := by
+  obtain ⟨δ, hδ, hex, H⟩ := hst ε hε
+  have hd : ∀ y : ℝ, dist (-y) e = dist y (-e) := fun y => by
+    rw [← dist_neg_neg, neg_neg]
+  refine ⟨δ, hδ, fun x₀ h0 => ?_, fun x hx h0 t ht => ?_⟩
+  · obtain ⟨x, hx0, hx⟩ := hex (-x₀) (by rwa [hd])
+    exact ⟨fun t => -x t, by simp only [hx0, neg_neg], neg_solution hx⟩
+  have hx' : IsIntegralCurveOn (fun t => -x t) (fun _ => field K Δω) (Ici 0) := by
     simpa only [neg_neg] using neg_solution hx
-  have h := H _ hx' (by
-    simp only [Real.dist_eq] at h0 ⊢
-    rwa [show -x 0 - e = -(x 0 - -e) by ring, abs_neg]) t ht
-  simp only [Real.dist_eq] at h ⊢
-  rwa [show x t - -e = -(-x t - e) by ring, abs_neg]
+  rw [← hd]
+  exact H _ hx' (by rwa [hd]) t ht
 
 /-! ### Equilibria -/
 
@@ -443,8 +445,9 @@ theorem isExponentiallyStableAt (h : |Δω| < K) (k : ℤ) :
       (√(K ^ 2 - Δω ^ 2)) := by
   have hc : 0 < cos (arcsin (Δω / K)) := cos_pos_of_mem_Ioo
     ⟨neg_pi_div_two_lt_arcsin.2 (div_mem_Ioo hK h).1, arcsin_lt_pi_div_two.2 (div_mem_Ioo hK h).2⟩
-  refine ⟨Real.sqrt_pos.2 (sub_pos.2 (sq_lt_sq' (abs_lt.1 h).1 (abs_lt.1 h).2)),
-    cos (arcsin (Δω / K)), hc, π / cos (arcsin (Δω / K)), fun x hx h0 t ht => ?_⟩
+  refine .of_isIntegralCurve (lipschitzWith_field K Δω) (exists_solution K Δω)
+    (Real.sqrt_pos.2 (sub_pos.2 (sq_lt_sq' (abs_lt.1 h).1 (abs_lt.1 h).2)))
+    (M := π / cos (arcsin (Δω / K))) hc fun x hx h0 t ht => ?_
   have hψ := add_int_mul_two_pi hx (-k)
   have e : ∀ s, x s - (arcsin (Δω / K) + k * (2 * π)) =
       x s + ((-k : ℤ) : ℝ) * (2 * π) - arcsin (Δω / K) := fun s => by
@@ -469,7 +472,7 @@ private theorem not_isLyapunovStableAt_of_neg_lt (h : |Δω| ≤ K) (hΔ : -K < 
   have ha2 : a ≤ π / 2 := arcsin_le_pi_div_two _
   have hd : 0 < π + 2 * a := by linarith
   intro hst
-  obtain ⟨δ, hδ, H⟩ := hst ((π + 2 * a) / 2) (by positivity)
+  obtain ⟨δ, hδ, -, H⟩ := hst ((π + 2 * a) / 2) (by positivity)
   set η := min (δ / 2) ((π + 2 * a) / 2)
   have hη : 0 < η := lt_min (by positivity) (by positivity)
   obtain ⟨φ, hφ0, hφ⟩ := exists_solution K Δω (u + η)
@@ -489,7 +492,7 @@ private theorem not_isLyapunovStableAt_of_neg_lt (h : |Δω| ≤ K) (hΔ : -K < 
   have h0 : dist (φ 0) u < δ := by
     rw [hφ0, Real.dist_eq, show u + η - u = η by ring, abs_of_pos hη]
     exact (min_le_left _ _).trans_lt (by linarith)
-  exact absurd (H φ hφ h0 t ht0) (not_lt.2 ht.le)
+  exact absurd (H φ (hφ.isIntegralCurveOn _) h0 t ht0) (not_lt.2 ht.le)
 
 /-- **The unstable equilibria** `π - a + 2πk` are not Lyapunov stable, for `|Δω| ≤ K`. For
 `Δω > -K`, solutions starting just above one converge to the next stable equilibrium
@@ -539,7 +542,8 @@ theorem exists_tendsto_exp (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   push_cast at h1'
   have hlim := tendsto_of_mem_Ioo hK h.le hφ k ⟨by linarith, by linarith⟩
   refine ⟨k, hlim, ?_⟩
-  obtain ⟨C, hC⟩ := (isExponentiallyStableAt hK h k).exists_le_of_tendsto hφ hlim
+  obtain ⟨C, hC⟩ :=
+    (isExponentiallyStableAt hK h k).exists_le_of_tendsto (hφ.isIntegralCurveOn _) hlim
   exact ⟨C, fun t ht => by simpa only [Real.dist_eq] using hC t ht⟩
 
 /-- **Lock for `|Δω| < K`:** a solution locks iff it does not start at an unstable
@@ -626,7 +630,8 @@ theorem tendsto_atTop (hK : 0 ≤ K) (hΔ : K < Δω) (hφ : IsIntegralCurve φ 
 /-- **Cycle slipping**, `Δω < -K`: the phase tends to `-∞`. -/
 theorem tendsto_atBot (hK : 0 ≤ K) (hΔ : Δω < -K)
     (hφ : IsIntegralCurve φ (fun _ => field K Δω)) : Tendsto φ atTop atBot := by
-  have h2 := tendsto_neg_atTop_atBot.comp (tendsto_atTop hK (by linarith) (neg_solution hφ))
+  have h2 := tendsto_neg_atTop_atBot.comp (tendsto_atTop hK (by linarith)
+    (isIntegralCurveOn_univ.1 (neg_solution (hφ.isIntegralCurveOn univ))))
   simp only [Function.comp_def, neg_neg] at h2
   exact h2
 

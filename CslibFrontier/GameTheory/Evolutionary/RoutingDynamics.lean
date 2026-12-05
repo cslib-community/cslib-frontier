@@ -839,7 +839,7 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
     ∃ x : ℝ → P → ℝ, x 0 = x₀ ∧ G.IsReplicatorTrajectory (fun y => (G.cost y)⁻¹) x ∧
       ∀ t ≥ 0, G.IsFeasible (x t) := by
   obtain ⟨⟨L, hL⟩, ⟨K, hK⟩⟩ := clampedDrift_bounded_and_lipschitz G hlStar hnonneg hlip
-  obtain ⟨x, hx0, hxd⟩ := exists_isIntegralCurve_of_lipschitzWith hL hK x₀
+  obtain ⟨x, hx0, hxd⟩ := exists_isIntegralCurve_of_norm_le_of_lipschitzWith hL hK x₀
   have hxd_coord : ∀ t : ℝ, ∀ p : P,
       HasDerivAt (fun s => x s p) (clampedDrift G lStar (x t) p) t :=
     fun t p => (hasDerivAt_pi.1 (hxd t)) p

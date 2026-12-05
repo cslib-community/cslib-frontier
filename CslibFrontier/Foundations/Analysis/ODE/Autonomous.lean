@@ -24,29 +24,40 @@ For an autonomous vector field `v : E → E` on a real Banach space, a global so
 `HasDerivAt x (v (x t)) t` for every `t : ℝ`. This file collects the facts about such solutions
 that do not depend on the dimension, as a shared layer for nonlinear stability arguments.
 
-* `exists_isIntegralCurve_of_lipschitzWith`: a bounded, globally Lipschitz field has a global
-  solution through every point. Mathlib's Picard–Lindelöf theorem gives local solutions; these are
-  glued by uniqueness (`ODE_solution_unique_of_mem_Ioo`).
+* `exists_isIntegralCurve_of_norm_le_of_lipschitzWith`: a bounded, globally Lipschitz field has
+  a global solution through every point. Mathlib's Picard–Lindelöf theorem gives local
+  solutions; these are glued by uniqueness (`ODE_solution_unique_of_mem_Ioo`).
 * `IsIntegralCurve.eq_const_of_eq_zero`: with `v` Lipschitz, a solution that meets an
   equilibrium is constant.
 * `IsIntegralCurve.apply_eq_zero_of_tendsto`: the limit of a convergent solution is an
   equilibrium (for continuous `v`).
+* `IsIntegralCurveOn.eqOn_Ici`: with `v` Lipschitz, two solutions on `[0, ∞)` with the same
+  initial value agree on `[0, ∞)`.
 
 ## Stability of an equilibrium
 
-Stability is stated about global solutions in forward time, measured in the distance of `E`:
+Stability is stated about forward solutions, measured in the distance of `E`. A forward solution
+is a curve with `IsIntegralCurveOn x (fun _ => v) (Ici 0)`: it solves `ẋ = v x` on `[0, ∞)`,
+with a right derivative at `0`, as the trajectories on `Ici 0` of the linear notions do.
 
-* `IsLyapunovStableAt v e`: `∀ ε > 0, ∃ δ > 0`, every global solution with `dist (x 0) e < δ`
-  has `dist (x t) e < ε` for all `t ≥ 0`.
+* `IsLyapunovStableAt v e`: `∀ ε > 0, ∃ δ > 0`, every point of the open `δ`-ball around `e`
+  starts a forward solution, and every forward solution with `dist (x 0) e < δ` has
+  `dist (x t) e < ε` for all `t ≥ 0`.
 * `IsExponentiallyStableAt v e α`: the rate is positive, `0 < α`, and there are `δ > 0` and `M`
-  such that every global solution with `dist (x 0) e < δ` has
-  `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for all `t ≥ 0`. This is local exponential
-  stability with the rate `α` stated, the constants chosen before the solution.
+  such that every point of the open `δ`-ball starts a forward solution and every forward
+  solution with `dist (x 0) e < δ` has `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for
+  all `t ≥ 0`. This is local exponential stability with the rate `α` stated, the constants
+  chosen before the solution.
 
-Only global solutions are quantified over. For a bounded, globally Lipschitz field every solution
-is global (`exists_isIntegralCurve_of_lipschitzWith` with uniqueness). For other fields the
-definitions say nothing about solutions that escape in finite time.
+These are the standard definitions: [Khalil2002], Def. 4.1, p. 112 (stability, with the remark
+on p. 113 that it implicitly requires the solutions to be defined for all `t ≥ 0`) and
+Def. 4.5, p. 150 (exponential stability, open ball, constants fixed in advance). Here that
+existence is an explicit clause. Because of it, an equilibrium near which solutions escape in
+finite time is not stable: for `v x = x ^ 2` on `ℝ` no forward solution starts at any `c > 0`,
+so `0` is not Lyapunov stable (checked in `CslibFrontierTests/PLLAdler.lean`).
 
+* `IsExponentiallyStableAt.of_isIntegralCurve`: for a Lipschitz field with a global solution
+  through every point, the estimate for global solutions suffices.
 * `IsExponentiallyStableAt.isLyapunovStableAt`: exponential stability implies Lyapunov stability.
 * `IsExponentiallyStableAt.exists_le_of_tendsto`: a solution that converges to an exponentially
   stable equilibrium does so at the same rate, with a constant depending on the solution.
@@ -54,6 +65,10 @@ definitions say nothing about solutions that escape in finite time.
 The linear notions `ContinuousLinearMap.IsLyapunovStable` and
 `ContinuousLinearMap.IsExponentiallyStable` (`LinearLyapunov.lean`) are about the equilibrium `0`
 of `ẋ = A x` and trajectories on `[0, ∞)`; the exponential one there is global.
+
+## References
+
+* [H. K. Khalil, *Nonlinear Systems*][Khalil2002]
 -/
 
 public section
@@ -62,11 +77,11 @@ open Set Filter Topology
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-/-- **Global existence** for a bounded, globally Lipschitz autonomous vector field on a Banach
-space: through every point `x₀` there is a solution of `ẋ = v x` defined for all `t : ℝ`. It is
-obtained by gluing Picard–Lindelöf solutions on `[-n-1, n+1]` by uniqueness. -/
-theorem exists_isIntegralCurve_of_lipschitzWith [CompleteSpace E] {v : E → E} {L K : NNReal}
-    (hL : ∀ x, ‖v x‖ ≤ L) (hK : LipschitzWith K v) (x₀ : E) :
+/-- **Global existence** for a bounded (`‖v x‖ ≤ L`), globally Lipschitz autonomous vector field
+on a Banach space: through every point `x₀` there is a solution of `ẋ = v x` defined for all
+`t : ℝ`. It is obtained by gluing Picard–Lindelöf solutions on `[-n-1, n+1]` by uniqueness. -/
+theorem exists_isIntegralCurve_of_norm_le_of_lipschitzWith [CompleteSpace E] {v : E → E}
+    {L K : NNReal} (hL : ∀ x, ‖v x‖ ≤ L) (hK : LipschitzWith K v) (x₀ : E) :
     ∃ x : ℝ → E, x 0 = x₀ ∧ IsIntegralCurve x (fun _ => v) := by
   have hex : ∀ n : ℕ, ∃ α : ℝ → E, α 0 = x₀ ∧
       ∀ t ∈ Icc (-(n + 1 : ℝ)) (n + 1 : ℝ),
@@ -164,20 +179,40 @@ theorem apply_eq_zero_of_tendsto (hv : Continuous v) (hx : IsIntegralCurve x (fu
 
 end IsIntegralCurve
 
+/-- With `v` Lipschitz, two solutions of `ẋ = v x` on `[0, ∞)` with the same initial value agree
+on `[0, ∞)`. -/
+theorem IsIntegralCurveOn.eqOn_Ici {v : E → E} {x y : ℝ → E} {K : NNReal}
+    (hK : LipschitzWith K v) (hx : IsIntegralCurveOn x (fun _ => v) (Ici 0))
+    (hy : IsIntegralCurveOn y (fun _ => v) (Ici 0)) (h : x 0 = y 0) : EqOn x y (Ici 0) :=
+  fun _ ht => ODE_solution_unique_of_mem_Icc_right (s := fun _ => univ)
+    (fun _ _ => hK.lipschitzOnWith) (hx.continuousOn.mono Icc_subset_Ici_self)
+    (fun s hs => (hx s hs.1).mono (Ici_subset_Ici.2 hs.1)) (fun _ _ => trivial)
+    (hy.continuousOn.mono Icc_subset_Ici_self)
+    (fun s hs => (hy s hs.1).mono (Ici_subset_Ici.2 hs.1)) (fun _ _ => trivial) h
+    ⟨ht, le_rfl⟩
+
 /-- An equilibrium `e` of the autonomous field `v` is **Lyapunov stable** (in forward time):
-for every `ε > 0` there is `δ > 0` such that every global solution of `ẋ = v x` with
-`dist (x 0) e < δ` has `dist (x t) e < ε` for all `t ≥ 0`. -/
+for every `ε > 0` there is `δ > 0` such that every point of the open `δ`-ball around `e` starts a
+solution of `ẋ = v x` on `[0, ∞)`, and every solution on `[0, ∞)` with `dist (x 0) e < δ` has
+`dist (x t) e < ε` for all `t ≥ 0`. A solution on `[0, ∞)` is a curve with
+`IsIntegralCurveOn x (fun _ => v) (Ici 0)`. The existence clause makes the definition fail at an
+equilibrium near which solutions escape in finite time. -/
 @[expose] def IsLyapunovStableAt (v : E → E) (e : E) : Prop :=
-  ∀ ε > 0, ∃ δ > 0, ∀ x : ℝ → E, IsIntegralCurve x (fun _ => v) → dist (x 0) e < δ →
-    ∀ t ≥ 0, dist (x t) e < ε
+  ∀ ε > 0, ∃ δ > 0,
+    (∀ x₀, dist x₀ e < δ → ∃ x : ℝ → E, x 0 = x₀ ∧ IsIntegralCurveOn x (fun _ => v) (Ici 0)) ∧
+    ∀ x : ℝ → E, IsIntegralCurveOn x (fun _ => v) (Ici 0) → dist (x 0) e < δ →
+      ∀ t ≥ 0, dist (x t) e < ε
 
 /-- An equilibrium `e` of the autonomous field `v` is **locally exponentially stable at rate
-`α > 0`**: there are `δ > 0` and `M`, chosen before the solution, such that every global solution
-of `ẋ = v x` with `dist (x 0) e < δ` has `dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for
-all `t ≥ 0`. -/
+`α > 0`**: there are `δ > 0` and `M`, chosen before the solution, such that every point of the
+open `δ`-ball around `e` starts a solution of `ẋ = v x` on `[0, ∞)`, and every solution on
+`[0, ∞)` (`IsIntegralCurveOn x (fun _ => v) (Ici 0)`) with `dist (x 0) e < δ` has
+`dist (x t) e ≤ M * exp (-(α * t)) * dist (x 0) e` for all `t ≥ 0`. -/
 @[expose] def IsExponentiallyStableAt (v : E → E) (e : E) (α : ℝ) : Prop :=
-  0 < α ∧ ∃ δ > 0, ∃ M : ℝ, ∀ x : ℝ → E, IsIntegralCurve x (fun _ => v) → dist (x 0) e < δ →
-    ∀ t ≥ 0, dist (x t) e ≤ M * Real.exp (-(α * t)) * dist (x 0) e
+  0 < α ∧ ∃ δ > 0, ∃ M : ℝ,
+    (∀ x₀, dist x₀ e < δ → ∃ x : ℝ → E, x 0 = x₀ ∧ IsIntegralCurveOn x (fun _ => v) (Ici 0)) ∧
+    ∀ x : ℝ → E, IsIntegralCurveOn x (fun _ => v) (Ici 0) → dist (x 0) e < δ →
+      ∀ t ≥ 0, dist (x t) e ≤ M * Real.exp (-(α * t)) * dist (x 0) e
 
 namespace IsExponentiallyStableAt
 
@@ -185,10 +220,11 @@ variable {v : E → E} {e : E} {α : ℝ}
 
 /-- Exponential stability implies Lyapunov stability. -/
 theorem isLyapunovStableAt (h : IsExponentiallyStableAt v e α) : IsLyapunovStableAt v e := by
-  obtain ⟨hα, δ, hδ, M, hM⟩ := h
+  obtain ⟨hα, δ, hδ, M, hex, hM⟩ := h
   intro ε hε
   have hpos : 0 < |M| + 1 := by positivity
-  refine ⟨min δ (ε / (|M| + 1)), lt_min hδ (by positivity), fun x hx h0 t ht => ?_⟩
+  refine ⟨min δ (ε / (|M| + 1)), lt_min hδ (by positivity),
+    fun x₀ h0 => hex x₀ (h0.trans_le (min_le_left _ _)), fun x hx h0 t ht => ?_⟩
   have hexp : Real.exp (-(α * t)) ≤ 1 :=
     Real.exp_le_one_iff.2 (neg_nonpos.2 (mul_nonneg hα.le ht))
   have h1 : M * Real.exp (-(α * t)) ≤ |M| :=
@@ -203,20 +239,23 @@ theorem isLyapunovStableAt (h : IsExponentiallyStableAt v e α) : IsLyapunovStab
         nlinarith [(lt_div_iff₀ hpos).1 h2, dist_nonneg (x := x 0) (y := e), abs_nonneg M]
     _ = ε := by field_simp
 
-/-- A global solution that converges to a locally exponentially stable equilibrium does so
+/-- A solution on `[0, ∞)` that converges to a locally exponentially stable equilibrium does so
 exponentially at the same rate: `dist (x t) e ≤ C * exp (-(α * t))` for `t ≥ 0`, with a constant
 `C` that depends on the solution. The solution enters the `δ`-ball at some time `T`; after `T` the
 time-shifted solution `x (· + T)` satisfies the stability estimate, and on `[0, T]` the distance
 is bounded by compactness. -/
 theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) {x : ℝ → E}
-    (hx : IsIntegralCurve x (fun _ => v)) (hlim : Tendsto x atTop (𝓝 e)) :
+    (hx : IsIntegralCurveOn x (fun _ => v) (Ici 0)) (hlim : Tendsto x atTop (𝓝 e)) :
     ∃ C, ∀ t ≥ 0, dist (x t) e ≤ C * Real.exp (-(α * t)) := by
-  obtain ⟨hα, δ, hδ, M, hM⟩ := h
+  obtain ⟨hα, δ, hδ, M, -, hM⟩ := h
   obtain ⟨T, hT⟩ := eventually_atTop.1 (hlim.eventually (Metric.ball_mem_nhds e hδ))
   set T' := max T 0
+  have hT'0 : 0 ≤ T' := le_max_right _ _
   have hT' : dist (x T') e < δ := hT T' (le_max_left _ _)
-  obtain ⟨B, hB⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := T')).exists_bound_of_continuousOn
-    ((hx.continuous.dist continuous_const).continuousOn (s := Icc 0 T'))
+  have hcont : ContinuousOn (fun t => dist (x t) e) (Icc 0 T') :=
+    (continuous_id.dist continuous_const).comp_continuousOn
+      (hx.continuousOn.mono Icc_subset_Ici_self)
+  obtain ⟨B, hB⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := T')).exists_bound_of_continuousOn hcont
   refine ⟨max (B * Real.exp (α * T')) (|M| * Real.exp (α * T') * dist (x T') e), fun t ht => ?_⟩
   have hE : 0 < Real.exp (-(α * t)) := Real.exp_pos _
   rcases le_total t T' with htT | htT
@@ -229,7 +268,10 @@ theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) {x : ℝ → E
     calc dist (x t) e ≤ B * (Real.exp (α * T') * Real.exp (-(α * t))) := by nlinarith
       _ = B * Real.exp (α * T') * Real.exp (-(α * t)) := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_right (le_max_left _ _) hE.le
-  · have h1 := hM _ (hx.comp_add T') (by simpa using hT') (t - T') (by linarith)
+  · have hsh : IsIntegralCurveOn (x ∘ (· + T')) (fun _ => v) (Ici 0) :=
+      (hx.comp_add T').mono fun s (hs : 0 ≤ s) => by
+        rw [mem_vadd_set_iff_neg_vadd_mem, neg_neg, vadd_eq_add, mem_Ici]; linarith
+    have h1 := hM _ hsh (by simpa using hT') (t - T') (by linarith)
     simp only [Function.comp_apply, sub_add_cancel, zero_add] at h1
     have hsplit : Real.exp (-(α * (t - T'))) = Real.exp (α * T') * Real.exp (-(α * t)) := by
       rw [← Real.exp_add]; ring_nf
@@ -240,5 +282,22 @@ theorem exists_le_of_tendsto (h : IsExponentiallyStableAt v e α) {x : ℝ → E
       _ = |M| * Real.exp (α * T') * dist (x T') e * Real.exp (-(α * t)) := by
           rw [hsplit]; ring
       _ ≤ _ := mul_le_mul_of_nonneg_right (le_max_right _ _) hE.le
+
+/-- For a Lipschitz field with a global solution through every point, local exponential
+stability follows from the estimate for global solutions: every solution on `[0, ∞)` agrees
+there with the global solution through its initial value (`IsIntegralCurveOn.eqOn_Ici`). -/
+theorem of_isIntegralCurve {K : NNReal} (hK : LipschitzWith K v)
+    (hex : ∀ x₀, ∃ x : ℝ → E, x 0 = x₀ ∧ IsIntegralCurve x (fun _ => v)) (hα : 0 < α)
+    {δ M : ℝ} (hδ : 0 < δ)
+    (H : ∀ x : ℝ → E, IsIntegralCurve x (fun _ => v) → dist (x 0) e < δ →
+      ∀ t ≥ 0, dist (x t) e ≤ M * Real.exp (-(α * t)) * dist (x 0) e) :
+    IsExponentiallyStableAt v e α := by
+  refine ⟨hα, δ, hδ, M, fun x₀ _ => ?_, fun x hx h0 t ht => ?_⟩
+  · obtain ⟨y, hy0, hy⟩ := hex x₀
+    exact ⟨y, hy0, hy.isIntegralCurveOn _⟩
+  · obtain ⟨y, hy0, hy⟩ := hex (x 0)
+    rw [hx.eqOn_Ici hK (hy.isIntegralCurveOn _) hy0.symm ht, ← hy0]
+    rw [← hy0] at h0
+    exact H y hy h0 t ht
 
 end IsExponentiallyStableAt
