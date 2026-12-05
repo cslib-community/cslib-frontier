@@ -242,7 +242,7 @@ private theorem broadcastStepRel_onInput {n : ℕ} {M : Type} (sender i : Fin n)
   | broadcast m =>
     dsimp only [BroadcastState.onInput]
     split_ifs with h
-    · exact SubmitLatchRel.submit Iff.rfl h.2.1 h.2.2 rfl
+    · exact SubmitLatchRel.submit Iff.rfl h.2.1 rfl
     · exact SubmitLatchRel.refl _ _ _ _
   | poll =>
     dsimp only [BroadcastState.onInput]

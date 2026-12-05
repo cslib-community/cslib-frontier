@@ -301,7 +301,10 @@ def VSSState.onBackdoor {n : ℕ} {S L : Type} (dealer : Fin n) (leak : S → L)
 
 /-- Leakage-parameterized `n`-party single-dealer ideal verifiable secret sharing functionality
 `fvss n dealer S L leak` for the pull-based static-corruption UC execution model (`#8377`, `#6043`,
-`#10521`). -/
+`#10521`). Note that `fvss` carries no threshold parameter `t` and flips `honestOpen := true`
+(unlocking `openedSecret` and `.deliverOpen`) on the first single honest `.openReq` after
+`.deliverDeal`, matching `(n, t)`-threshold VSS during the deal phase and at maximal corruption
+`C.card = t` while providing weaker partial-reconstruction privacy when `C.card < t`. -/
 def fvss (n : ℕ) (dealer : Fin n) (S L : Type) (leak : S → L) :
     IdealFunctionality n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) where
   State := VSSState n S
@@ -367,7 +370,7 @@ private theorem vssStepRel_onInput {n : ℕ} {S : Type} (dealer i : Fin n) (x : 
   | deal m =>
     dsimp only [VSSState.onInput]
     split_ifs with h
-    · exact SubmitLatchRel.submit Iff.rfl h.2.1 h.2.2 rfl
+    · exact SubmitLatchRel.submit Iff.rfl h.2.1 rfl
     · exact SubmitLatchRel.refl _ _ _ _
   | openReq =>
     dsimp only [VSSState.onInput]

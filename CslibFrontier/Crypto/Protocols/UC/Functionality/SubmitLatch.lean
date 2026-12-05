@@ -33,7 +33,7 @@ standalone main results):
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.of_eq`: preservation under transitions leaving
   `honest`, `submitted`, and `outcome` unchanged.
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.submit`: preservation when an honest or corrupt
-  submitter records `submitted` while both `submitted` and `outcome` are `none`.
+  submitter records `submitted` while `submitted` is `none` and `outcome` is unchanged.
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.finalize`: preservation when finalizing an existing
   `submitted = some m` into `outcome := some (some m)`.
 * `Cslib.Crypto.Protocols.UC.SubmitLatchRel.corruptLatch`: preservation when a corrupt submitter
@@ -89,16 +89,18 @@ theorem of_eq {S M : Type} {honest : S → Prop} {submitted : S → Option M}
     obtain ⟨m, hm, rfl⟩ := hinv v (hout ▸ hv)
     exact ⟨m, hsub ▸ hm, rfl⟩⟩
 
-/-- Recording a submission while both `submitted` and `outcome` are `none` preserves
+/-- Recording a submission while `submitted` is `none` and `outcome` is unchanged preserves
 `SubmitLatchRel`. -/
 theorem submit {S M : Type} {honest : S → Prop} {submitted : S → Option M}
     {outcome : S → Option (Option M)} {s₁ s₂ : S} (hhon : honest s₂ ↔ honest s₁)
-    (hsub : (submitted s₁).isNone = true) (hout : (outcome s₁).isNone = true)
-    (hout' : outcome s₂ = outcome s₁) : SubmitLatchRel honest submitted outcome s₁ s₂ :=
+    (hsub : (submitted s₁).isNone = true) (hout' : outcome s₂ = outcome s₁) :
+    SubmitLatchRel honest submitted outcome s₁ s₂ :=
   ⟨hhon,
     (fun _ hm => by rw [Option.isNone_iff_eq_none.mp hsub] at hm; cases hm),
     (fun _ hv => hout' ▸ hv),
-    (fun _ _ _ hv => by rw [hout', Option.isNone_iff_eq_none.mp hout] at hv; cases hv)⟩
+    (fun _ hinv v hv => by
+      have ⟨m, hm, _⟩ := hinv v (hout' ▸ hv)
+      rw [Option.isNone_iff_eq_none.mp hsub] at hm; cases hm)⟩
 
 /-- Finalizing `submitted = some m` into `outcome = some (some m)` while `outcome` is `none`
 preserves `SubmitLatchRel`. -/
