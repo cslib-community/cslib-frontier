@@ -54,7 +54,8 @@ on p. 113 that it implicitly requires the solutions to be defined for all `t ≥
 Def. 4.5, p. 150 (exponential stability, open ball, constants fixed in advance). Here that
 existence is an explicit clause. Because of it, an equilibrium near which solutions escape in
 finite time is not stable: for `v x = x ^ 2` on `ℝ` no forward solution starts at any `c > 0`,
-so `0` is not Lyapunov stable (checked in the test module `CslibFrontierTests.PLLAdler`).
+so `0` is not Lyapunov stable (checked in the test module
+`CslibFrontierTests.Foundations.Analysis.ODE.ForwardStability`).
 
 * `IsExponentiallyStableAt.of_isIntegralCurve`: for a Lipschitz field with a global solution
   through every point, the estimate for global solutions suffices.

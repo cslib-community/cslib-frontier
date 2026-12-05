@@ -4483,6 +4483,15 @@ Andrei A. Markov.
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
+<a id="masseyomura1986"></a>
+## masseyomura1986
+
+James L. Massey and Jimmy K. Omura.
+"Method and Apparatus for Maintaining the Privacy of Digital Messages Conveyed by Public Transmission."
+US Patent 4,567,600, issued January 28, 1986. https://patents.google.com/patent/US4567600A/en . Key `MasseyOmura1986`.
+Figure 1 and the detailed description describe the three-pass inverse-exponent algebra in a finite-field multiplicative embodiment (`GF(2^m)*`, preferring prime `2^m - 1`), assuming message headers identify the sender, excluding both field `0` and field `1` (the multiplicative identity), and using approximately equidistributed paired exponent generation.
+That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) lifts it to any `PrimeOrderGroupFamily` (additive `F.Carrier d` whose group identity `0` corresponds to multiplicative field `1`; honest decryption covers `0`, while `masseyOmuraRun_zero` and `masseyOmuraTranscript_pass1_ne_zero` record the `0` fixed point vs. nonzero plaintext separation), replaces paired exponent generation with independent bounded clamped draws (`sampleExp` + `unitOrOne` + `BinaryGcd.modInv`), and models an unauthenticated channel (`masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery).
+
 <a id="mathlib"></a>
 ## mathlib
 
@@ -5355,6 +5364,18 @@ This supplies the bounded-test hypothesis of `LampChart.separation_le`.
 It assumes explicit description-length budgets for the reset and increment moves and gives a finite-block inequality, leaving the absolute-constant parameter choice and the placement from Lemma 7.3 open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Coding estimate for the lamp graph](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L227-L256).
 
+<a id="openai-logistic-threshold26"></a>
+## openai-logistic-threshold26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 8, exterior near-star estimate.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Softplus.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/Softplus.lean) identifies the integral of the unit-site column's threshold rank `Real.sigmoid (θ - s)` over `[0, ∞)` with its budget `A(1, θ) = Real.softplus θ`.
+It computes the integral up to any finite cutoff and bounds the two logistic tails by exponentials.
+This is the single-column analytic step of the exterior near-star estimate tracked in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Threshold rank and the unit-site integral](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L70-L91).
+
 <a id="openai-logspace26"></a>
 ## openai-logspace26
 
@@ -6002,8 +6023,23 @@ The typeset FOCS version was not consulted.
 ## schoening99
 
 Uwe Schöning.
-*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414. https://doi.org/10.1109/SFFCS.1999.814612 . Bibliographic metadata taken from `references.bib` (`Schoening1999`); the paywalled conference proceedings were not directly inspected, and no internal theorem or page locators are claimed.
-Cited at paper level for the `3n`-step randomized local-search trial on width-`k` CNFs and its `(2 (k - 1) / k) ^ n` amplified decision algorithm (`(4 / 3) ^ n` for `3`-SAT).
+*A Probabilistic Algorithm for k-SAT and Constraint Satisfaction Problems*. 40th Annual Symposium on Foundations of Computer Science (FOCS 1999), 410–414 (bibliography key `Schoening1999`). https://doi.org/10.1109/SFFCS.1999.814612 . Checked Section 2, “The Algorithm,” on printed pp. 410–411 against the [FOCS PDF](https://www.eecs.harvard.edu/~michaelm/CS223/schoning99.pdf#page=2).
+The section describes a uniform start, up to `3n` local-search steps with a uniform choice of literal in a falsified clause, the single-trial success bound up to a polynomial factor, and amplification by independent repetitions.
+The resulting running time has exponential factor `(2 (k - 1) / k) ^ n` with polynomial overhead.
+
+For width at most `k ≥ 3`, Lean chooses uniformly from the first falsified clause and proves a single-trial lower bound `((k - 1) / k) ^ (k - 3) * (k / (2 (k - 1))) ^ n / (3n + 1)` on satisfiable formulas with a finite variable type of size `n`.
+The explicit finite constants come from the Lean analysis.
+See [Schoening.lean](../CslibFrontier/Computability/Complexity/FineGrained/Schoening.lean).
+
+The randomized Word-RAM implementation uses exact uniform draws as unit-cost instructions and takes at most `900 (n + k + L + 1)^3 (2 (k - 1) / k)^n (c + 1)` instructions for confidence `c` at a width that fits its address and counter layout.
+Here `L` counts the words of the full input `k :: c :: encode φ`.
+It leaves a satisfying assignment on acceptance and has failure probability at most `exp(-c)` for satisfiable width-`k` formulas.
+See [Schoening/Amplify.lean](../CslibFrontier/Algorithms/WordRAM/Schoening/Amplify.lean).
+
+The strict fair-coin multitape machine uses `2n + k + 3` bits per sampled step, reduced modulo the clause length, and doubles the restart budget to account for a factor-of-two loss in the trial guarantee.
+For fixed `k` and `c`, it has per-branch time bounded by the same exponential factor times a polynomial in the bit length of `encCNF`, and polynomial workspace.
+Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
+See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
 
 <a id="schreier32"></a>
 ## schreier32

@@ -2349,10 +2349,12 @@ register_result "chor-goldreich" where
     fails at k₁ + k₂ = n. Information-theoretic; no running time asserted."
 
 register_result "schoening" where
-  title := "Schöning: 3-SAT in time (4/3)^n on the randomized word RAM"
+  title := "Schöning's 3-SAT algorithm on the randomized word RAM with base 4/3 and \
+    polynomial overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified, locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.Schoening.ampProgram_spec,
@@ -2360,12 +2362,18 @@ register_result "schoening" where
     Cslib.Algorithms.WordRAM.Schoening.ampProgram_failure_le_exp,
     Cslib.Algorithms.WordRAM.Schoening.ampTime_le
   ]
-  scope := "One fixed program of the library's unit-cost randomized word RAM over the standard \
-    basis (truncated subtraction, x / 0 = 0, x % 0 = x; unit-cost rand), for every clause width \
-    k ≥ 3 and words of O(log(n + k + L + c)) bits on input k :: c :: encode φ of length L: up \
-    to R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c trials, every path halting within \
-    900(n + k + L + 1)³(2 - 2/k)^n(c + 1) steps, no false positives, failure probability \
-    exactly (1 - p)^R and at most e^(-c) on satisfiable k-CNFs. k = 3 gives (4/3)^n; not PPSZ."
+  scope := "Section 2 analyzes a 3n-step walk with uniform start and literal choice and gives \
+    the exponential time bound up to a polynomial factor. The Lean Word-RAM realization uses \
+    one fixed program on k :: c :: encode φ for φ : CNF (Fin n), k ≥ 3, and confidence c : Nat. \
+    Here L is the word length of the full input k :: c :: encode φ. The standard basis has \
+    truncated subtraction, x / 0 = 0, x % 0 = x, and exact uniform draws via unit-cost rand. \
+    The word width w satisfies L + 6n + 4k + 2c + counterLen k n c + 2 < 2^w, attainable with \
+    O(log(n + k + L + c)) bits. Its multiword binary counter gives at most \
+    R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c trials. Every path halts within \
+    900(n + k + L + 1)³(2 - 2/k)^n(c + 1) instructions with at most 4nR rand calls. An accepting \
+    execution leaves a satisfying assignment in memory. Failure is exactly (1 - p)^R for the \
+    ideal one-trial success probability p, and at most exp(-c) on satisfiable formulas with \
+    clauses of length at most k. The exponential base is 4/3 at k = 3."
 
 register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
@@ -2865,20 +2873,23 @@ register_result "ppz-success" where
     semantics only: these declarations do not certify native runtime."
 
 register_result "schoening-success" where
-  title := "Schöning randomized k-SAT success bound"
+  title := "Schöning's single-trial success bound for k-SAT"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified,
-      locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Complexity.Schoening.trial_success_of_length_le,
     Cslib.Complexity.Schoening.trial_success
   ]
-  scope := "Satisfiable CNF over a finite variable type, width at most k ≥ 3, uniform start \
-    and 3n local-search steps. Lower bound ((k-1)/k)^(k-3) · (k/(2(k-1)))^n / \
-    (3n+1). Explicit factors are this formalization’s constants; no native runtime \
-    assertion."
+  scope := "Section 2 bounds the success probability of the 3n-step walk up to a polynomial \
+    factor. Lean takes a satisfiable CNF of width at most k ≥ 3 over a finite variable type V, \
+    with n = |V|. The trial starts with a uniform assignment, chooses a literal occurrence \
+    uniformly from the first falsified clause at each step, and keeps any satisfying assignment \
+    reached, including at the last step. The PMF success lower bound is \
+    ((k-1)/k)^(k-3) · (k/(2(k-1)))^n / (3n+1), or (3/4)^n / (3n+1) for k = 3. The explicit \
+    factors are from the Lean analysis. This is a probability bound on one trial."
 
 register_result "ov-sat-transfer" where
   title := "Williams split-and-list transfer from OV to SAT"
@@ -5625,10 +5636,12 @@ register_result "cnf-prefix-branching" where
     at k = 2. Combinatorial search-tree specification; no native machine runtime asserted here."
 
 register_result "schoening-multitape" where
-  title := "Schöning: randomized k-SAT in time (2(k - 1)/k)^n on fair-coin multitape machines"
+  title := "Schöning's k-SAT algorithm on fair-coin multitape machines with base \
+    2(k - 1)/k and polynomial input overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified, locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial,
@@ -5636,13 +5649,18 @@ register_result "schoening-multitape" where
     Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_KSAT,
     Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_ThreeSAT
   ]
-  scope := "For every fixed clause width k >= 3 and amplification parameter c : Nat, one \
-    finite-control fair-coin MultiTapePTM on encCNF (CNF Nat) using w = 2n + k + 3 bits per \
-    sampleModNat step and a binary encNat countdown over 2 * schoeningTrials k φ.numVars c trials \
-    halts on every branch within C * (((2(k - 1))/k) ^ φ.numVars * (|encCNF φ| + 1) ^ E) steps \
-    and C * (|encCNF φ| + 1) ^ E work-tape cells (toNTM.RunsInSpace), outputs PMF.pure [false] \
-    outside KSAT k, and accepts every φ in KSAT k with probability >= 1 - exp(-c) (>= 2/3 at \
-    c = 2, giving (4/3)^n on ThreeSAT)."
+  scope := "Section 2 uses exact uniform literal choice and gives the exponential base up to \
+    a polynomial factor. For each fixed width k ≥ 3 and confidence c : Nat, Lean supplies one \
+    strict finite-control fair-coin MultiTapePTM on encCNF (CNF Nat), with n = φ.numVars and \
+    L the input length in bits. It reduces w = 2n + k + 3 fair bits modulo the clause length at \
+    each sampled step. If every clause has length at most k, the fair-coin trial preserves at \
+    least half the ideal one-trial success probability. The binary encNat countdown has 2R \
+    iterations and draws a fresh independent trial while none has succeeded, with \
+    R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c. There are constants C and E depending on \
+    k and c such that every branch halts within C * (2(k - 1)/k)^n * (L + 1)^E steps and uses at \
+    most C * (L + 1)^E work-tape cells. It rejects outside KSAT k with probability one and \
+    accepts inputs in KSAT k with probability at least 1 - exp(-c). At c = 2 this gives acceptance \
+    probability at least 2/3 on yes-instances, with exponential base 4/3 for ThreeSAT."
 
 section
 open Cslib.Communication

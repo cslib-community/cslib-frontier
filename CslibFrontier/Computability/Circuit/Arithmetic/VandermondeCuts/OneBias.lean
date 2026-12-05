@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoP
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.Probability.LogisticCentering
 public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
@@ -440,8 +441,7 @@ private theorem minus_le_exp (θ : Fin d → ℝ) {v : Fin d → K} (hv : Functi
       ∑ _i ∈ B, Real.exp (M - s) := by
     rw [hk, ← Finset.sum_sub_distrib]
     refine Finset.sum_le_sum fun i _ => ?_
-    rw [← Real.sigmoid_neg]
-    refine (Real.sigmoid_le_exp _).trans (Real.exp_le_exp.mpr ?_)
+    refine (Real.one_sub_sigmoid_le_exp_neg _).trans (Real.exp_le_exp.mpr ?_)
     linarith [neg_abs_le (θ i), hθ i]
   have hBd : (B.card : ℝ) ≤ d := by
     have := Finset.card_le_univ B; simp only [Fintype.card_fin] at this; exact_mod_cast this
