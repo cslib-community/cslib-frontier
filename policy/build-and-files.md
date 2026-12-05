@@ -124,7 +124,7 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    interface external `module` clients need without `import all`: equation or `_iff` lemmas,
    behavioral specifications or bounds (for opaque programs, constructions or values), provided
    operations (for abstract handle types), or—for a predicate—intro lemmas where callers must
-   discharge it and eliminator lemmas where callers consume it.
+   discharge it and eliminator lemmas where callers consume or refute it (`¬ P`).
    Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
    linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
    (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered

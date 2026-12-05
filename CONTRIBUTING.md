@@ -126,9 +126,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
 8. **Tests.** Tests that another rule requires stay required, such as
-   [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a witness
-   for a new admitted class bounding runtime, space or input length, when the library has none),
-   the layout equality of an [encoding migration](policy/statements.md#encodings-in-statements) and
+   [boundary witnesses](policy/statements.md#new-statements-and-definitions) (including a
+   model-appropriate non-trivial witness for a new or changed admitted class bounding runtime,
+   space or input length—input-reading when the class's intended model includes reading
+   inputs—when the library has none), the layout equality of an
+   [encoding migration](policy/statements.md#encodings-in-statements) and
    the nonvacuity test of an assumption. A structure that bundles bounds needs an instance, in a
    test only if the library has none. Any other test is optional and has to earn its place: it
    checks a specific risk that neither the proof nor a library caller covers, such as what an
