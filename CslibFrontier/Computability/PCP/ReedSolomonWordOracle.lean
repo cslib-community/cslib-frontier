@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import Mathlib.Data.Fin.Tuple.Take
@@ -428,6 +429,13 @@ noncomputable def AdditiveReedSolomonPath.requestFrames (B : Basis (Fin n) (ZMod
     ⟨List.ofFn fun i => fieldBits B (bases L i).val, false, fieldBits B x.val⟩ ::
       path.requestFrames B
 
+omit [FiniteDimensional (ZMod 2) F] in
+/-- The terminal path has no request frames. -/
+theorem AdditiveReedSolomonPath.requestFrames_leaf (B : Basis (Fin n) (ZMod 2) F)
+    (hsmall : finrank (ZMod 2) L ≤ 6) :
+    (AdditiveReedSolomonPath.leaf (bases := bases) hsmall).requestFrames B = [] := by
+  rw [AdditiveReedSolomonPath.requestFrames]
+
 /-- For every leaf point, folding the encoded frames gives the root word or proof request
 specified by the typed fixed-path plan. -/
 theorem reedSolomonPathRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
@@ -528,6 +536,28 @@ theorem isCostBounded_reedSolomonWordOracleCheck_payload (B : Basis (Fin n) (ZMo
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
         (reedSolomonRandomOracleCheck bases L) 64).mul_of_le
       (fun q => by cases q <;> simp)
+
+/-- Against fixed replies, the word verifier samples a typed path and evaluates its query
+plan with the decoded replies. This also covers replies shorter or longer than the field width. -/
+theorem run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
+    (reply : Bool × List Bool → List Bool) :
+    (reedSolomonWordOracleCheck B bases L).run (fun a => pure (reply a)) = (do
+      let path ← AdditiveReedSolomonPath.sampler bases L
+      pure (OracleComp.evalPure
+        (fun a => BinaryField.fieldOfBits B
+          (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
+        path.queryPlan.oracleCheck)) := by
+  unfold reedSolomonWordOracleCheck OracleCodec.toWord
+  rw [ProbOracleComp.run_simulate]
+  simp only [OracleCodec.queryWord, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+    BinaryField.fieldOfBits_take]
+  unfold reedSolomonRandomOracleCheck
+  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  apply bind_congr
+  intro path
+  rw [ProbOracleComp.run, OracleComp.interpret_sumHandler_liftRight,
+    OracleComp.interpret_pure_eq_evalPure]
 
 /-- With the encoded input word and proof tree as oracles, the word verifier has the same
 outcome distribution as the recursive randomized check. -/
