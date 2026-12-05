@@ -4739,6 +4739,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness
 public import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
 public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
+public import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
 public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
@@ -7954,6 +7955,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Immune.Complete
 public import CslibFrontier.Foundations.Data.Sigma.OneHot
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Spec
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Scan
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagMask
@@ -9718,6 +9720,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Projection
 public import CslibFrontier.Computability.Geometry.Orthogonal.Encoding
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
+public import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeStep
 public import CslibFrontier.Algorithms.WordRAM.ClauseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
@@ -11342,6 +11345,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitializedEvaluatorCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 public import CslibFrontier.Computability.Complexity.Classes.CZK
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Boundary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.EulerianCircuits
