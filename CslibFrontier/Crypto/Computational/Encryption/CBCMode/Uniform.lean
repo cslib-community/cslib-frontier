@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
@@ -598,10 +599,12 @@ theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
     (cbcBodyQueries n iv msg).IsQueryBounded (msg.length / n) := by
   dsimp only [cbcBodyQueries]
   conv_rhs => rw [← BitString.length_listRows (msg.length / n) n msg]
-  refine isQueryBounded_map_word _ (isQueryBounded_iterate_one (fun st => ?_) _ _)
-  dsimp only [cbcBodyStep]
-  exact isQueryBounded_map_word _
-    (isQueryBounded_map_word _ (ProbOracleComp.IsQueryBounded.query _))
+  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  simpa only [mul_one] using OracleComp.IsCostBounded.iterate
+    (cost := Sum.elim (fun _ => 0) fun _ => 1) (c := 1) (fun st => by
+      dsimp only [cbcBodyStep]
+      rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _) _ _
 
 /-- Exposed definitional equation relating `BlockCipher.cbcToPrpDistinguisher` to
 `ivModeToPrfDistinguisher`. -/

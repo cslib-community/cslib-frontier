@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -295,10 +296,12 @@ theorem eval_prfRealGame_ofbToPrfDistinguisher {family : List Bool → List Bool
 theorem isQueryBounded_ofbKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
     (ofbKeystreamQueries n iv blocks).IsQueryBounded blocks := by
   dsimp only [ofbKeystreamQueries]
-  refine isQueryBounded_map_word _ (isQueryBounded_iterate_one (fun st => ?_) _ _)
-  dsimp only [ofbKeystreamStep]
-  exact isQueryBounded_map_word _
-    (isQueryBounded_map_word _ (ProbOracleComp.IsQueryBounded.query _))
+  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  simpa only [mul_one] using OracleComp.IsCostBounded.iterate
+    (cost := Sum.elim (fun _ => 0) fun _ => 1) (c := 1) (fun st => by
+      dsimp only [ofbKeystreamStep]
+      rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _) _ _
 
 /-- The keystream queries are strict oracle PPT: each step makes one charged query and grows the
 encoded state by at most `3 n` bits. -/

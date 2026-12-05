@@ -94,7 +94,7 @@ computes the body of `msg` from initial value `iv` with queries to the function 
 ([BonehShoup2023], proof of Theorem 5.3): on an admissible pair, draw a uniform `n`-bit initial
 value and output it followed by the body of the message selected by `bit`; answer inadmissible
 requests with `[]` and no query. -/
-private noncomputable def ivModePrfHandler
+@[expose] noncomputable def ivModePrfHandler
     (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)) (n : ℕ)
     (bit : Bool) (request : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
   let m0 := undelimit request.2
@@ -121,40 +121,9 @@ theorem ivModeToPrfDistinguisher_eq
     (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool))
     (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ) (x : List Bool) :
     ivModeToPrfDistinguisher bodyQueries adversary bit n x =
-      ProbOracleComp.simulate (fun request : Unit × List Bool =>
-        let m0 := undelimit request.2
-        let m1 := dropDelimited request.2
-        if blockPairValid n m0 m1 then do
-          let iv ← ProbOracleComp.sample (BitString.sampleList n)
-          (iv ++ ·) <$> bodyQueries n iv (if bit then m1 else m0)
-        else
-          pure []) (adversary n []) := by
-  unfold ivModeToPrfDistinguisher ivModePrfHandler
+      ProbOracleComp.simulate (ivModePrfHandler bodyQueries n bit) (adversary n []) := by
+  unfold ivModeToPrfDistinguisher
   rfl
-
-/-- Mapping a pure function over a `WordOracleComp` preserves query bounds. -/
-theorem isQueryBounded_map_word {Operation α β : Type}
-    (f : α → β) {prog : WordOracleComp Operation α} {q : ℕ}
-    (hq : prog.IsQueryBounded q) :
-    (f <$> prog).IsQueryBounded q := by
-  rw [map_eq_bind_pure_comp, show q = q + 0 by omega]
-  exact OracleComp.IsCostBounded.bind (cost := Sum.elim (fun _ => 0) fun _ => 1)
-    hq fun _ => OracleComp.IsCostBounded.pure _ 0
-
-/-- Iterating a `1`-query step `count` times yields a `count`-query-bounded program. -/
-theorem isQueryBounded_iterate_one {Operation σ : Type}
-    {step : σ → WordOracleComp Operation σ}
-    (hstep : ∀ s, ProbOracleComp.IsQueryBounded (step s) 1) :
-    ∀ (count : ℕ) (init : σ),
-      ProbOracleComp.IsQueryBounded (OracleComp.iterate count step init) count
-  | 0, init => by
-    rw [OracleComp.iterate_zero]
-    exact OracleComp.IsCostBounded.pure init 0
-  | count + 1, init => by
-    rw [OracleComp.iterate_succ_bind, show count + 1 = 1 + count by omega]
-    exact OracleComp.IsCostBounded.bind (cost := Sum.elim (fun _ => 0) fun _ => 1)
-      (n := 1) (m := count) (next := fun s => OracleComp.iterate count step s)
-      (hstep init) (fun s => isQueryBounded_iterate_one hstep count s)
 
 /-! ### Efficiency -/
 
@@ -446,14 +415,7 @@ theorem isOraclePPTOn_ivModeHandler
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     (bit : Bool) :
     IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun pair : ℕ × List Bool =>
-        let m0 := undelimit pair.2
-        let m1 := dropDelimited pair.2
-        if blockPairValid pair.1 m0 m1 then do
-          let iv ← ProbOracleComp.sample (BitString.sampleList pair.1)
-          (iv ++ ·) <$> bodyQueries pair.1 iv (if bit then m1 else m0)
-        else
-          pure []) := by
+      (fun pair : ℕ × List Bool => ivModePrfHandler bodyQueries pair.1 bit ((), pair.2)) := by
   have hprep : ComputableInPolyTime
       (fun p : ℕ × List Bool => ((p.1, ([] : List Bool)), ((), p.2)))
       (encProd encUnary encBits)
@@ -467,13 +429,7 @@ theorem length_le_of_mem_support_ivModeHandler
     (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
       reply.length ≤ msg.length)
     {n : ℕ} {bit : Bool} {request : Unit × List Bool} {reply : List Bool}
-    (hreply : reply ∈ OracleComp.support (let m0 := undelimit request.2
-      let m1 := dropDelimited request.2
-      if blockPairValid n m0 m1 then do
-        let iv ← ProbOracleComp.sample (BitString.sampleList n)
-        (iv ++ ·) <$> bodyQueries n iv (if bit then m1 else m0)
-      else
-        pure [])) :
+    (hreply : reply ∈ OracleComp.support (ivModePrfHandler bodyQueries n bit request)) :
     reply.length ≤ n + request.2.length :=
   length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
 

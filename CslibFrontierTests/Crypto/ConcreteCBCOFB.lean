@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Concrete
@@ -14,9 +15,10 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Tests for concrete `(t, q, ε)` security of CBC and OFB modes
 
-Tests concrete resource formulas, 128-bit concrete advantage bounds, boundary cases, asymptotic
-recovery via `indcpa_cbcEncrypt_of_concrete` and `indcpa_ofbWordEncrypt_of_concrete`, and
-non-vacuous `WithinTimeAndQueries` refutations for both CBC and OFB modes.
+Tests concrete resource formulas, 128-bit concrete advantage bounds, boundary cases (including
+inadmissible `blockPairValid` queries yielding `[]` and advantage `0`), finite reduction
+instantiation checks, and non-vacuous `WithinTimeAndQueries` refutations for both CBC and OFB
+modes.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -101,8 +103,10 @@ private theorem oneBitBreaker_within_one_query :
   obtain ⟨T₀, _, _, _, hcomp, _⟩ :=
     isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp isOraclePPT_oneBitBreaker
   refine ⟨T₀ 1 0, withinOracleTime_iff.mpr ⟨T₀, le_rfl, hcomp⟩, ?_⟩
-  exact isQueryBounded_map_word _
-    (isQueryBounded_map_word _ (ProbOracleComp.IsQueryBounded.query _))
+  dsimp only [WithinQueries, oneBitBreaker]
+  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff,
+    OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
 
 private theorem oneBitIdCipher_cbc_eval (bit : Bool) :
     ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (oneBitIdCipher.blockLen m))
@@ -183,30 +187,87 @@ example :
     Game.advantage_comm, Game.advantage_pure_false] at hadv
   simp [Game.succProbability] at hadv
 
-/-! ### Reduction & asymptotic-recovery sanity checks -/
+/-! ### Invalid message-pair boundary check -/
 
-example (E : BlockCipher) {ε : ℕ → ℕ × ℕ → ℝ≥0}
+private def invalidPairAdversary : OracleDistinguisher :=
+  fun _ _ =>
+    (fun ct => ct.isEmpty) <$>
+      (List.take 2 <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), delimit [false, false] ++ [true]))
+
+private theorem invalidPair_cbc_eval (bit : Bool) :
+    ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (oneBitIdCipher.blockLen m))
+      (fun m => BitString.sampleList (oneBitIdCipher.keyLen m))
+      oneBitIdCipher.cbcEncrypt invalidPairAdversary bit 1) = PMF.pure true := by
+  have hbad : blockPairValid 1 [false, false] [true] = false := by decide
+  rw [← PMF.map_id (ProbComp.eval _), Cslib.Probability.PMF.map_eq_pure_iff]
+  intro y hy
+  simp only [symmetricCPAGameOn, symmetricCPAReplyOn, invalidPairAdversary, oneBitIdCipher,
+    undelimit_delimit_append, dropDelimited_delimit_append, hbad, Bool.false_eq_true, ↓reduceIte,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_pure, PMF.map_comp, Function.comp_def, PMF.mem_support_bind_iff,
+    PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hy
+  rcases hy with ⟨_, _, _, rfl, rfl⟩
+  rfl
+
+/-- Boundary check: queries failing `blockPairValid` receive `[]` regardless of `bit`, yielding
+identical game distributions (`advantage = 0`). -/
+example :
+    Game.advantage
+      (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (oneBitIdCipher.blockLen m))
+        (fun m => BitString.sampleList (oneBitIdCipher.keyLen m))
+        oneBitIdCipher.cbcEncrypt invalidPairAdversary false 1))
+      (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (oneBitIdCipher.blockLen m))
+        (fun m => BitString.sampleList (oneBitIdCipher.keyLen m))
+        oneBitIdCipher.cbcEncrypt invalidPairAdversary true 1)) = 0 := by
+  rw [invalidPair_cbc_eval false, invalidPair_cbc_eval true, Game.advantage_self]
+
+/-! ### Finite concrete reduction instantiation checks -/
+
+/- Note: in both checks below, the underlying cipher / PRF scheme and concrete resource point are
+instantiated explicitly (`oneBitIdCipher` / `fun _ q => q`, `(n, t, q)`), while the idealized
+PRP / PRF hypothesis `hprp` / `hprf` is assumed explicitly as a premise (no unconditional
+concrete PRP/PRF exists unconditionally). -/
+
+example {ε : ℕ → ℕ × ℕ → ℝ≥0}
     (hprp : IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (E.prpRealGame adversary n))
-      (fun adversary n => ProbComp.eval (prpIdealGame E.blockLen adversary n))
-      (WithinTimeAndQueries encBool) ε)
-    (hneg_prp : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n))
-    (hneg_blk : Negligible fun n => ((2 : ℝ≥0) ^ E.blockLen n)⁻¹) :
-    SymmetricINDCPAOn (fun n => blockPairValid (E.blockLen n))
-      (fun n => BitString.sampleList (E.keyLen n)) E.cbcEncrypt :=
-  BlockCipher.PRP.indcpa_cbcEncrypt_of_concrete hprp hneg_prp hneg_blk
+      (fun adversary n => ProbComp.eval (oneBitIdCipher.prpRealGame adversary n))
+      (fun adversary n => ProbComp.eval (prpIdealGame oneBitIdCipher.blockLen adversary n))
+      (WithinTimeAndQueries encBool) ε) (n t q : ℕ) (adversary : OracleDistinguisher)
+    (hw : WithinTimeAndQueries encBool n (t, q) adversary) :
+    ∃ cH dH cW dW : ℕ,
+      Game.advantage
+        (ProbComp.eval (symmetricCPAGameOn
+          (fun m => blockPairValid (oneBitIdCipher.blockLen m))
+          (fun m => BitString.sampleList (oneBitIdCipher.keyLen m))
+          oneBitIdCipher.cbcEncrypt adversary false n))
+        (ProbComp.eval (symmetricCPAGameOn
+          (fun m => blockPairValid (oneBitIdCipher.blockLen m))
+          (fun m => BitString.sampleList (oneBitIdCipher.keyLen m))
+          oneBitIdCipher.cbcEncrypt adversary true n)) ≤
+        2 * ε n (ivModeReductionTime cH dH cW dW n (t, q),
+          ivModeReductionQueries q t (oneBitIdCipher.blockLen n)) +
+          4 * (((q * t).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ oneBitIdCipher.blockLen n) := by
+  obtain ⟨cH, dH, cW, dW, h⟩ := oneBitIdCipher.indistinguishableWithin_cbcEncrypt_of_prp hprp
+  exact ⟨cH, dH, cW, dW, h n (t, q) adversary hw⟩
 
-example {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
+example {ε : ℕ → ℕ × ℕ → ℝ≥0}
     (hprf : IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
+      (fun adversary n => ProbComp.eval (prfRealGame id (fun _ q => q) adversary n))
       (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
-      (WithinTimeAndQueries encBool) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n)) :
-    SymmetricINDCPAOn blockPairValid BitString.sampleList (ofbWordEncrypt family) :=
-  PseudorandomFunction.indcpa_ofbWordEncrypt_of_concrete hlen hprf hneg
+      (WithinTimeAndQueries encBool) ε) (n t q : ℕ) (adversary : OracleDistinguisher)
+    (hw : WithinTimeAndQueries encBool n (t, q) adversary) :
+    ∃ cH dH cW dW : ℕ,
+      Game.advantage
+        (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt fun _ q => q) adversary false n))
+        (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+          (ofbWordEncrypt fun _ q => q) adversary true n)) ≤
+        2 * ε n (ivModeReductionTime cH dH cW dW n (t, q), ivModeReductionQueries q t n) +
+          2 * ((q : ℝ≥0) * t) * ((q : ℝ≥0) * t + t) / (2 : ℝ≥0) ^ n := by
+  obtain ⟨cH, dH, cW, dW, h⟩ :=
+    indistinguishableWithin_ofbWordEncrypt_of_prf (fun _ _ h => h) hprf
+  exact ⟨cH, dH, cW, dW, h n (t, q) adversary hw⟩
 
 end CslibFrontierTests.Crypto.ConcreteCBCOFB

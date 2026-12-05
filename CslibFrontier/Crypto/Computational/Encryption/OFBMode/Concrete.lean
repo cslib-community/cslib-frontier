@@ -9,15 +9,22 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Concrete
 public import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete security for output feedback (OFB) mode
 
 This module equips OFB mode (`Cslib.Crypto.ofbWordEncrypt`,
-`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`) with concrete `(t, q, ε)`
-security bounds over `Cslib.Crypto.Game.IndistinguishableWithin` and
-`Cslib.Crypto.Game.WithinTimeAndQueries`.
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`) with finite concrete
+`(t, q, ε)` security reductions over `Cslib.Crypto.Game.IndistinguishableWithin` and
+`Cslib.Crypto.Game.WithinTimeAndQueries encBool`.
+
+**Resource convention.** `Game.WithinTimeAndQueries encBool n (t, q)` bounds the adversary's
+halting runtime `t` and query count `q` at security parameter `n` without charging encoded program
+description size. The reductions below preserve `(t, q)` with fixed reduction constants `(cH, dH,
+cW, dW)` outside the target budget, yielding finite concrete advantage bounds. For per-adversary
+uniform asymptotic `SymmetricINDCPAOn` security, see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`.
 
 Reusing `Cslib.Crypto.ofbToPrfDistinguisher`, `Cslib.Crypto.advantage_ofbWordCPAGame_le`, and the
 concrete simulator certificate in
@@ -29,8 +36,6 @@ concrete simulator certificate in
 2. Concrete many-query left-or-right IND-CPA security for `ofbWordEncrypt family` from concrete
    `(t, q, ε)` PRF security (`indistinguishableWithin_ofbWordEncrypt_of_prf`), with explicit
    chain-collision loss `2 * (q * t) * (q * t + t) / 2 ^ n`.
-3. Direct recovery of asymptotic `SymmetricINDCPAOn` via
-   `Cslib.Crypto.Game.Indistinguishable.of_timeAndQueryBounded`.
 
 ## Main results
 
@@ -38,8 +43,6 @@ concrete simulator certificate in
   preservation for `ofbToPrfDistinguisher`.
 * `Cslib.Crypto.indistinguishableWithin_ofbWordEncrypt_of_prf`: concrete `(t, q, ε)` IND-CPA
   bound for OFB mode from concrete PRF security.
-* `Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt_of_concrete`: asymptotic
-  `SymmetricINDCPAOn` recovered from concrete PRF security.
 
 ## References
 
@@ -67,8 +70,9 @@ theorem withinTimeAndQueries_ofbToPrfDistinguisher :
   have hb : ∀ (w : ℕ) (iv msg : List Bool),
       ((fun ks => List.zipWith xor ks msg) <$>
         ofbKeystreamQueries w iv (msg.length / w)).IsQueryBounded (msg.length / w) :=
-    fun w iv msg =>
-      isQueryBounded_map_word _ (isQueryBounded_ofbKeystreamQueries w iv (msg.length / w))
+    fun w iv msg => by
+      rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+      exact isQueryBounded_ofbKeystreamQueries w iv _
   have hbody := isOraclePPTOn_ivStreamBodyQueries
     (isOraclePPTOn_ofbKeystreamQueries (by fun_prop) (by fun_prop) (by fun_prop))
   obtain ⟨cH, dH, cW, dW, h⟩ := withinTimeAndQueries_ivModeToPrfDistinguisher hb hbody
@@ -128,26 +132,5 @@ theorem indistinguishableWithin_ofbWordEncrypt_of_prf
   simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_pow,
     NNReal.coe_natCast, NNReal.coe_ofNat]
   linarith
-
-/-- **Asymptotic recovery for OFB mode:** concrete `(t, q, ε)` PRF security implies asymptotic
-`SymmetricINDCPAOn` via `Game.Indistinguishable.of_timeAndQueryBounded`. -/
-theorem PseudorandomFunction.indcpa_ofbWordEncrypt_of_concrete
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
-      (Game.WithinTimeAndQueries encBool) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible fun n => ε n (T n, Q n)) :
-    SymmetricINDCPAOn blockPairValid BitString.sampleList (ofbWordEncrypt family) := by
-  obtain ⟨cH, dH, cW, dW, hconc⟩ := indistinguishableWithin_ofbWordEncrypt_of_prf hlen hprf
-  refine Game.Indistinguishable.of_timeAndQueryBounded _ hconc fun T Q hT hQ => ?_
-  have hTred := polynomiallyBounded_ivModeReductionTime cH dH cW dW hT hQ
-  have hQred : PolynomiallyBounded fun n => ivModeReductionQueries (Q n) (T n) n :=
-    (hQ.mul hT).mono_of_le fun n => Nat.mul_le_mul_left _ (Nat.div_le_self _ _)
-  have hprf_neg := hneg _ _ hTred hQred
-  negligible
 
 end Cslib.Crypto
