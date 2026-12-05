@@ -79,7 +79,6 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   `Cslib.Crypto.AnonymousToken.oneMoreWordGame`,
   `Cslib.Crypto.AnonymousToken.WordOneMoreUnforgeable`: word-level extracted redemption and
   fixed-budget one-more games and the `novel` word-level one-more unforgeability premise.
-* `Cslib.Crypto.AnonymousToken.WithinWordQueries`: input-uniform signing-query bound predicate.
 
 ## Main results
 
@@ -97,7 +96,7 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
 
 * `Cslib.Crypto.AnonymousToken.withinWordQueries_reduceRedemptionsWord`,
   `Cslib.Crypto.AnonymousToken.succWithin_extractedRedemptionWordGame_withinQueries`: query-only
-  transfer (`WithinWordQueries` bounds signing-oracle calls across inputs without bounding
+  transfer (`Game.WithinAllQueries` bounds signing-oracle calls across inputs without bounding
   computational runtime).
 -/
 
@@ -375,19 +374,11 @@ private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWor
   simpa only [reduceRedemptionsWord, ProbOracleComp.IsQueryBounded,
     OracleComp.isCostBounded_map_iff] using h
 
-/-- Input-uniform signing-query admissibility for word adversaries: `adversary n input` makes at
-most `q` signing-oracle queries on every `input : List Bool`. Unlike `Game.WithinQueries` (which
-only constrains `input = []`) and unlike `IsOraclePPT`, this bounds signing-oracle calls across
-all `(pk, targets)` inputs without bounding computational runtime. -/
-@[expose] def WithinWordQueries {β : Type} (n q : ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp Unit β) : Prop :=
-  ∀ input : List Bool, (adversary n input).IsQueryBounded q
-
-/-- `reduceRedemptionsWord` preserves `WithinWordQueries` with the exact same query budget. -/
+/-- `reduceRedemptionsWord` preserves `Game.WithinAllQueries` with the exact same query budget. -/
 theorem withinWordQueries_reduceRedemptionsWord (budget : ℕ → ℕ)
     (slotWord : ℕ → List Bool → ℕ) (A : WordRedemptionAdversary)
-    {n q : ℕ} (h : WithinWordQueries n q A) :
-    WithinWordQueries n q (reduceRedemptionsWord budget slotWord A) :=
+    {n q : ℕ} (h : Game.WithinAllQueries n q A) :
+    Game.WithinAllQueries n q (reduceRedemptionsWord budget slotWord A) :=
   fun input => reduceRedemptionsWord_queryBound budget slotWord A n input (h input)
 
 /-! ### Exact `PMF` correspondence and security reductions -/
@@ -457,7 +448,7 @@ theorem extractedRedemptionWordGame_succProbability_le
     (hslot n) A] at hle
   simpa only [extractedRedemptionWordGame] using hle
 
-/-- Query-bounded transfer lemma (`Game.SuccWithin` over `WithinWordQueries`): any concrete
+/-- Query-bounded transfer lemma (`Game.SuccWithin` over `Game.WithinAllQueries`): any concrete
 `q`-query bound `ε n q` for `oneMoreWordGame` transfers to `extractedRedemptionWordGame` with
 loss `1`, error `0`, and identical signing-query budget `q`. This lemma bounds signing-oracle calls
 only (not computational runtime), unlike
@@ -473,11 +464,12 @@ theorem succWithin_extractedRedemptionWordGame_withinQueries
     (hslot : ∀ n w, slotWord n w = (slot n ((dec n).decode w)).val)
     {ε : ℕ → ℕ → NNReal}
     (hOneMore : Game.SuccWithin
-      (fun B n => ProbComp.eval (oneMoreWordGame S N targets budget B n)) WithinWordQueries ε) :
+      (fun B n => ProbComp.eval (oneMoreWordGame S N targets budget B n))
+      Game.WithinAllQueries ε) :
     Game.SuccWithin
       (fun A n => ProbComp.eval
         (extractedRedemptionWordGame S N targets Message encM dec slot budget A n))
-      WithinWordQueries ε := by
+      Game.WithinAllQueries ε := by
   have hred := Game.SuccWithin.of_reduction hOneMore
     (reduceRedemptionsWord budget slotWord)
     (fun _ q => q) (fun _ _ => 1) (fun _ _ => 0)

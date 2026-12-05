@@ -7,10 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
-public import CslibFrontier.Crypto.Computational.IndexedSignature.Double
-public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
+import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -19,15 +18,16 @@ import CslibFrontier.Tactic.PPT
 # Concrete quantitative security tests for indexed and Merkle signatures
 
 Constructive behavioral tests on finite schemes for:
-1. `CslibFrontier.Crypto.Computational.IndexedSignature.Concrete` (`WithinKeyedQueries`,
-   `counterForger_isQueryBounded`, zero-capacity boundary, `counterEufCmaGame` `SuccWithin`
-   transfer, and zero-query `1` lower bounds on `counterEufCmaGame` and `S.double`);
-2. `CslibFrontier.Crypto.Computational.MerkleSignature.Concrete` (`oneTimeForger` query budget,
-   `indexedEufCmaGame` `SuccWithin` transfer, `1`-query collision break `1`, and a finite
-   `1`-bit-key plug-and-pray separation of `1` vs `≤ 3 / 4 < 1`).
+1. `CslibFrontier.Crypto.Computational.IndexedSignature.Concrete` (`Game.WithinAllQueries`,
+   `counterForger_isQueryBounded`, `counterForger_isQueryBounded_capacity`, zero-capacity boundary,
+   and zero-query `1` lower bound on `counterEufCmaGame`);
+2. `CslibFrontier.Crypto.Computational.MerkleSignature.Concrete` (`oneTimeForger` and
+   `oneTimeForgerAt` query budgets, `1`-query collision break `1`, and a finite `1`-bit-key
+   plug-and-pray separation of `1` vs `≤ 3 / 4 < 1`).
 -/
 
-public section
+-- This regression module checks ordinary imports and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteHashTreeSigs
 
@@ -87,14 +87,27 @@ private theorem computableInPolyTime_firstHash :
 
 /-! ### `IndexedSignature.Concrete` behavioral checks -/
 
--- At zero capacity, `counterForger` makes `min q 0 = 0` queries and every forger scores `0`.
-example (A : Forger) (n q : ℕ) (hq : IndexedSignatureScheme.WithinKeyedQueries n q A) :
-    IndexedSignatureScheme.WithinKeyedQueries n 0
-      (zeroCapIndexed.counterForger (fun _ _ => 0) A) := by
+-- Zero-capacity and positive-capacity query-budget checks for `counterForger`.
+example (A : Forger) (n q : ℕ) (hq : Game.WithinAllQueries n q A) :
+    Game.WithinAllQueries n 0 (zeroCapIndexed.counterForger (fun _ _ => 0) A) := by
   simpa only [zeroCapIndexed, Nat.min_zero] using
-    zeroCapIndexed.withinKeyedQueries_counterForger (fun _ _ => 0) A hq
+    zeroCapIndexed.withinAllQueries_counterForger (fun _ _ => 0) A hq
 
-theorem succProbability_counterEufCmaGame_eq_zero_of_capacity_eq_zero
+example (A : Forger) (n : ℕ) (pk : List Bool) (hq : (A n pk).IsQueryBounded 1) :
+    (nonemptySigIndexed.counterForger (fun _ _ => 4) A n pk).IsQueryBounded 1 := by
+  simpa only [nonemptySigIndexed, Nat.min_eq_left (by decide : 1 ≤ 2)] using
+    nonemptySigIndexed.counterForger_isQueryBounded (fun _ _ => 4) A hq
+
+example (A : Forger) (n : ℕ) (pk : List Bool) (hq : (A n pk).IsQueryBounded 5) :
+    (nonemptySigIndexed.counterForger (fun _ _ => 4) A n pk).IsQueryBounded 2 := by
+  simpa only [nonemptySigIndexed, Nat.min_eq_right (by decide : 2 ≤ 5)] using
+    nonemptySigIndexed.counterForger_isQueryBounded (fun _ _ => 4) A hq
+
+example (A : Forger) (n : ℕ) (pk : List Bool) :
+    (nonemptySigIndexed.counterForger (fun _ _ => 4) A n pk).IsQueryBounded 2 :=
+  nonemptySigIndexed.counterForger_isQueryBounded_capacity (fun _ _ => 4) A n pk
+
+private theorem succProbability_counterEufCmaGame_eq_zero_of_capacity_eq_zero
     (S : IndexedSignatureScheme) (adversary : Forger) {n : ℕ} (hcap : S.capacity n = 0) :
     Game.succProbability (ProbComp.eval (S.counterEufCmaGame adversary n)) = 0 := by
   have hfalse : ProbComp.eval (S.counterEufCmaGame adversary n) = PMF.pure false := by
@@ -104,16 +117,16 @@ theorem succProbability_counterEufCmaGame_eq_zero_of_capacity_eq_zero
     ENNReal.toNNReal_zero]
 
 /-- Zero-query counter forger using a verification-key-only forgery map `forge` at index `0`. -/
-def zeroQueryCounterForger (forge : List Bool → List Bool × List Bool) : Forger :=
+private def zeroQueryCounterForger (forge : List Bool → List Bool × List Bool) : Forger :=
   fun _ pk =>
     return ((forge pk).1, encProd encUnary encBits (0, (forge pk).2))
 
-theorem withinKeyedQueries_zeroQueryCounterForger
+private theorem withinAllQueries_zeroQueryCounterForger
     (forge : List Bool → List Bool × List Bool) (n : ℕ) :
-    IndexedSignatureScheme.WithinKeyedQueries n 0 (zeroQueryCounterForger forge) :=
+    Game.WithinAllQueries n 0 (zeroQueryCounterForger forge) :=
   fun _ => .pure _ 0
 
-theorem succProbability_counterEufCmaGame_eq_one_of_pkForge
+private theorem succProbability_counterEufCmaGame_eq_one_of_pkForge
     (S : IndexedSignatureScheme) (forge : List Bool → List Bool × List Bool) {n : ℕ}
     (hcap : 1 ≤ S.capacity n)
     (hforge : ∀ k ∈ (ProbComp.eval (S.keyGen n)).support,
@@ -131,61 +144,15 @@ theorem succProbability_counterEufCmaGame_eq_one_of_pkForge
     simp only [hlt, hforge k hk, List.contains_nil, Bool.not_false, Bool.and_self]
   simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
-/-- Zero-query slot-`0` forger against `S.double`, unpacking `pk₀` from `doubleKeyDecoder`. -/
-def slotZeroPkForger (forge : List Bool → List Bool × List Bool) : IndexedForger :=
-  fun _ pk =>
-    let pk₀ := (IndexedSignatureScheme.doubleKeyDecoder.decode pk).1
-    return (0, (forge pk₀).1, (forge pk₀).2)
-
-theorem withinKeyedQueries_slotZeroPkForger
-    (forge : List Bool → List Bool × List Bool) (n : ℕ) :
-    IndexedSignatureScheme.WithinKeyedQueries n 0 (slotZeroPkForger forge) :=
-  fun _ => .pure _ 0
-
-theorem succProbability_double_slotZeroPkForger (S : IndexedSignatureScheme)
-    (hcap : ∀ n, 1 ≤ S.capacity n) (forge : List Bool → List Bool × List Bool) {n : ℕ}
-    (hforge : ∀ k ∈ (ProbComp.eval (S.keyGen n)).support,
-      S.verify k.1 0 (forge k.1).1 (forge k.1).2 = true) :
-    Game.succProbability
-        (ProbComp.eval ((S.double hcap).indexedEufCmaGame (slotZeroPkForger forge) n)) = 1 := by
-  have hone : ProbComp.eval ((S.double hcap).indexedEufCmaGame (slotZeroPkForger forge) n) =
-      PMF.pure true := by
-    simp only [IndexedSignatureScheme.indexedEufCmaGame, IndexedSignatureScheme.double,
-      IndexedSignatureScheme.doubleKeyGen, IndexedSignatureScheme.doubleVerify, slotZeroPkForger,
-      ProbComp.eval_bind, ProbComp.eval_pure, OracleComp.interpret_pure, StateT.run_pure,
-      PMF.bind_bind, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ _ fun k₀ hk₀ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    refine (PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    simp only [IndexedSignatureScheme.doubleKeyDecoder.decode_enc, hforge k₀ hk₀,
-      List.contains_nil, Bool.not_false, beq_self_eq_true, Bool.true_or, Bool.and_true]
-    rfl
-  simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-
 example (A : Forger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (zeroCapIndexed.counterEufCmaGame A n)) = 0 :=
   succProbability_counterEufCmaGame_eq_zero_of_capacity_eq_zero zeroCapIndexed A rfl
 
--- Unconditional `counterEufCmaGame` `SuccWithin` transfer at capacity `2` (`ε = 1`), plus
--- zero-query probability-`1` lower bounds against both `counterEufCmaGame` and `double`.
-example :
-    Game.SuccWithin (fun A n => ProbComp.eval (nonemptySigIndexed.counterEufCmaGame A n))
-      IndexedSignatureScheme.WithinKeyedQueries (fun _ _ => 1) :=
-  nonemptySigIndexed.counterEufCmaGame_succWithin_of_reduction_le (fun _ _ => 4)
-    (fun _ _ _ j hj _ σ hσ => by
-      dsimp only [nonemptySigIndexed] at hj hσ
-      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hσ
-      subst hσ
-      have hcases : j = 0 ∨ j = 1 := by omega
-      rcases hcases with rfl | rfl <;> decide)
-    (fun _ _ _ _ => Game.succProbability_le_one _)
-
 private def nonemptyPkForge (pk : List Bool) : List Bool × List Bool := ([], pk)
 
 example (n : ℕ) :
-    IndexedSignatureScheme.WithinKeyedQueries n 0 (zeroQueryCounterForger nonemptyPkForge) :=
-  withinKeyedQueries_zeroQueryCounterForger nonemptyPkForge n
+    Game.WithinAllQueries n 0 (zeroQueryCounterForger nonemptyPkForge) :=
+  withinAllQueries_zeroQueryCounterForger nonemptyPkForge n
 
 example (n : ℕ) :
     Game.succProbability (ProbComp.eval (nonemptySigIndexed.counterEufCmaGame
@@ -197,31 +164,30 @@ example (n : ℕ) :
       subst heq
       decide
 
-example (n : ℕ) :
-    IndexedSignatureScheme.WithinKeyedQueries n 0 (slotZeroPkForger nonemptyPkForge) :=
-  withinKeyedQueries_slotZeroPkForger nonemptyPkForge n
-
-example (n : ℕ) :
-    Game.succProbability (ProbComp.eval
-      ((nonemptySigIndexed.double fun _ => by simp [nonemptySigIndexed]).indexedEufCmaGame
-        (slotZeroPkForger nonemptyPkForge) n)) = 1 :=
-  succProbability_double_slotZeroPkForger
-    nonemptySigIndexed (fun _ => by simp [nonemptySigIndexed]) nonemptyPkForge fun k hk => by
-      have heq : k = ([true], [false]) :=
-        (PMF.mem_support_pure_iff _ _).mp (by simpa [nonemptySigIndexed] using hk)
-      subst heq
-      decide
-
 /-! ### `MerkleSignature.Concrete` behavioral checks -/
 
--- Every `1`-query `oneTimeForger` uses at most `1` external query, and `firstHash` has an
--- immediate `1`-query collision break at probability `1`.
-example (adversary : IndexedForger) {n q : ℕ}
-    (hq : IndexedSignatureScheme.WithinKeyedQueries n q adversary) :
-    IndexedSignatureScheme.WithinKeyedQueries n (min q 1)
+-- Concrete `1`-query and `0`-query checks for `oneTimeForgerAt`, `oneTimeForger`, and
+-- `collisionForgeAdv`, plus `firstHash`'s immediate `1`-query collision break at probability `1`.
+example (adversary : IndexedForger) (i n : ℕ) (vk : List Bool) :
+    (MerkleSignature.oneTimeForgerAt vkTagSig firstHash (fun _ => 1)
+      (fun n => n + 1) adversary i n vk).IsQueryBounded 1 :=
+  MerkleSignature.oneTimeForgerAt_isQueryBounded_one vkTagSig firstHash _ _ adversary i n vk
+
+example (adversary : IndexedForger) (n : ℕ) (vk : List Bool) :
+    (MerkleSignature.oneTimeForger vkTagSig firstHash (fun _ => 1)
+      (fun n => n + 1) adversary n vk).IsQueryBounded 1 :=
+  MerkleSignature.oneTimeForger_isQueryBounded_one vkTagSig firstHash _ _ adversary n vk
+
+example (n : ℕ) :
+    Game.WithinAllQueries n 1 (MerkleSignature.collisionForgeAdv [false] [true]) :=
+  MerkleSignature.withinAllQueries_collisionForgeAdv [false] [true] n
+
+example (adversary : IndexedForger) (n : ℕ) (hq : Game.WithinAllQueries n 0 adversary) :
+    Game.WithinAllQueries n 0
       (MerkleSignature.oneTimeForger vkTagSig firstHash (fun _ => 1)
-        (fun n => n + 1) adversary) :=
-  MerkleSignature.withinKeyedQueries_oneTimeForger vkTagSig firstHash _ _ adversary hq
+        (fun n => n + 1) adversary) := by
+  simpa only [Nat.zero_min] using
+    MerkleSignature.withinAllQueries_oneTimeForger vkTagSig firstHash _ _ adversary hq
 
 example (n : ℕ) :
     Game.succProbability (ProbComp.eval
@@ -232,28 +198,13 @@ example (n : ℕ) :
     (fun _ => 1) computableInPolyTime_firstHash (fun _ _ => rfl) (by polytime) (by decide)
     fun _ _ => rfl
 
--- Unconditional `indexedEufCmaGame` `SuccWithin` transfer (`ε_ots = 1, ε_cr = 1`) yields `3`.
-example :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval
-        ((MerkleSignature.scheme vkTagSig firstHash (fun _ => 1) computableInPolyTime_firstHash
-          (fun _ _ => rfl) (by polytime)).indexedEufCmaGame A n))
-      IndexedSignatureScheme.WithinKeyedQueries (fun _ _ => 3) := by
-  have h := MerkleSignature.indexedEufCmaGame_succWithin_of_reduction_le vkTagSig firstHash
-    (fun _ => 1) computableInPolyTime_firstHash (fun _ _ => rfl) (by polytime) (fun n => n + 1)
-    (fun n x hx msg hmsg σ hσ => by
-      simp only [vkTagSig, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hx hσ
-      obtain ⟨b, hb, rfl⟩ := hx
-      subst hσ
-      rw [List.length_append, hmsg, BitString.length_of_mem_support_uniformList hb])
-    (fun _ _ _ _ => Game.succProbability_le_one _)
-    (fun _ _ _ _ => Game.succProbability_le_one _)
-  intro n q A hq
-  exact (h n q A hq).trans (by norm_num)
-
 -- Concrete `1` vs `≤ 3 / 4` plug-and-pray separation on `vkTagSig` (`p_keyColl ≤ 1 / 2`).
 private def tagForger (k vk₀ : List Bool) : List Bool := firstHash k [true] ++ vk₀
+
+example (n : ℕ) :
+    Game.WithinAllQueries n 1
+      (MerkleSignature.oneQueryLeafZeroPkForger [false] [true] tagForger) :=
+  MerkleSignature.withinAllQueries_oneQueryLeafZeroPkForger [false] [true] tagForger n
 
 example :
     Game.succProbability (ProbComp.eval
@@ -268,16 +219,15 @@ private theorem vkTagSig_keyColl_le_half :
     ((ProbComp.eval (vkTagSig.keyGen 1)).bind fun x₀ =>
       (ProbComp.eval (vkTagSig.keyGen 1)).map fun x₁ => decide (x₀.1 = x₁.1)) true ≤
       (1 : ℝ≥0∞) / 2 := by
-  simp only [vkTagSig, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, pmf_norm,
-    PMF.bind_apply, PMF.pure_apply]
-  refine (tsum_le_tsum fun b₀ =>
-    mul_le_mul_of_nonneg_left (c := (2 : ℝ≥0∞)⁻¹) ?_ zero_le).trans_eq ?_
-  · rw [tsum_eq_single b₀]
-    · simp only [decide_true, ↓reduceIte, mul_one]
-      simpa using BitString.uniformList_apply_le 1 b₀
-    · intro b₁ hb₁
-      simp [hb₁.symm]
-  · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, inv_eq_one_div]
+  simp only [vkTagSig, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
+    pmf_norm]
+  refine PMF.bind_apply_le_on_support _ fun b₀ _ => ?_
+  simp only [PMF.bind_apply, PMF.pure_apply]
+  rw [tsum_eq_single b₀]
+  · simp only [decide_true, ↓reduceIte, mul_one, ← inv_eq_one_div]
+    simpa using BitString.uniformList_apply_le 1 b₀
+  · intro b₁ hb₁
+    simp [hb₁.symm]
 
 example :
     Game.succProbability (ProbComp.eval (vkTagSig.eufOneTimeGame
