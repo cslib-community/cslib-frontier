@@ -300,7 +300,8 @@ theorem run_parFinLazy_eq_parFin {m : ℕ} {ιE : Type} {E : ιE → Type} {α :
 
 section Allocator
 
-private def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID) (sid : SID) :
+/-- First-touch slot allocator mapping dynamic `sid : SID` into `Fin (m + 1)` using `seen`. -/
+@[expose] def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID) (sid : SID) :
     Fin (m + 1) × List SID :=
   match seen.idxOf? sid with
   | some k => if hk : k < m + 1 then (⟨k, hk⟩, seen) else (Fin.last m, seen)
@@ -311,7 +312,7 @@ private def allocSlot {SID : Type} [DecidableEq SID] (m : ℕ) (seen : List SID)
 /-- First-touch allocator translating dynamic queries over `dynSessionSpec SID E` into fixed-arity
 queries over `SSP.sessionSpec (m + 1) E`. Up to `m` distinct session identifiers receive sequential
 indices `0, ..., m - 1`, and `Fin.last m` serves as an unreachable fallback slot. -/
-def allocMachine (SID : Type) [DecidableEq SID] (m : ℕ) {ιE : Type} (E : ιE → Type) :
+@[expose] def allocMachine (SID : Type) [DecidableEq SID] (m : ℕ) {ιE : Type} (E : ιE → Type) :
     Machine (sessionSpec (m + 1) E) (dynSessionSpec SID E) where
   State := List SID
   init := pure []
@@ -540,18 +541,14 @@ private theorem closeEval_runFrom_parFinLazy_eq_alloc {SID : Type} [DecidableEq 
             (hinv.unseen_none sid hnot).symm)
           (fun st' => allocInv_insert_fresh hinv hnot hlt st') (by simp; omega)
 
-/-- **Lazy-vs-eager finite reindexing equivalence:** running `parFinLazy (fun _ => M₀)` on any
-`b`-query-bounded dynamic-SID program gives the exact same output distribution as running eager
-`SSP.parFin (fun (_ : Fin (b + 1)) => M₀)` on the first-touch reindexed program
-`(allocMachine SID b E).link prog`. -/
-theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
+/-- Variant of `eval_run_parFinLazy_eq_parFin_alloc` requiring only a cost bound on non-coin
+oracle queries (`Sum.elim (fun _ => 0) (fun _ => 1)`). -/
+theorem eval_run_parFinLazy_eq_parFin_alloc_of_costBounded {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} (M₀ : Machine OracleSpec.empty E) (b : ℕ) {γ : Type}
     {prog : ProbOracleComp (dynSessionSpec SID E) γ}
-    (hprog : OracleComp.IsQueryBounded prog b) :
+    (hprog : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b) :
     ((parFinLazy fun _ : SID => M₀).run prog).eval =
       ((parFin fun _ : Fin (b + 1) => M₀).run ((allocMachine SID b E).link prog)).eval := by
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog b :=
-    hprog.of_le fun q => by cases q <;> simp
   have hinit : AllocInv M₀ b ([] : List SID) (fun _ => none) (fun _ => none) :=
     ⟨List.nodup_nil, Nat.zero_le b, fun _ _ => rfl, fun k hk => by simp at hk, fun _ _ _ => rfl⟩
   have hcomp : ((parFinLazy fun _ : SID => M₀).run prog).eval =
@@ -562,8 +559,21 @@ theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
         pure ([], fun _ => none) := by
       simp [Machine.comp, allocMachine, parFinLazy]
     erw [hL, hR, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
-    exact closeEval_runFrom_parFinLazy_eq_alloc M₀ b hcost [] _ _ hinit (by simp)
+    exact closeEval_runFrom_parFinLazy_eq_alloc M₀ b hprog [] _ _ hinit (by simp)
   rw [hcomp, Machine.run_comp, run_parFinLazy_eq_parFin]
+
+/-- **Lazy-vs-eager finite reindexing equivalence:** running `parFinLazy (fun _ => M₀)` on any
+`b`-query-bounded dynamic-SID program gives the exact same output distribution as running eager
+`SSP.parFin (fun (_ : Fin (b + 1)) => M₀)` on the first-touch reindexed program
+`(allocMachine SID b E).link prog`. -/
+theorem eval_run_parFinLazy_eq_parFin_alloc {SID : Type} [DecidableEq SID]
+    {ιE : Type} {E : ιE → Type} (M₀ : Machine OracleSpec.empty E) (b : ℕ) {γ : Type}
+    {prog : ProbOracleComp (dynSessionSpec SID E) γ}
+    (hprog : OracleComp.IsQueryBounded prog b) :
+    ((parFinLazy fun _ : SID => M₀).run prog).eval =
+      ((parFin fun _ : Fin (b + 1) => M₀).run ((allocMachine SID b E).link prog)).eval :=
+  eval_run_parFinLazy_eq_parFin_alloc_of_costBounded M₀ b
+    (hprog.of_le fun q => by cases q <;> simp)
 
 end Allocator
 
