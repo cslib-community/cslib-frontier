@@ -68,6 +68,15 @@ private def proofCellBits (x y : List Bool) : List Bool := false :: false :: (x 
 private def proofBranchBits (row : Bool) (label child : List Bool) : List Bool :=
   (!row) :: row :: (label ++ child)
 
+/-- Encode a proof cell and its root-to-cell branch choices. A left label is a row
+and a right label is a column. Each branch contributes its tag and fixed-width
+label before the tagged pair of field coordinates. -/
+noncomputable def reedSolomonProofCellRequest (B : Basis (Fin n) (ZMod 2) F)
+    (path : List (F ⊕ F)) (x y : F) : Bool × List Bool :=
+  (true, path.foldr (fun branch =>
+    branch.elim (proofBranchBits true ∘ fieldBits B) (proofBranchBits false ∘ fieldBits B))
+    (proofCellBits (fieldBits B x) (fieldBits B y)))
+
 private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
     {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofAddress bases L → List Bool
   | _, .value _ a => proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2)
@@ -125,7 +134,7 @@ noncomputable def ReedSolomonSplit.encodeTableSource (split : ReedSolomonSplit F
     (B : Basis (Fin n) (ZMod 2) F) {L : Submodule (ZMod 2) F} :
     L ⊕ split.proofAddresses L → Bool × List Bool
   | .inl x => (false, fieldBits B x)
-  | .inr a => (true, proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2))
+  | .inr a => reedSolomonProofCellRequest B [] a.val.1 a.val.2
 
 private theorem encodeTableSource_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
     (h : 7 ≤ finrank (ZMod 2) L) :
@@ -267,6 +276,19 @@ theorem ReedSolomonSplit.combinedTableOfReply_eq (split : ReedSolomonSplit F)
       split.combinedTable word cells := by
   exact congrArg₂ split.combinedTable (funext hword) (funext hcells)
 
+/-- The decoded table serves the input on its graph and reads unprefixed proof
+cells at the other table coordinates. -/
+theorem ReedSolomonSplit.combinedTableOfReply_eq_proofCells (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (L : Submodule (ZMod 2) F)
+    (reply : Bool × List Bool → List Bool) :
+    split.combinedTableOfReply B L reply =
+      split.combinedTable (L := L)
+        (fun z => BinaryField.fieldOfBits B
+          (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val))))
+        (fun a => BinaryField.fieldOfBits B
+          (reply (reedSolomonProofCellRequest B [] a.val.1 a.val.2))) := by
+  rfl
+
 /-- A proof cell is addressed on the proof channel. -/
 theorem ReedSolomonSplit.encodeTableSource_proof_tag (split : ReedSolomonSplit F)
     (B : Basis (Fin n) (ZMod 2) F) (a : split.proofAddresses L) :
@@ -321,6 +343,15 @@ def reedSolomonPullbackRequest (table : List (List (List Bool))) (parent : List 
   else if row then
     reedSolomonTableRequestOfBasis table parent request.2 (verticalWord table parent choice)
   else reedSolomonTableRequestOfBasis table parent choice request.2
+
+/-- The parent request for a child proof cell prepends the selected typed label. -/
+theorem reedSolomonPullbackRequest_proofCell (B : Basis (Fin n) (ZMod 2) F)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (row : Bool)
+    (label : F) (path : List (F ⊕ F)) (x y : F) :
+    reedSolomonPullbackRequest table parent row (List.ofFn (BinaryField.basisEquivBits B label))
+        (reedSolomonProofCellRequest B path x y) =
+      reedSolomonProofCellRequest B ((if row then .inl label else .inr label) :: path) x y := by
+  cases row <;> rfl
 
 /-- Pulling back a proof request keeps it on the proof channel. -/
 theorem reedSolomonPullbackRequest_proof_tag (table : List (List (List Bool)))

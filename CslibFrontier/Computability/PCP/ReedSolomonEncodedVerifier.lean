@@ -33,8 +33,10 @@ For root ranks at most seven, the decision distribution agrees with the codec-ba
 `reedSolomonWordOracleCheck` against every fixed word oracle. For any input codeword,
 a fixed proof gives perfect completeness. For arbitrary fixed replies, the rejection
 probability bounds the decoded input's relative distance to the code up to a rank-dependent
-factor. The paper's field-symbol soundness statement and distributional agreement in
-higher ranks remain open in #10719.
+factor. At every rank, the decision distribution agrees with the field-valued check
+that carries the ordered basis along each branch. The paper-facing field-symbol formulation
+and the comparison with the codec-backed verifier's global basis assignment above rank seven
+remain open in #10719.
 
 ## Main definitions
 
@@ -51,6 +53,8 @@ higher ranks remain open in #10719.
 * `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
 * `eval_run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_finrank_le_seven`: agreement
   through the first recursive rank.
+* `eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck`: agreement at every rank
+  with field-valued recursion along the chosen bases.
 * `exists_proof_reedSolomonEncodedOracleCheck_of_mem`: perfect completeness.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
 -/
@@ -421,6 +425,81 @@ theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
 
 open Module
 open scoped ENNReal
+
+/-- Against any fixed replies, the encoded verifier has the same decision distribution
+as the field-valued traversal carrying the ordered basis along each branch. The typed
+input and proof replies are obtained by decoding the corresponding tagged word replies. -/
+theorem eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck {w k : ℕ} (hw : 2 ≤ w)
+    {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} (basis : Basis (Fin k) (ZMod 2) L)
+    (reply : Bool × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
+    ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run (fun q => pure (reply q))) =
+      reedSolomonBasisRandomCheck basis
+        (fun z => BinaryField.fieldOfBits B (reply (false, encode z.val)))
+        (fun path x y =>
+          BinaryField.fieldOfBits B (reply (reedSolomonProofCellRequest B path x y))) := by
+  let B := BinaryField.basis (by omega : w ≠ 0)
+  let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+  let decodeWord {S : Submodule (ZMod 2) (BinaryField w)} (answer : Bool × List Bool → List Bool)
+      (z : S) := BinaryField.fieldOfBits B (answer (false, encode z.val))
+  let decodeProof (answer : Bool × List Bool → List Bool) path x y :=
+    BinaryField.fieldOfBits B (answer (reedSolomonProofCellRequest B path x y))
+  induction k using Nat.strong_induction_on generalizing L reply with
+  | ind k ih =>
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
+    change ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+      (fun q => pure (reply q))) =
+        reedSolomonBasisRandomCheck basis (decodeWord reply) (decodeProof reply)
+    by_cases hsmall : k ≤ 6
+    · rw [reedSolomonBasisRandomCheck_of_small basis hsmall]
+      exact (congrArg ProbComp.eval
+        (run_reedSolomonEncodedOracleCheck_of_small hw hsmall htable basis reply)).trans
+        (ProbComp.eval_pure _)
+    have hk : 7 ≤ k := by omega
+    have hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ basis) hsplit
+    let combined := split.combinedTable (L := L) (decodeWord reply)
+      (fun a => decodeProof reply [] a.val.1 a.val.2)
+    have hcombined := split.combinedTableOfReply_eq_proofCells B L reply
+    change split.combinedTableOfReply B L reply = combined at hcombined
+    let pulled := fun row label =>
+      reply ∘ reedSolomonPullbackRequest table parent row (encode label)
+    have child {d : ℕ} {S : Submodule (ZMod 2) (BinaryField w)} {b : Basis (Fin d) (ZMod 2) S}
+        (hd : d < k) (row : Bool) (label : BinaryField w) {childWords : List (List Bool)}
+        (hb : childWords = List.ofFn (encode ∘ Subtype.val ∘ b))
+        (slice : S → BinaryField w) (hword : decodeWord (pulled row label) = slice) :
+        ProbComp.eval ((reedSolomonEncodedOracleCheck w table childWords).run
+          (fun q => pure (pulled row label q))) =
+          reedSolomonBasisRandomCheck b slice
+            (fun path => decodeProof reply ((if row then .inl label else .inr label) :: path)) := by
+      rw [hb]
+      refine (ih d hd b (pulled row label)).trans ?_
+      apply congrArg₂ (reedSolomonBasisRandomCheck b) hword
+      funext path x y
+      exact congrArg (BinaryField.fieldOfBits B ∘ reply)
+        (reedSolomonPullbackRequest_proofCell B table parent row label path x y)
+    have hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    rw [show ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+      (fun q => pure (reply q))) = _
+        from eval_run_reedSolomonEncodedOracleCheck_of_split B htable basis hk reply,
+      reedSolomonBasisRandomCheck_of_large basis hk]
+    congr 1
+    funext row
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
+    · refine child (d := k - k / 2) (by omega) false label.val
+        (reedSolomonColumnBasisWords_of_basis B htable _ hv hsplit) _ ?_
+      change _ = (fun z : split.columnSpace => combined label z)
+      rw [← hcombined]
+      exact fieldOfBits_reedSolomonPullbackRequest_column B htable basis hsplit reply label
+    · refine child (d := k / 2 + 3) (by omega) true label.val
+        (reedSolomonRowBasisWords_of_basis B _ hv hsplit label.val) _ ?_
+      change _ = (fun z : split.rowSpace label => combined z (split.vertical.eval label))
+      rw [← hcombined]
+      exact fieldOfBits_reedSolomonPullbackRequest_row B htable basis hsplit reply label
 
 /-- At a root of dimension at most seven, the assembled encoded verifier and the
 codec-backed verifier have the same decision distribution for all fixed replies.
