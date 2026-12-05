@@ -9966,6 +9966,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WriteTaggedCells
 public import CslibFrontier.Algorithms.Lean.KCenter.HochbaumShmoys
 public import CslibFrontier.Languages.Digital.Period
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IterateMulVec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.Protocol
 public import CslibFrontier.Computability.Circuit.Fusion.Sampling
