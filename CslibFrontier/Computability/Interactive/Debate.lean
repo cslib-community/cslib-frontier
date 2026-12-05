@@ -1031,6 +1031,48 @@ theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
       (countLaw_tail (law bits) hsamples he))
   exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 (of_decide_eq_false hc.1)) (by linarith)
 
+private theorem one_sub_le_apply_true {p : PMF Bool} {v : ℝ≥0∞} (h : p false ≤ v) :
+    1 - v ≤ p true := by
+  rw [tsub_le_iff_right, ← Probability.PMF.apply_true_add_apply_false p]
+  gcongr
+
+private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
+  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
+    rw [← Real.exp_natCast_mul]
+    norm_num
+  rw [h6]
+  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
+        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
+    _ ≤ 1 / 400 := by norm_num
+
+/-- With at least `192 d ^ 2` samples and tolerance `1 / (4 d)`, as at `Params.figure1`
+(`Params.figure1_verifierSamples_ge_sq`), the verifier accepts a claim within `1 / (8 d)` of the
+probability the step law gives with probability at least `1 - 1 / 200`: Hoeffding's bound with
+margin `1 / (8 d)` is `2 exp (-6)`. -/
+theorem one_sub_le_evalWith_verdict_true (law : List Bool → PMF Bool) (P : Params) {d : ℝ}
+    (hd : 0 < d) (hs : 192 * d ^ 2 ≤ (P.verifierSamples : ℝ))
+    (htol : P.verifierTolerance = 1 / (4 * d)) (bits : List Bool) (claim : Fin (P.grid + 1))
+    (h : |(claim.val : ℝ) / P.grid - (law bits true).toReal| ≤ 1 / (8 * d)) :
+    1 - ENNReal.ofReal (1 / 200) ≤
+      OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) true := by
+  have hsamples : 0 < P.verifierSamples := by
+    have : (0 : ℝ) < P.verifierSamples := (by positivity : (0 : ℝ) < 192 * d ^ 2).trans_le hs
+    exact_mod_cast this
+  refine one_sub_le_apply_true (le_trans (evalWith_verdict_false_le law P hsamples bits claim
+    (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
+  · have hhalf : 1 / (8 * d) + 1 / (8 * d) = 1 / (4 * d) := by
+      field_simp
+      norm_num
+    rw [htol]
+    linarith
+  · have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
+      refine Real.exp_le_exp.2 ?_
+      have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
+        rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+        nlinarith
+      linarith
+    linarith [exp_neg_six_le]
+
 /-- At a deterministic step every sample is the bit prescribed by the step law, so the count is
 all or nothing. -/
 private theorem evalWith_countTrue_of_pure {law : List Bool → PMF Bool} {bits : List Bool}
