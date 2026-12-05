@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Primitives.FrameproofCode.Concrete
+import CslibFrontierTests.Crypto.FrameproofCode
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -17,8 +18,8 @@ Worked finite instantiations exercising the general `Cslib.Crypto.Primitives.Fra
 game API directly:
 - `1`-frameproof security vs `2`-colluder breaking for the 3-word binary code `{00, 11, 01}` via
   `succWithin_framingGame_of_isFrameproof` and `not_succWithin_framingGame_of_forager`;
-- composition of `isFrameproof_reedSolomon` with `succWithin_framingGame_of_isFrameproof` on a
-  `3`-symbol Reed–Solomon code (`k = 2`, `ℓ = 3` over `ZMod 3`);
+- zero error at coalition size `2` and a probability-one framing attempt at size `3` for the
+  existing Reed–Solomon fixture (`k = 2`, `ℓ = 3` over `ZMod 3`);
 - the empty-coordinate (`Fin 0`) zero-budget branch distinguishing `∅` (`0`-error) from
   `{Fin.elim0}` (broken with probability `1` at `c = 0` via `inFeasibleSet_empty_iff`).
 -/
@@ -29,6 +30,7 @@ namespace CslibFrontierTests.Crypto.ConcreteFrameproofCode
 
 open Cslib.Crypto
 open Cslib.Crypto.Primitives.FrameproofCode
+open CslibFrontierTests.Crypto.FrameproofCode (rsCode3 rs3_frameproof_not_ipp_and_tight)
 open scoped NNReal
 
 private def twoWayMergeCode : Finset (Fin 2 → Bool) :=
@@ -90,42 +92,17 @@ theorem frameproof_twoWayMerge_refutes_two :
     (attempt := ⟨{![false, false], ![true, true]}, ![false, true]⟩)
     twoWayMerge_valid trivial (by norm_num)
 
-private instance instFactPrime3 : Fact (Nat.Prime 3) := ⟨by decide⟩
-
-private def rs3Word (coeff : Fin 2 → ZMod 3) (j : Fin 3) : ZMod 3 :=
-  coeff 0 + coeff 1 * (j.val : ZMod 3)
-
-private def rs3Code : Finset (Fin 3 → ZMod 3) :=
-  Finset.univ.image rs3Word
-
-private theorem rs3Code_isFrameproof_two : IsFrameproof 2 rs3Code := by
-  have hinj : Function.Injective (fun j : Fin 3 => (j.val : ZMod 3)) := by
-    intro a b h
-    exact Fin.ext (by
-      simpa only [ZMod.val_natCast, Nat.mod_eq_of_lt a.isLt, Nat.mod_eq_of_lt b.isLt] using
-        congrArg ZMod.val h)
-  refine isFrameproof_reedSolomon hinj (k := 2) (fun u hu => ?_) (by decide)
-  obtain ⟨c, -, rfl⟩ := Finset.mem_image.mp hu
-  refine Cslib.Code.mem_reedSolomon.mpr
-    ⟨Polynomial.C (c 0) + Polynomial.C (c 1) * Polynomial.X, ?_, ?_⟩
-  · refine lt_of_le_of_lt (Polynomial.degree_add_le _ _) (max_lt ?_ ?_)
-    · exact lt_of_le_of_lt Polynomial.degree_C_le (by decide)
-    · refine lt_of_le_of_lt (Polynomial.degree_mul_le _ _) ?_
-      rw [Polynomial.degree_X]
-      exact lt_of_le_of_lt (add_le_add Polynomial.degree_C_le le_rfl) (by decide)
-  · funext j
-    simp only [rs3Word, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_X]
-
-/-- Composing `isFrameproof_reedSolomon` with `succWithin_framingGame_of_isFrameproof` on
-`rs3Code`. -/
-theorem rs3_reedSolomon_concrete_two :
-    Game.SuccWithin
-      (framingGame (fun _ => 2)
-        (fun _ => Finset.univ.image
-          fun coeff : Fin 2 → ZMod 3 => fun j : Fin 3 => coeff 0 + coeff 1 * (j.val : ZMod 3)))
+example :
+    Game.SuccWithin (framingGame (fun _ => 2) (fun _ => rsCode3))
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  succWithin_framingGame_of_isFrameproof fun _ => rs3Code_isFrameproof_two
+  succWithin_framingGame_of_isFrameproof fun _ => rs3_frameproof_not_ipp_and_tight.1
+
+example :
+    ∃ attempt : FramingAttempt (Fin 3) (ZMod 3),
+      Game.succProbability (framingGame (fun _ => 3) (fun _ => rsCode3)
+        (framingForager attempt) 0) = 1 := by
+  obtain ⟨_, _, _, notFrameproofThree, _⟩ := rs3_frameproof_not_ipp_and_tight
+  exact exists_framingForager_of_not_isFrameproof notFrameproofThree
 
 private def emptyCoordAttempt : FramingAttempt (Fin 0) Bool where
   coalition := ∅
