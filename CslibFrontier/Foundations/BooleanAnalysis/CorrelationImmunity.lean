@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
-import Mathlib.InformationTheory.Hamming
 
 /-!
 # Correlation immunity and Siegenthaler's theorem
@@ -22,23 +21,26 @@ coefficients vanish on every nonempty set of at most `k` coordinates
 `𝔼 x, signVal (f x) = 0` [O'Donnell, Definition 6.15][ODonnell2014]. Fixing at most `k`
 coordinates of a correlation immune function then leaves the proportion of its true points
 unchanged (`Cslib.BitString.IsCorrelationImmune.card_filter_mul_two_pow`), the direction
-(1) ⇒ (2) of [O'Donnell, Corollary 6.14][ODonnell2014] for Boolean functions and Siegenthaler's
-original definition [Siegenthaler1984].
+(1) ⇒ (2) of [O'Donnell, Corollary 6.14][ODonnell2014] for Boolean functions.
 
 **Siegenthaler's Theorem** bounds the `𝔽₂`-degree of such functions: a `k`th-order correlation
 immune function on `n` coordinates has `𝔽₂`-degree at most `n - k`
 (`Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub`), and a `k`-resilient one with
 `k < n - 1` has `𝔽₂`-degree at most `n - k - 1`
 (`Cslib.BitString.IsCorrelationImmune.totalDegree_le_card_sub_sub_one`)
-[O'Donnell, Siegenthaler's Theorem and Proposition 6.24][ODonnell2014], [Siegenthaler1984]. Both
-bounds hold for the total degree over every commutative ring of characteristic two, of which
-`ZMod 2` is the instance in the source. The proof is the counting argument of the source. The
-coefficient of the monomial of `S` is the parity of the number of true points in the subcube where
-the coordinates outside `S` are `false` (`Cslib.BitString.subsetMobius_bitVal_eq_zero_iff`). When
-`S` has more than `n - k` elements that subcube fixes fewer than `k` coordinates, so it and its half
-where one more coordinate of `S` is `false` both hold their proportional share of the true points,
-and the first count is twice the second. For a resilient function the share of a subcube fixing
+[O'Donnell, Siegenthaler's Theorem and Proposition 6.24][ODonnell2014]. Both bounds hold for the
+total degree over every commutative ring of characteristic two, of which `ZMod 2` is the instance
+in the source. The proof is the counting argument of the source. The coefficient of the monomial
+of `S` is the parity of the number of true points in the subcube where the coordinates outside `S`
+are `false` (`Cslib.BitString.subsetMobius_bitVal_eq_zero_iff`). When `S` has more than `n - k`
+elements that subcube fixes fewer than `k` coordinates, so it and its half where one more
+coordinate of `S` is `false` both hold their proportional share of the true points, and the first
+count is twice the second. For a resilient function the share of a subcube fixing
 `m ≤ k ≤ n - 2` coordinates is `2 ^ (n - m - 1)`, which is even.
+
+The definitions, statements and proofs here are O'Donnell's, checked against the arXiv edition of
+the book. The book names the theorem after Siegenthaler [Siegenthaler1984]; that 1984 paper was
+not read, so nothing here is checked against it.
 
 ## Main definitions
 
@@ -96,8 +98,8 @@ coefficients vanish on every nonempty set of at most `k` coordinates: it is `(0,
 /-- The uniform average of an indicator on the cube is its number of points over `2 ^ n`. -/
 private theorem expect_ite_eq_card_div (p : (ι → Bool) → Prop) [DecidablePred p] :
     𝔼 x, (if p x then (1 : ℝ) else 0) = #{x | p x} / 2 ^ Fintype.card ι := by
-  rw [expect_eq_sum_div_card, sum_boole, card_univ, Fintype.card_fun, Fintype.card_bool,
-    Nat.cast_pow, Nat.cast_ofNat]
+  simpa [Set.indicator_apply, dens, Fintype.card_fun] using
+    expect_indicator_one (K := ℝ) ({x | p x} : Finset (ι → Bool))
 
 /-- **Fixing at most `k` coordinates keeps the proportion of true points**
 [O'Donnell, Corollary 6.14, (1) ⇒ (2)][ODonnell2014]: if `f` is `k`th-order correlation immune
@@ -127,8 +129,8 @@ theorem IsCorrelationImmune.card_filter_mul_two_pow {k : ℕ} {f : (ι → Bool)
     eq_div_iff (pow_ne_zero _ two_ne_zero)] at hcov
   exact_mod_cast hcov
 
-/-- **Siegenthaler's Theorem** [O'Donnell, Siegenthaler's Theorem][ODonnell2014],
-[Siegenthaler1984]: a `k`th-order correlation immune Boolean function on `n` coordinates has
+/-- **Siegenthaler's Theorem** [O'Donnell, Siegenthaler's Theorem][ODonnell2014], named there
+after [Siegenthaler1984]: a `k`th-order correlation immune Boolean function on `n` coordinates has
 `𝔽₂`-degree at most `n - k`. The source assumes `k < n`; for `k ≥ n` the bound `0` also holds. -/
 theorem IsCorrelationImmune.totalDegree_le_card_sub {R : Type*} [CommRing R] [CharP R 2] {k : ℕ}
     {f : (ι → Bool) → Bool} (hf : IsCorrelationImmune k f) :
@@ -145,20 +147,21 @@ theorem IsCorrelationImmune.totalDegree_le_card_sub {R : Type*} [CommRing R] [Ch
   rw [subsetMobius_bitVal_eq_zero_iff]
   exact ⟨_, (Nat.eq_of_mul_eq_mul_right (pow_pos two_pos _) h2).symm.trans (mul_two _)⟩
 
-/-- **Resilient functions have lower `𝔽₂`-degree** [O'Donnell, Proposition 6.24][ODonnell2014],
-[Siegenthaler1984]: a `k`-resilient Boolean function, `k`th-order correlation immune and unbiased,
-on `n > k + 1` coordinates has `𝔽₂`-degree at most `n - k - 1`. -/
+/-- **Resilient functions have lower `𝔽₂`-degree** [O'Donnell, Proposition 6.24][ODonnell2014]:
+a `k`-resilient Boolean function, `k`th-order correlation immune and unbiased, on `n > k + 1`
+coordinates has `𝔽₂`-degree at most `n - k - 1`. -/
 theorem IsCorrelationImmune.totalDegree_le_card_sub_sub_one {R : Type*} [CommRing R] [CharP R 2]
     {k : ℕ} {f : (ι → Bool) → Bool} (hf : IsCorrelationImmune k f)
     (hbal : 𝔼 x, signVal (f x) = 0) (hk : k + 1 < Fintype.card ι) :
     totalDegree (fun x => bitVal R (f x)) ≤ Fintype.card ι - k - 1 := by
   have hw : #{x | f x = true} * 2 = 2 ^ Fintype.card ι := by
-    have h := expect_signVal_mul_signVal f fun _ => false
-    have hd : hammingDist f (fun _ => false) = #{x | f x = true} := by simp [hammingDist]
-    simp only [signVal_false, mul_one, hbal, hd] at h
-    have h2 : (2 : ℝ) ^ Fintype.card ι ≠ 0 := pow_ne_zero _ two_ne_zero
-    rw [eq_sub_iff_add_eq, zero_add, div_eq_one_iff_eq h2] at h
-    exact_mod_cast (mul_comm _ _).trans h
+    have hb : 𝔼 x, signVal (f x) = 1 - 2 * 𝔼 x, bitVal ℝ (f x) := by
+      simp_rw [signVal_eq_one_sub_two_mul_bitVal]
+      rw [expect_sub_distrib, expect_const univ_nonempty, mul_expect]
+    simp only [hbal, bitVal, expect_ite_eq_card_div] at hb
+    have h2 : (#{x | f x = true} : ℝ) / 2 ^ Fintype.card ι * 2 = 1 := by linarith
+    rw [div_mul_eq_mul_div, div_eq_one_iff_eq (pow_ne_zero _ two_ne_zero)] at h2
+    exact_mod_cast h2
   rw [totalDegree_le_iff_mem_lowDegree, mem_lowDegree_iff_subsetMobius_eq_zero]
   intro S hS
   have hSc : #Sᶜ + 2 ≤ Fintype.card ι ∧ #Sᶜ ≤ k := by

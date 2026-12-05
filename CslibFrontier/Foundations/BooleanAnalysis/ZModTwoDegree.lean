@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import Mathlib.Algebra.CharP.Defs
+import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -81,21 +82,8 @@ theorem subsetMobius_eq_sum_of_charTwo [CharP R 2] (g : (ι → Bool) → R) (S 
     subsetMobius (fun T => g fun i => decide (i ∈ T)) S =
       ∑ x with ∀ i ∈ Sᶜ, x i = false, g x := by
   simp only [subsetMobius, neg_one_pow_zsmul_of_charTwo]
-  refine sum_nbij' (fun T i => decide (i ∈ T)) (fun x => {i ∈ S | x i = true}) ?_ ?_ ?_ ?_
-    fun _ _ => rfl
-  · intro T hT
-    simp only [mem_filter, mem_univ, true_and, mem_compl, decide_eq_false_iff_not]
-    exact fun i hiS hiT => hiS (mem_powerset.1 hT hiT)
-  · exact fun x _ => mem_powerset.2 (filter_subset _ _)
-  · intro T hT
-    ext i
-    simp only [mem_filter, decide_eq_true_eq, and_iff_right_iff_imp]
-    exact fun hiT => mem_powerset.1 hT hiT
-  · intro x hx
-    funext i
-    by_cases hi : i ∈ S
-    · simp [hi]
-    · simp [hi, (mem_filter.1 hx).2 i (mem_compl.2 hi)]
+  refine sum_equiv supportEquiv.symm (fun T => ?_) fun _ _ => rfl
+  simp [subset_iff, not_imp_not]
 
 /-- **An `𝔽₂`-coefficient of a Boolean function is a parity**: the coefficient of the monomial of
 `S` in the `𝔽₂`-polynomial of `f` vanishes exactly when `f` is true at an even number of the
