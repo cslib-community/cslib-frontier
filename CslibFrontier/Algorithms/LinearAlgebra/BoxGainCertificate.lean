@@ -24,10 +24,10 @@ amount) along every coordinate, uniformly in `ω`.
 
 ## Representation
 
-A `ParPoly` is a list of terms (`ParTerm`), each a monomial in the parameter variables (a list of
-variable indices) and a coefficient list in `s`. Each variable is a box coordinate less a fixed
-shift (`BoxVar`, `BoxSpec`); several variables may share a coordinate, so products such as `N (0, p) D (s, p)` are
-again `ParPoly`s (`ParPoly.mul`).
+A `ParPoly` is a list of terms (`ParTerm`), each a monomial in the parameter variables (a list
+of variable indices) and a coefficient list in `s`. Each variable is a box coordinate less a
+fixed shift (`BoxVar`, `BoxSpec`); several variables may share a coordinate, so products such
+as `N (0, p) D (s, p)` are again `ParPoly`s (`ParPoly.mul`).
 
 ## The bound on a cell
 
