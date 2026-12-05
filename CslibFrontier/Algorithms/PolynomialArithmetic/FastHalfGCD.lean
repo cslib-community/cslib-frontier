@@ -193,9 +193,8 @@ private theorem div_X_pow_add_mod {F : Type*} [Field F] (f : F[X]) (m : ℕ) :
 
 private theorem mod_X_pow_deg_lt {F : Type*} [Field F] (f : F[X]) {m : ℕ}
     (hmod : f % X ^ m ≠ 0) : (f % X ^ m).natDegree < m := by
-  have hlt := Polynomial.degree_mod_lt f (pow_ne_zero m (Polynomial.X_ne_zero : (X : F[X]) ≠ 0))
-  rw [Polynomial.degree_eq_natDegree hmod, Polynomial.degree_X_pow] at hlt
-  exact WithBot.coe_lt_coe.mp hlt
+  simpa only [Polynomial.natDegree_X_pow] using
+    Polynomial.natDegree_lt_natDegree hmod (Polynomial.degree_mod_lt f (pow_ne_zero m X_ne_zero))
 
 private theorem div_X_pow_ne_zero {F : Type*} [Field F] {f : F[X]} {m : ℕ}
     (hf : f ≠ 0) (hm : m ≤ f.natDegree) : f / X ^ m ≠ 0 := by
@@ -477,10 +476,7 @@ theorem hgcd_spec {p : ℕ} [Fact p.Prime] :
         have hb₂_lt : b₂ = 0 ∨ b₂.natDegree < b₁.natDegree := by
           by_cases h0 : b₂ = 0
           · exact Or.inl h0
-          · right
-            have hlt := Polynomial.degree_mod_lt b₀ hb₁_ne
-            rw [Polynomial.degree_eq_natDegree h0, Polynomial.degree_eq_natDegree hb₁_ne] at hlt
-            exact WithBot.coe_lt_coe.mp hlt
+          · exact Or.inr (Polynomial.natDegree_lt_natDegree h0 (Polynomial.degree_mod_lt b₀ hb₁_ne))
         have hq_deg : q.natDegree ≤ b₀.natDegree - b₁.natDegree := by
           by_cases hq0 : q = 0
           · simp [hq0]
@@ -618,18 +614,10 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
       simp only [hnot_ge, ↓reduceIte]
       by_cases hdeg1 : r₀.natDegree ≤ 1
       · simp only [hdeg1, ↓reduceIte]
-        have hr₀_1 : r₀.natDegree = 1 := by omega
         have hr₁_0 : r₁.natDegree = 0 := by omega
-        have hr₂_zero : r₀ % r₁ = 0 := by
-          by_contra hne
-          have hlt := Polynomial.degree_mod_lt r₀ h1
-          rw [Polynomial.degree_eq_natDegree hne, Polynomial.degree_eq_natDegree h1, hr₁_0] at hlt
-          exact not_lt_of_ge (Nat.zero_le _) (WithBot.coe_lt_coe.mp hlt)
-        have hdvd : r₁ ∣ r₀ := by
-          have hdiv := EuclideanDomain.div_add_mod r₀ r₁
-          rw [hr₂_zero, add_zero] at hdiv
-          exact ⟨r₀ / r₁, hdiv.symm⟩
-        exact ⟨by ring, h1, hdvd, dvd_refl r₁, fun _ _ h ↦ h⟩
+        have hr₁_unit : IsUnit r₁ := Polynomial.isUnit_iff_degree_eq_zero.mpr (by
+          rw [Polynomial.degree_eq_natDegree h1, hr₁_0, Nat.cast_zero])
+        exact ⟨by ring, h1, hr₁_unit.dvd, dvd_refl r₁, fun _ _ h ↦ h⟩
       · simp only [hdeg1, ↓reduceIte]
         have hd2 : 2 ≤ r₀.natDegree := by omega
         have hhgcd := hgcd_spec r₀ r₁ hr₀ (Or.inr hr₁_lt)
@@ -669,10 +657,8 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
           · simp only [hb2, ↓reduceIte]
             have hdrop : b₁.natDegree < r₀.natDegree := by omega
             simp only [hdrop, ↓reduceIte]
-            have hb₂_lt : b₂.natDegree < b₁.natDegree := by
-              have hlt := Polynomial.degree_mod_lt b₀ hb1
-              rw [Polynomial.degree_eq_natDegree hb2, Polynomial.degree_eq_natDegree hb1] at hlt
-              exact WithBot.coe_lt_coe.mp hlt
+            have hb₂_lt : b₂.natDegree < b₁.natDegree :=
+              Polynomial.natDegree_lt_natDegree hb2 (Polynomial.degree_mod_lt b₀ hb1)
             have hih := ih b₁.natDegree hdrop b₁ rfl b₂ hb1 (Or.inr hb₂_lt)
             rcases hrec : fastExtGCDCore b₁ b₂ with ⟨g, u', v'⟩
             rw [hrec] at hih
@@ -695,9 +681,9 @@ theorem fastExtGCDCore_spec {p : ℕ} [Fact p.Prime] :
             rw [hR₁_apply] at hkb
             exact hg_univ k hkb.1 hkb.2
 
-/-- Modular polynomial inverse in `(ZMod p)[X]` modulo `M` via `fastExtGCDCore`:
-returns `some U` with `(U * G) % M = 1 % M` when `gcd(G, M)` is a nonzero constant, and `none`
-otherwise. -/
+/-- Modular polynomial inverse in `(ZMod p)[X]` modulo `M` via `fastExtGCDCore`.
+When `M ≠ 0` and `gcd(G, M)` is a nonzero constant, returns `some U` with
+`(U * G) % M = 1 % M`. A zero modulus or a GCD of positive degree gives `none`. -/
 noncomputable def fastInvMod {p : ℕ} [Fact p.Prime] (G M : (ZMod p)[X]) : Option (ZMod p)[X] :=
   if M = 0 then
     none
@@ -729,7 +715,7 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
   rcases hgcd_eq : fastExtGCDCore M G' with ⟨g, u, v⟩
   rw [hgcd_eq] at hspec
   dsimp only at hspec ⊢
-  obtain ⟨hbez, hg_ne, hg_M, hg_G', hg_univ⟩ := hspec
+  obtain ⟨hbez, hg_ne, hg_M, hg_G', _⟩ := hspec
   have hinv_eq : g.natDegree = 0 → g ≠ 0 →
       (((C g.leadingCoeff⁻¹ * v) % M) * G) % M = 1 % M := by
     intro hg0 hgn
@@ -759,19 +745,8 @@ theorem fastInvMod_spec {p : ℕ} [Fact p.Prime] {G M : (ZMod p)[X]}
     simp only [hcond, ↓reduceIte]
     refine ⟨fun hcop ↦ ?_, fun _ h ↦ by simp at h⟩
     exfalso
-    -- `IsCoprime G M` implies `g ∣ 1`, contradicting `¬(g.natDegree = 0 ∧ g ≠ 0)`.
-    have hg_G : g ∣ G := by
-      have hG_eq : G = M * (G / M) + G' := (EuclideanDomain.div_add_mod G M).symm
-      rw [hG_eq]
-      exact dvd_add (dvd_mul_of_dvd_left hg_M _) hg_G'
-    obtain ⟨a, b, hab⟩ := hcop
-    have hg_one : g ∣ 1 := hab ▸ dvd_add (dvd_mul_of_dvd_right hg_G a) (dvd_mul_of_dvd_right hg_M b)
-    have hdeg0 : g.natDegree = 0 := by
-      obtain ⟨c, hc⟩ := hg_one
-      have hc0 : c ≠ 0 := fun h0 ↦ by simp [h0] at hc
-      have hdeg := congrArg Polynomial.natDegree hc
-      rw [Polynomial.natDegree_one, Polynomial.natDegree_mul hg_ne hc0] at hdeg
-      omega
-    exact hg ⟨hdeg0, hg_ne⟩
+    have hg_G : g ∣ G := (EuclideanDomain.dvd_mod_iff hg_M).mp hg_G'
+    have hg_unit : IsUnit g := hcop.isUnit_of_dvd' hg_G hg_M
+    exact hg ⟨Polynomial.natDegree_eq_zero_of_isUnit hg_unit, hg_ne⟩
 
 end Cslib.Algorithms.PolynomialArithmetic
