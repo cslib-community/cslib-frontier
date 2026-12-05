@@ -1079,6 +1079,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Update
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
 public import CslibFrontier.Logics.SecondOrder.Horn.PebbleGame
 public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
@@ -6513,6 +6514,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Time.Verifi
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Alpha
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Derivation
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRSConcrete
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.SingleEquationCounting
 public import CslibFrontier.GameTheory.Cooperative.SpanningTreeCore
@@ -11552,6 +11554,7 @@ public import CslibFrontier.Computability.Languages.Copy
 public import CslibFrontier.Algorithms.Lean.ZFunction.Basic
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.TotalIsolation
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.ScanMeta
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Compression
 public import CslibFrontier.Foundations.Probability.Multilinear.Invariance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Rotation
