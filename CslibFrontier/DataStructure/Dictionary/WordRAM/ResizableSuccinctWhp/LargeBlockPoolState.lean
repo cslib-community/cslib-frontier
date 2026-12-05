@@ -48,17 +48,21 @@ swaps and 2D coordinate transpositions.
 * `BlockPoolState.findPromoteIdx`, `BlockPoolState.findTopSwapIdx`,
   `BlockPoolState.bindTailSlot`, `BlockPoolState.swapTailCoords`, `BlockPoolState.unresRemoveAt`,
   `BlockPoolState.unresPush`, `BlockPoolState.freeTb`, `BlockPoolState.allocTbFor`,
-  `BlockPoolState.actStepOne`, `BlockPoolState.maybeStartBktJob`, `BlockPoolState.startTopSwap`,
+  `BlockPoolState.promoteMidState`, `BlockPoolState.promoteCommitState`,
+  `BlockPoolState.demoteStepBase`, `BlockPoolState.actStepOne`,
+  `BlockPoolState.maybeStartPromoteState`, `BlockPoolState.maybeStartDemoteState`,
+  `BlockPoolState.maybeStartBktJob`, `BlockPoolState.startTopSwap`,
   `BlockPoolState.commitTopSwap`, `BlockPoolState.topSwapStepOne`, `BlockPoolState.topCleanOne`:
   deterministic finders and single-step rebalancing primitives (at most `1` physical swap each).
 
 ## Main results
 
 * `BlockPoolState.empty_coreValid`: `empty M K maxSlabs` satisfies `CoreValid`.
-* `BlockPoolState.toPhys_tailRing`, `BlockPoolState.CoreValid.toPhys_lt`,
+* `BlockPoolState.CoreValid.effBlk_lt_bFull`, `BlockPoolState.CoreValid.effBlk_bFull`,
+  `BlockPoolState.toPhys_tailRing`, `BlockPoolState.CoreValid.toPhys_lt`,
   `BlockPoolState.CoreValid.ownerOf_toPhys`,
   `BlockPoolState.CoreValid.ownerOf_bounds_and_toPhys`, `BlockPoolState.CoreValid.toPhys_inj`:
-  live-tail lookup rewrite and two-sided bijection between
+  effective-block bounds, live-tail lookup rewrite, and two-sided bijection between
   `{(b, loc) | b < M ∧ loc < bktCount b}` and `[0, nSide)`.
 * `BlockPoolState.CoreValid.sum_bktCount_eq_nSide`, `BlockPoolState.CoreValid.sum_r_eq_tail_supply`:
   exact slot accounting and tail-slot conservation.
@@ -201,15 +205,6 @@ theorem actCur_of_val {bp' : BlockPoolState} {b v : ℕ} (hac : bp'.actCode b = 
   unfold effBlk
   split_ifs
   · exact Equiv.swap_apply_self ..
-  · rfl
-
-/-- `effBlk` fixes every block distinct from both `topSwapSrc` and `topSwapDst`. -/
-theorem effBlk_eq_self_of_ne {bp : BlockPoolState} {P off : ℕ}
-    (hs : P ≠ bp.topSwapSrc) (hd : P ≠ bp.topSwapDst) :
-    bp.effBlk P off = P := by
-  unfold effBlk
-  split_ifs
-  · exact Equiv.swap_apply_of_ne_of_ne hs hd
   · rfl
 
 /-- Physical slot of tail coordinate `tIdx`. -/
@@ -986,7 +981,7 @@ private theorem CoreValid.physOfTail_inj_of_live {bp : BlockPoolState} (hv : bp.
 
 /-- Swap two live tail coordinates `t₁, t₂`, swapping their physical slots (`≤ 1` swap) and their
 `(tailRing, tailOwnerBkt, tailOwnerRing)` pointers without changing any `(b, loc)` index. -/
-def swapTailCoords (bp : BlockPoolState) (t₁ t₂ : ℕ) :
+@[expose] def swapTailCoords (bp : BlockPoolState) (t₁ t₂ : ℕ) :
     BlockPoolState × Option PhysSwap :=
   if t₁ = t₂ then
     (bp, none)
@@ -1114,9 +1109,6 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
     rw [ite_eq_right heq]
     set bp' := (bp.bindTailSlot (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁) t₂).bindTailSlot
       (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁
-    have hne_k : ¬(bp.tailOwnerBkt t₁ = bp.tailOwnerBkt t₂ ∧
-        bp.tailOwnerRing t₁ = bp.tailOwnerRing t₂) := fun ⟨hb, hr⟩ =>
-      heq (htf₁.2.2.2.2.symm.trans (by rw [hb, hr, htf₂.2.2.2.2]))
     have htr_live : ∀ b < bp.M, ∀ k, bp.actCur b ≤ k → k < bp.r b →
         bp'.tailRing b ((bp.head b + k) % (6 * bp.K)) =
           Equiv.swap t₁ t₂ (bp.tailRing b ((bp.head b + k) % (6 * bp.K))) :=
@@ -1128,7 +1120,7 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
             b = bp.tailOwnerBkt u ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing u :=
         ⟨fun h => ⟨(h ▸ htf.2.2.2.2.1).symm, (h ▸ htf.2.2.2.2.2).symm⟩,
          fun ⟨h1, h2⟩ => by rw [h2, h1, hu]⟩
-      exact (swap_apply_2d hne_k (hmatch htf₁.2.2.2.2) (hmatch htf₂.2.2.2.2)).trans
+      exact (swap_apply_2d (hmatch htf₁.2.2.2.2) (hmatch htf₂.2.2.2.2)).trans
         (Equiv.swap_apply_def t₁ t₂ _).symm
     have hob' : ∀ t, bp'.tailOwnerBkt t = bp.tailOwnerBkt (Equiv.swap t₁ t₂ t) :=
       congrFun (Equiv.comp_swap_eq_update t₁ t₂ bp.tailOwnerBkt).symm

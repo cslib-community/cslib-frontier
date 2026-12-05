@@ -320,12 +320,11 @@ private theorem set2_of_ne {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [Decidab
     set2 f i j v i' j' = f i' j' :=
   Function.update_update_apply_of_ne hne
 
-/-- Swapping values `v₁` and `v₂` at distinct 2D keys `(a₁, b₁)` and `(a₂, b₂)` via nested
+/-- Swapping values `v₁` and `v₂` at 2D keys `(a₁, b₁)` and `(a₂, b₂)` via nested
 `Function.update` transposes `v₁ ↔ v₂` at `(i, j)`. -/
 theorem swap_apply_2d {ι₁ ι₂ α : Type*}
     [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
-    {f : ι₁ → ι₂ → α} {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
-    (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
+    {f : ι₁ → ι₂ → α} {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α} {i : ι₁} {j : ι₂}
     (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
     let f₁ := Function.update f a₁ (Function.update (f a₁) b₁ v₂)
     Function.update f₁ a₂ (Function.update (f₁ a₂) b₂ v₁) i j =
@@ -333,8 +332,11 @@ theorem swap_apply_2d {ι₁ ι₂ α : Type*}
   dsimp only
   by_cases h1 : f i j = v₁
   · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
-    rw [ite_eq_left h1, Function.update_update_apply_of_ne hne_k,
-      Function.update_self, Function.update_self]
+    by_cases h12 : i = a₂ ∧ j = b₂
+    · obtain ⟨rfl, rfl⟩ := h12
+      rw [ite_eq_left h1, Function.update_self, Function.update_self, ← h1, hf₂.mpr ⟨rfl, rfl⟩]
+    · rw [ite_eq_left h1, Function.update_update_apply_of_ne h12,
+        Function.update_self, Function.update_self]
   · by_cases h2 : f i j = v₂
     · obtain ⟨rfl, rfl⟩ := hf₂.mp h2
       rw [ite_eq_right h1, ite_eq_left h2, Function.update_self, Function.update_self]
@@ -346,7 +348,7 @@ private theorem set2_swap_inv {ι₁ ι₂ α : Type*}
     [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
     {f : ι₁ → ι₂ → α} {g₁ : α → ι₁} {g₂ : α → ι₂}
     {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
-    (hne_v : v₁ ≠ v₂) (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
+    (hne_v : v₁ ≠ v₂) {i : ι₁} {j : ι₂}
     (hinv : g₁ (f i j) = i ∧ g₂ (f i j) = j)
     (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
     let f' := set2 (set2 f a₁ b₁ v₂) a₂ b₂ v₁
@@ -355,7 +357,7 @@ private theorem set2_swap_inv {ι₁ ι₂ α : Type*}
   dsimp only
   have hsw : set2 (set2 f a₁ b₁ v₂) a₂ b₂ v₁ i j =
       if f i j = v₁ then v₂ else if f i j = v₂ then v₁ else f i j :=
-    swap_apply_2d hne_k hf₁ hf₂
+    swap_apply_2d hf₁ hf₂
   rw [hsw]
   by_cases h1 : f i j = v₁
   · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
@@ -1260,7 +1262,7 @@ theorem swapTailSlots_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂ : ℕ
       omega
     have hr_ne : p₁ % M ≠ p₂ % M := fun h =>
       hp_eq (mod_inj_of_range hp₁_lo (hp₁_hi.trans htot_hi) hp₂_lo (hp₂_hi.trans htot_hi) h)
-    obtain ⟨_, ht₁_lt, _, htp₁, htr₁⟩ := hv.tail_of_owner hp₁_lo hp₁_hi rfl rfl
+    obtain ⟨_, ht₁_lt, _, htp₁, _⟩ := hv.tail_of_owner hp₁_lo hp₁_hi rfl rfl
     obtain ⟨_, ht₂_lt, _, htp₂, _⟩ := hv.tail_of_owner hp₂_lo hp₂_hi rfl rfl
     have hmatch {p s t} (hplo : st.totalPages * st.pageSize ≤ p) (hphi : p < st.totalItems)
         (ht : t < st.tailCount s) :
@@ -1270,9 +1272,6 @@ theorem swapTailSlots_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂ : ℕ
         obtain ⟨hos, hor⟩ := hv.owner_tail s t ht
         exact ⟨(hr ▸ hos).symm, (hr ▸ hor).symm⟩,
        fun ⟨hs, hrk⟩ => let ⟨_, _, _, _, hr⟩ := hv.tail_of_owner hplo hphi hs hrk; hr⟩
-    have hsk_ne : ¬(st.tailOwnerSide (p₁ % M) = st.tailOwnerSide (p₂ % M) ∧
-        st.tailOwnerRing (p₁ % M) = st.tailOwnerRing (p₂ % M)) := fun ⟨hs, hk⟩ =>
-      hr_ne (htr₁.symm.trans (let ⟨_, _, _, _, h⟩ := hv.tail_of_owner hp₂_lo hp₂_hi hs hk; h))
     have htp_iff : ∀ {p s t}, st.totalPages * st.pageSize ≤ p → p < st.totalItems →
         t < st.tailCount s → (st.tailPhys s t = p ↔ st.tailRes s (st.ringSlot s t) = p % M) :=
       fun hplo hphi ht => ⟨fun h => (hv.tailPhys_mod ht).symm.trans (congrArg (· % M) h),
@@ -1283,7 +1282,7 @@ theorem swapTailSlots_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂ : ℕ
           if st.tailRes s (st.ringSlot s t) = p₁ % M then p₂ % M
           else if st.tailRes s (st.ringSlot s t) = p₂ % M then p₁ % M
           else st.tailRes s (st.ringSlot s t) :=
-      swap_apply_2d (f := st.tailRes) (v₁ := p₁ % M) (v₂ := p₂ % M) hsk_ne
+      swap_apply_2d (f := st.tailRes) (v₁ := p₁ % M) (v₂ := p₂ % M)
         (hmatch hp₁_lo hp₁_hi ht) (hmatch hp₂_lo hp₂_hi ht)
     have htp_formula : ∀ s t, t < st.tailCount s →
         st'.tailPhys s t =
@@ -1303,7 +1302,7 @@ theorem swapTailSlots_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂ : ℕ
         (fun _ _ => rfl) (hv.tailHead_lt false) (fun _ _ => rfl)
         (fun s t ht => by
           have hres := hres_eq s t ht
-          have hinv := set2_swap_inv hr_ne hsk_ne (hv.owner_tail s t ht)
+          have hinv := set2_swap_inv hr_ne (hv.owner_tail s t ht)
             (hmatch hp₁_lo hp₁_hi ht) (hmatch hp₂_lo hp₂_hi ht)
           have htp' := htp_formula s t ht
           simp only [htp_iff hp₁_lo hp₁_hi ht, htp_iff hp₂_lo hp₂_hi ht] at htp'
@@ -1633,8 +1632,7 @@ theorem Valid.swapPhysPages_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂
       ∀ side idx, st'.toPhysWith eff₁ side idx = st.toPhysWith eff₂ side idx) := by
   intro st'
   have hB := hv.pageSize_pos
-  obtain ⟨hvp₁, hpo₁⟩ := hv.pageOf_owner p₁ hp₁
-  obtain ⟨hvp₂, hpo₂⟩ := hv.pageOf_owner p₂ hp₂
+  obtain ⟨_, hpo₁⟩ := hv.pageOf_owner p₁ hp₁
   suffices hmain : st'.Valid ∧
       (∀ s vp, vp < st.fullPages s →
         st'.pageOf s vp =
@@ -1672,23 +1670,21 @@ theorem Valid.swapPhysPages_spec {st : PagePairState} (hv : st.Valid) {p₁ p₂
     rw [hself]
     exact ⟨hv, fun _ _ _ => by split_ifs with h <;> first | exact h | rfl,
       rfl, rfl, fun _ _ _ => rfl, rfl, rfl, fun _ _ _ => rfl⟩
-  · have hsk_ne : ¬(st.ownerSide p₁ = st.ownerSide p₂ ∧ st.ownerVp p₁ = st.ownerVp p₂) :=
-      fun ⟨h1, h2⟩ => hp_eq (hpo₁.symm.trans (h1 ▸ h2 ▸ hpo₂))
-    have hiff {p} (hp : p < st.totalPages) {s vp} (hvp : vp < st.fullPages s) :
+  · have hiff {p} (hp : p < st.totalPages) {s vp} (hvp : vp < st.fullPages s) :
         st.pageOf s vp = p ↔ s = st.ownerSide p ∧ vp = st.ownerVp p :=
       let ⟨hvp_p, hpo_p⟩ := hv.pageOf_owner p hp
       ⟨fun h => hv.pageOf_inj hvp hvp_p (h.trans hpo_p.symm), fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hpo_p⟩
     have hpo_sw (s : Bool) (vp : ℕ) (hvp : vp < st.fullPages s) :
         st'.pageOf s vp =
           if st.pageOf s vp = p₁ then p₂ else if st.pageOf s vp = p₂ then p₁ else st.pageOf s vp :=
-      swap_apply_2d hsk_ne (hiff hp₁ hvp) (hiff hp₂ hvp)
+      swap_apply_2d (hiff hp₁ hvp) (hiff hp₂ hvp)
     refine ⟨Valid.of_surj hB hv.tailCount_lt hv.tailHead_lt
         (fun s vp hvp => by
           change st'.pageOf s vp < st.totalPages
           rw [hpo_sw s vp hvp]
           split_ifs <;> first | exact hp₁ | exact hp₂ | exact hv.page_lt s vp hvp)
         (fun s vp hvp =>
-          set2_swap_inv hp_eq hsk_ne (hv.owner_pageOf s vp hvp) (hiff hp₁ hvp) (hiff hp₂ hvp))
+          set2_swap_inv hp_eq (hv.owner_pageOf s vp hvp) (hiff hp₁ hvp) (hiff hp₂ hvp))
         (fun P hP => by
           set Q := if P = p₁ then p₂ else if P = p₂ then p₁ else P
           have hQ : Q < st.totalPages := by

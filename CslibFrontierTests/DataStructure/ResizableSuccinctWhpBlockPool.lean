@@ -670,33 +670,52 @@ theorem actMidPool_single_tick_smoke (arr : ℕ → ℕ) :
     r₁.1.CoreValid ∧ r₁.1.actCode 1 = 95 ∧ r₁.2 = none ∧
     applySwaps r₀.2.toList arr (r₀.1.toPhys 0 100) = arr 164 ∧
     r₁.1.toPhys 1 100 = 420 := by
-  have hsw₀ : actMidPool.swapTailCoords
-      (actMidPool.tailRing 0
-        ((actMidPool.head 0 + (actMidPool.actCode 0 - 1)) % (6 * actMidPool.K)))
-      (actMidPool.blkMeta2 (actMidPool.actBlk 0) * actMidPool.K + (actMidPool.actCode 0 - 1)) =
-      (actMidPool, none) := by
-    rw [show actMidPool.tailRing 0
-        ((actMidPool.head 0 + (actMidPool.actCode 0 - 1)) % (6 * actMidPool.K)) =
-        actMidPool.blkMeta2 (actMidPool.actBlk 0) * actMidPool.K + (actMidPool.actCode 0 - 1) by
-        decide,
-      actMidPool.swapTailCoords_self]
-  have hstep₀ : actMidPool.actStepOne 0 = (actMidPool.promoteMidState 0, none) := by
-    unfold BlockPoolState.actStepOne
-    rw [ite_eq_right (by decide : actMidPool.actCode 0 ≠ 0),
-      ite_eq_left (by decide : actMidPool.actCode 0 ≤ actMidPool.K),
-      ite_eq_right (by decide : ¬actMidPool.r 0 ≤ actMidPool.actCode 0 - 1)]
-    dsimp only
-    rw [hsw₀, ite_eq_left (by decide)]
   obtain ⟨hcv₀, hc₀, _, _, harr₀⟩ :=
     client_promoteMid_step_refinement actMidPool_coreValid (b := 0) (by decide)
       (by decide) (by decide) (by decide)
-  rw [hsw₀] at hcv₀ hc₀ harr₀
-  rw [hstep₀]
   obtain ⟨hcv₁, hc₁, hosw₁, htp₁⟩ :=
     client_demoteMid_step_refinement hcv₀ (b := 1) (by decide) (by decide)
   exact ⟨hcv₀, hc₀, rfl, hcv₁, hc₁, hosw₁,
     harr₀ arr 0 100 (by decide) (by decide),
     (htp₁ 1 (by decide) 100 (by decide)).trans (harr₀ id 1 100 (by decide) (by decide))⟩
+
+theorem client_swapTailCoords_ne_eq (bp : BlockPoolState) {t₁ t₂ : ℕ} (hne : t₁ ≠ t₂) :
+    bp.swapTailCoords t₁ t₂ =
+      ((bp.bindTailSlot (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁) t₂).bindTailSlot
+          (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁,
+        some ⟨bp.physOfTail t₁, bp.physOfTail t₂⟩) := by
+  unfold BlockPoolState.swapTailCoords
+  exact ite_eq_right hne
+
+def actSwapPool : BlockPoolState := (actMidPool.swapTailCoords 20 128).1
+
+theorem actSwapPool_coreValid : actSwapPool.CoreValid :=
+  (actMidPool_coreValid.swapTailCoords_coreValid
+    ⟨0, by decide, 20, by decide, by decide, rfl⟩
+    ⟨0, by decide, 64, by decide, by decide, rfl⟩).1
+
+theorem actSwapPool_promote_emit_swap_smoke (arr : ℕ → ℕ) :
+    let r := actSwapPool.actStepOne 0
+    actSwapPool =
+      (actMidPool.bindTailSlot (actMidPool.tailOwnerBkt 20) (actMidPool.tailOwnerRing 20)
+        128).bindTailSlot (actMidPool.tailOwnerBkt 128) (actMidPool.tailOwnerRing 128) 20 ∧
+    r.1.CoreValid ∧
+    r.1.actCode 0 = 22 ∧
+    r.2 = some ⟨128, 20⟩ ∧
+    applySwaps r.2.toList arr (r.1.toPhys 0 20) = arr 128 ∧
+    applySwaps r.2.toList arr (r.1.toPhys 0 64) = arr 20 ∧
+    applySwaps r.2.toList arr (r.1.toPhys 1 100) = arr 420 := by
+  have heq_pool : actSwapPool =
+      (actMidPool.bindTailSlot (actMidPool.tailOwnerBkt 20) (actMidPool.tailOwnerRing 20)
+        128).bindTailSlot (actMidPool.tailOwnerBkt 128) (actMidPool.tailOwnerRing 128) 20 :=
+    congrArg Prod.fst (client_swapTailCoords_ne_eq actMidPool (by decide : (20 : ℕ) ≠ 128))
+  obtain ⟨hcv', hc', hosw', _, harr'⟩ :=
+    client_promoteMid_step_refinement actSwapPool_coreValid (b := 0) (by decide)
+      (by decide) (by decide) (by decide)
+  exact ⟨heq_pool, hcv', hc', hosw',
+    harr' arr 0 20 (by decide) (by decide),
+    harr' arr 0 64 (by decide) (by decide),
+    harr' arr 1 100 (by decide) (by decide)⟩
 
 theorem actCommitPool_finish_promotion_smoke (arr : ℕ → ℕ) :
     let rc := actCommitPool.actStepOne 0
