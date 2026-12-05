@@ -22,7 +22,7 @@ import Mathlib.Data.Nat.Factorization.Basic
 
 This module formalizes the standalone algebraic authentication layer over `ZMod (2 ^ (k + s))`
 and the `s`-bit batch cheating-equation soundness step for $\mathsf{SPD}\mathbb{Z}_{2^k}$,
-following [CramerDamgardEscuderoSchollXing2018] as background context (tracked in `#5829` / `#5293`;
+following [CramerDamgardEscuderoSchollXing2018] as background context (tracked in `#5293`;
 not a registered headline of Theorem 1).
 
 ## Source relation and model mapping
@@ -42,12 +42,13 @@ page/figure verification here; no `CslibFrontierResults/` registration is claime
    (`SPDZ.PartyCheckInput.AuthenticFor` / `checkResidual`) as standalone `ProbComp` games, omitting
    coin-flipping of `χ`, commitment binding, offline triple/key generation, UC emulation, and
    upper-`s`-bit carry-privacy masks (corresponding to full `(k + s)`-bit openings).
-3. **Original sharp batch bound (`(s + 5) / (4 * 2 ^ s)`):** while
-   [CramerDamgardEscuderoSchollXing2018] states batch soundness `(s + 1) / 2 ^ s` for a
-   `χ`-independent shift, `card_filter_batch_mul_cast_le`, `eval_ringMacCheckSoundnessGame_le`,
+3. **Original sharp batch bound (`(s + 5) / (4 * 2 ^ s)`):**
+   `card_filter_batch_mul_cast_le`, `eval_ringMacCheckSoundnessGame_le`,
    `probability_ringMacCheckSoundnessGame_le`, `eval_ringMacCheckSoundnessAdvGame_le`, and
-   `eval_ringMacCheck_of_authentic_le` prove the original tighter bound `(s + 5) / (4 * 2 ^ s)`
-   even against an arbitrary `χ`-adaptive shift `deltaShift χ` (sharp at `k = 4, s = 4`).
+   `eval_ringMacCheck_of_authentic_le` prove the original bound `(s + 5) / (4 * 2 ^ s)` against
+   an arbitrary `χ`-adaptive shift `deltaShift χ` (strictly tighter than
+   [CramerDamgardEscuderoSchollXing2018]'s `(s + 1) / 2 ^ s` bound for `s ≥ 1`, and sharp at
+   `k = 4, s = 4`).
 
 ## Main definitions
 
@@ -79,8 +80,7 @@ page/figure verification here; no `CslibFrontierResults/` registration is claime
   `Cslib.Crypto.Protocols.MPC.SPDZ2k.probability_ringMacCheckSoundnessGame_le`,
   `Cslib.Crypto.Protocols.MPC.SPDZ2k.eval_ringMacCheckSoundnessAdvGame_le`: original
   `(s + 5) / (4 * 2 ^ s)` batch `MACCheck` cheating-equation soundness bounds.
-* `Cslib.Crypto.Protocols.MPC.SPDZ2k.ringCheckResidual_add_eq_zero_iff`,
-  `Cslib.Crypto.Protocols.MPC.SPDZ2k.eval_ringMacCheck_of_authentic_le`: reduction from authentic
+* `Cslib.Crypto.Protocols.MPC.SPDZ2k.eval_ringMacCheck_of_authentic_le`: reduction from authentic
   `SPDZ.PartyCheckInput` residual checks to `ringMacCheckSoundnessGame`.
 
 ## References
@@ -100,7 +100,7 @@ namespace Cslib.Crypto.Protocols.MPC.SPDZ2k
 
 open Finset Cslib.Probability Cslib.ProbComp
 open Cslib.Crypto.Protocols.MPC.SPDZ
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal
 
 /-! ### Plaintext projection and `ZMod (2 ^ (k + s))` authenticated operations -/
 
@@ -146,7 +146,7 @@ open scoped BigOperators ENNReal NNReal
 plaintexts in `ZMod (2 ^ k)` whenever the opened masks `(d, e)` and triple product `sc` agree with
 `sx - sa`, `sy - sb`, and `sa * sb` modulo `2 ^ k`, tolerating arbitrary carries into the upper
 `s` bits. -/
-theorem AuthShare.plaintext_mulOnline_eq_mul {k s n : ℕ} [NeZero n]
+theorem AuthShare.plaintext_mulOnline_eq_mul {k s n : ℕ}
     (sx sy sa sb sc : AuthShare (2 ^ (k + s)) n) (d e : ZMod (2 ^ (k + s)))
     (hd : plaintextHom k s d =
       AuthShare.plaintext (k := k) (s := s) sx -
@@ -160,9 +160,13 @@ theorem AuthShare.plaintext_mulOnline_eq_mul {k s n : ℕ} [NeZero n]
     AuthShare.plaintext (k := k) (s := s) (AuthShare.mulOnline sa sb sc d e) =
       AuthShare.plaintext (k := k) (s := s) sx *
         AuthShare.plaintext (k := k) (s := s) sy := by
-  simp only [AuthShare.plaintext, AuthShare.secret_mulOnline, map_add, map_mul] at hd he hc ⊢
-  rw [hd, he, hc]
-  ring
+  cases n with
+  | zero =>
+    simp [AuthShare.plaintext, AuthShare.secret]
+  | succ n =>
+    simp only [AuthShare.plaintext, AuthShare.secret_mulOnline, map_add, map_mul] at hd he hc ⊢
+    rw [hd, he, hc]
+    ring
 
 /-! ### Two-adic zero-divisor root bounds over `ZMod (2 ^ (k + s))` -/
 
@@ -176,27 +180,20 @@ theorem plaintextHom_eq_zero_iff_dvd {k s : ℕ} (L : ZMod (2 ^ (k + s))) :
 private theorem pow_sub_factorization_dvd_of_pow_dvd_mul {m n d : ℕ} (hn : n ≠ 0)
     (hdvd : 2 ^ m ∣ n * d) :
     2 ^ (m - n.factorization 2) ∣ d := by
-  set v := n.factorization 2
-  have hsplit : 2 ^ v * ordCompl[2] n = n := Nat.ordProj_mul_ordCompl_eq_self n 2
-  have hcop : Nat.Coprime (2 ^ (m - v)) (ordCompl[2] n) :=
-    (Nat.coprime_ordCompl Nat.prime_two hn).pow_left _
-  rw [← hsplit] at hdvd
-  by_cases hvm : m ≤ v
-  · rw [Nat.sub_eq_zero_of_le hvm, pow_zero]
-    exact one_dvd d
-  · have hmul : 2 ^ v * 2 ^ (m - v) ∣ 2 ^ v * (ordCompl[2] n * d) := by
-      rw [← mul_assoc, ← pow_add, Nat.add_sub_cancel' (by omega)]
-      exact hdvd
-    exact hcop.dvd_of_dvd_mul_left ((Nat.mul_dvd_mul_iff_left (by positivity : 0 < 2 ^ v)).mp hmul)
+  rcases eq_or_ne d 0 with rfl | hd
+  · exact dvd_zero _
+  · have hle := (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two (mul_ne_zero hn hd)).mp hdvd
+    rw [Nat.factorization_mul hn hd, Finsupp.add_apply] at hle
+    exact (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two hd).mpr (by omega)
 
-/-- Shared congruence-cardinality helper in `ZMod (2 ^ s)`: if `x₀ ∈ F` is `.val`-minimal and
-every `x ∈ F` satisfies `2 ^ M ∣ a * (x.val - x₀.val)` (`a ≠ 0`), then
+/-- Shared congruence-cardinality helper in `ZMod (2 ^ s)`: if some `x₀ : ZMod (2 ^ s)` satisfies
+`x₀.val ≤ x.val` and `2 ^ M ∣ a * (x.val - x₀.val)` (`a ≠ 0`) for every `x ∈ F`, then
 `F.card ≤ 2 ^ (s - (M - a.factorization 2))`. -/
 private theorem card_filter_le_pow_sub_of_mul_dvd {s M a : ℕ} (ha : a ≠ 0)
     {F : Finset (ZMod (2 ^ s))}
-    (hdvd : ∃ x₀ ∈ F, ∀ x ∈ F, x₀.val ≤ x.val ∧ 2 ^ M ∣ a * (x.val - x₀.val)) :
+    (hdvd : ∃ x₀ : ZMod (2 ^ s), ∀ x ∈ F, x₀.val ≤ x.val ∧ 2 ^ M ∣ a * (x.val - x₀.val)) :
     F.card ≤ 2 ^ (s - (M - a.factorization 2)) := by
-  obtain ⟨x₀, _, hx₀⟩ := hdvd
+  obtain ⟨x₀, hx₀⟩ := hdvd
   set j := M - a.factorization 2
   have hinj : ∀ x ∈ F, 2 ^ j ∣ (x - x₀).val := fun x hx => by
     have hsub := pow_sub_factorization_dvd_of_pow_dvd_mul ha (hx₀ x hx).right
@@ -245,7 +242,7 @@ theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
   · by_cases hne : F.Nonempty
     · obtain ⟨α₀, hα₀, hmin⟩ := F.exists_min_image ZMod.val hne
       have hF_le : F.card ≤ 2 ^ (s - (k + s - L.val.factorization 2)) := by
-        refine card_filter_le_pow_sub_of_mul_dvd hL0 ⟨α₀, hα₀, fun α hα => ⟨hmin α hα, ?_⟩⟩
+        refine card_filter_le_pow_sub_of_mul_dvd hL0 ⟨α₀, fun α hα => ⟨hmin α hα, ?_⟩⟩
         have hdiff : ((L.val * (α.val - α₀.val) : ℕ) : ZMod (2 ^ (k + s))) = 0 := by
           rw [Nat.cast_mul, ZMod.natCast_zmod_val, Nat.cast_sub (hmin α hα),
             ← ZMod.cast_eq_val α, ← ZMod.cast_eq_val α₀]
@@ -281,10 +278,10 @@ theorem card_filter_mul_cast_eq_le_one {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     hnot_k ((Nat.pow_dvd_pow 2 (by omega : k ≤ k + t.val + 1)).trans hdvd)
   simpa [hzero] using hle
 
-/-- **Tightness boundary:** an error `e = 2 ^ (k + s - 1)` in `ZMod (2 ^ (k + s))` (`k ≥ 1, s ≥ 1`)
+/-- **Tightness boundary:** an error `e = 2 ^ (k + s - 1)` in `ZMod (2 ^ (k + s))` (`s ≥ 1`)
 leaves the `k`-bit plaintext invariant (`plaintextHom k s e = 0`) and is accepted by `2 ^ (s - 1)`
 keys (half of `ZMod (2 ^ s)`). -/
-theorem card_filter_mul_cast_eq_half {k s : ℕ} (hk : 1 ≤ k) (hs : 1 ≤ s) :
+theorem card_filter_mul_cast_eq_half {k s : ℕ} (hs : 1 ≤ s) :
     let e : ZMod (2 ^ (k + s)) := ((2 ^ (k + s - 1) : ℕ) : ZMod (2 ^ (k + s)))
     plaintextHom k s e = 0 ∧
       #{α : ZMod (2 ^ s) | e * (α.cast : ZMod (2 ^ (k + s))) = 0} = 2 ^ (s - 1) := by
@@ -311,7 +308,7 @@ theorem card_filter_mul_cast_eq_half {k s : ℕ} (hk : 1 ≤ k) (hs : 1 ≤ s) :
 
 /-- Standalone single-opening SPDZ2k cheating game: samples a uniform `s`-bit MAC key
 `α ← $ᵗ ZMod (2 ^ s)` and checks whether `err * α.cast = deltaShift` in `ZMod (2 ^ (k + s))`. -/
-noncomputable def ringSingleOpeningGame (k s : ℕ)
+@[expose] noncomputable def ringSingleOpeningGame (k s : ℕ)
     (err deltaShift : ZMod (2 ^ (k + s))) : ProbComp Bool := do
   let alpha ← $ᵗ ZMod (2 ^ s)
   return decide (err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift)
@@ -368,7 +365,7 @@ private theorem card_filter_linear_pow_dvd_le {k s : ℕ} {e : ZMod (2 ^ (k + s)
     have hm_dvd_mod : 2 ^ (k + t.val + 1) ∣ 2 ^ (k + s) := Nat.pow_dvd_pow 2 (by omega)
     let proj := ZMod.castHom hm_dvd_mod (ZMod (2 ^ (k + t.val + 1)))
     have hpow_le := card_filter_le_pow_sub_of_mul_dvd (M := k + t.val + 1) he0
-      ⟨χ₀, hχ₀, fun χ hχ => ⟨hmin χ hχ, ?_⟩⟩
+      ⟨χ₀, fun χ hχ => ⟨hmin χ hχ, ?_⟩⟩
     · exact hpow_le.trans (Nat.pow_le_pow_right (by omega) (by omega))
     · have h1 : proj ((χ.cast : ZMod (2 ^ (k + s))) * e + R) = 0 := by
         rw [ZMod.castHom_apply, ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
@@ -394,7 +391,7 @@ private theorem card_filter_linear_pow_dvd_le {k s : ℕ} {e : ZMod (2 ^ (k + s)
 plaintext (`plaintextHom k s err₀ ≠ 0`), at most `(s + 5) / 4 * 2 ^ s` pairs `(α, χ₀) :
 ZMod (2 ^ s) × ZMod (2 ^ s)` satisfy `(χ₀.cast * err₀ + R) * α.cast = deltaShift χ₀` for any
 residual `R` and any `χ₀`-adaptive shift `deltaShift` (sharper than
-[CramerDamgardEscuderoSchollXing2018]'s `(s + 1) / 2 ^ s` bound). -/
+[CramerDamgardEscuderoSchollXing2018]'s `(s + 1) / 2 ^ s` bound for `s ≥ 1`). -/
 theorem card_filter_batch_mul_cast_le {k s : ℕ} {err₀ : ZMod (2 ^ (k + s))}
     (herr₀ : plaintextHom k s err₀ ≠ 0) (R : ZMod (2 ^ (k + s)))
     (deltaShift : ZMod (2 ^ s) → ZMod (2 ^ (k + s))) :
@@ -463,7 +460,7 @@ key `α ← $ᵗ ZMod (2 ^ s)` and `s`-bit public linear-combination weights
 `χ ← $ᵗ (Fin T → ZMod (2 ^ s))`, and tests whether the adversary's (possibly `χ`-adaptive) shift
 `deltaShift χ` satisfies `(α.cast : ZMod (2 ^ (k + s))) * ∑ ℓ, (χ ℓ).cast * err ℓ = deltaShift χ`.
 -/
-noncomputable def ringMacCheckSoundnessGame (k s T : ℕ)
+@[expose] noncomputable def ringMacCheckSoundnessGame (k s T : ℕ)
     (err : Fin T → ZMod (2 ^ (k + s)))
     (deltaShift : (Fin T → ZMod (2 ^ s)) → ZMod (2 ^ (k + s))) : ProbComp Bool := do
   let alpha ← $ᵗ ZMod (2 ^ s)
@@ -475,7 +472,7 @@ noncomputable def ringMacCheckSoundnessGame (k s T : ℕ)
 computation `adv : ProbComp S` selects state `st` determining the error vector `err st` and
 `χ`-adaptive shift `deltaShift st` before the independent key `α` and weights `χ` are sampled,
 winning if some `err st l` changes the `k`-bit plaintext and the batch cheating equation holds. -/
-noncomputable def ringMacCheckSoundnessAdvGame (k s T : ℕ) {S : Type}
+@[expose] noncomputable def ringMacCheckSoundnessAdvGame (k s T : ℕ) {S : Type}
     (adv : ProbComp S) (err : S → Fin T → ZMod (2 ^ (k + s)))
     (deltaShift : S → (Fin T → ZMod (2 ^ s)) → ZMod (2 ^ (k + s))) : ProbComp Bool := do
   let st ← adv
@@ -489,7 +486,7 @@ noncomputable def ringMacCheckSoundnessAdvGame (k s T : ℕ) {S : Type}
 whenever at least one opened error `err l₀` alters the `k`-bit plaintext
 (`plaintextHom k s (err l₀) ≠ 0`), even against an adaptive shift `deltaShift`, the cheating
 probability over `s`-bit `α` and `s`-bit `χ` is at most `(s + 5) / (4 * 2 ^ s)` (strictly tighter
-than [CramerDamgardEscuderoSchollXing2018]'s `(s + 1) / 2 ^ s` bound). -/
+than [CramerDamgardEscuderoSchollXing2018]'s `(s + 1) / 2 ^ s` bound for `s ≥ 1`). -/
 theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
     {err : Fin T → ZMod (2 ^ (k + s))}
     (herr : ∃ l : Fin T, plaintextHom k s (err l) ≠ 0)
@@ -596,7 +593,7 @@ theorem eval_ringMacCheckSoundnessAdvGame_le {k s T : ℕ} {S : Type}
 an authentic `SPDZ.PartyCheckInput (2 ^ (k + s)) T` batch with lifted `s`-bit weights
 `fun l => (chi l).cast` and adversarial residual shift `deltaOpen` cancels to `0` if and only if
 `alpha` and `chi` satisfy the SPDZ2k cheating equation against `deltaOpen - corrKey * L`. -/
-theorem ringCheckResidual_add_eq_zero_iff {k s n T : ℕ} {alpha : ZMod (2 ^ s)}
+private theorem ringCheckResidual_add_eq_zero_iff {k s n T : ℕ} {alpha : ZMod (2 ^ s)}
     {corrKey : ZMod (2 ^ (k + s))} {shares : Fin T → AuthShare (2 ^ (k + s)) n}
     {opened : Fin T → OpenedValue (2 ^ (k + s))} {chi : Fin T → ZMod (2 ^ s)}
     {inp : Fin n → PartyCheckInput (2 ^ (k + s)) T}

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.SPDZ2k
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZ2k
 import CslibFrontier.Languages.Probabilistic.Notation
 
 /-!
@@ -25,45 +25,46 @@ Non-vacuous concrete witnesses over `k = 4, s = 4` (`ZMod 256` authenticated dom
    `plaintextHom 4 4 e = 0` at `e = 16` and `2 ^ 3 = 8` accepting keys (`1 / 2` probability) at
    `e = 128`.
 3. **Sharp batch `MACCheck` soundness (`≤ 9 / 64`) and authentic residual bridge:** exact
-   `(4 + 5) * 16 = 4 * 36` adaptive `(α, χ)` sharpness witness at `e = 8` and concrete
-   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`.
+   `(4 + 5) * 16 = 4 * 36` constant-shift `(α, χ)` sharpness witness at `e = 8`, concrete
+   `PartyCheckInput.AuthenticFor` non-vacuity check for `eval_ringMacCheck_of_authentic_le`, and
+   external `module` unfolding checks for the three exposed game definitions.
 -/
 
-set_option linter.privateModule false
+public section
 
 namespace CslibFrontierTests.Crypto.MPCSPDZ2k
 
 open Cslib Cslib.Probability Cslib.ProbComp Cslib.Crypto
 open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.SPDZ
 open Cslib.Crypto.Protocols.MPC.SPDZ2k
-open scoped Finset ENNReal NNReal
+open scoped Finset ENNReal
 
 /-! ### 1. Authenticated operations over `ZMod 256` projecting to `ZMod 16` -/
 
 /-- Lifted 4-bit MAC key `α = 11` inside `ZMod (2 ^ (4 + 4))`. -/
-def testKey : ZMod (2 ^ 4) := 11
+private def testKey : ZMod (2 ^ 4) := 11
 
 /-- Authenticated share of `x = 19` (`plaintext = 3 mod 16`, `delta = 1`) under `α = 11`:
 `macSum = 11 * (19 + 1) = 220` (`macShares = ![100, 120]`). -/
-def authX : AuthShare (2 ^ (4 + 4)) 2 where
+private def authX : AuthShare (2 ^ (4 + 4)) 2 where
   delta := 1
   valShares := ![7, 12]
   macShares := ![100, 120]
 
 /-- Authenticated share of `y = 21` (`plaintext = 5 mod 16`, `delta = 0`) under `α = 11`:
 `macSum = 11 * 21 = 231` (`macShares = ![101, 130]`). -/
-def authY : AuthShare (2 ^ (4 + 4)) 2 where
+private def authY : AuthShare (2 ^ (4 + 4)) 2 where
   delta := 0
   valShares := ![10, 11]
   macShares := ![101, 130]
 
 /-- Authenticated Beaver triple `(a = 6, b = 7, c = 42)` under `α = 11`:
 `macSum(a) = 66`, `macSum(b) = 77`, `macSum(c) = 462 ≡ 206 (mod 256)`. -/
-def authA : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![2, 4], ![30, 36]⟩
-def authB : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![3, 4], ![40, 37]⟩
-def authC : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![20, 22], ![100, 106]⟩
+private def authA : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![2, 4], ![30, 36]⟩
+private def authB : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![3, 4], ![40, 37]⟩
+private def authC : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![20, 22], ![100, 106]⟩
 
-theorem all_shares_valid :
+private theorem all_shares_valid :
     authX.Valid (testKey.cast : ZMod (2 ^ (4 + 4))) ∧
       authY.Valid (testKey.cast : ZMod (2 ^ (4 + 4))) ∧
       authA.Valid (testKey.cast : ZMod (2 ^ (4 + 4))) ∧
@@ -73,7 +74,7 @@ theorem all_shares_valid :
 
 /-- Linear operations preserve `AuthShare.Valid` and project to exact `ZMod (2 ^ 4)` plaintexts:
 `3 * 3 - 5 + 2 = 6 (mod 16)`. -/
-theorem linear_ops_correct :
+private theorem linear_ops_correct :
     let lin := AuthShare.addConst 2 ((3 : ZMod (2 ^ (4 + 4))) • authX - authY)
     AuthShare.plaintext (k := 4) (s := 4) lin = (6 : ZMod (2 ^ 4)) ∧
       lin.Valid (testKey.cast : ZMod (2 ^ (4 + 4))) := by
@@ -83,12 +84,12 @@ theorem linear_ops_correct :
 
 /-- Carry-shifted Beaver product share `sc'` matching `authC` modulo `16` (`42 + 48 = 90`,
 with MAC share `100 + 11 * 48 ≡ 116 (mod 256)`). -/
-def authCShifted : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![68, 22], ![116, 106]⟩
+private def authCShifted : AuthShare (2 ^ (4 + 4)) 2 := ⟨0, ![68, 22], ![116, 106]⟩
 
 /-- High-bit-shifted Beaver multiplication (`d' = d + 16`, `e' = e + 32`, `sc' = sc + 48`) still
 computes `3 * 5 = 15 (mod 16)` via `AuthShare.plaintext_mulOnline_eq_mul` and preserves
 `AuthShare.Valid` in `ZMod (2 ^ (4 + 4))`. -/
-theorem mulOnline_carry_tolerant :
+private theorem mulOnline_carry_tolerant :
     let d : ZMod (2 ^ (4 + 4)) := (authX - authA).secret + 16
     let e : ZMod (2 ^ (4 + 4)) := (authY - authB).secret + 32
     let prod := AuthShare.mulOnline authA authB authCShifted d e
@@ -115,19 +116,19 @@ theorem mulOnline_carry_tolerant :
 
 /-- Honest `SPDZ.macCheckProtocol` over `ZMod (2 ^ (4 + 4))` (`n = 2`, `T = 2`) with lifted 4-bit
 weights `![5, 13]` and key shares `![4, 7]` (`sum = 11`) accepts with probability `1`. -/
-def honestBatch : Fin 2 → PartyCheckInput (2 ^ (4 + 4)) 2 := fun i =>
+private def honestBatch : Fin 2 → PartyCheckInput (2 ^ (4 + 4)) 2 := fun i =>
   { opened := ![⟨authX.secret, authX.delta⟩, ⟨authY.secret, authY.delta⟩]
     macShares := ![authX.macShares i, authY.macShares i]
     keyShare := ![4, 7] i
     weights := fun l => ((![5, 13] l : ZMod (2 ^ 4)).cast : ZMod (2 ^ (4 + 4))) }
 
-theorem honestBatch_honest :
+private theorem honestBatch_honest :
     PartyCheckInput.Honest (testKey.cast : ZMod (2 ^ (4 + 4))) ![authX, authY]
       ![⟨authX.secret, authX.delta⟩, ⟨authY.secret, authY.delta⟩]
       (fun l => ((![5, 13] l : ZMod (2 ^ 4)).cast : ZMod (2 ^ (4 + 4)))) honestBatch := by
   exact ⟨⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide, by decide⟩, by decide⟩
 
-theorem honest_macCheckProtocol_accepts :
+private theorem honest_macCheckProtocol_accepts :
     ((macCheckProtocol (2 ^ (4 + 4)) 2 2 (ProbComp.uniform (ZMod (2 ^ (4 + 4))))
         (· + ·)).evalWith
       noOracleWorld honestBatch).map Prod.snd = PMF.pure (fun _ => true) :=
@@ -138,7 +139,7 @@ theorem honest_macCheckProtocol_accepts :
 /-- Worst-case plaintext-changing zero divisor `e = 2 ^ 3 = 8 : ZMod 256`:
 `plaintextHom 4 4 8 ≠ 0`, `card_filter_mul_cast_eq_le_one` gives `≤ 1` (attained at `δ = 56`), and
 `ringSingleOpeningGame` cheating probability is at most `1 / 16`. -/
-theorem zero_divisor_single_opening_sound :
+private theorem zero_divisor_single_opening_sound :
     plaintextHom 4 4 (8 : ZMod 256) ≠ 0 ∧
       #{α : ZMod 16 | (8 : ZMod 256) * (α.cast : ZMod 256) = 56} = 1 ∧
       (ProbComp.eval (ringSingleOpeningGame 4 4 8 56)) true ≤ (2 ^ 4 : ℝ≥0∞)⁻¹ ∧
@@ -153,17 +154,21 @@ theorem high_bit_errors_boundary :
     plaintextHom 4 4 (16 : ZMod (2 ^ (4 + 4))) = 0 ∧
       plaintextHom 4 4 (128 : ZMod (2 ^ (4 + 4))) = 0 ∧
       #{α : ZMod (2 ^ 4) | (128 : ZMod (2 ^ (4 + 4))) * (α.cast : ZMod (2 ^ (4 + 4))) = 0} =
-        2 ^ 3 := by
-  have h := card_filter_mul_cast_eq_half (k := 4) (s := 4) (by omega) (by omega)
+        2 ^ 3 ∧
+      #{α : ZMod (2 ^ 1) | (1 : ZMod (2 ^ (0 + 1))) * (α.cast : ZMod (2 ^ (0 + 1))) = 0} =
+        2 ^ 0 := by
+  have h := card_filter_mul_cast_eq_half (k := 4) (s := 4) (by omega)
   have he : ((2 ^ (4 + 4 - 1) : ℕ) : ZMod (2 ^ (4 + 4))) = 128 := by decide
   rw [he] at h
-  exact ⟨by decide, h.left, h.right⟩
+  have h0 := card_filter_mul_cast_eq_half (k := 0) (s := 1) le_rfl
+  exact ⟨by decide, h.left, h.right, h0.right⟩
 
 /-! ### 3. Sharp batch `MACCheck` soundness and authentic residual bridge -/
 
 /-- Exactness check for `card_filter_batch_mul_cast_le` at `k = 4, s = 4`:
-with `err₀ = 8`, `R = 0`, and the optimal adaptive shift `δ(χ₀) = 0`, exactly `36` pairs `(α, χ₀)`
-satisfy `(χ₀.cast * 8) * α.cast = 0 (mod 256)`, matching `4 * 36 = (4 + 5) * 16` with equality. -/
+with `err₀ = 8`, `R = 0`, and the constant (non-adaptive) shift `δ(χ₀) = 0`, exactly `36` pairs
+`(α, χ₀)` satisfy `(χ₀.cast * 8) * α.cast = 0 (mod 256)`, matching `4 * 36 = (4 + 5) * 16` with
+equality. -/
 theorem batch_bound_sharp_witness :
     #{p : ZMod 16 × ZMod 16 |
         ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = 36 ∧
@@ -179,7 +184,7 @@ theorem batch_bound_sharp_witness :
 with corrupt party key share `corrKey = 17` and honest party key share `alpha : ZMod 16`
 (`val = alpha.cast`), tampering with `authX`'s opened value by `+8` yields acceptance probability
 at most `9 / 64`. -/
-def forgedAuthenticInp (alpha : ZMod (2 ^ 4)) (chi : Fin 2 → ZMod (2 ^ 4)) :
+private def forgedAuthenticInp (alpha : ZMod (2 ^ 4)) (chi : Fin 2 → ZMod (2 ^ 4)) :
     Fin 2 → PartyCheckInput (2 ^ (4 + 4)) 2
   | ⟨0, _⟩ =>
     { opened := ![⟨authX.secret + 8, authX.delta⟩, ⟨authY.secret, authY.delta⟩]
@@ -195,7 +200,7 @@ def forgedAuthenticInp (alpha : ZMod (2 ^ 4)) (chi : Fin 2 → ZMod (2 ^ 4)) :
       keyShare := 17
       weights := fun l => ((chi l).cast : ZMod (2 ^ (4 + 4))) }
 
-theorem forgedAuthenticInp_sound :
+private theorem forgedAuthenticInp_sound :
     (ProbComp.eval do
         let alpha ← $ᵗ ZMod (2 ^ 4)
         let chi ← $ᵗ (Fin 2 → ZMod (2 ^ 4))
@@ -235,5 +240,24 @@ theorem forgedAuthenticInp_sound :
             simp only [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, Fin.sum_univ_two,
               Matrix.cons_val_zero, Matrix.cons_val_one, shares] at hv ⊢
             linear_combination hv }
+
+/-- External `module` clients can unfold all three exposed SPDZ2k game definitions directly. -/
+private theorem exposed_games_unfold_externally :
+    ringSingleOpeningGame 4 4 0 0 =
+        (do let alpha ← $ᵗ ZMod (2 ^ 4)
+            return decide ((0 : ZMod (2 ^ (4 + 4))) * alpha.cast = 0)) ∧
+      ringMacCheckSoundnessGame 4 4 1 (fun _ => 0) (fun _ => 0) =
+        (do let alpha ← $ᵗ ZMod (2 ^ 4)
+            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
+            return decide ((alpha.cast : ZMod (2 ^ (4 + 4))) *
+              (∑ l : Fin 1, (chi l).cast * 0) = 0)) ∧
+      ringMacCheckSoundnessAdvGame 4 4 1 (pure ()) (fun _ _ => 0) (fun _ _ => 0) =
+        (do let _ ← pure ()
+            let alpha ← $ᵗ ZMod (2 ^ 4)
+            let chi ← $ᵗ (Fin 1 → ZMod (2 ^ 4))
+            return decide ((∃ _ : Fin 1, plaintextHom 4 4 (0 : ZMod (2 ^ (4 + 4))) ≠ 0) ∧
+              (alpha.cast : ZMod (2 ^ (4 + 4))) *
+                (∑ l : Fin 1, (chi l).cast * 0) = 0)) :=
+  ⟨rfl, rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.MPCSPDZ2k
