@@ -5004,6 +5004,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Relati
 public import CslibFrontier.MachineLearning.OnlineLearning.ConvexOnlineToBatch
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
+public import CslibFrontier.Languages.Electrical.MirrorSymmetry
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Source
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketTerms
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
