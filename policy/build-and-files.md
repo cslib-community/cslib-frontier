@@ -57,14 +57,17 @@ variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_r
 `source-checks` (and local `scripts/check.sh` / `--quick`) runs
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
 `private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
-module-docstring entries) and unused private single-tactic `import Mathlib.Tactic.*` lines
-(honoring `-- shake: keep` and `-- shake: keep-all`; pre-existing findings in modified files are
-noted without blocking; `--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
+module-docstring entries) and unused plain private imports of tracked single-tactic
+`Mathlib.Tactic.*` and leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`,
+excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shake: keep` and
+`-- shake: keep-all`; pre-existing findings in modified files are noted without blocking;
+`--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
-`scripts/proof_lengths.py`, `scripts/check_hub_impact.py`, `scripts/check_pr_names.py`), including
+`scripts/proof_lengths.py`, `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py`,
+`scripts/check_pr_names.py`), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
@@ -107,11 +110,21 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    for `Cslib/Foundations/Data/Encoding.lean`; multi-tape machine files use the upstream root
    namespace `Turing`, everything else `Cslib.*` as upstream does.
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
-   `public import` for API dependencies and plain `import` for proof-only dependencies. Add a
-   module docstring describing the actual API, with applicable `## Main definitions`,
-   `## Main results` and `## References` sections; omit empty sections. Use `public section`
-   with `private` helpers, or per-declaration `public`. Add `@[expose]` only to definitions
-   whose bodies downstream clients need to unfold; do not default to blanket exposure.
+   `public import` for API dependencies and plain `import` for proof-only dependencies. After edits,
+   prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
+   `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
+   other unused or over-broad imports need manual review; add `-- shake: keep` only when an
+   implicitly used import would otherwise be flagged by a dead-import check). Add a module docstring
+   describing the actual API, with applicable `## Main definitions`, `## Main results` and
+   `## References` sections; omit empty sections. Use `public section` with `private` helpers, or
+   per-declaration `public`. Add `@[expose]` only to definitions whose bodies downstream clients
+   need to unfold; do not default to blanket exposure. For each of the module's new or changed
+   non-exposed `public` `def`s (including inside `public section`) appearing in public statements
+   (theorem types, or definition/instance types, exposed bodies or fields), provide the public
+   interface external `module` clients need without `import all`: equation or `_iff` lemmas,
+   behavioral specifications or bounds (for opaque programs, constructions or values), provided
+   operations (for abstract handle types), or—for a predicate—intro lemmas where callers must
+   discharge it and eliminator lemmas where callers consume or refute it (`¬ P`).
    Because `scripts/build.sh` (`lake build`) does not run Batteries' post-build declaration
    linters, add a `/-- ... -/` docstring when removing `private` to promote a public definition
    (Batteries' `docBlame` checks non-private non-theorem declarations, exempting registered

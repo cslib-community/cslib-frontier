@@ -42,8 +42,8 @@ write programs over `ℕ → ℕ`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.packedWords`, `wordOffset`, `bitOffset`,
-  `lowWidth`, `highWidth`: space and index-offset functions.
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.packedWords`, `PackedBlock`,
+  `wordOffset`, `bitOffset`, `lowWidth`, `highWidth`: space, block, and index-offset functions.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPacked`, `writePacked`: pure bit-packed
   read and write operations on word memory `ℕ → ℕ`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPackedCode`, `writePackedCode`:
@@ -52,12 +52,15 @@ write programs over `ℕ → ℕ`.
 
 ## Main results
 
-* `div_add_packedWords_le`, `packedWords_add_le`, `div_add_mul_packedWords_le`: ceiling-division
-  subadditivity bounds for `packedWords`.
+* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`,
+  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`: ceiling-division subadditivity bounds for
+  `packedWords`.
 * `pred_mul_self_lt_two_pow`, `mod_mul_lt_two_pow`: `(w - 1) * w < 2 ^ w` and
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
   `(idx * k) / w` and `(idx * k) % w`.
+* `readBitSlice_congr`, `writeBitSlice_outside`, `writeBitSlice_lt_two_pow`: two-word congruence,
+  two-address frame, and word-boundedness laws for `readBitSlice` and `writeBitSlice`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
   `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
   for `readPacked` and `writePacked`.
@@ -97,6 +100,14 @@ theorem div_add_packedWords_le (B C₀ N_aux k_aux w : ℕ) :
         w * ((B + N_aux * k_aux + w - 1) / w + 2))
     omega
 
+/-- Ceiling-division subadditivity for two bit counts, derived from `div_add_packedWords_le`. -/
+theorem ceil_div_add_le (A B w : ℕ) :
+    (A + w - 1) / w + (B + w - 1) / w ≤ (A + B + w - 1) / w + 1 := by
+  have h := div_add_packedWords_le A 0 B 1 w
+  unfold packedWords at h
+  rw [Nat.mul_one] at h
+  omega
+
 /-- Ceiling-division subadditivity for `packedWords`:
 `packedWords N₁ k₁ w + packedWords N₂ k₂ w ≤ (N₁ * k₁ + N₂ * k₂ + w - 1) / w + 5`. -/
 theorem packedWords_add_le (N₁ k₁ N₂ k₂ w : ℕ) :
@@ -116,6 +127,33 @@ theorem div_add_mul_packedWords_le (c B C₀ N_aux k_aux w : ℕ) :
     have h2 := ih (B + N_aux * k_aux) (C₀ + 3)
     rw [show B + N_aux * k_aux + c * N_aux * k_aux = B + (c + 1) * N_aux * k_aux by ring] at h2
     rw [Nat.add_one_mul]; omega
+
+/-- Bit-packed array block specification `(copies, count, bits)` for weighted word-space sums. -/
+structure PackedBlock where
+  /-- Number of copies of the bit-packed array. -/
+  copies : ℕ
+  /-- Number of entries in each copy. -/
+  count : ℕ
+  /-- Bit-width per entry. -/
+  bits : ℕ
+
+/-- Weighted sum of `packedWords` over a list of `PackedBlock`s is bounded by the combined
+ceiling-divided bit total plus `3` words per block copy. -/
+theorem sum_mul_packedWords_le (w : ℕ) :
+    ∀ l : List PackedBlock,
+      (l.map fun b => b.copies * packedWords b.count b.bits w).sum ≤
+        ((l.map fun b => b.copies * b.count * b.bits).sum + w - 1) / w +
+          3 * (l.map PackedBlock.copies).sum
+  | [] => by simp
+  | b :: l => by
+    have ih := sum_mul_packedWords_le w l
+    have hstep := div_add_mul_packedWords_le b.copies
+      (l.map fun x => x.copies * x.count * x.bits).sum (3 * (l.map PackedBlock.copies).sum)
+      b.count b.bits w
+    rw [Nat.add_comm ((l.map fun x => x.copies * x.count * x.bits).sum)
+      (b.copies * b.count * b.bits)] at hstep
+    simp only [List.map_cons, List.sum_cons]
+    omega
 
 /-- Overflow-free word offset `(idx / w) * k + ((idx % w) * k) / w`, equal to `(idx * k) / w`. -/
 @[expose]
@@ -378,6 +416,23 @@ theorem readBitSlice_writeBitSlice_of_disjoint {base wOff bOff k wOff' bOff' k' 
   · rw [show base + wOff' + 1 = base + (wOff' + 1) by omega,
       hdisj_sub (wOff' + 1) 0 k₁' (by omega) (by omega)]
 
+/-- `readBitSlice` depends only on the two backing words at `base + wOff` and `base + wOff + 1`
+(allowing distinct bases and word offsets). -/
+theorem readBitSlice_congr {base₁ wOff₁ base₂ wOff₂ bOff k w : ℕ} {mem₁ mem₂ : ℕ → ℕ}
+    (h0 : mem₁ (base₁ + wOff₁) = mem₂ (base₂ + wOff₂))
+    (h1 : mem₁ (base₁ + wOff₁ + 1) = mem₂ (base₂ + wOff₂ + 1)) :
+    readBitSlice base₁ wOff₁ bOff k w mem₁ = readBitSlice base₂ wOff₂ bOff k w mem₂ := by
+  dsimp only [readBitSlice]
+  rw [h0, h1]
+
+/-- Writing a bit slice at `(base + wOff, bOff)` leaves every address other than `base + wOff`
+and `base + wOff + 1` unchanged. -/
+theorem writeBitSlice_outside {base wOff bOff k w : ℕ} {mem : ℕ → ℕ} {val addr : ℕ}
+    (h0 : addr ≠ base + wOff) (h1 : addr ≠ base + wOff + 1) :
+    writeBitSlice base wOff bOff k w mem val addr = mem addr := by
+  dsimp only [writeBitSlice]
+  rw [Function.update_of_ne h1, Function.update_of_ne h0]
+
 /-- Read the `k`-bit entry at index `idx` from bit-packed array at `base` on a `w`-bit machine. -/
 @[expose]
 def readPacked (base k w : ℕ) (mem : ℕ → ℕ) (idx : ℕ) : ℕ :=
@@ -435,8 +490,7 @@ theorem writePacked_outside {base N k w : ℕ} (hw : 0 < w) (mem : ℕ → ℕ)
     (haddr : ¬(base ≤ addr ∧ addr < base + packedWords N k w)) :
     writePacked base k w mem idx val addr = mem addr := by
   have := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  dsimp only [writePacked, writeBitSlice]
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact writeBitSlice_outside (by omega) (by omega)
 
 /-- `readPacked` depends only on memory addresses in `[base, base + packedWords N k w)`. -/
 theorem readPacked_congr {base N k w : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
@@ -444,8 +498,7 @@ theorem readPacked_congr {base N k w : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ �
     {idx : ℕ} (hidx : idx < N) :
     readPacked base k w mem₁ idx = readPacked base k w mem₂ idx := by
   have := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  dsimp only [readPacked, readBitSlice]
-  rw [h _ ⟨by omega, by omega⟩, h _ ⟨by omega, by omega⟩]
+  exact readBitSlice_congr (h _ ⟨by omega, by omega⟩) (h _ ⟨by omega, by omega⟩)
 
 /-- `readPacked` on `[off_r, off_r + packedWords N_r k_r w)` is invariant under `writePacked` on a
 disjoint segment `[off_w, off_w + packedWords N_w k_w w)`. -/
@@ -487,19 +540,34 @@ theorem shiftLeft_lt_two_pow_of_lt {x a b w : ℕ} (hx : x < 2 ^ a) (hab : a + b
     x <<< b < 2 ^ w :=
   (Nat.shiftLeft_lt hx).trans_le (Nat.pow_le_pow_right two_pos hab)
 
-/-- `writePacked base k w mem idx val` preserves word-boundedness (`< 2 ^ w`) at every memory
-address whenever `0 < w` and `k ≤ w`. -/
-theorem writePacked_lt_two_pow {base k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) {mem : ℕ → ℕ}
-    (hmem : ∀ addr, mem addr < 2 ^ w) (idx val : ℕ) (addr : ℕ) :
-    writePacked base k w mem idx val addr < 2 ^ w := by
+/-- `writeBitSlice base wOff bOff k w mem val` preserves word-boundedness (`< 2 ^ w`) at every
+memory address whenever `k ≤ w`. -/
+theorem writeBitSlice_lt_two_pow {base wOff bOff k w : ℕ} (hkw : k ≤ w)
+    {mem : ℕ → ℕ} (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
+    writeBitSlice base wOff bOff k w mem val addr < 2 ^ w := by
   have upd_lt {f : ℕ → ℕ} (hf : ∀ a, f a < 2 ^ w) {u d : ℕ} (hd : d < 2 ^ w) (a : ℕ) :
       Function.update f u (f u ^^^ d) a < 2 ^ w := by
     rcases eq_or_ne a u with rfl | hne
-    · rw [Function.update_self]; exact Nat.xor_lt_two_pow (hf _) hd
-    · rw [Function.update_of_ne hne]; exact hf a
-  have h0 := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
-  have h1 := lowWidth_add_highWidth k w idx
-  exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
+    · rw [Function.update_self]
+      exact Nat.xor_lt_two_pow (hf _) hd
+    · rw [Function.update_of_ne hne]
+      exact hf a
+  have h1 : k - min k (w - bOff) ≤ w := by omega
+  by_cases hb : bOff < w
+  · have h0 : bOff + min k (w - bOff) ≤ w := by omega
+    exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
+  · have hk0 : min k (w - bOff) = 0 := by omega
+    have hlow : ((((mem (base + wOff) >>> bOff) &&& (2 ^ min k (w - bOff) - 1)) ^^^
+        (val &&& (2 ^ min k (w - bOff) - 1))) <<< bOff) < 2 ^ w := by
+      simp [hk0]
+    exact upd_lt (upd_lt hmem hlow) (by fits) addr
+
+/-- `writePacked base k w mem idx val` preserves word-boundedness (`< 2 ^ w`) at every memory
+address whenever `k ≤ w`. -/
+theorem writePacked_lt_two_pow {base k w : ℕ} (hkw : k ≤ w) {mem : ℕ → ℕ}
+    (hmem : ∀ addr, mem addr < 2 ^ w) (idx val : ℕ) (addr : ℕ) :
+    writePacked base k w mem idx val addr < 2 ^ w :=
+  writeBitSlice_lt_two_pow hkw hmem val addr
 
 /-! ## Section 4: Structured Word-RAM programs (`readPackedCode` and `writePackedCode`) -/
 
