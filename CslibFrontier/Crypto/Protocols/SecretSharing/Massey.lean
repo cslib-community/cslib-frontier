@@ -77,6 +77,8 @@ generator matrices and composed monotone span programs to
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SecretSharing.massey_weight_sum_eq`: explicit-weight secret
+  reconstruction for `masseyMSP G h` from spanning party columns without `Classical.choose`.
 * `Cslib.Crypto.Protocols.SecretSharing.masseyAccessStructure_authorized_iff_exists_weights`,
   `Cslib.Crypto.Protocols.SecretSharing.massey_codeword_reconstruct`: spanning-weight
   characterization and codeword reconstruction.
@@ -87,9 +89,8 @@ generator matrices and composed monotone span programs to
 * `Cslib.Crypto.Protocols.SecretSharing.masseyMSP_accepts_iff`,
   `Cslib.Crypto.Protocols.SecretSharing.masseyMSP_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.masseyCodeword_of_linearShare`,
-  `Cslib.Crypto.Protocols.SecretSharing.linearShare_of_masseyCodeword`,
-  `Cslib.Crypto.Protocols.SecretSharing.massey_weight_sum_eq`: set-level correspondence and
-  explicit-weight reconstruction between Massey's linear-code LSSS and `masseyMSP G h`.
+  `Cslib.Crypto.Protocols.SecretSharing.linearShare_of_masseyCodeword`: set-level correspondence
+  between Massey's linear-code LSSS and `masseyMSP G h`.
 * `Cslib.Crypto.Protocols.SecretSharing.or_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.and_accessStructure`,
   `Cslib.Crypto.Protocols.SecretSharing.linearShare_or_inl`,
@@ -604,6 +605,14 @@ theorem linearShare_of_masseyCodeword (G : Matrix (Fin k) (Fin (n + 1)) F)
     rw [hv_cons, ← masseyCoordEquiv_partyCol G htarget i, hdot, LinearEquiv.symm_apply_apply,
       dotProduct_comm]
 
+end MasseyToMSP
+
+end Massey
+
+section MasseyWeightReconstruction
+
+variable {F : Type*} [Field F] {k n : ℕ}
+
 /-- Any linear combination `∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G`
 reconstructs `secret` from `linearShare (masseyMSP G htarget) ρ secret` without invoking
 `Classical.choose`. -/
@@ -622,9 +631,7 @@ theorem massey_weight_sum_eq (G : Matrix (Fin k) (Fin (n + 1)) F)
     _ = (u ᵥ* G) 0 := massey_codeword_reconstruct G w hw u
     _ = secret := hu0
 
-end MasseyToMSP
-
-end Massey
+end MasseyWeightReconstruction
 
 section MSPAccessComposition
 
