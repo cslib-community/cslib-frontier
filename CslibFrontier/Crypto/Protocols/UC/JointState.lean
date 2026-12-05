@@ -968,7 +968,7 @@ theorem RealizesWithin.compose_toJoint {m n : ℕ}
       (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   have htrans := ((EmulatesWithin.compose (toJoint_polyBounded hρ) h).trans
-    (EmulatesWithin.toJoint_multiSession ρ F) (fun _ _ _ _ _ => le_rfl)).mono
+    (EmulatesWithin.toJoint_multiSession ρ F)).mono
     (fun _ _ _ => by rw [add_zero])
   rwa [Polynomial.X_comp] at htrans
 

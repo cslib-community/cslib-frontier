@@ -109,7 +109,13 @@ open scoped NNReal
 
 /-- Two families of games are concretely `(Within, ε)`-indistinguishable when at every security
 parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary` has
-distinguishing advantage at most `ε n r`. -/
+distinguishing advantage at most `ε n r`.
+
+Because `adversary` is chosen independently at each `n` and `r`, do not instantiate `Within` with
+asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine); for
+computational security, time-based predicates must bound encoded description size (covering both
+control-state count and work-tape count / transition-table size, #5285). Statistical and
+query-only bounds are unaffected. -/
 @[expose] def IndistinguishableWithin {Adversary Resource : Type*}
     (game1 game2 : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -119,7 +125,13 @@ distinguishing advantage at most `ε n r`. -/
 
 /-- A family of one-sided search or forgery games is concretely `(Within, ε)`-secure when at every
 security parameter `n` and resource budget `r`, every adversary satisfying `Within n r adversary`
-succeeds with probability at most `ε n r`. -/
+succeeds with probability at most `ε n r`.
+
+Because `adversary` is chosen independently at each `n` and `r`, do not instantiate `Within` with
+asymptotic `IsPPT` or `IsOraclePPT` (which admits an `n`-dependent hardwired machine); for
+computational security, time-based predicates must bound encoded description size (covering both
+control-state count and work-tape count / transition-table size, #5285). Statistical and
+query-only bounds are unaffected. -/
 @[expose] def SuccWithin {Adversary Resource : Type*}
     (game : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
@@ -331,19 +343,39 @@ end SuccWithin
 /-! ### Standard query, time, and `(t, q)` concrete resource predicates -/
 
 /-- At parameter `n`, the empty-auxiliary execution `adversary n []` makes at most `q` external
-queries on every path. -/
+queries on every path. It inspects only empty auxiliary input `[]`, leaving `adversary n z`
+unconstrained for `z ≠ []`. -/
 @[expose] def WithinQueries {Query α : Type} {spec : Query → Type}
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   (adversary n []).IsQueryBounded q
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting fair-coin machine taking at most
-`t` steps on all auxiliary inputs of length at most `auxLen n`. -/
+`t` steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesInTime` bounds neither control-state count, work-tape count `k`, nor encoded
+description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a hardwired
+lookup/trie machine meets `t` once `t` covers reading the encoded input, writing output, and
+halting, collapsing non-trivial computational error bounds (statistical/information-theoretic
+bounds are unaffected). See `AttackResources` (budget record needing caller-supplied size/execution
+certificates, not a `Within` predicate) and quantum `WithinOracleCircuits` (`Within` predicate
+bounding generated `encOracleCircuitDescription` length, excluding static generator code and
+offline generation). -/
 @[expose] def WithinTimeUpTo {β : Type} (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → ProbComp β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-fair-coin machine taking at most `t` steps. -/
+fair-coin machine taking at most `t` steps.
+
+Warning: like `WithinTimeUpTo`, `ComputesInTime` leaves control-state count, work-tape count `k`,
+and encoded description size unbounded (#5285); a hardwired lookup/trie machine meets `t` once `t`
+covers reading the encoded input, writing output, and halting, collapsing non-trivial computational
+error bounds under `IndistinguishableWithin`/`SuccWithin` (statistical/information-theoretic bounds
+are unaffected). Halting realization is still required on all inputs, but `t` is enforced only at
+`[]` (`T n 0 ≤ t`), leaving `t` unenforced on `z ≠ []` (use `WithinTimeUpTo`). `AttackResources` is
+a budget record needing caller-supplied certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 abbrev WithinTime {β : Type} (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → ProbComp β) → Prop :=
   WithinTimeUpTo output (fun _ => 0)
@@ -356,14 +388,36 @@ theorem withinTime_iff {β : Type} {output : β ↪ List Bool} {n t : ℕ}
   simp [WithinTime, WithinTimeUpTo]
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting oracle machine taking at most `t`
-steps on all auxiliary inputs of length at most `auxLen n`. -/
+steps on all auxiliary inputs of length at most `auxLen n`.
+
+Warning: `ComputesOracleInTime` bounds neither control-state count, work-tape count `k`, nor
+encoded description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a
+hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the encoded input,
+writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
+reading replies, writing output) and halting, collapsing non-trivial computational error bounds
+(statistical and implied `t`-query bounds are unaffected). See `AttackResources` (budget record
+needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
+`WithinOracleCircuits` (`Within` predicate bounding generated `encOracleCircuitDescription` length,
+excluding static generator code and offline generation). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (auxLen : ℕ → ℕ)
     (n t : ℕ) (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
   ∃ T : ℕ → ℕ → ℕ, (∀ m ≤ auxLen n, T n m ≤ t) ∧ ComputesOracleInTime output T adversary
 
 /-- At parameter `n` on empty auxiliary input `[]`, `adversary` is realized by a uniform halting
-oracle machine taking at most `t` steps. -/
+oracle machine taking at most `t` steps.
+
+Warning: like `WithinOracleTimeUpTo`, `ComputesOracleInTime` leaves control-state count, work-tape
+count `k`, and encoded description size unbounded (#5285); a hardwired lookup/trie machine meets
+`t` once `t` covers full I/O (reading the encoded input, writing queries at `≤ 1` symbol per
+ordinary step per channel, `1` `.query` step per submission, reading replies, writing output) and
+halting, collapsing non-trivial computational error bounds under
+`IndistinguishableWithin`/`SuccWithin` (statistical and implied empty-aux `t`-query bounds are
+unaffected). Halting realization is still required on all inputs, but `t` is enforced only at `[]`
+(`T n 0 ≤ t`), leaving `t` unenforced on `z ≠ []` (use `WithinOracleTimeUpTo`). `AttackResources`
+is a budget record needing caller-supplied certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 abbrev WithinOracleTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) :
     ℕ → ℕ → (ℕ → List Bool → WordOracleComp Operation β) → Prop :=
@@ -379,7 +433,20 @@ theorem withinOracleTime_iff {Operation β : Type} [DecidableEq Operation]
 
 /-- Joint `(t, q)` concrete adversary predicate at parameter `n`: `adversary` is realized by a
 uniform halting oracle machine within `t` steps on `(n, [])` and makes at most `q` external queries
-on `(n, [])`. -/
+on `(n, [])`.
+
+Warning: `ComputesOracleInTime` bounds neither control-state count, work-tape count `k`, nor
+encoded description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a
+hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the encoded input,
+writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
+reading replies, writing output) and halting, collapsing non-trivial computational error bounds
+(statistical bounds and query-only bounds on `q` at `[]` are unaffected). The time conjunct
+requires halting realization on all inputs while enforcing `t` only at `[]`, and the query conjunct
+inspects only `adversary n []`, leaving `t` and `q` unenforced on `z ≠ []` (use
+`WithinOracleTimeUpTo` alongside a query bound on `adversary n z`). `AttackResources` is a budget
+record needing caller-supplied size/execution certificates (not a `Within` predicate); quantum
+`WithinOracleCircuits` is a `Within` predicate bounding generated `encOracleCircuitDescription`
+length (excluding static generator code and offline generation). -/
 @[expose] def WithinTimeAndQueries {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (n : ℕ) (r : ℕ × ℕ)
     (adversary : ℕ → List Bool → WordOracleComp Operation β) : Prop :=

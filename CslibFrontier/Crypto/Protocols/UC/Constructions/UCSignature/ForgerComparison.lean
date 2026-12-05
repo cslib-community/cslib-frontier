@@ -24,7 +24,7 @@ on words, with the replies of the signing oracle read up to a cut and the replie
 environment read up to a cap, and it is strict polynomial time (`isOraclePPT_sigCutForger`).
 This module proves that the two forgers win the unforgeability experiment with the same
 probability when the cut and the cap are a cap on the replies of the signature protocol to the
-environment, which is the condition inside `SigReplyFit`.
+environment, which is the condition inside `Computational.ProtocolCap`.
 
 ## Main result
 
@@ -850,7 +850,7 @@ reduction and the forger `sigCutForger`, which reads the replies of the signing 
 replies to the environment only up to `cap`, win the unforgeability experiment with the same
 probability, when the encoded replies of the corruption-routed signature protocol to the
 environment `Z` fit `cap` on every run from an initial state of the protocol, against every
-oracle. This is the condition inside `SigReplyFit`.
+oracle. This is the condition inside `Computational.ProtocolCap`.
 
 Until a forgery is recorded, the run under either forger is a run of the signature protocol with
 the key pair of the experiment, with the same replies, so the replies fit `cap` and the cuts
