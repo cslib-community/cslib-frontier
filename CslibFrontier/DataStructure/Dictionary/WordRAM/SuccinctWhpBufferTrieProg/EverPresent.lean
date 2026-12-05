@@ -62,7 +62,7 @@ private theorem realizes_bufEverLeafRt :
       (fun w d _ => BufRtEnvGen w d.1 ∧ d.2 < brMaxNodes d.1)
       (fun _ _ => 0) := by
   unfold bufEverLeafRtProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   realize
   all_goals
     rcases d with ⟨rt, leaf⟩

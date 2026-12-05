@@ -1284,6 +1284,7 @@ Ran Canetti.
 Cryptology ePrint Archive, Paper 2003/239, August 15, 2004 revision (preliminary version in CSFW 2004). https://eprint.iacr.org/2003/239 . Locators in [Protocols/UC/Constructions/UCSignature/ConverseEnv.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean) and [Protocols/UC/Constructions/UCSignature/Converse.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean) refer to the August 15, 2004 revision: Sections 2.2 and 2.3, Definition 1 and Theorem 2 (pp. 12–13).
 `eufCma_of_emulatesOn` formalizes the unforgeability case (III) of the necessity direction of Theorem 2 in this library's typed, pull-based, profile-restricted, uniform strict polynomial-time `Computational.EmulatesOn` model (`sigSource` and `sigTarget` at `sigPartyPort` and `sigRealNetPort`), with the reduction proving that `sigForgerEnv` meets the reply-length cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 Whereas Canetti's Section 2.3 necessity proof also derives completeness and verification consistency from UC realization, `WordSignatureScheme` in Lean already supplies perfect completeness (`WordSignatureScheme.verify_sign`) and verification consistency (deterministic `WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and uniform strict word-level PPT.
+[StateCodec.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/StateCodec.lean) provides the shared word-model `SigState` codec and transition bounds for `fsig` (Section 2.2).
 No implication to or from interactive Turing machine UC security ([canetti20](#canetti20)) is claimed.
 
 <a id="canetti20"></a>
@@ -5578,7 +5579,8 @@ The paper's lemma is over a field with `2n` variables, and its size counts binar
 In that application, `A` indexes linked-bit assignments, `P` indexes the `R` processors, `query a p` is the exponent of `∏ i, Z_{i,x_i}` at processor `p`, the sum of products of coordinates is `A_D = F_D(Y(X))`, and `ν` represents `μ`.
 The identity allows arbitrary `m` and arbitrary requested input monomials.
 Internal records cap the total degree and left split degree at `n` to match the table indices, and store the literal degrees when the total degree is at most `n`.
-The binary-guess program without private jobs, its preorder record checks, the `M^{O(1)}`-bit exponent encoding and the `T_+` time bound remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Preorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable/Preorder.lean) verifies that a scan begun at a single root within the table's degree bound empties its pending stack exactly for the complete preorder words of that root's parse choices.
+The binary-guess program without private jobs, its machine implementation of the checks, the `M^{O(1)}`-bit exponent encoding and the `T_+` time bound remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 
 <a id="openai-job-stream26"></a>
 ## openai-job-stream26

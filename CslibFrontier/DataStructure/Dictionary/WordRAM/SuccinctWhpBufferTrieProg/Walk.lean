@@ -84,7 +84,7 @@ private theorem realizes_bufWalkStep :
       BufWalkStepPre
       (fun _ _ => 0) := by
   unfold bufWalkStepProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   realize
   all_goals
     rcases d with ⟨rt, ⟨alive, ⟨cur, r_cur⟩⟩⟩

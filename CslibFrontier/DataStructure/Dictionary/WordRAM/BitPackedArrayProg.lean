@@ -55,6 +55,7 @@ certificates (`realizesBounded_readPackedGen`, `realizes_writePackedGen`).
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.writePackedCode_not_readsWidth`:
   width-opcode freedom (`¬ReadsWidth`) of `readPackedCode` and `writePackedCode`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizesBounded_readPackedGen`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_writePackedGen`: uniform
   parameter-free `RealizesBounded .exact` / `Realizes .exact` certificates for `readPackedGenProg`
   and `writePackedGenProg`.
@@ -154,13 +155,13 @@ theorem validHistory_writePackedProg {w base offset N k idx val : ℕ} {s : Memo
   all_goals first | ((try dsimp only); omega) | fits
 
 /-- `writePackedProg` preserves `Memory.WellFormed w` at every interpreter width `w'` whenever
-`0 < w` and `k ≤ w`. -/
+`k ≤ w`. -/
 theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ}
-    {s : Memory.State} (hw : 0 < w) (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
+    {s : Memory.State} (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
     Memory.WellFormed w
       ((Memory.spec w').clientState s (writePackedProg base offset k w idx val)) := by
   rw [clientState_width, clientState_writePackedProg]
-  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hw hkw hwf.mem_fits idx val⟩
+  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
 
 /-- `readPackedCode` does not invoke `Op.width`. -/
 theorem readPackedCode_not_readsWidth :
@@ -279,6 +280,15 @@ theorem realizesBounded_readPackedGen :
       rw [Data.comap_extend hperm_inj, hy2]
       dsimp only [Data.comap]
       rw [hmem₄, ← heq]
+
+/-- Uniform exact packed reader for callers that use the ordinary realization calculus. -/
+theorem realizes_readPackedGen :
+    Realizes .exact readPackedGenProg
+      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun w (((base, offset), (k, w')), idx) _ => ∃ N, w = w' ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧
+        Fits w (base + offset + packedWords N k w))
+      (fun _ _ => 0) :=
+  realizesBounded_readPackedGen.toRealizes
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writePackedGenProg`. -/
 theorem realizes_writePackedGen :

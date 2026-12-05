@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg
-import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
@@ -168,7 +167,7 @@ private theorem emptyBufTrieMemRep {base c U V w n_max ep : ℕ} {mem : ℕ → 
   let totalBack ← pure d.2
   let rt ← mkHealRtGenProg (cp, base)
   let zero_v ← pure 0
-  let freeTop ← subSatProg (hlPoolSize rt, totalBack)
+  let freeTop ← clampSubProg (hlPoolSize rt, totalBack)
   let _ ← fillPoolOwnerLoopProg (((rt, totalBack), zero_v), hlPoolSize rt)
   let _ ← fillFreeStackLoopProg (((rt, (totalBack, freeTop)), zero_v), hlPoolSize rt)
   let _ ← fillLocStateOuterLoopProg ((rt, zero_v), hlM rt)
@@ -316,9 +315,7 @@ private theorem csrToFastPart1_spec {c U V w n_max base : ℕ}
         (hbp_ev _ le_rfl)) <| h_fbp.seq <| h_pt.seq <|
       FrameStep.bind_readOnly (mkHealRtGenProg_spec hth h_pt.dst) <| by
         simp only [hlM_mk, hlPoolSize_mk]
-        exact FrameStep.bind_readOnly
-          ⟨clientState_subSatProg .., clientResult_subSatProg ..,
-            fun _ => validHistory_subSatProg ..⟩ h_pt_ras).mono
+        exact FrameStep.bind_readOnly (clampSubProg_spec htb_le h_pt.dst) h_pt_ras).mono
   refine ⟨h_ras.dst, h1,
     SeedWhpMemRep.congr_hash hw (fun a _ _ => (h1.frame a (by simp only [Set.mem_Ico]; omega)).symm)
       hseed,
@@ -351,7 +348,7 @@ private theorem realizes_csrToFastPart1a :
       CsrToFastPart1Pre
       (fun _ _ => 0) := by
   unfold csrToFastPart1aProg
-  realize [realizes_mkHealRtGen, realizes_mkPermRtGen, realizesBounded_readPackedGen.toRealizes,
+  realize [realizes_mkHealRtGen, realizes_mkPermRtGen, realizes_readPackedGen,
     realizes_writePackedGen, realizes_bpPrefixLoop, realizes_fillBackPtrOuterLoop,
     realizes_permuteByTarget]
   all_goals (
@@ -384,7 +381,7 @@ private theorem realizes_csrToFastPart1b :
       (fun w d _ => WhpLargeEnvGen w d.1.1 d.1.2)
       (fun _ _ => 0) := by
   unfold csrToFastPart1bProg
-  realize [realizes_mkHealRtGen, realizesBounded_subSat.toRealizes, realizes_fillPoolOwnerLoop,
+  realize [realizes_mkHealRtGen, realizes_clampSub, realizes_fillPoolOwnerLoop,
     realizes_fillFreeStackLoop, realizes_fillLocStateOuterLoop, realizes_resetAllSlicesLoop]
   all_goals (
     rcases d with ⟨⟨cp, base⟩, tb⟩

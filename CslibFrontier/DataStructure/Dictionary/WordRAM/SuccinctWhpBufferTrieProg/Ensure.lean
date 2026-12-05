@@ -176,7 +176,7 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : �
     BufEpFrame base c U V w n_max ep s.mem s'.mem := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   set rt := mkBufRt c U V w n_max base ep
   have hd : BufRtDisj c w n_max rt := rt_disj_le c U V w n_max base ep hep
   obtain ⟨hna_lt_sp, -, hc_seg, hm_seg, -⟩ : BufRtSegLe c U V w n_max base rt :=
@@ -276,7 +276,7 @@ private theorem realizes_bufEnsureStep :
       BufEnsureStepPre
       (fun _ _ => 0) := by
   unfold bufEnsureStepProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have han := realizes_bufAllocNodeRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize

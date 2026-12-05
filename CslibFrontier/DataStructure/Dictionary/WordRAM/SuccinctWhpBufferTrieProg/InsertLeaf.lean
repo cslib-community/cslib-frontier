@@ -97,7 +97,7 @@ private theorem bufWriteItemTripleRtProg_step {c U V w n_max base ep id leaf b l
             (writePacked (base + brOffItems (mkBufRt c U V w n_max base ep)) (globalPtrBits n_max)
               w s.mem id leaf) (qEpochWhp n_max + id) b) (2 * qEpochWhp n_max + id) loc,
         frontier := s.frontier } () 12 := by
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hi_seg := (rt_seg_le c U V w n_max base ep hep).items_le
   have hi0 : id < 6 * qEpochWhp n_max + 6 := by omega
   have hi1 : qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 := by omega
@@ -240,7 +240,7 @@ theorem realizes_bufInsertLeafRt :
       BufInsertLeafPre
       (fun _ _ => 0) := by
   unfold bufInsertLeafRtProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have hfr := realizes_bufInsertFreshRt
   have hup := realizes_bufInsertUpdRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
@@ -311,7 +311,7 @@ theorem bufInsertLeafRtProg_spec {c U V w n_max base ep leaf b loc : ℕ}
     BufEpFrame base c U V w n_max ep s1.mem s'.mem := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   set rt := mkBufRt c U V w n_max base ep
   have hd : BufRtDisj c w n_max rt := rt_disj_le c U V w n_max base ep hep
   obtain ⟨-, hia_lt_sp, -, hm_seg, hi_seg⟩ : BufRtSegLe c U V w n_max base rt :=

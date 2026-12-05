@@ -80,7 +80,7 @@ theorem realizes_readQuotGen :
       (fun w ((cp, base), p) _ => WhpLargeEnvGen w cp base ∧ p < wpNMax cp)
       (fun _ _ => 0) := by
   unfold readQuotGenProg
-  realize [realizesBounded_readPackedGen.toRealizes]
+  realize [realizes_readPackedGen]
   exact quot_pre_safe h
 
 theorem readQuotGenProg_spec {c U V w n_max base p : ℕ} {fs : FastState} {s : Memory.State}
@@ -180,7 +180,7 @@ theorem realizes_readValGen :
       (fun w ((cp, base), p) _ => WhpLargeEnvGen w cp base ∧ p < wpNMax cp)
       (fun _ _ => 0) := by
   unfold readValGenProg
-  realize [realizesBounded_readPackedGen.toRealizes]
+  realize [realizes_readPackedGen]
   exact val_pre_safe h
 
 theorem readValGenProg_spec {c U V w n_max base p : ℕ} {fs : FastState} {s : Memory.State}
@@ -268,7 +268,7 @@ private theorem backPtr_realize_bounds {w base b k : ℕ} {cp : WhpCoreParams}
   have hw_eq := henv.2.2.1; subst hw_eq
   have hth := henv.2.2.2.1
   have hmcb := (large_index_bounds hth).1
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   simp only [wp_large_M hth, wp_large_capBack hth, wp_large_offBackPtr hth,
     wp_large_globalPtrBits hth, wp_large_w hth] at hb hk ⊢
   have hidx := mul_add_lt_mul_bound hb hk
@@ -295,7 +295,7 @@ theorem realizes_readBackPtrGen :
         WhpLargeEnvGen w cp base ∧ b < wpM cp ∧ k < wpCapBack cp)
       (fun _ _ => 0) := by
   unfold readBackPtrGenProg
-  realize [realizesBounded_readPackedGen.toRealizes]
+  realize [realizes_readPackedGen]
   all_goals first | exact (backPtr_realize_bounds h).1 | exact (backPtr_realize_bounds h).2
 
 theorem readBackPtrGenProg_spec {c U V w n_max base b k : ℕ} {fs : FastState}
@@ -352,7 +352,7 @@ theorem writeBackPtrGenProg_fastStep {c U V w n_max base b k pSlot : ℕ}
   have hth := henv.2.2.2.1
   have hw := henv.2.1
   have hch := largeOffsetChain c U V w n_max
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hp_g : pSlot < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max hp_le
   set idxW := b * capBackWhp n_max + k
   have hidxW := mul_add_lt_mul_bound hb hk

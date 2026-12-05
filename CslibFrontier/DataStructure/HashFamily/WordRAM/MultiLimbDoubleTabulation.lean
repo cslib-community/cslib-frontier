@@ -271,7 +271,7 @@ private theorem realizes_evalMultiLimbStep :
       (appendWords encMultiLimbEnv encMultiLimbState) encMultiLimbState
       MultiLimbStepPre (fun _ _ => 0) := by
   unfold evalMultiLimbStep
-  realize [BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes,
+  realize [BitPackedDoubleTabulation.realizes_evalGen,
     MaskedLimbInsert.realizesBounded_insertMaskedLimb.toRealizes]
   all_goals
     rcases d with ⟨⟨hp, sBase, uVal, sStart, sOut⟩, ⟨idx, acc⟩⟩
@@ -416,8 +416,8 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         t = s := by
   intro env
   set bChar := BitPackedDoubleTabulation.hpBChar d.hp
-  obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, hw, _, _, _, _, _, _, _, _, _, hhp⟩ := hpre.hashEnv
   have hmaskEq : BitPackedDoubleTabulation.hpMaskB d.hp = 2 ^ bChar - 1 := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhp⟩ := hpre.hashEnv
     simp [bChar, hhp]
   refine (Memory.FramedTriple.iterate (w := w) (s := s)
     (c := 1 + 2 * BitPackedDoubleTabulation.hpD d.hp * (BitPackedDoubleTabulation.hpCTab d.hp + 2))
@@ -437,12 +437,8 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         unfold evalMultiLimbStep
         simp only [pure_bind]
         rw [validHistory_bind']
-        refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg hhp hw
-          (by simpa only [hhp, BitPackedDoubleTabulation.hpPowB_mk] using hsLt)
-          (by simpa only [bChar, hhp, BitPackedDoubleTabulation.hpCTab_mk,
-            BitPackedDoubleTabulation.hpD_mk, BitPackedDoubleTabulation.hpBChar_mk,
-            BitPackedDoubleTabulation.hpMOut_mk] using hfr),
-          ?_⟩
+        refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg
+          ⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩ hfr, ?_⟩
         rw [BitPackedDoubleTabulation.clientState_evalGenProg]
         split_ifs <;>
         · rw [validHistory_bind']

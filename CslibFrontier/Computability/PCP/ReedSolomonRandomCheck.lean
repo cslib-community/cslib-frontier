@@ -32,7 +32,10 @@ step and then chooses its label uniformly. It checks the word at the selected
 leaf, following Definition 6.7 of [BenSassonSudan2008]. Honest proof trees
 give perfect completeness. For arbitrary trees, rejection probability bounds
 the input's distance to the code with a factor exponential in the recursion depth.
-The encoded verifier and its resource bounds are tracked in #10719.
+The field-valued basis traversal below uses the same terminal test and samples
+its splits from the ordered basis carried by each branch. It supplies the comparison
+for encoded execution at arbitrary ranks. The encoded verifier and its resource
+bounds are tracked in #10719.
 -/
 
 public section
@@ -257,6 +260,65 @@ theorem mem_support_sample [FiniteDimensional (ZMod 2) F] {bases : ReedSolomonBa
       (PMF.mem_support_map_iff _ _ _).2 ⟨path, ih, rfl⟩⟩
 
 end AdditiveReedSolomonPath
+
+/-- The field-valued check with an ordered basis carried along each sampled descent.
+The proof function takes a root-to-cell sequence of row labels (`Sum.inl`) and column
+labels (`Sum.inr`), followed by the two coordinates of an off-graph cell. -/
+noncomputable def reedSolomonBasisRandomCheck [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L)
+    (word : L → F) (proof : List (F ⊕ F) → F → F → F) : PMF Bool :=
+  open Classical in
+  if hk : 7 ≤ k then
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis v hsplit
+    let combined := split.combinedTable word (fun a => proof [] a.val.1 a.val.2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+      if row then (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+        reedSolomonBasisRandomCheck (reedSolomonRowBasis v hv hsplit label.val)
+          (fun z => combined z (split.vertical.eval label))
+          (fun path => proof (.inl label.val :: path))
+      else (Probability.PMF.uniformOfFintype split.columnLabels).bind fun label =>
+        reedSolomonBasisRandomCheck (reedSolomonColumnBasis v hv hsplit)
+          (fun z => combined label z) (fun path => proof (.inr label.val :: path))
+  else PMF.pure (decide (word ∈ reedSolomon Subtype.val (Nat.card L / 8)))
+termination_by k
+decreasing_by all_goals omega
+
+open Classical in
+/-- At a terminal basis the field-valued check decides Reed–Solomon membership. -/
+theorem reedSolomonBasisRandomCheck_of_small [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) (hk : k ≤ 6)
+    (word : L → F) (proof : List (F ⊕ F) → F → F → F) :
+    reedSolomonBasisRandomCheck basis word proof =
+      PMF.pure (decide (word ∈ reedSolomon Subtype.val (Nat.card L / 8))) := by
+  rw [reedSolomonBasisRandomCheck, dite_eq_right (by omega : ¬ 7 ≤ k)]
+
+/-- Above the terminal rank the field-valued check draws a fair branch and then a
+uniform label. The recursive call uses that child's ordered basis and proof prefix. -/
+theorem reedSolomonBasisRandomCheck_of_large [Finite F] {k : ℕ}
+    {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) (hk : 7 ≤ k)
+    (word : L → F) (proof : List (F ⊕ F) → F → F → F) :
+    let v := Subtype.val ∘ basis
+    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+    let hsplit : 5 ≤ k := by omega
+    let split := reedSolomonSplitOfBasis v hsplit
+    let combined := split.combinedTable word (fun a => proof [] a.val.1 a.val.2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    reedSolomonBasisRandomCheck basis word proof =
+      (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+        if row then (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+          reedSolomonBasisRandomCheck (reedSolomonRowBasis v hv hsplit label.val)
+            (fun z => combined z (split.vertical.eval label))
+            (fun path => proof (.inl label.val :: path))
+        else (Probability.PMF.uniformOfFintype split.columnLabels).bind fun label =>
+          reedSolomonBasisRandomCheck (reedSolomonColumnBasis v hv hsplit)
+            (fun z => combined label z) (fun path => proof (.inr label.val :: path)) := by
+  rw [reedSolomonBasisRandomCheck, dite_eq_left hk]
 
 variable [FiniteDimensional (ZMod 2) F]
 

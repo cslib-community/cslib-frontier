@@ -111,7 +111,7 @@ private theorem realizes_fillFinalBktMetaStep :
       HealBktStepPre
       (fun _ _ => 0) := by
   unfold fillFinalBktMetaStepProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have hwp := realizes_writePackedGen
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize

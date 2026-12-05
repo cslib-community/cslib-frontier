@@ -162,7 +162,7 @@ private theorem realizes_initClmulStepGen :
       (WordEncoding.encode (α := ClmulInitEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       InitClmulStepPre (fun _ _ => 0) := by
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨env, idx⟩
     obtain ⟨hw_eq, hidx_lt, hfit_end⟩ := h

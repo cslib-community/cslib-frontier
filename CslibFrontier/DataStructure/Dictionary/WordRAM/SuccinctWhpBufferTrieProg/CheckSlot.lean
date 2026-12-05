@@ -75,7 +75,7 @@ private theorem realizes_bufCheckSlotLeafRt :
       (fun w d _ => BufRtEnvGen w d.1.1 ∧ d.1.2 < brQEp d.1.1 ∧ d.2 < brMaxNodes d.1.1)
       (fun _ _ => 0) := by
   unfold bufCheckSlotLeafRtProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have hrip := realizes_bufReadItemPairRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize
@@ -119,7 +119,7 @@ private theorem realizes_bufCheckSlotInBoundsRt :
         s.mem (brBase d.1 + brHdrNA d.1) ≤ brMaxNodes d.1)
       (fun _ _ => 0) := by
   unfold bufCheckSlotInBoundsRtProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have hsl := realizes_bufCheckSlotLeafRt
   have hcs_p : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl

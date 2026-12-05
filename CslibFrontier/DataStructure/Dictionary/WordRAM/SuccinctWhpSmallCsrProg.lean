@@ -303,7 +303,7 @@ private theorem realizes_smallScanStep :
       SmallScanStepPre
       (fun _ _ => 0) := by
   unfold smallScanStepProg
-  realize [realizesBounded_readPackedGen.toRealizes]
+  realize [realizes_readPackedGen]
   all_goals (
     rcases d with ⟨⟨srt, u_val⟩, i, f1, free1⟩
     clear hwords hmem
@@ -501,8 +501,8 @@ theorem realizes_smallStepOpGen :
       (fun w (((cp, base), _), _) _ => WhpSmallEnvGen w cp base)
       (fun _ _ => 0) := by
   unfold smallStepOpGenProg
-  realize [realizes_extractSmallRtGen, realizes_smallScanLoop,
-      realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
+  realize [realizes_extractSmallRtGen, realizes_smallScanLoop, realizes_readPackedGen,
+      realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, opTag⟩, u_val, v_val⟩
     clear hwords hmem
@@ -922,7 +922,7 @@ private theorem realizes_csrScanStep :
       CsrScanStepPre
       (fun _ _ => 0) := by
   unfold csrScanStepProg
-  realize [realizesBounded_readPackedGen.toRealizes]
+  realize [realizes_readPackedGen]
   all_goals (
     rcases d with ⟨⟨crt, lo, q_val⟩, k, f1⟩
     clear hwords hmem
@@ -1055,7 +1055,7 @@ private theorem realizes_csrShiftDownStep :
       CsrShiftDownStepPre
       (fun _ _ => 0) := by
   unfold csrShiftDownStepProg
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨crt, i₀⟩, k⟩
     dsimp only [CsrShiftDownStepPre] at h
@@ -1201,7 +1201,7 @@ private theorem realizes_csrShiftUpStep :
       CsrShiftUpStepPre
       (fun _ _ => 0) := by
   unfold csrShiftUpStepProg
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨crt, N⟩, k⟩
     dsimp only [CsrShiftUpStepPre] at h
@@ -1355,7 +1355,7 @@ private theorem realizes_csrAdjustStep :
       CsrAdjustStepPre
       (fun _ _ => 0) := by
   unfold csrAdjustStepProg
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨crt, b, decTag⟩, k⟩
     clear hwords hmem
@@ -1445,7 +1445,7 @@ private theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
   intro crt decTag m k f₀ s hbkm hbnd hfb prog s'
   have hw := henv.2.1
   have hsegb := csr_seg_base_bounds base c U V w n_max
-  have hg_le := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hg_le := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   obtain ⟨hsafe, hvp, hres, hfr, hfb', hout⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := csrAdjustStepProg)
     (safe := CsrAdjustStepPre) (d := (crt, (b, decTag))) (n := m)
@@ -1616,7 +1616,7 @@ private theorem realizes_csrReadAndScan :
       (fun w d _ => CsrRtEnvGen w d.1)
       (fun _ _ => 0) := by
   unfold csrReadAndScanProg
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_csrScanLoop]
+  realize [realizes_readPackedGen, realizes_csrScanLoop]
   all_goals (
     rcases d with ⟨crt, b, q_val⟩
     clear hwords hmem
@@ -1915,8 +1915,8 @@ private theorem realizes_csrStepBody :
       CsrStepBodyPre
       (fun _ _ => 0) := by
   unfold csrStepBodyProg
-  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen,
-      realizes_csrShiftUpLoop, realizes_csrShiftDownLoop, realizes_csrAdjustLoop]
+  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_csrShiftUpLoop,
+      realizes_csrShiftDownLoop, realizes_csrAdjustLoop]
   all_goals (
     rcases d with ⟨⟨⟨⟨⟨crt, ok⟩, b, q_val⟩, ⟨lo, hi⟩, N, f1⟩, opTag⟩, v_val⟩
     clear hwords hmem

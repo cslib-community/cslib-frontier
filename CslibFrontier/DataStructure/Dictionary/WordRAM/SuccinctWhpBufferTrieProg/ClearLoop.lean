@@ -104,7 +104,7 @@ private theorem bufClearEdgeRtProg_step {c U V w n_max base ep par ch na ia : �
   by_cases hch : ch < 2 ^ bCharWhp n_max
   · have hidx := child_idx_lt hpar hch
     exact ⟨_, .if_pos hch (CostBoundedStep.writePackedGen hw
-        (globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
+        (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
         (rt_seg_le c U V w n_max base ep hep).child_le),
       bufEpFrame_writeChild hw hep hidx, hT.writeChild hd hw hpar hch (Nat.two_pow_pos _)⟩
   · refine ⟨s.mem, .if_neg hch (.mono (.pure s ())),
@@ -175,7 +175,7 @@ private theorem realizes_bufClearPopRt :
           brMaxNodes d.1)
       (fun _ _ => 0) := by
   unfold bufClearPopRtProg
-  have hrp := realizesBounded_readPackedGen.toRealizes
+  have hrp := realizes_readPackedGen
   have hce := realizes_bufClearEdgeRt
   have hpt := realizes_bufClearPopTailRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
@@ -318,7 +318,7 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
     BufEpFrame base c U V w n_max ep s.mem s'.mem := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   set rt := mkBufRt c U V w n_max base ep
   have hd : BufRtDisj c w n_max rt := rt_disj_le c U V w n_max base ep hep
   obtain ⟨hna_lt_sp, hia_lt_sp, -, hm_seg, -⟩ : BufRtSegLe c U V w n_max base rt :=

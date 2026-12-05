@@ -835,13 +835,13 @@ private theorem smallInsertBranch_spec {U V w k nMax base : ℕ} {dict : Diction
       (val := u.val) hw henv.2.2.1 hlt hwf hQ (ico_subset_totalSpace (quot_end_le_totalSpace p))
     let s1 : Memory.State := ⟨writeQuotMem base p s.mem len u.val, s.frontier⟩
     have hwf1 : Memory.WellFormed w s1 :=
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow hw henv.2.2.1 hwf.mem_fits len u.val⟩
+      ⟨hwf.frontier_fits, writePacked_lt_two_pow henv.2.2.1 hwf.mem_fits len u.val⟩
     have h2 := framedTriple_writePackedGen (s := s1) (S := Set.Ico base (base + totalSpace p))
       (base := base) (offset := offVal p) (N := p.nMax) (k := valBits p.V) (idx := len) (val := v)
       hw henv.2.2.2.1 hlt hwf1 hV (ico_subset_totalSpace (val_end_le_totalSpace p))
     let s2 : Memory.State := ⟨writeValMem base p s1.mem len v, s.frontier⟩
     have hwf2 : Memory.WellFormed w s2 :=
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow hw henv.2.2.2.1 hwf1.mem_fits len v⟩
+      ⟨hwf.frontier_fits, writePacked_lt_two_pow henv.2.2.2.1 hwf1.mem_fits len v⟩
     have h3 := framedTriple_writePackedGen (s := s2) (S := Set.Ico base (base + totalSpace p))
       (base := base) (offset := offOcc p) (N := occLen p) (k := 1) (idx := len) (val := 1)
       hw hw hlt_occ hwf2 hO (ico_subset_totalSpace (occ_end_le_totalSpace p))
