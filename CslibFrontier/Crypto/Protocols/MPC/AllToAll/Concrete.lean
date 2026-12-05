@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Concrete Delivery Integrity, View Non-Interference, and Tampering Breaks for All-to-All Channels
@@ -23,8 +21,10 @@ This module provides concrete `Game.SuccWithin` and `Game.IndistinguishableWithi
    - `allToAllDeliveryErrorGame`, `allToAll_delivery_succWithin`: lifts
      `evalWith_allToAllStepsWith` to `0`-error delivery integrity in any world `W` over arbitrary
      `{Within}`.
-   - `allToAllOutputErrorGame`, `allToAll_output_succWithin`: lifts `evalWith_allToAllStepsWith`
-     and `outputAt_allToAllStepsWith` to `0`-error output integrity over arbitrary `{Within}`.
+   - `allToAllOutputErrorGame`, `corruptedChannelAllToAllErrorGame`, `allToAll_output_succWithin`:
+     lifts `evalWith_allToAllStepsWith` and `outputAt_allToAllStepsWith` to `0`-error output
+     integrity (as the `tamperedSend := send` specialization of `corruptedChannelAllToAllErrorGame`)
+     over arbitrary `{Within}`.
    - `broadcastOutputErrorGame`, `broadcast_output_succWithin`: lifts `broadcastSteps`
      (`evalWith_broadcastSteps`, `outputAt_broadcastSteps`) to `0`-error broadcast output integrity.
 2. **Concrete `0`-error coalition non-interference (`Game.IndistinguishableWithin`):**
@@ -40,9 +40,8 @@ This module provides concrete `Game.SuccWithin` and `Game.IndistinguishableWithi
      `(s₀, r₀)` from party `r₀`'s transcript.
    - `advantage_allToAllViewGame_tampered`, `not_allToAll_view_indistinguishableWithin_of_tamper`:
      exact `1`-advantage transcript break whenever `r₀ ∈ I` and `evilMsg ≠ send s₀ (st s₀) r₀`.
-   - `corruptedChannelAllToAllErrorGame`, `alwaysTrueOutputCheck`,
-     `not_allToAll_output_succWithin_of_tamper`: exact `1`-probability output integrity failure
-     whenever replacing `(s₀, r₀)` changes `finish r₀`.
+   - `not_allToAll_output_succWithin_of_tamper`: exact `1`-probability output integrity failure in
+     `corruptedChannelAllToAllErrorGame` whenever `tamperedSend` changes some `finish r₀`.
 
 ## Main definitions
 
@@ -73,7 +72,7 @@ public section
 namespace Cslib.Crypto.Protocols.MPC
 
 open Cslib.Probability Cslib.ProbComp Cslib.Crypto
-open scoped ENNReal NNReal
+open scoped NNReal
 
 section Helpers
 
@@ -88,7 +87,8 @@ transcript, returning `none` if `(s₀, r₀)` does not appear in `L`. -/
       if s = s₀ then some (hd h) else extractPairMsg s₀ r₀ L tl
     else extractPairMsg s₀ r₀ L tl
 
-theorem mem_allPairs {m : ℕ} (s r : Fin m) : (s, r) ∈ allPairs m := by
+/-- Every ordered pair `(s, r) : Fin m × Fin m` belongs to `allPairs m`. -/
+private theorem mem_allPairs {m : ℕ} (s r : Fin m) : (s, r) ∈ allPairs m := by
   simp only [allPairs, List.mem_flatMap, List.mem_map]
   exact ⟨s, List.mem_finRange s, r, List.mem_finRange r, rfl⟩
 
@@ -154,19 +154,29 @@ tester `A` accepts. -/
       PMF.pure false
     else ProbComp.eval (A recv)
 
-/-- Concrete output integrity failure game for `allToAllStepsWith`: outputs `true` iff any party
-outputs something other than `finish i (st i) (fun s => send s (st s) i)` and tester `A` accepts. -/
-@[expose] noncomputable def allToAllOutputErrorGame
-    (send : (i : Fin m) → State i → Fin m → Msg)
+/-- Corrupted-channel output integrity game running `tamperedSend` against the expected honest
+output under `send`. -/
+@[expose] noncomputable def corruptedChannelAllToAllErrorGame
+    (send tamperedSend : (i : Fin m) → State i → Fin m → Msg)
     (finish : (i : Fin m) → State i → (Fin m → Msg) → Out i)
     (W : MultiOracleWorld spec) (st : (i : Fin m) → State i)
     (A : ((i : Fin m) → Out i) → ProbComp Bool) (_ : ℕ) : Game :=
   open Classical in
-  ((allToAllStepsWith m send finish).evalWith W st).bind fun recv =>
+  ((allToAllStepsWith m tamperedSend finish).evalWith W st).bind fun recv =>
     let out : (i : Fin m) → Out i := fun i =>
-      (allToAllStepsWith m send finish).outputAt i (st i) (recv i)
+      (allToAllStepsWith m tamperedSend finish).outputAt i (st i) (recv i)
     if out = fun i => finish i (st i) (fun s => send s (st s) i) then PMF.pure false
     else ProbComp.eval (A out)
+
+/-- Concrete output integrity failure game for `allToAllStepsWith`: outputs `true` iff any party
+outputs something other than `finish i (st i) (fun s => send s (st s) i)` and tester `A` accepts
+(`corruptedChannelAllToAllErrorGame` specialized to `tamperedSend := send`). -/
+@[expose] noncomputable def allToAllOutputErrorGame
+    (send : (i : Fin m) → State i → Fin m → Msg)
+    (finish : (i : Fin m) → State i → (Fin m → Msg) → Out i)
+    (W : MultiOracleWorld spec) (st : (i : Fin m) → State i)
+    (A : ((i : Fin m) → Out i) → ProbComp Bool) (r : ℕ) : Game :=
+  corruptedChannelAllToAllErrorGame m send send finish W st A r
 
 /-- Concrete broadcast output integrity failure game for `broadcastSteps`. -/
 @[expose] noncomputable def broadcastOutputErrorGame
@@ -227,7 +237,8 @@ theorem allToAll_output_succWithin {Resource : Type*}
         (st i) (receivedScheduleOfInbox (spec := spec) i (fun s => send s (st s) i) (allPairs m))) =
       fun i : Fin m => finish i (st i) (fun s => send s (st s) i) :=
     funext fun i => outputAt_allToAllStepsWith m send finish i (st i) (fun s => send s (st s) i)
-  simp only [allToAllOutputErrorGame, evalWith_allToAllStepsWith, PMF.pure_bind, hout, ↓reduceIte]
+  simp only [allToAllOutputErrorGame, corruptedChannelAllToAllErrorGame,
+    evalWith_allToAllStepsWith, PMF.pure_bind, hout, ↓reduceIte]
   simp [Game.succProbability]
 
 /-- **Concrete `0`-error broadcast output integrity** over any world `W` and any `Within`. -/
@@ -293,7 +304,6 @@ variable (m : ℕ) {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
 forwarding all other messages from `send` unchanged. -/
 @[expose] def tamperedChannelSend (send : (i : Fin m) → State i → Fin m → Msg)
     (s₀ r₀ : Fin m) (evilMsg : Msg) : (i : Fin m) → State i → Fin m → Msg :=
-  open Classical in
   fun s st_s r => if s = s₀ ∧ r = r₀ then evilMsg else send s st_s r
 
 /-- Explicit transcript distinguisher reading the message received in round `(s₀, r₀)` at party
@@ -302,24 +312,6 @@ forwarding all other messages from `send` unchanged. -/
     (hr₀ : r₀ ∈ I) (targetMsg : Msg) :
     AllToAllViews m (spec := spec) (Msg := Msg) I → ProbComp Bool :=
   fun v => pure (decide (extractPairMsg s₀ r₀ (allPairs m) (v ⟨r₀, hr₀⟩) = some targetMsg))
-
-/-- Corrupted-channel output integrity game running `tamperedSend` against the expected honest
-output under `send`. -/
-@[expose] noncomputable def corruptedChannelAllToAllErrorGame
-    (send tamperedSend : (i : Fin m) → State i → Fin m → Msg)
-    (finish : (i : Fin m) → State i → (Fin m → Msg) → Out i)
-    (W : MultiOracleWorld spec) (st : (i : Fin m) → State i)
-    (A : ((i : Fin m) → Out i) → ProbComp Bool) (_ : ℕ) : Game :=
-  open Classical in
-  ((allToAllStepsWith m tamperedSend finish).evalWith W st).bind fun recv =>
-    let out : (i : Fin m) → Out i := fun i =>
-      (allToAllStepsWith m tamperedSend finish).outputAt i (st i) (recv i)
-    if out = fun i => finish i (st i) (fun s => send s (st s) i) then PMF.pure false
-    else ProbComp.eval (A out)
-
-/-- Constant `true` output-error check for channel tampering games. -/
-@[expose] def alwaysTrueOutputCheck : ((i : Fin m) → Out i) → ProbComp Bool :=
-  fun _ => pure true
 
 /-- Substituting `evilMsg ≠ send s₀ (st s₀) r₀` on channel `(s₀, r₀)` to a coalition receiver
 `r₀ ∈ I` yields exact distinguishing advantage `1` for `tamperedMsgDistinguisher`. -/
@@ -369,39 +361,35 @@ theorem not_allToAll_view_indistinguishableWithin_of_tamper [DecidableEq Msg] {R
   exact (hlt.trans_le hadv).false
 
 /-- **Concrete corrupted-channel output integrity refutation** over arbitrary `{Within}`: whenever
-channel tampering changes `finish r₀`, `corruptedChannelAllToAllErrorGame` succeeds with probability
-`1` on `alwaysTrueOutputCheck`, refuting any bound `ε κ r < 1`. -/
+`tamperedSend` changes `finish r₀`, `corruptedChannelAllToAllErrorGame` succeeds with probability
+`1` on the constant-`true` output tester `fun _ => pure true`, refuting any bound `ε κ r < 1`. -/
 theorem not_allToAll_output_succWithin_of_tamper {Resource : Type*}
-    (send : (i : Fin m) → State i → Fin m → Msg)
+    (send tamperedSend : (i : Fin m) → State i → Fin m → Msg)
     (finish : (i : Fin m) → State i → (Fin m → Msg) → Out i)
-    (W : MultiOracleWorld spec) (st : (i : Fin m) → State i) (s₀ r₀ : Fin m) (evilMsg : Msg)
-    (hne : finish r₀ (st r₀) (fun s => tamperedChannelSend m send s₀ r₀ evilMsg s (st s) r₀) ≠
+    (W : MultiOracleWorld spec) (st : (i : Fin m) → State i) (r₀ : Fin m)
+    (hne : finish r₀ (st r₀) (fun s => tamperedSend s (st s) r₀) ≠
       finish r₀ (st r₀) (fun s => send s (st s) r₀))
     {Within : ℕ → Resource → (((i : Fin m) → Out i) → ProbComp Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hA : Within κ r (alwaysTrueOutputCheck m)) (hlt : ε κ r < 1) :
+    (hA : Within κ r (fun _ => pure true)) (hlt : ε κ r < 1) :
     ¬ Game.SuccWithin
-        (corruptedChannelAllToAllErrorGame m send
-          (tamperedChannelSend m send s₀ r₀ evilMsg) finish W st) Within ε := by
+        (corruptedChannelAllToAllErrorGame m send tamperedSend finish W st) Within ε := by
   classical
-  have hgame : corruptedChannelAllToAllErrorGame m send
-      (tamperedChannelSend m send s₀ r₀ evilMsg) finish W st (alwaysTrueOutputCheck m) κ =
-      PMF.pure true := by
+  have hgame : corruptedChannelAllToAllErrorGame m send tamperedSend finish W st
+      (fun _ => pure true) κ = PMF.pure true := by
     have hout : (fun i : Fin m => (allToAllStepsWith m (spec := spec)
-          (tamperedChannelSend m send s₀ r₀ evilMsg) finish).outputAt i (st i)
+          tamperedSend finish).outputAt i (st i)
           (receivedScheduleOfInbox (spec := spec) i
-            (fun s => tamperedChannelSend m send s₀ r₀ evilMsg s (st s) i) (allPairs m))) =
-        fun i : Fin m => finish i (st i)
-          (fun s => tamperedChannelSend m send s₀ r₀ evilMsg s (st s) i) :=
+            (fun s => tamperedSend s (st s) i) (allPairs m))) =
+        fun i : Fin m => finish i (st i) (fun s => tamperedSend s (st s) i) :=
       funext fun i => outputAt_allToAllStepsWith m _ finish i (st i) _
-    have hneq : (fun i => finish i (st i)
-          (fun s => tamperedChannelSend m send s₀ r₀ evilMsg s (st s) i)) ≠
+    have hneq : (fun i => finish i (st i) (fun s => tamperedSend s (st s) i)) ≠
         fun i => finish i (st i) (fun s => send s (st s) i) := fun heq =>
       hne (congrFun heq r₀)
     simp only [corruptedChannelAllToAllErrorGame, evalWith_allToAllStepsWith, PMF.pure_bind,
-      hout, hneq, ↓reduceIte, alwaysTrueOutputCheck, ProbComp.eval_pure]
+      hout, hneq, ↓reduceIte, ProbComp.eval_pure]
   intro hsucc
-  have hle := hsucc κ r (alwaysTrueOutputCheck m) hA
+  have hle := hsucc κ r (fun _ => pure true) hA
   rw [hgame] at hle
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hle
   exact (hlt.trans_le hle).false

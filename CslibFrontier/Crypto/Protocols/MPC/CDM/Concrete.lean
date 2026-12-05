@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
 import CslibFrontier.Probability.PMF.Support
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Concrete View Privacy, Correctness, and Refutations for CDM Multiplication
@@ -41,12 +40,13 @@ This module provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithi
      refutation between `(a₀, b)` and `(a₁, b)` whenever `P.Accepts I` and `a₀ ≠ a₁`.
    - `mulFreshSharing_privacy_iff_not_accepts`: exact concrete dichotomy characterizing
      unauthorized vs authorized coalitions for `mulProtocol`.
-   - `alwaysTrueFieldTester`, `not_mulProtocol_reconstruct_succWithin_zeroRecomb`: exact
-     `1`-probability correctness failure when `ρ = 0` and `a * b ≠ 0`.
+   - `not_mulProtocol_reconstruct_succWithin_zeroRecomb`: exact `1`-probability correctness failure
+     when `ρ = 0` and `a * b ≠ 0` against the constant-`true` tester `fun _ => pure true`.
 
-As in `CslibFrontier.Crypto.Protocols.MPC.CDM`, privacy here is view-only with an unrestricted
-`ProbComp` simulator rather than joint view-and-output `PerfectSemiHonestPrivate` with a PPT
-efficiency certificate.
+As in `CslibFrontier.Crypto.Protocols.MPC.CDM` (intermediate building block toward #5829, with
+simulator efficiency tracked in #5293), privacy here is view-only with an unrestricted `ProbComp`
+simulator rather than joint view-and-output `PerfectSemiHonestPrivate` with a PPT efficiency
+certificate (#5829, #5293).
 
 ## Main definitions
 
@@ -58,8 +58,8 @@ efficiency certificate.
   `Cslib.Crypto.Protocols.MPC.CDM.mulSecretRecoveryGame`: concrete correctness-failure and
   secret-recovery games.
 * `Cslib.Crypto.Protocols.MPC.CDM.authorizedSecretRecoverer`,
-  `Cslib.Crypto.Protocols.MPC.CDM.authorizedSecretDistinguisher`: explicit authorized-coalition
-  attack witnesses.
+  `Cslib.Crypto.Protocols.MPC.CDM.authorizedSecretDistinguisher`: `noncomputable`
+  authorized-coalition attack witnesses (via `linearReconstruct`).
 
 ## Main results
 
@@ -81,7 +81,7 @@ namespace Cslib.Crypto.Protocols.MPC.CDM
 
 open Cslib.Probability Cslib.ProbComp Cslib.Crypto Cslib.Circuits
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped ENNReal NNReal
+open scoped NNReal
 
 section Games
 
@@ -151,8 +151,9 @@ theorem mulView_advantage_eq_zero {I : Finset (Fin m)} (hI : ¬ P.Accepts I)
   simp only [mulRealViewGame, mulSimViewGame, ProbComp.eval_bind,
     map_restrict_evalWith_mulProtocol P ρ hI uv, Game.advantage_self]
 
-/-- **Concrete `0`-error view privacy**: for every unauthorized coalition `¬ P.Accepts I`,
-`mulRealViewGame` and `mulSimViewGame` are `(Within, 0)`-indistinguishable over any `Within`. -/
+/-- **Concrete `0`-error view privacy** (view-only with unrestricted simulator; #5829, #5293):
+for every unauthorized coalition `¬ P.Accepts I`, `mulRealViewGame` and `mulSimViewGame` are
+`(Within, 0)`-indistinguishable over any `Within`. -/
 theorem mulProtocol_view_indistinguishableWithin {Resource : Type*} {I : Finset (Fin m)}
     (hI : ¬ P.Accepts I)
     (Within : ℕ → Resource → (MulViewTuple P I → ProbComp Bool) → Prop)
@@ -161,9 +162,9 @@ theorem mulProtocol_view_indistinguishableWithin {Resource : Type*} {I : Finset 
       Within (fun _ _ => 0) :=
   fun _ _ D _ => le_of_eq (mulView_advantage_eq_zero P ρ hI uv D _)
 
-/-- **Concrete `0`-error secret independence on fresh sharings**: for any unauthorized coalition
-`¬ P.Accepts I` and any pairs `(a, b)` and `(a', b')`, `mulFreshSharingViewGame` has
-distinguishing advantage `0` over any `Within`. -/
+/-- **Concrete `0`-error secret independence on fresh sharings** (view-only with unrestricted
+simulator; #5829, #5293): for any unauthorized coalition `¬ P.Accepts I` and any pairs `(a, b)`
+and `(a', b')`, `mulFreshSharingViewGame` has distinguishing advantage `0` over any `Within`. -/
 theorem mulProtocol_freshSharing_indistinguishableWithin {Resource : Type*} {I : Finset (Fin m)}
     (hI : ¬ P.Accepts I)
     (Within : ℕ → Resource → (MulViewTuple P I → ProbComp Bool) → Prop)
@@ -177,21 +178,17 @@ theorem mulProtocol_freshSharing_indistinguishableWithin {Resource : Type*} {I :
 /-- **Concrete `0`-error multiplication correctness**: for a multiplicative recombination `ρ` and
 an accepted coalition `P.Accepts s`, reconstruction fails with probability `0` over any `Within`. -/
 theorem mulProtocol_reconstruct_succWithin [DecidableEq F] {Resource : Type*}
-    {hρ : IsMultiplicative P ρ} (k₁ k₂ : LinearKey P) (a b : F)
+    (hρ : IsMultiplicative P ρ) (k₁ k₂ : LinearKey P) (a b : F)
     {s : Finset (Fin m)} (hs : P.Accepts s)
     (Within : ℕ → Resource → (F → ProbComp Bool) → Prop) :
     Game.SuccWithin (mulReconstructErrorGame P ρ k₁ k₂ a b s) Within (fun _ _ => 0) := by
   intro r _ A _
-  suffices h0 : mulReconstructErrorGame P ρ k₁ k₂ a b s A r true = 0 by
-    simp [Game.succProbability, h0]
-  simp only [mulReconstructErrorGame, PMF.bind_apply, tsum_eq_zero_iff]
-  intro res
-  by_cases hres : res ∈ ((mulProtocol P ρ).evalWith noOracleWorld
-      (fun i => (linearShare P k₁ a i, linearShare P k₂ b i))).support
-  · have hrec := linearReconstruct_output_mulProtocol_eq_mul P hρ k₁ k₂ a b hres hs
+  have hgame : mulReconstructErrorGame P ρ k₁ k₂ a b s A r = PMF.pure false := by
+    rw [mulReconstructErrorGame]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
+    have hrec := linearReconstruct_output_mulProtocol_eq_mul P hρ k₁ k₂ a b hres hs
     simp [hrec]
-  · rw [PMF.mem_support_iff, not_not] at hres
-    simp [hres]
+  simp [Game.succProbability, hgame]
 
 end Positive
 
@@ -317,22 +314,18 @@ theorem mulFreshSharing_privacy_iff_not_accepts {Resource : Type*} {I : Finset (
   exact not_mulFreshSharing_indistinguishableWithin_of_accepts P ρ hI
     (zero_ne_one : (0 : F) ≠ 1) 0 hWithin zero_lt_one (h 0 0 1 0)
 
-/-- Constant `true` tester for field reconstruction failure games. -/
-@[expose] def alwaysTrueFieldTester : F → ProbComp Bool :=
-  fun _ => pure true
-
 /-- With zero recombination matrices `ρ = 0`, `mulProtocol P 0` always reconstructs `0`, so when
-`a * b ≠ 0` and `P.Accepts s` it fails correctness with probability `1`, refuting `Game.SuccWithin`
-below `1` over arbitrary `{Within}`. -/
+`a * b ≠ 0` and `P.Accepts s` it fails correctness with probability `1` against
+`fun _ => pure true`, refuting `Game.SuccWithin` below `1` over arbitrary `{Within}`. -/
 theorem not_mulProtocol_reconstruct_succWithin_zeroRecomb {Resource : Type*}
     (k₁ k₂ : LinearKey P) {a b : F} (hab : a * b ≠ 0) {s : Finset (Fin m)} (hs : P.Accepts s)
     {Within : ℕ → Resource → (F → ProbComp Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hA : Within κ r (alwaysTrueFieldTester (F := F))) (hlt : ε κ r < 1) :
+    (hA : Within κ r (fun _ => pure true)) (hlt : ε κ r < 1) :
     ¬ Game.SuccWithin
         (mulReconstructErrorGame P (0 : ProductRecombination P) k₁ k₂ a b s) Within ε := by
   have hgame : mulReconstructErrorGame P (0 : ProductRecombination P) k₁ k₂ a b s
-      alwaysTrueFieldTester κ = PMF.pure true := by
+      (fun _ => pure true) κ = PMF.pure true := by
     rw [mulReconstructErrorGame]
     refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
     have hout := output_mulProtocol P (0 : ProductRecombination P) _ hres
@@ -343,9 +336,9 @@ theorem not_mulProtocol_reconstruct_succWithin_zeroRecomb {Resource : Type*}
     have hrec : linearReconstruct P s
         (fun i => linearShare P (∑ t, (res.fst t).coins) 0 i.val) = 0 :=
       linearReconstruct_linearShare P _ 0 hs
-    simp [hrec, hab.symm, alwaysTrueFieldTester, ProbComp.eval_pure]
+    simp [hrec, hab.symm, ProbComp.eval_pure]
   intro hsucc
-  have hle := hsucc κ r alwaysTrueFieldTester hA
+  have hle := hsucc κ r (fun _ => pure true) hA
   rw [hgame] at hle
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hle
   exact (hlt.trans_le hle).false
