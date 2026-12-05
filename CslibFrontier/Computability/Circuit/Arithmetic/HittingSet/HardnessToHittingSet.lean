@@ -23,7 +23,7 @@ set for the polynomials in `n` variables computed by formulas of product-depth `
 Kabanets–Impagliazzo hybrid argument, as in the proof of [ChouKumarSolomon2019, Lemma 7.1],
 and the formula root bound after [BhattacharjeeEtAl2025, Theorem 4.1].
 The timed PIT of [ChouKumarSolomon2019, Theorem 2.3] and the explicit circuit-family hitting
-sets of [BhattacharjeeEtAl2025, Theorem 6.1] remain open.
+sets of [BhattacharjeeEtAl2025, Theorem 6.1] remain open (#891).
 
 ## Proof
 
