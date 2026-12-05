@@ -9,14 +9,16 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.Languages.Electrical.NetlistText
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Mirror symmetries of a netlist and the differential half circuit
 
 A fully differential circuit is built as two mirror-image halves. This file checks such a
 symmetry exactly, splits every trajectory into its even (common-mode) and odd (differential)
-parts, and reduces the odd part to a circuit with half the nodes, the *differential half
-circuit*, so that a certificate for the half circuit is a statement about the full one.
+parts, and maps the odd part to a trajectory of a smaller circuit that keeps one node of each
+pair the symmetry exchanges, the *differential half circuit*, so that a certificate for the half
+circuit is a statement about the full one.
 
 ## Mirror symmetries
 
@@ -44,11 +46,17 @@ equations `E ż = F z + G u + b` (`Cslib.Electrical.Netlist.mna`) of a well-form
 every trajectory `z = (φ, i)` with input `u`, the even part `(z + P z) / 2` solves the equations
 with the symmetric part of the input, `(u + u ∘ τ) / 2`, and the odd part `(z - P z) / 2` solves
 the deviation equations `E ż = F z + G u` (the constant sources removed, which are symmetric)
-with the antisymmetric part `(u - u ∘ τ) / 2`; here `P` is the mirror action. So the response of
-the odd part depends only on the antisymmetric input, and that of the even part only on the
-symmetric input and the constant sources. Since `P` is an involution, the even part is fixed by
-it and the odd part is negated: an antisymmetric output such as `φ k - φ (σ k)` vanishes on the
-even part, and a symmetric one on the odd part.
+with the antisymmetric part `(u - u ∘ τ) / 2`; here `P` is the mirror action. The statement
+holds on every time set (it uses only the forward direction
+`Cslib.Electrical.Netlist.IsTrajectoryOn.isSolutionOn` of the bridge to the modified nodal
+equations). So the equations the odd part solves are driven only by the antisymmetric input,
+and those of the even part only by the symmetric input and the constant sources. This does not
+say that the odd part is *determined* by the antisymmetric input and its initial value: that
+needs the equations to have unique solutions, which this file does not prove. A branchless
+netlist with two exchanged nodes admits distinct odd trajectories with the same zero input and
+the same initial potentials (the test file checks this). Since `P` is an involution, the even part
+is fixed by it and the odd part is negated: an antisymmetric output such as `φ k - φ (σ k)`
+vanishes on the even part, and a symmetric one on the odd part.
 
 ## The differential half circuit
 
@@ -78,9 +86,13 @@ Every other branch carries no odd current or touches no node of `A`, and is drop
 `(u - u ∘ τ) / 2` whose potentials are `(φ k - φ (σ k)) / 2` at the nodes `k` of `A`
 (`Mirror.halfPotential`) and whose currents are the odd parts of the kept branch currents, with
 the sign of a flipped branch whose node in `A` is its negative terminal reversed
-(`Mirror.halfCurrent`). In particular a certificate for the half circuit (stability, the
-response kernel and the gain bands of its realization) bounds the differential output
-`φ k - φ (σ k) = 2 ψ (halfNode k)` of every trajectory of the full circuit, for every input.
+(`Mirror.halfCurrent`). In particular a certificate for the half circuit applies to the differential
+output `φ k - φ (σ k) = 2 ψ (halfNode k)` of a trajectory of the full circuit under the
+certificate's own conditions on the half trajectory: the stability statement when the antisymmetric
+input is zero, and the response kernel (hence the gain bands of the realization) for a trajectory
+whose projection starts at the certificate's operating point. With the zero operating point, a full
+trajectory that starts mirror-symmetric (for instance at rest) qualifies
+(`Cslib.Electrical.Netlist.halfPotential_eq_zero`, `Cslib.Electrical.Netlist.halfCurrent_eq_zero`).
 
 ## Main definitions
 
@@ -94,7 +106,8 @@ response kernel and the gain bands of its realization) bounds the differential o
 * `Cslib.Electrical.Netlist.IsTrajectoryOn.mirror`: a symmetry maps trajectories to
   trajectories.
 * `Cslib.Electrical.Netlist.IsTrajectoryOn.modes`: the even and odd parts of a trajectory solve
-  the modified nodal equations with the symmetric and the antisymmetric input.
+  the modified nodal equations with the symmetric and the antisymmetric input. No uniqueness of
+  solutions is claimed.
 * `Cslib.Electrical.Netlist.IsTrajectoryOn.diffHalf`: the odd part of every trajectory is a
   trajectory of the differential half circuit.
 -/
@@ -240,19 +253,19 @@ theorem node_node (hS : S.check c = true) (k : ℕ) : S.node (S.node k) = k := b
       by omega]
     rw [this, this]
 
-theorem node_injective (hS : S.check c = true) : Function.Injective S.node :=
+private theorem node_injective (hS : S.check c = true) : Function.Injective S.node :=
   Function.LeftInverse.injective (g := S.node) (node_node hS)
 
 theorem node_zero (hS : S.check c = true) : S.node 0 = 0 := (check_parts hS).2.2.2.2.1
 
-theorem node_le (hS : S.check c = true) {k : ℕ} (hk : k ≤ c.nodes) : S.node k ≤ c.nodes :=
+private theorem node_le (hS : S.check c = true) {k : ℕ} (hk : k ≤ c.nodes) : S.node k ≤ c.nodes :=
   ((check_parts hS).2.2.2.2.2.1 k hk).1
 
-theorem node_of_lt (hS : S.check c = true) {k : ℕ} (hk : c.nodes < k) : S.node k = k := by
+private theorem node_of_lt (hS : S.check c = true) {k : ℕ} (hk : c.nodes < k) : S.node k = k := by
   have h1 := (check_parts hS).1
   simp [node, List.getD_eq_getElem?_getD, h1, show ¬ k < c.nodes + 1 by omega]
 
-theorem node_eq_zero_iff (hS : S.check c = true) {k : ℕ} : S.node k = 0 ↔ k = 0 := by
+private theorem node_eq_zero_iff (hS : S.check c = true) {k : ℕ} : S.node k = 0 ↔ k = 0 := by
   rw [← node_zero hS, (node_injective hS).eq_iff, node_zero hS]
 
 theorem input_input (hS : S.check c = true) (q : ℕ) : S.input (S.input q) = q := by
@@ -262,7 +275,8 @@ theorem input_input (hS : S.check c = true) (q : ℕ) : S.input (S.input q) = q 
   · have : S.input q = q := by simp [input, List.getD_eq_getElem?_getD, h4, hq]
     rw [this, this]
 
-theorem input_lt_iff (hS : S.check c = true) {q : ℕ} : S.input q < c.inputs ↔ q < c.inputs := by
+private theorem input_lt_iff (hS : S.check c = true) {q : ℕ} :
+    S.input q < c.inputs ↔ q < c.inputs := by
   obtain ⟨-, -, -, h4, -, -, -, h8⟩ := check_parts hS
   by_cases hq : q < c.inputs
   · exact iff_of_true (h8 q hq).1 hq
@@ -338,7 +352,7 @@ theorem mapCurrent_mapCurrent (hS : S.check c = true) (i : Fin c.branches.length
   split_ifs <;> norm_num
 
 /-- The incidence of the mirror image of a branch at `σ k` is `±` that of the branch at `k`. -/
-theorem incidence_image (hS : S.check c = true) (br : Branch) (f : Bool) (k : ℕ) :
+private theorem incidence_image (hS : S.check c = true) (br : Branch) (f : Bool) (k : ℕ) :
     (S.image br f).incidence (S.node k) = (if f then -1 else 1) * br.incidence k := by
   have hi := node_injective hS
   cases f <;> simp [image, Branch.rename, Branch.incidence, hi.eq_iff]
@@ -460,9 +474,6 @@ open Mirror
 
 variable {c : Netlist} {S : Mirror}
 
-private theorem get_eq_branch (b : Fin c.branches.length) : c.branches.get b = c.branch b := by
-  simp [branch, List.getD_eq_getElem?_getD]
-
 /-- **A symmetry maps trajectories to trajectories.** If `(φ, i)` is a trajectory of `c` with
 input `u` and `S` is an accepted mirror symmetry, then so is the mirrored trajectory
 `(φ ∘ σ, ε · i ∘ π)` with the mirrored input `u ∘ τ`. -/
@@ -491,15 +502,15 @@ theorem IsTrajectoryOn.mirror (hS : S.check c = true) {u : ℝ → Fin c.inputs 
     rw [e1, ← Equiv.sum_comp e] at key
     rw [← key]
     refine Finset.sum_congr rfl fun b _ => ?_
-    rw [hcur, get_eq_branch, get_eq_branch]
+    rw [hcur, ← branch_eq, ← branch_eq]
     have hb : ((e b : Fin c.branches.length) : ℕ) = S.branch b := rfl
     rw [hb, branch_branch_eq hS b.isLt, incidence_image hS, Mirror.sign]
     split_ifs <;> push_cast <;> ring
   · intro t ht b
     have hl := h.law t ht (e b)
     have hb : ((e b : Fin c.branches.length) : ℕ) = S.branch b := rfl
-    rw [get_eq_branch, hb, branch_branch_eq hS b.isLt] at hl
-    rw [get_eq_branch]
+    rw [← branch_eq, hb, branch_branch_eq hS b.isLt] at hl
+    rw [← branch_eq]
     have hφ : ∀ τ k, potential (S.mapPotential (φ τ)) k = potential (φ τ) (S.node k) :=
       fun τ => potential_mapPotential hS (φ τ)
     have hw : ∀ τ o, inputValue (S.mapInput (u τ)) o = inputValue (u τ) (o.map S.input) :=
@@ -533,12 +544,12 @@ theorem IsTrajectoryOn.mirror (hS : S.check c = true) {u : ℝ → Fin c.inputs 
       | _ => simp [Element.isPassive] at hp
 
 /-- **Mode decomposition.** For a trajectory `z = (φ, i)` of a well-formed netlist with input
-`u`, on a time set with unique derivatives, and an accepted symmetry with action `P`: the even
+`u`, on any time set, and an accepted symmetry with action `P`: the even
 part `(z + P z) / 2` solves the modified nodal equations with the symmetric part of the input,
 and the odd part `(z - P z) / 2` solves the deviation equations (no constant sources) with the
 antisymmetric part. -/
 theorem IsTrajectoryOn.modes (hc : c.check = true) (hS : S.check c = true) {s : Set ℝ}
-    (hs : UniqueDiffOn ℝ s) {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
+    {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
     {i : ℝ → Fin c.branches.length → ℝ} (h : c.IsTrajectoryOn u φ i s) :
     c.mna.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u t + S.mapInput (u t)))
         (fun t => (2⁻¹ : ℝ) • (Fin.append (φ t) (i t) +
@@ -546,8 +557,8 @@ theorem IsTrajectoryOn.modes (hc : c.check = true) (hS : S.check c = true) {s : 
       c.mna.deviation.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u t - S.mapInput (u t)))
         (fun t => (2⁻¹ : ℝ) • (Fin.append (φ t) (i t) -
           Fin.append (S.mapPotential (φ t)) (S.mapCurrent (i t)))) s := by
-  have h₁ := (isTrajectoryOn_iff hc hs).1 h
-  have h₂ := (isTrajectoryOn_iff hc hs).1 (h.mirror hS)
+  have h₁ := h.isSolutionOn hc
+  have h₂ := (h.mirror hS).isSolutionOn hc
   exact ⟨h₁.midpoint h₂, h₁.half_sub h₂⟩
 
 /-! ### The differential half circuit -/
@@ -681,6 +692,54 @@ theorem halfCurrent_eq_zero {i : Fin c.branches.length → ℝ} (h : S.mapCurren
   rw [e, current, dite_eq_left_of_eq_true (eq_true hb)]
   simp
 
+/-- A kept branch `b = π b` crosses the axis: it is a flipped resistor, capacitor or inductor
+whose terminals `σ` exchanges, and if its positive terminal is not in side `A`, its negative one
+is. -/
+private theorem crossing {b : ℕ} (hb : b < c.branches.length) (hfix : S.branch b = b)
+    (hk : S.keepsBranch c b = true) :
+    S.flip b = true ∧ (c.branch b).elem.isPassive = true ∧
+      S.node (c.branch b).pos = (c.branch b).neg ∧
+      (¬ (c.branch b).pos < S.node (c.branch b).pos →
+        (c.branch b).neg < S.node (c.branch b).neg) := by
+  have hk' : S.flip b = true ∧ (c.branch b).pos ≠ (c.branch b).neg := by
+    simpa [keepsBranch, hfix] using hk
+  have himg := branch_branch_eq hS hb
+  rw [hfix, hk'.1] at himg
+  have hnp : S.node (c.branch b).pos = (c.branch b).neg := by
+    have e := congrArg Branch.neg himg
+    simp only [Mirror.image, ↓reduceIte] at e
+    exact e.symm
+  refine ⟨hk'.1, isPassive_of_flip hS hb hk'.1, hnp, fun hpA => ?_⟩
+  rw [← hnp, node_node hS]
+  rcases lt_trichotomy (c.branch b).pos (S.node (c.branch b).pos) with h' | h' | h'
+  · exact absurd h' hpA
+  · exact absurd (h'.trans hnp) hk'.2
+  · exact h'
+
+/-- At a node `k` of side `A`, the incidence of the half branch of a kept branch, times its sign
+`halfSign`, is the incidence of the branch. -/
+private theorem incidence_halfBranch {b k : ℕ} (hb : b < c.branches.length)
+    (hk : S.keepsBranch c b = true) (hkA : k < S.node k) :
+    ((S.halfBranch c b).incidence (S.halfNode c k) : ℝ) * S.halfSign c b =
+      (c.branch b).incidence k := by
+  have hx : ∀ x, S.halfNode c x = S.halfNode c k ↔ x = k := fun x => halfNode_eq_iff hS hkA
+  have hk0 : (0 : ℕ) ≠ S.halfNode c k := by simp [halfNode, hkA]
+  by_cases hfix : S.branch b = b
+  · obtain ⟨-, -, hnp, hside⟩ := crossing hS hb hfix hk
+    rcases hbr : c.branch b with ⟨p, n, e⟩
+    rw [hbr] at hnp hside
+    dsimp only at hnp hside
+    simp only [halfBranch, halfSign, hfix, hbr, true_and]
+    by_cases hpA : p < S.node p
+    · have hnk : n ≠ k := by
+        intro e; rw [← hnp] at e; rw [← e, node_node hS] at hkA; omega
+      simp [hpA, Branch.incidence, hx, hnk, hk0]
+    · have hpk : p ≠ k := by intro e; rw [e] at hpA; exact hpA hkA
+      simp [hpA, Branch.incidence, hx, hpk, hk0]
+  · rcases hbr : c.branch b with ⟨p, n, e⟩
+    simp only [halfBranch, halfSign, hfix, hbr, false_and, ↓reduceIte, mul_one, Branch.incidence,
+      hx]
+
 end Half
 
 /-- The law of a halved resistor, capacitor or inductor, at `a / 2` times the voltage and `a`
@@ -702,24 +761,6 @@ private theorem law_halve {n m n' m' : ℕ} {e : Element} (he : e.isPassive = tr
     convert h.const_mul a using 1
     push_cast; ring
   | _ => simp [Element.isPassive] at he
-
-private theorem sum_range_getD (l : List ℕ) (f : ℕ → ℝ) :
-    ∑ r ∈ range l.length, f (l.getD r 0) = (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.length_cons, sum_range_succ', List.map_cons, List.sum_cons, add_comm, ← ih]
-    simp only [List.getD_cons_succ, List.getD_cons_zero]
-
-private theorem sum_map_filter_range (n : ℕ) (P : ℕ → Bool) (f : ℕ → ℝ) :
-    (((List.range n).filter P).map f).sum = ∑ b ∈ range n, if P b then f b else 0 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.filter_append, List.map_append, List.sum_append, ih,
-      sum_range_succ]
-    by_cases hP : P n <;> simp [hP]
-
 private theorem halfCheck_parts (hH : S.halfCheck c = true) {b : ℕ}
     (hb : b < c.branches.length) :
     (S.branch b = b ∨ ¬ ((c.branch b).pos < S.node (c.branch b).pos ∨
@@ -739,6 +780,193 @@ private theorem halfCheck_parts (hH : S.halfCheck c = true) {b : ℕ}
     · simp [hk] at h
     · exact h
 
+private theorem oddCurrent_eq {nb : ℕ} (i : ℝ → Fin nb → ℝ) (τ : ℝ) (b : Fin nb) :
+    S.oddCurrent (i τ) b = (i τ b - S.mapCurrent (i τ) b) / 2 := by
+  simp [oddCurrent, mapCurrent, current]
+
+/-- Kirchhoff's current law of the half circuit at node `j + 1`: the odd part of the law of the
+full circuit at the node `k` of side `A` that `j + 1` keeps. Each kept branch contributes through
+`incidence_halfBranch`, and each dropped branch carries no odd current or does not meet `k`. -/
+private theorem IsTrajectoryOn.diffHalf_kcl (hS : S.check c = true) (hH : S.halfCheck c = true)
+    {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
+    {i : ℝ → Fin c.branches.length → ℝ} {s : Set ℝ} (h : c.IsTrajectoryOn u φ i s) {t : ℝ}
+    (ht : t ∈ s) (j : Fin (S.diffHalf c).nodes) :
+    ∑ r, (((S.diffHalf c).branches.get r).incidence ((j : ℕ) + 1) : ℝ) *
+      S.halfCurrent c (i t) r = 0 := by
+  have hm := h.mirror hS
+  have hmem := diffHalf_get (S := S) (c := c)
+  have hodd := oddCurrent_eq (S := S) i
+  have hj : (j : ℕ) < (S.sideNodes c).length := j.isLt
+  set k := (S.sideNodes c).getD j 0 with hkdef
+  have hkmem : k ∈ S.sideNodes c := by
+    simp [hkdef, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, List.getElem_mem]
+  have hkA : k < S.node k := of_decide_eq_true (List.mem_filter.1 hkmem).2
+  have hkn : k ≤ c.nodes := lt_node_of_lt_node hS hkA
+  have hk0 : k ≠ 0 := by
+    intro h0; rw [h0, node_zero hS] at hkA; omega
+  have hhalf : S.halfNode c k = (j : ℕ) + 1 := by
+    have hnd : (S.sideNodes c).Nodup := (List.nodup_range).filter _
+    have hkget : k = (S.sideNodes c)[(j : ℕ)] := by
+      simp [hkdef, List.getD_eq_getElem?_getD, hj]
+    rw [halfNode, ite_eq_left_of_eq_true _ _ (eq_true hkA), hkget, List.Nodup.idxOf_getElem hnd]
+  -- the odd part of Kirchhoff's current law at `k`
+  have e1 := h.kcl t ht ⟨k - 1, by omega⟩
+  have e2 := hm.kcl t ht ⟨k - 1, by omega⟩
+  have ek : k - 1 + 1 = k := by omega
+  simp only [ek] at e1 e2
+  have hfull : ∑ b ∈ range c.branches.length,
+      ((c.branch b).incidence k : ℝ) * S.oddCurrent (i t) b = 0 := by
+    rw [← Fin.sum_univ_eq_sum_range (fun b => ((c.branch b).incidence k : ℝ) *
+      S.oddCurrent (i t) b)]
+    have hx : ∀ x a b : ℝ, x * ((a - b) / 2) = (x * a - x * b) / 2 := fun _ _ _ => by ring
+    simp only [hodd, branch_eq, hx]
+    rw [← Finset.sum_div, Finset.sum_sub_distrib, e1, e2]
+    simp
+  rw [← hfull]
+  rw [Finset.sum_congr rfl fun r _ => by rw [(hmem r).2.2]]
+  simp only [halfCurrent]
+  rw [Fin.sum_univ_eq_sum_range (fun r =>
+    ((S.halfBranch c ((S.sideBranches c).getD r 0)).incidence ((j : ℕ) + 1) : ℝ) *
+      (S.halfSign c ((S.sideBranches c).getD r 0) *
+        S.oddCurrent (i t) ((S.sideBranches c).getD r 0)))]
+  rw [diffHalf_length, List.sum_range_getD_eq_sum_map (S.sideBranches c) 0 (fun b =>
+    ((S.halfBranch c b).incidence ((j : ℕ) + 1) : ℝ) * (S.halfSign c b * S.oddCurrent (i t) b)),
+    Mirror.sideBranches, ← List.sum_toFinset _ (List.nodup_range.filter _),
+    List.toFinset_filter, List.toFinset_range, Finset.sum_filter]
+  refine sum_congr rfl fun b hb => ?_
+  rw [mem_range] at hb
+  rw [← hhalf]
+  by_cases hk : S.keepsBranch c b = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hk), ← mul_assoc, incidence_halfBranch hS hb hk hkA]
+  -- a dropped branch carries no odd current or does not meet `k`
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hk)]
+  obtain ⟨hcheck, -⟩ := halfCheck_parts hH hb
+  rcases hbr : c.branch b with ⟨p, n, e⟩
+  rw [hbr] at hcheck
+  dsimp only at hcheck
+  by_cases hfix : S.branch b = b
+  · have hfp : S.flip b = true → p = n := by simpa [keepsBranch, hfix, hbr] using hk
+    by_cases hf : S.flip b = true
+    · simp [Branch.incidence, hfp hf]
+    · simp [oddCurrent, sign, hf, hfix]
+  · simp only [keepsBranch, hfix, hbr, ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true,
+      decide_eq_true_eq, not_and_or, not_or, not_le, not_lt] at hk
+    have hpk : p ≠ k := by
+      rintro rfl
+      rcases hcheck with h' | h' | h' <;> [exact hfix h'; exact h' (Or.inl hkA); omega]
+    have hnk : n ≠ k := by
+      rintro rfl
+      rcases hcheck with h' | h' | h' <;> [exact hfix h'; exact h' (Or.inr hkA); omega]
+    simp [Branch.incidence, hpk, hnk]
+
+/-- The law of each half branch: for a branch across the axis, the halved element from its
+terminal in side `A`; for a branch of a pair, the odd part of the laws of the pair. -/
+private theorem IsTrajectoryOn.diffHalf_law (hS : S.check c = true) (hH : S.halfCheck c = true)
+    {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
+    {i : ℝ → Fin c.branches.length → ℝ} {s : Set ℝ} (h : c.IsTrajectoryOn u φ i s) {t : ℝ}
+    (ht : t ∈ s) (r : Fin (S.diffHalf c).branches.length) :
+    ((S.diffHalf c).branches.get r).elem.Law
+      (fun τ => potential (S.halfPotential c (φ τ)) ((S.diffHalf c).branches.get r).pos -
+        potential (S.halfPotential c (φ τ)) ((S.diffHalf c).branches.get r).neg)
+      (fun τ => S.halfCurrent c (i τ) r) (fun τ => S.halfPotential c (φ τ))
+      (fun τ => S.oddInput (u τ) : ℝ → Fin (S.diffHalf c).inputs → ℝ) s t := by
+  have hm := h.mirror hS
+  have hmem := diffHalf_get (S := S) (c := c)
+  have hodd := oddCurrent_eq (S := S) i
+  obtain ⟨hb, hk, hget⟩ := hmem r
+  set b := (S.sideBranches c).getD r 0 with hbdef
+  have h1 := h.law t ht ⟨b, hb⟩
+  have h2 := hm.law t ht ⟨b, hb⟩
+  rw [hget]
+  rw [← branch_eq] at h1 h2
+  have hcur : (fun τ => S.halfCurrent c (i τ) r) = fun τ =>
+      S.halfSign c b * ((i τ ⟨b, hb⟩ - S.mapCurrent (i τ) ⟨b, hb⟩) / 2) := by
+    funext τ
+    rw [halfCurrent, ← hbdef, ← hodd τ ⟨b, hb⟩]
+  have hw : ∀ o, inputValue (m := (S.diffHalf c).inputs) (S.oddInput (u t)) o =
+      (inputValue (u t) o - inputValue (S.mapInput (u t)) o) / 2 := by
+    rintro (_ | q)
+    · simp [inputValue]
+    · by_cases hq : q < c.inputs <;> simp [inputValue, oddInput, hq, Mirror.diffHalf]
+  have hψ : ∀ τ x, x ≤ S.node x → potential (S.halfPotential c (φ τ)) (S.halfNode c x) =
+      (potential (φ τ) x - potential (S.mapPotential (φ τ)) x) / 2 := fun τ x hx => by
+    rw [potential_halfPotential hS _ hx, oddPotential_eq hS]
+  obtain ⟨-, hctl⟩ := halfCheck_parts hH hb
+  rw [hcur]
+  by_cases hfix : S.branch b = b
+  · -- a branch across the axis: the halved element from its terminal in side `A`
+    obtain ⟨hf, hpass, hnp, hside⟩ := crossing hS hb hfix hk
+    have hmc : ∀ τ, S.mapCurrent (i τ) ⟨b, hb⟩ = -i τ ⟨b, hb⟩ := fun τ => by
+      simp [mapCurrent, current, sign, hf, hfix, hb]
+    rcases hbr : c.branch b with ⟨p, n, e⟩
+    rw [hbr] at h1 hpass hnp hside
+    dsimp only at hnp hside
+    simp only [halfBranch, hfix, hbr, halfSign, true_and, ↓reduceIte, hmc]
+    by_cases hpA : p < S.node p
+    · have key := law_halve (φ' := fun τ => S.halfPotential c (φ τ))
+        (w' := (fun τ => S.oddInput (u τ) : ℝ → Fin (S.diffHalf c).inputs → ℝ)) hpass 1 h1
+      simp only [hpA, not_true_eq_false, ↓reduceIte]
+      convert key using 2
+      · rw [hψ _ p hpA.le, potential_mapPotential hS, hnp]
+        simp [potential]
+      · ring
+    · have hnA := hside hpA
+      have key := law_halve (φ' := fun τ => S.halfPotential c (φ τ))
+        (w' := (fun τ => S.oddInput (u τ) : ℝ → Fin (S.diffHalf c).inputs → ℝ)) hpass (-1) h1
+      simp only [hpA, not_false_eq_true, ↓reduceIte]
+      convert key using 2
+      · rw [hψ _ n hnA.le, potential_mapPotential hS, ← hnp, node_node hS]
+        simp [potential]
+      · ring
+  · -- a branch of a pair: the odd part of the two laws
+    rcases hbr : c.branch b with ⟨p, n, e⟩
+    rw [hbr] at h1 h2 hctl
+    have hk' : p ≤ S.node p ∧ n ≤ S.node n := by
+      simp only [keepsBranch, hfix, hbr, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at hk
+      exact ⟨hk.1.1, hk.1.2⟩
+    simp only [halfBranch, hfix, hbr, halfSign, false_and, ↓reduceIte, one_mul]
+    have hv : (fun τ => potential (S.halfPotential c (φ τ)) (S.halfNode c p) -
+        potential (S.halfPotential c (φ τ)) (S.halfNode c n)) = fun τ =>
+        ((potential (φ τ) p - potential (φ τ) n) -
+          (potential (S.mapPotential (φ τ)) p - potential (S.mapPotential (φ τ)) n)) / 2 := by
+      funext τ
+      rw [hψ τ p hk'.1, hψ τ n hk'.2]
+      ring
+    rw [hv]
+    cases e with
+    | resistor R =>
+      simp only [halfElement, Element.Law] at h1 h2 ⊢
+      rw [h1, h2]
+      ring
+    | capacitor C =>
+      simp only [halfElement, Element.Law] at h1 h2 ⊢
+      convert (h1.sub h2).div_const 2 using 1
+      · ring
+    | inductor L =>
+      simp only [halfElement, Element.Law] at h1 h2 ⊢
+      convert (h1.sub h2).div_const 2 using 1
+      · ring
+    | voltageSource E o =>
+      simp only [halfElement, Element.Law, hw] at h1 h2 ⊢
+      rw [h1, h2]
+      push_cast
+      ring
+    | currentSource J o =>
+      simp only [halfElement, Element.Law, hw] at h1 h2 ⊢
+      rw [h1, h2]
+      push_cast
+      ring
+    | vccs g cp cn =>
+      have hok := hctl hk
+      simp only [halfElement, Element.Law] at h1 h2 ⊢
+      rw [halfGain_mul hS (φ t) hok, oddPotential_eq hS, oddPotential_eq hS, h1, h2]
+      ring
+    | vcvs μ cp cn =>
+      have hok := hctl hk
+      simp only [halfElement, Element.Law] at h1 h2 ⊢
+      rw [halfGain_mul hS (φ t) hok, oddPotential_eq hS, oddPotential_eq hS]
+      linear_combination h1 / 2 - h2 / 2
+
 /-- **The differential half circuit.** For an accepted symmetry satisfying the conditions of the
 half circuit, every trajectory `(φ, i)` of `c` with input `u` gives a trajectory of the
 differential half circuit with the antisymmetric part of the input: its potentials are the odd
@@ -748,203 +976,8 @@ theorem IsTrajectoryOn.diffHalf (hS : S.check c = true) (hH : S.halfCheck c = tr
     {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
     {i : ℝ → Fin c.branches.length → ℝ} {s : Set ℝ} (h : c.IsTrajectoryOn u φ i s) :
     (S.diffHalf c).IsTrajectoryOn (fun t => S.oddInput (u t))
-      (fun t => S.halfPotential c (φ t)) (fun t => S.halfCurrent c (i t)) s := by
-  have hm := h.mirror hS
-  have hmem := diffHalf_get (S := S) (c := c)
-  have hodd : ∀ τ (b : Fin c.branches.length),
-      S.oddCurrent (i τ) b = (i τ b - S.mapCurrent (i τ) b) / 2 := by
-    intro τ b
-    simp [oddCurrent, mapCurrent, current]
-  constructor
-  · intro t ht j
-    have hj : (j : ℕ) < (S.sideNodes c).length := j.isLt
-    set k := (S.sideNodes c).getD j 0 with hkdef
-    have hkmem : k ∈ S.sideNodes c := by
-      simp [hkdef, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, List.getElem_mem]
-    have hkA : k < S.node k := of_decide_eq_true (List.mem_filter.1 hkmem).2
-    have hkn : k ≤ c.nodes := lt_node_of_lt_node hS hkA
-    have hk0 : k ≠ 0 := by
-      intro h0; rw [h0, node_zero hS] at hkA; omega
-    have hhalf : S.halfNode c k = (j : ℕ) + 1 := by
-      have hnd : (S.sideNodes c).Nodup := (List.nodup_range).filter _
-      have hkget : k = (S.sideNodes c)[(j : ℕ)] := by
-        simp [hkdef, List.getD_eq_getElem?_getD, hj]
-      rw [halfNode, ite_eq_left_of_eq_true _ _ (eq_true hkA), hkget, List.Nodup.idxOf_getElem hnd]
-    -- the odd part of Kirchhoff's current law at `k`
-    have e1 := h.kcl t ht ⟨k - 1, by omega⟩
-    have e2 := hm.kcl t ht ⟨k - 1, by omega⟩
-    have ek : k - 1 + 1 = k := by omega
-    simp only [ek] at e1 e2
-    have hfull : ∑ b ∈ range c.branches.length,
-        ((c.branch b).incidence k : ℝ) * S.oddCurrent (i t) b = 0 := by
-      rw [← Fin.sum_univ_eq_sum_range (fun b => ((c.branch b).incidence k : ℝ) *
-        S.oddCurrent (i t) b)]
-      have hx : ∀ x a b : ℝ, x * ((a - b) / 2) = (x * a - x * b) / 2 := fun _ _ _ => by ring
-      simp only [hodd, ← get_eq_branch, hx]
-      rw [← Finset.sum_div, Finset.sum_sub_distrib, e1, e2]
-      simp
-    rw [← hfull]
-    rw [Finset.sum_congr rfl fun r _ => by rw [(hmem r).2.2]]
-    simp only [halfCurrent]
-    rw [Fin.sum_univ_eq_sum_range (fun r =>
-      ((S.halfBranch c ((S.sideBranches c).getD r 0)).incidence ((j : ℕ) + 1) : ℝ) *
-        (S.halfSign c ((S.sideBranches c).getD r 0) *
-          S.oddCurrent (i t) ((S.sideBranches c).getD r 0)))]
-    rw [diffHalf_length, sum_range_getD (S.sideBranches c) (fun b =>
-      ((S.halfBranch c b).incidence ((j : ℕ) + 1) : ℝ) * (S.halfSign c b * S.oddCurrent (i t) b)),
-      Mirror.sideBranches, sum_map_filter_range]
-    refine sum_congr rfl fun b hb => ?_
-    rw [mem_range] at hb
-    obtain ⟨hcheck, -⟩ := halfCheck_parts hH hb
-    have himg := branch_branch_eq hS hb
-    rw [← hhalf]
-    rcases hbr : c.branch b with ⟨p, n, e⟩
-    rw [hbr] at himg hcheck
-    dsimp only at hcheck
-    by_cases hfix : S.branch b = b
-    · rw [hfix, hbr] at himg
-      by_cases hk : S.keepsBranch c b = true
-      · have hk' : S.flip b = true ∧ p ≠ n := by
-          simpa [keepsBranch, hfix, hbr] using hk
-        rw [hk'.1] at himg
-        simp only [Mirror.image, ↓reduceIte, Branch.mk.injEq] at himg
-        have hnp : S.node p = n := by rw [himg.1, node_node hS]
-        simp only [hk, ↓reduceIte, halfBranch, hfix, hbr, halfSign, true_and]
-        by_cases hpA : p < S.node p
-        · have hnk : n ≠ k := by
-            intro e; rw [← hnp] at e; rw [← e, node_node hS] at hkA; omega
-          have hpj : S.halfNode c p = (j : ℕ) + 1 ↔ p = k := hhalf ▸ halfNode_eq_iff hS hkA
-          simp [hpA, Branch.incidence, hpj, hnk, hhalf]
-        · have hnA : n < S.node n := by
-            rw [← hnp, node_node hS]
-            rcases lt_trichotomy p (S.node p) with h' | h' | h'
-            · exact absurd h' hpA
-            · exact absurd (h'.trans hnp) hk'.2
-            · exact h'
-          have hpk : p ≠ k := by intro e; rw [e] at hpA; exact hpA hkA
-          have hnj : S.halfNode c n = (j : ℕ) + 1 ↔ n = k := hhalf ▸ halfNode_eq_iff hS hkA
-          simp [hpA, Branch.incidence, hnj, hpk, hhalf]
-      · simp only [hk, Bool.false_eq_true, ↓reduceIte]
-        have hfp : S.flip b = true → p = n := by simpa [keepsBranch, hfix, hbr] using hk
-        by_cases hf : S.flip b = true
-        · simp [Branch.incidence, hfp hf]
-        · simp [oddCurrent, sign, hf, hfix]
-    · have hkeep : S.keepsBranch c b = (decide (p ≤ S.node p) && decide (n ≤ S.node n) &&
-          (decide (b < S.branch b) || decide (p < S.node p) || decide (n < S.node n))) := by
-        simp [keepsBranch, hfix, hbr]
-      by_cases hk : S.keepsBranch c b = true
-      · have hk' := hk
-        rw [hkeep] at hk'
-        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hk'
-        simp only [hk, ↓reduceIte, halfBranch, hfix, hbr, halfSign, false_and, one_mul]
-        have hp : S.halfNode c p = S.halfNode c k ↔ p = k := halfNode_eq_iff hS hkA
-        have hn : S.halfNode c n = S.halfNode c k ↔ n = k := halfNode_eq_iff hS hkA
-        simp only [Branch.incidence]
-        by_cases hpk : p = k <;> by_cases hnk : n = k <;> simp [hp, hn, hpk, hnk]
-      · simp only [hk, Bool.false_eq_true, ↓reduceIte]
-        rw [hkeep] at hk
-        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, not_and_or,
-          not_or, not_le, not_lt] at hk
-        have hpk : p ≠ k := by
-          rintro rfl
-          rcases hcheck with h' | h' | h' <;> [exact hfix h'; exact h' (Or.inl hkA); omega]
-        have hnk : n ≠ k := by
-          rintro rfl
-          rcases hcheck with h' | h' | h' <;> [exact hfix h'; exact h' (Or.inr hkA); omega]
-        simp [Branch.incidence, hpk, hnk]
-  · intro t ht r
-    obtain ⟨hb, hk, hget⟩ := hmem r
-    set b := (S.sideBranches c).getD r 0 with hbdef
-    have h1 := h.law t ht ⟨b, hb⟩
-    have h2 := hm.law t ht ⟨b, hb⟩
-    rw [hget]
-    rw [get_eq_branch] at h1 h2
-    have hcur : (fun τ => S.halfCurrent c (i τ) r) = fun τ =>
-        S.halfSign c b * ((i τ ⟨b, hb⟩ - S.mapCurrent (i τ) ⟨b, hb⟩) / 2) := by
-      funext τ
-      rw [halfCurrent, ← hbdef, ← hodd τ ⟨b, hb⟩]
-    have hw : ∀ o, inputValue (m := (S.diffHalf c).inputs) (S.oddInput (u t)) o =
-        (inputValue (u t) o - inputValue (S.mapInput (u t)) o) / 2 := by
-      rintro (_ | q)
-      · simp [inputValue]
-      · by_cases hq : q < c.inputs <;> simp [inputValue, oddInput, hq, Mirror.diffHalf]
-    have hψ : ∀ τ x, x ≤ S.node x → potential (S.halfPotential c (φ τ)) (S.halfNode c x) =
-        (potential (φ τ) x - potential (S.mapPotential (φ τ)) x) / 2 := fun τ x hx => by
-      rw [potential_halfPotential hS _ hx, oddPotential_eq hS]
-    have himg := branch_branch_eq hS hb
-    obtain ⟨-, hctl⟩ := halfCheck_parts hH hb
-    rw [hcur]
-    rcases hbr : c.branch b with ⟨p, n, e⟩
-    rw [hbr] at himg h1 h2 hctl
-    by_cases hfix : S.branch b = b
-    · have hk' : S.flip b = true ∧ p ≠ n := by simpa [keepsBranch, hfix, hbr] using hk
-      rw [hfix, hbr, hk'.1] at himg
-      simp only [Mirror.image, ↓reduceIte, Branch.mk.injEq] at himg
-      have hnp : S.node p = n := by rw [himg.1, node_node hS]
-      have hpass : e.isPassive = true := by
-        have := isPassive_of_flip hS hb hk'.1; rwa [hbr] at this
-      have hmc : ∀ τ, S.mapCurrent (i τ) ⟨b, hb⟩ = -i τ ⟨b, hb⟩ := fun τ => by
-        simp [mapCurrent, current, sign, hk'.1, hfix, hb]
-      simp only [halfBranch, hfix, hbr, halfSign, true_and, ↓reduceIte, hmc]
-      by_cases hpA : p < S.node p
-      · have key := law_halve (φ' := fun τ => S.halfPotential c (φ τ))
-          (w' := (fun τ => S.oddInput (u τ) : ℝ → Fin (S.diffHalf c).inputs → ℝ)) hpass 1 h1
-        simp only [hpA, not_true_eq_false, ↓reduceIte]
-        convert key using 2
-        · rw [hψ _ p hpA.le, potential_mapPotential hS, hnp]
-          simp [potential]
-        · ring
-      · have hnA : n < S.node n := by
-          rw [← hnp, node_node hS]
-          rcases lt_trichotomy p (S.node p) with h' | h' | h'
-          · exact absurd h' hpA
-          · exact absurd (h'.trans hnp) hk'.2
-          · exact h'
-        have key := law_halve (φ' := fun τ => S.halfPotential c (φ τ))
-          (w' := (fun τ => S.oddInput (u τ) : ℝ → Fin (S.diffHalf c).inputs → ℝ)) hpass (-1) h1
-        simp only [hpA, not_false_eq_true, ↓reduceIte]
-        convert key using 2
-        · rw [hψ _ n hnA.le, potential_mapPotential hS, ← hnp, node_node hS]
-          simp [potential]
-        · ring
-    · have hk' : p ≤ S.node p ∧ n ≤ S.node n := by
-        simp only [keepsBranch, hfix, hbr, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at hk
-        exact ⟨hk.1.1, hk.1.2⟩
-      simp only [halfBranch, hfix, hbr, halfSign, false_and, ↓reduceIte, one_mul]
-      have hv : (fun τ => potential (S.halfPotential c (φ τ)) (S.halfNode c p) -
-          potential (S.halfPotential c (φ τ)) (S.halfNode c n)) = fun τ =>
-          ((potential (φ τ) p - potential (φ τ) n) -
-            (potential (S.mapPotential (φ τ)) p - potential (S.mapPotential (φ τ)) n)) / 2 := by
-        funext τ; rw [hψ τ p hk'.1, hψ τ n hk'.2]; ring
-      rw [hv]
-      have hkb : S.keepsBranch c b = true := hk
-      cases e with
-      | resistor R =>
-        simp only [halfElement, Element.Law] at h1 h2 ⊢
-        rw [h1, h2]; ring
-      | capacitor C =>
-        simp only [halfElement, Element.Law] at h1 h2 ⊢
-        convert (h1.sub h2).div_const 2 using 1
-        · ring
-      | inductor L =>
-        simp only [halfElement, Element.Law] at h1 h2 ⊢
-        convert (h1.sub h2).div_const 2 using 1
-        · ring
-      | voltageSource E o =>
-        simp only [halfElement, Element.Law, hw] at h1 h2 ⊢
-        rw [h1, h2]; push_cast; ring
-      | currentSource J o =>
-        simp only [halfElement, Element.Law, hw] at h1 h2 ⊢
-        rw [h1, h2]; push_cast; ring
-      | vccs g cp cn =>
-        have hok := hctl hkb
-        simp only [halfElement, Element.Law] at h1 h2 ⊢
-        rw [halfGain_mul hS (φ t) hok, oddPotential_eq hS, oddPotential_eq hS, h1, h2]; ring
-      | vcvs μ cp cn =>
-        have hok := hctl hkb
-        simp only [halfElement, Element.Law] at h1 h2 ⊢
-        rw [halfGain_mul hS (φ t) hok, oddPotential_eq hS, oddPotential_eq hS]
-        linear_combination h1 / 2 - h2 / 2
+      (fun t => S.halfPotential c (φ t)) (fun t => S.halfCurrent c (i t)) s :=
+  ⟨fun _ ht j => h.diffHalf_kcl hS hH ht j, fun _ ht r => h.diffHalf_law hS hH ht r⟩
 
 end Netlist
 
