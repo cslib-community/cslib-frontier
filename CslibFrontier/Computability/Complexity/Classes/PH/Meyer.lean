@@ -39,10 +39,17 @@ satisfied: the circuit that looks for a violated clause
 (`Cslib.Circuits.Boolean.SuccinctVerifier.certificateCircuit`) is unsatisfiable. The reverse
 inclusion `Σ₂ᵖ ⊆ EXP` holds unconditionally (`Cslib.Complexity.SigmaP_subset_EXP`).
 
+With the time hierarchy theorem this shows that if `P = NP`, then `EXP ⊄ P/poly`
+[Arora and Barak, the remark after Theorem 6.14, web draft 2007-01-08][AroraBarak07]. Under
+`P = NP` the polynomial hierarchy collapses to `P`, so `EXP ⊆ P/poly` would give `EXP = Σ₂ᵖ ⊆ P`,
+against `P ⊂ EXP` (`Cslib.Complexity.P_ssubset_EXP`).
+
 ## Main results
 
 * `Cslib.Complexity.EXP_eq_SigmaP_two_of_EXP_subset_PPoly`: **Meyer's theorem**, if every
   language in `EXP` is in `P/poly`, then `EXP = Σ₂ᵖ`.
+* `Cslib.Complexity.exists_mem_EXP_notMem_PPoly_of_P_eq_NP`: if `P = NP`, then some language in
+  `EXP` is not in `P/poly`.
 
 ## References
 
@@ -106,5 +113,17 @@ theorem EXP_eq_SigmaP_two_of_EXP_subset_PPoly
   exact smallWitnessLanguage_mem_SigmaP_two E.clauseBits_polyTime E.labelBits_polyTime
     ((ComputableInPolyTime.unary_eval p).comp ComputableInPolyTime.length_bits)
     (E.decoderCode_polyTime.of_enc_eq fun a => congrArg _ (hcode a))
+
+/-- **If `P = NP`, then `EXP ⊄ P/poly`**
+[Arora and Barak, the remark after Theorem 6.14, web draft 2007-01-08][AroraBarak07]: some
+language of bit strings in `EXP` is not in `P/poly`. Otherwise Meyer's theorem gives
+`EXP = Σ₂ᵖ`, and `P = NP` collapses `Σ₂ᵖ` into `P`, against the time hierarchy theorem
+(`P_ssubset_EXP`). -/
+theorem exists_mem_EXP_notMem_PPoly_of_P_eq_NP (h : P encBits = NP encBits) :
+    ∃ L : Language Bool, (L : Set (List Bool)) ∈ EXP encBits ∧ L ∉ PPoly := by
+  by_contra! hc
+  refine P_ssubset_EXP.not_subset ?_
+  rw [EXP_eq_SigmaP_two_of_EXP_subset_PPoly hc, ← PH_eq_P_of_P_encBits_eq_NP h]
+  exact SigmaP_subset_PH 2
 
 end Cslib.Complexity

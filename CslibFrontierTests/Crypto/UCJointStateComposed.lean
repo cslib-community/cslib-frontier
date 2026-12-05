@@ -22,9 +22,9 @@ exercising `JointStateSignature.Composed`:
 2. Joint non-vacuity with abstract `(S : WordSignatureScheme)` and `(hS : S.EUFCMA)`: a concrete
    non-dummy `SteadyAdversaryAdmissible` adversary (`dropTickVerifyAdv`, distinct from
    `dummyAdversary`) and interactive strict-PPT environment (`verifyRoundEnv`) admitted by
-   `jucSigPlainSource 2 S` across all `C : Finset (Fin 2)` (with `SigReplyFit` cap `8` uniformly
-   in `S`), instantiating `jucSigPlain_emulatesOn_admissible_of_eufcma` and
-   `jucSigPlain_dummy_witness`.
+   `jucSigPlainSource 2 S` across all `C : Finset (Fin 2)` (with `ReplyCap` cap `8` for
+   `sigProtocol S` uniformly in `S`), instantiating `jucSigPlain_emulatesOn_admissible_of_eufcma`
+   and `jucSigPlain_dummy_witness`.
 3. Unconditional execution/output-law checks on a non-cryptographic constant-output fixture (never
    assumed EUF-CMA):
    - an honest key-generation trace returning `true` with probability `1`;
@@ -274,11 +274,12 @@ private theorem repliesFitOn_of_inv_queries {ιI ιE α State : Type} {I : ιI �
         (fun x hx => ih x.1.1 (hqs.2 x.1.1) x.1.2
           (step q s0 x.1 hqs.1 h0 (ProbOracleComp.mem_support_of_mem oracle hx)).2 x.2)
 
-private theorem sigReplyFit_of_noTickKeyGen (S : WordSignatureScheme) (C : Finset (Fin 2))
+private theorem sigProtocolCap_of_noTickKeyGen (S : WordSignatureScheme) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit))
     (hno : ∀ κ z, (Z κ z).QueriesSatisfy (· ≠ .inr (.inr .tickKeyGen))) :
-    SigReplyFit S C Z := by
+    Computational.ReplyCap (fun k set => corruptRouter set (sigProtocol S k set))
+      WordInterface.empty sigPartyPort sigRealNetPort C Z := by
   refine ⟨fun _ => 8, ComputableInPolyTime.const 8, fun e _ o sO s0 hs0 => ?_⟩
   let inv : (corruptRouter C (sigProtocol S e.secParam C)).State → Prop :=
     fun s => s.2.2 = false ∧ s.1.sigOut = none
@@ -482,7 +483,7 @@ public theorem jucSigPlain_joint_nonvacuity_of_eufcma (S : WordSignatureScheme) 
   have hDropTests : (jucSigPlainSource 2 S (jucSigPlainNetPort 2)).Tests
       (jucPartyPort 2) (jucSigPlainNetPort 2) dropTickVerifyAdv C verifyRoundEnv :=
     ⟨verifyRoundEnv_isPPT, dropTickVerifyAdv_cap C verifyRoundEnv,
-      sigReplyFit_of_noTickKeyGen S C _ fun κ z =>
+      sigProtocolCap_of_noTickKeyGen S C _ fun κ z =>
         verifyRoundEnv_inner_noTickKeyGen C κ z dropTickVerifyAdv fun q _ hq => by
           rcases q with pr | jq | (sp | (_ | _ | _))
           case inr.inr.inr.tickVerify => exact OracleComp.QueriesSatisfy.pure _
@@ -499,7 +500,7 @@ public theorem jucSigPlain_joint_nonvacuity_of_eufcma (S : WordSignatureScheme) 
   have hDumTests : (jucSigPlainSource 2 S (jucSigPlainNetPort 2)).Tests
       (jucPartyPort 2) (jucSigPlainNetPort 2) (dummyAdversary 2 _ _) C verifyRoundEnv :=
     ⟨verifyRoundEnv_isPPT, hDumCap,
-      sigReplyFit_of_noTickKeyGen S C _ fun κ z =>
+      sigProtocolCap_of_noTickKeyGen S C _ fun κ z =>
         verifyRoundEnv_inner_noTickKeyGen C κ z (dummyAdversary 2 _ _) fun q _ hq =>
           (ProbOracleComp.QueriesSatisfy.query
             (p := fun q => q ≠ Sum.inr (Sum.inr (Sum.inr SigNetQ.tickKeyGen))) hq).bind

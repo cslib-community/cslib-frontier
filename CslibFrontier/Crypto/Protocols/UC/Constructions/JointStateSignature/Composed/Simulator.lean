@@ -36,63 +36,6 @@ open Turing.MultiTapeTM Cslib.Probability
 
 section HybridSimPPT
 
-private def subNetPortMap {n : ℕ} {I O N B J K XQ XR : Type}
-    (party : WordPort (Fin n × I) (Option O)) (raw : WordPort N B)
-    (sub : WordPort (Fin n × J) (Option K)) (subNet : WordPort XQ XR) :
-    WordInterface.PortMap (WordInterface.net (WordPort.sum sub subNet))
-      (WordInterface.net (Computational.outerNetPort party raw sub subNet)) where
-  queryMap q := .inr (.inr q)
-  replyBack _ r := subReply r
-  channelMap _ := ()
-  wordMap _ w := true :: true :: w
-  replyMap _ w :=
-    if w.headD false && w.tail.headD false then w.tail.tail
-    else (WordPort.sum sub subNet).reply (.inl none)
-  channelMap_channel _ := rfl
-  wordMap_request _ := rfl
-  decodeReply_replyMap _ w := by
-    have hnone : (WordPort.sum sub subNet).replyDecoder.decode
-        ((WordPort.sum sub subNet).reply (.inl none)) = .inl none :=
-      (WordPort.sum sub subNet).replyDecoder.decode_enc (.inl none)
-    rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩ <;>
-      first
-      | (change (WordPort.sum sub subNet).replyDecoder.decode
-            ((WordPort.sum sub subNet).reply (.inl none)) = .inl none; exact hnone)
-      | rfl
-  wordMap_poly :=
-    ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
-        (ComputableInPolyTime.snd _ _))
-  replyMap_poly := by
-    have hw : ComputableInPolyTime (fun x : Unit × List Bool => x.2)
-        (encProd (encFinite Unit) encBits) encBits := ComputableInPolyTime.snd _ _
-    have h1 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hw
-    have h2 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-      (ComputableInPolyTime.bitsTail.comp hw)
-    exact ComputableInPolyTime.ite (h1.bool_and' h2)
-      (ComputableInPolyTime.bitsTail.comp (ComputableInPolyTime.bitsTail.comp hw))
-      (ComputableInPolyTime.const _)
-
-private theorem support_lowerWith_liftSubNet {n : ℕ} {I O N B J K XQ XR α : Type}
-    (party : WordPort (Fin n × I) (Option O)) (raw : WordPort N B)
-    (sub : WordPort (Fin n × J) (Option K)) (subNet : WordPort XQ XR)
-    (b : ℕ) (prog : ProbOracleComp (netSpec (RoutedNetQ n J XQ) (RoutedNetR K XR)) α) :
-    let c₀ := ((WordPort.sum sub subNet).reply (.inl none)).length
-    OracleComp.support (ProbOracleComp.lowerWith
-      (WordInterface.net (Computational.outerNetPort party raw sub subNet)) b
-      (liftSubNet (In := I) (Out := O) (NetQ := N) (NetR := B) prog)) ⊆
-    OracleComp.support (ProbOracleComp.lowerWith
-      (WordInterface.net (WordPort.sum sub subNet)) (b + c₀) prog) := by
-  intro c₀
-  have hEq : liftSubNet (In := I) (Out := O) (NetQ := N) (NetR := B) prog =
-      (subNetPortMap party raw sub subNet).adapt prog :=
-    (OracleComp.substitute_eq_interpret _ prog).symm
-  rw [hEq]
-  exact (subNetPortMap party raw sub subNet).support_lowerWith_adapt_subset (fun _ w => by
-    dsimp only [subNetPortMap, c₀]; split_ifs
-    · have := List.length_take_le b w; simp only [List.length_tail]; omega
-    · omega) prog
-
 private theorem sigSim_handle_snd_eq (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 SigInput SigNetQ) (k : List Bool × List Bool) :
     ((sigSim S κ C).handle q).run k =

@@ -249,8 +249,8 @@ private theorem withChoice_inSpace :
 /-- The transition of the nondeterministic query machine is computed in linear space. -/
 private theorem next_inSpace :
     ComputableInSpace (fun p : Config × Option Bool × Bool => withChoice (P.exec p.1 p.2.1)
-      p.2.2) (encProd encConfig (encProd (encOption encBool) encBool)) encConfig
-      fun p => (encProd encConfig (encProd (encOption encBool) encBool) p).length := by
+      p.2.2) (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
+      fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length := by
   have := exec_inSpace (P := P)
   have := withChoice_inSpace
   space
@@ -297,8 +297,8 @@ theorem exists_decidesInLogSpace (P : CounterProgram) {α : Type} {enc : α ↪ 
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.DecidesInSpace enc A fun a => c * (Nat.log2 (enc a).length + 1) := by
   have hnext : ComputableInSpace P.toNondeterministicQueryMachine.next
-      (encProd encConfig (encProd (encOption encBool) encBool)) encConfig
-      fun p => (encProd encConfig (encProd (encOption encBool) encBool) p).length :=
+      (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
+      fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length :=
     next_inSpace (P := P)
   refine P.toNondeterministicQueryMachine.exists_decidesInSpace (encS := encConfig)
     (query_inSpace (P := P)) hnext (halted_inSpace (P := P))

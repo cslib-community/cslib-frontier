@@ -118,10 +118,8 @@ open scoped NNReal
 /-- Library construction (no cited definition): ideal-world computational UC profile for `fpke`,
 unconstrained beyond strict PPT of the simulator and environment. -/
 @[expose] def pkeTargetProfile (Q R : Type) :
-    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R where
-  network := pkeIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R :=
+  Computational.Profile.all pkeIdealNetPort
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 
@@ -157,7 +155,7 @@ private theorem advantage_pkeProtocol_eq_cca2 {E : WordPKEScheme} (hLeak : E.Lea
       ((absorbAdversary C A Z κ aux).lowerWith pkeExecWire
         (max (LR ⟨κ, 0, aux⟩) (LI ⟨κ, 0, aux⟩))).IsQueryBounded (hops κ))
     (hdecSat : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → ∀ c,
-      (encOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
+      (encSilentOption encBits (E.decrypt κ keys.2 c)).length ≤ decBound κ c)
     (κ : ℕ) :
     let adv := pkeCCA2Adversary E C draw clk decBound machine hops
     Game.advantage (Computational.sampled (exec (pkeProtocol E) A C Z) draw κ)
@@ -225,12 +223,12 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     Computational.Close (exec (pkeProtocol E) A C Z)
       (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) := by
   obtain ⟨hZ_ppt, hZ_adm⟩ := hZ
-  obtain ⟨⟨LA, hLA, hfitA⟩, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
+  obtain ⟨hcapA, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
   let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
   have hLH : ComputableInPolyTime LH encEnvParam encUnary :=
     ComputableInPolyTime.unary_max.comp (hLR.prod hLI)
   have hZ'_ppt : (absorbAdversary C A Z).IsPPT pkePartyPort pkeRealNetPort :=
-    hZ_ppt.link_of_reachable (hA.liftAdversary (party := pkePartyPort)) C LA hLA hfitA
+    hZ_ppt.absorbAdversary_of_reachable hA C hcapA
   have hprog : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p => (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)) :=
     hZ'_ppt.preprocess (by fun_prop : ComputableInPolyTime
@@ -338,7 +336,7 @@ theorem emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters
     (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hEncrypt : IsPPTOn (encKeyedInput encBits) encBits (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hDecrypt : ComputableInPolyTime (fun ⟨n, sk, c⟩ => decrypt n sk c)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (hCorr : ({ keyGen, encrypt, decrypt } : WordPKEScheme).Correct)
     (hCCA : Encryption.WordINDCCA2 keyGen encrypt decrypt)
     {Q R : Type} (control : WordPort Q R) :

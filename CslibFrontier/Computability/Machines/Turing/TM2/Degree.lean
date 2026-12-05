@@ -190,10 +190,10 @@ private theorem map_headD_computableInDegree {α : Type} {input : α ↪ List Bo
         (encList (encFinite (Γ k))) 1 1 :=
       ((dpi_apply_computableInDegree (fun k => encList (encFinite (Γ k))) k).comp hs).mono
     have hf := ComputableInDegree.of_finite
-      (encIn := encProd (encFinite σ) (encOption (encFinite (Γ k)))) (encMid := encFinite σ)
+      (encIn := encProd (encFinite σ) (encSilentOption (encFinite (Γ k)))) (encMid := encFinite σ)
       (fun p : σ × Option (Γ k) => f p.1 p.2)
     exact (hf.comp (by degree : ComputableInDegree (fun a => (state a, (store a k).head?))
-      input (encProd (encFinite σ) (encOption (encFinite (Γ k)))) 1 1)).mono
+      input (encProd (encFinite σ) (encSilentOption (encFinite (Γ k)))) 1 1)).mono
 
 private theorem stepAux_computableInDegree (q : Stmt Γ Λ σ) : ∀ {α : Type}
     {input : α ↪ List Bool} {state : α → σ} {store : α → ∀ k, List (Γ k)},

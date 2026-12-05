@@ -29,7 +29,8 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-- Library definition (no cited definition): source profile for `jucSigPlainProtocol m S` at
 control port `control`. Adversaries satisfy `SteadyAdversaryAdmissible`; testers carry
-`Computational.AdversaryCap` and `SigReplyFit` on `innerTester (jucSigHybrid m) C A Z`.
+`Computational.AdversaryCap` and a `Computational.ReplyCap` for `corruptRouter C (sigProtocol S)`
+on `innerTester (jucSigHybrid m) C A Z` (discharging `sigSource`'s `Computational.ProtocolCap`).
 `Computational.ParentCap` holds unconditionally (`jucSigHybrid_parentCap`) and is omitted. -/
 @[expose] def jucSigPlainSource (m : ℕ) [NeZero m] (S : WordSignatureScheme) {Q R : Type}
     (control : WordPort Q R) :
@@ -39,7 +40,9 @@ control port `control`. Adversaries satisfy `SteadyAdversaryAdmissible`; testers
   adversary A := SteadyAdversaryAdmissible (jucSigPlainNetPort m) control A
   tester A C Z :=
     Computational.AdversaryCap (jucPartyPort m) (jucSigPlainNetPort m) control A C Z ∧
-    SigReplyFit S C (Computational.innerTester (jucSigHybrid m) C A Z)
+    Computational.ReplyCap (fun k set => corruptRouter set (sigProtocol S k set))
+      WordInterface.empty sigPartyPort sigRealNetPort C
+      (Computational.innerTester (jucSigHybrid m) C A Z)
 
 private def jucSigMidProfile (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R) :
     Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
@@ -86,6 +89,7 @@ private theorem jucSigPlain_step1_witness (m : ℕ) [NeZero m] (S : WordSignatur
         (WordPort.computable_partyIndex (n := 2) (jucIOPort m)) hA.1 hz.1 hz.2.1
         (jucSigHybrid_parentCap m A C Z),
       sig_dummy_adversaryCap C _, ?_⟩
+    dsimp only [Computational.ProtocolCap]
     simpa only [absorbAdversary_dummy] using hz.2.2
   · intro _ _ hz _; exact ⟨hz.1, trivial⟩
 
@@ -110,11 +114,13 @@ private theorem jucSig_emulatesOn_mid (m : ℕ) [NeZero m] {Q R : Type} (control
 (with no assumptions on `S` beyond the fields of `WordSignatureScheme` and `S.EUFCMA`), and every
 control port `control`, `jucSigPlainProtocol m S` emulates `(fsig.multiSession (Fin m)).toProtocol`
 in the plain model (`∀ A, Eligible A → ∃ T, ∀ C Z ∀ draw`) on admissible adversaries
-(`SteadyAdversaryAdmissible`) and testers carrying `Computational.AdversaryCap` and `SigReplyFit`
-on `innerTester (jucSigHybrid m) C A Z`. The simulator certificate bounds lowered steps with reply
-prefix and encoded starting state; this theorem does not assert an unconditional raw ideal-side
-`ReplyCap`, a whole-closed-execution `IsPPT` theorem, or `jucSigPlainProtocol.IsPPT`. Inherits the
-`0 ∈ C` sealed-key boundary of `sigProtocol S` (#8377, #5293, #6043). -/
+(`SteadyAdversaryAdmissible`) and testers carrying `Computational.AdversaryCap` and a
+`Computational.ReplyCap` for `sigProtocol S` on `innerTester (jucSigHybrid m) C A Z`. The
+simulator certificate bounds lowered steps with reply prefix and encoded starting state; this
+theorem does not assert an unconditional raw ideal-side `ReplyCap` (`Computational.ExecCap` on
+`jucSigTarget`), a whole-closed-execution `IsPPT` theorem (`Witness.isPPT_ideal_exec`), or
+`jucSigPlainProtocol.IsPPT`. Inherits the `0 ∈ C` sealed-key boundary of `sigProtocol S`
+(#8377, #5293, #6043). -/
 theorem jucSigPlain_emulatesOn_admissible_of_eufcma (m : ℕ) [NeZero m]
     (S : WordSignatureScheme) (hS : S.EUFCMA) {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (jucPartyPort m) control

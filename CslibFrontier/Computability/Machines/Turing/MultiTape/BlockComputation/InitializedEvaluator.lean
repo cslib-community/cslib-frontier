@@ -97,9 +97,9 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Native transitions cover streamed growth, handoff and concrete evaluator execution. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encOption encBool)) encState
-      (fun a => (encProd encState (encOption encBool) a).length) := by
-  have hs := fst Initializer.encState (encOption encBool)
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
+  have hs := fst Initializer.encState (encSilentOption encBool)
   have hinl := of_inO (ComputableInO.inl Initializer.encState
     (ConcreteEvaluator.encState (k := k) (Q := Q)))
   have hinr := of_inO (ComputableInO.inr Initializer.encState
@@ -113,8 +113,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Both phases keep their result in state and emit no intermediate word. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encOption encBool)) encBits
-      (fun a => (encProd encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Initialization remains live until handoff; concrete evaluation decides final completion. -/
@@ -139,7 +139,7 @@ omit [Finite Q] in
 open Cslib.TreeEval.Ary.Packed in
 /-- Returned-bank extraction and header-only root classification are native. -/
 theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
-    (encProd ScheduleSearch.encArgs encState) (encOption encBool)
+    (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)
     (fun a => (encProd ScheduleSearch.encArgs encState a).length) := by
   let encC := RawController.Query.encContext ConcreteSupplier.encContext
   have ha := fst ScheduleSearch.encArgs encC
@@ -165,11 +165,11 @@ theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) 
     (encProd encC (QueryReplay.GateReply.encState (k := k) (Q := Q))))
     (Bs := fun a => (encProd ScheduleSearch.encArgs
       (encProd encC (QueryReplay.GateReply.encState (k := k) (Q := Q))) a).length)
-    (encB := encOption encBool) none
+    (encB := encSilentOption encBool) none
   have hinitial :=
     budget_const (Bs := fun a => (encProd ScheduleSearch.encArgs Initializer.encState a).length)
       (encIn := encProd ScheduleSearch.encArgs Initializer.encState)
-    (encB := encOption encBool) none
+    (encB := encSilentOption encBool) none
   exact (sumElimSnd hinitial (sumElimSnd hroot hsuspended)).of_enc_eq fun a => by
     rcases a with ⟨args, initial | (active | suspended)⟩ <;> rfl
 
