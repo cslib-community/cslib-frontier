@@ -168,7 +168,8 @@ theorem bpf_reciprocity :
 `S₂₁ = -0.30 + 0.45 i` before `S₁₂ = -0.304 + 0.452 i`, and the reader puts them in that order.
 With the order swapped this would fail, while the symmetric checks above would not notice. -/
 theorem bpf_entry_order :
-    bpfFile.riMatrix 4 1 0 = ⟨-0.30, 0.45⟩ ∧ bpfFile.riMatrix 4 0 1 = ⟨-0.304, 0.452⟩ := by
+    let S : Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0) := bpfFile.riMatrix 4
+    S 1 0 = ⟨-0.30, 0.45⟩ ∧ S 0 1 = ⟨-0.304, 0.452⟩ := by
   decide +kernel
 
 /-! ### A three-port -/
@@ -237,10 +238,9 @@ theorem asymText_parse : parse 3 asymText = .ok asymFile :=
 /-- **Row-major order for `n ≥ 3`**: the `k`-th line of a point is row `k` of `S`, so
 `S₁₂ = 0.12`, `S₂₁ = 0.21`, `S₂₃ = 0.23`, `S₃₂ = 0.32`, `S₁₃ = 0.13`, `S₃₁ = 0.31`. -/
 theorem asym_entry_order :
-    asymFile.riMatrix 0 0 1 = ⟨0.12, 0⟩ ∧ asymFile.riMatrix 0 1 0 = ⟨0.21, 0⟩ ∧
-      asymFile.riMatrix 0 1 2 = ⟨0.23, 0⟩ ∧ asymFile.riMatrix 0 2 1 = ⟨0.32, 0⟩ ∧
-      asymFile.riMatrix 0 0 2 = ⟨0.13, 0⟩ ∧ asymFile.riMatrix 0 2 0 = ⟨0.31, 0⟩ ∧
-      asymFile.riMatrix 0 2 2 = ⟨0.33, -0.01⟩ := by
+    let S : Matrix (Fin 3) (Fin 3) (QuadraticAlgebra ℚ (-1) 0) := asymFile.riMatrix 0
+    S 0 1 = ⟨0.12, 0⟩ ∧ S 1 0 = ⟨0.21, 0⟩ ∧ S 1 2 = ⟨0.23, 0⟩ ∧ S 2 1 = ⟨0.32, 0⟩ ∧
+      S 0 2 = ⟨0.13, 0⟩ ∧ S 2 0 = ⟨0.31, 0⟩ ∧ S 2 2 = ⟨0.33, -0.01⟩ := by
   decide +kernel
 
 /-! ### A lossless two-port -/
