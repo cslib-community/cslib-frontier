@@ -75,6 +75,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Kernel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.NumericBounds
+public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.NashWelfare
@@ -9766,6 +9767,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.RandomOrthogonal
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
+public import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Flat
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceContraction
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueCover
@@ -10473,6 +10475,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Round
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
+public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Concrete
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.CorruptBoth
@@ -11478,6 +11481,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
+public import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Count
