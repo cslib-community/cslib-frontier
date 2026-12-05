@@ -35,6 +35,8 @@ Collection XOR has a declared width and treats missing bits as false.
 
 * `Cslib.BitString.ofFn_add`, `Cslib.BitString.flatMap_ofFn_zipWith_add`,
   `Cslib.BitString.zipWith_xor_self_left`, `Cslib.BitString.zipWith_xor_self_right`,
+  `Cslib.BitString.zipWith_xor_replicate_false_left`,
+  `Cslib.BitString.zipWith_xor_replicate_false_right`,
   `Cslib.BitString.dotProduct_eq_foldl`: algebraic representation and cancellation laws.
 * `Cslib.BitString.listStrictMajority_map`: a list with distinct voting indices agrees with
   finite-set strict majority.
@@ -98,6 +100,18 @@ theorem zipWith_xor_self_right :
     simp only [List.length_cons, Nat.add_right_cancel_iff] at h
     simp only [List.zipWith_cons_cons, zipWith_xor_self_right msg pad h]
     cases m <;> cases b <;> rfl
+
+/-- Pointwise XOR with all-false bits on the left preserves any bit list. -/
+theorem zipWith_xor_replicate_false_left :
+    ∀ w : List Bool, List.zipWith Bool.xor (List.replicate w.length false) w = w
+  | [] => rfl
+  | b :: w => by simp [List.replicate_succ, zipWith_xor_replicate_false_left w]
+
+/-- Pointwise XOR with all-false bits on the right preserves any bit list. -/
+theorem zipWith_xor_replicate_false_right :
+    ∀ w : List Bool, List.zipWith Bool.xor w (List.replicate w.length false) = w
+  | [] => rfl
+  | b :: w => by simp [List.replicate_succ, zipWith_xor_replicate_false_right w]
 
 /-- A Boolean dot product is a pointwise AND followed by a parity fold on words. -/
 theorem dotProduct_eq_foldl {n : ℕ} (left right : BitString n) :
