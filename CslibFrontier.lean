@@ -3513,6 +3513,7 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 public import CslibFrontier.Computability.Complexity.FineGrained.GeneralCNFBranchSchedule
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
@@ -9742,6 +9743,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Wor
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Extend
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Bivariate.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianDeterminant
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Computability.Circuit.Fusion.Extension
@@ -10535,6 +10537,7 @@ public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagat
 public import CslibFrontier.Computability.Circuit.Quantum.Controlled
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Path
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Input
+public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ProductLine
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Crossing
