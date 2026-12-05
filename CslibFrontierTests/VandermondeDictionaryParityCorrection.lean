@@ -20,7 +20,7 @@ noncomputable def supportPricedSpace (K : Type) [Field K] (X : Type) [PseudoMetr
     PricedSpace K X where
   point {I} _ _ _ := SpectralPoint.support K I
   scale _ := 1
-  scale_pos _ := one_pos
+  scale_nonneg _ := zero_le_one
   price_push' {I J} _ _ _ _ z π t := by
     have : (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
       ⟨fun ⟨x, hx⟩ => ⟨_, hx⟩, fun ⟨y, hy⟩ => ⟨fun _ j => y j.val, hy⟩⟩

@@ -41,7 +41,14 @@ theorem HasExactWirePrices.isPrice_dist {P : PricedSpace K X} (h : P.HasExactWir
   let e := Fintype.equivFin S
   let z := Subtype.val ∘ e.symm
   simpa only [h.wire_eq_dist z, z, Function.comp_apply, Equiv.symm_apply_apply] using
-    (((isPrice_wireExponent (P.point z)).smul (P.scale_pos z).le).comp e)
+    (((isPrice_wireExponent (P.point z)).smul (P.scale_nonneg z)).comp e)
+
+/-- A positive-dimensional wire costs its length times the logarithm of its dimension. -/
+theorem HasExactWirePrices.price_wire {P : PricedSpace K X} (h : P.HasExactWirePrices)
+    (z : I → X) (a b : I) {n : ℕ} (hn : 0 < n) :
+    P.price z (wire K n a b) = dist (z a) (z b) * Real.log n := by
+  rw [price, (P.point z).apply_wire a b hn, Real.log_rpow (Nat.cast_pos.mpr hn), ← mul_assoc,
+    h.wire_eq_dist z]
 
 open Classical in
 /-- Price measured in bits. A zero array has price minus infinity. -/
@@ -81,7 +88,6 @@ theorem HasExactWirePrices.priceBits_wire {P : PricedSpace K X} (h : P.HasExactW
     refine ⟨fun _ _ => ⟨0, hn⟩, ?_⟩
     change (unit K (Fin 2) n).entry (fun _ => ⟨0, hn⟩) ≠ 0
     simp [unit_entry]
-  simp only [priceBits, ite_eq_left hw, price, (P.point z).apply_wire a b hn,
-    Real.log_rpow (Nat.cast_pos.mpr hn), Real.logb, ← mul_assoc, h.wire_eq_dist z, mul_div_assoc]
+  simp only [priceBits, ite_eq_left hw, h.price_wire z a b hn, Real.logb, mul_div_assoc]
 
 end Cslib.PartyTensor.PricedSpace
