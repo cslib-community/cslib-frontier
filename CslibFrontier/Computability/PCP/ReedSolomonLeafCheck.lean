@@ -143,6 +143,12 @@ theorem isCostBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
       (reedSolomonLeafOracleCheck tab plan) (plan.requests.length * queryCost) :=
   (OracleComp.isCostBounded_map_iff _ _ _).mpr (plan.isCostBounded_read coinCost queryCost)
 
+/-- Checking the assembled leaf adds no external queries to the reader's list. -/
+theorem queriesSatisfy_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) :
+    (reedSolomonLeafOracleCheck tab plan).QueriesSatisfy (· ∈ plan.requests) :=
+  (OracleComp.queriesSatisfy_map_iff _ _).mpr plan.queriesSatisfy_read
+
 /-- Reading a computed encoded plan and checking the assembled word is strict oracle PPT.
 The runtime charges for the encoded plan, the supplied multiplication table, the reply prefixes
 and the deterministic leaf test. -/

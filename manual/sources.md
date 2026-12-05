@@ -5440,6 +5440,17 @@ It proves the evaluation rules for scalar images, intersections with scalar kern
 The dimension-calculus interface takes the laws of Proposition 9.2 as axioms for the later construction from a threshold rank in the local DimOfRank module.
 [Pinned source, Section 9.2, the subspace-expression model and Proposition 9.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L146-L188).
 
+<a id="openai-site-flags26"></a>
+## openai-site-flags26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 10.2 (site flags and the barycenter), with the exterior value of Section 8.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BinomialPrice.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BinomialPrice.lean) proves the limit in the value of two suppliers: for `r > 0` and `n > 0`, `max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n` lies within `r log (n + 1) / n` of the logistic transport cost `r log (1 + e^{t / r})`, so it converges to that cost, which is its supremum over positive `n`.
+That the sector prices of two suppliers are those of complementary perfect pairings, and the exterior value itself, are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Site flags and the barycenter](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L60-L74).
+
 <a id="openaieth26"></a>
 ## openaieth26
 

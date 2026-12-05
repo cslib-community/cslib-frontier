@@ -281,14 +281,6 @@ end Advantage
 
 section Simulation
 
-private theorem eval_run_eq_bind_closeEval (N : Machine OracleSpec.empty E)
-    (program : ProbOracleComp E α) :
-    (N.run program).eval =
-      N.init.eval.bind fun s => (Machine.closeEval (N.runFrom program s)).map Prod.fst := by
-  simp only [Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map]
-  rfl
-
 /-- The output distribution of a program run against a closed package: sample the initial state,
 then interpret the program with each activation read as a distribution. -/
 theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
@@ -296,7 +288,7 @@ theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α
       ((OracleComp.interpret (m := StateT N.State PMF)
         (fun q state => (Machine.closeProgram (N.handler q state)).eval) program).run s).map
           Prod.fst := by
-  rw [eval_run_eq_bind_closeEval]
+  rw [Machine.eval_run_eq_bind_closeEval]
   simp only [Machine.closeEval_runFrom_eq_interpret]
 
 /-- Running a wrapped dependent-interface machine `prodOfDep M` on `A` has the same output
@@ -328,7 +320,7 @@ theorem eval_run_eq_runWith (N : Machine OracleSpec.empty E) (program : ProbOrac
     (N.run program).eval = N.init.eval.bind fun s =>
       (ProbOracleComp.runWith (fun q s => Machine.closeEval ((N.handle q).run s)) program s).map
         Prod.fst := by
-  rw [eval_run_eq_bind_closeEval]
+  rw [Machine.eval_run_eq_bind_closeEval]
   simp only [Machine.closeEval_runFrom]
 
 /-- The output distribution of a program run against a closed package whose initialization returns
