@@ -54,7 +54,7 @@ which is not formalized here.
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearRecurringSeq
 
@@ -65,7 +65,7 @@ variable {K : Type*} [Field K]
 /-- **A generator of a prefix**: the monic polynomial `p` of degree `L` generates the first `n`
 terms of `u` when term `j` of `aeval shift p u` vanishes for every window `j, …, j + L` inside
 them. -/
-def GeneratesPrefix (n : ℕ) (u : ℕ → K) (p : K[X]) : Prop :=
+@[expose] def GeneratesPrefix (n : ℕ) (u : ℕ → K) (p : K[X]) : Prop :=
   p.Monic ∧ ∀ j, j + p.natDegree < n → aeval shift p u j = 0
 
 /-- A monic annihilating polynomial generates every prefix. -/
