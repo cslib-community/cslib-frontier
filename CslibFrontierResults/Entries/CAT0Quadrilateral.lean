@@ -18,5 +18,11 @@ register_result "cat0-quadrilateral-midpoint-defect" where
   ]
   theorems := [Cslib.CAT0.dist_mid_mid_sq_le_quadDefect]
   review := .agentReviewed
-  reviewNote := "Independent reviewer codex-quadrilateral-revised-20261205 checked Equation (6.1)     at openai/math 3344da5 against 8c41c21a45, including the cyclic order, midpoint pairs and     coefficients. See     https://github.com/cslib-community/cslib-frontier/pull/11021#pullrequestreview-6205498593."
-  scope := "For four points a, b, e, c in cyclic order in a complete CAT(0) space, the squared     distance between the midpoints of ac and be is at most the mean of the squared lengths of     ab and ce minus one quarter of the defect. The defect is the sum of squared side lengths     minus the sum of squared diagonal lengths."
+  reviewNote := "Independent reviewer codex-quadrilateral-revised-20261205 checked Equation (6.1) \
+    at openai/math 3344da5 against 8c41c21a45, including the cyclic order, midpoint pairs and \
+    coefficients. See \
+    https://github.com/cslib-community/cslib-frontier/pull/11021#pullrequestreview-6205498593."
+  scope := "For four points a, b, e, c in cyclic order in a complete CAT(0) space, the squared \
+    distance between the midpoints of ac and be is at most the mean of the squared lengths of \
+    ab and ce minus one quarter of the defect. The defect is the sum of squared side lengths \
+    minus the sum of squared diagonal lengths."
