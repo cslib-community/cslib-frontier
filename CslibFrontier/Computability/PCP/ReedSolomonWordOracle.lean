@@ -287,6 +287,16 @@ private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZM
   congr 2 with a
   cases a <;> rfl
 
+/-- On the input graph, the decoded table reads the input channel at the point's
+coordinates. -/
+theorem ReedSolomonSplit.combinedTableOfReply_on_graph (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (reply : Bool × List Bool → List Bool) (z : L) :
+    split.combinedTableOfReply B L reply z (split.vertical.eval z) =
+      BinaryField.fieldOfBits B
+        (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val))) := by
+  rw [combinedTableOfReply, combinedTable_on_graph]
+  rfl
+
 /-- Reading a valid table cell through the encoded router gives the corresponding value
 of the typed table formed from the decoded word and proof replies. -/
 theorem fieldOfBits_reedSolomonTableRequestOfBasis (B : Basis (Fin n) (ZMod 2) F)
