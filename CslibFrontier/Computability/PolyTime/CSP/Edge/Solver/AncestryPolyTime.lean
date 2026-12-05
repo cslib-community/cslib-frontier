@@ -225,7 +225,7 @@ theorem computableInPolyTime_meetingWalk : ComputableInPolyTime
 copy times are not original constraint names and binary labels never fund a unary traversal. -/
 theorem computableInPolyTime_blossom : ComputableInPolyTime
     (fun p : CSP Table ℕ × MeetingCode => blossom p.1 p.2)
-    encMeetingArgs (encOption encBlossomCode) := by
+    encMeetingArgs (encSilentOption encBlossomCode) := by
   let left (p : CSP Table ℕ × MeetingCode) :=
     ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).2.2
   let right (p : CSP Table ℕ × MeetingCode) :=
@@ -241,7 +241,7 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
     dsimp only [k]
     exact ComputableInPolyTime.unary_div_const 2 |>.comp (by fun_prop)
   have hh : ComputableInPolyTime (fun p => (shared p).reverse.head?) encMeetingArgs
-      (encOption encNodeCode) := by fun_prop
+      (encSilentOption encNodeCode) := by fun_prop
   have hm := encBlossomCode_mk_deg.computableInPolyTime
   let lb (p : CSP Table ℕ × MeetingCode) (base : ℕ) : Option BlossomCode :=
     let a : WalkCode := ⟨base, (left p).steps.drop (k p)⟩
@@ -260,17 +260,17 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
             (append (NativeWalk.snoc a p.2.current.input p.2.output)
               (NativeWalk.reverse p.1 b)) other.2 pair.2⟩
   have hlb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × ℕ => lb p.1 p.2)
-      (encProd encMeetingArgs encNat) (encOption encBlossomCode) := by
+      (encProd encMeetingArgs encNat) (encSilentOption encBlossomCode) := by
     dsimp only [lb]
     fun_prop
   have hgetL : ComputableInPolyTime (fun p => (left p).steps[k p]?) encMeetingArgs
-      (encOption (encProd encNat encNat)) := by
+      (encSilentOption (encProd encNat encNat)) := by
     exact (ComputableInPolyTime.getElem? (poly_steps.comp hl) hk)
   have hgetR : ComputableInPolyTime (fun p => (right p).steps[k p]?) encMeetingArgs
-      (encOption (encProd encNat encNat)) := by
+      (encSilentOption (encProd encNat encNat)) := by
     exact (ComputableInPolyTime.getElem? (poly_steps.comp hr) hk)
   have hrb : ComputableInPolyTime (fun p : (CSP Table ℕ × MeetingCode) × (ℕ × ℕ) => rb p.1 p.2)
-      (encProd encMeetingArgs (encProd encUnary encUnary)) (encOption encBlossomCode) := by
+      (encProd encMeetingArgs (encProd encUnary encUnary)) (encSilentOption encBlossomCode) := by
     dsimp only [rb]
     apply ComputableInPolyTime.optionElimWithInput
       (hgetL.comp (ComputableInPolyTime.fst encMeetingArgs (encProd encUnary encUnary)))

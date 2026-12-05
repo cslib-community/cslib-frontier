@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -437,8 +438,6 @@ private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [Decida
     OracleComp.IsQueryBounded (M.runFrom (ProbOracleComp.sample (ProbComp.uniform Bool))
       (fun op w => ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
       fuel cfg) (2 * fuel) := by
-  have hub : OracleComp.IsQueryBounded (ProbComp.uniform Bool) 1 :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   induction fuel generalizing cfg with
   | zero =>
     rw [MultiTapePTM.runFrom_zero]
@@ -448,8 +447,8 @@ private theorem isQueryBounded_ptm_runFrom {k : ℕ} {Control Op : Type} [Decida
     cases cfg.tapes.state with
     | none => exact OracleComp.IsCostBounded.pure _ _
     | some ctrl =>
-      refine ((Machine.isQueryBounded_sample hub).bind (m := 1 + 2 * f) fun coin => ?_).mono
-        (by omega)
+      refine ((Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform Bool)).bind
+        (m := 1 + 2 * f) fun coin => ?_).mono (by omega)
       cases M.tr ctrl cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols coin with
       | step _ _ _ => exact (ih _).mono (by omega)
       | query _ _ => exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind
