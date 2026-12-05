@@ -148,7 +148,7 @@ theorem gluing {W H : ℕ} {t : GridTriangle} {k : Fin 3} (ht : InGrid W H t)
 /-- Grid triangles are triples `(lower, x, y)`. -/
 def equivProd : GridTriangle ≃ Bool × ℕ × ℕ where
   toFun t := (t.lower, t.x, t.y)
-  invFun p := ⟨p.1, p.2.1, p.2.2⟩
+  invFun | (lower, x, y) => ⟨lower, x, y⟩
   left_inv _ := rfl
   right_inv _ := rfl
 

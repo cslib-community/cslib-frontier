@@ -182,7 +182,9 @@ There is no committed meaning-hash baseline file. By default, `--check-stale` (e
 against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
 ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
 `review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
-`unaudited`. Pass `--since REF` to compare all headlines
+`unaudited`. Introduce a digit-only abbreviated SHA with `commit`, as in
+`re-audited at commit 9494601326`. Git must resolve the prefix uniquely to a commit.
+Pass `--since REF` to compare all headlines
 against any git commit, or `--hashes-file PATH` to compare against an external snapshot emitted by
 `--write-hashes PATH`. `--queue` preserves its reach/risk priority order and shows staleness only
 as an informational column when `--since` or `--hashes-file` is passed.
