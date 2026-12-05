@@ -8306,6 +8306,7 @@ public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 public import CslibFrontier.Computability.DecisionTree.Separable
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Monotone
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
+public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 public import CslibFrontier.Logics.FirstOrder.Atom
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Computability.PCP.Power
