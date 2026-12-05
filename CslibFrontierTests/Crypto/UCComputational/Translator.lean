@@ -127,7 +127,9 @@ private theorem projected_length (q : OQ (I := I) (N := N) (J := J) (X := X))
     ((net).reply (project q r)).length ≤ ((net).reply r).length +
       ((net).reply (.inl none)).length + ((net).reply (.inr (.inr (.inl none)))).length := by
   rcases q with _ | (_ | _) <;> rcases r with _ | (_ | _)
-  all_goals simp only [project, childQuery, Bool.false_eq_true, ↓reduceIte, outerReply, subReply]
+  all_goals
+    simp only [project, childQuery, Bool.false_eq_true, ↓reduceIte, outerReply, routedNetOuterReply,
+      subReply]
   all_goals omega
 
 private theorem composed_forward_ppt (control : WordPort Q R)

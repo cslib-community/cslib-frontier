@@ -2318,6 +2318,7 @@ public import CslibFrontier.Computability.Communication.UnboundedError
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Program
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Read
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
 public import CslibFrontier.Computability.Complexity.Classes.CeqP
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Approximator
 public import CslibFrontier.Algorithms.Lean.EditDistance.PatternMatching

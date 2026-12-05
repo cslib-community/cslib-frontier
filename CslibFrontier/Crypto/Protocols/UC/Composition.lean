@@ -277,13 +277,20 @@ Replies of `ρ`'s own ports do not occur where it is used. -/
   | .inr (.inr r) => r
   | _ => .inl none
 
-/-- A reply of `ρ^φ`'s network port to a query for `ρ`, read as a reply of `ρ^π`'s network port.
-Replies of the subroutine part do not occur where it is used. -/
-@[expose] def outerReply :
-    RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)
+/-- Library construction (no cited definition): forward an outer network reply across arbitrary
+inner subroutine reply summands `OuterR₂ → OuterR₁`. Subroutine-part replies map to `.inl none` and
+do not occur at forwarding call sites. -/
+abbrev routedNetOuterReply {Out NetR OuterR₁ OuterR₂ : Type} :
+    RoutedNetR Out (NetR ⊕ OuterR₂) → RoutedNetR Out (NetR ⊕ OuterR₁)
   | .inl o => .inl o
   | .inr (.inl r) => .inr (.inl r)
   | .inr (.inr _) => .inl none
+
+/-- A reply of `ρ^φ`'s network port to a query for `ρ`, read as a reply of `ρ^π`'s network port.
+Replies of the subroutine part do not occur where it is used. -/
+abbrev outerReply :
+    RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) :=
+  routedNetOuterReply
 
 /-- A program calling the subroutine's routed network port, as a program calling the composed
 network port: the call `q` becomes `.inr (.inr q)`. -/
@@ -687,6 +694,14 @@ private theorem isQueryBounded_liftSubNet
   h.interpret fun
     | .inl _ => .query _
     | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+
+/-- Lifting a single mapped query into `StateT` makes one oracle call. -/
+theorem isQueryBounded_lift_map_query {ιE : Type} {E : ιE → Type} {σ γ : Type}
+    (q : ιE) (f : E q → γ) (s : σ) :
+    OracleComp.IsQueryBounded
+      ((StateT.lift (f <$> ProbOracleComp.query (spec := E) q)).run s) 1 := by
+  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
 
 /-- Wrapping a hybrid protocol with `t` calls per activation gives at most `t + 1` calls per
 activation: a query for the subroutine's network port is one call. -/

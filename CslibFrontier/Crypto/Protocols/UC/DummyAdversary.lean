@@ -65,6 +65,7 @@ running time.
   negligible error.
 * `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.emulatesWithin`,
   `Cslib.Crypto.Protocols.UC.EmulatesWithin.emulatesDummyWithin`,
+  `Cslib.Crypto.Protocols.UC.EmulatesWithin.emulatesDummyWithin_comp`,
   `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.emulatesBlackBoxWithin`,
   `Cslib.Crypto.Protocols.UC.EmulatesBlackBoxWithin.emulatesWithin`,
   `Cslib.Crypto.Protocols.UC.EmulatesBlackBoxWithin.emulatesDummyWithin`: completeness of the dummy
@@ -328,6 +329,14 @@ theorem EmulatesWithin.emulatesDummyWithin {g : Polynomial ℕ}
   obtain ⟨S_D, pD, hS, hg, hadv⟩ := h _ _ (dummyAdversary n _ _) 1
     (dummyAdversary_polyBounded n _ _)
   exact ⟨pD, hg, S_D, hS, hadv⟩
+
+/-- Widened dummy-adversary emulation extracted from `EmulatesWithin π φ g ε`, with explicit
+polynomial budget `g.comp (Polynomial.X + 1)`. -/
+theorem EmulatesWithin.emulatesDummyWithin_comp {g : Polynomial ℕ}
+    {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : EmulatesWithin π φ g ε) :
+    EmulatesDummyWithin π φ (g.comp (Polynomial.X + 1)) (fun pZ => ε 1 pZ) := by
+  rcases h.emulatesDummyWithin with ⟨pD, hpD, S_D, hSD, hadv⟩
+  exact ⟨S_D, hSD.mono hpD.le_eval_comp, hadv⟩
 
 /-- Black-box emulation gives emulation of the dummy adversary with the same core simulator. -/
 theorem EmulatesBlackBoxWithin.emulatesDummyWithin {pD : Polynomial ℕ}
