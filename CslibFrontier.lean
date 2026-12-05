@@ -3023,6 +3023,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Computability.PCP.Encoded.SelectedAssignmentTester
 public import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
+public import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Spec
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Ready
 public import CslibFrontier.Computability.Communication.SignRank
@@ -3657,7 +3658,6 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PowerProductCoefficients
 public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 public import CslibFrontier.Probability.ShiftMixture
-public import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 public import CslibFrontier.Algorithms.WordRAM.CYK
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotMono
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational

@@ -45,8 +45,8 @@ theorem cyclic_sub {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ}
     s₀ (k - τ) - s₁ (k - τ) = if k = j + τ then Δ else 0 := by
   simp only [hs, sub_eq_iff_eq_add]
 
-/-- **The every-test bound is unchanged by the shift**: eight uniform cyclic delays leave the divergence bound at
-`Δ² / (2 v)`, the divergence of aligned traces. -/
+/-- **The every-test bound is unchanged by the shift**: eight uniform cyclic delays leave the
+divergence bound at `Δ² / (2 v)`, the divergence of aligned traces. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     {v : ℝ≥0} (hv : v ≠ 0) :
     klDiv (gaussianMixture (uniformOn Set.univ) (fun τ k => s₀ (k - τ)) v)
@@ -55,8 +55,8 @@ example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k -
   refine (klDiv_gaussianMixture_cyclic_le _ s₀ s₁ hv).trans_eq ?_
   simp [hs, ite_pow, ite_div]
 
-/-- **The every-test trace count is unchanged by the shift**: with amplitude `1/1000 · 1/100` and noise
-variance at least `10⁻⁶`, advantage `1/2` needs at least `10⁴` traces, shifted or not. -/
+/-- **The every-test trace count is unchanged by the shift**: with amplitude `1/1000 · 1/100` and
+noise variance at least `10⁻⁶`, advantage `1/2` needs at least `10⁴` traces, shifted or not. -/
 example {N : ℕ} {s₀ s₁ : Fin N → Fin 8 → ℝ} {j : Fin 8} {Δ : Fin N → ℝ}
     (hs : ∀ i k, s₀ i k - s₁ i k = if k = j then Δ i else 0)
     (hΔ : ∀ i, |Δ i| ≤ 1 / 1000 * (1 / 100))

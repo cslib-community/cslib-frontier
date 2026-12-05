@@ -363,12 +363,15 @@ theorem mul_sq_integral_gaussianMixture_eval_sub_le
     simp
   rw [← hstat, hw1, mul_one] at hvar
   have hw : ∀ j, |(Pi.single k 1 : Fin d → ℝ) j| ≤ 1 := fun j => by
-    by_cases h : j = k <;> simp [Pi.single_apply, h]
-  have hc : ((Finset.univ.filter fun τ => (Pi.single k 1 : Fin d → ℝ) (pos τ) ≠ 0).card : ℝ) ≤ 1 :=
-    by exact_mod_cast Finset.card_le_one.mpr fun a ha b hb => hpos <| by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.single_apply, ne_eq,
-        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at ha hb
-      rw [ha, hb]
+    by_cases h : j = k <;> simp [h]
+  have hc :
+      ((Finset.univ.filter fun τ => (Pi.single k 1 : Fin d → ℝ) (pos τ) ≠ 0).card : ℝ) ≤ 1 := by
+    have h1 : (Finset.univ.filter fun τ => (Pi.single k 1 : Fin d → ℝ) (pos τ) ≠ 0).card ≤ 1 :=
+      Finset.card_le_one.mpr fun a ha b hb => hpos <| by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pi.single_apply, ne_eq,
+          ite_eq_right_iff, one_ne_zero, imp_false, not_not] at ha hb
+        rw [ha, hb]
+    exact_mod_cast h1
   have hp0 : 0 ≤ p := nonneg_of_forall_measureReal_le π hπ
   have hmean := abs_integral_gaussianMixture_linear_sub_le hm hπ v hw
   rw [← hstat] at hmean
