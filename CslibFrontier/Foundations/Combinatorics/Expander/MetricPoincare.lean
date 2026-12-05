@@ -23,6 +23,11 @@ the sum of a row move and a column move (`expect_dist_le_row_add_column`). Wire 
 these two moves. Two-point placements at the threshold cuts of a real-valued function give its
 scalar comparison on integrating over the threshold.
 
+## Main definitions
+
+* `Cslib.RotationMap.HasPoincareBound`: uniform control of all-pairs mean squared distance by
+  mean squared edge length for every placement into a pseudometric space.
+
 ## Main results
 
 * `Cslib.RotationMap.expect_dist_sq_le_of_expect_dist_le` lifts a first-moment bound with
@@ -55,6 +60,13 @@ theorem expect_dist_le_row_add_column {A B X : Type*} [Fintype A] [Fintype B]
       simp_rw [expect_comm (ι := A) (κ := B) univ univ]
 
 namespace RotationMap
+
+/-- Every placement of the vertices in `X` has independent-pair mean squared distance at most
+`b` times its mean squared edge length. Loops and parallel darts are allowed. -/
+@[expose] def HasPoincareBound {V D : Type*} [Fintype V] [Fintype D] (G : RotationMap V D)
+    (X : Type*) [PseudoMetricSpace X] (b : ℝ) : Prop :=
+  ∀ f : V → X, (𝔼 i, 𝔼 j, dist (f i) (f j) ^ 2) ≤
+    b * 𝔼 p : V × D, dist (f p.1) (f (G.rot p).1) ^ 2
 
 private lemma sq_sub_le_abs_sq_sub {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (a - b) ^ 2 ≤ |a ^ 2 - b ^ 2| := by

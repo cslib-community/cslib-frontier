@@ -65,7 +65,7 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `PagePairState.toPhys`, `PagePairState.virtAt`: shared physical arena exposing two virtual dense
   arrays over `totalItems` slots.
 * `Cslib.DataStructure.WordRAM.Resizable.PagePairState.Valid`, `PagePairState.JobValid`,
-  `PagePairState.dev`, `PagePairState.phi`, `PagePairState.remTicks`,
+  `PagePairState.dev`, `PagePairState.phi`, `PagePairState.remTicks`, `PagePairState.jobPot`,
   `PagePairState.ActiveSideBound`, `PagePairState.DriftInv`, `PagePairState.WellBalanced`:
   bijection, active-job, potential, hysteresis, and bounded-slack deamortization invariants
   (`WellBalanced st := DriftInv st 0`).
@@ -99,6 +99,9 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   specifications for the encapsulated arena transition primitives.
 * `PagePairState.stepAppend_spec`, `PagePairState.stepPopBack_spec`: virtual-array preservation,
   `WellBalanced` maintenance, and bounded `PhysSwap` counts (`≤ 16` per append, `≤ 17` per pop).
+* `PagePairState.tick_prefix_fixed`, `PagePairState.maybeStartJob_jobPot_le`,
+  `PagePairState.tick_job_progress`: identity-prefix preservation on side `true` once side `false`
+  drains, and `jobPot` descent lemmas for in-place unpermutation.
 
 ## References
 
@@ -2704,6 +2707,237 @@ theorem stepPopBack_spec {st : PagePairState} (hw : st.WellBalanced) {side : Boo
     unfold virtAt
     rw [maybeStartJob_toPhys]
     exact hvirt0 arr s idx hidx
+
+/-! ## Identity-Prefix Preservation, Tail-Swap Metadata, and Job Potential -/
+
+/-- `swapTailSlots` preserves all page-directory, size, tail-count, tail-head, and job metadata. -/
+theorem swapTailSlots_meta_eq (st : PagePairState) (p₁ p₂ : ℕ) :
+    let st' := (st.swapTailSlots p₁ p₂).1
+    st'.pageSize = st.pageSize ∧ st'.fullPages = st.fullPages ∧
+    st'.tailCount = st.tailCount ∧ st'.tailHead = st.tailHead ∧
+    st'.pageOf = st.pageOf ∧ st'.ownerSide = st.ownerSide ∧
+    st'.ownerVp = st.ownerVp ∧ st'.job = st.job := by
+  dsimp only
+  unfold swapTailSlots swapTailSlotsState
+  split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Once side `false` is empty, a single `tick` keeps side `false` empty and preserves any
+identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
+theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
+    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
+    (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
+    let st' := st.tick.1
+    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
+    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
+  dsimp only [tick]
+  obtain ⟨_, hms_fp, hms_tc, hms_po, _, _⟩ := maybeStartJob_meta st.tickOne.1
+  rw [hms_fp, hms_tc, hms_po]
+  have hB := hv.pageSize_pos
+  have htotP : st.totalPages = st.fullPages true := by simp [totalPages, hf0]
+  unfold JobValid at hj
+  unfold tickOne
+  cases hjob : st.job with
+  | idle => exact ⟨hf0, ht0, hpref⟩
+  | promote s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · obtain ⟨_, hfp, htc, _, hpo, _, _, _⟩ :=
+          swapTailSlots_meta_eq st (st.tailPhys true cur) (st.totalPages * st.pageSize + cur)
+        exact ⟨hfp.symm ▸ hf0, htc.symm ▸ ht0, fun vp hvp => hpo.symm ▸ hpref vp (hfp ▸ hvp)⟩
+      · refine ⟨by simp [commitPromoteState, hf0], by simp [commitPromoteState, ht0],
+          fun vp hvp => ?_⟩
+        dsimp only [commitPromoteState] at hvp ⊢
+        simp only [Function.update_self] at hvp
+        by_cases heq : vp = st.fullPages true
+        · simp [heq, set2, htotP]
+        · simp [set2, heq, hpref vp (by omega)]
+  | demoteSwap s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · exact ⟨hf0, ht0, hpref⟩
+      · obtain ⟨_, hpo_sw, _⟩ := hv.swapPhysPages_spec
+          (p₁ := st.pageOf true (st.fullPages true - 1)) (p₂ := st.totalPages - 1)
+          (by omega) (by omega)
+        refine ⟨hf0, ht0, fun vp hvp => ?_⟩
+        dsimp only [commitDemoteSwapState, swapPhysPages] at hvp
+        have hpo_vp : st.pageOf true vp = vp := hpref vp hvp
+        have hne1 : st.pageOf true vp ≠ st.pageOf true (st.fullPages true - 1) := by
+          intro h
+          have hvp_eq := (hv.pageOf_inj (by omega) (by omega) h).2
+          omega
+        have hne2 : st.pageOf true vp ≠ st.totalPages - 1 := by
+          intro h
+          have hvp_eq : vp = st.fullPages true - 1 := by omega
+          rw [hvp_eq] at hpo_vp
+          omega
+        change (st.swapPhysPages _ _).pageOf true vp = vp
+        rw [hpo_sw true vp (by omega), ite_eq_right hne1, ite_eq_right hne2, hpo_vp]
+  | demoteBuild s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · exact ⟨hf0, ht0, hpref⟩
+      · refine ⟨by simp [commitDemoteBuildState, hf0], by simp [commitDemoteBuildState, ht0],
+          fun vp hvp => ?_⟩
+        simp only [commitDemoteBuildState, Function.update_self] at hvp ⊢
+        exact hpref vp (by omega)
+
+/-- Background-job potential `16 * st.phi + (if st.job = .idle then 2 * B + 2 else st.remTicks)`,
+measuring remaining background rebalance work. -/
+@[expose] def jobPot (st : PagePairState) : ℕ :=
+  16 * st.phi + if st.job = .idle then 2 * st.pageSize + 2 else st.remTicks
+
+/-- `maybeStartJob` never increases `jobPot`. -/
+theorem maybeStartJob_jobPot_le (st : PagePairState) :
+    st.maybeStartJob.jobPot ≤ st.jobPot := by
+  unfold maybeStartJob
+  cases hj : st.job with
+  | promote _ _ | demoteSwap _ _ | demoteBuild _ _ => exact le_rfl
+  | idle =>
+    dsimp only
+    have hside : ∀ (s : Bool) (j : PageJob), st.startSideJob s = some j →
+        ({ st with job := j } : PagePairState).jobPot ≤ st.jobPot := by
+      intro s j hs
+      unfold startSideJob at hs
+      unfold jobPot remTicks phi
+      rw [hj]
+      split_ifs at hs <;> simp only [Option.some.injEq] at hs <;> subst hs <;> simp <;> omega
+    split
+    · rename_i j h0
+      exact hside false j h0
+    · split
+      · rename_i j h1
+        exact hside true j h1
+      · exact le_rfl
+
+private theorem tickOne_noncommit_pot {st s' : PagePairState} {K : ℕ}
+    (hj : st.job ≠ .idle) (hps : s'.pageSize = st.pageSize)
+    (hfp : s'.fullPages = st.fullPages) (htc : s'.tailCount = st.tailCount)
+    (hj' : s'.job ≠ .idle) (hrem : s'.remTicks + 1 ≤ st.remTicks) :
+    s'.pageSize = st.pageSize ∧
+      (s'.fullPages true ≤ st.fullPages true ∧ s'.maybeStartJob.jobPot + 1 ≤ st.jobPot ∨
+        s'.fullPages true = st.fullPages true + 1 ∧
+          s'.maybeStartJob.jobPot + (14 * st.pageSize + 1 - 2 * K) ≤ st.jobPot) := by
+  have h1 : s'.jobPot + 1 ≤ st.jobPot := by
+    unfold jobPot phi
+    rw [hps, hfp, htc, ite_eq_right hj', ite_eq_right hj]
+    omega
+  exact ⟨hps, Or.inl ⟨hfp ▸ le_rfl,
+    Nat.le_trans (Nat.add_le_add_right (maybeStartJob_jobPot_le s') 1) h1⟩⟩
+
+private theorem commitPromote_pot_drop {st : PagePairState} {s : Bool} {K : ℕ}
+    (hsb : st.ActiveSideBound K) (hK : K ≤ 7 * st.pageSize)
+    (hjob : st.job = .promote s st.pageSize) :
+    (st.commitPromoteState s).fullPages s = st.fullPages s + 1 ∧
+    (∀ s' ≠ s, (st.commitPromoteState s).fullPages s' = st.fullPages s') ∧
+    (st.commitPromoteState s).maybeStartJob.jobPot + (14 * st.pageSize + 1 - 2 * K) ≤
+      st.jobPot := by
+  unfold ActiveSideBound at hsb
+  rw [hjob] at hsb
+  simp only [remTicks, hjob] at hsb
+  refine ⟨by simp [commitPromoteState], fun s' hs' => by simp [commitPromoteState, hs'],
+    Nat.le_trans (Nat.add_le_add_right (maybeStartJob_jobPot_le _) _) ?_⟩
+  have hphi := phi_eq_add_other (st := st) (st' := st.commitPromoteState s) (s := s) rfl
+    (fun s' hs' => by simp [commitPromoteState, hs'])
+    (fun s' hs' => by simp [commitPromoteState, hs'])
+  dsimp only [commitPromoteState] at hphi ⊢
+  unfold dev at hphi
+  unfold jobPot remTicks
+  rw [hjob]
+  simp only [Function.update_self, Nat.succ_pos, ↓reduceIte, reduceCtorEq] at hphi ⊢
+  split_ifs at hphi <;> omega
+
+private theorem commitDemoteBuild_pot_drop {st : PagePairState} {s : Bool} {K : ℕ}
+    (hjv : st.JobValid) (hsb : st.ActiveSideBound K) (hK : K ≤ 7 * st.pageSize)
+    (hjob : st.job = .demoteBuild s st.pageSize) :
+    (st.commitDemoteBuildState s).fullPages true ≤ st.fullPages true ∧
+    (st.commitDemoteBuildState s).maybeStartJob.jobPot + 1 ≤ st.jobPot := by
+  unfold JobValid at hjv
+  unfold ActiveSideBound at hsb
+  rw [hjob] at hjv hsb
+  simp only [remTicks, hjob] at hsb
+  have hq_pos : 0 < st.fullPages s := hjv.2.1
+  refine ⟨by cases s <;> simp [commitDemoteBuildState],
+    Nat.le_trans (Nat.add_le_add_right (maybeStartJob_jobPot_le _) 1) ?_⟩
+  have hphi := phi_eq_add_other (st := st) (st' := st.commitDemoteBuildState s) (s := s) rfl
+    (fun s' hs' => by simp [commitDemoteBuildState, hs'])
+    (fun s' hs' => by simp [commitDemoteBuildState, hs'])
+  dsimp only [commitDemoteBuildState] at hphi ⊢
+  unfold dev at hphi
+  unfold jobPot remTicks
+  rw [hjob]
+  simp only [Function.update_self, hq_pos, ↓reduceIte, reduceCtorEq] at hphi ⊢
+  split_ifs at hphi <;> omega
+
+/-- Each `tick` on an active job (`st.job ≠ .idle`) with valid job metadata and active-side drift
+bound `K ≤ 7 * st.pageSize` either decreases `jobPot` by at least `1` without adding a full page on
+side `true`, or commits a side-`true` promotion increasing `fullPages true` by `1` while dropping
+`jobPot` by at least `14 * st.pageSize + 1 - 2 * K`. -/
+theorem tick_job_progress {st : PagePairState} {K : ℕ}
+    (hjv : st.JobValid) (hsb : st.ActiveSideBound K)
+    (hK : K ≤ 7 * st.pageSize) (hj : st.job ≠ .idle) :
+    let st' := st.tick.1
+    st'.pageSize = st.pageSize ∧
+    (st'.fullPages true ≤ st.fullPages true ∧ st'.jobPot + 1 ≤ st.jobPot ∨
+     st'.fullPages true = st.fullPages true + 1 ∧
+       st'.jobPot + (14 * st.pageSize + 1 - 2 * K) ≤ st.jobPot) := by
+  intro st'
+  obtain ⟨hms_ps, hms_fp, _, _, _, _⟩ := maybeStartJob_meta st.tickOne.1
+  rw [show st' = st.tickOne.1.maybeStartJob from rfl, hms_ps, hms_fp]
+  have hjv' := hjv
+  unfold JobValid at hjv'
+  unfold tickOne
+  cases hjob : st.job with
+  | idle => exact absurd hjob hj
+  | promote s cur =>
+    rw [hjob] at hjv'
+    dsimp only
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      obtain ⟨hps1, hfp1, htc1, _, _, _, _, _⟩ :=
+        swapTailSlots_meta_eq st (st.tailPhys s cur) (st.totalPages * st.pageSize + cur)
+      refine tickOne_noncommit_pot hj hps1 hfp1 htc1 (by rintro ⟨⟩) ?_
+      simp only [remTicks, hjob, hps1]
+      omega
+    · rw [ite_eq_right hcur]
+      have hcur_eq : cur = st.pageSize := Nat.le_antisymm hjv'.1 (Nat.not_lt.mp hcur)
+      obtain ⟨hfp_s, hfp_o, hdrop⟩ := commitPromote_pot_drop hsb hK (hcur_eq ▸ hjob)
+      cases s
+      · dsimp only
+        exact ⟨rfl, Or.inl ⟨(hfp_o true (by decide)).le, by omega⟩⟩
+      · exact ⟨rfl, Or.inr ⟨hfp_s, hdrop⟩⟩
+  | demoteSwap s cur =>
+    rw [hjob] at hjv'
+    dsimp only at hjv' ⊢
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      refine tickOne_noncommit_pot hj rfl rfl rfl (by rintro ⟨⟩) ?_
+      simp only [remTicks, hjob]
+      omega
+    · rw [ite_eq_right hcur]
+      have hcur_eq : cur = st.pageSize := Nat.le_antisymm hjv'.1 (Nat.not_lt.mp hcur)
+      refine tickOne_noncommit_pot hj rfl rfl rfl (by simp [commitDemoteSwapState]) ?_
+      simp only [remTicks, commitDemoteSwapState, swapPhysPages, hjob]
+      omega
+  | demoteBuild s cur =>
+    rw [hjob] at hjv'
+    dsimp only
+    by_cases hcur : cur < st.pageSize
+    · rw [ite_eq_left hcur]
+      refine tickOne_noncommit_pot hj rfl rfl rfl (by rintro ⟨⟩) ?_
+      simp only [remTicks, hjob]
+      omega
+    · rw [ite_eq_right hcur]
+      have hcur_eq : cur = st.pageSize := Nat.le_antisymm hjv'.1 (Nat.not_lt.mp hcur)
+      exact ⟨rfl, Or.inl (commitDemoteBuild_pot_drop hjv hsb hK (hcur_eq ▸ hjob))⟩
 
 end PagePairState
 

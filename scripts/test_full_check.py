@@ -608,6 +608,29 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step["if"], self.ENABLED)
         self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
 
+    def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
+        stage = self.step("Stage merge-group build outputs")
+        upload = self.step("Upload merge-group build outputs")
+        self.assertLess(self.at("Restore .lake/packages from the Actions cache"),
+                        self.at("Stage merge-group build outputs"))
+        self.assertLess(self.at("Stage merge-group build outputs"),
+                        self.at("Upload merge-group build outputs"))
+        self.assertEqual(stage.get("id"), "cache-handoff")
+        condition = stage["if"]
+        for required in (
+            "github.event_name == 'merge_group'",
+            "vars.DISABLE_BUILD_HANDOFF != '1'",
+            "vars.DISABLE_BUILD_HANDOFF != 'true'",
+            "steps.packages-cache.outcome == 'success'",
+            "steps.packages-cache.outputs.cache-hit == 'true'",
+        ):
+            self.assertIn(required, condition)
+        self.assertNotRegex(condition, r"always\(\)|cancelled\(\)|failure\(\)")
+        self.assertIn("PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}", stage["env"])
+        self.assertIn("PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}",
+                      stage["env"])
+        self.assertIn("steps.cache-handoff.outputs.artifact-name != ''", upload["if"])
+
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")
         self.assertEqual(step.get("id"), "restore-order")
