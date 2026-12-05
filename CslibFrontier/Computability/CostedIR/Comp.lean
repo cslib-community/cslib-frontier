@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.CostedIR.Widths
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -53,8 +54,9 @@ by `W + c.costAt OI ρ` under size-honest interpretations.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
   are deterministic (`∃ v, c.eval OI II ρ = pure v`), even when they contain bounded loops.
-- `Comp.fits_eval_at`: every possible result of `Comp.eval` fits at `W + c.costAt OI ρ` under
-  size-honest interpretations.
+- `Comp.fits_eval_at`, `mem_support_consumeFirstML`: every possible result of `Comp.eval` fits at
+  `W + c.costAt OI ρ` under size-honest interpretations, and support characterization for
+  `consumeFirstML`.
 -/
 
 public section
@@ -214,6 +216,36 @@ effect of `p` after the first match. -/
   | x :: xs => do
     if ← p x then pure (true, mark x :: xs)
     else do let r ← consumeFirstML p mark xs; pure (r.1, x :: r.2)
+
+/-- Any output in the support of `consumeFirstML p mark xs` preserves list length and contains
+only elements of `xs` or `mark x` for some `x ∈ xs`. -/
+theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
+    {p : α → OracleComp spec Bool} {mark : α → α} {xs : List α} {r : Bool × List α}
+    (h : r ∈ (consumeFirstML p mark xs).support) :
+    r.2.length = xs.length ∧ ∀ y ∈ r.2, y ∈ xs ∨ ∃ x ∈ xs, y = mark x := by
+  induction xs generalizing r with
+  | nil =>
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+    exact ⟨rfl, fun _ hy => nomatch hy⟩
+  | cons x xs ih =>
+    rw [consumeFirstML, OracleComp.mem_supportWith_bind_iff] at h
+    obtain ⟨b, -, hb⟩ := h
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hb
+    · rw [OracleComp.mem_supportWith_bind_iff] at hb
+      obtain ⟨r', hr', hr⟩ := hb
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hr
+      obtain ⟨hlen, hmem⟩ := ih hr'
+      refine ⟨by simp [hlen], fun y hy => ?_⟩
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact Or.inl List.mem_cons_self
+      · rcases hmem y hy with h1 | ⟨a, ha, rfl⟩
+        · exact Or.inl (List.mem_cons_of_mem x h1)
+        · exact Or.inr ⟨a, List.mem_cons_of_mem x ha, rfl⟩
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hb
+      refine ⟨rfl, fun y hy => ?_⟩
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact Or.inr ⟨x, List.mem_cons_self, rfl⟩
+      · exact Or.inl (List.mem_cons_of_mem x hy)
 
 /-- Evaluates a program `c : Comp O I Γ t` into `OracleComp T (t.denote S)`. A sampler node runs
 its `ProbComp` sampler with every coin draw forwarded through `II.fwdU`; the loop nodes are the
@@ -549,34 +581,6 @@ every decoded oracle response grows `Ty.Fits` by at most `I.qCost g`. -/
     ∀ g x W, (I.dom g).Fits S W x →
       ∀ r : T (II.enc g x), (I.cod g).Fits S (W + I.qCost g) (II.dec g x r)
 
-private theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
-    {p : α → OracleComp spec Bool} {mark : α → α} {xs : List α} {r : Bool × List α}
-    (h : r ∈ (consumeFirstML p mark xs).support) :
-    r.2.length = xs.length ∧ ∀ y ∈ r.2, y ∈ xs ∨ ∃ x ∈ xs, y = mark x := by
-  induction xs generalizing r with
-  | nil =>
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
-    exact ⟨rfl, fun _ hy => nomatch hy⟩
-  | cons x xs ih =>
-    rw [consumeFirstML, OracleComp.mem_supportWith_bind_iff] at h
-    obtain ⟨b, -, hb⟩ := h
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hb
-    · rw [OracleComp.mem_supportWith_bind_iff] at hb
-      obtain ⟨r', hr', hr⟩ := hb
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hr
-      obtain ⟨hlen, hmem⟩ := ih hr'
-      refine ⟨by simp [hlen], fun y hy => ?_⟩
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact Or.inl List.mem_cons_self
-      · rcases hmem y hy with h1 | ⟨a, ha, rfl⟩
-        · exact Or.inl (List.mem_cons_of_mem x h1)
-        · exact Or.inr ⟨a, List.mem_cons_of_mem x ha, rfl⟩
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hb
-      refine ⟨rfl, fun y hy => ?_⟩
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact Or.inr ⟨x, List.mem_cons_self, rfl⟩
-      · exact Or.inl (List.mem_cons_of_mem x hy)
-
 private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
     {t u : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
     {step : t.denote S → OracleComp T (u.denote S)}
@@ -585,14 +589,12 @@ private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : Or
     {ys : List (u.denote S)} (hys : ys ∈ ((xs.take K).mapM step).support) :
     (Ty.list u).Fits S (W + K * (D + 1)) ys := by
   have hrel := (OracleComp.mem_supportWith_mapM_iff (fun _ => Set.univ) step (xs.take K) ys).1 hys
-  have htk := List.length_take_le K xs
-  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < D + 1)
-  refine ⟨by rw [← hrel.length_eq]; omega, fun y hy => ?_⟩
-  obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hy
-  have hi : i.val < (xs.take K).length := hrel.length_eq.symm ▸ i.isLt
-  have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
-  exact Ty.fits_mono (by omega) _ _ (hstep _
-    (hxs.2 _ (List.mem_of_mem_take (List.get_mem _ ⟨i.val, hi⟩))) _ (hrel.get hi i.isLt))
+  have htake := Ty.fits_of_sublist (List.take_sublist K xs) hxs
+  refine ⟨by rw [← hrel.length_eq]; exact htake.1.trans (Nat.le_add_right _ _), fun y hy => ?_⟩
+  obtain ⟨x, hx, hxy⟩ := hrel.flip.exists_mem_of_mem hy
+  have hK : 1 ≤ K := (List.length_pos_of_mem hx).trans_le (List.length_take_le K xs)
+  have hmul := Nat.le_mul_of_pos_left (D + 1) hK
+  exact Ty.fits_mono (by omega) _ _ (hstep x (htake.2 x hx) y hxy)
 
 private theorem fits_consumeFirstML_take {B : Type} {S : SortInterp B} {ι : Type}
     {T : OracleSpec.{0, 0} ι} {t : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}
@@ -602,14 +604,13 @@ private theorem fits_consumeFirstML_take {B : Type} {S : SortInterp B} {ι : Typ
     {r : Bool × List (t.denote S)} (hr : r ∈ (consumeFirstML p mark (xs.take K)).support) :
     (Ty.prod .bool (.list t)).Fits S (W + K * (D + 1)) r := by
   obtain ⟨hlen, hmem⟩ := mem_support_consumeFirstML hr
-  have htk := List.length_take_le K xs
-  have hKmul := Nat.le_mul_of_pos_right K (by omega : 0 < D + 1)
-  refine ⟨trivial, by omega, fun y hy => ?_⟩
+  have htake := Ty.fits_of_sublist (List.take_sublist K xs) hxs
+  refine ⟨trivial, by rw [hlen]; exact htake.1.trans (Nat.le_add_right _ _), fun y hy => ?_⟩
   rcases hmem y hy with h1 | ⟨x, hx, rfl⟩
-  · exact Ty.fits_mono (by omega) _ _ (hxs.2 y (List.mem_of_mem_take h1))
-  · have := List.length_pos_of_mem hx
-    have hmul := Nat.le_mul_of_pos_left (D + 1) (by omega : 1 ≤ K)
-    exact Ty.fits_mono (by omega) _ _ (hmark x (hxs.2 x (List.mem_of_mem_take hx)))
+  · exact Ty.fits_mono (by omega) _ _ (htake.2 y h1)
+  · have hK : 1 ≤ K := (List.length_pos_of_mem hx).trans_le (List.length_take_le K xs)
+    have hmul := Nat.le_mul_of_pos_left (D + 1) hK
+    exact Ty.fits_mono (by omega) _ _ (hmark x (htake.2 x hx))
 
 private theorem fits_foldlM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
     {t u : Ty B} {W₁ W₂ D : ℕ} (K : ℕ) {xs : List (t.denote S)} {z : u.denote S}

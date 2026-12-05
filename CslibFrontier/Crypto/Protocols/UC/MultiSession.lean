@@ -634,7 +634,8 @@ private theorem eval_run_parLiftAdversary_comp_sessionRouter {m n : ℕ}
       (ProbComp.eval_pi_pair (fun j => (φ j).init) (fun j => (S j).init))
     rw [← ProbComp.eval_pi_map] at hpair
     simp only [map_bind, map_pure, Prod.swap_prod_mk, PMF.map_bind, PMF.map_comp] at hpair
-    dsimp only [Machine.comp, parLiftAdversary, sessionRouter, SSP.parFin]
+    dsimp only [Machine.comp, parLiftAdversary, sessionRouter, SSP.parFin, SSP.prodOfDep,
+      SSP.parFinDep]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     exact hpair.symm
   · rintro ⟨j, q⟩ ⟨sS, sφ⟩
@@ -658,8 +659,8 @@ private theorem eval_run_parLiftAdversary_comp_sessionRouter {m n : ℕ}
       repeat erw [ProbComp.eval_map]
       repeat erw [PMF.map_comp]
       refine congrArg (PMF.map · _) (funext fun ⟨r, sφ'⟩ => ?_)
-      dsimp only [sessionRouter, parLiftAdversary, SSP.parFin, Function.comp_apply,
-        Prod.map_apply, id_eq] at r sφ' sS sφ ⊢
+      dsimp only [sessionRouter, parLiftAdversary, SSP.parFin, SSP.prodOfDep, SSP.parFinDep,
+        Function.comp_apply, Prod.map_apply, id_eq] at r sφ' sS sφ ⊢
       erw [Equiv.prodAssoc_apply]
       refine Prod.ext rfl (funext fun i => ?_)
       obtain rfl | hi := eq_or_ne i j <;> simp [*]
