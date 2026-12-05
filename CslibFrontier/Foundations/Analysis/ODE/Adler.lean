@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Scalar
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.ODE.ExistUnique
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -18,15 +18,15 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 /-!
 # Adler's equation: locking of a first-order phase-locked loop
 
-The phase error `φ` of a first-order phase-locked loop with a sinusoidal phase detector, and the
-phase of an oscillator injected with a weak external signal, obey **Adler's equation**
+The scalar model of phase error `φ` in a first-order loop with a sinusoidal phase detector
+is **Adler's equation**
 
   `φ̇ = Δω - K sin φ`,  `K > 0`,
 
-where `Δω` is the frequency offset and `K` the loop gain (locking strength). This is Eq. (9b) of
-[Adler1946], p. 354, written there as `dα/dt = -B sin α + Δω₀`, with `B` for `K` and `Δω₀` for
-`Δω`.
-`Adler.field K Δω` is the right-hand side and a solution is a global integral curve
+Here `Δω` is the frequency offset and `K` is the loop gain. [Adler1946], Eq. (9b), p. 354,
+gives `dα/dt = -B sin α + Δω₀` for a weakly injected oscillator when the circuit time constants
+are short relative to the beat period. The Lean results concern the resulting scalar field
+`Adler.field K Δω` and its global integral curves
 `IsIntegralCurve φ (fun _ => Adler.field K Δω)`.
 
 ## Results
@@ -73,7 +73,8 @@ The boundary `|Δω| = K`:
 * `Adler.not_isLyapunovStableAt_of_abs_eq`: no equilibrium is Lyapunov stable, so
   `Adler.not_locks_of_abs_eq`: no solution locks, although every solution converges to an
   equilibrium (`Adler.tendsto_equilibrium`). The equilibria `π/2 + 2πk` (for `Δω = K`) attract
-  from below and repel above: an arbitrarily small perturbation upward causes a full cycle slip.
+  from below. An upward perturbation by `ε ∈ (0, 2π)` leads to the next lifted equilibrium,
+  a phase advance of `2π - ε` from the perturbed start.
 
 Cycle slipping, `|Δω| > K`:
 * `Adler.abs_deriv_ge`: `|φ̇| ≥ |Δω| - K > 0`;
@@ -440,11 +441,13 @@ private theorem abs_sub_le (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
         mul_le_mul_of_nonneg_left (hJ.trans hA) pi_pos.le
     _ = π / cos a * exp (-(l * t)) * |φ 0 - a| := by ring
 
+omit hK in
 /-- **Local exponential stability** of the stable equilibria `a + 2πk`, `a = arcsin (Δω / K)`,
 at the rate `√(K² - Δω²)`, for `|Δω| < K`. -/
 theorem isExponentiallyStableAt (h : |Δω| < K) (k : ℤ) :
     IsExponentiallyStableAt (field K Δω) (arcsin (Δω / K) + k * (2 * π))
       (√(K ^ 2 - Δω ^ 2)) := by
+  have hK := (abs_nonneg Δω).trans_lt h
   have hc : 0 < cos (arcsin (Δω / K)) := cos_pos_of_mem_Ioo
     ⟨neg_pi_div_two_lt_arcsin.2 (div_mem_Ioo hK h).1, arcsin_lt_pi_div_two.2 (div_mem_Ioo hK h).2⟩
   refine .of_isIntegralCurve (lipschitzWith_field K Δω) (exists_solution K Δω)
@@ -459,10 +462,11 @@ theorem isExponentiallyStableAt (h : |Δω| < K) (k : ℤ) :
   rw [e] at h0
   exact abs_sub_le hK h hψ h0 ht
 
+omit hK in
 /-- The stable equilibria are Lyapunov stable (`|Δω| < K`). -/
 theorem isLyapunovStableAt (h : |Δω| < K) (k : ℤ) :
     IsLyapunovStableAt (field K Δω) (arcsin (Δω / K) + k * (2 * π)) :=
-  (isExponentiallyStableAt hK h k).isLyapunovStableAt
+  (isExponentiallyStableAt h k).isLyapunovStableAt
 
 /-- The unstable equilibria for `-K < Δω ≤ K`: solutions starting just above `π - a + 2πk`
 converge to the next stable equilibrium `a + 2π(k + 1)`, at distance `π + 2a > 0`. -/
@@ -522,6 +526,7 @@ section Lock
 variable (hK : 0 < K)
 include hK
 
+omit hK in
 /-- **Exponential locking** for `|Δω| < K`: every solution that does not start at an unstable
 equilibrium converges to a stable equilibrium `a + 2πk`, with
 `|φ t - (a + 2πk)| ≤ C exp (-√(K² - Δω²) t)` for `t ≥ 0`. -/
@@ -530,6 +535,7 @@ theorem exists_tendsto_exp (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
     ∃ k : ℤ, Tendsto φ atTop (𝓝 (arcsin (Δω / K) + k * (2 * π))) ∧
       ∃ C, ∀ t ≥ 0, |φ t - (arcsin (Δω / K) + k * (2 * π))| ≤
         C * exp (-(√(K ^ 2 - Δω ^ 2) * t)) := by
+  have hK := (abs_nonneg Δω).trans_lt h
   set a := arcsin (Δω / K)
   set k := ⌊(φ 0 - (π - a)) / (2 * π)⌋ + 1
   have hπ : 0 < 2 * π := by positivity
@@ -545,13 +551,15 @@ theorem exists_tendsto_exp (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   have hlim := tendsto_of_mem_Ioo hK h.le hφ k ⟨by linarith, by linarith⟩
   refine ⟨k, hlim, ?_⟩
   obtain ⟨C, hC⟩ :=
-    (isExponentiallyStableAt hK h k).exists_le_of_tendsto (hφ.isIntegralCurveOn _) hlim
+    (isExponentiallyStableAt h k).exists_le_of_tendsto (hφ.isIntegralCurveOn _) hlim
   exact ⟨C, fun t ht => by simpa only [Real.dist_eq] using hC t ht⟩
 
+omit hK in
 /-- **Lock for `|Δω| < K`:** a solution locks iff it does not start at an unstable
 equilibrium. -/
 theorem locks_iff (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K Δω)) :
     Locks K Δω φ ↔ ∀ k : ℤ, φ 0 ≠ π - arcsin (Δω / K) + k * (2 * π) := by
+  have hK := (abs_nonneg Δω).trans_lt h
   constructor
   · rintro ⟨e, hst, hl⟩ k hk
     have hc := hφ.eq_const_of_eq_zero (lipschitzWith_field K Δω) (t₀ := 0)
@@ -561,14 +569,14 @@ theorem locks_iff (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K �
     rw [tendsto_nhds_unique hl hl', hk] at hst
     exact not_isLyapunovStableAt hK h.le k hst
   · intro hu
-    obtain ⟨k, hl, -⟩ := exists_tendsto_exp hK h hφ hu
-    exact ⟨_, isLyapunovStableAt hK h k, hl⟩
+    obtain ⟨k, hl, -⟩ := exists_tendsto_exp h hφ hu
+    exact ⟨_, isLyapunovStableAt h k, hl⟩
 
 /-! ### The boundary `|Δω| = K` -/
 
 /-- At `|Δω| = K` **no equilibrium is Lyapunov stable**. For `Δω = K` the equilibria are
-`π/2 + 2πk`. Solutions approach them from below, and an arbitrarily small upward
-perturbation produces a cycle slip. The case `Δω = -K` follows by reflection. -/
+`π/2 + 2πk`. An upward perturbation of `0 < ε < 2π` approaches the next equilibrium,
+advancing by `2π - ε` from the perturbed start. The case `Δω = -K` follows by reflection. -/
 theorem not_isLyapunovStableAt_of_abs_eq (h : |Δω| = K) {e : ℝ} (he : field K Δω e = 0) :
     ¬ IsLyapunovStableAt (field K Δω) e := by
   -- At the boundary `a = ±π/2`, so every equilibrium is of the form `π - a + 2πj`.
@@ -613,13 +621,11 @@ theorem abs_deriv_ge (hK : 0 ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K 
 `Δω > K` the slope is positive. -/
 theorem add_mul_le (hK : 0 ≤ K) (hφ : IsIntegralCurve φ (fun _ => field K Δω)) {t : ℝ}
     (ht : 0 ≤ t) : φ 0 + (Δω - K) * t ≤ φ t := by
-  have hm := monotone_of_hasDerivAt_nonneg (f := fun s => φ s - (Δω - K) * s)
-    (f' := fun s => field K Δω (φ s) - (Δω - K) * 1)
-    (fun s => ((hφ s).sub ((hasDerivAt_id s).const_mul (Δω - K))))
-    (fun s => by
-      have : K * sin (φ s) ≤ K := mul_le_of_le_one_right hK (sin_le_one _)
-      simp only [Pi.zero_apply, field, mul_one]; linarith) ht
-  simp only [mul_zero, sub_zero] at hm
+  have h := mul_sub_le_image_sub_of_le_deriv (fun s => (hφ s).differentiableAt)
+    (C := Δω - K) (fun s => by
+      rw [(hφ s).deriv]
+      change Δω - K ≤ Δω - K * sin (φ s)
+      exact sub_le_sub_left (mul_le_of_le_one_right hK (sin_le_one _)) _) ht
   linarith
 
 /-- **Cycle slipping**, `Δω > K`: the phase tends to `+∞`. -/

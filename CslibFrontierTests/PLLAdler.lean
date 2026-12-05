@@ -58,11 +58,11 @@ example : ∃ φ : ℝ → ℝ, φ 0 = 0 ∧ IsIntegralCurve φ (fun _ => field 
   have hlim := tendsto_of_mem_Ioo hK h.le hφ 0 (by
     rw [h0, arcsin_half]; push_cast; constructor <;> linarith [pi_pos])
   have hexp :=
-    (isExponentiallyStableAt hK h 0).exists_le_of_tendsto (hφ.isIntegralCurveOn _) hlim
+    (isExponentiallyStableAt h 0).exists_le_of_tendsto (hφ.isIntegralCurveOn _) hlim
   simp only [Int.cast_zero, zero_mul, add_zero, arcsin_half, rate_eq] at hlim hexp
   obtain ⟨C, hC⟩ := hexp
   refine ⟨φ, h0, hφ, ⟨π / 6, ?_, hlim⟩, hlim, C, fun t ht => ?_⟩
-  · simpa [arcsin_half] using isLyapunovStableAt hK h 0
+  · simpa [arcsin_half] using isLyapunovStableAt h 0
   · simpa only [Real.dist_eq] using hC t ht
 
 /-- `5π/6` is not Lyapunov stable, and the solution resting there does not lock. -/
@@ -74,7 +74,7 @@ example : ¬ IsLyapunovStableAt (field (3 / 2) (3 / 4)) (5 * π / 6) ∧
   have hu : π - arcsin ((3 / 4 : ℝ) / (3 / 2)) + ((0 : ℤ) : ℝ) * (2 * π) = 5 * π / 6 := by
     rw [arcsin_half]; push_cast; ring
   obtain ⟨φ, h0, hφ⟩ := exists_solution (3 / 2) (3 / 4) (5 * π / 6)
-  refine ⟨?_, φ, h0, hφ, fun hl => (locks_iff hK h hφ).1 hl 0 (by rw [h0, hu])⟩
+  refine ⟨?_, φ, h0, hφ, fun hl => (locks_iff h hφ).1 hl 0 (by rw [h0, hu])⟩
   rw [← hu]
   exact not_isLyapunovStableAt hK h.le 0
 

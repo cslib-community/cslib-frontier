@@ -40,7 +40,8 @@ register_result "adler-locking-condition" where
     https://github.com/cslib-community/cslib-frontier/pull/10542#pullrequestreview-6167428656"
   scope := "Global solutions (Mathlib's IsIntegralCurve, defined for all real t) of Adler's \
     equation φ̇ = Δω - K sin φ with K > 0; this is Eq. 9b, dα/dt = -B sin α + Δω₀, with K for \
-    B, Δω for Δω₀ and φ for α, so Adler's K_A = Δω₀ / B (Eq. 15a) is Δω / K. Write \
+    B, Δω for Δω₀ and φ for α. Adler obtains this equation for weak injection with circuit \
+    time constants short relative to the beat period. His K_A = Δω₀ / B (Eq. 15a) is Δω / K. Write \
     a = arcsin (Δω / K). For |Δω| ≤ K the equilibria are exactly a + 2πk and π - a + 2πk \
     (sin a = Δω / K, Eq. 12b), and the π - a + 2πk are not Lyapunov stable (the pendulum's \
     unstable position π - α∞ in §VII). Adler.Locks K Δω φ is defined here as convergence to a \
