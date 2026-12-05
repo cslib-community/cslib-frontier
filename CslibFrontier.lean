@@ -34,6 +34,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Port
 public import CslibFrontier.Foundations.Analysis.Brouwer
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Weight
 public import CslibFrontier.Computability.Complexity.Problems.SPACETM
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 public import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Streaming
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
@@ -10007,6 +10008,7 @@ public import CslibFrontier.Computability.Circuit.SumOfTerms.Coverage
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Tuple
 public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue.Completeness
 public import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZKConcrete
 public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
@@ -11160,6 +11162,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.StretchedExponential
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Restore
 public import CslibFrontier.Foundations.Data.Nat.Bits.Halving
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracleConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Universal.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
