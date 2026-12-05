@@ -834,7 +834,7 @@ theorem eval_run_reedSolomonWordOracleCheck_of_large (B : Basis (Fin n) (ZMod 2)
   rw [evalResult, AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.bind_bind]
   congr 1
   funext row
-  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, PMF.bind_bind, PMF.bind_map] <;>
+  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, pmf_norm] <;>
     congr 1 <;> funext label <;> rw [evalResult] <;> congr 1 <;> funext path <;>
     apply congrArg PMF.pure
   · exact pullback path (AdditiveReedSolomonPath.routeColumn hlarge label) _
