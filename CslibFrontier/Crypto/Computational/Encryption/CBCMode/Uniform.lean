@@ -485,7 +485,7 @@ private theorem cbcChainWords_congr_of_length {g₁ g₂ : List Bool → List Bo
 
 /-- `cbcBodyQueries` is strict oracle PPT on `(1ⁿ, iv, msg)`: each step makes one `n`-truncated
 oracle query and grows the encoded state by at most `3 n` bits. -/
-private theorem isOraclePPTOn_cbcBodyQueries :
+theorem isOraclePPTOn_cbcBodyQueries :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => cbcBodyQueries n iv msg) := by
   let EIn := encProd encUnary (encProd encBits encBits)
@@ -548,7 +548,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
     (by dsimp only [EState]; fun_prop)
 
 /-- Every supported output of `cbcBodyQueries n iv msg` has at most `msg.length` bits. -/
-private theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
+theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
     (hreply : reply ∈ OracleComp.support (cbcBodyQueries n iv msg)) :
     reply.length ≤ msg.length := by
   dsimp only [cbcBodyQueries] at hreply
@@ -592,6 +592,26 @@ cbcBodyQueries` at block width `E.blockLen n` on `adversary n []`. -/
 noncomputable def BlockCipher.cbcToPrpDistinguisher (E : BlockCipher)
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   fun n aux => cbcToPrfDistinguisher (fun _ _ => adversary n []) bit (E.blockLen n) aux
+
+/-- Each call to `cbcBodyQueries n iv msg` issues `msg.length / n` block-cipher oracle queries. -/
+theorem isQueryBounded_cbcBodyQueries (n : ℕ) (iv msg : List Bool) :
+    (cbcBodyQueries n iv msg).IsQueryBounded (msg.length / n) := by
+  dsimp only [cbcBodyQueries]
+  conv_rhs => rw [← BitString.length_listRows (msg.length / n) n msg]
+  refine isQueryBounded_map_word _ (isQueryBounded_iterate_one (fun st => ?_) _ _)
+  dsimp only [cbcBodyStep]
+  exact isQueryBounded_map_word _
+    (isQueryBounded_map_word _ (ProbOracleComp.IsQueryBounded.query _))
+
+/-- Exposed definitional equation relating `BlockCipher.cbcToPrpDistinguisher` to
+`ivModeToPrfDistinguisher`. -/
+theorem BlockCipher.cbcToPrpDistinguisher_eq (E : BlockCipher)
+    (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ) (aux : List Bool) :
+    E.cbcToPrpDistinguisher adversary bit n aux =
+      ivModeToPrfDistinguisher cbcBodyQueries (fun _ _ => adversary n []) bit
+        (E.blockLen n) aux := by
+  unfold BlockCipher.cbcToPrpDistinguisher cbcToPrfDistinguisher
+  rfl
 
 /-- **Efficiency of the block-cipher reduction.** For every `BlockCipher` `E` and every uniform
 strict oracle-PPT adversary, `E.cbcToPrpDistinguisher adversary bit` is uniform strict oracle

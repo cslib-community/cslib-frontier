@@ -291,9 +291,18 @@ theorem eval_prfRealGame_ofbToPrfDistinguisher {family : List Bool → List Bool
   eval_prfRealGame_ivStreamToPrfDistinguisher
     (fun _ hk _ hiv blocks => run_ofbKeystreamQueries_prfOracle hlen hk hiv blocks) adversary bit
 
+/-- Each call to `ofbKeystreamQueries n iv blocks` issues `blocks` PRF oracle queries. -/
+theorem isQueryBounded_ofbKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
+    (ofbKeystreamQueries n iv blocks).IsQueryBounded blocks := by
+  dsimp only [ofbKeystreamQueries]
+  refine isQueryBounded_map_word _ (isQueryBounded_iterate_one (fun st => ?_) _ _)
+  dsimp only [ofbKeystreamStep]
+  exact isQueryBounded_map_word _
+    (isQueryBounded_map_word _ (ProbOracleComp.IsQueryBounded.query _))
+
 /-- The keystream queries are strict oracle PPT: each step makes one charged query and grows the
 encoded state by at most `3 n` bits. -/
-private theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ List Bool}
+theorem isOraclePPTOn_ofbKeystreamQueries {α : Type} {input : α ↪ List Bool}
     {n blocks : α → ℕ} {iv : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hiv : ComputableInPolyTime iv input encBits)
     (hblocks : ComputableInPolyTime blocks input encUnary) :
@@ -449,5 +458,11 @@ theorem PseudorandomFunction.indcpa_ofbWordEncrypt {family : List Bool → List 
   have hprf₁ := hprf.secure (ofbToPrfDistinguisher adversary true)
     (isOraclePPT_ofbToPrfDistinguisher hadversary true)
   negligible using fun n => advantage_ofbWordCPAGame_le hprf.length_eq adversary (hq n) (hl n)
+
+/-- Unfolding equation for `ofbWordEncrypt` over `ivStreamEncrypt`. -/
+theorem ofbWordEncrypt_eq (family : List Bool → List Bool → List Bool) :
+    ofbWordEncrypt family = ivStreamEncrypt (ofbWordKeystream family) := by
+  unfold ofbWordEncrypt
+  rfl
 
 end Cslib.Crypto

@@ -116,6 +116,46 @@ noncomputable def ivModeToPrfDistinguisher
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   fun n _ => ProbOracleComp.simulate (ivModePrfHandler bodyQueries n bit) (adversary n [])
 
+/-- Exposed definitional equation for `ivModeToPrfDistinguisher`. -/
+theorem ivModeToPrfDistinguisher_eq
+    (bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool))
+    (adversary : OracleDistinguisher) (bit : Bool) (n : ℕ) (x : List Bool) :
+    ivModeToPrfDistinguisher bodyQueries adversary bit n x =
+      ProbOracleComp.simulate (fun request : Unit × List Bool =>
+        let m0 := undelimit request.2
+        let m1 := dropDelimited request.2
+        if blockPairValid n m0 m1 then do
+          let iv ← ProbOracleComp.sample (BitString.sampleList n)
+          (iv ++ ·) <$> bodyQueries n iv (if bit then m1 else m0)
+        else
+          pure []) (adversary n []) := by
+  unfold ivModeToPrfDistinguisher ivModePrfHandler
+  rfl
+
+/-- Mapping a pure function over a `WordOracleComp` preserves query bounds. -/
+theorem isQueryBounded_map_word {Operation α β : Type}
+    (f : α → β) {prog : WordOracleComp Operation α} {q : ℕ}
+    (hq : prog.IsQueryBounded q) :
+    (f <$> prog).IsQueryBounded q := by
+  rw [map_eq_bind_pure_comp, show q = q + 0 by omega]
+  exact OracleComp.IsCostBounded.bind (cost := Sum.elim (fun _ => 0) fun _ => 1)
+    hq fun _ => OracleComp.IsCostBounded.pure _ 0
+
+/-- Iterating a `1`-query step `count` times yields a `count`-query-bounded program. -/
+theorem isQueryBounded_iterate_one {Operation σ : Type}
+    {step : σ → WordOracleComp Operation σ}
+    (hstep : ∀ s, ProbOracleComp.IsQueryBounded (step s) 1) :
+    ∀ (count : ℕ) (init : σ),
+      ProbOracleComp.IsQueryBounded (OracleComp.iterate count step init) count
+  | 0, init => by
+    rw [OracleComp.iterate_zero]
+    exact OracleComp.IsCostBounded.pure init 0
+  | count + 1, init => by
+    rw [OracleComp.iterate_succ_bind, show count + 1 = 1 + count by omega]
+    exact OracleComp.IsCostBounded.bind (cost := Sum.elim (fun _ => 0) fun _ => 1)
+      (n := 1) (m := count) (next := fun s => OracleComp.iterate count step s)
+      (hstep init) (fun s => isQueryBounded_iterate_one hstep count s)
+
 /-! ### Efficiency -/
 
 /-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
@@ -399,6 +439,74 @@ noncomputable def ivStreamToPrfDistinguisher
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   ivModeToPrfDistinguisher (ivStreamBodyQueries keystreamQueries) adversary bit
 
+/-- Public strict-oracle-PPT certificate for the `ivModeToPrfDistinguisher` per-request handler. -/
+theorem isOraclePPTOn_ivModeHandler
+    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    (hbody : IsOraclePPTOn (encKeyedInput encBits) encBits
+      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
+    (bit : Bool) :
+    IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun pair : ℕ × List Bool =>
+        let m0 := undelimit pair.2
+        let m1 := dropDelimited pair.2
+        if blockPairValid pair.1 m0 m1 then do
+          let iv ← ProbOracleComp.sample (BitString.sampleList pair.1)
+          (iv ++ ·) <$> bodyQueries pair.1 iv (if bit then m1 else m0)
+        else
+          pure []) := by
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × List Bool => ((p.1, ([] : List Bool)), ((), p.2)))
+      (encProd encUnary encBits)
+      (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) := by
+    fun_prop
+  exact (isOraclePPTOn_ivModePrfHandler hbody bit).preprocess hprep
+
+/-- Output-length bound for the public `ivModeToPrfDistinguisher` per-request handler. -/
+theorem length_le_of_mem_support_ivModeHandler
+    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
+    (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
+      reply.length ≤ msg.length)
+    {n : ℕ} {bit : Bool} {request : Unit × List Bool} {reply : List Bool}
+    (hreply : reply ∈ OracleComp.support (let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
+      if blockPairValid n m0 m1 then do
+        let iv ← ProbOracleComp.sample (BitString.sampleList n)
+        (iv ++ ·) <$> bodyQueries n iv (if bit then m1 else m0)
+      else
+        pure [])) :
+    reply.length ≤ n + request.2.length :=
+  length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
+
+/-- Exposed definitional equation for `ivStreamToPrfDistinguisher`. -/
+theorem ivStreamToPrfDistinguisher_eq
+    (keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool))
+    (adversary : OracleDistinguisher) (bit : Bool) :
+    ivStreamToPrfDistinguisher keystreamQueries adversary bit =
+      ivModeToPrfDistinguisher (fun n iv msg =>
+        (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n))
+        adversary bit := by
+  unfold ivStreamToPrfDistinguisher ivStreamBodyQueries
+  rfl
+
+/-- Strict-oracle-PPT certificate for the keystream-XOR body program of
+`ivStreamToPrfDistinguisher`. -/
+theorem isOraclePPTOn_ivStreamBodyQueries
+    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
+    (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
+      (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks)) :
+    IsOraclePPTOn (encKeyedInput encBits) encBits
+      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) =>
+        (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n)) := by
+  let EIn := encKeyedInput encBits
+  have hargs : ComputableInPolyTime
+      (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
+      (encProd encUnary (encProd encBits encUnary)) := by
+    dsimp only [EIn]; fun_prop
+  exact (hks.preprocess hargs).map_with
+    (f := fun a ks => List.zipWith xor ks a.2.2)
+    (ComputableInPolyTime.bitsZipWithInput xor (ComputableInPolyTime.snd _ _)
+      (by dsimp only [EIn]; fun_prop))
+
 /-- **Efficiency of the reduction.** If the keystream queries are strict oracle PPT on
 `(1ⁿ, iv, 1^blocks)`, then for every uniform strict oracle-PPT adversary,
 `ivStreamToPrfDistinguisher keystreamQueries adversary bit` is uniform strict oracle PPT. -/
@@ -408,15 +516,8 @@ theorem isOraclePPT_ivStreamToPrfDistinguisher
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) := by
-  let EIn := encProd encUnary (encProd encBits encBits)
-  have hargs : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
-      (encProd encUnary (encProd encBits encUnary)) := by
-    dsimp only [EIn]; fun_prop
-  refine isOraclePPT_ivModeToPrfDistinguisher ((hks.preprocess hargs).map_with
-    (f := fun a ks => List.zipWith xor ks a.2.2)
-    (ComputableInPolyTime.bitsZipWithInput xor (ComputableInPolyTime.snd _ _)
-      (by dsimp only [EIn]; fun_prop))) (fun _ _ _ _ hreply => ?_) hadversary bit
+  refine isOraclePPT_ivModeToPrfDistinguisher (isOraclePPTOn_ivStreamBodyQueries hks)
+    (fun _ _ _ _ hreply => ?_) hadversary bit
   obtain ⟨ks, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
   simp
 
