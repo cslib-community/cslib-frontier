@@ -267,8 +267,9 @@ Let the group description `d` be drawn by the setup program `setup n`, let `Z` b
 against the plain-model family `Yao.kdfDDHProbFamily Gs F H c` with a corrupted evaluator, and let
 `L n` fair coins index the transfers: `(c n).evaluatorLen ≤ 2 ^ L n`. At every parameter `n ≥ 1`,
 when the garbling scheme `Gs` is correct with a projective encoding and tokens of length
-`msgLen n` (`Gs.HasTokenLength`), every derived key `H (d, F.encode d r)` has length `msgLen n`,
-and the simulators at the coalition `{1}` are `Yao.evaluatorSim Gs Φ S n (c n)` for Yao's protocol,
+`msgLen n` (`Gs.HasTokenLength`), every derived key `H (d, F.encode d r)` has length `msgLen n`
+for every group description `d` that the setup program can draw at `n`, and the simulators at the
+coalition `{1}` are `Yao.evaluatorSim Gs Φ S n (c n)` for Yao's protocol,
 `maskedOTReceiverSim` with the fair-coin pads and a uniform `msgLen n`-bit word for the masked
 transfer and `F.ddhOTReceiverSimProb n d` for the DDH transfer, the advantage of `Z` between
 `ProtocolFamily.idealGame` with the composed simulator family `Yao.kdfDDHProbSim` and
@@ -311,7 +312,8 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
     (hSm : ∀ d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
       (Cslib.BitString.sampleList (msgLen n)))
     (hS₂ : ∀ d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n)
+    (hH : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
     (hlabel : Gs.HasTokenLength n (c n).fn (msgLen n))
     (hL : (c n).evaluatorLen ≤ 2 ^ L n) :
     Game.advantage
@@ -361,7 +363,7 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
       (fun r hr => forallChallenge_protocol_evaluator n (c n) (msgLen n) ch.inputs r
         (length_transferQueries_garbler hlabel ch.inputs r hr)) hc'
   have hA := F.advantage_bind_padHiding_le_kdf (fun n => ProbComp.eval (setup n)) H msgLen n
-    (Sm n) hSm S₂ hH (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) hE
+    (Sm n) hSm S₂ hH (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) fun d _ => hE d
   have hB := F.advantage_bind_padTransfer_le_ddh (fun n => ProbComp.eval (setup n)) H
     F.kdfPadsProb n S₂ hS₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) fun d c' hc' => (hE d c' hc').1
   simp only [kdfDDHDrawnTransferEnv, kdfDDHTransferEnv, ProbComp.eval_bind, PMF.bind_bind,

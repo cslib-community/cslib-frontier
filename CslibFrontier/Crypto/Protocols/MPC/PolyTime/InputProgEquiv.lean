@@ -1048,11 +1048,6 @@ private theorem encOT_detExpandOTSim_pairsSchedule {m : ℕ} (I : Finset (Fin m)
     · change (if h : p.val.2 = i.val then [row p.val.2 p.val.1] else []) = _
       by_cases h : p.val.2 = i.val <;> simp [h]
 
-@[simp] private theorem subCoalition_refl {m : ℕ} (I : Finset (Fin m)) :
-    Composition.subCoalition (Function.Embedding.refl (Fin m)) I = I := by
-  ext s
-  simp [Composition.subCoalition]
-
 @[simp] private theorem freeM_map_eq_map {F : PFunctor} {α β : Type}
     (f : α → β) (x : PFunctor.FreeM F α) :
     PFunctor.FreeM.map f x = f <$> x := rfl
@@ -1121,7 +1116,7 @@ private theorem simSharedMulSteps_oracle_done {m : ℕ} [NeZero m] {S β : Type}
   dsimp only [Schedule.compose, List.append_nil, MultiPartyMul.viewOfRow, simSharedMulPure]
   rw [encOTSubCoins_joinSubCoins2, encOTSubCoins_nil, List.append_nil,
     encOTOracleAnswers_joinReceived2, encOTOracleAnswers_nil, List.append_nil,
-    hx₀, hy₀, congrArg MultiPartyMul.pivotParty (subCoalition_refl I)]
+    hx₀, hy₀, congrArg MultiPartyMul.pivotParty (Composition.subCoalition_refl I)]
   exact encOT_detExpandOTSim_pairsSchedule I _ (orderedPairs m) i
 
 /-! #### Sub-part 4C.2: Step 1 (`inputShareSteps`) Equivalence -/

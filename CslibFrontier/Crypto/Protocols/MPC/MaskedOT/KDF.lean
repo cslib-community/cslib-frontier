@@ -477,9 +477,10 @@ private theorem advantage_bind_elim_le_of_exists_bind {C R : Type} (e : PMF (Boo
 #6045; original bookkeeping, not a cited result and not a security theorem: the right-hand side is
 not bounded, and no efficiency of `F.roundEnvToKDFDistinguisher H E` is claimed. Let the pads of
 the masked transfer be drawn by any sampler `samplePads d` that is within `ε` of the exactly
-uniform pads `F.kdfPads d` against every test, such as pads with fair-coin exponents. When every
-key `H (d, F.encode d r)` has length `msgLen n`, every challenge of the environment corrupts the
-receiver `{1}` and has a receiver's output of length `msgLen n`, and the simulator for the receiver
+uniform pads `F.kdfPads d` against every test, such as pads with fair-coin exponents. When, at
+every group description `d` that `setup n` can draw, every key `H (d, F.encode d r)` has length
+`msgLen n` and every challenge of the environment corrupts the receiver `{1}` and has a receiver's
+output of length `msgLen n`, and the simulator for the receiver
 is `maskedOTReceiverSim` with these pads and a uniform `msgLen n`-bit word, the advantage between
 the ideal and the real round game of the masked transfer with the ideal pad transfer, under the
 sampled setup and the sampled environment `E`, is at most the advantage of the one distinguisher
@@ -501,8 +502,8 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => maskedOTSchedule (F.Carrier d) (List Bool))
       (fun _ => MaskedOTCoins (F.Carrier d))))
-    (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n)
-    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
+    (hH : ∀ d ∈ (setup n).support, ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
+    (hE : ∀ d ∈ (setup n).support, ∀ c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2)) ∧
         (otOutputs (M := List Bool) c.query 1 : List Bool).length = msgLen n) :
     Game.advantage
@@ -519,8 +520,7 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     (maskedOTReceiverSim (F.kdfMask H d) (F.kdfPads d) (Cslib.BitString.sampleList (msgLen n)))
   have hSm₀ (d : F.Desc) : Sm₀ d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPads d)
       (Cslib.BitString.sampleList (msgLen n)) := Function.update_self ..
-  have hkdf := F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n Sm₀ hSm₀ E
-    (fun d _ => hH d) (fun d _ => hE d)
+  have hkdf := F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n Sm₀ hSm₀ E hH hE
   game_trans
     [(setup n).bind fun d => (ProbComp.eval (E n d)).bind (roundGame fun op J q =>
        ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm₀ d J) q)),
@@ -530,7 +530,7 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
     using [_, hkdf.le, _]
   · peel_binds d
     refine advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_
-    obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d _ hc).1
+    obtain rfl : J = ({1} : Finset (Fin 2)) := (hE d d_mem _ hc).1
     dsimp only
     rw [hSm d, hSm₀ d]
     exact ⟨_, (bind_eval_idealJoint_maskedOT_receiver _ _ _ q g).trans (ProbComp.eval_bind _ _),
@@ -538,8 +538,8 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
   · peel_binds d
     refine (Game.advantage_comm _ _).trans_le
       (advantage_bind_elim_le_of_exists_bind _ _ _ (hpads d) _ _ fun ⟨_, J, q, g⟩ hc => ?_)
-    obtain ⟨rfl, hout⟩ := hE d _ hc
-    have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d r).symm)
+    obtain ⟨rfl, hout⟩ := hE d d_mem _ hc
+    have hmask (r : F.Carrier d) := F.kdfMask_kdfMask H d r (hout.trans (hH d d_mem r).symm)
     exact ⟨_, (bind_realJoint_maskedOT_receiver _ _ (samplePads d) q hmask g).trans
         (ProbComp.eval_bind _ _),
       (bind_realJoint_maskedOT_receiver _ _ (F.kdfPads d) q hmask g).trans

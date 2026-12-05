@@ -8,18 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 
 /-!
-# Yao's protocol in the plain model: the circuit family and the corrupted garbler, asymptotically
+# Yao's protocol in the plain model: empty coalition and corrupted garbler security
 
 This module is a step towards the plain-model statement of Theorem 7 of Lindell and Pinkas
-[LindellPinkas2009] (#6045, criterion 2), not that theorem. It fixes how machines get the function
-descriptions of the plain-model family `Yao.kdfDDHProbFamily Gs F H c`, and turns the statistical
-bound for a corrupted garbler into a statement about a negligible function. **No efficiency
-certificate is proved here for any simulator or reduction of the family, no hardness assumption is
-applied, and `ProtocolFamily.SemiHonestSecure` is not proved for a corrupted party** (#6045,
-criterion 2 stays open).
+[LindellPinkas2009] (#6045, criterion 2), not the full two-party theorem. It fixes how machines get
+the function descriptions of the plain-model family `Yao.kdfDDHProbFamily Gs F H c`, proves the
+asymptotic statistical bound for a corrupted garbler, and combines it with the uniform strict-PPT
+certificate `Yao.isPPT_kdfDDHProbSim_garbler` (`Simulators.lean`) to establish
+`ProtocolFamily.SemiHonestSecure` for both the empty coalition `∅` and a corrupted garbler `{0}`.
+**Case 2 (corrupted evaluator `{1}`) remains open under #6045**: no reduction PPT certificate is
+proved here and no hardness assumption is applied.
 
 ## How machines get the circuit
 
@@ -53,23 +56,34 @@ so it is polynomially bounded (`ComputableInPolyTime.polynomiallyBounded`), and 
   transfers is polynomially bounded, the advantage of **every** environment, efficient or not,
   between the real game and the ideal game with the composed simulator family `Yao.kdfDDHProbSim`
   is negligible. It is the asymptotic form of the statistical bound
-  `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le`. The composed simulator is not
-  shown to be PPT, so this is not `ProtocolFamily.SemiHonestSecure` at the coalition `{0}`.
+  `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le`.
+* `Yao.kdfDDHProbFamily_semiHonestSecure_empty` (empty coalition `∅`): `Yao.kdfDDHProbFamily` is
+  semi-honest secure against `∅` for every encoding (output correctness up to a negligible error),
+  with no hardness assumption.
+* `Yao.kdfDDHProbFamily_semiHonestSecure_garbler` (Case 1, corrupted garbler `{0}`): under the
+  uniform circuit-family convention and polynomial-time coin counts of `Gs`, `Yao.kdfDDHProbFamily`
+  satisfies `ProtocolFamily.SemiHonestSecure` at `{0}` for `Yao.kdfDDHProbEncoding Gs F H c`,
+  witnessed by the composed simulator certified uniform strict PPT in
+  `Yao.isPPT_kdfDDHProbSim_garbler`. Security is unconditional (statistical) and requires no
+  hardness assumption; the key length `msgLen n` may grow with `n`.
 
 ## What is not proved
 
-* **The corrupted evaluator has no asymptotic form.** The bound
-  `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul` asks that the derived keys
-  have length `msgLen n` for **every** group description, not only those that the setup draws at
-  `n`. With one key derivation `H` for all `n`, asking this at every `n` forces a constant key
-  length, so an asymptotic statement built on it would hold only for keys of constant length. The
-  bound must first be restated with the length asked on the support of the setup, as the garbler
-  bound is here. After that, its three advantages have to be shown negligible, which needs a PPT
-  certificate for each of the three adversaries; none exists (#6045).
+* **Case 2 (corrupted evaluator `{1}`) has no `ProtocolFamily.SemiHonestSecure` theorem yet.**
+  The finite bound `Yao.advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul`
+  (`DrawnTransfer.lean`) now asks the derived key length `msgLen n` only on the support of
+  `ProbComp.eval (setup n)`, and the composed evaluator simulator is certified PPT in
+  `Yao.isPPT_kdfDDHProbSim_evaluator` (`Simulators.lean`). Turning the finite bound into
+  `ProtocolFamily.SemiHonestSecure` at `{1}` still requires PPT certificates for the three
+  reductions (`Yao.kdfDDHProbEnvToPrvSim`, `PrimeOrderGroupFamily.roundEnvToKDFDistinguisher` and
+  `PrimeOrderGroupFamily.roundEnvToDDHDistinguisher`) and applying `prv.sim`, `F.SecureKDF` and
+  `F.DDH` (#6045).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.Yao.negligible_advantage_kdfDDHProbFamily_garbler`
+* `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_empty`
+* `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily_semiHonestSecure_garbler`
 
 ## References
 
@@ -86,9 +100,11 @@ open scoped NNReal
 
 variable {Fn : Type} {Gs : Scheme Fn}
 
-/-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler, not the cited result
-(#6045): the composed simulator is not shown to be PPT, so this is not
-`ProtocolFamily.SemiHonestSecure`.
+/-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler, not the full two-party
+theorem (#6045): this lemma proves the statistical bound over arbitrary environments;
+`Yao.kdfDDHProbFamily_semiHonestSecure_garbler` pairs it with `Yao.isPPT_kdfDDHProbSim_garbler` to
+establish `ProtocolFamily.SemiHonestSecure` at `{0}`, while Case 2 (corrupted evaluator `{1}`)
+remains open under #6045.
 
 Let the group description be drawn from any setup law, and let `Z` be **any** environment, efficient
 or not, against the plain-model family `Yao.kdfDDHProbFamily Gs F H c` with a corrupted garbler.
@@ -139,5 +155,95 @@ theorem negligible_advantage_kdfDDHProbFamily_garbler
   rw [Game.advantage_comm]
   exact advantage_idealGame_realGame_kdfDDHProbFamily_garbler_le hproj hcorrect F setup H msgLen c
     T₁ Sm S₂ Z hn (hT₁ n) (hSm n) (hS₂ n) (hH n) (hlabel n)
+
+/-- Closed default simulator family for `Yao.protocol` equal to `garblerSim` at `{0}`. -/
+private noncomputable def garblerT₁ (c : ℕ → Params Gs) (n : ℕ) (I : Finset (Fin 2)) :
+    CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I :=
+  if h : I = {0} then h ▸ garblerSim Gs n (c n)
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, x₀ => garblerView (c n) x₀ [] []
+    | 1, x₁ => evaluatorView (c n) x₁ ⟨[], [], []⟩ fun _ => []
+
+/-- Closed default simulator family for `maskedOT` equal to `maskedOTSenderSim` at `{0}`. -/
+private noncomputable def garblerSm (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J :=
+  if h : J = {0} then h ▸ maskedOTSenderSim (F.kdfPadsProb n d)
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, m => maskedOTSenderView m (F.generator d, F.generator d)
+    | 1, σ => maskedOTReceiverView σ (F.generator d) ([], [])
+
+/-- Closed default simulator family for `ddhOTProtocolWith` equal to `F.ddhOTSenderSimProb` at
+`{0}`. -/
+private noncomputable def garblerS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+  if h : J = {0} then h ▸ F.ddhOTSenderSimProb n d
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, m => ddhOTSenderViewWith m ⟨[], [], [], [], []⟩ (F.generator d, F.generator d)
+    | 1, σ => ddhOTReceiverViewWith σ [] (F.generator d)
+      ((F.generator d, F.generator d), (F.generator d, F.generator d))
+
+/-- Step towards [LindellPinkas2009], Theorem 7 for the empty coalition `∅`, not the full
+two-party theorem (Case 2, corrupted evaluator `{1}`, remains open under #6045).
+
+Under any setup law, projective and correct garbling with tokens of length `msgLen n`, derived keys
+of length `msgLen n` on the support of `setup n`, and polynomially bounded transfer count
+`(c n).evaluatorLen`, the plain-model family `Yao.kdfDDHProbFamily Gs F H c` is semi-honest secure
+against `∅` for every encoding `E` (output correctness up to a negligible error). No hardness
+assumption is involved, and `msgLen n` may grow with `n`. -/
+theorem kdfDDHProbFamily_semiHonestSecure_empty
+    (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (hH : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n))
+    (hk : PolynomiallyBounded fun n => (c n).evaluatorLen)
+    (E : (kdfDDHProbFamily Gs F H c).Encoding) :
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup ∅ E :=
+  ProtocolFamily.SemiHonestSecure.empty_of_forall_negligible
+    (S := kdfDDHProbSim F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F) {0})
+    (fun Z => negligible_advantage_kdfDDHProbFamily_garbler hproj hcorrect F setup H msgLen c
+      (garblerT₁ c) (garblerSm F) (garblerS₂ F) Z
+      (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl)
+      hH hlabel hk) E
+
+/-- Step towards [LindellPinkas2009], Theorem 7, Case 1 (corrupted garbler `{0}`), not the full
+two-party theorem (Case 2, corrupted evaluator `{1}`, remains open under #6045).
+
+Under any setup law, a uniform polynomial-time circuit family `c`, a projective and correct
+garbling scheme `Gs` with polynomial-time `inLen` and `coins` and tokens of length `msgLen n`, and
+derived keys `H (d, F.encode d r)` of length `msgLen n` on the support of `setup n`, the
+plain-model family `Yao.kdfDDHProbFamily Gs F H c` satisfies `ProtocolFamily.SemiHonestSecure`
+against a corrupted garbler `{0}` for `Yao.kdfDDHProbEncoding Gs F H c`. Security is unconditional
+(statistical) and requires no hardness assumption; the composed simulator is certified uniform
+strict PPT by `Yao.isPPT_kdfDDHProbSim_garbler`, and `msgLen n` may grow with `n`. -/
+theorem kdfDDHProbFamily_semiHonestSecure_garbler
+    {encFn : Fn ↪ List Bool}
+    (hproj : Gs.encode = projectiveEncode) (hcorrect : Gs.Correct)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
+      (encProd encUnary encFn) encUnary)
+    (hH : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hlabel : ∀ n, Gs.HasTokenLength n (c n).fn (msgLen n)) :
+    (kdfDDHProbFamily Gs F H c).SemiHonestSecure setup {0} (kdfDDHProbEncoding Gs F H c) :=
+  ⟨kdfDDHProbSim F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F) {0},
+    isPPT_kdfDDHProbSim_garbler F H c (garblerT₁ c) (garblerSm F) (garblerS₂ F)
+      hc hinLen hcoins
+      (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl),
+    fun Z _ => negligible_advantage_kdfDDHProbFamily_garbler hproj hcorrect F setup H msgLen c
+      (garblerT₁ c) (garblerSm F) (garblerS₂ F) Z
+      (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl)
+      hH hlabel (encParams_evaluatorLen_polyTime hc hinLen).polynomiallyBounded⟩
 
 end Cslib.Crypto.Protocols.MPC.Yao

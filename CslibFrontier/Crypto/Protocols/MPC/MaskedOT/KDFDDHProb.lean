@@ -171,8 +171,9 @@ is at most a key-derivation advantage plus `4 / 2 ^ n`; no efficiency certificat
 distinguisher is proved and `F.SecureKDF` is not applied.
 
 Let the group description `d` be drawn from `setup n` and let `E n d` be an environment program
-whose challenges are masked transfers with the corrupted slots `{1}` and a receiver's output of
-length `msgLen n`. When every derived key has length `msgLen n`, the sender's pads are the
+whose challenges, at every `d` that `setup n` can draw, are masked transfers with the corrupted
+slots `{1}` and a receiver's output of length `msgLen n`. When every key derived at such a `d` has
+length `msgLen n`, the sender's pads are the
 fair-coin pads `F.kdfPadsProb n d` and the simulator of `maskedOT` for the receiver is
 `maskedOTReceiverSim` with these pads and a uniform `msgLen n`-bit word, the advantage of the
 environment between the ideal and the real game of `maskedOT` with the key-derivation mask and the
@@ -192,13 +193,13 @@ theorem advantage_bind_padHiding_le_kdf (setup : ℕ → PMF F.Desc)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n)
+    (hH : ∀ d ∈ (setup n).support, ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
       (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
+    (hE : ∀ d ∈ (setup n).support, ∀ c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2)) ∧
         (otOutputs (M := List Bool) c.query 1 : List Bool).length = msgLen n) :
     Game.advantage
@@ -220,14 +221,14 @@ theorem advantage_bind_padHiding_le_kdf (setup : ℕ → PMF F.Desc)
           (F.kdfRealGame setup H
             (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E)) n) +
         4 / 2 ^ n := by
-  have hE' : ∀ d c',
+  have hE' : ∀ d ∈ (setup n).support, ∀ c',
       Sum.inr c' ∈ (ProbComp.eval (F.padHidingEnv H F.kdfPadsProb S₂ E n d)).support →
         c'.coalition = ({1} : Finset (Fin 2)) ∧
           (otOutputs (M := List Bool) c'.query 1 : List Bool).length = msgLen n := by
-    rintro d c' hc'
+    rintro d hd c' hc'
     rw [padHidingEnv, ProbComp.eval_map, PMF.support_map] at hc'
     rcases hc' with ⟨_ | c, hz, ⟨⟩⟩
-    exact hE d c hz
+    exact hE d hd c hz
   have h := F.advantage_bind_roundGame_kdfMaskedOT_le_kdf setup H msgLen n
     (fun d => F.kdfPadsProb n d) (fun d k => F.advantage_bind_kdfPadsProb_le n d k) Sm hSm
     (F.padHidingEnv H F.kdfPadsProb S₂ E) hH hE'
