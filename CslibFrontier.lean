@@ -5659,6 +5659,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Supp
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.TwoPow
+public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Scheme
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Certificate
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.TransitiveClosure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Tree
@@ -8690,6 +8691,7 @@ public import CslibFrontier.Computability.Languages.RegularLanguage
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.WitnessBit
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
+public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Bouquet
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Completeness
