@@ -99,16 +99,12 @@ theorem gRO_runFrom_query_bind_query (outLen : ℕ → ℕ) (κ : ℕ) (q : List
         (do let v ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q
             cont v v) cache := by
   simp only [Machine.runFrom_bind, Machine.runFrom_query, gRO, StateT.run]
-  cases h : cache.lookup q with
-  | some v =>
-    simp only [memoize_of_some _ _ _ _ h, ProbOracleComp.sample_pure, pure_bind]
-  | none =>
-    simp only [memoize_of_none _ _ _ h, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure,
-      bind_assoc, pure_bind]
-    congr 1
-    funext v
-    have hhit : ((q, v) :: cache).lookup q = some v := by simp [List.lookup]
-    simp only [memoize_of_some _ _ _ _ hhit, ProbOracleComp.sample_pure, pure_bind]
+  have h := congrArg
+    (fun p => ProbOracleComp.sample (spec := OracleSpec.empty) p >>=
+      fun ⟨⟨first, second⟩, cache'⟩ => (gRO outLen κ).runFrom (cont first second) cache')
+    (memoize_repeat (fun _ => BitString.sampleWord (outLen κ)) q cache)
+  simpa only [ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc, pure_bind,
+    gRO, StateT.run] using h
 
 /-- Running a single-query `gRO` program that returns a constant `a` evaluates to `PMF.pure a`. -/
 theorem eval_gRO_runFrom_query_const (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
@@ -116,15 +112,8 @@ theorem eval_gRO_runFrom_query_const (outLen : ℕ → ℕ) (κ : ℕ) (q : List
     (Prod.fst <$> Machine.closeProgram ((gRO outLen κ).runFrom
       (ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) q >>= fun _ => pure a)
       cache)).eval = PMF.pure a := by
-  simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, gRO, StateT.run]
-  cases h : cache.lookup q with
-  | some v =>
-    simp only [memoize_of_some _ _ _ _ h, ProbOracleComp.sample_pure, pure_bind, map_pure,
-      Machine.closeProgram_pure, ProbComp.eval_pure]
-  | none =>
-    simp only [memoize_of_none _ _ _ h, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure,
-      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
-      bind_assoc, pure_bind, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map, PMF.bind_const]
+  simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+    gRO, StateT.run, Machine.closeProgram_bind, Machine.closeProgram_pure, ProbComp.eval_map,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const]
 
 end Cslib.Crypto.Protocols.UC
