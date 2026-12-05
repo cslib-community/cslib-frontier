@@ -162,10 +162,12 @@ theorem length_edges_degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) →
 /-- Every enumerated dart comes from an existing original edge and a listed label. -/
 @[simp]
 theorem mem_degreeReduceDarts_iff (g : Graph C) (labels : List D)
-    (halfEdge : ℕ × Bool) (label : Option D) :
-    (halfEdge, label) ∈ g.degreeReduceDarts labels ↔
+    (p : (ℕ × Bool) × Option D) :
+    p ∈ g.degreeReduceDarts labels ↔
+      let (halfEdge, label) := p
       halfEdge.1 < g.edges.length ∧ (label = none ∨ ∃ d ∈ labels, label = some d) := by
-  cases label <;> simp [degreeReduceDarts]
+  rcases p with ⟨p, d⟩
+  cases d <;> simp [degreeReduceDarts]
 
 /-- Enumerating distinct labels gives one occurrence of every dart. -/
 theorem nodup_degreeReduceDarts (g : Graph C) (labels : List D) (hlabels : labels.Nodup) :
@@ -251,7 +253,7 @@ theorem wellFormed_degreeReduce (labels : List D) :
     (g.degreeReduce fallback rotate labels).WellFormed := by
   intro e he
   obtain ⟨⟨⟨i, b⟩, tag⟩, hp, rfl⟩ := List.mem_map.mp he
-  have hi := ((g.mem_degreeReduceDarts_iff labels _ _).mp hp).1
+  have hi := ((g.mem_degreeReduceDarts_iff labels _).mp hp).1
   constructor
   · rw [src_degreeReduceEdge]
     exact halfEdgeNumber_lt hi
