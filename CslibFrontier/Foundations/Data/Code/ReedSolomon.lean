@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Algebra.Polynomial.Eval.SMul
+public import Mathlib.Algebra.Polynomial.OfFn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Data.Code.Linear
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Reed–Solomon codes
@@ -45,8 +46,10 @@ Reed–Solomon codes meet the Singleton bound `Cslib.Code.finrank_add_le_card_ad
   than `k`.
 * `Cslib.Code.reedSolomonEncode_eval_eq_sum`, `Cslib.Code.range_reedSolomonEncode`,
   `Cslib.Code.reedSolomonEncode_mem`: Vandermonde expansion and range of `reedSolomonEncode`.
-* `Cslib.Code.reedSolomonErasureDecode_reedSolomonEncode_eq`: exact erasure recovery from any `S`
-  of size `k ≤ S.card` on which `α` is injective.
+* `Cslib.Code.reedSolomonErasureDecode_apply`,
+  `Cslib.Code.reedSolomonErasureDecode_reedSolomonEncode_eq`: Lagrange-interpolation formula on
+  supplied observations and exact erasure recovery from any `S` of size `k ≤ S.card` on which `α`
+  is injective.
 * `Cslib.Code.card_filter_eval_eq_zero_le`, `Cslib.Code.card_filter_eval_eq_eval_le`: a nonzero
   polynomial vanishes at no more of the distinct points `α i` than its degree, and two distinct
   polynomials of `natDegree ≤ d` agree at no more than `d` of them.
@@ -129,11 +132,26 @@ theorem reedSolomonEncode_mem (α : ι → F) (k : ℕ) (msg : Fin k → F) :
 
 /-- **Lagrange erasure decoder** for `reedSolomon α k` ([Rabin1989], Section 2, pp. 337–339):
 given observations `shares : S → F` on `S : Finset ι`, interpolates the polynomial at
-`fun i : S => α i` and extracts coefficients `0, …, k - 1`. -/
+`fun i : S => α i` and extracts coefficients `0, …, k - 1` via `Polynomial.toFn k`. -/
 noncomputable def reedSolomonErasureDecode (α : ι → F) (k : ℕ) (S : Finset ι)
     (shares : S → F) : Fin k → F :=
   open scoped Classical in
-  fun j => (Lagrange.interpolate Finset.univ (fun i : S => α i) shares).coeff j.val
+  toFn k (Lagrange.interpolate Finset.univ (fun i : S => α i) shares)
+
+/-- Equation for `reedSolomonErasureDecode` on supplied observations `shares : S → F`:
+it extracts the first `k` coefficients (`Polynomial.toFn k`) of the Lagrange interpolant at
+`fun i : S => α i`. -/
+theorem reedSolomonErasureDecode_apply (α : ι → F) (k : ℕ) (S : Finset ι) [DecidableEq S]
+    (shares : S → F) :
+    reedSolomonErasureDecode α k S shares =
+      toFn k (Lagrange.interpolate Finset.univ (fun i : S => α i) shares) := by
+  have hdec : ∀ d₁ d₂ : DecidableEq S,
+      @Lagrange.interpolate F _ S d₁ Finset.univ (fun i : S => α i) shares =
+        @Lagrange.interpolate F _ S d₂ Finset.univ (fun i : S => α i) shares := by
+    intro d₁ d₂
+    obtain rfl : d₁ = d₂ := funext fun _ => funext fun _ => Subsingleton.elim _ _
+    rfl
+  exact congrArg (toFn k) (hdec _ _)
 
 /-- **Exact erasure recovery** ([Rabin1989], Section 2, pp. 337–339): whenever `α` is injective
 on `S : Finset ι` and `k ≤ S.card`, `reedSolomonErasureDecode α k S` recovers `msg : Fin k → F`
@@ -150,11 +168,10 @@ theorem reedSolomonErasureDecode_reedSolomonEncode_eq {α : ι → F} {k : ℕ} 
   have hinterp :
       Lagrange.interpolate Finset.univ (fun i : S => α i) (fun i => p.eval (α i)) = p :=
     (Lagrange.eq_interpolate hInj.injective.injOn hdeg).symm
-  ext j
-  dsimp only [reedSolomonErasureDecode]
+  rw [reedSolomonErasureDecode_apply]
   simp_rw [reedSolomonEncode_apply]
   rw [hinterp]
-  exact congrFun ((degreeLTEquiv F k).apply_symm_apply msg) j
+  exact (degreeLTEquiv F k).apply_symm_apply msg
 
 variable [Fintype ι] [DecidableEq F]
 
@@ -241,18 +258,10 @@ omit [DecidableEq F] in
 /-- With distinct points, the Reed–Solomon code with degree bound `k ≤ n` has dimension `k`. -/
 theorem finrank_reedSolomon (hα : Function.Injective α) (hkn : k ≤ Fintype.card ι) :
     Module.finrank F (reedSolomon α k) = k := by
-  classical
-  let f : F[X] →ₗ[F] ι → F := LinearMap.pi fun i => leval (α i)
-  -- a polynomial of degree less than `k ≤ n` is determined by its values at the points
-  have hinj : Function.Injective (f.domRestrict (degreeLT F k)) := fun p q h => Subtype.ext <|
-    eq_of_degree_sub_lt_of_eval_finset_eq (univ.image α)
-      (by rw [card_image_of_injective _ hα, card_univ]
-          exact (mem_degreeLT.1 ((degreeLT F k).sub_mem p.property q.property)).trans_le
-            (by exact_mod_cast hkn))
-      fun _ hx =>
-        let ⟨i, _, hi⟩ := mem_image.1 hx
-        hi ▸ congrFun h i
-  rw [reedSolomon, ← LinearMap.range_domRestrict, LinearMap.finrank_range_of_inj hinj,
-    (degreeLTEquiv F k).finrank_eq, Module.finrank_fin_fun]
+  have hinj : Function.Injective (reedSolomonEncode α k) :=
+    Function.HasLeftInverse.injective
+      ⟨fun w => reedSolomonErasureDecode α k univ fun i => w i,
+        reedSolomonErasureDecode_reedSolomonEncode_eq hα.injOn ((card_univ (α := ι)).symm ▸ hkn)⟩
+  rw [← range_reedSolomonEncode α k, LinearMap.finrank_range_of_inj hinj, Module.finrank_fin_fun]
 
 end Cslib.Code
