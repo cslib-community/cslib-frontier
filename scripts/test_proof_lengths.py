@@ -825,9 +825,63 @@ class ProofLengthsTests(unittest.TestCase):
             ("matrix literal excluded", "  let M := !![1, 2; 3, 4]\n", 0),
             ("packed subproof inside matrix literal",
              "  let M := !![(by rw [h]; exact 1), 2; 3, 4]\n", 1),
+            ("ram DSL flat statements excluded",
+             "  have h := exec (ram[a ← #1; b ← #2; c ← a + b])\n", 0),
+            ("ram_exact DSL multiline with nested blocks excluded",
+             "  have h := exec (ram_exact[\n"
+             "    a ← #1; b ← #2;\n"
+             "    if a < b then [a ← b; c ← #0] else [c ← #1; d ← #2];\n"
+             "    while a < c do [a ← *a; a ← a + b];\n"
+             "    d ← a])\n", 0),
+            ("pm DSL with field indexing and nested blocks excluded",
+             "  have h := exec (pm[r ← base[f]; base[f] ← r';\n"
+             "    if r = null then [a := b; c := d] else [e := f]; g := h])\n", 0),
+            ("ram DSL preserves packed subproof in quotation and parens",
+             "  have h := exec (ram[a ← #(by rw [h1]; exact 1); ⟪by rw [h2]; exact p⟫; b ← a])\n", 2),
+            ("ram DSL nested inside quotation excluded",
+             "  have h := exec (ram[a ← #1; ⟪ram[x ← #1; y ← #2]⟫; b ← #2])\n", 0),
+            ("param identifier not treated as ram DSL",
+             "  have h := param[by rw [a]; exact b]\n", 1),
+            ("program identifier not treated as ram DSL",
+             "  have h := program[by rw [a]; exact b]\n", 1),
+            ("dotted ram not treated as ram DSL",
+             "  have h := x.ram[by rw [a]; exact b]\n", 1),
+            ("myVar identifier not treated as Var notation",
+             "  have h := myVar[by rw [a]; exact b]\n", 1),
+            ("quantum approx notation excluded", "  have h : x ≈[φ; ε] y := hx\n", 0),
+            ("quantum family approx notation excluded", "  have h : A ≈ᶠ[μ, φ; δ] B := hA\n", 0),
+            ("laurent polynomial notation excluded",
+             "  obtain ⟨φ, hφ⟩ : ∃ φ, φ = algebraMap E E[T;T⁻¹] := ⟨_, rfl⟩\n"
+             "  have h : (1 : E[T; T⁻¹]) = 1 := rfl\n", 0),
+            ("cov Var eVar notations excluded",
+             "  have h1 := cov[fun x => ⟪u, x⟫, fun x => ⟪v, x⟫; stdGaussian]\n"
+             "  have h2 := Var[X; μ]\n"
+             "  have h3 := eVar[X; μ]\n", 0),
+            ("packed subproof inside cov still counted",
+             "  have h := cov[fun x => (by rw [h]; exact f x), g; μ]\n", 1),
             ("idiomatic dsimp omega", "  have h := by dsimp only [T]; omega\n", 0),
             ("idiomatic simp at linarith", "  simp [h] at hx ⊢; linarith\n", 0),
             ("idiomatic simp_all grind", "  simp_all; grind\n", 0),
+            ("idiomatic multiline simp only nlinarith",
+             "  · simp only [bDiff, ha, hb, decide_true, ↓reduceIte,\n"
+             "      zero_ne_one, false_iff]; nlinarith\n", 0),
+            ("idiomatic multiline simp only with nested parens ring",
+             "  simp only [stratifiedPotential, h2, Finset.sum_singleton,\n"
+             "    Finset.sum_pair (by decide : (2 : ℕ) ≠ 3), pr₀]; ring\n", 0),
+            ("idiomatic multiline simp_all omega",
+             "  simp_all [a,\n"
+             "    b]; omega\n", 0),
+            ("multiline simp with packed subproof inside brackets",
+             "  simp only [a,\n"
+             "    (by rw [h]; exact b)]; ring\n", 1),
+            ("multiline simp followed by non-terminal norm_num",
+             "  simp only [a,\n"
+             "    b]; norm_num [h1, h2] at h; omega\n", 2),
+            ("separate-line simp does not exempt next line",
+             "  simp only [a]\n"
+             "  rw [b]; omega\n", 1),
+            ("tuple comma stops simp scan before next arm",
+             "  exact ⟨by simp only [a], by rw [b]; omega⟩\n", 1),
             ("idiomatic two inline pairs",
              "  exact f (by dsimp only [s]; omega) (by simp [h]; norm_num)\n", 0),
             ("idiomatic pair beside packed tuple arm",
@@ -967,13 +1021,16 @@ class ProofLengthsTests(unittest.TestCase):
             git("commit", "-q", "-m", "base")
             c1 = git("rev-parse", "HEAD")
 
-            # Clean refactor using `<;>`, `<;> [...]`, `!![...]`, and idiomatic `dsimp; omega`: silent.
+            # Clean refactor using `<;>`, `<;> [...]`, `!![...]`, `ram_exact[...]`, and idiomatic
+            # single-/multi-line `simp`/`dsimp; closer`: silent.
             target.write_text(
                 "theorem welfare_bound : True := by\n"
                 + "  have _ := by dsimp only [x]; omega\n" * 10
-                + "  split_ifs <;> [exact h1; exact h2; exact h3]\n" * 10
-                + "  let _ := !![1, 2; 3, 4]\n" * 10
-                + "  cases x <;> rfl\n" * 10
+                + "  · simp only [a, b,\n      c, d]; nlinarith\n" * 5
+                + "  have _ := exec (ram_exact[a ← #1; b ← #2; if a < b then [a ← b; c ← #0] else [c ← #1]])\n" * 5
+                + "  split_ifs <;> [exact h1; exact h2; exact h3]\n" * 5
+                + "  let _ := !![1, 2; 3, 4]\n" * 5
+                + "  cases x <;> rfl\n" * 5
                 + "\n"
                 + mk_proof("revenue_bound", 80, 4, "clean"),
                 encoding="utf-8",

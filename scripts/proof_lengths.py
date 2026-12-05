@@ -12,15 +12,16 @@ with the same body is not listed. Reviewers name these in the review record (pol
 pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
 highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
 untracked working-tree files (`include_untracked=False`). When any added or modified proof uses
-sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `!![...]` matrix row
-separators, trailing end-of-line `;`, and idiomatic terminal `simp`/`dsimp`/`simp_all ...;
-<finishing tactic>` pairs) heavily or to stay at or below review thresholds (`60` / `100` /
-`--warn-over`), it appends an advisory `Semicolon-packing notice` reporting unpacked line
-estimates. When any changed file adds more than `LARGE_FILE_DELTA` net proof-body lines, it also
-appends an advisory per-file proof-body summary table for the files crossing that threshold. The
-list is advisory: it always exits 0. With `--github` it also writes the job summary and emits up to
-`--limit` (default `10`) `::warning` annotations (for compression-pass targets) and `::notice`
-annotations (for semicolon-packed proofs) to stdout.
+sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
+`pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
+`[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
+single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily or to
+stay at or below review thresholds (`60` / `100` / `--warn-over`), it appends an advisory
+`Semicolon-packing notice` reporting unpacked line estimates. When any changed file adds more than
+`LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary table
+for the files crossing that threshold. The list is advisory: it always exits 0. With `--github` it
+also writes the job summary and emits up to `--limit` (default `10`) `::warning` annotations (for
+compression-pass targets) and `::notice` annotations (for semicolon-packed proofs) to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -350,39 +351,55 @@ def scope_prefixes(syntax: str) -> list[tuple[int, str]]:
 
 # Semicolons with non-whitespace code after them on the same line, excluding `<;>`.
 PACKED_SEMICOLON = re.compile(r"(?<!<);(?!>)(?=[ \t]*\S)")
-# Bracketed constructs whose top-level `;` separates goal arms or matrix rows, not sequential tactics.
-NON_PACKING_BRACKET = re.compile(r"(?:<;>\s*|!!)\[")
-# Idiomatic terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pair (AGENTS.md, "Proof hygiene").
-TERMINAL_SIMP_SEMICOLON = re.compile(
-    r"(?<![\w'.!?])(?:d?simp(?:\s+only)?|simp_all)(?![\w'!?])([^;\n]*)(;)\s*"
-    r"(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)(?![\w'!?])"
+# Bracketed constructs whose `;` separates DSL statements, goal arms, matrix rows, or notation
+# arguments rather than sequential proof tactics.
+NON_PACKING_BRACKET = re.compile(
+    r"(?P<dsl>(?<![\w'.!?])(?:ram|ram_exact|pm))\[|"
+    r"(?:<;>\s*|(?<![\w'!])!!|≈ᶠ?|(?<![\w'.!?])(?:cov|Var|eVar))\[|"
+    r"\[(?=T;\s*T⁻¹\])"
 )
-_OPEN_DELIMS = "([{⟨⦃"
-_CLOSE_DELIMS = ")]}⟩⦄"
+# Idiomatic terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pair (AGENTS.md, "Proof hygiene").
+SIMP_HEAD = re.compile(r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all)(?![\w'!?])")
+TERMINAL_CLOSER = re.compile(
+    r"[ \t]*(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)(?![\w'!?])"
+)
+_OPEN_DELIMS = "([{⟨⦃⟪"
+_CLOSE_DELIMS = ")]}⟩⦄⟫"
 
 
 def _mask_non_packing_bracket_semicolons(body_syntax: str) -> str:
-    """Blank top-level `;` inside `<;> [...]` tactic arrays and `!![...]` matrix literals."""
+    """Blank non-packing `;` separators in DSL blocks and bracketed math/tactic notations.
+
+    In imperative DSL blocks (`ram[...]`, `ram_exact[...]`, `pm[...]`), nested `[...]` blocks
+    (`if ... then [...] else [...]`, `while ... do [...]`) also use `;` as statement separators,
+    while embedded Lean terms/subproofs inside `⟪...⟫`, `(...)`, `{...}`, `⟨...⟩`, `⦃...⦄` keep
+    their `;` counted. In `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
+    `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, only top-level `;` are blanked.
+    """
+    matches = list(NON_PACKING_BRACKET.finditer(body_syntax))
+    if not matches:
+        return body_syntax
     chars = list(body_syntax)
     size = len(body_syntax)
-    for match in NON_PACKING_BRACKET.finditer(body_syntax):
+    for match in matches:
+        is_dsl = match.group("dsl") is not None
         i = match.end()
         bracket_depth = 1
-        paren_depth = 0
+        term_depth = 0
         while i < size and bracket_depth > 0:
             ch = body_syntax[i]
             if ch == "[":
                 bracket_depth += 1
             elif ch == "]":
                 bracket_depth -= 1
-            elif ch in "({⟨⦃":
-                paren_depth += 1
-            elif ch in ")}⟩⦄":
-                paren_depth = max(0, paren_depth - 1)
+            elif ch in "({⟨⦃⟪":
+                term_depth += 1
+            elif ch in ")}⟩⦄⟫":
+                term_depth = max(0, term_depth - 1)
             elif (
                 ch == ";"
-                and bracket_depth == 1
-                and paren_depth == 0
+                and term_depth == 0
+                and (bracket_depth >= 1 if is_dsl else bracket_depth == 1)
                 and not (i > 0 and body_syntax[i - 1] == "<" and i + 1 < size and body_syntax[i + 1] == ">")
             ):
                 chars[i] = " "
@@ -390,25 +407,11 @@ def _mask_non_packing_bracket_semicolons(body_syntax: str) -> str:
     return "".join(chars)
 
 
-def _delims_balanced(text: str) -> bool:
-    """Whether brackets/parens in `text` never drop below 0 and end balanced at 0."""
+def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
+    """Whether `text[pos:end]` contains another same-line non-`<;>` semicolon in the same group."""
     depth = 0
-    for ch in text:
-        if ch in _OPEN_DELIMS:
-            depth += 1
-        elif ch in _CLOSE_DELIMS:
-            depth -= 1
-            if depth < 0:
-                return False
-    return depth == 0
-
-
-def _followed_by_semicolon(line: str, pos: int) -> bool:
-    """Whether `line[pos:]` contains another same-line non-`<;>` semicolon in the same group."""
-    depth = 0
-    size = len(line)
-    for i in range(pos, size):
-        ch = line[i]
+    for i in range(pos, end):
+        ch = text[i]
         if ch in _OPEN_DELIMS:
             depth += 1
         elif ch in _CLOSE_DELIMS:
@@ -420,37 +423,63 @@ def _followed_by_semicolon(line: str, pos: int) -> bool:
                 return False
             if (
                 ch == ";"
-                and not (i > 0 and line[i - 1] == "<" and i + 1 < size and line[i + 1] == ">")
-                and bool(line[i + 1:].strip())
+                and not (i > 0 and text[i - 1] == "<" and i + 1 < end and text[i + 1] == ">")
+                and bool(text[i + 1:end].strip())
             ):
                 return True
     return False
 
 
+def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
+    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all ...; <closer>` pairs."""
+    excluded: set[int] = set()
+    size = len(text)
+    for match in SIMP_HEAD.finditer(text):
+        i = match.end()
+        depth = 0
+        while i < size:
+            ch = text[i]
+            if ch in _OPEN_DELIMS:
+                depth += 1
+            elif ch in _CLOSE_DELIMS:
+                depth -= 1
+                if depth < 0:
+                    break
+            elif depth == 0:
+                if ch in "\n,":
+                    break
+                if ch == ";":
+                    if not (i > 0 and text[i - 1] == "<" and i + 1 < size and text[i + 1] == ">"):
+                        closer = TERMINAL_CLOSER.match(text, i + 1)
+                        if closer:
+                            line_end = text.find("\n", closer.end())
+                            if line_end < 0:
+                                line_end = size
+                            if not _followed_by_semicolon(text, closer.end(), line_end):
+                                excluded.add(i)
+                    break
+            i += 1
+    return excluded
+
+
 def count_packed_semicolons(body_syntax: str) -> int:
     """Count same-line sequential `;`-packing joins in a masked theorem/lemma body.
 
-    Excludes `<;>`, top-level `;` separators in `<;> [...]` tactic arrays and `!![...]` matrix
-    literals, trailing end-of-line `;`, and idiomatic terminal `simp`/`dsimp`/`simp_all ...;
-    <finishing tactic>` pairs (`AGENTS.md`, "Proof hygiene").
+    Excludes `<;>`, DSL statement separators in `ram[...]`/`ram_exact[...]`/`pm[...]` (including
+    nested `[...]` blocks while still counting packed subproofs inside `⟪...⟫` or `(...)`),
+    top-level `;` separators in `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
+    `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
+    single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs
+    (`AGENTS.md`, "Proof hygiene").
     """
     if ";" not in body_syntax:
         return 0
     masked = _mask_non_packing_bracket_semicolons(body_syntax)
-    total = 0
-    for line in masked.splitlines():
-        if ";" not in line:
-            continue
-        matches = list(PACKED_SEMICOLON.finditer(line))
-        if not matches:
-            continue
-        excluded = {
-            tm.start(2)
-            for tm in TERMINAL_SIMP_SEMICOLON.finditer(line)
-            if _delims_balanced(tm.group(1)) and not _followed_by_semicolon(line, tm.end())
-        }
-        total += sum(1 for m in matches if m.start() not in excluded)
-    return total
+    matches = list(PACKED_SEMICOLON.finditer(masked))
+    if not matches:
+        return 0
+    excluded = _terminal_simp_semicolon_offsets(masked)
+    return sum(1 for m in matches if m.start() not in excluded)
 
 
 def scan(text: str, path: str) -> list[dict]:
