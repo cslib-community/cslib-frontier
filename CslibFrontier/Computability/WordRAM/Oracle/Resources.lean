@@ -17,27 +17,25 @@ public import CslibFrontier.Probability.PMF.Bind
 /-!
 # Concrete Oracle Word-RAM resource bounds and realization contracts
 
-Defines non-collapsed componentwise concrete Word-RAM budgets (`WordRAMBudget`), fault-freedom and
-intrinsic halting invariants (`OracleFaultFree`, `OracleHaltsWithin`), accessed-cell workspace
-tracing (`runOracleTraceWith`, `OracleWorkspace`), per-operation and total query/request-length
-bounds (`QueriesBounded`), handler reply validity (`ValidBitHandler`, `ValidWordHandler`), and
-the semantic realization contracts `ComputesOracleWordRAMOn`, `ComputesOracleWordsWordRAMOn`,
-and `ComputesOracleWordRAM` (including base-RAM `InputAdmissible`).
+Defines non-collapsed componentwise concrete Word-RAM budgets (`WordRAMBudget`), accessed-cell
+workspace tracing (`oracleAccesses`, `stepOracleTraceWith`, `runOracleTraceWith`), per-operation
+and total query/request-length bounds (`QueriesBounded`), handler reply validity
+(`ValidBitHandler`), and the semantic realization contracts `ComputesOracleWordRAMOn` and
+`ComputesOracleWordRAM` (including base-RAM `InputAdmissible`).
 
 ## Main definitions
 
 * `Cslib.WordRAM.WordRAMBudget`, `Cslib.WordRAM.WordRAMBudget.Fits`: componentwise resource budget
   tracking time, code size, workspace, total/per-op query counts, and max request length.
-* `Cslib.WordRAM.OracleFaultFree`, `Cslib.WordRAM.OracleHaltsWithin`: safety and clean halting.
 * `Cslib.WordRAM.oracleAccesses`, `Cslib.WordRAM.stepOracleTraceWith`,
-  `Cslib.WordRAM.runOracleTraceWith`, `Cslib.WordRAM.OracleWorkspace`: distinct-cell workspace
-  tracing consistent with `finishOracleStep` (unwritten/rejected replies book no reply cells).
+  `Cslib.WordRAM.runOracleTraceWith`: distinct-cell workspace tracing consistent with
+  `finishOracleStep` (unwritten/rejected replies book no reply cells).
 * `Cslib.WordRAM.QueriesBounded`: total, per-operation, and request-length query bounds.
-* `Cslib.WordRAM.ValidBitHandler`, `Cslib.WordRAM.ValidWordHandler`: reply-length and fitting
-  contracts matching `WordOracleCodec.packed` (`PackedRepFits`) and `OracleReplyValid`.
-* `Cslib.WordRAM.ComputesOracleWordRAMOn`, `Cslib.WordRAM.ComputesOracleWordsWordRAMOn`,
-  `Cslib.WordRAM.ComputesOracleWordRAM`: uniform Oracle Word-RAM realization with fitting width
-  admission (`InputAdmissible`) matching joint `(output, externalState)` semantics.
+* `Cslib.WordRAM.ValidBitHandler`: reply-length and fitting contract matching
+  `WordOracleCodec.packed` (`PackedRepFits`) and `OracleReplyValid`.
+* `Cslib.WordRAM.ComputesOracleWordRAMOn`, `Cslib.WordRAM.ComputesOracleWordRAM`: uniform Oracle
+  Word-RAM realization with fitting width admission (`InputAdmissible`) matching joint
+  `(output, externalState)` semantics.
 
 ## Main results
 
@@ -46,7 +44,7 @@ and `ComputesOracleWordRAM` (including base-RAM `InputAdmissible`).
 * `Cslib.WordRAM.ComputesOracleWordRAMOn.mono`, `.congr`, `.query_bounds`, `.isQueryBounded`:
   unconditional budget weakening, joint-law congruence, and structural query extraction.
 * `Cslib.WordRAM.computesOracleWordRAMOn_of_oracleFree`: deterministic Word-RAM programs lift with
-  zero oracle queries.
+  zero oracle queries for any external `replyBound`.
 -/
 
 @[expose] public section
@@ -105,46 +103,12 @@ theorem Fits.trans {a b c : WordRAMBudget Op} (hab : a.Fits b) (hbc : b.Fits c) 
 
 end WordRAMBudget
 
-/-! ## Fault freedom, halting, and workspace tracing -/
+/-! ## Accessed-cell workspace tracing -/
 
-section SafetyAndWorkspace
+section WorkspaceTracing
 
 variable {Op Query : Type} {spec : Query → Type}
   {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}
-
-/-- Starting from `s`, clocked runs of `p` never reach `.faulted` at any horizon `T`. -/
-def OracleFaultFree (w : ℕ) (p : OracleProgram B r Op)
-    (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) (s : State r) : Prop :=
-  ∀ T, OracleCfg.faulted ∉ (runOracleWith w p doQuery T (.running s)).support
-
-/-- Every supported run of `p` from `s` halts cleanly in `.halted` within `T` ticks. -/
-def OracleHaltsWithin (w : ℕ) (p : OracleProgram B r Op)
-    (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) (s : State r)
-    (T : ℕ) : Prop :=
-  ∀ cfg ∈ (runOracleWith w p doQuery T (.running s)).support, ∃ v d, cfg = .halted v d
-
-theorem runOracleWith_eq_of_haltsWithin {w T T' : ℕ} {p : OracleProgram B r Op} {s : State r}
-    (h : OracleHaltsWithin w p doQuery s T) (hT : T ≤ T') :
-    runOracleWith w p doQuery T' (.running s) = runOracleWith w p doQuery T (.running s) := by
-  obtain ⟨k, rfl⟩ : ∃ k, T' = T + k := ⟨T' - T, by omega⟩
-  rw [runOracleWith_add]
-  refine (OracleComp.bind_congr_on_support fun cfg hmem => ?_).trans (bind_pure _)
-  obtain ⟨v, d, rfl⟩ := h cfg hmem
-  exact runOracleWith_halted w p k v d
-
-theorem OracleHaltsWithin.mono {w T T' : ℕ} {p : OracleProgram B r Op} {s : State r}
-    (h : OracleHaltsWithin w p doQuery s T) (hT : T ≤ T') :
-    OracleHaltsWithin w p doQuery s T' :=
-  fun cfg hmem => h cfg (runOracleWith_eq_of_haltsWithin h hT ▸ hmem)
-
-theorem OracleHaltsWithin.faultFree {w T : ℕ} {p : OracleProgram B r Op} {s : State r}
-    (h : OracleHaltsWithin w p doQuery s T) :
-    OracleFaultFree w p doQuery s := by
-  intro t hmem
-  have hmem' : OracleCfg.faulted ∈ (runOracleWith w p doQuery (t + T) (.running s)).support := by
-    rw [runOracleWith_add, OracleComp.mem_supportWith_bind_iff]
-    exact ⟨OracleCfg.faulted, hmem, by simp⟩
-  rcases h.mono (Nat.le_add_left T t) _ hmem' with ⟨_, _, ⟨⟩⟩
 
 /-- Memory addresses actually read and (when `OracleReplyValid`) written by an `.oracle`
 instruction. Out-of-bounds request slices fault before reading (`∅`); when the request slice
@@ -279,19 +243,7 @@ theorem runOracleTraceWith_fst (w : ℕ) (p : OracleProgram B r Op) (T : ℕ)
   exact (OracleComp.iterate_map T (stepOracleTraceWith w p doQuery)
     (stepOracleWith w p doQuery) Prod.fst (fun s => (stepOracleTraceWith_fst w p s).symm) st).symm
 
-/-- Accessed-cell workspace bound: every `T`-step trace touches at most `W` distinct cells. -/
-def OracleWorkspace (w : ℕ) (p : OracleProgram B r Op)
-    (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) (s : State r)
-    (T W : ℕ) : Prop :=
-  ∀ cfg acc, (cfg, acc) ∈ (runOracleTraceWith w p doQuery T (.running s, ∅)).support →
-    acc.card ≤ W
-
-theorem OracleWorkspace.mono {w T W W' : ℕ} {p : OracleProgram B r Op} {s : State r}
-    (h : OracleWorkspace w p doQuery s T W) (hW : W ≤ W') :
-    OracleWorkspace w p doQuery s T W' :=
-  fun cfg acc hmem => (h cfg acc hmem).trans hW
-
-end SafetyAndWorkspace
+end WorkspaceTracing
 
 /-! ## Per-operation query budgets and clock upper bounds -/
 
@@ -360,19 +312,6 @@ theorem QueriesBounded.of_runWith_eq [Nonempty Rep] {β : Type}
     obtain ⟨res₁, hm₁⟩ := htr State oracle s s' res tr hm
     exact h.reqLenBound.forall_mem_transcript oracle hm₁
 
-theorem QueriesBounded.map_iff {β : Type} (f : α → β)
-    (comp : ProbOracleComp (fun _ : Op × Req => Rep) α)
-    (totalQ : ℕ) (queries maxReqLen : Op → ℕ) (reqLen : Req → ℕ) :
-    QueriesBounded (f <$> comp) totalQ queries maxReqLen reqLen ↔
-      QueriesBounded comp totalQ queries maxReqLen reqLen := by
-  constructor <;> rintro ⟨ht, hp, hr⟩
-  · exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mp ht,
-      fun op => (OracleComp.isCostBounded_map_iff _ _ _).mp (hp op),
-      (OracleComp.queriesSatisfy_map_iff _ _).mp hr⟩
-  · exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr ht,
-      fun op => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hp op),
-      (OracleComp.queriesSatisfy_map_iff _ _).mpr hr⟩
-
 end QueryBudgets
 
 section ClockQueryBounds
@@ -430,10 +369,6 @@ theorem runOracleCodec_isQueryBounded (w T : ℕ) (p : OracleProgram B r Op)
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (ProbOracleComp.isCostBounded_query (fun _ => 1) (op, codec.encodeReq req))) cfg
 
-theorem runOracle_isQueryBounded (w T : ℕ) (p : OracleProgram B r Op) (cfg : OracleCfg r) :
-    (runOracle w p T cfg).IsQueryBounded T :=
-  runOracleCodec_isQueryBounded w T p (.packed w) cfg
-
 end ClockQueryBounds
 
 /-! ## Word-RAM oracle realization contracts -/
@@ -448,13 +383,6 @@ structure ValidBitHandler (w maxRep : ℕ) {Op State : Type}
   /-- Supported replies respect `maxRep` and `PackedRepFits`. -/
   replyOk : ∀ req s rep s', (rep, s') ∈ (oracle req s).support →
     rep.length ≤ maxRep ∧ PackedRepFits w rep.length
-
-/-- Valid stateful word-slice handler predicate: every supported reply has at most `maxRep` words,
-each fitting `w` bits along with its length. -/
-def ValidWordHandler (w maxRep : ℕ) {Op State : Type}
-    (oracle : Op × List ℕ → StateT State PMF (List ℕ)) : Prop :=
-  ∀ req s rep s', (rep, s') ∈ (oracle req s).support →
-    rep.length ≤ maxRep ∧ Fits w rep.length ∧ ∀ v ∈ rep, Fits w v
 
 /-- Uniform Oracle Word-RAM realization over `WordOracleComp`: requires `InputAdmissible` so every
 input instance has an admitted fitting width, and exhibits one fixed `OracleProgram` realizing the
@@ -485,35 +413,6 @@ structure ComputesOracleWordRAMOn (B : Basis) {Op α β : Type} [DecidableEq Op]
           ∀ cfg acc s',
             ((cfg, acc), s') ∈ (ProbOracleComp.runWith oracle
               (runOracleTraceWith w p (queryWithCodec (.packed w)) (budget a).time
-                (.running (.init (encode w a)), ∅)) s).support →
-              acc.card ≤ (budget a).workspace
-
-/-- Native word-slice realization contract (`WordRAMOracleComp Op`) without bit-packing overhead,
-with base-RAM `InputAdmissible`. -/
-structure ComputesOracleWordsWordRAMOn (B : Basis) {Op α β : Type} [DecidableEq Op]
-    (encode : ℕ → α → List ℕ) (output : β ↪ ℕ) (allowed : α → ℕ → Prop)
-    (replyBound : α → ℕ) (budget : α → WordRAMBudget Op)
-    (program : α → WordRAMOracleComp Op β) : Prop where
-  /-- Finite oracle operation signature. -/
-  finiteOp : Finite Op
-  /-- Every instance has an admitted width at which its encoded input fits. -/
-  inputAdmissible : InputAdmissible encode allowed
-  /-- Structural external query and request-length bounds for every instance. -/
-  queryBounds : ∀ a, QueriesBounded (program a) (budget a).totalQueries (budget a).queries
-    (budget a).maxReqLen List.length
-  /-- Uniform program realizing the joint `(output, externalState)` law and workspace bound. -/
-  exists_program : ∃ (r : ℕ) (p : OracleProgram B r Op),
-    (∀ a, p.length ≤ (budget a).codeSize) ∧
-    ∀ a w, allowed a w → InputFits w (encode w a) →
-      ∀ (State : Type) (oracle : Op × List ℕ → StateT State PMF (List ℕ)) (s : State),
-        ValidWordHandler w (replyBound a) oracle →
-          ProbOracleComp.runWith oracle ((Option.some ∘ output) <$> program a) s =
-            ProbOracleComp.runWith oracle
-              (OracleCfg.result? <$> runOracleWords w p (budget a).time
-                (.running (.init (encode w a)))) s ∧
-          ∀ cfg acc s',
-            ((cfg, acc), s') ∈ (ProbOracleComp.runWith oracle
-              (runOracleTraceWith w p queryWordSlice (budget a).time
                 (.running (.init (encode w a)), ∅)) s).support →
               acc.card ≤ (budget a).workspace
 
@@ -603,19 +502,15 @@ theorem runOracleTraceWith_card_le_of_isOracleFree {Op Query : Type} {spec : Que
   intro i st _ hi next hnext
   rcases st with ⟨c, cur⟩
   cases c with
-  | halted _ _ =>
-    simp only [stepOracleTraceWith, stepOracleWith, pure_bind] at hnext
-    cases OracleComp.eq_of_mem_supportWith_pure hnext
-    exact hi.trans (Nat.le_succ _)
-  | faulted =>
-    simp only [stepOracleTraceWith, stepOracleWith, pure_bind] at hnext
-    cases OracleComp.eq_of_mem_supportWith_pure hnext
-    exact hi.trans (Nat.le_succ _)
-  | marshalling k _ =>
-    cases k <;>
-    · simp only [stepOracleTraceWith, stepOracleWith, pure_bind] at hnext
-      cases OracleComp.eq_of_mem_supportWith_pure hnext
-      exact hi.trans (Nat.le_succ _)
+  | halted _ _ | faulted | marshalling k _ =>
+    first
+    | (simp only [stepOracleTraceWith, stepOracleWith, pure_bind] at hnext
+       cases OracleComp.eq_of_mem_supportWith_pure hnext
+       exact hi.trans (Nat.le_succ _))
+    | (cases k <;>
+       · simp only [stepOracleTraceWith, stepOracleWith, pure_bind] at hnext
+         cases OracleComp.eq_of_mem_supportWith_pure hnext
+         exact hi.trans (Nat.le_succ _))
   | running s =>
     cases hpc : p[s.pc]? with
     | none =>
@@ -746,66 +641,16 @@ theorem queriesSatisfy_reqLen
 
 end ComputesOracleWordRAMOn
 
-namespace ComputesOracleWordsWordRAMOn
-
-variable {Op α β : Type} [DecidableEq Op]
-  {encode : ℕ → α → List ℕ} {output : β ↪ ℕ} {allowed allowed' : α → ℕ → Prop}
-  {replyBound replyBound' : α → ℕ} {budget budget' : α → WordRAMBudget Op}
-  {program program' : α → WordRAMOracleComp Op β}
-
-theorem mono (h : ComputesOracleWordsWordRAMOn B encode output allowed replyBound budget program)
-    (hfit : ∀ a, (budget a).Fits (budget' a)) (hallow : ∀ a w, allowed' a w → allowed a w)
-    (hadm : InputAdmissible encode allowed') (hrep : ∀ a, replyBound' a ≤ replyBound a) :
-    ComputesOracleWordsWordRAMOn B encode output allowed' replyBound' budget' program := by
-  obtain ⟨hfin, _, hqb, r, p, hcode, hrun⟩ := h
-  refine ⟨hfin, hadm,
-    fun a => (hqb a).mono (hfit a).totalQueries (hfit a).queries (hfit a).maxReqLen,
-    r, p, fun a => (hcode a).trans (hfit a).codeSize, fun a w ha hfits => ?_⟩
-  refine fun State oracle s hval => ?_
-  have hval' : ValidWordHandler w (replyBound a) oracle :=
-    fun req st rep st' hm =>
-      ⟨(hval req st rep st' hm).1.trans (hrep a), (hval req st rep st' hm).2⟩
-  obtain ⟨hlaw, hws⟩ := hrun a w (hallow a w ha) hfits State oracle s hval'
-  exact runOracleWith_mono_budget (hfit a).time (hfit a).workspace hlaw hws
-
-theorem congr (h : ComputesOracleWordsWordRAMOn B encode output allowed replyBound budget program)
-    (heq : ∀ a (State : Type) (oracle : Op × List ℕ → StateT State PMF (List ℕ)) s,
-      ProbOracleComp.runWith oracle (program a) s =
-        ProbOracleComp.runWith oracle (program' a) s) :
-    ComputesOracleWordsWordRAMOn B encode output allowed replyBound budget program' := by
-  obtain ⟨hfin, hadm, hqb, r, p, hcode, hrun⟩ := h
-  refine ⟨hfin, hadm, fun a => ?_, r, p, hcode, fun a w ha hfits State oracle s hval => ?_⟩
-  · refine (hqb a).of_runWith_eq fun State oracle s =>
-      congrArg (PMF.map Prod.snd) (heq a State oracle s)
-  · obtain ⟨hlaw, hws⟩ := hrun a w ha hfits State oracle s hval
-    refine ⟨?_, hws⟩
-    simpa only [ProbOracleComp.runWith_map, heq a State oracle s] using hlaw
-
-theorem query_bounds
-    (h : ComputesOracleWordsWordRAMOn B encode output allowed replyBound budget program)
-    (a : α) :
-    QueriesBounded (program a) (budget a).totalQueries (budget a).queries
-      (budget a).maxReqLen List.length :=
-  h.queryBounds a
-
-theorem isQueryBounded
-    (h : ComputesOracleWordsWordRAMOn B encode output allowed replyBound budget program)
-    (a : α) :
-    (program a).IsQueryBounded (budget a).totalQueries :=
-  (h.query_bounds a).total
-
-end ComputesOracleWordsWordRAMOn
-
 /-- Lift a deterministic Word-RAM computation (`Program.ComputesInTime`) to an oracle-free
-`ComputesOracleWordRAMOn` certificate with zero external queries. -/
+`ComputesOracleWordRAMOn` certificate with zero external queries for any `replyBound`. -/
 theorem computesOracleWordRAMOn_of_oracleFree {Op α β : Type} [DecidableEq Op] [Finite Op]
     {p : Program B r} {encode : ℕ → α → List ℕ} {t : α → ℕ → ℕ} {T : α → ℕ}
-    {allowed : α → ℕ → Prop} {output : β ↪ ℕ} {f : α → β}
+    {allowed : α → ℕ → Prop} {output : β ↪ ℕ} {replyBound : α → ℕ} {f : α → β}
     (hadm : InputAdmissible encode allowed)
     (hp : p.ComputesInTime encode t allowed fun a => output (f a))
     (hT : ∀ a w, allowed a w → InputFits w (encode w a) → t a w ≤ T a)
     (hwpos : ∀ a w, allowed a w → InputFits w (encode w a) → 0 < w) :
-    ComputesOracleWordRAMOn (Op := Op) B encode output allowed (fun _ => 0)
+    ComputesOracleWordRAMOn (Op := Op) B encode output allowed replyBound
       (fun a => ⟨T a, p.length, T a, 0, fun _ => 0, fun _ => 0⟩)
       (fun a => pure (f a)) := by
   refine ⟨inferInstance, hadm, fun a => ⟨OracleComp.IsCostBounded.pure _ 0,

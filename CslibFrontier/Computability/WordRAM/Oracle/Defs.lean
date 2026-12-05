@@ -217,10 +217,6 @@ theorem ofRandCfg_eq_halted_iff {cfg : RandCfg r} {v : ℕ} {d : Data r} :
     ofRandCfg cfg = .halted v d ↔ cfg = .halted v d := by
   cases cfg <;> simp [ofRandCfg]
 
-/-- Lift a deterministic `Outcome` from pre-step data `x`. -/
-def ofOutcome (x : Data r) (o : Outcome r) : OracleCfg r :=
-  ofRandCfg (RandCfg.ofOutcome x o)
-
 /-- Scalar return value when halted (`none` while running, marshalling, or faulted). -/
 def result? : OracleCfg r → Option ℕ
   | .halted v _ => some v
@@ -520,47 +516,20 @@ section Specializations
 
 variable {Op : Type}
 
-/-- Single step over direct `List ℕ` word-slice oracle channels. -/
-def stepOracleWords (w : ℕ) (p : OracleProgram B r Op) (cfg : OracleCfg r) :
-    WordRAMOracleComp Op (OracleCfg r) :=
-  stepOracleWith w p queryWordSlice cfg
-
 /-- Clocked `T`-step run over direct `List ℕ` word-slice oracle channels. -/
 def runOracleWords (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (cfg : OracleCfg r) :
     WordRAMOracleComp Op (OracleCfg r) :=
   runOracleWith w p queryWordSlice T cfg
-
-/-- Joint `(config, externalState)` distribution for `runOracleWords`. -/
-noncomputable def evalOracleWords {State : Type} (w : ℕ) (p : OracleProgram B r Op) (T : ℕ)
-    (s : State) (oracle : Op × List ℕ → StateT State PMF (List ℕ)) (input : List ℕ) :
-    PMF (OracleCfg r × State) :=
-  ProbOracleComp.runWith oracle (runOracleWords w p T (.running (.init input))) s
-
-/-- Single step over `WordOracleComp` using a `WordOracleCodec`. -/
-def stepOracleCodec (w : ℕ) (p : OracleProgram B r Op) (codec : WordOracleCodec)
-    (cfg : OracleCfg r) : WordOracleComp Op (OracleCfg r) :=
-  stepOracleWith w p (queryWithCodec codec) cfg
 
 /-- Clocked `T`-step run over `WordOracleComp` using a `WordOracleCodec`. -/
 def runOracleCodec (w : ℕ) (p : OracleProgram B r Op) (codec : WordOracleCodec) (T : ℕ)
     (cfg : OracleCfg r) : WordOracleComp Op (OracleCfg r) :=
   runOracleWith w p (queryWithCodec codec) T cfg
 
-/-- Canonical `WordOracleComp` single step using `WordOracleCodec.packed w`. -/
-def stepOracle (w : ℕ) (p : OracleProgram B r Op) (cfg : OracleCfg r) :
-    WordOracleComp Op (OracleCfg r) :=
-  stepOracleCodec w p (.packed w) cfg
-
 /-- Canonical `WordOracleComp` clocked run using `WordOracleCodec.packed w`. -/
 def runOracle (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (cfg : OracleCfg r) :
     WordOracleComp Op (OracleCfg r) :=
   runOracleCodec w p (.packed w) T cfg
-
-/-- Joint `(config, externalState)` distribution for canonical `runOracle`. -/
-noncomputable def evalOracle {State : Type} (w : ℕ) (p : OracleProgram B r Op) (T : ℕ)
-    (s : State) (oracle : Op × List Bool → StateT State PMF (List Bool)) (input : List ℕ) :
-    PMF (OracleCfg r × State) :=
-  ProbOracleComp.runWith oracle (runOracle w p T (.running (.init input))) s
 
 end Specializations
 
@@ -606,13 +575,6 @@ theorem runOracleWith_eq_sample_runRand {w T : ℕ} {p : OracleProgram B r Op}
       pure (OracleCfg.ofRandCfg rcfg)) := by
   conv_lhs => rw [← OracleProgram.ofProgram_toProgram_of_isOracleFree hp]
   exact runOracleWith_ofProgram w p.toProgram T cfg
-
-theorem runOracle_eq_sample_runRand {Op : Type} {w T : ℕ} {p : OracleProgram B r Op}
-    (hp : p.IsOracleFree) (cfg : RandCfg r) :
-    runOracle w p T (.ofRandCfg cfg) = (do
-      let rcfg ← ProbOracleComp.sample (runRand w p.toProgram T cfg)
-      pure (OracleCfg.ofRandCfg rcfg)) :=
-  runOracleWith_eq_sample_runRand hp cfg
 
 private theorem pure_eq_bind_sample_iff {α β : Type} {f : α → β} (hf : Function.Injective f)
     {m : ProbComp α} {a : α} :

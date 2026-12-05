@@ -129,42 +129,47 @@ theorem inputAdmissible
   let ⟨_, _, hcomp⟩ := h
   hcomp.inputAdmissible
 
-/-- Extract total, per-operation, and request-length query bounds on `adversary n []`. -/
-theorem queriesBounded (h : WithinWordRAMUpTo B output allowed replyBound auxLen n r adversary) :
-    QueriesBounded (adversary n []) r.totalQueries r.queries r.maxReqLen List.length := by
+/-- Extract total, per-operation, and request-length query bounds on `adversary n aux` for any
+auxiliary input of length at most `auxLen n`. -/
+theorem queriesBounded (h : WithinWordRAMUpTo B output allowed replyBound auxLen n r adversary)
+    {aux : List Bool} (haux : aux.length ≤ auxLen n) :
+    QueriesBounded (adversary n aux) r.totalQueries r.queries r.maxReqLen List.length := by
   obtain ⟨Bsched, hle, hcomp⟩ := h
-  have h0 : (Bsched n 0).Fits r := hle 0 (Nat.zero_le _)
-  have hqb := ComputesOracleWordRAMOn.query_bounds hcomp (n, [])
-  simpa using hqb.mono h0.totalQueries h0.queries h0.maxReqLen
+  have hfit : (Bsched n aux.length).Fits r := hle aux.length haux
+  have hqb := ComputesOracleWordRAMOn.query_bounds hcomp (n, aux)
+  simpa using hqb.mono hfit.totalQueries hfit.queries hfit.maxReqLen
 
 /-- Extract `Game.WithinQueries` on `adversary n []`. -/
 theorem withinQueries (h : WithinWordRAMUpTo B output allowed replyBound auxLen n r adversary) :
     WithinQueries n r.totalQueries adversary :=
-  h.queriesBounded.total
+  (h.queriesBounded (aux := []) (Nat.zero_le _)).total
 
 end WithinWordRAMUpTo
 
-/-- Runtime realization law for `WithinWordRAM`: extracts a uniform program `p` and an admitted
-fitting width `w > 0` such that against any stateful handler `oracle` satisfying
-`ValidBitHandler w (replyBound n) oracle`, `runOracle` agrees with `adversary n []` and accesses
-at most `r.workspace` cells. Runtime claims over real games require checking `ValidBitHandler`. -/
+/-- Runtime realization law for `WithinWordRAM`: extracts a uniform program `p` such that for every
+admitted fitting width `w` (`allowed (n, []) w` and `InputFits w [n]`), `0 < w` and against any
+stateful handler `oracle` satisfying `ValidBitHandler w (replyBound n) oracle`, `runOracle` agrees
+with `adversary n []` and accesses at most `r.workspace` cells. Runtime claims over real games
+require checking `ValidBitHandler`; callers needing an arbitrary admitted fitting width can obtain
+one from `h.inputAdmissible (n, [])`. -/
 theorem WithinWordRAM.exists_program_runWith_eq {B : Basis} {Op β : Type} [DecidableEq Op]
     {output : β ↪ ℕ} {allowed : ℕ × List Bool → ℕ → Prop} {replyBound : ℕ → ℕ}
     {n : ℕ} {r : WordRAMBudget Op} {adversary : ℕ → List Bool → WordOracleComp Op β}
     (h : WithinWordRAM B output allowed replyBound n r adversary) :
-    ∃ (w : ℕ) (_ : allowed (n, []) w ∧ InputFits w [n] ∧ 0 < w)
-      (reg : ℕ) (p : OracleProgram B reg Op),
+    ∃ (reg : ℕ) (p : OracleProgram B reg Op),
       p.length ≤ r.codeSize ∧
-      ∀ (State : Type) (oracle : Op × List Bool → StateT State PMF (List Bool)) (s : State),
-        ValidBitHandler w (replyBound n) oracle →
-          ProbOracleComp.runWith oracle ((Option.some ∘ output) <$> adversary n []) s =
-            ProbOracleComp.runWith oracle
-              (OracleCfg.result? <$> runOracle w p r.time (.running (.init [n]))) s ∧
-          ∀ cfg acc s',
-            ((cfg, acc), s') ∈ (ProbOracleComp.runWith oracle
-              (runOracleTraceWith w p (queryWithCodec (.packed w)) r.time
-                (.running (.init [n]), ∅)) s).support →
-              acc.card ≤ r.workspace := by
+      ∀ w, allowed (n, []) w → InputFits w [n] →
+        0 < w ∧
+        ∀ (State : Type) (oracle : Op × List Bool → StateT State PMF (List Bool)) (s : State),
+          ValidBitHandler w (replyBound n) oracle →
+            ProbOracleComp.runWith oracle ((Option.some ∘ output) <$> adversary n []) s =
+              ProbOracleComp.runWith oracle
+                (OracleCfg.result? <$> runOracle w p r.time (.running (.init [n]))) s ∧
+            ∀ cfg acc s',
+              ((cfg, acc), s') ∈ (ProbOracleComp.runWith oracle
+                (runOracleTraceWith w p (queryWithCodec (.packed w)) r.time
+                  (.running (.init [n]), ∅)) s).support →
+                acc.card ≤ r.workspace := by
   obtain ⟨Bsched, hfit, hcomp⟩ := withinWordRAM_iff.mp h
   let Bsched' : ℕ → ℕ → WordRAMBudget Op := fun k m => if k = n ∧ m = 0 then r else Bsched k m
   have hle : ∀ a : ℕ × List Bool, (Bsched a.1 a.2.length).Fits (Bsched' a.1 a.2.length) := by
@@ -176,13 +181,10 @@ theorem WithinWordRAM.exists_program_runWith_eq {B : Basis} {Op β : Type} [Deci
       exact hfit
     · exact WordRAMBudget.fits_refl _
   have hcomp' := hcomp.mono hle (fun _ _ ha => ha) hcomp.inputAdmissible (fun _ => le_rfl)
-  obtain ⟨w, haw, hinput⟩ := hcomp'.inputAdmissible (n, [])
-  have hinput' : InputFits w [n] := by simpa using hinput
   obtain ⟨reg, p, hcode, hrun⟩ := hcomp'.exists_program
-  obtain ⟨hwpos, hspec⟩ := hrun (n, []) w haw hinput
-  refine ⟨w, ⟨haw, hinput', hwpos⟩, reg, p, ?_, fun State oracle s hval => ?_⟩
-  · simpa [Bsched'] using hcode (n, [])
-  · simpa [Bsched'] using hspec State oracle s (by simpa using hval)
+  refine ⟨reg, p, by simpa [Bsched'] using hcode (n, []), fun w haw hinput => ?_⟩
+  obtain ⟨hwpos, hspec⟩ := hrun (n, []) w haw (by simpa using hinput)
+  exact ⟨hwpos, fun State oracle s hval => by simpa [Bsched'] using hspec State oracle s hval⟩
 
 /-! ## Concrete `Game.IndistinguishableWithin` transfers -/
 

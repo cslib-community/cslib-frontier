@@ -76,6 +76,22 @@ theorem retConst_evals :
     simp [Next, State.init, step, retConstBase, Op.eval, Data.put, Fits]
   · simp [step, retConstBase]
 
+/-- Deterministic Word-RAM lift accepts arbitrary positive external `replyBound` (e.g. `1`). -/
+theorem retConst_computesOracleWordRAMOn_pos_replyBound :
+    ComputesOracleWordRAMOn (Op := Unit) .standard (fun _ (_ : Unit) => [])
+      (Function.Embedding.refl ℕ) (fun _ w => 3 ≤ w) (fun _ => 1)
+      (fun _ => ⟨2, retConstBase.length, 2, 0, fun _ => 0, fun _ => 0⟩)
+      (fun _ => pure 7) := by
+  refine computesOracleWordRAMOn_of_oracleFree (t := fun _ _ => 2)
+    (fun _ => ⟨3, le_rfl, by simp [InputFits, Fits]⟩)
+    (fun _ w hw _ => ⟨2, ⟨⟨1, (Data.init (r := 1) []).set 0 7⟩, 1, ?_, ?_, rfl⟩, le_rfl⟩)
+    (fun _ _ _ _ => le_rfl) (fun _ _ hw _ => by omega)
+  · have h7 : Fits w 7 := lt_of_lt_of_le (by decide : 7 < 8)
+      (Nat.pow_le_pow_right (by decide : 0 < 2) hw)
+    refine Relation.RelatesInSteps.tail _ _ _ _ (.refl _) ?_
+    simp [Next, State.init, step, retConstBase, Op.eval, Data.put, h7]
+  · simp [step, retConstBase]
+
 /-! ### T2: Clean faulting, slice overflow, trace consistency, and codec boundaries -/
 
 theorem finishOracleStep_faults_on_non_w_bit_word :
@@ -122,13 +138,30 @@ theorem packed_codec_faults_at_width_zero :
     (WordOracleCodec.packed 0).decodeRep [true] = none := by
   simp
 
+theorem packBits_three_two : packBits 2 [true, false, true] = [1, 1] := by
+  rw [packBits_cons (by decide)]
+  simp [BitString.lsbValue]
+
+theorem packedRepFits_two_three : PackedRepFits 2 3 := by
+  refine ⟨by decide, by unfold Fits; decide, by unfold Fits; decide⟩
+
+theorem not_packedRepFits_one_one : ¬ PackedRepFits 1 1 := by
+  intro ⟨_, _, hlen⟩
+  unfold Fits at hlen
+  omega
+
+theorem packed_encodeReq_truncated_two :
+    (WordOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
+  rw [WordOracleCodec.packed_encodeReq_cons]
+  decide
+
 theorem packed_req_boundaries_at_width_two :
     (WordOracleCodec.packed 2).encodeReq [] = [] ∧
       (WordOracleCodec.packed 2).encodeReq [1] = [] ∧
       (WordOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
   exact ⟨WordOracleCodec.packed_encodeReq_nil 2,
     WordOracleCodec.packed_encodeReq_singleton 2 1,
-    WordOracleCodec.packed_encodeReq_truncated_two⟩
+    packed_encodeReq_truncated_two⟩
 
 theorem packed_three_bit_reply_at_width_two :
     ∃ next,
@@ -560,13 +593,6 @@ theorem tableRelayProg_correct {w Q : ℕ} {table : List ℕ}
     pure_bind]
   exact relay_loop_run hw hpos hinv oracle hval st
 
-private theorem setup_relay_trace_inv {w : ℕ} (hw : 2 ≤ w) (Q : ℕ) (table : List ℕ)
-    (hfit : InputFits w (Q :: table)) :
-    runOracleTraceWith w tableRelayProg queryWordSlice 6
-        (.running (.init (Q :: table)), ∅) = pure (.running (relaySetupState Q table), {1}) ∧
-      RelayState w Q 0 table (relaySetupState Q table) :=
-  setup_relay_trace hw Q table hfit
-
 private theorem relay_iter_trace10 {w q acc idx : ℕ} {table : List ℕ}
     (hw : Fits w (2 + table.length)) (hpos : 2 ≤ w) (hidx : idx < table.length)
     {s : State 7} (hs : RelayState w (q + 1) acc table s) (acc0 : Finset ℕ) :
@@ -725,7 +751,7 @@ theorem tableRelayProg_workspace {w Q : ℕ} {table : List ℕ}
         (runOracleTraceWith w tableRelayProg queryWordSlice (10 * Q + 8)
           (.running (.init (Q :: table)), ∅)) st).support →
       touched.card ≤ Q + 2 := by
-  obtain ⟨hsetup, hinv⟩ := setup_relay_trace_inv hpos Q table hfit
+  obtain ⟨hsetup, hinv⟩ := setup_relay_trace hpos Q table hfit
   intro cfg touched st' hmem
   rw [show 10 * Q + 8 = 6 + (10 * Q + 2) by omega, runOracleTraceWith_add, hsetup,
     pure_bind] at hmem
@@ -1198,10 +1224,10 @@ private theorem oneQueryProg_workspace (w n : ℕ) (hw : 2 ≤ w) (aux : List Bo
   exact (Finset.card_le_card hsub).trans (by decide)
 
 /-- Negative witness 2 (advantage non-vacuity): `oneQueryAdv` is genuinely realized by
-`oneQueryProg` inside `WithinWordRAM` (with `totalQueries = 1`), and achieves advantage `(2 ^ n)⁻¹`,
-strictly refuting any overly tight claimed bound `(2 ^ (n + 1))⁻¹`. -/
-theorem oneQueryAdv_withinWordRAM (n : ℕ) :
-    WithinWordRAM .standard encBoolNat allowWidthTwo (fun _ => 1) n
+`oneQueryProg` inside `WithinWordRAMUpTo` for any auxiliary length bound `auxLen` (with
+`totalQueries = 1`). -/
+theorem oneQueryAdv_withinWordRAMUpTo (auxLen : ℕ → ℕ) (n : ℕ) :
+    WithinWordRAMUpTo .standard encBoolNat allowWidthTwo (fun _ => 1) auxLen n
       ⟨19, 13, 19, 1, fun _ => 1, fun _ => 1⟩ oneQueryAdv := by
   refine ⟨fun _ _ => ⟨19, 13, 19, 1, fun _ => 1, fun _ => 1⟩,
     fun _ _ => WordRAMBudget.fits_refl _, inferInstance, allowWidthTwo_inputAdmissible,
@@ -1221,20 +1247,34 @@ theorem oneQueryAdv_withinWordRAM (n : ℕ) :
       ⟨oneQueryAdv_law w k hw aux oracle st hval,
        oneQueryProg_workspace w k hw aux oracle st hval⟩⟩
 
-/-- Demonstrates `WithinWordRAM.exists_program_runWith_eq` bound explicitly to
-`coinOracle_validBitHandler` on a concrete security game. -/
+/-- Specialization of `oneQueryAdv_withinWordRAMUpTo` to `WithinWordRAM` (`auxLen = 0`). -/
+theorem oneQueryAdv_withinWordRAM (n : ℕ) :
+    WithinWordRAM .standard encBoolNat allowWidthTwo (fun _ => 1) n
+      ⟨19, 13, 19, 1, fun _ => 1, fun _ => 1⟩ oneQueryAdv :=
+  oneQueryAdv_withinWordRAMUpTo (fun _ => 0) n
+
+/-- Demonstrates `WithinWordRAM.exists_program_runWith_eq` universally over every admitted fitting
+width `w`, bound explicitly to `coinOracle_validBitHandler` on a concrete security game. -/
 theorem oneQueryAdv_coinGame_runtime (real : Bool) (n : ℕ) :
-    ∃ (w : ℕ) (_ : allowWidthTwo (n, []) w ∧ InputFits w [n] ∧ 0 < w)
-      (reg : ℕ) (p : OracleProgram .standard reg Unit),
+    ∃ (reg : ℕ) (p : OracleProgram .standard reg Unit),
       p.length ≤ 13 ∧
-      PMF.map Prod.fst (ProbOracleComp.runWith (coinOracle real n)
-          ((Option.some ∘ encBoolNat) <$> oneQueryAdv n []) ()) =
+      ∀ w, allowWidthTwo (n, []) w → InputFits w [n] →
+        0 < w ∧
         PMF.map Prod.fst (ProbOracleComp.runWith (coinOracle real n)
-          (OracleCfg.result? <$> runOracle w p 19 (.running (.init [n]))) ()) := by
-  obtain ⟨w, hw, reg, p, hlen, hrun⟩ :=
+            ((Option.some ∘ encBoolNat) <$> oneQueryAdv n []) ()) =
+          PMF.map Prod.fst (ProbOracleComp.runWith (coinOracle real n)
+            (OracleCfg.result? <$> runOracle w p 19 (.running (.init [n]))) ()) := by
+  obtain ⟨reg, p, hlen, hrun⟩ :=
     (oneQueryAdv_withinWordRAM n).exists_program_runWith_eq
-  have hval : ValidBitHandler w 1 (coinOracle real n) := coinOracle_validBitHandler hw.1
-  exact ⟨w, hw, reg, p, hlen, congrArg (PMF.map Prod.fst) (hrun Unit (coinOracle real n) () hval).1⟩
+  refine ⟨reg, p, hlen, fun w hw hfit => ?_⟩
+  obtain ⟨hwpos, hspec⟩ := hrun w hw hfit
+  have hval : ValidBitHandler w 1 (coinOracle real n) := coinOracle_validBitHandler hw
+  exact ⟨hwpos, congrArg (PMF.map Prod.fst) (hspec Unit (coinOracle real n) () hval).1⟩
+
+/-- Demonstrates `WithinWordRAMUpTo.queriesBounded` on a non-empty auxiliary input. -/
+theorem oneQueryAdv_queriesBounded_aux (n : ℕ) (aux : List Bool) :
+    QueriesBounded (oneQueryAdv n aux) 1 (fun _ => 1) (fun _ => 1) List.length :=
+  (oneQueryAdv_withinWordRAMUpTo (fun _ => aux.length) n).queriesBounded le_rfl
 
 /-- Negative witness 0 (admission requirement): with `allowed := fun _ _ => False`, no budget can
 admit `oneQueryAdv` even at zero time/code/workspace, because `InputAdmissible` fails. -/

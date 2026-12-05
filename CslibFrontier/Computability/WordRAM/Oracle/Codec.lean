@@ -17,7 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 Provides contiguous RAM slice reads/writes (`readSlice`, `writeSlice`) and address-space guards
 (`SliceInBounds`) preserving word bounds (`Data.Bounded`), together with bitstring codecs built on
 `Cslib.BitString.lowBits` and `Cslib.BitString.lsbValue` (`packBits`, `unpackBitsRaw`,
-`PackedRepFits`, `WordOracleCodec.packed`, `WordOracleCodec.wordBits`) used by `WordRAM.Oracle`
+`PackedRepFits`, `WordOracleCodec.packed`) used by `WordRAM.Oracle`
 to mediate between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`).
 
 ## Request and reply boundary conventions
@@ -39,13 +39,14 @@ to mediate between RAM word slices and `List Bool`-valued oracle channels (`Word
 * `Cslib.WordRAM.packBits`, `Cslib.WordRAM.unpackBitsRaw`, `Cslib.WordRAM.PackedRepFits`: packing
   bitstrings into `w`-bit words and exact encoded reply bounds.
 * `Cslib.WordRAM.WordOracleCodec`: configurable codec translating RAM word slices to/from
-  bitstring oracle payloads, with canonical `WordOracleCodec.packed` and `WordOracleCodec.wordBits`.
+  bitstring oracle payloads, with canonical `WordOracleCodec.packed`.
 
 ## Main results
 
 * `Cslib.WordRAM.sliceInBounds_fits_add`: every cell in an in-bounds slice fits width `w`.
-* `Cslib.WordRAM.length_packBits`, `Cslib.WordRAM.packBits_fits`,
-  `Cslib.WordRAM.unpackBitsRaw_packBits`: exact length, `w`-bit fit, and round-trip unpacking.
+* `Cslib.WordRAM.packBits_cons`, `Cslib.WordRAM.length_packBits`, `Cslib.WordRAM.packBits_fits`,
+  `Cslib.WordRAM.unpackBitsRaw_packBits`: one-step recursion, exact length, `w`-bit fit, and
+  round-trip unpacking.
 * `Cslib.WordRAM.WordOracleCodec.packed_fits_iff`: characterization of replies accepted under
   `WordOracleCodec.packed`.
 -/
@@ -192,14 +193,40 @@ theorem packBits_nil (w : ℕ) : packBits w [] = [] := by
   · rfl
   · rfl
 
+private theorem packBitsAux_eq_of_le {fuel₁ fuel₂ w : ℕ} (hw : 0 < w) {bs : List Bool}
+    (h₁ : bs.length ≤ fuel₁) (h₂ : bs.length ≤ fuel₂) :
+    packBitsAux fuel₁ w bs = packBitsAux fuel₂ w bs := by
+  induction fuel₁ generalizing fuel₂ bs with
+  | zero =>
+    have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h₁)
+    subst hnil
+    cases fuel₂ <;> rfl
+  | succ fuel₁ ih =>
+    cases fuel₂ with
+    | zero =>
+      have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h₂)
+      subst hnil
+      rfl
+    | succ fuel₂ =>
+      cases bs with
+      | nil => rfl
+      | cons b bs =>
+        have hdrop₁ : ((b :: bs).drop w).length ≤ fuel₁ := by simp at h₁ ⊢; omega
+        have hdrop₂ : ((b :: bs).drop w).length ≤ fuel₂ := by simp at h₂ ⊢; omega
+        simp only [packBitsAux, ih hdrop₁ hdrop₂]
+
+/-- One-step recursion equation for `packBits` on non-empty bitstrings when `0 < w`. -/
+theorem packBits_cons {w : ℕ} (hw : 0 < w) (b : Bool) (bs : List Bool) :
+    packBits w (b :: bs) =
+      BitString.lsbValue ((b :: bs).take w) :: packBits w ((b :: bs).drop w) := by
+  simp only [packBits, hw.ne', ↓reduceIte, List.length_cons, packBitsAux]
+  exact congrArg (_ :: ·) (packBitsAux_eq_of_le hw (by simp; omega) le_rfl)
+
 @[simp]
 theorem packBits_singleton {w : ℕ} (hw : 0 < w) (b : Bool) :
     packBits w [b] = [b.toNat] := by
   simp only [packBits, hw.ne', ↓reduceIte, List.length_singleton, packBitsAux,
     List.take_cons hw, List.take_nil, BitString.lsbValue_singleton]
-
-theorem packBits_three_two : packBits 2 [true, false, true] = [1, 1] := by
-  simp [packBits, packBitsAux, BitString.lsbValue]
 
 private theorem packBitsAux_fits {fuel w : ℕ} {bs : List Bool} :
     ∀ v ∈ packBitsAux fuel w bs, Fits w v := by
@@ -321,17 +348,6 @@ fitting length header `len < 2 ^ w`, and fitting encoded slice length
 @[expose] def PackedRepFits (w len : ℕ) : Prop :=
   0 < w ∧ Fits w len ∧ Fits w (1 + (len + w - 1) / w)
 
-/-- At width `2`, a `3`-bit reply satisfies `PackedRepFits 2 3` (`3 < 4` and `1 + 2 = 3 < 4`). -/
-theorem packedRepFits_two_three : PackedRepFits 2 3 := by
-  refine ⟨by decide, by unfold Fits; decide, by unfold Fits; decide⟩
-
-/-- At width `1`, a `1`-bit reply fails `PackedRepFits 1 1` because `[1, b]` has length
-`2 ≥ 2^1`. -/
-theorem not_packedRepFits_one_one : ¬ PackedRepFits 1 1 := by
-  intro ⟨_, _, hlen⟩
-  unfold Fits at hlen
-  omega
-
 /-- Translation codec between Word-RAM word slices and bitstring oracle channels. -/
 structure WordOracleCodec where
   /-- Encode a RAM request slice of `w`-bit words into a bitstring query payload. -/
@@ -364,12 +380,6 @@ theorem packed_encodeReq_cons (w bitLen : ℕ) (words : List ℕ) :
 theorem packed_encodeReq_singleton (w bitLen : ℕ) : (packed w).encodeReq [bitLen] = [] := by
   simp [packed, unpackBitsRaw]
 
-/-- Boundary example at width `2`: malformed header `[3, 1]` truncates to two bits
-`[true, false]`. -/
-theorem packed_encodeReq_truncated_two : (packed 2).encodeReq [3, 1] = [true, false] := by
-  simp only [packed, unpackBitsRaw]
-  decide
-
 @[simp]
 theorem packed_decodeRep_zero (bs : List Bool) : (packed 0).decodeRep bs = none := by
   simp [packed]
@@ -396,29 +406,6 @@ theorem packed_fits_iff {w : ℕ} (bs : List Bool) :
       PackedRepFits, hwpos, true_and]
     refine ⟨fun ⟨hl, hdr, _⟩ => ⟨hdr, by simpa [Nat.add_comm] using hl⟩,
       fun ⟨hdr, hl⟩ => ⟨by simpa [Nat.add_comm] using hl, hdr, packBits_fits w bs⟩⟩
-
-theorem packed_fits {w : ℕ} {bs : List Bool} (hbs : PackedRepFits w bs.length) :
-    ∃ rep, (packed w).decodeRep bs = some rep ∧ Fits w rep.length ∧ ∀ v ∈ rep, Fits w v :=
-  (packed_fits_iff bs).mpr hbs
-
-/-- Bit-per-word codec encoding `List Bool` as `0`/`1` words (`1` word per bit). -/
-@[expose] def wordBits : WordOracleCodec where
-  encodeReq ws := ws.map (· != 0)
-  decodeRep bs := some (bs.map Bool.toNat)
-
-@[simp]
-theorem wordBits_roundTrip (bs : List Bool) :
-    wordBits.encodeReq (bs.map Bool.toNat) = bs := by
-  induction bs with
-  | nil => rfl
-  | cons b bs ih => cases b <;> simpa [wordBits] using ih
-
-theorem wordBits_fits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
-    ∀ v ∈ bs.map Bool.toNat, Fits w v := by
-  intro v hv
-  obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
-  have hb : b.toNat < 2 := by cases b <;> decide
-  exact lt_of_lt_of_le hb (Nat.pow_le_pow_right (by decide : 1 ≤ 2) hw)
 
 end WordOracleCodec
 
