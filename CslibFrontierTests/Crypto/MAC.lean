@@ -362,6 +362,41 @@ theorem isQueryBounded_run_twoChannelClient (n : ℕ) (aux : List Bool) :
     (isQueryBounded_macChannelLogHandlerOn twoChannelValid id id n)
     (isQueryBounded_twoChannelClient n aux) []
 
+theorem isQueryBounded_run_twoChannelRejected :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (ProbOracleComp.query (true, [false]) : WordOracleComp Bool (List Bool))).run
+      []).IsQueryBounded 0 := by
+  simp only [ProbOracleComp.interpret_query, StateT.run, macChannelLogHandlerOn, twoChannelValid]
+  exact OracleComp.IsCostBounded.pure _ 0
+
+theorem isQueryBounded_run_twoChannelClient_two :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (twoChannelClient 2 [])).run []).IsQueryBounded 2 := by
+  have h1 : ∀ req s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 req).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 1 :=
+    isQueryBounded_macChannelLogHandlerOn twoChannelValid id id 2
+  have hrej : ∀ s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 (true, [false])).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 0 := fun s => by
+    dsimp only [StateT.run, macChannelLogHandlerOn]
+    rw [ite_eq_right (by decide : twoChannelValid 2 [false] ≠ true)]
+    exact OracleComp.IsCostBounded.pure _ 0
+  simp only [twoChannelClient, bind_assoc, map_eq_bind_pure_comp, Function.comp_def, pure_bind,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_pure]
+  rw [show (2 : ℕ) = 1 + (0 + (1 + 0)) from rfl]
+  refine (h1 (false, [true, true]) []).bind fun _ => ?_
+  refine (hrej _).bind fun _ => ?_
+  refine (h1 (true, [false, false]) _).bind fun _ => ?_
+  exact OracleComp.IsCostBounded.pure _ 0
+
 private theorem isOraclePPT_twoChannelClient :
     IsOraclePPT (encList encBits) twoChannelClient := by
   have hpure : ComputableInPolyTime

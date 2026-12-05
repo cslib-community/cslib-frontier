@@ -159,12 +159,13 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.MACScheme.OneTimeEUFCMA.reindex`: schedule reindexing preserves `SUFCMA`,
   `OneTimeSUFCMA`, `EUFCMA`, and `OneTimeEUFCMA` along any strictly monotone polynomial-time
   schedule.
+* `Cslib.Crypto.isQueryBounded_macChannelLogHandlerOn`,
+  `Cslib.Crypto.isOraclePPTOn_run_macChannelLogHandlerOn`,
+  `Cslib.Crypto.eval_run_macChannelLogHandlerOn`: query-bound, strict oracle-PPT, and
+  deterministic-oracle joint-law certificates for the shared channel-aware MAC log handler.
 * `Cslib.Crypto.eval_sufCmaGame_prfMAC`, `Cslib.Crypto.sufCma_prfMAC_iff_eufCma`,
   `Cslib.Crypto.eval_sufOneTimeGame_prfMAC`,
   `Cslib.Crypto.oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA`,
-  `Cslib.Crypto.isOraclePPTOn_run_macChannelLogHandlerOn`,
-  `Cslib.Crypto.isQueryBounded_macChannelLogHandlerOn`,
-  `Cslib.Crypto.eval_run_macChannelLogHandlerOn`,
   `Cslib.Crypto.isOraclePPTOn_run_macLogHandlerOn`,
   `Cslib.Crypto.isOraclePPT_macToPrfOnDistinguisher`,
   `Cslib.Crypto.isOraclePPT_macToPrfDistinguisher`,
@@ -1529,16 +1530,6 @@ noncomputable def macEufCmaGameOn (valid : ℕ → List Bool → Bool)
   let ((msg, tag), queried) := out
   return valid n msg && !queried.contains msg && (tagFamily sk msg == tag)
 
-private noncomputable def macChannelRealLogHandlerOn {K L : Type}
-    (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ) (record : K × List Bool → L)
-    (oracle : K × List Bool → List Bool) (n : ℕ)
-    (q : K × List Bool) : StateT (List L × Unit) PMF (List Bool) :=
-  fun s =>
-    (ProbOracleComp.runWith
-      (fun request (u : Unit) => (PMF.pure (oracle request)).map (·, u))
-      ((macChannelLogHandlerOn valid outLen record n q).run s.1) s.2).map
-        (fun r => (r.1.1, r.1.2, r.2))
-
 /-- **The log handler against a deterministic oracle is the signing oracle.** If the external
 oracle answers every request with the fixed word `oracle request`, of `outLen n` bits on
 `valid n`-admissible requests, then running a program through `macChannelLogHandlerOn` has the
@@ -1568,30 +1559,29 @@ theorem eval_run_macChannelLogHandlerOn {K L α : Type}
       prog).run queried) ())
   rw [PMF.map_comp] at hfst
   erw [PMF.map_id] at hfst
+  simp only [PMF.pure_map] at hfst
   simp only [ProbOracleComp.eval_interpret, ProbComp.eval_pure]
-  rw [← OracleComp.evalWith_eq_interpret, ← hfst, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := macChannelRealLogHandlerOn valid outLen record oracle n)
-    (oracle' := fun q s => ProbComp.eval (macChannelSigningOracleOn valid oracle record n q s))
-    (represent := Prod.fst)
-    (step := fun request ⟨queried, ⟨⟩⟩ => by
-      dsimp only [macChannelRealLogHandlerOn]
+  rw [← OracleComp.evalWith_eq_interpret, ← hfst, ProbOracleComp.eval_run_interpret_eq_runWith]
+  refine (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_run_interpret_map
+    (macChannelLogHandlerOn valid outLen record n)
+    (fun request (u : Unit) => PMF.pure (oracle request, u))
+    (fun q s => ProbComp.eval (macChannelSigningOracleOn valid oracle record n q s))
+    (fun s => s) (fun _ => ()) (fun request queried' => by
       rw [ProbOracleComp.runWith_eq_run_interpret]
-      unfold macChannelLogHandlerOn macChannelSigningOracleOn
+      unfold macChannelSigningOracleOn macChannelLogHandlerOn
       dsimp only [StateT.run]
       by_cases hv : valid n request.2 = true
       · simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
-          ProbOracleComp.interpret_query, ProbComp.eval_pure]
+          ProbOracleComp.interpret_query]
         dsimp only [Functor.map, StateT.map]
-        simp only [List.take_of_length_le (hlen request hv).le, pmf_norm]
+        simp only [List.take_of_length_le (hlen request hv).le, ProbComp.eval_pure, pmf_norm]
       · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
           OracleComp.interpret_pure, ProbComp.eval_pure]
         dsimp only [Pure.pure, StateT.pure]
         simp only [PMF.pure_map])
-    prog (queried, ())
-  unfold macChannelRealLogHandlerOn at hsim
-  simpa only [PMF.map_comp, Function.comp_def] using hsim
+    prog queried)).trans ?_
+  rw [PMF.map_comp]
+  exact (congrArg (PMF.map · _) (funext fun _ => rfl : _ = id)).trans (PMF.map_id _)
 
 private theorem run_macLogHandlerOn_eq_macSigningOracleOn
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {tagFamily : List Bool → List Bool → List Bool}
