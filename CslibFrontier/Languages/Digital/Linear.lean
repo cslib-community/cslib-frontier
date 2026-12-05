@@ -105,7 +105,7 @@ private theorem isAffine_add (hF : BitString.IsAffine F) (hG : BitString.IsAffin
   ring
 
 /-- The kind of a sum. -/
-theorem Sound.add {k k' : Kind} (hF : k.Sound F) (hG : k'.Sound G) :
+private theorem Sound.add {k k' : Kind} (hF : k.Sound F) (hG : k'.Sound G) :
     (k.join k').Sound (fun z => F z + G z) := by
   cases k <;> cases k'
   · exact add_of_add hF hG
@@ -116,7 +116,7 @@ theorem Sound.add {k k' : Kind} (hF : k.Sound F) (hG : k'.Sound G) :
   all_goals trivial
 
 /-- The kind of a complement. -/
-theorem Sound.not {k : Kind} (hF : k.Sound F) : (k.join .affine).Sound (fun z => !F z) := by
+private theorem Sound.not {k : Kind} (hF : k.Sound F) : (k.join .affine).Sound (fun z => !F z) := by
   cases k
   · intro z z' z''
     simp only [isAffine_of_add hF z z' z'']

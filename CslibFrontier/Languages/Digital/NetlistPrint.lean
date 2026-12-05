@@ -49,8 +49,8 @@ public section
 
 namespace Cslib.Digital.Text
 
-open Cslib.Electrical.Text (lines words lower isName isBlank line IsWord words_line
-  isWord_lit isWord_of_name lines_netlistText)
+open Cslib.Electrical.Text (lines lower isName isBlank line IsWord isWord_lit isWord_of_name
+  lines_netlistText readCards_print lower_ne_dot_cons)
 
 /-! ### The printer -/
 
@@ -186,31 +186,20 @@ private theorem instCard_cardWords {c : Card} (hc : c.Printable) (hi : ∀ n, c 
     simp only [hall, Bool.not_true, Bool.false_eq_true, ↓reduceIte, lower_keyword_ne,
       opOf_keyword, h4]
 
-private theorem input_toList : ".input".toList = ['.', 'i', 'n', 'p', 'u', 't'] := rfl
-
-private theorem cards_cardWords :
-    ∀ {cs : List Card}, (∀ c ∈ cs, c.Printable) →
-      cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [' '].intercalate [".end".toList] :: [[]]) = .ok cs
-  | [], _ => by
-    have h : words ([' '].intercalate [".end".toList]) = [".end".toList] := by decide
-    simp only [List.map_nil, List.nil_append, cards, h]
-    rfl
-  | c :: cs, hcs => by
-    have end_toList : ".end".toList = ['.', 'e', 'n', 'd'] := rfl
-    have ih := cards_cardWords fun d hd => hcs d (List.mem_cons_of_mem _ hd)
-    have hc := hcs c List.mem_cons_self
-    rw [List.map_cons, List.cons_append, cards, words_line (isWord_cardWords hc)]
+private theorem cards_cardWords {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
+    cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
+      [' '].intercalate [".end".toList] :: [[]]) = .ok cs :=
+  readCards_print fun c hc => by
+    have hw := isWord_cardWords (hcs c hc)
+    replace hc := hcs c hc
     rcases c with n | c | c
     · have hn : isName n = true := hc
-      rw [ih]
-      simp only [cardWords, input_toList, end_toList, List.head?_cons, lower, List.map_cons,
-        List.map_nil]
-      simp +decide [hn]
+      refine ⟨".input".toList, [n], rfl, hw, by decide, by decide, ?_⟩
+      simp +decide [cardOf, hn]
     all_goals
-      obtain ⟨inst, ws, hw, hs, hd, hcard⟩ := instCard_cardWords hc (fun _ h => by cases h)
-      rw [hw]
-      simp only [beq_iff_eq, hs, hd, ↓reduceIte, hcard, ih]
+      obtain ⟨inst, ws, hcw, hs, hd, hcard⟩ := instCard_cardWords hc (fun _ h => by cases h)
+      refine ⟨inst, ws, hcw, hcw ▸ hw, hs, lower_ne_dot_cons hd, ?_⟩
+      simp only [cardOf, beq_iff_eq, hd, ↓reduceIte, hcard]
 
 private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::
@@ -250,6 +239,23 @@ private theorem schedule_sorted : ∀ (gs : List GateCard) (avail : List (List C
     simp only [List.length_cons, schedule, List.find?_cons_of_pos (l := gs) hready,
       List.erase_cons_head, ih]
 
+private theorem map_range_getD {l : List (List Char)} {n : ℕ} (h : l.length = n) :
+    (List.range n).map (fun i => l.getD i []) = l :=
+  h ▸ List.map_getD_range l []
+
+/-! The cards of each kind. -/
+
+private theorem inputsOf_toCards (P : ParsedNetlist) : inputsOf (toCards P) = P.inputNames := by
+  simp [inputsOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
+
+private theorem flipFlopsOf_toCards (P : ParsedNetlist) :
+    flipFlopsOf (toCards P) = (List.range P.netlist.regs).map (flipFlopCard P) := by
+  simp [flipFlopsOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
+
+private theorem gatesOf_toCards (P : ParsedNetlist) :
+    gatesOf (toCards P) = (List.range P.netlist.gates.length).map (gateCard P) := by
+  simp [gatesOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
+
 /-- **The round trip**: a netlist in the printable normal form is read back from its text. -/
 theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (print P) = .ok P := by
   simp only [ParsedNetlist.isPrintable, Netlist.WellFormed, Bool.and_eq_true, beq_iff_eq,
@@ -279,91 +285,71 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
       P.netNames.idxOf (netName P.netNames k) = k := by
     simp only [netName, List.getD_eq_getElem _ _ hk]
     exact hnd.idxOf_getElem k hk
-  have hrmem {i : ℕ} (hi : i < P.netlist.regs) : P.regNames.getD i [] ∈ P.netNames :=
-    List.mem_append_left _ (List.mem_append_right _ (List.getD_mem [] (by omega)))
-  have hgmem {j : ℕ} (hj : j < P.netlist.gates.length) : P.gateNames.getD j [] ∈ P.netNames :=
-    List.mem_append_right _ (List.getD_mem [] (by omega))
+  -- every pin of a printed card is connected to a named net
+  have hdmem {i : ℕ} (hi : i < P.netlist.regs) : (flipFlopCard P i).d ∈ P.netNames :=
+    hname (hnextD i hi)
+  have hamem {j : ℕ} (hj : j < P.netlist.gates.length) : ∀ a ∈ (gateCard P j).args,
+      a ∈ P.netNames := by
+    simp only [gateCard, List.mem_map]
+    rintro _ ⟨b, hb, rfl⟩
+    exact hname (hgateD j hj b hb)
   -- the cards are printable
   have hprint : ∀ c ∈ toCards P, c.Printable := by
     intro c hc
     simp only [toCards, List.mem_append, List.mem_map, List.mem_range, Function.comp_apply] at hc
     rcases hc with (⟨n, hn, rfl⟩ | ⟨i, hi, rfl⟩) | ⟨j, hj, rfl⟩
     · exact hnames n (List.mem_append_left _ (List.mem_append_left _ hn))
-    · exact ⟨hinst _ (List.mem_append_left _ (List.getD_mem [] (by omega))), hnames _ (hrmem hi),
-        hnames _ (hname (hnextD i hi))⟩
-    · refine ⟨hinst _ (List.mem_append_right _ (List.getD_mem [] (by omega))), hnames _ (hgmem hj),
-        fun a ha => ?_, by simpa [gateCard] using (hgates j hj).1⟩
-      simp only [gateCard, List.mem_map] at ha
-      obtain ⟨b, hb, rfl⟩ := ha
-      exact hnames _ (hname (hgateD j hj b hb))
+    · exact ⟨hinst _ (List.mem_append_left _ (List.getD_mem [] (by omega))),
+        hnames _ (List.mem_append_left _ (List.mem_append_right _ (List.getD_mem [] (by omega)))),
+        hnames _ (hdmem hi)⟩
+    · exact ⟨hinst _ (List.mem_append_right _ (List.getD_mem [] (by omega))),
+        hnames _ (List.mem_append_right _ (List.getD_mem [] (by omega))),
+        fun a ha => hnames _ (hamem hj a ha), by simpa [gateCard] using (hgates j hj).1⟩
   rw [print, parse_printCards hprint]
-  -- the cards of each kind
-  have hffs : flipFlopsOf (toCards P) = (List.range P.netlist.regs).map (flipFlopCard P) := by
-    simp [flipFlopsOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
-  have hgs : gatesOf (toCards P) = (List.range P.netlist.gates.length).map (gateCard P) := by
-    simp [gatesOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
-  have hinputs : inputsOf (toCards P) = P.inputNames := by
-    simp [inputsOf, toCards, List.filterMap_append, List.filterMap_map, Function.comp_def]
-  have hfi : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.inst) = P.regInsts := by
-    rw [List.map_map, ← hri]; exact List.map_getD_range _ []
-  have hfq : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.q) = P.regNames := by
-    rw [List.map_map, ← hrn]; exact List.map_getD_range _ []
+  have hfi : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.inst) = P.regInsts :=
+    (List.map_map ..).trans (map_range_getD hri)
+  have hfq : ((List.range P.netlist.regs).map (flipFlopCard P)).map (·.q) = P.regNames :=
+    (List.map_map ..).trans (map_range_getD hrn)
   have hgi' : ((List.range P.netlist.gates.length).map (gateCard P)).map (·.inst) =
-      P.gateInsts := by
-    rw [List.map_map, ← hgi]; exact List.map_getD_range _ []
+      P.gateInsts := (List.map_map ..).trans (map_range_getD hgi)
   have hgo : ((List.range P.netlist.gates.length).map (gateCard P)).map (·.out) =
-      P.gateNames := by
-    rw [List.map_map, ← hgn]; exact List.map_getD_range _ []
+      P.gateNames := (List.map_map ..).trans (map_range_getD hgn)
+  have hnn : P.inputNames ++ P.regNames ++ P.gateNames = P.netNames := rfl
   -- every pin is connected to a driven net
   have hdriven : ((((List.range P.netlist.regs).map (flipFlopCard P)).map (·.d) ++
       ((List.range P.netlist.gates.length).map (gateCard P)).flatMap (·.args)).find?
         (!P.netNames.contains ·)) = none := by
     rw [List.find?_eq_none]
     intro w hw
-    have hmem : w ∈ P.netNames := by
-      simp only [List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap] at hw
-      rcases hw with ⟨_, ⟨i, hi, rfl⟩, rfl⟩ | ⟨_, ⟨j, hj, rfl⟩, hw⟩
-      · exact hname (hnextD i hi)
-      · simp only [gateCard, List.mem_map] at hw
-        obtain ⟨b, hb, rfl⟩ := hw
-        exact hname (hgateD j hj b hb)
-    simp [hmem]
+    simp only [List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap] at hw
+    rcases hw with ⟨_, ⟨i, hi, rfl⟩, rfl⟩ | ⟨_, ⟨j, hj, rfl⟩, hw⟩
+    · simp [hdmem hi]
+    · simp [hamem hj w hw]
   -- the gates are already sorted
   have hsorted := schedule_sorted ((List.range P.netlist.gates.length).map (gateCard P))
     (P.inputNames ++ P.regNames) (fun j hj a ha => by
       simp only [List.length_map, List.length_range] at hj
       simp only [List.getElem_map, List.getElem_range, gateCard, List.mem_map] at ha
       obtain ⟨b, hb, rfl⟩ := ha
-      have hb' := (hgates j hj).2 b hb
-      rw [List.map_take, hgo]
-      change (P.inputNames ++ P.regNames ++ P.gateNames).getD b [] ∈ _
-      by_cases hb1 : b < (P.inputNames ++ P.regNames).length
-      · rw [List.getD_append _ _ _ _ hb1]
-        exact List.mem_append_left _ (List.getD_mem [] hb1)
-      · rw [List.getD_append_right _ _ _ _ (by omega)]
-        refine List.mem_append_right _ ?_
-        have hj' : b - (P.inputNames ++ P.regNames).length < (P.gateNames.take j).length := by
-          simp only [List.length_append, List.length_take, hins, hrn] at hb1 ⊢; omega
-        have hm := List.getElem_mem hj'
-        rw [List.getElem_take] at hm
-        rwa [List.getD_eq_getElem _ _ (by simp only [List.length_take] at hj'; omega)])
-  have hnn : P.inputNames ++ P.regNames ++ P.gateNames = P.netNames := rfl
-  simp only [resolve, hinputs, hffs, hgs, hfi, hgi', hfq, hgo, hnn,
-    firstDup_eq_none hind, firstDup_eq_none hnd, hdriven, hsorted, toParsed]
+      have hbn := hgateD j hj b hb
+      -- the nets before gate `j` are a prefix of the net names
+      rw [List.map_take, hgo, ← List.take_length_add_append, hnn,
+        List.mem_take_iff_idxOf_lt (hname hbn), hidx hbn]
+      simpa [hins, hrn] using (hgates j hj).2 b hb)
+  simp only [resolve, inputsOf_toCards, flipFlopsOf_toCards, gatesOf_toCards, hfi, hgi', hfq,
+    hgo, hnn, firstDup_eq_none hind, firstDup_eq_none hnd, hdriven, hsorted, toParsed]
   -- numbering the nets gives back the netlist
   have hnext' : ((List.range P.netlist.regs).map (flipFlopCard P)).map
       (P.netNames.idxOf ·.d) = P.netlist.next := by
     conv_rhs => rw [← List.map_getD_range P.netlist.next 0]
     rw [List.map_map]
-    refine List.map_congr_left fun i hi => ?_
-    simp only [List.mem_range] at hi
-    exact hidx (hnextD i hi)
+    exact List.map_congr_left fun i hi => hidx (hnextD i (List.mem_range.1 hi))
   have hgates' : ((List.range P.netlist.gates.length).map (gateCard P)).map
       (fun c => (c.op, c.args.map P.netNames.idxOf)) = P.netlist.gates := by
     conv_rhs => rw [← List.map_getD_range P.netlist.gates (.not, [])]
     rw [List.map_map]
     refine List.map_congr_left fun j hj => ?_
-    simp only [List.mem_range] at hj
+    replace hj := List.mem_range.1 hj
     simp only [Function.comp_apply, gateCard, List.map_map]
     refine Prod.ext rfl ?_
     conv_rhs => rw [← List.map_id (P.netlist.gates.getD j (.not, [])).2]

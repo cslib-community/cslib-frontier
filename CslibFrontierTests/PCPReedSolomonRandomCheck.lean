@@ -6,14 +6,24 @@ Authors: Erik Demaine
 
 module
 
+-- Evaluate reedSolomonColumnBasisWords and reedSolomonRowBasisWords.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
+-- Replay sampleReedSolomonEncodedPath through the private advance and extend.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
+-- Replay sampleReedSolomonPathStep and evaluate the deterministic reedSolomonPathStep.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
+-- Replay the assembled reedSolomonEncodedOracleCheck and its leaf continuation.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck -- Unfold reedSolomonLeafOracleCheck.
+-- Evaluate ofSourceRows and ofPathFrames and replay the plan's read and assemble.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+-- Evaluate the codec, reedSolomonWordProofOracle and the word-routing functions.
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+-- Evaluate subspaceEvalWords through its private subspaceEvalStep.
 import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
-import all CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Simulation
 import Mathlib.Data.Finset.Sort
 
 -- This module only supplies regression tests.
@@ -263,6 +273,35 @@ example :
   dsimp only [Bind.bind, Id.instMonad, ReedSolomonEncodedPath.extend]
   rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
   rfl
+
+-- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
+-- The complete run must read both its graph input and a specific off-graph proof cell.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
+    let logRequest (q : Bool × List Bool) :
+        StateT (List (Bool × List Bool)) (StateM (List Bool)) (List Bool) :=
+      fun log => pure ([], q :: log)
+    let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
+    let mask := [false, true, false, false, false]
+    let tape := false :: (mask ++ [true])
+    let run := ((OracleComp.interpret replay
+      (reedSolomonEncodedOracleCheck 7 table (List.ofFn word))).run []).run tape
+    let height := [true, true, false, false, true, true, false]
+    (false, word 1) ∈ run.1.2 ∧
+      (true, [false, false] ++ word 1 ++ height) ∈ run.1.2 ∧ run.2 = [true] := by
+  dsimp only
+  rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind, ProbOracleComp.interpret_sample,
+    OracleComp.run_interpret_lift, StateT.run_bind, StateT.run_map]
+  unfold sampleReedSolomonEncodedPath
+  simp only [List.length_ofFn]
+  rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
+    ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
+      (by decide)]
+  dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
+  decide +kernel
 
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
