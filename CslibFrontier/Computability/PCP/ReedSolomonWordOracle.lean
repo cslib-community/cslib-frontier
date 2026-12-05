@@ -114,6 +114,21 @@ noncomputable def reedSolomonOracleCodec (B : Basis (Fin n) (ZMod 2) F)
   decodeQuery_eq_some_iff _ _ := (encodeRequest_injective B).isPartialInv _ _
   encodeReply _ := fieldBits B
 
+/-- Encode a source in the current split table. The input channel carries a field
+coordinate. The proof channel carries the cell tag and the two coordinates. -/
+noncomputable def ReedSolomonSplit.encodeTableSource (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) {L : Submodule (ZMod 2) F} :
+    L ⊕ split.proofAddresses L → Bool × List Bool
+  | .inl x => (false, fieldBits B x)
+  | .inr a => (true, proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2))
+
+private theorem encodeTableSource_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
+    (h : 7 ≤ finrank (ZMod 2) L) :
+    (reedSolomonSplitOfSubmodule bases L h).encodeTableSource B =
+      fun a => (reedSolomonOracleCodec B bases L).encodeQuery (Sum.map id (.value h) a) := by
+  funext a
+  cases a <;> rfl
+
 open Cslib.Complexity.ZModLinAlg Turing.MultiTapeTM
 
 /-- Route a cell of the split table. The parent subspace is supplied as a binary pivot basis,
@@ -140,6 +155,20 @@ theorem computableInPolyTime_reedSolomonTableRequest {γ : Type} {input : γ ↪
   exact ite hcondition ((const false).prod hx)
     ((const true).prod (bitsAppend (const [false, false]) (bitsAppend hx hy)))
 
+private theorem tableSource_map_eq_tableRequest (B : Basis (Fin n) (ZMod 2) F)
+    (split : ReedSolomonSplit F) (pivots : PivotBasis) (hpivots : IsPivotBasis 2 n pivots)
+    (hspan : spanOfBasis 2 n pivots = L.map B.equivFun.toLinearMap)
+    (x y : F) (hcell : (x, y) ∈ split.tableAddresses) :
+    (split.tableSource L x y).map (split.encodeTableSource B) =
+      some (reedSolomonTableRequest pivots (fieldBits B x) (fieldBits B y)
+        (fieldBits B (split.vertical.eval x))) := by
+  classical
+  have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L :=
+    BinaryField.inSpanBool_basisEquivBits_iff B hpivots hspan x
+  simp only [ReedSolomonSplit.tableSource, reedSolomonTableRequest, Bool.and_eq_true,
+    decide_eq_true_eq, hmem, (fieldBits B).injective.eq_iff]
+  split_ifs <;> rfl
+
 /-- On a valid split-table cell, the native routing request agrees with the existing word codec.
 The pivot basis spans the parent space in ambient coordinates. -/
 theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
@@ -153,15 +182,9 @@ theorem reedSolomonTableRequest_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
       some (reedSolomonTableRequest pivots (List.ofFn (BinaryField.basisEquivBits B x))
         (List.ofFn (BinaryField.basisEquivBits B y))
         (List.ofFn (BinaryField.basisEquivBits B (split.vertical.eval x)))) := by
-  classical
-  have hmem : inSpanBool 2 pivots ((fieldBits B x).map Bool.toNat) = true ↔ x ∈ L :=
-    BinaryField.inSpanBool_basisEquivBits_iff B hpivots hspan x
   dsimp only
-  change _ = some (reedSolomonTableRequest pivots (fieldBits B x) (fieldBits B y)
-    (fieldBits B ((reedSolomonSplitOfSubmodule bases L h).vertical.eval x)))
-  simp only [ReedSolomonSplit.tableSource, reedSolomonTableRequest, Bool.and_eq_true,
-    decide_eq_true_eq, hmem, (fieldBits B).injective.eq_iff]
-  split_ifs <;> rfl
+  rw [← encodeTableSource_eq_encodeQuery B h]
+  exact tableSource_map_eq_tableRequest B _ pivots hpivots hspan x y hcell
 
 private def verticalWord (table : List (List (List Bool))) (parent : List (List Bool))
     (x : List Bool) : List Bool :=
@@ -182,17 +205,16 @@ private theorem computableInPolyTime_verticalWord
 
 private theorem verticalWord_eq_fieldBits (B : Basis (Fin n) (ZMod 2) F)
     {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
-    (h : 7 ≤ finrank (ZMod 2) L) (x : F) :
-    let parent := List.ofFn fun i => fieldBits B (bases L i).val
+    {k : ℕ} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k) (x : F) :
+    let parent := List.ofFn fun i => fieldBits B (b i).val
     verticalWord table parent (fieldBits B x) =
-      fieldBits B ((reedSolomonSplitOfSubmodule bases L h).vertical.eval x) := by
-  let k := finrank (ZMod 2) L
-  let parent := List.ofFn fun i => fieldBits B (bases L i).val
-  let lower : Fin (k / 2) → F := fun i => (bases L (Fin.castLE (Nat.div_le_self k 2) i)).val
+      fieldBits B ((reedSolomonSplitOfBasis (Subtype.val ∘ b) hk).vertical.eval x) := by
+  let parent := List.ofFn fun i => fieldBits B (b i).val
+  let lower : Fin (k / 2) → F := fun i => (b (Fin.castLE (Nat.div_le_self k 2) i)).val
   have hprefix : parent.take (parent.length / 2) = List.ofFn (fieldBits B ∘ lower) := by
     rw [show parent.length = k from List.length_ofFn]
     exact (Fin.ofFn_take_eq_take_ofFn (Nat.div_le_self k 2)
-      (fun i => fieldBits B (bases L i).val)).symm
+      (fun i => fieldBits B (b i).val)).symm
   change verticalWord table parent (fieldBits B x) = _
   unfold verticalWord
   rw [hprefix]
@@ -219,6 +241,23 @@ theorem computableInPolyTime_reedSolomonTableRequestOfBasis
     (BinaryField.computableInPolyTime_pivotBasisOfWords.comp hparent) hx hy
     (computableInPolyTime_verticalWord htable hparent hx)
 
+/-- For an ordered basis of the current subspace, the router computes the encoded
+source of every valid split-table cell. The basis can depend on the descent history. -/
+theorem reedSolomonTableRequestOfBasis_eq_tableSource (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    {k : ℕ} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k) (x y : F)
+    (hcell : (x, y) ∈ (reedSolomonSplitOfBasis (Subtype.val ∘ b) hk).tableAddresses) :
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+    (split.tableSource L x y).map (split.encodeTableSource B) =
+      some (reedSolomonTableRequestOfBasis table parent (List.ofFn (BinaryField.basisEquivBits B x))
+        (List.ofFn (BinaryField.basisEquivBits B y))) := by
+  obtain ⟨hpivots, hspan⟩ := BinaryField.pivotBasisOfWords_of_basis B b
+  let parent := List.ofFn fun i => fieldBits B (b i).val
+  change _ = some (reedSolomonTableRequestOfBasis table parent (fieldBits B x) (fieldBits B y))
+  rw [reedSolomonTableRequestOfBasis, verticalWord_eq_fieldBits B htable b hk x]
+  exact tableSource_map_eq_tableRequest B _ _ hpivots hspan x y hcell
+
 /-- The router computes the encoded source of a valid recursive split-table cell. The supplied
 table must implement multiplication in the same ambient basis as the parent and cell words. -/
 theorem reedSolomonTableRequestOfBasis_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
@@ -231,14 +270,9 @@ theorem reedSolomonTableRequestOfBasis_eq_encodeQuery (B : Basis (Fin n) (ZMod 2
       (reedSolomonOracleCodec B bases L).encodeQuery (Sum.map id (.value h) a)) =
       some (reedSolomonTableRequestOfBasis table parent (List.ofFn (BinaryField.basisEquivBits B x))
         (List.ofFn (BinaryField.basisEquivBits B y))) := by
-  let parent := List.ofFn fun i => fieldBits B (bases L i).val
-  obtain ⟨hpivots, hspan⟩ := BinaryField.pivotBasisOfWords_of_basis B (bases L)
   dsimp only
-  rw [reedSolomonTableRequest_eq_encodeQuery B h _ hpivots hspan x y hcell]
-  change _ = some (reedSolomonTableRequestOfBasis table parent (fieldBits B x) (fieldBits B y))
-  unfold reedSolomonTableRequestOfBasis
-  rw [verticalWord_eq_fieldBits (bases := bases) B htable h x]
-  rfl
+  rw [← encodeTableSource_eq_encodeQuery B h]
+  exact reedSolomonTableRequestOfBasis_eq_tableSource B htable (bases L) (by omega) x y hcell
 
 /-- Lift a word request from a selected slice to its parent. The choice word is a row label
 when `row` is true and a column coordinate otherwise. A proof request keeps its channel
@@ -297,7 +331,7 @@ theorem reedSolomonPullbackRequest_row_eq_encodeQuery (B : Basis (Fin n) (ZMod 2
     let parent := List.ofFn fun i => fieldBits B (bases L i).val
     change _ = some (reedSolomonTableRequestOfBasis table parent (fieldBits B z)
       (verticalWord table parent (fieldBits B label)))
-    rw [verticalWord_eq_fieldBits (bases := bases) B htable h label]
+    rw [verticalWord_eq_fieldBits B htable (bases L) (by omega : 5 ≤ finrank (ZMod 2) L) label]
     rw [AdditiveReedSolomonPath.routeRow, Sum.elim_inl, Option.map_map]
     exact reedSolomonTableRequestOfBasis_eq_encodeQuery B htable h z _ hcell
 
