@@ -3509,6 +3509,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.OutputLatch
+public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 public import CslibFrontier.Computability.Complexity.FineGrained.GeneralCNFBranchSchedule
@@ -5200,6 +5201,7 @@ public import CslibFrontier.Probability.HashFamily.Transport
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
 public import CslibFrontier.Foundations.FieldTheory.TensorBasis
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Instances
+public import CslibFrontier.Foundations.Analysis.ODE.Scalar
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Estimate
 public import CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
 public import CslibFrontier.Logics.Propositional.CSP.Vars

@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -618,60 +619,6 @@ private theorem lipschitzWith_mul_of_bdd {X : Type*} [PseudoMetricSpace X]
           · exact mul_le_mul (hBg y) h2 (abs_nonneg _) Bg.property
       _ = ↑(Bf * Kg + Bg * Kf) * dist x y := by push_cast; ring
 
-/-- Global ODE existence on `ℝ` for any bounded globally Lipschitz autonomous vector field on a
-Banach space, obtained by gluing Picard–Lindelöf solutions on `[-n-1, n+1]` via uniqueness. -/
-private theorem exists_global_ode_solution {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
-    [CompleteSpace X] {V : X → X} {L K : ℝ≥0}
-    (hL : ∀ x, ‖V x‖ ≤ L) (hK : LipschitzWith K V) (x₀ : X) :
-    ∃ x : ℝ → X, x 0 = x₀ ∧ ∀ t : ℝ, HasDerivAt x (V (x t)) t := by
-  have hex : ∀ n : ℕ, ∃ α : ℝ → X, α 0 = x₀ ∧
-      ∀ t ∈ Icc (-(n + 1 : ℝ)) (n + 1 : ℝ),
-        HasDerivWithinAt α (V (α t)) (Icc (-(n + 1 : ℝ)) (n + 1 : ℝ)) t := fun n => by
-    have h0mem : (0 : ℝ) ∈ Icc (-(n + 1 : ℝ)) (n + 1 : ℝ) :=
-      ⟨by linarith [Nat.cast_nonneg (α := ℝ) n], by positivity⟩
-    have hpl : IsPicardLindelof (fun _ => V) ⟨0, h0mem⟩ x₀ (L * (n + 1)) 0 L K :=
-      IsPicardLindelof.of_time_independent (fun x _ => hL x) hK.lipschitzOnWith <| by
-        simp only [sub_zero, zero_sub, neg_neg, max_self, NNReal.coe_mul, NNReal.coe_add,
-          NNReal.coe_natCast, NNReal.coe_one, NNReal.coe_zero, le_rfl]
-    exact hpl.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
-  choose α hα0 hαd using hex
-  have hα_deriv : ∀ n : ℕ, ∀ t ∈ Ioo (-(n + 1 : ℝ)) (n + 1 : ℝ),
-      HasDerivAt (α n) (V (α n t)) t := fun n t ht =>
-    (hαd n t (Ioo_subset_Icc_self ht)).hasDerivAt (Icc_mem_nhds ht.1 ht.2)
-  have hagree : ∀ m n : ℕ, m ≤ n →
-      EqOn (α m) (α n) (Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ)) := fun m n hmn => by
-    have h0m : (0 : ℝ) ∈ Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ) :=
-      ⟨by linarith [Nat.cast_nonneg (α := ℝ) m], by positivity⟩
-    have hsub : Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ) ⊆ Ioo (-(n + 1 : ℝ)) (n + 1 : ℝ) := by
-      have hcast : (m : ℝ) ≤ n := Nat.cast_le.2 hmn
-      exact fun t ht => ⟨by linarith [ht.1], by linarith [ht.2]⟩
-    exact ODE_solution_unique_of_mem_Ioo (s := fun _ => univ)
-      (fun _ _ => hK.lipschitzOnWith) h0m
-      (fun t ht => ⟨hα_deriv m t ht, trivial⟩)
-      (fun t ht => ⟨hα_deriv n t (hsub ht), trivial⟩)
-      ((hα0 m).trans (hα0 n).symm)
-  let x : ℝ → X := fun t => α ⌊|t|⌋₊ t
-  refine ⟨x, ?_, fun t => ?_⟩
-  · change α ⌊|(0 : ℝ)|⌋₊ 0 = x₀
-    rw [abs_zero, Nat.floor_zero, hα0]
-  · let N := ⌊|t|⌋₊ + 1
-    have htN : t ∈ Ioo (-(N : ℝ)) (N : ℝ) := by
-      have hlt : |t| < (N : ℝ) := by
-        simpa only [N, Nat.cast_add, Nat.cast_one] using Nat.lt_floor_add_one |t|
-      exact abs_lt.1 hlt
-    have hev : x =ᶠ[𝓝 t] α N := by
-      refine Filter.eventually_of_mem (Ioo_mem_nhds htN.1 htN.2) fun s hs => ?_
-      have hsabs : |s| < (N : ℝ) := abs_lt.2 hs
-      have hfl_le : ⌊|s|⌋₊ ≤ N := Nat.floor_le_of_le hsabs.le
-      have hsmem : s ∈ Ioo (-(⌊|s|⌋₊ + 1 : ℝ)) (⌊|s|⌋₊ + 1 : ℝ) :=
-        abs_lt.1 (Nat.lt_floor_add_one |s|)
-      exact hagree ⌊|s|⌋₊ N hfl_le hsmem
-    have htN1 : t ∈ Ioo (-(N + 1 : ℝ)) (N + 1 : ℝ) :=
-      ⟨by linarith [htN.1], by linarith [htN.2]⟩
-    have hxt : x t = α N t := hev.eq_of_nhds
-    rw [hxt]
-    exact (hα_deriv N t htN1).congr_of_eventuallyEq hev
-
 /-- Clamping a real number to `[0, 1]`. -/
 private noncomputable def clamp01 (u : ℝ) : ℝ := (projIcc (0 : ℝ) 1 zero_le_one u : ℝ)
 
@@ -892,7 +839,7 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
     ∃ x : ℝ → P → ℝ, x 0 = x₀ ∧ G.IsReplicatorTrajectory (fun y => (G.cost y)⁻¹) x ∧
       ∀ t ≥ 0, G.IsFeasible (x t) := by
   obtain ⟨⟨L, hL⟩, ⟨K, hK⟩⟩ := clampedDrift_bounded_and_lipschitz G hlStar hnonneg hlip
-  obtain ⟨x, hx0, hxd⟩ := exists_global_ode_solution hL hK x₀
+  obtain ⟨x, hx0, hxd⟩ := exists_isIntegralCurve_of_norm_le_of_lipschitzWith hL hK x₀
   have hxd_coord : ∀ t : ℝ, ∀ p : P,
       HasDerivAt (fun s => x s p) (clampedDrift G lStar (x t) p) t :=
     fun t p => (hasDerivAt_pi.1 (hxd t)) p
