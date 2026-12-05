@@ -1755,9 +1755,8 @@ The [checked client](../../CslibFrontierTests/Foundations/AlgebraicGeometry/Elli
 (using [`EllipticCurve/Decidable.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/Decidable.lean)
 for decidable `Equation` and `Nonsingular` checks) counts the points of `y² = x³ + 3x + 3` over
 `ZMod 7` (Example 9.69 of [katzlindell20][katzlindell20]), of two curves over `ZMod 5` and two
-over `ZMod 2` that attain both ends of the bound, and of `y² + y = x³` and `y² + x y = x³ + 1` over
-`ZMod 2`, and applies each form of the theorem to them, including the two characteristic-two
-normal forms separately. It also counts the 12-point curve `y² = x³ + 1` over `ZMod 11` ([bs23][bs23], §15.2,
+over `ZMod 2` that attain both ends of the bound, and of `y² + y = x³` over `ZMod 2`, and applies
+each form of the theorem to them. It also counts the 12-point curve `y² = x³ + 1` over `ZMod 11` ([bs23][bs23], §15.2,
 Equation (15.4), p. 618), and checks quadratic twists over `ZMod 11`, `ZMod 7`, `ZMod 5` and
 `ZMod 3` together with counterexamples when `¬ IsSquare c`, `c ≠ 0`, `IsElliptic` or
 `IsCharNeTwoNF` is dropped (and why no `IsCharNeTwoNF` curve over `ZMod 2` is elliptic via

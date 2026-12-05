@@ -67,7 +67,9 @@ section Trace
 
 variable {R : Type*} [CommRing R]
 
-/-- `trace n u = u + u² + u⁴ + ⋯ + u ^ 2 ^ (n - 1)`. -/
+/-- `trace n u = u + u² + u⁴ + ⋯ + u ^ 2 ^ (n - 1)`. On a field with `2 ^ n` elements this is
+the trace to `𝔽₂` (`FiniteField.algebraMap_trace_eq_sum_pow`). The power sum is used instead
+because the proofs also apply it to polynomials in `F[X]`, where the field trace does not apply. -/
 @[expose] def trace (n : ℕ) (u : R) : R := ∑ i ∈ Finset.range n, u ^ 2 ^ i
 
 variable [CharP R 2]
@@ -265,9 +267,7 @@ private lemma nonsingular_of_equation (ha : a ≠ 0) {b : k} {x y : k[X]}
     (h : (twistPoly a b).toAffine.Equation x y) :
     (twist a b).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
       (algebraMap k[X] (RatFunc k) y) :=
-  ((twistPoly a b).toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
-    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero
-      (by rw [twistPoly_Δ]; exact pow_ne_zero _ (C_ne_zero.2 ha))).1 h)
+  nonsingular_map_of_equation (by rw [twistPoly_Δ]; exact pow_ne_zero _ (C_ne_zero.2 ha)) h
 
 /-- `Q = (T, 0)` lies on the twist. -/
 private lemma equation_Q (a b : k) : (twistPoly a b).toAffine.Equation X 0 := by

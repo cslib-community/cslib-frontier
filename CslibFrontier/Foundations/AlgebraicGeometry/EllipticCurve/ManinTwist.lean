@@ -453,13 +453,21 @@ lemma twistPoly_Δ_ne_zero (hΔ : (ofCubic α β γ).Δ ≠ 0) : (twistPoly α �
   rw [twistPoly_Δ]
   exact mul_ne_zero (pow_ne_zero _ (cubicPoly_ne_zero α β γ)) (C_ne_zero.2 hΔ)
 
+/-- A solution over `k[T]` of a curve with nonzero discriminant is a nonsingular point of the
+same curve over `k(T)`. -/
+lemma nonsingular_map_of_equation {V : WeierstrassCurve k[X]} (hΔ : V.Δ ≠ 0) {x y : k[X]}
+    (h : V.toAffine.Equation x y) :
+    (V.map (algebraMap k[X] (RatFunc k))).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
+      (algebraMap k[X] (RatFunc k) y) :=
+  (V.toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
+    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).1 h)
+
 /-- A solution over `k[T]` is a nonsingular point of the twist over `k(T)` when `Δ ≠ 0`. -/
 lemma nonsingular_of_equation (hΔ : (ofCubic α β γ).Δ ≠ 0) {x y : k[X]}
     (h : (twistPoly α β γ).toAffine.Equation x y) :
     (twist α β γ).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
       (algebraMap k[X] (RatFunc k) y) :=
-  ((twistPoly α β γ).toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
-    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero (twistPoly_Δ_ne_zero hΔ)).1 h)
+  nonsingular_map_of_equation (twistPoly_Δ_ne_zero hΔ) h
 
 variable (α β γ) in
 open scoped Classical in

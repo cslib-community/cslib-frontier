@@ -96,9 +96,8 @@ private lemma nonsingular_of_equation (he : e ≠ 0) {x y : k[X]}
     (h : (twistPoly e).toAffine.Equation x y) :
     (twist e).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
       (algebraMap k[X] (RatFunc k) y) :=
-  ((twistPoly e).toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
-    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero (by
-      rw [twistPoly_Δ]; exact mul_ne_zero (C_ne_zero.2 he) (pow_ne_zero _ X_ne_zero))).1 h)
+  nonsingular_map_of_equation
+    (by rw [twistPoly_Δ]; exact mul_ne_zero (C_ne_zero.2 he) (pow_ne_zero _ X_ne_zero)) h
 
 variable (e) in
 /-- `Q = (T³, 0)` lies on the twist (it is `(T, 0)` before scaling). -/
