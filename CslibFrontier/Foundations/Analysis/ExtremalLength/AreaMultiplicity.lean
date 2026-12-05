@@ -25,16 +25,17 @@ weight `g ≥ 0`,
 
   `∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w`
 
-(`lintegral_enorm_deriv_sq_mul_comp_le`). A rational function `p / q` with `p, q` of degree at
-most `d` takes every value at most `d` times off the zeros of `q`, unless it is constant, so it
-satisfies the inequality on all of `ℂ` (`lintegral_enorm_deriv_sq_mul_comp_div_le`).
+(`lintegral_enorm_deriv_sq_mul_comp_le`). For polynomials `p` and `q` of degree at most `d` with
+`q ≠ 0` and `∀ w, p - C w * q ≠ 0`, the quotient takes each value at most `d` times off the
+zeros of `q`. The zeros form a null set, so the inequality holds on all of `ℂ`
+(`lintegral_enorm_deriv_sq_mul_comp_div_le`).
 
-This is the area step of the pull-back lemma for condenser capacity (#10482, milestone 6): if a
-test function `v` is admissible for a condenser `(E, F)` and `f = p / q` maps `E'` into `E` and
-`F'` into `F`, then `v ∘ f` is admissible for `(E', F')`, and its Dirichlet energy
-`∫ ‖∇v (f z)‖ ^ 2 * ‖f' z‖ ^ 2` is at most `d` times that of `v` (take `g = ‖∇v‖ ^ 2` above).
-In the language of extremal length, the same inequality with `g = ρ ^ 2` says that the
-pulled-back metric `ρ (f z) * ‖f' z‖` has area at most `d` times that of `ρ`.
+For the condenser capacity application (#10482, milestone 6), choosing `g = ‖∇v‖ ^ 2` bounds
+the weighted integral `∫⁻ z, ‖f' z‖ₑ ^ 2 * g (f z)` by `d` times the Dirichlet energy of `v`.
+The condenser pull-back also needs a smooth extension at poles and admissibility at infinity,
+where the extended test function must equal `1` outside a large disc.
+In the language of extremal length, the same inequality with `g = ρ ^ 2` bounds the area of the
+pulled-back metric `ρ (f z) * ‖f' z‖` by `d` times that of `ρ`.
 
 ## Main results
 
@@ -64,8 +65,9 @@ set is covered by countably many open sets on which `f` is injective (Lindelöf)
 made disjoint with `disjointed`. A point `w` lies in the image of at most `d` of the disjoint
 pieces, because their preimages of `w` are distinct points of the fibre.
 
-Nonconstancy of `p / q` is stated as `∀ w, p - C w * q ≠ 0`, which is what the fibre count
-uses; `Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne` derives it from two distinct values.
+The fibre count uses `∀ w, p - C w * q ≠ 0`.
+`Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne` derives this condition from two distinct
+quotient values at points where the denominator is nonzero.
 -/
 
 public section
@@ -91,13 +93,13 @@ variable {f : ℂ → ℂ} {s Ω : Set ℂ}
 
 /-- At each point of `s` where `f` is complex differentiable, the real derivative of `f` within
 `s` is multiplication by `deriv f z`. -/
-theorem hasFDerivWithinAt_smulRight_deriv (hf : ∀ z ∈ s, DifferentiableAt ℂ f z) :
+private theorem hasFDerivWithinAt_smulRight_deriv (hf : ∀ z ∈ s, DifferentiableAt ℂ f z) :
     ∀ z ∈ s, HasFDerivWithinAt f
       ((ContinuousLinearMap.smulRight (1 : ℂ →L[ℂ] ℂ) (deriv f z)).restrictScalars ℝ) s z :=
   fun z hz => ((hf z hz).hasDerivAt.hasFDerivAt.restrictScalars ℝ).hasFDerivWithinAt
 
 /-- The real Jacobian of a holomorphic map, as an extended nonnegative real, is `‖f'‖ₑ ^ 2`. -/
-theorem ofReal_abs_det_smulRight_one (c : ℂ) :
+private theorem ofReal_abs_det_smulRight_one (c : ℂ) :
     ENNReal.ofReal
         |((ContinuousLinearMap.smulRight (1 : ℂ →L[ℂ] ℂ) c).restrictScalars ℝ).det| = ‖c‖ₑ ^ 2 := by
   rw [ContinuousLinearMap.det_restrictScalars_smulRight_one, abs_of_nonneg (by positivity),
@@ -119,7 +121,7 @@ theorem measurableSet_image_of_differentiableAt (hf : ∀ z ∈ s, Differentiabl
 
 /-- A holomorphic map is injective on an open neighbourhood of each point where its derivative
 does not vanish. -/
-theorem exists_isOpen_injOn_of_deriv_ne_zero (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
+private theorem exists_isOpen_injOn_of_deriv_ne_zero (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
     {z : ℂ} (hz : z ∈ Ω) (hz' : deriv f z ≠ 0) :
     ∃ V, IsOpen V ∧ z ∈ V ∧ V ⊆ Ω ∧ InjOn f V := by
   have hs : HasStrictDerivAt f (deriv f z) z :=
@@ -134,10 +136,9 @@ theorem exists_isOpen_injOn_of_deriv_ne_zero (hΩ : IsOpen Ω) (hf : Differentia
 
 /-- A holomorphic map of an open set is injective on each of countably many pairwise disjoint
 measurable pieces whose union contains every point where the derivative does not vanish. -/
-theorem exists_disjoint_injOn_cover (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω) :
+private theorem exists_disjoint_injOn_cover (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω) :
     ∃ t : ℕ → Set ℂ, (∀ n, MeasurableSet (t n)) ∧ Pairwise (Disjoint on t) ∧
-      (∀ n, t n ⊆ Ω) ∧ (∀ n, InjOn f (t n)) ∧ MeasurableSet (⋃ n, t n) ∧
-      {z ∈ Ω | deriv f z ≠ 0} ⊆ ⋃ n, t n := by
+      (∀ n, t n ⊆ Ω) ∧ (∀ n, InjOn f (t n)) ∧ {z ∈ Ω | deriv f z ≠ 0} ⊆ ⋃ n, t n := by
   set P : Set (Set ℂ) := {V | IsOpen V ∧ V ⊆ Ω ∧ InjOn f V}
   obtain ⟨T, hTc, hTP, hTU⟩ := TopologicalSpace.isOpen_sUnion_countable P fun V hV => hV.1
   have hP0 : (∅ : Set ℂ) ∈ P := ⟨isOpen_empty, empty_subset _, injOn_empty _⟩
@@ -149,22 +150,21 @@ theorem exists_disjoint_injOn_cover (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ
     · exact hTP h
   refine ⟨disjointed v, fun n => MeasurableSet.disjointed (fun i => (hvP i).1.measurableSet) n,
     disjoint_disjointed v, fun n => (disjointed_subset v n).trans (hvP n).2.1,
-    fun n => (hvP n).2.2.mono (disjointed_subset v n), ?_, ?_⟩
-  · rw [iUnion_disjointed]
-    exact (isOpen_iUnion fun n => (hvP n).1).measurableSet
-  · rintro z ⟨hz, hz'⟩
-    obtain ⟨V, hVo, hzV, hVΩ, hVinj⟩ := exists_isOpen_injOn_of_deriv_ne_zero hΩ hf hz hz'
-    have hzP : z ∈ ⋃₀ P := ⟨V, ⟨hVo, hVΩ, hVinj⟩, hzV⟩
-    rw [← hTU] at hzP
-    obtain ⟨W, hWT, hzW⟩ := hzP
-    obtain ⟨n, hn⟩ : W ∈ range v := hv ▸ mem_insert_of_mem _ hWT
-    rw [iUnion_disjointed]
-    exact mem_iUnion.mpr ⟨n, hn ▸ hzW⟩
+    fun n => (hvP n).2.2.mono (disjointed_subset v n), ?_⟩
+  rintro z ⟨hz, hz'⟩
+  obtain ⟨V, hVo, hzV, hVΩ, hVinj⟩ := exists_isOpen_injOn_of_deriv_ne_zero hΩ hf hz hz'
+  have hzP : z ∈ ⋃₀ P := ⟨V, ⟨hVo, hVΩ, hVinj⟩, hzV⟩
+  rw [← hTU] at hzP
+  obtain ⟨W, hWT, hzW⟩ := hzP
+  obtain ⟨n, hn⟩ : W ∈ range v := hv ▸ mem_insert_of_mem _ hWT
+  rw [iUnion_disjointed]
+  exact mem_iUnion.mpr ⟨n, hn ▸ hzW⟩
 
 /-- If the sets `t n` are pairwise disjoint and every fibre `{z ∈ Ω | f z = w}` has at most `d`
 points, then `w` lies in at most `d` of the images `f '' t n`. -/
-theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Disjoint on t)) (htΩ : ∀ n, t n ⊆ Ω)
-    {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) (g : ℂ → ℝ≥0∞) (w : ℂ) :
+private theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Disjoint on t))
+    (htΩ : ∀ n, t n ⊆ Ω) {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d)
+    (g : ℂ → ℝ≥0∞) (w : ℂ) :
     ∑' n, (f '' t n).indicator g w ≤ d * g w := by
   classical
   refine ENNReal.tsum_le_of_sum_range_le fun N => ?_
@@ -197,7 +197,7 @@ value at most `d` times on `Ω`, then for every measurable weight `g`,
 theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
     {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) {g : ℂ → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w := by
-  obtain ⟨t, htm, htd, htΩ, htinj, hUm, hcov⟩ := exists_disjoint_injOn_cover hΩ hf
+  obtain ⟨t, htm, htd, htΩ, htinj, hcov⟩ := exists_disjoint_injOn_cover hΩ hf
   set U := ⋃ n, t n
   have hdiff : ∀ n, ∀ z ∈ t n, DifferentiableAt ℂ f z := fun n z hz =>
     hf.differentiableAt (hΩ.mem_nhds (htΩ n hz))
@@ -216,7 +216,7 @@ theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : Differentia
         setLIntegral_congr_fun hΩ.measurableSet hind
     _ ≤ ∫⁻ z, U.indicator (fun z => ‖deriv f z‖ₑ ^ 2 * g (f z)) z := setLIntegral_le_lintegral _ _
     _ = ∑' n, ∫⁻ z in t n, ‖deriv f z‖ₑ ^ 2 * g (f z) := by
-        rw [lintegral_indicator hUm]
+        rw [lintegral_indicator (MeasurableSet.iUnion htm)]
         exact lintegral_iUnion htm htd _
     _ = ∑' n, ∫⁻ w, (f '' t n).indicator g w := by
         congr 1; ext n
@@ -245,8 +245,9 @@ theorem forall_sub_C_mul_ne_zero_of_eval_div_ne {z₁ z₂ : ℂ} (h₁ : q.eval
   rw [hp, eval_mul, eval_C, eval_mul, eval_C, mul_div_cancel_right₀ _ h₁,
     mul_div_cancel_right₀ _ h₂]
 
-/-- Off the zeros of `q`, the rational function `p / q` takes each value at most `d` times when
-`p` and `q` have degree at most `d` and `p / q` is not constant. -/
+/-- Off the zeros of `q`, the quotient `p / q` takes the value `w` at most `d` times if both
+polynomials have degree at most `d` and `p - C u * q ≠ 0` for every `u`.
+When `q = 0` the fibre off its zeros is empty. -/
 theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
     (hnc : ∀ w : ℂ, p - C w * q ≠ 0) (w : ℂ) :
     {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w}.encard ≤ d := by
@@ -265,11 +266,11 @@ theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
     (natDegree_sub_le _ _).trans (max_le hp (natDegree_C_mul_le _ _ |>.trans hq))
   exact_mod_cast (Multiset.toFinset_card_le _).trans ((card_roots' _).trans hdeg)
 
-/-- **The area formula with multiplicity for a rational function.** If `p` and `q ≠ 0` have
-degree at most `d` and `p / q` is not constant, then for every measurable weight `g`,
+/-- **The area formula with multiplicity for a rational function.** If `p` and `q` have degree at
+most `d`, `q ≠ 0`, and `p - C w * q ≠ 0` for every `w`, then for every measurable weight `g`,
 `∫⁻ z, ‖(p / q)'‖ₑ ^ 2 * g (p / q) ≤ d * ∫⁻ w, g w`. The zeros of `q`, where Lean's `p / q` is
-`0`, form a finite and hence null set. This is the area step of the pull-back lemma for condenser
-capacity: with `g = ‖∇v‖ ^ 2` it bounds the Dirichlet energy of `v ∘ (p / q)`. -/
+`0`, form a finite and hence null set. With `g = ‖∇v‖ ^ 2` the inequality bounds the weighted
+integral used to estimate the energy of the condenser pull-back of `v`. -/
 theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hq0 : q ≠ 0) (hp : p.natDegree ≤ d)
     (hq : q.natDegree ≤ d) (hnc : ∀ w : ℂ, p - C w * q ≠ 0) {g : ℂ → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ z, ‖deriv (fun z => p.eval z / q.eval z) z‖ₑ ^ 2 * g (p.eval z / q.eval z) ≤
