@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.Netlist
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
+import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
 /-!
@@ -133,7 +134,7 @@ private theorem getD_evalCode_zero (gs : List (Op × List ℕ))
       cases args[i]? with
       | none => rfl
       | some w => simpa [List.getD_eq_getElem?_getD] using hE w
-    simp only [evalCodeStep, getD_append_singleton]
+    simp only [evalCodeStep, List.getD_append_singleton]
     split_ifs
     · exact hE w
     · rcases (Bool.or_eq_true _ _).mp hgs.1 with h | h <;> rw [beq_iff_eq] at h <;> subst h <;>
@@ -149,7 +150,7 @@ netlist is `0`. -/
 theorem getD_precharge (h : N.isPositive = true) (w : ℕ) :
     N.precharge.getD w false = false := by
   refine getD_evalCode_zero N.gates h _ (fun w => ?_) w
-  rw [getD_ofFn_append]
+  rw [List.getD_ofFn_append]
   split_ifs <;> rfl
 
 /-- **No wire rises in the precharge phase**: from any values to the precharge values of a
