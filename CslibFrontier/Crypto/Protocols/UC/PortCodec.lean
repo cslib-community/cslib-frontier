@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public meta import Lean.Elab.Command
 
 /-!
@@ -44,13 +42,6 @@ or projection chains, together with shared codec and lowered-call certificate he
   normalization `enc ∘ decode` for `WordCodec.ofDecoder` (for `PPTCertificate.normalize`).
 * `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_netCall`: uniform strict oracle PPT for a
   lowered `queryNet` call on `WordInterface.net port`.
-* `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_pure`, `.lowerWith_sample`, `.lowerWith_bind`,
-  `.lowerWith_queryPure`: port-parameterized `ProbOracleComp.lowerWith` combinators over
-  `WordInterface.net port`.
-* `Cslib.Crypto.Protocols.UC.computable_transport_snd`, `.computable_of_sum_snd`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_transport_snd`, `.isOraclePPTOn_of_sum_snd`,
-  `.isOraclePPTOn_of_option_snd`: encoding-transport and branch-splitting helpers for certifying
-  typed handlers directly without duplicating branch bodies.
 -/
 
 public section
@@ -92,115 +83,6 @@ theorem WordPort.isOraclePPTOn_netCall {Q R α : Type} (port : WordPort Q R)
     port.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => by
       simp only [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
         WordInterface.lowerQuery, WordInterface.net]
-
-/-- Lifting a deterministic polynomial-time output into `WordInterface.net port` via
-`ProbOracleComp.lowerWith` is uniform strict oracle PPT. -/
-theorem WordPort.lowerWith_pure {Q R α β : Type} (port : WordPort Q R)
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {lim : α → ℕ} {f : α → β} (hf : ComputableInPolyTime f ea eb) :
-    IsOraclePPTOn (Operation := Unit) ea eb fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (pure (f x)) :=
-  hf.isOraclePPTOn.congr fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_pure]; rfl
-
-/-- Lifting a uniform strict-PPT `ProbComp` sampler into `WordInterface.net port` via
-`ProbOracleComp.lowerWith` is uniform strict oracle PPT. -/
-theorem WordPort.lowerWith_sample {Q R α β : Type} (port : WordPort Q R)
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {lim : α → ℕ} {p : α → ProbComp β} (hp : IsPPTOn ea eb p) :
-    IsOraclePPTOn (Operation := Unit) ea eb fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim x)
-        (ProbOracleComp.sample (p x)) :=
-  (hp.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => by
-    rw [ProbOracleComp.lowerWith_sample]; rfl
-
-/-- Monadic `bind` under `WordInterface.net port` preserves uniform strict oracle PPT with
-captured input. -/
-theorem WordPort.lowerWith_bind {Q R α β γ : Type} (port : WordPort Q R)
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ}
-    {p : α → ProbOracleComp (netSpec Q R) β}
-    {k : α → β → ProbOracleComp (netSpec Q R) γ}
-    (hp : IsOraclePPTOn ea eb fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (p x))
-    (hk : IsOraclePPTOn (encProd ea eb) ec fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim z.1) (k z.1 z.2)) :
-    IsOraclePPTOn (Operation := Unit) ea ec fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (p x >>= k x) :=
-  (hp.bind_with hk).congr fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_bind]
-
-/-- A lowered `queryNet` call followed by a deterministic polynomial-time output under
-`WordInterface.net port` is uniform strict oracle PPT. -/
-theorem WordPort.lowerWith_queryPure {Q R α γ : Type} (port : WordPort Q R)
-    {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
-    {lim : α → ℕ} {q : α → Q} {out : α → γ}
-    (hlim : ComputableInPolyTime lim ea encUnary)
-    (hq : ComputableInPolyTime q ea port.query)
-    (hout : ComputableInPolyTime out ea ec) :
-    IsOraclePPTOn (Operation := Unit) ea ec fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net port) (lim x)
-        (queryNet (q x) >>= fun _ => pure (out x)) :=
-  port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim)
-    (port.lowerWith_pure (hout.comp (ComputableInPolyTime.fst ea port.reply)))
-
-/-- Transport the second component of a `ComputableInPolyTime` input along a polynomial-time
-equivalence, allowing functions matching a custom inductive to be certified directly on its sum
-encoding. -/
-theorem computable_transport_snd {α β β' γ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
-    (e : β ≃ β') (he : ComputableInPolyTime e eb eb') {f : α × β → γ}
-    (hf : ComputableInPolyTime (fun p : α × β' => f (p.1, e.symm p.2)) (encProd ea eb') eg) :
-    ComputableInPolyTime f (encProd ea eb) eg :=
-  (hf.comp ((ComputableInPolyTime.fst ea eb).prod
-    (he.comp (ComputableInPolyTime.snd ea eb)))).of_enc_eq fun ⟨_, _⟩ => by
-      dsimp only [Function.comp_def]; rw [e.symm_apply_apply]
-
-/-- Split a `Sum` second input of a `ComputableInPolyTime` goal directly on `Sum.inl` and
-`Sum.inr` without restating branch bodies. -/
-theorem computable_of_sum_snd {α β γ δ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → δ}
-    (hl : ComputableInPolyTime (fun p => f (p.1, .inl p.2)) (encProd ea eb) ed)
-    (hr : ComputableInPolyTime (fun p => f (p.1, .inr p.2)) (encProd ea eg) ed) :
-    ComputableInPolyTime f (encProd ea (encSum eb eg)) ed :=
-  (ComputableInPolyTime.sumElimSnd (left := fun p a => f (p, .inl a))
-    (right := fun p b => f (p, .inr b)) hl hr).of_enc_eq fun ⟨_, s⟩ => by cases s <;> rfl
-
-/-- Transport the second component of an `IsOraclePPTOn` input along a polynomial-time
-equivalence, allowing a handler matching a custom inductive to be certified directly on its sum
-encoding. -/
-theorem isOraclePPTOn_transport_snd {α β β' γ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
-    (e : β ≃ β') (he : ComputableInPolyTime e eb eb')
-    {f : α × β → WordOracleComp Unit γ}
-    (hf : IsOraclePPTOn (encProd ea eb') eg fun p => f (p.1, e.symm p.2)) :
-    IsOraclePPTOn (encProd ea eb) eg f :=
-  (hf.preprocess ((ComputableInPolyTime.fst ea eb).prod
-    (he.comp (ComputableInPolyTime.snd ea eb)))).of_eq fun ⟨_, _⟩ => by
-      dsimp only [Function.comp_def]; rw [e.symm_apply_apply]
-
-/-- Split a `Sum` second input of an `IsOraclePPTOn` goal directly on `Sum.inl` and `Sum.inr`
-without restating branch bodies. -/
-theorem isOraclePPTOn_of_sum_snd {α β γ δ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × (β ⊕ γ) → WordOracleComp Unit δ}
-    (hl : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, .inl p.2))
-    (hr : IsOraclePPTOn (encProd ea eg) ed fun p => f (p.1, .inr p.2)) :
-    IsOraclePPTOn (encProd ea (encSum eb eg)) ed f :=
-  (IsOraclePPTOn.sumElimSnd hl hr).of_eq fun ⟨_, s⟩ => by cases s <;> rfl
-
-/-- Split an `Option` second input of an `IsOraclePPTOn` goal directly on `none` and `some`
-without restating branch bodies. -/
-theorem isOraclePPTOn_of_option_snd {α β δ : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ed : δ ↪ List Bool}
-    {f : α × Option β → WordOracleComp Unit δ}
-    (hn : IsOraclePPTOn ea ed fun a => f (a, none))
-    (hs : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, some p.2)) :
-    IsOraclePPTOn (encProd ea (encSilentOption eb)) ed f :=
-  (IsOraclePPTOn.optionElim (onSome := fun p b => f (p.1, some b))
-    (ComputableInPolyTime.snd ea (encSilentOption eb))
-    (hn.preprocess (ComputableInPolyTime.fst ea (encSilentOption eb)))
-    ((hs.preprocess (((ComputableInPolyTime.fst ea (encSilentOption eb)).comp
-      (ComputableInPolyTime.fst _ eb)).prod (ComputableInPolyTime.snd _ eb))).of_eq
-      fun _ => rfl)).of_eq fun ⟨_, o⟩ => by cases o <;> rfl
 
 end Cslib.Crypto.Protocols.UC
 

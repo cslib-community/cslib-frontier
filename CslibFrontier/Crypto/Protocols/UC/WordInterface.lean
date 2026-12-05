@@ -95,10 +95,9 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
   `toOracleCodec.wordOracle` on encoded requests.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_sum`: encoded sum-interface routing.
 * `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery`,
-  `Cslib.ProbOracleComp.runWith_lowerWith`, and `Cslib.ProbOracleComp.lowerWith_*`: lowered
-  execution agrees with typed execution when every supported reply fits within `limit` bits, and
-  structural `lowerWith` distribution equations over `pure`, `sample`, `bind`, `map`,
-  `Option.elim`, and `ite`.
+  `Cslib.ProbOracleComp.runWith_lowerWith`, and `Cslib.ProbOracleComp.lowerWith_{pure,sample,bind}`:
+  lowered execution agrees with typed execution when every supported reply fits within `limit`
+  bits, and structural `lowerWith` distribution equations over `pure`, `sample`, and `bind`.
 * `Cslib.Crypto.Protocols.UC.WordPort.finDecoder`, `.party`, `.computable_partyIndex`: total
   modulo-`n` decoder for `Fin n`, party-port presentation, and polynomial-time party-index decoding.
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_query` and
@@ -510,27 +509,6 @@ composition. -/
     lowerWith I limit (program >>= next) =
       (lowerWith I limit program >>= fun a => lowerWith I limit (next a)) :=
   simulate_bind _ _ _
-
-/-- Library infrastructure (no cited result): lowering commutes with result mapping. -/
-@[simp] theorem lowerWith_map {ι α β : Type} {E : ι → Type} (I : WordInterface E)
-    (limit : ℕ) (f : α → β) (program : ProbOracleComp E α) :
-    lowerWith I limit (f <$> program) = f <$> lowerWith I limit program :=
-  simulate_map _ _ _
-
-/-- Library infrastructure (no cited result): lowering distributes over `Option.elim`. -/
-@[simp] theorem lowerWith_option_elim {ι α β : Type} {E : ι → Type} (I : WordInterface E)
-    (limit : ℕ) (o : Option α) (n : ProbOracleComp E β)
-    (s : α → ProbOracleComp E β) :
-    lowerWith I limit (o.elim n s) =
-      o.elim (lowerWith I limit n) (fun a => lowerWith I limit (s a)) := by
-  cases o <;> rfl
-
-/-- Library infrastructure (no cited result): lowering distributes over `ite`. -/
-@[simp] theorem lowerWith_ite {ι α : Type} {E : ι → Type} (I : WordInterface E)
-    (limit : ℕ) (p : Prop) [Decidable p] (a b : ProbOracleComp E α) :
-    lowerWith I limit (if p then a else b) =
-      if p then lowerWith I limit a else lowerWith I limit b :=
-  apply_ite _ _ _ _
 
 end ProbOracleComp
 
