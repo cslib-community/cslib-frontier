@@ -38,8 +38,7 @@ This module lifts the corrupted-sender and corrupted-receiver pad-test results o
 * `Cslib.Crypto.Protocols.MPC.maskedOT_receiver_indistinguishableWithin_of_padTest_le`: zero-loss
   transfer from `(PadWithin, εPad)` pad-hiding bounds on `maskedOTPadTest` to
   `maskedOTReceiverIdealGame` vs. `maskedOTReceiverRealGame`. Statistical instantiations (such as
-  uniform independent XOR pads in `CslibFrontierTests/Crypto/ConcreteMpcOtTriple.lean`) hold
-  unconditionally; any computational instantiation of `PadWithin` / `TargetWithin` must charge
+  uniform independent XOR pads in the concrete MPC/OT test suite) hold unconditionally; any computational instantiation of `PadWithin` / `TargetWithin` must charge
   adversary description size alongside runtime (`#5285`), and downstream computational pad-transfer
   or KDF reductions are deferred under `#6045`.
 -/
@@ -153,10 +152,10 @@ pad. -/
 
 /-- Zero-loss pad-test transfer helper: turns a concrete `(PadWithin, εPad)` pad-hiding bound on
 `maskedOTPadTest` into `Game.IndistinguishableWithin` between `maskedOTReceiverIdealGame` and
-`maskedOTReceiverRealGame`. Used directly for statistical uniform-pad OT in
-`CslibFrontierTests/Crypto/ConcreteMpcOtTriple.lean`; any computational `PadWithin` /
-`TargetWithin` client must account for adversary description size as well as runtime (`#5285`,
-with downstream computational pad-transfer / KDF reductions tracked under `#6045`). -/
+`maskedOTReceiverRealGame`. Used directly for statistical uniform-pad OT in the concrete MPC/OT
+test suite; any computational `PadWithin` / `TargetWithin` client must account for adversary
+description size as well as runtime (`#5285`, with downstream computational pad-transfer / KDF
+reductions tracked under `#6045`). -/
 theorem maskedOT_receiver_indistinguishableWithin_of_padTest_le
     {PadResource TargetResource : Type*} (G M : ℕ → Type)
     (mask unmask : (n : ℕ) → G n → M n → M n)
