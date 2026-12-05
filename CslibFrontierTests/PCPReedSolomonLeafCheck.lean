@@ -6,7 +6,10 @@ Authors: Erik Demaine
 
 module
 
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
+import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 
@@ -26,5 +29,22 @@ example :
       reedSolomonLeafCheck (BinaryField.fieldTable 3) 3 word = true ∧
       reedSolomonLeafCheck (BinaryField.fieldTable 3) 3 corrupted = false := by
   decide +kernel
+
+-- The assembled verifier reads these eight points from the input channel. The fourth reply bit
+-- is outside the read cap. Changing the in-cap value at the last point must cause rejection.
+example :
+    let basis := [[true, false, false], [false, true, false], [false, false, true]]
+    let check := reedSolomonEncodedOracleCheck 3 (BinaryField.fieldTable 3) basis
+    let answer := [true, false, false, true]
+    let corrupt := fun q : Bool × List Bool =>
+      if q = (false, [true, true, true]) then [false, false, false, true] else answer
+    check.run (fun _ => pure answer) = pure true ∧
+      check.run (fun q => pure (corrupt q)) = pure false := by
+  dsimp only
+  simp (disch := decide) only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, sampleReedSolomonEncodedPath_of_small, pure_bind,
+    reedSolomonLeafOracleCheck, ProbOracleComp.run_map, ReedSolomonLeafRequestPlan.run_read,
+    map_pure]
+  constructor <;> apply congrArg (pure : Bool → ProbComp Bool) <;> decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonLeafCheck
