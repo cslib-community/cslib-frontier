@@ -1058,6 +1058,67 @@ theorem card_nodeWait_dom_eq
   have := ValidStoreLvl.card_filter_lt_add_nLow (ValidStoreLvl.of_wellFormedPadded hwf) h2 hℓ u
   omega
 
+/-- Decode the popped entry of a nonempty waiting list at `(ℓ, u)` (`2 ≤ ℓ ≤ depth`) on a
+`WellFormedPadded` state. -/
+theorem WellFormedPadded.nodeWait_pop_spec
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    (u : Fin (P.numNodes ℓ)) (hne : (st.nodeWait ℓ h2 hℓ u).dom.Nonempty) :
+    match (st.nodeWait ℓ h2 hℓ u).pop hne with
+    | ((k_pop, prev_pop), _) =>
+      ∃ (y : Fin P.paddedUniv) (vy : Fin P.valBound),
+        y ∈ st.seeds.activeAt (P.paddedDom d) ℓ hℓ u ∧ d y = some vy ∧ storeLvl y < ℓ ∧
+        st.seeds.idAt ℓ (by omega) hℓ y = k_pop ∧
+        st.seeds.idAt (ℓ - 1) (by omega) (by omega) y = prev_pop := by
+  obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp
+    (hwf.wait_dom_eq ℓ h2 hℓ u ▸ (st.nodeWait ℓ h2 hℓ u).pop_fst_mem_dom hne)
+  obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
+  obtain ⟨vy, hdy⟩ := Option.isSome_iff_exists.mp
+    ((P.mem_paddedDom_iff d y).mp (SeedAssignment.mem_activeAt_iff.mp hy_act).1)
+  have hy_prev := hwf.wait_lookup_eq ℓ h2 hℓ u y hy_act hsly
+  rw [hy_id, (st.nodeWait ℓ h2 hℓ u).lookup_pop_fst hne, Option.some.injEq] at hy_prev
+  exact ⟨y, vy, hy_act, hdy, hsly, hy_id, hy_prev.symm⟩
+
+/-- Decode a waiting-list hit for an active key `z` at `(ℓ, u)` into `storeLvl z < ℓ` and its
+parent-level ID. -/
+theorem WellFormedPadded.nodeWait_lookup_some
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    {u : Fin (P.numNodes ℓ)} {z : Fin P.paddedUniv}
+    (hz_act : z ∈ st.seeds.activeAt (P.paddedDom d) ℓ hℓ u)
+    {z_id_prev : Fin (2 ^ P.idBits (ℓ - 1))}
+    (hlk : (st.nodeWait ℓ h2 hℓ u).lookup (st.seeds.idAt ℓ (by omega) hℓ z) = some z_id_prev) :
+    storeLvl z < ℓ ∧ st.seeds.idAt (ℓ - 1) (by omega) (by omega) z = z_id_prev := by
+  obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp (hwf.wait_dom_eq ℓ h2 hℓ u ▸
+    ((st.nodeWait ℓ h2 hℓ u).isSome_lookup_iff _).mp (by rw [hlk]; rfl))
+  obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
+  have hslz : storeLvl z < ℓ :=
+    st.seeds.injOn_idAt_activeAt hwf.goodSeeds (by omega) hℓ u hy_act hz_act hy_id ▸ hsly
+  exact ⟨hslz, Option.some.inj ((hwf.wait_lookup_eq ℓ h2 hℓ u z hz_act hslz).symm.trans hlk)⟩
+
+/-- A waiting-list miss for an active key `z` at `(ℓ, u)` implies `ℓ ≤ storeLvl z`. -/
+theorem WellFormedPadded.nodeWait_lookup_none
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    {u : Fin (P.numNodes ℓ)} {z : Fin P.paddedUniv}
+    (hz_act : z ∈ st.seeds.activeAt (P.paddedDom d) ℓ hℓ u)
+    (hlk : (st.nodeWait ℓ h2 hℓ u).lookup (st.seeds.idAt ℓ (by omega) hℓ z) = none) :
+    ℓ ≤ storeLvl z := by
+  by_contra hlt; cases (hwf.wait_lookup_eq ℓ h2 hℓ u z hz_act (by omega)).symm.trans hlk
+
+/-- When node `(ℓ, u)` has load strictly exceeding `P.nLow ℓ`, its waiting list is nonempty. -/
+theorem WellFormedPadded.nodeWait_dom_nonempty
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    {u : Fin (P.numNodes ℓ)}
+    (hload : P.nLow ℓ < (st.seeds.activeAt (P.paddedDom d) ℓ hℓ u).card) :
+    (st.nodeWait ℓ h2 hℓ u).dom.Nonempty :=
+  card_pos.mp (by rw [card_nodeWait_dom_eq hwf h2 hℓ u]; omega)
+
 /-- Exact root storage-table cardinality identity at any root `u₁` (`ℓ = 1`):
 `#(roots u₁).table.tableMeta.dom + B_1 * nLow 2 = #(activeAt 1 u₁)`. -/
 theorem card_root_dom_add_eq

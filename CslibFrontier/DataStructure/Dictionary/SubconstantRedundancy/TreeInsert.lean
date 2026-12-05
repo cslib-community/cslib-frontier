@@ -51,6 +51,9 @@ levels `2 ≤ ℓ ≤ depth`.
   `TreeSchedule.TreeState.nodeWait_replaceAtNode_same`,
   `TreeSchedule.TreeState.nodeWait_replaceAtNode_other`: node-component update and frame equations
   after quotient replacement during Algorithm 3.
+* `TreeSchedule.TreeState.untouched_removeWaitAtNode`,
+  `TreeSchedule.TreeState.untouched_replaceAtNode`: whole-node frame equations for
+  `removeWaitAtNode` and `replaceAtNode`.
 
 ## References
 
@@ -673,6 +676,47 @@ theorem nodeWait_replaceAtNode_other
     h | ⟨hlt, nd, _, h⟩ | ⟨rfl, ln, _, h⟩
   exacts [by rw [h], h.symm ▸ st.nodeWait_updateInner_other h2L hlt uL nd h2 hℓ u hdiff,
     h.symm ▸ st.nodeWait_updateLeaf_other uL ln h2 hℓ u hdiff]
+
+/-- `removeWaitAtNode` leaves all root nodes and all inner/leaf nodes other than `(L, uL)`
+untouched. -/
+theorem untouched_removeWaitAtNode (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L)
+    (hLL : L ≤ P.depth) (uL : Fin (P.numNodes L)) (k : Fin (2 ^ P.idBits L)) :
+    (st.removeWaitAtNode L h2L hLL uL k).roots = st.roots ∧
+    (∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (u : Fin (P.numNodes ℓ)),
+      (∀ h_eq : ℓ = L, h_eq ▸ u ≠ uL) →
+        (st.removeWaitAtNode L h2L hLL uL k).inner ℓ h2 hlt u = st.inner ℓ h2 hlt u) ∧
+    (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = L, h_eq ▸ u ≠ uL) →
+      (st.removeWaitAtNode L h2L hLL uL k).leaves u = st.leaves u) := by
+  rcases st.removeWaitAtNode_cases h2L hLL uL k with
+    ⟨hlt, nd, _, _, h⟩ | ⟨rfl, ln, _, _, h⟩
+  · exact h.symm ▸
+      ⟨rfl, fun h2 hlt' u hdiff => st.inner_updateInner_of_ne h2L hlt uL nd h2 hlt' u hdiff,
+        fun _ _ => rfl⟩
+  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun u hdiff => by simp [updateLeaf, hdiff rfl]⟩
+
+/-- `replaceAtNode` leaves all root nodes and all inner/leaf nodes other than `(L, uL)`
+untouched. -/
+theorem untouched_replaceAtNode
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L) (hLL : L ≤ P.depth)
+    (uL : Fin (P.numNodes L))
+    (wait' : WaitingList (P.idBits L) (P.idBits (L - 1)) (P.waitCap L))
+    (k_old k_new : Fin (2 ^ P.idBits L))
+    (qv_new : Fin (P.quotUniv L) × Fin P.valBound) :
+    (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).roots = st.roots ∧
+    (∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (u : Fin (P.numNodes ℓ)),
+      (∀ h_eq : ℓ = L, h_eq ▸ u ≠ uL) →
+        (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).inner ℓ h2 hlt u =
+          st.inner ℓ h2 hlt u) ∧
+    (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = L, h_eq ▸ u ≠ uL) →
+      (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).leaves u = st.leaves u) := by
+  rcases st.replaceAtNode_cases scheme h2L hLL uL wait' k_old k_new qv_new with
+    h | ⟨hlt, nd, _, h⟩ | ⟨rfl, ln, _, h⟩
+  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
+  · exact h.symm ▸
+      ⟨rfl, fun h2 hlt' u hdiff => st.inner_updateInner_of_ne h2L hlt uL nd h2 hlt' u hdiff,
+        fun _ _ => rfl⟩
+  · exact h.symm ▸ ⟨rfl, fun _ _ _ _ => rfl, fun u hdiff => by simp [updateLeaf, hdiff rfl]⟩
 
 end TreeSchedule.TreeState
 
