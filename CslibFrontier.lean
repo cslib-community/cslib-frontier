@@ -1945,6 +1945,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Cubic
 public import CslibFrontier.Tactic.Realize
 public import CslibFrontier.Foundations.Probability.Gaussian.Real
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
+public import CslibFrontier.Foundations.MeasureTheory.Integral.SignedRiesz
 public import CslibFrontier.Algorithms.WordRAM.NatClog
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Propagate
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeEvaluator
