@@ -18,6 +18,7 @@ import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.GraphicalMarkovCE
+import CslibFrontierResults.Entries.KnapsackSOS
 import CslibFrontierResults.Entries.KellyMechanism
 import CslibFrontierResults.Entries.ODonnellMajorityStability
 import CslibFrontierResults.Entries.IncidenceCNFUpperBound
@@ -130,11 +131,13 @@ import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
+import CslibFrontierResults.Entries.ChargePump
 import CslibFrontierResults.Entries.BoundedDepthTreewidth
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.PredictionMarket

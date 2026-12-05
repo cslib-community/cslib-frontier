@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
+public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.Fits
@@ -54,6 +56,10 @@ and cost lemmas and uniform parameter-free `Realizes .exact` certificates (`real
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_writePackedGen`: uniform
   parameter-free `Realizes .exact` certificates for `readPackedGenProg` and `writePackedGenProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_readPackedGen`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_writePackedGen`: framed
+  correctness-and-cost triples for `readPackedGenProg` and `writePackedGenProg` at arbitrary
+  `base + offset`.
 -/
 
 public section
@@ -175,6 +181,35 @@ theorem writePackedCode_not_readsWidth :
 `((((base, offset), (k, w)), idx), val)`. -/
 @[expose] def writePackedGenProg : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit
   | ((((base, offset), (k, w)), idx), val) => writePackedProg base offset k w idx val
+
+/-- Framed correctness-and-cost triple for `readPackedGenProg` at arbitrary `base + offset`: reads
+`readPacked (base + offset) k w s.mem idx` in at most `2` memory operations with an empty
+modification frame. -/
+theorem framedTriple_readPackedGen {w base offset N k idx : ℕ} {s : Memory.State}
+    (hw : 0 < w) (hidx : idx < N)
+    (ha : base + offset + packedWords N k w ≤ s.frontier) :
+    Memory.FramedTriple w s (readPackedGenProg (((base, offset), (k, w)), idx)) 2 ∅
+      fun r t => r = readPacked (base + offset) k w s.mem idx ∧ t = s :=
+  framedTriple_iff_realization.mpr ⟨validHistory_readPackedProg hw hidx ha,
+    (memoryCost_readPackedProg base offset k w idx s).le, Memory.Modifies.refl ∅ s,
+    clientResult_readPackedProg base offset k w idx s,
+    clientState_readPackedProg base offset k w idx s⟩
+
+/-- Framed correctness-and-cost triple for `writePackedGenProg` at arbitrary `base + offset`:
+writes `val` at `idx` in at most `4` memory operations, confining all memory updates to any frame
+`S` containing `[base + offset, base + offset + packedWords N k w)`. -/
+theorem framedTriple_writePackedGen {w base offset N k idx val : ℕ} {S : Set ℕ}
+    {s : Memory.State} (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N) (hwf : Memory.WellFormed w s)
+    (ha : base + offset + packedWords N k w ≤ s.frontier)
+    (hsub : Set.Ico (base + offset) (base + offset + packedWords N k w) ⊆ S) :
+    Memory.FramedTriple w s
+      (writePackedGenProg ((((base, offset), (k, w)), idx), val)) 4 S
+      fun r t => r = () ∧ t = ⟨writePacked (base + offset) k w s.mem idx val, s.frontier⟩ :=
+  (framedTriple_iff_realization.mpr ⟨validHistory_writePackedProg hw hkw hidx hwf ha,
+    (memoryCost_writePackedProg base offset k w idx val s).le,
+    ⟨le_rfl, fun a _ haS =>
+      writePacked_outside hw s.mem hidx val (by simpa [Set.mem_Ico] using haS)⟩,
+    rfl, clientState_writePackedProg base offset k w idx val s⟩).frame_mono hsub
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `readPackedGenProg`. -/
 theorem realizes_readPackedGen :

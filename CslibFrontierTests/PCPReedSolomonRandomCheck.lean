@@ -346,6 +346,15 @@ example :
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
   decide +kernel
 
+-- A row followed by a column keeps the branch tags and labels in root-to-cell order.
+example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))
+    (rowLabel columnLabel x y : BinaryField w) :
+    let bits := fun v => List.ofFn (BinaryField.basisEquivBits B v)
+    reedSolomonProofCellRequest B [.inl rowLabel, .inr columnLabel] x y =
+      (true, [false, true] ++ bits rowLabel ++ ([true, false] ++ bits columnLabel ++
+        ([false, false] ++ bits x ++ bits y))) := by
+  rfl
+
 -- Enumerating the two column points gives an off-graph proof request, then a graph request.
 example :
     let table := BinaryField.fieldTable 3
