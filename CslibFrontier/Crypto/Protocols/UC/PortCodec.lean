@@ -72,6 +72,7 @@ theorem WordCodec.computable_normalize_ofDecoder {n : ℕ} {α : Type} {enc : α
   D.computableInPolyTime.encoding_comp.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
 
 /-- Lowered `queryNet` call on `WordInterface.net port` is uniform strict oracle PPT. -/
+@[fun_prop]
 theorem WordPort.isOraclePPTOn_netCall {Q R α : Type} (port : WordPort Q R)
     {input : α ↪ List Bool} {q : α → Q} {limit : α → ℕ}
     (hq : ComputableInPolyTime q input port.query)
