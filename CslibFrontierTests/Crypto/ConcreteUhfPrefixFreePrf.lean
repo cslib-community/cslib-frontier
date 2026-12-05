@@ -26,7 +26,7 @@ open scoped ENNReal NNReal
 
 /-- `2`-bit inner-product Carter–Wegman hash mapping `2`-bit words to `1`-bit digests (`keyLen = 2`,
 `inLen = 1`) with exact pairwise collision probability `1 / 2` on distinct 2-bit messages. -/
-def cwInnerHash : ℕ → List Bool → List Bool → List Bool
+private def cwInnerHash : ℕ → List Bool → List Bool → List Bool
   | _, k, m => [Bool.xor (k.getD 0 false && m.getD 0 false) (k.getD 1 false && m.getD 1 false)]
 
 private theorem cwInnerHash_isUniversal :
@@ -78,7 +78,7 @@ private theorem cwInnerHash_isUniversal :
 
 /-- Concrete Carter–Wegman composition `hashThenPRFWord_carterWegman_indistinguishableWithin` on
 `cwInnerHash` (`ε_uhf = 1 / 2`) with any fixed-length `4`-bit output family `F`. -/
-theorem cwInnerHash_carterWegman_concrete
+private theorem cwInnerHash_carterWegman_concrete
     (F : List Bool → List Bool → List Bool)
     (hF : ∀ key q, q.length = 1 → (F key q).length = 4)
     {PRFResource : Type*} {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
