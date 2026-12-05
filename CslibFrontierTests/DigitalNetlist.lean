@@ -14,6 +14,9 @@ import CslibFrontier.Languages.Digital.Matrix
 import CslibFrontier.Languages.Digital.Period
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.IterateMulVec
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
+import Mathlib.NumberTheory.LucasLehmer
 
 /-! # Tests for digital netlist text, step maps and linearity by structure
 
@@ -34,10 +37,10 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration
 * **The iteration library**: the LFSR's step map is a De Morgan circuit with at most `6` gates,
   so `Cslib.Circuits.Boolean.Iteration.fixed_power` bounds circuits for its iterates.
 * **The period**: the LFSR's state matrix is the companion matrix of `x^7 + x^6 + 1`, which is
-  primitive by Lucas-Lehmer for `127 = 2^7 - 1` and Rabin's checks, so every nonzero state has
+  primitive by Lucas-Lehmer for `127 = 2^7 - 1` and the order check, so every nonzero state has
   period `127`. A Galois form read from text has the transposed companion matrix and the same
   periods, related to the Fibonacci form by a checked similarity certificate.
-* **A refuted variant**: with the tap moved, `x^7 + x^5 + 1` is reducible, Rabin's checks fail,
+* **A refuted variant**: with the tap moved, `x^7 + x^5 + 1` is reducible, the order check fails,
   `X` has order `93`, every state returns after `93` cycles and the unit state has period `93`.
 * **Coprimality**: run together with a system of period `2^k`, the LFSR has combined period
   `127 * 2^k`.
@@ -314,11 +317,12 @@ theorem lfsrPoly_log2 : lfsrPoly.log2 = 7 := by decide +kernel
 theorem mersenne_seven_prime : (mersenne 7).Prime :=
   lucas_lehmer_sufficiency 7 (by decide) (show lucasLehmerResidue 7 = 0 by decide +kernel)
 
-/-- **`x^7 + x^6 + 1` is primitive**: Rabin's checks and the Mersenne prime `127`. -/
+/-- **`x^7 + x^6 + 1` is primitive**: the order check with the single factor `127`, a Mersenne
+prime. -/
 theorem lfsrPoly_primitive : Irreducible (polyOfCode lfsrPoly) ∧
     orderOf (AdjoinRoot.root (polyOfCode lfsrPoly)) = 2 ^ lfsrPoly.log2 - 1 :=
-  irreducible_and_orderOf_root_of_rabinCheck (lfsrPoly_log2 ▸ mersenne_seven_prime)
-    (by decide +kernel)
+  irreducible_and_orderOf_root_of_checkOrder (factors := [mersenne 7])
+    (List.forall_mem_singleton.2 mersenne_seven_prime) (by decide +kernel)
 
 /-- **The 7-bit LFSR has period `127` from every nonzero state.** -/
 theorem lfsr_minimalPeriod {x : BitString 7} (hx : x ≠ 0) :
@@ -388,8 +392,8 @@ theorem fibonacci_galois (x : BitString 7) (t : ℕ) :
       ∀ w : BitString 7, w ⬝ᵥ (lfsr.step 0)^[t] x =
         (w ᵥ* simT') ⬝ᵥ (galois.step 0)^[t] (simT *ᵥ x) := by
   rw [lfsr.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
-    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), iterate_mulVec,
-    iterate_mulVec]
+    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), Matrix.iterate_mulVec,
+    Matrix.iterate_mulVec]
   exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
     fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
 
@@ -405,22 +409,14 @@ theorem shortLfsr_stateMatrix_companion :
     shortLfsr.stateMatrix = companion 7 shortPoly.testBit := by
   decide +kernel
 
-/-- Rabin's checks fail. -/
-theorem shortPoly_rabinCheck : rabinCheck shortPoly = false := by decide +kernel
+/-- The order check for `127` fails. -/
+theorem shortPoly_checkOrder : checkOrder [127] shortPoly 127 = false := by decide +kernel
 
-/-- **`x^7 + x^5 + 1` is reducible**: it is `(x^2 + x + 1)(x^5 + x^4 + x^3 + x + 1)`. -/
+/-- **`x^7 + x^5 + 1` is reducible** (it is `(x^2 + x + 1)(x^5 + x^4 + x^3 + x + 1)`), by trial
+division. -/
 theorem shortPoly_not_irreducible : ¬Irreducible (polyOfCode shortPoly) := by
-  intro h
-  have hmul : polyOfCode shortPoly = polyOfCode 7 * polyOfCode 59 := by
-    rw [← polyOfCode_mulCode]; congr 1
-  rw [hmul] at h
-  rcases h.isUnit_or_isUnit rfl with h7 | h59
-  · have := Polynomial.natDegree_eq_zero_of_isUnit h7
-    rw [natDegree_polyOfCode (by decide)] at this
-    exact absurd this (by decide)
-  · have := Polynomial.natDegree_eq_zero_of_isUnit h59
-    rw [natDegree_polyOfCode (by decide)] at this
-    exact absurd this (by decide)
+  rw [← isIrreducibleCode_iff]
+  decide +kernel
 
 /-- The order certificate for `93 = 3 * 31`. -/
 def shortCert : OrderCert where
@@ -460,17 +456,13 @@ theorem shortLfsr_minimalPeriod :
 
 /-! ### Coprimality with a modulator's period -/
 
-/-- `gcd(127, 2^10) = 1`, by `decide`. -/
-theorem lfsr_coprime_1024 : Nat.Coprime 127 1024 := by decide
-
 /-- **Combined period with a power-of-two modulator**: run together with any system `g` whose
 state `y` has period `2 ^ k`, the 7-bit LFSR from a nonzero state has combined period
 `127 * 2 ^ k`. -/
 theorem lfsr_combined_period {β : Type*} (g : β → β) (y : β) (k : ℕ)
     (hy : Function.minimalPeriod g y = 2 ^ k) {x : BitString 7} (hx : x ≠ 0) :
     Function.minimalPeriod (Prod.map (lfsr.step 0) g) (x, y) = 127 * 2 ^ k := by
-  rw [minimalPeriod_prodMap_of_coprime, lfsr_minimalPeriod hx, hy]
-  rw [lfsr_minimalPeriod hx, hy]
-  exact coprime_two_pow_sub_one_two_pow (n := 7) (by decide) k
+  rw [Function.minimalPeriod_prodMap, lfsr_minimalPeriod hx, hy]
+  exact ((by decide : Nat.Coprime 127 2).pow_right k).lcm_eq_mul
 
 end CslibFrontierTests.DigitalNetlist

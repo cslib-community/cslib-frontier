@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 public import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-public import Mathlib.NumberTheory.LucasLehmer
+import Mathlib.Data.List.Prime
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.RingTheory.Ideal.Quotient.Basic
 
@@ -24,37 +24,36 @@ are `q ^ n - 1` distinct units, so every nonzero element is a unit, the quotient
 generates the multiplicative group of the field. Over `𝔽₂` the order `2 ^ n - 1` is the longest
 period of a linear feedback shift register with `n` flip-flops.
 
-Two kernel-checked routes certify the order of `X` modulo a binary polynomial code `p`
-(`Cslib.polyOfCode`), with the arithmetic of `Cslib.powModCode`:
+The order of `X` modulo a binary polynomial code `p` (`Cslib.polyOfCode`) is certified by
+`Cslib.checkOrder`, with the arithmetic of `Cslib.powModCode`: for a claimed order `N` and its
+prime factors, with multiplicity, the checks are that the factors multiply to `N`, that
+`X ^ N = 1`, and that `X ^ (N / q) ≠ 1` modulo `p` for every factor `q`. If the factors are prime,
+`X` has order exactly `N` (`Cslib.orderOf_root_of_checkOrder`), and for `N = 2 ^ n - 1` the
+polynomial is irreducible and primitive (`Cslib.irreducible_and_orderOf_root_of_checkOrder`). The
+primality of the factors comes from outside the check:
 
-* **Factorization (`Cslib.OrderCert`, `Cslib.OrderCert.check`).** For a claimed order `N`, a
-  factorization of `N` into primes, each certified by a Pratt certificate
-  (`Cslib.Pratt.check`), and the checks `X ^ N = 1` and `X ^ (N / q) ≠ 1` modulo `p` for every
-  factor `q`. Then `X` has order exactly `N` (`Cslib.OrderCert.orderOf_root`), and for
-  `N = 2 ^ n - 1` the polynomial is irreducible and primitive
-  (`Cslib.OrderCert.irreducible_and_orderOf_root`).
-* **Mersenne exponent (`Cslib.rabinCheck`).** When `2 ^ n - 1` is prime (certified by Mathlib's
-  Lucas-Lehmer test, `LucasLehmerTest`), the checks of Rabin's irreducibility test for prime
-  degree, `X ^ (2 ^ n) = X` modulo `p` and `gcd (X ^ 2 - X, p) = 1`, suffice: `X` is then a unit
-  whose order divides the prime `2 ^ n - 1` and is not `1`, so the order is `2 ^ n - 1`
-  (`Cslib.irreducible_and_orderOf_root_of_rabinCheck`). No factorization is needed.
+* **Pratt certificates (`Cslib.OrderCert`, `Cslib.OrderCert.check`).** A Pratt certificate
+  (`Cslib.Pratt.check`) with a step for every factor (`Cslib.OrderCert.orderOf_root`,
+  `Cslib.OrderCert.irreducible_and_orderOf_root`).
+* **Mersenne exponent.** When `2 ^ n - 1` is prime (certified by Mathlib's Lucas-Lehmer test,
+  `LucasLehmerTest`), the single factor `2 ^ n - 1` gives the checks `X ^ (2 ^ n - 1) = 1` and
+  `X ≠ 1` modulo `p`. No factorization is needed.
 
 ## Main definitions
 
-* `Cslib.OrderCert`, `Cslib.OrderCert.check`: certificates of the order of `X` modulo a code.
-* `Cslib.rabinCheck`: Rabin's checks for a code of prime degree.
+* `Cslib.checkOrder`: the check of the order of `X` modulo a code, given the prime factors.
+* `Cslib.OrderCert`, `Cslib.OrderCert.check`: order certificates with Pratt certificates.
 
 ## Main results
 
 * `Cslib.irreducible_of_orderOf_root`: order `q ^ n - 1` implies irreducibility.
+* `Cslib.orderOf_root_of_checkOrder`, `Cslib.irreducible_and_orderOf_root_of_checkOrder`.
 * `Cslib.OrderCert.orderOf_root`, `Cslib.OrderCert.irreducible_and_orderOf_root`.
-* `Cslib.irreducible_and_orderOf_root_of_rabinCheck`: the Mersenne route.
 
 ## References
 
 * [R. Lidl, H. Niederreiter, *Finite Fields*, 2nd ed., Theorem 3.16, p. 89 (with 3.8 and
   3.9, p. 86)][LidlNiederreiter1997]
-* [M. O. Rabin, *Probabilistic algorithms in finite fields*, Lemma 1, p. 275][Rabin1980b]
 -/
 
 @[expose] public section
@@ -110,7 +109,52 @@ theorem irreducible_of_orderOf_root {K : Type*} [Field K] [Fintype K] {P : K[X]}
   exact ((Ideal.span_singleton_prime hP0).1
     ((Ideal.Quotient.isDomain_iff_prime _).1 ‹IsDomain (AdjoinRoot P)›)).irreducible
 
-/-! ### The route through a factorization of the order -/
+/-! ### The order check -/
+
+/-- **The check that `X` has order `N` modulo the code `p`**, of degree at least `1`, given the
+prime factors of `N` with multiplicity: they multiply to `N`, `X ^ N = 1` and `X ^ (N / q) ≠ 1`
+modulo `p` for every factor `q`. The primality of the factors is not checked here; it is a
+hypothesis of `Cslib.orderOf_root_of_checkOrder`. -/
+def checkOrder (factors : List ℕ) (p N : ℕ) : Bool :=
+  decide (1 ≤ p.log2) && factors.prod == N && powModCode 2 N p == 1 &&
+    factors.all fun q => powModCode 2 (N / q) p != 1
+
+/-- **Soundness of the order check**: if the factors are prime, `X` has order `N` modulo
+`polyOfCode p`. -/
+theorem orderOf_root_of_checkOrder {factors : List ℕ} {p N : ℕ}
+    (hf : ∀ q ∈ factors, q.Prime) (h : checkOrder factors p N = true) :
+    orderOf (AdjoinRoot.root (polyOfCode p)) = N := by
+  simp only [checkOrder, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq,
+    bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨⟨hp, hprod⟩, hN⟩, hne⟩ := h
+  have hroot : AdjoinRoot.root (polyOfCode p) = AdjoinRoot.mk (polyOfCode p) (polyOfCode 2) := by
+    rw [polyOfCode_two, AdjoinRoot.mk_X]
+  rw [hroot]
+  refine orderOf_eq_of_pow_and_pow_div_prime ((powModCode_eq_one_iff hp _ _).1 hN)
+    fun q hq hqd => ?_
+  rw [← hprod] at hqd
+  have hqf := mem_list_primes_of_dvd_prod (Nat.prime_iff.1 hq)
+    (fun r hr => Nat.prime_iff.1 (hf r hr)) hqd
+  intro h
+  apply hne q hqf
+  rw [powModCode_eq_one_iff hp]
+  exact h
+
+/-- **Primitivity from the order check**: if the factors are prime, a check of the order
+`2 ^ n - 1` modulo a code `p` of degree `n` certifies that `polyOfCode p` is irreducible and that
+`X` has order `2 ^ n - 1` modulo it. -/
+theorem irreducible_and_orderOf_root_of_checkOrder {factors : List ℕ} {p : ℕ}
+    (hf : ∀ q ∈ factors, q.Prime) (h : checkOrder factors p (2 ^ p.log2 - 1) = true) :
+    Irreducible (polyOfCode p) ∧ orderOf (AdjoinRoot.root (polyOfCode p)) = 2 ^ p.log2 - 1 := by
+  have hord := orderOf_root_of_checkOrder hf h
+  have hp : 1 ≤ p.log2 := by simp_all [checkOrder]
+  have hp0 : p ≠ 0 := by rintro rfl; simp at hp
+  have hdeg : (polyOfCode p).natDegree = p.log2 := by
+    rw [natDegree_polyOfCode hp0, Nat.log2_eq_log_two]
+  refine ⟨irreducible_of_orderOf_root (by omega) ?_, hord⟩
+  rw [hord, ZMod.card, hdeg]
+
+/-! ### Order certificates with Pratt certificates -/
 
 /-- **A certificate of the order of `X`** modulo a binary polynomial: the prime factors of the
 order, with multiplicity, and a Pratt certificate for them. -/
@@ -123,102 +167,32 @@ structure OrderCert where
 
 namespace OrderCert
 
-/-- **The check that `X` has order `N` modulo the code `p`**, of degree at least `1`: the
-factors are certified prime and multiply to `N`, `X ^ N = 1` and `X ^ (N / q) ≠ 1` modulo `p`
-for every factor `q`. -/
+/-- **The check that `X` has order `N` modulo the code `p`**: the Pratt certificate is valid
+and has a step for every factor, and the order check (`Cslib.checkOrder`) passes. -/
 def check (c : OrderCert) (p N : ℕ) : Bool :=
-  decide (1 ≤ p.log2) && Pratt.check c.primes &&
-    c.factors.all (fun q => c.primes.any (·.prime == q)) && c.factors.prod == N &&
-    powModCode 2 N p == 1 && c.factors.all fun q => powModCode 2 (N / q) p != 1
+  Pratt.check c.primes && c.factors.all (fun q => c.primes.any (·.prime == q)) &&
+    checkOrder c.factors p N
 
-/-- **Soundness of the order check**: `X` has order `N` modulo `polyOfCode p`. -/
+/-- The factors of a checked order certificate are prime. -/
+private theorem prime_of_check {c : OrderCert} {p N : ℕ} (h : c.check p N = true) :
+    ∀ q ∈ c.factors, q.Prime := fun q hq => by
+  simp only [check, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, beq_iff_eq] at h
+  obtain ⟨s, hs, rfl⟩ := h.1.2 q hq
+  exact Pratt.prime_of_check h.1.1 hs
+
+/-- **Soundness of the order certificate**: `X` has order `N` modulo `polyOfCode p`. -/
 theorem orderOf_root {c : OrderCert} {p N : ℕ} (h : c.check p N = true) :
-    orderOf (AdjoinRoot.root (polyOfCode p)) = N := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.any_eq_true,
-    beq_iff_eq, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨⟨⟨⟨hp, hcert⟩, hmem⟩, hprod⟩, hN⟩, hne⟩ := h
-  have hroot : AdjoinRoot.root (polyOfCode p) = AdjoinRoot.mk (polyOfCode p) (polyOfCode 2) := by
-    rw [polyOfCode_two, AdjoinRoot.mk_X]
-  have hfp : ∀ r ∈ c.factors, r.Prime := fun r hr => by
-    obtain ⟨s, hs, rfl⟩ := hmem r hr
-    exact Pratt.prime_of_check hcert hs
-  rw [hroot]
-  refine orderOf_eq_of_pow_and_pow_div_prime ((powModCode_eq_one_iff hp _ _).1 hN)
-    fun q hq hqd => ?_
-  rw [← hprod, (Nat.prime_iff.1 hq).dvd_prod_iff] at hqd
-  obtain ⟨r, hr, hqr⟩ := hqd
-  obtain rfl := (Nat.prime_dvd_prime_iff_eq hq (hfp r hr)).1 hqr
-  intro h
-  apply hne q hr
-  rw [powModCode_eq_one_iff hp]
-  exact h
+    orderOf (AdjoinRoot.root (polyOfCode p)) = N :=
+  orderOf_root_of_checkOrder (prime_of_check h) (by simp_all [check])
 
-/-- **The factorization route to primitivity**: a check of the order `2 ^ n - 1` modulo a code
-`p` of degree `n` certifies that `polyOfCode p` is irreducible and that `X` has order
-`2 ^ n - 1` modulo it. -/
+/-- **The factorization route to primitivity**: a checked certificate of the order `2 ^ n - 1`
+modulo a code `p` of degree `n` certifies that `polyOfCode p` is irreducible and that `X` has
+order `2 ^ n - 1` modulo it. -/
 theorem irreducible_and_orderOf_root {c : OrderCert} {p : ℕ}
     (h : c.check p (2 ^ p.log2 - 1) = true) :
-    Irreducible (polyOfCode p) ∧ orderOf (AdjoinRoot.root (polyOfCode p)) = 2 ^ p.log2 - 1 := by
-  have hord := orderOf_root h
-  have hp : 1 ≤ p.log2 := by simp_all [check]
-  have hp0 : p ≠ 0 := by rintro rfl; simp at hp
-  have hdeg : (polyOfCode p).natDegree = p.log2 := by
-    rw [natDegree_polyOfCode hp0, Nat.log2_eq_log_two]
-  refine ⟨irreducible_of_orderOf_root (by omega) ?_, hord⟩
-  rw [hord, ZMod.card, hdeg]
+    Irreducible (polyOfCode p) ∧ orderOf (AdjoinRoot.root (polyOfCode p)) = 2 ^ p.log2 - 1 :=
+  irreducible_and_orderOf_root_of_checkOrder (prime_of_check h) (by simp_all [check])
 
 end OrderCert
-
-/-! ### The Mersenne route -/
-
-/-- **Rabin's checks for a code `p` of prime degree `n`**: `X ^ (2 ^ n) = X` modulo `p`, and
-`p` is coprime to `X ^ 2 + X` (code `6`), so it has no root in `𝔽₂`. These are the conditions
-of Rabin's irreducibility test (Rabin 1980, Lemma 1, p. 275) for prime `n` and `q = 2`. -/
-def rabinCheck (p : ℕ) : Bool :=
-  powModCode 2 (2 ^ p.log2) p == modCode 2 p && gcdCode p 6 == 1
-
-/-- **The Mersenne route to primitivity**: if `2 ^ n - 1` is prime (for instance by the
-Lucas-Lehmer test, `lucas_lehmer_sufficiency`) and a code `p` of degree `n` passes Rabin's
-checks, then `polyOfCode p` is irreducible and `X` has order `2 ^ n - 1` modulo it. -/
-theorem irreducible_and_orderOf_root_of_rabinCheck {p : ℕ} (hM : (mersenne p.log2).Prime)
-    (h : rabinCheck p = true) :
-    Irreducible (polyOfCode p) ∧ orderOf (AdjoinRoot.root (polyOfCode p)) = 2 ^ p.log2 - 1 := by
-  simp only [rabinCheck, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨hfrob, hgcd⟩ := h
-  have hn : 1 < p.log2 := one_lt_mersenne.1 hM.one_lt
-  have hp0 : p ≠ 0 := by rintro rfl; simp at hn
-  have hdeg : (polyOfCode p).natDegree = p.log2 := by
-    rw [natDegree_polyOfCode hp0, Nat.log2_eq_log_two]
-  have hcop := isCoprime_of_gcdCode_eq_one hgcd
-  rw [show (6 : ℕ) = 2 * 3 from rfl, polyOfCode_two_mul, polyOfCode_three] at hcop
-  -- `X ^ (2 ^ n) = X` modulo `p`
-  have hfrob' := congrArg (fun r => AdjoinRoot.mk (polyOfCode p) (polyOfCode r)) hfrob
-  simp only [mk_polyOfCode_powModCode, mk_polyOfCode_modCode, polyOfCode_two,
-    AdjoinRoot.mk_X] at hfrob'
-  -- `X` is a unit modulo `p`
-  have hunit : IsUnit (AdjoinRoot.root (polyOfCode p)) := by
-    obtain ⟨u, v, huv⟩ := hcop.of_mul_right_left
-    refine IsUnit.of_mul_eq_one_right (AdjoinRoot.mk (polyOfCode p) v) ?_
-    rw [← AdjoinRoot.mk_X, ← map_mul, ← map_one (AdjoinRoot.mk (polyOfCode p)), ← huv, map_add,
-      map_mul (AdjoinRoot.mk _) u, AdjoinRoot.mk_self, mul_zero, zero_add]
-  -- so `X ^ (2 ^ n - 1) = 1`
-  have hM1 : AdjoinRoot.root (polyOfCode p) ^ mersenne p.log2 = 1 := by
-    rw [← succ_mersenne, pow_succ] at hfrob'
-    exact (hunit.mul_eq_right).1 hfrob'
-  -- the order is not `1`: `X ≠ 1` modulo `p` since `p` is coprime to `X + 1`
-  have hne : orderOf (AdjoinRoot.root (polyOfCode p)) ≠ 1 := by
-    intro h1
-    rw [orderOf_eq_one_iff] at h1
-    have hdvd : polyOfCode p ∣ 1 + X := by
-      have := AdjoinRoot.mk_eq_mk.1 (show AdjoinRoot.mk (polyOfCode p) X =
-          AdjoinRoot.mk (polyOfCode p) 1 by rw [AdjoinRoot.mk_X, h1, map_one])
-      rwa [CharTwo.sub_eq_add, add_comm] at this
-    have := natDegree_eq_zero_of_isUnit (hcop.of_mul_right_right.isUnit_of_dvd' dvd_rfl hdvd)
-    omega
-  have hord : orderOf (AdjoinRoot.root (polyOfCode p)) = mersenne p.log2 :=
-    ((Nat.dvd_prime hM).1 (orderOf_dvd_of_pow_eq_one hM1)).resolve_left hne
-  refine ⟨irreducible_of_orderOf_root (by omega) ?_, hord⟩
-  rw [hord, ZMod.card, hdeg]
-  rfl
 
 end Cslib

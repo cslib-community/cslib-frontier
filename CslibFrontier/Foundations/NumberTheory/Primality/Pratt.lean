@@ -16,12 +16,14 @@ public import Mathlib.NumberTheory.LucasPrimality
 A Pratt certificate proves that a number is prime by Lucas's converse of Fermat's theorem
 (Mathlib's `lucas_primality`): `p` is prime if some `a` has `a ^ (p - 1) = 1 (mod p)` and
 `a ^ ((p - 1) / q) ≠ 1 (mod p)` for every prime `q` dividing `p - 1`. The prime factors of
-`p - 1` are certified the same way, recursively. Pratt gives these rules on p. 215 of
-his paper and shows in Theorems 1 and 2 (pp. 216-217) that such certificates have polynomial
-size.
+`p - 1` are certified the same way, recursively. Pratt gives his rules for such proofs on p. 215
+of his paper; Theorems 1 and 2 (pp. 216-217) together show that the rules are sound and complete
+and that the proofs have polynomial size.
 
 Here a certificate is a list of steps (`Cslib.Pratt.Step`), each a number with its witness `a`
-and the prime factorization of `p - 1` (with multiplicity). A step may use as factors only the
+and the prime factorization of `p - 1` (with multiplicity). This step format is a variant of
+Pratt's rules, not his system itself: each step carries the whole factorization of `p - 1` at
+once, checked by multiplying it out. A step may use as factors only the
 numbers of earlier steps, and the factorization is checked by multiplying it out, so every prime
 divisor of `p - 1` occurs in it. The checker (`Cslib.Pratt.check`) uses only `Nat.powMod`,
 products and comparisons, so `decide +kernel` evaluates it with GMP arithmetic. The step for `2`

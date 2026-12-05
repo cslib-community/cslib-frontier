@@ -17,19 +17,27 @@ A natural number `m` codes the binary polynomial `Cslib.polyOfCode m`, whose coe
 `X ^ i` is bit `i` of `m`; addition is `xor`, multiplication by `X ^ k` a left shift
 (`Cslib.polyOfCode_xor`, `Cslib.polyOfCode_shiftLeft`), and the degree of a nonzero code is
 `Nat.log2`. These operations are evaluated by the kernel with GMP, so this file adds the
-remainder, the modular power and the greatest common divisor of codes as loops that
-`decide +kernel` runs fast, each with its meaning in `(ZMod 2)[X]`.
+remainder and the modular power of codes as loops that `decide +kernel` runs fast, each with its
+meaning in `(ZMod 2)[X]`.
 
 The loops are structural recursions on an explicit number of rounds (*fuel*), since the kernel does
 not unfold well-founded recursion such as `Cslib.clmul`'s. The fuel of `Cslib.clmulFuel`,
-`Cslib.modCode` and `Cslib.powModCode` suffices for every argument; the soundness of
-`Cslib.gcdCode` (a Bezout identity) holds for any number of rounds.
+`Cslib.modCode` and `Cslib.powModCode` suffices for every argument.
+
+**Relation to `BinaryPolynomial.lean`.** `Cslib.modBits` and `Cslib.modMulBits` in
+`CslibFrontier/Foundations/FieldTheory/Finite/BinaryPolynomial.lean` already compute remainders
+and products modulo a binary polynomial, on coefficient lists (`List Bool`), one list operation
+per coefficient. The codes here keep the whole polynomial in one natural number, so that a
+reduction step is one `xor` and one shift, which the kernel performs with GMP on the whole number
+at once. The order checks of `Cslib.checkOrder` reduce modulo polynomials of degree `23` in the
+tests, with powers up to `2 ^ 23 - 1`. The two representations are not unified here; `modBits`
+keeps its clients.
 
 ## Main definitions
 
 * `Cslib.clmulFuel`: carryless multiplication by structural recursion.
-* `Cslib.mulCode`, `Cslib.modCode`, `Cslib.powModCode`, `Cslib.gcdCode`: product, remainder,
-  modular power and greatest common divisor of codes.
+* `Cslib.mulCode`, `Cslib.modCode`, `Cslib.powModCode`: product, remainder and modular power of
+  codes.
 
 ## Main results
 
@@ -37,7 +45,6 @@ not unfold well-founded recursion such as `Cslib.clmul`'s. The fuel of `Cslib.cl
 * `Cslib.polyOfCode_modCode`: `modCode` is the remainder `Polynomial.modByMonic`.
 * `Cslib.mk_polyOfCode_powModCode`, `Cslib.powModCode_eq_one_iff`: `powModCode b e p` is
   `b ^ e` modulo `p`, and it is `1` exactly when `b ^ e = 1` in `AdjoinRoot (polyOfCode p)`.
-* `Cslib.isCoprime_of_gcdCode_eq_one`: a `gcdCode` of `1` certifies coprimality.
 -/
 
 @[expose] public section
@@ -229,35 +236,5 @@ theorem powModCode_eq_one_iff {p : ℕ} (hp : 1 ≤ p.log2) (b e : ℕ) :
   constructor
   · intro h; rw [h, polyOfCode_one, map_one]
   · exact eq_one_of_mk_polyOfCode_eq_one hp (modCode_lt hp0 _)
-
-/-! ### Greatest common divisor -/
-
-/-- Euclid's algorithm in `fuel` rounds. -/
-def gcdCodeAux : ℕ → ℕ → ℕ → ℕ
-  | 0, a, _ => a
-  | fuel + 1, a, b => if b = 0 then a else gcdCodeAux fuel b (modCode a b)
-
-/-- **A greatest common divisor** of two codes, by Euclid's algorithm. -/
-def gcdCode (a b : ℕ) : ℕ := gcdCodeAux (b.log2 + 2) a b
-
-private theorem bezout_gcdCodeAux (fuel : ℕ) : ∀ a b, ∃ u v : (ZMod 2)[X],
-    u * polyOfCode a + v * polyOfCode b = polyOfCode (gcdCodeAux fuel a b) := by
-  induction fuel with
-  | zero => exact fun a b => ⟨1, 0, by simp [gcdCodeAux]⟩
-  | succ fuel ih =>
-    intro a b
-    rw [gcdCodeAux]
-    split_ifs
-    · exact ⟨1, 0, by simp⟩
-    · obtain ⟨u, v, h⟩ := ih b (modCode a b)
-      obtain ⟨c, hc⟩ := dvd_polyOfCode_modCode_sub a b
-      rw [sub_eq_iff_eq_add] at hc
-      exact ⟨v, u + v * c, by rw [← h, hc]; ring⟩
-
-/-- **A `gcdCode` of `1` certifies that the polynomials are coprime.** -/
-theorem isCoprime_of_gcdCode_eq_one {a b : ℕ} (h : gcdCode a b = 1) :
-    IsCoprime (polyOfCode a) (polyOfCode b) := by
-  obtain ⟨u, v, huv⟩ := bezout_gcdCodeAux (b.log2 + 2) a b
-  exact ⟨u, v, by rw [huv, ← polyOfCode_one]; exact congrArg polyOfCode h⟩
 
 end Cslib

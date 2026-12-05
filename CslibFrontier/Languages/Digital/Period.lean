@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.Matrix
 public import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 public import Mathlib.Dynamics.PeriodicPts.Lemmas
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.IterateMulVec
 import Mathlib.Algebra.Polynomial.AlgebraMap
 
 /-!
@@ -36,7 +37,7 @@ satisfy their polynomial (`Cslib.Digital.aeval_companion`,
 exactly after the multiplicative order of `X` modulo `P`: the map `g ↦ g(C)` from `K[X]` sends
 every `g` coprime to `P` to an invertible matrix, so `(C ^ t - 1) x = 0` with `x ≠ 0` forces
 that `P` divides `X ^ t - 1` (`Cslib.Digital.minimalPeriod_mulVec`). With the order certified as
-`2 ^ n - 1` (`Cslib.OrderCert`, or `Cslib.rabinCheck` and Lucas-Lehmer), an LFSR has period
+`2 ^ n - 1` (`Cslib.checkOrder`, with Pratt certificates or Lucas-Lehmer), an LFSR has period
 `2 ^ n - 1` from every nonzero state (`Cslib.Digital.Netlist.minimalPeriod_step_of_primitive`).
 
 **Similarity.** A matrix `T` with a left inverse and `T C₁ = C₂ T` carries the orbits of `C₁` to
@@ -46,9 +47,9 @@ Fibonacci and a Galois implementation of one polynomial, the two families of out
 coincide. A concrete `T` is a certificate that `decide` checks.
 
 **Combined periods.** A pair of systems run together returns after the least common multiple of
-their periods (Mathlib's `Function.minimalPeriod_prodMap`); with coprime periods this is their
-product (`Cslib.Digital.minimalPeriod_prodMap_of_coprime`). A period `2 ^ n - 1` is odd, so it is
-coprime to every power of two (`Cslib.Digital.coprime_two_pow_sub_one_two_pow`).
+their periods (Mathlib's `Function.minimalPeriod_prodMap`). A period `2 ^ n - 1` is odd, so it is
+coprime to every power of two, and the combined period with a modulator of period `2 ^ k` is the
+product.
 
 ## Main definitions
 
@@ -63,7 +64,6 @@ coprime to every power of two (`Cslib.Digital.coprime_two_pow_sub_one_two_pow`).
   `Cslib.Digital.Netlist.minimalPeriod_step_of_primitive`,
   `Cslib.Digital.Netlist.isPeriodicPt_step`.
 * `Cslib.Digital.minimalPeriod_mulVec_of_similar`, `Cslib.Digital.readout_of_similar`.
-* `Cslib.Digital.minimalPeriod_prodMap_of_coprime`.
 -/
 
 @[expose] public section
@@ -96,13 +96,6 @@ private theorem companion_mulVec_of_lt (y : Fin n → Bool) (i : ℕ) (h : i + 1
 private theorem companion_mulVec_last (y : Fin n → Bool) (hn : 0 < n) :
     (companion n c *ᵥ y) ⟨n - 1, by omega⟩ = ∑ j : Fin n, c j * y j := by
   simp only [mulVec, dotProduct, companion, of_apply, show ¬(n - 1 + 1 < n) by omega, ↓reduceIte]
-
-/-- The iterates of a matrix-vector product are the products with the powers. -/
-theorem iterate_mulVec {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommSemiring R]
-    (M : Matrix ι ι R) (t : ℕ) (x : ι → R) : (M *ᵥ ·)^[t] x = (M ^ t) *ᵥ x := by
-  induction t with
-  | zero => simp
-  | succ t ih => rw [iterate_succ_apply', ih, pow_succ', mulVec_mulVec]
 
 /-- **The companion matrix satisfies its polynomial**:
 `C ^ n + sum_{j < n} c_j C ^ j = 0` for `C = companion n c`. In Fibonacci form the register holds
@@ -268,7 +261,7 @@ theorem isPeriodicPt_step (hA : N.isAffine = true) (h0 : N.step 0 0 = 0) {p : �
 
 /-- **An LFSR with a primitive feedback polynomial has period `2 ^ n - 1` from every nonzero
 state**, with primitivity certified by `Cslib.OrderCert.irreducible_and_orderOf_root` or
-`Cslib.irreducible_and_orderOf_root_of_rabinCheck`. -/
+`Cslib.irreducible_and_orderOf_root_of_checkOrder`. -/
 theorem minimalPeriod_step_of_primitive (hA : N.isAffine = true) (h0 : N.step 0 0 = 0) {p : ℕ}
     (hP : aeval N.stateMatrix ((polyOfCode p).map BitString.bitEquiv.toRingHom) = 0)
     (hprim : Irreducible (polyOfCode p) ∧
@@ -328,25 +321,5 @@ theorem readout_of_similar (hT : T' * T = 1) (hs : T * C₁ = C₂ * T) (t : ℕ
     simp only [mulVec_mulVec, hT', mul_one]
 
 end Similar
-
-/-! ### Combined periods -/
-
-/-- **Two systems with coprime periods**, run together, return after the product of the
-periods. -/
-theorem minimalPeriod_prodMap_of_coprime {α β : Type*} (f : α → α) (g : β → β) (x : α)
-    (y : β) (h : (minimalPeriod f x).Coprime (minimalPeriod g y)) :
-    minimalPeriod (Prod.map f g) (x, y) = minimalPeriod f x * minimalPeriod g y := by
-  rw [minimalPeriod_prodMap, h.lcm_eq_mul]
-
-/-- `2 ^ n - 1` is odd for `n ≠ 0`, so coprime to every power of two. -/
-theorem coprime_two_pow_sub_one_two_pow {n : ℕ} (hn : n ≠ 0) (k : ℕ) :
-    (2 ^ n - 1).Coprime (2 ^ k) := by
-  refine Nat.Coprime.pow_right k ?_
-  rw [Nat.coprime_two_right]
-  have := Nat.one_lt_two_pow hn
-  exact ⟨2 ^ (n - 1) - 1, by
-    rw [show 2 ^ n = 2 * 2 ^ (n - 1) by rw [← pow_succ']; congr 1; omega]
-    have : 1 ≤ 2 ^ (n - 1) := Nat.one_le_two_pow
-    omega⟩
 
 end Cslib.Digital
