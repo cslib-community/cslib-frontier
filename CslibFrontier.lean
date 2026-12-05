@@ -1517,6 +1517,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Exec
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
+public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Concrete
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Init
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.MinRep
 public import CslibFrontier.Foundations.Data.Nat.SummationByParts
@@ -7189,6 +7190,7 @@ public import CslibFrontier.Tactic.CircuitBound.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.TargetCap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.CountedController
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
+public import CslibFrontier.Crypto.Computational.GMW.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSize
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
@@ -8331,6 +8333,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Disi
 public import CslibFrontier.DataStructure.VanEmdeBoas.Layout
 public import CslibFrontier.Probability.SaksZhou.Sweep
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.LowerRank
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
