@@ -2168,6 +2168,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
+public import CslibFrontier.Crypto.Protocols.Threshold.Signature
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Trees
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.HeapStatement
