@@ -47,11 +47,11 @@ The library already contains Four-Russians carryless multiplication tables in
   not divide `w`) and are specialized to the fixed `reducedChunkBits` / `reducedPackShift` /
   `HashParams` universe-reduction layout.
 
-By contrast, `#5349`
-(`CslibFrontier/DataStructure/Dictionary/SubconstantRedundancy/BitBudget.lean`) requires
-cross-word-straddling `BitPackedArray` storage (`packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w`
-words) for an arbitrary runtime chunk width `b_tri` (including `b_tri = 0`) over a minimal 3-word
-`ClmulInitEnv`.
+For the planned integration with `#5349`, this module chooses `BitPackedArray` storage, which
+allows entries to straddle word boundaries. The initializer fills a preallocated slice of
+`packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w` words, including the guard words, for an arbitrary
+runtime chunk width `b_tri` (including `b_tri = 0`) over a 3-word `ClmulInitEnv`.
+`BitBudget.lean` accounts for the shared tables in bits, independently of this layout.
 
 ## Main definitions
 
@@ -262,15 +262,14 @@ private theorem initClmulStep_framedTriple {w clmulBase b_tri k : ℕ} {s : Memo
           r = k + 1 ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
           (∀ i < k + 1, readPacked clmulBase (2 * b_tri) w t.mem i =
             clmul (i >>> b_tri) (i &&& (2 ^ b_tri - 1))) := by
-    have hW := framedTriple_writePackedGen (w := w) (base := clmulBase) (offset := 0) (N := N)
+    have hW := (framedTriple_writePackedGen (w := w) (base := clmulBase) (offset := 0) (N := N)
       (k := 2 * b_tri) (idx := k) (val := val)
       (S := Set.Ico clmulBase (clmulBase + packedWords N (2 * b_tri) w))
       hw_pos h2b_lt.le hk hwf (by simpa only [Nat.add_zero] using hfr)
-      (by simpa only [Nat.add_zero] using subset_rfl)
-    framed_triple
-    refine ⟨rfl, rfl,
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow hw_pos h2b_lt.le hwf.mem_fits k val⟩,
-      fun i hi => ?_⟩
+      (by simpa only [Nat.add_zero] using subset_rfl)).wellFormed hwf
+    refine hW.call (c₂ := 0) subset_rfl ?_
+    rintro _ _ ⟨⟨_, rfl⟩, hwf'⟩ _
+    refine .pure ⟨rfl, rfl, hwf', fun i hi => ?_⟩
     rw [Nat.add_zero]
     rcases eq_or_ne i k with rfl | hne
     · rw [hval, readPacked_writePacked_self _ _ _ _ _ (clmul_lt_two_pow_two_mul hu_lt hv_lt)]
