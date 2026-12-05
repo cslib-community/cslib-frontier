@@ -166,17 +166,17 @@ private theorem foldl_countStep (pred : P → List Bool → Bool) (x : ℕ × P)
       exact Prod.ext rfl (by omega)
 
 private theorem prefix_payload_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
-    (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.1 = x := by
-  rw [BooleanFold.prefix_accumulator,
-    ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
-    foldl_countStep]
+    (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.1 = x :=
+  (congrArg Prod.fst (BooleanFold.prefix_accumulator ..)).trans <| by
+    rw [← List.foldl_map (f := lowBits x.1)
+        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep]
 
 private theorem prefix_count_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 =
-      ((List.range j).map (lowBits x.1)).countP (pred x.2) := by
-  rw [BooleanFold.prefix_accumulator,
-    ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
-    foldl_countStep, Nat.zero_add]
+      ((List.range j).map (lowBits x.1)).countP (pred x.2) :=
+  (congrArg Prod.snd (BooleanFold.prefix_accumulator ..)).trans <| by
+    rw [← List.foldl_map (f := lowBits x.1)
+        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep, Nat.zero_add]
 
 private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 ≤ j := by
@@ -185,8 +185,9 @@ private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ
 
 private theorem run_count_eq_card_filter (pred : P → List Bool → Bool) (x : ℕ × P) :
     (BooleanFold.run (countStep pred) x.1 (x, 0)).2.2.2 =
-      (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card := by
-  rw [BooleanFold.run_accumulator, foldl_countStep, Nat.zero_add, countP_enumList]
+      (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card :=
+  (congrArg Prod.snd (BooleanFold.run_accumulator ..)).trans <| by
+    rw [foldl_countStep, Nat.zero_add, countP_enumList]
 
 open ComputableInPolyTime in
 /-- If evaluating `pred` on `(payload, word)` is polynomial-time, then one streaming `countStep`
