@@ -72,6 +72,13 @@ namespace CslibFrontierTests.TwoPortBounds
 open Complex Matrix Polynomial Cslib Cslib.LinearAlgebra Cslib.Electrical Cslib.ComplexBox
   Cslib.Electrical.TwoPort
 
+-- A negative endpoint uses a reciprocal dyadic scale here.
+example : roundBelow 1 (-13 / 2) = -8 ∧ roundAbove 1 (-13 / 2) = -6 := by
+  decide +kernel
+
+example : Rat.roundDown 0 (-13 / 2) = 0 ∧ Rat.roundUp 0 (-13 / 2) = 0 := by
+  decide +kernel
+
 /-- The series resistance, `100 Ω`. -/
 def R : ℚ := 100
 
