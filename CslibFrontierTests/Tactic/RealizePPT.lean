@@ -197,8 +197,8 @@ run_meta do
     throwError
       "expected exactly 1 ComputableInPolyTime.optionElimWithInput occurrence, found {elimCount}"
 
-/-- Single-use nontrivial `let` binding should zeta-substitute without creating a `comp'`
-sharing wrapper. -/
+/-- Single-use nontrivial `let` binding should zeta-substitute without creating an extra
+`tryLetStep` sharing wrapper (`comp'`/`prod` counts match the un-bound expression). -/
 private theorem singleUseLetCert :
     ComputableInPolyTime
       (fun x : Option Bool × List Bool =>
@@ -207,13 +207,23 @@ private theorem singleUseLetCert :
       (encProd (encSilentOption encBool) encBits) encBool := by
   realize_ppt
 
+private theorem singleUseDirectCert :
+    ComputableInPolyTime
+      (fun x : Option Bool × List Bool => !(x.1.isNone || x.2.contains true))
+      (encProd (encSilentOption encBool) encBits) encBool := by
+  realize_ppt
+
 run_meta do
-  let info ← Lean.getConstInfo ``singleUseLetCert
-  let some val := info.value? (allowOpaque := true)
+  let some letVal := (← Lean.getConstInfo ``singleUseLetCert).value? (allowOpaque := true)
     | throwError "missing singleUseLetCert proof term"
-  let compCount := countConstOccurrences ``ComputableInPolyTime.comp' val
-  if compCount != 0 then
-    throwError "expected singleUseLetCert not to emit ComputableInPolyTime.comp', found {compCount}"
+  let some dirVal := (← Lean.getConstInfo ``singleUseDirectCert).value? (allowOpaque := true)
+    | throwError "missing singleUseDirectCert proof term"
+  let compLet := countConstOccurrences ``ComputableInPolyTime.comp' letVal
+  let compDir := countConstOccurrences ``ComputableInPolyTime.comp' dirVal
+  let prodLet := countConstOccurrences ``ComputableInPolyTime.prod letVal
+  let prodDir := countConstOccurrences ``ComputableInPolyTime.prod dirVal
+  if compLet != compDir || prodLet != prodDir then
+    throwError "singleUseLetCert mismatch: comp'=({compLet},{compDir}), prod=({prodLet},{prodDir})"
 
 /-- Constructor-applied inductive matcher exposed by unfolding a `[hint]` reduces before solving
 while preserving `let` sharing (regression test for `ACTMQPolyTime.lean:1129`). -/

@@ -163,14 +163,19 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
       (fun w => (dhRealNetPort F descDecoder).queryDecoder.decode w) encBits
       (encSum (keGroupPartyPort F descDecoder).query (encSum encUnit duplexNetPort.query)) := by
     rw [← hrawQ]; exact (dhRealNetPort F descDecoder).queryDecoder.computableInPolyTime
-  dsimp only [wordHandle, WordInterface.net, dhSimWordCodec_enc, dhSimWordCodec_decode, dhSim,
-    StateT.run]
+  refine IsOraclePPTOn.congr (program := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
+    (fun result : DhRealR F × DhSimState =>
+      ((dhRealNetPort F descDecoder).reply result.1, encDhSimState result.2)) <$>
+      ProbOracleComp.lowerWith (WordInterface.net (dhIdealNetPort F descDecoder)) x.1.replyBound
+        (((dhSim F x.1.secParam x.1.corrupted).handle
+          ((dhRealNetPort F descDecoder).queryDecoder.decode x.2.1.2)).run
+          (dhSimStateDecoder.decode x.2.2))) ?_
+    (fun _ _ _ _ => by
+      simp only [wordHandle, WordInterface.net, dhSimWordCodec_enc, dhSimWordCodec_decode]; rfl)
+  dsimp only [dhSim, StateT.run, netSpec]
   sum_match_to_elim
   simp only [sum_elim_apply, lowerWith_sum_elim, map_sum_elim, lowerWith_pure, lowerWith_bind,
-    lowerWith_sample, map_bind, map_pure, bind_assoc, pure_bind, Function.comp_def]
-  sum_match_to_elim
-  simp only [lowerWith_sum_elim, map_sum_elim, lowerWith_pure, lowerWith_bind, lowerWith_sample,
-    lowerWith_dhCallBackdoors_eq, map_bind, map_pure, bind_assoc, pure_bind, Function.comp_def]
+    lowerWith_sample, lowerWith_dhCallBackdoors_eq, map_bind, map_pure]
   realize_ppt
 
 private abbrev sendPred (mw : ℕ) : DhRealQ → Prop
