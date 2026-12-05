@@ -27,6 +27,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -42,7 +44,12 @@ import CslibFrontier.Tactic.SuppCases
 
 Establishes exact `PMF` correspondence between `wordDetScheme` games/reductions and
 their typed counterparts in `CslibFrontier/Crypto/Protocols/UOV/HashAndSign.lean`,
-yielding `wordDetScheme_eufCma_of_wordPreimageSimulatable`.
+yielding `wordDetScheme_eufCma_of_wordPreimageSimulatable`. This promotes the finite
+typed classical no-retry ROM reduction to the strict PPT word instance `wordDetScheme`
+under novel `WordPreimageSimulatable` (`PS`) and `WordPreimageResistant` (cf.
+`[KosugeXagawa2022]`, Figs. 3–4, Defs. 4 & 7, Thm. 1), while the typed query-bounded
+theorems and idealized inversion-table `detScheme` in `HashAndSign.lean` retain their
+original scope.
 -/
 
 public section
@@ -318,29 +325,30 @@ private theorem eval_detPSDistinguisher_of_oracle
     intro q ⟨cacheW, signedW⟩ hinv
     cases hlook : cacheW.lookup q.2 with
     | some entry =>
-      have hinv_e := hinv (q.2, entry) (list_mem_of_lookup_eq_some hlook)
+      have hinv_e := hinv (q.2, entry) (List.mem_of_lookup_eq_some hlook)
       cases hop : q.1 with
       | true =>
         simp only [stepL, stepR, wordDetPSHandler, hop, runWith_detAdapt_wordQuery_true, midR,
-          StateT.run, detPSHandler, repPS, list_lookup_map_snd_dec, hlook, Option.map_some,
-          Option.isSome_some, Option.getD_some, ↓reduceIte, ProbOracleComp.run_pure,
-          ProbComp.eval_pure, PMF.pure_map]
+          StateT.run, detPSHandler, repPS, List.lookup_map_snd, list_lookup_instBEq_eq_dec, hlook,
+          Option.map_some, Option.isSome_some, Option.getD_some, ↓reduceIte,
+          ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_map]
         simp only [repEntry, encBitString_ofList_eq hinv_e.1]
       | false =>
         have hclip := clipPreimageWord_map_val_eq bound hinv_e.2
         simp only [stepL, stepR, wordDetPSHandler, hop, runWith_detAdapt_wordQuery_false, midR,
-          StateT.run, detPSHandler, repPS, list_lookup_map_snd_dec, hlook, Option.map_some,
-          Option.isSome_some, Option.getD_some, Bool.false_eq_true, ↓reduceIte,
+          StateT.run, detPSHandler, repPS, List.lookup_map_snd, list_lookup_instBEq_eq_dec, hlook,
+          Option.map_some, Option.isSome_some, Option.getD_some, Bool.false_eq_true, ↓reduceIte,
           ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_map]
         simp only [repEntry, hclip]
     | none =>
       cases hop : q.1 with
       | true =>
         simp only [stepL, stepR, wordDetPSHandler, hop, runWith_detAdapt_wordQuery_true, midR,
-          StateT.run, detPSHandler, repPS, list_lookup_map_snd_dec, hlook, Option.map_none,
-          Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
-          ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure,
-          ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm]
+          StateT.run, detPSHandler, repPS, List.lookup_map_snd, list_lookup_instBEq_eq_dec, hlook,
+          Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
+          ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+          pmf_norm]
         rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
           PMF.pure (yx.1,
             (((q.2, yx) :: cacheW).map fun x => (x.1, repEntry x.2), signedW)))]
@@ -349,10 +357,11 @@ private theorem eval_detPSDistinguisher_of_oracle
           clipPreimageWord_map_val_self]
       | false =>
         simp only [stepL, stepR, wordDetPSHandler, hop, runWith_detAdapt_wordQuery_false, midR,
-          StateT.run, detPSHandler, repPS, list_lookup_map_snd_dec, hlook, Option.map_none,
-          Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
-          ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure,
-          ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm]
+          StateT.run, detPSHandler, repPS, List.lookup_map_snd, list_lookup_instBEq_eq_dec, hlook,
+          Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
+          ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+          pmf_norm]
         rw [eval_bind_take_decodeWordPSReplyList hO_bound hO_eq (k := fun yx =>
           PMF.pure (encSilentOption encBits yx.2,
             (((q.2, yx) :: cacheW).map fun x => (x.1, repEntry x.2), q.2 :: signedW)))]
@@ -380,16 +389,17 @@ private theorem eval_detPSDistinguisher_of_oracle
   cases hlook : cacheW.lookup res.1 with
   | some entry =>
     have hy_enc :=
-      encBitString_ofList_eq (hinv' (res.1, entry) (list_mem_of_lookup_eq_some hlook)).1
-    simp only [list_contains_instBEq_eq_dec, list_lookup_map_snd_dec, hlook, Option.map_some,
-      Option.isSome_some, ↓reduceIte, Option.getD_some, ProbOracleComp.run_bind,
-      ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      toBoundedTyped_check_eq, hclip]
+      encBitString_ofList_eq (hinv' (res.1, entry) (List.mem_of_lookup_eq_some hlook)).1
+    simp only [list_contains_instBEq_eq_dec, List.lookup_map_snd, list_lookup_instBEq_eq_dec,
+      hlook, Option.map_some, Option.isSome_some, ↓reduceIte, Option.getD_some,
+      ProbOracleComp.run_bind, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, toBoundedTyped_check_eq, hclip]
     simp only [repEntry, hy_enc]
   | none =>
-    simp only [list_lookup_map_snd_dec, hlook, Option.map_none, Option.isSome_none,
-      Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+    simp only [List.lookup_map_snd, list_lookup_instBEq_eq_dec, hlook, Option.map_none,
+      Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
+      ProbOracleComp.run_sample, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform]
     refine bind_sampleList_congr _ _ fun y => ?_
     simp only [list_contains_instBEq_eq_dec, toBoundedTyped_check_eq, hclip, ← encBitString_apply]
 
@@ -538,7 +548,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     have hlu_rep :
         (repR (cacheT, signedT, hCount)).cache.lookup q.2 =
           (cacheT.lookup q.2).map repEntry :=
-      list_lookup_map_snd_inst inferInstance repEntry cacheT q.2
+      List.lookup_map_snd cacheT repEntry q.2
     have hsmp := wordSampleSimPair_eq_map sys n bound
       (fun s hs => hboundSample (pk, sk) hkeys s hs)
     cases hlook : cacheT.lookup q.2 with
@@ -630,7 +640,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
   have hlu :
       (repR (cacheT, signedT, hCount)).cache.lookup res.1 =
         (cacheT.lookup res.1).map repEntry :=
-    list_lookup_map_snd_inst inferInstance repEntry cacheT res.1
+    List.lookup_map_snd cacheT repEntry res.1
   dsimp only [repR, wordDetDecodeSig, DetPSOneReplayOut.msg, DetPSOneReplayOut.sig,
     DetPSOneReplayOut.state, DetPSOneState.cache, DetPSOneState.signed,
     DetPSOneState.hCount] at hlu ⊢
@@ -693,7 +703,7 @@ private theorem eval_wordTargetGame_detInverterWord_eq
     detInverterWord, detInverter, ProbComp.eval_bind, ProbComp.eval_pure]
   change ((ProbComp.eval (sys.keyGen n)).bind _) = ((ProbComp.eval (sys.keyGen n)).bind _)
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  simp only [ProbComp.eval_uniform, PMF.bind_bind]
+  simp only [ProbComp.eval_uniform, ProbComp.eval_unifFin, PMF.bind_bind]
   refine bind_sampleList_congr _ _ fun yStar => ?_
   simp only [← encBitString_apply]
   rw [bind_sampleDyadicIndex_eq]
@@ -779,29 +789,29 @@ private theorem eval_wordTargetGame_detInverterWord_eq
       (fun s hs => hboundSample (pk, sk) hkeys s hs)
     cases hlook : cacheW.lookup q.2 with
     | some entry =>
-      have hinv_e := hinv (q.2, entry) (list_mem_of_lookup_eq_some hlook)
+      have hinv_e := hinv (q.2, entry) (List.mem_of_lookup_eq_some hlook)
       cases hop : q.1 with
       | true =>
         simp only [stepL, stepR, wordDetInvHandler, DetInvState.cache, hop,
-          runWith_detAdapt_wordQuery_true, midR, detInvHandler, repInv, list_lookup_map_snd_dec,
-          hlook, Option.map_some, Option.isSome_some, Option.getD_some, ↓reduceIte,
-          ProbComp.eval_pure, PMF.pure_map]
+          runWith_detAdapt_wordQuery_true, midR, detInvHandler, repInv, List.lookup_map_snd,
+          list_lookup_instBEq_eq_dec, hlook, Option.map_some, Option.isSome_some, Option.getD_some,
+          ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
         simp only [repEntry, encBitString_ofList_eq hinv_e.1]
       | false =>
         cases hk : entry.isKnown with
         | true =>
           have hclip := clipPreimageWord_map_val_eq bound hinv_e.2.2
           simp only [stepL, stepR, wordDetInvHandler, DetInvState.cache, hop,
-            runWith_detAdapt_wordQuery_false, midR, detInvHandler, repInv, list_lookup_map_snd_dec,
-            hlook, Option.map_some, Option.isSome_some, Option.getD_some, Bool.false_eq_true,
-            ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+            runWith_detAdapt_wordQuery_false, midR, detInvHandler, repInv, List.lookup_map_snd,
+            list_lookup_instBEq_eq_dec, hlook, Option.map_some, Option.isSome_some,
+            Option.getD_some, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
           simp only [repEntry, hk, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, hclip]
         | false =>
           have hxnone : entry.xOpt = none := hinv_e.2.1 hk
           simp only [stepL, stepR, wordDetInvHandler, DetInvState.cache, hop,
-            runWith_detAdapt_wordQuery_false, midR, detInvHandler, repInv, list_lookup_map_snd_dec,
-            hlook, Option.map_some, Option.isSome_some, Option.getD_some, Bool.false_eq_true,
-            ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+            runWith_detAdapt_wordQuery_false, midR, detInvHandler, repInv, List.lookup_map_snd,
+            list_lookup_instBEq_eq_dec, hlook, Option.map_some, Option.isSome_some,
+            Option.getD_some, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
           simp only [repEntry, hk, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
             hxnone, Option.map_none]
     | none =>
@@ -812,7 +822,7 @@ private theorem eval_wordTargetGame_detInverterWord_eq
         dsimp only [wordDetInvHandler, detInvHandler, DetInvState.cache, DetInvState.hCount,
           DetTargetCaller.yStarWord, DetTargetCaller.n, DetTargetCaller.pk, DetTargetCaller.jVal,
           repInv]
-        rw [hlook, list_lookup_map_snd_dec, hlook, Option.map_none]
+        rw [hlook, list_lookup_instBEq_eq_dec, List.lookup_map_snd, hlook, Option.map_none]
         by_cases hj : hCount = jStar.val
         · simp only [hop, hj, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
             ProbComp.eval_pure, PMF.pure_map]
@@ -830,7 +840,7 @@ private theorem eval_wordTargetGame_detInverterWord_eq
         rw [hop, runWith_detAdapt_wordQuery_false]
         dsimp only [wordDetInvHandler, detInvHandler, DetInvState.cache, DetTargetCaller.n,
           DetTargetCaller.pk, repInv]
-        rw [hlook, list_lookup_map_snd_dec, hlook, Option.map_none]
+        rw [hlook, list_lookup_instBEq_eq_dec, List.lookup_map_snd, hlook, Option.map_none]
         simp only [hop, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
           ProbComp.eval_pure, pmf_norm, hsmp]
         refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_

@@ -769,7 +769,7 @@ private theorem eval_wordTargetGame_saltedInverterWord_eq
     saltedInverterWord, saltedInverter, ProbComp.eval_bind, ProbComp.eval_pure]
   change ((ProbComp.eval (sys.keyGen n)).bind _) = ((ProbComp.eval (sys.keyGen n)).bind _)
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  simp only [ProbComp.eval_uniform, PMF.bind_bind]
+  simp only [ProbComp.eval_uniform, ProbComp.eval_unifFin, PMF.bind_bind]
   refine bind_sampleList_congr _ _ fun yStar => ?_
   simp only [← encBitString_apply]
   rw [bind_sampleDyadicIndex_eq]
