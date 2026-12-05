@@ -32,8 +32,9 @@ replies on just those addresses preserves the decision distribution for every fi
 At a terminal root the program agrees with the codec-backed `reedSolomonWordOracleCheck`
 against every fixed word oracle. For any input codeword, a fixed proof gives perfect
 completeness. For arbitrary fixed replies, the rejection probability bounds the decoded
-input's relative distance to the code up to a rank-dependent factor. Recursive
-distributional agreement with the typed verifier remains open in #10719.
+input's relative distance to the code up to a rank-dependent factor. The paper's
+field-symbol soundness statement and recursive distributional agreement with the typed
+verifier remain open in #10719.
 
 ## Main definitions
 
@@ -472,13 +473,19 @@ private theorem exists_reedSolomon_count_le_encoded_rejection {w k : ℕ} (hw : 
     simp only [f, ReedSolomonSplit.combinedTableOfReply_on_graph] at hdist
     exact hdist
 
-/-- For every fixed oracle reply function, the encoded check's rejection probability
-bounds the decoded input's relative distance to the Reed–Solomon code, up to
-`880 ^ Nat.clog 2 (k - 5)` at rank `k`. This adapts the induction of
-[BenSassonSudan2008], Lemma 6.11 (pp. 591–594), to the encoded verifier with an
-explicit factor in place of the paper's `c` raised to `log k`.
-The degree cutoff `Nat.card L / 8` gives the paper's inclusive bound
-`2 ^ (k - 3) - 1` for `k ≥ 3`; below that rank the code contains only the zero word. -/
+/-- For every fixed reply function, rejection by the encoded verifier bounds the
+decoded input's relative symbol distance to the Reed–Solomon code, up to
+`880 ^ Nat.clog 2 (k - 5)` at rank `k`.
+
+The verifier uses `BinaryField w` with `2 ≤ w` and a valid multiplication table.
+Each request carries an input or proof tag and a bit-list address. Replies are arbitrary
+bit lists, decoded from their first `w` bits with missing bits set to zero.
+
+The proof uses the inductive distance transfer of [BenSassonSudan2008], Lemma 6.11
+(pp. 591–594). For `k ≥ 3`, the strict cutoff `Nat.card L / 8` gives the same inclusive
+degree `2 ^ (k - 3) - 1` as in the paper. Below rank three the code contains only the
+zero word. The paper's formulation with field-symbol input and structured proof data
+remains open in #10719. -/
 theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
