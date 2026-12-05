@@ -287,6 +287,16 @@ private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZM
   congr 2 with a
   cases a <;> rfl
 
+/-- On the input graph, the decoded table reads the input channel at the point's
+coordinates. -/
+theorem ReedSolomonSplit.combinedTableOfReply_on_graph (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (reply : Bool × List Bool → List Bool) (z : L) :
+    split.combinedTableOfReply B L reply z (split.vertical.eval z) =
+      BinaryField.fieldOfBits B
+        (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val))) := by
+  rw [combinedTableOfReply, combinedTable_on_graph]
+  rfl
+
 /-- Reading a valid table cell through the encoded router gives the corresponding value
 of the typed table formed from the decoded word and proof replies. -/
 theorem fieldOfBits_reedSolomonTableRequestOfBasis (B : Basis (Fin n) (ZMod 2) F)
@@ -761,6 +771,76 @@ theorem run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
   intro path
   rw [ProbOracleComp.run, OracleComp.interpret_sumHandler_liftRight,
     OracleComp.interpret_pure_eq_evalPure]
+
+/-- For fixed bit-list replies, the codec-backed verifier at a nonterminal root chooses
+a branch fairly and its label uniformly, then runs the child verifier with pulled-back
+replies. The child uses its ordered basis from `bases`. -/
+theorem eval_run_reedSolomonWordOracleCheck_of_large (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (reply : Bool × List Bool → List Bool) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run (fun a => pure (reply a))) =
+      (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+        if row then (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+          ProbComp.eval ((reedSolomonWordOracleCheck B bases (split.rowSpace label)).run
+            (fun a => pure (reply (reedSolomonPullbackRequest table parent true
+              (List.ofFn (BinaryField.basisEquivBits B label.val)) a))))
+        else (Probability.PMF.uniformOfFintype split.columnLabels).bind fun label =>
+          ProbComp.eval ((reedSolomonWordOracleCheck B bases split.columnSpace).run
+            (fun a => pure (reply (reedSolomonPullbackRequest table parent false
+              (List.ofFn (BinaryField.basisEquivBits B label.val)) a)))) := by
+  intro split parent
+  have evalResult (S : Submodule (ZMod 2) F) (answer : Bool × List Bool → List Bool) :
+      ProbComp.eval ((reedSolomonWordOracleCheck B bases S).run (fun a => pure (answer a))) =
+        (AdditiveReedSolomonPath.sample bases S).bind fun path =>
+          PMF.pure (OracleComp.evalPure
+            (fun a => BinaryField.fieldOfBits B
+              (answer ((reedSolomonOracleCodec B bases S).encodeQuery a)))
+            path.queryPlan.oracleCheck) := by
+    rw [run_reedSolomonWordOracleCheck, ProbComp.eval_bind]
+    simp only [ProbComp.eval_pure, AdditiveReedSolomonPath.sample]
+  have pullback {S : Submodule (ZMod 2) F} (path : AdditiveReedSolomonPath bases S)
+      (route : (S ⊕ AdditiveReedSolomonProofAddress bases S) →
+        Option (L ⊕ AdditiveReedSolomonProofAddress bases L))
+      (lift : Bool × List Bool → Bool × List Bool)
+      (hroute : ∀ q, (route q).map (reedSolomonOracleCodec B bases L).encodeQuery =
+        some (lift ((reedSolomonOracleCodec B bases S).encodeQuery q))) :
+      OracleComp.evalPure
+        (fun a => BinaryField.fieldOfBits B
+          (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
+        (path.queryPlan.pullback route).oracleCheck =
+      OracleComp.evalPure
+        (fun a => BinaryField.fieldOfBits B
+          (reply (lift ((reedSolomonOracleCodec B bases S).encodeQuery a))))
+        path.queryPlan.oracleCheck := by
+    rw [Bool.eq_iff_iff, ReedSolomonQueryPlan.evalPure_oracleCheck,
+      ReedSolomonQueryPlan.evalPure_oracleCheck, ReedSolomonQueryPlan.word_pullback]
+    have hreplies (q : S ⊕ AdditiveReedSolomonProofAddress bases S) :
+        ((route q).map (fun a => BinaryField.fieldOfBits B
+          (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))).getD 0 =
+          BinaryField.fieldOfBits B
+            (reply (lift ((reedSolomonOracleCodec B bases S).encodeQuery q))) := by
+      change ((route q).map ((BinaryField.fieldOfBits B ∘ reply) ∘
+        (reedSolomonOracleCodec B bases L).encodeQuery)).getD 0 = _
+      rw [← Option.map_map, hroute, Option.map_some, Option.getD_some]
+      rfl
+    simp only [hreplies]
+    rfl
+  rw [evalResult, AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.bind_bind]
+  congr 1
+  funext row
+  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, pmf_norm] <;>
+    congr 1 <;> funext label <;> rw [evalResult] <;> congr 1 <;> funext path <;>
+    apply congrArg PMF.pure
+  · exact pullback path (AdditiveReedSolomonPath.routeColumn hlarge label) _
+      (reedSolomonPullbackRequest_column_eq_encodeQuery B htable hlarge label)
+  · exact pullback path (AdditiveReedSolomonPath.routeRow hlarge label) _
+      (reedSolomonPullbackRequest_row_eq_encodeQuery B htable hlarge label)
 
 /-- With the encoded input word and proof tree as oracles, the word verifier has the same
 outcome distribution as the recursive randomized check. -/

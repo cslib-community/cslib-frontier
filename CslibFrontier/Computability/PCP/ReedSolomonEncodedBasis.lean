@@ -70,68 +70,33 @@ theorem computableInPolyTime_reedSolomonColumnBasisWords {γ : Type} {input : γ
   exact BinaryField.computableInPolyTime_subspaceEvalWords htable
     (listTakeWithInput hparent hcut) (listDropWithInput hparent hcut)
 
-/-- With a valid table and an independent parent family, the computed words encode a basis
-of the common column domain. They are the images of the suffix vectors in parent order. -/
-theorem reedSolomonColumnBasisWords_of_basis {F : Type*} [Field F] [Algebra (ZMod 2) F]
-    [FiniteDimensional (ZMod 2) F] {n k : ℕ}
+/-- With a valid table, the computed column words encode the ordered typed basis. -/
+theorem reedSolomonColumnBasisWords_of_basis {F : Type*} [Field F] [Algebra (ZMod 2) F] {n k : ℕ}
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F)
     (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
-    let split := reedSolomonSplitOfBasis v hk
     let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
-    ∃ basis : Basis (Fin (k - k / 2)) (ZMod 2) split.columnSpace,
-      reedSolomonColumnBasisWords table (List.ofFn (encode ∘ v)) =
-        List.ofFn fun i => encode (basis i).val := by
-  let split := reedSolomonSplitOfBasis v hk
-  let cut : Fin k := ⟨k / 2, by omega⟩
+    reedSolomonColumnBasisWords table (List.ofFn (encode ∘ v)) =
+      List.ofFn fun i => encode (reedSolomonColumnBasis v hv hk i).val := by
   let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
   let parent := List.ofFn (encode ∘ v)
   let lower : Fin (k / 2) → F := fun i => v (Fin.castLE (Nat.div_le_self k 2) i)
-  let suffixIndex (i : Fin (k - k / 2)) : Fin k := ⟨k / 2 + i, by omega⟩
-  let suffix := v ∘ suffixIndex
-  have hi : Function.Injective suffixIndex := by
-    intro i j h
-    apply Fin.ext
-    have hval := congrArg Fin.val h
-    exact Nat.add_left_cancel hval
-  have hrange : Set.range suffix = v '' (Finset.Ici cut : Set (Fin k)) := by
-    ext x
-    constructor
-    · rintro ⟨i, rfl⟩
-      exact ⟨suffixIndex i, Finset.mem_Ici.mpr (by change k / 2 ≤ k / 2 + i; omega), rfl⟩
-    · rintro ⟨j, hj, rfl⟩
-      have hj' : cut ≤ j := Finset.mem_Ici.mp hj
-      let i : Fin (k - k / 2) := ⟨j - k / 2, by omega⟩
-      have hij : suffixIndex i = j := Fin.ext (Nat.add_sub_of_le hj')
-      exact ⟨i, congrArg v hij⟩
-  have hspan : Submodule.span (ZMod 2) (Set.range suffix) = split.rowLabels :=
-    congrArg (Submodule.span (ZMod 2)) hrange
-  let φ := (isLinearized_subspacePoly lower).toLinearMap
-  have hinj : Set.InjOn φ (Submodule.span (ZMod 2) (Set.range suffix)) := by
-    rw [hspan]
-    exact (reedSolomon_row_column_domains_of_basis v hv hk).1
-  have hIndependent : LinearIndependent (ZMod 2) (φ ∘ suffix) :=
-    (hv.comp suffixIndex hi).map_injOn φ hinj
-  have himage : Submodule.span (ZMod 2) (Set.range (φ ∘ suffix)) = split.columnSpace := by
-    rw [Set.range_comp, ← Submodule.map_span, hspan]
-    rfl
-  let basis := (Basis.span hIndependent).map (LinearEquiv.ofEq _ _ himage)
-  refine ⟨basis, ?_⟩
+  let suffix (i : Fin (k - k / 2)) := v ⟨k / 2 + i, by omega⟩
   have hprefix : parent.take (k / 2) = List.ofFn (encode ∘ lower) :=
     (Fin.ofFn_take_eq_take_ofFn (Nat.div_le_self k 2) (encode ∘ v)).symm
   have hsuffix : parent.drop (k / 2) = (List.ofFn suffix).map encode := by
     apply List.ext_getElem (by simp [parent])
     intro i hi₁ hi₂
     simp only [parent, List.getElem_drop, List.getElem_ofFn, List.getElem_map,
-      Function.comp_apply, suffix, suffixIndex]
-  change reedSolomonColumnBasisWords table parent = List.ofFn (fun i => encode (basis i).val)
+      Function.comp_apply, suffix]
+  change reedSolomonColumnBasisWords table parent = _
   simp only [reedSolomonColumnBasisWords, show parent.length = k from List.length_ofFn]
   rw [hprefix, hsuffix, BinaryField.subspaceEvalWords_of_basis htable lower (List.ofFn suffix),
     List.map_ofFn]
   congr 1
   funext i
-  change encode ((subspacePoly lower).eval (suffix i)) = encode (basis i).val
-  simp [basis, φ, IsLinearized.toLinearMap_apply]
+  rw [coe_reedSolomonColumnBasis]
+  rfl
 
 open Cslib.Complexity.ZModLinAlg
 
