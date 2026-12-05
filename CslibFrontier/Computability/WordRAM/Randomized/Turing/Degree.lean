@@ -15,10 +15,10 @@ public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
@@ -31,8 +31,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Foundations.Data.BitString.List.Binary
@@ -61,7 +62,6 @@ Internal finite-configuration machinery supporting
   replacing `ProbComp.unifFin n` with `ProbComp.sampleModNat (n.size + prec) (n + 1)`.
 * `Cslib.WordRAM.IsDyadicBound`, `Cslib.WordRAM.RandDyadicBounds`: dyadic-query predicate and
   per-program execution bound for exact `prec = 0` simulation.
-* `Cslib.WordRAM.tidySampleList`: tidy fair-coin multi-tape sampler for `BitString.sampleList`.
 
 ## Main results
 
@@ -70,11 +70,10 @@ Internal finite-configuration machinery supporting
 * `Cslib.WordRAM.closeTo_evalRand_runRandSim`, `Cslib.WordRAM.closeTo_evalRand_runRandSim_steps`:
   all-event statistical closeness within `R / 2 ^ prec` for any `R`-query randomized Word-RAM
   program (`T / 2 ^ prec` in `T` steps).
-* `Cslib.WordRAM.binaryValue_degree`, `Cslib.WordRAM.binaryMod_degree`,
-  `Cslib.WordRAM.tidySampleList_computesTidily`: degree-`1` binary decoding, degree-`2` modular
-  reduction, and tidy fair-coin bit sampling.
-* `Cslib.WordRAM.runRandSim_computesTidily`: uniformly clocked fair-coin TM simulation
-  certificate in `LoopState`.
+* `Cslib.WordRAM.binaryValue_degree`, `Cslib.WordRAM.binaryMod_degree`: degree-`1` binary
+  decoding and degree-`2` modular reduction.
+* `Cslib.WordRAM.runRandSim_computesInTimeOn`: uniformly clocked fair-coin `ComputesInTimeOn`
+  simulation certificate on bounded `LoopState` configurations.
 -/
 
 @[expose] public section
@@ -174,6 +173,21 @@ def FiniteRandCfg.BoundedIn (w L E : ℕ) : FiniteRandCfg B r → Prop
   | some (none, fs) => WordBounded w fs ∧ fs.pc ≤ L ∧ (SparseMemory.entries fs.memory).length ≤ E
   | some (some v, fs) =>
     v < 2 ^ w ∧ WordBounded w fs ∧ fs.pc ≤ L ∧ (SparseMemory.entries fs.memory).length ≤ E
+
+/-- Number of sparse-memory entries carried by a finite randomized configuration (`0` on fault). -/
+def FiniteRandCfg.entryCount : FiniteRandCfg B r → ℕ
+  | none => 0
+  | some (_, fs) => (SparseMemory.entries fs.memory).length
+
+/-- Every `BoundedIn w L E` configuration satisfies `BoundedIn w L cfg.entryCount` with
+`cfg.entryCount ≤ E`. -/
+theorem FiniteRandCfg.boundedIn_entryCount {w L E : ℕ} {cfg : FiniteRandCfg B r}
+    (h : cfg.BoundedIn w L E) :
+    cfg.BoundedIn w L cfg.entryCount ∧ cfg.entryCount ≤ E := by
+  rcases cfg with _ | ⟨_ | v, fs⟩
+  · exact ⟨trivial, Nat.zero_le _⟩
+  · exact ⟨⟨h.1, h.2.1, le_rfl⟩, h.2.2⟩
+  · exact ⟨⟨h.1, h.2.1, h.2.2.1, le_rfl⟩, h.2.2.2⟩
 
 /-- Upper bound on the encoded bit length of any `FiniteRandCfg.BoundedIn w L E` state. -/
 def randCfgBound (r L w E : ℕ) : ℕ :=
@@ -1020,7 +1034,7 @@ theorem binaryMod_degree :
 
 /-- Tidy fair-coin sampler: draws `x.length` fair bits onto the output tape and rewinds the input
 head back to position `1` in `2 * x.length + 3` steps. -/
-noncomputable def tidySampleList :
+private noncomputable def tidySampleList :
     Turing.MultiTapePTM 0 Bool (Unit ⊕ RewindState) Empty :=
   uniformListMachine.seq (ofDeterministic (rewindInput Bool))
 
@@ -1084,7 +1098,7 @@ private theorem tidySampleList_map_eq (x out₀ : List Bool) {OracleState : Type
     (by dsimp only; exact congrArg Turing.Cfg.output hrew)
 
 /-- `tidySampleList` computes `BitString.sampleList x.length` tidily in `2 * x.length + 3` steps. -/
-theorem tidySampleList_computesTidily (x : List Bool) :
+private theorem tidySampleList_computesTidily (x : List Bool) :
     tidySampleList.ComputesTidily x (2 * x.length + 3)
       (ProbOracleComp.sample (BitString.sampleList x.length)) := by
   intro out₀ OracleState oracle s cfg htapes _
@@ -1250,6 +1264,13 @@ private theorem randCfgBound_mono {r L w E E' : ℕ} (h : E ≤ E') :
     randCfgBound r L w E ≤ randCfgBound r L w E' := by
   simp only [randCfgBound, stateBound]
   gcongr
+
+/-- Monotonicity of `loopBound` in the initial sparse-memory entry bound `E`. -/
+theorem loopBound_mono {r L w prec E E' T : ℕ} (h : E ≤ E') :
+    loopBound r L w prec E T ≤ loopBound r L w prec E' T := by
+  have := randCfgBound_mono (r := r) (L := L) (w := w) (Nat.add_le_add_right h T)
+  simp only [loopBound]
+  omega
 
 theorem length_loopStateEnc_le {c T w prec L E : ℕ} {cfg : FiniteRandCfg B r}
     (hc : c ≤ T) (hcfg : cfg.BoundedIn w L E) :
@@ -2033,7 +2054,7 @@ private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Ty
       dsimp only [tRound]; ring
 
 /-- Uniformly clocked `T`-step fair-coin TM simulator realizing `runRandSim` inside `LoopState`. -/
-theorem runRandSim_computesTidily {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
+private theorem runRandSim_computesTidily {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
     (p : Program B r) (hdet : ComputableInDegree
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
@@ -2064,6 +2085,44 @@ theorem runRandSim_computesTidily {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD
       ((hcNext q).trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
       ((hcsNext q).trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))))
     hcfg₀
+
+private theorem computesInTimeOn_of_computesTidily {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} {t : α → ℕ} {program : α → ProbComp β}
+    {k : ℕ} {Control : Type} [Finite Control] (M : Turing.MultiTapePTM k Bool Control)
+    (h : ∀ a, M.ComputesTidily (input a) (t a) (ProbOracleComp.sample (output <$> program a))) :
+    ComputesInTimeOn input output t program := by
+  refine ⟨k, Control, inferInstance, M, fun a => ⟨?_, ?_⟩⟩
+  · have hlaw := congrArg (PMF.map Prod.fst) ((h a).runOracle (fun q => q.1.elim) ())
+    rw [Turing.MultiTapePTM.runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
+      ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
+    have hid : (Prod.fst ∘ fun x : List Bool => (x, ())) = id := rfl
+    rw [hid, PMF.map_id, PMF.map_id, ProbComp.eval_map] at hlaw
+    exact hlaw.symm
+  · exact M.runsWords_closed_halted (h a []) (M.initialConfig (input a))
+      (Turing.Cfg.init_eq_wordsCfg M.initial (input a))
+
+/-- Uniformly clocked `T`-step fair-coin `ComputesInTimeOn` realization of `runRandSim` on
+bounded loop states `(T, ((w, prec), cfg₀))`. -/
+theorem runRandSim_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
+    (p : Program B r) (hdet : ComputableInDegree
+      (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
+      (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
+    ∃ C : ℕ, ComputesInTimeOn
+      ((Function.Embedding.subtype fun
+          | (_, ((w, _), cfg₀)) => cfg₀.BoundedIn w (labelBound p.toGeneric) cfg₀.entryCount).trans
+        (loopStateEnc B r))
+      (loopStateEnc B r)
+      (fun
+        | ⟨(T, ((w, prec), cfg₀)), _⟩ => C * (T + 1) *
+            (loopBound r (labelBound p.toGeneric) w prec cfg₀.entryCount T + w + prec + 1) ^ D)
+      (fun
+        | ⟨(T, ((w, prec), cfg₀)), _⟩ => (fun cfg => (0, ((w, prec), cfg))) <$>
+            runRandSim w prec p T cfg₀) := by
+  obtain ⟨k, State, _, tm, C, htm⟩ := runRandSim_computesTidily hD he heD p hdet
+  refine ⟨C, computesInTimeOn_of_computesTidily tm fun ⟨⟨T, ⟨w, prec⟩, cfg₀⟩, hcfg₀⟩ => ?_⟩
+  simpa only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype,
+    Functor.map_map, Function.comp_def] using
+    htm w prec T cfg₀.entryCount cfg₀ hcfg₀
 
 end LoopStep
 

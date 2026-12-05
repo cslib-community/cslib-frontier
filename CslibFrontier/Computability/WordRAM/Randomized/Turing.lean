@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -73,22 +72,6 @@ open Turing.MultiTapeTM Turing.MultiTapePTM Cslib.GenericRAM Cslib.Probability
 open scoped ENNReal NNReal
 
 section Helpers
-
-/-- Lift a closed tidy probabilistic machine to `Cslib.Probability.ComputesInTimeOn`. -/
-private theorem computesInTimeOn_of_computesTidily {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {t : α → ℕ} {program : α → ProbComp β}
-    {k : ℕ} {Control : Type} [Finite Control] (M : Turing.MultiTapePTM k Bool Control)
-    (h : ∀ a, M.ComputesTidily (input a) (t a) (ProbOracleComp.sample (output <$> program a))) :
-    ComputesInTimeOn input output t program := by
-  refine ⟨k, Control, inferInstance, M, fun a => ⟨?_, ?_⟩⟩
-  · have hlaw := congrArg (PMF.map Prod.fst) ((h a).runOracle (fun q => q.1.elim) ())
-    rw [Turing.MultiTapePTM.runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
-    have hid : (Prod.fst ∘ fun x : List Bool => (x, ())) = id := rfl
-    rw [hid, PMF.map_id, PMF.map_id, ProbComp.eval_map] at hlaw
-    exact hlaw.symm
-  · exact M.runsWords_closed_halted (h a []) (M.initialConfig (input a))
-      (Turing.Cfg.init_eq_wordsCfg M.initial (input a))
 
 private theorem id_degree {α : Type} (e : α ↪ List Bool) : ComputableInDegree id e e 1 1 :=
   (Turing.MultiTapeTM.ComputableInO.id' (encMid := e)).computableInDegree
@@ -385,151 +368,15 @@ section Main
 
 variable {B : Basis} {r : ℕ} {α γ : Type} {encIn : α ↪ List Bool} {encOut : γ ↪ List Bool}
 
-private theorem runRandSim_mid_tidy
-    {D : ℕ} {p : Program B r} {words : α → List ℕ} {width steps prec : α → ℕ}
-    (hfits : ∀ a, InputFits (width a) (words a))
-    {kp ks Cs : ℕ} {Sp' Ss' : Type}
-    {tmPrep : Turing.MultiTapeTM kp Bool Sp'} {simM : Turing.MultiTapePTM ks Bool Ss'}
-    {tp sp : α → ℕ}
-    (hPrepTM : ∀ a, tmPrep.ComputesTidilyInTimeAndSpace (encIn a)
-      (loopStateEnc B r (steps a, ((width a, prec a), some (none, initState B r (words a)))))
-      (tp a) (sp a))
-    (hSimM : ∀ (w prec T E : ℕ) (cfg₀ : FiniteRandCfg B r),
-      FiniteRandCfg.BoundedIn w (labelBound p.toGeneric) E cfg₀ →
-        simM.ComputesTidily (loopStateEnc B r (T, (w, prec), cfg₀))
-          (Cs * (T + 1) * (loopBound r (labelBound p.toGeneric) w prec E T + w + prec + 1) ^ D)
-          (ProbOracleComp.sample ((fun cfg => loopStateEnc B r (0, (w, prec), cfg)) <$>
-            runRandSim w prec p T cfg₀)))
-    (a : α) :
-    let L := loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
-      (steps a)
-    let tSim := Cs * (steps a + 1) * (L + width a + prec a + 1) ^ D
-    (simM.tidyComp (ofDeterministic tmPrep) true).ComputesTidily (encIn a) (tp a + tSim + 4 * L + 9)
-      (loopStateEnc B r <$> ProbOracleComp.sample
-        ((fun cfg => (0, ((width a, prec a), cfg))) <$>
-          runRandSim (width a) (prec a) p (steps a) (some (none, initState B r (words a))))) := by
-  intro L tSim
-  let prep : α → LoopState B r :=
-    fun a => (steps a, ((width a, prec a), some (none, initState B r (words a))))
-  have hpTidy : (ofDeterministic tmPrep).ComputesTidily (encIn a) (tp a)
-      (loopStateEnc B r <$> (pure (prep a) :
-        ProbOracleComp (fun _ : Empty × List Bool => List Bool) (LoopState B r))) := by
-    simpa only [map_pure] using
-      ComputesTidily.of_deterministic (Operation := Empty) (hPrepTM a)
-  have hcomp := hpTidy.comp_encoded_of_le (encode := loopStateEnc B r) (tm₂ := simM)
-    (t₂ := tSim) (l := L)
-    (prog₂ := fun s : LoopState B r => ProbOracleComp.sample
-      ((fun cfg => loopStateEnc B r (0, s.2.1, cfg)) <$>
-        runRandSim s.2.1.1 s.2.1.2 p s.1 s.2.2)) true
-    (fun _ oracle s a' s' ha' => by
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at ha'
-      obtain ⟨rfl, _⟩ := ha'
-      exact length_loopStateEnc_le le_rfl (initCfg_boundedIn p (hfits a)))
-    (fun a' _ oracle s s' ha' => by
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at ha'
-      obtain ⟨rfl, _⟩ := ha'
-      exact hSimM (width a) (prec a) (steps a) ((words a).length + 1)
-        (some (none, initState B r (words a))) (initCfg_boundedIn p (hfits a)))
-  simpa only [pure_bind, ProbOracleComp.sample_map, Functor.map_map, Function.comp_def] using hcomp
-
-private theorem runRandSim_full_tidy
-    {D : ℕ} {p : Program B r} {words : α → List ℕ} {width steps prec : α → ℕ}
-    (hfits : ∀ a, InputFits (width a) (words a))
-    {ext : FiniteRandCfg B r → γ}
-    {kp ks kE Cs ce : ℕ} {Sp' Ss' SE : Type}
-    {tmPrep : Turing.MultiTapeTM kp Bool Sp'} {simM : Turing.MultiTapePTM ks Bool Ss'}
-    {tmExt : Turing.MultiTapeTM kE Bool SE} {tp sp : α → ℕ} {tE sE : LoopState B r → ℕ}
-    (hPrepTM : ∀ a, tmPrep.ComputesTidilyInTimeAndSpace (encIn a)
-      (loopStateEnc B r (steps a, ((width a, prec a), some (none, initState B r (words a)))))
-      (tp a) (sp a))
-    (hSimM : ∀ (w prec T E : ℕ) (cfg₀ : FiniteRandCfg B r),
-      FiniteRandCfg.BoundedIn w (labelBound p.toGeneric) E cfg₀ →
-        simM.ComputesTidily (loopStateEnc B r (T, (w, prec), cfg₀))
-          (Cs * (T + 1) * (loopBound r (labelBound p.toGeneric) w prec E T + w + prec + 1) ^ D)
-          (ProbOracleComp.sample ((fun cfg => loopStateEnc B r (0, (w, prec), cfg)) <$>
-            runRandSim w prec p T cfg₀)))
-    (hce : ∀ a, tE a ≤ ce * ((loopStateEnc B r a).length + 1) ^ 1)
-    (hExtTM : ∀ a, tmExt.ComputesTidilyInTimeAndSpace (loopStateEnc B r a) (encOut (ext a.2.2))
-      (tE a) (sE a))
-    (a : α) :
-    let L := loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
-      (steps a)
-    let tSim := Cs * (steps a + 1) * (L + width a + prec a + 1) ^ D
-    ((ofDeterministic tmExt).tidyComp (simM.tidyComp (ofDeterministic tmPrep) true)
-      true).ComputesTidily
-      (encIn a) ((tp a + tSim + 4 * L + 9) + ce * (L + 1) + 4 * L + 9)
-      (ProbOracleComp.sample (encOut <$> ((fun cfg => ext cfg) <$>
-        runRandSim (width a) (prec a) p (steps a) (some (none, initState B r (words a)))))) := by
-  intro L tSim
-  have hmid := runRandSim_mid_tidy hfits hPrepTM hSimM a
-  have hcomp := hmid.comp_encoded_of_le (encode := loopStateEnc B r)
-    (tm₂ := ofDeterministic tmExt) (t₂ := ce * (L + 1)) (l := L)
-    (prog₂ := fun s : LoopState B r => ProbOracleComp.sample (pure (encOut (ext s.2.2)))) true
-    (fun _ oracle s a' s' ha' => by
-      rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha'
-      obtain ⟨s1, hs1, hfeq⟩ := ha'
-      obtain ⟨rfl, _⟩ := Prod.mk.inj hfeq
-      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hs1
-      obtain ⟨cfg, hcfg, rfl⟩ := hs1
-      have hb := runRandSim_boundedIn (initCfg_boundedIn p (hfits a)) hcfg
-      exact length_loopStateEnc_le_add (Nat.zero_le _) le_rfl hb)
-    (fun a' _ oracle s s' ha' => by
-      rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha'
-      obtain ⟨s1, hs1, hfeq⟩ := ha'
-      obtain ⟨rfl, _⟩ := Prod.mk.inj hfeq
-      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hs1
-      obtain ⟨cfg, hcfg, rfl⟩ := hs1
-      have hlen := length_loopStateEnc_le_add (prec := prec a) (Nat.zero_le _) le_rfl
-        (runRandSim_boundedIn (initCfg_boundedIn p (hfits a)) hcfg)
-      refine (ComputesTidily.of_deterministic (Operation := Empty)
-        (hExtTM (0, ((width a, prec a), cfg)))).mono ?_
-      exact (hce _).trans (by
-        simp only [pow_one]
-        exact Nat.mul_le_mul_left ce (Nat.add_le_add_right hlen 1)))
-  simpa only [ProbOracleComp.sample_map, ProbOracleComp.sample_pure, bind_map_left, bind_pure_comp,
-    Functor.map_map, Function.comp_def] using hcomp
-
-private theorem runRandSim_full_tidy_computesInTimeOn
-    {D : ℕ} {p : Program B r} {words : α → List ℕ} {width steps prec : α → ℕ}
-    (hfits : ∀ a, InputFits (width a) (words a))
-    {ext : FiniteRandCfg B r → γ}
-    {kp ks kE Cs ce : ℕ} {Sp' Ss' SE : Type} [Finite Sp'] [Finite Ss'] [Finite SE]
-    {tmPrep : Turing.MultiTapeTM kp Bool Sp'} {simM : Turing.MultiTapePTM ks Bool Ss'}
-    {tmExt : Turing.MultiTapeTM kE Bool SE} {tp sp : α → ℕ} {tE sE : LoopState B r → ℕ}
-    (hPrepTM : ∀ a, tmPrep.ComputesTidilyInTimeAndSpace (encIn a)
-      (loopStateEnc B r (steps a, ((width a, prec a), some (none, initState B r (words a)))))
-      (tp a) (sp a))
-    (hSimM : ∀ (w prec T E : ℕ) (cfg₀ : FiniteRandCfg B r),
-      FiniteRandCfg.BoundedIn w (labelBound p.toGeneric) E cfg₀ →
-        simM.ComputesTidily (loopStateEnc B r (T, (w, prec), cfg₀))
-          (Cs * (T + 1) * (loopBound r (labelBound p.toGeneric) w prec E T + w + prec + 1) ^ D)
-          (ProbOracleComp.sample ((fun cfg => loopStateEnc B r (0, (w, prec), cfg)) <$>
-            runRandSim w prec p T cfg₀)))
-    (hce : ∀ a, tE a ≤ ce * ((loopStateEnc B r a).length + 1) ^ 1)
-    (hExtTM : ∀ a, tmExt.ComputesTidilyInTimeAndSpace (loopStateEnc B r a) (encOut (ext a.2.2))
-      (tE a) (sE a))
-    {bound : α → ℕ}
-    (hbound : ∀ a,
-      let L := loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
-        (steps a)
-      let tSim := Cs * (steps a + 1) * (L + width a + prec a + 1) ^ D
-      tp a + tSim + 4 * L + 9 + ce * (L + 1) + 4 * L + 9 ≤ bound a) :
-    ComputesInTimeOn encIn encOut bound
-      (fun a => ext <$> runRandSim (width a) (prec a) p (steps a)
-        (some (none, initState B r (words a)))) := by
-  let fullM := (ofDeterministic tmExt).tidyComp (simM.tidyComp (ofDeterministic tmPrep) true) true
-  exact computesInTimeOn_of_computesTidily fullM fun a =>
-    (runRandSim_full_tidy hfits hPrepTM hSimM hce hExtTM a).mono (hbound a)
-
 private theorem randSim_time_arith
     {A lwords linit steps w prec D L Y K₀ K₁ Cp Cs ce : ℕ}
     (hD : 3 ≤ D) (hYpos : 1 ≤ Y)
     (hB1 : lwords ^ 3 + linit + 1 ≤ K₀ * (steps + 1) * Y ^ D)
     (hB2 : (L + w + prec + 1) ^ D ≤ K₁ * Y ^ D)
     (hL0 : L ≤ K₀ * Y) :
-    Cp * (A + lwords ^ 3 + linit + 1 + 1) + Cs * (steps + 1) * (L + w + prec + 1) ^ D +
-        4 * L + 9 + ce * (L + 1) + 4 * L + 9 ≤
-      (Cp * (K₀ + 2) + Cs * K₁ + (ce + 8) * (K₀ + 1) + 18) * (A + (steps + 1) * Y ^ D) := by
+    2 * (2 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) +
+        Cs * (steps + 1) * (L + w + prec + 1) ^ D + 4) + ce * (L + 1) + 4 ≤
+      (4 * Cp * (K₀ + 2) + 2 * Cs * K₁ + ce * (K₀ + 1) + 12) * (A + (steps + 1) * Y ^ D) := by
   set S := (steps + 1) * Y ^ D
   have hYD : 1 ≤ Y ^ D := Nat.one_le_pow D Y hYpos
   have hSYD : 1 ≤ S := Nat.one_le_iff_ne_zero.mpr (by positivity)
@@ -539,37 +386,32 @@ private theorem randSim_time_arith
   have hprep : lwords ^ 3 + linit + 2 ≤ (K₀ + 1) * S := by
     have h1 : lwords ^ 3 + linit + 1 ≤ K₀ * S := hB1.trans_eq (mul_assoc _ _ _)
     nlinarith [hSYD]
-  have htsimA : Cs * (steps + 1) * (L + w + prec + 1) ^ D ≤ Cs * K₁ * (A + S) := by
-    calc Cs * (steps + 1) * (L + w + prec + 1) ^ D
-        ≤ Cs * (steps + 1) * (K₁ * Y ^ D) := Nat.mul_le_mul_left _ hB2
-      _ = Cs * K₁ * S := by ring
-      _ ≤ Cs * K₁ * (A + S) := Nat.mul_le_mul_left _ (Nat.le_add_left S A)
-  have htp : Cp * (A + lwords ^ 3 + linit + 1 + 1) ≤ Cp * (K₀ + 2) * (A + S) := by
+  have htsimA : 2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D) ≤ 2 * Cs * K₁ * (A + S) := by
+    calc 2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D)
+        ≤ 2 * (Cs * (steps + 1) * (K₁ * Y ^ D)) :=
+          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ hB2)
+      _ = 2 * Cs * K₁ * S := by ring
+      _ ≤ 2 * Cs * K₁ * (A + S) := Nat.mul_le_mul_left _ (Nat.le_add_left S A)
+  have htp : 4 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) ≤ 4 * Cp * (K₀ + 2) * (A + S) := by
     have hA : A + lwords ^ 3 + linit + 1 + 1 = A + (lwords ^ 3 + linit + 2) := by omega
     have h1 : A + (lwords ^ 3 + linit + 2) ≤ (K₀ + 2) * (A + S) := by nlinarith [hprep]
     rw [hA]
-    exact (Nat.mul_le_mul_left Cp h1).trans_eq (mul_assoc Cp (K₀ + 2) (A + S)).symm
-  have hrest : 4 * L + 9 + ce * (L + 1) + 4 * L + 9 ≤ ((ce + 8) * (K₀ + 1) + 18) * (A + S) := by
-    have h1 : (ce + 8) * L ≤ (ce + 8) * K₀ * S :=
-      (Nat.mul_le_mul_left (ce + 8) hL).trans_eq (mul_assoc (ce + 8) K₀ S).symm
-    have h2 : ce + 18 ≤ (ce + 18) * S := by simpa using Nat.mul_le_mul_left (ce + 18) hSYD
-    have h3 : (ce + 8) * K₀ * S + (ce + 18) * S ≤ ((ce + 8) * (K₀ + 1) + 18) * S := by
-      rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right S (by simp only [Nat.mul_add, Nat.mul_one]; omega)
-    have h4 : 4 * L + 9 + ce * (L + 1) + 4 * L + 9 ≤ ((ce + 8) * (K₀ + 1) + 18) * S := by
-      calc 4 * L + 9 + ce * (L + 1) + 4 * L + 9
-          = (ce + 8) * L + (ce + 18) := by ring
-        _ ≤ (ce + 8) * K₀ * S + (ce + 18) * S := Nat.add_le_add h1 h2
-        _ ≤ ((ce + 8) * (K₀ + 1) + 18) * S := h3
-    exact h4.trans (Nat.mul_le_mul_left _ (Nat.le_add_left S A))
+    calc 4 * (Cp * (A + (lwords ^ 3 + linit + 2)))
+        ≤ 4 * (Cp * ((K₀ + 2) * (A + S))) := Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left Cp h1)
+      _ = 4 * Cp * (K₀ + 2) * (A + S) := by ring
+  have hrest : ce * (L + 1) + 12 ≤ (ce * (K₀ + 1) + 12) * (A + S) := by
+    have h1 : ce * (L + 1) ≤ ce * (K₀ + 1) * S := by nlinarith [hL, hSYD]
+    have h2 : 12 ≤ 12 * S := by omega
+    have h3 : ce * (L + 1) + 12 ≤ (ce * (K₀ + 1) + 12) * S := by nlinarith
+    exact h3.trans (Nat.mul_le_mul_left _ (Nat.le_add_left S A))
   have hsum := add_le_add (add_le_add htp htsimA) hrest
-  have hlhs : Cp * (A + lwords ^ 3 + linit + 1 + 1) + Cs * (steps + 1) * (L + w + prec + 1) ^ D +
-      (4 * L + 9 + ce * (L + 1) + 4 * L + 9) =
-      Cp * (A + lwords ^ 3 + linit + 1 + 1) + Cs * (steps + 1) * (L + w + prec + 1) ^ D +
-        4 * L + 9 + ce * (L + 1) + 4 * L + 9 := by ring
-  have hfin : Cp * (K₀ + 2) * (A + S) + Cs * K₁ * (A + S) +
-      ((ce + 8) * (K₀ + 1) + 18) * (A + S) =
-      (Cp * (K₀ + 2) + Cs * K₁ + (ce + 8) * (K₀ + 1) + 18) * (A + S) := by ring
+  have hlhs : 4 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) +
+      2 * (Cs * (steps + 1) * (L + w + prec + 1) ^ D) + (ce * (L + 1) + 12) =
+      2 * (2 * (Cp * (A + lwords ^ 3 + linit + 1 + 1)) +
+        Cs * (steps + 1) * (L + w + prec + 1) ^ D + 4) + ce * (L + 1) + 4 := by ring
+  have hfin : 4 * Cp * (K₀ + 2) * (A + S) + 2 * Cs * K₁ * (A + S) +
+      (ce * (K₀ + 1) + 12) * (A + S) =
+      (4 * Cp * (K₀ + 2) + 2 * Cs * K₁ + ce * (K₀ + 1) + 12) * (A + S) := by ring
   rw [← hlhs]
   exact hsum.trans_eq hfin
 
@@ -592,23 +434,65 @@ private theorem runRandSim_computesInTimeOn_of_degree_aux
         (((words a).length + steps a + 1) * (width a + 1) + prec a + 1) ^ D))
       (fun a => ext <$> runRandSim (width a) (prec a) p (steps a)
         (some (none, initState B r (words a)))) := by
-  obtain ⟨Cp, ⟨kp, Sp', _, tmPrep, hPrepTM⟩, _⟩ :=
-    Internal.NormalForm.inO (prep_inO (B := B) (r := r) hwidth hwords hsteps hprec)
-  obtain ⟨ks, Ss', _, simM, Cs, hSimM⟩ :=
-    runRandSim_computesTidily (B := B) (r := r) hD he heD p hdet
-  obtain ⟨tE, sE, ⟨ce, hce⟩, _, kE, SE, _, tmExt, hExtTM⟩ :=
-    Internal.NormalForm.degree (extract_loop_degree (B := B) (r := r) (encOut := encOut) hext)
+  let P : LoopState B r → Prop := fun
+    | (_, ((w, _), cfg₀)) => cfg₀.BoundedIn w (labelBound p.toGeneric) cfg₀.entryCount
+  let encSub : Subtype P ↪ List Bool := (Function.Embedding.subtype P).trans (loopStateEnc B r)
+  let prepSub : α → Subtype P := fun a =>
+    ⟨(steps a, ((width a, prec a), some (none, initState B r (words a)))),
+      (FiniteRandCfg.boundedIn_entryCount (initCfg_boundedIn p (hfits a))).1⟩
+  obtain ⟨Cp, hPrep, _⟩ := (prep_inO (B := B) (r := r) hwidth hwords hsteps hprec).of_enc_eq
+    (encC := encSub) (g := prepSub) (fun _ => rfl)
+  obtain ⟨Cs, hSim⟩ := runRandSim_computesInTimeOn (B := B) (r := r) hD he heD p hdet
+  obtain ⟨ce, hExt⟩ := ComputableInDegree.one_one_iff.mp
+    (extract_loop_degree (B := B) (r := r) (encOut := encOut) hext)
+  have hmid := hSim.preprocess hPrep
+  have hfull := (hmid.map hExt (tf' := fun a =>
+      ce * (loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
+        (steps a) + 1)) (fun a s hs => by
+      rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hs
+      obtain ⟨cfg, hcfg, rfl⟩ := hs
+      have hlen := length_loopStateEnc_le_add (prec := prec a) (Nat.zero_le _) le_rfl
+        (runRandSim_boundedIn (initCfg_boundedIn p (hfits a)) hcfg)
+      exact Nat.mul_le_mul_left ce (Nat.add_le_add_right hlen 1))).congr
+    (program' := fun a => ext <$> runRandSim (width a) (prec a) p (steps a)
+      (some (none, initState B r (words a)))) fun a => by
+    simp [ProbComp.eval_map, prepSub]
   let K₀ := 4 * (encNat (labelBound p.toGeneric)).length + 8 * r + 54
   let K₁ := (4 * (encNat (labelBound p.toGeneric)).length + 8 * r + 47) ^ D
-  refine ⟨Cp * (K₀ + 2) + Cs * K₁ + (ce + 8) * (K₀ + 1) + 18,
-    runRandSim_full_tidy_computesInTimeOn hfits hPrepTM hSimM hce hExtTM fun a => ?_⟩
-  dsimp only
+  refine ⟨4 * Cp * (K₀ + 2) + 2 * Cs * K₁ + ce * (K₀ + 1) + 12, hfull.mono fun a => ?_⟩
   have hB := poly_prep_and_sim_bound p (hfits a) (steps a) (prec a) D hD
   have hL : loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
       (steps a) ≤ K₀ * (((words a).length + steps a + 1) * (width a + 1) + prec a + 1) :=
     (loopBound_le_mul p (width a) (steps a) (prec a)).trans
       (Nat.mul_le_mul_right _ (by dsimp only [K₀]; omega))
-  exact randSim_time_arith (K₀ := K₀) (K₁ := K₁) hD (by omega) hB.1 hB.2 hL
+  let cfg₀ : FiniteRandCfg B r := some (none, initState B r (words a))
+  have hE : FiniteRandCfg.entryCount cfg₀ ≤ (words a).length + 1 :=
+    (FiniteRandCfg.boundedIn_entryCount (initCfg_boundedIn p (hfits a))).2
+  have hlb : loopBound r (labelBound p.toGeneric) (width a) (prec a)
+      (FiniteRandCfg.entryCount cfg₀) (steps a) ≤
+      loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
+        (steps a) :=
+    loopBound_mono hE
+  have hsimLe : Cs * (steps a + 1) * (loopBound r (labelBound p.toGeneric) (width a) (prec a)
+        (FiniteRandCfg.entryCount cfg₀) (steps a) + width a + prec a + 1) ^ D ≤
+      Cs * (steps a + 1) * (loopBound r (labelBound p.toGeneric) (width a) (prec a)
+        ((words a).length + 1) (steps a) + width a + prec a + 1) ^ D :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) D)
+  have hstep : 2 * (2 * (Cp * ((encIn a).length + Tw a + Te a + Ts a + Tp a +
+          (encList encNat (words a)).length ^ 3 +
+          (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length + 1 + 1)) +
+        Cs * (steps a + 1) * (loopBound r (labelBound p.toGeneric) (width a) (prec a)
+          (FiniteRandCfg.entryCount cfg₀) (steps a) + width a + prec a + 1) ^ D + 4) +
+      ce * (loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
+        (steps a) + 1) + 4 ≤
+      2 * (2 * (Cp * ((encIn a).length + Tw a + Te a + Ts a + Tp a +
+          (encList encNat (words a)).length ^ 3 +
+          (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length + 1 + 1)) +
+        Cs * (steps a + 1) * (loopBound r (labelBound p.toGeneric) (width a) (prec a)
+          ((words a).length + 1) (steps a) + width a + prec a + 1) ^ D + 4) +
+      ce * (loopBound r (labelBound p.toGeneric) (width a) (prec a) ((words a).length + 1)
+        (steps a) + 1) + 4 := by omega
+  exact hstep.trans (randSim_time_arith (K₀ := K₀) (K₁ := K₁) hD (by omega) hB.1 hB.2 hL)
 
 /-- **Clocked fair-coin simulation of `runRandSim` under a basis primitive degree `d`.**
 Computes `ext <$> runRandSim ...` on a fair-coin multi-tape Turing machine within time
