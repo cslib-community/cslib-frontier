@@ -281,9 +281,22 @@ private meta def tryLocalCall (goal : MVarId) (pred : Name)
         return true
   return false
 
+/-- Count occurrences of `fv` in `e`, stopping as soon as the count reaches `2`. -/
+private meta partial def countFVarUpTo2 (fv : FVarId) (e : Expr) (acc : Nat := 0) : Nat :=
+  if acc ≥ 2 then acc
+  else if !e.containsFVar fv then acc
+  else match e with
+  | .fvar id => if id == fv then acc + 1 else acc
+  | .app f a => countFVarUpTo2 fv a (countFVarUpTo2 fv f acc)
+  | .lam _ d b _ | .forallE _ d b _ => countFVarUpTo2 fv b (countFVarUpTo2 fv d acc)
+  | .letE _ t v b _ =>
+    countFVarUpTo2 fv b (countFVarUpTo2 fv v (countFVarUpTo2 fv t acc))
+  | .mdata _ b | .proj _ _ b => countFVarUpTo2 fv b acc
+  | _ => acc
+
 /-- Handle a top-level `let y := v; b` inside `prog`: share computed `v` once via
-`comp'`/`preprocess` when `v` has a `ComputableInPolyTime` certificate, and otherwise zeta-reduce
-the `let` binding. -/
+`comp'`/`preprocess` when `y` appears at least twice and `v` has a `ComputableInPolyTime`
+certificate, and otherwise zeta-reduce the `let` binding. -/
 private meta def tryLetStep (goal : MVarId) (pred : Name)
     (predArity progIdx domIdx encInIdx : Nat) (compRule : Name)
     (recSolve : MVarId → MetaM Unit) : MetaM Bool := goal.withContext do
@@ -299,8 +312,10 @@ private meta def tryLetStep (goal : MVarId) (pred : Name)
       let .letE _ t v body _ := b | return none
       let x := xs[0]!
       let zetaProg ← mkLambdaFVars xs (body.instantiate1 v)
+      let uses ← withLocalDeclD `y t fun y =>
+        pure (countFVarUpTo2 y.fvarId! (body.instantiate1 y))
       let triv := !v.containsFVar x.fvarId! || v == x || isProdProjOf x.fvarId! v
-      if triv || t.containsFVar x.fvarId! || t.hasExprMVar then
+      if uses < 2 || triv || t.containsFVar x.fvarId! || t.hasExprMVar then
         return some (none, zetaProg)
       let tSort ← whnf (← inferType t)
       if tSort != Expr.sort (Level.succ Level.zero) then
@@ -458,12 +473,9 @@ private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
      (``Option.map, #[``ComputableInPolyTime.optionMapWithInput]),
      (``Option.getD, #[``ComputableInPolyTime.optionGetDWithInput]),
      (``Option.isSome, #[``ComputableInPolyTime.optionIsSome]),
-     (``Option.isNone, #[``ComputableInPolyTime.optionIsNone]),
      (``Sum.elim, #[``ComputableInPolyTime.sumElimWithInput]),
      (``Sum.getLeft?, #[``ComputableInPolyTime.sumGetLeft?]),
      (``Sum.getRight?, #[``ComputableInPolyTime.sumGetRight?]),
-     (``Sum.isLeft, #[``ComputableInPolyTime.sumIsLeft]),
-     (``Sum.isRight, #[``ComputableInPolyTime.sumIsRight]),
      (``List.map, if bits then #[``ComputableInPolyTime.mapToBitsWithInput]
        else #[``ComputableInPolyTime.mapWithInput]),
      (``List.all, #[``ComputableInPolyTime.allWithInput]),
@@ -702,6 +714,14 @@ Handles `IsOraclePPT`, `IsOraclePPTOn`, `IsPPT`, `IsPPTOn`, and `ComputableInPol
 Aesop search blowups. -/
 syntax (name := realizePptTactic) "realize_ppt" (" [" ident,* "]")? : tactic
 
+/-- Reduce beta/eta/iota/projection redexes (including constructor-applied matchers exposed by
+unfolding) while preserving `let` bindings for sharing. -/
+private meta def normNoZeta (e : Expr) : MetaM Expr := do
+  let cfg : Simp.Config :=
+    { zeta := false, zetaDelta := false, zetaHave := false, letToHave := true, decide := false }
+  let (res, _) ← Simp.main e (← Simp.mkContext (config := cfg))
+  return res.expr
+
 /-- Elaborator for `realize_ppt`. -/
 @[tactic realizePptTactic]
 meta def evalRealizePPT : Tactic := fun stx => do
@@ -711,13 +731,15 @@ meta def evalRealizePPT : Tactic := fun stx => do
   let unfoldParam (e : Expr) : MetaM Expr :=
     deltaExpand e fun n => n == ``IsOraclePPT || n == ``IsPPT
   mapGoalAndCertHyps unfoldParam
-  Cslib.Tactic.prepareCertificateGoalWith hints (zetaReduceGoal := false)
+  Cslib.Tactic.prepareCertificateGoal hints (zetaReduceGoal := false)
   mapGoalAndCertHyps unfoldParam
+  mapGoalAndCertHyps normNoZeta
   for _ in [0:3] do
     let before ← (← getMainGoal).getType
     mapGoalAndCertHyps flattenProdMatches
     try Cslib.Tactic.runOptionMatchToElim (zeta := false) catch _ => pure ()
     try evalTactic (← `(tactic| sum_match_to_elim)) catch _ => pure ()
+    mapGoalAndCertHyps normNoZeta
     mapGoalAndCertHyps flattenProdMatches
     let after ← (← getMainGoal).getType
     if after == before then break

@@ -22,9 +22,9 @@ binders and nested, to `Sum.elim`.
 Supported forms:
 
 * non-dependent `match` expressions on one or more `Sum` discriminants (with alternatives in any
-  order), including nested `Sum`, `Unit`/`PUnit`, and irrefutable tuple or structure patterns
-  (`.inl (a, b)`, `.inr (.inl ())`, `.inr (.inr x)`), whose bindings reduce to nested `Sum.elim`
-  and projections;
+  order), including applied function-valued matches, nested `Sum`, `Unit`/`PUnit`, and irrefutable
+  tuple or structure patterns (`.inl (a, b)`, `.inr (.inl ())`, `.inr (.inr x)`), whose bindings
+  reduce to nested `Sum.elim` and projections;
 * non-dependent `Sum.casesOn`;
 * `Sum.isLeft`, `Sum.isRight`, `Sum.map`, and `Sum.swap`.
 
@@ -178,7 +178,7 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
       return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
     catch _ => return none
   let some m ← matchMatcherApp? e | return none
-  unless m.discrs.size ≥ 1 && m.alts.size ≥ 2 && m.remaining.isEmpty do return none
+  unless m.discrs.size ≥ 1 && m.alts.size ≥ 2 do return none
   unless (← whnfR (← inferType m.discrs[0]!)).isAppOfArity ``Sum 2 do return none
   let dependent ← lambdaTelescope m.motive fun xs body =>
     xs.anyM fun x => do
@@ -186,7 +186,9 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
         (← xs.anyM fun y => return (← inferType y).containsFVar x.fvarId!)
   if dependent then return none
   try
-    let some rhs ← withDefault (evalSumMatcher? m 0 #[]) | return none
+    let some elim ← withDefault (evalSumMatcher? { m with remaining := #[] } 0 #[])
+      | return none
+    let rhs := mkAppN elim m.remaining
     return some { expr := rhs, proof? := some (← eqBySumCases e rhs m.discrs) }
   catch _ => return none
 

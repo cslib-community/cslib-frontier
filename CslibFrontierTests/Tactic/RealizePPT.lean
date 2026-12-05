@@ -197,4 +197,40 @@ run_meta do
     throwError
       "expected exactly 1 ComputableInPolyTime.optionElimWithInput occurrence, found {elimCount}"
 
+/-- Single-use nontrivial `let` binding should zeta-substitute without creating a `comp'`
+sharing wrapper. -/
+private theorem singleUseLetCert :
+    ComputableInPolyTime
+      (fun x : Option Bool × List Bool =>
+        let tag := x.1.isNone || x.2.contains true
+        !tag)
+      (encProd (encSilentOption encBool) encBits) encBool := by
+  realize_ppt
+
+run_meta do
+  let info ← Lean.getConstInfo ``singleUseLetCert
+  let some val := info.value? (allowOpaque := true)
+    | throwError "missing singleUseLetCert proof term"
+  let compCount := countConstOccurrences ``ComputableInPolyTime.comp' val
+  if compCount != 0 then
+    throwError "expected singleUseLetCert not to emit ComputableInPolyTime.comp', found {compCount}"
+
+/-- Constructor-applied inductive matcher exposed by unfolding a `[hint]` reduces before solving
+while preserving `let` sharing (regression test for `ACTMQPolyTime.lean:1129`). -/
+private inductive ReqTag : Type
+  | issue (b : Bool)
+  | spend (w : List Bool)
+
+private def acceptReqTag (S : Bool) (r : ReqTag) : Bool :=
+  match r with
+  | .issue b => S && b
+  | .spend w =>
+    let nonEmpty := !w.isEmpty
+    nonEmpty && (S || nonEmpty)
+
+example :
+    ComputableInPolyTime (fun p : Bool × List Bool => acceptReqTag p.1 (.spend p.2))
+      (encProd encBool encBits) encBool := by
+  realize_ppt [acceptReqTag]
+
 end CslibFrontierTests.Tactic.RealizePPT

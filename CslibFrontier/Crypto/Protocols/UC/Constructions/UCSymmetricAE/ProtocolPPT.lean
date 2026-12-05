@@ -176,40 +176,19 @@ private theorem partyStep_poly {Ctx S R : Type} {encCtx : Ctx ↪ List Bool}
     (hres : ComputableInPolyTime (fun p : (Ctx × S) × R => resolve p.1.1 p.1.2 p.2)
       (encProd (encProd encCtx encS) encR) (encSilentOption encBits)) :
     ComputableInPolyTime
-      (fun x : (Ctx × S) × (Fin 2 × AEInput) =>
+      (fun x : (Ctx × S) × (Fin 2 × (List Bool ⊕ Unit)) =>
         if x.2.1 = 0 then match x.2.2 with
-          | .send m => if (pend x.1.2).isNone && valid x.1.1 x.1.2 m then
+          | .inl m => if (pend x.1.2).isNone && valid x.1.1 x.1.2 m then
               ((none : Option AEOutput), setPend x.1.2 (some m)) else (none, x.1.2)
-          | .poll => (none, x.1.2)
+          | .inr () => (none, x.1.2)
         else match x.2.2 with
-          | .poll => match rdy x.1.2 with
+          | .inr () => match rdy x.1.2 with
             | none => (none, x.1.2)
             | some r => (some (.received (resolve x.1.1 x.1.2 r)), setRdy x.1.2 none)
-          | .send _ => (none, x.1.2))
-      (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) encAEInput))
+          | .inl _ => (none, x.1.2))
+      (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit)))
       (encProd (encSilentOption encAEOutput) encS) := by
-  let step (x : (Ctx × S) × (Fin 2 × AEInput)) : Option AEOutput × S :=
-    if x.2.1 = 0 then
-      match aeInputEquiv x.2.2 with
-      | .inl m => if (pend x.1.2).isNone && valid x.1.1 x.1.2 m then
-          (none, setPend x.1.2 (some m)) else (none, x.1.2)
-      | .inr () => (none, x.1.2)
-    else
-      match aeInputEquiv x.2.2 with
-      | .inl _ => (none, x.1.2)
-      | .inr () => match rdy x.1.2 with
-        | none => (none, x.1.2)
-        | some r => (some (.received (resolve x.1.1 x.1.2 r)), setRdy x.1.2 none)
-  have hIn : ComputableInPolyTime aeInputEquiv encAEInput (encSum encBits encUnit) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hstep : ComputableInPolyTime step
-      (encProd (encProd encCtx encS) (encProd (encFinEnum (Fin 2)) encAEInput))
-      (encProd (encSilentOption encAEOutput) encS) := by
-    realize_ppt [step]
-  exact hstep.of_enc_eq fun ⟨⟨c, s⟩, ⟨i, inp⟩⟩ => by
-    dsimp only [step]
-    by_cases h : i = 0 <;> cases inp <;>
-      simp only [h, ↓reduceIte, aeInputEquiv, Equiv.coe_fn_mk, encAEInput_toSum]
+  realize_ppt
 
 private theorem partyStep_preserve {S R : Type} {encS : S ↪ List Bool}
     {pend : S → Option (List Bool)} {rdy : S → Option R}
@@ -296,16 +275,21 @@ private theorem fae_onInput_poly (validMsg : ℕ → List Bool → Bool)
     (valid := fun _ s m => validMsg s.secParam m) (resolve := fun _ s r => r.resolve s.table)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hres
   have hrun := htyped.comp (by
+    have hIn : ComputableInPolyTime aeInputEquiv encAEInput (encSum encBits encUnit) :=
+      ComputableInPolyTime.of_eq fun _ => rfl
     have hdec := aeStateDecoder.computableInPolyTime
     have hq := aePartyPort.queryDecoder.computableInPolyTime
     realize_ppt : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
-        (((), aeStateDecoder.decode p.2), aePartyPort.queryDecoder.decode p.1))
+        let q := aePartyPort.queryDecoder.decode p.1
+        (((), aeStateDecoder.decode p.2), (q.1, aeInputEquiv q.2)))
       (encProd encBits encBits)
-      (encProd (encProd encUnit encAEState) (encProd (encFinEnum (Fin 2)) encAEInput)))
+      (encProd (encProd encUnit encAEState)
+        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
-    dsimp only [Function.comp_def, AEState.input, aeStateCodec]
+    dsimp only [Function.comp_def, AEState.input, aeStateCodec, aeInputEquiv, Equiv.coe_fn_mk,
+      encAEInput_toSum]
     cases (aePartyPort.queryDecoder.decode x.1).2 with
     | send _ => rfl
     | poll => cases (aeStateDecoder.decode x.2).ready1 <;> rfl
@@ -318,50 +302,24 @@ private theorem fae_onBackdoor_poly (validMsg : ℕ → List Bool → Bool)
           AEState.backdoor validMsg (aeBackPort.queryDecoder.decode p.1) (aeStateCodec.decode p.2)
         (aeBackPort.reply r.1, aeStateCodec.enc r.2))
       (encProd encBits encBits) (encProd encBits encBits) := by
-  let step (p : List Bool × List Bool) : AEBackR × AEState :=
-    let s := aeStateDecoder.decode p.2
-    match aeBackQEquiv (aeBackPort.queryDecoder.decode p.1) with
-    | .inl () =>
-      (AEBackR.pendingSend (s.pending0.map fun m =>
-        if s.anyCorrupt then .plaintext m else .leakage m.length), s)
-    | .inr (.inl c) =>
-      match s.pending0 with
-      | none => (AEBackR.ack, s)
-      | some m => (AEBackR.ack,
-          { s with
-            pending0 := none
-            table := if s.anyCorrupt then s.table else insertTableIfAbsent s.table c m })
-    | .inr (.inr r) =>
-      (AEBackR.ack, { s with
-        ready1 := some (if s.anyCorrupt then
-          .plaintext (match r.2 with
-            | none => none
-            | some m => if validMsg s.secParam m then some m else none)
-          else .tableRef r.1) })
   have hBackQ : ComputableInPolyTime aeBackQEquiv encAEBackQ
       (encSum encUnit (encSum encBits (encProd encBits (encSilentOption encBits)))) :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hdec := aeStateDecoder.computableInPolyTime
   have hq := aeBackPort.queryDecoder.computableInPolyTime
-  have hstep : ComputableInPolyTime step (encProd encBits encBits)
-      (encProd encAEBackR encAEState) := by
-    realize_ppt [step]
+  have hstep : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        let s := aeStateDecoder.decode p.2
+        match aeBackQEquiv (aeBackPort.queryDecoder.decode p.1) with
+        | .inl () => AEState.backdoor validMsg .readPendingSend s
+        | .inr (.inl c) => AEState.backdoor validMsg (.deliverSend c) s
+        | .inr (.inr r) => AEState.backdoor validMsg (.deliverRecv r.1 r.2) s)
+      (encProd encBits encBits) (encProd encAEBackR encAEState) := by
+    realize_ppt [AEState.backdoor]
   exact (hstep.fst'.encoding_comp.prod hstep.snd'.encoding_comp).of_enc_eq fun ⟨q, sw⟩ => by
     apply congrArg (encProd encBits encBits)
-    dsimp only [Function.comp_def, step, AEState.backdoor, aeStateCodec]
-    cases aeBackPort.queryDecoder.decode q with
-    | readPendingSend => rfl
-    | deliverSend _ =>
-      dsimp only [aeBackQEquiv, Equiv.coe_fn_mk, encAEBackQ_toSum]
-      cases (aeStateDecoder.decode sw).pending0 <;> rfl
-    | deliverRecv _ m? =>
-      dsimp only [aeBackQEquiv, Equiv.coe_fn_mk, encAEBackQ_toSum]
-      by_cases hc : (aeStateDecoder.decode sw).anyCorrupt
-      · cases m? with
-        | none => simp only [hc, ↓reduceIte, Option.filter_none]; rfl
-        | some m => by_cases hv : validMsg (aeStateDecoder.decode sw).secParam m <;>
-            simp only [hc, ↓reduceIte, Option.filter_some, hv] <;> rfl
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
+    dsimp only [Function.comp_def, aeStateCodec, aeBackQEquiv, Equiv.coe_fn_mk, encAEBackQ_toSum]
+    cases aeBackPort.queryDecoder.decode q <;> rfl
 
 private theorem fae_preserve_onBackdoor (validMsg : ℕ → List Bool → Bool)
     (req : List Bool) (s : AEState) :
@@ -467,52 +425,45 @@ private theorem aeProtocol_party_poly (E : SymmetricCipher) :
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt)
   have hrun := htyped.comp (by
+    have hIn : ComputableInPolyTime aeInputEquiv encAEInput (encSum encBits encUnit) :=
+      ComputableInPolyTime.of_eq fun _ => rfl
     have hdec := realAEStateDecoder.computableInPolyTime
     have hq := aePartyPort.queryDecoder.computableInPolyTime
     realize_ppt [encProtoCall] : ComputableInPolyTime
       (fun x : ProtoCall =>
-        ((x.1.secParam, realAEStateDecoder.decode x.2.2), aePartyPort.queryDecoder.decode x.2.1.2))
+        let q := aePartyPort.queryDecoder.decode x.2.1.2
+        ((x.1.secParam, realAEStateDecoder.decode x.2.2), (q.1, aeInputEquiv q.2)))
       encProtoCall
-      (encProd (encProd encUnary encRealAEState) (encProd (encFinEnum (Fin 2)) encAEInput)))
+      (encProd (encProd encUnary encRealAEState)
+        (encProd (encFinEnum (Fin 2)) (encSum encBits encUnit))))
   exact (hrun.fst'.encoding_comp.prod hrun.snd'.encoding_comp).of_enc_eq fun x => by
     apply congrArg (encProd encBits encBits)
-    dsimp only [Function.comp_def, aeProtoPartyStep, RealAEState.partyStep, realAEStateCodec]
+    dsimp only [Function.comp_def, aeProtoPartyStep, RealAEState.partyStep, realAEStateCodec,
+      aeInputEquiv, Equiv.coe_fn_mk, encAEInput_toSum]
     cases (aePartyPort.queryDecoder.decode x.2.1.2).2 with
     | send _ => rfl
     | poll => cases (realAEStateDecoder.decode x.2.2).ready1 <;> rfl
 
 private theorem aeProtocol_net_ppt (E : SymmetricCipher) :
     IsPPTOn encProtoCall (encProd encBits encBits) (aeProtoNetStep E) := by
-  let step (x : ProtoCall) : ProbComp (List Bool × List Bool) :=
-    let s := realAEStateDecoder.decode x.2.2
-    match aeNetQEquiv (aeNetPort.queryDecoder.decode x.2.1.2) with
-    | .inl () =>
-      match s.pending0 with
-      | none => pure (aeNetPort.reply none, encRealAEState s)
-      | some m =>
-        (fun c => (aeNetPort.reply (some c), encRealAEState { s with pending0 := none })) <$>
-          E.encrypt x.1.secParam s.key m
-    | .inr (.inl c) => pure (aeNetPort.reply none, encRealAEState { s with ready1 := some c })
-    | .inr (.inr ()) =>
-      pure (aeNetPort.reply (if x.1.corrupted.Nonempty then some s.key else none),
-        encRealAEState s)
-  have hstep : IsPPTOn encProtoCall (encProd encBits encBits) step := by
-    have henc := E.encrypt_ppt
-    have hNetQ : ComputableInPolyTime aeNetQEquiv encAENetQ
-        (encSum encUnit (encSum encBits encUnit)) := ComputableInPolyTime.of_eq fun _ => rfl
-    have hdec := realAEStateDecoder.computableInPolyTime
-    have hq := aeNetPort.queryDecoder.computableInPolyTime
-    realize_ppt [step, encProtoCall]
-  exact hstep.congr fun x => by
-    dsimp only [step, aeProtoNetStep, RealAEState.netStep, realAEStateCodec]
-    cases aeNetPort.queryDecoder.decode x.2.1.2 with
-    | deliverSend =>
-      dsimp only [aeNetQEquiv, Equiv.coe_fn_mk, encAENetQ_toSum]
-      cases (realAEStateDecoder.decode x.2.2).pending0 with
-      | none => simp only [map_pure]
-      | some _ => simp only [ProbComp.eval_map, PMF.map_comp]; rfl
-    | deliverRecv _ => simp only [aeNetQEquiv, Equiv.coe_fn_mk, encAENetQ_toSum, map_pure]
-    | getKey => simp only [aeNetQEquiv, Equiv.coe_fn_mk, encAENetQ_toSum, map_pure]
+  have henc := E.encrypt_ppt
+  have hNetQ : ComputableInPolyTime aeNetQEquiv encAENetQ
+      (encSum encUnit (encSum encBits encUnit)) := ComputableInPolyTime.of_eq fun _ => rfl
+  have hdec := realAEStateDecoder.computableInPolyTime
+  have hq := aeNetPort.queryDecoder.computableInPolyTime
+  have hstep : IsPPTOn encProtoCall (encProd (encSilentOption encBits) encRealAEState)
+      (fun x : ProtoCall =>
+        let s := realAEStateDecoder.decode x.2.2
+        match aeNetQEquiv (aeNetPort.queryDecoder.decode x.2.1.2) with
+        | .inl () => RealAEState.netStep E x.1.secParam x.1.corrupted .deliverSend s
+        | .inr (.inl c) => RealAEState.netStep E x.1.secParam x.1.corrupted (.deliverRecv c) s
+        | .inr (.inr ()) => RealAEState.netStep E x.1.secParam x.1.corrupted .getKey s) := by
+    realize_ppt [RealAEState.netStep, encProtoCall]
+  exact (hstep.map (by realize_ppt : ComputableInPolyTime
+    (fun r : AENetR × RealAEState => (aeNetPort.reply r.1, encRealAEState r.2))
+    (encProd (encSilentOption encBits) encRealAEState) (encProd encBits encBits))).congr fun x => by
+    dsimp only [aeProtoNetStep, realAEStateCodec, aeNetQEquiv, Equiv.coe_fn_mk, encAENetQ_toSum]
+    cases aeNetPort.queryDecoder.decode x.2.1.2 <;> rfl
 
 private theorem aeProtocol_preserve (E : SymmetricCipher) (p : PPTParam 2)
     (request : (WordInterface.protocol aePartyPort aeNetPort).Channel × List Bool)

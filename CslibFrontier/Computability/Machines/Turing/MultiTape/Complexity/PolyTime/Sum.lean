@@ -73,7 +73,7 @@ theorem sumIsLeft {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
     ComputableInPolyTime (fun p => (value p).isLeft) eg encBool :=
-  (sumGetLeft? hv).optionIsSome.of_enc_eq fun p => by cases value p <;> rfl
+  (ComputableInO.isLeft_deg ea eb).computableInPolyTime.comp hv
 
 /-- Test whether a computed sum lies in the right summand. -/
 @[fun_prop]
@@ -81,7 +81,7 @@ theorem sumIsRight {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
     ComputableInPolyTime (fun p => (value p).isRight) eg encBool :=
-  (sumGetRight? hv).optionIsSome.of_enc_eq fun p => by cases value p <;> rfl
+  (ComputableInO.isRight_deg ea eb).computableInPolyTime.comp hv
 
 /-- Eliminate the right component of a pair `γ × (α ⊕ β)` while retaining the captured input `γ`,
 without requiring `Inhabited`, `Finite`, or `Decoder` on any type. -/

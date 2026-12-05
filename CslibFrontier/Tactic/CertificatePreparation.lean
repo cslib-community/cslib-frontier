@@ -27,8 +27,7 @@ erasure and the pre-Aesop compositional fast path shared by `polytime`, `ppt`, a
 
 ## Main definitions
 
-* `Cslib.Tactic.prepareCertificateGoalWith` / `Cslib.Tactic.prepareCertificateGoal`: prepare a
-  certificate goal and its local facts.
+* `Cslib.Tactic.prepareCertificateGoal`: prepare a certificate goal and its local facts.
 * `Cslib.Tactic.modifyLocalScopedState`: modify a scoped environment extension only in the current
   local search copy without logging to `Environment.declChangeLog`.
 * `Cslib.Tactic.withEncodingGuard` / `Cslib.Tactic.withoutEncodingGuard`: mark primitive encodings
@@ -472,7 +471,7 @@ outer definition precedes any inner one it exposes and a name not occurring at i
 optionally inline literal `let`s in the goal when `zetaReduceGoal` is `true`, unfold local
 encoding `let`s, and expose certificates stored in fields of local structures. Inlining does not
 unfold named programs or change their certificate lookup. -/
-meta def prepareCertificateGoalWith (hints : Array Ident) (zetaReduceGoal : Bool := true) :
+meta def prepareCertificateGoal (hints : Array Ident) (zetaReduceGoal : Bool := true) :
     TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
@@ -482,14 +481,5 @@ meta def prepareCertificateGoalWith (hints : Array Ident) (zetaReduceGoal : Bool
         (zetaDelta := !hints.isEmpty))
   unfoldEncodingLets
   exposeFieldCertificates
-
-open Lean Meta Elab Tactic in
-/-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
-outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
-inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
-fields of local structures. Inlining does not unfold named programs or change their certificate
-lookup. -/
-meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit :=
-  prepareCertificateGoalWith hints true
 
 end Cslib.Tactic

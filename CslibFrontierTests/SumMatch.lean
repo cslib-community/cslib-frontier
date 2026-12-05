@@ -72,6 +72,14 @@ example (a : ℕ) (s : ℕ ⊕ ℕ) :
   sum_match_to_elim
   rfl
 
+-- Applied function-valued sum matches keep their trailing arguments outside `Sum.elim`.
+example (s : ℕ ⊕ ℕ) (a : ℕ) :
+    ((match s with | .inl n => fun k : ℕ => k + n | .inr n => fun k => n + k) a) =
+      (Sum.elim (α := ℕ) (β := ℕ) (γ := ℕ → ℕ)
+        (fun n k => k + n) (fun n k => n + k) s) a := by
+  sum_match_to_elim
+  rfl
+
 -- Dependent matches, non-`Sum` reducible terms, and refutable constructors fail cleanly.
 /-- error: sum_match_to_elim: no sum match in the goal -/
 #guard_msgs in

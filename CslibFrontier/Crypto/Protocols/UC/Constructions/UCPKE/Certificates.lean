@@ -351,6 +351,12 @@ private theorem pkeSim_deliver0_req_isOraclePPTOn {E : WordPKEScheme} (hE : E.Is
   exact ((IsOraclePPTOn.sumElimSnd hKey (IsOraclePPTOn.sumElimSnd hDec hRec)).preprocess
     hArg0).of_eq fun ⟨_, v⟩ => by cases v <;> rfl
 
+private theorem computable_pkeBackREquiv :
+    ComputableInPolyTime pkeBackREquiv pkeBackPort.reply
+      (encSum (encSilentOption encPKEBackPending0)
+        (encSum (encSilentOption (encProd encBits encBits)) encUnit)) :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
 private theorem pkeSim_deliver0_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT) :
     IsOraclePPTOn encPKESimCtx encPKEOut
       fun x => pkeStep E x (.inr .deliver0) := by
@@ -360,12 +366,7 @@ private theorem pkeSim_deliver0_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT)
     (opt := fun z : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR =>
       match pkeBackREquiv z.2 with | .inl opt => opt | .inr _ => none)
     (onSome := pkeDeliver0Back E)
-    (by
-      have hBR : ComputableInPolyTime pkeBackREquiv pkeBackPort.reply
-          (encSum (encSilentOption encPKEBackPending0)
-            (encSum (encSilentOption (encProd encBits encBits)) encUnit)) :=
-        ComputableInPolyTime.of_eq fun _ => rfl
-      realize_ppt)
+    (by have hBR := computable_pkeBackREquiv; realize_ppt)
     (pke_oppt_stay (fun z => z.1.2) (by realize_ppt) (fun z => z.1.1.replyBound))
     (pkeSim_deliver0_req_isOraclePPTOn hE)
   refine ((WordPort.isOraclePPTOn_netCall pkeIdealNetPort
@@ -414,12 +415,7 @@ private theorem pkeSim_deliver1_isOraclePPTOn {E : WordPKEScheme} (hE : E.IsPPT)
     (opt := fun z : (PPTParam 2 × Option (List Bool × List Bool)) × PKEBackR =>
       match pkeBackREquiv z.2 with | .inr (.inl opt) => opt | _ => none)
     (onSome := pkeDeliver1Back E)
-    (by
-      have hBR : ComputableInPolyTime pkeBackREquiv pkeBackPort.reply
-          (encSum (encSilentOption encPKEBackPending0)
-            (encSum (encSilentOption (encProd encBits encBits)) encUnit)) :=
-        ComputableInPolyTime.of_eq fun _ => rfl
-      realize_ppt)
+    (by have hBR := computable_pkeBackREquiv; realize_ppt)
     (pke_oppt_stay (fun z => z.1.2) (by realize_ppt) (fun z => z.1.1.replyBound)) hEnc
   refine ((WordPort.isOraclePPTOn_netCall pkeIdealNetPort
     (q := fun _ : PPTParam 2 × Option (List Bool × List Bool) => .inr .readPending1)
