@@ -7,32 +7,34 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Crypto.Protocols.UC.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontierTests.Crypto.UCCoinTossingPPT
 
 /-!
-# Client Tests for Concrete Machine-Polymorphic UC Security
+# Client Tests for Concrete Machine-Polymorphic UC Security and Model-Independent Transport
 
-Exercises `UCBudget`, `CostTransformer`, `ConcreteProfile`, `ConcreteWitness`,
-`ConcreteEmulatesWith`, concrete composition (`ConcreteEmulatesWith.trans` and
-`oneChild_of_emulatesWith`), and both unification bridges
-(`computationalConcreteProfile_toEmulatesOn` and
-`EmulatesWithin.toConcreteEmulatesWith` / `EmulatesWithin.toUCBudgetConcreteEmulatesWith`),
-including:
+Exercises `UCBudget`, `UCBudget.ofAttackResources`, `CallBudget`, `CostTransformer` (Mathlib
+`OrderHom`), `GameTransport`, `ClockOutputBudget`, `ConcreteProfile`, `ConcreteWitness`,
+`ConcreteEmulatesWith`, concrete composition (`ConcreteEmulatesWith.trans`,
+`oneChild_of_emulatesWith`, `emulatesWithin_trans_via_concrete`), and both unification bridges:
 
-1. Componentwise `UCBudget.Fits` arithmetic checks demonstrating that excess in any single
-   coordinate rejects the budget even with arbitrary slack in all remaining coordinates.
-2. Concrete `CostTransformer` composition and uniform polynomial schedule bounds over finite ports.
-3. End-to-end concrete UC security on `coinTossProtocol` -> `fcoin.toProtocol`, deriving
-   `Computational.EmulatesOn` back through the asymptotic bridge and testing the non-dummy
-   `scheduleAdv` / `scheduleEnv` execution.
-4. Call-bounded unification and concrete one-child composition (`oneChild_of_emulatesWith` +
-   `trans`) instantiating `roCommitProtocol` inside `coinTossHybrid` to realize `fcoin` with
-   explicit concrete error.
-5. Non-vacuity negative witnesses proving `ConcreteWitness` fails when `ε` lies below the
-   actual distinguishing advantage.
+1. Componentwise `UCBudget.Fits` coordinate-rejection checks, `AttackResources.Fits` bridge, and
+   `CostTransformer` (`OrderHom`) composition.
+2. `ClockOutputBudget.IsPolynomial` growing-degree rejection and end-to-end strict-PPT Coin Tossing
+   (`coinTossProtocol` -> `fcoin.toProtocol`) recovering `Computational.EmulatesOn` via the one-way
+   bridge and driving the non-dummy `scheduleAdv` / `scheduleEnv` execution.
+3. Call-bounded unification (`callConcreteProfile` / `callBudgetProfile`), shared transitivity
+   (`emulatesWithin_trans_via_concrete`), and concrete one-child composition
+   (`oneChild_of_emulatesWith` + `trans`) instantiating `roCommitProtocol` inside `coinTossHybrid`.
+4. Checked non-static consumers of model-independent `GameTransport` against existing adaptive UC
+   (`UC.AdaptiveEmulatesWithin`, `adaptiveExec`) and global-setup UC (`UC.GEmulatesWithin`,
+   `GlobalExec`), plus parameter-, budget-, and hop-indexed `GameTransport.hybrid`.
+5. Non-vacuity advantage-1 negative witnesses proving `GameTransport`, `ConcreteWitness`, and
+   `ConcreteEmulatesWith` fail whenever `ε < 1`.
 -/
 
 public section
@@ -43,7 +45,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open Polynomial Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Componentwise `UCBudget.Fits` arithmetic and `CostTransformer` algebra -/
+/-! ### 1. Componentwise `UCBudget.Fits`, `AttackResources` bridge, and `OrderHom` transformers -/
 
 /-- Sample two-port budget fixture used for componentwise `Fits` checks. -/
 @[expose] def sampleBudget : UCBudget Bool :=
@@ -87,6 +89,11 @@ example : ¬ (⟨0, 0, 0, fun _ => 0, fun b => if b then 17 else 0⟩ : UCBudget
   have : (17 : ℕ) ≤ 16 := by simpa [sampleBudget] using h.maxMsgLen true
   omega
 
+-- Explicit bridge from `Game.AttackResources.Fits` to `UCBudget.Fits`.
+example (used budget : Game.AttackResources) (h : used.Fits budget) :
+    (UCBudget.ofAttackResources Bool used).Fits (UCBudget.ofAttackResources Bool budget) :=
+  UCBudget.fits_of_attackResources_fits Bool h
+
 /-- Constant two-port overhead budget used in transformer composition tests. -/
 @[expose] def shiftBudget : UCBudget Bool :=
   ⟨2, 1, 3, fun b => if b then 1 else 2, fun _ => 4⟩
@@ -103,28 +110,28 @@ example : (testTransformer 7 sampleBudget).time = 24 ∧
     CostTransformer.addConst, sampleBudget, shiftBudget]
   decide
 
-theorem testTransformer_preservesPolynomial :
-    testTransformer.PreservesPolynomial :=
-  CostTransformer.PreservesPolynomial.comp
-    (CostTransformer.preservesPolynomial_scale (PolynomiallyBounded.const 2))
-    (CostTransformer.preservesPolynomial_addConst (UCBudget.IsPolynomial.const shiftBudget))
+theorem testTransformer_preserves_isPolynomial :
+    testTransformer.Preserves UCBudget.IsPolynomial UCBudget.IsPolynomial :=
+  CostTransformer.Preserves.comp
+    (CostTransformer.preserves_scale (PolynomiallyBounded.const 2))
+    (CostTransformer.preserves_addConst (UCBudget.IsPolynomial.const shiftBudget))
 
-example : UCBudget.IsUniformPolynomial
+example : UCBudget.IsPolynomial
     (fun κ => (testTransformer κ ⟨κ ^ 2, 1, κ, fun _ => κ, fun _ => 2 * κ⟩)) := by
-  refine (testTransformer_preservesPolynomial _ ?_).isUniformPolynomial
+  refine testTransformer_preserves_isPolynomial _ ?_
   exact ⟨.pow .id 2, .const 1, .id, fun _ => .id, fun _ => (PolynomiallyBounded.const 2).mul .id⟩
 
--- `ComputationalBudget.IsPolynomial` keeps the oracle-clock degree exponent uniformly bounded,
--- rejecting non-constant degree growth `degree := κ` that would allow exponential tester clocks.
-example : ¬ ComputationalBudget.IsPolynomial
-    (fun κ => (⟨⟨κ, 0, 0, fun _ => 0, fun _ => 0⟩, κ⟩ : ComputationalBudget Bool)) := by
-  rintro ⟨_, D, hD⟩
+-- `ClockOutputBudget.IsPolynomial` keeps the oracle-clock degree exponent uniformly bounded,
+-- rejecting non-constant degree growth `testerDegree := κ` that would allow exponential clocks.
+example : ¬ ClockOutputBudget.IsPolynomial (fun κ => ⟨κ, κ, 0, 0⟩) := by
+  intro h
+  obtain ⟨D, hD⟩ := h.testerDegree
   exact absurd (hD (D + 1)) (by simp)
 
-/-! ### 2. Concrete Coin Tossing (`UCBudget`) and asymptotic bridge -/
+/-! ### 2. Concrete Coin Tossing (`ClockOutputBudget`) and one-way asymptotic bridge -/
 
 /-- Exact zero-error concrete emulation of `fcoin.toProtocol` by `coinTossProtocol` over
-`computationalConcreteProfile` for any control port `ctl`. -/
+`computationalConcreteProfile` (`ClockOutputBudget`) for any control port `ctl`. -/
 theorem coinToss_concreteEmulatesWith {Q R : Type} (ctl : WordPort Q R) :
     ConcreteEmulatesWith
       (computationalConcreteProfile (coinTossSource Q R) coinTossPartyPort ctl)
@@ -136,19 +143,9 @@ theorem coinToss_concreteEmulatesWith {Q R : Type} (ctl : WordPort Q R) :
   simp only [Computational.sampled, eval_exec_coinToss_compSim_eq A ctx.corrupted ctx.env κ,
     Game.advantage_self, le_rfl]
 
-/-- Transitive composition of `coinToss_concreteEmulatesWith` with reflexive padding transformer,
-tracking exact composed transformer and `0 + 0` error. -/
-theorem coinToss_concreteEmulatesWith_trans {Q R : Type} (ctl : WordPort Q R) :
-    ConcreteEmulatesWith
-      (computationalConcreteProfile (coinTossSource Q R) coinTossPartyPort ctl)
-      (computationalConcreteProfile (coinTossTarget Q R) coinTossPartyPort ctl)
-      coinTossProtocol fcoin.toProtocol
-      (CostTransformer.id.comp CostTransformer.id) (fun _ _ => 0) := by
-  simpa only [add_zero] using
-    (coinToss_concreteEmulatesWith ctl).trans (ConcreteEmulatesWith.refl _ _)
-
 /-- Asymptotic `UC.Computational.EmulatesOn` for Blum coin tossing recovered directly from
-`coinToss_concreteEmulatesWith` via the `computationalConcreteProfile_toEmulatesOn` bridge. -/
+`coinToss_concreteEmulatesWith` via the one-way `computationalConcreteProfile_toEmulatesOn` bridge.
+-/
 theorem coinToss_emulatesOn_via_concrete {Q R : Type} (ctl : WordPort Q R) :
     Computational.EmulatesOn coinTossPartyPort ctl
       (coinTossSource Q R) (coinTossTarget Q R) coinTossProtocol fcoin.toProtocol :=
@@ -177,7 +174,7 @@ theorem coinToss_concrete_nonvacuous :
   have w_asymp := computationalConcreteProfile_toWitness w (fun _ _ => negligible_zero)
   exact ⟨A, S, Z, w, fun target => w_asymp.close ∅ (Z target) (hrest target 0 []).1⟩
 
-/-! ### 3. Call-bounded unification and `oneChild_of_emulatesWith` composition -/
+/-! ### 3. Call-bounded unification, shared transitivity, and `oneChild_of_emulatesWith` -/
 
 /-- `realizesWithin_roCommit` lifted directly to `ConcreteEmulatesWith` over `callConcreteProfile`
 (`CallBudget`). -/
@@ -245,9 +242,10 @@ private theorem roCommitDummyChild (saltBits outBits : ℕ → ℕ) :
     fun z => advantage_roCommitSim_le saltBits outBits ctx.corrupted hZ κ z
 
 private noncomputable def coinTossAbsorbTransformer (pA : Polynomial ℕ) :
-    CostTransformer CallBudget CallBudget where
-  toFun _ r := ⟨absorbPoly (absorbPoly r.poly pA) 3⟩
-  mono' _ _ _ h κ := eval_absorbPoly_mono (eval_absorbPoly_mono (h κ) le_rfl) le_rfl
+    CostTransformer CallBudget CallBudget :=
+  fun _ =>
+    ⟨fun r => ⟨absorbPoly (absorbPoly r.poly pA) 3⟩,
+      fun _ _ h κ => eval_absorbPoly_mono (eval_absorbPoly_mono (h κ) le_rfl) le_rfl⟩
 
 /-- Concrete single-child replacement (`oneChild_of_emulatesWith`) of `fcom` by `roCommitProtocol`
 inside `coinTossHybrid` over `callConcreteProfile`. -/
@@ -279,7 +277,8 @@ theorem coinTossHybrid_roCommit_to_coinTossProtocol (saltBits outBits : ℕ → 
           (NetQ := CoinTossNetQ) (NetR := CoinTossNetR) (w.eligible : D.PolyBounded 3)
     exact (compSim_polyBounded hD4 hA).mono (simPolyBound_compSim 4 pA).le_eval_comp
   · intro A hA κ r _ _ hZ
-    dsimp only [roCommitDummyProfile, callConcreteProfile, coinTossAbsorbTransformer]
+    dsimp only [roCommitDummyProfile, callConcreteProfile, coinTossAbsorbTransformer,
+      OrderHom.coe_mk]
     exact absorbHybrid_polyBounded (NQ := ROCommitFullNetQ) (NR := ROCommitFullNetR)
       (C := _) coinTossHybrid_polyBounded (absorbAdversary_polyBounded _ hA hZ)
 
@@ -305,7 +304,147 @@ theorem coinTossHybrid_roCommit_to_fcoin (saltBits outBits : ℕ → ℕ)
       (realizesWithin_coinToss.toConcreteEmulatesWith Q R
         ((compSimPoly 4).comp (Polynomial.X + pA)))
 
-/-! ### 4. Non-vacuity negative witness -/
+-- Check `emulatesWithin_trans_via_concrete` (derived through `ConcreteEmulatesWith.trans` and
+-- `GameTransport.trans` with middle-simulator certificate normalization and no `hmono`).
+example (saltBits outBits : ℕ → ℕ) :
+    EmulatesWithin (compose coinTossHybrid (roCommitProtocol saltBits outBits)) fcoin.toProtocol
+      ((compSimPoly 4).comp (Polynomial.X + compSimPoly 4))
+      (fun pA pZ κ =>
+        roCommitDummyError saltBits outBits (absorbPoly (absorbPoly pZ pA) 3) κ + 0) :=
+  emulatesWithin_trans_via_concrete
+    (concreteEmulatesWith_callProfile_to_emulatesWithin
+      (coinTossHybrid_roCommit_to_coinTossProtocol saltBits outBits))
+    realizesWithin_coinToss
+
+/-! ### 4. Checked non-static consumers of `GameTransport` (Adaptive UC and Global-Setup UC) -/
+
+/-- Checked Adaptive-UC consumer of model-independent `GameTransport` and `CallBudget`:
+`AdaptiveEmulatesWithin` (over `AdaptiveEnvironment × List Bool` and `adaptiveExec`, without
+static `Finset (Fin n)` or `Computational.Sampler`) lifts to `GameTransport` with normalized
+simulator budget `g.comp (Polynomial.X + pA)`. -/
+theorem adaptiveEmulatesWithin_toGameTransport {n : ℕ}
+    {In Out NetQ₁ NetR₁ View₁ NetQ₂ NetR₂ View₂ AdvQ AdvR : Type}
+    {mode : CorruptionMode}
+    {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
+    {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
+    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h : AdaptiveEmulatesWithin mode P Q g ε)
+    (A : AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR)
+    (pA : Polynomial ℕ) (hA : A.PolyBounded pA) :
+    ∃ S : AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂ AdvQ AdvR,
+      S.PolyBounded (g.comp (Polynomial.X + pA)) ∧
+      GameTransport
+        (Test := AdaptiveEnvironment n In Out AdvQ AdvR × List Bool)
+        (Res₁ := CallBudget) (Res₂ := CallBudget)
+        (fun test κ => (adaptiveExec mode P A test.1 κ test.2).eval)
+        (fun test κ => (adaptiveExec mode Q S test.1 κ test.2).eval)
+        (fun _ r test => test.1.PolyBounded r.poly)
+        (fun _ r test => test.1.PolyBounded r.poly)
+        CostTransformer.id (fun κ r => ε pA r.poly κ) := by
+  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
+  exact ⟨S, hS.mono hSg.le_eval_comp, fun _ _ _ ht => ht,
+    fun κ r test ht => hadv test.1 r.poly ht κ test.2⟩
+
+/-- Adaptive-UC transitivity derived through the shared model-independent `GameTransport.trans`
+law (without needing any monotonicity hypothesis on `ε₂₃`). -/
+theorem adaptiveEmulatesWithin_trans_via_gameTransport {n : ℕ}
+    {In Out NetQ₁ NetR₁ View₁ NetQ₂ NetR₂ View₂ NetQ₃ NetR₃ View₃ : Type}
+    {mode : CorruptionMode}
+    {P₁ : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
+    {P₂ : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
+    {P₃ : AdaptiveProtocol n In Out NetQ₃ NetR₃ View₃}
+    {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h₁₂ : AdaptiveEmulatesWithin mode P₁ P₂ g₁₂ ε₁₂)
+    (h₂₃ : AdaptiveEmulatesWithin mode P₂ P₃ g₂₃ ε₂₃) :
+    AdaptiveEmulatesWithin mode P₁ P₃ (g₂₃.comp (Polynomial.X + g₁₂))
+      (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
+  intro AdvQ AdvR A pA hA
+  obtain ⟨S₂, hS₂, gt₁⟩ := adaptiveEmulatesWithin_toGameTransport h₁₂ A pA hA
+  obtain ⟨S₃, hS₃, gt₂⟩ :=
+    adaptiveEmulatesWithin_toGameTransport h₂₃ S₂ (g₁₂.comp (Polynomial.X + pA)) hS₂
+  have gt := gt₁.trans gt₂
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA
+      (g₂₃.comp (Polynomial.X + g₁₂.comp (Polynomial.X + pA))) :=
+    SimPolyBound.trans (pS₂ := g₁₂.comp (Polynomial.X + pA))
+      (fun κ => by simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      (fun κ => by simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+  exact ⟨S₃, g₂₃.comp (Polynomial.X + g₁₂.comp (Polynomial.X + pA)), hS₃, hbound,
+    fun Z pZ hZ κ z => gt.close κ ⟨pZ⟩ (Z, z) hZ⟩
+
+/-- Checked Global-Setup UC consumer of model-independent `GameTransport` and `CallBudget`:
+`GEmulatesWithin` (over `GlobalSetup GSpec` and `GlobalExec`, preserving `pA` quantified before
+selecting `S` and error dependence on `pA`) lifts directly to `GameTransport`. -/
+theorem gEmulatesWithin_toGameTransport {n : ℕ}
+    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR ιG : Type} {GSpec : ιG → Type}
+    {G : GlobalSetup GSpec}
+    {π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
+    {φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
+    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h : GEmulatesWithin G π φ g ε)
+    (A : GlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR GSpec)
+    (pA : Polynomial ℕ) (hA : A.PolyBounded pA) :
+    ∃ S : GlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR GSpec,
+      S.PolyBounded (g.comp (Polynomial.X + pA)) ∧
+      GameTransport
+        (Test := Finset (Fin n) × GlobalEnvironment n In Out AdvQ AdvR GSpec × List Bool)
+        (Res₁ := CallBudget) (Res₂ := CallBudget)
+        (fun ⟨C, Z, z⟩ κ => (GlobalExec G π A C Z κ z).eval)
+        (fun ⟨C, Z, z⟩ κ => (GlobalExec G φ S C Z κ z).eval)
+        (fun _ r ⟨_, Z, _⟩ => Z.PolyBounded r.poly)
+        (fun _ r ⟨_, Z, _⟩ => Z.PolyBounded r.poly)
+        CostTransformer.id (fun κ r => ε pA r.poly κ) := by
+  obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
+  refine ⟨S, fun κ C => (hS κ C).mono (hSg.le_eval_comp κ), fun _ _ _ ht => ht, ?_⟩
+  rintro κ r ⟨C, Z, z⟩ ht
+  exact hadv C Z r.poly ht κ z
+
+/-- Global-Setup UC transitivity derived through the shared model-independent
+`GameTransport.trans` law. -/
+theorem gEmulatesWithin_trans_via_gameTransport {n : ℕ}
+    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ NetQ₃ NetR₃ ιG : Type} {GSpec : ιG → Type}
+    {G : GlobalSetup GSpec}
+    {π₁ : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
+    {π₂ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
+    {π₃ : GlobalProtocol n In Out NetQ₃ NetR₃ GSpec}
+    {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (h₁₂ : GEmulatesWithin G π₁ π₂ g₁₂ ε₁₂)
+    (h₂₃ : GEmulatesWithin G π₂ π₃ g₂₃ ε₂₃) :
+    GEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
+      (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
+  intro AdvQ AdvR A pA hA
+  obtain ⟨S₂, hS₂, gt₁⟩ := gEmulatesWithin_toGameTransport h₁₂ A pA hA
+  obtain ⟨S₃, hS₃, gt₂⟩ :=
+    gEmulatesWithin_toGameTransport h₂₃ S₂ (g₁₂.comp (Polynomial.X + pA)) hS₂
+  have gt := gt₁.trans gt₂
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA
+      (g₂₃.comp (Polynomial.X + g₁₂.comp (Polynomial.X + pA))) :=
+    SimPolyBound.trans (pS₂ := g₁₂.comp (Polynomial.X + pA))
+      (fun κ => by simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      (fun κ => by simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+  exact ⟨S₃, g₂₃.comp (Polynomial.X + g₁₂.comp (Polynomial.X + pA)), hS₃, hbound,
+    fun C Z pZ hZ κ z => gt.close κ ⟨pZ⟩ (C, Z, z) hZ⟩
+
+-- Check parameter-, budget-, and hop-indexed `GameTransport.hybrid` (matching dynamic-session
+-- hopping where the test transformation depends on `(κ, r, i)`).
+example {Test TestHop : Type*} (hyb : ℕ → Test → ℕ → Game) (hops : ℕ → ℕ)
+    (Admits : ℕ → CallBudget → Test → Prop) (AdmitsHop : ℕ → ℕ → CallBudget → TestHop → Prop)
+    (exec₁ exec₂ : ℕ → TestHop → ℕ → Game)
+    (mapTest : ℕ → CallBudget → ℕ → Test → TestHop)
+    (Φ_hop : ℕ → CostTransformer CallBudget CallBudget)
+    (ε_hop : ℕ → ℕ → CallBudget → ℝ≥0)
+    (hstep : ∀ i, Game.IndistinguishableWithin (exec₁ i) (exec₂ i) (AdmitsHop i) (ε_hop i))
+    (habsorb : ∀ κ r i, i < hops κ → ∀ test, Admits κ r test →
+      AdmitsHop i κ (Φ_hop i κ r) (mapTest κ r i test))
+    (hreal : ∀ κ r i, i < hops κ → ∀ test, Admits κ r test →
+      hyb i test κ = exec₁ i (mapTest κ r i test) κ)
+    (hideal : ∀ κ r i, i < hops κ → ∀ test, Admits κ r test →
+      hyb (i + 1) test κ = exec₂ i (mapTest κ r i test) κ) :
+    Game.IndistinguishableWithin (hyb 0) (fun test κ => hyb (hops κ) test κ) Admits
+      (fun κ r => ∑ i ∈ Finset.range (hops κ), ε_hop i κ (Φ_hop i κ r)) :=
+  GameTransport.hybrid hyb hops Admits AdmitsHop exec₁ exec₂ mapTest Φ_hop ε_hop
+    hstep habsorb hreal hideal
+
+/-! ### 5. Non-vacuity advantage-1 negative witnesses -/
 
 /-- Constant boolean ideal functionality outputting `some b` on every honest activation. -/
 @[expose] noncomputable def constBoolIdeal (b : Bool) :
@@ -349,6 +488,42 @@ private theorem eval_exec_constBool (b : Bool)
     Machine.closeProgram_bind, ProbComp.eval_bind]
   cases b <;> simp [PMF.bind_const]
 
+/-- Non-vacuity negative witness for model-independent `GameTransport`: whenever `ε κ b < 1` at
+the 1-query budget `b`, no `GameTransport` relates `(constBoolIdeal true).toProtocol` and
+`(constBoolIdeal false).toProtocol`. -/
+theorem constBool_not_gameTransport
+    {Φ : CostTransformer (UCBudget Unit) (UCBudget Unit)}
+    {ε : ℕ → UCBudget Unit → ℝ≥0} {κ : ℕ}
+    (hε : ε κ ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩ < 1)
+    (S : ExecAdversary 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR) :
+    ¬ GameTransport
+      (fun ctx κ => Computational.sampled
+        (exec (constBoolIdeal true).toProtocol (dummyAdversary 1 _ _) ctx.corrupted ctx.env)
+        ctx.sampler κ)
+      (fun ctx κ => Computational.sampled
+        (exec (constBoolIdeal false).toProtocol S ctx.corrupted ctx.env)
+        ctx.sampler κ)
+      ((callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits
+        (dummyAdversary 1 _ _))
+      ((callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).Admits S)
+      Φ ε := by
+  intro gt
+  let b : UCBudget Unit := ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩
+  have hZ : (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).tester
+      κ b (dummyAdversary 1 _ _) ∅ constCheckEnv := fun z' => by
+    simpa only [b, Polynomial.eval_one] using constCheckEnv_polyBounded κ z'
+  have had := gt.close κ b ⟨∅, constCheckEnv, fun _ => pure []⟩ ⟨hZ, trivial⟩
+  have h1 : Game.advantage
+      (Computational.sampled (exec (constBoolIdeal true).toProtocol (dummyAdversary 1 _ _) ∅
+        constCheckEnv) (fun _ => pure []) κ)
+      (Computational.sampled (exec (constBoolIdeal false).toProtocol S ∅ constCheckEnv)
+        (fun _ => pure []) κ) = 1 := by
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
+      eval_exec_constBool, Game.advantage]
+    ext
+    simp [Game.succProbability]
+  exact absurd (h1 ▸ had) (not_le_of_gt hε)
+
 /-- Non-vacuity negative witness: whenever `ε κ b < 1` for the constant-`1` budget `b`, no
 simulator `S` and cost transformer `Φ` can make `(constBoolIdeal true).toProtocol` concretely
 emulate `(constBoolIdeal false).toProtocol` with error `ε`. -/
@@ -361,23 +536,8 @@ theorem constBool_not_concreteWitness
       (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
       (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1)
       (constBoolIdeal true).toProtocol (constBoolIdeal false).toProtocol
-      (dummyAdversary 1 _ _) S Φ ε := by
-  intro w
-  let b : UCBudget Unit := ⟨0, 0, 0, fun _ => 1, fun _ => 0⟩
-  have hZ : (callBudgetProfile 1 Unit Bool Empty Empty ConstAdvQ ConstAdvR 1).tester
-      κ b (dummyAdversary 1 _ _) ∅ constCheckEnv := fun z' => by
-    simpa only [b, Polynomial.eval_one] using constCheckEnv_polyBounded κ z'
-  have had := w.close_for ∅ constCheckEnv (fun _ => pure []) κ b hZ trivial
-  have h1 : Game.advantage
-      (Computational.sampled (exec (constBoolIdeal true).toProtocol (dummyAdversary 1 _ _) ∅
-        constCheckEnv) (fun _ => pure []) κ)
-      (Computational.sampled (exec (constBoolIdeal false).toProtocol S ∅ constCheckEnv)
-        (fun _ => pure []) κ) = 1 := by
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
-      eval_exec_constBool, Game.advantage]
-    ext
-    simp [Game.succProbability]
-  exact absurd (h1 ▸ had) (not_le_of_gt hε)
+      (dummyAdversary 1 _ _) S Φ ε :=
+  fun w => constBool_not_gameTransport hε S w.toGameTransport
 
 /-- Non-vacuity at the `ConcreteEmulatesWith` level: no simulator exists when `ε κ b < 1`. -/
 theorem constBool_not_concreteEmulatesWith
