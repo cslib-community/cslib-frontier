@@ -34,8 +34,16 @@ of the input phasor (attenuation at least `20 dB`, `beadFilter_attenuation_20dB`
 `10 MHz` to `300 MHz` at most a hundredth (`40 dB`, `beadFilter_attenuation_40dB`). Both follow
 from `Cslib.Electrical.norm_le_of_lsectionBandCheck` with one piece per table row, each checked
 by `decide +kernel` at the 16 corners of the bead's rectangle and the capacitor's impedance
-rectangle on the row's band. A `30 dB` claim up to `1 GHz` is rejected on the last row, where the
-box admits about `28.5 dB`; a rejection is inconclusive, not a refutation.
+rectangle on the row's band.
+
+**A rejection is inconclusive.** On the last row (`700 MHz – 1 GHz`) the checker rejects the
+certificate's direction at `γ = 1/31` (about `29.8 dB`, `check_lastRow_gamma_1_31_rejected`): that
+direction's corners only give about `28.5 dB`, and an untrusted search finds no direction above
+about `28.8 dB`, even on narrow bands next to `1 GHz`. The box itself still guarantees more than
+`30 dB` there: its rational bounds give `‖z‖ ≥ 98.8`, `‖z_c‖ ≤ 3.77` and `Re z_c ≥ 0.01`, and the
+reverse triangle inequality with `‖1 + z_c / 5‖² = 1 + 0.4 Re z_c + 0.04 ‖z_c‖²` gives
+`‖D‖ / ‖z_c‖ > 31.8 > √1000`. The checker cannot see this because it bounds `‖z_c‖` and
+`Re (c D)` separately; this bound is not formalized here.
 
 The piece directions come from an untrusted exact generator (not committed).
 -/
@@ -90,8 +98,7 @@ theorem capShunt_holds {R L C : ℝ} (hm : capBox.Mem R L C) (B : FreqBand) (hB 
     have := hfB.1
     rw [abs_of_nonneg hf] at this
     exact hB'.trans_le this
-  exact RLCBox.impedance_holds (by decide +kernel) hm (by positivity)
-    (FreqBand.mem_ofHertz hB.le hf hfB)
+  exact RLCBox.impedance_holds (by decide +kernel) hm (by positivity) (FreqBand.mem_ofHertz hfB)
 
 /-- The certificate: one piece per table row from `10 MHz` to `1 GHz`, with its direction. -/
 def pieces : List LPiece :=
@@ -124,7 +131,8 @@ meeting the table, every capacitor value of the box and every phasor solution of
 theorem beadFilter_attenuation_20dB {Z : ℝ → ℂ} (hZ : beadTable.Holds Z) {R L C : ℝ}
     (hm : capBox.Mem R L C) {f : ℝ} (hf : f ∈ Set.Icc (10 ^ 7) (10 ^ 9)) {vin vout ic : ℂ}
     (h : LSection (Z f) (capZ R L C f) loadG vin vout ic) : ‖vout‖ ≤ 1 / 10 * ‖vin‖ := by
-  have := norm_le_of_lsectionBandCheck check_20dB hZ (Zc := capZ R L C) (capShunt_holds hm)
+  have := norm_le_of_lsectionBandCheck check_20dB hZ (Zc := capZ R L C)
+    (fun p _ => capShunt_holds hm p.band)
     (f := f) (by norm_num; linarith [hf.1]) (by norm_num; linarith [hf.2]) h
   simpa using this
 
@@ -133,13 +141,17 @@ meeting the table and every capacitor value of the box. -/
 theorem beadFilter_attenuation_40dB {Z : ℝ → ℂ} (hZ : beadTable.Holds Z) {R L C : ℝ}
     (hm : capBox.Mem R L C) {f : ℝ} (hf : f ∈ Set.Icc (10 ^ 7) (3 * 10 ^ 8)) {vin vout ic : ℂ}
     (h : LSection (Z f) (capZ R L C f) loadG vin vout ic) : ‖vout‖ ≤ 1 / 100 * ‖vin‖ := by
-  have := norm_le_of_lsectionBandCheck check_40dB hZ (Zc := capZ R L C) (capShunt_holds hm)
+  have := norm_le_of_lsectionBandCheck check_40dB hZ (Zc := capZ R L C)
+    (fun p _ => capShunt_holds hm p.band)
     (f := f) (by norm_num; linarith [hf.1]) (by norm_num; linarith [hf.2]) h
   simpa using this
 
-/-- A `30 dB` claim on the last row (`700 MHz – 1 GHz`) is rejected: there the bead's rectangle
-reaches down to about `100 Ω` and the capacitor's ESL makes it about `3–4 Ω`. -/
-theorem check_30dB_rejected :
+/-- **The checker rejects this direction at `γ = 1/31`** (about `29.8 dB`) on the last row
+(`700 MHz – 1 GHz`): at the corners of the bead's rectangle (down to about `100 Ω`) and of the
+capacitor's (about `3.8 Ω` at `1 GHz` from its ESL), `γ Re (c D) ≥ H` needs `γ` about `1/26.7`
+(`28.5 dB`). The rejection is inconclusive: the box guarantees more than `30 dB` on this row by
+the reverse triangle bound of the module docstring. -/
+theorem check_lastRow_gamma_1_31_rejected :
     lsectionBandCheck beadTable capShunt loadG (1 / 31) 700000000 1000000000
       [⟨700000000, 1000000000, 14, 705 / 1001, 710 / 1001⟩] = false := by
   decide +kernel
@@ -159,9 +171,26 @@ theorem check_disc :
       (773 / 1001) (634 / 1001) (1 / 100) = false := by
   decide +kernel
 
-/-- **The table hypothesis is satisfiable**: the step function of the listed typical values
-meets the bead table, so the attenuation theorems are not vacuous. -/
+/-- **The table hypothesis is satisfiable**: the frequencies of `beadPoints` increase strictly, so
+the step function of the listed typical values meets the bead table, and the attenuation theorems
+are not vacuous. -/
 theorem beadTable_holds_step : beadTable.Holds (ImpedanceTable.stepImpedance beadPoints) :=
   ImpedanceTable.ofPoints_holds_stepImpedance _ (by decide)
+
+/-- Three points of resistance `1`, `2` and `3`, all at frequency `1`. -/
+def repeatedPoints : List ImpedancePoint := [⟨1, 1, 0⟩, ⟨1, 2, 0⟩, ⟨1, 3, 0⟩]
+
+/-- **The strict increase is needed**: with three points at one frequency and no tolerance, the
+step function takes the last value `3` at that frequency, outside the first row `[1, 2]`. -/
+theorem repeatedPoints_step_fails :
+    ¬ (ImpedanceTable.ofPoints 0 repeatedPoints).Holds
+      (ImpedanceTable.stepImpedance repeatedPoints) := by
+  intro h
+  have hmem : (⟨⟨1, some 1⟩, ImpedanceTable.hullRegion 0 ⟨1, 1, 0⟩ ⟨1, 2, 0⟩⟩ : ImpedanceRow) ∈
+      ImpedanceTable.ofPoints 0 repeatedPoints := List.mem_cons_self
+  have := h _ hmem 1 zero_le_one ⟨by norm_num, fun b hb => by
+    obtain rfl := Option.mem_some_iff.1 hb; norm_num⟩
+  norm_num [repeatedPoints, ImpedanceTable.stepImpedance, ImpedanceTable.hullRegion,
+    ZRegion.Mem] at this
 
 end CslibFrontierTests.FerriteBeadFilter

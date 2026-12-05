@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SeriesBankBounds
-public import Mathlib.Analysis.Real.Pi.Bounds
+import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
 
 /-!
 # Impedance-box elements and the attenuation of an L-section over every impedance in the box
@@ -27,8 +27,10 @@ such `Z` holds for every part that meets the table.
 `ImpedancePoint`s `(f, R, X)`: the row of `[f_k, f_{k+1}]` is the smallest rectangle that
 contains `R (1 - tol)`, `R (1 + tol)`, `X (1 - tol)` and `X (1 + tol)` for both end points. That
 the impedance stays in this hull between the listed frequencies is an assumption about the part,
-stated by the table; it is not proved from the points. The step function of the points meets the
-table (`ImpedanceTable.ofPoints_holds_stepImpedance`), so the assumption is never vacuous.
+stated by the table; it is not proved from the points. When the listed frequencies increase
+strictly, the step function of the points meets the table
+(`ImpedanceTable.ofPoints_holds_stepImpedance`), so the assumption is not vacuous. A general table
+(for example rows that overlap with disjoint regions) can admit no `Z` at all.
 
 ## The L-section
 
@@ -44,9 +46,10 @@ so `v_in = D i_c` with `D = z_c + z (1 + g z_c)`. If `‖z_c‖ ≤ H` and, for 
 `‖v_out‖ ≤ H ‖i_c‖ ≤ γ Re (c D) ‖i_c‖ ≤ γ ‖v_in‖` (`Cslib.Electrical.LSection.norm_le`). No
 division appears, so the statement also covers `z_c = 0` and needs no invertibility.
 
-`Re (c D)` is affine in each of `Re z`, `Im z`, `Re z_c` and `Im z_c` separately (multiaffine), so
-its least value over a product of four intervals is attained at one of the 16 corners
-(`Cslib.Electrical.le_of_corners₄`). `Cslib.Electrical.lsectionOk` evaluates the corners exactly
+`Re (c D)` is affine in each of `Re z`, `Im z`, `Re z_c` and `Im z_c` separately
+(`Cslib.IsMultiaffine`), so its least value over a product of four intervals is attained at one of
+the 16 corners (`Cslib.IsMultiaffine.le_of_forall_corner`). `Cslib.Electrical.lsectionOk`
+evaluates the corners exactly
 over `ℚ`, with `z` in a rectangle of the table and `z_c` in the rectangle of an
 `ImmittanceBounds` (for example `RLCBox.impedanceBounds` of
 `CslibFrontier.Languages.Electrical.SeriesBranchBounds`, which encloses a capacitor with its ESR
@@ -57,15 +60,20 @@ lowered by `r` times a bound on `‖1 + g z_c‖`.
 ## Band checks
 
 `Cslib.Electrical.lsectionBandCheck` checks a list of pieces (`Cslib.Electrical.LPiece`): bands
-`[lo, hi]` with `0 < lo` that cover the band of the statement, each naming the table row whose
-band contains it and a direction. The shunt bounds are computed from the piece's band by a
-function `shunt`, sound by hypothesis. `Cslib.Electrical.norm_le_of_lsectionBandCheck` is the
-result: for every impedance-box element meeting the table, every shunt impedance meeting the
-shunt bounds and every frequency of the band, `‖v_out‖ ≤ γ ‖v_in‖`.
+`[lo, hi]` with `0 < lo` that cover the band of the statement (`Cslib.LinearAlgebra.piecesCover`),
+each naming the table row whose band contains it and a direction. The shunt bounds are computed
+from the piece's band by a function `shunt`, sound by hypothesis on the bands of the pieces.
+`Cslib.Electrical.norm_le_of_lsectionBandCheck` is the result: for every impedance-box element
+meeting the table, every shunt impedance meeting the shunt bounds and every frequency of the band,
+`‖v_out‖ ≤ γ ‖v_in‖`.
 
 Tables usually list frequencies in hertz while element impedances are functions of the angular
-frequency `ω = 2 π f`. `FreqBand.ofHertz` widens a band in hertz to a band of angular frequencies
-with rational edges, by `3.141592 < π < 3.141593` (`FreqBand.mem_ofHertz`).
+frequency `ω = 2 π f`; `Cslib.LinearAlgebra.FreqBand.ofHertz` converts a band.
+
+A rejected check is inconclusive. The check bounds `‖z_c‖` by `H` separately from `Re (c D)`, so it
+can reject a bound that holds: on the last row of the ferrite-bead example
+(`CslibFrontierTests.FerriteBeadFilter`) no direction reaches `30 dB`, although the reverse
+triangle inequality `‖D‖ ≥ ‖z‖ ‖1 + g z_c‖ - ‖z_c‖` shows that the box guarantees it.
 
 ## Main definitions
 
@@ -73,90 +81,33 @@ with rational edges, by `3.141592 < π < 3.141593` (`FreqBand.mem_ofHertz`).
   `ImpedanceTable.Holds`, `Cslib.Electrical.ImpedancePoint`, `ImpedanceTable.ofPoints`.
 * `Cslib.Electrical.LSection`, `Cslib.Electrical.lsectionOk`, `Cslib.Electrical.LPiece`,
   `Cslib.Electrical.lsectionBandCheck`.
-* `Cslib.LinearAlgebra.FreqBand.ofHertz`.
 
 ## Main results
 
-* `Cslib.Electrical.le_of_corners₂`, `Cslib.Electrical.le_of_corners₄`: multiaffine functions on
-  boxes.
 * `Cslib.Electrical.ImpedanceTable.ofPoints_holds_stepImpedance`: point tables are met.
 * `Cslib.Electrical.LSection.norm_le`, `Cslib.Electrical.norm_le_of_lsectionOk`: one frequency.
 * `Cslib.Electrical.norm_le_of_lsectionBandCheck`: a band, for every element of the box.
-* `Cslib.LinearAlgebra.FreqBand.mem_ofHertz`.
 -/
 
 public section
 
 open Complex Set Real
 
-namespace Cslib.LinearAlgebra.FreqBand
-
-/-- **A band in hertz as a band of angular frequencies**: the lower edge times `2 · 3.141592`, the
-upper edge times `2 · 3.141593`. If `f` is in `B` then `2 π f` is in `B.ofHertz`
-(`mem_ofHertz`). -/
-@[expose] def ofHertz (B : FreqBand) : FreqBand :=
-  ⟨2 * (3141592 / 1000000) * B.lo, B.hi.map fun h => 2 * (3141593 / 1000000) * h⟩
-
-/-- A frequency `f ≥ 0` in hertz of a band with `0 ≤ lo` gives the angular frequency `2 π f` in
-the widened band `B.ofHertz`. -/
-theorem mem_ofHertz {B : FreqBand} (hB : 0 ≤ B.lo) {f : ℝ} (hf : 0 ≤ f) (h : B.Mem f) :
-    B.ofHertz.Mem (2 * π * f) := by
-  have hp1 := Real.pi_gt_d6
-  have hp2 := Real.pi_lt_d6
-  obtain ⟨hlo, hhi⟩ := h
-  rw [abs_of_nonneg hf] at hlo hhi
-  have hB' : (0 : ℝ) ≤ B.lo := by exact_mod_cast hB
-  refine ⟨?_, fun b hb => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [ofHertz]
-    push_cast
-    nlinarith
-  · obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 hb
-    have := hhi h hh
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith
-
-end Cslib.LinearAlgebra.FreqBand
-
 namespace Cslib.Electrical
 
 open Cslib.LinearAlgebra
 
-/-! ### Multiaffine functions on boxes -/
-
-/-- A function that is affine in `t` is at least `g` on `[l, u]` if it is at least `g` at both
-ends. -/
-theorem le_of_affine {f : ℝ → ℝ} (hf : ∀ t, f t = f 0 + (f 1 - f 0) * t) {l u t g : ℝ}
-    (ht : t ∈ Icc l u) (hl : g ≤ f l) (hu : g ≤ f u) : g ≤ f t := by
-  rw [hf] at hl hu ⊢
-  obtain ⟨h1, h2⟩ := ht
-  rcases le_total 0 (f 1 - f 0) with hb | hb <;> nlinarith
-
-/-- **Two variables**: a function affine in each of its two arguments is at least `g` on a
-rectangle if it is at least `g` at the four corners. -/
-theorem le_of_corners₂ {F : ℝ → ℝ → ℝ} (h₁ : ∀ y t, F t y = F 0 y + (F 1 y - F 0 y) * t)
-    (h₂ : ∀ x t, F x t = F x 0 + (F x 1 - F x 0) * t) {l₁ u₁ l₂ u₂ x y g : ℝ}
-    (hx : x ∈ Icc l₁ u₁) (hy : y ∈ Icc l₂ u₂)
-    (hc : ∀ a ∈ [l₁, u₁], ∀ b ∈ [l₂, u₂], g ≤ F a b) : g ≤ F x y := by
-  have hc' (a : ℝ) (ha : a ∈ [l₁, u₁]) : g ≤ F a y :=
-    le_of_affine (h₂ a) hy (hc a ha _ (by simp)) (hc a ha _ (by simp))
-  exact le_of_affine (f := fun t => F t y) (h₁ y) hx (hc' _ (by simp)) (hc' _ (by simp))
-
-/-- **Four variables**: a function affine in each of its four arguments is at least `g` on a box
-if it is at least `g` at the 16 corners. -/
-theorem le_of_corners₄ {F : ℝ → ℝ → ℝ → ℝ → ℝ}
-    (h₁ : ∀ y z w t, F t y z w = F 0 y z w + (F 1 y z w - F 0 y z w) * t)
-    (h₂ : ∀ x z w t, F x t z w = F x 0 z w + (F x 1 z w - F x 0 z w) * t)
-    (h₃ : ∀ x y w t, F x y t w = F x y 0 w + (F x y 1 w - F x y 0 w) * t)
-    (h₄ : ∀ x y z t, F x y z t = F x y z 0 + (F x y z 1 - F x y z 0) * t)
-    {l₁ u₁ l₂ u₂ l₃ u₃ l₄ u₄ x y z w g : ℝ}
-    (hx : x ∈ Icc l₁ u₁) (hy : y ∈ Icc l₂ u₂) (hz : z ∈ Icc l₃ u₃) (hw : w ∈ Icc l₄ u₄)
-    (hc : ∀ a ∈ [l₁, u₁], ∀ b ∈ [l₂, u₂], ∀ c ∈ [l₃, u₃], ∀ d ∈ [l₄, u₄], g ≤ F a b c d) :
-    g ≤ F x y z w :=
-  le_of_corners₂ (F := fun a b => F a b z w) (fun b t => h₁ b z w t) (fun a t => h₂ a z w t) hx hy
-    fun a ha b hb => le_of_corners₂ (F := fun c d => F a b c d) (fun d t => h₃ a b d t)
-      (fun c t => h₄ a b c t) hz hw (hc a ha b hb)
+/-- A multiaffine function on a box with rational edges is at least `c` if it is at least `c` at
+every rational corner (`Cslib.IsMultiaffine.le_of_forall_corner`). -/
+private theorem le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
+    {lo hi : Fin n → ℚ} {u : Fin n → ℝ} (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
+    (hc : ∀ v : Fin n → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
+    c ≤ P u :=
+  hP.le_of_forall_corner hu fun e => by
+    convert hc (fun i => if e i then hi i else lo i) (fun i => by split_ifs <;> simp) using 2
+    funext i
+    simp only [boxCorner]
+    split_ifs <;> rfl
 
 /-! ### Impedance regions and tables -/
 
@@ -203,17 +154,11 @@ impedance `Z f` lies in the row's region. -/
 @[expose] def Holds (T : ImpedanceTable) (Z : ℝ → ℂ) : Prop :=
   ∀ r ∈ T, ∀ f : ℝ, 0 ≤ f → r.band.Mem f → r.region.Mem (Z f)
 
-/-- The least of `v (1 - tol)` and `v (1 + tol)`. -/
-@[expose] def tolLo (tol v : ℚ) : ℚ := min (v * (1 - tol)) (v * (1 + tol))
-
-/-- The greatest of `v (1 - tol)` and `v (1 + tol)`. -/
-@[expose] def tolHi (tol v : ℚ) : ℚ := max (v * (1 - tol)) (v * (1 + tol))
-
 /-- The rectangle of the tolerance boxes of two points: the hull of `R (1 - tol)`, `R (1 + tol)`,
-`X (1 - tol)` and `X (1 + tol)` over both. -/
+`X (1 - tol)` and `X (1 + tol)` over both, that is of `R ± |R tol|` and `X ± |X tol|`. -/
 @[expose] def hullRegion (tol : ℚ) (p q : ImpedancePoint) : ZRegion :=
-  .box (min (tolLo tol p.R) (tolLo tol q.R)) (max (tolHi tol p.R) (tolHi tol q.R))
-    (min (tolLo tol p.X) (tolLo tol q.X)) (max (tolHi tol p.X) (tolHi tol q.X))
+  .box (min (p.R - |p.R * tol|) (q.R - |q.R * tol|)) (max (p.R + |p.R * tol|) (q.R + |q.R * tol|))
+    (min (p.X - |p.X * tol|) (q.X - |q.X * tol|)) (max (p.X + |p.X * tol|) (q.X + |q.X * tol|))
 
 /-- **A rectangle table from a point table**, frequencies increasing: the row of `[f_k, f_{k+1}]`
 is the hull of the tolerance rectangles of both end points (`hullRegion`). -/
@@ -228,30 +173,17 @@ listed point at or below `f` (of the first point below the table). -/
   | [p], _ => ⟨p.R, p.X⟩
   | [], _ => 0
 
-private theorem tolLo_le (tol v : ℚ) : tolLo tol v ≤ v := by
-  unfold tolLo
-  rcases le_total 0 (v * tol) with h | h
-  · exact min_le_of_left_le (by nlinarith)
-  · exact min_le_of_right_le (by nlinarith)
-
-private theorem le_tolHi (tol v : ℚ) : v ≤ tolHi tol v := by
-  unfold tolHi
-  rcases le_total 0 (v * tol) with h | h
-  · exact le_max_of_le_right (by nlinarith)
-  · exact le_max_of_le_left (by nlinarith)
-
 private theorem mem_hullRegion (tol : ℚ) {p q : ImpedancePoint} (r : ImpedancePoint)
     (hr : r = p ∨ r = q) : (hullRegion tol p q).Mem ⟨r.R, r.X⟩ := by
-  have h1 := tolLo_le tol r.R
-  have h2 := le_tolHi tol r.R
-  have h3 := tolLo_le tol r.X
-  have h4 := le_tolHi tol r.X
+  have h1 := abs_nonneg (r.R * tol)
+  have h2 := abs_nonneg (r.X * tol)
   simp only [hullRegion, ZRegion.Mem, Set.mem_Icc]
+  norm_cast
   rcases hr with rfl | rfl
-  · exact ⟨⟨by exact_mod_cast min_le_of_left_le h1, by exact_mod_cast le_max_of_le_left h2⟩,
-      by exact_mod_cast min_le_of_left_le h3, by exact_mod_cast le_max_of_le_left h4⟩
-  · exact ⟨⟨by exact_mod_cast min_le_of_right_le h1, by exact_mod_cast le_max_of_le_right h2⟩,
-      by exact_mod_cast min_le_of_right_le h3, by exact_mod_cast le_max_of_le_right h4⟩
+  · exact ⟨⟨min_le_of_left_le (by linarith), le_max_of_le_left (by linarith)⟩,
+      min_le_of_left_le (by linarith), le_max_of_le_left (by linarith)⟩
+  · exact ⟨⟨min_le_of_right_le (by linarith), le_max_of_le_right (by linarith)⟩,
+      min_le_of_right_le (by linarith), le_max_of_le_right (by linarith)⟩
 
 private theorem le_lo_of_mem_ofPoints (tol : ℚ) : ∀ {q : ImpedancePoint} {ps : List ImpedancePoint},
     (q :: ps).IsChain (fun a b => a.f < b.f) → ∀ r ∈ ofPoints tol (q :: ps), q.f ≤ r.band.lo
@@ -264,7 +196,9 @@ private theorem le_lo_of_mem_ofPoints (tol : ℚ) : ∀ {q : ImpedancePoint} {ps
     · exact hc.1.le.trans (le_lo_of_mem_ofPoints tol hc.2 r hr)
 
 /-- **The table of a point table is met** by its step function, when the frequencies increase
-strictly: hypotheses `ImpedanceTable.Holds (ofPoints tol pts) Z` are not vacuous. -/
+strictly (a decidable hypothesis): then hypotheses `ImpedanceTable.Holds (ofPoints tol pts) Z` are
+not vacuous. Without it the step function can fail the table: for three points at one frequency
+it takes the last point's value there, outside the first row. -/
 theorem ofPoints_holds_stepImpedance (tol : ℚ) : ∀ {pts : List ImpedancePoint},
     pts.IsChain (fun a b => a.f < b.f) → (ofPoints tol pts).Holds (stepImpedance pts)
   | [], _ => by simp [Holds, ofPoints]
@@ -310,7 +244,7 @@ the conductance `g`. The series current `ic + g v_out` drops `v_in - v_out` acro
 @[expose] def lsectionProj {K : Type*} [CommRing K] (g cr ci R X Rc Xc : K) : K :=
   cr * (Rc + R * (1 + g * Rc) - X * (g * Xc)) - ci * (Xc + R * (g * Xc) + X * (1 + g * Rc))
 
-theorem lsectionProj_cast (g cr ci R X Rc Xc : ℚ) :
+@[norm_cast] private theorem lsectionProj_cast (g cr ci R X Rc Xc : ℚ) :
     ((lsectionProj g cr ci R X Rc Xc : ℚ) : ℝ) = lsectionProj (g : ℝ) cr ci R X Rc Xc := by
   simp only [lsectionProj]; push_cast; ring
 
@@ -377,6 +311,16 @@ private theorem norm_one_add_le {g a b c d : ℚ} {zc : ℂ} (hre : zc.re ∈ Ic
         gcongr
     _ = (onePlusBound g a b c d : ℝ) := by simp [onePlusBound]
 
+private theorem isMultiaffine_proj₄ (g cr ci γ : ℝ) :
+    IsMultiaffine fun q : Fin 4 → ℝ => γ * lsectionProj g cr ci (q 0) (q 1) (q 2) (q 3) := by
+  intro q i t
+  fin_cases i <;> simp [lsectionProj] <;> ring
+
+private theorem isMultiaffine_proj₂ (g cr ci γ R X : ℝ) :
+    IsMultiaffine fun q : Fin 2 → ℝ => γ * lsectionProj g cr ci R X (q 0) (q 1) := by
+  intro q i t
+  fin_cases i <;> simp [lsectionProj] <;> ring
+
 /-- **The corner check is sound**: if `z` lies in the region, `zc` satisfies the shunt bounds and
 `lsectionOk` accepts, then `‖v_out‖ ≤ γ ‖v_in‖` for every phasor solution of the L-section. -/
 theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ : ℚ}
@@ -385,79 +329,51 @@ theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ 
   simp only [lsectionOk, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hc, hγ⟩, h⟩ := h
   obtain ⟨h1, h2, h3, h4, -, h6⟩ := hzc
-  rcases ha : E.reLo with _ | a
-  · simp [ha] at h
-  rcases hb : E.reHi with _ | b
-  · simp [ha, hb] at h
-  rcases hc' : E.imLo with _ | c
-  · simp [ha, hb, hc'] at h
-  rcases hd : E.imHi with _ | d
-  · simp [ha, hb, hc', hd] at h
-  rcases hH : E.absHi with _ | H
-  · simp [ha, hb, hc', hd, hH] at h
-  simp only [ha, hb, hc', hd, hH] at h
+  rcases ha : E.reLo with _ | a <;> rcases hb : E.reHi with _ | b <;>
+    rcases hc' : E.imLo with _ | c <;> rcases hd : E.imHi with _ | d <;>
+    rcases hH : E.absHi with _ | H <;> simp only [ha, hb, hc', hd, hH, Bool.false_eq_true] at h
   have hre : zc.re ∈ Icc (a : ℝ) b := ⟨h1 a (by rw [ha]; rfl), h2 b (by rw [hb]; rfl)⟩
   have him : zc.im ∈ Icc (c : ℝ) d := ⟨h3 c (by rw [hc']; rfl), h4 d (by rw [hd]; rfl)⟩
-  have hHz : ‖zc‖ ≤ H := h6 H (by rw [hH]; rfl)
-  have hγ' : (0 : ℝ) ≤ γ := by exact_mod_cast hγ
-  refine hL.norm_le hHz hγ' hc ?_
+  refine hL.norm_le (h6 H (by rw [hH]; rfl)) (by exact_mod_cast hγ) hc ?_
   rw [re_mul_D]
+  have mem {x y v : ℚ} (hv : v = x ∨ v = y) : v ∈ [x, y] := by
+    rcases hv with rfl | rfl <;> simp
   cases Zr with
   | box rlo rhi xlo xhi =>
     obtain ⟨hR, hX⟩ := hz
-    simp only [List.all_eq_true, List.mem_cons, List.not_mem_nil,
-      or_false, decide_eq_true_eq, forall_eq_or_imp, forall_eq] at h
-    refine le_of_corners₄ (F := fun R X Rc Xc => (γ : ℝ) * lsectionProj (g : ℝ) cr ci R X Rc Xc)
-      (fun _ _ _ _ => by simp only [lsectionProj]; ring)
-      (fun _ _ _ _ => by simp only [lsectionProj]; ring)
-      (fun _ _ _ _ => by simp only [lsectionProj]; ring)
-      (fun _ _ _ _ => by simp only [lsectionProj]; ring) hR hX hre him ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
-      forall_eq]
-    have e (R X Rc Xc : ℚ) (hq : H ≤ γ * lsectionProj g cr ci R X Rc Xc) :
-        (H : ℝ) ≤ γ * lsectionProj (g : ℝ) cr ci R X Rc Xc := by
-      rw [← lsectionProj_cast]; exact_mod_cast hq
-    obtain ⟨⟨⟨p1, p2⟩, p3, p4⟩, ⟨p5, p6⟩, p7, p8⟩ := h
-    exact ⟨⟨⟨⟨e _ _ _ _ p1.1, e _ _ _ _ p1.2⟩, e _ _ _ _ p2.1, e _ _ _ _ p2.2⟩,
-      ⟨e _ _ _ _ p3.1, e _ _ _ _ p3.2⟩, e _ _ _ _ p4.1, e _ _ _ _ p4.2⟩,
-      ⟨⟨e _ _ _ _ p5.1, e _ _ _ _ p5.2⟩, e _ _ _ _ p6.1, e _ _ _ _ p6.2⟩,
-      ⟨e _ _ _ _ p7.1, e _ _ _ _ p7.2⟩, e _ _ _ _ p8.1, e _ _ _ _ p8.2⟩
+    simp only [List.all_eq_true, decide_eq_true_eq] at h
+    refine le_of_rat_corners (isMultiaffine_proj₄ g cr ci γ) (lo := ![rlo, xlo, a, c])
+      (hi := ![rhi, xhi, b, d]) (u := ![z.re, z.im, zc.re, zc.im])
+      (fun i => by fin_cases i <;> simp [hR.1, hR.2, hX.1, hX.2, hre.1, hre.2, him.1, him.2])
+      fun v hv => ?_
+    have := h _ (mem (hv 0)) _ (mem (hv 1)) _ (mem (hv 2)) _ (mem (hv 3))
+    dsimp only
+    exact_mod_cast this
   | disc zr zi r =>
-    simp only [List.all_eq_true, List.mem_cons, List.not_mem_nil,
-      or_false, decide_eq_true_eq, forall_eq_or_imp, forall_eq] at h
+    simp only [List.all_eq_true, decide_eq_true_eq] at h
     set M : ℚ := onePlusBound g a b c d
     have hcorner : (H : ℝ) + γ * r * M ≤ γ * lsectionProj (g : ℝ) cr ci zr zi zc.re zc.im := by
-      refine le_of_corners₂ (F := fun Rc Xc => (γ : ℝ) * lsectionProj (g : ℝ) cr ci zr zi Rc Xc)
-        (fun _ _ => by simp only [lsectionProj]; ring)
-        (fun _ _ => by simp only [lsectionProj]; ring) hre him ?_
-      simp only [List.mem_cons, List.not_mem_nil, or_false,
-        forall_eq_or_imp, forall_eq]
-      have e (Rc Xc : ℚ) (hq : H ≤ γ * (lsectionProj g cr ci zr zi Rc Xc - r * M)) :
-          (H : ℝ) + γ * r * M ≤ γ * lsectionProj (g : ℝ) cr ci zr zi Rc Xc := by
-        rw [← lsectionProj_cast]
-        have : ((H + γ * r * M : ℚ) : ℝ) ≤ ((γ * lsectionProj g cr ci zr zi Rc Xc : ℚ) : ℝ) := by
-          exact_mod_cast (by linarith : H + γ * r * M ≤ γ * lsectionProj g cr ci zr zi Rc Xc)
-        push_cast at this
-        exact this
-      exact ⟨⟨e _ _ h.1.1, e _ _ h.1.2⟩, e _ _ h.2.1, e _ _ h.2.2⟩
-    -- the disc offset `δ = z - z₀`
-    set z₀ : ℂ := ⟨zr, zi⟩
-    have hδ : ‖z - z₀‖ ≤ r := hz
+      refine le_of_rat_corners (isMultiaffine_proj₂ g cr ci γ zr zi) (lo := ![a, c])
+        (hi := ![b, d]) (u := ![zc.re, zc.im])
+        (fun i => by fin_cases i <;> simp [hre.1, hre.2, him.1, him.2]) fun v hv => ?_
+      have := h _ (mem (hv 0)) _ (mem (hv 1))
+      have : H + γ * r * M ≤ γ * lsectionProj g cr ci zr zi (v 0) (v 1) := by linarith
+      dsimp only
+      exact_mod_cast this
     have hsplit : lsectionProj (g : ℝ) cr ci z.re z.im zc.re zc.im =
         lsectionProj (g : ℝ) cr ci zr zi zc.re zc.im +
-          ((⟨cr, ci⟩ : ℂ) * ((z - z₀) * (1 + g * zc))).re := by
-      simp only [lsectionProj, z₀, mul_re, mul_im, add_re, add_im, sub_re, sub_im, one_re, one_im,
+          ((⟨cr, ci⟩ : ℂ) * ((z - ⟨zr, zi⟩) * (1 + g * zc))).re := by
+      simp only [lsectionProj, mul_re, mul_im, add_re, add_im, sub_re, sub_im, one_re, one_im,
         ratCast_re, ratCast_im]
       ring
-    have hlow : -((r : ℝ) * M) ≤ ((⟨cr, ci⟩ : ℂ) * ((z - z₀) * (1 + g * zc))).re := by
-      have h0 := re_le_norm_of_mul hc (-((z - z₀) * (1 + g * zc)))
+    have hlow : -((r : ℝ) * M) ≤ ((⟨cr, ci⟩ : ℂ) * ((z - ⟨zr, zi⟩) * (1 + g * zc))).re := by
+      have h0 := re_le_norm_of_mul hc (-((z - ⟨zr, zi⟩) * (1 + g * zc)))
       rw [mul_neg, neg_re, norm_neg, norm_mul] at h0
-      have hM := norm_one_add_le (g := g) hre him
-      have : ‖z - z₀‖ * ‖1 + (g : ℂ) * zc‖ ≤ r * M :=
-        mul_le_mul hδ hM (norm_nonneg _) ((norm_nonneg _).trans hδ)
+      have : ‖z - ⟨zr, zi⟩‖ * ‖1 + (g : ℂ) * zc‖ ≤ r * M :=
+        mul_le_mul hz (norm_one_add_le hre him) (norm_nonneg _) ((norm_nonneg _).trans hz)
       linarith
     rw [hsplit, mul_add]
-    nlinarith
+    nlinarith [mul_le_mul_of_nonneg_left hlow (by exact_mod_cast hγ : (0 : ℝ) ≤ γ)]
 
 /-! ### Band checks -/
 
@@ -500,13 +416,14 @@ is accepted. -/
 
 /-- **The attenuation of an L-section with an impedance-box element, on a band.** Let `Z` be any
 impedance-box element meeting the table `T`, and `Zc` any shunt impedance satisfying
-`shunt B` at every frequency of every band `B` with `0 < B.lo`. If the band check accepts, then at
+`shunt p.band` at every frequency of the band of every certificate piece `p` (the check makes
+`0 < p.lo`, so this premise may assume it). If the band check accepts, then at
 every frequency `f ∈ [lo, hi]` every phasor solution of the L-section with series impedance
 `Z f`, shunt impedance `Zc f` and conductance `g` has `‖v_out‖ ≤ γ ‖v_in‖`. -/
 theorem norm_le_of_lsectionBandCheck {T : ImpedanceTable} {shunt : FreqBand → ImmittanceBounds}
     {g γ lo hi : ℚ} {ps : List LPiece} (h : lsectionBandCheck T shunt g γ lo hi ps = true)
     {Z Zc : ℝ → ℂ} (hZ : T.Holds Z)
-    (hZc : ∀ B : FreqBand, 0 < B.lo → ∀ f : ℝ, 0 ≤ f → B.Mem f → (shunt B).Holds (Zc f))
+    (hZc : ∀ p ∈ ps, 0 < p.lo → ∀ f : ℝ, 0 ≤ f → p.band.Mem f → (shunt p.band).Holds (Zc f))
     {f : ℝ} (hlo : (lo : ℝ) ≤ f) (hhi : f ≤ hi) {vin vout ic : ℂ}
     (hL : LSection (Z f) (Zc f) g vin vout ic) : ‖vout‖ ≤ γ * ‖vin‖ := by
   simp only [lsectionBandCheck, Bool.and_eq_true, List.all_eq_true] at h
@@ -521,18 +438,13 @@ theorem norm_le_of_lsectionBandCheck {T : ImpedanceTable} {shunt : FreqBand → 
   obtain ⟨hsub, hok⟩ := hpk
   have hp0' : (0 : ℝ) < p.lo := by exact_mod_cast hp0
   have hf0 : 0 ≤ f := hp0'.le.trans hplo
-  have hfm : p.band.Mem f := ⟨by rwa [abs_of_nonneg hf0], fun b hb => by
-    simp only [LPiece.band, Option.mem_def, Option.some.injEq] at hb
-    rw [abs_of_nonneg hf0, ← hb]; exact hphi⟩
-  have hrm : r.band.Mem f := by
-    simp only [FreqBand.subBand, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at hsub
-    obtain ⟨hs1, hs2⟩ := hsub
-    refine ⟨?_, fun b hb => ?_⟩
-    · rw [abs_of_nonneg hf0]
-      exact (by exact_mod_cast hs1 : (r.band.lo : ℝ) ≤ p.lo).trans hplo
-    · rw [abs_of_nonneg hf0]
-      exact hphi.trans (by exact_mod_cast hs2 b hb)
+  have hfm : p.band.Mem f := FreqBand.mem_of_nonneg hf0 hplo fun b hb => by
+    obtain rfl := Option.mem_some_iff.1 hb; exact hphi
+  simp only [FreqBand.subBand, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at hsub
+  have hrm : r.band.Mem f := FreqBand.mem_of_nonneg hf0
+    ((by exact_mod_cast hsub.1 : (r.band.lo : ℝ) ≤ p.lo).trans hplo)
+    fun b hb => hphi.trans (by exact_mod_cast hsub.2 b hb)
   exact norm_le_of_lsectionOk hok (hZ r (List.mem_of_getElem? hr) f hf0 hrm)
-    (hZc p.band hp0 f hf0 hfm) hL
+    (hZc p hp hp0 f hf0 hfm) hL
 
 end Cslib.Electrical
