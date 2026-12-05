@@ -11,42 +11,50 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeBuild
 
 /-!
-# Pure Subtree Reconstruction and Local-Splice Step of `Algorithm 4`
+# Deterministic Subtree-Splicing Construction Based on `Algorithm 4`
 
-This file formalizes an **intermediate pure-model step toward `#5349`**: the pure subtree
-reconstruction and local-splice step of `Algorithm 4` (`Rehash(u)`) under supplied validated seeds
-for the subconstant-redundancy dictionary tree of Tianxiao Li, Jingxun Liang, Huacheng Yu, and
-Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key*
-([LiLiangYuZhou2024, Section 5.5, Algorithm 4];
-[arXiv:2310.20536v1](https://arxiv.org/abs/2310.20536v1), PDF p. 34 / printed p. 33).
+This file formalizes an **intermediate pure-model step toward `#5349`**: this formalization's
+deterministic subtree-splicing construction based on `Algorithm 4`, lines 6–10 (`Rehash(u)`) under
+caller-supplied validated seeds for the subconstant-redundancy dictionary tree of Tianxiao Li,
+Jingxun Liang, Huacheng Yu, and Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per
+Key* ([LiLiangYuZhou2024, Section 5.5, Algorithm 4];
+[arXiv:2310.20536v1](https://arxiv.org/abs/2310.20536v1), PDF pp. 31 and 34 / printed pp. 30 and
+33).
+
+The pre-splice invariant `PreSpliceValid`, the bundled postcondition `SplicePost`, and the factored
+local-splice core `rehashSubtreeOfPre` are an **original** formalization construction supporting
+direct post-insertion splicing (`rehashSubtreeInsert`) and post-deletion splicing
+(`rehashSubtreeDelete` in `TreeModel.lean`). In particular, `rehashSubtreeOfPre` takes the spliced
+subtree components from a whole-domain canonical build (`buildTreeFromSeeds`) under `seeds'` and,
+when `2 ≤ ℓ₀`, rebuilds the `ℓ₀ - 1` strict ancestor nodes `(j, ancestorAt u₀)` (`1 ≤ j < ℓ₀`) to
+reflect reassigned above-`ℓ₀` storage levels — implementation choices of this pure-model
+construction that `Algorithm 4`'s pseudocode does not specify. The locality clauses of `SplicePost`
+state equality of the returned `TreeState` components (`roots`, `inner`, `leaves`) outside
+`InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path.
 
 Randomized uniform seed sampling, failed-seed rejection, recursive `Algorithm 4` resampling,
 expected-work bounds, and Word-RAM realization remain out of scope here and are tracked in `#5349`.
 
-The pre-splice invariant `PreSpliceValid`, the bundled splice postcondition `SplicePost`, and the
-factored off-subtree local-splice core `rehashSubtreeOfPre` are an **original** formalization
-decomposition supporting direct post-insertion splicing (`rehashSubtreeInsert`) and post-deletion
-splicing (`rehashSubtreeDelete` in `TreeModel.lean`).
-
 ## Main definitions
 
-* `TreeSchedule.TreeState.PreSpliceValid`: original off-subtree pre-splice invariant at `(ℓ₀, u₀)`.
+* `TreeSchedule.TreeState.PreSpliceValid`: original pre-splice invariant on pre-splice state `st`
+  and target post-update padded dictionary `d` at `(ℓ₀, u₀)`.
 * `TreeSchedule.TreeState.SplicePost`: bundled postcondition (sentinel count, installed seeds,
-  `WellFormedPadded`, and strict off-subtree/off-ancestor locality across all three tree tiers).
-* `TreeSchedule.TreeState.rehashSubtreeOfPre`: localized subtree reconstruction and splice core
-  from `PreSpliceValid`.
-* `TreeSchedule.TreeState.rehashSubtreeInsert`: direct post-insertion localized subtree
-  reconstruction and splice onto `Function.update d x (some v)` under seeds validated on
-  `Insert.insert x (P.paddedDom d)`.
+  `WellFormedPadded`, and equality of returned `TreeState` root/inner/leaf components off
+  `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path).
+* `TreeSchedule.TreeState.rehashSubtreeOfPre`: deterministic subtree-splicing construction based on
+  `Algorithm 4`, lines 6–10, from `PreSpliceValid`.
+* `TreeSchedule.TreeState.rehashSubtreeInsert`: direct post-insertion subtree-splicing construction
+  onto `Function.update d x (some v)` under seeds validated on `Insert.insert x (P.paddedDom d)`.
 
 ## Main results
 
-* `TreeSchedule.TreeState.PreSpliceValid.of_singleKey_diff`: discharges all five off-subtree,
+* `TreeSchedule.TreeState.PreSpliceValid.of_singleKey_diff`: discharges the off-subtree,
   off-ancestor `PreSpliceValid` obligations when `(d', storeLvl')` agrees with `(d, storeLvl)` away
   from a single key routed through `(ℓ₀, u₀)`.
 * `TreeSchedule.TreeState.rehashSubtreeOfPre_spec`,
-  `TreeSchedule.TreeState.rehashSubtreeInsert_spec`: bundled `SplicePost` preservation and strict
-  locality for `rehashSubtreeOfPre` and `rehashSubtreeInsert`.
+  `TreeSchedule.TreeState.rehashSubtreeInsert_spec`: bundled `SplicePost` preservation and
+  returned-state-component equality for `rehashSubtreeOfPre` and `rehashSubtreeInsert`.
 
 ## References
 
@@ -66,64 +74,95 @@ namespace TreeSchedule.TreeState
 
 variable {P : TreeSchedule}
 
-/-- Pre-splice invariant on `(st, d, storeLvl)` at `(ℓ₀, u₀)` sufficient for `rehashSubtreeOfPre`
-to produce a `WellFormedPadded` state on `d` whenever replacement seeds `seeds'` agree with
-`st.seeds` outside `InSubtree ℓ₀ u₀` and satisfy `seeds'.AllGoodSeeds (P.paddedDom d)`:
-active/outside `storeLvl` bounds, `2 ≤ ℓ₀` subtree and strict-ancestor inner-node storage counts,
-and off-subtree, off-ancestor `nodeDom`/`nodeQuery`/`inner_full`/`nodeWait` invariants. -/
+/-- Pre-splice invariant connecting the **pre-splice** state `st` (with pre-splice seeds `st.seeds`,
+after any prefix deletion above `ℓ₀`) and the **target post-update** padded dictionary `d` and
+storage-level map `storeLvl` at splice root `(ℓ₀, u₀)`. It suffices for `rehashSubtreeOfPre` to
+produce a `WellFormedPadded` state on `d` whenever replacement seeds `seeds'` agree with
+`st.seeds` outside `InSubtree ℓ₀ u₀` and satisfy `seeds'.AllGoodSeeds (P.paddedDom d)`. -/
 structure PreSpliceValid
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (d : P.PaddedDict) (storeLvl : Fin P.paddedUniv → ℕ)
     (ℓ₀ : ℕ) (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀)) : Prop where
+  /-- Every key in the target post-update domain `P.paddedDom d` has a valid storage level in
+  `[1, P.depth]`. -/
   storeLvl_bounds : ∀ x ∈ P.paddedDom d, 1 ≤ storeLvl x ∧ storeLvl x ≤ P.depth
+  /-- Every key outside the target post-update domain `P.paddedDom d` has storage level `0`. -/
   storeLvl_outside : ∀ x ∉ P.paddedDom d, storeLvl x = 0
+  /-- Pre-splice subtree count on the target domain `P.paddedDom d` (routed under `st.seeds`):
+  when `2 ≤ ℓ₀`, exactly `P.nLow ℓ₀` keys arriving at `(ℓ₀, u₀)` are stored at levels `≥ ℓ₀`. -/
   subtree_card : 2 ≤ ℓ₀ →
     ((st.seeds.activeAt (P.paddedDom d) ℓ₀ hℓ₀ u₀).filter fun w => ℓ₀ ≤ storeLvl w).card =
       P.nLow ℓ₀
+  /-- Pre-splice strict-ancestor inner-node count on the target domain `P.paddedDom d` (routed
+  under `st.seeds`): each strict inner ancestor `(j, P.ancestorAt _ u₀)` (`2 ≤ j < ℓ₀`) holds
+  exactly `P.tableCap j` keys stored at level `j`, preserving full capacity when rebuilt. -/
   inner_card_ancestors : ∀ (j : ℕ) (_hj2 : 2 ≤ j) (hjlt : j < ℓ₀),
     ((st.seeds.activeAt (P.paddedDom d) j (hjlt.le.trans hℓ₀) (P.ancestorAt hjlt.le u₀)).filter
       fun x => storeLvl x = j).card = P.tableCap j
+  /-- On every node `(j, v)` outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path, the
+  pre-splice state `st`'s stored-ID domain already matches `storeLvl = j` on `P.paddedDom d`. -/
   dom_eq_off : ∀ (j : ℕ) (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v → (∀ hlt0 : j < ℓ₀, v ≠ P.ancestorAt hlt0.le u₀) →
       st.nodeDom j hj1 hj v =
         ((st.seeds.activeAt (P.paddedDom d) j hj v).filter fun x => storeLvl x = j).image
           (st.seeds.idAt j hj1 hj)
+  /-- On every off-subtree, off-ancestor node `(j, v)`, `st.nodeQuery` already returns the target
+  `(quotAt, value)` payload for every key `x` with `d x = some vx` and `storeLvl x = j`. -/
   query_eq_off : ∀ (j : ℕ) (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v → (∀ hlt0 : j < ℓ₀, v ≠ P.ancestorAt hlt0.le u₀) →
       ∀ x vx, d x = some vx → st.seeds.nodeAt j hj x = v → storeLvl x = j →
         st.nodeQuery scheme j hj1 hj v (st.seeds.idAt j hj1 hj x) =
           some (st.seeds.quotAt j hj1 hj x, vx)
+  /-- Every off-subtree, off-ancestor inner node `(j, v)` in pre-splice state `st` has full table
+  domain cardinality `P.tableCap j`. -/
   inner_full_off : ∀ (j : ℕ) (hj2 : 2 ≤ j) (hlt : j < P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v → (∀ hlt0 : j < ℓ₀, v ≠ P.ancestorAt hlt0.le u₀) →
       (st.inner j hj2 hlt v).table.tableMeta.dom.card = P.tableCap j
+  /-- On every off-subtree, off-ancestor node `(j, v)` (`2 ≤ j`), pre-splice state `st`'s waiting
+  list domain already matches `storeLvl < j` on `P.paddedDom d`. -/
   wait_dom_eq_off : ∀ (j : ℕ) (hj2 : 2 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v → (∀ hlt0 : j < ℓ₀, v ≠ P.ancestorAt hlt0.le u₀) →
       (st.nodeWait j hj2 hj v).dom =
         ((st.seeds.activeAt (P.paddedDom d) j hj v).filter fun x => storeLvl x < j).image
           (st.seeds.idAt j (by omega) hj)
+  /-- On every off-subtree, off-ancestor node `(j, v)` (`2 ≤ j`), pre-splice state `st`'s waiting
+  list already maps every active key with `storeLvl x < j` to its parent-level ID. -/
   wait_lookup_eq_off : ∀ (j : ℕ) (hj2 : 2 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v → (∀ hlt0 : j < ℓ₀, v ≠ P.ancestorAt hlt0.le u₀) →
       ∀ x, x ∈ st.seeds.activeAt (P.paddedDom d) j hj v → storeLvl x < j →
         (st.nodeWait j hj2 hj v).lookup (st.seeds.idAt j (by omega) hj x) =
           some (st.seeds.idAt (j - 1) (by omega) (by omega) x)
 
-/-- Bundled preservation and locality postcondition for localized subtree reconstruction and
-splicing of `st` into `st'` at `(ℓ₀, u₀)` onto `d'` under validated seeds `seeds'`: preserves
-`sentCount`, installs `seeds'`, establishes `WellFormedPadded` on `d'`, and leaves all root, inner,
-and leaf nodes outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path untouched. -/
+/-- Bundled preservation and returned-state-component locality postcondition for splicing `st` into
+`st'` at `(ℓ₀, u₀)` onto `d'` under validated seeds `seeds'`. Locality asserts equality of the
+returned `TreeState` components (`roots`, `inner`, `leaves`) outside `InSubtree ℓ₀ u₀`; root and
+inner nodes on `u₀`'s strict ancestor path (`1 ≤ ℓ < ℓ₀`) are excluded because rebuilding
+`InSubtree ℓ₀ u₀` can permute which waiting-list keys sit above `ℓ₀` (and post-deletion splicing
+also updates levels `1 .. ℓ₀ - 1`), requiring those strict ancestor nodes to be rebuilt. -/
 structure SplicePost
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st st' : P.TreeState) (d' : P.PaddedDict)
     (ℓ₀ : ℕ) (u₀ : Fin (P.numNodes ℓ₀)) (seeds' : P.SeedAssignment) : Prop where
+  /-- Sentinel count is preserved across the splice. -/
   sentCount : st'.sentCount = st.sentCount
+  /-- Returned state `st'` installs the supplied replacement seed assignment `seeds'`. -/
   seeds : st'.seeds = seeds'
+  /-- Returned state `st'` is `WellFormedPadded` for the post-update padded dictionary `d'`. -/
   wellFormedPadded : ∃ storeLvl' : Fin P.paddedUniv → ℕ, st'.WellFormedPadded scheme d' storeLvl'
+  /-- Equality of returned root components `st'.roots u₁ = st.roots u₁` for every root outside
+  `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path (`1 < ℓ₀` excludes `u₀`'s root ancestor,
+  which may be rebuilt when `2 ≤ ℓ₀`). -/
   untouched_roots : ∀ (u₁ : Fin (P.numNodes 1)),
     ¬ P.InSubtree ℓ₀ u₀ 1 u₁ → (∀ hlt₀ : 1 < ℓ₀, u₁ ≠ P.ancestorAt hlt₀.le u₀) →
       st'.roots u₁ = st.roots u₁
+  /-- Equality of returned inner-node components `st'.inner ℓ _ _ w = st.inner ℓ _ _ w` for every
+  inner node outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path (`ℓ < ℓ₀` excludes
+  strict ancestors of `u₀`, which may be rebuilt when `2 ≤ ℓ₀`). -/
   untouched_inner : ∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (w : Fin (P.numNodes ℓ)),
     ¬ P.InSubtree ℓ₀ u₀ ℓ w → (∀ hlt₀ : ℓ < ℓ₀, w ≠ P.ancestorAt hlt₀.le u₀) →
       st'.inner ℓ h2 hlt w = st.inner ℓ h2 hlt w
+  /-- Equality of returned leaf components `st'.leaves w = st.leaves w` for every leaf outside
+  `InSubtree ℓ₀ u₀` (leaves at `P.depth ≥ ℓ₀` are never strict ancestors of `u₀`). -/
   untouched_leaves : ∀ (w : Fin (P.numNodes P.depth)),
     ¬ P.InSubtree ℓ₀ u₀ P.depth w → st'.leaves w = st.leaves w
 
@@ -455,13 +494,16 @@ variable {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth
     ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = st.seeds.seed j hj v)
   (hgood' : seeds'.AllGoodSeeds (P.paddedDom d))
 
-/-- Intermediate pure-model step toward `#5349`: factored local-splice core of `Algorithm 4`
-under caller-supplied validated seeds ([LiLiangYuZhou2024, Section 5.5], PDF p. 34 / printed
-p. 33). Given `PreSpliceValid` at `(ℓ₀, u₀)` and replacement seeds `seeds'` agreeing with
-`st.seeds` outside `InSubtree ℓ₀ u₀` and validated on `P.paddedDom d`, splices `InSubtree ℓ₀ u₀`
-from `buildTreeFromSeeds` and rebuilds only the `ℓ₀ - 1` strict ancestor nodes `(j, ancestorAt u₀)`
-(`1 ≤ j < ℓ₀`) while leaving sibling subtrees and other root trees untouched. Uniform seed
-sampling, failed-seed rejection, and recursive resampling remain out of scope (`#5349`). -/
+/-- Intermediate pure-model step toward `#5349`: this formalization's deterministic subtree-splicing
+construction based on `Algorithm 4`, lines 6–10, under caller-supplied validated seeds
+([LiLiangYuZhou2024, Section 5.5], PDF pp. 31 and 34 / printed pp. 30 and 33). Given
+`PreSpliceValid` at `(ℓ₀, u₀)` and replacement seeds `seeds'` agreeing with `st.seeds` outside
+`InSubtree ℓ₀ u₀` and validated on `P.paddedDom d`, takes `InSubtree ℓ₀ u₀` components from a
+whole-domain canonical `buildTreeFromSeeds` and, when `2 ≤ ℓ₀`, rebuilds the `ℓ₀ - 1` strict
+ancestor nodes `(j, ancestorAt u₀)` (`1 ≤ j < ℓ₀`) — choices of this formalization that
+`Algorithm 4`'s pseudocode does not specify — while returning identical `TreeState` components at
+all other nodes. Uniform seed sampling, failed-seed rejection, and recursive resampling remain out
+of scope (`#5349`). -/
 noncomputable def rehashSubtreeOfPre : P.TreeState :=
   let st_canon := P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
   if _h0 : ℓ₀ = 0 then
@@ -678,7 +720,8 @@ private theorem wellFormedPadded_rehash_pos {storeLvl' : Fin P.paddedUniv → �
             (hout_eq hj hsub hnot_anc x hx ▸ hsl) }
 
 /-- Intermediate pure-model specification step toward `#5349`: `rehashSubtreeOfPre` satisfies the
-full bundled `SplicePost` preservation and off-subtree/off-ancestor locality contract on `d`. -/
+bundled `SplicePost` contract on `d`, establishing `WellFormedPadded` preservation and equality of
+returned `TreeState` components outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path. -/
 theorem rehashSubtreeOfPre_spec :
     SplicePost scheme st (st.rehashSubtreeOfPre hpre seeds' houtside hgood') d ℓ₀ u₀ seeds' := by
   refine
@@ -847,18 +890,20 @@ variable {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth
     ¬ P.InSubtree ℓ₀ u₀ j w → seeds'.seed j hj w = st.seeds.seed j hj w)
   (hgood' : seeds'.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
 
-/-- Intermediate pure-model step toward `#5349`: localized post-insertion subtree reconstruction
-and local splice ([LiLiangYuZhou2024, Section 5.5], PDF p. 34 / printed p. 33). Splices
-`InSubtree ℓ₀ u₀` and rebuilds only the `ℓ₀ - 1` strict ancestor nodes directly onto
+/-- Intermediate pure-model step toward `#5349`: this formalization's post-insertion
+subtree-splicing construction based on `Algorithm 4`, lines 6–10 ([LiLiangYuZhou2024, Section 5.5],
+PDF pp. 31 and 34 / printed pp. 30 and 33). Delegates to `rehashSubtreeOfPre` onto
 `Function.update d x (some v)` under replacement seeds `seeds'` validated solely on
-`Insert.insert x (P.paddedDom d)`. Uniform seed sampling, failed-seed rejection, and recursive
-resampling remain out of scope (`#5349`). -/
+`Insert.insert x (P.paddedDom d)` (taking `InSubtree ℓ₀ u₀` components from a whole-domain canonical
+build and rebuilding the `ℓ₀ - 1` strict ancestor nodes when `2 ≤ ℓ₀`). Uniform seed sampling,
+failed-seed rejection, and recursive resampling remain out of scope (`#5349`). -/
 noncomputable def rehashSubtreeInsert : P.TreeState :=
   st.rehashSubtreeOfPre (PreSpliceValid.of_insertFresh hwf hx_fresh v hℓ₀ hu₀) seeds' houtside
     ((P.paddedDom_update_some d x v).symm ▸ hgood')
 
 /-- Intermediate pure-model specification step toward `#5349`: `rehashSubtreeInsert` satisfies
-`SplicePost` on `Function.update d x (some v)`. -/
+`SplicePost` on `Function.update d x (some v)` (preservation and returned-state-component equality
+off `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path). -/
 theorem rehashSubtreeInsert_spec :
     SplicePost scheme st
       (st.rehashSubtreeInsert hwf x hx_fresh v hℓ₀ u₀ hu₀ seeds' houtside hgood')

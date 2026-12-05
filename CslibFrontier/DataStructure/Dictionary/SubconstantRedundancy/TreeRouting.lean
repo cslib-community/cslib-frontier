@@ -1003,6 +1003,18 @@ theorem injOn_idAt_activeAt (seeds : P.SeedAssignment) {S : Finset (Fin P.padded
     Set.InjOn (seeds.idAt ℓ h1 hℓ) (seeds.activeAt S ℓ hℓ u) :=
   (seeds.allGoodSeeds_invariants hgood ℓ hℓ u).2.2 h1
 
+/-- Under `AllGoodSeeds S`, a key `x ∈ activeAt S ℓ u`'s level-`ℓ` ID belongs to the image of a
+filtered subset `(activeAt S ℓ u).filter p` iff `p x` holds. -/
+theorem mem_image_idAt_filter_iff (seeds : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
+    (hgood : seeds.AllGoodSeeds S) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    {u : Fin (P.numNodes ℓ)} {p : Fin P.paddedUniv → Prop} [DecidablePred p]
+    {x : Fin P.paddedUniv} (hx : x ∈ seeds.activeAt S ℓ hℓ u) :
+    seeds.idAt ℓ h1 hℓ x ∈ ((seeds.activeAt S ℓ hℓ u).filter p).image (seeds.idAt ℓ h1 hℓ) ↔
+      p x := by
+  simp only [mem_image, mem_filter]
+  exact ⟨fun ⟨a, ⟨ha, hpa⟩, e⟩ => seeds.injOn_idAt_activeAt hgood h1 hℓ u ha hx e ▸ hpa,
+    fun h => ⟨x, ⟨hx, h⟩, rfl⟩⟩
+
 /-- Erasing a key `z ∈ S` preserves `AllGoodSeeds` iff the top-level load stays at least
 `P.nLow 0` and every node along `z`'s root-to-leaf path (`1 ≤ j ≤ depth`) currently holds
 strictly more than `P.nLow j` keys. -/

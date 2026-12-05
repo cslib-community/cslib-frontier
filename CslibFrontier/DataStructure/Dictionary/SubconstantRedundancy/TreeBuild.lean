@@ -172,9 +172,10 @@ theorem exists_allGoodSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (fun _ hj => False.elim (by omega))
   exact ⟨seeds, hcard0, fun ℓ hℓ v => hgood ℓ hℓ v ⟨Nat.zero_le ℓ, Subsingleton.elim _ u₀⟩⟩
 
-/-- **Post-update localized subtree seed repair**: if `base.AllGoodSeeds S`, `S'` agrees with `S`
+/-- **Post-update localized good-seed existence**: if `base.AllGoodSeeds S`, `S'` agrees with `S`
 off `u₀`, `#S' ∈ [nLow 0, nHigh 0]`, and all strict ancestors `j < ℓ₀` of `u₀` remain good on `S'`,
-resampling only `InSubtree ℓ₀ u₀` yields `seeds'` satisfying `AllGoodSeeds S'`. -/
+then a replacement seed assignment `seeds'` exists agreeing with `base` outside `InSubtree ℓ₀ u₀`
+and satisfying `seeds'.AllGoodSeeds S'`. -/
 theorem exists_allGoodSeeds_localized {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (base : P.SeedAssignment) {S S' : Finset (Fin P.paddedUniv)}
     (hbase : base.AllGoodSeeds S) (hcard0' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0)

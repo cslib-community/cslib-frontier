@@ -27,14 +27,17 @@ sentinel-padded routing (`TreeRouting.lean`), tree invariants and Section 5.6 DF
 (`TreeCore.lean`), canonical tree construction and good-seed existence (`TreeBuild.lean`),
 root-to-leaf `query` and `rawOverwrite` (`TreeQuery.lean`), normal-path insertion
 (`TreeInsert.lean`), `Algorithm 3` (`deleteAndGetQuotient`, PDF p. 31 / printed p. 30,
-`TreeDelete.lean`), and the pure reconstruction/local-splice step of `Algorithm 4` under supplied
-validated seeds (`PreSpliceValid`, `SplicePost`, `rehashSubtreeOfPre`, `rehashSubtreeInsert`,
-PDF p. 34 / printed p. 33, `TreeRehash.lean`).
+`TreeDelete.lean`), and this formalization's deterministic subtree-splicing construction based on
+`Algorithm 4`, lines 6–10, under supplied validated seeds (`PreSpliceValid`, `SplicePost`,
+`rehashSubtreeOfPre`, `rehashSubtreeInsert`, PDF pp. 31 and 34 / printed pp. 30 and 33,
+`TreeRehash.lean`; `rehashSubtreeOfPre` draws spliced subtree components from a whole-domain
+canonical build and can rebuild strict ancestors, which `Algorithm 4`'s pseudocode does not
+specify, and locality is stated as equality of returned `TreeState` components).
 
 In addition, this file provides:
-1. Original localized post-deletion subtree reconstruction and splicing (`rehashSubtreeDelete`),
-   combining an `Algorithm 3` prefix step above `ℓ₀` with the `Algorithm 4` local splice core
-   (`rehashSubtreeOfPre`) under replacement seeds validated solely on `(P.paddedDom d).erase z`.
+1. Original post-deletion subtree-splicing construction (`rehashSubtreeDelete`), combining an
+   `Algorithm 3` prefix step above `ℓ₀` with `rehashSubtreeOfPre` under replacement seeds validated
+   solely on `(P.paddedDom d).erase z`.
 2. Internal single-key padded updates `rawInsertFresh` and `rawDeleteMem` combining the normal
    root-to-leaf update path (`normalInsertFresh`, `normalDeleteMem`) with direct post-update
    localized subtree splicing (`rehashSubtreeInsert`, `rehashSubtreeDelete`) under their
@@ -71,10 +74,11 @@ In addition, this file provides:
 
 ## Main definitions
 
-* `TreeSchedule.TreeState.rehashSubtreeDelete`: localized post-deletion subtree reconstruction and
-  splice (`Algorithm 3` prefix step + `Algorithm 4` local splice) under seeds validated solely on
+* `TreeSchedule.TreeState.rehashSubtreeDelete`: post-deletion subtree-splicing construction
+  (`Algorithm 3` prefix step + `rehashSubtreeOfPre`) under seeds validated solely on
   `(P.paddedDom d).erase z`.
-* `TreeSchedule.TreeState.LocalizedSubtreeRepair`: localized subtree-repair postcondition witness
+* `TreeSchedule.TreeState.LocalizedSubtreeRepair`: localized repair postcondition witness (stating
+  equality of returned `TreeState` components off `InSubtree ℓ₀ u₀` and off strict ancestors)
   shared by `wellFormedPadded_rawInsertFresh` and `wellFormedPadded_rawDeleteMem`.
 * `TreeSchedule.TreeState.rawInsertFresh`, `TreeSchedule.TreeState.rawDeleteMem`: internal padded
   fresh insertion and member deletion with localized subtree seed repair.
@@ -83,8 +87,8 @@ In addition, this file provides:
 
 ## Main results
 
-* `TreeSchedule.TreeState.rehashSubtreeDelete_spec`: bundled `SplicePost` preservation and strict
-  locality for `rehashSubtreeDelete`.
+* `TreeSchedule.TreeState.rehashSubtreeDelete_spec`: bundled `SplicePost` preservation and
+  returned-state-component equality for `rehashSubtreeDelete`.
 * `TreeSchedule.TreeState.wellFormedPadded_rawInsertFresh`,
   `TreeSchedule.TreeState.wellFormedPadded_rawDeleteMem`: internal `WellFormedPadded` preservation
   and localized subtree seed- and node-preservation clauses.
@@ -132,10 +136,9 @@ private theorem not_isGoodNodeSeed_at_changed {seeds : P.SeedAssignment}
       (seeds.primSetAt S' ℓ₀ hℓ₀ (seeds.nodeAt ℓ₀ hℓ₀ z)) := by
   rcases eq_or_ne w_bad (seeds.nodeAt ℓ₀ hℓ₀ z) with rfl | hwz
   · exact hw_bad
-  · have hact_eq : seeds.activeAt S' ℓ₀ hℓ₀ w_bad = seeds.activeAt S_cur ℓ₀ hℓ₀ w_bad :=
-      Finset.ext fun y => (hdiff_z y).elim
-        (fun hiff => by simp [SeedAssignment.mem_activeAt_iff, hiff])
-        fun hy => by simp [hy, SeedAssignment.mem_activeAt_iff, Ne.symm hwz]
+  · have hact_eq := seeds.activeAt_eq_of_off_subtree_diff hℓ₀
+      (fun y => (hdiff_z y).elim Or.inl fun hy => Or.inr (congrArg (seeds.nodeAt ℓ₀ hℓ₀) hy))
+      hℓ₀ w_bad (fun ⟨_, hanc⟩ => hwz (P.ancestorAt_refl w_bad ▸ hanc)) (fun _ => by omega)
     exact absurd (by simpa only [SeedAssignment.primSetAt, hact_eq] using hgood.2 ℓ₀ hℓ₀ w_bad)
       hw_bad
 
@@ -216,9 +219,12 @@ private theorem preSpliceValid_of_deletePrefix (hwf : st.WellFormedPadded scheme
     (hbelow_zy : ∀ j, 2 ≤ j → j ≤ ℓ₀ - 1 → storeLvl_mid z ≠ j ∧ storeLvl₁ y_del ≠ j) :
     PreSpliceValid scheme st_mid (Function.update d z none) storeLvl₁ ℓ₀ hℓ₀ u₀ := by
   have hdom' := P.paddedDom_update_none d z
-  have hdiff : ∀ {k}, st.seeds.nodeAt ℓ₀ hℓ₀ k = u₀ →
-      ∀ x, (x ∈ (P.paddedDom d).erase k ↔ x ∈ P.paddedDom d) ∨ st.seeds.nodeAt ℓ₀ hℓ₀ x = u₀ :=
-    fun hk x => (mem_erase_iff_or_eq _ _ x).elim Or.inl fun h => Or.inr (h ▸ hk)
+  have hact_off : ∀ {k}, st.seeds.nodeAt ℓ₀ hℓ₀ k = u₀ → ∀ {j} (hj : j ≤ P.depth) (w),
+      ¬ P.InSubtree ℓ₀ u₀ j w → (∀ hlt : j < ℓ₀, w ≠ P.ancestorAt hlt.le u₀) →
+      st.seeds.activeAt ((P.paddedDom d).erase k) j hj w =
+        st.seeds.activeAt (P.paddedDom d) j hj w :=
+    fun {_} hk {_} hj w hsub hanc => st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀
+      (fun x => (mem_erase_iff_or_eq _ _ x).elim Or.inl fun h => Or.inr (h ▸ hk)) hj w hsub hanc
   have hzy_off : ∀ {j} (hj : j ≤ P.depth) {w : Fin (P.numNodes j)},
       ¬ P.InSubtree ℓ₀ u₀ j w → (∀ hlt : j < ℓ₀, w ≠ P.ancestorAt hlt.le u₀) →
       ∀ {x}, st.seeds.nodeAt j hj x = w → x ≠ z ∧ x ≠ y_del :=
@@ -232,7 +238,7 @@ private theorem preSpliceValid_of_deletePrefix (hwf : st.WellFormedPadded scheme
         ((st.seeds.activeAt (P.paddedDom d) j hj w).filter fun x => p (f x)) =
           (st.seeds.activeAt ((P.paddedDom d).erase z) j hj w).filter fun x => p (storeLvl₁ x) :=
     fun {_} hj w hsub hanc {_} p _ hp => by
-      rw [st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ (hdiff hu₀) hj w hsub hanc]
+      rw [hact_off hu₀ hj w hsub hanc]
       exact filter_congr fun x hx =>
         let ⟨hxz, hxy⟩ := hzy_off hj hsub hanc (SeedAssignment.mem_activeAt_iff.mp hx).2
         hp x hxz hxy
@@ -262,8 +268,7 @@ private theorem preSpliceValid_of_deletePrefix (hwf : st.WellFormedPadded scheme
       dom_eq_off := fun j hj1 hj w hsub hanc => by
         rw [hpost.seeds_eq, hdom']
         by_cases hj_le : j ≤ ℓ₀ - 1
-        · rw [hpost.le_dom_eq j hj1 hj_le w,
-            st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ (hdiff hny0) hj w hsub hanc,
+        · rw [hpost.le_dom_eq j hj1 hj_le w, hact_off hny0 hj w hsub hanc,
             hfilt_off hj w hsub hanc (· = j) fun x hxz hxy => by rw [hagree_off x hxz hxy]]
         · rw [hpost.above_dom_eq j hj1 hj (by omega) w, hwf.dom_eq j hj1 hj w,
             hfilt_off hj w hsub hanc (· = j) fun x hxz hxy => by
@@ -282,20 +287,18 @@ private theorem preSpliceValid_of_deletePrefix (hwf : st.WellFormedPadded scheme
       wait_dom_eq_off := fun j hj2 hj w hsub hanc => by
         rw [hpost.seeds_eq, hdom']
         by_cases hj_le : j ≤ ℓ₀ - 1
-        · rw [hpost.le_wait_dom_eq j hj2 hj_le w,
-            st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ (hdiff hny0) hj w hsub hanc,
+        · rw [hpost.le_wait_dom_eq j hj2 hj_le w, hact_off hny0 hj w hsub hanc,
             hfilt_off hj w hsub hanc (· < j) fun x hxz hxy => by rw [hagree_off x hxz hxy]]
         · rw [hpost.above_wait_eq j hj2 hj (by omega) w, hwf.wait_dom_eq j hj2 hj w,
             hfilt_off hj w hsub hanc (· < j) fun x hxz hxy => by
               rw [hagree_off x hxz hxy, (hpost.storeLvl_iff hwf hxy (by omega)).2]]
       wait_lookup_eq_off := fun j hj2 hj w hsub hanc x hx hslx => by
         rw [hpost.seeds_eq] at hx ⊢
-        rw [hdom', st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ (hdiff hu₀) hj w hsub hanc] at hx
+        rw [hdom', hact_off hu₀ hj w hsub hanc] at hx
         obtain ⟨hxz, hxy⟩ := hzy_off hj hsub hanc (SeedAssignment.mem_activeAt_iff.mp hx).2
         rw [hagree_off x hxz hxy] at hslx
         by_cases hj_le : j ≤ ℓ₀ - 1
-        · exact hpost.le_wait_lookup_eq j hj2 hj_le w x
-            (by rwa [st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ (hdiff hny0) hj w hsub hanc]) hslx
+        · exact hpost.le_wait_lookup_eq j hj2 hj_le w x (by rwa [hact_off hny0 hj w hsub hanc]) hslx
         · rw [hpost.above_wait_eq j hj2 hj (by omega) w]
           exact hwf.wait_lookup_eq j hj2 hj w x hx
             ((hpost.storeLvl_iff hwf hxy (by omega)).2.mp hslx) }
@@ -505,13 +508,15 @@ variable {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth
     ¬ P.InSubtree ℓ₀ u₀ j w → seeds'.seed j hj w = st.seeds.seed j hj w)
   (hgood' : seeds'.AllGoodSeeds ((P.paddedDom d).erase z))
 
-/-- Intermediate pure-model step toward `#5349`: localized post-deletion subtree reconstruction
-and local splice (`Algorithm 3` prefix step + pure `Algorithm 4` splice under caller-supplied
-validated seeds; [LiLiangYuZhou2024, Sections 5.3 & 5.5], PDF pp. 31 & 34 / printed pp. 30 & 33).
-Splices `InSubtree ℓ₀ u₀` (`u₀ = st.seeds.nodeAt ℓ₀ hℓ₀ z`) and updates only the `ℓ₀ - 1` strict
-ancestor nodes onto `Function.update d z none` using replacement seeds `seeds'` validated solely on
-`(P.paddedDom d).erase z`. Uniform seed sampling, failed-seed rejection, and recursive resampling
-remain out of scope (`#5349`). -/
+/-- Intermediate pure-model step toward `#5349`: this formalization's post-deletion
+subtree-splicing construction combining an `Algorithm 3` prefix step (`deleteAndGetQuotient`) above
+`ℓ₀` with `rehashSubtreeOfPre` (based on `Algorithm 4`, lines 6–10, under caller-supplied validated
+seeds; [LiLiangYuZhou2024, Sections 5.3 & 5.5], PDF pp. 31 and 34 / printed pp. 30 and 33). Takes
+`InSubtree ℓ₀ u₀` (`u₀ = st.seeds.nodeAt ℓ₀ hℓ₀ z`) components from a whole-domain canonical build
+and rebuilds the `ℓ₀ - 1` strict ancestor nodes onto `Function.update d z none` under replacement
+seeds `seeds'` validated solely on `(P.paddedDom d).erase z`, returning identical `TreeState`
+components at all other nodes. Uniform seed sampling, failed-seed rejection, and recursive
+resampling remain out of scope (`#5349`). -/
 noncomputable def rehashSubtreeDelete : P.TreeState :=
   if h2₀ : 2 ≤ ℓ₀ then
     let st_mid := deletePreMidState scheme st z h2₀ hℓ₀ u₀
@@ -525,7 +530,8 @@ noncomputable def rehashSubtreeDelete : P.TreeState :=
       ((P.paddedDom_update_none d z).symm ▸ hgood')
 
 /-- Intermediate pure-model specification step toward `#5349`: `rehashSubtreeDelete` satisfies
-`SplicePost` on `Function.update d z none`. -/
+`SplicePost` on `Function.update d z none` (preservation and equality of returned `TreeState`
+components off `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path). -/
 theorem rehashSubtreeDelete_spec :
     SplicePost scheme st
       (st.rehashSubtreeDelete hwf z hz hℓ₀ u₀ hu₀ seeds' houtside hgood')
@@ -592,25 +598,38 @@ private noncomputable def localizedSeedRepair (hcr : P.ConcentrationReady)
     seeds' := Classical.choose hex, outside_eq := hch.1, good_new := hch.2 }
 
 /-- Witness that `st'` localized a subtree repair of `st` to `(ℓ₀, st.seeds.nodeAt ℓ₀ hℓ₀ key)`
-for updated padded domain `S'`, preserving all outside seeds and all off-subtree, off-ancestor
-root, inner, and leaf nodes. -/
+for updated padded domain `S'`, preserving all outside seeds and asserting equality of returned
+`TreeState` components (`roots`, `inner`, `leaves`) off `InSubtree ℓ₀ (nodeAt ℓ₀ key)` and off
+its strict ancestor path (strict ancestor roots/inner nodes at levels `< ℓ₀` are excluded because
+rebuilding the subtree — and prefix deletion above `ℓ₀` — may rebuild those ancestors). -/
 structure LocalizedSubtreeRepair
     (st st' : P.TreeState) (S' : Finset (Fin P.paddedUniv)) (key : Fin P.paddedUniv)
     (ℓ₀ : ℕ) (hℓ₀ : ℓ₀ ≤ P.depth) : Prop where
+  /-- The pre-update seed at the splice root `(ℓ₀, st.seeds.nodeAt ℓ₀ hℓ₀ key)` fails
+  `IsGoodNodeSeed` on the post-update domain `S'`. -/
   bad_at_key : ¬ P.IsGoodNodeSeed ℓ₀
     (st.seeds.seed ℓ₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key))
     (st.seeds.primSetAt S' ℓ₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key))
+  /-- Every node outside `InSubtree ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key)` retains its seed in `st'`. -/
   outside_seeds : ∀ (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key) j w →
       st'.seeds.seed j hj w = st.seeds.seed j hj w
+  /-- Equality of returned root components `st'.roots u₁ = st.roots u₁` outside the spliced
+  subtree and off `key`'s strict ancestor path (`1 < ℓ₀` excludes `key`'s root ancestor, which may
+  be rebuilt when `2 ≤ ℓ₀`). -/
   untouched_roots : ∀ (u₁ : Fin (P.numNodes 1)),
     ¬ P.InSubtree ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key) 1 u₁ →
     (∀ hlt₀ : 1 < ℓ₀, u₁ ≠ P.ancestorAt hlt₀.le (st.seeds.nodeAt ℓ₀ hℓ₀ key)) →
     st'.roots u₁ = st.roots u₁
+  /-- Equality of returned inner-node components `st'.inner ℓ _ _ w = st.inner ℓ _ _ w` outside the
+  spliced subtree and off `key`'s strict ancestor path (`ℓ < ℓ₀` excludes strict ancestors of the
+  splice root, which may be rebuilt when `2 ≤ ℓ₀`). -/
   untouched_inner : ∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (w : Fin (P.numNodes ℓ)),
     ¬ P.InSubtree ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key) ℓ w →
     (∀ hlt₀ : ℓ < ℓ₀, w ≠ P.ancestorAt hlt₀.le (st.seeds.nodeAt ℓ₀ hℓ₀ key)) →
     st'.inner ℓ h2 hlt w = st.inner ℓ h2 hlt w
+  /-- Equality of returned leaf components `st'.leaves w = st.leaves w` outside the spliced
+  subtree (leaves at `P.depth ≥ ℓ₀` are never strict ancestors of the splice root). -/
   untouched_leaves : ∀ (w : Fin (P.numNodes P.depth)),
     ¬ P.InSubtree ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ key) P.depth w → st'.leaves w = st.leaves w
 
@@ -636,10 +655,10 @@ private theorem localizedUpdate_of_splice
 open scoped Classical in
 /-- Internal fresh-key insertion on `st` (contract: `WellFormedPadded`, `x ∉ paddedDom d`, and
 `#S' ∈ [nLow 0, nHigh 0]`): runs `normalInsertFresh` when `st.seeds` stays good on
-`Insert.insert x S`, and otherwise invokes `st.rehashSubtreeInsert` (the pure post-insertion
-local-splice step of `Algorithm 4`) at the highest failing node `(ℓ₀, nodeAt ℓ₀ x)` using
-`Classical.choose` to supply validated replacement seeds. Carries no blanket no-op guarantee on
-arbitrary malformed states. -/
+`Insert.insert x S`, and otherwise invokes `st.rehashSubtreeInsert` (this formalization's
+post-insertion subtree-splicing construction based on `Algorithm 4`, lines 6–10) at the highest
+failing node `(ℓ₀, nodeAt ℓ₀ x)` using `Classical.choose` to supply validated replacement seeds.
+Carries no blanket no-op guarantee on arbitrary malformed states. -/
 noncomputable def rawInsertFresh (hcr : P.ConcentrationReady)
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v : Fin P.valBound) : P.TreeState :=
@@ -699,10 +718,11 @@ open scoped Classical in
 /-- Internal **member-only** deletion on `st` (contract: `WellFormedPadded`, `z ∈ paddedDom d`,
 and `#S' ∈ [nLow 0, nHigh 0]`): runs `normalDeleteMem` (`Algorithm 3`) when `st.seeds` stays good
 on `S.erase z`, and otherwise invokes `st.rehashSubtreeDelete` (`Algorithm 3` prefix step +
-`Algorithm 4` local splice) at `(ℓ₀, nodeAt ℓ₀ z)` using `Classical.choose` to supply validated
-replacement seeds. Because the `AllGoodSeeds S'` branch runs `normalDeleteMem` by compressed ID
-without checking membership or `WellFormedPadded`, this raw helper is not a no-op on absent keys or
-malformed states (external `TreeState.delete` guards exact membership first). -/
+`rehashSubtreeOfPre`, based on `Algorithm 4`, lines 6–10) at `(ℓ₀, nodeAt ℓ₀ z)` using
+`Classical.choose` to supply validated replacement seeds. Because the `AllGoodSeeds S'` branch
+runs `normalDeleteMem` by compressed ID without checking membership or `WellFormedPadded`, this raw
+helper is not a no-op on absent keys or malformed states (external `TreeState.delete` guards exact
+membership first). -/
 noncomputable def rawDeleteMem (hcr : P.ConcentrationReady)
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (z : Fin P.paddedUniv) : P.TreeState :=

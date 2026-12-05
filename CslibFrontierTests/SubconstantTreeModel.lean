@@ -364,17 +364,11 @@ private theorem testWaitKey_exists :
     have : 2 ^ depth3Sched.branchBits 0 * depth3Sched.nFloor 1 ≤ depth3Sched.nFloor 0 :=
       depth3Sched.nFloor_step_le 0 (by have := depth3Sched.two_le_depth; omega)
     omega
-  have hvsl := TreeSchedule.validStoreLvl_canonicalStoreLvl testSeeds0 testDom0 testSeeds0_good
-  have hpart := Finset.card_filter_add_card_filter_not
-    (s := testSeeds0.activeAt testDom0 1 depth3One_le_depth u₁) (p := fun x => testSL0 x = 1)
-  rw [Finset.filter_congr (fun x hx => by
-      have hb : 1 ≤ testSL0 x ∧ testSL0 x ≤ depth3Sched.depth :=
-        hvsl.bounds x (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx).1
-      omega : ∀ x ∈ _, ¬ testSL0 x = 1 ↔ 2 ≤ testSL0 x),
-    TreeSchedule.TreeState.activeAt_filter_card_eq_sum_children testSeeds0 testDom0
-      depth3Sched.two_le_depth u₁ (fun x => 2 ≤ testSL0 x),
-    Finset.sum_congr rfl fun _ _ => hvsl.subtree_card_eq_nLow le_rfl depth3Sched.two_le_depth _,
-    Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hpart
+  have hpart : #((testSeeds0.activeAt testDom0 1 depth3One_le_depth u₁).filter
+      fun x => testSL0 x = 1) + 2 ^ depth3Sched.branchBits 1 * depth3Sched.nLow 2 =
+      #(testSeeds0.activeAt testDom0 1 depth3One_le_depth u₁) :=
+    (TreeSchedule.validStoreLvl_canonicalStoreLvl testSeeds0 testDom0
+      testSeeds0_good).card_filter_eq_one_add u₁
   have hmul_lt := (Nat.mul_lt_mul_of_pos_left (hnlow_lt (by decide) depth3Sched.two_le_depth)
     (Nat.two_pow_pos _)).trans_le (depth3Sched.nFloor_step_le 1 depth3Sched.two_le_depth)
   obtain ⟨z, hz⟩ := Finset.card_pos.mp
@@ -421,12 +415,12 @@ private theorem testSeeds0_good_erase {z : Fin depth3Sched.paddedUniv} (hz : z �
   · rw [hnode j hj]
     rcases eq_or_lt_of_le hj1 with rfl | hj2
     · exact testWaitKey_spec.2.2
-    · have hvsl := TreeSchedule.validStoreLvl_canonicalStoreLvl testSeeds0 testDom0 testSeeds0_good
-      have hpart := Finset.card_filter_add_card_filter_not
-        (s := testSeeds0.activeAt testDom0 j hj (testSeeds0.nodeAt j hj testWaitKey))
-        (p := fun x => testSL0 x < j)
-      rw [Finset.filter_congr (fun _ _ => by omega : ∀ x ∈ _, ¬ testSL0 x < j ↔ j ≤ testSL0 x),
-        hvsl.subtree_card_eq_nLow hj2 hj] at hpart
+    · have hpart : #((testSeeds0.activeAt testDom0 j hj
+          (testSeeds0.nodeAt j hj testWaitKey)).filter fun x => testSL0 x < j) +
+          depth3Sched.nLow j =
+          #(testSeeds0.activeAt testDom0 j hj (testSeeds0.nodeAt j hj testWaitKey)) :=
+        (TreeSchedule.validStoreLvl_canonicalStoreLvl testSeeds0 testDom0
+          testSeeds0_good).card_filter_lt_add_nLow hj2 hj (testSeeds0.nodeAt j hj testWaitKey)
       have hpos : 0 < #((testSeeds0.activeAt testDom0 j hj
           (testSeeds0.nodeAt j hj testWaitKey)).filter fun x => testSL0 x < j) :=
         Finset.card_pos.mpr ⟨testWaitKey, Finset.mem_filter.mpr

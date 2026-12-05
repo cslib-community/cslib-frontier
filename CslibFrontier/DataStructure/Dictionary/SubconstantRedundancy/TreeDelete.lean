@@ -54,12 +54,6 @@ private theorem image_erase_of_injOn {α β : Type*} [DecidableEq α] [Decidable
   simp only [mem_erase, mem_image]
   grind [Set.InjOn]
 
-private theorem mem_image_filter_of_injOn {α β : Type*} [DecidableEq β] {S : Finset α}
-    {f : α → β} (hinj : Set.InjOn f S) {p : α → Prop} [DecidablePred p] {x : α} (hx : x ∈ S) :
-    f x ∈ (S.filter p).image f ↔ p x := by
-  simp only [mem_image, mem_filter]
-  exact ⟨fun ⟨a, ⟨ha, hpa⟩, e⟩ => hinj ha hx e ▸ hpa, fun h => ⟨x, ⟨hx, h⟩, rfl⟩⟩
-
 namespace TreeSchedule.TreeState
 
 variable {P : TreeSchedule}
@@ -420,8 +414,9 @@ private theorem DeletePrefixPost.replaceAtNode
       st.seeds.idAt (m + 2) (by omega) hℓ z ∈ st₁.nodeDom (m + 2) (by omega) hℓ u₀ ∧
       st.seeds.idAt (m + 2) (by omega) hℓ y ∉ st₁.nodeDom (m + 2) (by omega) hℓ u₀ := by
     rw [hpost.above_dom_eq (m + 2) (by omega) hℓ (by omega) u₀,
-      hwf.dom_eq (m + 2) (by omega) hℓ u₀, mem_image_filter_of_injOn hinj hz,
-      mem_image_filter_of_injOn hinj hy]
+      hwf.dom_eq (m + 2) (by omega) hℓ u₀,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hℓ hz,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hℓ hy]
     exact ⟨hslz, by omega⟩
   replace hnew := mt (mem_of_mem_erase (a := st.seeds.idAt (m + 2) (by omega) hℓ z)) hnew
   refine

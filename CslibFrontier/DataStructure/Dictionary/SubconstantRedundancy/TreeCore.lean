@@ -964,7 +964,7 @@ theorem ValidStoreLvl.subtree_card_eq_nLow {P : TreeSchedule} {seeds : P.SeedAss
 
 /-- At `(ℓ, u)`, the active keys stored above level `ℓ` and the `nLow ℓ` keys stored in the
 subtree partition `activeAt ℓ u`. -/
-private theorem ValidStoreLvl.card_filter_lt_add_nLow {P : TreeSchedule}
+theorem ValidStoreLvl.card_filter_lt_add_nLow {P : TreeSchedule}
     {seeds : P.SeedAssignment} {S : Finset (Fin P.paddedUniv)} {storeLvl : Fin P.paddedUniv → ℕ}
     (hvsl : ValidStoreLvl seeds S storeLvl) {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (u : Fin (P.numNodes ℓ)) :
@@ -979,7 +979,7 @@ private theorem ValidStoreLvl.card_filter_lt_add_nLow {P : TreeSchedule}
 
 /-- At a root `u₁`, the active keys stored at level `1` and the `nLow 2` keys stored below each of
 its children partition `activeAt 1 u₁`. -/
-private theorem ValidStoreLvl.card_filter_eq_one_add {P : TreeSchedule}
+theorem ValidStoreLvl.card_filter_eq_one_add {P : TreeSchedule}
     {seeds : P.SeedAssignment} {S : Finset (Fin P.paddedUniv)} {storeLvl : Fin P.paddedUniv → ℕ}
     (hvsl : ValidStoreLvl seeds S storeLvl) (u₁ : Fin (P.numNodes 1)) :
     ((seeds.activeAt S 1 (Nat.one_le_of_lt P.two_le_depth) u₁).filter
@@ -1091,11 +1091,10 @@ theorem WellFormedPadded.nodeWait_lookup_some
     {z_id_prev : Fin (2 ^ P.idBits (ℓ - 1))}
     (hlk : (st.nodeWait ℓ h2 hℓ u).lookup (st.seeds.idAt ℓ (by omega) hℓ z) = some z_id_prev) :
     storeLvl z < ℓ ∧ st.seeds.idAt (ℓ - 1) (by omega) (by omega) z = z_id_prev := by
-  obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp (hwf.wait_dom_eq ℓ h2 hℓ u ▸
-    ((st.nodeWait ℓ h2 hℓ u).isSome_lookup_iff _).mp (by rw [hlk]; rfl))
-  obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
   have hslz : storeLvl z < ℓ :=
-    st.seeds.injOn_idAt_activeAt hwf.goodSeeds (by omega) hℓ u hy_act hz_act hy_id ▸ hsly
+    (st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hℓ hz_act).mp
+      (hwf.wait_dom_eq ℓ h2 hℓ u ▸
+        ((st.nodeWait ℓ h2 hℓ u).isSome_lookup_iff _).mp (by rw [hlk]; rfl))
   exact ⟨hslz, Option.some.inj ((hwf.wait_lookup_eq ℓ h2 hℓ u z hz_act hslz).symm.trans hlk)⟩
 
 /-- A waiting-list miss for an active key `z` at `(ℓ, u)` implies `ℓ ≤ storeLvl z`. -/
