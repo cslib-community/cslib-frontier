@@ -17,12 +17,12 @@ Mathlib's `NNReal.agm` comes with its basic bounds, the shift `agm_eq_agm_gm_am`
 `agm_mul_distrib`. This file adds monotonicity in both arguments and the two quadratic identities
 behind Landen's transformation, and applies them to the ratio
 
-  `agmModulus κ = 2 * agm 1 κ / agm 1 κ'`, where `κ' = √(1 - κ ^ 2)`.
+  `agmModulus κ = 2 * agm 1 κ / agm 1 κ'`, where `κ' = sqrt (1 - κ ^ 2)`.
 
-By Gauss's formula `K(κ) = π / (2 agm(1, κ'))` [DLMF, eq. 19.8.5][DLMF], `agmModulus κ` equals
+By Gauss's formula `K(κ) = pi / (2 agm(1, κ'))` [DLMF, eq. 19.8.5][DLMF], `agmModulus κ` equals
 `2 K(κ) / K'(κ)` for `0 < κ < 1`, with `K'(κ) = K(κ')`; this identification is not formalized
 here. Landen's transformation `K(κ) = (1 + κ₁) K(κ₁)` with `κ₁ = (1 - κ') / (1 + κ')`
-[DLMF, eqs. 19.8.11–19.8.12][DLMF] becomes the functional equation
+[DLMF, eqs. 19.8.11 and 19.8.12][DLMF] becomes the functional equation
 `agmModulus κ₁ = agmModulus κ / 2`. Here it is proved from the AGM alone, with no elliptic
 integral.
 
@@ -30,24 +30,24 @@ The intended client is the sharp form of the minimum-order bound for filters (#1
 milestone 6): `2 K(κ) / K'(κ)` is the capacity of the two-slit ring with plates `[0, κ ^ 2]` and
 `[1, ∞]`, and the Landen equation is the equality case of the degree-2 Landen step for that ring.
 Identifying the capacity with `agmModulus` also needs the asymptotics
-`agm 1 y * log (4 / y) → π / 2` as `y → 0`, which are not part of this file.
+`agm 1 y * log (4 / y) → pi / 2` as `y → 0`, which are not part of this file.
 
 ## Main definitions
 
-* `NNReal.agmModulus κ`: `2 * agm 1 κ / agm 1 (√(1 - κ ^ 2))`.
+* `NNReal.agmModulus κ`: `2 * agm 1 κ / agm 1 (sqrt (1 - κ ^ 2))`.
 
 ## Main results
 
 * `NNReal.agm_le_agm`, `NNReal.agm_lt_agm_right`: monotonicity of `agm`.
-* `NNReal.agm_add_two_mul_sqrt`: `agm (x + y) (2 √(x y)) = 2 agm x y`.
-* `NNReal.agm_add_sub`: `agm (x + y) (x - y) = agm x √(x ^ 2 - y ^ 2)` for `y ≤ x`.
-* `NNReal.agmModulus_landen_up`: `agmModulus (2 √t / (1 + t)) = 2 agmModulus t` for `t ≤ 1`.
+* `NNReal.agm_add_two_mul_sqrt`: `agm (x + y) (2 sqrt (x y)) = 2 agm x y`.
+* `NNReal.agm_add_sub`: `agm (x + y) (x - y) = agm x (sqrt (x ^ 2 - y ^ 2))` for `y ≤ x`.
+* `NNReal.agmModulus_landen_up`: `agmModulus (2 sqrt t / (1 + t)) = 2 agmModulus t` for `t ≤ 1`.
 * `NNReal.agmModulus_landen_down`: `agmModulus ((1 - κ') / (1 + κ')) = agmModulus κ / 2`.
 * `NNReal.agmModulus_pos`, `NNReal.agmModulus_strictMonoOn`.
 
 ## References
 
-* [DLMF, §19.8][DLMF]
+* [DLMF, section 19.8][DLMF]
 -/
 
 @[expose] public section
@@ -90,12 +90,12 @@ theorem agm_lt_agm_right (hx : 0 < x) (hy : y < y') : agm x y < agm x y' := by
     _ = c * agm p' q' := agm_mul_distrib
     _ < agm p' q' := mul_lt_of_lt_one_left (agm_pos hp' hq') hc
 
-/-- One AGM step read backwards: `agm (x + y) (2 √(x y)) = 2 agm x y`. -/
+/-- One AGM step read backwards: `agm (x + y) (2 sqrt (x y)) = 2 agm x y`. -/
 theorem agm_add_two_mul_sqrt : agm (x + y) (2 * sqrt (x * y)) = 2 * agm x y := by
   have h : x + y = 2 * ((x + y) / 2) := (mul_div_cancel₀ _ two_ne_zero).symm
   rw [h, agm_mul_distrib, agm_comm, ← agm_eq_agm_gm_am]
 
-/-- One AGM step from `(x + y, x - y)`: `agm (x + y) (x - y) = agm x √(x ^ 2 - y ^ 2)`. -/
+/-- One AGM step from `(x + y, x - y)`: `agm (x + y) (x - y) = agm x (sqrt (x ^ 2 - y ^ 2))`. -/
 theorem agm_add_sub (h : y ≤ x) : agm (x + y) (x - y) = agm x (sqrt (x ^ 2 - y ^ 2)) := by
   have e1 : (x + y) * (x - y) = x ^ 2 - y ^ 2 := by
     apply NNReal.eq
@@ -106,14 +106,14 @@ theorem agm_add_sub (h : y ≤ x) : agm (x + y) (x - y) = agm x (sqrt (x ^ 2 - y
     rw [add_assoc, add_tsub_cancel_of_le h, ← two_mul, mul_div_cancel_left₀ _ two_ne_zero]
   rw [agm_eq_agm_gm_am, e1, e2, agm_comm]
 
-/-- The ratio `2 agm(1, κ) / agm(1, κ')` with `κ' = √(1 - κ ^ 2)`. For `0 < κ < 1` it equals
+/-- The ratio `2 agm(1, κ) / agm(1, κ')` with `κ' = sqrt (1 - κ ^ 2)`. For `0 < κ < 1` it equals
 `2 K(κ) / K'(κ)` by Gauss's formula [DLMF, eq. 19.8.5][DLMF] (not formalized here), which is the
 capacity of the two-slit ring with plates `[0, κ ^ 2]` and `[1, ∞]` (#10482, milestone 6). It is
 `0` at `κ = 0` and, by the convention `a / 0 = 0`, for `κ ≥ 1`. -/
 noncomputable def agmModulus (κ : ℝ≥0) : ℝ≥0 :=
   2 * agm 1 κ / agm 1 (sqrt (1 - κ ^ 2))
 
-/-- **Landen's equation, ascending form.** For `t ≤ 1`, the modulus `κ = 2 √t / (1 + t)` has
+/-- **Landen's equation, ascending form.** For `t ≤ 1`, the modulus `κ = 2 sqrt t / (1 + t)` has
 `κ' = (1 - t) / (1 + t)`, and `agmModulus κ = 2 * agmModulus t`. -/
 theorem agmModulus_landen_up {t : ℝ≥0} (ht : t ≤ 1) :
     agmModulus (2 * sqrt t / (1 + t)) = 2 * agmModulus t := by
@@ -138,7 +138,7 @@ theorem agmModulus_landen_up {t : ℝ≥0} (ht : t ≤ 1) :
   rw [agmModulus, agmModulus, hk', hA, hB, mul_left_comm, mul_div_mul_left _ _ (inv_ne_zero h1t),
     mul_div_assoc, mul_div_assoc]
 
-/-- **Landen's equation, descending form.** For `κ ≤ 1` and `κ' = √(1 - κ ^ 2)`, the Landen
+/-- **Landen's equation, descending form.** For `κ ≤ 1` and `κ' = sqrt (1 - κ ^ 2)`, the Landen
 modulus `κ₁ = (1 - κ') / (1 + κ')` [DLMF, eq. 19.8.11][DLMF] satisfies
 `agmModulus κ₁ = agmModulus κ / 2`. -/
 theorem agmModulus_landen_down {κ : ℝ≥0} (hκ : κ ≤ 1) :

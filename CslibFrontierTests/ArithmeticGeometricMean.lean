@@ -30,7 +30,7 @@ private lemma sqrt_one_sub_three_fifths_sq : sqrt (1 - (3 / 5) ^ 2) = 4 / 5 := b
   congr 1
   exact tsub_eq_of_eq_add (by norm_num)
 
-/-- One AGM step: `√x ≤ agm 1 x ≤ (1 + x) / 2`. -/
+/-- One AGM step: `sqrt x ≤ agm 1 x ≤ (1 + x) / 2`. -/
 private lemma sqrt_le_agm_one_le (x : ℝ≥0) : sqrt x ≤ agm 1 x ∧ agm 1 x ≤ (1 + x) / 2 := by
   have h1 := agmSequences_fst_le_agm (x := 1) (y := x) 0
   have h2 := agm_le_agmSequences_snd (x := 1) (y := x) 0
