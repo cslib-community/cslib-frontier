@@ -8,15 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Netlist
-public import CslibFrontier.Languages.Electrical.NetlistText
+public import CslibFrontier.Languages.Electrical.NetlistLines
 
 /-!
 # Netlist text for synchronous gate-level circuits
 
 A reader (`Cslib.Digital.Text.parse`) for the netlists of `Cslib.Digital.Netlist`. The text
-follows the conventions of the analog netlist text (`Cslib.Electrical.Text.parse`, whose
-lines, words and names it uses): a title line, comment lines, one instance per line, and `.end`.
-The format itself is this library's own.
+shares the lines, words, names and framing of the analog netlist text
+(`CslibFrontier.Languages.Electrical.NetlistLines`: a title line, comment lines, one card per
+line, and `.end`), but not the analog reader or its circuit model. The format itself is this
+library's own.
 
 ## The grammar
 
@@ -58,7 +59,8 @@ gates contain a loop that does not pass through a flip-flop, and the text is rej
 nets of one such loop, as in `combinational loop: x -> y -> x`.
 
 **Rejected.** Every other line is rejected with a message: other instance types, directives
-other than `.input` and `.end`, wrong numbers of pins and malformed names.
+other than `.input` and `.end`, wrong numbers of pins and malformed names. If several lines are
+rejected, the message is that of the first.
 
 ## Main definitions
 
@@ -76,7 +78,7 @@ tests decide the reader's output on concrete texts with `decide +kernel`.
 
 namespace Cslib.Digital.Text
 
-open Cslib.Electrical.Text (lines words lower isName)
+open Cslib.Electrical.Text (lines lower isName readCards)
 
 /-! ### Cards -/
 
@@ -141,31 +143,21 @@ def instCard (inst : List Char) : List (List Char) → Except String Card
         | none => .error ("unsupported instance: " ++ String.ofList inst ++ " " ++ String.ofList k)
       | [] => .error ("malformed instance: " ++ String.ofList inst)
 
+/-- The card of a line other than a blank, comment or `.end` line, with first word `w` and
+further words `ws`: an `.input` line or an instance line. -/
+def cardOf (w : List Char) (ws : List (List Char)) : Except String Card :=
+  if w.head? == some '.' then
+    if lower w == ".input".toList then
+      match ws with
+      | [n] => if isName n then .ok (.input n) else .error "malformed .input"
+      | _ => .error "malformed .input"
+    else .error ("unsupported directive: " ++ String.ofList w)
+  else instCard w ws
+
 /-- The cards of the lines after the title, up to the `.end` line, which must be present, alone
-on its line and followed by blank lines only. -/
-def cards : List (List Char) → Except String (List Card)
-  | [] => .error "missing .end"
-  | l :: ls =>
-    match words l with
-    | [] => cards ls
-    | w :: ws =>
-      if w.head? == some '*' then cards ls
-      else if w.head? == some '.' then
-        if lower w == ".end".toList then
-          if !ws.isEmpty then .error "malformed .end"
-          else if ls.all fun l => (words l).isEmpty then .ok []
-          else .error "text after .end"
-        else if lower w == ".input".toList then
-          match ws, cards ls with
-          | [n], .ok cs => if isName n then .ok (.input n :: cs) else .error "malformed .input"
-          | [_], .error e => .error e
-          | _, _ => .error "malformed .input"
-        else .error ("unsupported directive: " ++ String.ofList w)
-      else
-        match instCard w ws, cards ls with
-        | .ok c, .ok cs => .ok (c :: cs)
-        | .error e, _ => .error e
-        | _, .error e => .error e
+on its line and followed by blank lines only (`Cslib.Electrical.Text.readCards`, the framing of
+the analog text). -/
+def cards : List (List Char) → Except String (List Card) := readCards cardOf
 
 /-! ### Sorting the gates -/
 

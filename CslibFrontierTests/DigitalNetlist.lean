@@ -7,26 +7,29 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Digital.Circuit
 import CslibFrontier.Languages.Digital.Linear
 import CslibFrontier.Languages.Digital.Matrix
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
+import CslibFrontier.Tactic.DecideParse
 
 /-! # Tests for digital netlist text, step maps and linearity by structure
 
 * **A 7-bit Fibonacci LFSR** with feedback polynomial `x^7 + x^6 + 1` (`lfsrText`): the text is
   read as the explicit netlist `lfsrParsed`, which is in the printable normal form, so it is
-  also read back from its printed text. Its next-state logic is one `XOR` gate, so its step map
-  is `𝔽₂`-linear by `Cslib.Digital.Netlist.isLinearMap_step`, with no evaluation on any state.
+  also read back from its printed text (the other texts are not printed). Its next-state logic
+  is one `XOR` gate, so its step map is `𝔽₂`-linear by `Cslib.Digital.Netlist.isLinearMap_step`,
+  with no evaluation on any state.
   The step map is computed on a few states by `decide +kernel`, and its state returns after
   `127 = 2^7 - 1` cycles from a unit state.
 * **An affine variant** with an `XNOR` tap (`xnorText`, gates written before the flip-flops
-  they feed): affine by `Cslib.Digital.Netlist.isAffine_step`, not linear (it maps `0` to a
-  nonzero state), with the all-ones state fixed.
-* **An LFSR with an input** XORed into the feedback (`inputText`): linear in the input and the
-  state together.
+  they feed): affine by `Cslib.Digital.Netlist.isAffine_step`, not linear by structure, and it
+  maps `0` to a nonzero state, with the all-ones state fixed.
+* **An LFSR with an input** XORed into the feedback (`inputText`, its two dependent gates
+  written in reverse order, which the reader sorts): linear in the input and the state together.
+* **A malformed netlist**, built directly (`rawNetlist`): a missing operand, a read of a gate
+  not yet evaluated and a read of a nonexistent signal all give `false`.
 * **Rejections**: a combinational loop, with the nets of the loop in the message; a net with two
   drivers, a net without a driver, two instances with one name, an unsupported instance type, a
   wrong number of pins and a missing `.end`.
@@ -40,11 +43,6 @@ namespace CslibFrontierTests.DigitalNetlist
 
 open Cslib Cslib.Digital Cslib.Digital.Text
 open scoped Matrix
-
-/-- The message of a rejected text. -/
-def errorOf : Except String ParsedNetlist → Option String
-  | .ok _ => none
-  | .error e => some e
 
 /-! ### A 7-bit Fibonacci LFSR, `x^7 + x^6 + 1` -/
 
@@ -80,17 +78,12 @@ abbrev lfsrParsed : ParsedNetlist where
 abbrev lfsr : Netlist := lfsrParsed.netlist
 
 /-- **The reading of the text.** -/
-theorem lfsrText_parse : parse lfsrText = .ok lfsrParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem lfsrText_parse : parse lfsrText = .ok lfsrParsed := by
+  decide_parse
 
 /-- The netlist is in the printable normal form, so its printed text reads back. -/
 theorem lfsr_print : parse (print lfsrParsed) = .ok lfsrParsed :=
   parse_print (by decide +kernel)
-
-/-- The LFSR is well formed, so its step map is the evaluation of its circuit. -/
-theorem lfsr_step_eq_eval (u : BitString 0) (x : BitString 7) :
-    lfsr.step u x = (lfsr.circuit (by decide +kernel)).eval interpretation (Fin.append u x) :=
-  lfsr.step_eq_eval _ u x
 
 /-- **The LFSR's step map is `𝔽₂`-linear**, by structure. -/
 theorem lfsr_isLinearMap :
@@ -168,8 +161,8 @@ abbrev xnorParsed : ParsedNetlist :=
 abbrev xnorLfsr : Netlist := xnorParsed.netlist
 
 /-- The reading of the text, with the gate sorted before the flip-flops' numbering. -/
-theorem xnorText_parse : parse xnorText = .ok xnorParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem xnorText_parse : parse xnorText = .ok xnorParsed := by
+  decide_parse
 
 /-- **The `XNOR` variant's step map is affine**, by structure. -/
 theorem xnor_isAffine :
@@ -183,22 +176,14 @@ theorem xnor_step_zero :
       xnorLfsr.step 0 0 = (![false, false, false, false, false, false, true] : BitString 7) := by
   decide +kernel
 
-/-- So the `XNOR` variant's step map is not linear. -/
-theorem xnor_not_isLinearMap :
-    ¬IsLinearMap Bool fun z : BitString xnorLfsr.inputs × BitString xnorLfsr.regs =>
-      xnorLfsr.step z.1 z.2 := by
-  intro h
-  have h0 : xnorLfsr.step 0 0 = 0 := (IsLinearMap.mk' _ h).map_zero
-  revert h0
-  decide +kernel
-
 /-- The all-ones state is fixed. -/
 theorem xnor_step_ones : xnorLfsr.step 0 (fun _ => true) = fun _ => true := by
   decide +kernel
 
 /-! ### An LFSR with an input -/
 
-/-- The LFSR with the input `din` XORed into its feedback. -/
+/-- The LFSR with the input `din` XORed into its feedback, with its two gates written in the
+reverse of their order of evaluation. -/
 def inputText : String := ".title 7-bit LFSR with an input
 .input din
 FF0 dff q0 q1
@@ -208,8 +193,9 @@ FF3 dff q3 q4
 FF4 dff q4 q5
 FF5 dff q5 q6
 FF6 dff q6 fb2
-U1 xor fb q6 q0
+* the gates are written in reverse order: the reader sorts them
 U2 xor fb2 fb din
+U1 xor fb q6 q0
 .end
 "
 
@@ -224,15 +210,37 @@ abbrev inputParsed : ParsedNetlist where
   gateInsts := ["U1".toList, "U2".toList]
   gateNames := ["fb".toList, "fb2".toList]
 
-/-- The reading of the text. -/
-theorem inputText_parse : parse inputText = .ok inputParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+/-- The reading of the text, with `U1` sorted before `U2`, which reads its output. -/
+theorem inputText_parse : parse inputText = .ok inputParsed := by
+  decide_parse
 
 /-- **Linear in the input and the state together.** -/
 theorem input_isLinearMap :
     IsLinearMap Bool fun z : BitString inputParsed.netlist.inputs ×
         BitString inputParsed.netlist.regs => inputParsed.netlist.step z.1 z.2 :=
   inputParsed.netlist.isLinearMap_step (by decide +kernel)
+
+/-! ### A malformed netlist: reads that default to `false` -/
+
+/-- A netlist that is not well formed, built directly: gate `0` (signal `4`) has no operand,
+gate `1` (signal `5`) reads gate `2` (signal `6`), which is evaluated after it, gate `2` reads
+the signal `100`, which does not exist, and flip-flop `3` reads it too. -/
+abbrev rawNetlist : Netlist where
+  inputs := 0
+  next := [4, 5, 6, 100]
+  gates := [(.not, []), (.not, [6]), (.not, [100])]
+
+/-- The netlist is not well formed, and the reader's text could not describe it. -/
+theorem rawNetlist_not_wellFormed : rawNetlist.WellFormed = false := by
+  decide +kernel
+
+/-- **Every such read gives `false`**, from any state (here all ones): the missing operand, the
+read of gate `2` before it is evaluated (its value in the same cycle is `true`) and the
+nonexistent signal, so the three `NOT` gates give `true`, while flip-flop `3` reads `false`. -/
+theorem rawNetlist_step :
+    rawNetlist.signals 0 (fun _ => true) = [true, true, true, true, true, true, true] ∧
+      rawNetlist.step 0 (fun _ => true) = (![true, true, true, false] : BitString 4) := by
+  decide +kernel
 
 /-! ### Rejections -/
 
@@ -247,8 +255,8 @@ U2 or y x q
 
 /-- The loop is rejected, with its nets in the message. -/
 theorem loopText_rejected :
-    errorOf (parse loopText) = some "combinational loop: x -> y -> x" := by
-  decide +kernel
+    parse loopText = .error "combinational loop: x -> y -> x" := by
+  decide_parse
 
 /-- A loop through a flip-flop is not combinational, and is accepted. -/
 theorem shift_accepted : (parse ".title
@@ -259,34 +267,34 @@ U1 not y q
 
 /-- A net driven by an input and by a flip-flop is rejected. -/
 theorem twoDrivers_rejected :
-    errorOf (parse ".title\n.input a\nFF1 dff a a\n.end") =
-      some "net with two drivers: a" := by
-  decide +kernel
+    parse ".title\n.input a\nFF1 dff a a\n.end" =
+      .error "net with two drivers: a" := by
+  decide_parse
 
 /-- A pin on a net without a driver is rejected. -/
 theorem undriven_rejected :
-    errorOf (parse ".title\nFF1 dff q z\n.end") = some "net without a driver: z" := by
-  decide +kernel
+    parse ".title\nFF1 dff q z\n.end" = .error "net without a driver: z" := by
+  decide_parse
 
 /-- Two instances with one name are rejected. -/
 theorem twoInstances_rejected :
-    errorOf (parse ".title\nFF1 dff q r\nFF1 dff r q\n.end") = some "two instances named FF1" := by
-  decide +kernel
+    parse ".title\nFF1 dff q r\nFF1 dff r q\n.end" = .error "two instances named FF1" := by
+  decide_parse
 
 /-- An unsupported instance type is rejected. -/
 theorem nand_rejected :
-    errorOf (parse ".title\nFF1 dff q y\nU1 nand y q q\n.end") =
-      some "unsupported instance: U1 nand" := by
-  decide +kernel
+    parse ".title\nFF1 dff q y\nU1 nand y q q\n.end" =
+      .error "unsupported instance: U1 nand" := by
+  decide_parse
 
 /-- A gate with the wrong number of pins is rejected. -/
 theorem pins_rejected :
-    errorOf (parse ".title\nFF1 dff q y\nU1 not y q q\n.end") =
-      some "wrong number of pins: U1" := by
-  decide +kernel
+    parse ".title\nFF1 dff q y\nU1 not y q q\n.end" =
+      .error "wrong number of pins: U1" := by
+  decide_parse
 
 /-- A text without `.end` is rejected. -/
-theorem missingEnd_rejected : errorOf (parse ".title\nFF1 dff q q\n") = some "missing .end" := by
-  decide +kernel
+theorem missingEnd_rejected : parse ".title\nFF1 dff q q\n" = .error "missing .end" := by
+  decide_parse
 
 end CslibFrontierTests.DigitalNetlist

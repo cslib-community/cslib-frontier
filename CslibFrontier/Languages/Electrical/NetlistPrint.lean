@@ -461,47 +461,33 @@ private theorem elementCard_cardWords {name : List Char} {nodes : List (List Cha
     subst hac'
     simp only [hs, Bool.false_eq_true, ↓reduceIte, List.nil_append, value?_printValue hv]
 
-private theorem end_toList : ".end".toList = ['.', 'e', 'n', 'd'] := rfl
-
-private theorem probe_toList : ".probe".toList = ['.', 'p', 'r', 'o', 'b', 'e'] := rfl
-
-private theorem cards_cardWords :
-    ∀ {cs : List Card}, (∀ c ∈ cs, c.Printable) →
-      cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [' '].intercalate [".end".toList] :: [[]]) = .ok cs
-  | [], _ => by
-    have h : words ([' '].intercalate [".end".toList]) = [".end".toList] := by decide
-    simp only [List.map_nil, List.nil_append, cards, h]
-    rfl
-  | c :: cs, hcs => by
-    have ih := cards_cardWords fun d hd => hcs d (List.mem_cons_of_mem _ hd)
-    have hc := hcs c List.mem_cons_self
-    rw [List.map_cons, List.cons_append, cards, words_line (isWord_cardWords hc)]
+private theorem cards_cardWords {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
+    cards ((cs.map fun c => [' '].intercalate (cardWords c)) ++
+      [' '].intercalate [".end".toList] :: [[]]) = .ok cs :=
+  readCards_print fun c hc => by
+    have hw := isWord_cardWords (hcs c hc)
+    replace hc := hcs c hc
     cases c with
     | element name nodes v ac =>
-      have hw := elementCard_cardWords hc
-      obtain ⟨d, rest', rfl, -, har, hne, -⟩ := hc
+      have hcard := elementCard_cardWords hc
+      obtain ⟨d, rest, rfl, -, har, hne, -⟩ := hc
       have ha : arity d.toLower ≠ 0 := har ▸ hne
-      have hstar : d ≠ '*' := by rintro rfl; exact ha (by decide)
-      have hdot : d ≠ '.' := by rintro rfl; exact ha (by decide)
-      have hdot' : d.toLower ≠ '.' := by intro h; rw [h] at ha; exact ha (by decide)
-      have hcw : cardWords (.element (d :: rest') nodes v ac) =
-          (d :: rest') :: (cardWords (.element (d :: rest') nodes v ac)).tail := rfl
-      rw [hcw, ih]
-      simp only [List.head?_cons, beq_iff_eq, Option.some.injEq, hstar, hdot, ↓reduceIte, lower,
-        List.map_cons, end_toList, probe_toList, List.cons.injEq, hdot', false_and, hw]
+      have hdot : d.toLower ≠ '.' := by intro h; rw [h] at ha; exact ha (by decide)
+      have hd : d ≠ '.' := by rintro rfl; exact ha (by decide)
+      refine ⟨d :: rest, _, rfl, hw, ?_, ?_, ?_⟩
+      · rintro ⟨⟩; exact ha (by decide)
+      · intro h; exact hdot (List.cons.inj h).1
+      · have hp : (lower (d :: rest) == ".probe".toList) = false := by simp [lower, hdot]
+        simp only [cardOf, hp, List.head?_cons, beq_iff_eq, Option.some.injEq, hd,
+          Bool.false_eq_true, ↓reduceIte]
+        exact hcard
     | probeV p q =>
-      rw [ih]
-      simp only [cardWords, probe_toList, List.head?_cons, beq_iff_eq, Option.some.injEq,
-        lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard,
-        hc.1, hc.2]
-      simp +decide
+      refine ⟨".probe".toList, _, rfl, hw, by decide, by decide, ?_⟩
+      simp +decide [cardOf, probeCard, hc.1, hc.2]
     | probeI n =>
-      have hc' : isName n = true := hc
-      rw [ih]
-      simp only [cardWords, probe_toList, List.head?_cons, beq_iff_eq, Option.some.injEq,
-        lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
-      simp +decide [hc']
+      have hn : isName n = true := hc
+      refine ⟨".probe".toList, _, rfl, hw, by decide, by decide, ?_⟩
+      simp +decide [cardOf, probeCard, hn]
 
 private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::

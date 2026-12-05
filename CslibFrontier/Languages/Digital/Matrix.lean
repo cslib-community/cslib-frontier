@@ -16,9 +16,11 @@ import CslibFrontier.Foundations.Data.BitString.AffineSubspace
 
 A netlist that is affine by structure (`Cslib.Digital.Netlist.isAffine`) has the step map
 `x ↦ A u + C x + b` over `𝔽₂` (`Cslib.Digital.Netlist.step_eq_mulVec`), with `b` the step from
-the zero inputs and state, and the columns of `A` and `C` read off from the steps from the
-unit vectors: `1 + inputs + regs` evaluations of the step map, which `decide` performs for a
-concrete netlist. For a netlist that is linear by structure, `b = 0`.
+the zero inputs and state, and the columns of `A` and `C` the changes of the step from `b` at
+the basis vectors: the coefficients are determined by the values of the step map at zero and at
+the `inputs + regs` basis vectors. For a netlist that is linear by structure, `b = 0`. The
+matrices are defined entry by entry, with no sharing of these values, so nothing bounds how many
+times `decide` evaluates the step map when it computes them for a concrete netlist.
 
 ## Main definitions
 
