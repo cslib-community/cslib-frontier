@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.AuthenticatedTriple
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Concrete soundness and simulation privacy bounds for `ProductRelation` and `AuthenticatedTriple`
@@ -22,21 +20,36 @@ This module lifts the corrupt-dealer soundness bounds and exact simulation priva
 `CslibFrontier/Crypto/Protocols/MPC/ProductRelation/Privacy.lean` to `Cslib.Crypto.Game.SuccWithin`
 and `Cslib.Crypto.Game.IndistinguishableWithin`:
 
-1. **Corrupt-dealer soundness and completeness refutation (`productRelation_succWithin`,
-   `not_productRelation_succWithin_of_relations`, `macVerifyOpening_succWithin`,
-   `authTriple_succWithin`)**:
-   - Under `2 * m n < q n` (`q n` prime), corrupt dealer messages failing `ProductRelations` make
-     `honestPartiesRun` accept with probability at most `(2 * m n) / (q n - m n - 1)`.
-   - Conversely, on any honest dealer output supporting valid `ProductRelations`, acceptance
-     probability equals `1`, refuting any sub-`1` soundness bound.
-   - Single-element MAC verification succeeds on tampered openings `(claimedVal, claimedMac)` with
-     probability at most `1 / q n`, and 7-relation authenticated triple checking rejects invalid
-     `PartyAuthTriple` outputs except with probability at most `14 / (q n - 8)`.
-2. **Exact `0`-error corrupt-party simulation privacy (`productRelationP1_indistinguishableWithin`,
-   `productRelationP2_indistinguishableWithin`, `authTripleP1_indistinguishableWithin`,
-   `authTripleP2_indistinguishableWithin`)**:
-   Under valid input distributions (`ProductRelations` / `AuthTripleInstance.Valid` on support),
-   real and simulated views are `0`-indistinguishable over arbitrary `{Resource, Within}`.
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationSoundnessGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.macVerifyOpeningGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleSoundnessGame`: acceptance games for
+  corrupt-dealer triple checking and single-element MAC verification.
+* `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP1RealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP1IdealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP2RealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP2IdealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP1RealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP1IdealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP2RealGame`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP2IdealGame`: real and simulated
+  privacy games for corrupt `P₁` and `P₂`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelation_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.not_productRelation_succWithin_of_relations`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.macVerifyOpening_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTriple_succWithin`: corrupt-dealer soundness
+  bounds (`(2 * m n) / (q n - m n - 1)`, `(q n : ℝ≥0)⁻¹`, and `14 / (q n - 8)`) under prime
+  `q n` with `2 * m n < q n` / `14 < q n`, plus the `1`-acceptance completeness refutation on
+  honest `deal` support.
+* `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP1_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.productRelationP2_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP1_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ProductRelation.authTripleP2_indistinguishableWithin`: exact
+  `0`-error simulation privacy over arbitrary `{Resource, Within}` on valid input supports.
 -/
 
 public section
@@ -51,14 +64,10 @@ open scoped ENNReal NNReal
 private theorem map_or_apply_true (p : PMF (Bool × Bool)) :
     (p.map fun res => res.1 || res.2) true =
       p.toOuterMeasure { res : Bool × Bool | res.1 = true ∨ res.2 = true } := by
-  rw [PMF.map_apply, PMF.toOuterMeasure_apply]
-  refine tsum_congr fun res => ?_
-  by_cases h : res.1 = true ∨ res.2 = true
-  · have hb : (res.1 || res.2) = true := by simpa [Bool.or_eq_true] using h
-    simp [hb, h]
-  · have hb : (res.1 || res.2) = false := by
-      cases h1 : res.1 <;> cases h2 : res.2 <;> simp_all
-    simp [hb, h]
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  congr 1
+  ext ⟨a, b⟩
+  simp
 
 /-- Acceptance game for `honestPartiesRun` on corrupt dealer messages `(d n).1, (d n).2`. -/
 @[expose] noncomputable def productRelationSoundnessGame (q m : ℕ → ℕ)
@@ -90,56 +99,39 @@ theorem productRelation_succWithin {Resource : Type*} (q m : ℕ → ℕ)
     ENNReal.toNNReal_natCast] using hnn
 
 /-- **Necessity of `¬ ProductRelations` for soundness**: if `(t₁, t₂)` satisfies `ProductRelations`
-and `d` outputs a pair in `(ProbComp.eval (deal t₁ t₂)).support` at `n₀`, then
-`honestProtocol` accepts with probability `1`, refuting any `ε n₀ r₀ < 1`. -/
+and `d` outputs a pair in `(ProbComp.eval (deal t₁ t₂)).support` at `n₀`, then `honestPartiesRun`
+accepts with probability `1` (via `eval_honestProtocol_eq_pure`), refuting any `ε n₀ r₀ < 1`. -/
 theorem not_productRelation_succWithin_of_relations {Resource : Type*} (q m : ℕ → ℕ)
-    [∀ n, Fact (Nat.Prime (q n))] (hm : ∀ n, 2 * m n < q n)
-    (t₁ : ∀ n, Fin (m n) → Cslib.Crypto.Protocols.MPC.Beaver.TripleShare (ZMod (q n)))
-    (t₂ : ∀ n, Fin (m n) → Cslib.Crypto.Protocols.MPC.Beaver.TripleShare (ZMod (q n)))
+    [∀ n, Fact (Nat.Prime (q n))] (hm : ∀ n, 2 * m n < q n) {n₀ : ℕ}
+    (t₁ t₂ : Fin (m n₀) → Cslib.Crypto.Protocols.MPC.Beaver.TripleShare (ZMod (q n₀)))
     {Within : ℕ → Resource →
       ((n : ℕ) → PartyDeal (q n) (m n) × PartyDeal (q n) (m n)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n₀ : ℕ) (r₀ : Resource)
-    (hrel : ProductRelations (t₁ n₀) (t₂ n₀))
+    {ε : ℕ → Resource → ℝ≥0} (r₀ : Resource)
+    (hrel : ProductRelations t₁ t₂)
     (d : (n : ℕ) → PartyDeal (q n) (m n) × PartyDeal (q n) (m n))
-    (hsupp : d n₀ ∈ (ProbComp.eval (deal (t₁ n₀) (t₂ n₀))).support)
+    (hsupp : d n₀ ∈ (ProbComp.eval (deal t₁ t₂)).support)
     (hW : Within n₀ r₀ d) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin (productRelationSoundnessGame q m hm) Within ε := by
+  intro hsec
   have hpure := eval_honestProtocol_eq_pure (hm n₀) hrel
   rw [ProbComp.eval_bind] at hpure
-  have heq := congrArg (fun p => p (true, true)) hpure
-  simp only [PMF.bind_apply, PMF.pure_apply, ↓reduceIte] at heq
-  have hone : (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2))
-      (true, true) = 1 := by
-    by_contra hne
-    have hlt : (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2))
-        (true, true) < 1 := lt_of_le_of_ne (PMF.coe_le_one _ _) hne
-    have hstrict :
-        (∑' dd, (ProbComp.eval (deal (t₁ n₀) (t₂ n₀))) dd *
-          (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) dd.1 dd.2)) (true, true)) <
-          ∑' dd, (ProbComp.eval (deal (t₁ n₀) (t₂ n₀))) dd * 1 := by
-      refine ENNReal.tsum_lt_tsum (i := d n₀) (heq ▸ ENNReal.one_ne_top)
-        (fun dd => by gcongr; exact PMF.coe_le_one _ _) ?_
-      exact ENNReal.mul_lt_mul_right hsupp (PMF.apply_ne_top _ _) hlt
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul] at hstrict
-    exact (ne_of_lt hstrict) heq
-  intro hsec
+  have hsupp_eq := congrArg PMF.support hpure
+  rw [PMF.support_bind, PMF.support_pure] at hsupp_eq
+  have hsub : (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2)).support ⊆
+      { res : Bool × Bool | (res.1 || res.2) = true } := by
+    intro res hres
+    have hmem : res ∈ ({(true, true)} : Set (Bool × Bool)) := by
+      rw [← hsupp_eq]
+      exact Set.mem_biUnion hsupp hres
+    simp only [Set.mem_singleton_iff] at hmem
+    simp [hmem]
+  have hone : ((ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2)).map
+      fun res => res.1 || res.2) true = 1 := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    exact (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr hsub
   have hle := hsec n₀ r₀ d hW
-  rw [productRelationSoundnessGame, Game.succProbability] at hle
-  have h1 : (1 : ℝ≥0∞) ≤
-      ((ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2)).map
-        fun res => res.1 || res.2) true := by
-    rw [PMF.map_apply]
-    calc
-      (1 : ℝ≥0∞) = (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2))
-          (true, true) := hone.symm
-      _ ≤ _ := by
-        simpa using le_tsum (fun res => if true = (res.1 || res.2) then
-          (ProbComp.eval (honestPartiesRun (q n₀) (m n₀) (hm n₀) (d n₀).1 (d n₀).2)) res
-          else 0) (true, true)
-  have h1nn : (1 : ℝ≥0) ≤ ε n₀ r₀ := by
-    have := (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) h1).trans hle
-    simpa using this
-  exact not_lt_of_ge h1nn hε
+  simp only [productRelationSoundnessGame, Game.succProbability, hone, ENNReal.toNNReal_one] at hle
+  exact not_lt_of_ge hle hε
 
 /-- Single-element MAC verification game over uniform key `key : ZMod (q n)`. -/
 @[expose] noncomputable def macVerifyOpeningGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -163,18 +155,16 @@ theorem macVerifyOpening_succWithin {Resource : Type*} (q : ℕ → ℕ)
     (trueMac := trueMac n) (honestVal := honestVal n)
     (claimedVal := (claimed n).1) (claimedMac := (claimed n).2)
     (by simpa only [Prod.mk.eta] using hne n r claimed hW)
-  have hmap :
-      ((Probability.PMF.uniformOfFintype (ZMod (q n))).map fun key =>
-        decide (verifyOpening key (honestVal n)
-          (key * (trueVal n + honestVal n) - trueMac n) (claimed n).1 (claimed n).2)) true =
-      (Probability.PMF.uniformOfFintype (ZMod (q n))).toOuterMeasure
-        { key : ZMod (q n) | verifyOpening key (honestVal n)
-          (key * (trueVal n + honestVal n) - trueMac n) (claimed n).1 (claimed n).2 } := by
-    rw [PMF.map_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun key => ?_
-    by_cases hk : verifyOpening key (honestVal n)
-      (key * (trueVal n + honestVal n) - trueMac n) (claimed n).1 (claimed n).2 <;> simp [hk]
-  rw [macVerifyOpeningGame, Game.succProbability, hmap]
+  rw [macVerifyOpeningGame, Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    PMF.toOuterMeasure_map_apply]
+  have hpre : (fun key => decide (verifyOpening key (honestVal n)
+      (key * (trueVal n + honestVal n) - trueMac n) (claimed n).1 (claimed n).2)) ⁻¹'
+      {true} =
+      { key : ZMod (q n) | verifyOpening key (honestVal n)
+        (key * (trueVal n + honestVal n) - trueMac n) (claimed n).1 (claimed n).2 } := by
+    ext key
+    simp
+  rw [hpre]
   have hq : ((q n : ℝ≥0∞)⁻¹) ≠ ⊤ := ENNReal.inv_ne_top.mpr (by
     exact_mod_cast (Fact.out (p := Nat.Prime (q n))).ne_zero)
   have hnn := ENNReal.toNNReal_mono hq hle

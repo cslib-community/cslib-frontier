@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,33 +9,39 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDFDDHProb
-import CslibFrontier.Crypto.Game.Order
+public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 
 /-!
-# Concrete security and conditional round-game bounds for `MaskedOT`
+# Concrete security and pad-test receiver transfer for `MaskedOT`
 
-This module lifts the sender, receiver, fair-coin DDH, and key-derivation masked-OT bounds of
-`CslibFrontier/Crypto/Protocols/MPC/MaskedOT.lean`,
-`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/DDHProb.lean`, and
-`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean` to resource-indexed
+This module lifts the corrupted-sender and corrupted-receiver pad-test results of
+`CslibFrontier/Crypto/Protocols/MPC/MaskedOT.lean` to resource-indexed
 `Cslib.Crypto.Game.IndistinguishableWithin`:
 
-1. **Unconditional sender privacy (`maskedOT_sender_indistinguishableWithin`)**:
-   Under `∀ r, unmask r (mask r (otOutputs x 1)) = otOutputs x 1`, a corrupted sender `{0}`
-   has exact distinguishing advantage `0` over arbitrary `{Resource, Within}`.
-2. **Conditional receiver pad-test transfer
-   (`maskedOT_receiver_indistinguishableWithin_of_padTest_le`)**:
-   Conditional reduction step helper translating concrete `(PadWithin, εPad)` pad-hiding bounds on
-   `maskedOTPadTest` to `maskedOTReceiverIdealGame` vs. `maskedOTReceiverRealGame`.
-3. **Conditional fair-coin DDH and KDF round-game transfers
-   (`ddhOTProbReceiver_indistinguishableWithin_of_reduction_le`,
-   `kdfMaskedOT_padHiding_indistinguishableWithin_of_reduction_le`,
-   `kdfMaskedOT_padTransfer_indistinguishableWithin_of_reduction_le`)**:
-   Conditional reduction step helpers transferring caller-supplied `(DDHWithin, εDDH)` and
-   `(KDFWithin, εKDF)` bounds on `F.roundEnvToDDHDistinguisher` / `F.roundEnvToKDFDistinguisher`
-   with exact statistical exponent losses (`14 / 2 ^ n` and `4 / 2 ^ n`), without claiming
-   efficiency outside `DDHWithin` / `KDFWithin`.
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.maskedOTSenderRealGame`,
+  `Cslib.Crypto.Protocols.MPC.maskedOTSenderIdealGame`: real and simulated distinguishing games
+  against a corrupted sender `{0}`.
+* `Cslib.Crypto.Protocols.MPC.maskedOTReceiverRealGame`,
+  `Cslib.Crypto.Protocols.MPC.maskedOTReceiverIdealGame`: real and simulated distinguishing games
+  against a corrupted receiver `{1}`.
+* `Cslib.Crypto.Protocols.MPC.maskedOTPadTestIdealGame`,
+  `Cslib.Crypto.Protocols.MPC.maskedOTPadTestRealGame`: pad-hiding distinguishing games for
+  `maskedOTPadTest`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.maskedOT_sender_indistinguishableWithin`: under
+  `∀ n r, unmask n r (mask n r (otOutputs (x n) 1)) = otOutputs (x n) 1`, a corrupted sender `{0}`
+  has exact distinguishing advantage `0` over arbitrary `{Resource, Within}`.
+* `Cslib.Crypto.Protocols.MPC.maskedOT_receiver_indistinguishableWithin_of_padTest_le`: zero-loss
+  transfer from `(PadWithin, εPad)` pad-hiding bounds on `maskedOTPadTest` to
+  `maskedOTReceiverIdealGame` vs. `maskedOTReceiverRealGame`. Statistical instantiations (such as
+  uniform independent XOR pads in `CslibFrontierTests/Crypto/ConcreteMpcOtTriple.lean`) hold
+  unconditionally; any computational instantiation of `PadWithin` / `TargetWithin` must charge
+  adversary description size alongside runtime (`#5285`), and downstream computational pad-transfer
+  or KDF reductions are deferred under `#6045`.
 -/
 
 public section
@@ -145,9 +151,12 @@ pad. -/
     test n (if σ then r.2 else r.1)
       (if σ then mask n r.1 (x n 0).1 else mask n r.2 (x n 0).2)
 
-/-- Conditional reduction step helper: transfers a concrete `(PadWithin, εPad)` pad-hiding bound
-on `maskedOTPadTest` with zero loss to `maskedOTReceiverIdealGame` vs.
-`maskedOTReceiverRealGame`. -/
+/-- Zero-loss pad-test transfer helper: turns a concrete `(PadWithin, εPad)` pad-hiding bound on
+`maskedOTPadTest` into `Game.IndistinguishableWithin` between `maskedOTReceiverIdealGame` and
+`maskedOTReceiverRealGame`. Used directly for statistical uniform-pad OT in
+`CslibFrontierTests/Crypto/ConcreteMpcOtTriple.lean`; any computational `PadWithin` /
+`TargetWithin` client must account for adversary description size as well as runtime (`#5285`,
+with downstream computational pad-transfer / KDF reductions tracked under `#6045`). -/
 theorem maskedOT_receiver_indistinguishableWithin_of_padTest_le
     {PadResource TargetResource : Type*} (G M : ℕ → Type)
     (mask unmask : (n : ℕ) → G n → M n → M n)
@@ -180,227 +189,3 @@ theorem maskedOT_receiver_indistinguishableWithin_of_padTest_le
   exact (le_of_eq heq).trans hpad
 
 end Cslib.Crypto.Protocols.MPC
-
-namespace Cslib.Crypto.PrimeOrderGroupFamily
-
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC
-open _root_.Cslib.Crypto.Protocols.MPC.Composition
-open scoped NNReal
-
-/-! ### 2. Fair-coin DDH and KDF round-game reductions -/
-
-/-- Ideal round game of `F.ddhOTProbProtocol` under setup `setup n` and environment `E n d`. -/
-@[expose] noncomputable def ddhOTProbReceiverIdealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc)
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
-      (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind
-    (roundGame fun op J q => ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ n d J) q))
-
-/-- Real round game of `F.ddhOTProbProtocol` under setup `setup n` and environment `E n d`. -/
-@[expose] noncomputable def ddhOTProbReceiverRealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
-      (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind
-    (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)
-
-/-- Conditional reduction step helper: transfers a concrete `(DDHWithin, εDDH)` bound on
-`F.ddhRealGame setup` vs. `F.ddhRandomGame setup` through `F.roundEnvToDDHDistinguisher E` to
-`ddhOTProbReceiverIdealGame` vs. `ddhOTProbReceiverRealGame`, with statistical exponent loss
-`14 / 2 ^ n`. -/
-theorem ddhOTProbReceiver_indistinguishableWithin_of_reduction_le (F : PrimeOrderGroupFamily)
-    {DDHResource TargetResource : Type*} (setup : ℕ → PMF F.Desc)
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (DDHWithin : ℕ → DDHResource → F.DDHDistinguisher → Prop)
-    (TargetWithin : ℕ → TargetResource →
-      ((n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
-        (fun _ => ddhOTSchedule (F.Carrier d))
-        (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)))) → Prop)
-    (εDDH : ℕ → DDHResource → ℝ≥0)
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      DDHWithin εDDH)
-    (mapRes : ℕ → TargetResource → DDHResource)
-    (hwithin : ∀ n r E, TargetWithin n r E → DDHWithin n (mapRes n r)
-      (F.roundEnvToDDHDistinguisher E))
-    (hsupp : ∀ n r E, TargetWithin n r E →
-      ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
-    Game.IndistinguishableWithin (ddhOTProbReceiverIdealGame F setup S₂)
-      (ddhOTProbReceiverRealGame F setup) TargetWithin
-      (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) := by
-  intro n r E hE
-  have hred := F.advantage_bind_roundGame_ddhOTProb_le setup n (S₂ n) (hS₂ n) E (hsupp n r E hE)
-  have hddh := hDDH n (mapRes n r) (F.roundEnvToDDHDistinguisher E) (hwithin n r E hE)
-  exact hred.trans (add_le_add hddh le_rfl)
-
-/-- Ideal pad-hiding round game for `kdfMask` masked OT with fair-coin pads `F.kdfPadsProb`. -/
-@[expose] noncomputable def kdfMaskedOTPadHidingIdealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
-      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
-      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-      (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-        (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind (Sum.elim PMF.pure fun c =>
-    (ProbComp.eval (idealJoint (otFunctionality (List Bool)) c.coalition
-      (Sm n d c.coalition) c.query)).bind fun r =>
-        ProbComp.eval (composeDistinguisher
-          (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
-          c.coalition c.query c.guess r))
-
-/-- Real pad-hiding round game for `kdfMask` masked OT with fair-coin pads `F.kdfPadsProb`. -/
-@[expose] noncomputable def kdfMaskedOTPadHidingRealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-      (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-        (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind (Sum.elim PMF.pure fun c =>
-    ((maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)).realJoint
-      (otWorld (F.Carrier d)) c.coalition c.query).bind fun r =>
-        ProbComp.eval (composeDistinguisher
-          (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d)) (fun _ => S₂ n d)
-          c.coalition c.query c.guess r))
-
-/-- Conditional reduction step helper: transfers a concrete `(KDFWithin, εKDF)` bound on
-`F.kdfIdealGame setup msgLen` vs. `F.kdfRealGame setup H` through
-`F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E)` with `4 / 2 ^ n`
-fair-coin exponent loss. -/
-theorem kdfMaskedOT_padHiding_indistinguishableWithin_of_reduction_le
-    (F : PrimeOrderGroupFamily) {KDFResource TargetResource : Type*}
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
-    (hH : ∀ n d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n)
-    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
-      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
-      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
-    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
-      (Cslib.BitString.sampleList (msgLen n)))
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (KDFWithin : ℕ → KDFResource → F.KDFDistinguisher → Prop)
-    (TargetWithin : ℕ → TargetResource →
-      ((n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-        (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-          (maskedOTSchedule (F.Carrier d) (List Bool)))
-        (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool))))) → Prop)
-    (εKDF : ℕ → KDFResource → ℝ≥0)
-    (hKDF : Game.IndistinguishableWithin (F.kdfIdealGame setup msgLen) (F.kdfRealGame setup H)
-      KDFWithin εKDF)
-    (mapRes : ℕ → TargetResource → KDFResource)
-    (hwithin : ∀ n r E, TargetWithin n r E → KDFWithin n (mapRes n r)
-      (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E)))
-    (hsupp : ∀ n r E, TargetWithin n r E → ∀ d c,
-      Sum.inr c ∈ (ProbComp.eval (E n d)).support →
-        c.coalition = ({1} : Finset (Fin 2)) ∧
-          (otOutputs (M := List Bool) c.query 1 : List Bool).length = msgLen n) :
-    Game.IndistinguishableWithin (kdfMaskedOTPadHidingIdealGame F setup H Sm S₂)
-      (kdfMaskedOTPadHidingRealGame F setup H S₂) TargetWithin
-      (fun n r => εKDF n (mapRes n r) + 4 / 2 ^ n) := by
-  intro n r E hE
-  have hred := F.advantage_bind_padHiding_le_kdf setup H msgLen n (Sm n) (hSm n) S₂ (hH n) E
-    (hsupp n r E hE)
-  have hkdf := hKDF n (mapRes n r)
-    (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂ E)) (hwithin n r E hE)
-  exact hred.trans (add_le_add hkdf le_rfl)
-
-/-- Ideal pad-transfer round game for `kdfMask` masked OT over `F.ddhOTProbProtocol`. -/
-@[expose] noncomputable def kdfMaskedOTPadTransferIdealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-      (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-        (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind (Sum.elim PMF.pure fun c =>
-    (composeRoundEnv (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
-      (otWorld (F.Carrier d)) noOracleWorld (fun _ => F.ddhOTProbProtocol n d)
-      (fun _ => S₂ n d) c.coalition c.query c.guess 0).bind
-        (roundGame fun op J q => ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J
-          (S₂ n d J) q)))
-
-/-- Real pad-transfer round game for `kdfMask` masked OT over `F.ddhOTProbProtocol`. -/
-@[expose] noncomputable def kdfMaskedOTPadTransferRealGame (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-      (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-        (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (n : ℕ) : Game :=
-  (setup n).bind fun d => (ProbComp.eval (E n d)).bind (Sum.elim PMF.pure fun c =>
-    (composeRoundEnv (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
-      (otWorld (F.Carrier d)) noOracleWorld (fun _ => F.ddhOTProbProtocol n d)
-      (fun _ => S₂ n d) c.coalition c.query c.guess 0).bind
-        (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q))
-
-/-- Conditional reduction step helper: transfers a concrete `(DDHWithin, εDDH)` bound on
-`F.ddhRealGame setup` vs. `F.ddhRandomGame setup` through
-`F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E)` with `14 / 2 ^ n` fair-coin
-exponent loss. -/
-theorem kdfMaskedOT_padTransfer_indistinguishableWithin_of_reduction_le
-    (F : PrimeOrderGroupFamily) {DDHResource TargetResource : Type*}
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
-    (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
-      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (DDHWithin : ℕ → DDHResource → F.DDHDistinguisher → Prop)
-    (TargetWithin : ℕ → TargetResource →
-      ((n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
-        (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
-          (maskedOTSchedule (F.Carrier d) (List Bool)))
-        (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
-          (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool))))) → Prop)
-    (εDDH : ℕ → DDHResource → ℝ≥0)
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      DDHWithin εDDH)
-    (mapRes : ℕ → TargetResource → DDHResource)
-    (hwithin : ∀ n r E, TargetWithin n r E → DDHWithin n (mapRes n r)
-      (F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E)))
-    (hsupp : ∀ n r E, TargetWithin n r E → ∀ d c,
-      Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
-    Game.IndistinguishableWithin (kdfMaskedOTPadTransferIdealGame F setup H samplePads S₂)
-      (kdfMaskedOTPadTransferRealGame F setup H samplePads S₂) TargetWithin
-      (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) := by
-  intro n r E hE
-  have hred := F.advantage_bind_padTransfer_le_ddh setup H samplePads n S₂ (hS₂ n) E
-    (hsupp n r E hE)
-  have hddh := hDDH n (mapRes n r)
-    (F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E)) (hwithin n r E hE)
-  exact hred.trans (add_le_add hddh le_rfl)
-
-end Cslib.Crypto.PrimeOrderGroupFamily
