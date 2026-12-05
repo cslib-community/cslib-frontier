@@ -664,21 +664,6 @@ theorem blsTypedSufCma_zeroSign_succWithin_of_coCdh {P : PairingGroupFamily}
   simpa only [blsTypedSufCmaGame_eq_eufCmaGame] using
     blsTypedEufCma_zeroSign_succWithin_of_coCdh hcoCdh hzero
 
-/-- Concrete equivalence between SUF-CMA and EUF-CMA for `blsNativeROMScheme` over arbitrary
-resource predicates `{Within}`. -/
-theorem blsNative_sufCma_succWithin_iff_eufCma_succWithin (P : DecodablePairingGroupFamily)
-    (desc : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (desc n))]
-    {Resource : Type*}
-    (Within : ℕ → Resource → (List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) :
-    Game.SuccWithin (fun A n => wordSufCmaGame
-        ⟨P.G₀.encode (desc n), P.G₀.encode_injective _⟩ (P.blsNativeROMScheme n (desc n)) A)
-      Within ε ↔
-    Game.SuccWithin (fun A n => wordEufCmaGame
-        ⟨P.G₀.encode (desc n), P.G₀.encode_injective _⟩ (P.blsNativeROMScheme n (desc n)) A)
-      Within ε := by
-  simp only [Game.SuccWithin, P.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame]
-
 /-! ### Concrete-to-asymptotic recovery -/
 
 /-- Recover asymptotic `CoCDH` from any concrete `Game.SuccWithin` bound on `coCdhGame` along
@@ -712,6 +697,21 @@ end PairingGroupFamily
 namespace DecodablePairingGroupFamily
 
 open PairingGroupFamily Protocols.ROMSignature
+
+/-- Concrete equivalence between SUF-CMA and EUF-CMA for `blsNativeROMScheme` over arbitrary
+resource predicates `{Within}`. -/
+theorem blsNative_sufCma_succWithin_iff_eufCma_succWithin (P : DecodablePairingGroupFamily)
+    (desc : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (desc n))]
+    {Resource : Type*}
+    (Within : ℕ → Resource → (List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop)
+    (ε : ℕ → Resource → ℝ≥0) :
+    Game.SuccWithin (fun A n => wordSufCmaGame
+        ⟨P.G₀.encode (desc n), P.G₀.encode_injective _⟩ (P.blsNativeROMScheme n (desc n)) A)
+      Within ε ↔
+    Game.SuccWithin (fun A n => wordEufCmaGame
+        ⟨P.G₀.encode (desc n), P.G₀.encode_injective _⟩ (P.blsNativeROMScheme n (desc n)) A)
+      Within ε := by
+  simp only [Game.SuccWithin, P.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame]
 
 /-- Setup-lifted EUF-CMA game for the native word-level BLS scheme `P.blsNativeROMScheme`. -/
 noncomputable def blsNativeEufCmaGame (P : DecodablePairingGroupFamily)
