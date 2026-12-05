@@ -605,8 +605,70 @@ class SplitLakeRestoreTests(unittest.TestCase):
         step = self.step("Restore .lake/packages from the Actions cache")
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
-        self.assertEqual(step["if"], self.ENABLED)
+        self.assertEqual(step["if"],
+                         f"{self.ENABLED} && steps.packages-volume.outputs.hit != 'true'")
         self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+
+    VOLUME = "github.event_name == 'merge_group' && vars.NAMESPACE_CACHE_VOLUME == 'merge-group'"
+    DIGEST_WITH = ("path: ./.lake/packages-digest\nkey: packages-digest-" + PREFIX +
+                   "-${{ github.run_id }}-${{ github.run_attempt }}\n"
+                   "restore-keys: packages-digest-" + PREFIX + "-")
+
+    def test_only_merge_groups_with_the_variable_use_the_cache_volume(self):
+        """#10370: with NAMESPACE_CACHE_VOLUME unset, both steps are skipped and the packages
+        restore's condition reduces to the earlier one, since a skipped step has no outputs."""
+        attach = self.step("Attach .lake/packages from the runner's cache volume")
+        self.assertEqual(attach.get("id"), "packages-volume")
+        self.assertEqual(attach["if"], f"{self.VOLUME} && {self.ENABLED}")
+        self.assertEqual(attach["run"], "python3 -B scripts/ci/cache_volume.py attach")
+        self.assertEqual(attach["env"], [f"PACKAGES_KEY: {self.PACKAGES_KEY}"])
+        seal = self.step("Seal .lake/packages on the cache volume")
+        self.assertEqual(seal["if"], "steps.packages-volume.outputs.attached == 'true' && "
+                                     "steps.packages-volume.outputs.hit != 'true'")
+        self.assertEqual(seal["run"], "python3 -B scripts/ci/cache_volume.py seal")
+        for step in (attach, seal):
+            self.assertEqual(step["continue-on-error"], "true")
+
+    def test_the_volume_copy_is_closed_before_any_other_step_can_write_to_it(self):
+        """The copy is writable through `.lake/packages` only while the Actions cache restore
+        unpacks onto it, and is kept only when that restore found the exact entry, which only
+        `main` saves (#9983)."""
+        attach = self.at("Attach .lake/packages from the runner's cache volume")
+        self.assertEqual(self.names[attach - 1:attach + 3],
+                         ["Restore the packages digest recorded on main",
+                          "Attach .lake/packages from the runner's cache volume",
+                          "Restore .lake/packages from the Actions cache",
+                          "Seal .lake/packages on the cache volume"])
+        self.assertEqual(self.step("Seal .lake/packages on the cache volume")["env"],
+                         [f"PACKAGES_KEY: {self.PACKAGES_KEY}",
+                          "RESTORED: ${{ steps.packages-cache.outputs.cache-hit }}"])
+
+    def test_only_main_records_the_digest_that_merge_groups_check_the_volume_against(self):
+        """The digest is of what the exact Actions cache entry unpacked on `main`, taken before
+        any later step can change `.lake/packages`. Every such push computes it and saves a new
+        record when it differs from the newest one, under a key that is new for each run, so a
+        packages entry that `main` saved again is recorded again without anyone deleting
+        anything. The prune job, which deletes `lake-` entries, leaves these alone."""
+        restore = self.step("Restore the packages digest recorded on main")
+        self.assertEqual(restore.get("id"), "packages-digest")
+        self.assertEqual(restore["if"], f"{self.ENABLED} && ({self.MAIN} || {self.VOLUME})")
+        self.assertEqual(restore["with"], self.DIGEST_WITH)
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        record = self.step("Record the packages digest")
+        self.assertEqual(record["if"],
+                         f"{self.MAIN} && steps.packages-cache.outputs.cache-hit == 'true'")
+        self.assertEqual(record["run"], "python3 -B scripts/ci/cache_volume.py digest")
+        save = self.step("Save the packages digest to the Actions cache")
+        self.assertEqual(save["if"], "steps.record-packages-digest.outputs.changed == 'true'")
+        self.assertEqual(save["with"], "path: ./.lake/packages-digest\n"
+                         "key: ${{ steps.packages-digest.outputs.cache-primary-key }}")
+        seal = self.at("Seal .lake/packages on the cache volume")
+        self.assertEqual(self.names[seal + 1:seal + 3],
+                         ["Record the packages digest",
+                          "Save the packages digest to the Actions cache"])
+        for step in (restore, record, save):
+            self.assertEqual(step["continue-on-error"], "true")
+        self.assertNotIn("merge_group", record["if"])
 
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")

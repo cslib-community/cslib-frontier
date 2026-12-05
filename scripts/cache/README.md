@@ -258,6 +258,53 @@ requests and merge groups) makes those jobs try the handoff first and restore th
 when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
 and pull requests from forks keep the default order.
 
+### Packages on a runner's cache volume
+
+A Namespace runner whose profile has a cache volume mounts it at `/cache` (`NSC_CACHE_PATH`): a
+local disk that starts with what an earlier job left on it, so nothing is downloaded or unpacked.
+With the repository variable `NAMESPACE_CACHE_VOLUME` set to `merge-group`
+(`gh variable set NAMESPACE_CACHE_VOLUME --body merge-group`), a merge-group job reads
+`.lake/packages` from a copy there, `/cache/cslib-frontier/lake-packages/<packages key>`
+(`scripts/ci/cache_volume.py`, #10370).
+
+Merge-group jobs can write to the volume, and their steps can use `sudo`, so nothing on it is
+trusted by itself. Every push to `main` that restores the exact packages entry computes the
+SHA-256 of what it unpacked (file contents, executable bits, link targets and directory names;
+about 4 seconds) and, when it differs from the newest record, saves it as a new Actions cache
+entry `packages-digest-<generation>-<os>-<arch>-<toolchain>-<manifest>-<run>`. Merge groups read
+the newest of those entries and cannot add to them. A merge-group job then:
+
+1. restores the digest; without one it does not use the volume;
+2. deletes the volume's copies of other keys, so the volume holds one set of packages (8.3 GB
+   unpacked);
+3. computes the digest of the copy. If it is the one from `main`, the copy becomes the read-only
+   lower layer of an overlay on `.lake/packages` and the Actions cache restore is skipped. What
+   the job writes to `.lake/packages` goes to a tmpfs and ends with the job;
+4. otherwise empties the copy, bind-mounts it, and lets the Actions cache restore unpack onto it.
+   The next step unmounts it before any step runs repository code. If the restore found the
+   exact entry, the job mounts the copy as in step 3, since it unpacked the copy itself; later
+   jobs use it only if it has `main`'s digest. If not, the step deletes the copy and the job
+   continues without the volume.
+
+Namespace commits a job's writes only when the job succeeds, starts each job from a private copy
+of some committed state, and does not promise the newest one. In probes on December 2, 2026, jobs
+that started within minutes of the job that filled the volume got an empty one and filled their
+own; jobs that started six or seven minutes later got the packages. A job without a volume or on
+another runner runs the same steps as with the variable unset. Pushes to `main`, pull requests
+and manual runs never use the volume.
+
+If `main` saves the packages entry again under the same key (after an eviction), its contents
+may differ from the recorded digest: cloned repositories are not byte-identical. The next push to
+`main` restores the new entry, sees the difference and saves a new record. Until then
+merge-group jobs report `Packages digest mismatch`, download the packages as without the volume,
+and spend a few more seconds hashing them.
+
+`lake build` links or re-marks about 73,000 dependency outputs for Lake's artifact cache. The
+overlay is mounted with `metacopy=on`, so the tmpfs takes their metadata (144 MB in a probe) and
+not their 4.9 GB of data. The runner profile in the Namespace dashboard owns the volume and its
+size (Cache Volumes, with "Protected branches" under its advanced features limiting which
+branches may commit). Delete the variable to stop using the volume without a commit.
+
 The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
 waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
 `CACHE_RECOVERY_GENERATION` is part of both keys.
