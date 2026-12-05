@@ -2966,12 +2966,13 @@ private theorem parFin_unitResource_runFrom {F : DecodablePrimeOrderGroupFamily}
       simp only [Machine.handler, OracleComp.sumHandler]
       exact congrArg (fun g => ProbOracleComp.sample (ProbComp.unifFin k) >>= g) (funext ih)
     | inr q =>
-      have hupd : Function.update f q.1 (f q.1) = f := by
-        funext j; by_cases hj : j = q.1 <;> simp [hj]
-      simp only [Machine.handler, OracleComp.sumHandler, SSP.parFin, dhUnitResource, StateT.run,
-        ProbOracleComp.sample_pure, pure_bind]
-      erw [map_pure, pure_bind, hupd]
-      exact ih (f q.1)
+      rcases q with ⟨j, u⟩
+      have hupd : Function.update f j (f j) = f := by
+        funext i; by_cases hi : i = j <;> simp [hi]
+      simp only [Machine.handler, OracleComp.sumHandler]
+      erw [SSP.parFin_handle]
+      simp only [dhUnitResource, StateT.run, ProbOracleComp.sample_pure, map_pure, pure_bind, hupd]
+      exact ih (f j)
 
 private theorem eval_run_parFin_unitResource {F : DecodablePrimeOrderGroupFamily}
     {draw : ProbComp (DhTriple F)} {m : ℕ} {γ : Type}
