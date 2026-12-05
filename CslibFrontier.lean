@@ -3825,6 +3825,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Eval
 public import CslibFrontier.DataStructure.ListUpdate.Basic
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Reduction
+public import CslibFrontier.Crypto.Protocols.FRI.Concrete
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 public import CslibFrontier.Crypto.Computational.Paillier.Statistical
 public import CslibFrontier.Computability.TreeEval.Encoding
@@ -5052,6 +5053,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Foundations.Data.BitString.Sum
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Configurations
+public import CslibFrontier.Crypto.Computational.HQC.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary.Clock
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
