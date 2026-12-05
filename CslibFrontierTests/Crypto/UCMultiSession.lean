@@ -77,8 +77,9 @@ example : ((sessionRouter (∅ : Finset (Fin 2)) (fun _ => idealRelay.toProtocol
       let r₀ ← ProbOracleComp.query ((0 : Fin 2), Sum.inl ((0 : Fin 2), false))
       pure (r₁, r₀)).eval = PMF.pure (none, some true) := by
   simp only [Machine.run, Machine.link, sessionRouter, corruptRouter, idealRelay,
-    IdealFunctionality.toProtocol, relayStep, SSP.parFin, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.closeProgram_map, Machine.closeProgram_bind, OracleComp.pi,
+    IdealFunctionality.toProtocol, relayStep, SSP.parFin, SSP.prodOfDep, SSP.parFinDep,
+    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeProgram_map,
+    Machine.closeProgram_bind, OracleComp.pi,
     pure_bind, ProbComp.eval_map, ProbComp.eval_bind]
   simp [StateT.run, ProbOracleComp.sample_pure, Machine.runFrom_pure, Machine.closeProgram_pure,
     ProbComp.eval_pure, Fin.cons_zero, Function.update_self, Function.update_of_ne]
@@ -227,7 +228,8 @@ theorem composeMulti_orOuter_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p
   have hid : (exec (composeMulti orOuter idealRelay.toProtocol) (multiHybridSim
       fun _ => dummyAdversary 2 _ _) C (zOr p) 0 []).eval true = 0 := by
     rw [eval_exec_composeFamily_multiHybridSim, habs]
-    dsimp only [Machine.run, Machine.link, SSP.parFin, execMachine, dummyAdversary, liftAdversary]
+    dsimp only [Machine.run, Machine.link, SSP.parFin, SSP.prodOfDep, SSP.parFinDep, execMachine,
+      dummyAdversary, liftAdversary]
     rw [Machine.liftRight_id]
     simp only [Machine.comp, Machine.id, corruptRouter, idealRelay, IdealFunctionality.toProtocol,
       relayStep, hp, ↓reduceIte, OracleComp.pi, ProbOracleComp.sample_pure, StateT.run,
@@ -239,7 +241,8 @@ theorem composeMulti_orOuter_nonvacuity (C : Finset (Fin 2)) (p : Fin 2) (hp : p
       true = 3 / 4 := by
     rw [exec_composeFamily_dummy, habs]
     simp only [Machine.run, Machine.link, sessionRouter, corruptRouter, faultyRelay, relayStep,
-      SSP.parFin, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query, OracleComp.pi,
+      SSP.parFin, SSP.prodOfDep, SSP.parFinDep, Machine.runFrom_bind, Machine.runFrom_map,
+      Machine.runFrom_query, OracleComp.pi,
       ProbOracleComp.sample_pure, pure_bind, map_pure, map_bind, Functor.map_map, hp, ↓reduceIte,
       StateT.run, bind_pure_comp, Fin.cons_zero, bind_map_left, Machine.closeProgram_bind,
       Machine.closeProgram_map, Machine.closeProgram_sample, ProbComp.eval_bind, ProbComp.eval_map,
