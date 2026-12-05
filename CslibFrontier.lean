@@ -5714,6 +5714,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ArithmeticRing
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
 public import CslibFrontier.Languages.SQL.Simplify
@@ -11669,6 +11670,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeM
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBoundCombinators
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.DualMode
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Solve
 public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Computability.Communication.Randomized
