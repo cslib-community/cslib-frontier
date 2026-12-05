@@ -54,9 +54,6 @@ concrete `Game.IndistinguishableWithin` KEM-CCA and 1-time DEM-CCA bounds to `cc
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.computesInTimeOn_pair`,
-  `Cslib.Crypto.Encryption.computesInTimeOn_bind_with`: exact input-retaining closed step bounds
-  via `Turing.MultiTapePTM.eval_seq_prependOutput`.
 * `Cslib.Crypto.Encryption.nonempty_hybridWithin_of_isPPT`: polynomial-time `HybridWithin`
   certificate synthesis from `IsPPTOn` KEM and DEM algorithms.
 * `Cslib.Crypto.Encryption.hybrid_indistinguishableWithin_two_mul`: explicit concrete `(t, ε)`
@@ -101,18 +98,18 @@ def natMaxPrefix (f : ℕ → ℕ) : ℕ → ℕ
   | 0 => f 0
   | m + 1 => max (natMaxPrefix f m) (f (m + 1))
 
-theorem le_natMaxPrefix (f : ℕ → ℕ) (m : ℕ) : f m ≤ natMaxPrefix f m := by
+private theorem le_natMaxPrefix (f : ℕ → ℕ) (m : ℕ) : f m ≤ natMaxPrefix f m := by
   cases m with
   | zero => exact le_rfl
   | succ m => exact le_max_right _ _
 
-theorem natMaxPrefix_mono {f : ℕ → ℕ} {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
+private theorem natMaxPrefix_mono {f : ℕ → ℕ} {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) :
     natMaxPrefix f m₁ ≤ natMaxPrefix f m₂ := by
   induction h with
   | refl => exact le_rfl
   | step _ ih => exact ih.trans (le_max_left _ _)
 
-theorem natMaxPrefix_le_of_forall {f : ℕ → ℕ} {L t : ℕ} (h : ∀ m ≤ L, f m ≤ t)
+private theorem natMaxPrefix_le_of_forall {f : ℕ → ℕ} {L t : ℕ} (h : ∀ m ≤ L, f m ≤ t)
     {m : ℕ} (hm : m ≤ L) : natMaxPrefix f m ≤ t := by
   induction m with
   | zero => exact h 0 hm
@@ -133,7 +130,7 @@ private theorem runFrom_extendTapes_wordsCfg {k k' : ℕ} {State : Type}
 
 /-- Retain an efficiently computed framed prefix beside a closed `ComputesInTimeOn` program using
 `Turing.MultiTapePTM.eval_seq_prependOutput`. -/
-theorem computesInTimeOn_pair {α β γ : Type}
+private theorem computesInTimeOn_pair {α β γ : Type}
     {input : α ↪ List Bool} {left : β ↪ List Bool} {right : γ ↪ List Bool}
     {f : α → β} {program : α → ProbComp γ} {tpre tp : α → ℕ}
     (hprog : ComputesInTimeOn input right tp program)
@@ -186,24 +183,9 @@ private theorem exists_delimit_runFrom :
     ComputableInPolyTime (fun x : List Bool => delimit x) encBits encBits)
   exact ⟨c, d, k, State, hfin, tm, fun x => (htm x).runFrom_initCfg_eq⟩
 
-/-- Retain an arbitrary `ComputableInPolyTime` function beside a closed `ComputesInTimeOn`
-program, charging a polynomial time bound for computing and framing `f a`. -/
-theorem computesInTimeOn_pair_poly {α β γ : Type}
-    {input : α ↪ List Bool} {left : β ↪ List Bool} {right : γ ↪ List Bool}
-    {f : α → β} {program : α → ProbComp γ} {tp : α → ℕ}
-    (hprog : ComputesInTimeOn input right tp program)
-    (hf : ComputableInPolyTime f input left) :
-    ∃ c d : ℕ, ComputesInTimeOn input (encProd left right)
-      (fun a => c * ((input a).length + 1) ^ d + tp a)
-      (fun a => (fun b => (f a, b)) <$> program a) := by
-  have hdel : ComputableInPolyTime (fun a => delimit (left (f a))) input encBits := by fun_prop
-  obtain ⟨c, d, k, State, hfin, tm, htm⟩ := Internal.NormalForm.polyTime hdel
-  exact ⟨c, d, computesInTimeOn_pair hprog
-    ⟨k, State, hfin, tm, fun a => (htm a).runFrom_initCfg_eq⟩⟩
-
 /-- Monadic bind with captured input for closed `ComputesInTimeOn` programs, using a universal
 `delimit` prefix machine running within `c * (|(input a)| + 1) ^ d`. -/
-theorem computesInTimeOn_bind_with {α β γ : Type}
+private theorem computesInTimeOn_bind_with {α β γ : Type}
     {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
     {first : α → ProbComp β} {second : α → β → ProbComp γ}
     {t₁ t₂' : α → ℕ} {t₂ : α × β → ℕ}
@@ -773,6 +755,17 @@ private theorem exists_extra_kem_glue {Msg : Type} (encMsg : Msg ↪ List Bool) 
   · exact fun a => computesTidily_mono_pow (mem_le_foldl_max 0 cs (by simp [cs]))
       (mem_le_foldl_max 0 ds (by simp [ds])) (htm13 a)
 
+private theorem computableInTimeAndSpace_mono_pow {α β : Type} {f : α → β}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {c₁ d₁ c₂ d₂ k : ℕ}
+    {State : Type} (hfin : Finite State) (tm : MultiTapeTM k Bool State)
+    (hc : c₁ ≤ c₂) (hd : d₁ ≤ d₂)
+    (htm : ∀ a : α, tm.ComputesTidilyInTimeAndSpace (encA a) (encB (f a))
+      (c₁ * ((encA a).length + 1) ^ d₁) (c₁ * ((encA a).length + 1) ^ d₁)) :
+    Turing.MultiTapeTM.ComputableInTimeAndSpace f encA encB
+      (fun a => c₂ * ((encA a).length + 1) ^ d₂)
+      (fun a => c₂ * ((encA a).length + 1) ^ d₂) :=
+  ⟨k, State, hfin, tm, fun a => (computesTidily_mono_pow hc hd (htm a)).computesInTimeAndSpace⟩
+
 /-- Constructive existence of `HybridGlueBounds encMsg` for every message encoding `encMsg`. -/
 theorem nonempty_hybridGlueBounds {Msg : Type} (encMsg : Msg ↪ List Bool) :
     Nonempty (HybridGlueBounds encMsg) := by
@@ -794,50 +787,27 @@ theorem nonempty_hybridGlueBounds {Msg : Type} (encMsg : Msg ↪ List Bool) :
   have hdf : df ≤ D := le_max_right _ _
   have hpad0 : ∀ x : List Bool, ck * (x.length + 1) ^ dk ≤ C * (x.length + 1) ^ D := fun x =>
     Nat.mul_le_mul hck (Nat.pow_le_pow_right (Nat.succ_pos _) hdk)
-  have hdemPack : Turing.MultiTapeTM.ComputableInTimeAndSpace demPackChoice
-      (encProd (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
-        (encChoiceOut encMsg)) (encProd encBits encBits))
-      (encChoiceOut encMsg)
-      (fun p => C * ((encProd (encProd (encProd (encProd encUnary encBits)
-        (encProd encBits encBits)) (encChoiceOut encMsg)) (encProd encBits encBits) p).length +
-        1) ^ D)
-      (fun p => C * ((encProd (encProd (encProd (encProd encUnary encBits)
-        (encProd encBits encBits)) (encChoiceOut encMsg)) (encProd encBits encBits) p).length +
-        1) ^ D) :=
-    ⟨k8, S8, h8, tm8, fun a => (computesTidily_mono_pow hcd hdd (htm8 a)).computesInTimeAndSpace⟩
   exact ⟨{
     c := C, d := D, kDel := k0, StateDel := S0, tmDel := tm0
     delimit_spec := fun x => by
       rw [tm0.runFrom_eq_of_halt (tm0.initCfg x) (hpad0 x) (by rw [htm0 x]; rfl), htm0 x]
-    kemUnwrapPk_spec := ⟨k1, S1, h1, tm1, fun a =>
-      (computesTidily_mono_pow hck hdk (htm1 a)).computesInTimeAndSpace⟩
-    kemSelectKeyMsg_spec := ⟨k2, S2, h2, tm2, fun a =>
-      (computesTidily_mono_pow hck hdk (htm2 a)).computesInTimeAndSpace⟩
-    kemPrepareGuess_spec := ⟨k3, S3, h3, tm3, fun a =>
-      (computesTidily_mono_pow hck hdk (htm3 a)).computesInTimeAndSpace⟩
+    kemUnwrapPk_spec := computableInTimeAndSpace_mono_pow h1 tm1 hck hdk htm1
+    kemSelectKeyMsg_spec := computableInTimeAndSpace_mono_pow h2 tm2 hck hdk htm2
+    kemPrepareGuess_spec := computableInTimeAndSpace_mono_pow h3 tm3 hck hdk htm3
     kBit := kb, StateBit := Sb, tmBit := tmb
-    kemKeepBit_spec := fun p =>
-      (computesTidily_mono_pow hck hdk (htmb p)).runFrom_initCfg_eq
-    kemExtractBit_spec := ⟨k4, S4, h4, tm4, fun a =>
-      (computesTidily_mono_pow hck hdk (htm4 a)).computesInTimeAndSpace⟩
-    demPrepFst_spec := ⟨k5, S5, h5, tm5, fun a =>
-      (computesTidily_mono_pow hcd hdd (htm5 a)).computesInTimeAndSpace⟩
-    demPrepAdv_spec := ⟨k6, S6, h6, tm6, fun a =>
-      (computesTidily_mono_pow hcd hdd (htm6 a)).computesInTimeAndSpace⟩
-    demPrepEncaps_spec := ⟨k7, S7, h7, tm7, fun a =>
-      (computesTidily_mono_pow hcd hdd (htm7 a)).computesInTimeAndSpace⟩
-    demPackChoicePure_spec := hdemPack.computesInTimeOn
-    demGuessPrep_spec := ⟨k9, S9, h9, tm9, fun a =>
-      (computesTidily_mono_pow hcd hdd (htm9 a)).computesInTimeAndSpace⟩
-    kemConstFalse_spec := ⟨k10, S10, h10, tm10, fun a =>
-      (computesTidily_mono_pow hcf hdf (htm10 a)).computesInTimeAndSpace⟩
-    kemSelectKeyMsgFixed_spec := fun bit => match bit with
-      | false => ⟨k11, S11, h11, tm11, fun a =>
-        (computesTidily_mono_pow hcf hdf (htm11 a)).computesInTimeAndSpace⟩
-      | true => ⟨k12, S12, h12, tm12, fun a =>
-        (computesTidily_mono_pow hcf hdf (htm12 a)).computesInTimeAndSpace⟩
-    kemPrepareGuessFixed_spec := ⟨k13, S13, h13, tm13, fun a =>
-      (computesTidily_mono_pow hcf hdf (htm13 a)).computesInTimeAndSpace⟩
+    kemKeepBit_spec := fun p => (computesTidily_mono_pow hck hdk (htmb p)).runFrom_initCfg_eq
+    kemExtractBit_spec := computableInTimeAndSpace_mono_pow h4 tm4 hck hdk htm4
+    demPrepFst_spec := computableInTimeAndSpace_mono_pow h5 tm5 hcd hdd htm5
+    demPrepAdv_spec := computableInTimeAndSpace_mono_pow h6 tm6 hcd hdd htm6
+    demPrepEncaps_spec := computableInTimeAndSpace_mono_pow h7 tm7 hcd hdd htm7
+    demPackChoicePure_spec :=
+      (computableInTimeAndSpace_mono_pow h8 tm8 hcd hdd htm8).computesInTimeOn
+    demGuessPrep_spec := computableInTimeAndSpace_mono_pow h9 tm9 hcd hdd htm9
+    kemConstFalse_spec := computableInTimeAndSpace_mono_pow h10 tm10 hcf hdf htm10
+    kemSelectKeyMsgFixed_spec := fun
+      | false => computableInTimeAndSpace_mono_pow h11 tm11 hcf hdf htm11
+      | true => computableInTimeAndSpace_mono_pow h12 tm12 hcf hdf htm12
+    kemPrepareGuessFixed_spec := computableInTimeAndSpace_mono_pow h13 tm13 hcf hdf htm13
     tBool := Classical.choose exists_const_uniformBool
     uniformBool_spec := Classical.choose_spec exists_const_uniformBool
   }⟩
@@ -903,20 +873,20 @@ preserving rectangular upper bounds `∀ a ≤ A, ∀ b ≤ B, f a b ≤ t`. -/
 def natMaxPrefix2 (f : ℕ → ℕ → ℕ) (a b : ℕ) : ℕ :=
   natMaxPrefix (fun i => natMaxPrefix (f i) b) a
 
-theorem natMaxPrefix_mono_fn {f g : ℕ → ℕ} (h : ∀ m, f m ≤ g m) (k : ℕ) :
+private theorem natMaxPrefix_mono_fn {f g : ℕ → ℕ} (h : ∀ m, f m ≤ g m) (k : ℕ) :
     natMaxPrefix f k ≤ natMaxPrefix g k := by
   induction k with
   | zero => exact h 0
   | succ k ih => exact max_le (ih.trans (le_max_left _ _)) ((h (k + 1)).trans (le_max_right _ _))
 
-theorem le_natMaxPrefix2 (f : ℕ → ℕ → ℕ) (a b : ℕ) : f a b ≤ natMaxPrefix2 f a b :=
+private theorem le_natMaxPrefix2 (f : ℕ → ℕ → ℕ) (a b : ℕ) : f a b ≤ natMaxPrefix2 f a b :=
   (le_natMaxPrefix (f a) b).trans (le_natMaxPrefix (fun i => natMaxPrefix (f i) b) a)
 
-theorem natMaxPrefix2_mono {f : ℕ → ℕ → ℕ} {a₁ a₂ b₁ b₂ : ℕ} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂) :
+private theorem natMaxPrefix2_mono {f : ℕ → ℕ → ℕ} {a₁ a₂ b₁ b₂ : ℕ} (ha : a₁ ≤ a₂) (hb : b₁ ≤ b₂) :
     natMaxPrefix2 f a₁ b₁ ≤ natMaxPrefix2 f a₂ b₂ :=
   (natMaxPrefix_mono ha).trans (natMaxPrefix_mono_fn (fun _ => natMaxPrefix_mono hb) a₂)
 
-theorem natMaxPrefix2_le_of_forall {f : ℕ → ℕ → ℕ} {A B t : ℕ}
+private theorem natMaxPrefix2_le_of_forall {f : ℕ → ℕ → ℕ} {A B t : ℕ}
     (h : ∀ a ≤ A, ∀ b ≤ B, f a b ≤ t) {a b : ℕ} (ha : a ≤ A) (hb : b ≤ B) :
     natMaxPrefix2 f a b ≤ t :=
   natMaxPrefix_le_of_forall (fun i hi => natMaxPrefix_le_of_forall (fun j hj => h i hi j hj) hb) ha
@@ -1008,6 +978,37 @@ private theorem kemStage4_computesInTimeOn {Msg : Type} {encMsg : Msg ↪ List B
   rw [← heq]
   exact hPost.mono fun _ => le_rfl
 
+private theorem length_encProd_bits_le {α : Type} (encA : α ↪ List Bool)
+    (x : α) {c : List Bool} {t : ℕ} (hc : c.length ≤ t) :
+    (encProd encA encBits (x, c)).length ≤ 2 * (encA x).length + 1 + t := by
+  change (delimit (encA x) ++ c).length ≤ _
+  rw [List.length_append, Encoding.length_delimit]; omega
+
+private theorem kemPrepareGuess_snd_length_le {Msg : Type} (encMsg : Msg ↪ List Bool)
+    (p : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) {c₂ : List Bool} {te : ℕ}
+    (hc₂le : c₂.length ≤ te) :
+    (kemPrepareGuess (p, c₂)).2.length ≤
+      2 * (encChoiceOut encMsg p.1.2).length + (2 * p.1.1.2.length + te) + 2 := by
+  have hc₁le : (dropDelimited (dropDelimited p.1.1.2)).length ≤ p.1.1.2.length := by
+    have h1 := length_undelimit_add_dropDelimited_le p.1.1.2
+    have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p.1.1.2); omega
+  have hsle : p.1.2.2.length ≤ (encChoiceOut encMsg p.1.2).length :=
+    (length_encChoiceOut_components (encMsg := encMsg) p.1.2).2.2
+  rw [kemPrepareGuess_eq, length_encProd_bits, length_encProd_bits]
+  dsimp only
+  omega
+
+private theorem kemEncInput_bounds_le {Msg : Type} (encMsg : Msg ↪ List Bool)
+    (ctK : List Bool) (choice : ChoiceOut Msg) (b : Bool) :
+    (undelimit (dropDelimited ctK)).length ≤ ctK.length / 2 ∧
+      (encMsg (if b then choice.1.2 else choice.1.1)).length ≤
+        (encChoiceOut encMsg choice).length := by
+  have h1 := length_undelimit_add_dropDelimited_le ctK
+  have h2 := length_undelimit_add_dropDelimited_le (dropDelimited ctK)
+  have hc := length_encChoiceOut_components (encMsg := encMsg) choice
+  refine ⟨by omega, ?_⟩
+  cases b <;> [exact hc.1; exact hc.2.1]
+
 private theorem kemEnc_support_length_le {Msg : Type} {encMsg : Msg ↪ List Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
@@ -1021,14 +1022,7 @@ private theorem kemEnc_support_length_le {Msg : Type} {encMsg : Msg ↪ List Boo
   have hlen := Probability.ComputesInTimeOn.length_le hw.encryptSym_time
     (a := (p₂.1.1.1, undelimit (dropDelimited p₂.1.1.2),
       if p₂.2 then p₂.1.2.1.2 else p₂.1.2.1.1)) hc₂
-  have hk : (undelimit (dropDelimited p₂.1.1.2)).length ≤ p₂.1.1.2.length / 2 := by
-    have h1 := length_undelimit_add_dropDelimited_le p₂.1.1.2
-    have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p₂.1.1.2)
-    omega
-  have hm : (encMsg (if p₂.2 then p₂.1.2.1.2 else p₂.1.2.1.1)).length ≤
-      (encChoiceOut encMsg p₂.1.2).length := by
-    have hc := length_encChoiceOut_components (encMsg := encMsg) p₂.1.2
-    cases p₂.2 <;> [exact hc.1; exact hc.2.1]
+  have ⟨hk, hm⟩ := kemEncInput_bounds_le encMsg p₂.1.1.2 p₂.1.2 p₂.2
   exact hlen.trans ((le_natMaxPrefix2 (hw.tEnc p₂.1.1.1) _ _).trans (natMaxPrefix2_mono hk hm))
 
 private theorem kemStage34_computesInTimeOn {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -1084,34 +1078,13 @@ private theorem kemStage34_computesInTimeOn {Msg : Type} {encMsg : Msg ↪ List 
         (2 * (hw.glue.c * (l₃ + 1) ^ hw.glue.d) + tg + 4)) + hw.glue.c * 5 ^ hw.glue.d + 4)
     (fun p₂ c₂ hc₂ => by
       have hc₂le := kemEnc_support_length_le hw p₂ hc₂
-      have hc₁le : (dropDelimited (dropDelimited p₂.1.1.2)).length ≤ p₂.1.1.2.length := by
-        have h1 := length_undelimit_add_dropDelimited_le p₂.1.1.2
-        have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p₂.1.1.2); omega
-      have hsle : p₂.1.2.2.length ≤ (encChoiceOut encMsg p₂.1.2).length :=
-        (length_encChoiceOut_components (encMsg := encMsg) p₂.1.2).2.2
-      have hl₃ : (encProd encP₂ encBits (p₂, c₂)).length ≤
-          2 * (encP₂ p₂).length + 1 +
-            TEncM p₂.1.1.1 (p₂.1.1.2.length / 2) (encChoiceOut encMsg p₂.1.2).length := by
-        change (delimit (encP₂ p₂) ++ c₂).length ≤ _
-        rw [List.length_append, Encoding.length_delimit]
-        dsimp only [TEncM] at hc₂le ⊢; omega
-      have hprep : (kemPrepareGuess (p₂, c₂)).2.length ≤
-          2 * (encChoiceOut encMsg p₂.1.2).length + (2 * p₂.1.1.2.length +
-            TEncM p₂.1.1.1 (p₂.1.1.2.length / 2) (encChoiceOut encMsg p₂.1.2).length) + 2 := by
-        rw [kemPrepareGuess_eq]
-        dsimp only [TEncM] at hc₂le ⊢
-        rw [length_encProd_bits, length_encProd_bits]; omega
+      have hl₃ := length_encProd_bits_le encP₂ p₂ hc₂le
+      have hprep := kemPrepareGuess_snd_length_le encMsg p₂ hc₂le
       have hT₂le := natMaxPrefix_mono (f := T₂ p₂.1.1.1) hprep
       rw [kemPrepareGuess_eq] at hT₂le ⊢
-      dsimp only [T₂M] at hT₂le ⊢; gcongr)
+      dsimp only [T₂M, TEncM] at hl₃ hT₂le ⊢; gcongr)
   refine hBind.mono fun p₂ => ?_
-  have hk : (undelimit (dropDelimited p₂.1.1.2)).length ≤ p₂.1.1.2.length / 2 := by
-    have h1 := length_undelimit_add_dropDelimited_le p₂.1.1.2
-    have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p₂.1.1.2); omega
-  have hm : (encMsg (if p₂.2 then p₂.1.2.1.2 else p₂.1.2.1.1)).length ≤
-      (encChoiceOut encMsg p₂.1.2).length := by
-    have hc := length_encChoiceOut_components (encMsg := encMsg) p₂.1.2
-    cases p₂.2 <;> [exact hc.1; exact hc.2.1]
+  have ⟨hk, hm⟩ := kemEncInput_bounds_le encMsg p₂.1.1.2 p₂.1.2 p₂.2
   have hte := natMaxPrefix2_mono (f := hw.tEnc p₂.1.1.1) hk hm
   dsimp only [TEncM]; gcongr
 
@@ -1325,23 +1298,18 @@ private theorem kemDistStage23_computesInTimeOn {Msg : Type} {encMsg : Msg ↪ L
   let second : (ℕ × List Bool) × ChoiceOut Msg → List Bool → ProbComp Bool := fun p₁ c₂ =>
     adversary.guess p₁.1.1 p₁.2.2
       (encProd encBits encBits (dropDelimited (dropDelimited p₁.1.2), c₂))
-  have hS3eq : (fun a : ((ℕ × List Bool) × ChoiceOut Msg) × List Bool =>
-      guessPair adversary (kemPrepareGuess ((a.1, true), a.2)).1
-        (kemPrepareGuess ((a.1, true), a.2)).2) = (fun a => second a.1 a.2) := by
-    funext a
-    rw [kemPrepareGuess_eq]
-    dsimp only [second, guessPair]
-    change adversary.guess _ (undelimit (delimit _ ++ _))
-      (dropDelimited (delimit _ ++ _)) = _
-    rw [Encoding.undelimit_delimit_append, Encoding.dropDelimited_delimit_append]
-    rfl
   have hS3 : ComputesInTimeOn (encProd encP₁ encBits) encBool
       (fun a => 2 * (hw.glue.c * ((encProd encP₁ encBits a).length + 1) ^ hw.glue.d) +
         T₂M (kemPrepareGuess ((a.1, true), a.2)).1 (kemPrepareGuess ((a.1, true), a.2)).2.length +
         4)
       (fun a => second a.1 a.2) := by
-    rw [← hS3eq]
-    exact hS3raw
+    have heq : (fun a : ((ℕ × List Bool) × ChoiceOut Msg) × List Bool =>
+        guessPair adversary (kemPrepareGuess ((a.1, true), a.2)).1
+          (kemPrepareGuess ((a.1, true), a.2)).2) = (fun a => second a.1 a.2) := by
+      funext a; rw [kemPrepareGuess_eq]; dsimp only [second, guessPair]
+      change adversary.guess _ (undelimit (delimit _ ++ _)) (dropDelimited (delimit _ ++ _)) = _
+      rw [Encoding.undelimit_delimit_append, Encoding.dropDelimited_delimit_append]; rfl
+    rw [← heq]; exact hS3raw
   have hEncPrep : ComputesInTimeOn encP₁ encBits
       (fun p₁ => 2 * (hw.glue.c * ((encP₁ p₁).length + 1) ^ hw.glue.d) +
         TEncM p₁.1.1 (undelimit (dropDelimited p₁.1.2)).length
@@ -1358,33 +1326,13 @@ private theorem kemDistStage23_computesInTimeOn {Msg : Type} {encMsg : Msg ↪ L
       2 * (hw.glue.c * (l₂ + 1) ^ hw.glue.d) + tg + 4)
     (fun p₁ c₂ hc₂ => by
       have hc₂le := kemEnc_support_length_le hw (p₁, bit) hc₂
-      have hc₁le : (dropDelimited (dropDelimited p₁.1.2)).length ≤ p₁.1.2.length := by
-        have h1 := length_undelimit_add_dropDelimited_le p₁.1.2
-        have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p₁.1.2); omega
-      have hsle : p₁.2.2.length ≤ (encChoiceOut encMsg p₁.2).length :=
-        (length_encChoiceOut_components (encMsg := encMsg) p₁.2).2.2
-      have hl₂ : (encProd encP₁ encBits (p₁, c₂)).length ≤
-          2 * (encP₁ p₁).length + 1 + TEncM p₁.1.1 (p₁.1.2.length / 2)
-            (encChoiceOut encMsg p₁.2).length := by
-        change (delimit (encP₁ p₁) ++ c₂).length ≤ _
-        rw [List.length_append, Encoding.length_delimit]; dsimp only [TEncM] at hc₂le ⊢; omega
-      have hprep : (kemPrepareGuess ((p₁, true), c₂)).2.length ≤
-          2 * (encChoiceOut encMsg p₁.2).length + (2 * p₁.1.2.length +
-            TEncM p₁.1.1 (p₁.1.2.length / 2) (encChoiceOut encMsg p₁.2).length) + 2 := by
-        rw [kemPrepareGuess_eq]
-        dsimp only [TEncM] at hc₂le ⊢
-        rw [length_encProd_bits, length_encProd_bits]; omega
+      have hl₂ := length_encProd_bits_le encP₁ p₁ hc₂le
+      have hprep := kemPrepareGuess_snd_length_le encMsg (p₁, true) hc₂le
       have hT₂le := natMaxPrefix_mono (f := T₂ p₁.1.1) hprep
       rw [kemPrepareGuess_eq] at hT₂le ⊢
-      dsimp only [T₂M] at hT₂le ⊢; gcongr)
+      dsimp only [T₂M, TEncM] at hl₂ hT₂le ⊢; gcongr)
   refine hBind.mono fun p₁ => ?_
-  have hk : (undelimit (dropDelimited p₁.1.2)).length ≤ p₁.1.2.length / 2 := by
-    have h1 := length_undelimit_add_dropDelimited_le p₁.1.2
-    have h2 := length_undelimit_add_dropDelimited_le (dropDelimited p₁.1.2); omega
-  have hm : (encMsg (if bit then p₁.2.1.2 else p₁.2.1.1)).length ≤
-      (encChoiceOut encMsg p₁.2).length := by
-    have hc := length_encChoiceOut_components (encMsg := encMsg) p₁.2
-    cases bit <;> [exact hc.1; exact hc.2.1]
+  have ⟨hk, hm⟩ := kemEncInput_bounds_le encMsg p₁.1.2 p₁.2 bit
   have hte := natMaxPrefix2_mono (f := hw.tEnc p₁.1.1) hk hm
   dsimp only [TEncM]; gcongr
 
@@ -2179,6 +2127,45 @@ theorem hybrid_otpWord_indistinguishableWithin {keyLen : ℕ → ℕ}
   simpa only [add_zero] using
     hybrid_indistinguishableWithin_two_mul hw hpk hkg hctKem hctDem hKem hDem0
 
+private theorem hybrid_indcpa_concrete_bridge {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {encryptSym : ℕ → List Bool → Msg → ProbComp (List Bool)}
+    (hw : HybridWithin encMsg keyGen encaps encryptSym)
+    (hKg : PolynomiallyBounded hw.tKg)
+    (hEaMono : ∀ n, Monotone (hw.tEncaps n))
+    (hEa : ∀ {f : ℕ → ℕ}, PolynomiallyBounded f → PolynomiallyBounded (fun n => hw.tEncaps n (f n)))
+    (hEnMono : ∀ n k₁ k₂ m₁ m₂, k₁ ≤ k₂ → m₁ ≤ m₂ → hw.tEnc n k₁ m₁ ≤ hw.tEnc n k₂ m₂)
+    (hEn : ∀ {f g : ℕ → ℕ}, PolynomiallyBounded f → PolynomiallyBounded g →
+      PolynomiallyBounded (fun n => hw.tEnc n (f n) (g n)))
+    {kemInLen : ℕ → ℕ} (hkemLen : PolynomiallyBounded kemInLen)
+    {demCtLen : ℕ → ℕ → ℕ}
+    (hdemCt : ∀ {f : ℕ → ℕ}, PolynomiallyBounded f →
+      PolynomiallyBounded (fun n => demCtLen n (f n)))
+    {εKem : ℕ → ℕ → ℝ≥0} {εDem : ℕ → ℕ × ℕ → ℝ≥0}
+    {game₀ game₁ : AdversaryOf Msg → ℕ → PMF Bool}
+    {ResPred : ℕ → ℕ × ℕ → AdversaryOf Msg → Prop}
+    {AdvPred : AdversaryOf Msg → Prop}
+    (hConcrete : Game.IndistinguishableWithin game₀ game₁ ResPred
+      (fun n r => 2 * εKem n (hw.kemHiddenBitTime kemInLen n r) +
+        εDem n (hw.demTime demCtLen n r)))
+    (hAdvExists : ∀ adversary, AdvPred adversary →
+      ∃ t₁ t₂ : ℕ → ℕ, PolynomiallyBounded t₁ ∧ PolynomiallyBounded t₂ ∧
+        ∀ n, ResPred n (t₁ n, t₂ n) adversary)
+    (hneglKem : ∀ {T : ℕ → ℕ}, PolynomiallyBounded T → Negligible (fun n => εKem n (T n)))
+    (hneglDem : ∀ {T₁ T₂ : ℕ → ℕ}, PolynomiallyBounded T₁ → PolynomiallyBounded T₂ →
+      Negligible (fun n => εDem n (T₁ n, T₂ n))) :
+    Game.Indistinguishable game₀ game₁ AdvPred := by
+  refine Game.IndistinguishableWithin.indistinguishable
+    (PolyResource := fun r : ℕ → ℕ × ℕ =>
+      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
+    hConcrete (fun adversary hAdv => ?_) (fun r ⟨hr₁, hr₂⟩ => ?_)
+  · obtain ⟨t₁, t₂, ht₁, ht₂, hwt⟩ := hAdvExists adversary hAdv
+    exact ⟨fun n => (t₁ n, t₂ n), ⟨ht₁, ht₂⟩, hwt⟩
+  · have hkt := hw.polynomiallyBounded_kemHiddenBitTime hkemLen hEnMono hEn hr₁ hr₂
+    have ⟨hd₁, hd₂⟩ := hw.polynomiallyBounded_demTime hdemCt hKg hEaMono hEa hr₁ hr₂
+    exact ((hneglKem hkt).const_mul 2).add (hneglDem hd₁ hd₂)
+
 /-- Asymptotic `INDCPAOf` recovery from concrete `Game.IndistinguishableWithin` KEM and DEM bounds
 with polynomially bounded resource schedules and negligible error bounds. -/
 theorem hybrid_indcpaOf_of_concrete {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -2209,24 +2196,16 @@ theorem hybrid_indcpaOf_of_concrete {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hneglKem : ∀ {T : ℕ → ℕ}, PolynomiallyBounded T → Negligible (fun n => εKem n (T n)))
     (hneglDem : ∀ {T₁ T₂ : ℕ → ℕ}, PolynomiallyBounded T₁ → PolynomiallyBounded T₂ →
       Negligible (fun n => εDem n (T₁ n, T₂ n))) :
-    INDCPAOf encMsg keyGen (hybridEncrypt encaps encryptSym) := by
-  let advPkLen := hw.hybridPkLen kemInLen
-  let advCtLen := hw.hybridCtLen kemInLen demCtLen
-  have hConcrete := hybrid_indistinguishableWithin_two_mul hw
-    (advPkLen := advPkLen) (advCtLen := advCtLen)
-    (fun _ => le_max_left _ _) (fun _ => le_max_right _ _)
-    (fun _ _ => le_max_left _ _) (fun _ _ => le_max_right _ _) hKem hDem
-  refine Game.IndistinguishableWithin.indistinguishable
-    (PolyResource := fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    hConcrete (fun adversary hAdv => ?_) (fun r ⟨hr₁, hr₂⟩ => ?_)
-  · obtain ⟨t₁, t₂, ht₁, ht₂, hwt⟩ := hAdv.exists_adversaryWithinTimeUpTo
+    INDCPAOf encMsg keyGen (hybridEncrypt encaps encryptSym) :=
+  hybrid_indcpa_concrete_bridge hw hKg hEaMono hEa hEnMono hEn hkemLen hdemCt
+    (hybrid_indistinguishableWithin_two_mul hw
+      (advPkLen := hw.hybridPkLen kemInLen) (advCtLen := hw.hybridCtLen kemInLen demCtLen)
+      (fun _ => le_max_left _ _) (fun _ => le_max_right _ _)
+      (fun _ _ => le_max_left _ _) (fun _ _ => le_max_right _ _) hKem hDem)
+    (fun _ hAdv => hAdv.exists_adversaryWithinTimeUpTo
       (hw.polynomiallyBounded_hybridPkLen hkemLen hKg)
-      (fun hf => hw.polynomiallyBounded_hybridCtLen hkemLen hdemCt hKg hEaMono hEa hEnMono hEn hf)
-    exact ⟨fun n => (t₁ n, t₂ n), ⟨ht₁, ht₂⟩, hwt⟩
-  · have hkt := hw.polynomiallyBounded_kemHiddenBitTime hkemLen hEnMono hEn hr₁ hr₂
-    have ⟨hd₁, hd₂⟩ := hw.polynomiallyBounded_demTime hdemCt hKg hEaMono hEa hr₁ hr₂
-    exact ((hneglKem hkt).const_mul 2).add (hneglDem hd₁ hd₂)
+      (fun hf => hw.polynomiallyBounded_hybridCtLen hkemLen hdemCt hKg hEaMono hEa hEnMono hEn hf))
+    hneglKem hneglDem
 
 /-- Asymptotic `INDCPAOn` recovery from concrete `Game.IndistinguishableWithin` KEM and DEM bounds
 under a poly-time `pk`-independent validity predicate `valid`. -/
@@ -2263,24 +2242,16 @@ theorem hybrid_indcpaOn_of_concrete {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hneglKem : ∀ {T : ℕ → ℕ}, PolynomiallyBounded T → Negligible (fun n => εKem n (T n)))
     (hneglDem : ∀ {T₁ T₂ : ℕ → ℕ}, PolynomiallyBounded T₁ → PolynomiallyBounded T₂ →
       Negligible (fun n => εDem n (T₁ n, T₂ n))) :
-    INDCPAOn valid encMsg keyGen (hybridEncrypt encaps encryptSym) := by
-  let advPkLen := hw.hybridPkLen kemInLen
-  let advCtLen := hw.hybridCtLen kemInLen demCtLen
-  have hConcrete := hybrid_indistinguishableWithin_restrict valid hvalid hw
-    (advPkLen := advPkLen) (advCtLen := advCtLen)
-    (fun _ => le_max_left _ _) (fun _ => le_max_right _ _)
-    (fun _ _ => le_max_left _ _) (fun _ _ => le_max_right _ _) hKem hDem
-  refine Game.IndistinguishableWithin.indistinguishable
-    (PolyResource := fun r : ℕ → ℕ × ℕ =>
-      PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
-    hConcrete (fun adversary hAdv => ?_) (fun r ⟨hr₁, hr₂⟩ => ?_)
-  · obtain ⟨t₁, t₂, ht₁, ht₂, hwt⟩ := (hAdv.restrict hvalidPoly).exists_adversaryWithinTimeUpTo
+    INDCPAOn valid encMsg keyGen (hybridEncrypt encaps encryptSym) :=
+  hybrid_indcpa_concrete_bridge hw hKg hEaMono hEa hEnMono hEn hkemLen hdemCt
+    (hybrid_indistinguishableWithin_restrict valid hvalid hw
+      (advPkLen := hw.hybridPkLen kemInLen) (advCtLen := hw.hybridCtLen kemInLen demCtLen)
+      (fun _ => le_max_left _ _) (fun _ => le_max_right _ _)
+      (fun _ _ => le_max_left _ _) (fun _ _ => le_max_right _ _) hKem hDem)
+    (fun _ hAdv => (hAdv.restrict hvalidPoly).exists_adversaryWithinTimeUpTo
       (hw.polynomiallyBounded_hybridPkLen hkemLen hKg)
-      (fun hf => hw.polynomiallyBounded_hybridCtLen hkemLen hdemCt hKg hEaMono hEa hEnMono hEn hf)
-    exact ⟨fun n => (t₁ n, t₂ n), ⟨ht₁, ht₂⟩, hwt⟩
-  · have hkt := hw.polynomiallyBounded_kemHiddenBitTime hkemLen hEnMono hEn hr₁ hr₂
-    have ⟨hd₁, hd₂⟩ := hw.polynomiallyBounded_demTime hdemCt hKg hEaMono hEa hr₁ hr₂
-    exact ((hneglKem hkt).const_mul 2).add (hneglDem hd₁ hd₂)
+      (fun hf => hw.polynomiallyBounded_hybridCtLen hkemLen hdemCt hKg hEaMono hEa hEnMono hEn hf))
+    hneglKem hneglDem
 
 /-! ### Section 5: Concrete IND-CCA2 Query/Time Bounds and Composition -/
 
@@ -2422,6 +2393,59 @@ theorem isQueryBounded_hybridToOneTimeCCAAdversary (E : SymmetricCipher)
 
 /-- Pure query-bounded concrete IND-CCA2 KEM–DEM composition theorem over
 `Game.IndistinguishableWithin` (`2 * εKEM (q₁ + q₂) + εDEM (q₁ + q₂ + 1)`). -/
+private theorem advantage_hybridCCA_le_kem_dem (E : SymmetricCipher)
+    (ctSpace : ℕ → List Bool → Bool) (keyLen : ℕ → ℕ)
+    (F : ℕ → List Bool → List Bool)
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
+    (adversary : WordCCA2Adversary) (n : ℕ) {bKem bDem : ℝ≥0}
+    (hlaw : PMF.map (F n) (BitString.uniformList (keyLen n)) = (E.keyGen n).eval)
+    (hcorrect : ∀ keys ∈ (keyGen n).eval.support,
+      ∀ kc ∈ (encaps n keys.1).eval.support, decaps n keys.2 kc.2 = some kc.1)
+    (hbound : ∀ keys ∈ (keyGen n).eval.support, ∀ ct,
+      (Turing.MultiTapeTM.encOption Turing.MultiTapeTM.encBits
+        (decaps n keys.2 ct)).length ≤ decBound n ct)
+    (hct : E.CiphertextLengthLE n (ctBound n))
+    (hdec : ∀ k ∈ (E.keyGen n).eval.support, ∀ ct,
+      (Turing.MultiTapeTM.encOption Turing.MultiTapeTM.encBits
+        (E.decrypt n k ct)).length ≤ decBound n ct)
+    (hKemBd : Game.advantage
+      (kemCCARealGame ctSpace keyGen encaps decaps
+        (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval
+      (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps
+        (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval ≤ bKem)
+    (hDemBd : Game.advantage
+      (E.ccaOneTimeGame
+        (hybridToOneTimeCCAAdversary E ctSpace keyGen
+          (fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk)
+          (fun n sk ct => Option.map (F n) (decaps n sk ct)) ctBound decBound adversary)
+        false n).eval
+      (E.ccaOneTimeGame
+        (hybridToOneTimeCCAAdversary E ctSpace keyGen
+          (fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk)
+          (fun n sk ct => Option.map (F n) (decaps n sk ct)) ctBound decBound adversary)
+        true n).eval ≤ bDem) :
+    let encaps' := fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk
+    let decaps' := fun n sk ct => Option.map (F n) (decaps n sk ct)
+    Game.advantage (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
+      (hybridEncrypt encaps' E.encrypt) (hybridDecrypt ctSpace decaps' E.decrypt)
+      adversary false n).eval
+      (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
+      (hybridEncrypt encaps' E.encrypt) (hybridDecrypt ctSpace decaps' E.decrypt)
+      adversary true n).eval ≤ 2 * bKem + bDem := by
+  intro encaps' decaps'
+  have hDem0 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
+    false n hct hdec
+  have hDem1 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
+    true n hct hdec
+  have h2mul := advantage_hybridCCA_le_two_mul E ctSpace keyLen F keyGen encaps decaps decBound
+    adversary n hlaw hcorrect hbound
+  dsimp only [encaps', decaps'] at hDem0 hDem1 h2mul ⊢
+  rw [hDem0, hDem1] at h2mul
+  exact h2mul.trans (by gcongr)
+
 theorem hybridCCA_indistinguishableWithin_queries (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool) (keyLen : ℕ → ℕ)
     (F : ℕ → List Bool → List Bool)
@@ -2460,38 +2484,12 @@ theorem hybridCCA_indistinguishableWithin_queries (E : SymmetricCipher)
       CCA2WithinQueries
       (fun n q => 2 * εKem n (q.1 + q.2) + εDem n (q.1 + q.2 + 1)) := by
   intro encaps' decaps' n q adversary hQ
-  have hKemBd := hKem n (q.1 + q.2) (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary)
-    (isQueryBounded_hybridToKEMCCAHiddenBit E ctSpace F decBound hQ)
-  have hDemBd := hDem n (q.1 + q.2 + 1)
-    (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound decBound adversary)
-    (isQueryBounded_hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound decBound
-      hQ [])
-  have hDem0 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
-    false n (hct n) (hdec n)
-  have hDem1 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
-    true n (hct n) (hdec n)
-  calc
-    Game.advantage (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n).eval
-        (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n).eval
-      ≤ 2 * Game.advantage
-          (kemCCARealGame ctSpace keyGen encaps decaps
-            (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval
-          (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps
-            (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval +
-        Game.advantage
-          (E.ccaOneTimeGame (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps'
-            ctBound decBound adversary) false n).eval
-          (E.ccaOneTimeGame (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps'
-            ctBound decBound adversary) true n).eval := by
-        simpa only [← hDem0, ← hDem1] using
-          advantage_hybridCCA_le_two_mul E ctSpace keyLen F keyGen encaps decaps decBound
-            adversary n (hlaw n) (hcorrect n) (hbound n)
-    _ ≤ 2 * εKem n (q.1 + q.2) + εDem n (q.1 + q.2 + 1) := by
-        gcongr
+  exact advantage_hybridCCA_le_kem_dem E ctSpace keyLen F keyGen encaps decaps ctBound decBound
+    adversary n (hlaw n) (hcorrect n) (hbound n) (hct n) (hdec n)
+    (hKem n (q.1 + q.2) _ (isQueryBounded_hybridToKEMCCAHiddenBit E ctSpace F decBound hQ))
+    (hDem n (q.1 + q.2 + 1) _
+      (isQueryBounded_hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound
+        decBound hQ []))
 
 /-- Combined concrete `(t, q)` resource predicate for `WordCCA2Adversary` tracking oracle
 runtimes and query budgets of the KEM-CCA and 1-time DEM-CCA reductions (`Game.WithinOracleTimeUpTo`
@@ -2644,37 +2642,9 @@ theorem hybridCCA_indistinguishableWithin (E : SymmetricCipher)
       (CCA2WithinTimeAndQueries E ctSpace F keyGen encaps' decaps' ctBound decBound kemInLen)
       (fun n r => 2 * εKem n r.1 + εDem n r.2) := by
   intro encaps' decaps' n r adversary ⟨hTKem, hQKem, hDemW⟩
-  have hKemBd := hKem n r.1 (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary)
-    ⟨hTKem, hQKem⟩
-  have hDemBd := hDem n r.2
-    (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps' ctBound decBound adversary)
-    hDemW
-  have hDem0 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
-    false n (hct n) (hdec n)
-  have hDem1 := eval_hybridDEMGame E ctSpace keyGen encaps' decaps' ctBound decBound adversary
-    true n (hct n) (hdec n)
-  calc
-    Game.advantage (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n).eval
-        (cca2GameOn (fun n _ m0 m1 => m0.length == n && m1.length == n) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n).eval
-      ≤ 2 * Game.advantage
-          (kemCCARealGame ctSpace keyGen encaps decaps
-            (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval
-          (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps
-            (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary) n).eval +
-        Game.advantage
-          (E.ccaOneTimeGame (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps'
-            ctBound decBound adversary) false n).eval
-          (E.ccaOneTimeGame (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps' decaps'
-            ctBound decBound adversary) true n).eval := by
-        simpa only [← hDem0, ← hDem1] using
-          advantage_hybridCCA_le_two_mul E ctSpace keyLen F keyGen encaps decaps decBound
-            adversary n (hlaw n) (hcorrect n) (hbound n)
-    _ ≤ 2 * εKem n r.1 + εDem n r.2 := by
-        gcongr
+  exact advantage_hybridCCA_le_kem_dem E ctSpace keyLen F keyGen encaps decaps ctBound decBound
+    adversary n (hlaw n) (hcorrect n) (hbound n) (hct n) (hdec n)
+    (hKem n r.1 _ ⟨hTKem, hQKem⟩) (hDem n r.2 _ hDemW)
 
 /-- Asymptotic `INDCCA2On` recovery from concrete KEM-CCA and 1-time DEM-CCA
 `Game.IndistinguishableWithin` bounds with negligible error under polynomially bounded resource
