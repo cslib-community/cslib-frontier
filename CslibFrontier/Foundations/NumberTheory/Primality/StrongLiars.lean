@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.NumberTheory.Primality.Witness
 public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.Data.Nat.Totient
+import CslibFrontier.Foundations.Algebra.Group.IteratedPowEqOne
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -79,22 +80,15 @@ theorem IsStrongLiar.isUnit {n : ℕ} (h1 : 1 < n) {a : ZMod n} (h : IsStrongLia
 down from `a ^ (p - 1) = 1` by square roots, each is `1` or `-1`. -/
 theorem isStrongLiar_of_prime {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0) :
     IsStrongLiar p a := by
-  have key : ∀ j ≤ (p - 1).factorization 2,
-      a ^ (2 ^ j * ordCompl[2] (p - 1)) = 1 → IsStrongLiar p a := by
-    intro j
-    induction j with
-    | zero => intro _ h; left; simpa using h
-    | succ j ih =>
-      intro hj h
-      have hsq : a ^ (2 ^ j * ordCompl[2] (p - 1)) * a ^ (2 ^ j * ordCompl[2] (p - 1)) = 1 := by
-        rw [← pow_add, ← h]
-        ring_nf
-      rcases mul_self_eq_one_iff.1 hsq with h1 | h1
-      · exact ih (by omega) h1
-      · exact Or.inr ⟨j, by omega, h1⟩
-  apply key _ le_rfl
-  rw [Nat.ordProj_mul_ordCompl_eq_self]
-  exact ZMod.pow_card_sub_one_eq_one ha
+  by_cases hx : a ^ ordCompl[2] (p - 1) = 1
+  · exact Or.inl hx
+  · have hpow : (a ^ ordCompl[2] (p - 1)) ^ (2 ^ (p - 1).factorization 2) = 1 := by
+      rw [← pow_mul, mul_comm, Nat.ordProj_mul_ordCompl_eq_self]
+      exact ZMod.pow_card_sub_one_eq_one ha
+    obtain ⟨j, hj, hjne, hjsq⟩ := exists_pow_two_pow_ne_one_sq_eq_one hx hpow
+    refine Or.inr ⟨j, hj, ?_⟩
+    rw [mul_comm, pow_mul]
+    exact (sq_eq_one_iff.mp hjsq).resolve_left hjne
 
 /-- The units whose `m`-th power is `1` or `-1`. -/
 def powEqOneOrNegOne (n m : ℕ) : Subgroup (ZMod n)ˣ where
