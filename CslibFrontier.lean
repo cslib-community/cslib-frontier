@@ -6881,6 +6881,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 public import CslibFrontier.GameTheory.Mechanism.Myerson
 public import CslibFrontier.Probability.MarkovChain.LampTranslation
+public import CslibFrontier.Crypto.Protocols.MPC.SharedMul.Concrete
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence
 public import CslibFrontier.Probability.BernsteinUniform
@@ -10163,6 +10164,7 @@ public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.ConstantDivision
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Coordinate
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Pad
+public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Concrete
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly.ReductionSize
@@ -10320,6 +10322,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Ampli
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterProofs
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Constants
+public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Concrete
 public import CslibFrontier.Crypto.Primitives.SLHDSA.MessageCalls
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryDiscrete
 public import CslibFrontier.GameTheory.Mechanism.VirtualValue
