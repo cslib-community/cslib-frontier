@@ -15,7 +15,6 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import Mathlib.Tactic.Ring
 
 /-!
 # Overflow-Free 2-Slice Pair Streams and Pair-Access `Memory.Prog` Primitives
@@ -31,27 +30,23 @@ width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit word. Packing eac
 two adjacent slices of widths `q_bits ≤ w` and `v_bits ≤ w` via `ResizableSuccinct.wOffQ`,
 `ResizableSuccinct.wOffV`, `ResizableSuccinct.pairQuotAt`, `ResizableSuccinct.pairValAt`,
 `ResizableSuccinct.writePairQuot`, and `ResizableSuccinct.writePairVal` keeps every bit-slice
-access within `[0, w]` bits while using `packedWords n (q_bits + v_bits) w` words, and satisfies
-strict word disjointness across any index pair `idx < idx'` whenever `q_lo + v_lo ≤ q_hi + v_hi`
-and `A_lo + 2 ≤ A_hi` (`splitPair_word_lt`).
+access within `[0, w]` bits while using `packedWords n (q_bits + v_bits) w` words.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.writePair`: combined 2-slice
   `(q_bits, v_bits)` pair write built on `BitPackedArray.packedWords`,
   `ResizableSuccinct.pairQuotAt`, `pairValAt`, `writePairQuot`, and `writePairVal`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamCfg`, `encPairStreamCfg`,
-  `SplitPairCfg`, `encSplitPairCfg`: `word_enc_structure`-encoded pair-stream and split-pair
-  configurations.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.splitPairRead`, `slideUpPair`,
-  `slideDownPair`: split-pair array read and single-item Phase 1 / Phase 3 slide transitions.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamCfg`, `encPairStreamCfg`:
+  `word_enc_structure`-encoded single-stream pair configuration.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.readPairGenProg`,
   `writePairGenProg`, `ReadPairPre`: parameter-free (`¬ReadsWidth`) `Memory.Prog` pair accessors.
 
 ## Main results
 
-* `splitPair_word_lt`, `splitPair_slideUpPair`, `splitPair_slideDownPair`: strict word disjointness
-  and lossless Phase 1 / Phase 3 sliding for 2-slice `(q_bits, v_bits)` streams (`V ≤ 2 ^ w`).
+* `pairQuotAt_writePair_self`, `pairValAt_writePair_self`, `pairQuotAt_writePair_of_ne`,
+  `pairValAt_writePair_of_ne`, `writePair_outside`: readback, isolation, and outside-frame array
+  laws for 2-slice `(q_bits, v_bits)` dense pair streams (`V ≤ 2 ^ w`).
 * `realizesBounded_readPairGen`, `realizesBounded_writePairGen`: parameter-free
   `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `readPairGenProg_framedTriple`, `writePairGenProg_framedTriple`, `wellFormed_writePair`:
@@ -108,166 +103,18 @@ theorem pairValAt_writePair_of_ne {itemBase q_bits v_bits w d d' q v : ℕ} (hw 
   unfold writePair
   rw [pairValAt_writePairVal_of_ne hw _ hne, pairValAt_writePairQuot hw]
 
-private theorem writePair_apply_of_outside {itemBase q_bits v_bits w d q v addr : ℕ} (mem : ℕ → ℕ)
-    (hout : addr < itemBase + wOffQ q_bits v_bits w d ∨
-      itemBase + wOffV q_bits v_bits w d + 1 < addr) :
-    writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
-  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
-  unfold writePair writePairVal writePairQuot writeBitSlice
-  dsimp only
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-
 /-- `writePair` at slot `d < n` leaves every word address outside
 `[itemBase, itemBase + packedWords n (q_bits + v_bits) w)` unchanged. -/
 theorem writePair_outside {itemBase n q_bits v_bits w d q v addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ)
     (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + packedWords n (q_bits + v_bits) w)) :
     writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
+  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
   have hltV := wOffV_add_one_lt_packedWords (q_bits := q_bits) (v_bits := v_bits) hw hd
-  exact writePair_apply_of_outside mem (by omega)
-
-/-- **Strict Split-Pair Word Disjointness (`splitPair_word_lt`).**
-Whenever `0 < w`, `q_lo + v_lo ≤ q_hi + v_hi`, `A_lo + 2 ≤ A_hi`, and `idx < idx'`, every word
-accessed by slot `idx` at `(A_lo, q_lo, v_lo)` lies strictly below every word accessed by slot
-`idx'` at `(A_hi, q_hi, v_hi)`, across all `V ≤ 2 ^ w` (including `V = 2 ^ w`). -/
-theorem splitPair_word_lt {A_lo q_lo v_lo A_hi q_hi v_hi w idx idx' : ℕ}
-    (hw : 0 < w) (hsum : q_lo + v_lo ≤ q_hi + v_hi) (hA : A_lo + 2 ≤ A_hi)
-    (hidx : idx < idx') :
-    A_lo + wOffV q_lo v_lo w idx + 1 < A_hi + wOffQ q_hi v_hi w idx' := by
-  rw [wOffV_eq_div hw, wOffQ_eq_div hw]
-  have hbit : idx * (q_lo + v_lo) + q_lo ≤ idx' * (q_hi + v_hi) := by
-    calc idx * (q_lo + v_lo) + q_lo
-        ≤ idx * (q_lo + v_lo) + (q_lo + v_lo) := Nat.add_le_add_left (Nat.le_add_right _ _) _
-      _ = (idx + 1) * (q_lo + v_lo) := by ring
-      _ ≤ idx' * (q_lo + v_lo) := Nat.mul_le_mul_right _ hidx
-      _ ≤ idx' * (q_hi + v_hi) := Nat.mul_le_mul_left _ hsum
-  have hdiv := Nat.div_le_div_right (c := w) hbit
-  omega
-
-/-- Named configuration for a 2-slice `(qBits, vBits)` split pair stream. -/
-structure SplitPairCfg where
-  /-- Base word address of the low (`< s_split`) pair slice. -/
-  baseLo : ℕ
-  /-- Quotient bit-width in the low pair slice. -/
-  qBitsLo : ℕ
-  /-- Value bit-width in the low pair slice. -/
-  vBitsLo : ℕ
-  /-- Base word address of the high (`≥ s_split`) pair slice. -/
-  baseHi : ℕ
-  /-- Quotient bit-width in the high pair slice. -/
-  qBitsHi : ℕ
-  /-- Value bit-width in the high pair slice. -/
-  vBitsHi : ℕ
-  /-- Machine word bit-width `w`. -/
-  w : ℕ
-
-/-- Faithful 7-word register encoding of `SplitPairCfg`: slot 0 `baseLo`, slot 1 `qBitsLo`,
-slot 2 `vBitsLo`, slot 3 `baseHi`, slot 4 `qBitsHi`, slot 5 `vBitsHi`, slot 6 `w`. -/
-word_enc_structure encSplitPairCfg : SplitPairCfg where
-  baseLo : wordWords, qBitsLo : wordWords, vBitsLo : wordWords,
-  baseHi : wordWords, qBitsHi : wordWords, vBitsHi : wordWords, w : wordWords
-
-instance : WordEncoding SplitPairCfg := ⟨7, encSplitPairCfg⟩
-
-/-- Read `(q, v)` from a split 2-slice pair stream at `s_split`. -/
-@[expose] def splitPairRead (cfg : SplitPairCfg) (s_split : ℕ) (mem : ℕ → ℕ) (idx : ℕ) : ℕ × ℕ :=
-  if idx < s_split then
-    (pairQuotAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem idx,
-      pairValAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem idx)
-  else
-    (pairQuotAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem idx,
-      pairValAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem idx)
-
-/-- Phase 1 single-item upward slide for a 2-slice `(q_bits, v_bits)` pair stream. -/
-@[expose] def slideUpPair (cfg : SplitPairCfg) (s_split : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
-  let q := pairQuotAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem (s_split - 1)
-  let v := pairValAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem (s_split - 1)
-  writePair cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem (s_split - 1) q v
-
-/-- Phase 3 single-item downward slide for a 2-slice `(q_bits, v_bits)` pair stream. -/
-@[expose] def slideDownPair (cfg : SplitPairCfg) (s_split : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
-  let q := pairQuotAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem s_split
-  let v := pairValAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem s_split
-  writePair cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem s_split q v
-
-private theorem pair_eq_of_writePair_outside {b₁ q₁ v₁ b₂ q₂ v₂ w d₁ d₂ q v : ℕ} (mem : ℕ → ℕ)
-    (hdisj : b₁ + wOffV q₁ v₁ w d₁ + 1 < b₂ + wOffQ q₂ v₂ w d₂ ∨
-      b₂ + wOffV q₂ v₂ w d₂ + 1 < b₁ + wOffQ q₁ v₁ w d₁) :
-    (pairQuotAt b₁ q₁ v₁ w (writePair b₂ q₂ v₂ w mem d₂ q v) d₁,
-      pairValAt b₁ q₁ v₁ w (writePair b₂ q₂ v₂ w mem d₂ q v) d₁) =
-    (pairQuotAt b₁ q₁ v₁ w mem d₁, pairValAt b₁ q₁ v₁ w mem d₁) := by
-  have hle₁ : wOffQ q₁ v₁ w d₁ ≤ wOffV q₁ v₁ w d₁ := Nat.le_add_right _ _
-  have hstep : ∀ wOff bOff k, wOffQ q₁ v₁ w d₁ ≤ wOff → wOff ≤ wOffV q₁ v₁ w d₁ →
-      readBitSlice b₁ wOff bOff k w (writePair b₂ q₂ v₂ w mem d₂ q v) =
-        readBitSlice b₁ wOff bOff k w mem := fun wOff bOff k hlo hhi => by
-    unfold readBitSlice
-    dsimp only
-    rcases hdisj with h | h
-    · rw [writePair_apply_of_outside mem (Or.inl (by omega)),
-        writePair_apply_of_outside mem (Or.inl (by omega))]
-    · rw [writePair_apply_of_outside mem (Or.inr (by omega)),
-        writePair_apply_of_outside mem (Or.inr (by omega))]
-  exact Prod.ext (hstep _ _ _ le_rfl hle₁) (hstep _ _ _ hle₁ le_rfl)
-
-/-- **Phase 1 Lossless Upward Pair Slide (`splitPair_slideUpPair`).** -/
-theorem splitPair_slideUpPair {cfg : SplitPairCfg} {s_split : ℕ}
-    (hw : 0 < cfg.w) (hq_le : cfg.qBitsLo ≤ cfg.qBitsHi) (hv_le : cfg.vBitsLo ≤ cfg.vBitsHi)
-    (hA : cfg.baseLo + 2 ≤ cfg.baseHi) (hs : 0 < s_split)
-    (mem : ℕ → ℕ) (idx : ℕ) :
-    splitPairRead cfg (s_split - 1) (slideUpPair cfg s_split mem) idx =
-      splitPairRead cfg s_split mem idx := by
-  have hsum : cfg.qBitsLo + cfg.vBitsLo ≤ cfg.qBitsHi + cfg.vBitsHi := Nat.add_le_add hq_le hv_le
-  unfold splitPairRead slideUpPair
+  unfold writePair writePairVal writePairQuot writeBitSlice
   dsimp only
-  by_cases hlt : idx < s_split - 1
-  · have hlt' : idx < s_split := by omega
-    rw [ite_eq_left hlt, ite_eq_left hlt']
-    exact pair_eq_of_writePair_outside mem (Or.inl (splitPair_word_lt hw hsum hA hlt))
-  · by_cases heq : idx = s_split - 1
-    · subst idx
-      have hlt' : s_split - 1 < s_split := by omega
-      rw [ite_eq_right (lt_irrefl _), ite_eq_left hlt']
-      have hq_lt : pairQuotAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem (s_split - 1) <
-          2 ^ cfg.qBitsHi :=
-        (pairQuotAt_lt ..).trans_le (Nat.pow_le_pow_right (by decide) hq_le)
-      have hv_lt : pairValAt cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem (s_split - 1) <
-          2 ^ cfg.vBitsHi :=
-        (pairValAt_lt ..).trans_le (Nat.pow_le_pow_right (by decide) hv_le)
-      exact Prod.ext (pairQuotAt_writePair_self hw mem hq_lt) (pairValAt_writePair_self mem hv_lt)
-    · have hgt : ¬(idx < s_split) := by omega
-      rw [ite_eq_right hlt, ite_eq_right hgt]
-      exact Prod.ext
-        (pairQuotAt_writePair_of_ne hw mem heq)
-        (pairValAt_writePair_of_ne hw mem heq)
-
-/-- **Phase 3 Lossless Downward Pair Slide (`splitPair_slideDownPair`).** -/
-theorem splitPair_slideDownPair {cfg : SplitPairCfg} {s_split : ℕ}
-    (hw : 0 < cfg.w) (hsum : cfg.qBitsLo + cfg.vBitsLo ≤ cfg.qBitsHi + cfg.vBitsHi)
-    (hA : cfg.baseLo + 2 ≤ cfg.baseHi)
-    (mem : ℕ → ℕ)
-    (hq_fit : pairQuotAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem s_split < 2 ^ cfg.qBitsLo)
-    (hv_fit : pairValAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem s_split < 2 ^ cfg.vBitsLo)
-    (idx : ℕ) :
-    splitPairRead cfg (s_split + 1) (slideDownPair cfg s_split mem) idx =
-      splitPairRead cfg s_split mem idx := by
-  unfold splitPairRead slideDownPair
-  dsimp only
-  by_cases hlt : idx < s_split
-  · have hlt1 : idx < s_split + 1 := by omega
-    rw [ite_eq_left hlt1, ite_eq_left hlt]
-    exact Prod.ext
-      (pairQuotAt_writePair_of_ne hw mem (Nat.ne_of_lt hlt))
-      (pairValAt_writePair_of_ne hw mem (Nat.ne_of_lt hlt))
-  · by_cases heq : idx = s_split
-    · subst idx
-      rw [ite_eq_left (Nat.lt_succ_self s_split), ite_eq_right (lt_irrefl _)]
-      exact Prod.ext (pairQuotAt_writePair_self hw mem hq_fit)
-        (pairValAt_writePair_self mem hv_fit)
-    · have hgt1 : ¬(idx < s_split + 1) := by omega
-      rw [ite_eq_right hgt1, ite_eq_right hlt]
-      exact pair_eq_of_writePair_outside mem
-        (Or.inr (splitPair_word_lt hw hsum hA (by omega)))
+  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
 /-! ## Section 2: `Memory.Prog` 2-Slice Pair Accessors via `RealizesBounded` and `FramedTriple` -/
 

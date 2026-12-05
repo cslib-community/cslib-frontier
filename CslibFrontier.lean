@@ -11525,7 +11525,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Lin
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Foundations.Probability.Multilinear.InvarianceLevy
 public import CslibFrontier.DataStructure.ApproximateMembership.Spec
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SplitPairProg
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 public import CslibFrontier.Computability.Circuit.Pointwise
