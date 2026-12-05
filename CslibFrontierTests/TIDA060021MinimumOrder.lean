@@ -11,14 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.MinimumOrder
 import Mathlib.Analysis.Real.Pi.Bounds
 
-/-! # TIDA-060021: no filter of order at most 2 meets the specification
+/-! # TIDA-060021: no filter of order at most 2 meets the normalized magnitude bands
 
 The client item "Order ≤ 2 is impossible" of #10482, milestone 6, as three instances of the
-generic minimum-order checker `Complex.minOrderCheck`. The specification is that of TI's
-TIDA-060021 board, TIDUEH7B Table 1 (p. 2): cutoff frequency `1.04 MHz`, pass-band ripple below
-`1 dB` and `40 dB` of stop-band attenuation from `4.53 MHz` on. Every statement below is about
-**every** real-rational transfer function `H = P / Q` with `deg P ≤ 2` and `deg Q ≤ 2`, whatever
-its poles (stable or not) and whatever circuit realizes it.
+generic minimum-order checker `Complex.minOrderCheck`. The bands are the **normalized magnitude
+targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass band up to `1.04 MHz` with
+ripple below `1 dB`, and `40 dB` of attenuation from `4.53 MHz` on, both relative to a reference
+level of the transfer function itself. Every statement below is about **every** real-rational
+transfer function `H = P / Q` with `deg P ≤ 2` and `deg Q ≤ 2`, whatever its poles (stable or
+not) and whatever circuit realizes it.
+
+Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
+an input impedance of `412 ohms`. They are outside the claim, as in
+`CslibFrontierTests.TIDA060021Order3`: the results here are about the normalized bands only, and
+say nothing about the minimum order for the full board specification.
 
 ## How the specification is read
 
@@ -48,9 +54,9 @@ With `k = 1.04 / 4.53` and `A ^ 2 = 10 ^ 4`, the sharp elliptic lower bound on t
 `N = 2.344` (1 dB), `2.201` (2 dB) and `2.106` (half power). These values are untrusted numerics,
 not used by any proof. Since `N < 3` in every reading, an order-3 elliptic filter meets the
 specification: one is certified in #11064 (`CslibFrontierTests/TIDA060021Order3.lean`). So the
-minimum order is exactly `3`, and the order `4` of TI's board (two MFB stages; ten states with the
-op-amp macromodel of `CslibFrontierTests.TIDA060021Board`) is not forced by the magnitude
-specification. TI gives its own reasons: two cascaded MFB stages for `40 dB` of gain without
+minimum order for the normalized magnitude bands is exactly `3`, and the order `4` of TI's board
+(two MFB stages; ten states with the op-amp macromodel of `CslibFrontierTests.TIDA060021Board`) is
+not forced by those bands. TI gives its own reasons: two cascaded MFB stages for `40 dB` of gain without
 inverting the input (TIDUEH7B §1, p. 2) and a `0.05°` equiripple linear-phase response, between
 Bessel and Butterworth (§2.2.2, p. 4).
 
@@ -219,8 +225,10 @@ theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hP : P.natDegree ≤ 2) (hQ 
   intro h
   have h2 : (2 : ℝ) ≤ 10 ^ ((((151 / 50 : ℚ)) : ℝ) / 10) := by
     rw [show (((151 / 50 : ℚ)) : ℝ) / 10 = ((151 : ℕ) : ℝ) / ((500 : ℕ) : ℝ) by norm_num]
-    exact Real.le_rpow_div_of_pow_le (by norm_num) (by norm_num) (by norm_num)
-      (by exact_mod_cast (show (2 : ℕ) ^ 500 ≤ 10 ^ 151 by decide +kernel))
+    rw [div_eq_mul_inv, Real.rpow_mul (by norm_num), Real.rpow_natCast,
+      ← Real.pow_rpow_inv_natCast (by norm_num : (0 : ℝ) ≤ 2) (by norm_num : (500 : ℕ) ≠ 0)]
+    exact Real.rpow_le_rpow (by positivity)
+      (by exact_mod_cast (show (2 : ℕ) ^ 500 ≤ 10 ^ 151 by decide +kernel)) (by positivity)
   exact LowPassSpec.not_satisfies_of_minOrderCheck halfPower_check hP hQ
     (satisfies_of_meetsGainSpec h hc (by norm_num) h2)
 

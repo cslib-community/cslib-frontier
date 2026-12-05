@@ -32,11 +32,10 @@ checks two rational enclosures of the decibel levels, `10 ^ (r / 10) ≤ 1 + e2`
 specification is then one `decide +kernel` call; a certificate that is not tight enough makes the
 checker return `false`, which proves nothing. An untrusted script chooses the certificate.
 
-This is the "generic minimum-order checker" of #10482, milestone 6. Its intended client is the
-`[[minimal]]` claim of the specification language of #10797, which states that every circuit
-meeting the listed assertions has at least `n` reactive elements; that needs, besides this
-checker, the bound of the degree of a circuit's transfer function by its number of reactive
-elements (#10482, milestone 5), which is not here.
+This is the "generic minimum-order checker" of #10482, milestone 6. A bound on the number of
+reactive elements of a circuit needs, besides this checker, the bound of the degree of a
+circuit's transfer function by its number of reactive elements (#10482, milestone 5), which is not
+here.
 
 ## Main definitions
 
