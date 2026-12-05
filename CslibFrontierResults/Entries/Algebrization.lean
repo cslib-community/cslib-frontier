@@ -82,6 +82,7 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
       locator := "authors' copy of May 2008, p. 23; Definitions 2.2 and 2.3, pp. 8–9" }
   ]
   theorems := [
+    Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle,
     Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle,
     Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle,
     Cslib.Complexity.ExtensionOracle.language_multilinear_mem_PSPACE
@@ -91,14 +92,17 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     PSPACE. For every A complete for PSPACE under polynomial-time many-one reductions, every \
     naming and every encoding of instances, NP relative to that language equals P relative to A. \
     Hence there are one oracle language A and one extension oracle E of A, of degree at most one \
-    in each variable, such that under every naming NP relative to E.language is contained in P \
-    relative to A, for bit-string instances. The access to the extension is the formalization \
-    choice of the entry for Theorem 5.3: a field is named by a prime p and a monic irreducible \
-    polynomial over ZMod p, a naming identifies each named field with GaloisField p of its \
-    degree, there is also a polynomial in zero variables, one oracle request returns one bit of \
-    one coefficient of the value in the power basis, and other words are answered negatively. Not \
-    claimed: Theorem 5.2, which puts PSPACE relative to the extension with polynomial-length \
-    requests equal to P relative to A, Theorem 10.2 on repeated extensions, and the version over \
-    matrix algebras of Section 10.2."
+    in each variable, such that under every naming NP relative to E.language, and also NP when \
+    each request receives the whole value at a point (NPWithWordOracle, E.valueOracle), is \
+    contained in P relative to A, for bit-string instances. The access to the extension is the \
+    formalization choice of the entry for Theorem 5.3: a field is named by a prime p and a monic \
+    irreducible polynomial over ZMod p, a naming identifies each named field with GaloisField p \
+    of its degree, there is also a polynomial in zero variables, a query writes out the field and \
+    the coefficients of the point, and its reply is either the whole value written the same way \
+    or, in E.language, one bit of one coefficient; other words are answered negatively by \
+    E.language. Not covered: queries that name a field by its order alone. Not claimed: Theorem \
+    5.2, which puts PSPACE relative to the extension with polynomial-length requests equal to P \
+    relative to A, Theorem 10.2 on repeated extensions, and the version over matrix algebras of \
+    Section 10.2."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
     the listed pages of the authors' copy, not the journal version."
