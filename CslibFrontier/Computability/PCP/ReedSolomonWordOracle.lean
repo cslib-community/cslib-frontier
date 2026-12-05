@@ -241,6 +241,28 @@ theorem reedSolomonTableRequestOfBasis_eq_tableSource (B : Basis (Fin n) (ZMod 2
   rw [reedSolomonTableRequestOfBasis, verticalWord_eq_fieldBits B htable b hk x]
   exact tableSource_map_eq_tableRequest B _ _ hpivots hspan x y hcell
 
+/-- Decode the fixed replies at the input and proof sources of the split's table.
+A coordinate outside both source domains has value zero. -/
+@[expose] noncomputable def ReedSolomonSplit.combinedTableOfReply (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (L : Submodule (ZMod 2) F)
+    (reply : Bool × List Bool → List Bool) (x y : F) : F :=
+  let read := BinaryField.fieldOfBits B ∘ reply ∘ split.encodeTableSource B (L := L)
+  split.combinedTable (fun z => read (.inl z)) (fun a => read (.inr a)) x y
+
+private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZMod 2) F)
+    (split : ReedSolomonSplit F) (x y : F) (request : Bool × List Bool)
+    (hsource : (split.tableSource L x y).map (split.encodeTableSource B) = some request)
+    (reply : Bool × List Bool → List Bool) :
+    BinaryField.fieldOfBits B (reply request) = split.combinedTableOfReply B L reply x y := by
+  have hvalue := congrArg
+    (fun source : Option (Bool × List Bool) =>
+      (source.map (BinaryField.fieldOfBits B ∘ reply)).getD 0) hsource
+  simp only [Option.map_some, Option.getD_some, Option.map_map, Function.comp_apply] at hvalue
+  unfold ReedSolomonSplit.combinedTableOfReply ReedSolomonSplit.combinedTable
+  rw [← hvalue]
+  congr 2 with a
+  cases a <;> rfl
+
 /-- Reading a valid table cell through the encoded router gives the corresponding value
 of the typed table formed from the decoded word and proof replies. -/
 theorem fieldOfBits_reedSolomonTableRequestOfBasis (B : Basis (Fin n) (ZMod 2) F)
@@ -250,21 +272,11 @@ theorem fieldOfBits_reedSolomonTableRequestOfBasis (B : Basis (Fin n) (ZMod 2) F
     (reply : Bool × List Bool → List Bool) :
     let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
     let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
-    let read := BinaryField.fieldOfBits B ∘ reply ∘ split.encodeTableSource B (L := L)
     BinaryField.fieldOfBits B (reply (reedSolomonTableRequestOfBasis table parent
       (List.ofFn (BinaryField.basisEquivBits B x)) (List.ofFn (BinaryField.basisEquivBits B y)))) =
-      split.combinedTable (fun z => read (.inl z)) (fun a => read (.inr a)) x y := by
-  intro split parent read
-  have hsource := reedSolomonTableRequestOfBasis_eq_tableSource B htable b hk x y hcell
-  change (split.tableSource L x y).map (split.encodeTableSource B) = _ at hsource
-  have hvalue := congrArg
-    (fun source : Option (Bool × List Bool) =>
-      (source.map (BinaryField.fieldOfBits B ∘ reply)).getD 0) hsource
-  simp only [Option.map_some, Option.getD_some, Option.map_map, Function.comp_apply] at hvalue
-  unfold ReedSolomonSplit.combinedTable
-  rw [← hvalue]
-  congr 2 with a
-  cases a <;> rfl
+      split.combinedTableOfReply B L reply x y :=
+  fieldOfBits_reply_eq_combinedTableOfReply B _ x y _
+    (reedSolomonTableRequestOfBasis_eq_tableSource B htable b hk x y hcell) reply
 
 /-- Lift a word request from a selected slice to its parent. The choice word is a row label
 when `row` is true and a column coordinate otherwise. A proof request keeps its channel
@@ -321,6 +333,26 @@ theorem reedSolomonPullbackRequest_row_eq_tableSource (B : Basis (Fin n) (ZMod 2
   rw [verticalWord_eq_fieldBits B htable b hk label]
   exact reedSolomonTableRequestOfBasis_eq_tableSource B htable b hk z _ hcell
 
+/-- The decoded child input word after a row descent is the corresponding row of the
+parent table built from the fixed replies. -/
+theorem fieldOfBits_reedSolomonPullbackRequest_row (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    {k : ℕ} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k)
+    (reply : Bool × List Bool → List Bool) :
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+    ∀ label : split.rowLabels,
+      (fun z : split.rowSpace label => BinaryField.fieldOfBits B
+        (reply (reedSolomonPullbackRequest table parent true
+          (List.ofFn (BinaryField.basisEquivBits B label.val))
+          (false, List.ofFn (BinaryField.basisEquivBits B z.val))))) =
+      fun z : split.rowSpace label =>
+        split.combinedTableOfReply B L reply z (split.vertical.eval label.val) := by
+  intro split parent label
+  funext z
+  exact fieldOfBits_reply_eq_combinedTableOfReply B split z (split.vertical.eval label.val) _
+    (reedSolomonPullbackRequest_row_eq_tableSource B htable b hk label z) reply
+
 /-- On a valid row request, lifting agrees with the address translation used by the typed
 fixed-path plan. -/
 theorem reedSolomonPullbackRequest_row_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
@@ -363,6 +395,25 @@ theorem reedSolomonPullbackRequest_column_eq_tableSource (B : Basis (Fin n) (ZMo
   have hcell : ((label : F), (z : F)) ∈ split.tableAddresses :=
     (Set.ext_iff.mp (hcol label label.property) z).mpr z.property
   exact reedSolomonTableRequestOfBasis_eq_tableSource B htable b hk label z hcell
+
+/-- The decoded child input word after a column descent is the corresponding column of
+the parent table built from the fixed replies. -/
+theorem fieldOfBits_reedSolomonPullbackRequest_column (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    {k : ℕ} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k)
+    (reply : Bool × List Bool → List Bool) :
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+    ∀ label : split.columnLabels,
+      (fun z : split.columnSpace => BinaryField.fieldOfBits B
+        (reply (reedSolomonPullbackRequest table parent false
+          (List.ofFn (BinaryField.basisEquivBits B label.val))
+          (false, List.ofFn (BinaryField.basisEquivBits B z.val))))) =
+      fun z : split.columnSpace => split.combinedTableOfReply B L reply label z := by
+  intro split parent label
+  funext z
+  exact fieldOfBits_reply_eq_combinedTableOfReply B split label z _
+    (reedSolomonPullbackRequest_column_eq_tableSource B htable b hk label z) reply
 
 /-- On a valid column request, lifting agrees with the address translation used by the typed
 fixed-path plan. -/
