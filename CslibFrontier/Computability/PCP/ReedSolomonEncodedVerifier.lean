@@ -41,6 +41,7 @@ remain open in #10719.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
+* `run_reedSolomonEncodedOracleCheck_of_small`: terminal membership of the decoded input word.
 * `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
 -/
 
@@ -57,6 +58,26 @@ noncomputable def reedSolomonEncodedOracleCheck (width : ℕ) (table : List (Lis
   let path ← ProbOracleComp.sample (sampleReedSolomonEncodedPath width table parent)
   reedSolomonLeafOracleCheck table
     (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
+
+open Classical in
+/-- At a terminal basis, the assembled verifier decides membership of the decoded input
+word in the Reed–Solomon code on that domain. -/
+theorem run_reedSolomonEncodedOracleCheck_of_small {w k : ℕ} (hw : 2 ≤ w) (hk : k ≤ 6)
+    {tab : List (List (List Bool))}
+    (htab : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) tab)
+    {L : Submodule (ZMod 2) (BinaryField w)} (b : Module.Basis (Fin k) (ZMod 2) L)
+    (reply : Bool × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (b i).val)
+    let word := fun z : L => BinaryField.fieldOfBits B
+      (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val)))
+    (reedSolomonEncodedOracleCheck w tab parent).run (fun a => pure (reply a)) =
+      pure (decide (word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8))) := by
+  intro B parent word
+  have hlength : parent.length ≤ 6 := by simpa only [parent, List.length_ofFn] using hk
+  rw [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    sampleReedSolomonEncodedPath_of_small _ _ hlength, pure_bind]
+  exact run_reedSolomonLeafOracleCheck_ofPathFrames_nil hw hk htab b reply
 
 /-- On a root of dimension at most six, the encoded and codec-backed verifiers have the
 same run against any fixed word replies. Both stop immediately at the root and check its word. -/

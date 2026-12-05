@@ -476,6 +476,11 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
     Function.comp_apply]
   omega
 
+/-- With no routing frames, a leaf point is requested from the input word. -/
+theorem reedSolomonPathRequest_nil (table : List (List (List Bool))) (point : List Bool) :
+    reedSolomonPathRequest table [] point = (false, point) := by
+  simp only [reedSolomonPathRequest, List.foldr_nil]
+
 /-- Encode the choices and parent bases of the typed path, from the root to the leaf. -/
 noncomputable def AdditiveReedSolomonPath.requestFrames (B : Basis (Fin n) (ZMod 2) F) :
     {L : Submodule (ZMod 2) F} → AdditiveReedSolomonPath bases L → List ReedSolomonPathFrame
