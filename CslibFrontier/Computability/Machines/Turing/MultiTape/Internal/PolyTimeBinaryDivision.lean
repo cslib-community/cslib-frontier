@@ -14,9 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 
 /-!
@@ -33,70 +32,31 @@ namespace Turing.MultiTapeTM
 
 namespace ComputableInDegree
 
-private abbrev divModStateEnc := encProd encNat (encProd encNat encNat)
-private abbrev divModInEnc := encProd divModStateEnc encBool
-
-private theorem divMod_b :
-    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.1) divModInEnc encNat 1 1 :=
-  ((fst encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool)).mono
-
-private theorem divMod_q :
-    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1) divModInEnc encNat 1 1 :=
-  ((fst encNat encNat).comp
-    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
-
-private theorem divMod_r :
-    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.2) divModInEnc encNat 1 1 :=
-  ((snd encNat encNat).comp
-    ((snd encNat (encProd encNat encNat)).comp (.fst divModStateEnc encBool))).mono
-
-private theorem divMod_nextR :
-    ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-      p.1.2.2 + p.1.2.2 + (if p.2 then 1 else 0)) divModInEnc encNat 1 1 :=
-  have hd : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => if p.2 then (1 : ℕ) else 0) divModInEnc encNat 1 1 :=
-    ((of_finite (encIn := encBool) (encMid := encNat)
-      (fun b : Bool => if b then 1 else 0)).comp (snd divModStateEnc encBool)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  (natAdd.comp ((natAdd.comp (divMod_r.prod divMod_r)).prod hd)).mono
-    (d' := 1) (e' := 1) (by omega) (by omega)
-
-private theorem divModStep_nz :
-    ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        if decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then (1 : ℕ) else 0) then
-          (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1)
-        else (p.1.2.1 + p.1.2.1, p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      divModInEnc (encProd encNat encNat) 1 1 := by
-  have hq' : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => p.1.2.1 + p.1.2.1)
-      divModInEnc encNat 1 1 :=
-    (natAdd.comp (divMod_q.prod divMod_q)).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hle : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 ≤ p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      divModInEnc encBool 1 1 :=
-    (natLe.comp (divMod_b.prod divMod_nextR)).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  have hfit : ComputableInDegree
-      (fun p : (ℕ × (ℕ × ℕ)) × Bool =>
-        (p.1.2.1 + p.1.2.1 + 1, (p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0) - p.1.1))
-      divModInEnc (encProd encNat encNat) 1 1 :=
-    ((natSucc.comp hq').prod ((natSub.comp (divMod_nextR.prod divMod_b)).mono
-      (d' := 1) (e' := 1) (by omega) (by omega))).mono (d' := 1) (e' := 1) (by omega) (by omega)
-  exact hle.ite_le hfit ((hq'.prod divMod_nextR).mono (d' := 1) (e' := 1) (by omega) (by omega))
-    (by decide) (by decide)
-
 private theorem divModStep :
     ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => BinaryDiv.divModStep p.1.1 p.1.2 p.2)
-      divModInEnc (encProd encNat encNat) 1 1 := by
-  have hz : ComputableInDegree (fun p : (ℕ × (ℕ × ℕ)) × Bool => decide (p.1.1 = 0))
-      divModInEnc encBool 1 1 :=
-    (natIsZero.comp divMod_b).mono (d' := 1) (e' := 1) (by omega) (by omega)
+      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 := by
+  have hs := fst (encProd encNat (encProd encNat encNat)) encBool
+  have hb := hs.fst'
+  have hq := hs.snd'.fst'
+  have hr := hs.snd'.snd'
+  have hd := ((of_finite (encIn := encBool) (encMid := encNat)
+    fun bit : Bool => if bit then (1 : ℕ) else 0).comp
+      (snd (encProd encNat (encProd encNat encNat)) encBool)).mono (d' := 1) (e' := 1)
+  have hr' := (natAdd.comp ((natAdd.comp (hr.prod hr)).prod hd)).mono (d' := 1) (e' := 1)
+  have hq' := (natAdd.comp (hq.prod hq)).mono (d' := 1) (e' := 1)
+  have hz := (natIsZero.comp hb).mono (d' := 1) (e' := 1)
+  have hle := (natLe.comp (hb.prod hr')).mono (d' := 1) (e' := 1)
+  have hfit := ((natSucc.comp hq').prod
+    ((natSub.comp (hr'.prod hb)).mono (d' := 1) (e' := 1))).mono (d' := 1) (e' := 1)
   have hzero : ComputableInDegree
       (fun p : (ℕ × (ℕ × ℕ)) × Bool => ((0 : ℕ), p.1.2.2 + p.1.2.2 + if p.2 then 1 else 0))
-      divModInEnc (encProd encNat encNat) 1 1 :=
-    ((const (encIn := divModInEnc) (0 : ℕ)).prod divMod_nextR).mono
-      (d' := 1) (e' := 1) (by omega) (by omega)
-  refine (hz.ite_le hzero divModStep_nz (by decide) (by decide)).of_enc_eq fun p => ?_
-  by_cases h0 : p.1.1 = 0 <;> simp [BinaryDiv.divModStep, h0, two_mul]
+      (encProd (encProd encNat (encProd encNat encNat)) encBool) (encProd encNat encNat) 1 1 :=
+    ((const 0).prod hr').mono
+  have h2 : ComputableInDegree _ _ _ 1 1 := (hq'.prod hr').mono
+  have h_nz : ComputableInDegree _ _ _ 1 1 := hle.ite_le hfit h2 (by decide) (by decide)
+  have h : ComputableInDegree _ _ _ 1 1 := hz.ite_le hzero h_nz (by decide) (by decide)
+  exact h.of_enc_eq fun p => by
+    by_cases h0 : p.1.1 = 0 <;> simp [BinaryDiv.divModStep, h0, two_mul]
 
 /-- Quotient and remainder by shift-and-subtract binary long division have degree `(2, 1)`. -/
 theorem binary_divMod :
@@ -123,12 +83,12 @@ theorem binary_divMod :
 /-- Binary quotient `(a, b) ↦ a / b` has degree `(2, 1)`. -/
 theorem binary_div : ComputableInDegree (fun p : ℕ × ℕ => p.1 / p.2)
     (encProd encNat encNat) encNat 2 1 :=
-  ((fst encNat encNat).comp binary_divMod).mono (d' := 2) (e' := 1) (by decide) (by decide)
+  binary_divMod.fst'
 
 /-- Binary remainder `(a, b) ↦ a % b` has degree `(2, 1)`. -/
 theorem binary_mod : ComputableInDegree (fun p : ℕ × ℕ => p.1 % p.2)
     (encProd encNat encNat) encNat 2 1 :=
-  ((snd encNat encNat).comp binary_divMod).mono (d' := 2) (e' := 1) (by decide) (by decide)
+  binary_divMod.snd'
 
 end ComputableInDegree
 

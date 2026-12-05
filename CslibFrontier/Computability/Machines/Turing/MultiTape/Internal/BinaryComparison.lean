@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
+import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 
 /-! # Binary subtraction and comparison
@@ -175,7 +175,8 @@ namespace ComputableInDegree
 `bitsToNat` drops the leading zeros, and `natLt` guards against underflow. -/
 public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat)
     encNat 1 1 := by
-  have hdiff := ComputableInDegree.bitsToNat.comp
+  have hdiff := (ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1) ⟨1, fun _ => by simp⟩
+    ⟨1, fun _ => by simp⟩ le_rfl).comp
     (BinarySub.zipTransducer.computableInDegree
       (f := fun p : ℕ × ℕ => BinarySub.zipTransducer.run false p.1.bits p.2.bits)
       (enc₁ := encNat) (enc₂ := encNat) (encOut := encBits) fun _ => rfl)
