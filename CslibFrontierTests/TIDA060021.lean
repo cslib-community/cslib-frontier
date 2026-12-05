@@ -211,6 +211,35 @@ theorem exists_mem_of_coversFrom {a : ℚ} {T : List GainBand} (h : coversFrom a
       · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
         exact ⟨c, by simp [hc], hcf⟩
 
+/-- Whether a list of gain bands covers `[a, e]`: the first starts at `a`, each next one starts
+where the previous one ends, and the last one ends at `e`. -/
+@[expose] def coversTo (a e : ℚ) : List GainBand → Bool
+  | [] => false
+  | b :: bs => decide (b.flo = a) && match b.fhi with
+    | none => false
+    | some h => decide (h = e) || coversTo h e bs
+
+/-- **Covering bands of an interval**: every `f ∈ [a, e]` lies in a band of a list that covers
+`[a, e]`. -/
+theorem exists_mem_of_coversTo {a e : ℚ} {T : List GainBand} (h : coversTo a e T = true)
+    {f : ℝ} (ha : (a : ℝ) ≤ f) (he : f ≤ e) : ∃ b ∈ T, b.Mem f := by
+  induction T generalizing a with
+  | nil => simp [coversTo] at h
+  | cons b bs ih =>
+    simp only [coversTo, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    cases hb : b.fhi with
+    | none => rw [hb] at h; simp at h
+    | some w =>
+      rw [hb] at h
+      by_cases hw : f ≤ w
+      · exact ⟨b, by simp, ha, by simp [hb, hw]⟩
+      · simp only [Bool.or_eq_true, decide_eq_true_eq] at h
+        rcases h with rfl | h
+        · exact absurd he hw
+        · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
+          exact ⟨c, by simp [hc], hcf⟩
+
 end
 
 /-! ### The OPA2810 macromodel, open loop -/
@@ -697,7 +726,7 @@ theorem stage1_dcGain :
   ⟨50000000, some 100000000, (23411/10000000 : ℚ), (5897/500000 : ℚ)⟩,
   ⟨100000000, none, 0, (23431/10000000 : ℚ)⟩]
 /-- The bands of `stage1Bands` cover `[0, ∞)`. -/
-public theorem stage1Bands_cover : coversFrom 0 stage1Bands = true := by decide +kernel
+theorem stage1Bands_cover : coversFrom 0 stage1Bands = true := by decide +kernel
 
 /-- The kernel checks of the gain bands of stage 1. -/
 public theorem stage1_bands_check : stage1Bands.all (·.check stage1LTI 0) = true := by
@@ -982,7 +1011,7 @@ theorem stage2_dcGain :
   ⟨50000000, some 100000000, (11167/10000000 : ℚ), (1593/250000 : ℚ)⟩,
   ⟨100000000, none, 0, (5589/5000000 : ℚ)⟩]
 /-- The bands of `stage2Bands` cover `[0, ∞)`. -/
-public theorem stage2Bands_cover : coversFrom 0 stage2Bands = true := by decide +kernel
+theorem stage2Bands_cover : coversFrom 0 stage2Bands = true := by decide +kernel
 
 /-- The kernel checks of the gain bands of stage 2. -/
 public theorem stage2_bands_check : stage2Bands.all (·.check stage2LTI 0) = true := by

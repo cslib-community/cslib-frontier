@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
-import Mathlib.Data.List.GetD
 
 /-!
 # Instability certificates of cascades
@@ -27,10 +26,10 @@ positions. The certificate's condition is one matrix inequality on the whole sta
 With `P = diag(P₁, 0)` the residual of the cascade is `diag(R₁, 0)`, where `R₁` is stage 1's
 residual: the coupling `K` only meets the zero block of `P`. So the certificate of stage 1,
 padded with zeros (`InstabilityCert.padUpstream`: the rate, `x₀ = (x₀₁, 0)` and the witness
-`diag(L₁, 1)`, `diag(d₁, 0)`), is accepted for the rows of `RatLTI.series` and the padded matrix
-`InstabilityCert.padUpstreamRows`, whenever stage 1's certificate is accepted
-(`InstabilityCert.check_padUpstream`). No new certificate has to be searched for, and the kernel
-need not check the padded one: the theorem says it would pass.
+`diag(L₁, 1)`, `diag(d₁, 0)` of `LDLCert.padZeros`), is accepted for the rows of
+`RatLTI.series` and the padded matrix `InstabilityCert.padUpstreamRows`, whenever stage 1's
+certificate is accepted (`InstabilityCert.check_padUpstream`). No new certificate has to be
+searched for, and the kernel need not check the padded one: the theorem says it would pass.
 
 ## Unstable downstream stage: the invariant subspace
 
@@ -71,74 +70,6 @@ open Matrix Mathlib.Tactic.Matrix
 
 namespace Cslib.LinearAlgebra
 
-/-! ### List lemmas for the padded witness -/
-
-private theorem length_unitRowsFrom (i k : ℕ) : (LDLCert.unitRowsFrom i k).length = k := by
-  induction k generalizing i with
-  | zero => rfl
-  | succ k ih => simp [LDLCert.unitRowsFrom, ih]
-
-private theorem getD_unitRowsFrom {i k a : ℕ} (ha : a < k) :
-    (LDLCert.unitRowsFrom i k).getD a [] = List.replicate (i + a) 0 ++ [1] := by
-  induction k generalizing i a with
-  | zero => omega
-  | succ k ih =>
-    rcases a with _ | a
-    · simp [LDLCert.unitRowsFrom]
-    · simp only [LDLCert.unitRowsFrom, List.getD_cons_succ]
-      rw [ih (by omega)]
-      congr 2
-      omega
-
-private theorem getD_replicate_append_one {i j : ℕ} :
-    (List.replicate i (0 : ℚ) ++ [1]).getD j 0 = if j = i then 1 else 0 := by
-  rcases lt_trichotomy j i with h | rfl | h
-  · rw [List.getD_append _ _ _ _ (by simpa using h)]
-    simp [List.getD_eq_getElem?_getD, h, h.ne]
-  · rw [List.getD_append_right _ _ _ _ (by simp)]
-    simp
-  · rw [List.getD_append_right _ _ _ _ (by simp; omega)]
-    simp only [List.length_replicate, h.ne', ite_false]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega)]
-    rfl
-
-private theorem unitLowerFrom_append {i : ℕ} {l r : List (List ℚ)} :
-    LDLCert.unitLowerFrom i (l ++ r) =
-      (LDLCert.unitLowerFrom i l && LDLCert.unitLowerFrom (i + l.length) r) := by
-  induction l generalizing i with
-  | nil => simp [LDLCert.unitLowerFrom]
-  | cons x l ih =>
-    simp only [List.cons_append, LDLCert.unitLowerFrom, ih, List.length_cons, Bool.and_assoc]
-    rw [show i + 1 + l.length = i + (l.length + 1) by omega]
-
-private theorem length_of_unitLowerFrom {i : ℕ} {l : List (List ℚ)}
-    (h : LDLCert.unitLowerFrom i l = true) {a : ℕ} (ha : a < l.length) :
-    (l.getD a []).length = i + a + 1 := by
-  induction l generalizing i a with
-  | nil => simp at ha
-  | cons x l ih =>
-    simp only [LDLCert.unitLowerFrom, Bool.and_eq_true, beq_iff_eq] at h
-    rcases a with _ | a
-    · simpa using h.1.1
-    · simp only [List.getD_cons_succ]
-      rw [ih h.2 (by simpa using ha)]
-      omega
-
-/-- A list of `n₁` entries padded with `n₂` zeros reads as the vector `(v, 0)`. -/
-private theorem ofList_append_replicate {n₁ n₂ : ℕ} {l : List ℚ} (hl : l.length = n₁) :
-    ofList (n₁ + n₂) (l ++ List.replicate n₂ 0) =
-      Sum.elim (ofList n₁ l) 0 ∘ finSumFinEquiv.symm := by
-  funext i
-  obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective i
-  simp only [Function.comp_apply, Equiv.symm_apply_apply]
-  rcases s with a | b
-  · rw [Sum.elim_inl, ofList_apply, ofList_apply, finSumFinEquiv_apply_left, Fin.val_castAdd,
-      List.getD_append _ _ _ _ (by omega)]
-  · rw [Sum.elim_inr, Pi.zero_apply, ofList_apply, finSumFinEquiv_apply_right, Fin.val_natAdd,
-      List.getD_append_right _ _ _ _ (by omega)]
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate]
-    split <;> rfl
-
 /-! ### The padded certificate -/
 
 namespace InstabilityCert
@@ -155,7 +86,7 @@ namespace InstabilityCert
 @[expose] def padUpstream (c : InstabilityCert) (n₁ n₂ : ℕ) : InstabilityCert where
   rate := c.rate
   x₀ := c.x₀ ++ List.replicate n₂ 0
-  Q := ⟨c.Q.lower ++ LDLCert.unitRowsFrom n₁ n₂, c.Q.diag ++ List.replicate n₂ 0⟩
+  Q := c.Q.padZeros n₁ n₂
 
 variable {n₁ n₂ m p q : ℕ}
 
@@ -174,40 +105,6 @@ private theorem reix_apply (M : Matrix (Fin n₁ ⊕ Fin n₂) (Fin n₁ ⊕ Fin
 
 private theorem reix_transpose (M : Matrix (Fin n₁ ⊕ Fin n₂) (Fin n₁ ⊕ Fin n₂) ℚ) :
     (reix n₁ n₂ M)ᵀ = reix n₁ n₂ Mᵀ := rfl
-
-/-- The padded `L` factor reads as `diag(L₁, 1)`. -/
-private theorem L_padUpstream {c : InstabilityCert} (hlen : c.Q.lower.length = n₁)
-    (hl : LDLCert.unitLowerFrom 0 c.Q.lower = true) :
-    (c.padUpstream n₁ n₂).Q.L (n₁ + n₂) = reix n₁ n₂ (fromBlocks (c.Q.L n₁) 0 0 1) := by
-  ext i j
-  obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective i
-  obtain ⟨u, rfl⟩ := finSumFinEquiv.surjective j
-  simp only [reix_apply, submatrix_apply, Equiv.symm_apply_apply, padUpstream, LDLCert.L,
-    ofLists_apply, ofList_apply]
-  rcases s with a | a
-  · have ha : (a : ℕ) < c.Q.lower.length := by omega
-    have hr := length_of_unitLowerFrom hl ha
-    rcases u with b | b
-    · simp only [finSumFinEquiv_apply_left, Fin.val_castAdd, fromBlocks_apply₁₁, ofLists_apply,
-        ofList_apply, List.getD_append _ _ _ _ ha]
-    · simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
-        Fin.val_natAdd, fromBlocks_apply₁₂, Matrix.zero_apply, List.getD_append _ _ _ _ ha]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      rfl
-  · have ha : c.Q.lower.length ≤ n₁ + (a : ℕ) := by omega
-    have hrow : (c.Q.lower ++ LDLCert.unitRowsFrom n₁ n₂).getD (n₁ + a) [] =
-        List.replicate (n₁ + a) 0 ++ [1] := by
-      rw [List.getD_append_right _ _ _ _ ha, hlen, Nat.add_sub_cancel_left,
-        getD_unitRowsFrom a.is_lt]
-    rcases u with b | b
-    · simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
-        Fin.val_natAdd, fromBlocks_apply₂₁, Matrix.zero_apply, hrow, getD_replicate_append_one]
-      split_ifs with h
-      · omega
-      · rfl
-    · simp only [finSumFinEquiv_apply_right, Fin.val_natAdd, fromBlocks_apply₂₂,
-        Matrix.one_apply, hrow, getD_replicate_append_one, add_right_inj, Fin.val_inj]
-      exact if_congr eq_comm rfl rfl
 
 /-- **The zero-padded certificate is accepted.** If `c` is accepted for stage 1, with rows `A₁`
 and `P₁`, then `c.padUpstream n₁ n₂` is accepted for the rows of the cascade `G₁.series G₂` and
@@ -229,9 +126,7 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
     ⟨_, ofLists_rows_ofMatrix _⟩
   have hx' : ofList (n₁ + n₂) (c.padUpstream n₁ n₂).x₀ =
       Sum.elim (ofList n₁ c.x₀) 0 ∘ finSumFinEquiv.symm :=
-    ofList_append_replicate hx
-  have hd' : (c.padUpstream n₁ n₂).Q.d (n₁ + n₂) = Sum.elim (c.Q.d n₁) 0 ∘ finSumFinEquiv.symm :=
-    ofList_append_replicate hdlen
+    ofList_append_replicate_zero hx
   have hone : ((c.rate • 1 : Matrix (Fin (n₁ + n₂)) (Fin (n₁ + n₂)) ℚ)) =
       reix n₁ n₂ (fromBlocks (c.rate • 1) 0 0 (c.rate • 1)) := by
     rw [show fromBlocks (c.rate • 1) 0 0 (c.rate • 1) =
@@ -250,24 +145,19 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
     rw [quadForm_eq] at hq
     convert hq using 1
     simp [Pb, fromBlocks_mulVec, Function.comp_assoc]
-  · -- the residual is `diag(R₁, 0)`, factored by `diag(L₁, 1)` and `diag(d₁, 0)`
-    refine LDLCert.factorsLyapunovResidual_of_eq (by simp [padUpstream, hlen,
-      length_unitRowsFrom]) (by simp [padUpstream, hdlen])
-      (by simp only [padUpstream, unitLowerFrom_append, hl, hlen, zero_add,
-        LDLCert.unitLowerFrom_unitRowsFrom, Bool.and_self]) ?_
-    rw [L_padUpstream hlen hl, hd', ofLists_lyapunovResidual, ofLists_shiftRows, hA', hP',
-      show (c.padUpstream n₁ n₂).rate = c.rate from rfl, hone,
-      ← submatrix_diagonal_equiv, ← reix_apply, ← map_sub, reix_transpose, reix_transpose,
-      ← map_mul, ← map_mul, ← map_mul, ← map_mul, ← map_add, ← map_neg]
+  · -- the residual is `diag(R₁, 0)`, factored by the padded witness `diag(L₁, 1)`, `diag(d₁, 0)`
+    obtain ⟨hl₁, hl₂, hl₃⟩ := LDLCert.padZeros_wellFormed (k := n₂) hlen hdlen hl
+    refine LDLCert.factorsLyapunovResidual_of_eq hl₁ hl₂ hl₃ ?_
+    rw [show (c.padUpstream n₁ n₂).Q = c.Q.padZeros n₁ n₂ from rfl,
+      LDLCert.LDLt_padZeros hlen hl hdlen, ← hLd, ← reix_apply, ofLists_lyapunovResidual,
+      ofLists_shiftRows, hA', hP',
+      show (c.padUpstream n₁ n₂).rate = c.rate from rfl, hone, ← map_sub, reix_transpose,
+      ← map_mul, ← map_mul, ← map_add, ← map_neg]
     congr 1
-    rw [ofLists_lyapunovResidual, ofLists_shiftRows] at hLd
-    simp only [Pb, sub_eq_add_neg, fromBlocks_neg, fromBlocks_add, neg_zero, add_zero,
-      fromBlocks_transpose, transpose_zero, transpose_one, fromBlocks_multiply, Matrix.mul_zero,
-      Matrix.zero_mul] at hLd ⊢
-    rw [hLd, show diagonal (Sum.elim (c.Q.d n₁) (0 : Fin n₂ → ℚ)) =
-      fromBlocks (diagonal (c.Q.d n₁)) 0 0 0 by rw [← diagonal_zero, fromBlocks_diagonal]; rfl]
-    simp only [fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, add_zero]
-  · simp only [padUpstream, List.all_append, Bool.and_eq_true, hd, true_and]
+    simp only [Pb, ofLists_lyapunovResidual, ofLists_shiftRows, sub_eq_add_neg, fromBlocks_neg,
+      fromBlocks_add, neg_zero, add_zero, fromBlocks_transpose, transpose_zero,
+      fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul]
+  · simp only [padUpstream, LDLCert.padZeros, List.all_append, Bool.and_eq_true, hd, true_and]
     simp
 
 /-! ### Growth of the cascade -/

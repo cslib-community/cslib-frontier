@@ -18,9 +18,9 @@ oscillator's certificate has rate `ε = 1/4`, the negative definite
 `x₀ = (1, 0)` and the residual `1`.
 
 * **Unstable upstream stage** (the oscillator drives the lag): the zero-padded certificate is
-  accepted for the cascade, by `InstabilityCert.check_padUpstream` (no kernel work) and, as a
-  check of that theorem, by `decide +kernel`. The existing consequences of an accepted
-  certificate then hold for the cascade's rational model: an unbounded trajectory.
+  accepted for the cascade, by `InstabilityCert.check_padUpstream` (no kernel work). The existing
+  consequences of an accepted certificate then hold for the cascade's rational model: an
+  unbounded trajectory.
 * **Unstable downstream stage** (the lag drives the oscillator): the cascade is not Lyapunov
   stable and has the oscillator's growth bound from `(0, x₀)`
   (`InstabilityCert.sqrt_mul_exp_le_norm_series_right`). The padded `diag(0, P)` is rejected for
@@ -57,10 +57,6 @@ theorem padded_ok :
     (certOsc.padUpstream 2 1).check 3 (osc.series lag).A
       (InstabilityCert.padUpstreamRows 2 1 Posc) = true :=
   InstabilityCert.check_padUpstream lag certOsc_ok
-
-/-- The same acceptance, recomputed by the kernel. -/
-example : (certOsc.padUpstream 2 1).check 3 (osc.series lag).A
-    (InstabilityCert.padUpstreamRows 2 1 Posc) = true := by decide +kernel
 
 /-- **The cascade's model has an unbounded trajectory**, from the padded certificate. -/
 theorem upstream_unbounded :

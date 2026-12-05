@@ -99,8 +99,8 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 * `Cslib.LinearAlgebra.LDLCert`: an `LDLᵀ` witness, with its factors `LDLCert.L` and `LDLCert.d`.
 * `Cslib.LinearAlgebra.LDLCert.factors`, `LDLCert.checkPosDef`, `LDLCert.checkPosSemidef`: the
   checkers, built on the lower-triangle check `LDLCert.factorsLower`.
-* `Cslib.LinearAlgebra.LDLCert.unitRowsFrom`: rows of an identity factor, for padding a witness
-  (`LDLCert.unitLowerFrom_unitRowsFrom`).
+* `Cslib.LinearAlgebra.LDLCert.unitRowsFrom`, `LDLCert.padZeros`: rows of an identity factor, and
+  a witness padded with zero pivots (`LDLCert.LDLt_padZeros`).
 * `Cslib.LinearAlgebra.LDLCert.checkPosDefComputed`: the check of `≻ 0` on a witness that the
   kernel computes itself (`LDLCert.compute`), for small matrices with large entries.
 * `Cslib.LinearAlgebra.scaledLyapunovResidual`, `Cslib.LinearAlgebra.lyapunovScale`: the
@@ -337,6 +337,22 @@ theorem isShape_rowsMap₂ [Zero α] [Zero β] (f : α → β → γ) (m n : ℕ
     exact (ih A.tail B.tail).2
 
 end ListOps
+
+/-- A list of `n₁` entries padded with `n₂` zeros reads as the vector `(v, 0)`, with the first
+`n₁` coordinates first. -/
+theorem ofList_append_replicate_zero {n₁ n₂ : ℕ} {l : List ℚ} (hl : l.length = n₁) :
+    ofList (n₁ + n₂) (l ++ List.replicate n₂ 0) =
+      Sum.elim (ofList n₁ l) 0 ∘ finSumFinEquiv.symm := by
+  funext i
+  obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective i
+  simp only [Function.comp_apply, Equiv.symm_apply_apply]
+  rcases s with a | b
+  · rw [Sum.elim_inl, ofList_apply, ofList_apply, finSumFinEquiv_apply_left, Fin.val_castAdd,
+      List.getD_append _ _ _ _ (by omega)]
+  · rw [Sum.elim_inr, Pi.zero_apply, ofList_apply, finSumFinEquiv_apply_right, Fin.val_natAdd,
+      List.getD_append_right _ _ _ _ (by omega)]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate]
+    split <;> rfl
 
 /-! ### Integer scaling of rational rows -/
 
@@ -711,6 +727,117 @@ theorem posSemidef_of_checkPosSemidef {rows : List (List ℚ)}
   simp only [checkPosSemidef, Bool.and_eq_true] at h
   have hs := c.shape_of_factorsLower (by simp only [factors, Bool.and_eq_true] at h; exact h.1.2)
   exact c.posSemidef_of_eq hs.1 hs.2.1 hs.2.2 h.2 (c.eq_of_factors h.1)
+
+/-! ### Zero padding -/
+
+/-- **A witness padded by `k` zero pivots**: the identity rows `unitRowsFrom n k` below the rows
+of `c.lower`, and `k` zeros after `c.diag`. For a witness `L`, `d` of an `n × n` matrix `M` it is
+the witness `diag(L, 1)`, `diag(d, 0)` of `diag(M, 0)` (`LDLCert.LDLt_padZeros`). -/
+@[expose] def padZeros (n k : ℕ) : LDLCert :=
+  ⟨c.lower ++ unitRowsFrom n k, c.diag ++ List.replicate k 0⟩
+
+private theorem length_unitRowsFrom (i k : ℕ) : (unitRowsFrom i k).length = k := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih => simp [unitRowsFrom, ih]
+
+private theorem getD_unitRowsFrom {i k a : ℕ} (ha : a < k) :
+    (unitRowsFrom i k).getD a [] = List.replicate (i + a) 0 ++ [1] := by
+  induction k generalizing i a with
+  | zero => omega
+  | succ k ih =>
+    rcases a with _ | a
+    · simp [unitRowsFrom]
+    · simp only [unitRowsFrom, List.getD_cons_succ]
+      rw [ih (by omega)]
+      congr 2
+      omega
+
+private theorem getD_replicate_append_one {i j : ℕ} :
+    (List.replicate i (0 : ℚ) ++ [1]).getD j 0 = if j = i then 1 else 0 := by
+  rcases lt_trichotomy j i with h | rfl | h
+  · rw [List.getD_append _ _ _ _ (by simpa using h)]
+    simp [List.getD_eq_getElem?_getD, h, h.ne]
+  · rw [List.getD_append_right _ _ _ _ (by simp)]
+    simp
+  · rw [List.getD_append_right _ _ _ _ (by simp; omega)]
+    simp only [List.length_replicate, h.ne', ite_false]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega)]
+    rfl
+
+private theorem unitLowerFrom_append {i : ℕ} {l r : List (List ℚ)} :
+    unitLowerFrom i (l ++ r) = (unitLowerFrom i l && unitLowerFrom (i + l.length) r) := by
+  induction l generalizing i with
+  | nil => simp [unitLowerFrom]
+  | cons x l ih =>
+    simp only [List.cons_append, unitLowerFrom, ih, List.length_cons, Bool.and_assoc]
+    rw [show i + 1 + l.length = i + (l.length + 1) by omega]
+
+variable {c} {k : ℕ}
+
+/-- The padded witness of a well-formed witness is well formed. -/
+theorem padZeros_wellFormed (hlen : c.lower.length = n) (hdlen : c.diag.length = n)
+    (hl : unitLowerFrom 0 c.lower = true) :
+    (c.padZeros n k).lower.length = n + k ∧ (c.padZeros n k).diag.length = n + k ∧
+      unitLowerFrom 0 (c.padZeros n k).lower = true := by
+  simp only [padZeros, List.length_append, length_unitRowsFrom, List.length_replicate, hlen,
+    hdlen, unitLowerFrom_append, hl, zero_add, unitLowerFrom_unitRowsFrom, Bool.and_self,
+    and_self]
+
+/-- The padded factor `L` is `diag(L, 1)`, with the first `n` states first. -/
+theorem L_padZeros (hlen : c.lower.length = n) (hl : unitLowerFrom 0 c.lower = true) :
+    (c.padZeros n k).L (n + k) =
+      (fromBlocks (c.L n) 0 0 1).submatrix finSumFinEquiv.symm finSumFinEquiv.symm := by
+  ext i j
+  obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective i
+  obtain ⟨u, rfl⟩ := finSumFinEquiv.surjective j
+  simp only [submatrix_apply, Equiv.symm_apply_apply, L_apply, padZeros]
+  rcases s with a | a
+  · have ha : (a : ℕ) < c.lower.length := by omega
+    rcases u with b | b
+    · simp only [finSumFinEquiv_apply_left, Fin.val_castAdd, fromBlocks_apply₁₁, L_apply,
+        List.getD_append _ _ _ _ ha]
+    · have hr := (unitLowerFrom_iff.1 hl a ha).1
+      simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
+        Fin.val_natAdd, fromBlocks_apply₁₂, Matrix.zero_apply, List.getD_append _ _ _ _ ha,
+        List.getD_eq_getElem _ _ ha]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+      rfl
+  · have ha : c.lower.length ≤ n + (a : ℕ) := by omega
+    have hrow : (c.lower ++ unitRowsFrom n k).getD (n + a) [] =
+        List.replicate (n + a) 0 ++ [1] := by
+      rw [List.getD_append_right _ _ _ _ ha, hlen, Nat.add_sub_cancel_left,
+        getD_unitRowsFrom a.is_lt]
+    rcases u with b | b
+    · simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
+        Fin.val_natAdd, fromBlocks_apply₂₁, Matrix.zero_apply, hrow, getD_replicate_append_one]
+      split_ifs with h
+      · omega
+      · rfl
+    · simp only [finSumFinEquiv_apply_right, Fin.val_natAdd, fromBlocks_apply₂₂,
+        Matrix.one_apply, hrow, getD_replicate_append_one, add_right_inj, Fin.val_inj]
+      exact if_congr eq_comm rfl rfl
+
+/-- The padded diagonal is `(d, 0)`, with the first `n` states first. -/
+theorem d_padZeros (hdlen : c.diag.length = n) :
+    (c.padZeros n k).d (n + k) = Sum.elim (c.d n) 0 ∘ finSumFinEquiv.symm :=
+  ofList_append_replicate_zero hdlen
+
+/-- **The padded witness factors `diag(M, 0)`**: if `L`, `d` is a well-formed witness of `n`
+rows, `diag(L, 1) diag(d, 0) diag(L, 1)ᵀ = diag(L diag(d) Lᵀ, 0)`, with the first `n` states
+first. -/
+theorem LDLt_padZeros (hlen : c.lower.length = n) (hl : unitLowerFrom 0 c.lower = true)
+    (hdlen : c.diag.length = n) :
+    (c.padZeros n k).L (n + k) * diagonal ((c.padZeros n k).d (n + k)) *
+        ((c.padZeros n k).L (n + k))ᵀ =
+      (fromBlocks (c.L n * diagonal (c.d n) * (c.L n)ᵀ) 0 0 0).submatrix finSumFinEquiv.symm
+        finSumFinEquiv.symm := by
+  rw [L_padZeros hlen hl, d_padZeros hdlen, ← submatrix_diagonal_equiv, transpose_submatrix,
+    submatrix_mul_equiv, submatrix_mul_equiv,
+    show diagonal (Sum.elim (c.d n) (0 : Fin k → ℚ)) = fromBlocks (diagonal (c.d n)) 0 0 0 by
+      rw [← diagonal_zero, fromBlocks_diagonal]; rfl]
+  simp only [fromBlocks_transpose, transpose_zero, transpose_one, fromBlocks_multiply,
+    Matrix.mul_zero, Matrix.zero_mul, add_zero, Matrix.mul_one]
 
 /-! ### Completeness -/
 

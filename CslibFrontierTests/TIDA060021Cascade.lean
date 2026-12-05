@@ -28,18 +28,21 @@ Relative to the DC gain `g₀ ≈ 99.845` (`39.99 dB`), from the stage certifica
 |---|---|---|
 | at most `+3/100 dB` on `[0, 1.04 MHz]` (`cascade_passband_le`) | holds | `+1 dB` certified |
 | within `1 dB` of DC (`cascade_flat`) | on `[0, 500 kHz]` | on `[0, 590 kHz]` |
-| half-power point (`cascade_cutoff`) | in `[0.9, 1.1] MHz` | in `[1.05, 1.06] MHz` |
+| `-3 dB` re DC: above to, below from (`cascade_cutoff`) | `0.9`, `1.1` MHz | `1.05`, `1.06` MHz |
 | attenuation on `[4.53 MHz, ∞)` (`cascade_stopband`) | at least `39.46 dB` | at least `39.46 dB` |
 | `40 dB` re DC (`cascade_stopband_40`) | from `5 MHz` | from `4.61 MHz` |
 
-The stopband bound is as tight as the direct one: on `[4.53, 5] MHz` both stages' gains decrease,
-so their maxima are attained at the same frequency and the product of the maxima is the maximum
-of the product. In the passband the two stages move in opposite directions (stage 2 peaks near
-`1.3 MHz` while stage 1 rolls off), and the product of the per-band extremes is up to about
-`0.7 dB` wider than the cascade's gain on the band (`direct_bands`, a direct check of two bands
-of the 10-state `cascadeLTI` by #8974: `[71.31, 77.30]` on `0.9–1.04 MHz`, against the composed
-`[69.11, 79.75]`). Narrower bands near the cutoff, in the stage certificates, would narrow the
-composed bracket.
+The `-3 dB` level is the amplitude ratio `10 ^ (-3 / 20) ≈ 0.70795`, slightly above the
+half-power ratio `1 / sqrt 2 ≈ 0.70711`; `cascade_cutoff` is the two bounds against it, one on
+each side of the bracket, and names no crossing frequency.
+
+A direct check of two bands of the 10-state `cascadeLTI` by #8974 (`direct_bands`) shows what
+the composition gives up. On `4.53–5 MHz` the direct band `[0.7116, 1.0615]` is slightly narrower
+than the composed `[0.7114, 1.0619]`. On `0.9–1.04 MHz` the direct band `[71.31, 77.30]` is
+narrower than the composed `[69.11, 79.75]` by about `0.27 dB` on each side: numerically
+(untrusted), stage 2 rises towards its peak near `1.3 MHz` there while stage 1 rolls off, so the
+products of the stages' per-band extremes are not attained. Narrower bands near the cutoff, in
+the stage certificates, would narrow the composed bracket.
 
 ## Loading
 
@@ -150,24 +153,14 @@ def g₀ : ℚ := 412499999874/20600434717 * (10128749993007/2031312473783)
 
 /-- **The DC gain of the cascade** is the product of the stages', `g₀ ≈ 99.845`. -/
 theorem cascade_dcGain : cascadeGain 0 = g₀ := by
-  have hb₁ : stage1Bands[0]'(by decide) = ⟨0, some 100000, 3983/200, 5007/250⟩ := rfl
-  have hb₂ : stage2Bands[0]'(by decide) = ⟨0, some 100000, 49853/10000, 24983/5000⟩ := rfl
-  have h₁ := List.all_eq_true.1 stage1_bands_check _ (List.getElem_mem (l := stage1Bands)
-    (n := 0) (by decide))
-  have h₂ := List.all_eq_true.1 stage2_bands_check _ (List.getElem_mem (l := stage2Bands)
-    (n := 0) (by decide))
-  rw [hb₁] at h₁
-  rw [hb₂] at h₂
-  simp only [GainBand.check, Bool.and_eq_true] at h₁ h₂
-  have hm₁ := GainBand.mem_toFreqBand (b := ⟨0, some 100000, 3983/200, 5007/250⟩) le_rfl
-    (f := 0) ⟨by norm_num, fun h hh => by rw [Option.mem_some_iff] at hh; subst hh; norm_num⟩
-  have hm₂ := GainBand.mem_toFreqBand (b := ⟨0, some 100000, 49853/10000, 24983/5000⟩) le_rfl
-    (f := 0) ⟨by norm_num, fun h hh => by rw [Option.mem_some_iff] at hh; subst hh; norm_num⟩
+  have hu {k : ℕ} (G : RatLTI k 1 1) (h : G.dcCheck = true) :
+      IsUnit ((0 : ℂ) • (1 : Matrix (Fin k) (Fin k) ℂ) - G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+    rw [zero_smul, zero_sub, IsUnit.neg_iff]
+    exact (G.dcGain_eq h).1.map (algebraMap ℝ ℂ).mapMatrix
   have e := RatLTI.transferFunction_series_apply stage1LTI stage2LTI
-    (stage1LTI.isUnit_of_gainGe h₁.1.2 hm₁) (stage2LTI.isUnit_of_gainGe h₂.1.2 hm₂) 0 0
+    (hu _ stage1_dc_check.1) (hu _ stage2_dc_check.1) 0 0
   have e₁ := stage1LTI.transferFunction_zero_eq_of_dcGain_eq stage1_dc_check.1 stage1_dc_check.2
   have e₂ := stage2LTI.transferFunction_zero_eq_of_dcGain_eq stage2_dc_check.1 stage2_dc_check.2
-  simp only [mul_zero, Complex.ofReal_zero, zero_mul] at e
   simp only [cascadeGain, hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change ‖(stage1LTI.series stage2LTI).toSystem.transferFunction 0 0 0‖ = _
   rw [e, e₁, e₂, g₀, norm_mul]
@@ -192,28 +185,22 @@ private theorem mem_take {k : ℕ} {b : GainBand} (h : b ∈ cascadeBands.take k
 private theorem mem_drop {k : ℕ} {b : GainBand} (h : b ∈ cascadeBands.drop k) :
     b ∈ cascadeBands := List.mem_of_mem_drop h
 
-/-- An upper decibel level on a section of the composed bands. -/
+/-- An upper decibel level on a section of the composed bands (`le_db_of_bands`). -/
 private theorem le_db {T : List GainBand} (hT : ∀ b ∈ T, b ∈ cascadeBands) {L : ℚ}
     (hc : T.all (fun b => dbLe (b.hi ^ 2 / g₀ ^ 2) L) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
-    cascadeGain f ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
-  obtain ⟨b, hb, hm⟩ := hf
-  have h := (cascade_gain_bands b (hT b hb) f hm).2
-  refine le_db_of_sq_le (norm_nonneg _) ?_ (by norm_num [g₀]) (List.all_eq_true.1 hc b hb)
-  have h0 : 0 ≤ cascadeGain f := norm_nonneg _
-  push_cast
-  nlinarith
+    cascadeGain f ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
+  le_db_of_bands (fun _ => norm_nonneg _)
+    (fun b hb f hm => (cascade_gain_bands b (hT b hb) f hm).2) (List.all_eq_true.1 hc)
+    (by norm_num [g₀]) hf
 
-/-- A lower decibel level on a section of the composed bands. -/
+/-- A lower decibel level on a section of the composed bands (`db_le_of_bands`). -/
 private theorem db_le {T : List GainBand} (hT : ∀ b ∈ T, b ∈ cascadeBands) {L : ℚ}
     (hc : T.all (fun b => dbGe (b.lo ^ 2 / g₀ ^ 2) L) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
-    (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ cascadeGain f := by
-  obtain ⟨b, hb, hm⟩ := hf
-  have h := (cascade_gain_bands b (hT b hb) f hm).1
-  have hlo : (0 : ℝ) ≤ b.lo := by
-    exact_mod_cast of_decide_eq_true (List.all_eq_true.1 cascade_levels.2.2.2.2.2.2 b (hT b hb))
-  refine db_le_of_le_sq (norm_nonneg _) ?_ (by norm_num [g₀]) (List.all_eq_true.1 hc b hb)
-  push_cast
-  nlinarith
+    (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ cascadeGain f :=
+  db_le_of_bands (fun _ => norm_nonneg _)
+    (fun b hb f hm => (cascade_gain_bands b (hT b hb) f hm).1)
+    (fun b hb => of_decide_eq_true (List.all_eq_true.1 cascade_levels.2.2.2.2.2.2 b (hT b hb)))
+    (List.all_eq_true.1 hc) (by norm_num [g₀]) hf
 
 /-- **No passband peaking** of the cascade: on `[0, 1.04 MHz]` its gain is at most `3/100 dB`
 above the DC gain. -/
@@ -231,7 +218,9 @@ theorem cascade_flat {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 500000) :
   exact db_le (fun _ => mem_take) cascade_levels.2.1
     (exists_mem_of_coversTo cascadeBands_cover.2.2.1 (by simpa using h₀) (by simpa using h₁))
 
-/-- **The half-power point lies in `[0.9, 1.1] MHz`**, from the stages. -/
+/-- **The `-3 dB` bracket `[0.9, 1.1] MHz`**, from the stages: the gain is at least
+`10 ^ (-3 / 20)` times the DC gain up to `0.9 MHz` and at most that from `1.1 MHz` on. The level
+`10 ^ (-3 / 20)` is slightly above the half-power ratio `1 / sqrt 2`. -/
 theorem cascade_cutoff :
     (∀ f : ℝ, 0 ≤ f → f ≤ 900000 →
       (10 : ℝ) ^ (((-3 : ℚ) : ℝ) / 20) * cascadeGain 0 ≤ cascadeGain f) ∧
