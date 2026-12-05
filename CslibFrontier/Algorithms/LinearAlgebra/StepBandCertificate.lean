@@ -68,9 +68,9 @@ integer rows into accepted rational rows, so `StepBandCert.encloses` applies unc
 * `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.spans`,
   `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`.
 * `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`.
-* `Cslib.LinearAlgebra.zMulVec`, `Cslib.LinearAlgebra.zLin`, `Cslib.LinearAlgebra.zQuad`,
-  `Cslib.LinearAlgebra.taylorZ`, `Cslib.LinearAlgebra.tayOkZ`: integer kernels over shared
-  denominators; `Cslib.LinearAlgebra.StepBandCert.stepOkZ`,
+* `Cslib.LinearAlgebra.taylorZ`, `Cslib.LinearAlgebra.tayOkZ`: the integer Taylor recurrence
+  and check over shared denominators, built on the integer row computations of `RowMatrix.lean`
+  (`rowsMulVec`, `quadForm` and `zLin` at `ℤ`); `Cslib.LinearAlgebra.StepBandCert.stepOkZ`,
   `Cslib.LinearAlgebra.StepBandCert.rowsOkZ`.
 
 ## Main results
@@ -320,14 +320,6 @@ private theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   funext i
   simp [realOfList, ofList_apply]
 
-/-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
-theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
-    (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
-  have h : (Rat.castHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
-      realOfRows n n P *ᵥ realOfList n x :=
-    funext fun i => (Rat.castHom ℝ).map_mulVec _ _ i
-  rw [quadForm_eq]
-  exact ((Rat.castHom ℝ).map_dotProduct _ _).trans (by rw [h]; rfl)
 
 /-- The Taylor recurrence from index `j`: with `term = (h ^ j / j!) A ^ j c` and
 `sum = ∑_{i < j} (h ^ i / i!) A ^ i c`, `K` more steps give the sum up to `j + K` and the term of
@@ -867,77 +859,15 @@ denominators the kernel does integer multiply-adds instead: with `A = Â / a`, `
 `σⱼ₊₁ = (j + 1) e (σⱼ + uⱼ)`, `σ₀ = 0`, with `e = a d`, give the Taylor sum and its first
 omitted term over the common denominator `M = K! eᴷ D` (`taylorZ`, `taylorZ_spec`). With
 `P = P̂ / p`, the check `2 (dᵀ P d + qᵀ P q) ≤ δ²` becomes one comparison of integer quadratic
-forms (`tayOkZ`, `tayOkZ_sound`). The integer kernels `zMulVec`, `zLin` and `zQuad` and their
-readings as real matrices (`ofList_zMulVec`, `ofList_zLin`, `ofList_zQuad`) do not depend on the
-step-band checker. -/
-
-/-- The product `Â v` of an integer matrix, given by rows read as `· × n`, with an integer
-vector. -/
-@[expose] def zMulVec (n : ℕ) (A : List (List ℤ)) (v : List ℤ) : List ℤ :=
-  A.map fun r => rowDot (r.take n) v
-
-/-- `a • v + b • w` for integer vectors padded with zeros. -/
-@[expose] def zLin (a b : ℤ) : List ℤ → List ℤ → List ℤ
-  | x :: xs, y :: ys => (a * x + b * y) :: zLin a b xs ys
-  | xs, [] => xs.map (a * ·)
-  | [], ys => ys.map (b * ·)
-
-/-- The quadratic form `xᵀ P x` of an integer `n × n` matrix, given by rows, at an integer
-vector. -/
-@[expose] def zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) : ℤ :=
-  rowDot (x.take n) (zMulVec n P x)
-
-/-- `zMulVec` computes the matrix-vector product, with no shape hypothesis. -/
-theorem ofList_zMulVec (n : ℕ) (A : List (List ℤ)) (v : List ℤ) :
-    ofList n (zMulVec n A v) = ofLists n n A *ᵥ ofList n v := by
-  ext i
-  rw [ofList_apply, zMulVec, mulVec, dotProduct]
-  simp only [ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases hA : A[(i : ℕ)]? with
-  | none => simp
-  | some r =>
-    simp only [Option.map_some, Option.getD_some]
-    rw [rowDot_eq_sum _ (List.length_take_le _ _)]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    simp [List.getD_eq_getElem?_getD, k.is_lt]
-
-private theorem getD_map_mul (a : ℤ) (xs : List ℤ) (k : ℕ) :
-    (xs.map (a * ·)).getD k 0 = a * xs.getD k 0 := by
-  rw [show (0 : ℤ) = a * 0 by simp, List.getD_map, mul_zero]
-
-private theorem getD_zLin (a b : ℤ) : ∀ (v w : List ℤ) (k : ℕ),
-    (zLin a b v w).getD k 0 = a * v.getD k 0 + b * w.getD k 0
-  | x :: xs, y :: ys, 0 => by simp only [zLin, List.getD_cons_zero]
-  | x :: xs, y :: ys, k + 1 => by
-    simp only [zLin, List.getD_cons_succ]
-    exact getD_zLin a b xs ys k
-  | [], [], k => by simp [zLin]
-  | x :: xs, [], k => by
-    rw [show zLin a b (x :: xs) [] = (x :: xs).map (a * ·) from rfl, getD_map_mul]
-    simp
-  | [], y :: ys, k => by
-    rw [show zLin a b [] (y :: ys) = (y :: ys).map (b * ·) from rfl, getD_map_mul]
-    simp
-
-/-- `zLin` computes `a • v + b • w`. -/
-theorem ofList_zLin (n : ℕ) (a b : ℤ) (v w : List ℤ) :
-    ofList n (zLin a b v w) = a • ofList n v + b • ofList n w := by
-  ext i
-  simp only [ofList_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, getD_zLin]
-
-/-- `zQuad` computes `xᵀ P x`, with no shape hypothesis. -/
-theorem ofList_zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) :
-    zQuad n P x = ofList n x ⬝ᵥ ofLists n n P *ᵥ ofList n x := by
-  rw [zQuad, rowDot_eq_sum _ (List.length_take_le _ _), ← ofList_zMulVec, dotProduct]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp [List.getD_eq_getElem?_getD, k.is_lt]
+forms (`tayOkZ`, `tayOkZ_sound`). The row computations are those of `RowMatrix.lean` at `ℤ`:
+`rowsMulVec`, `quadForm`, `zLin`, and the scalings `ratOfZ`, `ratRowsOfZ`. -/
 
 /-- The integer Taylor recurrence from index `j`: `K` more steps of `u ↦ ĥ (Â u)` and
 `σ ↦ (j + 1) e (σ + u)`. -/
 @[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) :
     ℕ → ℕ → List ℤ → List ℤ → List ℤ × List ℤ
   | _, 0, u, σ => (σ, u)
-  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((zMulVec n A u).map (hn * ·))
+  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
       (zLin ((j + 1) * e) ((j + 1) * e) σ u)
 
 /-- The integer Taylor sum and first omitted term of order `K` at the integer center `c`, both
@@ -945,68 +875,6 @@ over the common denominator `K! eᴷ D` when `c` is over `D` (`taylorZ_spec`). -
 @[expose] def taylorZ (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (K : ℕ) (c : List ℤ) :
     List ℤ × List ℤ :=
   taylorZAux n A e hn 0 K c []
-
-/-- The real vector of a list of integers. -/
-abbrev realOfZ (n : ℕ) (l : List ℤ) : Fin n → ℝ := fun i => ((ofList n l i : ℤ) : ℝ)
-
-/-- The real matrix of integer rows. -/
-abbrev realOfZRows (n : ℕ) (L : List (List ℤ)) : Matrix (Fin n) (Fin n) ℝ :=
-  (ofLists n n L).map ((↑) : ℤ → ℝ)
-
-/-- `zMulVec` computes the real matrix-vector product. -/
-theorem realOfZ_zMulVec (n : ℕ) (A : List (List ℤ)) (v : List ℤ) :
-    realOfZ n (zMulVec n A v) = realOfZRows n A *ᵥ realOfZ n v := by
-  funext i
-  simp only [realOfZ, ofList_zMulVec]
-  exact (Int.castRingHom ℝ).map_mulVec _ _ i
-
-private theorem realOfZ_map_mul (n : ℕ) (a : ℤ) (v : List ℤ) :
-    realOfZ n (v.map (a * ·)) = (a : ℝ) • realOfZ n v := by
-  funext i
-  simp only [realOfZ, ofList_apply, getD_map_mul, Int.cast_mul, Pi.smul_apply, smul_eq_mul]
-
-/-- `zLin` computes `a • v + b • w` over `ℝ`. -/
-theorem realOfZ_zLin (n : ℕ) (a b : ℤ) (v w : List ℤ) :
-    realOfZ n (zLin a b v w) = (a : ℝ) • realOfZ n v + (b : ℝ) • realOfZ n w := by
-  funext i
-  simp only [realOfZ, ofList_apply, getD_zLin, Int.cast_add, Int.cast_mul, Pi.add_apply,
-    Pi.smul_apply, smul_eq_mul]
-
-/-- `zQuad` computes the real quadratic form. -/
-theorem cast_zQuad (n : ℕ) (P : List (List ℤ)) (x : List ℤ) :
-    (zQuad n P x : ℝ) = realOfZ n x ⬝ᵥ realOfZRows n P *ᵥ realOfZ n x := by
-  have h : (Int.castRingHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
-      realOfZRows n P *ᵥ realOfZ n x :=
-    funext fun i => (Int.castRingHom ℝ).map_mulVec _ _ i
-  rw [ofList_zQuad]
-  exact ((Int.castRingHom ℝ).map_dotProduct _ _).trans (by rw [h]; rfl)
-
-/-- A list of rationals over the denominator `D`. -/
-@[expose] def ratOfZ (D : ℕ) (l : List ℤ) : List ℚ := l.map fun x : ℤ => (x : ℚ) / D
-
-/-- Rational rows over the denominator `a`. -/
-@[expose] def ratRowsOfZ (a : ℕ) (L : List (List ℤ)) : List (List ℚ) := L.map (ratOfZ a)
-
-/-- A list of integers over the denominator `D`, read as a real vector, is `D⁻¹` times the
-integer vector. -/
-theorem realOfList_ratOfZ (n D : ℕ) (l : List ℤ) :
-    realOfList n (ratOfZ D l) = ((D : ℝ)⁻¹) • realOfZ n l := by
-  funext i
-  simp only [realOfList, realOfZ, ofList_apply, Pi.smul_apply, smul_eq_mul, ratOfZ]
-  rw [show (0 : ℚ) = (fun x : ℤ => (x : ℚ) / D) 0 by simp, List.getD_map]
-  push_cast
-  ring
-
-/-- Integer rows over the denominator `a`, read as a real matrix, are `a⁻¹` times the integer
-matrix. -/
-theorem realOfRows_ratRowsOfZ (n a : ℕ) (L : List (List ℤ)) :
-    realOfRows n n (ratRowsOfZ a L) = ((a : ℝ)⁻¹) • realOfZRows n L := by
-  ext i j
-  simp only [realOfRows, realOfZRows, ratRowsOfZ, Matrix.map_apply, ofLists_apply,
-    Matrix.smul_apply, smul_eq_mul]
-  rw [show ([] : List ℚ) = ratOfZ a [] from rfl, List.getD_map]
-  have := congrFun (realOfList_ratOfZ n a (L.getD i [])) j
-  simpa only [realOfList, realOfZ, Pi.smul_apply, smul_eq_mul] using this
 
 /-- **The integer Taylor recurrence.** If `ĥ Z = h E A` on real vectors (`Z` the integer
 matrix, `A` the real one), the invariant `u = j! Eʲ D (hʲ / j!) Aʲ c` and
@@ -1032,7 +900,7 @@ private theorem taylorZAux_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A :
     · have key : (hn : ℝ) • (realOfZRows n A *ᵥ (Aq ^ j *ᵥ c)) =
           (h * e) • (Aq ^ (j + 1) *ᵥ c) := by
         rw [hZA, mulVec_mulVec, ← pow_succ']
-      rw [realOfZ_map_mul, realOfZ_zMulVec, hu, mulVec_smul, mulVec_smul,
+      rw [realOfZ_map_mul, realOfZ_rowsMulVec, hu, mulVec_smul, mulVec_smul,
         smul_comm (hn : ℝ) (_ : ℝ), smul_comm (hn : ℝ) (_ : ℝ), key]
       match_scalars
       push_cast [Nat.factorial_succ]
@@ -1082,7 +950,7 @@ multiplied by `p M² D'²`. -/
   let tz := taylorZ n A e h.num K c
   let M : ℤ := K.factorial * e ^ K * D
   let dz := zLin D' (-M) tz.1 c'
-  decide (2 * ((zQuad n P dz : ℚ) + (zQuad n P tz.2 : ℚ) * D' ^ 2) ≤
+  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) ≤
     δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
 
 /-- **Soundness of the integer Taylor check**: an accepted `tayOkZ` gives the Taylor check of
@@ -1130,12 +998,13 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
     match_scalars <;> field_simp
   have hPq : realOfRows n n (ratRowsOfZ p P) = ((p : ℝ)⁻¹) • realOfZRows n P :=
     realOfRows_ratRowsOfZ n p P
-  have q1 := cast_zQuad n P (zLin D' (-M) tz.1 c')
-  have q2 := cast_zQuad n P tz.2
+  have q1 := cast_quadForm_int n P (zLin D' (-M) tz.1 c')
+  have q2 := cast_quadForm_int n P tz.2
   rw [hdz, mulVec_smul, dotProduct_smul, smul_dotProduct] at q1
   rw [hQ, mulVec_smul, dotProduct_smul, smul_dotProduct] at q2
-  have hchk' : ((2 * ((zQuad n P (zLin D' (-M) tz.1 c') : ℚ) + (zQuad n P tz.2 : ℚ) * D' ^ 2)
-      : ℚ) : ℝ) ≤ ((δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2 : ℚ) : ℝ) := by exact_mod_cast hchk
+  have hchk' : ((2 * (((quadForm n P (zLin D' (-M) tz.1 c') : ℤ) : ℚ) +
+      ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) : ℚ) : ℝ) ≤
+      ((δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2 : ℚ) : ℝ) := by exact_mod_cast hchk
   push_cast at hchk'
   rw [q1, q2, hMr'] at hchk'
   have e1 := cast_quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)

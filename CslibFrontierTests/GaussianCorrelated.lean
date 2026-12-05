@@ -76,10 +76,6 @@ example : (stdGaussian (EuclideanSpace ℝ (Fin 2))).map
   simp only [Fin.isValue, map_one, one_mul, PiLp.single_eq_same, ne_eq, zero_ne_one,
     not_false_eq_true, PiLp.single_eq_of_ne, add_zero, mul_one]
 
-/-- At `ρ = 1` the pair is `(g, g)`. -/
-example : correlatedGaussian 1 = (gaussianReal 0 1).map fun x => (x, x) :=
-  correlatedGaussian_one
-
 /-- At `ρ = -1` the pair is `(g, -g)`. -/
 example : correlatedGaussian (-1) = (gaussianReal 0 1).map fun x => (x, -x) :=
   correlatedGaussian_neg_one

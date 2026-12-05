@@ -100,7 +100,7 @@ output row `co`. -/
     ℕ → ℕ → List ℤ → List ℤ → TaylorOut
   | _, 0, u, σ => ⟨σ, u, []⟩
   | j, K + 1, u, σ =>
-    let r := taylorOutZAux n A e hn co (j + 1) K ((zMulVec n A u).map (hn * ·))
+    let r := taylorOutZAux n A e hn co (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
       (zLin ((j + 1) * e) ((j + 1) * e) σ u)
     ⟨r.sum, r.term, rowDot (co.take n) u :: r.outs⟩
 
@@ -232,7 +232,8 @@ holds and `∑ᵢ |yᵢ| H / (i + 1) + H g r'` otherwise, and the lower bound
   let mid : ℚ := polyMid c.order e tz.outs * H / den
   let up := if polySignOk c.order e tz.outs then |mid| else polyAbs c.order e tz.outs * H / den
   ⟨decide (0 < H) && decide (0 ≤ δ) && decide (0 < q.D) && decide (0 < q'.D) &&
-      decide (2 * ((zQuad n c.z.P dz : ℚ) + (zQuad n c.z.P tz.term : ℚ) * q'.D ^ 2) ≤
+      decide (2 * (((quadForm n c.z.P dz : ℤ) : ℚ) +
+          ((quadForm n c.z.P tz.term : ℤ) : ℚ) * q'.D ^ 2) ≤
         δ ^ 2 * c.z.p * ((M * q'.D : ℤ) : ℚ) ^ 2),
     up + err, max 0 (|mid| - err)⟩
 

@@ -40,7 +40,7 @@ reusing polynomial workspace across restarts.
 When the iteration count `count : α → ℕ` is computable in polynomial time in **binary** (`encNat`),
 `(encNat (count a)).length` is polynomial in `(input a).length` even when `count a` itself is
 exponential. Pairing a binary countdown counter with a polynomially bounded state and running clean
-phases inside `Turing.MultiTapePTM.repeatUntilBlank` produces one finite-control `MultiTapePTM`
+phases inside `Turing.MultiTapeMachine.repeatUntilBlank` produces one finite-control `MultiTapePTM`
 whose runs:
 
 * halt on every branch within `C * ((count a + 1) * ((input a).length + 1) ^ E)` steps,

@@ -118,7 +118,7 @@ theorem isPolyTime_sampleEdge {Input : Type} {input : Input ↪ List Bool} {enc 
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hrandom : ComputableInPolyTime random input encBits) :
     ComputableInPolyTime (fun x => (graph x).sampleEdge (random x))
-      input (encOption (Edge.encoding enc)) := by
+      input (encSilentOption (Edge.encoding enc)) := by
   unfold sampleEdge
   fun_prop
 
