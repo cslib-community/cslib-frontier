@@ -1513,7 +1513,8 @@ private theorem eval_gExec_indepCoin_any
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, uniformCoinBool, PMF.bind_map, Function.comp_def]
+    PMF.pure_bind, uniformCoinBool]
+  simp only [PMF.bind_map, Function.comp_def]
   congr 1; funext rG
   have hrP :
       ((ProbComp.unifFin 1).eval.bind fun rP =>
