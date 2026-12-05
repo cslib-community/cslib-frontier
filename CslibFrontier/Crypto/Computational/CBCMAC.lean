@@ -1539,7 +1539,7 @@ theorem eval_macSufCmaGameOn_eq_macEufCmaGameOn (valid : ℕ → List Bool → B
     (oracle' := fun req s => (macSigningPairOracleOn valid tagFamily n sk req s).eval)
     (represent := rep)
     (step := fun req queried => by
-      unfold macSigningOracleOn macSigningPairOracleOn
+      unfold macSigningOracleOn macChannelSigningOracleOn macSigningPairOracleOn
       by_cases hv : valid n req.2 = true <;>
         simp [hv, rep, ProbComp.eval_pure])
     (adversary n []) []
@@ -1719,7 +1719,7 @@ theorem eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger
     simp [lpBlockValid]; omega
   simp only [macEufCmaGameOn, cbcExtensionForger, Functor.map_map, OracleComp.interpret_map,
     StateT.run_map, ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
-  dsimp only [StateT.run, macSigningOracleOn]
+  dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
   simp only [hval1, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sk hsk => ?_).trans
     (PMF.bind_const _ _)

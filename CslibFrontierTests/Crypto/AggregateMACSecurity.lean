@@ -15,13 +15,18 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tests for Fixed-Sender Signing-Only XOR Aggregate MAC Security
 
-Definitional `rfl` framing checks for `encAggEntry`, `encAggMacForgery`, `encAggVerifyInput`, and
-`encMultiAggVerifyInput`, executable `decide` checks for word-level tagging, XOR combination, batch
-verification, and `hasOddFreshEntry`, wrong-length oracle rejection checks, query-bound
-instantiations for `prfToAggMacDistinguisher` and `prfToAggMacMultiDistinguisher`, concrete PPT
-forger lower bounds via `succProbability_aggMacEufCmaGame_le` and
-`succProbability_aggMacMultiEufCmaGame_le`, PRF non-vacuity corollaries (single-key and 2-sender),
-and structural forgery / zero-width / empty-sender boundary witnesses.
+* Framing: the record encodings agree with the tuple encodings they replace, entry by entry by
+  `rfl`, and for the `t`-sender attempt and verifier input as whole words against the tuple
+  encoding of the batch of `(sender, message)` pairs.
+* Word-level verification and `hasOddFreshEntry` on small inputs (`decide`), including wrong tags,
+  wrong widths, even and odd multiplicities and sender separation.
+* Wrong-width signing requests are rejected without logging by the two signing oracles of the
+  games and by the reduction's log handler.
+* Query bounds `Q + L` of the two reductions on one-query forgers.
+* Quantitative clients: the echo family is broken with probability `1`, so the bounds
+  `succProbability_aggMacEufCmaGame_le` and `succProbability_aggMacMultiEufCmaGame_le` force a
+  PRF advantage of at least `1 - 1 / 2 ^ n`, for one key and for two senders.
+* Game boundaries: duplicate entries, XOR cancellation, queried subsets, zero width, zero senders.
 -/
 
 public section
@@ -74,9 +79,20 @@ example (f : AggMacForgery (List Bool)) :
     encAggForgery f = encProd (encList encBits) encBits (f.batch, f.tag) :=
   rfl
 
+/-- The batch of a `t`-sender attempt is encoded as the list of the tuple encodings of its
+`(sender, message)` pairs. -/
+theorem encList_encMultiAggEntry {t : ℕ} (batch : List (Entry (Fin t) (List Bool))) :
+    encList (encMultiAggEntry t) batch =
+      encList (encProd (encFinEnum (Fin t)) encBits) (batch.map fun e => (e.key, e.msg)) := by
+  change batch.flatMap _ = (batch.map _).flatMap _
+  rw [List.flatMap_map]
+  rfl
+
 example {t : ℕ} (f : AggMacForgery (Entry (Fin t) (List Bool))) :
     encMultiAggForgery t f =
-      encProd (encList (encMultiAggEntry t)) encBits (f.batch, f.tag) :=
+      encProd (encList (encProd (encFinEnum (Fin t)) encBits)) encBits
+        (f.batch.map fun e => (e.key, e.msg), f.tag) := by
+  rw [encProd_apply, ← encList_encMultiAggEntry]
   rfl
 
 example (x : AggVerifyInput) :
@@ -88,17 +104,13 @@ example (x : AggVerifyInput) :
 example {t : ℕ} (x : MultiAggVerifyInput t) :
     encMultiAggVerifyInput t x =
       encProd encUnary
-        (encProd encBits (encProd (encList (encMultiAggEntry t)) encBits))
-        (x.param, x.keys, x.attempt.batch, x.attempt.tag) :=
+        (encProd encBits (encProd (encList (encProd (encFinEnum (Fin t)) encBits)) encBits))
+        (x.param, x.keys, x.attempt.batch.map fun e => (e.key, e.msg), x.attempt.tag) := by
+  simp only [encProd_apply]
+  rw [← encList_encMultiAggEntry]
   rfl
 
 /-! ### Concrete word-level algorithm and freshness tests -/
-
-example : prfOracle echoFamily 2 [true, false] [false, true] = [false, true] := by decide
-
-example : prfOracle echoFamily 2 [true, false] [false] = [] := by decide
-
-example : Cslib.BitString.listXor 2 [[true, false], [false, true]] = [true, true] := by decide
 
 example :
     aggMacVerifyWord echoFamily 2 [true, false]
@@ -154,42 +166,29 @@ example :
       [Entry.mk (1 : Fin 2) [true, false]] = true := by
   decide
 
-/-! ### Poly-time certificates and wrong-length oracle rejection -/
+/-! ### Wrong-width signing requests -/
 
-/-- `aggMacVerifyWord` instantiated with `echoFamily` is polynomial-time computable. -/
-theorem computableInPolyTime_aggMacVerifyWord_echo :
-    ComputableInPolyTime
-      (fun p : AggVerifyInput => aggMacVerifyWord echoFamily p.param p.key p.attempt)
-      encAggVerifyInput encBool :=
-  computableInPolyTime_aggMacVerifyWord (ComputableInPolyTime.snd _ _)
-
-/-- `aggMacMultiVerifyWord` instantiated with `echoFamily` is polynomial-time computable. -/
-theorem computableInPolyTime_aggMacMultiVerifyWord_echo (t : ℕ) :
-    ComputableInPolyTime
-      (fun p : MultiAggVerifyInput t =>
-        aggMacMultiVerifyWord echoFamily p.param p.keys p.attempt)
-      (encMultiAggVerifyInput t) encBool :=
-  computableInPolyTime_aggMacMultiVerifyWord (t := t) (ComputableInPolyTime.snd _ _)
-
-/-- `aggMacSigningOracle` rejects wrong-length requests without logging them. -/
-theorem aggMacSigningOracle_rejects_wrong_len :
-    aggMacSigningOracle echoFamily 2 [true, false] ((), [true]) [[false, true]] =
+/-- The signing oracle of `aggMacEufCmaGame` rejects wrong-width requests without logging them. -/
+theorem macSigningOracleOn_rejects_wrong_len :
+    macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 [true, false]
+        ((), [true]) [[false, true]] =
       pure ([], [[false, true]]) := by
-  simp [aggMacSigningOracle]
+  simp [macSigningOracleOn, macChannelSigningOracleOn]
 
-/-- `aggMacMultiSigningOracle` rejects wrong-length requests without logging them. -/
+/-- `aggMacMultiSigningOracle` rejects wrong-width requests without logging them. -/
 theorem aggMacMultiSigningOracle_rejects_wrong_len :
     aggMacMultiSigningOracle keyXorFamily 2 [true, false, false, true] ((1 : Fin 2), [true])
         [⟨0, [false, true]⟩] =
       pure ([], [⟨0, [false, true]⟩]) := by
-  simp [aggMacMultiSigningOracle]
+  simp [aggMacMultiSigningOracle, macChannelSigningOracleOn]
 
-/-- `aggMacChannelLogHandler` rejects wrong-length requests without issuing an oracle query or
-modifying the logged query list. -/
-theorem aggMacChannelLogHandler_rejects_wrong_len :
-    aggMacChannelLogHandler Unit 2 ((), [true]) [⟨(), [false, true]⟩] =
+/-- The log handler of the reductions, `macChannelLogHandlerOn` with entry logging, rejects
+wrong-width requests without issuing an oracle query or modifying the logged query list. -/
+theorem macChannelLogHandlerOn_rejects_wrong_len :
+    macChannelLogHandlerOn (fun n msg => msg.length == n) id (Function.uncurry Entry.mk) 2
+        ((), [true]) [⟨(), [false, true]⟩] =
       pure ([], [⟨(), [false, true]⟩]) := by
-  simp [aggMacChannelLogHandler]
+  simp [macChannelLogHandlerOn]
 
 /-! ### Query-bound and quantitative security instantiations -/
 
@@ -262,7 +261,7 @@ theorem echoFamily_prf_distinguish_lower_bound (n : ℕ) :
     have hver : ∀ key : List Bool, aggMacVerifyWord echoFamily n key
         ⟨[List.replicate n true], List.replicate n true⟩ = true := by
       intro key
-      simpa [aggMacVerifyWord, echoFamily] using htag key
+      simpa [aggMacVerifyWord, aggMacVerifyWith, echoFamily] using htag key
     have hfresh : hasOddFreshEntry ([] : List (List Bool)) [List.replicate n true] = true := by
       simp [hasOddFreshEntry]
     simp_rw [hver, hfresh, Bool.and_self, PMF.bind_const]
@@ -302,7 +301,8 @@ theorem echoFamily_multi_prf_distinguish_lower_bound (n : ℕ) :
         ⟨[⟨(0 : Fin 2), List.replicate n true⟩, ⟨(1 : Fin 2), List.replicate n false⟩],
           List.replicate n true⟩ = true := by
       intro keys
-      simp [aggMacMultiVerifyWord, aggMacMultiTagWord, prfOracle, echoFamily, hxor]
+      simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, prfOracle, echoFamily,
+        hxor]
     have hfresh : hasOddFreshEntry ([] : List (Entry (Fin 2) (List Bool)))
         [⟨0, List.replicate n true⟩, ⟨1, List.replicate n false⟩] = true := by
       have hne : (Entry.mk (0 : Fin 2) (List.replicate n true)) ≠
@@ -312,21 +312,19 @@ theorem echoFamily_multi_prf_distinguish_lower_bound (n : ℕ) :
     simp [Game.succProbability]
   simpa [hwin] using hbound
 
-/-- Combining `PseudorandomFunction.aggMacEufCma` and `not_aggMacEufCma_constZero` recovers
-that `constZeroFamily` is not a `PseudorandomFunction`. -/
-theorem not_pseudorandomFunction_constZero : ¬ PseudorandomFunction constZeroFamily := by
-  intro hprf
-  exact not_aggMacEufCma_constZero.2.2
-    (Cslib.Crypto.AggregateMAC.PseudorandomFunction.aggMacEufCma hprf)
+/-- Client of the headline theorem by dot notation: against a `PseudorandomFunction`, the
+strict oracle-PPT forger `zeroQueryEchoForger` succeeds with negligible probability. -/
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    Negligible fun n =>
+      Game.succProbability (ProbComp.eval (aggMacEufCmaGame family zeroQueryEchoForger n)) :=
+  hprf.aggMacEufCma zeroQueryEchoForger isOraclePPT_zeroQueryEchoForger
 
-/-- Combining `PseudorandomFunction.aggMacMultiEufCma` and `not_aggMacMultiEufCma_constZero`
-likewise rejects `constZeroFamily` in the `2`-sender multi-key case. -/
-theorem not_pseudorandomFunction_constZero_multi : ¬ PseudorandomFunction constZeroFamily := by
-  intro hprf
-  exact not_aggMacMultiEufCma_constZero (t := 2) (by decide)
-    (Cslib.Crypto.AggregateMAC.PseudorandomFunction.aggMacMultiEufCma hprf 2)
+/-- The two-sender headline theorem by dot notation. -/
+example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
+    AggMacMultiEUFCMA family 2 :=
+  hprf.aggMacMultiEufCma 2
 
-/-! ### Structural boundaries and non-vacuity checks -/
+/-! ### Game boundaries -/
 
 /-- Concrete instantiation of the duplicate-message zero-tag boundary for `echoFamily` (without
 any output-length premise). -/
@@ -336,7 +334,7 @@ theorem aggMac_dup_forgery_echo :
         let key ← BitString.sampleList 2
         let (attempt, _) ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (aggMacSigningOracle echoFamily 2 key))
+            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
           (pure ⟨[[true, false], [true, false]], List.replicate 2 false⟩)).run []
         pure (aggMacVerifyWord echoFamily 2 key attempt))) = 1 :=
   aggMac_dup_forgery_succProbability echoFamily rfl
@@ -348,7 +346,7 @@ theorem aggMac_xor_cancel_echo :
         let key ← BitString.sampleList 2
         let (attempt, _) ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (aggMacSigningOracle echoFamily 2 key))
+            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
           (do
             let t₁ ← ProbOracleComp.query ((), [true, false])
             pure ⟨[[true, false], [false, true], [false, true]], t₁⟩)).run []
@@ -362,7 +360,7 @@ theorem aggMac_subset_xor_echo :
         let key ← BitString.sampleList 2
         let (attempt, _) ← (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (aggMacSigningOracle echoFamily 2 key))
+            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
           (do
             let t₁ ← ProbOracleComp.query ((), [true, false])
             let t₂ ← ProbOracleComp.query ((), [false, true])
