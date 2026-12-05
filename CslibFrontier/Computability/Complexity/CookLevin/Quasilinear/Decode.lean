@@ -17,16 +17,17 @@ public import CslibFrontier.Foundations.Data.Nat.Div
 The formula of `Cslib.Complexity.CookLevin.Quasilinear.Layout` reads three things from the machine
 (`machineData`): the bits of the initial state, of the halted state, and of every allowed pair of
 finite parts (`allowedPairs`). An assignment of its variables is read back as step records
-(`Layout.recOf`): the finite part of each record is decoded from its bits, and the head positions
-are read in binary.
+(`Layout.recOf`): the finite part of each record is decoded from its bits, the work-head positions
+are read in binary, and the input head is where a machine that sweeps its input has it
+(`StepRecord.sweepPos`).
 
 This file also collects the arithmetic of the layout: literals of fields and binary digits.
 
 ## Main definitions
 
 * `Cslib.Complexity.CookLevin.Quasilinear.allowedPairs`, `machineData`.
-* `Cslib.Complexity.CookLevin.Quasilinear.Layout.ctrlOf`, `Layout.inPosOf`, `Layout.posVal`,
-  `Layout.recOf`: records read from an assignment.
+* `Cslib.Complexity.CookLevin.Quasilinear.Layout.ctrlOf`, `Layout.posVal`, `Layout.recOf`:
+  records read from an assignment.
 -/
 
 @[expose] public section
@@ -82,25 +83,22 @@ noncomputable def machineData (ntm : MultiTapeNTM k Bool State) : MachineData :=
     (List.range (stWidth State)).map (stateBit (none : Option State)),
     (allowedPairs ntm).map fun p => pairBits p.1 p.2⟩
 
-/-- The layout for a machine with `k` work tapes and states `State`, on inputs of length `n`. -/
-def layoutOf (k : ℕ) (State : Type) [Fintype State] (κ n : ℕ) : Layout :=
-  ⟨k, stWidth State, n, κ⟩
-
-/-- The layout of an input has the length of the input. -/
-@[simp] theorem layoutOf_n {κ n : ℕ} : (layoutOf k State κ n).n = n := rfl
+/-- The layout for a machine with `k` work tapes and states `State`, with times of `κ + 1` bits. -/
+def layoutOf (k : ℕ) (State : Type) [Fintype State] (κ : ℕ) : Layout :=
+  ⟨k, stWidth State, κ⟩
 
 /-- The layout of a machine has its number of work tapes. -/
-@[simp] theorem layoutOf_k {κ n : ℕ} : (layoutOf k State κ n).k = k := rfl
+@[simp] theorem layoutOf_k {κ : ℕ} : (layoutOf k State κ).k = k := rfl
 
 /-- The layout of a machine has the width of its state code. -/
-@[simp] theorem layoutOf_S {κ n : ℕ} : (layoutOf k State κ n).S = stWidth State := rfl
+@[simp] theorem layoutOf_S {κ : ℕ} : (layoutOf k State κ).S = stWidth State := rfl
 
 /-- The width of the finite part of `layoutOf` is that of a finite part. -/
-@[simp] theorem layoutOf_C {κ n : ℕ} : (layoutOf k State κ n).C = ctrlWidth k State := rfl
+@[simp] theorem layoutOf_C {κ : ℕ} : (layoutOf k State κ).C = ctrlWidth k State := rfl
 
 /-- The offset of a work tape in the layout of a machine. -/
-@[simp] theorem layoutOf_offTape {κ n : ℕ} (j : ℕ) :
-    (layoutOf k State κ n).offTape j = tapeOff State j := rfl
+@[simp] theorem layoutOf_offTape {κ : ℕ} (j : ℕ) :
+    (layoutOf k State κ).offTape j = tapeOff State j := rfl
 
 /-! ### Arithmetic of the layout -/
 
@@ -148,15 +146,13 @@ theorem digits_iff {f : ℕ → Bool} {w v : ℕ} (hv : v < 2 ^ w) :
 noncomputable def ctrlOf (σ : ℕ → Bool) (t : ℕ) : Ctrl k State :=
   decCtrl fun i => σ (Λ.vRec t i)
 
-/-- The input-head position of record `t`. -/
-def inPosOf (σ : ℕ → Bool) (t : ℕ) : ℕ := bitsVal (fun i => σ (Λ.vRec t (Λ.offIn + i))) Λ.I
-
 /-- The offset position of work head `j` in record `t`. -/
 def posVal (σ : ℕ → Bool) (t j : ℕ) : ℕ := bitsVal (fun i => σ (Λ.vRec t (Λ.offPos j + i))) Λ.W
 
-/-- Record `t`, read from an assignment. -/
-noncomputable def recOf (σ : ℕ → Bool) (t : ℕ) : StepRecord k State :=
-  ⟨(Λ.ctrlOf σ t : Ctrl k State).state, Λ.inPosOf σ t, fun j => (Λ.posVal σ t j : ℤ) - Λ.N,
+/-- Record `t`, read from an assignment, for an input of length `n`. -/
+noncomputable def recOf (n : ℕ) (σ : ℕ → Bool) (t : ℕ) : StepRecord k State :=
+  ⟨(Λ.ctrlOf σ t : Ctrl k State).state, StepRecord.sweepPos n t,
+    fun j => (Λ.posVal σ t j : ℤ) - Λ.N,
     (Λ.ctrlOf σ t : Ctrl k State).read, (Λ.ctrlOf σ t : Ctrl k State).out,
     (Λ.ctrlOf σ t : Ctrl k State).action (Λ.ctrlOf σ (t + 1) : Ctrl k State).state⟩
 
