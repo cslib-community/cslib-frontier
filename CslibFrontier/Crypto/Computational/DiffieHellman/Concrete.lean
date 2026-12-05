@@ -47,13 +47,12 @@ namespace PrimeOrderGroupFamily
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- A `F.DDHDistinguisher` runs within step budget `T : ℕ → ℕ` (a function of the encoded
+/-- A `F.DDHDistinguisher` runs within step profile `T : ℕ → ℕ` (a function of the encoded
 `DDHInput` word length) when it is realized by a multi-tape probabilistic TM halting within
 `T (F.encDDHInput x).length` transitions on every `x : F.DDHInput`. This bounds only transitions,
 without restricting finite-control or description size. -/
-def WithinDDHTime (T : ℕ → ℕ) (distinguisher : F.DDHDistinguisher) : Prop :=
-  ComputesInTimeOn F.encDDHInput Encoding.encBool
-    (fun x => T (F.encDDHInput x).length)
+abbrev WithinDDHTime (T : ℕ → ℕ) (distinguisher : F.DDHDistinguisher) : Prop :=
+  WithinStepProfile F.encDDHInput Encoding.encBool T
     (fun x => distinguisher x.secParam x.groupParameters
       x.leftPublic x.rightPublic x.candidateShared)
 

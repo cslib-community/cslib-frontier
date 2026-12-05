@@ -631,9 +631,7 @@ theorem advantage_elGamalMsgCPAGameOn_le_ideal {Msg : Type}
   F.advantage_elGamalMsgCPAGameWith_le_ideal _ encodeMsg setup adversary n
     (fun d _ u m₀ m₁ hv => hsound n d u m₀ m₁ hv)
 
-/-- Lifting a plain-PK challenge admissibility predicate `valid` to `F.encElGamalMsgGuardInput`
-(ignoring the group description field) preserves polynomial-time computability. -/
-theorem computableInPolyTime_liftValid {Msg : Type} {encMsg : Msg ↪ List Bool}
+private theorem computableInPolyTime_liftValid {Msg : Type} {encMsg : Msg ↪ List Bool}
     {valid : ℕ → List Bool → Msg → Msg → Bool}
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
