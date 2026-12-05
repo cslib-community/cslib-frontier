@@ -381,13 +381,38 @@ end Resolvent
 
 /-! ### Squared modulus on the imaginary axis -/
 
+/-- The coefficient list of `u ↦ E (-u)` for `f (s) = E (s²) + s O (s²)`, by a two-step
+recursion that the kernel evaluates in linear time (the first component of `evenOdd`). -/
+@[expose] def evenPart : List ℚ → List ℚ
+  | [] => []
+  | [a] => CoeffList.sub [a] (CoeffList.shift 1 [])
+  | a :: _ :: l => CoeffList.sub [a] (CoeffList.shift 1 (evenPart l))
+
+/-- The coefficient list of `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)` (the second component
+of `evenOdd`). -/
+@[expose] def oddPart : List ℚ → List ℚ
+  | [] => []
+  | [_] => []
+  | _ :: b :: l => CoeffList.sub [b] (CoeffList.shift 1 (oddPart l))
+
 /-- The coefficient lists of `u ↦ E (-u)` and `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)`, so
-that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). -/
-@[expose] def evenOdd : List ℚ → List ℚ × List ℚ
-  | [] => ([], [])
-  | a :: l =>
-    let eo := evenOdd l
-    (CoeffList.sub [a] (CoeffList.shift 1 eo.2), eo.1)
+that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). The two components
+are computed by separate recursions (`evenPart`, `oddPart`), so that the kernel does not unfold
+a shared recursive call twice per step. -/
+@[expose] def evenOdd (f : List ℚ) : List ℚ × List ℚ := (evenPart f, oddPart f)
+
+private theorem oddPart_cons : ∀ (c : ℚ) (l : List ℚ), oddPart (c :: l) = evenPart l
+  | _, [] => rfl
+  | _, [_] => rfl
+  | _, b :: d :: l => by rw [oddPart, oddPart_cons d l, evenPart]
+
+/-- The recursion step of `evenOdd`. -/
+theorem evenOdd_cons (a : ℚ) (l : List ℚ) :
+    evenOdd (a :: l) = (CoeffList.sub [a] (CoeffList.shift 1 (evenOdd l).2), (evenOdd l).1) := by
+  simp only [evenOdd, oddPart_cons, Prod.mk.injEq, and_true]
+  cases l with
+  | nil => rfl
+  | cons b l => rw [evenPart, oddPart_cons]
 
 /-- The coefficient lists, in `u = ω²`, of the real polynomials `R` and `I` with
 `f (i ω) * conj (g (i ω)) = R (ω²) + i ω I (ω²)` for real polynomials `f` and `g`
@@ -408,9 +433,9 @@ theorem aeval_evenOdd (f : List ℚ) (ω : ℝ) :
       ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).1) : ℝ) : ℂ) +
         (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).2) : ℝ) : ℂ) := by
   induction f with
-  | nil => simp [evenOdd]
+  | nil => simp [evenOdd, evenPart, oddPart]
   | cons a l ih =>
-    simp only [evenOdd, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
+    simp only [evenOdd_cons, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
       CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_shift, map_sub, map_pow, eq_ratCast]
     simp only [ofCoeffList_nil, mul_zero, add_zero, pow_one, map_zero]
     push_cast
