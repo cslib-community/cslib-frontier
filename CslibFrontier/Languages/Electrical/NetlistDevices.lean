@@ -481,8 +481,9 @@ private theorem param?_paramWord {k : List Char} (hk : isName k = true) (he : '=
   rw [param?, paramWord, span_append_eq he]
   simp [hk, value?_printValue hq, hl]
 
-private theorem isWord_paramWord {k : List Char} (hk : k.all (fun c => !isBlank c && c != '\n') = true)
-    {q : ℚ} (hq : isDecimal q = true) : IsWord (paramWord k q) := by
+private theorem isWord_paramWord {k : List Char}
+    (hk : k.all (fun c => !isBlank c && c != '\n') = true) {q : ℚ} (hq : isDecimal q = true) :
+    IsWord (paramWord k q) := by
   refine ⟨by simp [paramWord], fun c hc => ?_⟩
   simp only [paramWord, List.mem_append, List.mem_cons] at hc
   rcases hc with hc | rfl | hc
