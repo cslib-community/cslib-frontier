@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.LucasPrimality
+import Mathlib.Data.List.Prime
 
 /-!
 # Pratt primality certificates
@@ -91,9 +92,9 @@ theorem Step.prime_of_check {known : List ℕ} (hk : ∀ q ∈ known, q.Prime) {
     exact Nat.one_le_iff_ne_zero.2 (List.prod_ne_zero fun h0 => Nat.not_prime_zero (hfp 0 h0))
   refine lucas_primality s.prime (s.witness : ZMod s.prime) ?_ fun q hq hqd => ?_
   · rw [← Nat.cast_pow, ← ZMod.natCast_mod, ← Nat.powMod_def, hpow, Nat.cast_one]
-  · rw [← hprod, (Nat.prime_iff.1 hq).dvd_prod_iff] at hqd
-    obtain ⟨r, hr, hqr⟩ := hqd
-    obtain rfl := (Nat.prime_dvd_prime_iff_eq hq (hfp r hr)).1 hqr
+  · rw [← hprod] at hqd
+    have hr := mem_list_primes_of_dvd_prod (Nat.prime_iff.1 hq)
+      (fun r hr => Nat.prime_iff.1 (hfp r hr)) hqd
     intro h1
     have h2 : ((s.witness ^ ((s.prime - 1) / q) : ℕ) : ZMod s.prime) =
         ((1 : ℕ) : ZMod s.prime) := by
