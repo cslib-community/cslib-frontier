@@ -9,6 +9,10 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
+-- These machine boundary tests use the layer controller's internal command handlers.
+import all CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeLayerSweep
+-- Layer reply tests evaluate the internal layer encodings and reply operations.
+import all CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeLayerQueries
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -323,6 +327,46 @@ example :
       exCircuit.nextLayerAction 2 (fun _ => 1) after = .query 6 (.record 4) := by
   exact ⟨rfl, rfl⟩
 
+
+-- Naming the controller registers preserves the existing packet layout.
+open Turing.MultiTapeTM in
+example (request : LayerSweepRequest) (state : Option (NextLayerState ℕ)) :
+    encLayerControllerRegisters ⟨request, state⟩ =
+      encProd encLayerSweepRequest (encSilentOption encNextLayerState) (request, state) := rfl
+
+-- One stored state prepares the child request and the continuation for its reply.
+open Cslib.Code.JustesenFamily in
+example (seed : Fin (codeLength 9 0) → Bool) :
+    let sweep : LayerSweepRequest := ⟨9, 2, 0, List.ofFn seed, 17, 253⟩
+    let tally : Option LayerScanTally := some ⟨2, 10, none⟩
+    let state : NextLayerState (Fin 9) := ⟨7, tally, .andRight 6 4⟩
+    let call : LayerChildCommand := ⟨⟨7, tally, .record 4⟩, ⟨9, 2, 6, List.ofFn seed, 17, 253⟩⟩
+    sweep.command exCircuit (by decide) (some (state.mapIndex Fin.val)) = some (.child call) ∧
+      applyLayerReply (call.resume, some (some 3)) = some ⟨8, some ⟨3, 17, none⟩, .inspect⟩ ∧
+      sweep.command exCircuit (by decide) none = none ∧
+      sweep.command exCircuit (by decide) (some ⟨9, none, .inspect⟩) = some (.done none) := by
+  intro sweep tally state call
+  refine ⟨?_, rfl, rfl, rfl⟩
+  rw [sweep.command_of_indexed exCircuit (by decide) seed rfl state]
+  rfl
+
+-- A tied minimum has both completion routing flags and a one-bit result tag.
+open Turing Turing.MultiTapeTM in
+example :
+    let rejected := encSilentOption encLayerControllerCommand none
+    let tied := encSilentOption encLayerControllerCommand (some (.done none))
+    let read (high : Bool) (word : List Bool) :=
+      (layerRouteFlagT high).run (layerRouteFlagT high).q₀ word
+    read true rejected = [false] ∧ read false rejected = [false] ∧
+      read true tied = [true] ∧ read false tied = [true] ∧
+      (layerCommandValueT false).run (layerCommandValueT false).q₀ tied = [true] :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+-- The named OR registers preserve the original framed encoding.
+open Turing.MultiTapeTM in
+example (cursor weight : ℕ) (best : Option OrMinimum) :
+    encNextLayerOrPayload ⟨cursor, weight, best⟩ =
+      encProd encNat (encProd encNat (encSilentOption encOrMinimum)) (cursor, weight, best) := rfl
 
 -- The stored OR query validates both IDs and returns the child's reversed push word.
 example :

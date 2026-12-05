@@ -47,10 +47,8 @@ The compiled circuit:
 * provides a computable `DecidableRel` instance (`instDecidableOrChildCompileAuxPDA`) on the
   compiled circuit's `orChild` relation whenever `M.Tr` is decidable.
 
-This is original formalization for Work Package 4 of cslib-frontier #7920 (not a registered cited
-result). Native `ComputableInSpace` multi-tape Turing-machine witnesses for the gate-query
-callback, unambiguous double-counting scans (`WeightCheck`/`WeightEval`), and the uniform
-`LogCFL = UAuxPDA = coUAuxPDA` endpoint remain tracked in #7920.
+The native evaluator in `SemiUnbounded.NativeEvaluation` uses this compiler to derive the
+LogCFL equalities in #7920.
 
 ## Main definitions
 

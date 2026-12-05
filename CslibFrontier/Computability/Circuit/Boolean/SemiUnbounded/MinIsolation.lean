@@ -42,9 +42,8 @@ receive weight `0` (`seededGateWeight`). In normal form:
   polynomially bounded in `N` for logarithmic AND-depth
   (`generatedGateWeight_polynomial_of_log_depth`).
 
-This establishes the nonuniform combinatorial isolation step of #7920; uniform logspace weight
-evaluation, auxiliary pushdown automata, and the uniform `LogCFL = UAuxPDA(log n, poly)`
-endpoint remain open in #7920.
+This is the combinatorial isolation step of #7920. `SemiUnbounded.NativeEvaluation` uses
+it with the native weight generator and layer scans to prove the LogCFL equalities.
 
 ## Main definitions
 

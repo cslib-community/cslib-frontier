@@ -5049,6 +5049,7 @@ public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply
 public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MarkedWorkReset
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Cap
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Program
@@ -9340,6 +9341,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Grade
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameOverhead
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 public import CslibFrontier.DataStructure.SearchTree.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeLayerSweep
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.Game
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForestInvariant
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
@@ -9912,6 +9914,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 public import CslibFrontier.GameTheory.Congestion.AtomicSplittable
 public import CslibFrontier.Foundations.Data.Finset.OffDiag
 public import CslibFrontier.Foundations.Data.List.CommonPrefix
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeEvaluation
 public import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
@@ -11147,6 +11150,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.FlatSecurity
 public import CslibFrontier.Computability.GenericRAM.Simulation.Degree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Id
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeLayerQueries
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLiveOm
 public import CslibFrontier.Languages.Electrical.NetlistDecomposition

@@ -128,6 +128,40 @@ private theorem scanWeights_eq_some_iff [DecidableEq G]
           · simp [scanWeights, LayerScanTally.record, hq, ih hnrest, selected, hnot, htarget,
               Ne.symm htarget, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
 
+/-- Accumulate a transcript of proof trees in the same order and with the same update as
+the certificate scan. Each supplied tree contributes its weight. -/
+@[expose] def LayerTranscript.scan [DecidableEq G] (t : LayerTranscript C k) (w : G → ℕ)
+    (target : {g // C.layer g = k}) (gates : List {g // C.layer g = k})
+    (tally : LayerScanTally) : Option LayerScanTally :=
+  scanWeights (fun g => some ((t g).map (ProofTree.weight w))) (some target) gates tally
+
+/-- On a complete duplicate-free enumeration, scanning a proof-tree transcript returns its
+count, weight sum and distinguished weight. -/
+theorem LayerTranscript.scan_eq_some_iff [Fintype G] [DecidableEq G] (t : LayerTranscript C k)
+    (w : G → ℕ) (target : {g // C.layer g = k}) (gates : List {g // C.layer g = k})
+    (hn : gates.Nodup) (hall : ∀ g, g ∈ gates) (out : LayerScanTally) :
+    t.scan w target gates ⟨0, 0, none⟩ = some out ↔
+      out.count = t.selected.card ∧ out.total = ∑ g ∈ t.selected, t.weightAt w g ∧
+        out.targetWeight = (t target).map (ProofTree.weight w) := by
+  classical
+  let weight (g : {g // C.layer g = k}) := (t g).map (ProofTree.weight w)
+  have hfull : gates.toFinset = univ := eq_univ_of_forall fun g => List.mem_toFinset.mpr (hall g)
+  have hselected : univ.filter (fun g => (weight g).isSome) = t.selected := by
+    ext g
+    simp [weight, LayerTranscript.selected]
+  have hweight (g : {g // C.layer g = k}) : (weight g).getD 0 = t.weightAt w g := by
+    cases t g <;> rfl
+  have htarget : (if target ∈ t.selected then weight target else none) = weight target := by
+    cases h : t target <;> simp [LayerTranscript.selected, weight, h]
+  change scanWeights (fun g => some (weight g)) (some target) gates ⟨0, 0, none⟩ = some out ↔ _
+  have hs := scanWeights_eq_some_iff (fun g => some (weight g)) (some target) gates hn
+    ⟨0, 0, none⟩ out
+  dsimp only at hs
+  rw [hs]
+  simp only [Option.getD_some, Option.isSome_some, implies_true, true_and, hfull, hselected,
+    Nat.zero_add, hweight, htarget]
+  rfl
+
 /-- A complete scan checks the tally and returns the target's replayed weight when selected. -/
 theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
     (w : G → ℕ) (branch : LayerChoices C k) (target : {g // C.layer g = k})

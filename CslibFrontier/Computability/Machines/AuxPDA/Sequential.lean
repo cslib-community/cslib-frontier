@@ -170,6 +170,11 @@ variable (first : CountingAuxPDA k Symbol StackSym First)
 /-- A sequence enters the first machine's initial state. -/
 @[simp] theorem seq_q₀ : (first.seq second).q₀ = .inl first.q₀ := by simp [seq]
 
+/-- Starting a sequence enters its first phase with the same tapes and stack. -/
+theorem Sequential.start_seq {Source : Type*} (cfg : AuxPDA.Cfg k Symbol StackSym Source input) :
+    start (first.seq second) cfg = left second (start first cfg) := by
+  simp only [start, left, seq_q₀, Cfg.withState, Cfg.mapState, Option.elim_some]
+
 /-- Sequencing preserves the property that at most one occurrence is offered at each step. -/
 theorem seq_actions_length_le_one
     (hfirst : ∀ cfg : AuxPDA.Cfg k Symbol StackSym First input, (first.actions cfg).length ≤ 1)
@@ -304,6 +309,24 @@ theorem abs_workTapePos_le_of_deterministic_first
     subst middle
     exact (hnext after final hf i).trans (Int.ofNat_le.mpr (le_max_right _ _))
 
+/-- If every continuation from a halted first phase has the same clock bound, the
+sequence adds at most that clock to the first phase's head bound. -/
+theorem abs_workTapePos_le_of_second_haltsWithin
+    {cfg : AuxPDA.Cfg k Symbol StackSym First input} {r n : ℕ}
+    (hfirst : ∀ indices out, first.runBranch cfg indices = some out →
+      ∀ i, |out.tapes.workTapePos i| ≤ (r : ℤ))
+    (hsecond : ∀ before middle, first.runBranch cfg before = some middle → middle.Halted →
+      second.HaltsWithin n (start second middle))
+    {indices out} (h : (first.seq second).runBranch (left second cfg) indices = some out) :
+    ∀ i, |out.tapes.workTapePos i| ≤ (r + n : ℕ) := by
+  apply runBranch_workTapePos first second cfg
+    (P := fun pos => ∀ i, |pos i| ≤ (r + n : ℕ)) _ _ h
+  · intro before middle hr i
+    exact (hfirst before middle hr i).trans (Int.ofNat_le.mpr (Nat.le_add_right _ _))
+  · intro before middle hr hh after final hf
+    exact abs_workTapePos_le_of_length_le hf (hfirst before middle hr)
+      ((hsecond before middle hr hh).length_le hf)
+
 /-- A bounded second phase adds at most its clock to a head bound that holds throughout
 a deterministic first phase. -/
 theorem abs_workTapePos_le_of_short_second
@@ -315,15 +338,11 @@ theorem abs_workTapePos_le_of_short_second
     (hsecond : second.HaltsWithin n (Sequential.start second mid))
     {indices out} (h : (first.seq second).runBranch (left second start) indices = some out) :
     ∀ i, |out.tapes.workTapePos i| ≤ (r + n : ℕ) := by
-  apply runBranch_workTapePos first second start
-    (P := fun pos => ∀ i, |pos i| ≤ (r + n : ℕ)) _ _ h
-  · intro before middle hr i
-    exact (hfirst before middle hr i).trans (Int.ofNat_le.mpr (Nat.le_add_right _ _))
-  · intro before middle hr hh after final hf
-    have he := runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt
-    rw [he, htrace, Option.some.injEq] at hr
-    subst middle
-    exact abs_workTapePos_le_of_length_le hf (hfirst trace mid htrace) (hsecond.length_le hf)
+  apply abs_workTapePos_le_of_second_haltsWithin first second hfirst ?_ h
+  intro before middle hr hh
+  have he := runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt
+  rw [he, htrace, Option.some.injEq] at hr
+  exact hr.symm ▸ hsecond
 
 /-- Once the first phase has halted along a trace, the remaining occurrences replay
 exactly in the second phase. -/
@@ -432,6 +451,31 @@ theorem runBranch_eq_some_iff_after_deterministic_first
   · rintro ⟨after, rfl, hf⟩
     exact runBranch_append first second hbefore hmiddle hf
 
+/-- A completed composite trace with a deterministic prefix ends on the right, and
+its suffix is a completed run of the second machine. -/
+theorem runBranch_eq_some_iff_halted_after_deterministic_first
+    {cfg middle : AuxPDA.Cfg k Symbol StackSym First input} {before : List ℕ}
+    (hdet : ∀ c : AuxPDA.Cfg k Symbol StackSym First input, (first.actions c).length ≤ 1)
+    (hbefore : first.runBranch cfg before = some middle) (hmiddle : middle.Halted)
+    (out : AuxPDA.Cfg k Symbol StackSym (First ⊕ Second) input)
+    (hout : out.Halted) (indices : List ℕ) :
+    (first.seq second).runBranch (left second cfg) indices = some out ↔
+      ∃ after final, indices = before ++ after ∧
+        second.runBranch (start second middle) after = some final ∧
+        final.Halted ∧ right final = out := by
+  let final : AuxPDA.Cfg k Symbol StackSym Second input := ⟨out.tapes.withState none, out.stack⟩
+  have he : right (First := First) final = out :=
+    AuxPDA.Cfg.ext (Turing.Cfg.ext hout.symm rfl rfl rfl rfl) rfl
+  constructor
+  · intro h
+    rw [← he] at h
+    obtain ⟨after, hsplit, hrun⟩ :=
+      (runBranch_eq_some_iff_after_deterministic_first first second hdet hbefore hmiddle
+        final rfl indices).mp h
+    exact ⟨after, final, hsplit, hrun, rfl, he⟩
+  · rintro ⟨after, final, rfl, hrun, _, rfl⟩
+    exact runBranch_append first second hbefore hmiddle hrun
+
 /-- When the first phase has a unique complete trace, sequencing prepends it to the
 complete traces of the continuation, with the continuation's own clock. -/
 theorem branches_of_unique_first {cfg middle : AuxPDA.Cfg k Symbol StackSym First input}
@@ -485,6 +529,33 @@ theorem haltsWithin_left {cfg : AuxPDA.Cfg k Symbol StackSym First input} {fuel 
   intro indices middle hr hh
   rw [left_halted second middle hh]
   exact haltsWithin_right first second (hcontinuation indices middle hr hh)
+
+/-- If every completed first-phase trace reaches the same configuration, the second
+phase only needs a clock from that configuration. -/
+theorem haltsWithin_left_of_unique_first
+    {cfg middle : AuxPDA.Cfg k Symbol StackSym First input} {fuel bound : ℕ}
+    (hfirst : first.HaltsWithin fuel cfg)
+    (hunique : ∀ indices out, first.runBranch cfg indices = some out → out.Halted →
+      out = middle)
+    (hsecond : second.HaltsWithin bound (start second middle)) :
+    (first.seq second).HaltsWithin (fuel + bound) (left second cfg) :=
+  haltsWithin_left first second hfirst fun indices out hr hh =>
+    (hunique indices out hr hh).symm ▸ hsecond
+
+/-- A deterministic first phase with a known complete trace reaches only that trace's
+endpoint, so its continuation contributes just the clock from that endpoint. -/
+theorem haltsWithin_left_of_deterministic_first
+    {cfg middle : AuxPDA.Cfg k Symbol StackSym First input} {before : List ℕ}
+    {fuel bound : ℕ}
+    (hdet : ∀ c : AuxPDA.Cfg k Symbol StackSym First input, (first.actions c).length ≤ 1)
+    (hfirst : first.HaltsWithin fuel cfg)
+    (hbefore : first.runBranch cfg before = some middle) (hmiddle : middle.Halted)
+    (hsecond : second.HaltsWithin bound (start second middle)) :
+    (first.seq second).HaltsWithin (fuel + bound) (left second cfg) := by
+  refine haltsWithin_left_of_unique_first first second hfirst ?_ hsecond
+  intro indices out hr hh
+  have he := runBranch_unique_of_actions_length_le_one first hdet hr hbefore hh hmiddle
+  exact Option.some.inj ((he ▸ hr).symm.trans hbefore)
 
 /-- Appending a deterministic continuation with a uniform halting clock preserves the
 multiplicity of completed first-phase traces. The correspondence appends the continuation
@@ -742,6 +813,18 @@ theorem runBranch_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input)
   | succ index =>
     simpa only [dispatch, List.getElem?_cons_succ, List.getElem?_nil, Option.bind_none,
       Nat.succ_ne_zero, ite_false] using h
+
+/-- A successful nonempty trace through a singleton dispatch starts at occurrence zero
+and ends at the tagged result of the selected phase. -/
+theorem runBranch_entry_eq_some_iff (cfg : AuxPDA.Cfg k Symbol StackSym First input)
+    (index : ℕ) (indices : List ℕ)
+    (out : AuxPDA.Cfg k Symbol StackSym (Option (Σ tag, State tag)) input) :
+    (dispatch phase select).runBranch (entry State cfg) (index :: indices) = some out ↔
+      index = 0 ∧ ∃ reached, (phase (selected select cfg)).runBranch
+        (start phase (selected select cfg) cfg) indices = some reached ∧
+        embed (selected select cfg) reached = out := by
+  rw [runBranch_entry]
+  by_cases hi : index = 0 <;> simp [hi, Option.map_eq_some_iff]
 
 /-- Tagging a case configuration preserves whether it has halted. -/
 theorem embed_halted_iff (tag : Tag)

@@ -2572,7 +2572,8 @@ private theorem exists_replayBufferedQuery_of_inSpace {Register Input Answer : T
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace in
 /-- Lift an in-space query using compiler parameters on the read-only input directly to a
-buffered deterministic query machine with polynomial clock and logarithmic workspace. -/
+buffered deterministic query machine with polynomial clock and logarithmic workspace.
+The same in-space certificate bounds the encoded answer length. -/
 private theorem exists_replayBufferedQuery_of_budget {R A B : Type}
     (encR : R ↪ List Bool) (encA : A ↪ List Bool) (encB : B ↪ List Bool) (s t : A → ℕ)
     (hs : ComputableInSpace s encA encNat (fun a => (encA a).length.log2 + 1))
@@ -2585,20 +2586,34 @@ private theorem exists_replayBufferedQuery_of_budget {R A B : Type}
       (fun p : R × A => s p.2) ≼ budget →
       ComputableInSpace (fun p => t p.2) (encProd encR encA) encNat budget →
       ComputableInSpace f (encProd encR encA) encB budget) :
-    ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (B d W : ℕ),
+    ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q)
+      (B d W outputFactor : ℕ),
       ∀ r a, (encR r).length ≤ widthFactor * ((encA a).length.log2 + 1) →
         ReplayBufferedQuery tm (encA a) (encR r) (encB (f (r, a)))
-          (B * ((encA a).length + 1) ^ d) (W * ((encA a).length.log2 + 1)) := by
+          (B * ((encA a).length + 1) ^ d) (W * ((encA a).length.log2 + 1)) ∧
+        (encB (f (r, a))).length ≤ outputFactor * ((encA a).length.log2 + 1) := by
   let budget := replayQueryBudget encR encA
   have hlog : (fun p : R × A => (encA p.2).length.log2 + 1) ≼ budget :=
     .of_le fun _ => Nat.le_add_left _ _
   have hctx : CoversContext encR encA budget := replayQueryBudget_covers encR encA
   obtain ⟨r, hr⟩ := hradius
+  have hprogram := hf hctx (budget_ofInput hs hctx hlog)
+    (.trans ⟨r, fun p => hr p.2⟩ hlog) (budget_ofInput ht hctx hlog)
   obtain ⟨k, Q, hQ, tm, B, d, W, hRun⟩ := exists_replayBufferedQuery_of_inSpace
     (fun p : R × A => (encR p.1).length ≤ widthFactor * ((encA p.2).length.log2 + 1))
-    widthFactor (hf hctx (budget_ofInput hs hctx hlog) (.trans ⟨r, fun p => hr p.2⟩ hlog)
-      (budget_ofInput ht hctx hlog)) hctx (fun _ hp => hp)
-  exact ⟨k, Q, hQ, tm, B, d, W, fun reg a hreq => hRun (reg, a) hreq⟩
+    widthFactor hprogram hctx (fun _ hp => hp)
+  obtain ⟨c, hlength⟩ := hprogram.length_le
+  refine ⟨k, Q, hQ, tm, B, d, W, c * (widthFactor + 2), fun reg a hreq =>
+    ⟨hRun (reg, a) hreq, ?_⟩⟩
+  let L := (encA a).length.log2 + 1
+  have hL : 1 ≤ L := Nat.succ_pos _
+  change (encR reg).length ≤ widthFactor * L at hreq
+  have hwidth : (encR reg).length + L + 1 ≤ (widthFactor + 2) * L := by
+    rw [Nat.add_mul, Nat.two_mul]
+    omega
+  exact (hlength (reg, a)).trans (by
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left c hwidth)
 
 /-- Width of the seed and total-weight register for a compiled replay. -/
 def replayWeightWordWidth (count potential : ℕ) : ℕ :=
@@ -5235,17 +5250,17 @@ theorem exists_compiledReplayRoot {A : Type} {encA : A ↪ List Bool}
     have hL : 1 ≤ (n a).log2 + 1 := Nat.succ_pos _
     dsimp only [width, replayWeightWordWidth, wordFactor, gateFactor]
     nlinarith
-  obtain ⟨kw, Qw, fQw, weightTM, Bw, dw, Ww, runW⟩ :=
+  obtain ⟨kw, Qw, fQw, weightTM, Bw, dw, Ww, _, runW⟩ :=
     exists_replayBufferedQuery_of_budget encReplayWeightQuery encA encReplayWeightState
       (fun a => s (n a)) (fun a => t (n a)) hs ht hradius (2 * gateFactor + wordFactor + 1)
       fun hctx hs' hr' ht' => compileAuxPDA_replayWeightAdvance_inSpace M eStack eState
         hctx hs' hr' ht'
-  obtain ⟨ki, Qi, fQi, kindTM, Bi, di, Wi, runI⟩ :=
+  obtain ⟨ki, Qi, fQi, kindTM, Bi, di, Wi, _, runI⟩ :=
     exists_replayBufferedQuery_of_budget encBits encA (encGateKind encBits)
       (fun a => s (n a)) (fun a => t (n a)) hs ht hradius gateFactor
       fun hctx hs' hr' ht' => compileAuxPDA_replayGateKind_inSpace M eStack eState
         hctx hs' hr' ht'
-  obtain ⟨ko, Qo, fQo, orTM, Bo, dO, Wo, runO⟩ :=
+  obtain ⟨ko, Qo, fQo, orTM, Bo, dO, Wo, _, runO⟩ :=
     exists_replayBufferedQuery_of_budget (encProd encBits encBits) encA (encSilentOption encBits)
       (fun a => s (n a)) (fun a => t (n a)) hs ht hradius (3 * gateFactor + 1)
       fun hctx hs' hr' ht' => compileAuxPDA_replayOrWords_inSpace M eStack eState
@@ -5315,21 +5330,22 @@ theorem exists_compiledReplayRoot {A : Type} {encA : A ↪ List Bool}
       have h2 := (length_encReplayWeightState_le seed ht₀).trans (hwidth a)
       simpa only [C, w, L, n, encReplayWeightQuery, encProd_apply, encBits_apply,
         replayWeightAdvance_binaryWord] using
-        runW (finWord g, ⟨List.ofFn seed, total⟩) a (by
+        (runW (finWord g, ⟨List.ofFn seed, total⟩) a (by
           simp only [encReplayWeightQuery, length_encProd, encBits_apply, length_finWord,
             Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
           dsimp only [count, n, L] at h1 h2 ⊢
-          omega) lay tps hds stk)
+          omega)).1 lay tps hds stk)
     (fun g m lay tps hds stk => by
       simpa only [C, L, n, encBits_apply, replayGateKind_binaryWord] using
-        runI (finWord g) a (by simpa only [encBits_apply, length_finWord] using hgate a)
+        (runI (finWord g) a (by simpa only [encBits_apply, length_finWord] using hgate a)).1
           lay tps hds stk)
     (fun g guess hlen m lay tps hds stk => by
       have h1 := hgate a
       simpa only [C, L, n, replayOrWords_binaryWord] using
-        runO (finWord g, guess) a (by
+        (runO (finWord g, guess) a (by
           dsimp only [count, n, L] at h1 hlen ⊢
-          enc_len [length_finWord, hlen, Nat.add_mul, Nat.one_mul, Nat.mul_assoc]) lay tps hds stk)
+          enc_len [length_finWord, hlen, Nat.add_mul, Nat.one_mul, Nat.mul_assoc])).1
+          lay tps hds stk)
     loopCfg [root] 0
     ((startReplayStack_runBranch layout cfg root weight hcfg hstate hframe).2.2.withState _)
     ((Nat.zero_add _).symm ▸ Nat.mul_le_mul_right (weightBound (n a)) (hvisits a root))
