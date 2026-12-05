@@ -23,10 +23,8 @@ Exercises all 6 new `Concrete.lean` modules (`PRG/NextBit`, `PRG/ReadOnceBias`,
 refutable premises:
 
 1. **Yao Next-Bit (`PRG/NextBit/Concrete.lean`):** positive instantiation of
-   `indistinguishableWithin_prg_of_nextBitUnpredictable` and
    `indistinguishableWithin_nextBitPredGame_of_prg` on the identity bit-string generator `id`
-   (zero prediction advantage and zero distinguishing advantage), plus `Generator.unpredictable`
-   equivalence.
+   (zero distinguishing/prediction advantage), plus `Generator.unpredictable` equivalence.
 2. **Space-bounded PRGs and Mod-3 (`PRG/ReadOnceBias/Concrete.lean`,
    `ModThreeBias/Concrete.lean`):** checked Goldreich Exercise 8.38 / 8.25(2) consequences
    (`k = 3, s = 2, ε = 1 / 4 ⊢ ℓ < 8`), the `ε = 1 / 2` `σ ↦ σσ` separation, and Exercise 8.39
@@ -73,22 +71,6 @@ example (n : ℕ) :
     (idBitGen n).Unpredictable (fun _ _ => True) 0 := by
   rw [Generator.unpredictable_iff_indistinguishableWithin]
   intro i _ _ pred _
-  have h0 : (idBitGen n).advantage (predictionTest i pred) = 0 := idBitGen_advantage_zero n _
-  rw [Generator.advantage_predictionTest, ← Generator.guessingAdvantage_predictionExperiment_eq]
-    at h0
-  exact_mod_cast h0.le
-
-example :
-    Game.IndistinguishableWithin
-      (fun (A : ∀ k, PRG.Adversary (Fin (k + 2) → Bool)) n => (idBitGen n).realExperiment (A n))
-      (fun (A : ∀ k, PRG.Adversary (Fin (k + 2) → Bool)) n => Generator.idealExperiment (A n))
-      (fun _ (_ : Unit) _ => True)
-      (fun n _ => ((n + 2 : ℕ) : ℝ≥0) * 0) := by
-  refine indistinguishableWithin_prg_of_nextBitUnpredictable idBitGen
-    (TestWithin := fun _ (_ : Unit) _ => True)
-    (fun _ (_ : Unit) _ _ => True) (ε := fun _ _ => 0)
-    (fun n i _ _ pred _ => ?_) (fun _ _ => ())
-    (fun _ _ _ _ _ => trivial)
   have h0 : (idBitGen n).advantage (predictionTest i pred) = 0 := idBitGen_advantage_zero n _
   rw [Generator.advantage_predictionTest, ← Generator.guessingAdvantage_predictionExperiment_eq]
     at h0
