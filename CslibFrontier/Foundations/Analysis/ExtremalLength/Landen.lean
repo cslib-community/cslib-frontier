@@ -46,7 +46,6 @@ filter.
 ## Main definitions
 
 * `Complex.twoSlitCap s`: the capacity of the two-slit ring with plates `[0, s]` and `[1, ∞]`.
-* `Complex.landenNum t`, `Complex.landenDen t`: the numerator and denominator of `m_t ^ 2`.
 * `Complex.upChainOk`, `Complex.upEnd`, `Complex.downChainOk`: the rational Landen chains.
 
 ## Main results
@@ -65,15 +64,15 @@ the unit disk. The finite bounds depend on the chosen rational parameters. For e
 it from `s = 1 / 16` with `b = 1 / 60` gives down-chains whose upper bounds double at each step.
 -/
 
-@[expose] public section
+public section
 
-open MeasureTheory Set Filter Topology Real Polynomial
+open Set Filter Topology Real Polynomial
 open scoped ENNReal
 
 namespace Complex
 
 /-- The capacity of the **two-slit ring** with plates `[0, s]` and `[1, ∞]` on the real axis. -/
-noncomputable def twoSlitCap (s : ℝ) : ℝ≥0∞ :=
+@[expose] noncomputable def twoSlitCap (s : ℝ) : ℝ≥0∞ :=
   condenserCap (((↑) : ℝ → ℂ) '' Icc 0 s) (((↑) : ℝ → ℂ) '' Ici 1)
 
 /-- The capacity of the two-slit ring grows with the inner plate. -/
@@ -81,13 +80,13 @@ theorem twoSlitCap_mono {s s' : ℝ} (h : s ≤ s') : twoSlitCap s ≤ twoSlitCa
   condenserCap_mono (image_mono (Icc_subset_Icc le_rfl h)) le_rfl
 
 /-- The numerator `(-(1 + t) X + 2 t) ^ 2` of the Landen map `m_t ^ 2`. -/
-noncomputable def landenNum (t : ℝ) : ℂ[X] := mobiusNum t ^ 2
+private noncomputable def landenNum (t : ℝ) : ℂ[X] := mobiusNum t ^ 2
 
 /-- The denominator `((1 + t) X - 2) ^ 2` of the Landen map `m_t ^ 2`. -/
-noncomputable def landenDen (t : ℝ) : ℂ[X] := mobiusDen t ^ 2
+private noncomputable def landenDen (t : ℝ) : ℂ[X] := mobiusDen t ^ 2
 
 /-- The Landen map is the square of the Möbius map `m_t`. -/
-theorem eval_landen (t : ℝ) (z : ℂ) :
+private theorem eval_landen (t : ℝ) (z : ℂ) :
     (landenNum t).eval z / (landenDen t).eval z =
       ((mobiusNum t).eval z / (mobiusDen t).eval z) ^ 2 := by
   rw [landenNum, landenDen, eval_pow, eval_pow, div_pow]
@@ -98,34 +97,10 @@ plates of the ring with inner plate `[0, t ^ 2]`. The condenser pull-back lemma 
 `twoSlitCap (4 t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2)`. -/
 theorem twoSlitCap_le_two_mul {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
     twoSlitCap (4 * t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2) := by
-  have hden1 : (mobiusDen t).eval 1 ≠ 0 := by
-    rw [eval_mobiusDen]
-    exact_mod_cast (show (1 + t) * 1 - 2 ≠ (0 : ℝ) by linarith)
-  have hden0 : (mobiusDen t).eval 0 ≠ 0 := by simp
-  have hq0 : landenDen t ≠ 0 := fun h => by
-    have := congrArg (Polynomial.eval 0) h
-    rw [landenDen, eval_pow, Polynomial.eval_zero] at this
-    exact hden0 (pow_eq_zero_iff two_ne_zero |>.mp this)
   have hpdeg : (landenNum t).natDegree ≤ 2 :=
-    (natDegree_pow_le_of_le 2 natDegree_linear_le).trans (by norm_num)
+    (natDegree_pow_le_of_le 2 (natDegree_mobiusNum_le t)).trans (by norm_num)
   have hqdeg : (landenDen t).natDegree ≤ 2 :=
-    (natDegree_pow_le_of_le 2 natDegree_linear_le).trans (by norm_num)
-  have e0 : (landenNum t).eval 0 / (landenDen t).eval 0 = ((t ^ 2 : ℝ) : ℂ) := by
-    rw [eval_landen, eval_mobiusNum, eval_mobiusDen]; push_cast; field_simp; ring
-  have e1 : (landenNum t).eval 1 / (landenDen t).eval 1 = 1 := by
-    rw [eval_landen, div_eq_one_iff_eq hden1 |>.mpr, one_pow]
-    rw [eval_mobiusNum, eval_mobiusDen]; ring
-  have hden1' : (landenDen t).eval 1 ≠ 0 := by
-    rw [landenDen, eval_pow]; exact pow_ne_zero 2 hden1
-  have hden0' : (landenDen t).eval 0 ≠ 0 := by
-    rw [landenDen, eval_pow]; exact pow_ne_zero 2 hden0
-  have hnc := Polynomial.forall_sub_C_mul_ne_zero_of_eval_div_ne hden0' hden1'
-    (p := landenNum t) (by
-      rw [e0, e1]
-      intro h
-      have := congrArg Complex.re h
-      simp only [ofReal_re, one_re] at this
-      nlinarith)
+    (natDegree_pow_le_of_le 2 (natDegree_mobiusDen_le t)).trans (by norm_num)
   have hcast : ∀ x : ℝ, (landenNum t).eval (x : ℂ) / (landenDen t).eval (x : ℂ) =
       ((((-(1 + t) * x + 2 * t) / ((1 + t) * x - 2)) ^ 2 : ℝ) : ℂ) := by
     intro x
@@ -133,17 +108,14 @@ theorem twoSlitCap_le_two_mul {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
     push_cast; ring
   have hmul := condenserCap_le_mul_of_rational (E := ((↑) : ℝ → ℂ) '' Icc 0 (t ^ 2))
     (F := ((↑) : ℝ → ℂ) '' Ici 1) (E' := ((↑) : ℝ → ℂ) '' Icc 0 (4 * t / (1 + t) ^ 2))
-    (F' := ((↑) : ℝ → ℂ) '' Ici 1) hq0 hpdeg hqdeg hnc ?_ ?_ ?_ ?_
+    (F' := ((↑) : ℝ → ℂ) '' Ici 1) two_ne_zero hpdeg hqdeg ?_ ?_ ?_ ?_
   · simpa [twoSlitCap] using hmul
-  · intro z hq hp
-    rw [landenDen, eval_pow, pow_eq_zero_iff two_ne_zero, eval_mobiusDen] at hq
-    rw [landenNum, eval_pow, pow_eq_zero_iff two_ne_zero, eval_mobiusNum,
-      show -(1 + (t : ℂ)) * z = -((1 + t) * z) by ring, sub_eq_zero.mp hq] at hp
-    have := congrArg Complex.re hp
-    simp at this
-    linarith
+  · intro z hq
+    rw [landenDen, eval_pow, pow_eq_zero_iff two_ne_zero] at hq
+    rw [landenNum, eval_pow]
+    exact pow_ne_zero 2 (eval_mobiusNum_ne_zero ht1.ne hq)
   · rintro _ ⟨x, ⟨hx0, hx⟩, rfl⟩
-    obtain ⟨hd, hab⟩ := abs_mobius_le ht0 ht1 hx0 hx
+    obtain ⟨hd, hab⟩ := abs_mobius_le ht0.le ht1 hx0 hx
     refine ⟨?_, ?_⟩
     · rw [landenDen, eval_pow, eval_mobiusDen]
       exact pow_ne_zero 2 (by exact_mod_cast hd.ne)
@@ -160,8 +132,8 @@ theorem twoSlitCap_le_two_mul {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
       rw [hcast]
       refine ⟨_, ?_, rfl⟩
       rw [mem_Ici, ← sq_abs]
-      exact one_le_pow₀ (one_le_abs_mobius ht0 ht1 hx hd)
-  · have h := (tendsto_mobius_cocompact ht0 ht1).pow 2
+      exact one_le_pow₀ (one_le_abs_mobius (by linarith) ht1.le hx hd)
+  · have h := (tendsto_mobius_cocompact (t := t) (by linarith)).pow 2
     rw [show ((-1 : ℂ)) ^ 2 = ((1 : ℝ) : ℂ) by norm_num] at h
     refine (h.congr fun z => (eval_landen t z).symm).mono_right ?_
     exact (nhds_le_nhdsSet (mem_image_of_mem _ (show (1 : ℝ) ∈ Ici 1 from le_rfl))).trans
@@ -172,20 +144,20 @@ theorem twoSlitCap_le_two_mul {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
 /-- The **up-chain** check for a lower bound on `twoSlitCap s`. Each parameter `t` of the list
 must satisfy `0 < t < 1` and `t ^ 2 ≤ s`; the next inner plate is `4 t / (1 + t) ^ 2`. The final
 inner plate must lie in `(0, 1)`. -/
-def upChainOk : ℚ → List ℚ → Bool
+@[expose] def upChainOk : ℚ → List ℚ → Bool
   | s, [] => decide (0 < s) && decide (s < 1)
   | s, t :: ts => decide (0 < t) && decide (t < 1) && decide (t ^ 2 ≤ s) &&
       upChainOk (4 * t / (1 + t) ^ 2) ts
 
 /-- The final inner plate `[0, upEnd s ts]` of an up-chain. -/
-def upEnd : ℚ → List ℚ → ℚ
+@[expose] def upEnd : ℚ → List ℚ → ℚ
   | s, [] => s
   | _, t :: ts => upEnd (4 * t / (1 + t) ^ 2) ts
 
 /-- The **down-chain** check for an upper bound on `twoSlitCap s`. Each parameter `t` of the list
 must satisfy `0 < t < 1` and `s ≤ 4 t / (1 + t) ^ 2`; the next inner plate is `t ^ 2`. The final
 annulus parameter `b` must satisfy `0 < b < 1` and `s ≤ 4 b / (1 + b) ^ 2` for the last plate. -/
-def downChainOk : ℚ → List ℚ → ℚ → Bool
+@[expose] def downChainOk : ℚ → List ℚ → ℚ → Bool
   | s, [], b => decide (0 < b) && decide (b < 1) && decide (s ≤ 4 * b / (1 + b) ^ 2)
   | s, t :: ts, b => decide (0 < t) && decide (t < 1) && decide (s ≤ 4 * t / (1 + t) ^ 2) &&
       downChainOk (t ^ 2) ts b
@@ -200,7 +172,7 @@ theorem ofReal_div_two_pow_le_twoSlitCap (s : ℚ) (ts : List ℚ) (h : upChainO
   | nil =>
     simp only [upChainOk, Bool.and_eq_true, decide_eq_true_eq] at h
     simp only [upEnd, List.length_nil, pow_zero, div_one]
-    exact ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit (by exact_mod_cast h.1)
+    exact ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit (by exact_mod_cast h.1.le)
       (by exact_mod_cast h.2)
   | cons t ts ih =>
     simp only [upChainOk, Bool.and_eq_true, decide_eq_true_eq] at h
