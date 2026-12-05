@@ -7,6 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
+
 /-!
 # Lines, words and the framing of netlist texts
 
