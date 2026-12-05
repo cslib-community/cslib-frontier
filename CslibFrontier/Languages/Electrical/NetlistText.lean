@@ -89,6 +89,9 @@ current-controlled sources `F`, `H`, behavioural sources `B`), every other direc
 `.ac`), continuation lines (`+`), parameter expressions and malformed values. A netlist that
 `parse` accepts may still fail `Cslib.Electrical.Netlist.check` (a nonpositive `R`, `C` or `L`),
 and then no certificate is accepted for it.
+Diodes, level-1 MOSFETs and their `.model` cards are read by
+`Cslib.Electrical.Text.parseDevices` (`CslibFrontier.Languages.Electrical.NetlistDevices`),
+which reads the other lines with this reader.
 
 **Checking a reading.** A reading is stated as `parse s = .ok P` and a rejection as
 `parse s = .error msg`, both proved by the kernel. Prove them with `decide_parse`

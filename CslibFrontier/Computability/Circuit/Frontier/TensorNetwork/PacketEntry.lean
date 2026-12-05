@@ -122,13 +122,13 @@ group. -/
 /-- The source group of the mode `(q, y₀, b)`: the group of the columns of its tile. -/
 @[simp] theorem cauchyModeSplitting_source [Fintype P] :
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source =
-      fun Z => if (Z.2.1 : ℕ).testBit i then (sym Z.1).1 else (sym Z.1).2 := by
+      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).1 else (sym q).2 := by
   unfold cauchyModeSplitting; rfl
 
 /-- The target group of the mode `(q, y₀, b)`: the other group of its packet. -/
 @[simp] theorem cauchyModeSplitting_target [Fintype P] :
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').target =
-      fun Z => if (Z.2.1 : ℕ).testBit i then (sym Z.1).2 else (sym Z.1).1 := by
+      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).2 else (sym q).1 := by
   unfold cauchyModeSplitting; rfl
 
 /-- The mode coefficients are `cauchyModeCoeff`. -/
