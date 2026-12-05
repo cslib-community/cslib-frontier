@@ -9,15 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.KeyExchange
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -32,8 +25,8 @@ Definition 15.2 and equation (15.7), p. 625; background attribution to Joux, ANT
 Cryptology* 2004, without claimed primary-source locators). Groups are written additively as
 `ZMod q`-modules with bilinear pairing `P.pair d : G₀ d → G₁ d → GT d`.
 
-To match `PairingGroupFamily.DBDHInput` ([BonehShoup2023], Attack Game 15.8, p. 649) over an
-asymmetric pairing:
+To match `PairingGroupFamily.DBDHInput` ([BonehShoup2023], Attack Game 15.8, p. 649), whether
+`P` is asymmetric or symmetric (where `u₀ = u₁ = α • g₀`):
 
 * Alice draws `α`, publishes `(u₀, u₁) = (α • g₀, α • g₁)`, and derives `α • P.pair d v₀ w₁`;
 * Bob draws `β`, publishes `v₀ = β • g₀`, and derives `β • P.pair d u₀ w₁`;
@@ -79,8 +72,8 @@ matches Alice and Bob.
 * `Cslib.Crypto.Protocols.TripartiteDH.advantage_eavGame_jouxKeyExchangeProb_le`,
   `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchangeProb_eavSecure`: explicit `6 / 2 ^ n`
   sampling-loss bound and passive eavesdropper security (`KeyExchange.EavSecure`) against
-  `jouxIdealKey` under `PairingGroupFamily.DecisionBDH` ([BonehShoup2023], Attack Game 15.8 and
-  Definition 15.12, pp. 649–650).
+  `jouxIdealKey` under `PairingGroupFamily.DecisionBDH` ([BonehShoup2023], Section 15.6.3.2,
+  Attack Game 15.8 and Definition 15.12, pp. 649–650).
 * `Cslib.Crypto.Protocols.TripartiteDH.jouxMitmExecution_keys`,
   `Cslib.Crypto.Protocols.TripartiteDH.map_aliceView_jouxMitmExecution`,
   `Cslib.Crypto.Protocols.TripartiteDH.map_bobView_jouxMitmExecution`,
@@ -96,19 +89,20 @@ matches Alice and Bob.
 ## Scope
 
 Security is established against passive eavesdroppers (`KeyExchange.EavSecure`) under
-`PairingGroupFamily.DecisionBDH` (requiring an asymmetric `DecisionBDH`-hard pairing family;
-symmetric pairings fail DDH per `PairingGroupFamily.not_ddh_of_symmetric`) with raw target-group
-keys (`jouxIdealKey`) rather than KDF-derived bit strings (`KeyExchange.EavSecureBits`). Fair-coin
-execution incurs statistical error `≤ 3 / 2 ^ n` per execution (`#5293`). Unauthenticated
-tripartite DH does not resist active man-in-the-middle attacks (`jouxMitmExecution`); deriving
-uniform bit-string keys and authenticated tripartite key exchange are tracked in `#640` and
-`#5739`.
+`PairingGroupFamily.DecisionBDH` (valid for both asymmetric and symmetric pairing families that
+satisfy `DecisionBDH`; in a symmetric pairing `P.G₁ = P.G₀.self`, Alice's shares satisfy
+`u₀ = u₁` and source-group DDH breaks via `PairingGroupFamily.not_ddh_of_symmetric` without
+refuting `DecisionBDH`) with raw target-group keys (`jouxIdealKey`) rather than KDF-derived bit
+strings (`KeyExchange.EavSecureBits`). Fair-coin execution incurs statistical error `≤ 3 / 2 ^ n`
+per execution (`#5293`). Unauthenticated tripartite DH does not resist active man-in-the-middle
+attacks (`jouxMitmExecution`); deriving uniform bit-string keys and authenticated tripartite key
+exchange are tracked in `#640` and `#5739`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 15.4 (Definition 15.2 and equation (15.7), p. 625) and
-  Section 15.6 (Attack Game 15.8 and Definition 15.12, pp. 649–650).
+  Section 15.6.3.2 (Attack Game 15.8 and Definition 15.12, pp. 649–650).
 -/
 
 public section
@@ -525,7 +519,9 @@ theorem jouxMitmExecution_keys (d : P.G₀.Desc) :
       adversaryBobKey := (α' * β * γ) • P.GT.generator d } : JouxMitmOutcome P))
     hA1 hB2
 
-/-- Alice's marginal view in `jouxMitmExecution` is indistinguishable from an honest execution. -/
+/-- Alice's marginal view in `jouxMitmExecution` equals the honest eavesdropper view
+`KeyExchange.realView` of `jouxExecution` (exact `PMF` equality of transcript and key, omitting
+private exponents). -/
 theorem map_aliceView_jouxMitmExecution (d : P.G₀.Desc) :
     (jouxMitmExecution P d).map JouxMitmOutcome.aliceView =
       realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
@@ -534,7 +530,9 @@ theorem map_aliceView_jouxMitmExecution (d : P.G₀.Desc) :
   peel_binds α
   rw [PMF.bind_comm]
 
-/-- Carol's marginal view in `jouxMitmExecution` equals Alice's marginal view. -/
+/-- Carol's marginal view in `jouxMitmExecution` equals the honest eavesdropper view
+`KeyExchange.realView` of `jouxExecution` (exact `PMF` equality matching
+`map_aliceView_jouxMitmExecution`). -/
 theorem map_carolView_jouxMitmExecution (d : P.G₀.Desc) :
     (jouxMitmExecution P d).map JouxMitmOutcome.carolView =
       realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
@@ -544,7 +542,9 @@ theorem map_carolView_jouxMitmExecution (d : P.G₀.Desc) :
   obtain ⟨hA, _, hC⟩ := joux_three_way_identity P d α β' γ
   rw [hA, hC]
 
-/-- Bob's marginal view in `jouxMitmExecution` is indistinguishable from an honest execution. -/
+/-- Bob's marginal view in `jouxMitmExecution` equals the honest eavesdropper view
+`KeyExchange.realView` of `jouxExecution` (exact `PMF` equality of transcript and key, omitting
+private exponents). -/
 theorem map_bobView_jouxMitmExecution (d : P.G₀.Desc) :
     (jouxMitmExecution P d).map JouxMitmOutcome.bobView =
       realView ((jouxExecution P d).map JouxOutcome.toKeyExchangeOutcome) := by
