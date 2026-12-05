@@ -75,13 +75,14 @@ register_result "knapsack-box-psatz" where
     bound and exact matching upper bounds on the unit-weight 0/1 knapsack system \
     insert (Algebraic.subsetSumPoly (fun _ => 1) r) (Psatz.booleanAxioms ι F) together with the \
     explicit 0/1 box inequalities Psatz.boxIneqs ι F (X_i ≥ 0, 1 - X_i ≥ 0) over any strictly \
-    ordered field F and [Fintype ι], built by conditioning Grigoriev's (2001) pseudo-expectation \
-    on disjoint box-inequality products and adapting Lee–Prakash–de Wolf–Yuen's (CCC 2016, \
+    ordered field F and [Fintype ι], extending Grigoriev's (2001) pseudo-expectation using Boolean \
+    idempotence and adapting Lee–Prakash–de Wolf–Yuen's (CCC 2016, \
     Theorem 4.3 / Lemma 4.4) falling-factorial construction with box factors directly in place of \
     squares: \
     (1) Psatz.not_refutableInDegree_subsetSumPoly_one rules out refutations of degree d ≤ k + 1 \
-    whenever k < r < n - k (via Psatz.knapsackPseudoExpectation, whose conditioning prefactor is \
-    positive under k < r < n - k and |A| + |B| ≤ k + 1). \
+    whenever k < r < n - k. Psatz.knapsackPseudoExpectation uses Boolean idempotence to apply \
+    Grigoriev's squares-only positivity, and forward differences when only the box factors \
+    contribute to the degree. \
     (2) Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt gives the exact \
     exterior threshold 1 ≤ d for [Nonempty ι] (n ≥ 1) and r < 0 or n < r (without [Nonempty ι], \
     n = 0 and r ≠ 0 admits a degree-0 refutation). \

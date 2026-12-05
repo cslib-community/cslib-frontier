@@ -69,9 +69,9 @@ the construction to explicit `0/1` box inequalities yields exact `SOS.Psatz` thr
   Nullstellensatz completeness matches Grigoriev's lower bound to the exact integer
   (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`).
 * **`0/1` box-inequality Positivstellensatz (`SOS.Psatz` with `Psatz.boxIneqs ι F`):**
-  conditioning Grigoriev's linear functional `knapsackLinearMap r` on
-  `∏_{i ∈ A} Xᵢ · ∏_{j ∈ B} (1 - Xⱼ)`
-  yields a degree-`d` `Psatz.PseudoExpectation` for `k < r < n - k` and `d ≤ k + 1`
+  Grigoriev's linear functional `knapsackLinearMap r` is nonnegative on the required squared
+  polynomials multiplied by box products. It gives a degree-`d` `Psatz.PseudoExpectation`
+  for `k < r < n - k` and `d ≤ k + 1`
   (`SOS.Psatz.knapsackPseudoExpectation`, `SOS.Psatz.not_refutableInDegree_subsetSumPoly_one`).
   Explicit degree-`1` exterior refutations and degree-`(k + 2)` falling-factorial box-product
   refutations (adapting [Lee, Prakash, de Wolf and Yuen, Theorem 4.3 and Lemma 4.4]
@@ -107,15 +107,14 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
    `λ_t(r) = (r)_t (n - r)_t / (n)_{2t}` on degree-`t` harmonics. Under `k < r < n - k` and
    `t ≤ k + 1`, `2 * t ≤ n`, every factor in `λ_t(r)` is strictly positive, proving positive
    semidefiniteness up to degree `min n (2 * k + 3)`.
-4. **Conditioning on `0/1` box inequalities:** For disjoint `A, B ⊆ ι` and any `r`, expanding
-   `∏_{j ∈ B} (1 - Xⱼ)` and applying the same forward-difference identity shows that
-   `knapsackLinearMap r (p * ∏_{i ∈ A} Xᵢ * ∏_{j ∈ B} (1 - Xⱼ))` equals the falling-factorial
-   weight `(r)_{|A|} (n - r)_{|B|} / (n)_{|A| + |B|}` times `knapsackLinearMap (r - |A|)` on the
-   remaining variables `ι \ (A ∪ B)` applied to the restriction `Xᵢ ↦ 1` (`i ∈ A`), `Xⱼ ↦ 0`
-   (`j ∈ B`). Overlapping `A ∩ B` factors out `Xᵢ(1 - Xᵢ) = -boolAxiom i` and vanishes. Under
-   `k < r < n - k` and `|A| + |B| ≤ k + 1`, the conditioning prefactor is positive (outside this
-   range it can be negative), and applying step 3 to the restricted square establishes
-   `Psatz.PseudoExpectation` up to degree `k + 1`.
+4. **Positivity with `0/1` box inequalities.** Each box factor `f` satisfies
+   `f² - f = Xᵢ² - Xᵢ` for its variable `i`. The functional therefore agrees on
+   `s² * ∏ f` and `(s * ∏ f)²`. Step 3 proves nonnegativity when the latter square
+   fits the degree bound. The remaining case has `n = 2 * k + 1`, `k + 1` box factors,
+   and constant `s`. The box product vanishes under the functional if both factors of
+   one variable occur. Otherwise the forward-difference identity evaluates the product
+   to the nonnegative falling-factorial ratio
+   `(r)_{|A|} (n - r)_{|B|} / (n)_{|A| + |B|}`.
 
 ## Scope notes
 
@@ -1590,196 +1589,29 @@ private lemma prod_one_sub_X (B : Finset ι) :
   refine Finset.sum_congr rfl fun D _ => ?_
   simp [map_pow]
 
-/-- Restriction algebra homomorphism setting `X i ↦ 1` for `i ∈ A` and `X j ↦ 0` for `j ∈ B`. -/
-private noncomputable def boxRestrict [DecidableEq ι] (A B : Finset ι) :
-    MvPolynomial ι F →ₐ[F] MvPolynomial {i : ι // i ∉ A ∪ B} F :=
-  aeval fun i : ι =>
-    if i ∈ A then (1 : MvPolynomial {i : ι // i ∉ A ∪ B} F)
-    else if h : i ∉ A ∪ B then X ⟨i, h⟩ else 0
-
-private lemma totalDegree_boxRestrict_le [DecidableEq ι] (A B : Finset ι) (p : MvPolynomial ι F) :
-    (boxRestrict (F := F) A B p).totalDegree ≤ p.totalDegree := by
-  refine totalDegree_aeval_le (fun i => ?_) p
-  split_ifs <;> simp [totalDegree_X]
-
-private lemma boxRestrict_monomial_of_not_disjoint [DecidableEq ι] {A B : Finset ι}
-    (hAB : Disjoint A B) {m : ι →₀ ℕ} (c : F) (hB : ¬ Disjoint m.support B) :
-    boxRestrict A B (monomial m c) = 0 := by
-  obtain ⟨j, hjM, hjB⟩ := Finset.not_disjoint_iff.mp hB
-  rw [boxRestrict, aeval_monomial, algebraMap_eq, Finsupp.prod]
-  have hjA : j ∉ A := Finset.disjoint_right.mp hAB hjB
-  have hjU : j ∈ A ∪ B := Finset.mem_union_right A hjB
-  have hzero :
-      ∏ i ∈ m.support,
-        (if i ∈ A then (1 : MvPolynomial {i : ι // i ∉ A ∪ B} F)
-          else if h : i ∉ A ∪ B then X ⟨i, h⟩ else 0) ^ m i = 0 :=
-    Finset.prod_eq_zero hjM (by
-      simp [hjA, hjU, zero_pow (Finsupp.mem_support_iff.mp hjM)])
-  rw [hzero, mul_zero]
-
-private lemma boxRestrict_monomial_of_disjoint [DecidableEq ι] {A B : Finset ι}
-    {m : ι →₀ ℕ} (c : F) (hB : Disjoint m.support B) :
-    ∃ m' : {i : ι // i ∉ A ∪ B} →₀ ℕ,
-      boxRestrict A B (monomial m c) = monomial m' c ∧ m'.support.card = (m.support \ A).card := by
-  let m' : {i : ι // i ∉ A ∪ B} →₀ ℕ := m.comapDomain Subtype.val Subtype.val_injective.injOn
-  have hmem_to (x : {i : ι // i ∉ A ∪ B}) (hx : x ∈ m'.support) : x.val ∈ m.support \ A := by
-    have hne : m x.val ≠ 0 := by
-      simpa [m', Finsupp.mem_support_iff, Finsupp.comapDomain_apply] using hx
-    exact mem_sdiff.mpr
-      ⟨Finsupp.mem_support_iff.mpr hne, fun hA => x.property (mem_union_left B hA)⟩
-  have hmem_from (i : ι) (hi : i ∈ m.support \ A) :
-      ∃ x, ∃ (_ : x ∈ m'.support), x.val = i := by
-    obtain ⟨hiM, hiA⟩ := mem_sdiff.mp hi
-    have hiU : i ∉ A ∪ B := by
-      rw [mem_union]; exact not_or.mpr ⟨hiA, Finset.disjoint_left.mp hB hiM⟩
-    exact ⟨⟨i, hiU⟩, by simpa [m', Finsupp.mem_support_iff, Finsupp.comapDomain_apply] using
-      Finsupp.mem_support_iff.mp hiM, rfl⟩
-  refine ⟨m', ?_, Finset.card_bij (fun x _ => x.val) hmem_to (fun _ _ _ _ h => Subtype.ext h)
-    hmem_from⟩
-  rw [boxRestrict, aeval_monomial, algebraMap_eq, monomial_eq, Finsupp.prod, Finsupp.prod]
-  congr 1
-  rw [← Finset.prod_sdiff (s₁ := m.support ∩ A) (s₂ := m.support) Finset.inter_subset_left]
-  have hA : ∏ i ∈ m.support ∩ A,
-      (if i ∈ A then (1 : MvPolynomial {i : ι // i ∉ A ∪ B} F)
-        else if h : i ∉ A ∪ B then X ⟨i, h⟩ else 0) ^ m i = 1 :=
-    Finset.prod_eq_one fun i hi => by simp [(mem_inter.mp hi).right]
-  rw [hA, mul_one, show m.support \ (m.support ∩ A) = m.support \ A by ext; simp]
-  refine (Finset.prod_bij (fun x _ => x.val) hmem_to (fun _ _ _ _ h => Subtype.ext h)
-    hmem_from fun x _ => ?_).symm
-  have hxA : x.val ∉ A := fun h => x.property (mem_union_left B h)
-  simp [m', hxA, x.property, Finsupp.comapDomain_apply]
-
-private lemma descPochhammer_cond_ratio [LinearOrder F] [IsStrictOrderedRing F]
-    {n a b t : ℕ} (htot : a + t + b ≤ n) (r : F) :
-    ((descPochhammer F (a + t)).eval r * (descPochhammer F b).eval ((n : F) - r)) /
-        (descPochhammer F (a + t + b)).eval (n : F) =
-      ((descPochhammer F a).eval r * (descPochhammer F b).eval ((n : F) - r) /
-          (descPochhammer F (a + b)).eval (n : F)) *
-        ((descPochhammer F t).eval (r - (a : F)) /
-          (descPochhammer F t).eval ((n - (a + b) : ℕ) : F)) := by
-  have hmul_r : (descPochhammer F a).eval r * (descPochhammer F t).eval (r - (a : F)) =
-      (descPochhammer F (a + t)).eval r := by
-    have := congrArg (Polynomial.eval r) (descPochhammer_mul (R := F) a t)
-    simpa [Polynomial.eval_mul, Polynomial.eval_comp] using this
-  have hmul_n : (descPochhammer F (a + b)).eval (n : F) *
-      (descPochhammer F t).eval ((n - (a + b) : ℕ) : F) =
-      (descPochhammer F (a + t + b)).eval (n : F) := by
-    have hcast : ((n - (a + b) : ℕ) : F) = (n : F) - ((a + b : ℕ) : F) := Nat.cast_sub (by omega)
-    have := congrArg (Polynomial.eval (n : F)) (descPochhammer_mul (R := F) (a + b) t)
-    rw [hcast, show a + t + b = a + b + t by omega]
-    simpa [Polynomial.eval_mul, Polynomial.eval_comp] using this
-  have hd1 : (descPochhammer F (a + b)).eval (n : F) ≠ 0 :=
-    (descPochhammer_pos (by
-      have : ((a + b : ℕ) : F) ≤ (n : F) := Nat.cast_le.mpr (by omega)
-      linarith)).ne'
-  have hd2 : (descPochhammer F t).eval ((n - (a + b) : ℕ) : F) ≠ 0 :=
-    (descPochhammer_pos (by
-      have : (t : F) ≤ ((n - (a + b) : ℕ) : F) := Nat.cast_le.mpr (by omega)
-      linarith)).ne'
-  rw [← hmul_r, ← hmul_n]
-  field_simp [hd1, hd2]
-
-private lemma knapsackLinearMap_monomial_mul_boxProd_disjoint [Fintype ι] [DecidableEq ι]
-    [LinearOrder F] [IsStrictOrderedRing F] (r : F) {A B : Finset ι} (hAB : Disjoint A B)
-    {m : ι →₀ ℕ} (c : F) (hB : Disjoint m.support B) :
-    knapsackLinearMap r (monomial m c * (∏ i ∈ A, X i) * ∏ j ∈ B, (1 - X j)) =
-      ((descPochhammer F A.card).eval r *
-        (descPochhammer F B.card).eval ((Fintype.card ι : F) - r) /
-          (descPochhammer F (A.card + B.card)).eval (Fintype.card ι : F)) *
-        knapsackLinearMap (ι := {i : ι // i ∉ A ∪ B}) (r - (A.card : F))
-          (boxRestrict A B (monomial m c)) := by
-  obtain ⟨m', hm', hcard'⟩ := boxRestrict_monomial_of_disjoint (A := A) (B := B) c hB
-  rw [hm', knapsackLinearMap_monomial, prod_one_sub_X, Finset.mul_sum, map_sum]
-  set t' := (m.support \ A).card
-  have hsum_term (D : Finset ι) (hD : D ∈ B.powerset) :
-      knapsackLinearMap r (monomial m c * (∏ i ∈ A, X i) * (C ((-1 : F) ^ D.card) * ∏ j ∈ D, X j)) =
-        (-1 : F) ^ D.card * (c * knapsackMoment (Fintype.card ι) r (A.card + t' + D.card)) := by
-    have hAD : Disjoint A D := hAB.mono_right (mem_powerset.mp hD)
-    rw [show monomial m c * (∏ i ∈ A, X i) * (C ((-1 : F) ^ D.card) * ∏ j ∈ D, X j) =
-        C ((-1 : F) ^ D.card) * (monomial m c * ∏ i ∈ A ∪ D, X i) by
-      rw [Finset.prod_union hAD]; ring, C_mul', map_smul, smul_eq_mul,
-      knapsackLinearMap_monomial_mul_prod_X]
-    have hunion : m.support ∪ (A ∪ D) = (A ∪ (m.support \ A)) ∪ D := by
-      ext x; by_cases hx : x ∈ A <;> simp [hx, or_comm]
-    have hd2 : Disjoint (A ∪ (m.support \ A)) D :=
-      Finset.disjoint_union_left.mpr
-        ⟨hAD, (hB.mono_left sdiff_subset).mono_right (mem_powerset.mp hD)⟩
-    rw [hunion, Finset.card_union_of_disjoint hd2,
-      Finset.card_union_of_disjoint disjoint_sdiff_self_right]
-  rw [Finset.sum_congr rfl hsum_term,
-    Finset.sum_powerset_apply_card (f := fun j =>
-      (-1 : F) ^ j * (c * knapsackMoment (Fintype.card ι) r (A.card + t' + j)))]
-  have htot_le : A.card + t' + B.card ≤ Fintype.card ι := by
-    have hU : (A ∪ (m.support \ A) ∪ B).card = A.card + t' + B.card := by
-      rw [Finset.card_union_of_disjoint
-        (Finset.disjoint_union_left.mpr ⟨hAB, hB.mono_left sdiff_subset⟩),
-        Finset.card_union_of_disjoint disjoint_sdiff_self_right]
-    exact hU ▸ Finset.card_le_univ _
-  have hcard_sub : Fintype.card {i : ι // i ∉ A ∪ B} = Fintype.card ι - (A.card + B.card) := by
-    rw [Fintype.card_subtype_compl, Fintype.card_coe, Finset.card_union_of_disjoint hAB]
-  have hfactor :
-      ∑ j ∈ range (B.card + 1),
-        B.card.choose j •
-          ((-1 : F) ^ j * (c * knapsackMoment (Fintype.card ι) r (A.card + t' + j))) =
-      c * ∑ j ∈ range (B.card + 1),
-        (-1 : F) ^ j * (B.card.choose j : F) *
-          knapsackMoment (Fintype.card ι) r (A.card + t' + j) := by
-    rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun j _ => by rw [nsmul_eq_mul]; ring
-  rw [hfactor, knapsackMoment_forward_diff r B.card (A.card + t') htot_le,
-    knapsackMoment, hcard', hcard_sub, descPochhammer_cond_ratio htot_le r]
-  ring
-
-private lemma knapsackLinearMap_monomial_mul_boxProd_not_disjoint [Fintype ι]
-    (r : F) {A B : Finset ι} {m : ι →₀ ℕ} (c : F)
-    (hB : ¬ Disjoint m.support B) :
-    knapsackLinearMap r (monomial m c * (∏ i ∈ A, X i) * ∏ j ∈ B, (1 - X j)) = 0 := by
+private lemma knapsackLinearMap_prod_X_mul_prod_one_sub_X [Fintype ι]
+    [LinearOrder F] [IsStrictOrderedRing F] (r : F) {A B : Finset ι} (hAB : Disjoint A B) :
+    knapsackLinearMap r ((∏ i ∈ A, X i) * ∏ j ∈ B, (1 - X j)) =
+      (descPochhammer F A.card).eval r * (descPochhammer F B.card).eval ((Fintype.card ι : F) - r) /
+        (descPochhammer F (A.card + B.card)).eval (Fintype.card ι : F) := by
   classical
-  obtain ⟨j, hjM, hjB⟩ := Finset.not_disjoint_iff.mp hB
-  have hmj : 1 ≤ m j := Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hjM))
-  have hm_eq : monomial m c = monomial (m - Finsupp.single j 1) c * X j := by
-    rw [X, monomial_mul_monomial, mul_one]
-    refine congrArg (monomial · c) ?_
-    ext i; by_cases hij : i = j
-    · subst hij; simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]; omega
-    · simp [hij]
-  rw [hm_eq, ← Finset.mul_prod_erase B (fun i => (1 - X i : MvPolynomial ι F)) hjB]
-  have hfac : monomial (m - Finsupp.single j 1) c * X j * (∏ i ∈ A, X i) *
-      ((1 - X j) * ∏ i ∈ B.erase j, (1 - X i)) =
-      -(monomial (m - Finsupp.single j 1) c * (∏ i ∈ A, X i) *
-        ∏ i ∈ B.erase j, (1 - X i)) * boolAxiom j := by
-    rw [boolAxiom]; ring
-  rw [hfac, knapsackLinearMap_mul_boolAxiom]
-
-/-- Exact conditioning identity for `knapsackLinearMap r` on a monomial multiplied by a disjoint
-box-inequality product `∏_{i ∈ A} Xᵢ * ∏_{j ∈ B} (1 - Xⱼ)`. -/
-private lemma knapsackLinearMap_monomial_mul_boxProd [Fintype ι] [DecidableEq ι]
-    [LinearOrder F] [IsStrictOrderedRing F] (r : F) {A B : Finset ι} (hAB : Disjoint A B)
-    (m : ι →₀ ℕ) (c : F) :
-    knapsackLinearMap r (monomial m c * (∏ i ∈ A, X i) * ∏ j ∈ B, (1 - X j)) =
-      ((descPochhammer F A.card).eval r *
-        (descPochhammer F B.card).eval ((Fintype.card ι : F) - r) /
-          (descPochhammer F (A.card + B.card)).eval (Fintype.card ι : F)) *
-        knapsackLinearMap (ι := {i : ι // i ∉ A ∪ B}) (r - (A.card : F))
-          (boxRestrict A B (monomial m c)) := by
-  by_cases hB : Disjoint m.support B
-  · exact knapsackLinearMap_monomial_mul_boxProd_disjoint r hAB c hB
-  · rw [boxRestrict_monomial_of_not_disjoint hAB c hB, map_zero, mul_zero]
-    exact knapsackLinearMap_monomial_mul_boxProd_not_disjoint r c hB
-
-/-- Conditioning identity lifted to arbitrary polynomials `p : MvPolynomial ι F`. -/
-private lemma knapsackLinearMap_mul_boxProd [Fintype ι] [DecidableEq ι]
-    [LinearOrder F] [IsStrictOrderedRing F] (r : F) {A B : Finset ι} (hAB : Disjoint A B)
-    (p : MvPolynomial ι F) :
-    knapsackLinearMap r (p * (∏ i ∈ A, X i) * ∏ j ∈ B, (1 - X j)) =
-      ((descPochhammer F A.card).eval r *
-        (descPochhammer F B.card).eval ((Fintype.card ι : F) - r) /
-          (descPochhammer F (A.card + B.card)).eval (Fintype.card ι : F)) *
-        knapsackLinearMap (ι := {i : ι // i ∉ A ∪ B}) (r - (A.card : F))
-          (boxRestrict A B p) := by
-  induction p using MvPolynomial.induction_on' with
-  | monomial m c => exact knapsackLinearMap_monomial_mul_boxProd r hAB m c
-  | add p q hp hq =>
-    simp only [add_mul, map_add, mul_add, hp, hq]
+  rw [prod_one_sub_X, Finset.mul_sum, map_sum]
+  have hterm (D : Finset ι) (hD : D ∈ B.powerset) :
+      knapsackLinearMap r ((∏ i ∈ A, X i) * (C ((-1 : F) ^ D.card) * ∏ j ∈ D, X j)) =
+        (-1 : F) ^ D.card * knapsackMoment (Fintype.card ι) r (A.card + D.card) := by
+    have hAD : Disjoint A D := hAB.mono_right (mem_powerset.mp hD)
+    rw [show (∏ i ∈ A, X i) * (C ((-1 : F) ^ D.card) * ∏ j ∈ D, X j) =
+        C ((-1 : F) ^ D.card) * (monomial (0 : ι →₀ ℕ) 1 * ∏ i ∈ A ∪ D, X i) by
+      rw [Finset.prod_union hAD]
+      simp [mul_left_comm], C_mul', map_smul, smul_eq_mul, knapsackLinearMap_monomial_mul_prod_X]
+    simp [Finset.card_union_of_disjoint hAD]
+  rw [Finset.sum_congr rfl hterm, Finset.sum_powerset_apply_card
+    (f := fun j => (-1 : F) ^ j * knapsackMoment (Fintype.card ι) r (A.card + j))]
+  convert knapsackMoment_forward_diff r B.card A.card
+    (Finset.card_union_of_disjoint hAB ▸ Finset.card_le_univ (A ∪ B)) using 1
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [nsmul_eq_mul]
+  ring
 
 private lemma boxIneqs_split [Finite ι] {S : Finset (MvPolynomial ι F)}
     (hS : ↑S ⊆ Psatz.boxIneqs ι F) :
@@ -1823,50 +1655,74 @@ private lemma cond_prefactor_nonneg [LinearOrder F] [IsStrictOrderedRing F]
   exact div_nonneg (mul_nonneg (descPochhammer_pos ha).le (descPochhammer_pos hb).le)
     (descPochhammer_pos hle).le
 
-/-- Positive semidefiniteness of `knapsackLinearMap r` on `s ^ 2 * ∏_{f ∈ S} f` for `S ⊆ boxIneqs`
-of formal degree at most `k + 1` whenever `k < r < n - k`. -/
+private lemma map_mul_box_prod_pow_two [Fintype ι] (r : F)
+    (S : Finset (MvPolynomial ι F)) (hS : ↑S ⊆ Psatz.boxIneqs ι F)
+    (q : MvPolynomial ι F) :
+    knapsackLinearMap r (q * (∏ f ∈ S, f) ^ 2) =
+      knapsackLinearMap r (q * ∏ f ∈ S, f) := by
+  classical
+  induction S using Finset.induction_on generalizing q with
+  | empty => simp
+  | insert f S hf ih =>
+    have hf' := hS (Finset.mem_insert_self f S)
+    have hS' : ↑S ⊆ Psatz.boxIneqs ι F :=
+      fun p hp => hS (Finset.mem_insert_of_mem hp)
+    rw [Finset.prod_insert hf, mul_pow, ← mul_assoc, ih hS', mul_assoc]
+    have hdiff := congrArg (knapsackLinearMap r)
+      (show q * (f ^ 2 * ∏ g ∈ S, g) - q * (f * ∏ g ∈ S, g) =
+        (q * ∏ g ∈ S, g) * (f ^ 2 - f) by ring)
+    have hzero : knapsackLinearMap r ((q * ∏ g ∈ S, g) * (f ^ 2 - f)) = 0 := by
+      rcases Psatz.mem_boxIneqs.mp hf' with ⟨i, rfl⟩ | ⟨i, rfl⟩
+      · exact knapsackLinearMap_mul_boolAxiom r _ i
+      · rw [show (1 - X i : MvPolynomial ι F) ^ 2 - (1 - X i) = boolAxiom i by
+          unfold boolAxiom
+          ring]
+        exact knapsackLinearMap_mul_boolAxiom r _ i
+    rw [map_sub, hzero, sub_eq_zero] at hdiff
+    exact hdiff
+
+private lemma knapsackLinearMap_boxProd_nonneg [Fintype ι]
+    [LinearOrder F] [IsStrictOrderedRing F] {k : ℕ} {r : F}
+    (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F))
+    {S : Finset (MvPolynomial ι F)} (hS : ↑S ⊆ Psatz.boxIneqs ι F) (hd : S.card ≤ k + 1) :
+    0 ≤ knapsackLinearMap r (∏ f ∈ S, f) := by
+  classical
+  obtain ⟨A, B, hcard, hprod⟩ := boxIneqs_split hS
+  rw [hprod]
+  by_cases hAB : Disjoint A B
+  · rw [knapsackLinearMap_prod_X_mul_prod_one_sub_X r hAB]
+    exact cond_prefactor_nonneg hr₁ hr₂ (by lia) (two_mul_lt_card_of_bounds hr₁ hr₂)
+  · obtain ⟨i, hiA, hiB⟩ := Finset.not_disjoint_iff.mp hAB
+    rw [← Finset.mul_prod_erase A (fun j => (X j : MvPolynomial ι F)) hiA,
+      ← Finset.mul_prod_erase B (fun j => (1 - X j : MvPolynomial ι F)) hiB]
+    have hmul : ((X i : MvPolynomial ι F) * ∏ j ∈ A.erase i, X j) *
+        ((1 - X i) * ∏ j ∈ B.erase i, (1 - X j)) =
+          -((∏ j ∈ A.erase i, X j) * ∏ j ∈ B.erase i, (1 - X j)) * boolAxiom i := by
+      rw [boolAxiom]
+      ring
+    rw [hmul, knapsackLinearMap_mul_boolAxiom]
+
 private lemma knapsackLinearMap_sq_mul_boxProd_nonneg [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {k : ℕ} {r : F}
     (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F))
     (s : MvPolynomial ι F) {S : Finset (MvPolynomial ι F)} (hS : ↑S ⊆ Psatz.boxIneqs ι F)
     (hdeg : 2 * s.totalDegree + ∑ f ∈ S, f.totalDegree ≤ k + 1) :
     0 ≤ knapsackLinearMap r (s ^ 2 * ∏ f ∈ S, f) := by
-  classical
   have hSdeg : ∑ f ∈ S, f.totalDegree = S.card := by
     rw [Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_boxIneqs (hS hf)]; simp
-  obtain ⟨A, B, hScard, hSprod⟩ := boxIneqs_split hS
-  rw [hSdeg, hScard] at hdeg
-  by_cases hAB : Disjoint A B
-  · rw [hSprod, ← mul_assoc, knapsackLinearMap_mul_boxProd r hAB, map_pow]
-    have h2k : 2 * k < Fintype.card ι := two_mul_lt_card_of_bounds hr₁ hr₂
-    refine mul_nonneg (cond_prefactor_nonneg hr₁ hr₂ (by omega) h2k) ?_
-    set s' := boxRestrict A B s
-    have hs'deg : s'.totalDegree ≤ s.totalDegree := totalDegree_boxRestrict_le A B s
-    by_cases h0 : s'.totalDegree = 0
-    · rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp h0, ← map_pow, C_eq_smul_one, map_smul,
-        knapsackLinearMap_one, smul_eq_mul, mul_one]
-      exact sq_nonneg _
-    · have hsub : Fintype.card {i : ι // i ∉ A ∪ B} = Fintype.card ι - (A.card + B.card) := by
-        rw [Fintype.card_subtype_compl, Fintype.card_coe, Finset.card_union_of_disjoint hAB]
-      set k' : ℕ := min (k - A.card) (k - B.card)
-      have hm1 : (k' : F) ≤ (k : F) - (A.card : F) := by
-        have : (k' : F) ≤ ((k - A.card : ℕ) : F) := Nat.cast_le.mpr (min_le_left _ _)
-        rwa [Nat.cast_sub (by omega)] at this
-      have hm2 : (k' : F) ≤ (k : F) - (B.card : F) := by
-        have : (k' : F) ≤ ((k - B.card : ℕ) : F) := Nat.cast_le.mpr (min_le_right _ _)
-        rwa [Nat.cast_sub (by omega)] at this
-      have hr₁' : (k' : F) < r - (A.card : F) := by linarith
-      have hr₂' : r - (A.card : F) < (Fintype.card {i : ι // i ∉ A ∪ B} : F) - (k' : F) := by
-        rw [hsub, Nat.cast_sub (by omega), Nat.cast_add]; linarith
-      exact knapsackLinearMap_sq_nonneg (k := k') hr₁' hr₂' s' (by rw [hsub]; omega)
-  · obtain ⟨i₀, hiA, hiB⟩ := Finset.not_disjoint_iff.mp hAB
-    rw [hSprod, ← Finset.mul_prod_erase A (fun i => (X i : MvPolynomial ι F)) hiA,
-      ← Finset.mul_prod_erase B (fun j => (1 - X j : MvPolynomial ι F)) hiB]
-    have hfac : s ^ 2 * (X i₀ * (∏ i ∈ A.erase i₀, X i) *
-        ((1 - X i₀) * ∏ j ∈ B.erase i₀, (1 - X j))) =
-        -(s ^ 2 * (∏ i ∈ A.erase i₀, X i) * ∏ j ∈ B.erase i₀, (1 - X j)) * boolAxiom i₀ := by
-      rw [boolAxiom]; ring
-    rw [hfac, knapsackLinearMap_mul_boolAxiom]
+  rw [hSdeg] at hdeg
+  have hn := two_mul_lt_card_of_bounds hr₁ hr₂
+  by_cases hbudget : 2 * (s.totalDegree + S.card) ≤ Fintype.card ι
+  · rw [← map_mul_box_prod_pow_two r S hS, ← mul_pow]
+    have hprod : (∏ f ∈ S, f).totalDegree ≤ S.card := by
+      rw [← hSdeg]
+      exact totalDegree_finsetProd _ _
+    have hm := totalDegree_mul s (∏ f ∈ S, f)
+    exact knapsackLinearMap_sq_nonneg hr₁ hr₂ _ (by lia)
+  · have hs : s.totalDegree = 0 := by lia
+    rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hs, ← map_pow, C_mul', map_smul,
+      smul_eq_mul]
+    exact mul_nonneg (sq_nonneg _) (knapsackLinearMap_boxProd_nonneg hr₁ hr₂ hS (by lia))
 
 /-- **Grigoriev's permutation-symmetric pseudo-expectation for the `0/1` box-inequality knapsack
 system**: over any strictly ordered field `F`, for `k : ℕ` with `k < r < n - k` and `d ≤ k + 1`,
@@ -1907,8 +1763,8 @@ theorem Psatz.knapsackPseudoExpectation_monomial [Fintype ι]
 strictly ordered field `F`, for `k : ℕ` with `k < r < n - k`, the unit-weight `0/1` knapsack
 system `X₁ + … + Xₙ = r` with the box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0` and Boolean axioms
 `Xᵢ² - Xᵢ = 0` has no Positivstellensatz refutation of degree at most `k + 1`. This is an
-additional library result proved by conditioning `SOS.knapsackPseudoExpectation` on disjoint
-box-inequality products. -/
+additional library result. It uses Boolean idempotence to apply the squares-only
+positivity theorem and evaluates the remaining constant-square case by forward differences. -/
 theorem Psatz.not_refutableInDegree_subsetSumPoly_one [Fintype ι]
     [LinearOrder F] [IsStrictOrderedRing F] {k d : ℕ} {r : F}
     (hr₁ : (k : F) < r) (hr₂ : r < (Fintype.card ι : F) - (k : F)) (hd : d ≤ k + 1) :
