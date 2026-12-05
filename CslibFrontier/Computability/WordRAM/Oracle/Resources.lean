@@ -11,8 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Oracle.Defs
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import CslibFrontier.Computability.WordRAM.Function
-public import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
-public import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete Oracle Word-RAM resource bounds and realization contracts
@@ -446,29 +449,6 @@ private theorem mem_support_of_runWith_result? {Query State α : Type} {spec : Q
   obtain ⟨d, hd⟩ := OracleCfg.eq_halted_of_result?_eq_some hres
   exact ⟨f a, d, hd⟩
 
-private theorem runWith_runOracleWith_extend {Op Query State : Type} {spec : Query → Type}
-    {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}
-    {B : Basis} {r w T k : ℕ} {p : OracleProgram B r Op} {initCfg : OracleCfg r}
-    {oracle : (q : Query) → StateT State PMF (spec q)} {s : State}
-    (hhalted : ∀ cfg s',
-      (cfg, s') ∈ (ProbOracleComp.runWith oracle
-        (runOracleWith w p doQuery T initCfg) s).support → ∃ v d, cfg = .halted v d) :
-    ProbOracleComp.runWith oracle
-        (OracleCfg.result? <$> runOracleWith w p doQuery (T + k) initCfg) s =
-      ProbOracleComp.runWith oracle
-        (OracleCfg.result? <$> runOracleWith w p doQuery T initCfg) s := by
-  rw [runOracleWith_add, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_map]
-  have hbind : (ProbOracleComp.runWith oracle (runOracleWith w p doQuery T initCfg) s).bind
-      (fun x => ProbOracleComp.runWith oracle (runOracleWith w p doQuery k x.1) x.2) =
-      ProbOracleComp.runWith oracle (runOracleWith w p doQuery T initCfg) s := by
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun x => PMF.pure x) ?_).trans
-      (PMF.bind_pure _)
-    intro ⟨cfg, s₁⟩ hmem
-    obtain ⟨v, d, rfl⟩ := hhalted cfg s₁ hmem
-    simp
-  congr 1
-
 private theorem runWith_runOracleTraceWith_extend {Op Query State : Type} {spec : Query → Type}
     {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}
     {B : Basis} {r w T k : ℕ} {p : OracleProgram B r Op} {initCfg : OracleCfg r}
@@ -490,6 +470,25 @@ private theorem runWith_runOracleTraceWith_extend {Op Query State : Type} {spec 
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨((cfg, acc), s₁), hmem, rfl⟩
   obtain ⟨v, d, rfl⟩ := hhalted cfg s₁ hf
   simp
+
+private theorem runWith_runOracleWith_extend {Op Query State : Type} {spec : Query → Type}
+    {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}
+    {B : Basis} {r w T k : ℕ} {p : OracleProgram B r Op} {initCfg : OracleCfg r}
+    {oracle : (q : Query) → StateT State PMF (spec q)} {s : State}
+    (hhalted : ∀ cfg s',
+      (cfg, s') ∈ (ProbOracleComp.runWith oracle
+        (runOracleWith w p doQuery T initCfg) s).support → ∃ v d, cfg = .halted v d) :
+    ProbOracleComp.runWith oracle
+        (OracleCfg.result? <$> runOracleWith w p doQuery (T + k) initCfg) s =
+      ProbOracleComp.runWith oracle
+        (OracleCfg.result? <$> runOracleWith w p doQuery T initCfg) s := by
+  have h := congrArg
+    (PMF.map fun x : (OracleCfg r × Finset ℕ) × State =>
+      Prod.map OracleCfg.result? id (Prod.map Prod.fst id x))
+    (runWith_runOracleTraceWith_extend (T := T) (k := k) hhalted)
+  simpa only [← runOracleTraceWith_fst w p (T + k) (initCfg, ∅),
+    ← runOracleTraceWith_fst w p T (initCfg, ∅), ProbOracleComp.runWith_map,
+    PMF.map_comp, Function.comp_def] using h
 
 theorem runOracleTraceWith_card_le_of_isOracleFree {Op Query : Type} {spec : Query → Type}
     {doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))}

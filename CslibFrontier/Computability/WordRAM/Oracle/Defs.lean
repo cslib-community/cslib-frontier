@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Oracle.Codec
 public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Languages.Probabilistic.Iteration.Add
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.Oracle.Support
+public import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
 # Canonical Oracle Word-RAM machine and clocked execution
@@ -117,12 +117,6 @@ variable {Op : Type*}
 def ofProgram (p : Program B r) : OracleProgram B r Op :=
   p.map OracleInstr.base
 
-/-- Extract the underlying base instructions (exact inverse of `ofProgram` when `IsOracleFree`). -/
-def toProgram (p : OracleProgram B r Op) : Program B r :=
-  p.filterMap fun
-    | .base i => some i
-    | .oracle .. => none
-
 /-- Length-preserving base program erasing oracle instructions to `.jump 0`, keeping every
 `.base` instruction at its exact program counter so `WordRAM.stepRand` executes it directly. -/
 def toBaseProgram (p : OracleProgram B r Op) : Program B r :=
@@ -165,14 +159,8 @@ theorem ofProgram_getElem? (p : Program B r) (k : ℕ) :
     (ofProgram (Op := Op) p)[k]? = (p[k]?).map OracleInstr.base := by
   simp [ofProgram]
 
-@[simp]
-theorem toProgram_ofProgram (p : Program B r) : (ofProgram (Op := Op) p).toProgram = p := by
-  induction p with
-  | nil => rfl
-  | cons i p ih => simp [ofProgram, toProgram]
-
-theorem ofProgram_toProgram_of_isOracleFree {p : OracleProgram B r Op} (hp : p.IsOracleFree) :
-    ofProgram p.toProgram = p := by
+theorem ofProgram_toBaseProgram_of_isOracleFree {p : OracleProgram B r Op} (hp : p.IsOracleFree) :
+    ofProgram p.toBaseProgram = p := by
   induction p with
   | nil => rfl
   | cons x xs ih =>
@@ -180,7 +168,7 @@ theorem ofProgram_toProgram_of_isOracleFree {p : OracleProgram B r Op} (hp : p.I
     have hxs : IsOracleFree xs := fun y hy => hp y (List.mem_cons_of_mem x hy)
     cases x with
     | base i =>
-      change OracleInstr.base i :: ofProgram (toProgram xs) = OracleInstr.base i :: xs
+      change OracleInstr.base i :: ofProgram (toBaseProgram xs) = OracleInstr.base i :: xs
       exact congrArg (OracleInstr.base i :: ·) (ih hxs)
     | oracle _ _ _ _ _ => cases hx
 
@@ -567,14 +555,14 @@ theorem runOracleWith_ofProgram (w : ℕ) (p : Program B r) (T : ℕ) (cfg : Ran
     rw [pure_bind, ih rcfg]
 
 /-- **Two-way randomized embedding.** Every oracle-free `OracleProgram` (`IsOracleFree`) agrees
-step-for-step with `WordRAM.runRand` on its extracted base program `p.toProgram`. -/
+step-for-step with `WordRAM.runRand` on its erased base program `p.toBaseProgram`. -/
 theorem runOracleWith_eq_sample_runRand {w T : ℕ} {p : OracleProgram B r Op}
     (hp : p.IsOracleFree) (cfg : RandCfg r) :
     runOracleWith w p doQuery T (.ofRandCfg cfg) = (do
-      let rcfg ← ProbOracleComp.sample (runRand w p.toProgram T cfg)
+      let rcfg ← ProbOracleComp.sample (runRand w p.toBaseProgram T cfg)
       pure (OracleCfg.ofRandCfg rcfg)) := by
-  conv_lhs => rw [← OracleProgram.ofProgram_toProgram_of_isOracleFree hp]
-  exact runOracleWith_ofProgram w p.toProgram T cfg
+  conv_lhs => rw [← OracleProgram.ofProgram_toBaseProgram_of_isOracleFree hp]
+  exact runOracleWith_ofProgram w p.toBaseProgram T cfg
 
 private theorem pure_eq_bind_sample_iff {α β : Type} {f : α → β} (hf : Function.Injective f)
     {m : ProbComp α} {a : α} :
@@ -605,10 +593,10 @@ reaches `d` and outputs `v` in `≤ T` steps. -/
 theorem runOracleWith_eq_pure_halted_iff {w T : ℕ} {p : OracleProgram B r Op}
     (ho : p.IsOracleFree) (hr : p.IsRandFree) {s : State r} {v : ℕ} {d : Data r} :
     runOracleWith w p doQuery T (.running s) = pure (OracleCfg.halted v d) ↔
-      ∃ t m, m + 1 ≤ T ∧ Runs w p.toProgram s t m ∧ step w p.toProgram t = .halt v ∧
+      ∃ t m, m + 1 ≤ T ∧ Runs w p.toBaseProgram s t m ∧ step w p.toBaseProgram t = .halt v ∧
         t.data = d := by
-  have hr' : p.toProgram.IsRandFree := by
-    rw [← OracleProgram.ofProgram_toProgram_of_isOracleFree ho] at hr
+  have hr' : p.toBaseProgram.IsRandFree := by
+    rw [← OracleProgram.ofProgram_toBaseProgram_of_isOracleFree ho] at hr
     intro i hi
     exact hr (.base i) (by simp [OracleProgram.ofProgram, hi])
   change runOracleWith w p doQuery T (.ofRandCfg (.running s)) =
@@ -621,7 +609,7 @@ theorem runOracleWith_eq_pure_halted_iff {w T : ℕ} {p : OracleProgram B r Op}
 theorem exists_data_runOracleWith_eq_pure_halted_iff_executes {w T : ℕ}
     {p : OracleProgram B r Op} (ho : p.IsOracleFree) (hr : p.IsRandFree) {s : State r} {v : ℕ} :
     (∃ d, runOracleWith w p doQuery T (.running s) = pure (OracleCfg.halted v d)) ↔
-      ∃ n ≤ T, Executes w p.toProgram s v n := by
+      ∃ n ≤ T, Executes w p.toBaseProgram s v n := by
   simp only [runOracleWith_eq_pure_halted_iff ho hr]
   constructor
   · rintro ⟨d, t, m, hmT, hrun, hhalt, rfl⟩
