@@ -15,15 +15,17 @@ public import Mathlib.Probability.UniformOn
 
 Eight equally likely cyclic delays of a trace of eight samples, with the two signals differing by
 `Δ` in sample `j` only:
-* against every test, the divergence bound `Δ² / (2 v)` and the trace count are those of aligned
-  traces, so the shift is not shown to give any gain against every test;
+* the divergence between the shifted laws is at most `Δ² / (2 v)`, the divergence of aligned
+  traces; the trace-count lower bound valid against every test has the numbers of aligned traces,
+  and as a common bound it does not compare the traces actually needed in the two settings;
 * for a fixed single-sample statistic, the ratio of the squared mean difference to the variance
-  is at most `Δ² / (64 v)`, so difference-of-means estimates of the trace count grow `64`-fold;
+  is at most `Δ² / (64 v)`, `1/64` of the aligned ratio `Δ² / v` (a ceiling);
 * for a fixed weighting that may integrate over the eight positions, the ratio is at most
-  `Δ² / (8 v)`: an `8`-fold growth.
+  `Δ² / (8 v)`, and the all-ones weighting attains this ceiling.
 
-The second and third statements concern fixed linear statistics only. They do not bound the
-trace count of every test; the first statement does, and it is unchanged by the shift.
+The second and third statements concern fixed linear statistics only. Read as trace counts, they
+rest on the heuristic that such attacks need traces in inverse proportion to the ratio; they do
+not bound the trace count of every test.
 -/
 
 public section
@@ -45,8 +47,8 @@ theorem cyclic_sub {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ}
     s₀ (k - τ) - s₁ (k - τ) = if k = j + τ then Δ else 0 := by
   simp only [hs, sub_eq_iff_eq_add]
 
-/-- **The every-test bound is unchanged by the shift**: eight uniform cyclic delays leave the
-divergence bound at `Δ² / (2 v)`, the divergence of aligned traces. -/
+/-- **The divergence is at most that of aligned traces**: under eight uniform cyclic delays the
+divergence between the shifted laws is at most `Δ² / (2 v)`, the divergence of aligned traces. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     {v : ℝ≥0} (hv : v ≠ 0) :
     klDiv (gaussianMixture (uniformOn Set.univ) (fun τ k => s₀ (k - τ)) v)
@@ -55,8 +57,9 @@ example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k -
   refine (klDiv_gaussianMixture_cyclic_le _ s₀ s₁ hv).trans_eq ?_
   simp [hs, ite_pow, ite_div]
 
-/-- **The every-test trace count is unchanged by the shift**: with amplitude `1/1000 · 1/100` and
-noise variance at least `10⁻⁶`, advantage `1/2` needs at least `10⁴` traces, shifted or not. -/
+/-- **The every-test trace-count bound has the numbers of aligned traces**: with amplitude
+`1/1000 · 1/100` and noise variance at least `10⁻⁶`, advantage `1/2` on shifted traces needs at
+least `10⁴` traces, the bound for aligned traces too. -/
 example {N : ℕ} {s₀ s₁ : Fin N → Fin 8 → ℝ} {j : Fin 8} {Δ : Fin N → ℝ}
     (hs : ∀ i k, s₀ i k - s₁ i k = if k = j then Δ i else 0)
     (hΔ : ∀ i, |Δ i| ≤ 1 / 1000 * (1 / 100))
@@ -78,8 +81,9 @@ example {N : ℕ} {s₀ s₁ : Fin N → Fin 8 → ℝ} {j : Fin 8} {Δ : Fin N 
   have hN : (10000 : ℝ) ≤ N := by linarith
   exact_mod_cast hN
 
-/-- **A `64`-fold gain against a fixed single-sample statistic**: under eight uniform cyclic
-delays, the squared mean difference of sample `k` is at most `Δ² / (64 v)` times its variance. -/
+/-- **A `1/64` signal-to-noise ceiling for a fixed single-sample statistic**: under eight uniform
+cyclic delays, the squared mean difference of sample `k` is at most `Δ² / (64 v)` times its
+variance. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     (v : ℝ≥0) (k : Fin 8) :
     v * (∫ x, x k ∂gaussianMixture (uniformOn Set.univ) (fun τ k => s₀ (k - τ)) v -
@@ -91,7 +95,7 @@ example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k -
   norm_num at h ⊢
   exact h
 
-/-- **Only an `8`-fold gain against a fixed weighting**, which may integrate over the eight
+/-- **A `1/8` signal-to-noise ceiling for a fixed weighting**, which may integrate over the eight
 positions: the squared mean difference of `⟨w, X⟩` is at most `Δ² / (8 v)` times its variance. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     (v : ℝ≥0) (w : Fin 8 → ℝ) :
@@ -102,9 +106,10 @@ example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k -
   mul_sq_integral_gaussianMixture_linear_sub_le (cyclic_sub hs) (add_right_injective j)
     (fun τ => (uniformOn_real_singleton τ).le) v w
 
-/-- The integrating weighting attains the `8`-fold order: with `w = 1` on all eight samples the
+/-- **The all-ones weighting attains the `1/8` ceiling**: with `w = 1` on all eight samples the
 mean difference is `Δ`, the full difference of aligned traces, while the variance under the
-shifted-trace law is `8 v`, since the mean of the statistic is the same under every shift. -/
+shifted-trace law is `8 v`, since the mean of the statistic is the same under every shift; so
+`v Δ² = 1/8 · Δ² · 8 v`. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     (v : ℝ≥0) :
     ∫ x, ∑ k, 1 * x k ∂gaussianMixture (uniformOn Set.univ) (fun τ k => s₀ (k - τ)) v -

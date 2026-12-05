@@ -33,29 +33,31 @@ the end of the window. The law of one trace is the mixture
 `Cslib.Probability.gaussianMixture π m_b v = ∑ τ, π {τ} • 𝓝(m_b τ, v • 1)`. Traces are
 independent, with a fresh shift each, so the law of `N` traces is a product of mixtures.
 
-This file proves two statements about this model, which answer different questions.
+This file proves two kinds of statements about this model, which answer different questions.
 
-**Every test: the bound is unchanged by the shift.** The Kullback–Leibler divergence is
-jointly convex (`Cslib.Probability.klDiv_comp_le_lintegral`), so the divergence between the two
-mixtures is at most the `π`-average of the divergences between the shifted Gaussians
-(`Cslib.Probability.klDiv_gaussianMixture_le`). For a cyclic delay this average is exactly the
-divergence `∑ k, (s₀ k - s₁ k)² / (2 v)` of aligned traces
-(`Cslib.Probability.klDiv_gaussianMixture_cyclic_le`). Consequently the advantage bound and the
-trace-count lower bound of `Probability/Distinguishing` hold unchanged for shifted traces
-(`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le` and
+**Every test: a divergence comparison and a common advantage bound.** The Kullback–Leibler
+divergence is jointly convex (`Cslib.Probability.klDiv_comp_le_lintegral`), so the divergence
+between the two mixtures is at most the `π`-average of the divergences between the shifted
+Gaussians (`Cslib.Probability.klDiv_gaussianMixture_le`). For a cyclic delay this average is the
+divergence `∑ k, (s₀ k - s₁ k)² / (2 v)` of aligned traces, so the divergence between the
+mixtures is at most the divergence between aligned traces
+(`Cslib.Probability.klDiv_gaussianMixture_cyclic_le`); this compares the actual divergences.
+Through Pinsker's inequality, the advantage bound and the trace-count lower bound of
+`Probability/Distinguishing` then hold for shifted traces with the same numbers as for aligned
+traces (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le` and
 `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub`). These hold
 for every measurable test on the whole record, including tests that realign the traces or
-integrate over time windows. They are upper bounds, equal to those for aligned traces: they show
-that the shift cannot help the attacker, but they do not show that it helps the defender against
-every test. Whether, and by how much, the divergence between the mixtures falls below the aligned
-divergence is not proved here.
+integrate over time windows. They are one numerical upper bound for both settings, and a common
+upper bound does not order the actual advantages: they do not compare the advantage of any test
+on shifted traces with its advantage on aligned traces. Whether, and by how much, the divergence
+between the mixtures falls below the aligned divergence is not proved here.
 
-**Fixed linear statistics: the gain from hiding.** Suppose the attacker reduces each trace to a
-fixed linear statistic `⟨w, X⟩ = ∑ k, w k * X k`, for example a single sample `X k`. Suppose the
+**Fixed linear statistics: signal-to-noise ceilings.** Suppose the attacker reduces each trace to
+a fixed linear statistic `⟨w, X⟩ = ∑ k, w k * X k`, for example a single sample `X k`. Suppose the
 mean vectors differ in one sample, by `Δ` at position `pos τ` under shift `τ`, with `pos`
 injective, and every shift has probability at most `p` (`p = 1 / m` for `m` equally likely
 shifts). The noise contributes `v ∑ k, w k²` to the variance of the statistic under every shift,
-as for aligned traces (`ProbabilityTheory.variance_linear_pi_gaussianReal`), and the variance
+as for aligned traces (`ProbabilityTheory.variance_dotProduct_pi_gaussianReal`), and the variance
 under the mixture is that plus the variance of the mean over the shifts
 (`Cslib.Probability.variance_gaussianMixture_linear`), so at least that
 (`Cslib.Probability.mul_sum_sq_le_variance_gaussianMixture`). The mean of the statistic, however,
@@ -63,48 +65,61 @@ is averaged over the shifts:
 * its difference between the hypotheses is at most `|Δ| · W · p · c`, where `|w k| ≤ W` and `c`
   counts the shifts that move the leaking sample into the support of `w`
   (`Cslib.Probability.abs_integral_gaussianMixture_linear_sub_le`);
-* hence for a single sample (`c ≤ 1`, `W = 1`) the signal-to-noise ratio
-  `(mean difference)² / variance` is at most `p² Δ² / v`, that is `p²` times the ratio
-  `Δ² / v` of the aligned test at the leaking sample
-  (`Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`);
+* hence for a single sample (`c ≤ 1`, `W = 1`), `v · (mean difference)² ≤ p² Δ² · variance`
+  (`Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`): for `v > 0` the
+  signal-to-noise ratio `(mean difference)² / variance` is at most `p² Δ² / v`, that is `p²`
+  times the ratio `Δ² / v` of the aligned test at the leaking sample. This is a ceiling, not an
+  equality: at a sample outside the image of `pos` the mean difference is `0`, and at a
+  reachable sample the shift can add variance beyond `v`;
 * for an arbitrary fixed weighting `w`, which may integrate over the window of possible
-  positions, the ratio is at most `p Δ² / v` (by Jensen's inequality for the square,
-  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`), and window integration
-  attains this order, so the factor is `p`, not `p²`, for that class.
+  positions, the ceiling is `p Δ² / v` (by Jensen's inequality for the square,
+  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`). The test file checks an
+  instance that attains it (eight equally likely cyclic shifts and the all-ones weighting); no
+  general attainment is claimed.
 
-Difference-of-means and correlation attacks on such a statistic need a number of traces
-proportional to the inverse of this ratio. With `m` equally likely shifts, the estimate grows by
-`m²` for single-sample statistics and by `m` for windowed ones. This is the classical effect of
-misalignment on differential power analysis [MangardOswaldPopp2007] (§8.1.1, Eqs. (8.1)–(8.2),
-pp. 202–203), where the correlation scales with the largest point probability (here `p`) of the
-operation's position, so `16` shuffled positions cost `16² = 256` times more traces.
+As a heuristic, difference-of-means and correlation attacks on such a statistic need a number of
+traces roughly proportional to the inverse of its signal-to-noise ratio. Under that heuristic,
+with `m` equally likely shifts, the ceilings put the estimated trace count of a single-sample
+attack at least `m²` times, and of a windowed one at least `m` times, that of the aligned
+single-sample test; these estimates are not theorems here. This is the classical effect of
+misalignment on differential power analysis [MangardOswaldPopp2007] (§8.1.1, Eq. (8.1), p. 202,
+and Eq. (8.2), p. 203): the correlation for the correct key hypothesis is the aligned correlation
+times the largest point probability of the operation's position (here `p`) and times the
+square root of the ratio of the variances of the power consumption without and with the
+misalignment. When that variance ratio is close to one, which the book says is usual in practice,
+`16` shuffled positions cost `16² = 256` times more traces (p. 203).
 
-**The gap.** The second statement covers fixed linear statistics only and bounds a
-signal-to-noise ratio, which governs the estimated trace count of those attacks; it is not a
-lower bound against every test. The only bound here valid for every test, adaptive or realigning,
-is the first, and it is the bound for aligned traces: the shift is not shown to give the defender
-any gain against every test.
+**The gap.** The second kind of statement covers fixed linear statistics only and bounds a
+signal-to-noise ratio, which governs the trace count of those attacks only heuristically; it is
+not a lower bound against every test. The only bound here valid for every test, adaptive or
+realigning, is the first, and its numbers are those for aligned traces: the shift is not shown
+to give the defender any gain against every test.
+
+## Main definitions
+
+* `Cslib.Probability.gaussianMixture`: the law of one shifted trace.
 
 ## Main results
 
-* `Cslib.Probability.gaussianMixture`: the law of one shifted trace.
-* `Cslib.Probability.klDiv_gaussianMixture_le`: joint convexity for shifted Gaussian traces.
+* `Cslib.Probability.klDiv_gaussianMixture_le`: joint convexity for shifted Gaussian traces;
+  `Cslib.Probability.klDiv_gaussianMixture_cyclic_le`: under a cyclic delay the divergence is at
+  most that of aligned traces.
 * `Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le`,
   `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub`: the
-  advantage bound and trace-count lower bound for every test, unchanged by the shift.
+  advantage bound and trace-count lower bound for every test, with the numbers of aligned traces.
 * `Cslib.Probability.integral_gaussianMixture_linear`,
   `Cslib.Probability.variance_gaussianMixture_linear`,
   `Cslib.Probability.mul_sum_sq_le_variance_gaussianMixture`: mean and variance of a linear
   statistic.
 * `Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`,
-  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`: the signal-to-noise ratio of
+  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`: signal-to-noise ceilings for
   fixed single-sample and fixed linear statistics.
 
 ## References
 
 * [S. Mangard, E. Oswald, T. Popp, *Power Analysis Attacks: Revealing the Secrets of Smart
-  Cards*][MangardOswaldPopp2007], §8.1.1, Eqs. (8.1)–(8.2), pp. 202–203: the effect of
-  misalignment on correlation DPA. These are the book's estimates for that attack, not lower
+  Cards*][MangardOswaldPopp2007], §8.1.1, Eq. (8.1), p. 202, and Eq. (8.2), p. 203: the effect
+  of misalignment on correlation DPA. These are the book's estimates for that attack, not lower
   bounds against every test.
 -/
 
@@ -193,11 +208,11 @@ variable {N : ℕ}
 
 /-- **Advantage bound for shifted traces.** Let `N` independent traces each be drawn from a
 shifted-trace law, with a fresh shift of law `π` per trace and Gaussian noise of variance
-`v ≥ σsq > 0`. If under every shift the mean vectors of trace `j` differ by at most `a` in
+`v ≥ σsq > 0`. If under every shift the mean vectors of trace `j` differ by at most `|a|` in
 Euclidean norm, every measurable test on the record has advantage at most `√(N a² / (4 σsq))`.
-This is the bound for aligned traces (`Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`):
-it holds against every test, including realigning ones, and is unchanged by the shift; it does not
-show that the shift lowers the advantage. -/
+It holds against every test, including realigning ones. The number is that of the bound for
+aligned traces (`Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`); a common upper bound
+does not order the actual advantages on shifted and on aligned traces. -/
 theorem abs_measureReal_pi_gaussianMixture_sub_le (π : Measure T) [IsProbabilityMeasure π]
     {m₀ m₁ : Fin N → T → Fin d → ℝ} {a σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
     (hs : ∀ j τ, ∑ k, (m₀ j τ k - m₁ j τ k) ^ 2 ≤ a ^ 2) {A : Set (Fin N → Fin d → ℝ)}
@@ -218,7 +233,8 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le (π : Measure T) [IsProbabilit
 
 /-- **Trace-count lower bound for shifted traces.** In the setting of
 `abs_measureReal_pi_gaussianMixture_sub_le`, a test with advantage at least `δ ≥ 0` needs
-`4 δ² σsq ≤ N a²`: the same count as for aligned traces, valid against every test. -/
+`4 δ² σsq ≤ N a²`, valid against every test. The count is the one for aligned traces; as a
+common lower bound it does not compare the traces actually needed in the two settings. -/
 theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianMixture_sub (π : Measure T)
     [IsProbabilityMeasure π] {m₀ m₁ : Fin N → T → Fin d → ℝ} {a σsq : ℝ} {v : ℝ≥0}
     (hσ : 0 < σsq) (hv : σsq ≤ v) (hs : ∀ j τ, ∑ k, (m₀ j τ k - m₁ j τ k) ^ 2 ≤ a ^ 2)
@@ -256,9 +272,10 @@ shift, `∑ τ, π {τ} ⟨w, m τ⟩`. -/
 theorem integral_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure π]
     (m : T → Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
     ∫ x, ∑ k, w k * x k ∂gaussianMixture π m v = ∑ τ, π.real {τ} * ∑ k, w k * m τ k := by
-  rw [integral_gaussianMixture fun τ => memLp_one_iff_integrable.mp
-    (memLp_linear_pi_gaussianReal (m τ) v w ENNReal.one_ne_top)]
-  simp only [integral_linear_pi_gaussianReal]
+  rw [integral_gaussianMixture (f := fun x => ∑ k, w k * x k) fun τ =>
+    integrable_dotProduct_pi_gaussianReal (m τ) v w]
+  exact Finset.sum_congr rfl fun τ _ =>
+    congrArg (π.real {τ} * ·) (integral_dotProduct_pi_gaussianReal (m τ) v w)
 
 /-- **Variance of a linear statistic of a shifted trace**: the noise variance `v ∑ k, w k²` of
 every fixed shift plus the variance `∑ τ, π {τ} ⟨w, m τ⟩² - (∑ τ, π {τ} ⟨w, m τ⟩)²` of its
@@ -268,13 +285,18 @@ theorem variance_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure �
     Var[fun x => ∑ k, w k * x k; gaussianMixture π m v] = v * ∑ k, w k ^ 2 +
       (∑ τ, π.real {τ} * (∑ k, w k * m τ k) ^ 2 - (∑ τ, π.real {τ} * ∑ k, w k * m τ k) ^ 2) := by
   set f : (Fin d → ℝ) → ℝ := fun x => ∑ k, w k * x k
-  have hL2 (τ : T) := memLp_linear_pi_gaussianReal (m τ) v w (p := 2) (by simp)
+  have hL2 (τ : T) : MemLp f 2 (Measure.pi fun k => gaussianReal (m τ k) v) :=
+    memLp_dotProduct_pi_gaussianReal (m τ) v w (by simp)
   have hsq (τ : T) : Integrable (f ^ 2) (Measure.pi fun k => gaussianReal (m τ k) v) :=
     (hL2 τ).integrable_sq
   have h2 (τ : T) : ∫ x, (f ^ 2) x ∂(Measure.pi fun k => gaussianReal (m τ k) v) =
       v * ∑ k, w k ^ 2 + (∑ k, w k * m τ k) ^ 2 := by
     have := variance_eq_sub (hL2 τ)
-    rw [variance_linear_pi_gaussianReal, integral_linear_pi_gaussianReal] at this
+    have hvar : Var[f; Measure.pi fun k => gaussianReal (m τ k) v] = v * ∑ k, w k ^ 2 :=
+      variance_dotProduct_pi_gaussianReal (m τ) v w
+    have hmean : ∫ x, f x ∂(Measure.pi fun k => gaussianReal (m τ k) v) = ∑ k, w k * m τ k :=
+      integral_dotProduct_pi_gaussianReal (m τ) v w
+    rw [hvar, hmean] at this
     linarith
   have hmix : MemLp f 2 (gaussianMixture π m v) :=
     (memLp_two_iff_integrable_sq (by fun_prop)).mpr (integrable_gaussianMixture hsq)
@@ -339,16 +361,21 @@ theorem abs_integral_gaussianMixture_linear_sub_le
         exact mul_le_mul (hw _) (hπ τ) measureReal_nonneg ((abs_nonneg _).trans (hw (pos τ)))
     _ = W * (p * _) := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm, mul_assoc]
 
-/-- **Signal-to-noise ratio of a single-sample statistic under a random shift.** If the mean
+/-- **Signal-to-noise ceiling of a single-sample statistic under a random shift.** If the mean
 vectors differ by `Δ` in the single sample `pos τ` under shift `τ`, with `pos` injective, and
 every shift has probability at most `p`, then for every sample `k`,
 `v · (mean difference of X k)² ≤ p² Δ² · Var[X k]` under either hypothesis's law (stated for the
-second; swap the hypotheses for the first). The ratio `(mean difference)² / variance` is thus at
-most `p²` times the ratio `Δ² / v` of the aligned test at the leaking sample: with `m` equally
-likely shifts, difference-of-means and correlation attacks on one sample need of the order of
-`m²` times more traces. This concerns fixed single-sample statistics only; against every test the
-shift is not shown to give any gain: the bound valid for every test
-(`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le`) is that of aligned traces. -/
+second; swap the hypotheses for the first). For `v > 0` the ratio
+`(mean difference)² / variance` is thus at most `p²` times the ratio `Δ² / v` of the aligned test
+at the leaking sample. This is a ceiling: at a sample `k` outside the image of `pos` the mean
+difference is `0`, and the variation of the mean over the shifts can add variance beyond `v`.
+Under the heuristic that difference-of-means and correlation attacks need traces in inverse
+proportion to this ratio, with `m` equally likely shifts such an attack on one sample needs at
+least `m²` times the traces of the aligned test at the leaking sample; that estimate is not proved
+here. This concerns fixed single-sample statistics only; against every test the shift is not
+shown to give any gain: the bound valid for every test
+(`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le`) has the numbers of aligned traces.
+-/
 theorem mul_sq_integral_gaussianMixture_eval_sub_le
     (hm : ∀ τ k, m₀ τ k - m₁ τ k = if k = pos τ then Δ else 0) (hpos : pos.Injective) {p : ℝ}
     (hπ : ∀ τ, π.real {τ} ≤ p) (v : ℝ≥0) (k : Fin d) :
@@ -385,12 +412,14 @@ theorem mul_sq_integral_gaussianMixture_eval_sub_le
         rw [mul_comm (v : ℝ), mul_comm (Δ ^ 2)]
         gcongr
 
-/-- **Signal-to-noise ratio of any fixed linear statistic under a random shift.** In the setting
-of `mul_sq_integral_gaussianMixture_eval_sub_le`, for every fixed weighting `w`,
+/-- **Signal-to-noise ceiling of any fixed linear statistic under a random shift.** In the
+setting of `mul_sq_integral_gaussianMixture_eval_sub_le`, for every fixed weighting `w`,
 `v · (mean difference of ⟨w, X⟩)² ≤ p Δ² · Var[⟨w, X⟩]`. A weighting may integrate over all the
 positions the leak can occupy, which is why the factor is `p` rather than the `p²` of a single
-sample: with `m` equally likely shifts, the estimated trace count of difference-of-means attacks
-on a fixed linear statistic grows by at least `m`. -/
+sample; the test file checks an instance with eight equally likely cyclic shifts where the
+all-ones weighting attains it. Under the inverse signal-to-noise heuristic, with `m` equally
+likely shifts, the estimated trace count of difference-of-means attacks on a fixed linear
+statistic is at least `m` times that of the aligned single-sample test. -/
 theorem mul_sq_integral_gaussianMixture_linear_sub_le
     (hm : ∀ τ k, m₀ τ k - m₁ τ k = if k = pos τ then Δ else 0) (hpos : pos.Injective) {p : ℝ}
     (hπ : ∀ τ, π.real {τ} ≤ p) (v : ℝ≥0) (w : Fin d → ℝ) :
