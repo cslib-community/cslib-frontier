@@ -8955,6 +8955,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Formula
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
+public import CslibFrontier.Crypto.Computational.BGN.SubgroupDecision
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Bounds
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar
@@ -10897,6 +10898,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Efficient
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 public import CslibFrontier.Foundations.Combinatorics.MaximaVectors
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+public import CslibFrontier.Crypto.Computational.BGN.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Selection
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
