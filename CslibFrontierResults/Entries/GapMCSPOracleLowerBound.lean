@@ -42,7 +42,12 @@ register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
     Braverman's theorem on the event that the canonical decision tree is deep, in place of \
     Lemmas 54 and 55, which only enlarges c. Not claimed by this entry: Lemmas 54 and 55, \
     Theorem 18 and Corollary 19."
-  reviewNote := "Recorded by the author; not yet checked against the source by a non-author."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 of both \
+    theorems against the ITCS 2020 version (LIPIcs 151, article 70), Section 5.2.1, Theorem 52 \
+    with its proof from p. 70:34, opening the promise sets and comparing the gate model and the \
+    one-language specialization, at dcb277c5c, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573."
 
 register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: any function of shallow decision \
@@ -62,4 +67,8 @@ register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
     (2e^2/(k(s+1)))^(s+1). As in Remark 57 of the source, the free probability need only be at \
     most 1/(T k^2); the two values of a fixed variable need not be equally likely, and the \
     outputs of the trees and of O may lie in any types."
-  reviewNote := "Recorded by the author; not yet checked against the source by a non-author."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 against \
+    the ITCS 2020 version (LIPIcs 151, article 70), Lemma 56 and Remark 57, pp. 70:35–70:36, at \
+    dcb277c5c, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183226033."

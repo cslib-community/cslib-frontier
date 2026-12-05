@@ -391,15 +391,6 @@ section Program
 variable {N g s : ℕ} {P : Program modGatewiseOracleSignature N g}
   {cost : ModGatewiseOracleOp → ℕ} {ρ : PartialAssignment (Fin N)}
 
-/-- The arguments of a gate other than a negation lie on lower levels. -/
-private theorem wireDepthsWith_lt_of_ne_not
-    (hcost : ∀ op : ModGatewiseOracleOp, op ≠ .base (.ac .not) → op.arity ≠ 0 → 1 ≤ cost op)
-    {k : Fin g} (hk : (P.lines k).op ≠ .base (.ac .not)) (a : Fin (P.lines k).op.arity) :
-    P.wireDepthsWith cost ((P.lines k).wires a) < P.depthsWith cost k := by
-  have h1 := hcost _ hk a.pos.ne'
-  have h2 := P.wireDepthsWith_lines_add_le cost k a
-  omega
-
 /-- If every gate up to level `j` is shallow, so is every wire up to level `j`. -/
 private theorem shallow_wire (hs : 2 ≤ s) {j : ℕ}
     (h : ∀ k, P.depthsWith cost k ≤ j →
@@ -504,7 +495,7 @@ private theorem dens_filter_not_shallowUpTo_succ_le (hn : 4 ≤ n) (hn0 : n ≠ 
     refine (NNRat.cast_le.2 (dens_le_dens (monotone_filter_right _ fun _ _ h => h.2))).trans
       (dens_filter_not_shallow_gate_le hn hn0 b hb hb' hτ _ hop (fun q f h => hk ▸ hO k q f h)
         (fun a x => P.trace _ (ρ.fill x) ((P.lines k).wires a)) (fun a => ?_) hK)
-    have := wireDepthsWith_lt_of_ne_not hcost hop a
+    have := P.wireDepthsWith_lines_lt cost k (hcost _ hop a.pos.ne') a
     exact shallow_wire hs hgood ((P.lines k).wires a) (by omega)
   have hsub : ({cs : Fin (τ + 1) → Fin K → BinaryField n |
         ¬ShallowUpTo cost P (j + 1) (polynomialRestrictions hn0 b (as ++ List.ofFn cs))} :
