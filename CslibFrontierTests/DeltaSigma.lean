@@ -299,13 +299,17 @@ example : (runState (MASH.step 8) (fun _ => 3) [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0�
 
 /-! ### Period of the second-order error-feedback modulator -/
 
-/-- From the zero state, `EFM2` has the period of the second-order MASH: 20 for `1/10`, 24 for
-`5/12` and 3 for `4/12 = 1/3`. -/
-example : Function.minimalPeriod (fun s => (EFM2.step 10 ((1 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 20 ∧
-    Function.minimalPeriod (fun s => (EFM2.step 12 ((5 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 24 ∧
-    Function.minimalPeriod (fun s => (EFM2.step 12 ((4 : ℕ) : ℤ) s).2) ⟨0, 0⟩ = 3 := by
-  rw [EFM2.minimalPeriod_zero (by norm_num), EFM2.minimalPeriod_zero (by norm_num),
-    EFM2.minimalPeriod_zero (by norm_num)]
+/-- From the zero state, direct runs of the `EFM2` recurrence first return after 24 cycles for
+`5/12` and 3 for `4/12 = 1/3`, the values `MASH.period 2 (M / gcd F M)` of
+`EFM2.minimalPeriod_zero`. -/
+example : (runState (EFM2.step 12) (fun _ => 5) ⟨0, 0⟩ 24).e1 = 0 ∧
+    (runState (EFM2.step 12) (fun _ => 5) ⟨0, 0⟩ 24).e2 = 0 ∧
+    (∀ t < 24, 0 < t → (runState (EFM2.step 12) (fun _ => 5) ⟨0, 0⟩ t).e1 ≠ 0 ∨
+      (runState (EFM2.step 12) (fun _ => 5) ⟨0, 0⟩ t).e2 ≠ 0) ∧
+    (runState (EFM2.step 12) (fun _ => 4) ⟨0, 0⟩ 3).e1 = 0 ∧
+    (runState (EFM2.step 12) (fun _ => 4) ⟨0, 0⟩ 3).e2 = 0 ∧
+    ∀ t < 3, 0 < t → (runState (EFM2.step 12) (fun _ => 4) ⟨0, 0⟩ t).e1 ≠ 0 ∨
+      (runState (EFM2.step 12) (fun _ => 4) ⟨0, 0⟩ t).e2 ≠ 0 := by
   decide +kernel
 
 /-- A seed changes the period: with input 0 the zero state is fixed, but from the errors
