@@ -53,8 +53,9 @@ by `W + c.costAt OI ρ` under size-honest interpretations.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
   are deterministic (`∃ v, c.eval OI II ρ = pure v`), even when they contain bounded loops.
-- `Comp.fits_eval_at`: every possible result of `Comp.eval` fits at `W + c.costAt OI ρ` under
-  size-honest interpretations.
+- `Comp.fits_eval_at`, `mem_support_consumeFirstML`: every possible result of `Comp.eval` fits at
+  `W + c.costAt OI ρ` under size-honest interpretations, and support characterization for
+  `consumeFirstML`.
 -/
 
 public section
@@ -214,6 +215,36 @@ effect of `p` after the first match. -/
   | x :: xs => do
     if ← p x then pure (true, mark x :: xs)
     else do let r ← consumeFirstML p mark xs; pure (r.1, x :: r.2)
+
+/-- Any output in the support of `consumeFirstML p mark xs` preserves list length and contains
+only elements of `xs` or `mark x` for some `x ∈ xs`. -/
+theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
+    {p : α → OracleComp spec Bool} {mark : α → α} {xs : List α} {r : Bool × List α}
+    (h : r ∈ (consumeFirstML p mark xs).support) :
+    r.2.length = xs.length ∧ ∀ y ∈ r.2, y ∈ xs ∨ ∃ x ∈ xs, y = mark x := by
+  induction xs generalizing r with
+  | nil =>
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
+    exact ⟨rfl, fun _ hy => nomatch hy⟩
+  | cons x xs ih =>
+    rw [consumeFirstML, OracleComp.mem_supportWith_bind_iff] at h
+    obtain ⟨b, -, hb⟩ := h
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hb
+    · rw [OracleComp.mem_supportWith_bind_iff] at hb
+      obtain ⟨r', hr', hr⟩ := hb
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hr
+      obtain ⟨hlen, hmem⟩ := ih hr'
+      refine ⟨by simp [hlen], fun y hy => ?_⟩
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact Or.inl List.mem_cons_self
+      · rcases hmem y hy with h1 | ⟨a, ha, rfl⟩
+        · exact Or.inl (List.mem_cons_of_mem x h1)
+        · exact Or.inr ⟨a, List.mem_cons_of_mem x ha, rfl⟩
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hb
+      refine ⟨rfl, fun y hy => ?_⟩
+      rcases List.mem_cons.1 hy with rfl | hy
+      · exact Or.inr ⟨x, List.mem_cons_self, rfl⟩
+      · exact Or.inl (List.mem_cons_of_mem x hy)
 
 /-- Evaluates a program `c : Comp O I Γ t` into `OracleComp T (t.denote S)`. A sampler node runs
 its `ProbComp` sampler with every coin draw forwarded through `II.fwdU`; the loop nodes are the
@@ -548,34 +579,6 @@ every decoded oracle response grows `Ty.Fits` by at most `I.qCost g`. -/
   II.smp.SizeHonest ∧
     ∀ g x W, (I.dom g).Fits S W x →
       ∀ r : T (II.enc g x), (I.cod g).Fits S (W + I.qCost g) (II.dec g x r)
-
-private theorem mem_support_consumeFirstML {ι α : Type} {spec : OracleSpec.{0, 0} ι}
-    {p : α → OracleComp spec Bool} {mark : α → α} {xs : List α} {r : Bool × List α}
-    (h : r ∈ (consumeFirstML p mark xs).support) :
-    r.2.length = xs.length ∧ ∀ y ∈ r.2, y ∈ xs ∨ ∃ x ∈ xs, y = mark x := by
-  induction xs generalizing r with
-  | nil =>
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure h
-    exact ⟨rfl, fun _ hy => nomatch hy⟩
-  | cons x xs ih =>
-    rw [consumeFirstML, OracleComp.mem_supportWith_bind_iff] at h
-    obtain ⟨b, -, hb⟩ := h
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at hb
-    · rw [OracleComp.mem_supportWith_bind_iff] at hb
-      obtain ⟨r', hr', hr⟩ := hb
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hr
-      obtain ⟨hlen, hmem⟩ := ih hr'
-      refine ⟨by simp [hlen], fun y hy => ?_⟩
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact Or.inl List.mem_cons_self
-      · rcases hmem y hy with h1 | ⟨a, ha, rfl⟩
-        · exact Or.inl (List.mem_cons_of_mem x h1)
-        · exact Or.inr ⟨a, List.mem_cons_of_mem x ha, rfl⟩
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hb
-      refine ⟨rfl, fun y hy => ?_⟩
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact Or.inr ⟨x, List.mem_cons_self, rfl⟩
-      · exact Or.inl (List.mem_cons_of_mem x hy)
 
 private theorem fits_mapM_take {B : Type} {S : SortInterp B} {ι : Type} {T : OracleSpec.{0, 0} ι}
     {t u : Ty B} {W D : ℕ} (K : ℕ) {xs : List (t.denote S)}

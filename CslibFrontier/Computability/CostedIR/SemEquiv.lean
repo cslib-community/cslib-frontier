@@ -634,7 +634,9 @@ private theorem eval_congr_foldrB {B : Type} {S : SortInterp B} {O : OpSig B}
       ⟨Expr.eval_wellFormed hord hcompat l hl hw₂ y (List.mem_of_mem_take hy), hb, hw₂⟩
       ⟨hxy, hab, heq⟩)).2.2
 
-private theorem SemEquiv.caseOpt_cases {B : Type} {S : SortInterp B} {O : OpSig B}
+/-- Case split on `SemEquiv` at `.opt t`, lifting `EnvWellFormed` and `EnvEquiv` to the `some`
+branch. -/
+theorem SemEquiv.caseOpt_cases {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     {Γ : List (Ty B)} {t : Ty B} {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
@@ -656,7 +658,9 @@ private theorem SemEquiv.caseOpt_cases {B : Type} {S : SortInterp B} {O : OpSig 
   · exact hnone
   · exact hsome ⟨hxw₁ a₁ rfl, hw₁⟩ ⟨hxw₂ a₂ rfl, hw₂⟩ ⟨ha, heq⟩
 
-private theorem SemEquiv.caseSum_cases {B : Type} {S : SortInterp B} {O : OpSig B}
+/-- Case split on `SemEquiv` at `.sum t₁ t₂`, lifting `EnvWellFormed` and `EnvEquiv` to both
+branches. -/
+theorem SemEquiv.caseSum_cases {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)}
     {Γ : List (Ty B)} {t₁ t₂ : Ty B} {ρ₁ ρ₂ : Env S Γ}
     (hw₁ : EnvWellFormed OI keyOrd ρ₁) (hw₂ : EnvWellFormed OI keyOrd ρ₂)
