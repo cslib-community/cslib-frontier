@@ -10,71 +10,54 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Sakai–Ohgishi–Kasahara non-interactive identity-based key exchange (SOK-NIKE)
+# Passive single-session Sakai–Ohgishi–Kasahara (SOK) key-exchange step under `DecisionBDH`
 
-This module formalizes the Sakai–Ohgishi–Kasahara pairing-based identity non-interactive key
-exchange (SOK-NIKE) protocol (`[SakaiOhgishiKasahara2000]`; `[BonehShoup2023]`, Version 0.6,
-Exercise 15.20, printed p. 679 / PDF p. 695) directly over a `PairingGroupFamily` and integrates
-it with `Cslib.Crypto.KeyExchange` and `PairingGroupFamily.DecisionBDH`:
+This module formalizes a **single-session, identity-free, zero-corruption passive `KeyExchange`
+step** after the Sakai–Ohgishi–Kasahara pairing-based non-interactive key exchange protocol
+([SakaiOhgishiKasahara2000]; [BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed
+p. 679 / PDF p. 695), built directly over `PairingGroupFamily`, `Cslib.Crypto.KeyExchange`, and
+`PairingGroupFamily.DecisionBDH`. It is **not** the cited adaptive multi-party ID-NIKE security
+theorem: identity hashing (`H₀, H₁` random oracles), corrupted-identity `Extract` queries, and
+session-key `Reveal` queries remain open in #5739 and #4894.
 
-1. **Key extraction and non-interactive derivation:** Over a pairing `P.pair d : G₀ →ₗ G₁ →ₗ GT`,
-   KGC private keys `sokExtractLeft` (`msk • hA`) and `sokExtractRight` (`msk • hB`) yield equal
-   non-interactive shared keys `sokDeriveLeft` and `sokDeriveRight`
-   (`sokDeriveLeft_eq_sokDeriveRight`), equal to `msk • P.pair d hA hB`. For mutual asymmetric
-   sessions, `sokDeriveSym` is symmetric under swapping parties (`sokDeriveSym_comm`). When
-   `hA, hB` pair non-trivially, uniform `msk` (or uniform peer share when `msk ≠ 0` and `hA ≠ 0`)
-   induces the uniform distribution on `GT` (`map_sokDeriveLeft_msk_uniform`,
-   `map_sokDeriveLeft_peer_uniform`).
-2. **Passive eavesdropper security (`Cslib.Crypto.KeyExchange` + `DecisionBDH`):** Packages the
-   public KGC pair `(α • g₀, α • g₁)` and fresh identity group shares `(β • g₀, γ • g₁)` as
-   `SOKTranscript`, with both the exact-uniform `sokKeyExchange` and the uniform strict PPT
-   fair-coin execution `sokExecutionProb` / `sokKeyExchangeProb` (`isPPTOn_sokExecutionProb`,
-   `sokKeyExchangeProb_correct`). Under `PairingGroupFamily.DecisionBDH` (`[BonehShoup2023]`,
-   Attack Game 15.8 / Definition 15.12, pp. 649–650), no uniform strict PPT eavesdropper
-   distinguishes the derived shared key from a uniform element of `GT`
-   (`DecisionBDH.sokKeyExchangeProb_eavSecure`), with explicit `6 / 2 ^ n` sampling loss
-   (`advantage_eavGame_sokKeyExchangeProb_le`).
+Specifically, the module packages the KGC public pair `(α • g₀, α • g₁)` and two fresh identity
+group shares `(β • g₀, γ • g₁)` as `SOKTranscript`, defines both the exact-uniform `sokKeyExchange`
+and the fair-coin uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb`
+(`isPPTOn_sokExecutionProb`, `sokKeyExchangeProb_correct`), and reduces passive target-group
+eavesdropping (`KeyExchange.EavSecure` with `sokIdealKey` on `P.GT`) to
+`PairingGroupFamily.DecisionBDH` (`DecisionBDH.sokKeyExchangeProb_eavSecure`) with explicit
+`6 / 2 ^ n` sampling loss (`advantage_eavGame_sokKeyExchangeProb_le`).
 
-## Scope
+## Scope and source status
 
-* `DecisionBDH.sokKeyExchangeProb_eavSecure` formalizes passive single-session eavesdropper
-  indistinguishability (`KeyExchange.EavSecure`, `[KatzLindell2020]`, Section 11.3, Definition
-  11.1, p. 392) for two independently sampled uncorrupted identity shares `(β • g₀, γ • g₁)`.
+* `DecisionBDH.sokKeyExchangeProb_eavSecure` establishes passive single-session eavesdropper
+  indistinguishability (`KeyExchange.EavSecure`, target-group keys `sokIdealKey` on `P.GT`,
+  comparable to [BonehShoup2023], §10.1, p. 400; whereas [KatzLindell2020], Section 11.3,
+  Definition 11.1, p. 392 — locator not verified, pending #5657 — defines uniform `n`-bit string
+  keys `KeyExchange.EavSecureBits`).
 * Adaptive multi-party ID-NIKE adversaries with private-key `Extract` queries for corrupted
   identities, `Reveal` session-key queries, and programmable random-oracle modeling of `H₀, H₁`
   remain out of scope and tracked in #5739 and #4894.
-* `[BonehShoup2023]` and `[KatzLindell2020]` locators follow locally checked sources;
+* `[BonehShoup2023]` Section 15.6.3.2 (Attack Game 15.8 & Definition 15.12, pp. 649–650) and
+  Chapter 15 Exercises (Exercise 15.20, printed p. 679 / PDF p. 695) follow locally checked sources;
+  `[KatzLindell2020]` Chapter 11 is not locally audited (pending #5657), and
   `[SakaiOhgishiKasahara2000]` is cited for scheme attribution only without locally verified SCIS
   2000 section, theorem, or page locators.
 
 ## Main definitions
 
-* `Cslib.Crypto.PairingGroupFamily.sokExtractLeft`,
-  `Cslib.Crypto.PairingGroupFamily.sokExtractRight`,
-  `Cslib.Crypto.PairingGroupFamily.sokDeriveLeft`,
-  `Cslib.Crypto.PairingGroupFamily.sokDeriveRight`,
-  `Cslib.Crypto.PairingGroupFamily.sokDeriveSym`: pairing-group key extraction and derivation.
 * `Cslib.Crypto.PairingGroupFamily.SOKTranscript`,
   `Cslib.Crypto.PairingGroupFamily.encSOKTranscript`,
   `Cslib.Crypto.PairingGroupFamily.SOKKey`, `Cslib.Crypto.PairingGroupFamily.encSOKKey`:
-  passive SOK transcript and shared-key word encodings.
+  passive SOK transcript and target-group shared-key word encodings.
 * `Cslib.Crypto.PairingGroupFamily.sokExecution`,
   `Cslib.Crypto.PairingGroupFamily.sokKeyExchange`,
   `Cslib.Crypto.PairingGroupFamily.sokExecutionProb`,
@@ -86,12 +69,6 @@ it with `Cslib.Crypto.KeyExchange` and `PairingGroupFamily.DecisionBDH`:
 
 ## Main results
 
-* `Cslib.Crypto.PairingGroupFamily.sokDeriveLeft_eq_sokDeriveRight`,
-  `Cslib.Crypto.PairingGroupFamily.sokDeriveSym_comm`: non-interactive ordered and symmetric
-  key agreement.
-* `Cslib.Crypto.PairingGroupFamily.map_sokDeriveLeft_msk_uniform`,
-  `Cslib.Crypto.PairingGroupFamily.map_sokDeriveLeft_peer_uniform`: prime-order key uniformity in
-  `GT` over uniform master secret or uniform peer share.
 * `Cslib.Crypto.PairingGroupFamily.isPPTOn_sokExecutionProb`,
   `Cslib.Crypto.PairingGroupFamily.sokKeyExchange_correct`,
   `Cslib.Crypto.PairingGroupFamily.sokKeyExchangeProb_correct`: uniform strict PPT honest
@@ -100,17 +77,17 @@ it with `Cslib.Crypto.KeyExchange` and `PairingGroupFamily.DecisionBDH`:
   `Cslib.Crypto.PairingGroupFamily.advantage_bind_sokKeyExchangeProb_le`,
   `Cslib.Crypto.PairingGroupFamily.advantage_eavGame_sokKeyExchangeProb_le`,
   `Cslib.Crypto.PairingGroupFamily.DecisionBDH.sokKeyExchangeProb_eavSecure`: concrete and
-  asymptotic passive `KeyExchange.EavSecure` security under `DecisionBDH`.
+  asymptotic passive single-session `KeyExchange.EavSecure` step under `DecisionBDH`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 15.4–15.5 (Attack Game 15.8 & Definition 15.12,
-  pp. 649–650; Exercise 15.20, printed p. 679 / PDF p. 695).
+  Version 0.6][BonehShoup2023], Section 15.6.3.2 (Attack Game 15.8 & Definition 15.12,
+  pp. 649–650) and Chapter 15 Exercises (Exercise 15.20, printed p. 679 / PDF p. 695).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 11.3 (Definition 11.1, p. 392).
-* `[SakaiOhgishiKasahara2000]` R. Sakai, K. Ohgishi, and M. Kasahara, *Cryptosystems Based on
-  Pairing*, SCIS 2000.
+  Section 11.3 (Definition 11.1, p. 392; locator not verified, pending #5657).
+* [R. Sakai, K. Ohgishi, M. Kasahara, *Cryptosystems Based on Pairing*,
+  SCIS 2000][SakaiOhgishiKasahara2000].
 -/
 
 public section
@@ -122,97 +99,10 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 variable (P : PairingGroupFamily)
 
-/-! ### 1. Core SOK extraction, key derivation, and prime-order uniformity -/
+/-! ### 1. Transcript, key encodings, and ideal-sampling `DecisionBDH` reduction -/
 
-/-- Left-group KGC private-key extraction `msk • h` in `P.G₀`. -/
-@[expose] def sokExtractLeft {d : P.G₀.Desc} (msk : ZMod (P.G₀.order d)) (h : P.G₀.Carrier d) :
-    P.G₀.Carrier d :=
-  msk • h
-
-/-- Right-group KGC private-key extraction `msk • h` in `P.G₁`. -/
-@[expose] def sokExtractRight {d : P.G₀.Desc} (msk : ZMod (P.G₀.order d))
-    (h : P.G₁.Carrier d) : P.G₁.Carrier d :=
-  msk • h
-
-/-- Ordered left-party SOK shared-key derivation `P.pair d skA hB`. -/
-@[expose] def sokDeriveLeft {d : P.G₀.Desc} (skA : P.G₀.Carrier d) (hB : P.G₁.Carrier d) :
-    P.GT.Carrier d :=
-  P.pair d skA hB
-
-/-- Ordered right-party SOK shared-key derivation `P.pair d hA skB`. -/
-@[expose] def sokDeriveRight {d : P.G₀.Desc} (hA : P.G₀.Carrier d) (skB : P.G₁.Carrier d) :
-    P.GT.Carrier d :=
-  P.pair d hA skB
-
-/-- Unordered mutual SOK shared-key derivation `P.pair d skA₀ hB₁ + P.pair d hB₀ skA₁` for dual
-private keys `(skA₀, skA₁) = (msk • hA₀, msk • hA₁)`. -/
-@[expose] def sokDeriveSym {d : P.G₀.Desc} (skA₀ : P.G₀.Carrier d) (skA₁ : P.G₁.Carrier d)
-    (hB₀ : P.G₀.Carrier d) (hB₁ : P.G₁.Carrier d) : P.GT.Carrier d :=
-  P.pair d skA₀ hB₁ + P.pair d hB₀ skA₁
-
-/-- **Ordered SOK key agreement**: left and right derivations agree and equal
-`msk • P.pair d hA hB`. -/
-theorem sokDeriveLeft_eq_sokDeriveRight {d : P.G₀.Desc} (msk : ZMod (P.G₀.order d))
-    (hA : P.G₀.Carrier d) (hB : P.G₁.Carrier d) :
-    P.sokDeriveLeft (P.sokExtractLeft msk hA) hB =
-      P.sokDeriveRight hA (P.sokExtractRight msk hB) := by
-  simp only [sokDeriveLeft, sokDeriveRight, sokExtractLeft, sokExtractRight, map_smul,
-    LinearMap.smul_apply]
-
-/-- **Unordered symmetric SOK agreement**: `sokDeriveSym` is invariant under swapping parties. -/
-theorem sokDeriveSym_comm {d : P.G₀.Desc} (msk : ZMod (P.G₀.order d))
-    (hA₀ hB₀ : P.G₀.Carrier d) (hA₁ hB₁ : P.G₁.Carrier d) :
-    P.sokDeriveSym (P.sokExtractLeft msk hA₀) (P.sokExtractRight msk hA₁) hB₀ hB₁ =
-      P.sokDeriveSym (P.sokExtractLeft msk hB₀) (P.sokExtractRight msk hB₁) hA₀ hA₁ := by
-  simp only [sokDeriveSym, sokExtractLeft, sokExtractRight, map_smul, LinearMap.smul_apply,
-    add_comm]
-
-/-- **Key uniformity over a uniform master secret**: whenever `P.pair d hA hB ≠ 0`, a uniform
-master secret induces the uniform key distribution on `P.GT.Carrier d`. -/
-theorem map_sokDeriveLeft_msk_uniform {d : P.G₀.Desc} {hA : P.G₀.Carrier d}
-    {hB : P.G₁.Carrier d} (hp : P.pair d hA hB ≠ 0) :
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map
-        (fun msk => P.sokDeriveLeft (P.sokExtractLeft msk hA) hB) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map
-        (fun z => z • P.GT.generator d) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨(c : ZMod (P.G₀.order d)), hc⟩ :=
-    P.GT.toFamily.smul_generator_surjective d (P.pair d hA hB)
-  have hc' : c • P.GT.generator d = P.pair d hA hB := hc
-  have hcne : c ≠ 0 := fun h0 => hp (by simpa only [h0, zero_smul] using hc'.symm)
-  have hfun : (fun msk : ZMod (P.G₀.order d) =>
-      P.sokDeriveLeft (P.sokExtractLeft msk hA) hB) =
-      (fun z => z • P.GT.generator d) ∘ Equiv.mulRight₀ c hcne := by
-    funext msk
-    simp only [Function.comp_apply, Equiv.mulRight₀_apply, sokDeriveLeft, sokExtractLeft,
-      map_smul, LinearMap.smul_apply]
-    rw [← hc', smul_smul]
-  rw [hfun, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv]
-
-/-- **Key uniformity over a uniform peer share**: for `msk ≠ 0` and `hA ≠ 0`, deriving with a
-uniform peer element `β • g₁` induces the uniform key distribution on `P.GT.Carrier d`. -/
-theorem map_sokDeriveLeft_peer_uniform {d : P.G₀.Desc} {msk : ZMod (P.G₀.order d)}
-    (hmsk : msk ≠ 0) {hA : P.G₀.Carrier d} (hA0 : hA ≠ 0) :
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map
-        (fun β => P.sokDeriveLeft (P.sokExtractLeft msk hA) (β • P.G₁.generator d)) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map
-        (fun z => z • P.GT.generator d) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨α, hα⟩ := P.G₀.smul_generator_surjective d hA
-  have hα0 : α ≠ 0 := fun h0 => hA0 (by simpa only [h0, zero_smul] using hα.symm)
-  have hne : msk * α ≠ 0 := mul_ne_zero hmsk hα0
-  have hfun : (fun β : ZMod (P.G₀.order d) =>
-      P.sokDeriveLeft (P.sokExtractLeft msk hA) (β • P.G₁.generator d)) =
-      (fun z => z • P.GT.generator d) ∘ Equiv.mulLeft₀ (msk * α) hne := by
-    funext β
-    simp only [Function.comp_apply, Equiv.mulLeft₀_apply, sokDeriveLeft, sokExtractLeft, ← hα,
-      smul_smul, P.pair_smul_generator_smul_generator]
-  rw [hfun, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv]
-
-/-! ### 2. `KeyExchange` integration and passive `DecisionBDH` reduction -/
-
-/-- A passive transcript of an honest SOK-NIKE execution: group parameters `d`, KGC public pair
-`(α • g₀, α • g₁)`, Alice's identity group share `hA ∈ G₀`, and Bob's identity group share
+/-- A passive single-session transcript of an honest SOK run: group parameters `d`, KGC public
+pair `(α • g₀, α • g₁)`, Alice's identity group share `hA ∈ G₀`, and Bob's identity group share
 `hB ∈ G₁`. -/
 structure SOKTranscript where
   /-- Public pairing group parameters. -/
@@ -226,7 +116,10 @@ structure SOKTranscript where
   /-- Bob's hashed identity element `hB = γ • g₁`. -/
   bobShare : P.G₁.Carrier groupParameters
 
-/-- Encoding of an SOK transcript as group parameters and four encoded group elements. -/
+/-- Encoding of an SOK transcript: `groupParameters` (`P.G₀.encDesc`), `masterPubZero`
+(`P.G₀.encode`), `masterPubOne` (`P.G₁.encode`), `aliceShare` (`P.G₀.encode`), and `bobShare`
+(`P.G₁.encode`), in that order, with each field framed except the last (`encSOKTranscript_apply`).
+-/
 enc_structure encSOKTranscript (P : PairingGroupFamily) : SOKTranscript P where
   groupParameters : P.G₀.encDesc,
   masterPubZero : (P.G₀.encode groupParameters) using (P.G₀.encode_injective groupParameters),
@@ -255,9 +148,10 @@ variable {P} in
     ComputableInPolyTime (fun a => P.encSOKKey (t a) (key a)) enc encBits :=
   h
 
-/-- The ideal-sampling SOK-NIKE execution in group `d` (`[BonehShoup2023]`, Exercise 15.20,
-p. 679): draws `α, β, γ ← PMF.uniformOfFintype (ZMod q)` (master secret `α` and identity exponents
-`β, γ`) and outputs both parties' non-interactively derived target-group keys. -/
+/-- Single-session, identity-free ideal-sampling SOK execution in group `d` (a passive step after
+[BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695): draws
+independent exponents `α, β, γ ← PMF.uniformOfFintype (ZMod q)` and outputs both parties' paired
+target-group keys `P.pair d (α • hA) hB` and `P.pair d hA (α • hB)`. -/
 @[expose] noncomputable def sokExecution (d : P.G₀.Desc) :
     PMF (KeyExchange.Outcome P.SOKTranscript P.SOKKey) := do
   let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -269,10 +163,11 @@ p. 679): draws `α, β, γ ← PMF.uniformOfFintype (ZMod q)` (master secret `α
   let hB := γ • P.G₁.generator d
   return {
     transcript := ⟨d, mpk₀, mpk₁, hA, hB⟩
-    aliceKey := P.sokDeriveLeft (P.sokExtractLeft α hA) hB
-    bobKey := P.sokDeriveRight hA (P.sokExtractRight α hB) }
+    aliceKey := P.pair d (α • hA) hB
+    bobKey := P.pair d hA (α • hB) }
 
-/-- The ideal-sampling SOK key-exchange protocol over setup distribution `setup`. -/
+/-- The ideal-sampling single-session passive SOK key-exchange protocol over setup distribution
+`setup`. -/
 @[expose] noncomputable def sokKeyExchange (setup : ℕ → PMF P.G₀.Desc) :
     KeyExchange P.SOKTranscript P.SOKKey where
   execute n := (setup n).bind P.sokExecution
@@ -288,8 +183,7 @@ theorem mem_support_sokExecution {d : P.G₀.Desc}
       bobKey := (α * β * γ) • P.GT.generator d } := by
   supp_cases h [sokExecution] with ⟨α, β, γ, rfl⟩
   refine ⟨α, β, γ, ?_⟩
-  simp only [sokDeriveLeft, sokDeriveRight, sokExtractLeft, sokExtractRight, smul_smul,
-    P.pair_smul_generator_smul_generator, mul_assoc, mul_left_comm β α γ]
+  simp only [smul_smul, P.pair_smul_generator_smul_generator, mul_assoc, mul_left_comm β α γ]
 
 /-- **Ideal SOK correctness**: Alice and Bob derive the same key `(α * β * γ) • gT`. -/
 theorem sokKeyExchange_correct (setup : ℕ → PMF P.G₀.Desc) :
@@ -318,8 +212,7 @@ theorem withSetup_realView_sokExecution (adversary : Eavesdropper P.SOKTranscrip
       ProbComp.eval (dbdhRealExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
         (P.GT.generator d) (P.sokEavToDBDH adversary n d)) := by
   simp only [pmf_norm, Game.withSetup, realView, sokExecution, eval_dbdhRealExperiment,
-    sokEavToDBDH, sokDeriveLeft, sokExtractLeft, smul_smul,
-    P.pair_smul_generator_smul_generator]
+    sokEavToDBDH, smul_smul, P.pair_smul_generator_smul_generator]
 
 /-- Fixed-group ideal eavesdropping view on `sokExecution` matches `dbdhRandomExperiment`. -/
 theorem withSetup_idealView_sokExecution (adversary : Eavesdropper P.SOKTranscript P.SOKKey)
@@ -358,7 +251,8 @@ theorem isPPT_sokEavToDBDH {adversary : Eavesdropper P.SOKTranscript P.SOKKey}
       x.candidateTarget⟩ : View P.SOKTranscript P.SOKKey)))
     (by fun_prop)
 
-/-- Ideal-sampling step toward passive SOK-NIKE eavesdropper security under `DecisionBDH`. -/
+/-- Ideal-sampling step toward passive single-session SOK eavesdropper security under
+`DecisionBDH`. -/
 theorem DecisionBDH.sokKeyExchange_eavSecure_ideal {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
     (P.sokKeyExchange setup).EavSecure P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
@@ -366,9 +260,9 @@ theorem DecisionBDH.sokKeyExchange_eavSecure_ideal {P : PairingGroupFamily}
   simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange] using
     hDBDH _ (P.isPPT_sokEavToDBDH hA)
 
-/-! ### 3. Fair-coin PPT execution and Decision-BDH passive security -/
+/-! ### 2. Fair-coin PPT execution and passive single-session `DecisionBDH` step -/
 
-/-- Fair-coin executable SOK-NIKE run at security parameter `n` and pairing group `d`: draws three
+/-- Fair-coin single-session SOK run at security parameter `n` and pairing group `d`: draws three
 exponents with `P.G₀.sampleExp n d` (within `1 / 2 ^ n` statistical distance of uniform on
 `ZMod q`), forms `(α • g₀, α • g₁, β • g₀, γ • g₁)`, and returns both parties' derived keys. -/
 @[expose] noncomputable def sokExecutionProb (n : ℕ) (d : P.G₀.Desc) :
@@ -385,10 +279,10 @@ exponents with `P.G₀.sampleExp n d` (within `1 / 2 ^ n` statistical distance o
   let hB := γ • P.G₁.generator d
   return {
     transcript := ⟨d, mpk₀, mpk₁, hA, hB⟩
-    aliceKey := P.sokDeriveLeft (P.sokExtractLeft α hA) hB
-    bobKey := P.sokDeriveRight hA (P.sokExtractRight α hB) }
+    aliceKey := P.pair d (α • hA) hB
+    bobKey := P.pair d hA (α • hB) }
 
-/-- The fair-coin executable SOK-NIKE protocol over setup law `setup`. -/
+/-- The fair-coin single-session passive SOK protocol over setup law `setup`. -/
 @[expose] noncomputable def sokKeyExchangeProb (setup : ℕ → PMF P.G₀.Desc) :
     KeyExchange P.SOKTranscript P.SOKKey where
   execute n := (setup n).bind fun d => ProbComp.eval (P.sokExecutionProb n d)
@@ -402,24 +296,20 @@ theorem isPPTOn_sokExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome P.encSOKTranscript P.encSOKKey)
       (fun a => P.sokExecutionProb (n a) (d a)) := by
-  refine (P.G₀.isPPTOn_sampleExp hn hd).bind_with ?_
-  refine (P.G₀.isPPTOn_sampleExp
-    (n := fun p : γ × ℕ => n p.fst) (d := fun p : γ × ℕ => d p.fst)
-    (hn.comp (ComputableInPolyTime.fst encIn encNat))
-    (hd.comp (ComputableInPolyTime.fst encIn encNat))).bind_with ?_
-  refine (P.G₀.isPPTOn_sampleExp
-    (n := fun p : (γ × ℕ) × ℕ => n p.fst.fst) (d := fun p : (γ × ℕ) × ℕ => d p.fst.fst)
-    (hn.comp ((ComputableInPolyTime.fst encIn encNat).comp (ComputableInPolyTime.fst _ encNat)))
-    (hd.comp ((ComputableInPolyTime.fst encIn encNat).comp
-      (ComputableInPolyTime.fst _ encNat)))).bind_with ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have hfst : ComputableInPolyTime Prod.fst (encPair encIn encNat) encIn := .fst _ _
+  have hfst₂ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => p.fst.fst)
+      (encPair (encPair encIn encNat) encNat) encIn := hfst.comp (.fst _ _)
+  exact (P.G₀.isPPTOn_sampleExp hn hd).bind_with
+    ((P.G₀.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
+      ((P.G₀.isPPTOn_sampleExp (hn.comp hfst₂) (hd.comp hfst₂)).bind_with
+        (ComputableInPolyTime.isPPTOn (by fun_prop))))
 
 /-- **Fair-coin SOK correctness**: Alice and Bob output equal shared keys on every execution. -/
 theorem sokKeyExchangeProb_correct (setup : ℕ → PMF P.G₀.Desc) :
     (P.sokKeyExchangeProb setup).Correct := by
   intro n outcome h
   supp_cases h [sokKeyExchangeProb, sokExecutionProb] with ⟨d, -, a, -, b, -, c, -, rfl⟩
-  exact P.sokDeriveLeft_eq_sokDeriveRight _ _ _
+  simp only [smul_smul, P.pair_smul_generator_smul_generator, mul_assoc, mul_left_comm]
 
 /-- Replacing `sokKeyExchangeProb` by `sokKeyExchange` before any Boolean continuation changes
 `Game.advantage` by at most `3 / 2 ^ n`. -/
@@ -436,10 +326,8 @@ theorem advantage_bind_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc) (
     P.G₀.advantage_bind_sampleExp_triple_le n d fun α β γ => k
       { transcript := ⟨d, α • P.G₀.generator d, α • P.G₁.generator d,
           β • P.G₀.generator d, γ • P.G₁.generator d⟩
-        aliceKey := P.sokDeriveLeft (P.sokExtractLeft α (β • P.G₀.generator d))
-          (γ • P.G₁.generator d)
-        bobKey := P.sokDeriveRight (β • P.G₀.generator d)
-          (P.sokExtractRight α (γ • P.G₁.generator d)) }
+        aliceKey := P.pair d (α • (β • P.G₀.generator d)) (γ • P.G₁.generator d)
+        bobKey := P.pair d (β • P.G₀.generator d) (α • (γ • P.G₁.generator d)) }
 
 /-- **Concrete passive SOK security reduction**: any eavesdropper's advantage against
 `sokKeyExchangeProb` is bounded by the Decision-BDH advantage of `sokEavToDBDH` plus `6 / 2 ^ n`.
@@ -470,11 +358,15 @@ theorem advantage_eavGame_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc
   have h4 := Game.advantage_four_hop_le hreal hideal
   rw [P.realGame_sokKeyExchange, P.idealGame_sokKeyExchange] at h4
   refine h4.trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  push_cast
+  ring
 
-/-- **Passive SOK-NIKE security under `DecisionBDH`**: if `P.DecisionBDH setup` holds, then the
-fair-coin SOK protocol `P.sokKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against
-uniform strict PPT eavesdroppers with target-group ideal key `P.sokIdealKey`. -/
+/-- **A single-session passive step toward SOK-NIKE under `DecisionBDH`** (after
+[BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the
+cited adaptive multi-party ID-NIKE security theorem, which requires identity hashing and
+`Extract`/`Reveal` oracles tracked in #5739 and #4894): if `P.DecisionBDH setup` holds, then the
+fair-coin single-session SOK protocol `P.sokKeyExchangeProb setup` satisfies `KeyExchange.EavSecure`
+against uniform strict PPT eavesdroppers with target-group ideal key `P.sokIdealKey`. -/
 theorem DecisionBDH.sokKeyExchangeProb_eavSecure {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
     (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
