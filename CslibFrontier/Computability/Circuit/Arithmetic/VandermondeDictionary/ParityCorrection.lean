@@ -200,8 +200,8 @@ private theorem exists_entry_ne_zero_of_le {I : Type} [Fintype I] [DecidableEq I
 /-- **The parity correction for one sector.** A nonzero exterior sector costs at most a nonzero
 sector of the grouped power of the minor table, with the weights `θ l p l`, plus `d h log 2`. -/
 private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k) (Fin (d * a)) K)
-    (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1) [NeZero d] (θ : Fin (d * a) → ℝ)
-    (h : ℕ) (p : Fin (d * a) → ℕ) {x : ∀ l, (exteriorSector C h p).Index l}
+    (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1) (θ : Fin (d * a) → ℝ) (h : ℕ)
+    (p : Fin (d * a) → ℕ) {x : ∀ l, (exteriorSector C h p).Index l}
     (hx : (exteriorSector C h p).entry x ≠ 0) :
     ∃ x', ((minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l).entry x' ≠ 0 ∧
       P.price (u ∘ siteOf) (exteriorSector C h p) ≤
@@ -236,7 +236,7 @@ priced spaces is not formalized. With the slots of site `i` placed at `u i`, wit
 `d log 2`. -/
 theorem exteriorValue_le_weightedPrice_add (P : PricedSpace K X)
     (C : Matrix (Fin k) (Fin (d * a)) K) (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1)
-    [NeZero d] (θ : Fin (d * a) → ℝ) :
+    (θ : Fin (d * a) → ℝ) :
     exteriorValue P C (u ∘ siteOf) θ ≤
       P.weightedPrice (u ∘ siteOf) (minorTensor C) (binaryWeights θ) +
         ((d * Real.log 2 : ℝ) : EReal) := by

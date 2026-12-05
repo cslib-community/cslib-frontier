@@ -101,6 +101,12 @@ theorem push_entry [DecidableEq I] [Fintype J] [DecidableEq J] (π : J → I) (t
     (x : ∀ q, (push π t).Index q) : (push π t).entry x = t.entry (fun j => x (π j) ⟨j, rfl⟩) :=
   rfl
 
+/-- A nonzero entry remains nonzero at the corresponding indices of the push-forward. -/
+theorem push_entry_ne_zero [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
+    (π : J → I) {t : PartyTensor K J} {y : ∀ j, t.Index j} (hy : t.entry y ≠ 0) :
+    (push π t).entry (fun _ j => y j.val) ≠ 0 :=
+  hy
+
 /-- The same legs with another array. -/
 def withEntry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) : PartyTensor K I where
   Index := t.Index
