@@ -66,28 +66,19 @@ theorem stair_eq_sup : ∀ (n : ℕ) (F g : ℕ → L),
     rw [stair_succ, stair_eq_sup n, Finset.range_add_one', Finset.sup_insert, Finset.sup_map]
     rfl
 
-private theorem stair_le (F g : ℕ → L) (hF : Antitone F) : ∀ n, stair F g n ≤ F 0
-  | 0 => bot_le
-  | n + 1 => sup_le inf_le_left
-      ((stair_le (fun a => F (a + 1)) (fun a => g (a + 1)) (fun _ _ h => hF (by omega)) n).trans
-        (hF (Nat.zero_le 1)))
+private theorem stair_le (F g : ℕ → L) (hF : Antitone F) (n : ℕ) :
+    stair F g n ≤ F 0 := by
+  rw [stair_eq_sup]
+  exact Finset.sup_le fun a _ => inf_le_left.trans (hF (Nat.zero_le a))
 
-/-- Staircase sums add pointwise for pointwise comparable families. -/
-theorem stair_sup_stair : ∀ (n : ℕ) (F g h : ℕ → L), (∀ a, g a ≤ h a ∨ h a ≤ g a) →
-    stair F g n ⊔ stair F h n = stair F (g ⊔ h) n
-  | 0, _, _, _, _ => by simp
-  | n + 1, F, g, h, hcomp => by
-    rw [stair_succ, stair_succ, stair_succ]
-    have ih := stair_sup_stair n (fun a => F (a + 1)) (fun a => g (a + 1)) (fun a => h (a + 1))
-      fun a => hcomp (a + 1)
-    change _ = _ ⊔ stair (fun a => F (a + 1)) ((fun a => g (a + 1)) ⊔ fun a => h (a + 1)) n
-    rw [← ih]
-    have h0 : F 0 ⊓ (g ⊔ h) 0 = (F 0 ⊓ g 0) ⊔ (F 0 ⊓ h 0) := by
-      rcases hcomp 0 with h0 | h0
-      · simp only [Pi.sup_apply, sup_eq_right.mpr h0, sup_eq_right.mpr (inf_le_inf_left _ h0)]
-      · simp only [Pi.sup_apply, sup_eq_left.mpr h0, sup_eq_left.mpr (inf_le_inf_left _ h0)]
-    rw [h0]
-    ac_rfl
+/-- Staircase sums join pointwise for pointwise comparable families. -/
+theorem stair_sup_stair (n : ℕ) (F g h : ℕ → L) (hcomp : ∀ a, g a ≤ h a ∨ h a ≤ g a) :
+    stair F g n ⊔ stair F h n = stair F (g ⊔ h) n := by
+  simp only [stair_eq_sup, ← Finset.sup_sup]
+  refine Finset.sup_congr rfl fun a _ => ?_
+  rcases hcomp a with ha | ha
+  · simp only [Pi.sup_apply, sup_eq_right.mpr ha, sup_eq_right.mpr (inf_le_inf_left _ ha)]
+  · simp only [Pi.sup_apply, sup_eq_left.mpr ha, sup_eq_left.mpr (inf_le_inf_left _ ha)]
 
 variable [IsModularLattice L]
 
