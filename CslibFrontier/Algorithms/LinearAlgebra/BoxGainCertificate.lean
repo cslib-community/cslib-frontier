@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Gain bounds over a box of parameters, by first-order dominance on cells
@@ -18,9 +19,11 @@ values (resistances, capacitances) is certified against a bound `γ |Y (i ω)|²
 **every** component vector of a box and every `ω` with `ω² ≥ u₀`, where `X` and `Y` are such
 polynomials (for an attenuation relative to DC, `X = N (0, p) D (s, p)` and
 `Y = D (0, p) N (s, p)`).
-This is the certified monotonicity reduction of #10449 (milestone 3) in its first-order form: on a
-cell of the box, the bound holds at the cell's anchor corner and grows (or shrinks by a certified
-amount) along every coordinate, uniformly in `ω`.
+The method is first-order dominance: on a cell of the box, the margin `|X|² - γ |Y|²` at the
+cell's anchor corner, plus the first-order terms along each coordinate with the higher-order
+remainders charged against it, is certified positive, uniformly in `ω`. The anchor bound proves
+positivity on the whole cell directly; no derivative sign is certified, unlike the monotonicity
+reduction that #10449 (milestone 3) asks for.
 
 ## Representation
 
@@ -42,13 +45,15 @@ On a cell with anchor `a` and widths `w` (`Frame`), the variable values are `a +
 with `Cᵢ` the dominance coefficient (`domCoeff`): `2 Re (X₁ᵢ conj X₀)` less AM–GM and Cauchy–Schwarz
 charges for the remainders. The remainders are bounded through the exact squared moduli
 `|cₖ (i ω)|²` with weights (`sq_rem_le`), so every quantity is a polynomial in `u = ω²` with
-rational coefficients (`coordPolys`).
+rational coefficients (`coordPolys`, through `Cslib.LinearAlgebra.sqAbsImag` and
+`Cslib.LinearAlgebra.mulConjParts`).
 
 ## The checks
 
 On a band piece `[u₁, u₂]` (or `[u₁, ∞)`) each coordinate has a mode (`modes_pos`):
 `Chᵢ + εᵢ C₀ ≥ 0` is checked, or `Chᵢ ≤ 0` is checked and `Chᵢ` is charged, or the a-priori bound
-`Cᵢ ≥ -Mᵢ` is charged. The combination is checked positive with the Sturm checks of
+`Cᵢ ≥ -Mᵢ` is charged (`PieceCert.modeOk`, `PieceCert.contrib`, selected by `Mode.pick`; a
+missing mode entry means the first). The combination is checked positive with the Sturm checks of
 `CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign` (`pieceOk`,
 `RealRoot.posOn`). A
 `BoxTree` subdivides the box; every leaf carries pieces covering `[u₀, ∞)` (`cellCheck`,
@@ -117,29 +122,13 @@ private theorem cast_prodA (a : ℕ → ℚ) (L : List ℕ) :
     ((prodA a L : ℚ) : ℝ) = (L.map fun j => (a j : ℝ)).prod := by
   simp [prodA, Rat.cast_list_prod, List.map_map, Function.comp_def]
 
-private theorem prodA_nonneg {a : ℕ → ℚ} {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j) : 0 ≤ prodA a L := by
-  induction L with
-  | nil => simp [prodA]
-  | cons l L ih =>
-    simp only [prodA, List.map_cons, List.prod_cons] at ih ⊢
-    exact mul_nonneg (ha l (by simp)) (ih fun j hj => ha j (by simp [hj]))
-
 private theorem prodA_mono {a b : ℕ → ℚ} {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j)
     (hb : ∀ j ∈ L, 0 ≤ b j) :
-    prodA a L ≤ prodA (fun j => a j + b j) L := by
-  induction L with
-  | nil => simp [prodA]
-  | cons l L ih =>
-    simp only [prodA, List.map_cons, List.prod_cons] at ih ⊢
-    have h1 := ha l (by simp)
-    have h2 := hb l (by simp)
-    have h3 := ih (fun j hj => ha j (by simp [hj])) (fun j hj => hb j (by simp [hj]))
-    have h4 := prodA_nonneg (a := a) (L := L) fun j hj => ha j (by simp [hj])
-    simp only [prodA] at h4
-    nlinarith
+    prodA a L ≤ prodA (fun j => a j + b j) L :=
+  List.prod_map_le_prod_map₀ _ _ ha fun j hj => le_add_of_nonneg_right (hb j hj)
 
 /-- The weights of `remCoefs` are nonnegative for nonnegative anchors and bounds. -/
-theorem remCoefs_nonneg {a b : ℕ → ℚ} {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j)
+private theorem remCoefs_nonneg {a b : ℕ → ℚ} {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j)
     (hb : ∀ j ∈ L, 0 ≤ b j) : ∀ x ∈ remCoefs a b L, 0 ≤ x.2 := by
   induction L with
   | nil => simp [remCoefs]
@@ -156,7 +145,7 @@ variable {a w : ℕ → ℚ} {τ : ℕ → ℝ}
 
 /-- The zeroth-order bound: `|∏ (a + w τ) - ∏ a| ≤ ∏ (a + |w|) - ∏ a` for `a ≥ 0`,
 `0 ≤ τ ≤ 1`. -/
-theorem abs_prod_sub_le {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j)
+private theorem abs_prod_sub_le {L : List ℕ} (ha : ∀ j ∈ L, 0 ≤ a j)
     (hτ : ∀ j ∈ L, 0 ≤ τ j ∧ τ j ≤ 1) :
     |(L.map fun j => (a j : ℝ) + w j * τ j).prod - (L.map fun j => (a j : ℝ)).prod| ≤
       (L.map fun j => (a j : ℝ) + |(w j : ℝ)|).prod - (L.map fun j => (a j : ℝ)).prod := by
@@ -245,35 +234,10 @@ abbrev ParPoly := List ParTerm
 @[expose] noncomputable def ParPoly.eval (P : ParPoly) (p : ℕ → ℝ) (z : ℂ) : ℂ :=
   (P.map fun t => aeval z (ofCoeffList t.coeffs) * (((t.vars.map p).prod : ℝ) : ℂ)).sum
 
-/-- Insert a variable into a sorted list of variables (structural, so the kernel evaluates it). -/
-@[expose] def insertVar (x : ℕ) : List ℕ → List ℕ
-  | [] => [x]
-  | y :: l => if x ≤ y then x :: y :: l else y :: insertVar x l
-
-/-- Merge a list of variables into a sorted one. -/
-@[expose] def mergeVars (xs ys : List ℕ) : List ℕ := xs.foldr insertVar ys
-
-/-- `insertVar` permutes. -/
-theorem insertVar_perm (x : ℕ) (l : List ℕ) : (insertVar x l).Perm (x :: l) := by
-  induction l with
-  | nil => simp [insertVar]
-  | cons y l ih =>
-    unfold insertVar
-    split_ifs
-    · exact List.Perm.refl _
-    · exact ((ih.cons y).trans (List.Perm.swap x y l))
-
-/-- `mergeVars` is a permutation of the concatenation. -/
-theorem mergeVars_perm (xs ys : List ℕ) : (mergeVars xs ys).Perm (xs ++ ys) := by
-  induction xs with
-  | nil => simp [mergeVars]
-  | cons x xs ih =>
-    simp only [mergeVars, List.foldr_cons] at ih ⊢
-    exact (insertVar_perm x _).trans (ih.cons x)
-
-/-- The product of two `ParPoly`s, term by term; the monomials are merged as sorted lists. -/
+/-- The product of two `ParPoly`s, term by term; the monomials are concatenated (the variables
+of a monomial need not be sorted). -/
 @[expose] def ParPoly.mul (P Q : ParPoly) : ParPoly :=
-  P.flatMap fun t => Q.map fun t' => ⟨mergeVars t.vars t'.vars, CoeffList.mul t.coeffs t'.coeffs⟩
+  P.flatMap fun t => Q.map fun t' => ⟨t.vars ++ t'.vars, CoeffList.mul t.coeffs t'.coeffs⟩
 
 /-- The value of a product of `ParPoly`s is the product of the values. -/
 theorem ParPoly.eval_mul (P Q : ParPoly) (p : ℕ → ℝ) (z : ℂ) :
@@ -290,7 +254,7 @@ theorem ParPoly.eval_mul (P Q : ParPoly) (p : ℕ → ℝ) (z : ℂ) :
     apply List.map_congr_left
     intro t' _
     simp only [Function.comp, CoeffList.ofCoeffList_mul, map_mul]
-    rw [((mergeVars_perm t.vars t'.vars).map p).prod_eq, List.map_append, List.prod_append]
+    rw [List.map_append, List.prod_append]
     push_cast
     ring
 
@@ -312,7 +276,7 @@ structure Frame where
 @[expose] def lsum (l : List (List ℚ)) : List ℚ := l.foldr CoeffList.add []
 
 /-- `lsum` represents the sum of the polynomials. -/
-theorem ofCoeffList_lsum (l : List (List ℚ)) :
+private theorem ofCoeffList_lsum (l : List (List ℚ)) :
     ofCoeffList (lsum l) = (l.map fun c => ofCoeffList c).sum := by
   induction l with
   | nil => simp [lsum]
@@ -378,6 +342,16 @@ private theorem wsum_regroup (nu : ℕ → ℕ) (m : ℕ) (τ : ℕ → ℝ) (v 
     push_cast
     ring
 
+/-- The value of a weighted sum of the coefficient lists of the terms of a `ParPoly` (the anchor
+value `taylor0` and the first-order coefficients `taylor1`), one term at a time. -/
+private theorem aeval_lsum_smul_cons (f : ParTerm → ℚ) (t : ParTerm) (P : ParPoly) (z : ℂ) :
+    aeval z (ofCoeffList (lsum ((t :: P).map fun t => CoeffList.smul (f t) t.coeffs))) =
+      aeval z (ofCoeffList t.coeffs) * (f t : ℂ) +
+        aeval z (ofCoeffList (lsum (P.map fun t => CoeffList.smul (f t) t.coeffs))) := by
+  simp only [lsum, List.map_cons, List.foldr_cons, CoeffList.ofCoeffList_add,
+    CoeffList.ofCoeffList_smul, map_add, map_mul, aeval_C, eq_ratCast]
+  ring
+
 /-- **The first-order expansion of a `ParPoly` on a cell.** At cell coordinates `0 ≤ τ ≤ 1`, the
 value differs from the anchor value plus the first-order terms by at most
 `∑ᵢ τ i ∑ₖ ρ k i ‖cₖ z‖`, where `cₖ` is the coefficient of the `k`-th term. -/
@@ -429,16 +403,11 @@ theorem norm_eval_sub_le (F : Frame) (P : ParPoly) (m : ℕ)
         c * (((t.vars.map (F.val τ)).prod : ℝ) : ℂ) + ParPoly.eval P (F.val τ) z := by
       simp [ParPoly.eval, c]
     have e1 : aeval z (ofCoeffList (taylor0 F (t :: P))) =
-        c * ((prodA F.a t.vars : ℚ) : ℂ) + aeval z (ofCoeffList (taylor0 F P)) := by
-      simp only [taylor0, lsum, List.map_cons, List.foldr_cons, CoeffList.ofCoeffList_add,
-        CoeffList.ofCoeffList_smul, map_add, map_mul, aeval_C, eq_ratCast, c]
-      ring
+        c * ((prodA F.a t.vars : ℚ) : ℂ) + aeval z (ofCoeffList (taylor0 F P)) :=
+      aeval_lsum_smul_cons (fun t => prodA F.a t.vars) t P z
     have e2 : ∀ i, aeval z (ofCoeffList (taylor1 F (t :: P) i)) =
-        c * ((sigma1 F t.vars i : ℚ) : ℂ) + aeval z (ofCoeffList (taylor1 F P i)) := by
-      intro i
-      simp only [taylor1, lsum, List.map_cons, List.foldr_cons, CoeffList.ofCoeffList_add,
-        CoeffList.ofCoeffList_smul, map_add, map_mul, aeval_C, eq_ratCast, c]
-      ring
+        c * ((sigma1 F t.vars i : ℚ) : ℂ) + aeval z (ofCoeffList (taylor1 F P i)) :=
+      fun i => aeval_lsum_smul_cons (fun t => sigma1 F t.vars i) t P z
     have hsplit : ParPoly.eval (t :: P) (F.val τ) z - aeval z (ofCoeffList (taylor0 F (t :: P))) -
         ∑ i ∈ Finset.range m, (τ i : ℂ) * aeval z (ofCoeffList (taylor1 F (t :: P) i)) =
         (c * (((t.vars.map (F.val τ)).prod : ℝ) : ℂ) - c * ((prodA F.a t.vars : ℚ) : ℂ) -
@@ -482,6 +451,48 @@ private theorem cs_step {r w c S A B : ℝ} (hr : 0 ≤ r) (hw : 0 < w) (hc : 0 
   2 * (X1 * (starRingEnd ℂ) X0).re - lam * normSq X0 - EX ^ 2 / lam -
     γ * (2 * (Y1 * (starRingEnd ℂ) Y0).re + mu * normSq Y0 + EY ^ 2 / mu + Fq)
 
+/-- `|A + B|² = |A|² + |B|² + 2 Re (B conj A)`. -/
+private theorem normSq_add_conj (A B : ℂ) :
+    normSq (A + B) = normSq A + normSq B + 2 * (B * (starRingEnd ℂ) A).re := by
+  rw [normSq_add]
+  simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im]
+  ring
+
+/-- The real part of `(∑ τ i V i) conj A` is `∑ τ i Re (V i conj A)`. -/
+private theorem re_sum_mul_conj (s : Finset ℕ) (τ : ℕ → ℝ) (V : ℕ → ℂ) (A : ℂ) :
+    ((∑ i ∈ s, (τ i : ℂ) * V i) * (starRingEnd ℂ) A).re =
+      ∑ i ∈ s, τ i * (V i * (starRingEnd ℂ) A).re := by
+  simp only [Finset.sum_mul, Complex.re_sum]
+  apply Finset.sum_congr rfl; intro i _
+  rw [mul_assoc, Complex.re_ofReal_mul]
+
+/-- `|Re (R conj A)| ≤ |A| b` when `|R| ≤ b`. -/
+private theorem abs_re_mul_conj_le {R A : ℂ} {b : ℝ} (h : ‖R‖ ≤ b) :
+    |(R * (starRingEnd ℂ) A).re| ≤ ‖A‖ * b := by
+  refine (Complex.abs_re_le_norm _).trans ?_
+  rw [norm_mul, Complex.norm_conj, mul_comm]
+  exact mul_le_mul_of_nonneg_left h (norm_nonneg _)
+
+/-- Weighted AM–GM for a cross term: `|2 Re (B conj A)| ≤ κ |A|² + |B|² / κ`. -/
+private theorem abs_two_re_mul_conj_le (A B : ℂ) {k : ℝ} (hk : 0 < k) :
+    |2 * (B * (starRingEnd ℂ) A).re| ≤ k * normSq A + 1 / k * normSq B := by
+  have h1 := abs_re_mul_conj_le (R := B) (A := A) le_rfl
+  have h2 := two_mul_le_add_mul_sq (a := ‖A‖) (b := ‖B‖) hk
+  rw [inv_mul_eq_div] at h2
+  rw [abs_mul, abs_two, Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
+  linarith
+
+/-- Weighted AM–GM, summed: `2 |A| ∑ τ E ≤ ∑ τ (λ |A|² + E² / λ)`. -/
+private theorem two_mul_sum_le (s : Finset ℕ) {τ E lam : ℕ → ℝ} (hτ : ∀ i, 0 ≤ τ i)
+    (hlam : ∀ i ∈ s, 0 < lam i) (A : ℂ) :
+    2 * ‖A‖ * ∑ i ∈ s, τ i * E i ≤ ∑ i ∈ s, τ i * (lam i * normSq A + E i ^ 2 / lam i) := by
+  rw [Finset.mul_sum]
+  apply Finset.sum_le_sum; intro i hi
+  have := two_mul_le_add_mul_sq (a := ‖A‖) (b := E i) (hlam i hi)
+  rw [inv_mul_eq_div] at this
+  rw [Complex.normSq_eq_norm_sq]
+  nlinarith [hτ i]
+
 /-- **First-order dominance.** If `X` is within `∑ τ EX` of its first-order expansion
 `X0 + ∑ τ X1` and `Y` within `∑ τ EY` of `Y0 + ∑ τ Y1`, then for `0 ≤ τ ≤ 1`,
 `|X|² - γ |Y|²` is at least `|X0|² - γ |Y0|² + ∑ τ i Cᵢ` with the coefficients `domCoeff`, the
@@ -492,8 +503,7 @@ theorem dominance (m : ℕ) {X X0 Y Y0 : ℂ} {X1 Y1 : ℕ → ℂ} {τ EX EY la
       ∑ i ∈ Finset.range m, τ i * EX i)
     (hY : ‖Y - Y0 - ∑ i ∈ Finset.range m, (τ i : ℂ) * Y1 i‖ ≤
       ∑ i ∈ Finset.range m, τ i * EY i)
-    (hEY : ∀ i, 0 ≤ EY i) (hlam : ∀ i < m, 0 < lam i)
-    (hmu : ∀ i < m, 0 < mu i) (hbeta : ∀ i < m, 0 < beta i) :
+    (hlam : ∀ i < m, 0 < lam i) (hmu : ∀ i < m, 0 < mu i) (hbeta : ∀ i < m, 0 < beta i) :
     normSq X0 - γ * normSq Y0 + ∑ i ∈ Finset.range m, τ i * domCoeff X0 Y0 (X1 i) (Y1 i)
       (EX i) (EY i) (lam i) (mu i)
       ((‖Y1 i‖ + EY i) ^ 2 * (∑ j ∈ Finset.range m, beta j) / beta i) γ ≤
@@ -504,56 +514,23 @@ theorem dominance (m : ℕ) {X X0 Y Y0 : ℂ} {X1 Y1 : ℕ → ℂ} {τ EX EY la
   set RX := X - X0 - LX
   set RY := Y - Y0 - LY
   have hτ0 : ∀ i, 0 ≤ τ i := fun i => (hτ i).1
-  -- lower bound for |X|²
   have hXexp : normSq X =
       normSq X0 + normSq (LX + RX) + 2 * ((LX + RX) * (starRingEnd ℂ) X0).re := by
-    have : X = X0 + (LX + RX) := by simp [RX]
-    rw [this, normSq_add]
-    simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im]
-    ring
-  have hReLX : ((LX) * (starRingEnd ℂ) X0).re = ∑ i ∈ s, τ i * (X1 i * (starRingEnd ℂ) X0).re := by
-    simp only [LX, Finset.sum_mul, Complex.re_sum]
-    apply Finset.sum_congr rfl; intro i _
-    rw [mul_assoc, Complex.re_ofReal_mul]
-  have hReRX : -(‖X0‖ * ∑ i ∈ s, τ i * EX i) ≤ (RX * (starRingEnd ℂ) X0).re := by
-    have h1 := Complex.abs_re_le_norm (RX * (starRingEnd ℂ) X0)
-    have h2 : ‖RX * (starRingEnd ℂ) X0‖ ≤ ‖X0‖ * ∑ i ∈ s, τ i * EX i := by
-      rw [norm_mul, Complex.norm_conj, mul_comm]
-      exact mul_le_mul_of_nonneg_left hX (norm_nonneg _)
-    linarith [(abs_le.1 h1).1]
-  have hamX : 2 * ‖X0‖ * ∑ i ∈ s, τ i * EX i ≤
-      ∑ i ∈ s, τ i * (lam i * normSq X0 + EX i ^ 2 / lam i) := by
-    rw [Finset.mul_sum]
-    apply Finset.sum_le_sum; intro i hi
-    have := two_mul_le_add_mul_sq (a := ‖X0‖) (b := EX i) (hlam i (Finset.mem_range.1 hi))
-    rw [inv_mul_eq_div] at this
-    rw [Complex.normSq_eq_norm_sq]
-    nlinarith [hτ0 i]
-  -- upper bound for |Y|²
+    rw [← normSq_add_conj]; congr 1; simp [RX]
   have hYexp : normSq Y =
       normSq Y0 + normSq (LY + RY) + 2 * ((LY + RY) * (starRingEnd ℂ) Y0).re := by
-    have : Y = Y0 + (LY + RY) := by simp [RY]
-    rw [this, normSq_add]
-    simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im]
-    ring
-  have hReLY : ((LY) * (starRingEnd ℂ) Y0).re = ∑ i ∈ s, τ i * (Y1 i * (starRingEnd ℂ) Y0).re := by
-    simp only [LY, Finset.sum_mul, Complex.re_sum]
-    apply Finset.sum_congr rfl; intro i _
-    rw [mul_assoc, Complex.re_ofReal_mul]
-  have hReRY : (RY * (starRingEnd ℂ) Y0).re ≤ ‖Y0‖ * ∑ i ∈ s, τ i * EY i := by
-    have h1 := Complex.re_le_norm (RY * (starRingEnd ℂ) Y0)
-    rw [norm_mul, Complex.norm_conj] at h1
-    have h2 := mul_le_mul_of_nonneg_left hY (norm_nonneg Y0)
-    have e : ‖RY‖ * ‖Y0‖ = ‖Y0‖ * ‖RY‖ := mul_comm _ _
-    linarith
-  have hamY : 2 * ‖Y0‖ * ∑ i ∈ s, τ i * EY i ≤
-      ∑ i ∈ s, τ i * (mu i * normSq Y0 + EY i ^ 2 / mu i) := by
-    rw [Finset.mul_sum]
-    apply Finset.sum_le_sum; intro i hi
-    have := two_mul_le_add_mul_sq (a := ‖Y0‖) (b := EY i) (hmu i (Finset.mem_range.1 hi))
-    rw [inv_mul_eq_div] at this
-    rw [Complex.normSq_eq_norm_sq]
-    nlinarith [hτ0 i]
+    rw [← normSq_add_conj]; congr 1; simp [RY]
+  have hReLX : (LX * (starRingEnd ℂ) X0).re = ∑ i ∈ s, τ i * (X1 i * (starRingEnd ℂ) X0).re :=
+    re_sum_mul_conj s τ X1 X0
+  have hReLY : (LY * (starRingEnd ℂ) Y0).re = ∑ i ∈ s, τ i * (Y1 i * (starRingEnd ℂ) Y0).re :=
+    re_sum_mul_conj s τ Y1 Y0
+  have hReRX : |(RX * (starRingEnd ℂ) X0).re| ≤ ‖X0‖ * ∑ i ∈ s, τ i * EX i :=
+    abs_re_mul_conj_le hX
+  have hReRY : |(RY * (starRingEnd ℂ) Y0).re| ≤ ‖Y0‖ * ∑ i ∈ s, τ i * EY i :=
+    abs_re_mul_conj_le hY
+  have hamX := two_mul_sum_le s (E := EX) hτ0 (fun i hi => hlam i (Finset.mem_range.1 hi)) X0
+  have hamY := two_mul_sum_le s (E := EY) hτ0 (fun i hi => hmu i (Finset.mem_range.1 hi)) Y0
+  -- the square of the first-order part of `Y`, by Cauchy–Schwarz with the weights `β`
   have hnLY : ‖LY + RY‖ ≤ ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) := by
     calc ‖LY + RY‖ ≤ ‖LY‖ + ‖RY‖ := norm_add_le _ _
       _ ≤ ∑ i ∈ s, τ i * ‖Y1 i‖ + ∑ i ∈ s, τ i * EY i := by
@@ -562,22 +539,19 @@ theorem dominance (m : ℕ) {X X0 Y Y0 : ℂ} {X1 Y1 : ℕ → ℂ} {τ EX EY la
           apply Finset.sum_congr rfl; intro i _
           rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (hτ0 i)]
       _ = _ := by rw [← Finset.sum_add_distrib]; apply Finset.sum_congr rfl; intro i _; ring
+  have hB0 : 0 ≤ ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) ^ 2 / beta i := Finset.sum_nonneg fun i hi => by
+    have := hτ0 i; have := hbeta i (Finset.mem_range.1 hi); positivity
   have hcs : (∑ i ∈ s, τ i * (‖Y1 i‖ + EY i)) ^ 2 ≤
       (∑ i ∈ s, τ i * beta i) * ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) ^ 2 / beta i :=
     Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul s
       (fun i hi => mul_nonneg (hτ0 i) (hbeta i (Finset.mem_range.1 hi)).le)
-      (fun i hi => by
-        have := hEY i; have := hτ0 i; have := hbeta i (Finset.mem_range.1 hi); positivity)
+      (fun i hi => by have := hτ0 i; have := hbeta i (Finset.mem_range.1 hi); positivity)
       fun i hi => le_of_eq (by have := (hbeta i (Finset.mem_range.1 hi)).ne'; field_simp)
   have hβ : ∑ i ∈ s, τ i * beta i ≤ ∑ j ∈ s, beta j :=
     Finset.sum_le_sum fun i hi => by nlinarith [hτ i, hbeta i (Finset.mem_range.1 hi)]
   have hq : normSq (LY + RY) ≤ ∑ i ∈ s, τ i *
       ((‖Y1 i‖ + EY i) ^ 2 * (∑ j ∈ s, beta j) / beta i) := by
     rw [Complex.normSq_eq_norm_sq]
-    have h0 : 0 ≤ ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) := Finset.sum_nonneg fun i _ => by
-      have := hEY i; have := hτ0 i; positivity
-    have hB0 : 0 ≤ ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) ^ 2 / beta i := Finset.sum_nonneg fun i hi => by
-      have := hEY i; have := hτ0 i; have := hbeta i (Finset.mem_range.1 hi); positivity
     calc ‖LY + RY‖ ^ 2 ≤ (∑ i ∈ s, τ i * (‖Y1 i‖ + EY i)) ^ 2 := by gcongr
       _ ≤ (∑ i ∈ s, τ i * beta i) * ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) ^ 2 / beta i := hcs
       _ ≤ (∑ j ∈ s, beta j) * ∑ i ∈ s, τ i * (‖Y1 i‖ + EY i) ^ 2 / beta i := by gcongr
@@ -597,15 +571,8 @@ theorem dominance (m : ℕ) {X X0 Y Y0 : ℂ} {X1 Y1 : ℕ → ℂ} {τ EX EY la
     apply Finset.sum_congr rfl; intro i _; ring
   rw [hsumC, hXexp, hYexp, add_mul, add_mul, Complex.add_re, Complex.add_re, hReLX, hReLY]
   have hnX : 0 ≤ normSq (LX + RX) := normSq_nonneg _
-  nlinarith [hReRX, hReRY, hamX, hamY, hq, hγ, norm_nonneg X0, norm_nonneg Y0]
-
-private theorem list_sum_range {M : Type*} [AddCommMonoid M] (f : ℕ → M) (m : ℕ) :
-    ((List.range m).map f).sum = ∑ i ∈ Finset.range m, f i := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
-    simp
+  nlinarith [(abs_le.1 hReRX).1, (abs_le.1 hReRY).2, hamX, hamY, hq, hγ, norm_nonneg X0,
+    norm_nonneg Y0]
 
 /-! ### Modes of the coordinates -/
 
@@ -619,6 +586,15 @@ inductive Mode where
   | apriori
   deriving DecidableEq
 
+/-- The alternative of a mode: `lb` for `lowerBound`, `np` for `nonpos` and `ap` for `apriori`.
+The checker (`pieceOk`) and `modes_pos` select their per-mode conditions and contributions
+through it. -/
+@[expose] def Mode.pick {α : Sort*} (md : Mode) (lb np ap : α) : α :=
+  match md with
+  | .lowerBound => lb
+  | .nonpos => np
+  | .apriori => ap
+
 /-- **Combining the coordinates.** Each coordinate `i < m` has a mode: `lowerBound` (a lower
 bound `Ch i ≥ -ε i C₀` is checked), `nonpos` (`Ch i ≤ 0` is checked) or `apriori` (the a-priori
 bound `C i ≥ -M i` is used). If the combination
@@ -627,52 +603,39 @@ positive and `∑ ε < 1`, then `C₀ + ∑ τ i C i > 0` for all `0 ≤ τ ≤ 
 theorem modes_pos (m : ℕ) {τ C Ch M eps : ℕ → ℝ} {mode : ℕ → Mode} {C0 : ℝ}
     (hτ : ∀ i, 0 ≤ τ i ∧ τ i ≤ 1) (hCh : ∀ i < m, Ch i ≤ C i) (hM : ∀ i < m, -M i ≤ C i)
     (hM0 : ∀ i < m, 0 ≤ M i) (heps : ∀ i < m, 0 ≤ eps i)
-    (hP : ∀ i < m, mode i = .lowerBound → 0 ≤ Ch i + eps i * C0)
-    (hN : ∀ i < m, mode i = .nonpos → Ch i ≤ 0)
-    (hE : ∑ i ∈ Finset.range m, (if mode i = .lowerBound then eps i else 0) < 1)
-    (hT : 0 < C0 + ∑ i ∈ Finset.range m,
-      (if mode i = .lowerBound then -(eps i * C0) else if mode i = .nonpos then Ch i else -M i)) :
+    (hmode : ∀ i < m, (mode i).pick (0 ≤ Ch i + eps i * C0) (Ch i ≤ 0) True)
+    (hE : ∑ i ∈ Finset.range m, (mode i).pick (eps i) 0 0 < 1)
+    (hT : 0 < C0 + ∑ i ∈ Finset.range m, (mode i).pick (-(eps i * C0)) (Ch i) (-M i)) :
     0 < C0 + ∑ i ∈ Finset.range m, τ i * C i := by
-  set E := ∑ i ∈ Finset.range m, (if mode i = .lowerBound then eps i else 0)
   have hC0 : 0 < C0 := by
-    have hle : ∑ i ∈ Finset.range m,
-        (if mode i = .lowerBound then -(eps i * C0) else if mode i = .nonpos then Ch i else -M i) ≤
-          -(E * C0) := by
+    have hle : ∑ i ∈ Finset.range m, (mode i).pick (-(eps i * C0)) (Ch i) (-M i) ≤
+        -((∑ i ∈ Finset.range m, (mode i).pick (eps i) 0 0) * C0) := by
       rw [Finset.sum_mul, ← Finset.sum_neg_distrib]
       apply Finset.sum_le_sum; intro i hi
       have hi' := Finset.mem_range.1 hi
-      by_cases h0 : mode i = .lowerBound
-      · simp [h0]
-      · by_cases h1 : mode i = .nonpos
-        · simp [h1, hN i hi' h1]
-        · simp [h0, h1, hM0 i hi']
+      have h := hmode i hi'
+      cases hmd : mode i <;> simp only [hmd, Mode.pick] at h ⊢
+      · rfl
+      · simpa using h
+      · simpa using hM0 i hi'
     nlinarith
-  calc 0 < C0 + ∑ i ∈ Finset.range m,
-        (if mode i = .lowerBound then -(eps i * C0) else if mode i = .nonpos then Ch i
-          else -M i) := hT
+  calc 0 < C0 + ∑ i ∈ Finset.range m, (mode i).pick (-(eps i * C0)) (Ch i) (-M i) := hT
     _ ≤ C0 + ∑ i ∈ Finset.range m, τ i * C i := by
       gcongr with i hi
       have hi' := Finset.mem_range.1 hi
       obtain ⟨h0τ, h1τ⟩ := hτ i
-      by_cases h0 : mode i = .lowerBound
-      · simp only [h0, ite_true]
-        have hP' := hP i hi' h0
-        have a1 : τ i * Ch i ≤ τ i * C i := mul_le_mul_of_nonneg_left (hCh i hi') h0τ
-        have a2 : 0 ≤ τ i * (Ch i + eps i * C0) := mul_nonneg h0τ hP'
+      have a1 : τ i * Ch i ≤ τ i * C i := mul_le_mul_of_nonneg_left (hCh i hi') h0τ
+      have h := hmode i hi'
+      cases hmd : mode i <;> simp only [hmd, Mode.pick] at h ⊢
+      · have a2 : 0 ≤ τ i * (Ch i + eps i * C0) := mul_nonneg h0τ h
         have a3 : 0 ≤ (1 - τ i) * (eps i * C0) :=
           mul_nonneg (by linarith) (mul_nonneg (heps i hi') hC0.le)
         nlinarith
-      · simp only [h0, ite_false]
-        by_cases h1 : mode i = .nonpos
-        · simp only [h1, ite_true]
-          have hN' := hN i hi' h1
-          have a1 : τ i * Ch i ≤ τ i * C i := mul_le_mul_of_nonneg_left (hCh i hi') h0τ
-          have a2 : 0 ≤ (1 - τ i) * (-Ch i) := mul_nonneg (by linarith) (by linarith)
-          nlinarith
-        · simp only [h1, ite_false]
-          have a1 : τ i * (-M i) ≤ τ i * C i := mul_le_mul_of_nonneg_left (hM i hi') h0τ
-          have a2 : 0 ≤ (1 - τ i) * M i := mul_nonneg (by linarith) (hM0 i hi')
-          nlinarith
+      · have a2 : 0 ≤ (1 - τ i) * (-Ch i) := mul_nonneg (by linarith) (by linarith)
+        nlinarith
+      · have a1 : τ i * (-M i) ≤ τ i * C i := mul_le_mul_of_nonneg_left (hM i hi') h0τ
+        have a2 : 0 ≤ (1 - τ i) * M i := mul_nonneg (by linarith) (hM0 i hi')
+        nlinarith
 
 /-! ### Values of coefficient lists -/
 
@@ -680,29 +643,25 @@ theorem modes_pos (m : ℕ) {τ C Ch M eps : ℕ → ℝ} {mode : ℕ → Mode} 
 @[expose] noncomputable def ev (l : List ℚ) (x : ℝ) : ℝ := aeval x (ofCoeffList l)
 
 /-- `ev` of a sum of coefficient lists. -/
-@[simp] theorem ev_add (p q : List ℚ) (x : ℝ) : ev (CoeffList.add p q) x = ev p x + ev q x := by
+@[simp] private theorem ev_add (p q : List ℚ) (x : ℝ) :
+    ev (CoeffList.add p q) x = ev p x + ev q x := by
   simp [ev, CoeffList.ofCoeffList_add]
 
 /-- `ev` of a scaled coefficient list. -/
-@[simp] theorem ev_smul (c : ℚ) (p : List ℚ) (x : ℝ) :
+@[simp] private theorem ev_smul (c : ℚ) (p : List ℚ) (x : ℝ) :
     ev (CoeffList.smul c p) x = c * ev p x := by
   simp [ev, CoeffList.ofCoeffList_smul]
 
 /-- `ev` of the empty list. -/
-@[simp] theorem ev_nil (x : ℝ) : ev [] x = 0 := by simp [ev]
+@[simp] private theorem ev_nil (x : ℝ) : ev [] x = 0 := by simp [ev]
 
 /-- `ev` as the evaluation of the mapped real polynomial. -/
-theorem ev_eq_eval_map (l : List ℚ) (x : ℝ) :
+private theorem ev_eq_eval_map (l : List ℚ) (x : ℝ) :
     ev l x = ((ofCoeffList l).map (algebraMap ℚ ℝ)).eval x := by
   rw [ev, eval_map_algebraMap]
 
-/-- `|f (i ω)|²` is `ev (sqAbsImag f) (ω²)`. -/
-theorem normSq_eq_ev (f : List ℚ) (ω : ℝ) :
-    normSq (aeval ((ω : ℂ) * I) (ofCoeffList f)) = ev (sqAbsImag f) (ω ^ 2) :=
-  normSq_aeval f ω
-
 /-- `Re (f (i ω) conj (g (i ω)))` is `ev (mulConjParts f g).1 (ω²)`. -/
-theorem re_mul_conj_eq_ev (f g : List ℚ) (ω : ℝ) :
+private theorem re_mul_conj_eq_ev (f g : List ℚ) (ω : ℝ) :
     (aeval ((ω : ℂ) * I) (ofCoeffList f) *
       (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (ofCoeffList g))).re =
       ev (mulConjParts f g).1 (ω ^ 2) := by
@@ -710,45 +669,9 @@ theorem re_mul_conj_eq_ev (f g : List ℚ) (ω : ℝ) :
   simp [ev]
 
 /-- `ev` of `lsum`. -/
-theorem ev_lsum (l : List (List ℚ)) (x : ℝ) : ev (lsum l) x = (l.map fun c => ev c x).sum := by
+private theorem ev_lsum (l : List (List ℚ)) (x : ℝ) :
+    ev (lsum l) x = (l.map fun c => ev c x).sum := by
   simp only [ev, ofCoeffList_lsum, map_list_sum, List.map_map, Function.comp_def]
-
-/-! ### Even and odd parts without shared recursion -/
-
-/-- The even part `E` of `f (i ω) = E (ω²) + i ω O (ω²)`, by a two-step recursion that the kernel
-evaluates in linear time. -/
-@[expose] def evenPart : List ℚ → List ℚ
-  | [] => []
-  | [a] => CoeffList.sub [a] (CoeffList.shift 1 [])
-  | a :: _ :: l => CoeffList.sub [a] (CoeffList.shift 1 (evenPart l))
-
-/-- The odd part `O` of `f (i ω) = E (ω²) + i ω O (ω²)`. -/
-@[expose] def oddPart : List ℚ → List ℚ
-  | [] => []
-  | [_] => []
-  | _ :: b :: l => CoeffList.sub [b] (CoeffList.shift 1 (oddPart l))
-
-/-- `evenPart` and `oddPart` are the two components of `evenOdd`. -/
-theorem evenPart_oddPart : ∀ f : List ℚ, evenPart f = (evenOdd f).1 ∧ oddPart f = (evenOdd f).2
-  | [] => by simp [evenPart, oddPart, evenOdd]
-  | [a] => by simp [evenPart, oddPart, evenOdd]
-  | a :: b :: l => by
-    obtain ⟨h1, h2⟩ := evenPart_oddPart l
-    simp [evenPart, oddPart, evenOdd, h1, h2]
-
-/-- `Re (f (i ω) conj (g (i ω)))` as a polynomial in `ω²`, from `evenPart` and `oddPart`. -/
-@[expose] def reConj (f g : List ℚ) : List ℚ :=
-  CoeffList.add (CoeffList.mul (evenPart f) (evenPart g))
-    (CoeffList.shift 1 (CoeffList.mul (oddPart f) (oddPart g)))
-
-/-- `reConj` is the real part computed by `mulConjParts`. -/
-theorem reConj_eq (f g : List ℚ) : reConj f g = (mulConjParts f g).1 := by
-  simp [reConj, mulConjParts, (evenPart_oddPart f).1, (evenPart_oddPart f).2,
-    (evenPart_oddPart g).1, (evenPart_oddPart g).2]
-
-/-- `reConj f f` is `sqAbsImag f`. -/
-theorem reConj_self (f : List ℚ) : reConj f f = sqAbsImag f := by
-  rw [reConj_eq]; rfl
 
 /-! ### Remainder weights, shared across the coordinates -/
 
@@ -759,7 +682,7 @@ theorem reConj_self (f : List ℚ) : reConj f f = sqAbsImag f := by
     ((rc.filter fun x => F.nu x.1 == i).map fun x => |F.w x.1| * x.2).sum
 
 /-- The entries of `rhoRow` are the weights `rho`. -/
-theorem rhoRow_getD (F : Frame) (t : List ℕ) {m i : ℕ} (hi : i < m) :
+private theorem rhoRow_getD (F : Frame) (t : List ℕ) {m i : ℕ} (hi : i < m) :
     (rhoRow F t m).getD i 0 = rho F t i := by
   simp [rhoRow, rho, List.getD_eq_getElem?_getD, hi]
 
@@ -769,23 +692,21 @@ theorem rhoRow_getD (F : Frame) (t : List ℕ) {m i : ℕ} (hi : i < m) :
   (List.range m).map fun i => ((fc.filter fun x => F.nu x.1 == i).map fun x => F.w x.1 * x.2).sum
 
 /-- The entries of `sigRow` are the coefficients `sigma1`. -/
-theorem sigRow_getD (F : Frame) (t : List ℕ) {m i : ℕ} (hi : i < m) :
+private theorem sigRow_getD (F : Frame) (t : List ℕ) {m i : ℕ} (hi : i < m) :
     (sigRow F t m).getD i 0 = sigma1 F t i := by
   simp [sigRow, sigma1, List.getD_eq_getElem?_getD, hi]
 
-/-- The row of a term in the per-term table of a cell. -/
+/-- The row of a term `c` in the per-term table of a cell. -/
 structure TermRow where
-  /-- The coefficient list `c` of the term, in `s`. -/
-  coeffs : List ℚ
   /-- The squared modulus `|c (i ω)|²` of the term on the imaginary axis, in `u = ω²`. -/
   normSq : List ℚ
   /-- The remainder weights `ρ` of the term, one per coordinate. -/
   rho : List ℚ
 
-/-- The per-term table of a cell: the coefficient list, its squared modulus on the imaginary axis
-and the remainder weights. -/
+/-- The per-term table of a cell: the squared modulus of each term's coefficient list on the
+imaginary axis and its remainder weights. -/
 @[expose] def termTable (F : Frame) (P : ParPoly) (m : ℕ) : List TermRow :=
-  P.map fun t => ⟨t.coeffs, reConj t.coeffs t.coeffs, rhoRow F t.vars m⟩
+  P.map fun t => ⟨sqAbsImag t.coeffs, rhoRow F t.vars m⟩
 
 /-- The first-order coefficient lists of all coordinates `< m`, sharing `firstCoefs`. -/
 @[expose] def taylor1s (F : Frame) (P : ParPoly) (m : ℕ) : List (List ℚ) :=
@@ -793,7 +714,7 @@ and the remainder weights. -/
   (List.range m).map fun i => lsum (S.map fun x => CoeffList.smul (x.1.getD i 0) x.2)
 
 /-- The entries of `taylor1s` are the first-order coefficients `taylor1`. -/
-theorem taylor1s_getD (F : Frame) (P : ParPoly) {m i : ℕ} (hi : i < m) :
+private theorem taylor1s_getD (F : Frame) (P : ParPoly) {m i : ℕ} (hi : i < m) :
     (taylor1s F P m).getD i [] = taylor1 F P i := by
   simp only [taylor1s, taylor1, List.getD_eq_getElem?_getD, List.getElem?_map,
     List.getElem?_range hi, Option.map_some, Option.getD_some, List.map_map]
@@ -805,12 +726,12 @@ theorem taylor1s_getD (F : Frame) (P : ParPoly) {m i : ℕ} (hi : i < m) :
 
 /-- The Cauchy–Schwarz weight sum `∑ ρ w` of the coordinate `i`, for weights `w`. -/
 @[expose] def abA (i : ℕ) : List TermRow → List ℚ → ℚ
-  | ⟨_, _, r⟩ :: l, wk :: ws => r.getD i 0 * wk + abA i l ws
+  | ⟨_, r⟩ :: l, wk :: ws => r.getD i 0 * wk + abA i l ws
   | _, _ => 0
 
 /-- The Cauchy–Schwarz polynomial `∑ (ρ / w) |c|²` of the coordinate `i`, for weights `w`. -/
 @[expose] def abB (i : ℕ) : List TermRow → List ℚ → List ℚ
-  | ⟨_, q, r⟩ :: l, wk :: ws =>
+  | ⟨q, r⟩ :: l, wk :: ws =>
     CoeffList.add (CoeffList.smul (r.getD i 0 / wk) q) (abB i l ws)
   | _, _ => []
 
@@ -819,7 +740,7 @@ theorem taylor1s_getD (F : Frame) (P : ParPoly) {m i : ℕ} (hi : i < m) :
   (abA i l w, abB i l w)
 
 /-- The remainder weights are nonnegative for nonnegative anchors. -/
-theorem rho_nonneg (F : Frame) {t : List ℕ} (ha : ∀ j ∈ t, 0 ≤ F.a j) (i : ℕ) :
+private theorem rho_nonneg (F : Frame) {t : List ℕ} (ha : ∀ j ∈ t, 0 ≤ F.a j) (i : ℕ) :
     0 ≤ rho F t i := by
   unfold rho
   apply List.sum_nonneg
@@ -852,7 +773,8 @@ private theorem sq_rem_le (F : Frame) (P : ParPoly) (m : ℕ) {i : ℕ} (hi : i 
       have hr : (0 : ℝ) ≤ rho F t.vars i := by
         exact_mod_cast rho_nonneg F (fun j hj => ha t (by simp) j hj) i
       have hrow : (rhoRow F t.vars m).getD i 0 = rho F t.vars i := rhoRow_getD F t.vars hi
-      have hc := normSq_eq_ev t.coeffs ω
+      have hc : normSq (aeval ((ω : ℂ) * I) (ofCoeffList t.coeffs)) =
+          ev (sqAbsImag t.coeffs) (ω ^ 2) := normSq_aeval t.coeffs ω
       rw [Complex.normSq_eq_norm_sq] at hc
       have eS : ((t :: P).map fun t => (rho F t.vars i : ℝ) *
           ‖aeval ((ω : ℂ) * I) (ofCoeffList t.coeffs)‖).sum =
@@ -867,7 +789,7 @@ private theorem sq_rem_le (F : Frame) (P : ParPoly) (m : ℕ) {i : ℕ} (hi : i 
       have eB : ev (abSum i (termTable F (t :: P) m) (wk :: ws)).2 (ω ^ 2) =
           (rho F t.vars i : ℝ) * ‖aeval ((ω : ℂ) * I) (ofCoeffList t.coeffs)‖ ^ 2 / wk +
           ev (abSum i (termTable F P m) ws).2 (ω ^ 2) := by
-        simp only [termTable, List.map_cons, abSum, abB, hrow, ev_add, ev_smul, reConj_self]
+        simp only [termTable, List.map_cons, abSum, abB, hrow, ev_add, ev_smul]
         rw [← hc]
         push_cast; ring
       rw [eS, eA, eB]
@@ -933,25 +855,25 @@ structure CellTables where
 of the coordinate `i` on a piece. -/
 @[expose] def coordPolys (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert) (bs : ℚ)
     (i : ℕ) : List ℚ × List ℚ :=
-  let nX := reConj T.x0 T.x0
-  let nY := reConj T.y0 T.y0
+  let nX := sqAbsImag T.x0
+  let nY := sqAbsImag T.y0
   let x1 := T.x1.getD i []
   let y1 := T.y1.getD i []
   let lam := pc.lam.getD i 0
   let mu := pc.mu.getD i 0
   let ax := abSum i T.tx wX
   let ay := abSum i T.ty wY
-  let G := CoeffList.add (CoeffList.smul 2 (reConj y1 y1)) (CoeffList.smul (2 * ay.1) ay.2)
+  let G := CoeffList.add (CoeffList.smul 2 (sqAbsImag y1)) (CoeffList.smul (2 * ay.1) ay.2)
   let ex := CoeffList.smul (ax.1 / lam) ax.2
   let ey := CoeffList.smul (ay.1 / mu) ay.2
   let fq := CoeffList.smul (bs / pc.beta.getD i 0) G
-  let yb := lsum [CoeffList.smul 2 (reConj y1 T.y0), CoeffList.smul mu nY, ey, fq]
-  let ch := lsum [CoeffList.smul 2 (reConj x1 T.x0), CoeffList.smul (-lam) nX,
+  let yb := lsum [CoeffList.smul 2 (mulConjParts y1 T.y0).1, CoeffList.smul mu nY, ey, fq]
+  let ch := lsum [CoeffList.smul 2 (mulConjParts x1 T.x0).1, CoeffList.smul (-lam) nX,
     CoeffList.smul (-1) ex, CoeffList.smul (-γ) yb]
   let kap := pc.kap.getD i 0
   let kapY := pc.kapY.getD i 0
-  let M := lsum [CoeffList.smul (kap + lam) nX, CoeffList.smul (1 / kap) (reConj x1 x1), ex,
-    CoeffList.smul γ (lsum [CoeffList.smul (kapY + mu) nY, CoeffList.smul (1 / kapY) (reConj y1 y1),
+  let M := lsum [CoeffList.smul (kap + lam) nX, CoeffList.smul (1 / kap) (sqAbsImag x1), ex,
+    CoeffList.smul γ (lsum [CoeffList.smul (kapY + mu) nY, CoeffList.smul (1 / kapY) (sqAbsImag y1),
       ey, fq])]
   (ch, M)
 
@@ -963,82 +885,91 @@ structure Weights where
   /-- The weights of the terms of `Y`. -/
   y : List ℚ
 
+/-- The parameters of the coordinate `i` of a piece are admissible: positive AM–GM and
+Cauchy–Schwarz parameters and a nonnegative slack. -/
+@[expose] def PieceCert.paramsOk (pc : PieceCert) (i : ℕ) : Bool :=
+  decide (0 < pc.lam.getD i 0) && decide (0 < pc.mu.getD i 0) && decide (0 < pc.beta.getD i 0) &&
+    decide (0 < pc.kap.getD i 0) && decide (0 < pc.kapY.getD i 0) && decide (0 ≤ pc.eps.getD i 0)
+
+/-- The sign check of the coordinate `i` of a piece in its mode, for the anchor margin `c0` and
+the bounds `r = (Ch i, M i)` of `coordPolys`: `Ch i + ε i c0 ≥ 0` (`lowerBound`), `Ch i ≤ 0`
+(`nonpos`), or nothing (`apriori`). -/
+@[expose] def PieceCert.modeOk (pc : PieceCert) (c0 : List ℚ) (r : List ℚ × List ℚ) (i : ℕ) :
+    Bool :=
+  (pc.modeAt i).pick
+    (RealRoot.nonnegOn (CoeffList.add r.1 (CoeffList.smul (pc.eps.getD i 0) c0)) pc.lo pc.hi)
+    (RealRoot.nonnegOn (CoeffList.smul (-1) r.1) pc.lo pc.hi) true
+
+/-- The contribution of the coordinate `i` of a piece to the combination of `modes_pos`:
+`-ε i c0` (`lowerBound`), `Ch i` (`nonpos`) or `-M i` (`apriori`). -/
+@[expose] def PieceCert.contrib (pc : PieceCert) (c0 : List ℚ) (r : List ℚ × List ℚ) (i : ℕ) :
+    List ℚ :=
+  (pc.modeAt i).pick (CoeffList.smul (-(pc.eps.getD i 0)) c0) r.1 (CoeffList.smul (-1) r.2)
+
 /-- **The check of a band piece on a cell.** -/
 @[expose] def pieceOk (m : ℕ) (T : CellTables) (γ : ℚ) (W : List Weights)
     (pc : PieceCert) : Bool :=
   let w := W.getD pc.ref ⟨[], []⟩
   let bs := ((List.range m).map fun i => pc.beta.getD i 0).sum
-  let c0 := CoeffList.add (reConj T.x0 T.x0) (CoeffList.smul (-γ) (reConj T.y0 T.y0))
+  let c0 := CoeffList.add (sqAbsImag T.x0) (CoeffList.smul (-γ) (sqAbsImag T.y0))
   let rows := (List.range m).map (coordPolys T γ w.x w.y pc bs)
-  let contrib := fun i =>
-    let r := rows.getD i ([], [])
-    if pc.modeAt i = .lowerBound then CoeffList.smul (-(pc.eps.getD i 0)) c0
-    else if pc.modeAt i = .nonpos then r.1 else CoeffList.smul (-1) r.2
-  (List.range m).all (fun i => decide (0 < pc.lam.getD i 0) && decide (0 < pc.mu.getD i 0) &&
-    decide (0 < pc.beta.getD i 0) && decide (0 < pc.kap.getD i 0) &&
-    decide (0 < pc.kapY.getD i 0) && decide (0 ≤ pc.eps.getD i 0) &&
-    (if pc.modeAt i = .lowerBound then
-      RealRoot.nonnegOn (CoeffList.add (rows.getD i ([], [])).1
-        (CoeffList.smul (pc.eps.getD i 0) c0)) pc.lo pc.hi
-    else if pc.modeAt i = .nonpos then
-      RealRoot.nonnegOn (CoeffList.smul (-1) (rows.getD i ([], [])).1) pc.lo pc.hi
-    else true)) &&
-  decide (((List.range m).map fun i => if pc.modeAt i = .lowerBound then pc.eps.getD i 0 else 0).sum
-    < 1) &&
-  RealRoot.posOn (lsum (c0 :: (List.range m).map contrib)) pc.lo pc.hi
-
+  (List.range m).all (fun i => pc.paramsOk i && pc.modeOk c0 (rows.getD i ([], [])) i) &&
+  decide (((List.range m).map fun i => (pc.modeAt i).pick (pc.eps.getD i 0) 0 0).sum < 1) &&
+  RealRoot.posOn (lsum (c0 :: (List.range m).map fun i => pc.contrib c0 (rows.getD i ([], [])) i))
+    pc.lo pc.hi
 
 /-- Soundness of `nonnegOn` through `ev`. -/
-theorem ev_nonneg_of_nonnegOn {cs : List ℚ} {a : ℚ} {hi : Option ℚ}
+private theorem ev_nonneg_of_nonnegOn {cs : List ℚ} {a : ℚ} {hi : Option ℚ}
     (h : RealRoot.nonnegOn cs a hi = true) {x : ℝ} (hx : x ∈ RealRoot.bandSet a hi) :
     0 ≤ ev cs x := by
   rw [ev_eq_eval_map]; exact RealRoot.eval_nonneg_of_nonnegOn h hx
 
 /-- The anchor value `X0 (i ω)` of a `ParPoly` on a cell. -/
-@[expose] noncomputable def v0 (F : Frame) (P : ParPoly) (ω : ℝ) : ℂ :=
+private noncomputable def v0 (F : Frame) (P : ParPoly) (ω : ℝ) : ℂ :=
   aeval ((ω : ℂ) * I) (ofCoeffList (taylor0 F P))
 
 /-- The first-order coefficient `X1ᵢ (i ω)` of a `ParPoly` on a cell. -/
-@[expose] noncomputable def v1 (F : Frame) (P : ParPoly) (i : ℕ) (ω : ℝ) : ℂ :=
+private noncomputable def v1 (F : Frame) (P : ParPoly) (i : ℕ) (ω : ℝ) : ℂ :=
   aeval ((ω : ℂ) * I) (ofCoeffList (taylor1 F P i))
 
 /-- The remainder bound `Eᵢ (ω) = ∑ₖ ρₖᵢ |cₖ (i ω)|` of a `ParPoly` on a cell. -/
-@[expose] noncomputable def vE (F : Frame) (P : ParPoly) (i : ℕ) (ω : ℝ) : ℝ :=
+private noncomputable def vE (F : Frame) (P : ParPoly) (i : ℕ) (ω : ℝ) : ℝ :=
   (P.map fun t => (rho F t.vars i : ℝ) * ‖aeval ((ω : ℂ) * I) (ofCoeffList t.coeffs)‖).sum
 
 /-- The dominance coefficient of the coordinate `i` on a cell and piece. -/
-@[expose] noncomputable def vC (F : Frame) (X Y : ParPoly) (γ : ℚ) (pc : PieceCert) (bs : ℚ)
+private noncomputable def vC (F : Frame) (X Y : ParPoly) (γ : ℚ) (pc : PieceCert) (bs : ℚ)
     (i : ℕ) (ω : ℝ) : ℝ :=
   domCoeff (v0 F X ω) (v0 F Y ω) (v1 F X i ω) (v1 F Y i ω) (vE F X i ω) (vE F Y i ω)
     (pc.lam.getD i 0) (pc.mu.getD i 0)
     ((‖v1 F Y i ω‖ + vE F Y i ω) ^ 2 * bs / pc.beta.getD i 0) γ
 
 /-- The value of the polynomial bound `Ch i` of `coordPolys`. -/
-theorem ev_coordPolys_fst (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert) (bs : ℚ)
-    (i : ℕ) (u : ℝ) :
+private theorem ev_coordPolys_fst (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert)
+    (bs : ℚ) (i : ℕ) (u : ℝ) :
     ev (coordPolys T γ wX wY pc bs i).1 u =
-      2 * ev (reConj (T.x1.getD i []) T.x0) u - (pc.lam.getD i 0 : ℝ) * ev (reConj T.x0 T.x0) u -
+      2 * ev (mulConjParts (T.x1.getD i []) T.x0).1 u -
+        (pc.lam.getD i 0 : ℝ) * ev (sqAbsImag T.x0) u -
         ((abSum i T.tx wX).1 / pc.lam.getD i 0 : ℚ) * ev (abSum i T.tx wX).2 u -
-        γ * (2 * ev (reConj (T.y1.getD i []) T.y0) u +
-          (pc.mu.getD i 0 : ℝ) * ev (reConj T.y0 T.y0) u +
+        γ * (2 * ev (mulConjParts (T.y1.getD i []) T.y0).1 u +
+          (pc.mu.getD i 0 : ℝ) * ev (sqAbsImag T.y0) u +
           ((abSum i T.ty wY).1 / pc.mu.getD i 0 : ℚ) * ev (abSum i T.ty wY).2 u +
-          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (sqAbsImag (T.y1.getD i [])) u +
             2 * (abSum i T.ty wY).1 * ev (abSum i T.ty wY).2 u)) := by
   simp only [coordPolys, lsum, List.foldr_cons, List.foldr_nil, ev_add, ev_smul, ev_nil]
   push_cast
   ring
 
 /-- The value of the a-priori bound `M i` of `coordPolys`. -/
-theorem ev_coordPolys_snd (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert) (bs : ℚ)
-    (i : ℕ) (u : ℝ) :
+private theorem ev_coordPolys_snd (T : CellTables) (γ : ℚ) (wX wY : List ℚ) (pc : PieceCert)
+    (bs : ℚ) (i : ℕ) (u : ℝ) :
     ev (coordPolys T γ wX wY pc bs i).2 u =
-      (pc.kap.getD i 0 + pc.lam.getD i 0 : ℚ) * ev (reConj T.x0 T.x0) u +
-        (1 / pc.kap.getD i 0 : ℚ) * ev (reConj (T.x1.getD i []) (T.x1.getD i [])) u +
+      (pc.kap.getD i 0 + pc.lam.getD i 0 : ℚ) * ev (sqAbsImag T.x0) u +
+        (1 / pc.kap.getD i 0 : ℚ) * ev (sqAbsImag (T.x1.getD i [])) u +
         ((abSum i T.tx wX).1 / pc.lam.getD i 0 : ℚ) * ev (abSum i T.tx wX).2 u +
-        γ * ((pc.kapY.getD i 0 + pc.mu.getD i 0 : ℚ) * ev (reConj T.y0 T.y0) u +
-          (1 / pc.kapY.getD i 0 : ℚ) * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+        γ * ((pc.kapY.getD i 0 + pc.mu.getD i 0 : ℚ) * ev (sqAbsImag T.y0) u +
+          (1 / pc.kapY.getD i 0 : ℚ) * ev (sqAbsImag (T.y1.getD i [])) u +
           ((abSum i T.ty wY).1 / pc.mu.getD i 0 : ℚ) * ev (abSum i T.ty wY).2 u +
-          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (reConj (T.y1.getD i []) (T.y1.getD i [])) u +
+          (bs / pc.beta.getD i 0 : ℚ) * (2 * ev (sqAbsImag (T.y1.getD i [])) u +
             2 * (abSum i T.ty wY).1 * ev (abSum i T.ty wY).2 u)) := by
   simp only [coordPolys, lsum, List.foldr_cons, List.foldr_nil, ev_add, ev_smul, ev_nil]
   push_cast
@@ -1070,24 +1001,9 @@ private theorem bounds_core {X0 Y0 X1 Y1 : ℂ} {EX EY Ax Bx Ay By lam mu be ka 
   have hFq : (‖Y1‖ + EY) ^ 2 * bs / be ≤ bs / be * (2 * normSq Y1 + 2 * Ay * By) := by
     rw [div_mul_eq_mul_div, mul_comm bs _]
     exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hG hbs) hb.le
-  have hreX : -(ka * normSq X0 + 1 / ka * normSq X1) ≤ 2 * (X1 * (starRingEnd ℂ) X0).re := by
-    have h1 := Complex.abs_re_le_norm (X1 * (starRingEnd ℂ) X0)
-    have h2 := two_mul_le_add_mul_sq (a := ‖X0‖) (b := ‖X1‖) hk
-    rw [inv_mul_eq_div] at h2
-    rw [norm_mul, Complex.norm_conj] at h1
-    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
-    have h3 := abs_le.1 h1
-    have e : ‖X1‖ * ‖X0‖ = ‖X0‖ * ‖X1‖ := mul_comm _ _
-    linarith [h3.1, h3.2]
-  have hreY : 2 * (Y1 * (starRingEnd ℂ) Y0).re ≤ kaY * normSq Y0 + 1 / kaY * normSq Y1 := by
-    have h1 := Complex.abs_re_le_norm (Y1 * (starRingEnd ℂ) Y0)
-    have h2 := two_mul_le_add_mul_sq (a := ‖Y0‖) (b := ‖Y1‖) hkY
-    rw [inv_mul_eq_div] at h2
-    rw [norm_mul, Complex.norm_conj] at h1
-    rw [Complex.normSq_eq_norm_sq, Complex.normSq_eq_norm_sq, one_div_mul_eq_div]
-    have h3 := abs_le.1 h1
-    have e : ‖Y1‖ * ‖Y0‖ = ‖Y0‖ * ‖Y1‖ := mul_comm _ _
-    linarith [h3.1, h3.2]
+  -- the two cross terms, from one AM–GM bound, with the signs selected here
+  have hreX := (abs_le.1 (abs_two_re_mul_conj_le X0 X1 hk)).1
+  have hreY := (abs_le.1 (abs_two_re_mul_conj_le Y0 Y1 hkY)).2
   have hexq : 0 ≤ Ax / lam * Bx := mul_nonneg (div_nonneg hAx hl.le) hBx
   have heyq : 0 ≤ Ay / mu * By := mul_nonneg (div_nonneg hAy hm.le) hBy
   have hQ : 0 ≤ bs / be * (2 * normSq Y1 + 2 * Ay * By) :=
@@ -1141,12 +1057,12 @@ private theorem coordPolys_bounds {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : �
   obtain ⟨-, hAy, hBy, hley⟩ := sq_rem_le F Y m hi wY hwY hwY' hYa ω
   have hx1 : (cellTables F X Y m).x1.getD i [] = taylor1 F X i := taylor1s_getD F X hi
   have hy1 : (cellTables F X Y m).y1.getD i [] = taylor1 F Y i := taylor1s_getD F Y hi
-  have hn : ∀ f : List ℚ, ev (reConj f f) (ω ^ 2) = normSq (aeval ((ω : ℂ) * I) (ofCoeffList f)) :=
-    fun f => by rw [reConj_self]; exact (normSq_eq_ev f ω).symm
-  have hr : ∀ f g : List ℚ, ev (reConj f g) (ω ^ 2) =
+  have hn : ∀ f : List ℚ, ev (sqAbsImag f) (ω ^ 2) = normSq (aeval ((ω : ℂ) * I) (ofCoeffList f)) :=
+    fun f => (normSq_aeval f ω).symm
+  have hr : ∀ f g : List ℚ, ev (mulConjParts f g).1 (ω ^ 2) =
       (aeval ((ω : ℂ) * I) (ofCoeffList f) *
         (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (ofCoeffList g))).re :=
-    fun f g => by rw [reConj_eq]; exact (re_mul_conj_eq_ev f g ω).symm
+    fun f g => (re_mul_conj_eq_ev f g ω).symm
   have core := bounds_core (X0 := v0 F X ω) (Y0 := v0 F Y ω) (X1 := v1 F X i ω)
     (Y1 := v1 F Y i ω) (EX := vE F X i ω) (EY := vE F Y i ω) (bs := bs)
     (lam := (pc.lam.getD i 0 : ℝ)) (mu := (pc.mu.getD i 0 : ℝ)) (be := (pc.beta.getD i 0 : ℝ))
@@ -1179,33 +1095,31 @@ theorem pieceOk_sound {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ}
   set bs : ℚ := ((List.range m).map fun i => pc.beta.getD i 0).sum
   set T := cellTables F X Y m
   set rows := (List.range m).map (coordPolys T γ w.x w.y pc bs)
-  set c0 := CoeffList.add (reConj T.x0 T.x0) (CoeffList.smul (-γ) (reConj T.y0 T.y0))
+  set c0 := CoeffList.add (sqAbsImag T.x0) (CoeffList.smul (-γ) (sqAbsImag T.y0))
   rw [Bool.and_eq_true, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hall, hE⟩, hT⟩ := h
   have hXa : ∀ t ∈ X, ∀ j ∈ t.vars, 0 ≤ F.a j := fun t ht j hj => (hX t ht j hj).1
   have hYa : ∀ t ∈ Y, ∀ j ∈ t.vars, 0 ≤ F.a j := fun t ht j hj => (hY t ht j hj).1
+  have hall' : ∀ i < m, pc.paramsOk i = true ∧ pc.modeOk c0 (rows.getD i ([], [])) i = true :=
+    fun i hi => by simpa only [Bool.and_eq_true] using hall i (List.mem_range.2 hi)
   have hpar : ∀ i < m, 0 < pc.lam.getD i 0 ∧ 0 < pc.mu.getD i 0 ∧ 0 < pc.beta.getD i 0 ∧
       0 < pc.kap.getD i 0 ∧ 0 < pc.kapY.getD i 0 ∧ 0 ≤ pc.eps.getD i 0 := by
     intro i hi
-    have := hall i (List.mem_range.2 hi)
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at this
-    obtain ⟨⟨⟨⟨⟨⟨hl, hm⟩, hb⟩, hk⟩, hkY⟩, he⟩, -⟩ := this
+    have := (hall' i hi).1
+    simp only [PieceCert.paramsOk, Bool.and_eq_true, decide_eq_true_eq] at this
+    obtain ⟨⟨⟨⟨⟨hl, hm⟩, hb⟩, hk⟩, hkY⟩, he⟩ := this
     exact ⟨hl, hm, hb, hk, hkY, he⟩
   have hbs : 0 ≤ bs := List.sum_nonneg fun x hx => by
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx
     exact (hpar i (List.mem_range.1 hi)).2.2.1.le
   have hbsR : (∑ j ∈ Finset.range m, ((pc.beta.getD j 0 : ℚ) : ℝ)) = (bs : ℝ) := by
-    simp only [bs]; rw [list_sum_range]; push_cast; rfl
+    simp only [bs]; rw [List.sum_map_range_eq_sum_range]; push_cast; rfl
   have eX := norm_eval_sub_le F X m (fun t ht j hj => (hX t ht j hj).2) hXa hτ ((ω : ℂ) * I)
   have eY := norm_eval_sub_le F Y m (fun t ht j hj => (hY t ht j hj).2) hYa hτ ((ω : ℂ) * I)
   have hdom := dominance m (X0 := v0 F X ω) (Y0 := v0 F Y ω) (X1 := fun i => v1 F X i ω)
     (Y1 := fun i => v1 F Y i ω) (EX := fun i => vE F X i ω) (EY := fun i => vE F Y i ω)
     (lam := fun i => (pc.lam.getD i 0 : ℝ)) (mu := fun i => (pc.mu.getD i 0 : ℝ))
     (beta := fun i => (pc.beta.getD i 0 : ℝ)) (γ := γ) hτ (by exact_mod_cast hγ) eX eY
-    (fun i => List.sum_nonneg fun y hy => by
-      obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hy
-      have : (0 : ℝ) ≤ rho F t.vars i := by exact_mod_cast rho_nonneg F (hYa t ht) i
-      positivity)
     (fun i hi => by exact_mod_cast (hpar i hi).1) (fun i hi => by exact_mod_cast (hpar i hi).2.1)
     (fun i hi => by exact_mod_cast (hpar i hi).2.2.1)
   rw [hbsR] at hdom
@@ -1215,20 +1129,19 @@ theorem pieceOk_sound {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ}
   have hrow : ∀ i < m, rows.getD i ([], []) = coordPolys T γ w.x w.y pc bs i := fun i hi => by
     simp [rows, List.getD_eq_getElem?_getD, hi]
   have hc0 : ev c0 (ω ^ 2) = normSq (v0 F X ω) - γ * normSq (v0 F Y ω) := by
-    simp only [c0, T, cellTables, ev_add, ev_smul, v0, reConj_self, ← normSq_eq_ev]
-    push_cast; ring
-  have hEr : ∑ i ∈ Finset.range m,
-      (if pc.modeAt i = .lowerBound then ((pc.eps.getD i 0 : ℚ) : ℝ) else 0) < 1 := by
-    rw [list_sum_range] at hE
-    have h2 : ((∑ i ∈ Finset.range m,
-        (if pc.modeAt i = .lowerBound then pc.eps.getD i 0 else 0) : ℚ) : ℝ) < 1 := by
+    simp only [c0, T, cellTables, ev_add, ev_smul, v0, normSq_aeval]
+    simp only [ev]; push_cast; ring
+  have hEr : ∑ i ∈ Finset.range m, (pc.modeAt i).pick ((pc.eps.getD i 0 : ℚ) : ℝ) 0 0 < 1 := by
+    rw [List.sum_map_range_eq_sum_range] at hE
+    have h2 : ((∑ i ∈ Finset.range m, (pc.modeAt i).pick (pc.eps.getD i 0) 0 0 : ℚ) : ℝ) < 1 := by
       exact_mod_cast hE
-    push_cast at h2
-    convert h2 using 2 with i
-    split_ifs <;> simp
+    have e : ∀ i, (((pc.modeAt i).pick (pc.eps.getD i 0) 0 0 : ℚ) : ℝ) =
+        (pc.modeAt i).pick ((pc.eps.getD i 0 : ℚ) : ℝ) 0 0 := fun i => by
+      cases pc.modeAt i <;> simp [Mode.pick]
+    rwa [Rat.cast_sum, Finset.sum_congr rfl fun i _ => e i] at h2
   have hTr : 0 < ev _ (ω ^ 2) := RealRoot.eval_pos_of_posOn hT hω
   rw [ev_lsum, List.map_cons, List.sum_cons, List.map_map,
-    list_sum_range] at hTr
+    List.sum_map_range_eq_sum_range] at hTr
   have hpos := modes_pos m (τ := τ) (C0 := ev c0 (ω ^ 2))
     (C := fun i => vC F X Y γ pc bs i ω)
     (Ch := fun i => ev (rows.getD i ([], [])).1 (ω ^ 2))
@@ -1238,26 +1151,23 @@ theorem pieceOk_sound {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ}
     (fun i hi => by rw [hrow i hi]; exact (hb i hi).2.1)
     (fun i hi => by rw [hrow i hi]; exact (hb i hi).2.2)
     (fun i hi => by exact_mod_cast (hpar i hi).2.2.2.2.2)
-    (fun i hi hm => by
-      have := hall i (List.mem_range.2 hi)
-      simp only [Bool.and_eq_true, hm, ↓reduceIte] at this
-      have h' := ev_nonneg_of_nonnegOn this.2 hω
-      rw [ev_add, ev_smul] at h'
-      exact h')
-    (fun i hi hm => by
-      have := hall i (List.mem_range.2 hi)
-      simp only [Bool.and_eq_true, hm, ↓reduceIte, reduceCtorEq] at this
-      have h' := ev_nonneg_of_nonnegOn this.2 hω
-      rw [ev_smul] at h'
-      push_cast at h'
-      linarith)
+    (fun i hi => by
+      have h := (hall' i hi).2
+      simp only [PieceCert.modeOk] at h
+      cases hmd : pc.modeAt i <;> simp only [hmd, Mode.pick] at h ⊢
+      · have h' := ev_nonneg_of_nonnegOn h hω
+        rwa [ev_add, ev_smul] at h'
+      · have h' := ev_nonneg_of_nonnegOn h hω
+        rw [ev_smul] at h'
+        push_cast at h'
+        linarith)
     hEr
     (by
       convert hTr using 2
       apply Finset.sum_congr rfl
       intro i _
-      simp only [Function.comp]
-      split_ifs <;> simp [ev_smul])
+      simp only [Function.comp, PieceCert.contrib]
+      cases pc.modeAt i <;> simp [Mode.pick, ev_smul])
   rw [hc0] at hpos
   have : normSq (v0 F X ω) - γ * normSq (v0 F Y ω) +
       ∑ i ∈ Finset.range m, τ i * vC F X Y γ pc bs i ω ≤
@@ -1305,8 +1215,8 @@ theorem BoxTree.exists_leaf {α : Type} {cell : α → (ℕ → ℚ) → (ℕ �
 /-! ### The whole box -/
 
 /-- The value of a `ParPoly` depends only on the values of its variables. -/
-theorem ParPoly.eval_congr {P : ParPoly} {p p' : ℕ → ℝ} (h : ∀ t ∈ P, ∀ j ∈ t.vars, p j = p' j)
-    (z : ℂ) : P.eval p z = P.eval p' z := by
+private theorem ParPoly.eval_congr {P : ParPoly} {p p' : ℕ → ℝ}
+    (h : ∀ t ∈ P, ∀ j ∈ t.vars, p j = p' j) (z : ℂ) : P.eval p z = P.eval p' z := by
   unfold ParPoly.eval
   congr 1
   apply List.map_congr_left
@@ -1321,7 +1231,12 @@ structure BoxVar where
   shift : ℚ
 
 /-- A box of parameters: `m` coordinates, each between its value `at0` at `t = 0` and its value
-`at1` at `t = 1` (in either order), and the variables, each a coordinate minus a shift. -/
+`at1` at `t = 1` (in either order), and the variables, each a coordinate minus a shift.
+
+Malformed inputs are read with defaults rather than rejected: a variable index beyond `vars`
+is the coordinate `0` with shift `0`, and a coordinate beyond `at0` or `at1` has the endpoint `0`
+there. `BoxSpec.val` and `BoxSpec.frame` read them alike, so `boxCheck_sound` covers these
+readings as well. -/
 structure BoxSpec where
   /-- The number of coordinates. -/
   m : ℕ
@@ -1346,7 +1261,8 @@ structure BoxSpec where
   nu j := (B.vars.getD j ⟨0, 0⟩).coord
 
 /-- Whether the pieces cover `[u₀, ∞)`: the first starts at `u₀`, each next one starts where the
-previous one ends, and the last one is unbounded. -/
+previous one ends, up to an unbounded piece. Pieces after the first unbounded one are not
+inspected here (`cellCheck` still checks each of them with `pieceOk`). -/
 @[expose] def coversFrom (u0 : ℚ) : List PieceCert → Bool
   | [] => false
   | p :: ps => decide (p.lo = u0) && match p.hi with
@@ -1447,9 +1363,7 @@ theorem boxCheck_sound {B : BoxSpec} {X Y : ParPoly} {γ u0 : ℚ} {W : List Wei
 /-- The value at `0` of a coefficient list is its head. -/
 theorem aeval_zero_ofCoeffList {A : Type*} [CommRing A] [Algebra ℚ A] (l : List ℚ) :
     aeval (0 : A) (ofCoeffList l) = algebraMap ℚ A (l.headD 0) := by
-  cases l with
-  | nil => simp
-  | cons a l => simp [ofCoeffList_cons]
+  rw [aeval_def, eval₂_at_zero, coeff_ofCoeffList, List.headD_eq_getD]
 
 /-- The value of a `ParPoly` at `s = 0`: only the constant coefficients count. -/
 theorem ParPoly.eval_zero (P : ParPoly) (p : ℕ → ℝ) :
@@ -1486,29 +1400,19 @@ theorem ParPoly.eval_zero' (P : ParPoly) (p : ℕ → ℝ) :
       · simp [ParPoly.constTerms, List.filter_cons, ha]
 
 /-- With zero widths, a `ParPoly` is its anchor value `taylor0`. -/
-theorem eval_eq_taylor0 (F : Frame) (P : ParPoly) (hw : ∀ j, F.w j = 0)
-    (ha : ∀ t ∈ P, ∀ j ∈ t.vars, 0 ≤ F.a j) (τ : ℕ → ℝ) (z : ℂ) :
+theorem eval_eq_taylor0 (F : Frame) (P : ParPoly) (hw : ∀ j, F.w j = 0) (τ : ℕ → ℝ) (z : ℂ) :
     P.eval (F.val τ) z = aeval z (ofCoeffList (taylor0 F P)) := by
-  set m := (P.flatMap fun t => t.vars.map F.nu).foldr max 0 + 1
-  have hnu : ∀ t ∈ P, ∀ j ∈ t.vars, F.nu j < m := by
-    intro t ht j hj
-    have : F.nu j ∈ P.flatMap fun t => t.vars.map F.nu :=
-      List.mem_flatMap.2 ⟨t, ht, List.mem_map.2 ⟨j, hj, rfl⟩⟩
-    have hle : ∀ (l : List ℕ), ∀ x ∈ l, x ≤ l.foldr max 0 := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons a l ih =>
-        intro x hx
-        simp only [List.mem_cons] at hx
-        rcases hx with rfl | hx
-        · exact le_max_left _ _
-        · exact (ih x hx).trans (le_max_right _ _)
-    exact Nat.lt_succ_of_le (hle _ _ this)
-  have h := norm_eval_sub_le F P m hnu ha (τ := fun _ => 0) (fun _ => ⟨le_rfl, zero_le_one⟩) z
-  have hv : F.val (fun _ => 0) = F.val τ := by funext j; simp [Frame.val, hw]
-  rw [hv] at h
-  simp only [Complex.ofReal_zero, zero_mul, Finset.sum_const_zero, sub_zero] at h
-  exact sub_eq_zero.1 (norm_le_zero_iff.1 (le_trans h (by simp)))
+  have hv : F.val τ = fun j => (F.a j : ℝ) := by funext j; simp [Frame.val, hw]
+  induction P with
+  | nil => simp [ParPoly.eval, taylor0, lsum]
+  | cons t P ih =>
+    have ih' : ParPoly.eval P (F.val τ) z =
+        aeval z (ofCoeffList (lsum (P.map fun t => CoeffList.smul (prodA F.a t.vars) t.coeffs))) :=
+      ih
+    change _ = aeval z (ofCoeffList
+      (lsum ((t :: P).map fun t => CoeffList.smul (prodA F.a t.vars) t.coeffs)))
+    rw [aeval_lsum_smul_cons, ← ih']
+    simp only [ParPoly.eval, List.map_cons, List.sum_cons]
+    rw [hv, ← Complex.ofReal_ratCast, cast_prodA]
 
 end Cslib.LinearAlgebra.BoxGain

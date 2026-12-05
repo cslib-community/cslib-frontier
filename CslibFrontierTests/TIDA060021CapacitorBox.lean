@@ -11,12 +11,14 @@ import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 import CslibFrontierTests.TIDA060021Tolerance
 
-/-! # TIDA-060021: the stop band relative to DC over the capacitor box
+/-! # TIDA-060021: the stop band of the hand-derived model over the capacitor box
 
 The stop-band reading "attenuation relative to DC" of `CslibFrontierTests.TIDA060021Tolerance`
-(the flattened fourth-order board with the `50 Ω` generator, probe at the U1B output `voB`), on the
-capacitor face of the BOM box through the fast corner. This is the TIDA-060021 client of #10449,
-milestone 3 (`Cslib.LinearAlgebra.BoxGain`).
+(the flattened fourth-order board with the `50 Ω` generator, probe at the U1B output `voB`), for
+the **hand-derived model** `tidaH` (below), on the capacitor face of the BOM box through the fast
+corner. It is the TIDA-060021 client of the first-order dominance checker
+`Cslib.LinearAlgebra.BoxGain` (#10449): the checker proves positivity on each cell from its anchor
+bound and does not certify derivative signs, which #10449 milestone 3 asks for.
 
 **The face.** The C0G capacitors `C8`, `C9`, `C12`, `C13` anywhere within `5 %` of their nominal
 values (BOM TIDRZ56, `InCapBox`); the resistors at the fast vertex of the BOM box (`R3`, `R6`, `R9`
@@ -36,12 +38,13 @@ fast corner it is the transfer function of the checked realization of #10365's `
 
 ## What is certified
 
-* `tida_face_db`: for every capacitor vector `q` in the box and every `f ≥ 4.53 MHz`, the
-  attenuation relative to DC is more than `37.447 dB`: `10 ^ (37.447 / 20) ‖H (2π f i)‖ < ‖H 0‖`.
-  `tida_face` adds that the denominator vanishes neither at `0` nor at `2π f i`.
+* `tida_face_db`: for the hand-derived model `tidaH`, every capacitor vector `q` in the box and
+  every `f ≥ 4.53 MHz`, the attenuation relative to DC is more than `37.447 dB`:
+  `10 ^ (37.447 / 20) ‖H (2π f i)‖ < ‖H 0‖`. `tida_face` adds that the denominator vanishes
+  neither at `0` nor at `2π f i`.
 * `tida_fast_witness`: at the fast corner (all capacitors at `-5 %`) and
-  `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz`, the attenuation is at most `37.449 dB`. So the worst
-  case over the face and the band is attained at the fast corner, to within `0.002 dB`.
+  `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz`, the attenuation is at most `37.449 dB`. So the fast
+  corner at `f₀` is a witness within `0.002 dB` of the uniform lower bound `37.447 dB`.
 * `fast_transferFunction`: at the fast corner the model is the netlist's transfer function.
 
 ## The certificate
@@ -54,10 +57,10 @@ an untrusted exact generator; the kernel checks everything (`tida_check`).
 
 ## Kernel cost (`decide +kernel`, one thread)
 
-Measured with `LEAN_NUM_THREADS=1`: `tida_check` about 11 s (the expansion of the 20 terms of
-`X` and `Y` on the cell, and 15 Sturm checks of degree at most 10 in `u`), `fastWitness_eq` under
-1 s, and `fastLink_eq` about 5 s (the resolvent of the 10-state realization). About 17 s of kernel
-time for the file.
+Measured with `LEAN_NUM_THREADS=1` on a shared machine: `tida_check` about 13 s (the expansion of
+the 20 terms of `X` and `Y` on the cell, and 15 Sturm checks of degree at most 10 in `u`),
+`fastWitness_eq` under 1 s, and `fastLink_eq` about 7 s (the resolvent of the 10-state
+realization). About 20 s of kernel time for the file.
 
 **The whole box.** The same generator finds a certificate for all 11 parameters at `37.43 dB`:
 6 cells (splits of `C8`, `C9`, `R9`), 4 pieces each, 287 sign checks, with 588 and 576 terms in
@@ -418,8 +421,8 @@ theorem two_pi_bound {f : ℝ} (hf : 4530000 ≤ f) :
   rw [this]
   exact pow_le_pow_left₀ (by norm_num) h1 2
 
-/-- **The stop band relative to DC on the capacitor face of the BOM box** (`50 Ω` generator, the
-model `tidaH`, resistors at the fast vertex): for every capacitor vector in the box and every
+/-- **The stop band relative to DC of the hand-derived model on the capacitor face of the BOM
+box** (`50 Ω` generator, the model `tidaH`, resistors at the fast vertex): for every capacitor vector in the box and every
 `f ≥ 4.53 MHz`, the denominator vanishes neither at `0` nor at `2π f i`, and
 `5556 ‖H (2π f i)‖² < ‖H 0‖²`. -/
 theorem tida_face {q : ℕ → ℝ} (hq : InCapBox q) {f : ℝ} (hf : 4530000 ≤ f) :
@@ -457,9 +460,9 @@ theorem tida_face {q : ℕ → ℝ} (hq : InCapBox q) {f : ℝ} (hf : 4530000 �
 theorem db_5556 : (10 : ℝ) ^ (((37447 / 1000 : ℚ) : ℝ) / 10) ≤ (5556 : ℚ) :=
   (dbGe_eq_true_iff.1 (by decide +kernel : dbGe 5556 (37447 / 1000) = true)).2
 
-/-- **The attenuation relative to DC is more than `37.447 dB` on `[4.53 MHz, ∞)` for every
-capacitor vector in the BOM box**, with the resistors at the fast vertex (`50 Ω` generator, the
-model `tidaH`). -/
+/-- **The attenuation relative to DC of the hand-derived model `tidaH` is more than `37.447 dB` on
+`[4.53 MHz, ∞)` for every capacitor vector in the BOM box**, with the resistors at the fast vertex
+(`50 Ω` generator). -/
 theorem tida_face_db {q : ℕ → ℝ} (hq : InCapBox q) {f : ℝ} (hf : 4530000 ≤ f) :
     (10 : ℝ) ^ (((37447 / 1000 : ℚ) : ℝ) / 20) * ‖tidaH q (((2 * Real.pi * f : ℝ) : ℂ) * I)‖ <
       ‖tidaH q 0‖ := by
@@ -475,7 +478,7 @@ theorem tida_face_db {q : ℕ → ℝ} (hq : InCapBox q) {f : ℝ} (hf : 4530000
   push_cast at hdb
   nlinarith
 
-/-! ### The fast vertex attains the bound -/
+/-! ### A witness at the fast vertex -/
 
 /-- The capacitors of the fast vertex of the BOM box: all at `-5 %` (the `at0` ends of
 `tidaBox`). With the resistors of the model, this is the fast corner of #10365. -/
@@ -503,24 +506,19 @@ def fastWitness : Bool :=
   let nN := Cslib.RealRoot.evalAt (sqAbsImag n) u
   let nD := Cslib.RealRoot.evalAt (sqAbsImag d) u
   decide (0 < nD) && decide (n.headD 0 ≠ 0) && decide (d.headD 0 ≠ 0) &&
-    (tidaN.all fun t => t.vars.all fun j => decide (0 ≤ fastFrame.a j)) &&
-    (tidaD.all fun t => t.vars.all fun j => decide (0 ≤ fastFrame.a j)) &&
     dbGe (nN * (d.headD 0) ^ 2 / (nD * (n.headD 0) ^ 2)) (-(37449 / 1000))
 
 theorem fastWitness_eq : fastWitness = true := by decide +kernel
 
-theorem eval_fast (P : ParPoly)
-    (hP : P.all (fun t => t.vars.all fun j => decide (0 ≤ fastFrame.a j)))
-    (z : ℂ) : P.eval (tidaVal qFast) z = aeval z (ofCoeffList (taylor0 fastFrame P)) := by
+theorem eval_fast (P : ParPoly) (z : ℂ) :
+    P.eval (tidaVal qFast) z = aeval z (ofCoeffList (taylor0 fastFrame P)) := by
   rw [tidaVal_fast]
-  refine eval_eq_taylor0 fastFrame P (fun j => by simp [fastFrame, BoxSpec.frame]) ?_ _ z
-  intro t ht j hj
-  simp only [List.all_eq_true, decide_eq_true_eq] at hP
-  exact hP t ht j hj
+  exact eval_eq_taylor0 fastFrame P (fun j => by simp [fastFrame, BoxSpec.frame]) _ z
 
-/-- **The bound is attained to within `0.002 dB`**: at the fast vertex and the exact frequency
-`f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz`, the attenuation relative to DC is at most
-`37.449 dB`. -/
+/-- **A witness within `0.002 dB` of the uniform bound**: at the fast vertex and the exact
+frequency `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz`, the attenuation relative to DC of
+the hand-derived model is at most `37.449 dB` (against the lower bound `37.447 dB` of
+`tida_face_db`). -/
 theorem tida_fast_witness :
     InCapBox qFast ∧ 4530000 ≤ 28462896 / (2 * Real.pi) ∧
       ‖tidaH qFast 0‖ ≤ (10 : ℝ) ^ (((37449 / 1000 : ℚ) : ℝ) / 20) *
@@ -530,7 +528,7 @@ theorem tida_fast_witness :
     nlinarith [Real.pi_lt_d4]
   have h := fastWitness_eq
   simp only [fastWitness, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨hD, hn0⟩, hd0⟩, hN⟩, hDp⟩, hdb⟩ := h
+  obtain ⟨⟨⟨hD, hn0⟩, hd0⟩, hdb⟩ := h
   set n := taylor0 fastFrame tidaN
   set d := taylor0 fastFrame tidaD
   set u : ℚ := (28462896 / 10 ^ 7) ^ 2
@@ -540,13 +538,13 @@ theorem tida_fast_witness :
     push_cast; ring
   have hu : (((28462896 / 10 ^ 7 : ℚ) : ℝ)) ^ 2 = ((u : ℚ) : ℝ) := by simp only [u]; push_cast; ring
   have eN : normSq (tidaN.eval (tidaVal qFast) (((28462896 : ℝ) : ℂ) * I / 10 ^ 7)) = nN := by
-    rw [eval_fast tidaN hN, hz, normSq_eq_ev, hu, ev, Cslib.RealRoot.aeval_ratCast]
+    rw [eval_fast tidaN, hz, normSq_aeval, hu, Cslib.RealRoot.aeval_ratCast]
   have eD : normSq (tidaD.eval (tidaVal qFast) (((28462896 : ℝ) : ℂ) * I / 10 ^ 7)) = nD := by
-    rw [eval_fast tidaD hDp, hz, normSq_eq_ev, hu, ev, Cslib.RealRoot.aeval_ratCast]
+    rw [eval_fast tidaD, hz, normSq_aeval, hu, Cslib.RealRoot.aeval_ratCast]
   have e0N : tidaN.eval (tidaVal qFast) (0 / 10 ^ 7) = ((n.headD 0 : ℚ) : ℂ) := by
-    rw [zero_div, eval_fast tidaN hN, aeval_zero_ofCoeffList, eq_ratCast]
+    rw [zero_div, eval_fast tidaN, aeval_zero_ofCoeffList, eq_ratCast]
   have e0D : tidaD.eval (tidaVal qFast) (0 / 10 ^ 7) = ((d.headD 0 : ℚ) : ℂ) := by
-    rw [zero_div, eval_fast tidaD hDp, aeval_zero_ofCoeffList, eq_ratCast]
+    rw [zero_div, eval_fast tidaD, aeval_zero_ofCoeffList, eq_ratCast]
   have hnDpos : (0 : ℝ) < nD := by exact_mod_cast hD
   have hd0' : ((d.headD 0 : ℚ) : ℝ) ≠ 0 := by exact_mod_cast hd0
   have hn0' : ((n.headD 0 : ℚ) : ℝ) ≠ 0 := by exact_mod_cast hn0
@@ -619,13 +617,11 @@ theorem fast_transferFunction {s : ℂ}
   have h := fastLink_eq
   simp only [fastLink, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨hc, he⟩ := h
-  have hP := fastWitness_eq
-  simp only [fastWitness, Bool.and_eq_true, decide_eq_true_eq] at hP
   rw [fastBoard_realization]
   change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
     fastBoardLTI.toSystem s 0 0 = _
-  have eN := eval_fast tidaN hP.1.1.2 (s / 10 ^ 7)
-  have eD := eval_fast tidaD hP.1.2 (s / 10 ^ 7)
+  have eN := eval_fast tidaN (s / 10 ^ 7)
+  have eD := eval_fast tidaD (s / 10 ^ 7)
   rw [fastBoardLTI.transferFunction_apply_eq hc hχ, tidaH, eN, eD]
   rw [eD] at hD
   have e := congrArg (fun l => aeval s (ofCoeffList l)) he
