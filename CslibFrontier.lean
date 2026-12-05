@@ -11622,6 +11622,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Run
 public import CslibFrontier.Computability.Complexity.Classes.Space.Separation
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Padding
+public import CslibFrontier.Crypto.Primitives.ChameleonHash
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 public import CslibFrontier.Computability.Distributed.ABD.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alternative
