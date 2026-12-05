@@ -83,9 +83,9 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
 * `Cslib.GameTheory.GraphicalGame.approxTreeNash_isApproxNash`,
   `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium steps
   underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With `ε > 0` and at most `d` neighbors
-  per vertex, the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium has a
-  grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁` distance,
-  at the spacing `τ` chosen so that `d * τ ≤ ε`.
+  per vertex, the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium
+  has a grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁`
+  distance, at the spacing `τ` chosen so that `d * τ ≤ ε`.
 
 ## References
 
