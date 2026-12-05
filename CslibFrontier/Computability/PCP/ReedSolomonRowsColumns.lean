@@ -36,9 +36,11 @@ distance bound transfers a bivariate fit on the common columns to an enlarged ro
 With few disagreements on a product domain, a vanishing polynomial makes the
 products with the row and column fits agree and admit one bivariate interpolant.
 Dividing by the vanishing polynomial then recovers a bivariate fit that matches
-whole row and column polynomials outside the exceptional slices. When the degree
-budgets are below half the side lengths, the univariate distance bound controls
-the pointwise error by the number of disagreements between the supplied fits.
+whole row and column polynomials outside the exceptional slices. When the strict degree
+cutoffs are at most a quarter of their respective side lengths, the univariate distance
+bound controls the pointwise error by the number of disagreements between the supplied fits.
+Consequently, fitting an arbitrary table separately by rows and by columns bounds
+its distance to one bivariate polynomial with both cutoffs.
 -/
 
 public section
@@ -137,7 +139,8 @@ private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
   have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
   rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
 
-private theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
+/-- The one-eighth cutoffs for the additive split, expressed in terms of the input dimension. -/
+theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
     [FiniteDimensional (ZMod 2) F] {k : ℕ} (v : Fin k → F)
     (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis v hk
@@ -449,6 +452,46 @@ theorem exists_bivariate_close_to_grid_slices [DecidableEq F] (A B : Finset F)
     exact ⟨0, by simp, by simp, (Finset.card_filter_le _ _).trans hgrid,
       (Finset.card_filter_le _ _).trans hgrid⟩
 
+private theorem card_filter_ne_triangle {ι β : Type*} [DecidableEq β] (S : Finset ι)
+    (f g h : ι → β) :
+    (S.filter fun i => f i ≠ h i).card ≤
+      (S.filter fun i => f i ≠ g i).card + (S.filter fun i => g i ≠ h i).card := by
+  have htriangle := hammingDist_triangle (fun i : S => f i) (fun i : S => g i) (fun i : S => h i)
+  rw [hammingDist, hammingDist, hammingDist, Finset.univ_eq_attach,
+    Finset.filter_attach (fun i => f i ≠ h i) S, Finset.filter_attach (fun i => f i ≠ g i) S,
+    Finset.filter_attach (fun i => g i ≠ h i) S] at htriangle
+  simpa only [Finset.card_map, Finset.card_attach] using htriangle
+
+/-- A table on a product set has a common bivariate fit with distance at most seventeen
+times the sum of the supplied row and column error counts on that grid. The positive
+strict degree cutoffs `a` and `b` satisfy `4 * a ≤ A.card` and `4 * b ≤ B.card`.
+This estimate is adapted from [BenSassonSudan2008], Lemma 6.13, which uses minimum
+fractional errors over all fits and inclusive degree bounds `d₁ ≤ |A| / 4` and
+`d₂ ≤ |B| / 8`. The strict first-axis cutoff here can exclude the lemma's endpoint
+when `A.card` is a multiple of four. -/
+theorem exists_bivariate_close_to_received_grid [DecidableEq F] (A B : Finset F)
+    (table : F → F → F) (rows cols : F → F[X]) {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
+    (hA : 4 * a ≤ A.card) (hB : 4 * b ≤ B.card)
+    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b) :
+    let grid := A ×ˢ B
+    let rowErrors := (grid.filter fun z => table z.1 z.2 ≠ (rows z.2).eval z.1).card
+    let colErrors := (grid.filter fun z => table z.1 z.2 ≠ (cols z.1).eval z.2).card
+    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
+      (grid.filter fun z => table z.1 z.2 ≠ Q.evalEval z.1 z.2).card ≤
+        17 * (rowErrors + colErrors) := by
+  dsimp only
+  obtain ⟨Q, hQX, hQY, hQrow, _⟩ :=
+    exists_bivariate_close_to_grid_slices A B rows cols ha hb hA hB hrow hcol
+  have hfam := card_filter_ne_triangle (A ×ˢ B) (fun z => (rows z.2).eval z.1)
+    (fun z => table z.1 z.2) (fun z => (cols z.1).eval z.2)
+  have htable := card_filter_ne_triangle (A ×ˢ B) (fun z => table z.1 z.2)
+    (fun z => (rows z.2).eval z.1) (fun z => Q.evalEval z.1 z.2)
+  have hrowSwap : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ table z.1 z.2) =
+      ((A ×ˢ B).filter fun z => table z.1 z.2 ≠ (rows z.2).eval z.1) :=
+    Finset.filter_congr fun _ _ => ne_comm
+  rw [hrowSwap] at hfam
+  exact ⟨Q, hQX, hQY, by omega⟩
+
 /-- If all enlarged rows and common columns are codewords, the additive split's
 input graph is a codeword. This is the exact-agreement case of the table argument
 in [BenSassonSudan2008], §6.4. -/
@@ -471,14 +514,9 @@ theorem mem_reedSolomon_additiveGraph_of_rows_columns [Algebra (ZMod 2) F]
   have hA {x : F} : x ∈ A ↔ x ∈ split.columnLabels := Set.Finite.mem_toFinset _
   have hB {y : F} : y ∈ B ↔ y ∈ split.columnSpace := Set.Finite.mem_toFinset _
   have hW (label : F) : split.columnLabels ≤ split.rowSpace label := le_sup_left
-  have hcard : 2 ^ (k / 2) ≤ A.card := by
-    change _ ≤ (Set.toFinite (split.columnLabels : Set F)).toFinset.card
-    rw [← Set.ncard_eq_toFinset_card, ← Nat.card_coe_set_eq,
-      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-    change _ ≤ 2 ^ finrank (ZMod 2) split.columnLabels
-    rw [show finrank (ZMod 2) split.columnLabels = k / 2 + 2 from
-        (finrank_reedSolomonSplitOfBasis_labels v hv hk).2]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have hcardA : A.card = 4 * 2 ^ (k / 2) :=
+    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
+  have hcard : 2 ^ (k / 2) ≤ A.card := by omega
   obtain ⟨hrowCutoff, hcolCutoff⟩ := additive_rowColumn_cutoffs v hv hk
   choose row hdeg heval using fun label => mem_reedSolomon.mp (hrow label)
   have hrows (y : B) : (fun x : A => table x y) ∈ reedSolomon Subtype.val (2 ^ (k / 2)) := by

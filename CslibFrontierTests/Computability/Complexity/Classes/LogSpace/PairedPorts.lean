@@ -566,9 +566,9 @@ example :
       ComputableInLogSpace (fun (b, u, p) => F.outCount b u p)
         (encProd encBool (encProd encNat encNat)) encNat ∧
       ComputableInLogSpace (fun (b, u, p) => F.outPortNat b u p)
-        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) ∧
+        (encProd encBool (encProd encNat encNat)) (encSilentOption (encProd encNat encNat)) ∧
       ComputableInLogSpace (fun (b, v, q) => F.inPortNat b v q)
-        (encProd encBool (encProd encNat encNat)) (encOption (encProd encNat encNat)) := by
+        (encProd encBool (encProd encNat encNat)) (encSilentOption (encProd encNat encNat)) := by
   obtain ⟨F, hF⟩ := exists_pairedTimeLayerFamily_of_mem_RL trueSet_mem_RL
   refine ⟨F, F.dIn_pos, F.dim_pos true, (hF true).1 rfl,
     (hF false).2 (by simp [trueSet]),

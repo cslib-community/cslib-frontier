@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
 # Tests for `CslibFrontier.Tactic.RealizePPT`
@@ -35,7 +37,7 @@ example :
         | none => none
         | some (b, ws) =>
           if (x.1.zip ws).all (fun (c, d) => (c ^^ d) == b) then some b else none)
-      (encProd encBits (encOption (encProd encBool encBits))) (encOption encBool) := by
+      (encProd encBits (encSilentOption (encProd encBool encBits))) (encSilentOption encBool) := by
   realize_ppt
 
 /-- `encoding_comp` coercion into `encBits`, `Decoder.decode`, binary `<`, and
@@ -84,5 +86,82 @@ example : ComputableInPolyTime pairLengthSum (encProd encBits encBits) encUnary 
 example : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
   fail_if_success realize_ppt [pairLengthSum]
   realize_ppt
+
+/-- `Sum.inl`/`Sum.inr` (`Internal.sumInlComp`/`Internal.sumInrComp`), `ite`, and `unary_to_binary`
+on a pair projection inside `realize_ppt`. -/
+example :
+    ComputableInPolyTime
+      (fun x : (List Bool × ℕ) × Bool =>
+        if x.2 then Sum.inl (x.1.2, x.1.1) else Sum.inr ())
+      (encProd (encProd encBits encUnary) encBool)
+      (encSum (encProd encNat encBits) encUnit) := by
+  realize_ppt
+
+/-- Sample structure with `enc_structure` for testing `@[fun_prop]` record construction inside
+`realize_ppt`. -/
+private structure MiniState where
+  flag : Bool
+  buf : List Bool
+
+private enc_structure encMiniState : MiniState where
+  flag : encBool,
+  buf : encBits
+
+example :
+    IsPPTOn (encProd encUnary encMiniState) encMiniState
+      (fun x => do
+        let r ← BitString.sampleList x.1
+        pure { flag := !x.2.flag, buf := r ++ x.2.buf }) := by
+  realize_ppt
+
+/-- Reducible alias for `IsOraclePPTOn`, `ProbOracleComp.sample`, and lowered `queryNet` calls
+via `WordPort.isOraclePPTOn_netCall`. -/
+private abbrev OracleAlias {α β : Type} (eIn : α ↪ List Bool) (eOut : β ↪ List Bool)
+    (f : α → WordOracleComp Unit β) : Prop :=
+  IsOraclePPTOn eIn eOut f
+
+example :
+    OracleAlias (encProd encUnary encBool) encBits
+      (fun x =>
+        if x.2 then ProbOracleComp.sample (BitString.sampleList x.1)
+        else
+          ProbOracleComp.lowerWith
+            (Cslib.Crypto.Protocols.UC.WordInterface.net
+              (Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits))
+            x.1 (Cslib.Crypto.Protocols.UC.queryNet [])) := by
+  realize_ppt
+
+/-- Nested `Sum` and `Option` oracle branching inside `realize_ppt`. -/
+example :
+    IsOraclePPTOn (encProd encUnary (encSum (encSilentOption encBits) encBool)) encBits
+      (fun x =>
+        match x.2 with
+        | .inl opt =>
+          match opt with
+          | none => ProbOracleComp.sample (BitString.sampleList x.1)
+          | some q =>
+            ProbOracleComp.lowerWith
+              (Cslib.Crypto.Protocols.UC.WordInterface.net
+                (Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits))
+              x.1 (Cslib.Crypto.Protocols.UC.queryNet q)
+        | .inr b =>
+          if b then ProbOracleComp.sample (BitString.sampleList x.1) else pure []) := by
+  realize_ppt
+
+/-- Constructor-applied inductive matcher exposed by unfolding a `[hint]` reduces before solving
+(regression test for `ACTMQPolyTime.lean:1129`). -/
+private inductive ReqTag : Type
+  | issue (b : Bool)
+  | spend (w : List Bool)
+
+private def acceptReqTag (S : Bool) (r : ReqTag) : Bool :=
+  match r with
+  | .issue b => S && b
+  | .spend w => !w.isEmpty && S
+
+example :
+    ComputableInPolyTime (fun p : Bool × List Bool => acceptReqTag p.1 (.spend p.2))
+      (encProd encBool encBits) encBool := by
+  realize_ppt [acceptReqTag]
 
 end CslibFrontierTests.Tactic.RealizePPT

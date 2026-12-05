@@ -595,7 +595,7 @@ theorem clientState_readCompBucketCountGenProg (d : (CompParams × ℕ) × ℕ) 
 
 @[simp] theorem runClient_state_readCompBucketCountGenProg
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompBucketCountGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompBucketCountGenProg d)) = s :=
   clientState_readCompBucketCountGenProg d s
 
 theorem memoryCost_readCompBucketCountGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :

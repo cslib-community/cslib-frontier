@@ -167,7 +167,7 @@ theorem search_some (matOf : C → List (List ℤ)) (targetOf : C → List ℤ)
 
 /-- The raw-bit optional representative has at most the declared width plus its option tag. -/
 theorem length_search_le (matOf : C → List (List ℤ)) (targetOf : C → List ℤ) (p : C × ℕ) :
-    (encOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
+    (encSilentOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
   cases h : search matOf targetOf p with
   | none => simp
   | some y =>
@@ -219,13 +219,13 @@ private theorem listTest_polyTime {encC : C ↪ List Bool}
 
 private theorem optionBits_polyTime :
     ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption encBits) := by
+      (encSilentOption (encList encBool)) (encSilentOption encBits) := by
   have hi : ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption (encList encBool)) := .id'
+      (encSilentOption (encList encBool)) (encSilentOption (encList encBool)) := .id'
   have h := hi.optionMapWithInput
     (f := fun _ y => y)
     (ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.snd (encOption (encList encBool)) (encList encBool)))
+      (ComputableInPolyTime.snd (encSilentOption (encList encBool)) (encList encBool)))
   convert h using 1
   funext value
   cases value <;> rfl
@@ -239,7 +239,7 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
     ∃ overhead workspace : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encC encUnary p).length) workspace ∧
-      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encOption encBits)
+      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace := by
   obtain ⟨P, Q, hP, hQ, hs⟩ := GenericRAM.BooleanSearch.exists_computableInO
     (NativeCertificate.ofPolyTime (listTest_polyTime hM ht))
@@ -247,7 +247,7 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
   let codec := NativeCertificate.ofPolyTime optionBits_polyTime
   have hc := NativeCertificate.ofPolyTime_isPolynomial optionBits_polyTime
   have hlen : PolyBounded (fun p : C × ℕ => (encProd encC encUnary p).length)
-      (fun p => (encOption (encList encBool) (search matOf targetOf p)).length) := by
+      (fun p => (encSilentOption (encList encBool) (search matOf targetOf p)).length) := by
     unfold search GenericRAM.BooleanSearch.run
     growth_poly [fun p => GenericRAM.BooleanSearch.length_prefix_result_le
       (test matOf targetOf) p (2 ^ p.2)]
@@ -269,7 +269,7 @@ noncomputable def searchCertificate {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    NativeCertificate (search matOf targetOf) (encProd encC encUnary) (encOption encBits) :=
+    NativeCertificate (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits) :=
   let h := exists_computableInO_search hM ht
   { time := fun p => (2 ^ p.2 + 1) * h.choose p
     space := h.choose_spec.choose
