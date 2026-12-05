@@ -3980,6 +3980,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.VertexRe
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nonblank
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Deduplicate
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
+public import CslibFrontier.Crypto.Computational.CocksIBE.Security
 public import CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Resources
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoPorts
@@ -8316,6 +8317,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Inter
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.TotalOrder
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
+public import CslibFrontier.Crypto.Computational.CocksIBE.Sampling
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveBound
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
