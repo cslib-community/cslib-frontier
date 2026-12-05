@@ -564,10 +564,14 @@ theorem Assign.assignKey_eq (A : Assign) (c : ℕ) : A.assignKey c = A.assign (l
 are below `k`, the marks use at most `max 1 (2 * k)` entries, even for a short clause. -/
 abbrev dedupLits (c : Clause ℕ) : Clause ℕ := dedupKey litCode c
 
+/-- `dedupLits` agrees with `List.dedup` up to order. -/
+theorem dedupLits_perm (c : Clause ℕ) : (dedupLits c).Perm c.dedup :=
+  (List.perm_ext_iff_of_nodup (nodup_dedupKey litCode_injective c) (List.nodup_dedup c)).2
+    fun l => by rw [mem_dedupKey litCode_injective, List.mem_dedup]
+
 /-- Removing repeated literals keeps as many as `List.dedup`. -/
 theorem length_dedupLits (c : Clause ℕ) : (dedupLits c).length = c.dedup.length :=
-  ((List.perm_ext_iff_of_nodup (nodup_dedupKey litCode_injective c) (List.nodup_dedup c)).2
-    fun _ => by rw [mem_dedupKey litCode_injective, List.mem_dedup]).length_eq
+  (dedupLits_perm c).length_eq
 
 /-- Remove repeated variables using each variable number as the array index in `dedupKey`. The
 marks have one entry per index through the greatest variable number, with one entry for `[]`. -/

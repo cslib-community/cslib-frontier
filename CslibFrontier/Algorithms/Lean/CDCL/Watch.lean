@@ -946,11 +946,6 @@ theorem watchOrderAt_second {P : Array ℕ} {A : Assign} {c rest : Clause ℕ} {
   · rename_i hne
     exact absurd h (hne w x rest)
 
-/-- `dedupLits` agrees with `List.dedup` up to order. -/
-theorem dedupLits_perm (c : Clause ℕ) : (dedupLits c).Perm c.dedup :=
-  (List.perm_ext_iff_of_nodup (nodup_dedupKey litCode_injective c) (List.nodup_dedup c)).2
-    fun l => by rw [mem_dedupKey litCode_injective, List.mem_dedup]
-
 /-! #### Removing repetitions with a shared array -/
 
 /-- Clearing the marks of the literals `L`. -/
