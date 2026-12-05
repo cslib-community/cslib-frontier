@@ -418,13 +418,8 @@ private theorem bob_reencode_simulation_congruence (aux : List Bool) (fuel : ℕ
           ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq, optToList, List.head?])
   exact ⟨eval_runTrace_eq_of_stateSim sim aux fuel, eval_exec_eq_of_stateSim sim aux fuel⟩
 
-private theorem adv_zero_budget_and_zero_fuel (aux : List Bool) (fuel : ℕ) :
-    (run advSystem aux fuel).IsQueryBounded 0 ∧
-      (run advSystem aux 0).eval = PMF.pure none ∧
-      (run advSystem aux 0).eval (some true) ≤ (run advSystem aux 11).eval (some true) ∧
-      (run advSystem aux 11).eval none ≤ (run advSystem aux 0).eval none ∧
-      (run advSystem aux 11).eval (some true) ≤
-        (run advSystem aux 0).eval (some true) + (run advSystem aux 0).eval none := by
+private theorem adv_zero_budget (aux : List Bool) (fuel : ℕ) :
+    (run advSystem aux fuel).IsQueryBounded 0 := by
   have hEnv : advSystem.env.IsBounded 0 := EnvComponent.isBounded_ofPure _ _ _
   have hFifo : ∀ i : Role, (fifoSystem.comp i).IsBounded 0 := fun i => by
     cases i <;> exact PushComponent.isBounded_ofPure _ _ _
@@ -434,11 +429,7 @@ private theorem adv_zero_budget_and_zero_fuel (aux : List Bool) (fuel : ℕ) :
       rw [advSystem, TypedSystem.replaceNode_self]
       exact PushComponent.isBounded_ofPure _ _ _
     · rw [advSystem, TypedSystem.replaceNode_ne _ h]; exact hFifo i
-  exact ⟨by simpa using isQueryBounded_run advSystem aux fuel hEnv hAdv,
-    eval_run_zero advSystem aux,
-    eval_run_some_mono advSystem aux (Nat.zero_le 11) true,
-    eval_run_none_antitone advSystem aux (Nat.zero_le 11),
-    eval_run_some_le_add_none advSystem aux (Nat.zero_le 11) true⟩
+  simpa using isQueryBounded_run advSystem aux fuel hEnv hAdv
 
 /-! ### Probabilistic sampling (`t = 1`), non-termination, self-wiring, and reachable halt -/
 
@@ -624,5 +615,54 @@ private theorem shared_port_self_wired_halted_and_monotonicity (aux : List Bool)
     eval_runFull_of_pure_init workerSystem aux 6 st0 rfl (fun i => by cases i; rfl), hFull6,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
   rfl
+
+private def fin2ToBool (c : Fin 2) : Bool := decide (c = 1)
+
+private abbrev coinProbComp : PushComponent coinNodeSig where
+  State := Fin 2
+  init := ProbComp.unifFin 1
+  handle _ c := pure (.emit () (fin2ToBool c), c)
+
+private abbrev coinBoolComp : PushComponent coinNodeSig where
+  State := Bool
+  init := fin2ToBool <$> ProbComp.unifFin 1
+  handle _ b := pure (.emit () b, b)
+
+private abbrev coinProbSystem : TypedSystem coinEnvSig (fun _ : CoinRole => coinNodeSig) where
+  env := coinEnv
+  comp _ := coinProbComp
+  wiring := coinWiring
+
+private theorem probabilistic_init_and_mapState_witness (aux : List Bool)
+    (st : SystemState coinProbSystem) :
+    let S₂ := coinProbSystem.replaceNode .coin coinBoolComp
+    let sim : StateSim coinProbSystem S₂ :=
+      StateSim.replaceNode coinProbSystem .coin coinBoolComp fin2ToBool
+        (ProbComp.eval_map _ _) fun _ _ => by
+          rw [ProbComp.eval_pure, ProbComp.eval_pure, PMF.pure_map]
+          rfl
+    (sim.mapState st).env = st.env ∧
+      cast (congrArg PushComponent.State
+          (TypedSystem.replaceNode_self coinProbSystem .coin coinBoolComp))
+        ((sim.mapState st).node .coin) = fin2ToBool (st.node .coin) ∧
+      (runFull coinProbSystem aux 0 =
+        (initSystem coinProbSystem >>= fun st₀ => pure (SchedulerState.initial aux, st₀))) ∧
+      (run coinProbSystem aux 3).IsQueryBounded (1 + FinEnum.card CoinRole * 1 + 3 * 1) ∧
+      (runFull S₂ aux 3).eval =
+        (runFull coinProbSystem aux 3).eval.map (Prod.map id sim.mapState) := by
+  intro S₂ sim
+  have hEnv : coinProbSystem.env.IsBounded 1 :=
+    ⟨OracleComp.IsCostBounded.pure _ 1, fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩
+  have hNode : ∀ i : CoinRole, (coinProbSystem.comp i).IsBounded 1 := fun _ =>
+    ⟨ProbComp.isQueryBounded_unifFin 1, fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩
+  refine ⟨?_, ?_, ?_, isQueryBounded_run coinProbSystem aux 3 hEnv hNode,
+    eval_runFull_eq_of_stateSim sim aux 3⟩
+  · simp only [sim, StateSim.mapState_env, StateSim.replaceNode_mapEnv, id_eq]
+    rfl
+  · rw [StateSim.mapState_node]
+    dsimp only [sim]
+    rw [StateSim.replaceNode_mapNode_self, cast_cast, cast_eq]
+  · rw [runFull_eq]
+    simp only [runFrom_zero]
 
 end CslibFrontierTests.Crypto.UCTypedPush

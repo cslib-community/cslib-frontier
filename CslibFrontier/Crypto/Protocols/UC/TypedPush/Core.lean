@@ -15,11 +15,10 @@ public import Mathlib.Data.Finset.Insert
 
 This is a definitions module introducing the core interface vocabulary and pure single-token
 scheduler transitions for *statically typed local-port push execution* (`UC.TypedPush`), which
-**supersedes** the global-addressing and runtime `ControlFunction` push model of [Canetti2020]
-(§3.1.2, JACM pp. 28:23–28:24) and this library's untyped `UC.Push` runtime (`PushSystem`,
-`TokenState`, `Push.step`, `pushRun`, `pushExec`, and `eval_pushRun_*` in
-`CslibFrontier/Crypto/Protocols/UC/Reactive.lean`, `PushExecution.lean`, and
-`PushProperties.lean`).
+**supersedes** this library's untyped `UC.Push` runtime (`PushSystem`, `TokenState`, `Push.step`,
+`pushRun`, `pushExec`, and `eval_pushRun_*` in `CslibFrontier/Crypto/Protocols/UC/Reactive.lean`,
+`PushExecution.lean`, and `PushProperties.lean`) for statically wired local-port execution
+([Canetti2020], §3.1.2, JACM pp. 28:23–28:24).
 
 `UC.TypedPush` replaces `PushSystem` directly rather than compiling into it because targeting
 `PushSystem` hits concrete structural obstructions:
@@ -99,11 +98,10 @@ before deleting `UC.Push`).
 * `Cslib.Crypto.Protocols.UC.TypedPush.EnvDelivery`, `EnvOutcome`, `EnvComponent`,
   `EnvComponent.ofPure`, `EnvComponent.stateless`, `EnvComponent.IsBounded`: distinguished
   environment component, pure constructors, and sampling-call budgets.
-* `Cslib.Crypto.Protocols.UC.TypedPush.WireDest`, `WireDest.targetNode`,
-  `WireDest.HitsNodePort`, `WireDest.MatchesToken`, `Wiring`, `TypedSystem`,
-  `TypedSystem.replaceNode`: static well-typed wiring and linked systems.
-* `Cslib.Crypto.Protocols.UC.TypedPush.ActiveToken`, `ActiveToken.owner`, `ActiveToken.ofDest`,
-  `TraceEntry`, `TraceEntry.sender`, `TraceEntry.toToken`, `TraceEntry.WiredTo`, `SchedulerState`,
+* `Cslib.Crypto.Protocols.UC.TypedPush.WireDest`, `WireDest.HitsNodePort`, `WireDest.MatchesToken`,
+  `Wiring`, `TypedSystem`, `TypedSystem.replaceNode`: static well-typed wiring and linked systems.
+* `Cslib.Crypto.Protocols.UC.TypedPush.ActiveToken`, `ActiveToken.ofDest`, `TraceEntry`,
+  `TraceEntry.sender`, `TraceEntry.toToken`, `TraceEntry.WiredTo`, `SchedulerState`,
   `SchedulerState.initial`, `SchedulerState.stepEnv`, `SchedulerState.stepNode`,
   `SchedulerState.TokenWired`: single-token scheduler state, pure transition table, and reachable
   token-wiring invariant.
@@ -116,10 +114,9 @@ multi-step execution results live in `CslibFrontier/Crypto/Protocols/UC/TypedPus
 
 * `PushComponent.isBounded_ofPure`, `EnvComponent.isBounded_ofPure`: zero-budget certificates for
   deterministic constructors.
-* `TypedSystem.replaceNode_self`, `TypedSystem.replaceNode_ne`, `ActiveToken.owner_ofDest`,
-  `SchedulerState.stepEnv_emit`, `SchedulerState.stepEnv_decide`, `SchedulerState.stepNode_emit`,
-  `SchedulerState.stepNode_yield`, `SchedulerState.stepNode_halt`: simp equations for system
-  updates and scheduler rows.
+* `TypedSystem.replaceNode_self`, `TypedSystem.replaceNode_ne`, `SchedulerState.stepEnv_emit`,
+  `SchedulerState.stepEnv_decide`, `SchedulerState.stepNode_emit`, `SchedulerState.stepNode_yield`,
+  `SchedulerState.stepNode_halt`: simp equations for system updates and scheduler rows.
 * `SchedulerState.halted_subset_stepEnv`, `SchedulerState.halted_subset_stepNode`,
   `SchedulerState.trace_prefix_stepEnv`, `SchedulerState.trace_prefix_stepNode`,
   `SchedulerState.wireLog_prefix_stepEnv`, `SchedulerState.wireLog_prefix_stepNode`: single-step
@@ -274,11 +271,6 @@ namespace WireDest
 
 variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig} {M : Type}
 
-/-- The destination node (`none` for the environment, `some dst` for component `dst`). -/
-@[expose] def targetNode : WireDest envSig nodeSig M → Option Node
-  | .toEnv _ _ => none
-  | .toNode dst _ _ => some dst
-
 /-- Predicate asserting that a destination wire targets component `dst`'s specific input port
 `port`. -/
 @[expose] def HitsNodePort (dst : Node) (port : (nodeSig dst).InPort) :
@@ -349,21 +341,12 @@ namespace ActiveToken
 
 variable {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
 
-/-- The owner of the active token (`none` for the environment, `some i` for component `i`). -/
-@[expose] def owner : ActiveToken envSig nodeSig → Option Node
-  | .env _ => none
-  | .node i _ => some i
-
 /-- Construct the next `ActiveToken` from a statically typed wire destination and payload `msg`. -/
 @[expose] def ofDest {M : Type} (dest : WireDest envSig nodeSig M) (msg : M) :
     ActiveToken envSig nodeSig :=
   match dest with
   | .toEnv port h => .env (.deliver ⟨port, h.symm ▸ msg⟩)
   | .toNode dst port h => .node dst ⟨port, h.symm ▸ msg⟩
-
-@[simp] theorem owner_ofDest {M : Type} (dest : WireDest envSig nodeSig M) (msg : M) :
-    (ofDest dest msg).owner = dest.targetNode := by
-  cases dest <;> rfl
 
 end ActiveToken
 
