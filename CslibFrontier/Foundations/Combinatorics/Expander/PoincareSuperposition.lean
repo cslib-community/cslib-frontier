@@ -52,13 +52,7 @@ private theorem absSpectralGap_mul_pair_real_le (G : RotationMap V D) (f : V →
   have sub (i j : V) : f i - f j = g i - g j := by simp [g]
   rw [Fintype.expect_expect_sq_sub_eq]
   simp_rw [sub]
-  have edges : (𝔼 p : V × D, (g p.1 - g (G.neighbor p.1 p.2)) ^ 2) =
-      2 * ((𝔼 i, g i ^ 2) - 𝔼 i, g i * G.walk g i) := by
-    rw [Fintype.expect_prod_type]
-    simp only [sub_sq', mul_assoc, expect_sub_distrib, expect_add_distrib,
-      Fintype.expect_const, ← mul_expect, G.expect_expect_neighbor (fun i => g i ^ 2), walk_apply]
-    ring
-  rw [edges]
+  rw [Fintype.expect_prod_type, G.expect_expect_sub_sq_neighbor]
   have bound := (le_abs_self _).trans (G.abs_expect_mul_walk_le mean)
   linarith
 
