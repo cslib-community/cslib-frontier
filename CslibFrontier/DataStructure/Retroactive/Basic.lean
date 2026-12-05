@@ -213,10 +213,11 @@ theorem operation_charge (editCharge : List D.Op → TimelineEdit D.Op → Nat)
     (timeline : List D.Op) (state : D.State) (e : TimelineEdit D.Op) :
     (backend D initial).totalCost (primitiveCharge D initial editCharge resetCharge ordinaryCharge)
       (timeline, state)
-      ((backend D initial).runClient (timeline, state) (methods D initial e)).2.2 =
+      ((backend D initial).clientHistory (timeline, state) (methods D initial e)) =
       editCharge timeline e + resetCharge +
         D.totalCost ordinaryCharge initial (e.apply timeline) := by
-  simp only [methods, StateTransitionSpec.runClient_liftBind, backend, replay_run]
+  simp only [methods, StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_liftBind,
+    backend, replay_run]
   change editCharge timeline e + (resetCharge + (backend D initial).totalCost _ _ _) = _
   rw [replay_charge, Nat.add_assoc]
 
