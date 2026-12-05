@@ -53,6 +53,9 @@ schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
 * `Cslib.Probability.isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
   `Cslib.Probability.isPPT_iff_exists_polyBounded_computesInTime`: equivalence with `IsPPTOn` and
   `IsPPT`.
+* `Cslib.Probability.IsPPTOn.exists_monotone_polyBounded_computesInTimeOn`,
+  `Cslib.Probability.IsPPT.exists_monotone_polyBounded_computesInTime`: monotone polynomial
+  schedule extraction.
 
 ## References
 
@@ -348,5 +351,31 @@ theorem isPPT_iff_exists_polyBounded_computesInTime {β : Type}
           rw [Nat.mul_pow, ← Nat.mul_assoc]
   · rintro ⟨t, ht, hcomp⟩
     exact hcomp.isPPT ht
+
+/-- Extract a monotone polynomially bounded length-indexed halting schedule from `IsPPTOn`. -/
+theorem IsPPTOn.exists_monotone_polyBounded_computesInTimeOn {α β : Type}
+    {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → ProbComp β}
+    (h : IsPPTOn input output program) :
+    ∃ T : ℕ → ℕ, Monotone T ∧ PolynomiallyBounded T ∧
+      ComputesInTimeOn input output (fun a => T (input a).length) program := by
+  obtain ⟨t, ht, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp h
+  obtain ⟨c, d, hle⟩ := ht.exists_le
+  exact ⟨fun m => c * (m + 1) ^ d,
+    fun _ _ hm => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d),
+    (PolynomiallyBounded.const c).mul ((PolynomiallyBounded.id.add (.const 1)).pow d),
+    hcomp.mono hle⟩
+
+/-- Extract an `n`-indexed monotone polynomial parameterized halting schedule from `IsPPT`. -/
+theorem IsPPT.exists_monotone_polyBounded_computesInTime {β : Type}
+    {output : β ↪ List Bool} {program : ℕ → List Bool → ProbComp β}
+    (h : IsPPT output program) :
+    ∃ T : ℕ → ℕ → ℕ, (∀ n, Monotone (T n)) ∧
+      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
+      ComputesInTime output T program := by
+  obtain ⟨t₀, ht₀, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp h
+  obtain ⟨c, d, hle⟩ := ht₀.exists_le
+  let T : ℕ → ℕ → ℕ := fun n m => c * (n + m + 1) ^ d
+  refine ⟨T, fun _ _ _ hm => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d),
+    PolyBounded.of_forall_le c d (fun _ => le_rfl), hcomp.mono fun n m => hle (n, m)⟩
 
 end Cslib.Probability

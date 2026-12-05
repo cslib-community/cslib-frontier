@@ -43,10 +43,10 @@ This module provides:
 
 * `Cslib.Crypto.Game.IndistinguishableWithin`: resource-indexed concrete advantage bound.
 * `Cslib.Crypto.Game.SuccWithin`: resource-indexed concrete success-probability bound.
-* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinTime`,
-  `Cslib.Crypto.Game.WithinTimeUpTo`, `Cslib.Crypto.Game.WithinOracleTime`,
-  `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete query, halting-time, and `(t, q)` adversary
-  predicates.
+* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinTimeOnUpTo`,
+  `Cslib.Crypto.Game.WithinTime`, `Cslib.Crypto.Game.WithinTimeUpTo`,
+  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete
+  query, halting-time, and `(t, q)` adversary predicates.
 
 ## Main results
 
@@ -63,6 +63,9 @@ This module provides:
   `.of_birthday_queryBounded_real`, `.of_queryBounded_reduction`,
   `.of_succProbability_queryBounded`, `.of_costBounded`: concrete query/cost-bounded security
   implies `IsOraclePPT` asymptotic security.
+* `Cslib.Crypto.Game.withinTimeOnUpTo_of_isPPTOn`,
+  `Cslib.Crypto.Game.withinTimeUpTo_of_isPPT`: extract explicit scalar halting schedules on
+  bounded-length inputs from `IsPPTOn` and `IsPPT`.
 * `Cslib.Crypto.Game.Indistinguishable.of_timeBounded`, `.of_timeBounded_upTo`,
   `.of_timeAndQueryBounded`: concrete `(t, ε)` and `(t, q, ε)` security imply `IsPPT` and
   `IsOraclePPT` asymptotic security.
@@ -348,6 +351,13 @@ unconstrained for `z ≠ []`. -/
 @[expose] def WithinQueries {Query α : Type} {spec : Query → Type}
     (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
   (adversary n []).IsQueryBounded q
+
+/-- At parameter `n`, `program` is realized by a uniform halting fair-coin machine taking at most
+`t` steps on all inputs `a` whose encoded bit length `(input a).length` is at most `maxLen n`. -/
+@[expose] def WithinTimeOnUpTo {α β : Type} (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (maxLen : ℕ → ℕ) (n t : ℕ) (program : α → ProbComp β) : Prop :=
+  ∃ T : ℕ → ℕ, (∀ m ≤ maxLen n, T m ≤ t) ∧
+    ComputesInTimeOn input output (fun a => T (input a).length) program
 
 /-- At parameter `n`, `adversary` is realized by a uniform halting fair-coin machine taking at most
 `t` steps on all auxiliary inputs of length at most `auxLen n`.
@@ -639,6 +649,28 @@ theorem Indistinguishable.of_queryBounded_reduction {SourceAdversary Operation �
   have he := herr Q hQpoly
   refine negligible_of_le ((hsrc.polynomiallyBounded_mul hl).add he) fun n => ?_
   exact hbound adversary Q n (by simpa using (hQbounds n []).1)
+
+/-- Extract a monotone polynomially bounded `WithinTimeOnUpTo` schedule from `IsPPTOn`. -/
+theorem withinTimeOnUpTo_of_isPPTOn {α β : Type} {input : α ↪ List Bool}
+    {output : β ↪ List Bool} (maxLen : ℕ → ℕ) {program : α → ProbComp β}
+    (h : IsPPTOn input output program) :
+    ∃ T : ℕ → ℕ, Monotone T ∧ PolynomiallyBounded T ∧
+      ∀ n, WithinTimeOnUpTo input output maxLen n (T (maxLen n)) program := by
+  obtain ⟨T, hmono, hpoly, hcomp⟩ := h.exists_monotone_polyBounded_computesInTimeOn
+  exact ⟨T, hmono, hpoly, fun _ => ⟨T, fun _ hm => hmono hm, hcomp⟩⟩
+
+/-- Extract a polynomially bounded `WithinTimeUpTo` step bound from `IsPPT`. -/
+theorem withinTimeUpTo_of_isPPT {β : Type} {output : β ↪ List Bool}
+    (auxLen : ℕ → ℕ) {program : ℕ → List Bool → ProbComp β} (h : IsPPT output program) :
+    ∃ B : ℕ → ℕ, (PolynomiallyBounded auxLen → PolynomiallyBounded B) ∧
+      ∀ n, WithinTimeUpTo output auxLen n (B n) program := by
+  obtain ⟨T, hmono, hpoly, hcomp⟩ := h.exists_monotone_polyBounded_computesInTime
+  obtain ⟨c, d, hle⟩ := hpoly.exists_le
+  let B : ℕ → ℕ := fun n => c * (n + auxLen n + 1) ^ d
+  refine ⟨B, fun haux =>
+      (PolynomiallyBounded.const c).mul
+        (((PolynomiallyBounded.id.add haux).add (.const 1)).pow d),
+    fun n => ⟨T, fun m hm => (hmono n hm).trans (hle (n, auxLen n)), hcomp⟩⟩
 
 /-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on bounded-length auxiliary
 inputs (`auxLen : ℕ → ℕ` polynomially bounded). -/
