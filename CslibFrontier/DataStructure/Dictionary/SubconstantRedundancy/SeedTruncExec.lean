@@ -105,7 +105,8 @@ def TruncSeeds.empty {P : TreeSchedule} : P.TruncSeeds 0 where
 def TruncSeeds.toFull {P : TreeSchedule} {ℓ : ℕ} (ts : P.TruncSeeds ℓ) : P.SeedAssignment where
   seed j hj u := if h : j < ℓ then ts.seed j h hj u else default
 
-private theorem TruncSeeds.toFull_seed {P : TreeSchedule} {ℓ j : ℕ} (ts : P.TruncSeeds ℓ)
+/-- Reading `ts.toFull` at any stored level `j < ℓ` recovers `ts.seed`. -/
+theorem TruncSeeds.toFull_seed {P : TreeSchedule} {ℓ j : ℕ} (ts : P.TruncSeeds ℓ)
     (hjℓ : j < ℓ) (hj : j ≤ P.depth) (u : Fin (P.numNodes j)) :
     ts.toFull.seed j hj u = ts.seed j hjℓ hj u := by
   dsimp only [toFull]; rw [dite_eq_left hjℓ]
@@ -133,13 +134,15 @@ def TruncSeeds.extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
       have heq : j = ℓ := by omega
       Eq.ndrec (motive := fun m => Fin (P.numNodes m) → P.NodeSeed m) row heq.symm u
 
-private theorem TruncSeeds.extend_seed_lt {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
+/-- Extending `anc` by a level-`ℓ` row preserves all strictly shallower levels `j < ℓ`. -/
+theorem TruncSeeds.extend_seed_lt {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
     (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (hj : j < ℓ) (hjd : j ≤ P.depth)
     (u : Fin (P.numNodes j)) :
     (anc.extend row).seed j (Nat.lt_succ_of_lt hj) hjd u = anc.seed j hj hjd u := by
   dsimp only [extend]; rw [dite_eq_left hj]
 
-private theorem TruncSeeds.extend_seed_eq {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
+/-- Extending `anc` by `row` stores `row` at level `ℓ ≤ P.depth`. -/
+theorem TruncSeeds.extend_seed_eq {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
     (hℓ : ℓ ≤ P.depth) (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (v : Fin (P.numNodes ℓ)) :
     (anc.extend row).seed ℓ (Nat.lt_succ_self ℓ) hℓ v = row v := by
   dsimp only [extend]; rw [dite_eq_right (Nat.lt_irrefl ℓ)]
