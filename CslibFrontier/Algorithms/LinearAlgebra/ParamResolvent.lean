@@ -31,9 +31,10 @@ list of variable indices, with repetitions, kept sorted) and a rational coeffici
 meaning is the polynomial `SymPoly.toMvPolynomial P : MvPolynomial ℕ ℚ`, and its value at
 `v : ℕ → K` in any commutative `ℚ`-algebra `K` is `SymPoly.eval v P`, the evaluation of that
 polynomial. Products (`SymPoly.mul`, which multiplies monomials by inserting variables with
-`List.insertSorted`, the kernel-evaluable `List.orderedInsert`) and sums (`++`) are computed term by term; `SymPoly.normalize` sorts
-the terms, merges equal monomials and drops zero coefficients, so the kernel decides `P = 0` as
-`SymPoly.isZero P`: whether `normalize P` is empty. Only soundness is proved
+`List.insertSorted`, the kernel-evaluable `List.orderedInsert`) and sums (`++`) are computed
+term by term; `SymPoly.normalize` sorts the terms, merges equal monomials and drops zero
+coefficients, so the kernel decides `P = 0` as `SymPoly.isZero P`: whether `normalize P` is
+empty. Only soundness is proved
 (`SymPoly.toMvPolynomial_eq_zero_of_isZero`): `isZero P` implies that `P` is the zero
 polynomial. A failed check proves nothing.
 

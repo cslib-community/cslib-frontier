@@ -449,7 +449,13 @@ structure ParsedParamNetlist where
   paramNames : List (List Char)
   /-- The parameter of each branch, in the order of the branches. -/
   params : List (Option ℕ)
-  deriving DecidableEq
+
+/-- Equality of read texts is decidable (and the kernel decides it). A derived instance would not
+be exposed to the kernel in importing modules. -/
+instance : DecidableEq ParsedParamNetlist := fun a b =>
+  if h : a.parsed = b.parsed ∧ a.paramNames = b.paramNames ∧ a.params = b.params then
+    isTrue (by cases a; cases b; simp_all)
+  else isFalse (by rintro rfl; simp at h)
 
 /-- The parametric netlist of a text. -/
 @[expose] def ParsedParamNetlist.toParamNetlist (P : ParsedParamNetlist) : ParamNetlist :=
