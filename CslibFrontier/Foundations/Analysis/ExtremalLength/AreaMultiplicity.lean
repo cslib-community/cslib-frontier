@@ -123,11 +123,9 @@ private theorem exists_isOpen_injOn_of_deriv_ne_zero (hΩ : IsOpen Ω) (hf : Dif
     (hf.analyticAt (hΩ.mem_nhds hz)).hasStrictDerivAt
   obtain ⟨V, hV, hVo, hzV⟩ := mem_nhds_iff.mp
     (Filter.inter_mem (hs.eventually_left_inverse hz') (hΩ.mem_nhds hz))
-  refine ⟨V, hVo, hzV, fun x hx => (hV hx).2, fun x hx y hy hxy => ?_⟩
-  have hx' := (hV hx).1
-  have hy' := (hV hy).1
-  simp only [mem_ofPred_eq] at hx' hy'
-  rw [← hx', ← hy', hxy]
+  have hleft : LeftInvOn (hs.localInverse f (deriv f z) z hz') f V :=
+    fun x hx => (hV hx).1
+  exact ⟨V, hVo, hzV, fun x hx => (hV hx).2, hleft.injOn⟩
 
 /-- A holomorphic map of an open set is injective on each of countably many pairwise disjoint
 measurable pieces whose union contains every point where the derivative does not vanish. -/
@@ -138,22 +136,14 @@ private theorem exists_disjoint_injOn_cover (hΩ : IsOpen Ω) (hf : Differentiab
   obtain ⟨T, hTc, hTP, hTU⟩ := TopologicalSpace.isOpen_sUnion_countable P fun V hV => hV.1
   have hP0 : (∅ : Set ℂ) ∈ P := ⟨isOpen_empty, empty_subset _, injOn_empty _⟩
   obtain ⟨v, hv⟩ := (hTc.insert ∅).exists_eq_range (insert_nonempty _ _)
-  have hvP : ∀ n, v n ∈ P := fun n => by
-    have : v n ∈ insert ∅ T := hv ▸ mem_range_self n
-    rcases this with h | h
-    · exact h ▸ hP0
-    · exact hTP h
+  have hvP (n : ℕ) : v n ∈ P := (insert_subset hP0 hTP) (hv ▸ mem_range_self n)
   refine ⟨disjointed v, fun n => MeasurableSet.disjointed (fun i => (hvP i).1.measurableSet) n,
     disjoint_disjointed v, fun n => (disjointed_subset v n).trans (hvP n).2.1,
     fun n => (hvP n).2.2.mono (disjointed_subset v n), ?_⟩
   rintro z ⟨hz, hz'⟩
   obtain ⟨V, hVo, hzV, hVΩ, hVinj⟩ := exists_isOpen_injOn_of_deriv_ne_zero hΩ hf hz hz'
   have hzP : z ∈ ⋃₀ P := ⟨V, ⟨hVo, hVΩ, hVinj⟩, hzV⟩
-  rw [← hTU] at hzP
-  obtain ⟨W, hWT, hzW⟩ := hzP
-  obtain ⟨n, hn⟩ : W ∈ range v := hv ▸ mem_insert_of_mem _ hWT
-  rw [iUnion_disjointed]
-  exact mem_iUnion.mpr ⟨n, hn ▸ hzW⟩
+  rwa [iUnion_disjointed, ← sUnion_range, ← hv, sUnion_insert, empty_union, hTU]
 
 /-- If the sets `t n` are pairwise disjoint and every fibre `{z ∈ Ω | f z = w}` has at most `d`
 points, then `w` lies in at most `d` of the images `f '' t n`. -/
@@ -238,16 +228,16 @@ theorem forall_sub_C_mul_ne_zero_of_eval_div_ne {z₁ z₂ : ℂ} (h₁ : q.eval
     mul_div_cancel_right₀ _ h₂]
 
 /-- Off the zeros of `q`, the quotient `p / q` takes the value `w` at most `d` times if both
-polynomials have degree at most `d` and `p - C u * q ≠ 0` for every `u`.
+polynomials have degree at most `d` and `p - C w * q ≠ 0`.
 The off-pole fibre is contained in the roots of `p - C w * q`.
 When `q = 0` the fibre off its zeros is empty. -/
 private theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d)
-    (hnc : ∀ w : ℂ, p - C w * q ≠ 0) (w : ℂ) :
+    {w : ℂ} (hw : p - C w * q ≠ 0) :
     {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w}.encard ≤ d := by
   have hsub : {z ∈ {z | q.eval z ≠ 0} | p.eval z / q.eval z = w} ⊆
       (p - C w * q).rootSet ℂ := by
     rintro z ⟨hz, hzw⟩
-    rw [mem_rootSet_of_ne (hnc w), aeval_def, Algebra.algebraMap_self, eval₂_id, eval_sub,
+    rw [mem_rootSet_of_ne hw, coe_aeval_eq_eval, eval_sub,
       eval_mul, eval_C, (div_eq_iff hz).mp hzw, sub_self]
   have hdeg : (p - C w * q).natDegree ≤ d :=
     (natDegree_sub_le _ _).trans (max_le hp (natDegree_C_mul_le _ _ |>.trans hq))
@@ -274,6 +264,7 @@ theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hq0 : q ≠ 0) (hp : p.natDegr
   have hae : Ω =ᵐ[volume] (univ : Set ℂ) :=
     ae_eq_univ.mpr (hzeros ▸ (finite_setOfPred_isRoot hq0).measure_zero volume)
   rw [← setLIntegral_univ, ← setLIntegral_congr hae]
-  exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf (encard_fibre_div_le hp hq hnc) hg
+  exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf
+    (fun w => encard_fibre_div_le hp hq (hnc w)) hg
 
 end Polynomial
