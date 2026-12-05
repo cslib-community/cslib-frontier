@@ -198,4 +198,27 @@ theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw :
   exact reedSolomonLeafCheck_eq_true hw htab
     (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall
 
+/-- Compile a typed path from its encoded frames and terminal basis. For every fixed word
+oracle, the resulting leaf check returns the typed plan's decision on its decoded replies. -/
+theorem run_reedSolomonLeafOracleCheck_ofPathFrames {w : ℕ} (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)
+    {bases : ReedSolomonBases (BinaryField w)} {L : Submodule (ZMod 2) (BinaryField w)}
+    (path : AdditiveReedSolomonPath bases L)
+    (terminal : Module.Basis (Fin (Module.finrank (ZMod 2) path.queryPlan.domain))
+      (ZMod 2) path.queryPlan.domain)
+    (reply : Bool × List Bool → List Bool) :
+    let B := basis (by omega : w ≠ 0)
+    let encoded := ReedSolomonLeafRequestPlan.ofPathFrames w tab (path.requestFrames B)
+      (List.ofFn fun i => List.ofFn (basisEquivBits B (terminal i).val))
+    (reedSolomonLeafOracleCheck tab encoded).run (fun a => pure (reply a)) =
+      pure (OracleComp.evalPure
+        (fun a => fieldOfBits B (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
+        path.queryPlan.oracleCheck) := by
+  dsimp only
+  rw [ReedSolomonLeafRequestPlan.ofPathFrames_eq_ofQueryPlan _ htab path terminal]
+  exact run_reedSolomonLeafOracleCheck_ofQueryPlan hw htab _ _ _
+    ((BitString.nodup_enum _).map (basisEquivBits terminal).symm.injective)
+    (fun z => List.mem_map.mpr
+      ⟨basisEquivBits terminal z, BitString.mem_enum _ _, AddEquiv.symm_apply_apply _ _⟩) reply
+
 end Cslib.PCP
