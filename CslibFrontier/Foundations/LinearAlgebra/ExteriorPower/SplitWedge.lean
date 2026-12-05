@@ -27,8 +27,12 @@ gives surjectivity, including when the two images overlap or a degree is zero.
 
 ## Main results
 
-* `exteriorPower.mergeWedgeMap_surjective`: the map is onto for jointly spanning inputs.
-* `exteriorPower.mergeWedgeMap_lof`: the restriction to a single summand.
+* `exteriorPower.mergeWedgeMap_surjective`: the merged map is onto for jointly spanning inputs.
+
+## Computation rules
+
+* `exteriorPower.splitWedgeMap_tmul`: a pure tensor maps to the wedge of its two images.
+* `exteriorPower.mergeWedgeMap_lof`: on one summand, the merged map is the split wedge map.
 
 ## References
 

@@ -5361,6 +5361,18 @@ For finite fields with ports the derivation uses Proposition 14.1 of *Euclidean 
 The [source transfer](../CslibFrontier/Computability/Circuit/Boolean/ElementDistinctness/SourceTransfer.lean) derives the exact list-volume and all-record-count circuit conclusions from those two inputs.
 Their native exact compiler and signed hard-batch proofs remain open in [#8448](https://github.com/cslib-community/cslib-frontier/issues/8448).
 
+<a id="openai-exterior-merge26"></a>
+## openai-exterior-merge26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 8 (exterior price rules, merging two suppliers).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[SplitWedge.lean](../CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/SplitWedge.lean) proves the surjectivity step for two suppliers whose images span the target: the sum over the `d + 1` degree splits of the wedge maps `⋀^i X ⊗ ⋀^(d-i) Y → ⋀^d E` is onto.
+The manuscript takes the inclusions of two subspaces into their sum over a field; the Lean statement allows two linear maps whose ranges jointly span, over a commutative ring.
+The expansion in local bases of each split, the linear section and the price argument are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L128-L138).
+
 <a id="openai-finite-fourier26"></a>
 ## openai-finite-fourier26
 
@@ -5462,10 +5474,6 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [PowerNodes.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension/PowerNodes.lean) proves the identity behind "one binary tensor for all Vandermonde matrices": with nodes `u₀^a` and Lagrange interpolation in each variable, every value of an integral polynomial of degree at most `D` in each variable is a combination of the integers `[t^k] P(t^{a_1}, …, t^{a_N})` with coefficients that factor over the variables and the exponent.
 The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
-[SplitWedge.lean](../CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/SplitWedge.lean) constructs wedge maps for each split of a total exterior degree.
-When two supplier maps have ranges spanning the ambient space, the sum of the split wedge maps is surjective, so every vector of the merged exterior power lifts to the direct sum over the splits.
-The expansion in local bases of each split is left to the planned `SupplierMergeSectors` client (#8623).
-[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L128-L138).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 
 <a id="openai-sorted-memory26"></a>
