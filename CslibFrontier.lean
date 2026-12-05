@@ -4771,7 +4771,6 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Experi
 public import CslibFrontier.Foundations.NumberTheory.AKS.Coefficients
 public import CslibFrontier.Foundations.Analysis.Convex.Strong
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
-public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure.Concrete
 public import CslibFrontier.GameTheory.Bayesian.Basic
 public import CslibFrontier.Probability.PMF.Option.Bind
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Trace
@@ -11198,6 +11197,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Probability.Product.Resample
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.PolyTime
+public import CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete
 public import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplDeg
 public import CslibFrontier.Algorithms.WordRAM.EditDistance

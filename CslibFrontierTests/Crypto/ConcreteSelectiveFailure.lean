@@ -1,0 +1,201 @@
+/-
+Copyright (c) 2026 Mayank Rathee. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Mayank Rathee
+-/
+
+module
+-- upstream: local-only (test)
+
+public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure
+public import CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete
+
+/-!
+# Tests: concrete selective-failure security games and refutations
+
+Validates the protocol-agnostic concrete bridge in
+`CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete`:
+* Non-PIR `indexedPayloadModel`: quantitative distinguishing refutation (`ε < advantage`),
+  quantitative hidden-bit guessing refutation (`ε < (1 + advantage) / 2`), and deterministic `< 1`
+  refutations.
+* Passive-view PIR immunity (`PIR.twoServer`): concrete `0`-advantage indistinguishability and
+  `1 / 2`-guessing security via dot notation on `Model.IsSelectiveFailureFree`.
+* Row-flip attack on `((twoServer (Fin 2)).rows (Fin 2))` in `(true, false)` orientation: exact
+  negated-bit guessing probability `1` (`coe_succProbability_selectiveFailureGuessGame_not`), plus
+  distinguishing and guessing refutations.
+* Single-server `lagrangeShiftAttack` on Shamir PIR (`PIR.zmodShamirParams (t := 1) (k := 2)
+  (p := 5)`) in `(false, true)` orientation: exact direct guessing probability `1`, distinguishing
+  refutation, and guessing refutations.
+-/
+
+public section
+
+namespace CslibFrontierTests.Crypto.ConcreteSelectiveFailure
+
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols
+  Cslib.Crypto.Protocols.SelectiveFailure Cslib.Crypto.Protocols.PIR
+open scoped NNReal
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-! ### 1. Non-PIR `indexedPayloadModel` quantitative and deterministic refutations -/
+
+theorem indexedPayload_not_indistinguishableWithin :
+    let m : Fin 2 → Fin 4 → Bool := fun _ s => decide (s = 0)
+    let M := indexedPayloadModel m
+    let dev := indexedPayloadPerturb m 0 0 false
+    ¬ Game.IndistinguishableWithin (M.selectiveFailureDistGame dev (fun _ => 0))
+        (M.selectiveFailureDistGame dev (fun _ => 1)) (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (3 / 4 : ℝ≥0)) :=
+  Model.not_selectiveFailureDist_indistinguishableWithin_lt
+    (indexedPayloadModel fun (_ : Fin 2) (s : Fin 4) => decide (s = 0))
+    (n := 0) (r := ()) trivial (by
+      have hadv : (indexedPayloadModel fun (_ : Fin 2) (s : Fin 4) => decide (s = 0)).advantage
+          (indexedPayloadPerturb (fun (_ : Fin 2) (s : Fin 4) => decide (s = 0)) 0 0 false)
+          (fun _ => 0) (fun _ => 1) = 1 :=
+        advantage_indexedPayload_eq_one _ 0 0 (by decide) rfl (by decide)
+      rw [hadv]
+      norm_num)
+
+theorem indexedPayload_not_guess_succWithin :
+    let m : Fin 2 → Fin 4 → Bool := fun _ s => decide (s = 0)
+    let M := indexedPayloadModel m
+    let dev := indexedPayloadPerturb m 0 0 false
+    ¬ Game.SuccWithin (M.selectiveFailureGuessGame dev (fun _ => 0) (fun _ => 1))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) :=
+  Model.not_selectiveFailureGuess_succWithin_lt
+    (indexedPayloadModel fun (_ : Fin 2) (s : Fin 4) => decide (s = 0))
+    (n := 0) (r := ()) trivial trivial (by
+      have hadv : (indexedPayloadModel fun (_ : Fin 2) (s : Fin 4) => decide (s = 0)).advantage
+          (indexedPayloadPerturb (fun (_ : Fin 2) (s : Fin 4) => decide (s = 0)) 0 0 false)
+          (fun _ => 0) (fun _ => 1) = 1 :=
+        advantage_indexedPayload_eq_one _ 0 0 (by decide) rfl (by decide)
+      rw [hadv]
+      norm_num)
+
+theorem indexedPayload_det_not_guess_succWithin :
+    let m : Fin 2 → Fin 4 → Bool := fun _ s => decide (s = 0)
+    let M := indexedPayloadModel m
+    let dev := indexedPayloadPerturb m 0 0 false
+    ¬ Game.SuccWithin (M.selectiveFailureGuessGame dev (fun _ => 1) (fun _ => 0))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) :=
+  (isDeterministicAttack_indexedPayload (fun (_ : Fin 2) (s : Fin 4) => decide (s = 0))
+    0 0 (by decide)).not_selectiveFailureGuess_succWithin_lt
+    (w₀ := fun _ => (1 : Fin 4)) (w₁ := fun _ => (0 : Fin 4))
+    (by decide) (n := 0) (r := ()) trivial (by norm_num)
+
+/-! ### 2. Selective-failure immunity of `PIR.twoServer` via `Model.IsSelectiveFailureFree` -/
+
+theorem twoServer_indistinguishableWithin
+    (x : Fin 4 → Bool) (s₀ : Bool) (malAns : (Fin 4 → Bool) → Bool) (i₀ i₁ : Fin 4) :
+    Game.IndistinguishableWithin
+      (((twoServer (Fin 4)).selectiveFailureModel x).selectiveFailureDistGame (s₀, malAns) i₀)
+      (((twoServer (Fin 4)).selectiveFailureModel x).selectiveFailureDistGame (s₀, malAns) i₁)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  (isSelectiveFailureFree_twoServer x).indistinguishableWithin (s₀, malAns) i₀ i₁ _
+
+theorem twoServer_guess_succWithin
+    (x : Fin 4 → Bool) (s₀ : Bool) (malAns : (Fin 4 → Bool) → Bool) (i₀ i₁ : Fin 4) :
+    Game.SuccWithin
+      (((twoServer (Fin 4)).selectiveFailureModel x).selectiveFailureGuessGame (s₀, malAns) i₀ i₁)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  (isSelectiveFailureFree_twoServer x).guess_succWithin (s₀, malAns) i₀ i₁ _
+
+/-! ### 3. `rowsFlipAttack` in `(true, false)` orientation -/
+
+theorem rowsFlip_guess_succProbability_eq_one (x : Fin 2 × Fin 2 → Bool) :
+    let base := twoServer (Fin 2)
+    let P := base.rows (Fin 2)
+    let dev := (false, base.rowsFlipAttack x false 0)
+    (Game.succProbability
+        ((P.selectiveFailureModel x).selectiveFailureGuessGame dev (0, 0) (1, 0)
+          (fun fail => pure (!fail)) 0) : ℝ) = 1 := by
+  intro base P dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
+      (fun ji => decide (ji.1 = 0)) :=
+    Scheme.isDeterministicAttack_rows isCorrect_twoServer
+      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+  rw [Model.coe_succProbability_selectiveFailureGuessGame_not,
+    hdet.failureProb_eq_one rfl, hdet.failureProb_eq_zero (by decide)]
+  norm_num
+
+theorem rowsFlip_not_indistinguishableWithin (x : Fin 2 × Fin 2 → Bool) :
+    let base := twoServer (Fin 2)
+    let P := base.rows (Fin 2)
+    let dev := (false, base.rowsFlipAttack x false 0)
+    ¬ Game.IndistinguishableWithin
+        ((P.selectiveFailureModel x).selectiveFailureDistGame dev (0, 0))
+        ((P.selectiveFailureModel x).selectiveFailureDistGame dev (1, 0))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  intro base P dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
+      (fun ji => decide (ji.1 = 0)) :=
+    Scheme.isDeterministicAttack_rows isCorrect_twoServer
+      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+  exact hdet.not_selectiveFailureDist_indistinguishableWithin_lt
+    (w₀ := (0, 0)) (w₁ := (1, 0)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
+
+theorem rowsFlip_not_guess_succWithin (x : Fin 2 × Fin 2 → Bool) :
+    let base := twoServer (Fin 2)
+    let P := base.rows (Fin 2)
+    let dev := (false, base.rowsFlipAttack x false 0)
+    ¬ Game.SuccWithin
+        ((P.selectiveFailureModel x).selectiveFailureGuessGame dev (0, 0) (1, 0))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  intro base P dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev
+      (fun ji => decide (ji.1 = 0)) :=
+    Scheme.isDeterministicAttack_rows isCorrect_twoServer
+      (Scheme.hasXorReconstruct_twoServer (Fin 2)) x false 0
+  exact hdet.not_selectiveFailureGuess_succWithin_lt
+    (w₀ := (0, 0)) (w₁ := (1, 0)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
+
+/-! ### 4. Shamir PIR `lagrangeShiftAttack` in `(false, true)` orientation -/
+
+theorem shamir_guess_succProbability_eq_one :
+    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let P := PIR.shamir (Fin 3) params
+    let x : Fin 3 → Bool := fun i => decide (i = 2)
+    let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=
+      (0, P.lagrangeShiftAttack params x 0 (2 : ZMod 5))
+    (Game.succProbability
+        ((P.selectiveFailureModel x).selectiveFailureGuessGame dev 0 2 pure 0) : ℝ) = 1 := by
+  intro params P x dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev x :=
+    PIR.isDeterministicAttack_shamir params x 0 (by decide) (by decide)
+  rw [Model.coe_succProbability_selectiveFailureGuessGame_pure,
+    hdet.failureProb_eq_zero (by decide), hdet.failureProb_eq_one rfl]
+  norm_num
+
+theorem shamir_not_indistinguishableWithin :
+    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let P := PIR.shamir (Fin 3) params
+    let x : Fin 3 → Bool := fun i => decide (i = 2)
+    let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=
+      (0, P.lagrangeShiftAttack params x 0 (2 : ZMod 5))
+    ¬ Game.IndistinguishableWithin
+        ((P.selectiveFailureModel x).selectiveFailureDistGame dev 0)
+        ((P.selectiveFailureModel x).selectiveFailureDistGame dev 2)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  intro params P x dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev x :=
+    PIR.isDeterministicAttack_shamir params x 0 (by decide) (by decide)
+  exact hdet.not_selectiveFailureDist_indistinguishableWithin_lt
+    (w₀ := (0 : Fin 3)) (w₁ := (2 : Fin 3)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
+
+theorem shamir_not_guess_succWithin :
+    let params := PIR.zmodShamirParams (t := 1) (k := 2) (p := 5) (by decide) (by decide)
+    let P := PIR.shamir (Fin 3) params
+    let x : Fin 3 → Bool := fun i => decide (i = 2)
+    let dev : Fin 2 × ((Fin 3 → ZMod 5) → ZMod 5) :=
+      (0, P.lagrangeShiftAttack params x 0 (2 : ZMod 5))
+    ¬ Game.SuccWithin
+        ((P.selectiveFailureModel x).selectiveFailureGuessGame dev 0 2)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  intro params P x dev
+  have hdet : (P.selectiveFailureModel x).IsDeterministicAttack dev x :=
+    PIR.isDeterministicAttack_shamir params x 0 (by decide) (by decide)
+  exact hdet.not_selectiveFailureGuess_succWithin_lt
+    (w₀ := (0 : Fin 3)) (w₁ := (2 : Fin 3)) (by decide) (n := 0) (r := ()) trivial (by norm_num)
+
+end CslibFrontierTests.Crypto.ConcreteSelectiveFailure
