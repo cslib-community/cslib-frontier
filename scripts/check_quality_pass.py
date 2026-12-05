@@ -58,9 +58,10 @@ _HEADER_RE = re.compile(
 )
 _HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+")
 _HR_RE = re.compile(r"^[ \t]*(?:---+|\*\*\*+|___+)[ \t]*$")
+_SETEXT_H1_RE = re.compile(r"^[ \t]{0,3}=+[ \t]*$")
 _ITEM_RE = re.compile(
     r"^(?:"
-    r"[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?"
+    r"(?P<bullet>[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?"
     r"|[ \t]{0,3}#{1,6}[ \t]+"
     r"|"
     r")[*_`]*(?P<tag>Q[1-5])\b[*_`]*(?P<rest>.*)$",
@@ -73,10 +74,19 @@ _STATUS_RE = re.compile(
     r"^(?:changed|checked|declined|n/a)(?:(?=\s|[/.,:;—–\-)\]}`*_])|\Z)",
     re.I,
 )
-_DECOR_CHARS = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…"
+_STATUS_SLASH_RE = re.compile(r"^[ \t*_`\])}>\"']*/[ \t*_`\[(<\"']*")
+_STATUS_TAIL_SEP_RE = re.compile(r"^[\s*_`\])}>\"'.,:;—–\-/]*")
+_INFORMAL_STATUS_RE = re.compile(
+    r"^(?:pass|passed|cleaned|clean|done|skipped|ok)"
+    r"[*_`\])}>\"']*(?:[ \t]*[:;,—–\-/]|[ \t]*\.\s+|\s+)",
+    re.I,
+)
+_ANGLE_PLACEHOLDER_RE = re.compile(r"^<(?!https?://)[^<>\n]+>$", re.I)
+_DECOR_CHARS = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
 _STATUS_LEAD_CHARS = " \t\r\n*_`[(<\"'…."
 _PLACEHOLDER_WORDS = frozenset({
-    "todo", "tbd", "tba", "pending", "placeholder", "wip", "fill in", "fill-in", "none yet",
+    "todo", "tbd", "tba", "fixme", "xxx", "pending", "placeholder", "wip",
+    "fill in", "fill-in", "none yet",
 })
 _LABEL_WORDS = frozenset({
     "reuse", "shipped", "tactics", "tactic", "combinators", "combinator",
@@ -231,31 +241,97 @@ def _extract_first_line_answer(rest: str, has_continuation: bool) -> str:
     return s
 
 
-def is_placeholder(answer: str) -> bool:
-    """True when `answer` is empty, punctuation/ellipsis only, or a bare placeholder token."""
-    stripped = answer.strip(_DECOR_CHARS)
+def _indent_width(line: str) -> int:
+    """Return leading indentation width of `line` (tabs expanded to 4-column stops)."""
+    width = 0
+    for ch in line:
+        if ch == " ":
+            width += 1
+        elif ch == "\t":
+            width += 4 - (width % 4)
+        else:
+            break
+    return width
+
+
+def _strip_template_status(answer: str) -> str | None:
+    """If `answer` starts with template status tag(s), return the trailing payload."""
+    text = _LEAD_BULLET_RE.sub("", answer.lstrip()).lstrip(_STATUS_LEAD_CHARS)
+    match = _STATUS_RE.match(text)
+    if match is None:
+        return None
+    rest = text[match.end():]
+    while True:
+        slash = _STATUS_SLASH_RE.match(rest)
+        if slash is None:
+            break
+        tail = rest[slash.end():]
+        nxt = _STATUS_RE.match(tail)
+        if nxt is None:
+            break
+        rest = tail[nxt.end():]
+    return _STATUS_TAIL_SEP_RE.sub("", rest)
+
+
+def _is_bare_placeholder(text: str) -> bool:
+    """True when `text` is empty, punctuation/angle-bracket only, or a bare placeholder token."""
+    trimmed = text.strip().strip("*_`")
+    if _ANGLE_PLACEHOLDER_RE.match(trimmed):
+        return True
+    stripped = text.strip().strip(_DECOR_CHARS)
     if not stripped:
         return True
     normalized = re.sub(r"\s+", " ", stripped).lower()
     return normalized in _PLACEHOLDER_WORDS
 
 
+def is_placeholder(answer: str) -> bool:
+    """True when `answer` (or the payload after a leading status tag) is empty or placeholder."""
+    if _is_bare_placeholder(answer):
+        return True
+    payload = _strip_template_status(answer)
+    if payload is not None:
+        return _is_bare_placeholder(payload)
+    text = _LEAD_BULLET_RE.sub("", answer.lstrip()).lstrip(_STATUS_LEAD_CHARS)
+    informal = _INFORMAL_STATUS_RE.match(text)
+    if informal is not None:
+        return _is_bare_placeholder(_STATUS_TAIL_SEP_RE.sub("", text[informal.end():]))
+    return False
+
+
 def has_status_tag(answer: str) -> bool:
     """True when `answer` starts with one of the template status words (`STATUS_TAGS`)."""
-    text = answer.lstrip()
-    text = _LEAD_BULLET_RE.sub("", text)
-    text = text.lstrip(_STATUS_LEAD_CHARS)
-    return _STATUS_RE.match(text) is not None
+    return _strip_template_status(answer) is not None
 
 
 def _extract_block_items(lines: list[str], start: int) -> dict[str, tuple[str, list[str]]]:
     """Collect raw `(first_line_rest, continuation_lines)` per `Q1`–`Q5` in one block."""
     raw: dict[str, tuple[str, list[str]]] = {}
     current_tag: str | None = None
+    list_cont_indent: int | None = None
     saw_blank = False
+    saw_prose = False
 
     for line in lines[start:]:
-        if _HEADER_RE.match(line) or _HR_RE.match(line):
+        if not line.strip():
+            saw_blank = True
+            saw_prose = False
+            continue
+        is_list_cont = (
+            current_tag is not None
+            and list_cont_indent is not None
+            and _indent_width(line) >= list_cont_indent
+        )
+        if is_list_cont and (
+            _HEADING_RE.match(line) or _HR_RE.match(line) or _SETEXT_H1_RE.match(line)
+        ):
+            raw[current_tag][1].append(line)
+            saw_blank = False
+            saw_prose = False
+            continue
+        if _HEADER_RE.match(line) or _HR_RE.match(line) or (
+            saw_prose and _SETEXT_H1_RE.match(line)
+        ):
             break
         item_match = _ITEM_RE.match(line)
         if item_match:
@@ -271,20 +347,26 @@ def _extract_block_items(lines: list[str], start: int) -> dict[str, tuple[str, l
                 else:
                     raw[tag] = (prev_rest, [*prev_cont, rest])
             current_tag = tag
+            list_cont_indent = _indent_width(line) + 2 if item_match.group("bullet") else None
             saw_blank = False
+            saw_prose = False
             continue
         if _HEADING_RE.match(line):
             break
-        if not line.strip():
-            saw_blank = True
-            continue
         if current_tag is not None:
             indented = line.startswith(("  ", "\t"))
             if not saw_blank or indented:
                 raw[current_tag][1].append(line)
                 saw_blank = False
+                saw_prose = False
             else:
                 current_tag = None
+                list_cont_indent = None
+                saw_blank = False
+                saw_prose = True
+        else:
+            saw_blank = False
+            saw_prose = True
     return raw
 
 

@@ -252,6 +252,175 @@ Quality pass:
         rep = cqp.check_body(old + "\n" + CLEAN_BODY)
         self.assertFalse(rep.needs_notice, rep)
 
+    def test_status_with_empty_or_placeholder_payload_flagged(self):
+        bad_q1_lines = [
+            "- Q1 Reuse: checked — TODO",
+            "- Q1 Reuse: checked — TBD",
+            "- Q1 Reuse: checked - FIXME",
+            "- Q1 Reuse: checked – XXX",
+            "- Q1 Reuse: checked: pending",
+            "- Q1 Reuse: checked; ...",
+            "- Q1 Reuse: checked, …",
+            "- Q1 Reuse: checked TODO",
+            "- Q1 Reuse: checked —",
+            "- Q1 Reuse: checked — <!-- comment -->",
+            "- Q1 Reuse: checked — <...>",
+            "- Q1 Reuse: checked — <1-2 sentence note>",
+            "- Q1 Reuse: **checked:** `TODO`",
+            "- Q1 Reuse: changed / checked — TODO",
+            "- Q1 Reuse: checked",
+            "- Q1 Reuse: n/a",
+            "- Q1 Reuse: pass: ...",
+            "- Q1 Reuse: pass — TODO",
+            "- Q1 Reuse: pass —",
+            "- Q1 Reuse:\n  - `checked` — TODO",
+        ]
+        tail = (
+            "- Q2 Tactics: checked — ok.\n"
+            "- Q3 Hypotheses: checked — ok.\n"
+            "- Q4 Proof structure: declined — not run.\n"
+            "- Q5 Public surface: n/a — internal refactor.\n"
+        )
+        for q1 in bad_q1_lines:
+            with self.subTest(q1=q1):
+                body = f"Quality pass:\n{q1}\n{tail}"
+                rep = cqp.check_body(body)
+                self.assertEqual(rep.missing_items, (), rep)
+                self.assertEqual(rep.placeholder_items, ("Q1",), rep)
+                self.assertTrue(rep.has_findings, rep)
+                buf = io.StringIO()
+                with mock.patch.object(sys, "stdin", io.StringIO(body)), redirect_stdout(buf):
+                    code = cqp.main(["--file", "-", "--strict"])
+                self.assertEqual(code, 1, q1)
+
+    def test_status_with_short_real_explanation_accepted(self):
+        template_ok = [
+            "- Q1 Reuse: declined — not run",
+            "- Q1 Reuse: checked — 0 unused",
+            "- Q1 Reuse: n/a — no defs",
+            "- Q1 Reuse: checked — <https://example.com/pr/1>",
+            "- Q1 Reuse: checked —\n  Reused `Foo.bar`.",
+        ]
+        informal_ok = [
+            "- Q1 Reuse: pass — none found",
+            "- Q1 Reuse: pass — clean",
+            "- Q1 Reuse: cleaned — dropped Foo",
+        ]
+        tail = (
+            "- Q2 Tactics: checked — ok.\n"
+            "- Q3 Hypotheses: checked — ok.\n"
+            "- Q4 Proof structure: declined — not run.\n"
+            "- Q5 Public surface: n/a — no defs.\n"
+        )
+        for q1 in template_ok:
+            with self.subTest(q1=q1):
+                body = f"Quality pass:\n{q1}\n{tail}"
+                rep = cqp.check_body(body)
+                self.assertFalse(rep.needs_notice, rep)
+                buf = io.StringIO()
+                with mock.patch.object(sys, "stdin", io.StringIO(body)), redirect_stdout(buf):
+                    code = cqp.main(["--file", "-", "--strict"])
+                self.assertEqual(code, 0, q1)
+        for q1 in informal_ok:
+            with self.subTest(q1=q1):
+                body = f"Quality pass:\n{q1}\n{tail}"
+                rep = cqp.check_body(body)
+                self.assertFalse(rep.has_findings, rep)
+                self.assertEqual(rep.missing_status_items, ("Q1",), rep)
+                buf = io.StringIO()
+                with mock.patch.object(sys, "stdin", io.StringIO(body)), redirect_stdout(buf):
+                    code = cqp.main(["--file", "-", "--strict"])
+                self.assertEqual(code, 0, q1)
+
+    def test_indented_continuation_headings_and_rules_keep_block_open(self):
+        direct = """\
+Quality pass:
+- Q1 Reuse: checked — reused `Foo.bar`.
+  #### Details
+  Verified against `Bar.baz`.
+- Q2 Tactics: checked — ok.
+- Q3 Hypotheses: checked — ok.
+- Q4 Proof structure: declined — not run.
+- Q5 Public surface: n/a — internal refactor.
+"""
+        after_blank = """\
+Quality pass:
+- Q1 Reuse: checked — reused `Foo.bar`.
+
+  #### Details
+
+  Verified against `Bar.baz`.
+
+    ### Subnote
+    Checked private siblings too.
+
+  Setext subheading
+  -----------------
+  Extra note.
+
+  ---
+  More note.
+
+- Q2 Tactics: checked — ok.
+- Q3 Hypotheses: checked — ok.
+- Q4 Proof structure: declined — not run.
+- Q5 Public surface: n/a — internal refactor.
+"""
+        for label, body in (("direct", direct), ("after_blank", after_blank)):
+            with self.subTest(label=label):
+                rep = cqp.check_body(body)
+                self.assertFalse(rep.needs_notice, rep)
+                buf = io.StringIO()
+                with mock.patch.object(sys, "stdin", io.StringIO(body)), redirect_stdout(buf):
+                    code = cqp.main(["--file", "-", "--strict"])
+                self.assertEqual(code, 0, label)
+
+    def test_top_level_headings_still_end_block(self):
+        for heading in ("## Validation", "### Testing", "#### Next"):
+            with self.subTest(heading=heading):
+                body = (
+                    "Quality pass:\n"
+                    "- Q1 Reuse: checked — ok.\n"
+                    f"{heading}\n"
+                    "- Q2 Tactics: checked — ok.\n"
+                    "- Q3 Hypotheses: checked — ok.\n"
+                    "- Q4 Proof structure: checked — ok.\n"
+                    "- Q5 Public surface: checked — ok.\n"
+                )
+                rep = cqp.check_body(body)
+                self.assertEqual(rep.missing_items, ("Q2", "Q3", "Q4", "Q5"), rep)
+                self.assertTrue(rep.has_findings, rep)
+
+        setext_end = """\
+Quality pass
+============
+- Q1 Reuse: checked — ok.
+- Q2 Tactics: checked — ok.
+- Q3 Hypotheses: checked — ok.
+- Q5 Public surface: checked — ok.
+
+Validation
+==========
+- Q4 mentioned here must not count.
+"""
+        rep = cqp.check_body(setext_end)
+        self.assertEqual(rep.missing_items, ("Q4",), rep)
+
+        after_prose = """\
+Quality pass:
+- Q1 Reuse: checked — ok.
+
+Closing unindented note.
+
+  #### Not inside Q1
+- Q2 Tactics: checked — ok.
+- Q3 Hypotheses: checked — ok.
+- Q4 Proof structure: checked — ok.
+- Q5 Public surface: checked — ok.
+"""
+        rep_prose = cqp.check_body(after_prose)
+        self.assertEqual(rep_prose.missing_items, ("Q2", "Q3", "Q4", "Q5"), rep_prose)
+
 
 class CliAndEventTests(unittest.TestCase):
     def _run_event(self, repo: Path, base: str, body: str, created_at: str,
