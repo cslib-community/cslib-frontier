@@ -35,10 +35,10 @@ Facts about midpoints in a complete CAT(0) space `Y`, derived from the CN inequa
 ## Main results
 
 * `Cslib.CAT0.mid_comm`: the midpoint does not depend on the order of the ends.
-* `Cslib.CAT0.dist_mid_mid_le`, `Cslib.CAT0.dist_mid_mid_le_add`.
+* `Cslib.CAT0.dist_mid_mid_le`, `Cslib.CAT0.dist_mid_mid_le_add`, `Cslib.CAT0.continuous_mid`.
 * `Cslib.CAT0.mid_apply`, `Cslib.CAT0.dist_mid_apply_le`.
 * `Cslib.CAT0.midConvex_closedBall`, `Cslib.CAT0.midConvex_setOf_dist_apply_le`,
-  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`.
+  `Cslib.CAT0.MidConvex.inter`, `Cslib.CAT0.MidConvex.iInter`, `Cslib.CAT0.MidConvex.closure`.
 * `Cslib.CAT0.infDist_mid_sq_le`.
 * `Cslib.CAT0.exists_isMinOn_of_midConvex`.
 
@@ -84,6 +84,14 @@ theorem dist_mid_mid_le_add (x y x' y' : Y) :
   rw [← mid_comm x y', ← mid_comm x' y'] at h2
   linarith [dist_triangle (mid x y) (mid x y') (mid x' y')]
 
+/-- The midpoint is jointly continuous: it is `1`-Lipschitz for the maximum distance on `Y × Y`
+(`Cslib.CAT0.dist_mid_mid_le_add`). -/
+theorem continuous_mid : Continuous (Function.uncurry (mid : Y → Y → Y)) :=
+  (LipschitzWith.of_dist_le_mul (K := 1) fun p q => by
+    simp only [NNReal.coe_one, one_mul, Function.uncurry, Prod.dist_eq]
+    linarith [dist_mid_mid_le_add p.1 p.2 q.1 q.2, le_max_left (dist p.1 q.1) (dist p.2 q.2),
+      le_max_right (dist p.1 q.1) (dist p.2 q.2)]).continuous
+
 /-- An isometry maps midpoints to midpoints. -/
 theorem mid_apply {T : Y → Y} (hT : Isometry T) (x v : Y) : T (mid x v) = mid (T x) (T v) :=
   eq_mid_of_dist (by rw [hT.dist_eq, hT.dist_eq, dist_mid_left])
@@ -104,6 +112,11 @@ theorem MidConvex.inter {F G : Set Y} (hF : MidConvex F) (hG : MidConvex G) :
 theorem MidConvex.iInter {ι : Sort*} {F : ι → Set Y} (hF : ∀ i, MidConvex (F i)) :
     MidConvex (⋂ i, F i) := fun x hx v hv =>
   Set.mem_iInter.2 fun i => hF i x (Set.mem_iInter.1 hx i) v (Set.mem_iInter.1 hv i)
+
+/-- The closure of a convex set is convex, by continuity of the midpoint
+(`Cslib.CAT0.continuous_mid`). -/
+theorem MidConvex.closure {F : Set Y} (hF : MidConvex F) : MidConvex (closure F) :=
+  fun _ hx _ hv => map_mem_closure₂ continuous_mid hx hv hF
 
 /-- Closed balls are convex. -/
 theorem midConvex_closedBall (p : Y) (ρ : ℝ) : MidConvex (closedBall p ρ) := by
