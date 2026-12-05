@@ -60,6 +60,40 @@ def reedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
   ⟨⟨parent, row, label⟩,
     if row then reedSolomonRowBasisWords parent label else reedSolomonColumnBasisWords table parent⟩
 
+/-- The child count depends only on the parent count and the branch. -/
+theorem length_reedSolomonPathStep_child (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (row : Bool) (mask : List Bool) :
+    (reedSolomonPathStep width table parent row mask).child.length =
+      if row then min (parent.length / 2 + 2) parent.length + 1
+      else parent.length - parent.length / 2 := by
+  cases row <;> simp [reedSolomonPathStep, length_reedSolomonRowBasisWords,
+    length_reedSolomonColumnBasisWords]
+
+/-- The raw transition records its parent, bounds the choice word by the requested width,
+and shrinks a nonterminal basis. Every child word fits within a shared bound on the inputs.
+These bounds require neither an independent basis nor a valid field table. -/
+theorem reedSolomonPathStep_bounds (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (row : Bool) (mask : List Bool) {wordBound : ℕ}
+    (hparent : ∀ word ∈ parent, word.length ≤ wordBound)
+    (hwidth : width ≤ wordBound) (htable : table.length ≤ wordBound) :
+    let step := reedSolomonPathStep width table parent row mask
+    step.frame.parent = parent ∧ step.frame.choice.length ≤ width ∧
+      step.child.length ≤ parent.length / 2 + 3 ∧
+      ∀ word ∈ step.child, word.length ≤ wordBound := by
+  refine ⟨rfl, BitString.length_listXorSelected_le _ _ _, ?_, ?_⟩
+  · rw [length_reedSolomonPathStep_child]
+    split
+    · exact Nat.add_le_add_right (Nat.min_le_left _ _) 1
+    · omega
+  dsimp only [reedSolomonPathStep]
+  split
+  · intro _ hword
+    exact length_le_of_mem_reedSolomonRowBasisWords parent _ hparent
+      ((BitString.length_listXorSelected_le _ _ _).trans hwidth) hword
+  · intro _ hword
+    exact (length_le_of_mem_reedSolomonColumnBasisWords table parent hparent hword).trans
+      (max_le htable le_rfl)
+
 open ComputableInPolyTime in
 /-- The encoded transition is polynomial time in the supplied unary width, multiplication
 table, framed parent basis, branch bit and mask. -/
@@ -83,7 +117,8 @@ theorem computableInPolyTime_reedSolomonPathStep {γ : Type} {input : γ ↪ Lis
     (ite hrow (computableInPolyTime_reedSolomonRowBasisWords hparent hlabel)
       (computableInPolyTime_reedSolomonColumnBasisWords htable hparent))
 
-private def reedSolomonMaskLength (parentSize : ℕ) (row : Bool) : ℕ :=
+/-- Number of label bits drawn from the available suffix (row) or prefix (column). -/
+@[expose] def reedSolomonMaskLength (parentSize : ℕ) (row : Bool) : ℕ :=
   if row then parentSize - parentSize / 2 else min (parentSize / 2 + 2) parentSize
 
 /-- Draw the branch and all its label coefficients using fair bits, then run one encoded
@@ -93,6 +128,16 @@ noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (L
   let row ← ProbComp.uniform Bool
   (reedSolomonPathStep width table parent row) <$>
     BitString.sampleList (reedSolomonMaskLength parent.length row)
+
+/-- Every supported sample is a deterministic transition for some branch and mask. -/
+theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List (List Bool))}
+    {parent : List (List Bool)} {step : ReedSolomonPathStep}
+    (h : step ∈ (ProbComp.eval (sampleReedSolomonPathStep width table parent)).support) :
+    ∃ (row : Bool) (mask : List Bool), step = reedSolomonPathStep width table parent row mask := by
+  simp only [sampleReedSolomonPathStep, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+  obtain ⟨row, _, mask, _, hstep⟩ := h
+  exact ⟨row, mask, hstep.symm⟩
 
 open ComputableInPolyTime in
 /-- Sampling a transition is strict PPT in the supplied unary width, multiplication table
@@ -119,22 +164,43 @@ theorem isPPTOn_sampleReedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
     (computableInPolyTime_reedSolomonPathStep (hwidth.comp hroot) (htable.comp hroot)
       (hparent.comp hroot) ((snd input encBool).comp hargs) (snd encBranch encBits))
 
-/-- The transition uses one branch bit and at most the larger of the two mask lengths.
-Each draw is charged at the cost of a binary request. -/
-theorem isCostBounded_sampleReedSolomonPathStep (cost : ℕ → ℕ) (width : ℕ)
-    (table : List (List (List Bool))) (parent : List (List Bool)) :
-    OracleComp.IsCostBounded cost (sampleReedSolomonPathStep width table parent)
-      ((1 + max (parent.length - parent.length / 2) (min (parent.length / 2 + 2) parent.length)) *
-        cost 1) := by
+/-- Charge each branch its own mask length and continuation budget, plus one branch bit.
+Both branches must fit in the budget left after drawing the branch bit. -/
+theorem isCostBounded_bind_sampleReedSolomonPathStep {α : Type} (cost : ℕ → ℕ)
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool))
+    {next : ReedSolomonPathStep → ProbComp α} {budget : ℕ} {tailCost : Bool → ℕ}
+    (hbudget : ∀ row, reedSolomonMaskLength parent.length row * cost 1 + tailCost row ≤ budget)
+    (hnext : ∀ row mask,
+      OracleComp.IsCostBounded cost (next (reedSolomonPathStep width table parent row mask))
+        (tailCost row)) :
+    OracleComp.IsCostBounded cost (sampleReedSolomonPathStep width table parent >>= next)
+      (cost 1 + budget) := by
   have hcoin : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query 1)
   unfold sampleReedSolomonPathStep
+  simp only [bind_assoc, bind_map_left]
+  exact hcoin.bind fun row =>
+    ((BitString.isCostBounded_sampleList cost _).bind (hnext row)).mono (hbudget row)
+
+/-- The transition uses one branch bit and at most the column mask length. Each draw is
+charged at the cost of a binary request. -/
+theorem isCostBounded_sampleReedSolomonPathStep (cost : ℕ → ℕ) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) :
+    OracleComp.IsCostBounded cost (sampleReedSolomonPathStep width table parent)
+      ((1 + min (parent.length / 2 + 2) parent.length) * cost 1) := by
   rw [Nat.add_mul, Nat.one_mul]
-  refine hcoin.bind fun row => (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-  refine (BitString.isCostBounded_sampleList cost _).mono (Nat.mul_le_mul_right _ ?_)
-  cases row
-  · exact Nat.le_max_right _ _
-  · exact Nat.le_max_left _ _
+  have h := isCostBounded_bind_sampleReedSolomonPathStep cost width table parent
+    (next := pure) (tailCost := fun _ => 0)
+    (budget := min (parent.length / 2 + 2) parent.length * cost 1)
+    (fun row => by
+      rw [Nat.add_zero]
+      apply Nat.mul_le_mul_right
+      cases row
+      · exact le_rfl
+      · exact le_min (by simp only [reedSolomonMaskLength, ite_true]; omega)
+          (Nat.sub_le _ _))
+    (fun _ _ => .pure _ _)
+  simpa only [bind_pure] using h
 
 private theorem ofFn_orderEmbOfFin_Ici {α : Type*} {k : ℕ} (cut : Fin k) (values : Fin k → α) :
     List.ofFn (values ∘ (Finset.Ici cut).orderEmbOfFin rfl) = (List.ofFn values).drop cut := by
