@@ -127,38 +127,6 @@ theorem tendsto_intervalIntegral_sigmoid_sub (θ : ℝ) :
     (fun T => softplus_le_exp (θ - T)) hexp
   simpa only [sub_zero] using tendsto_const_nhds.sub h
 
-/-- `σ(s) (1 - σ(s)) ≤ e^{-|s|}`. -/
-theorem sigmoid_mul_one_sub_le (s : ℝ) : sigmoid s * (1 - sigmoid s) ≤ exp (-|s|) := by
-  have key (u : ℝ) (hu : 0 ≤ u) : sigmoid u * (1 - sigmoid u) ≤ exp (-u) := by
-    rw [sigmoid_def]
-    have he : 0 < exp (-u) := exp_pos _
-    have h1 : (1 : ℝ) - (1 + exp (-u))⁻¹ = exp (-u) * (1 + exp (-u))⁻¹ := by
-      field_simp; ring
-    rw [h1]
-    have hinv : (1 + exp (-u))⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by linarith)
-    have hinv0 : 0 ≤ (1 + exp (-u))⁻¹ := by positivity
-    calc (1 + exp (-u))⁻¹ * (exp (-u) * (1 + exp (-u))⁻¹)
-        = exp (-u) * ((1 + exp (-u))⁻¹ * (1 + exp (-u))⁻¹) := by ring
-      _ ≤ exp (-u) * (1 * 1) := by gcongr
-      _ = exp (-u) := by ring
-  rcases le_total 0 s with hs | hs
-  · rw [abs_of_nonneg hs]; exact key s hs
-  · rw [abs_of_nonpos hs, neg_neg]
-    have := key (-s) (by linarith)
-    rw [sigmoid_neg, neg_neg] at this
-    linarith
-
-/-! ### The entropy -/
-
-/-- For `t ≥ 0`, `softplusEntropy t = softplus (-t) + t σ(-t)`. -/
-private theorem softplusEntropy_eq_of_nonneg (t : ℝ) :
-    softplusEntropy t = softplus (-t) + t * sigmoid (-t) := by
-  rw [softplusEntropy, softplus_eq_add_softplus_neg, sigmoid_neg]; ring
-
-/-- The entropy is even. -/
-theorem softplusEntropy_neg (t : ℝ) : softplusEntropy (-t) = softplusEntropy t := by
-  rw [softplusEntropy_eq_of_nonneg t, softplusEntropy]; ring
-
 /-- The logistic function is bounded by the exponential. -/
 theorem sigmoid_le_exp (s : ℝ) : sigmoid s ≤ exp s := by
   calc
@@ -170,6 +138,27 @@ theorem sigmoid_le_exp (s : ℝ) : sigmoid s ≤ exp s := by
 theorem one_sub_sigmoid_le_exp_neg (s : ℝ) : 1 - sigmoid s ≤ exp (-s) := by
   rw [← sigmoid_neg]
   exact sigmoid_le_exp (-s)
+
+/-- `σ(s) (1 - σ(s)) ≤ e^{-|s|}`. -/
+theorem sigmoid_mul_one_sub_le (s : ℝ) : sigmoid s * (1 - sigmoid s) ≤ exp (-|s|) := by
+  rcases le_total 0 s with hs | hs
+  · rw [abs_of_nonneg hs]
+    exact (mul_le_of_le_one_left (sub_nonneg.mpr (sigmoid_le_one _)) (sigmoid_le_one _)).trans
+      (one_sub_sigmoid_le_exp_neg _)
+  · rw [abs_of_nonpos hs, neg_neg]
+    exact (mul_le_of_le_one_right (sigmoid_nonneg _) (sub_le_self _ (sigmoid_nonneg _))).trans
+      (sigmoid_le_exp _)
+
+/-! ### The entropy -/
+
+/-- For `t ≥ 0`, `softplusEntropy t = softplus (-t) + t σ(-t)`. -/
+private theorem softplusEntropy_eq_of_nonneg (t : ℝ) :
+    softplusEntropy t = softplus (-t) + t * sigmoid (-t) := by
+  rw [softplusEntropy, softplus_eq_add_softplus_neg, sigmoid_neg]; ring
+
+/-- The entropy is even. -/
+theorem softplusEntropy_neg (t : ℝ) : softplusEntropy (-t) = softplusEntropy t := by
+  rw [softplusEntropy_eq_of_nonneg t, softplusEntropy]; ring
 
 /-- For `t ≥ 0`, the entropy is at most `(1 + t) e^{-t}`. -/
 private theorem softplusEntropy_le_of_nonneg {t : ℝ} (ht : 0 ≤ t) :
