@@ -4771,6 +4771,7 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Experi
 public import CslibFrontier.Foundations.NumberTheory.AKS.Coefficients
 public import CslibFrontier.Foundations.Analysis.Convex.Strong
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
+public import CslibFrontier.Crypto.Protocols.PIR.SelectiveFailure.Concrete
 public import CslibFrontier.GameTheory.Bayesian.Basic
 public import CslibFrontier.Probability.PMF.Option.Bind
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Trace
