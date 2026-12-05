@@ -192,7 +192,8 @@ theorem packing_eq {x : Call T} (h : x.rows ≤ x.net.vertices.length) :
 /-- **The weights of the modes of the `i`-th node**, packet-major over `(q, y₀, b)` with
 `y₀ < 2 ^ (v₂ t + 1)` and `b < p_t`: mode `(q, y₀, b)` has weight `b + 1`. -/
 @[expose] def weights (i : ℕ) : List ℕ :=
-  modeWeights (packing x).2.1 (2 ^ (level x ((nodes x).getD i 0) + 1)) (nodePrec x i)
+  modeWeights (packingNumPackets (packing x)) (2 ^ (level x ((nodes x).getD i 0) + 1))
+    (nodePrec x i)
 
 /-- The shift `Δ' = (a + 1) 2 ^ (a + 1) h u + 8 h 2 ^ a + 8 M (a + 1)`, which bounds the shift
 `(a + 1) ∑_t q_t` of Lemma D.5 and every `p_t - p`. -/
@@ -225,10 +226,13 @@ residue. -/
   runAcc (weights x) (nodePrec x) 64 (mul (wide x) x.fl) (add (wide x) x.fl) (one x.fl)
     (zero x.fl) vals (children x) (one x.fl, zero x.fl, [])
 
+/-- The stored values of a cursor accumulator `(prodAcc, sumAcc, stored)`. -/
+abbrev accStored {α : Type*} (acc : Acc α) : List α := acc.2.2
+
 /-- **The value of an active call** from its final accumulator: native recovery from the table of
 the stored values. -/
 @[expose] def finishValue (acc : Acc (List ℕ)) : List ℕ :=
-  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x acc.2.2)
+  recover x.prec (shift x) x.fl (slots x) (levels x) (step x) (points x) (table x (accStored acc))
 
 /-- **The value of a leaf**: direct summation in `A_p`. -/
 @[expose] def leafValue : List ℕ :=
@@ -460,7 +464,7 @@ the hypothesis of the one-call correctness of Lemma D.5 at that node. -/
 theorem val_table_runLoop (h : active x = true) (vals : State → List ℕ) {j : ℕ}
     (hj : j < (nodes x).length) {i : ℕ} (hi : i < numPoints x) :
     val (nodePrec x j) x.fl
-        (((table x (runLoop x vals).2.2).getD ((nodes x)[j]) []).getD i []) =
+        (((table x (accStored (runLoop x vals))).getD ((nodes x)[j]) []).getD i []) =
       ((Cslib.BudgetTuples.budgetTuples (weights x j) (nodePrec x j)).map fun β =>
         ((List.range 64).map fun g => val (nodePrec x j) x.fl (vals (j, i, β, g))).prod).sum := by
   have hM := one_le_edges_of_active h
