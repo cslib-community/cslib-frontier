@@ -10437,6 +10437,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.CorruptBoth
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionMean
 public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
