@@ -6588,6 +6588,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Foundations.NumberTheory.CentralBinomPrimes
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LowerBound
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Search
+public import CslibFrontier.Foundations.Analysis.Convex.RightDerivIntegral
 public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Split
