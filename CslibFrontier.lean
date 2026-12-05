@@ -1767,6 +1767,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisa
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
+public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Circuit.Rational.CyclotomicGrid
 public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
@@ -5858,6 +5859,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 public import CslibFrontier.Logics.SecondOrder.Horn
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Ports
+public import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
 public import CslibFrontier.Algorithms.WordRAM.OptimalBST
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors

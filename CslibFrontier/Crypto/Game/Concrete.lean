@@ -32,9 +32,9 @@ This module provides:
 * algebra and game-hopping combinators (`.refl`, `.symm`, `.trans`, `.mono`, `.of_within`,
   `.hybrid`, `.hybrid_const`) and concrete reduction transfer
   (`IndistinguishableWithin.of_reduction`, `SuccWithin.of_reduction`);
-* standard resource predicates `WithinQueries`, `WithinTime`, `WithinTimeUpTo`, `WithinOracleTime`,
-  and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and `ComputesOracleInTime`,
-  together with exact equivalences against global step schedules;
+* standard resource predicates `WithinQueries`, `WithinAllQueries`, `WithinTime`, `WithinTimeUpTo`,
+  `WithinOracleTime`, and `WithinTimeAndQueries` built on plain halting `ComputesInTime` and
+  `ComputesOracleInTime`, together with exact equivalences against global step schedules;
 * concrete-to-asymptotic bridges (`IndistinguishableWithin.indistinguishable`,
   `Game.Indistinguishable.of_queryBounded`, `of_queryBounded_real`, `of_queryBounded_reduction`,
   `of_timeBounded`, and `of_timeAndQueryBounded`) eliminating manual polynomial schedule unpacking.
@@ -43,10 +43,10 @@ This module provides:
 
 * `Cslib.Crypto.Game.IndistinguishableWithin`: resource-indexed concrete advantage bound.
 * `Cslib.Crypto.Game.SuccWithin`: resource-indexed concrete success-probability bound.
-* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinTime`,
-  `Cslib.Crypto.Game.WithinTimeUpTo`, `Cslib.Crypto.Game.WithinOracleTime`,
-  `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete query, halting-time, and `(t, q)` adversary
-  predicates.
+* `Cslib.Crypto.Game.WithinQueries`, `Cslib.Crypto.Game.WithinAllQueries`,
+  `Cslib.Crypto.Game.WithinTime`, `Cslib.Crypto.Game.WithinTimeUpTo`,
+  `Cslib.Crypto.Game.WithinOracleTime`, `Cslib.Crypto.Game.WithinTimeAndQueries`: concrete
+  query, halting-time, and `(t, q)` adversary predicates.
 
 ## Main results
 
@@ -501,6 +501,14 @@ theorem indistinguishableWithin_withinTimeAndQueries_iff {Operation β : Type}
       · subst hn; exact hq
       · exact hT'.isQueryBounded n' []
     simpa [T', Q'] using h T' Q' adversary hT' hQ' n
+
+/-- Input-uniform concrete query admissibility: at parameter `n`, `adversary n input` makes at
+most `q` external queries on every path and every `input : List Bool`. Unlike `WithinQueries`
+(which inspects only `adversary n []`), this constrains `adversary` across all inputs without
+bounding computational runtime. -/
+@[expose] def WithinAllQueries {Query α : Type} {spec : Query → Type}
+    (n q : ℕ) (adversary : ℕ → List Bool → ProbOracleComp spec α) : Prop :=
+  ∀ input : List Bool, (adversary n input).IsQueryBounded q
 
 /-! ### Direct concrete-to-asymptotic bridges for `IsOraclePPT` and `IsPPT` -/
 
