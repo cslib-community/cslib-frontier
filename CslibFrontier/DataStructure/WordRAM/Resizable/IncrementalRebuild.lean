@@ -79,8 +79,8 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 
 ## Main results
 
-* `iterSwaps_spec`: generic `k`-step invariant, swap-bound, and virtual-array preservation for
-  swap-emitting transitions.
+* `iterSwaps_add`, `iterSwaps_spec`: `k`-step swap-iteration composition and generic invariant,
+  metadata, swap-bound, and lookup preservation for swap-emitting transitions.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -184,52 +184,62 @@ emitted `PhysSwap`s in execution order. -/
     let (s₂, sws₂) := iterSwaps step k s₁
     (s₂, sws₁ ++ sws₂)
 
-/-- Generic `k`-step invariant, metadata, swap-bound, and `virtAt` preservation for `iterSwaps`. -/
-theorem iterSwaps_spec.{u, v, w} {σ : Type v} {ι : Type w} (step : σ → σ × List PhysSwap)
+/-- Splitting `k₁ + k₂` iterations of `iterSwaps` composes states and concatenates emitted swaps. -/
+theorem iterSwaps_add {σ : Type*} (step : σ → σ × List PhysSwap) (k₁ k₂ : ℕ) (s : σ) :
+    iterSwaps step (k₁ + k₂) s =
+      let (s₁, sws₁) := iterSwaps step k₁ s
+      let (s₂, sws₂) := iterSwaps step k₂ s₁
+      (s₂, sws₁ ++ sws₂) := by
+  induction k₁ generalizing s with
+  | zero => simp [iterSwaps]
+  | succ k₁ ih =>
+    rw [Nat.succ_add]
+    dsimp only [iterSwaps]
+    rw [ih (step s).1]
+    simp only [List.append_assoc]
+
+/-- Generic `k`-step invariant, metadata, swap-bound, and lookup preservation for `iterSwaps`. -/
+theorem iterSwaps_spec.{u, v, w, x, y} {σ : Type v} {ι : Type w} {μ : Type x} {κ : Type y}
+    (step : σ → σ × List PhysSwap)
     (Inv : σ → ι → Prop) (nextIdx : ι → ι)
-    (ps : σ → ℕ) (vl : σ → Bool → ℕ) (ti : σ → ℕ)
-    (vAt : ∀ {α : Type u}, σ → (ℕ → α) → Bool → ℕ → α)
+    (metaOf : σ → μ) (bound : μ → ℕ) (dom : μ → κ → Prop)
+    (vAt : ∀ {α : Type u}, σ → (ℕ → α) → κ → α)
     (hstep : ∀ {s : σ} {i : ι}, Inv s i →
       let res := step s
       Inv res.1 (nextIdx i) ∧
-      ps res.1 = ps s ∧
-      vl res.1 = vl s ∧
-      ti res.1 = ti s ∧
+      metaOf res.1 = metaOf s ∧
       res.2.length ≤ 1 ∧
-      (∀ sw ∈ res.2, sw.p₁ < ti s ∧ sw.p₂ < ti s) ∧
-      (∀ {α : Type u} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < vl s side →
-        vAt res.1 (applySwaps res.2 arr) side idx = vAt s arr side idx)) :
+      (∀ sw ∈ res.2, sw.p₁ < bound (metaOf s) ∧ sw.p₂ < bound (metaOf s)) ∧
+      (∀ {α : Type u} (arr : ℕ → α) (q : κ), dom (metaOf s) q →
+        vAt res.1 (applySwaps res.2 arr) q = vAt s arr q)) :
     ∀ (k : ℕ) {s : σ} {i : ι}, Inv s i →
       let res := iterSwaps step k s
       Inv res.1 (nextIdx^[k] i) ∧
-      ps res.1 = ps s ∧
-      vl res.1 = vl s ∧
-      ti res.1 = ti s ∧
+      metaOf res.1 = metaOf s ∧
       res.2.length ≤ k ∧
-      (∀ sw ∈ res.2, sw.p₁ < ti s ∧ sw.p₂ < ti s) ∧
-      (∀ {α : Type u} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < vl s side →
-        vAt res.1 (applySwaps res.2 arr) side idx = vAt s arr side idx) := by
+      (∀ sw ∈ res.2, sw.p₁ < bound (metaOf s) ∧ sw.p₂ < bound (metaOf s)) ∧
+      (∀ {α : Type u} (arr : ℕ → α) (q : κ), dom (metaOf s) q →
+        vAt res.1 (applySwaps res.2 arr) q = vAt s arr q) := by
   intro k
   induction k with
   | zero =>
     intro s i hi
-    exact ⟨hi, rfl, rfl, rfl, le_rfl, by simp [iterSwaps], fun _ _ _ _ => rfl⟩
+    exact ⟨hi, rfl, le_rfl, by simp [iterSwaps], fun _ _ _ => rfl⟩
   | succ k ih =>
     intro s i hi
     dsimp only [iterSwaps]
-    obtain ⟨hi₁, hps₁, hvl₁, hti₁, hlen₁, hsw₁, hvirt₁⟩ := hstep hi
-    obtain ⟨hi₂, hps₂, hvl₂, hti₂, hlen₂, hsw₂, hvirt₂⟩ := ih hi₁
-    refine ⟨?_, hps₂.trans hps₁, hvl₂.trans hvl₁, hti₂.trans hti₁, ?_, ?_,
-      fun arr side idx hidx => ?_⟩
+    obtain ⟨hi₁, hm₁, hlen₁, hsw₁, hvirt₁⟩ := hstep hi
+    obtain ⟨hi₂, hm₂, hlen₂, hsw₂, hvirt₂⟩ := ih hi₁
+    refine ⟨?_, hm₂.trans hm₁, ?_, ?_, fun arr q hq => ?_⟩
     · rwa [Function.iterate_succ_apply]
     · rw [List.length_append]
       omega
     · intro sw hsw
       rcases List.mem_append.mp hsw with h1 | h2
       · exact hsw₁ sw h1
-      · rw [hti₁] at hsw₂
+      · rw [hm₁] at hsw₂
         exact hsw₂ sw h2
-    · rw [applySwaps_append, hvirt₂ _ side idx (hvl₁ ▸ hidx), hvirt₁ arr side idx hidx]
+    · rw [applySwaps_append, hvirt₂ _ q (hm₁.symm ▸ hq), hvirt₁ arr q hq]
 
 /-- Background page-promotion / page-demotion cursor state for `PagePairState`. -/
 inductive PageJob : Type where
@@ -2145,9 +2155,16 @@ private theorem iterTicks_driftInv (k : ℕ) {st : PagePairState} {slack : ℕ}
     (∀ sw ∈ sws, sw.p₁ < st.totalItems ∧ sw.p₂ < st.totalItems) ∧
     (∀ {α : Type*} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < st.virtLen side →
       st'.virtAt (applySwaps sws arr) side idx = st.virtAt arr side idx) := by
-  simpa only [Nat.pred_iterate] using iterSwaps_spec tick DriftInv Nat.pred
-    PagePairState.pageSize PagePairState.virtLen PagePairState.totalItems
-    (fun s arr side idx => s.virtAt arr side idx) (fun h => tick_driftInv h) k hd
+  obtain ⟨hd', hm', hlen', hsw', hv'⟩ := iterSwaps_spec tick DriftInv Nat.pred
+    (fun s => (s.pageSize, s.virtLen, s.totalItems)) (fun m => m.2.2)
+    (fun m (q : Bool × ℕ) => q.2 < m.2.1 q.1) (fun s arr q => s.virtAt arr q.1 q.2)
+    (fun h =>
+      let ⟨hd1, hps1, hvl1, hti1, hlen1, hsw1, hv1⟩ := tick_driftInv h
+      ⟨hd1, Prod.ext hps1 (Prod.ext hvl1 hti1), hlen1, hsw1, fun arr q hq => hv1 arr q.1 q.2 hq⟩)
+    k hd
+  rw [Nat.pred_iterate] at hd'
+  exact ⟨hd', congrArg Prod.fst hm', congrArg (fun p => p.2.1) hm', congrArg (fun p => p.2.2) hm',
+    hlen', hsw', fun arr side idx hidx => hv' arr (side, idx) hidx⟩
 
 private theorem phi_le_succ_of_tailCount_step {st st' : PagePairState} {side : Bool}
     (hps : st'.pageSize = st.pageSize) (hfp : st'.fullPages = st.fullPages)

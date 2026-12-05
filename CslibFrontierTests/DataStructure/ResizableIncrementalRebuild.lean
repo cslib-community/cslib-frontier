@@ -561,17 +561,49 @@ theorem primitives_and_iterSwaps_smoke (arr : ℕ → ℕ) :
   obtain ⟨hvSw, _, _, _, _, hpoSw, _, _, _, _, _, htpSw, hvSw_at⟩ :=
     PagePairState.swapTailSlots_spec hv (p₁ := 338) (p₂ := 405)
       (by decide) (by decide) (by decide) (by decide)
-  obtain ⟨hd5, _, _, _, hlen5, _, hv5⟩ :=
+  obtain ⟨hd5, _, hlen5, _, hv5⟩ :=
     iterSwaps_spec PagePairState.tick PagePairState.DriftInv (fun n => n - 1)
-      PagePairState.pageSize PagePairState.virtLen PagePairState.totalItems
-      (fun st arr side idx => st.virtAt arr side idx)
-      (fun hd => PagePairState.tick_driftInv hd) 5 promMidArena_wellBalanced
+      (fun s => (s.pageSize, s.virtLen, s.totalItems)) (fun m => m.2.2)
+      (fun m (q : Bool × ℕ) => q.2 < m.2.1 q.1)
+      (fun st arr q => st.virtAt arr q.1 q.2)
+      (fun hd =>
+        let ⟨hd1, hps1, hvl1, hti1, hlen1, hsw1, hv1⟩ := PagePairState.tick_driftInv hd
+        ⟨hd1, Prod.ext hps1 (Prod.ext hvl1 hti1), hlen1, hsw1,
+          fun arr q hq => hv1 arr q.1 q.2 hq⟩)
+      5 promMidArena_wellBalanced
   have hzero : (fun n : ℕ => n - 1)^[5] 0 = 0 := by decide
   rw [hzero] at hd5
   refine ⟨hvA, hwbM, PagePairState.maybeStartJob_toPhys _ false 5, htiM.trans htiA, hvA_new,
     hvA_old, hvPop, htiPop, hlenPop, hvPop_at arr true 126 h126P, hvSw, hpoSw, ?_,
-    hvSw_at arr false 242 (by decide), hd5, hlen5, hv5 arr false 100 (by decide)⟩
+    hvSw_at arr false 242 (by decide), hd5, hlen5, hv5 arr (false, 100) (by decide)⟩
   rw [htpSw false 50 (by decide)]
   rw [ite_eq_left (by decide)]
+
+theorem iterSwaps_add_and_nat_coord_smoke (arr : ℕ → ℕ) :
+    let step : Bool → Bool × List PhysSwap := fun b => (!b, [⟨0, 1⟩])
+    let r := iterSwaps step 5 false
+    iterSwaps step (2 + 3) false =
+      (let (s₁, sws₁) := iterSwaps step 2 false
+       let (s₂, sws₂) := iterSwaps step 3 s₁
+       (s₂, sws₁ ++ sws₂)) ∧
+    r.2.length ≤ 5 ∧
+    (∀ sw ∈ r.2, sw.p₁ < 2 ∧ sw.p₂ < 2) ∧
+    (∀ q < 2, applySwaps r.2 arr (if r.1 then 1 - q else q) = arr q) := by
+  let step : Bool → Bool × List PhysSwap := fun b => (!b, [⟨0, 1⟩])
+  obtain ⟨_, _, hlen, hsw, hv⟩ :=
+    iterSwaps_spec step (fun (_ : Bool) (_ : Unit) => True) id
+      (fun _ => (2 : ℕ)) id (fun n (q : ℕ) => q < n)
+      (fun b arr q => arr (if b then 1 - q else q))
+      (fun {b _} _ => by
+        refine ⟨trivial, rfl, le_rfl, ?_, fun arr q hq => ?_⟩
+        · intro sw hmem
+          simp only [step, List.mem_singleton] at hmem
+          subst hmem
+          decide
+        · have hq01 : q = 0 ∨ q = 1 := by omega
+          rcases hq01 with rfl | rfl <;> cases b <;>
+            simp [step, applySwaps, PhysSwap.apply])
+      5 (s := false) (i := ()) trivial
+  exact ⟨iterSwaps_add step 2 3 false, hlen, hsw, fun q hq => hv arr q hq⟩
 
 end CslibFrontierTests.DataStructure.ResizableIncrementalRebuild
