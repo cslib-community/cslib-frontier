@@ -4599,6 +4599,7 @@ public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Source
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Cheeger
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
 public import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
