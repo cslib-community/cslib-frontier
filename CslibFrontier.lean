@@ -9472,6 +9472,7 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Cell
 public import CslibFrontier.Computability.MCSP.Magnification.AntiChecker
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 public import CslibFrontier.Foundations.Algebra.BigOperators.Sym
+public import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 public import CslibFrontier.Computability.Interactive.GKR.Summand
 public import CslibFrontier.Algorithms.Reachability.Reingold
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
