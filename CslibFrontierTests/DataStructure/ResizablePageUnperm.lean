@@ -397,7 +397,8 @@ theorem edge_and_negative_cases :
     uActiveMig.beginUnperm = uActiveMig ∧
     uPhase1.beginUnperm = uPhase1 ∧
     uPhase4.beginUnperm = uPhase4 ∧
-    uEmpty.Valid ∧ 0 < uEmpty.cleanPhase ∧ uEmpty.cleanPhase ≤ 2 ∧ rEmpty.1.cleanPhase = 4 ∧
+    uEmpty.Valid ∧ uEmpty.cleanPhase = 2 ∧ uEmpty.cleanVp = 0 ∧ uEmpty.cleanOff = 0 ∧
+    uEmpty.unpermRank = 262 ∧ rEmpty.1.cleanPhase = 4 ∧
     uEmpty.unpermStep.1.unpermRank + 1 ≤ uEmpty.unpermRank ∧
     uActiveMig.unpermStep = (uActiveMig, []) ∧
     uPhase4.unpermStep = (uPhase4, []) ∧
@@ -409,20 +410,29 @@ theorem edge_and_negative_cases :
     uWrapMid.unpermStep.1.unpermRank + 1 ≤ uWrapMid.unpermRank ∧
     uPhase3.unpermStep.1.unpermRank + 1 ≤ uPhase3.unpermRank := by
   dsimp only
-  obtain ⟨_, hvE, hposE, _, _⟩ := beginUnperm_spec (valid_ofPagePair emptyArena_wellBalanced)
-  obtain ⟨hposE', hle2E⟩ := hposE ⟨rfl, by decide⟩
-  obtain ⟨_, _, hreachE⟩ := runUnpermSteps_rank_le _ hvE hposE'
+  obtain ⟨_, hvE, heqE, _, _⟩ := beginUnperm_spec (valid_ofPagePair emptyArena_wellBalanced)
+  have hEmptyEq : (ofPagePair emptyArena).beginUnperm = ⟨emptyArena, 2, 0, 0⟩ := by
+    rw [heqE ⟨rfl, by decide⟩]
+    simp [ofPagePair, emptyArena, mkTrueArena]
+  have hphE : (ofPagePair emptyArena).beginUnperm.cleanPhase = 2 := by
+    rw [hEmptyEq]
+  have hrkE : (ofPagePair emptyArena).beginUnperm.unpermRank = 262 := by
+    rw [hEmptyEq]
+    simp only [unpermRank, PagePairState.jobPot, PagePairState.phi, PagePairState.dev,
+      emptyArena, mkTrueArena, Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
+    decide
+  obtain ⟨_, _, hreachE⟩ := runUnpermSteps_rank_le _ hvE (by omega)
   obtain ⟨_, _, _, hnoopMig, _⟩ := beginUnperm_spec uActiveMig_valid
   obtain ⟨_, _, _, hnoopP1, _⟩ := beginUnperm_spec uPhase1_valid
   obtain ⟨_, _, _, hnoopP4, _⟩ := beginUnperm_spec uPhase4_valid
-  obtain ⟨_, _, _, _, _, _, _, hnoopMigStep⟩ := unpermStep_spec.{0} uActiveMig_valid
-  obtain ⟨_, _, _, _, _, _, _, hnoopP4Step⟩ := unpermStep_spec.{0} uPhase4_valid
+  obtain ⟨_, _, _, _, _, _, _, _, hnoopMigStep⟩ := unpermStep_spec.{0} uActiveMig_valid
+  obtain ⟨_, _, _, _, _, _, _, _, hnoopP4Step⟩ := unpermStep_spec.{0} uPhase4_valid
   refine ⟨hnoopMig (fun h => by
       have h1 : uActiveMig.st.virtLen false = 1 := by decide
       omega),
     hnoopP1 (by decide), hnoopP4 (by decide),
-    hvE, hposE', hle2E, (hreachE le_rfl).1,
-    unpermRank_lt_of_unpermStep hvE hposE' (by omega),
+    hvE, hphE, by rw [hEmptyEq], by rw [hEmptyEq], hrkE, (hreachE le_rfl).1,
+    unpermRank_lt_of_unpermStep hvE (by omega) (by omega),
     Prod.ext (hnoopMigStep (Or.inl rfl)).1 (hnoopMigStep (Or.inl rfl)).2,
     Prod.ext (hnoopP4Step (Or.inr rfl)).1 (hnoopP4Step (Or.inr rfl)).2,
     uPhase2Mid_valid.toPhys_lt (by decide),
@@ -443,11 +453,12 @@ theorem end_to_end_unpermutation (arr : ℕ → ℕ) :
     let rP2m := uPhase2Mid.unpermStep
     let rWrap := uWrapMid.unpermStep
     let rP3 := uPhase3.unpermStep
+    uBeg = uPhase1 ∧ uBeg.unpermRank = 969 ∧
     rFin.1.Valid ∧ rFin.1.cleanPhase = 4 ∧ rFin.2.length ≤ 969 ∧
     (∀ idx < 152, rFin.1.toPhys true idx = idx) ∧
     (∀ idx < 152, rFin.1.virtAt (applySwaps rFin.2 arr) true idx =
       uPhase0.virtAt arr true idx) ∧
-    rP1.1.Valid ∧ rP1.2.length ≤ 1 ∧
+    rP1.1.Valid ∧ 0 < rP1.1.cleanPhase ∧ rP1.2.length ≤ 1 ∧
     rP1.1.virtAt (applySwaps rP1.2 arr) true 0 = uPhase1.virtAt arr true 0 ∧
     rP2z.1.Valid ∧ rP2z.2.length ≤ 1 ∧
     rP2z.1.virtAt (applySwaps rP2z.2 arr) true 0 = uPhase2Zero.virtAt arr true 0 ∧
@@ -458,34 +469,35 @@ theorem end_to_end_unpermutation (arr : ℕ → ℕ) :
     rP3.1.Valid ∧ rP3.2.length ≤ 1 ∧
     rP3.1.virtAt (applySwaps rP3.2 arr) true 96 = uPhase3.virtAt arr true 96 := by
   dsimp only
-  obtain ⟨hstBeg, hvBeg, hposImp, _, htpBeg⟩ := beginUnperm_spec uPhase0_valid
-  obtain ⟨hposBeg, _⟩ := hposImp ⟨rfl, by decide⟩
-  have hrkBeg_le : uPhase0.beginUnperm.unpermRank ≤ 969 := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hjp, _⟩ := stage_witness_checks
-    have hstBeg' : uPhase0.beginUnperm.st = startArena := hstBeg
-    unfold unpermRank
-    rw [hstBeg', hjp]
-    dsimp only [startArena, mkTrueArena]
-    split_ifs <;> omega
+  obtain ⟨_, hvBeg, heqBeg, _, htpBeg⟩ := beginUnperm_spec uPhase0_valid
+  have hBegEq : uPhase0.beginUnperm = uPhase1 := by
+    rw [heqBeg ⟨rfl, by decide⟩]
+    simp [uPhase0, uPhase1, ofPagePair, startArena, mkTrueArena]
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hrkP1, _⟩ := stage_witness_checks
+  have hrkBeg : uPhase0.beginUnperm.unpermRank = 969 := hBegEq.symm ▸ hrkP1
   obtain ⟨hv_f, _, _, _, hlen_f, _, hvirt_f⟩ := iterSwaps_spec unpermStep
     (fun w (_ : Unit) => w.Valid) id
     (fun w => w.st.pageSize) (fun w => w.st.virtLen) (fun w => w.st.totalItems)
     (fun w arr side idx => w.virtAt arr side idx)
     (fun h =>
-      let ⟨a, b, c, d, e, f, g, _⟩ := unpermStep_spec h
+      let ⟨a, _, b, c, d, e, f, g, _⟩ := unpermStep_spec h
       ⟨a, b, c, d, e, f, g⟩) 969 (i := ()) hvBeg
-  obtain ⟨_, _, hreach⟩ := runUnpermSteps_rank_le 969 hvBeg hposBeg
-  obtain ⟨hph4, hid⟩ := hreach hrkBeg_le
-  have hvlBeg : uPhase0.beginUnperm.st.virtLen true = 152 := by
-    rw [hstBeg]
+  have hposBeg : 0 < uPhase0.beginUnperm.cleanPhase := by
+    rw [hBegEq]
     decide
-  obtain ⟨hv1, _, _, _, hlen1, _, hvirt1, _⟩ := unpermStep_spec uPhase1_valid
-  obtain ⟨hv2z, _, _, _, hlen2z, _, hvirt2z, _⟩ := unpermStep_spec uPhase2Zero_valid
-  obtain ⟨hv2m, _, _, _, hlen2m, _, hvirt2m, _⟩ := unpermStep_spec uPhase2Mid_valid
-  obtain ⟨hvw, _, _, _, hlenw, _, hvirtw, _⟩ := unpermStep_spec uWrapMid_valid
-  obtain ⟨hv3, _, _, _, hlen3, _, hvirt3, _⟩ := unpermStep_spec uPhase3_valid
-  refine ⟨hv_f, hph4, hlen_f, fun idx hidx => hid idx (by omega), fun idx hidx => ?_,
-    hv1, hlen1, hvirt1 arr true 0 (by decide),
+  obtain ⟨_, _, hreach⟩ := runUnpermSteps_rank_le 969 hvBeg hposBeg
+  obtain ⟨hph4, hid⟩ := hreach hrkBeg.le
+  have hvlBeg : uPhase0.beginUnperm.st.virtLen true = 152 := by
+    rw [hBegEq]
+    decide
+  obtain ⟨hv1, hpos1, _, _, _, hlen1, _, hvirt1, _⟩ := unpermStep_spec uPhase1_valid
+  obtain ⟨hv2z, _, _, _, _, hlen2z, _, hvirt2z, _⟩ := unpermStep_spec uPhase2Zero_valid
+  obtain ⟨hv2m, _, _, _, _, hlen2m, _, hvirt2m, _⟩ := unpermStep_spec uPhase2Mid_valid
+  obtain ⟨hvw, _, _, _, _, hlenw, _, hvirtw, _⟩ := unpermStep_spec uWrapMid_valid
+  obtain ⟨hv3, _, _, _, _, hlen3, _, hvirt3, _⟩ := unpermStep_spec uPhase3_valid
+  refine ⟨hBegEq, hrkBeg, hv_f, hph4, hlen_f, fun idx hidx => hid idx (by omega),
+    fun idx hidx => ?_,
+    hv1, hpos1 (by decide), hlen1, hvirt1 arr true 0 (by decide),
     hv2z, hlen2z, hvirt2z arr true 0 (by decide),
     hv2m, hlen2m, hvirt2m arr true 1 (by decide),
     hvw, hlenw, hvirtw arr true 252 (by decide),

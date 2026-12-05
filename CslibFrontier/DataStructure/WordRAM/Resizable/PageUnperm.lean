@@ -64,9 +64,8 @@ tracked by `#3167` and `#5356`.
 
 ## Main results
 
-* `PageUnpermState.effCleanPage_involutive`, `PageUnpermState.valid_ofPagePair`,
-  `PageUnpermState.Valid.toPhys_lt`, `PageUnpermState.Valid.toPhys_inj`: involution, initial
-  validity, and bijection bounds for `toPhys`.
+* `PageUnpermState.effCleanPage_involutive`, `PageUnpermState.Valid.toPhys_lt`,
+  `PageUnpermState.Valid.toPhys_inj`: involution and bijection bounds for `toPhys`.
 * `PageUnpermState.beginUnperm_spec`, `PageUnpermState.unpermStep_spec`: exact invariant,
   virtual-array, and bounded-swap (`≤ 1` per step) preservation across entry and single steps
   (composable via `iterSwaps_spec`).
@@ -419,14 +418,15 @@ theorem Valid.toPhys_inj {u : PageUnpermState} (hv : u.Valid)
   · rw [toPhys_of_not_cleanSwap u hcs, toPhys_of_not_cleanSwap u hcs] at heq
     exact hv.wb.valid.toPhys_inj h₁ h₂ heq
 
-/-- `beginUnperm` leaves `u.st` unchanged, preserves `Valid`, enters
-`0 < cleanPhase ∧ cleanPhase ≤ 2` when `cleanPhase = 0` and `virtLen false = 0` (acting as a
-no-op otherwise), and leaves `toPhys` identical on every coordinate. -/
+/-- `beginUnperm` leaves `u.st` unchanged, preserves `Valid`, transitions to
+`⟨u.st, if u.st.job = .idle then 2 else 1, 0, 0⟩` when `cleanPhase = 0` and `virtLen false = 0`
+(acting as a no-op otherwise), and leaves `toPhys` identical on every coordinate. -/
 theorem beginUnperm_spec {u : PageUnpermState} (hv : u.Valid) :
     let u' := u.beginUnperm
     u'.st = u.st ∧
     u'.Valid ∧
-    (u.cleanPhase = 0 ∧ u.st.virtLen false = 0 → 0 < u'.cleanPhase ∧ u'.cleanPhase ≤ 2) ∧
+    (u.cleanPhase = 0 ∧ u.st.virtLen false = 0 →
+      u' = ⟨u.st, if u.st.job = .idle then 2 else 1, 0, 0⟩) ∧
     (¬(u.cleanPhase = 0 ∧ u.st.virtLen false = 0) → u' = u) ∧
     (∀ side idx, u'.toPhys side idx = u.toPhys side idx) := by
   dsimp only
@@ -448,9 +448,7 @@ theorem beginUnperm_spec {u : PageUnpermState} (hv : u.Valid) :
     have hnot0 : ¬(u.cleanPhase = 2 ∧ 0 < u.cleanOff) := by omega
     refine ⟨rfl, Valid.mk_phase12_auto hv.wb hf0 ht0 (Nat.zero_le _)
         (fun _ h => absurd h (Nat.not_lt_zero _)),
-      fun _ => by
-        dsimp only
-        split_ifs <;> decide,
+      fun _ => rfl,
       fun h => absurd hc h,
       fun side idx => by rw [toPhys_of_not_cleanSwap _ hnot1, toPhys_of_not_cleanSwap u hnot0]⟩
   · rw [ite_eq_right hc]
@@ -461,6 +459,7 @@ theorem beginUnperm_spec {u : PageUnpermState} (hv : u.Valid) :
 private abbrev UnpermStepPost.{u} (w : PageUnpermState)
     (res : PageUnpermState × List PhysSwap) : Prop :=
   res.1.Valid ∧
+  0 < res.1.cleanPhase ∧
   res.1.st.pageSize = w.st.pageSize ∧
   res.1.st.virtLen = w.st.virtLen ∧
   res.1.st.totalItems = w.st.totalItems ∧
@@ -472,22 +471,22 @@ private abbrev UnpermStepPost.{u} (w : PageUnpermState)
 private theorem unpermStep_lift_spec.{u} {w : PageUnpermState}
     {res : PagePairState × List PhysSwap} {ph' vp' : ℕ}
     (hnot : ¬(w.cleanPhase = 2 ∧ 0 < w.cleanOff))
-    (hv' : (⟨res.1, ph', vp', 0⟩ : PageUnpermState).Valid)
+    (hv' : (⟨res.1, ph', vp', 0⟩ : PageUnpermState).Valid) (hph' : 0 < ph')
     (hps : res.1.pageSize = w.st.pageSize) (hvl : res.1.virtLen = w.st.virtLen)
     (hti : res.1.totalItems = w.st.totalItems) (hlen : res.2.length ≤ 1)
     (hsw : ∀ sw ∈ res.2, sw.p₁ < w.st.totalItems ∧ sw.p₂ < w.st.totalItems)
     (hvirt : ∀ {α : Type u} (arr : ℕ → α) (side : Bool) (idx : ℕ), idx < w.st.virtLen side →
       res.1.virtAt (applySwaps res.2 arr) side idx = w.st.virtAt arr side idx) :
     UnpermStepPost.{u} w (⟨res.1, ph', vp', 0⟩, res.2) :=
-  ⟨hv', hps, hvl, hti, hlen, hsw, fun arr side idx hidx => by
+  ⟨hv', hph', hps, hvl, hti, hlen, hsw, fun arr side idx hidx => by
     simpa only [virtAt, PagePairState.virtAt, toPhys_of_cleanOff_zero,
       toPhys_of_not_cleanSwap w hnot] using hvirt arr side idx hidx⟩
 
 private theorem unpermStep_noop_spec.{u} {w : PageUnpermState} {ph' vp' : ℕ}
     (hnot : ¬(w.cleanPhase = 2 ∧ 0 < w.cleanOff))
-    (hv' : (⟨w.st, ph', vp', 0⟩ : PageUnpermState).Valid) :
+    (hv' : (⟨w.st, ph', vp', 0⟩ : PageUnpermState).Valid) (hph' : 0 < ph') :
     UnpermStepPost.{u} w (⟨w.st, ph', vp', 0⟩, []) :=
-  unpermStep_lift_spec (res := (w.st, [])) hnot hv' rfl rfl rfl (Nat.zero_le 1) (by simp)
+  unpermStep_lift_spec (res := (w.st, [])) hnot hv' hph' rfl rfl rfl (Nat.zero_le 1) (by simp)
     (fun _ _ _ _ => rfl)
 
 private theorem unpermStep_phase2_swap_spec.{u} {w : PageUnpermState}
@@ -520,18 +519,20 @@ private theorem unpermStep_phase2_swap_spec.{u} {w : PageUnpermState}
     ⟨hv.wb, show 2 ≤ 4 by decide, fun h => absurd rfl h, fun _ => ⟨hf0, ht0⟩, fun _ => hj,
       fun _ v hv' => hv.prefix_fixed_le2 (by omega) (by omega) (by simpa using hv'),
       fun _ _ => hvp_lt.le, fun _ _ => ⟨hvp_lt, hoff_lt, hP_ne⟩, nofun, nofun⟩
-  refine ⟨hv', rfl, rfl, rfl, le_rfl, fun sw hm => (List.mem_singleton.mp hm) ▸ hsw,
+  refine ⟨hv', Nat.zero_lt_two, rfl, rfl, rfl, le_rfl,
+    fun sw hm => (List.mem_singleton.mp hm) ▸ hsw,
     fun arr side idx _ => by
       simpa only [applySwaps_cons, applySwaps_nil, virtAt, toPhys] using hvirt arr side idx⟩
 
-/-- Single `unpermStep` preserves `Valid`, emits `≤ 1` swap strictly inside `[0, u.st.totalItems)`,
-preserves `virtAt` on both sides, and acts as the no-op `(u, [])` when
+/-- Single `unpermStep` preserves `Valid` and `0 < cleanPhase`, emits `≤ 1` swap strictly inside
+`[0, u.st.totalItems)`, preserves `virtAt` on both sides, and acts as the no-op `(u, [])` when
 `u.cleanPhase = 0 ∨ u.cleanPhase = 4`. -/
 theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
     let res := u.unpermStep
     let u' := res.1
     let sws := res.2
     u'.Valid ∧
+    (0 < u.cleanPhase → 0 < u'.cleanPhase) ∧
     u'.st.pageSize = u.st.pageSize ∧
     u'.st.virtLen = u.st.virtLen ∧
     u'.st.totalItems = u.st.totalItems ∧
@@ -544,8 +545,8 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
   by_cases h04 : u.cleanPhase = 0 ∨ u.cleanPhase = 4
   · rcases h04 with hp | hp <;> simp [unpermStep, hp, hv]
   · suffices hpost : UnpermStepPost u u.unpermStep by
-      obtain ⟨a, b, c, d, e, f, g⟩ := hpost
-      exact ⟨a, b, c, d, e, f, g, fun h => absurd h h04⟩
+      obtain ⟨a, b, c, d, e, f, g, h⟩ := hpost
+      exact ⟨a, fun _ => b, c, d, e, f, g, h, fun h' => absurd h' h04⟩
     obtain ⟨hf0, ht0⟩ := hv.src_empty (by omega)
     have hpf : u.cleanPhase ≤ 2 → ∀ v < u.cleanVp, u.st.pageOf true v = v :=
       fun h _ => hv.prefix_fixed_le2 (by omega) h
@@ -557,12 +558,12 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
       split_ifs with hj
       · exact unpermStep_noop_spec (by omega) (Valid.mk_phase12 hv.wb (Or.inr ⟨rfl, hj⟩)
           hf0 ht0 (min_le_right _ _) fun v hv' =>
-            hpf (by omega) v (lt_of_lt_of_le hv' (min_le_left _ _)))
+            hpf (by omega) v (lt_of_lt_of_le hv' (min_le_left _ _))) Nat.zero_lt_two
       · obtain ⟨hwb', hps', hvl', hti', hlen', hsw', hvirt'⟩ := PagePairState.tick_driftInv hv.wb
         obtain ⟨hf0', ht0', hpref'⟩ := PagePairState.tick_prefix_fixed hv.wb.valid hv.wb.jobValid
           hf0 ht0 (fun v hv' => hpf (by omega) v (lt_of_lt_of_le hv' (min_le_left _ _)))
         exact unpermStep_lift_spec (by omega)
-          (Valid.mk_phase12 hwb' (Or.inl rfl) hf0' ht0' (min_le_right _ _) hpref')
+          (Valid.mk_phase12 hwb' (Or.inl rfl) hf0' ht0' (min_le_right _ _) hpref') Nat.zero_lt_one
           hps' hvl' hti' hlen' hsw' hvirt'
     | 2 =>
       have hj : u.st.job = .idle := hv.job_idle (by omega)
@@ -572,10 +573,10 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
         split_ifs with hdone hP_eq
         · exact unpermStep_noop_spec (by omega) (Valid.mk_phase3 hv.wb hf0 ht0
             (fun v hv' => hpf (by omega) v (lt_of_lt_of_le hv' hdone))
-            hj (Nat.zero_le _) (fun _ ht => absurd ht (Nat.not_lt_zero _)))
+            hj (Nat.zero_le _) (fun _ ht => absurd ht (Nat.not_lt_zero _))) (by decide)
         · exact unpermStep_noop_spec (by omega) (Valid.mk_phase12 hv.wb (Or.inr ⟨rfl, hj⟩)
             hf0 ht0 (Nat.lt_of_not_ge hdone) fun v hv' =>
-              (Nat.lt_succ_iff.mp hv').eq_or_lt.elim (· ▸ hP_eq) (hpf (by omega) v))
+              (Nat.lt_succ_iff.mp hv').eq_or_lt.elim (· ▸ hP_eq) (hpf (by omega) v)) Nat.zero_lt_two
         · simpa only [UnpermStepPost, hoff0, Nat.add_zero, Nat.zero_add] using
             unpermStep_phase2_swap_spec hv hp hj (Nat.lt_of_not_ge hdone)
               (hoff0.symm ▸ hv.wb.valid.pageSize_pos) hP_eq
@@ -587,14 +588,14 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
           obtain ⟨hv_c, htp_c⟩ := hv.phase2_commit hp (by omega)
           obtain ⟨hps, _, _, _, hvl, hti⟩ :=
             (u.st.swapPhysPages (u.st.pageOf true u.cleanVp) u.cleanVp).maybeStartJob_meta
-          exact ⟨hv_c, hps, hvl, hti, Nat.zero_le 1, by simp, fun arr side idx _ => by
-            rw [applySwaps_nil, virtAt, virtAt, htp_c]⟩
+          exact ⟨hv_c, by split_ifs <;> exact Nat.succ_pos _, hps, hvl, hti, Nat.zero_le 1, by simp,
+            fun arr side idx _ => by rw [applySwaps_nil, virtAt, virtAt, htp_c]⟩
     | 3 =>
       have hj0 : u.st.job = .idle := hv.job_idle (by omega)
       obtain ⟨_, htail_id⟩ := hv.phase3_tail hp
       rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
       split_ifs with hdone_t
-      · exact unpermStep_noop_spec (by omega) (hv.phase3_done hp hdone_t)
+      · exact unpermStep_noop_spec (by omega) (hv.phase3_done hp hdone_t) (by decide)
       · have hvp_lt_tc : u.cleanVp < u.st.tailCount true := Nat.lt_of_not_ge hdone_t
         have hti := hv.totalPages_eq_true (by omega) ▸ u.st.totalItems_eq
         obtain ⟨hv1, hps1, hfp1, htc1, _, hpo1, _, _, hj1, hsw_len, hsw_lt', htp_f, hvirt_sw⟩ :=
@@ -604,20 +605,15 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
             (hv.totalPages_eq_true (by omega) ▸ Nat.le_add_right _ _) (by omega)
         have hj1' := hj1.trans hj0
         have hwb1 : (u.st.swapTailSlots (u.st.tailPhys true u.cleanVp)
-            (u.st.fullPages true * u.st.pageSize + u.cleanVp)).1.WellBalanced := by
-          refine ⟨hv1, ?_, ?_, Nat.zero_le _, ?_, ?_⟩
-          · rw [hps1]
-            exact hv.wb.pageSize_ge
-          · unfold PagePairState.JobValid
-            rw [hj1']
-            trivial
-          · rw [ite_eq_left hj1']
-            unfold PagePairState.phi
-            rw [hps1, hfp1, htc1]
-            simpa [PagePairState.phi, hj0] using hv.wb.pot_bound
-          · unfold PagePairState.ActiveSideBound
-            rw [hj1']
-            trivial
+            (u.st.fullPages true * u.st.pageSize + u.cleanVp)).1.WellBalanced :=
+          ⟨hv1, by simpa only [hps1] using hv.wb.pageSize_ge,
+            by simp [PagePairState.JobValid, hj1'], Nat.zero_le _,
+            by
+              rw [ite_eq_left hj1']
+              unfold PagePairState.phi
+              rw [hps1, hfp1, htc1]
+              simpa [PagePairState.phi, hj0] using hv.wb.pot_bound,
+            by simp [PagePairState.ActiveSideBound, hj1']⟩
         exact unpermStep_lift_spec (by omega) (Valid.mk_phase3 hwb1 (hfp1.symm ▸ hf0)
             ((congrFun htc1 false).trans ht0)
             (fun v hv' => hpo1 ▸ hv.prefix_fixed_ge3 (by omega) (hfp1 ▸ hv')) hj1'
@@ -625,7 +621,7 @@ theorem unpermStep_spec {u : PageUnpermState} (hv : u.Valid) :
               rw [hfp1, hps1]
               exact prefix_succ_of_swap (fun t' ht' => htp_f true t' (by omega)) htail_id
                 (fun t' ht' h => ht'.ne (hv.wb.valid.tailPhys_inj (by omega) hvp_lt_tc h).2)
-                (fun _ ht' => (Nat.add_lt_add_left ht' _).ne) t ht))
+                (fun _ ht' => (Nat.add_lt_add_left ht' _).ne) t ht)) (by decide)
           hps1 (funext fun _ => by simp only [PagePairState.virtLen, hfp1, hps1, htc1])
           (by simp only [PagePairState.totalItems, PagePairState.virtLen, hfp1, hps1, htc1])
           hsw_len hsw_lt' hvirt_sw
@@ -640,9 +636,9 @@ equals `0` when `cleanPhase = 0 ∨ 4 ≤ cleanPhase`, and strictly decreases by
   if u.cleanPhase = 0 ∨ 4 ≤ u.cleanPhase then
     0
   else if u.cleanPhase = 3 then
-    u.st.tailCount true - min u.cleanVp (u.st.tailCount true) + 1
+    u.st.tailCount true - u.cleanVp + 1
   else
-    4 * B + 2 + 2 * u.st.jobPot + (Q - min u.cleanVp Q) * (B + 2) - u.cleanOff +
+    4 * B + 2 + 2 * u.st.jobPot + (Q - u.cleanVp) * (B + 2) - u.cleanOff +
       if u.cleanPhase = 1 then 1 else 0
 
 /-- Every `unpermStep` while `0 < u.cleanPhase < 4` strictly decreases `unpermRank` by `≥ 1`. -/
@@ -662,8 +658,8 @@ theorem unpermRank_lt_of_unpermStep {u : PageUnpermState}
       omega
     · obtain ⟨hps', hcases⟩ :=
         PagePairState.tick_job_progress hv.wb.jobValid hv.wb.side_bound (by omega) hj
-      simp only [unpermRank, hp, hoff0, Nat.min_eq_left hvp_le, Nat.min_eq_left (min_le_right _ _),
-        hps', Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
+      simp only [unpermRank, hp, hoff0, hps',
+        Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
       rcases hcases with ⟨hfp_le, hjp_lt⟩ | ⟨hfp_inc, hjp_drop⟩
       · have hmul_le := Nat.mul_le_mul_right (u.st.pageSize + 2)
           (show u.st.tick.1.fullPages true - min u.cleanVp (u.st.tick.1.fullPages true) ≤
@@ -683,30 +679,26 @@ theorem unpermRank_lt_of_unpermStep {u : PageUnpermState}
     rw [ite_eq_right (by decide), ite_eq_left rfl]
     split
     next hoff0 =>
-      have hvp_le := hv.phase12_vp (by omega) (by omega)
       split_ifs with hdone_p hP_eq
       · have htc_lt := hv.wb.valid.tailCount_lt true
-        simp only [unpermRank, hp, hoff0, Nat.zero_min, Nat.sub_zero,
+        simp only [unpermRank, hp, hoff0, Nat.sub_zero,
           Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
         omega
       · have hms := hmul_step (Nat.lt_of_not_ge hdone_p)
-        simp only [unpermRank, hp, hoff0, Nat.min_eq_left hvp_le,
-          Nat.min_eq_left (by omega : u.cleanVp + 1 ≤ u.st.fullPages true),
+        simp only [unpermRank, hp, hoff0,
           Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
         omega
-      · have hms := hmul_step (Nat.lt_of_not_ge hdone_p)
-        simp only [unpermRank, hp, hoff0, Nat.min_eq_left hvp_le,
+      · simp only [unpermRank, hp, hoff0,
           Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
         omega
     next hoff0 =>
       obtain ⟨hvp_lt, hoff_le, _⟩ := hv.phase2_pos hp (Nat.pos_of_ne_zero hoff0)
-      have hms := hmul_step hvp_lt
       split
       next hoff_lt =>
-        simp only [unpermRank, hp, Nat.min_eq_left hvp_lt.le,
-          Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
+        simp only [unpermRank, hp, Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
         omega
       next hoff_lt =>
+        have hms := hmul_step hvp_lt
         have hoff_eq : u.cleanOff = u.st.pageSize := by omega
         set st_c := u.st.swapPhysPages (u.st.pageOf true u.cleanVp) u.cleanVp
         have hjp_c : st_c.maybeStartJob.jobPot ≤ u.st.jobPot := st_c.maybeStartJob_jobPot_le
@@ -720,8 +712,7 @@ theorem unpermRank_lt_of_unpermStep {u : PageUnpermState}
         dsimp only
         rw [hms_ps, hms_fp, show st_c.pageSize = u.st.pageSize from rfl,
           show st_c.fullPages = u.st.fullPages from rfl, ite_eq_right hph'.1, ite_eq_right hph'.2]
-        simp only [hp, hoff_eq, Nat.min_eq_left hvp_lt.le,
-          Nat.min_eq_left (by omega : u.cleanVp + 1 ≤ u.st.fullPages true),
+        simp only [hp, hoff_eq, Nat.min_eq_left (by omega : u.cleanVp + 1 ≤ u.st.fullPages true),
           Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
         omega
   | 3 =>
@@ -732,9 +723,7 @@ theorem unpermRank_lt_of_unpermStep {u : PageUnpermState}
       obtain ⟨_, _, htc1, _, _, _, _, _⟩ :=
         PagePairState.swapTailSlots_meta_eq u.st (u.st.tailPhys true u.cleanVp)
           (u.st.fullPages true * u.st.pageSize + u.cleanVp)
-      simp only [unpermRank, htc1, hp, Nat.min_eq_left hlt_tc.le,
-        Nat.min_eq_left (by omega : u.cleanVp + 1 ≤ u.st.tailCount true),
-        Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
+      simp only [unpermRank, htc1, hp, Nat.reduceEqDiff, Nat.reduceLeDiff, or_self, ↓reduceIte]
       omega
   | 0 | _ + 4 => omega
 
@@ -760,11 +749,8 @@ theorem runUnpermSteps_rank_le (k : ℕ) {u : PageUnpermState}
     | succ m ih =>
       intro w hw hpw
       dsimp only [iterSwaps]
-      have hpw1 : 0 < w.unpermStep.1.cleanPhase := by
-        unfold unpermStep
-        dsimp only
-        split_ifs <;> dsimp only <;> omega
-      obtain ⟨hpos', hrk'⟩ := ih (unpermStep_spec.{0} hw).1 hpw1
+      obtain ⟨hw1, hpos1, _, _, _, _, _, _, hnoop⟩ := unpermStep_spec.{0} hw
+      obtain ⟨hpos', hrk'⟩ := ih hw1 (hpos1 hpw)
       refine ⟨hpos', ?_⟩
       by_cases hlt4 : w.cleanPhase < 4
       · have hdec := unpermRank_lt_of_unpermStep hw hpw hlt4
@@ -772,14 +758,10 @@ theorem runUnpermSteps_rank_le (k : ℕ) {u : PageUnpermState}
       · have h4 : w.cleanPhase = 4 := by
           have := hw.phase_le
           omega
-        have hstep4 : w.unpermStep.1 = w := by
-          unfold unpermStep
-          dsimp only
-          rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
         have hr0 : w.unpermRank = 0 := by
           unfold unpermRank
           simp [h4]
-        rw [hstep4, hr0] at hrk' ⊢
+        rw [(hnoop (Or.inr h4)).1, hr0] at hrk' ⊢
         omega
   obtain ⟨hpos', hrk'⟩ := hcore k hv hpos
   refine ⟨hpos', hrk', fun hle => ?_⟩
@@ -788,7 +770,7 @@ theorem runUnpermSteps_rank_le (k : ℕ) {u : PageUnpermState}
     (fun w => w.st.pageSize) (fun w => w.st.virtLen) (fun w => w.st.totalItems)
     (fun w arr side idx => w.virtAt arr side idx)
     (fun h =>
-      let ⟨a, b, c, d, e, f, g, _⟩ := unpermStep_spec h
+      let ⟨a, _, b, c, d, e, f, g, _⟩ := unpermStep_spec h
       ⟨a, b, c, d, e, f, g⟩) k (i := ()) hv
   have h4 : (iterSwaps unpermStep k u).1.cleanPhase = 4 := by
     by_contra hne4

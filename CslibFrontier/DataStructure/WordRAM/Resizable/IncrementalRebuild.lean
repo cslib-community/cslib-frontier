@@ -2721,257 +2721,6 @@ theorem swapTailSlots_meta_eq (st : PagePairState) (p₁ p₂ : ℕ) :
   unfold swapTailSlots swapTailSlotsState
   split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private def jobNotFalse : PageJob → Prop
-  | .promote false _ | .demoteSwap false _ | .demoteBuild false _ => False
-  | _ => True
-
-private structure PrefixFixed (st : PagePairState) (k : ℕ) : Prop where
-  pageSize_pos : 0 < st.pageSize
-  fp_false : st.fullPages false = 0
-  tc_false : st.tailCount false = 0
-  job_true : jobNotFalse st.job
-  k_le : k ≤ st.fullPages true
-  fixed_lt : ∀ vp < k, st.pageOf true vp = vp ∧ st.ownerSide vp = true ∧ st.ownerVp vp = vp
-  ge_of_ge : ∀ vp, k ≤ vp → vp < st.fullPages true → k ≤ st.pageOf true vp
-  own_ge_of_ge : ∀ P, k ≤ P → P < st.fullPages true → k ≤ st.ownerVp P
-  own_ge_of_ge_vp : ∀ vp, k ≤ vp → vp < st.fullPages true → k ≤ st.ownerVp (st.pageOf true vp)
-
-private theorem PrefixFixed.of_valid {st : PagePairState} (hv : st.Valid) (hjv : st.JobValid)
-    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
-    {k : ℕ} (hk : k ≤ st.fullPages true) (hpref : ∀ vp < k, st.pageOf true vp = vp) :
-    PrefixFixed st k where
-  pageSize_pos := hv.pageSize_pos
-  fp_false := hf0
-  tc_false := ht0
-  job_true := by
-    have := hv.pageSize_pos
-    unfold JobValid at hjv
-    cases hj : st.job with
-    | idle => trivial
-    | promote s cur | demoteSwap s cur | demoteBuild s cur =>
-      rw [hj] at hjv
-      cases s
-      · omega
-      · trivial
-  k_le := hk
-  fixed_lt := fun vp hvp => by
-    have hpo := hpref vp hvp
-    obtain ⟨hos, hov⟩ := hv.owner_pageOf true vp (hvp.trans_le hk)
-    rw [hpo] at hos hov
-    exact ⟨hpo, hos, hov⟩
-  ge_of_ge := fun vp hlo hhi => by
-    by_contra hlt
-    have hpo := hpref (st.pageOf true vp) (Nat.lt_of_not_ge hlt)
-    obtain ⟨_, hov⟩ := hv.owner_pageOf true vp hhi
-    obtain ⟨_, hov2⟩ := hv.owner_pageOf true (st.pageOf true vp)
-      ((Nat.lt_of_not_ge hlt).trans_le hk)
-    rw [hpo] at hov2
-    omega
-  own_ge_of_ge := fun P hlo hhi => by
-    have htot : st.totalPages = st.fullPages true := by
-      unfold totalPages
-      rw [hf0, Nat.zero_add]
-    obtain ⟨hvpP, hpo⟩ := hv.pageOf_owner P (htot ▸ hhi)
-    have hos : st.ownerSide P = true := by
-      cases hs : st.ownerSide P
-      · rw [hs, hf0] at hvpP
-        exact absurd hvpP (Nat.not_lt_zero _)
-      · rfl
-    rw [hos] at hpo
-    by_contra hlt
-    have hp := hpref (st.ownerVp P) (Nat.lt_of_not_ge hlt)
-    omega
-  own_ge_of_ge_vp := fun vp hlo hhi => by
-    rw [(hv.owner_pageOf true vp hhi).2]
-    exact hlo
-
-private theorem PrefixFixed.of_same {st st' : PagePairState} {k : ℕ} (hp : PrefixFixed st k)
-    (hps : st'.pageSize = st.pageSize) (hfp : st'.fullPages = st.fullPages)
-    (htc : st'.tailCount false = 0) (hjob : jobNotFalse st'.job)
-    (hpo : st'.pageOf = st.pageOf) (hos : st'.ownerSide = st.ownerSide)
-    (hov : st'.ownerVp = st.ownerVp) : PrefixFixed st' k where
-  pageSize_pos := hps ▸ hp.pageSize_pos
-  fp_false := hfp.symm ▸ hp.fp_false
-  tc_false := htc
-  job_true := hjob
-  k_le := hfp.symm ▸ hp.k_le
-  fixed_lt := fun vp hv => by
-    rw [hpo, hos, hov]
-    exact hp.fixed_lt vp hv
-  ge_of_ge := fun vp h1 h2 => by
-    rw [hfp] at h2
-    rw [hpo]
-    exact hp.ge_of_ge vp h1 h2
-  own_ge_of_ge := fun P h1 h2 => by
-    rw [hfp] at h2
-    rw [hov]
-    exact hp.own_ge_of_ge P h1 h2
-  own_ge_of_ge_vp := fun vp h1 h2 => by
-    rw [hfp] at h2
-    rw [hpo, hov]
-    exact hp.own_ge_of_ge_vp vp h1 h2
-
-private theorem PrefixFixed.maybeStartJob {st : PagePairState} {k : ℕ}
-    (hp : PrefixFixed st k) : PrefixFixed st.maybeStartJob k := by
-  unfold PagePairState.maybeStartJob
-  cases hj : st.job with
-  | promote _ _ | demoteSwap _ _ | demoteBuild _ _ => exact hp
-  | idle =>
-    dsimp only
-    have hf_none : st.startSideJob false = none := by
-      unfold startSideJob
-      rw [hp.tc_false, hp.fp_false]
-      have := hp.pageSize_pos
-      rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-    rw [hf_none]
-    dsimp only
-    split
-    · rename_i j ht
-      unfold startSideJob at ht
-      have hj_true : jobNotFalse j := by
-        split_ifs at ht <;> simp only [Option.some.injEq] at ht <;> subst ht <;> trivial
-      exact hp.of_same rfl rfl hp.tc_false hj_true rfl rfl rfl
-    · exact hp
-
-private theorem PrefixFixed.commitPromote {st : PagePairState} {k : ℕ} (hp : PrefixFixed st k) :
-    PrefixFixed (st.commitPromoteState true)
-      (if k = st.fullPages true then (st.commitPromoteState true).fullPages true else k) := by
-  have htotP : st.totalPages = st.fullPages true := by
-    simp [totalPages, hp.fp_false]
-  have hk_le := hp.k_le
-  dsimp only [commitPromoteState]
-  refine ⟨hp.pageSize_pos, by simp [hp.fp_false], by simp [hp.tc_false], trivial, ?_,
-    fun vp hvp => ?_, fun vp hlo hhi => ?_, fun P hlo hhi => ?_, fun vp hlo hhi => ?_⟩
-  · simp only [Function.update_self]
-    split_ifs <;> omega
-  · by_cases heq : vp = st.fullPages true
-    · simp [heq, set2, htotP]
-    · simp only [Function.update_self] at hvp
-      simp [set2, heq, show vp ≠ st.totalPages by omega,
-        hp.fixed_lt vp (by split_ifs at hvp <;> omega)]
-  · simp only [Function.update_self] at hlo hhi
-    split_ifs at hlo ⊢
-    · omega
-    · by_cases heq : vp = st.fullPages true
-      · simpa [heq, set2, htotP] using hk_le
-      · simpa [set2, heq] using hp.ge_of_ge vp hlo (by omega)
-  · simp only [Function.update_self] at hlo hhi
-    split_ifs at hlo ⊢
-    · omega
-    · by_cases heq : P = st.totalPages
-      · simpa [heq] using hk_le
-      · simpa [heq] using hp.own_ge_of_ge P hlo (by omega)
-  · simp only [Function.update_self] at hlo hhi
-    split_ifs at hlo ⊢
-    · omega
-    · by_cases heq : vp = st.fullPages true
-      · simpa [heq, set2, htotP] using hk_le
-      · simp only [set2, heq, and_false, ↓reduceIte, Function.update_apply]
-        split_ifs
-        · exact hk_le
-        · exact hp.own_ge_of_ge_vp vp hlo (by omega)
-
-private theorem PrefixFixed.commitDemoteSwap {st : PagePairState} {k : ℕ} (hp : PrefixFixed st k) :
-    PrefixFixed (st.commitDemoteSwapState true) k := by
-  have htotP : st.totalPages = st.fullPages true := by
-    simp [totalPages, hp.fp_false]
-  have hk_le := hp.k_le
-  dsimp only [commitDemoteSwapState, swapPhysPages]
-  have hlast_ge : k < st.fullPages true →
-      k ≤ st.pageOf true (st.fullPages true - 1) ∧
-      k ≤ st.ownerVp (st.pageOf true (st.fullPages true - 1)) ∧
-      k ≤ st.ownerVp (st.totalPages - 1) :=
-    fun _ => ⟨hp.ge_of_ge _ (by omega) (by omega), hp.own_ge_of_ge_vp _ (by omega) (by omega),
-      htotP.symm ▸ hp.own_ge_of_ge _ (by omega) (by omega)⟩
-  refine ⟨hp.pageSize_pos, hp.fp_false, hp.tc_false, trivial, hk_le,
-    fun vp hvp => ?_, fun vp hlo hhi => ?_, fun P hlo hhi => ?_, fun vp hlo hhi => ?_⟩
-  · by_cases hk_eq : k = st.fullPages true
-    · subst hk_eq
-      obtain ⟨hpo_l, hos_l, hov_l⟩ := hp.fixed_lt (st.fullPages true - 1) (by omega)
-      rw [htotP, hpo_l, hos_l, hov_l]
-      by_cases hv : vp = st.fullPages true - 1
-      · simp [hv]
-      · simp [hv, hp.fixed_lt vp hvp]
-    · have := hlast_ge (lt_of_le_of_ne hk_le hk_eq)
-      simp [show vp ≠ st.ownerVp (st.pageOf true (st.fullPages true - 1)) by omega,
-        show vp ≠ st.ownerVp (st.totalPages - 1) by omega, show vp ≠ st.totalPages - 1 by omega,
-        show vp ≠ st.pageOf true (st.fullPages true - 1) by omega, hp.fixed_lt vp hvp]
-  · dsimp only at hhi ⊢
-    obtain ⟨hPd_ge, _, _⟩ := hlast_ge (lt_of_le_of_lt hlo hhi)
-    have hge := hp.ge_of_ge vp hlo hhi
-    split_ifs <;> omega
-  · dsimp only at hhi ⊢
-    obtain ⟨_, hvpd_ge, hvpl_ge⟩ := hlast_ge (lt_of_le_of_lt hlo hhi)
-    have hge := hp.own_ge_of_ge P hlo hhi
-    simp only [Function.update_apply]
-    split_ifs <;> omega
-  · dsimp only at hhi ⊢
-    obtain ⟨_, hvpd_ge, hvpl_ge⟩ := hlast_ge (lt_of_le_of_lt hlo hhi)
-    have hge := hp.own_ge_of_ge_vp vp hlo hhi
-    simp only [Function.update_apply]
-    split_ifs <;> omega
-
-private theorem PrefixFixed.commitDemoteBuild {st : PagePairState} {k : ℕ} (hp : PrefixFixed st k) :
-    PrefixFixed (st.commitDemoteBuildState true)
-      (if k = st.fullPages true then (st.commitDemoteBuildState true).fullPages true else k) := by
-  have hk_le := hp.k_le
-  have hfp_d : (st.commitDemoteBuildState true).fullPages true = st.fullPages true - 1 := by
-    simp [commitDemoteBuildState]
-  have hsub {x} (h : x < (st.commitDemoteBuildState true).fullPages true) :
-      x < st.fullPages true := lt_of_lt_of_le (hfp_d ▸ h) (Nat.sub_le _ _)
-  have h0 : (st.commitDemoteBuildState true).fullPages false = 0 ∧
-      (st.commitDemoteBuildState true).tailCount false = 0 := by
-    simp [commitDemoteBuildState, hp.fp_false, hp.tc_false]
-  by_cases hk : k = st.fullPages true
-  · simp only [hk, ↓reduceIte]
-    exact ⟨hp.pageSize_pos, h0.1, h0.2, trivial, le_rfl,
-      fun _ h => hp.fixed_lt _ (hk ▸ hsub h), fun _ h1 h2 => (Nat.not_lt_of_ge h1 h2).elim,
-      fun _ h1 h2 => (Nat.not_lt_of_ge h1 h2).elim, fun _ h1 h2 => (Nat.not_lt_of_ge h1 h2).elim⟩
-  · simp only [hk, ↓reduceIte]
-    exact ⟨hp.pageSize_pos, h0.1, h0.2, trivial,
-      hfp_d.symm ▸ Nat.le_sub_one_of_lt (lt_of_le_of_ne hk_le hk), hp.fixed_lt,
-      fun _ h1 h2 => hp.ge_of_ge _ h1 (hsub h2), fun _ h1 h2 => hp.own_ge_of_ge _ h1 (hsub h2),
-      fun _ h1 h2 => hp.own_ge_of_ge_vp _ h1 (hsub h2)⟩
-
-private theorem PrefixFixed.tick {st : PagePairState} {k : ℕ} (hp : PrefixFixed st k) :
-    PrefixFixed st.tick.1 (if k = st.fullPages true then st.tick.1.fullPages true else k) := by
-  obtain ⟨_, hms_fp, _, _, _, _⟩ := maybeStartJob_meta st.tickOne.1
-  have hiff : ∀ (st₁ : PagePairState), st₁.fullPages = st.fullPages → PrefixFixed st₁ k →
-      PrefixFixed st₁ (if k = st.fullPages true then st₁.fullPages true else k) := fun _ hfp h => by
-    rw [hfp]
-    split_ifs <;> subst_vars <;> exact h
-  unfold PagePairState.tick
-  rw [hms_fp]
-  refine PrefixFixed.maybeStartJob ?_
-  unfold tickOne
-  match hj : st.job with
-  | .idle => exact hiff st rfl hp
-  | .promote false _ | .demoteSwap false _ | .demoteBuild false _ =>
-    exact (hj ▸ hp.job_true).elim
-  | .promote true cur =>
-    dsimp only
-    by_cases hcur : cur < st.pageSize
-    · rw [ite_eq_left hcur]
-      obtain ⟨hps, hfp, htc, _, hpo, hos, hov, _⟩ :=
-        swapTailSlots_meta_eq st (st.tailPhys true cur) (st.totalPages * st.pageSize + cur)
-      exact hiff _ hfp (hp.of_same hps hfp (htc.symm ▸ hp.tc_false) trivial hpo hos hov)
-    · rw [ite_eq_right hcur]
-      exact hp.commitPromote
-  | .demoteSwap true cur =>
-    dsimp only
-    by_cases hcur : cur < st.pageSize
-    · rw [ite_eq_left hcur]
-      exact hiff _ rfl (hp.of_same rfl rfl hp.tc_false trivial rfl rfl rfl)
-    · rw [ite_eq_right hcur]
-      exact hiff _ rfl hp.commitDemoteSwap
-  | .demoteBuild true cur =>
-    dsimp only
-    by_cases hcur : cur < st.pageSize
-    · rw [ite_eq_left hcur]
-      exact hiff _ rfl (hp.of_same rfl rfl hp.tc_false trivial rfl rfl rfl)
-    · rw [ite_eq_right hcur]
-      exact hp.commitDemoteBuild
-
 /-- Once side `false` is empty, a single `tick` keeps side `false` empty and preserves any
 identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
 theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
@@ -2980,13 +2729,66 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
     let st' := st.tick.1
     st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
     ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
-  have hp' := (PrefixFixed.of_valid hv hj hf0 ht0 (min_le_right _ _) hpref).tick
-  refine ⟨hp'.fp_false, hp'.tc_false, fun vp hvp => (hp'.fixed_lt vp ?_).1⟩
-  split_ifs with h
-  · exact lt_of_lt_of_le hvp (min_le_right _ _)
-  · have hlt : k < st.fullPages true := by omega
-    rw [Nat.min_eq_left hlt.le]
-    exact lt_of_lt_of_le hvp (min_le_left _ _)
+  dsimp only [tick]
+  obtain ⟨_, hms_fp, hms_tc, hms_po, _, _⟩ := maybeStartJob_meta st.tickOne.1
+  rw [hms_fp, hms_tc, hms_po]
+  have hB := hv.pageSize_pos
+  have htotP : st.totalPages = st.fullPages true := by simp [totalPages, hf0]
+  unfold JobValid at hj
+  unfold tickOne
+  cases hjob : st.job with
+  | idle => exact ⟨hf0, ht0, hpref⟩
+  | promote s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · obtain ⟨_, hfp, htc, _, hpo, _, _, _⟩ :=
+          swapTailSlots_meta_eq st (st.tailPhys true cur) (st.totalPages * st.pageSize + cur)
+        exact ⟨hfp.symm ▸ hf0, htc.symm ▸ ht0, fun vp hvp => hpo.symm ▸ hpref vp (hfp ▸ hvp)⟩
+      · refine ⟨by simp [commitPromoteState, hf0], by simp [commitPromoteState, ht0],
+          fun vp hvp => ?_⟩
+        dsimp only [commitPromoteState] at hvp ⊢
+        simp only [Function.update_self] at hvp
+        by_cases heq : vp = st.fullPages true
+        · simp [heq, set2, htotP]
+        · simp [set2, heq, hpref vp (by omega)]
+  | demoteSwap s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · exact ⟨hf0, ht0, hpref⟩
+      · obtain ⟨_, hpo_sw, _⟩ := hv.swapPhysPages_spec
+          (p₁ := st.pageOf true (st.fullPages true - 1)) (p₂ := st.totalPages - 1)
+          (by omega) (by omega)
+        refine ⟨hf0, ht0, fun vp hvp => ?_⟩
+        dsimp only [commitDemoteSwapState, swapPhysPages] at hvp
+        have hpo_vp : st.pageOf true vp = vp := hpref vp hvp
+        have hne1 : st.pageOf true vp ≠ st.pageOf true (st.fullPages true - 1) := by
+          intro h
+          have hvp_eq := (hv.pageOf_inj (by omega) (by omega) h).2
+          omega
+        have hne2 : st.pageOf true vp ≠ st.totalPages - 1 := by
+          intro h
+          have hvp_eq : vp = st.fullPages true - 1 := by omega
+          rw [hvp_eq] at hpo_vp
+          omega
+        change (st.swapPhysPages _ _).pageOf true vp = vp
+        rw [hpo_sw true vp (by omega), ite_eq_right hne1, ite_eq_right hne2, hpo_vp]
+  | demoteBuild s cur =>
+    rw [hjob] at hj
+    cases s
+    · omega
+    · dsimp only
+      split_ifs with hcur
+      · exact ⟨hf0, ht0, hpref⟩
+      · refine ⟨by simp [commitDemoteBuildState, hf0], by simp [commitDemoteBuildState, ht0],
+          fun vp hvp => ?_⟩
+        simp only [commitDemoteBuildState, Function.update_self] at hvp ⊢
+        exact hpref vp (by omega)
 
 /-- Background-job potential `16 * st.phi + (if st.job = .idle then 2 * B + 2 else st.remTicks)`,
 measuring remaining background rebalance work. -/
