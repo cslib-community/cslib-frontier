@@ -28,9 +28,9 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing.BLS`,
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`, and
 `CslibFrontier.Crypto.Computational.Pairing.Assumptions`:
 
-1. **Decodable pairing fixture:** constructs `primeDecodableFields`
+1. **Decodable pairing fixture:** uses `primeDecodableFields`
    (`DecodablePrimeOrderGroupFamily`) and `primeDecodablePairing` (`DecodablePairingGroupFamily`)
-   over the additive groups `ZMod p` of prime order from
+   over the additive groups `ZMod p` of prime order, both from
    `CslibFrontierTests.Crypto.PrimeFieldGroups`.
 2. **Word/native BLS execution and encoding boundaries:** exercises `blsWordSign`, `blsWordVerify`,
    prefix-bounded hash reads, rejection of non-canonical bit encodings (`[true, false]`) and
@@ -59,79 +59,6 @@ open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 open scoped ENNReal NNReal
-
-/-! ### Decodable pairing fixture over `primeFields` -/
-
-/-- Canonical decoder for `primeFields`: accepts `w` iff it equals the canonical binary encoding of
-its reduced residue modulo `p.1`. -/
-private def primeDecode (p : PrimeDesc) (w : List Bool) : Option (ZMod p.val) :=
-  if w == ((ofBits w % p.val).bits) then some (ofBits w : ZMod p.val) else none
-
-private theorem primeDecode_encode (p : PrimeDesc) (x : ZMod p.val) :
-    primeDecode p (primeFields.encode p x) = some x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  have hxlt : x.val < p.val := ZMod.val_lt x
-  simp only [primeDecode, ofBits_bits, Nat.mod_eq_of_lt hxlt, beq_self_eq_true,
-    ↓reduceIte, ZMod.natCast_zmod_val]
-
-private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool} {x : ZMod p.val}
-    (h : primeDecode p w = some x) : w = primeFields.encode p x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  simp only [primeDecode] at h
-  split at h
-  · rename_i heq
-    rw [Option.some.injEq] at h
-    have hw : w = (ofBits w % p.val).bits := beq_iff_eq.mp heq
-    have hval : x.val = ofBits w % p.val := by
-      rw [← h, ZMod.val_natCast]
-    simpa only [primeFields, hval] using hw
-  · cases h
-
-private theorem computableInPolyTime_primeIsElem :
-    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encProd encPrime encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encProd encPrime encBits) encPrime := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encProd encPrime encBits) encBits := by fun_prop
-  have hmodBits :
-      ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encProd encPrime encBits) encBits :=
-    ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
-      (computableInPolyTime_val.comp h1)).encoding_comp
-  refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-  dsimp only [primeDecode]
-  cases hbeq : p.2 == ((ofBits p.2 % p.1.val).bits) <;> simp
-
-/-- `primeFields` equipped with its canonical bit-string decoder and polynomial-time membership
-test. -/
-private abbrev primeDecodableFields : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := primeFields
-  decode := primeDecode
-  decode_encode := primeDecode_encode
-  encode_eq_of_decode_eq_some := primeEncode_eq_of_decode_eq_some
-  computableInPolyTime_isElem := computableInPolyTime_primeIsElem
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-/-- Symmetric decodable pairing family over `ZMod p` (`G₀ = G₁ = GT = ZMod p` with generator `1`
-and pairing `(u, v) ↦ u * v`). -/
-private abbrev primeDecodablePairing : DecodablePairingGroupFamily :=
-  DecodablePairingGroupFamily.ofDecodable primeDecodableFields primeFields.self primeFields.self
-    (fun d => LinearMap.mul (ZMod d.val) (ZMod d.val))
-    (fun _ => by simp [primeDecodableFields, primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, primeDecodableFields, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
 
 /-! ### Word/native BLS execution and non-canonical encoding boundaries -/
 
