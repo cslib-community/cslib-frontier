@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Basic
@@ -53,8 +54,10 @@ bounds are to upper bounds. As **additional results proved directly in this form
 proved in Remark 0.8), we establish matching upper bounds and exact degree thresholds for every
 non-integer `r`:
 
-* **Exact degree outside `[0, n]`:** for `n ≥ 1`, evaluation at the fractional point `xᵢ = r / n`
-  rules out degree `1`, yielding `RefutableInDegree … d ↔ 2 ≤ d`
+* **Exact degree outside `[0, n]`:** [Grigoriev, p. 5][Grigoriev2001Knapsack] states that
+  equations-only degree `2` suffices outside `[0, n]` and supplies the degree-`2` identities; for
+  `n ≥ 1` (`[Nonempty ι]`), evaluation at the fractional point `xᵢ = r / n` adds the explicit
+  exclusion of degree `1`, yielding `RefutableInDegree … d ↔ 2 ≤ d`
   (`SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`).
 * **Matching interior upper bound and exact threshold (`j < r < j + 1`, `j < n`):** letting
   `k = min j (n - 1 - j)`, explicit falling-factorial sums of squares (with the symmetry
@@ -68,11 +71,14 @@ non-integer `r`:
   (`SOS.Psatz.knapsackPseudoExpectation`, `SOS.Psatz.not_refutableInDegree_subsetSumPoly_one`).
   Explicit degree-`1` exterior refutations and degree-`(k + 2)` falling-factorial box-product
   refutations match these lower bounds to the exact integer for every non-integer `r`: `1 ≤ d`
-  outside `[0, n]` (`SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`) and
+  outside `[0, n]` for `n ≥ 1` (`[Nonempty ι]`,
+  `SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`) and
   `min j (n - 1 - j) + 2 ≤ d` for `j < r < j + 1`
-  (`SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`), witnessing the exact
-  factor-of-2 degree separation from equations-only `SOS` (`2 * k + 4` vs. `k + 2`, and `2` vs.
-  `1` outside `[0, n]`).
+  (`SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`). Compared with equations-only
+  `SOS`, adding the box inequalities halves the exterior threshold (`2` vs. `1` for `n ≥ 1`) and
+  halves the interior threshold (`2 * k + 4` vs. `k + 2`) whenever `2 * k + 4 ≤ n + 1`; when
+  `2 * k + 4 > n + 1`, equations-only `SOS` saturates at `n + 1` (for example, `n = 1, r = 1/2`
+  gives `2` in both systems, and `n = 5, j = 2` gives `4` vs. `6`).
 
 ## Proof outline
 
@@ -95,13 +101,15 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
    `λ_t(r) = (r)_t (n - r)_t / (n)_{2t}` on degree-`t` harmonics. Under `k < r < n - k` and
    `t ≤ k + 1`, `2 * t ≤ n`, every factor in `λ_t(r)` is strictly positive, proving positive
    semidefiniteness up to degree `min n (2 * k + 3)`.
-4. **Conditioning on `0/1` box inequalities:** For disjoint `A, B ⊆ ι`, expanding
+4. **Conditioning on `0/1` box inequalities:** For disjoint `A, B ⊆ ι` and any `r`, expanding
    `∏_{j ∈ B} (1 - Xⱼ)` and applying the same forward-difference identity shows that
-   `knapsackLinearMap r (p * ∏_{i ∈ A} Xᵢ * ∏_{j ∈ B} (1 - Xⱼ))` equals the positive weight
-   `(r)_{|A|} (n - r)_{|B|} / (n)_{|A| + |B|}` times `knapsackLinearMap (r - |A|)` on the remaining
-   variables `ι \ (A ∪ B)` applied to the restriction `Xᵢ ↦ 1` (`i ∈ A`), `Xⱼ ↦ 0` (`j ∈ B`).
-   Overlapping `A ∩ B` factors out `Xᵢ(1 - Xᵢ) = -boolAxiom i` and vanishes. Applying step 3 to
-   the restricted square establishes `Psatz.PseudoExpectation` up to degree `k + 1`.
+   `knapsackLinearMap r (p * ∏_{i ∈ A} Xᵢ * ∏_{j ∈ B} (1 - Xⱼ))` equals the falling-factorial
+   weight `(r)_{|A|} (n - r)_{|B|} / (n)_{|A| + |B|}` times `knapsackLinearMap (r - |A|)` on the
+   remaining variables `ι \ (A ∪ B)` applied to the restriction `Xᵢ ↦ 1` (`i ∈ A`), `Xⱼ ↦ 0`
+   (`j ∈ B`). Overlapping `A ∩ B` factors out `Xᵢ(1 - Xᵢ) = -boolAxiom i` and vanishes. Under
+   `k < r < n - k` and `|A| + |B| ≤ k + 1`, the conditioning prefactor is positive (outside this
+   range it can be negative), and applying step 3 to the restricted square establishes
+   `Psatz.PseudoExpectation` up to degree `k + 1`.
 
 ## Scope notes
 
@@ -136,15 +144,15 @@ The lower bound is proved directly through Grigoriev's permutation-symmetric pse
   sum-of-squares refutations for `r < 0` and `n < r`
   [Grigoriev, p. 5][Grigoriev2001Knapsack].
 * `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`,
-  `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`: additional exact
-  equations-only degree characterizations proved directly in this formalization for every
-  non-integer `r` (`2 ≤ d` outside `[0, n]`, and `min (2 * min j (n - 1 - j) + 4) (n + 1) ≤ d` for
-  `j < r < j + 1`).
+  `Cslib.Logic.PL.SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`: exact equations-only
+  degree characterizations for every non-integer `r` (`2 ≤ d` outside `[0, n]` for `n ≥ 1`, and
+  `min (2 * min j (n - 1 - j) + 4) (n + 1) ≤ d` for `j < r < j + 1`).
 * `Cslib.Logic.PL.SOS.Psatz.not_refutableInDegree_subsetSumPoly_one`,
   `Cslib.Logic.PL.SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt`,
   `Cslib.Logic.PL.SOS.Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ`: additional
   `0/1` box-inequality Positivstellensatz degree lower bound (`d ≤ k + 1`) and exact degree
-  thresholds (`1 ≤ d` outside `[0, n]`, and `min j (n - 1 - j) + 2 ≤ d` for `j < r < j + 1`).
+  thresholds (`1 ≤ d` outside `[0, n]` for `n ≥ 1`, and `min j (n - 1 - j) + 2 ≤ d` for
+  `j < r < j + 1`).
 
 ## References
 
@@ -1079,10 +1087,18 @@ variable {ι F : Type*} [Field F]
 private noncomputable def flipAlgHom : MvPolynomial ι F →ₐ[F] MvPolynomial ι F :=
   aeval fun i : ι => (1 - X i : MvPolynomial ι F)
 
-private lemma totalDegree_one_sub_X_le (i : ι) :
-    (1 - X i : MvPolynomial ι F).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega)
-    ((totalDegree_X (R := F) i).le))
+private lemma flipAlgHom_involutive (p : MvPolynomial ι F) :
+    flipAlgHom (flipAlgHom p) = p := by
+  have h : (flipAlgHom (ι := ι) (F := F)).comp flipAlgHom = AlgHom.id F _ :=
+    MvPolynomial.algHom_ext fun i => by simp [flipAlgHom]
+  exact AlgHom.congr_fun h p
+
+private lemma flipAlgHom_injective : Function.Injective (flipAlgHom (ι := ι) (F := F)) :=
+  Function.LeftInverse.injective flipAlgHom_involutive
+
+private lemma totalDegree_flipAlgHom_le (p : MvPolynomial ι F) :
+    (flipAlgHom p).totalDegree ≤ p.totalDegree :=
+  totalDegree_aeval_le (fun i => (totalDegree_one_sub_X (R := F) i).le) p
 
 private lemma flipAlgHom_boolAxiom (i : ι) :
     flipAlgHom (boolAxiom i : MvPolynomial ι F) = boolAxiom i := by
@@ -1097,63 +1113,105 @@ private lemma flipAlgHom_subsetSumPoly_one [Fintype ι] (r : F) :
     mul_one, map_natCast]
   ring
 
+private noncomputable def flipSummand (t : Psatz.Summand ι F) : Psatz.Summand ι F :=
+  open scoped Classical in
+  ⟨t.factors.image flipAlgHom, t.weight, flipAlgHom t.base⟩
+
+private lemma flipSummand_toPoly (t : Psatz.Summand ι F) :
+    (flipSummand t).toPoly = flipAlgHom t.toPoly := by
+  classical
+  simp only [flipSummand, Psatz.Summand.toPoly_def, map_mul, map_pow, map_prod,
+    Finset.prod_image fun _ _ _ _ h => flipAlgHom_injective h]
+  simp [flipAlgHom]
+
+private lemma flipSummand_degree_le (t : Psatz.Summand ι F) :
+    (flipSummand t).degree ≤ t.degree := by
+  classical
+  have hfac : ∑ f ∈ t.factors.image flipAlgHom, f.totalDegree ≤
+      ∑ f ∈ t.factors, f.totalDegree := by
+    rw [Finset.sum_image fun _ _ _ _ h => flipAlgHom_injective h]
+    exact Finset.sum_le_sum fun f _ => totalDegree_flipAlgHom_le f
+  simpa only [Psatz.Summand.degree_def, flipSummand] using
+    Nat.add_le_add (Nat.mul_le_mul_left 2 (totalDegree_flipAlgHom_le t.base)) hfac
+
+private lemma flipSummand_factors_subset {I : Set (MvPolynomial ι F)}
+    (hI : ∀ f ∈ I, flipAlgHom f ∈ I) {t : Psatz.Summand ι F} (ht : ↑t.factors ⊆ I) :
+    ↑(flipSummand t).factors ⊆ I := by
+  classical
+  intro f hf
+  obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hf)
+  exact hI g (ht hg)
+
+/-- Symmetry `r ↦ n - r` of Positivstellensatz refutability via `Xᵢ ↦ 1 - Xᵢ` for any
+complement-invariant inequality set `I`. -/
+private theorem Psatz.refutableInDegree_subsetSumPoly_one_sub [Fintype ι] [LinearOrder F]
+    {I : Set (MvPolynomial ι F)} (hI : ∀ f ∈ I, flipAlgHom f ∈ I) {r : F} {d : ℕ}
+    (h : Psatz.RefutableInDegree I
+      (insert (subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r))
+        (Psatz.booleanAxioms ι F)) d) :
+    Psatz.RefutableInDegree I
+      (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) d := by
+  classical
+  obtain ⟨ref⟩ := Psatz.refutableInDegree_iff.mp h
+  let mapEq : MvPolynomial ι F × MvPolynomial ι F → MvPolynomial ι F × MvPolynomial ι F :=
+    fun p => if p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r) then
+      (-flipAlgHom p.fst, subsetSumPoly (fun _ : ι => (1 : F)) r)
+    else (flipAlgHom p.fst, p.snd)
+  have hEq_mul (p : MvPolynomial ι F × MvPolynomial ι F) (hp : p ∈ ref.eqTerms) :
+      (mapEq p).fst * (mapEq p).snd = flipAlgHom (p.fst * p.snd) := by
+    by_cases h0 : p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)
+    · simp only [mapEq, h0, ↓reduceIte, map_mul, flipAlgHom_subsetSumPoly_one, sub_sub_cancel]
+      ring
+    · obtain ⟨i, hi⟩ := Psatz.mem_booleanAxioms.mp
+        ((Set.mem_insert_iff.mp (ref.eqTerm_mem p hp)).resolve_left h0)
+      have hbi : p.snd = boolAxiom i := hi.symm
+      simp only [mapEq, h0, ↓reduceIte]
+      rw [hbi, map_mul]
+      exact congrArg (flipAlgHom p.fst * ·) (flipAlgHom_boolAxiom i).symm
+  refine Psatz.refutableInDegree_iff.mpr
+    ⟨⟨ref.eqTerms.map mapEq, ref.summands.map flipSummand, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  · have heq1 : (ref.eqTerms.map mapEq).map (fun p => p.fst * p.snd) =
+        (ref.eqTerms.map (fun p => p.fst * p.snd)).map flipAlgHom := by
+      rw [List.map_map, List.map_map]
+      exact List.map_congr_left fun p hp => hEq_mul p hp
+    have heq2 : (ref.summands.map flipSummand).map Psatz.Summand.toPoly =
+        (ref.summands.map Psatz.Summand.toPoly).map flipAlgHom := by
+      rw [List.map_map, List.map_map]
+      exact List.map_congr_left fun t _ => flipSummand_toPoly t
+    rw [heq1, heq2, ← map_list_sum, ← map_list_sum, ← map_add, ref.eq, map_neg, map_one]
+  · intro q hq
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+    by_cases h0 : p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)
+    · simp [mapEq, h0]
+    · simp only [mapEq, h0, ↓reduceIte]
+      exact Set.mem_insert_of_mem _ ((Set.mem_insert_iff.mp (ref.eqTerm_mem p hp)).resolve_left h0)
+  · intro q hq
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+    rw [hEq_mul p hp]
+    exact (totalDegree_flipAlgHom_le _).trans (ref.totalDegree_eqTerm_le p hp)
+  · intro q hq
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
+    exact flipSummand_factors_subset hI (ref.factors_subset t ht)
+  · intro q hq
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
+    exact ref.weight_nonneg t ht
+  · intro q hq
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
+    exact (flipSummand_degree_le t).trans (ref.degree_le t ht)
+
 /-- Symmetry `r ↦ n - r` of sum-of-squares refutability for the unit-weight knapsack system,
-realized by the degree-preserving automorphism `Xᵢ ↦ 1 - Xᵢ`. -/
+derived from `Psatz.refutableInDegree_subsetSumPoly_one_sub` at `I = ∅`. -/
 private theorem refutableInDegree_subsetSumPoly_one_sub [Fintype ι] [LinearOrder F] {r : F} {d : ℕ}
     (h : RefutableInDegree ([subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)] ++
       boolAxioms ι F) d) :
     RefutableInDegree ([subsetSumPoly (fun _ : ι => (1 : F)) r] ++ boolAxioms ι F) d := by
-  obtain ⟨ref⟩ := refutableInDegree_iff.1 h
-  let G₁ := [subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)] ++ boolAxioms ι F
-  let G₂ := [subsetSumPoly (fun _ : ι => (1 : F)) r] ++ boolAxioms ι F
-  let g (i : Fin G₁.length) : MvPolynomial ι F :=
-    if i.val = 0 then -flipAlgHom (ref.mult i) else flipAlgHom (ref.mult i)
-  let f (i : Fin G₁.length) : MvPolynomial ι F :=
-    if i.val = 0 then subsetSumPoly (fun _ : ι => (1 : F)) r else G₁.get i
-  have hget_tail (i : Fin G₁.length) (h0 : i.val ≠ 0) : G₁.get i ∈ boolAxioms ι F := by
-    cases i with
-    | mk v hv =>
-      cases v with
-      | zero => exact (h0 rfl).elim
-      | succ k =>
-        have hk : k < (boolAxioms ι F).length := by
-          simp only [G₁, List.length_append, List.length_singleton] at hv; omega
-        have hget : G₁.get ⟨k + 1, hv⟩ = (boolAxioms ι F)[k]'hk := rfl
-        exact hget ▸ List.getElem_mem hk
-  have hf_mem (i : Fin G₁.length) : f i ∈ G₂ := by
-    by_cases h0 : i.val = 0
-    · simp [f, h0, G₂]
-    · simp only [f, h0, ↓reduceIte]
-      exact List.mem_append_right _ (hget_tail i h0)
-  have hmul_eq (i : Fin G₁.length) : g i * f i = flipAlgHom (ref.mult i * G₁.get i) := by
-    by_cases h0 : i.val = 0
-    · have hget0 : G₁.get i = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r) := by
-        cases i with | mk v hv =>
-          simp only at h0; subst h0; rfl
-      simp only [g, f, h0, ↓reduceIte, hget0, map_mul, flipAlgHom_subsetSumPoly_one, sub_sub_cancel]
-      ring
-    · obtain ⟨j, hj⟩ := mem_boolAxioms.1 (hget_tail i h0)
-      simp only [g, f, h0, ↓reduceIte, ← hj, map_mul, flipAlgHom_boolAxiom]
-  have hdeg_flip (p : MvPolynomial ι F) : (flipAlgHom p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_le (fun i => totalDegree_one_sub_X_le (F := F) i) p
-  refine RefutableInDegree.of_sum g f hf_mem (fun i => ?_)
-    (ref.squares.map fun p => (p.1, flipAlgHom p.2)) (fun p hp => ?_) (fun p hp => ?_) ?_
-  · rw [hmul_eq]
-    exact (hdeg_flip _).trans (ref.totalDegree_mul_le i)
-  · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-    exact ref.weight_nonneg q hq
-  · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-    exact (Nat.mul_le_mul_left 2 (hdeg_flip q.2)).trans
-      (ref.two_mul_totalDegree_le q hq)
-  · have hsq_eq :
-        ((ref.squares.map fun p => (p.1, flipAlgHom p.2)).map fun p => C p.1 * p.2 ^ 2).sum =
-          flipAlgHom (ref.squares.map fun p => C p.1 * p.2 ^ 2).sum := by
-      rw [map_list_sum, List.map_map, List.map_map]
-      congr 1
-      refine List.map_congr_left fun p _ => ?_
-      simp only [Function.comp_apply, map_mul, map_pow, flipAlgHom, aeval_C, algebraMap_eq]
-    rw [Finset.sum_congr rfl fun i _ => hmul_eq i, ← map_sum, hsq_eq, ← map_add, ref.eq,
-      map_neg, map_one]
+  have hset (s : F) : {g : MvPolynomial ι F |
+      g ∈ [subsetSumPoly (fun _ : ι => (1 : F)) s] ++ boolAxioms ι F} =
+      insert (subsetSumPoly (fun _ : ι => (1 : F)) s) (Psatz.booleanAxioms ι F) := by
+    ext g
+    simp [← setOf_mem_boolAxioms]
+  rw [← Psatz.refutableInDegree_empty_iff, hset] at h ⊢
+  exact Psatz.refutableInDegree_subsetSumPoly_one_sub (I := ∅) (fun _ hf => False.elim hf) h
 
 /-- **Degree-`2` refutation for `r < 0`** ([Grigoriev, p. 5][Grigoriev2001Knapsack]):
 `(-r)⁻¹ * ((r - ∑ Xᵢ) - ∑ (Xᵢ² - Xᵢ) + ∑ Xᵢ²) = -1`. -/
@@ -1467,15 +1525,6 @@ section BoxInequalities
 
 variable {ι F : Type*} [Field F]
 
-private lemma totalDegree_one_sub_X (i : ι) : (1 - X i : MvPolynomial ι F).totalDegree = 1 := by
-  classical
-  refine le_antisymm (totalDegree_one_sub_X_le i) ?_
-  have hmem : Finsupp.single i 1 ∈ (1 - X i : MvPolynomial ι F).support := by
-    rw [mem_support_iff]
-    simp [AddMonoidAlgebra.coeff_sub, coeff_one, coeff_X,
-      (Finsupp.single_ne_zero.mpr one_ne_zero).symm]
-  simpa using le_totalDegree hmem
-
 private lemma totalDegree_eq_one_of_mem_boxIneqs {f : MvPolynomial ι F}
     (hf : f ∈ Psatz.boxIneqs ι F) : f.totalDegree = 1 := by
   rcases Psatz.mem_boxIneqs.mp hf with ⟨i, rfl⟩ | ⟨i, rfl⟩
@@ -1496,40 +1545,21 @@ private lemma knapsackLinearMap_monomial_mul_prod_X [Fintype ι] [DecidableEq ι
     (m : ι →₀ ℕ) (c : F) (T : Finset ι) :
     knapsackLinearMap r (monomial m c * ∏ i ∈ T, X i) =
       c * knapsackMoment (Fintype.card ι) r (m.support ∪ T).card := by
-  induction T using Finset.induction_on generalizing m with
-  | empty => simp [knapsackLinearMap_monomial]
-  | insert i T hi ih =>
-    rw [Finset.prod_insert hi, ← mul_assoc, X, monomial_mul_monomial, mul_one, ih]
-    congr 3
-    ext j
-    simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply, mem_union,
-      mem_insert]
-    by_cases hji : i = j
-    · subst hji; simp
-    · simp [hji, Ne.symm hji]
+  have hprod : (∏ i ∈ T, (X i : MvPolynomial ι F)) =
+      monomial (Finsupp.indicator T fun _ _ => (1 : ℕ)) 1 := by
+    simpa using MvPolynomial.prod_X_pow (R := F) (fun _ : ι => 1) T
+  have hsupp : (Finsupp.indicator T fun _ _ => (1 : ℕ)).support = T := by
+    ext i; simp [Finsupp.indicator_apply]
+  rw [hprod, monomial_mul_monomial, mul_one, knapsackLinearMap_monomial,
+    Finsupp.support_add_eq_union, hsupp]
 
 private lemma prod_one_sub_X (B : Finset ι) :
     ∏ j ∈ B, (1 - X j : MvPolynomial ι F) =
       ∑ D ∈ B.powerset, C ((-1 : F) ^ D.card) * ∏ j ∈ D, X j := by
   classical
-  induction B using Finset.induction_on with
-  | empty => simp
-  | insert j B hj ih =>
-    rw [Finset.prod_insert hj, ih, Finset.powerset_insert,
-      Finset.sum_union (Finset.disjoint_left.mpr fun D hD hDi => by
-        obtain ⟨E, _, rfl⟩ := Finset.mem_image.mp hDi
-        exact hj (Finset.mem_powerset.mp hD (Finset.mem_insert_self j E))),
-      Finset.sum_image fun D₁ hD₁ D₂ hD₂ h => by
-        have h₁ : j ∉ D₁ := fun hmem => hj (Finset.mem_powerset.mp hD₁ hmem)
-        have h₂ : j ∉ D₂ := fun hmem => hj (Finset.mem_powerset.mp hD₂ hmem)
-        simpa [Finset.erase_insert h₁, Finset.erase_insert h₂] using congrArg (·.erase j) h,
-      sub_mul, one_mul, Finset.mul_sum, sub_eq_add_neg, ← Finset.sum_neg_distrib]
-    congr 1
-    refine Finset.sum_congr rfl fun D hD => ?_
-    have hjD : j ∉ D := fun hmem => hj (Finset.mem_powerset.mp hD hmem)
-    rw [Finset.card_insert_of_notMem hjD, Finset.prod_insert hjD, pow_succ, map_mul, map_neg,
-      map_one]
-    ring
+  rw [Finset.prod_sub (fun _ => (1 : MvPolynomial ι F)) (fun j => X j) B]
+  refine Finset.sum_congr rfl fun D _ => ?_
+  simp [map_pow]
 
 /-- Restriction algebra homomorphism setting `X i ↦ 1` for `i ∈ A` and `X j ↦ 0` for `j ∈ B`. -/
 private noncomputable def boxRestrict [DecidableEq ι] (A B : Finset ι) :
@@ -1857,141 +1887,31 @@ theorem Psatz.not_refutableInDegree_subsetSumPoly_one [Fintype ι]
         (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) d :=
   (Psatz.knapsackPseudoExpectation hr₁ hr₂ hd).not_refutableInDegree
 
-private lemma flipAlgHom_involutive (p : MvPolynomial ι F) :
-    flipAlgHom (flipAlgHom p) = p := by
-  have h : (flipAlgHom (ι := ι) (F := F)).comp flipAlgHom = AlgHom.id F _ :=
-    MvPolynomial.algHom_ext fun i => by simp [flipAlgHom]
-  exact AlgHom.congr_fun h p
-
-private lemma flipAlgHom_injective : Function.Injective (flipAlgHom (ι := ι) (F := F)) :=
-  Function.LeftInverse.injective flipAlgHom_involutive
-
 private lemma flipAlgHom_mem_boxIneqs {f : MvPolynomial ι F} (hf : f ∈ Psatz.boxIneqs ι F) :
     flipAlgHom f ∈ Psatz.boxIneqs ι F := by
   rcases Psatz.mem_boxIneqs.mp hf with ⟨i, rfl⟩ | ⟨i, rfl⟩
   · simpa [flipAlgHom] using Psatz.one_sub_X_mem_boxIneqs (R := F) i
   · simpa [flipAlgHom] using Psatz.X_mem_boxIneqs (R := F) i
 
-private lemma totalDegree_flipAlgHom_le (p : MvPolynomial ι F) :
-    (flipAlgHom p).totalDegree ≤ p.totalDegree :=
-  totalDegree_aeval_le (fun i => totalDegree_one_sub_X_le (F := F) i) p
-
-private noncomputable def flipSummand (t : Psatz.Summand ι F) : Psatz.Summand ι F :=
-  open scoped Classical in
-  ⟨t.factors.image flipAlgHom, t.weight, flipAlgHom t.base⟩
-
-private lemma flipSummand_toPoly (t : Psatz.Summand ι F) :
-    (flipSummand t).toPoly = flipAlgHom t.toPoly := by
-  classical
-  simp only [flipSummand, Psatz.Summand.toPoly_def, map_mul, map_pow, map_prod,
-    Finset.prod_image fun _ _ _ _ h => flipAlgHom_injective h]
-  simp [flipAlgHom]
-
-private lemma flipSummand_degree_le (t : Psatz.Summand ι F) :
-    (flipSummand t).degree ≤ t.degree := by
-  classical
-  have hfac : ∑ f ∈ t.factors.image flipAlgHom, f.totalDegree ≤
-      ∑ f ∈ t.factors, f.totalDegree := by
-    rw [Finset.sum_image fun _ _ _ _ h => flipAlgHom_injective h]
-    exact Finset.sum_le_sum fun f _ => totalDegree_flipAlgHom_le f
-  simpa only [Psatz.Summand.degree_def, flipSummand] using
-    Nat.add_le_add (Nat.mul_le_mul_left 2 (totalDegree_flipAlgHom_le t.base)) hfac
-
-private lemma flipSummand_factors_subset {t : Psatz.Summand ι F}
-    (ht : ↑t.factors ⊆ Psatz.boxIneqs ι F) :
-    ↑(flipSummand t).factors ⊆ Psatz.boxIneqs ι F := by
-  classical
-  intro f hf
-  obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hf)
-  exact flipAlgHom_mem_boxIneqs (ht hg)
-
-/-- Symmetry `r ↦ n - r` of box-inequality Positivstellensatz refutability via `Xᵢ ↦ 1 - Xᵢ`. -/
-private theorem Psatz.refutableInDegree_subsetSumPoly_one_sub [Fintype ι] [LinearOrder F]
-    {r : F} {d : ℕ}
-    (h : Psatz.RefutableInDegree (Psatz.boxIneqs ι F)
-      (insert (subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r))
-        (Psatz.booleanAxioms ι F)) d) :
-    Psatz.RefutableInDegree (Psatz.boxIneqs ι F)
-      (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) d := by
-  classical
-  obtain ⟨ref⟩ := Psatz.refutableInDegree_iff.mp h
-  let mapEq : MvPolynomial ι F × MvPolynomial ι F → MvPolynomial ι F × MvPolynomial ι F :=
-    fun p => if p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r) then
-      (-flipAlgHom p.fst, subsetSumPoly (fun _ : ι => (1 : F)) r)
-    else (flipAlgHom p.fst, p.snd)
-  have hEq_mul (p : MvPolynomial ι F × MvPolynomial ι F) (hp : p ∈ ref.eqTerms) :
-      (mapEq p).fst * (mapEq p).snd = flipAlgHom (p.fst * p.snd) := by
-    by_cases h0 : p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)
-    · simp only [mapEq, h0, ↓reduceIte, map_mul, flipAlgHom_subsetSumPoly_one, sub_sub_cancel]
-      ring
-    · obtain ⟨i, hi⟩ := Psatz.mem_booleanAxioms.mp
-        ((Set.mem_insert_iff.mp (ref.eqTerm_mem p hp)).resolve_left h0)
-      have hbi : p.snd = boolAxiom i := hi.symm
-      simp only [mapEq, h0, ↓reduceIte]
-      rw [hbi, map_mul]
-      exact congrArg (flipAlgHom p.fst * ·) (flipAlgHom_boolAxiom i).symm
-  refine Psatz.refutableInDegree_iff.mpr
-    ⟨⟨ref.eqTerms.map mapEq, ref.summands.map flipSummand, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · have heq1 : (ref.eqTerms.map mapEq).map (fun p => p.fst * p.snd) =
-        (ref.eqTerms.map (fun p => p.fst * p.snd)).map flipAlgHom := by
-      rw [List.map_map, List.map_map]
-      exact List.map_congr_left fun p hp => hEq_mul p hp
-    have heq2 : (ref.summands.map flipSummand).map Psatz.Summand.toPoly =
-        (ref.summands.map Psatz.Summand.toPoly).map flipAlgHom := by
-      rw [List.map_map, List.map_map]
-      exact List.map_congr_left fun t _ => flipSummand_toPoly t
-    rw [heq1, heq2, ← map_list_sum, ← map_list_sum, ← map_add, ref.eq, map_neg, map_one]
-  · intro q hq
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
-    by_cases h0 : p.snd = subsetSumPoly (fun _ : ι => (1 : F)) ((Fintype.card ι : F) - r)
-    · simp [mapEq, h0]
-    · simp only [mapEq, h0, ↓reduceIte]
-      exact Set.mem_insert_of_mem _ ((Set.mem_insert_iff.mp (ref.eqTerm_mem p hp)).resolve_left h0)
-  · intro q hq
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
-    rw [hEq_mul p hp]
-    exact (totalDegree_flipAlgHom_le _).trans (ref.totalDegree_eqTerm_le p hp)
-  · intro q hq
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
-    exact flipSummand_factors_subset (ref.factors_subset t ht)
-  · intro q hq
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
-    exact ref.weight_nonneg t ht
-  · intro q hq
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hq
-    exact (flipSummand_degree_le t).trans (ref.degree_le t ht)
-
 /-- For `n ≥ 1` and any `r`, there is no degree-`0` box-inequality Positivstellensatz refutation. -/
 private theorem Psatz.not_refutableInDegree_zero_subsetSumPoly_one [Fintype ι] [Nonempty ι]
     [LinearOrder F] [IsStrictOrderedRing F] (r : F) :
     ¬ Psatz.RefutableInDegree (Psatz.boxIneqs ι F)
         (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) 0 := by
-  let P : Psatz.PseudoExpectation (Psatz.boxIneqs ι F)
-      (insert (subsetSumPoly (fun _ : ι => (1 : F)) r) (Psatz.booleanAxioms ι F)) 0 :=
-    { toLinearMap := (aeval (0 : ι → F)).toLinearMap
-      map_one := by simp
-      map_sq_mul_prod_nonneg := fun S s hS hdeg => by
-        have hS0 : S = ∅ := Finset.card_eq_zero.mp (by
-          have hsum : ∑ f ∈ S, f.totalDegree = S.card := by
-            rw [Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_boxIneqs (hS hf)]; simp
-          omega)
-        subst hS0; simp [sq_nonneg]
-      map_mul_eq_zero := fun g hg q hq => by
-        have hg_pos : 1 ≤ g.totalDegree := by
-          rcases Set.mem_insert_iff.mp hg with rfl | hg
-          · rw [totalDegree_subsetSumPoly_one]
-          · obtain ⟨i, rfl⟩ := Psatz.mem_booleanAxioms.mp hg
-            have hdeg : (X i ^ 2 - X i : MvPolynomial ι F).totalDegree = 2 := by
-              rw [sub_eq_add_neg, totalDegree_add_eq_left_of_totalDegree_lt] <;>
-                simp [totalDegree_X_pow, totalDegree_neg, totalDegree_X]
-            omega
-        have hq0 : q = 0 := by
-          by_contra hne
-          have hg0 : g ≠ 0 := fun h => by simp [h] at hg_pos
-          rw [totalDegree_mul_of_isDomain hne hg0] at hq
-          omega
-        simp [hq0] }
-  exact P.not_refutableInDegree
+  refine (Psatz.PseudoExpectation.ofEval (d := 0) (0 : ι → F) ?_ ?_).not_refutableInDegree
+  · intro f hf
+    rcases Psatz.mem_boxIneqs.mp hf with ⟨i, rfl⟩ | ⟨i, rfl⟩ <;> simp
+  · intro g hg q hq
+    rcases Set.mem_insert_iff.mp hg with rfl | hg
+    · have hq0 : q = 0 := by
+        by_contra hne
+        have hg0 : subsetSumPoly (fun _ : ι => (1 : F)) r ≠ 0 := fun h => by
+          have := totalDegree_subsetSumPoly_one (ι := ι) (F := F) r
+          simp [h] at this
+        rw [totalDegree_mul_of_isDomain hne hg0, totalDegree_subsetSumPoly_one] at hq
+        omega
+      simp [hq0]
+    · rw [Psatz.eq_zero_of_totalDegree_mul_le_one hg (hq.trans (by omega)), map_zero]
 
 /-- Degree-`1` box-inequality Positivstellensatz refutation for `r < 0`:
 `(-r)⁻¹ * ((r - ∑ Xᵢ) + ∑ Xᵢ) = -1`. -/
@@ -2034,7 +1954,7 @@ theorem Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt [Fin
     rcases hr with hr | hr
     · exact (Psatz.refutableInDegree_one_subsetSumPoly_one_of_lt_zero hr).mono
         Set.Subset.rfl Set.Subset.rfl hd
-    · exact (Psatz.refutableInDegree_subsetSumPoly_one_sub
+    · exact (Psatz.refutableInDegree_subsetSumPoly_one_sub (fun _ => flipAlgHom_mem_boxIneqs)
         (Psatz.refutableInDegree_one_subsetSumPoly_one_of_lt_zero (sub_neg.mpr hr))).mono
         Set.Subset.rfl Set.Subset.rfl hd
 
@@ -2119,7 +2039,7 @@ theorem Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
         Set.Subset.rfl Set.Subset.rfl hd
     · obtain ⟨hr₁', hr₂'⟩ := sub_bounds_of_lt_succ hj hr₁ hr₂
       rw [show k = n - 1 - j from min_eq_right hjk] at hd
-      exact (Psatz.refutableInDegree_subsetSumPoly_one_sub
+      exact (Psatz.refutableInDegree_subsetSumPoly_one_sub (fun _ => flipAlgHom_mem_boxIneqs)
         (Psatz.refutableInDegree_add_two_of_lt_succ hr₁' hr₂')).mono
           Set.Subset.rfl Set.Subset.rfl hd
 

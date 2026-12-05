@@ -140,50 +140,18 @@ namespace SOS.Psatz
 
 variable {V R : Type*} [CommRing R] [DecidableEq V]
 
-/-- The **inequality constraints of a CNF formula**: the polynomials of its clause inequalities and
-the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0`. -/
-noncomputable def cnfIneqs (φ : CNF V) : Set (MvPolynomial V R) :=
-  Ineq.toPoly '' (φ.toIneqs ∪ Set.range Ineq.nonneg ∪ Set.range Ineq.leOne)
-
-/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
-noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
-  Set.range fun v => X v ^ 2 - X v
-
 /-- The `0/1` **box inequalities** `Xᵥ ≥ 0` and `1 - Xᵥ ≥ 0`. -/
 noncomputable def boxIneqs (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
   Set.range X ∪ Set.range fun v => 1 - X v
 
-theorem toPoly_mem_cnfIneqs {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
-    (c.toIneq.toPoly : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inl (Or.inl (CNF.toIneq_mem_toIneqs hc)), rfl⟩
+/-- The **inequality constraints of a CNF formula**: the polynomials of its clause inequalities and
+the box constraints `Xᵥ ≥ 0`, `1 - Xᵥ ≥ 0`. -/
+noncomputable def cnfIneqs (φ : CNF V) : Set (MvPolynomial V R) :=
+  (Ineq.toPoly '' φ.toIneqs) ∪ boxIneqs V R
 
-theorem X_mem_cnfIneqs (φ : CNF V) (v : V) : (X v : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inl (Or.inr ⟨v, rfl⟩), Ineq.toPoly_nonneg v⟩
-
-theorem one_sub_X_mem_cnfIneqs (φ : CNF V) (v : V) :
-    (1 - X v : MvPolynomial V R) ∈ cnfIneqs φ :=
-  ⟨_, Or.inr ⟨v, rfl⟩, Ineq.toPoly_leOne v⟩
-
-/-- A property holds on the inequality constraints of `φ` exactly when it holds on the clause
-polynomials and the box constraints. -/
-theorem forall_mem_cnfIneqs_iff {φ : CNF V} {p : MvPolynomial V R → Prop} :
-    (∀ f ∈ cnfIneqs φ, p f) ↔
-      (∀ c ∈ φ, p c.toIneq.toPoly) ∧ (∀ v, p (X v)) ∧ ∀ v, p (1 - X v) := by
-  refine ⟨fun h => ⟨fun c hc => h _ (toPoly_mem_cnfIneqs hc), fun v => h _ (X_mem_cnfIneqs φ v),
-    fun v => h _ (one_sub_X_mem_cnfIneqs φ v)⟩, ?_⟩
-  rintro ⟨hc, hX, h1⟩ _ ⟨I, (⟨c, hc', rfl⟩ | ⟨v, rfl⟩) | ⟨v, rfl⟩, rfl⟩
-  exacts [hc c hc', (Ineq.toPoly_nonneg (R := R) v).symm ▸ hX v,
-    (Ineq.toPoly_leOne (R := R) v).symm ▸ h1 v]
-
-omit [DecidableEq V] in
-theorem mem_booleanAxioms {g : MvPolynomial V R} :
-    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
-  Iff.rfl
-
-omit [DecidableEq V] in
-theorem X_sq_sub_X_mem_booleanAxioms (v : V) :
-    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
-  ⟨v, rfl⟩
+/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
+noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range fun v => X v ^ 2 - X v
 
 omit [DecidableEq V] in
 theorem mem_boxIneqs {f : MvPolynomial V R} :
@@ -197,6 +165,41 @@ theorem X_mem_boxIneqs (v : V) : (X v : MvPolynomial V R) ∈ boxIneqs V R :=
 omit [DecidableEq V] in
 theorem one_sub_X_mem_boxIneqs (v : V) : (1 - X v : MvPolynomial V R) ∈ boxIneqs V R :=
   Or.inr ⟨v, rfl⟩
+
+theorem toPoly_mem_cnfIneqs {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
+    (c.toIneq.toPoly : MvPolynomial V R) ∈ cnfIneqs φ :=
+  Or.inl ⟨_, CNF.toIneq_mem_toIneqs hc, rfl⟩
+
+theorem boxIneqs_subset_cnfIneqs (φ : CNF V) :
+    boxIneqs V R ⊆ cnfIneqs φ :=
+  Set.subset_union_right
+
+theorem X_mem_cnfIneqs (φ : CNF V) (v : V) : (X v : MvPolynomial V R) ∈ cnfIneqs φ :=
+  Or.inr (X_mem_boxIneqs v)
+
+theorem one_sub_X_mem_cnfIneqs (φ : CNF V) (v : V) :
+    (1 - X v : MvPolynomial V R) ∈ cnfIneqs φ :=
+  Or.inr (one_sub_X_mem_boxIneqs v)
+
+/-- A property holds on the inequality constraints of `φ` exactly when it holds on the clause
+polynomials and the box constraints. -/
+theorem forall_mem_cnfIneqs_iff {φ : CNF V} {p : MvPolynomial V R → Prop} :
+    (∀ f ∈ cnfIneqs φ, p f) ↔
+      (∀ c ∈ φ, p c.toIneq.toPoly) ∧ (∀ v, p (X v)) ∧ ∀ v, p (1 - X v) := by
+  refine ⟨fun h => ⟨fun c hc => h _ (toPoly_mem_cnfIneqs hc), fun v => h _ (X_mem_cnfIneqs φ v),
+    fun v => h _ (one_sub_X_mem_cnfIneqs φ v)⟩, ?_⟩
+  rintro ⟨hc, hX, h1⟩ _ (⟨_, ⟨c, hc', rfl⟩, rfl⟩ | ⟨v, rfl⟩ | ⟨v, rfl⟩)
+  exacts [hc c hc', hX v, h1 v]
+
+omit [DecidableEq V] in
+theorem mem_booleanAxioms {g : MvPolynomial V R} :
+    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
+  Iff.rfl
+
+omit [DecidableEq V] in
+theorem X_sq_sub_X_mem_booleanAxioms (v : V) :
+    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
+  ⟨v, rfl⟩
 
 variable [LinearOrder R] [IsStrictOrderedRing R]
 
@@ -216,9 +219,12 @@ theorem exists_feasible_iff (φ : CNF V) :
       rcases h01 v with h | h <;> simp [σ, h]
     refine ⟨σ, (CNF.holds_toIneqs_iff σ φ).1 fun I hI' => ?_⟩
     rw [Ineq.holds_iff_eval_toPoly_nonneg (R := R), ← hx]
-    exact hI _ ⟨I, .inl (.inl hI'), rfl⟩
-  · rintro _ ⟨I, (hI' | ⟨v, rfl⟩) | ⟨v, rfl⟩, rfl⟩ <;> rw [← Ineq.holds_iff_eval_toPoly_nonneg]
-    exacts [(CNF.holds_toIneqs_iff σ φ).2 hσ I hI', Ineq.holds_nonneg σ v, Ineq.holds_leOne σ v]
+    exact hI _ (Or.inl ⟨I, hI', rfl⟩)
+  · rintro _ (⟨I, hI', rfl⟩ | ⟨v, rfl⟩ | ⟨v, rfl⟩)
+    · rw [← Ineq.holds_iff_eval_toPoly_nonneg]
+      exact (CNF.holds_toIneqs_iff σ φ).2 hσ I hI'
+    · cases h : σ v <;> simp [h, Bool.toInt]
+    · cases h : σ v <;> simp [h, Bool.toInt]
   · rintro _ ⟨v, rfl⟩
     cases σ v <;> simp [Bool.toInt]
 
