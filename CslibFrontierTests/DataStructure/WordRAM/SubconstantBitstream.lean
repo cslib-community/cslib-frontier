@@ -18,7 +18,8 @@ round-trip, disjoint-interval preservation, padded-block outside-word framing, w
 (`writeBitsAt_lt_two_pow`), two-word width-boundary behavior (`w = 8`, words `[0, 0, 1]`,
 `bitPos = 7`, `k = 16` returning `0`), and shared-code native `ExecWithin 16` (`¬ReadsWidth`,
 `y ≠ x`) checks for `writeBitsAtGenProg` and `readBitsAtGenProg` across cross-word (`k = 7`),
-full-word (`k = w = 16`), and zero-width (`k = 0`) accesses.
+full-word (`k = w = 16`), and zero-width (`k = 0`) accesses, including
+`clientState_readBitsAtGenProg`.
 -/
 
 public section
@@ -83,6 +84,74 @@ private theorem runNativeShared {δ α : Type} [WordEncoding δ] [WordEncoding �
   obtain ⟨y, hex, hm, hout, _⟩ := hrun w d x hxb hsrc (hms ▸ hpre) (hms ▸ hvh)
   exact ⟨x, y, hsrc, hres0, hms, by rw [hms] at hex; simpa only [Nat.add_zero] using hex, hm, hout⟩
 
+private theorem execWriteCase {r C : ℕ} {fW : Fin r} {srcW : Fin 5 → Fin r} {resW : Fin 0 → Fin r}
+    {cW : Code .exact r}
+    (hrun : ∀ (w : ℕ) (d : BitAccess × ℕ) (s₀ : Memory.State),
+      (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s₀ →
+      BitAccessPre w d.1 s₀ →
+      (Memory.spec w).ValidHistory s₀
+        ((Memory.spec w).clientHistory s₀ (writeBitsAtGenProg d)) →
+      ∃ x y : Data r,
+        x.regs ∘ srcW = WordEncoding.encode d ∧ (∀ i, x.regs (resW i) = 0) ∧
+        memoryState fW x = s₀ ∧
+        ExecWithin w cW x y (C * (memoryCost (writeBitsAtGenProg d) s₀ + 1)) ∧
+        memoryState fW y =
+          (Memory.spec w).clientState (memoryState fW x) (writeBitsAtGenProg d) ∧
+        ∀ i, y.regs (resW i) =
+          WordEncoding.encode
+            ((Memory.spec w).clientResult (memoryState fW x) (writeBitsAtGenProg d)) i)
+    {a : BitAccess} {val : ℕ} {m : ℕ → ℕ}
+    (hw : a.wordBits = 16) (hkw : a.width ≤ 16) (hpos : a.bitPos < 32)
+    (hfr : a.base + packedWords 32 1 16 ≤ 4) (hwf : Memory.WellFormed 16 ⟨m, 4⟩)
+    (hfit : ∀ i, Fits 16 (WordEncoding.encode (a, val) i)) :
+    ∃ (T : ℕ) (x y : Data r),
+      x.regs ∘ srcW = WordEncoding.encode (a, val) ∧ memoryState fW x = ⟨m, 4⟩ ∧
+      ExecWithin 16 cW x y T ∧
+      memoryState fW y =
+        (Memory.spec 16).clientState (memoryState fW x) (writeBitsAtGenProg (a, val)) ∧
+      y.mem = writeBitsAt a.base a.bitPos a.width 16 m val := by
+  have hft := writeBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a) (val := val)
+    (s := ⟨m, 4⟩) hw hkw hpos hwf hfr
+  obtain ⟨x, y, hsrc, _, hms, hex, hm, _⟩ := hrun 16 (a, val) ⟨m, 4⟩ hfit hwf
+    ⟨32, hw, by decide, hkw, hpos, hfr⟩ hft.validHistory
+  exact ⟨_, x, y, hsrc, hms, hex, hm, congrArg Memory.State.mem ((hms ▸ hm).trans hft.post)⟩
+
+private theorem execReadCase {r C : ℕ} {fR : Fin r} {srcR : Fin 4 → Fin r} {resR : Fin 1 → Fin r}
+    {cR : Code .exact r}
+    (hrun : ∀ (w : ℕ) (d : BitAccess) (s₀ : Memory.State),
+      (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s₀ →
+      BitAccessPre w d s₀ →
+      (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (readBitsAtGenProg d)) →
+      ∃ x y : Data r,
+        x.regs ∘ srcR = WordEncoding.encode d ∧ (∀ i, x.regs (resR i) = 0) ∧
+        memoryState fR x = s₀ ∧
+        ExecWithin w cR x y (C * (memoryCost (readBitsAtGenProg d) s₀ + 1)) ∧
+        memoryState fR y =
+          (Memory.spec w).clientState (memoryState fR x) (readBitsAtGenProg d) ∧
+        ∀ i, y.regs (resR i) =
+          WordEncoding.encode
+            ((Memory.spec w).clientResult (memoryState fR x) (readBitsAtGenProg d)) i)
+    {a : BitAccess} {m : ℕ → ℕ} {expected : ℕ}
+    (hw : a.wordBits = 16) (hkw : a.width ≤ 16) (hpos : a.bitPos < 32)
+    (hfr : a.base + packedWords 32 1 16 ≤ 4) (hwf : Memory.WellFormed 16 ⟨m, 4⟩)
+    (hfit : ∀ i, Fits 16 (WordEncoding.encode a i))
+    (hval : readBitsAt a.base a.bitPos a.width 16 m = expected) :
+    ∃ (T : ℕ) (x y : Data r),
+      x.regs ∘ srcR = WordEncoding.encode a ∧ x.regs (resR 0) = 0 ∧ memoryState fR x = ⟨m, 4⟩ ∧
+      ExecWithin 16 cR x y T ∧
+      memoryState fR y = (Memory.spec 16).clientState (memoryState fR x) (readBitsAtGenProg a) ∧
+      (∀ i, y.regs (resR i) =
+        WordEncoding.encode
+          ((Memory.spec 16).clientResult (memoryState fR x) (readBitsAtGenProg a)) i) ∧
+      y.regs (resR 0) = expected ∧ y.mem = m := by
+  have hft := readBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a) (s := ⟨m, 4⟩)
+    hw (by decide) hpos hfr
+  obtain ⟨x, y, hsrc, hres, hms, hex, hm, hout⟩ := hrun 16 a ⟨m, 4⟩ hfit hwf
+    ⟨32, hw, by decide, hkw, hpos, hfr⟩ hft.validHistory
+  exact ⟨_, x, y, hsrc, hres 0, hms, hex, hm, hout,
+    (hout 0).trans (by rw [hms]; exact hft.post.1.trans hval),
+    congrArg Memory.State.mem ((hms ▸ hm).trans hft.post.2)⟩
+
 /-- Pure bitstream laws: cross-word round-trip (`bitPos = 13, k = 7` and `bitPos = 7, k = 16` at
 `w = 16`), disjoint preservation, outside-block framing, word-boundedness, zero-width read/write,
 and the documented two-word behavior beyond `k ≤ w` (`w = 8`, words `[0, 0, 1]`, `bitPos = 7`,
@@ -123,7 +192,8 @@ theorem test_bitstream_pure_laws_and_two_word_boundary :
 /-- Shared-code native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) checks: ONE compiled `cW` and ONE
 compiled `cR` exercised on cross-word `k = 7` (`bitPos = 13`), exact full-word `k = w = 16`
 (`bitPos = 7`), and zero-width `k = 0` (`bitPos = 13`), linking native execution to
-`clientState_writeBitsAtGenProg`, `clientResult_readBitsAtGenProg`, and exact memory costs. -/
+`clientState_writeBitsAtGenProg`, `clientState_readBitsAtGenProg`,
+`clientResult_readBitsAtGenProg`, and exact memory costs. -/
 theorem test_native_bitstream_shared_code_write_read :
     let a₇ : BitAccess := ⟨0, 13, 7, 16⟩
     let a₁₆ : BitAccess := ⟨0, 7, 16, 16⟩
@@ -135,6 +205,7 @@ theorem test_native_bitstream_shared_code_write_read :
     memoryCost (writeBitsAtGenProg (a₇, 93)) ⟨m₀, 4⟩ = 4 ∧
     memoryCost (readBitsAtGenProg a₇) ⟨m₁, 4⟩ = 2 ∧
     (Memory.spec 0).clientState ⟨m₀, 4⟩ (writeBitsAtGenProg (a₇, 93)) = ⟨m₁, 4⟩ ∧
+    (Memory.spec 0).clientState ⟨m₁, 4⟩ (readBitsAtGenProg a₇) = ⟨m₁, 4⟩ ∧
     (Memory.spec 0).clientResult ⟨m₁, 4⟩ (readBitsAtGenProg a₇) = 93 ∧
     (∃ (rW T₁ T₂ T₀ : ℕ) (fW : Fin rW) (srcW : Fin 5 → Fin rW) (cW : Code .exact rW)
       (x₁ y₁ x₂ y₂ x₀ y₀ : Data rW),
@@ -188,98 +259,50 @@ theorem test_native_bitstream_shared_code_write_read :
   have hwf₀ : Memory.WellFormed 16 ⟨m₀, 4⟩ :=
     ⟨by decide, fun addr => by dsimp only [Fits, m₀]; split_ifs <;> decide⟩
   have hwf₁ : Memory.WellFormed 16 ⟨m₁, 4⟩ := ⟨by decide, fun addr => by
-    dsimp only [Fits, m₁]
-    exact writeBitsAt_lt_two_pow (by decide) hwf₀.mem_fits 93 addr⟩
+    dsimp only [Fits, m₁]; exact writeBitsAt_lt_two_pow (by decide) hwf₀.mem_fits 93 addr⟩
   have hwf₂ : Memory.WellFormed 16 ⟨m₂, 4⟩ := ⟨by decide, fun addr => by
-    dsimp only [Fits, m₂]
-    exact writeBitsAt_lt_two_pow (by decide) hwf₀.mem_fits 46605 addr⟩
-  have hpre₇ (m : ℕ → ℕ) : BitAccessPre 16 a₇ ⟨m, 4⟩ :=
-    ⟨32, rfl, by decide, by decide, by decide, show 0 + packedWords 32 1 16 ≤ 4 by decide⟩
-  have hpre₁₆ (m : ℕ → ℕ) : BitAccessPre 16 a₁₆ ⟨m, 4⟩ :=
-    ⟨32, rfl, by decide, by decide, by decide, show 0 + packedWords 32 1 16 ≤ 4 by decide⟩
-  have hpre₀ (m : ℕ → ℕ) : BitAccessPre 16 a₀ ⟨m, 4⟩ :=
-    ⟨32, rfl, by decide, by decide, by decide, show 0 + packedWords 32 1 16 ≤ 4 by decide⟩
+    dsimp only [Fits, m₂]; exact writeBitsAt_lt_two_pow (by decide) hwf₀.mem_fits 46605 addr⟩
   refine ⟨memoryCost_writeBitsAtGenProg a₇ 93 ⟨m₀, 4⟩, memoryCost_readBitsAtGenProg a₇ ⟨m₁, 4⟩,
-    clientState_writeBitsAtGenProg a₇ 93 ⟨m₀, 4⟩,
+    clientState_writeBitsAtGenProg a₇ 93 ⟨m₀, 4⟩, clientState_readBitsAtGenProg a₇ ⟨m₁, 4⟩,
     (clientResult_readBitsAtGenProg a₇ ⟨m₁, 4⟩).trans hself₁, ?_, ?_⟩
   · obtain ⟨rW, _, fW, srcW, _, cW, hnw, hrun⟩ := runNativeShared realizes_writeBitsAtGen
-    have hft₁ := writeBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₇) (val := 93)
-      (s := ⟨m₀, 4⟩) rfl (by decide) (by decide) hwf₀ (by decide)
-    have hft₂ := writeBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₁₆)
-      (val := 46605) (s := ⟨m₀, 4⟩) rfl (by decide) (by decide) hwf₀ (by decide)
-    have hft₀ := writeBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₀) (val := 0)
-      (s := ⟨m₁, 4⟩) rfl (by decide) (by decide) hwf₁ (by decide)
-    obtain ⟨x₁, y₁, hsrc₁, _, hms₁, hex₁, hm₁, _⟩ := hrun 16 (a₇, 93) ⟨m₀, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₀ (hpre₇ _) hft₁.validHistory
-    obtain ⟨x₂, y₂, hsrc₂, _, hms₂, hex₂, hm₂, _⟩ := hrun 16 (a₁₆, 46605) ⟨m₀, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₀ (hpre₁₆ _) hft₂.validHistory
-    obtain ⟨x₀, y₀, hsrc₀, _, hms₀, hex₀, hm₀, _⟩ := hrun 16 (a₀, 0) ⟨m₁, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₁ (hpre₀ _) hft₀.validHistory
-    have hy₁m : y₁.mem = m₁ := by
-      have h := congrArg Memory.State.mem ((hms₁ ▸ hm₁).trans hft₁.post)
-      dsimp only [memoryState, a₇] at h
-      exact h
-    have hy₂m : y₂.mem = m₂ := by
-      have h := congrArg Memory.State.mem ((hms₂ ▸ hm₂).trans hft₂.post)
-      dsimp only [memoryState, a₁₆] at h
-      exact h
-    have hy₀m : y₀.mem = mZ := by
-      have h := congrArg Memory.State.mem ((hms₀ ▸ hm₀).trans hft₀.post)
-      dsimp only [memoryState, a₀] at h
-      exact h
-    have hx₁m : x₁.mem = m₀ := congrArg Memory.State.mem hms₁
-    have hx₂m : x₂.mem = m₀ := congrArg Memory.State.mem hms₂
-    exact ⟨rW, _, _, _, fW, srcW, cW, x₁, y₁, x₂, y₂, x₀, y₀, hnw,
+    obtain ⟨T₁, x₁, y₁, hsrc₁, hms₁, hex₁, hm₁, hy₁m⟩ := execWriteCase (a := a₇) (val := 93) hrun
+      rfl (by decide) (by decide) (by decide) hwf₀ (fun i => by fin_cases i <;> decide)
+    obtain ⟨T₂, x₂, y₂, hsrc₂, hms₂, hex₂, hm₂, hy₂m⟩ := execWriteCase (a := a₁₆) (val := 46605)
+      hrun rfl (by decide) (by decide) (by decide) hwf₀ (fun i => by fin_cases i <;> decide)
+    obtain ⟨T₀, x₀, y₀, hsrc₀, hms₀, hex₀, hm₀, hy₀m⟩ := execWriteCase (a := a₀) (val := 0) hrun
+      rfl (by decide) (by decide) (by decide) hwf₁ (fun i => by fin_cases i <;> decide)
+    change y₁.mem = m₁ at hy₁m
+    change y₂.mem = m₂ at hy₂m
+    change y₀.mem = mZ at hy₀m
+    exact ⟨rW, T₁, T₂, T₀, fW, srcW, cW, x₁, y₁, x₂, y₂, x₀, y₀, hnw,
       hsrc₁, hms₁, hex₁, hm₁, hy₁m ▸ hself₁, hy₁m,
       fun heq => by
         have h := hy₁m ▸ hself₁
-        rw [heq, hx₁m] at h
+        rw [heq, show x₁.mem = m₀ from congrArg Memory.State.mem hms₁] at h
         dsimp only [m₀] at h
         exact absurd h (by decide),
       hsrc₂, hms₂, hex₂, hm₂, hy₂m ▸ hself₂, hy₂m,
       fun heq => by
         have h := hy₂m ▸ hself₂
-        rw [heq, hx₂m] at h
+        rw [heq, show x₂.mem = m₀ from congrArg Memory.State.mem hms₂] at h
         dsimp only [m₀] at h
         exact absurd h (by decide),
       hsrc₀, hms₀, hex₀, hm₀, hy₀m, hy₀m ▸ hselfZ⟩
   · obtain ⟨rR, _, fR, srcR, resR, cR, hnw, hrun⟩ := runNativeShared realizes_readBitsAtGen
-    have hft₁ := readBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₇)
-      (s := ⟨m₁, 4⟩) rfl (by decide) (by decide) (by decide)
-    have hft₂ := readBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₁₆)
-      (s := ⟨m₂, 4⟩) rfl (by decide) (by decide) (by decide)
-    have hft₀ := readBitsAtGenProg_framedTriple (w := 16) (totalBits := 32) (a := a₀)
-      (s := ⟨m₁, 4⟩) rfl (by decide) (by decide) (by decide)
-    obtain ⟨x₁, y₁, hsrc₁, hres₁, hms₁, hex₁, hm₁, hout₁⟩ := hrun 16 a₇ ⟨m₁, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₁ (hpre₇ _) hft₁.validHistory
-    obtain ⟨x₂, y₂, hsrc₂, hres₂, hms₂, hex₂, hm₂, hout₂⟩ := hrun 16 a₁₆ ⟨m₂, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₂ (hpre₁₆ _) hft₂.validHistory
-    obtain ⟨x₀, y₀, hsrc₀, hres₀, hms₀, hex₀, hm₀, hout₀⟩ := hrun 16 a₀ ⟨m₁, 4⟩
-      (fun i => by fin_cases i <;> decide) hwf₁ (hpre₀ _) hft₀.validHistory
-    have hr₁ : y₁.regs (resR 0) = 93 := (hout₁ 0).trans (by
-      rw [hms₁]
-      have h := hft₁.post.1
-      dsimp only [a₇] at h
-      exact h.trans hself₁)
-    have hr₂ : y₂.regs (resR 0) = 46605 := (hout₂ 0).trans (by
-      rw [hms₂]
-      have h := hft₂.post.1
-      dsimp only [a₁₆] at h
-      exact h.trans hself₂)
-    have hr₀ : y₀.regs (resR 0) = 0 := (hout₀ 0).trans (by
-      rw [hms₀]
-      have h := hft₀.post.1
-      dsimp only [a₀] at h
-      exact h.trans (Nat.lt_one_iff.mp (readBitsAt_lt 0 13 0 16 m₁)))
-    exact ⟨rR, _, _, _, fR, srcR, resR, cR, x₁, y₁, x₂, y₂, x₀, y₀, hnw,
-      hsrc₁, hres₁ 0, hms₁, hex₁, hm₁, hout₁, hr₁,
-      congrArg Memory.State.mem ((hms₁ ▸ hm₁).trans hft₁.post.2),
-      fun heq => by have := hres₁ 0; rw [← heq, hr₁] at this; omega,
-      hsrc₂, hres₂ 0, hms₂, hex₂, hm₂, hout₂, hr₂,
-      congrArg Memory.State.mem ((hms₂ ▸ hm₂).trans hft₂.post.2),
-      fun heq => by have := hres₂ 0; rw [← heq, hr₂] at this; omega,
-      hsrc₀, hres₀ 0, hms₀, hex₀, hm₀, hout₀, hr₀,
-      congrArg Memory.State.mem ((hms₀ ▸ hm₀).trans hft₀.post.2)⟩
+    obtain ⟨T₁, x₁, y₁, hsrc₁, hres₁, hms₁, hex₁, hm₁, hout₁, hr₁, hy₁m⟩ := execReadCase (a := a₇)
+      hrun rfl (by decide) (by decide) (by decide) hwf₁ (fun i => by fin_cases i <;> decide) hself₁
+    obtain ⟨T₂, x₂, y₂, hsrc₂, hres₂, hms₂, hex₂, hm₂, hout₂, hr₂, hy₂m⟩ := execReadCase (a := a₁₆)
+      hrun rfl (by decide) (by decide) (by decide) hwf₂ (fun i => by fin_cases i <;> decide) hself₂
+    obtain ⟨T₀, x₀, y₀, hsrc₀, hres₀, hms₀, hex₀, hm₀, hout₀, hr₀, hy₀m⟩ := execReadCase (a := a₀)
+      hrun rfl (by decide) (by decide) (by decide) hwf₁ (fun i => by fin_cases i <;> decide)
+      (Nat.lt_one_iff.mp (readBitsAt_lt 0 13 0 16 m₁))
+    exact ⟨rR, T₁, T₂, T₀, fR, srcR, resR, cR, x₁, y₁, x₂, y₂, x₀, y₀, hnw,
+      hsrc₁, hres₁, hms₁, hex₁, hm₁, hout₁, hr₁, hy₁m,
+      fun heq => by rw [← heq, hr₁] at hres₁; omega,
+      hsrc₂, hres₂, hms₂, hex₂, hm₂, hout₂, hr₂, hy₂m,
+      fun heq => by rw [← heq, hr₂] at hres₂; omega,
+      hsrc₀, hres₀, hms₀, hex₀, hm₀, hout₀, hr₀, hy₀m⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantBitstream
 

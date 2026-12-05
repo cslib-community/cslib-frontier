@@ -37,7 +37,8 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
   words `0` and `1` and returns `0`, whereas the logical `16`-bit slice across words `0..2` is
   `512`.
 * **Padded-block word access bound vs. caller's logical end-of-stream bound**: allocating
-  `packedWords totalBits 1 w = totalBits / w + 2` words pads the end of the block so that whenever
+  `packedWords totalBits 1 w = (totalBits + w - 1) / w + 2` words (ceiling division plus `2`,
+  e.g., `totalBits = 9, w = 8` gives `4`) pads the end of the block so that whenever
   `0 < w` and `bitPos < totalBits`, both accessed words satisfy
   `bitPos / w + 1 < packedWords totalBits 1 w` (and lie below `s.frontier` when
   `base + packedWords totalBits 1 w ≤ s.frontier`). Thus `bitPos < totalBits` is only the
@@ -57,6 +58,10 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 
 * `readBitsAt_writeBitsAt_of_disjoint`, `writeBitsAt_outside`: pure bitstream
   disjoint-preservation and padded-block word-frame laws.
+* `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
+  `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
+  `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
+  bitstream primitives.
 * `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`: `Memory.FramedTriple`
   specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
@@ -89,11 +94,12 @@ bits beyond those two words are not read (e.g., on `8`-bit words `[0, 0, 1]`, of
 @[expose] def readBitsAt (base bitPos k w : ℕ) (mem : ℕ → ℕ) : ℕ :=
   readBitSlice base (bitPos / w) (bitPos % w) k w mem
 
-/-- Write `val < 2 ^ k` into a `k`-bit field (supported for `k ≤ w`) starting at global bit offset
-`bitPos`, modifying only the two consecutive `w`-bit words `base + bitPos / w` and
-`base + bitPos / w + 1`. When `k > w`, bits above `min k (w - bitPos % w)` are placed unboundedly
-in word `base + bitPos / w + 1` rather than spilling into later words, so word-boundedness
-(`< 2 ^ w`) requires `k ≤ w` (see `writeBitsAt_lt_two_pow`). -/
+/-- Write `val < 2 ^ k` into a `k`-bit field (uniform two-word contract: `k ≤ w`) starting at
+global bit offset `bitPos`, modifying only the two consecutive `w`-bit words `base + bitPos / w`
+and `base + bitPos / w + 1`. Bits above `min k (w - bitPos % w)` are placed into word
+`base + bitPos / w + 1` rather than spilling into later words; the exact per-offset threshold for
+word-boundedness (`< 2 ^ w`) is `k - min k (w - bitPos % w) ≤ w`, for which `k ≤ w` is the uniform
+contract (see `writeBitsAt_lt_two_pow`). -/
 @[expose] def writeBitsAt (base bitPos k w : ℕ) (mem : ℕ → ℕ) (val : ℕ) : ℕ → ℕ :=
   writeBitSlice base (bitPos / w) (bitPos % w) k w mem val
 
@@ -130,9 +136,9 @@ theorem writeBitsAt_outside {base totalBits bitPos k w : ℕ} (hw : 0 < w)
     (haddr : ¬(base ≤ addr ∧ addr < base + packedWords totalBits 1 w)) :
     writeBitsAt base bitPos k w mem val addr = mem addr := by
   have hlt := div_add_one_lt_packedWords_one hw hpos
-  unfold writeBitsAt writeBitSlice
+  unfold writeBitsAt
   generalize bitPos / w = wOff at hlt ⊢
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  exact writeBitSlice_outside (by omega) (by omega)
 
 /-- Within the supported field width `k ≤ w`, `writeBitsAt` preserves word-boundedness (`< 2 ^ w`)
 at every address. -/
@@ -200,6 +206,11 @@ def writeBitsAtGenProg : BitAccess × ℕ → Memory.Prog Unit
   clientResult_readBitSliceGenProg a.base (a.bitPos / a.wordBits) (a.bitPos % a.wordBits)
     a.width a.wordBits s
 
+/-- `readBitsAtGenProg` leaves the memory state unchanged. -/
+@[simp] theorem clientState_readBitsAtGenProg (a : BitAccess) (s : Memory.State) :
+    (Memory.spec 0).clientState s (readBitsAtGenProg a) = s :=
+  clientState_readBitSliceGenProg _ s
+
 /-- `readBitsAtGenProg` issues exactly `2` memory operations. -/
 @[simp] theorem memoryCost_readBitsAtGenProg (a : BitAccess) (s : Memory.State) :
     memoryCost (readBitsAtGenProg a) s = 2 :=
@@ -231,7 +242,7 @@ theorem readBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : 
       r = readBitsAt a.base a.bitPos a.width w s.mem ∧ t = s := by
   subst hw_eq
   have hlt := div_add_one_lt_packedWords_one hw hpos
-  refine Memory.FramedTriple.of_readOnly ?_ (clientState_readBitSliceGenProg _ s)
+  refine Memory.FramedTriple.of_readOnly ?_ (clientState_readBitsAtGenProg a s)
     (clientResult_readBitsAtGenProg a s) (by simp)
   exact validHistory_readBitSliceGen (by omega)
 
