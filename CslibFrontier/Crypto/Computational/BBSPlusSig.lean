@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.BilinearMap
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform.ZModSMul
 
 /-!
 # BBS+ multi-message bilinear signatures
@@ -278,18 +279,11 @@ theorem map_msgCommit_eq [Fintype G₁] (params : Params G₁ G₂ GT q r) (hh�
     (hcard : Fintype.card G₁ = q) (m : Fin r → ZMod q) :
     (PMF.uniformOfFintype (ZMod q)).map (fun s => msgCommit params s m) =
       PMF.uniformOfFintype G₁ := by
-  have hinj : Function.Injective (fun s : ZMod q => s • params.h₀) :=
-    smul_left_injective (ZMod q) hh₀
-  have hbij : Function.Bijective (fun s : ZMod q => s • params.h₀) :=
-    (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, by rw [ZMod.card, hcard]⟩
   have hfun : (fun s => msgCommit params s m) =
-      (Equiv.ofBijective _ hbij).trans
-        (Equiv.addRight (params.g₀ + ∑ i : Fin r, m i • params.h i)) := by
-    ext s
-    simp only [Equiv.trans_apply, Equiv.coe_ofBijective, Equiv.coe_addRight, msgCommit]
-    abel
+      fun s => params.g₀ + ∑ i : Fin r, m i • params.h i + s • params.h₀ :=
+    funext fun s => add_right_comm _ _ _
   rw [hfun]
-  exact PMF.uniformOfFintype_map_equiv _
+  exact PMF.uniformOfFintype_map_add_smul_of_card_eq hcard hh₀ _
 
 /-- Valid BBS+ signing nonces `e : ZMod q` avoiding `-x` (`x + e ≠ 0`). -/
 abbrev ValidNonce (q : ℕ) (x : ZMod q) : Type :=

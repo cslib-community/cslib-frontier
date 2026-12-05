@@ -89,7 +89,7 @@ structure State where
 enc_structure encState : State where
   current : EdgeForest.encInput, frames : (encList encFrame),
   budget : encUnary,
-  status : (encOption (encOption (encList encBool)))
+  status : (encSilentOption (encSilentOption (encList encBool)))
 
 /-- One descent or one lift. A stopped optimum needs no parent labeling reconstruction:
 count-preserving preparation and reference optimality transfer certify the original optimum. -/

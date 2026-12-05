@@ -78,6 +78,10 @@ the finite hybrid/predictor theorem
   `Cslib.Crypto.advantage_nextBitDistinguisher_eq`,
   `Cslib.Crypto.guessingAdvantage_nextBitExperiment_wordNextBitTwoStage`,
   `Cslib.Crypto.guessingAdvantage_nextBitExperiment_eq`: exact concrete advantage relations.
+* `Cslib.Crypto.computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex`: one-way,
+  random-position implication showing that a deterministic polynomial-time generator of positive
+  fixed output length (`0 < length n`, not necessarily stretching) that is next-bit unpredictable
+  at a challenger-chosen uniform position is computationally indistinguishable from uniform words.
 * `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex`,
   `Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable`: Yao's next-bit equivalence theorem
   in both the random-index and two-stage Attack Game 3.2 formulations.
@@ -686,16 +690,23 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
   exact guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
-/-- A polynomial-time length-stretching generator that is random-index next-bit unpredictable is a
-`PseudorandomGenerator`. -/
-theorem PseudorandomGenerator.of_nextBitUnpredictableRandomIndex
+/-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
+that is random-index next-bit unpredictable produces outputs computationally indistinguishable from
+uniform words.
+
+This is the one-way, random-position generalization of [BonehShoup2023] (v0.6, Theorem 3.6, printed
+p. 67): whereas the source assumes a length-stretching PRG and uses Attack Game 3.2 (where the
+adversary chooses the bit position), this statement requires only positive fixed output length and
+unpredictability at a challenger-chosen uniform position. The proof implements the source's
+random-position hybrid reduction. -/
+theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ word, (generator word).length = length word.length)
-    (hstretch : ∀ n, n < length n)
+    (hpos : ∀ n, 0 < length n)
     (hunpred : NextBitUnpredictableRandomIndex generator length) :
-    PseudorandomGenerator generator length := by
-  apply PseudorandomGenerator.of_indistinguishable hg hlen hstretch
+    ComputationallyIndistinguishable (generatorEnsemble generator)
+      (fun n => BitString.uniformList (length n)) := by
   intro adversary ha
   have hl := PRG.polyTime_length hg hlen
   have hP : IsPPT encBool (wordNextBitPredictor length adversary) :=
@@ -704,10 +715,22 @@ theorem PseudorandomGenerator.of_nextBitUnpredictableRandomIndex
       (nextBitPredictionGame generator length (wordNextBitPredictor length adversary) n)) :=
     hunpred _ hP
   refine (hadv.polynomiallyBounded_mul hl.polynomiallyBounded).congr fun n => ?_
-  have hpos : 0 < length n := lt_of_le_of_lt (Nat.zero_le n) (hstretch n)
-  have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast hpos.ne'
-  rw [guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary hpos,
+  have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
+  rw [guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary (hpos n),
     mul_div_cancel₀ _ hLne, eval_prgRealGame, eval_prgIdealGame]
+
+/-- A polynomial-time length-stretching generator that is random-index next-bit unpredictable is a
+`PseudorandomGenerator`. -/
+theorem PseudorandomGenerator.of_nextBitUnpredictableRandomIndex
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hg : ComputableInPolyTime generator encBits encBits)
+    (hlen : ∀ word, (generator word).length = length word.length)
+    (hstretch : ∀ n, n < length n)
+    (hunpred : NextBitUnpredictableRandomIndex generator length) :
+    PseudorandomGenerator generator length :=
+  PseudorandomGenerator.of_indistinguishable hg hlen hstretch
+    (computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex hg hlen
+      (fun n => lt_of_le_of_lt (Nat.zero_le n) (hstretch n)) hunpred)
 
 /-- **Yao's next-bit theorem for a challenger-chosen uniform position.** For a deterministic
 polynomial-time generator that maps every `n`-bit seed to exactly `length n` bits with

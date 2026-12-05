@@ -64,6 +64,12 @@ other than `.input` and `.end`, wrong numbers of pins and malformed names.
 
 * `Cslib.Digital.Text.ParsedNetlist`: a netlist with the names of its nets and instances.
 * `Cslib.Digital.Text.parse`: the reader.
+
+## Implementation notes
+
+The whole reader is exposed, including its internal steps (`walk`, `loopFrom`, `firstDup`,
+...): the round trip `Cslib.Digital.Text.parse_print` unfolds them in another module, and the
+tests decide the reader's output on concrete texts with `decide +kernel`.
 -/
 
 @[expose] public section

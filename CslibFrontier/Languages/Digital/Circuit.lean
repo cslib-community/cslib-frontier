@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.Netlist
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Computability.Circuit.Synthesis
+import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
 
@@ -119,13 +120,13 @@ private theorem synth_evalCode (gs : List (Op × List ℕ)) :
     rintro _ ⟨j, rfl⟩
     by_cases h1 : j < m
     · refine Or.inl ⟨j, funext fun x => ?_⟩
-      simp only [evalCodeStep, getD_append_singleton, hlen, h1, ↓reduceIte]
+      simp only [evalCodeStep, List.getD_append_singleton, hlen, h1, ↓reduceIte]
     by_cases h2 : j = m
     · refine Or.inr (funext fun x => ?_)
       subst h2
-      simp only [evalCodeStep, getD_append_singleton, hlen, lt_irrefl, ↓reduceIte]
+      simp only [evalCodeStep, List.getD_append_singleton, hlen, lt_irrefl, ↓reduceIte]
     · refine Or.inl ⟨m, funext fun x => ?_⟩
-      simp only [evalCodeStep, getD_append_singleton, hlen, h1, h2, ↓reduceIte]
+      simp only [evalCodeStep, List.getD_append_singleton, hlen, h1, h2, ↓reduceIte]
       rw [List.getD_eq_default _ _ (by rw [hlen])]
 
 /-- **The step map is a Boolean circuit**: for fixed inputs `u`, a De Morgan circuit with at
@@ -145,7 +146,7 @@ theorem exists_circuit_step (N : Netlist) (u : BitString N.inputs) :
       (by rintro _ ⟨i, rfl⟩; exact ⟨N.next.getD i 0, rfl⟩) le_rfl |>.exists_circuit_outputs
     exact ⟨c, hc, by omega⟩
   rintro _ ⟨j, rfl⟩
-  simp only [getD_ofFn_append]
+  simp only [List.getD_ofFn_append]
   split_ifs with h1 h2
   · cases u ⟨j, h1⟩
     · exact Or.inr (Or.inl rfl)

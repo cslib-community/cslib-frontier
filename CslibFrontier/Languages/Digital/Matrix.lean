@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.Linear
 public import Mathlib.LinearAlgebra.Matrix.ToLin
+import CslibFrontier.Foundations.Data.BitString.AffineSubspace
 
 /-!
 # The matrices of an affine netlist
@@ -51,34 +52,22 @@ from the steps from the unit vectors and `b` the step from zero. -/
 theorem step_eq_mulVec (h : N.isAffine = true) (u : BitString N.inputs)
     (x : BitString N.regs) :
     N.step u x = N.inputMatrix *ᵥ u + N.stateMatrix *ᵥ x + N.step 0 0 := by
-  let f := fun z : BitString N.inputs × BitString N.regs => N.step z.1 z.2
-  have hA := N.isAffine_step h
-  have hg : ∀ z z', f (z + z') + f 0 = (f z + f 0) + (f z' + f 0) := by
-    intro z z'
-    have := hA z z' 0
-    rw [add_zero] at this
-    change f (z + z') = f z + f z' + f 0 at this
-    rw [this]
-    funext i
-    simp only [Pi.add_apply]
-    cases f z i <;> cases f z' i <;> cases f 0 i <;> rfl
-  let L := IsLinearMap.mk' _ (isLinearMap_of_add (fun z => f z + f 0) hg)
-  have hC : N.stateMatrix = LinearMap.toMatrix' (L.comp (LinearMap.inr Bool _ _)) := by
+  have hC : N.stateMatrix =
+      LinearMap.toMatrix' ((N.isAffine_step h).linearMap.comp (LinearMap.inr Bool _ _)) := by
     ext i j
     rw [LinearMap.toMatrix'_apply]
     rfl
-  have hB : N.inputMatrix = LinearMap.toMatrix' (L.comp (LinearMap.inl Bool _ _)) := by
+  have hB : N.inputMatrix =
+      LinearMap.toMatrix' ((N.isAffine_step h).linearMap.comp (LinearMap.inl Bool _ _)) := by
     ext i j
     rw [LinearMap.toMatrix'_apply]
     rfl
   have hux : ((u, 0) + (0, x) : BitString N.inputs × BitString N.regs) = (u, x) := by simp
-  have := hg (u, 0) (0, x)
-  rw [hux] at this
-  rw [hC, hB, LinearMap.toMatrix'_mulVec, LinearMap.toMatrix'_mulVec]
-  change N.step u x = (f (u, 0) + f 0) + (f (0, x) + f 0) + f 0
-  rw [← this]
+  rw [hC, hB, LinearMap.toMatrix'_mulVec, LinearMap.toMatrix'_mulVec, LinearMap.comp_apply,
+    LinearMap.comp_apply, LinearMap.inl_apply, LinearMap.inr_apply, ← map_add, hux,
+    BitString.IsAffine.linearMap_apply]
   funext i
-  change N.step u x i = N.step u x i + f 0 i + f 0 i
-  cases N.step u x i <;> cases f 0 i <;> rfl
+  change N.step u x i = N.step u x i + N.step 0 0 i + N.step 0 0 i
+  cases N.step u x i <;> cases N.step 0 0 i <;> rfl
 
 end Cslib.Digital.Netlist

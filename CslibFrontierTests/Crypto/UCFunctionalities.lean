@@ -335,9 +335,9 @@ example (κ : ℕ) (z : List Bool) :
     Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_map,
     ProbOracleComp.sample_pure, pure_bind, bind_pure_comp, Functor.map_map,
     Finset.mem_singleton, ↓reduceIte, (by decide : (1 : Fin 2) ≠ 0)]
-  simp [otSFE, IdealFunctionality.toProtocol, fsfe, StateT.run, ProbOracleComp.sample_pure,
-    SFEState.allSubmitted, SFEState.partyOutput, SFEState.eval?, otEvalFn, Fin.forall_fin_two,
-    Function.update_self, Function.update_of_ne]
+  simp [otSFE, IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.backdoor, StateT.run,
+    ProbOracleComp.sample_pure, SFEState.allSubmitted, SFEState.partyOutput, SFEState.eval?,
+    otEvalFn, Fin.forall_fin_two, Function.update_self, Function.update_of_ne]
 
 /-- Semantic difference witness: selective `.deliver 0` followed by `.abort` in `otSFE`. -/
 example :
@@ -382,9 +382,10 @@ example :
       let final ← ProbOracleComp.query (Sum.inl ((0 : Fin 3), SFEInput.query))
       return (early, final)).eval =
       PMF.pure (none, some (SFEOutput.output true)) := by
-  simp [Machine.run, Machine.link, fsfe, IdealFunctionality.toProtocol, SFEState.allSubmitted,
-    SFEState.partyOutput, SFEState.eval?, xor3Fn, StateT.run, ProbOracleComp.sample_pure,
-    Fin.forall_fin_succ, Function.update_self, Function.update_of_ne]
+  simp [Machine.run, Machine.link, fsfe, SFEState.input, SFEState.backdoor,
+    IdealFunctionality.toProtocol, SFEState.allSubmitted, SFEState.partyOutput, SFEState.eval?,
+    xor3Fn, StateT.run, ProbOracleComp.sample_pure, Fin.forall_fin_succ, Function.update_self,
+    Function.update_of_ne]
 
 /-- 3-party honest-input privacy witness (`C = {0}`): two input vectors `![false, false, true]` and
 `![false, true, false]` agreeing on `C = {0}` and having the same XOR `true` produce identical
