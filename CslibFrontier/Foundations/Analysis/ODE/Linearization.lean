@@ -45,8 +45,10 @@ zero-state response to the disturbance `d + R(C x)`, has `‖C (x - x_lin) T‖ 
   `K` on the enlarged range.
 * `LTISystem.firstExit_quadratic_lt`, `LTISystem.firstExit_quadratic`: the remainder bound
   `‖R v‖ ≤ (M/2) ‖v - v₀‖²`. If `G (U + (M/2)(ρ₀ + δ)²) < δ` and `ρ₀ + δ ≤ ρ`, the solution stays
-  in the range and `‖C x - C x_lin‖ < δ`; the sharp form bounds the deviation by any `δ₀` with
-  `G (U + (M/2)(ρ₀ + δ₀)²) ≤ δ₀`, such as the small root of the quadratic.
+  in the range and `‖C x - C x_lin‖ < δ`. The sharp form bounds the deviation by any `δ₀` with
+  `G (U + (M/2)(ρ₀ + δ₀)²) ≤ δ₀`, such as the small root of the quadratic, provided a second
+  radius `δ₁ > δ₀` satisfies the strict condition `G (U + (M/2)(ρ₀ + δ₁)²) < δ₁` and
+  `ρ₀ + δ₁ ≤ ρ`.
 * `LTISystem.firstExit_piecewiseLinear`: a remainder that vanishes on the range (`M = 0`): if the
   linear trajectory stays within `ρ₀ < ρ`, the solution is the linear trajectory. This needs no
   gain and holds for unstable `A` too.
@@ -114,18 +116,29 @@ private theorem norm_sub_le_of_le {a b v₀ : p → ℝ} (h : ‖a - b‖ ≤ δ
     ‖a - v₀‖ ≤ ρ₀ + δ := by
   linarith [norm_sub_le_norm_sub_add_norm_sub a b v₀]
 
+section GainBased
+
+/-! ### The gain-based forms
+
+The loop `ẋ = A x + f(t) + B (d(t) + R(C x))` and the linear trajectory `ẋ_lin = A x_lin + f(t)`
+on `[0, ∞)` from the same initial state, with the gain `S.PeakGainLE G`, a continuous
+disturbance with `‖d‖ ≤ U` and the linear trajectory's range `‖C x_lin - v₀‖ ≤ ρ₀`. -/
+
+variable (hG : S.PeakGainLE G)
+  (hx : ∀ t ∈ Ici (0 : ℝ),
+    HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
+  (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
+  (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
+  (hd : ContinuousOn d (Ici 0)) (hdU : ∀ t, 0 ≤ t → ‖d t‖ ≤ U)
+include hG hx hxl hx₀ hlin hd hdU
+
 /-- **The first-exit-time theorem, general form.** Let `x` solve the loop
 `ẋ = A x + f(t) + B (d(t) + R(C x))` on `[0, ∞)` and `x_lin` the linear equation
 `ẋ_lin = A x_lin + f(t)`, from the same initial state. Assume `S.PeakGainLE G`, a continuous
 disturbance with `‖d‖ ≤ U`, a linear trajectory with `‖C x_lin - v₀‖ ≤ ρ₀`, and a remainder
 continuous on the enlarged range `‖v - v₀‖ ≤ ρ₀ + δ` with `‖R v‖ ≤ K ≥ 0` there. If
 `G (U + K) < δ`, then `‖C x t - C x_lin t‖ < δ` for every `t ≥ 0`. -/
-theorem norm_mulVec_sub_lt_of_firstExit (hG : S.PeakGainLE G)
-    (hx : ∀ t ∈ Ici (0 : ℝ),
-      HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
-    (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
-    (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
-    (hd : ContinuousOn d (Ici 0)) (hdU : ∀ t, 0 ≤ t → ‖d t‖ ≤ U)
+theorem norm_mulVec_sub_lt_of_firstExit
     (hRc : ContinuousOn R (closedBall v₀ (ρ₀ + δ)))
     (hR : ∀ v, ‖v - v₀‖ ≤ ρ₀ + δ → ‖R v‖ ≤ K) (hK : 0 ≤ K) (hδ : G * (U + K) < δ) {t : ℝ}
     (ht : 0 ≤ t) : ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ < δ := by
@@ -146,25 +159,13 @@ theorem norm_mulVec_sub_lt_of_firstExit (hG : S.PeakGainLE G)
   rw [Pi.sub_apply, mulVec_sub] at hw
   exact hw.trans_lt hδ
 
-/-- A bound `F < δ` for every `δ ∈ (a, b]` gives `F ≤ a`. -/
-private theorem le_of_forall_mem_Ioc_lt {F a b : ℝ} (hab : a < b)
-    (h : ∀ δ, a < δ → δ ≤ b → F < δ) : F ≤ a := by
-  by_contra! hF
-  have := h (min F b) (lt_min hF hab) (min_le_right _ _)
-  exact (min_le_left F b).not_gt this
-
 /-- **The first-exit-time theorem with a quadratic remainder bound.** For the loop and the linear
 trajectory of `LTISystem.norm_mulVec_sub_lt_of_firstExit`, let the remainder be continuous on
 the range `‖v - v₀‖ ≤ ρ` with `‖R v‖ ≤ (M/2) ‖v - v₀‖²` there. If `δ` satisfies the rational
 condition `G (U + (M/2)(ρ₀ + δ)²) < δ` and `ρ₀ + δ ≤ ρ`, then for every `t ≥ 0` the solution
 stays within `δ` of the linear trajectory and inside the range:
 `‖C x t - C x_lin t‖ < δ` and `‖C x t - v₀‖ < ρ₀ + δ ≤ ρ`. -/
-theorem firstExit_quadratic_lt {M : ℝ} (hG : S.PeakGainLE G)
-    (hx : ∀ t ∈ Ici (0 : ℝ),
-      HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
-    (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
-    (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
-    (hd : ContinuousOn d (Ici 0)) (hdU : ∀ t, 0 ≤ t → ‖d t‖ ≤ U)
+theorem firstExit_quadratic_lt {M : ℝ}
     (hRc : ContinuousOn R (closedBall v₀ ρ)) (hM : 0 ≤ M)
     (hR : ∀ v, ‖v - v₀‖ ≤ ρ → ‖R v‖ ≤ M / 2 * ‖v - v₀‖ ^ 2)
     (hδ : G * (U + M / 2 * (ρ₀ + δ) ^ 2) < δ) (hρ : ρ₀ + δ ≤ ρ) {t : ℝ} (ht : 0 ≤ t) :
@@ -182,19 +183,14 @@ theorem firstExit_quadratic_lt {M : ℝ} (hG : S.PeakGainLE G)
 `G (U + (M/2)(ρ₀ + δ₁)²) < δ₁` and `ρ₀ + δ₁ ≤ ρ`. Then `‖C x t - C x_lin t‖ ≤ δ₀` and
 `‖C x t - v₀‖ ≤ ρ₀ + δ₀` for every `t ≥ 0`. In particular `δ₀` may be the small root `δ*` of
 `δ = G (U + (M/2)(ρ₀ + δ)²)` whenever `ρ₀ + δ* < ρ` and `δ*` is not a double root. -/
-theorem firstExit_quadratic {M δ₀ δ₁ : ℝ} (hG : S.PeakGainLE G)
-    (hx : ∀ t ∈ Ici (0 : ℝ),
-      HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
-    (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
-    (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
-    (hd : ContinuousOn d (Ici 0)) (hdU : ∀ t, 0 ≤ t → ‖d t‖ ≤ U)
+theorem firstExit_quadratic {M δ₀ δ₁ : ℝ}
     (hRc : ContinuousOn R (closedBall v₀ ρ)) (hM : 0 ≤ M)
     (hR : ∀ v, ‖v - v₀‖ ≤ ρ → ‖R v‖ ≤ M / 2 * ‖v - v₀‖ ^ 2)
     (h₀ : G * (U + M / 2 * (ρ₀ + δ₀) ^ 2) ≤ δ₀) (h₁ : G * (U + M / 2 * (ρ₀ + δ₁) ^ 2) < δ₁)
     (h01 : δ₀ < δ₁) (hρ : ρ₀ + δ₁ ≤ ρ) {t : ℝ} (ht : 0 ≤ t) :
     ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ ≤ δ₀ ∧ ‖S.C *ᵥ x t - v₀‖ ≤ ρ₀ + δ₀ := by
   have hG0 := hG.nonneg
-  have h := le_of_forall_mem_Ioc_lt h01 fun δ hδ₀ hδ₁ => by
+  have h : ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ ≤ δ₀ := (isGLB_Ioc h01).2 fun δ ⟨hδ₀, hδ₁⟩ => le_of_lt <| by
     refine (firstExit_quadratic_lt hG hx hxl hx₀ hlin hd hdU hRc hM hR ?_ (by linarith) ht).1
     -- The function `g δ = G (U + (M/2)(ρ₀ + δ)²) - δ` is convex, nonpositive at `δ₀` and
     -- negative at `δ₁`, so negative on `(δ₀, δ₁]`.
@@ -216,6 +212,36 @@ theorem firstExit_quadratic {M δ₀ δ₁ : ℝ} (hG : S.PeakGainLE G)
     linarith
   have h2 := norm_sub_le_norm_sub_add_norm_sub (S.C *ᵥ x t) (S.C *ᵥ xl t) v₀
   exact ⟨h, by linarith [hlin t ht]⟩
+
+/-- **The sector form: small gain.** For the loop and the linear trajectory of
+`LTISystem.norm_mulVec_sub_lt_of_firstExit`, let the remainder be continuous on the range
+`‖v - v₀‖ ≤ ρ` with `‖R v‖ ≤ k ‖v - v₀‖` there (for a scalar sector `[k₁, k₂]`,
+`k = max |k₁| |k₂|` by `abs_le_max_abs_mul_of_sector`). If `G k < 1` and
+`ρ₀ + δ* < ρ` for `δ* = G (U + k ρ₀) / (1 - G k)`, then for every `t ≥ 0`
+`‖C x t - C x_lin t‖ ≤ δ*` and `‖C x t - v₀‖ ≤ ρ₀ + δ*`. -/
+theorem firstExit_sector {k : ℝ}
+    (hRc : ContinuousOn R (closedBall v₀ ρ)) (hk : 0 ≤ k)
+    (hR : ∀ v, ‖v - v₀‖ ≤ ρ → ‖R v‖ ≤ k * ‖v - v₀‖) (hGk : G * k < 1)
+    (hρ : ρ₀ + G * (U + k * ρ₀) / (1 - G * k) < ρ) {t : ℝ} (ht : 0 ≤ t) :
+    ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ ≤ G * (U + k * ρ₀) / (1 - G * k) ∧
+      ‖S.C *ᵥ x t - v₀‖ ≤ ρ₀ + G * (U + k * ρ₀) / (1 - G * k) := by
+  set δs := G * (U + k * ρ₀) / (1 - G * k)
+  have hGk' : 0 < 1 - G * k := sub_pos.2 hGk
+  have hρ₀ : 0 ≤ ρ₀ := (norm_nonneg _).trans (hlin 0 le_rfl)
+  have hU : 0 ≤ U := (norm_nonneg _).trans (hdU 0 le_rfl)
+  have hδs : δs * (1 - G * k) = G * (U + k * ρ₀) := div_mul_cancel₀ _ hGk'.ne'
+  have hδs0 : 0 ≤ δs := div_nonneg (mul_nonneg hG.nonneg (by positivity)) hGk'.le
+  have h : ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ ≤ δs :=
+    (isGLB_Ioc (b := ρ - ρ₀) (by linarith)).2 fun δ ⟨hδ, hδρ⟩ => le_of_lt <| by
+    refine norm_mulVec_sub_lt_of_firstExit (K := k * (ρ₀ + δ)) hG hx hxl hx₀ hlin hd hdU
+      (hRc.mono (closedBall_subset_closedBall (by linarith)))
+      (fun v hv => (hR v (by linarith)).trans (mul_le_mul_of_nonneg_left hv hk))
+      (mul_nonneg hk (by linarith)) ?_ ht
+    nlinarith [mul_lt_mul_of_pos_right hδ hGk']
+  have h2 := norm_sub_le_norm_sub_add_norm_sub (S.C *ᵥ x t) (S.C *ᵥ xl t) v₀
+  exact ⟨h, by linarith [hlin t ht]⟩
+
+end GainBased
 
 /-- **The piecewise-linear form: invariance.** Let the remainder vanish on the range
 `‖v - v₀‖ ≤ ρ` (an exactly linear device law there, `M = 0`), and let `x` solve the loop
@@ -267,43 +293,3 @@ theorem abs_le_max_abs_mul_of_sector {r : ℝ → ℝ} {v₀ k₁ k₂ v : ℝ} 
           rw [← abs_mul, div_mul_cancel₀ _ hv']
       _ ≤ max |k₁| |k₂| * |v - v₀| :=
           mul_le_mul_of_nonneg_right (abs_le_max_abs_abs h₁ h₂) (abs_nonneg _)
-
-namespace LTISystem
-
-variable {n m p : Type*} [Fintype n] [Fintype m] [Fintype p]
-  {S : LTISystem n m p} {G : ℝ} {f : ℝ → n → ℝ} {d : ℝ → m → ℝ} {R : (p → ℝ) → m → ℝ}
-  {x xl : ℝ → n → ℝ} {v₀ : p → ℝ} {U ρ₀ ρ : ℝ}
-
-/-- **The sector form: small gain.** For the loop and the linear trajectory of
-`LTISystem.norm_mulVec_sub_lt_of_firstExit`, let the remainder be continuous on the range
-`‖v - v₀‖ ≤ ρ` with `‖R v‖ ≤ k ‖v - v₀‖` there (for a scalar sector `[k₁, k₂]`,
-`k = max |k₁| |k₂|` by `abs_le_max_abs_mul_of_sector`). If `G k < 1` and
-`ρ₀ + δ* < ρ` for `δ* = G (U + k ρ₀) / (1 - G k)`, then for every `t ≥ 0`
-`‖C x t - C x_lin t‖ ≤ δ*` and `‖C x t - v₀‖ ≤ ρ₀ + δ*`. -/
-theorem firstExit_sector {k : ℝ} (hG : S.PeakGainLE G)
-    (hx : ∀ t ∈ Ici (0 : ℝ),
-      HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
-    (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
-    (hx₀ : x 0 = xl 0) (hlin : ∀ t, 0 ≤ t → ‖S.C *ᵥ xl t - v₀‖ ≤ ρ₀)
-    (hd : ContinuousOn d (Ici 0)) (hdU : ∀ t, 0 ≤ t → ‖d t‖ ≤ U)
-    (hRc : ContinuousOn R (closedBall v₀ ρ)) (hk : 0 ≤ k)
-    (hR : ∀ v, ‖v - v₀‖ ≤ ρ → ‖R v‖ ≤ k * ‖v - v₀‖) (hGk : G * k < 1)
-    (hρ : ρ₀ + G * (U + k * ρ₀) / (1 - G * k) < ρ) {t : ℝ} (ht : 0 ≤ t) :
-    ‖S.C *ᵥ x t - S.C *ᵥ xl t‖ ≤ G * (U + k * ρ₀) / (1 - G * k) ∧
-      ‖S.C *ᵥ x t - v₀‖ ≤ ρ₀ + G * (U + k * ρ₀) / (1 - G * k) := by
-  set δs := G * (U + k * ρ₀) / (1 - G * k)
-  have hGk' : 0 < 1 - G * k := sub_pos.2 hGk
-  have hρ₀ : 0 ≤ ρ₀ := (norm_nonneg _).trans (hlin 0 le_rfl)
-  have hU : 0 ≤ U := (norm_nonneg _).trans (hdU 0 le_rfl)
-  have hδs : δs * (1 - G * k) = G * (U + k * ρ₀) := div_mul_cancel₀ _ hGk'.ne'
-  have hδs0 : 0 ≤ δs := div_nonneg (mul_nonneg hG.nonneg (by positivity)) hGk'.le
-  have h := le_of_forall_mem_Ioc_lt (a := δs) (b := ρ - ρ₀) (by linarith) fun δ hδ hδρ => by
-    refine norm_mulVec_sub_lt_of_firstExit (K := k * (ρ₀ + δ)) hG hx hxl hx₀ hlin hd hdU
-      (hRc.mono (closedBall_subset_closedBall (by linarith)))
-      (fun v hv => (hR v (by linarith)).trans (mul_le_mul_of_nonneg_left hv hk))
-      (mul_nonneg hk (by linarith)) ?_ ht
-    nlinarith [mul_lt_mul_of_pos_right hδ hGk']
-  have h2 := norm_sub_le_norm_sub_add_norm_sub (S.C *ᵥ x t) (S.C *ᵥ xl t) v₀
-  exact ⟨h, by linarith [hlin t ht]⟩
-
-end LTISystem

@@ -163,29 +163,15 @@ open Set Filter Topology in
 /-- **The first-exit-time argument.** Let `f` be continuous on `[0, ∞)` with `f 0 ≤ δ`. If, for
 every `T ≥ 0`, `f ≤ δ` on `[0, T]` implies `f T < δ`, then `f t < δ` for every `t ≥ 0`.
 
-Otherwise the first time `τ` with `δ ≤ f τ` has `f ≤ δ` on `[0, τ]` by continuity, and the
-hypothesis gives `f τ < δ`. -/
+By continuous induction (`IsClosed.Icc_subset_of_forall_mem_nhdsGT_of_Icc_subset`) on the closed
+sublevel set `f ≤ δ`: where `f ≤ δ` on `[0, T]`, the step makes `f T < δ`, so by continuity
+`f ≤ δ` just to the right of `T`. -/
 theorem ContinuousOn.lt_of_firstExit {f : ℝ → ℝ} {δ : ℝ} (hf : ContinuousOn f (Ici 0))
     (h0 : f 0 ≤ δ) (hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, f s ≤ δ) → f T < δ) {t : ℝ}
     (ht : 0 ≤ t) : f t < δ := by
-  by_contra! hft
-  have hK : IsClosed (Icc 0 t ∩ f ⁻¹' Ici δ) :=
-    (hf.mono Icc_subset_Ici_self).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
-  have hbdd : BddBelow (Icc 0 t ∩ f ⁻¹' Ici δ) := ⟨0, fun s hs => hs.1.1⟩
-  have hτ := hK.csInf_mem ⟨t, ⟨ht, le_rfl⟩, hft⟩ hbdd
-  set τ := sInf (Icc 0 t ∩ f ⁻¹' Ici δ)
-  have hbelow : ∀ s ∈ Icc 0 τ, s < τ → f s < δ := fun s hs hsτ => by
-    by_contra! h
-    exact (csInf_le hbdd ⟨⟨hs.1, hs.2.trans hτ.1.2⟩, h⟩).not_gt hsτ
-  have hτδ : f τ ≤ δ := by
-    rcases hτ.1.1.eq_or_lt with h | h
-    · exact h ▸ h0
-    · have hc : Tendsto f (𝓝[<] τ) (𝓝 (f τ)) :=
-        ((hf τ hτ.1.1).mono_of_mem_nhdsWithin
-          (mem_nhdsWithin_of_mem_nhds (Ici_mem_nhds h))).tendsto
-      refine le_of_tendsto hc ?_
-      filter_upwards [Ioo_mem_nhdsLT h] with s hs using (hbelow s ⟨hs.1.le, hs.2.le⟩ hs.2).le
-  refine (hstep τ hτ.1.1 fun s hs => ?_).not_ge hτ.2
-  rcases hs.2.eq_or_lt with h | h
-  · exact h ▸ hτδ
-  · exact (hbelow s hs h).le
+  refine hstep t ht (IsClosed.Icc_subset_of_forall_mem_nhdsGT_of_Icc_subset (s := f ⁻¹' Iic δ)
+    ?_ h0 fun u hu hle => ?_)
+  · rw [inter_comm]
+    exact (hf.mono Icc_subset_Ici_self).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Iic
+  · exact nhdsWithin_mono u (Ioi_subset_Ici hu.1) (mem_of_superset
+      ((hf u hu.1).preimage_mem_nhdsWithin (Iio_mem_nhds (hstep u hu.1 hle))) fun _ h => le_of_lt h)

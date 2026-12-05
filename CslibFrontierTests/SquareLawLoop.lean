@@ -55,10 +55,14 @@ theorem continuous_r : Continuous r := by
   unfold r g
   fun_prop
 
+/-- The sup norm on `Fin 1 → ℝ` is the absolute value of the one coordinate. -/
 theorem norm_fin_one (y : Fin 1 → ℝ) : ‖y‖ = |y 0| := by
-  have h : y = fun _ => y 0 := funext fun i => by rw [Subsingleton.elim i 0]
-  conv_lhs => rw [h]
-  rw [pi_norm_const, Real.norm_eq_abs]
+  simpa using ((IsometryEquiv.funUnique (Fin 1) ℝ).dist_eq y 0).symm
+
+/-- The output matrix is the identity: the controlling variable is the state. -/
+theorem sys_C_mulVec (y : Fin 1 → ℝ) : sys.C *ᵥ y = y := funext fun i => by
+  fin_cases i
+  simp [sys, mulVec, dotProduct]
 
 /-- **The gain of the linear part.** Every zero-state response of `ẏ = -2 y + w` with
 `|w| ≤ W` on `[0, T]` has `|y T| ≤ W / 2`. -/
@@ -89,10 +93,7 @@ theorem sys_peakGainLE : sys.PeakGainLE (1 / 2) := by
         (Ico_subset_Icc_self hs))) (Real.exp_pos _).le)
     ⟨hT, le_rfl⟩
   simp only [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos _)] at hz
-  have hC : sys.C *ᵥ e T = fun _ => e T 0 := by
-    funext i
-    simp [sys, mulVec, dotProduct]
-  rw [hC, pi_norm_const, Real.norm_eq_abs]
+  rw [sys_C_mulVec, norm_fin_one]
   have hexp : 0 < Real.exp (2 * T) := Real.exp_pos _
   have h1 : 1 ≤ Real.exp (2 * T) := Real.one_le_exp (by linarith)
   -- `|e T| e^{2T} ≤ W (e^{2T} - 1) / 2 ≤ W e^{2T} / 2`.
@@ -152,10 +153,7 @@ theorem squareLaw_follows_linear {u v vl : ℝ → ℝ} (hu : ContinuousOn u (Ic
       ring_nf
       exact le_rfl)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) ht
-  have hC : ∀ y : Fin 1 → ℝ, sys.C *ᵥ y = y := fun y => funext fun i => by
-    fin_cases i
-    simp [sys, mulVec, dotProduct]
-  simp only [norm_fin_one, hC, Pi.sub_apply] at h
+  simp only [norm_fin_one, sys_C_mulVec, Pi.sub_apply] at h
   exact ⟨h.1, h.2.trans_eq (by norm_num)⟩
 
 end CslibFrontierTests.SquareLawLoop
