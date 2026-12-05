@@ -1682,6 +1682,7 @@ public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Counting
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRGConcrete
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.ManyToOne
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Correction
@@ -12265,6 +12266,7 @@ public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 public import CslibFrontier.Probability.LampChart.Reports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Serialization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.LowerBound
+public import CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubeEndPoints
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
