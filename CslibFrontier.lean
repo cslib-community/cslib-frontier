@@ -585,6 +585,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Algorithms.Lean.Matrix.SMAWK
 public import CslibFrontier.Foundations.Data.Nat.ResidueSum
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceMovePerturbation
+public import CslibFrontier.Computability.MCSP.MonotoneForest
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Spec
 public import CslibFrontier.Algorithms.ShortestPaths.FloydWarshall
 public import CslibFrontier.Computability.PolyTime.GaloisRingUnits
@@ -3876,6 +3877,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeInsert
+public import CslibFrontier.Computability.MCSP.SuperTwoN
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary
 public import CslibFrontier.Tactic.CommuteLeft
@@ -6441,6 +6443,7 @@ public import CslibFrontier.Probability.LogisticGrid
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
+public import CslibFrontier.Computability.MCSP.AdaptiveWitnesses
 public import CslibFrontier.Computability.Circuit.Quantum.Teleportation
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell
@@ -7176,6 +7179,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverO
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFExpansion
 public import CslibFrontier.Crypto.Protocols.VOLE.CircuitPrivacy
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Counting
+public import CslibFrontier.Computability.MCSP.MonotoneForest.Segments
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting
 public import CslibFrontier.Computability.Interactive.GKR.Layered
