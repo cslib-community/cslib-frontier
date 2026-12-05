@@ -125,6 +125,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
 public import CslibFrontier.Crypto.Computational.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryJohnsonROM
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.IteratedLog
@@ -11063,6 +11064,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverComputable
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Batch
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Concrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutData
 public import CslibFrontier.Computability.Complexity.FineGrained.Padding
@@ -12689,6 +12691,7 @@ public import CslibFrontier.MachineLearning.InductiveInference.Effective
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Source
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothInteractive
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DecisionSpace
 public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ModularCoinTape
