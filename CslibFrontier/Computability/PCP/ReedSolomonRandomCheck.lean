@@ -335,6 +335,12 @@ theorem randomCheck_node_false {bases : ReedSolomonBases F} {L : Submodule (ZMod
     Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
   rfl
 
+end AdditiveReedSolomonProofTree
+
+namespace ReedSolomonSplit
+
+open scoped ENNReal
+
 private theorem sum_slice_errors_le_uniform_mean {ι : Type*} [Fintype ι] [Nonempty ι]
     (errors : ι → ℕ) (probability : ι → ℝ≥0∞) (size : ℕ) (scale : ℝ≥0∞)
     (h : ∀ i, (errors i : ℝ≥0∞) ≤ (size : ℝ≥0∞) * scale * probability i) :
@@ -350,9 +356,12 @@ private theorem sum_slice_errors_le_uniform_mean {ι : Type*} [Fintype ι] [None
       rw [hcancel, mul_one]
     _ = _ := by ac_rfl
 
-private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
-    (hlarge : 7 ≤ finrank (ZMod 2) L) (f : F → F → F) (scale : ℝ≥0∞) :
-    let split := reedSolomonSplitOfSubmodule bases L hlarge
+/-- Per-slice distance bounds imply a graph distance bound at 880 times the supplied scale
+times the mean of the two branches. The basis is the one at the current node. -/
+theorem exists_reedSolomon_graph_of_slice_bounds
+    {k : ℕ} {L : Submodule (ZMod 2) F} (b : Basis (Fin k) (ZMod 2) L) (hk : 5 ≤ k)
+    (f : F → F → F) (scale : ℝ≥0∞) :
+    let split := reedSolomonSplitOfBasis (Subtype.val ∘ b) hk
     letI : Finite F := Module.finite_of_finite (ZMod 2)
     letI := Fintype.ofFinite split.rowLabels
     letI := Fintype.ofFinite split.columnLabels
@@ -374,13 +383,14 @@ private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : S
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite split.rowLabels
   let := Fintype.ofFinite split.columnLabels
-  let k := finrank (ZMod 2) L
-  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_submodule bases L hlarge
+  have hv := b.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  obtain ⟨hinj, _, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis (Subtype.val ∘ b) hv hk
   obtain ⟨htable, hcolLabels, hrowSize, hcolSize⟩ :=
-    natCard_reedSolomonSplitOfSubmodule bases L hlarge
+    natCard_reedSolomonSplitOfBasis b hk
   change ∀ l : F, Nat.card (split.rowSpace l) = 2 ^ (k / 2 + 3) at hrowSize
   have hcard : Nat.card L = 2 ^ k := by
-    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
+      finrank_eq_card_basis b, Fintype.card_fin]
   have hrowTotal : Fintype.card split.rowLabels * 2 ^ (k / 2 + 3) = 8 * Nat.card L := by
     change Nat.card split.tableAddresses = 8 * Nat.card L at htable
     rw [← Nat.card_congr (split.sigmaRowsEquivTableAddresses hinj), Nat.card_sigma] at htable
@@ -394,7 +404,7 @@ private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : S
   choose p hp hep using fun l => mem_reedSolomon.mp (hr l)
   choose q hq heq using fun x => mem_reedSolomon.mp (hc x)
   obtain ⟨w, hw, hgraph⟩ :=
-    exists_reedSolomon_graph_of_row_column_fits bases L hlarge f p q hp hq
+    exists_reedSolomon_graph_of_row_column_fits b hk f p q hp hq
   have hrows' := sum_slice_errors_le_uniform_mean
     (fun l : split.rowLabels =>
       Nat.card {x : split.rowSpace l | f x (split.vertical.eval l) ≠ r l x})
@@ -434,6 +444,12 @@ private theorem exists_close_of_slice_bounds (bases : ReedSolomonBases F) (L : S
       ring
     _ = _ := by rw [← mul_add]; ac_rfl
 
+end ReedSolomonSplit
+
+namespace AdditiveReedSolomonProofTree
+
+open scoped ENNReal
+
 private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases F}
     {L : Submodule (ZMod 2) F} (tree : AdditiveReedSolomonProofTree bases L) (word : L → F) :
     ∃ w ∈ reedSolomon Subtype.val (Nat.card L / 8),
@@ -467,7 +483,8 @@ private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases 
     let rowProb (l : split.rowLabels) :=
       (rows l).randomCheck (fun x => f x (split.vertical.eval l)) false
     let colProb (x : split.columnLabels) := (columns x).randomCheck (fun y => f x y) false
-    obtain ⟨w, hw, hcount⟩ := exists_close_of_slice_bounds bases L hlarge f scale rowProb colProb
+    obtain ⟨w, hw, hcount⟩ := ReedSolomonSplit.exists_reedSolomon_graph_of_slice_bounds
+      (bases L) (by omega) f scale rowProb colProb
       (fun l => by
         obtain ⟨r, hre, hdist⟩ := ihRows l (fun x => f x (split.vertical.eval l))
         refine ⟨r, hre, hdist.trans ?_⟩
@@ -478,15 +495,20 @@ private theorem exists_reedSolomon_count_le_rejection {bases : ReedSolomonBases 
         refine ⟨c, hce, hdist.trans ?_⟩
         have hdim : finrank (ZMod 2) split.columnSpace = k - k / 2 := hc
         exact mul_le_mul_left (mul_le_mul_right (hscale (S := split.columnSpace) (by omega)) _) _)
-    simp only [rowProb, colProb, f, split, ReedSolomonSplit.combinedTable_on_graph] at hcount
-    rw [← randomCheck_node_false hlarge word values rows columns] at hcount
+    have hnode : (Nat.card {z : L | f z (split.vertical.eval z) ≠ w z} : ℝ≥0∞) ≤
+        (Nat.card L : ℝ≥0∞) * (880 * scale) * ((node hlarge values rows columns).randomCheck word)
+          false := by
+      rw [randomCheck_node_false hlarge word values rows columns]
+      exact hcount
+    simp only [f, ReedSolomonSplit.combinedTable_on_graph] at hnode
     have hdepth : depth + 1 = Nat.clog 2 (k - 5) := by
       have := AdditiveReedSolomonPath.child_clog_lt hk (d := 0) (Nat.zero_le _)
       dsimp only [depth]
       omega
     refine ⟨w, hw, ?_⟩
     change _ ≤ (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * _
-    rwa [← hdepth, pow_succ, mul_comm ((880 : ℝ≥0∞) ^ depth)]
+    rw [← hdepth, pow_succ, mul_comm ((880 : ℝ≥0∞) ^ depth)]
+    exact hnode
 
 /-- For a typed proof tree, the input's relative distance to a Reed–Solomon codeword is at most
 the rejection probability times `880 ^ Nat.clog 2 (k - 5)`, where `k` is the input dimension.
