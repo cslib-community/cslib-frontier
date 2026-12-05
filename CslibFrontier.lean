@@ -2253,6 +2253,7 @@ public import CslibFrontier.DataStructure.BTree.Erase.Basic
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome
 public import CslibFrontier.Probability.MarkovChain.LampComparison
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Composition
 public import CslibFrontier.Foundations.Data.Code.Sudan
@@ -7761,6 +7762,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.Circuit.Arithmetic.ClauseSum
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.IndexedPowerProduct
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementCollision
+public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHashConcrete
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
 public import CslibFrontier.Computability.MCSP.AntiChecker.Efficient
