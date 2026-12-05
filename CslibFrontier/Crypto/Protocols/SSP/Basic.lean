@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Simulation
 
@@ -281,12 +282,6 @@ end Advantage
 
 section Simulation
 
-/-- Closing a program interprets it, so closing is a monad morphism. -/
-private theorem isMonadHom_closeProgram :
-    IsMonadHom (ProbOracleComp OracleSpec.empty) ProbComp @Machine.closeProgram :=
-  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ℕ ⊕ Empty, probOracleSpec OracleSpec.empty⟩)
-    (sumHandler ProbComp.unifFin fun q => q.elim)
-
 /-- The output distribution of a program run against a closed package: sample the initial state,
 then interpret the program with each activation read as a distribution. -/
 theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
@@ -294,11 +289,8 @@ theorem eval_run (N : Machine OracleSpec.empty E) (program : ProbOracleComp E α
       ((OracleComp.interpret (m := StateT N.State PMF)
         (fun q state => (Machine.closeProgram (N.handler q state)).eval) program).run s).map
           Prod.fst := by
-  simp only [Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map, Machine.runFrom]
-  refine congrArg N.init.eval.bind (funext fun s => ?_)
-  rw [OracleComp.map_run_interpret isMonadHom_closeProgram,
-    OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  simp only [Machine.closeEval_runFrom_eq_interpret]
 
 /-- Running a wrapped dependent-interface machine `prodOfDep M` on `A` has the same output
 distribution as running `M` on `sessionToDepProg A`. -/
@@ -329,17 +321,8 @@ theorem eval_run_eq_runWith (N : Machine OracleSpec.empty E) (program : ProbOrac
     (N.run program).eval = N.init.eval.bind fun s =>
       (ProbOracleComp.runWith (fun q s => Machine.closeEval ((N.handle q).run s)) program s).map
         Prod.fst := by
-  rw [eval_run]
-  refine congrArg N.init.eval.bind (funext fun s => ?_)
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine congrArg (fun h => ((OracleComp.interpret (m := StateT N.State PMF) h program).run s).map
-    Prod.fst) (funext fun q => funext fun state => ?_)
-  rcases q with n | q
-  · simp only [Machine.handler, sumHandler, StateT.lift, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_unifFin]
-    rfl
-  · rfl
+  rw [Machine.eval_run_eq_bind_closeEval]
+  simp only [Machine.closeEval_runFrom]
 
 /-- The output distribution of a program run against a closed package whose initialization returns
 `s₀` with probability one: run against the closed activation kernels from `s₀`. -/
@@ -360,22 +343,11 @@ theorem eval_run_eq_of_represent (M M' : Machine OracleSpec.empty E)
         (fun (a, s') => (a, represent s')) =
       (Machine.closeProgram ((M'.handle q).run (represent s))).eval)
     (program : ProbOracleComp E α) : (M.run program).eval = (M'.run program).eval := by
-  have hstep : ∀ q s, (Machine.closeProgram (M.handler q s)).eval.map
-      (fun (a, s') => (a, represent s')) =
-        (Machine.closeProgram (M'.handler q (represent s))).eval := by
-    rintro (n | q) s
-    · simp only [Machine.handler, StateT.lift,
-        Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    · exact step q s
-  rw [eval_run M, eval_run M', ← init, PMF.bind_map]
+  rw [eval_run_eq_runWith M, eval_run_eq_runWith M', ← init, PMF.bind_map]
   refine congrArg M.init.eval.bind (funext fun s => ?_)
-  simp only [Function.comp_apply]
-  rw [← OracleComp.run_interpret_map_state
-    (fun q state => (Machine.closeProgram (M.handler q state)).eval)
-    (fun q state => (Machine.closeProgram (M'.handler q state)).eval) represent hstep,
-    PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)
+  dsimp only [Function.comp_apply]
+  rw [← ProbOracleComp.runWith_map_state _ _ represent step program s, PMF.map_comp]
+  rfl
 
 end Simulation
 
