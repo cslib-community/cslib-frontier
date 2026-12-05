@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.DHPSI
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Uniform
 
 /-!
 # Concrete correctness error of Diffie–Hellman private set intersection
@@ -81,6 +81,7 @@ two-message output or the server's three-message output is not the intersection.
   clientOutput H α β s.client s.server ≠ s.client ∩ s.server ∨
     serverOutput H α β s.client s.server ≠ s.client ∩ s.server
 
+omit [Fintype G] [Fintype X] in
 instance (H : X → G) (α β : (ZMod q)ˣ) (s : Inputs X) : Decidable (Fails H α β s) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
@@ -94,10 +95,18 @@ the input sets, a uniform `H : X → G` is drawn, and the adversary wins when th
 private theorem map_decide_apply_eq_apply_true {x y : X} (hxy : x ≠ y) :
     ((PMF.uniformOfFintype (X → G)).map fun H => decide (H x = H y)) true =
       (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.bind_pure_comp, PMF.bind_uniformOfFintype_update x, PMF.bind_comm]
-  refine PMF.bind_apply_of_forall _ fun H => ?_
-  simp only [Function.comp_apply, Function.update_self, Function.update_of_ne hxy.symm]
-  simp
+  have hpair : (PMF.uniformOfFintype (X → G)).map (fun H => (H x, H y)) =
+      PMF.uniformOfFintype (G × G) := by
+    simpa only [Finset.sum_singleton] using PMF.uniformOfFintype_map_sum_pair ({x} : Finset X)
+      {y} (Finset.singleton_nonempty x) (Finset.singleton_nonempty y)
+      (Finset.singleton_injective.ne hxy)
+  rw [show (fun H : X → G => decide (H x = H y)) =
+      (fun p : G × G => decide (p.1 = p.2)) ∘ fun H => (H x, H y) from rfl,
+    ← PMF.map_comp, hpair, ← PMF.uniformOfFintype_prod, PMF.map_bind]
+  refine PMF.bind_apply_of_forall _ fun a => ?_
+  simp only [PMF.map_comp, Function.comp_def]
+  rw [← PMF.bind_pure_comp]
+  exact PMF.uniformOfFintype_bind_decide_eq_apply_true a
 
 /-- For fixed inputs, the run fails with probability at most `client.card * server.card / |G|`:
 a failure needs a collision between distinct elements of the two sets. -/
