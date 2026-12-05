@@ -6619,6 +6619,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Communication.Equality
 public import CslibFrontier.Languages.Electrical.TwoPort
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
+public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Concrete
 public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Parity
 public import CslibFrontier.Computability.Geometry.Orthogonal.Subdivision
@@ -6708,6 +6709,7 @@ public import CslibFrontier.Tactic.FirstOrder.Simp
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Diam
 public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Foundations.Combinatorics.WeightedTail
+public import CslibFrontier.Crypto.Computational.StrongRSA.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
@@ -8591,6 +8593,7 @@ public import CslibFrontier.Logics.FirstOrder.Locality.GraphProperties
 public import CslibFrontier.Computability.Complexity.Problems.Copositivity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
+public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Parameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
 public import CslibFrontier.Probability.PMF.Symmetry
