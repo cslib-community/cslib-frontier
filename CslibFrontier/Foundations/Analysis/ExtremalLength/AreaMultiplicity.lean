@@ -7,11 +7,14 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/MeasureTheory/Function/Jacobian.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Complex.CauchyIntegral
-public import Mathlib.MeasureTheory.Function.Jacobian
-public import Mathlib.Algebra.Polynomial.Roots
-public import Mathlib.Analysis.Calculus.Deriv.Polynomial
-public import Mathlib.Topology.Algebra.Polynomial
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Complex
+public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Algebra.Polynomial.AlgebraMap
+import Mathlib.Analysis.Complex.CauchyIntegral
+import Mathlib.MeasureTheory.Function.Jacobian
+import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.Deriv
 import Mathlib.RingTheory.Complex
 import Mathlib.RingTheory.Norm.Transitivity
@@ -20,15 +23,16 @@ import Mathlib.RingTheory.Norm.Transitivity
 # Weighted area inequalities with multiplicity for holomorphic maps
 
 A holomorphic map `f` of an open set `Ω ⊆ ℂ` that takes each value at most `d` times stretches
-area by `‖f'‖ ^ 2` and covers each point of its image at most `d` times. So for every measurable
-weight `g ≥ 0`,
+area by `‖f'‖ ^ 2` and covers each point of its image at most `d` times. So for every
+nonnegative weight `g`,
 
   `∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w`
 
-(`lintegral_enorm_deriv_sq_mul_comp_le`). For polynomials `p` and `q` of degree at most `d` with
-`q ≠ 0` and `∀ w, p - C w * q ≠ 0`, the quotient takes each value at most `d` times off the
-zeros of `q`. The zeros form a null set, so the inequality holds on all of `ℂ`
-(`lintegral_enorm_deriv_sq_mul_comp_div_le`).
+(`lintegral_enorm_deriv_sq_mul_comp_le`). If `p` and `q` have degree at most `d` and the quotient
+is nonconstant off the zeros of `q`, every fibre there has at most `d` points. For nonzero `q`,
+its zeros form a null set. A zero denominator polynomial gives the constant zero function, and
+a quotient constant off the zeros has derivative zero there. Thus the inequality holds over all
+of `ℂ` for each quotient (`lintegral_enorm_deriv_sq_mul_comp_div_le`).
 
 For the condenser capacity application (#10482, milestone 6), choosing `g = ‖∇v‖ ^ 2` bounds
 the weighted integral `∫⁻ z, ‖f' z‖ₑ ^ 2 * g (f z)` by `d` times the Dirichlet energy of `v`.
@@ -45,8 +49,8 @@ pulled-back metric `ρ (f z) * ‖f' z‖` by `d` times that of `ρ`.
   injection.
 * `Complex.lintegral_enorm_deriv_sq_mul_comp_le`: the weighted area inequality for a
   holomorphic map with fibres of size at most `d`.
-* `Polynomial.lintegral_enorm_deriv_sq_mul_comp_div_le`: the same for a nonconstant rational
-  function of degree at most `d`, over all of `ℂ`.
+* `Polynomial.lintegral_enorm_deriv_sq_mul_comp_div_le`: the same over all of `ℂ` for the
+  quotient of two polynomials of degree at most `d`.
 
 ## Implementation notes
 
@@ -174,10 +178,10 @@ private theorem tsum_indicator_image_le {t : ℕ → Set ℂ} (ht : Pairwise (Di
   exact_mod_cast this
 
 /-- **Weighted area inequality with multiplicity.** If `f` is holomorphic on an open set `Ω`
-and takes each value at most `d` times on `Ω`, then for every measurable weight `g`,
+and takes each value at most `d` times on `Ω`, then for every nonnegative weight `g`,
 `∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w`. -/
 theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : DifferentiableOn ℂ f Ω)
-    {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) {g : ℂ → ℝ≥0∞} (hg : Measurable g) :
+    {d : ℕ} (hfib : ∀ w, {z ∈ Ω | f z = w}.encard ≤ d) {g : ℂ → ℝ≥0∞} :
     ∫⁻ z in Ω, ‖deriv f z‖ₑ ^ 2 * g (f z) ≤ d * ∫⁻ w, g w := by
   obtain ⟨t, htm, htd, htΩ, htinj, hcov⟩ := exists_disjoint_injOn_cover hΩ hf
   set U := ⋃ n, t n
@@ -206,10 +210,18 @@ theorem lintegral_enorm_deriv_sq_mul_comp_le (hΩ : IsOpen Ω) (hf : Differentia
         congr 1; ext n
         rw [lintegral_indicator (himage n),
           lintegral_image_eq_lintegral_enorm_deriv_sq_mul (hdiff n) (htm n) (htinj n)]
-    _ = ∫⁻ w, ∑' n, (f '' t n).indicator g w := by
-        rw [lintegral_tsum fun n => (hg.indicator (himage n)).aemeasurable]
+    _ ≤ ∫⁻ w, ∑' n, (f '' t n).indicator g w := by
+        classical
+        rw [tsum_eq_iSup_sum]
+        refine iSup_le fun s => le_trans ?_
+          (lintegral_mono fun w => sum_le_tsum (f := fun n => (f '' t n).indicator g w) s)
+        induction s using Finset.induction_on with
+        | empty => simp
+        | insert n s hn ih =>
+          simp only [Finset.sum_insert hn]
+          exact (add_le_add_right ih _).trans (le_lintegral_add _ _)
     _ ≤ ∫⁻ w, d * g w := lintegral_mono fun w => tsum_indicator_image_le htd htΩ hfib g w
-    _ = d * ∫⁻ w, g w := lintegral_const_mul _ hg
+    _ = d * ∫⁻ w, g w := lintegral_const_mul' _ _ (ENNReal.natCast_ne_top d)
 
 end Complex
 
@@ -244,15 +256,18 @@ private theorem encard_fibre_div_le (hp : p.natDegree ≤ d) (hq : q.natDegree �
   exact (encard_le_encard hsub).trans (encard_le_coe_iff_finite_ncard_le.mpr
     ⟨rootSet_finite _ _, (ncard_rootSet_le _ _).trans hdeg⟩)
 
-/-- **Weighted area inequality for a rational function.** If `p` and `q` have degree at most
-`d`, `q ≠ 0`, and `p - C w * q ≠ 0` for every `w`, then for every measurable weight `g`,
-`∫⁻ z, ‖(p / q)'‖ₑ ^ 2 * g (p / q) ≤ d * ∫⁻ w, g w`. The zeros of `q`, where Lean's `p / q` is
-`0`, form a finite and hence null set. With `g = ‖∇v‖ ^ 2` the inequality bounds the weighted
+/-- **Weighted area inequality for a polynomial quotient.** If `p` and `q` have degree at most
+`d`, then for every nonnegative weight `g`,
+`∫⁻ z, ‖(p / q)'‖ₑ ^ 2 * g (p / q) ≤ d * ∫⁻ w, g w`. Division is totalized by `x / 0 = 0`.
+For nonzero `q`, its zeros form a finite null set. If `q = 0` or `p = C w * q` for some `w`,
+the derivative is zero almost everywhere. With `g = ‖∇v‖ ^ 2` the inequality bounds the weighted
 integral used to estimate the energy of the condenser pull-back of `v`. -/
-theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hq0 : q ≠ 0) (hp : p.natDegree ≤ d)
-    (hq : q.natDegree ≤ d) (hnc : ∀ w : ℂ, p - C w * q ≠ 0) {g : ℂ → ℝ≥0∞} (hg : Measurable g) :
+theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hp : p.natDegree ≤ d)
+    (hq : q.natDegree ≤ d) {g : ℂ → ℝ≥0∞} :
     ∫⁻ z, ‖deriv (fun z => p.eval z / q.eval z) z‖ₑ ^ 2 * g (p.eval z / q.eval z) ≤
       d * ∫⁻ w, g w := by
+  by_cases hq0 : q = 0
+  · simp [hq0]
   set Ω := {z : ℂ | q.eval z ≠ 0}
   have hΩ : IsOpen Ω := isOpen_ne_fun q.continuous continuous_const
   have hf : DifferentiableOn ℂ (fun z => p.eval z / q.eval z) Ω := fun z hz =>
@@ -264,7 +279,20 @@ theorem lintegral_enorm_deriv_sq_mul_comp_div_le (hq0 : q ≠ 0) (hp : p.natDegr
   have hae : Ω =ᵐ[volume] (univ : Set ℂ) :=
     ae_eq_univ.mpr (hzeros ▸ (finite_setOfPred_isRoot hq0).measure_zero volume)
   rw [← setLIntegral_univ, ← setLIntegral_congr hae]
-  exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf
-    (fun w => encard_fibre_div_le hp hq (hnc w)) hg
+  by_cases hnc : ∀ w : ℂ, p - C w * q ≠ 0
+  · exact Complex.lintegral_enorm_deriv_sq_mul_comp_le hΩ hf
+      (fun w => encard_fibre_div_le hp hq (hnc w))
+  · push Not at hnc
+    obtain ⟨w, hw⟩ := hnc
+    have hconst := sub_eq_zero.mp hw
+    have hzero (z : ℂ) (hz : z ∈ Ω) :
+        ‖deriv (fun x => p.eval x / q.eval x) z‖ₑ ^ 2 * g (p.eval z / q.eval z) = 0 := by
+      have heq : (fun x => p.eval x / q.eval x) =ᶠ[𝓝 z] fun _ => w := by
+        filter_upwards [hΩ.mem_nhds hz] with x hx
+        change q.eval x ≠ 0 at hx
+        rw [hconst, eval_mul, eval_C, mul_div_cancel_right₀ _ hx]
+      simp [heq.deriv_eq]
+    rw [setLIntegral_congr_fun hΩ.measurableSet hzero, lintegral_zero]
+    exact zero_le
 
 end Polynomial
