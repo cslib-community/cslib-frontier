@@ -722,36 +722,19 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
     set H := q'.t - q.t with hHdef
     have hH' : (0 : ℝ) < H := by exact_mod_cast hH
     have htt : (q.t : ℝ) + H = q'.t := by rw [hHdef]; push_cast; ring
+    have hr' : (q.r : ℝ) + ((q'.r - q.r : ℚ) : ℝ) = q'.r := by push_cast; ring
     -- the next enclosure
     have hz' : nrm F (zf G j q'.t - cen q') ≤ q'.r := by
       have := taylorStep_nrm_le hF hI c.order hH.le hz hδ hchk
       rw [← zf_add, htt] at this
-      have h2 : (q.r : ℝ) + ((q'.r - q.r : ℚ) : ℝ) = q'.r := by push_cast; ring
-      exact this.trans h2.le
-    -- the omitted term
+      exact this.trans hr'.le
     have hq : nrm F (((H : ℝ) ^ c.order / c.order.factorial) •
         (G.toSystem.A ^ c.order *ᵥ cen q)) ≤ ((q'.r - q.r : ℚ) : ℝ) := by
-      have hQ := (realOfList_taylor n G.A H c.order (ratOfZ q.D q.c)).2
-      have hd0 := hI.posSemidef.dotProduct_mulVec_nonneg (realOfList n (vecLin n 1 (-1)
-        (taylor n G.A H c.order (ratOfZ q.D q.c)).1 (ratOfZ q'.D q'.c)))
-      rw [star_trivial, ← cast_quadForm] at hd0
-      have h : ((quadForm n c.decay.P (taylor n G.A H c.order (ratOfZ q.D q.c)).2 : ℚ) : ℝ) ≤
-          (((q'.r - q.r) ^ 2 : ℚ) : ℝ) := by
-        have : quadForm n c.decay.P (taylor n G.A H c.order (ratOfZ q.D q.c)).2 ≤
-            (q'.r - q.r) ^ 2 := by
-          have h0 : (0 : ℚ) ≤ quadForm n c.decay.P (vecLin n 1 (-1)
-              (taylor n G.A H c.order (ratOfZ q.D q.c)).1 (ratOfZ q'.D q'.c)) := by
-            exact_mod_cast hd0
-          nlinarith [hchk, h0]
-        exact_mod_cast this
-      rw [nrm_sq_eq hF, hQ] at h
-      have hδ' : (0 : ℝ) ≤ ((q'.r - q.r : ℚ) : ℝ) := by exact_mod_cast hδ
-      rw [Rat.cast_pow] at h
-      exact (pow_le_pow_iff_left₀ (norm_nonneg _) hδ' two_ne_zero).1 h
+      have hsum := add_energyNorm_le_of_quadForm hF hδ hchk
+      rw [(realOfList_taylor n G.A H c.order (ratOfZ q.D q.c)).2] at hsum
+      exact (le_add_of_nonneg_left (norm_nonneg _)).trans hsum
     obtain ⟨hup, hlow, hup'⟩ := step_bounds (o := o) hF hI hγ hg hH' c.order hz hq
-    rw [htt] at hup hlow hup'
-    have hr' : (q.r : ℝ) + ((q'.r - q.r : ℚ) : ℝ) = q'.r := by push_cast; ring
-    rw [hr'] at hup hlow hup'
+    rw [htt, hr'] at hup hlow hup'
     obtain ⟨tN, htN, hT, hL⟩ := rows_sound qs q' hr (by linarith) hz'
     -- the sums of the step
     set outs := (taylorZAux n c.z.A (c.z.a * H.den) H.num (some (rowDot (c.co.take n)))
@@ -766,21 +749,17 @@ private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
     obtain ⟨b1, b2, b3⟩ := c.polySums_eq hepos hD hpos.2 hlen H
     have hy : ∀ i ∈ Finset.range c.order, (y i (outs.getD i 0) : ℝ) = yt G o H (cen q) i :=
       fun i hi => outVal_eq hc hD (Finset.mem_range.1 hi)
-    have hmid : ((idxSum (fun i o => y i o * (H / (i + 1))) 0 outs : ℚ) : ℝ) =
-        ∑ i ∈ Finset.range c.order, yt G o H (cen q) i * (H / (i + 1)) := by
-      rw [idxSum_eq, hlen]
-      push_cast
-      exact Finset.sum_congr rfl fun i hi => by simp only [zero_add]; rw [hy i hi]
-    have habs : ((idxSum (fun i o => |y i o| * (H / (i + 1))) 0 outs : ℚ) : ℝ) =
-        ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| * (H / (i + 1)) := by
-      rw [idxSum_eq, hlen]
-      push_cast
-      exact Finset.sum_congr rfl fun i hi => by simp only [zero_add]; rw [hy i hi]
-    have hs1 : ((idxSum (fun i o => |y i o|) 0 outs : ℚ) : ℝ) =
-        ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| := by
-      rw [idxSum_eq, hlen]
-      push_cast
-      exact Finset.sum_congr rfl fun i hi => by simp only [zero_add]; rw [hy i hi]
+    have hsum (f : ℕ → ℚ → ℚ) (g : ℕ → ℝ → ℝ)
+        (hfg : ∀ i x, (f i x : ℝ) = g i x) :
+        ((idxSum (fun i o => f i (y i o)) 0 outs : ℚ) : ℝ) =
+          ∑ i ∈ Finset.range c.order, g i (yt G o H (cen q) i) := by
+      rw [idxSum_eq, hlen, Rat.cast_sum]
+      exact Finset.sum_congr rfl fun i hi => by rw [zero_add, hfg, hy i hi]
+    have hmid := hsum (fun i x => x * (H / (i + 1))) (fun i x => x * ((H : ℝ) / (i + 1)))
+      (by intros; push_cast; rfl)
+    have habs := hsum (fun i x => |x| * (H / (i + 1))) (fun i x => |x| * ((H : ℝ) / (i + 1)))
+      (by intros; push_cast; rfl)
+    have hs1 := hsum (fun _ x => |x|) (fun _ x => |x|) (by intros; push_cast; rfl)
     have hupS : (((c.stepZ n q q').up : ℚ) : ℝ) ≥ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| := by
       simp only [stepZ]
       rw [← hHdef]

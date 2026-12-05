@@ -426,6 +426,20 @@ theorem abs_output_le_nrm {o : Fin p} {g : ℚ} (hγ : K.γ ≤ g ^ 2) (hg : 0 �
   rw [hF, ← mul_pow, ← sq_abs] at h
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
 
+omit hI in
+/-- If `2 (xᵀ P x + yᵀ P y) ≤ δ²` and `δ ≥ 0`, the sum of the two energy seminorms is at
+most `δ`. This bounds the first omitted Taylor term and the rounding error together. -/
+theorem add_energyNorm_le_of_quadForm {x y : List ℚ} {δ : ℚ} (hδ : 0 ≤ δ)
+    (h : 2 * (quadForm n P x + quadForm n P y) ≤ δ ^ 2) :
+    ‖WithLp.toLp 2 (F *ᵥ realOfList n x)‖ + ‖WithLp.toLp 2 (F *ᵥ realOfList n y)‖ ≤ δ := by
+  have hc : (2 * ((realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x) +
+      (realOfList n y ⬝ᵥ realOfRows n n P *ᵥ realOfList n y)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
+    rw [← cast_quadForm, ← cast_quadForm]
+    exact_mod_cast h
+  rw [hF, hF] at hc
+  refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
+  nlinarith [sq_nonneg (nrm F (realOfList n x) - nrm F (realOfList n y))]
+
 /-- **One Taylor step in the energy norm.** Let `P` satisfy the decay inequalities of `G`, with
 `‖w‖_P = ‖F w‖₂`, and let `‖z - c‖_P ≤ r`. For `h ≥ 0`, let `T` be the Taylor sum of order
 `order` of `exp (h A) c` and `q` its first omitted term (`taylor`), both exact, and let
@@ -463,15 +477,7 @@ theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 �
     rw [← hQ, hF, hF] at h
     rw [hT]
     exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-  -- rounding and remainder together
-  have hsum : nrm F Q + nrm F d ≤ δ := by
-    have hc : (2 * ((d ⬝ᵥ realOfRows n n P *ᵥ d) +
-        (Q ⬝ᵥ realOfRows n n P *ᵥ Q)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
-      rw [← cast_quadForm, ← cast_quadForm]
-      exact_mod_cast hchk
-    rw [hF, hF] at hc
-    refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
-    nlinarith [sq_nonneg (nrm F Q - nrm F d)]
+  have hsum : nrm F d + nrm F Q ≤ δ := add_energyNorm_le_of_quadForm hF hδ hchk
   calc nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq')
       ≤ nrm F (E *ᵥ (z - realOfList n cq)) + (nrm F (E *ᵥ realOfList n cq - T) +
           nrm F d) := by
