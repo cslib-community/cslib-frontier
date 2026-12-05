@@ -1177,14 +1177,6 @@ private theorem list_lookup_map_snd_inst {K V₁ V₂ : Type} (inst : BEq K) (f 
   | cons hd tl ih =>
     cases h : (@BEq.beq K inst k hd.1) <;> simp [List.lookup, h, ih]
 
-private theorem list_lookup_map_snd_dec {K V₁ V₂ : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
-    (f : V₁ → V₂) (l : List (K × V₁)) (k : K) :
-    @List.lookup K V₂ (@instBEqOfDecidableEq K inferInstance) k
-        (l.map fun x => (x.1, f x.2)) =
-      (l.lookup k).map f := by
-  rw [list_lookup_instBEq_eq_dec]
-  exact list_lookup_map_snd_inst inferInstance f l k
-
 private theorem list_mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
     {k : K} {v : V} {l : List (K × V)} (h : l.lookup k = some v) :
     (k, v) ∈ l := by
@@ -1251,10 +1243,6 @@ private theorem oracleRunWith_invariant_of_costBounded
     rw [oracleRunWith_liftBind, PMF.mem_support_bind_iff] at hsup
     obtain ⟨⟨a, s₁⟩, ha, hsup'⟩ := hsup
     exact ih a (rem - cost q) s₁ (hcost.2 a) (hpreserve rem q s hinv hcost.1 a s₁ ha) res s' hsup'
-
-private theorem encBitString_ofList_eq {tLen : ℕ} {w : List Bool} (hw : w.length = tLen) :
-    encBitString tLen (BitString.ofList tLen w) = w := by
-  simp [encBitString_apply, BitString.ofFn_ofList hw]
 
 private theorem eval_bind_take_decodeWordPSReplyList
     {tLen bound psB : ℕ} {α : Type}

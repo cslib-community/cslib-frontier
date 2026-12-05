@@ -103,7 +103,7 @@ abbrev enc (encT : T ↪ List Bool) : VertexDesc T ↪ List Bool := encSum encT 
 none for a root. -/
 @[expose] def rowPorts : VertexDesc T → List Bool → ℕ
   | .inl _, _ => 0
-  | .inr d, bs => (sidePorts d.2.1 bs true).length
+  | .inr d, bs => (sidePorts d.ports bs true).length
 
 /-- The reduced coefficient lists of the creation precision of a descriptor are at most `Rv` bits
 long; no condition for a root. -/
@@ -143,11 +143,12 @@ theorem map_val_entry_inr {S : Type*} [CommRing S] (ev : T → List Bool → Lis
     (hn : (2 : S) ^ n = 0) (κ : ℤ₍₂₎ →+* S)
     (hL : d.1.L = 2 ^ d.1.a) (hia : d.1.i < d.1.a) (htiles : d.1.tiles = 2 ^ (d.1.i + 1))
     (ht : d.1.t ∈ cauchyGrid (2 ^ d.1.a)) (hti : (2 : ℤ) ^ d.1.i ∣ d.1.t)
-    (hti' : ¬ (2 : ℤ) ^ (d.1.i + 1) ∣ d.1.t) (hports : ∀ x ∈ d.2.1, x.2 < 2 ^ d.1.a) :
+    (hti' : ¬ (2 : ℤ) ^ (d.1.i + 1) ∣ d.1.t) (hports : ∀ x ∈ d.ports, x.2 < 2 ^ d.1.a) :
     ψ (val d.1.p d.1.fl (entry ev (.inr d) bs)) =
-      packetEntry (p := d.1.nb) κ (ψ (val d.1.p d.1.fl d.1.ζ)) d.1.a d.1.i d.1.t d.1.e₁ d.1.e₂
-        d.1.differ (fun Z => d.2.2.getD (finProdFinEquiv Z) 0) (sidePorts d.2.1 bs true)
-        (sidePorts d.2.1 bs false) := by
+      let (ports, exponents) := d.2
+      packetEntry (p := d.1.nb) κ (ψ (val d.1.p d.1.fl d.1.ζ)) d.1.a d.1.i d.1.t
+        d.1.e₁ d.1.e₂ d.1.differ (fun Z => exponents.getD (finProdFinEquiv Z) 0)
+        (sidePorts ports bs true) (sidePorts ports bs false) := by
   have hside (side : Bool) : ∀ r ∈ sidePorts d.2.1 bs side, r.1 < 2 ^ d.1.a := fun r hr => by
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
     exact hports _ (List.getD_eq_getElem _ _ (List.mem_range.mp (List.mem_filter.mp hj).1) ▸
