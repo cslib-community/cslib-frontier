@@ -6022,7 +6022,8 @@ For width at most `k ≥ 3`, Lean chooses uniformly from the first falsified cla
 The explicit finite constants come from the Lean analysis.
 See [Schoening.lean](../CslibFrontier/Computability/Complexity/FineGrained/Schoening.lean).
 
-The randomized Word-RAM implementation uses exact uniform draws as unit-cost instructions and takes at most `900 (n + k + L + 1)^3 (2 (k - 1) / k)^n (c + 1)` instructions for word input length `L` and confidence `c` at a width that fits its address and counter layout.
+The randomized Word-RAM implementation uses exact uniform draws as unit-cost instructions and takes at most `900 (n + k + L + 1)^3 (2 (k - 1) / k)^n (c + 1)` instructions for confidence `c` at a width that fits its address and counter layout.
+Here `L` counts the words of the full input `k :: c :: encode φ`.
 It leaves a satisfying assignment on acceptance and has failure probability at most `exp(-c)` for satisfiable width-`k` formulas.
 See [Schoening/Amplify.lean](../CslibFrontier/Algorithms/WordRAM/Schoening/Amplify.lean).
 

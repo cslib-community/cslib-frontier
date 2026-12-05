@@ -2353,7 +2353,7 @@ register_result "schoening" where
     polynomial overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified,
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
       locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
@@ -2365,11 +2365,11 @@ register_result "schoening" where
   scope := "Section 2 analyzes a 3n-step walk with uniform start and literal choice and gives \
     the exponential time bound up to a polynomial factor. The Lean Word-RAM realization uses \
     one fixed program on k :: c :: encode φ for φ : CNF (Fin n), k ≥ 3, and confidence c : Nat. \
-    Here L is the input length in words. The standard basis has truncated subtraction, \
-    x / 0 = 0, x % 0 = x, and exact uniform draws via unit-cost rand. The word width w satisfies \
-    L + 6n + 4k + 2c + counterLen k n c + 2 < 2^w, attainable with O(log(n + k + L + c)) bits. \
-    Its multiword binary counter gives at most R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c \
-    trials. Every path halts within \
+    Here L is the word length of the full input k :: c :: encode φ. The standard basis has \
+    truncated subtraction, x / 0 = 0, x % 0 = x, and exact uniform draws via unit-cost rand. \
+    The word width w satisfies L + 6n + 4k + 2c + counterLen k n c + 2 < 2^w, attainable with \
+    O(log(n + k + L + c)) bits. Its multiword binary counter gives at most \
+    R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c trials. Every path halts within \
     900(n + k + L + 1)³(2 - 2/k)^n(c + 1) instructions with at most 4nR rand calls. An accepting \
     execution leaves a satisfying assignment in memory. Failure is exactly (1 - p)^R for the \
     ideal one-trial success probability p, and at most exp(-c) on satisfiable formulas with \
@@ -2876,7 +2876,7 @@ register_result "schoening-success" where
   title := "Schöning's single-trial success bound for k-SAT"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified,
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
       locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
@@ -5640,7 +5640,7 @@ register_result "schoening-multitape" where
     2(k - 1)/k and polynomial input overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified,
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
       locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
