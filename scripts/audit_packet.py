@@ -1908,6 +1908,7 @@ _FAST_DECL_NAME_RE = re.compile(
     re.M,
 )
 _COMMIT_SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
+_EXPLICIT_COMMIT_PREFIX_RE = re.compile(r"\bcommit\s+`?$", re.I)
 _SKIP_SHA_PREFIX_RE = re.compile(
     r"(?:pullrequestreview-|issuecomment-|discussion_r|\breview\s+|#|\bpull/|\bissues/|sha-256\s+`?)$",
     re.I,
@@ -2373,6 +2374,22 @@ class _GitObjectStore:
         sha = hit[0] if hit and hit[1] == "commit" else None
         self._commit_resolve[key] = sha
         return sha
+
+    def resolve_commit_abbreviation(self, prefix: str) -> str | None:
+        """Resolve a hex prefix only if it names one Git object and that object is a commit."""
+        if not self._has_git:
+            return None
+        proc = subprocess.run(
+            ["git", "rev-parse", f"--disambiguate={prefix}"],
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        matches = proc.stdout.splitlines()
+        if proc.returncode != 0 or len(matches) != 1:
+            return None
+        hit = self._batch_check(matches[0])
+        return hit[0] if hit and hit[1] == "commit" else None
 
     def path_oid(self, rev: str, rel: str) -> str | None:
         key = (rev, rel)
@@ -3890,7 +3907,8 @@ def _find_audit_commit(
 
     1. Check `review_note` for explicit 7–40 hex git commit SHAs that are ancestors of `HEAD`
        (rejecting unmerged PR-branch commits so local checkouts match CI clones) and pick the
-       newest matching ancestor commit.
+       newest matching ancestor commit. Digit-only abbreviations require the `commit <SHA>`
+       spelling and a unique matching commit object.
     2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
     """
     note = entry.get("review_note") or ""
@@ -3901,8 +3919,11 @@ def _find_audit_commit(
             continue
         tok = match.group(0)
         if tok.isdigit() and len(tok) < 40:
-            continue
-        sha = git_store.resolve_commit(tok)
+            if not _EXPLICIT_COMMIT_PREFIX_RE.search(note, 0, match.start()):
+                continue
+            sha = git_store.resolve_commit_abbreviation(tok)
+        else:
+            sha = git_store.resolve_commit(tok)
         if sha is not None and git_store.is_ancestor(sha, "HEAD"):
             ancestor_shas.append(sha)
     if ancestor_shas:

@@ -109,7 +109,8 @@ theorem mem_occurrences {r : ℕ × ℕ × V} :
       by simp only [varCNF, List.getElem_map]⟩, rfl⟩
 
 /-- Forgetting positions gives the original occurrence list, including repetitions. -/
-theorem map_occurrences (F : CSP Rel V) : F.occurrences.map (fun o => o.2.2) = F.vars := by
+theorem map_occurrences (F : CSP Rel V) :
+    F.occurrences.map (fun (_, _, v) => v) = F.vars := by
   simpa only [occurrences, List.map_map, Function.comp_def, vars_varCNF] using
     Cslib.Logic.PL.map_occurrences F.varCNF
 
@@ -134,7 +135,7 @@ theorem occurrences_nodup (F : CSP Rel V) : F.occurrences.Nodup := by
 /-- The number of argument occurrences is the sum of the scope lengths. -/
 theorem length_occurrences (F : CSP Rel V) :
     F.occurrences.length = (F.map fun c => c.scope.length).sum := by
-  rw [← List.length_map (f := fun o : ℕ × ℕ × V => o.2.2), map_occurrences]
+  rw [← vars_length_eq_occurrences]
   simp [vars, List.length_flatMap]
 
 /-- A local labeling assigns a domain value separately to each argument occurrence. -/
