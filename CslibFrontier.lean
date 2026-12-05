@@ -2640,6 +2640,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.MinPQ
 public import CslibFrontier.Foundations.Data.Nat.Choose.Multichoose
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ConjugateProduct
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevApproxMajority
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.DirectProduct
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
