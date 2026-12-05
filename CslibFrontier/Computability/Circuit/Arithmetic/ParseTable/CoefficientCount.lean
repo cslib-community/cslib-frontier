@@ -77,7 +77,9 @@ abbrev Derivations.params (D : Derivations m s n) (t : D.Choice) : Param m s n �
   Choice := Fin m
   preorder i := [.inl (g, i)]
 
-/-- Combine two ordered choices and record the split and its two child slots. -/
+/-- Combine two ordered choices and record the split and its two child slots.
+The internal record stores the total degree `d + 2` and the left degree `e + 1` capped at `n`,
+as in the parse table. The child choices still use the selected split `e`. -/
 @[expose] def Derivations.branches (d : ℕ) (g : Fin (s + 1))
     (L R : Fin (d + 1) → Fin (s + 1) → Derivations m s n) : Derivations m s n where
   Choice := (e : Fin (d + 1)) × (a : Fin (s + 1)) × (b : Fin (s + 1)) ×
@@ -86,7 +88,8 @@ abbrev Derivations.params (D : Derivations m s n) (t : D.Choice) : Param m s n �
     .inr (g, deg n (d + 2), deg n (e + 1), a, b) :: (L e a).preorder l ++ (R e b).preorder r
 
 /-- The actual ordered choices for the recursion at degree `d` and gate slot `g`.
-At degree zero there are no choices. -/
+At degree zero there are no choices. Internal records cap their total and left degrees at `n`
+to match the table indices. Both degrees are stored literally when `d ≤ n`. -/
 @[expose] def derivations (m s n : ℕ) : ℕ → Fin (s + 1) → Derivations m s n
   | 0, _ => { Choice := Empty, preorder := Empty.elim }
   | 1, g => leaves g
