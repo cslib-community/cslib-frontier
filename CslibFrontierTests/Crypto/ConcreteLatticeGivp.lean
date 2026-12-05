@@ -25,9 +25,23 @@ open Cslib Cslib.Crypto Cslib.Crypto.Game Module
 open scoped ENNReal NNReal
 
 /-- Non-trivial target distribution on `ℤ²` (`![1/2, 1/2]` and `![3/2, -5/2]`). -/
-private noncomputable def sampleGDDCornersZ2 : ℕ → PMF (Submodule ℤ (Fin 2 → ℝ) × (Fin 2 → ℝ)) :=
+private noncomputable def sampleGDDCornersZ2 : ℕ → PMF (GDDInstance (Fin 2 → ℝ)) :=
   fun _ => (Cslib.Probability.PMF.uniformOfFintype Bool).map fun b =>
-    (stdSupLattice 1, if b then ![1 / 2, 1 / 2] else ![3 / 2, -5 / 2])
+    ⟨stdSupLattice 1, if b then ![1 / 2, 1 / 2] else ![3 / 2, -5 / 2]⟩
+
+/-- The dense real submodule `⊤ : Submodule ℤ ℝ` is not a discrete lattice. -/
+private theorem not_isValidLattice_top_real : ¬ IsValidLattice (⊤ : Submodule ℤ ℝ) := by
+  intro h
+  have hopen : IsOpen ({(0 : (⊤ : Submodule ℤ ℝ))} : Set (⊤ : Submodule ℤ ℝ)) :=
+    @isOpen_discrete _ _ h.discrete _
+  obtain ⟨ε, hεpos, hball⟩ := Metric.isOpen_iff.mp hopen 0 (Set.mem_singleton 0)
+  have hpt : (⟨ε / 2, Submodule.mem_top⟩ : (⊤ : Submodule ℤ ℝ)) ∈ Metric.ball 0 ε := by
+    rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq]
+    simp [abs_of_pos (half_pos hεpos), half_lt_self hεpos]
+  have heq : (⟨ε / 2, Submodule.mem_top⟩ : (⊤ : Submodule ℤ ℝ)) = 0 := by
+    simpa using hball hpt
+  have h0 : ε / 2 = 0 := congrArg Subtype.val heq
+  linarith
 
 /-- `stdGDDSolver 1` solves `GDD^1_{1/2}` on `sampleGDDCornersZ2` with probability `1` and refutes
 `ε = 3 / 4`. -/
@@ -36,11 +50,11 @@ example (κ : ℕ) :
       (stdGDDSolver 1) κ) = 1 ∧
     ¬ Game.SuccWithin (gddGame (fun _ => 1) (1 / 2) sampleGDDCornersZ2)
       (fun _ _ _ => True) (fun (_ : ℕ) (_ : Unit) => 3 / 4) := by
-  have hL : ∀ L t, (L, t) ∈ (sampleGDDCornersZ2 κ).support → L = stdSupLattice 1 := by
-    intro L t hmem
+  have hL : ∀ inst ∈ (sampleGDDCornersZ2 κ).support, inst.L = stdSupLattice 1 := by
+    intro inst hmem
     rw [sampleGDDCornersZ2, PMF.mem_support_map_iff] at hmem
     rcases hmem with ⟨b, _, hb⟩
-    exact (Prod.ext_iff.mp hb).1.symm
+    exact congrArg GDDInstance.L hb.symm
   refine ⟨succProbability_gddGame_stdSupLattice sampleGDDCornersZ2 κ hL (by norm_num), ?_⟩
   exact not_gddGame_succWithin_stdSupLattice (fun _ _ _ => True)
     (fun (_ : ℕ) (_ : Unit) => 3 / 4) hL (by norm_num) (κ := κ) (r := ()) trivial (by norm_num)
@@ -52,8 +66,8 @@ example {Resource : Type}
     (ε : ℕ → Resource → ℝ≥0)
     (h : Game.SuccWithin (gddGame (fun _ => 1 / 2) (1 * 2) sampleGDDCornersZ2) Within ε) :
     Game.SuccWithin (gddGame (fun _ => 1) (1 / 2) sampleGDDCornersZ2) Within ε :=
-  gddGame_succWithin_mono (by norm_num) (fun _ _ _ _ => by norm_num)
-    (gddGame_succWithin_of_param_le (c := 2) zero_le_one (fun _ _ _ _ => by norm_num) h)
+  gddGame_succWithin_mono (by norm_num) (fun _ _ _ => by norm_num)
+    (gddGame_succWithin_of_param_le (c := 2) zero_le_one (fun _ _ _ => by norm_num) h)
 
 /-- `stdGIVPSolver 2` solves `GIVP^1_1` on `ℤ³` (`stdSupLattice 2`) with exact probability `1`,
 refuting `ε = 1 / 2`. -/
@@ -77,9 +91,9 @@ example {Resource : Type}
   givpGame_succWithin_mono (by norm_num) (fun _ _ _ => by norm_num)
     (givpGame_succWithin_of_param_le (c := 2) (by norm_num) (fun _ _ _ => by norm_num) h)
 
-/-- Basis-revealing `GIVP` solver `revealBasisSolver` refutation on `ℤ³`. -/
+/-- Candidate-family-revealing `GIVP` solver `revealCandidateSolver` refutation on `ℤ³`. -/
 example (κ : ℕ) :
-    let pair : Σ L : Submodule ℤ (Fin 3 → ℝ), Fin (finrank ℤ L) → (Fin 3 → ℝ) :=
+    let pair : RevealedGIVPInstance (Fin 3 → ℝ) :=
       ⟨stdSupLattice 2, fun i => Pi.basisFun ℝ (Fin 3) (Fin.cast (finrank_stdSupLattice 2) i)⟩
     ¬ Game.SuccWithin (revealedGIVPGame (fun _ => 1) 1 (fun _ => PMF.pure pair))
       (fun _ _ _ => True) (fun (_ : ℕ) (_ : Unit) => 1 / 2) := by
@@ -88,45 +102,103 @@ example (κ : ℕ) :
     (fun p hp => ?_) (κ := κ) (r := ()) trivial (by norm_num)
   have hpeq : p = pair := by simpa using hp
   rw [hpeq]
-  exact ⟨(Pi.basisFun ℝ (Fin 3)).linearIndependent.comp _ (Fin.cast_injective _),
+  exact ⟨isValidLattice_stdSupLattice 2,
+    (Pi.basisFun ℝ (Fin 3)).linearIndependent.comp _ (Fin.cast_injective _),
     fun _ => Submodule.subset_span ⟨_, rfl⟩,
     fun i => by simp [pair, Pi.basisFun_apply, Pi.norm_single]⟩
 
-/-- `IncGDD` monotonicity (`g' = 8 ≤ 16 = g`), `stdIncGDDSolver 1` exact `= 1` on `ℤ²`, and
-`zeroIncGDDSolver` exact `= 1` at `t = 0`. -/
+/-- `IncGDD` monotonicity (`g' = 8 ≤ 16 = g`), `stdIncGDDSolver 1` exact `= 1` on `ℤ²`,
+`zeroIncGDDSolver` exact `= 1` at `t = 0`, and direct `gddGame_succWithin_of_incGDD` transfer. -/
 example (κ : ℕ) :
-    let e0 : Fin 2 → ℝ := Pi.single 0 1
-    let e1 : Fin 2 → ℝ := Pi.single 1 1
     let S : Fin (finrank ℤ (stdSupLattice 1)) → (Fin 2 → ℝ) :=
-      fun i => if (Fin.cast (finrank_stdSupLattice 1) i).val = 0 then e0 else e1
-    let inst1 : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, ![1 / 2, -1 / 2], 1 / 2⟩
+      fun i => Pi.basisFun ℝ (Fin 2) (Fin.cast (finrank_stdSupLattice 1) i)
+    let inst1 : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, ![1 / 2, -1 / 2], 1⟩
     let inst0 : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, 0, 1⟩
-    Game.succProbability (incGDDGame 8 (fun _ => PMF.pure inst1) (stdIncGDDSolver 1) κ) = 1 ∧
-    ¬ Game.SuccWithin (incGDDGame 8 (fun _ => PMF.pure inst1))
+    Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 8 (fun _ => PMF.pure inst1)
+      (stdIncGDDSolver 1) κ) = 1 ∧
+    ¬ Game.SuccWithin (incGDDGame (fun _ => 1) (1 / 2) 8 (fun _ => PMF.pure inst1))
       (fun _ _ _ => True) (fun (_ : ℕ) (_ : Unit) => 1 / 2) ∧
-    Game.succProbability (incGDDGame 8 (fun _ => PMF.pure inst0)
+    Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 8 (fun _ => PMF.pure inst0)
       (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 1 := by
-  intro e0 e1 S inst1 inst0
+  intro S inst1 inst0
+  have hS_indep : LinearIndependent ℝ S :=
+    (Pi.basisFun ℝ (Fin 2)).linearIndependent.comp _ (Fin.cast_injective _)
+  have hS_mem : ∀ i, S i ∈ stdSupLattice 1 := fun _ => Submodule.subset_span ⟨_, rfl⟩
+  have hval1 : IncGDD.IsValidInstance (fun _ => 1) (1 / 2) inst1.L inst1.S inst1.r :=
+    ⟨hS_indep, hS_mem, by norm_num [inst1]⟩
+  have hval0 : IncGDD.IsValidInstance (fun _ => 1) (1 / 2) inst0.L inst0.S inst0.r :=
+    ⟨hS_indep, hS_mem, by norm_num [inst0]⟩
   have hi1 : ∀ inst ∈ (PMF.pure inst1).support,
-      inst.L = stdSupLattice 1 ∧ (1 / 2 : ℝ) ≤ inst.r := by
+      inst.L = stdSupLattice 1 ∧ IncGDD.IsValidInstance (fun _ => 1) (1 / 2) inst.L inst.S inst.r ∧
+        (1 / 2 : ℝ) ≤ inst.r := by
     intro inst hinst
     have heq : inst = inst1 := by simpa using hinst
     subst heq
-    exact ⟨rfl, le_rfl⟩
-  have hi0 : ∀ inst ∈ (PMF.pure inst0).support, ‖inst.t‖ ≤ inst.r := by
+    exact ⟨rfl, hval1, by norm_num [inst1]⟩
+  have hi0 : ∀ inst ∈ (PMF.pure inst0).support,
+      IsValidLattice inst.L ∧ IncGDD.IsValidInstance (fun _ => 1) (1 / 2) inst.L inst.S inst.r ∧
+        ‖inst.t‖ ≤ inst.r := by
     intro inst hinst
     have heq : inst = inst0 := by simpa using hinst
     subst heq
-    simp [inst0]
+    exact ⟨isValidLattice_stdSupLattice 1, hval0, by simp [inst0]⟩
   refine ⟨succProbability_incGDDGame_stdSupLattice (fun _ => PMF.pure inst1) κ (by norm_num) hi1,
     ?_, succProbability_incGDDGame_zero (fun _ => PMF.pure inst0) κ (by norm_num) hi0⟩
   intro h8
-  have h16 : Game.SuccWithin (incGDDGame 16 (fun _ => PMF.pure inst1))
+  have h16 : Game.SuccWithin (incGDDGame (fun _ => 1) (1 / 2) 16 (fun _ => PMF.pure inst1))
       (fun _ _ _ => True) (fun (_ : ℕ) (_ : Unit) => 1 / 2) :=
     incGDDGame_succWithin_mono_g (by norm_num : (0 : ℝ) < 8) (by norm_num : (8 : ℝ) ≤ 16) h8
-  have hnot := not_incGDDGame_succWithin_stdSupLattice (g := 16)
-    (sampleIncGDD := fun _ => PMF.pure inst1) (fun _ _ _ => True)
+  exact not_incGDDGame_succWithin_stdSupLattice (g := 16) (fun _ _ _ => True)
     (fun (_ : ℕ) (_ : Unit) => 1 / 2) (by norm_num) hi1 (κ := κ) (r := ()) trivial (by norm_num)
-  exact hnot h16
+    h16
+
+/-- Direct `gddGame_succWithin_of_incGDD` instantiation lifts valid-`IncGDD` hardness to the
+`(L, t)` marginal `gddGame`. -/
+example {SourceResource TargetResource : Type}
+    {sampleIncGDD : ℕ → PMF (IncGDDInstance (Fin 2 → ℝ))}
+    (hval : ∀ κ inst, inst ∈ (sampleIncGDD κ).support →
+      IncGDD.IsValidInstance (fun _ => 1) (1 / 2) inst.L inst.S inst.r)
+    {WithinInc : ℕ → SourceResource → IncGDDSolver (Fin 2 → ℝ) → Prop}
+    {WithinGDD : ℕ → TargetResource → GDDSolver (Fin 2 → ℝ) → Prop}
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (hInc : Game.SuccWithin (incGDDGame (fun _ => 1) (1 / 2) 8 sampleIncGDD) WithinInc ε)
+    (mapRes : ℕ → TargetResource → SourceResource)
+    (hwithin : ∀ κ res solver, WithinGDD κ res solver →
+      WithinInc κ (mapRes κ res) (incGDDSolverOfGDD solver)) :
+    Game.SuccWithin
+      (gddGame (fun _ => 1) (1 / 2) (fun κ => (sampleIncGDD κ).map IncGDDInstance.toGDDInstance))
+      WithinGDD (fun κ res => ε κ (mapRes κ res)) :=
+  gddGame_succWithin_of_incGDD (by norm_num) hval hInc mapRes hwithin
+
+/-- Malformed-input boundaries: `S = 0` or non-strict radius `r ≤ γ * φ L` in `incGDDGame`, and
+non-discrete `L = (⊤ : Submodule ℤ ℝ)` at `γ = -1` in `givpGame`, all have exact success
+probability `0`. -/
+example (κ : ℕ) (solverG : GIVPSolver ℝ) :
+    let S : Fin (finrank ℤ (stdSupLattice 1)) → (Fin 2 → ℝ) :=
+      fun i => Pi.basisFun ℝ (Fin 2) (Fin.cast (finrank_stdSupLattice 1) i)
+    let badZeroS : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, (fun _ => 0), 0, 1⟩
+    let badRadius : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, 0, 1 / 2⟩
+    Game.succProbability (incGDDGame (fun _ => 0) 1 8 (fun _ => PMF.pure badZeroS)
+      (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0 ∧
+    Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 8 (fun _ => PMF.pure badRadius)
+      (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0 ∧
+    Game.succProbability (givpGame (fun _ => 1) (-1) (fun _ => PMF.pure (⊤ : Submodule ℤ ℝ))
+      solverG κ) = 0 := by
+  intro S badZeroS badRadius
+  have hbadS : ¬ IncGDD.IsValidInstance (fun _ => 0) 1 badZeroS.L badZeroS.S badZeroS.r := by
+    intro hv
+    have hi : 0 < finrank ℤ (stdSupLattice 1) := by simp [finrank_stdSupLattice]
+    exact hv.linearIndependent.ne_zero ⟨0, hi⟩ rfl
+  have hbadR :
+      ¬ IncGDD.IsValidInstance (fun _ => 1) (1 / 2) badRadius.L badRadius.S badRadius.r := by
+    intro hv
+    have hlt := hv.radius_gt
+    norm_num [badRadius] at hlt
+  refine ⟨?_, ?_, ?_⟩
+  · simp [incGDDGame, hbadS, Game.succProbability]
+  · simp only [incGDDGame, PMF.pure_bind, hbadR, and_false, false_and, decide_false,
+      Game.succProbability]
+    simp
+  · simp [givpGame, not_isValidLattice_top_real, Game.succProbability]
 
 end CslibFrontierTests.Crypto.ConcreteLatticeGivp
