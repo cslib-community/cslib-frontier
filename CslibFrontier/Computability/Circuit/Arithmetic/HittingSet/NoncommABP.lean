@@ -32,12 +32,9 @@ program of width `W` that reads `Y₀, …, Y_{d-1}` in this order and whose `k`
 `∑ₓ Aₖₓ Yₖ ^ x`, with `Aₖₓ` the matrix of the coefficients of `x` on the edges of layer `k`; its
 layers have degree at most `n - 1`. So a hitting set for these programs gives the tuples.
 
-The hitting set for read-once oblivious programs used here is `roabpHittingSet`, the library's
-adaptation of Agrawal, Gurjar, Korwar and Saxena [AgrawalGurjarKorwarSaxena2015], not the
-generator of Forbes and Shpilka. That adaptation changes the weight family and the way the
-levels are combined, so its size expression is not the paper's, and the size bound here
-(`card_noncommABPHittingSet_le` with `card_roabpHittingSet_le`) is neither that of
-[AgrawalGurjarKorwarSaxena2015] nor that of [ForbesShpilka2013, Corollary 4.7].
+The input to the transfer is `roabpHittingSet`, the library's finite hitting set built using
+basis isolation after [AgrawalGurjarKorwarSaxena2015]. Its cardinality bound
+`card_roabpHittingSet_le` uses the library's weight family and level construction.
 
 ## Main definitions
 
@@ -59,8 +56,8 @@ levels are combined, so its size expression is not the paper's, and the size bou
   layered programs. Their Corollary 4.7 (p. 25) uses a different generator and is not
   formalized
 * [M. Agrawal, R. Gurjar, A. Korwar, N. Saxena, *Hitting-sets for ROABP and sum of
-  set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], Theorem 1, in the adapted form of
-  `isHittingSet_roabpHittingSet`
+  set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], §3, for the basis-isolation
+  approach used in `isHittingSet_roabpHittingSet`
 -/
 
 public section
@@ -217,9 +214,9 @@ noncomputable def noncommABPHittingSet (F : Type*) [Field F] (n d W : ℕ) :
     Finset (Fin n → Matrix (Fin (d + 1)) (Fin (d + 1)) F) :=
   (roabpHittingSet F d W (n - 1)).image superdiagPoint
 
-/-- **Hitting sets of matrices for non-commutative branching programs** (the reduction of
-[ForbesShpilka2013] to read-once oblivious programs, with the hitting set of
-[AgrawalGurjarKorwarSaxena2015]). Over a field of characteristic zero, a nonzero polynomial
+/-- The Forbes–Shpilka transfer to matrix hitting sets
+([ForbesShpilka2013], Theorem 4.6), instantiated with `roabpHittingSet` for homogeneous layered
+programs. Over a field of characteristic zero, a nonzero polynomial
 computed by a homogeneous layered non-commutative branching program of degree `d` whose layers
 `0, …, d` have at most `W` vertices is nonzero at a tuple of `(d + 1) × (d + 1)` matrices of
 `noncommABPHittingSet F n d W`. -/
@@ -257,9 +254,7 @@ theorem exists_mem_noncommABPHittingSet_lift_ne_zero [CharZero F] {W : ℕ}
 read-once oblivious programs it is built from, which `card_roabpHittingSet_le` bounds by
 `(⌈lg d⌉ + 1) p ^ ⌈lg d⌉ (d (n - 1) (B + p) ^ ⌈lg d⌉ + 1)`, with `p = roabpPrime d W (n - 1)`,
 which is at most `2 (2 d² W⁸ + (n - 1) + 1)`, and `B = d (n - 1) p + 1`: quasipolynomial in
-`n`, `d` and `W`. This is the bound of the library's adaptation of
-[AgrawalGurjarKorwarSaxena2015] (`roabpHittingSet`), whose size expression is not the paper's;
-it is not the bound of [ForbesShpilka2013, Corollary 4.7] either. -/
+`n`, `d` and `W` by the cardinality bound for the library's finite ROABP hitting set. -/
 theorem card_noncommABPHittingSet_le (n d W : ℕ) :
     (noncommABPHittingSet F n d W).card ≤ (roabpHittingSet F d W (n - 1)).card := by
   classical

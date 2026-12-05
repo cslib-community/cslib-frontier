@@ -14,21 +14,21 @@ import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.NumberTheory.Bertrand
 
 /-!
-# Subexponential hitting sets for constant-depth formulas
+# Finite hitting sets for constant-depth formulas and simple circuits
 
+This module proves a finite hitting-set step toward deterministic polynomial identity testing.
 Over a field of characteristic zero, for every product-depth `Δ`, exponent `c` and `t ≥ 1`, and
-for all sufficiently large `n`, an explicit set of at most `2 ^ (n ^ (1 / t))` points of `Kⁿ`
+for all sufficiently large `n`, a noncomputably defined set of at most `2 ^ (n ^ (1 / t))` points of `Kⁿ`
 hits every nonzero polynomial computed by a formula of product-depth at most `Δ` with at most
 `n ^ c` nodes (`eventually_isHittingSet_constantDepthHittingSet`,
 `eventually_card_constantDepthHittingSet_le`). At the exponent `(c + 2)(2Δ + 1)` it also hits
 every nonzero polynomial computed by a simple circuit of product-depth at most `Δ` with at most
 `n ^ c` gates (`eventually_isHittingSet_constantDepthHittingSet_circuit`). For a real `ε > 0`
 the same holds with `2 ^ (n ^ ε)` points, at `t = ⌈ε⁻¹⌉`
-(`eventually_isHittingSet_constantDepthHittingSet_rpow` and its circuit form). This is a finite
-form of Corollary 6 of Limaye, Srinivasan and Tavenas [LimayeSrinivasanTavenas2021]: their lower
-bound for iterated matrix multiplication, fed into the hardness-to-randomness route of Chou,
-Kumar and Solomon [ChouKumarSolomon2019, Theorem 2.3], with the root step of
-[BhattacharjeeEtAl2025, Theorem 4.1]; see "Departures from the sources" below.
+(`eventually_isHittingSet_constantDepthHittingSet_rpow` and its circuit form). The proof uses
+the lower bound for iterated matrix multiplication of [LimayeSrinivasanTavenas2021] and the
+hardness-to-randomness approach of [ChouKumarSolomon2019], with the root step of
+[BhattacharjeeEtAl2025, Theorem 4.1].
 
 ## Construction
 
@@ -53,24 +53,20 @@ values of the generator on the grid `{0, …, n ^ c δ} ^ (m q)`.
   `n ^ c δ + 1 ≤ 2 ^ ((L + 1)(c + 1))`; the exponent `(L + 1)(c + 1) · 6 ν ^ 6` is at most
   `2 ^ ⌊L / t⌋ ≤ n ^ (1 / t)` for large `n`, since `ν ^ 8 ≤ 2 ^ ⌊L / t⌋`.
 
-## Departures from the sources
+## Scope
 
-* [LimayeSrinivasanTavenas2021, Corollary 6] assumes characteristic zero and gives a
-  deterministic identity test for circuits of size `s`, depth `Δ = o(log log log n)` and `n`
-  variables in time `(s ^ (Δ + 1) n) ^ O(n ^ μ)`; it derives this from
-  [ChouKumarSolomon2019, Theorem 2.3] (stated for circuits over `ℚ`, with running time
-  `(s n D) ^ O(n ^ (2 ε))` from hardness at depth `Δ + 5`). [BhattacharjeeEtAl2025, Theorem 6.1]
-  states the hardness-to-randomness step over fields of characteristic zero or large enough.
-* Here: formulas (`SPFormula`) of constant product-depth, and simple circuits
-  (`SPCircuit.IsSimple`) through their unfolding into formulas; characteristic zero; and the
-  existence and size of an explicit set of points for each `n`, with thresholds "for all large
-  `n`" that are not explicit. No running time, uniformity or bit complexity is formalized.
-* The exponent is `ε = 1 / t` for a natural number `t ≥ 1` in the main theorems; the corollaries
-  `eventually_isHittingSet_constantDepthHittingSet_rpow` and
-  `eventually_isHittingSet_constantDepthHittingSet_circuit_rpow` take any real `ε > 0`, with
-  `t = ⌈ε⁻¹⌉`.
-* The set does not depend on the product-depth `Δ`: one set serves all `Δ`, for `n` large
-  enough depending on `Δ`.
+The theorems give hitting-set correctness and cardinality above an existential threshold in
+`n`, with product-depth and size exponent fixed. For formulas the same set serves each fixed
+`Δ` once `n` is large enough for that `Δ`. For simple circuits the exponent of the set comes
+from unfolding the circuit to a formula.
+
+[LimayeSrinivasanTavenas2021, Corollary 6] gives a deterministic identity test for circuits of
+size `s ≤ poly(n)` and depth `Δ = o(log log log n)` over fields of characteristic zero, in time
+`(s ^ (Δ + 1) n) ^ O(n ^ μ)` for every fixed `μ > 0`. [ChouKumarSolomon2019, Theorem 2.3] gives
+a deterministic test over `ℚ` with time `(s n D) ^ O(n ^ (2 ε))` from a superpolynomial lower
+bound for an explicit multilinear family of degree `O(log² m / log²(log m))` on `m` variables,
+at depth five more than that of the input circuit. The timed algorithms remain open in the
+library (#891).
 
 ## Main definitions
 
@@ -97,8 +93,8 @@ values of the generator on the grid `{0, …, n ^ c δ} ^ (m q)`.
 * [C.-N. Chou, M. Kumar, N. Solomon, *Closure results for polynomial
   factorization*][ChouKumarSolomon2019], Theorem 2.3 (arXiv:1803.05933v1, printed p. 3)
 * [S. Bhattacharjee, M. Kumar, S. Rai, V. Ramanathan, R. Saptharishi, S. Saraf, *Closure under
-  factorization from a result of Furstenberg*][BhattacharjeeEtAl2025], Theorems 4.1 and 6.1
-  (arXiv:2506.23214v1, printed pp. 19–20 and 28; unrefereed preprint)
+  factorization from a result of Furstenberg*][BhattacharjeeEtAl2025], Theorem 4.1
+  (arXiv:2506.23214v1, printed pp. 19–20; unrefereed preprint)
 -/
 
 @[expose] public section
@@ -148,9 +144,9 @@ noncomputable def block (t n : ℕ) (i : Fin n) :
 end ConstantDepthHittingSet
 
 open ConstantDepthHittingSet in
-/-- The **subexponential hitting set for constant-depth formulas**
-([LimayeSrinivasanTavenas2021], Corollary 6): the values of the Nisan–Wigderson generator of
-`IMM_{ν,δ}` on the Reed–Solomon blocks `ConstantDepthHittingSet.block`, at the points of the grid
+/-- The finite set used in the constant-depth hitting theorems, formed from the values of the
+Nisan–Wigderson generator of `IMM_{ν,δ}` on the Reed–Solomon blocks
+`ConstantDepthHittingSet.block`, at the points of the grid
 `{0, …, n ^ c δ} ^ (m q)`, with `ν = 2 ^ ⌊⌊log₂ n⌋ / 8t⌋`, `δ = ⌊log₂ ⌊log₂ ν⌋⌋`, `m = δ ν²` and
 `q` the least prime at least `max m 2`. -/
 noncomputable def constantDepthHittingSet (K : Type*) [Field K] (c t n : ℕ) :
@@ -347,11 +343,11 @@ private theorem card_le_two_pow_two_pow (K : Type*) [Field K] (c : ℕ) (ht : 1 
 
 /-! ### Main results -/
 
-/-- **Subexponential hitting sets for constant-depth formulas** ([LimayeSrinivasanTavenas2021],
-Corollary 6, via [ChouKumarSolomon2019], Theorem 2.3): over a field of characteristic zero, for
-every product-depth `Δ`, exponent `c` and `t ≥ 1`, for all sufficiently large `n`,
-`constantDepthHittingSet K c t n` hits every nonzero polynomial computed by a formula over `K`
-in `n` variables of product-depth at most `Δ` with at most `n ^ c` nodes. -/
+/-- Finite hitting-set correctness for formulas of fixed product-depth and size exponent.
+Over a field of characteristic zero, for every product-depth `Δ`, exponent `c` and `t ≥ 1`,
+for all sufficiently large `n`, `constantDepthHittingSet K c t n` hits every nonzero polynomial
+computed by a formula over `K` in `n` variables of product-depth at most `Δ` with at most
+`n ^ c` nodes. -/
 theorem eventually_isHittingSet_constantDepthHittingSet (K : Type*) [Field K] [CharZero K]
     (Δ c t : ℕ) (ht : 1 ≤ t) :
     ∀ᶠ n in atTop, IsHittingSet (constantDepthHittingSet K c t n)
@@ -361,8 +357,8 @@ theorem eventually_isHittingSet_constantDepthHittingSet (K : Type*) [Field K] [C
   exact isHittingSet_generatorHittingSet_of_hard (degreeOf_immFormula_le K t n)
     (totalDegree_immFormula_le K t n) (fun i j hij => card_inter_block_le hq hij) hhard
 
-/-- **The hitting set is subexponential**: for `t ≥ 1` and all sufficiently large `n`,
-`constantDepthHittingSet K c t n` has at most `2 ^ (n ^ (1 / t))` points. -/
+/-- For fixed `c` and `t ≥ 1` and all sufficiently large `n`, the cardinality of
+`constantDepthHittingSet K c t n` is at most `2 ^ (n ^ (1 / t))`. -/
 theorem eventually_card_constantDepthHittingSet_le (K : Type*) [Field K] (c t : ℕ)
     (ht : 1 ≤ t) :
     ∀ᶠ n in atTop, ((constantDepthHittingSet K c t n).card : ℝ) ≤ 2 ^ ((n : ℝ) ^ (1 / t : ℝ)) := by
@@ -388,8 +384,8 @@ theorem eventually_card_constantDepthHittingSet_le (K : Type*) [Field K] (c t : 
         rw [Real.rpow_natCast]; push_cast; rfl
     _ ≤ 2 ^ ((n : ℝ) ^ (1 / t : ℝ)) := Real.rpow_le_rpow_of_exponent_le one_le_two hexp
 
-/-- **Subexponential hitting sets for simple constant-depth circuits**: for every product-depth
-`Δ`, exponent `c` and `t ≥ 1`, for all sufficiently large `n`, the hitting set
+/-- Finite hitting-set correctness for simple circuits of fixed product-depth and size exponent.
+For every product-depth `Δ`, exponent `c` and `t ≥ 1`, for all sufficiently large `n`, the set
 `constantDepthHittingSet K ((c + 2) (2 Δ + 1)) t n` hits every nonzero polynomial computed by a
 simple circuit over `K` with `n` inputs, of product-depth at most `Δ` and at most `n ^ c` gates.
 Such a circuit unfolds to a formula of at most `n ^ ((c + 2) (2 Δ + 1))` nodes. -/
@@ -432,10 +428,9 @@ private theorem one_le_ceil_inv_and {ε : ℝ} (hε : 0 < ε) :
   rw [one_div, inv_le_comm₀ hpos hε]
   exact Nat.le_ceil _
 
-/-- **Subexponential hitting sets for constant-depth formulas, for every `ε > 0`**
-([LimayeSrinivasanTavenas2021], Corollary 6, in this finite form): over a field of characteristic
-zero, for every product-depth `Δ`, exponent `c` and real `ε > 0`, for all sufficiently large `n`
-the explicit set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)` points and hits
+/-- Finite hitting-set correctness and cardinality for formulas of fixed product-depth and
+size exponent. Over a field of characteristic zero, for every product-depth `Δ`, exponent `c`
+and real `ε > 0`, for all sufficiently large `n` the set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)` points and hits
 every nonzero polynomial computed by a formula over `K` in `n` variables of product-depth at most
 `Δ` with at most `n ^ c` nodes. -/
 theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field K] [CharZero K]
@@ -449,9 +444,9 @@ theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field 
     eventually_card_constantDepthHittingSet_le K c _ ht, eventually_ge_atTop 1] with n hH hc hn
   exact ⟨hH, two_rpow_rpow_le htε hn hc⟩
 
-/-- **Subexponential hitting sets for simple constant-depth circuits, for every `ε > 0`**: for
-every product-depth `Δ`, exponent `c` and real `ε > 0`, for all sufficiently large `n` the
-explicit set `constantDepthHittingSet K ((c + 2) (2 Δ + 1)) ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)`
+/-- Finite hitting-set correctness and cardinality for simple circuits of fixed product-depth
+and size exponent. For every product-depth `Δ`, exponent `c` and real `ε > 0`, for all
+sufficiently large `n` the set `constantDepthHittingSet K ((c + 2) (2 Δ + 1)) ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)`
 points and hits every nonzero polynomial computed by a simple circuit over `K` with `n` inputs,
 of product-depth at most `Δ` and at most `n ^ c` gates. -/
 theorem eventually_isHittingSet_constantDepthHittingSet_circuit_rpow (K : Type*) [Field K]
