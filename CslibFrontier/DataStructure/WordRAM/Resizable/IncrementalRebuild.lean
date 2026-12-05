@@ -79,8 +79,10 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 
 ## Main results
 
-* `iterSwaps_spec`: generic `k`-step invariant, swap-bound, and virtual-array preservation for
-  swap-emitting transitions.
+* `PhysSwap.apply_effBlock_slot`, `swap_apply_2d`, `iterSwaps_spec`: per-offset physical-slot
+  swap invariance under block-level transposition maps, 2D point-update value transposition, and
+  generic `k`-step invariant, swap-bound, and virtual-array preservation for swap-emitting
+  transitions.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -155,6 +157,32 @@ theorem apply_of_ne {α : Type*} (sw : PhysSwap) (arr : ℕ → α) {p : ℕ}
   split_ifs
   · rfl
   · rw [Function.update_of_ne h₂, Function.update_of_ne h₁]
+
+/-- Swapping physical slots `P₁ * K + cur` and `P₂ * K + cur` at intra-block offset `cur < K`
+preserves reading block `eff P off` at offset `off < K` when `eff₀` is the identity at `cur`,
+`eff₁` transposes `P₁ ↔ P₂` at `cur`, and `eff₁` agrees with `eff₀` at all other offsets. -/
+theorem apply_effBlock_slot {α : Type*} {K P₁ P₂ cur P off : ℕ}
+    (eff₀ eff₁ : ℕ → ℕ → ℕ) (arr : ℕ → α)
+    (hoff : off < K) (hcur : cur < K)
+    (heff₀_cur : eff₀ P cur = P)
+    (heff₁_cur : eff₁ P cur = if P = P₁ then P₂ else if P = P₂ then P₁ else P)
+    (heff_ne : off ≠ cur → eff₁ P off = eff₀ P off) :
+    let sw : PhysSwap := ⟨P₁ * K + cur, P₂ * K + cur⟩
+    sw.apply arr (eff₁ P off * K + off) = arr (eff₀ P off * K + off) := by
+  intro sw
+  have hK : 0 < K := Nat.zero_lt_of_lt hcur
+  by_cases ho_eq : off = cur
+  · rw [ho_eq, heff₁_cur, heff₀_cur]
+    split_ifs with h1 h2
+    · exact h1 ▸ PhysSwap.apply_p₂ sw arr
+    · exact h2 ▸ PhysSwap.apply_p₁ sw arr
+    · exact PhysSwap.apply_of_ne sw arr
+        (fun h => h1 (Nat.eq_of_mul_eq_mul_right hK (Nat.add_right_cancel h)))
+        (fun h => h2 (Nat.eq_of_mul_eq_mul_right hK (Nat.add_right_cancel h)))
+  · rw [heff_ne ho_eq]
+    have hne_mod (Q : ℕ) (h : eff₀ P off * K + off = Q * K + cur) : False :=
+      ho_eq (Nat.eq_of_add_mul_eq hoff hcur (by simpa only [Nat.add_comm] using h)).1
+    exact PhysSwap.apply_of_ne sw arr (hne_mod P₁) (hne_mod P₂)
 
 end PhysSwap
 
@@ -289,21 +317,35 @@ private theorem set2_of_ne {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [Decidab
     (hne : ¬(i' = i ∧ j' = j)) :
     set2 f i j v i' j' = f i' j' := by simp [set2, hne]
 
+/-- Swapping values `v₁` and `v₂` at distinct 2D keys `(a₁, b₁)` and `(a₂, b₂)` under any 2D
+point-update operator `upd` transposes `v₁ ↔ v₂` at `(i, j)`. -/
+theorem swap_apply_2d {ι₁ ι₂ α : Type*}
+    [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
+    (upd : (ι₁ → ι₂ → α) → ι₁ → ι₂ → α → ι₁ → ι₂ → α)
+    (hupd : ∀ g a b v i j, upd g a b v i j = if i = a ∧ j = b then v else g i j)
+    {f : ι₁ → ι₂ → α} {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
+    (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
+    (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
+    upd (upd f a₁ b₁ v₂) a₂ b₂ v₁ i j =
+      if f i j = v₁ then v₂ else if f i j = v₂ then v₁ else f i j := by
+  rw [hupd, hupd]
+  by_cases h1 : f i j = v₁
+  · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
+    simp [hne_k, h1]
+  · by_cases h2 : f i j = v₂
+    · obtain ⟨rfl, rfl⟩ := hf₂.mp h2
+      have h21 : v₂ ≠ v₁ := h2 ▸ h1
+      simp [h2, h21]
+    · simp [mt hf₁.mpr h1, mt hf₂.mpr h2, h1, h2]
+
 private theorem set2_swap_apply {ι₁ ι₂ α : Type*}
     [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
     {f : ι₁ → ι₂ → α} {a₁ a₂ : ι₁} {b₁ b₂ : ι₂} {v₁ v₂ : α}
     (hne_k : ¬(a₁ = a₂ ∧ b₁ = b₂)) {i : ι₁} {j : ι₂}
     (hf₁ : f i j = v₁ ↔ i = a₁ ∧ j = b₁) (hf₂ : f i j = v₂ ↔ i = a₂ ∧ j = b₂) :
     set2 (set2 f a₁ b₁ v₂) a₂ b₂ v₁ i j =
-      if f i j = v₁ then v₂ else if f i j = v₂ then v₁ else f i j := by
-  by_cases h1 : f i j = v₁
-  · obtain ⟨rfl, rfl⟩ := hf₁.mp h1
-    simp [set2, hne_k, h1]
-  · by_cases h2 : f i j = v₂
-    · obtain ⟨rfl, rfl⟩ := hf₂.mp h2
-      have h21 : v₂ ≠ v₁ := h2 ▸ h1
-      simp [set2, h2, h21]
-    · simp [set2, mt hf₁.mpr h1, mt hf₂.mpr h2, h1, h2]
+      if f i j = v₁ then v₂ else if f i j = v₂ then v₁ else f i j :=
+  swap_apply_2d set2 (fun _ _ _ _ _ _ => rfl) hne_k hf₁ hf₂
 
 private theorem set2_swap_inv {ι₁ ι₂ α : Type*}
     [DecidableEq ι₁] [DecidableEq ι₂] [DecidableEq α]
@@ -800,21 +842,8 @@ theorem pageSwapSlot_virtAt (st : PagePairState)
   unfold toPhysWith
   dsimp only
   split_ifs with hlt
-  · set P := st.pageOf side (idx / st.pageSize)
-    set off := idx % st.pageSize
-    by_cases ho_eq : off = cur
-    · rw [ho_eq, heff₁_cur, heff₀_cur]
-      split_ifs with h1 h2
-      · exact h1 ▸ PhysSwap.apply_p₂ sw arr
-      · exact h2 ▸ PhysSwap.apply_p₁ sw arr
-      · exact PhysSwap.apply_of_ne sw arr
-          (fun h => h1 (Nat.eq_of_mul_eq_mul_right hB (Nat.add_right_cancel h)))
-          (fun h => h2 (Nat.eq_of_mul_eq_mul_right hB (Nat.add_right_cancel h)))
-    · rw [heff_ne P off ho_eq]
-      have hne_mod (Q : ℕ) (h : eff₀ P off * st.pageSize + off = Q * st.pageSize + cur) : False :=
-        ho_eq (Nat.eq_of_add_mul_eq (Nat.mod_lt idx hB) hcur
-          (by simpa only [Nat.add_comm] using h)).1
-      exact PhysSwap.apply_of_ne sw arr (hne_mod P₁) (hne_mod P₂)
+  · exact PhysSwap.apply_effBlock_slot eff₀ eff₁ arr (Nat.mod_lt idx hB) hcur
+      (heff₀_cur _) (heff₁_cur _) (heff_ne _ _)
   · have hge : st.totalPages * st.pageSize ≤
         st.tailPhys side (idx - st.fullPages side * st.pageSize) := denseOfCirc_ge _ _ _
     exact PhysSwap.apply_of_ne sw arr

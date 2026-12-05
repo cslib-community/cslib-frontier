@@ -20,18 +20,19 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
-# Pure Deamortized `M`-Bucket Block-Pool State Machine
+# Block-Pool Allocator State and Address Bijection
 
 All definitions and theorems in this module are **original**. They develop the pure combinatorial
-state machine `BlockPoolState` for an `M`-bucket slab/tail block-pool allocator as an intermediate
-step toward the resizable succinct dictionary endpoints tracked by `#3167` and `#5356` (motivated by
-[BenderFarachColtonKuszmaulKuszmaul2024], Sections 4–6; no Word-RAM running-time, metadata-space,
-or dictionary theorem is proved here).
+state machine `BlockPoolState` and two-sided physical-slot address bijection for an `M`-bucket
+slab/tail block-pool allocator as an intermediate step toward the resizable succinct dictionary
+endpoints tracked by `#3167` and `#5356` (motivated by [BenderFarachColtonKuszmaulKuszmaul2024],
+Sections 4–6; no Word-RAM running-time, metadata-space, or dictionary theorem is proved here).
 
 Each bucket `b < M` owns a contiguous logical array `[0, bktCount b)` (`bktCount b = q b * K + r b`)
 mapped bijectively onto the dense slot prefix `[0, nSide)` by `(toPhys, ownerOf)` under `CoreValid`,
 reusing `Cslib.DataStructure.circOffset` for modular tail-ring indexing and
-`Cslib.DataStructure.WordRAM.Resizable.PhysSwap` / `applySwaps` for physical slot swaps.
+`Cslib.DataStructure.WordRAM.Resizable.PhysSwap` / `applySwaps` / `swap_apply_2d` for physical slot
+swaps and 2D coordinate transpositions.
 
 ## Main definitions
 
@@ -41,34 +42,39 @@ reusing `Cslib.DataStructure.circOffset` for modular tail-ring indexing and
   `BlockPoolState.effBlk`, `BlockPoolState.physOfTail`, `BlockPoolState.toPhys`,
   `BlockPoolState.ownerOfTail`, `BlockPoolState.ownerOf`, `BlockPoolState.empty`,
   `BlockPoolState.actBucketCount`: accessors, initial empty state, and two-sided coordinate maps.
-* `BlockPoolState.TbAllocInv`, `BlockPoolState.CoreValid`, `BlockPoolState.LiveTail`: tail-block
-  ID allocator invariant, structural bijection invariant, and live tail-coordinate predicate.
-* `BlockPoolState.findBoundedIdx`, `BlockPoolState.findPromoteIdx`, `BlockPoolState.findTopSwapIdx`,
+* `BlockPoolState.TbAllocInv`, `BlockPoolState.CoreValid`, `BlockPoolState.LiveTail`,
+  `BlockPoolState.SwapTailCoordsFrame`, `BlockPoolState.AllocTbForFrame`: tail-block ID allocator
+  invariant, structural bijection invariant, live tail-coordinate predicate, and named frame
+  structures.
+* `BlockPoolState.findPromoteIdx`, `BlockPoolState.findTopSwapIdx`,
   `BlockPoolState.bindTailSlot`, `BlockPoolState.swapTailCoords`, `BlockPoolState.unresRemoveAt`,
   `BlockPoolState.unresPush`, `BlockPoolState.freeTb`, `BlockPoolState.allocTbFor`,
   `BlockPoolState.actStepOne`, `BlockPoolState.maybeStartBktJob`, `BlockPoolState.startTopSwap`,
   `BlockPoolState.commitTopSwap`, `BlockPoolState.topSwapStepOne`, `BlockPoolState.topCleanOne`:
-  exposed deterministic finders and single-step rebalancing primitives (at most `1` physical swap
-  each).
+  deterministic finders and single-step rebalancing primitives (at most `1` physical swap each).
 
 ## Main results
 
 * `BlockPoolState.empty_coreValid`: `empty M K maxSlabs` satisfies `CoreValid`.
-* `BlockPoolState.CoreValid.toPhys_lt`, `BlockPoolState.CoreValid.ownerOf_toPhys`,
+* `BlockPoolState.toPhys_tailRing`, `BlockPoolState.CoreValid.toPhys_lt`,
+  `BlockPoolState.CoreValid.ownerOf_toPhys`,
   `BlockPoolState.CoreValid.ownerOf_bounds_and_toPhys`, `BlockPoolState.CoreValid.toPhys_inj`:
-  two-sided bijection between `{(b, loc) | b < M ∧ loc < bktCount b}` and `[0, nSide)`.
+  live-tail lookup rewrite and two-sided bijection between
+  `{(b, loc) | b < M ∧ loc < bktCount b}` and `[0, nSide)`.
 * `BlockPoolState.CoreValid.sum_bktCount_eq_nSide`, `BlockPoolState.CoreValid.sum_r_eq_tail_supply`:
   exact slot accounting and tail-slot conservation.
-* `BlockPoolState.CoreValid.findPromoteIdx_spec`, `BlockPoolState.CoreValid.findTopSwapIdx_spec`,
-  `BlockPoolState.CoreValid.swapTailCoords_coreValid`,
+* `BlockPoolState.findPromoteIdx_eq`, `BlockPoolState.findTopSwapIdx_eq`,
+  `BlockPoolState.CoreValid.findPromoteIdx_spec`, `BlockPoolState.CoreValid.findTopSwapIdx_spec`,
+  `BlockPoolState.swapTailCoords_self`, `BlockPoolState.swapTailCoords_snd`,
+  `BlockPoolState.swapTailCoords_unchanged`, `BlockPoolState.CoreValid.swapTailCoords_coreValid`,
   `BlockPoolState.CoreValid.swapTailCoords_spec`, `BlockPoolState.CoreValid.startTopSwap_coreValid`:
-  pigeonhole unreserved-block finders, shared top-swap startup lemma, and `CoreValid`-preserving
-  tail-coordinate swaps.
+  observable finder equations, pigeonhole unreserved-block finders, shared top-swap startup lemma,
+  and `CoreValid`-preserving tail-coordinate swaps.
 * `BlockPoolState.CoreValid.unresRemoveAt_unres`,
   `BlockPoolState.CoreValid.unresRemoveAt_blkMeta1_ne0`, `BlockPoolState.CoreValid.unresPush_unres`,
   `BlockPoolState.CoreValid.freeTb_inv`, `BlockPoolState.CoreValid.allocTbFor_inv`,
-  `BlockPoolState.CoreValid.tb_inv_of_same_tag02`: shared unreserved-stack and tail-block ID
-  allocator invariant lemmas.
+  `BlockPoolState.allocTbFor_unchanged`, `BlockPoolState.CoreValid.tb_inv_of_same_tag02`:
+  shared unreserved-stack and tail-block ID allocator invariant lemmas.
 
 ## References
 
@@ -221,6 +227,34 @@ theorem effBlk_eq_self_of_ne {bp : BlockPoolState} {P off : ℕ}
       bp.effBlk (bp.actBlk b) k * K + k
     else
       bp.physOfTail (bp.tailRing b ((bp.head b + k) % (6 * K)))
+
+/-- For any tail index `k ≥ actCur b`, `toPhys b (q b * K + k)` evaluates via `physOfTail` on the
+circular tail-ring slot `(head b + k) % (6 * K)`. -/
+theorem toPhys_tailRing (bp : BlockPoolState) {b k : ℕ} (hk : bp.actCur b ≤ k) :
+    bp.toPhys b (bp.q b * bp.K + k) =
+      bp.physOfTail (bp.tailRing b ((bp.head b + k) % (6 * bp.K))) := by
+  unfold toPhys
+  dsimp only
+  rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ite_eq_right (not_lt.mpr hk)]
+
+/-- Congruence for `toPhys` when layout fields and `actCur b'` agree (and `actBlk b'` agrees
+whenever `loc'` lies in the active prefix). -/
+theorem toPhys_eq_of_same_layout {bp bp' : BlockPoolState} {b' loc' : ℕ}
+    (hact : bp'.actCur b' = bp.actCur b')
+    (hab : loc' - bp.q b' * bp.K < bp.actCur b' → bp'.actBlk b' = bp.actBlk b')
+    (hq : bp'.q = bp.q := by rfl) (hK : bp'.K = bp.K := by rfl)
+    (hsl : bp'.slabOf = bp.slabOf := by rfl) (hhd : bp'.head = bp.head := by rfl)
+    (htr : bp'.tailRing = bp.tailRing := by rfl) (heff : bp'.effBlk = bp.effBlk := by rfl)
+    (hpot : bp'.physOfTail = bp.physOfTail := by rfl) :
+    bp'.toPhys b' loc' = bp.toPhys b' loc' := by
+  unfold toPhys
+  rw [hq, hK, hsl, hhd, htr, heff, hpot, hact]
+  by_cases h1 : loc' < bp.q b' * bp.K
+  · rw [ite_eq_left h1, ite_eq_left h1]
+  · rw [ite_eq_right h1, ite_eq_right h1]
+    by_cases h2 : loc' - bp.q b' * bp.K < bp.actCur b'
+    · rw [ite_eq_left h2, ite_eq_left h2, hab h2]
+    · rw [ite_eq_right h2, ite_eq_right h2]
 
 /-- Logical pair `(b, loc)` decoded from tail coordinate `tIdx` via `circOffset`. -/
 @[expose] def ownerOfTail (bp : BlockPoolState) (tIdx : ℕ) : ℕ × ℕ :=
@@ -471,6 +505,19 @@ theorem CoreValid.toPhys_lt {bp : BlockPoolState} (hv : bp.CoreValid)
       · exact (Nat.mul_comm _ _ ▸
           Nat.mul_add_lt_mul_of_lt_of_lt (hv.effBlk_lt_bFull hP_lt _) hoff).trans_le (by omega)
 
+private theorem ownerOf_effBlk_slot (bp : BlockPoolState) {P off : ℕ} (hoff : off < bp.K) :
+    bp.ownerOf (bp.effBlk P off * bp.K + off) =
+      if bp.blkTag P = 1 then
+        (bp.blkMeta1 P, bp.blkMeta2 P * bp.K + off)
+      else if bp.blkTag P = 2 then
+        if off < bp.actCur (bp.blkMeta1 P) then
+          (bp.blkMeta1 P, bp.q (bp.blkMeta1 P) * bp.K + off)
+        else bp.ownerOfTail (bp.blkMeta2 P * bp.K + off)
+      else bp.ownerOfTail (bp.blkMeta2 P * bp.K + off) := by
+  unfold ownerOf
+  dsimp only
+  rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff, effBlk_involutive]
+
 /-- Left inverse law `ownerOf (toPhys b loc) = (b, loc)` for every live `(b, loc)`. -/
 theorem CoreValid.ownerOf_toPhys {bp : BlockPoolState} (hv : bp.CoreValid)
     {b loc : ℕ} (hb : b < bp.M) (hloc : loc < bp.bktCount b) :
@@ -480,45 +527,48 @@ theorem CoreValid.ownerOf_toPhys {bp : BlockPoolState} (hv : bp.CoreValid)
   by_cases hslab : loc < bp.q b * bp.K
   · have htp : bp.toPhys b loc =
         bp.effBlk (bp.slabOf b (loc / bp.K)) (loc % bp.K) * bp.K + loc % bp.K := by
-      unfold toPhys; dsimp only; rw [ite_eq_left hslab]
+      unfold toPhys
+      exact ite_eq_left hslab
     obtain ⟨_, htag, hm1, hm2⟩ :=
       hv.slab_fwd b hb (loc / bp.K) ((Nat.div_lt_iff_lt_mul hK).mpr hslab)
-    have hoff := Nat.mod_lt loc hK
-    rw [htp]; unfold ownerOf; dsimp only
-    rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff, effBlk_involutive, htag]
-    simp only [↓reduceIte, hm1, hm2]
+    rw [htp, ownerOf_effBlk_slot bp (Nat.mod_lt loc hK), htag, ite_eq_left rfl, hm1, hm2]
     exact Prod.ext rfl (by have := Nat.div_add_mod loc bp.K; linarith)
   · set k := loc - bp.q b * bp.K
-    have hk_lt_r : k < bp.r b := by unfold bktCount at hloc; omega
-    have hloc_eq : bp.q b * bp.K + k = loc := by dsimp only [k]; omega
+    have hk_lt_r : k < bp.r b := by
+      unfold bktCount at hloc
+      omega
+    have hloc_eq : bp.q b * bp.K + k = loc := by
+      dsimp only [k]
+      omega
     by_cases hact : k < bp.actCur b
     · have htp : bp.toPhys b loc = bp.effBlk (bp.actBlk b) k * bp.K + k := by
-        unfold toPhys; dsimp only; rw [ite_eq_right hslab, ite_eq_left hact]
+        unfold toPhys
+        dsimp only
+        rw [ite_eq_right hslab, ite_eq_left hact]
       have hk_K : k < bp.K := hact.trans_le (actCur_le_K hc_le)
       obtain ⟨_, htag, hm1⟩ := hv.act_fwd b hb (actCode_ne_zero_of_lt_actCur hact)
-      rw [htp]; unfold ownerOf; dsimp only
-      rw [Nat.mul_add_div_of_lt _ hk_K, Nat.mul_add_mod_of_lt hk_K, effBlk_involutive, htag]
-      simp only [Nat.reduceEqDiff, ↓reduceIte, hm1, hact, hloc_eq]
+      rw [htp, ownerOf_effBlk_slot bp hk_K, htag, ite_eq_right (by decide), ite_eq_left rfl,
+        hm1, ite_eq_left hact, hloc_eq]
     · set rk := (bp.head b + k) % (6 * bp.K)
       set tIdx := bp.tailRing b rk
       set P := bp.tbPhysBlk (tIdx / bp.K)
       have htp : bp.toPhys b loc = bp.effBlk P (tIdx % bp.K) * bp.K + tIdx % bp.K := by
-        unfold toPhys physOfTail; dsimp only; rw [ite_eq_right hslab, ite_eq_right hact]
+        rw [← hloc_eq, bp.toPhys_tailRing (Nat.le_of_not_lt hact)]
+        rfl
       have htf := hv.tail_fwd b hb k (Nat.le_of_not_lt hact) hk_lt_r
       dsimp only at htf
       obtain ⟨_, _, hm2, hkind, hob, hor⟩ := htf
-      have hoff := Nat.mod_lt tIdx hK
       have htail : bp.ownerOfTail (bp.blkMeta2 P * bp.K + tIdx % bp.K) = (b, loc) := by
-        rw [show bp.blkMeta2 P * bp.K + tIdx % bp.K = tIdx by
-          rw [hm2, Nat.mul_comm, Nat.div_add_mod]]
-        unfold ownerOfTail; dsimp only
+        rw [hm2, Nat.mul_comm, Nat.div_add_mod]
+        unfold ownerOfTail
+        dsimp only
         rw [hob, hor, circOffset_add_mod (hk_lt_r.trans hr_lt), hloc_eq]
-      rw [htp]; unfold ownerOf; dsimp only
-      rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff, effBlk_involutive]
+      rw [htp, ownerOf_effBlk_slot bp (Nat.mod_lt tIdx hK)]
       rcases hkind with ⟨htag0, _⟩ | ⟨_, htag2, hge_cur⟩
-      · rw [htag0]; simp only [Nat.zero_ne_one, OfNat.zero_ne_ofNat, ↓reduceIte]; exact htail
-      · rw [htag2]; simp only [Nat.reduceEqDiff, ↓reduceIte]
-        rw [ite_eq_right (not_lt.mpr hge_cur)]; exact htail
+      · rw [htag0, ite_eq_right (by decide), ite_eq_right (by decide)]
+        exact htail
+      · rw [htag2, ite_eq_right (by decide), ite_eq_left rfl, ite_eq_right (not_lt.mpr hge_cur)]
+        exact htail
 
 private theorem CoreValid.ownerOfTail_bounds_and_toPhys {bp : BlockPoolState} (hv : bp.CoreValid)
     {p P : ℕ} (hP_inv : bp.effBlk P (p % bp.K) = p / bp.K)
@@ -533,14 +583,15 @@ private theorem CoreValid.ownerOfTail_bounds_and_toPhys {bp : BlockPoolState} (h
   set b := bp.tailOwnerBkt tIdx
   set rk := bp.tailOwnerRing tIdx
   set k := circOffset (6 * bp.K) (bp.head b) rk
-  refine ⟨hb, by unfold bktCount ownerOfTail; dsimp only [b, rk, k] at hk_lt ⊢; omega, ?_⟩
-  change bp.toPhys b (bp.q b * bp.K + k) = p
-  unfold toPhys; dsimp only
-  rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ite_eq_right (not_lt.mpr hk_ge),
-    add_circOffset_mod hrk, htr]
-  unfold physOfTail
-  rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff,
-    (hv.tbAlloc.tb_fwd P hP_le (hor.imp id And.left)).2, hP_inv, Nat.mul_comm, Nat.div_add_mod]
+  refine ⟨hb, ?_, ?_⟩
+  · unfold bktCount ownerOfTail
+    dsimp only [b, rk, k] at hk_lt ⊢
+    omega
+  · change bp.toPhys b (bp.q b * bp.K + k) = p
+    rw [bp.toPhys_tailRing hk_ge, add_circOffset_mod hrk, htr]
+    unfold physOfTail
+    rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff,
+      (hv.tbAlloc.tb_fwd P hP_le (hor.imp id And.left)).2, hP_inv, Nat.mul_comm, Nat.div_add_mod]
 
 /-- Right inverse and range bounds for `ownerOf p` on `[0, nSide)`. -/
 theorem CoreValid.ownerOf_bounds_and_toPhys {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -552,43 +603,45 @@ theorem CoreValid.ownerOf_bounds_and_toPhys {bp : BlockPoolState} (hv : bp.CoreV
   have hn := bp.nSide_eq
   set off := p % bp.K
   have hoff : off < bp.K := Nat.mod_lt p hK
-  have hp_re : (p / bp.K) * bp.K + off = p := by
-    dsimp only [off]; rw [Nat.mul_comm, Nat.div_add_mod]
+  have hp_re : (p / bp.K) * bp.K + off = p := Nat.mul_comm bp.K _ ▸ Nat.div_add_mod p bp.K
   set P := bp.effBlk (p / bp.K) off
   have hP_inv : bp.effBlk P off = p / bp.K := effBlk_involutive bp (p / bp.K) off
   have hP_dom : P ≤ bp.bFull ∧ (P < bp.bFull ∨ off < bp.rem) := by
     by_cases hlt : p < bp.bFull * bp.K
     · have h1 := hv.effBlk_lt_bFull ((Nat.div_lt_iff_lt_mul hK).mpr hlt) off
       exact ⟨h1.le, Or.inl h1⟩
-    · have hge : bp.bFull ≤ p / bp.K := (Nat.le_div_iff_mul_le hK).mpr (by omega)
-      have hrem_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
-      have hhi : p / bp.K < bp.bFull + 1 :=
-        (Nat.div_lt_iff_lt_mul hK).mpr (by rw [Nat.add_one_mul]; omega)
-      have heq : p / bp.K = bp.bFull := by omega
-      have hP_eq : P = bp.bFull := by dsimp only [P]; rw [heq, hv.effBlk_bFull]
+    · have hrem_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
+      have heq : p / bp.K = bp.bFull :=
+        Nat.div_eq_of_lt_le (Nat.le_of_not_lt hlt) (by rw [Nat.add_one_mul]; omega)
+      have hP_eq : P = bp.bFull := by
+        rw [show P = bp.effBlk (p / bp.K) off from rfl, heq, hv.effBlk_bFull]
       exact ⟨hP_eq.le, Or.inr (by rw [heq] at hp_re; omega)⟩
   have hP_lt_of_ne0 : bp.blkTag P ≠ 0 → P < bp.bFull := fun hne => by
-    by_contra hge; exact hne (by rw [show P = bp.bFull by omega]; exact hv.blkTag_top)
-  unfold ownerOf; dsimp only
+    by_contra hge
+    exact hne (by rw [show P = bp.bFull by omega]; exact hv.blkTag_top)
+  unfold ownerOf
+  dsimp only
   change (if bp.blkTag P = 1 then (bp.blkMeta1 P, bp.blkMeta2 P * bp.K + off) else _).1 < bp.M ∧ _
   by_cases htag1 : bp.blkTag P = 1
-  · rw [ite_eq_left htag1]; dsimp only
+  · rw [ite_eq_left htag1]
+    dsimp only
     obtain ⟨hb, hvp, hslab⟩ := hv.slab_bwd P (hP_lt_of_ne0 (by omega)) htag1
     have hloc_s : bp.blkMeta2 P * bp.K + off < bp.q (bp.blkMeta1 P) * bp.K :=
       Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hvp hoff
     refine ⟨hb, by unfold bktCount; omega, ?_⟩
-    unfold toPhys; dsimp only
+    unfold toPhys
     rw [ite_eq_left hloc_s, Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff,
       hslab, hP_inv, hp_re]
   · rw [ite_eq_right htag1]
     by_cases htag2 : bp.blkTag P = 2
     · rw [ite_eq_left htag2]
       by_cases hlt_cur : off < bp.actCur (bp.blkMeta1 P)
-      · rw [ite_eq_left hlt_cur]; dsimp only
+      · rw [ite_eq_left hlt_cur]
+        dsimp only
         obtain ⟨hb, _, hact⟩ := hv.act_bwd P (hP_lt_of_ne0 (by omega)) htag2
         have hcur_r := (hv.bkt_bounds _ hb).2.2.2.2
         refine ⟨hb, by unfold bktCount; dsimp only [P, off] at hcur_r hlt_cur ⊢; omega, ?_⟩
-        unfold toPhys; dsimp only
+        unfold toPhys
         rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ite_eq_left hlt_cur,
           hact, hP_inv, hp_re]
       · rw [ite_eq_right hlt_cur]
@@ -596,7 +649,9 @@ theorem CoreValid.ownerOf_bounds_and_toPhys {bp : BlockPoolState} (hv : bp.CoreV
           (Or.inr ⟨htag2, Nat.le_of_not_lt hlt_cur⟩)
     · rw [ite_eq_right htag2]
       have htag0 : bp.blkTag P = 0 := by
-        by_contra hne; have := hv.blkTag_lt P (hP_lt_of_ne0 hne); omega
+        by_contra hne
+        have := hv.blkTag_lt P (hP_lt_of_ne0 hne)
+        omega
       exact hv.ownerOfTail_bounds_and_toPhys hP_inv hP_dom.1 hP_dom.2 (Or.inl htag0)
 
 /-- Cross-bucket injectivity of `toPhys` on live `(b, loc)` pairs. -/
@@ -762,8 +817,7 @@ private theorem CoreValid.exists_unresStack_not_mem {bp : BlockPoolState} (hv : 
   obtain ⟨i, hi, rfl⟩ := mem_image.mp hP_mem
   exact ⟨i, mem_range.mp hi, hP_not⟩
 
-/-- Return the least index `i < k` satisfying `p i = true`, defaulting to `k - 1` if none exists. -/
-@[expose] def findBoundedIdx (k : ℕ) (p : ℕ → Bool) : ℕ :=
+private def findBoundedIdx (k : ℕ) (p : ℕ → Bool) : ℕ :=
   ((List.range k).find? p).getD (k - 1)
 
 private theorem findBoundedIdx_spec {k : ℕ} {p : ℕ → Bool} {i : ℕ} (hi : i < k)
@@ -774,18 +828,43 @@ private theorem findBoundedIdx_spec {k : ℕ} {p : ℕ → Bool} {i : ℕ} (hi :
   cases h : (List.range k).find? p with
   | none =>
     have hfalse := List.find?_eq_none.mp h i (List.mem_range.mpr hi)
-    rw [hpi] at hfalse; exact absurd hfalse (by decide)
+    rw [hpi] at hfalse
+    exact absurd hfalse (by decide)
   | some j =>
     exact ⟨List.mem_range.mp (List.mem_of_find?_eq_some h), List.find?_some h⟩
 
-/-- Deterministic 5-slot pigeonhole finder for promotion choosing an unreserved block with
-`P + 3 ≤ bFull` that avoids live top-boundary swap endpoints (`topSwapSrc`, `topSwapDst`) whenever
-`topSwapAct ≠ 0`. -/
-@[expose] def findPromoteIdx (bp : BlockPoolState) : ℕ :=
+/-- Deterministic 5-slot pigeonhole finder for promotion choosing the least `i < 5` with
+`i < unresLen` and `unresStack i + 3 ≤ bFull` that avoids live top-boundary swap endpoints
+(`topSwapSrc`, `topSwapDst`) whenever `topSwapAct ≠ 0`; returns the raw fallback `4` when no
+candidate `i < 5` satisfies the predicate. -/
+def findPromoteIdx (bp : BlockPoolState) : ℕ :=
   findBoundedIdx 5 fun i =>
     decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
       (bp.topSwapAct = 0 ∨
         (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
+
+/-- Observable 5-way conditional expansion of `findPromoteIdx`, returning `4` when no candidate
+`i < 5` satisfies the predicate. -/
+theorem findPromoteIdx_eq (bp : BlockPoolState) :
+    bp.findPromoteIdx =
+      let ok (i : ℕ) : Bool :=
+        decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
+          (bp.topSwapAct = 0 ∨
+            (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
+      if ok 0 then 0
+      else if ok 1 then 1
+      else if ok 2 then 2
+      else if ok 3 then 3
+      else 4 := by
+  unfold findPromoteIdx findBoundedIdx
+  set ok : ℕ → Bool := fun i =>
+    decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
+      (bp.topSwapAct = 0 ∨
+        (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
+  change (([0, 1, 2, 3, 4].find? ok).getD 4) =
+    if ok 0 then 0 else if ok 1 then 1 else if ok 2 then 2 else if ok 3 then 3 else 4
+  simp only [List.find?_cons, List.find?_nil]
+  cases ok 0 <;> cases ok 1 <;> cases ok 2 <;> cases ok 3 <;> cases ok 4 <;> rfl
 
 /-- When `5 ≤ unresLen`, `findPromoteIdx` returns `idx < 5` satisfying `unresStack idx + 3 ≤ bFull`
 and avoiding live top-boundary swap endpoints (`topSwapSrc`, `topSwapDst`) whenever
@@ -816,10 +895,25 @@ theorem CoreValid.findPromoteIdx_spec {bp : BlockPoolState} (hv : bp.CoreValid)
   rw [decide_eq_true_eq] at hok
   exact ⟨hidx5, hok⟩
 
-/-- Deterministic 3-slot pigeonhole finder for top-boundary swaps choosing an unreserved block with
-`P + 3 ≤ bFull`. -/
-@[expose] def findTopSwapIdx (bp : BlockPoolState) : ℕ :=
+/-- Deterministic 3-slot pigeonhole finder for top-boundary swaps choosing the least `i < 3` with
+`i < unresLen` and `unresStack i + 3 ≤ bFull`; returns the raw fallback `2` when no candidate
+`i < 3` satisfies the predicate. -/
+def findTopSwapIdx (bp : BlockPoolState) : ℕ :=
   findBoundedIdx 3 fun i => decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
+
+/-- Observable 3-way conditional expansion of `findTopSwapIdx`, returning `2` when no candidate
+`i < 3` satisfies the predicate. -/
+theorem findTopSwapIdx_eq (bp : BlockPoolState) :
+    bp.findTopSwapIdx =
+      let ok (i : ℕ) : Bool := decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
+      if ok 0 then 0
+      else if ok 1 then 1
+      else 2 := by
+  unfold findTopSwapIdx findBoundedIdx
+  set ok : ℕ → Bool := fun i => decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
+  change (([0, 1, 2].find? ok).getD 2) = if ok 0 then 0 else if ok 1 then 1 else 2
+  simp only [List.find?_cons, List.find?_nil]
+  cases ok 0 <;> cases ok 1 <;> cases ok 2 <;> rfl
 
 /-- When `3 ≤ unresLen`, `findTopSwapIdx` returns `idx < 3` with `unresStack idx + 3 ≤ bFull`. -/
 theorem CoreValid.findTopSwapIdx_spec {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -849,35 +943,21 @@ private theorem CoreValid.physOfTail_lt_of_live {bp : BlockPoolState} (hv : bp.C
     {tIdx : ℕ} (ht : bp.LiveTail tIdx) :
     bp.physOfTail tIdx < bp.nSide := by
   obtain ⟨b, hb, k, hk_ge, hk_lt, htr⟩ := ht
-  have hlt := hv.toPhys_lt hb (show bp.q b * bp.K + k < bp.bktCount b by unfold bktCount; omega)
-  unfold toPhys at hlt; dsimp only at hlt
-  rwa [ite_eq_right (by omega), Nat.add_sub_cancel_left,
-    ite_eq_right (not_lt.mpr hk_ge), htr] at hlt
+  rw [← htr, ← bp.toPhys_tailRing hk_ge]
+  exact hv.toPhys_lt hb (by unfold bktCount; omega)
 
 private theorem CoreValid.physOfTail_inj_of_live {bp : BlockPoolState} (hv : bp.CoreValid)
     {t₁ t₂ : ℕ} (ht₁ : bp.LiveTail t₁) (ht₂ : bp.LiveTail t₂)
     (heq : bp.physOfTail t₁ = bp.physOfTail t₂) :
     t₁ = t₂ := by
-  have hK := hv.K_pos
   obtain ⟨b₁, hb₁, k₁, hge₁, hlt₁, htr₁⟩ := ht₁
   obtain ⟨b₂, hb₂, k₂, hge₂, hlt₂, htr₂⟩ := ht₂
-  have hm2₁ := htr₁ ▸ (hv.tail_fwd b₁ hb₁ k₁ hge₁ hlt₁).2.2.1
-  have hm2₂ := htr₂ ▸ (hv.tail_fwd b₂ hb₂ k₂ hge₂ hlt₂).2.2.1
-  unfold physOfTail at heq
-  have hoff₁ := Nat.mod_lt t₁ hK
-  have hoff₂ := Nat.mod_lt t₂ hK
-  have hmod : t₁ % bp.K = t₂ % bp.K := by
-    have h1 := congrArg (· % bp.K) heq
-    rwa [Nat.mul_add_mod_of_lt hoff₁, Nat.mul_add_mod_of_lt hoff₂] at h1
-  have hdiv : bp.effBlk (bp.tbPhysBlk (t₁ / bp.K)) (t₁ % bp.K) =
-      bp.effBlk (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % bp.K) := by
-    have h1 := congrArg (· / bp.K) heq
-    rwa [Nat.mul_add_div_of_lt _ hoff₁, Nat.mul_add_div_of_lt _ hoff₂] at h1
-  rw [← hmod] at hdiv
-  have hP : bp.tbPhysBlk (t₁ / bp.K) = bp.tbPhysBlk (t₂ / bp.K) := by
-    simpa only [effBlk_involutive] using congrArg (fun E => bp.effBlk E (t₁ % bp.K)) hdiv
-  have htb : t₁ / bp.K = t₂ / bp.K := by rw [← hm2₁, hP, hm2₂]
-  rw [← Nat.div_add_mod t₁ bp.K, htb, hmod, Nat.div_add_mod]
+  have htp : bp.toPhys b₁ (bp.q b₁ * bp.K + k₁) = bp.toPhys b₂ (bp.q b₂ * bp.K + k₂) := by
+    rw [bp.toPhys_tailRing hge₁, bp.toPhys_tailRing hge₂, htr₁, htr₂, heq]
+  obtain ⟨rfl, hloc⟩ :=
+    hv.toPhys_inj hb₁ (by unfold bktCount; omega) hb₂ (by unfold bktCount; omega) htp
+  have hk : k₁ = k₂ := Nat.add_left_cancel hloc
+  rw [← htr₁, ← htr₂, hk]
 
 /-- Bind bucket `b`'s tail ring slot `rk` to tail coordinate `tIdx` and record its reverse owner
 `(tailOwnerBkt, tailOwnerRing)`. -/
@@ -887,17 +967,9 @@ private theorem CoreValid.physOfTail_inj_of_live {bp : BlockPoolState} (hv : bp.
     tailOwnerBkt := Function.update bp.tailOwnerBkt tIdx b
     tailOwnerRing := Function.update bp.tailOwnerRing tIdx rk }
 
-private theorem bindTailSlot_tailRing_apply (bp : BlockPoolState) (b rk tIdx b' rk' : ℕ) :
-    (bp.bindTailSlot b rk tIdx).tailRing b' rk' =
-      if b' = b ∧ rk' = rk then tIdx else bp.tailRing b' rk' := by
-  unfold bindTailSlot; dsimp only
-  by_cases h : b' = b ∧ rk' = rk
-  · obtain ⟨rfl, rfl⟩ := h; rw [ite_eq_left ⟨rfl, rfl⟩, Function.update_self, Function.update_self]
-  · rw [ite_eq_right h]; exact Function.update_update_apply_of_ne h
-
 /-- Swap two live tail coordinates `t₁, t₂`, swapping their physical slots (`≤ 1` swap) and their
 `(tailRing, tailOwnerBkt, tailOwnerRing)` pointers without changing any `(b, loc)` index. -/
-@[expose] def swapTailCoords (bp : BlockPoolState) (t₁ t₂ : ℕ) :
+def swapTailCoords (bp : BlockPoolState) (t₁ t₂ : ℕ) :
     BlockPoolState × Option PhysSwap :=
   if t₁ = t₂ then
     (bp, none)
@@ -906,22 +978,68 @@ private theorem bindTailSlot_tailRing_apply (bp : BlockPoolState) (b rk tIdx b' 
       (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁
     (bp', some ⟨bp.physOfTail t₁, bp.physOfTail t₂⟩)
 
-private theorem CoreValid.bindTailSlot_tailRing_live {bp bp₀ : BlockPoolState} (hv : bp.CoreValid)
-    {u v b k : ℕ} (hb : b < bp.M) (hk_ge : bp.actCur b ≤ k) (hk_lt : k < bp.r b)
-    (hu : bp.tailRing (bp.tailOwnerBkt u) (bp.tailOwnerRing u) = u) :
-    (bp₀.bindTailSlot (bp.tailOwnerBkt u) (bp.tailOwnerRing u) v).tailRing b
-        ((bp.head b + k) % (6 * bp.K)) =
-      if bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = u then v
-      else bp₀.tailRing b ((bp.head b + k) % (6 * bp.K)) := by
-  rw [bindTailSlot_tailRing_apply]
-  have htf := hv.tail_fwd b hb k hk_ge hk_lt; dsimp only at htf
-  have hiff : (b = bp.tailOwnerBkt u ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing u) ↔
-      bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = u :=
-    ⟨fun ⟨hb', hr'⟩ => by rw [hr', hb', hu],
-      fun htu => ⟨htf.2.2.2.2.1.symm.trans (by rw [htu]), htf.2.2.2.2.2.symm.trans (by rw [htu])⟩⟩
-  by_cases htu : bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = u
-  · rw [ite_eq_left (hiff.mpr htu), ite_eq_left htu]
-  · rw [ite_eq_right (fun h => htu (hiff.mp h)), ite_eq_right htu]
+/-- `swapTailCoords` on equal tail coordinates is a no-op emitting no swap. -/
+theorem swapTailCoords_self (bp : BlockPoolState) (t : ℕ) :
+    bp.swapTailCoords t t = (bp, none) := by
+  unfold swapTailCoords
+  exact ite_eq_left rfl
+
+/-- Observable swap emitted by `swapTailCoords t₁ t₂`. -/
+theorem swapTailCoords_snd (bp : BlockPoolState) (t₁ t₂ : ℕ) :
+    (bp.swapTailCoords t₁ t₂).2 =
+      if t₁ = t₂ then none else some ⟨bp.physOfTail t₁, bp.physOfTail t₂⟩ := by
+  unfold swapTailCoords
+  split_ifs <;> rfl
+
+/-- Named frame of all fields preserved verbatim from `bp` to `bp' = (bp.swapTailCoords t₁ t₂).1`.
+-/
+structure SwapTailCoordsFrame (bp bp' : BlockPoolState) : Prop where
+  /-- Bucket count `M` is preserved. -/
+  M : bp'.M = bp.M
+  /-- Slab size `K` is preserved. -/
+  K : bp'.K = bp.K
+  /-- Per-bucket slab capacity `maxSlabs` is preserved. -/
+  maxSlabs : bp'.maxSlabs = bp.maxSlabs
+  /-- Live slot count `nSide` is preserved. -/
+  nSide : bp'.nSide = bp.nSide
+  /-- Committed slab count map `q` is preserved. -/
+  q : bp'.q = bp.q
+  /-- Tail length map `r` is preserved. -/
+  r : bp'.r = bp.r
+  /-- Tail ring head map `head` is preserved. -/
+  head : bp'.head = bp.head
+  /-- Active job code map `actCode` is preserved. -/
+  actCode : bp'.actCode = bp.actCode
+  /-- Active block map `actBlk` is preserved. -/
+  actBlk : bp'.actBlk = bp.actBlk
+  /-- Slab directory `slabOf` is preserved. -/
+  slabOf : bp'.slabOf = bp.slabOf
+  /-- Block tag table `blkTag` is preserved. -/
+  blkTag : bp'.blkTag = bp.blkTag
+  /-- First block metadata table `blkMeta1` is preserved. -/
+  blkMeta1 : bp'.blkMeta1 = bp.blkMeta1
+  /-- Second block metadata table `blkMeta2` is preserved. -/
+  blkMeta2 : bp'.blkMeta2 = bp.blkMeta2
+  /-- Unreserved stack length `unresLen` is preserved. -/
+  unresLen : bp'.unresLen = bp.unresLen
+  /-- Unreserved stack `unresStack` is preserved. -/
+  unresStack : bp'.unresStack = bp.unresStack
+  /-- Tail-block ID high-water mark `tbHighWater` is preserved. -/
+  tbHighWater : bp'.tbHighWater = bp.tbHighWater
+  /-- Free tail-block stack pointer `freeTbTop` is preserved. -/
+  freeTbTop : bp'.freeTbTop = bp.freeTbTop
+  /-- Free tail-block stack `freeTbStack` is preserved. -/
+  freeTbStack : bp'.freeTbStack = bp.freeTbStack
+  /-- Tail-block owner block map `tbPhysBlk` is preserved. -/
+  tbPhysBlk : bp'.tbPhysBlk = bp.tbPhysBlk
+  /-- Top-boundary swap active flag `topSwapAct` is preserved. -/
+  topSwapAct : bp'.topSwapAct = bp.topSwapAct
+  /-- Top-boundary swap source `topSwapSrc` is preserved. -/
+  topSwapSrc : bp'.topSwapSrc = bp.topSwapSrc
+  /-- Top-boundary swap destination `topSwapDst` is preserved. -/
+  topSwapDst : bp'.topSwapDst = bp.topSwapDst
+  /-- Top-boundary swap cursor `topSwapCur` is preserved. -/
+  topSwapCur : bp'.topSwapCur = bp.topSwapCur
 
 private theorem CoreValid.liveTail_owner {bp : BlockPoolState} (hv : bp.CoreValid)
     {t : ℕ} (ht : bp.LiveTail t) :
@@ -933,7 +1051,9 @@ private theorem CoreValid.liveTail_owner {bp : BlockPoolState} (hv : bp.CoreVali
   have htf := hv.tail_fwd b hb k hge hlt
   dsimp only at htf
   rw [htr] at htf
-  have h6K : 0 < 6 * bp.K := by have := hv.K_pos; omega
+  have h6K : 0 < 6 * bp.K := by
+    have := hv.K_pos
+    omega
   dsimp only
   rw [htf.2.2.2.2.1, htf.2.2.2.2.2, circOffset_add_mod (hlt.trans (hv.bkt_bounds b hb).2.1)]
   exact ⟨hb, Nat.mod_lt _ h6K, hge, hlt, htr⟩
@@ -965,23 +1085,42 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
     (∀ t, bp'.tailOwnerBkt t = bp.tailOwnerBkt (Equiv.swap t₁ t₂ t)) ∧
     (∀ t, bp'.tailOwnerRing t = bp.tailOwnerRing (Equiv.swap t₁ t₂ t)) := by
   by_cases heq : t₁ = t₂
-  · subst heq; dsimp only [swapTailCoords]; rw [ite_eq_left rfl]
+  · subst heq
+    rw [bp.swapTailCoords_self]
     exact ⟨hv, fun _ _ _ _ _ => by rw [Equiv.swap_self, Equiv.refl_apply],
       fun _ => by rw [Equiv.swap_self, Equiv.refl_apply],
       fun _ => by rw [Equiv.swap_self, Equiv.refl_apply]⟩
   · have htf₁ := hv.liveTail_fwd ht₁
     have htf₂ := hv.liveTail_fwd ht₂
     dsimp only at htf₁ htf₂
-    unfold swapTailCoords; rw [ite_eq_right heq]; dsimp only
+    unfold swapTailCoords
+    rw [ite_eq_right heq]
     set bp' := (bp.bindTailSlot (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁) t₂).bindTailSlot
       (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁
+    have hne_k : ¬(bp.tailOwnerBkt t₁ = bp.tailOwnerBkt t₂ ∧
+        bp.tailOwnerRing t₁ = bp.tailOwnerRing t₂) := fun ⟨hb, hr⟩ =>
+      heq (htf₁.2.2.2.2.symm.trans (by rw [hb, hr, htf₂.2.2.2.2]))
     have htr_live : ∀ b < bp.M, ∀ k, bp.actCur b ≤ k → k < bp.r b →
         bp'.tailRing b ((bp.head b + k) % (6 * bp.K)) =
           Equiv.swap t₁ t₂ (bp.tailRing b ((bp.head b + k) % (6 * bp.K))) :=
-      fun b hb k hk_ge hk_lt => by
-        rw [hv.bindTailSlot_tailRing_live hb hk_ge hk_lt htf₂.2.2.2.2,
-          hv.bindTailSlot_tailRing_live hb hk_ge hk_lt htf₁.2.2.2.2, Equiv.swap_apply_def]
-        split_ifs <;> first | rfl | omega
+      fun b hb k hge hlt => by
+      have htf := hv.tail_fwd b hb k hge hlt
+      dsimp only at htf
+      have hmatch {u} (hu : bp.tailRing (bp.tailOwnerBkt u) (bp.tailOwnerRing u) = u) :
+          bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = u ↔
+            b = bp.tailOwnerBkt u ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing u :=
+        ⟨fun h => ⟨(h ▸ htf.2.2.2.2.1).symm, (h ▸ htf.2.2.2.2.2).symm⟩,
+         fun ⟨h1, h2⟩ => by rw [h2, h1, hu]⟩
+      have hsw := swap_apply_2d
+        (fun g a r v => Function.update g a (Function.update (g a) r v))
+        (fun g a r v i j => by
+          by_cases h : i = a ∧ j = r
+          · obtain ⟨rfl, rfl⟩ := h
+            rw [ite_eq_left ⟨rfl, rfl⟩, Function.update_self, Function.update_self]
+          · rw [ite_eq_right h]
+            exact Function.update_update_apply_of_ne h)
+        hne_k (hmatch htf₁.2.2.2.2) (hmatch htf₂.2.2.2.2)
+      exact hsw.trans (Equiv.swap_apply_def t₁ t₂ _).symm
     have hob' : ∀ t, bp'.tailOwnerBkt t = bp.tailOwnerBkt (Equiv.swap t₁ t₂ t) :=
       congrFun (Equiv.comp_swap_eq_update t₁ t₂ bp.tailOwnerBkt).symm
     have hor' : ∀ t, bp'.tailOwnerRing t = bp.tailOwnerRing (Equiv.swap t₁ t₂ t) :=
@@ -992,18 +1131,21 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
         dsimp only
         rw [show bp'.head = bp.head from rfl, show bp'.K = bp.K from rfl,
           htr_live b hb k hk_ge hk_lt, hob', hor', Equiv.swap_apply_self]
-        have htf := hv.tail_fwd b hb k hk_ge hk_lt; dsimp only at htf
-        rw [Equiv.swap_apply_def]; split_ifs
+        have htf := hv.tail_fwd b hb k hk_ge hk_lt
+        dsimp only at htf
+        rw [Equiv.swap_apply_def]
+        split_ifs
         · exact ⟨htf₂.1, htf₂.2.1, htf₂.2.2.1, htf₂.2.2.2.1, htf.2.2.2.2.1, htf.2.2.2.2.2⟩
         · exact ⟨htf₁.1, htf₁.2.1, htf₁.2.2.1, htf₁.2.2.2.1, htf.2.2.2.2.1, htf.2.2.2.2.2⟩
         · exact htf
       tail_bwd := fun P hP off hoff hlt hor => by
+        change let t := bp.blkMeta2 P * bp.K + off; _
+        set t := bp.blkMeta2 P * bp.K + off
         dsimp only
-        rw [show bp'.blkMeta2 = bp.blkMeta2 from rfl, show bp'.K = bp.K from rfl,
-          show bp'.head = bp.head from rfl]
-        set t := bp.blkMeta2 P * bp.K + off; rw [hob', hor']
+        rw [hob', hor']
         have hσ_live : bp.LiveTail (Equiv.swap t₁ t₂ t) := by
-          rw [Equiv.swap_apply_def]; split_ifs
+          rw [Equiv.swap_apply_def]
+          split_ifs
           · exact ht₂
           · exact ht₁
           · obtain ⟨hbo, hrko, hge, hlt', htr⟩ := hv.tail_bwd P hP off hoff hlt hor
@@ -1017,19 +1159,15 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
 /-- `swapTailCoords` leaves every field outside `(tailRing, tailOwnerBkt, tailOwnerRing)`
 unchanged. -/
 theorem swapTailCoords_unchanged (bp : BlockPoolState) (t₁ t₂ : ℕ) :
-    let bp' := (bp.swapTailCoords t₁ t₂).1
-    bp'.M = bp.M ∧ bp'.K = bp.K ∧ bp'.maxSlabs = bp.maxSlabs ∧ bp'.nSide = bp.nSide ∧
-    bp'.q = bp.q ∧ bp'.r = bp.r ∧ bp'.head = bp.head ∧ bp'.actCode = bp.actCode ∧
-    bp'.actBlk = bp.actBlk ∧ bp'.slabOf = bp.slabOf ∧ bp'.blkTag = bp.blkTag ∧
-    bp'.blkMeta1 = bp.blkMeta1 ∧ bp'.blkMeta2 = bp.blkMeta2 ∧ bp'.unresLen = bp.unresLen ∧
-    bp'.unresStack = bp.unresStack ∧ bp'.tbHighWater = bp.tbHighWater ∧
-    bp'.freeTbTop = bp.freeTbTop ∧ bp'.freeTbStack = bp.freeTbStack ∧
-    bp'.tbPhysBlk = bp.tbPhysBlk ∧ bp'.topSwapAct = bp.topSwapAct ∧
-    bp'.topSwapSrc = bp.topSwapSrc ∧ bp'.topSwapDst = bp.topSwapDst ∧
-    bp'.topSwapCur = bp.topSwapCur := by
-  dsimp only; unfold swapTailCoords
-  split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    SwapTailCoordsFrame bp (bp.swapTailCoords t₁ t₂).1 := by
+  unfold swapTailCoords
+  split_ifs <;>
+    exact
+      { M := rfl, K := rfl, maxSlabs := rfl, nSide := rfl, q := rfl, r := rfl, head := rfl,
+        actCode := rfl, actBlk := rfl, slabOf := rfl, blkTag := rfl, blkMeta1 := rfl,
+        blkMeta2 := rfl, unresLen := rfl, unresStack := rfl, tbHighWater := rfl,
+        freeTbTop := rfl, freeTbStack := rfl, tbPhysBlk := rfl, topSwapAct := rfl,
+        topSwapSrc := rfl, topSwapDst := rfl, topSwapCur := rfl }
 
 /-- `swapTailCoords` preserves `CoreValid`, keeps swap indices `< nSide`, and preserves every live
 `(b, loc)` item lookup across `applySwaps osw.toList`. -/
@@ -1045,58 +1183,57 @@ theorem CoreValid.swapTailCoords_spec {bp : BlockPoolState} (hv : bp.CoreValid)
   by_cases heq : t₁ = t₂
   · rw [ite_eq_left heq]
     exact ⟨hv, fun _ h => by simp at h, fun _ _ _ _ _ => rfl⟩
-  · rw [ite_eq_right heq] at hcv' htr_live ⊢; dsimp only at hcv' htr_live ⊢
+  · rw [ite_eq_right heq] at hcv' htr_live ⊢
+    dsimp only at hcv' htr_live ⊢
     set bp' := (bp.bindTailSlot (bp.tailOwnerBkt t₁) (bp.tailOwnerRing t₁) t₂).bindTailSlot
       (bp.tailOwnerBkt t₂) (bp.tailOwnerRing t₂) t₁
-    have hac' : ∀ b, bp'.actCur b = bp.actCur b := fun _ => rfl
-    have heff' : ∀ P o, bp'.effBlk P o = bp.effBlk P o := fun _ _ => rfl
-    have hpot' : ∀ t, bp'.physOfTail t = bp.physOfTail t := fun _ => rfl
-    obtain ⟨b₁, hb₁, k₁, hge₁, hlt₁, htr₁⟩ := ht₁
-    obtain ⟨b₂, hb₂, k₂, hge₂, hlt₂, htr₂⟩ := ht₂
-    have hp1_lt := hv.physOfTail_lt_of_live ⟨b₁, hb₁, k₁, hge₁, hlt₁, htr₁⟩
-    have hp2_lt := hv.physOfTail_lt_of_live ⟨b₂, hb₂, k₂, hge₂, hlt₂, htr₂⟩
+    have hp1_lt := hv.physOfTail_lt_of_live ht₁
+    have hp2_lt := hv.physOfTail_lt_of_live ht₂
     refine ⟨hcv', fun sw h => by injection h with he; rw [← he]; exact ⟨hp1_lt, hp2_lt⟩,
       fun arr b loc hb hloc => ?_⟩
     simp only [Option.toList_some, applySwaps_cons, applySwaps_nil]
     by_cases htail : ¬(loc < bp.q b * bp.K) ∧ ¬(loc - bp.q b * bp.K < bp.actCur b)
     · set k := loc - bp.q b * bp.K
       have hk_ge : bp.actCur b ≤ k := Nat.le_of_not_lt htail.2
-      have hk_lt : k < bp.r b := by unfold bktCount at hloc; omega
+      have hk_lt : k < bp.r b := by
+        unfold bktCount at hloc
+        omega
+      have hloc_eq : bp.q b * bp.K + k = loc := by
+        dsimp only [k]
+        omega
       set tc := bp.tailRing b ((bp.head b + k) % (6 * bp.K))
       have htp' : bp'.toPhys b loc = bp.physOfTail (Equiv.swap t₁ t₂ tc) := by
-        unfold toPhys; dsimp only
-        rw [show bp'.q = bp.q from rfl, show bp'.K = bp.K from rfl,
-          show bp'.head = bp.head from rfl, hac', hpot', ite_eq_right htail.1, ite_eq_right htail.2]
+        rw [← hloc_eq, show bp.q b * bp.K + k = bp'.q b * bp'.K + k from rfl,
+          bp'.toPhys_tailRing hk_ge]
         exact congrArg bp.physOfTail (htr_live b hb k hk_ge hk_lt)
-      have htp : bp.toPhys b loc = bp.physOfTail tc := by
-        unfold toPhys; dsimp only; rw [ite_eq_right htail.1, ite_eq_right htail.2]
-      rw [htp', htp, Equiv.swap_apply_def]; split_ifs with h1 h2
+      have htp : bp.toPhys b loc = bp.physOfTail tc := hloc_eq ▸ bp.toPhys_tailRing hk_ge
+      rw [htp', htp, Equiv.swap_apply_def]
+      split_ifs with h1 h2
       · rw [h1, PhysSwap.apply_p₂]
       · rw [h2, PhysSwap.apply_p₁]
       · have hl_c : bp.LiveTail tc := ⟨b, hb, k, hk_ge, hk_lt, rfl⟩
         exact PhysSwap.apply_of_ne _ arr
-          (fun hp => h1 (hv.physOfTail_inj_of_live hl_c ⟨b₁, hb₁, k₁, hge₁, hlt₁, htr₁⟩ hp))
-          (fun hp => h2 (hv.physOfTail_inj_of_live hl_c ⟨b₂, hb₂, k₂, hge₂, hlt₂, htr₂⟩ hp))
+          (fun hp => h1 (hv.physOfTail_inj_of_live hl_c ht₁ hp))
+          (fun hp => h2 (hv.physOfTail_inj_of_live hl_c ht₂ hp))
     · have htp_eq : bp'.toPhys b loc = bp.toPhys b loc := by
-        unfold toPhys; dsimp only
+        unfold toPhys
+        dsimp only
         rw [show bp'.q = bp.q from rfl, show bp'.K = bp.K from rfl,
-          show bp'.slabOf = bp.slabOf from rfl, show bp'.actBlk = bp.actBlk from rfl, hac']
+          show bp'.slabOf = bp.slabOf from rfl, show bp'.actBlk = bp.actBlk from rfl,
+          show bp'.actCur b = bp.actCur b from rfl, show bp'.effBlk = bp.effBlk from rfl]
         by_cases h1 : loc < bp.q b * bp.K
-        · rw [ite_eq_left h1, ite_eq_left h1, heff']
+        · rw [ite_eq_left h1, ite_eq_left h1]
         · have h2 : loc - bp.q b * bp.K < bp.actCur b := by tauto
-          rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left h2, ite_eq_left h2, heff']
+          rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left h2, ite_eq_left h2]
       have hne_live : ∀ {t}, bp.LiveTail t → bp.toPhys b loc ≠ bp.physOfTail t := by
         rintro t ⟨bi, hbi, ki, hgei, hlti, htri⟩ hp
-        have hbi_tp : bp.toPhys bi (bp.q bi * bp.K + ki) = bp.physOfTail t := by
-          unfold toPhys; dsimp only
-          rw [ite_eq_right (by omega), Nat.add_sub_cancel_left,
-            ite_eq_right (not_lt.mpr hgei), htri]
+        have hbi_tp : bp.toPhys bi (bp.q bi * bp.K + ki) = bp.physOfTail t :=
+          htri ▸ bp.toPhys_tailRing hgei
         obtain ⟨rfl, _⟩ :=
           hv.toPhys_inj hb hloc hbi (by unfold bktCount; omega) (hp.trans hbi_tp.symm)
         exact htail ⟨by omega, by omega⟩
       rw [htp_eq]
-      exact PhysSwap.apply_of_ne _ arr
-        (hne_live ⟨b₁, hb₁, k₁, hge₁, hlt₁, htr₁⟩) (hne_live ⟨b₂, hb₂, k₂, hge₂, hlt₂, htr₂⟩)
+      exact PhysSwap.apply_of_ne _ arr (hne_live ht₁) (hne_live ht₂)
 
 /-- Remove entry `idx < unresLen` from `unresStack` by swapping in `unresStack (unresLen - 1)`. -/
 @[expose] def unresRemoveAt (bp : BlockPoolState) (idx : ℕ) : BlockPoolState :=
@@ -1161,28 +1298,37 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
   have hstk_eq : bp'.unresStack = Function.update bp.unresStack idx P_last := hstk
   have hinj : ∀ i₁ < bp.unresLen, ∀ i₂ < bp.unresLen,
       bp.unresStack i₁ = bp.unresStack i₂ → i₁ = i₂ := fun i₁ h₁ i₂ h₂ heq => by
-    have m1 := (hv.unres_fwd i₁ h₁).2.2; have m2 := (hv.unres_fwd i₂ h₂).2.2
-    rw [heq] at m1; exact m1.symm.trans m2
+    have m1 := (hv.unres_fwd i₁ h₁).2.2
+    have m2 := (hv.unres_fwd i₂ h₂).2.2
+    rw [heq] at m1
+    exact m1.symm.trans m2
   refine ⟨fun i hi => ?_, fun P hP ht0 => ?_⟩
   · rw [hlen_eq] at hi
     rw [hstk_eq]
     by_cases hie : i = idx
     · subst hie
-      have hne : P_last ≠ bp.unresStack i := fun h => by have := hinj _ (by omega) _ hidx h; omega
+      have hne : P_last ≠ bp.unresStack i := fun h => by
+        have := hinj _ (by omega) _ hidx h
+        omega
       have hd := (hdom P_last).mpr ⟨hPl_lt, hPl_t0, hne⟩
       rw [Function.update_self, hm1 P_last hd.1 hd.2]
-      exact ⟨hd.1, hd.2, by dsimp [unresRemoveAt]; rw [ite_eq_left hi, Function.update_self]⟩
+      refine ⟨hd.1, hd.2, ?_⟩
+      dsimp only [unresRemoveAt]
+      rw [ite_eq_left hi, Function.update_self]
     · rw [Function.update_of_ne hie]
       obtain ⟨hPi_lt, hPi_t0, hPi_m1⟩ := hv.unres_fwd i (by omega)
       have hne_idx : bp.unresStack i ≠ bp.unresStack idx := fun h =>
         hie (hinj _ (by omega) _ hidx h)
       have hne_last : bp.unresStack i ≠ P_last := fun h => by
-        have := hinj _ (by omega) _ (by omega) h; omega
+        have := hinj _ (by omega) _ (by omega) h
+        omega
       have hd := (hdom (bp.unresStack i)).mpr ⟨hPi_lt, hPi_t0, hne_idx⟩
       rw [hm1 _ hd.1 hd.2]
       refine ⟨hd.1, hd.2, ?_⟩
-      dsimp only [unresRemoveAt]; split_ifs
-      · rw [Function.update_of_ne hne_last]; exact hPi_m1
+      dsimp only [unresRemoveAt]
+      split_ifs
+      · rw [Function.update_of_ne hne_last]
+        exact hPi_m1
       · exact hPi_m1
   · obtain ⟨hP_lt, hP_t0, hP_ne⟩ := (hdom P).mp ⟨hP, ht0⟩
     obtain ⟨hm_lt, hm_eq⟩ := hv.unres_bwd P hP_lt hP_t0
@@ -1191,15 +1337,19 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
     dsimp only [unresRemoveAt]
     by_cases hPl : P = P_last
     · subst hPl
-      have hlt_i : idx < lastIdx := by rw [hPl_m1] at hm_ne_idx; omega
+      have hlt_i : idx < lastIdx := by
+        rw [hPl_m1] at hm_ne_idx
+        omega
       rw [ite_eq_left hlt_i, Function.update_self, Function.update_self]
       exact ⟨hlt_i, rfl⟩
     · have hm_lt' : bp.blkMeta1 P < lastIdx := by
         have : bp.blkMeta1 P ≠ lastIdx := fun h => hPl (hm_eq.symm.trans (by rw [h]))
         omega
       split_ifs
-      · rw [Function.update_of_ne hPl, Function.update_of_ne hm_ne_idx]; exact ⟨hm_lt', hm_eq⟩
-      · rw [Function.update_of_ne hm_ne_idx]; exact ⟨hm_lt', hm_eq⟩
+      · rw [Function.update_of_ne hPl, Function.update_of_ne hm_ne_idx]
+        exact ⟨hm_lt', hm_eq⟩
+      · rw [Function.update_of_ne hm_ne_idx]
+        exact ⟨hm_lt', hm_eq⟩
 
 /-- `unresRemoveAt` leaves `blkMeta1 Q` unchanged for every non-unreserved block `Q`. -/
 theorem CoreValid.unresRemoveAt_blkMeta1_ne0 {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -1270,7 +1420,8 @@ theorem CoreValid.freeTb_inv {bp bp' : BlockPoolState} (hv : bp.CoreValid)
         (fun P => bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) =
       ((Finset.range (bp.bFull + 1)).filter
         (fun P => bp.blkTag P = 0 ∨ bp.blkTag P = 2)).erase P_out := by
-    ext P; simp only [mem_erase, mem_filter, mem_range, Nat.lt_succ_iff]
+    ext P
+    simp only [mem_erase, mem_filter, mem_range, Nat.lt_succ_iff]
     exact ⟨fun ⟨h1, h2⟩ => let ⟨a, b, c⟩ := (hdom P).mp ⟨h1, h2⟩; ⟨c, a, b⟩,
       fun ⟨c, a, b⟩ => (hdom P).mpr ⟨a, b, c⟩⟩
   have hmem : P_out ∈ (Finset.range (bp.bFull + 1)).filter
@@ -1281,29 +1432,42 @@ theorem CoreValid.freeTb_inv {bp bp' : BlockPoolState} (hv : bp.CoreValid)
     { tb_fwd := fun P hP ht => ?_
       freeTb_valid := fun i hi => ?_
       freeTb_inj := fun i hi j hj heq => ?_
-      tbHighWater_supply := by rw [hthw, hft, hS_eq]; have := hv.tbAlloc.tbHighWater_supply; omega
-      tbHighWater_le_max := by rw [hthw, hM]; exact hv.tbAlloc.tbHighWater_le_max }
+      tbHighWater_supply := by
+        rw [hthw, hft, hS_eq]
+        have := hv.tbAlloc.tbHighWater_supply
+        omega
+      tbHighWater_le_max := by
+        rw [hthw, hM]
+        exact hv.tbAlloc.tbHighWater_le_max }
   · obtain ⟨hP0, ht0, _⟩ := (hdom P).mp ⟨hP, ht⟩
-    rw [hm2 P hP ht, hthw, htp]; exact hv.tbAlloc.tb_fwd P hP0 ht0
-  · rw [hft] at hi; rw [hfs, hthw]
+    rw [hm2 P hP ht, hthw, htp]
+    exact hv.tbAlloc.tb_fwd P hP0 ht0
+  · rw [hft] at hi
+    rw [hfs, hthw]
     by_cases hie : i = bp.freeTbTop
-    · subst hie; rw [Function.update_self]
+    · subst hie
+      rw [Function.update_self]
       refine ⟨htb_lt, fun P hP ht heq => ?_⟩
       obtain ⟨hP0, ht0, hne⟩ := (hdom P).mp ⟨hP, ht⟩
       rw [hm2 P hP ht] at heq
       have h1 := (hv.tbAlloc.tb_fwd P hP0 ht0).2
-      rw [heq, htb_eq] at h1; exact hne h1.symm
+      rw [heq, htb_eq] at h1
+      exact hne h1.symm
     · rw [Function.update_of_ne hie]
       obtain ⟨hf_lt, hf_ne⟩ := hv.tbAlloc.freeTb_valid i (by omega)
       refine ⟨hf_lt, fun P hP ht => ?_⟩
       obtain ⟨hP0, ht0, _⟩ := (hdom P).mp ⟨hP, ht⟩
-      rw [hm2 P hP ht]; exact hf_ne P hP0 ht0
-  · rw [hft] at hi hj; rw [hfs] at heq
+      rw [hm2 P hP ht]
+      exact hf_ne P hP0 ht0
+  · rw [hft] at hi hj
+    rw [hfs] at heq
     by_cases hi1 : i = bp.freeTbTop <;> by_cases hj1 : j = bp.freeTbTop
     · exact hi1.trans hj1.symm
-    · subst hi1; rw [Function.update_self, Function.update_of_ne hj1] at heq
+    · subst hi1
+      rw [Function.update_self, Function.update_of_ne hj1] at heq
       exact absurd heq ((hv.tbAlloc.freeTb_valid j (by omega)).2 P_out hP_le hP_in)
-    · subst hj1; rw [Function.update_self, Function.update_of_ne hi1] at heq
+    · subst hj1
+      rw [Function.update_self, Function.update_of_ne hi1] at heq
       exact absurd heq.symm ((hv.tbAlloc.freeTb_valid i (by omega)).2 P_out hP_le hP_in)
     · rw [Function.update_of_ne hi1, Function.update_of_ne hj1] at heq
       exact hv.tbAlloc.freeTb_inj i (by omega) j (by omega) heq
@@ -1331,73 +1495,127 @@ theorem CoreValid.allocTbFor_inv {bp bp' : BlockPoolState} (hv : bp.CoreValid)
         (fun P => bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) =
         insert P_in ((Finset.range (bp.bFull + 1)).filter
           (fun P => bp.blkTag P = 0 ∨ bp.blkTag P = 2)) := by
-      ext P; simp only [mem_insert, mem_filter, mem_range, Nat.lt_succ_iff]
+      ext P
+      simp only [mem_insert, mem_filter, mem_range, Nat.lt_succ_iff]
       exact ⟨fun h => ((hdom P).mp h).symm, fun h => (hdom P).mpr h.symm⟩
     rw [hS_eq, Finset.card_insert_of_notMem (by
-      simp only [mem_filter, mem_range, Nat.lt_succ_iff]; exact hP_not)]
+      simp only [mem_filter, mem_range, Nat.lt_succ_iff]
+      exact hP_not)]
+  have htb_fwd (tb : ℕ) (hthw_ge : bp.tbHighWater ≤ bp'.tbHighWater)
+      (htb_lt : tb < bp'.tbHighWater)
+      (htb_ne : ∀ P ≤ bp.bFull, (bp.blkTag P = 0 ∨ bp.blkTag P = 2) → bp.blkMeta2 P ≠ tb)
+      (htp_eq : bp'.tbPhysBlk = Function.update bp.tbPhysBlk tb P_in)
+      (hm2_eq : ∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
+        bp'.blkMeta2 P = Function.update bp.blkMeta2 P_in tb P) :
+      ∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
+        bp'.blkMeta2 P < bp'.tbHighWater ∧ bp'.tbPhysBlk (bp'.blkMeta2 P) = P := fun P hP ht => by
+    rw [hm2_eq P hP ht, htp_eq]
+    rcases (hdom P).mp ⟨hP, ht⟩ with ⟨hP0, ht0⟩ | rfl
+    · obtain ⟨hm_lt, hm_eq⟩ := hv.tbAlloc.tb_fwd P hP0 ht0
+      rw [Function.update_of_ne (fun (h : P = P_in) => hP_not (h ▸ ⟨hP0, ht0⟩)),
+        Function.update_of_ne (htb_ne P hP0 ht0)]
+      exact ⟨hm_lt.trans_le hthw_ge, hm_eq⟩
+    · rw [Function.update_self, Function.update_self]
+      exact ⟨htb_lt, rfl⟩
   unfold allocTbFor at hthw hft hfs htp hm2
   by_cases hpos : 0 < bp.freeTbTop
-  · rw [ite_eq_left hpos] at hthw hft hfs htp hm2; dsimp only at hthw hft hfs htp hm2
-    set top' := bp.freeTbTop - 1
-    obtain ⟨htb_lt, htb_ne⟩ := hv.tbAlloc.freeTb_valid top' (by omega)
+  · rw [ite_eq_left hpos] at hthw hft hfs htp hm2
+    dsimp only at hthw hft hfs htp hm2
+    obtain ⟨htb_lt, htb_ne⟩ := hv.tbAlloc.freeTb_valid (bp.freeTbTop - 1) (by omega)
     exact
-      { tb_fwd := fun P hP ht => by
-          rw [hm2 P hP ht, hthw, htp]
-          rcases (hdom P).mp ⟨hP, ht⟩ with ⟨hP0, ht0⟩ | rfl
-          · rw [Function.update_of_ne (fun (h : P = P_in) => hP_not (h ▸ ⟨hP0, ht0⟩)),
-              Function.update_of_ne (htb_ne P hP0 ht0)]
-            exact hv.tbAlloc.tb_fwd P hP0 ht0
-          · rw [Function.update_self, Function.update_self]; exact ⟨htb_lt, rfl⟩
+      { tb_fwd := htb_fwd _ hthw.symm.le (hthw ▸ htb_lt) htb_ne htp hm2
         freeTb_valid := fun i hi => by
-          rw [hft] at hi; rw [hfs, hthw]
+          rw [hft] at hi
           obtain ⟨hf_lt, hf_ne⟩ := hv.tbAlloc.freeTb_valid i (by omega)
-          refine ⟨hf_lt, fun P hP ht => ?_⟩
-          rw [hm2 P hP ht]
+          refine ⟨by rw [hfs, hthw]; exact hf_lt, fun P hP ht => ?_⟩
+          rw [hm2 P hP ht, hfs]
           rcases (hdom P).mp ⟨hP, ht⟩ with ⟨hP0, ht0⟩ | rfl
           · rw [Function.update_of_ne (fun (h : P = P_in) => hP_not (h ▸ ⟨hP0, ht0⟩))]
             exact hf_ne P hP0 ht0
           · rw [Function.update_self]
-            exact fun h => by have := hv.tbAlloc.freeTb_inj top' (by omega) i (by omega) h; omega
+            exact fun h => by
+              have := hv.tbAlloc.freeTb_inj (bp.freeTbTop - 1) (by omega) i (by omega) h
+              omega
         freeTb_inj := fun i hi j hj heq => by
-          rw [hft] at hi hj; rw [hfs] at heq
+          rw [hft] at hi hj
+          rw [hfs] at heq
           exact hv.tbAlloc.freeTb_inj i (by omega) j (by omega) heq
         tbHighWater_supply := by
-          rw [hthw, hft, hcard]; have := hv.tbAlloc.tbHighWater_supply; omega
+          rw [hthw, hft, hcard]
+          have := hv.tbAlloc.tbHighWater_supply
+          omega
         tbHighWater_le_max := by rw [hthw, hM]; exact hv.tbAlloc.tbHighWater_le_max }
-  · rw [ite_eq_right hpos] at hthw hft hfs htp hm2; dsimp only at hthw hft hfs htp hm2
+  · rw [ite_eq_right hpos] at hthw hft hfs htp hm2
+    dsimp only at hthw hft hfs htp hm2
+    have hsup := hv.tbAlloc.tbHighWater_supply
+    obtain ⟨hce, hlt8⟩ := hv.tail_block_card_lt
+    rw [show bp.freeTbTop = 0 by omega, zero_add, hce] at hsup
     exact
-      { tb_fwd := fun P hP ht => by
-          rw [hm2 P hP ht, hthw, htp]
-          rcases (hdom P).mp ⟨hP, ht⟩ with ⟨hP0, ht0⟩ | rfl
-          · obtain ⟨hm_lt, hm_eq⟩ := hv.tbAlloc.tb_fwd P hP0 ht0
-            rw [Function.update_of_ne (fun (h : P = P_in) => hP_not (h ▸ ⟨hP0, ht0⟩)),
-              Function.update_of_ne (ne_of_lt hm_lt)]
-            exact ⟨by omega, hm_eq⟩
-          · rw [Function.update_self, Function.update_self]; exact ⟨by omega, rfl⟩
+      { tb_fwd := htb_fwd _ (by omega) (by omega)
+          (fun P hP ht => ne_of_lt (hv.tbAlloc.tb_fwd P hP ht).1) htp hm2
         freeTb_valid := fun _ hi => by omega
         freeTb_inj := fun _ hi => by omega
-        tbHighWater_supply := by
-          rw [hthw, hft, hcard]; have := hv.tbAlloc.tbHighWater_supply; omega
-        tbHighWater_le_max := by
-          rw [hthw, hM]; have hsup := hv.tbAlloc.tbHighWater_supply
-          obtain ⟨hce, hlt8⟩ := hv.tail_block_card_lt
-          rw [show bp.freeTbTop = 0 by omega, zero_add, hce] at hsup; omega }
+        tbHighWater_supply := by rw [hthw, hft, hcard, hce]; omega
+        tbHighWater_le_max := by rw [hthw, hM]; omega }
+
+/-- Named frame of all non-allocator fields preserved from `bp` to `bp₁ = bp.allocTbFor P_in`. -/
+structure AllocTbForFrame (bp bp₁ : BlockPoolState) (P_in : ℕ) : Prop where
+  /-- Bucket count `M` is preserved. -/
+  M : bp₁.M = bp.M
+  /-- Slab size `K` is preserved. -/
+  K : bp₁.K = bp.K
+  /-- Per-bucket slab capacity `maxSlabs` is preserved. -/
+  maxSlabs : bp₁.maxSlabs = bp.maxSlabs
+  /-- Live slot count `nSide` is preserved. -/
+  nSide : bp₁.nSide = bp.nSide
+  /-- Committed slab count map `q` is preserved. -/
+  q : bp₁.q = bp.q
+  /-- Tail length map `r` is preserved. -/
+  r : bp₁.r = bp.r
+  /-- Tail ring head map `head` is preserved. -/
+  head : bp₁.head = bp.head
+  /-- Active job code map `actCode` is preserved. -/
+  actCode : bp₁.actCode = bp.actCode
+  /-- Active block map `actBlk` is preserved. -/
+  actBlk : bp₁.actBlk = bp.actBlk
+  /-- Slab directory `slabOf` is preserved. -/
+  slabOf : bp₁.slabOf = bp.slabOf
+  /-- Tail ring directory `tailRing` is preserved. -/
+  tailRing : bp₁.tailRing = bp.tailRing
+  /-- Block tag table `blkTag` is preserved. -/
+  blkTag : bp₁.blkTag = bp.blkTag
+  /-- First block metadata table `blkMeta1` is preserved. -/
+  blkMeta1 : bp₁.blkMeta1 = bp.blkMeta1
+  /-- Unreserved stack length `unresLen` is preserved. -/
+  unresLen : bp₁.unresLen = bp.unresLen
+  /-- Unreserved stack `unresStack` is preserved. -/
+  unresStack : bp₁.unresStack = bp.unresStack
+  /-- Tail owner bucket map `tailOwnerBkt` is preserved. -/
+  tailOwnerBkt : bp₁.tailOwnerBkt = bp.tailOwnerBkt
+  /-- Tail owner ring slot map `tailOwnerRing` is preserved. -/
+  tailOwnerRing : bp₁.tailOwnerRing = bp.tailOwnerRing
+  /-- Top-boundary swap active flag `topSwapAct` is preserved. -/
+  topSwapAct : bp₁.topSwapAct = bp.topSwapAct
+  /-- Top-boundary swap source `topSwapSrc` is preserved. -/
+  topSwapSrc : bp₁.topSwapSrc = bp.topSwapSrc
+  /-- Top-boundary swap destination `topSwapDst` is preserved. -/
+  topSwapDst : bp₁.topSwapDst = bp.topSwapDst
+  /-- Top-boundary swap cursor `topSwapCur` is preserved. -/
+  topSwapCur : bp₁.topSwapCur = bp.topSwapCur
+  /-- Second block metadata `blkMeta2` is preserved off `P_in`. -/
+  blkMeta2_ne : ∀ P ≠ P_in, bp₁.blkMeta2 P = bp.blkMeta2 P
 
 /-- `allocTbFor` leaves every non-allocator field unchanged and preserves `blkMeta2` off `P_in`. -/
 theorem allocTbFor_unchanged (bp : BlockPoolState) (P_in : ℕ) :
-    let bp₁ := bp.allocTbFor P_in
-    bp₁.M = bp.M ∧ bp₁.K = bp.K ∧ bp₁.maxSlabs = bp.maxSlabs ∧ bp₁.nSide = bp.nSide ∧
-    bp₁.q = bp.q ∧ bp₁.r = bp.r ∧ bp₁.head = bp.head ∧ bp₁.actCode = bp.actCode ∧
-    bp₁.actBlk = bp.actBlk ∧ bp₁.slabOf = bp.slabOf ∧ bp₁.tailRing = bp.tailRing ∧
-    bp₁.blkTag = bp.blkTag ∧ bp₁.blkMeta1 = bp.blkMeta1 ∧ bp₁.unresLen = bp.unresLen ∧
-    bp₁.unresStack = bp.unresStack ∧ bp₁.tailOwnerBkt = bp.tailOwnerBkt ∧
-    bp₁.tailOwnerRing = bp.tailOwnerRing ∧ bp₁.topSwapAct = bp.topSwapAct ∧
-    bp₁.topSwapSrc = bp.topSwapSrc ∧ bp₁.topSwapDst = bp.topSwapDst ∧
-    bp₁.topSwapCur = bp.topSwapCur ∧
-    (∀ P ≠ P_in, bp₁.blkMeta2 P = bp.blkMeta2 P) := by
-  dsimp only; unfold allocTbFor
-  split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun P hne => Function.update_of_ne hne ..⟩
+    AllocTbForFrame bp (bp.allocTbFor P_in) P_in := by
+  unfold allocTbFor
+  split_ifs <;>
+    exact
+      { M := rfl, K := rfl, maxSlabs := rfl, nSide := rfl, q := rfl, r := rfl, head := rfl,
+        actCode := rfl, actBlk := rfl, slabOf := rfl, tailRing := rfl, blkTag := rfl,
+        blkMeta1 := rfl, unresLen := rfl, unresStack := rfl, tailOwnerBkt := rfl,
+        tailOwnerRing := rfl, topSwapAct := rfl, topSwapSrc := rfl, topSwapDst := rfl,
+        topSwapCur := rfl, blkMeta2_ne := fun _ hne => Function.update_of_ne hne .. }
 
 /-- Shared tail-block ID allocator invariant preservation whenever the set of tail-owning blocks
 `{P ≤ bFull | blkTag P ∈ {0, 2}}` and its `blkMeta2` / allocator tables are unchanged. -/

@@ -264,9 +264,11 @@ theorem boundary_and_bijection_concrete :
     rolloverPool.rem = 63 ∧
     shrinkPool.bFull = 7 ∧
     shrinkPool.rem = 0 := by
+  rw [BlockPoolState.findPromoteIdx_eq, BlockPoolState.findPromoteIdx_eq,
+    BlockPoolState.findTopSwapIdx_eq]
   decide
 
-def actMidPool : BlockPoolState where
+def mkActPool (code0 : ℕ) : BlockPoolState where
   M := 2
   K := 64
   maxSlabs := 6
@@ -274,7 +276,7 @@ def actMidPool : BlockPoolState where
   q := fun _ => 0
   r := fun b => if b = 0 then 320 else if b = 1 then 288 else 0
   head := fun _ => 0
-  actCode := fun b => if b = 0 then 21 else if b = 1 then 96 else 0
+  actCode := fun b => if b = 0 then code0 else if b = 1 then 96 else 0
   actBlk := fun b => if b = 0 then 0 else if b = 1 then 1 else 0
   slabOf := fun _ _ => 0
   tailRing := fun b rk =>
@@ -299,6 +301,10 @@ def actMidPool : BlockPoolState where
   topSwapDst := 0
   topSwapCur := 0
 
+def actMidPool : BlockPoolState := mkActPool 21
+
+def actCommitPool : BlockPoolState := mkActPool 64
+
 theorem actMidPool_concrete :
     actMidPool.bFull = 9 ∧
     actMidPool.rem = 32 ∧
@@ -314,49 +320,66 @@ theorem actMidPool_concrete :
     actMidPool.ownerOf 420 = (1, 100) := by
   decide
 
-private theorem actMidPool_tail_fwd : actMidPool.TailFwdInv := by
+private theorem mkActPool_tail_fwd {code0 : ℕ} (hlo : 1 ≤ code0) (hhi : code0 ≤ 64) :
+    (mkActPool code0).TailFwdInv := by
+  have hcur0 : (mkActPool code0).actCur 0 = code0 - 1 := by
+    rw [BlockPoolState.actCur_of_val (v := code0) rfl, ite_eq_right (by omega),
+      ite_eq_left (by change code0 ≤ 64; omega)]
   intro b hb k hge hlt
-  have hb2 : b = 0 ∨ b = 1 := by dsimp only [actMidPool] at hb; omega
+  have hb2 : b = 0 ∨ b = 1 := by dsimp only [mkActPool] at hb; omega
   rcases hb2 with rfl | rfl
-  · have hge' : 20 ≤ k := hge
-    simp only [actMidPool, BlockPoolState.bFull, BlockPoolState.rem, ↓reduceIte] at hlt ⊢
+  · rw [hcur0] at hge
+    simp only [mkActPool, BlockPoolState.bFull, BlockPoolState.rem, ↓reduceIte] at hlt ⊢
     rw [Nat.zero_add, Nat.mod_eq_of_lt (by omega : k < 384)]
     by_cases h64 : k < 64
     · simp only [h64, ↓reduceIte, show k / 64 = 0 by omega]
       refine ⟨by omega, by decide, trivial, Or.inr ⟨by decide, by decide, ?_⟩, trivial, trivial⟩
-      change 20 ≤ k % 64; omega
+      change (mkActPool code0).actCur 0 ≤ k % 64
+      rw [hcur0]
+      omega
     · simp only [h64, ↓reduceIte, show ¬(64 + k < 64) by omega,
         show ¬(64 + k < 128) by omega, show 64 + k < 384 by omega]
       exact ⟨by omega, by omega, trivial,
         Or.inl ⟨ite_eq_right (by omega), Or.inl (by omega)⟩, trivial, by omega⟩
   · have hge' : 32 ≤ k := hge
-    simp only [actMidPool, BlockPoolState.bFull, BlockPoolState.rem,
+    simp only [mkActPool, BlockPoolState.bFull, BlockPoolState.rem,
       show (1 : ℕ) = 0 ↔ False by decide, ↓reduceIte] at hlt ⊢
     rw [Nat.zero_add, Nat.mod_eq_of_lt (by omega : k < 384)]
     by_cases h64 : k < 64
     · simp only [h64, ↓reduceIte, show ¬(64 + k < 64) by omega,
         show 64 + k < 128 by omega, show (64 + k) / 64 = 1 by omega]
       refine ⟨by omega, by decide, trivial, Or.inr ⟨by decide, by decide, ?_⟩, trivial, by omega⟩
-      change 32 ≤ (64 + k) % 64; omega
+      change 32 ≤ (64 + k) % 64
+      omega
     · simp only [h64, ↓reduceIte, show ¬(320 + k < 64) by omega,
         show ¬(320 + k < 128) by omega, show ¬(320 + k < 384) by omega]
       exact ⟨by omega, by omega, trivial,
         Or.inl ⟨ite_eq_right (by omega), by omega⟩, trivial, by omega⟩
 
-private theorem actMidPool_tail_bwd : actMidPool.TailBwdInv := by
+private theorem mkActPool_tail_bwd {code0 : ℕ} (hlo : 1 ≤ code0) (hhi : code0 ≤ 64) :
+    (mkActPool code0).TailBwdInv := by
+  have hcur0 : (mkActPool code0).actCur 0 = code0 - 1 := by
+    rw [BlockPoolState.actCur_of_val (v := code0) rfl, ite_eq_right (by omega),
+      ite_eq_left (by change code0 ≤ 64; omega)]
   have hco : ∀ {x : ℕ}, x < 6 * 64 → circOffset (6 * 64) 0 x = x := fun {x} hx => by
     simpa only [Nat.zero_add, Nat.mod_eq_of_lt hx] using
       circOffset_add_mod (M := 6 * 64) (base := 0) hx
   intro P hP off hoff hdom hor
-  dsimp only [actMidPool, BlockPoolState.bFull, BlockPoolState.rem] at hP hoff hdom ⊢
+  dsimp only [mkActPool, BlockPoolState.bFull, BlockPoolState.rem] at hP hoff hdom ⊢
   match P with
   | 0 =>
-    have hoff20 : 20 ≤ off := hor.elim (fun h0 => absurd h0 (by decide)) And.right
+    have hoff_ge : code0 - 1 ≤ off := by
+      have h := hor.elim (fun h0 => absurd h0 (by dsimp only [mkActPool]; decide)) And.right
+      change (mkActPool code0).actCur 0 ≤ off at h
+      rwa [hcur0] at h
     simp only [Nat.zero_mul, Nat.zero_add, hoff, ↓reduceIte]
     rw [hco (by omega)]
-    exact ⟨by decide, by omega, hoff20, by omega, trivial⟩
+    exact ⟨by decide, by omega,
+      by change (mkActPool code0).actCur 0 ≤ off; rw [hcur0]; exact hoff_ge,
+      by omega, trivial⟩
   | 1 =>
-    have hoff32 : 32 ≤ off := hor.elim (fun h0 => absurd h0 (by decide)) And.right
+    have hoff32 : 32 ≤ off :=
+      hor.elim (fun h0 => absurd h0 (by dsimp only [mkActPool]; decide)) And.right
     simp only [Nat.one_mul, show ¬(64 + off < 64) by omega, show 64 + off < 128 by omega,
       show (1 : ℕ) = 0 ↔ False by decide, ↓reduceIte]
     rw [show 64 + off - 64 = off by omega, hco (by omega)]
@@ -367,7 +390,8 @@ private theorem actMidPool_tail_bwd : actMidPool.TailBwdInv := by
         show ¬((P' + 2) * 64 + off < 128) by omega,
         show (P' + 2) * 64 + off < 384 by omega, ↓reduceIte]
       rw [hco (by omega)]
-      exact ⟨by decide, by omega, by change 20 ≤ _; omega, by omega,
+      exact ⟨by decide, by omega,
+        by change (mkActPool code0).actCur 0 ≤ _; rw [hcur0]; omega, by omega,
         by rw [ite_eq_right (by omega)]; omega⟩
     · simp only [show ¬((P' + 2) * 64 + off < 64) by omega,
         show ¬((P' + 2) * 64 + off < 128) by omega,
@@ -377,41 +401,63 @@ private theorem actMidPool_tail_bwd : actMidPool.TailBwdInv := by
       exact ⟨by decide, by omega, by change 32 ≤ _; omega, by omega,
         by rw [ite_eq_right (by omega)]; omega⟩
 
-theorem actMidPool_coreValid : actMidPool.CoreValid where
-  M_pos := by decide
-  K_ge := by decide
+private theorem mkActPool_coreValid {code0 : ℕ} (hlo : 1 ≤ code0) (hhi : code0 ≤ 64) :
+    (mkActPool code0).CoreValid where
+  M_pos := by dsimp only [mkActPool]; decide
+  K_ge := by dsimp only [mkActPool]; decide
   bkt_bounds := fun b hb => by
-    have : b = 0 ∨ b = 1 := by dsimp only [actMidPool] at hb; omega
-    rcases this with rfl | rfl <;> decide
-  blkTag_lt := fun P _ => by dsimp only [actMidPool]; split_ifs <;> omega
-  blkTag_top := rfl
+    have : b = 0 ∨ b = 1 := by dsimp only [mkActPool] at hb; omega
+    rcases this with rfl | rfl
+    · simp only [mkActPool, BlockPoolState.actCur, ↓reduceIte]
+      split_ifs <;> omega
+    · simp only [mkActPool, BlockPoolState.actCur, show (1 : ℕ) = 0 ↔ False by decide, ↓reduceIte]
+      decide
+  blkTag_lt := fun P _ => by dsimp only [mkActPool]; split_ifs <;> omega
+  blkTag_top := by dsimp only [mkActPool, BlockPoolState.bFull]; decide
   unres_fwd := fun i hi => by
-    dsimp only [actMidPool, BlockPoolState.bFull] at hi ⊢
+    dsimp only [mkActPool, BlockPoolState.bFull] at hi ⊢
     rw [ite_eq_right (by omega), ite_eq_right (by omega)]
     exact ⟨by omega, rfl, by omega⟩
   unres_bwd := fun P hP h0 => by
-    dsimp only [actMidPool, BlockPoolState.bFull] at hP h0 ⊢; split_ifs at h0 ⊢; omega
-  slab_fwd := fun _ _ _ hvp => by dsimp only [actMidPool] at hvp; omega
-  slab_bwd := fun P _ h1 => by dsimp only [actMidPool] at h1; split_ifs at h1; omega
+    dsimp only [mkActPool, BlockPoolState.bFull] at hP h0 ⊢
+    split_ifs at h0 ⊢
+    omega
+  slab_fwd := fun _ _ _ hvp => by dsimp only [mkActPool] at hvp; omega
+  slab_bwd := fun P _ h1 => by dsimp only [mkActPool] at h1; split_ifs at h1; omega
   act_fwd := fun b hb _ => by
-    have : b = 0 ∨ b = 1 := by dsimp only [actMidPool] at hb; omega
-    rcases this with rfl | rfl <;> decide
+    have : b = 0 ∨ b = 1 := by dsimp only [mkActPool] at hb; omega
+    rcases this with rfl | rfl <;> (dsimp only [mkActPool, BlockPoolState.bFull]; decide)
   act_bwd := fun P _ h2 => by
-    dsimp only [actMidPool] at h2
+    dsimp only [mkActPool] at h2
     have hlt2 : P < 2 := by split_ifs at h2; omega
     have : P = 0 ∨ P = 1 := by omega
-    rcases this with rfl | rfl <;> decide
+    rcases this with rfl | rfl
+    · refine ⟨by dsimp only [mkActPool]; decide, by change code0 ≠ 0; omega, rfl⟩
+    · simp only [mkActPool, show (1 : ℕ) < 2 by decide, show (1 : ℕ) = 0 ↔ False by decide,
+        ↓reduceIte]
+      decide
   tbAlloc :=
     { tb_fwd := fun P hP _ => by
-        dsimp only [actMidPool, BlockPoolState.bFull] at hP ⊢; exact ⟨by omega, rfl⟩
-      freeTb_valid := fun _ hi => by dsimp only [actMidPool] at hi; omega
-      freeTb_inj := fun _ hi => by dsimp only [actMidPool] at hi; omega
-      tbHighWater_supply := by decide
-      tbHighWater_le_max := by decide }
-  topSwap_act_le := by decide
-  topSwap_valid := fun h => by simp [actMidPool] at h
-  tail_fwd := actMidPool_tail_fwd
-  tail_bwd := actMidPool_tail_bwd
+        dsimp only [mkActPool, BlockPoolState.bFull] at hP ⊢
+        exact ⟨by omega, rfl⟩
+      freeTb_valid := fun _ hi => by dsimp only [mkActPool] at hi; omega
+      freeTb_inj := fun _ hi => by dsimp only [mkActPool] at hi; omega
+      tbHighWater_supply := by
+        rw [Finset.filter_eq_self.mpr (fun P _ => by dsimp only [mkActPool]; split_ifs <;> simp),
+          Finset.card_range]
+        dsimp only [mkActPool, BlockPoolState.bFull]
+        decide
+      tbHighWater_le_max := by dsimp only [mkActPool]; decide }
+  topSwap_act_le := by dsimp only [mkActPool]; decide
+  topSwap_valid := fun h => by simp [mkActPool] at h
+  tail_fwd := mkActPool_tail_fwd hlo hhi
+  tail_bwd := mkActPool_tail_bwd hlo hhi
+
+theorem actMidPool_coreValid : actMidPool.CoreValid :=
+  mkActPool_coreValid (by decide) (by decide)
+
+theorem actCommitPool_coreValid : actCommitPool.CoreValid :=
+  mkActPool_coreValid (by decide) (by decide)
 
 def clientPromoteOk (bp : BlockPoolState) (i : ℕ) : Bool :=
   decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
@@ -427,12 +473,8 @@ def clientFindPromoteIdx (bp : BlockPoolState) : ℕ :=
 
 theorem clientFindPromoteIdx_eq (bp : BlockPoolState) :
     clientFindPromoteIdx bp = bp.findPromoteIdx := by
-  unfold clientFindPromoteIdx BlockPoolState.findPromoteIdx BlockPoolState.findBoundedIdx
-  change _ = (([0, 1, 2, 3, 4].find? (clientPromoteOk bp)).getD 4)
-  simp only [List.find?_cons, List.find?_nil]
-  cases clientPromoteOk bp 0 <;> cases clientPromoteOk bp 1 <;>
-    cases clientPromoteOk bp 2 <;> cases clientPromoteOk bp 3 <;>
-    cases clientPromoteOk bp 4 <;> rfl
+  rw [BlockPoolState.findPromoteIdx_eq]
+  rfl
 
 def clientTopSwapOk (bp : BlockPoolState) (i : ℕ) : Bool :=
   decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
@@ -444,11 +486,8 @@ def clientFindTopSwapIdx (bp : BlockPoolState) : ℕ :=
 
 theorem clientFindTopSwapIdx_eq (bp : BlockPoolState) :
     clientFindTopSwapIdx bp = bp.findTopSwapIdx := by
-  unfold clientFindTopSwapIdx BlockPoolState.findTopSwapIdx BlockPoolState.findBoundedIdx
-  change _ = (([0, 1, 2].find? (clientTopSwapOk bp)).getD 2)
-  simp only [List.find?_cons, List.find?_nil]
-  cases clientTopSwapOk bp 0 <;> cases clientTopSwapOk bp 1 <;>
-    cases clientTopSwapOk bp 2 <;> rfl
+  rw [BlockPoolState.findTopSwapIdx_eq]
+  rfl
 
 theorem client_maybeStartPromote_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0)
@@ -494,13 +533,13 @@ theorem client_promoteMid_step_refinement {bp : BlockPoolState} (hv : bp.CoreVal
     rw [ite_eq_right hc0, ite_eq_left hc_lt.le, ite_eq_right (not_le.mpr hcur_r)]
     dsimp only; rw [ite_eq_left (by omega)]
   have hosw : (bp.swapTailCoords t_cur t_act).2 =
-      if t_cur = t_act then none else some ⟨bp.physOfTail t_cur, bp.physOfTail t_act⟩ := by
-    unfold BlockPoolState.swapTailCoords; split_ifs <;> rfl
+      if t_cur = t_act then none else some ⟨bp.physOfTail t_cur, bp.physOfTail t_act⟩ :=
+    bp.swapTailCoords_snd t_cur t_act
   rw [hstep] at hspec ⊢
   obtain ⟨hcv', _, _, hsw', harr'⟩ := hspec
   refine ⟨hcv', ?_, hosw, hsw', harr'⟩
   dsimp only [BlockPoolState.promoteMidState]
-  rw [Function.update_self, (bp.swapTailCoords_unchanged t_cur t_act).2.2.2.2.2.2.2.1]
+  rw [Function.update_self, (bp.swapTailCoords_unchanged t_cur t_act).actCode]
 
 theorem client_demoteMid_step_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc_gt : bp.K + 1 < bp.actCode b) :
@@ -548,11 +587,11 @@ theorem client_topSwap_step_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     rw [hstep] at hspec ⊢
     obtain ⟨hcv', _, _, hsw', harr'⟩ := hspec
     obtain ⟨hp1, hp2⟩ := hsw' sw rfl
-    obtain ⟨hf, htag, _, _, _⟩ := hv.commitTopSwap_fields_and_unres ha1
+    have hf := hv.commitTopSwap_fields_and_unres ha1
     obtain ⟨_, _, _, hD0, _⟩ := hv.topSwap_valid ha1
     refine ⟨hcv', rfl, hp1, hp2, ?_, harr'⟩
     rw [ite_eq_right hmid]
-    exact ⟨hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, by rw [htag, Equiv.swap_apply_left, hD0]⟩
+    exact ⟨hf.topSwapAct, by rw [hf.blkTag, Equiv.swap_apply_left, hD0]⟩
 
 theorem client_topClean_startSwap_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     (hge2 : 2 ≤ bp.bFull) (ha1 : bp.topSwapAct ≠ 1)
@@ -590,14 +629,67 @@ theorem actMidPool_single_tick_smoke (arr : ℕ → ℕ) :
     r₁.1.CoreValid ∧ r₁.1.actCode 1 = 95 ∧ r₁.2 = none ∧
     applySwaps r₀.2.toList arr (r₀.1.toPhys 0 100) = arr 164 ∧
     r₁.1.toPhys 1 100 = 420 := by
+  have hsw₀ : actMidPool.swapTailCoords
+      (actMidPool.tailRing 0
+        ((actMidPool.head 0 + (actMidPool.actCode 0 - 1)) % (6 * actMidPool.K)))
+      (actMidPool.blkMeta2 (actMidPool.actBlk 0) * actMidPool.K + (actMidPool.actCode 0 - 1)) =
+      (actMidPool, none) := by
+    rw [show actMidPool.tailRing 0
+        ((actMidPool.head 0 + (actMidPool.actCode 0 - 1)) % (6 * actMidPool.K)) =
+        actMidPool.blkMeta2 (actMidPool.actBlk 0) * actMidPool.K + (actMidPool.actCode 0 - 1) by
+        decide,
+      actMidPool.swapTailCoords_self]
+  have hstep₀ : actMidPool.actStepOne 0 = (actMidPool.promoteMidState 0, none) := by
+    unfold BlockPoolState.actStepOne
+    rw [ite_eq_right (by decide : actMidPool.actCode 0 ≠ 0),
+      ite_eq_left (by decide : actMidPool.actCode 0 ≤ actMidPool.K),
+      ite_eq_right (by decide : ¬actMidPool.r 0 ≤ actMidPool.actCode 0 - 1)]
+    dsimp only
+    rw [hsw₀, ite_eq_left (by decide)]
   obtain ⟨hcv₀, hc₀, _, _, harr₀⟩ :=
     client_promoteMid_step_refinement actMidPool_coreValid (b := 0) (by decide)
       (by decide) (by decide) (by decide)
+  rw [hsw₀] at hcv₀ hc₀ harr₀
+  rw [hstep₀]
   obtain ⟨hcv₁, hc₁, hosw₁, htp₁⟩ :=
     client_demoteMid_step_refinement hcv₀ (b := 1) (by decide) (by decide)
   exact ⟨hcv₀, hc₀, rfl, hcv₁, hc₁, hosw₁,
     harr₀ arr 0 100 (by decide) (by decide),
     (htp₁ 1 (by decide) 100 (by decide)).trans (harr₀ id 1 100 (by decide) (by decide))⟩
+
+theorem actCommitPool_finish_promotion_smoke (arr : ℕ → ℕ) :
+    let rc := actCommitPool.actStepOne 0
+    rc.1.CoreValid ∧
+    rc.2 = none ∧
+    rc.1.actCode 0 = 0 ∧
+    rc.1.q 0 = 1 ∧
+    rc.1.r 0 = 256 ∧
+    rc.1.head 0 = 64 ∧
+    rc.1.slabOf 0 0 = 0 ∧
+    rc.1.blkTag 0 = 1 ∧
+    rc.1.freeTbTop = 1 ∧
+    rc.1.bktCount 0 = 320 ∧
+    applySwaps rc.2.toList arr (rc.1.toPhys 0 63) = arr 63 ∧
+    applySwaps rc.2.toList arr (rc.1.toPhys 0 100) = arr 164 ∧
+    applySwaps rc.2.toList arr (rc.1.toPhys 1 100) = arr 420 := by
+  have hspec := actCommitPool_coreValid.actStepOne_spec (b := 0) (by decide) (fun _ => by decide)
+  have hstep :
+      actCommitPool.actStepOne 0 = (BlockPoolState.promoteCommitState actCommitPool 0, none) := by
+    unfold BlockPoolState.actStepOne
+    rw [ite_eq_right (by decide : actCommitPool.actCode 0 ≠ 0),
+      ite_eq_left (by decide : actCommitPool.actCode 0 ≤ actCommitPool.K),
+      ite_eq_right (by decide : ¬actCommitPool.r 0 ≤ actCommitPool.actCode 0 - 1)]
+    dsimp only
+    rw [show actCommitPool.tailRing 0
+        ((actCommitPool.head 0 + (actCommitPool.actCode 0 - 1)) % (6 * actCommitPool.K)) =
+        actCommitPool.blkMeta2 (actCommitPool.actBlk 0) * actCommitPool.K +
+          (actCommitPool.actCode 0 - 1) by decide,
+      actCommitPool.swapTailCoords_self, ite_eq_right (by decide)]
+  rw [hstep] at hspec ⊢
+  obtain ⟨hcv', _, hbc', _, harr'⟩ := hspec
+  refine ⟨hcv', rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    hbc' 0, harr' arr 0 63 (by decide) (by decide), harr' arr 0 100 (by decide) (by decide),
+    harr' arr 1 100 (by decide) (by decide)⟩
 
 theorem topClean_single_tick_smoke (arr : ℕ → ℕ) :
     let rc := topDirtyIdlePool.topCleanOne
