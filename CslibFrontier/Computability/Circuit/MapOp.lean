@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.MapLines
 public import CslibFrontier.Computability.Circuit.SignatureHom
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Translating circuits and formulas between signatures
@@ -149,14 +148,18 @@ theorem Circuit.mapOp_comp (ψ : τ.Hom υ) (c : Circuit σ n m) :
 @[simp] theorem Circuit.size_mapOp (c : Circuit σ n m) : (c.mapOp φ).size = c.size :=
   rfl
 
+/-- Reindexing along `Fin.cast` keeps a supremum. -/
+private theorem sup_cast {α : Type*} [SemilatticeSup α] [OrderBot α] {k l : ℕ}
+    (h : k = l) (f : Fin l → α) :
+    (Finset.univ.sup fun a : Fin k => f (Fin.cast h a)) = Finset.univ.sup f := by
+  subst h
+  rfl
+
 /-- A translated line has the same depth. -/
 theorem Line.depth_mapOp (line : Line σ n g) (depths : Wire n g → ℕ) :
-    (line.mapOp φ).depth depths = line.depth depths :=
-  le_antisymm
-    ((Line.depth_le_add_one_iff _ _).2 fun _ => (line.depth_le_add_one_iff depths).1 le_rfl _)
-    ((Line.depth_le_add_one_iff _ _).2 fun a => by
-      simpa using ((line.mapOp φ).depth_le_add_one_iff depths).1 le_rfl
-        (Fin.cast (φ.arity_eq line.op).symm a))
+    (line.mapOp φ).depth depths = line.depth depths := by
+  simp only [Line.depth, Fin.foldl_max_eq_max_sup, Nat.zero_max, Line.mapOp_op, Line.mapOp_wires]
+  exact congrArg Nat.succ (sup_cast (φ.arity_eq line.op) fun a => depths (line.wires a))
 
 /-- The translated program has the same gate depths. -/
 theorem Program.depths_mapOp (p : Program σ n g) : (p.mapOp φ).depths = p.depths :=
@@ -189,13 +192,8 @@ theorem Circuit.Computes.mapOp [φ.Preserves I J] {c : Circuit σ n m}
 private instance Signature.Hom.preserves_supportInterpretation (φ : σ.Hom τ) (n : ℕ) :
     φ.Preserves (supportInterpretation σ n) (supportInterpretation τ n) where
   interpret_eq op x := by
-    ext i
-    simp only [supportInterpretation, Finset.mem_biUnion, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨a, ha⟩
-      exact ⟨Fin.cast (φ.arity_eq op) a, ha⟩
-    · rintro ⟨a, ha⟩
-      exact ⟨Fin.cast (φ.arity_eq op).symm a, by simpa using ha⟩
+    simp only [supportInterpretation, ← Finset.sup_eq_biUnion]
+    exact sup_cast (φ.arity_eq op) x
 
 /-- Relabeling operations leaves the original inputs supporting each wire unchanged. -/
 theorem Program.wireSupport_mapOp (p : Program σ n g) (w : Wire n g) :
@@ -210,12 +208,6 @@ theorem Program.wireSupport_mapOp (p : Program σ n g) (w : Wire n g) :
 /-- Reindexing along `Fin.cast` keeps a sum. -/
 private theorem sum_cast {k l : ℕ} (h : k = l) (f : Fin l → ℕ) :
     ∑ a : Fin k, f (Fin.cast h a) = ∑ j, f j := by
-  subst h
-  rfl
-
-/-- Reindexing along `Fin.cast` keeps a supremum. -/
-private theorem sup_cast {k l : ℕ} (h : k = l) (f : Fin l → ℕ) :
-    (Finset.univ.sup fun a : Fin k => f (Fin.cast h a)) = Finset.univ.sup f := by
   subst h
   rfl
 

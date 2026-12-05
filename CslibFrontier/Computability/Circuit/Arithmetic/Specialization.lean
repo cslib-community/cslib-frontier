@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC. and Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Anthropic, Christian Reitwiessner, Vincent Liew
 -/
 
 module
@@ -19,6 +19,9 @@ If an output of a circuit computes an integer-coefficient polynomial after renam
 relabeling the constants specializes that output to an algebraically closed field of the same
 characteristic. The same input renaming and gate graph are used in both fields. The target field
 lives in universe zero, as in `Cslib.exists_common_ring`.
+
+The common-ring and coefficient-injectivity argument is adapted from `Paper.lem_transfer` in the
+Lean formalization of *VP ≠ VNP over every field* [AnthropicVPVNP2026, Lemma M.1].
 
 ## Main results
 
