@@ -34,6 +34,14 @@ samples (`Cslib.Probability.klDiv_pi`), equals `∑ (s₀ j k - s₁ j k)² / (2
 equal variance (`Cslib.Probability.klDiv_pi_gaussianReal`), and bounds the advantage by Pinsker's
 inequality (`Cslib.Probability.abs_measureReal_sub_le_sqrt_of_klDiv_le`).
 
+When every sample differs by at most `c`, `|s₀ j k - s₁ j k| ≤ c`, the per-trace energy is at
+most `d c²` and the bound reads `√(N d c² / (4 σ²))`
+(`Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`). Independent injected
+Gaussian noise of variance `w` adds to the variance: the law of a sample is then the convolution
+`gaussianReal (s_b j k) v ∗ gaussianReal 0 w = gaussianReal (s_b j k) (v + w)`
+(`ProbabilityTheory.gaussianReal_conv_gaussianReal`), so after that rewrite the bounds here hold
+with `σ² + w` in place of `σ²`.
+
 The signals may vary from trace to trace (for instance with a known per-trace input), but they are
 fixed in advance: the tests here are non-adaptive, deterministic tests on the whole record.
 
@@ -42,6 +50,9 @@ fixed in advance: the tests here are non-adaptive, deterministic tests on the wh
 * `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`: the advantage bound.
 * `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub`: the
   trace-count lower bound.
+* `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`,
+  `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_le`:
+  the same for sample-wise bounded differences.
 -/
 
 public section
@@ -104,5 +115,40 @@ theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub (hσ : 0 < 
       _ = N * a ^ 2 / (4 * σsq) := Real.sq_sqrt (div_nonneg (by positivity) (by linarith))
   rw [le_div_iff₀ (by linarith)] at h2
   linarith
+
+/-- Squares of `d` numbers bounded by `c` in absolute value sum to at most `d c²`. -/
+private theorem sum_sq_le_of_abs_le {f : Fin d → ℝ} {c : ℝ} (h : ∀ k, |f k| ≤ c) :
+    ∑ k, f k ^ 2 ≤ d * c ^ 2 :=
+  calc ∑ k, f k ^ 2 ≤ ∑ _k : Fin d, c ^ 2 :=
+        Finset.sum_le_sum fun k _ => sq_le_sq' (abs_le.1 (h k)).1 (abs_le.1 (h k)).2
+    _ = d * c ^ 2 := by simp
+
+/-- **Advantage bound for sample-wise bounded signal differences.** In the setting of
+`abs_measureReal_pi_gaussianReal_sub_le`, if every sample of the two signals differs by at most
+`c`, `|s₀ j k - s₁ j k| ≤ c`, then every measurable test has advantage at most
+`√(N d c² / (4 σsq))`. -/
+theorem abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le (hσ : 0 < σsq) (hv : σsq ≤ v)
+    {c : ℝ} (hs : ∀ j k, |s₀ j k - s₁ j k| ≤ c) (hA : MeasurableSet A) :
+    |(Measure.pi fun j => Measure.pi fun k => gaussianReal (s₀ j k) v).real A -
+        (Measure.pi fun j => Measure.pi fun k => gaussianReal (s₁ j k) v).real A| ≤
+      √(N * d * c ^ 2 / (4 * σsq)) := by
+  have hd : √(d : ℝ) ^ 2 = d := Real.sq_sqrt (Nat.cast_nonneg d)
+  have h := abs_measureReal_pi_gaussianReal_sub_le (a := √d * c) hσ hv
+    (fun j => by rw [mul_pow, hd]; exact sum_sq_le_of_abs_le (hs j)) hA
+  rwa [mul_pow, hd, ← mul_assoc] at h
+
+/-- **Trace-count lower bound for sample-wise bounded signal differences.** In the setting of
+`abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`, a test with advantage at least `δ ≥ 0`
+needs `4 δ² σsq ≤ N d c²`. -/
+theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_le
+    (hσ : 0 < σsq) (hv : σsq ≤ v) {c : ℝ} (hs : ∀ j k, |s₀ j k - s₁ j k| ≤ c)
+    (hA : MeasurableSet A) {δ : ℝ} (hδ : 0 ≤ δ)
+    (hadv : δ ≤ |(Measure.pi fun j => Measure.pi fun k => gaussianReal (s₀ j k) v).real A -
+      (Measure.pi fun j => Measure.pi fun k => gaussianReal (s₁ j k) v).real A|) :
+    4 * δ ^ 2 * σsq ≤ N * d * c ^ 2 := by
+  have hd : √(d : ℝ) ^ 2 = d := Real.sq_sqrt (Nat.cast_nonneg d)
+  have h := four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub (a := √d * c) hσ hv
+    (fun j => by rw [mul_pow, hd]; exact sum_sq_le_of_abs_le (hs j)) hA hδ hadv
+  rwa [mul_pow, hd, ← mul_assoc] at h
 
 end Cslib.Probability
