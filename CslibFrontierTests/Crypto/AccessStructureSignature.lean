@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.Threshold.AccessStructureSignature
-public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
-public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.Threshold.AccessStructureSignature
+import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -29,12 +28,13 @@ are valid on both minimal coalitions but not on `{0, 1, 2}`.
 2. **Pairing-level boundary over every `PairingGroupFamily`**: correctness of `lsssScheme` with
    the executable `MonotoneSpanProgram.recombination` weights, rejection of a shifted partial
    signature, the forgery boundary (coalition `{2}` forges with probability `1` against
-   `AccessStructure.all (Fin 3)` and with probability `0` against the recognized access
-   structure), and Attack Game 22.8 message-level freshness (an adversary querying party `0` on
-   `m₀` has probability `0` of forging on `m₀` even when `{0}` is unauthorized).
+   `AccessStructure.all (Fin 3)` even when the scheme's combiner table is identically `0`, and with
+   probability `0` against the recognized access structure), and Attack Game 22.8 message-level
+   freshness (an adversary querying party `0` on `m₀` has probability `0` of forging on `m₀` even
+   when `{0}` is unauthorized).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AccessStructureSignature
 
@@ -43,7 +43,7 @@ open Cslib.Crypto.Protocols.Threshold
 
 /-- The span program over parties `Fin 3` with rows `(1, 1)`, `(0, -1)` and `(1, 0)`, recognizing
 "`{0, 1}` or `{2}`". -/
-@[expose] def testMsp (F : Type) [Field F] : MonotoneSpanProgram F (Fin 3) where
+private def testMsp (F : Type) [Field F] : MonotoneSpanProgram F (Fin 3) where
   tailDim := 1
   rowDim _ := 1
   matrix
@@ -52,13 +52,13 @@ open Cslib.Crypto.Protocols.Threshold
     | 2 => !![1, 0]
 
 /-- The all-ones row weights. -/
-@[expose] def ones (F : Type) [Field F] (J : Finset (Fin 3)) (i : J) :
+private def ones (F : Type) [Field F] (J : Finset (Fin 3)) (i : J) :
     Fin ((testMsp F).rowDim i) → F :=
   fun _ => 1
 
 variable {F : Type} [Field F]
 
-theorem ones_valid_01 :
+private theorem ones_valid_01 :
     ∑ i : ({0, 1} : Finset (Fin 3)), Matrix.vecMul (ones F {0, 1} i) ((testMsp F).matrix i) =
       (testMsp F).target := by
   unfold ones
@@ -69,7 +69,7 @@ theorem ones_valid_01 :
   ext j
   fin_cases j <;> simp
 
-theorem ones_valid_2 :
+private theorem ones_valid_2 :
     ∑ i : ({2} : Finset (Fin 3)), Matrix.vecMul (ones F {2} i) ((testMsp F).matrix i) =
       (testMsp F).target := by
   unfold ones
@@ -79,20 +79,20 @@ theorem ones_valid_2 :
   ext j
   fin_cases j <;> simp [Matrix.vecMul, dotProduct]
 
-theorem testMsp_accepts_01 : (testMsp F).Accepts {0, 1} :=
+private theorem testMsp_accepts_01 : (testMsp F).Accepts {0, 1} :=
   ((testMsp F).accepts_iff_exists_vecMul _).mpr ⟨_, ones_valid_01⟩
 
-theorem testMsp_accepts_2 : (testMsp F).Accepts {2} :=
+private theorem testMsp_accepts_2 : (testMsp F).Accepts {2} :=
   ((testMsp F).accepts_iff_exists_vecMul _).mpr ⟨_, ones_valid_2⟩
 
-theorem testMsp_not_accepts_0 : ¬ (testMsp F).Accepts {0} := by
+private theorem testMsp_not_accepts_0 : ¬ (testMsp F).Accepts {0} := by
   refine (testMsp F).not_accepts_of_exists_nullVector ![1, -1] rfl fun i hi => ?_
   rw [Finset.mem_singleton.mp hi]
   change Matrix.mulVec (!![1, 1] : Matrix (Fin 1) (Fin 2) F) ![1, -1] = 0
   ext r
   simp [Matrix.mulVec, dotProduct]
 
-theorem testMsp_not_accepts_1 : ¬ (testMsp F).Accepts {1} := by
+private theorem testMsp_not_accepts_1 : ¬ (testMsp F).Accepts {1} := by
   refine (testMsp F).not_accepts_of_exists_nullVector ![1, 0] rfl fun i hi => ?_
   rw [Finset.mem_singleton.mp hi]
   change Matrix.mulVec (!![0, -1] : Matrix (Fin 1) (Fin 2) F) ![1, 0] = 0
@@ -100,7 +100,7 @@ theorem testMsp_not_accepts_1 : ¬ (testMsp F).Accepts {1} := by
   simp [Matrix.mulVec, dotProduct]
 
 /-- The only row of each party. -/
-@[expose] def row₀ (F : Type) [Field F] (i : Fin 3) : Fin ((testMsp F).rowDim i) :=
+private def row₀ (F : Type) [Field F] (i : Fin 3) : Fin ((testMsp F).rowDim i) :=
   ⟨0, Nat.one_pos⟩
 
 /-! ### Executable combination and simulation over `ZMod 11` -/
@@ -108,7 +108,7 @@ theorem testMsp_not_accepts_1 : ¬ (testMsp F).Accepts {1} := by
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- The sharing key `k = (3)` and the secret `x = 7`; the base is `h = 5`, so `x • h = 2`. -/
-abbrev k₀ : LinearKey (testMsp (ZMod 11)) := ![3]
+private abbrev k₀ : LinearKey (testMsp (ZMod 11)) := ![3]
 
 -- The computed recombination weights of `{0, 1}` are the all-ones weights.
 example : (testMsp (ZMod 11)).recombination {0, 1} 0 (row₀ _ 0) = 1 ∧
@@ -131,7 +131,7 @@ example :
   decide
 
 /-- The kernel vector of the corrupted coalition `{0}`, and the shifted key `k₀ - 7 • tail v`. -/
-abbrev v₀ : Fin 2 → ZMod 11 := ![1, -1]
+private abbrev v₀ : Fin 2 → ZMod 11 := ![1, -1]
 
 -- The shifted key gives party `0` the same share (`10`) for the secret `0` as `k₀` for `7`, and
 -- every party's partial signature over `5` is the simulated one from `7 • 5`; party `1`, outside
@@ -152,7 +152,7 @@ variable (PG : PairingGroupFamily) (d : PG.G₀.Desc) {M : Type} (H : M → PG.G
 /-- With the executable recombination weights of `testMsp`, the scheme for the recognized access
 structure is correct, and a partial signature of party `2` shifted by the generator of `G₀` fails
 partial verification. -/
-theorem lsssScheme_testMsp_correct_and_rejects
+private theorem lsssScheme_testMsp_correct_and_rejects
     (k : LinearKey (testMsp (ZMod (PG.G₀.order d)))) (x : ZMod (PG.G₀.order d)) (m : M) :
     (lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
         (testMsp (ZMod (PG.G₀.order d)))
@@ -161,7 +161,7 @@ theorem lsssScheme_testMsp_correct_and_rejects
         (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k x) 2 m
         (linearShareSmul (testMsp (ZMod (PG.G₀.order d))) k x (H m) 2 +
           fun _ => PG.G₀.generator d) = false := by
-  refine ⟨lsssScheme_correct _ _ _ H (fun _ hJ => hJ)
+  refine ⟨lsssScheme_correct _ _ _ H
     (fun _ hJ => (testMsp (ZMod (PG.G₀.order d))).sum_vecMul_recombination hJ), ?_⟩
   rw [Bool.eq_false_iff]
   intro h
@@ -172,31 +172,31 @@ theorem lsssScheme_testMsp_correct_and_rejects
 
 variable [DecidableEq M]
 
-/-- **The forgery boundary**: the coalition `{2}`, which `testMsp` accepts, forges from its own
-share with probability `1` against `AccessStructure.all (Fin 3)`, which does not authorize it, so
-that scheme is not secure; against the recognized access structure the same adversary never
-wins. -/
-theorem combineForger_boundary (m₀ : M) :
+/-- **The forgery boundary**: the coalition `{2}`, which `testMsp` accepts via `ones _ {2}`,
+forges from its own share with probability `1` against `AccessStructure.all (Fin 3)` (which does
+not authorize it) even when the scheme's combiner table `W` is identically `0`, so that scheme is
+not secure; against the recognized access structure the same adversary never wins. -/
+private theorem combineForger_boundary (m₀ : M) :
     ((lsssScheme PG d (AccessStructure.all (Fin 3)) (testMsp (ZMod (PG.G₀.order d)))
-        (ones (ZMod (PG.G₀.order d))) H).experiment
-        (combineForger (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H {2}
-          m₀)).succProbability = 1 ∧
+        (fun _ _ _ => 0) H).experiment
+        (combineForger (testMsp (ZMod (PG.G₀.order d))) H {2}
+          (ones (ZMod (PG.G₀.order d)) {2}) m₀)).succProbability = 1 ∧
       ¬ AccessSignatureScheme.Secure
         (fun _ => lsssScheme PG d (AccessStructure.all (Fin 3)) (testMsp (ZMod (PG.G₀.order d)))
-          (ones (ZMod (PG.G₀.order d))) H)
-        (· = fun _ => combineForger (testMsp (ZMod (PG.G₀.order d)))
-          (ones (ZMod (PG.G₀.order d))) H {2} m₀) ∧
+          (fun _ _ _ => 0) H)
+        (· = fun _ => combineForger (testMsp (ZMod (PG.G₀.order d))) H {2}
+          (ones (ZMod (PG.G₀.order d)) {2}) m₀) ∧
       ((lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
-        (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
-        (combineForger (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H {2}
-          m₀)).succProbability = 0 := by
+        (testMsp (ZMod (PG.G₀.order d))) (fun _ _ _ => 0) H).experiment
+        (combineForger (testMsp (ZMod (PG.G₀.order d))) H {2}
+          (ones (ZMod (PG.G₀.order d)) {2}) m₀)).succProbability = 0 := by
   have hs : ¬ (AccessStructure.all (Fin 3)).authorized {2} := fun h => by simpa using h 0
-  exact ⟨succProbability_combineForger _ _ _ H m₀ ones_valid_2 hs,
-    lsssScheme_not_secure _ _ _ H m₀ ones_valid_2 hs rfl,
+  exact ⟨succProbability_combineForger _ _ _ H _ m₀ ones_valid_2 hs,
+    lsssScheme_not_secure _ _ _ H _ m₀ ones_valid_2 hs rfl,
     AccessSignatureScheme.succProbability_experiment_of_authorized _ _ testMsp_accepts_2⟩
 
 /-- An adversary that corrupts `∅`, queries party `0` on `m₀`, and outputs `(m₀, 0)`. -/
-@[expose] def queryForger (m₀ : M) :
+private def queryForger (m₀ : M) :
     AccessSignatureAdversary (Fin 3) (LsssPublicKey PG d (testMsp (ZMod (PG.G₀.order d))))
       (LinearShare (testMsp (ZMod (PG.G₀.order d)))) M
       (fun i => Fin ((testMsp (ZMod (PG.G₀.order d))).rowDim i) → PG.G₀.Carrier d)
@@ -208,7 +208,7 @@ theorem combineForger_boundary (m₀ : M) :
 
 /-- **Attack Game 22.8 message freshness**: an adversary that corrupts `∅` and queries party `0`
 on `m₀` cannot win by outputting a forgery on `m₀`, even though `{0}` is unauthorized. -/
-theorem query_same_message_succProbability_zero (m₀ : M) :
+private theorem query_same_message_succProbability_zero (m₀ : M) :
     ((lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
         (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
         (queryForger PG d m₀)).succProbability = 0 := by

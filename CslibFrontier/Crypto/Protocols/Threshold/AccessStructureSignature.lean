@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing
-public import CslibFrontier.Crypto.Game.Forgery
+public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 
@@ -65,25 +66,28 @@ In [BonehShoup2023], Attack Game 22.8 answers each message query `mⱼ` with all
 (avoiding `[Fintype Party]`) while enforcing the same message-level freshness
 `m ∉ queriedMessages log` together with `¬ S.access.authorized corrupt`: any partial-signing query
 on `m` marks `m` queried, matching the single-signer BLS simulation `map_realView_eq_map_simView`
-(Theorem 22.14(b)). The strictly stronger per-party gap-security game (Remark 22.17, p. 990,
+(Theorem 22.14(b), p. 981). The strictly stronger per-party gap-security game (Remark 22.17, p. 990,
 generalizing Attack Game 22.9 / Definition 22.25, pp. 988–989; Remark 22.16, p. 987) is not
 formalized here and does not reduce to plain single-signer BLS via `map_realView_eq_map_simView`.
 
 This file does not prove Theorem 22.17: the random-oracle model for `H` and the reduction to
 single-signer BLS (and co-CDH) are not formalized. `AccessSignatureScheme.Secure` is a parametric
 game-level wrapper (motivated by Definition 22.24, p. 986) rather than Definition 22.24 itself:
-`Admissible` is left open, `Party` is fixed across `n`, and no PPT restriction or efficiency
-certificate is formalized for key generation, signing or combining. Likewise, `lsssScheme` follows
-Construction 22.3's sharing, partial-signing and pairing verification while abstracting row weights
-`W` and `H` as parameters and omitting Construction 22.3's `blame` output and `Lin(J)` weight
-derivation (Theorem 22.14(a)); partial verification is exposed separately via `lsssVerifyShare`.
-Single-signer BLS is not redefined here: `lsssVerify` states the pairing check directly over
-`PairingGroupFamily`.
+`Admissible` is left open, `Party` may vary with `n` (`Party : ℕ → Type`),
+`AccessSignatureAdversary.corrupt` is chosen deterministically before `keyGen`, and no PPT
+restriction or efficiency certificate is formalized for key generation, signing or combining.
+Likewise, `lsssScheme` generalizes Construction 22.3 from a single symmetric group to an asymmetric
+`PairingGroupFamily` (`PG.G₀`, `PG.G₁`, `PG.GT`, recovering the symmetric case at
+`PG.G₁ = PG.G₀.self`), follows Construction 22.3's sharing, partial-signing and pairing verification
+while abstracting row weights `W` and `H` as parameters and omitting Construction 22.3's `blame`
+output and `Lin(J)` weight derivation (Theorem 22.14(a)); partial verification is exposed separately
+via `lsssVerifyShare`. Single-signer BLS is not redefined here: `lsssVerify` states the pairing
+check directly over `PairingGroupFamily`.
 
-`lsssScheme_not_secure` shows that the access structure matters: if `P` accepts a coalition that
-`A` does not authorize, the scheme built from `P` fails `AccessSignatureScheme.Secure` for any class
-admitting `combineForger`, which forges from its own shares with probability `1`
-(`succProbability_combineForger`).
+`lsssScheme_not_secure` shows that the access structure matters: if `w` gives valid recombination
+weights for a coalition `s` that `A` does not authorize, any scheme `lsssScheme PG d A P W H`
+fails `AccessSignatureScheme.Secure` for any class admitting `combineForger`, which combines its own
+shares with `w` and forges with probability `1` (`succProbability_combineForger`).
 
 ## Main definitions
 
@@ -199,15 +203,18 @@ when `σ` verifies on `m`, `corrupt` is unauthorized, and no partial signature w
 
 /-- A parametric game-level security wrapper around `experiment` (motivated by [BonehShoup2023],
 Definition 22.24, p. 986): every family of adversaries satisfying the abstract admissibility
-predicate `Admissible` wins `experiment` with negligible probability. Here `Party` is fixed across
-`n` and no PPT or random-oracle restriction is enforced unless imposed via `Admissible`. -/
-@[expose] def Secure {PK : ℕ → Type} {SK : ℕ → Party → Type} {M : ℕ → Type}
-    [∀ n, DecidableEq (M n)] {PSig : ℕ → Party → Type} {Sig : ℕ → Type}
-    (S : (n : ℕ) → AccessSignatureScheme Party (PK n) (SK n) (M n) (PSig n) (Sig n))
+predicate `Admissible` wins `experiment` with negligible probability, expressed via
+`Game.Indistinguishable` against `PMF.pure false`. No PPT or random-oracle restriction is enforced
+unless imposed via `Admissible`. -/
+@[expose] def Secure {Party PK : ℕ → Type} {SK : (n : ℕ) → Party n → Type} {M : ℕ → Type}
+    [∀ n, DecidableEq (M n)] {PSig : (n : ℕ) → Party n → Type} {Sig : ℕ → Type}
+    (S : (n : ℕ) → AccessSignatureScheme (Party n) (PK n) (SK n) (M n) (PSig n) (Sig n))
     (Admissible :
-      ((n : ℕ) → AccessSignatureAdversary Party (PK n) (SK n) (M n) (PSig n) (Sig n)) → Prop) :
+      ((n : ℕ) → AccessSignatureAdversary (Party n) (PK n) (SK n) (M n) (PSig n) (Sig n)) →
+        Prop) :
     Prop :=
-  ∀ A, Admissible A → Negligible fun n => ((S n).experiment (A n)).succProbability
+  Game.Indistinguishable (fun A n => ProbComp.eval ((S n).experiment (A n)))
+    (fun _ _ => PMF.pure false) Admissible
 
 variable [DecidableEq M]
 
@@ -300,8 +307,8 @@ private theorem linearShare_eq_of_mulVec_eq_zero (P : MonotoneSpanProgram F Part
     (k' : LinearKey P) (h σ : G) (i : Party) : Fin (P.rowDim i) → G :=
   fun r => linearShare P k' 0 i r • h + Matrix.mulVec (P.matrix i) v r • σ
 
-/-- **Simulation identity** (the simulation step of [BonehShoup2023], Theorem 22.14(b) and
-Theorem 22.17, pp. 986–987): for `v 0 = 1`, every party's shares in the exponent of `secret` over
+/-- **Simulation identity** (the simulation step of [BonehShoup2023], Theorem 22.14(b) (p. 981) and
+Theorem 22.17 (pp. 986–987)): for `v 0 = 1`, every party's shares in the exponent of `secret` over
 `h` are the simulated values from the shifted key `k - secret • tail v` and `secret • h`. -/
 theorem linearShareSmul_eq_simShareSmul (P : MonotoneSpanProgram F Party)
     {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1) (k : LinearKey P) (secret : F) (h : G)
@@ -343,10 +350,11 @@ partial signatures. -/
   partials h := simShareSmul P v k' h (sign h)
 
 /-- **Exact simulation of an unauthorized coalition** (the information-theoretic step of
-[BonehShoup2023], Theorem 22.14(b) and Theorem 22.17, pp. 986–987): if `v 0 = 1` and `Mᵢ v = 0` for
-every `i ∈ s` (such a `v` exists exactly when `P` rejects `s`), then under every
+[BonehShoup2023], Theorem 22.14(b) (p. 981) and Theorem 22.17 (pp. 986–987)): if `v 0 = 1` and
+`Mᵢ v = 0` for every `i ∈ s` (such a `v` exists exactly when `P` rejects `s`), then under every
 translation-invariant key source `Q` the real view of `s` has the law of the simulated view built
-from `secret • g` and `h ↦ secret • h` alone. -/
+from `secret • g` and `h ↦ secret • h` alone. (Note: `SourceClass.translationInvariant`
+on `LinearKey P` is empty when `F` is infinite and `P.tailDim ≥ 1`.) -/
 theorem map_realView_eq_map_simView (P : MonotoneSpanProgram F Party) {s : Finset Party}
     {v : Fin (P.tailDim + 1) → F} (hv0 : v 0 = 1)
     (hv : ∀ i ∈ s, Matrix.mulVec (P.matrix i) v = 0) {Q : PMF (LinearKey P)}
@@ -476,14 +484,13 @@ private theorem exists_eq_of_mem_support_lsssKeyGen
   obtain ⟨x, -, k, -, rfl⟩ := hkeys
   exact ⟨x, k, rfl⟩
 
-/-- **Correctness of the LSSS-based scheme**: if every coalition authorized by `A` is accepted by
-`P` and the weights `W J` are valid on every accepted coalition `J`, then `lsssScheme` is
-correct. -/
+/-- **Correctness of the LSSS-based scheme**: if the weights `W J` are valid on every coalition `J`
+authorized by `A`, then `lsssScheme` is correct. -/
 theorem lsssScheme_correct (A : AccessStructure Party)
     (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))
-    (H : M → PG.G₀.Carrier d) (hA : ∀ J, A.authorized J → P.Accepts J)
-    (hW : ∀ J, P.Accepts J → ∑ i : J, Matrix.vecMul (W J i) (P.matrix i) = P.target) :
+    (H : M → PG.G₀.Carrier d)
+    (hW : ∀ J, A.authorized J → ∑ i : J, Matrix.vecMul (W J i) (P.matrix i) = P.target) :
     (lsssScheme PG d A P W H).Correct := by
   intro keys hkeys m J hJ σ hσ
   obtain ⟨x, k, rfl⟩ := exists_eq_of_mem_support_lsssKeyGen hkeys
@@ -494,59 +501,62 @@ theorem lsssScheme_correct (A : AccessStructure Party)
     exact hi
   have hcomb : (lsssScheme PG d A P W H).combine (lsssPublicKey P k x) m J σ = x • H m := by
     rw [hσ']
-    exact combineSmul_linearShareSmul P k x (H m) (W J) (hW J (hA J hJ))
+    exact combineSmul_linearShareSmul P k x (H m) (W J) (hW J hJ)
   rw [hcomb]
   exact lsssVerify_smul P H k x m
 
 /-- The adversary that corrupts `s`, asks nothing, and combines its own shares in the exponent
-over `H(m₀)` with the weights `W s`. -/
+over `H(m₀)` with the single-coalition weights `w`. -/
 @[expose] def combineForger (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
-    (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))
-    (H : M → PG.G₀.Carrier d) (s : Finset Party) (m₀ : M) :
+    (H : M → PG.G₀.Carrier d) (s : Finset Party)
+    (w : (i : s) → Fin (P.rowDim i) → ZMod (PG.G₀.order d)) (m₀ : M) :
     AccessSignatureAdversary Party (LsssPublicKey PG d P) (LinearShare P) M
       (fun i => Fin (P.rowDim i) → PG.G₀.Carrier d) (PG.G₀.Carrier d) where
   corrupt := s
-  forge _ shares := pure (m₀, combineSmul P (W s) fun i r => shares i r • H m₀)
+  forge _ shares := pure (m₀, combineSmul P w fun i r => shares i r • H m₀)
 
 variable [DecidableEq M]
 
-/-- **Forgery when `P` accepts an unauthorized coalition**: if `P` accepts `s`, the weights `W s`
-are valid and `A` does not authorize `s`, the adversary `combineForger` that corrupts `s` wins
-the forgery game for `A` with probability `1`. -/
+/-- **Forgery when `P` accepts an unauthorized coalition**: if `w` gives valid recombination
+weights for `s` and `A` does not authorize `s`, the adversary `combineForger` that corrupts `s`
+and combines its shares with `w` wins the forgery game for `lsssScheme PG d A P W H` with
+probability `1`, regardless of the scheme's combiner table `W`. -/
 theorem succProbability_combineForger (A : AccessStructure Party)
     (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))
-    (H : M → PG.G₀.Carrier d) {s : Finset Party} (m₀ : M)
-    (hW : ∑ i : s, Matrix.vecMul (W s i) (P.matrix i) = P.target) (hs : ¬ A.authorized s) :
-    ((lsssScheme PG d A P W H).experiment (combineForger P W H s m₀)).succProbability = 1 := by
-  have heval : ProbComp.eval ((lsssScheme PG d A P W H).experiment (combineForger P W H s m₀)) =
+    (H : M → PG.G₀.Carrier d) {s : Finset Party}
+    (w : (i : s) → Fin (P.rowDim i) → ZMod (PG.G₀.order d)) (m₀ : M)
+    (hw : ∑ i : s, Matrix.vecMul (w i) (P.matrix i) = P.target) (hs : ¬ A.authorized s) :
+    ((lsssScheme PG d A P W H).experiment (combineForger P H s w m₀)).succProbability = 1 := by
+  have heval : ProbComp.eval ((lsssScheme PG d A P W H).experiment (combineForger P H s w m₀)) =
       PMF.pure true := by
     rw [AccessSignatureScheme.eval_experiment]
     refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys hkeys => ?_).trans
       (_root_.PMF.bind_const _ _)
     obtain ⟨x, k, rfl⟩ := exists_eq_of_mem_support_lsssKeyGen hkeys
-    have hcomb : (combineSmul P (W s) fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
-      combineSmul_linearShareSmul P k x (H m₀) (W s) hW
+    have hcomb : (combineSmul P w fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
+      combineSmul_linearShareSmul P k x (H m₀) w hw
     simp [ProbOracleComp.runLog, AccessSignatureScheme.fresh, lsssScheme, combineForger, hs,
       hcomb, lsssVerify_smul]
   simp [Experiment.succProbability, Game.succProbability, heval]
 
-/-- **The access structure matters**: if `P` accepts a coalition `s` that `A` does not authorize,
-with valid weights `W s`, the constant family of schemes `lsssScheme PG d A P W H` is not
-`AccessSignatureScheme.Secure` for any class of adversaries admitting the constant `combineForger`
-family. -/
+/-- **The access structure matters**: if `w` gives valid recombination weights for a coalition `s`
+that `A` does not authorize, the constant family `lsssScheme PG d A P W H` is not
+`AccessSignatureScheme.Secure` for any class admitting the constant `combineForger` family,
+regardless of the scheme's combiner table `W`. -/
 theorem lsssScheme_not_secure (A : AccessStructure Party)
     (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party)
     (W : (J : Finset Party) → (i : J) → Fin (P.rowDim i) → ZMod (PG.G₀.order d))
-    (H : M → PG.G₀.Carrier d) {s : Finset Party} (m₀ : M)
-    (hW : ∑ i : s, Matrix.vecMul (W s i) (P.matrix i) = P.target) (hs : ¬ A.authorized s)
+    (H : M → PG.G₀.Carrier d) {s : Finset Party}
+    (w : (i : s) → Fin (P.rowDim i) → ZMod (PG.G₀.order d)) (m₀ : M)
+    (hw : ∑ i : s, Matrix.vecMul (w i) (P.matrix i) = P.target) (hs : ¬ A.authorized s)
     {Admissible : (ℕ → AccessSignatureAdversary Party (LsssPublicKey PG d P) (LinearShare P) M
       (fun i => Fin (P.rowDim i) → PG.G₀.Carrier d) (PG.G₀.Carrier d)) → Prop}
-    (hadm : Admissible fun _ => combineForger P W H s m₀) :
+    (hadm : Admissible fun _ => combineForger P H s w m₀) :
     ¬ AccessSignatureScheme.Secure (fun _ => lsssScheme PG d A P W H) Admissible := by
   intro hsec
   have hneg := hsec _ hadm
-  simp only [succProbability_combineForger A P W H m₀ hW hs] at hneg
+  simp only [Game.advantage_pure_false, succProbability_combineForger A P W H w m₀ hw hs] at hneg
   exact not_negligible_const one_ne_zero hneg
 
 end LSSS
