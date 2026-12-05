@@ -48,7 +48,7 @@ component, so this is a part of a body of `Turing.MultiTapeTM.ComputableInSpace.
 reads the input where its registers point. -/
 theorem ComputableInSpace.inputBit {α : Type} (encA : α ↪ List Bool) :
     ComputableInSpace (fun p : ℕ × α => (encA p.2)[p.1]?) (encProd encNat encA)
-      (encOption encBool) fun p => (encNat p.1).length + Nat.log2 (encA p.2).length :=
+      (encSilentOption encBool) fun p => (encNat p.1).length + Nat.log2 (encA p.2).length :=
   (computableInLogSpace_bitsGetElem?.comp' (ComputableInLogSpace.pair
     ((ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'
       (ComputableInLogSpace.snd encNat encA))

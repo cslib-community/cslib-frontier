@@ -30,6 +30,8 @@ radius `r` at most `(D + 1) ^ r` (`SimpleGraph.card_edist_le_le`). The closed ba
 
 ## Main results
 
+* `SimpleGraph.IsUniversal.dist_le_two`: any two vertices are at distance at most two if the
+  graph has a universal vertex.
 * `SimpleGraph.Adj.edist_le_edist_add_one`: distances change by at most one along an edge.
 * `SimpleGraph.exists_adj_edist_eq_of_edist_eq_add_one`: a vertex at distance `k + 1` has a
   neighbour at distance `k`.
@@ -94,6 +96,14 @@ theorem exists_edist_le_of_edist_le_add {a b : ℕ} (h : G.edist u v ≤ (a + b 
     exact_mod_cast min_le_left _ _
   · rw [Walk.drop_length]
     exact_mod_cast (by omega : p.length - a ≤ b)
+
+/-- In a graph with a universal vertex, any two vertices are at distance at most two. -/
+theorem IsUniversal.dist_le_two {r : V} (hr : G.IsUniversal r) (u v : V) : G.dist u v ≤ 2 := by
+  have h (w : V) : G.edist r w ≤ 1 :=
+    edist_le_one_iff_adj_or_eq.mpr ((eq_or_ne r w).elim Or.inr (fun hn => Or.inl (hr hn)))
+  have htri : G.edist u v ≤ G.edist u r + G.edist r v := G.edist_triangle
+  rw [edist_comm (u := u) (v := r)] at htri
+  exact_mod_cast (natCast_dist_le_edist.trans (htri.trans (add_le_add (h u) (h v))))
 
 variable [Fintype V] [DecidableRel G.Adj] {D : ℕ}
 

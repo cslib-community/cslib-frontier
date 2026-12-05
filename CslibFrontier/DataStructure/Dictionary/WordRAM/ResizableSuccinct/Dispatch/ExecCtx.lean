@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared Register Context, Retained Witnesses, and Active-Epoch Prologues
@@ -1246,8 +1244,7 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
         hx₁_reg (eReg c) hrc (fun j => hpReg_ne_eReg j hc)]
   set x₃ := x₂.set rFr 0
   have hx₂_hL : x₂.frontier ≤ L_peak := by rw [hx₂f, hx₁f]; exact hL
-  have hex₃ := RDemonicExec.const (B := .exact) (d := rFr) (x := x₂) hx₂_hL (fits_zero w)
-  have hx₃b : x₃.Bounded w := hx₂b.set (fits_zero w)
+  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.const_bdd rFr 0 hx₂b hx₂_hL (fits_zero w)
   have hin_iw : x₃.regs ∘ srcItemWords = WordEncoding.encode (mkCompParams U V w N, n) := by
     refine (regs_pairSrc (regs_cp_eq fun i => ?_) (regs_reg1_eq rCnt ?_)).eq
     · simp only [x₃, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 1) i (by decide))]
@@ -1300,34 +1297,28 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
   have hfit_eh : Fits w epochHdrWords := hfit_fr.of_le (by unfold epochHdrWords; omega)
   have hfit_bh : Fits w (base + epochHdrWords) := hfit_fr.of_le (by unfold epochHdrWords; omega)
   have hfit_bi : Fits w (base + offCompItems U w N) := hfit_fr.of_le (by omega)
-  set x₅ := x₄.set rIdx offScratch
-  set x₆ := x₅.set rScratchBase (base + offScratch)
-  set x₇ := x₆.set rIdx epochHdrWords
-  set x₈ := x₇.set rHashBase (base + epochHdrWords)
-  set x₉ := x₈.set rItemBase (base + offCompItems U w N)
-  set y := x₉.set rFr x.frontier
   have hx₄_hL : x₄.frontier ≤ L_peak := hx₄_ff.le.trans hL
-  have s5 := RDemonicExec.const (B := .exact) (d := rIdx) (x := x₄) hx₄_hL hfit_sc
-  have s6 := RDemonicExec.exactBin (f := .add) (d := rScratchBase) (i := rBase) (j := rIdx)
-    (w := w) (L_peak := L_peak) (x := x₅) hx₄_hL (v := base + offScratch)
-    (by simp [BinOp.evalExact, x₅, hx₄_base]) hfit_bs
-  have s7 := RDemonicExec.const (B := .exact) (d := rIdx) (x := x₆) hx₄_hL hfit_eh
-  have s8 := RDemonicExec.exactBin (f := .add) (d := rHashBase) (i := rBase) (j := rIdx)
-    (w := w) (L_peak := L_peak) (x := x₇) hx₄_hL (v := base + epochHdrWords)
-    (by simp [BinOp.evalExact, x₇, x₆, x₅, hx₄_base]) hfit_bh
-  have s9 := RDemonicExec.exactBin (f := .add) (d := rItemBase) (i := rBase)
-    (j := cpReg ⟨34, by decide⟩) (w := w) (L_peak := L_peak) (x := x₈) hx₄_hL
-    (v := base + offCompItems U w N)
-    (by simp [BinOp.evalExact, x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
+  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL hfit_sc
+  set x₅ := x₄.set rIdx offScratch
+  obtain ⟨s6, hx₆b⟩ := RDemonicExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
+    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) hfit_bs
+  set x₆ := x₅.set rScratchBase (base + offScratch)
+  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL hfit_eh
+  set x₇ := x₆.set rIdx epochHdrWords
+  obtain ⟨s8, hx₈b⟩ := RDemonicExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
+    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) hfit_bh
+  set x₈ := x₇.set rHashBase (base + epochHdrWords)
+  obtain ⟨s9, hx₉b⟩ := RDemonicExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
+    (base + offCompItems U w N) hx₈b hx₄_hL
+    (by simp [x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
       Function.update_of_ne (cpReg_ne_eReg _ _)]) hfit_bi
-  have s10 := RDemonicExec.exactBin (f := .add) (d := rFr) (i := rItemBase) (j := rCur)
-    (w := w) (L_peak := L_peak) (x := x₉) hx₄_hL (v := x.frontier)
-    (by simp [BinOp.evalExact, x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
+  set x₉ := x₈.set rItemBase (base + offCompItems U w N)
+  obtain ⟨s10, hyb⟩ := RDemonicExec.add_bdd rFr rItemBase rCur x.frontier hx₉b hx₄_hL
+    (by simp [x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
+  set y := x₉.set rFr x.frontier
   have hex_all :=
     hex₁.seq_eq (hex₂.seq_eq (hex₃.seq_eq (hex₄.seq_eq
       (s5.seq_eq (s6.seq_eq (s7.seq_eq (s8.seq_eq (s9.seq_eq s10))))))))
-  have hyb : y.Bounded w :=
-    (((((hx₄b.set hfit_sc).set hfit_bs).set hfit_eh).set hfit_bh).set hfit_bi).set hfit_fr
   refine ⟨y, hex_all.mono (by omega) (fun _ h => h), hyb, hx₄m, hx₄_ff, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun i => ?_, fun i => ?_⟩ <;>
     simp [y, x₉, x₈, x₇, x₆, x₅, hx₄_base, hpres₄_eReg, hcnt, hx₄_hp, hx₄_cp,

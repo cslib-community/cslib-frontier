@@ -413,7 +413,7 @@ private theorem computable_netReply (F : PrimeOrderGroupFamily) (C : Finset (Fin
     (hk : ComputableInPolyTime k enc (encFinite (Fin 7))) :
     ComputableInPolyTime (fun a => crsCommitRealNetPort.reply
       (netReplyOf F (desc a) (crs a) C (g a) (i a) (k a))) enc encBits := by
-  let eCRS := encSum (encOption encCRSTriple) encCRSTriple
+  let eCRS := encSum (encSilentOption encCRSTriple) encCRSTriple
   have hraw {r : α → CRSCommitNetR} (hr : ComputableInPolyTime r enc crsCommitRawNetPort.reply) :
       ComputableInPolyTime (fun a => crsCommitRealNetPort.reply (.inr (.inl (r a)))) enc encBits :=
     ((ComputableInPolyTime.sumInr fcomPartyPort.reply

@@ -148,7 +148,8 @@ theorem evalOpCertificate_hasDegree (enc : M.Encoding)
     (evalOpCertificate enc N config c o).HasDegree D := by
   have h1 : 1 ≤ D := by omega
   have hNone :
-      (const (α := α) (ei := ei) (em := encOption (encoding (r := r) enc)) none).HasDegree D :=
+      (const (α := α) (ei := ei) (em := encSilentOption (encoding (r := r) enc)) none).HasDegree
+        D :=
     const_hasDegree none h1
   cases o with
   | const d literal =>

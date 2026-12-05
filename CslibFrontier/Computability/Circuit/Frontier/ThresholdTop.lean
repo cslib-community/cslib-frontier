@@ -849,20 +849,8 @@ private theorem ncard_realizedEdge_le_min {σ : Signature.{v}} {U : Type u} [Fin
     have hsub : B₀.edgeOf s '' B₀.accepted ⊆ B₀.edges s := by
       rintro _ ⟨x, hx, rfl⟩
       exact B₀.edgeOf_mem_edges hx (Nat.lt_succ_of_lt hs)
-    have hF : ((L.network ()).frontier lay s ∪ (L.network ()).frontier lay (s + 1)).ncard +
-        ((L.network ()).readAt (lay.symm ⟨s, hs⟩)).ncard ≤
-          ((liveNetwork p (fun _ => False) U).frontier lay s).ncard + 4 := by
-      have hU : ((L.network ()).frontier lay s ∪ (L.network ()).frontier lay (s + 1)).ncard ≤
-          ((L.network ()).frontier lay s).ncard + 3 :=
-        (ncard_le_ncard
-          (union_subset subset_union_left ((L.network ()).frontier_succ_subset lay hs))
-          (toFinite _)).trans ((ncard_union_le _ _).trans
-            (Nat.add_le_add_left (Compiler.maxDegreeLE le_rfl hfan _) _))
-      have hR : ((L.network ()).readAt (lay.symm ⟨s, hs⟩)).ncard ≤ 1 :=
-        Compiler.ncard_readAt_le _ _ _
-      have hf_eq : ((L.network ()).frontier lay s).ncard =
-          ((liveNetwork p (fun _ => False) U).frontier lay s).ncard := rfl
-      omega
+    have hF := Compiler.ncard_frontier_union_add_ncard_readAt_le
+      (I.withConstants (L.readout ())) (fun _ => univ) le_rfl hfan lay hs
     exact (ncard_le_ncard hsub (toFinite _)).trans
       (((L.network ()).ncard_edges_le lay hs).trans (Nat.pow_le_pow_right hq hF))
   · -- Component input bound: inside closed `W`, frontiers and `newly s` depend only on `readIn W`.

@@ -92,7 +92,7 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
   have hbound := encCountState_bound_budget hreg
   have hi := encCountState_idx_budget hreg
   have hstep : ComputableInSpace (sumStep f) (encProd encCountState encA)
-      (encOption encCountState)
+      (encSilentOption encCountState)
       fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) :=
     (budget_ite (budget_natLt hi hbound)
       (budget_optionSome (encCountState_mk_budget hbound (budget_natSucc hi)

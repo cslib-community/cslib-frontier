@@ -48,15 +48,15 @@ example (c : ℕ) (op : model.operations.Op) (t : model.tests.Op) :
 -- machine existence, not a RAM implementation axiom.
 example :
     Nonempty (NativeCertificate (fun p => model.address p.1 p.2)
-      (encProd encNat encNat) (encOption encNat)) ∧
+      (encProd encNat encNat) (encSilentOption encNat)) ∧
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
-      ∀ p, tm.Computes (encProd encNat encNat p) (encOption encNat (model.address p.1 p.2)) :=
+      ∀ p, tm.Computes (encProd encNat encNat p) (encSilentOption encNat (model.address p.1 p.2)) :=
   ⟨NativeCertificate.nonempty_iff_isComputable.mpr nativePrimitives.address.isComputable,
    isComputable_iff.mp nativePrimitives.address.isComputable⟩
 
 -- Composition exposes the intermediate-dependent bounds and remains polynomial.
 private noncomputable def present : NativeCertificate
-    (fun x : Option ℕ => x.isSome) (encOption encNat) encBool :=
+    (fun x : Option ℕ => x.isSome) (encSilentOption encNat) encBool :=
   .ofPolyTime (ComputableInPolyTime.optionIsSome (ComputableInPolyTime.of_eq fun _ => rfl))
 
 private noncomputable def addressAccepted := present.comp nativePrimitives.address
@@ -79,43 +79,43 @@ example (p : ℕ × ℕ) :
 example (op : Cslib.WordRAM.StandardOp) (opAdd : Cslib.WordRAM.Basis.additive.Op)
     (opArith : Cslib.WordRAM.Basis.arithmetic.Op) :
     ComputableInPolyTime (model.checkedOp ())
-      (encProd encNat (encPi encNat)) (encOption encNat) ∧
+      (encProd encNat (encPi encNat)) (encSilentOption encNat) ∧
     ComputableInPolyTime
       (fun k => (model.checkedConstant 7 k).getD 0) encNat encNat ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp (.bin .add))
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.exact.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.additive.genericModel.checkedOp opAdd)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.arithmetic.genericModel.checkedOp opArith)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) :=
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) :=
   ⟨by polytime, by polytime, by polytime, by polytime, by polytime, by polytime, by polytime⟩
 
 example (B : Cslib.WordRAM.Basis) (c : ℕ) (t : Option Bool) (op : Cslib.WordRAM.StandardOp) :
-    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encOption encNat) ∧
-    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encOption encNat) ∧
+    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) ∧
+    ComputableInPolyTime (B.genericModel.checkedConstant c) encUnary (encSilentOption encNat) ∧
     ComputableInPolyTime (fun p => B.genericModel.evalTest p.1 t p.2)
-      Cslib.WordRAM.encWidthOperands (encOption encBool) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encBool) ∧
     ComputableInPolyTime (fun p => B.genericModel.address p.1 p.2)
-      (encProd encUnary encNat) (encOption encNat) ∧
+      (encProd encUnary encNat) (encSilentOption encNat) ∧
     ComputableInPolyTime (fun p => B.genericModel.validMove p.1 p.2)
       (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime (fun p => B.genericModel.validPC p.1 p.2)
       (encProd encUnary encNat) encBool ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.standard.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) ∧
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) ∧
     ComputableInPolyTime
       (Cslib.WordRAM.Basis.exact.genericModel.checkedOp op)
-      Cslib.WordRAM.encWidthOperands (encOption encNat) :=
+      Cslib.WordRAM.encWidthOperands (encSilentOption encNat) :=
   ⟨by polytime, by fun_prop, by polytime, by polytime, by polytime, by polytime,
    by fun_prop, by fun_prop⟩
 

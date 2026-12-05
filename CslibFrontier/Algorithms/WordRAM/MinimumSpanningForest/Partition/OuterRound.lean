@@ -326,6 +326,208 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
   obtain ⟨e', he', hw', _⟩ := W.hent_prop p hp
   rw [hw', show e' = eIdx from Fin.ext (he'.symm.trans hpe)] at hle; omega
 
+/-- Vertices marked dead in the workspace `dead` array of `mem`. -/
+abbrev PartLayout.deadVerts {w n : ℕ} (L : PartLayout w n) (mem : ℕ → ℕ) : Finset (Fin n) :=
+  Finset.univ.filter fun x : Fin n => mem (L.bufBase + x.val) ≠ 0
+
+/-- The component of a partition round, its two metadata entries, the stored edge and lift
+blocks, and its relation to the vertices marked before the round. The offsets count edges
+and vertices already written, respectively. -/
+structure StoredPartitionRound {w n : ℕ} (L : PartLayout w n) (i edgeOffset liftOffset : ℕ)
+    (previous : Finset (Fin n)) (round : PartitionRoundWitness n) (mem : ℕ → ℕ) : Prop where
+  /-- The first metadata word stores the number of local vertices. -/
+  meta_numVerts : mem (L.bufBase + 6 * n + 3 * i) = round.numVerts
+  /-- The second metadata word stores the number of local edges. -/
+  meta_numEdges : mem (L.bufBase + 6 * n + 3 * i + 1) = round.compLocal.length
+  /-- The third metadata word locates the new edge block. -/
+  meta_edgeBase : mem (L.bufBase + 6 * n + 3 * i + 2) =
+    L.bufBase + 14 * n + 2 * L.es.length + 4 * edgeOffset
+  /-- The lift metadata word locates the new lift table. -/
+  meta_liftBase : mem (L.bufBase + 9 * n + i) = L.bufBase + 4 * n + liftOffset
+  /-- The local edges occupy the appended component edge block. -/
+  comp_mem : HoldsIndexedEdges (L.bufBase + 14 * n + 2 * L.es.length + 4 * edgeOffset)
+    round.compLocal mem
+  /-- The appended lift table stores the local-to-global vertex map. -/
+  lift_mem : ∀ k : Fin round.numVerts,
+    mem (L.bufBase + 4 * n + liftOffset + k.val) = (round.lift k).val
+  /-- The component size counts its distinct vertices. -/
+  card_verts : round.verts.card = round.numVerts
+  /-- The new component contains at least one vertex. -/
+  numVerts_pos : 1 ≤ round.numVerts
+  /-- The component respects the configured size bound. -/
+  numVerts_le : round.numVerts ≤ L.maxsize
+  /-- A component with edges has at most twice as many vertices as edges. -/
+  numVerts_le_two_mul : 1 ≤ round.compLocal.length → round.numVerts ≤ 2 * round.compLocal.length
+  /-- Distinct local vertices lift to distinct global vertices. -/
+  lift_injective : Function.Injective round.lift
+  /-- The local edge multigraph is simple. -/
+  isSimple : IsSimple (edgeEnds (round.compLocal.map IndexedEdge.toWeighted))
+  /-- Both ends of every lifted edge belong to the component. -/
+  compGlobal_verts : ∀ e ∈ round.compGlobal, e.u ∈ round.verts ∧ e.v ∈ round.verts
+  /-- The emitted edges include the tree edges with multiplicity. -/
+  tree_subperm : round.tree.treeEdges.Subperm (round.compGlobal.map IndexedEdge.toWeighted)
+  /-- At most one vertex was already dead before the round. -/
+  inter_dead_card_le_one : (round.verts ∩ previous).card ≤ 1
+  /-- A previously dead component vertex is the final vertex popped. -/
+  last_of_dead : ∀ x ∈ round.verts, x ∈ previous →
+    ∃ hpos : 0 < round.tree.numSteps,
+      x = round.tree.vOut ⟨round.tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩
+
+/-- Postconditions of `partRunRound` at the scanned vertex `u`. The witness identifies the
+component and its edge lists, describes the resulting workspace and heap, and records why the
+round stopped and how much it cost. The theorem supplies it at the actual result and memory. -/
+structure PartitionRoundExecution {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
+    (dead0 inCur0 edgeState0 : ℕ → ℕ) (u : Fin n) (st0 res : PartOuterState)
+    (s' : Memory.State) where
+  /-- The component and DJP tree constructed by this execution. -/
+  round : PartitionRoundWitness n
+  /-- Input indices emitted as component edges, in order. -/
+  emitted : List (Fin L.es.length)
+  /-- Input indices newly marked corrupt, in order. -/
+  corrupt : List (Fin L.es.length)
+  /-- Indexed edges selected by the DJP tree. -/
+  treeIndexed : List (IndexedEdge n)
+  /-- Every primitive operation in the round is safe. -/
+  safe : partRunRoundSafe w (L.toEnv, st0) s₀
+  /-- The execution history realizes the memory specification. -/
+  validHistory : (Memory.spec w).ValidHistory s₀
+    ((Memory.spec w).clientHistory s₀ (partRunRound (L.toEnv, st0)))
+  /-- The vertex scan advances once. -/
+  vertex_succ : res.u = u.val + 1
+  /-- The round adds one component. -/
+  numComps_succ : res.numComps = st0.numComps + 1
+  /-- The component edge prefix grows monotonically. -/
+  cEdgeLen_mono : st0.cEdgeLen ≤ res.cEdgeLen
+  /-- The corrupt-edge prefix grows monotonically. -/
+  mcLen_mono : st0.mcLen ≤ res.mcLen
+  /-- The round preserves the allocation frontier. -/
+  frontier_eq : s'.frontier = s₀.frontier
+  /-- The final memory is well formed. -/
+  wellFormed : Memory.WellFormed w s'
+  /-- Cells whose values changed lie in the heap pools, scratch space or appended output blocks. -/
+  modified : ∀ x, s'.mem x ≠ s₀.mem x →
+      InSHPool 0 0 (2 * L.es.length) (4 * L.es.length)
+        ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ x ∨
+      (L.bufBase ≤ x ∧ x < L.bufBase + 4 * n) ∨
+      (L.bufBase + 4 * n + st0.cLiftLen ≤ x ∧ x < L.bufBase + 4 * n + res.cLiftLen) ∨
+      (L.bufBase + 6 * n + 3 * st0.numComps ≤ x ∧ x < L.bufBase + 6 * n + 3 * (st0.numComps + 1)) ∨
+      x = L.bufBase + 9 * n + st0.numComps ∨
+      (L.bufBase + 10 * n + 4 * st0.tLen ≤ x ∧ x < L.bufBase + 10 * n + 4 * res.tLen) ∨
+      (L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + 2 * L.es.length) ∨
+      (L.bufBase + 14 * n + 2 * L.es.length + 4 * st0.cEdgeLen ≤ x ∧
+        x < L.bufBase + 14 * n + 2 * L.es.length + 4 * res.cEdgeLen) ∨
+      (L.bufBase + 14 * n + 6 * L.es.length + 4 * st0.mcLen ≤ x ∧
+        x < L.bufBase + 14 * n + 6 * L.es.length + 4 * res.mcLen)
+  /-- The item pool retains its base address. -/
+  itemBase_eq : res.sh.itemBase = L.itemBase
+  /-- The node pool retains its base address. -/
+  nodeBase_eq : res.sh.nodeBase = L.nodeBase
+  /-- The root list is empty at the next round. -/
+  firstRoot_eq_zero : res.sh.firstRoot = 0
+  /-- The heap retains the partition rank threshold. -/
+  rankThreshold_eq : res.sh.rankThreshold = partRankThreshold
+  /-- The number of allocated items grows monotonically. -/
+  itemCount_mono : st0.sh.itemCount ≤ res.sh.itemCount
+  /-- At most two nodes have been allocated per item. -/
+  nodeCount_le : res.sh.nodeCount ≤ 2 * res.sh.itemCount
+  /-- The resulting empty heap satisfies the heap invariant. -/
+  heap : SHInv w res.sh.itemCount res.sh.nodeCount (2 * L.es.length) (4 * L.es.length)
+    res.sh [] (fun _ => 0) s'
+  /-- Each new corrupt edge is paid for by sixteen allocated items. -/
+  corruptCharge : 16 * (res.mcLen - st0.mcLen) ≤ res.sh.itemCount - st0.sh.itemCount
+  /-- The two stored edge prefixes are bounded by the number of flagged inputs. -/
+  claimedCount : res.cEdgeLen + res.mcLen ≤
+      (Finset.univ.filter (fun i : Fin L.es.length => s'.mem (L.bufBase + 14 * n + i.val) ≠ 0)).card
+  /-- The lift prefix advances by the component size. -/
+  liftLen_eq : res.cLiftLen = st0.cLiftLen + round.numVerts
+  /-- The tree edge prefix advances by the number of stored tree edges. -/
+  treeLen_eq : res.tLen = st0.tLen + treeIndexed.length
+  /-- One tree edge is stored per DJP step. -/
+  treeIndexed_length : treeIndexed.length = round.tree.numSteps
+  /-- Forgetting indices recovers the DJP tree edges. -/
+  treeIndexed_map : treeIndexed.map IndexedEdge.toWeighted = round.tree.treeEdges
+  /-- Every tree edge comes from a previously unclaimed input edge. -/
+  treeIndexed_source : ∀ e ∈ treeIndexed,
+    ∃ eIdx : Fin L.es.length, e = L.es[eIdx.val] ∧ edgeState0 eIdx.val = 0
+  /-- The new tree edges occupy the suffix of the tree edge array. -/
+  tree_mem : HoldsIndexedEdges (L.bufBase + 10 * n + 4 * st0.tLen) treeIndexed s'.mem
+  /-- The emitted input indices have no duplicates. -/
+  emitted_nodup : emitted.Nodup
+  /-- The newly corrupt input indices have no duplicates. -/
+  corrupt_nodup : corrupt.Nodup
+  /-- The emitted and corrupt index lists are disjoint. -/
+  emitted_not_corrupt : ∀ eIdx : Fin L.es.length, eIdx ∈ emitted → eIdx ∉ corrupt
+  /-- The local edge count is the growth of the component edge prefix. -/
+  compLocal_length : round.compLocal.length = res.cEdgeLen - st0.cEdgeLen
+  /-- The newly corrupt edge count is the growth of the corrupt edge prefix. -/
+  corrupt_length : corrupt.length = res.mcLen - st0.mcLen
+  /-- The corrupt indices select precisely the recorded corrupt edges. -/
+  corrEdges_eq : round.corrEdges = corrupt.map (fun eIdx => L.es[eIdx.val]'eIdx.isLt)
+  /-- Lifting the local edges recovers the emitted indexed edges. -/
+  compGlobal_eq : round.compGlobal = emitted.map (fun eIdx => L.es[eIdx.val]'eIdx.isLt)
+  /-- The newly corrupt edges occupy the appended corrupt edge block. -/
+  corr_mem : HoldsIndexedEdges (L.bufBase + 14 * n + 6 * L.es.length + 4 * st0.mcLen)
+    round.corrEdges s'.mem
+  /-- The DJP tree starts at the scanned vertex. -/
+  root_eq : round.tree.root = u
+  /-- The scanned vertex belongs to the component. -/
+  vertex_mem : u ∈ round.verts
+  /-- The round marks its vertices dead and preserves other dead flags. -/
+  dead_update : ∀ x : Fin n, s'.mem (L.bufBase + x.val) = if x ∈ round.verts then 1 else dead0 x.val
+  /-- A component vertex receives the new component identifier. -/
+  inCur_of_mem : ∀ x : Fin n, x ∈ round.verts → s'.mem (L.bufBase + n + x.val) = st0.numComps + 1
+  /-- Other vertices keep their previous identifiers. -/
+  inCur_of_notMem : ∀ x : Fin n, x ∉ round.verts → s'.mem (L.bufBase + n + x.val) = inCur0 x.val
+  /-- Emission and corruption set their respective edge flags. -/
+  edgeState_update : ∀ i : Fin L.es.length, s'.mem (L.bufBase + 14 * n + i.val) =
+    if i ∈ emitted then 1 else if i ∈ corrupt then 2 else edgeState0 i.val
+  /-- An input edge is emitted exactly when unclaimed with both ends in the component. -/
+  mem_emitted_iff : ∀ eIdx : Fin L.es.length, eIdx ∈ emitted ↔
+        edgeState0 eIdx.val = 0 ∧ (L.es[eIdx.val]'eIdx.isLt).u ∈ round.verts ∧
+          (L.es[eIdx.val]'eIdx.isLt).v ∈ round.verts
+  /-- Each newly corrupt input edge was previously unclaimed. -/
+  corrupt_unclaimed : ∀ eIdx ∈ corrupt, edgeState0 eIdx.val = 0
+  /-- The tree edge count is bounded by the final number of dead vertices. -/
+  treeLen_le_dead : res.tLen ≤ (L.deadVerts s'.mem).card
+  /-- The lift count is bounded by the dead vertex and component counts. -/
+  liftLen_le : res.cLiftLen ≤ (L.deadVerts s'.mem).card + (st0.numComps + 1)
+  /-- The resulting components are bounded by the final number of dead vertices. -/
+  numComps_le_dead : st0.numComps + 1 ≤ (L.deadVerts s'.mem).card
+  /-- Allocated items and remaining degree together fit in the item pool. -/
+  remainingCapacity :
+    res.sh.itemCount + remDeg n L.offBase s'.mem (L.deadVerts s'.mem) ≤ 2 * L.es.length
+  /-- The round writes its component at the old cursor positions. -/
+  stored : StoredPartitionRound L st0.numComps st0.cEdgeLen st0.cLiftLen
+    (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0) round s'.mem
+  /-- The tree stopped at the size bound, an earlier component or exhaustion of crossing edges. -/
+  stop : L.maxsize ≤ round.verts.card ∨
+    (round.verts ∩ (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0)).Nonempty ∨
+      ∀ eIdx : Fin L.es.length, edgeState0 eIdx.val = 0 →
+        ¬((L.es[eIdx.val]'eIdx.isLt).u ∈ round.verts ↔ (L.es[eIdx.val]'eIdx.isLt).v ∉ round.verts)
+  /-- An unclaimed, un-emitted and uncorrupted crossing edge bounds the pop weight. -/
+  uncorrupted_weight : ∀ eIdx : Fin L.es.length,
+    edgeState0 eIdx.val = 0 → eIdx ∉ emitted → eIdx ∉ corrupt → ∀ s_step : Fin round.tree.numSteps,
+      ((L.es[eIdx.val]'eIdx.isLt).u ∈ round.tree.treeVerts s_step.val ↔
+        (L.es[eIdx.val]'eIdx.isLt).v ∉ round.tree.treeVerts s_step.val) →
+      round.tree.wPop s_step ≤ (L.es[eIdx.val]'eIdx.isLt).weight
+  /-- The round satisfies the amortized memory-cost bound. -/
+  cost : memoryCost (partRunRound (L.toEnv, st0)) s₀ +
+      2465 * remDeg n L.offBase s'.mem (L.deadVerts s'.mem) +
+      295 * (2 * L.es.length - res.sh.itemCount) ≤
+    2465 * remDeg n L.offBase s₀.mem (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0) +
+      295 * (2 * L.es.length - st0.sh.itemCount) + 6 * round.numVerts + 19
+
+/-- Each DJP tree edge comes from an input edge that was unclaimed when the round started. -/
+theorem PartitionRoundExecution.treeEdge_source {w n : ℕ} {L : PartLayout w n}
+    {s₀ s' : Memory.State} {dead0 inCur0 edgeState0 : ℕ → ℕ} {u : Fin n} {st0 res : PartOuterState}
+    (R : PartitionRoundExecution L s₀ dead0 inCur0 edgeState0 u st0 res s')
+    {e : WeightedEdge n ℕ} (he : e ∈ R.round.tree.treeEdges) :
+    ∃ i : Fin L.es.length, (L.es[i.val]).toWeighted = e ∧ edgeState0 i.val = 0 := by
+  rw [← R.treeIndexed_map, List.mem_map] at he
+  obtain ⟨ei, hei, rfl⟩ := he
+  obtain ⟨i, rfl, hi⟩ := R.treeIndexed_source ei hei
+  exact ⟨i, rfl, hi⟩
+
 /-- Full specification of `partRunRound`: initializes DJP from live vertex `u`, runs `partDjpLoop`,
 and finalizes emission via `partRoundFinish`, producing a valid `PartitionRoundWitness` and proving
 `memoryCost prog s₀ + 2465 * remDeg' + 295 * (2 * m - ic') ≤ 2465 * remDeg + 295 * (2 * m - ic₀) +
@@ -355,98 +557,14 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       (Finset.univ.filter (fun i : Fin L.es.length => edgeState0 i.val ≠ 0)).card)
     (hcap_rem₀ : h₀.itemCount + remDeg n L.offBase s₀.mem
       (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)) ≤ 2 * L.es.length) :
-    let m := L.es.length
     let st0 : PartOuterState := ⟨u.val, numComps, cEdgeLen0, cLiftLen0, mcLen0, tLen0, h₀⟩
     let prog := partRunRound (L.toEnv, st0)
     let res := (Memory.spec 0).clientResult s₀ prog
     let s' := (Memory.spec 0).clientState s₀ prog
-    let deadSet := Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)
-    partRunRoundSafe w (L.toEnv, st0) s₀ ∧
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
-    res.u = u.val + 1 ∧ res.numComps = numComps + 1 ∧
-    cEdgeLen0 ≤ res.cEdgeLen ∧ mcLen0 ≤ res.mcLen ∧
-    s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
-    (∀ x, s'.mem x ≠ s₀.mem x →
-      InSHPool 0 0 (2 * m) (4 * m)
-        ⟨L.itemBase, L.nodeBase, 0, 0, 0, partRankThreshold⟩ x ∨
-      (L.bufBase ≤ x ∧ x < L.bufBase + 4 * n) ∨
-      (L.bufBase + 4 * n + cLiftLen0 ≤ x ∧ x < L.bufBase + 4 * n + res.cLiftLen) ∨
-      (L.bufBase + 6 * n + 3 * numComps ≤ x ∧ x < L.bufBase + 6 * n + 3 * (numComps + 1)) ∨
-      x = L.bufBase + 9 * n + numComps ∨
-      (L.bufBase + 10 * n + 4 * tLen0 ≤ x ∧ x < L.bufBase + 10 * n + 4 * res.tLen) ∨
-      (L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + 2 * m) ∨
-      (L.bufBase + 14 * n + 2 * m + 4 * cEdgeLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 2 * m + 4 * res.cEdgeLen) ∨
-      (L.bufBase + 14 * n + 6 * m + 4 * mcLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 6 * m + 4 * res.mcLen)) ∧
-    res.sh.itemBase = L.itemBase ∧ res.sh.nodeBase = L.nodeBase ∧ res.sh.firstRoot = 0 ∧
-    res.sh.rankThreshold = partRankThreshold ∧
-    h₀.itemCount ≤ res.sh.itemCount ∧ res.sh.nodeCount ≤ 2 * res.sh.itemCount ∧
-    SHInv w res.sh.itemCount res.sh.nodeCount (2 * m) (4 * m) res.sh [] (fun _ => 0) s' ∧
-    16 * (res.mcLen - mcLen0) ≤ res.sh.itemCount - h₀.itemCount ∧
-    res.cEdgeLen + res.mcLen ≤
-      (Finset.univ.filter (fun i : Fin m => s'.mem (L.bufBase + 14 * n + i.val) ≠ 0)).card ∧
-    ∃ (r : PartitionRoundWitness n) (emittedIdx corrEmitted : List (Fin m))
-        (treeIndexed : List (IndexedEdge n)),
-      let deadSet' := Finset.univ.filter (fun x : Fin n => s'.mem (L.bufBase + x.val) ≠ 0)
-      res.cLiftLen = cLiftLen0 + r.numVerts ∧
-      res.tLen = tLen0 + treeIndexed.length ∧
-      treeIndexed.length = r.tree.numSteps ∧
-      treeIndexed.map IndexedEdge.toWeighted = r.tree.treeEdges ∧
-      (∀ e ∈ treeIndexed, ∃ eIdx : Fin m, e = L.es[eIdx.val] ∧ edgeState0 eIdx.val = 0) ∧
-      HoldsIndexedEdges (L.bufBase + 10 * n + 4 * tLen0) treeIndexed s'.mem ∧
-      emittedIdx.Nodup ∧ corrEmitted.Nodup ∧
-      (∀ eIdx : Fin m, eIdx ∈ emittedIdx → eIdx ∉ corrEmitted) ∧
-      r.compLocal.length = res.cEdgeLen - cEdgeLen0 ∧
-      corrEmitted.length = res.mcLen - mcLen0 ∧
-      r.corrEdges = corrEmitted.map (fun eIdx => L.es[eIdx.val]'eIdx.isLt) ∧
-      HoldsIndexedEdges (L.bufBase + 14 * n + 2 * m + 4 * cEdgeLen0) r.compLocal s'.mem ∧
-      r.compGlobal = emittedIdx.map (fun eIdx => L.es[eIdx.val]'eIdx.isLt) ∧
-      HoldsIndexedEdges (L.bufBase + 14 * n + 6 * m + 4 * mcLen0) r.corrEdges s'.mem ∧
-      (∀ k : Fin r.numVerts, s'.mem (L.bufBase + 4 * n + cLiftLen0 + k.val) = (r.lift k).val) ∧
-      s'.mem (L.bufBase + 6 * n + 3 * numComps) = r.numVerts ∧
-      s'.mem (L.bufBase + 6 * n + 3 * numComps + 1) = r.compLocal.length ∧
-      s'.mem (L.bufBase + 6 * n + 3 * numComps + 2) = L.bufBase + 14 * n + 2 * m + 4 * cEdgeLen0 ∧
-      s'.mem (L.bufBase + 9 * n + numComps) = L.bufBase + 4 * n + cLiftLen0 ∧
-      r.tree.root = u ∧ u ∈ r.verts ∧ r.verts.card = r.numVerts ∧
-      1 ≤ r.numVerts ∧ r.numVerts ≤ L.maxsize ∧
-      (1 ≤ r.compLocal.length → r.numVerts ≤ 2 * r.compLocal.length) ∧
-      Function.Injective r.lift ∧
-      IsSimple (edgeEnds (r.compLocal.map IndexedEdge.toWeighted)) ∧
-      (∀ e ∈ r.compGlobal, e.u ∈ r.verts ∧ e.v ∈ r.verts) ∧
-      r.tree.treeEdges.Subperm (r.compGlobal.map IndexedEdge.toWeighted) ∧
-      (∀ x : Fin n, s'.mem (L.bufBase + x.val) = if x ∈ r.verts then 1 else dead0 x.val) ∧
-      (∀ x : Fin n, x ∈ r.verts → s'.mem (L.bufBase + n + x.val) = numComps + 1) ∧
-      (∀ x : Fin n, x ∉ r.verts → s'.mem (L.bufBase + n + x.val) = inCur0 x.val) ∧
-      (∀ i < m, s'.mem (L.bufBase + 14 * n + i) =
-        if ∃ hlt : i < m, (⟨i, hlt⟩ : Fin m) ∈ emittedIdx then 1
-        else if ∃ hlt : i < m, (⟨i, hlt⟩ : Fin m) ∈ corrEmitted then 2
-        else edgeState0 i) ∧
-      (∀ eIdx : Fin m, eIdx ∈ emittedIdx ↔
-        edgeState0 eIdx.val = 0 ∧ (L.es[eIdx.val]'eIdx.isLt).u ∈ r.verts ∧
-          (L.es[eIdx.val]'eIdx.isLt).v ∈ r.verts) ∧
-      (∀ eIdx ∈ corrEmitted, edgeState0 eIdx.val = 0) ∧
-      res.tLen ≤ deadSet'.card ∧ res.cLiftLen ≤ deadSet'.card + (numComps + 1) ∧
-      numComps + 1 ≤ deadSet'.card ∧
-      res.sh.itemCount + remDeg n L.offBase s'.mem deadSet' ≤ 2 * m ∧
-      (r.verts ∩ deadSet).card ≤ 1 ∧
-      (L.maxsize ≤ r.verts.card ∨ (r.verts ∩ deadSet).Nonempty ∨
-        (∀ eIdx : Fin m, edgeState0 eIdx.val = 0 →
-          ¬((L.es[eIdx.val]'eIdx.isLt).u ∈ r.verts ↔
-            (L.es[eIdx.val]'eIdx.isLt).v ∉ r.verts))) ∧
-      (∀ eIdx : Fin m, edgeState0 eIdx.val = 0 → eIdx ∉ emittedIdx → eIdx ∉ corrEmitted →
-        ∀ s_step : Fin r.tree.numSteps,
-          ((L.es[eIdx.val]'eIdx.isLt).u ∈ r.tree.treeVerts s_step.val ↔
-            (L.es[eIdx.val]'eIdx.isLt).v ∉ r.tree.treeVerts s_step.val) →
-          r.tree.wPop s_step ≤ (L.es[eIdx.val]'eIdx.isLt).weight) ∧
-      (∀ x ∈ r.verts, x ∈ deadSet →
-        ∃ hpos : 0 < r.tree.numSteps,
-          x = r.tree.vOut ⟨r.tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩) ∧
-      memoryCost prog s₀ + 2465 * remDeg n L.offBase s'.mem deadSet' +
-        295 * (2 * m - res.sh.itemCount) ≤
-        2465 * remDeg n L.offBase s₀.mem deadSet + 295 * (2 * m - h₀.itemCount) +
-          6 * r.numVerts + 19 := by
-  intro m st0 prog res s' deadSet
+    Nonempty (PartitionRoundExecution L s₀ dead0 inCur0 edgeState0 u st0 res s') := by
+  intro st0 prog res s'
+  let m := L.es.length
+  let deadSet := Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)
   have := L.hn_pos
   have hu_not_dead : u ∉ deadSet := by simp [deadSet, hu_alive]
   have hnc : numComps < n :=
@@ -531,27 +649,45 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       compLocal := compLocal, corrEdges := corrEmitted.map fun eIdx => L.es[eIdx.val]'eIdx.isLt }
   have hglobal : r.compGlobal = emittedIdx.map (fun eIdx => L.es[eIdx.val]'eIdx.isLt) := hmap_cp
   change res = res' at hres_eq; change s' = s₃ at hst_eq
-  rw [hres_eq, hst_eq, hhn_res, hl_eq, htl_res, hdeadSet']
-  dsimp only; rw [hrem₃]
-  refine ⟨by
-      rw [partRunRoundSafe_def]; dsimp only [st0]; rw [h_h1, h_s1, h_st1, h_s2]
-      exact ⟨L.h16, hcid_fit, hsafe_in, hsafe_lp, hsafe_fn⟩,
-    hvh, hres1, hres21, hce_le, hmc_ge, hfr_fn.trans (W.hfr.trans hfr₀.symm),
-    hwf_fn, hmod_all, rfl, rfl, rfl, rfl, W.hic_ge, hnc_next, hsh_next, hmc_diff, hclaim_fn,
-    r, emittedIdx, corrEmitted, W.treeIndexed, rfl, W.htree_len ▸ W.htlen,
-    W.htree_len, W.htree_w, W.htree_src, htree_fn, hnd_em, hnd_cr, hdisj_ec, hlen_cp, hlen_cr,
-    rfl, hhold_cp, hglobal, hhold_cr, hlifts_fn, hm0, hm1.trans hlen_cp.symm, hm2, hm3,
-    W.hroot, hu_in_Vi, hcard_Vi, le_of_le_of_eq (Nat.succ_pos _) W.hsize.symm, W.hsize_le,
-    fun h => by dsimp only [r] at h ⊢; have : size = W.D.numSteps + 1 := W.hsize; omega,
-    fun a b hab => Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab),
-    ?_, fun e he => let ⟨eIdx, he_in, h⟩ := List.mem_map.mp (hglobal ▸ he);
-      h ▸ ((hemit_iff eIdx).mp he_in).2,
-    hglobal ▸ htree_sub, hdead_fn, fun x hx => (hincur_fn x).trans (W.hincur_in x hx).1,
-    fun x hx => (hincur_fn x).trans (W.hincur_out x hx), hest_fn, hemit_iff, hcorr_es0,
-    hcounts.2.1, hcounts.2.2.1, hcounts.2.2.2, hrem₂ _ ▸ W.hcap_rem, hinter_le, ?_, huncorr_fn,
-    fun x hx hx_dead => let hsd := W.hstop_dead x hx (Finset.mem_filter.mp hx_dead).2
-      ⟨hsd.2.2.1, hsd.2.2.2 hsd.2.2.1⟩, ?_⟩
-  · refine compactVertices_isSimple (lift := r.lift) hglobal ?_
+  rw [hres_eq, hst_eq]
+  obtain ⟨vertex, comps, edges, lifts, corrupt, treeLen, sh⟩ := res'
+  dsimp only at hhn_res hl_eq htl_res
+  subst sh lifts treeLen
+  refine ⟨?_⟩
+  apply PartitionRoundExecution.mk (round := r) (emitted := emittedIdx)
+    (corrupt := corrEmitted) (treeIndexed := W.treeIndexed)
+    (frontier_eq := hfr_fn.trans (W.hfr.trans hfr₀.symm)) (itemCount_mono := W.hic_ge)
+    (treeLen_eq := W.htree_len ▸ W.htlen) (treeIndexed_length := W.htree_len)
+    (treeIndexed_map := W.htree_w) (treeIndexed_source := W.htree_src)
+    (root_eq := W.hroot) (vertex_mem := hu_in_Vi)
+    (inCur_of_mem := fun x hx => (hincur_fn x).trans (W.hincur_in x hx).1)
+    (inCur_of_notMem := fun x hx => (hincur_fn x).trans (W.hincur_out x hx))
+    (edgeState_update := fun i => by simpa [i.isLt] using hest_fn i i.isLt)
+  all_goals try first | assumption | rfl
+  case safe =>
+    rw [partRunRoundSafe_def]; dsimp only [st0]; rw [h_h1, h_s1, h_st1, h_s2]
+    exact ⟨L.h16, hcid_fit, hsafe_in, hsafe_lp, hsafe_fn⟩
+  case treeLen_le_dead => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.1
+  case liftLen_le => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.2.1
+  case numComps_le_dead => simpa only [PartLayout.deadVerts, hdeadSet'] using hcounts.2.2.2
+  case remainingCapacity =>
+    rw [PartLayout.deadVerts, hdeadSet', hrem₃, ← hrem₂]; exact W.hcap_rem
+  case stored =>
+    apply StoredPartitionRound.mk (L := L) (round := r) (previous := deadSet)
+      (meta_numEdges := hm1.trans hlen_cp.symm)
+      (numVerts_pos := le_of_le_of_eq (Nat.succ_pos _) W.hsize.symm)
+      (numVerts_le := W.hsize_le)
+      (numVerts_le_two_mul := fun h => by
+        dsimp only [r] at h ⊢; have : size = W.D.numSteps + 1 := W.hsize; omega)
+      (lift_injective := fun a b hab => Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hab))
+      (compGlobal_verts := fun e he => let ⟨eIdx, he_in, h⟩ := List.mem_map.mp (hglobal ▸ he);
+        h ▸ ((hemit_iff eIdx).mp he_in).2)
+      (tree_subperm := hglobal ▸ htree_sub)
+      (last_of_dead := fun x hx hx_dead =>
+        let hsd := W.hstop_dead x hx (Finset.mem_filter.mp hx_dead).2
+        ⟨hsd.2.2.1, hsd.2.2.2 hsd.2.2.1⟩)
+    all_goals try assumption
+    refine compactVertices_isSimple (lift := r.lift) hglobal ?_
     rw [isSimple_iff] at hsimp_g ⊢
     refine ⟨fun i => ?_, fun i₁ i₂ hij => ?_⟩
     · simpa [edgeEnds, IndexedEdge.toWeighted] using
@@ -560,14 +696,17 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
         (a₂ := ⟨(emittedIdx[i₂.val]'(by simpa using i₂.isLt)).val, by simp⟩)
         (by simpa [edgeEnds, IndexedEdge.toWeighted] using hij)
       exact Fin.ext (hnd_em.getElem_inj_iff.mp (Fin.ext (by simpa using congrArg Fin.val h)))
-  · rcases le_or_gt L.maxsize size with hmax | hmax
+  case stop =>
+    rcases le_or_gt L.maxsize size with hmax | hmax
     · exact .inl (hcard_Vi ▸ hmax)
     · exact (em (hitPrev = 0)).elim (fun hp => .inr (.inr (hempty_fn hp hmax))) fun hp =>
         .inr (.inl (Finset.card_pos.mp (by
           dsimp only [r, PartitionRoundWitness.verts, deadSet]; rw [W.card_inter_dead]; simp [hp])))
-  · have hR := remDeg_anti (n := n) (offBase := L.offBase) (mem := s₀.mem)
+  case cost =>
+    rw [PartLayout.deadVerts, hdeadSet', hrem₃]
+    have hR := remDeg_anti (n := n) (offBase := L.offBase) (mem := s₀.mem)
       (Finset.subset_union_left (s₁ := deadSet) (s₂ := V_i))
-    dsimp only [djpPot, deadSet, V_i, m, r] at hpot_in hpot_lp hR ⊢
+    dsimp only [djpPot, deadSet, V_i, m, r, st0] at hpot_in hpot_lp hR ⊢
     simp only [hrem₂, ↓reduceIte, add_zero] at hpot_lp hcost_fn
     rw [← Nat.cast_le (α := ℚ)] at hcost hcost_fn ⊢
     push_cast [hR, W.hic_ge, W.hic_le, hsh₀.ic_max] at hcost hcost_fn hpot_in hpot_lp ⊢

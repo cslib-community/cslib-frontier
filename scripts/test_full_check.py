@@ -55,6 +55,7 @@ SOURCE_CHECK_NAMES = frozenset({
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
     "Long-proof notice (advisory)",
+    "Tactic adoption and hygiene notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
 })
@@ -298,6 +299,13 @@ class WorkflowParityTests(unittest.TestCase):
                                  "${{ !cancelled() && steps.build.outcome == 'success' }}")
                 self.assertGreater(names.index(name), names.index("lake lint"))
                 self.assertLess(names.index(name), names.index(report["name"]))
+        staleness_name = "Headline meaning-hash staleness report"
+        self.assertEqual(steps[staleness_name]["run"],
+                         "python3 -B scripts/audit_packet.py --check-stale")
+        self.assertEqual(steps[staleness_name]["continue-on-error"], "true")
+        self.assertEqual(steps[staleness_name]["if"], "${{ !cancelled() }}")
+        self.assertGreater(names.index(staleness_name), names.index("lake lint"))
+        self.assertLess(names.index(staleness_name), names.index(report["name"]))
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
@@ -464,6 +472,15 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         self.assertIn("RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}", step["env"])
         for name in ("Stage merge-group build outputs", "Upload merge-group build outputs"):
             self.assertIn("github.event_name == 'merge_group' &&", self.steps[names.index(name)]["if"])
+
+    def test_every_handoff_reader_can_be_told_to_download_with_gh_only(self):
+        readers = [step for step in self.steps
+                   if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
+        self.assertEqual([step.get("id") for step in readers],
+                         ["ancestor-handoff", "pr-handoff", "main-handoff"])
+        for step in readers:
+            self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
+            self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
 
     def test_no_later_step_runs_after_the_guard_fails(self):
         # A failed step skips every later step whose condition has no status function. Those that

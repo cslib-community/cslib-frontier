@@ -588,10 +588,10 @@ theorem range : ComputableInLogSpace List.range encUnary (encList encUnary) := b
 /-- **Looking up the element at a unary index** in a list, in logarithmic space. -/
 theorem getElem? {α : Type} (enc : α ↪ List Bool) :
     ComputableInLogSpace (fun p : List α × ℕ => p.1[p.2]?) (encProd (encList enc) encUnary)
-      (encOption enc) := by
+      (encSilentOption enc) := by
   refine lookupProgram.computableInLogSpace_of_reachesOut 1 fun ⟨l, k⟩ => ?_
   obtain ⟨s, fin, h, hhalt, rfl, hs⟩ := reachesOut_lookupProgram (enc := enc) (l := l) (k := k)
-  exact ⟨s, _, [], h, hhalt, by simp [encOption], hs⟩
+  exact ⟨s, _, [], h, hhalt, by simp [encSilentOption], hs⟩
 
 /-! ### Automation -/
 
@@ -617,7 +617,7 @@ theorem bitsDrop' {w : γ → List Bool} {k : γ → ℕ} (hw : ComputableInLogS
 @[fun_prop]
 theorem getElem?' {α : Type} {enc : α ↪ List Bool} {l : γ → List α} {k : γ → ℕ}
     (hl : ComputableInLogSpace l encIn (encList enc)) (hk : ComputableInLogSpace k encIn encUnary) :
-    ComputableInLogSpace (fun a => (l a)[k a]?) encIn (encOption enc) :=
+    ComputableInLogSpace (fun a => (l a)[k a]?) encIn (encSilentOption enc) :=
   (getElem? enc).comp' (pair hl hk)
 
 attribute [fun_prop] range

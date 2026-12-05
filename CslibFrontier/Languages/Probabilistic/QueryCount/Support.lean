@@ -15,14 +15,15 @@ public import CslibFrontier.Languages.Probabilistic.Semantics
 # Query budgets on possible outputs
 
 Connects query budgets (`Cslib.OracleComp.IsCostBounded`) with the possible outputs
-(`Cslib.OracleComp.support`) of an oracle computation, and records the unit query budget of
-`Cslib.ProbComp.unifFin`.
+(`Cslib.OracleComp.support`) of an oracle computation, and records the unit query budgets of
+`Cslib.ProbComp.unifFin` and `Cslib.ProbComp.uniform`.
 
 ## Main results
 
 * `Cslib.OracleComp.IsCostBounded.bind_on_support`: query cost budgets add under sequencing when
   the continuation is bounded on every possible output of the first computation.
 * `Cslib.ProbComp.isQueryBounded_unifFin`: `ProbComp.unifFin n` makes one oracle query.
+* `Cslib.ProbComp.isQueryBounded_uniform`: `ProbComp.uniform α` makes one oracle query.
 -/
 
 public section
@@ -56,6 +57,11 @@ namespace ProbComp
 /-- `unifFin n` makes one oracle query. -/
 theorem isQueryBounded_unifFin (n : ℕ) : (unifFin n).IsQueryBounded 1 :=
   OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1) n
+
+/-- `uniform α` makes one oracle query. -/
+theorem isQueryBounded_uniform (α : Type) [Fintype α] [Nonempty α] :
+    (uniform α).IsQueryBounded 1 :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_unifFin _)
 
 end ProbComp
 

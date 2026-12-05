@@ -28,10 +28,12 @@ Each hop is then a single-session experiment in which the environment also has d
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SSP.hybridReduction`: runs all sessions but `j₀`, forwarding the session
-  `j₀` to the package it is composed with.
-* `Cslib.Crypto.Protocols.SSP.hybridFamily`: the `k`-th hybrid, ideal below `k` and real above.
-* `Cslib.Crypto.Protocols.SSP.hybridDistinguisher`: the single-session distinguisher of a hop.
+* `Cslib.Crypto.Protocols.SSP.hybridReduction`, `Cslib.Crypto.Protocols.SSP.hybridReductionDep`:
+  run all sessions but `j₀`, forwarding the session `j₀` to the package they are composed with.
+* `Cslib.Crypto.Protocols.SSP.hybridFamily`: the `k`-th hybrid between two (possibly dependent)
+  session families, ideal below `k` and real above.
+* `Cslib.Crypto.Protocols.SSP.hybridDistinguisher`,
+  `Cslib.Crypto.Protocols.SSP.hybridDistinguisherDep`: the single-session distinguisher of a hop.
 * `Cslib.Crypto.Protocols.SSP.globalWorld`: sessions sharing a global package.
 * `Cslib.Crypto.Protocols.SSP.eucWorld`: one session with direct access to a global package.
 * `Cslib.Crypto.Protocols.SSP.globalReduction`, `Cslib.Crypto.Protocols.SSP.globalDistinguisher`:
@@ -39,10 +41,14 @@ Each hop is then a single-session experiment in which the environment also has d
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SSP.eval_run_hybridReduction_comp`: the reduction composed with a
+* `Cslib.Crypto.Protocols.SSP.eval_run_hybridReduction_comp`,
+  `Cslib.Crypto.Protocols.SSP.eval_run_hybridReductionDep_comp`: the reduction composed with a
   package `Q` behaves as the sessions with `Q` in the forwarded slot.
-* `Cslib.Crypto.Protocols.SSP.advantage_hybridFamily_succ`: each hop is a single-session advantage.
-* `Cslib.Crypto.Protocols.SSP.advantage_parFin_le_sum`: the multi-session hybrid bound.
+* `Cslib.Crypto.Protocols.SSP.advantage_hybridFamily_succ`,
+  `Cslib.Crypto.Protocols.SSP.advantage_hybridFamilyDep_succ`: each hop is a single-session
+  advantage.
+* `Cslib.Crypto.Protocols.SSP.advantage_parFin_le_sum`,
+  `Cslib.Crypto.Protocols.SSP.advantage_parFinDep_le_sum`: the multi-session hybrid bounds.
 * `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_hybridFamily_succ`,
   `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_le_sum`: the same with a global package.
 
@@ -158,92 +164,27 @@ private theorem eval_bind_pi_except {m : ℕ} {β : Fin m → Type} {γ : Type}
 
 end Glue
 
-/-! ### The hybrid reduction -/
+/-! ### Hybrid families and heterogeneous hybrid reduction -/
 
-section Stateful
+section DepStateful
 
-/-- The reduction for the session `j₀` of `m` sessions: it runs the closed packages `F j` of the
-sessions `j ≠ j₀` itself, each on its own state, and forwards the queries to the session `j₀` to
-the package it is composed with. -/
-@[expose] def hybridReduction {m : ℕ} (j₀ : Fin m)
-    (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E) : Machine E (sessionSpec m E) where
-  State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩).State
-  init := OracleComp.pi fun j =>
-    if h : j = j₀ then pure fun h' => absurd h h' else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩).init
-  handle q r :=
-    if h : q.1 = j₀ then (fun a => (a, r)) <$> ProbOracleComp.query q.2
-    else (fun x => (x.1, Function.update r q.1 fun _ => x.2)) <$>
-      ProbOracleComp.sample (Machine.closeProgram (((F ⟨q.1, h⟩).handle q.2).run (r q.1 h)))
-
-/-- The reduction forwards a query to the session `j₀`. -/
-private theorem hybridReduction_handle_self {m : ℕ} (j₀ : Fin m)
-    (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E) (e : ιE)
-    (r : (hybridReduction j₀ F).State) :
-    ((hybridReduction j₀ F).handle (j₀, e)).run r =
-      (fun (a : E e) => ((a, r) : sessionSpec m E (j₀, e) × (hybridReduction j₀ F).State)) <$>
-        ProbOracleComp.query (spec := E) e :=
-  dite_eq_left rfl
-
-/-- The reduction answers a query to a session `j ≠ j₀` itself, on the state of that session. -/
-private theorem hybridReduction_handle_of_ne {m : ℕ} {j₀ : Fin m}
-    (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E) {j : Fin m} (h : j ≠ j₀) (e : ιE)
-    (r : (hybridReduction j₀ F).State) :
-    ((hybridReduction j₀ F).handle (j, e)).run r =
-      (fun x => ((x.1, Function.update r j fun _ => x.2) :
-          sessionSpec m E (j, e) × (hybridReduction j₀ F).State)) <$>
-        ProbOracleComp.sample (Machine.closeProgram (((F ⟨j, h⟩).handle e).run (r j h))) :=
-  dite_eq_right h
-
-/-- The reduction for the session `j₀`, running the sessions `j ≠ j₀` with `G j` and composed with
-`G j₀` itself, behaves as the sessions `G`. -/
-private theorem eval_run_hybridReduction_comp_self {m : ℕ}
-    (G : Fin m → Machine OracleSpec.empty E) (j₀ : Fin m) (A : ProbOracleComp (sessionSpec m E) α) :
-    (((hybridReduction j₀ fun i => G i.val).comp (G j₀)).run A).eval = ((parFin G).run A).eval := by
-  refine eval_run_comp_eq_of_represent (hybridReduction j₀ fun i => G i.val) (G j₀) (parFin G)
-    (fun r t => glue (β := fun j => (G j).State) r t) ?_ ?_ A
-  · exact (eval_bind_pi_except (fun j => (G j).init) j₀ PMF.pure).trans (PMF.bind_pure _)
-  · rintro ⟨j, e⟩ r t
-    rw [parFin_handle G j e (glue (β := fun j => (G j).State) r t)]
-    by_cases h : j = j₀
-    · subst h
-      simp only [hybridReduction_handle_self, Machine.runFrom_map, Machine.runFrom_query,
-        glue_self (β := fun j => (G j).State) r t,
-        update_glue_self (β := fun j => (G j).State) r t, Machine.closeProgram_map,
-        ProbComp.eval_map, PMF.map_comp]
-      rfl
-    · simp only [hybridReduction_handle_of_ne _ h, Machine.runFrom_map, Machine.runFrom_sample,
-        glue_of_ne (β := fun j => (G j).State) r t h,
-        update_glue_of_ne (β := fun j => (G j).State) r t h, Machine.closeProgram_map,
-        Machine.closeProgram_sample, ProbComp.eval_map, PMF.map_comp]
-      rfl
-
-/-- **Hybrid reduction.** The reduction for the session `j₀`, running the sessions `j ≠ j₀` with
-`G j` and composed with a closed package `Q`, behaves as the sessions `G` with the session `j₀`
-replaced by `Q`. -/
-theorem eval_run_hybridReduction_comp {m : ℕ} (G : Fin m → Machine OracleSpec.empty E)
-    (j₀ : Fin m) (Q : Machine OracleSpec.empty E) (A : ProbOracleComp (sessionSpec m E) α) :
-    (((hybridReduction j₀ fun i => G i.val).comp Q).run A).eval =
-      ((parFin (Function.update G j₀ Q)).run A).eval := by
-  have hF : (fun i : {j : Fin m // j ≠ j₀} => G i.val) = fun i => Function.update G j₀ Q i.val :=
-    funext fun i => (Function.update_of_ne i.property Q G).symm
-  simpa only [Function.update_self, ← hF] using
-    eval_run_hybridReduction_comp_self (Function.update G j₀ Q) j₀ A
-
-/-- The `k`-th hybrid between two families: the sessions below `k` take the ideal component and
-the others the real one. -/
-@[expose] def hybridFamily {m : ℕ} {β : Type*} (real ideal : Fin m → β) (k : ℕ) : Fin m → β :=
+/-- The `k`-th hybrid between two (possibly dependent) session families: the sessions below `k`
+take the ideal component and the others take the real one. -/
+@[expose] def hybridFamily {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) (k : ℕ) :
+    (j : Fin m) → β j :=
   fun j => if j.val < k then ideal j else real j
 
-@[simp] theorem hybridFamily_zero {m : ℕ} {β : Type*} (real ideal : Fin m → β) :
+@[simp] theorem hybridFamily_zero {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) :
     hybridFamily real ideal 0 = real :=
   funext fun _ => ite_eq_right (Nat.not_lt_zero _)
 
-@[simp] theorem hybridFamily_self {m : ℕ} {β : Type*} (real ideal : Fin m → β) :
+@[simp] theorem hybridFamily_self {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) :
     hybridFamily real ideal m = ideal :=
   funext fun j => ite_eq_left j.isLt
 
-private theorem update_hybridFamily_real {m : ℕ} {β : Type*} (real ideal : Fin m → β)
-    (j₀ : Fin m) :
+/-- Updating slot `j₀` of the `j₀`-th hybrid back to `real j₀` leaves it unchanged. -/
+theorem update_hybridFamily_real {m : ℕ} {β : Fin m → Type*}
+    (real ideal : (j : Fin m) → β j) (j₀ : Fin m) :
     Function.update (hybridFamily real ideal j₀.val) j₀ (real j₀) =
       hybridFamily real ideal j₀.val := by
   funext j
@@ -251,8 +192,10 @@ private theorem update_hybridFamily_real {m : ℕ} {β : Type*} (real ideal : Fi
   · simp [hybridFamily]
   · rw [Function.update_of_ne h]
 
-private theorem update_hybridFamily_ideal {m : ℕ} {β : Type*} (real ideal : Fin m → β)
-    (j₀ : Fin m) :
+/-- Updating slot `j₀` of the `j₀`-th hybrid to `ideal j₀` advances it to the `(j₀ + 1)`-th
+hybrid. -/
+theorem update_hybridFamily_ideal {m : ℕ} {β : Fin m → Type*}
+    (real ideal : (j : Fin m) → β j) (j₀ : Fin m) :
     Function.update (hybridFamily real ideal j₀.val) j₀ (ideal j₀) =
       hybridFamily real ideal (j₀.val + 1) := by
   funext j
@@ -263,11 +206,185 @@ private theorem update_hybridFamily_ideal {m : ℕ} {β : Type*} (real ideal : F
     simp only [hybridFamily]
     split_ifs <;> first | rfl | omega
 
+private theorem isBounded_hybridFamily {m : ℕ} {ιI : Type} {I : ιI → Type}
+    {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    {real ideal : (j : Fin m) → Machine I (E j)} {k t : ℕ}
+    (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t) (j : Fin m) :
+    (hybridFamily real ideal k j).IsBounded t := by
+  dsimp only [hybridFamily]
+  split_ifs <;> [exact hideal j; exact hreal j]
+
+variable {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+
+/-- The reduction for session `j₀` of `m` heterogeneous sessions: runs `F ⟨j, h⟩` locally for
+`j ≠ j₀` and forwards session `j₀` queries to the composed package of interface `E j₀`. -/
+@[expose] def hybridReductionDep (j₀ : Fin m)
+    (F : (i : {j : Fin m // j ≠ j₀}) → Machine OracleSpec.empty (E i.val)) :
+    Machine (E j₀) (depSessionSpec E) where
+  State := (j : Fin m) → (h : j ≠ j₀) → (F ⟨j, h⟩).State
+  init := OracleComp.pi fun j =>
+    if h : j = j₀ then pure fun h' => absurd h h' else (fun s (_ : j ≠ j₀) => s) <$> (F ⟨j, h⟩).init
+  handle
+    | ⟨j, e⟩, r =>
+      if h : j = j₀ then
+        match j, h, e with
+        | _, rfl, e => (fun a => (a, r)) <$> ProbOracleComp.query (spec := E j₀) e
+      else (fun x => (x.1, Function.update r j fun _ => x.2)) <$>
+        ProbOracleComp.sample (Machine.closeProgram (((F ⟨j, h⟩).handle e).run (r j h)))
+
+private theorem hybridReductionDep_handle_self (j₀ : Fin m)
+    (F : (i : {j : Fin m // j ≠ j₀}) → Machine OracleSpec.empty (E i.val)) (e : ι j₀)
+    (r : (hybridReductionDep j₀ F).State) :
+    ((hybridReductionDep j₀ F).handle ⟨j₀, e⟩).run r =
+      (fun (a : E j₀ e) =>
+          ((a, r) : depSessionSpec E ⟨j₀, e⟩ × (hybridReductionDep j₀ F).State)) <$>
+        ProbOracleComp.query (spec := E j₀) e :=
+  dite_eq_left rfl
+
+private theorem hybridReductionDep_handle_of_ne {j₀ : Fin m}
+    (F : (i : {j : Fin m // j ≠ j₀}) → Machine OracleSpec.empty (E i.val)) {j : Fin m}
+    (h : j ≠ j₀) (e : ι j) (r : (hybridReductionDep j₀ F).State) :
+    ((hybridReductionDep j₀ F).handle ⟨j, e⟩).run r =
+      (fun x => ((x.1, Function.update r j fun _ => x.2) :
+          depSessionSpec E ⟨j, e⟩ × (hybridReductionDep j₀ F).State)) <$>
+        ProbOracleComp.sample (Machine.closeProgram (((F ⟨j, h⟩).handle e).run (r j h))) :=
+  dite_eq_right h
+
+private theorem eval_run_hybridReductionDep_comp_self
+    (G : (j : Fin m) → Machine OracleSpec.empty (E j)) (j₀ : Fin m)
+    (A : ProbOracleComp (depSessionSpec E) α) :
+    (((hybridReductionDep j₀ fun i => G i.val).comp (G j₀)).run A).eval =
+      ((parFinDep G).run A).eval := by
+  refine eval_run_comp_eq_of_represent (hybridReductionDep j₀ fun i => G i.val) (G j₀) (parFinDep G)
+    (fun r t => glue (β := fun j => (G j).State) r t) ?_ ?_ A
+  · exact (eval_bind_pi_except (fun j => (G j).init) j₀ PMF.pure).trans (PMF.bind_pure _)
+  · rintro ⟨j, e⟩ r t
+    rw [parFinDep_handle G j e (glue (β := fun j => (G j).State) r t)]
+    by_cases h : j = j₀
+    · subst h
+      simp only [hybridReductionDep_handle_self, Machine.runFrom_map, Machine.runFrom_query,
+        glue_self (β := fun j => (G j).State) r t,
+        update_glue_self (β := fun j => (G j).State) r t, Machine.closeProgram_map,
+        ProbComp.eval_map, PMF.map_comp]
+      rfl
+    · simp only [hybridReductionDep_handle_of_ne _ h, Machine.runFrom_map, Machine.runFrom_sample,
+        glue_of_ne (β := fun j => (G j).State) r t h,
+        update_glue_of_ne (β := fun j => (G j).State) r t h, Machine.closeProgram_map,
+        Machine.closeProgram_sample, ProbComp.eval_map, PMF.map_comp]
+      rfl
+
+/-- **Heterogeneous hybrid reduction.** Running sessions `j ≠ j₀` with `G j` and composing with
+`Q` at slot `j₀` behaves as `parFinDep (Function.update G j₀ Q)`. -/
+theorem eval_run_hybridReductionDep_comp (G : (j : Fin m) → Machine OracleSpec.empty (E j))
+    (j₀ : Fin m) (Q : Machine OracleSpec.empty (E j₀))
+    (A : ProbOracleComp (depSessionSpec E) α) :
+    (((hybridReductionDep j₀ fun i => G i.val).comp Q).run A).eval =
+      ((parFinDep (Function.update G j₀ Q)).run A).eval := by
+  have hF : (fun i : {j : Fin m // j ≠ j₀} => G i.val) =
+      fun i : {j : Fin m // j ≠ j₀} => Function.update G j₀ Q i.val :=
+    funext fun i => (Function.update_of_ne i.property Q G).symm
+  simpa only [Function.update_self, ← hF] using
+    eval_run_hybridReductionDep_comp_self (Function.update G j₀ Q) j₀ A
+
+/-- The single-session distinguisher of hop `j₀` for heterogeneous sessions. -/
+@[expose] def hybridDistinguisherDep (real ideal : (j : Fin m) → Machine OracleSpec.empty (E j))
+    (A : ProbOracleComp (depSessionSpec E) Bool) (j₀ : Fin m) : ProbOracleComp (E j₀) Bool :=
+  (hybridReductionDep j₀ fun i => hybridFamily real ideal j₀.val i.val).link A
+
+/-- **Heterogeneous hybrid hop.** -/
+theorem advantage_hybridFamilyDep_succ (real ideal : (j : Fin m) → Machine OracleSpec.empty (E j))
+    (A : ProbOracleComp (depSessionSpec E) Bool) (j₀ : Fin m) :
+    advantage A (parFinDep (hybridFamily real ideal j₀.val))
+        (parFinDep (hybridFamily real ideal (j₀.val + 1))) =
+      advantage (hybridDistinguisherDep real ideal A j₀) (real j₀) (ideal j₀) := by
+  rw [hybridDistinguisherDep, ← advantage_comp]
+  exact advantage_congr
+    (by rw [eval_run_hybridReductionDep_comp _ j₀ (real j₀), update_hybridFamily_real])
+    (by rw [eval_run_hybridReductionDep_comp _ j₀ (ideal j₀), update_hybridFamily_ideal])
+
+/-- **Heterogeneous multi-session hybrid bound.** -/
+theorem advantage_parFinDep_le_sum (real ideal : (j : Fin m) → Machine OracleSpec.empty (E j))
+    (A : ProbOracleComp (depSessionSpec E) Bool) :
+    advantage A (parFinDep real) (parFinDep ideal) ≤
+      ∑ j : Fin m, advantage (hybridDistinguisherDep real ideal A j) (real j) (ideal j) := by
+  have h := advantage_le_sum_range A (fun k => parFinDep (hybridFamily real ideal k)) m
+  simp only [hybridFamily_zero, hybridFamily_self, ← Fin.sum_univ_eq_sum_range] at h
+  exact h.trans_eq (Finset.sum_congr rfl fun j _ => advantage_hybridFamilyDep_succ real ideal A j)
+
+/-- Call budget of the heterogeneous hybrid reduction for session `j₀`. -/
+theorem isBounded_hybridReductionDep (j₀ : Fin m)
+    (F : (i : {j : Fin m // j ≠ j₀}) → Machine OracleSpec.empty (E i.val)) {t : ℕ}
+    (hF : ∀ j, (F j).IsBounded t) : (hybridReductionDep j₀ F).IsBounded (m * t + 1) := by
+  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun ⟨j, e⟩ r => ?_⟩
+  · by_cases h : j = j₀
+    · rw [dite_eq_left h]
+      exact .pure _ _
+    · rw [dite_eq_right h]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
+  · rcases eq_or_ne j j₀ with rfl | h
+    · rw [hybridReductionDep_handle_self]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).mono (by omega))
+    · rw [hybridReductionDep_handle_of_ne F h]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((Machine.isQueryBounded_sample
+          (Machine.isQueryBounded_closeProgram ((hF ⟨j, h⟩).2 e (r j h)))).mono
+          (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
+
+/-- Query budget of the heterogeneous single-session distinguisher at hop `j₀`. -/
+theorem isQueryBounded_hybridDistinguisherDep
+    (real ideal : (j : Fin m) → Machine OracleSpec.empty (E j))
+    {A : ProbOracleComp (depSessionSpec E) Bool} (j₀ : Fin m) {t qA : ℕ}
+    (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t)
+    (hA : A.IsQueryBounded qA) :
+    (hybridDistinguisherDep real ideal A j₀).IsQueryBounded (m * t + 1 + qA * (m * t + 2)) :=
+  Machine.isQueryBounded_link
+    (isBounded_hybridReductionDep j₀ _ fun j => isBounded_hybridFamily hreal hideal j.val) hA
+
+end DepStateful
+
+/-! ### The hybrid reduction -/
+
+section Stateful
+
+/-- The reduction for the session `j₀` of `m` sessions: it runs the closed packages `F j` of the
+sessions `j ≠ j₀` itself, each on its own state, and forwards the queries to the session `j₀` to
+the package it is composed with. -/
+@[expose] def hybridReduction {m : ℕ} (j₀ : Fin m)
+    (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E) : Machine E (sessionSpec m E) :=
+  prodOfDep (hybridReductionDep (E := fun _ => E) j₀ F)
+
+private theorem eval_run_hybridReduction_comp_eq_dep {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
+    (j₀ : Fin m) (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E)
+    (Q : Machine OracleSpec.empty E) (A : ProbOracleComp (sessionSpec m E) α) :
+    (((hybridReduction j₀ F).comp Q).run A).eval =
+      (((hybridReductionDep (E := fun _ => E) j₀ F).comp Q).run (sessionToDepProg A)).eval :=
+  eval_run_prodOfDep ((hybridReductionDep (E := fun _ => E) j₀ F).comp Q) A
+
+/-- **Hybrid reduction.** The reduction for the session `j₀`, running the sessions `j ≠ j₀` with
+`G j` and composed with a closed package `Q`, behaves as the sessions `G` with the session `j₀`
+replaced by `Q`. -/
+theorem eval_run_hybridReduction_comp {m : ℕ} (G : Fin m → Machine OracleSpec.empty E)
+    (j₀ : Fin m) (Q : Machine OracleSpec.empty E) (A : ProbOracleComp (sessionSpec m E) α) :
+    (((hybridReduction j₀ fun i => G i.val).comp Q).run A).eval =
+      ((parFin (Function.update G j₀ Q)).run A).eval := by
+  rw [eval_run_hybridReduction_comp_eq_dep, eval_run_parFin_eq_dep]
+  exact eval_run_hybridReductionDep_comp (E := fun _ => E) G j₀ Q (sessionToDepProg A)
+
 /-- The single-session distinguisher of the hop at the session `j₀`: it runs `A` against the
 reduction whose sessions below `j₀` are ideal and whose sessions above `j₀` are real. -/
 @[expose] def hybridDistinguisher {m : ℕ} (real ideal : Fin m → Machine OracleSpec.empty E)
     (A : ProbOracleComp (sessionSpec m E) Bool) (j₀ : Fin m) : ProbOracleComp E Bool :=
   (hybridReduction j₀ fun i => hybridFamily real ideal j₀.val i.val).link A
+
+private theorem advantage_hybridDistinguisher_eq_dep {m : ℕ}
+    (real ideal : Fin m → Machine OracleSpec.empty E)
+    (A : ProbOracleComp (sessionSpec m E) Bool) (j₀ : Fin m) :
+    advantage (hybridDistinguisher real ideal A j₀) (real j₀) (ideal j₀) =
+      advantage (hybridDistinguisherDep real ideal (sessionToDepProg A) j₀) (real j₀)
+        (ideal j₀) := by
+  rw [hybridDistinguisher, hybridDistinguisherDep, ← advantage_comp, ← advantage_comp]
+  simp only [advantage, Experiment.advantage, eval_run_hybridReduction_comp_eq_dep]
 
 /-- **Hybrid hop.** Replacing the session `j₀` of the hybrid is exactly distinguishing the real
 package of that session from the ideal one, by the single-session distinguisher. -/
@@ -276,10 +393,8 @@ theorem advantage_hybridFamily_succ {m : ℕ} (real ideal : Fin m → Machine Or
     advantage A (parFin (hybridFamily real ideal j₀.val))
         (parFin (hybridFamily real ideal (j₀.val + 1))) =
       advantage (hybridDistinguisher real ideal A j₀) (real j₀) (ideal j₀) := by
-  rw [hybridDistinguisher, ← advantage_comp]
-  exact advantage_congr
-    (by rw [eval_run_hybridReduction_comp _ j₀ (real j₀), update_hybridFamily_real])
-    (by rw [eval_run_hybridReduction_comp _ j₀ (ideal j₀), update_hybridFamily_ideal])
+  rw [advantage_hybridDistinguisher_eq_dep, ← advantage_hybridFamilyDep_succ]
+  simp only [advantage, Experiment.advantage, eval_run_parFin_eq_dep]
 
 /-- **Multi-session hybrid bound.** The advantage in distinguishing `m` real sessions from `m`
 ideal sessions is at most the sum, over the sessions, of the advantage of the single-session
@@ -288,30 +403,17 @@ theorem advantage_parFin_le_sum {m : ℕ} (real ideal : Fin m → Machine Oracle
     (A : ProbOracleComp (sessionSpec m E) Bool) :
     advantage A (parFin real) (parFin ideal) ≤
       ∑ j : Fin m, advantage (hybridDistinguisher real ideal A j) (real j) (ideal j) := by
-  have h := advantage_le_sum_range A (fun k => parFin (hybridFamily real ideal k)) m
-  simp only [hybridFamily_zero, hybridFamily_self, ← Fin.sum_univ_eq_sum_range] at h
-  exact h.trans_eq (Finset.sum_congr rfl fun j _ => advantage_hybridFamily_succ real ideal A j)
+  have h := advantage_parFinDep_le_sum real ideal (sessionToDepProg A)
+  simp only [advantage, Experiment.advantage, eval_run_parFin_eq_dep] at ⊢
+  refine h.trans_eq (Finset.sum_congr rfl fun j _ => ?_)
+  exact (advantage_hybridDistinguisher_eq_dep real ideal A j).symm
 
 /-- The hybrid reduction for session `j₀` of `m` sessions, each with call budget `t`, has call
 budget `m * t + 1`. -/
 theorem isBounded_hybridReduction {m : ℕ} (j₀ : Fin m)
     (F : {j : Fin m // j ≠ j₀} → Machine OracleSpec.empty E) {t : ℕ}
-    (hF : ∀ j, (F j).IsBounded t) : (hybridReduction j₀ F).IsBounded (m * t + 1) := by
-  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun ⟨j, e⟩ r => ?_⟩
-  · by_cases h : j = j₀
-    · rw [dite_eq_left h]
-      exact .pure _ _
-    · rw [dite_eq_right h]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
-  · rcases eq_or_ne j j₀ with rfl | h
-    · rw [hybridReduction_handle_self]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by omega))
-    · rw [hybridReduction_handle_of_ne F h]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((Machine.isQueryBounded_sample
-          (Machine.isQueryBounded_closeProgram ((hF ⟨j, h⟩).2 e (r j h)))).mono
-          (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
+    (hF : ∀ j, (F j).IsBounded t) : (hybridReduction j₀ F).IsBounded (m * t + 1) :=
+  isBounded_prodOfDep (isBounded_hybridReductionDep (E := fun _ => E) j₀ F hF)
 
 /-- The single-session distinguisher of hop `j₀`, linking an adversary with query budget `qA`
 against `m` real/ideal packages of call budget `t`, has query budget
@@ -322,9 +424,8 @@ theorem isQueryBounded_hybridDistinguisher {m : ℕ}
     (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t)
     (hA : A.IsQueryBounded qA) :
     (hybridDistinguisher real ideal A j₀).IsQueryBounded (m * t + 1 + qA * (m * t + 2)) :=
-  Machine.isQueryBounded_link (isBounded_hybridReduction j₀ _ fun j => by
-    dsimp only [hybridFamily]
-    split_ifs <;> [exact hideal j.val; exact hreal j.val]) hA
+  Machine.isQueryBounded_link (isBounded_hybridReduction j₀ _ fun j =>
+    isBounded_hybridFamily (E := fun _ => E) hreal hideal j.val) hA
 
 end Stateful
 

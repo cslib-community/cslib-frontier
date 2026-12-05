@@ -161,7 +161,7 @@ abbrev encUnaryEdges : List (ℕ × ℕ) ↪ List Bool := encList (encProd encUn
 private abbrev encEdge : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
 
 /-- A labelling: a list of optional edge lists. -/
-private abbrev encLabelling : Labelling ↪ List Bool := encList (encOption (encList encEdge))
+private abbrev encLabelling : Labelling ↪ List Bool := encList (encSilentOption (encList encEdge))
 
 /-- The input of a round: the word, the unary side length and the matching. -/
 private abbrev encRound : List Bool × ℕ × List (ℕ × ℕ) ↪ List Bool :=
@@ -259,12 +259,12 @@ private theorem length_encPath_le {n i : ℕ} {q : List (ℕ × ℕ)} (hq : q.le
 
 private theorem length_encLabelling_le {n i : ℕ} {lab : Labelling} (h : LabellingSize n i lab) :
     (encLabelling lab).length ≤ n * (2 * (1 + i * (6 * n + 1)) + 1) := by
-  have := length_encList_le (encOption (encList encEdge)) lab (b := 1 + i * (6 * n + 1))
+  have := length_encList_le (encSilentOption (encList encEdge)) lab (b := 1 + i * (6 * n + 1))
     fun o ho => by
       rcases o with _ | q
       · simp
       · have := h.2 _ ho q rfl
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         have := length_encPath_le this.1 this.2
         omega
   rwa [h.1] at this
