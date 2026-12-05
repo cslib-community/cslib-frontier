@@ -945,7 +945,11 @@ class ChangedFilesAndCliTests(unittest.TestCase):
 
         code_rep, out_rep, _ = self.run_main("--report")
         self.assertEqual(code_rep, 0)
-        self.assertIn("2 orphaned private declaration(s), 1 unused tactic import(s)", out_rep)
+        self.assertIn(
+            "2 orphaned private declaration(s), 1 unused tactic import(s), "
+            "0 unused pure-lemma import(s).",
+            out_rep,
+        )
 
         code_list, out_list, _ = self.run_main("--list", "CslibFrontier/Exported.lean")
         self.assertEqual(code_list, 0)
@@ -979,6 +983,468 @@ class ChangedFilesAndCliTests(unittest.TestCase):
         code, out, err = self.run_main("--base", "HEAD")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("1 changed Lean file(s)", out)
+
+
+class UnusedPureLemmaImportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def scan(self, *rels: str) -> list[cdc.Finding]:
+        return cdc.scan_tree(self.root, list(rels), parallel=False)
+
+    def test_flags_unused_pure_lemma_import_and_ignores_comments_and_substrings(self) -> None:
+        self.write(
+            "CslibFrontier/Base.lean",
+            "module\npublic section\nnamespace Demo\ndef baseVal : Nat := 1\nend Demo\n",
+        )
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic import CslibFrontier.Base\n"
+            "import Mathlib.Data.Nat.Basic\n"  # private import: must not require coverage
+            "public section\nnamespace Demo\n"
+            "open scoped Nat\nvariable {n : Nat}\n"
+            "private theorem helper : True := trivial\n"
+            "open Classical in\n"
+            "theorem leaf_thm : True := helper\n"
+            "protected lemma Box.sub_lem.{u} (α : Type u) : α → α := id\n"
+            "end Demo\n",
+        )
+        self.write(
+            "CslibFrontier/Client.lean",
+            "module\n"
+            "public import CslibFrontier.Base\n"
+            "import CslibFrontier.Leaf\n\n"
+            "-- leaf_thm and sub_lem in comment\n"
+            "/- nested /- leaf_thm -/ -/\n"
+            "/-- docstring `leaf_thm` `sub_lem` -/\n"
+            "open Demo\n"
+            "theorem leaf_thm_extra : True := trivial\n"
+            "theorem my_leaf_thm : True := trivial\n"
+            "theorem leaf_thm' : True := trivial\n"
+            "def leaf_thm! : Nat := 0\n"
+            "def leaf_thm? : Nat := 0\n",
+        )
+        found = self.scan("CslibFrontier/Client.lean")
+        self.assertEqual(
+            [(f.line, f.kind, f.name) for f in found],
+            [(3, "pure_import", "CslibFrontier.Leaf")],
+        )
+        self.assertIn("-- shake: keep", found[0].detail)
+
+    def test_used_pure_lemma_import_forms_not_flagged(self) -> None:
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\nnamespace Demo\n"
+            "theorem Box.use_me : True := trivial\n"
+            "end Demo\n",
+        )
+        snippets = [
+            ("unqualified", "theorem t : True := use_me\n"),
+            ("qualified", "theorem t : True := Demo.Box.use_me\n"),
+            ("dot_notation", "theorem t (b : Nat) : True := b.use_me\n"),
+            ("guillemet", "theorem t : True := «use_me»\n"),
+            ("interpolation", 'def s : String := s!"val={use_me}"\n'),
+            ("prefix_bang", "def b : Bool := !use_me\n"),
+            ("prefix_qmark", "def q : Nat := ?use_me\n"),
+            ("module_name_ref", "def m := `CslibFrontier.Leaf\n"),
+        ]
+        for label, body in snippets:
+            with self.subTest(label=label):
+                rel = f"CslibFrontier/Use_{label}.lean"
+                self.write(rel, f"module\nimport CslibFrontier.Leaf\n\n{body}")
+                self.assertEqual(self.scan(rel), [])
+
+    def test_rejects_non_pure_or_attributed_target_modules(self) -> None:
+        cases = [
+            ("simp_attr", "module\npublic section\n@[simp] theorem f : True := trivial\n"),
+            ("fun_prop_attr", "module\npublic section\n@[fun_prop] theorem f : True := trivial\n"),
+            ("expose_section", "module\n@[expose] public section\ntheorem f : True := trivial\n"),
+            ("local_attr", "module\npublic section\n@[local simp] private theorem h : True := trivial\ntheorem f : True := h\n"),
+            ("open_in_attr", "module\npublic section\nopen Nat in\n@[simp] theorem f : True := trivial\n"),
+            ("attribute_cmd", "module\npublic section\ntheorem f : True := trivial\nattribute [simp] f\n"),
+            ("attribute_in", "module\npublic section\nattribute [local simp] Nat.add_zero in\ntheorem f : True := trivial\n"),
+            ("instance", "module\npublic section\ninstance : Inhabited Unit := ⟨()⟩\ntheorem f : True := trivial\n"),
+            ("def", "module\npublic section\ndef x : Nat := 1\ntheorem f : True := trivial\n"),
+            ("private_def", "module\npublic section\nprivate def x : Nat := 1\ntheorem f : True := trivial\n"),
+            ("abbrev", "module\npublic section\nabbrev X := Nat\ntheorem f : True := trivial\n"),
+            ("structure", "module\npublic section\nstructure S where\n  a : Nat\ntheorem f : True := trivial\n"),
+            ("inductive", "module\npublic section\ninductive I | a\ntheorem f : True := trivial\n"),
+            ("class", "module\npublic section\nclass C (α : Type) where\n  x : α\ntheorem f : True := trivial\n"),
+            ("notation", 'module\npublic section\nnotation "★" => 1\ntheorem f : True := trivial\n'),
+            ("export", "module\npublic section\nexport Nat (add_zero)\ntheorem f : True := trivial\n"),
+            ("alias", "module\npublic section\ntheorem f : True := trivial\nalias g := f\n"),
+            ("macro", 'module\npublic section\nmacro "my_m" : tactic => `(tactic| trivial)\ntheorem f : True := trivial\n'),
+            ("syntax", 'module\npublic section\nsyntax "my_s" : command\ntheorem f : True := trivial\n'),
+            ("universe", "module\npublic section\nuniverse u\ntheorem f (α : Type u) : α → α := id\n"),
+            ("mutual", "module\npublic section\nmutual\ntheorem f : True := trivial\nend\n"),
+            ("where_clause", "module\npublic section\ntheorem f : True := aux\n  where aux : True := trivial\n"),
+            ("deriving", "module\npublic section\ntheorem f : True := trivial\nderiving instance Repr for Nat\n"),
+            ("register_simp_attr", "module\npublic section\nregister_simp_attr my_simps\ntheorem f : True := trivial\n"),
+            ("enc_structure", "module\npublic section\nenc_structure encS : S where\ntheorem f : True := trivial\n"),
+            ("hash_cmd", "module\npublic section\n#eval 1\ntheorem f : True := trivial\n"),
+            ("unknown_col0", "module\npublic section\ntheorem f : True := trivial\n♦ custom\n"),
+            ("indented_instance", "module\npublic section\ntheorem f : True := trivial\n  instance : Inhabited Unit := ⟨()⟩\n"),
+            ("inline_instance", "module\npublic section\ntheorem f : True := trivial instance : Inhabited Unit := ⟨()⟩\n"),
+            ("indented_alias", "module\npublic section\ntheorem f : True := trivial\n  alias g := f\n"),
+            ("indented_section_thm", "module\npublic section\nsection\n  theorem hidden : True := trivial\nend\ntheorem f : True := trivial\n"),
+            ("pub_meta_import", "module\npublic meta import Lean\npublic section\ntheorem f : True := trivial\n"),
+            ("pub_import_all", "module\npublic import all CslibFrontier.Init\npublic section\ntheorem f : True := trivial\n"),
+            ("non_module", "public import CslibFrontier.Init\ntheorem f : True := trivial\n"),
+            ("prelude", "prelude\nmodule\npublic section\ntheorem f : True := trivial\n"),
+            ("only_private", "module\npublic section\nprivate theorem h : True := trivial\n"),
+            ("before_pub_section", "module\ntheorem hidden : True := trivial\n"),
+            ("guillemet_thm", "module\npublic section\ntheorem «weird name» : True := trivial\n"),
+            ("unbalanced_paren", "module\npublic section\ntheorem f : True := (\n"),
+            ("scope_mismatch", "module\npublic section\nnamespace A\ntheorem f : True := trivial\nend B\n"),
+            ("scoped_not_open", 'module\npublic section\nscoped notation "z" => 0\ntheorem f : True := trivial\n'),
+        ]
+        for label, mod_text in cases:
+            with self.subTest(label=label):
+                self.assertIsNone(cdc.classify_pure_lemma_module(mod_text))
+                mod_name = f"CslibFrontier.Bad_{label}"
+                self.write(f"CslibFrontier/Bad_{label}.lean", mod_text)
+                client_rel = f"CslibFrontier/Cli_{label}.lean"
+                self.write(client_rel, f"module\nimport {mod_name}\n\ntheorem t : True := trivial\n")
+                self.assertEqual(self.scan(client_rel), [])
+
+    def test_transitive_public_import_coverage_and_cycles(self) -> None:
+        self.write(
+            "CslibFrontier/Deep.lean",
+            "module\n"
+            "/- outer /- inner1 /- inner2\nstill comment -/ -/ -/\n"
+            "public import Mathlib.Foo\n"
+            "public section\ndef deep : Nat := 1\n",
+        )
+        self.write(
+            "CslibFrontier/Mid.lean",
+            "module\npublic import CslibFrontier.Deep\npublic section\ndef mid : Nat := 1\n",
+        )
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic import Mathlib.Foo\npublic section\ntheorem leaf_f : True := trivial\n",
+        )
+        # Uncovered Mathlib.Foo -> NOT flagged.
+        self.write(
+            "CslibFrontier/Uncovered.lean",
+            "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/Uncovered.lean"), [])
+
+        # `meta import` must NOT cover a non-meta `public import`.
+        self.write(
+            "CslibFrontier/MetaOnly.lean",
+            "module\nmeta import Mathlib.Foo\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/MetaOnly.lean"), [])
+
+        # Covered transitively via `Mid -> Deep -> Mathlib.Foo` -> IS flagged.
+        self.write(
+            "CslibFrontier/Covered.lean",
+            "module\nimport CslibFrontier.Mid\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
+        )
+        found = self.scan("CslibFrontier/Covered.lean")
+        self.assertEqual([(f.line, f.name) for f in found], [(3, "CslibFrontier.Leaf")])
+
+        # Cyclic public imports terminate cleanly without infinite recursion.
+        self.write("CslibFrontier/CycA.lean", "module\npublic import CslibFrontier.CycB\npublic section\ndef a : Nat := 0\n")
+        self.write("CslibFrontier/CycB.lean", "module\npublic import CslibFrontier.CycA\npublic section\ndef b : Nat := 0\n")
+        idx = cdc.ModuleIndex(self.root)
+        self.assertEqual(idx.pub_closure("CslibFrontier.CycA"), frozenset({"CslibFrontier.CycA", "CslibFrontier.CycB"}))
+
+    def test_skips_public_meta_all_keep_hub_non_module_import_all_and_search_tactics(self) -> None:
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\ntheorem leaf_f : True := trivial\n",
+        )
+        clean_cases = [
+            ("public_import", "module\npublic import CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
+            ("public_meta", "module\npublic meta import CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
+            ("meta_import", "module\nmeta import CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
+            ("import_all", "module\nimport all CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
+            ("shake_keep", "module\nimport CslibFrontier.Leaf -- shake: keep\n\ntheorem t : True := trivial\n"),
+            ("shake_keep_dup", "module\nimport CslibFrontier.Leaf\nimport CslibFrontier.Leaf -- shake: keep\n\ntheorem t : True := trivial\n"),
+            ("shake_keep_all", "module -- shake: keep-all\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n"),
+            ("hub_file", "module\nimport CslibFrontier.Leaf\nimport CslibFrontier.Init\n"),
+            ("non_module_importer", "import CslibFrontier.Leaf\n\nexample : True := trivial\n"),
+            ("exact_q", "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := by exact?\n"),
+            ("apply_q", "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := by apply?\n"),
+            ("try_q", "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := by try?\n"),
+            ("hint_tac", "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := by hint\n"),
+        ]
+        for label, text in clean_cases:
+            with self.subTest(label=label):
+                rel = f"CslibFrontier/Skip_{label}.lean"
+                self.write(rel, text)
+                self.assertEqual(self.scan(rel), [])
+
+        # Importer itself imported via `import all` exposes its private imports -> exempted.
+        self.write(
+            "CslibFrontier/Reexposed.lean",
+            "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/AllConsumer.lean",
+            "module\nimport all CslibFrontier.Reexposed\nexample : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/Reexposed.lean"), [])
+
+        # Module test file NOT imported via `import all` IS checked.
+        self.write(
+            "CslibFrontierTests/DeadTest.lean",
+            "module\nimport CslibFrontier.Leaf\n\nexample : True := trivial\n",
+        )
+        self.assertEqual(
+            [(f.kind, f.name) for f in self.scan("CslibFrontierTests/DeadTest.lean")],
+            [("pure_import", "CslibFrontier.Leaf")],
+        )
+
+    def test_namespace_safety_unique_private_multiline_and_shared(self) -> None:
+        self.write(
+            "CslibFrontier/OnlyNs.lean",
+            "module\npublic section\n"
+            "namespace Outer.OnlyInM\ntheorem leaf_f : True := trivial\nend Outer.OnlyInM\n"
+            "private theorem PrivOnly.helper : True := trivial\n",
+        )
+        for label, body in [
+            ("open_direct", "open Outer.OnlyInM\ntheorem t : True := trivial\n"),
+            ("open_scoped", "open scoped OnlyInM\ntheorem t : True := trivial\n"),
+            ("open_parent", "open Outer\ntheorem t : True := trivial\n"),
+            ("open_multiline", "open Nat\n  OnlyInM\ntheorem t : True := trivial\n"),
+            ("open_in_prefix", "open OnlyInM in\ntheorem t : True := trivial\n"),
+            ("open_priv_ns", "open PrivOnly\ntheorem t : True := trivial\n"),
+        ]:
+            with self.subTest(label=label):
+                rel = f"CslibFrontier/Ns_{label}.lean"
+                self.write(rel, f"module\nimport CslibFrontier.OnlyNs\n\n{body}")
+                self.assertEqual(self.scan(rel), [])
+
+        # Another kept import registering ONLY a private theorem does not guarantee public_namespaces.
+        self.write(
+            "CslibFrontier/PrivProvider.lean",
+            "module\nnamespace Outer.OnlyInM\ntheorem hidden : True := trivial\nend Outer.OnlyInM\n",
+        )
+        self.write(
+            "CslibFrontier/WithPrivProv.lean",
+            "module\nimport CslibFrontier.PrivProvider\nimport CslibFrontier.OnlyNs\n"
+            "open Outer.OnlyInM\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/WithPrivProv.lean"), [])
+
+        # A kept import with a real public declaration in `Outer.OnlyInM` covers the namespace.
+        self.write(
+            "CslibFrontier/PubProvider.lean",
+            "module\npublic section\nnamespace Outer.OnlyInM\ndef shared : Nat := 1\nend Outer.OnlyInM\n",
+        )
+        self.write(
+            "CslibFrontier/WithPubProv.lean",
+            "module\nimport CslibFrontier.PubProvider\nimport CslibFrontier.OnlyNs\n"
+            "open Outer.OnlyInM\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [f.name for f in self.scan("CslibFrontier/WithPubProv.lean")],
+            ["CslibFrontier.OnlyNs"],
+        )
+
+    def test_diamond_chain_duplicate_and_flagged_tactic_coverage(self) -> None:
+        self.write(
+            "CslibFrontier/M1.lean",
+            "module\npublic import Mathlib.Shared\npublic section\ntheorem m1_f : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/M2.lean",
+            "module\npublic import Mathlib.Shared\npublic section\ntheorem m2_f : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/M2Extra.lean",
+            "module\npublic import Mathlib.Shared\npublic import Mathlib.Extra\n"
+            "public section\ntheorem m2e_f : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/ChainTop.lean",
+            "module\npublic import CslibFrontier.M1\npublic section\ntheorem top_f : True := trivial\n",
+        )
+        # Symmetric diamond without Mathlib.Shared -> neither flagged in either order.
+        for label, order in [("12", ("M1", "M2")), ("21", ("M2", "M1"))]:
+            rel = f"CslibFrontier/Sym_{label}.lean"
+            self.write(
+                rel,
+                f"module\nimport CslibFrontier.{order[0]}\nimport CslibFrontier.{order[1]}\n\n"
+                "theorem t : True := trivial\n",
+            )
+            self.assertEqual(self.scan(rel), [])
+
+        # Asymmetric diamond: M2Extra cannot be dropped (Mathlib.Extra uncovered), so M1 IS flagged
+        # deterministically regardless of import order.
+        for label, order in [("1e", ("M1", "M2Extra")), ("e1", ("M2Extra", "M1"))]:
+            rel = f"CslibFrontier/Asym_{label}.lean"
+            self.write(
+                rel,
+                f"module\nimport CslibFrontier.{order[0]}\nimport CslibFrontier.{order[1]}\n\n"
+                "theorem t : True := trivial\n",
+            )
+            self.assertEqual([f.name for f in self.scan(rel)], ["CslibFrontier.M1"])
+
+        # Both M1 and M2 covered by kept Mathlib.Shared -> both flagged.
+        self.write(
+            "CslibFrontier/BothCovered.lean",
+            "module\nimport Mathlib.Shared\nimport CslibFrontier.M1\nimport CslibFrontier.M2\n\n"
+            "theorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [f.name for f in self.scan("CslibFrontier/BothCovered.lean")],
+            ["CslibFrontier.M1", "CslibFrontier.M2"],
+        )
+
+        # Chain: when M1 is used, ChainTop is flagged; when neither used and Shared absent, neither.
+        self.write(
+            "CslibFrontier/ChainUsed.lean",
+            "module\nimport CslibFrontier.ChainTop\nimport CslibFrontier.M1\n\n"
+            "theorem t : True := m1_f\n",
+        )
+        self.assertEqual(
+            [f.name for f in self.scan("CslibFrontier/ChainUsed.lean")],
+            ["CslibFrontier.ChainTop"],
+        )
+        self.write(
+            "CslibFrontier/ChainUnused.lean",
+            "module\nimport CslibFrontier.ChainTop\nimport CslibFrontier.M1\n\n"
+            "theorem t : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/ChainUnused.lean"), [])
+
+        # Duplicate plain import reported once.
+        self.write(
+            "CslibFrontier/Dup.lean",
+            "module\nimport Mathlib.Shared\nimport CslibFrontier.M1\nimport CslibFrontier.M1\n\n"
+            "theorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [(f.line, f.name) for f in self.scan("CslibFrontier/Dup.lean")],
+            [(3, "CslibFrontier.M1")],
+        )
+
+        # Flagged unused tactic import does not count toward covering a pure-lemma import.
+        self.write(
+            "CslibFrontier/NeedsRing.lean",
+            "module\npublic import Mathlib.Tactic.Ring\npublic section\ntheorem nr : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/WithDeadRing.lean",
+            "module\nimport Mathlib.Tactic.Ring\nimport CslibFrontier.NeedsRing\n\n"
+            "theorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [(f.kind, f.name) for f in self.scan("CslibFrontier/WithDeadRing.lean")],
+            [("import", "Mathlib.Tactic.Ring")],
+        )
+
+    def test_base_ratchet_and_changed_target_module_handling(self) -> None:
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=self.root, env=env, text=True)
+
+        def run_main(*argv: str) -> tuple[int, str, str]:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cdc.main(list(argv), root=self.root)
+            return code, out.getvalue(), err.getvalue()
+
+        git("init", "-q")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        self.write(
+            "CslibFrontier/OldLeaf.lean",
+            "module\npublic section\ntheorem old_f : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/RenamedLeaf.lean",
+            "module\npublic section\ntheorem before_rename : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Consumer.lean",
+            "module\nimport CslibFrontier.OldLeaf\nimport CslibFrontier.RenamedLeaf\n\n"
+            "theorem t : True := before_rename\n",
+        )
+        git("add", ".")
+        git("commit", "-qm", "base")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        # Pre-existing dead `OldLeaf` is non-blocking when only a comment is added.
+        self.write(
+            "CslibFrontier/Consumer.lean",
+            "module\n-- shift\nimport CslibFrontier.OldLeaf\nimport CslibFrontier.RenamedLeaf\n\n"
+            "theorem t : True := before_rename\n",
+        )
+        code, out, err = run_main("--base", "origin/main")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("CslibFrontier.OldLeaf", out)
+
+        # Rename `before_rename -> after_rename` in target AND drop its use in Consumer:
+        # base index reads `RenamedLeaf` at base commit, so `RenamedLeaf` is caught as NEW.
+        self.write(
+            "CslibFrontier/RenamedLeaf.lean",
+            "module\npublic section\ntheorem after_rename : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/NewLeaf.lean",
+            "module\npublic section\ntheorem fresh_f : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Consumer.lean",
+            "module\nimport CslibFrontier.OldLeaf\nimport CslibFrontier.RenamedLeaf\n"
+            "import CslibFrontier.NewLeaf\n\ntheorem t : True := trivial\n",
+        )
+        code2, out2, err2 = run_main("--base", "origin/main")
+        self.assertEqual(code2, 1)
+        self.assertIn("CslibFrontier.RenamedLeaf", err2)
+        self.assertIn("CslibFrontier.NewLeaf", err2)
+        self.assertNotIn("CslibFrontier.OldLeaf", err2)
+        self.assertIn("CslibFrontier.OldLeaf", out2)
+
+    def test_no_double_report_with_tracked_cslib_tactic_modules(self) -> None:
+        # Even if a tracked tactic module file looked pure-lemma in a synthetic tree, check #3 skips it.
+        self.write(
+            "CslibFrontier/Tactic/OptionMatch.lean",
+            "module\npublic section\ntheorem option_lem : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Client.lean",
+            "module\nimport CslibFrontier.Tactic.OptionMatch\n\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [(f.kind, f.name) for f in self.scan("CslibFrontier/Client.lean")],
+            [("import", "CslibFrontier.Tactic.OptionMatch")],
+        )
+
+    def test_live_repo_reference_modules_classification(self) -> None:
+        idx = cdc.ModuleIndex(cdc.ROOT)
+        for mod in (
+            "CslibFrontier.Probability.PMF.Bind",
+            "CslibFrontier.Probability.PMF.Bool",
+            "CslibFrontier.Probability.PMF.Event",
+            "CslibFrontier.Probability.PMF.Uniform",
+            "CslibFrontier.Crypto.Game.Order",
+            "CslibFrontier.Computability.Circuit.Program",
+        ):
+            with self.subTest(expected="pure", mod=mod):
+                info = idx.pure_lemma_info(mod)
+                self.assertIsNotNone(info)
+                assert info is not None
+                self.assertGreater(len(info.short_names), 0)
+        for mod in (
+            "CslibFrontier.Languages.Probabilistic.Oracle.Norm",
+            "CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections",
+        ):
+            with self.subTest(expected="excluded", mod=mod):
+                self.assertIsNone(idx.pure_lemma_info(mod))
 
 
 if __name__ == "__main__":
