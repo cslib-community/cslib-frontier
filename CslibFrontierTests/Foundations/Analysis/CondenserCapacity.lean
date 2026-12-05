@@ -16,8 +16,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # Tests for the base bounds on the capacity of a two-slit ring
 
 The two-slit ring with plates `[0, κ ^ 2]` and `[1, ∞]` at `κ = 4 / 5` (so `κ' = 3 / 5` and
-`t = (1 - κ') / (1 + κ') = 1 / 4`) has capacity `2 K(κ) / K'(κ) ≈ 2.2794` (Dubinin, *Condenser
-Capacities…*, Ex. 5.5(1)–(2), p. 154; the value is untrusted numerics, mpmath). The semicircle
+`t = (1 - κ') / (1 + κ') = 1 / 4`) has capacity `2 K(κ) / K'(κ) ≈ 2.2794` ([Dubinin2014],
+Exercises 5.5(1)–(2), p. 154; the value is untrusted numerics, mpmath). The semicircle
 bound gives `(2 / π) log (41 / 9) ≈ 0.965` and the annulus bound gives `2 π / log 4 ≈ 4.532`, and
 the test certifies that the capacity lies in `[0.85, 4.6]`, an interval containing that value. The
 logarithm and `π` inequalities are decided with Mathlib's bounds on `log 2` and `π`.
@@ -51,3 +51,14 @@ example :
     refine h.trans (ENNReal.ofReal_le_ofReal ?_)
     rw [div_le_iff₀ (by positivity)]
     nlinarith
+
+/-- The pole branch of the annulus bound at `t = 1 / 4`: the outer-plate point `8 / 5 ≥ 1` is a
+pole of `m_t`, where the denominator `(5 / 4) z - 2` vanishes and the numerator is `-3 / 2 ≠ 0`.
+So the outer-plate hypothesis of the pull-back lemma holds there through its pole alternative,
+and the no-common-zero hypothesis is not vacuous at this point. -/
+example :
+    (mobiusDen (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = 0 ∧
+      (mobiusNum (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = -3 / 2 ∧
+      (mobiusNum (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) ≠ 0 := by
+  have h0 : (mobiusDen (1 / 4)).eval ((8 / 5 : ℝ) : ℂ) = 0 := by norm_num
+  exact ⟨h0, by norm_num, eval_mobiusNum_ne_zero (by norm_num) h0⟩

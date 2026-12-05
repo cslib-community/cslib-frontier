@@ -184,7 +184,7 @@ theorem clientState_readCompLMGenProg (c : Fin 9) (d : (CompParams × ℕ) × �
 `match` that `simp` cannot index directly). -/
 @[simp] theorem runClient_state_readCompLMGenProg
     (c : Fin 9) (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompLMGenProg c d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompLMGenProg c d)) = s :=
   clientState_readCompLMGenProg c d s
 
 /-- `readCompLMGenProg` issues `2` memory operations. -/
@@ -251,8 +251,8 @@ theorem clientState_writeCompLMGenProg
 /-- `simp`-indexed projection form of `clientState_writeCompLMGenProg`. -/
 @[simp] theorem runClient_state_writeCompLMGenProg
     (c : Fin 9) (U V w N metaBase idx val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompLMGenProg c (((mkCompParams U V w N, metaBase), idx), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompLMGenProg c (((mkCompParams U V w N, metaBase), idx), val))) =
       { mem := writePacked (metaBase + offCompLMSub U w N c.val)
           (effBucketPosBits N) w s.mem idx val,
         frontier := s.frontier } :=
@@ -304,7 +304,7 @@ theorem clientState_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memo
 
 /-- `simp`-indexed projection form of `clientState_readCompGMGenProg`. -/
 @[simp] theorem runClient_state_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompGMGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompGMGenProg d)) = s :=
   clientState_readCompGMGenProg d s
 
 /-- `readCompGMGenProg` issues `2` memory operations. -/
@@ -351,8 +351,8 @@ theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Mem
 /-- `simp`-indexed projection form of `clientState_writeCompGMGenProg`. -/
 @[simp] theorem runClient_state_writeCompGMGenProg
     (U V w N metaBase idx val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompGMGenProg (((mkCompParams U V w N, metaBase), idx), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompGMGenProg (((mkCompParams U V w N, metaBase), idx), val))) =
       { mem := writePacked (metaBase + offCompGM U w N) (globalPtrBits N) w s.mem idx val,
         frontier := s.frontier } :=
   clientState_writeCompGMGenProg U V w N metaBase idx val s
@@ -402,7 +402,7 @@ theorem clientState_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memo
 
 /-- `simp`-indexed projection form of `clientState_readCompTDGenProg`. -/
 @[simp] theorem runClient_state_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompTDGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompTDGenProg d)) = s :=
   clientState_readCompTDGenProg d s
 
 /-- `readCompTDGenProg` issues `2` memory operations. -/
@@ -448,8 +448,8 @@ theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memor
 /-- `simp`-indexed projection form of `clientState_writeCompTDGenProg`. -/
 @[simp] theorem runClient_state_writeCompTDGenProg
     (U V w N metaBase t val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompTDGenProg (((mkCompParams U V w N, metaBase), t), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompTDGenProg (((mkCompParams U V w N, metaBase), t), val))) =
       { mem := writePacked (metaBase + offTailToDense U w N) (globalPtrBits N) w s.mem t val,
         frontier := s.frontier } :=
   clientState_writeCompTDGenProg U V w N metaBase t val s
@@ -497,7 +497,7 @@ theorem clientState_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memo
 
 /-- `simp`-indexed projection form of `clientState_readCompDTGenProg`. -/
 @[simp] theorem runClient_state_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompDTGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompDTGenProg d)) = s :=
   clientState_readCompDTGenProg d s
 
 /-- `readCompDTGenProg` issues `2` memory operations. -/
@@ -539,8 +539,8 @@ theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memor
 /-- `simp`-indexed projection form of `clientState_writeCompDTGenProg`. -/
 @[simp] theorem runClient_state_writeCompDTGenProg
     (U V w N metaBase r val : ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s
-        (writeCompDTGenProg (((mkCompParams U V w N, metaBase), r), val)))) =
+    runClientState ((Memory.spec 0).runClient s
+        (writeCompDTGenProg (((mkCompParams U V w N, metaBase), r), val))) =
       { mem := writePacked (metaBase + offDenseToTail U w N) (globalPtrBits N) w s.mem r val,
         frontier := s.frontier } :=
   clientState_writeCompDTGenProg U V w N metaBase r val s
@@ -621,7 +621,7 @@ theorem clientState_denseOfCircGenProg (d : CompParams × (ℕ × ℕ)) (s : Mem
 /-- `simp`-indexed projection form of `clientState_denseOfCircGenProg`. -/
 @[simp] theorem runClient_state_denseOfCircGenProg
     (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (denseOfCircGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (denseOfCircGenProg d)) = s :=
   clientState_denseOfCircGenProg d s
 
 /-- `denseOfCircGenProg` issues `0` memory operations. -/
@@ -707,7 +707,7 @@ theorem clientState_denseOfPhysGenProg (d : (CompParams × ℕ) × ℕ) (s : Mem
 /-- `simp`-indexed projection form of `clientState_denseOfPhysGenProg`. -/
 @[simp] theorem runClient_state_denseOfPhysGenProg
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (denseOfPhysGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (denseOfPhysGenProg d)) = s :=
   clientState_denseOfPhysGenProg d s
 
 /-- Precondition for mapping physical slot index to dense index `denseOfPhys`. -/
