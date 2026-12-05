@@ -43,8 +43,9 @@ Three reusable building blocks are provided on `BroadcastProtocol` (and hence al
    reduction rounds fold the slot colorings into a single proper `Fin (Δ + 1)`-coloring within
    `deltaPlusOneRounds Δ C = 1 + Nat.logStar C + 5 * Δ * (Δ + 1)` rounds (`O(log* C + Δ²)`, hence
    `O(Δ log* C + Δ²)`), stabilizing for all later rounds (`deltaPlusOneColoring_isProperColoring`).
-   Polynomial cover-free set-system reduction (`O(log* C + Δ log Δ)`) and linear-in-`Δ` coloring
-   remain open under `#7505`.
+   Polynomial cover-free set-system reduction (`O(log* C + Δ log Δ)`) is formalized in
+   `Cslib.Distributed.LocalGraph.LinialColoring`, while linear-in-`Δ` coloring remains open under
+   `#7505`.
 
 ## Main definitions
 

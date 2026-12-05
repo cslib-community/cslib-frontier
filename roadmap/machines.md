@@ -48,7 +48,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Memory hierarchies:** External-memory and ideal-cache models with explicit capacity and block-size parameters, with scanning, B-tree operations, blocked matrix multiplication and cache-oblivious sorting as clients.
   Connect arithmetic-step, memory-access and cache-miss bounds through concrete realizations, including replacement and initialization conventions.
 - **Distributed complexity** ([#7505](https://github.com/cslib-community/cslib-frontier/issues/7505)): The CONGEST model with explicit message-size conventions, and locality lower bounds, communication-to-round reductions and corresponding algorithmic examples for LOCAL and CONGEST.
-  Targets include Linial's `O(Δ²)` colouring, deterministic MIS on bounded-degree graphs and CONGEST message bounds.
+  Targets include deterministic MIS on bounded-degree graphs and CONGEST message bounds.
 - **Luby's MIS** ([#7505](https://github.com/cslib-community/cslib-frontier/issues/7505)): The expected phase count of the random-priority variant, the pairwise-independent analysis of Luby's original marking algorithm and its NC derandomization, Ghaffari's `O(log Δ) + poly(log log n)` bound, and the Kuhn–Moscibroda–Wattenhofer lower bounds.
 - **Locality on cycles and paths:** The tight `½ log* n + O_|L|(1)` bound for flexible problems in the Chang–Studený–Suomela classification of LCL problems on directed cycles, and the classification extended to LCLs with inputs, paths and undirected cycles.
 - **Fault-tolerant agreement:** Byzantine agreement with polynomially many messages for all `n > 3t` ([#7210](https://github.com/cslib-community/cslib-frontier/issues/7210)), weak agreement and the Byzantine firing squad.
