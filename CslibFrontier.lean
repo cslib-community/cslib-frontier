@@ -7785,6 +7785,7 @@ public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 public import CslibFrontier.Crypto.Computational.ElGamal.Malleability
 public import CslibFrontier.Computability.Complexity.FineGrained.WeakExponentialTimeHypothesis
+public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Scheme
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
@@ -12086,6 +12087,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.To
 public import CslibFrontier.Computability.Kolmogorov.MINKT
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Optimize
+public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Security
 public import CslibFrontier.Computability.Circuit.Frontier.PolynomialWitness
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec
