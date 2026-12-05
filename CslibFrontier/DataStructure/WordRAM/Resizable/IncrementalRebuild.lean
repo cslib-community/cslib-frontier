@@ -79,8 +79,8 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 
 ## Main results
 
-* `iterSwaps_spec`, `iterSwaps_add_fst`: generic `k`-step invariant, swap-bound, virtual-array
-  preservation, and additive state composition for swap-emitting transitions.
+* `iterSwaps_spec`: generic `k`-step invariant, swap-bound, and virtual-array preservation for
+  swap-emitting transitions.
 * `PagePairState.totalItems_eq`, `PagePairState.Valid.pageOf_inj`,
   `PagePairState.Valid.tailPhys_inj`, `PagePairState.Valid.toPhysWith_fullSlot_lt`,
   `PagePairState.Valid.toPhysWith_lt`, `PagePairState.Valid.toPhys_lt`,
@@ -99,11 +99,9 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   specifications for the encapsulated arena transition primitives.
 * `PagePairState.stepAppend_spec`, `PagePairState.stepPopBack_spec`: virtual-array preservation,
   `WellBalanced` maintenance, and bounded `PhysSwap` counts (`≤ 16` per append, `≤ 17` per pop).
-* `PagePairState.swapTailSlots_phi`, `PagePairState.tick_prefix_fixed`,
-  `PagePairState.stepAppend_prefix_fixed`, `PagePairState.stepPopBack_prefix_fixed`,
-  `PagePairState.maybeStartJob_jobPot_le`, `PagePairState.tick_job_progress`: tail-swap potential
-  invariance, identity-prefix preservation on side `true` once side `false` drains, and `jobPot`
-  descent lemmas for in-place unpermutation.
+* `PagePairState.tick_prefix_fixed`, `PagePairState.maybeStartJob_jobPot_le`,
+  `PagePairState.tick_job_progress`: identity-prefix preservation on side `true` once side `false`
+  drains, and `jobPot` descent lemmas for in-place unpermutation.
 
 ## References
 
@@ -2723,13 +2721,6 @@ theorem swapTailSlots_meta_eq (st : PagePairState) (p₁ p₂ : ℕ) :
   unfold swapTailSlots swapTailSlotsState
   split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- `swapTailSlots` preserves the drift potential `phi`. -/
-theorem swapTailSlots_phi (st : PagePairState) (p₁ p₂ : ℕ) :
-    (st.swapTailSlots p₁ p₂).1.phi = st.phi := by
-  obtain ⟨hps, hfp, htc, _, _, _, _, _⟩ := swapTailSlots_meta_eq st p₁ p₂
-  unfold phi
-  rw [hps, hfp, htc]
-
 private def jobNotFalse : PageJob → Prop
   | .promote false _ | .demoteSwap false _ | .demoteBuild false _ => False
   | _ => True
@@ -2981,55 +2972,6 @@ private theorem PrefixFixed.tick {st : PagePairState} {k : ℕ} (hp : PrefixFixe
     · rw [ite_eq_right hcur]
       exact hp.commitDemoteBuild
 
-private theorem PrefixFixed.iterTicks : ∀ (n : ℕ) {st : PagePairState} {k : ℕ},
-    PrefixFixed st k →
-    PrefixFixed (iterSwaps PagePairState.tick n st).1
-      (if k = st.fullPages true then (iterSwaps PagePairState.tick n st).1.fullPages true
-       else min k ((iterSwaps PagePairState.tick n st).1.fullPages true))
-  | 0, st, k, hp => by
-    dsimp only [iterSwaps]
-    split_ifs with hk
-    · exact hk ▸ hp
-    · rw [Nat.min_eq_left hp.k_le]
-      exact hp
-  | n + 1, st, k, hp => by
-    dsimp only [iterSwaps]
-    have hp1 := hp.tick
-    by_cases hk : k = st.fullPages true
-    · rw [ite_eq_left hk] at hp1 ⊢
-      have hr := PrefixFixed.iterTicks n hp1
-      rwa [ite_eq_left rfl] at hr
-    · rw [ite_eq_right hk] at hp1 ⊢
-      have hr := PrefixFixed.iterTicks n hp1
-      by_cases hk1 : k = st.tick.1.fullPages true
-      · rw [ite_eq_left hk1] at hr
-        refine ⟨hr.pageSize_pos, hr.fp_false, hr.tc_false, hr.job_true, min_le_right _ _,
-          fun vp hvp => hr.fixed_lt vp (lt_of_lt_of_le hvp (min_le_right _ _)),
-          fun vp hlo hhi => by
-            rw [(hr.fixed_lt vp hhi).1]
-            exact hlo,
-          fun P hlo hhi => by
-            obtain ⟨_, _, hov⟩ := hr.fixed_lt P hhi
-            rw [hov]
-            exact hlo,
-          fun vp hlo hhi => by
-            obtain ⟨hpo, _, hov⟩ := hr.fixed_lt vp hhi
-            rw [hpo, hov]
-            exact hlo⟩
-      · rwa [ite_eq_right hk1] at hr
-
-private theorem PrefixFixed.iterTicks_summary {st : PagePairState} {k : ℕ} (n : ℕ)
-    (hp : PrefixFixed st (min k (st.fullPages true))) :
-    let st' := (iterSwaps PagePairState.tick n st).1
-    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
-    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
-  have hp' := PrefixFixed.iterTicks n hp
-  refine ⟨hp'.fp_false, hp'.tc_false, fun vp hvp => (hp'.fixed_lt vp ?_).1⟩
-  split_ifs with h
-  · exact lt_of_lt_of_le hvp (min_le_right _ _)
-  · have hlt : k < st.fullPages true := by omega
-    rwa [Nat.min_eq_left hlt.le]
-
 /-- Once side `false` is empty, a single `tick` keeps side `false` empty and preserves any
 identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
 theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
@@ -3037,50 +2979,14 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
     (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
     let st' := st.tick.1
     st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
-    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp :=
-  (PrefixFixed.of_valid hv hj hf0 ht0 (min_le_right _ _) hpref).iterTicks_summary 1
-
-/-- Once side `false` is empty, `stepAppend true` keeps side `false` empty and preserves any
-identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
-theorem stepAppend_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
-    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
-    (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
-    let st' := (st.stepAppend true).1
-    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
     ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
-  have hp0 := PrefixFixed.of_valid hv hj hf0 ht0 (min_le_right k (st.fullPages true)) hpref
-  have hpa : PrefixFixed (st.rawAppend true) (min k (st.fullPages true)) :=
-    hp0.of_same rfl rfl (by simp [rawAppend, ht0]) hp0.job_true rfl rfl rfl
-  obtain ⟨_, hms_fp, _, _, _, _⟩ := maybeStartJob_meta (st.rawAppend true)
-  have hpms : PrefixFixed (st.rawAppend true).maybeStartJob
-      (min k ((st.rawAppend true).maybeStartJob.fullPages true)) := by
-    rw [hms_fp]
-    exact hpa.maybeStartJob
-  exact hpms.iterTicks_summary 16
-
-/-- Once side `false` is empty, `stepPopBack true` keeps side `false` empty and preserves any
-identity-mapped full-page prefix `[0, min k (fullPages true))` on side `true`. -/
-theorem stepPopBack_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : st.JobValid)
-    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
-    (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
-    let st' := (st.stepPopBack true).1
-    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
-    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
-  have hp0 := PrefixFixed.of_valid hv hj hf0 ht0 (min_le_right k (st.fullPages true)) hpref
-  obtain ⟨hps, hfp, htc, _, hpo, hos, hov, hj'⟩ :=
-    swapTailSlots_meta_eq st (st.tailPhys true (st.tailCount true - 1)) (st.totalItems - 1)
-  have htc_f : (st.rawPopBack true).1.tailCount false = 0 := by
-    dsimp only [rawPopBack]
-    rw [Function.update_of_ne (by decide), htc]
-    exact ht0
-  have hpp : PrefixFixed (st.rawPopBack true).1 (min k (st.fullPages true)) :=
-    hp0.of_same hps hfp htc_f (hj'.symm ▸ hp0.job_true) hpo hos hov
-  obtain ⟨_, hms_fp, _, _, _, _⟩ := maybeStartJob_meta (st.rawPopBack true).1
-  have hpms : PrefixFixed (st.rawPopBack true).1.maybeStartJob
-      (min k ((st.rawPopBack true).1.maybeStartJob.fullPages true)) := by
-    rw [hms_fp, show (st.rawPopBack true).1.fullPages = st.fullPages from hfp]
-    exact hpp.maybeStartJob
-  exact hpms.iterTicks_summary 16
+  have hp' := (PrefixFixed.of_valid hv hj hf0 ht0 (min_le_right _ _) hpref).tick
+  refine ⟨hp'.fp_false, hp'.tc_false, fun vp hvp => (hp'.fixed_lt vp ?_).1⟩
+  split_ifs with h
+  · exact lt_of_lt_of_le hvp (min_le_right _ _)
+  · have hlt : k < st.fullPages true := by omega
+    rw [Nat.min_eq_left hlt.le]
+    exact lt_of_lt_of_le hvp (min_le_left _ _)
 
 /-- Background-job potential `16 * st.phi + (if st.job = .idle then 2 * B + 2 else st.remTicks)`,
 measuring remaining background rebalance work. -/
@@ -3232,16 +3138,5 @@ theorem tick_job_progress {st : PagePairState} {K : ℕ}
       exact ⟨rfl, Or.inl (commitDemoteBuild_pot_drop hjv hsb hK (hcur_eq ▸ hjob))⟩
 
 end PagePairState
-
-/-- Splitting `a + b` iterations of `iterSwaps` composes the resulting states sequentially. -/
-theorem iterSwaps_add_fst {σ : Type*} (step : σ → σ × List PhysSwap) :
-    ∀ (a b : ℕ) (s : σ),
-      (iterSwaps step (a + b) s).1 = (iterSwaps step b (iterSwaps step a s).1).1
-  | 0, b, s => by
-    rw [Nat.zero_add]
-    rfl
-  | a + 1, b, s => by
-    rw [Nat.succ_add]
-    exact iterSwaps_add_fst step a b (step s).1
 
 end Cslib.DataStructure.WordRAM.Resizable

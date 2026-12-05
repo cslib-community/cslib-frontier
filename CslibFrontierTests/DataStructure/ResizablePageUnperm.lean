@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 
 /-!
-# Deamortized 4-Stage Page-Arena Unpermutation Tests
+# Fixed-Length 4-Stage Page-Arena Unpermutation Tests
 
 Concrete witnesses, negative/edge-case tests, and plain-import specification smoke tests for
 `CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm`.
@@ -213,6 +213,9 @@ theorem idPagesArena_valid : idPagesArena.Valid :=
   mkTrueArena_valid (by decide) (by decide) (by decide)
     (fun _ ht => by omega) (fun _ ht => by omega) (fun _ hlo hhi => by omega)
 
+theorem idPagesArena_wellBalanced : idPagesArena.WellBalanced :=
+  mkTrueArena_idle_wb idPagesArena_valid (by decide)
+
 def idFullArena : PagePairState :=
   mkTrueArena 3 56 32 false (fun t => 96 + t) (fun p => p - 96) .idle
 
@@ -220,12 +223,18 @@ theorem idFullArena_valid : idFullArena.Valid :=
   mkTrueArena_valid (by decide) (by decide) (by decide)
     (fun _ ht => by omega) (fun _ ht => by omega) (fun _ hlo hhi => by omega)
 
+theorem idFullArena_wellBalanced : idFullArena.WellBalanced :=
+  mkTrueArena_idle_wb idFullArena_valid (by decide)
+
 def wrapArena : PagePairState :=
   mkTrueArena 7 48 100 true (fun t => 271 - t) (fun p => 271 - p) .idle
 
 theorem wrapArena_valid : wrapArena.Valid :=
   mkTrueArena_valid (by decide) (by decide) (fun _ => by decide)
     (fun _ ht => by omega) (fun _ ht => by omega) (fun _ hlo hhi => by omega)
+
+theorem wrapArena_wellBalanced : wrapArena.WellBalanced :=
+  mkTrueArena_idle_wb wrapArena_valid (by decide)
 
 def activeMigArena : PagePairState where
   pageSize := 32
@@ -273,48 +282,40 @@ theorem activeMigArena_wellBalanced : activeMigArena.WellBalanced where
   side_bound := trivial
 
 private theorem mkActiveValid {u : PageUnpermState}
-    (hv : u.st.Valid) (hB : 32 ≤ u.st.pageSize) (hph : 0 < u.cleanPhase ∧ u.cleanPhase ≤ 4)
+    (hwb : u.st.WellBalanced) (hph : 0 < u.cleanPhase ∧ u.cleanPhase ≤ 4)
+    (hoff0 : u.cleanPhase ≠ 2 → u.cleanOff = 0)
     (hf0 : u.st.fullPages false = 0) (ht0 : u.st.tailCount false = 0)
+    (hj : 2 ≤ u.cleanPhase → u.st.job = .idle)
     (hpref : ∀ vp < (if u.cleanPhase ≤ 2 then u.cleanVp else u.st.fullPages true),
       u.st.pageOf true vp = vp)
-    (hp1 : u.cleanPhase = 1 →
-      u.st.WellBalanced ∧ u.cleanVp ≤ u.st.fullPages true ∧ u.cleanOff = 0)
-    (hp2z : u.cleanPhase = 2 → u.cleanOff = 0 →
-      u.st.WellBalanced ∧ u.st.job = .idle ∧ u.cleanVp ≤ u.st.fullPages true)
+    (hvp12 : 0 < u.cleanPhase → u.cleanPhase ≤ 2 → u.cleanVp ≤ u.st.fullPages true)
     (hp2p : u.cleanPhase = 2 → 0 < u.cleanOff →
-      u.st.job = .idle ∧ u.cleanVp < u.st.fullPages true ∧ u.cleanOff ≤ u.st.pageSize ∧
-      u.st.pageOf true u.cleanVp ≠ u.cleanVp ∧
-      16 * u.st.phi + (u.st.pageSize - u.cleanOff) / 16 ≤ 25 * u.st.pageSize)
+      u.cleanVp < u.st.fullPages true ∧ u.cleanOff ≤ u.st.pageSize ∧
+      u.st.pageOf true u.cleanVp ≠ u.cleanVp)
     (hp3 : u.cleanPhase = 3 →
-      u.st.job = .idle ∧ u.cleanOff = 0 ∧ u.cleanVp ≤ u.st.tailCount true ∧
-      (∀ t < u.cleanVp, u.st.tailPhys true t = u.st.fullPages true * u.st.pageSize + t) ∧
-      16 * u.st.phi + (u.st.tailCount true - u.cleanVp) / 16 ≤ 25 * u.st.pageSize)
+      u.cleanVp ≤ u.st.tailCount true ∧
+      ∀ t < u.cleanVp, u.st.tailPhys true t = u.st.fullPages true * u.st.pageSize + t)
     (hp4 : u.cleanPhase = 4 →
-      u.st.job = .idle ∧ u.cleanOff = 0 ∧
       ∀ idx < u.st.virtLen true, u.toPhys true idx = idx) :
     u.Valid where
-  valid := hv
-  pageSize_ge := hB
+  wb := hwb
   phase_le := hph.2
-  slack_le := Nat.zero_le 24
-  phase0_wb := fun h => absurd h (by omega)
+  cleanOff_zero := hoff0
   src_empty := fun _ => ⟨hf0, ht0⟩
+  job_idle := hj
   prefix_fixed := fun _ => hpref
-  phase1_wb := hp1
-  phase2_zero := hp2z
+  phase12_vp := hvp12
   phase2_pos := hp2p
-  phase3_inv := hp3
+  phase3_tail := hp3
   phase4_id := hp4
 
-private theorem mkPhase2MidValid {st : PagePairState} (hv : st.Valid)
-    (hB : 32 ≤ st.pageSize) (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
-    (hj : st.job = .idle) (hq : 0 < st.fullPages true) (hP : st.pageOf true 0 ≠ 0)
-    (hpot : 16 * st.phi + (st.pageSize - 1) / 16 ≤ 25 * st.pageSize) :
+private theorem mkPhase2MidValid {st : PagePairState} (hwb : st.WellBalanced)
+    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
+    (hj : st.job = .idle) (hq : 0 < st.fullPages true) (hP : st.pageOf true 0 ≠ 0) :
     (⟨st, 2, 0, 1⟩ : PageUnpermState).Valid :=
-  mkActiveValid hv hB ⟨show 0 < 2 by decide, show 2 ≤ 4 by decide⟩ hf0 ht0
-    (fun _ h => absurd h (Nat.not_lt_zero _))
-    (fun h => by cases h) (fun _ h => by cases h)
-    (fun _ _ => ⟨hj, hq, show 1 ≤ st.pageSize by omega, hP, hpot⟩)
+  mkActiveValid hwb ⟨show 0 < 2 by decide, show 2 ≤ 4 by decide⟩ (fun h => absurd rfl h)
+    hf0 ht0 (fun _ => hj) (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ => Nat.zero_le _)
+    (fun _ _ => ⟨hq, Nat.le_trans (show 1 ≤ 32 by decide) hwb.pageSize_ge, hP⟩)
     (fun h => by cases h) (fun h => by cases h)
 
 def uActiveMig : PageUnpermState := ofPagePair activeMigArena
@@ -330,35 +331,28 @@ theorem uActiveMig_valid : uActiveMig.Valid := valid_ofPagePair activeMigArena_w
 theorem uPhase0_valid : uPhase0.Valid := valid_ofPagePair startArena_wellBalanced
 
 theorem uPhase1_valid : uPhase1.Valid :=
-  mkActiveValid startArena_valid (by decide) ⟨by decide, by decide⟩ rfl rfl
-    (fun _ h => absurd h (Nat.not_lt_zero _))
-    (fun _ => ⟨startArena_wellBalanced, Nat.zero_le _, rfl⟩)
-    (fun h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+  mkActiveValid startArena_wellBalanced ⟨by decide, by decide⟩ (fun _ => rfl) rfl rfl
+    (fun h => absurd h (by decide)) (fun _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ _ => Nat.zero_le _) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
 
 theorem uPhase2Zero_valid : uPhase2Zero.Valid :=
-  mkActiveValid idleArena_valid (by decide) ⟨by decide, by decide⟩ rfl rfl
-    (fun _ h => absurd h (Nat.not_lt_zero _))
-    (fun h => by cases h) (fun _ _ => ⟨idleArena_wellBalanced, rfl, Nat.zero_le _⟩)
+  mkActiveValid idleArena_wellBalanced ⟨by decide, by decide⟩ (fun h => absurd rfl h) rfl rfl
+    (fun _ => rfl) (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ => Nat.zero_le _)
     (fun _ h => absurd h (Nat.lt_irrefl 0)) (fun h => by cases h) (fun h => by cases h)
 
 theorem uPhase2Mid_valid : uPhase2Mid.Valid :=
-  mkPhase2MidValid idleArena_valid (by decide) rfl rfl rfl (by decide) (by decide) (by
-    unfold PagePairState.phi PagePairState.dev idleArena mkTrueArena
-    decide)
+  mkPhase2MidValid idleArena_wellBalanced rfl rfl rfl (by decide) (by decide)
 
 theorem uPhase3_valid : uPhase3.Valid :=
-  mkActiveValid idPagesArena_valid (by decide) ⟨by decide, by decide⟩ rfl rfl
-    (fun _ _ => rfl) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
-    (fun _ => ⟨rfl, rfl, Nat.zero_le _, fun _ ht => absurd ht (Nat.not_lt_zero _), by
-      unfold PagePairState.phi PagePairState.dev uPhase3 idPagesArena mkTrueArena
-      decide⟩)
-    (fun h => by cases h)
+  mkActiveValid idPagesArena_wellBalanced ⟨by decide, by decide⟩ (fun _ => rfl) rfl rfl
+    (fun _ => rfl) (fun _ _ => rfl) (fun _ h => absurd h (by decide)) (fun h => by cases h)
+    (fun _ => ⟨Nat.zero_le _, fun _ ht => absurd ht (Nat.not_lt_zero _)⟩) (fun h => by cases h)
 
 theorem uPhase4_valid : uPhase4.Valid :=
-  mkActiveValid idFullArena_valid (by decide) ⟨by decide, le_rfl⟩ rfl rfl
-    (fun _ _ => rfl) (fun h => by cases h) (fun h => by cases h) (fun h => by cases h)
+  mkActiveValid idFullArena_wellBalanced ⟨by decide, le_rfl⟩ (fun _ => rfl) rfl rfl
+    (fun _ => rfl) (fun _ _ => rfl) (fun _ h => absurd h (by decide)) (fun h => by cases h)
     (fun h => by cases h)
-    (fun _ => ⟨rfl, rfl, fun idx hidx => by
+    (fun _ idx hidx => by
       change idx < 152 at hidx
       unfold toPhys PagePairState.toPhysWith effCleanPage PagePairState.effPage uPhase4
       dsimp only [idFullArena, mkTrueArena]
@@ -369,12 +363,10 @@ theorem uPhase4_valid : uPhase4.Valid :=
       · rw [ite_eq_right hlt]
         change idFullArena.tailPhys true (idx - 3 * 32) = idx
         rw [idFullArena, mkTrueArena_tailPhys (by decide) (fun _ ht => by omega) (by omega)]
-        omega⟩)
+        omega)
 
 theorem uWrapMid_valid : uWrapMid.Valid :=
-  mkPhase2MidValid wrapArena_valid (by decide) rfl rfl rfl (by decide) (by decide) (by
-    unfold PagePairState.phi PagePairState.dev wrapArena mkTrueArena
-    decide)
+  mkPhase2MidValid wrapArena_wellBalanced rfl rfl rfl (by decide) (by decide)
 
 /-! ## Concrete Coordinate, Potential, and Rank Checks -/
 
@@ -397,61 +389,29 @@ theorem stage_witness_checks :
     idPagesArena, idFullArena, wrapArena, mkTrueArena, swap01, reduceCtorEq, ↓reduceIte]
   decide
 
-/-! ## Edge, Negative, End-to-End, and Concurrent Update Tests -/
+/-! ## Edge, Negative, Stage-Step, and End-to-End Unpermutation Tests -/
 
 theorem edge_and_negative_cases :
     let uEmpty := (ofPagePair emptyArena).beginUnperm
     let rEmpty := iterSwaps unpermStep uEmpty.unpermRank uEmpty
-    let uDrain := (uActiveMig.popBackSlot false).1
-    let uDrainBeg := uDrain.beginUnperm
-    let uAppEmpty := ((ofPagePair emptyArena).appendSlot true).1
     uActiveMig.beginUnperm = uActiveMig ∧
     uPhase1.beginUnperm = uPhase1 ∧
     uPhase4.beginUnperm = uPhase4 ∧
     uEmpty.Valid ∧ 0 < uEmpty.cleanPhase ∧ uEmpty.cleanPhase ≤ 2 ∧ rEmpty.1.cleanPhase = 4 ∧
-    (uEmpty.appendSlot true).1.InvWithSlack 24 ∧
-    (iterSwaps unpermStep 512 (uEmpty.appendSlot true).1).1.Valid ∧
     uEmpty.unpermStep.1.unpermRank + 1 ≤ uEmpty.unpermRank ∧
-    uDrain.Valid ∧ uDrain.cleanPhase = 0 ∧
-    0 < uDrainBeg.cleanPhase ∧ uDrainBeg.cleanPhase ≤ 2 ∧
-    (uDrainBeg.appendSlot true).1.InvWithSlack 24 ∧
-    (uDrainBeg.popBackSlot true).1.InvWithSlack 24 ∧
-    uDrainBeg.unpermStep.1.unpermRank + 1 ≤ uDrainBeg.unpermRank ∧
-    uAppEmpty.cleanPhase = 0 ∧
     uActiveMig.unpermStep = (uActiveMig, []) ∧
     uPhase4.unpermStep = (uPhase4, []) ∧
+    uPhase2Mid.toPhys true 0 < uPhase2Mid.st.totalItems ∧
+    uPhase2Mid.toPhys true 0 ≠ uPhase2Mid.toPhys true 1 ∧
     uPhase1.unpermStep.1.unpermRank + 1 ≤ uPhase1.unpermRank ∧
     uPhase2Zero.unpermStep.1.unpermRank + 1 ≤ uPhase2Zero.unpermRank ∧
     uPhase2Mid.unpermStep.1.unpermRank + 1 ≤ uPhase2Mid.unpermRank ∧
+    uWrapMid.unpermStep.1.unpermRank + 1 ≤ uWrapMid.unpermRank ∧
     uPhase3.unpermStep.1.unpermRank + 1 ≤ uPhase3.unpermRank := by
   dsimp only
   obtain ⟨_, hvE, hposE, _, _⟩ := beginUnperm_spec (valid_ofPagePair emptyArena_wellBalanced)
   obtain ⟨hposE', hle2E⟩ := hposE ⟨rfl, by decide⟩
   obtain ⟨_, _, hreachE⟩ := runUnpermSteps_rank_le _ hvE hposE'
-  have haE := (appendSlot_spec.{0} hvE (side := true) (fun _ => rfl) (by omega)).1
-  have hrestE := runUnpermSteps_restores_valid haE
-  rw [ite_eq_right (by omega : (ofPagePair emptyArena).beginUnperm.cleanPhase ≠ 0)] at haE
-  obtain ⟨hvDrain, hph0Drain, _, _, _, hvlDrain, hvlDrainO, _, _, _, _⟩ :=
-    popBackSlot_spec.{0} uActiveMig_valid (side := false) (by decide) (by decide)
-  have hph0M : uActiveMig.cleanPhase = 0 := rfl
-  rw [ite_eq_left hph0M] at hvDrain
-  have hphDrain0 : (uActiveMig.popBackSlot false).1.cleanPhase = 0 := hph0Drain rfl
-  have hvlDrain0 : (uActiveMig.popBackSlot false).1.st.virtLen false = 0 := by
-    rw [hvlDrain]
-    decide
-  obtain ⟨hstDrainBeg, hvDrainBeg, hposDrainImp, _, _⟩ := beginUnperm_spec hvDrain
-  obtain ⟨hposDrainBeg, hle2DrainBeg⟩ := hposDrainImp ⟨hphDrain0, hvlDrain0⟩
-  have hneDrainBeg : (uActiveMig.popBackSlot false).1.beginUnperm.cleanPhase ≠ 0 := by omega
-  have haDrainBeg := (appendSlot_spec.{0} hvDrainBeg (side := true) (fun _ => rfl) (by omega)).1
-  rw [ite_eq_right hneDrainBeg] at haDrainBeg
-  have hvlDrainBegTrue : 0 < (uActiveMig.popBackSlot false).1.beginUnperm.st.virtLen true := by
-    rw [hstDrainBeg, hvlDrainO true (by decide)]
-    decide
-  have hpDrainBeg := (popBackSlot_spec.{0} hvDrainBeg hvlDrainBegTrue (by omega)).1
-  rw [ite_eq_right hneDrainBeg] at hpDrainBeg
-  obtain ⟨_, hph0AppE, _, _, _, _, _, _, _, _, _⟩ :=
-    appendSlot_spec.{0} (valid_ofPagePair emptyArena_wellBalanced) (side := true)
-      (fun _ => rfl) (by decide)
   obtain ⟨_, _, _, hnoopMig, _⟩ := beginUnperm_spec uActiveMig_valid
   obtain ⟨_, _, _, hnoopP1, _⟩ := beginUnperm_spec uPhase1_valid
   obtain ⟨_, _, _, hnoopP4, _⟩ := beginUnperm_spec uPhase4_valid
@@ -461,36 +421,42 @@ theorem edge_and_negative_cases :
       have h1 : uActiveMig.st.virtLen false = 1 := by decide
       omega),
     hnoopP1 (by decide), hnoopP4 (by decide),
-    hvE, hposE', hle2E, (hreachE le_rfl).1, haE, hrestE,
+    hvE, hposE', hle2E, (hreachE le_rfl).1,
     unpermRank_lt_of_unpermStep hvE hposE' (by omega),
-    hvDrain, hphDrain0, hposDrainBeg, hle2DrainBeg, haDrainBeg, hpDrainBeg,
-    unpermRank_lt_of_unpermStep hvDrainBeg hposDrainBeg (by omega),
-    hph0AppE rfl,
     Prod.ext (hnoopMigStep (Or.inl rfl)).1 (hnoopMigStep (Or.inl rfl)).2,
     Prod.ext (hnoopP4Step (Or.inr rfl)).1 (hnoopP4Step (Or.inr rfl)).2,
+    uPhase2Mid_valid.toPhys_lt (by decide),
+    fun heq => by
+      have h01 := (uPhase2Mid_valid.toPhys_inj (by decide) (by decide) heq).2
+      omega,
     unpermRank_lt_of_unpermStep uPhase1_valid (by decide) (by decide),
     unpermRank_lt_of_unpermStep uPhase2Zero_valid (by decide) (by decide),
     unpermRank_lt_of_unpermStep uPhase2Mid_valid (by decide) (by decide),
+    unpermRank_lt_of_unpermStep uWrapMid_valid (by decide) (by decide),
     unpermRank_lt_of_unpermStep uPhase3_valid (by decide) (by decide)⟩
 
-theorem end_to_end_and_concurrent_ops (arr : ℕ → ℕ) :
+theorem end_to_end_unpermutation (arr : ℕ → ℕ) :
     let uBeg := uPhase0.beginUnperm
     let rFin := iterSwaps unpermStep 969 uBeg
-    let rApp := uWrapMid.appendSlot true
-    let rPop := uWrapMid.popBackSlot true
+    let rP1 := uPhase1.unpermStep
+    let rP2z := uPhase2Zero.unpermStep
+    let rP2m := uPhase2Mid.unpermStep
+    let rWrap := uWrapMid.unpermStep
+    let rP3 := uPhase3.unpermStep
     rFin.1.Valid ∧ rFin.1.cleanPhase = 4 ∧ rFin.2.length ≤ 969 ∧
     (∀ idx < 152, rFin.1.toPhys true idx = idx) ∧
     (∀ idx < 152, rFin.1.virtAt (applySwaps rFin.2 arr) true idx =
       uPhase0.virtAt arr true idx) ∧
-    (uActiveMig.appendSlot false).1.Valid ∧
-    (uPhase1.appendSlot true).1.InvWithSlack 24 ∧ (uPhase1.popBackSlot true).1.InvWithSlack 24 ∧
-    (uPhase2Zero.appendSlot true).1.InvWithSlack 24 ∧
-    (uPhase2Zero.popBackSlot true).1.InvWithSlack 24 ∧
-    (uPhase3.appendSlot true).1.InvWithSlack 24 ∧ (uPhase3.popBackSlot true).1.InvWithSlack 24 ∧
-    rApp.1.InvWithSlack 24 ∧ rApp.2.length ≤ 16 ∧ (iterSwaps unpermStep 512 rApp.1).1.Valid ∧
-    rApp.1.virtAt (applySwaps rApp.2 arr) true 272 = arr 272 ∧
-    rPop.1.InvWithSlack 24 ∧ rPop.2.length ≤ 17 ∧ (iterSwaps unpermStep 512 rPop.1).1.Valid ∧
-    rPop.1.virtAt (applySwaps rPop.2 arr) true 224 = uWrapMid.virtAt arr true 224 := by
+    rP1.1.Valid ∧ rP1.2.length ≤ 1 ∧
+    rP1.1.virtAt (applySwaps rP1.2 arr) true 0 = uPhase1.virtAt arr true 0 ∧
+    rP2z.1.Valid ∧ rP2z.2.length ≤ 1 ∧
+    rP2z.1.virtAt (applySwaps rP2z.2 arr) true 0 = uPhase2Zero.virtAt arr true 0 ∧
+    rP2m.1.Valid ∧ rP2m.2.length ≤ 1 ∧
+    rP2m.1.virtAt (applySwaps rP2m.2 arr) true 1 = uPhase2Mid.virtAt arr true 1 ∧
+    rWrap.1.Valid ∧ rWrap.2.length ≤ 1 ∧
+    rWrap.1.virtAt (applySwaps rWrap.2 arr) true 252 = uWrapMid.virtAt arr true 252 ∧
+    rP3.1.Valid ∧ rP3.2.length ≤ 1 ∧
+    rP3.1.virtAt (applySwaps rP3.2 arr) true 96 = uPhase3.virtAt arr true 96 := by
   dsimp only
   obtain ⟨hstBeg, hvBeg, hposImp, _, htpBeg⟩ := beginUnperm_spec uPhase0_valid
   obtain ⟨hposBeg, _⟩ := hposImp ⟨rfl, by decide⟩
@@ -501,47 +467,32 @@ theorem end_to_end_and_concurrent_ops (arr : ℕ → ℕ) :
     rw [hstBeg', hjp]
     dsimp only [startArena, mkTrueArena]
     split_ifs <;> omega
-  obtain ⟨hv_f, _, _, _, hlen_f, _, hvirt_f⟩ := iterSwaps_spec unpermStep InvWithSlack id
+  obtain ⟨hv_f, _, _, _, hlen_f, _, hvirt_f⟩ := iterSwaps_spec unpermStep
+    (fun w (_ : Unit) => w.Valid) id
     (fun w => w.st.pageSize) (fun w => w.st.virtLen) (fun w => w.st.totalItems)
     (fun w arr side idx => w.virtAt arr side idx)
     (fun h =>
       let ⟨a, b, c, d, e, f, g, _⟩ := unpermStep_spec h
-      ⟨a, b, c, d, e, f, g⟩) 969 hvBeg
-  rw [Function.iterate_id, id_eq] at hv_f
+      ⟨a, b, c, d, e, f, g⟩) 969 (i := ()) hvBeg
   obtain ⟨_, _, hreach⟩ := runUnpermSteps_rank_le 969 hvBeg hposBeg
   obtain ⟨hph4, hid⟩ := hreach hrkBeg_le
   have hvlBeg : uPhase0.beginUnperm.st.virtLen true = 152 := by
     rw [hstBeg]
     decide
-  have hvlW : uWrapMid.st.virtLen true = 272 := by decide
-  have htiW : uWrapMid.st.totalItems = 272 := by decide
-  have ha0 := (appendSlot_spec.{0} uActiveMig_valid (side := false)
-    (fun h => absurd h (Nat.lt_irrefl 0)) (by decide)).1
-  have ha1 := (appendSlot_spec.{0} uPhase1_valid (side := true) (fun _ => rfl) (by decide)).1
-  have hp1 := (popBackSlot_spec.{0} uPhase1_valid (side := true) (by decide) (by decide)).1
-  have ha2z := (appendSlot_spec.{0} uPhase2Zero_valid (side := true) (fun _ => rfl) (by decide)).1
-  have hp2z := (popBackSlot_spec.{0} uPhase2Zero_valid (side := true) (by decide) (by decide)).1
-  have ha3 := (appendSlot_spec.{0} uPhase3_valid (side := true) (fun _ => rfl) (by decide)).1
-  have hp3 := (popBackSlot_spec.{0} uPhase3_valid (side := true) (by decide) (by decide)).1
-  obtain ⟨hva, _, _, _, _, hvla, _, _, hlena, _, hvirta⟩ :=
-    appendSlot_spec uWrapMid_valid (side := true) (fun _ => rfl) (by decide)
-  obtain ⟨hvp, _, _, _, _, hvlp, _, _, hlenp, _, hvirtp⟩ :=
-    popBackSlot_spec uWrapMid_valid (side := true) (by omega) (by decide)
-  have hph0 : uActiveMig.cleanPhase = 0 := rfl
-  rw [ite_eq_left hph0] at ha0
-  rw [ite_eq_right (by decide : uPhase1.cleanPhase ≠ 0)] at ha1 hp1
-  rw [ite_eq_right (by decide : uPhase2Zero.cleanPhase ≠ 0)] at ha2z hp2z
-  rw [ite_eq_right (by decide : uPhase3.cleanPhase ≠ 0)] at ha3 hp3
-  rw [ite_eq_right (by decide : uWrapMid.cleanPhase ≠ 0)] at hva hvp
+  obtain ⟨hv1, _, _, _, hlen1, _, hvirt1, _⟩ := unpermStep_spec uPhase1_valid
+  obtain ⟨hv2z, _, _, _, hlen2z, _, hvirt2z, _⟩ := unpermStep_spec uPhase2Zero_valid
+  obtain ⟨hv2m, _, _, _, hlen2m, _, hvirt2m, _⟩ := unpermStep_spec uPhase2Mid_valid
+  obtain ⟨hvw, _, _, _, hlenw, _, hvirtw, _⟩ := unpermStep_spec uWrapMid_valid
+  obtain ⟨hv3, _, _, _, hlen3, _, hvirt3, _⟩ := unpermStep_spec uPhase3_valid
   refine ⟨hv_f, hph4, hlen_f, fun idx hidx => hid idx (by omega), fun idx hidx => ?_,
-    ha0, ha1, hp1, ha2z, hp2z, ha3, hp3,
-    hva, hlena, runUnpermSteps_restores_valid hva, ?_,
-    hvp, hlenp, runUnpermSteps_restores_valid hvp, ?_⟩
-  · rw [hvirt_f arr true idx (by omega)]
-    unfold virtAt
-    rw [htpBeg true idx]
-  · simpa [hvlW, htiW] using hvirta arr true 272 (by omega)
-  · exact hvirtp arr true 224 (by omega)
+    hv1, hlen1, hvirt1 arr true 0 (by decide),
+    hv2z, hlen2z, hvirt2z arr true 0 (by decide),
+    hv2m, hlen2m, hvirt2m arr true 1 (by decide),
+    hvw, hlenw, hvirtw arr true 252 (by decide),
+    hv3, hlen3, hvirt3 arr true 96 (by decide)⟩
+  rw [hvirt_f arr true idx (by omega)]
+  unfold virtAt
+  rw [htpBeg true idx]
 
 end CslibFrontierTests.DataStructure.ResizablePageUnperm
 
