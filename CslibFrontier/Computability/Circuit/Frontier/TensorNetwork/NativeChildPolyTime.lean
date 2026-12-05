@@ -590,13 +590,9 @@ theorem numEdges_nativeChild_le :
     (nativeChild fl a i pt t ζ r D pk β g).numEdges ≤ 2 * D.numEdges := by
   have hends : D.edgeEnds.length = D.numEdges := by simp [DescribedNetwork.edgeEnds]
   have hzip : (D.edgeEnds.zip (pk.2.2.map Prod.fst)).length ≤ D.numEdges := by grind
-  simp only [nativeChild, packingPlacements, childEdgeList, List.length_append, List.length_map]
-  have h₁ := List.length_filter_le (fun q : (ℕ × ℕ) × ℕ =>
-    decide ((groupsOf r i D.vertices.length pk.1).getD q.1.1 0 = g))
-    (D.edgeEnds.zip (pk.2.2.map Prod.fst))
-  have h₂ := List.length_filter_le (fun q : (ℕ × ℕ) × ℕ =>
-    decide ((groupsOf r i D.vertices.length pk.1).getD q.1.2 0 = g))
-    (D.edgeEnds.zip (pk.2.2.map Prod.fst))
+  have hlen := length_childEdgeList_le (groupsOf r i D.vertices.length pk.1) g D.edgeEnds
+    (pk.2.2.map Prod.fst)
+  simp only [nativeChild, packingPlacements]
   omega
 
 /-- **The vertices of the child**: its rows, the parent vertices of group `g`, then one packet

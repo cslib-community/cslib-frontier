@@ -98,6 +98,15 @@ structure Terms (C Rw : Type) where
 list. -/
 abbrev Node (C Rw : Type) := C × (List Rw × List ℕ)
 
+/-- The context of a node. -/
+abbrev Node.ctx {C Rw : Type} (x : Node C Rw) : C := x.1
+
+/-- The rows still to expand at a node. -/
+abbrev Node.rows {C Rw : Type} (x : Node C Rw) : List Rw := x.2.1
+
+/-- The dense exponents still needed at a node. -/
+abbrev Node.exps {C Rw : Type} (x : Node C Rw) : List ℕ := x.2.2
+
 /-- The number of nodes of the derivation for `m` modes and `L` rows. -/
 def count (m : ℕ) : ℕ → ℕ
   | 0 => 1
@@ -225,15 +234,15 @@ theorem val_value (x : C) (hm : (S.modes x).Nodup) :
 counted by the accumulator, and adds their contributions at its first row; a node without rows
 is a leaf. -/
 def scheme : Scheme (Node C Rw) (ℕ × List ℕ) (List ℕ) where
-  isLeaf x := x.2.1.isEmpty
-  leaf x := S.leafValue x.1 x.2.2
-  start x := (0, zero (S.prec x.1).2)
+  isLeaf x := x.rows.isEmpty
+  leaf x := S.leafValue x.ctx x.exps
+  start x := (0, zero (S.prec x.ctx).2)
   next x a :=
-    if x.2.1 ≠ [] ∧ a.1 ≤ (S.modes x.1).length then
-      some (x.1, (x.2.1.tail, S.childExps x.1 x.2.2 a.1))
+    if x.rows ≠ [] ∧ a.1 ≤ (S.modes x.ctx).length then
+      some (x.ctx, (x.rows.tail, S.childExps x.ctx x.exps a.1))
     else none
-  absorb x a y := (a.1 + 1, (x.2.1.head?).elim a.2 fun r =>
-    add (S.prec x.1).1 (S.prec x.1).2 a.2 (S.contrib x.1 r x.2.2 a.1 y))
+  absorb x a y := (a.1 + 1, (x.rows.head?).elim a.2 fun r =>
+    add (S.prec x.ctx).1 (S.prec x.ctx).2 a.2 (S.contrib x.ctx r x.exps a.1 y))
   finish _ a := a.2
 
 /-- The invariant at the root `(x₀, (rows₀, γ₀))`: nodes keep the context, have a suffix of the
@@ -241,10 +250,10 @@ rows and exponents of the same length below those of the root; frames also have 
 most `m + 1` and a reduced value; values are reduced. -/
 def invariant (x₀ : C) (rows₀ : List Rw) (γ₀ : List ℕ) :
     Invariant (Node C Rw) (ℕ × List ℕ) (List ℕ) :=
-  ⟨fun x => x.1 = x₀ ∧ x.2.1 <:+ rows₀ ∧ x.2.2.length = γ₀.length ∧
-      ∀ j, x.2.2.getD j 0 ≤ γ₀.getD j 0,
-    fun x a => (x.1 = x₀ ∧ x.2.1 <:+ rows₀ ∧ x.2.2.length = γ₀.length ∧
-      ∀ j, x.2.2.getD j 0 ≤ γ₀.getD j 0) ∧ a.1 ≤ (S.modes x₀).length + 1 ∧
+  ⟨fun x => x.ctx = x₀ ∧ x.rows <:+ rows₀ ∧ x.exps.length = γ₀.length ∧
+      ∀ j, x.exps.getD j 0 ≤ γ₀.getD j 0,
+    fun x a => (x.ctx = x₀ ∧ x.rows <:+ rows₀ ∧ x.exps.length = γ₀.length ∧
+      ∀ j, x.exps.getD j 0 ≤ γ₀.getD j 0) ∧ a.1 ≤ (S.modes x₀).length + 1 ∧
       SumOps.galois.Reduced (S.prec x₀) a.2,
     fun y => SumOps.galois.Reduced (S.prec x₀) y⟩
 
@@ -286,13 +295,13 @@ theorem eval_value (x₀ : C) (rows₀ : List Rw) (γ₀ : List ℕ) :
       (val := fun c => S.value x₀ rs (S.childExps x₀ γ c))
       (nodes := fun _ => count m rs.length) (height := hgt) (m + 1) rs.length
       (fun c hc => by
-        simp only [scheme, acc, ne_eq, reduceCtorEq, not_false_eq_true, true_and,
-          List.tail_cons, ite_eq_left_iff, not_le]
+        simp only [scheme, acc, Node.ctx, Node.rows, Node.exps, ne_eq, reduceCtorEq,
+          not_false_eq_true, true_and, List.tail_cons, ite_eq_left_iff, not_le]
         omega)
       (by simp [scheme, acc, m])
       (fun c hc => by
-        simp only [scheme, acc, List.head?_cons, Option.elim_some, List.range_succ,
-          List.foldl_append, List.foldl_cons, List.foldl_nil])
+        simp only [scheme, acc, Node.ctx, Node.rows, Node.exps, List.head?_cons, Option.elim_some,
+          List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil])
       (fun c _ => heval c)
       (fun c hc => ⟨hnode, by simp only [acc]; omega, hred c⟩)
       (fun c _ => hhgt c)
@@ -434,7 +443,7 @@ theorem scheme_polyTime : S.scheme.PolyTime (encNode encC encRw) encAcc (encList
 
 /-- The number of steps: `2 (m + 2) ^ L` for `m` modes and `L` rows, at least the `2 N - 1`
 steps of a derivation with `N ≤ (m + 2) ^ L` nodes. -/
-def fuel (x : Node C Rw) : ℕ := 2 * ((S.modes x.1).length + 2) ^ x.2.1.length
+def fuel (x : Node C Rw) : ℕ := 2 * ((S.modes x.ctx).length + 2) ^ x.rows.length
 
 theorem fuel_polyTime : ComputableInPolyTime S.fuel (encNode encC encRw) encNat := by
   have := hS.modes
@@ -457,16 +466,17 @@ noncomputable def runCertificate :
 
 omit hS in
 /-- **The machine computes `value`.** -/
-theorem run_scheme (x : Node C Rw) : S.scheme.run S.fuel id x = some (S.value x.1 x.2.1 x.2.2) := by
-  obtain ⟨h, -, he⟩ := S.eval_root x.1 x.2.1 x.2.2
+theorem run_scheme (x : Node C Rw) :
+    S.scheme.run S.fuel id x = some (S.value x.ctx x.rows x.exps) := by
+  obtain ⟨h, -, he⟩ := S.eval_root x.ctx x.rows x.exps
   refine Scheme.run_eq_some he ?_
-  have := count_le (S.modes x.1).length x.2.1.length
+  have := count_le (S.modes x.ctx).length x.rows.length
   simp only [fuel]
   omega
 
 /-- **Coefficient extraction, as a native certificate** for `value` on every node. -/
 noncomputable def valueCertificate :
-    NativeCertificate (fun x : Node C Rw => S.value x.1 x.2.1 x.2.2) (encNode encC encRw)
+    NativeCertificate (fun x : Node C Rw => S.value x.ctx x.rows x.exps) (encNode encC encRw)
       (encList encNat) :=
   (NativeCertificate.post (runCertificate hS)
     (ComputableInDegree.getD (enc₁ := encList encNat) (enc := encSilentOption (encList encNat))
@@ -495,7 +505,7 @@ theorem length_encNode_le {x₀ : C} {rows₀ : List Rw} {γ₀ : List ℕ} {x :
     (encNode encC encRw x).length ≤ (encNode encC encRw (x₀, (rows₀, γ₀))).length := by
   obtain ⟨hx₀, ⟨pre, hpre⟩, hl, hγ⟩ := hx
   obtain ⟨x', rs, γ⟩ := x
-  simp only at hx₀ hpre hl hγ
+  simp only [Node.ctx, Node.rows, Node.exps] at hx₀ hpre hl hγ
   subst hx₀ hpre
   have h1 : (encList encRw rs).length ≤ (encList encRw (pre ++ rs)).length := by
     simp only [length_encList, List.map_append, List.sum_append]
@@ -514,11 +524,11 @@ then with `Z = n + m + Rv + 2` the time is at most `K (m + 2) ^ L Z ^ K` and the
 `K Z ^ K`: time `exp(O(L log m))` times a polynomial, in polynomial space. -/
 theorem valueCertificate_le :
     ∃ K : ℕ, ∀ (x : Node C Rw) (Rv : ℕ),
-      (∀ y, SumOps.galois.Reduced (S.prec x.1) y → (encList encNat y).length ≤ Rv) →
-      (valueCertificate hS).time x ≤ K * ((S.modes x.1).length + 2) ^ x.2.1.length *
-          ((encNode encC encRw x).length + (S.modes x.1).length + Rv + 2) ^ K ∧
+      (∀ y, SumOps.galois.Reduced (S.prec x.ctx) y → (encList encNat y).length ≤ Rv) →
+      (valueCertificate hS).time x ≤ K * ((S.modes x.ctx).length + 2) ^ x.rows.length *
+          ((encNode encC encRw x).length + (S.modes x.ctx).length + Rv + 2) ^ K ∧
         (valueCertificate hS).space x ≤
-          K * ((encNode encC encRw x).length + (S.modes x.1).length + Rv + 2) ^ K := by
+          K * ((encNode encC encRw x).length + (S.modes x.ctx).length + Rv + 2) ^ K := by
   obtain ⟨K₀, hK₀⟩ := Scheme.certificate_le (scheme_polyTime hS) (leafCertificate hS)
   have hL := NativeCertificate.ofPolyTime_isPolynomial (leafValue_polyTime hS)
   have hF := NativeCertificate.ofPolyTime_isPolynomial (fuel_polyTime hS)
