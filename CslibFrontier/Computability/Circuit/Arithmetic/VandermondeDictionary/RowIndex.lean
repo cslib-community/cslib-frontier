@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Range
 
 /-!
 # Ranking bit strings subject to an integer budget
