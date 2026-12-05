@@ -20,8 +20,9 @@ Mathlib lets `GL(2, K)` act on the extended line `OnePoint K` of a field by Möb
 (`OnePoint.instGLAction`, with `OnePoint.smul_some_eq_ite`), and `PGL(2, K)` act on the
 projectivization `Projectivization K (Fin 2 → K)`. It proves that the action on the
 projectivization is 2-transitive, but not 3-transitivity or the triviality of stabilizers.
-Here `PGL(2, K)` acts on `OnePoint K` (`OnePoint.instPGLAction`), and the action is **sharply
-3-transitive**:
+Here `PGL(2, K)` acts on `OnePoint K` (`OnePoint.instPGLAction`), by transferring its action on
+the projectivization along `OnePoint.equivProjectivization` as Mathlib does for `GL(2, K)`; the
+class of `g` acts as `g` (`OnePoint.pgl_mk_smul`). The action is **sharply 3-transitive**:
 
 * the instance `IsMultiplyPretransitive PGL(2, K) (OnePoint K) 3`: any three distinct points are
   the image of `∞, 0, 1`;
@@ -75,19 +76,25 @@ private theorem std_injective : Function.Injective (std (K := K)) := by
 
 variable [DecidableEq K]
 
-/-- `PGL(2, K)` acts on the extended line `OnePoint K` by Möbius maps: the action of `GL(2, K)`,
-on which the scalars act trivially. -/
+/-- `PGL(2, K)` acts on the extended line `OnePoint K` by Möbius maps: its action on the
+projectivization `Projectivization K (Fin 2 → K)`, transferred along
+`OnePoint.equivProjectivization`, as Mathlib does for `GL(2, K)` (`OnePoint.instGLAction`). -/
 instance instPGLAction : MulAction PGL(2, K) (OnePoint K) :=
-  mulActionOfGL fun u x => by
-    cases x with
-    | infty => simp [smul_infty_eq_ite]
-    | coe x => simp [smul_some_eq_ite, mul_div_cancel_left₀ _ u.ne_zero]
+  (equivProjectivization K).mulAction PGL(2, K)
 
-/-- The class of `g` in `PGL(2, K)` acts as `g`. -/
+/-- The identification with the projectivization is equivariant for `PGL(2, K)`. -/
+theorem equivProjectivization_pgl_smul (g : PGL(2, K)) (x : OnePoint K) :
+    equivProjectivization K (g • x) = g • equivProjectivization K x := by
+  rw [Equiv.smul_def, Equiv.apply_symm_apply]
+
+/-- The class of `g` in `PGL(2, K)` acts as `g` (`Projectivization.PGL.mk_smul_mk`). -/
 @[simp]
 theorem pgl_mk_smul (g : GL (Fin 2) K) (x : OnePoint K) :
-    (ProjGenLinGroup.mk g : PGL(2, K)) • x = g • x :=
-  rfl
+    (ProjGenLinGroup.mk g : PGL(2, K)) • x = g • x := by
+  apply (equivProjectivization K).injective
+  rw [equivProjectivization_pgl_smul, equivProjectivization_smul]
+  induction equivProjectivization K x using Projectivization.ind with | h v hv =>
+  rw [PGL.mk_smul_mk, smul_mk]
 
 private theorem equivProjectivization_eq (p : OnePoint K) :
     equivProjectivization K p = mk K (vec p) (vec_ne_zero p) := by
