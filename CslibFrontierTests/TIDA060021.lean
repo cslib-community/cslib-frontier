@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -257,8 +257,8 @@ abbrev opaParsed : ParsedNetlist where
   branchNames := ["V1".toList, "I1".toList, "GA".toList, "RPA".toList, "CPA".toList,
     "EXA".toList, "RXA".toList, "CXA".toList, "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList]
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed := by
+  decide_parse
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -491,8 +491,8 @@ abbrev stage1Parsed : ParsedNetlist where
     "GA".toList, "RPA".toList, "CPA".toList, "EXA".toList, "RXA".toList, "CXA".toList,
     "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList, "RLOAD".toList]
 /-- **The reading of the stage 1 text.** -/
-theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed := by
+  decide_parse
 
 /-- The certificate of `stage1Text`. -/
 def stage1Cert : NetlistCert where
@@ -769,8 +769,8 @@ abbrev stage2Parsed : ParsedNetlist where
     "GB".toList, "RPB".toList, "CPB".toList, "EXB".toList, "RXB".toList, "CXB".toList,
     "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList, "RLOAD".toList]
 /-- **The reading of the stage 2 text.** -/
-theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed := by
+  decide_parse
 
 /-- The certificate of `stage2Text`. -/
 def stage2Cert : NetlistCert where

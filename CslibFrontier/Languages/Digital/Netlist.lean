@@ -18,7 +18,13 @@ import Mathlib.Data.List.OfFn
 
 A synchronous netlist (`Cslib.Digital.Netlist`) has `inputs` input bits, `regs` D flip-flops on
 one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands) and `NOT` (one operand),
-the operations of the signature `Cslib.Digital.signature`. Its signals are numbered:
+the operations of the signature `Cslib.Digital.signature`. Every gate computes a Boolean function
+of at most two operands, so the same circuits could be written over
+`Cslib.Circuits.fullSignature 2 Bool`; the netlist keeps its own signature with named operations
+because the netlist text names the cell types and the linearity analysis
+(`Cslib.Digital.Netlist.signalKinds`) reads the operations by name.
+
+The signals of a netlist are numbered:
 
 * `0` to `inputs - 1`: the inputs;
 * `inputs` to `inputs + regs - 1`: the outputs `Q` of the flip-flops, in order;
@@ -157,27 +163,5 @@ theorem step_eq_eval (h : N.WellFormed = true) (u : BitString N.inputs) (x : Bit
   rfl
 
 end Netlist
-
-/-- The entry `j` of a list with one more entry `a` at its end. -/
-theorem getD_append_singleton {α : Type} (l : List α) (a d : α) (j : ℕ) :
-    (l ++ [a]).getD j d = if j < l.length then l.getD j d else if j = l.length then a else d := by
-  split_ifs with h1 h2
-  · exact List.getD_append _ _ _ _ h1
-  · subst h2
-    rw [List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self]
-    rfl
-  · rw [List.getD_append_right _ _ _ _ (by omega), List.getD_eq_default _ _ (by simp; omega)]
-
-/-- The value of signal `j` before the gates: input `j`, or the state of flip-flop `j - k`. -/
-theorem getD_ofFn_append {k n : ℕ} (u : BitString k) (x : BitString n) (j : ℕ) :
-    (List.ofFn u ++ List.ofFn x).getD j false =
-      if h : j < k then u ⟨j, h⟩ else if h' : j - k < n then x ⟨j - k, h'⟩ else false := by
-  split_ifs with h1 h2
-  · rw [List.getD_append _ _ _ _ (by simpa using h1), List.getD_eq_getElem _ _ (by simpa using h1),
-      List.getElem_ofFn]
-  · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_ofFn,
-      List.getD_eq_getElem _ _ (by simpa using h2), List.getElem_ofFn]
-  · rw [List.getD_append_right _ _ _ _ (by simp; omega), List.length_ofFn,
-      List.getD_eq_default _ _ (by simp; omega)]
 
 end Cslib.Digital

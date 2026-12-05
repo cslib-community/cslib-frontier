@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Digital.NetlistText
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.GetD
 
 /-!
 # Printing digital netlists, with a round-trip theorem
@@ -49,7 +50,7 @@ public section
 namespace Cslib.Digital.Text
 
 open Cslib.Electrical.Text (lines words lower isName isBlank line IsWord words_line
-  newline_not_mem_line isWord_lit isWord_of_name lines_flatMap splitBy)
+  isWord_lit isWord_of_name lines_netlistText)
 
 /-! ### The printer -/
 
@@ -215,21 +216,9 @@ private theorem lines_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printab
     lines (printCards cs) = [' '].intercalate [".title".toList, "netlist".toList] ::
       ((cs.map fun c => [' '].intercalate (cardWords c)) ++
         [' '].intercalate [".end".toList] :: [[]]) := by
-  have h : printCards cs = ([' '].intercalate [".title".toList, "netlist".toList] ::
-      ((cs.map fun c => [' '].intercalate (cardWords c)) ++
-        [[' '].intercalate [".end".toList]])).flatMap (· ++ ['\n']) ++ [] := by
-    simp [printCards, line, List.flatMap_append, List.flatMap_map]
-  rw [h, lines_flatMap]
-  · simp [lines, splitBy]
-  · intro l hl
-    simp only [List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | ⟨c, hc, rfl⟩ | rfl
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl <;> exact isWord_lit (by simp) (by decide)
-    · exact newline_not_mem_line (isWord_cardWords (hcs c hc))
-    · exact newline_not_mem_line fun w hw => by
-        simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
+  simpa [printCards, List.flatMap_map, Function.comp_def] using
+    lines_netlistText (rows := cs.map cardWords)
+      (by simpa using fun c hc => isWord_cardWords (hcs c hc))
 
 /-- **The reader reads back the printed cards**, before resolving their names. -/
 private theorem parse_printCards {cs : List Card} (hcs : ∀ c ∈ cs, c.Printable) :
@@ -261,10 +250,6 @@ private theorem schedule_sorted : ∀ (gs : List GateCard) (avail : List (List C
     simp only [List.length_cons, schedule, List.find?_cons_of_pos (l := gs) hready,
       List.erase_cons_head, ih]
 
-private theorem getD_mem {l : List (List Char)} {k : ℕ} (h : k < l.length) : l.getD k [] ∈ l := by
-  rw [List.getD_eq_getElem _ _ h]
-  exact List.getElem_mem h
-
 /-- **The round trip**: a netlist in the printable normal form is read back from its text. -/
 theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (print P) = .ok P := by
   simp only [ParsedNetlist.isPrintable, Netlist.WellFormed, Bool.and_eq_true, beq_iff_eq,
@@ -289,24 +274,24 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
       (hb : b ∈ (P.netlist.gates.getD j (.not, [])).2) : b < P.netNames.length := by
     have := (hgates j hj).2 b hb; omega
   have hname {k : ℕ} (hk : k < P.netNames.length) : netName P.netNames k ∈ P.netNames :=
-    getD_mem hk
+    List.getD_mem [] hk
   have hidx {k : ℕ} (hk : k < P.netNames.length) :
       P.netNames.idxOf (netName P.netNames k) = k := by
     simp only [netName, List.getD_eq_getElem _ _ hk]
     exact hnd.idxOf_getElem k hk
   have hrmem {i : ℕ} (hi : i < P.netlist.regs) : P.regNames.getD i [] ∈ P.netNames :=
-    List.mem_append_left _ (List.mem_append_right _ (getD_mem (by omega)))
+    List.mem_append_left _ (List.mem_append_right _ (List.getD_mem [] (by omega)))
   have hgmem {j : ℕ} (hj : j < P.netlist.gates.length) : P.gateNames.getD j [] ∈ P.netNames :=
-    List.mem_append_right _ (getD_mem (by omega))
+    List.mem_append_right _ (List.getD_mem [] (by omega))
   -- the cards are printable
   have hprint : ∀ c ∈ toCards P, c.Printable := by
     intro c hc
     simp only [toCards, List.mem_append, List.mem_map, List.mem_range, Function.comp_apply] at hc
     rcases hc with (⟨n, hn, rfl⟩ | ⟨i, hi, rfl⟩) | ⟨j, hj, rfl⟩
     · exact hnames n (List.mem_append_left _ (List.mem_append_left _ hn))
-    · exact ⟨hinst _ (List.mem_append_left _ (getD_mem (by omega))), hnames _ (hrmem hi),
+    · exact ⟨hinst _ (List.mem_append_left _ (List.getD_mem [] (by omega))), hnames _ (hrmem hi),
         hnames _ (hname (hnextD i hi))⟩
-    · refine ⟨hinst _ (List.mem_append_right _ (getD_mem (by omega))), hnames _ (hgmem hj),
+    · refine ⟨hinst _ (List.mem_append_right _ (List.getD_mem [] (by omega))), hnames _ (hgmem hj),
         fun a ha => ?_, by simpa [gateCard] using (hgates j hj).1⟩
       simp only [gateCard, List.mem_map] at ha
       obtain ⟨b, hb, rfl⟩ := ha
@@ -354,7 +339,7 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
       change (P.inputNames ++ P.regNames ++ P.gateNames).getD b [] ∈ _
       by_cases hb1 : b < (P.inputNames ++ P.regNames).length
       · rw [List.getD_append _ _ _ _ hb1]
-        exact List.mem_append_left _ (getD_mem hb1)
+        exact List.mem_append_left _ (List.getD_mem [] hb1)
       · rw [List.getD_append_right _ _ _ _ (by omega)]
         refine List.mem_append_right _ ?_
         have hj' : b - (P.inputNames ++ P.regNames).length < (P.gateNames.take j).length := by

@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.BitString.Affine
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Algebra.Module.Prod
 public import Mathlib.Algebra.Module.Pi
+import CslibFrontier.Foundations.Data.BitString.AffineSubspace
+import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
 
@@ -133,18 +135,6 @@ def Op.kind (k : ℕ → Kind) : Op → Kind
   | .xor => (k 0).join (k 1)
   | .xnor => ((k 0).join (k 1)).join .affine
 
-/-- An additive map between `𝔽₂`-vector spaces is `𝔽₂`-linear. -/
-theorem isLinearMap_of_add {V W : Type*} [AddCommGroup V] [Module Bool V] [AddCommGroup W]
-    [Module Bool W] (f : V → W) (h : ∀ x y, f (x + y) = f x + f y) : IsLinearMap Bool f := by
-  refine ⟨h, fun c x => ?_⟩
-  cases c
-  · have h0 := h 0 0
-    rw [add_zero, left_eq_add] at h0
-    change f ((0 : Bool) • x) = (0 : Bool) • f x
-    rw [zero_smul, zero_smul, h0]
-  · change f ((1 : Bool) • x) = (1 : Bool) • f x
-    rw [one_smul, one_smul]
-
 namespace Netlist
 
 /-- The kinds of gates in order, appended to the kinds `ks`; an operand beyond the end of `ks`
@@ -166,7 +156,7 @@ def isAffine : Bool := N.next.all fun i => N.signalKinds.getD i .linear != .gene
 
 /-- **Kinds are sound**, by induction on the gates: if every signal of `E` has its kind in `K`,
 so has every signal after evaluating the gates `gs`. -/
-theorem sound_kindGates {Z : Type*} [Add Z] (gs : List (Op × List ℕ)) :
+private theorem sound_kindGates {Z : Type*} [Add Z] (gs : List (Op × List ℕ)) :
     ∀ (E : Z → List Bool) (K : List Kind), (∀ z, (E z).length = K.length) →
       (∀ j, (K.getD j .linear).Sound fun z => (E z).getD j false) →
       ∀ j, ((kindGates gs K).getD j .linear).Sound
@@ -184,7 +174,7 @@ theorem sound_kindGates {Z : Type*} [Add Z] (gs : List (Op × List ℕ)) :
       cases args[i]? with
       | none => exact fun _ _ => rfl
       | some w => exact hK w
-    simp only [evalCodeStep, getD_append_singleton, hlen]
+    simp only [evalCodeStep, List.getD_append_singleton, hlen]
     split_ifs with h1 h2
     · exact hK j
     · cases op with
@@ -208,7 +198,7 @@ theorem sound_signalKinds (j : ℕ) :
     split_ifs <;> rfl
   rw [hk]
   intro z z'
-  simp only [getD_ofFn_append, Prod.fst_add, Prod.snd_add, Pi.add_apply]
+  simp only [List.getD_ofFn_append, Prod.fst_add, Prod.snd_add, Pi.add_apply]
   split_ifs <;> rfl
 
 /-- **A netlist whose flip-flop inputs are `XOR` networks has an `𝔽₂`-linear step map**, as a
@@ -219,14 +209,11 @@ theorem isLinearMap_step (h : N.isLinear = true) :
       N.step (z + z').1 (z + z').2 = N.step z.1 z.2 + N.step z'.1 z'.2 := by
     intro z z'
     funext i
-    have hi : N.next.getD i 0 ∈ N.next := by
-      rw [List.getD_eq_getElem _ _ i.isLt]
-      exact List.getElem_mem _
-    have hl := List.all_eq_true.1 h _ hi
+    have hl := List.all_eq_true.1 h _ (List.getD_mem 0 i.isLt)
     have hs := N.sound_signalKinds (N.next.getD i 0)
     rw [beq_iff_eq.1 hl] at hs
     exact hs z z'
-  exact isLinearMap_of_add _ hadd
+  exact BitString.isLinearMap_of_add _ hadd
 
 /-- **A netlist whose flip-flop inputs are `XOR`, `XNOR` and `NOT` networks has an affine step
 map**, as a function of the inputs and the state together. -/
@@ -234,10 +221,7 @@ theorem isAffine_step (h : N.isAffine = true) :
     BitString.IsAffine fun z : BitString N.inputs × BitString N.regs => N.step z.1 z.2 := by
   intro z z' z''
   funext i
-  have hi : N.next.getD i 0 ∈ N.next := by
-    rw [List.getD_eq_getElem _ _ i.isLt]
-    exact List.getElem_mem _
-  have hl := List.all_eq_true.1 h _ hi
+  have hl := List.all_eq_true.1 h _ (List.getD_mem 0 i.isLt)
   have hs := N.sound_signalKinds (N.next.getD i 0)
   exact hs.isAffine (by simpa using hl) z z' z''
 

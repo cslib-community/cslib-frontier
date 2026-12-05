@@ -128,7 +128,7 @@ private theorem computableInPolyTime_gaussStep :
     ComputableInPolyTime gaussStep encGaussState encGaussState := by
   have hfind : ComputableInPolyTime
       (fun st : GaussState ↦ st.rows.find? fun r ↦ r.coeffs.headD false)
-      encGaussState (encOption XORSAT.Dense.encRow) := by fun_prop
+      encGaussState (encSilentOption XORSAT.Dense.encRow) := by fun_prop
   have hpiv : ComputableInPolyTime
       (fun st : GaussState ↦ (st.rows.find? fun r ↦ r.coeffs.headD false).getD ⟨[], false⟩)
       encGaussState XORSAT.Dense.encRow := by fun_prop
