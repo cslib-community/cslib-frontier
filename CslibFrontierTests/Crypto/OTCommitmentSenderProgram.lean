@@ -42,7 +42,7 @@ theorem choose_isPPT : IsPPTOn (encProd encUnary encBits)
   ppt
 
 theorem finish_isPPT : IsPPTOn (encProd encUnary encBits)
-    (encProd (encOption (encProd encBool (encList (encProd encBool encBool)))) encBool)
+    (encProd (encSilentOption (encProd encBool (encList (encProd encBool encBool)))) encBool)
     (fun p => finish p.1 p.2) := by
   have hpairs : ComputableInPolyTime
       (fun history : List Bool => history.reverse.map fun r => (r, r ^^ true))

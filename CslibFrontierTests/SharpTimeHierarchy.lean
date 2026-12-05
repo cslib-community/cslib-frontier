@@ -20,7 +20,7 @@ namespace CslibFrontierTests.SharpTimeHierarchy
 
 open Cslib.Complexity Turing.MultiTapeTM Filter
 
-/-- Rounded padding reaches the linear lower boundary of the positive-integer hierarchy. -/
+/-- The deterministic hierarchy separates linear and quadratic time. -/
 example : DTIME encBits (fun n => n) ⊂ DTIME encBits (fun n => n ^ 2) := by
   simpa only [pow_one] using DTIME_pow_ssubset_DTIME_pow (a := 1) (b := 2)
     (by omega) (by omega)

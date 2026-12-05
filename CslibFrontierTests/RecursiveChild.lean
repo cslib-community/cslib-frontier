@@ -33,6 +33,6 @@ set_option linter.hashCommand false in
 
 -- The native certificate needs no token decoder or default token.
 example : ComputableInPolyTime (child? Fin.val 2) (encList (encFinEnum (Fin 4)))
-    (encOption (encList (encFinEnum (Fin 4)))) :=
+    (encSilentOption (encList (encFinEnum (Fin 4)))) :=
   child?_polyTime (ComputableInPolyTime.of_finite _) (maximum := 3)
     (fun token => by have := token.isLt; omega) 2
