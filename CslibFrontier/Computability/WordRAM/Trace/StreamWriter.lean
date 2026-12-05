@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
 public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 -- The length-header proof unfolds the recursive definition of bitsOfNat.
 import all CslibFrontier.Algorithms.Lean.Huffman.Kraft
 
@@ -28,6 +27,13 @@ modulo `2 ^ width`, and represents the actual length when `len < 2 ^ width`. Rej
 job sequences and zero-padding unused chunk space are duties of the surrounding dispatcher
 in #8623.
 
+## Main definitions
+
+* `beginAddress` selects the current cursor or the start of the next chunk.
+* `beginCode`, `appendCode` and `closeCode` are the three record-writing routines.
+
+## Main results
+
 * `beginCode_exec`: a record starts in the current or the next chunk in eight ticks.
 * `appendCode_exec`: one payload bit is written in three ticks.
 * `closeCode_exec` and `closeData_mem`: the length header takes six ticks per bit plus
@@ -38,7 +44,7 @@ in #8623.
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14,
-  writing the job stream][OpenAI2026HamiltonianPermanent]
+  wiring the smaller clock][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -94,8 +100,9 @@ def beginCode : Code .exact 12 :=
   .seq (.op (.exactBin .add scratch cursor largest)) <|
     .seq (.branch (.lt limit scratch) nextChunk (.op (.copy cursor cursor))) markRecord
 
-/-- The physical start cell used by the next job record. -/
-def beginAddress (x : Data 12) : ℕ :=
+/-- The physical start cell used by the next job record. The record starts at the cursor
+if its largest permitted size fits in the current chunk, including an exact fit. -/
+@[expose] def beginAddress (x : Data 12) : ℕ :=
   if x.regs limit < x.regs cursor + x.regs largest then x.regs limit else x.regs cursor
 
 /-- The native state after opening a chunk record. -/
