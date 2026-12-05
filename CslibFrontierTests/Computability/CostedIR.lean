@@ -25,8 +25,10 @@ its interpretation are arbitrary (the variables `B`, `S`, `O`, `OI`). The exampl
 3. the dictionary contract on concrete lists: `MapWellFormed`, `MapEquiv`, and the laws
    `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, and `MapEquiv.mSetVal`, on
    two lists that differ in order and are equivalent as maps;
-4. comparators: witnesses violating `LawfulMapEq` and `LawfulMapOrd`;
-5. `Expr.fits_eval_at` on a composite expression whose results are larger than its inputs.
+4. comparators: semantic laws and the static-fragment guard;
+5. `Expr.fits_eval_at` on a composite expression whose results are larger than its inputs;
+6. the collection width bound, including empty collections and maps over capacity;
+7. loop annotations for a bit-list sum, a stopping step, and a size-preserving atomic operation.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -164,6 +166,41 @@ example : ¬ LawfulMapOrd OI (.eqN .v0 .v1) (.bool true) := by
   have hIrrefl := h.lt_irrefl 0
   simp [Expr.eval] at hIrrefl
 
+/-- Repeating the current comparison result a key-dependent number of times preserves the
+equality law. Both map operations require their comparators to be static in the static fragment. -/
+example :
+    let ord := MapKeyOrd.nat O
+    let delay : Expr O [.nat, .nat] .bool → Expr O [.nat, .nat] .bool :=
+      fun cmp => .whileB .v0 cmp (.some .v0)
+    let empty : Expr O [] (.map 1 .nat .nat) := .mEmpty
+    let get : Expr O [] (.opt .nat) := .mGet ord.eqE ord.ltE empty (.nat 0)
+    let set : Expr O [] (.map 1 .nat .nat) := .mSet ord.eqE ord.ltE empty (.nat 0) (.nat 0)
+    LawfulMapEq OI (delay ord.eqE) ∧ get.IsStatic ∧ set.IsStatic ∧
+      ¬ (Expr.mGet (delay ord.eqE) ord.ltE empty (.nat 0)).IsStatic ∧
+      ¬ (Expr.mGet ord.eqE (delay ord.ltE) empty (.nat 0)).IsStatic ∧
+      ¬ (Expr.mSet (delay ord.eqE) ord.ltE empty (.nat 0) (.nat 0)).IsStatic ∧
+      ¬ (Expr.mSet ord.eqE (delay ord.ltE) empty (.nat 0) (.nat 0)).IsStatic := by
+  intro ord delay empty get set
+  have hLoop (n : ℕ) (result : Bool) : whileEval some n result = result := by
+    induction n with
+    | zero => rfl
+    | succ _ ih => exact ih
+  have hEval (a b : ℕ) :
+      (delay ord.eqE).eval OI (.cons a (.cons b .nil)) = ord.eqE.eval OI (.cons a (.cons b .nil)) :=
+    hLoop a _
+  have hEq : LawfulMapEq OI ord.eqE := (LawfulMapOrd.nat OI).toLawfulMapEq
+  refine ⟨{ eq_refl := ?_, eq_symm := ?_, eq_trans := ?_ }, ?_⟩
+  · intro a
+    rw [hEval]
+    exact hEq.eq_refl a
+  · intro a b
+    rw [hEval, hEval]
+    exact hEq.eq_symm a b
+  · intro a b c hab hbc
+    rw [hEval] at hab hbc ⊢
+    exact hEq.eq_trans a b c hab hbc
+  · simp [get, set, empty, delay, ord, MapKeyOrd.nat, Expr.IsStatic, Expr.v0, Expr.v1]
+
 /-! ## 5. `Expr.fits_eval_at` on a composite expression whose results grow -/
 
 /-- One base sort carried by `ℕ` and measured by bit length, with a successor operation of
@@ -188,10 +225,7 @@ example :
   intro S₀ O₀ OI₀ t e ρ r
   have hO : OI₀.SizeHonest := fun _ (x : ℕ) W (hx : RAM.bitLength x ≤ W) => by
     change RAM.bitLength (x + 1) ≤ W + 1
-    have hAdd := RAM.bitLength_add_le_max x 1
-    have hPos := RAM.one_le_bitLength x
-    have hOne : RAM.bitLength 1 = 1 := by decide
-    omega
+    exact (RAM.bitLength_add_le x 1).trans (Nat.add_le_add_right hx 1)
   have hρ : Env.Fits S₀ 3 ρ :=
     ⟨(by decide : RAM.bitLength 7 ≤ 3), (by decide : RAM.bitLength 5 ≤ 3), trivial⟩
   refine ⟨hO, rfl, hρ, Expr.fits_eval_at hO e 3 ρ hρ, fun h => ?_, fun h => ?_⟩
@@ -200,9 +234,7 @@ example :
 
 /-! ## 6. Logarithmic list-length bound in `Ty.Fits` -/
 
-/-- A 10-element list of small naturals fits at logarithmic width `W = 4` (`RAM.bitLength 10 = 4`),
-not at `W = 3` (`RAM.bitLength 10 > 3`), matching word-RAM logarithmic word widths rather than
-linear `l.length ≤ W`. -/
+/-- A ten-element list of small naturals first fits at width four, the bit length of its count. -/
 example :
     let S₀ : SortInterp Empty := { den := fun e => e.elim, words := fun e => e.elim }
     let xs : List ℕ := List.replicate 10 3
@@ -212,97 +244,66 @@ example :
   have hx' : x = 3 := List.eq_of_mem_replicate hx
   subst hx'; change RAM.bitLength 3 ≤ 4; decide
 
-/-! ## 7. Runtime-bounded `whileB`, `caseList`, and logarithmic `Expr.widthAt` -/
-
-/-- A single fixed expression using `whileB` and `caseList` sums an arbitrary-length list of
-bits (`0`/`1`) in `O(N)` dynamic cost while keeping `Expr.widthAt` strictly logarithmic
-(`= 4` at `N = 10` even though `4 + costAt > 50`). -/
+/-- Empty collections need one bit for the entry count. A map can fit the width bound at one bit
+and still exceed its capacity. -/
 example :
-    let eSum : Expr O [.list .nat] .nat :=
+    (Ty.list .nat).Fits S 1 [] ∧ ¬ (Ty.list .nat).Fits S 0 [] ∧
+      (Ty.map 0 .nat .nat).Fits S 1 [] ∧ ¬ (Ty.map 0 .nat .nat).Fits S 0 [] ∧
+      (Ty.map 0 .nat .nat).Fits S 1 [(0, 1)] ∧
+      ¬ MapWellFormed (v := .nat) OI 0 (MapKeyOrd.nat O).eqE [(0, 1)] := by
+  have hzero : RAM.bitLength 0 = 1 := rfl
+  have hone : RAM.bitLength 1 = 1 := rfl
+  simp [Ty.Fits, MapWellFormed, hzero, hone]
+
+/-! ## 7. Runtime-bounded `whileB` and its width annotation -/
+
+/-- The first step returns `none`, so the loop keeps state seven and stops. The stopping step
+contributes its cost and the nine-bit width of its temporary literal. -/
+example :
+    let e : Expr O [] .nat := .whileB (.nat 5) (.nat 7) (.letE (.nat 256) .none)
+    e.eval OI .nil = 7 ∧ e.costAt OI .nil = 19 ∧ e.widthAt OI 1 .nil = 9 :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- A bit-list sum using `whileB` and `caseList` needs four bits on ten ones, as recorded
+by `Expr.widthAt`. The specialized cost annotation exceeds fifty after adding the input width. -/
+example :
+    let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
+    let O₀ : OpSig Empty :=
+      { Op := Empty, dom := Empty.elim, cod := Empty.elim, cost := Empty.elim }
+    let OI₀ : OpsInterp S₀ O₀ := { eval := fun o => o.elim }
+    let eSum : Expr O₀ [.list .nat] .nat :=
       .fst (.whileB (.len .v0) (.pair (.nat 0) .v0)
         (.caseList (.snd .v0) .none
           (.some (.pair (.add (.fst (.var (.succ (.succ .zero)))) .v0) .v1))))
     let xs : List ℕ := List.replicate 10 1
-    eSum.eval OI (.cons xs .nil) = 10 ∧
-      eSum.widthAt OI 4 (.cons xs .nil) = 4 ∧
-      4 + eSum.costAt OI (.cons xs .nil) > 50 := by
-  intro eSum xs
-  let step : Expr O [.prod .nat (.list .nat), .list .nat] (.opt (.prod .nat (.list .nat))) :=
-    .caseList (.snd .v0) .none
-      (.some (.pair (.add (.fst (.var (.succ (.succ .zero)))) .v0) .v1))
-  have hstepEval : ∀ acc x tl,
-      step.eval OI (.cons (acc, x :: tl) (.cons xs .nil)) = some (acc + x, tl) :=
-    fun _ _ _ => rfl
-  have hstepCost : ∀ acc x tl,
-      step.costAt OI (.cons (acc, x :: tl) (.cons xs .nil)) = 10 :=
-    fun _ _ _ => rfl
-  have heval : ∀ n acc (l : List ℕ), l.length = n →
-      (whileEval (fun s => step.eval OI (.cons s (.cons xs .nil))) n (acc, l)).1 = acc + l.sum := by
-    intro n
-    induction n with
-    | zero => intro acc l hl; cases l with | nil => simp [whileEval] | cons _ _ => simp at hl
-    | succ n ih =>
-      intro acc l hl
-      cases l with
-      | nil => simp at hl
-      | cons x tl =>
-        rw [whileEval, hstepEval]
-        dsimp only
-        rw [ih (acc + x) tl (by simp only [List.length_cons] at hl; omega), List.sum_cons]
-        exact Nat.add_assoc acc x tl.sum
-  have hwidth : ∀ n acc (l : List ℕ), (∀ x ∈ l, x = 1) → acc + l.length ≤ 10 →
-      whileWidthAt (fun s => step.eval OI (.cons s (.cons xs .nil)))
-        (fun W' s => step.widthAt OI W' (.cons s (.cons xs .nil))) 4 n (acc, l) = 4 := by
-    intro n
-    induction n with
-    | zero => intros; rfl
-    | succ n ih =>
-      intro acc l hl hle
-      cases l with
-      | nil => rfl
-      | cons x tl =>
-        have hx : x = 1 := hl x List.mem_cons_self
-        subst hx
-        have hbit : RAM.bitLength (acc + 1) ≤ 4 := by
-          have : acc ≤ 9 := by simp only [List.length_cons] at hle; omega
-          interval_cases acc <;> decide
-        have hw1 : step.widthAt OI 4 (.cons (acc, 1 :: tl) (.cons xs .nil)) = 4 := by
-          simp only [step, Expr.widthAt, Expr.eval, Env.get, Expr.v0, Expr.v1]
-          omega
-        rw [whileWidthAt, hw1, hstepEval]
-        exact ih (acc + 1) tl (fun y hy => hl y (List.mem_cons_of_mem _ hy))
-          (by simp only [List.length_cons] at hle; omega)
-  have hcost : ∀ n acc (l : List ℕ), l.length = n →
-      whileCostAt (fun s => step.eval OI (.cons s (.cons xs .nil)))
-        (fun s => step.costAt OI (.cons s (.cons xs .nil))) n (acc, l) = 11 * n := by
-    intro n
-    induction n with
-    | zero => intros; rfl
-    | succ n ih =>
-      intro acc l hl
-      cases l with
-      | nil => simp at hl
-      | cons x tl =>
-        rw [whileCostAt, hstepCost, hstepEval]
-        dsimp only
-        have htl := ih (acc + x) tl (by simp only [List.length_cons] at hl; omega)
-        omega
-  have hlen : xs.length = 10 := List.length_replicate ..
-  refine ⟨?_, ?_, ?_⟩
-  · have h1 := heval 10 0 xs hlen
-    have hsum : xs.sum = 10 := by simp [xs]
-    change (whileEval (fun s => step.eval OI (.cons s (.cons xs .nil))) xs.length (0, xs)).1 = 10
-    rw [hlen, h1, hsum]
-  · have h4 : max (4 : ℕ) (RAM.bitLength 0) = 4 := by decide
-    have h1 := hwidth 10 0 xs (fun _ h => List.eq_of_mem_replicate h) (by simp [xs])
-    change whileWidthAt (fun s => step.eval OI (.cons s (.cons xs .nil)))
-      (fun W' s => step.widthAt OI W' (.cons s (.cons xs .nil)))
-      (max 4 (max (max 4 (RAM.bitLength 0)) 4)) xs.length (0, xs) = 4
-    rw [h4, max_self, max_self, hlen, h1]
-  · have hge := hcost 10 0 xs hlen
-    have heq : eSum.costAt OI (.cons xs .nil) =
-        1 + 1 + (RAM.bitLength 0 + 1 + 1) +
-          whileCostAt (fun s => step.eval OI (.cons s (.cons xs .nil)))
-            (fun s => step.costAt OI (.cons s (.cons xs .nil))) xs.length (0, xs) + 1 + 1 := rfl
-    rw [heq, hlen, hge]
-    omega
+    eSum.eval OI₀ (.cons xs .nil) = 10 ∧
+      eSum.widthAt OI₀ 4 (.cons xs .nil) = 4 ∧
+      4 + eSum.costAt OI₀ (.cons xs .nil) > 50 := by decide +kernel
+
+/-- A size-honest atomic identity of declared cost one adds one unit of width slack per
+iteration, even though the result and all intermediate loop states are zero. -/
+example (n : ℕ) :
+    let O₀ : OpSig B :=
+      { Op := Unit, dom := fun _ => .nat, cod := fun _ => .nat, cost := fun _ => 1 }
+    let OI₀ : OpsInterp S O₀ := { eval := fun _ a => a }
+    let e : Expr O₀ [.nat] .nat := .whileB .v0 (.nat 0) (.some (.op () .v0))
+    let ρ : Env S [.nat] := .cons n .nil
+    OI₀.SizeHonest ∧ e.eval OI₀ ρ = 0 ∧
+      e.widthAt OI₀ (RAM.bitLength n) ρ = RAM.bitLength n + n := by
+  intro O₀ OI₀ e ρ
+  have hEval (k : ℕ) : whileEval some k (0 : ℕ) = 0 := by
+    induction k with
+    | zero => rfl
+    | succ _ ih => exact ih
+  refine ⟨fun _ _ W hx => hx.trans (Nat.le_succ W), hEval n, ?_⟩
+  have hwidth (k W : ℕ) :
+      whileWidthAt (α := ℕ) some (fun w _ => w + 1) W k 0 = W + k := by
+    induction k generalizing W with
+    | zero => rfl
+    | succ _ ih =>
+      simp only [whileWidthAt, ih]
+      omega
+  change whileWidthAt (α := ℕ) some (fun w _ => w + 1)
+    (max (RAM.bitLength n) (max (RAM.bitLength n) (RAM.bitLength 0))) n 0 = _
+  have hzero : RAM.bitLength 0 ≤ RAM.bitLength n := RAM.bitLength_mono (Nat.zero_le n)
+  rw [max_eq_left hzero, max_self, hwidth]

@@ -74,9 +74,7 @@ annotations from `Comp.lean`.
   `Cslib.Computability.CostedIR.exists_mem_support_semEquiv_of_map_eq`: quotient and support laws.
 * `Cslib.Computability.CostedIR.SampMapCompatible.of_mapFree`: automatic sampler compatibility for
   map-free sampler signatures.
-* `Cslib.Computability.CostedIR.wellFormed_iterate`,
-  `Cslib.Computability.CostedIR.wellFormed_whileEvalM`,
-  `Cslib.Computability.CostedIR.wellFormed_mapM`,
+* `Cslib.Computability.CostedIR.wellFormed_iterate`, `Cslib.Computability.CostedIR.wellFormed_mapM`,
   `Cslib.Computability.CostedIR.wellFormed_consumeFirstML`,
   `Cslib.Computability.CostedIR.wellFormed_foldlM`,
   `Cslib.Computability.CostedIR.Comp.eval_wellFormed`: well-formedness preservation for loops and
@@ -86,7 +84,6 @@ annotations from `Comp.lean`.
   `Cslib.Computability.CostedIR.Comp.queriesAt_congr_envEquiv`: invariance of pure evaluation and
   input-specialized cost and query annotations on `EnvEquiv` well-formed environments.
 * `Cslib.Computability.CostedIR.iterate_congr_envEquiv`,
-  `Cslib.Computability.CostedIR.whileEvalM_congr_envEquiv`,
   `Cslib.Computability.CostedIR.findM_congr_semEquiv`,
   `Cslib.Computability.CostedIR.anyM_congr_semEquiv`,
   `Cslib.Computability.CostedIR.mapM_congr_semEquiv`,
@@ -116,12 +113,8 @@ open Cslib
       CostedIR.UsesKeyOrd keyOrd e ∧ n.UsesKeyOrd keyOrd ∧ s.UsesKeyOrd keyOrd
   | _, _, .caseSum e l r =>
       CostedIR.UsesKeyOrd keyOrd e ∧ l.UsesKeyOrd keyOrd ∧ r.UsesKeyOrd keyOrd
-  | _, _, .caseList e n c =>
-      CostedIR.UsesKeyOrd keyOrd e ∧ n.UsesKeyOrd keyOrd ∧ c.UsesKeyOrd keyOrd
   | _, _, .sample _ e | _, _, .query _ e => CostedIR.UsesKeyOrd keyOrd e
   | _, _, .iter _ e body => CostedIR.UsesKeyOrd keyOrd e ∧ body.UsesKeyOrd keyOrd
-  | _, _, .whileM b init step =>
-      CostedIR.UsesKeyOrd keyOrd b ∧ CostedIR.UsesKeyOrd keyOrd init ∧ step.UsesKeyOrd keyOrd
   | _, _, .findM _ l p | _, _, .anyM _ l p | _, _, .mapM _ l p =>
       CostedIR.UsesKeyOrd keyOrd l ∧ p.UsesKeyOrd keyOrd
   | _, _, .consumeFirstM _ l p mk =>
@@ -278,23 +271,6 @@ theorem wellFormed_iterate {B : Type} {S : SortInterp B} {O : OpSig B}
   fun _ _ hs y hy => OracleComp.iterate_invariant (fun _ => WellFormedVal OI keyOrd t) hs
     (fun _ s' _ hs' next hnext => hstep s' hs' next hnext) y hy
 
-/-- `whileEvalM` preserves `WellFormedVal` when each step does. -/
-theorem wellFormed_whileEvalM {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {t : Ty B}
-    {step : t.denote S → ProbComp (Option (t.denote S))}
-    (hstep : ∀ s, WellFormedVal OI keyOrd t s →
-      ∀ o ∈ (step s).support, WellFormedVal OI keyOrd (.opt t) o) :
-    ∀ (n : ℕ) (s : t.denote S), WellFormedVal OI keyOrd t s →
-      ∀ y ∈ (whileEvalM step n s).support, WellFormedVal OI keyOrd t y
-  | 0, _, hs, _, hy => OracleComp.eq_of_mem_supportWith_pure hy ▸ hs
-  | n + 1, s, hs, y, hy => by
-    simp only [whileEvalM, OracleComp.mem_supportWith_bind_iff] at hy
-    obtain ⟨o, ho, hy⟩ := hy
-    cases o with
-    | none => exact OracleComp.eq_of_mem_supportWith_pure hy ▸ hs
-    | some s' =>
-      exact wellFormed_whileEvalM hstep n s' (hstep s hs (some s') ho s' rfl) y hy
-
 /-- `List.mapM` preserves `WellFormedVal` when its step function does. -/
 theorem wellFormed_mapM {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {t u : Ty B}
@@ -373,14 +349,6 @@ theorem Comp.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B} {X : Sa
     cases h : e.eval OI ρ <;> rw [h] at hy he
     · rename_i a; exact ihl hu.2.1 (ρ := .cons a ρ) ⟨he, hρ⟩ y hy
     · rename_i b; exact ihr hu.2.2 (ρ := .cons b ρ) ⟨he, hρ⟩ y hy
-  | caseList e _ _ ihn ihc =>
-    intro hu ρ hρ y hy; simp only [Comp.eval] at hy
-    have he := Expr.eval_wellFormed hord hcompat e hu.1 hρ
-    cases h : e.eval OI ρ <;> rw [h] at hy he
-    · exact ihn hu.2.1 hρ y hy
-    · rename_i x tl
-      exact ihc hu.2.2 (ρ := .cons x (.cons tl ρ))
-        ⟨he x List.mem_cons_self, fun z hz => he z (List.mem_cons_of_mem _ hz), hρ⟩ y hy
   | sample s e =>
     intro hu ρ hρ y hy
     simp only [Comp.eval, IfaceInterp.coinOnly, ProbComp.interpret_unifFin] at hy
@@ -390,10 +358,6 @@ theorem Comp.eval_wellFormed {B : Type} {S : SortInterp B} {O : OpSig B} {X : Sa
     intro hu ρ hρ y hy
     exact wellFormed_iterate (fun a hs _ => ih hu.2 (ρ := .cons a ρ) ⟨hs, hρ⟩ _) n _
       (Expr.eval_wellFormed hord hcompat e hu.1 hρ) y hy
-  | whileM _ init step ih =>
-    intro hu ρ hρ y hy
-    exact wellFormed_whileEvalM (fun a hs _ => ih hu.2.2 (ρ := .cons a ρ) ⟨hs, hρ⟩ _) _ _
-      (Expr.eval_wellFormed hord hcompat init hu.2.1 hρ) y hy
   | findM K l _ _ =>
     intro hu ρ hρ y hy a ha
     have hl := Expr.eval_wellFormed hord hcompat l hu.1 hρ
@@ -474,25 +438,10 @@ theorem Comp.pureEval?_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B
             WellFormedVal OI keyOrd _ y₂ ∧ SemEquiv OI keyOrd _ y₁ y₂)
       (fun hw₁' hw₂' heq' => Comp.pureEval?_congr_envEquiv hord hcompat l hu.2.1 hw₁' hw₂' heq')
       fun hw₁' hw₂' heq' => Comp.pureEval?_congr_envEquiv hord hcompat r hu.2.2 hw₁' hw₂' heq'
-  | _, _, .caseList e n c, hu, ρ₁, ρ₂, hw₁, hw₂, heq => by
-    simp only [Comp.pureEval?]
-    have hwf1 := Expr.eval_wellFormed hord hcompat e hu.1 hw₁
-    have hwf2 := Expr.eval_wellFormed hord hcompat e hu.1 hw₂
-    have hrel := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
-    cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> rw [h1, h2] at hrel <;> cases hrel
-    · exact Comp.pureEval?_congr_envEquiv hord hcompat n hu.2.1 hw₁ hw₂ heq
-    · rename_i x₁ tl₁ x₂ tl₂ hx htl
-      rw [h1] at hwf1; rw [h2] at hwf2
-      exact Comp.pureEval?_congr_envEquiv hord hcompat c hu.2.2
-        (ρ₁ := .cons x₁ (.cons tl₁ ρ₁)) (ρ₂ := .cons x₂ (.cons tl₂ ρ₂))
-        ⟨hwf1 x₁ List.mem_cons_self, fun z hz => hwf1 z (List.mem_cons_of_mem _ hz), hw₁⟩
-        ⟨hwf2 x₂ List.mem_cons_self, fun z hz => hwf2 z (List.mem_cons_of_mem _ hz), hw₂⟩
-        ⟨hx, htl, heq⟩
   | _, _, .sample _ _, _, _, _, _, _, _ | _, _, .query _ _, _, _, _, _, _, _
-  | _, _, .iter _ _ _, _, _, _, _, _, _ | _, _, .whileM _ _ _, _, _, _, _, _, _
-  | _, _, .findM _ _ _, _, _, _, _, _, _ | _, _, .anyM _ _ _, _, _, _, _, _, _
-  | _, _, .mapM _ _ _, _, _, _, _, _, _ | _, _, .consumeFirstM _ _ _ _, _, _, _, _, _, _
-  | _, _, .foldM _ _ _ _, _, _, _, _, _, _ =>
+  | _, _, .iter _ _ _, _, _, _, _, _, _ | _, _, .findM _ _ _, _, _, _, _, _, _
+  | _, _, .anyM _ _ _, _, _, _, _, _, _ | _, _, .mapM _ _ _, _, _, _, _, _, _
+  | _, _, .consumeFirstM _ _ _ _, _, _, _, _, _, _ | _, _, .foldM _ _ _ _, _, _, _, _, _, _ =>
     Or.inl ⟨rfl, rfl⟩
 
 /-- Admissible `Comp` programs have identical `Comp.costAt` on `EnvEquiv` well-formed
@@ -545,32 +494,12 @@ theorem Comp.costAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B} {
             | .inl x => l.costAt OI (.cons x ρ₂) | .inr y => r.costAt OI (.cons y ρ₂)))
         (fun hw₁' hw₂' heq' => Comp.costAt_congr_envEquiv hord hcompat l hu.2.1 hw₁' hw₂' heq')
         fun hw₁' hw₂' heq' => Comp.costAt_congr_envEquiv hord hcompat r hu.2.2 hw₁' hw₂' heq'
-  | _, _, .caseList e n c, hu, ρ₁, ρ₂, hw₁, hw₂, heq => by
-    simp only [Comp.costAt, Expr.costAt_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq]
-    have hwf1 := Expr.eval_wellFormed hord hcompat e hu.1 hw₁
-    have hwf2 := Expr.eval_wellFormed hord hcompat e hu.1 hw₂
-    have hrel := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
-    cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> rw [h1, h2] at hrel <;> cases hrel
-    · dsimp only
-      rw [Comp.costAt_congr_envEquiv hord hcompat n hu.2.1 hw₁ hw₂ heq]
-    · rename_i x₁ tl₁ x₂ tl₂ hx htl
-      rw [h1] at hwf1; rw [h2] at hwf2; dsimp only
-      rw [Comp.costAt_congr_envEquiv hord hcompat c hu.2.2
-        (ρ₁ := .cons x₁ (.cons tl₁ ρ₁)) (ρ₂ := .cons x₂ (.cons tl₂ ρ₂))
-        ⟨hwf1 x₁ List.mem_cons_self, fun z hz => hwf1 z (List.mem_cons_of_mem _ hz), hw₁⟩
-        ⟨hwf2 x₂ List.mem_cons_self, fun z hz => hwf2 z (List.mem_cons_of_mem _ hz), hw₂⟩
-        ⟨hx, htl, heq⟩]
   | _, _, .sample _ e, hu, _, _, hw₁, hw₂, heq | _, _, .query _ e, hu, _, _, hw₁, hw₂, heq => by
     simp only [Comp.costAt, Expr.costAt_congr_envEquiv hord hcompat e hu hw₁ hw₂ heq]
   | _, _, .iter _ e _, hu, _, _, hw₁, hw₂, heq | _, _, .findM _ e _, hu, _, _, hw₁, hw₂, heq
   | _, _, .anyM _ e _, hu, _, _, hw₁, hw₂, heq | _, _, .mapM _ e _, hu, _, _, hw₁, hw₂, heq
   | _, _, .consumeFirstM _ e _ _, hu, _, _, hw₁, hw₂, heq => by
     simp only [Comp.costAt, Expr.costAt_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq]
-  | _, _, .whileM b init _, hu, _, _, hw₁, hw₂, heq => by
-    have hb : b.eval OI _ = b.eval OI _ :=
-      Expr.eval_congr_envEquiv hord hcompat b hu.1 hw₁ hw₂ heq
-    simp only [Comp.costAt, Expr.costAt_congr_envEquiv hord hcompat b hu.1 hw₁ hw₂ heq,
-      Expr.costAt_congr_envEquiv hord hcompat init hu.2.1 hw₁ hw₂ heq, hb]
   | _, _, .foldM _ l z _, hu, _, _, hw₁, hw₂, heq => by
     simp only [Comp.costAt, Expr.costAt_congr_envEquiv hord hcompat l hu.1 hw₁ hw₂ heq,
       Expr.costAt_congr_envEquiv hord hcompat z hu.2.1 hw₁ hw₂ heq]
@@ -636,24 +565,6 @@ theorem Comp.queriesAt_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B
         Comp.queriesAt_congr_envEquiv hord hcompat qw qws l hu.2.1 hw₁' hw₂' heq')
       fun hw₁' hw₂' heq' =>
         Comp.queriesAt_congr_envEquiv hord hcompat qw qws r hu.2.2 hw₁' hw₂' heq'
-  | _, _, .caseList e n c, hu, ρ₁, ρ₂, hw₁, hw₂, heq => by
-    simp only [Comp.queriesAt]
-    have hwf1 := Expr.eval_wellFormed hord hcompat e hu.1 hw₁
-    have hwf2 := Expr.eval_wellFormed hord hcompat e hu.1 hw₂
-    have hrel := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
-    cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> rw [h1, h2] at hrel <;> cases hrel
-    · exact Comp.queriesAt_congr_envEquiv hord hcompat qw qws n hu.2.1 hw₁ hw₂ heq
-    · rename_i x₁ tl₁ x₂ tl₂ hx htl
-      rw [h1] at hwf1; rw [h2] at hwf2
-      exact Comp.queriesAt_congr_envEquiv hord hcompat qw qws c hu.2.2
-        (ρ₁ := .cons x₁ (.cons tl₁ ρ₁)) (ρ₂ := .cons x₂ (.cons tl₂ ρ₂))
-        ⟨hwf1 x₁ List.mem_cons_self, fun z hz => hwf1 z (List.mem_cons_of_mem _ hz), hw₁⟩
-        ⟨hwf2 x₂ List.mem_cons_self, fun z hz => hwf2 z (List.mem_cons_of_mem _ hz), hw₂⟩
-        ⟨hx, htl, heq⟩
-  | _, _, .whileM b _ _, hu, _, _, hw₁, hw₂, heq => by
-    have hb : b.eval OI _ = b.eval OI _ :=
-      Expr.eval_congr_envEquiv hord hcompat b hu.1 hw₁ hw₂ heq
-    simp only [Comp.queriesAt, hb]
 
 /-! ## 5. Loop Congruence and Coin-Only `Comp.eval` Congruence Modulo `toSemQuot?` -/
 
@@ -725,39 +636,6 @@ theorem iterate_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
     exact eval_bind_map_semQuot (step₁ s₁) (step₂ s₂) _ _ (hwf₁ s₁ h1) (hwf₂ s₂ h2)
       (hstep s₁ s₂ h1 h2 heq) fun _ _ hy₁ hy₂ hy =>
         iterate_congr_envEquiv hwf₁ hwf₂ hstep n hy₁ hy₂ hy
-
-/-- `whileEvalM` respects `SemEquiv` modulo `toSemQuot?` when its step does. -/
-theorem whileEvalM_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {keyOrd : (k : Ty B) → Option (MapKeyOrd O k)} {t : Ty B}
-    {step₁ step₂ : t.denote S → ProbComp (Option (t.denote S))}
-    (hwf₁ : ∀ s, WellFormedVal OI keyOrd t s →
-      ∀ o ∈ (step₁ s).support, WellFormedVal OI keyOrd (.opt t) o)
-    (hwf₂ : ∀ s, WellFormedVal OI keyOrd t s →
-      ∀ o ∈ (step₂ s).support, WellFormedVal OI keyOrd (.opt t) o)
-    (hstep : ∀ s₁ s₂, WellFormedVal OI keyOrd t s₁ → WellFormedVal OI keyOrd t s₂ →
-      SemEquiv OI keyOrd t s₁ s₂ →
-      (step₁ s₁).eval.map (toSemQuot? OI keyOrd (.opt t)) =
-        (step₂ s₂).eval.map (toSemQuot? OI keyOrd (.opt t))) :
-    ∀ (n : ℕ) {s₁ s₂ : t.denote S},
-      WellFormedVal OI keyOrd t s₁ → WellFormedVal OI keyOrd t s₂ → SemEquiv OI keyOrd t s₁ s₂ →
-      (ProbComp.eval (whileEvalM step₁ n s₁)).map (toSemQuot? OI keyOrd t) =
-        (ProbComp.eval (whileEvalM step₂ n s₂)).map (toSemQuot? OI keyOrd t)
-  | 0, _, _, h1, h2, heq => by
-    simp only [whileEvalM, ProbComp.eval_pure, PMF.pure_map]
-    exact congrArg PMF.pure (toSemQuot?_eq_of_semEquiv h1 h2 heq)
-  | n + 1, s₁, s₂, h1, h2, heq => by
-    simp only [whileEvalM]
-    refine eval_bind_map_semQuot (t := .opt t) (u := t) (step₁ s₁) (step₂ s₂) _ _
-      (hwf₁ s₁ h1) (hwf₂ s₂ h2) (hstep s₁ s₂ h1 h2 heq) fun o₁ o₂ ho₁ ho₂ ho => ?_
-    rcases o₁ with _ | a₁ <;> rcases o₂ with _ | a₂
-    · simp only [ProbComp.eval_pure, PMF.pure_map]
-      exact congrArg PMF.pure (toSemQuot?_eq_of_semEquiv h1 h2 heq)
-    · rcases ho with ⟨_, h⟩ | ⟨_, _, h, _, _⟩ <;> cases h
-    · rcases ho with ⟨h, _⟩ | ⟨_, _, _, h, _⟩ <;> cases h
-    · rcases ho with ⟨h, _⟩ | ⟨a₁', a₂', h1', h2', ha⟩
-      · cases h
-      · cases h1'; cases h2'
-        exact whileEvalM_congr_envEquiv hwf₁ hwf₂ hstep n (ho₁ a₁ rfl) (ho₂ a₂ rfl) ha
 
 /-- `List.findM?` respects `SemEquiv` modulo `toSemQuot?` when its predicate agrees. -/
 theorem findM_congr_semEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
@@ -1221,20 +1099,6 @@ theorem Comp.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B} {X 
     intro hu ρ₁ ρ₂ hw₁ hw₂ heq
     exact eval_congr_caseSum hord hcompat e cL cR hu.1 hw₁ hw₂ heq
       (fun h1 h2 hx => ihl hu.2.1 h1 h2 hx) fun h1 h2 hx => ihr hu.2.2 h1 h2 hx
-  | caseList e cNil cCons ihn ihc =>
-    intro hu ρ₁ ρ₂ hw₁ hw₂ heq
-    simp only [Comp.eval]
-    have hwf1 := Expr.eval_wellFormed hord hcompat e hu.1 hw₁
-    have hwf2 := Expr.eval_wellFormed hord hcompat e hu.1 hw₂
-    have hrel := Expr.eval_congr_envEquiv hord hcompat e hu.1 hw₁ hw₂ heq
-    cases h1 : e.eval OI ρ₁ <;> cases h2 : e.eval OI ρ₂ <;> rw [h1, h2] at hrel <;> cases hrel
-    · exact ihn hu.2.1 hw₁ hw₂ heq
-    · rename_i x₁ tl₁ x₂ tl₂ hx htl
-      rw [h1] at hwf1; rw [h2] at hwf2
-      exact ihc hu.2.2 (ρ₁ := .cons x₁ (.cons tl₁ ρ₁)) (ρ₂ := .cons x₂ (.cons tl₂ ρ₂))
-        ⟨hwf1 x₁ List.mem_cons_self, fun z hz => hwf1 z (List.mem_cons_of_mem _ hz), hw₁⟩
-        ⟨hwf2 x₂ List.mem_cons_self, fun z hz => hwf2 z (List.mem_cons_of_mem _ hz), hw₂⟩
-        ⟨hx, htl, heq⟩
   | sample s e =>
     intro hu _ _ hw₁ hw₂ heq
     simp only [Comp.eval, IfaceInterp.coinOnly, ProbComp.interpret_unifFin]
@@ -1246,21 +1110,6 @@ theorem Comp.eval_congr_envEquiv {B : Type} {S : SortInterp B} {O : OpSig B} {X 
     intro hu ρ₁ ρ₂ hw₁ hw₂ heq
     exact eval_congr_iter hord hcompat hsmp n e body hu.1 hu.2 hw₁ hw₂ heq fun h1 h2 hs =>
       ih hu.2 (ρ₁ := .cons _ ρ₁) (ρ₂ := .cons _ ρ₂) ⟨h1, hw₁⟩ ⟨h2, hw₂⟩ ⟨hs, heq⟩
-  | whileM b init step ih =>
-    intro hu ρ₁ ρ₂ hw₁ hw₂ heq
-    have hb : b.eval OI ρ₁ = b.eval OI ρ₂ :=
-      Expr.eval_congr_envEquiv hord hcompat b hu.1 hw₁ hw₂ heq
-    simp only [Comp.eval, hb]
-    exact whileEvalM_congr_envEquiv
-      (fun s hs _ =>
-        Comp.eval_wellFormed hord hcompat hsmp step hu.2.2 (ρ := .cons s ρ₁) ⟨hs, hw₁⟩ _)
-      (fun s hs _ =>
-        Comp.eval_wellFormed hord hcompat hsmp step hu.2.2 (ρ := .cons s ρ₂) ⟨hs, hw₂⟩ _)
-      (fun s₁ s₂ h1 h2 hs =>
-        ih hu.2.2 (ρ₁ := .cons s₁ ρ₁) (ρ₂ := .cons s₂ ρ₂) ⟨h1, hw₁⟩ ⟨h2, hw₂⟩ ⟨hs, heq⟩)
-      (b.eval OI ρ₂) (Expr.eval_wellFormed hord hcompat init hu.2.1 hw₁)
-      (Expr.eval_wellFormed hord hcompat init hu.2.1 hw₂)
-      (Expr.eval_congr_envEquiv hord hcompat init hu.2.1 hw₁ hw₂ heq)
   | findM K l p ihp =>
     intro hu ρ₁ ρ₂ hw₁ hw₂ heq; exact eval_congr_findM hord hcompat K l p hu.1 hw₁ hw₂ heq
       fun h1 h2 hx => ihp hu.2 (ρ₁ := .cons _ ρ₁) (ρ₂ := .cons _ ρ₂) ⟨h1, hw₁⟩ ⟨h2, hw₂⟩ ⟨hx, heq⟩

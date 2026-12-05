@@ -25,11 +25,9 @@ declarations). The examples verify:
 4. semantic query-budget soundness (`Comp.isCostBounded_eval`) and result-size soundness
    (`Comp.fits_eval_at`) on a non-trivial `.nat`-returning sampler, an external query, pure vs.
    sampler prefixes, and an `iter` loop (`Comp.queriesAt` multiplied by iteration count);
-5. exact `PMF` distribution of a two-coin sampler of syntactic weight one via `Comp.eval`,
-   `IfaceInterp.coinOnly`, and `ProbComp.interpret_unifFin`;
-6. `Comp.caseList` destructuring and runtime-bounded `Comp.whileM` with dynamic query budget
-   `n * 5`, `OracleComp.IsCostBounded`, `Comp.fits_eval_at`, and early exit / determinism for all
-   `n : ℕ`.
+5. result-size soundness when a scan predicate performs runtime-bounded iteration;
+6. exact `PMF` distribution of a two-coin sampler of syntactic weight one via `Comp.eval`,
+   `IfaceInterp.coinOnly`, and `ProbComp.interpret_unifFin`.
 -/
 
 open Cslib Cslib.Computability.CostedIR
@@ -139,17 +137,37 @@ example :
     exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) 3).bind
       fun _ => .pure _ 0).mono (by omega)
   have hPure := afterPure.isCostBounded_eval OI₀ II (fun _ => 1) (fun _ => 5) (fun _ => 3)
-    (fun _ _ => by omega) hs
-    (by simp [afterPure, k, Comp.ValidQueryBound, Comp.HasStaticQueries]) .nil
+    (fun _ _ => by omega) hs .nil
   have hSamp := afterSample.isCostBounded_eval OI₀ II (fun _ => 1) (fun _ => 5) (fun _ => 3)
-    (fun _ _ => by omega) hs
-    (by simp [afterSample, k, Comp.ValidQueryBound, Comp.HasStaticQueries]) .nil
+    (fun _ _ => by omega) hs .nil
   have hLoop := loopQ.isCostBounded_eval OI₀ II (fun _ => 1) (fun _ => 5) (fun _ => 3)
-    (fun _ _ => by omega) hs trivial (.cons 1 .nil)
+    (fun _ _ => by omega) hs (.cons 1 .nil)
   have hBodies : afterSample.HasStaticBodies := by
     simp [afterSample, k, Comp.HasStaticBodies, Comp.IsStatic, Expr.IsStatic, Expr.v0]
   exact ⟨rfl, rfl, rfl, hPure, hSamp, hLoop,
     Comp.fits_eval_at hO hI afterSample hBodies 1 .nil trivial⟩
+
+/-- A scan predicate can use runtime-bounded iteration even in a bind continuation.
+The result-size bound for marking the first matching entry uses the static mark expression. -/
+example {ι : Type} {T : OracleSpec ι}
+    (II : IfaceInterp S (IfaceSig.coinOnly (SampSig.empty B)) T)
+    (hO : OI.SizeHonest) (hI : II.SizeHonest) :
+    let I := IfaceSig.coinOnly (SampSig.empty B)
+    let p : Comp O I [.nat] .bool :=
+      .bind (.ret .unit) (.ret (.whileB .v1 (.bool true) (.some .v0)))
+    let xs : Expr O [] (.list .nat) := .cons (.nat 1) .nil
+    let find : Comp O I [] (.opt .nat) := .findM 1 xs p
+    let any : Comp O I [] .bool := .anyM 1 xs p
+    let mark : Comp O I [] (.prod .bool (.list .nat)) :=
+      .consumeFirstM 1 xs p (.add .v0 (.nat 1))
+    ¬ p.HasStaticBodies ∧ find.HasStaticBodies ∧ any.HasStaticBodies ∧
+      mark.eval OI II .nil = pure (true, [2]) ∧
+      ∀ y ∈ (mark.eval OI II .nil).support,
+        (Ty.prod .bool (.list .nat)).Fits S (mark.costAt OI .nil) y := by
+  intro I p xs find any mark
+  refine ⟨by simp [p, Comp.HasStaticBodies, Comp.IsStatic, Expr.IsStatic],
+    trivial, trivial, rfl, ?_⟩
+  exact mark.fits_eval_at hO hI (by refine ⟨trivial, trivial⟩) 0 .nil trivial
 
 /-- Under `IfaceInterp.coinOnly`, a two-coin sampler of syntactic weight `1` evaluates via
 `Comp.eval` and `ProbComp.interpret_unifFin` to a `1/4, 1/2, 1/4` distribution on `{0, 1, 2}`. -/
@@ -178,58 +196,3 @@ example :
     norm_num
   refine ⟨rfl, ?_, ?_, ?_, ?_⟩
   all_goals (rw [hp]; norm_num)
-
-/-- `Comp.caseList` destructuring and runtime-bounded `Comp.whileM` with dynamic query budget
-`n * 5`, `OracleComp.IsCostBounded`, `Comp.fits_eval_at`, and early exit / determinism for all
-`n : ℕ`. -/
-example :
-    let S₀ : SortInterp Empty := { den := Empty.elim, words := fun b => b.elim }
-    let O₀ : OpSig Empty :=
-      { Op := Empty, dom := Empty.elim, cod := Empty.elim, cost := Empty.elim }
-    let OI₀ : OpsInterp S₀ O₀ := { eval := fun o => o.elim }
-    let I : IfaceSig Empty :=
-      { Tag := Unit, dom := fun _ => .nat, cod := fun _ => .nat, qCost := fun _ => 2,
-        smp := SampSig.empty Empty }
-    let II : IfaceInterp S₀ I unifSpec :=
-      { fwdU := ProbComp.unifFin
-        enc := fun _ _ => 3
-        dec := fun _ _ r => r.val
-        smp := { samp := fun s => s.elim } }
-    let cList : Comp O₀ I [.list .nat] .nat :=
-      .caseList .v0 (.ret (.nat 0)) (.ret (.add .v0 (.len .v1)))
-    let cWhile : Comp O₀ I [.nat] .nat :=
-      .whileM .v0 (.nat 0) (.bind (Comp.query (I := I) () .v0) (.ret (.some .v0)))
-    let cStop : Comp O₀ (IfaceSig.coinOnly (SampSig.empty Empty)) [.nat] .nat :=
-      .whileM .v0 (.nat 0)
-        (.ite (.lt .v0 (.nat 2)) (.ret (.some (.add .v0 (.nat 1)))) (.ret .none))
-    let II₀ : IfaceInterp S₀ (IfaceSig.coinOnly (SampSig.empty Empty)) unifSpec :=
-      IfaceInterp.coinOnly { samp := fun s => s.elim }
-    cList.pureEval? OI₀ (.cons [] .nil) = some 0 ∧
-      cList.eval OI₀ II (.cons [] .nil) = pure 0 ∧
-      cList.pureEval? OI₀ (.cons [10, 20, 30] .nil) = some 12 ∧
-      cList.eval OI₀ II (.cons [10, 20, 30] .nil) = pure 12 ∧
-      cStop.eval OI₀ II₀ (.cons 5 .nil) = pure 2 ∧
-      (∀ n : ℕ, ∃ v, cStop.eval OI₀ II₀ (.cons n .nil) = pure v) ∧
-      ∀ n : ℕ,
-        cWhile.queriesAt OI₀ (fun _ => 5) Empty.elim (.cons n .nil) = n * 5 ∧
-          OracleComp.IsCostBounded (fun _ => 1) (cWhile.eval OI₀ II (.cons n .nil)) (n * 5) ∧
-          ∀ y ∈ (cWhile.eval OI₀ II (.cons n .nil)).support,
-            (Ty.nat).Fits S₀ (RAM.bitLength n + cWhile.costAt OI₀ (.cons n .nil)) y := by
-  intro S₀ O₀ OI₀ I II cList cWhile cStop II₀
-  have hO : OI₀.SizeHonest := fun o => o.elim
-  have hBit : ∀ r : Fin 4, RAM.bitLength r.val ≤ 2 := fun r => by
-    have hlt : r.val < 4 := r.isLt
-    have : r.val = 0 ∨ r.val = 1 ∨ r.val = 2 ∨ r.val = 3 := by omega
-    rcases this with h | h | h | h <;> rw [h] <;> decide
-  have hI : II.SizeHonest := ⟨fun s => s.elim,
-    fun _ _ W _ r => by have := hBit r; change RAM.bitLength r.val ≤ W + 2; omega⟩
-  have hv : cWhile.ValidQueryBound := by
-    simp [cWhile, Comp.ValidQueryBound, Comp.HasStaticQueries]
-  have hb : cWhile.HasStaticBodies := by
-    simp [cWhile, Comp.HasStaticBodies, Comp.IsStatic, Expr.IsStatic, Expr.v0]
-  refine ⟨rfl, rfl, rfl, rfl, rfl,
-    fun n => cStop.exists_eval_eq_pure_coinOnly_empty OI₀ II₀ _, fun n => ?_⟩
-  refine ⟨rfl, ?_, Comp.fits_eval_at hO hI cWhile hb (RAM.bitLength n) (.cons n .nil)
-    ⟨le_rfl, trivial⟩⟩
-  exact cWhile.isCostBounded_eval OI₀ II (fun _ => 1) (fun _ => 5) Empty.elim
-    (fun _ _ => by omega) (fun s => s.elim) hv (.cons n .nil)
