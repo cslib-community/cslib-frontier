@@ -509,14 +509,12 @@ simulator, protocol, and reduction handlers—start with the syntax-directed tac
 `.comp`/`.prod`/`.fst`/`.snd`/`sumElim` combinator chains:
 
 1. **Try `realize_ppt [def₁, …]` first.** It flattens irrefutable product matches, converts
-   `Option` and `Sum` matches and combinators via
+   `Option` and `Sum` matches via
    [`option_match_to_elim`](../../CslibFrontier/Tactic/OptionMatch.lean) and
-   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), shares eligible computed `let`
-   bindings once via `comp'`/`preprocess` (with substitution fallback when ineligible), handles
-   capped oracle calls (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`,
-   `ite`/`cond`, explicit `Option`/`Sum` oracle and closed eliminator dispatch (dispatching the
-   public eliminators in
-   [`PPT/Cases.lean`](../../CslibFrontier/Computability/Probabilistic/PPT/Cases.lean) and
+   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), handles capped oracle calls
+   (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, `Bool`-conditioned
+   `if … then … else …` branches (`IsOraclePPTOn.cond` and `ComputableInPolyTime.ite`),
+   `Option.elim`, and oracle `Sum.elim` (dispatching
    [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
    explicitly alongside `@[fun_prop]` head rules such as `enc_structure`, `enc_inductive`, and
    `WordPort.isOraclePPTOn_netCall`), and finite-domain subterms without Aesop search blowups. See

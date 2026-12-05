@@ -16,20 +16,21 @@ public meta import Lean.Elab.Tactic
 `fun_prop` and `realize_ppt` cannot see through a `match` on `Sum`: its auxiliary matcher is a
 constant of the defining function, and it does not reduce on a stuck discriminant. Polynomial-time
 and oracle-PPT rules are therefore stated for `Sum.elim`. The tactic `sum_match_to_elim` rewrites
-non-dependent sum `match` expressions, `Sum.casesOn`, and sum combinators in the goal, under
-binders and nested, to `Sum.elim`.
+non-dependent sum `match` expressions and `Sum.casesOn` in the goal, under binders and nested, to
+`Sum.elim`.
 
-Supported forms:
+Supported forms (with nested `Sum` search bounded to depth `4` and case-splitting proof bounded to
+depth `6`):
 
 * non-dependent `match` expressions on one or more `Sum` discriminants (with alternatives in any
-  order), including applied function-valued matches, nested `Sum`, `Unit`/`PUnit`, and irrefutable
-  tuple or structure patterns (`.inl (a, b)`, `.inr (.inl ())`, `.inr (.inr x)`), whose bindings
-  reduce to nested `Sum.elim` and projections;
-* non-dependent `Sum.casesOn` (including applied function-valued forms);
-* `Sum.isLeft`, `Sum.isRight`, `Sum.map`, and `Sum.swap`.
+  order), including applied and unapplied function-valued matches, direct nested `Sum`,
+  `Unit`/`PUnit`, and irrefutable tuple or structure patterns (`.inl (a, b)`, `.inr (.inl ())`,
+  `.inr (.inr x)`), whose bindings reduce to nested `Sum.elim` and projections;
+* non-dependent `Sum.casesOn` (including applied function-valued forms with trailing arguments).
 
-Dependent matches and alternatives that match refutable non-`Sum` payload constructors (such as
-`.inl true` or `.inl (some x)`) are left unchanged.
+Dependent matches, alternatives that match refutable non-`Sum` payload constructors (such as
+`.inl true` or `.inl (some x)`), and nested `Sum` patterns stored inside a tuple field (such as
+`.inl (.inl a, n)`, which should be matched after projection) are left unchanged.
 -/
 
 public meta section
@@ -125,8 +126,8 @@ private partial def expandSumDiscr? (m : MatcherApp) (idx : Nat) (fixedDiscrs : 
   return none
 end
 
-/-- The `Sum.elim` form of `Sum.casesOn`, `Sum.isLeft`, `Sum.isRight`, `Sum.map`, `Sum.swap`, or a
-non-dependent `match` on `Sum` discriminants, with its proof. -/
+/-- The `Sum.elim` form of `Sum.casesOn` or a non-dependent `match` on `Sum` discriminants, with its
+proof. -/
 private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
   let e := e.consumeMData
   if e.isAppOf ``Sum.casesOn && e.getAppNumArgs ≥ 6 then
@@ -147,44 +148,6 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
       let rhs := mkAppN elim remaining
       return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
     catch _ => return none
-  if e.isAppOfArity ``Sum.isLeft 3 then
-    let #[α, β, discr] := e.getAppArgs | return none
-    try
-      let tFn ← withLocalDeclD `a α fun a => mkLambdaFVars #[a] (mkConst ``Bool.true)
-      let fFn ← withLocalDeclD `b β fun b => mkLambdaFVars #[b] (mkConst ``Bool.false)
-      let rhs ← mkAppOptM ``Sum.elim #[α, β, mkConst ``Bool, tFn, fFn, discr]
-      return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
-    catch _ => return none
-  if e.isAppOfArity ``Sum.isRight 3 then
-    let #[α, β, discr] := e.getAppArgs | return none
-    try
-      let fFn ← withLocalDeclD `a α fun a => mkLambdaFVars #[a] (mkConst ``Bool.false)
-      let tFn ← withLocalDeclD `b β fun b => mkLambdaFVars #[b] (mkConst ``Bool.true)
-      let rhs ← mkAppOptM ``Sum.elim #[α, β, mkConst ``Bool, fFn, tFn, discr]
-      return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
-    catch _ => return none
-  if e.isAppOfArity ``Sum.map 7 then
-    let #[α, α', β, β', f, g, discr] := e.getAppArgs | return none
-    try
-      let outTy ← inferType e
-      let leftFn ← withLocalDeclD `a α fun a => do
-        mkLambdaFVars #[a] (← mkAppOptM ``Sum.inl #[α', β', mkApp f a])
-      let rightFn ← withLocalDeclD `b β fun b => do
-        mkLambdaFVars #[b] (← mkAppOptM ``Sum.inr #[α', β', mkApp g b])
-      let rhs ← mkAppOptM ``Sum.elim #[α, β, outTy, leftFn, rightFn, discr]
-      return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
-    catch _ => return none
-  if e.isAppOfArity ``Sum.swap 3 then
-    let #[α, β, discr] := e.getAppArgs | return none
-    try
-      let outTy ← inferType e
-      let leftFn ← withLocalDeclD `a α fun a => do
-        mkLambdaFVars #[a] (← mkAppOptM ``Sum.inr #[β, α, a])
-      let rightFn ← withLocalDeclD `b β fun b => do
-        mkLambdaFVars #[b] (← mkAppOptM ``Sum.inl #[β, α, b])
-      let rhs ← mkAppOptM ``Sum.elim #[α, β, outTy, leftFn, rightFn, discr]
-      return some { expr := rhs, proof? := some (← eqBySumCases e rhs #[discr]) }
-    catch _ => return none
   let some m ← matchMatcherApp? e | return none
   unless m.discrs.size ≥ 1 && m.alts.size ≥ 2 do return none
   unless (← whnfR (← inferType m.discrs[0]!)).isAppOfArity ``Sum 2 do return none
@@ -200,8 +163,8 @@ private def sumMatch? (e : Expr) : MetaM (Option Simp.Result) := do
     return some { expr := rhs, proof? := some (← eqBySumCases e rhs m.discrs) }
   catch _ => return none
 
-/-- Rewrite every supported non-dependent `Sum` match, `Sum.casesOn`, `Sum.isLeft`, `Sum.isRight`,
-`Sum.map`, and `Sum.swap` in the goal to `Sum.elim`. -/
+/-- Rewrite every supported non-dependent `Sum` match and `Sum.casesOn` in the goal to
+`Sum.elim`. -/
 syntax (name := sumMatchToElim) "sum_match_to_elim" : tactic
 
 @[inherit_doc sumMatchToElim]

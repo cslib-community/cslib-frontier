@@ -87,31 +87,18 @@ example : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary 
   fail_if_success realize_ppt [pairLengthSum]
   realize_ppt
 
-/-- `Sum` match lowering (nested sums, `Unit`, tuple payloads), `Option.isNone`/`Option.all`/
-`Option.filter`, `Bool.or`, `decide (¬ _)`, `decide (_ ∈ _)`, and computed `let` sharing. -/
+/-- `Sum.inl`/`Sum.inr` (`Internal.sumInlComp`/`Internal.sumInrComp`), `ite`, and `unary_to_binary`
+on a pair projection inside `realize_ppt`. -/
 example :
     ComputableInPolyTime
-      (fun x : (List Bool ⊕ (Unit ⊕ Bool)) × (Option Bool × List Bool) =>
-        let tag := x.2.1.isNone || x.2.1.all (fun b => b)
-        let filt := x.2.1.filter (fun b => b == tag)
-        match x.1 with
-        | .inl w =>
-          if decide (¬ (tag ∈ w)) then Sum.inl (filt.isSome, w) else Sum.inr ()
-        | .inr (.inl ()) => Sum.inr ()
-        | .inr (.inr b) => Sum.inl (b, x.2.2))
-      (encProd (encSum encBits (encSum encUnit encBool))
-        (encProd (encSilentOption encBool) encBits))
-      (encSum (encProd encBool encBits) encUnit) := by
+      (fun x : (List Bool × ℕ) × Bool =>
+        if x.2 then Sum.inl (x.1.2, x.1.1) else Sum.inr ())
+      (encProd (encProd encBits encUnary) encBool)
+      (encSum (encProd encNat encBits) encUnit) := by
   realize_ppt
 
-/-- Binary `HMod`/`HDiv` and `unary_to_binary` coercion inside `realize_ppt`. -/
-example :
-    ComputableInPolyTime (fun x : ℕ × ℕ => (x.2 % (x.1 + 1), x.2 / (x.1 + 1)))
-      (encProd encUnary encNat) (encProd encNat encNat) := by
-  realize_ppt
-
-/-- Sample structure with `enc_structure` for testing `@[fun_prop]` record construction and updates
-inside `IsPPTOn` with `ite`, `Option`, and `Sum` branching. -/
+/-- Sample structure with `enc_structure` for testing `@[fun_prop]` record construction inside
+`realize_ppt`. -/
 private structure MiniState where
   flag : Bool
   buf : List Bool
@@ -121,112 +108,48 @@ private enc_structure encMiniState : MiniState where
   buf : encBits
 
 example :
-    IsPPTOn
-      (encProd encUnary (encProd encMiniState (encSum (encSilentOption encBits) encBool)))
-      encMiniState
-      (fun x =>
-        match x.2.2 with
-        | .inl opt =>
-          match opt with
-          | none => pure { x.2.1 with flag := !x.2.1.flag }
-          | some w => do
-              let r ← BitString.sampleList x.1
-              pure { flag := true, buf := r ++ w }
-        | .inr b =>
-          if b then do
-            let r ← BitString.sampleList x.1
-            pure { x.2.1 with buf := r }
-          else
-            pure x.2.1) := by
+    IsPPTOn (encProd encUnary encMiniState) encMiniState
+      (fun x => do
+        let r ← BitString.sampleList x.1
+        pure { flag := !x.2.flag, buf := r ++ x.2.buf }) := by
   realize_ppt
 
-/-- Reducible alias for `IsOraclePPTOn`, `ProbOracleComp.sample`, `Option`/`Sum` oracle branching,
-and lowered `queryNet` calls via `WordPort.isOraclePPTOn_netCall`. -/
+/-- Reducible alias for `IsOraclePPTOn`, `ProbOracleComp.sample`, and lowered `queryNet` calls
+via `WordPort.isOraclePPTOn_netCall`. -/
 private abbrev OracleAlias {α β : Type} (eIn : α ↪ List Bool) (eOut : β ↪ List Bool)
     (f : α → WordOracleComp Unit β) : Prop :=
   IsOraclePPTOn eIn eOut f
 
 example :
-    OracleAlias (encProd encUnary (encSum (encSilentOption encBits) encBool)) encBits
+    OracleAlias (encProd encUnary encBool) encBits
       (fun x =>
-        let port := Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits
+        if x.2 then ProbOracleComp.sample (BitString.sampleList x.1)
+        else
+          ProbOracleComp.lowerWith
+            (Cslib.Crypto.Protocols.UC.WordInterface.net
+              (Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits))
+            x.1 (Cslib.Crypto.Protocols.UC.queryNet [])) := by
+  realize_ppt
+
+/-- Nested `Sum` and `Option` oracle branching inside `realize_ppt`. -/
+example :
+    IsOraclePPTOn (encProd encUnary (encSum (encSilentOption encBits) encBool)) encBits
+      (fun x =>
         match x.2 with
         | .inl opt =>
           match opt with
           | none => ProbOracleComp.sample (BitString.sampleList x.1)
           | some q =>
-            ProbOracleComp.lowerWith (Cslib.Crypto.Protocols.UC.WordInterface.net port) x.1
-              (Cslib.Crypto.Protocols.UC.queryNet q)
+            ProbOracleComp.lowerWith
+              (Cslib.Crypto.Protocols.UC.WordInterface.net
+                (Cslib.Crypto.Protocols.UC.WordPort.ofDecoder Decoder.bits Decoder.bits))
+              x.1 (Cslib.Crypto.Protocols.UC.queryNet q)
         | .inr b =>
           if b then ProbOracleComp.sample (BitString.sampleList x.1) else pure []) := by
   realize_ppt
 
-/-- Reused nontrivial computed `let` binding for verifying proof-term sharing. -/
-private theorem sharedLetCert :
-    ComputableInPolyTime
-      (fun x : Option Bool × List Bool =>
-        let tag := x.1.isNone || x.2.contains true
-        (tag, !tag, x.2.contains tag))
-      (encProd (encSilentOption encBool) encBits)
-      (encProd encBool (encProd encBool encBool)) := by
-  realize_ppt
-
-/-- Recursively count raw AST occurrences of constant `target` without DAG deduplication. -/
-private meta def countConstOccurrences (target : Lean.Name) : Lean.Expr → Nat
-  | .const n _ => if n == target then 1 else 0
-  | .app f a => countConstOccurrences target f + countConstOccurrences target a
-  | .lam _ d b _ | .forallE _ d b _ =>
-    countConstOccurrences target d + countConstOccurrences target b
-  | .letE _ t v b _ =>
-    countConstOccurrences target t + countConstOccurrences target v +
-      countConstOccurrences target b
-  | .mdata _ b | .proj _ _ b => countConstOccurrences target b
-  | _ => 0
-
--- Verify `sharedLetCert` certifies the reused `tag` binding once via `ComputableInPolyTime.comp'`
--- rather than expanding `tag` into all three uses and certifying `optionElimWithInput` three times.
-run_meta do
-  let info ← Lean.getConstInfo ``sharedLetCert
-  let some val := info.value? (allowOpaque := true)
-    | throwError "missing sharedLetCert proof term"
-  let compCount := countConstOccurrences ``ComputableInPolyTime.comp' val
-  let elimCount := countConstOccurrences ``ComputableInPolyTime.optionElimWithInput val
-  if compCount == 0 then
-    throwError "expected sharedLetCert to share the bound expression via ComputableInPolyTime.comp'"
-  if elimCount != 1 then
-    throwError
-      "expected exactly 1 ComputableInPolyTime.optionElimWithInput occurrence, found {elimCount}"
-
-/-- Single-use nontrivial `let` binding should zeta-substitute without creating an extra
-`tryLetStep` sharing wrapper (`comp'`/`prod` counts match the un-bound expression). -/
-private theorem singleUseLetCert :
-    ComputableInPolyTime
-      (fun x : Option Bool × List Bool =>
-        let tag := x.1.isNone || x.2.contains true
-        !tag)
-      (encProd (encSilentOption encBool) encBits) encBool := by
-  realize_ppt
-
-private theorem singleUseDirectCert :
-    ComputableInPolyTime
-      (fun x : Option Bool × List Bool => !(x.1.isNone || x.2.contains true))
-      (encProd (encSilentOption encBool) encBits) encBool := by
-  realize_ppt
-
-run_meta do
-  let some letVal := (← Lean.getConstInfo ``singleUseLetCert).value? (allowOpaque := true)
-    | throwError "missing singleUseLetCert proof term"
-  let some dirVal := (← Lean.getConstInfo ``singleUseDirectCert).value? (allowOpaque := true)
-    | throwError "missing singleUseDirectCert proof term"
-  let compLet := countConstOccurrences ``ComputableInPolyTime.comp' letVal
-  let compDir := countConstOccurrences ``ComputableInPolyTime.comp' dirVal
-  let prodLet := countConstOccurrences ``ComputableInPolyTime.prod letVal
-  let prodDir := countConstOccurrences ``ComputableInPolyTime.prod dirVal
-  if compLet != compDir || prodLet != prodDir then
-    throwError "singleUseLetCert mismatch: comp'=({compLet},{compDir}), prod=({prodLet},{prodDir})"
-
 /-- Constructor-applied inductive matcher exposed by unfolding a `[hint]` reduces before solving
-while preserving `let` sharing (regression test for `ACTMQPolyTime.lean:1129`). -/
+(regression test for `ACTMQPolyTime.lean:1129`). -/
 private inductive ReqTag : Type
   | issue (b : Bool)
   | spend (w : List Bool)
@@ -234,22 +157,11 @@ private inductive ReqTag : Type
 private def acceptReqTag (S : Bool) (r : ReqTag) : Bool :=
   match r with
   | .issue b => S && b
-  | .spend w =>
-    let nonEmpty := !w.isEmpty
-    nonEmpty && (S || nonEmpty)
+  | .spend w => !w.isEmpty && S
 
 example :
     ComputableInPolyTime (fun p : Bool × List Bool => acceptReqTag p.1 (.spend p.2))
       (encProd encBool encBits) encBool := by
   realize_ppt [acceptReqTag]
-
-/-- `Option.getD`, `Sum.getLeft?`/`Sum.getRight?` (via `@[fun_prop]` head dispatch), and
-`Sum.isLeft`/`Sum.isRight` (via `sum_match_to_elim`) inside `realize_ppt`. -/
-example :
-    ComputableInPolyTime
-      (fun s : List Bool ⊕ Bool =>
-        ((s.getLeft?.getD [], s.getRight?.getD false), s.isLeft || s.isRight))
-      (encSum encBits encBool) (encProd (encProd encBits encBool) encBool) := by
-  realize_ppt
 
 end CslibFrontierTests.Tactic.RealizePPT

@@ -52,19 +52,6 @@ example (o : Option ℕ) (f : ℕ → Bool) : o.any f = o.elim false f := by
   option_match_to_elim
   rfl
 
-example (o : Option ℕ) (f : ℕ → Bool) : o.all f = o.elim true f := by
-  option_match_to_elim
-  rfl
-
-example (o : Option ℕ) : o.isNone = o.elim true (fun _ => false) := by
-  option_match_to_elim
-  rfl
-
-example (o : Option ℕ) (p : ℕ → Bool) :
-    o.filter p = o.elim none (fun x => if p x = true then some x else none) := by
-  option_match_to_elim
-  rfl
-
 example (o : Option ℕ) : o.toList = o.elim [] fun x => [x] := by
   option_match_to_elim
   rfl
@@ -82,11 +69,8 @@ example (o p : Option ℕ) :
   rfl
 
 -- Irrefutable tuple and structure payload patterns reduce to projections.
-/-- Test structure with two natural number fields for irrefutable pattern lowering. -/
 structure PairNat where
-  /-- Left field. -/
   left : ℕ
-  /-- Right field. -/
   right : ℕ
 
 example (o : Option (ℕ × ℕ)) :

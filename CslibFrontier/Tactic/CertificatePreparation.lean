@@ -468,17 +468,15 @@ meta def withFunPropFastPath (eligible : MVarId → MetaM Bool)
 open Lean Meta Elab Tactic in
 /-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
 outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
-optionally inline literal `let`s in the goal when `zetaReduceGoal` is `true`, unfold local
-encoding `let`s, and expose certificates stored in fields of local structures. Inlining does not
-unfold named programs or change their certificate lookup. -/
-meta def prepareCertificateGoal (hints : Array Ident) (zetaReduceGoal : Bool := true) :
-    TacticM Unit := do
+inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
+fields of local structures. Inlining does not unfold named programs or change their certificate
+lookup. -/
+meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
-  if zetaReduceGoal then
-    liftMetaTactic1 fun goal => do
-      goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
-        (zetaDelta := !hints.isEmpty))
+  liftMetaTactic1 fun goal => do
+    goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
+      (zetaDelta := !hints.isEmpty))
   unfoldEncodingLets
   exposeFieldCertificates
 

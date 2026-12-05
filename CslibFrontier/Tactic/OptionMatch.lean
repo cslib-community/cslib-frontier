@@ -24,8 +24,8 @@ Supported forms:
 * non-dependent `match` expressions on one or more `Option` discriminants (with alternatives in any
   order), including irrefutable tuple or structure patterns (`some (a, b)`, `some ⟨a, b⟩`), whose
   bindings reduce to projections on the `Option.elim` payload;
-* `Option.bind`, monadic `Bind.bind` on `Option` (`do let x ← o; …`), `Option.any`, `Option.all`,
-  `Option.isNone`, `Option.filter`, and `Option.toList`;
+* `Option.bind`, monadic `Bind.bind` on `Option` (`do let x ← o; …`), `Option.any`, and
+  `Option.toList`;
 * `Option.map` unfolds to a supported `match` via `unfold Option.map` while preserving direct
   `Option.map` applications for `optionMapWithInput`.
 
@@ -85,8 +85,7 @@ private partial def evalOptionMatcher? (m : MatcherApp) (idx : Nat)
   return some (← mkAppOptM ``Option.elim #[α, ← inferType noneBr, discr, noneBr, someFn])
 
 /-- The `Option.elim` form of `Option.bind`, monadic `Bind.bind` on `Option`, `Option.any`,
-`Option.all`, `Option.isNone`, `Option.filter`, `Option.toList`, or a non-dependent `match` on
-`Option` discriminants, with its proof. -/
+`Option.toList`, or a non-dependent `match` on `Option` discriminants, with its proof. -/
 private def optionMatch? (e : Expr) : MetaM (Option Simp.Result) := do
   let e := e.consumeMData
   if e.isAppOfArity ``Option.bind 4 then
@@ -108,32 +107,6 @@ private def optionMatch? (e : Expr) : MetaM (Option Simp.Result) := do
       let rhs ← mkAppOptM ``Option.elim #[α, mkConst ``Bool, discr, mkConst ``Bool.false, p]
       return some { expr := rhs, proof? := some (← eqByCases e rhs #[discr]) }
     catch _ => return none
-  if e.isAppOfArity ``Option.all 3 then
-    let #[α, p, discr] := e.getAppArgs | return none
-    try
-      let rhs ← mkAppOptM ``Option.elim #[α, mkConst ``Bool, discr, mkConst ``Bool.true, p]
-      return some { expr := rhs, proof? := some (← eqByCases e rhs #[discr]) }
-    catch _ => return none
-  if e.isAppOfArity ``Option.isNone 2 then
-    let #[α, discr] := e.getAppArgs | return none
-    try
-      let falseFn ← withLocalDeclD `x α fun x => mkLambdaFVars #[x] (mkConst ``Bool.false)
-      let rhs ← mkAppOptM ``Option.elim #[α, mkConst ``Bool, discr, mkConst ``Bool.true, falseFn]
-      return some { expr := rhs, proof? := some (← eqByCases e rhs #[discr]) }
-    catch _ => return none
-  if e.isAppOfArity ``Option.filter 3 then
-    let #[α, p, discr] := e.getAppArgs | return none
-    try
-      let optα ← inferType e
-      let noneVal ← mkNone α
-      let filtFn ← withLocalDeclD `x α fun x => do
-        let someX ← mkAppOptM ``Option.some #[α, x]
-        let cond ← mkEq (mkApp p x) (mkConst ``Bool.true)
-        let iteExpr ← mkAppM ``ite #[cond, someX, noneVal]
-        mkLambdaFVars #[x] iteExpr
-      let rhs ← mkAppOptM ``Option.elim #[α, optα, discr, noneVal, filtFn]
-      return some { expr := rhs, proof? := some (← eqByCases e rhs #[discr]) }
-    catch _ => return none
   if e.isAppOfArity ``Option.toList 2 then
     let #[α, discr] := e.getAppArgs | return none
     try
@@ -152,38 +125,27 @@ private def optionMatch? (e : Expr) : MetaM (Option Simp.Result) := do
         (← xs.anyM fun y => return (← inferType y).containsFVar x.fvarId!)
   if dependent then return none
   try
-    let some rhs ← withDefault (evalOptionMatcher? m 0 #[]) | return none
+    let some rhs ← evalOptionMatcher? m 0 #[] | return none
     return some { expr := rhs, proof? := some (← eqByCases e rhs m.discrs) }
   catch _ => return none
 
 /-- Rewrite every supported non-dependent `Option` match, `Option.bind`, monadic `Bind.bind` on
-`Option`, `Option.any`, `Option.all`, `Option.isNone`, `Option.filter`, and `Option.toList` in the
-goal to `Option.elim`, optionally preserving literal `let` bindings when `zeta` is `false`. -/
-meta def runOptionMatchToElim (zeta : Bool := true) : TacticM Unit := do
-  let goal ← getMainGoal
-  goal.withContext do
-    let target ← instantiateMVars (← goal.getType)
-    let didRewrite ← IO.mkRef false
-    let methods : Simp.Methods := {
-      pre := fun e => do
-        match ← optionMatch? e with
-        | some r =>
-          didRewrite.set true
-          return .visit r
-        | none => return .continue }
-    let cfg : Simp.Config := if zeta then {} else
-      { Simp.neutralConfig with dsimp := false, zetaHave := false, letToHave := true }
-    let (result, _) ← Simp.main target (← Simp.mkContext (config := cfg)) (methods := methods)
-    if !(← didRewrite.get) then
-      throwError "option_match_to_elim: no option match in the goal"
-    replaceMainGoal [← applySimpResultToTarget goal target result]
-
-/-- Rewrite every supported non-dependent `Option` match, `Option.bind`, monadic `Bind.bind` on
-`Option`, `Option.any`, `Option.all`, `Option.isNone`, `Option.filter`, and `Option.toList` in the
-goal to `Option.elim`. -/
+`Option`, `Option.any`, and `Option.toList` in the goal to `Option.elim`. -/
 syntax (name := optionMatchToElim) "option_match_to_elim" : tactic
 
 @[inherit_doc optionMatchToElim]
-elab_rules : tactic | `(tactic| option_match_to_elim) => runOptionMatchToElim
+elab_rules : tactic | `(tactic| option_match_to_elim) => do
+  let goal ← getMainGoal
+  goal.withContext do
+    let target ← instantiateMVars (← goal.getType)
+    let methods : Simp.Methods := {
+      pre := fun e => do
+        match ← optionMatch? e with
+        | some r => return .visit r
+        | none => return .continue }
+    let (result, _) ← Simp.main target (← Simp.mkContext) (methods := methods)
+    if result.expr == target then
+      throwError "option_match_to_elim: no option match in the goal"
+    replaceMainGoal [← applySimpResultToTarget goal target result]
 
 end Cslib.Tactic

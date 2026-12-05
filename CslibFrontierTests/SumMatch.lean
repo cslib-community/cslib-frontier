@@ -31,27 +31,10 @@ example : (fun s => nestedSum s) = fun s =>
   sum_match_to_elim
   rfl
 
--- `Sum.casesOn`, `Sum.isLeft`, `Sum.isRight`, `Sum.map`, and `Sum.swap` rewrite directly.
+-- `Sum.casesOn` (unapplied and applied) rewrites directly.
 example (s : ℕ ⊕ Bool) :
     (Sum.casesOn (motive := fun _ => ℕ) s (fun n => n + 1) (fun b => if b then 1 else 0)) =
       Sum.elim (fun n => n + 1) (fun b => if b then 1 else 0) s := by
-  sum_match_to_elim
-  rfl
-
-example (s : ℕ ⊕ Bool) : s.isLeft = Sum.elim (fun _ => true) (fun _ => false) s := by
-  sum_match_to_elim
-  rfl
-
-example (s : ℕ ⊕ Bool) : s.isRight = Sum.elim (fun _ => false) (fun _ => true) s := by
-  sum_match_to_elim
-  rfl
-
-example (s : ℕ ⊕ Bool) (f : ℕ → ℕ) (g : Bool → Bool) :
-    s.map f g = Sum.elim (fun a => Sum.inl (f a)) (fun b => Sum.inr (g b)) s := by
-  sum_match_to_elim
-  rfl
-
-example (s : ℕ ⊕ Bool) : s.swap = Sum.elim Sum.inr Sum.inl s := by
   sum_match_to_elim
   rfl
 
