@@ -162,18 +162,6 @@ theorem advantage_le_of_reduction_four_mul (generator : List Bool → List Bool)
       _ = 4 * n * count n := by ring
   exact mul_le_mul_of_nonneg_right (by exact_mod_cast hloss) (by positivity)
 
-private theorem hybridGame_zero_prfReal (generator : List Bool → List Bool)
-    (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (hybridGame generator adversary n 0) =
-      ProbComp.eval (prfRealGame id (eval generator) adversary n) := by
-  rw [hybridGame_zero]
-
-private theorem hybridGame_self_prfIdeal (generator : List Bool → List Bool)
-    (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (hybridGame generator adversary n n) =
-      ProbComp.eval (prfIdealGame id id adversary n) := by
-  rw [hybridGame_self generator adversary n]
-
 private theorem advantage_hybrid_level_le (generator : List Bool → List Bool)
     (adversary : OracleDistinguisher) (n depth q : ℕ) (hdepth : depth < n)
     (hqueries : (adversary n []).IsQueryBounded q) :
@@ -216,8 +204,7 @@ theorem advantage_le_doubleHybrid (generator : List Bool → List Bool)
           (spliceDistinguisher generator adversary depth split q) n)) ≤ ε) :
     Game.advantage (ProbComp.eval (prfRealGame id (eval generator) adversary n))
       (ProbComp.eval (prfIdealGame id id adversary n)) ≤ (n * q : ℝ≥0) * ε := by
-  rw [← hybridGame_zero_prfReal generator adversary n,
-    ← hybridGame_self_prfIdeal generator adversary n]
+  rw [← hybridGame_zero generator adversary n, ← hybridGame_self generator adversary n]
   have houter := Game.advantage_hybrid_le_sum
     (fun depth => ProbComp.eval (hybridGame generator adversary n depth)) n
   refine houter.trans ?_
@@ -238,8 +225,8 @@ theorem advantage_eq_zero_of_zero_width (generator : List Bool → List Bool)
     (adversary : OracleDistinguisher) :
     Game.advantage (ProbComp.eval (prfRealGame id (eval generator) adversary 0))
       (ProbComp.eval (prfIdealGame id id adversary 0)) = 0 := by
-  rw [← hybridGame_zero_prfReal generator adversary 0,
-    ← hybridGame_self_prfIdeal generator adversary 0, Game.advantage_self]
+  rw [← hybridGame_zero generator adversary 0, ← hybridGame_self generator adversary 0,
+    Game.advantage_self]
 
 /-- A zero-query adversary has zero distinguishing advantage against the GGM PRF. -/
 theorem advantage_eq_zero_of_zero_queries (generator : List Bool → List Bool)
