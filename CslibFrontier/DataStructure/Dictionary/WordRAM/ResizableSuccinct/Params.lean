@@ -48,8 +48,9 @@ W. Kuszmaul, SOSA 2024][BenderFarachColtonKuszmaulKuszmaul2024].
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.rootHdrWords`, `RootHeaderValid`,
   `EpochValid`, `targetCap`: root header and epoch capacity invariants.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.wOffQ`, `bOffQ`, `wOffV`, `bOffV`,
+  `pairQuotAt`, `pairValAt`, `writePairQuot`, `writePairVal`,
   `compactedItemWords`, `compQuotAt`, `compValAt`, `writeCompQuot`, `writeCompVal`: overflow-free
-  dense `[0, n)` pair-stream packing.
+  dense pair-stream packing.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.epochHdrWords`, `offCompLM`,
   `offCompLMSub`, `offCompGM`, `offTailToDense`, `offDenseToTail`, `offCompItems`,
   `compactedEpochWords`: compacted epoch word offsets and total footprint.
@@ -140,30 +141,49 @@ theorem wOffV_mul_add_bOffV {q_bits v_bits w d : ℕ} :
     _ = (wOffQ q_bits v_bits w d * w + bOffQ q_bits v_bits w d) + q_bits := by ring
     _ = d * (q_bits + v_bits) + q_bits := by rw [wOffQ_mul_add_bOffQ]
 
-/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`. -/
-@[expose, wram_arith] def compactedItemWords (U V w N n : ℕ) : ℕ :=
-  (n * (quotientBits U N + valBits V) + w - 1) / w + 2
+/-- Express `wOffQ` as integer division by `w`. -/
+theorem wOffQ_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
+    wOffQ q_bits v_bits w d = (d * (q_bits + v_bits)) / w := by
+  have hid := wOffQ_mul_add_bOffQ (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
+  have hb := bOffQ_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
+  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
 
-private theorem wOff_add_one_lt_compactedItemWords {U V w N n wOff bOff g : ℕ}
+/-- Express `wOffV` as integer division by `w`. -/
+theorem wOffV_eq_div {q_bits v_bits w d : ℕ} (hw : 0 < w) :
+    wOffV q_bits v_bits w d = (d * (q_bits + v_bits) + q_bits) / w := by
+  have hid := wOffV_mul_add_bOffV (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
+  have hb := bOffV_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
+  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb, add_zero]
+
+private theorem wOff_add_one_lt_packedWords {n q_bits v_bits w wOff bOff g : ℕ}
     (hw : 0 < w) (hb : bOff < w) (hid : wOff * w + bOff = g)
-    (hle : g ≤ n * (quotientBits U N + valBits V)) :
-    wOff + 1 < compactedItemWords U V w N n := by
-  unfold compactedItemWords
-  have hdiv : wOff ≤ (n * (quotientBits U N + valBits V) + w - 1) / w := by
+    (hle : g ≤ n * (q_bits + v_bits)) :
+    wOff + 1 < packedWords n (q_bits + v_bits) w := by
+  unfold packedWords
+  have hdiv : wOff ≤ (n * (q_bits + v_bits) + w - 1) / w := by
     simpa [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hb] using
       Nat.div_le_div_right (c := w) (hle.trans (by omega))
   omega
 
-theorem wOffQ_add_one_lt_compactedItemWords {U V w N n d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
-  wOff_add_one_lt_compactedItemWords hw (bOffQ_lt hw) wOffQ_mul_add_bOffQ
+/-- Every quotient slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
+words (`wOffQ + 1 < packedWords`). -/
+theorem wOffQ_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
+    wOffQ q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w :=
+  wOff_add_one_lt_packedWords hw (bOffQ_lt hw) wOffQ_mul_add_bOffQ
     (Nat.mul_le_mul_right _ hd.le)
 
-theorem wOffV_add_one_lt_compactedItemWords {U V w N n d : ℕ} (hw : 0 < w) (hd : d < n) :
-    wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
-  wOff_add_one_lt_compactedItemWords hw (bOffV_lt hw) wOffV_mul_add_bOffV (by
-    have := Nat.add_one_mul d (quotientBits U N + valBits V) ▸ Nat.mul_le_mul_right _ hd
+/-- Every value slice at slot `d < n` fits strictly inside `packedWords n (q_bits + v_bits) w`
+words (`wOffV + 1 < packedWords`). -/
+theorem wOffV_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
+    wOffV q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w :=
+  wOff_add_one_lt_packedWords hw (bOffV_lt hw) wOffV_mul_add_bOffV (by
+    have := Nat.add_one_mul d (q_bits + v_bits) ▸ Nat.mul_le_mul_right _ hd
     omega)
+
+/-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`
+(definitionally `packedWords n (quotientBits U N + valBits V) w`). -/
+@[expose, wram_arith] def compactedItemWords (U V w N n : ℕ) : ℕ :=
+  (n * (quotientBits U N + valBits V) + w - 1) / w + 2
 
 theorem compactedItemWords_mono {U V w N n₁ n₂ : ℕ} (h : n₁ ≤ n₂) :
     compactedItemWords U V w N n₁ ≤ compactedItemWords U V w N n₂ := by
@@ -186,50 +206,31 @@ theorem compactedItemWords_succ_sub_le_two {U V w N n : ℕ} (hw : 0 < w)
           Nat.add_mul_div_right _ _ hw
   omega
 
-/-- Pure extraction function for dense quotient `d < n` at `itemBase`. -/
-@[expose] def compQuotAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
-  if d < n then
-    let q_bits := quotientBits U N
-    let v_bits := valBits V
-    readBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem
-  else 0
+/-- Unguarded extraction of the `q_bits`-bit first field at slot `d` from `itemBase`. -/
+abbrev pairQuotAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  readBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem
 
-/-- Pure extraction function for dense value `d < n` at `itemBase`. -/
-@[expose] def compValAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
-  if d < n then
-    let q_bits := quotientBits U N
-    let v_bits := valBits V
-    readBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem
-  else 0
+/-- Unguarded extraction of the `v_bits`-bit second field at slot `d` from `itemBase`. -/
+abbrev pairValAt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  readBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem
 
-/-- Write `q` into dense quotient `d` at `itemBase`. -/
-@[expose] def writeCompQuot (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
-  let q_bits := quotientBits U N
-  let v_bits := valBits V
+/-- Unguarded write of `q` into the `q_bits`-bit first field at slot `d` at `itemBase`. -/
+abbrev writePairQuot (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffQ q_bits v_bits w d) (bOffQ q_bits v_bits w d) q_bits w mem q
 
-/-- Write `v` into dense value `d` at `itemBase`. -/
-@[expose] def writeCompVal (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
-  let q_bits := quotientBits U N
-  let v_bits := valBits V
+/-- Unguarded write of `v` into the `v_bits`-bit second field at slot `d` at `itemBase`. -/
+abbrev writePairVal (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
   writeBitSlice itemBase (wOffV q_bits v_bits w d) (bOffV q_bits v_bits w d) v_bits w mem v
 
-theorem compQuotAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
-    compQuotAt itemBase U V w N n mem d < 2 ^ quotientBits U N := by
-  unfold compQuotAt
-  split_ifs
-  exacts [readBitSlice_lt _ _ _ _ _ _, by positivity]
+/-- Every extracted quotient field fits strictly below `2 ^ q_bits`. -/
+theorem pairQuotAt_lt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    pairQuotAt itemBase q_bits v_bits w mem d < 2 ^ q_bits :=
+  readBitSlice_lt _ _ _ _ _ _
 
-theorem compValAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
-    compValAt itemBase U V w N n mem d < 2 ^ valBits V := by
-  unfold compValAt
-  split_ifs
-  exacts [readBitSlice_lt _ _ _ _ _ _, by positivity]
-
-theorem compQuotAt_writeCompQuot_self {itemBase U V w N n d q : ℕ} (mem : ℕ → ℕ)
-    (hd : d < n) (hq : q < 2 ^ quotientBits U N) :
-    compQuotAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d = q := by
-  simpa [compQuotAt, writeCompQuot, hd] using readBitSlice_writeBitSlice_self _ _ _ _ _ _ hq
+/-- Every extracted value field fits strictly below `2 ^ v_bits`. -/
+theorem pairValAt_lt (itemBase q_bits v_bits w : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    pairValAt itemBase q_bits v_bits w mem d < 2 ^ v_bits :=
+  readBitSlice_lt _ _ _ _ _ _
 
 private theorem pair_bitRange_disjoint {q v d₁ d₂ o₁ k₁ o₂ k₂ : ℕ}
     (h₁ : o₁ + k₁ ≤ q + v) (h₂ : o₂ + k₂ ≤ q + v)
@@ -243,68 +244,143 @@ private theorem pair_bitRange_disjoint {q v d₁ d₂ o₁ k₁ o₂ k₂ : ℕ}
   · have := Nat.add_one_mul d₂ (q + v) ▸ Nat.mul_le_mul_right (q + v) hgt
     exact Or.inr (by omega)
 
+/-- Reading the quotient field at `d` after writing `q < 2 ^ q_bits` returns `q`. -/
+theorem pairQuotAt_writePairQuot_self {itemBase q_bits v_bits w d q : ℕ} (mem : ℕ → ℕ)
+    (hq : q < 2 ^ q_bits) :
+    pairQuotAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d = q :=
+  readBitSlice_writeBitSlice_self _ _ _ _ _ _ hq
+
+/-- Writing the quotient field at slot `d` preserves the quotient field at every slot `d' ≠ d`. -/
+theorem pairQuotAt_writePairQuot_of_ne {itemBase q_bits v_bits w d d' q : ℕ} (hw : 0 < w)
+    (mem : ℕ → ℕ) (hne : d' ≠ d) :
+    pairQuotAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d' =
+      pairQuotAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffQ_lt hw) ?_ mem q
+  rw [wOffQ_mul_add_bOffQ, wOffQ_mul_add_bOffQ]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0) (o₂ := 0)
+    (by omega) (by omega) fun h => absurd h.symm hne
+
+/-- Writing the quotient field at slot `d` preserves every value field `d'`. -/
+theorem pairValAt_writePairQuot {itemBase q_bits v_bits w d d' q : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
+    pairValAt itemBase q_bits v_bits w (writePairQuot itemBase q_bits v_bits w mem d q) d' =
+      pairValAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffV_lt hw) ?_ mem q
+  rw [wOffQ_mul_add_bOffQ, wOffV_mul_add_bOffV]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0)
+    (by omega) le_rfl fun _ => Or.inl (by omega)
+
+/-- Reading the value field at `d` after writing `v < 2 ^ v_bits` returns `v`. -/
+theorem pairValAt_writePairVal_self {itemBase q_bits v_bits w d v : ℕ} (mem : ℕ → ℕ)
+    (hv : v < 2 ^ v_bits) :
+    pairValAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d = v :=
+  readBitSlice_writeBitSlice_self _ _ _ _ _ _ hv
+
+/-- Writing the value field at slot `d` preserves the value field at every slot `d' ≠ d`. -/
+theorem pairValAt_writePairVal_of_ne {itemBase q_bits v_bits w d d' v : ℕ} (hw : 0 < w)
+    (mem : ℕ → ℕ) (hne : d' ≠ d) :
+    pairValAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d' =
+      pairValAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffV_lt hw) ?_ mem v
+  rw [wOffV_mul_add_bOffV, wOffV_mul_add_bOffV]
+  exact pair_bitRange_disjoint le_rfl le_rfl fun h => absurd h.symm hne
+
+/-- Writing the value field at slot `d` preserves every quotient field `d'`. -/
+theorem pairQuotAt_writePairVal {itemBase q_bits v_bits w d d' v : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
+    pairQuotAt itemBase q_bits v_bits w (writePairVal itemBase q_bits v_bits w mem d v) d' =
+      pairQuotAt itemBase q_bits v_bits w mem d' := by
+  refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffQ_lt hw) ?_ mem v
+  rw [wOffV_mul_add_bOffV, wOffQ_mul_add_bOffQ]
+  simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₂ := 0)
+    le_rfl (by omega) fun _ => Or.inr (by omega)
+
+/-- Pure extraction function for dense quotient `d < n` at `itemBase` (bounds-guarded
+specialization of `pairQuotAt` at `quotientBits U N`, `valBits V`). -/
+@[expose] def compQuotAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  if d < n then pairQuotAt itemBase (quotientBits U N) (valBits V) w mem d else 0
+
+/-- Pure extraction function for dense value `d < n` at `itemBase` (bounds-guarded specialization
+of `pairValAt` at `quotientBits U N`, `valBits V`). -/
+@[expose] def compValAt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) : ℕ :=
+  if d < n then pairValAt itemBase (quotientBits U N) (valBits V) w mem d else 0
+
+/-- Write `q` into dense quotient `d` at `itemBase` (specialization of `writePairQuot`). -/
+@[expose] def writeCompQuot (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d q : ℕ) : ℕ → ℕ :=
+  writePairQuot itemBase (quotientBits U N) (valBits V) w mem d q
+
+/-- Write `v` into dense value `d` at `itemBase` (specialization of `writePairVal`). -/
+@[expose] def writeCompVal (itemBase U V w N : ℕ) (mem : ℕ → ℕ) (d v : ℕ) : ℕ → ℕ :=
+  writePairVal itemBase (quotientBits U N) (valBits V) w mem d v
+
+theorem compQuotAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    compQuotAt itemBase U V w N n mem d < 2 ^ quotientBits U N := by
+  unfold compQuotAt
+  split_ifs
+  exacts [pairQuotAt_lt .., by positivity]
+
+theorem compValAt_lt (itemBase U V w N n : ℕ) (mem : ℕ → ℕ) (d : ℕ) :
+    compValAt itemBase U V w N n mem d < 2 ^ valBits V := by
+  unfold compValAt
+  split_ifs
+  exacts [pairValAt_lt .., by positivity]
+
+theorem compQuotAt_writeCompQuot_self {itemBase U V w N n d q : ℕ} (mem : ℕ → ℕ)
+    (hd : d < n) (hq : q < 2 ^ quotientBits U N) :
+    compQuotAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d = q := by
+  unfold compQuotAt
+  rw [ite_eq_left hd]
+  exact pairQuotAt_writePairQuot_self (v_bits := valBits V) mem hq
+
 theorem compQuotAt_writeCompQuot_of_ne {itemBase U V w N n d d' q : ℕ} (hw : 0 < w)
     (mem : ℕ → ℕ) (hne : d' ≠ d) :
     compQuotAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d' =
       compQuotAt itemBase U V w N n mem d' := by
-  unfold compQuotAt writeCompQuot
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffQ_lt hw) ?_ mem q
-    rw [wOffQ_mul_add_bOffQ, wOffQ_mul_add_bOffQ]
-    simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0) (o₂ := 0)
-      (by omega) (by omega) fun h => absurd h.symm hne
-  · rfl
+  unfold compQuotAt
+  split_ifs
+  exacts [pairQuotAt_writePairQuot_of_ne hw mem hne, rfl]
 
 theorem compValAt_writeCompQuot {itemBase U V w N n d d' q : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
     compValAt itemBase U V w N n (writeCompQuot itemBase U V w N mem d q) d' =
       compValAt itemBase U V w N n mem d' := by
-  unfold compValAt writeCompQuot
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffQ_lt hw) (bOffV_lt hw) ?_ mem q
-    rw [wOffQ_mul_add_bOffQ, wOffV_mul_add_bOffV]
-    simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₁ := 0)
-      (by omega) le_rfl fun _ => Or.inl (by omega)
-  · rfl
+  unfold compValAt
+  split_ifs
+  exacts [pairValAt_writePairQuot hw mem, rfl]
 
 theorem compValAt_writeCompVal_self {itemBase U V w N n d v : ℕ} (mem : ℕ → ℕ)
     (hd : d < n) (hv : v < 2 ^ valBits V) :
     compValAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d = v := by
-  simpa [compValAt, writeCompVal, hd] using readBitSlice_writeBitSlice_self _ _ _ _ _ _ hv
+  unfold compValAt
+  rw [ite_eq_left hd]
+  exact pairValAt_writePairVal_self (q_bits := quotientBits U N) mem hv
 
 theorem compValAt_writeCompVal_of_ne {itemBase U V w N n d d' v : ℕ} (hw : 0 < w)
     (mem : ℕ → ℕ) (hne : d' ≠ d) :
     compValAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d' =
       compValAt itemBase U V w N n mem d' := by
-  unfold compValAt writeCompVal
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffV_lt hw) ?_ mem v
-    rw [wOffV_mul_add_bOffV, wOffV_mul_add_bOffV]
-    exact pair_bitRange_disjoint le_rfl le_rfl fun h => absurd h.symm hne
-  · rfl
+  unfold compValAt
+  split_ifs
+  exacts [pairValAt_writePairVal_of_ne hw mem hne, rfl]
 
 theorem compQuotAt_writeCompVal {itemBase U V w N n d d' v : ℕ} (hw : 0 < w) (mem : ℕ → ℕ) :
     compQuotAt itemBase U V w N n (writeCompVal itemBase U V w N mem d v) d' =
       compQuotAt itemBase U V w N n mem d' := by
-  unfold compQuotAt writeCompVal
-  split_ifs with hd'
-  · refine readBitSlice_writeBitSlice_of_disjoint (bOffV_lt hw) (bOffQ_lt hw) ?_ mem v
-    rw [wOffV_mul_add_bOffV, wOffQ_mul_add_bOffQ]
-    simpa only [Nat.add_zero] using pair_bitRange_disjoint (o₂ := 0)
-      le_rfl (by omega) fun _ => Or.inr (by omega)
-  · rfl
+  unfold compQuotAt
+  split_ifs
+  exacts [pairQuotAt_writePairVal hw mem, rfl]
 
 theorem writeCompQuot_outside {itemBase U V w N n d q addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompQuot itemBase U V w N mem d q addr = mem addr := by
-  unfold writeCompQuot writeBitSlice
-  have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
+  unfold writeCompQuot writePairQuot writeBitSlice
+  have hlt : wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
+    wOffQ_add_one_lt_packedWords hw hd
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
 theorem writeCompVal_outside {itemBase U V w N n d v addr : ℕ} (hw : 0 < w) (hd : d < n)
     (mem : ℕ → ℕ) (haddr : ¬(itemBase ≤ addr ∧ addr < itemBase + compactedItemWords U V w N n)) :
     writeCompVal itemBase U V w N mem d v addr = mem addr := by
-  unfold writeCompVal writeBitSlice
-  have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd
+  unfold writeCompVal writePairVal writeBitSlice
+  have hlt : wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N n :=
+    wOffV_add_one_lt_packedWords hw hd
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
 /-- Copying the compacted item words preserves the quotient and value arrays at their new base. -/
@@ -320,12 +396,12 @@ theorem compItemViews_eq_of_copy {src dst U V w N n : ℕ} (hw : 0 < w) {srcMem 
   · funext d
     by_cases hd : d < n
     · simpa only [compQuotAt, ite_eq_left hd] using
-        hread _ _ _ (wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd)
+        hread _ _ _ (wOffQ_add_one_lt_packedWords hw hd)
     · simp [compQuotAt, hd]
   · funext d
     by_cases hd : d < n
     · simpa only [compValAt, ite_eq_left hd] using
-        hread _ _ _ (wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hd)
+        hread _ _ _ (wOffV_add_one_lt_packedWords hw hd)
     · simp [compValAt, hd]
 
 theorem compQuotAt_congr {itemBase U V w N n : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}

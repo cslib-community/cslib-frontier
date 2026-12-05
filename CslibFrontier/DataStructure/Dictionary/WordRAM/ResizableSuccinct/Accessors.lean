@@ -523,18 +523,6 @@ theorem realizesBounded_writePackedCompGen :
 
 /-! ## Section 3: Dense `(quotient, value)` Pair-Stream `Memory.Prog` Primitives -/
 
-private theorem sub_one_add_self_lt_two_pow {w : ℕ} (hw : 0 < w) :
-    (w - 1) + w < 2 ^ w := by
-  induction w with
-  | zero => omega
-  | succ n ih =>
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · decide
-    · have hih := ih hn
-      have h2 : 2 ≤ 2 ^ n := Nat.le_self_pow hn.ne' 2
-      rw [Nat.pow_succ]
-      omega
-
 /-- Compute `(wOffQ q_bits v_bits wVal d, bOffQ q_bits v_bits wVal d)` overflow-free. -/
 def compQOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((q_bits, v_bits), wVal), d) => do
@@ -587,8 +575,8 @@ theorem realizesBounded_compQOffset :
     have hdiv_ge := Nat.zero_le ((bitOffset q_bits w idx + bitOffset v_bits w idx) / w)
     have hbq : bitOffset q_bits w idx < w := bitOffset_lt hw
     have hbv : bitOffset v_bits w idx < w := bitOffset_lt hw
-    have hbsum : bitOffset q_bits w idx + bitOffset v_bits w idx < 2 ^ w :=
-      lt_of_le_of_lt (by omega) (sub_one_add_self_lt_two_pow hw))
+    have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
+    have hbsum : bitOffset q_bits w idx + bitOffset v_bits w idx < 2 ^ w := by omega)
   · unfold PackedOffsetPre; exact ⟨hw, rfl, hq, hwo.of_le (by unfold wOffQ; omega)⟩
   · unfold PackedOffsetPre; exact ⟨hw, rfl, hv, hwo.of_le (by unfold wOffQ; omega)⟩
   all_goals try exact hw.ne'
@@ -644,8 +632,8 @@ private theorem realizesBounded_compVOffset :
         (bOffQ q_bits v_bits w idx + q_bits) / w < s.frontier := hwo
     have hdiv_ge := Nat.zero_le ((bOffQ q_bits v_bits w idx + q_bits) / w)
     have hbQ : bOffQ q_bits v_bits w idx < w := bOffQ_lt hw
-    have hbsum : bOffQ q_bits v_bits w idx + q_bits < 2 ^ w :=
-      lt_of_le_of_lt (by omega) (sub_one_add_self_lt_two_pow hw))
+    have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
+    have hbsum : bOffQ q_bits v_bits w idx + q_bits < 2 ^ w := by omega)
   · unfold CompQOffsetPre; exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hmem.frontier_fits⟩
   all_goals try exact hw.ne'
   all_goals try exact hbsum
@@ -709,7 +697,8 @@ theorem realizesBounded_readCompQuotGen :
       clientResult_compQOffsetProg, runClient_state_compQOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-    have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx)
+    have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 <
+        compactedItemWords U V w N m_items := wOffQ_add_one_lt_packedWords hw hidx)
   all_goals try exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hmem.frontier_fits⟩
   exact ⟨hw, rfl, hq, bOffQ_lt hw, by omega⟩
 
@@ -760,7 +749,8 @@ theorem realizesBounded_writeCompQuotGen :
       clientResult_compQOffsetProg, runClient_state_compQOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-    have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx)
+    have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 <
+        compactedItemWords U V w N m_items := wOffQ_add_one_lt_packedWords hw hidx)
   all_goals try exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (by omega) hmem.frontier_fits⟩
   exact ⟨hw, rfl, hq, bOffQ_lt hw, by omega⟩
 
@@ -809,7 +799,8 @@ theorem realizesBounded_readCompValGen :
       clientResult_compVOffsetProg, runClient_state_compVOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-    have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx)
+    have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 <
+        compactedItemWords U V w N m_items := wOffV_add_one_lt_packedWords hw hidx)
   all_goals try exact ⟨hw, rfl, hq, hv, by omega⟩
   exact ⟨hw, rfl, hv, bOffV_lt hw, by omega⟩
 
@@ -860,7 +851,8 @@ theorem realizesBounded_writeCompValGen :
       clientResult_compVOffsetProg, runClient_state_compVOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
-    have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx)
+    have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 <
+        compactedItemWords U V w N m_items := wOffV_add_one_lt_packedWords hw hidx)
   all_goals try (dsimp only [CompVOffsetPre]; exact ⟨hw, rfl, hq, hv, by omega⟩)
   dsimp only [WriteBitSlicePre]; exact ⟨hw, rfl, hv, bOffV_lt hw, by omega⟩
 
@@ -877,11 +869,13 @@ private theorem validHistory_pureProg {α β : Type} {w : ℕ} {s : Memory.State
   rw [validHistory_bind, clientResult_width, clientState_width, hp_s]
   exact ⟨hp_v, hq⟩
 
-theorem validHistory_readBitSliceGen {w : ℕ} {d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)} {s : Memory.State}
-    (h : ReadBitSlicePre w d s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readBitSliceGenProg d)) := by
-  rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-  obtain ⟨_hw, rfl, _hkw, _hbOff, hfr⟩ := h
+/-- `readBitSliceGenProg` has a valid history whenever both accessed words lie below
+`s.frontier`. -/
+theorem validHistory_readBitSliceGen {w base wOff bOff k wVal : ℕ} {s : Memory.State}
+    (hfr : base + wOff + 1 < s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s
+        (readBitSliceGenProg ((base, (wOff, bOff)), (k, wVal)))) := by
   unfold readBitSliceGenProg; simp only [pure_bind]
   refine validHistory_pureProg (by dsimp only [minWidthProg]; split_ifs <;> trivial)
     (clientState_minWidthProg _ _) ?_
@@ -932,12 +926,12 @@ theorem validHistory_readPackedCompGen {w : ℕ} {d : ((ℕ × ℕ) × (ℕ × �
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (readPackedCompGenProg d)) := by
   rcases d with ⟨⟨⟨base, offset⟩, ⟨k, wVal⟩⟩, idx⟩
-  obtain ⟨len, hw, rfl, hkw, hidx, hfr⟩ := h
+  obtain ⟨len, hw, rfl, _hkw, hidx, hfr⟩ := h
   unfold readPackedCompGenProg
   refine validHistory_pureProg trivial (clientState_packedOffsetProg _ _) ?_
   rw [clientResult_packedOffsetProg]; simp only [pure_bind]
   have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, hkw, bitOffset_lt hw, by omega⟩
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writePackedCompGen {w : ℕ} {d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s) (h : WritePackedCompPre w d s) :
@@ -951,7 +945,8 @@ theorem validHistory_writePackedCompGen {w : ℕ} {d : (((ℕ × ℕ) × (ℕ ×
   have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
   exact validHistory_writeBitSliceGen hwf ⟨hw, rfl, hkw, bitOffset_lt hw, by omega⟩
 
-private theorem validHistory_compQOffset (w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+/-- `compQOffsetProg` issues no memory operations and therefore has a valid history. -/
+theorem validHistory_compQOffset (w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (compQOffsetProg d)) := by
   rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩; trivial
 
@@ -963,13 +958,13 @@ theorem validHistory_readCompQuotGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} 
     (h : ReadCompQuotPre w d s) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompQuotGenProg d)) := by
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, _hN, _hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  obtain ⟨m_items, ⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
   unfold readCompQuotGenProg; simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
   refine validHistory_pureProg (validHistory_compQOffset _ _ _) (clientState_compQOffsetProg _ _) ?_
   rw [clientResult_compQOffsetProg]
-  have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, quotientBits_le_of_le_pow hU.le, bOffQ_lt hw,
-    by omega⟩
+  have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 < compactedItemWords U V w N m_items :=
+    wOffQ_add_one_lt_packedWords hw hidx
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writeCompQuotGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h : WriteCompQuotPre w d s) :
@@ -979,7 +974,8 @@ theorem validHistory_writeCompQuotGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ
   unfold writeCompQuotGenProg; simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
   refine validHistory_pureProg (validHistory_compQOffset _ _ _) (clientState_compQOffsetProg _ _) ?_
   rw [clientResult_compQOffsetProg]
-  have hlt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
+  have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 < compactedItemWords U V w N m_items :=
+    wOffQ_add_one_lt_packedWords hw hidx
   exact validHistory_writeBitSliceGen hwf ⟨hw, rfl, quotientBits_le_of_le_pow hU.le, bOffQ_lt hw,
     by omega⟩
 
@@ -987,12 +983,13 @@ theorem validHistory_readCompValGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
     (h : ReadCompValPre w d s) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompValGenProg d)) := by
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, _hN, _hnU, _hU, hV, rfl, hfr⟩, hidx⟩ := h
+  obtain ⟨m_items, ⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
   unfold readCompValGenProg; simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
   refine validHistory_pureProg (validHistory_compVOffset _ _ _) (clientState_compVOffsetProg _ _) ?_
   rw [clientResult_compVOffsetProg]
-  have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
-  exact validHistory_readBitSliceGen ⟨hw, rfl, Nat.clog_le_of_le_pow hV, bOffV_lt hw, by omega⟩
+  have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 < compactedItemWords U V w N m_items :=
+    wOffV_add_one_lt_packedWords hw hidx
+  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (h : WriteCompValPre w d s) :
@@ -1002,7 +999,8 @@ theorem validHistory_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ)
   unfold writeCompValGenProg; simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
   refine validHistory_pureProg (validHistory_compVOffset _ _ _) (clientState_compVOffsetProg _ _) ?_
   rw [clientResult_compVOffsetProg]
-  have hlt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N) hw hidx
+  have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 < compactedItemWords U V w N m_items :=
+    wOffV_add_one_lt_packedWords hw hidx
   exact validHistory_writeBitSliceGen hwf ⟨hw, rfl, Nat.clog_le_of_le_pow hV, bOffV_lt hw,
     by omega⟩
 

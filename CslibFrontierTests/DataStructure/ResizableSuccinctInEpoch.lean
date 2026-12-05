@@ -430,16 +430,14 @@ theorem h_items : offCompItems 2 64 1 = 267 := by
   decide
 
 theorem test_quot : compQuotAt 267 2 2 64 1 1 testOneMem 0 = 0 := by
-  unfold compQuotAt
+  unfold compQuotAt pairQuotAt
   rw [h_qb, h_vb]
-  dsimp only
   unfold readBitSlice wOffQ bOffQ wordOffset bitOffset
   decide
 
 theorem test_val : compValAt 267 2 2 64 1 1 testOneMem 0 = 0 := by
-  unfold compValAt
+  unfold compValAt pairValAt
   rw [h_qb, h_vb]
-  dsimp only
   unfold readBitSlice wOffV bOffV wOffQ bOffQ wordOffset bitOffset
   decide
 

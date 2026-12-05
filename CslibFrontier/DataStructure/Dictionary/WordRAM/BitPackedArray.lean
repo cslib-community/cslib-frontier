@@ -523,19 +523,34 @@ theorem shiftLeft_lt_two_pow_of_lt {x a b w : ℕ} (hx : x < 2 ^ a) (hab : a + b
     x <<< b < 2 ^ w :=
   (Nat.shiftLeft_lt hx).trans_le (Nat.pow_le_pow_right two_pos hab)
 
-/-- `writePacked base k w mem idx val` preserves word-boundedness (`< 2 ^ w`) at every memory
-address whenever `0 < w` and `k ≤ w`. -/
-theorem writePacked_lt_two_pow {base k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) {mem : ℕ → ℕ}
-    (hmem : ∀ addr, mem addr < 2 ^ w) (idx val : ℕ) (addr : ℕ) :
-    writePacked base k w mem idx val addr < 2 ^ w := by
+/-- `writeBitSlice base wOff bOff k w mem val` preserves word-boundedness (`< 2 ^ w`) at every
+memory address whenever `k ≤ w`. -/
+theorem writeBitSlice_lt_two_pow {base wOff bOff k w : ℕ} (hkw : k ≤ w)
+    {mem : ℕ → ℕ} (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
+    writeBitSlice base wOff bOff k w mem val addr < 2 ^ w := by
   have upd_lt {f : ℕ → ℕ} (hf : ∀ a, f a < 2 ^ w) {u d : ℕ} (hd : d < 2 ^ w) (a : ℕ) :
       Function.update f u (f u ^^^ d) a < 2 ^ w := by
     rcases eq_or_ne a u with rfl | hne
-    · rw [Function.update_self]; exact Nat.xor_lt_two_pow (hf _) hd
-    · rw [Function.update_of_ne hne]; exact hf a
-  have h0 := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
-  have h1 := lowWidth_add_highWidth k w idx
-  exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
+    · rw [Function.update_self]
+      exact Nat.xor_lt_two_pow (hf _) hd
+    · rw [Function.update_of_ne hne]
+      exact hf a
+  have h1 : k - min k (w - bOff) ≤ w := by omega
+  by_cases hb : bOff < w
+  · have h0 : bOff + min k (w - bOff) ≤ w := by omega
+    exact upd_lt (upd_lt hmem (by fits)) (by fits) addr
+  · have hk0 : min k (w - bOff) = 0 := by omega
+    have hlow : ((((mem (base + wOff) >>> bOff) &&& (2 ^ min k (w - bOff) - 1)) ^^^
+        (val &&& (2 ^ min k (w - bOff) - 1))) <<< bOff) < 2 ^ w := by
+      simp [hk0]
+    exact upd_lt (upd_lt hmem hlow) (by fits) addr
+
+/-- `writePacked base k w mem idx val` preserves word-boundedness (`< 2 ^ w`) at every memory
+address whenever `k ≤ w`. -/
+theorem writePacked_lt_two_pow {base k w : ℕ} (hkw : k ≤ w) {mem : ℕ → ℕ}
+    (hmem : ∀ addr, mem addr < 2 ^ w) (idx val : ℕ) (addr : ℕ) :
+    writePacked base k w mem idx val addr < 2 ^ w :=
+  writeBitSlice_lt_two_pow hkw hmem val addr
 
 /-! ## Section 4: Structured Word-RAM programs (`readPackedCode` and `writePackedCode`) -/
 

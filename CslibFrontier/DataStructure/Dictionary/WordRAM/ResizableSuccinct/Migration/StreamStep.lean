@@ -1296,15 +1296,17 @@ private theorem unread_old_quot_val_eq {U V w N_old n oldItemBase d : ℕ}
       a < oldItemBase + compactedItemWords U V w N_old n → mem a = mem₀ a) :
     compQuotAt oldItemBase U V w N_old n mem d = compQuotAt oldItemBase U V w N_old n mem₀ d ∧
     compValAt oldItemBase U V w N_old n mem d = compValAt oldItemBase U V w N_old n mem₀ d := by
-  have hq_lt := wOffQ_add_one_lt_compactedItemWords (U := U) (V := V) (N := N_old) hw hd
-  have hv_lt := wOffV_add_one_lt_compactedItemWords (U := U) (V := V) (N := N_old) hw hd
+  have hq_lt : wOffQ (quotientBits U N_old) (valBits V) w d + 1 <
+      compactedItemWords U V w N_old n := wOffQ_add_one_lt_packedWords hw hd
+  have hv_lt : wOffV (quotientBits U N_old) (valBits V) w d + 1 <
+      compactedItemWords U V w N_old n := wOffV_add_one_lt_packedWords hw hd
   have hqv_ge : wOffQ (quotientBits U N_old) (valBits V) w d ≤
       wOffV (quotientBits U N_old) (valBits V) w d := Nat.le_add_right _ _
   refine ⟨?_, ?_⟩
-  · unfold compQuotAt readBitSlice
+  · unfold compQuotAt pairQuotAt readBitSlice
     simp only [hd, ↓reduceIte]
     rw [habove _ (by omega) (by omega), habove _ (by omega) (by omega)]
-  · unfold compValAt readBitSlice
+  · unfold compValAt pairValAt readBitSlice
     simp only [hd, ↓reduceIte]
     rw [habove _ (by omega) (by omega), habove _ (by omega) (by omega)]
 
