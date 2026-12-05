@@ -50,10 +50,11 @@ register_result "adler-locking-condition" where
     equilibrium. For |Δω| < K (Eq. 13a, |K_A| < 1 in Eq. 15c) a solution \
     locks iff it does not start at an unstable equilibrium; at |Δω| = K no equilibrium is \
     Lyapunov stable, so no solution locks although every solution converges to an equilibrium \
-    (Adler.tendsto_equilibrium); for |Δω| > K no solution converges. Adler states the \
-    condition as the existence of a steady state and does not treat the solutions that start \
-    at an unstable equilibrium or the boundary |K_A| = 1 separately; the Lyapunov-stability \
-    reading of locking, which excludes both, is this library's. The rate of locking is the \
+    (Adler.tendsto_equilibrium); for |Δω| > K no solution converges. Adler derives the \
+    synchronization criterion from the steady-state equation. Section VII describes the \
+    horizontal position at the critical speed and the two return directions on either side \
+    of the unstable position. The library classifies starts exactly at the unstable position \
+    and uses Lyapunov stability to classify locking at the boundary. The rate of locking is the \
     entry adler-pull-in-closed-form and the drift outside the range is adler-cycle-slipping."
 
 register_result "adler-pull-in-closed-form" where
@@ -104,8 +105,8 @@ register_result "adler-pull-in-closed-form" where
     exact solution of Eq. 14a, whose linearization 14b has the solution 14c, \
     α = α₁ exp (-B t). Extensions not in the source: the boundary identity at |Δω| = K, \
     where the rate is 0 and the ratio is constant, and the Lyapunov rate bounds \
-    (Adler.isExponentiallyStableAt, Adler.exists_tendsto_exp); Adler says only that the \
-    steady state is approached aperiodically, like a capacitor discharge (§IV, p. 355). \
+    (Adler.isExponentiallyStableAt, Adler.exists_tendsto_exp). Adler describes the aperiodic \
+    approach to steady state (§IV, p. 355) and gives the closed-form transient (Eq. 20a, p. 356). \
     Adler's general integral (Eqs. 17a–b) is not stated as such; the transient outside the \
     locking range is the entry adler-cycle-slipping."
 

@@ -65,9 +65,9 @@ Locking, `|Δω| < K` (the locking condition of [Adler1946], Eq. (13a), p. 355, 
 * `Adler.locks_iff`: a solution locks (`Adler.Locks`) iff it does not start at an unstable
   equilibrium.
 
-The rate bounds of `Adler.isExponentiallyStableAt` and `Adler.exists_tendsto_exp` extend the
-source, which says only that the steady state is approached aperiodically, like a capacitor
-discharge (§IV, p. 355).
+Adler describes the approach to steady state in §IV, p. 355, and gives the transient
+in Eq. (20a), p. 356. `Adler.isExponentiallyStableAt` and `Adler.exists_tendsto_exp`
+derive quantitative Lyapunov and trajectory bounds from the exact transient.
 
 The boundary `|Δω| = K`:
 * `Adler.not_isLyapunovStableAt_of_abs_eq`: no equilibrium is Lyapunov stable, so
@@ -567,8 +567,8 @@ theorem locks_iff (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => field K �
 /-! ### The boundary `|Δω| = K` -/
 
 /-- At `|Δω| = K` **no equilibrium is Lyapunov stable**. For `Δω = K` the equilibria are
-`π/2 + 2πk`, approached from below and left upward by any perturbation; `Δω = -K` is the mirror
-image. -/
+`π/2 + 2πk`. Solutions approach them from below, and an arbitrarily small upward
+perturbation produces a cycle slip. The case `Δω = -K` follows by reflection. -/
 theorem not_isLyapunovStableAt_of_abs_eq (h : |Δω| = K) {e : ℝ} (he : field K Δω e = 0) :
     ¬ IsLyapunovStableAt (field K Δω) e := by
   -- At the boundary `a = ±π/2`, so every equilibrium is of the form `π - a + 2πj`.
