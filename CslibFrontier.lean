@@ -9547,6 +9547,7 @@ public import CslibFrontier.Probability.PMF.BindCompare
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadRow
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
 public import CslibFrontier.DataStructure.ObliviousSequence
+public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Concrete
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Instance
@@ -11671,6 +11672,7 @@ public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Incident
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Membership
 public import CslibFrontier.Logics.FirstOrder.Ordered.Encoding
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
+public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Concrete
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Positive
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.DescendSplit
 public import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
@@ -12358,6 +12360,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Parameters
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.WordRAM.Glue.Basic
+public import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
