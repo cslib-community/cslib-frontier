@@ -58,7 +58,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open ComputableInPolyTime (sumInl sumInr)
 
 attribute [local fun_prop] computable_decryptChecked
 
@@ -162,20 +161,13 @@ private abbrev aeStep (E : SymmetricCipher) (keyBound : ℕ → ℕ)
 
 private theorem aeSimOf_party_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
     IsOraclePPTOn (encProd encAESimCtx aePartyPort.query) encAEOut
-      fun x => aeStep E keyBound x.1 (.inl x.2) := by
-  refine (aeIdealNetPort.lowerWith_bind
-    (WordPort.isOraclePPTOn_netCall aeIdealNetPort
-      (ComputableInPolyTime.sumInl _ _ |>.comp (ComputableInPolyTime.snd _ _))
-      (by realize_ppt))
-    ((aeIdealNetPort.lowerWith_pure
-      (lim := fun z : ((PPTParam 2 × List Bool) × (Fin 2 × AEInput)) ×
-          RoutedNetR AEOutput AEBackR => z.1.1.1.replyBound)
-      (f := fun z : ((PPTParam 2 × List Bool) × (Fin 2 × AEInput)) ×
-          RoutedNetR AEOutput AEBackR =>
-        (match z.2 with | .inl o => (.inl o : RoutedNetR AEOutput AENetR) | .inr _ => .inl none,
-          z.1.1.2))
-      (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)).of_eq
-      fun z => by cases z.2 <;> rfl)).of_eq fun _ => rfl
+      fun x => aeStep E keyBound x.1 (.inl x.2) :=
+  (WordPort.lowerWith_forwardParty aePartyPort aeBackPort aeNetPort
+    (ea := encAESimCtx) (lim := fun x => x.1.replyBound) (state := Prod.snd)
+    (by realize_ppt) (ComputableInPolyTime.snd _ _)).of_eq fun _ => by
+      simp only [aeStep, aeSimOf, StateT.run]
+      exact congrArg (ProbOracleComp.lowerWith _ _)
+        (congrArg (Bind.bind _) (funext fun r => by cases r <;> rfl))
 
 private theorem computable_transport_snd {α β β' γ : Type}
     {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
@@ -215,13 +207,13 @@ private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ 
       (limit := fun z : PPTParam 2 × List Bool => z.1.replyBound)
       (ComputableInPolyTime.const _) (by realize_ppt)) ?_
   rw [show aeIdealNetPort.reply = encSum aePartyPort.reply aeBackPort.reply from rfl]
-  refine isOraclePPTOn_of_sum_snd ?_ ?_
+  refine IsOraclePPTOn.of_sum_snd ?_ ?_
   · dsimp only
     exact aeIdealNetPort.lowerWith_pure
       (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
-  · refine isOraclePPTOn_transport_snd aeBackREquiv hBackR ?_
-    refine isOraclePPTOn_of_sum_snd ?_ ?_
-    · refine isOraclePPTOn_of_option_snd ?_ ?_
+  · refine IsOraclePPTOn.transport_snd aeBackREquiv hBackR ?_
+    refine IsOraclePPTOn.of_sum_snd ?_ ?_
+    · refine IsOraclePPTOn.of_option_snd ?_ ?_
       · dsimp only [aeBackREquiv, Equiv.coe_fn_symm_mk]
         exact aeIdealNetPort.lowerWith_pure
           (by unfold encAEOut aeRealNetPort WordPort.sum; realize_ppt)
@@ -292,22 +284,19 @@ private theorem aeSimOf_handler_isPPT (E : SymmetricCipher) (keyBound : ℕ → 
         (WordInterface.net aeRealNetPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
         x.1 x.2.1 x.2.2) := by
   have hNet : IsOraclePPTOn (encProd encAESimCtx encAENetQ) encAEOut
-      fun z => aeStep E keyBound z.1 (.inr z.2) :=
-    ((IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
-      ((aeSimOf_deliverSend_isPPT E keyBound hkb).preprocess (ComputableInPolyTime.fst _ _))
-      (IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
-        (aeSimOf_deliverRecv_isPPT E keyBound)
-        ((aeSimOf_getKey_isPPT E keyBound hkb).preprocess
-          (ComputableInPolyTime.fst _ _)))).preprocess
-      ((ComputableInPolyTime.fst encAESimCtx encAENetQ).prod
-        ((ComputableInPolyTime.of_eq (fun _ => rfl) :
-          ComputableInPolyTime aeNetQEquiv encAENetQ _).comp
-          (ComputableInPolyTime.snd encAESimCtx encAENetQ)))).of_eq
-      fun ⟨_, q⟩ => by cases q <;> rfl
+      fun z => aeStep E keyBound z.1 (.inr z.2) := by
+    refine IsOraclePPTOn.transport_snd aeNetQEquiv (eb' := encSum encUnit (encSum encBits encUnit))
+      (ComputableInPolyTime.of_eq fun _ => rfl) ?_
+    refine IsOraclePPTOn.of_sum_snd ?_ (IsOraclePPTOn.of_sum_snd ?_ ?_)
+    · dsimp only [aeNetQEquiv, Equiv.coe_fn_symm_mk]
+      exact (aeSimOf_deliverSend_isPPT E keyBound hkb).preprocess (ComputableInPolyTime.fst _ _)
+    · dsimp only [aeNetQEquiv, Equiv.coe_fn_symm_mk]
+      exact aeSimOf_deliverRecv_isPPT E keyBound
+    · dsimp only [aeNetQEquiv, Equiv.coe_fn_symm_mk]
+      exact (aeSimOf_getKey_isPPT E keyBound hkb).preprocess (ComputableInPolyTime.fst _ _)
   have hQ : IsOraclePPTOn (encProd encAESimCtx aeRealNetPort.query) encAEOut
       fun z => aeStep E keyBound z.1 z.2 :=
-    (IsOraclePPTOn.sumElimSnd (ea := encAESimCtx)
-      (aeSimOf_party_isPPT E keyBound) hNet).of_eq fun ⟨_, q⟩ => by cases q <;> rfl
+    IsOraclePPTOn.of_sum_snd (aeSimOf_party_isPPT E keyBound) hNet
   have hq := aeRealNetPort.queryDecoder.computableInPolyTime
   have harg : ComputableInPolyTime
       (fun x : SimCall => ((x.1, x.2.2), aeRealNetPort.queryDecoder.decode x.2.1.2))

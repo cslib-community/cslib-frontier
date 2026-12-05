@@ -539,9 +539,10 @@ simulator, protocol, and reduction handlers—start with the syntax-directed tac
    build ports and state codecs with `WordPort.ofDecoder`, `WordPort.ofEquiv`, and
    `WordCodec.ofDecoder`, discharge `PPTCertificate.normalize` in one line via
    `WordCodec.computable_normalize_ofDecoder`, discharge `ProbOracleComp.lowerWith` handler goals
-   with `WordPort.lowerWith_{pure,sample,bind,queryPure}` and
-   `isOraclePPTOn_{transport_snd,of_sum_snd,of_option_snd}`, and let `realize_ppt` dispatch
-   lowered `queryNet` calls automatically via `WordPort.isOraclePPTOn_netCall`.
+   with `WordPort.lowerWith_{pure,sample,bind,queryPure,forwardParty}` alongside the general
+   [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
+   pair-input combinators `IsOraclePPTOn.{transport_snd,of_sum_snd,of_option_snd}`, and let
+   `realize_ppt` dispatch lowered `queryNet` calls automatically via `WordPort.isOraclePPTOn_netCall`.
 4. **Pick the matching UC composition certificate in [`UC/PPT/Composition.lean`](../../CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean).**
    Use `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (or `_nongrowing`) when callee
    replies are uniformly length-bounded, `PPTCertificate.isPPT_comp_of_steady` for steady
