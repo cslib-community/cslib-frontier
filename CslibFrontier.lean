@@ -3251,6 +3251,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Reactive
 public import CslibFrontier.Probability.SDPI.VectorChannel
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheorem
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Reduction
+public import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedProduct
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingDeletion
 public import CslibFrontier.DataStructure.VanEmdeBoas.Impl
 public import CslibFrontier.Computability.Circuit.Frontier.NOFFormula
@@ -11621,6 +11622,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Run
 public import CslibFrontier.Computability.Complexity.Classes.Space.Separation
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Padding
+public import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedAddition
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 public import CslibFrontier.Computability.Distributed.ABD.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alternative
