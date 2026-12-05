@@ -567,24 +567,35 @@ private theorem fsfe_outputSafety_step_query_output {n : ℕ} {In Out AdvQ AdvR 
   have hnab : st.seenAborted i = false := by
     by_contra hab
     obtain ⟨_, hd'⟩ := hpre.abort_ok i hi (Bool.eq_true_of_not_eq_false hab)
-    rw [hd'] at hdel; cases hdel
+    rw [hd'] at hdel
+    cases hdel
   have hbad : (match st.seenOutput i with | none => false | some v₀ => !decide (v = v₀)) =
       false := by
     cases ho : st.seenOutput i with
     | none => rfl
     | some v₀ =>
       obtain ⟨_, _, hp⟩ := hpre.out_ok i hi v₀ ho
-      rw [hout] at hp; cases hp; simp
-  refine ⟨by dsimp only; simp [hpre.not_violated, hnab, hbad],
+      rw [hout] at hp
+      cases hp
+      simp
+  refine ⟨by
+      dsimp only
+      simp [hpre.not_violated, hnab, hbad],
     fun j hj w hw => ?_, fun j hj hb => ?_⟩
   · dsimp only at hw
     by_cases hji : j = i
-    · subst hji; cases ho : st.seenOutput j with
+    · subst hji
+      cases ho : st.seenOutput j with
       | none =>
-        rw [ho] at hw; dsimp only at hw; rw [Function.update_self] at hw; cases hw
+        rw [ho] at hw
+        dsimp only at hw
+        rw [Function.update_self] at hw
+        cases hw
         exact ⟨hdel, hall, hout⟩
       | some v₀ =>
-        rw [ho] at hw; dsimp only at hw; exact hpre.out_ok j hj w hw
+        rw [ho] at hw
+        dsimp only at hw
+        exact hpre.out_ok j hj w hw
     · have : st.seenOutput j = some w := by
         cases ho : st.seenOutput j <;> cases ho' : st.seenOutput i <;> simp_all
       exact hpre.out_ok j hj w this
@@ -1078,9 +1089,9 @@ theorem otInSFEHybrid_realizes_indistinguishableWithin (M : Type) {AdvQ AdvR : T
   rw [advantage_compSim]
   exact le_of_eq (exec_compose_otInSFEHybrid_advantage_zero M C _ κ (z κ))
 
-/-- **Concrete vertical UC composition (`RealizesWithin`):** any protocol `π` concretely realizing
-`otSFE M` with simulator overhead `g` and error `ε` composes with `otInSFEHybrid M` (which has
-`PolyBounded 1`) to concretely realize `fot M` with overhead
+/-- Vertical UC composition helper for `RealizesWithin`: transfers any concrete realization
+`RealizesWithin π (otSFE M) g ε` across `otInSFEHybrid M` (which has `PolyBounded 1`) to a
+concrete realization of `fot M` with overhead
 `(compSimPoly 2).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1))` and exact
 absorbed error `ε 1 (absorbPoly (absorbPoly pZ pA) 1) κ`. -/
 theorem realizesWithin_fot_of_realizesWithin_otSFE {M NQ NR : Type}
@@ -1113,10 +1124,10 @@ theorem realizesWithin_fot_of_realizesWithin_otSFE {M NQ NR : Type}
     simpa only [add_zero] using add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z)
   exact htri.trans hsum
 
-/-- **Concrete dummy-adversary vertical composition (`EmulatesDummyWithin`):** any concrete
-dummy-adversary realization `EmulatesDummyWithin π (otSFE M).toProtocol pD ε` composes with
-`otInSFEHybrid M` to yield dummy-adversary realization of `fot M` with simulator budget
-`(pD + 1) * (2 + 1) + 2` and error `ε (absorbPoly pZ 1) κ`. -/
+/-- Dummy-adversary vertical UC composition helper for `EmulatesDummyWithin`: transfers any
+concrete dummy-adversary realization `EmulatesDummyWithin π (otSFE M).toProtocol pD ε` across
+`otInSFEHybrid M` to `fot M` with simulator budget `(pD + 1) * (2 + 1) + 2` and error
+`ε (absorbPoly pZ 1) κ`. -/
 theorem emulatesDummyWithin_fot_of_emulatesDummyWithin_otSFE {M NQ NR : Type}
     {π : Protocol 2 (SFEInput (OTMessages M ⊕ Bool)) (SFEOutput (Unit ⊕ M)) NQ NR}
     {pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
@@ -1539,15 +1550,19 @@ private theorem selectiveDeliver_step_abort {M : Type} (msgs : OTMessages M) (b 
       simp [corruptRouter, IdealFunctionality.toProtocol, otSFE, fsfe, SFEState.input,
         SFEState.partyOutput, StateT.run, ProbOracleComp.sample_pure, sDel, sAll,
         Function.update_of_ne]
-    dsimp only [CR]; rw [selectiveDeliver_step_inl]
+    dsimp only [CR]
+    rw [selectiveDeliver_step_inl]
     dsimp only [selectiveDeliverHybrid, otInSFEHybrid, StateT.run]
     simp only [liftParty_bind, liftParty_query, liftParty_pure]
     erw [Machine.runFrom_bind, Machine.runFrom_query, hCR, pure_bind, Machine.runFrom_pure,
-      map_pure]; rfl
-  · dsimp only [CR]; erw [compose_handle_inr_inr_inr, corruptRouter_handle_inr_inr, StateT.run_map]
+      map_pure]
+    rfl
+  · dsimp only [CR]
+    erw [compose_handle_inr_inr_inr, corruptRouter_handle_inr_inr, StateT.run_map]
     dsimp only [IdealFunctionality.toProtocol, otSFE, fsfe, SFEState.backdoor, StateT.run, sAb]
     rw [ProbOracleComp.sample_pure]
-    erw [map_pure]; rfl
+    erw [map_pure]
+    rfl
   · have hCR : ((corruptRouter ∅ ((otSFE M).toProtocol κ ∅)).handle (.inl (0, .query))).run
         sAb = pure (some (.output (.inl ())), sAb) := by
       have hheval : sAb.eval? (otEvalFn M) = sAll.eval? (otEvalFn M) := rfl
@@ -1558,21 +1573,25 @@ private theorem selectiveDeliver_step_abort {M : Type} (msgs : OTMessages M) (b 
       simp only [sAb, sDel, Function.update_self, ↓reduceIte, Option.map_some, otEvalFn,
         ProbOracleComp.sample_pure]
       rfl
-    dsimp only [CR]; rw [selectiveDeliver_step_inl]
+    dsimp only [CR]
+    rw [selectiveDeliver_step_inl]
     dsimp only [selectiveDeliverHybrid, otInSFEHybrid, StateT.run]
     simp only [liftParty_bind, liftParty_query, liftParty_pure]
     erw [Machine.runFrom_bind, Machine.runFrom_query, hCR, pure_bind, Machine.runFrom_pure,
-      map_pure]; rfl
+      map_pure]
+    rfl
   · have hCR : ((corruptRouter ∅ ((otSFE M).toProtocol κ ∅)).handle (.inl (1, .query))).run
         sAb = pure (some .aborted, sAb) := by
       simp [corruptRouter, IdealFunctionality.toProtocol, otSFE, fsfe, SFEState.input,
         SFEState.partyOutput, StateT.run, ProbOracleComp.sample_pure, sAb, sDel, sAll,
         Function.update_of_ne]
-    dsimp only [CR]; rw [selectiveDeliver_step_inl]
+    dsimp only [CR]
+    rw [selectiveDeliver_step_inl]
     dsimp only [selectiveDeliverHybrid, otInSFEHybrid, StateT.run]
     simp only [liftParty_bind, liftParty_query, liftParty_pure]
     erw [Machine.runFrom_bind, Machine.runFrom_query, hCR, pure_bind, Machine.runFrom_pure,
-      map_pure]; rfl
+      map_pure]
+    rfl
 
 private theorem exec_selectiveDeliverSepEnv_real {M : Type} [DecidableEq M]
     (msgs : OTMessages M) (b : Bool) (m₀ : M) (κ : ℕ) (z : List Bool) :
