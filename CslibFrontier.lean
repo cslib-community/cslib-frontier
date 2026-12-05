@@ -3079,6 +3079,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.OneAddRpow
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
 public import CslibFrontier.Computability.Circuit.Fusion.CertificateCircuit
+public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot.Asymptotic
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.MaskOps
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordGame
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Poly
