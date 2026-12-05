@@ -122,7 +122,7 @@ def WithinStageTime {Msg : Type} (encMsg : Msg ↪ List Bool) (_n : ℕ)
     (fun p => adversary.choose p.1 p.2) ∧
   ComputesInTimeOn encGuessInput encBool
     (fun x => T.2 (encGuessInput x).length)
-    (fun x => adversary.guess x.1 x.2.1 x.2.2)
+    (fun (n, state, ct) => adversary.guess n state ct)
 
 /-- Monotone envelope `max_{k ≤ m} T k` of a step profile `T`. -/
 def stepEnvelope (T : ℕ → ℕ) (m : ℕ) : ℕ :=
@@ -517,8 +517,8 @@ theorem exists_twoStageWrapper_time {X Γ Msg : Type} {encX : X ↪ List Bool}
         (fun x => do
           let choice ← adversary.choose (prep₁ x).1 (prep₁ x).2
           let g ← glue (x, choice)
-          let b ← adversary.guess (prep₂ ((x, choice), g)).1 (prep₂ ((x, choice), g)).2.1
-            (prep₂ ((x, choice), g)).2.2
+          let (n', state, ct) := prep₂ ((x, choice), g)
+          let b ← adversary.guess n' state ct
           return post (((x, choice), g), b)) := by
   obtain ⟨c₁, d₁, -, -, hkeep₁⟩ := exists_keep_time (keep := fun x : X => x) (input := encX)
     ComputableInPolyTime.id'

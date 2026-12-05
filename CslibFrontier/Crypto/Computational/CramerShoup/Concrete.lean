@@ -118,19 +118,22 @@ def WithinCramerShoupResources (hasAD : Bool) {Msg AD : Type}
     (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool) (n : ℕ) (r : (ℕ → ℕ) × (ℕ → ℕ) × ℕ × ℕ)
     (adversary : ADCCA2AdversaryOf Msg AD) : Prop :=
-  F.HonestPhase1QueryBound setup adversary n r.2.2.1 ∧
-  F.HonestPhase2QueryBound hasAD encodeAD setup H isElem adversary n r.2.2.2 ∧
-  (∀ bit, F.WithinDDHProfile n r.1
-    (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit)) ∧
-  ∀ bit, WithinCollisionProfile F.encDesc n r.2.1
-    (F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit)
+  match r with
+  | (T_D, T_C, q₁, q₂) =>
+    F.HonestPhase1QueryBound setup adversary n q₁ ∧
+    F.HonestPhase2QueryBound hasAD encodeAD setup H isElem adversary n q₂ ∧
+    (∀ bit, F.WithinDDHProfile n T_D
+      (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit)) ∧
+    ∀ bit, WithinCollisionProfile F.encDesc n T_C
+      (F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit)
 
 /-- The explicit concrete 1CCA error for resources `r = (T_D, T_C, q₁, q₂)`, DDH error `εD`,
 collision error `εC`, and group-order lower bound `m`. -/
 noncomputable def cramerShoupConcreteError (εD εC : ℕ → (ℕ → ℕ) → ℝ≥0) (m : ℕ → ℕ) (n : ℕ)
     (r : (ℕ → ℕ) × (ℕ → ℕ) × ℕ × ℕ) : ℝ≥0 :=
-  2 * εD n r.1 + 2 * εC n r.2.1 + ((2 * r.2.2.1 + 2 * r.2.2.2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) +
-    42 / 2 ^ n
+  match r with
+  | (T_D, T_C, q₁, q₂) =>
+    2 * εD n T_D + 2 * εC n T_C + ((2 * q₁ + 2 * q₂ + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n
 
 /-- **Concrete `(t, q, ε)` 1CCA security of the ideal-sampling Cramer–Shoup game** (after
 [BonehShoup2023], Theorem 12.9, equation (12.19), and Exercise 12.27). If every DDH distinguisher
@@ -158,9 +161,9 @@ theorem indcca2Within_cramerShoupMsgCCA2Game (hasAD : Bool) {Msg AD : Type}
         F.cramerShoupMsgCCA2Game hasAD encodeMsg encodeAD setup H isElem adversary true n)
       (F.WithinCramerShoupResources hasAD encodeMsg encodeAD setup H isElem)
       (cramerShoupConcreteError εD εC m) := by
-  rintro n r adversary ⟨hq₁, hq₂, hD, hC⟩
+  rintro n ⟨T_D, T_C, q₁, q₂⟩ adversary ⟨hq₁, hq₂, hD, hC⟩
   refine (F.advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds hasAD encodeMsg encodeAD
-    setup H isElem hmem hAD adversary n r.2.2.1 r.2.2.2 (m n) (hm0 n) (hm n) hq₁ hq₂).trans ?_
+    setup H isElem hmem hAD adversary n q₁ q₂ (m n) (hm0 n) (hm n) hq₁ hq₂).trans ?_
   have hddh : Game.advantage
       (F.ddhRealGame setup
         (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary false) n)
@@ -171,9 +174,9 @@ theorem indcca2Within_cramerShoupMsgCCA2Game (hasAD : Bool) {Msg AD : Type}
         (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary true) n)
       (F.ddhRandomGame setup
         (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary true) n) ≤
-      2 * εD n r.1 := by
+      2 * εD n T_D := by
     rw [two_mul]
-    exact add_le_add (hDDH n r.1 _ (hD false)) (hDDH n r.1 _ (hD true))
+    exact add_le_add (hDDH n T_D _ (hD false)) (hDDH n T_D _ (hD true))
   have hcr : Game.succProbability
       (collisionGameFor setup (F.cramerShoupHashMod H)
         (fun _ => F.isCramerShoupHashInput hasAD isElem)
@@ -182,9 +185,9 @@ theorem indcca2Within_cramerShoupMsgCCA2Game (hasAD : Bool) {Msg AD : Type}
       (collisionGameFor setup (F.cramerShoupHashMod H)
         (fun _ => F.isCramerShoupHashInput hasAD isElem)
         (F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary true) n) ≤
-      2 * εC n r.2.1 := by
+      2 * εC n T_C := by
     rw [two_mul]
-    exact add_le_add (hCR n r.2.1 _ (hC false)) (hCR n r.2.1 _ (hC true))
+    exact add_le_add (hCR n T_C _ (hC false)) (hCR n T_C _ (hC true))
   simp only [cramerShoupCCA2Bound, cramerShoupConcreteError]
   calc _ = _ + _ + _ + _ := by ring
     _ ≤ _ := add_le_add (add_le_add (add_le_add hddh hcr) le_rfl) le_rfl
