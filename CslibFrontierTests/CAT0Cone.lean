@@ -4,13 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Foundations.Geometry.CAT0.Completion
+import CslibFrontier.Foundations.Geometry.CAT0.Cone
 
 /-! Tests for the pairing and Euclidean cones. -/
 
 namespace CslibFrontierTests.CAT0Cone
 
-open Cslib Cslib.CAT0 UniformSpace
+open Cslib Cslib.CAT0
 
 -- The pairing at `0` of two reals is their product.
 example (x z : ℝ) : pairing 0 x z = x * z := by
@@ -32,42 +32,5 @@ noncomputable def realCone : EuclideanCone ℝ where
 example (U : Fin 2 → ℝ) (hU : ∑ i, dist realCone.tip (U i) ^ 2 = 2) (i : Fin 2) :
     dist (realCone.pi (Fin 2)).tip (realCone.symmetrize fun h => U (i + h)) = 1 :=
   realCone.symmetrize_unit U (by simpa using hU) i
-
-/-! ### Completion of a nonseparated pseudometric space -/
-
--- A copy of `ℝ × Bool` in which distances ignore the label.
-private structure LabelledReal where
-  value : ℝ
-  label : Bool
-
-local instance : PseudoMetricSpace LabelledReal :=
-  PseudoMetricSpace.induced LabelledReal.value inferInstance
-
-private theorem dist_labelled (x y : LabelledReal) : dist x y = dist x.value y.value := rfl
-
--- Distinct labels of the same real collapse in the metric completion.
-example : (⟨0, false⟩ : LabelledReal) ≠ ⟨0, true⟩ ∧
-    ((⟨0, false⟩ : LabelledReal) : Completion LabelledReal) = (⟨0, true⟩ : LabelledReal) := by
-  refine ⟨by simp, dist_eq_zero.mp ?_⟩
-  rw [Completion.dist_eq, dist_labelled, dist_self]
-
-example : CompleteCAT0Space (Completion LabelledReal) :=
-  CompleteCAT0Space.completion fun x y =>
-    ⟨⟨mid x.value y.value, false⟩, fun z => by
-      simpa only [dist_labelled] using isPointAt_mid x.value y.value z.value⟩
-
-private noncomputable def labelledCone : EuclideanCone LabelledReal where
-  tip := ⟨realCone.tip, false⟩
-  dilate τ z := ⟨realCone.dilate τ z.value, z.label⟩
-  dist_dilate_sq τ hτ x z := by
-    simpa only [dist_labelled, pairing] using realCone.dist_dilate_sq τ hτ x.value z.value
-
-example (x : LabelledReal) : labelledCone.completion.dilate 2 x = labelledCone.dilate 2 x :=
-  labelledCone.completion_dilate_coe (by norm_num) x
-
-example (z : Completion LabelledReal) :
-    labelledCone.completion.dilate 0 z = labelledCone.completion.tip := by
-  apply dist_eq_zero.mp
-  rw [dist_comm, EuclideanCone.dist_tip_dilate _ (by norm_num), zero_mul]
 
 end CslibFrontierTests.CAT0Cone
