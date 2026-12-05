@@ -18,9 +18,9 @@ import Mathlib.NumberTheory.Bertrand
 
 This module proves a finite hitting-set step toward deterministic polynomial identity testing.
 Over a field of characteristic zero, for every product-depth `Δ`, exponent `c` and `t ≥ 1`, and
-for all sufficiently large `n`, a noncomputably defined set of at most `2 ^ (n ^ (1 / t))` points of `Kⁿ`
-hits every nonzero polynomial computed by a formula of product-depth at most `Δ` with at most
-`n ^ c` nodes (`eventually_isHittingSet_constantDepthHittingSet`,
+for all sufficiently large `n`, a noncomputably defined set of at most `2 ^ (n ^ (1 / t))`
+points of `Kⁿ` hits every nonzero polynomial computed by a formula of product-depth at most `Δ`
+with at most `n ^ c` nodes (`eventually_isHittingSet_constantDepthHittingSet`,
 `eventually_card_constantDepthHittingSet_le`). At the exponent `(c + 2)(2Δ + 1)` it also hits
 every nonzero polynomial computed by a simple circuit of product-depth at most `Δ` with at most
 `n ^ c` gates (`eventually_isHittingSet_constantDepthHittingSet_circuit`). For a real `ε > 0`
@@ -430,9 +430,9 @@ private theorem one_le_ceil_inv_and {ε : ℝ} (hε : 0 < ε) :
 
 /-- Finite hitting-set correctness and cardinality for formulas of fixed product-depth and
 size exponent. Over a field of characteristic zero, for every product-depth `Δ`, exponent `c`
-and real `ε > 0`, for all sufficiently large `n` the set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)` points and hits
-every nonzero polynomial computed by a formula over `K` in `n` variables of product-depth at most
-`Δ` with at most `n ^ c` nodes. -/
+and real `ε > 0`, for all sufficiently large `n` the set `constantDepthHittingSet K c ⌈ε⁻¹⌉ n`
+has at most `2 ^ (n ^ ε)` points and hits every nonzero polynomial computed by a formula over
+`K` in `n` variables of product-depth at most `Δ` with at most `n ^ c` nodes. -/
 theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field K] [CharZero K]
     (Δ c : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop,
@@ -446,9 +446,9 @@ theorem eventually_isHittingSet_constantDepthHittingSet_rpow (K : Type*) [Field 
 
 /-- Finite hitting-set correctness and cardinality for simple circuits of fixed product-depth
 and size exponent. For every product-depth `Δ`, exponent `c` and real `ε > 0`, for all
-sufficiently large `n` the set `constantDepthHittingSet K ((c + 2) (2 Δ + 1)) ⌈ε⁻¹⌉ n` has at most `2 ^ (n ^ ε)`
-points and hits every nonzero polynomial computed by a simple circuit over `K` with `n` inputs,
-of product-depth at most `Δ` and at most `n ^ c` gates. -/
+sufficiently large `n` the set `constantDepthHittingSet K ((c + 2) (2 Δ + 1)) ⌈ε⁻¹⌉ n` has at
+most `2 ^ (n ^ ε)` points and hits every nonzero polynomial computed by a simple circuit over
+`K` with `n` inputs, of product-depth at most `Δ` and at most `n ^ c` gates. -/
 theorem eventually_isHittingSet_constantDepthHittingSet_circuit_rpow (K : Type*) [Field K]
     [CharZero K] (Δ c : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop,
