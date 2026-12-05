@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Params
-public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -362,48 +362,34 @@ private theorem resampleLoopBody_law {c U w n_max base idx : ℕ}
   have hx_0 : (x.comap core12).regs 0 = seedBase c w n_max base idx := h0
   have hren := (singleSeed_execRandLaw hU hfit_sEnd (hx.comap core12) hx_0).rename
     core12_injective (x' := x)
-  have hstep := ExecRandLaw.seq_det_right hren (T₂ := 1)
-    (Q := fun y =>
-      y.regs 0 = seedBase c w n_max base (idx + 1) ∧
-      y.regs 12 = x.regs 12 ∧
-      y.regs 13 = x.regs 13 ∧
-      y.regs 14 = seedSpace c w n_max ∧
-      y.Bounded w ∧
-      BitPackedDoubleTabulation.SeedRep (seedBase c w n_max base idx) w (SuccinctWhp.w0Whp U)
-        (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
-        (BitPackedDoubleTabulation.extractSeed (seedBase c w n_max base idx) w
-          (SuccinctWhp.w0Whp U) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) y.mem) y.mem ∧
-      ∀ a, (a < seedBase c w n_max base idx ∨
-          seedBase c w n_max base idx + seedSpace c w n_max ≤ a) → y.mem a = x.mem a)
-    (fun y' ⟨y, ⟨hy0, hy_bdd, hy_rep, hy_frame⟩, hy'⟩ => by
-      subst hy'
-      have hy'0 : (y.extend core12 x).regs 0 = seedBase c w n_max base idx := by
-        change ((y.extend core12 x).comap core12).regs 0 = _
-        rw [Data.comap_extend core12_injective]
-        exact hy0
-      have hy'12 : (y.extend core12 x).regs 12 = x.regs 12 :=
-        Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide))
-      have hy'13 : (y.extend core12 x).regs 13 = x.regs 13 :=
-        Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide))
-      have hy'14 : (y.extend core12 x).regs 14 = seedSpace c w n_max := by
-        rw [Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide)), h14]
-      have hadd_fit : Fits w ((y.extend core12 x).regs 0 + (y.extend core12 x).regs 14) := by
-        rw [hy'0, hy'14]
-        exact hfit_sEnd
-      have e_add := ExactLog.exec_exactBin (f := .add) (dst := 0) (i := 0) (j := 14) rfl hadd_fit
-      have hsucc : seedBase c w n_max base idx + seedSpace c w n_max =
-          seedBase c w n_max base (idx + 1) := by
-        unfold seedBase
-        rw [Nat.succ_mul]
-        omega
-      refine ⟨_, e_add.within, ⟨?_, ?_, ?_, ?_, e_add.bounded (hy_bdd.extend core12_injective hx),
-        hy_rep, hy_frame⟩, rfl⟩
-      · simp only [Data.set_regs, Function.update_self, hy'0, hy'14, hsucc]
-      · simp +decide [Data.set_regs, hy'12]
-      · simp +decide [Data.set_regs, hy'13]
-      · simp +decide [Data.set_regs, hy'14])
-  exact hstep
+  refine ExecRandLaw.seq_det_right hren (T₂ := 1) ?_
+  rintro y' ⟨y, ⟨hy0, hy_bdd, hy_rep, hy_frame⟩, hy'⟩
+  subst hy'
+  have hy'0 : (y.extend core12 x).regs 0 = seedBase c w n_max base idx := by
+    change ((y.extend core12 x).comap core12).regs 0 = _
+    rw [Data.comap_extend core12_injective]
+    exact hy0
+  have hy'12 : (y.extend core12 x).regs 12 = x.regs 12 :=
+    Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide))
+  have hy'13 : (y.extend core12 x).regs 13 = x.regs 13 :=
+    Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide))
+  have hy'14 : (y.extend core12 x).regs 14 = seedSpace c w n_max := by
+    rw [Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide)), h14]
+  have hadd_fit : Fits w ((y.extend core12 x).regs 0 + (y.extend core12 x).regs 14) := by
+    rw [hy'0, hy'14]
+    exact hfit_sEnd
+  have e_add := ExactLog.exec_exactBin (f := .add) (dst := 0) (i := 0) (j := 14) rfl hadd_fit
+  have hsucc : seedBase c w n_max base idx + seedSpace c w n_max =
+      seedBase c w n_max base (idx + 1) := by
+    unfold seedBase
+    rw [Nat.succ_mul]
+    omega
+  refine ⟨_, e_add.within, ⟨?_, ?_, ?_, ?_, e_add.bounded (hy_bdd.extend core12_injective hx),
+    hy_rep, hy_frame⟩, rfl⟩
+  · simp only [Data.set_regs, Function.update_self, hy'0, hy'14, hsucc]
+  · simp +decide [Data.set_regs, hy'12]
+  · simp +decide [Data.set_regs, hy'13]
+  · simp +decide [Data.set_regs, hy'14]
 
 private theorem seedPrefix_step_post {c U w n_max base j : ℕ}
     {x y z : Data 15} (hw : 0 < w)
@@ -569,23 +555,18 @@ theorem resampleWindowCode_execRand {c U w n_max base k : ℕ}
     change ¬(y.regs 0 < y.regs 13)
     rw [hy0, hy13]
     exact lt_irrefl _
-  have htail := ExecRandLaw.seq_det_right hloop (T₂ := 1)
-    (Q := fun y =>
-      y.regs 0 = base ∧
-      y.Bounded w ∧
-      SeedPrefixRep base c U w n_max k (extractSeedPrefix base c U w n_max k y.mem) y.mem ∧
-      ∀ a, (a < base + headerWords ∨
-          base + headerWords + k * seedSpace c w n_max ≤ a) → y.mem a = x.mem a)
-    fun y ⟨_, hy12, _, _, hy_bdd, hrep_y, hframe_y⟩ => by
-      have e_copy : Exec w (.op (.copy 0 12) : Code .exact 15) y (y.set 0 (y.regs 12)) 1 :=
-        Exec.copy
-      refine ⟨y.set 0 (y.regs 12), e_copy.within,
-        ⟨?_, e_copy.bounded hy_bdd, hrep_y, fun a ha => (hframe_y a ha).trans (congrFun hx_mem a)⟩,
-        rfl⟩
-      simp [Data.set_regs, hy12]
-  exact (ExecRandLaw.seq_det he_setup htail).mono (fun _ h => h) (by
-    unfold resampleWindowSteps resampleLoopStepSteps
-    omega) le_rfl
+  refine (ExecRandLaw.seq_det he_setup
+    (ExecRandLaw.seq_det_right hloop (T₂ := 1) ?_)).mono (fun _ => id)
+    (by
+      unfold resampleWindowSteps resampleLoopStepSteps
+      omega) le_rfl
+  rintro y ⟨_, hy12, _, _, hy_bdd, hrep_y, hframe_y⟩
+  have e_copy : Exec w (.op (.copy 0 12) : Code .exact 15) y (y.set 0 (y.regs 12)) 1 :=
+    Exec.copy
+  refine ⟨y.set 0 (y.regs 12), e_copy.within,
+    ⟨?_, e_copy.bounded hy_bdd, hrep_y, fun a ha => (hframe_y a ha).trans (congrFun hx_mem a)⟩,
+    rfl⟩
+  simp [Data.set_regs, hy12]
 
 /-- Above `kickThreshold c`, resampling any prefix of `k ≤ numHashSeeds c` seeds executes at most
 `5 * (n_max / w) + 43 * k + 9` instructions (the corresponding `k * seedSpace c w n_max` `rand`

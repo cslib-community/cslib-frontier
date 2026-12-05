@@ -16,8 +16,7 @@ Exercises:
 1. Non-vacuous regime boundary separation of `activeParams` (`n_max = kickThreshold 0 - 1` vs
    `n_max = kickThreshold 0`) and `totalSpace_activeParams_le_kickTreeWords`, together with a joint
    large-regime non-vacuity witness at `c = 0`, `n_max = U = kickThreshold 0`, `V = 64`, `k = 1`,
-   `w = bMinKick 0 + spaceConst 0 + 64`, `base = 10` proving
-   `Fits w (base + totalSpace (largeParams ...))`,
+   `w = bMinKick 0 + 64`, `base = 10` proving `Fits w (base + totalSpace (largeParams ...))`,
    `Fits w (base + headerWords + hashTotalWords ...)`, `two_mul_doubleTabCodeBound_kick_le`, and
    instantiating `resampleWindowCode_execRand`, `resampleWindow_cost_le`, and `mul_seedSpace_le` at
    both `k = numHashSeeds 0` and `k = 32`.
@@ -40,8 +39,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.KickTree
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 
-/-- Initial `Data 15` state at `base = 10` with sentinel words `777`, `888`, `555`, and `999`. -/
-@[expose] def testInitData : Data 15 where
+private def testInitData : Data 15 where
   regs := fun r => if r = 0 then 10 else 0
   mem := fun a =>
     if a = 0 then 777
@@ -130,11 +128,12 @@ private theorem testInitData_sentinels :
 
 private theorem test_large_fit_totalSpace :
     let n := kickThreshold 0
-    let w := bMinKick 0 + spaceConst 0 + 64
+    let w := bMinKick 0 + 64
     Fits w (10 + totalSpace (largeParams 0 n 64 w 1 n)) := by
   intro n w
   have hsp := totalSpace_largeParams_le_kickTreeWords (c := 0) (U := n) (V := 64) (w := w)
     (k := 1) (n_max := n) le_rfl
+  have hbm : 26224640 ≤ bMinKick 0 := le_bMinKick 0
   have hw_pos : 0 < w := by
     dsimp only [w]
     omega
@@ -151,10 +150,8 @@ private theorem test_large_fit_totalSpace :
     have hlog1 : Nat.log 2 n = bMinKick 0 := Nat.log_pow Nat.one_lt_two (bMinKick 0)
     have hiter : Nat.iterLog 2 n = Nat.log 2 (bMinKick 0) := by
       simp only [Nat.iterLog_succ, Nat.iterLog_zero, hlog1]
-    have hlog2 : Nat.log 2 (bMinKick 0) ≤ bMinKick 0 := by
-      rcases Nat.eq_zero_or_pos (bMinKick 0) with h0 | hp
-      · simp [h0]
-      · exact (Nat.log_lt_of_lt_pow hp.ne' Nat.lt_two_pow_self).le
+    have hlog2 : Nat.log 2 (bMinKick 0) ≤ bMinKick 0 :=
+      (Nat.log_lt_of_lt_pow (by omega) Nat.lt_two_pow_self).le
     rw [hiter]
     dsimp only [w]
     omega
@@ -172,41 +169,28 @@ private theorem test_large_fit_totalSpace :
         rw [hcoef]
         exact Nat.mul_le_mul_left (65576 * n) hiter_le
       have h3 : 6 * n * w + 65576 * n * w + w = (65582 * n + 1) * w := by
-        rw [Nat.add_mul, Nat.one_mul, ← Nat.add_mul, show 6 * n + 65576 * n = 65582 * n by omega]
+        rw [Nat.add_mul, Nat.one_mul, ← Nat.add_mul,
+          show 6 * n + 65576 * n = 65582 * n by omega]
       omega
     exact Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (Nat.mul_comm w _ ▸ hlt_mul))
-  have htot_le : 10 + totalSpace (largeParams 0 n 64 w 1 n) ≤
-      10 + 65582 * n + spaceConst 0 := by
+  have hsc : spaceConst 0 = 22914 := by decide
+  have htot_le : 10 + totalSpace (largeParams 0 n 64 w 1 n) ≤ 88506 * n := by
     change totalSpace (largeParams 0 n 64 w 1 n) ≤
       (Dynamic.optBits n 64 n + (metaMult + 8 + numAuxRegions) * n *
         max (Nat.iterLog 2 n) 1 + w - 1) / w + spaceConst 0 at hsp
+    have h1 : 22924 ≤ 22924 * n := Nat.le_mul_of_pos_right 22924 hn_pos
     omega
-  have hsc_le : spaceConst 0 ≤ 2 ^ spaceConst 0 := Nat.lt_two_pow_self.le
-  have hpow_ge : 1 ≤ 2 ^ spaceConst 0 := Nat.one_le_two_pow
-  have hbound : 10 + 65582 * n + spaceConst 0 < 2 ^ w := by
-    have h1 : 10 + 65582 * n + spaceConst 0 ≤ 65593 * (2 ^ spaceConst 0 * n) := by
-      have ha : 10 ≤ 10 * (2 ^ spaceConst 0 * n) :=
-        Nat.le_mul_of_pos_right 10 (Nat.mul_pos hpow_ge hn_pos)
-      have hb : 65582 * n ≤ 65582 * (2 ^ spaceConst 0 * n) := by
-        rw [← Nat.mul_assoc]
-        exact Nat.mul_le_mul_right n (Nat.le_mul_of_pos_right 65582 hpow_ge)
-      have hc : spaceConst 0 ≤ 1 * (2 ^ spaceConst 0 * n) := by
-        rw [Nat.one_mul]
-        exact hsc_le.trans (Nat.le_mul_of_pos_right _ hn_pos)
-      omega
-    have h2 : 65593 * (2 ^ spaceConst 0 * n) < 2 ^ 64 * (2 ^ spaceConst 0 * n) :=
-      Nat.mul_lt_mul_of_pos_right (by decide) (Nat.mul_pos hpow_ge hn_pos)
-    have h3 : 2 ^ 64 * (2 ^ spaceConst 0 * n) = 2 ^ w := by
-      change 2 ^ 64 * (2 ^ spaceConst 0 * 2 ^ bMinKick 0) = 2 ^ (bMinKick 0 + spaceConst 0 + 64)
-      rw [← Nat.pow_add, ← Nat.pow_add]
-      congr 1
-      omega
+  have hbound : 88506 * n < 2 ^ w := by
+    have hlt : 88506 * n < 2 ^ 64 * n := Nat.mul_lt_mul_of_pos_right (by decide) hn_pos
+    have heq : 2 ^ 64 * n = 2 ^ w := by
+      change 2 ^ 64 * 2 ^ bMinKick 0 = 2 ^ (bMinKick 0 + 64)
+      rw [← Nat.pow_add, Nat.add_comm]
     omega
   exact lt_of_le_of_lt htot_le hbound
 
 theorem test_activeParams_threshold_and_large_fits :
     let n := kickThreshold 0
-    let w := bMinKick 0 + spaceConst 0 + 64
+    let w := bMinKick 0 + 64
     let xL : Data 15 := ⟨fun r => if r = 0 then 10 else 0, fun _ => 0⟩
     activeParams 0 n 64 w 1 (n - 1) = smallParams n 64 w 1 (n - 1) ∧
       (activeParams 0 n 64 w 1 (n - 1)).quotiented = false ∧
@@ -216,7 +200,7 @@ theorem test_activeParams_threshold_and_large_fits :
         kickTreeWords (spaceFactor 0) (spaceConst 0) n 64 w 1 (n - 1) ∧
       totalSpace (activeParams 0 n 64 w 1 n) ≤
         kickTreeWords (spaceFactor 0) (spaceConst 0) n 64 w 1 n ∧
-      2 * doubleTabCodeBound (cTabKick 0 + 4) (dTabKick 0) (qTabKick 0)
+      2 * doubleTabCodeBound (cTabKick 0 + 4) (2 * qTabKick 0 * (cTabKick 0 + 4)) (qTabKick 0)
           ((FeistelQuotient.slabScale n) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n ∧
       Fits w (10 + totalSpace (largeParams 0 n 64 w 1 n)) ∧
       Fits w (10 + headerWords + hashTotalWords 0 w n) ∧
@@ -333,21 +317,26 @@ theorem test_resampleWindowCode_not_readsWidth_and_non_halt :
 theorem test_resampleWindow_allSeeds_execRand :
     SuccinctWhp.w0Whp 256 = 8 ∧
       SuccinctWhp.bCharWhp 16 = 1 ∧
-      ExecRandLaw 64 (resampleWindowCode 0 256 64 16 (numHashSeeds 0)) testInitData
-        (fun y =>
-          y.regs 0 = 10 ∧
-          y.Bounded 64 ∧
-          SeedPrefixRep 10 0 256 64 16 (numHashSeeds 0)
-            (extractSeedPrefix 10 0 256 64 16 (numHashSeeds 0) y.mem) y.mem ∧
-          SeedPrefixRep 10 0 256 64 16 32
-            (extractSeedPrefix 10 0 256 64 16 32 y.mem) y.mem ∧
-          y.mem 0 = 777 ∧
-          y.mem (10 + headerWords - 1) = 888 ∧
-          y.mem (10 + headerWords + hashTotalWords 0 64 16) = 999)
-        (resampleWindowSteps 0 64 16 (numHashSeeds 0))
-        (hashTotalWords 0 64 16)
-        (fun y => extractSeedPrefix 10 0 256 64 16 (numHashSeeds 0) y.mem)
-        (PMF.uniformOfFintype (KickSeedPrefix 0 256 16 (numHashSeeds 0))) := by
+      ∃ x0 : Data 15,
+        x0.regs 0 = 10 ∧
+        x0.mem 0 = 777 ∧
+        x0.mem (10 + headerWords - 1) = 888 ∧
+        x0.mem (10 + headerWords + hashTotalWords 0 64 16) = 999 ∧
+        ExecRandLaw 64 (resampleWindowCode 0 256 64 16 (numHashSeeds 0)) x0
+          (fun y =>
+            y.regs 0 = 10 ∧
+            y.Bounded 64 ∧
+            SeedPrefixRep 10 0 256 64 16 (numHashSeeds 0)
+              (extractSeedPrefix 10 0 256 64 16 (numHashSeeds 0) y.mem) y.mem ∧
+            SeedPrefixRep 10 0 256 64 16 32
+              (extractSeedPrefix 10 0 256 64 16 32 y.mem) y.mem ∧
+            y.mem 0 = 777 ∧
+            y.mem (10 + headerWords - 1) = 888 ∧
+            y.mem (10 + headerWords + hashTotalWords 0 64 16) = 999)
+          (resampleWindowSteps 0 64 16 (numHashSeeds 0))
+          (hashTotalWords 0 64 16)
+          (fun y => extractSeedPrefix 10 0 256 64 16 (numHashSeeds 0) y.mem)
+          (PMF.uniformOfFintype (KickSeedPrefix 0 256 16 (numHashSeeds 0))) := by
   have hw0 : SuccinctWhp.w0Whp 256 = 8 := by
     unfold SuccinctWhp.w0Whp FeistelQuotient.keyBits
     have h256 : (256 : ℕ) = 2 ^ 8 := by decide
@@ -359,7 +348,7 @@ theorem test_resampleWindow_allSeeds_execRand :
   obtain ⟨hm0, hm1, _, hm3⟩ := testInitData_sentinels
   obtain ⟨hlt0, hlt1⟩ := test_header_lt
   have h32 : 32 ≤ numHashSeeds 0 := (by decide : 32 ≤ 64).trans (sixtyFour_le_numHashSeeds 0)
-  refine ⟨hw0, test_bCharWhp_16, hlaw.mono ?_ le_rfl le_rfl⟩
+  refine ⟨hw0, test_bCharWhp_16, testInitData, rfl, hm0, hm1, hm3, hlaw.mono ?_ le_rfl le_rfl⟩
   rintro y ⟨h0, hbdd, hrep, hframe⟩
   exact ⟨h0, hbdd, hrep, fun i => hrep ⟨i.val, i.isLt.trans_le h32⟩,
     (hframe 0 (Or.inl hlt0)).trans hm0,
@@ -367,30 +356,36 @@ theorem test_resampleWindow_allSeeds_execRand :
     (hframe (10 + headerWords + hashTotalWords 0 64 16) (Or.inr le_rfl)).trans hm3⟩
 
 theorem test_resampleWindow_first32_execRand :
-    ExecRandLaw 64 (resampleWindowCode 0 256 64 16 32) testInitData
-      (fun y =>
-        y.regs 0 = 10 ∧
-        y.Bounded 64 ∧
-        SeedPrefixRep 10 0 256 64 16 32
-          (extractSeedPrefix 10 0 256 64 16 32 y.mem) y.mem ∧
-        SeedPrefixRep 10 0 256 64 16 32
-          (extractSeedPrefix 10 0 256 64 16 32 y.mem)
-          (Function.update y.mem (seedBase 0 64 16 10 32) 1234) ∧
-        y.mem 0 = 777 ∧
-        y.mem (10 + headerWords - 1) = 888 ∧
-        y.mem (seedBase 0 64 16 10 32) = 555 ∧
-        (∀ a, seedBase 0 64 16 10 32 ≤ a → y.mem a = testInitData.mem a) ∧
-        y.mem (10 + headerWords + hashTotalWords 0 64 16) = 999)
-      (resampleWindowSteps 0 64 16 32)
-      (32 * seedSpace 0 64 16)
-      (fun y => extractSeedPrefix 10 0 256 64 16 32 y.mem)
-      (PMF.uniformOfFintype (KickSeedPrefix 0 256 16 32)) := by
+    ∃ x0 : Data 15,
+      x0.regs 0 = 10 ∧
+      x0.mem 0 = 777 ∧
+      x0.mem (10 + headerWords - 1) = 888 ∧
+      x0.mem (seedBase 0 64 16 10 32) = 555 ∧
+      x0.mem (10 + headerWords + hashTotalWords 0 64 16) = 999 ∧
+      ExecRandLaw 64 (resampleWindowCode 0 256 64 16 32) x0
+        (fun y =>
+          y.regs 0 = 10 ∧
+          y.Bounded 64 ∧
+          SeedPrefixRep 10 0 256 64 16 32
+            (extractSeedPrefix 10 0 256 64 16 32 y.mem) y.mem ∧
+          SeedPrefixRep 10 0 256 64 16 32
+            (extractSeedPrefix 10 0 256 64 16 32 y.mem)
+            (Function.update y.mem (seedBase 0 64 16 10 32) 1234) ∧
+          y.mem 0 = 777 ∧
+          y.mem (10 + headerWords - 1) = 888 ∧
+          y.mem (seedBase 0 64 16 10 32) = 555 ∧
+          (∀ a, seedBase 0 64 16 10 32 ≤ a → y.mem a = x0.mem a) ∧
+          y.mem (10 + headerWords + hashTotalWords 0 64 16) = 999)
+        (resampleWindowSteps 0 64 16 32)
+        (32 * seedSpace 0 64 16)
+        (fun y => extractSeedPrefix 10 0 256 64 16 32 y.mem)
+        (PMF.uniformOfFintype (KickSeedPrefix 0 256 16 32)) := by
   have hlaw := resampleWindowCode_execRand (c := 0) (U := 256) (w := 64) (n_max := 16)
     (base := 10) (k := 32) (by decide) (by decide) test_fit_first32 testInitData_bounded rfl
   obtain ⟨hm0, hm1, hm2, hm3⟩ := testInitData_sentinels
   have hht := thirtyTwo_mul_seedSpace_lt_hashTotalWords
   obtain ⟨hlt0, hlt1⟩ := test_header_lt
-  refine hlaw.mono ?_ le_rfl le_rfl
+  refine ⟨testInitData, rfl, hm0, hm1, hm2, hm3, hlaw.mono ?_ le_rfl le_rfl⟩
   rintro y ⟨h0, hbdd, hrep, hframe⟩
   have hcongr : SeedPrefixRep 10 0 256 64 16 32
       (extractSeedPrefix 10 0 256 64 16 32 y.mem)

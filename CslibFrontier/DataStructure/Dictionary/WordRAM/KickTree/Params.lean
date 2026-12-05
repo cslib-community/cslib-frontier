@@ -77,10 +77,12 @@ word widths `w` and key universes `U`:
   any `k ≤ numHashSeeds c` instances satisfy `k * seedSpace c w n_max ≤ n_max / w + 7 * k`
   (`mul_seedSpace_le`).
 * **Provisional constants tracked under #5186**: while `two_mul_doubleTabCodeBound_kick_le` proves
-  Thorup's `k`-uniqueness threshold for `(cTabKick c, dTabKick c, qTabKick c)` here, the full
-  `k`-kick concentration union bound, seed-count sufficiency (`numHashSeeds`), and Stage A4 layout
-  sufficiency of the fixed reservations (`headerWords = 64`, `numAuxRegions = 32`,
-  `metaMult = 65536`) are not proved in this module and remain tracked under `#5186`.
+  Thorup's `k`-uniqueness threshold for `(cTabKick c + 4, 2 * qTabKick c * (cTabKick c + 4),
+  qTabKick c)` (covering `(cTabKick c + 1, dTabKick c, qTabKick c)` and up to `3` extra
+  routing/salt characters by monotonicity) here, the full `k`-kick concentration union bound,
+  seed-count sufficiency (`numHashSeeds`), and Stage A4 layout sufficiency of the fixed
+  reservations (`headerWords = 64`, `numAuxRegions = 32`, `metaMult = 65536`) are not proved in
+  this module and remain tracked under `#5186`.
 
 ## Main definitions
 
@@ -94,9 +96,9 @@ word widths `w` and key universes `U`:
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.two_mul_doubleTabCodeBound_kick_le`: Thorup's
-  `k`-uniqueness threshold `2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
-  ((FeistelQuotient.slabScale n_max) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above
-  `kickThreshold c`.
+  `k`-uniqueness threshold `2 * doubleTabCodeBound (cTabKick c + 4)
+  (2 * qTabKick c * (cTabKick c + 4)) (qTabKick c) ((FeistelQuotient.slabScale n_max) ^ 28) ≤
+  2 ^ SuccinctWhp.bCharWhp n_max` above `kickThreshold c`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.mul_seedSpace_le`: word-space bound
   `k * seedSpace c w n_max ≤ n_max / w + 7 * k` for any `k ≤ numHashSeeds c` above
   `kickThreshold c`.
@@ -109,6 +111,9 @@ word widths `w` and key universes `U`:
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sixtyFour_le_numHashSeeds`: lower bound
   `64 ≤ numHashSeeds c` ensuring both active and backup 32-seed windows fit in the seed array.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bMinKick_eq`,
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.le_bMinKick`: characteristic unfolding equation
+  and lower bound `26224640 ≤ bMinKick c` for the non-exposed threshold exponent `bMinKick`.
 
 ## References
 
@@ -181,6 +186,22 @@ reduction never unrolls `2 ^ bMinKick c`. -/
 def bMinKick (c : ℕ) : ℕ :=
   64 * (codeExpKick c) ^ 2 + 16 * codeExpKick c
 
+/-- Explicit unfolding equation for `bMinKick c` in terms of `cTabKick c` and `qTabKick c`. -/
+theorem bMinKick_eq (c : ℕ) :
+    bMinKick c =
+      64 * (640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c) ^ 2 +
+        16 * (640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c) := by
+  rfl
+
+/-- Minimum log-capacity threshold `bMinKick c` is at least `26224640`. -/
+theorem le_bMinKick (c : ℕ) : 26224640 ≤ bMinKick c := by
+  have h640 : 640 ≤ codeExpKick c := by
+    unfold codeExpKick
+    omega
+  have hsq : 640 ^ 2 ≤ codeExpKick c ^ 2 := Nat.pow_le_pow_left h640 2
+  unfold bMinKick
+  omega
+
 /-- Capacity threshold `2 ^ bMinKick c` separating `smallParams` (`n_max < kickThreshold c`) from
 `largeParams` (`kickThreshold c ≤ n_max`). -/
 @[expose] def kickThreshold (c : ℕ) : ℕ :=
@@ -232,39 +253,35 @@ snapshot scratch in Stage A4 (`#5186`; sufficiency is not proved in this module)
 /-- Unified multiplicative iterated-log space constant `bMinKick c + 7` (`Θ(c⁶)`, determined by the
 small regime; `totalSpace_largeParams_le_kickTreeWords` achieves the `c`-independent factor
 `metaMult + 8 + numAuxRegions` in the large regime). -/
-def spaceFactor (c : ℕ) : ℕ :=
+@[expose] def spaceFactor (c : ℕ) : ℕ :=
   bMinKick c + 7
 
 /-- Additive word-space constant `headerWords + 7 * numHashSeeds c + 4 * numAuxRegions + 14`. -/
-def spaceConst (c : ℕ) : ℕ :=
+@[expose] def spaceConst (c : ℕ) : ℕ :=
   headerWords + 7 * numHashSeeds c + 4 * numAuxRegions + 14
 
-private theorem dTabKick_le_two_pow (c : ℕ) :
-    dTabKick c ≤ 2 ^ (3 * (cTabKick c + 4)) := by
-  have hqc : qTabKick c ≤ cTabKick c + 4 := by
+private theorem dTabKick_max_le_two_pow (c : ℕ) :
+    2 * qTabKick c * (cTabKick c + 4) ≤ 2 ^ (2 * (cTabKick c + 4)) := by
+  have hqc : 2 * qTabKick c = cTabKick c + 4 := by
     unfold qTabKick cTabKick SuccinctWhp.qTabWhp SuccinctWhp.cTabWhp SuccinctWhp.cEff
     omega
-  have ha : 2 * qTabKick c ≤ 2 ^ (2 * (cTabKick c + 4)) :=
-    (by omega : 2 * qTabKick c ≤ 2 * (cTabKick c + 4)).trans (@Nat.lt_two_pow_self _).le
-  have hb : cTabKick c + 1 ≤ 2 ^ (cTabKick c + 4) :=
-    (by omega : cTabKick c + 1 ≤ cTabKick c + 4).trans (@Nat.lt_two_pow_self _).le
-  calc dTabKick c = (2 * qTabKick c) * (cTabKick c + 1) := rfl
-    _ ≤ 2 ^ (2 * (cTabKick c + 4)) * 2 ^ (cTabKick c + 4) := Nat.mul_le_mul ha hb
-    _ = 2 ^ (3 * (cTabKick c + 4)) := by
-        rw [← Nat.pow_add]
-        ring_nf
+  rw [hqc, two_mul, Nat.pow_add]
+  exact Nat.mul_le_mul (@Nat.lt_two_pow_self _).le (@Nat.lt_two_pow_self _).le
 
-/-- **Thorup's `k`-uniqueness threshold for `(cTabKick c, dTabKick c, qTabKick c)`**: whenever
-`kickThreshold c ≤ n_max`, `2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
-((FeistelQuotient.slabScale n_max) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n_max`, covering both
-`BitPackedDoubleTabulation` (`cTabKick c + 1 ≤ cTabKick c + 4`) and up to 3 extra routing/salt
-characters at independence degree `(FeistelQuotient.slabScale n_max) ^ 28`. -/
+/-- **Thorup's `k`-uniqueness threshold for `(cTabKick c + 4, 2 * qTabKick c * (cTabKick c + 4),
+qTabKick c)`**: whenever `kickThreshold c ≤ n_max`,
+`2 * doubleTabCodeBound (cTabKick c + 4) (2 * qTabKick c * (cTabKick c + 4)) (qTabKick c)
+((FeistelQuotient.slabScale n_max) ^ 28) ≤ 2 ^ SuccinctWhp.bCharWhp n_max`. By monotonicity of
+`doubleTabCodeBound` in its first two arguments, this covers both `BitPackedDoubleTabulation` at
+`(cTabKick c + 1, dTabKick c)` and up to `3` extra routing/salt characters with matching
+intermediate tuple length `2 * qTabKick c * c'` at independence degree
+`(FeistelQuotient.slabScale n_max) ^ 28`. -/
 theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    2 * doubleTabCodeBound (cTabKick c + 4) (dTabKick c) (qTabKick c)
+    2 * doubleTabCodeBound (cTabKick c + 4) (2 * qTabKick c * (cTabKick c + 4)) (qTabKick c)
         ((FeistelQuotient.slabScale n_max) ^ 28) ≤
       2 ^ SuccinctWhp.bCharWhp n_max := by
   have hexp : codeExpKick c * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max :=
-    SuccinctWhp.mul_logLogFactor_le_bCharWhp (by unfold codeExpKick; omega) hth
+    SuccinctWhp.mul_logLogFactor_le_bCharWhp hth
   have hell1 := Dynamic.one_le_logLogFactor n_max
   set C1 := cTabKick c + 4
   set Q := qTabKick c
@@ -273,8 +290,7 @@ theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold 
   have hC1_ge : 500 ≤ C1 := Nat.add_le_add_right (le_cTabKick c) 4
   have hQ_ge : 250 ≤ Q := le_qTabKick c
   have hk_pow : k = 2 ^ (28 * ell) := by
-    dsimp only [k, ell]
-    unfold FeistelQuotient.slabScale
+    dsimp only [k, ell, FeistelQuotient.slabScale]
     rw [← Nat.pow_mul, Nat.mul_comm]
   have hprod : C1 * k ≤ 2 ^ ((C1 + 28) * ell) := by
     rw [hk_pow]
@@ -286,36 +302,36 @@ theorem two_mul_doubleTabCodeBound_kick_le {c n_max : ℕ} (hth : kickThreshold 
       _ = 2 ^ ((C1 + 28) * ell) := by
           rw [← Nat.pow_add]
           ring_nf
-  have hd_ell : dTabKick c ≤ 2 ^ (3 * C1 * ell) :=
-    (dTabKick_le_two_pow c).trans
-      (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (3 * C1) hell1))
-  have hbase : (C1 * k) ^ (2 * C1) * dTabKick c ≤
-      2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell) := by
-    calc (C1 * k) ^ (2 * C1) * dTabKick c
-        ≤ (2 ^ ((C1 + 28) * ell)) ^ (2 * C1) * 2 ^ (3 * C1 * ell) :=
+  have hd_ell : 2 * Q * C1 ≤ 2 ^ (2 * C1 * ell) :=
+    (dTabKick_max_le_two_pow c).trans
+      (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (2 * C1) hell1))
+  have hbase : (C1 * k) ^ (2 * C1) * (2 * Q * C1) ≤
+      2 ^ ((2 * C1 * (C1 + 28) + 2 * C1) * ell) := by
+    calc (C1 * k) ^ (2 * C1) * (2 * Q * C1)
+        ≤ (2 ^ ((C1 + 28) * ell)) ^ (2 * C1) * 2 ^ (2 * C1 * ell) :=
           Nat.mul_le_mul (Nat.pow_le_pow_left hprod _) hd_ell
-      _ = 2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell) := by
+      _ = 2 ^ ((2 * C1 * (C1 + 28) + 2 * C1) * ell) := by
           rw [← Nat.pow_mul, ← Nat.pow_add]
           congr 1
           ring
   have h2C1 : 2 * C1 ≤ 2 ^ (2 * C1 * ell) :=
     (@Nat.lt_two_pow_self (2 * C1)).le.trans
       (Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right (2 * C1) hell1))
-  have hexp_bound : 2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ codeExpKick c := by
+  have hexp_bound : 2 * C1 + (2 * C1 * (C1 + 28) + 2 * C1) * Q ≤ codeExpKick c := by
     have hq1 : 2 * C1 ≤ C1 ^ 2 * Q :=
       (by nlinarith : 2 * C1 ≤ C1 ^ 2).trans (Nat.le_mul_of_pos_right _ (by omega))
-    have hmul : (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ 3 * (C1 ^ 2 * Q) := by
+    have hmul : (2 * C1 * (C1 + 28) + 2 * C1) * Q ≤ 3 * (C1 ^ 2 * Q) := by
       simpa only [mul_assoc] using Nat.mul_le_mul_right Q (by nlinarith : _ ≤ 3 * C1 ^ 2)
-    change 2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q ≤ 640 + 16 * C1 ^ 2 * Q
+    change 2 * C1 + (2 * C1 * (C1 + 28) + 2 * C1) * Q ≤ 640 + 16 * C1 ^ 2 * Q
     rw [mul_assoc 16]
     omega
-  calc 2 * doubleTabCodeBound C1 (dTabKick c) Q k
-      = (2 * C1) * ((C1 * k) ^ (2 * C1) * dTabKick c) ^ Q := by
+  calc 2 * doubleTabCodeBound C1 (2 * Q * C1) Q k
+      = (2 * C1) * ((C1 * k) ^ (2 * C1) * (2 * Q * C1)) ^ Q := by
         unfold doubleTabCodeBound
         ring
-    _ ≤ 2 ^ (2 * C1 * ell) * (2 ^ ((2 * C1 * (C1 + 28) + 3 * C1) * ell)) ^ Q :=
+    _ ≤ 2 ^ (2 * C1 * ell) * (2 ^ ((2 * C1 * (C1 + 28) + 2 * C1) * ell)) ^ Q :=
         Nat.mul_le_mul h2C1 (Nat.pow_le_pow_left hbase Q)
-    _ = 2 ^ ((2 * C1 + (2 * C1 * (C1 + 28) + 3 * C1) * Q) * ell) := by
+    _ = 2 ^ ((2 * C1 + (2 * C1 * (C1 + 28) + 2 * C1) * Q) * ell) := by
         rw [← Nat.pow_mul, ← Nat.pow_add]
         congr 1
         ring
@@ -496,11 +512,8 @@ theorem totalSpace_activeParams_le_kickTreeWords (c U V w k n_max : ℕ) :
     omega
   · refine (totalSpace_largeParams_le_kickTreeWords (Nat.le_of_not_lt hlt)).trans
       (kickTreeWords_mono_consts ?_ le_rfl)
-    have h640 : 640 ≤ codeExpKick c := by
-      unfold codeExpKick
-      omega
-    have hsq : 640 ^ 2 ≤ codeExpKick c ^ 2 := Nat.pow_le_pow_left h640 2
-    unfold spaceFactor bMinKick metaMult numAuxRegions
+    have hb := le_bMinKick c
+    unfold spaceFactor metaMult numAuxRegions
     omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
