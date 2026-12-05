@@ -7,7 +7,7 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.AreaMultiplicity
+public import CslibFrontier.Foundations.Analysis.Complex.AreaMultiplicity
 public import Mathlib.Analysis.Calculus.ContDiff.Defs
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -264,7 +264,7 @@ theorem condenserCap_le_mul_of_rational {E F E' F' : Set ℂ} {p q : ℂ[X]} {d 
           simp only [pullBack, hz, ite_false]
           exact hz'
     refine (condenserCap_le_lintegral hadm).trans ?_
-    refine le_trans ?_ (lintegral_enorm_deriv_sq_mul_comp_div_le hp hq)
+    refine le_trans ?_ (lintegral_enorm_deriv_sq_mul_comp_div_le hp hq _)
     refine lintegral_mono fun z => ?_
     rw [← mul_pow]
     gcongr
