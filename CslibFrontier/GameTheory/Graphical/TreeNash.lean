@@ -29,8 +29,11 @@ An executable finite realization remains open under #7789. The semantics general
 source's binary-action, `[0, 1]`-payoff convention to arbitrary finite action sets and real payoffs,
 and extend to finite acyclic graphs via their connected components.
 
-The module also proves the `τ`-grid rounding bound of Lemma 7.4 and the equilibrium guarantees
-underlying **`ApproximateTreeNash`** in Theorem 7.5 ([Kearns2007], §7.3.1, pp. 166–168).
+The module also proves the `τ`-grid rounding bound of Lemma 7.4 and the correctness and
+per-player `L₁`-closeness steps for **`ApproximateTreeNash`** ([Kearns2007], §7.3.1, pp. 166–168).
+Theorem 7.5 bounds the number of upstream parents per vertex by `d` and describes closeness in
+`L₁`. The Lean steps bound graph degree by `d` and prove closeness separately for each player's
+strategy.
 
 ## Orientation and subtree semantics
 
@@ -78,10 +81,11 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
   (p. 167)** — rounding an exact Nash equilibrium of a degree-`d`, `[0, 1]`-payoff binary graphical
   game to the `L₁`-nearest strategy on the `(τ = 1 / m)`-grid yields a `(d * τ)`-Nash equilibrium.
 * `Cslib.GameTheory.GraphicalGame.approxTreeNash_isApproxNash`,
-  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium
-  correctness and `L₁`-closeness completeness step of **[Kearns2007], Theorem 7.5 (pp. 167–168)**
-  (formalizing the mathematical equilibrium guarantees of `ApproximateTreeNash`; machine
-  running-time bounds remain separate).
+  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium steps
+  underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With at most `d` neighbors per vertex,
+  the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium has a
+  grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁` distance,
+  at the spacing `τ` chosen so that `d * τ ≤ ε`.
 
 ## References
 
@@ -1026,12 +1030,12 @@ theorem isApproxNash_nearestGridStrategy {ι : Type*} [Fintype ι] [DecidableEq 
     (q : ι → Bool → ℝ) : Prop :=
   IsTreePassOutput M hT r (fun _ => binaryTauGrid m) ε q
 
-/-- Equilibrium completeness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): with grid resolution `m = max 1 ⌈(d : ℝ) / ε⌉₊` (`τ = 1 / m ≤ ε / d`), for
-every exact mixed Nash equilibrium `p` of a degree-`d`, `[0, 1]`-payoff binary tree graphical game
-`M`, the `τ`-grid tables and witnesses of `ApproximateTreeNash` contain an `ε`-Nash equilibrium `q`
-within `L₁` distance `1 / m` of `p`. -/
+/-- Grid rounding step underlying [Kearns2007], Theorem 7.5 (pp. 167–168). For a binary tree game
+with payoffs in `[0, 1]`, at most `d` neighbors per vertex, and `ε > 0`, set
+`m = max 1 ⌈(d : ℝ) / ε⌉₊` and `τ = 1 / m`, so that `d * τ ≤ ε`. Every exact mixed Nash
+equilibrium `p` has a grid `ε`-Nash equilibrium `q` satisfying `IsApproxTreeNashOutput` and
+`∑ b : Bool, |p i b - q i b| ≤ τ` for each player `i`. The source bounds upstream parent count and
+describes closeness in `L₁`. -/
 theorem exists_approxTreeNashOutput_of_isMixedNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)
@@ -1082,9 +1086,10 @@ noncomputable def approxTreeNash {ι : Type*} [Fintype ι] [DecidableEq ι]
   treePassUpstream hT
     (Classical.choose_spec (M.exists_approxTreeNashRootTable hT r hε hpay hdeg))
 
-/-- Equilibrium correctness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): `approxTreeNash` outputs a `τ`-grid `ε`-Nash equilibrium of `M`. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.5 (pp. 167–168).
+When each vertex of the binary tree game has at most `d` neighbors, payoffs lie in `[0, 1]`, and
+`ε > 0`, the profile selected by `approxTreeNash` is an `ε`-Nash equilibrium on the `τ`-grid, with
+`τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊`. -/
 theorem approxTreeNash_isApproxNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)

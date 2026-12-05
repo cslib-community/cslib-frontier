@@ -3721,7 +3721,11 @@ Sections 7.3–7.3.2 (printed pp. 164–168) were rechecked against the [publish
 Figure 7.1 and the proof of Theorem 7.3 assume a finite table representation and leave upstream witness choices nondeterministic.
 The Lean downstream invariant and nondeterministic output equivalence hold over the full real-valued mixed strategy simplices for arbitrary finite action families.
 The profile `treeNash` selects one valid output by classical choice.
-Lemma 7.4 and the equilibrium correctness and grid-closeness guarantees underlying Theorem 7.5 are formalized for binary actions with payoffs in `[0, 1]`.
+Lemma 7.4 is formalized for binary actions with payoffs in `[0, 1]`.
+Theorem 7.5 (p. 167) bounds the number of upstream parents per vertex and describes closeness in `L₁`.
+The Lean equilibrium steps use binary tree games with payoffs in `[0, 1]` and maximum graph degree at most `d`.
+They select a grid `ε`-Nash equilibrium noncomputably and, for each exact equilibrium, establish a grid `ε`-Nash output whose `L₁` distance is at most `τ` for each player's strategy.
+The spacing `τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊` satisfies `d * τ ≤ ε`.
 See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/Graphical.lean).
 
 Theorem 7.6 (p. 168) states that the exact algorithm returns a Nash equilibrium and tables representing all Nash equilibria in exponential time.
@@ -3743,8 +3747,8 @@ For Theorem 7.14, it proves exact LP soundness, completeness, and polynomial siz
 A certified machine running-time bound for the LP solver discussed after Theorem 7.14 remains open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
 See [Basic.lean](../CslibFrontier/GameTheory/Graphical/Basic.lean), [MarkovNetwork.lean](../CslibFrontier/GameTheory/Graphical/MarkovNetwork.lean), and the [Markov-network witnesses](../CslibFrontierTests/GameTheory/GraphicalMarkovCE.lean).
 
-The graphical exchange economy and bipartite cash-and-wheat results (§7.5, pp. 176–177) cover local minimum-price equilibria, the complete-graph Law of One Price and Arrow–Debreu bridge, exact equivalence with `LinearFisherMarket` giving equilibrium existence and price uniqueness, Hall/regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation.
-The stochastic preferential-attachment and Erdős–Rényi asymptotics remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+The graphical exchange economy and bipartite cash-and-wheat results (§7.5, pp. 176–177) cover local minimum-price equilibria, the complete-graph Law of One Price and Arrow–Debreu bridge, exact equivalence with `LinearFisherMarket` giving equilibrium existence and seller-price uniqueness when the bipartite graph has no isolated vertices, Hall/regular/complete zero price variation, and connected hub-and-spoke `k^2` unbounded price variation.
+The two-pass algorithm for approximate price equilibria on trees (p. 176) and the stochastic preferential-attachment and Erdős–Rényi asymptotics (p. 177) remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
 See [ExchangeEconomy.lean](../CslibFrontier/GameTheory/Graphical/ExchangeEconomy.lean) and its [witnesses](../CslibFrontierTests/GameTheory/GraphicalExchangeEconomy.lean).
 
 The §7.3.2, §7.3.3, and §7.5 locators were also checked on 2026-11-29 against the full 2007 Cambridge PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`).
