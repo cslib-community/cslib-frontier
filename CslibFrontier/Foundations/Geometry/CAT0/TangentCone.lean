@@ -592,18 +592,8 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
 /-- **The tangent cone is convex** in the blow-up: it contains the midpoints of its points. -/
 theorem mid_mem_space (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
     (hx : x ∈ closure (cone o)) (hz : z ∈ closure (cone o)) : mid x z ∈ closure (cone o) := by
-  have hc1 : ∀ a : Blow o, Continuous (mid a) := fun a =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun b b' => by
-      have := dist_mid_mid_le a b b'
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := b) (y := b')]).continuous
-  have hc2 : ∀ b : Blow o, Continuous (mid · b) := fun b =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun a a' => by
-      have := dist_mid_mid_le_add a b a' b
-      rw [dist_self, add_zero] at this
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := a) (y := a')]).continuous
-  have h := map_mem_closure₂' hc1 hc2 hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
+  have h := map_mem_closure₂ (IsPointAt.lipschitzWith_mid isPointAt_mid).continuous hx hz
+    fun a ha b hb => mid_mem_closure_cone o ha hb
   rwa [closure_closure] at h
 
 end Tangent

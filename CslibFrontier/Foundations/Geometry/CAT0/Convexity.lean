@@ -64,25 +64,14 @@ theorem mid_comm (x v : Y) : mid x v = mid v x :=
 
 /-- **Midpoints of two sides.** The midpoints of `[a, b]` and `[a, c]` are at most `|bc| / 2`
 apart. -/
-theorem dist_mid_mid_le (a b c : Y) : dist (mid a b) (mid a c) ≤ dist b c / 2 := by
-  have h1 := dist_mid_sq_le a b (mid a c)
-  have h2 := dist_mid_sq_le a c b
-  have h3 : dist (mid a c) a = dist a c / 2 := by rw [dist_comm]; exact dist_mid_left a c
-  rw [h3, dist_comm (mid a c) b] at h1
-  rw [dist_comm b a] at h2
-  have h4 : dist (mid a b) (mid a c) ^ 2 ≤ (dist b c / 2) ^ 2 := by
-    rw [dist_comm]
-    nlinarith
-  exact (pow_le_pow_iff_left₀ dist_nonneg (by positivity) two_ne_zero).1 h4
+theorem dist_mid_mid_le (a b c : Y) : dist (mid a b) (mid a c) ≤ dist b c / 2 :=
+  (isPointAt_mid a b).dist_mid_mid_le (isPointAt_mid a c)
 
 /-- **Busemann convexity at midpoints.** The midpoints of `[x, y]` and `[x', y']` are at most the
 mean of `|xx'|` and `|yy'|` apart. -/
 theorem dist_mid_mid_le_add (x y x' y' : Y) :
-    dist (mid x y) (mid x' y') ≤ (dist x x' + dist y y') / 2 := by
-  have h1 := dist_mid_mid_le x y y'
-  have h2 := dist_mid_mid_le y' x x'
-  rw [← mid_comm x y', ← mid_comm x' y'] at h2
-  linarith [dist_triangle (mid x y) (mid x y') (mid x' y')]
+    dist (mid x y) (mid x' y') ≤ (dist x x' + dist y y') / 2 :=
+  (isPointAt_mid x y).dist_mid_mid_le_add (isPointAt_mid x' y') (isPointAt_mid x y')
 
 /-- An isometry maps midpoints to midpoints. -/
 theorem mid_apply {T : Y → Y} (hT : Isometry T) (x v : Y) : T (mid x v) = mid (T x) (T v) :=
