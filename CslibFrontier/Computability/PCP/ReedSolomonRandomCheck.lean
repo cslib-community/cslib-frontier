@@ -103,13 +103,8 @@ label of that kind from the corresponding segment of the current ordered basis. 
           AdditiveReedSolomonPath.column hlarge x <$> sampler bases split.columnSpace
 termination_by finrank (ZMod 2) L
 decreasing_by
-  all_goals
-    obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
-      reedSolomon_row_column_domains_of_submodule bases L hlarge
-  · rw [show finrank (ZMod 2) (split.rowSpace label) = _ from hrows label]
-    omega
-  · rw [show finrank (ZMod 2) split.columnSpace = _ from hcolumns]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).1 label
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hlarge).2
 
 private theorem uniform_basis_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     (cost : ℕ → ℕ) {S : Submodule (ZMod 2) G} {n : ℕ} (basis : Basis (Fin n) (ZMod 2) S) :
@@ -118,12 +113,22 @@ private theorem uniform_basis_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     finrank_eq_card_basis basis, Fintype.card_fin]
   exact BitString.isCostBounded_sampleList cost _
 
-private theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
+/-- The logarithmic depth bound drops by at least one at a child of a recursive split. -/
+theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
     Nat.clog 2 (d - 5) + 1 ≤ Nat.clog 2 (k - 5) := by
   rw [Nat.clog_of_two_le (by decide : 1 < 2) (show 2 ≤ k - 5 by omega)]
   exact Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) _
 
-private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
+/-- After the branch bit, the remaining budget pays for `m` label bits and a child of
+dimension `d`. The drop in the depth bound pays for at most four extra bits at this split. -/
+theorem label_add_child_budget_le {k d m : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3)
+    (hlocal : 1 + m + d ≤ k + 4) :
+    m + (d + 4 * Nat.clog 2 (d - 5)) ≤ k + 4 * Nat.clog 2 (k - 5) - 1 := by
+  have hdepth := child_clog_lt hk hd
+  omega
+
+/-- Charge each sampling request by its index. Every request has index `1` and draws a fair bit. -/
+theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     (cost : ℕ → ℕ)
     [FiniteDimensional (ZMod 2) G] (bases : ReedSolomonBases G) (L : Submodule (ZMod 2) G) :
     OracleComp.IsCostBounded cost (sampler bases L)
@@ -153,30 +158,26 @@ private theorem sampler_cost {G : Type} [Field G] [Algebra (ZMod 2) G]
     cases row
     · simp only [Bool.false_eq_true, ite_false]
       refine ((uniform_basis_cost cost _).bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (sampler_cost cost bases split.columnSpace)).mono ?_
+        (isCostBounded_sampler cost bases split.columnSpace)).mono ?_
       rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels, hcolumns']
-      have hc := child_clog_lt hk (d := k - k / 2) (by omega)
       rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk (by omega) (by omega))
     · simp only [ite_true]
       have hrec (label : split.rowLabels) :
           OracleComp.IsCostBounded cost
             (AdditiveReedSolomonPath.row hk label <$> sampler bases (split.rowSpace label))
             ((k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5)) * cost 1) := by
         apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        have h := sampler_cost cost bases (split.rowSpace label)
+        have h := isCostBounded_sampler cost bases (split.rowSpace label)
         rwa [hrows' label] at h
       refine ((uniform_basis_cost cost _).bind hrec).mono ?_
       rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels]
-      have hr := child_clog_lt hk (d := k / 2 + 3) le_rfl
       rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk le_rfl (by omega))
 termination_by finrank (ZMod 2) L
 decreasing_by
-  · rw [hcolumns']
-    omega
-  · rw [hrows' label]
-    omega
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).2
+  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).1 label
 
 /-- The sampler makes only binary requests, each of which draws one fair bit. -/
 theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
@@ -184,7 +185,7 @@ theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     OracleComp.QueriesSatisfy (· = 1) (sampler bases L) := by
   classical
   simpa only [OracleComp.QueriesSatisfy, ite_true, Nat.mul_zero] using
-    sampler_cost (fun q => @ite ℕ (q = 1) (Classical.propDecidable _) 0 1) bases L
+    isCostBounded_sampler (fun q => @ite ℕ (q = 1) (Classical.propDecidable _) 0 1) bases L
 
 /-- Along any path the sampler draws at most `k + 4 * clog₂(k - 5)` fair bits,
 where `k` is the input dimension. -/
@@ -192,7 +193,7 @@ theorem isQueryBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     [FiniteDimensional (ZMod 2) G] (bases : ReedSolomonBases G) (L : Submodule (ZMod 2) G) :
     (sampler bases L).IsQueryBounded
       (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
-  simpa only [Nat.mul_one] using sampler_cost (fun _ => 1) bases L
+  simpa only [Nat.mul_one] using isCostBounded_sampler (fun _ => 1) bases L
 
 /-- The law of the recursive fair-branch and uniform-label sampler. -/
 @[expose] noncomputable def sample [FiniteDimensional (ZMod 2) F] (bases : ReedSolomonBases F)

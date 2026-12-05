@@ -775,8 +775,8 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq <;> dsimp only [stripHandler] <;>
       (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
     all_goals
-      simp only [SSP.parFin, M, corruptRouter, routeNet, hi, ↓reduceIte,
-        StateT.run_pure, map_pure, Function.update_eq_self]
+      simp only [SSP.parFin, SSP.prodOfDep, SSP.parFinDep, M, corruptRouter, routeNet, hi,
+        ↓reduceIte, StateT.run_pure, map_pure, Function.update_eq_self]
       rfl
   rw [hP₂, hLazy, SSP.run_parFinLazy_eq_parFin, hEager]
 

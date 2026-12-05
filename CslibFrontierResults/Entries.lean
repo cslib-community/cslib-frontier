@@ -708,8 +708,8 @@ register_result "goldreich-pf-not-subset-pc" where
   ]
   theorems := [Cslib.Complexity.exists_polyTimeSolvable_not_mem_FNP]
   scope := "Instances and solutions are words (encBits). PF membership is spelled out \
-    (polynomial length bound and a polynomial-time SolvesSearch solver with encOption encBits \
-    output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
+    (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption \
+    encBits output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
     relation for the undecidable self-halting problem. Outside-fleet six-point source check: \
     review 5953896605 on PR #6407."
 
@@ -4866,9 +4866,11 @@ register_result "formula-magnification-locality" where
     N times that many input leaves, under one fixed oracle (encoded SuccinctMCSP) for all \
     lengths, when n ≤ s(n) and 0 < δ(n). Formulas only: for the [q, ℓ, a]-Circuit classes \
     (LocalCircuitClass) the Gap-MCSP [OPS19] bullet is registered as gap-mcsp-oracle-circuits \
-    and the MCSP [MMW19] bullet as mmw-merge-tree-locality, and the [AK10] bullet, for pure \
-    oracle circuits, as chopr-allender-koucky-locality; the other bullets of Proposition 63 \
-    and the locality barrier (Theorem 59) are not formalized."
+    and the MCSP [MMW19] bullet as mmw-merge-tree-locality; the [OPS19] Gap-MKtP bullet is \
+    registered as gap-mktp-local-xor-formulas, the [OS18] k-Vertex-Cover bullet as \
+    vertex-cover-local-ac0 and the [AK10] bullet, for pure oracle circuits, as \
+    chopr-allender-koucky-locality. The [LW13] bullet of Proposition 63 and the locality \
+    barrier (Theorem 59) are not formalized."
 
 register_result "mmw-merge-tree-locality" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: the McKay–Murray–Williams merge tree \
@@ -8303,28 +8305,24 @@ register_result "prf-mac-suf-cma" where
     { paper := BonehShoup2023, theorem := "Theorem 6.2", locator := "Section 6.3, p. 224" }
   ]
   theorems := [
-    Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC,
-    Cslib.Crypto.succProbability_sufCmaGame_prfMAC_le
+    Cslib.Crypto.PseudorandomFunctionOver.sufCma_prfMACOver,
+    Cslib.Crypto.succProbability_sufCmaGame_prfMACOver_le
   ]
-  scope := "Let F be a PseudorandomFunction: n-bit keys, inputs and outputs, deterministic \
-    polynomial-time evaluation, secure against adaptive uniform oracle-PPT tests, with queries \
-    of another length answered by the empty word (Attack Game 4.2 and Definition 4.2, \
-    pp. 132–133). This is Theorem 6.2's PRF over (K, X, Y) with K = X = Y = {0,1}^n, so \
-    |Y| = 2^n is super-poly. The MAC proved secure is prfMAC, the deterministic MAC derived from \
-    F in Section 6.3 (p. 223): a uniform n-bit key, the tag F(k, m) of an n-bit message, and \
-    verification by recomputing the tag. It is a MACScheme, whose fields certify strict PPT key \
-    generation and tagging, polynomial-time verification and correctness on n-bit messages. The \
-    notion is SUFCMA (Attack Game 6.1 and Definition 6.2, pp. 218–219), against uniform strict \
-    oracle-PPT forgers in the standard model: a forgery wins when it is a valid pair on an n-bit \
-    message that the tagging oracle never returned. As in the source, tagging queries and the \
-    forgery lie in the message space of n-bit words: the tagging oracle answers a query of \
-    another length with the empty word, without tagging or recording it, and a candidate tag \
-    that is not an n-bit word never verifies, so the notion is Definition 6.2 for prfMAC on \
-    n-bit messages. The reduction macToPrfDistinguisher forwards each n-bit tagging query to \
-    its PRF oracle, refuses the others itself, and is certified oracle PPT \
-    (isOraclePPT_macToPrfDistinguisher). Asymptotic; succProbability_sufCmaGame_prfMAC_le, \
-    in the same module, is the theorem's bound MACadv[A, I] ≤ PRFadv[B, F] + 1/2^n, with \
-    1/2^n = 1/|Y|."
+  scope := "Theorem 6.2 in the strict uniform oracle-PPT word model. At parameter n the PRF's \
+    key, message and tag spaces (K, X, Y) are bit words of widths n, inLen n and outLen n, \
+    respectively. The message-width schedule is polynomial-time on unary inputs. The PRF is \
+    polynomial-time evaluable and secure in the real versus random-function game \
+    (Attack Game 4.2 and Definition 4.2, pp. 132–133). The assumption that |Y| is super-poly \
+    is stated as negligibility of 1/2^(outLen n). The deterministic prfMACOver uses a uniform \
+    key, tags a message with the PRF value and verifies by recomputing it. The word games \
+    answer wrong-width signing queries with the empty word without recording them. Verification \
+    rejects off-domain messages and tags. Security is SUFCMA (Attack Game 6.1 and Definition \
+    6.2, pp. 218–219). Deterministic tagging makes a fresh valid pair equivalent to a valid \
+    tag on a fresh message, as used in (6.5). For every forger A, the concrete bound is \
+    MACadv[A, I] ≤ PRFadv[B, F] + 1/2^(outLen n) for the explicit macToPrfOnDistinguisher B. \
+    Its strict oracle-PPT certificate and Q+1 bound are isOraclePPT_macToPrfOnDistinguisher \
+    and isQueryBounded_macToPrfOnDistinguisher. The length-preserving theorem specializes both \
+    schedules to n. The uniform theorem on arbitrary typed domains remains open in #5801."
 
 register_result "encrypt-then-mac-authenticated-encryption" where
   title := "Encrypt-then-MAC is authenticated encryption, many-time and one-time"

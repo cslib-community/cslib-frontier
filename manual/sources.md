@@ -4439,7 +4439,7 @@ The manual credits it with the linear-time algorithm for all maximal palindromic
 Mark S. Manasse, Lyle A. McGeoch, Daniel D. Sleator.
 "Competitive Algorithms for Server Problems."
 *Journal of Algorithms* 11(2), 208–230, 1990. https://doi.org/10.1016/0196-6774(90)90003-W ; author PDF https://www.cs.cmu.edu/~sleator/papers/server-problems.pdf . Theorem 6 (lower bound `k/(k-h+1)` against `h`-server offline algorithms on a graph with at least `k + 1` nodes, proved with a lazy online algorithm, its nemesis sequence and an ensemble of offline algorithms) and Corollary 7 (no `c`-competitive algorithm for `c < k`) were checked against the author PDF on 2026-11-08.
-The local lower bound is the case `h = k`.
+Theorem 6 is formalized in full `1 ≤ h ≤ k` generality in [LowerBound.lean](../CslibFrontier/DataStructure/KServer/LowerBound.lean) (`exists_ratio_violation_kh`, `not_competitive_kh_of_lt`, `not_isCompetitiveAnyInit_kh_of_lt`), with `exists_ratio_violation` specializing `h = k`.
 
 <a id="manbermyers93"></a>
 ## manbermyers93
@@ -4829,6 +4829,19 @@ Roger B. Myerson.
 Bibliographic metadata from `references.bib`; the journal text was not directly inspected in this pass, so no internal section or theorem numbers are claimed.
 Cited bibliographically via [Hartline and Karlin](#hartlinekarlin07), §13.2, and [Roughgarden](#roughgarden13cs364a) for Myerson's Lemma, virtual valuations, optimal single-parameter auctions, and convex-hull ironing of irregular distributions.
 
+<a id="myersonsatterthwaite83"></a>
+## myersonsatterthwaite83
+
+Roger B. Myerson and Mark A. Satterthwaite.
+“Efficient Mechanisms for Bilateral Trading.”
+*Journal of Economic Theory* 29(2), 265–281, 1983 (bibliography key `MyersonSatterthwaite1983`). https://doi.org/10.1016/0022-0531(83)90048-0 . Checked against the [published journal scan](https://www.cs.princeton.edu/courses/archive/spr06/cos444/reading/MS83/MS83.pdf) (PDF page = printed page − 264).
+Theorem 1 (§2, p. 269) characterizes which allocation rules can be implemented by a Bayesian incentive-compatible and interim individually rational mechanism with a single transfer.
+Corollary 1 (§3, p. 273), derived from Eq. (7) on p. 272, gives the impossibility of ex-post efficiency in that model with overlapping valuation intervals and positive densities.
+Section 5 (pp. 278–279) allows distinct buyer and seller transfers and gives the expected budget identity in the display after Theorem 3, using an oriented integral from `a₂` to `b₁`.
+[MyersonSatterthwaite.lean](../CslibFrontier/GameTheory/Mechanism/MyersonSatterthwaite.lean) proves the set-integral identity for atomless laws on intersecting type intervals with product-integrable payments, then deduces failure of ex-ante weak budget balance for overlapping positive-density laws.
+The example after Corollary 1 uses overlapping intervals with probability mass at the endpoints.
+The Lean fixed-transfer boundary lemma uses intervals separated by the trade price.
+
 <a id="nagamochiibaraki92"></a>
 ## nagamochiibaraki92
 
@@ -4858,6 +4871,16 @@ Section 3 (pp. 5–6) uses its first `3n` bits.
 Theorem 3.1(1), p. 6 bounds the probability that a probabilistic polynomial-time receiver guesses the bit by one half plus any inverse polynomial for sufficiently large `n`.
 Claim 3.1 counts seed pairs to bound binding failure by `2⁻ⁿ`.
 Theorem 3.1(2) states the strict inequality.
+
+<a id="naorshamir94"></a>
+## naorshamir94
+
+Moni Naor and Adi Shamir.
+"Visual Cryptography."
+EUROCRYPT 1994 / LNCS 950, 1995 (bibliography key `NaorShamir1994`).
+The LNCS 950 printing and pagination were not inspected directly.
+Author's 14-page copy at https://www.wisdom.weizmann.ac.il/~naor/PAPERS/vis.pdf was inspected during the non-author agent review of [PR #10092](https://github.com/cslib-community/cslib-frontier/pull/10092#issuecomment-7405536481) on 2026-12-04 UTC for Definition 2.1 (`h = d`, `l = d - αm`), §3 (`(2, n)` construction), and §4.2 Construction 2 and Lemma 4.2 (`(k, k)` construction with `m = 2^(k-1)`, `α = 1/2^(k-1)`).
+Cited (`NaorShamir1994`) in [VisualCrypto.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/VisualCrypto.lean) and registered in [VisualCryptoResults](../CslibFrontierResults/Entries/VisualCrypto.lean) for `twoNScheme_isThreshold` and `kkScheme_isThreshold`.
 
 <a id="naoryung89"></a>
 ## naoryung89
@@ -5089,7 +5112,11 @@ Source issue: as printed, Theorem 5.35 is false: `{χ₁, −χ₁}` on one bit 
 Read on 2026-11-23: §3.6, p. 86, Exercise 3.6, that the spectral 1-norm is submultiplicative, as `sum_abs_fourierCoeff_mul_le` in [SpectralNorm](../CslibFrontier/Foundations/BooleanAnalysis/SpectralNorm.lean), through the product formula `fourierCoeff_mul`; Exercise 3.7(a), p. 86, that restriction reduces the spectral 1-norm, as `sum_abs_fourierCoeff_piecewise_le`; and the consequence of §3.3, p. 76, Proposition 3.21 that `F_{S|J} f` has spectral 1-norm at most `‖f̂‖₁` (used in the proof of Proposition 6.41), as `sum_abs_fourierCoeff_fourierCoeff_piecewise_le`.
 §6.1, p. 144, Definition 6.2 (`ε`-regular functions), Remark 6.3 and the constant and parity cases of Example 6.4, and p. 145, Proposition 6.7, which detects regularity by the fourth spectral moment: [Regularity](../CslibFrontier/Foundations/BooleanAnalysis/Regularity.lean) writes `Var[f]` as `𝔼 (f − 𝔼 f)²` and assumes `0 ≤ ε` in part (2), which fails for negative `ε` when there is at least one coordinate.
 §6.4, p. 157, Lemma 6.38, that an `ε`-biased density fools `f` up to `‖f̂‖₁ ε`: [Fooling](../CslibFrontier/Probability/Fooling.lean) proves it as `IsSmallBias.fools` for a distribution whose biases are the density's Fourier coefficients, with `0 ≤ ε`; Corollary 6.39, p. 157, the same for `f²` with `‖f̂‖₁² ε`, as `IsSmallBias.fools_sq`.
-Propositions 6.40, p. 157, and 6.41, p. 158: [DeterministicEstimation](../CslibFrontier/Foundations/BooleanAnalysis/DeterministicEstimation.lean) certifies the queried points of the estimators and their number, for a sample space from the powering construction, not the running time; Proposition 6.41 is stated for any `f` with `|f| ≤ 1`, not only `±1`-valued `f`.
+Propositions 6.40, p. 157, and 6.41, p. 158, give deterministic `poly(n, s, 1/ε)` algorithms with query access to `f`, for `0 < ε ≤ 1/2` and `‖f̂‖₁ ≤ s` with `s ≥ 1`.
+[DeterministicEstimation](../CslibFrontier/Foundations/BooleanAnalysis/DeterministicEstimation.lean) proves the accuracy and query-count steps via sample spaces from the powering construction.
+Proposition 6.41 takes `±1`-valued `f` and `S ⊆ J`.
+The Lean bucket-weight bounds apply to real `f` with `|f| ≤ 1` and arbitrary `J` and `S`.
+The machine implementations and running-time bounds remain open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 Theorems 6.42 and 6.43 are not formalized.
 The Derandomized BLR Test, p. 159, and Theorem 6.44, p. 159 (proof to p. 160), with Remark 6.45, p. 159: [DerandomizedBLR](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) defines the acceptance probability `derandomizedBLRAcceptance` for `y` drawn from a distribution, states the theorem for every `θ` with `|θ| ≤ |2 acc − 1|`, which covers the book's exact acceptance `1/2 + θ/2` of either sign and acceptance at least `1/2 + θ/2` for `θ ≥ 0`, and also in a spectral form for `θ = 2 acc − 1`; the bound `δ + ε / (2 (1 − 2δ))` for Remark 6.45's "nearly `δ`-close provided `ε ≪ δ`" is not in the book.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
@@ -5198,6 +5225,19 @@ Cited as the origin of the tile set attributed to Ollinger in [Jeandel–Vanier]
 The paper's full text was not available in this pass: internal theorem/figure locator not verified.
 The concrete formalization follows the pinned lean-wang transcription described in that registry entry.
 
+<a id="openai-degree-border26"></a>
+## openai-degree-border26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[DegreeComponentBorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DegreeComponentBorder.lean) constrains the degree-`d` coefficients of a Laurent-series circuit witness and extracts an ordinary border witness by homogenization.
+The source defines the size for a form of degree `d` using Zariski closure over the algebraic closure of the base field, where its Laurent-series formulation would also take coefficients.
+The Lean predicate takes Laurent-series coefficients over the coefficient ring of `P` and ignores the other components of `P`.
+It counts nodes via `ComputedWithin`, while the source counts binary arithmetic gates.
+[Degree-component border model](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L51).
+
 <a id="openaich26"></a>
 ## openaich26
 
@@ -5223,6 +5263,16 @@ With the paper's rows as the blocks, the coefficients of a polynomial computed w
 Every variable lies in a row there, where the paper first sets the other variables to zero, and `ComputedWithin` counts every node, inputs and constants included, without subtraction, where the paper counts binary `+`, `-` and `×` gates; the two sizes agree up to a constant factor.
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
+
+<a id="openai-local-cartier26"></a>
+## openai-local-cartier26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Cartier.lean](../CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean) defines local Cartier on the Laurent coefficient of a differential and proves Frobenius semilinearity and its residue identity.
+[Cartier in the local coordinate](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/cartier.tex#L73-L81).
 
 <a id="openai-diagonal26"></a>
 ## openai-diagonal26
@@ -5284,10 +5334,17 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 For `m = log₂ n` and `L` layouts, the score lower bound is `c n / (4 √m)` and the radius upper bound is `C √(2m + log₂ L)`.
 The separation hypothesis for the paper's classes without ports remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Tangent scores, minimax and symmetrization](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L380-L436).
+[LampChart/Typical.lean](../CslibFrontier/Probability/LampChart/Typical.lean) proves the report-concentration step of Lemma 7.2 for a balanced layout and the entropy-based read prefix.
+The expected report information is within one bit of half the batch length, and a finite Hoeffding bound controls the atypical fraction for a tolerance that the manuscript takes to be `δ r_a / 4`.
+The remaining parameter choice and full barycentric separation argument are tracked in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Typical reports and their concentration](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L110-L119).
 [BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
 [HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
 [HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
 [HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
+[LampChart/Lengths.lean](../CslibFrontier/Probability/LampChart/Lengths.lean) floors the lengths after each contraction by `1 - κ` and keeps the batches before the first length strictly below `δ r₀`.
+It proves bounds on the final retained length, the number of batches, the total length and the sum of the square roots, with `κ = (1/2 + δ)/m` in the manuscript.
+[Rounded batch lengths in Section 7.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L92-L108).
 [LampChart/ChainLaw.lean](../CslibFrontier/Probability/LampChart/ChainLaw.lean) applies this law to tests bounded by `B` of the earlier chart reports and the current batch.
 Replacing the hash-chain batches by independent uniform batches incurs an additive upper error of `B` times the sum of earlier one-step `L¹` errors.
 This supplies the bounded-test hypothesis of `LampChart.separation_le`.
@@ -5317,6 +5374,8 @@ This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the orde
 [CharacteristicPorts.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/CharacteristicPorts.lean) states the library's ports predicate of a characteristic (`HasCharPorts`: the complete CAT(0) spaces whose distances are library prices over fields of that characteristic admit ports), proves that it is uniform library field ports over those fields, and so implies `HasPorts K` for each.
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [SparseCompleteness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness.lean) and [SparseCompleteness/](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness/Gadget.lean) prove the Hamiltonian-cycle step toward Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* for Boolean circuits of fan-in two, with each weight on exactly one arc: exactly-one clauses with one indicator per row of each gate, and the paper's graph of bidirectional variable paths with gaps detouring through shared clause vertices and connectors in cyclic order, whose Hamiltonian cycles are the satisfying assignments; the weights sit on the output wires' paths rather than on private copies, and the degree bound (long-clause splitting), the disjoint endpoints of the weighted arcs, the permanent part and the polynomial-time construction are not proved.
+[GramVectors.lean](../CslibFrontier/Foundations/LinearAlgebra/GramVectors.lean) represents a finite real symmetric positive semidefinite kernel by inner products of Euclidean vectors indexed by the same finite type.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L172-L184).
 [CAT0/Exchange.lean](../CslibFrontier/Foundations/Geometry/CAT0/Exchange.lean) proves the coordinate-exchange inequality, Equation (5.3) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (restated as Equations (6.2) and (7.1)), for maps of finite products into complete CAT(0) spaces, with independent exchangeable coordinate pairs given by symmetric nonnegative weights, by the paper's quadrilateral argument; the uniform case is stated with means.
 [CAT0/HadamardClass.lean](../CslibFrontier/Foundations/Geometry/CAT0/HadamardClass.lean) proves the tangent cones of Section 7.4 for any class of complete CAT(0) spaces closed under positive rescaling, closed convex subsets and pointed ultralimits along the hyperfilter of `ℕ`: every point `o` of a member has a Euclidean cone in the class with a logarithm map that keeps distances to `o`, does not increase distances, and sends points with barycenter `o` to centered points.
 The cone is the closure of the directions in the ultralimit of the rescalings of the space by `k + 1` at `o` ([CAT0/TangentCone.lean](../CslibFrontier/Foundations/Geometry/CAT0/TangentCone.lean)), with the pointed ultralimits of [Topology/Ultralimit.lean](../CslibFrontier/Foundations/Topology/Ultralimit.lean), and the geodesic, angle and first-variation estimates of [CAT0/Geodesic.lean](../CslibFrontier/Foundations/Geometry/CAT0/Geodesic.lean) and [CAT0/Angle.lean](../CslibFrontier/Foundations/Geometry/CAT0/Angle.lean) derived from the CN inequality.
@@ -5351,7 +5410,9 @@ AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [SortedMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/SortedMemory.lean) proves that replaying a chronological trace agrees with checking its address blocks independently.
 [BitonicMemory.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicMemory.lean) orders a power-of-two table by address and original row index, and proves that the propagated values in each block are uniquely determined.
-These results cover the memory-consistency step of [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
+[BitonicCircuit.lean](../CslibFrontier/Computability/WordRAM/Trace/BitonicCircuit.lean) proves that the Boolean sorting circuit outputs the full records in address/time order.
+The [sorting checker](../CslibFrontier/Computability/Circuit/Boolean/SortingCheck.lean) accepts a claimed output exactly when it equals the sorter output.
+The sorting result gives the input–output relation for the address/time sort in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
 <a id="openai-graph-pairs26"></a>
 ## openai-graph-pairs26
@@ -5387,7 +5448,25 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
 [Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
+[Centering.lean](../CslibFrontier/Foundations/Geometry/CAT0/Centering.lean) proves the cone step of Section 10.2, Equation (10.2): in a Euclidean cone, if the tip minimizes the sum of squared distances to finitely many points, the points are centered.
+It also proves the projection step: in a complete CAT(0) space, a point minimizing that sum over a midpoint-convex set containing the points minimizes it over the whole space, by projecting onto the closure of the set (`MidConvex.closure` in [Convexity.lean](../CslibFrontier/Foundations/Geometry/CAT0/Convexity.lean)).
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L98-L110).
 [Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
+[Basic.lean](../CslibFrontier/Foundations/LinearAlgebra/SubspaceExpr/Basic.lean) defines positive primitive expressions by labelled or unrestricted inputs, scalar output rows and homogeneous constraints.
+It proves the evaluation rules for scalar images, intersections with scalar kernels and direct sums.
+The dimension-calculus interface takes the laws of Proposition 9.2 as axioms for the later construction from a threshold rank in the local DimOfRank module.
+[Pinned source, Section 9.2, the subspace-expression model and Proposition 9.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L146-L188).
+
+<a id="openai-site-flags26"></a>
+## openai-site-flags26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 10.2 (site flags and the barycenter), with the exterior value of Section 8.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BinomialPrice.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BinomialPrice.lean) proves the limit in the value of two suppliers: for `r > 0` and `n > 0`, `max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n` lies within `r log (n + 1) / n` of the logistic transport cost `r log (1 + e^{t / r})`, so it converges to that cost, which is its supremum over positive `n`.
+That the sector prices of two suppliers are those of complementary perfect pairings, and the exterior value itself, are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Site flags and the barycenter](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L60-L74).
 
 <a id="openaieth26"></a>
 ## openaieth26
@@ -6708,7 +6787,7 @@ Robert A. Wagner and Michael J. Fischer.
 *Journal of the ACM* 21(1), 168–173, 1974. https://doi.org/10.1145/321796.321811 . Checked the [published paper](https://computingbiology.github.io/docs/wagner1974.pdf) on 2026-11-28.
 Section 2, p. 169, defines single-letter edits at arbitrary positions in successive words and gives the metric criterion.
 Section 3, properties (P1) and (P2), pp. 169–170, and Theorem 1, p. 171, identify the minimum sequence cost with the minimum trace cost under the paper’s letter-cost conditions.
-The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches.
+The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches, and `isLeast_editDist_editSeq` in [TraceEquivalence.lean](../CslibFrontier/Algorithms/Lean/EditDistance/TraceEquivalence.lean) proves the general-cost Theorem 1 under `Costs.IsMetric` (for `ℕ`-valued costs).
 Section 4, Theorem 2, p. 171, gives the dynamic programming recurrence.
 
 <a id="wang81"></a>
@@ -6734,7 +6813,7 @@ The expected/amortized running-time bounds of Theorem 3.3 and Appendix A, the sm
 John Watrous.
 *The Theory of Quantum Information*.
 Cambridge University Press, 2018 (bibliography key `Watrous2018`). https://doi.org/10.1017/9781316848142 ; author-hosted pre-publication draft chapters at https://cs.uwaterloo.ca/~watrous/TQI/ . Checked on 2026-11-24 against the author-hosted Chapter 5 PDF (`TQI.5.pdf`, printed pp. 255–316, SHA-256 `cb6145939a5b337a4f03c09892a19ed3dfb28ec77472c5f7b06ccba46857288a`): Proposition 5.19 (printed p. 265, isometric invariance of quantum relative entropy), Theorem 5.23 (printed p. 268, concavity of von Neumann entropy / nonnegativity of Holevo information), Theorem 5.24 (printed p. 270, subadditivity of von Neumann entropy), Theorem 5.25 (printed p. 271, Araki–Lieb inequality), Theorem 5.35 (printed p. 282, monotonicity of quantum relative entropy under channels), Section 5.3 eqs. (5.271)–(5.277) and Theorem 5.49 (printed pp. 299–300, Holevo's theorem `I_acc(η) ≤ χ(η)` proved via monotonicity of quantum relative entropy under the measurement channel), and Corollary 5.50 (printed p. 300, `I_acc(η) ≤ log(dim(Y))`), all formalized in [Holevo.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Holevo.lean).
-Theorem 5.53 and Corollary 5.55 (printed pp. 302–304, Nayak's bound for quantum random access codes) remain open under [#3329](https://github.com/cslib-community/cslib-frontier/issues/3329).
+Section 5.3.3 model (printed p. 302), Theorem 5.53 (printed pp. 303–304, eqs. (5.290)–(5.299); dimension form using Holevo bound eq. (5.277), Nayak's theorem), and Corollary 5.55 (printed pp. 305–306, eqs. (5.306)–(5.312), binary quantum random access code bound) are formalized in [Nayak.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Nayak.lean).
 
 <a id="wattenhofer16"></a>
 ## wattenhofer16

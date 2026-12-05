@@ -60,6 +60,9 @@ Every other line is read as by `Cslib.Electrical.Text.parse`. On a text without 
 `.ends`, `.include` and `X` lines and without the node `gnd` (below), `parseHier` is `parse`
 (`Cslib.Electrical.Text.parseHier_eq_parse`).
 
+Readings and rejections of `parseHier` are checked as those of `parse` are, with `decide_parse`,
+which reports the reader's message when a text expected to be read is rejected.
+
 **The ground `gnd`.** ngspice reads the node `gnd`, in any case, as the ground `0` (§2.1.3.5);
 `parse` rejects it. This reader replaces it by `0` in the node positions of element, `.probe v`
 and subcircuit-call lines (`Cslib.Electrical.Text.mapGnd`), since KiCad's standard ground symbol
@@ -437,20 +440,23 @@ def expand (all : List (List Char)) : ℕ → List Subckt → Env → List HItem
   | 0 => expandWith (fun _ _ _ => .error "subcircuits nested too deeply") all
   | n + 1 => expandWith (expand all n) all
 
+/-- The flat cards of the lines of a hierarchical text after include expansion. -/
+def flattenLines (ls : List (List Char)) : Except String (List Card) :=
+  match hcards (ls.map mapGnd) with
+  | .error e => .error e
+  | .ok hs =>
+    match group none hs with
+    | .error e => .error e
+    | .ok d =>
+      match checkDeck d with
+      | .error e => .error e
+      | .ok _ => expand (d.defs.map (lower ·.name)) (d.defs.length + 1) d.defs Env.top d.top
+
 /-- The flat cards of a hierarchical text, with the files `files` for `.include`. -/
 def flatCards (files : List (List Char × String)) (s : String) : Except String (List Card) :=
   match expandIncludes (files.map (·.1)) files.length files (lines s.toList).tail with
   | .error e => .error e
-  | .ok ls =>
-    match hcards (ls.map mapGnd) with
-    | .error e => .error e
-    | .ok hs =>
-      match group none hs with
-      | .error e => .error e
-      | .ok d =>
-        match checkDeck d with
-        | .error e => .error e
-        | .ok _ => expand (d.defs.map (lower ·.name)) (d.defs.length + 1) d.defs Env.top d.top
+  | .ok ls => flattenLines ls
 
 /-- **The hierarchical reader**: the netlist described by a text with subcircuits, with the
 files `files` (names and texts) for `.include`, or the reason it is rejected. -/
@@ -545,7 +551,7 @@ private theorem expandWith_map_card {rec all D} : ∀ cs : List Card,
 hierarchical reader is `Cslib.Electrical.Text.parse`, whatever the files. -/
 theorem parseHier_eq_parse (files : List (List Char × String)) (s : String)
     (h : ∀ l ∈ (lines s.toList).tail, isHierLine l = false) : parseHier files s = parse s := by
-  unfold parseHier flatCards parse
+  unfold parseHier flatCards flattenLines parse
   rw [expandIncludes_eq_ok h]
   dsimp only
   rw [List.map_congr_left (fun l hl => mapGnd_eq (h l hl)), List.map_id',
