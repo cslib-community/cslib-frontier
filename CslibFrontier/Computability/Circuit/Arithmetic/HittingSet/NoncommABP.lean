@@ -15,9 +15,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
 
 A non-commutative polynomial is tested for zero on tuples of matrices: a tuple
 `P : Fin n → Matrix (Fin (d + 1)) (Fin (d + 1)) F` hits `f` if `FreeAlgebra.lift F P f ≠ 0`.
-Over a field of characteristic zero there is an explicit set of such tuples that hits every
-nonzero polynomial computed by a homogeneous layered non-commutative branching program of degree
-`d` and width at most `W` in `n` variables (`exists_mem_noncommABPHittingSet_lift_ne_zero`).
+Over a field of characteristic zero, the noncomputably defined finite set hits every nonzero
+polynomial computed by a homogeneous layered non-commutative branching program of degree `d`
+and width at most `W` in `n` variables (`exists_mem_noncommABPHittingSet_lift_ne_zero`).
 
 ## Proof
 

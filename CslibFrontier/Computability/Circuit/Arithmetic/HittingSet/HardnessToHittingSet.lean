@@ -19,10 +19,11 @@ Let `f` be a multilinear polynomial in `m` variables of degree at most `d`, and 
 product-depth `Δ + 2` with at most `rootCost (s (2 ^ a (a + 1) + 2)) d` nodes, then the values
 of the Nisan–Wigderson generator `nwGenerator f S` on the grid `{0, …, s d} ^ L` form a hitting
 set for the polynomials in `n` variables computed by formulas of product-depth `Δ` with at most
-`s` nodes (`isHittingSet_generatorHittingSet_of_hard`). This is the hardness-to-randomness
-theorem of Kabanets and Impagliazzo [KabanetsImpagliazzo2004] for constant-depth formulas, in
-the form of Chou, Kumar and Solomon [ChouKumarSolomon2019, Theorem 2.3] and of Bhattacharjee,
-Kumar, Rai, Ramanathan, Saptharishi and Saraf [BhattacharjeeEtAl2025, Theorem 6.1].
+`s` nodes (`isHittingSet_generatorHittingSet_of_hard`). This finite step uses the
+Kabanets–Impagliazzo hybrid argument, as in the proof of [ChouKumarSolomon2019, Lemma 7.1],
+and the formula root bound after [BhattacharjeeEtAl2025, Theorem 4.1].
+The timed PIT of [ChouKumarSolomon2019, Theorem 2.3] and the explicit circuit-family hitting
+sets of [BhattacharjeeEtAl2025, Theorem 6.1] remain open.
 
 ## Proof
 
@@ -43,10 +44,10 @@ computed by a formula of product-depth `Δ + 1`, with root `f`; by
 * [V. Kabanets, R. Impagliazzo, *Derandomizing polynomial identity tests means proving circuit
   lower bounds*][KabanetsImpagliazzo2004]
 * [C.-N. Chou, M. Kumar, N. Solomon, *Closure results for polynomial
-  factorization*][ChouKumarSolomon2019], Theorem 2.3 and Lemma 7.1 (arXiv:1803.05933 numbering)
+  factorization*][ChouKumarSolomon2019], arXiv:1803.05933v1, Theorem 2.3 and proof of Lemma 7.1
 * [S. Bhattacharjee, M. Kumar, S. Rai, V. Ramanathan, R. Saptharishi, S. Saraf, *Closure under
-  factorization from a result of Furstenberg*][BhattacharjeeEtAl2025], Theorem 6.1 (unrefereed
-  preprint)
+  factorization from a result of Furstenberg*][BhattacharjeeEtAl2025], arXiv:2506.23214v1,
+  Theorems 4.1 and 6.1
 -/
 
 public section
