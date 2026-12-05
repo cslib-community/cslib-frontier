@@ -27,17 +27,36 @@ over `BitPackedArray.readBitSlice` and `BitPackedArray.writeBitSlice`, together 
 wrappers and pure bit-interval frame lemmas are original formalization infrastructure over
 `BitPackedArray`.
 
+## Supported field width and bounds contract
+
+* **Supported accessible field width (`k ≤ w`)**: `readBitsAt` and `writeBitsAt` access at most
+  the two consecutive `w`-bit words `base + bitPos / w` and `base + bitPos / w + 1`. Any field of
+  width `k ≤ w` at arbitrary bit offset `bitPos` lies inside those two words, and `BitAccessPre`
+  enforces `a.width ≤ w`. When `k > w`, bits beyond those two words are not read: for example, on
+  `8`-bit words `[0, 0, 1]` at offset `bitPos = 7` and width `k = 16`, `readBitsAt` reads only
+  words `0` and `1` and returns `0`, whereas the logical `16`-bit slice across words `0..2` is
+  `512`.
+* **Padded-block word access bound vs. caller's logical end-of-stream bound**: allocating
+  `packedWords totalBits 1 w = totalBits / w + 2` words pads the end of the block so that whenever
+  `0 < w` and `bitPos < totalBits`, both accessed words satisfy
+  `bitPos / w + 1 < packedWords totalBits 1 w` (and lie below `s.frontier` when
+  `base + packedWords totalBits 1 w ≤ s.frontier`). Thus `bitPos < totalBits` is only the
+  padded-block word access bound keeping both touched words inside the allocated block; callers
+  that want writes to stay strictly within `[0, totalBits)` without modifying trailing padding bits
+  must separately maintain the logical end-of-stream bound `bitPos + k ≤ totalBits`.
+
 ## Main definitions
 
-* `readBitsAt`, `writeBitsAt`: pure `k`-bit read and write at global bit offset `bitPos` inside a
-  `packedWords totalBits 1 w`-word bitstream.
+* `readBitsAt`, `writeBitsAt`: pure two-word bit-field read and write (supported for `k ≤ w`) at
+  global bit offset `bitPos` inside a `packedWords totalBits 1 w`-word bitstream.
 * `BitAccess`, `BitAccessPre`, `readBitsAtGenProg`, `writeBitsAtGenProg`: register record, safety
-  domain, and parameter-free `Memory.Prog` bitstream operations.
+  domain (`a.width ≤ w` plus padded-block word access bound), and parameter-free `Memory.Prog`
+  bitstream operations.
 
 ## Main results
 
 * `readBitsAt_writeBitsAt_of_disjoint`, `writeBitsAt_outside`: pure bitstream
-  disjoint-preservation and frame laws.
+  disjoint-preservation and padded-block word-frame laws.
 * `readBitsAtGenProg_framedTriple`, `writeBitsAtGenProg_framedTriple`: `Memory.FramedTriple`
   specifications of `readBitsAtGenProg` and `writeBitsAtGenProg`.
 * `realizes_readBitsAtGen`, `realizes_writeBitsAtGen`: uniform parameter-free `Realizes .exact`
@@ -63,27 +82,35 @@ private theorem div_add_one_lt_packedWords_one {totalBits w bitPos : ℕ} (hw : 
   have h := wordOffset_add_one_lt_packedWords (k := 1) hw hpos
   rwa [wordOffset_eq_mul_div hw, Nat.mul_one] at h
 
-/-- Read a `k`-bit field at global bit offset `bitPos` of the bitstream at `base`. -/
+/-- Read a `k`-bit field (supported for `k ≤ w`) starting at global bit offset `bitPos` from at most
+the two consecutive `w`-bit words `base + bitPos / w` and `base + bitPos / w + 1`. When `k > w`,
+bits beyond those two words are not read (e.g., on `8`-bit words `[0, 0, 1]`, offset `7` and width
+`16` returns `0` rather than the three-word logical slice `512`). -/
 @[expose] def readBitsAt (base bitPos k w : ℕ) (mem : ℕ → ℕ) : ℕ :=
   readBitSlice base (bitPos / w) (bitPos % w) k w mem
 
-/-- Write `val < 2 ^ k` at global bit offset `bitPos` of the bitstream at `base`. -/
+/-- Write `val < 2 ^ k` into a `k`-bit field (supported for `k ≤ w`) starting at global bit offset
+`bitPos`, modifying only the two consecutive `w`-bit words `base + bitPos / w` and
+`base + bitPos / w + 1`. When `k > w`, bits above `min k (w - bitPos % w)` are placed unboundedly
+in word `base + bitPos / w + 1` rather than spilling into later words, so word-boundedness
+(`< 2 ^ w`) requires `k ≤ w` (see `writeBitsAt_lt_two_pow`). -/
 @[expose] def writeBitsAt (base bitPos k w : ℕ) (mem : ℕ → ℕ) (val : ℕ) : ℕ → ℕ :=
   writeBitSlice base (bitPos / w) (bitPos % w) k w mem val
 
-/-- Every value returned by `readBitsAt base bitPos k w mem` fits in `k` bits. -/
+/-- Every value returned by `readBitsAt base bitPos k w mem` satisfies `< 2 ^ k`. -/
 theorem readBitsAt_lt (base bitPos k w : ℕ) (mem : ℕ → ℕ) :
     readBitsAt base bitPos k w mem < 2 ^ k :=
   readBitSlice_lt _ _ _ _ _ _
 
-/-- Reading back `k` bits immediately after writing `val < 2 ^ k` at the same offset gives `val`. -/
+/-- Reading back `k` bits immediately after `writeBitsAt` of `val < 2 ^ k` at the same offset gives
+`val` (holds for all `k` in the pure two-word `ℕ` model; Word-RAM usage requires `k ≤ w`). -/
 theorem readBitsAt_writeBitsAt_self (base bitPos k w : ℕ) (mem : ℕ → ℕ) {val : ℕ}
     (hval : val < 2 ^ k) :
     readBitsAt base bitPos k w (writeBitsAt base bitPos k w mem val) = val :=
   readBitSlice_writeBitSlice_self _ _ _ _ _ _ hval
 
-/-- Writing `[bitPos, bitPos + k)` preserves reads from any disjoint bit interval
-`[bitPos', bitPos' + k')`. -/
+/-- Writing `[bitPos, bitPos + k)` preserves `readBitsAt` on any disjoint interval
+`[bitPos', bitPos' + k')` (in the pure two-word `ℕ` model; Word-RAM usage requires `k, k' ≤ w`). -/
 theorem readBitsAt_writeBitsAt_of_disjoint {base bitPos k bitPos' k' w : ℕ}
     (hw : 0 < w) (hdisj : bitPos + k ≤ bitPos' ∨ bitPos' + k' ≤ bitPos)
     (mem : ℕ → ℕ) (val : ℕ) :
@@ -94,8 +121,10 @@ theorem readBitsAt_writeBitsAt_of_disjoint {base bitPos k bitPos' k' w : ℕ}
   have h2 : bitPos' / w * w + bitPos' % w = bitPos' := by rw [Nat.mul_comm, Nat.div_add_mod]
   rwa [h1, h2]
 
-/-- Writing at `bitPos < totalBits` leaves all words outside
-`[base, base + packedWords totalBits 1 w)` unchanged. -/
+/-- Under the padded-block word access bound `bitPos < totalBits` (with `0 < w`), `writeBitsAt`
+only touches words `base + bitPos / w` and `base + bitPos / w + 1`, leaving all words outside
+`[base, base + packedWords totalBits 1 w)` unchanged. Here `bitPos < totalBits` bounds word-block
+access rather than a caller's logical end-of-stream bound `bitPos + k ≤ totalBits`. -/
 theorem writeBitsAt_outside {base totalBits bitPos k w : ℕ} (hw : 0 < w)
     (hpos : bitPos < totalBits) (mem : ℕ → ℕ) (val : ℕ) {addr : ℕ}
     (haddr : ¬(base ≤ addr ∧ addr < base + packedWords totalBits 1 w)) :
@@ -105,7 +134,8 @@ theorem writeBitsAt_outside {base totalBits bitPos k w : ℕ} (hw : 0 < w)
   generalize bitPos / w = wOff at hlt ⊢
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
-/-- `writeBitsAt` preserves word-boundedness (`< 2 ^ w`) at every address whenever `k ≤ w`. -/
+/-- Within the supported field width `k ≤ w`, `writeBitsAt` preserves word-boundedness (`< 2 ^ w`)
+at every address. -/
 theorem writeBitsAt_lt_two_pow {base bitPos k w : ℕ} (hkw : k ≤ w) {mem : ℕ → ℕ}
     (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
     writeBitsAt base bitPos k w mem val addr < 2 ^ w :=
@@ -117,7 +147,7 @@ structure BitAccess where
   base : ℕ
   /-- Global bit offset from `base`. -/
   bitPos : ℕ
-  /-- Field bit-width `k`. -/
+  /-- Field bit-width `k` (supported contract: `width ≤ wordBits`). -/
   width : ℕ
   /-- Machine word width `w`. -/
   wordBits : ℕ
@@ -140,19 +170,24 @@ structure BitAccess where
 
 instance : WordEncoding BitAccess := ⟨4, encBitAccess⟩
 
-/-- Safety domain for `readBitsAtGenProg` and `writeBitsAtGenProg`. -/
+/-- Safety domain for `readBitsAtGenProg` and `writeBitsAtGenProg`: enforces the supported field
+width `a.width ≤ w` and the padded-block word access bound `a.bitPos < totalBits` with
+`a.base + packedWords totalBits 1 w ≤ s.frontier` (callers enforce any tighter logical
+end-of-stream bound `a.bitPos + a.width ≤ totalBits` separately). -/
 @[expose] def BitAccessPre (w : ℕ) (a : BitAccess) (s : Memory.State) : Prop :=
   ∃ totalBits,
     a.wordBits = w ∧ 0 < w ∧ a.width ≤ w ∧ a.bitPos < totalBits ∧
     a.base + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Parameter-free `Memory.Prog` reading `a.width` bits at `a.bitPos` of the bitstream at `a.base`.
--/
+/-- Parameter-free `Memory.Prog` reading `a.width` bits (supported for `a.width ≤ a.wordBits`) at
+`a.bitPos` from the two consecutive words `a.base + a.bitPos / a.wordBits` and `+ 1`. -/
 def readBitsAtGenProg (a : BitAccess) : Memory.Prog ℕ :=
   readBitSliceGenProg ((a.base, (a.bitPos / a.wordBits, a.bitPos % a.wordBits)),
     (a.width, a.wordBits))
 
-/-- Parameter-free `Memory.Prog` writing `val` into `a.width` bits at `a.bitPos` of `a.base`. -/
+/-- Parameter-free `Memory.Prog` writing `val` into `a.width` bits (supported for
+`a.width ≤ a.wordBits`) at `a.bitPos` across the two consecutive words
+`a.base + a.bitPos / a.wordBits` and `+ 1`. -/
 def writeBitsAtGenProg : BitAccess × ℕ → Memory.Prog Unit
   | (a, val) =>
     writeBitSliceGenProg (((a.base, (a.bitPos / a.wordBits, a.bitPos % a.wordBits)),
@@ -183,7 +218,12 @@ theorem clientState_writeBitsAtGenProg (a : BitAccess) (val : ℕ) (s : Memory.S
     memoryCost (writeBitsAtGenProg (a, val)) s = 4 :=
   memoryCost_writeBitSliceGenProg _ s
 
-/-- `Memory.FramedTriple` specification for `readBitsAtGenProg` with empty modifies-set. -/
+/-- `Memory.FramedTriple` specification for `readBitsAtGenProg` with empty modifies-set under the
+padded-block word access bound `a.bitPos < totalBits` and
+`a.base + packedWords totalBits 1 w ≤ s.frontier`. Because `readBitsAtGenProg` accesses only two
+words, `ValidHistory` does not need `a.width ≤ w`; callers still require `a.width ≤ w` (enforced by
+`BitAccessPre`) to read a full logical `a.width`-bit slice and must maintain any logical
+end-of-stream bound `a.bitPos + a.width ≤ totalBits` separately. -/
 theorem readBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : Memory.State}
     (hw_eq : a.wordBits = w) (hw : 0 < w) (hpos : a.bitPos < totalBits)
     (hfr : a.base + packedWords totalBits 1 w ≤ s.frontier) :
@@ -196,7 +236,10 @@ theorem readBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : 
   exact validHistory_readBitSliceGen (by omega)
 
 /-- `Memory.FramedTriple` specification for `writeBitsAtGenProg` confined to
-`packedWords totalBits 1 w`. -/
+`[a.base, a.base + packedWords totalBits 1 w)`, requiring the supported field width `a.width ≤ w`
+and the padded-block word access bound `a.bitPos < totalBits` with
+`a.base + packedWords totalBits 1 w ≤ s.frontier`. Callers enforce any tighter logical
+end-of-stream bound `a.bitPos + a.width ≤ totalBits` separately. -/
 theorem writeBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {val : ℕ}
     {s : Memory.State} (hw_eq : a.wordBits = w) (hkw : a.width ≤ w)
     (hpos : a.bitPos < totalBits) (hwf : Memory.WellFormed w s)
