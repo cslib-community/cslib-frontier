@@ -4084,6 +4084,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChannelTransport
 public import CslibFrontier.Probability.MutualInformation.DataProcessing
 public import CslibFrontier.Foundations.Combinatorics.Additive.SumsetCover
+public import CslibFrontier.Crypto.Computational.BellareMicaliOT.Security
 public import CslibFrontier.Algorithms.Lean.KMP.Basic
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Meixner
 public import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
@@ -9299,6 +9300,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.General
 public import CslibFrontier.Computability.WordRAM.Realization.Backend
 public import CslibFrontier.Probability.CorrelatedSampling.Embeddability
 public import CslibFrontier.Foundations.Data.List.UnaryCode
+public import CslibFrontier.Crypto.Computational.BellareMicaliOT.Scheme
 public import CslibFrontier.Logics.Propositional.CSP.Affine
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program.PolyTime
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
