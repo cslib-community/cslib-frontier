@@ -1109,6 +1109,7 @@ public import CslibFrontier.Computability.Circuit.Rational.Runtime.Encode
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerSolution
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Rotation
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Closure
+public import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 public import CslibFrontier.Computability.Communication.InnerProductRank
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Foundations.Data.BitString.ShortMembers
