@@ -25,7 +25,7 @@ Concrete boundary checks exercising
 * Delivery/abort boundaries (`C = {0}`): arbitrary/malformed ciphertext delivery applies total
   `pvwDecrypt` without validation, repeated delivery and early delivery before choice are ignored,
   and `abort` is ignored after delivery while setting `.aborted` before delivery.
-* Public-API non-vacuity check instantiating `advantage_pvwOT_dummy_sampled_le_ideal` on `d23`.
+* Public-API non-vacuity check instantiating `advantage_pvwOT_dummy_sampled_le` on `d23`.
 -/
 
 set_option linter.privateModule false
@@ -67,96 +67,96 @@ example (m : Bool) :
 
 -- Boundary check: a non-canonical word (`[]`, since `SchnorrGroup.isElem` rejects `0`) is ignored
 -- by `deliverPK` when `C = {1}`.
-example (crs : PVWCRS) (msgs : OTMessages Bool) :
+example (crs : PVWCRS) (κ : ℕ) (msgs : OTMessages Bool) :
     let badPK : PVWRecvMsg := { a := [], b := [] }
     let st : PVWState := { senderMsgs := some msgs }
     schnorrDecodableGroups.isElem (d23, []) = false ∧
-      (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {1}).handle
+      (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {1}).handle
         (.inr (.inr (.inl (.deliverPK badPK))))).run st) = pure (.inr (.inl .ack), st) := by
   have hbad : schnorrDecodableGroups.isElem (d23, []) = false := by
     rw [schnorrDecodableGroups_isElem]; decide
   refine ⟨hbad, ?_⟩
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  simp [pvwFixedCRSMachine, StateT.run, h0, h1, hbad]
+  simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h0, h1, hbad]
 
 -- Boundary check: a non-canonical encoding of the valid group element `1` (`[true, false]`,
 -- trailing zero bit) is also rejected by `isElem` and ignored by `deliverPK` when `C = {1}`.
-example (crs : PVWCRS) (msgs : OTMessages Bool) :
+example (crs : PVWCRS) (κ : ℕ) (msgs : OTMessages Bool) :
     let nonCanon : List Bool := [true, false]
     let badPK : PVWRecvMsg := { a := nonCanon, b := nonCanon }
     let st : PVWState := { senderMsgs := some msgs }
     schnorrDecodableGroups.isElem (d23, nonCanon) = false ∧
-      (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {1}).handle
+      (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {1}).handle
         (.inr (.inr (.inl (.deliverPK badPK))))).run st) = pure (.inr (.inl .ack), st) := by
   have hbad : schnorrDecodableGroups.isElem (d23, [true, false]) = false := by
     rw [schnorrDecodableGroups_isElem]; decide
   refine ⟨hbad, ?_⟩
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  simp [pvwFixedCRSMachine, StateT.run, h0, h1, hbad]
+  simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h0, h1, hbad]
 
 /-! ### Delivery and abort state-machine boundaries (`C = {0}`) -/
 
 -- Boundary check (`C = {0}`): malformed/arbitrary ciphertext delivery applies total `pvwDecrypt`
 -- without validation and never aborts.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (garbage : PVWSendMsg) :
+example (crs : PVWCRS) (κ : ℕ) (rc : PVWRecvChoice) (garbage : PVWSendMsg) :
     let st : PVWState := { recvChoice := some rc }
-    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
+    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {0}).handle
         (.inr (.inr (.inl (.deliverCT garbage))))).run st) =
       pure (.inr (.inl .ack),
         { st with recvOut := some (.delivered (pvwDecrypt sg d23 rc.bit rc.rand garbage)) }) := by
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  simp [pvwFixedCRSMachine, StateT.run, h0, h1]
+  simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h0, h1]
 
 -- Boundary check (`C = {0}`): repeated delivery is ignored once `recvOut` is set.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (o : OTOutput Bool) (ct : PVWSendMsg) :
+example (crs : PVWCRS) (κ : ℕ) (rc : PVWRecvChoice) (o : OTOutput Bool) (ct : PVWSendMsg) :
     let st : PVWState := { recvChoice := some rc, recvOut := some o }
-    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
+    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {0}).handle
         (.inr (.inr (.inl (.deliverCT ct))))).run st) = pure (.inr (.inl .ack), st) := by
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  simp [pvwFixedCRSMachine, StateT.run, h1]
+  simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h1]
 
 -- Boundary check (`C = {0}`): delivery before the receiver chooses is ignored.
-example (crs : PVWCRS) (ct : PVWSendMsg) :
+example (crs : PVWCRS) (κ : ℕ) (ct : PVWSendMsg) :
     let st : PVWState := {}
-    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
+    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {0}).handle
         (.inr (.inr (.inl (.deliverCT ct))))).run st) = pure (.inr (.inl .ack), st) := by
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  simp [pvwFixedCRSMachine, StateT.run, h1]
+  simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h1]
 
 -- Boundary check (`C = {0}`): abort after delivery is ignored; abort before sets `.aborted`.
-example (crs : PVWCRS) (rc : PVWRecvChoice) (m : Bool) :
+example (crs : PVWCRS) (κ : ℕ) (rc : PVWRecvChoice) (m : Bool) :
     let stAfter : PVWState := { recvChoice := some rc, recvOut := some (.delivered m) }
     let stBefore : PVWState := { recvChoice := some rc }
-    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
+    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {0}).handle
         (.inr (.inr (.inl .abort)))).run stAfter) = pure (.inr (.inl .ack), stAfter) ∧
-    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs {0}).handle
+    (((pvwFixedCRSMachine schnorrDecodableGroups d23 crs κ {0}).handle
         (.inr (.inr (.inl .abort)))).run stBefore) =
       pure (.inr (.inl .ack), { stBefore with recvOut := some .aborted }) := by
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  constructor <;> simp [pvwFixedCRSMachine, StateT.run, h1]
+  constructor <;> simp [pvwFixedCRSMachine, pvwFixedCRSMachineWith, StateT.run, h1]
 
 /-! ### Public-API non-vacuity check on `d23` -/
 
 example (C : Finset (Fin 2)) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
     Game.advantage
       ((draw κ).eval.bind fun z =>
-        (exec (pvwOTProtocolIdeal schnorrDecodableGroups dConst) (dummyAdversary 2 _ _) C Z κ
+        (exec (pvwOTProtocol schnorrDecodableGroups dConst) (dummyAdversary 2 _ _) C Z κ
           z).eval)
       ((draw κ).eval.bind fun z =>
-        (exec (fot Bool).toProtocol (pvwOTSimIdeal schnorrDecodableGroups dConst) C Z κ
+        (exec (fot Bool).toProtocol (pvwOTSim schnorrDecodableGroups dConst) C Z κ
           z).eval) ≤
-      if (0 : Fin 2) ∈ C then 0
+      if (0 : Fin 2) ∈ C then (if (1 : Fin 2) ∈ C then 0 else 2 / 2 ^ κ)
       else
         Game.advantage
           (sg.ddhRealGame (fun _ => PMF.pure d23)
             (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ)
           (sg.ddhRandomGame (fun _ => PMF.pure d23)
             (pvwDDHDistinguisher schnorrDecodableGroups C Z draw) κ) +
-        (11 : ℝ≥0)⁻¹ := by
+        (11 : ℝ≥0)⁻¹ + 25 / 2 ^ κ := by
   simpa only [dConst, d23_order, Nat.cast_ofNat] using
-    advantage_pvwOT_dummy_sampled_le_ideal schnorrDecodableGroups dConst C Z draw κ
+    advantage_pvwOT_dummy_sampled_le schnorrDecodableGroups dConst C Z draw κ
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer
