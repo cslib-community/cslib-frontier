@@ -12,7 +12,7 @@ module
 -- `pdn_transferFunction_eq`, `pdnLTI_isExponentiallyStable`, `band₁`, `lt_inv_of_sq_eq`).
 import all CslibFrontierTests.AM62PxPDN
 import CslibFrontier.Algorithms.LinearAlgebra.StepBandCertificate
-import CslibFrontier.Foundations.Analysis.ODE.LaplaceTransferFunction
+import CslibFrontier.Foundations.Analysis.ODE.Feedback
 
 /-! # The rail droop of the AM62Px PDN after a load-current step
 
@@ -77,7 +77,7 @@ For every `ΔI ≥ 0` (amperes), with `droop ΔI t = -ΔV (t)` (volts):
 
 * `droop_zero`: `droop ΔI 0 = ΔI · L_par / τ ≈ 0.85 mV/A`, exactly; the jump `L_par di/dt` at the
   start of the edge.
-* `droop_le`, `droop_ge`: `0.5 mV/A · ΔI ≤ droop ΔI t ≤ 8 mV/A · ΔI` for every `t ≥ 0`. In
+* `droop_bounds`: `0.5 mV/A · ΔI ≤ droop ΔI t ≤ 8 mV/A · ΔI` for every `t ≥ 0`. In
   particular the rail never rises above its value before the step.
 * `droop_peak`: at some `t ≤ 1 µs`, `droop ΔI t ≥ 7.2 mV/A · ΔI`. The **maximum droop** is
   thus between `7.2` and `8 mV/A`.
@@ -211,18 +211,6 @@ theorem aeval_ofReal_ne_zero {cs : List ℚ} (h : posOn cs 0 none = true) {s : �
   rw [e]
   exact_mod_cast hp.ne'
 
-/-- At a real `s ≥ 0`, `1 + τ s ≠ 0`. -/
-theorem one_add_tau_ne_zero {s : ℝ} (hs : 0 ≤ s) : (1 + ((loadTau : ℚ) : ℂ) * s) ≠ 0 := by
-  have h : (0 : ℝ) < 1 + (loadTau : ℝ) * s := by
-    have : (0 : ℝ) ≤ (loadTau : ℝ) := by norm_num [loadTau]
-    positivity
-  intro h0
-  have := congrArg Complex.re h0
-  simp only [Complex.add_re, Complex.one_re, Complex.mul_re, Complex.ratCast_re,
-    Complex.ofReal_re, Complex.ratCast_im, Complex.ofReal_im, mul_zero, sub_zero,
-    Complex.zero_re] at this
-  linarith
-
 /-- The transfer function of `G` is `(1 + τ s)⁻¹ Z (s)`, with `Z` the driving-point impedance
 of `L`, at every real `s > 0`, from the checks of `droop_checks` stated for any `G`, `L` and
 `τ ≥ 0`. Stated for variables, so that the kernel checks this proof once, without unfolding the
@@ -291,18 +279,6 @@ theorem droop_transferFunction {s : ℝ} (hs : 0 < s) :
   rw [lump_realization]
   exact droop_transferFunction_lump hs
 
-/-- At a real `s ≥ 0`, `s I - A` is invertible for an exponentially stable `A`. -/
-theorem isUnit_of_isExponentiallyStable_real {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
-    (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) {s : ℝ} (hs : 0 ≤ s) :
-    IsUnit ((s : ℂ) • (1 : Matrix (Fin n) (Fin n) ℂ) - A.map (algebraMap ℝ ℂ)) := by
-  obtain ⟨_, α, hα, h⟩ := hA
-  by_contra hu
-  have hmem : (s : ℂ) ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) := by
-    rwa [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one]
-  have := re_le_of_forall_norm_le h hmem
-  simp only [Complex.ofReal_re] at this
-  linarith
-
 /-- At a real `s` with `χ (s) ≠ 0`, `s I - A` is invertible, for an accepted resolvent. -/
 theorem isUnit_of_charCoeffs {n : ℕ} {G : RatLTI n 1 1} (hc : G.resolventOk = true) {s : ℂ}
     (hs : aeval s (ofCoeffList G.charCoeffs) ≠ 0) :
@@ -325,8 +301,9 @@ theorem droop_transferFunction_pdn {s : ℝ} (hs : 0 < s) :
   obtain ⟨-, hL, -, -, hpL, -⟩ := droop_checks
   have e : drivingPointImpedance pdnLTI.toSystem s = drivingPointImpedance lumpLTI.toSystem s := by
     unfold drivingPointImpedance
-    rw [pdn_transferFunction_eq (isUnit_of_isExponentiallyStable_real pdnLTI_isExponentiallyStable
-      hs.le) (isUnit_of_charCoeffs hL (aeval_ofReal_ne_zero hpL hs.le))]
+    rw [pdn_transferFunction_eq (LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
+      (Matrix.isHurwitz_iff_isExponentiallyStable.2 pdnLTI_isExponentiallyStable)
+      (by simpa using hs.le)) (isUnit_of_charCoeffs hL (aeval_ofReal_ne_zero hpL hs.le))]
   rw [droop_transferFunction_lump hs, pdn_realization]
   exact congrArg _ e.symm
 
