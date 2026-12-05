@@ -84,6 +84,13 @@ noncomputable def sampleReedSolomonEncodedPath (width : ℕ) (table : List (List
   OracleComp.iterate (Nat.clog 2 (parent.length - 5))
     (ReedSolomonEncodedPath.advance width table) ⟨[], parent⟩
 
+/-- An already terminal basis is returned with no frames or random draws. -/
+theorem sampleReedSolomonEncodedPath_of_small (width : ℕ) (table : List (List (List Bool)))
+    {parent : List (List Bool)} (hsmall : parent.length ≤ 6) :
+    sampleReedSolomonEncodedPath width table parent = pure ⟨[], parent⟩ := by
+  have hclock := Nat.clog_of_right_le_one (b := 2) (show parent.length - 5 ≤ 1 by omega)
+  rw [sampleReedSolomonEncodedPath, hclock, OracleComp.iterate_zero]
+
 /-- The encoded traversal spends at most `k + 4 * Nat.clog 2 (k - 5)` binary requests
 on any sequence of replies, where `k` is the number of root basis words. The cost
 of each request is `cost 1`. No validity assumption on the encoding is needed. -/
