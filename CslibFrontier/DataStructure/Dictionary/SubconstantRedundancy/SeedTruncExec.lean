@@ -53,8 +53,9 @@ Material deviations from [LiLiangYuZhou2024, Section 5.5, Algorithm 4]:
 * `TreeSchedule.GoodTrunc.validPrimBounds`, `TreeSchedule.mem_support_initIdealTrunc`,
   `TreeSchedule.mem_support_stepIdealTrunc`, `TreeSchedule.stepIdealTrunc_rehashed_eq`: occupancy,
   support, and resampling-mask invariants of the idealized envelopes.
-* `TreeSchedule.execRehashSubtreeSeeds_fuel_zero`, `TreeSchedule.execInitSeeds_fuel_zero`:
-  immediate abort at `fuel = 0`.
+* `TreeSchedule.execRehashSubtreeSeeds_of_depth_lt`,
+  `TreeSchedule.execRehashSubtreeSeeds_fuel_zero`, `TreeSchedule.execInitSeeds_fuel_zero`:
+  out-of-range level failure (`P.depth < ℓ₀`) and immediate abort at `fuel = 0`.
 * `TreeSchedule.queriesSatisfy_execRehashSubtreeSeeds`, `TreeSchedule.queriesSatisfy_execInitSeeds`:
   level-range query containment (`ℓ₀ ≤ j ≤ P.depth` and `j ≤ P.depth`).
 * `TreeSchedule.mem_support_execRehashSubtreeSeeds`, `TreeSchedule.mem_support_execInitSeeds`:
@@ -121,9 +122,10 @@ def TruncSeeds.lastRow {P : TreeSchedule} {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
     (ts : P.TruncSeeds (ℓ + 1)) : Fin (P.numNodes ℓ) → P.NodeSeed ℓ :=
   ts.seed ℓ (Nat.lt_succ_self ℓ) hℓ
 
-/-- Extend `anc : P.TruncSeeds ℓ` with a level-`ℓ` seed row (`ℓ ≤ P.depth`). -/
+/-- Extend `anc : P.TruncSeeds ℓ` with a level-`ℓ` seed row; when `ℓ > P.depth`, no stored level
+`j ≤ P.depth` reaches `j = ℓ`, so `row` is unused and `anc.extend row` widens the level bound. -/
 @[expose]
-def TruncSeeds.extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ) (_hℓ : ℓ ≤ P.depth)
+def TruncSeeds.extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
     (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) : P.TruncSeeds (ℓ + 1) where
   seed j hj hjd u :=
     if h : j < ℓ then anc.seed j h hjd u
@@ -132,24 +134,24 @@ def TruncSeeds.extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ) (_
       Eq.ndrec (motive := fun m => Fin (P.numNodes m) → P.NodeSeed m) row heq.symm u
 
 private theorem TruncSeeds.extend_seed_lt {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
-    (hℓ : ℓ ≤ P.depth) (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (hj : j < ℓ) (hjd : j ≤ P.depth)
+    (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (hj : j < ℓ) (hjd : j ≤ P.depth)
     (u : Fin (P.numNodes j)) :
-    (anc.extend hℓ row).seed j (Nat.lt_succ_of_lt hj) hjd u = anc.seed j hj hjd u := by
+    (anc.extend row).seed j (Nat.lt_succ_of_lt hj) hjd u = anc.seed j hj hjd u := by
   dsimp only [extend]; rw [dite_eq_left hj]
 
 private theorem TruncSeeds.extend_seed_eq {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
     (hℓ : ℓ ≤ P.depth) (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (v : Fin (P.numNodes ℓ)) :
-    (anc.extend hℓ row).seed ℓ (Nat.lt_succ_self ℓ) hℓ v = row v := by
+    (anc.extend row).seed ℓ (Nat.lt_succ_self ℓ) hℓ v = row v := by
   dsimp only [extend]; rw [dite_eq_right (Nat.lt_irrefl ℓ)]
 
 private theorem TruncSeeds.primSetAt_extend_eq {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
-    (hℓ : ℓ ≤ P.depth) (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (S : Finset (Fin P.paddedUniv))
+    (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (S : Finset (Fin P.paddedUniv))
     (hjℓ : j ≤ ℓ) (hjd : j ≤ P.depth) (u : Fin (P.numNodes j)) :
-    (anc.extend hℓ row).toFull.primSetAt S j hjd u = anc.toFull.primSetAt S j hjd u := by
+    (anc.extend row).toFull.primSetAt S j hjd u = anc.toFull.primSetAt S j hjd u := by
   refine SeedAssignment.primSetAt_congr_ancestors S hjd u fun i hi => ?_
   have hiℓ : i < ℓ := Nat.lt_of_lt_of_le hi hjℓ
-  rw [(anc.extend hℓ row).toFull_seed (Nat.lt_succ_of_lt hiℓ), anc.toFull_seed hiℓ,
-    anc.extend_seed_lt hℓ row hiℓ]
+  rw [(anc.extend row).toFull_seed (Nat.lt_succ_of_lt hiℓ), anc.toFull_seed hiℓ,
+    anc.extend_seed_lt row hiℓ]
 
 /-- Project a full `SeedAssignment` onto `TruncSeeds P ℓ`. -/
 @[expose]
@@ -215,7 +217,7 @@ noncomputable def initIdealTrunc (P : TreeSchedule) :
   | ℓ + 1, hℓ1, S₀ => do
     let anc ← P.initIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S₀
     let hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
-    anc.extend hℓ <$> OracleComp.pi fun v : Fin (P.numNodes ℓ) =>
+    anc.extend <$> OracleComp.pi fun v : Fin (P.numNodes ℓ) =>
       P.queryGoodOrArb ℓ hℓ (anc.toFull.primSetAt S₀ ℓ hℓ v)
 
 open Classical in
@@ -236,7 +238,7 @@ noncomputable def stepIdealTrunc (P : TreeSchedule) :
     let need (v : Fin (P.numNodes ℓ)) : Bool :=
       res.parentRehashed v ||
         !decide (P.IsGoodNodeSeed ℓ (ts.lastRow hℓ v) (res.seeds.toFull.primSetAt S' ℓ hℓ v))
-    (fun row => ⟨res.seeds.extend hℓ row, fun _ => need⟩) <$>
+    (fun row => ⟨res.seeds.extend row, fun _ => need⟩) <$>
       OracleComp.pi fun v : Fin (P.numNodes ℓ) =>
       if need v then P.queryGoodOrArb ℓ hℓ (res.seeds.toFull.primSetAt S' ℓ hℓ v)
       else pure (ts.lastRow hℓ v)
@@ -254,14 +256,47 @@ theorem mem_support_initIdealTrunc {P : TreeSchedule} :
     obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
     rw [OracleComp.mem_supportWith_pi_iff] at hrow
     refine ⟨hS₀, fun j hj hjd u => ?_⟩
-    rw [anc.primSetAt_extend_eq (Nat.le_of_succ_le_succ hℓ1) row S₀ (Nat.le_of_lt_succ hj) hjd u]
+    rw [anc.primSetAt_extend_eq row S₀ (Nat.le_of_lt_succ hj) hjd u]
     by_cases hjℓ : j < ℓ
-    · rw [anc.extend_seed_lt (Nat.le_of_succ_le_succ hℓ1) row hjℓ hjd u]
+    · rw [anc.extend_seed_lt row hjℓ hjd u]
       exact hg_anc.2 j hjℓ hjd u
     · obtain rfl : j = ℓ := by omega
       rw [anc.extend_seed_eq hjd row u]
       exact P.isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hjd
         (hg_anc.validPrimBounds hjd u) (hrow u)
+
+private theorem mem_support_stepIdealTrunc_ancestors {P : TreeSchedule} :
+    ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth + 1) (S' : Finset (Fin P.paddedUniv)) (ts : P.TruncSeeds ℓ)
+      {res : P.StepTruncResult ℓ},
+      res ∈ (P.stepIdealTrunc ℓ hℓ S' ts).support →
+      ∀ (hpos : 0 < ℓ) (v : Fin (P.numNodes (ℓ - 1))), res.rehashed hpos v = false →
+        ∀ (j : ℕ) (hj : j ≤ ℓ - 1),
+          res.seeds.seed j (by omega) (by omega) (P.ancestorAt hj v) =
+            ts.seed j (by omega) (by omega) (P.ancestorAt hj v)
+  | 0, _, _, _, _, _, hpos, _, _, _, _ => absurd hpos (Nat.lt_irrefl 0)
+  | ℓ + 1, hℓ1, S', ts, _, hres, _, v, hv, j, hj => by
+    classical
+    dsimp only [stepIdealTrunc] at hres
+    obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
+    obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
+    rw [OracleComp.mem_supportWith_pi_iff] at hrow
+    have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
+    obtain ⟨hp, _⟩ := Bool.or_eq_false_iff.mp hv
+    by_cases hjℓ : j < ℓ
+    · cases ℓ with
+      | zero => omega
+      | succ m =>
+        have hjm : j ≤ m := Nat.le_of_lt_succ hjℓ
+        rw [res_m.seeds.extend_seed_lt row hjℓ (by omega), P.ancestorAt_succ hjm v]
+        exact mem_support_stepIdealTrunc_ancestors (m + 1) (Nat.le_of_succ_le hℓ1) S'
+          ts.restrict hres_m (Nat.succ_pos m) (P.parentNode m v) hp j hjm
+    · obtain rfl : j = ℓ := by omega
+      have hv' := hrow v
+      split_ifs at hv' with hneed
+      · exact Bool.noConfusion (hneed.symm.trans hv)
+      · have hveq : row v = ts.lastRow hℓ v := OracleComp.eq_of_mem_supportWith_pure hv'
+        simpa only [P.ancestorAt_refl, res_m.seeds.extend_seed_eq hℓ row v,
+          TruncSeeds.lastRow] using hveq
 
 /-- Every supported output `res` of `stepIdealTrunc ℓ hℓ S' ts` satisfies `GoodTrunc ℓ S'`, and
 when `hpos : 0 < ℓ` preserves all ancestor seeds along any un-rehashed node `v`
@@ -278,53 +313,27 @@ theorem mem_support_stepIdealTrunc {P : TreeSchedule} :
   | 0, _, _, hS', _, _, _ =>
     ⟨⟨hS', fun _ hj => absurd hj (Nat.not_lt_zero _)⟩, fun h => absurd h (Nat.lt_irrefl 0)⟩
   | ℓ + 1, hℓ1, S', hS', ts, _, hres => by
+    refine ⟨?_, mem_support_stepIdealTrunc_ancestors (ℓ + 1) hℓ1 S' ts hres⟩
     classical
     dsimp only [stepIdealTrunc] at hres
     obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-    obtain ⟨hg_m, hfix_m⟩ :=
-      mem_support_stepIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S' hS' ts.restrict hres_m
+    have hg_m := (mem_support_stepIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S' hS' ts.restrict hres_m).1
     obtain ⟨row, hrow, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
     rw [OracleComp.mem_supportWith_pi_iff] at hrow
     have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
-    have hspec (v : Fin (P.numNodes ℓ)) :
-        P.IsGoodNodeSeed ℓ (row v) (res_m.seeds.toFull.primSetAt S' ℓ hℓ v) ∧
-        ((res_m.parentRehashed v ||
-          !decide (P.IsGoodNodeSeed ℓ (ts.lastRow hℓ v)
-            (res_m.seeds.toFull.primSetAt S' ℓ hℓ v))) = false →
-          res_m.parentRehashed v = false ∧ row v = ts.lastRow hℓ v) := by
-      have hv := hrow v
-      cases hneed : res_m.parentRehashed v ||
-          !decide (P.IsGoodNodeSeed ℓ (ts.lastRow hℓ v)
-            (res_m.seeds.toFull.primSetAt S' ℓ hℓ v)) with
-      | true =>
-        simp only [hneed, ↓reduceIte] at hv
-        exact ⟨P.isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hℓ
-          (hg_m.validPrimBounds hℓ v) hv, fun h => Bool.noConfusion h⟩
-      | false =>
-        simp only [hneed, Bool.false_eq_true, ↓reduceIte] at hv
-        have heq : row v = ts.lastRow hℓ v := OracleComp.eq_of_mem_supportWith_pure hv
-        obtain ⟨hp, hng⟩ := Bool.or_eq_false_iff.mp hneed
-        have hgood : P.IsGoodNodeSeed ℓ (ts.lastRow hℓ v)
-            (res_m.seeds.toFull.primSetAt S' ℓ hℓ v) := by
-          simpa only [Bool.not_eq_false', decide_eq_true_eq] using hng
-        exact ⟨heq.symm ▸ hgood, fun _ => ⟨hp, heq⟩⟩
-    refine ⟨⟨hS', fun j hj hjd u => ?_⟩, fun _ v hv j hj => ?_⟩
-    · rw [res_m.seeds.primSetAt_extend_eq hℓ row S' (Nat.le_of_lt_succ hj) hjd u]
-      by_cases hjℓ : j < ℓ
-      · rw [res_m.seeds.extend_seed_lt hℓ row hjℓ hjd u]; exact hg_m.2 j hjℓ hjd u
-      · obtain rfl : j = ℓ := by omega
-        rw [res_m.seeds.extend_seed_eq hjd row u]; exact (hspec u).1
-    · obtain ⟨hp, hveq⟩ := (hspec v).2 hv
-      by_cases hjℓ : j < ℓ
-      · cases ℓ with
-        | zero => omega
-        | succ m =>
-          have hjm : j ≤ m := Nat.le_of_lt_succ hjℓ
-          rw [res_m.seeds.extend_seed_lt hℓ row hjℓ (by omega), P.ancestorAt_succ hjm v]
-          exact hfix_m (Nat.succ_pos m) (P.parentNode m v) hp j hjm
-      · obtain rfl : j = ℓ := by omega
-        simpa only [P.ancestorAt_refl, res_m.seeds.extend_seed_eq hℓ row v,
-          TruncSeeds.lastRow] using hveq
+    refine ⟨hS', fun j hj hjd u => ?_⟩
+    rw [res_m.seeds.primSetAt_extend_eq row S' (Nat.le_of_lt_succ hj) hjd u]
+    by_cases hjℓ : j < ℓ
+    · rw [res_m.seeds.extend_seed_lt row hjℓ hjd u]; exact hg_m.2 j hjℓ hjd u
+    · obtain rfl : j = ℓ := by omega
+      rw [res_m.seeds.extend_seed_eq hjd row u]
+      have hv := hrow u
+      split_ifs at hv with hneed
+      · exact P.isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb hjd
+          (hg_m.validPrimBounds hjd u) hv
+      · rw [OracleComp.eq_of_mem_supportWith_pure hv]
+        have hng := (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hneed)).2
+        simpa only [Bool.not_eq_false', decide_eq_true_eq] using hng
 
 /-! ## Section 3: Fuel-Bounded Uniform-Seed Breadth-First Subtree Samplers -/
 
@@ -337,21 +346,24 @@ private noncomputable def execRehashSubtreeTrunc (P : TreeSchedule) (fuel : ℕ)
     let oanc ← P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds ℓ (Nat.le_of_succ_le hℓ1)
     let hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
     oanc.elim (pure none) fun anc =>
-      Option.map (anc.extend hℓ) <$> OracleComp.piOption fun v : Fin (P.numNodes ℓ) =>
+      Option.map anc.extend <$> OracleComp.piOption fun v : Fin (P.numNodes ℓ) =>
         if P.InSubtree ℓ₀ u₀ ℓ v then
           P.sampleGoodNodeSeed fuel ℓ (anc.toFull.primSetAt S' ℓ hℓ v)
         else pure (some (seeds.seed ℓ hℓ v))
 
 /-- `noncomputable` fuel-bounded breadth-first subtree seed sampler (intermediate seed-only model
 of [LiLiangYuZhou2024, Section 5.5, Algorithm 4], deviating from the paper's unbounded depth-first
-resampling and key/table reconstruction): for a valid subtree root `(ℓ₀, u₀)` (`ℓ₀ ≤ P.depth`),
-resamples uniform candidate seeds in `InSubtree ℓ₀ u₀` top-down up to `fuel` attempts per node
-using classical decidability of `IsGoodNodeSeed` while preserving `seeds` verbatim outside
-`InSubtree ℓ₀ u₀`, returning `none` upon fuel exhaustion. -/
+resampling and key/table reconstruction): when `ℓ₀ ≤ P.depth`, resamples uniform candidate seeds
+in `InSubtree ℓ₀ u₀` top-down up to `fuel` attempts per node using classical decidability of
+`IsGoodNodeSeed` while preserving `seeds` verbatim outside `InSubtree ℓ₀ u₀`, returning `none`
+upon fuel exhaustion; when `ℓ₀ > P.depth`, fails immediately with `pure none`. -/
 noncomputable def execRehashSubtreeSeeds (P : TreeSchedule) (fuel : ℕ)
-    (S' : Finset (Fin P.paddedUniv)) (ℓ₀ : ℕ) (_hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀))
+    (S' : Finset (Fin P.paddedUniv)) (ℓ₀ : ℕ) (u₀ : Fin (P.numNodes ℓ₀))
     (seeds : P.SeedAssignment) : OracleComp P.seedDrawSpec (Option P.SeedAssignment) :=
-  Option.map TruncSeeds.toFull <$> P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds (P.depth + 1) le_rfl
+  if ℓ₀ ≤ P.depth then
+    Option.map TruncSeeds.toFull <$> P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds (P.depth + 1)
+      le_rfl
+  else pure none
 
 /-- `noncomputable` fuel-bounded top-down initial seed sampler (seed-only model of
 [LiLiangYuZhou2024, Section 5.5, Algorithm 4] from the root): specializes `execRehashSubtreeSeeds`
@@ -359,7 +371,15 @@ to the full tree rooted at `(0, 0)`. -/
 @[expose]
 noncomputable def execInitSeeds (P : TreeSchedule) (fuel : ℕ) (S₀ : Finset (Fin P.paddedUniv)) :
     OracleComp P.seedDrawSpec (Option P.SeedAssignment) :=
-  P.execRehashSubtreeSeeds fuel S₀ 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩ ⟨fun _ _ _ => default⟩
+  P.execRehashSubtreeSeeds fuel S₀ 0 ⟨0, P.numNodes_pos 0⟩ ⟨fun _ _ _ => default⟩
+
+/-- Out-of-range subtree roots (`P.depth < ℓ₀`) fail immediately with `pure none`. -/
+theorem execRehashSubtreeSeeds_of_depth_lt (P : TreeSchedule) (fuel : ℕ)
+    (S' : Finset (Fin P.paddedUniv)) {ℓ₀ : ℕ} (hgt : P.depth < ℓ₀) (u₀ : Fin (P.numNodes ℓ₀))
+    (seeds : P.SeedAssignment) :
+    P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds = pure none := by
+  dsimp only [execRehashSubtreeSeeds]
+  exact ite_eq_right (Nat.not_le_of_gt hgt)
 
 private theorem inSubtree_zero (P : TreeSchedule) (u₀ : Fin (P.numNodes 0)) (j : ℕ)
     (v : Fin (P.numNodes j)) : P.InSubtree 0 u₀ j v :=
@@ -380,8 +400,7 @@ private theorem execRehashSubtreeTrunc_le (P : TreeSchedule) (fuel : ℕ)
     refine congrArg (fun t => (pure (some t) : OracleComp P.seedDrawSpec _)) ?_
     ext j hj hjd u
     by_cases hjℓ : j < ℓ
-    · exact (P.truncOfSeeds ℓ seeds).extend_seed_lt (Nat.le_of_succ_le_succ hℓ1)
-        (seeds.seed ℓ _) hjℓ hjd u
+    · exact (P.truncOfSeeds ℓ seeds).extend_seed_lt (seeds.seed ℓ _) hjℓ hjd u
     · obtain rfl : ℓ = j := by omega
       exact (P.truncOfSeeds ℓ seeds).extend_seed_eq hjd (seeds.seed ℓ _) u
 
@@ -406,25 +425,26 @@ private theorem execRehashSubtreeTrunc_fuel_zero (P : TreeSchedule)
               ((P.truncOfSeeds ℓ seeds).toFull.primSetAt S' ℓ (Nat.le_of_succ_le_succ hℓ1) v)
           else pure (some (seeds.seed ℓ (Nat.le_of_succ_le_succ hℓ1) v)))
         u₀
-        (fun v hv => ⟨seeds.seed ℓ (Nat.le_of_succ_le_succ hℓ1) v,
+        (fun v hv => ⟨some (seeds.seed ℓ (Nat.le_of_succ_le_succ hℓ1) v),
           ite_eq_right fun hsub => hv.ne (by simpa only [P.ancestorAt_refl] using hsub.2)⟩)
         (by rw [ite_eq_left (P.inSubtree_refl u₀)]; rfl)
       rw [hpi, map_pure]; rfl
 
-/-- With `fuel = 0` and `ℓ₀ ≤ P.depth`, `execRehashSubtreeSeeds` aborts immediately with
-`pure none`. -/
+/-- With `fuel = 0`, `execRehashSubtreeSeeds` aborts immediately with `pure none`. -/
 theorem execRehashSubtreeSeeds_fuel_zero (P : TreeSchedule) (S' : Finset (Fin P.paddedUniv))
-    {ℓ₀ : ℕ} (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀)) (seeds : P.SeedAssignment) :
-    P.execRehashSubtreeSeeds 0 S' ℓ₀ hℓ₀ u₀ seeds = pure none := by
+    (ℓ₀ : ℕ) (u₀ : Fin (P.numNodes ℓ₀)) (seeds : P.SeedAssignment) :
+    P.execRehashSubtreeSeeds 0 S' ℓ₀ u₀ seeds = pure none := by
   dsimp only [execRehashSubtreeSeeds]
-  rw [execRehashSubtreeTrunc_fuel_zero P S' u₀ seeds (P.depth + 1) le_rfl (Nat.lt_succ_of_le hℓ₀),
-    map_pure]
-  rfl
+  split_ifs with hℓ₀
+  · rw [execRehashSubtreeTrunc_fuel_zero P S' u₀ seeds (P.depth + 1) le_rfl
+      (Nat.lt_succ_of_le hℓ₀), map_pure]
+    rfl
+  · rfl
 
 /-- With `fuel = 0`, `execInitSeeds` aborts immediately with `pure none`. -/
 theorem execInitSeeds_fuel_zero (P : TreeSchedule) (S₀ : Finset (Fin P.paddedUniv)) :
     P.execInitSeeds 0 S₀ = pure none :=
-  P.execRehashSubtreeSeeds_fuel_zero S₀ (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩ ⟨fun _ _ _ => default⟩
+  P.execRehashSubtreeSeeds_fuel_zero S₀ 0 ⟨0, P.numNodes_pos 0⟩ ⟨fun _ _ _ => default⟩
 
 private theorem queriesSatisfy_sampleGoodNodeSeed {P : TreeSchedule} {p : ℕ → Prop}
     (fuel ℓ : ℕ) (s : Finset (P.PrimId ℓ)) (hℓ : p ℓ) :
@@ -460,20 +480,23 @@ private theorem queriesSatisfy_execRehashSubtreeTrunc (P : TreeSchedule) (fuel :
 /-- Level-range query containment: every seed-draw query issued by `execRehashSubtreeSeeds` targets
 a level `j` in `[ℓ₀, P.depth]` (zero queries at levels `< ℓ₀` or `> P.depth`). -/
 theorem queriesSatisfy_execRehashSubtreeSeeds (P : TreeSchedule) (fuel : ℕ)
-    (S' : Finset (Fin P.paddedUniv)) (ℓ₀ : ℕ) (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀))
+    (S' : Finset (Fin P.paddedUniv)) (ℓ₀ : ℕ) (u₀ : Fin (P.numNodes ℓ₀))
     (seeds : P.SeedAssignment) :
     OracleComp.QueriesSatisfy (fun j => ℓ₀ ≤ j ∧ j ≤ P.depth)
-      (P.execRehashSubtreeSeeds fuel S' ℓ₀ hℓ₀ u₀ seeds) :=
-  ((OracleComp.queriesSatisfy_map_iff _ _).mpr
-    (P.queriesSatisfy_execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds (P.depth + 1) le_rfl)).mono
-    fun _ ⟨h1, h2⟩ => ⟨h1, Nat.le_of_lt_succ h2⟩
+      (P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds) := by
+  dsimp only [execRehashSubtreeSeeds]
+  split_ifs
+  · exact ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (P.queriesSatisfy_execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds (P.depth + 1) le_rfl)).mono
+      fun _ ⟨h1, h2⟩ => ⟨h1, Nat.le_of_lt_succ h2⟩
+  · exact OracleComp.QueriesSatisfy.pure none
 
 /-- Level-range query containment: every seed-draw query issued by `execInitSeeds` targets a valid
 tree level `j ≤ P.depth`. -/
 theorem queriesSatisfy_execInitSeeds (P : TreeSchedule) (fuel : ℕ)
     (S₀ : Finset (Fin P.paddedUniv)) :
     OracleComp.QueriesSatisfy (fun j => j ≤ P.depth) (P.execInitSeeds fuel S₀) :=
-  (P.queriesSatisfy_execRehashSubtreeSeeds fuel S₀ 0 (Nat.zero_le _) ⟨0, P.numNodes_pos 0⟩
+  (P.queriesSatisfy_execRehashSubtreeSeeds fuel S₀ 0 ⟨0, P.numNodes_pos 0⟩
     ⟨fun _ _ _ => default⟩).mono fun _ h => h.2
 
 private theorem mem_support_execRehashSubtreeTrunc {P : TreeSchedule} {fuel : ℕ}
@@ -499,21 +522,20 @@ private theorem mem_support_execRehashSubtreeTrunc {P : TreeSchedule} {fuel : �
       cases orow with
       | none => simp at hmap
       | some row =>
-        have hℓ : ℓ ≤ P.depth := Nat.le_of_succ_le_succ hℓ1
-        obtain rfl : anc.extend hℓ row = _ := Option.some.inj hmap
+        obtain rfl : anc.extend row = _ := Option.some.inj hmap
         obtain ⟨hsub_anc, hoff_anc⟩ :=
           mem_support_execRehashSubtreeTrunc ℓ (Nat.le_of_succ_le hℓ1) hoanc
         refine ⟨fun j hj hjd u hsub => ?_, fun j hj hjd u hnot => ?_⟩
-        · rw [anc.primSetAt_extend_eq hℓ row S' (Nat.le_of_lt_succ hj) hjd u]
+        · rw [anc.primSetAt_extend_eq row S' (Nat.le_of_lt_succ hj) hjd u]
           by_cases hjℓ : j < ℓ
-          · rw [anc.extend_seed_lt hℓ row hjℓ hjd u]; exact hsub_anc j hjℓ hjd u hsub
+          · rw [anc.extend_seed_lt row hjℓ hjd u]; exact hsub_anc j hjℓ hjd u hsub
           · obtain rfl : j = ℓ := by omega
             rw [anc.extend_seed_eq hjd row u]
             have hv := (OracleComp.mem_supportWith_piOption_iff _).mp horow u
             rw [ite_eq_left hsub] at hv
             exact (OracleComp.mem_supportWith_retry hv).1
         · by_cases hjℓ : j < ℓ
-          · rw [anc.extend_seed_lt hℓ row hjℓ hjd u]; exact hoff_anc j hjℓ hjd u hnot
+          · rw [anc.extend_seed_lt row hjℓ hjd u]; exact hoff_anc j hjℓ hjd u hnot
           · obtain rfl : j = ℓ := by omega
             rw [anc.extend_seed_eq hjd row u]
             have hv := (OracleComp.mem_supportWith_piOption_iff _).mp horow u
@@ -523,35 +545,37 @@ private theorem mem_support_execRehashSubtreeTrunc {P : TreeSchedule} {fuel : �
 /-- Support goodness and verbatim off-subtree seed preservation for `execRehashSubtreeSeeds`. -/
 theorem mem_support_execRehashSubtreeSeeds {P : TreeSchedule} {fuel : ℕ}
     {S' : Finset (Fin P.paddedUniv)} (hS' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0)
-    {ℓ₀ : ℕ} {hℓ₀ : ℓ₀ ≤ P.depth} {u₀ : Fin (P.numNodes ℓ₀)} {seeds : P.SeedAssignment}
+    {ℓ₀ : ℕ} {u₀ : Fin (P.numNodes ℓ₀)} {seeds : P.SeedAssignment}
     (hoff : ∀ (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j w →
         P.IsGoodNodeSeed j (seeds.seed j hj w) (seeds.primSetAt S' j hj w))
     {seeds' : P.SeedAssignment}
-    (hs' : some seeds' ∈ (P.execRehashSubtreeSeeds fuel S' ℓ₀ hℓ₀ u₀ seeds).support) :
+    (hs' : some seeds' ∈ (P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds).support) :
     seeds'.AllGoodSeeds S' ∧
       ∀ (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
         ¬ P.InSubtree ℓ₀ u₀ j w → seeds'.seed j hj w = seeds.seed j hj w := by
   dsimp only [execRehashSubtreeSeeds] at hs'
-  obtain ⟨ots, hots, hmap⟩ := OracleComp.mem_supportWith_map_iff.mp hs'
-  cases ots with
-  | none => simp at hmap
-  | some ts =>
-    obtain rfl : ts.toFull = seeds' := Option.some.inj hmap
-    obtain ⟨hsub, hloc⟩ := mem_support_execRehashSubtreeTrunc (P.depth + 1) le_rfl hots
-    have hloc' (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
-        (hnot : ¬ P.InSubtree ℓ₀ u₀ j w) : ts.toFull.seed j hj w = seeds.seed j hj w := by
-      rw [ts.toFull_seed (Nat.lt_succ_of_le hj) hj w]
-      exact hloc j (Nat.lt_succ_of_le hj) hj w hnot
-    refine ⟨⟨hS', fun j hj w => ?_⟩, hloc'⟩
-    by_cases hs : P.InSubtree ℓ₀ u₀ j w
-    · rw [ts.toFull_seed (Nat.lt_succ_of_le hj) hj w]
-      exact hsub j (Nat.lt_succ_of_le hj) hj w hs
-    · have hp_eq : ts.toFull.primSetAt S' j hj w = seeds.primSetAt S' j hj w :=
-        SeedAssignment.primSetAt_congr_ancestors S' hj w fun i hi =>
-          hloc' i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hs)
-      rw [hloc' j hj w hs, hp_eq]
-      exact hoff j hj w hs
+  split_ifs at hs'
+  · obtain ⟨ots, hots, hmap⟩ := OracleComp.mem_supportWith_map_iff.mp hs'
+    cases ots with
+    | none => simp at hmap
+    | some ts =>
+      obtain rfl : ts.toFull = seeds' := Option.some.inj hmap
+      obtain ⟨hsub, hloc⟩ := mem_support_execRehashSubtreeTrunc (P.depth + 1) le_rfl hots
+      have hloc' (j : ℕ) (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
+          (hnot : ¬ P.InSubtree ℓ₀ u₀ j w) : ts.toFull.seed j hj w = seeds.seed j hj w := by
+        rw [ts.toFull_seed (Nat.lt_succ_of_le hj) hj w]
+        exact hloc j (Nat.lt_succ_of_le hj) hj w hnot
+      refine ⟨⟨hS', fun j hj w => ?_⟩, hloc'⟩
+      by_cases hs : P.InSubtree ℓ₀ u₀ j w
+      · rw [ts.toFull_seed (Nat.lt_succ_of_le hj) hj w]
+        exact hsub j (Nat.lt_succ_of_le hj) hj w hs
+      · have hp_eq : ts.toFull.primSetAt S' j hj w = seeds.primSetAt S' j hj w :=
+          SeedAssignment.primSetAt_congr_ancestors S' hj w fun i hi =>
+            hloc' i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hs)
+        rw [hloc' j hj w hs, hp_eq]
+        exact hoff j hj w hs
+  · simp at hs'
 
 /-- Every `some seeds` in the support of `execInitSeeds fuel S₀` satisfies `AllGoodSeeds S₀`. -/
 theorem mem_support_execInitSeeds {P : TreeSchedule} {fuel : ℕ}
@@ -623,10 +647,10 @@ theorem evalWith_execRehashSubtreeSeeds_none_le {P : TreeSchedule} (hcr : P.Conc
       P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
         (seeds.primSetAt S' j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))) :
     OracleComp.evalWith P.seedDrawLaw
-        (P.execRehashSubtreeSeeds fuel S' ℓ₀ hℓ₀ u₀ seeds) none ≤
+        (P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds) none ≤
       (P.sumNumNodes (P.depth + 1) : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ fuel := by
   dsimp only [execRehashSubtreeSeeds]
-  rw [OracleComp.evalWith_map_option_none]
+  rw [ite_eq_left hℓ₀, OracleComp.evalWith_map_option_none]
   exact evalWith_execRehashSubtreeTrunc_none_le hcr fuel hS' hℓ₀ hanc₀ (P.depth + 1) le_rfl
 
 /-- Geometric failure decay for `execInitSeeds`: under `P.ConcentrationReady` and root occupancy
@@ -677,7 +701,7 @@ private theorem domPartial_execInitTrunc {P : TreeSchedule} (hcr : P.Concentrati
     simp only [P.inSubtree_zero ⟨0, P.numNodes_pos 0⟩, ↓reduceIte]
     exact (OracleComp.domPartial_piOption fun v =>
       domPartial_sampleGoodNodeSeed hcr fuel w hℓ (hg_anc.validPrimBounds hℓ v)).map
-      (anc.extend hℓ)
+      anc.extend
 
 /-- Pointwise `some`-probability and factor-`2` level-weighted expected-cost domination of
 `execInitSeeds fuel S₀` by `TruncSeeds.toFull <$> initIdealTrunc (depth + 1) le_rfl S₀` for every
@@ -687,19 +711,21 @@ theorem domPartial_execInitSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (w : ℕ → ℝ≥0∞) {S₀ : Finset (Fin P.paddedUniv)} (hS₀ : P.nLow 0 ≤ #S₀ ∧ #S₀ ≤ P.nHigh 0) :
     OracleComp.DomPartial P.seedDrawLaw w (P.goodSeedLaw hcr) (fun q => w q.lvl) 2
       (P.execInitSeeds fuel S₀)
-      (TruncSeeds.toFull <$> P.initIdealTrunc (P.depth + 1) le_rfl S₀) :=
-  (domPartial_execInitTrunc hcr fuel w (P.depth + 1) le_rfl hS₀).map TruncSeeds.toFull
+      (TruncSeeds.toFull <$> P.initIdealTrunc (P.depth + 1) le_rfl S₀) := by
+  dsimp only [execInitSeeds, execRehashSubtreeSeeds]
+  rw [ite_eq_left (Nat.zero_le _)]
+  exact (domPartial_execInitTrunc hcr fuel w (P.depth + 1) le_rfl hS₀).map TruncSeeds.toFull
 
 section StepCoupling
 
 variable {P : TreeSchedule} {S' : Finset (Fin P.paddedUniv)} {ℓ₀ : ℕ} {u₀ : Fin (P.numNodes ℓ₀)}
-  {seeds : P.SeedAssignment} (hS' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0) (hℓ₀ : ℓ₀ ≤ P.depth)
+  {seeds : P.SeedAssignment} (hℓ₀ : ℓ₀ ≤ P.depth)
   (hbad : ¬ P.IsGoodNodeSeed ℓ₀ (seeds.seed ℓ₀ hℓ₀ u₀) (seeds.primSetAt S' ℓ₀ hℓ₀ u₀))
   (hoff : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
     ¬ P.InSubtree ℓ₀ u₀ j v →
       P.IsGoodNodeSeed j (seeds.seed j hj v) (seeds.primSetAt S' j hj v))
 
-include hS' hℓ₀ hbad hoff
+include hℓ₀ hbad hoff
 
 private theorem stepIdealTrunc_need_eq {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (t_cur : P.TruncSeeds (ℓ + 1))
     (ht_eq : ∀ j (hj : j < ℓ + 1) hjd w, t_cur.seed j hj hjd w = seeds.seed j hjd w)
@@ -713,7 +739,7 @@ private theorem stepIdealTrunc_need_eq {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (t_c
         (res.seeds.toFull.primSetAt S' ℓ hℓ v))) =
       decide (P.InSubtree ℓ₀ u₀ ℓ v) := by
   classical
-  have hfix := (mem_support_stepIdealTrunc ℓ (Nat.le_succ_of_le hℓ) S' hS' t_cur.restrict hres).2
+  have hfix := mem_support_stepIdealTrunc_ancestors ℓ (Nat.le_succ_of_le hℓ) S' t_cur.restrict hres
   have hprim_off : res.parentRehashed v = false →
       res.seeds.toFull.primSetAt S' ℓ hℓ v = seeds.primSetAt S' ℓ hℓ v := fun hpr => by
     refine SeedAssignment.primSetAt_congr_ancestors S' hℓ v fun j hj => ?_
@@ -781,11 +807,12 @@ theorem stepIdealTrunc_rehashed_eq :
     dsimp only [stepIdealTrunc] at hres
     obtain ⟨res_m, hres_m, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
-    exact stepIdealTrunc_need_eq hS' hℓ₀ hbad hoff (Nat.le_of_succ_le_succ hℓ1) t_cur ht_eq hres_m
+    exact stepIdealTrunc_need_eq hℓ₀ hbad hoff (Nat.le_of_succ_le_succ hℓ1) t_cur ht_eq hres_m
       (stepIdealTrunc_rehashed_eq ℓ (Nat.le_of_succ_le hℓ1) t_cur.restrict
         (fun j hj => ht_eq j (Nat.lt_succ_of_lt hj)) hres_m) v
 
-private theorem domPartial_execRehashSubtreeTrunc_stepIdealTrunc (hcr : P.ConcentrationReady)
+private theorem domPartial_execRehashSubtreeTrunc_stepIdealTrunc
+    (hS' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0) (hcr : P.ConcentrationReady)
     (fuel : ℕ) (w : ℕ → ℝ≥0∞) :
     ∀ (L : ℕ) (hL : L ≤ P.depth + 1) (t_cur : P.TruncSeeds L),
       (∀ j (hj : j < L) hjd v, t_cur.seed j hj hjd v = seeds.seed j hjd v) →
@@ -816,11 +843,11 @@ private theorem domPartial_execRehashSubtreeTrunc_stepIdealTrunc (hcr : P.Concen
         else pure (some (seeds.seed ℓ hℓ v))
     have hlhs : (Option.map (wrap (ℓ + 1)) <$>
         (P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds ℓ (Nat.le_of_succ_le hℓ1) >>= fun oanc =>
-          oanc.elim (pure none) fun anc => Option.map (anc.extend hℓ) <$> rowP anc)) =
+          oanc.elim (pure none) fun anc => Option.map anc.extend <$> rowP anc)) =
         ((Option.map (wrap ℓ) <$>
           P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds ℓ (Nat.le_of_succ_le hℓ1)) >>= fun ores =>
           ores.elim (pure none) fun res =>
-            Option.map (fun row => wrap (ℓ + 1) (res.seeds.extend hℓ row)) <$> rowP res.seeds) := by
+            Option.map (fun row => wrap (ℓ + 1) (res.seeds.extend row)) <$> rowP res.seeds) := by
       rw [← bind_pure_comp, ← bind_pure_comp, bind_assoc, bind_assoc]
       refine congrArg _ (funext fun oanc => ?_)
       cases oanc with
@@ -828,19 +855,18 @@ private theorem domPartial_execRehashSubtreeTrunc_stepIdealTrunc (hcr : P.Concen
       | some anc =>
         simp only [Option.elim, pure_bind, ← bind_pure_comp, bind_assoc]
         exact congrArg (rowP anc >>= ·) (funext fun orow => by cases orow <;> rfl)
-    change OracleComp.DomPartial _ _ _ _ _ _ _
     rw [show _ = _ from hlhs]
-    have hprev := domPartial_execRehashSubtreeTrunc_stepIdealTrunc hcr fuel w ℓ
+    have hprev := domPartial_execRehashSubtreeTrunc_stepIdealTrunc hS' hcr fuel w ℓ
       (Nat.le_of_succ_le hℓ1) t_cur.restrict ht_res
     refine hprev.bind_elim fun res hres => ?_
     have hres' :=
       OracleComp.mem_support_of_mem_support_evalWith (hprev.mem_support_evalWith_of_some hres)
     have hg_res :=
       (mem_support_stepIdealTrunc ℓ (Nat.le_of_succ_le hℓ1) S' hS' t_cur.restrict hres').1
-    have hmask := stepIdealTrunc_rehashed_eq hS' hℓ₀ hbad hoff ℓ (Nat.le_of_succ_le hℓ1)
+    have hmask := stepIdealTrunc_rehashed_eq hℓ₀ hbad hoff ℓ (Nat.le_of_succ_le hℓ1)
       t_cur.restrict ht_res hres'
     have hneed (v : Fin (P.numNodes ℓ)) :=
-      stepIdealTrunc_need_eq hS' hℓ₀ hbad hoff hℓ t_cur ht_eq hres' hmask v
+      stepIdealTrunc_need_eq hℓ₀ hbad hoff hℓ t_cur ht_eq hres' hmask v
     simp only [hneed, wrap]
     refine (OracleComp.domPartial_piOption fun v => ?_).map _
     rw [show t_cur.lastRow hℓ v = seeds.seed ℓ hℓ v from ht_eq ℓ (Nat.lt_succ_self ℓ) hℓ v]
@@ -865,10 +891,10 @@ theorem domPartial_execRehashSubtreeSeeds_stepIdealTrunc {P : TreeSchedule}
       ¬ P.InSubtree ℓ₀ u₀ j v →
         P.IsGoodNodeSeed j (seeds.seed j hj v) (seeds.primSetAt S' j hj v)) :
     OracleComp.DomPartial P.seedDrawLaw w (P.goodSeedLaw hcr) (fun q => w q.lvl) 2
-      (P.execRehashSubtreeSeeds fuel S' ℓ₀ hℓ₀ u₀ seeds)
+      (P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds)
       ((fun res => res.seeds.toFull) <$>
         P.stepIdealTrunc (P.depth + 1) le_rfl S' (P.truncOfSeeds (P.depth + 1) seeds)) := by
-  have h := (domPartial_execRehashSubtreeTrunc_stepIdealTrunc hS' hℓ₀ hbad hoff hcr fuel w
+  have h := (domPartial_execRehashSubtreeTrunc_stepIdealTrunc hℓ₀ hbad hoff hS' hcr fuel w
     (P.depth + 1) le_rfl (P.truncOfSeeds (P.depth + 1) seeds) fun _ _ _ _ => rfl).map
     fun res => res.seeds.toFull
   rw [Functor.map_map] at h
@@ -876,8 +902,10 @@ theorem domPartial_execRehashSubtreeSeeds_stepIdealTrunc {P : TreeSchedule}
       Option.map (fun ts => StepTruncResult.mk ts fun _ v =>
         decide (P.InSubtree ℓ₀ u₀ (P.depth + 1 - 1) v)))
       <$> P.execRehashSubtreeTrunc fuel S' ℓ₀ u₀ seeds (P.depth + 1) le_rfl =
-      P.execRehashSubtreeSeeds fuel S' ℓ₀ hℓ₀ u₀ seeds :=
-    congrArg (· <$> _) (funext fun o => by cases o <;> rfl)
+      P.execRehashSubtreeSeeds fuel S' ℓ₀ u₀ seeds := by
+    dsimp only [execRehashSubtreeSeeds]
+    rw [ite_eq_left hℓ₀]
+    exact congrArg (· <$> _) (funext fun o => by cases o <;> rfl)
   exact heq ▸ h
 
 end TreeSchedule

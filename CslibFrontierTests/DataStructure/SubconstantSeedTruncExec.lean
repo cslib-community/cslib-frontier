@@ -28,8 +28,9 @@ Exercises `CslibFrontier.Languages.Probabilistic.QueryCount.DomPartial` and
    support, `TreeSchedule.queriesSatisfy_execInitSeeds`, `TreeSchedule.mem_support_execInitSeeds`,
    and factor-`2` `OracleComp.DomPartial` coupling (`TreeSchedule.domPartial_execInitSeeds`) for
    `TreeSchedule.execInitSeeds` on `canonicalSchedule sublinearRegime`.
-3. Localized level-`1` `TreeSchedule.execRehashSubtreeSeeds` (`fuel = 0`, `< 1` failure bound via
-   the `j = 0` ancestor premise, strict `1 ≤ j ≤ depth` containment via
+3. Localized level-`1` `TreeSchedule.execRehashSubtreeSeeds` (`fuel = 0`, out-of-range
+   `ℓ₀ = depth + 1` failure via `TreeSchedule.execRehashSubtreeSeeds_of_depth_lt`, `< 1` failure
+   bound via the `j = 0` ancestor premise, strict `1 ≤ j ≤ depth` containment via
    `TreeSchedule.queriesSatisfy_execRehashSubtreeSeeds`, and verbatim preservation of both root and
    off-subtree level-`1` sibling seeds via `TreeSchedule.mem_support_execRehashSubtreeSeeds`).
 4. Concrete failing witnesses instantiating
@@ -458,35 +459,39 @@ example :
 
 example :
     let fuel := canonP.sumNumNodes (canonP.depth + 1) + 1
+    let uOut : Fin (canonP.numNodes (canonP.depth + 1)) := ⟨0, canonP.numNodes_pos _⟩
     ∃ base : canonP.SeedAssignment,
-      canonP.execRehashSubtreeSeeds 0 rootSetHi 1 one_le_depth level1Node0 base = pure none ∧
+      canonP.execRehashSubtreeSeeds fuel rootSetHi (canonP.depth + 1) uOut base = pure none ∧
+      canonP.execRehashSubtreeSeeds 0 rootSetHi 1 level1Node0 base = pure none ∧
       OracleComp.evalWith canonP.seedDrawLaw
-        (canonP.execRehashSubtreeSeeds 0 rootSetHi 1 one_le_depth level1Node0 base) none = 1 ∧
+        (canonP.execRehashSubtreeSeeds 0 rootSetHi 1 level1Node0 base) none = 1 ∧
       OracleComp.expectedCost canonP.seedDrawLaw (fun _ => 1)
-        (canonP.execRehashSubtreeSeeds 0 rootSetHi 1 one_le_depth level1Node0 base) = 0 ∧
+        (canonP.execRehashSubtreeSeeds 0 rootSetHi 1 level1Node0 base) = 0 ∧
       OracleComp.evalWith canonP.seedDrawLaw
-        (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 one_le_depth level1Node0 base) none < 1 ∧
+        (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 level1Node0 base) none < 1 ∧
       OracleComp.QueriesSatisfy (fun j => 1 ≤ j ∧ j ≤ canonP.depth)
-        (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 one_le_depth level1Node0 base) ∧
+        (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 level1Node0 base) ∧
       ∃ s', some s' ∈
-          (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 one_le_depth level1Node0 base).support ∧
+          (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 level1Node0 base).support ∧
         s'.AllGoodSeeds rootSetHi ∧
         s'.seed 0 (Nat.zero_le _) rootNode0 = base.seed 0 (Nat.zero_le _) rootNode0 ∧
         s'.seed 1 one_le_depth level1Node1 = base.seed 1 one_le_depth level1Node1 := by
-  intro fuel
+  intro fuel uOut
   obtain ⟨base, hbase⟩ := TreeSchedule.exists_allGoodSeeds sublinearConcentrationReady
     rootBounds_rootSetHi
-  have hfz := canonP.execRehashSubtreeSeeds_fuel_zero rootSetHi one_le_depth level1Node0 base
+  have hout := canonP.execRehashSubtreeSeeds_of_depth_lt fuel rootSetHi
+    (Nat.lt_succ_self canonP.depth) uOut base
+  have hfz := canonP.execRehashSubtreeSeeds_fuel_zero rootSetHi 1 level1Node0 base
   have hnone : OracleComp.evalWith canonP.seedDrawLaw
-      (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 one_le_depth level1Node0 base) none < 1 :=
+      (canonP.execRehashSubtreeSeeds fuel rootSetHi 1 level1Node0 base) none < 1 :=
     (TreeSchedule.evalWith_execRehashSubtreeSeeds_none_le sublinearConcentrationReady fuel
       rootBounds_rootSetHi one_le_depth fun j hj =>
         hbase.2 j (hj.le.trans one_le_depth) _).trans_lt (mul_inv_two_pow_lt_one _)
   obtain ⟨s', hs'⟩ := exists_some_of_evalWith_none_lt_one _ hnone
   obtain ⟨hgood, hloc⟩ := TreeSchedule.mem_support_execRehashSubtreeSeeds rootBounds_rootSetHi
     (fun j hj w _ => hbase.2 j hj w) hs'
-  exact ⟨base, hfz, by rw [hfz]; simp, by rw [hfz]; simp, hnone,
-    canonP.queriesSatisfy_execRehashSubtreeSeeds fuel rootSetHi 1 one_le_depth level1Node0 base,
+  exact ⟨base, hout, hfz, by rw [hfz]; simp, by rw [hfz]; simp, hnone,
+    canonP.queriesSatisfy_execRehashSubtreeSeeds fuel rootSetHi 1 level1Node0 base,
     ⟨s', hs', hgood, hloc 0 (Nat.zero_le _) rootNode0 fun ⟨h, _⟩ => by omega,
       hloc 1 one_le_depth level1Node1 not_inSubtree_level1Node1⟩⟩
 
@@ -497,7 +502,7 @@ example :
         (badSeeds.primSetAt S' 0 (Nat.zero_le _) rootNode0) ∧
       OracleComp.DomPartial canonP.seedDrawLaw (fun j => if j = 1 then 1 else 0)
         (canonP.goodSeedLaw sublinearConcentrationReady) (fun q => if q.lvl = 1 then 1 else 0) 2
-        (canonP.execRehashSubtreeSeeds fuel S' 0 (Nat.zero_le _) rootNode0 badSeeds)
+        (canonP.execRehashSubtreeSeeds fuel S' 0 rootNode0 badSeeds)
         ((fun res => res.seeds.toFull) <$>
           canonP.stepIdealTrunc (canonP.depth + 1) le_rfl S'
             (canonP.truncOfSeeds (canonP.depth + 1) badSeeds)) := by
@@ -519,7 +524,7 @@ example :
         (badSeeds.primSetAt S' 1 one_le_depth level1Node1) ∧
       OracleComp.DomPartial canonP.seedDrawLaw (fun j => if j = 1 then 1 else 0)
         (canonP.goodSeedLaw sublinearConcentrationReady) (fun q => if q.lvl = 1 then 1 else 0) 2
-        (canonP.execRehashSubtreeSeeds fuel S' 1 one_le_depth level1Node0 badSeeds)
+        (canonP.execRehashSubtreeSeeds fuel S' 1 level1Node0 badSeeds)
         ((fun res => res.seeds.toFull) <$>
           canonP.stepIdealTrunc (canonP.depth + 1) le_rfl S'
             (canonP.truncOfSeeds (canonP.depth + 1) badSeeds)) ∧
@@ -542,7 +547,7 @@ example :
   have hres := OracleComp.mem_support_of_mem_support_evalWith hres_ev
   obtain ⟨hg2, hfix2⟩ := TreeSchedule.mem_support_stepIdealTrunc 2
     (Nat.succ_le_succ one_le_depth) S' hS' ts2 hres
-  have hmask := TreeSchedule.stepIdealTrunc_rehashed_eq hS' one_le_depth hbad hoff 2
+  have hmask := TreeSchedule.stepIdealTrunc_rehashed_eq one_le_depth hbad hoff 2
     (Nat.succ_le_succ one_le_depth) ts2 (fun _ _ _ _ => rfl) hres (by decide)
   have hm0 : res.rehashed (by decide) level1Node0 = true := by
     rw [hmask level1Node0]

@@ -48,7 +48,9 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
    query cost (`fun _ => 1`).
 2. **Good-seed dominance envelope (original):** `TreeSchedule.queryGoodOrArb` over `goodSeedSpec`
    dominates `sampleGoodNodeSeed` in pointwise `some`-outcome probability for every `fuel : ℕ`
-   under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`.
+   under `P.ConcentrationReady`, `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`, and every seed in its
+   `OracleComp.supportWith` satisfies `IsGoodNodeSeed`
+   (`isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb`).
 3. **Single-node online reset process (original):** `TreeSchedule.singleNodeFresh` initializes a
    level-`L` seed and steps through `List (ResetStep (Finset (P.PrimId L)))` according to its
    exported stepping equations (`singleNodeFresh_nil`, `singleNodeFresh_append_reset`,
@@ -76,9 +78,11 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
 
 * `TreeSchedule.evalWith_sampleGoodNodeSeed_none_le`,
   `TreeSchedule.expectedCost_sampleGoodNodeSeed_le`,
-  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`: under `P.ConcentrationReady`, `ℓ ≤ P.depth`,
-  and `P.validPrimBounds ℓ s`, `2⁻¹ ^ fuel` failure decay, expected candidate-draw count `≤ 2` at
-  unit query cost, and pointwise `some`-probability dominance by `queryGoodOrArb`.
+  `TreeSchedule.evalWith_sampleGoodNodeSeed_some_le`,
+  `TreeSchedule.isGoodNodeSeed_of_mem_supportWith_queryGoodOrArb`: under `P.ConcentrationReady`,
+  `ℓ ≤ P.depth`, and `P.validPrimBounds ℓ s`, `2⁻¹ ^ fuel` failure decay, expected candidate-draw
+  count `≤ 2` at unit query cost, pointwise `some`-probability dominance by `queryGoodOrArb`, and
+  `supportWith` goodness of `queryGoodOrArb`.
 * `TreeSchedule.isGoodNodeSeed_of_mem_support_evalWith_singleNodeFresh`,
   `TreeSchedule.one_le_expectedCost_singleNodeFresh`,
   `TreeSchedule.isQueryBounded_singleNodeFresh`, `TreeSchedule.expectedCost_singleNodeFresh_le`:

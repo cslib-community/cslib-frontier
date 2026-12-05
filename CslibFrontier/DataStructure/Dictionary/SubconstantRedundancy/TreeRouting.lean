@@ -31,11 +31,9 @@ Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key* ([LiLiang
 
 ## Main results
 
-* `TreeSchedule.SeedAssignment.primCoordAt_zero`,
-  `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
-  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: root coordinate identification and
-  ancestor-only dependence of routed primitive IDs and active key sets at level `ℓ`
-  (`Section 5.5`).
+* `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
+  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: ancestor-only dependence of routed
+  primitive IDs and active key sets at level `ℓ` (`Section 5.5`).
 * `TreeSchedule.SeedAssignment.card_activeAt_one_eq_bucketLoad`: level-`1` active key counts equal
   root-router bucket loads.
 * `TreeSchedule.SeedAssignment.ancestorsGood_of_subtree_and_base`: strict-ancestor goodness inside

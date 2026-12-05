@@ -199,12 +199,12 @@ theorem piOption_pure_some {m : ℕ} {β : Fin m → Type v} (row : (i : Fin m) 
     rw [pure_bind, Option.elim_some, ih (fun j => row j.succ), map_pure]
     exact congrArg (pure ∘ some) (Fin.cons_self_tail row)
 
-/-- If every coordinate strictly before `i₀` returns `pure (some _)` and coordinate `i₀` returns
+/-- If every coordinate strictly before `i₀` is pure (`pure o`) and coordinate `i₀` returns
 `pure none`, then `piOption programs = pure none` regardless of later coordinates. -/
 theorem piOption_eq_pure_none_of_pure :
     ∀ {m : ℕ} {β : Fin m → Type v} {programs : (i : Fin m) → OracleComp spec (Option (β i))}
       (i₀ : Fin m),
-      (∀ i : Fin m, i < i₀ → ∃ v, programs i = pure (some v)) →
+      (∀ i : Fin m, i < i₀ → ∃ o, programs i = pure o) →
       programs i₀ = pure none →
       piOption programs = pure none
   | 0, _, _, i₀, _, _ => i₀.elim0
@@ -213,12 +213,16 @@ theorem piOption_eq_pure_none_of_pure :
     cases i₀ using Fin.cases with
     | zero => rw [hi0, pure_bind, Option.elim_none]
     | succ j =>
-      obtain ⟨v0, hv0⟩ := hlt 0 (Fin.succ_pos j)
-      rw [hv0, pure_bind, Option.elim_some,
-        piOption_eq_pure_none_of_pure j
-          (fun k hk => hlt k.succ (Fin.succ_lt_succ_iff.mpr hk)) hi0,
-        map_pure]
-      rfl
+      obtain ⟨o0, ho0⟩ := hlt 0 (Fin.succ_pos j)
+      rw [ho0, pure_bind]
+      cases o0 with
+      | none => rfl
+      | some _ =>
+        rw [Option.elim_some,
+          piOption_eq_pure_none_of_pure j
+            (fun k hk => hlt k.succ (Fin.succ_lt_succ_iff.mpr hk)) hi0,
+          map_pure]
+        rfl
 
 end PiOption
 
