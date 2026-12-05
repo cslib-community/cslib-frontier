@@ -7057,6 +7057,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.SeedBounds
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Realization
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.VariableChange
+public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Generator
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxOrder
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Values
