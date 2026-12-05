@@ -149,6 +149,22 @@ theorem queriesSatisfy_reedSolomonLeafOracleCheck (tab : List (List (List Bool))
     (reedSolomonLeafOracleCheck tab plan).QueriesSatisfy (· ∈ plan.requests) :=
   (OracleComp.queriesSatisfy_map_iff _ _).mpr plan.queriesSatisfy_read
 
+/-- Interpreting the first frame in the fixed reply oracle preserves the leaf decision. -/
+theorem run_reedSolomonLeafOracleCheck_ofPathFrames_cons (width : ℕ)
+    (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) (reply : Bool × List Bool → List Bool) :
+    (reedSolomonLeafOracleCheck table
+      (ReedSolomonLeafRequestPlan.ofPathFrames width table (frame :: frames) terminal)).run
+      (fun a => pure (reply a)) =
+    (reedSolomonLeafOracleCheck table
+      (ReedSolomonLeafRequestPlan.ofPathFrames width table frames terminal)).run
+      (fun a => pure
+        (reply (reedSolomonPullbackRequest table frame.parent frame.row frame.choice a))) := by
+  simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map,
+    ReedSolomonLeafRequestPlan.width_ofPathFrames,
+    ReedSolomonLeafRequestPlan.run_read_ofPathFrames_cons]
+
 /-- The leaf decision depends only on the fixed-width views of the planned replies. -/
 theorem run_reedSolomonLeafOracleCheck_congr (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) {left right : Bool × List Bool → List Bool}

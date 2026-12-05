@@ -369,6 +369,14 @@ def reedSolomonPathRequest (table : List (List (List Bool))) (frames : List Reed
   frames.foldr (fun frame request =>
     reedSolomonPullbackRequest table frame.parent frame.row frame.choice request) (false, point)
 
+/-- Prepending a frame pulls the remaining path's request back through that frame. -/
+theorem reedSolomonPathRequest_cons (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame) (point : List Bool) :
+    reedSolomonPathRequest table (frame :: frames) point =
+      reedSolomonPullbackRequest table frame.parent frame.row frame.choice
+        (reedSolomonPathRequest table frames point) := by
+  simp only [reedSolomonPathRequest, List.foldr_cons]
+
 private theorem length_verticalWord_le (table : List (List (List Bool)))
     (parent : List (List Bool)) (point : List Bool) :
     (verticalWord table parent point).length ≤ max table.length point.length := by

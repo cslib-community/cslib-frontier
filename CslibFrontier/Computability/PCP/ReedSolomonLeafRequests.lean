@@ -311,6 +311,17 @@ def ofPathFrames (width : ℕ) (table : List (List (List Bool))) (frames : List 
   ofSourceRows width ((reedSolomonLeafPointWords width terminal).map fun point =>
     ⟨point, some (reedSolomonPathRequest table frames point)⟩)
 
+/-- A prepended frame can be interpreted by pulling the fixed reply oracle back to the child.
+The resulting data are equal even when routing merges several child requests. -/
+theorem run_read_ofPathFrames_cons (width : ℕ) (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) (reply : Bool × List Bool → List Bool) :
+    (ofPathFrames width table (frame :: frames) terminal).read.run (fun a => pure (reply a)) =
+      (ofPathFrames width table frames terminal).read.run (fun a => pure
+        (reply (reedSolomonPullbackRequest table frame.parent frame.row frame.choice a))) := by
+  simp only [ofPathFrames, run_read_ofSourceRows, List.map_map, reedSolomonPathRequest_cons]
+  rfl
+
 /-- The compiled plan reads replies at the supplied coordinate width. -/
 theorem width_ofPathFrames (width : ℕ) (table : List (List (List Bool)))
     (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :

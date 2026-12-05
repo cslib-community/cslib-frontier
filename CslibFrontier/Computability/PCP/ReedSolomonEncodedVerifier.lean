@@ -42,6 +42,7 @@ remain open in #10719.
 * `exists_proofAddresses_reedSolomonEncodedOracleCheck`: a bounded cover of proof addresses.
 * `exists_proofTable_reedSolomonEncodedOracleCheck`: bounded proof storage preserving fixed runs.
 * `run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small`: terminal-root agreement.
+* `eval_run_reedSolomonEncodedOracleCheck_of_large`: decision law after one descent.
 -/
 
 public section
@@ -79,6 +80,29 @@ theorem run_reedSolomonEncodedOracleCheck_eq_wordOracleCheck_of_small {w : ℕ} 
   dsimp only at hleaf
   rw [AdditiveReedSolomonPath.requestFrames_leaf] at hleaf
   exact hleaf
+
+/-- At a nonterminal root, the decision law is one sampled descent followed by a fresh
+encoded check on that child. The child oracle routes each request through the sampled frame.
+This holds for arbitrary fixed replies and raw basis and multiplication words. -/
+theorem eval_run_reedSolomonEncodedOracleCheck_of_large (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (hlarge : 6 < parent.length)
+    (reply : Bool × List Bool → List Bool) :
+    ProbComp.eval ((reedSolomonEncodedOracleCheck width table parent).run
+      (fun a => pure (reply a))) =
+      (ProbComp.eval (sampleReedSolomonPathStep width table parent)).bind fun step =>
+        ProbComp.eval ((reedSolomonEncodedOracleCheck width table step.child).run
+          (fun a => pure (reply (reedSolomonPullbackRequest table
+            step.frame.parent step.frame.row step.frame.choice a)))) := by
+  simp only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbComp.eval_bind, eval_sampleReedSolomonEncodedPath_of_large _ _ _ hlarge,
+    PMF.bind_bind, PMF.bind_map]
+  congr 1
+  funext step
+  congr 1
+  funext path
+  exact congrArg ProbComp.eval
+    (run_reedSolomonLeafOracleCheck_ofPathFrames_cons width table step.frame
+      path.frames path.basis reply)
 
 /-- The entire check is strict oracle PPT. The input preparation computes the unary width,
 table and root basis, and every external reply is processed at the supplied width. -/
