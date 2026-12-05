@@ -8731,6 +8731,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.
 public import CslibFrontier.Probability.StochasticDomination.SequentialSupport
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathCount
 public import CslibFrontier.Algorithms.Lean.Palindrome.Manacher
+public import CslibFrontier.Crypto.Protocols.Threshold.Decryption
 public import CslibFrontier.Algorithms.WordRAM.HamiltonianCount
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaBinary
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
