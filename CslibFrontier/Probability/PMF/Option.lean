@@ -18,6 +18,8 @@ whole joint law. This recovers an aborted commitment's mass without discarding t
 
 ## Main results
 
+* `Cslib.Probability.PMF.map_optionMap_apply_none`: mapping `Option.map f` leaves the `none`
+  probability unchanged.
 * `Cslib.Probability.PMF.map_option_prod_apply_some`: erasure preserves every successful atom.
 * `Cslib.Probability.PMF.ext_prod_option`: the marginal and erased projection determine the law.
 -/
@@ -27,6 +29,16 @@ public section
 namespace Cslib.Probability.PMF
 
 open scoped ENNReal
+
+/-- Mapping `Option.map f` over a distribution on `Option α` leaves its `none` probability
+unchanged. -/
+theorem map_optionMap_apply_none {α β : Type*} (p : PMF (Option α)) (f : α → β) :
+    p.map (Option.map f) none = p none := by
+  rw [PMF.map_apply, tsum_eq_single none]
+  · simp
+  · rintro (_ | a) ho
+    · exact absurd rfl ho
+    · simp
 
 /-- Erasing the first component only on `none` preserves every successful point mass. -/
 theorem map_option_prod_apply_some {α β : Type*} (p : PMF (α × Option β)) (a : α) (b : β) :

@@ -19,9 +19,12 @@ This module defines the candidate unified dummy-adversary simulator `oprfSim` fo
 `C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Polynomial.C 6`
 (`oprfSim_polyBounded`).
 
-Follow-up UC security proofs against `foprf`—both-corrupted `C = {0, 1}` emulation,
-corrupted-server `C = {0}` simulation, and Gap-CDH / One-More Gap-DH honest-server reductions—are
-tracked in `#8377`, `#5293`, and `#6043`.
+Exact black-box execution equality for the fixed both-corrupted set `C = {0, 1}` in the typed pull
+and programmable-RO model is proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean`
+(`eval_exec_oprf_corruptBoth`). Follow-up UC security proofs against `foprf`—corrupted-server
+`C = {0}` simulation, Gap-CDH / One-More Gap-DH honest-server reductions (`C = ∅`, `C = {1}`),
+and strict machine PPT—remain tracked in `#8377`, `#5293`, and `#6043`.
 
 ## Main definitions
 
@@ -120,7 +123,8 @@ abbrev SimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
     let k ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order st.param)))
     return { desc := st.param, key := k.val }
 
-private noncomputable def simSyncBlinded (F : DecodablePrimeOrderGroupFamily)
+/-- Synchronize `simBlinded` with `st.pending` for an honest client (`1 ∉ C`). -/
+@[expose] noncomputable def simSyncBlinded (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (st : OPRFStatus F.Desc) (c : OPRFSimCore F) :
     SimProg F (OPRFSimCore F) :=
   if (1 : Fin 2) ∈ C then pure c
@@ -142,7 +146,8 @@ private noncomputable def simSyncBlinded (F : DecodablePrimeOrderGroupFamily)
     let sc := UnitScalar.ofUnit t
     return (sc, { c with h1Trapdoor := (x, sc) :: c.h1Trapdoor })
 
-private noncomputable def simSampleH2 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+/-- Sample a fresh `outBits κ`-bit `H₂` digest and prepend it to `c.h2Cache`. -/
+@[expose] noncomputable def simSampleH2 (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (x u : List Bool) (c : OPRFSimCore F) :
     SimProg F (OPRFROValue × OPRFSimCore F) := do
   let y ← ProbOracleComp.sample (dyadicSample outBits κ)
@@ -303,6 +308,18 @@ theorem simHandleRO_hashOut_corruptServer (F : DecodablePrimeOrderGroupFamily)
         return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache }) := by
   simp only [simHandleRO, hlk, hC.1, hC.2, not_false_eq_true, and_self, ↓reduceIte, hu,
     simSampleH2]; rfl
+
+/-- `simHandleRO` on `H₂(x, u)` under corrupted server (`0 ∈ C ∧ 1 ∉ C`) and invalid group word
+`u` lazily samples a fresh `outBits κ`-bit digest. -/
+theorem simHandleRO_hashOut_corruptServer_notElem (F : DecodablePrimeOrderGroupFamily)
+    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C)
+    {x u : List Bool} {c : OPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none)
+    (hu : F.isElem (c.desc, u) = false) :
+    simHandleRO F outBits κ C (.hashOut x u) c = do
+      let y ← ProbOracleComp.sample (dyadicSample outBits κ)
+      return (.digest y, { c with h2Cache := ((x, u), y) :: c.h2Cache }) := by
+  simp only [simHandleRO, hlk, hC.1, hC.2, not_false_eq_true, and_self, ↓reduceIte, hu,
+    Bool.false_eq_true, simSampleH2]
 
 /-- `simHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) forwards an `eval` query
 for `x` when `u` matches `c.key • H₁(c.desc, x)` and lazily samples a fallback digest otherwise. -/
