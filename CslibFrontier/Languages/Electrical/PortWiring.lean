@@ -843,7 +843,7 @@ private theorem dcPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q)
     (hA : (fun j => (ports p j).rename (D.part p).node) = A)
     (hB : (fun j => (ports q j).rename (D.part q).node) = B) {G : Fin n → Port}
     (hGt : ∀ j, ∀ x ∈ [(G j).pos, (G j).neg], x ≠ 0 →
-      (∃ j', (A j').pos = x ∨ (A j').neg = x) ∨ ∃ j', (B j').pos = x ∨ (B j').neg = x)
+      ∃ r, ∃ t ∈ (D.part r).terminals, (D.part r).node t = x)
     {u : Fin N.netlist.inputs → ℝ} (V I : Fin n → ℝ) :
     N.netlist.DCPortBehavior G u V I ↔ ∃ (Φ : Fin N.netlist.nodes → ℝ) (JA JB : Fin 2 → ℝ),
       (D.part p).netlist.DCPortBehavior (ports p) ((D.part p).inputSignal (fun _ => u) 0)
@@ -853,13 +853,7 @@ private theorem dcPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q)
       (∀ g : Fin N.netlist.nodes, Port.injection A JA ((g : ℕ) + 1) +
         Port.injection B JB ((g : ℕ) + 1) = Port.injection G I ((g : ℕ) + 1)) ∧
       ∀ j, V j = potential Φ (G j).pos - potential Φ (G j).neg := by
-  have hGt' : ∀ j, ∀ x ∈ [(G j).pos, (G j).neg], x ≠ 0 →
-      ∃ r, ∃ t ∈ (D.part r).terminals, (D.part r).node t = x := by
-    intro j x hx hx0
-    rcases hGt j x hx hx0 with hx' | hx'
-    · exact ⟨p, exists_terminal _ (hgr p) hA hx0 hx'⟩
-    · exact ⟨q, exists_terminal _ (hgr q) hB hx0 hx'⟩
-  rw [dcPortBehavior_iff_of_groundReferenced (m := fun _ => 2) h hGt' hgr]
+  rw [dcPortBehavior_iff_of_groundReferenced (m := fun _ => 2) h hGt hgr]
   subst hA hB
   constructor
   · rintro ⟨Φ, J, hJ, hkcl, hV⟩
@@ -875,21 +869,26 @@ private theorem dcPortBehavior_iff_two (h : D.check N = true) (hpq : p ≠ q)
 
 /-- The endpoints of the joined ports `G` come from the renamed part ports `A` and `B`: each
 non-ground endpoint of `G j` is an endpoint of the port `sp j` (positive endpoint) or `sn j`
-(negative endpoint), a port of `A` (`Sum.inl`) or of `B` (`Sum.inr`). This discharges the
-covering premise of `dcPortBehavior_iff_two`. -/
-private theorem endpoints_of_sources {A B : Fin 2 → Port} {G : Fin n → Port}
+(negative endpoint), a port of `A` (`Sum.inl`) or of `B` (`Sum.inr`). Then each non-ground
+endpoint is the image of a terminal of a part, the covering premise of both
+`dcPortBehavior_iff_two` and `paired_of_groundReferenced`. -/
+private theorem endpoints_of_sources {ports : Fin D.parts.length → Fin 2 → Port}
+    (hgr : ∀ r, GroundReferenced (D.part r) (ports r)) {A B : Fin 2 → Port}
+    (hA : (fun j => (ports p j).rename (D.part p).node) = A)
+    (hB : (fun j => (ports q j).rename (D.part q).node) = B) {G : Fin n → Port}
     (sp sn : Fin n → Fin 2 ⊕ Fin 2)
     (hp : ∀ j, (G j).pos = 0 ∨ (Sum.elim A B (sp j)).pos = (G j).pos ∨
       (Sum.elim A B (sp j)).neg = (G j).pos)
     (hn : ∀ j, (G j).neg = 0 ∨ (Sum.elim A B (sn j)).pos = (G j).neg ∨
       (Sum.elim A B (sn j)).neg = (G j).neg) :
     ∀ j, ∀ x ∈ [(G j).pos, (G j).neg], x ≠ 0 →
-      (∃ j', (A j').pos = x ∨ (A j').neg = x) ∨ ∃ j', (B j').pos = x ∨ (B j').neg = x := by
+      ∃ r, ∃ t ∈ (D.part r).terminals, (D.part r).node t = x := by
   have key : ∀ (s : Fin 2 ⊕ Fin 2) {x : ℕ}, x = 0 ∨ (Sum.elim A B s).pos = x ∨
       (Sum.elim A B s).neg = x → x ≠ 0 →
-      (∃ j', (A j').pos = x ∨ (A j').neg = x) ∨ ∃ j', (B j').pos = x ∨ (B j').neg = x := by
+      ∃ r, ∃ t ∈ (D.part r).terminals, (D.part r).node t = x := by
     rintro (k | k) x (h0 | h) hx
-    exacts [absurd h0 hx, .inl ⟨k, h⟩, absurd h0 hx, .inr ⟨k, h⟩]
+    exacts [absurd h0 hx, ⟨p, exists_terminal _ (hgr p) hA hx ⟨k, h⟩⟩, absurd h0 hx,
+      ⟨q, exists_terminal _ (hgr q) hB hx ⟨k, h⟩⟩]
   intro j x hx
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl
@@ -951,7 +950,7 @@ theorem dcPortBehavior_eq_cascade (h : D.check N = true) (hpq : p ≠ q)
   have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
   have hx₃ : x₃ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 1).1
   funext V I
-  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
+  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources hgr hA hB
     ![.inl 0, .inr 1] ![.inl 0, .inr 1]
     (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
     (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)) V I).trans ?_
@@ -1020,7 +1019,7 @@ theorem dcPortBehavior_eq_seriesConn (h : D.check N = true) (hpq : p ≠ q)
   have by₁ : y₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 0).2
   have by₂ : y₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hB 1).2
   funext V I
-  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources
+  refine propext <| (dcPortBehavior_iff_two h hpq hall hgr hA hB (endpoints_of_sources hgr hA hB
     ![.inl 0, .inl 1] ![.inr 0, .inr 1]
     (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
     (by exact Fin.forall_fin_two.2 ⟨.inr (.inr rfl), .inr (.inr rfl)⟩)) V I).trans ?_
@@ -1198,16 +1197,14 @@ theorem dcPortBehavior_eq_parallelConn (h : D.check N = true) (hpq : p ≠ q)
         ((D.part q).netlist.DCPortBehavior (ports q) ((D.part q).inputSignal (fun _ => u) 0)) := by
   have hx₁ : x₁ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 0).1
   have hx₂ : x₂ ≤ N.netlist.nodes := by simpa using (le_of_rename h hA 1).1
-  have hGt := endpoints_of_sources (A := ![⟨x₁, 0⟩, ⟨x₂, 0⟩]) (B := ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
-    (G := ![⟨x₁, 0⟩, ⟨x₂, 0⟩]) ![.inl 0, .inl 1] ![.inl 0, .inl 1]
+  have hGt := endpoints_of_sources hgr hA hB (G := ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    ![.inl 0, .inl 1] ![.inl 0, .inl 1]
     (by exact Fin.forall_fin_two.2 ⟨.inr (.inl rfl), .inr (.inl rfl)⟩)
     (by exact Fin.forall_fin_two.2 ⟨.inl rfl, .inl rfl⟩)
   have hxz : (fun j => (⟨![x₁, x₂] j, ![0, 0] j⟩ : Port)) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩] := by
     funext j; fin_cases j <;> rfl
   have hpaired : Paired (m := fun _ => 2) N D ports (fun j => ⟨![x₁, x₂] j, ![0, 0] j⟩) u :=
-    hxz ▸ paired_of_groundReferenced h hgr fun j x hx hx0 => (hGt j x hx hx0).elim
-      (fun h' => ⟨p, exists_terminal _ (hgr p) hA hx0 h'⟩)
-      (fun h' => ⟨q, exists_terminal _ (hgr q) hB hx0 h'⟩)
+    hxz ▸ paired_of_groundReferenced h hgr hGt
   funext V I
   refine propext ⟨fun hVI => dcPortBehavior_le_parallelConn_of_paired h hpq hall
     (fun r => check_of_groundReferenced h (hgr r)) (x := ![x₁, x₂]) (z := ![0, 0]) h₁₂
