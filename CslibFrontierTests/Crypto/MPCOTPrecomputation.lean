@@ -7,18 +7,22 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation
-public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation
+import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for `CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation`
 
-Concrete unit tests instantiating Beaver's Random-OT → Chosen-OT (`otPrecompProtocol`) over
-`ZMod 7` (`k = 2`), along with a negative recovery boundary witness when the receiver's choice mask
-`b` or unchosen sender pad `r` is incorrect.
+Ordinary-import regression tests instantiating the static semi-honest batched OT construction
+(`otPrecompProtocol`) and ideal Random-OT dealer (`randomOTWorld`) over `ZMod 7` (`k = 2`),
+checking the joint dealer-to-receiver pad coupling on distinct pads via `eval_randomOTWorld`,
+online recovery (`5` and `1`), and negative boundary witnesses when the selected receiver pad is
+changed.
 -/
 
-public section
+-- This regression module checks ordinary imports and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MPCOTPrecomputation
 
@@ -46,12 +50,53 @@ theorem otPrecomp_zmod7_correct :
       otPrecompRecover u sampleC7 rb 1 = (1 : ZMod 7) := by
   decide
 
-/-- Boundary witness: supplying an incorrect receiver pad breaks `otPrecompRecover`, returning the
-corrupted value `m + (r_true - r_bad)` instead of `m`. -/
+/-- Dealer-coupling boundary witness via `eval_randomOTWorld`: `randomOTWorld 2 (ZMod 7)` places
+`randomOTAnswer sampleR7 sampleB7` in its support with distinct sender pads per coordinate
+(`3 ≠ 4` at `0` and `5 ≠ 2` at `1`), and any world answer agreeing on slot `0` and slot `1`'s
+choice bits `(b, _)` must carry the selected receiver pads `(4, 2)` rather than the unchosen
+pads, yielding outputs `5` and `1` through `otPrecompRecover`. -/
+theorem randomOTWorld_zmod7_coupling :
+    let w := ProbComp.eval (randomOTWorld 2 (ZMod 7) () (fun _ => ()))
+    randomOTAnswer sampleR7 sampleB7 ∈ w.support ∧
+      ∀ ans ∈ w.support, ans 0 = sampleR7 → (ans 1).fst = sampleB7 →
+        ((ans 1).snd ≠ fun j => ans 0 j (!(ans 1).fst j)) ∧
+          let u := otPrecompMaskPayload sampleM7 (ans 0)
+            (otPrecompMaskChoice sampleC7 (ans 1).fst)
+          otPrecompRecover u sampleC7 (ans 1).snd = (fun j => sampleM7 j (sampleC7 j)) ∧
+            otPrecompRecover u sampleC7 (ans 1).snd 0 = (5 : ZMod 7) ∧
+            otPrecompRecover u sampleC7 (ans 1).snd 1 = (1 : ZMod 7) := by
+  intro w
+  dsimp only [w]
+  rw [eval_randomOTWorld]
+  refine ⟨?_, ?_⟩
+  · rw [PMF.mem_support_map_iff]
+    exact ⟨(sampleR7, sampleB7), Cslib.Probability.PMF.mem_support_uniformOfFintype _, rfl⟩
+  intro ans hans h0 h1
+  rw [PMF.mem_support_map_iff] at hans
+  obtain ⟨⟨r, b⟩, _, rfl⟩ := hans
+  have hr : r = sampleR7 := by simpa [randomOTAnswer] using h0
+  have hb : b = sampleB7 := by simpa [randomOTAnswer] using h1
+  subst hr hb
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro heq
+    have h0' : (randomOTAnswer sampleR7 sampleB7 1).snd 0 =
+        sampleR7 0 (!(randomOTAnswer sampleR7 sampleB7 1).fst 0) :=
+      congrFun heq 0
+    revert h0'
+    decide
+  · decide
+  · decide
+  · decide
+
+/-- Boundary witness: changing the selected receiver pad breaks `otPrecompRecover`, returning `2`
+instead of `5` when zeroed (`0`) and `6` instead of `5` when replaced by the unchosen pad (`3`). -/
 theorem otPrecomp_wrong_pad_boundary :
     let u := otPrecompMaskPayload sampleM7 sampleR7 (otPrecompMaskChoice sampleC7 sampleB7)
     otPrecompRecover u sampleC7 (fun _ => 0) 0 = (2 : ZMod 7) ∧
-      otPrecompRecover u sampleC7 (fun _ => 0) 0 ≠ sampleM7 0 (sampleC7 0) := by
+      otPrecompRecover u sampleC7 (fun _ => 0) 0 ≠ sampleM7 0 (sampleC7 0) ∧
+      otPrecompRecover u sampleC7 (fun j => sampleR7 j (!sampleB7 j)) 0 = (6 : ZMod 7) ∧
+      otPrecompRecover u sampleC7 (fun j => sampleR7 j (!sampleB7 j)) 0 ≠
+        sampleM7 0 (sampleC7 0) := by
   decide
 
 end CslibFrontierTests.Crypto.MPCOTPrecomputation

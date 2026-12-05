@@ -13,57 +13,61 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# Beaver Oblivious Transfer Precomputation (Random-OT to Chosen-OT)
+# Static Semi-Honest Batched Oblivious Transfer from Ideal Random-OT
 
-This module formalizes Beaver's Random-OT to Chosen-OT precomputation reduction (Donald Beaver,
-"Precomputing Oblivious Transfer", CRYPTO 1995 — background context; primary PDF not inspected at
-source) in `CslibFrontier.Crypto.Protocols.MPC`, reducing batched 1-out-of-2 oblivious transfer
-(`batchOTFunctionality` from `CslibFrontier.Crypto.Protocols.MPC.BatchOT`, [Goldreich2004],
-Section 7.3.2, Eq. 7.20, p. 640) over any finite additive commutative group `R` to one call to an
-ideal Random-OT correlation plus two online messages:
+This module formalizes the static semi-honest batched 1-out-of-2 oblivious transfer construction
+from ideal Random-OT over any finite additive group `R` (`[AddGroup R]`), realizing
+`batchOTFunctionality` (from `CslibFrontier.Crypto.Protocols.MPC.BatchOT`, [Goldreich2004],
+Section 7.3.2, Eq. 7.20, p. 640) via one inputless call to an ideal Random-OT correlation
+followed by two online messages:
 
-1. **Ideal Random Oblivious Transfer (`randomOTSpec`, `randomOTAnswer`, `randomOTSampler`,
-   `randomOTWorld`):** samples uniform sender pairs `r : Fin k → Bool → R` and uniform receiver
-   choice bits `b : Fin k → Bool`, giving `r` to slot `0` and `(b, fun j => r j (b j))` to slot
-   `1`, with exact marginal uniformity theorems (`eval_randomOTSampler_slot0`,
-   `eval_randomOTSampler_slot1`, `eval_randomOTSampler_slot1_with_unchosen`).
-2. **Beaver Random-OT to Chosen-OT Protocol (`otPrecompSchedule`, `otPrecompProtocol`,
-   `otPrecompSim`, `perfectSemiHonestPrivate_otPrecomp`):** reduces `batchOTFunctionality k R` to
-   one call to `randomOTSpec k R` plus two online messages (`d j = c j ^^ b j` from receiver
-   `1 → 0`, and `u j bit = m j bit + r j (bit ^^ d j)` from sender `0 → 1`), proved perfectly
-   semi-honest private against all 4 static coalitions `I`.
+1. **Ideal Random Oblivious Transfer (`randomOTSpec`, `randomOTAnswer`, `randomOTWorld`,
+   `eval_randomOTWorld`):** samples independent uniform sender pairs `r : Fin k → Bool → R` and
+   receiver choice bits `b : Fin k → Bool`, giving `r` to slot `0` and `(b, fun j => r j (b j))`
+   to slot `1`, with public joint world evaluation equation `eval_randomOTWorld`.
+2. **Static Semi-Honest Protocol (`otPrecompSchedule`, `otPrecompProtocol`, `otPrecompSim`,
+   `perfectSemiHonestPrivate_otPrecomp`):** adapts the bit masking equations of Donald Beaver
+   ("Precomputing Oblivious Transfer", CRYPTO '95, Section 3.2, Fig. 3, p. 104, LNCS 963,
+   DOI `10.1007/3-540-44750-4_8`) to any finite `[AddGroup R]`, using one call to
+   `randomOTSpec k R` plus two online messages (`d j = c j ^^ b j` from receiver `1 → 0`, and
+   `u j bit = m j bit + r j (bit ^^ d j)` from sender `0 → 1`). Beaver's Theorem 3 (p. 104) and
+   Sections 2.2–2.3 (pp. 100–101) treat adaptive corruptions (including protocol deviations) where
+   inputs arrive after precomputation and remain open; here both parties' inputs are fixed at
+   execution start, the inputless ideal correlation oracle is invoked first, and
+   `perfectSemiHonestPrivate_otPrecomp` proves static semi-honest privacy against all 4 static
+   coalitions `I`.
 
 ## Scope
 
 `PerfectSemiHonestPrivate` establishes exact `PMF` equality of joint coalition views and outputs in
 the ideal-correlation hybrid model (`randomOTWorld k R`) with unrestricted `ProbComp` simulators and
 no polynomial-time simulator certificate (matching `Beaver.lean` and `OTMultiplication.lean`, and
-differing from computational security in [Goldreich2004], Definitions 7.2.1 and 7.5.1). Random-COT
-to Chosen-COT precomputation is deferred until a downstream library consumer lands.
+differing from computational security in [Goldreich2004], Definitions 7.2.1 and 7.5.1).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.randomOTSpec`, `Cslib.Crypto.Protocols.MPC.randomOTAnswer`,
-  `Cslib.Crypto.Protocols.MPC.randomOTSampler`, `Cslib.Crypto.Protocols.MPC.randomOTWorld`:
-  ideal `k`-fold Random-OT correlation oracle and uniform sampler.
+  `Cslib.Crypto.Protocols.MPC.randomOTWorld`:
+  ideal `k`-fold Random-OT correlation oracle and memoryless world.
 * `Cslib.Crypto.Protocols.MPC.otPrecompSchedule`, `Cslib.Crypto.Protocols.MPC.otPrecompMaskChoice`,
   `Cslib.Crypto.Protocols.MPC.otPrecompMaskPayload`, `Cslib.Crypto.Protocols.MPC.otPrecompRecover`,
   `Cslib.Crypto.Protocols.MPC.otPrecompProtocol`, `Cslib.Crypto.Protocols.MPC.otPrecompSim`:
-  Beaver's Random-OT to Chosen-OT precomputation protocol and 4-coalition simulator.
+  static semi-honest batched OT construction from ideal Random-OT and 4-coalition simulator.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.eval_randomOTSampler_slot0`,
-  `Cslib.Crypto.Protocols.MPC.eval_randomOTSampler_slot1`,
-  `Cslib.Crypto.Protocols.MPC.eval_randomOTSampler_slot1_with_unchosen`: marginal uniformity and
-  unchosen-entry independence of `randomOTSampler`.
 * `Cslib.Crypto.Protocols.MPC.otPrecompRecover_eq`: algebraic correctness of online un-masking.
 * `Cslib.Crypto.Protocols.MPC.output_otPrecompProtocol_of_mem_support`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otPrecomp`: output correctness and full
-  4-coalition perfect semi-honest privacy of `otPrecompProtocol k R`.
+  4-coalition static perfect semi-honest privacy of `otPrecompProtocol k R`.
 
 ## References
 
+* Donald Beaver, *Precomputing Oblivious Transfer*, Advances in Cryptology — CRYPTO '95,
+  LNCS 963, pp. 97–109, Springer, 1995, Section 3.2, Fig. 3, p. 104,
+  DOI `10.1007/3-540-44750-4_8`,
+  [Springer](https://link.springer.com/content/pdf/10.1007/3-540-44750-4_8.pdf#page=8)
+  (Theorem 3 adaptive security remains open).
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
   Section 7.2.2.1 (Definition 7.2.1, pp. 620–622), Section 7.3.2 (Eq. 7.20, p. 640), and
   Section 7.5.1.2 (Definition 7.5.1, pp. 696–697).
@@ -92,24 +96,25 @@ and selected values `(Fin k → Bool) × (Fin k → R)`. -/
   | ⟨0, _⟩ => r
   | ⟨1, _⟩ => (b, fun j => r j (b j))
 
-/-- Joint sampler for `randomOTSpec k R`: draws independent uniform `r : Fin k → Bool → R` and
-`b : Fin k → Bool`. -/
-noncomputable def randomOTSampler (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    ProbComp ((s : Fin 2) → (randomOTSpec k R).Answer () s) := do
-  let r ← ProbComp.uniform (Fin k → Bool → R)
-  let b ← ProbComp.uniform (Fin k → Bool)
-  return randomOTAnswer r b
-
-/-- Memoryless ideal world for `randomOTSpec k R`. -/
+/-- Memoryless ideal world for `randomOTSpec k R`: draws independent uniform sender pairs
+`r : Fin k → Bool → R` and receiver bits `b : Fin k → Bool` and answers `randomOTAnswer r b`. -/
 noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     MultiOracleWorld (randomOTSpec k R) :=
-  fun _ _ => randomOTSampler k R
+  fun _ _ => do
+    let r ← ProbComp.uniform (Fin k → Bool → R)
+    let b ← ProbComp.uniform (Fin k → Bool)
+    return randomOTAnswer r b
 
-private theorem eval_randomOTSampler_eq_map (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    ProbComp.eval (randomOTSampler k R) =
+/-- Joint evaluation law for `randomOTWorld k R`: each oracle call samples independent uniform
+sender pairs `r : Fin k → Bool → R` and receiver choice bits `b : Fin k → Bool` and returns
+`randomOTAnswer r b`. -/
+@[simp] theorem eval_randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R]
+    (op : (randomOTSpec k R).Op)
+    (q : (s : Fin ((randomOTSpec k R).arity op)) → (randomOTSpec k R).Query op s) :
+    ProbComp.eval (randomOTWorld k R op q) =
       (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map
         (fun p => randomOTAnswer p.fst p.snd) := by
-  simp only [randomOTSampler, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
+  simp only [randomOTWorld, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
     PMF.uniformOfFintype_bind_map]
 
 private def randomOTSplitEquiv (k : ℕ) (R : Type) :
@@ -125,39 +130,11 @@ private def randomOTSplitEquiv (k : ℕ) (R : Type) :
   right_inv q := by
     refine Prod.ext (Prod.ext rfl (funext fun j => by simp)) (funext fun j => by simp)
 
-/-- Slot `0`'s output `(r)` from `randomOTSampler k R` is uniformly distributed. -/
-theorem eval_randomOTSampler_slot0 (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    (ProbComp.eval (randomOTSampler k R)).map (fun ans => ans 0) =
-      PMF.uniformOfFintype (Fin k → Bool → R) := by
-  rw [eval_randomOTSampler_eq_map, PMF.map_comp]
-  exact @PMF.uniformOfFintype_prod_map_fst (Fin k → Bool → R) (Fin k → Bool) _ _ _ _
+/-! ### 2. Static Semi-Honest Batched OT Construction -/
 
-/-- Jointly with slot `1`'s `(b, fun j => r j (b j))`, the unchosen sender entries
-`fun j => r j (!b j)` remain independently uniform. -/
-theorem eval_randomOTSampler_slot1_with_unchosen (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    (ProbComp.eval (randomOTSampler k R)).map
-        (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).fst j))) =
-      PMF.uniformOfFintype (((Fin k → Bool) × (Fin k → R)) × (Fin k → R)) := by
-  rw [eval_randomOTSampler_eq_map, PMF.map_comp]
-  exact PMF.uniformOfFintype_map_equiv (randomOTSplitEquiv k R)
-
-/-- Slot `1`'s marginal output `(b, fun j => r j (b j))` from `randomOTSampler k R` is uniform. -/
-theorem eval_randomOTSampler_slot1 (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    (ProbComp.eval (randomOTSampler k R)).map (fun ans => ans 1) =
-      PMF.uniformOfFintype ((Fin k → Bool) × (Fin k → R)) := by
-  have hfst :
-      (ProbComp.eval (randomOTSampler k R)).map (fun ans => ans 1) =
-        ((ProbComp.eval (randomOTSampler k R)).map
-          (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).fst j)))).map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hfst, eval_randomOTSampler_slot1_with_unchosen]
-  exact @PMF.uniformOfFintype_prod_map_fst ((Fin k → Bool) × (Fin k → R)) (Fin k → R) _ _ _ _
-
-/-! ### 2. Beaver (1995) Random-OT to Chosen-OT Protocol -/
-
-/-- Communication schedule for Beaver's OT precomputation protocol: one call to `randomOTSpec k R`,
-followed by masked choice bits `d` (`1 → 0`) and masked payload pairs `u` (`0 → 1`). -/
+/-- Communication schedule for the static semi-honest batched OT construction: one call to
+`randomOTSpec k R`, followed by masked choice bits `d` (`1 → 0`) and masked payload pairs `u`
+(`0 → 1`). -/
 @[expose, reducible] def otPrecompSchedule (k : ℕ) (R : Type) : Schedule 2 (randomOTSpec k R) :=
   [.oracle () (Function.Embedding.refl (Fin 2)),
    .message 1 0 (Fin k → Bool),
@@ -168,17 +145,17 @@ followed by masked choice bits `d` (`1 → 0`) and masked payload pairs `u` (`0 
   fun j => c j ^^ b j
 
 /-- Sender's round-2 masked message pairs `u j bit = m j bit + r j (bit ^^ d j)`. -/
-@[expose] def otPrecompMaskPayload {k : ℕ} {R : Type} [AddCommGroup R]
+@[expose] def otPrecompMaskPayload {k : ℕ} {R : Type} [AddGroup R]
     (m r : Fin k → Bool → R) (d : Fin k → Bool) : Fin k → Bool → R :=
   fun j bit => m j bit + r j (bit ^^ d j)
 
 /-- Receiver's local output recovery `u j (c j) - rb j`. -/
-@[expose] def otPrecompRecover {k : ℕ} {R : Type} [AddCommGroup R]
+@[expose] def otPrecompRecover {k : ℕ} {R : Type} [AddGroup R]
     (u : Fin k → Bool → R) (c : Fin k → Bool) (rb : Fin k → R) : Fin k → R :=
   fun j => u j (c j) - rb j
 
-/-- Exact algebraic correctness of Beaver's online un-masking step. -/
-theorem otPrecompRecover_eq {k : ℕ} {R : Type} [AddCommGroup R]
+/-- Exact algebraic correctness of the online un-masking step. -/
+theorem otPrecompRecover_eq {k : ℕ} {R : Type} [AddGroup R]
     (m r : Fin k → Bool → R) (c b : Fin k → Bool) :
     otPrecompRecover (otPrecompMaskPayload m r (otPrecompMaskChoice c b)) c
         (fun j => r j (b j)) =
@@ -187,7 +164,7 @@ theorem otPrecompRecover_eq {k : ℕ} {R : Type} [AddCommGroup R]
   simp only [otPrecompRecover, otPrecompMaskPayload, otPrecompMaskChoice, ← Bool.xor_assoc,
     Bool.xor_self, Bool.false_xor, add_sub_cancel_right]
 
-private def otPrecompSteps (k : ℕ) (R : Type) [AddCommGroup R] :
+private def otPrecompSteps (k : ℕ) (R : Type) [AddGroup R] :
     Steps (fun i => (batchOTSpec k R).Query () i × Unit)
       ((batchOTSpec k R).Answer ()) (otPrecompSchedule k R) :=
   .oracle (fun _ _ => ()) <|
@@ -209,9 +186,9 @@ private def otPrecompSteps (k : ℕ) (R : Type) [AddCommGroup R] :
         let u := uRecv rfl
         otPrecompRecover u c rb
 
-/-- Beaver's 2-party OT precomputation protocol realizing `batchOTFunctionality k R` in
+/-- Static semi-honest 2-party batched OT protocol realizing `batchOTFunctionality k R` in
 `randomOTWorld k R`. -/
-def otPrecompProtocol (k : ℕ) (R : Type) [AddCommGroup R] :
+def otPrecompProtocol (k : ℕ) (R : Type) [AddGroup R] :
     Protocol 2 (randomOTSpec k R) (otPrecompSchedule k R)
       ((batchOTSpec k R).Query ()) (fun _ => Unit) ((batchOTSpec k R).Answer ()) where
   sampleCoins _ := pure ()
@@ -253,10 +230,8 @@ private theorem otPrecompView0_eq {k : ℕ} {R : Type} [Zero R]
       otPrecompView0 m r d := by
   refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext rfl (Prod.ext ?_ rfl)))
   · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · rfl
-      · have hcontra : (1 : ℕ) = 0 := congrArg Fin.val hs
-        omega
+      obtain rfl : s = 0 := hs
+      rfl
   · exact Round.received_message_eq_of_ne (by decide) _ _
 
 private theorem otPrecompView1_eq {k : ℕ} {R : Type} [Zero R]
@@ -271,14 +246,12 @@ private theorem otPrecompView1_eq {k : ℕ} {R : Type} [Zero R]
       otPrecompView1 c b (fun j => r j (b j)) u := by
   refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ (Prod.ext rfl rfl)))
   · exact Round.received_oracle_ext fun s hs => by
-      fin_cases s
-      · have hcontra : (0 : ℕ) = 1 := congrArg Fin.val hs
-        omega
-      · rfl
+      obtain rfl : s = 1 := hs
+      rfl
   · exact Round.received_message_eq_of_ne (by decide) _ _
 
 private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
-    [AddCommGroup R] [Fintype R]
+    [AddGroup R] [Fintype R]
     (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
     (otPrecompProtocol k R).evalWith (randomOTWorld k R) x =
       (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map fun (r, b) =>
@@ -295,9 +268,9 @@ private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
   rw [Protocol.evalWith_eq]
   change (ProbComp.eval (OracleComp.pi (fun _ : Fin 2 => (pure () : ProbComp Unit)))).bind _ = _
   rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [otPrecompProtocol, otPrecompSteps, otPrecompSchedule, randomOTWorld,
-    Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done,
-    pmf_norm, eval_randomOTSampler_eq_map, PMF.bind_map]
+  simp only [otPrecompProtocol, otPrecompSteps, otPrecompSchedule,
+    Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
+  rw [eval_randomOTWorld, PMF.bind_map]
   rw [PMF.map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨r, b⟩ _ => congrArg PMF.pure ?_
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
@@ -311,7 +284,7 @@ private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
 /-- Output correctness of `otPrecompProtocol k R`: every execution in the support returns
 `batchOTAnswer x`. -/
 theorem output_otPrecompProtocol_of_mem_support (k : ℕ) (R : Type)
-    [AddCommGroup R] [Fintype R]
+    [AddGroup R] [Fintype R]
     (x : (i : Fin 2) → (batchOTSpec k R).Query () i)
     {res : ((i : Fin 2) →
         PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i) ×
@@ -328,7 +301,7 @@ theorem output_otPrecompProtocol_of_mem_support (k : ℕ) (R : Type)
 - `{1}`: draws fresh uniform `(b, rb, rnot)` and simulates `u` matching output `z` on `c` and
   `rnot` on `!c`.
 - `{0, 1}`: draws fresh uniform `(r, b)` and runs the deterministic interaction on both inputs. -/
-noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R]
+noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddGroup R] [Fintype R]
     (I : Finset (Fin 2)) :
     CoalitionSimulator (otPrecompSchedule k R)
       ((batchOTSpec k R).Query ()) (fun _ => Unit) ((batchOTSpec k R).Answer ()) I :=
@@ -371,9 +344,9 @@ noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R]
           | ⟨⟨0, _⟩, hi0⟩ => absurd hi0 h0
           | ⟨⟨1, _⟩, hi1⟩ => absurd hi1 h1
 
-/-- Full 4-coalition perfect semi-honest privacy of `otPrecompProtocol k R` in
+/-- Full 4-coalition static perfect semi-honest privacy of `otPrecompProtocol k R` in
 `randomOTWorld k R` realizing `batchOTFunctionality k R`. -/
-theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddCommGroup R] [Fintype R] :
+theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddGroup R] [Fintype R] :
     PerfectSemiHonestPrivate (otPrecompProtocol k R) (randomOTWorld k R)
       (batchOTFunctionality k R) (otPrecompSim k R) := by
   refine perfectSemiHonestPrivate_of_deterministic _ _ _ _ ?_
@@ -385,13 +358,9 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddCommGroup R]
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
     refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => funext fun ⟨i, _⟩ => ?_
     fin_cases i <;> rfl
-  · let e : ((Fin k → Bool → R) × (Fin k → Bool)) ≃ ((Fin k → Bool → R) × (Fin k → Bool)) :=
-      { toFun := fun (r, b) => (r, otPrecompMaskChoice (x 1) b)
-        invFun := fun (r, d) => (r, otPrecompMaskChoice (x 1) d)
-        left_inv := fun (r, b) => Prod.ext rfl (funext fun j => by
-          simp only [otPrecompMaskChoice, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor])
-        right_inv := fun (r, d) => Prod.ext rfl (funext fun j => by
-          simp only [otPrecompMaskChoice, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor]) }
+  · let e := (Equiv.refl (Fin k → Bool → R)).prodCongr
+      (Function.Involutive.toPerm (otPrecompMaskChoice (x 1)) fun b => funext fun j => by
+        simp only [otPrecompMaskChoice, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor])
     rw [evalWith_otPrecompProtocol, PMF.map_comp]
     simp only [otPrecompSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
