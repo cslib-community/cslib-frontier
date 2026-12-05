@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
-public import CslibFrontier.Foundations.Geometry.CAT0.Convexity
+public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import CslibFrontier.Foundations.Geometry.CAT0.Convexity
+import Mathlib.Topology.Order.ExtrClosure
 
 /-!
 # Centering at a minimizer
@@ -52,8 +54,8 @@ theorem forall_sum_dist_sq_le_of_midConvex [CompleteCAT0Space Y] {F : Set Y}
     ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2 := by
   rcases isEmpty_or_nonempty ι with hι | ⟨⟨i₀⟩⟩
   · simp
-  have hmin' : closure F ⊆ {q | ∑ i, dist b (u i) ^ 2 ≤ ∑ i, dist q (u i) ^ 2} :=
-    closure_minimal hmin (isClosed_le continuous_const (by fun_prop))
+  have hmin' : IsMinOn (fun q => ∑ i, dist q (u i) ^ 2) (closure F) b :=
+    IsMinOn.closure hmin (by fun_prop)
   obtain ⟨P, hP, -, hproj⟩ := exists_proj (closure F) isClosed_closure
     ⟨u i₀, subset_closure (hu i₀)⟩ hconv.closure q
   refine (hmin' hP).trans (sum_le_sum fun i _ => ?_)
