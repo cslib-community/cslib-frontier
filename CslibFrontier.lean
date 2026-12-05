@@ -7559,6 +7559,7 @@ public import CslibFrontier.Crypto.Protocols.DHPSI
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau.Semantics
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorBounds
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Reduction.PolyTime
+public import CslibFrontier.Crypto.Protocols.Signature.OneMoreConcrete
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceInitialization
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
 public import CslibFrontier.Computability.Interactive.ThreeMove
@@ -12392,6 +12393,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Ends
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Open
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Interpolation
+public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Concrete
 public import CslibFrontier.Foundations.Data.Int.LogBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Poincare
 public import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
