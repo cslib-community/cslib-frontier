@@ -1676,6 +1676,7 @@ public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Counting
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Support
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFormula.Concrete
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.ManyToOne
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Correction
