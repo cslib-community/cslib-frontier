@@ -24,9 +24,9 @@ Concrete checked instances and negative witnesses for
   - Normalized dual codewords (`IsMasseyDualCodeword`: `![1, 3, 1, 0]`, `![1, 1, 0, 3]`,
     `![1, 0, 2, 2]`), singleton non-authorization, and exact equivalence
     `masseyAccessStructure mds42 = AccessStructure.threshold (Fin 3) 2`.
-  - `mds42_distributional_witness`: `MasseyNullKey` and `masseySecretVectorFinset` have `5`
-    elements, `linearUniformAccessScheme (masseyMSP mds42 _)` has the threshold access structure,
-    and the view of the unauthorized `{0}` has `mutualInfo = 0` with the secret.
+  - `mds42_distributional_witness`: `masseySecretVectorFinset` has `5` elements,
+    `linearUniformAccessScheme (masseyMSP mds42 _)` has the threshold access structure, and the
+    view of the unauthorized `{0}` has `mutualInfo = 0` with the secret.
 * Karchmer–Wigderson AND/OR formula `(P0 ∧ P1) ∨ (P2 ∧ P3)` on `Fin 4`:
   - Over `ZMod 5` (`formulaMSP`): exact row-count sum (`rowDim i = 1`, total `4` rows),
     access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)`, and negative `{0, 2}`.
@@ -236,11 +236,10 @@ theorem formulaMSP_not_accepts_02 : ¬ formulaMSP.Accepts {0, 2} := by
 
 /-! ### Distributional witnesses for `mds42` and for a positive formula over `ZMod 2` -/
 
-/-- Checks for `mds42` over `ZMod 5`: the encoding vectors of `0` and of each secret number `5`,
+/-- Checks for `mds42` over `ZMod 5`: the encoding vectors of each secret number `5`,
 `linearUniformAccessScheme (masseyMSP mds42 _)` has the threshold access structure, and the secret
 has vanishing mutual information with the view of `{0}`. -/
 theorem mds42_distributional_witness (secret : ZMod 5) (secretDist : PMF (ZMod 5)) :
-    Fintype.card (MasseyNullKey mds42) = 5 ∧
     (masseySecretVectorFinset mds42 secret).card = 5 ∧
     (linearUniformAccessScheme (masseyMSP mds42 mds42_target_ne_zero)).access =
       AccessStructure.threshold (Fin 3) 2 ∧
@@ -249,8 +248,7 @@ theorem mds42_distributional_witness (secret : ZMod 5) (secretDist : PMF (ZMod 5
           (linearUniformAccessScheme (masseyMSP mds42 mds42_target_ne_zero)).share
           {0} secretDist) =
       0 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [card_masseyNullKey mds42 mds42_target_ne_zero, ZMod.card, pow_one]
+  refine ⟨?_, ?_, ?_⟩
   · rw [card_masseySecretVectorFinset mds42 mds42_target_ne_zero secret, ZMod.card, pow_one]
   · rw [linearUniformAccessScheme_access, masseyMSP_accessStructure,
       mds42_accessStructure_eq_threshold]

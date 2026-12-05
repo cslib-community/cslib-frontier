@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.SpanProgram.Composition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
-public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Span.Basic
 
 /-!
@@ -48,11 +47,12 @@ formulas to `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`:
      masseyAccessStructure G` whose `linearShare` map realizes the codewords of `G`
      (`masseyCodeword_of_linearShare`, `linearShare_of_masseyCodeword`). The secret-sharing scheme
      of the code is `linearUniformAccessScheme (masseyMSP G h)`.
-   - Over a finite field, the encoding vectors of a secret form a coset of `masseyNullSubmodule G`
-     with `|F| ^ (k - 1)` elements (`card_masseyNullKey`, `card_masseySecretVectorFinset`), and
+   - Over a finite field, the encoding vectors of a secret form an affine fiber of cardinality
+     `|F| ^ (k - 1)` (`card_masseySecretVectorFinset`), and
      `shareDist_masseyMSP_eq_masseyCodewordDist` says that sharing with a uniform key under
-     `masseyMSP` has the distribution `masseyCodewordDist` of the party coordinates of a uniform
-     codeword encoding the secret.
+     `masseyMSP` equals `masseyCodewordDist`, the pushforward of a uniform encoding vector `u` to
+     party coordinates (uniform over codewords even if `G` is rank-deficient, since every
+     codeword in the row space has `|ker G.vecMulLinear|` encoding vectors).
 
 2. **`AccessStructure` and `linearShare` bridges for span-program composition:**
    - `or_accessStructure` and `and_accessStructure`: `(P₁.or P₂).accessStructure =
@@ -95,13 +95,12 @@ formulas to `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`:
   `Cslib.Crypto.Protocols.SecretSharing.masseyMSPMatrix`,
   `Cslib.Crypto.Protocols.SecretSharing.masseyMSP`: linear-code access structure and MSP embedding.
 * `Cslib.Crypto.Protocols.SecretSharing.masseySecretVectorFinset`,
-  `Cslib.Crypto.Protocols.SecretSharing.masseyNullSubmodule`,
-  `Cslib.Crypto.Protocols.SecretSharing.MasseyNullKey`,
-  `Cslib.Crypto.Protocols.SecretSharing.masseyCodewordDist`: encoding vectors of a secret, the
-  encoding vectors of `0`, and the uniform codeword distribution.
+  `Cslib.Crypto.Protocols.SecretSharing.masseyCodewordDist`: encoding vectors of a secret and the
+  codeword-encoding share distribution.
 * `Cslib.Crypto.Protocols.SecretSharing.posFormulaMSP`,
+  `Cslib.Crypto.Protocols.SecretSharing.posFormulaPartyShareEquiv`,
   `Cslib.Crypto.Protocols.SecretSharing.posFormulaShareEquiv`: the span program of a positive
-  formula and the relabeling of Benaloh–Leichter shares.
+  formula and the per-party and full-profile relabelings of Benaloh–Leichter shares.
 
 ## Main results
 
@@ -115,8 +114,7 @@ formulas to `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`:
   `Cslib.Crypto.Protocols.SecretSharing.masseyCodeword_of_linearShare`,
   `Cslib.Crypto.Protocols.SecretSharing.linearShare_of_masseyCodeword`: codeword / `linearShare`
   correspondence.
-* `Cslib.Crypto.Protocols.SecretSharing.card_masseyNullKey`,
-  `Cslib.Crypto.Protocols.SecretSharing.card_masseySecretVectorFinset`,
+* `Cslib.Crypto.Protocols.SecretSharing.card_masseySecretVectorFinset`,
   `Cslib.Crypto.Protocols.SecretSharing.shareDist_masseyMSP_eq_masseyCodewordDist`: the number
   `|F| ^ (k - 1)` of encoding vectors of a secret, and the share distribution of `masseyMSP`.
 * `Cslib.Crypto.Protocols.SecretSharing.or_accessStructure`,
@@ -652,99 +650,6 @@ theorem mem_masseySecretVectorFinset (G : Matrix (Fin k) (Fin (n + 1)) F)
     u ∈ masseySecretVectorFinset G secret ↔ (u ᵥ* G) 0 = secret := by
   simp [masseySecretVectorFinset]
 
-/-- An encoding row vector whose codeword has secret coordinate `1`, at the pivot of the target
-column. -/
-private noncomputable def masseyUnitVec (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) : Fin k → F :=
-  let p := masseyPivot (masseyTargetCol G) htarget
-  Pi.single p.val (G p.val 0)⁻¹
-
-private theorem masseyUnitVec_vecMul_zero (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) :
-    (masseyUnitVec G htarget ᵥ* G) 0 = 1 := by
-  classical
-  let p := masseyPivot (masseyTargetCol G) htarget
-  have hp : G p.val 0 ≠ 0 := p.property
-  change ∑ i : Fin k, Pi.single (M := fun _ => F) p.val (G p.val 0)⁻¹ i * G i 0 = 1
-  rw [Finset.sum_eq_single p.val
-    (fun i _ hi => by simp [Pi.single_eq_of_ne hi])
-    (fun h => (h (Finset.mem_univ p.val)).elim),
-    Pi.single_eq_same, inv_mul_cancel₀ hp]
-
-/-- Submodule of encoding vectors `u : Fin k → F` whose codeword has secret coordinate `0`: the
-kernel of `u ↦ (u ᵥ* G) 0`. -/
-@[expose] def masseyNullSubmodule (G : Matrix (Fin k) (Fin (n + 1)) F) :
-    Submodule F (Fin k → F) :=
-  LinearMap.ker ((LinearMap.proj 0).comp G.vecMulLinear)
-
-/-- The encoding vectors of the secret `0`, as a type. -/
-abbrev MasseyNullKey (G : Matrix (Fin k) (Fin (n + 1)) F) : Type _ :=
-  ↥(masseyNullSubmodule G)
-
-@[simp]
-theorem mem_masseyNullSubmodule (G : Matrix (Fin k) (Fin (n + 1)) F) (u : Fin k → F) :
-    u ∈ masseyNullSubmodule G ↔ (u ᵥ* G) 0 = 0 :=
-  Iff.rfl
-
-instance (G : Matrix (Fin k) (Fin (n + 1)) F) [DecidableEq F] :
-    DecidablePred (· ∈ masseyNullSubmodule G) := fun u =>
-  decidable_of_iff ((u ᵥ* G) 0 = 0) (mem_masseyNullSubmodule G u).symm
-
-/-- The subspace `MasseyNullKey G` has cardinality `|F| ^ (k - 1)` when `masseyTargetCol G ≠ 0`:
-it is the kernel of a nonzero linear functional on `Fin k → F`. -/
-theorem card_masseyNullKey (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] :
-    Fintype.card (MasseyNullKey G) = Fintype.card F ^ (k - 1) := by
-  have hf : (LinearMap.proj 0).comp G.vecMulLinear ≠ (0 : (Fin k → F) →ₗ[F] F) := fun h =>
-    htarget (funext fun r => by
-      simpa [masseyTargetCol, Matrix.single_one_vecMul] using
-        LinearMap.congr_fun h (Pi.single r 1))
-  have hrank := Module.Dual.finrank_ker_add_one_of_ne_zero hf
-  rw [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrank
-  rw [Module.card_eq_pow_finrank (K := F) (V := MasseyNullKey G)]
-  exact congrArg _ (Nat.eq_sub_of_add_eq hrank)
-
-/-- Bijection between `MasseyNullKey G` and `masseySecretVectorFinset G secret`: the encoding
-vectors of `secret` form a coset of `masseyNullSubmodule G`. -/
-noncomputable def masseyNullKeyEquivSecretVectors (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
-    MasseyNullKey G ≃ masseySecretVectorFinset G secret where
-  toFun r := ⟨r.val + secret • masseyUnitVec G htarget, by
-    rw [mem_masseySecretVectorFinset, Matrix.add_vecMul, Matrix.smul_vecMul, Pi.add_apply,
-      Pi.smul_apply, smul_eq_mul, (mem_masseyNullSubmodule G r.val).mp r.property,
-      masseyUnitVec_vecMul_zero, mul_one, zero_add]⟩
-  invFun u := ⟨u.val - secret • masseyUnitVec G htarget, by
-    rw [mem_masseyNullSubmodule, Matrix.sub_vecMul, Matrix.smul_vecMul, Pi.sub_apply,
-      Pi.smul_apply, smul_eq_mul, (mem_masseySecretVectorFinset G u.val secret).mp u.property,
-      masseyUnitVec_vecMul_zero, mul_one, sub_self]⟩
-  left_inv r := Subtype.ext (add_sub_cancel_right r.val _)
-  right_inv u := Subtype.ext (sub_add_cancel u.val _)
-
-/-- Every secret value admits at least one encoding vector when `masseyTargetCol G ≠ 0`. -/
-theorem masseySecretVectorFinset_nonempty (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
-    (masseySecretVectorFinset G secret).Nonempty :=
-  ⟨secret • masseyUnitVec G htarget, by
-    rw [mem_masseySecretVectorFinset, Matrix.smul_vecMul, Pi.smul_apply, smul_eq_mul,
-      masseyUnitVec_vecMul_zero, mul_one]⟩
-
-/-- `|F| ^ (k - 1)` encoding vectors in `Fin k → F` encode any given `secret : F`. -/
-theorem card_masseySecretVectorFinset (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
-    (masseySecretVectorFinset G secret).card = Fintype.card F ^ (k - 1) := by
-  rw [← Fintype.card_coe, ← Fintype.card_congr (masseyNullKeyEquivSecretVectors G htarget secret),
-    card_masseyNullKey G htarget]
-
-/-- Codeword share distribution of Massey's scheme over a finite field `F`: sample an encoding
-vector `u` uniformly from `{u | (u ᵥ* G) 0 = secret}` and output the party shares
-`fun i => (u ᵥ* G) i.succ`. -/
-@[expose] noncomputable def masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 1)) F)
-    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
-    PMF (Fin n → F) :=
-  (uniformOfFinset (masseySecretVectorFinset G secret)
-      (masseySecretVectorFinset_nonempty G htarget secret)).map
-    fun u i => (u ᵥ* G) i.succ
-
 private noncomputable def equivLinearKeySecretVectors (G : Matrix (Fin k) (Fin (n + 1)) F)
     (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
     LinearKey (masseyMSP G htarget) ≃ masseySecretVectorFinset G secret where
@@ -763,6 +668,32 @@ private noncomputable def equivLinearKeySecretVectors (G : Matrix (Fin k) (Fin (
     induction j using Fin.cases with
     | zero => exact h0.symm
     | succ j => rfl)
+
+/-- Every secret value admits at least one encoding vector when `masseyTargetCol G ≠ 0`. -/
+theorem masseySecretVectorFinset_nonempty (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
+    (masseySecretVectorFinset G secret).Nonempty :=
+  let u := equivLinearKeySecretVectors G htarget secret 0
+  ⟨u.val, u.property⟩
+
+/-- `|F| ^ (k - 1)` encoding vectors in `Fin k → F` encode any given `secret : F`. -/
+theorem card_masseySecretVectorFinset (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
+    (masseySecretVectorFinset G secret).card = Fintype.card F ^ (k - 1) := by
+  rw [← Fintype.card_coe, ← Fintype.card_congr (equivLinearKeySecretVectors G htarget secret)]
+  dsimp only [LinearKey]
+  rw [Fintype.card_fun, Fintype.card_fin]
+  rfl
+
+/-- Codeword share distribution of Massey's scheme over a finite field `F`: sample an encoding
+vector `u` uniformly from `{u | (u ᵥ* G) 0 = secret}` and output the party shares
+`fun i => (u ᵥ* G) i.succ`. -/
+@[expose] noncomputable def masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) [Fintype F] [DecidableEq F] (secret : F) :
+    PMF (Fin n → F) :=
+  (uniformOfFinset (masseySecretVectorFinset G secret)
+      (masseySecretVectorFinset_nonempty G htarget secret)).map
+    fun u i => (u ᵥ* G) i.succ
 
 /-- Sharing `secret` with a uniform key under the span program `masseyMSP G htarget` has the
 codeword share distribution `masseyCodewordDist G htarget secret`. -/
@@ -999,10 +930,7 @@ are concatenated. -/
           left_inv := fun _ => funext fun ⟨h⟩ => absurd h.symm hp
           right_inv := fun _ => funext fun r =>
             Fin.elim0 (r.cast (by simp [posFormulaMSP, MonotoneSpanProgram.singleton, hp])) }
-  | .and L R, p =>
-      ((posFormulaPartyShareEquiv F L p).prodCongr (posFormulaPartyShareEquiv F R p)).trans
-        (Fin.appendEquiv _ _)
-  | .or L R, p =>
+  | .and L R, p | .or L R, p =>
       ((posFormulaPartyShareEquiv F L p).prodCongr (posFormulaPartyShareEquiv F R p)).trans
         (Fin.appendEquiv _ _)
 
@@ -1034,16 +962,13 @@ private theorem shareDist_linearUniformAccessScheme_posFormula_var (F : Type*) [
         (linearUniformAccessScheme (posFormulaMSP F (.var i))).share (e r) secret p s = secret := by
       dsimp only [linearUniformAccessScheme, linearAccessScheme, AccessScheme.monoSources,
         linearShare]
-      rw [Matrix.mulVec_apply, dotProduct, Finset.sum_eq_single 0]
-      · rw [Matrix.row_apply, Fin.cons_zero]
-        have hmat : (posFormulaMSP F (.var i)).matrix p s 0 = 1 := rfl
-        rw [hmat, one_mul]
-      · intro j _ hj
-        have hlt : j.val < (posFormulaMSP F (.var i)).tailDim + 1 := j.isLt
-        have hz : (posFormulaMSP F (.var i)).tailDim = 0 := rfl
-        exact False.elim (hj (Fin.ext (by omega)))
-      · intro h0
-        exact False.elim (h0 (Finset.mem_univ 0))
+      rw [Matrix.mulVec_apply, dotProduct, Finset.sum_eq_single 0
+        (fun j _ hj => by
+          have hz : (posFormulaMSP F (.var i)).tailDim = 0 := rfl
+          exact (hj (Fin.ext (by have := j.isLt; omega))).elim)
+        (fun h0 => (h0 (Finset.mem_univ 0)).elim), Matrix.row_apply, Fin.cons_zero]
+      have hmat : (posFormulaMSP F (.var i)).matrix p s 0 = 1 := rfl
+      rw [hmat, one_mul]
     have h2 :
         (posFormulaShareEquiv F (.var i)
             ((BenalohLeichter.uniformScheme (.var i) F).share r secret)) p s = secret := by
@@ -1144,22 +1069,11 @@ theorem shareDist_linearUniformAccessScheme_posFormula (F : Type*) [Field F] [Fi
       change (linearUniformAccessScheme ((posFormulaMSP F L).and (posFormulaMSP F R))).shareDist
           (uniformOfFintype _) secret = _
       rw [shareDist_linearUniformAccessScheme_and]
-      have hL : ∀ rSplit,
-          (linearUniformAccessScheme (posFormulaMSP F L)).shareDist
-              (uniformOfFintype (LinearKey (posFormulaMSP F L))) (secret - rSplit) =
-            ((BenalohLeichter.uniformScheme L F).shareDist
-                (uniformOfFintype (BenalohLeichter.Randomness F L)) (secret - rSplit)).map
-              (posFormulaShareEquiv F L) := fun rSplit =>
-        shareDist_linearUniformAccessScheme_posFormula F L (secret - rSplit)
-      have hR : ∀ rSplit,
-          (linearUniformAccessScheme (posFormulaMSP F R)).shareDist
-              (uniformOfFintype (LinearKey (posFormulaMSP F R))) rSplit =
-            ((BenalohLeichter.uniformScheme R F).shareDist
-                (uniformOfFintype (BenalohLeichter.Randomness F R)) rSplit).map
-              (posFormulaShareEquiv F R) := fun rSplit =>
-        shareDist_linearUniformAccessScheme_posFormula F R rSplit
-      simp_rw [hL, hR]
-      exact (benalohLeichter_shareDist_and F L R secret).symm
+      refine Eq.trans ?_ (benalohLeichter_shareDist_and F L R secret).symm
+      congr 1
+      funext rSplit
+      rw [shareDist_linearUniformAccessScheme_posFormula F L (secret - rSplit),
+        shareDist_linearUniformAccessScheme_posFormula F R rSplit]
 
 end PosFormulaMSP
 
