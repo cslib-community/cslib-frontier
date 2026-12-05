@@ -175,7 +175,7 @@ private theorem realizes_initOmRoleStep :
     have hth := henv.2.2.2.1
     have h16M := sixteen_mul_numBuckets_le_n_max hth
     have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-    have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+    have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
     dsimp only [mkInitFastRt, ifrBase, ifrW, ifrM, ifrGBits, ifrOffBm] at hb_lt ⊢
     first
     | exact henv.fits_const (by decide)
@@ -234,7 +234,7 @@ private theorem initOmRoleLoop_spec {c U V w n_max base : ℕ}
     exact Nat.add_le_add_left (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1 _
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have h1_lt : 1 < 2 ^ globalPtrBits n_max :=
     Nat.one_lt_two_pow (globalPtrBits_pos_of_large henv.2.2.2.1).ne'
   set rt := mkInitFastRt c U V w n_max base
@@ -309,7 +309,7 @@ private theorem realizes_initFreeStackStep :
     subst heq_rt
     have hps_le : poolSizeWhp n_max ≤ n_max := Nat.sub_le _ _
     have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
-    have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+    have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
     dsimp only [mkInitFastRt, ifrBase, ifrW, ifrPoolSize, ifrGBits, ifrOffPs] at hj_lt ⊢
     first
     | exact henv.fits_const (by decide)
@@ -369,7 +369,7 @@ private theorem initFreeStackLoop_spec {c U V w n_max base : ℕ}
     exact Nat.add_le_add_left (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1 _
   have hps_end : offPoolFreeStack c U V w n_max +
       packedWords ps (globalPtrBits n_max) w = offPoolOwner c U V w n_max := rfl
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   set rt := mkInitFastRt c U V w n_max base
   -- Step `j` writes `j` at entry `j` and returns `j + 1`.
   have hstep : ∀ j < ps, ∀ t : Memory.State,
@@ -692,7 +692,7 @@ private theorem chk_fb_safe {c U V w n_max base idx : ℕ}
     ∃ N, True ∧ 0 < w ∧ globalPtrBits n_max ≤ w ∧ idx < N ∧
       Fits w (base + offFbStart c U V w n_max + packedWords N (globalPtrBits n_max) w) := by
   obtain ⟨N, _, h1, h2, h3, h4⟩ :=
-    henv.packed_safe_of_le (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
+    henv.packed_safe_of_le (globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
       (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   exact ⟨N, trivial, h1, h2, h3, h4⟩
 
@@ -782,7 +782,7 @@ private theorem realizes_chkBalStep :
       (fun _ _ => 0) := by
   unfold chkBalStepProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   all_goals (
     rcases d with ⟨⟨crt, N⟩, b, okAcc⟩
     dsimp only [ChkBalStepPre] at h
@@ -1088,7 +1088,7 @@ private theorem realizes_csrRKeyAt :
       (fun _ _ => 0) := by
   unfold csrRKeyAtProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_scanBucketLoop, realizes_readPackedGen, realizes_rKeyOfQuotRt]
+  realize [realizes_scanBucketLoop, realizesBounded_readPackedGen.toRealizes, realizes_rKeyOfQuotRt]
   all_goals (
     rcases d with ⟨⟨crt, hrt⟩, i⟩
     dsimp only [CsrRKeyAtPre] at h
@@ -1267,7 +1267,7 @@ private theorem realizes_csrFpAt :
       (fun _ _ => 0) := by
   unfold csrFpAtProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_scanBucketLoop, realizes_readPackedGen, realizes_fpOfQuotRt]
+  realize [realizes_scanBucketLoop, realizesBounded_readPackedGen.toRealizes, realizes_fpOfQuotRt]
   all_goals (
     rcases d with ⟨⟨⟨⟨crt, hrt⟩, salt⟩, lo⟩, t⟩
     dsimp only [CsrFpAtPre] at h
@@ -1607,7 +1607,7 @@ private theorem writeSaltResultProg_spec {c U V w n_max base b allOk s1 : ℕ}
       (b + 1, if allOk = 1 ∧ s1 ≠ 0 then 1 else 0) ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
   have hidx : 16 * b + 1 < 16 * numBucketsWhp n_max := by omega
   dsimp only
@@ -1712,7 +1712,8 @@ private theorem realizes_findSaltsBktStep :
       (fun _ _ => 0) := by
   unfold findSaltsBktStepProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_findSaltLoop, realizes_writeSaltResult]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_findSaltLoop,
+      realizes_writeSaltResult]
   all_goals (
     rcases d with ⟨⟨crt, hrt⟩, b, allOk⟩
     dsimp only [FindSaltsBktStepPre] at h
@@ -1816,7 +1817,7 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
   have hw := henv.2.1
   have hth := henv.2.2.2.1
   have hsMax_lt := (large_bounds_lt_n_max hth).2.2.2.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
   have hbm_b := seg_add_le (base := base) hseg.2.2.2.2.1
   have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
@@ -2059,7 +2060,7 @@ private theorem realizes_checkGoodSeedBody :
       (fun _ _ => 0) := by
   unfold checkGoodSeedBodyProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_chkBalLoop, realizes_rKeyOuterLoop,
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_chkBalLoop, realizes_rKeyOuterLoop,
       realizes_findSaltsBktLoop]
   all_goals (
     rcases d with ⟨crt, hrt⟩

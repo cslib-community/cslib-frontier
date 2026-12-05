@@ -72,7 +72,7 @@ private theorem realizes_bufDeleteLeafRt :
       (fun w d _ => BufRtEnvGen w d.1 ∧ d.2 < brMaxNodes d.1)
       (fun _ _ => 0) := by
   unfold bufDeleteLeafRtProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hwp := realizes_writePackedGen
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize
@@ -119,7 +119,7 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
     BufTrieMemRep base c U V w n_max ep tr' s'.mem ∧
     BufEpFrame base c U V w n_max ep s.mem s'.mem := by
   have hw := henv.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   obtain ⟨hnone, hsome⟩ :=
     bufWalkLoop_root_bind_spec (rKey := rKey) () bufDeleteLeafRtProg henv hep hrep hv
   set rt := mkBufRt c U V w n_max base ep

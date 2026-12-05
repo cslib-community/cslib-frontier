@@ -265,7 +265,7 @@ theorem realizes_readBktFieldGen :
         WhpLargeEnvGen w cp base ∧ b < wpM cp ∧ field < 10)
       (fun _ _ => 0) := by
   unfold readBktFieldGenProg
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, b⟩, field⟩
     obtain ⟨_, hidx, hsafe⟩ := bktField_realize_bounds h
@@ -345,7 +345,7 @@ theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
   have hth := henv.2.2.2.1
   have hw := henv.2.1
   have hch := largeOffsetChain c U V w n_max
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hval_g : val < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max hval_le
   have hbm_le := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
   set idxW := 16 * b + field
@@ -447,14 +447,14 @@ theorem realizes_readDirtyBucketGen :
       (fun w ((cp, base), j) _ => WhpLargeEnvGen w cp base ∧ j < wpQEpoch cp)
       (fun _ _ => 0) := by
   unfold readDirtyBucketGenProg
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   all_goals (
     rcases d with ⟨⟨cp, base⟩, j⟩
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hj⟩ := h
     have hw_eq := henv.2.2.1; subst hw_eq
     have hth := henv.2.2.2.1
     have h6q := (large_index_bounds hth).2.2.2.2.2
-    have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+    have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
     simp only [wp_large_qEpoch hth, wp_large_offTrieItems0 hth, wp_large_globalPtrBits hth,
       wp_large_w hth] at hj ⊢
     first
@@ -508,7 +508,7 @@ theorem realizes_pushDirtyBucketGen :
     have hw_eq := henv.2.2.1; subst hw_eq
     have hth := henv.2.2.2.1
     have h6q := (large_index_bounds hth).2.2.2.2.2
-    have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+    have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
     obtain ⟨hrh_st, hrh_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrDirtyCount) (s := s) (by decide)
     simp only [hrh_st, hrh_res] at *
@@ -543,7 +543,7 @@ theorem pushDirtyBucketGenProg_fastStep {c U V w n_max base b : ℕ}
   have hw := henv.2.1
   have hch := largeOffsetChain c U V w n_max
   have h6q := (large_index_bounds hth).2.2.2.2.2
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hb_g : b < 2 ^ globalPtrBits n_max :=
     lt_two_pow_globalPtrBits_of_le_n_max (hb.le.trans henv.numBuckets_le_n_max)
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max

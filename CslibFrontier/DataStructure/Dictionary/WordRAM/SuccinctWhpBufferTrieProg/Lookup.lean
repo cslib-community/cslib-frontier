@@ -83,7 +83,7 @@ private theorem realizes_bufLookupLeafRt :
       BufLookupLeafPre
       (fun _ _ => 0) := by
   unfold bufLookupLeafRtProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hrip := realizes_bufReadItemPairRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize

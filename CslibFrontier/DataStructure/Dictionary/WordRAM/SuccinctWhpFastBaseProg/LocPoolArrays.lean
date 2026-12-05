@@ -175,7 +175,7 @@ private theorem poolFreeStack_pre_safe {w base j : ℕ} {cp : WhpCoreParams}
   obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hj⟩ := h
   have hw_eq := henv.2.2.1; subst hw_eq
   have hth := henv.2.2.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   simp only [wp_large_poolSize hth, wp_large_offPoolFreeStack hth, wp_large_globalPtrBits hth,
     wp_large_w hth] at hj ⊢
   exact henv.packed_safe_true hgk hj (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1
@@ -192,7 +192,7 @@ theorem realizes_readPoolFreeStackGen :
       (fun w ((cp, base), j) _ => WhpLargeEnvGen w cp base ∧ j < wpPoolSize cp)
       (fun _ _ => 0) := by
   unfold readPoolFreeStackGenProg
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   rcases d with ⟨⟨cp, base⟩, j⟩
   exact poolFreeStack_pre_safe h
 
@@ -250,7 +250,8 @@ theorem writePoolFreeStackGenProg_fastStep {c U V w n_max base j pSlot : ℕ}
   simp only [wp_large_offPoolFreeStack hth, wp_large_globalPtrBits hth, wp_large_w hth]
   rw [clientState_writePackedGen]
   obtain ⟨hqv0, hloc0, -, hbptr0, hpool0, -⟩ := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2
-  refine ⟨rfl, validProg_writePacked hw (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hj
+  refine ⟨rfl, validProg_writePacked hw
+      (globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1) hj
       (seg_add_le (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1),
     fastStep_pureArray hw hj (by omega) (by omega) (Or.inr (by omega)) hseed hrep
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -288,7 +289,7 @@ theorem realizes_writePoolOwnerGen :
   obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hj⟩ := h
   have hw_eq := henv.2.2.1; subst hw_eq
   have hth := henv.2.2.2.1
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   simp only [wp_large_poolSize hth, wp_large_offPoolOwner hth, wp_large_globalPtrBits hth,
     wp_large_w hth] at hj ⊢
   exact henv.packed_safe_true hgk hj (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1
@@ -313,7 +314,8 @@ theorem writePoolOwnerGenProg_fastStep {c U V w n_max base j enc : ℕ}
   simp only [wp_large_offPoolOwner hth, wp_large_globalPtrBits hth, wp_large_w hth]
   rw [clientState_writePackedGen]
   obtain ⟨hqv0, hloc0, -, hbptr0, hpool0, -⟩ := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2
-  refine ⟨rfl, validProg_writePacked hw (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hj
+  refine ⟨rfl, validProg_writePacked hw
+      (globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1) hj
       (seg_add_le (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.1),
     fastStep_pureArray hw hj (by omega) (by omega) (Or.inr (by omega)) hseed hrep
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

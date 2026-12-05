@@ -330,11 +330,6 @@ theorem valBits_le_w {V w : ℕ} (hV : Fits w V) : valBits V ≤ w :=
 theorem w0Whp_le_w {U w : ℕ} (hw : 0 < w) (hU : Fits w U) : w0Whp U ≤ w :=
   max_le hw (keyBits_le_w hU)
 
-theorem globalPtrBits_le_w {U w n_max : ℕ} (hnU : n_max ≤ U) (hU : Fits w U) :
-    globalPtrBits n_max ≤ w := by
-  unfold globalPtrBits
-  exact Nat.clog_le_of_le_pow (by dsimp [Fits] at hU; omega)
-
 theorem log_n_max_lt_w {c U w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     (hnU : n_max ≤ U) (hU : Fits w U) :
     Nat.log 2 n_max < w := by
@@ -1144,7 +1139,7 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact ((Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)).trans_lt hn_lt
       · exact (Nat.sub_le _ _).trans_lt hn_lt
       · exact (Nat.mul_le_mul_right _ (by decide : 5 ≤ 8)).trans_lt (h8L_lt.trans hn_lt)
-      · exact (globalPtrBits_le_w hnU hU).trans_lt hw_lt
+      · exact (globalPtrBits_le_of_lt_pow hnU hU).trans_lt hw_lt
       · exact (by omega : 12 * logLogFactor n_max + 4 < w).trans hw_lt
       · exact htc_n.trans_lt hn_lt
       · exact hmt_lt.trans hn_lt

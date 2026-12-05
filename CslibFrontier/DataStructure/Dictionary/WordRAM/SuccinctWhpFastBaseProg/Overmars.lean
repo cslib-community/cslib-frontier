@@ -323,7 +323,7 @@ private theorem realizes_overmarsSwapRolesRt :
       (fun w (bm, b) _ => BktMetaBucketEnv w bm b)
       (fun _ _ => 0) := by
   unfold overmarsSwapRolesRtProg
-  realize [realizes_readPackedGen, realizes_writePackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨bm, b⟩
     obtain ⟨c, U, V, w₀, n_max, base, henv, rfl, hb⟩ := h

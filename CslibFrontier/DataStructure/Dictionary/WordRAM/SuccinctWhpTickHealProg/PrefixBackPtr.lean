@@ -106,7 +106,7 @@ private theorem realizes_bpPrefixStep :
       BpPrefixStepPre
       (fun _ _ => 0) := by
   unfold bpPrefixStepProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hwp := realizes_writePackedGen
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize
@@ -504,7 +504,7 @@ private theorem realizes_fillBackPtrOuterStep :
       HealBktStepPre
       (fun _ _ => 0) := by
   unfold fillBackPtrOuterStepProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hil := realizes_fillBackPtrInnerLoop
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize

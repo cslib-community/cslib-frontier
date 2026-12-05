@@ -119,7 +119,7 @@ theorem seg_add_le {base off len sp : ℕ} (h : off + len ≤ sp) :
     base + off + len ≤ base + sp :=
   Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left h _
 
-/-- Packed-array safety discharge in the form expected by `realizes_readPackedGen` /
+/-- Packed-array safety discharge in the form expected by `realizesBounded_readPackedGen` /
 `realizes_writePackedGen`. -/
 theorem WhpLargeEnv.packed_safe_true {c U V w n_max base off N k idx : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base)

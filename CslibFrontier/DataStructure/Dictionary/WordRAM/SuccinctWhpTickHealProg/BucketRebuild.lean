@@ -95,7 +95,7 @@ private theorem realizes_readHealSlotQuot :
       ReadHealSlotQuotPre
       (fun _ _ => 0) := by
   unfold readHealSlotQuotProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize
   all_goals (
@@ -617,7 +617,7 @@ private theorem realizes_buildAllBucketsOuterStep :
       BuildAllBucketsOuterPre
       (fun _ _ => 0) := by
   unfold buildAllBucketsOuterStepProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hbs := realizes_buildBktSliceLoop
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
   realize

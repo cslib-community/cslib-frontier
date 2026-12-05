@@ -200,7 +200,7 @@ theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
     let rt := mkBufRt c U V w₀ n_max base ep
     ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
       Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
   rcases hep with rfl | rfl
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -211,7 +211,7 @@ theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
     let rt := mkBufRt c U V w₀ n_max base ep
     ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
       Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
   rcases hep with rfl | rfl
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -222,7 +222,7 @@ theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
     let rt := mkBufRt c U V w₀ n_max base ep
     ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
       Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
   rcases hep with rfl | rfl
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -410,7 +410,7 @@ theorem realizes_bufReadItemPairRt :
       (fun w d _ => BufRtEnvGen w d.1 ∧ d.2 < brQEp d.1)
       (fun _ _ => 0) := by
   unfold bufReadItemPairRtProg
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize
   all_goals

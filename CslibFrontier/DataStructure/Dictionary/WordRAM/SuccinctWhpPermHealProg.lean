@@ -669,7 +669,7 @@ private theorem perm_bounds {c U V w n_max base : ℕ}
     (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
   exact ⟨hM_lt, by omega, h16M, hMcb, hps, hpa_w, hqk,
     valBits_le_w henv.2.2.2.2.2.2.1,
-    globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1⟩
+    globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1⟩
 
 private theorem pr_act_safe {c U V w n_max base : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (idx : ℕ) (hidx : idx < n_max) :
@@ -751,7 +751,7 @@ private theorem realizes_scanBucketStep :
       (fun _ _ => 0) := by
   unfold scanBucketStepProg
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   all_goals (
     rcases d with ⟨⟨⟨⟨base, offArr⟩, gBits, w_in⟩, stride, target⟩, k, acc⟩
     clear hwords hmem
@@ -953,7 +953,7 @@ private theorem realizes_permEvalActDest :
       (fun _ _ => 0) := by
   unfold permEvalActDestProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_scanBucketLoop]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_scanBucketLoop]
   all_goals (
     rcases d with ⟨⟨prt, mode⟩, x⟩
     clear hwords hmem
@@ -1279,7 +1279,8 @@ private theorem realizes_permInnerStep :
       (fun _ _ => 0) := by
   unfold permInnerStepProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_permEvalActDest]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen,
+      realizes_permEvalActDest]
   all_goals (
     rcases d with ⟨⟨prt, mode⟩, ⟨running, curDest⟩, curQ, curV⟩
     clear hwords hmem
@@ -1440,8 +1441,8 @@ private theorem realizes_permOuterStep :
       (fun _ _ => 0) := by
   unfold permOuterStepProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_permEvalActDest,
-      realizes_permInnerLoop]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen,
+      realizes_permEvalActDest, realizes_permInnerLoop]
   all_goals (
     rcases d with ⟨⟨prt, mode⟩, idx⟩
     clear hwords hmem
@@ -2136,7 +2137,7 @@ private theorem realizes_fbPrefixStep :
       (fun _ _ => 0) := by
   unfold fbPrefixStepProg
   have hcs : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' := fun _ _ => rfl
-  realize [realizes_readPackedGen, realizes_writePackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
   all_goals (
     rcases d with ⟨prt, b, acc⟩
     clear hwords hmem

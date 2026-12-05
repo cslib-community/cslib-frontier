@@ -250,7 +250,7 @@ theorem writeSliceHeaderGenProg_sliceRep {c U V w n_max base sIdx newA newR : �
   have hba_le : base + offBktMeta c U V w n_max +
       packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by omega
-  have hgk : globalPtrBits n_max ≤ w := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  have hgk : globalPtrBits n_max ≤ w := globalPtrBits_le_of_lt_pow henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hns_lt := (large_bounds_lt_n_max hth).2.1
   have hA_lt : newA < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hR_lt : newR < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)

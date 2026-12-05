@@ -28,7 +28,7 @@ import CslibFrontier.Tactic.WramOmega
 # `Memory.Prog` Dictionary Array Accessors and Slot Resolution via `realize`
 
 This module builds on the shared `Memory.Prog` bit-packed array primitives (`readPackedProg`,
-`writePackedProg`, `realizes_readPackedGen`, `realizes_writePackedGen` in
+`writePackedProg`, `realizesBounded_readPackedGen`, `realizes_writePackedGen` in
 `CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg`) to wrap the four dictionary
 arrays (`Quotients`, `Values`, `LocalMeta`, `GlobalMeta`) as `Memory.Prog` operations with uniform
 `Realizes .exact` certificates, and realizes `readBucketCountProg` and `resolveIndexedSlotProg` via
@@ -562,7 +562,8 @@ theorem realizes_readQuotGen :
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       (fun w' (dp, (base, idx)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold readQuotGenProg; realize [realizes_readPackedGen]
+  unfold readQuotGenProg
+  realize [realizesBounded_readPackedGen.toRealizes]
   exact packedPre_of_dictEnv (off := dpOffQuot) (bits := dpQuotBits) (len := dpNMax) h.1 h.2
     fun _ _ _ _ _ _ _ hU _ =>
       ⟨quotientBits_le_of_le_pow hU.le, by simp only [succinct_param_simps]; wram_omega⟩
@@ -582,7 +583,8 @@ theorem realizes_readValGen :
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       (fun w' (dp, (base, idx)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold readValGenProg; realize [realizes_readPackedGen]
+  unfold readValGenProg
+  realize [realizesBounded_readPackedGen.toRealizes]
   exact packedPre_of_dictEnv (off := dpOffVal) (bits := dpValBits) (len := dpNMax) h.1 h.2
     fun _ _ _ _ _ _ _ _ hV =>
       ⟨Nat.clog_le_of_le_pow hV, by simp only [succinct_param_simps]; wram_omega⟩
@@ -603,7 +605,7 @@ theorem realizes_readLMGen (c : Fin 9) :
       (fun w' (dp, (base, idx)) _ =>
         DictEnvGen w' dp base ∧ idx < totalMicroBuckets (dpNMax dp))
       (fun _ _ => 0) := by
-  have hrp := realizes_readPackedGen
+  have hrp := realizesBounded_readPackedGen.toRealizes
   unfold readLMGenProg
   fin_cases c <;>
   · realize
@@ -633,7 +635,8 @@ theorem realizes_readGMGen :
       (fun w' (dp, (base, idx)) _ =>
         DictEnvGen w' dp base ∧ idx < globalMetaLen (dpNMax dp))
       (fun _ _ => 0) := by
-  unfold readGMGenProg; realize [realizes_readPackedGen]
+  unfold readGMGenProg
+  realize [realizesBounded_readPackedGen.toRealizes]
   exact packedPre_of_dictEnv (off := dpOffGM) (bits := dpGmBits)
     (len := fun dp => globalMetaLen (dpNMax dp)) h.1 h.2
     fun _ _ _ _ _ _ hnU hU _ =>

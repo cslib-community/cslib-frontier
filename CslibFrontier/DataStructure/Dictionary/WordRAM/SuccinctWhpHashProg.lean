@@ -174,129 +174,11 @@ private theorem realizes_evalHashGen :
       (fun _ _ => 0) := by
   exact funext evalHashGenProg_eq_evalGenProg ▸
     (funext₃ fun _ ⟨_, ⟨_, _⟩, _⟩ _ => rfl : EvalHashPre = BitPackedDoubleTabulation.EvalGenPre) ▸
-    BitPackedDoubleTabulation.realizes_evalGen
-
-private theorem validWhpProg_innerLoop {w w₀ R c_tab d b_char M_out hBase F j : ℕ}
-    (hw : 0 < w) (hj : j < d)
-    (hseg : hBase + BitPackedDoubleTabulation.space w c_tab d b_char M_out ≤ F) :
-    let hp := mkHashParams w w₀ R c_tab d b_char M_out
-    ∀ m i y r (s : Memory.State), i + m ≤ c_tab →
-      ValidProg w F s (BitPackedDoubleTabulation.innerLoopGenProg
-        (((hp, (hBase, j)), ((i, y), r)), m)) ∧
-      (Memory.spec 0).clientState s (BitPackedDoubleTabulation.innerLoopGenProg
-        (((hp, (hBase, j)), ((i, y), r)), m)) = s := by
-  intro hp m
-  have htop_seg : hBase + 1 +
-      packedWords (BitPackedDoubleTabulation.topEntries c_tab d b_char) b_char w ≤ F := by
-    unfold BitPackedDoubleTabulation.space BitPackedDoubleTabulation.topWords at hseg
-    omega
-  induction m with
-  | zero => exact fun _ _ _ _ _ => ⟨validProg_pure _, rfl⟩
-  | succ m ih =>
-    intro i y r s him
-    have hch_lt : r &&& (2 ^ b_char - 1) < 2 ^ b_char := by fits
-    have hidx₁ : (j * (c_tab + 1) + i) * 2 ^ b_char + (r &&& (2 ^ b_char - 1)) <
-        BitPackedDoubleTabulation.topEntries c_tab d b_char := by
-      have h := DoubleTabulation.topAddr_lt_base_add_topWords 0 (c_tab + 1) d b_char
-        ⟨i, by omega⟩ ⟨j, hj⟩ ⟨_, hch_lt⟩
-      dsimp only [DoubleTabulation.topAddr, DoubleTabulation.topWords,
-        BitPackedDoubleTabulation.topEntries] at h ⊢
-      omega
-    have hstep_vp : ValidProg w F s
-        (BitPackedDoubleTabulation.innerStepGenProg ((hp, (hBase, j)), ((i, y), r))) := by
-      unfold BitPackedDoubleTabulation.innerStepGenProg
-      simp only [hp, pure_bind, hpMaskB_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk]
-      exact validProg_bind (validProg_readPacked hw hidx₁ htop_seg) (validProg_pure _)
-    obtain ⟨hvp_m, hst_m⟩ := ih (i + 1) _ _ s (by omega)
-    refine ⟨validProg_bind hstep_vp hvp_m, ?_⟩
-    change (Memory.spec 0).clientState s
-      (BitPackedDoubleTabulation.innerStepGenProg ((hp, (hBase, j)), ((i, y), r)) >>=
-        fun x => BitPackedDoubleTabulation.innerLoopGenProg (((hp, (hBase, j)), x), m)) = s
-    rwa [clientState_bind]
-
-private theorem validWhpProg_outerLoop {w w₀ R c_tab d b_char M_out hBase F s_val rKey : ℕ}
-    (henv : HashEnv w (mkHashParams w w₀ R c_tab d b_char M_out) hBase)
-    (hw : 0 < w) (hs_lt : s_val < 2 ^ b_char)
-    (hseg : hBase + BitPackedDoubleTabulation.space w c_tab d b_char M_out ≤ F) :
-    let hp := mkHashParams w w₀ R c_tab d b_char M_out
-    ∀ m j out (s : Memory.State), j + m ≤ d →
-      ValidProg w F s (BitPackedDoubleTabulation.outerLoopGenProg
-        ((((hp, (hBase, (s_val, rKey))), (j, out)), m))) := by
-  intro hp m
-  have htop_seg : hBase + 1 +
-      packedWords (BitPackedDoubleTabulation.topEntries c_tab d b_char) b_char w ≤ F := by
-    unfold BitPackedDoubleTabulation.space BitPackedDoubleTabulation.topWords at hseg
-    omega
-  have hbot_seg : hBase + BitPackedDoubleTabulation.offBot w c_tab d b_char +
-      packedWords (BitPackedDoubleTabulation.botEntries d b_char) M_out w ≤ F := by
-    simp only [BitPackedDoubleTabulation.space, BitPackedDoubleTabulation.offBot,
-      BitPackedDoubleTabulation.botWords] at hseg ⊢
-    omega
-  induction m with
-  | zero => exact fun _ _ _ _ => validProg_pure _
-  | succ m ih =>
-    intro j out s hjm
-    have hj : j < d := by omega
-    obtain ⟨hvp_in, hst_in⟩ := validWhpProg_innerLoop (w₀ := w₀) (R := R) (M_out := M_out)
-      hw hj hseg c_tab 0 0 rKey s (Nat.zero_add _).le
-    have hinv_in := BitPackedDoubleTabulation.innerLoop_invariant (s := s) henv
-      (by dsimp only [hpD_mk]; exact hj) c_tab 0 0 rKey
-      (by dsimp only [hpCTab_mk]; omega) (by dsimp only [hpPowB_mk]; exact Nat.two_pow_pos b_char)
-    dsimp only [hpPowB_mk] at hinv_in
-    have hidx_s : (j * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val <
-        BitPackedDoubleTabulation.topEntries c_tab d b_char := by
-      have h := DoubleTabulation.topAddr_lt_base_add_topWords 0 (c_tab + 1) d b_char
-        ⟨c_tab, by omega⟩ ⟨j, hj⟩ ⟨s_val, hs_lt⟩
-      dsimp only [DoubleTabulation.topAddr, DoubleTabulation.topWords,
-        BitPackedDoubleTabulation.topEntries] at h ⊢
-      omega
-    have hy_lt : ((Memory.spec 0).clientResult s
-        (BitPackedDoubleTabulation.innerLoopGenProg
-          (((hp, (hBase, j)), ((0, 0), rKey)), c_tab))).1.2 ^^^
-        readPacked (hBase + 1) b_char w s.mem
-          ((j * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val) < 2 ^ b_char :=
-      Nat.xor_lt_two_pow hinv_in.2.2 (readPacked_lt _ _ _ _ _)
-    have hidx₂ : j * 2 ^ b_char +
-        (((Memory.spec 0).clientResult s
-          (BitPackedDoubleTabulation.innerLoopGenProg
-            (((hp, (hBase, j)), ((0, 0), rKey)), c_tab))).1.2 ^^^
-          readPacked (hBase + 1) b_char w s.mem
-            ((j * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val)) <
-        BitPackedDoubleTabulation.botEntries d b_char := by
-      calc _ < j * 2 ^ b_char + 2 ^ b_char := Nat.add_lt_add_left hy_lt _
-        _ = (j + 1) * 2 ^ b_char := by ring
-        _ ≤ d * 2 ^ b_char := Nat.mul_le_mul_right _ hj
-    have hstep_vp : ValidProg w F s
-        (BitPackedDoubleTabulation.outerStepGenProg ((hp, (hBase, (s_val, rKey))), (j, out))) := by
-      unfold BitPackedDoubleTabulation.outerStepGenProg
-      simp only [hp, pure_bind, hpCTab_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk,
-        hpOffBot_mk, hpMOut_mk, readPackedGenProg]
-      refine validProg_bind hvp_in
-        (hst_in.symm ▸ validProg_bind (validProg_readPacked hw hidx_s htop_seg) ?_)
-      rw [clientState_readPackedProg, clientResult_readPackedProg]
-      exact validProg_bind (validProg_readPacked hw hidx₂ hbot_seg) (validProg_pure _)
-    have hstep : (Memory.spec 0).clientState s
-        (BitPackedDoubleTabulation.outerStepGenProg ((hp, (hBase, (s_val, rKey))), (j, out))) =
-        s ∧ ((Memory.spec 0).clientResult s
-        (BitPackedDoubleTabulation.outerStepGenProg ((hp, (hBase, (s_val, rKey))), (j, out)))).1 =
-        j + 1 := by
-      unfold BitPackedDoubleTabulation.outerStepGenProg readPackedGenProg
-      simp only [hp, pure_bind, hpCTab_mk]
-      rw [clientState_bind, clientResult_bind, hst_in, clientState_bind, clientResult_bind,
-        clientState_readPackedProg, clientState_bind, clientResult_bind, clientState_readPackedProg]
-      exact ⟨rfl, rfl⟩
-    change ValidProg w F s
-      (BitPackedDoubleTabulation.outerStepGenProg ((hp, (hBase, (s_val, rKey))), (j, out)) >>=
-        fun x => BitPackedDoubleTabulation.outerLoopGenProg
-          (((hp, (hBase, (s_val, rKey))), x), m))
-    refine validProg_bind hstep_vp ?_
-    rw [hstep.1]
-    exact ih _ _ s (by rw [hstep.2]; omega)
+    BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes
 
 private theorem evalHashGenProg_spec {U w w₀ R c_tab d b_char M_out s_max hBase F : ℕ}
     {θ : BitPackedDoubleTabulation.Seed w₀ c_tab d b_char M_out} {s : Memory.State}
-    (henv : HashEnv w (mkHashParams w w₀ R c_tab d b_char M_out) hBase)
-    (hw : 0 < w) (hw₀ : 0 < w₀) (_hU_pow : U ≤ 2 ^ w₀) (hs_max : s_max ≤ 2 ^ b_char)
+    (hw : 0 < w) (hw₀ : 0 < w₀) (hs_max : s_max ≤ 2 ^ b_char)
     (hseg : hBase + BitPackedDoubleTabulation.space w c_tab d b_char M_out ≤ F)
     (hrep : BitPackedDoubleTabulation.SeedRep hBase w w₀ c_tab d b_char M_out θ s.mem)
     (salt : Fin s_max) (u : Fin U) :
@@ -308,19 +190,11 @@ private theorem evalHashGenProg_spec {U w w₀ R c_tab d b_char M_out s_max hBas
     memoryCost prog s = 1 + 2 * d * (c_tab + 2) ∧
     ValidProg w F s prog := by
   dsimp only
-  have hh_lt : hBase < F :=
-    (Nat.lt_add_of_pos_right (BitPackedDoubleTabulation.space_pos ..)).trans_le hseg
-  obtain ⟨hs1_st, -, -, hs1_vp⟩ := stage1RedGenProg_spec (R := R) hw₀ hh_lt hrep u
-  have hvp : ValidProg w F s
-      (evalHashGenProg (mkHashParams w w₀ R c_tab d b_char M_out, ((hBase, salt.val), u.val))) := by
-    unfold evalHashGenProg
-    simp only [pure_bind, hpD_mk]
-    refine validProg_bind hs1_vp (hs1_st.symm ▸ validProg_bind ?_ (validProg_pure _))
-    exact validWhpProg_outerLoop henv hw (salt.isLt.trans_le hs_max) hseg d 0 0 s
-      (Nat.zero_add _).le
-  rw [evalHashGenProg_eq_evalGenProg] at hvp ⊢
+  rw [evalHashGenProg_eq_evalGenProg]
   obtain ⟨hres, hst⟩ := BitPackedDoubleTabulation.evalProg_spec (R := R) hw₀ hs_max hrep salt u
-  exact ⟨hst, hres, BitPackedDoubleTabulation.memoryCost_evalProg .., hvp⟩
+  exact ⟨hst, hres, BitPackedDoubleTabulation.memoryCost_evalGenProg ..,
+    fun hm => BitPackedDoubleTabulation.validHistory_evalGenProg rfl hw
+      (salt.isLt.trans_le hs_max) (hseg.trans hm.2)⟩
 
 /-! ## Section 2: Compact 38-Word Hash Runtime Parameter Bundle (`HashRt`) -/
 
@@ -474,17 +348,15 @@ private theorem bktHashRtProg_spec {c U V w n_max base q : ℕ} {θ : SeedWhp c 
     (Memory.spec 0).clientResult s prog = bktHash c U n_max θ.1 q ∧
     memoryCost prog s ≤ hashEvalCostWhp c ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hth := henv.2.2.2.1
   have hw := henv.2.1
-  obtain ⟨henv1, _⟩ := hashEnvs_of_large hw hth henv.2.2.2.2.1 henv.2.2.2.2.2.1 henv.2.2.2.2.2.2.2
   have hseg1 := (hashRt_segments_le (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
     (base := base)).1
   dsimp only
   unfold bktHashRtProg bktHash
   simp only [pure_bind, mkHashRt, hrULim, hrBase, hrHpBkt]
   split_ifs with hq
-  · obtain ⟨hst, hres, hmc, hvp⟩ := evalHashGenProg_spec henv1 hw (w0Whp_pos U)
-      (le_two_pow_w0Whp U) Nat.one_le_two_pow hseg1 hseed.1 ⟨0, Nat.zero_lt_one⟩ ⟨q, hq⟩
+  · obtain ⟨hst, hres, hmc, hvp⟩ := evalHashGenProg_spec hw (w0Whp_pos U)
+      Nat.one_le_two_pow hseg1 hseed.1 ⟨0, Nat.zero_lt_one⟩ ⟨q, hq⟩
     exact ⟨hst, hres, hmc.le, hvp⟩
   · exact ⟨rfl, rfl, Nat.zero_le _, validProg_pure 0⟩
 
@@ -735,15 +607,14 @@ theorem fpOfSaltOptRtProg_spec {c U V w n_max base salt kv : ℕ} {θ : SeedWhp 
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hth := henv.2.2.2.1
   have hw := henv.2.1
-  obtain ⟨_, henv2⟩ := hashEnvs_of_large hw hth henv.2.2.2.2.1 henv.2.2.2.2.2.1 henv.2.2.2.2.2.2.2
   have hseg2 := (hashRt_segments_le (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
     (base := base)).2.1
   dsimp only
   unfold fpOfSaltOptRtProg
   simp only [pure_bind, mkHashRt, hrSMax, hrULim, hrBase, hrOffFp, hrHpFp]
   split_ifs with hs hu
-  · obtain ⟨hst, hres, hmc, hvp⟩ := evalHashGenProg_spec henv2 hw (w0Whp_pos U)
-      (le_two_pow_w0Whp U) (sMaxWhp_le_pow_bChar hth) hseg2 hseed.2 ⟨salt, hs⟩ ⟨kv, hu⟩
+  · obtain ⟨hst, hres, hmc, hvp⟩ := evalHashGenProg_spec hw (w0Whp_pos U)
+      (sMaxWhp_le_pow_bChar hth) hseg2 hseed.2 ⟨salt, hs⟩ ⟨kv, hu⟩
     exact ⟨hst, hres, hmc.le, hvp⟩
   all_goals exact ⟨rfl, rfl, Nat.zero_le _, validProg_pure 0⟩
 

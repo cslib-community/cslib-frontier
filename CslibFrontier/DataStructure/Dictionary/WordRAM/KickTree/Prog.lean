@@ -418,7 +418,7 @@ theorem realizes_querySlotGen :
       (fun w d _ => KickEnvGen w d.rp d.base ∧ d.slot < d.rp.nMax)
       (fun _ _ => 0) := by
   unfold querySlotGenProg
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   · exact fits_one_of_env h.1
   · exact readPacked_occ_safe h.1 h.2
   · exact readPacked_quot_safe h.1 h.2
@@ -535,7 +535,7 @@ theorem realizes_readMetaGen :
       (fun w d _ => KickEnvGen w d.rp d.base ∧ d.idx < d.rp.metaLen)
       (fun _ _ => 0) := by
   unfold readMetaGenProg
-  realize [realizes_readPackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes]
   exact readPacked_meta_safe h.1 h.2
 
 /-- Admissible memory history for `readMetaProg` when `[base, base + totalSpace p)` lies below
@@ -743,7 +743,7 @@ theorem realizes_kickStepGen :
       KickStepSafe
       (fun _ _ => 0) := by
   unfold kickStepGenProg
-  realize [realizes_readPackedGen, realizes_writePackedGen]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen]
   all_goals
     obtain ⟨henv, hact⟩ := h
   all_goals first
@@ -1291,7 +1291,7 @@ theorem realizes_popUnindexedSlotGen :
       (fun w d _ => KickEnvGen w d.rp d.base ∧ d.slot < d.rp.nMax ∧ d.lastSlot < d.rp.nMax)
       (fun _ _ => 0) := by
   unfold popUnindexedSlotGenProg
-  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_clearSlotGen]
+  realize [realizesBounded_readPackedGen.toRealizes, realizes_writePackedGen, realizes_clearSlotGen]
   all_goals first
     | exact h.1
     | exact h.2.2

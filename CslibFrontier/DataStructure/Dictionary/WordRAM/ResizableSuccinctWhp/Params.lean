@@ -44,6 +44,7 @@ Milestone 6c consumer tracked in `#5356`. The slab and tail budget parameters pa
 
 ## Main results
 
+* `pageSizeWhp_sq_le`: `pageSizeWhp N ^ 2 ≤ N` whenever `whpThreshold c ≤ N`.
 * `epochMetaWordsWhp_le_bits`: bit-packed ceiling bound on the `epochMetaWordsWhp c w N` budget
   across all `N : ℕ` and `w : ℕ`.
 * `epochMetaWordsWhp_le_of_le_four_mul`: whenever `N ≤ 4 * n_t`, the metadata word budget of epoch
@@ -102,6 +103,32 @@ planned Milestone 6c layout (`#5356`), floored at `32` so the page count `N / pg
 `N / 32` for word-fit and `pgB ^ 2 ≤ N` accounting. Adequacy is proved in Milestone 6c (`#5356`). -/
 @[expose] def pageSizeWhp (N : ℕ) : ℕ :=
   max 32 (Nat.clog 2 (N + 2))
+
+/-- Whenever `whpThreshold c ≤ N`, `pageSizeWhp N ^ 2 ≤ N`. -/
+theorem pageSizeWhp_sq_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
+    pageSizeWhp N ^ 2 ≤ N := by
+  have hell := Dynamic.one_le_logLogFactor N
+  have hbc320 : 320 ≤ bCharWhp N :=
+    (Nat.le_mul_of_pos_right 320 hell).trans (bCharWhp_ge_mul_ell hth)
+  have hlt2 : N + 2 ≤ 2 ^ (Nat.log 2 N + 2) := by
+    have := Nat.lt_pow_succ_log_self Nat.one_lt_two N
+    have := four_le_of_whpThreshold_le hth
+    rw [Nat.pow_succ]
+    omega
+  have hlog8 : Nat.log 2 N + 2 ≤ 8 * bCharWhp N := by
+    unfold bCharWhp at hbc320 ⊢
+    omega
+  have hpg_le : pageSizeWhp N ≤ 2 ^ (bCharWhp N + 3) :=
+    (max_le (by omega) (((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hlt2).trans hlog8)).trans
+      ((Nat.mul_le_mul_left 8 (@Nat.lt_two_pow_self (bCharWhp N)).le).trans_eq (by
+        rw [Nat.pow_add]
+        ring))
+  calc pageSizeWhp N ^ 2 ≤ (2 ^ (bCharWhp N + 3)) ^ 2 := Nat.pow_le_pow_left hpg_le 2
+    _ = 2 ^ (2 * bCharWhp N + 6) := by
+      rw [← Nat.pow_mul]
+      ring_nf
+    _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
+    _ ≤ N := two_pow_three_mul_bCharWhp_le hth
 
 /-- Per-epoch metadata word-budget expression `M(N)` for capacity `N` (`0` in the small regime
 `N < whpThreshold c`). In the large regime (`whpThreshold c ≤ N`), sums the planned Milestone 6c
@@ -198,28 +225,7 @@ theorem epochMetaWordsWhp_le_bits (c w N : ℕ) :
         (Nat.mul_le_mul_right L ((by decide : 128 ≤ 2 ^ 11).trans
           (Nat.pow_le_pow_left (two_le_slabScale N) 11))).trans_eq (by ring)
       exact (h128.trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))).trans hM_L12
-    have hpg_sq : pgB ^ 2 ≤ N := by
-      have hbc320 : 320 ≤ bCharWhp N :=
-        (Nat.le_mul_of_pos_right 320 hell).trans (bCharWhp_ge_mul_ell hth)
-      have hlt2 : N + 2 ≤ 2 ^ (Nat.log 2 N + 2) := by
-        have := Nat.lt_pow_succ_log_self Nat.one_lt_two N
-        have := four_le_of_whpThreshold_le hth
-        rw [Nat.pow_succ]
-        omega
-      have hlog8 : Nat.log 2 N + 2 ≤ 8 * bCharWhp N := by
-        unfold bCharWhp at hbc320 ⊢
-        omega
-      have hpg_le : pgB ≤ 2 ^ (bCharWhp N + 3) :=
-        (max_le (by omega) (((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hlt2).trans hlog8)).trans
-          ((Nat.mul_le_mul_left 8 (@Nat.lt_two_pow_self (bCharWhp N)).le).trans_eq (by
-            rw [Nat.pow_add]
-            ring))
-      calc pgB ^ 2 ≤ (2 ^ (bCharWhp N + 3)) ^ 2 := Nat.pow_le_pow_left hpg_le 2
-        _ = 2 ^ (2 * bCharWhp N + 6) := by
-          rw [← Nat.pow_mul]
-          ring_nf
-        _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
-        _ ≤ N := two_pow_three_mul_bCharWhp_le hth
+    have hpg_sq : pgB ^ 2 ≤ N := pageSizeWhp_sq_le hth
     have hptr_le_pg : ptrB ≤ pgB :=
       (Nat.clog_mono_right 2 (by omega)).trans (le_max_right 32 _)
     have hslab_sum :
