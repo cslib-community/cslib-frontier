@@ -143,6 +143,18 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
       (true, false :: false :: (List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.1 i)) ++
         List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.2 i)))) := rfl
 
+-- A legacy row address prefixes the same row tag and field word to its child payload.
+example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) (h : 7 ≤ finrank (ZMod 2) L)
+    (label : (reedSolomonSplitOfSubmodule bases L h).rowLabels)
+    (a : AdditiveReedSolomonProofAddress bases
+      ((reedSolomonSplitOfSubmodule bases L h).rowSpace label)) :
+    let child := (reedSolomonOracleCodec B bases _).encodeQuery (.inr a)
+    (reedSolomonOracleCodec B bases L).encodeQuery (.inr (.row h label a)) =
+      (true, [false, true] ++ List.ofFn (BinaryField.basisEquivBits B label.val) ++ child.2) :=
+  rfl
+
 -- The proof channel returns a stored row in bit order and the empty reply for a missing address.
 example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
     (bases : ReedSolomonBases F) {L : Submodule (ZMod 2) F} (word : L → F) :
