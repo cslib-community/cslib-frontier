@@ -1966,6 +1966,7 @@ public import CslibFrontier.Probability.PlantedClique.Problem
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKEConcrete
 public import CslibFrontier.Foundations.Combinatorics.HybridPrediction
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Phases
 public import CslibFrontier.Computability.Circuit.Arithmetic
@@ -7291,6 +7292,7 @@ public import CslibFrontier.Crypto.Computational.GGM.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Query
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
 public import CslibFrontier.Foundations.Quantum.LocalOrthogonalization
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
 public import CslibFrontier.Probability.BilinearFingerprint
@@ -8917,6 +8919,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Sampler
 public import CslibFrontier.Tactic.CircuitBound
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Bounds
+public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Concrete
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.ElimVar
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
