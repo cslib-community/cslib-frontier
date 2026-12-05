@@ -41,6 +41,23 @@ variable {α : Type _} {n : Nat}
 
 /-! ### The partition loop -/
 
+/-- A swap within `[lo, hi]` fixes every entry outside the range and preserves any property
+shared by its entries. -/
+private theorem swap_spec (as : Vector α n) (lo hi a c : Nat)
+    (ha : a < n) (hc : c < n) (hla : lo ≤ a) (hah : a ≤ hi) (hlc : lo ≤ c) (hch : c ≤ hi) :
+    let r := as.swap a c ha hc
+    (∀ x (hx : x < n), (x < lo ∨ hi < x) → r[x] = as[x]) ∧
+    (∀ P : α → Prop, (∀ x (hx : x < n), lo ≤ x → x ≤ hi → P as[x]) →
+      ∀ x (hx : x < n), lo ≤ x → x ≤ hi → P r[x]) := by
+  refine ⟨fun x hx h => Vector.getElem_swap_of_ne (by omega) (by omega), ?_⟩
+  intro P hP x hx hlx hxh
+  rw [Vector.getElem_swap]
+  split
+  · exact hP c hc hlc hch
+  · split
+    · exact hP a ha hla hah
+    · exact hP x hx hlx hxh
+
 private theorem loop_spec (lt : α → α → Bool) (lo hi : Nat) (hhi : hi < n) (pivot : α)
     (as : Vector α n) (i k : Nat) (ilo : lo ≤ i) (ik : i ≤ k) (w : k ≤ hi) :
     let r := Array.qpartition.loop lt lo hi hhi pivot as i k ilo ik w
@@ -61,15 +78,10 @@ private theorem loop_spec (lt : α → α → Bool) (lo hi : Nat) (hhi : hi < n)
     rw [Array.qpartition.loop]
     simp only [h, hlt, dite_true, ite_true]
     obtain ⟨ih1, ih2, ih3⟩ := ih
-    refine ⟨fun x hx hx' => ?_, fun P hP => ih2 P fun x hx h1 h2 => ?_,
-      fun h1 h2 h3 h4 => ih3 ?_ ?_ ?_ ?_⟩
-    · rw [ih1 x hx hx', Vector.getElem_swap_of_ne (by omega) (by omega)]
-    · rw [Vector.getElem_swap]
-      split
-      · exact hP k (by omega) (by omega) (by omega)
-      · split
-        · exact hP i (by omega) (by omega) (by omega)
-        · exact hP x hx h1 h2
+    obtain ⟨swapOut, swapRange⟩ :=
+      swap_spec as lo hi i k (by omega) (by omega) ilo (by omega) (by omega) w
+    refine ⟨fun x hx hout => (ih1 x hx hout).trans (swapOut x hx hout),
+      fun P hP => ih2 P (swapRange P hP), fun h1 h2 h3 h4 => ih3 ?_ ?_ ?_ ?_⟩
     · intro x hx hlo hxi
       rw [Vector.getElem_swap]
       split
@@ -119,14 +131,9 @@ private theorem loop_spec (lt : α → α → Bool) (lo hi : Nat) (hhi : hi < n)
     simp only [h, dite_false]
     have hk : k = hi := by omega
     subst hk
-    refine ⟨fun x hx hx' => Vector.getElem_swap_of_ne (by omega) (by omega),
-      fun P hP x hx h1 h2 => ?_, fun h1 h2 h3 h4 => ?_⟩
-    · rw [Vector.getElem_swap]
-      split
-      · exact hP k (by omega) (by omega) (Nat.le_refl _)
-      · split
-        · exact hP i (by omega) ilo (by omega)
-        · exact hP x hx h1 h2
+    obtain ⟨swapOut, swapRange⟩ :=
+      swap_spec as lo k i k (by omega) hhi ilo ik (by omega) (Nat.le_refl _)
+    refine ⟨swapOut, swapRange, fun h1 h2 h3 h4 => ?_⟩
     · have hik : i < k := by
         rcases h4 with h4 | ⟨x, hx, hkx, hxhi, -⟩
         · exact h4
@@ -152,14 +159,7 @@ private theorem iteSwap_spec {b : Prop} [Decidable b] (as : Vector α n) (lo hi 
       ∀ x (hx : x < n), lo ≤ x → x ≤ hi → P r[x]) := by
   dsimp only
   split
-  · refine ⟨fun x hx hx' => Vector.getElem_swap_of_ne (by omega) (by omega),
-      fun P hP x hx h1 h2 => ?_⟩
-    rw [Vector.getElem_swap]
-    split
-    · exact hP c hc hlc hch
-    · split
-      · exact hP a ha hla hah
-      · exact hP x hx h1 h2
+  · exact swap_spec as lo hi a c ha hc hla hah hlc hch
   · exact ⟨fun _ _ _ => rfl, fun _ hP => hP⟩
 
 private theorem qpartition_spec (as : Vector α n) (lt : α → α → Bool) (lo hi : Nat) (w : lo ≤ hi)
