@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Concrete
 
 End-to-end finite instantiations and regression checks for
 `CslibFrontier.Crypto.Protocols.PerfectSecrecy.Concrete`: zero-advantage `BitVec` and `ZMod 3`
-one-time pads, equal-length variable-length OTP, plus length-leakage and `|K| = 2 < |M| = 3`
-Shannon key-shortage refutations (`< 1` and `< 2⁻¹`).
+one-time pads, equal-length variable-length OTP, plus length-leakage (`1 / 2` budget) and
+`|K| = 2 < |M| = 3` Shannon key-shortage (`1 / 3` budget) refutations.
 -/
 
 public section
@@ -65,8 +65,8 @@ theorem variableLengthOTP_equalLen_two_zero_error {σ : ℕ → Type} {Resource 
       Within (fun _ _ => 0) :=
   variableLengthOTPCipher_equalLen_indistinguishableWithin (fun _ => 2) Within
 
-/-- Dropping equal-length admissibility in `variableLengthOTPCipher 2` refutes every `< 1 / 2`
-concrete advantage bound. -/
+/-- Dropping equal-length admissibility in `variableLengthOTPCipher 2` refutes the concrete
+advantage budget `1 / 2`. -/
 theorem variableLengthOTP_unequalLen_two_breaks_half :
     ¬ Game.IndistinguishableWithin
       (oneTimeCipherGame (σ := fun _ => Unit) (fun _ => variableLengthOTPCipher 2)
@@ -79,16 +79,16 @@ theorem variableLengthOTP_unequalLen_two_breaks_half :
     (by norm_num)
 
 /-- Keyed shift encryption over `ZMod 3` using a 1-bit key (`Fin 2`). -/
-@[expose] def shortKeyEnc (k : Fin 2) (m : ZMod 3) : ZMod 3 :=
+private def shortKeyEnc (k : Fin 2) (m : ZMod 3) : ZMod 3 :=
   m + (k.val : ZMod 3)
 
 /-- Corresponding decryption over `ZMod 3` using a 1-bit key (`Fin 2`). -/
-@[expose] def shortKeyDec (k : Fin 2) (c : ZMod 3) : ZMod 3 :=
+private def shortKeyDec (k : Fin 2) (c : ZMod 3) : ZMod 3 :=
   c - (k.val : ZMod 3)
 
-/-- Concrete Shannon key-space shortage (`|Fin 2| < |ZMod 3|`): no uniform adversary bound
-`< 1 / 2` holds for the 2-key cipher over 3-element messages. -/
-theorem keyShortage_fin2_zmod3_breaks_third :
+/-- Concrete Shannon key-space shortage (`|Fin 2| < |ZMod 3|`): the 2-key cipher over
+3-element messages refutes the concrete advantage budget `1 / 3`. -/
+private theorem keyShortage_fin2_zmod3_breaks_third :
     ¬ Game.IndistinguishableWithin
       (oneTimeCipherGame (σ := fun _ => Unit) (fun _ => Cipher.ofPure shortKeyEnc shortKeyDec)
         (fun _ => ProbComp.uniform (Fin 2)) (fun _ _ _ => true) false)

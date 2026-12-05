@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -24,16 +23,21 @@ and `CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect`.
 Because perfect and information-theoretic secrecy hold against computationally unbounded
 adversaries, the positive zero-error `Game.IndistinguishableWithin` bounds hold uniformly for any
 caller-supplied resource predicate `Within` without machine-cost assumptions. Conversely, the
-negative theorems exhibit explicit constant-time/zero-oracle `TwoStage` distinguishers proving:
+negative theorems evaluate explicit pure `TwoStage` distinguishers and assume admission by
+`Within` (establishing no encoded runtime bound, e.g. for equality on an arbitrary ciphertext
+type `C n`):
 
 1. Length-leakage sharpness on `variableLengthOTPCipher (L n)` (`Experiment.advantage = 1` when
    `0 < L n` and `valid` admits `([], [false])`), refuting any `< 1` `Game.IndistinguishableWithin`
    bound under any `Within` admitting `varLenDistinguisher`.
-2. Shannon key-space shortage (`|K n| < |M n|`) for arbitrary deterministic ciphers
-   `Cipher.ofPure enc dec` with left-inverse decryption: finite pigeonhole yields `(m₀, m₁, c₀)`
-   with `m₁ ≠ m₀` such that `keyShortageDistinguisher m₀ m₁ c₀` attains distinguishing advantage at
-   least `(Fintype.card (K n) : ℝ≥0)⁻¹`, refuting any `< |K n|⁻¹` `Game.IndistinguishableWithin`
-   bound under any `Within` admitting `keyShortageDistinguisher`.
+2. Shannon's key-count argument
+   ([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)) shows that
+   perfect secrecy for deterministic ciphers `Cipher.ofPure enc dec` with left-inverse decryption
+   requires `|M n| ≤ |K n|`. As a quantitative game extension when `|K n| < |M n|`, any
+   starting message `m₀` with a valid challenge pair `(m₀, m₁)` (`m₁ ≠ m₀`) and `c₀ : C n` lets
+   `keyShortageDistinguisher m₀ m₁ c₀` attain advantage at least `(Fintype.card (K n) : ℝ≥0)⁻¹`,
+   refuting any `< |K n|⁻¹` `Game.IndistinguishableWithin` bound under any admitting predicate
+   `Within`.
 -/
 
 public section
@@ -252,6 +256,14 @@ private theorem eval_oneTimeExperiment_keyShortageDistinguisher
       ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte, Bool.false_eq_true,
       PMF.pure_bind, PMF.map_bind, PMF.pure_map]
 
+private theorem ciphertextDist_ofPure_eq_zero {K M C : Type}
+    (enc : K → M → C) (dec : K → C → M) (sampleKey : ProbComp K) {m : M} {c : C}
+    (h : ∀ k, enc k m ≠ c) :
+    (Cipher.ofPure enc dec).ciphertextDist sampleKey m c = 0 := by
+  rw [ciphertextDist_ofPure, PMF.apply_eq_zero_iff, PMF.mem_support_map_iff]
+  rintro ⟨k, -, hk⟩
+  exact h k hk
+
 /-- When `m₁` can never encrypt to `c₀`, `keyShortageDistinguisher m₀ m₁ c₀` achieves advantage
 equal to `((ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀).toNNReal`. -/
 theorem advantage_oneTimeExperiment_keyShortageDistinguisher
@@ -265,26 +277,16 @@ theorem advantage_oneTimeExperiment_keyShortageDistinguisher
         ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
           (keyShortageDistinguisher m₀ m₁ c₀) true) =
       ((ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀).toNNReal := by
-  have heval0 := eval_oneTimeExperiment_keyShortageDistinguisher
-    enc dec sampleKey valid c₀ hvalid false
-  have heval1 := eval_oneTimeExperiment_keyShortageDistinguisher
-    enc dec sampleKey valid c₀ hvalid true
   have hp0 : (ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
       (keyShortageDistinguisher m₀ m₁ c₀) false)) true =
       (ProbComp.eval sampleKey).map (fun k => enc k m₀) c₀ := by
-    rw [heval0, PMF.map_apply]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [tsum_eq_single c₀ (fun c hc => by simp [hc]), ciphertextDist_ofPure]
-    simp
+    rw [eval_oneTimeExperiment_keyShortageDistinguisher enc dec sampleKey valid c₀ hvalid false]
+    simp only [Bool.false_eq_true, ↓reduceIte, map_decide_eq_apply_true, ciphertextDist_ofPure]
   have hp1 : (ProbComp.eval ((Cipher.ofPure enc dec).oneTimeExperiment sampleKey valid
       (keyShortageDistinguisher m₀ m₁ c₀) true)) true = 0 := by
-    rw [heval1, PMF.map_apply]
-    simp only [↓reduceIte, ciphertextDist_ofPure, PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun c => ?_
-    by_cases hcc : decide (c = c₀) = true
-    · obtain rfl := of_decide_eq_true hcc
-      simp [fun k => (hzero k).symm]
-    · simp [hcc]
+    rw [eval_oneTimeExperiment_keyShortageDistinguisher enc dec sampleKey valid c₀ hvalid true]
+    simp only [↓reduceIte, map_decide_eq_apply_true]
+    exact ciphertextDist_ofPure_eq_zero enc dec sampleKey hzero
   rw [Experiment.advantage, Game.advantage, Game.succProbability, Game.succProbability, hp0, hp1,
     ENNReal.toNNReal_zero]
   simp [NNReal.nndist_eq]
@@ -317,10 +319,11 @@ private theorem exists_mem_inv_le_pmf_of_card_le {α : Type}
   rw [hsum] at hltSum
   exact absurd (hltSum.trans_le hbound) (lt_irrefl 1)
 
-/-- Quantitative Shannon key-space shortage: for any deterministic cipher `Cipher.ofPure enc dec`
-with decryption left-inverse `hdec` and `|K| < |M|`, any message `m₀ : M` admits `m₁ ≠ m₀` and
-`c₀ : C` such that `keyShortageDistinguisher m₀ m₁ c₀` attains advantage at least `|K|⁻¹` whenever
-`valid m₀ m₁ = true`. -/
+/-- Quantitative game extension of Shannon's key-count argument
+([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)): for any
+deterministic cipher `Cipher.ofPure enc dec` with decryption left-inverse `hdec` and `|K| < |M|`,
+any message `m₀ : M` admits `m₁ ≠ m₀` and `c₀ : C` such that `keyShortageDistinguisher m₀ m₁ c₀`
+attains advantage at least `|K|⁻¹` whenever `valid m₀ m₁ = true`. -/
 theorem exists_keyShortageDistinguisher_advantage_ge
     {K M C : Type} [Fintype K] [Nonempty K] [Fintype M] [DecidableEq C]
     (enc : K → M → C) (dec : K → C → M) (hdec : ∀ k, Function.LeftInverse (dec k) (enc k))
@@ -337,12 +340,9 @@ theorem exists_keyShortageDistinguisher_advantage_ge
               (keyShortageDistinguisher m₀ m₁ c₀) true)) := by
   classical
   let s : Finset C := Finset.univ.image (fun k : K => enc k m₀)
-  have hs : ∀ c, c ∉ s → (Cipher.ofPure enc dec).ciphertextDist sampleKey m₀ c = 0 := by
-    intro c hns
-    rw [ciphertextDist_ofPure, PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun k => ?_
-    have hne : c ≠ enc k m₀ := fun h => hns (Finset.mem_image.mpr ⟨k, Finset.mem_univ _, h.symm⟩)
-    simp [hne]
+  have hs : ∀ c, c ∉ s → (Cipher.ofPure enc dec).ciphertextDist sampleKey m₀ c = 0 :=
+    fun c hns => ciphertextDist_ofPure_eq_zero enc dec sampleKey fun k hk =>
+      hns (Finset.mem_image.mpr ⟨k, Finset.mem_univ _, hk⟩)
   have hscard : s.card ≤ Fintype.card K := by
     simpa [s] using (Finset.card_image_le (s := (Finset.univ : Finset K)) (f := fun k => enc k m₀))
   obtain ⟨c₀, hc₀s, hc₀mass⟩ := exists_mem_inv_le_pmf_of_card_le
@@ -366,9 +366,11 @@ theorem exists_keyShortageDistinguisher_advantage_ge
     ← ciphertextDist_ofPure]
   exact hc₀mass
 
-/-- Concrete key-shortage impossibility: when `|K n| < |M n|`, `valid n` admits all distinct pairs,
-and `Within` admits `keyShortageDistinguisher`, no concrete `Game.IndistinguishableWithin` bound
-with `ε n r < |K n|⁻¹` can hold. -/
+/-- Quantitative key-shortage impossibility extending Shannon's key-count argument
+([Shannon 1949, §10, p. 680](https://doi.org/10.1002/j.1538-7305.1949.tb00928.x)): when
+`|K n| < |M n|`, `valid n` admits a valid challenge pair `(m₀, m₁)` with `m₁ ≠ m₀`, and an
+admitting predicate `Within` accepts `keyShortageDistinguisher`, no concrete
+`Game.IndistinguishableWithin` bound with `ε n r < |K n|⁻¹` can hold. -/
 theorem not_keyShortage_indistinguishableWithin_lt
     {K M C : ℕ → Type} {Resource : Type*}
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
