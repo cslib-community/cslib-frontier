@@ -4390,6 +4390,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Vars
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Line
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.SplitDigits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingScale
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeEdgeLabels
 public import CslibFrontier.Computability.Languages.StarFree
