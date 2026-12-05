@@ -662,6 +662,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Constrai
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.ExchangeBound
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Sorted
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Equivocation
+public import CslibFrontier.Crypto.Computational.Encryption.StreamMalleability.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.Computability.CellProbe.Randomized
@@ -860,6 +861,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Seeded
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.PeriodicPts
 public import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
+public import CslibFrontier.Crypto.Computational.Encryption.LinearChecksum.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Permutation
 public import CslibFrontier.Foundations.Combinatorics.Expander.KilledWalk
 public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
@@ -3866,6 +3868,7 @@ public import CslibFrontier.Foundations.Data.List.SortedAssoc.Update
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseBranching
 public import CslibFrontier.Computability.PostCorrespondence.Rewrite
 public import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesis
+public import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity.Concrete
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Cubes
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.TreeParams
 public import CslibFrontier.Crypto.Computational.Encryption.LinearChecksum
@@ -7967,6 +7970,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Simulation
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
+public import CslibFrontier.Crypto.Computational.Encryption.CompositionCounterexamples.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.DirectedShift
 public import CslibFrontier.Computability.CostedIR.Comp
