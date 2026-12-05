@@ -80,11 +80,6 @@ theorem binary_divMod :
       omega)
   exact hfold.of_enc_eq fun p => by simp only [BinaryDiv.divMod_eq]
 
-/-- Binary quotient `(a, b) ↦ a / b` has degree `(2, 1)`. -/
-theorem binary_div : ComputableInDegree (fun p : ℕ × ℕ => p.1 / p.2)
-    (encProd encNat encNat) encNat 2 1 :=
-  binary_divMod.fst'
-
 /-- Binary remainder `(a, b) ↦ a % b` has degree `(2, 1)`. -/
 theorem binary_mod : ComputableInDegree (fun p : ℕ × ℕ => p.1 % p.2)
     (encProd encNat encNat) encNat 2 1 :=
@@ -108,7 +103,7 @@ theorem binary_divMod : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, 
 /-- Binary quotient, with `a / 0 = 0`. This named rule adds no encoding-search alternative. -/
 theorem binary_div : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 / p.2)
     (encProd encNat encNat) encNat :=
-  ComputableInDegree.binary_div.computableInPolyTime
+  ComputableInDegree.binary_divMod.fst'.computableInPolyTime
 
 /-- Binary remainder, with `a % 0 = a`. This named rule adds no encoding-search alternative. -/
 theorem binary_mod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2)
