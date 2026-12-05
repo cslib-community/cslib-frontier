@@ -13,7 +13,6 @@ public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Logic.Equiv.Basic
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -63,13 +62,14 @@ swaps and 2D coordinate transpositions.
   `{(b, loc) | b < M ∧ loc < bktCount b}` and `[0, nSide)`.
 * `BlockPoolState.CoreValid.sum_bktCount_eq_nSide`, `BlockPoolState.CoreValid.sum_r_eq_tail_supply`:
   exact slot accounting and tail-slot conservation.
-* `BlockPoolState.findPromoteIdx_eq`, `BlockPoolState.findTopSwapIdx_eq`,
+* `BlockPoolState.findPromoteIdx_eq_of_first`, `BlockPoolState.findPromoteIdx_eq_fallback`,
+  `BlockPoolState.findTopSwapIdx_eq_of_first`, `BlockPoolState.findTopSwapIdx_eq_fallback`,
   `BlockPoolState.CoreValid.findPromoteIdx_spec`, `BlockPoolState.CoreValid.findTopSwapIdx_spec`,
   `BlockPoolState.swapTailCoords_self`, `BlockPoolState.swapTailCoords_snd`,
   `BlockPoolState.swapTailCoords_unchanged`, `BlockPoolState.CoreValid.swapTailCoords_coreValid`,
   `BlockPoolState.CoreValid.swapTailCoords_spec`, `BlockPoolState.CoreValid.startTopSwap_coreValid`:
-  observable finder equations, pigeonhole unreserved-block finders, shared top-swap startup lemma,
-  and `CoreValid`-preserving tail-coordinate swaps.
+  minimum-index and fallback finder laws, pigeonhole unreserved-block finders, shared top-swap
+  startup lemma, and `CoreValid`-preserving tail-coordinate swaps.
 * `BlockPoolState.CoreValid.unresRemoveAt_unres`,
   `BlockPoolState.CoreValid.unresRemoveAt_blkMeta1_ne0`, `BlockPoolState.CoreValid.unresPush_unres`,
   `BlockPoolState.CoreValid.freeTb_inv`, `BlockPoolState.CoreValid.allocTbFor_inv`,
@@ -833,6 +833,24 @@ private theorem findBoundedIdx_spec {k : ℕ} {p : ℕ → Bool} {i : ℕ} (hi :
   | some j =>
     exact ⟨List.mem_range.mp (List.mem_of_find?_eq_some h), List.find?_some h⟩
 
+private theorem findBoundedIdx_eq_of_first {k i : ℕ} {p : ℕ → Bool}
+    (hi : i < k) (hpi : p i = true) (hmin : ∀ j < i, p j = false) :
+    findBoundedIdx k p = i := by
+  unfold findBoundedIdx
+  have hfind : (List.range k).find? p = some i := by
+    rw [List.find?_eq_some_iff_getElem]
+    exact ⟨hpi, i, by simpa only [List.length_range] using hi,
+      by simp only [List.getElem_range],
+      fun j hj => by simp only [List.getElem_range, hmin j hj, Bool.not_false]⟩
+  rw [hfind, Option.getD_some]
+
+private theorem findBoundedIdx_eq_fallback {k : ℕ} {p : ℕ → Bool}
+    (hnone : ∀ j < k, p j = false) :
+    findBoundedIdx k p = k - 1 := by
+  unfold findBoundedIdx
+  rw [List.find?_eq_none.mpr fun j hj => by rw [hnone j (List.mem_range.mp hj)]; decide,
+    Option.getD_none]
+
 /-- Deterministic 5-slot pigeonhole finder for promotion choosing the least `i < 5` with
 `i < unresLen` and `unresStack i + 3 ≤ bFull` that avoids live top-boundary swap endpoints
 (`topSwapSrc`, `topSwapDst`) whenever `topSwapAct ≠ 0`; returns the raw fallback `4` when no
@@ -843,28 +861,26 @@ def findPromoteIdx (bp : BlockPoolState) : ℕ :=
       (bp.topSwapAct = 0 ∨
         (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
 
-/-- Observable 5-way conditional expansion of `findPromoteIdx`, returning `4` when no candidate
-`i < 5` satisfies the predicate. -/
-theorem findPromoteIdx_eq (bp : BlockPoolState) :
-    bp.findPromoteIdx =
-      let ok (i : ℕ) : Bool :=
-        decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
-          (bp.topSwapAct = 0 ∨
-            (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
-      if ok 0 then 0
-      else if ok 1 then 1
-      else if ok 2 then 2
-      else if ok 3 then 3
-      else 4 := by
-  unfold findPromoteIdx findBoundedIdx
-  set ok : ℕ → Bool := fun i =>
-    decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
+/-- Minimum-index law for `findPromoteIdx`: if `i < 5` is the least index satisfying the promotion
+candidate predicate, then `bp.findPromoteIdx = i`. -/
+theorem findPromoteIdx_eq_of_first (bp : BlockPoolState) {i : ℕ} (hi : i < 5)
+    (hgood : i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
       (bp.topSwapAct = 0 ∨
         (bp.unresStack i ≠ bp.topSwapDst ∧ bp.unresStack i ≠ bp.topSwapSrc)))
-  change (([0, 1, 2, 3, 4].find? ok).getD 4) =
-    if ok 0 then 0 else if ok 1 then 1 else if ok 2 then 2 else if ok 3 then 3 else 4
-  simp only [List.find?_cons, List.find?_nil]
-  cases ok 0 <;> cases ok 1 <;> cases ok 2 <;> cases ok 3 <;> cases ok 4 <;> rfl
+    (hmin : ∀ j < i, ¬(j < bp.unresLen ∧ bp.unresStack j + 3 ≤ bp.bFull ∧
+      (bp.topSwapAct = 0 ∨
+        (bp.unresStack j ≠ bp.topSwapDst ∧ bp.unresStack j ≠ bp.topSwapSrc)))) :
+    bp.findPromoteIdx = i :=
+  findBoundedIdx_eq_of_first hi (decide_eq_true hgood) fun j hj => decide_eq_false (hmin j hj)
+
+/-- Fallback law for `findPromoteIdx`: if no `j < 5` satisfies the promotion candidate predicate,
+then `bp.findPromoteIdx = 4`. -/
+theorem findPromoteIdx_eq_fallback (bp : BlockPoolState)
+    (hnone : ∀ j < 5, ¬(j < bp.unresLen ∧ bp.unresStack j + 3 ≤ bp.bFull ∧
+      (bp.topSwapAct = 0 ∨
+        (bp.unresStack j ≠ bp.topSwapDst ∧ bp.unresStack j ≠ bp.topSwapSrc)))) :
+    bp.findPromoteIdx = 4 :=
+  findBoundedIdx_eq_fallback fun j hj => decide_eq_false (hnone j hj)
 
 /-- When `5 ≤ unresLen`, `findPromoteIdx` returns `idx < 5` satisfying `unresStack idx + 3 ≤ bFull`
 and avoiding live top-boundary swap endpoints (`topSwapSrc`, `topSwapDst`) whenever
@@ -901,19 +917,20 @@ theorem CoreValid.findPromoteIdx_spec {bp : BlockPoolState} (hv : bp.CoreValid)
 def findTopSwapIdx (bp : BlockPoolState) : ℕ :=
   findBoundedIdx 3 fun i => decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
 
-/-- Observable 3-way conditional expansion of `findTopSwapIdx`, returning `2` when no candidate
-`i < 3` satisfies the predicate. -/
-theorem findTopSwapIdx_eq (bp : BlockPoolState) :
-    bp.findTopSwapIdx =
-      let ok (i : ℕ) : Bool := decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
-      if ok 0 then 0
-      else if ok 1 then 1
-      else 2 := by
-  unfold findTopSwapIdx findBoundedIdx
-  set ok : ℕ → Bool := fun i => decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
-  change (([0, 1, 2].find? ok).getD 2) = if ok 0 then 0 else if ok 1 then 1 else 2
-  simp only [List.find?_cons, List.find?_nil]
-  cases ok 0 <;> cases ok 1 <;> cases ok 2 <;> rfl
+/-- Minimum-index law for `findTopSwapIdx`: if `i < 3` is the least index satisfying the top-swap
+candidate predicate, then `bp.findTopSwapIdx = i`. -/
+theorem findTopSwapIdx_eq_of_first (bp : BlockPoolState) {i : ℕ} (hi : i < 3)
+    (hgood : i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
+    (hmin : ∀ j < i, ¬(j < bp.unresLen ∧ bp.unresStack j + 3 ≤ bp.bFull)) :
+    bp.findTopSwapIdx = i :=
+  findBoundedIdx_eq_of_first hi (decide_eq_true hgood) fun j hj => decide_eq_false (hmin j hj)
+
+/-- Fallback law for `findTopSwapIdx`: if no `j < 3` satisfies the top-swap candidate predicate,
+then `bp.findTopSwapIdx = 2`. -/
+theorem findTopSwapIdx_eq_fallback (bp : BlockPoolState)
+    (hnone : ∀ j < 3, ¬(j < bp.unresLen ∧ bp.unresStack j + 3 ≤ bp.bFull)) :
+    bp.findTopSwapIdx = 2 :=
+  findBoundedIdx_eq_fallback fun j hj => decide_eq_false (hnone j hj)
 
 /-- When `3 ≤ unresLen`, `findTopSwapIdx` returns `idx < 3` with `unresStack idx + 3 ≤ bFull`. -/
 theorem CoreValid.findTopSwapIdx_spec {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -1111,16 +1128,8 @@ theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreVa
             b = bp.tailOwnerBkt u ∧ (bp.head b + k) % (6 * bp.K) = bp.tailOwnerRing u :=
         ⟨fun h => ⟨(h ▸ htf.2.2.2.2.1).symm, (h ▸ htf.2.2.2.2.2).symm⟩,
          fun ⟨h1, h2⟩ => by rw [h2, h1, hu]⟩
-      have hsw := swap_apply_2d
-        (fun g a r v => Function.update g a (Function.update (g a) r v))
-        (fun g a r v i j => by
-          by_cases h : i = a ∧ j = r
-          · obtain ⟨rfl, rfl⟩ := h
-            rw [ite_eq_left ⟨rfl, rfl⟩, Function.update_self, Function.update_self]
-          · rw [ite_eq_right h]
-            exact Function.update_update_apply_of_ne h)
-        hne_k (hmatch htf₁.2.2.2.2) (hmatch htf₂.2.2.2.2)
-      exact hsw.trans (Equiv.swap_apply_def t₁ t₂ _).symm
+      exact (swap_apply_2d hne_k (hmatch htf₁.2.2.2.2) (hmatch htf₂.2.2.2.2)).trans
+        (Equiv.swap_apply_def t₁ t₂ _).symm
     have hob' : ∀ t, bp'.tailOwnerBkt t = bp.tailOwnerBkt (Equiv.swap t₁ t₂ t) :=
       congrFun (Equiv.comp_swap_eq_update t₁ t₂ bp.tailOwnerBkt).symm
     have hor' : ∀ t, bp'.tailOwnerRing t = bp.tailOwnerRing (Equiv.swap t₁ t₂ t) :=

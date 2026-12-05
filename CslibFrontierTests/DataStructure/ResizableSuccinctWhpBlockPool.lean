@@ -247,7 +247,10 @@ theorem boundary_and_bijection_concrete :
     wrapPool.ownerOf 370 = (1, 50) ∧
     wrapPool.findPromoteIdx = 0 ∧
     topSwapPool.findPromoteIdx = 1 ∧
+    emptyPool.findPromoteIdx = 4 ∧
     topDirtyIdlePool.findTopSwapIdx = 0 ∧
+    ({ topDirtyIdlePool with unresStack := fun i => if i = 0 then 5 else 0 }).findTopSwapIdx = 1 ∧
+    emptyPool.findTopSwapIdx = 2 ∧
     topSwapPool.effBlk 4 19 = 0 ∧
     topSwapPool.effBlk 0 19 = 4 ∧
     topSwapPool.effBlk 4 20 = 4 ∧
@@ -264,8 +267,19 @@ theorem boundary_and_bijection_concrete :
     rolloverPool.rem = 63 ∧
     shrinkPool.bFull = 7 ∧
     shrinkPool.rem = 0 := by
-  rw [BlockPoolState.findPromoteIdx_eq, BlockPoolState.findPromoteIdx_eq,
-    BlockPoolState.findTopSwapIdx_eq]
+  rw [wrapPool.findPromoteIdx_eq_of_first (i := 0) (by decide) (by decide) (fun _ h => by omega),
+    topSwapPool.findPromoteIdx_eq_of_first (i := 1) (by decide) (by decide)
+      (fun | 0, _ => by decide | _ + 1, hj => by omega),
+    emptyPool.findPromoteIdx_eq_fallback
+      (fun j hj => by dsimp only [emptyPool, BlockPoolState.empty]; omega),
+    topDirtyIdlePool.findTopSwapIdx_eq_of_first (i := 0) (by decide) (by decide)
+      (fun _ h => by omega),
+    BlockPoolState.findTopSwapIdx_eq_of_first
+      { topDirtyIdlePool with unresStack := fun i => if i = 0 then 5 else 0 }
+      (i := 1) (by decide) (by decide)
+      (fun | 0, _ => by decide | _ + 1, hj => by omega),
+    emptyPool.findTopSwapIdx_eq_fallback
+      (fun j hj => by dsimp only [emptyPool, BlockPoolState.empty]; omega)]
   decide
 
 def mkActPool (code0 : ℕ) : BlockPoolState where
@@ -459,6 +473,33 @@ theorem actMidPool_coreValid : actMidPool.CoreValid :=
 theorem actCommitPool_coreValid : actCommitPool.CoreValid :=
   mkActPool_coreValid (by decide) (by decide)
 
+private def clientScan (p : ℕ → Bool) : ℕ → ℕ → ℕ
+  | _, 0 => 0
+  | i, 1 => i
+  | i, n + 2 => if p i then i else clientScan p (i + 1) (n + 1)
+
+private theorem clientScan_eq {p : ℕ → Prop} [DecidablePred p] {k idx : ℕ}
+    (hfirst : ∀ i < k, p i → (∀ j < i, ¬p j) → idx = i)
+    (hfallback : (∀ j < k, ¬p j) → idx = k - 1) :
+    ∀ (i n : ℕ), i + n = k → 0 < n → (∀ j < i, ¬p j) →
+      clientScan (fun j => decide (p j)) i n = idx
+  | _, 0, _, hn, _ => absurd hn (by omega)
+  | i, 1, hik, _, hlt => by
+    dsimp only [clientScan]
+    by_cases hi : p i
+    · exact (hfirst i (by omega) hi hlt).symm
+    · rw [show i = k - 1 by omega]
+      exact (hfallback fun j hj =>
+        if hji : j < i then hlt j hji else (show j = i by omega) ▸ hi).symm
+  | i, n + 2, hik, _, hlt => by
+    dsimp only [clientScan]
+    by_cases hi : p i
+    · simp only [decide_eq_true hi, ↓reduceIte]
+      exact (hfirst i (by omega) hi hlt).symm
+    · simp only [decide_eq_false hi, Bool.false_eq_true, ↓reduceIte]
+      exact clientScan_eq hfirst hfallback (i + 1) (n + 1) (by omega) (by omega)
+        fun j hj => if hji : j < i then hlt j hji else (show j = i by omega) ▸ hi
+
 def clientPromoteOk (bp : BlockPoolState) (i : ℕ) : Bool :=
   decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
     (bp.topSwapAct = 0 ∨
@@ -472,9 +513,9 @@ def clientFindPromoteIdx (bp : BlockPoolState) : ℕ :=
   else 4
 
 theorem clientFindPromoteIdx_eq (bp : BlockPoolState) :
-    clientFindPromoteIdx bp = bp.findPromoteIdx := by
-  rw [BlockPoolState.findPromoteIdx_eq]
-  rfl
+    clientFindPromoteIdx bp = bp.findPromoteIdx :=
+  clientScan_eq (k := 5) (fun _ => bp.findPromoteIdx_eq_of_first) bp.findPromoteIdx_eq_fallback
+    0 5 rfl (by decide) (fun _ h => by omega)
 
 def clientTopSwapOk (bp : BlockPoolState) (i : ℕ) : Bool :=
   decide (i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull)
@@ -485,9 +526,9 @@ def clientFindTopSwapIdx (bp : BlockPoolState) : ℕ :=
   else 2
 
 theorem clientFindTopSwapIdx_eq (bp : BlockPoolState) :
-    clientFindTopSwapIdx bp = bp.findTopSwapIdx := by
-  rw [BlockPoolState.findTopSwapIdx_eq]
-  rfl
+    clientFindTopSwapIdx bp = bp.findTopSwapIdx :=
+  clientScan_eq (k := 3) (fun _ => bp.findTopSwapIdx_eq_of_first) bp.findTopSwapIdx_eq_fallback
+    0 3 rfl (by decide) (fun _ h => by omega)
 
 theorem client_maybeStartPromote_refinement {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0)
