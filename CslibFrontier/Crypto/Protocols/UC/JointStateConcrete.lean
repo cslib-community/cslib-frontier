@@ -562,8 +562,8 @@ theorem compose_toJoint_to_emulates
   (compose_toJoint_to_emulatesWithin hρ hSD hReal).emulates fun pA pZ =>
     hNeg (absorbPoly (absorbPoly pZ pA) pρ)
 
-/-- Bridge from `RealizesWithin ρHat (F.multiSession (Fin m)) g ε` (`JointState.lean`) directly to
-a concrete `Game.IndistinguishableWithin` JUC composition theorem against
+/-- Bridge helper from `RealizesWithin ρHat (F.multiSession (Fin m)) g ε` (`JointState.lean`)
+directly to a concrete `Game.IndistinguishableWithin` JUC composition bound against
 `composeMulti ρ F.toProtocol` for every adversary `A` of concrete query budget `qA : ℕ → ℕ`. -/
 theorem realizesWithin_multiSession_to_concrete
     {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
