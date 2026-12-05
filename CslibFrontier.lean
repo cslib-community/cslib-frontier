@@ -3812,6 +3812,7 @@ public import CslibFrontier.Foundations.Data.List.Swap
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Header
 public import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
+public import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Executions
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigits
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Evaluation
@@ -3992,6 +3993,7 @@ public import CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlocks
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
@@ -5625,6 +5627,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Threshold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Savitch
 public import CslibFrontier.DataStructure.Dictionary.DynamicMatching
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Promise
+public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamalConcrete
 public import CslibFrontier.Foundations.Data.List.RowMajor
 public import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 public import CslibFrontier.Probability.BitString.LinearHash.Collisions
