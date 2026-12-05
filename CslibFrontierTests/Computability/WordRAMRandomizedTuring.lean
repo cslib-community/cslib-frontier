@@ -16,13 +16,13 @@ import Mathlib.Tactic.NormNum
 Exercises `CslibFrontier.Computability.WordRAM.Randomized.Turing`:
 
 * Exact dyadic fair-coin simulation (`rand(1)` -> uniform bit) via `Basis.additive`
-  (`computesInTimeOn_of_dyadic_additive`, `computesInTimeOn_outputD_of_dyadic_of_hasDegree`,
-  `withinTime_of_dyadic`), including concrete output probabilities `1 / 2`.
+  (`computesInTimeOn_of_dyadic_additive`, `withinTime_of_dyadic`,
+  `isPPTOn_of_dyadic_of_polyTime`), including concrete output probabilities `1 / 2`.
 * General non-dyadic `unifFin 2` approximate simulation
-  (`exists_sim_computesInTimeOn_and_closeTo_additive`,
-  `exists_sim_withinTimeUpTo_and_advantage_le`, `exists_sim_computesInTimeOn_and_closeTo_bits`,
-  `negligible_game_advantage_of_withinTime_approx`) with quantitative `1 / 2 ^ prec` distance and
-  `Crypto.Game.advantage` transfer.
+  (`exists_sim_withinTimeUpTo_and_advantage_le`, `exists_sim_computesInTimeOn_and_closeTo_bits`,
+  `exists_sim_isPPTOn_and_closeTo_of_polyTime`, `negligible_game_advantage_of_withinTime_approx`)
+  with quantitative `1 / 2 ^ prec` distance and nontrivial distinct-game `Crypto.Game.advantage`
+  transfer.
 * Negative boundary witnesses: width overflow (`¬ Fits 3 8`) causing `stepRand` / `evalRand` to
   fault cleanly, and nonzero statistical bias of modular sampling at `prec = 0` (`1 / 2 ≠ 1 / 3`,
   refuting `CloseTo ... 0`).
@@ -71,7 +71,7 @@ private theorem evalRand_sampleProg_outputD {w v : ℕ} (hv : Fits w v) :
   simp only [ProbComp.eval_pure, ProbComp.eval_unifFin, PMF.map_bind]
   rw [← PMF.bind_pure_comp]
   congr 1 with a
-  simp [RandCfg.outputD, RandCfg.output?]
+  simp [RandCfg.outputD]
 
 private theorem mod3Prog_bnd_le (n : ℕ) (aux : List Bool) :
     (encProd encUnary encBits (n, aux)).length + (encProd encUnary encBits (n, aux)).length +
@@ -91,7 +91,7 @@ private theorem mod3Prog_bnd_le (n : ℕ) (aux : List Bool) :
   rw [hmax]
   omega
 
-/-! ## 1. Exact dyadic `rand(1)` simulation (`Basis.additive`, `Game.WithinTime`) -/
+/-! ## 1. Exact dyadic `rand(1)` simulation (`Basis.additive`, `IsPPTOn`, `Game.WithinTime`) -/
 
 private theorem dyadicCoinProg_dyadic :
     RandDyadicBounds 2 (sampleProg 1) (State.init []) 3 := by
@@ -131,6 +131,21 @@ private theorem dyadicCoinProg_computesInTimeOn :
   simp only [List.length_nil, hunit]
   decide
 
+private theorem dyadicCoinProg_isPPTOn :
+    IsPPTOn encUnit encNat
+      (fun _ => RandCfg.outputD <$>
+        runRand 2 (sampleProg 1) 3 (.running (State.init []))) :=
+  isPPTOn_of_dyadic_of_polyTime
+    (B := .additive) (Basis.standard.restrict_checkedOp_polyTime _ checkedOp_polyTime)
+    (p := sampleProg 1)
+    (ComputableInDegree.const 2).inO_one
+    (ComputableInDegree.const ([] : List ℕ)).inO_one
+    (ComputableInDegree.const 3).inO_one
+    PolyBounded.self PolyBounded.self PolyBounded.self (PolyBounded.const 3)
+    (fun _ => ⟨by simp [Fits], fun _ h => by simp at h⟩)
+    (fun _ => dyadicCoinProg_dyadic)
+    FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
+
 private theorem dyadicCoinProg_withinTime :
     ∃ C : ℕ, ∀ n, Game.WithinTime encNat n (C * (8 * n + 10000))
       (fun _ _ => RandCfg.outputD <$>
@@ -144,7 +159,7 @@ private theorem dyadicCoinProg_withinTime :
     (fun _ => dyadicCoinProg_dyadic)
     (f := RandCfg.outputD) (ext := FiniteRandCfg.outputD)
     FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
-    (fun n m => 8 * n + 4 * m + 10000) (fun _ _ _ hm => by dsimp only; omega) (fun n aux => by
+    (fun n m => 8 * n + 4 * m + 10000) (fun n aux => by
       simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate,
         List.length_nil]
       have hc : ((0 + 3 + 1) * (2 + 1) + 1) ^ max 3 2 = 2197 := by decide
@@ -191,11 +206,11 @@ private theorem mod3Prog_bits_approx :
     ∃ (sim : List Bool → ProbComp ℕ) (C : ℕ),
       ComputesInTimeOn encBits encNat
         (fun l => C * ((l.length + 1) ^ 2 + l.length + l.length + 4 *
-          ((l.length + 4) * (Nat.size l.length + 2) + 4 + 1) ^ 3))
+          ((l.length + 4) * (2 * (Nat.size l.length + 1) + 1) + 4 + 1) ^ 3))
         sim ∧
       ∀ l : List Bool, CloseTo
         (ProbComp.eval (RandCfg.outputD <$>
-          runRand (Nat.size l.length + 1) (sampleProg 0) 3
+          runRand (2 * (Nat.size l.length + 1)) (sampleProg 2) 3
             (.running (State.init (l.map Bool.toNat)))))
         (ProbComp.eval (sim l)) ((3 : ℝ≥0∞) / 2 ^ 4) := by
   have hsteps : ComputableInO (fun _ : List Bool => 3) encBits encNat
@@ -205,39 +220,131 @@ private theorem mod3Prog_bits_approx :
       (fun l => l.length) (fun l => l.length) :=
     (ComputableInDegree.const (encIn := encBits) (encMid := encUnary) 4).inO_one
   simpa using exists_sim_computesInTimeOn_and_closeTo_bits
-    Basis.additive.quadraticPrimitives_hasDegree (k := 1) (by decide)
+    Basis.additive.quadraticPrimitives_hasDegree (k := 2) (by decide)
     hsteps hprec
-    (fun l => runRand_isQueryBounded_steps _ 3 (sampleProg 0) _)
+    (fun l => runRand_isQueryBounded_steps _ 3 (sampleProg 2) _)
     (f := RandCfg.outputD) (ext := FiniteRandCfg.outputD)
     FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
 
-private theorem mod3Prog_negligible_self_transfer :
+private theorem mod3Prog_isPPTOn :
+    ∃ sim : ℕ → ProbComp ℕ,
+      IsPPTOn encUnary encNat sim ∧
+      ∀ n, CloseTo
+        (ProbComp.eval (RandCfg.outputD <$>
+          runRand 2 (sampleProg 2) 3 (.running (State.init []))))
+        (ProbComp.eval (sim n)) ((1 : ℝ≥0∞) / 2 ^ n) := by
+  obtain ⟨sim, hppt, hclose⟩ := exists_sim_isPPTOn_and_closeTo_of_polyTime
+    (B := .additive) (Basis.standard.restrict_checkedOp_polyTime _ checkedOp_polyTime)
+    (p := sampleProg 2)
+    (encIn := encUnary) (words := fun _ => []) (width := fun _ => 2)
+    (steps := fun _ => 3) (prec := id) (R := fun _ => 1)
+    (ComputableInDegree.const 2).inO_one
+    (ComputableInDegree.const ([] : List ℕ)).inO_one
+    (ComputableInDegree.const 3).inO_one
+    (ComputableInDegree.id' (enc := encUnary)).inO_one
+    PolyBounded.self PolyBounded.self PolyBounded.self PolyBounded.self (PolyBounded.const 3)
+    (fun _ => ⟨by simp [Fits], fun _ h => by simp at h⟩)
+    (fun _ => mod3Prog_calls)
+    FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
+  exact ⟨sim, hppt, fun n => by simpa only [Nat.cast_one, id_eq] using hclose n⟩
+
+private theorem eval_sampleList_all_id (k : ℕ) :
+    ((ProbComp.eval (BitString.sampleList k)).bind fun bs => PMF.pure (bs.all id)) true =
+      (2 ^ k : ℝ≥0∞)⁻¹ := by
+  induction k with
+  | zero => simp [BitString.sampleList]
+  | succ k ih =>
+    rw [BitString.sampleList, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+    simp only [PMF.bind_bind, PMF.pure_bind, List.all_cons, id_eq]
+    have hfalse : ((ProbComp.eval (BitString.sampleList k)).bind
+        (fun x => PMF.pure (false && x.all id))) true = 0 := by
+      rw [PMF.bind_apply]
+      simp [PMF.pure_apply]
+    have htrue : ((ProbComp.eval (BitString.sampleList k)).bind
+        (fun x => PMF.pure (true && x.all id))) true = (2 ^ k : ℝ≥0∞)⁻¹ := by
+      simpa using ih
+    rw [htrue, hfalse, mul_zero, add_zero, PMF.uniformOfFintype_apply, Fintype.card_bool,
+      Nat.cast_ofNat, pow_succ', ENNReal.mul_inv (Or.inl (by simp)) (Or.inl (by simp))]
+
+private theorem advantage_pure_xor_allTrue (b : Bool) (n : ℕ) :
+    Game.advantage (PMF.pure b)
+      ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+        PMF.pure (xor b (bs.all id))) ≤ (1 : ℝ≥0) / 2 ^ (n + 1) := by
+  have hprob := eval_sampleList_all_id (n + 1)
+  have hle1 : (2 ^ (n + 1) : ℝ≥0∞)⁻¹ ≤ 1 := ENNReal.inv_le_one.mpr (one_le_pow₀ (by norm_num))
+  rw [← NNReal.coe_le_coe, Game.coe_advantage]
+  simp only [Game.succProbability]
+  change |((PMF.pure b) true).toReal -
+      (((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+        PMF.pure (xor b (bs.all id))) true).toReal| ≤ _
+  have hsplit : ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+      PMF.pure (xor b (bs.all id))) true =
+      if b then 1 - (2 ^ (n + 1) : ℝ≥0∞)⁻¹ else (2 ^ (n + 1) : ℝ≥0∞)⁻¹ := by
+    cases b
+    · simpa using hprob
+    · have htot : ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+          PMF.pure (!(bs.all id))) true +
+          ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+            PMF.pure (!(bs.all id))) false = 1 := by
+        simpa [tsum_fintype] using
+          ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+            PMF.pure (!(bs.all id))).tsum_coe
+      have hfalse : ((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+          PMF.pure (!(bs.all id))) false = (2 ^ (n + 1) : ℝ≥0∞)⁻¹ := by
+        simpa [PMF.bind_apply, PMF.pure_apply, Bool.not_eq_false'] using hprob
+      rw [hfalse] at htot
+      have hne_top : (2 ^ (n + 1) : ℝ≥0∞)⁻¹ ≠ ⊤ := by simp
+      simpa using ENNReal.eq_sub_of_add_eq hne_top htot
+  have hdiff : ((PMF.pure b) true).toReal -
+      (((ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+        PMF.pure (xor b (bs.all id))) true).toReal =
+      if b then ((2 ^ (n + 1) : ℝ)⁻¹) else -((2 ^ (n + 1) : ℝ)⁻¹) := by
+    rw [hsplit]
+    cases b
+    · simp
+    · simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one,
+        ENNReal.toReal_sub_of_le hle1 (by simp), ENNReal.toReal_inv, ENNReal.toReal_pow,
+        ENNReal.toReal_ofNat]
+      ring
+  rw [hdiff]
+  cases b <;> simp [abs_neg, one_div]
+
+private theorem mod3Prog_negligible_game_transfer :
     let raw : ℕ → List Bool → ProbComp ℕ := fun _ _ =>
       RandCfg.outputD <$> runRand 2 (sampleProg 2) 3 (.running (State.init []))
-    Negligible (fun n => Game.advantage ((ProbComp.eval (raw n [])).bind (fun _ => pure true))
-      ((ProbComp.eval (raw n [])).bind (fun _ => pure true))) := by
-  intro raw
+    let ctx1 : ℕ → ℕ → Game := fun _ v => PMF.pure (decide (v = 0))
+    let ctx2 : ℕ → ℕ → Game := fun n v =>
+      (ProbComp.eval (BitString.sampleList (n + 1))).bind fun bs =>
+        PMF.pure (xor (decide (v = 0)) (bs.all id))
+    Negligible (fun n => Game.advantage ((ProbComp.eval (raw n [])).bind (ctx1 n))
+      ((ProbComp.eval (raw n [])).bind (ctx2 n))) := by
+  intro raw ctx1 ctx2
   refine negligible_game_advantage_of_withinTime_approx
-    Basis.additive.quadraticPrimitives_hasDegree (R₀ := fun _ => 1)
-    (game1 := fun adv n => (ProbComp.eval (adv n [])).bind (fun _ => pure true))
-    (game2 := fun adv n => (ProbComp.eval (adv n [])).bind (fun _ => pure true))
-    (ε := fun _ _ => 0)
-    (fun _ _ _ _ => by simp [Game.advantage])
-    (fun _ _ => negligible_zero)
-    (fun _ _ => pure true) (fun _ _ => pure true)
-    (fun _ _ => rfl) (fun _ _ => rfl)
+    Basis.additive.quadraticPrimitives_hasDegree
+    (game1 := fun adv n => (ProbComp.eval (adv n [])).bind (ctx1 n))
+    (game2 := fun adv n => (ProbComp.eval (adv n [])).bind (ctx2 n))
+    (ε := fun n _ => (1 : ℝ≥0) / 2 ^ (n + 1))
+    (fun n _ adv _ => Game.advantage_bind_le_nnreal _ _ _ fun v => advantage_pure_xor_allTrue _ n)
+    (fun _ _ => Crypto.negligible_of_eventually_le
+      ((PolynomiallyBounded.const 1).negligible_div_two_pow)
+      (Filter.Eventually.of_forall fun n => by
+        have hle : (1 : ℝ≥0) / 2 ^ (n + 1) ≤ (1 : ℝ≥0) / 2 ^ n := by
+          gcongr
+          · exact one_le_two
+          · omega
+        simpa using hle))
+    ctx1 ctx2 (fun _ _ => rfl) (fun _ _ => rfl)
     (ComputableInDegree.const 2).inO_one
     (ComputableInDegree.const ([] : List ℕ)).inO_one
     (ComputableInDegree.const 3).inO_one
     (fun _ => ⟨by simp [Fits], fun _ h => by simp at h⟩)
-    (fun _ => mod3Prog_calls)
     (f := RandCfg.outputD) (ext := FiniteRandCfg.outputD)
     FiniteRandCfg.outputD_denote finiteRandCfg_outputD_degree
     (fun n m => 8800 * (n + 1) ^ 3 + 5 * m + 10)
-    (fun _ _ _ hm => by dsimp only; omega)
     (fun n aux => by simpa only [List.length_nil] using mod3Prog_bnd_le n aux)
     (by fun_prop)
-    (PolynomiallyBounded.const 1)
 
 /-! ## 3. Negative boundary witnesses -/
 

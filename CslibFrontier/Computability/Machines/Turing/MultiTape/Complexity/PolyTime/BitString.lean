@@ -32,7 +32,6 @@ polynomial bound on the complete encoded output. The operations are total on emp
 
 ## Main results
 
-* `Turing.MultiTapeTM.ofBits_reverse`: agreement of the two binary-word conventions.
 * `Turing.MultiTapeTM.ComputableInPolyTime.bitsBinaryValue`: binary-valued word decoding.
 * `Turing.MultiTapeTM.ComputableInPolyTime.bitsLow`: fixed-width low-order binary digits.
 * `Turing.MultiTapeTM.ComputableInPolyTime.bitsToList`, `.listToBits`: encoding conversion.
@@ -74,12 +73,6 @@ here use plain independent resource bounds.
 public section
 
 namespace Turing.MultiTapeTM
-
-/-- Reversing a most-significant-first word gives its little-endian binary decoding. -/
-theorem ofBits_reverse (w : List Bool) : ofBits w.reverse = Cslib.BitString.binaryValue w := by
-  rw [ofBits, List.foldr_reverse, Cslib.BitString.binaryValue]
-  congr 1 with v b : 2
-  rw [Nat.bit_val]
 
 /-- The encoding charges every bit and every delimiter in the enumerated words. -/
 theorem length_encList_enumList (count : ℕ) :
@@ -409,8 +402,8 @@ theorem bitsWordLt {α : Type} {input : α ↪ List Bool} {x y : α → List Boo
 /-- Decode arbitrary most-significant-first bit words to binary naturals. -/
 @[fun_prop]
 theorem bitsBinaryValue :
-    ComputableInPolyTime Cslib.BitString.binaryValue encBits encNat := by
-  simpa only [Function.comp_def, ofBits_reverse] using bitsToNat.comp bitsReverse
+    ComputableInPolyTime Cslib.BitString.binaryValue encBits encNat :=
+  ComputableInDegree.binaryValue.computableInPolyTime
 
 /-- Count predicate matches in a raw bit string, including a captured input. -/
 @[fun_prop]
