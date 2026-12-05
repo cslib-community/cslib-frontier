@@ -399,27 +399,7 @@ theorem isQueryBounded_run_twoChannelClient_two :
 
 private theorem isOraclePPT_twoChannelClient :
     IsOraclePPT (encList encBits) twoChannelClient := by
-  have hpure : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × List Bool) × List Bool) × List Bool =>
-        [r.1.1.2, r.1.2, r.2])
-      (encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
-      (encList encBits) := by polytime
-  have h2 : IsOraclePPTOn
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) (encList encBits)
-      (fun q : ((ℕ × List Bool) × List Bool) × List Bool => do
-        let t1 ← List.take q.1.1.1 <$> ProbOracleComp.query (true, List.replicate q.1.1.1 false)
-        pure [q.1.2, q.2, t1]) :=
-    (IsOraclePPTOn.query_take true (by polytime) (by polytime)).bind_with hpure.isOraclePPTOn
-  have h12 : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) (encList encBits)
-      (fun q : (ℕ × List Bool) × List Bool => do
-        let bad ← List.take q.1.1 <$> ProbOracleComp.query (true, [false])
-        let t1 ← List.take q.1.1 <$> ProbOracleComp.query (true, List.replicate q.1.1 false)
-        pure [q.2, bad, t1]) :=
-    (IsOraclePPTOn.query_take true (by polytime) (by polytime)).bind_with h2
-  have h012 : IsOraclePPTOn (encProd encUnary encBits) (encList encBits)
-      (fun p : ℕ × List Bool => twoChannelClient p.1 p.2) :=
-    (IsOraclePPTOn.query_take false (by polytime) (by polytime)).bind_with h12
-  exact h012.isOraclePPT
+  ppt [twoChannelClient]
 
 theorem isOraclePPTOn_run_twoChannelClient :
     IsOraclePPTOn (encProd encUnary encBits)
@@ -431,8 +411,7 @@ theorem isOraclePPTOn_run_twoChannelClient :
             (macChannelLogHandlerOn twoChannelValid id id caller.1))
           (twoChannelClient caller.1 caller.2)).run []) := by
   refine isOraclePPTOn_run_macChannelLogHandlerOn (by polytime [twoChannelValid])
-    ComputableInPolyTime.id' encBool ComputableInPolyTime.id' (slack := 3)
-    (fun ⟨ch, msg⟩ => by cases ch <;> enc_len)
+    ComputableInPolyTime.id' encBool ComputableInPolyTime.id'
     isOraclePPT_twoChannelClient ComputableInPolyTime.id'
 
 theorem eval_run_twoChannelClient_two :
@@ -447,9 +426,14 @@ theorem eval_run_twoChannelClient_two :
       [(true, [false, false]), (false, [true, true])]) := by
   rw [eval_run_macChannelLogHandlerOn id 2 twoChannelOracle
     (fun request hv => by
-      simpa [twoChannelOracle, twoChannelValid] using hv)
+      simp only [twoChannelOracle, List.length_replicate]
+      simp only [twoChannelValid, beq_iff_eq] at hv
+      exact hv.le)
     (twoChannelClient 2 []) []]
-  simp [twoChannelClient, ProbOracleComp.interpret_query]
+  unfold twoChannelClient
+  simp only [List.reduceReplicate, bind_pure_comp, Functor.map_map, bind_map_left,
+    OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, ProbComp.eval_bind, ProbComp.eval_map]
   dsimp [StateT.run, Bind.bind, StateT.bind, Functor.map, StateT.map,
     macChannelSigningOracleOn, twoChannelValid, twoChannelOracle]
   simp [pmf_norm]

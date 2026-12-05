@@ -1369,16 +1369,14 @@ theorem isQueryBounded_macChannelLogHandlerOn {K L : Type} (valid : ℕ → List
 
 /-- Running a strict oracle-PPT program against `macChannelLogHandlerOn` is uniformly strict
 oracle-PPT in the unary security parameter and auxiliary input. The channel encoding `encK`, the
-log-entry encoding `encL` and the map `aux` applied to the auxiliary input are the caller's; a log
-entry may be longer than its request by at most `slack` bits. -/
-theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [Finite K] [DecidableEq K]
+log-entry encoding `encL` and the map `aux` applied to the auxiliary input are the caller's. -/
+theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
       (encProd encUnary encBits) encBool)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (encK : K ↪ List Bool) {encL : L ↪ List Bool} {record : K × List Bool → L}
     (hrecord : ComputableInPolyTime record (encProd encK encBits) encL)
-    {slack : ℕ} (hslack : ∀ request, (encL (record request)).length ≤ request.2.length + slack)
     {encOut : α ↪ List Bool} {program : ℕ → List Bool → WordOracleComp K α}
     (hprogram : IsOraclePPT encOut program)
     {aux : List Bool → List Bool} (haux : ComputableInPolyTime aux encBits encBits) :
@@ -1389,11 +1387,18 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [Finite K] [Dec
             (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
             (macChannelLogHandlerOn valid outLen record caller.1))
           (program caller.1 (aux caller.2))).run []) := by
+  have : Finite K := hprogram.on.finite_operations
+  let _ : Fintype K := Fintype.ofFinite K
+  let opMax : ℕ := Finset.univ.sup fun k : K => (encK k).length
+  have hopMax (k : K) : (encK k).length ≤ opMax :=
+    Finset.le_sup (f := fun k : K => (encK k).length) (Finset.mem_univ k)
+  obtain ⟨c, d, hrec⟩ := hrecord.polyBounded_length.exists_le
   refine hprogram.run_interpret_preprocess_open
     (operationEncoding := encK) (stateEncoding := encList encL)
     (handler := fun caller => macChannelLogHandlerOn valid outLen record caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1, aux caller.2)) (initial := fun _ => [])
-    (resources := fun caller query => outLen caller.1 + 2 * (query.length + slack) + 2)
+    (resources := fun caller query =>
+      outLen caller.1 + 2 * (c * (2 * opMax + query.length + 2 + 1) ^ d) + 2)
     ((ComputableInPolyTime.fst _ _).prod (haux.comp (.snd _ _)))
     (by ppt [macChannelLogHandlerOn]) (.const [])
     (fun _ _ => True) (fun _ => trivial) (by polytime) ?_
@@ -1402,7 +1407,14 @@ theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [Finite K] [Dec
   split_ifs at hresult
   · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
-    have hentry := hslack request
+    have hrecLen := hrec request
+    have hop := hopMax request.1
+    have hpow : ((encProd encK encBits request).length + 1) ^ d ≤
+        (2 * opMax + request.2.length + 2 + 1) ^ d := by
+      gcongr
+      enc_len
+    have hentry : (encL (record request)).length ≤ c * (2 * opMax + request.2.length + 2 + 1) ^ d :=
+      hrecLen.trans (Nat.mul_le_mul_left c hpow)
     refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
     simp only [Turing.MultiTapeTM.encList_cons, List.length_append,
       Turing.MultiTapeTM.length_delimit]
@@ -1426,8 +1438,7 @@ theorem isOraclePPTOn_run_macLogHandlerOn {valid : ℕ → List Bool → Bool} {
             (macLogHandlerOn valid outLen caller.1))
           (adversary caller.1 [])).run []) := by
   exact isOraclePPTOn_run_macChannelLogHandlerOn hvalid houtLen (encFinEnum Unit)
-    (record := Prod.snd) (slack := 0) (.snd _ _) (fun _ => le_rfl) hadversary
-    (aux := fun _ => []) (.const [])
+    (record := Prod.snd) (.snd _ _) hadversary (aux := fun _ => []) (.const [])
 
 /-- Run a MAC forger with `macLogHandlerOn valid` and check its final candidate tag with one
 external PRF query if the message is valid and fresh. This is the domain-restricted wrapper
@@ -1531,14 +1542,14 @@ noncomputable def macEufCmaGameOn (valid : ℕ → List Bool → Bool)
   return valid n msg && !queried.contains msg && (tagFamily sk msg == tag)
 
 /-- **The log handler against a deterministic oracle is the signing oracle.** If the external
-oracle answers every request with the fixed word `oracle request`, of `outLen n` bits on
+oracle answers every request with the fixed word `oracle request`, of at most `outLen n` bits on
 `valid n`-admissible requests, then running a program through `macChannelLogHandlerOn` has the
 joint law of result and log of running it against `macChannelSigningOracleOn` with tag map
 `oracle`: truncation to `outLen n` bits changes nothing. -/
 theorem eval_run_macChannelLogHandlerOn {K L α : Type}
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} (record : K × List Bool → L) (n : ℕ)
     (oracle : K × List Bool → List Bool)
-    (hlen : ∀ request, valid n request.2 = true → (oracle request).length = outLen n)
+    (hlen : ∀ request, valid n request.2 = true → (oracle request).length ≤ outLen n)
     (prog : WordOracleComp K α) (queried : List L) :
     ProbComp.eval (OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (oracle request)))
@@ -1574,7 +1585,7 @@ theorem eval_run_macChannelLogHandlerOn {K L α : Type}
       · simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
           ProbOracleComp.interpret_query]
         dsimp only [Functor.map, StateT.map]
-        simp only [List.take_of_length_le (hlen request hv).le, ProbComp.eval_pure, pmf_norm]
+        simp only [List.take_of_length_le (hlen request hv), ProbComp.eval_pure, pmf_norm]
       · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
           OracleComp.interpret_pure, ProbComp.eval_pure]
         dsimp only [Pure.pure, StateT.pure]
@@ -1610,7 +1621,8 @@ private theorem run_macLogHandlerOn_eq_macSigningOracleOn
   exact eval_run_macChannelLogHandlerOn Prod.snd n
     (fun request : Unit × List Bool => prfOracleOn (valid n) tagFamily sk request.2)
     (fun request hv => by
-      simpa only [prfOracleOn, hv, ↓reduceIte, hsk] using hlen sk request.2 (hsk.symm ▸ hv))
+      simpa only [prfOracleOn, hv, ↓reduceIte, hsk] using
+        (hlen sk request.2 (hsk.symm ▸ hv)).le)
     prog []
 
 /-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid outLen adversary`
