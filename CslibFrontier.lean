@@ -8274,6 +8274,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Scan
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagMask
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NisanGenerator
 public import CslibFrontier.Computability.Complexity.Classes.EXP.PaddedP
+public import CslibFrontier.Probability.LocalitySensitiveHash.NoiseStability
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Averaging
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepRealize
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
