@@ -5017,6 +5017,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS.Concrete
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
 public import CslibFrontier.Foundations.Probability.Reasonable
+public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible
 public import CslibFrontier.Probability.HypothesisSelection.Tournament
 public import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
