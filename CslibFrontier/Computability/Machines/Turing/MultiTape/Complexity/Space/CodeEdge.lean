@@ -214,6 +214,7 @@ theorem computableInO_codeEdge :
   all_goals nlinarith [Nat.le_self_pow two_ne_zero (encProd encBits encBits p).length]
 
 open Cslib in
+variable {ntm} in
 /-- The edge test is polynomial-time on polynomial-time codes. -/
 theorem computableInPolyTime_codeEdge
     {α : Type} {encA : α ↪ List Bool} {code next : α → List Bool}
