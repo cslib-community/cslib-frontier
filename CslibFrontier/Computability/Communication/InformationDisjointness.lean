@@ -526,127 +526,104 @@ private lemma coord_bit_err_le {n : ℕ} (j : Fin n) (zRest : BitString n)
         simp_rw [← Finset.sum_mul, ← Finset.mul_sum, sum_toReal, mul_one]
         rw [sum_toReal, one_mul]
 
-private lemma coord_bit_jensenShannon_false {n : ℕ} (j : Fin n) (zRest : BitString n)
+private lemma pi_update_uniform_eq_bind {n : ℕ} (j : Fin n) (f : Fin n → PMF Bool) :
+    PMF.pi (Function.update f j (PMF.uniformOfFintype Bool)) =
+      (PMF.uniformOfFintype Bool).bind fun b => PMF.pi (Function.update f j (PMF.pure b)) := by
+  ext x
+  rw [pi_apply, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
+    ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
+  have hpi (b : Bool) : PMF.pi (Function.update f j (PMF.pure b)) x =
+      PMF.pure b (x j) * ∏ i ∈ Finset.univ.erase j, f i (x i) := by
+    rw [pi_apply, ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j), Function.update_self]
+    congr 1; exact Finset.prod_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]
+  have herase : ∏ i ∈ Finset.univ.erase j, Function.update f j (PMF.uniformOfFintype Bool) i (x i) =
+      ∏ i ∈ Finset.univ.erase j, f i (x i) :=
+    Finset.prod_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]
+  rw [Function.update_self, herase, hpi true, hpi false]
+  cases hx : x j <;> simp [PMF.pure_apply, PMF.uniformOfFintype_apply]
+
+private lemma collapsingSlice_update_eq_bind {n : ℕ} (j : Fin n) (zRest : BitString n)
+    (zBit : Bool) :
+    collapsingSlice n (Function.update zRest j zBit) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (coordAliceDist j zRest (zBit && b)).bind fun x =>
+          (coordBobDist j zRest (!zBit && b)).map (x, ·) := by
+  let fA : Fin n → PMF Bool := fun i =>
+    if zRest i then PMF.uniformOfFintype Bool else PMF.pure false
+  let fB : Fin n → PMF Bool := fun i =>
+    if zRest i then PMF.pure false else PMF.uniformOfFintype Bool
+  have hA (a : Bool) : coordAliceDist j zRest a = PMF.pi (Function.update fA j (PMF.pure a)) := by
+    unfold coordAliceDist
+    congr 1
+    funext i
+    by_cases hi : i = j <;> simp [fA, hi]
+  have hB (b : Bool) : coordBobDist j zRest b = PMF.pi (Function.update fB j (PMF.pure b)) := by
+    unfold coordBobDist
+    congr 1
+    funext i
+    by_cases hi : i = j <;> simp [fB, hi]
+  rw [collapsingSlice_eq_prod]
+  cases zBit
+  · have h1 : (PMF.pi fun i => if Function.update zRest j false i then
+        PMF.uniformOfFintype Bool else PMF.pure false) = coordAliceDist j zRest false := by
+      rw [hA]
+      congr 1
+      funext i
+      by_cases hi : i = j <;> simp [fA, hi]
+    have h2 : (PMF.pi fun i => if Function.update zRest j false i then
+        PMF.pure false else PMF.uniformOfFintype Bool) =
+        PMF.pi (Function.update fB j (PMF.uniformOfFintype Bool)) := by
+      congr 1
+      funext i
+      by_cases hi : i = j <;> simp [fB, hi]
+    rw [h1, h2, pi_update_uniform_eq_bind]
+    simp only [Bool.false_and, Bool.not_false, Bool.true_and, PMF.map_bind, ← hB]
+    exact PMF.bind_comm _ _ _
+  · have h1 : (PMF.pi fun i => if Function.update zRest j true i then
+        PMF.uniformOfFintype Bool else PMF.pure false) =
+        PMF.pi (Function.update fA j (PMF.uniformOfFintype Bool)) := by
+      congr 1
+      funext i
+      by_cases hi : i = j <;> simp [fA, hi]
+    have h2 : (PMF.pi fun i => if Function.update zRest j true i then
+        PMF.pure false else PMF.uniformOfFintype Bool) = coordBobDist j zRest false := by
+      rw [hB]
+      congr 1
+      funext i
+      by_cases hi : i = j <;> simp [fB, hi]
+    rw [h1, h2, pi_update_uniform_eq_bind, PMF.bind_bind]
+    simp only [Bool.true_and, Bool.not_true, Bool.false_and, ← hA]
+
+private lemma coord_bit_jensenShannon {n : ℕ} (j : Fin n) (zRest : BitString n) (zBit : Bool)
     (p : Protocol (BitString n) (BitString n) Bool) :
     jensenShannon (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))
-        (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest true)) =
-      mutualInfo ((collapsingSlice n (Function.update zRest j false)).map
+        (p.leafLaw (coordAliceDist j zRest zBit) (coordBobDist j zRest (!zBit))) =
+      mutualInfo ((collapsingSlice n (Function.update zRest j zBit)).map
         fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) := by
-  let law0 := (PMF.uniformOfFintype Bool).bind fun b =>
-    (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest b)).map (b, ·)
+  let law := (PMF.uniformOfFintype Bool).bind fun b =>
+    (p.leafLaw (coordAliceDist j zRest (zBit && b))
+      (coordBobDist j zRest (!zBit && b))).map (b, ·)
   have hlaw_eq :
-      ((collapsingSlice n (Function.update zRest j false)).map
+      ((collapsingSlice n (Function.update zRest j zBit)).map
         fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) =
-      law0.map fun bt => ((false, bt.1), bt.2) := by
-    have hslice_eq : collapsingSlice n (Function.update zRest j false) =
-        (PMF.uniformOfFintype Bool).bind fun b =>
-          (coordAliceDist j zRest false).bind fun x => (coordBobDist j zRest b).map (x, ·) := by
-      ext ⟨x, y⟩
-      rw [collapsingSlice_eq_prod, bind_map_prodMk_apply, pi_apply, pi_apply, PMF.bind_apply,
-        tsum_fintype, Fintype.sum_bool]
-      have hαx : (∏ i, (if Function.update zRest j false i then PMF.uniformOfFintype Bool
-            else PMF.pure false) (x i)) = coordAliceDist j zRest false x := by
-        rw [coordAliceDist, pi_apply]; refine Finset.prod_congr rfl fun i _ => ?_
-        by_cases hij : i = j
-        · subst hij; simp
-        · simp [hij]
-      have hβy : (∏ i, (if Function.update zRest j false i then PMF.pure false
-            else PMF.uniformOfFintype Bool) (y i)) =
-          (PMF.uniformOfFintype Bool) (y j) *
-            ∏ i ∈ Finset.univ.erase j,
-              (if zRest i then PMF.pure false else PMF.uniformOfFintype Bool) (y i) := by
-        rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
-        simp only [Function.update_self, Bool.false_eq_true, ↓reduceIte]
-        congr 1; refine Finset.prod_congr rfl fun i hi => ?_
-        simp [Finset.ne_of_mem_erase hi]
-      have hβb (b : Bool) : coordBobDist j zRest b y =
-          (PMF.pure b) (y j) *
-            ∏ i ∈ Finset.univ.erase j,
-              (if zRest i then PMF.pure false else PMF.uniformOfFintype Bool) (y i) := by
-        rw [coordBobDist, pi_apply, ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
-        simp only [↓reduceIte]
-        congr 1; refine Finset.prod_congr rfl fun i hi => ?_
-        simp [Finset.ne_of_mem_erase hi]
-      rw [hαx, hβy]
-      simp_rw [bind_map_prodMk_apply, hβb]
-      cases hyj : y j <;> simp [PMF.pure_apply, PMF.uniformOfFintype_apply] <;> ring
-    rw [hslice_eq]
-    simp only [law0, Protocol.leafLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      law.map fun bt => ((zBit && bt.1, !zBit && bt.1), bt.2) := by
+    rw [collapsingSlice_update_eq_bind]
+    simp only [law, Protocol.leafLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun b _ =>
       PMF.bind_congr_on_support _ _ _ fun x hx =>
       PMF.bind_congr_on_support _ _ _ fun y hy => ?_
     dsimp only [Function.comp_apply]
-    rw [(mem_support_coordAliceDist j zRest false hx).1,
-      (mem_support_coordBobDist j zRest b hy).1]
+    rw [(mem_support_coordAliceDist j zRest _ hx).1, (mem_support_coordBobDist j zRest _ hy).1]
   have hlaw0_eq :
       ((PMF.uniformOfFintype Bool).bind fun b =>
-        (cond b (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest true))
+        (cond b (p.leafLaw (coordAliceDist j zRest zBit) (coordBobDist j zRest (!zBit)))
           (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))).map (b, ·)) =
-      law0 :=
-    PMF.bind_congr_on_support _ _ _ fun b _ => by cases b <;> rfl
-  rw [jensenShannon_eq_mutualInfo, hlaw0_eq, hlaw_eq,
-    mutualInfo_map_fst_inj law0 (e := fun b => (false, b)) (fun _ _ h => congrArg Prod.snd h)]
-
-private lemma coord_bit_jensenShannon_true {n : ℕ} (j : Fin n) (zRest : BitString n)
-    (p : Protocol (BitString n) (BitString n) Bool) :
-    jensenShannon (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))
-        (p.leafLaw (coordAliceDist j zRest true) (coordBobDist j zRest false)) =
-      mutualInfo ((collapsingSlice n (Function.update zRest j true)).map
-        fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) := by
-  let law1 := (PMF.uniformOfFintype Bool).bind fun a =>
-    (p.leafLaw (coordAliceDist j zRest a) (coordBobDist j zRest false)).map (a, ·)
-  have hlaw_eq :
-      ((collapsingSlice n (Function.update zRest j true)).map
-        fun xy => ((xy.1 j, xy.2 j), p.leaf xy.1 xy.2)) =
-      law1.map fun at' => ((at'.1, false), at'.2) := by
-    have hslice_eq : collapsingSlice n (Function.update zRest j true) =
-        (PMF.uniformOfFintype Bool).bind fun a =>
-          (coordAliceDist j zRest a).bind fun x => (coordBobDist j zRest false).map (x, ·) := by
-      ext ⟨x, y⟩
-      rw [collapsingSlice_eq_prod, bind_map_prodMk_apply, pi_apply, pi_apply, PMF.bind_apply,
-        tsum_fintype, Fintype.sum_bool]
-      have hβy : (∏ i, (if Function.update zRest j true i then PMF.pure false
-            else PMF.uniformOfFintype Bool) (y i)) = coordBobDist j zRest false y := by
-        rw [coordBobDist, pi_apply]; refine Finset.prod_congr rfl fun i _ => ?_
-        by_cases hij : i = j
-        · subst hij; simp
-        · simp [hij]
-      have hαx : (∏ i, (if Function.update zRest j true i then PMF.uniformOfFintype Bool
-            else PMF.pure false) (x i)) =
-          (PMF.uniformOfFintype Bool) (x j) *
-            ∏ i ∈ Finset.univ.erase j,
-              (if zRest i then PMF.uniformOfFintype Bool else PMF.pure false) (x i) := by
-        rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
-        simp only [Function.update_self, ↓reduceIte]
-        congr 1; refine Finset.prod_congr rfl fun i hi => ?_
-        simp [Finset.ne_of_mem_erase hi]
-      have hαa (a : Bool) : coordAliceDist j zRest a x =
-          (PMF.pure a) (x j) *
-            ∏ i ∈ Finset.univ.erase j,
-              (if zRest i then PMF.uniformOfFintype Bool else PMF.pure false) (x i) := by
-        rw [coordAliceDist, pi_apply, ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j)]
-        simp only [↓reduceIte]
-        congr 1; refine Finset.prod_congr rfl fun i hi => ?_
-        simp [Finset.ne_of_mem_erase hi]
-      rw [hβy, hαx]
-      simp_rw [bind_map_prodMk_apply, hαa]
-      cases hxj : x j <;> simp [PMF.pure_apply, PMF.uniformOfFintype_apply] <;> ring
-    rw [hslice_eq]
-    simp only [law1, Protocol.leafLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun a _ =>
-      PMF.bind_congr_on_support _ _ _ fun x hx =>
-      PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-    dsimp only [Function.comp_apply]
-    rw [(mem_support_coordAliceDist j zRest a hx).1,
-      (mem_support_coordBobDist j zRest false hy).1]
-  have hlaw1_eq :
-      ((PMF.uniformOfFintype Bool).bind fun a =>
-        (cond a (p.leafLaw (coordAliceDist j zRest true) (coordBobDist j zRest false))
-          (p.leafLaw (coordAliceDist j zRest false) (coordBobDist j zRest false))).map (a, ·)) =
-      law1 :=
-    PMF.bind_congr_on_support _ _ _ fun a _ => by cases a <;> rfl
-  rw [jensenShannon_eq_mutualInfo, hlaw1_eq, hlaw_eq,
-    mutualInfo_map_fst_inj law1 (e := fun a => (a, false)) (fun _ _ h => congrArg Prod.fst h)]
+      law :=
+    PMF.bind_congr_on_support _ _ _ fun b _ => by cases zBit <;> cases b <;> rfl
+  have hinj : Function.Injective fun b : Bool => (zBit && b, !zBit && b) := by
+    intro a b h
+    cases zBit <;> cases a <;> cases b <;> simp_all
+  rw [jensenShannon_eq_mutualInfo, hlaw0_eq, hlaw_eq, mutualInfo_map_fst_inj law hinj]
 
 private lemma coord_bit_info_ge {n : ℕ} (j : Fin n)
     (π : PublicCoin (BitString n) (BitString n) Bool) {ε : ℝ}
@@ -699,12 +676,10 @@ private lemma coord_bit_info_ge {n : ℕ} (j : Fin n)
       hellingerSq_map_le _ _ p.leafOutput
     have hcp := p.hellingerSq_leafLaw_le_two_mul_add (αBit false) (αBit true)
       (βBit false) (βBit true)
-    have hj0 := hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
-      (p.leafLaw (αBit false) (βBit true))
-    have hj1 := hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
-      (p.leafLaw (αBit true) (βBit false))
-    rw [coord_bit_jensenShannon_false j zRest p] at hj0
-    rw [coord_bit_jensenShannon_true j zRest p] at hj1
+    have hj0 := (hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
+      (p.leafLaw (αBit false) (βBit true))).trans_eq (coord_bit_jensenShannon j zRest false p)
+    have hj1 := (hellingerSq_le_jensenShannon (p.leafLaw (αBit false) (βBit false))
+      (p.leafLaw (αBit true) (βBit false))).trans_eq (coord_bit_jensenShannon j zRest true p)
     linarith
   have hs_lhs : Summable fun p =>
       (π p).toReal * hellingerSq (outOf false false p) (outOf true true p) :=
@@ -818,91 +793,17 @@ theorem disjointness_condExternalInfoCost_ge (n : ℕ)
       rw [hmap_eq, mutualInfo_map_fst_inj ν e.injective]
     simp_rw [hcoord] at hle
     exact hle.trans_eq htot
-  have hlow_real (j : Fin n) :
-      (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4 ≤
-        ∑' p, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p := by
-    have havg : (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4 =
-        ∑ z : BitString n, (ζ z).toReal * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4) := by
-      rw [← Finset.sum_mul, sum_toReal, one_mul]
-    rw [havg]
-    calc ∑ z : BitString n, (ζ z).toReal * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)
-        ≤ ∑ z : BitString n, (ζ z).toReal * ∑' p, (π p).toReal *
-            ((coordMI j (Function.update z j false) p +
-              coordMI j (Function.update z j true) p) / 2) :=
-          Finset.sum_le_sum fun z _ =>
-            mul_le_mul_of_nonneg_left (coord_bit_info_ge j π hε0 hε hsolves z) ENNReal.toReal_nonneg
-      _ = ∑' p, ∑ z : BitString n, (ζ z).toReal * ((π p).toReal *
-            ((coordMI j (Function.update z j false) p +
-              coordMI j (Function.update z j true) p) / 2)) := by
-          simp_rw [← tsum_mul_left]
-          exact (Summable.tsum_finsetSum fun z _ => (summable_coordMI_avg j π z).mul_left _).symm
-      _ = ∑' p, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p := by
-          refine tsum_congr fun p => ?_
-          calc ∑ z : BitString n, (ζ z).toReal * ((π p).toReal *
-                ((coordMI j (Function.update z j false) p +
-                  coordMI j (Function.update z j true) p) / 2))
-              = (π p).toReal * ∑ z : BitString n, (ζ z).toReal *
-                  ((coordMI j (Function.update z j false) p +
-                    coordMI j (Function.update z j true) p) / 2) := by
-                rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun z _ => by ring
-            _ = (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p := by
-                rw [sum_update_bitString_avg j (fun z => coordMI j z p)]
-  have hs_j (j : Fin n) : Summable fun p =>
-      (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p :=
-    Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg
-        (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (mutualInfo_nonneg _)))
-      (fun p => by
-        refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        have h1 : ∑ z : BitString n, (ζ z).toReal * coordMI j z p ≤
-            ∑ z : BitString n, (ζ z).toReal * 2 :=
-          Finset.sum_le_sum fun z _ => mul_le_mul_of_nonneg_left
-            (mutualInfo_pairBool_le_two _) ENNReal.toReal_nonneg
-        rw [← Finset.sum_mul, sum_toReal, one_mul] at h1
-        exact h1)
-      ((summable_toReal π).mul_right 2)
-  have hsum_real :
-      (n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4) ≤
-        ∑' p, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p := by
-    calc (n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4)
-        = ∑ _j : Fin n, ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4) := by simp
-      _ ≤ ∑ j : Fin n, ∑' p, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p :=
-          Finset.sum_le_sum fun j _ => hlow_real j
-      _ = ∑' p, ∑ j : Fin n, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p :=
-          (Summable.tsum_finsetSum fun j _ => hs_j j).symm
-      _ = ∑' p, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p := by
-          refine tsum_congr fun p => ?_
-          rw [← Finset.mul_sum, Finset.sum_comm]
-          congr 1; exact Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
-  have hs_tot : Summable fun p =>
-      (π p).toReal * ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p := by
-    have heq : (fun p =>
-          (π p).toReal * ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p) =
-        fun p => ∑ j : Fin n, (π p).toReal * ∑ z : BitString n, (ζ z).toReal * coordMI j z p := by
-      funext p; rw [← Finset.mul_sum, Finset.sum_comm]
-      congr 1; exact Finset.sum_congr rfl fun z _ => Finset.mul_sum _ _ _
-    rw [heq]
-    exact summable_sum fun j _ => hs_j j
-  calc ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / 4))
-      ≤ ENNReal.ofReal (∑' p, (π p).toReal *
-          ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p) :=
-        ENNReal.ofReal_le_ofReal hsum_real
-    _ = ∑' p, ENNReal.ofReal ((π p).toReal *
-          ∑ z : BitString n, (ζ z).toReal * ∑ j : Fin n, coordMI j z p) :=
-        ENNReal.ofReal_tsum_of_nonneg (fun p => mul_nonneg ENNReal.toReal_nonneg
-          (Finset.sum_nonneg fun z _ => mul_nonneg ENNReal.toReal_nonneg
-            (Finset.sum_nonneg fun j _ => mutualInfo_nonneg _))) hs_tot
-    _ ≤ ∑' p, π p * ∑ z : BitString n, ζ z *
-          ENNReal.ofReal
-            (Communication.externalInfoCost (p.transcriptLaw (collapsingSlice n z))) := by
-        refine tsum_le_tsum fun p => ?_
-        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
-        refine mul_le_mul_of_nonneg_left ?_ zero_le
-        rw [ENNReal.ofReal_sum_of_nonneg (fun z _ => mul_nonneg ENNReal.toReal_nonneg
-          (Finset.sum_nonneg fun j _ => mutualInfo_nonneg _))]
-        refine Finset.sum_le_sum fun z _ => ?_
-        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
-        exact mul_le_mul_of_nonneg_left (ENNReal.ofReal_le_ofReal (hsup p z)) zero_le
+  exact MutualInformation.ofReal_natCast_mul_le_tsum_sum_of_coord_avg π ζ coordMI
+    (fun j z p => (coordMI j (Function.update z j false) p +
+      coordMI j (Function.update z j true) p) / 2)
+    (fun p z => Communication.externalInfoCost (p.transcriptLaw (collapsingSlice n z)))
+    (M := 2)
+    (fun _ _ _ => mutualInfo_nonneg _)
+    (fun _ _ _ => mutualInfo_pairBool_le_two _)
+    (fun j z => summable_coordMI_avg j π z)
+    (fun j p => sum_update_bitString_avg j (fun z => coordMI j z p))
+    (fun j z => coord_bit_info_ge j π hε0 hε hsolves z)
+    hsup
 
 private lemma leaf_map_val {Z' : Type*} (g : Z → Z') (p : Protocol X Y Z) (x : X) (y : Y) :
     ((p.map g).leaf x y).val = (p.leaf x y).val := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Streaming.Frequency
 public import CslibFrontier.Foundations.Data.BitString.Positions
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -26,7 +27,7 @@ streaming-to-NIH simulation in `CslibFrontier.Computability.Communication.NIH.Pr
 the optimal **Bar-Yossef–Jayram–Kumar–Sivakumar** (2004) and **Jayram** (2009) polynomial streaming
 space lower bounds for approximating higher frequency moments `F_k` (`k ≥ 3`)
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009, Theorem 7, pp. 562–573], sharpening the Alon–Matias–Szegedy `Ω(n ^ (1 - 5 / k))`
+[Jayram2009], sharpening the Alon–Matias–Szegedy `Ω(n ^ (1 - 5 / k))`
 (`k ≥ 6`) bound [AlonMatiasSzegedy1999, Section 3]:
 
 1. **`F_k` separation on `UniqueDisjointDomain t n` (`disjStream`,
@@ -80,7 +81,7 @@ bounds apply immediately to private-coin and seed-charged algorithms as well.
   data stream and communication complexity*, Section 3, Theorem 3.1, pp. 708–709; Section 7,
   Theorem 7.1][BarYossefJayramKumarSivakumar2004]
 * [T. S. Jayram, *Hellinger strikes back: a note on the multi-party information complexity of
-  AND*, Theorem 7, pp. 562–573][Jayram2009]
+  AND*][Jayram2009]
 -/
 
 public section
@@ -278,8 +279,7 @@ private theorem nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment {σ : Type
     | false =>
       have hFk : (t ^ k : ℝ) ≤ (freqMoment k (disjStream x) : ℝ) := by
         exact_mod_cast pow_le_freqMoment_disjStream_of_not_disjoint hk hdisj
-      have h3n : (3 * n : ℝ) ≤ (t ^ k : ℝ) := by exact_mod_cast htk
-      have hge : thresh ≤ y := by dsimp only [thresh]; nlinarith
+      have hge : thresh ≤ y := by dsimp only [thresh]; cast_nlinarith
       simp [d, not_lt.2 hge]
   have hlen : ∀ x ∈ NIH.UniqueDisjointDomain t n, (disjStream x).length ≤ m := fun x hx =>
     (length_disjStream_le_of_mem_uniqueDisjoint (by omega) hx).trans hm
@@ -295,7 +295,7 @@ private theorem nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment {σ : Type
 
 /-- **Parametric `(t, δ)` `p`-pass streaming lower bound for `F_k`**
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009, Theorem 7, pp. 562–573]: if `3 * n ≤ t ^ k` (`2 ≤ t`, `1 ≤ k`, `1 ≤ p`), `ε < 1 / 2`,
+[Jayram2009]: if `3 * n ≤ t ^ k` (`2 ≤ t`, `1 ≤ k`, `1 ≤ p`), `ε < 1 / 2`,
 `δ ≤ 1 / 2`, and a randomized `p`-pass streaming algorithm `μ` uses at most `b` bits of memory on
 streams of length at most `m` (`n + t - 1 ≤ m`) to approximate `freqMoment k` within relative error
 `ε` and failure probability at most `δ`, then
@@ -324,16 +324,12 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
   have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   have h3n_pos : (0 : ℝ) < (3 * n : ℝ) := by positivity
-  have h3n_ge1 : (1 : ℝ) ≤ (3 * n : ℝ) := by
-    have : (4 : ℝ) ≤ n := by exact_mod_cast hn
-    linarith
+  have h3n_ge1 : (1 : ℝ) ≤ (3 * n : ℝ) := by cast_linarith
   have hr_ge1 : (1 : ℝ) ≤ (3 * n : ℝ) ^ (1 / (k : ℝ)) :=
     Real.one_le_rpow h3n_ge1 (by positivity)
   have ht_ge2 : 2 ≤ t := by
     have hgt1 : ((1 : ℕ) : ℝ) < (3 * n : ℝ) ^ (1 / (k : ℝ)) := by
-      have h3n_gt1 : (1 : ℝ) < (3 * n : ℝ) := by
-        have : (4 : ℝ) ≤ n := by exact_mod_cast hn
-        linarith
+      have h3n_gt1 : (1 : ℝ) < (3 * n : ℝ) := by cast_linarith
       simpa only [Nat.cast_one] using Real.one_lt_rpow h3n_gt1 (by positivity)
     exact Nat.lt_ceil.2 hgt1
   have h3n_le_tk : 3 * n ≤ t ^ k := by
@@ -380,8 +376,7 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
     have h3pow : (3 : ℝ) ^ (2 / (k : ℝ)) ≤ 3 := by
       have hexp : 2 / (k : ℝ) ≤ 1 := by
         rw [div_le_one hk_pos]
-        have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-        linarith
+        cast_linarith
       calc (3 : ℝ) ^ (2 / (k : ℝ)) ≤ (3 : ℝ) ^ (1 : ℝ) :=
             Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
         _ = 3 := Real.rpow_one 3
@@ -394,7 +389,7 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
 
 /-- **Optimal `Ω(n ^ (1 - 2 / k) / p)` `p`-pass streaming space lower bound for `F_k` (`k ≥ 3`)**
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009, Theorem 7, pp. 562–573]: for every `k ≥ 3`, `n ≥ 4`, `p ≥ 1`, and relative error
+[Jayram2009]: for every `k ≥ 3`, `n ≥ 4`, `p ≥ 1`, and relative error
 `ε < 1 / 2`, any randomized `p`-pass streaming algorithm approximating `freqMoment k` with failure
 probability at most `1 / 3` on streams of length at most `2 * n` over `Fin n` using `b` bits of
 memory satisfies `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((p * b + 1 : ℕ) : ℝ)`. -/
@@ -449,7 +444,7 @@ theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
 /-- **Optimal `Ω(n ^ (1 - 2 / k))` one-pass streaming space lower bound for `F_k` (`k ≥ 3`)**
 directly on canonical `Cslib.Streaming.Randomized`
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009, Theorem 7, pp. 562–573]: for every `k ≥ 3`, `n ≥ 4`, and `ε < 1 / 2`, every one-pass
+[Jayram2009]: for every `k ≥ 3`, `n ≥ 4`, and `ε < 1 / 2`, every one-pass
 randomized streaming algorithm approximating `freqMoment k` within relative error `ε` and error at
 most `1 / 3` on streams of length at most `2 * n` over `Fin n` using `b` bits of memory satisfies
 `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((b + 1 : ℕ) : ℝ)`. -/

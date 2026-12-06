@@ -45,9 +45,6 @@ register_result "jayram-nih-unique-disjointness" where
     unique-disjointness lower bound"
   topic := "communication complexity"
   sources := [
-    { paper := Jayram2009,
-      theorem := unverified,
-      locator := unverified },
     { paper := BarYossefJayramKumarSivakumar2004,
       theorem := "Theorem 5.6, Corollary 5.7, and Theorem 7.1",
       locator := "JCSS 68(4), 2004, Sec. 5, pp. 714–715; Sec. 7, pp. 720–721" }
@@ -63,13 +60,15 @@ register_result "jayram-nih-unique-disjointness" where
   ]
   review := .agentReviewed
   reviewNote := "Independent agent source check by up-srccheck-batch-c against BJKS 2004 \
-    (JCSS 68(4), SHA-256 84e6e6f4); Jayram2009 unverified; not human review."
+    (JCSS 68(4), SHA-256 84e6e6f4); Jayram2009 (paywalled, credited in scope) omitted from \
+    verified sources; not human review."
   scope := "Public-coin t-party number-in-hand protocols \
     (Cslib.Communication.ViewProtocol.PublicCoin with NIH.view) for t ≥ 2 solving t-party set \
     disjointness on UniqueDisjointDomain t n (and total Set.univ) with worst-case error \
-    ε ≤ 1 / 2. Proves Jayram's linear star-vs-diagonal squared Hellinger inequality \
-    h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j)) for all t : ℕ and deduces \
-    n * (√(1 - ε) - √ε)² / (4 * t) ≤ ecomplexity and n ≤ 72 * t * c at error 1 / 3."
+    ε ≤ 1 / 2. Proves Jayram's [Jayram2009] linear star-vs-diagonal squared Hellinger inequality \
+    h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j)) for all t : ℕ, sharpening BJKS 2004 \
+    Theorem 7.1's Ω(n / t²) bound to n * (√(1 - ε) - √ε)² / (4 * t) ≤ ecomplexity and \
+    n ≤ 72 * t * c at error 1 / 3."
 
 register_result "bjks-jayram-streaming-fk-lower-bound" where
   title := "Bar-Yossef–Jayram–Kumar–Sivakumar and Jayram: Ω(n^(1 - 2 / k) / p) streaming space \
@@ -78,10 +77,7 @@ register_result "bjks-jayram-streaming-fk-lower-bound" where
   sources := [
     { paper := BarYossefJayramKumarSivakumar2004,
       theorem := "Theorem 3.1 and Theorem 7.1",
-      locator := "JCSS 68(4), 2004, Sec. 3, pp. 708–709; Sec. 7, pp. 720–721" },
-    { paper := Jayram2009,
-      theorem := unverified,
-      locator := unverified }
+      locator := "JCSS 68(4), 2004, Sec. 3, pp. 708–709; Sec. 7, pp. 720–721" }
   ]
   theorems := [
     Cslib.Streaming.freqMoment_multiPass_space_lower_bound,
@@ -90,13 +86,15 @@ register_result "bjks-jayram-streaming-fk-lower-bound" where
   ]
   review := .agentReviewed
   reviewNote := "Independent agent source check by up-srccheck-batch-c against BJKS 2004 \
-    (JCSS 68(4), SHA-256 84e6e6f4); Jayram2009 unverified; not human review."
+    (JCSS 68(4), SHA-256 84e6e6f4); Jayram2009 (paywalled, credited in scope) omitted from \
+    verified sources; not human review."
   scope := "Non-uniform randomized p-pass (MultiPass.Randomized) and one-pass \
     (Streaming.Randomized) streaming algorithms with free public randomness approximating \
     freqMoment k (k ≥ 3) within relative error ε < 1 / 2 and failure probability ≤ 1 / 3 on \
-    streams of length ≤ 2 * n over Fin n (n ≥ 4, p ≥ 1). Proves \
-    n ^ (1 - 2 / k) ≤ 864 * (p * b + 1) for p passes and n ^ (1 - 2 / k) ≤ 864 * (b + 1) for \
-    one pass via the t-player p-pass NIH simulation (NIH.ecomplexity_le_of_multiPass_spaceLE) \
-    and optimal player count t = ⌈(3 * n) ^ (1 / k)⌉."
+    streams of length ≤ 2 * n over Fin n (n ≥ 4, p ≥ 1). Combines the BJKS 2004 Theorem 3.1 \
+    t-player p-pass NIH reduction (NIH.ecomplexity_le_of_multiPass_spaceLE) with Jayram's \
+    [Jayram2009] Ω(n / t) unique-disjointness bound at optimal player count \
+    t = ⌈(3 * n) ^ (1 / k)⌉ to prove n ^ (1 - 2 / k) ≤ 864 * (p * b + 1) for p passes and \
+    n ^ (1 - 2 / k) ≤ 864 * (b + 1) for one pass."
 
 end
