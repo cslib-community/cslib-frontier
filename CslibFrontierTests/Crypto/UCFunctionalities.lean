@@ -408,7 +408,6 @@ theorem xor3_post_output_privacy_witness (κ : ℕ) :
           (liftNet netProg) { inputs := fun i => some (x₂ i) })).eval := by
   refine eval_runFrom_fsfe_corrupt_inputs_eq ({0} : Finset (Fin 3)) xor3Fn κ
     (fun i hi => by simp only [Finset.mem_singleton] at hi; subst hi; rfl)
-    (fun i hi => by simp only [Finset.mem_singleton] at hi; subst hi; rfl)
     (fun _ => false) false _
 
 /-- 3-party pre-output privacy witness (`C = {0}`): when party `2` has not yet submitted,

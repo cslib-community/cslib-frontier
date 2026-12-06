@@ -103,8 +103,8 @@ namespace CircuitSAT
 
 /-- The verifier for `CircuitSAT`: evaluate the circuit on the first bits of the certificate,
 reading missing bits as `false`. -/
-def verifier (p : (Σ n, Circuit signature n 1) × List Bool) : Bool :=
-  p.1.2.eval interpretation (fun i => p.2.getD i false) 0
+def verifier : (Σ n, Circuit signature n 1) × List Bool → Bool
+  | (c, w) => c.2.eval interpretation (fun i => w.getD i false) 0
 
 /-- `CircuitSAT.verifier` verifies `CircuitSAT` with certificates as long as the encoded
 circuit. -/
@@ -151,8 +151,8 @@ The block of instruction `t` follows the gates `3 t`, `3 t + 1`, `3 t + 2`, whic
 `n + 3 t`, `n + 3 t + 1` and `n + 3 t + 2`. -/
 def circuitGates (φ : CNF ℕ) : List (Op × List ℕ) :=
   [(.const false, []), (.const false, []), (.const true, [])] ++
-    (circuitSteps φ).zipIdx.flatMap fun s =>
-      circuitBlock (φ.vars.length + 3 * s.2) (φ.vars.idxOf s.1.1.1) s.1.1.2 s.1.2
+    (circuitSteps φ).zipIdx.flatMap fun (((v, b), e), idx) =>
+      circuitBlock (φ.vars.length + 3 * idx) (φ.vars.idxOf v) b e
 
 /-- The code of the circuit of a formula: its gates and, as output, the last conjunction. -/
 def circuitCode (φ : CNF ℕ) : List (Op × List ℕ) × List ℕ :=

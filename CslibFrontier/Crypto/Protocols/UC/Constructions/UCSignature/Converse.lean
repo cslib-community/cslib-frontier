@@ -29,7 +29,7 @@ consistency. Here, `WordSignatureScheme` already supplies perfect completeness
 `WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and
 uniform strict word-level PPT. The emulation premise is the pull-based, profile-restricted analogue
 of the source premise, with the reduction proving that `sigForgerEnv forger` meets the reply-length
-cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
+cap (`Computational.ProtocolCap`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 
 As documented in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`, the
 corrupted-signer branch (`0 ∈ C`) of `sigProtocol S` keeps the key pair sealed inside
@@ -48,8 +48,8 @@ its strict-PPT certificate `isPPT_sigForgerEnv` from
   `pendingVerify`, and `verifyOut` forces the output law to be `PMF.pure false`
   (`eval_exec_fsig_sigForgerEnv`).
 * For every uniform strict oracle-PPT `forger`, polynomial length bounds on `S.keyGen`, `forger`'s
-  queries, and `S.sign` yield `SigReplyFit` for `sigProtocol S` with no extra length assumption on
-  `S`, so computational UC emulation implies `S.EUFCMA` (`eufCma_of_emulatesOn`).
+  queries, and `S.sign` yield `Computational.ProtocolCap` for `sigProtocol S` with no extra length
+  assumption on `S`, so computational UC emulation implies `S.EUFCMA` (`eufCma_of_emulatesOn`).
 
 ## Main results
 
@@ -362,22 +362,6 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
       · exact ⟨hc, hpend, hpairs, hvp⟩
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
 
-private theorem vk_onBackdoor_eq_some {pk : List Bool} (q : SigBackQ) (fs : SigState)
-    (hvk : fs.vk = some pk) : (fsigOnBackdoor q fs).2.vk = some pk := by
-  cases q with
-  | pollKeyGen | pollSign | pollVerify => exact hvk
-  | deliverKeyGen pk' =>
-    simp only [fsigOnBackdoor, SigState.acceptsKey, hvk, Option.isNone_some, Bool.false_and,
-      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  | deliverSign sig =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingSign with
-    | none => exact hvk
-    | some _ => dsimp only; split_ifs <;> exact hvk
-  | deliverVerify ok =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingVerify <;> exact hvk
-
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
 private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ fs.vk = some pk ∧ hasSignedMsg fs.signedPairs msg = false ∧
@@ -526,7 +510,8 @@ theorem eval_exec_fsig_sigForgerEnv
         · exact ⟨hvk, hc, (fun m hm => by cases hm; exact List.mem_cons_self), hp', hvp⟩
         · exact ⟨hvk, hc, (fun m hm => List.mem_cons_of_mem _ (hpend m hm)), hp', hvp⟩
       exact idealEnvStep_inr_preserves (fun fs => fs.vk = some pk ∧ IdealLogInv (req.2 :: log) fs)
-        (fun q fs ⟨hv, hl⟩ => ⟨vk_onBackdoor_eq_some q fs hv,
+        (fun q fs ⟨hv, hl⟩ => ⟨(fsigOnBackdoor_vk_eq_or q fs).elim (fun h => h.trans hv)
+            (fun ⟨_, hnone, _⟩ => absurd (hv.symm.trans hnone) (Option.some_ne_none pk)),
           idealLogInv_onBackdoor (req.2 :: log) q fs hl⟩) sim κ (.inr .tickSign) _ hpre htick
     obtain ⟨⟨⟨⟨msg, sig⟩, log⟩, st2⟩, hf, hver⟩ := (PMF.mem_support_bind_iff _ _ _).mp hsupp
     have hf' := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool))
@@ -689,7 +674,8 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
 
 private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
-    SigReplyFit S ∅ (sigForgerEnv forger) := by
+    Computational.ReplyCap (fun κ set => corruptRouter set (sigProtocol S κ set))
+      WordInterface.empty sigPartyPort sigRealNetPort ∅ (sigForgerEnv forger) := by
   obtain ⟨ck, dk, hkeyLen⟩ := S.keyGen_ppt.length_le
   obtain ⟨cq, dq, hqBound⟩ := hforger.query_bounds
   obtain ⟨cs, ds, hsigLen⟩ := S.sign_ppt.length_le
@@ -768,6 +754,7 @@ theorem eufCma_of_emulatesOn (S : WordSignatureScheme)
   have htests : (sigSource S sigRealNetPort).Tests sigPartyPort sigRealNetPort
       (dummyAdversary 2 _ _) ∅ (sigForgerEnv forger) := by
     refine ⟨isPPT_sigForgerEnv hforger, hdummyCap, ?_⟩
+    dsimp only [Computational.ProtocolCap]
     rw [absorbAdversary_dummy]
     exact sigReplyFit_sigForgerEnv S hforger
   have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
