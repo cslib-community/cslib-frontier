@@ -23,9 +23,10 @@ Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of s
   non-blocking format advisory. `policy/review.md`'s author-review requirement still applies to
   every accepted format.
 
-Inspects only `pull_request.body` at run time (`opened`/`synchronize`/`reopened`); a newer edit or
-author comment satisfies `policy/review.md`. Pre-cutoff (`#10911`) and non-library PRs emit nothing
-and exit 0. Default exit is 0; `--strict` exits 1 only on missing block/item or placeholder.
+Inspects only the `pull_request.body` event snapshot (`opened`/`synchronize`/`reopened`). It can miss
+a complete, current pass supplied later in a description edit or author comment. Pre-cutoff
+(`#10911`) and non-library PRs emit nothing and exit 0. Default exit is 0; `--strict` reports a missing block or item,
+or a placeholder, with exit 1.
 """
 from __future__ import annotations
 
