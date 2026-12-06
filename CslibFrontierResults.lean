@@ -60,6 +60,7 @@ import CslibFrontierResults.Entries.BallCubeSlicing
 import CslibFrontierResults.Entries.DepthThreeLowerBounds
 import CslibFrontierResults.Entries.RiceManyOne
 import CslibFrontierResults.Entries.ODonnellBribery
+import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
 import CslibFrontierResults.Entries.SubmodularOptimization
