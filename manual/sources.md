@@ -1379,6 +1379,18 @@ Neither polynomial-time computation (§2.4, p. 6; §3.3 Remark, p. 10) nor fair-
 In the interactive form, the user's output may depend on its coins, so the source's step that the same communication forces the same output is replaced by the rectangle property of protocols.
 The typeset JACM PDF was not consulted; locators follow the authors' version.
 
+<a id="chahalsoomrotop14"></a>
+## chahalsoomrotop14
+
+Jasbir S. Chahal, Afzal Soomro and Jaap Top.
+"A supplement to Manin's proof of the Hasse inequality."
+*Rocky Mountain Journal of Mathematics* 44(5), 1457–1470, 2014. https://doi.org/10.1216/RMJ-2014-44-5-1457 . Section 1, p. 1457 states the Hasse bound over finite fields.
+Section 2 and Proposition 2.7 (pp. 1460, 1465–1466) treat the ordinary characteristic-two form.
+Section 3 and Proposition 3.3 (pp. 1466–1469) treat the supersingular form.
+Locators checked in the [version of record](https://pure.rug.nl/ws/files/72166279/euclid.rmjm.1420071550.pdf).
+The Lean modules [`HasseCharTwoOrdinary.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoOrdinary.lean) and [`HasseCharTwoSupersingular.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoSupersingular.lean) use the respective normal forms and identify `d(P₀) = q` and `d(P₀ − Q) = #E(F_q)`.
+Lean computes with polynomial Frobenius sums, using scaled coordinates in the ordinary case, and derives the height recurrence from a common parallelogram law.
+
 <a id="chaitin74"></a>
 ## chaitin74
 
@@ -3450,6 +3462,8 @@ Russell Impagliazzo, Pavel Pudlák and Jiří Sgall.
 DOI: [10.1007/s000370050024](https://doi.org/10.1007/s000370050024).
 Definition 1.2 in the [ECCC preprint TR97-042, p. 2](https://eccc.weizmann.ac.il/report/1997/042/download/#page=2) gives the algebraic pigeon's linear equation and the two families of pairwise collision equations.
 The Lean functional system enumerates each unordered collision pair once and includes the Boolean axioms explicitly.
+The all-variable consequence bound of Lemma 3.1 in the [ECCC preprint TR97-042](https://eccc.weizmann.ac.il/report/1997/042/download/) gives the degree bound for Boolean refutations in `PC.refutableInDegree_of_forall_not_isBoolSolution_max` by taking the conclusion to be `1`.
+In [SubsetSum.lean](../CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean), `PC.refutableInDegree_subsetSumPoly_one` extends the variable-splitting upper bound of manuscript §4 Theorem 4.2, p. 10 ([ECCC TR97-042, §3 Theorem 3.2, pp. 7–8](https://eccc.weizmann.ac.il/report/1997/042/download/#page=7)) to arbitrary fields `F` and arbitrary targets `m : F` satisfying `∀ j ≤ n, (j : F) ≠ m`, covering the degree-0 empty case and handling repeated roots via coprimality and degree-bounded Euclidean reduction inside `PC.derivable` to give a degree-`⌈n/2⌉ + 1` refutation.
 
 <a id="impagliazzowigderson97"></a>
 ## impagliazzowigderson97
@@ -5246,7 +5260,10 @@ Exercise 2.50's value `17/18` is checked in the module's test file.
 §2.6, p. 65, Exercise 2.51(a) (three unanimous rules that always give a Condorcet winner are equal, via `g(x) = −f(−x)`) is proved along the hint; part (b), more than three candidates, is not formalized.
 [Majority](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) proves the exact bound `n W¹[f] ≤ E[|x₁ + ⋯ + xₙ|]²` for equal degree-one coefficients from Theorem 2.33, and [MajorityStability](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean) deduces Proposition 2.58 (with the `o_n(1)` term stated as "for every `ε > 0`, eventually in `n`") from the monotonicity of `E[|x₁ + ⋯ + xₙ|]` in `n` and `W¹[Majₙ] → 2/π`; Exercise 2.24's rate `O(1/n)` is not formalized.
 [CondorcetLimits](../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) proves Guilbaud's Formula from Theorem 2.56 and Theorem 2.45 along `n = 2m + 1`, and Theorem 2.57 from Proposition 2.58 and Corollary 2.59.
-Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv PDF https://arxiv.org/pdf/2105.10386v1.pdf (419 pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, where printed page numbers coincide with PDF page numbers across Chapters 1–11, pp. 19–388): [odonnell-2014.md](../results/odonnell-2014.md) accounts for all 523 numbered body items, 78 unnumbered named results, and 440 end-of-chapter exercises (1,041 items total; 827 formalizable, 214 non-reusable with per-item rationales; 281 covered including 4 source-corrected items, 175 partial, 371 not located, linking all 96 registered `ODonnell2014` entries).
+Read in the arXiv edition on 2026-12-03: §6.1, p. 147, Corollary 6.14 and Definition 6.15 (`k`th-order correlation immune means `(0, k)`-regular, `k`-resilient means also unbiased); §6.2, p. 149, Propositions 6.18 and 6.21 and Corollary 6.22 (`deg_{𝔽₂}(f) = n` iff `f` is true at an odd number of inputs); p. 150, Propositions 6.23 and 6.24 (`k`-resilient with `k < n − 1` gives `deg_{𝔽₂}(f) ≤ n − k − 1`) and Siegenthaler's Theorem (`k`th-order correlation immune with `k < n` gives `deg_{𝔽₂}(f) ≤ n − k`), whose counting proof runs onto p. 151.
+[ZModTwoDegree](../CslibFrontier/Foundations/BooleanAnalysis/ZModTwoDegree.lean) proves Proposition 6.21 over every commutative ring of characteristic two, of which the source's `ZMod 2` is one, Corollary 6.22 for a nonempty coordinate type (with no coordinates the constant `false` has total degree `0`), and Proposition 6.23; [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean) proves direction (1) ⇒ (2) of Corollary 6.14 for Boolean functions in counting form, Siegenthaler's Theorem for every `k` (for `k ≥ n` the bound is `0`), and Proposition 6.24 with the source's `k < n − 1`.
+Full book coverage audit checked firsthand on 2026-11-29 UTC against the arXiv PDF https://arxiv.org/pdf/2105.10386v1.pdf (419 pages, SHA-256 `624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6`, where printed page numbers coincide with PDF page numbers across Chapters 1–11, pp. 19–388): [odonnell-2014.md](../results/odonnell-2014.md) accounts for all 523 numbered body items, 78 unnumbered named results, and 440 end-of-chapter exercises (1,041 items total; 827 formalizable, 214 non-reusable with per-item rationales).
+At that 2026-11-29 snapshot 281 items were covered including 4 source-corrected items, 175 were partial and 371 were not located, linking all 96 then-registered `ODonnell2014` entries; the coverage summary at the top of the inventory gives the current counts.
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
@@ -5615,9 +5632,11 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) supplies the one-dimensional derivative steps for the threshold rank argument of Lemma 9.1.
+The pointwise limit is convex, and at each differentiability point the left and right secants squeeze the right derivatives of the approximating functions.
+The argument applies this convergence to the old suppliers' bias coordinates.
 The right derivative is right-continuous, which handles the final common downward shift of the ordinary biases.
-The module also proves convergence of right secants to the right derivative, countability of convex kinks, and a directional sum inequality.
-[Threshold rank and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
+The module also proves that convex kinks form a countable set and gives a directional sum inequality.
+[Threshold rank, the derivative squeeze and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Completion.lean](../CslibFrontier/Foundations/Geometry/CAT0/Completion.lean) shows that a pseudometric space with CN midpoints has a complete CAT(0) metric completion.
@@ -6488,6 +6507,15 @@ Bibliographic metadata checked on 2026-11-14 UTC; the full primary 2000 text was
 Victor Shoup.
 "New Algorithms for Finding Irreducible Polynomials over Finite Fields."
 *Mathematics of Computation* 54(189), 435–447, 1990. https://doi.org/10.1090/s0025-5718-1990-0993933-0 . Bibliographic metadata checked on 2026-11-11 UTC; the full primary PDF was not read directly, so the library relies on the standard deterministic Frobenius/trace construction and deterministic Berlekamp splitting verified directly in Lean without claiming section/theorem locators from the paper.
+
+<a id="siegenthaler84"></a>
+## siegenthaler84
+
+T. Siegenthaler.
+"Correlation-Immunity of Nonlinear Combining Functions for Cryptographic Applications."
+*IEEE Transactions on Information Theory* 30(5), 776–780, 1984. https://doi.org/10.1109/TIT.1984.1056949 . Library bibliography key `Siegenthaler1984`.
+Bibliographic metadata checked against Crossref on 2026-12-03 UTC; the paper itself was not read.
+Its correlation-immunity definition and `𝔽₂`-degree bound are cited through [odonnell14](#odonnell14), §6.1, p. 147 (Definition 6.15) and §6.2, pp. 150–151 (Proposition 6.24 and Siegenthaler's Theorem with its proof), formalized in [CorrelationImmunity](../CslibFrontier/Foundations/BooleanAnalysis/CorrelationImmunity.lean).
 
 <a id="simpson05"></a>
 ## simpson05

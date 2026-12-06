@@ -58,6 +58,10 @@ Quick mode (`--quick` or `--focused`) compares against the merge base with local
 
 Quick mode also runs the changed-file lints that read only sources: an `@[expose]` section with nothing to expose, a new test file that only restates signatures, and newly orphaned `private` declarations or unused single-tactic `import Mathlib.Tactic.*` lines. When building targets directly instead, run them with `python3 scripts/check_changed_files.py --source-only` and `python3 scripts/check_dead_code.py --base origin/main`; CI's changed-file step additionally checks module-doc names against build outputs.
 
+On a pull request, `pr-notices` also suggests unused private imports of pure-lemma leaf modules.
+Run `python3 scripts/check_dead_code.py --pure-imports --base origin/main` to reproduce this
+advisory. Check the affected modules and their callers when removing an import.
+
 Lean, dependency or build changes need the six Lean gates on the final revision, together with the other required CI checks:
 
 ```bash
