@@ -29,6 +29,7 @@ import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.PolynomialCalculusSizeDegree
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
+import CslibFrontierResults.Entries.SubsetSumPC
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
@@ -41,6 +42,7 @@ import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
+import CslibFrontierResults.Entries.HasseBound
 import CslibFrontierResults.Entries.DepthThreeLowerBounds
 import CslibFrontierResults.Entries.RiceManyOne
 import CslibFrontierResults.Entries.ODonnellBribery
@@ -64,6 +66,7 @@ import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.MajorityApproximation
+import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.LupanovFormula
@@ -130,6 +133,7 @@ import CslibFrontierResults.Entries.SturmReduced
 import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.VertexCoverLocality
+import CslibFrontierResults.Entries.AGMIntegral
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
@@ -215,6 +219,7 @@ import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.SparseObstruction
 import CslibFrontierResults.Entries.ODonnellLevelK
+import CslibFrontierResults.Entries.AdaptiveLinearStorage
 import CslibFrontierResults.Entries.ODonnellBiasedFourier
 import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity
 import CslibFrontierResults.Entries.BimatrixNashHardness

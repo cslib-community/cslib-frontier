@@ -504,25 +504,31 @@ theorem outputsWithinTime_ofTM0_iff (l l' : List Symbol) (t : ℕ) :
     exact (relatesInSteps_ofTM0Cfg_none M S hs hs.1 (BiTape.mk₁ l') (n + 1)).mpr
       ⟨n, q_f, rfl, hrel', hnone⟩
 
+private theorem mem_eval_ofTM0Cfg_iff {c : _root_.Turing.TM0.Cfg (Option Symbol) Λ}
+    (hq : c.q ∈ S) (t : BiTape Symbol) :
+    (⟨none, t⟩ : (ofTM0 M S hs).Cfg) ∈
+        StateTransition.eval (ofTM0 M S hs).step (ofTM0Cfg M S hs c hq) ↔
+      ∃ q, (⟨q, BiTape.equivTape t⟩ : _root_.Turing.TM0.Cfg (Option Symbol) Λ) ∈
+        StateTransition.eval (_root_.Turing.TM0.step M) c := by
+  simp only [StateTransition.mem_eval, StateTransition.Reaches, step, and_true]
+  constructor
+  · intro hreach
+    rcases hreach.relatesInSteps with ⟨m, hm⟩
+    rcases (relatesInSteps_ofTM0Cfg_none M S hs hq t m).mp hm with ⟨n, q, -, hn, hnone⟩
+    exact ⟨q, hn.reflTransGen, hnone⟩
+  · rintro ⟨q, hreach, hnone⟩
+    rcases hreach.relatesInSteps with ⟨n, hn⟩
+    exact ((relatesInSteps_ofTM0Cfg_none M S hs hq t (n + 1)).mpr
+      ⟨n, q, rfl, hn, hnone⟩).reflTransGen
+
 /-- `(ofTM0 M S hs).Outputs l l'` holds if and only if `StateTransition.eval (TM0.step M)` on
 `TM0.init (l.map some)` halts with tape `BiTape.equivTape (BiTape.mk₁ l')`. -/
 theorem outputs_ofTM0_iff (l l' : List Symbol) :
     (ofTM0 M S hs).Outputs l l' ↔
       ∃ q_f, (⟨q_f, BiTape.equivTape (BiTape.mk₁ l')⟩ : _root_.Turing.TM0.Cfg (Option Symbol) Λ) ∈
         StateTransition.eval (_root_.Turing.TM0.step M) (_root_.Turing.TM0.init (l.map some)) := by
-  simp only [Outputs, ← ofTM0Cfg_init M S hs l, haltCfg, StateTransition.mem_eval,
-    StateTransition.Reaches]
-  constructor
-  · intro h
-    rcases h.relatesInSteps with ⟨m, hm⟩
-    rcases (relatesInSteps_ofTM0Cfg_none M S hs hs.1 (BiTape.mk₁ l') m).mp hm with
-      ⟨n, q_f, -, hrel, hnone⟩
-    exact ⟨q_f, hrel.reflTransGen, hnone⟩
-  · rintro ⟨q_f, hreach, hnone⟩
-    rcases hreach.relatesInSteps with ⟨n, hn⟩
-    have hm := (relatesInSteps_ofTM0Cfg_none M S hs hs.1 (BiTape.mk₁ l') (n + 1)).mpr
-      ⟨n, q_f, rfl, hn, hnone⟩
-    exact hm.reflTransGen
+  rw [outputs_iff_mem_eval, ← ofTM0Cfg_init M S hs l, haltCfg]
+  exact mem_eval_ofTM0Cfg_iff M S hs hs.1 _
 
 /-- Evaluating `ofTM0 M S hs` on `l` and reading `right₀` of the final tape produces the exact
 same partial result as `_root_.Turing.TM0.eval M (l.map some)`. -/
@@ -531,27 +537,16 @@ theorem eval_ofTM0 (l : List Symbol) :
       (fun c => (BiTape.equivTape c.BiTape).right₀) =
       _root_.Turing.TM0.eval M (l.map some) := by
   ext out
-  simp only [_root_.Turing.TM0.eval, Part.mem_map_iff, StateTransition.mem_eval,
-    StateTransition.Reaches, ← ofTM0Cfg_init M S hs l]
+  simp only [_root_.Turing.TM0.eval, Part.mem_map_iff, ← ofTM0Cfg_init M S hs l]
   constructor
-  · rintro ⟨c, ⟨hreach, hstop⟩, rfl⟩
-    rcases c with ⟨_ | q, t_f⟩
-    · rcases hreach.relatesInSteps with ⟨m, hm⟩
-      have hreach' :
-          RelatesInSteps (ofTM0 M S hs).TransitionRelation
-            (ofTM0Cfg M S hs (_root_.Turing.TM0.init (l.map some)) hs.1) ⟨none, t_f⟩ m := hm
-      rcases (relatesInSteps_ofTM0Cfg_none M S hs hs.1 t_f m).mp hreach' with
-        ⟨n, q_f, -, hrel, hnone⟩
-      exact ⟨⟨q_f, BiTape.equivTape t_f⟩, ⟨hrel.reflTransGen, hnone⟩, rfl⟩
-    · cases hstop
-  · rintro ⟨⟨q_f, T_f⟩, ⟨hreach, hnone⟩, rfl⟩
-    rcases hreach.relatesInSteps with ⟨n, hn⟩
-    have hm := (relatesInSteps_ofTM0Cfg_none M S hs hs.1 (BiTape.equivTape.symm T_f) (n + 1)).mpr
-      ⟨n, q_f, rfl, by simpa using hn, by simpa using hnone⟩
-    have hm' : ReflTransGen (fun a b => b ∈ (ofTM0 M S hs).step a)
-        (ofTM0Cfg M S hs (_root_.Turing.TM0.init (l.map some)) hs.1)
-        ⟨none, BiTape.equivTape.symm T_f⟩ := hm.reflTransGen
-    exact ⟨⟨none, BiTape.equivTape.symm T_f⟩, ⟨hm', rfl⟩, by simp⟩
+  · rintro ⟨⟨_ | q, t⟩, h, rfl⟩
+    · obtain ⟨q_f, h_f⟩ := (mem_eval_ofTM0Cfg_iff M S hs hs.1 t).mp h
+      exact ⟨⟨q_f, BiTape.equivTape t⟩, h_f, rfl⟩
+    · cases (StateTransition.mem_eval.mp h).2
+  · rintro ⟨⟨q, T⟩, h, rfl⟩
+    refine ⟨⟨none, BiTape.equivTape.symm T⟩, (mem_eval_ofTM0Cfg_iff M S hs hs.1 _).mpr ?_, ?_⟩
+    · exact ⟨q, by simpa using h⟩
+    · simp
 
 /-- If `ofTM0 M S hs` outputs `l'` on input `l`, then `_root_.Turing.TM0.eval M (l.map some)`
 evaluates to `ListBlank.mk (l'.map some)`. -/

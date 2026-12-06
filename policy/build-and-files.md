@@ -70,7 +70,9 @@ early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
 descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
-author-review requirement still applies to every accepted format), including
+author-review requirement still applies to every accepted format, and
+`scripts/check_dead_code.py --pure-imports --base REF` for unused private imports of
+pure-lemma leaf modules when import-all coverage can be established), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
@@ -93,8 +95,8 @@ runs the source-only lints. It compares with the merge base of local `origin/mai
 fetch. It is not full validation. Exit status 3 means the change is outside what quick mode
 supports: run focused checks for the changed files and representative clients, and leave the full
 run to hosted CI. `scripts/check.sh --focused` applies the same guard and can defer the unchanged
-global smoke and axiom test leaves to full CI. It lists the deferred tests. Both modes can plan
-a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
+global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferred targets. Both
+modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in

@@ -88,63 +88,6 @@ theorem IsProof.map_aeval {σ τ R : Type*} [CommSemiring R] {F ls : List (MvPol
 
 variable {σ R : Type*} [CommRing R] {F : List (MvPolynomial σ R)} {d : ℕ}
 
-/-! ### Polynomials derivable in a given degree -/
-
-/-- The lines of proofs from `F` of degree at most `d`, together with `0`. -/
-private def derivable (F : List (MvPolynomial σ R)) (d : ℕ) : Submodule R (MvPolynomial σ R) where
-  carrier := {p | p = 0 ∨ ∃ ls, IsProof F ls ∧ p ∈ ls ∧ degree ls ≤ d}
-  zero_mem' := .inl rfl
-  add_mem' := by
-    rintro p q (rfl | ⟨ls, hls, hp, hd⟩) hq
-    · rwa [zero_add]
-    rcases hq with rfl | ⟨ms, hms, hq, he⟩
-    · rw [add_zero]
-      exact .inr ⟨ls, hls, hp, hd⟩
-    refine .inr ⟨(p + q) :: (ls ++ ms), ?_, List.mem_cons_self, ?_⟩
-    · simpa using (hls.append hms).linear 1 1 (List.mem_append_left _ hp)
-        (List.mem_append_right _ hq)
-    · rw [degree_cons, degree_append]
-      exact max_le ((totalDegree_add _ _).trans
-        (max_le (degree_le_iff.1 hd p hp) (degree_le_iff.1 he q hq))) (max_le hd he)
-  smul_mem' := by
-    rintro a p (rfl | ⟨ls, hls, hp, hd⟩)
-    · exact .inl (smul_zero a)
-    refine .inr ⟨(a • p) :: ls, ?_, List.mem_cons_self, ?_⟩
-    · simpa [smul_eq_C_mul] using hls.linear a 0 hp hp
-    · rw [degree_cons]
-      exact max_le ((totalDegree_smul_le _ _).trans (degree_le_iff.1 hd p hp)) hd
-
-private theorem mem_derivable_of_mem {f : MvPolynomial σ R} (hf : f ∈ F) (hd : f.totalDegree ≤ d) :
-    f ∈ derivable F d :=
-  .inr ⟨[f], IsProof.nil.mem hf, List.mem_cons_self, by simpa using hd⟩
-
-private theorem X_mul_mem_derivable {v : σ} {p : MvPolynomial σ R} (hp : p ∈ derivable F d)
-    (hd : (X v * p).totalDegree ≤ d) : X v * p ∈ derivable F d := by
-  rcases hp with rfl | ⟨ls, hls, hp, hl⟩
-  · rw [mul_zero]
-    exact zero_mem _
-  · exact .inr ⟨_, hls.mulVar v hp, List.mem_cons_self, by rw [degree_cons]; exact max_le hd hl⟩
-
-private theorem mul_mem_derivable {p r : MvPolynomial σ R} (hp : p ∈ derivable F d)
-    (h : p.totalDegree + r.totalDegree ≤ d) : r * p ∈ derivable F d := by
-  rw [r.as_sum, Finset.sum_mul]
-  refine Submodule.sum_mem _ fun m hm => ?_
-  obtain ⟨ls, hls, hmem, -, hd⟩ := exists_isProof_monomial_mul (List.mem_singleton_self p) m
-  have hm' : m.degree ≤ r.totalDegree := le_totalDegree hm
-  have := hls.mem_of_degree_le (d := d) (hd.trans (by omega)) (derivable F d)
-    (fun f hf _ => List.mem_singleton.1 hf ▸ hp) (fun _ _ => X_mul_mem_derivable) _ hmem
-  have eq : monomial m (r.coeff m) * p = r.coeff m • (monomial m 1 * p) := by
-    rw [← smul_mul_assoc, smul_monomial, smul_eq_mul, mul_one]
-  exact eq ▸ Submodule.smul_mem _ _ this
-
-private theorem exists_isProof_of_mem_derivable {f p : MvPolynomial σ R} (hf : f ∈ F)
-    (hfd : f.totalDegree ≤ d) (hp : p ∈ derivable F d) :
-    ∃ ls, IsProof F ls ∧ p ∈ ls ∧ degree ls ≤ d := by
-  rcases hp with rfl | h
-  · refine ⟨[0, f], ?_, List.mem_cons_self, by simpa using hfd⟩
-    simpa using (IsProof.nil.mem hf).linear 0 0 List.mem_cons_self List.mem_cons_self
-  · exact h
-
 /-! ### Case analysis on a Boolean variable -/
 
 section Restriction
