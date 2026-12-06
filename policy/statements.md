@@ -19,6 +19,11 @@ construction or transcribed algorithm has subtle model boundaries—such as self
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
 and malformed oracle queries—include a concrete checked witness in the tests exercising that
 boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
+checked witness showing it admits a non-trivial program or adversary appropriate to the declared
+model across parameters (not only a zero- or constant-time dummy), in a test only if the library
+has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+empty-input query-only class), make that witness read its input across parameters.
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
@@ -84,8 +89,9 @@ author:
 
 - **Word-RAM** (`Computability/WordRAM/`, `RAMTIME`): instruction counts at a stated word width
   and basis. This is the default for algorithm running times. Dijkstra
-  (`Algorithms/Lean/Dijkstra/`) and Karger (`Algorithms/Lean/Karger/Memory*`) are worked examples;
-  [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
+  (`Algorithms/Lean/Dijkstra/Native/`, exported in `Algorithms/WordRAM/Dijkstra/`) and Karger
+  (`Algorithms/WordRAM/KargerMinCut.lean`, `Algorithms/WordRAM/KargerStein.lean`) are worked
+  examples; [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
 - **Multi-tape Turing machines** (`ComputableInO`, `ComputableInPolyTime`): polynomial-time and
   complexity-class claims, and bounds the source states on Turing machines.
 
@@ -189,8 +195,7 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
 1. **Name repeated compound encodings.** A *compound encoding* is a term of type
    `α ↪ List Bool` in which one of the generic combinators `encProd`, `encList`, `encOption`,
    `encSum`, `encSigma`, `encDelimited`, `encPi` or `encDPi` is applied to another application of
-   one of them, such as `encProd encS (encOption encBool)`. (`encPair` is a former name of
-   `encProd`; do not use it in new code.) When the same compound encoding, up
+   one of them, such as `encProd encS (encOption encBool)`. When the same compound encoding, up
    to the names of local variables, occurs in the types of three or more public declarations of a
    module, give it a named `abbrev` and write the name in those statements. Occurrences inside
    larger terms count, including bounds that restate an input encoding, such as
@@ -328,7 +333,7 @@ and documented. After a build, `scripts/check_security_premises.py` points a rev
 about a constructed object (printed as an advisory report in a pull request's changed modules
 without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
 baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
-the full report on pushes to `main` ([details](../CONTRIBUTING.md#library-quality-standard)). A
+the full report for `main` once a day ([details](../CONTRIBUTING.md#library-quality-standard)). A
 flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
 that the item is known, not a clearance, and the number of entries is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the

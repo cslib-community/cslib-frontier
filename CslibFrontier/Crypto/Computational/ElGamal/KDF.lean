@@ -146,7 +146,7 @@ universal-hash key is part of the public system parameter. All group operations 
 underlying group description `d.1 : F.Desc`. -/
 abbrev withSeed : PrimeOrderGroupFamily where
   Desc := F.Desc × List Bool
-  encDesc := encPair F.encDesc encBits
+  encDesc := encProd F.encDesc encBits
   order d := F.order d.1
   prime_order d := F.prime_order d.1
   Carrier d := F.Carrier d.1
@@ -168,14 +168,14 @@ abbrev withSeed : PrimeOrderGroupFamily where
   computableInPolyTime_add :=
     F.computableInPolyTime_add.comp
       (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encPair F.encDesc encBits)
-          (encPair encBits encBits))).prod
+        (ComputableInPolyTime.fst (encProd F.encDesc encBits)
+          (encProd encBits encBits))).prod
         (by fun_prop))
   computableInPolyTime_smul :=
     F.computableInPolyTime_smul.comp
       (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encPair F.encDesc encBits)
-          (encPair encNat encBits))).prod
+        (ComputableInPolyTime.fst (encProd F.encDesc encBits)
+          (encProd encNat encBits))).prod
         (by fun_prop))
 
 /-- Setup distribution for `F.withSeed`: draw `d ← setup n`, then sample a uniform seed
@@ -219,19 +219,19 @@ noncomputable def seededDDHDistinguisher (seedLen : ℕ → F.Desc → ℕ)
 in unary and `distinguisher` is uniform strict PPT. -/
 theorem isPPT_seededDDHDistinguisher {seedLen : ℕ → F.Desc → ℕ}
     (hseed : ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
-      (encPair encUnary F.encDesc) encUnary)
+      (encProd encUnary F.encDesc) encUnary)
     {distinguisher : F.withSeed.DDHDistinguisher} (hD : distinguisher.IsPPT) :
     (F.seededDDHDistinguisher seedLen distinguisher).IsPPT := by
   have hsample : IsPPTOn F.encDDHInput encBits fun x : F.DDHInput =>
       Cslib.BitString.sampleList (seedLen x.secParam x.groupParameters) :=
     ComputableInPolyTime.sampleList (hseed.comp (show ComputableInPolyTime
       (fun x : F.DDHInput => (x.secParam, x.groupParameters)) F.encDDHInput
-      (encPair encUnary F.encDesc) by fun_prop))
+      (encProd encUnary F.encDesc) by fun_prop))
   have hprepare : ComputableInPolyTime
       (fun p : F.DDHInput × List Bool =>
         (⟨⟨p.1.secParam, (p.1.groupParameters, p.2), p.1.leftPublic, p.1.rightPublic⟩,
           p.1.candidateShared⟩ : F.withSeed.DDHInput))
-      (encPair F.encDDHInput encBits) F.withSeed.encDDHInput :=
+      (encProd F.encDDHInput encBits) F.withSeed.encDDHInput :=
     ComputableInPolyTime.of_enc_eq
       (f := fun p : F.DDHInput × List Bool => (p.1.secParam, (p.1.groupParameters, p.2),
         F.encode _ p.1.leftPublic, F.encode _ p.1.rightPublic, F.encode _ p.1.candidateShared))
@@ -245,7 +245,7 @@ seedLen)` holds. -/
 theorem DDH.withSeed {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {seedLen : ℕ → F.Desc → ℕ} (hDDH : F.DDH setup)
     (hseed : ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
-      (encPair encUnary F.encDesc) encUnary) :
+      (encProd encUnary F.encDesc) encUnary) :
     F.withSeed.DDH (F.seededSetup setup seedLen) := fun distinguisher hD => by
   simpa only [F.ddhRealGame_seededDDHDistinguisher, F.ddhRandomGame_seededDDHDistinguisher] using
     hDDH (F.seededDDHDistinguisher seedLen distinguisher)
@@ -276,7 +276,7 @@ theorem computableInPolyTime_linearHashKDF {keyLen bound : F.Desc → ℕ}
     (hkey : ComputableInPolyTime keyLen F.encDesc encUnary)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary) :
     ComputableInPolyTime (F.linearHashKDF keyLen bound)
-      (encPair F.withSeed.encDesc encBits) encBits := by
+      (encProd F.withSeed.encDesc encBits) encBits := by
   fun_prop [PrimeOrderGroupFamily.linearHashKDF]
 
 /-- The matrix seed length required by `linearHashKDF` for output length `msgLen n` and encoding
@@ -290,7 +290,7 @@ theorem computableInPolyTime_linearHashSeedLen {msgLen : ℕ → ℕ} {bound : F
     (hmsg : ComputableInPolyTime msgLen encUnary encUnary)
     (hbound : ComputableInPolyTime bound F.encDesc encUnary) :
     ComputableInPolyTime (fun p : ℕ × F.Desc => F.linearHashSeedLen msgLen bound p.1 p.2)
-      (encPair encUnary F.encDesc) encUnary := by
+      (encProd encUnary F.encDesc) encUnary := by
   fun_prop [linearHashSeedLen]
 
 /-- Self-delimiting padded bit-string encoding of `γ • g` in `BitString (2 * bound d + 1)`. -/
@@ -470,8 +470,8 @@ theorem exists_secureKDF_withSeed (setup : ℕ → PMF F.Desc) (k : ℕ) {qMin :
     (hneg : Negligible fun n => (1 / qMin n : ℝ≥0)) :
     ∃ (seedLen : ℕ → F.Desc → ℕ) (H : F.withSeed.Desc × List Bool → List Bool),
       ComputableInPolyTime (fun p : ℕ × F.Desc => seedLen p.1 p.2)
-        (encPair encUnary F.encDesc) encUnary ∧
-      ComputableInPolyTime H (encPair F.withSeed.encDesc encBits) encBits ∧
+        (encProd encUnary F.encDesc) encUnary ∧
+      ComputableInPolyTime H (encProd F.withSeed.encDesc encBits) encBits ∧
       (∀ ds w, (H (ds, w)).length = k) ∧
       F.withSeed.SecureKDF (F.seededSetup setup seedLen) H (fun _ => k) := by
   obtain ⟨c, e, hce⟩ := F.exists_length_encode_le
@@ -527,8 +527,8 @@ abbrev withSeed (F : DecodablePrimeOrderGroupFamily) : DecodablePrimeOrderGroupF
   computableInPolyTime_isElem :=
     (F.computableInPolyTime_isElem.comp
       (((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.fst (encPair F.encDesc encBits) encBits)).prod
-        (ComputableInPolyTime.snd (encPair F.encDesc encBits) encBits))).of_enc_eq
+        (ComputableInPolyTime.fst (encProd F.encDesc encBits) encBits)).prod
+        (ComputableInPolyTime.snd (encProd F.encDesc encBits) encBits))).of_enc_eq
       fun _ => rfl
 
 @[simp] theorem isElem_withSeed (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)

@@ -97,18 +97,19 @@ theorem one_sub_commutingWinProb_pure_seed (r : R)
     [∀ a b, Decidable (G.accepts r a b)] (S : CommutingStrategy X Y A B 𝒜) :
     1 - ({ G with seed := PMF.pure r }).commutingWinProb S =
       ∑ a, ∑ b, if G.accepts r a b then 0 else S.prob (G.query r).1 (G.query r).2 a b := by
+  rcases hq : G.query r with ⟨x, y⟩
   have hwin : ({ G with seed := PMF.pure r }).commutingWinProb S =
-      ∑ a, ∑ b, if G.accepts r a b then S.prob (G.query r).1 (G.query r).2 a b else 0 := by
+      ∑ a, ∑ b, if G.accepts r a b then S.prob x y a b else 0 := by
     unfold commutingWinProb answersWinProb
-    rw [PMF.pure_bind, PMF.toOuterMeasure_map_apply,
+    rw [PMF.pure_bind, hq, PMF.toOuterMeasure_map_apply,
       Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
     refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, AcceptsRound, S.answers_apply,
       ENNReal.toReal_ofReal (S.prob_nonneg _ _ _ _)]
-  rw [hwin, ← S.sum_prob (G.query r).1 (G.query r).2]
+  rw [hwin, ← S.sum_prob x y]
   simp only [← sum_sub_distrib]
   refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
-  split_ifs <;> simp
+  split_ifs <;> simp only [sub_zero, sub_self]
 
 end Commuting
 
@@ -116,11 +117,8 @@ open scoped MatrixOrder ComplexOrder in
 /-- A tensor-product strategy and its commuting-operator form win with the same probability. -/
 theorem commutingWinProb_toCommuting [Fintype A] [Fintype B] {ι κ : Type*} [Fintype ι]
     [DecidableEq ι] [Fintype κ] [DecidableEq κ] (S : QuantumStrategy X Y A B ι κ) :
-    G.commutingWinProb S.toCommuting = G.quantumWinProb S := by
-  rw [commutingWinProb, quantumWinProb]
-  congr 1
-  funext x y
-  exact S.answers_toCommuting x y
+    G.commutingWinProb S.toCommuting = G.quantumWinProb S :=
+  congrArg G.answersWinProb (funext₂ S.answers_toCommuting)
 
 end SeededGame
 

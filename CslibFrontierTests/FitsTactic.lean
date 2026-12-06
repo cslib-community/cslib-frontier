@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Tactic.Fits
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.Computability.GenericRAM.Signed
+public import CslibFrontier.DataStructure.Memory.Spec
 
 /-!
 # Tests for `fits`
@@ -137,6 +138,20 @@ example (x : Data 2) (hx : x.Bounded w) : Fits w (x.regs r0) := by fits
 example (x : Data 2) (hx : x.Bounded w) (addr : ℕ) : Fits w (x.mem addr) := by fits
 example (x : Data 2) (hx : x.Bounded w) : Fits w (x.regs r0 &&& x.regs r1) := by fits
 example (x : Data 2) (hx : x.Bounded w) (k : ℕ) : Fits w (x.regs r0 >>> k) := by fits
+
+/-! Nested bitwise read-modify-write, `1 <<< k`, shifted-addition, and `Memory.WellFormed`. -/
+
+example {k s word val : ℕ} (h : s + k ≤ w) :
+    Fits w ((((word >>> s) &&& (2 ^ k - 1)) ^^^ (val &&& (2 ^ k - 1))) <<< s) := by fits
+example {k s word val : ℕ} (hw : Fits w word) (h : s + k ≤ w) :
+    Fits w (word ^^^ ((((word >>> s) &&& (2 ^ k - 1)) ^^^ (val &&& (2 ^ k - 1))) <<< s)) := by fits
+example {s addr val : ℕ} {st : Cslib.DataStructure.Memory.State}
+    (hmem : Cslib.DataStructure.Memory.WellFormed w st) (hs : s < w) (hval : val < 2 ^ 1) :
+    Fits w (st.mem addr ^^^ (((st.mem addr >>> s &&& 1) ^^^ val) <<< s)) := by fits
+example {k : ℕ} (hk : k < w) : Fits w (1 <<< k) := by fits
+example {k d : ℕ} (hk : k ≤ w) : Fits w (((1 <<< k) - 1) / d) := by fits
+example {i s q h u : ℕ} (hq : q < 2 ^ i) (hle : i + s ≤ w) :
+    Fits w ((q <<< s) + ((h &&& (2 ^ s - 1)) ^^^ (u &&& (2 ^ s - 1)))) := by fits
 
 /-! `GenericRAM.Signed.Fits` compatibility, including cross-domain unsigned bounds. -/
 

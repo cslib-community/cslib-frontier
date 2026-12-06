@@ -228,7 +228,7 @@ private theorem computableInPolyTime_decide_runClosedCoins_eq {k : ℕ} {State :
     [Finite State] (machine : MultiTapePTM k Bool State) (w : List Bool) :
     ComputableInPolyTime
       (fun x : α × List Bool => decide (machine.runClosedCoins x.2 (enc x.1) = w))
-      (encPair enc encBits) encBool :=
+      (encProd enc encBits) encBool :=
   ComputableInPolyTime.decide_eq'
     ((MultiTapePTM.computableInPolyTime_runClosedCoins machine).comp
       ((ComputableInPolyTime.snd enc encBits).prod

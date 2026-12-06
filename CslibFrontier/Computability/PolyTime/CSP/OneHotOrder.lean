@@ -33,10 +33,10 @@ open Cslib.Logic.PL Graph Turing.MultiTapeTM
 open scoped RotationCertificate
 
 /-- Framed binary CSP followed by its supplied binary successor table. -/
-abbrev encOrderInput := encPair (encCSP encUnit encNat) encRotationCertificate
+abbrev encOrderInput := encProd (encCSP encUnit encNat) encRotationCertificate
 
 /-- A binary rotation table followed by a binary index, with no unary clock conversion. -/
-abbrev encTableIndex := encPair encRotationCertificate encNat
+abbrev encTableIndex := encProd encRotationCertificate encNat
 
 private theorem swapTail3_polyTime :
     ComputableInPolyTime swapTail3 (encList encNat) (encList encNat) := by
@@ -54,7 +54,7 @@ private theorem forward_polyTime :
       encTableIndex encBool := by
   unfold forward encTableIndex
   have h6 : ComputableInPolyTime (fun p : RotationCertificate × ℕ => 6 * p.2)
-      (encPair encRotationCertificate encNat) encNat :=
+      (encProd encRotationCertificate encNat) encNat :=
     ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 6) (by fun_prop)
   exact ComputableInPolyTime.decide_eq'
     (RotationCertificate.listGetD_binary_encList 0 (by fun_prop)
@@ -68,7 +68,7 @@ theorem computableInPolyTime_orderedConstraints :
   simp only [orderedConstraints, List.mapIdx_eq_zipIdx_map]
   apply ComputableInPolyTime.mapWithInput
     ((ComputableInPolyTime.zipIdx _).comp (ComputableInPolyTime.fst _ _))
-  let encRow := encPair (encConstraint encUnit encNat) encUnary
+  let encRow := encProd (encConstraint encUnit encNat) encUnary
   have hdata := ComputableInPolyTime.snd encOrderInput encRow
   have hrow := (ComputableInPolyTime.fst (encConstraint encUnit encNat) encUnary).comp hdata
   have hi := ComputableInPolyTime.unary_to_binary.comp
@@ -107,7 +107,7 @@ theorem computableInPolyTime_orderedCertificate :
   have hn : ComputableInPolyTime (fun p : CSP Unit ℕ × RotationCertificate =>
       2 * (incidenceGraph p.1).edges.length) encOrderInput encUnary := by fun_prop
   have hr : ComputableInPolyTime (fun p : (CSP Unit ℕ × RotationCertificate) × ℕ =>
-      dartReindex p.1.2 p.2) (encPair encOrderInput encNat) encNat :=
+      dartReindex p.1.2 p.2) (encProd encOrderInput encNat) encNat :=
     dartReindex_polyTime.comp ((ComputableInPolyTime.fst _ _).snd'.prod (.snd _ _))
   exact RotationCertificate.computableInPolyTime_reindex (.snd _ _) hn hr hr
 

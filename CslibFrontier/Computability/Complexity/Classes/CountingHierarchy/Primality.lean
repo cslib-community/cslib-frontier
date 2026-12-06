@@ -39,10 +39,10 @@ def divisorIndexTest (x : ℕ × List Bool) : Bool :=
 
 /-- The shared divisor check has an ordinary polynomial-time binary certificate. -/
 theorem divisorIndexTest_polyTime :
-    ComputableInPolyTime divisorIndexTest (encPair encNat encBits) encBool := by
+    ComputableInPolyTime divisorIndexTest (encProd encNat encBits) encBool := by
   have hp := ComputableInPolyTime.fst encNat encBits
   have hd : ComputableInPolyTime (fun x : ℕ × List Bool => BitString.binaryValue x.2)
-      (encPair encNat encBits) encNat := by fun_prop
+      (encProd encNat encBits) encNat := by fun_prop
   have hrem := ComputableInPolyTime.binary_mod.comp (hp.prod hd)
   exact ComputableInPolyTime.decide_and (ComputableInPolyTime.binary_le' (.const 2) hp)
     (ComputableInPolyTime.decide_or (ComputableInPolyTime.binary_lt' hd (.const 2))

@@ -44,19 +44,19 @@ variable {K : Type} [Fintype K] {Γ : K → Type} {Λ σ : Type}
 
 /-- Store the label, registers and all stacks using the library's standard binary encodings. -/
 noncomputable def encCfg : Cfg Γ Λ σ ↪ List Bool where
-  toFun cfg := encPair (encFinite (Option Λ))
-    (encPair (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))
+  toFun cfg := encProd (encFinite (Option Λ))
+    (encProd (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))
     (cfg.l, cfg.var, cfg.stk)
   inj' := by
     rintro ⟨l, v, store⟩ ⟨l', v', store'⟩ h
-    have hparts := (encPair _ _).injective h
+    have hparts := (encProd _ _).injective h
     obtain ⟨rfl, hparts⟩ := Prod.mk.inj hparts
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hparts
     rfl
 
 @[simp] theorem encCfg_apply (cfg : Cfg Γ Λ σ) :
-    encCfg cfg = encPair (encFinite (Option Λ))
-      (encPair (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))
+    encCfg cfg = encProd (encFinite (Option Λ))
+      (encProd (encFinite σ) (encDPi (fun k => encList (encFinite (Γ k)))))
       (cfg.l, cfg.var, cfg.stk) := rfl
 
 /-- The constant depends only on the fixed stack alphabets, labels and registers. -/
@@ -77,7 +77,7 @@ theorem length_encCfg_le : ∃ C : ℕ, ∀ (cfg : Cfg Γ Λ σ) (bound : ℕ),
   have hstacks := length_encDPi_le (fun k => encList (encFinite (Γ k))) cfg.stk hstack
   have hl := (length_encFinite_lt cfg.l).le
   have hv := (length_encFinite_lt cfg.var).le
-  simp only [encCfg_apply, length_encPair]
+  simp only [encCfg_apply, length_encProd]
   nlinarith
 
 end Turing.TM2

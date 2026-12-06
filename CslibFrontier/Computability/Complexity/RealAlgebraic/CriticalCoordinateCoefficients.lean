@@ -56,18 +56,18 @@ private theorem zeroCenteredCharacteristicValue_mem {α : Type} {enc : α ↪ Li
       (fun z => multiplier (w, z)) (fun y => value (w, y))) ∈
         CountingFunction (a + 9) enc encNat := by
   let Epoint := encList encNat
-  let Eindexed := encPair encNat Epoint
+  let Eindexed := encProd encNat Epoint
   have hell := binary_add' hd (.const 1)
   have hf := fst enc Epoint
   have hz := snd enc Epoint
-  have hpoint := fst (encPair enc Epoint) Epoint
+  have hpoint := fst (encProd enc Epoint) Epoint
   have hsource := CountingFunction.preprocess hv ((hf.comp hpoint).prod (snd _ _))
   have hJ := criticalJacobianValue_mem (Decoder.pair E (Decoder.list Decoder.nat))
     (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hz hsource
   have hf' := fst enc Eindexed
   have hj := (fst encNat Epoint).comp (snd enc Eindexed)
   have hz' := (snd encNat Epoint).comp (snd enc Eindexed)
-  have hquery := fst (encPair enc Eindexed) Epoint
+  have hquery := fst (encProd enc Eindexed) Epoint
   have hsource' := CountingFunction.preprocess hv ((hf'.comp hquery).prod (snd _ _))
   have hpartial := firstPartialResidue_mem
     (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))

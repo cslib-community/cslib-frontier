@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- vendored: `spaceUsed` is the space of a run path since cslib #1133 and #1122
+-- vendored: separate the binary input-position charge for the external-head transition
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
@@ -36,6 +37,8 @@ visited cells are those of the machine (`Turing.MultiTapeTM.Universal.simSpace_d
   zippers are covered by sets of positions, in their total size.
 * `Turing.MultiTapeTM.Universal.length_eCfg_le_space`: the size of the configuration, in the
   visited cells.
+* `Turing.MultiTapeTM.Universal.length_eCfg_set_inputPos_le_space`: the same zipper bound with
+  an independent bound on the stored input position.
 * `Turing.MultiTapeTM.Universal.simSpace_desc`: for descriptions of machines, the visited cells
   are the space of the machine.
 -/
@@ -123,12 +126,7 @@ lemma getD_applyTapes (ts : List Tape) (as : List TapeAct) {i : ℕ} (hi : i < t
       · simp [applyTapes]
       · simpa [applyTapes] using ih as (by simpa using hi)
 
-lemma length_step_workTapes (d : Desc) (x : List ℕ) (c : SCfg) :
-    (step d x c).1.workTapes.length = c.workTapes.length := by
-  rw [step_eq_stepWith, stepWith]
-  repeat' split
-  all_goals first | rfl | exact length_applyTapes_eq _ _
-
+-- vendored: `length_step_workTapes` is `length_workTapes_step` in `Universal/Bound.lean`
 -- vendored: added for the descriptions of nondeterministic machines
 -- (`Universal/Nondeterministic.lean`)
 /-- An action applies a tape action to every work tape. -/
@@ -154,9 +152,8 @@ public lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
 /-- Applying a tape action shifts the head by `-1`, `0`, or `1`. -/
 public lemma head_apply (t : Tape) (a : TapeAct) :
     (t.apply a).head = t.head - 1 ∨ (t.apply a).head = t.head ∨ (t.apply a).head = t.head + 1 := by
-  obtain ⟨w, m⟩ := a
-  have : (w.elim t t.write).head = t.head := by cases w <;> rfl
-  rcases m with _ | _ | _ <;> simp [Tape.apply, Tape.move, this]
+  rw [Tape.head_apply]
+  rcases a.2 with _ | _ | _ <;> simp [SignType.cast, sub_eq_add_neg]
 
 /-! ### Visited positions -/
 
@@ -244,7 +241,7 @@ lemma length_eTape_le_space {D : ℕ} {t : Tape} {V : Finset ℤ} (hc : t.Covere
   have h₅ := Nat.mul_le_mul_right (2 * D + 3) (show t.left.length ≤ V.card by omega)
   have h₆ := Nat.mul_le_mul_right (2 * D + 3) (show t.right.length ≤ V.card by omega)
   have h₇ : 3 * (2 * D + 5) * V.card = 3 * (V.card * (2 * D + 3)) + 6 * V.card := by ring
-  simp only [eTape_apply, length_encPair]
+  simp only [eTape_apply, length_encProd]
   omega
 
 lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) (l : List α) :
@@ -262,7 +259,7 @@ lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) 
 public lemma length_run_workTapes (j : ℕ) : (run d x j).workTapes.length = d.tapes := by
   induction j with
   | zero => simp [run, init]
-  | succ j ih => rw [run_succ, length_step_workTapes, ih]
+  | succ j ih => rw [run_succ, length_workTapes_step, ih]
 
 -- vendored: `cfgSpaceBound` and `length_eCfg_le_of_covered` are extracted from
 -- `length_eCfg_le_space` for the descriptions of nondeterministic machines
@@ -295,8 +292,18 @@ public theorem length_eCfg_le_of_covered {D X j k S : ℕ} {c : SCfg} (hinv : In
     exact (hinv.workTapes _ (List.getElem_mem hi')).val o ho
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum] at h₃
   simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one] at h₃
-  simp only [eCfg_apply, length_encPair, cfgSpaceBound]
+  simp only [eCfg_apply, length_encProd, cfgSpaceBound]
   nlinarith [Nat.mul_le_mul_left (3 * (2 * D + 5)) hS]
+
+/-- Changing the stored input position leaves the space charge for every work-tape zipper
+unchanged. Only the binary field for the replacement position contributes to its charge. -/
+public theorem length_eCfg_set_inputPos_le_space (j p X : ℕ) (hp : p ≤ X + 1) :
+    (eCfg {run d x j with inputPos := p}).length ≤
+      cfgSpaceBound (descLen d) X d.tapes (simSpace d x j) := by
+  have h := (inv_iterate d x j).1
+  exact length_eCfg_le_of_covered (j := j) ⟨h.state, hp, h.tapes, h.workTapes⟩
+    (length_run_workTapes d x j) (fun i _ => covered d x j i)
+    (fun i _ => natAbs_headAt_lt d x j i) le_rfl
 
 /-- **The size of the configuration** after `j` steps, in the number of visited cells: linear in
 the visited cells and the number of work tapes, times the size of a symbol, plus the length of
@@ -304,8 +311,7 @@ the position of the input head in binary. -/
 public theorem length_eCfg_le_space (j : ℕ) :
     (eCfg (run d x j)).length ≤ 2 * descLen d + 3 + 2 * (encNat (x.length + 1)).length + 1 +
       3 * (2 * (descLen d) + 5) * 2 * simSpace d x j + d.tapes :=
-  length_eCfg_le_of_covered (inv_iterate d x j).1 (length_run_workTapes d x j)
-    (fun i _ => covered d x j i) (fun i _ => natAbs_headAt_lt d x j i) le_rfl
+  length_eCfg_set_inputPos_le_space d x j _ _ (inv_iterate d x j).1.inputPos
 
 /-! ### Descriptions of machines -/
 

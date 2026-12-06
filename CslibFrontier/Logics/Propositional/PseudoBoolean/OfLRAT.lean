@@ -261,29 +261,10 @@ the assignment falsifying every term of the normal form, whose variables are dis
 left side `0`. -/
 theorem Clause.degree_normalize_toPB_of_isTautology {d : Clause ℕ}
     (hd : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
-    d.toPB.normalize.degree = 0 := by
-  set N := d.toPB.normalize
-  have hv := nodup_termVar_normalize d.toPB
-  let σ : ℕ → Bool := fun v => match N.terms.find? (termVar · == v) with
-    | some t => !termPos t
-    | none => false
-  have hfalse : ∀ t ∈ N.terms, Literal.eval σ t.2 = false := by
-    rintro ⟨a, v, b⟩ ht
-    have hf : (N.terms.find? (termVar · == v)).isSome :=
-      List.find?_isSome.2 ⟨(a, v, b), ht, by simp [termVar]⟩
-    obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.1 hf
-    obtain rfl : t' = (a, v, b) := List.inj_on_of_nodup_map hv (List.mem_of_find?_eq_some ht') ht
-      (by simpa [termVar] using List.find?_some ht')
-    simp [Literal.eval, σ, ht', termPos_mk]
-  have hholds : N.Holds σ := by
-    rw [holds_normalize, Clause.holds_toPB_iff]
-    exact CNF.eval_eq_true_of_isTautClause (by simpa [CNF.isTautClause] using hd) σ
-  have hlhs : lhs σ N.terms = 0 := by
-    refine List.sum_eq_zero fun x hx => ?_
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hx
-    simp [termVal, hfalse t ht]
-  unfold Holds at hholds
-  omega
+    d.toPB.normalize.degree = 0 :=
+  normalize_degree_eq_zero fun σ =>
+    (Clause.holds_toPB_iff σ d).2
+      (CNF.eval_eq_true_of_isTautClause (by simpa [CNF.isTautClause] using hd) σ)
 
 /-- A clause normalizes to a constraint of degree at most `1`. -/
 theorem Clause.degree_normalize_toPB_le (d : Clause ℕ) : d.toPB.normalize.degree ≤ 1 := by

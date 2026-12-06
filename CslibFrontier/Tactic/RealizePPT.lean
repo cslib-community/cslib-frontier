@@ -1,0 +1,772 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
+public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.PPT.Cases
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.Tactic.OptionMatch
+public import CslibFrontier.Tactic.PPT
+public import CslibFrontier.Tactic.PolyTime
+public import CslibFrontier.Tactic.SumMatch
+public meta import Lean.Elab.Tactic
+
+/-!
+# Syntax-directed PPT realization
+
+Provides the `realize_ppt` syntax-directed tactic for deterministically lowering `IsOraclePPT`,
+`IsOraclePPTOn`, `IsPPT`, `IsPPTOn`, and `ComputableInPolyTime` goals without Aesop search
+blowups. It flattens irrefutable product matches (`fun (a, b) => …`, `let (a, b) := …`) in both
+the goal and local certificates, converts `Option` and `Sum` matches via `option_match_to_elim` and
+`sum_match_to_elim`, shares computed `let` bindings via `comp'`/`preprocess`, handles encoding
+coercions (`encoding_comp`, `unary_to_binary`), decoders, capped queries
+(`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, monadic `bind`/`map`
+(certifying the first stage first so intermediate encodings are uniquely determined), lists,
+options, sums, conditionals (`cond`/`ite`), single-step `@[fun_prop]` head-constant dispatch
+(picking up `enc_structure`, `enc_inductive`, and domain `@[fun_prop]` certificates), and
+bottom-up finite-domain subterm factoring (`of_finite`), with no hidden encoding typeclasses.
+
+## Main definitions
+
+* `realize_ppt`: syntax-directed certificate lowering tactic for `IsOraclePPT`, `IsOraclePPTOn`,
+  `IsPPT`, `IsPPTOn`, and `ComputableInPolyTime`.
+-/
+
+public section
+
+namespace Cslib.Tactic.RealizePPT
+
+open Probability Turing.MultiTapeTM
+
+/-- Internal helper used by `realize_ppt` to zip two polynomial-time lists directly from their
+component certificates. -/
+theorem Internal.zipWithInput {α β γ : Type} {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {l₁ : γ → List α} {l₂ : γ → List β}
+    (h₁ : ComputableInPolyTime l₁ encIn (encList encA))
+    (h₂ : ComputableInPolyTime l₂ encIn (encList encB)) :
+    ComputableInPolyTime (fun x => (l₁ x).zip (l₂ x)) encIn (encList (encProd encA encB)) :=
+  (ComputableInPolyTime.zip encA encB).comp (h₁.prod h₂)
+
+/-- Internal helper used by `realize_ppt` to compose `Sum.inl` with a computed payload. -/
+theorem Internal.sumInlComp {α β γ : Type} {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : γ → α}
+    (hf : ComputableInPolyTime f encIn encA) :
+    ComputableInPolyTime (fun x => (Sum.inl (f x) : α ⊕ β)) encIn (encSum encA encB) :=
+  (ComputableInPolyTime.sumInl encA encB).comp hf
+
+/-- Internal helper used by `realize_ppt` to compose `Sum.inr` with a computed payload. -/
+theorem Internal.sumInrComp {α β γ : Type} {encIn : γ ↪ List Bool}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : γ → β}
+    (hf : ComputableInPolyTime f encIn encB) :
+    ComputableInPolyTime (fun x => (Sum.inr (f x) : α ⊕ β)) encIn (encSum encA encB) :=
+  (ComputableInPolyTime.sumInr encA encB).comp hf
+
+/-- Internal helper used by `realize_ppt` for closed strict-PPT `Sum.elim`. -/
+theorem Internal.pptSumElim {α β γ δ : Type}
+    {input : α ↪ List Bool} {leftEnc : β ↪ List Bool} {rightEnc : δ ↪ List Bool}
+    {output : γ ↪ List Bool} {val : α → β ⊕ δ}
+    {left : α → β → ProbComp γ} {right : α → δ → ProbComp γ}
+    (hval : ComputableInPolyTime val input (encSum leftEnc rightEnc))
+    (hleft : IsPPTOn (encProd input leftEnc) output (fun p => left p.1 p.2))
+    (hright : IsPPTOn (encProd input rightEnc) output (fun p => right p.1 p.2)) :
+    IsPPTOn input output (fun a => (val a).elim (left a) (right a)) :=
+  (IsPPTOn.sumElimSnd (inlFn := fun p => left p.1 p.2)
+    (inrFn := fun p => right p.1 p.2) hleft hright).preprocess
+    (ComputableInPolyTime.id'.prod hval)
+
+/-! ### Meta engine: product-match flattening, finite factoring, and syntax-directed lowering -/
+
+section Meta
+
+open Lean Meta Elab Tactic
+
+private meta def prodMatchStep? (e : Expr) : MetaM (Option Simp.Result) := do
+  let e := e.consumeMData
+  if e.isAppOfArity ``Prod.casesOn 5 then
+    let args := e.getAppArgs
+    if ← lambdaTelescope args[2]! fun xs b =>
+        pure (xs.size == 1 && !b.containsFVar xs[0]!.fvarId!) then
+      let rhs := (mkApp2 args[4]! (← mkAppM ``Prod.fst #[args[3]!])
+        (← mkAppM ``Prod.snd #[args[3]!])).headBeta
+      if ← withNewMCtxDepth (isDefEq e rhs) then return some { expr := rhs, proof? := none }
+  let some m ← matchMatcherApp? e | return none
+  unless m.discrs.size ≥ 1 && m.alts.size == 1 && m.remaining.isEmpty do return none
+  unless ← lambdaTelescope m.motive fun xs b => pure (!xs.any fun x => b.containsFVar x.fvarId!) do
+    return none
+  let mut changed := false
+  let mut newDiscrs := #[]
+  for d in m.discrs do
+    if (← whnfR (← inferType d)).isAppOfArity ``Prod 2 then
+      newDiscrs := newDiscrs.push
+        (← mkAppM ``Prod.mk #[← mkAppM ``Prod.fst #[d], ← mkAppM ``Prod.snd #[d]])
+      changed := true
+    else newDiscrs := newDiscrs.push d
+  unless changed do return none
+  if let .reduced res ← reduceMatcher? { m with discrs := newDiscrs }.toExpr then
+    let rhs := res.headBeta
+    if ← withNewMCtxDepth (isDefEq e rhs) then return some { expr := rhs, proof? := none }
+  return none
+
+private meta def flattenProdMatches (e : Expr) : MetaM Expr := do
+  let hasMatch := (e.find? fun
+    | .const n _ => n == ``Prod.casesOn ||
+        match n with | .str _ s => s.startsWith "match_" | _ => false
+    | _ => false).isSome
+  unless hasMatch do return e
+  let cfg : Simp.Config :=
+    { Simp.neutralConfig with dsimp := false, zetaHave := false, letToHave := true }
+  let (res, _) ← Simp.main e (← Simp.mkContext (config := cfg))
+    (methods := { pre := fun s => return match ← prodMatchStep? s with
+      | some r => .visit r | none => .continue })
+  return res.expr
+
+private meta def mapGoalAndCertHyps (f : Expr → MetaM Expr) : TacticM Unit := withMainContext do
+  let mut goal ← getMainGoal
+  let t ← instantiateMVars (← goal.getType)
+  let t' ← f t
+  if t' != t && (← withNewMCtxDepth (isDefEq t t')) then goal ← goal.replaceTargetDefEq t'
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail || decl.isLet then continue
+    let ty ← instantiateMVars decl.type
+    let ty' ← f ty
+    if ty' != ty && (← withNewMCtxDepth (isDefEq ty ty')) then
+      goal ← goal.replaceLocalDeclDefEq decl.fvarId ty'
+  replaceMainGoal [goal]
+
+private meta def isProdProjOf (x : FVarId) : Expr → Bool
+  | .fvar fv => fv == x
+  | .mdata _ b | .proj ``Prod _ b => isProdProjOf x b
+  | .app f a => (f.isAppOf ``Prod.fst || f.isAppOf ``Prod.snd) && isProdProjOf x a
+  | _ => false
+
+/-- Collect finite-typed subterms covering all occurrences of `x`, preferring `Prod` projection
+chains (bottom-up on compound expressions). -/
+private meta partial def collectFiniteSubterms (x : FVarId) (inner : Array FVarId) (e : Expr)
+    (acc : Array Expr) (isRoot : Bool := false) : MetaM (Option (Array Expr)) := do
+  let e := e.consumeMData
+  unless e.containsFVar x do return some acc
+  let capturesInner := inner.any fun fv => e.containsFVar fv
+  let isFin : MetaM Bool := do
+    if isRoot || capturesInner || e == .fvar x then return false
+    let ty ← instantiateMVars (← inferType e)
+    if ty.hasExprMVar || ty.containsFVar x || inner.any fun fv => ty.containsFVar fv then
+      return false
+    return (← synthInstance? (← mkAppM ``Finite #[ty])).isSome
+  if isProdProjOf x e && (← isFin) then
+    return some (if acc.any (· == e) then acc else acc.push e)
+  if !capturesInner && e == .fvar x then return none
+  let descend : MetaM (Option (Array Expr)) := match e with
+    | .app f a => do
+      let some acc ← collectFiniteSubterms x inner f acc | return none
+      collectFiniteSubterms x inner a acc
+    | .lam n d b bi => do
+      let some acc ← collectFiniteSubterms x inner d acc | return none
+      withLocalDecl n bi d fun fv =>
+        collectFiniteSubterms x (inner.push fv.fvarId!) (b.instantiate1 fv) acc
+    | .letE n t v b _ => do
+      let some acc ← collectFiniteSubterms x inner v acc | return none
+      withLocalDeclD n t fun fv =>
+        collectFiniteSubterms x (inner.push fv.fvarId!) (b.instantiate1 fv) acc
+    | .proj _ _ s => collectFiniteSubterms x inner s acc
+    | _ => return none
+  if let some acc' ← descend then return some acc'
+  if ← isFin then return some (if acc.any (· == e) then acc else acc.push e)
+  return none
+
+private meta def tryM (act : MetaM Unit) : MetaM Bool := do
+  let saved ← saveState
+  try act; return true
+  catch ex =>
+    if ex.isInterrupt then throw ex
+    saved.restore; return false
+
+private meta partial def mkTupleArgMVar (dom ty : Expr) : MetaM Expr := do
+  let ty ← whnfR ty
+  if ty.isAppOfArity ``Prod 2 then
+    let a ← mkTupleArgMVar dom (ty.getArg! 0)
+    let b ← mkTupleArgMVar dom (ty.getArg! 1)
+    withLocalDeclD `x dom fun x => do
+      mkLambdaFVars #[x] (← mkAppM ``Prod.mk #[mkApp a x, mkApp b x])
+  else mkFreshExprMVar (← mkArrow dom ty)
+
+private meta def runPlainFunProp (goal : MVarId) (maxSteps : Nat := 128) : MetaM Unit := do
+  let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover do
+    Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary maxSteps).run'
+  unless rem.isEmpty do throwError "fun_prop left open goals"
+
+private meta def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MVarId) :
+    MetaM Unit := do
+  let mut deferred := #[]
+  for sg in sgs do
+    if ← sg.isAssigned then continue
+    let ty ← instantiateMVars (← sg.getType)
+    if (← isClass? ty).isSome || !(← isProp ty) then deferred := deferred.push sg
+    else recSolve sg
+  for dg in deferred do
+    if ← dg.isAssigned then continue
+    let ty ← instantiateMVars (← dg.getType)
+    if let some inst ← synthInstance? ty then dg.assign inst
+    else throwError "realize_ppt: undetermined parameter{indentExpr ty}"
+
+private meta def applyCertWithArg (goal : MVarId) (h : Expr) (progIdx domIdx encInIdx : Nat)
+    (compRule : Name) (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
+  let target := (← whnfR (← instantiateMVars (← goal.getType))).consumeMData
+  let hty := (← whnfR (← instantiateMVars (← inferType h))).consumeMData
+  let dom := target.getAppArgs[domIdx]!
+  let prog ← Core.betaReduce (← etaExpand target.getAppArgs[progIdx]!)
+  let certProg ← Core.betaReduce (← etaExpand hty.getAppArgs[progIdx]!)
+  if ← withReducible (isDefEq hty target) then goal.assign h; return
+  let certDom := hty.getAppArgs[domIdx]!
+  let arg ← mkTupleArgMVar dom certDom
+  let composed ← withLocalDeclD `x dom fun x => mkLambdaFVars #[x] (mkApp certProg (mkApp arg x))
+  unless ← withReducible (isDefEq (← withReducible (reduce composed)) prog) do
+    throwError "cert call mismatch"
+  let argGoalTy ← mkAppOptM ``ComputableInPolyTime
+    #[dom, certDom, ← instantiateMVars arg, target.getAppArgs[encInIdx]!, hty.getAppArgs[encInIdx]!]
+  if ← withNewMCtxDepth (isDefEq argGoalTy target) then throwError "no progress"
+  let argGoal ← mkFreshExprMVar argGoalTy
+  recSolve argGoal.mvarId!
+  let prf ← mkAppM compRule #[h, ← instantiateMVars argGoal]
+  unless ← isDefEq (← inferType prf) target do
+    throwError "cert result mismatch"
+  goal.assign prf
+
+private meta def headConstName? (body : Expr) : MetaM (Option Name) := do
+  let body := body.consumeMData
+  match body with
+  | .proj structName idx _ =>
+    let fields := getStructureFields (← getEnv) structName
+    if h : idx < fields.size then return some (structName ++ fields[idx])
+    return none
+  | _ => return body.getAppFn.constName?
+
+private meta def tryLocalCall (goal : MVarId) (pred : Name)
+    (predArity progIdx domIdx encInIdx : Nat) (compRule : Name)
+    (recSolve : MVarId → MetaM Unit) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity pred predArity do return false
+  let (head, headName?) ←
+    lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[progIdx]!))
+      fun _ b => do pure (b.getAppFn, ← headConstName? b)
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let dty := (← whnfR (← instantiateMVars decl.type)).consumeMData
+    unless dty.isAppOfArity pred predArity do continue
+    let (certHead, certHeadName?) ← lambdaTelescope
+      (← Core.betaReduce (← etaExpand dty.getAppArgs[progIdx]!))
+      fun _ b => do pure (b.getAppFn, ← headConstName? b)
+    let matched := certHead == head ||
+      (headName?.isSome && certHeadName? == headName?)
+    if matched then
+      if ← tryM (applyCertWithArg goal decl.toExpr progIdx domIdx encInIdx compRule recSolve) then
+        return true
+  return false
+
+/-- Count occurrences of `fv` in `e` in a single pass, pruning subtrees with `!e.hasFVar` and
+saturating at `2`. -/
+private meta partial def countFVarUpTo2 (fv : FVarId) (e : Expr) (acc : Nat := 0) : Nat :=
+  if acc ≥ 2 || !e.hasFVar then acc
+  else match e with
+  | .fvar id => if id == fv then acc + 1 else acc
+  | .app f a => countFVarUpTo2 fv a (countFVarUpTo2 fv f acc)
+  | .lam _ d b _ | .forallE _ d b _ => countFVarUpTo2 fv b (countFVarUpTo2 fv d acc)
+  | .letE _ t v b _ =>
+    countFVarUpTo2 fv b (countFVarUpTo2 fv v (countFVarUpTo2 fv t acc))
+  | .mdata _ b | .proj _ _ b => countFVarUpTo2 fv b acc
+  | _ => acc
+
+/-- Head-beta-reduce leading `.app` / `.lam` / `.mdata` redexes without zeta-reduction. -/
+private meta partial def headBetaMData (e : Expr) : Expr :=
+  let e := e.consumeMData
+  match e with
+  | .app f a =>
+    let f' := headBetaMData f
+    if f'.isLambda then headBetaMData (mkApp f' a).headBeta
+    else if f' != f then mkApp f' a else e
+  | _ => e
+
+/-- Peel consecutive ineligible top-level `let` bindings inside `prog` (head-beta-reducing exposed
+redexes after substitution) without consuming proof-search depth, stopping to share a computed
+binding once via `comp'`/`preprocess` when it passes cheap admissibility checks and occurs at least
+twice. Returns `none` if `goal` was closed by sharing, or `some goal'` (with any peeled `let`s
+already applied) to continue at the same search depth. -/
+private meta def peelOrShareLet (goal : MVarId) (pred : Name)
+    (predArity progIdx domIdx encInIdx : Nat) (compRule : Name)
+    (recSolve : MVarId → MetaM Unit) (allowShare : Bool := true) : MetaM (Option MVarId) :=
+  goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity pred predArity do return some goal
+  let args := target.getAppArgs
+  let dom := args[domIdx]!
+  let encIn := args[encInIdx]!
+  let prog ← Core.betaReduce (← etaExpand args[progIdx]!)
+  let (closed, newProg?) ← lambdaTelescope prog fun xs b => do
+    unless xs.size == 1 do return (false, none)
+    let x := xs[0]!
+    let mut cur := headBetaMData b
+    let mut peeled := cur != b.consumeMData
+    while true do
+      cur := headBetaMData cur
+      let .letE _ t v body _ := cur | break
+      let eligible ← if !allowShare then pure false else
+        let cheapIneligible := !v.hasFVar || v == x || isProdProjOf x.fvarId! v ||
+          !v.containsFVar x.fvarId! || t.containsFVar x.fvarId! || t.hasExprMVar
+        if cheapIneligible then pure false else do
+          let tSort ← whnf (← inferType t)
+          if tSort != Expr.sort (Level.succ Level.zero) then pure false
+          else
+            let uses ← withLocalDeclD `y t fun y =>
+              pure (countFVarUpTo2 y.fvarId! (body.instantiate1 y))
+            pure (uses ≥ 2)
+      if eligible then
+        let vFn ← mkLambdaFVars xs v
+        let pairTy ← mkAppM ``Prod #[dom, t]
+        let bFn ← withLocalDeclD `p pairTy fun p => do
+          let p1 ← mkAppM ``Prod.fst #[p]
+          let p2 ← mkAppM ``Prod.snd #[p]
+          let body' := (body.instantiate1 p2).replaceFVar x p1
+          mkLambdaFVars #[p] body'
+        if ← tryM do
+            let encMid ← mkFreshExprMVar (← mkAppM ``Function.Embedding
+              #[t, mkApp (mkConst ``List [Level.zero]) (mkConst ``Bool)])
+            let hv ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+              #[dom, t, vFn, encIn, encMid])
+            recSolve hv.mvarId!
+            let encMid ← instantiateMVars encMid
+            if encMid.hasExprMVar then throwError "undetermined let encoding"
+            let newDom ← mkAppM ``Prod #[dom, t]
+            let newEncIn ← mkAppM ``encProd #[encIn, encMid]
+            let newArgs := (args.set! domIdx newDom).set! encInIdx newEncIn |>.set! progIdx bFn
+            let hbTy := mkAppN target.getAppFn newArgs
+            let hb ← mkFreshExprMVar hbTy
+            recSolve hb.mvarId!
+            let hid ← mkAppOptM ``ComputableInPolyTime.id' #[dom, encIn]
+            let hpair ← mkAppM ``ComputableInPolyTime.prod #[hid, ← instantiateMVars hv]
+            let prf ← mkAppM compRule #[← instantiateMVars hb, hpair]
+            unless ← withConfig (fun c => { c with zeta := true, zetaHave := true })
+                (isDefEq (← inferType prf) target) do
+              throwError "let step mismatch"
+            goal.assign prf
+        then return (true, none)
+      cur := headBetaMData (body.instantiate1 v)
+      peeled := true
+    if peeled then return (false, some (← mkLambdaFVars xs cur))
+    return (false, none)
+  if closed then return none
+  let some newProg := newProg? | return some goal
+  let newTarget := mkAppN target.getAppFn (args.set! progIdx newProg)
+  let ok ← withNewMCtxDepth <|
+    withConfig (fun c => { c with zeta := true, zetaHave := true })
+      (isDefEq target newTarget)
+  if ok then return some (← goal.replaceTargetDefEq newTarget)
+  return some goal
+
+/-- Apply one registered `@[fun_prop]` theorem for the head constant of `prog`, handing all
+subgoals back to `recSolve`. Picks up `enc_structure`, `enc_inductive`, and domain `@[fun_prop]`
+certificates without importing domain modules. -/
+private meta def tryFunPropHead (goal : MVarId) (pred : Name)
+    (predArity progIdx domIdx encInIdx : Nat) (compRule : Name)
+    (recSolve : MVarId → MetaM Unit) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity pred predArity do return false
+  let body ← lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[progIdx]!))
+    fun _ b => pure b.consumeMData
+  let some headName ← headConstName? body | return false
+  if #[``Prod.mk, ``Prod.fst, ``Prod.snd, ``ite, ``Option.elim, ``Sum.elim,
+       ``Bind.bind, ``Functor.map, ``Pure.pure].contains headName then
+    return false
+  let thms ← Mathlib.Meta.FunProp.getTheoremsForFunction headName pred
+  for thm in thms do
+    if ← tryM do
+        let proof ← thm.getProof
+        let sgs ← goal.apply proof
+        for sg in sgs do
+          let sgTy ← instantiateMVars (← sg.getType)
+          if ← withNewMCtxDepth (isDefEq sgTy target) then throwError "no progress"
+        solveSubgoals recSolve sgs
+    then return true
+    if ← tryM do
+        let proof ← thm.getProof
+        let (mvars, _, concl) ← forallMetaTelescope (← instantiateMVars (← inferType proof))
+        unless concl.isAppOfArity pred predArity do throwError "pred mismatch"
+        applyCertWithArg goal (mkAppN proof mvars) progIdx domIdx encInIdx compRule recSolve
+        solveSubgoals recSolve (mvars.toList.map (·.mvarId!))
+    then return true
+  return false
+
+/-- Dispatch `IsOraclePPTOn` on `Sum.elim` directly through public
+`IsOraclePPTOn.sumElim`, constructing uncurried `Prod` branch callbacks so
+higher-order pattern unification never blocks on `(a, b)`. -/
+private meta def tryOracleSumElim (goal : MVarId)
+    (recSolve : MVarId → MetaM Unit) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  unless target.isAppOfArity ``IsOraclePPTOn 7 do return false
+  let args := target.getAppArgs
+  let op := args[0]!
+  let dom := args[1]!
+  let outTy := args[2]!
+  let decOp := args[3]!
+  let encIn := args[4]!
+  let encOut := args[5]!
+  let prog ← Core.betaReduce (← etaExpand args[6]!)
+  tryM do
+    let some (tyL, tyR, sFn, onLeftFn, onRightFn) ← lambdaTelescope prog fun xs b => do
+        unless xs.size == 1 do return none
+        let x := xs[0]!
+        let b := b.consumeMData
+        unless b.isAppOfArity ``Sum.elim 6 do return none
+        let #[tyL, tyR, _sumOut, fL, fR, discr] := b.getAppArgs | return none
+        let sFn ← mkLambdaFVars #[x] discr
+        let mkBranch (ty : Expr) (f : Expr) : MetaM Expr := do
+          let pairTy ← mkAppM ``Prod #[dom, ty]
+          withLocalDeclD `p pairTy fun p => do
+            let p1 ← mkAppM ``Prod.fst #[p]
+            let p2 ← mkAppM ``Prod.snd #[p]
+            mkLambdaFVars #[p] (mkApp (f.replaceFVar x p1) p2).headBeta
+        return some (tyL, tyR, sFn, ← mkBranch tyL fL, ← mkBranch tyR fR)
+      | throwError "not sumElim"
+    let listBool := mkApp (mkConst ``List [Level.zero]) (mkConst ``Bool)
+    let encL ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[tyL, listBool])
+    let encR ← mkFreshExprMVar (← mkAppM ``Function.Embedding #[tyR, listBool])
+    let hsTy ← mkAppOptM ``ComputableInPolyTime
+      #[dom, ← mkAppM ``Sum #[tyL, tyR], sFn, encIn, ← mkAppM ``encSum #[encL, encR]]
+    let hs ← mkFreshExprMVar hsTy
+    recSolve hs.mvarId!
+    let encL ← instantiateMVars encL
+    let encR ← instantiateMVars encR
+    let hLTy ← mkAppOptM ``IsOraclePPTOn
+      #[op, ← mkAppM ``Prod #[dom, tyL], outTy, decOp, ← mkAppM ``encProd #[encIn, encL],
+        encOut, onLeftFn]
+    let hRTy ← mkAppOptM ``IsOraclePPTOn
+      #[op, ← mkAppM ``Prod #[dom, tyR], outTy, decOp, ← mkAppM ``encProd #[encIn, encR],
+        encOut, onRightFn]
+    let hL ← mkFreshExprMVar hLTy
+    let hR ← mkFreshExprMVar hRTy
+    recSolve hL.mvarId!
+    recSolve hR.mvarId!
+    let prf ← mkAppM ``IsOraclePPTOn.sumElim
+      #[← instantiateMVars hs, ← instantiateMVars hL, ← instantiateMVars hR]
+    unless ← isDefEq (← inferType prf) target do throwError "sumElim mismatch"
+    goal.assign prf
+
+private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
+  let bits := encOut.isConstOf ``encBits
+  let natOrMVar := encOut.isConstOf ``encNat || encOut.hasExprMVar
+  let unaryOrMVar := encOut.isConstOf ``encUnary || encOut.hasExprMVar
+  let sumRules := if encOut.hasExprMVar then #[] else
+    #[(``Sum.inl, #[``Internal.sumInlComp]), (``Sum.inr, #[``Internal.sumInrComp])]
+  #[ (``Prod.mk, #[``ComputableInPolyTime.prod]),
+     (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide]),
+     (``and, #[``ComputableInPolyTime.bool_and']), (``BEq.beq, #[``ComputableInPolyTime.beq]),
+     (``HAdd.hAdd, (if natOrMVar then #[``ComputableInPolyTime.binary_add'] else #[]) ++
+       (if unaryOrMVar then #[``ComputableInPolyTime.unary_add'] else #[])),
+     (``HMul.hMul,
+       if encOut.isConstOf ``encUnary then #[``ComputableInPolyTime.unary_mul'] else #[]),
+     (``Option.elim, #[``ComputableInPolyTime.optionElimWithInput]),
+     (``Option.map, #[``ComputableInPolyTime.optionMapWithInput]),
+     (``Option.getD, #[``ComputableInPolyTime.optionGetDWithInput]),
+     (``Sum.elim, #[``ComputableInPolyTime.sumElimWithInput]),
+     (``List.map, if bits then #[``ComputableInPolyTime.mapToBitsWithInput]
+       else #[``ComputableInPolyTime.mapWithInput]),
+     (``List.all, #[``ComputableInPolyTime.allWithInput]),
+     (``List.contains, #[``ComputableInPolyTime.contains]),
+     (``List.zip, #[``Internal.zipWithInput]),
+     (``List.take, if bits then #[``ComputableInPolyTime.bitsTakeWithInput]
+       else #[``ComputableInPolyTime.listTakeWithInput]),
+     (``List.drop, if bits then #[``ComputableInPolyTime.bitsDropWithInput] else #[]),
+     (``HAppend.hAppend, #[``ComputableInPolyTime.listAppend']),
+     (``List.cons, #[``ComputableInPolyTime.cons']) ] ++ sumRules
+
+/-- Syntax-directed certificate prover (`IsOraclePPTOn`, `IsPPTOn`, `ComputableInPolyTime`). -/
+private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
+    (goal : MVarId) : MetaM Unit :=
+  goal.withContext do
+    if depth == 0 then throwError "realize_ppt: recursion depth exceeded"
+    let target := (← Core.betaReduce (← instantiateMVars (← goal.getType))).consumeMData
+    let targetFlat ← flattenProdMatches target
+    let goal ← if targetFlat != target && (← withNewMCtxDepth (isDefEq target targetFlat)) then
+        goal.replaceTargetDefEq targetFlat
+      else pure goal
+    goal.withContext do
+      let target0 := (← Core.betaReduce (← instantiateMVars (← goal.getType))).consumeMData
+      let target := (← whnfR target0).consumeMData
+      let goal ← if target != target0 && (← withNewMCtxDepth (isDefEq target0 target)) then
+          goal.replaceTargetDefEq target
+        else pure goal
+      let recSolve (sg : MVarId) : MetaM Unit := proveGoal (depth - 1) hint sg
+      let peelAndRefresh (pred : Name) (arity progIdx domIdx encInIdx : Nat) (compRule : Name)
+          (allowShare : Bool := true) : MetaM (Option (MVarId × Expr)) := do
+        let some goal ← peelOrShareLet goal pred arity progIdx domIdx encInIdx compRule
+            recSolve allowShare
+          | return none
+        let target := (← Core.betaReduce (← instantiateMVars (← goal.getType))).consumeMData
+        return some (goal, target)
+      let tryRuleOn (g : MVarId) (r : Name) : MetaM Bool :=
+        tryM do solveSubgoals recSolve (← g.applyConst r)
+      let tryRulesOn (g : MVarId) (rs : Array Name) : MetaM Bool := rs.anyM (tryRuleOn g)
+      let recordFailOn (t : Expr) : MetaM Unit := do
+        if (← hint.get).isNone then hint.set (some (← ppExpr t).pretty)
+      if target.isAppOfArity ``IsOraclePPTOn 7 then
+        let some (goal, target) ← peelAndRefresh ``IsOraclePPTOn 7 6 1 4
+            ``IsOraclePPTOn.preprocess false
+          | return
+        let tryRules := tryRulesOn goal
+        let recordFail := recordFailOn target
+        let body ← lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[6]!))
+          fun _ b => pure b.consumeMData
+        if body.isAppOfArity ``Functor.map 6 &&
+            body.getAppArgs[5]!.isAppOf ``ProbOracleComp.query &&
+            body.getAppArgs[4]!.isAppOf ``List.take then
+          if ← tryRules #[``IsOraclePPTOn.query_take, ``IsOraclePPTOn.query_take_with] then return
+        if body.isAppOf ``Sum.elim then
+          if ← tryOracleSumElim goal recSolve then return
+        for (h, rs) in #[(``Pure.pure, #[``ComputableInPolyTime.isOraclePPTOn]),
+            (``ProbOracleComp.sample, #[``IsPPTOn.isOraclePPTOn]),
+            (``ite, #[``IsOraclePPTOn.cond]),
+            (``Option.elim, #[``IsOraclePPTOn.optionElim]),
+            (``Bind.bind, #[``IsOraclePPTOn.bind_with]),
+            (``Functor.map, #[``IsOraclePPTOn.map_with])] do
+          if body.isAppOf h then if ← tryRules rs then return
+        if ← tryLocalCall goal ``IsOraclePPTOn 7 6 1 4 ``IsOraclePPTOn.preprocess recSolve then
+          return
+        if ← tryFunPropHead goal ``IsOraclePPTOn 7 6 1 4 ``IsOraclePPTOn.preprocess recSolve then
+          return
+        if ← tryM (runPlainFunProp goal) then return
+        recordFail; throwError "realize_ppt: cannot certify{indentExpr target}"
+      if target.isAppOfArity ``IsPPTOn 5 then
+        let some (goal, target) ← peelAndRefresh ``IsPPTOn 5 4 0 2 ``IsPPTOn.preprocess | return
+        let tryRules := tryRulesOn goal
+        let recordFail := recordFailOn target
+        let body ← lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[4]!))
+          fun _ b => pure b.consumeMData
+        if body.isAppOf ``BitString.sampleList then
+          if ← tryM do
+              let h ← mkConstWithFreshMVarLevels ``isPPTOn_sampleList
+              applyCertWithArg goal h 4 0 2 ``IsPPTOn.preprocess recSolve
+          then return
+        for (h, rs) in #[(``Pure.pure, #[``ComputableInPolyTime.isPPTOn]),
+            (``Option.elim, #[``IsPPTOn.optionElim]),
+            (``Sum.elim, #[``Internal.pptSumElim]),
+            (``Bind.bind, #[``IsPPTOn.bind_with]), (``Functor.map, #[``IsPPTOn.map_with])] do
+          if body.isAppOf h then if ← tryRules rs then return
+        if ← tryLocalCall goal ``IsPPTOn 5 4 0 2 ``IsPPTOn.preprocess recSolve then return
+        if ← tryFunPropHead goal ``IsPPTOn 5 4 0 2 ``IsPPTOn.preprocess recSolve then return
+        if ← tryM (runPlainFunProp goal) then return
+        recordFail; throwError "realize_ppt: cannot certify{indentExpr target}"
+      if target.isAppOfArity ``ComputableInPolyTime 5 then
+        let some (goal, target) ← peelAndRefresh ``ComputableInPolyTime 5 2 0 3
+            ``ComputableInPolyTime.comp'
+          | return
+        let tryRule := tryRuleOn goal
+        let tryRules := tryRulesOn goal
+        let recordFail := recordFailOn target
+        let dom := target.getAppArgs[0]!
+        let encOut := (← instantiateMVars target.getAppArgs[4]!).consumeMData
+        let prog ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+        let (isId, isConst, body) ← lambdaTelescope prog fun xs b => do
+          let b := b.consumeMData
+          pure (xs.size == 1 && b == xs[0]!, xs.size == 1 && !b.containsFVar xs[0]!.fvarId!, b)
+        let outTy ← whnfR (← instantiateMVars target.getAppArgs[1]!)
+        if isId then
+          if ← tryM do
+              solveSubgoals recSolve (← goal.applyConst ``ComputableInPolyTime.id')
+          then return
+          if ← tryM do
+              unless ← withReducible (isDefEq target.getAppArgs[3]! (mkConst ``encBits)) do
+                throwError "not encBits"
+              unless ← withReducible (isDefEq encOut (← mkAppM ``encList #[mkConst ``encBool])) do
+                throwError "not encList encBool"
+              goal.assign (mkConst ``ComputableInPolyTime.bitsToList)
+          then return
+          if ← tryM do
+              unless ← withReducible (isDefEq target.getAppArgs[3]! (mkConst ``encUnary)) do
+                throwError "not encUnary"
+              unless ← withReducible (isDefEq encOut (mkConst ``encNat)) do
+                throwError "not encNat"
+              goal.assign (mkConst ``ComputableInPolyTime.unary_to_binary)
+          then return
+          recordFail; throwError "realize_ppt: encoding mismatch on identity{indentExpr target}"
+        if isConst then
+          if !encOut.hasExprMVar then if ← tryRule ``ComputableInPolyTime.const then return
+          else if outTy.isConstOf ``Bool then
+            if ← tryM do
+                unless ← isDefEq encOut (mkConst ``encBool) do throwError "not encBool"
+                solveSubgoals recSolve (← goal.applyConst ``ComputableInPolyTime.const)
+            then return
+        if ← tryLocalCall goal ``ComputableInPolyTime 5 2 0 3 ``ComputableInPolyTime.comp'
+            recSolve then return
+        if outTy.isAppOfArity ``List 1 && outTy.getAppArgs[0]!.isConstOf ``Bool &&
+            encOut.isAppOfArity ``encList 2 then
+          if ← tryM do
+              unless ← isDefEq encOut.getAppArgs[1]! (mkConst ``encBool) do throwError "not bool"
+              let hBits ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+                #[dom, outTy, target.getAppArgs[2]!, target.getAppArgs[3]!, mkConst ``encBits])
+              recSolve hBits.mvarId!
+              let prf ← mkAppM ``ComputableInPolyTime.comp'
+                #[mkConst ``ComputableInPolyTime.bitsToList, ← instantiateMVars hBits]
+              unless ← withReducible (isDefEq (← inferType prf) target) do throwError "mismatch"
+              goal.assign prf
+          then return
+        for (projFn, idx, rule) in #[(``Prod.fst, 0, ``ComputableInPolyTime.fst'),
+            (``Prod.snd, 1, ``ComputableInPolyTime.snd')] do
+          let isRawProj := match body with | .proj ``Prod i _ => i == idx | _ => false
+          if body.isAppOf projFn || isRawProj then
+            if ← tryRule rule then return
+            if !(outTy.isConstOf ``Nat && encOut.isConstOf ``encNat) then
+              if ← lambdaTelescope prog fun xs b =>
+                  pure (xs.size == 1 && isProdProjOf xs[0]!.fvarId! b) then
+                throwError "realize_ppt: projection encoding mismatch{indentExpr target}"
+        if encOut.isConstOf ``encBits then
+          if ← tryM do
+              let (encArg, innerTy, innerFn) ← lambdaTelescope prog fun xs b => do
+                let b := b.consumeMData
+                unless xs.size == 1 && b.isAppOfArity ``DFunLike.coe 6 do throwError "not coe"
+                let e := b.getAppArgs[4]!
+                if e.containsFVar xs[0]!.fvarId! || e.isConstOf ``encBits then throwError "skip"
+                let eTy ← whnfR (← inferType e)
+                unless eTy.isAppOfArity ``Function.Embedding 2 do throwError "not emb"
+                return (e, eTy.getAppArgs[0]!, ← mkLambdaFVars xs b.getAppArgs[5]!)
+              let hInner ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+                #[dom, innerTy, innerFn, target.getAppArgs[3]!, encArg])
+              recSolve hInner.mvarId!
+              let prf ← mkAppM ``ComputableInPolyTime.encoding_comp #[← instantiateMVars hInner]
+              unless ← isDefEq (← inferType prf) target do throwError "encoding_comp mismatch"
+              goal.assign prf
+          then return
+        let tryComp1 (mkH : MetaM Expr) : MetaM Bool :=
+          tryM do applyCertWithArg goal (← mkH) 2 0 3 ``ComputableInPolyTime.comp' recSolve
+        if body.isAppOf ``Decoder.decode then
+          if ← tryComp1 (mkAppM ``Decoder.computableInPolyTime #[body.getAppArgs[2]!]) then return
+        if body.isAppOf ``not then
+          if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bool_not)) then return
+        if body.isAppOf ``Option.some then
+          if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.optionSome #[none, none]) then return
+        if body.isAppOf ``List.length then
+          if ← tryRule ``ComputableInPolyTime.length_bits_comp then return
+          if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.length_list #[none, none]) then return
+        if body.isAppOf ``decide then
+          let p := body.getAppArgs[0]!.consumeMData
+          for (h, r) in #[(``And, ``ComputableInPolyTime.decide_and),
+              (``Eq, ``ComputableInPolyTime.decide_eq'),
+              (``LT.lt, ``ComputableInPolyTime.binary_lt')] do
+            if p.isAppOf h then if ← tryRule r then return
+        for (head, rs) in compRuleTable encOut do
+          if body.isAppOf head then if ← tryRules rs then return
+        if ← tryFunPropHead goal ``ComputableInPolyTime 5 2 0 3 ``ComputableInPolyTime.comp'
+            recSolve then return
+        if outTy.isConstOf ``Nat && encOut.isConstOf ``encNat then
+          if ← tryM do
+              let hUnary ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+                #[dom, outTy, target.getAppArgs[2]!, target.getAppArgs[3]!, mkConst ``encUnary])
+              recSolve hUnary.mvarId!
+              let prf ← mkAppM ``ComputableInPolyTime.comp'
+                #[mkConst ``ComputableInPolyTime.unary_to_binary, ← instantiateMVars hUnary]
+              unless ← withReducible (isDefEq (← inferType prf) target) do throwError "mismatch"
+              goal.assign prf
+          then return
+        if (← synthInstance? (← mkAppM ``Finite #[dom])).isSome then
+          if ← tryRule ``ComputableInPolyTime.of_finite then return
+        if ← tryM do
+            if (← instantiateMVars (target.getAppArgs[4]!)).hasExprMVar then throwError "mvar"
+            let (tupleTy, fTuple, gFin) ← lambdaTelescope prog fun xs body => do
+              unless xs.size == 1 do throwError "not unary"
+              let some subs ← collectFiniteSubterms xs[0]!.fvarId! #[] body.consumeMData #[] true
+                | throwError "non-finite"
+              if subs.isEmpty then throwError "empty"
+              let mut tupleExpr := subs.back!
+              for i in [1:subs.size] do
+                tupleExpr ← mkAppM ``Prod.mk #[subs[subs.size - 1 - i]!, tupleExpr]
+              if tupleExpr == body.consumeMData then throwError "trivial"
+              let tupleTy ← inferType tupleExpr
+              let _ ← synthInstance (← mkAppM ``Finite #[tupleTy])
+              let fTuple ← mkLambdaFVars xs tupleExpr
+              let gFin ← withLocalDeclD `t tupleTy fun t => do
+                let mut cur := t
+                let mut b := body.consumeMData
+                for i in [:subs.size] do
+                  let proj ← if i + 1 == subs.size then pure cur else mkAppM ``Prod.fst #[cur]
+                  b := b.replace fun s => if s == subs[i]! then some proj else none
+                  if i + 1 < subs.size then cur ← mkAppM ``Prod.snd #[cur]
+                mkLambdaFVars #[t] b
+              return (tupleTy, fTuple, gFin)
+            let encMid ← mkFreshExprMVar (← mkAppM ``Function.Embedding
+              #[tupleTy, mkApp (mkConst ``List [Level.zero]) (mkConst ``Bool)])
+            let hTuple ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+              #[dom, tupleTy, fTuple, target.getAppArgs[3]!, encMid])
+            recSolve hTuple.mvarId!
+            let encMid ← instantiateMVars encMid
+            if encMid.hasExprMVar then throwError "undetermined encMid"
+            let hFin ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
+              #[tupleTy, target.getAppArgs[1]!, gFin, encMid, target.getAppArgs[4]!])
+            solveSubgoals recSolve (← hFin.mvarId!.applyConst ``ComputableInPolyTime.of_finite)
+            let prf ← mkAppM ``ComputableInPolyTime.comp'
+              #[← instantiateMVars hFin, ← instantiateMVars hTuple]
+            unless ← isDefEq (← inferType prf) target do throwError "finite mismatch"
+            goal.assign prf
+        then return
+        if ← tryM (runPlainFunProp goal 48) then return
+        recordFail; throwError "realize_ppt: cannot certify{indentExpr target}"
+      recordFailOn target; throwError "realize_ppt: unsupported goal{indentExpr target}"
+
+/-- Syntax-directed PPT and polynomial-time certificate lowering tactic.
+Handles `IsOraclePPT`, `IsOraclePPTOn`, `IsPPT`, `IsPPTOn`, and `ComputableInPolyTime` without
+Aesop search blowups. -/
+syntax (name := realizePptTactic) "realize_ppt" (" [" ident,* "]")? : tactic
+
+/-- Reduce beta/eta/iota/projection redexes (including constructor-applied matchers exposed by
+unfolding) while preserving `let` bindings for sharing. -/
+private meta def normNoZeta (e : Expr) : MetaM Expr := do
+  let cfg : Simp.Config :=
+    { zeta := false, zetaDelta := false, zetaHave := false, letToHave := true, decide := false }
+  let (res, _) ← Simp.main e (← Simp.mkContext (config := cfg))
+  return res.expr
+
+/-- Elaborator for `realize_ppt`. -/
+@[tactic realizePptTactic]
+meta def evalRealizePPT : Tactic := fun stx => do
+  let hints := match stx with
+    | `(tactic| realize_ppt [$hints,*]) => hints.getElems
+    | _ => #[]
+  let unfoldParam (e : Expr) : MetaM Expr :=
+    deltaExpand e fun n => n == ``IsOraclePPT || n == ``IsPPT
+  mapGoalAndCertHyps unfoldParam
+  Cslib.Tactic.prepareCertificateGoal hints (zetaReduceGoal := false)
+  mapGoalAndCertHyps unfoldParam
+  mapGoalAndCertHyps normNoZeta
+  for _ in [0:3] do
+    let before ← (← getMainGoal).getType
+    mapGoalAndCertHyps flattenProdMatches
+    try Cslib.Tactic.runOptionMatchToElim (zeta := false) catch _ => pure ()
+    try evalTactic (← `(tactic| sum_match_to_elim)) catch _ => pure ()
+    mapGoalAndCertHyps normNoZeta
+    mapGoalAndCertHyps flattenProdMatches
+    let after ← (← getMainGoal).getType
+    if after == before then break
+  Cslib.Tactic.PolyTime.Internal.withPlainRuleCache <| Cslib.Tactic.withEncodingGuard do
+    liftMetaTactic fun goal => do
+      let hint ← IO.mkRef (none : Option String)
+      try proveGoal 64 hint goal; return []
+      catch ex =>
+        if let some msg ← hint.get then
+          throwError "{ex.toMessageData}\nfirst failing subgoal:\n{msg}"
+        throw ex
+
+end Meta
+
+end Cslib.Tactic.RealizePPT
+
+end

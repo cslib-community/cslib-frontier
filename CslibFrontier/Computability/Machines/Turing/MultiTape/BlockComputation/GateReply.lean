@@ -74,7 +74,7 @@ abbrev State (k : ℕ) (Q : Type) := RawController.Reply ⊕ GateVector.State k 
 
 /-- Both address storage and retained vector parameters are charged. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair ImplicitPath.encWalkArgs GateVector.encParams
+  encProd ImplicitPath.encWalkArgs GateVector.encParams
 
 variable [Finite Q]
 
@@ -144,12 +144,12 @@ theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
       RawController.encReply RawController.encReply
       (fun a => (RawController.encReply a).length) :=
     of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hvalues := (snd GateVector.encParams (encPair encNat (encList encNat))).snd'
+  have hvalues := (snd GateVector.encParams (encProd encNat (encList encNat))).snd'
   have hcaller := budget_prod
     (budget_const (encIn := GateVector.encCaller) (encB := encNat) 0) hvalues
   have hsuspended := budget_const
-    (encIn := encPair GateVector.encCaller (Interpolation.encState (k := k) (Q := Q)))
-    (Bs := fun a => (encPair GateVector.encCaller
+    (encIn := encProd GateVector.encCaller (Interpolation.encState (k := k) (Q := Q)))
+    (Bs := fun a => (encProd GateVector.encCaller
       (Interpolation.encState (k := k) (Q := Q)) a).length)
     (encB := RawController.encReply) (0, [])
   exact sumElim hid (sumElim hcaller hsuspended)
@@ -162,12 +162,12 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- One native transition preserves the immediate or active branch. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have hleft := budget_comp_linear
     (of_inO (ComputableInO.inl RawController.encReply
       (GateVector.encState (k := k) (Q := Q))))
-    (fst RawController.encReply (encOption encBool))
+    (fst RawController.encReply (encSilentOption encBool))
   have hright := budget_comp_linear
     (of_inO (ComputableInO.inr RawController.encReply
       (GateVector.encState (k := k) (Q := Q)))) (GateVector.machine_next_inSpace M e)
@@ -175,8 +175,8 @@ theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Replies emit no intermediate words. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Immediate replies halt; active vectors use their existing halt predicate. -/

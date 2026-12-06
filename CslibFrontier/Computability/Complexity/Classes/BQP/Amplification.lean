@@ -477,7 +477,7 @@ theorem computableInPolyTime_counter {w k t : γ → ℕ}
     (ht : ComputableInPolyTime t enc encUnary) :
     ComputableInPolyTime (fun c => Counter.codes (base (w c) (k c)) (t c + 1)
       (fun s => (s + 1) * w c) (k c)) enc (encList encGateCode) := by
-  have hstage := computableInPolyTime_stage (enc := encPair enc encUnary)
+  have hstage := computableInPolyTime_stage (enc := encProd enc encUnary)
     (base := fun p => base (w p.1) (k p.1)) (T := fun p => t p.1 + 1)
     (b := fun p => (p.2 + 1) * w p.1) (s := fun p => p.2)
     (by unfold base; fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)

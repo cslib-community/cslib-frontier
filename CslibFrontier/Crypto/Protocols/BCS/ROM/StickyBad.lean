@@ -406,14 +406,14 @@ private theorem toOuterMeasure_run_bcsStickyMemoize_bad_le {γ : Type}
       cases q with
       | inl msg =>
         supp_cases hx [bcsStickyMemoize_inl] with ⟨⟨_, tr_MT'⟩, hmem, rfl⟩
-        have hlen := length_le_of_mem_support_memoize _ msg tr_MT hmem
+        have hlen := RandomOracle.length_le_of_mem_support_memoize _ msg tr_MT hmem
         simp only [bcsMTCost, bcsFSCost, Nat.cast_one, Nat.cast_zero, one_mul, zero_mul, add_zero]
         exact (by gcongr : ((3 * tr_MT'.length + r * tr_FS.length : ℕ) : ℝ≥0∞) * _ ≤
           ((3 * (tr_MT.length + 1) + r * tr_FS.length : ℕ) : ℝ≥0∞) * _).trans_eq
           (by push_cast; ring)
       | inr fsq =>
         supp_cases hx [bcsStickyMemoize_inr] with ⟨⟨_, tr_FS'⟩, hmem, rfl⟩
-        have hlen := length_le_of_mem_support_memoize _ fsq tr_FS hmem
+        have hlen := RandomOracle.length_le_of_mem_support_memoize _ fsq tr_FS hmem
         simp only [bcsMTCost, bcsFSCost, Nat.cast_zero, Nat.cast_one, zero_mul, one_mul, add_zero]
         exact (by gcongr : ((3 * tr_MT.length + r * tr_FS'.length : ℕ) : ℝ≥0∞) * _ ≤
           ((3 * tr_MT.length + r * (tr_FS.length + 1) : ℕ) : ℝ≥0∞) * _).trans_eq
@@ -423,7 +423,7 @@ private theorem toOuterMeasure_run_bcsStickyMemoize_bad_le {γ : Type}
       | inl msg => supp_cases hx [bcsStickyMemoize_inl]; simp [bcsMTCost, bcsFSCost]
       | inr fsq =>
         supp_cases hx [bcsStickyMemoize_inr] with ⟨⟨_, tr_FS'⟩, hmem, rfl⟩
-        have hlen := length_le_of_mem_support_memoize _ fsq tr_FS hmem
+        have hlen := RandomOracle.length_le_of_mem_support_memoize _ fsq tr_FS hmem
         simp only [bcsMTCost, bcsFSCost, Nat.cast_zero, Nat.cast_one, zero_mul, one_mul, add_zero]
         exact (by gcongr : ε_rbr + (tr_FS'.length : ℝ≥0∞) * _ ≤
           ε_rbr + ((tr_FS.length + 1 : ℕ) : ℝ≥0∞) * _).trans_eq (by push_cast; ring))

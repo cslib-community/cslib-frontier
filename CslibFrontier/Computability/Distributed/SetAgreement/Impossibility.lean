@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import Mathlib.Algebra.Ring.Parity
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
+import CslibFrontier.Foundations.Data.Finset.Involution
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Nat
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Combinatorial Sperner Parity and Wait-Free `k`-Set Agreement Impossibility in `IIS`
@@ -698,7 +699,7 @@ private theorem odd_card_panchromatic_iis_of_on (U : Finset V) (inp : V → Inpu
         intro E k hk
         dsimp only [g]
         simp only [hk, ↓reduceDIte]
-      refine Cslib.Sperner.even_card_of_involution g ?_ ?_ ?_
+      refine Finset.even_card_of_involution g ?_ ?_ ?_
       · rintro ⟨E, k⟩ hp
         simp only [D, mem_filter, mem_product, S, mem_univ, true_and] at hp ⊢
         obtain ⟨⟨hkU, hdoor⟩, hint⟩ := hp
@@ -957,28 +958,15 @@ theorem exists_quorumSetAgreement_of_lt (V Val : Type*) [Fintype V] [DecidableEq
     [DecidableEq Val] [Nonempty Val] {t k : ℕ} (htk : t < k) :
     ∃ P : QuorumProtocol V Val, P.SolvesSetAgreement t k := by
   classical
-  have hmin_le : min (t + 1) (Fintype.card V) ≤ #(univ : Finset V) := by
-    rw [card_univ]
-    exact Nat.min_le_right _ _
-  obtain ⟨L, -, hL_card⟩ := exists_subset_card_eq hmin_le
+  obtain ⟨L, -, hL_card⟩ := exists_subset_card_eq (s := (univ : Finset V))
+    (n := min (t + 1) (Fintype.card V)) (by finset_card)
   let dflt : Val := Classical.arbitrary Val
   let P : QuorumProtocol V Val :=
     { decide := fun _ view =>
         if h : ∃ qv ∈ view, qv.1 ∈ L then (Classical.choose h).2 else dflt }
   -- Key pigeonhole intersection: every quorum `Q p` of size `≥ |V| - t` meets `L`!
-  have hmeet : ∀ {Q : V → Finset V}, IsQuorumSchedule t Q → ∀ p : V, (Q p ∩ L).Nonempty := by
-    intro Q hQ p
-    by_cases hle : Fintype.card V ≤ t + 1
-    · have hL_univ : L = univ := eq_univ_of_card L (hL_card.trans (Nat.min_eq_right hle))
-      rw [hL_univ, inter_univ]
-      exact ⟨p, hQ.1 p⟩
-    · have hL_eq : #L = t + 1 := hL_card.trans (Nat.min_eq_left (by omega))
-      by_contra hemp
-      rw [not_nonempty_iff_eq_empty, ← disjoint_iff_inter_eq_empty] at hemp
-      have hcard_u : #(Q p ∪ L) ≤ Fintype.card V := card_le_univ _
-      rw [card_union_of_disjoint hemp, hL_eq] at hcard_u
-      have hQp := hQ.2 p
-      omega
+  have hmeet : ∀ {Q : V → Finset V}, IsQuorumSchedule t Q → ∀ p : V, (Q p ∩ L).Nonempty :=
+    fun hQ p => by have := hQ.1 p; have := hQ.2 p; finset_card
   have hdec : ∀ {inp : V → Val} {Q : V → Finset V}, IsQuorumSchedule t Q → ∀ p : V,
       ∃ q ∈ Q p, q ∈ L ∧ P.decide p (quorumRun inp Q p) = inp q := by
     intro inp Q hQ p
@@ -1000,12 +988,7 @@ theorem exists_quorumSetAgreement_of_lt (V Val : Type*) [Fintype V] [DecidableEq
       obtain ⟨p, -, rfl⟩ := mem_image.mp hval
       obtain ⟨q, -, hqL, hq⟩ := hdec hQ p
       exact hq ▸ mem_image_of_mem inp hqL
-    calc #((univ : Finset V).image fun p => P.decide p (quorumRun inp Q p))
-        ≤ #(L.image inp) := card_le_card hsub
-      _ ≤ #L := card_image_le
-      _ = min (t + 1) (Fintype.card V) := hL_card
-      _ ≤ t + 1 := Nat.min_le_left _ _
-      _ ≤ k := htk
+    finset_card
 
 end SetAgreementImpossibility
 

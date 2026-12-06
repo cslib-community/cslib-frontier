@@ -138,13 +138,13 @@ private theorem length_encReplyInput_le {t ρ : ℕ} (a : List Bool) (h : Histor
     (encReplyInput encBits (a, (h, q))).length ≤
       2 * a.length + 1 + (2 * (t * (2 * (2 * t + 1 + ρ) + 1)) + 1 + t) := by
   have h1 : (encHistory h).length ≤ h.length * (2 * (2 * t + 1 + ρ) + 1) :=
-    length_encList_le (encPair encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
-      simp only [length_encPair, encBits_apply]
+    length_encList_le (encProd encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
+      simp only [length_encProd, encBits_apply]
       have := hent e he
       lia
   have h2 : h.length * (2 * (2 * t + 1 + ρ) + 1) ≤ t * (2 * (2 * t + 1 + ρ) + 1) :=
     Nat.mul_le_mul_right _ hh
-  simp only [encReplyInput, length_encPair, encBits_apply]
+  simp only [encReplyInput, length_encProd, encBits_apply]
   lia
 
 /-- **`PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`** [ImpagliazzoKabanetsWigderson2002]. Every problem in
@@ -190,25 +190,25 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   have hG'eval (w : List Bool) (h : History) (q : List Bool) : G' (w, (h, q)) =
       (G (dropDelimited w, encReplyInput encBits (undelimit w, (h, q)))).take
         (c * ((undelimit w).length + 1) ^ d) := by rw [hG'def]
-  have hG' : ComputableInPolyTime G' (encPair encBits (encPair encHistory encBits)) encBits := by
+  have hG' : ComputableInPolyTime G' (encProd encBits (encProd encHistory encBits)) encBits := by
     have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => undelimit z.1)
-        (encPair encBits (encPair encHistory encBits)) encBits :=
+        (encProd encBits (encProd encHistory encBits)) encBits :=
       ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
     have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropDelimited z.1)
-        (encPair encBits (encPair encHistory encBits)) encBits :=
+        (encProd encBits (encProd encHistory encBits)) encBits :=
       ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)
     have hr : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => z.2)
-        (encPair encBits (encPair encHistory encBits)) (encPair encHistory encBits) :=
+        (encProd encBits (encProd encHistory encBits)) (encProd encHistory encBits) :=
       ComputableInPolyTime.snd _ _
     have henc : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) =>
           encReplyInput encBits (undelimit z.1, z.2))
-        (encPair encBits (encPair encHistory encBits)) encBits :=
+        (encProd encBits (encProd encHistory encBits)) encBits :=
       (ComputableInPolyTime.of_eq (f := encReplyInput encBits) (encOut := encBits)
         fun _ => rfl).comp (hu.prod hr)
     have hcount : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) => c * ((undelimit z.1).length + 1) ^ d)
-        (encPair encBits (encPair encHistory encBits)) encUnary :=
+        (encProd encBits (encProd encHistory encBits)) encUnary :=
       ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
         (ComputableInPolyTime.length_bits_comp hu)).of_enc_eq fun z => by simp
     rw [hG'def]

@@ -22,6 +22,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -54,7 +56,7 @@ of ports and its table, both lists of binary numbers. The unary fields keep the 
 modulo `2 ^ P` and the streamed assignments polynomial in the input length.
 
 **Precision in binary** (`directContractionBinaryCertificate`). The same triple with `P` in binary
-(`encBinaryInput`: `encPair encNat (encPair encNat encExplicitNetwork)`) is handled by capping
+(`encBinaryInput`: `encProd encNat (encProd encNat encExplicitNetwork)`) is handled by capping
 first: the contraction is below `2 ^ |d|` for `|d|` the encoded length of `d`, so `P` can be
 replaced by the unary `min |d| P` (`capPrecision`) without changing the residue. The bounds carry
 over.
@@ -129,17 +131,22 @@ def weightMod (P : ℕ) (d : ExplicitTensorNetwork ℕ) (word : List Bool) : ℕ
   d.vertices.foldl (fun acc v => acc * entry v.2 (v.1.map fun i => word.getD i false) % 2 ^ P)
     (1 % 2 ^ P)
 
+/-- The explicit network component of a contraction input `(P, r, d)`. -/
+abbrev inputNetwork (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ExplicitTensorNetwork ℕ := x.2.2
+
 /-- One step of direct summation, as a `BooleanFold` body: add the weight of the current word to
 the accumulator modulo `2 ^ P`, retaining the precision `P` and the network. -/
-def sumStep (s : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ)) :
-    (ℕ × ExplicitTensorNetwork ℕ) × ℕ :=
-  (s.2.1, (s.2.2 + weightMod s.2.1.1 s.2.1.2 s.1.2) % 2 ^ s.2.1.1)
+def sumStep : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ) →
+    (ℕ × ExplicitTensorNetwork ℕ) × ℕ
+  | ((_, word), ((P, d), acc)) => ((P, d), (acc + weightMod P d word) % 2 ^ P)
 
 /-- **Direct summation** on the input `(P, r, d)`: stream over the `2 ^ m` assignments to the `m`
 edges of `d`, accumulating their weights modulo `2 ^ P`. The number `r` of row vertices is not
 used. -/
-def directContraction (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
-  (BooleanFold.run sumStep x.2.2.numEdges ((x.1, x.2.2), 0)).2.2.2
+def directContraction : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ
+  | (P, _, d) =>
+    let (_, _, (_, acc)) := BooleanFold.run sumStep d.numEdges ((P, d), 0)
+    acc
 
 /-! ### Input encoding -/
 
@@ -147,47 +154,29 @@ def directContraction (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ :=
 vertices, each the pair of its list of ports and its table, as lists of binary numbers. -/
 def encExplicitNetwork : ExplicitTensorNetwork ℕ ↪ List Bool :=
   encOfEquiv DescribedNetwork.equivProd
-    (encPair encUnary (encList (encPair (encList encNat) (encList encNat))))
+    (encProd encUnary (encList (encProd (encList encNat) (encList encNat))))
 
 /-- **The encoding of a contraction input `(P, r, d)`**: the precision `P` in unary, then the
 number `r` of row vertices in binary and the network (`encExplicitNetwork`). -/
 def encContractionInput : ℕ × ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encUnary (encPair encNat encExplicitNetwork)
+  encProd encUnary (encProd encNat encExplicitNetwork)
 
 /-! ### Correctness -/
-
-private theorem foldl_mul_mod {α : Type*} (f : α → ℕ) (m : ℕ) (l : List α) (a : ℕ) :
-    l.foldl (fun acc v => acc * f v % m) (a % m) = a * (l.map f).prod % m := by
-  induction l generalizing a with
-  | nil => simp
-  | cons v l ih =>
-    rw [List.foldl_cons, Nat.mod_mul_mod, ih, List.map_cons, List.prod_cons, Nat.mul_assoc]
-
-private theorem getD_ofFn {n : ℕ} (x : Fin n → Bool) (i : ℕ) :
-    (List.ofFn x).getD i false = if h : i < n then x ⟨i, h⟩ else false := by
-  by_cases h : i < n
-  · rw [dite_eq_left h, List.getD_eq_getElem _ _ (by simpa using h), List.getElem_ofFn]
-  · rw [dite_eq_right h, List.getD_eq_default _ _ (by simp only [List.length_ofFn]; omega)]
 
 /-- **The weight of an assignment.** On the word of an assignment `x` to the edges, `weightMod` is
 the product of the table entries at the bits on the ports, modulo `2 ^ P`. -/
 theorem weightMod_ofFn (P : ℕ) (d : ExplicitTensorNetwork ℕ) (x : Fin d.numEdges → Bool) :
     weightMod P d (List.ofFn x) =
       (d.vertices.map fun v => entry v.2 (d.portBits x v.1)).prod % 2 ^ P := by
-  rw [weightMod, foldl_mul_mod, Nat.one_mul]
-  simp only [portBits, getD_ofFn]
+  rw [weightMod, Nat.foldl_mul_mod, Nat.one_mul]
+  simp only [portBits, List.getD_ofFn_eq_dite]
 
 private theorem foldl_sumStep (P n : ℕ) (d : ExplicitTensorNetwork ℕ) (words : List (List Bool))
     (a : ℕ) :
     words.foldl (fun acc word => sumStep ((n, word), acc)) ((P, d), a % 2 ^ P) =
       ((P, d), (a + (words.map (weightMod P d)).sum) % 2 ^ P) := by
-  induction words generalizing a with
-  | nil => simp
-  | cons w ws ih =>
-    rw [List.foldl_cons]
-    change ws.foldl (fun acc word => sumStep ((n, word), acc))
-      ((P, d), (a % 2 ^ P + weightMod P d w) % 2 ^ P) = _
-    rw [Nat.mod_add_mod, ih, List.map_cons, List.sum_cons, Nat.add_assoc]
+  rw [← Nat.foldl_add_mod]
+  exact List.foldl_hom (fun acc => ((P, d), acc)) (fun _ _ => rfl)
 
 private theorem sum_enumList (n : ℕ) (g : List Bool → ℕ) :
     ((enumList n).map g).sum = ∑ σ : BitString n, g (List.ofFn σ) := by
@@ -200,8 +189,8 @@ theorem directContraction_eq (P r : ℕ) (d : ExplicitTensorNetwork ℕ) :
     directContraction (P, r, d) = d.contraction % 2 ^ P := by
   have h := foldl_sumStep P d.numEdges d (enumList d.numEdges) 0
   rw [Nat.zero_mod] at h
-  rw [directContraction, BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList,
-    contraction]
+  change (BooleanFold.accumulator (BooleanFold.run sumStep d.numEdges ((P, d), 0))).2 = _
+  rw [BooleanFold.run_accumulator, h, Nat.zero_add, sum_enumList, contraction]
   simp only [weightMod_ofFn]
   exact (Finset.sum_nat_mod _ _ _).symm
 
@@ -210,13 +199,13 @@ theorem directContraction_eq (P r : ℕ) (d : ExplicitTensorNetwork ℕ) :
 /-- The vertices of an explicit network over `ℕ`: a list of framed vertices, each the framed list
 of its ports followed by its table, the entries of both framed binary numbers (`encNat`). -/
 private abbrev encVertices : List (List ℕ × List ℕ) ↪ List Bool :=
-  encList (encPair (encList encNat) (encList encNat))
+  encList (encProd (encList encNat) (encList encNat))
 
 /-- The encoding of `((P, d), word)` for `weightMod`: the precision `P` in unary (framed) paired
 with the network `d` (`encExplicitNetwork`), that pair framed, followed by the current assignment
 bit word `word` unframed (`encBits`). -/
 abbrev encWeightInput : (ℕ × ExplicitTensorNetwork ℕ) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encExplicitNetwork) encBits
+  encProd (encProd encUnary encExplicitNetwork) encBits
 
 /-- The vertices of a network, read from its encoding. -/
 private theorem vertices_polyTime :
@@ -231,35 +220,35 @@ theorem weightMod_polyTime :
       weightMod q.1.1 q.1.2 q.2) encWeightInput encNat := by
   -- The modulus `2 ^ P`, the vertices and the word.
   have hP := (ComputableInPolyTime.fst encUnary encExplicitNetwork).comp
-    (ComputableInPolyTime.fst (encPair encUnary encExplicitNetwork) encBits)
+    (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits)
   have hmod := ComputableInPolyTime.binary_two_pow.comp hP
   have hverts := vertices_polyTime.comp ((ComputableInPolyTime.snd encUnary encExplicitNetwork).comp
-    (ComputableInPolyTime.fst (encPair encUnary encExplicitNetwork) encBits))
+    (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits))
   have hinit : ComputableInPolyTime (fun q : (ℕ × ExplicitTensorNetwork ℕ) × List Bool =>
       1 % 2 ^ q.1.1) encWeightInput encNat :=
     (ComputableInPolyTime.snd encNat encNat).comp
       (ComputableInPolyTime.binary_divMod.comp ((ComputableInPolyTime.const 1).prod hmod))
   -- One step of the product: multiply by the entry at the bits on the ports, modulo `2 ^ P`.
-  let encStep := encPair (encPair encWeightInput encNat) (encPair (encList encNat) (encList encNat))
+  let encStep := encProd (encProd encWeightInput encNat) (encProd (encList encNat) (encList encNat))
   have hq : ComputableInPolyTime
       (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) => p.1.1)
       encStep encWeightInput :=
     (ComputableInPolyTime.fst encWeightInput encNat).comp
-      (ComputableInPolyTime.fst (encPair encWeightInput encNat) _)
+      (ComputableInPolyTime.fst (encProd encWeightInput encNat) _)
   have hacc : ComputableInPolyTime
       (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) => p.1.2)
       encStep encNat :=
     (ComputableInPolyTime.snd encWeightInput encNat).comp
-      (ComputableInPolyTime.fst (encPair encWeightInput encNat) _)
-  have hv := ComputableInPolyTime.snd (encPair encWeightInput encNat)
-    (encPair (encList encNat) (encList encNat))
+      (ComputableInPolyTime.fst (encProd encWeightInput encNat) _)
+  have hv := ComputableInPolyTime.snd (encProd encWeightInput encNat)
+    (encProd (encList encNat) (encList encNat))
   have hports := (ComputableInPolyTime.fst (encList encNat) (encList encNat)).comp hv
   have htable := (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hv
   have hbit : ComputableInPolyTime
       (fun z : ((((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ)) × ℕ =>
-        z.1.1.1.2.getD z.2 false) (encPair encStep encNat) encBool :=
+        z.1.1.1.2.getD z.2 false) (encProd encStep encNat) encBool :=
     ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-      ((ComputableInPolyTime.snd (encPair encUnary encExplicitNetwork) encBits).comp
+      ((ComputableInPolyTime.snd (encProd encUnary encExplicitNetwork) encBits).comp
         (hq.comp (ComputableInPolyTime.fst encStep encNat)))
       (ComputableInPolyTime.snd encStep encNat)
   have hbits := ComputableInPolyTime.listToBits.comp
@@ -270,7 +259,7 @@ theorem weightMod_polyTime :
     htable hindex
   have hstepMod := ComputableInPolyTime.binary_two_pow.comp
     ((ComputableInPolyTime.fst encUnary encExplicitNetwork).comp
-    ((ComputableInPolyTime.fst (encPair encUnary encExplicitNetwork) encBits).comp hq))
+    ((ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits).comp hq))
   have hstep : ComputableInPolyTime
       (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) =>
         p.1.2 * entry p.2.2 (p.2.1.map fun i => p.1.1.2.getD i false) % 2 ^ p.1.1.1.1)
@@ -281,12 +270,12 @@ theorem weightMod_polyTime :
     refine ComputableInPolyTime.of_enc_eq h fun p => ?_
     simp only [Function.comp_def, entry, lsbValue_eq_binaryValue_reverse]
   have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
-    (encA := encPair (encList encNat) (encList encNat)) (encL := encVertices)
+    (encA := encProd (encList encNat) (encList encNat)) (encL := encVertices)
     (step := fun q acc v => acc * entry v.2 (v.1.map fun i => q.2.getD i false) % 2 ^ q.1.1)
     hinit ⟨hverts, hstep, inferInstance, inferInstance⟩
     (growth := fun q => q.1.1)
     ⟨PolyBounded.of_forall_le 1 1 fun q => by
-      simp only [length_encPair, encUnary_apply, List.length_replicate, pow_one, one_mul]; omega,
+      simp only [length_encProd, encUnary_apply, List.length_replicate, pow_one, one_mul]; omega,
       fun q acc v _ => (length_encNat_le_of_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))).trans
         (Nat.le_add_left _ _)⟩
   exact hfold
@@ -295,17 +284,17 @@ theorem weightMod_polyTime :
 (framed) paired with the network `d` (`encExplicitNetwork`), that pair framed, followed by the
 accumulator `acc` in binary (`encNat`, unframed). -/
 abbrev encSumState : (ℕ × ExplicitTensorNetwork ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair encUnary encExplicitNetwork) encNat
+  encProd (encProd encUnary encExplicitNetwork) encNat
 
 /-- **One step of direct summation is computable in polynomial time**, in the encoding of the
 `BooleanFold` callback input: the width and the current word, and the live state. -/
 theorem sumStep_polyTime :
-    ComputableInPolyTime sumStep (encPair (encPair encUnary encBits) encSumState) encSumState := by
-  have hstate := ComputableInPolyTime.snd (encPair encUnary encBits) encSumState
-  have hpd := (ComputableInPolyTime.fst (encPair encUnary encExplicitNetwork) encNat).comp hstate
-  have hacc := (ComputableInPolyTime.snd (encPair encUnary encExplicitNetwork) encNat).comp hstate
+    ComputableInPolyTime sumStep (encProd (encProd encUnary encBits) encSumState) encSumState := by
+  have hstate := ComputableInPolyTime.snd (encProd encUnary encBits) encSumState
+  have hpd := (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encNat).comp hstate
+  have hacc := (ComputableInPolyTime.snd (encProd encUnary encExplicitNetwork) encNat).comp hstate
   have hword := (ComputableInPolyTime.snd encUnary encBits).comp
-    (ComputableInPolyTime.fst (encPair encUnary encBits) encSumState)
+    (ComputableInPolyTime.fst (encProd encUnary encBits) encSumState)
   have hweight := weightMod_polyTime.comp (hpd.prod hword)
   have hmod := ComputableInPolyTime.binary_two_pow.comp
     ((ComputableInPolyTime.fst encUnary encExplicitNetwork).comp hpd)
@@ -320,10 +309,12 @@ theorem sumStep_polyTime :
 and the accumulator is the sum of the weights of the visited words modulo `2 ^ P`, so it stays
 below `2 ^ P`. -/
 theorem runPrefix_sumStep (P : ℕ) (d : ExplicitTensorNetwork ℕ) (j : ℕ) :
-    (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 =
+    let (_, _, acc) := BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)
+    acc =
       ((P, d), (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum % 2 ^ P) := by
   have h := foldl_sumStep P d.numEdges d ((List.range j).map (lowBits d.numEdges)) 0
   rw [Nat.zero_mod, Nat.zero_add] at h
+  change BooleanFold.accumulator (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)) = _
   rw [BooleanFold.prefix_accumulator, ← h, List.foldl_map]
 
 /-- The width of the loop: the number of edges, in unary. -/
@@ -333,7 +324,7 @@ theorem numEdges_polyTime :
   (ComputableInPolyTime.fst encUnary encVertices).comp
     ((ComputableInPolyTime.of_eq (f := DescribedNetwork.equivProd) fun _ => rfl).comp
       ((ComputableInPolyTime.snd encNat encExplicitNetwork).comp
-        (ComputableInPolyTime.snd encUnary (encPair encNat encExplicitNetwork))))
+        (ComputableInPolyTime.snd encUnary (encProd encNat encExplicitNetwork))))
 
 /-- The initial live state: the precision, the network and a zero accumulator. -/
 theorem initial_polyTime :
@@ -359,7 +350,8 @@ private theorem length_runPrefix_sumStep_le (x : ℕ × ℕ × ExplicitTensorNet
     (encSumState (BooleanFold.runPrefix sumStep x.2.2.numEdges j ((x.1, x.2.2), 0)).2.2).length ≤
       3 * (encContractionInput x).length := by
   obtain ⟨P, r, d⟩ := x
-  rw [runPrefix_sumStep]
+  rw [show (BooleanFold.runPrefix sumStep d.numEdges j ((P, d), 0)).2.2 = _ from
+    runPrefix_sumStep P d j]
   have h := length_encNat_le_of_lt_two_pow
     (Nat.mod_lt (((List.range j).map (lowBits d.numEdges)).map (weightMod P d)).sum
       (Nat.two_pow_pos P))
@@ -372,7 +364,7 @@ theorem directContractionCertificate_bounds :
     PolyBounded (fun x => (encContractionInput x).length) directContractionCertificate.space ∧
       ∃ T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ,
         PolyBounded (fun x => (encContractionInput x).length) T ∧
-        ∀ x, directContractionCertificate.time x ≤ (2 ^ x.2.2.numEdges + 1) * T x :=
+        ∀ x, directContractionCertificate.time x ≤ (2 ^ (inputNetwork x).numEdges + 1) * T x :=
   BooleanFold.certificate_bounds (NativeCertificate.ofPolyTime_isPolynomial numEdges_polyTime)
     (NativeCertificate.ofPolyTime_isPolynomial initial_polyTime)
     (NativeCertificate.ofPolyTime_isPolynomial sumStep_polyTime)
@@ -384,21 +376,21 @@ private theorem exists_le_of_bounds {enc : ℕ × ℕ × ExplicitTensorNetwork �
     {time space T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ}
     (hspace : PolyBounded (fun x => (enc x).length) space)
     (hT : PolyBounded (fun x => (enc x).length) T)
-    (htime : ∀ x, time x ≤ (2 ^ x.2.2.numEdges + 1) * T x) :
-    ∃ K : ℕ, ∀ x, time x ≤ K * ((enc x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+    (htime : ∀ x, time x ≤ (2 ^ (inputNetwork x).numEdges + 1) * T x) :
+    ∃ K : ℕ, ∀ x, time x ≤ K * ((enc x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
       space x ≤ K * ((enc x).length + 1) ^ K := by
   obtain ⟨ct, dt, hct⟩ := hT.exists_le
   obtain ⟨cs, ds, hcs⟩ := hspace.exists_le
   refine ⟨2 * ct + cs + dt + ds, fun x => ⟨?_, ?_⟩⟩
-  · have h1 : 2 ^ x.2.2.numEdges + 1 ≤ 2 * 2 ^ x.2.2.numEdges := by
-      have := Nat.one_le_two_pow (n := x.2.2.numEdges)
+  · have h1 : 2 ^ (inputNetwork x).numEdges + 1 ≤ 2 * 2 ^ (inputNetwork x).numEdges := by
+      have := Nat.one_le_two_pow (n := (inputNetwork x).numEdges)
       omega
     have h2 : ((enc x).length + 1) ^ dt ≤ ((enc x).length + 1) ^ (2 * ct + cs + dt + ds) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
     calc time x
-        ≤ (2 * 2 ^ x.2.2.numEdges) * (ct * ((enc x).length + 1) ^ dt) :=
+        ≤ (2 * 2 ^ (inputNetwork x).numEdges) * (ct * ((enc x).length + 1) ^ dt) :=
           (htime x).trans (Nat.mul_le_mul h1 (hct x))
-      _ = 2 * ct * ((enc x).length + 1) ^ dt * 2 ^ x.2.2.numEdges := by ac_rfl
+      _ = 2 * ct * ((enc x).length + 1) ^ dt * 2 ^ (inputNetwork x).numEdges := by ac_rfl
       _ ≤ _ := Nat.mul_le_mul_right _ (Nat.mul_le_mul (by omega) h2)
   · exact (hcs x).trans (Nat.mul_le_mul (by omega)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)))
@@ -411,7 +403,7 @@ contraction contract. -/
 theorem exists_directContractionCertificate_le :
     ∃ K : ℕ, ∀ x : ℕ × ℕ × ExplicitTensorNetwork ℕ,
       directContractionCertificate.time x ≤
-          K * ((encContractionInput x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+          K * ((encContractionInput x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
         directContractionCertificate.space x ≤ K * ((encContractionInput x).length + 1) ^ K :=
   let ⟨hspace, _, hT, htime⟩ := directContractionCertificate_bounds
   exists_le_of_bounds hspace hT htime
@@ -446,7 +438,7 @@ summation keeps its bounds. -/
 binary (`encNat`), framed, then the number `r` of row vertices in binary (`encNat`), framed, and
 the network `d` (`encExplicitNetwork`), unframed. -/
 abbrev encBinaryInput : ℕ × ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat (encPair encNat encExplicitNetwork)
+  encProd encNat (encProd encNat encExplicitNetwork)
 
 private theorem sum_lt_two_pow_length (t : List ℕ) : t.sum < 2 ^ (encList encNat t).length := by
   induction t with
@@ -488,7 +480,7 @@ private theorem prod_le_two_pow_length (vs : List (List ℕ × List ℕ)) (f : L
     have hlen : (encVertices (v :: vs)).length =
         2 * (2 * (encList encNat v.1).length + 1 + (encList encNat v.2).length) + 1 +
           (encVertices vs).length := by
-      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList, length_encPair]
+      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList, length_encProd]
     rw [List.map_cons, List.prod_cons, hlen]
     calc f v * (vs.map f).prod
         ≤ 2 ^ (encList encNat v.2).length * 2 ^ (encVertices vs).length := Nat.mul_le_mul hv hvs
@@ -505,8 +497,8 @@ theorem contraction_lt_two_pow_length (d : ExplicitTensorNetwork ℕ) :
     prod_le_two_pow_length _ _ fun v _ => entry_le_sum _ _
   have hlen : (encExplicitNetwork d).length =
       2 * d.numEdges + 1 + (encVertices d.vertices).length := by
-    change (encPair encUnary encVertices (d.numEdges, d.vertices)).length = _
-    rw [length_encPair, encUnary_apply, List.length_replicate]
+    change (encProd encUnary encVertices (d.numEdges, d.vertices)).length = _
+    rw [length_encProd, encUnary_apply, List.length_replicate]
   calc d.contraction
       ≤ ∑ _x : Fin d.numEdges → Bool, 2 ^ (encVertices d.vertices).length :=
         Finset.sum_le_sum fun x _ => hw x
@@ -526,28 +518,28 @@ theorem contraction_mod_two_pow_min (P : ℕ) (d : ExplicitTensorNetwork ℕ) :
 
 /-- Cap the precision at the encoded length of the network. -/
 def capPrecision (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ × ℕ × ExplicitTensorNetwork ℕ :=
-  (min (encExplicitNetwork x.2.2).length x.1, x.2)
+  (min (encExplicitNetwork (inputNetwork x)).length x.1, x.2)
 
 /-- **Capping is computable in polynomial time**, from the precision in binary to the capped
 precision in unary. -/
 theorem capPrecision_polyTime :
     ComputableInPolyTime capPrecision encBinaryInput encContractionInput := by
-  have hrd := ComputableInPolyTime.snd encNat (encPair encNat encExplicitNetwork)
+  have hrd := ComputableInPolyTime.snd encNat (encProd encNat encExplicitNetwork)
   have hd := (ComputableInPolyTime.snd encNat encExplicitNetwork).comp hrd
   have hbits : ComputableInPolyTime (fun d : ExplicitTensorNetwork ℕ => encExplicitNetwork d)
       encExplicitNetwork encBits := ComputableInPolyTime.of_eq fun _ => rfl
   have hlen := ComputableInPolyTime.length_bits_comp (hbits.comp hd)
   exact (ComputableInPolyTime.binary_min_unary' hlen
-    (ComputableInPolyTime.fst encNat (encPair encNat encExplicitNetwork))).prod hrd
+    (ComputableInPolyTime.fst encNat (encProd encNat encExplicitNetwork))).prod hrd
 
 /-- **Direct summation with the precision in binary**: cap the precision, then sum directly. The
 input `(P, r, d)` is encoded as `P` in binary, then `r` in binary and the network, and the output is
 `d.contraction % 2 ^ P` in binary. -/
 noncomputable def directContractionBinaryCertificate :
-    NativeCertificate (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ => x.2.2.contraction % 2 ^ x.1)
-      encBinaryInput encNat :=
+    NativeCertificate (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ =>
+      (inputNetwork x).contraction % 2 ^ x.1) encBinaryInput encNat :=
   (directContractionCertificate.comp (NativeCertificate.ofPolyTime capPrecision_polyTime)).congr
-    fun x => (directContraction_eq _ x.2.1 x.2.2).trans (contraction_mod_two_pow_min x.1 x.2.2)
+    fun (P, r, d) => (directContraction_eq _ r d).trans (contraction_mod_two_pow_min P d)
 
 /-- **The bounds of direct summation with the precision in binary**, on every input `(P, r, d)`:
 polynomial workspace in the input length, and time `2 ^ m + 1` times a polynomial in the input
@@ -556,7 +548,8 @@ theorem directContractionBinaryCertificate_bounds :
     PolyBounded (fun x => (encBinaryInput x).length) directContractionBinaryCertificate.space ∧
       ∃ T : ℕ × ℕ × ExplicitTensorNetwork ℕ → ℕ,
         PolyBounded (fun x => (encBinaryInput x).length) T ∧
-        ∀ x, directContractionBinaryCertificate.time x ≤ (2 ^ x.2.2.numEdges + 1) * T x := by
+        ∀ x, directContractionBinaryCertificate.time x ≤
+          (2 ^ (inputNetwork x).numEdges + 1) * T x := by
   obtain ⟨hspace, T, hT, htime⟩ := directContractionCertificate_bounds
   have hcap := NativeCertificate.ofPolyTime_isPolynomial capPrecision_polyTime
   have hlen : PolyBounded (fun x => (encBinaryInput x).length)
@@ -576,7 +569,7 @@ such that on every input the time is at most `K (n + 1) ^ K 2 ^ m` and the works
 theorem exists_directContractionBinaryCertificate_le :
     ∃ K : ℕ, ∀ x : ℕ × ℕ × ExplicitTensorNetwork ℕ,
       directContractionBinaryCertificate.time x ≤
-          K * ((encBinaryInput x).length + 1) ^ K * 2 ^ x.2.2.numEdges ∧
+          K * ((encBinaryInput x).length + 1) ^ K * 2 ^ (inputNetwork x).numEdges ∧
         directContractionBinaryCertificate.space x ≤ K * ((encBinaryInput x).length + 1) ^ K :=
   let ⟨hspace, _, hT, htime⟩ := directContractionBinaryCertificate_bounds
   exists_le_of_bounds hspace hT htime

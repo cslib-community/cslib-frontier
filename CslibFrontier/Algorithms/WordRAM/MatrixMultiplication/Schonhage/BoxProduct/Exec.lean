@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Restore
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Geometry
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Tiles
-import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Complete native routed products using one shared box geometry
@@ -83,39 +82,32 @@ theorem exec_fromSnapshot {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : 
   obtain ⟨r, old, hr, rp, rt, rg, re, rv, ro, rs, rf⟩ :=
     exec_frontFromSnapshot hw hm bits X Y qs original x hsource xp xt hheader hsnapshot
       hX hY hbits hmag hfit
-  obtain ⟨g, hg, gp, gb, gi, gg, gf⟩ := exec_prepareGeometry r rp rt hfit
-  have ggroups : QueriedProduct.SavedGroups L m N qs.length old g.mem :=
-    rg.reframe (fun p hp hb => gf p (by omega))
-  have genc : QueriedProduct.EncodedBands hm X Y g.mem :=
-    re.reframe (fun p hp => gf p (by omega))
-  have gs (j : ℕ) (hj : j < QueriedProduct.inputEnd m N qs.length) :
-      g.mem (QueriedProduct.snapshotBase L m N qs.length + j) = original j :=
-    (gf _ (by omega)).trans (rs j hj)
-  obtain ⟨v, hv, vp, vb, vg, _, _, va, vf⟩ :=
-    exec_evaluateTiles hw hm ht X Y qs old g gp gb gi ggroups genc gg
-      (fun i => (rv i).1) ro hX hY hmag hfit
-  have vs (j : ℕ) (hj : j < QueriedProduct.inputEnd m N qs.length) :
-      v.mem (QueriedProduct.snapshotBase L m N qs.length + j) = original j :=
-    (vf _ (by omega) (by omega)).trans (gs j hj)
-  obtain ⟨o, ho, op, oa, oframe⟩ := QueriedProduct.exec_reconstruct X Y qs old v vp vg
-    (fun i => (rv i).2) va (old_fits hfit)
-  have ot : o.regs BoxProduct.Reg.threshold = t := by regs_frame
-  have os (j : ℕ) (hj : j < QueriedProduct.inputEnd m N qs.length) :
-      o.mem (QueriedProduct.snapshotBase L m N qs.length + j) = original j :=
-    (oframe _ (Or.inl (by omega))).trans (vs j hj)
-  obtain ⟨y, hy, yp, ym⟩ := exec_restoreInput o op ot hfit
-  refine ⟨y, (hr.seq (hg.seq (hv.seq (ho.seq hy)))).mono (by unfold snapshotTimeBound; omega),
-    yp, by regs_frame, fun i => ?_, fun a ha => ?_, by rw [ym, Function.update_self],
-    fun a ha => ?_⟩
-  · rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega)]
-    exact oa i
-  · rw [ym, Function.update_of_ne (by omega)]
-    have hread := ArrayCopy.copyPrefix_read (mem := o.mem)
-      (src := QueriedProduct.snapshotBase L m N qs.length) (dst := 0) ha
-    simpa only [Nat.zero_add] using hread.trans (os a ha)
-  · rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega),
-      oframe _ (Or.inr (by unfold QueriedProduct.scratchBase; omega)),
-      vf _ (by omega) (by omega), gf _ (by omega), rf _ (Or.inr (by omega))]
+  refine WP.exists_execWithin ?_
+  unfold programFromSnapshot
+  wram_call hr
+  wram_call (exec_prepareGeometry r rp rt hfit) with g ⟨gp, gb, gi, gg, gf⟩
+  wram_call (exec_evaluateTiles hw hm ht X Y qs old g gp gb gi
+      (rg.reframe fun p hp hb => gf p (by omega)) (re.reframe fun p hp => gf p (by omega)) gg
+      (fun i => (rv i).1) ro hX hY hmag hfit) with v ⟨vp, vb, vg, _, _, va, vf⟩
+  wram_call (QueriedProduct.exec_reconstruct X Y qs old v vp vg (fun i => (rv i).2) va
+      (old_fits hfit)) with o ⟨op, oa, oframe⟩
+  wram_call (exec_restoreInput o op (by regs_frame) hfit) with y ⟨yp, ym⟩
+  refine ⟨by unfold snapshotTimeBound; omega, yp, by regs_frame,
+    fun i => by
+      rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega)]
+      exact oa i,
+    fun a ha => by
+      rw [ym, Function.update_of_ne (by omega)]
+      have hread := ArrayCopy.copyPrefix_read (mem := o.mem)
+        (src := QueriedProduct.snapshotBase L m N qs.length) (dst := 0) ha
+      simpa only [Nat.zero_add] using hread.trans
+        ((oframe _ (Or.inl (by omega))).trans ((vf _ (by omega) (by omega)).trans
+          ((gf _ (by omega)).trans (rs a ha)))),
+    by rw [ym, Function.update_self],
+    fun a ha => by
+      rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega),
+        oframe _ (Or.inr (by unfold QueriedProduct.scratchBase; omega)),
+        vf _ (by omega) (by omega), gf _ (by omega), rf _ (Or.inr (by omega))]⟩
 
 /-- One fixed native program computes exact original-order signed matrix products from
 only original words. Neither routing, encoding, box geometry, execution nor time is supplied. -/
@@ -143,18 +135,17 @@ theorem exec {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t ≤ m) (bit
         unfold QueriedProduct.inputEnd at horder; omega))).trans
           (hinput a ha (by unfold QueriedProduct.inputEnd; omega)))
       ss hX hY hbits hmag hfit
-  refine ⟨y, ?_, yp, yt, ya, ?_⟩
-  · obtain ⟨u, A, B, hu, hs, hAB⟩ := ExecWithin.seq_iff.mp hs
-    obtain ⟨p, C, E, hp, hs, hCE⟩ := ExecWithin.seq_iff.mp hs
-    obtain ⟨l, F, G, hl, hs, hFG⟩ := ExecWithin.seq_iff.mp hs
-    obtain ⟨r, H, I, hr, hy, hHI⟩ := ExecWithin.seq_iff.mp hy
-    obtain ⟨v, J, K, hv, hf, hJK⟩ := ExecWithin.seq_iff.mp hr
-    exact ((hu.seq ((hp.seq (hl.seq (hs.seq hv))).seq hf)).seq hy).mono (by
-      unfold timeBound snapshotTimeBound frontTime snapshotFrontTime QueriedProduct.routingTimeBound
-        QueriedProduct.snapshotTime QueriedProduct.routingFromSnapshotTime at *
-      omega)
-  · intro a ha
-    rcases lt_trichotomy a (QueriedProduct.inputEnd m N qs.length) with hi | rfl | hi
+  refine ⟨y, ?_, yp, yt, ya, fun a ha => ?_⟩
+  · exact match hs, hy with
+      | ⟨_, hhs, Cslib.Program.Exec.seq hu (.seq hp (.seq hl hs))⟩,
+        ⟨_, hhy, Cslib.Program.Exec.seq (.seq hr hf) ht⟩ =>
+        ⟨_, by
+            unfold timeBound snapshotTimeBound frontTime snapshotFrontTime
+              QueriedProduct.routingTimeBound QueriedProduct.snapshotTime
+              QueriedProduct.routingFromSnapshotTime at *
+            omega,
+          .seq (.seq hu (.seq (.seq hp (.seq hl (.seq hs hr))) hf)) ht⟩
+  · rcases lt_trichotomy a (QueriedProduct.inputEnd m N qs.length) with hi | rfl | hi
     · exact yi a hi
     · exact ythreshold.trans hthreshold.symm
     · rw [yf a (by omega)]

@@ -25,12 +25,14 @@ This module provides two focused, deterministic tactics that keep intermediate g
 couplings explicit in the proof script while removing routine triangle, symmetry, coercion, and
 bind-coupling plumbing:
 
-* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound along an
-  explicit list of intermediate games or distributions, with optional `using [...]` hop discharge
-  handling symmetry (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`,
-  `CloseTo.refl`), and `ℝ≥0 → ℝ` coercion.
+* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound (including
+  `Experiment.advantage` and `Experiment.succProbability`) along an explicit list of intermediate
+  games or distributions, with optional `using [...]` hop discharge handling symmetry
+  (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`, `CloseTo.refl`), and
+  `ℝ≥0 → ℝ` coercion.
 * `peel_binds`: normalize visible monadic sampling chains and peel shared `PMF.bind` and
-  `Game.runStatelessOracle` stages on `Game.advantage`, `CloseTo`, or `PMF` equality goals,
+  `Game.runStatelessOracle` stages on `Game.advantage`, `Encryption.advantage`,
+  `Experiment.advantage`, `CloseTo`, or `PMF` equality goals,
   introducing each draw `x` together with `x_mem : x ∈ μ.support`. A leading draw can align with
   any independent later draw using the same bind-chain engine as `pmf_swap` and `pmf_hoist`, with
   the stateless-oracle commutation rules supplied by this module.
@@ -204,10 +206,17 @@ private structure BinaryPMFTarget where
   /-- Rebuild the proposition with updated `(lhs', rhs')`. -/
   rebuild : Expr → Expr → MetaM Expr
 
+/-- Unfold reducible game/experiment advantage and success-probability abbreviations. -/
+private meta def expandGameAbbrevs (e : Expr) : MetaM Expr :=
+  deltaExpand e fun n =>
+    n == ``Cslib.Crypto.Encryption.advantage ||
+    n == ``Cslib.Crypto.Experiment.advantage ||
+    n == ``Cslib.Crypto.Experiment.succProbability
+
 /-- Decompose a proposition into `(L, R, rebuild)` for `Game.advantage`, `Encryption.advantage`,
-`CloseTo`, or `PMF` equality. -/
+`Experiment.advantage`, `CloseTo`, or `PMF` equality. -/
 private meta def decomposePMFTarget? (prop : Expr) : MetaM (Option BinaryPMFTarget) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
     let args := p.getAppArgs
@@ -297,7 +306,7 @@ private inductive PeelMode where
 
 private meta def classifyPeelGoal? (prop : Expr) :
     MetaM (Option (PeelMode × BinaryPMFTarget)) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let some dec ← decomposePMFTarget? p0 | return none
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
@@ -349,8 +358,7 @@ private meta def peelOneStageCore? (goal : MVarId) (reqName? : Option Name) :
   let mut curGoal := goal
   let mut curL := LNorm
   let mut curR := RNorm
-  if hLNorm?.isSome || hRNorm?.isSome || (← deltaExpand origTarget
-      (· == ``Cslib.Crypto.Encryption.advantage)) != origTarget then
+  if hLNorm?.isSome || hRNorm?.isSome || (← expandGameAbbrevs origTarget) != origTarget then
     let (normProp, hNormEq) ← mkRebuildEq origTarget dec LNorm RNorm hLNorm? hRNorm?
     curGoal ← curGoal.replaceTargetEq normProp hNormEq
   let some sLInit ← parseStage? ctx curL | return none
@@ -449,8 +457,8 @@ private meta def peelOneStage? (goal : MVarId) (reqName? : Option Name) :
 syntax peelBinder := ident <|> "_"
 
 /-- Peel shared leading `PMF.bind` and `Game.runStatelessOracle` stages on `Game.advantage`,
-`Encryption.advantage`, `CloseTo`, or `PMF` equality goals, introducing each draw `x` and its
-support witness `x_mem : x ∈ μ.support`.
+`Encryption.advantage`, `Experiment.advantage`, `CloseTo`, or `PMF` equality goals, introducing
+each draw `x` and its support witness `x_mem : x ∈ μ.support`.
 
 * `peel_binds` peels all shared leading stages. When they differ, it brings a matching
   independent stage to the front from anywhere in the opposite sampling chain. Matching leading
@@ -516,7 +524,7 @@ and return the transformed `MVarId`. -/
 private meta def prepareGameTransGoal (goal : MVarId) : MetaM (MVarId × ParsedHopGoal) :=
   goal.withContext do
     let orig ← instantiateMVars (← goal.getType)
-    let unfolded ← deltaExpand orig (· == ``Cslib.Crypto.Encryption.advantage)
+    let unfolded ← expandGameAbbrevs orig
     let mut curGoal := goal
     let mut converted := false
     if unfolded != orig then
@@ -718,7 +726,7 @@ private meta def matchHopEndpoints (x y targetA targetB : Expr) : MetaM Bool := 
 unfolding `def` game bodies. -/
 private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
     (a b εMVar uExpr uTy : Expr) : MetaM Bool := do
-  let tc := (← whnfR uTy).cleanupAnnotations
+  let tc := (← whnfR (← expandGameAbbrevs uTy)).cleanupAnnotations
   if tc.isAppOfArity ``Eq 3 then
     let args := tc.getAppArgs
     let x := args[1]!
@@ -848,7 +856,8 @@ private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
             return true
   return false
 
-/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, trying direct
+/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, unfolding
+`Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`, and trying direct
 orientation, symmetric orientation (`advantage_comm` / `CloseTo.symm`), `ℝ≥0 → ℝ` coercion, and
 definitional/propositional equality (`A = B` or `B = A`). -/
 private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
@@ -1054,23 +1063,26 @@ syntax gameTransMids := ("[" term,* "]") <|> (term,+)
 /-- Bracketed list or single hop proof term for `game_trans ... using ...`. -/
 syntax gameTransUsing := ("[" term,* "]") <|> term
 
-/-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`,
-`Game.succProbability`, `(Game.succProbability : ℝ)`, or `CloseTo` goal across an explicit list of
-intermediate games or distributions:
+/-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`,
+`Game.succProbability`, `(Game.succProbability : ℝ)`, `Experiment.succProbability`, or `CloseTo`
+goal across an explicit list of intermediate games or distributions:
 
 * `game_trans [g₁, g₂, ...]` (or `game_trans g₁, g₂, ...`) creates one hop subgoal per step
   (`G₀ → g₁`, `g₁ → g₂`, ..., `gₘ → Gₖ`) followed by a trailing bound subgoal
-  `?ε₀ + ?ε₁ + ... + ?εₘ ≤ B`. One-sided `Game.succProbability G₀ ≤ B` goals (when `B` does not
-  already add `Game.succProbability G₁`) hop from `G₀` to `PMF.pure false` and accept
-  `Game.succProbability gₘ ≤ ε` hop proofs at `PMF.pure false`.
+  `?ε₀ + ?ε₁ + ... + ?εₘ ≤ B`. One-sided `Game.succProbability G₀ ≤ B` (or
+  `Experiment.succProbability e₀ ≤ B`) goals (when `B` does not already add another
+  `succProbability`) hop from `G₀` to `PMF.pure false` and accept `Game.succProbability gₘ ≤ ε` /
+  `Experiment.succProbability eₘ ≤ ε` hop proofs at `PMF.pure false`.
 * `game_trans [g₁, g₂] using [h₀, h₁, h₂]` discharges hop subgoals directly (use `_` to leave a
-  hop open), automatically orienting reversed `Game.advantage_comm` / `CloseTo.symm` bounds,
-  lifting `ℝ≥0` advantage bounds to `ℝ`, turning equalities `A = B` into `0` error, and closing
-  the trailing sum bound when it holds by `rfl`, `ac_rfl`, or `ring`.
-* `game_trans` (with no intermediates) unfolds `Encryption.advantage`, reduces
-  `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` to `Game.advantage G₀ G₁ ≤ B`, or
-  reduces `Game.succProbability G₀ ≤ B` to `Game.advantage G₀ (PMF.pure false) ≤ B`
-  (`game_trans using [h]` also closes a single hop up to symmetry). -/
+  hop open), unfolding `Encryption.advantage`, `Experiment.advantage`, and
+  `Experiment.succProbability`, automatically orienting reversed `Game.advantage_comm` /
+  `CloseTo.symm` bounds, lifting `ℝ≥0` advantage bounds to `ℝ`, turning equalities `A = B` into `0`
+  error, and closing the trailing sum bound when it holds by `rfl`, `ac_rfl`, or `ring`.
+* `game_trans` (with no intermediates) unfolds `Encryption.advantage`, `Experiment.advantage`, and
+  `Experiment.succProbability`, reduces `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` to
+  `Game.advantage G₀ G₁ ≤ B`, or reduces `Game.succProbability G₀ ≤ B` to
+  `Game.advantage G₀ (PMF.pure false) ≤ B` (`game_trans using [h]` also closes a single hop up to
+  symmetry). -/
 syntax (name := gameTrans) "game_trans" (ppSpace colGt gameTransMids)?
   (colGt " using " gameTransUsing)? : tactic
 

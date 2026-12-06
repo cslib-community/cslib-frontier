@@ -40,9 +40,8 @@ pieces nonhorizontal. Indexed segment-pair events are identified with actual con
 before the regularization bijection converts their parity to the reference rank bit.
 Both loop ends, parallel occurrences, isolates and declared vertex stars are retained.
 
-This is original finite polygonal geometry. Move realization, Hanani–Tutte and the
-converse recognition direction remain open under
-[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+The theorem `query_eq_true_iff_feasible` in `Correctness.lean` uses this necessity
+direction with move realization and polygonal Hanani–Tutte to characterize the query.
 -/
 
 public section

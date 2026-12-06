@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -204,13 +205,8 @@ theorem bpPrefixLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ}
   intro rt M bp rem b₀ s hle hev hodd hout
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   obtain ⟨_, hbp_adj, _, hbp_mono⟩ := backPrefix_spec M (capFrontWhp n_max) fbStart
@@ -405,10 +401,7 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
   intro rt M cb
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.1
-  have hbp_b_seg : base + offBackPtr c U V w n_max +
-      packedWords (M * cb) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hbp_b_seg := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.1
   have hbp_end : offBackPtr c U V w n_max +
       packedWords (M * cb) (globalPtrBits n_max) w = offBackAux c U V w n_max := rfl
   unfold fillBackPtrInnerLoopProg
@@ -609,13 +602,8 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
         s'.mem a = s₀.mem a) := by
   intro rt M cf cb bp rem b₀ s hle hprev hout
   have hw := henv.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hfb_end : offFbStart c U V w n_max +

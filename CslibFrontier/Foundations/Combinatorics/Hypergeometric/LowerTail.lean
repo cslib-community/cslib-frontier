@@ -13,6 +13,7 @@ public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -70,10 +71,7 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
   have hM_le : (M : ℝ) / (q : ℝ) ≤ 1 - p := by
     have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
     have hsum : (M : ℝ) + (A.card : ℝ) = (q : ℝ) := by
-      have hnat : M + A.card = q := by
-        simp [M, B, q, Finset.card_sdiff_of_subset (Finset.subset_univ A),
-          Nat.sub_add_cancel (Finset.card_le_univ A)]
-      exact_mod_cast hnat
+      exact_mod_cast (by dsimp only [M, q]; finset_card : M + A.card = q)
     rw [div_le_iff₀ hq_pos]
     linarith
   set s : ℝ := 4 * t
@@ -87,18 +85,7 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
       refine Finset.sum_lt_sum_of_nonempty hbad_ne fun S₁ hS₁ => ?_
       rw [Finset.mem_filter] at hS₁
       have hcardS₁ : S₁.card = r := (Finset.mem_powersetCard.mp hS₁.1).2
-      have hpart : (S₁ ∩ A).card + (S₁ ∩ B).card = r := by
-        have hdisj : Disjoint (S₁ ∩ A) (S₁ ∩ B) := by
-          rw [Finset.disjoint_left]
-          intro x hx1 hx2
-          simp only [Finset.mem_inter, B, Finset.mem_sdiff] at hx1 hx2
-          exact hx2.2.2 hx1.2
-        have hunion : (S₁ ∩ A) ∪ (S₁ ∩ B) = S₁ := by
-          ext x
-          simp only [Finset.mem_union, Finset.mem_inter, B, Finset.mem_sdiff, Finset.mem_univ,
-            true_and]
-          by_cases hxA : x ∈ A <;> simp [hxA]
-        rw [← Finset.card_union_of_disjoint hdisj, hunion, hcardS₁]
+      have hpart : (S₁ ∩ A).card + (S₁ ∩ B).card = r := by finset_card
       have hY_gt : (u + t) * (r : ℝ) < ((S₁ ∩ B).card : ℝ) := by
         have hpartR : ((S₁ ∩ A).card : ℝ) + ((S₁ ∩ B).card : ℝ) = (r : ℝ) := by exact_mod_cast hpart
         have hlt := hS₁.2

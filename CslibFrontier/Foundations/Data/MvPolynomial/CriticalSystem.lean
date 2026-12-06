@@ -113,32 +113,22 @@ theorem criticalLower_degree (ell : ℕ) (hell : 1 ≤ ell) (a : Fin n → S) (u
     (F : MvPolynomial (Fin n) S) (hF : F.totalDegree ≤ ell) (i : Fin n) :
     (criticalLower ell a u F i).totalDegree < ell := by
   classical
-  have hp := totalDegree_pderiv_le F i
-  have hm := totalDegree_mul (C u) (pderiv i F)
-  have hs := totalDegree_sub (C (a i ^ ell)) (C u * pderiv i F)
-  rw [totalDegree_C] at hm hs
-  exact lt_of_le_of_lt hs (by omega)
+  grw [criticalLower, totalDegree_sub, totalDegree_C, totalDegree_C_mul_le, totalDegree_pderiv_le]
+  omega
 
 /-- The separated potential has degree at most `ell + 1`. -/
 theorem totalDegree_potentialPolynomial_le (ell : ℕ) (a : Fin n → S) :
     (potentialPolynomial ell a).totalDegree ≤ ell + 1 := by
   classical
-  refine totalDegree_finsetSum_le fun i _ => (totalDegree_add _ _).trans
-    (max_le ((totalDegree_sub _ _).trans (max_le ?_ ?_))
-      ((totalDegree_C _).trans_le (Nat.zero_le _)))
-  · simpa only [mul_one] using (totalDegree_pow _ _).trans
-      (Nat.mul_le_mul_left (ell + 1) (totalDegree_X_le (R := S) i))
-  · have hm := totalDegree_mul (C ((ell + 1 : ℕ) * a i ^ ell)) (X i)
-    rw [totalDegree_C, zero_add] at hm
-    exact hm.trans ((totalDegree_X_le i).trans (by omega))
+  refine totalDegree_finsetSum_le fun i _ => totalDegree_add_le
+    (totalDegree_sub_le (totalDegree_X_pow_le i _)
+      ((totalDegree_C_mul_le ..).trans ((totalDegree_X_le i).trans (by omega))))
+    ((totalDegree_C _).trans_le (Nat.zero_le _))
 
 /-- The scalar deformation preserves the larger of the potential and input degree bounds. -/
 theorem totalDegree_deformedPolynomial_le (ell : ℕ) (a : Fin n → S) (u : S)
     (F : MvPolynomial (Fin n) S) (hF : F.totalDegree ≤ ell + 1) :
-    (deformedPolynomial ell a u F).totalDegree ≤ ell + 1 := by
-  have hm := totalDegree_mul (C ((ell + 1 : ℕ) * u)) F
-  rw [totalDegree_C, zero_add] at hm
-  exact (totalDegree_add _ _).trans
-    (max_le (totalDegree_potentialPolynomial_le ell a) (hm.trans hF))
+    (deformedPolynomial ell a u F).totalDegree ≤ ell + 1 :=
+  totalDegree_add_le (totalDegree_potentialPolynomial_le ell a) ((totalDegree_C_mul_le ..).trans hF)
 
 end MvPolynomial.CriticalSystem

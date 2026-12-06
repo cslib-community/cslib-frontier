@@ -126,7 +126,7 @@ namespace SetSplitting
 /-- Checking a candidate splitting subset is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_check :
-    ComputableInPolyTime (Function.uncurry check) (encPair encSetSplitting (encList encNat))
+    ComputableInPolyTime (Function.uncurry check) (encProd encSetSplitting (encList encNat))
       encBool := by
   unfold Function.uncurry check
   fun_prop
@@ -134,7 +134,7 @@ theorem computableInPolyTime_check :
 /-- The `SetSplitting` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encSetSplitting encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encSetSplitting encBits) encBool :=
   computableInPolyTime_subsetVerifier (encγ := encNat) (by fun_prop) computableInPolyTime_check
 
 /-- `SetSplitting.verifier` verifies `SetSplitting` with linear certificate length. -/
@@ -343,7 +343,7 @@ theorem computableInPolyTime_toDeclaredCNF :
       (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) ?_))
   have hv : ComputableInPolyTime
       (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ => p.1.1.distinctGround.idxOf p.2.1)
-      (encPair (encPair encSetSplitting (encClause encNat)) (encPair encNat encBool)) encNat :=
+      (encProd (encProd encSetSplitting (encClause encNat)) (encProd encNat encBool)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
   fun_prop

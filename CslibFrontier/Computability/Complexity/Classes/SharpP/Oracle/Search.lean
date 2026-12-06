@@ -39,7 +39,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
 
 /-- Comparison with a relativized count is strict-majority decidable: the gap is f(x)+1-k. -/
 theorem setOf_le_mem_PPWithOracle {f : α → ℕ} (hf : f ∈ SharpPWithOracle A enc) :
-    {x : α × ℕ | x.2 ≤ f x.1} ∈ PPWithOracle A (encPair enc encNat) := by
+    {x : α × ℕ | x.2 ≤ f x.1} ∈ PPWithOracle A (encProd enc encNat) := by
   refine mem_PPWithOracle_iff_exists_GapPWithOracle.mpr
     ⟨fun x => ((f x.1 + 1 : ℕ) : ℤ) - (x.2 : ℤ),
       ⟨_, SharpPWithOracle.add_mem
@@ -61,7 +61,7 @@ theorem SharpPWithOracle.mem_CountingFunction {a : ℕ} (D : Decoder enc)
   let E := Decoder.pair D Decoder.nat
   let B : Set (List Bool) := {q | (E.decode q).2 ≤ f (E.decode q).1}
   have hB : B ∈ PPWithOracle A encBits :=
-    (show PolyTimeReducible encBits (encPair enc encNat) B
+    (show PolyTimeReducible encBits (encProd enc encNat) B
       {x : α × ℕ | x.2 ≤ f x.1} from
         ⟨E.decode, E.computableInPolyTime, fun _ => Iff.rfl⟩).mem_PPWithOracle
           (setOf_le_mem_PPWithOracle hf)
@@ -71,8 +71,8 @@ theorem SharpPWithOracle.mem_CountingFunction {a : ℕ} (D : Decoder enc)
       (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id') (by fun_prop),
     fun x => BinarySearch.interpret_id_search
       (fun k => by
-        change (E.decode (encPair enc encNat (x, k))).2 ≤
-          f (E.decode (encPair enc encNat (x, k))).1 ↔ _
+        change (E.decode (encProd enc encNat (x, k))).2 ≤
+          f (E.decode (encProd enc encNat (x, k))).1 ↔ _
         rw [E.decode_enc])
       ((hp x).trans_lt (Nat.pow_lt_pow_right (by norm_num) (Nat.lt_succ_self _)))⟩
 

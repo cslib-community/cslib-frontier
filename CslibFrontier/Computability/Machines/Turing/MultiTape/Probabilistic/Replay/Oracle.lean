@@ -86,7 +86,7 @@ def replayPrefix (input answers : List Bool) (index : ℕ) :
 /-- The arguments of `replayPrefix`: the input and transcript as a pair of bit strings (input
 framed), framed in turn and followed by the instruction index in unary. -/
 abbrev encReplayArgs : (List Bool × List Bool) × ℕ ↪ List Bool :=
-  encPair (encPair encBits encBits) encUnary
+  encProd (encProd encBits encBits) encUnary
 
 /-- The output tape after replaying the entire transcript. -/
 def replayOutput (input answers : List Bool) : List Bool :=
@@ -175,7 +175,7 @@ variable [Finite Control] [Fintype Operation]
 /-- The next replay instruction is polynomial-time, uniformly in its reply bit. -/
 @[fun_prop] theorem replyStep_pt : ComputableInPolyTime
     (fun p : FiniteConfig k Bool Control Operation × Bool => machine.replyStep p.1 p.2)
-    (encPair encFiniteConfig encBool) encFiniteConfig :=
+    (encProd encFiniteConfig encBool) encFiniteConfig :=
   ComputableInPolyTime.ite
     ((ComputableInPolyTime.of_finite
       (encIn := encFinite (Option (Operation × Control))) (encOut := encBool) Option.isSome).comp
@@ -185,7 +185,7 @@ variable [Finite Control] [Fintype Operation]
 /-- Deterministic oracle replay is polynomial-time in the encoded input and transcript. -/
 @[fun_prop] theorem replayConfig_pt : ComputableInPolyTime
     (fun p : List Bool × List Bool => machine.replayConfig p.1 p.2)
-    (encPair encBits encBits) encFiniteConfig := by
+    (encProd encBits encBits) encFiniteConfig := by
   obtain ⟨c, hc⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   exact ComputableInPolyTime.foldl' (.snd encBits encBits) (by fun_prop)
     machine.replyStep_pt (B := fun p => c * (p.1.length + p.2.length + 1 + 1)) (by growth_poly)
@@ -208,7 +208,7 @@ variable [Finite Control] [Finite Operation]
 /-- The replayed output is polynomial-time. -/
 @[fun_prop] theorem computableInPolyTime_replayOutput : ComputableInPolyTime
     (fun p : List Bool × List Bool => machine.replayOutput p.1 p.2)
-    (encPair encBits encBits) encBits := by
+    (encProd encBits encBits) encBits := by
   let _ := Fintype.ofFinite Operation
   exact (show ComputableInPolyTime (fun cfg : FiniteConfig k Bool Control Operation =>
     cfg.tapes.output) encFiniteConfig encBits by fun_prop).comp machine.replayConfig_pt

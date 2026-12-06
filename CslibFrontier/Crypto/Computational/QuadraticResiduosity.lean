@@ -300,11 +300,9 @@ private theorem blum_exponent_eq (p q : ℕ) (hp : p % 4 = 3) (hq : q % 4 = 3) :
 `(p - 1) * (q - 1) / 4`. -/
 theorem blum_sq_pow_eq_one (p q : ℕ) (h : IsBlumModulus p q) (u : (ZMod (p * q))ˣ) :
     (u ^ 2) ^ (((p - 1) * (q - 1)) / 4) = 1 := by
-  have hpPrime : Fact p.Prime := ⟨h.1.1⟩
-  have hqPrime : Fact q.Prime := ⟨h.2.1.1⟩
-  have hp1 : p - 1 = 4 * (p / 4) + 2 := by have := h.1.2; omega
-  have hq1 : q - 1 = 4 * (q / 4) + 2 := by have := h.2.1.2; omega
-  have hcop : Nat.Coprime p q := (Nat.coprime_primes h.1.1 h.2.1.1).mpr h.2.2
+  obtain ⟨⟨hp, hp3⟩, ⟨hq, hq3⟩, hpq⟩ := h
+  have hp1 : p - 1 = 4 * (p / 4) + 2 := by omega
+  have hq1 : q - 1 = 4 * (q / 4) + 2 := by omega
   -- Twice the exponent is a multiple of `p - 1` and of `q - 1`, the orders of the CRT components.
   have hk : ∀ r s : ℕ, r - 1 = 4 * (r / 4) + 2 → s - 1 = 4 * (s / 4) + 2 →
       2 * (((r - 1) * (s - 1)) / 4) = (r - 1) * (2 * (s / 4) + 1) := by
@@ -313,13 +311,8 @@ theorem blum_sq_pow_eq_one (p q : ℕ) (h : IsBlumModulus p q) (u : (ZMod (p * q
       4 * ((2 * (r / 4) + 1) * (2 * (s / 4) + 1)) by ring, Nat.mul_div_cancel_left _ (by norm_num)]
     ring
   rw [← pow_mul]
-  apply (ZMod.unitsChineseRemainder hcop).injective
-  rw [map_pow, map_one]
-  refine Prod.ext ?_ ?_
-  · rw [Prod.pow_fst, Prod.fst_one, hk p q hp1 hq1, pow_mul,
-      ZMod.units_pow_card_sub_one_eq_one, one_pow]
-  · rw [Prod.pow_snd, Prod.snd_one, Nat.mul_comm (p - 1), hk q p hq1 hp1, pow_mul,
-      ZMod.units_pow_card_sub_one_eq_one, one_pow]
+  exact ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨_, hk p q hp1 hq1⟩
+    ⟨_, by rw [Nat.mul_comm (p - 1)]; exact hk q p hq1 hp1⟩ u
 
 /-- For a Blum modulus, `blumSqrt p q y` is a square root of `y` whenever `y ∈ QR_N`, and lies
 in `QR_N`. -/
@@ -392,7 +385,7 @@ def ModulusDesc.toPair : ModulusDesc ↪ ℕ × ℕ :=
 
 /-- Encoding of a `ModulusDesc` as the binary pair `(p, q)`; `p` is framed. -/
 def encModulusDesc : ModulusDesc ↪ List Bool :=
-  ModulusDesc.toPair.trans (encPair encNat encNat)
+  ModulusDesc.toPair.trans (encProd encNat encNat)
 
 noncomputable instance (d : ModulusDesc) : Nonempty (quadResidueSet d.p d.q) :=
   ⟨⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, ⟨1, (one_mul 1).symm⟩⟩⟩⟩
@@ -476,7 +469,7 @@ private theorem computableInPolyTime_qrEulerTest {α : Type} {enc : α ↪ List 
 
 /-- `factorToQR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool (fun input => factorToQR F input.1 input.2) := by
   unfold factorToQR

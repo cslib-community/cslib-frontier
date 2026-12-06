@@ -127,16 +127,12 @@ private theorem combinePopFront_spec {w nodeBase : ℕ} {s : Memory.State}
   cases rest with
   | nil =>
     simp only [List.head?_nil, Option.elim_none] at hy_10 ⊢
-    framed_triple_step
-    simp only [hy_10, ne_eq, not_true_eq_false, ↓reduceIte]
-    framed_triple
+    framed_triple [hy_10]
   | cons r0 rest' =>
     have hr0_lt := hlt r0 (by simp)
     have hr0_ne0 : r0.rootId ≠ 0 := (hpos r0 (by simp)).ne'
     simp only [List.head?_cons, Option.elim_some] at hy_10 ⊢
-    framed_triple_step
-    simp only [hy_10, hr0_ne0, ne_eq, not_false_eq_true, ↓reduceIte]
-    framed_triple
+    framed_triple [hy_10, hr0_ne0]
     · exact ⟨r0, rfl, rfl⟩
     rcases hrest_rep with ⟨hr0_rk, _, hr0_10, hr0_11, htail⟩
     rw [List.map_cons, List.map_cons, List.nodup_cons, List.nodup_cons] at hnd
@@ -522,10 +518,7 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
               (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) by
       dsimp only [combineStep, combineItemBase, combineNodeBase, combineRankThreshold,
         combineFuel, combineZ, combineFirstRoot, combineNodeCount]
-      simp only [hy_ne0, ↓reduceIte]
-      refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
-      simp only [hz_rk, hy_rk, hrk_eq, ne_eq, not_true_eq_false, ↓reduceIte]
-      exact FramedTriple.call_eq (c₂ := 0) hone_ft subset_rfl (FramedTriple.pure ⟨rfl, rfl⟩))
+      framed_triple [hy_ne0, hz_rk, hy_rk, hrk_eq])
     refine ⟨hv, ⟨h16, fun _ _ => hsafe_one⟩, ?_⟩
     dsimp only [List.head?_cons, Option.elim_some]
     rw [hs_eq, hres]
@@ -556,11 +549,8 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
       · obtain ⟨hy_pos, -, hy_lt⟩ := hinv.root_slot (t := y) (by simp)
         have hy_ne0 : y.rootId ≠ 0 := by omega
         have hy_rk := (hinv.rem_mem y (by simp)).rank_eq
-        simp only [List.head?_cons, Option.elim_some, hy_ne0, ↓reduceIte]
-        framed_triple_step
-        framed_triple_step
-        simp only [hz_rk, hy_rk, (hlt y (by simp)).ne', ne_eq, not_false_eq_true, ↓reduceIte]
-        framed_triple
+        simp only [List.head?_cons, Option.elim_some]
+        framed_triple [hy_ne0, hz_rk, hy_rk, eq_true (hlt y (by simp)).ne']
     obtain ⟨hv, hm, -, hres, hs'⟩ := framedTriple_iff_realization.mp hft
     refine ⟨hv, ⟨h16, fun h0 heq => ?_⟩, ?_⟩
     · rcases remRoots with _ | ⟨y, rest⟩

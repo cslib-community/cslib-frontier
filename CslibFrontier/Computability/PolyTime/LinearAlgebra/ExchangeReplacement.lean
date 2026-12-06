@@ -997,22 +997,22 @@ variable {α : Type} {input : α ↪ List Bool}
 
 private theorem er_map {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {list : α → List β} {f : α × β → γ} (hlist : CPT list input (encList encB))
-    (hf : CPT f (encPair input encB) encC) :
+    (hf : CPT f (encProd input encB) encC) :
     CPT (fun a => (list a).map fun b => f (a, b)) input (encList encC) := by
   exact mapWithInput (f := fun a b => f (a, b)) hlist hf
 private theorem er_filter {β : Type} {encB : β ↪ List Bool}
     {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
+    (ht : CPT test (encProd input encB) encBool) :
     CPT (fun a => (list a).filter fun b => test (a, b)) input (encList encB) := by
   exact filterWithInput (test := fun a b => test (a, b)) hlist ht
 private theorem er_countP {β : Type} {encB : β ↪ List Bool}
     {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
+    (ht : CPT test (encProd input encB) encBool) :
     CPT (fun a => (list a).countP fun b => test (a, b)) input encUnary := by
   exact countPWithInput (test := fun a b => test (a, b)) hlist ht
 private theorem er_all {β : Type} {encB : β ↪ List Bool}
     {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encPair input encB) encBool) :
+    (ht : CPT test (encProd input encB) encBool) :
     CPT (fun a => (list a).all fun b => test (a, b)) input encBool := by
   exact allWithInput (test := fun a b => test (a, b)) hlist ht
 @[local fun_prop]
@@ -1032,7 +1032,7 @@ private theorem er_min_D_cap {D_cap Q r : α → ℕ}
 framed list `u₁`, then the list `u₂`, each the concatenation of its framed digits, each encoded by
 `encNat`. -/
 abbrev encAuxDigits : List ℕ × List ℕ ↪ List Bool :=
-  encPair (encList encNat) (encList encNat)
+  encProd (encList encNat) (encList encNat)
 
 /-- `decodeAuxDigits` is computable in polynomial time from unary `Q` and binary `(r, idx)`. -/
 @[fun_prop] theorem computableInPolyTime_decodeAuxDigits {Q r idx : α → ℕ}
@@ -1061,7 +1061,7 @@ private theorem er_pairBasisNat {a d x y : α → ℕ} (ha : CPT a input encNat)
     ComputableInPolyTime (fun a => encodeAuxDigits (r a) (u a)) input encNat := by
   have hlist := listReverseWithInput (hu.fst'.listAppend' hu.snd')
   have hstep : CPT (fun q : (ℕ × ℕ) × ℕ => q.2 + q.1.1 * q.1.2)
-      (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
+      (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
   have hfold := foldlWith_of_bounded_growth
     (encP := encNat) (encA := encNat) (encL := encList encNat) (encB := encNat)
     (par := r) (list := fun a => ((u a).1 ++ (u a).2).reverse) (init := fun _ => 0)
@@ -1099,8 +1099,8 @@ theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
   have hp1 := fst input encUnary; have hp2 := snd input encUnary
   have hQ1 := hQ.comp' hp1; have hr1 := hr.comp' hp1
   have hβ := er_decodeAuxDigits_unary hQ1 hr1 hp2
-  have hs1 := fst (encPair input encUnary) encUnary
-  have hs2 := snd (encPair input encUnary) encUnary
+  have hs1 := fst (encProd input encUnary) encUnary
+  have hs2 := snd (encProd input encUnary) encUnary
   have hj := er_countP (unary_range' hQ1)
     (binary_lt' (listGetDWithInput (hβ.comp' hs1).snd' hs2 0)
       (listGetDWithInput (hβ.comp' hs1).fst' hs2 0))
@@ -1108,8 +1108,8 @@ theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
     (bool_not.comp' ((unary_le' (hA₀.comp' hp1) hj).bool_and'
       (unary_lt' hj (unary_add' (hA₀.comp' hp1) (hR.comp' hp1)))))
   have hQ2 := hQ1.comp' hs1; have hr2 := hr1.comp' hs1
-  have ht1 := fst (encPair (encPair input encUnary) encUnary) encUnary
-  have ht2 := snd (encPair (encPair input encUnary) encUnary) encUnary
+  have ht1 := fst (encProd (encProd input encUnary) encUnary) encUnary
+  have ht2 := snd (encProd (encProd input encUnary) encUnary) encUnary
   have hβ2 := (er_decodeAuxDigits_unary hQ2 hr2 (hp2.comp' hs1)).comp' ht1
   have hu2 := (er_decodeAuxDigits_unary hQ2 hr2 hs2).comp' ht1
   exact er_map hidx (er_map (unary_range' (hDlen.comp' hp1))
@@ -1121,15 +1121,15 @@ private theorem er_fallingOrbitWeights {m A₀ j : α → ℕ}
     CPT (fun a => fallingOrbitWeights (m a) (A₀ a) (j a)) input (encList encIntBin) := by
   let stepFn : (ℕ × ℕ) → List ℤ → ℕ → List ℤ := fun par f a =>
     orbitWeightStep par.1 (2 * ((par.2 : ℤ) + (a : ℤ))) f
-  let encS := encPair (encPair encUnary encUnary) (encList encIntBin)
+  let encS := encProd (encProd encUnary encUnary) (encList encIntBin)
   have hstep : CPT (fun q : ((ℕ × ℕ) × List ℤ) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encPair encS encUnary) (encList encIntBin) := by
+      (encProd encS encUnary) (encList encIntBin) := by
     dsimp only [stepFn, orbitWeightStep, encS]
     fun_prop
   have hB : PolyBounded (fun a => (input a).length)
       (fun a => (m a + 1) * (2 * (j a * (2 * (m a + A₀ a + j a)) + 2) + 1)) := by growth_poly
   have hrep : CPT (fun a => List.replicate (m a) (0 : ℤ)) input (encList encIntBin) := by fun_prop
-  exact foldlWith (encP := encPair encUnary encUnary) (encA := encUnary)
+  exact foldlWith (encP := encProd encUnary encUnary) (encA := encUnary)
     (encL := encList encUnary) (encB := encList encIntBin) (par := fun a => (m a, A₀ a))
     (list := fun a => List.range (j a)) (init := fun a => (1 : ℤ) :: List.replicate (m a) 0)
     (step := stepFn) (hm.prod hA₀) (unary_range' hj) ((const 1).cons' hrep) hstep hB fun a i _ => by
@@ -1170,15 +1170,15 @@ private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
   let stepFn : ((List ℕ × List ℕ) × (List ℕ × List ℕ)) → List ℤ → ℕ → List ℤ := fun par p s =>
     if par.2.1.getD s 0 = par.1.2.getD s 0 then p.map (((s : ℤ) + 1) * ·)
     else mulLinearSub p ((s : ℤ) + 1)
-  let encS := encPair (encPair encAuxDigits encAuxDigits) (encList encIntBin)
+  let encS := encProd (encProd encAuxDigits encAuxDigits) (encList encIntBin)
   have hstep : CPT
       (fun q : (((List ℕ × List ℕ) × (List ℕ × List ℕ)) × List ℤ) × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encPair encS encUnary) (encList encIntBin) := by
+      (encProd encS encUnary) (encList encIntBin) := by
     dsimp only [stepFn, mulLinearSub, encS, encAuxDigits]
     fun_prop
   have hB : PolyBounded (fun a => (input a).length)
       (fun a => (Q a + 1) * (2 * (Q a * Q a + Q a + 3) + 1)) := by growth_poly
-  refine foldlWith (encP := encPair encAuxDigits encAuxDigits) (encA := encUnary)
+  refine foldlWith (encP := encProd encAuxDigits encAuxDigits) (encA := encUnary)
     (encL := encList encUnary) (encB := encList encIntBin) (step := stepFn) (hu.prod hy)
     (range.comp hQ) (init := fun _ => [1]) (const [1]) hstep hB fun a i _ => ?_
   rw [List.take_range]
@@ -1245,8 +1245,8 @@ is computable in polynomial time from unary `(D_cap, Q, r, A₀, R)` (Lemma 4.7,
       input (encList (encList (encList encIntBin))) := by
   have hDlen := er_min_D_cap hD hQ hr
   have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hq1 := fst (encPair input encUnary) encUnary
-  have hq2 := snd (encPair input encUnary) encUnary
+  have hq1 := fst (encProd input encUnary) encUnary
+  have hq2 := snd (encProd input encUnary) encUnary
   have ha := hp1.comp' hq1; have hr_bin := unary_to_binary.comp' (hr.comp' ha)
   exact er_map (unary_range' hDlen) (er_map (unary_range' (hDlen.comp' hp1))
     (computableInPolyTime_auxReplacementRowCoeffsIdx (hQ.comp' ha) hr_bin (hA₀.comp' ha)

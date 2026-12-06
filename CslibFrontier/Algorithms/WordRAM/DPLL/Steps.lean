@@ -479,6 +479,62 @@ theorem outSat_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : S
         (by simpa using hi) = (assignment (Trail.lits t) i.val).toNat := by simp
     exact (hget.trans (by simp [assignment])).symm
 
+/-- Shared scan-and-dispatch step: runs `scan`, handles the satisfied branch via `outSat`, and
+delegates the conflict and branching continuations to `onConflict` and `onBranch`. -/
+theorem stepDispatch_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32)
+    (onConflict onBranch : Code .standard 32) (Tstep : ℕ) (P : Data 32 → Prop)
+    (hs : StateAt φ N T x t) (hfit : Fits w (T + 5 * N + 2))
+    (hTstep : 23 * (φ.flatMap encodeClause).length + 13 ≤ Tstep)
+    (hconflict : ∀ x' : Data 32, status φ (Trail.lits t) = .conflict → StateAt φ N T x' t →
+      x'.mem = x.mem → (∀ r, scan.Preserves r → x'.regs r = x.regs r) →
+      ∃ y, ExecWithin w onConflict x' y (Tstep - (23 * (φ.flatMap encodeClause).length + 11)) ∧ P y)
+    (hsat : status φ (Trail.lits t) = .sat →
+      23 * (φ.flatMap encodeClause).length + 10 * N + 23 ≤ Tstep ∧
+        ∀ y, y.regs go = 0 ∧ y.regs out = T + 4 * N ∧
+          outputList y.mem (T + 4 * N) = modelWords N (Trail.lits t) → P y)
+    (hbranch : ∀ x' : Data 32, status φ (Trail.lits t) = .branch (nextLiteral φ (Trail.lits t)) →
+      StateAt φ N T x' t → x'.mem = x.mem → (∀ r, scan.Preserves r → x'.regs r = x.regs r) →
+      (nextLiteral φ (Trail.lits t)).1 ∈ φ.vars →
+      Assigned (Trail.lits t) (nextLiteral φ (Trail.lits t)).1 = false →
+      (if x'.regs uf = 0 then x'.regs ov + x'.regs ov + 1 else x'.regs unit) =
+        litCode (nextLiteral φ (Trail.lits t)) →
+      ∃ y, ExecWithin w onBranch x' y (Tstep - (23 * (φ.flatMap encodeClause).length + 13)) ∧ P y) :
+    ∃ y, ExecWithin w
+        (ram[ ⟪scan⟫; if conf = one then [ ⟪onConflict⟫ ] else [
+          if alls = one then [ ⟪outSat⟫ ] else [ ⟪onBranch⟫ ] ] ]) x y Tstep ∧ P y := by
+  obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
+  set π := Trail.lits t with hπdef
+  obtain ⟨hcl, hT, hvars, hlits, -, -⟩ := id hmem
+  refine WP.exists_execWithin ?_
+  refine WP.seq ?_
+  wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]
+    with v m ⟨rfl, hconf, halls, huf, hunit, hopf, hov⟩
+  have hs' : StateAt φ N T (x.havoc scan v x.mem) t := by wram_simp [*]
+  have hfr' : ∀ r, scan.Preserves r → (x.havoc scan v x.mem).regs r = x.regs r :=
+    fun r hr => Data.havoc_regs_of_preserves hr x v x.mem
+  by_cases hc : φ.any (Falsifies π) = true
+  · rw [hc, Bool.toNat_true] at hconf
+    wram_exec [hconf, h1]
+    wram_call (hconflict _ (status_eq_conflict hc) hs' (Data.havoc_mem ..) hfr') with y hP
+    exact ⟨by omega, hP⟩
+  · rw [Bool.not_eq_true] at hc
+    rw [hc, Bool.toNat_false] at hconf
+    by_cases ha : (φ.all fun c => c.any (Holds π)) = true
+    · obtain ⟨hle, hpost⟩ := hsat (status_eq_sat hc ha)
+      rw [ha, Bool.toNat_true] at halls
+      wram_exec [hconf, halls, h1]
+      wram_call (outSat_spec (w := w) φ N T t _ hs' hfit) with y hz₂
+      exact ⟨by omega, hpost y hz₂⟩
+    · rw [Bool.not_eq_true] at ha
+      rw [ha, Bool.toNat_false] at halls
+      have hstat := status_eq_branch hc ha
+      obtain ⟨hv, hun⟩ := assigned_of_status_eq_branch hstat
+      have hcode := branchCode_eq φ π huf hunit hov
+      wram_exec [hconf, halls, h1]
+      wram_call (hbranch _ hstat hs' (Data.havoc_mem ..) hfr' hv hun (by wram_simp [hcode]))
+        with y hP
+      exact ⟨by omega, hP⟩
+
 /-- **One step of the search** on the word RAM: the state of the next trail, or the output of the
 answer at `T + 4 N`. -/
 theorem stepBody_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs : StateAt φ N T x t)
@@ -488,48 +544,19 @@ theorem stepBody_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (x : Data 32) (hs :
       | .inr t' => StateAt φ N T y t'
       | .inl a => y.regs go = 0 ∧ y.regs out = T + 4 * N ∧
           outputList y.mem (T + 4 * N) = answerList N a := by
-  obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
-  set π := Trail.lits t with hπdef
-  have hT := hmem.hT
-  have hcl := hmem.clauses
-  have hvars := hmem.vars
-  have hlits := hmem.lits
-  have hlenL : t.length ≤ (φ.flatMap encodeClause).length :=
-    hmem.ok.length_le_vars.trans (length_vars_le φ)
-  refine WP.exists_execWithin ?_
-  unfold stepBody
-  refine WP.seq ?_
-  wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]
-    with v m ⟨rfl, hconf, halls, huf, hunit, hopf, hov⟩
-  have hs' : StateAt φ N T (x.havoc scan v x.mem) t := by wram_simp [*]
-  unfold stepTime
-  by_cases hc : φ.any (Falsifies π) = true
-  · have hstep := Trail.step_of_status_eq_conflict (status_eq_conflict hc)
-    rw [hc, Bool.toNat_true] at hconf
-    wram_exec [hconf, h1]
-    wram_call (backtrack_spec (w := w) φ N T t _ hs' hfit) framed with v₂ m₂ hz₂
-    rw [hstep]
-    cases hb : Trail.backtrack t <;> rw [hb] at hz₂ <;> exact ⟨by simp only; omega, hz₂.1⟩
-  · rw [Bool.not_eq_true] at hc
-    rw [hc, Bool.toNat_false] at hconf
-    by_cases ha : (φ.all fun c => c.any (Holds π)) = true
-    · have hstep := Trail.step_of_status_eq_sat (status_eq_sat hc ha)
-      rw [ha, Bool.toNat_true] at halls
-      wram_exec [hconf, halls, h1]
-      wram_call (outSat_spec (w := w) φ N T t _ hs' hfit) framed with v₂ m₂ hz₂
-      rw [hstep]
-      exact ⟨by simp only; omega, hz₂⟩
-    · rw [Bool.not_eq_true] at ha
-      rw [ha, Bool.toNat_false] at halls
-      have hstat := status_eq_branch hc ha
-      have hstep := Trail.step_of_status_eq_branch hstat
-      obtain ⟨hv, hun⟩ := assigned_of_status_eq_branch hstat
-      have hcode := branchCode_eq φ π huf hunit hov
-      wram_exec [hconf, halls, h1]
-      wram_call (push_spec (w := w) φ N T _ t _ hs' (by wram_simp; exact hcode) hv hun hfit) framed
-        with v₂ m₂ hz₂
-      rw [hstep]
-      exact ⟨by simp only; omega, hz₂.1⟩
+  refine stepDispatch_spec φ N T t x backtrack push (stepTime φ N t) _ hs hfit
+    (by unfold stepTime; omega) ?_ ?_ ?_
+  · intro x' hstat hs' _ _
+    obtain ⟨y, hy, hz₂, -⟩ := backtrack_spec (w := w) φ N T t x' hs' hfit
+    unfold stepTime; rw [Trail.step_of_status_eq_conflict hstat]
+    cases hb : Trail.backtrack t <;> rw [hb] at hz₂ <;> exact ⟨y, hy.mono (by omega), hz₂⟩
+  · intro hstat
+    unfold stepTime; rw [Trail.step_of_status_eq_sat hstat]
+    exact ⟨by simp only; omega, fun _ h => h⟩
+  · intro x' hstat hs' _ _ hv hun hcode
+    obtain ⟨y, hy, hz₂, -⟩ := push_spec (w := w) φ N T x' t _ hs' hcode hv hun hfit
+    unfold stepTime; rw [Trail.step_of_status_eq_branch hstat]
+    exact ⟨y, hy.mono (by omega), hz₂⟩
 
 end Specs
 

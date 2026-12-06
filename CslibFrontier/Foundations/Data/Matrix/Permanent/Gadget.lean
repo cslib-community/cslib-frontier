@@ -54,11 +54,8 @@ private theorem gadget_sdiff_ports {I : Type*} [Fintype I] (g : W ↪ V) (emb : 
   simp only [mem_sdiff, mem_map, mem_filter, mem_univ, true_and]
   constructor
   · rintro ⟨⟨a, rfl⟩, h⟩
-    by_cases hex : ∃ p, a = emb p
-    · obtain ⟨p, rfl⟩ := hex
-      by_contra h'
-      exact h ⟨emb p, ⟨p, h', rfl⟩, rfl⟩
-    · exact hmem a fun p hp => hex ⟨p, hp⟩
+    by_contra hu
+    exact hu (hmem a fun p hp => h ⟨emb p, ⟨p, hp ▸ hu, rfl⟩, congrArg g hp.symm⟩)
   · intro hu
     obtain ⟨a, -, rfl⟩ := mem_map.1 (hU'G hu)
     exact ⟨⟨a, rfl⟩, fun ⟨_, ⟨p, hp, rfl⟩, hb⟩ => hp (g.injective hb ▸ hu)⟩
@@ -80,72 +77,49 @@ theorem permOn_add_of_gadget {P Q : Type*} [Fintype V] [Fintype P] [Fintype Q] (
       permOn A (univ.map g \ (Out.map exit).map g) (univ.map g \ (In.map entry).map g) *
         permOn D (S \ univ.map g ∪ (Out.map exit).map g)
           (T \ univ.map g ∪ (In.map entry).map g) := by
-  set G := univ.map g with hG
+  set G := univ.map g
   let φ : Finset Q × Finset P → Finset V × Finset V :=
     fun p => (G \ (p.1.map exit).map g, G \ (p.2.map entry).map g)
-  have hXG : ∀ (X : Finset W), X.map g ⊆ G := fun X u hu => by
-    obtain ⟨a, -, rfl⟩ := mem_map.1 hu
-    exact mem_map_of_mem g (mem_univ a)
-  have hsd : ∀ (U : Finset V) (X : Finset W), G ⊆ U →
-      U \ (G \ X.map g) = U \ G ∪ X.map g := fun U X hU => by
-    ext u
-    have := @hXG X u
-    simp only [mem_sdiff, mem_union]
-    constructor
-    · rintro ⟨hu, h⟩
-      by_cases huG : u ∈ G
-      · exact Or.inr (by by_contra h'; exact h ⟨huG, h'⟩)
-      · exact Or.inl ⟨hu, huG⟩
-    · rintro (⟨hu, huG⟩ | hu)
-      · exact ⟨hu, fun h => huG h.1⟩
-      · exact ⟨hU (this hu), fun h => h.2 hu⟩
+  have hXG (X : Finset W) : X.map g ⊆ G := map_subset_map.2 (subset_univ X)
   rw [permOn_add, ← sum_product']
   have hsub : (univ ×ˢ univ).image φ ⊆ S.powerset ×ˢ T.powerset := by
-    intro x hx
+    rintro _ hx
     obtain ⟨p, -, rfl⟩ := mem_image.1 hx
-    simp only [φ, mem_product, mem_powerset]
-    exact ⟨sdiff_subset.trans hS, sdiff_subset.trans hT⟩
+    exact mem_product.2 ⟨mem_powerset.2 (sdiff_subset.trans hS),
+      mem_powerset.2 (sdiff_subset.trans hT)⟩
   rw [← sum_subset hsub ?zero]
   case zero =>
     rintro ⟨S', T'⟩ hx hnot
-    simp only [mem_product, mem_powerset] at hx
     by_contra hne
-    have hA0 : permOn A S' T' ≠ 0 := left_ne_zero_of_mul hne
-    have hD0 : permOn D (S \ S') (T \ T') ≠ 0 := right_ne_zero_of_mul hne
-    have hS'G : S' ⊆ G := fun u hu => by
-      by_contra huG
-      refine hA0 (permOn_eq_zero_of_row hu fun v _ => hArow u (fun a ha => huG ?_) v)
-      exact ha ▸ mem_map_of_mem g (mem_univ a)
-    have hT'G : T' ⊆ G := fun v hv => by
-      by_contra hvG
-      refine hA0 (permOn_eq_zero_of_col hv fun u _ => hAcol v (fun b hb => hvG ?_) u)
-      exact hb ▸ mem_map_of_mem g (mem_univ b)
-    have hrow : ∀ a, (∀ q, a ≠ exit q) → g a ∈ S' := fun a ha => by
-      by_contra h
-      exact hD0 (permOn_eq_zero_of_row (mem_sdiff.2 ⟨hS (mem_map_of_mem g (mem_univ a)), h⟩)
+    have hA0 := left_ne_zero_of_mul hne
+    have hD0 := right_ne_zero_of_mul hne
+    have hS'G : S' ⊆ G := fun u hu => by_contra fun huG =>
+      hA0 (permOn_eq_zero_of_row hu fun v _ => hArow u (fun a ha =>
+        huG (ha ▸ mem_map_of_mem g (mem_univ a))) v)
+    have hT'G : T' ⊆ G := fun v hv => by_contra fun hvG =>
+      hA0 (permOn_eq_zero_of_col hv fun u _ => hAcol v (fun b hb =>
+        hvG (hb ▸ mem_map_of_mem g (mem_univ b))) u)
+    have hrow (a : W) (ha : ∀ q, a ≠ exit q) : g a ∈ S' := by_contra fun h =>
+      hD0 (permOn_eq_zero_of_row (mem_sdiff.2 ⟨hS (mem_map_of_mem g (mem_univ a)), h⟩)
         fun v _ => hDrow a ha v)
-    have hcol : ∀ b, (∀ p, b ≠ entry p) → g b ∈ T' := fun b hb => by
-      by_contra h
-      exact hD0 (permOn_eq_zero_of_col (mem_sdiff.2 ⟨hT (mem_map_of_mem g (mem_univ b)), h⟩)
+    have hcol (b : W) (hb : ∀ p, b ≠ entry p) : g b ∈ T' := by_contra fun h =>
+      hD0 (permOn_eq_zero_of_col (mem_sdiff.2 ⟨hT (mem_map_of_mem g (mem_univ b)), h⟩)
         fun u _ => hDcol b hb u)
     refine hnot (mem_image.2 ⟨(univ.filter fun q => g (exit q) ∉ S',
       univ.filter fun p => g (entry p) ∉ T'), mem_univ _, ?_⟩)
-    simp only [φ, Prod.mk.injEq]
-    exact ⟨gadget_sdiff_ports g exit S' hS'G hrow, gadget_sdiff_ports g entry T' hT'G hcol⟩
+    exact Prod.ext (gadget_sdiff_ports g exit S' hS'G hrow)
+      (gadget_sdiff_ports g entry T' hT'G hcol)
   have hφ : Set.InjOn φ ↑(univ ×ˢ univ : Finset (Finset Q × Finset P)) := by
     rintro ⟨O₁, I₁⟩ - ⟨O₂, I₂⟩ - h
     simp only [φ, Prod.mk.injEq] at h
-    have key : ∀ (X Y : Finset W), G \ X.map g = G \ Y.map g → X = Y := fun X Y h => by
-      have hX := Finset.sdiff_sdiff_eq_self (hXG X)
-      have hY := Finset.sdiff_sdiff_eq_self (hXG Y)
-      rw [← map_inj (f := g), ← hX, ← hY, h]
-    have h1 := key _ _ h.1
-    have h2 := key _ _ h.2
-    rw [map_inj] at h1 h2
-    exact Prod.ext h1 h2
+    have key {X Y : Finset W} (he : G \ X.map g = G \ Y.map g) : X = Y := by
+      have := congrArg (G \ ·) he
+      rwa [Finset.sdiff_sdiff_eq_self (hXG _), Finset.sdiff_sdiff_eq_self (hXG _), map_inj] at this
+    exact Prod.ext (map_inj.1 (key h.1)) (map_inj.1 (key h.2))
   rw [sum_image hφ, sum_product]
   refine sum_congr rfl fun Out _ => sum_congr rfl fun In _ => ?_
-  simp only [φ, hsd S _ hS, hsd T _ hT]
+  simp only [φ, sdiff_sdiff_eq_sdiff_union ((hXG _).trans hS),
+    sdiff_sdiff_eq_sdiff_union ((hXG _).trans hT)]
 
 /-- The gadget vertices other than those of `X`, listed by `l`. -/
 private theorem sdiff_map_eq_toFinset (g : W ↪ V) (X : Finset W) (l : List W)

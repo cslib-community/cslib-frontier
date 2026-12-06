@@ -207,7 +207,7 @@ theorem bufReadItemPairRtProg_step {c U V w n_max base ep id b loc : ℕ} {s : M
   rw [bufReadItemPairRtProg_eq]
   simp only [pure_bind]
   exact .mono ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hb).bind
-    ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hloc).bind (.pure s _))) le_rfl
+    ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hloc).bind (.pure s _)))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

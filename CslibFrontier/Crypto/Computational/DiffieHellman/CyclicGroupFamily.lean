@@ -243,12 +243,12 @@ both yield the same failure theorem. -/
   fun n d => Crypto.ddhSmallFactorDistinguisher (F.order d) (factor n d)
 
 /-- **The small-factor test is efficient**: whenever `factor` is computable in polynomial time on
-`encPair encUnary F.encDesc → encNat`, one uniform strict PPT machine computes
+`encProd encUnary F.encDesc → encNat`, one uniform strict PPT machine computes
 `ddhSmallFactorDistinguisher F factor` on `encDDHInput`. It divides `F.order d` by `factor n d`
 and multiplies each encoded element by the quotient using `F.smul`. -/
 theorem isPPT_ddhSmallFactorDistinguisher (factor : ℕ → F.Desc → ℕ)
     (hfactor : ComputableInPolyTime (fun p : ℕ × F.Desc => factor p.1 p.2)
-      (encPair encUnary F.encDesc) encNat) :
+      (encProd encUnary F.encDesc) encNat) :
     (ddhSmallFactorDistinguisher F factor).IsPPT := by
   refine (ComputableInPolyTime.isPPTOn (f := fun x : F.DDHInput =>
     decide (F.encode x.groupParameters
@@ -302,7 +302,7 @@ many security parameters `n`, a prime divisor of `F.order d` at most `bound n` a
 theorem not_ddh_of_prime_factor {setup : ℕ → PMF F.Desc}
     (factor : ℕ → F.Desc → ℕ)
     (hfactor : ComputableInPolyTime (fun p : ℕ × F.Desc => factor p.1 p.2)
-      (encPair encUnary F.encDesc) encNat)
+      (encProd encUnary F.encDesc) encNat)
     (bound : ℕ → ℕ) (hbound : PolynomiallyBounded bound)
     (hle : ∃ᶠ n in atTop, ∀ d ∈ (setup n).support,
       (factor n d).Prime ∧ factor n d ∣ F.order d ∧ factor n d ≤ bound n) :
@@ -331,9 +331,9 @@ private theorem findGreatest_polyTime (C D : ℕ) :
     ComputableInPolyTime
       (fun p : ℕ × F.Desc =>
         Nat.findGreatest (fun i => i.Prime ∧ F.order p.2 % i = 0) (C * (p.1 + 1) ^ D))
-      (encPair encUnary F.encDesc) encNat := by
+      (encProd encUnary F.encDesc) encNat := by
   have hmod : ComputableInPolyTime (fun p : (ℕ × F.Desc) × ℕ => F.order p.1.2 % p.2)
-      (encPair (encPair encUnary F.encDesc) encUnary) encNat :=
+      (encProd (encProd encUnary F.encDesc) encUnary) encNat :=
     .binary_mod' (F.computableInPolyTime_order_comp
       ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
       (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))

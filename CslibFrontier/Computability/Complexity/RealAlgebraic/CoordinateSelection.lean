@@ -60,14 +60,14 @@ noncomputable def Controlled.selectionEquations {α : Type} {n : α → ℕ}
     (hn : ∀ w, 0 < n w) (hdpos : ∀ w, 1 ≤ d w)
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat) :
     Controlled (fun q : α × ℕ => selectionEquation (F q.1) (hF q.1) (hn q.1) q.2)
-      (encPair enc encNat) (a + 18) := by
+      (encProd enc encNat) (a + 18) := by
   have hw := fst enc encNat
   have hj := snd enc encNat
   let CI := (C.indexedCoordinateEquations E hn hdpos hF hd).preprocess
     (fun q : α × ℕ => (q.1, q.2 - 1)) (hw.prod (binary_sub' hj (.const 1)))
   let C₀ := (C.preprocess (fun q : α × ℕ => q.1) hw).mono (Nat.le_add_right a 18)
   have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encPair enc encNat) encBool := by
+      (encProd enc encNat) encBool := by
     simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
   exact C₀.ite CI (fun q => decide (q.2 = 0)) hguard
 
@@ -142,7 +142,7 @@ noncomputable def selectionFeasibilityPolynomial {n d : ℕ}
 
 private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-    (CP : Controlled P (encPair enc encNat) a) (CQ : Controlled Q (encPair enc encNat) a)
+    (CP : Controlled P (encProd enc encNat) a) (CQ : Controlled Q (encProd enc encNat) a)
     (E : Decoder enc) (e k : α → ℕ)
     (he : ComputableInPolyTime e enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hP : ∀ w j, CP.degreeBound (w, j) = CP.degreeBound (w, 0) ∧
@@ -151,7 +151,7 @@ private noncomputable def indexedFeasibilityOfUniformRows {α : Type} {n : α �
       CQ.massExponent (w, j) = CQ.massExponent (w, 0) ∧ CQ.cutoff (w, j) = CQ.cutoff (w, 0)) :
     Controlled (fun w => indexedFeasibilityPolynomial (fun j => P (w, j)) (fun j => Q (w, j))
       (e w) (k w)) enc (a + 1) := by
-  have hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encPair enc encNat) :=
+  have hrowZero : ComputableInPolyTime (fun w : α => (w, (0 : ℕ))) enc (encProd enc encNat) :=
     id'.prod (.const 0)
   exact CP.indexedFeasibility CQ E e k
     (fun w => max (CP.degreeBound (w, 0)) (CQ.degreeBound (w, 0)))
@@ -297,7 +297,7 @@ noncomputable def Controlled.selectionCounterexample {α : Type} {n u : α → �
   let labels := (C.wordCoordinateFingerprintTests E hn hdpos hF hd word hword).appendVariables
     (fun q => u q.1) (hu.comp hw)
   have hguard : ComputableInPolyTime (fun q : α × ℕ => decide (q.2 = 0))
-      (encPair enc encNat) encBool := by
+      (encProd enc encNat) encBool := by
     simpa only [Nat.le_zero_eq] using binary_le' hj (.const 0)
   let rows := (CR.preprocess (fun q : α × ℕ => q.1) hw).ite shifted
     (fun q => decide (q.2 = 0)) hguard
@@ -395,7 +395,7 @@ noncomputable def Controlled.counterexampleOrder {α : Type} {n m : α → ℕ}
   have hm' := unary_to_binary.comp (hm.comp hw)
   have haddress : ComputableInPolyTime
       (fun (w, i) => counterexampleAddress (n w) (m w) i)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     exact ite_decide (binary_lt' hi hn') (binary_add' (binary_add' hm' (.const 1)) hi)
       (binary_add' (binary_sub' hi hn') (.const 1))
   apply C.renameByAddress (unary_add' (unary_add' hm (.const 1)) hn)

@@ -48,7 +48,7 @@ private def tuple (ts : Array Term) : MacroM Term := do
 private def tupleEnc (es : Array Term) : MacroM Term := do
   if es.isEmpty then return ← `(encUnit)
   let mut r := es.back!
-  for e in es.pop.reverse do r ← `(encPair $e $r)
+  for e in es.pop.reverse do r ← `(encProd $e $r)
   return r
 
 private def inject (t : Term) (i n : Nat) : MacroM Term := do
@@ -309,7 +309,8 @@ private def elabRecursiveChildren (spec : RecursiveSpec) (tokenTy : Term) : Comm
       elabCommand (← `(/-- Extracting a recursive field has a native polynomial-time certificate.
         The machine scans constructor arities and copies the selected child stream. -/
         @[scoped fun_prop] public theorem $(suffix projection.getId "_polyTime"):ident $params* :
-            ComputableInPolyTime $(applied projection) $(applied eT) (encOption $(applied eT)) := by
+            ComputableInPolyTime $(applied projection) $(applied eT)
+              (encSilentOption $(applied eT)) := by
           have hc := (RecursiveEncoding.child?_polyTime
             (encToken := $(ref "TokenEncoding"))
             ($(ref "_arity_deg")).computableInPolyTime $(ref "_arity_le") $(quote rpos)).comp
@@ -343,7 +344,7 @@ private def elabRecursivePayloads (spec : RecursiveSpec) : CommandElabM Unit := 
     let out ← liftMacroM <| tupleEnc fieldEncs
     let mut proof : Term ← `(ComputableInPolyTime.ite
       $(applied (suffix matcher.getId "_polyTime"))
-      (ComputableInPolyTime.const (encOut := encOption encUnit) (some ()))
+      (ComputableInPolyTime.const (encOut := encSilentOption encUnit) (some ()))
       (ComputableInPolyTime.const none))
     if !fields.isEmpty then
       proof := applied (suffix fields.back!.getId "_polyTime")
@@ -352,7 +353,7 @@ private def elabRecursivePayloads (spec : RecursiveSpec) : CommandElabM Unit := 
           $(applied (suffix f.getId "_polyTime")) $proof)
     elabCommand (← `(/-- Complete payload reconstruction is natively polynomial-time. -/
       @[scoped fun_prop] public theorem $(suffix payload.getId "_polyTime"):ident $params* :
-          ComputableInPolyTime $(applied payload) $(applied eT) (encOption $out) :=
+          ComputableInPolyTime $(applied payload) $(applied eT) (encSilentOption $out) :=
         ($proof).of_enc_eq (fun value : $T => by
           cases value <;> simp [$payload:ident, $matcher:ident, $[$fields:ident],*])))
 
@@ -570,7 +571,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
     elabCommand (← `(/-- Native decoding of typed token streams; no scalar decoder is assumed. -/
       @[scoped fun_prop] public theorem $(suffix eT.getId "_decodeTokens_polyTime"):ident
           $params* : ComputableInPolyTime $(ref "_decodeTokens") $streamEnc
-            (encOption $(applied eT)) :=
+            (encSilentOption $(applied eT)) :=
         RecursiveEncoding.decode_readNode_polyTime $(ref "_arity") $(ref "_make")
           $(ref "_tokens") $(ref "_tokens_make") $(ref "_apply")
           ($(ref "_arity_deg")).computableInPolyTime $(ref "_arity_le")))

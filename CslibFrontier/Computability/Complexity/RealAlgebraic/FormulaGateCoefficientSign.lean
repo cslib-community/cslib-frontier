@@ -46,7 +46,7 @@ theorem formulaWordGateCoefficientSign_mem {α : Type} {enc : α ↪ List Bool} 
     (houter : ComputableInPolyTime outer enc encNat)
     (hmass : ComputableInPolyTime massExponent enc encNat)
     (hcutoff : ComputableInPolyTime pointCutoff enc encNat)
-    (hpoint : point ∈ CountingFunction a (encPair (encPair enc encNat) encNat) (encList encNat))
+    (hpoint : point ∈ CountingFunction a (encProd (encProd enc encNat) encNat) (encList encNat))
     (hinnerBound : ∀ w k, (Polynomial.Bivariate.swap (coordinates w k)).natDegree ≤ inner w)
     (houterBound : ∀ w k, (coordinates w k).natDegree ≤ outer w)
     (hmassBound : ∀ w k, (coordinates w k).bivariateCoeffNorm1 ≤ 2 ^ massExponent w)
@@ -98,11 +98,11 @@ theorem formulaWordGateCoefficientSign_mem {α : Type} {enc : α ↪ List Bool} 
     have hw := fst enc encNat
     have hp := binary_max' (snd enc encNat) (.const 1)
     have hr := (formulaWordGateKroneckerRadix_polyTime hword hinner).comp hw
-    have hargs := ((hw.prod hp).comp (fst (encPair enc encNat) encNat)).prod
-      (snd (encPair enc encNat) encNat)
+    have hargs := ((hw.prod hp).comp (fst (encProd enc encNat) encNat)).prod
+      (snd (encProd enc encNat) encNat)
     change (fun (w, p) => formulaWordGateCoefficientResidue (word w) (gate w) (max p 1)
       (radix w) (i w) (j w) (fun z => point ((w, max p 1), z))) ∈
-        CountingFunction (a + 1) (encPair enc encNat) encNat
+        CountingFunction (a + 1) (encProd enc encNat) encNat
     exact formulaWordGateCoefficientResidue_mem (point := fun ((w, p), z) =>
       point ((w, max p 1), z)) (Decoder.pair D Decoder.nat)
       (hword.comp hw) (hgate.comp hw) hp (fun _ => (le_max_right _ _ : 1 ≤ _))

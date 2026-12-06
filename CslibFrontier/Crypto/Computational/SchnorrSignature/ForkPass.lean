@@ -23,13 +23,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 # One native pass of the Schnorr forking reduction
 
 The security proof of Schnorr signatures in the random-oracle model
-(`succProbability_eufCmaGame_schnorrWordROMScheme_le`) runs the forger twice through the existing
-`FiatShamir.forkingProgram`: signing calls are answered from presampled simulated transcripts
-`(t, c, z)`, which also program the oracle at `(msg, t)`, and hash calls are answered from a table
-or from a list of presampled answers. That program is a typed distribution-level object with no
-runtime bound. This module gives one native pass of it, for a native forger given as a guarded
-saved-coin replay (`savedWordReplay`), and proves that the pass is strict PPT and computes exactly
-what the typed program computes.
+(`succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`) runs the forger twice through the
+existing `FiatShamir.forkingProgram`: signing calls are answered from presampled simulated
+transcripts `(t, c, z)`, which also program the oracle at `(msg, t)`, and hash calls are answered
+from a table or from a list of presampled answers. That program is a typed distribution-level
+object with no runtime bound. This module gives one native pass of it, for a native forger given
+as a guarded saved-coin replay (`savedWordReplay`), and proves that the pass is strict PPT and
+computes exactly what the typed program computes.
 
 The native state (`SchnorrForkState`) holds the oracle table, the signed messages, the number of
 own hash queries and the number of handled calls; challenges and transcripts are words. One call
@@ -727,17 +727,6 @@ private abbrev rawReplay {k : ℕ} {Control : Type}
   savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     c e keyC keyD input
 
-/-- The native run interprets the raw replay with `nativeHandler`. -/
-private theorem schnorrForkRun_eq {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
-    (pk tape : List Bool) (banks : SchnorrForkBanks) :
-    schnorrForkRun machine c e keyC keyD ⟨n, pk, tape, banks⟩ =
-      (interpret (nativeHandler banks) (rawReplay machine c e keyC keyD (n, pk, tape))).run
-        ⟨[], [], 0, 0⟩ := by
-  simp only [schnorrForkRun, rawReplay]
-  rw [savedWordReplay_eq_interpret, interpret_interpret]
-  rfl
-
 /-- The typed reduction runs the decoded saved-coin forger through `typedRawStep`. -/
 private theorem run_interpret_handler_forge {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ) (d : F.Desc)
@@ -885,7 +874,8 @@ theorem eval_schnorrForkPass {m k : ℕ} {Control : Type}
       ⟨n, F.encode d y, coins, ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩⟩) =
       PMF.pure (F.schnorrForkFinish d (F.encode d y) ((List.ofFn answers).map List.ofFn)
         ((msg, sig), nativeState st used)) := by
-    simp only [schnorrForkPass, ProbComp.eval_map, schnorrForkRun_eq]
+    simp only [schnorrForkPass, ProbComp.eval_map, schnorrForkRun,
+      interpret_sumHandler_savedWordReplay]
     rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl, heval,
       PMF.pure_map]
   rw [hnative]

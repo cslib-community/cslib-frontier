@@ -154,18 +154,18 @@ private theorem polyTime_count (κ : ℕ) :
 
 private theorem polyTime_ask :
     ComputableInPolyTime (fun q : List Bool × ℕ => ask (adviceOf q.1) q.2)
-      (encPair encBits encNat) encBool := by
+      (encProd encBits encNat) encBool := by
   have ha : ComputableInPolyTime (fun q : List Bool × ℕ => adviceOf q.1)
-      (encPair encBits encNat) encAdvice :=
+      (encProd encBits encNat) encAdvice :=
     polyTime_adviceOf.comp (ComputableInPolyTime.fst encBits encNat)
   have hp : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).width)
-      (encPair encBits encNat) encUnary := by fun_prop
+      (encProd encBits encNat) encUnary := by fun_prop
   have hi : ComputableInPolyTime (fun q : List Bool × ℕ => q.2)
-      (encPair encBits encNat) encNat := ComputableInPolyTime.snd encBits encNat
+      (encProd encBits encNat) encNat := ComputableInPolyTime.snd encBits encNat
   have hgates : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).gates)
-      (encPair encBits encNat) (encList encGate) := by fun_prop
+      (encProd encBits encNat) (encList encGate) := by fun_prop
   have hout : ComputableInPolyTime (fun q : List Bool × ℕ => (adviceOf q.1).output)
-      (encPair encBits encNat) encNat := by fun_prop
+      (encProd encBits encNat) encNat := by fun_prop
   exact computableInPolyTime_evalOutput (binaryWord_polyTime hp hi) hgates hout
 
 private theorem polyTime_expand (κ : ℕ) :
@@ -178,7 +178,7 @@ private theorem polyTime_dec (κ : ℕ) :
     ComputableInPolyTime (fun x : List Bool => dec κ (adviceOf x) x) encBits encBool := by
   have hgo : ComputableInPolyTime
       (fun x : List Bool => decGatesOutput.decode (expand κ (adviceOf x) x.length))
-      encBits (encPair (encList encGate) encNat) :=
+      encBits (encProd (encList encGate) encNat) :=
     decGatesOutput.computableInPolyTime.comp (polyTime_expand κ)
   have hgates : ComputableInPolyTime
       (fun x : List Bool => (decGatesOutput.decode (expand κ (adviceOf x) x.length)).1)

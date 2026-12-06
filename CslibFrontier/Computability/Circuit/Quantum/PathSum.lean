@@ -157,15 +157,6 @@ theorem onesGap_eq_onesPairGap (S : List ℕ) (gs : List GateCode) (x : List Boo
     onesGap S gs x = onesPairGap S gs x x :=
   rfl
 
-/-- The contribution of a pair of paths to the acceptance gap: the product of their signs when both
-end in the same register with qubit `0` equal to one, and `0` otherwise. -/
-theorem onesTerm_zero (gs : List GateCode) (x π π' : List Bool) :
-    onesTerm [0] gs x π π' =
-      if (pathRun gs x π).1 = (pathRun gs x π').1 ∧ (pathRun gs x π).1.headD false = true then
-        (if (pathRun gs x π).2 ^^ (pathRun gs x π').2 then -1 else 1) else 0 := by
-  simp only [onesTerm, List.all_cons, List.all_nil, Bool.and_true]
-  rcases pathRun gs x π with ⟨_ | _, _⟩ <;> rfl
-
 /-- The contribution of a pair of paths from two registers to the acceptance overlap: the product
 of their signs when both end in the same register with qubit `0` equal to one, and `0`
 otherwise. -/
@@ -175,6 +166,14 @@ theorem onesPairTerm_zero (gs : List GateCode) (x x' π π' : List Bool) :
         (if (pathRun gs x π).2 ^^ (pathRun gs x' π').2 then -1 else 1) else 0 := by
   simp only [onesPairTerm, List.all_cons, List.all_nil, Bool.and_true]
   rcases pathRun gs x π with ⟨_ | _, _⟩ <;> rfl
+
+/-- The contribution of a pair of paths to the acceptance gap: the product of their signs when both
+end in the same register with qubit `0` equal to one, and `0` otherwise. -/
+theorem onesTerm_zero (gs : List GateCode) (x π π' : List Bool) :
+    onesTerm [0] gs x π π' =
+      if (pathRun gs x π).1 = (pathRun gs x π').1 ∧ (pathRun gs x π).1.headD false = true then
+        (if (pathRun gs x π).2 ^^ (pathRun gs x π').2 then -1 else 1) else 0 :=
+  onesPairTerm_zero gs x x π π'
 
 /-- The acceptance gap of the empty circuit is the bit of qubit `0`. -/
 theorem acceptGap_nil (x : List Bool) : acceptGap [] x = if x.headD false then 1 else 0 := by
@@ -266,6 +265,17 @@ theorem length_foldl_pathStep (gs : List GateCode) (s π : List Bool) (σ : Bool
   refine gs.foldlRecOn (motive := fun (st : List Bool × List Bool × Bool) =>
     st.1.length = s.length) pathStep rfl ?_
   rintro ⟨r, bits, sign⟩ hr ⟨_ | _, t, cs⟩ _ <;> simpa only [pathStep, List.length_set] using hr
+
+/-- The simulation leaves untouched any qubit that no gate targets. -/
+theorem getD_foldl_pathStep_of_forall_ne (gs : List GateCode) {j : ℕ}
+    (havoid : ∀ g ∈ gs, GateCode.target g ≠ j) (s π : List Bool) (σ : Bool) :
+    (gs.foldl pathStep (s, π, σ)).1.getD j false = s.getD j false := by
+  induction gs generalizing s π σ with
+  | nil => rfl
+  | cons g gs ih =>
+    obtain ⟨_ | _, t, cs⟩ := g <;> simp only [List.foldl_cons, pathStep] <;>
+      rw [ih (fun g' hg' => havoid g' (List.mem_cons_of_mem _ hg')),
+        List.getD_set_ne (havoid _ List.mem_cons_self)]
 
 /-- Summing the products of two path contributions over the outcomes in which every qubit of `S`
 reads `1` gives the contribution of the pair. -/

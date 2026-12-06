@@ -87,9 +87,9 @@ noncomputable def halfBlockCipher (F : BlockCipher) (hblock : ∀ n, F.blockLen 
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp_all
   keyGen_ppt := by exact ComputableInPolyTime.sampleList F.keyLen_polyTime
   encrypt_ppt := by
-    let I := encPair encUnary (encPair encBits encBits)
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+    let I := encProd encUnary (encProd encBits encBits)
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
     have hfirst := ComputableInPolyTime.fst I encBits
     have hk := ((ComputableInPolyTime.fst encBits encBits).comp hrest).comp hfirst
     have hmsg := ((ComputableInPolyTime.snd encBits encBits).comp hrest).comp hfirst
@@ -97,8 +97,8 @@ noncomputable def halfBlockCipher (F : BlockCipher) (hblock : ∀ n, F.blockLen 
     have hf := F.encrypt_polyTime.comp ((hn.comp hfirst).prod (hk.prod hplain))
     simpa only [bind_pure_comp, Function.comp_def] using IsPPTOn.of_seeded hn hf
   decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
     have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
     have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
     have hcond := ComputableInPolyTime.beq (encB := encUnary)

@@ -358,7 +358,7 @@ open scoped NNReal ENNReal
 /-- `factorOfTotient` is computable in polynomial time on binary naturals. -/
 theorem computableInPolyTime_factorOfTotient {α : Type} {enc : α ↪ List Bool} {N φ : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hφ : ComputableInPolyTime φ enc encNat) :
-    ComputableInPolyTime (fun x => factorOfTotient (N x) (φ x)) enc (encPair encNat encNat) := by
+    ComputableInPolyTime (fun x => factorOfTotient (N x) (φ x)) enc (encProd encNat encNat) := by
   unfold factorOfTotient
   have harg : ComputableInPolyTime (fun x => (N x + 1 - φ x) * (N x + 1 - φ x) - 4 * N x)
       enc encNat := by fun_prop
@@ -382,7 +382,7 @@ is exactly as plausible as factoring. Keys come from any law on `RSADesc`, which
 efficiently samplable. -/
 def TotientHard (gen : RSAGen) : Prop :=
   ∀ T : ℕ → ℕ → ProbComp ℕ,
-    IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2) →
+    IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2) →
     Negligible (fun n => Game.succProbability (totientGame gen T n))
 
 /-- Explicit PPT reduction from computing `φ(N)` to factoring `N` ([KatzLindell2020],
@@ -411,17 +411,17 @@ private theorem computableInPolyTime_totientIfFactor {α : Type} {enc : α ↪ L
 
 /-- `factorToTotient F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToTotient {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
-    IsPPTOn (encPair encUnary encNat) encNat (fun input => factorToTotient F input.1 input.2) := by
+    IsPPTOn (encProd encUnary encNat) encNat (fun input => factorToTotient F input.1 input.2) := by
   unfold factorToTotient
   exact hF.bind_with
     (computableInPolyTime_totientIfFactor (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
 
 /-- `totientToFactor T` is uniform PPT whenever `T` is uniform PPT. -/
 theorem isPPTOn_totientToFactor {T : ℕ → ℕ → ProbComp ℕ}
-    (hT : IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2)) :
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => totientToFactor T input.1 input.2) := by
   unfold totientToFactor
   exact hT.bind_with (computableInPolyTime_factorOfTotient (by fun_prop) (by fun_prop)).isPPTOn
@@ -499,7 +499,7 @@ formalized here) but states no separate assumption. It follows from `RSAOneWay`
 efficiently samplable. -/
 def RSAKeyRecoveryHard (gen : RSAGen) : Prop :=
   ∀ K : ℕ → RSAPublicKey → ProbComp ℕ,
-    IsPPTOn (encPair encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2) →
+    IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2) →
     Negligible (fun n => Game.succProbability (rsaKeyRecoveryGame gen K n))
 
 /-- Explicit PPT reduction from RSA private-exponent recovery to computing `φ(N)`: given
@@ -511,8 +511,8 @@ def totientToKeyRecovery (T : ℕ → ℕ → ProbComp ℕ) (n : ℕ) (pk : RSAP
 
 /-- `totientToKeyRecovery T` is uniform PPT whenever `T` is uniform PPT. -/
 theorem isPPTOn_totientToKeyRecovery {T : ℕ → ℕ → ProbComp ℕ}
-    (hT : IsPPTOn (encPair encUnary encNat) encNat (fun input => T input.1 input.2)) :
-    IsPPTOn (encPair encUnary encRSAPublicKey) encNat
+    (hT : IsPPTOn (encProd encUnary encNat) encNat (fun input => T input.1 input.2)) :
+    IsPPTOn (encProd encUnary encRSAPublicKey) encNat
       (fun input => totientToKeyRecovery T input.1 input.2) := by
   unfold totientToKeyRecovery
   exact (hT.preprocess (prepare := fun input : ℕ × RSAPublicKey => (input.1, input.2.N))
@@ -562,7 +562,7 @@ def factorToRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : RSAInverter :=
 
 /-- `keyRecoveryToRSA K` is a PPT `RSAInverter` whenever `K` is uniform PPT. -/
 theorem isPPT_keyRecoveryToRSA {K : ℕ → RSAPublicKey → ProbComp ℕ}
-    (hK : IsPPTOn (encPair encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2)) :
+    (hK : IsPPTOn (encProd encUnary encRSAPublicKey) encNat (fun input => K input.1 input.2)) :
     (keyRecoveryToRSA K).IsPPT := by
   refine ((hK.preprocess (prepare := fun x : RSAInput => (x.secParam, x.publicKey))
       (by fun_prop)).map_with
@@ -573,7 +573,7 @@ theorem isPPT_keyRecoveryToRSA {K : ℕ → RSAPublicKey → ProbComp ℕ}
 
 /-- `factorToRSA F` is a PPT `RSAInverter` whenever `F` is uniform PPT. -/
 theorem isPPT_factorToRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
-    (hF : IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     (factorToRSA F).IsPPT :=
   isPPT_keyRecoveryToRSA (isPPTOn_totientToKeyRecovery (isPPTOn_factorToTotient hF))

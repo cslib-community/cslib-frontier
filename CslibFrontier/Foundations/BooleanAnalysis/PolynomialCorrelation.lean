@@ -11,25 +11,25 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import Mathlib.Algebra.CharP.Two
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Module.Equiv.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Exponential correlation bounds for polynomials over `𝔽₂`
+# Exponential correlation bounds for polynomials over characteristic-`2` fields
 
 For odd `ℓ`, the exclusive or of the majorities of `k` disjoint blocks of `ℓ` bits
 (`BitString.xorMajority`) has correlation at most `(2 d / √ℓ) ^ k` with every Boolean function of
-degree at most `d` over `𝔽₂ = ZMod 2` (`BitString.abs_expect_signVal_xorMajority_mul_signVal_le`)
+degree at most `d` over any field `F` of characteristic `2` (in particular `𝔽₂ = ZMod 2`)
+(`BitString.abs_expect_signVal_xorMajority_mul_signVal_le`)
 [Chattopadhyay et al., Theorem 1.1][CHLLTV2026].
 
 Write `ℓ = 2 m + 1`; the proof counts dimensions [Chattopadhyay et al., Section 2][CHLLTV2026].
@@ -40,10 +40,10 @@ blocks. Weigh a block by the size of its monomial, or by `m + 1` when it carries
 product by the sum of the weights of its blocks: multiplying by a function of degree `d` raises the
 weight by at most `d` [Chattopadhyay et al., Lemma 2.2][CHLLTV2026]. Where a function `P` of degree
 `d` agrees with the exclusive or of the majorities, the majority of a block is `P` plus the other
-majorities. So if the first block whose monomial has at most `m - d` bits carries its majority, the
-product agrees there with a combination of products of smaller weight and of products in which that
-block does not carry its majority. By induction on the weight, the latter products span all
-functions on the inputs where `P` agrees with the exclusive or of the majorities
+majorities (using characteristic `2`). So if the first block whose monomial has at most `m - d` bits
+carries its majority, the product agrees there with a combination of products of smaller weight and
+of products in which that block does not carry its majority. By induction on the weight, the latter
+products span all functions on the inputs where `P` agrees with the exclusive or of the majorities
 [Chattopadhyay et al., Lemma 2.3][CHLLTV2026], and there are about half as many of them as there
 are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
 `(2 ^ (k ℓ) + (2 N) ^ k) / 2` inputs, where `N` counts the sets `A` of bits of a block with
@@ -61,12 +61,12 @@ are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
   of weight at most `D` with a function of degree at most `D`.
 * `Cslib.BitString.exists_eq_add_majority_mul`: every function on `2 m + 1` bits is `q + Maj · r`
   with `q` and `r` of degree at most `m`.
-* `Cslib.BitString.two_mul_card_agree_xorMajority_le`: a function of degree `d` over `𝔽₂` agrees
-  with the exclusive or of the majorities on few inputs.
+* `Cslib.BitString.two_mul_card_agree_xorMajority_le`: a function of degree `d` over any field of
+  characteristic `2` agrees with the exclusive or of the majorities on few inputs.
 * `Cslib.BitString.abs_expect_signVal_xorMajority_mul_signVal_le_card`: the correlation bound in
   terms of the number of sets of bits just below half of a block.
 * `Cslib.BitString.abs_expect_signVal_xorMajority_mul_signVal_le`: the correlation is at most
-  `(2 d / √ℓ) ^ k`.
+  `(2 d / √ℓ) ^ k` over any field of characteristic `2`.
 
 ## References
 
@@ -74,7 +74,7 @@ are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
   Bounds for Polynomials*][CHLLTV2026]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.BitString
 
@@ -83,7 +83,7 @@ open scoped BigOperators
 
 /-- The exclusive or of the majorities of the `k` blocks `block x i` of `ℓ` consecutive bits of a
 string `x` of `k * ℓ` bits. -/
-def xorMajority (k ℓ : ℕ) : BooleanFunction (k * ℓ) :=
+@[expose] def xorMajority (k ℓ : ℕ) : BooleanFunction (k * ℓ) :=
   fun x => parity k fun i => majority ℓ (block x i)
 
 /-! ### Interpolation and the majority decomposition -/
@@ -145,7 +145,8 @@ variable {α : Type*} {k : ℕ}
 private def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
   ∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false
 
-private instance (g : α → Prop) [DecidablePred g] : DecidablePred (FirstFlagUnset (k := k) g) :=
+private instance (g : α → Prop) [DecidablePred g] :
+    DecidablePred (FirstFlagUnset (k := k) g) :=
   fun a => inferInstanceAs (Decidable (∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false))
 
 /-- Flip the flag of the first coordinate of `a` whose first component satisfies `g`. -/
@@ -227,27 +228,39 @@ end Counting
 
 section Blocks
 
-variable {k m : ℕ}
+variable {F : Type*} [Field F] {k m : ℕ}
 
-/-- The majority of `2 m + 1` bits, in `ZMod 2`. -/
-private def majVal (y : BitString (2 * m + 1)) : ZMod 2 :=
-  bitVal (ZMod 2) (majority (2 * m + 1) y)
+/-- The submodule of `R`-valued functions on `BitString n` that agree on `E` with some element
+of `V`. -/
+private def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
+    (V : Submodule R (BitString n → R)) :
+    Submodule R (BitString n → R) where
+  carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}
+  add_mem' := fun ⟨g, hg, hgx⟩ ⟨g', hg', hgx'⟩ =>
+    ⟨g + g', add_mem hg hg', fun x hx => by simp [hgx x hx, hgx' x hx]⟩
+  zero_mem' := ⟨0, zero_mem _, fun _ _ => rfl⟩
+  smul_mem' := fun c _ ⟨g, hg, hgx⟩ =>
+    ⟨c • g, Submodule.smul_mem _ c hg, fun x hx => by simp [hgx x hx]⟩
+
+/-- The majority of `2 m + 1` bits, in `F`. -/
+private def majVal (y : BitString (2 * m + 1)) : F :=
+  bitVal F (majority (2 * m + 1) y)
 
 /-- The monomial of `c.1` on a block, times the majority of the block if `c.2`. -/
-private def atom (c : Finset (Fin (2 * m + 1)) × Bool) : BitString (2 * m + 1) → ZMod 2 :=
-  (if c.2 then majVal else 1) * monomial (ZMod 2) c.1
+private def atom (c : Finset (Fin (2 * m + 1)) × Bool) : BitString (2 * m + 1) → F :=
+  (if c.2 then majVal else 1) * monomial F c.1
 
 /-- The weight of `atom c`: the size of its monomial, or `m + 1` if it carries the majority. -/
 private def atomWeight (m : ℕ) (c : Finset (Fin (2 * m + 1)) × Bool) : ℕ :=
   if c.2 then m + 1 else #c.1
 
 /-- The span of the atoms of weight at most `w` whose monomials have at most `m` bits. -/
-private def atomSpan (m w : ℕ) : Submodule (ZMod 2) (BitString (2 * m + 1) → ZMod 2) :=
-  Submodule.span (ZMod 2) (atom '' {c | #c.1 ≤ m ∧ atomWeight m c ≤ w})
+private def atomSpan (F : Type*) [Field F] (m w : ℕ) : Submodule F (BitString (2 * m + 1) → F) :=
+  Submodule.span F (atom '' {c | #c.1 ≤ m ∧ atomWeight m c ≤ w})
 
 /-- The product over the blocks of the atoms `a i`. -/
 private def gen (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (x : BitString (k * (2 * m + 1))) :
-    ZMod 2 :=
+    F :=
   ∏ i, atom (a i) (block x i)
 
 /-- The weight of `gen a`: the sum of the weights of its atoms. -/
@@ -255,12 +268,13 @@ private def genWeight (m : ℕ) (a : Fin k → Finset (Fin (2 * m + 1)) × Bool)
   ∑ i, atomWeight m (a i)
 
 /-- The span of the products of weight at most `r` whose monomials have at most `m` bits. -/
-private def genSpan (k m r : ℕ) : Submodule (ZMod 2) (BitString (k * (2 * m + 1)) → ZMod 2) :=
-  Submodule.span (ZMod 2) (gen '' {a | (∀ i, #(a i).1 ≤ m) ∧ genWeight m a ≤ r})
+private def genSpan (F : Type*) [Field F] (k m r : ℕ) :
+    Submodule F (BitString (k * (2 * m + 1)) → F) :=
+  Submodule.span F (gen '' {a | (∀ i, #(a i).1 ≤ m) ∧ genWeight m a ≤ r})
 
 private theorem majVal_mul_atom (c : Finset (Fin (2 * m + 1)) × Bool) :
-    majVal * atom c = atom (c.1, true) := by
-  have h : (majVal : BitString (2 * m + 1) → ZMod 2) * majVal = majVal := by
+    (majVal : BitString (2 * m + 1) → F) * atom c = atom (c.1, true) := by
+  have h : (majVal : BitString (2 * m + 1) → F) * majVal = majVal := by
     funext y
     simp only [Pi.mul_apply, majVal]
     cases majority (2 * m + 1) y <;> simp
@@ -268,21 +282,21 @@ private theorem majVal_mul_atom (c : Finset (Fin (2 * m + 1)) × Bool) :
   cases b <;> simp [atom, ← mul_assoc, h]
 
 private theorem atom_false (A : Finset (Fin (2 * m + 1))) :
-    atom (A, false) = monomial (ZMod 2) A := by
+    (atom (A, false) : BitString (2 * m + 1) → F) = monomial F A := by
   simp [atom]
 
-private theorem atomSpan_mono {w w' : ℕ} (h : w ≤ w') : atomSpan m w ≤ atomSpan m w' :=
+private theorem atomSpan_mono {w w' : ℕ} (h : w ≤ w') : atomSpan F m w ≤ atomSpan F m w' :=
   Submodule.span_mono (Set.image_mono fun _ hc => ⟨hc.1, hc.2.trans h⟩)
 
 /-- The atoms span all functions on a block. -/
-private theorem atomSpan_eq_top : atomSpan m (m + 1) = ⊤ := by
+private theorem atomSpan_eq_top : atomSpan F m (m + 1) = ⊤ := by
   refine eq_top_iff.2 fun f _ => ?_
-  obtain ⟨q, hq, r, hr, hf⟩ := exists_eq_add_majority_mul (R := ZMod 2) f
-  have hlow : lowDegree (ZMod 2) (Fin (2 * m + 1)) m ≤ atomSpan m (m + 1) :=
+  obtain ⟨q, hq, r, hr, hf⟩ := exists_eq_add_majority_mul (R := F) f
+  have hlow : lowDegree F (Fin (2 * m + 1)) m ≤ atomSpan F m (m + 1) :=
     Submodule.span_le.2 fun ⦃_⦄ ⟨A, hA, hAx⟩ => hAx ▸ Submodule.subset_span
       ⟨(A, false), ⟨hA, by simpa [atomWeight] using Nat.le_succ_of_le hA⟩, atom_false A⟩
-  have hmaj : lowDegree (ZMod 2) (Fin (2 * m + 1)) m ≤
-      (atomSpan m (m + 1)).comap (LinearMap.mulLeft (ZMod 2) majVal) :=
+  have hmaj : lowDegree F (Fin (2 * m + 1)) m ≤
+      (atomSpan F m (m + 1)).comap (LinearMap.mulLeft F (majVal : BitString (2 * m + 1) → F)) :=
     Submodule.span_le.2 fun ⦃_⦄ ⟨A, hA, hAx⟩ => hAx ▸ Submodule.subset_span
       ⟨(A, true), ⟨hA, by simp [atomWeight]⟩,
         (majVal_mul_atom (A, false)).symm.trans (congrArg (majVal * ·) (atom_false A))⟩
@@ -291,21 +305,21 @@ private theorem atomSpan_eq_top : atomSpan m (m + 1) = ⊤ := by
 /-- Multiplying an atom by a variable of its block raises its weight by at most one. -/
 private theorem bitVal_mul_atom_mem {c : Finset (Fin (2 * m + 1)) × Bool} (hc : #c.1 ≤ m)
     (j : Fin (2 * m + 1)) :
-    (fun y : BitString (2 * m + 1) => bitVal (ZMod 2) (y j)) * atom c ∈
-      atomSpan m (atomWeight m c + 1) := by
+    (fun y : BitString (2 * m + 1) => bitVal F (y j)) * atom c ∈
+      atomSpan F m (atomWeight m c + 1) := by
   obtain ⟨A, b⟩ := c
   by_cases h : b = false ∧ #A < m
   · obtain ⟨rfl, hA⟩ := h
     refine Submodule.subset_span
       ⟨(insert j A, false), ⟨(card_insert_le j A).trans hA, card_insert_le j A⟩, ?_⟩
     rw [atom_false, atom_false, ← monomial_singleton, monomial_mul, insert_eq]
-  · refine atomSpan_mono ?_ (atomSpan_eq_top (m := m) ▸ Submodule.mem_top)
+  · refine atomSpan_mono ?_ (atomSpan_eq_top (F := F) (m := m) ▸ Submodule.mem_top)
     cases b <;>
       simp only [atomWeight, Bool.false_eq_true, ↓reduceIte, true_and, not_lt] at h ⊢ <;> omega
 
 private theorem gen_update (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (i : Fin k)
     (c : Finset (Fin (2 * m + 1)) × Bool) (x : BitString (k * (2 * m + 1))) :
-    gen (Function.update a i c) x =
+    (gen (Function.update a i c) x : F) =
       atom c (block x i) * ∏ j ∈ univ.erase i, atom (a j) (block x j) :=
   prod_apply_update_of_mem (mem_univ i) (fun j y => atom y (block x j)) a c
 
@@ -322,22 +336,22 @@ private theorem genWeight_eq (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (i
 /-- Setting the flag of a block multiplies a product by the majority of the block. -/
 private theorem gen_update_true (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (i : Fin k)
     (x : BitString (k * (2 * m + 1))) :
-    gen (Function.update a i ((a i).1, true)) x = majVal (block x i) * gen a x := by
+    (gen (Function.update a i ((a i).1, true)) x : F) = majVal (block x i) * gen a x := by
   conv_rhs => rw [← Function.update_eq_self i a, gen_update]
   rw [gen_update, ← mul_assoc, ← majVal_mul_atom]; rfl
 
-private theorem genSpan_mono {r s : ℕ} (h : r ≤ s) : genSpan k m r ≤ genSpan k m s :=
+private theorem genSpan_mono {r s : ℕ} (h : r ≤ s) : genSpan F k m r ≤ genSpan F k m s :=
   Submodule.span_mono (Set.image_mono fun _ ha => ⟨ha.1, ha.2.trans h⟩)
 
 /-- Putting a combination of atoms in place of the atom of one block of a product. -/
 private theorem comp_block_mul_mem_genSpan {a : Fin k → Finset (Fin (2 * m + 1)) × Bool}
-    (ha : ∀ i, #(a i).1 ≤ m) (i : Fin k) {w : ℕ} {f : BitString (2 * m + 1) → ZMod 2}
-    (hf : f ∈ atomSpan m w) :
+    (ha : ∀ i, #(a i).1 ≤ m) (i : Fin k) {w : ℕ} {f : BitString (2 * m + 1) → F}
+    (hf : f ∈ atomSpan F m w) :
     (fun x => f (block x i) * ∏ j ∈ univ.erase i, atom (a j) (block x j)) ∈
-      genSpan k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j)) := by
-  let L := LinearMap.mulRight (ZMod 2) (fun x => ∏ j ∈ univ.erase i, atom (a j) (block x j)) ∘ₗ
-    LinearMap.funLeft (ZMod 2) (ZMod 2) fun x : BitString (k * (2 * m + 1)) => block x i
-  suffices h : atomSpan m w ≤ (genSpan k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j))).comap L
+      genSpan F k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j)) := by
+  let L := LinearMap.mulRight F (fun x => ∏ j ∈ univ.erase i, atom (a j) (block x j)) ∘ₗ
+    LinearMap.funLeft F F fun x : BitString (k * (2 * m + 1)) => block x i
+  suffices h : atomSpan F m w ≤ (genSpan F k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j))).comap L
     from h hf
   refine Submodule.span_le.2 ?_
   rintro _ ⟨c, ⟨hc, hcw⟩, rfl⟩
@@ -348,15 +362,15 @@ private theorem comp_block_mul_mem_genSpan {a : Fin k → Finset (Fin (2 * m + 1
 
 /-- Multiplying by a variable raises the weight by at most one. -/
 private theorem bitVal_mul_mem_genSpan (v : Fin (k * (2 * m + 1))) {r : ℕ}
-    {f : BitString (k * (2 * m + 1)) → ZMod 2} (hf : f ∈ genSpan k m r) :
-    (fun x => bitVal (ZMod 2) (x v)) * f ∈ genSpan k m (r + 1) := by
-  suffices h : genSpan k m r ≤
-      (genSpan k m (r + 1)).comap (LinearMap.mulLeft (ZMod 2) fun x => bitVal (ZMod 2) (x v))
+    {f : BitString (k * (2 * m + 1)) → F} (hf : f ∈ genSpan F k m r) :
+    (fun x => bitVal F (x v)) * f ∈ genSpan F k m (r + 1) := by
+  suffices h : genSpan F k m r ≤
+      (genSpan F k m (r + 1)).comap (LinearMap.mulLeft F fun x => bitVal F (x v))
     from h hf
   obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective v
   refine Submodule.span_le.2 ?_
   rintro _ ⟨a, ⟨ha, har⟩, rfl⟩
-  have hmem := comp_block_mul_mem_genSpan ha i (bitVal_mul_atom_mem (ha i) j)
+  have hmem := comp_block_mul_mem_genSpan ha i (bitVal_mul_atom_mem (F := F) (ha i) j)
   rw [add_right_comm, ← genWeight_eq] at hmem
   refine genSpan_mono (Nat.add_le_add_right har 1) ?_
   simpa only [LinearMap.mulLeft_apply, Pi.mul_def, gen, block,
@@ -364,8 +378,8 @@ private theorem bitVal_mul_mem_genSpan (v : Fin (k * (2 * m + 1))) {r : ℕ}
 
 /-- Multiplying by a monomial raises the weight by at most its degree. -/
 private theorem monomial_mul_mem_genSpan (S : Finset (Fin (k * (2 * m + 1)))) {r : ℕ}
-    {f : BitString (k * (2 * m + 1)) → ZMod 2} (hf : f ∈ genSpan k m r) :
-    monomial (ZMod 2) S * f ∈ genSpan k m (r + #S) := by
+    {f : BitString (k * (2 * m + 1)) → F} (hf : f ∈ genSpan F k m r) :
+    monomial F S * f ∈ genSpan F k m (r + #S) := by
   induction S using Finset.induction_on with
   | empty => simpa using hf
   | insert v S hv ih =>
@@ -375,36 +389,36 @@ private theorem monomial_mul_mem_genSpan (S : Finset (Fin (k * (2 * m + 1)))) {r
 
 /-- **The multiplication lemma**: multiplying by a function of degree at most `d` raises the
 weight by at most `d` [Chattopadhyay et al., Lemma 2.2][CHLLTV2026]. -/
-private theorem mul_mem_genSpan {d r : ℕ} {P f : BitString (k * (2 * m + 1)) → ZMod 2}
-    (hP : P ∈ lowDegree (ZMod 2) (Fin (k * (2 * m + 1))) d) (hf : f ∈ genSpan k m r) :
-    P * f ∈ genSpan k m (r + d) := by
-  suffices h : lowDegree (ZMod 2) (Fin (k * (2 * m + 1))) d ≤
-      (genSpan k m (r + d)).comap (LinearMap.mulRight (ZMod 2) f) from h hP
+private theorem mul_mem_genSpan {d r : ℕ} {P f : BitString (k * (2 * m + 1)) → F}
+    (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) (hf : f ∈ genSpan F k m r) :
+    P * f ∈ genSpan F k m (r + d) := by
+  suffices h : lowDegree F (Fin (k * (2 * m + 1))) d ≤
+      (genSpan F k m (r + d)).comap (LinearMap.mulRight F f) from h hP
   refine Submodule.span_le.2 ?_
   rintro _ ⟨S, hS, rfl⟩
   exact genSpan_mono (Nat.add_le_add_left hS r) (monomial_mul_mem_genSpan S hf)
 
 /-- The products span all functions. -/
-private theorem mem_genSpan (f : BitString (k * (2 * m + 1)) → ZMod 2) :
-    f ∈ genSpan k m (k * (2 * m + 1)) := by
-  have h1 : (1 : BitString (k * (2 * m + 1)) → ZMod 2) ∈ genSpan k m 0 :=
+private theorem mem_genSpan (f : BitString (k * (2 * m + 1)) → F) :
+    f ∈ genSpan F k m (k * (2 * m + 1)) := by
+  have h1 : (1 : BitString (k * (2 * m + 1)) → F) ∈ genSpan F k m 0 :=
     Submodule.subset_span ⟨fun _ => (∅, false),
       ⟨fun _ => Nat.zero_le _, by simp [genWeight, atomWeight]⟩,
       funext fun _ => by simp [gen, atom_false]⟩
   simpa using mul_mem_genSpan (mem_lowDegree_self f) h1
 
-/-- Parity in `ZMod 2` is the sum of the bits. -/
-private theorem bitVal_parityOn {n : ℕ} (s : Finset (Fin n)) (y : BitString n) :
-    bitVal (ZMod 2) (parityOn s y) = ∑ i ∈ s, bitVal (ZMod 2) (y i) := by
+/-- Parity in a characteristic-`2` field is the sum of the bits. -/
+private theorem bitVal_parityOn [CharP F 2] {n : ℕ} (s : Finset (Fin n)) (y : BitString n) :
+    bitVal F (parityOn s y) = ∑ i ∈ s, bitVal F (y i) := by
   induction s using Finset.induction_on with
   | empty => simp
   | insert i s hi ih =>
     rw [parityOn_insert hi, sum_insert hi, ← ih]
-    cases y i <;> cases parityOn s y <;> decide
+    cases y i <;> cases parityOn s y <;> simp [CharTwo.add_self_eq_zero]
 
-/-- The exclusive or of the majorities, in `ZMod 2`. -/
-private theorem bitVal_xorMajority (x : BitString (k * (2 * m + 1))) :
-    bitVal (ZMod 2) (xorMajority k (2 * m + 1) x) = ∑ i, majVal (block x i) :=
+/-- The exclusive or of the majorities, in a characteristic-`2` field. -/
+private theorem bitVal_xorMajority [CharP F 2] (x : BitString (k * (2 * m + 1))) :
+    bitVal F (xorMajority k (2 * m + 1) x) = ∑ i, majVal (block x i) :=
   bitVal_parityOn univ _
 
 /-- Clearing the flag at the first block `i` where `#(a i).1 + d ≤ m` and setting the flag at any
@@ -413,8 +427,8 @@ private theorem gen_update_update_mem_span_firstFlagUnset {d : ℕ}
     {a : Fin k → Finset (Fin (2 * m + 1)) × Bool} (ha : ∀ t, #(a t).1 ≤ m) {i j : Fin k}
     (hi : #(a i).1 + d ≤ m) (hmi : ∀ t < i, ¬#(a t).1 + d ≤ m) (hj : j ≠ i) :
     let a' := Function.update a i ((a i).1, false)
-    gen (Function.update a' j ((a' j).1, true)) ∈
-      Submodule.span (ZMod 2) (gen '' {b | (∀ t, #(b t).1 ≤ m) ∧
+    gen (F := F) (Function.update a' j ((a' j).1, true)) ∈
+      Submodule.span F (gen '' {b | (∀ t, #(b t).1 ≤ m) ∧
         FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) b}) := by
   intro a'
   have hupd (f : Fin k → Finset (Fin (2 * m + 1)) × Bool) (idx : Fin k) (b : Bool) (t : Fin k) :
@@ -427,27 +441,16 @@ private theorem gen_update_update_mem_span_firstFlagUnset {d : ℕ}
   rw [← eq_of_forall_lt_not hi hmi ht hmt, Function.update_of_ne hj.symm]
   simp [a']
 
-/-- The submodule of functions on `BitString (k * (2 * m + 1))` that agree on `E` with some element
-of `V`. -/
-private def agreeSubmodule (E : Finset (BitString (k * (2 * m + 1))))
-    (V : Submodule (ZMod 2) (BitString (k * (2 * m + 1)) → ZMod 2)) :
-    Submodule (ZMod 2) (BitString (k * (2 * m + 1)) → ZMod 2) where
-  carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}
-  add_mem' := fun ⟨g, hg, hgx⟩ ⟨g', hg', hgx'⟩ =>
-    ⟨g + g', add_mem hg hg', fun x hx => by simp [hgx x hx, hgx' x hx]⟩
-  zero_mem' := ⟨0, zero_mem _, fun _ _ => rfl⟩
-  smul_mem' := fun c _ ⟨g, hg, hgx⟩ =>
-    ⟨c • g, Submodule.smul_mem _ c hg, fun x hx => by simp [hgx x hx]⟩
-
 /-- When `P x = ∑ j, majVal (block x j)` and `(a i).2 = true`, replacing the majority of block `i`
 using `P` decomposes `gen a` at `x` into `P * gen a'` plus the sum over `j ≠ i`. -/
-private theorem mul_gen_update_false_add_sum_erase_eq
-    {P : BitString (k * (2 * m + 1)) → ZMod 2} {x : BitString (k * (2 * m + 1))}
+private theorem mul_gen_update_false_add_sum_erase_eq [CharP F 2]
+    {P : BitString (k * (2 * m + 1)) → F} {x : BitString (k * (2 * m + 1))}
     (hx : P x = ∑ j, majVal (block x j))
     {a : Fin k → Finset (Fin (2 * m + 1)) × Bool} {i : Fin k} (hb : (a i).2 = true) :
     let a' := Function.update a i ((a i).1, false)
-    (P * gen a' + ∑ j ∈ univ.erase i, gen (Function.update a' j ((a' j).1, true))) x =
-      gen a x := by
+    (P * gen (F := F) a' +
+        ∑ j ∈ univ.erase i, gen (F := F) (Function.update a' j ((a' j).1, true))) x =
+      gen (F := F) a x := by
   intro a'
   have ha_eq : Function.update a' i ((a' i).1, true) = a := by
     simp [a', ← hb]
@@ -459,18 +462,18 @@ private theorem mul_gen_update_false_add_sum_erase_eq
 /-- **The agreement lemma**: on inputs where `P` agrees with the exclusive or of the majorities,
 every function agrees with a combination of products in which the first block whose monomial has
 at most `m - d` bits does not carry its majority [Chattopadhyay et al., Lemma 2.3][CHLLTV2026]. -/
-private theorem exists_mem_span_firstFlagUnset_eq {d : ℕ}
-    {P : BitString (k * (2 * m + 1)) → ZMod 2}
-    (hP : P ∈ lowDegree (ZMod 2) (Fin (k * (2 * m + 1))) d)
+private theorem exists_mem_span_firstFlagUnset_eq [CharP F 2] {d : ℕ}
+    {P : BitString (k * (2 * m + 1)) → F}
+    (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d)
     {E : Finset (BitString (k * (2 * m + 1)))} (hE : ∀ x ∈ E, P x = ∑ i, majVal (block x i))
-    (f : BitString (k * (2 * m + 1)) → ZMod 2) :
-    ∃ g ∈ Submodule.span (ZMod 2) (gen '' {a | (∀ i, #(a i).1 ≤ m) ∧
+    (f : BitString (k * (2 * m + 1)) → F) :
+    ∃ g ∈ Submodule.span F ((gen (F := F)) '' {a | (∀ i, #(a i).1 ≤ m) ∧
         FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a}),
       ∀ x ∈ E, g x = f x := by
-  set V := Submodule.span (ZMod 2) (gen '' {a | (∀ i, #(a i).1 ≤ m) ∧
+  set V := Submodule.span F ((gen (F := F)) '' {a | (∀ i, #(a i).1 ≤ m) ∧
     FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a})
   let U := agreeSubmodule E V
-  have hgen (n : ℕ) : genSpan k m n ≤ U := by
+  have hgen (n : ℕ) : genSpan F k m n ≤ U := by
     induction n with
     | zero =>
       refine Submodule.span_le.2 ?_
@@ -513,21 +516,22 @@ end Blocks
 /-! ### Counting dimensions -/
 
 /-- **A function of low degree agrees with the exclusive or of majorities on few inputs**: if `P`
-has degree at most `d` over `ZMod 2` on `k` blocks of `2 m + 1` bits, twice the number of inputs on
-which `P` agrees with the exclusive or of the majorities of the blocks is at most
-`2 ^ (k (2 m + 1)) + (2 N) ^ k`, where `N` is the number of sets `A` of bits of a block with
-`m - d < |A| ≤ m` [Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
-theorem two_mul_card_agree_xorMajority_le {k m d : ℕ}
-    {P : BitString (k * (2 * m + 1)) → ZMod 2}
-    (hP : P ∈ lowDegree (ZMod 2) (Fin (k * (2 * m + 1))) d) :
-    2 * #{x | P x = bitVal (ZMod 2) (xorMajority k (2 * m + 1) x)} ≤
+has degree at most `d` over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits,
+twice the number of inputs on which `P` agrees with the exclusive or of the majorities of the
+blocks is at most `2 ^ (k (2 m + 1)) + (2 N) ^ k`, where `N` is the number of sets `A` of bits of
+a block with `m - d < |A| ≤ m` [Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
+theorem two_mul_card_agree_xorMajority_le {F : Type*} [Field F] [DecidableEq F] [CharP F 2]
+    {k m d : ℕ} {P : BitString (k * (2 * m + 1)) → F}
+    (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) :
+    2 * #{x | P x = bitVal F (xorMajority k (2 * m + 1) x)} ≤
       2 ^ (k * (2 * m + 1)) +
         (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d}) ^ k := by
   set S : Finset (Finset (Fin (2 * m + 1))) := {A | #A ≤ m}
   set T := {a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) |
     FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a}
-  set E := ({x | P x = bitVal (ZMod 2) (xorMajority k (2 * m + 1) x)} : Finset _)
-  have hE : #E ≤ #T := LinearAlgebra.card_le_of_forall_exists_mem_span_eq E T gen fun f => by
+  set E := ({x | P x = bitVal F (xorMajority k (2 * m + 1) x)} : Finset _)
+  have hE : #E ≤ #T :=
+      LinearAlgebra.card_le_of_forall_exists_mem_span_eq E T (gen (F := F)) fun f => by
     obtain ⟨g, hg, hgx⟩ := exists_mem_span_firstFlagUnset_eq hP (E := E)
       (fun x hx => by rw [← bitVal_xorMajority]; exact (mem_filter.1 hx).2) f
     refine ⟨g, ?_, hgx⟩
@@ -571,20 +575,21 @@ private theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : Bo
   exact ⟨by linarith, by linarith⟩
 
 /-- **The correlation bound by the middle band**: for a Boolean function `p` of degree at most `d`
-over `ZMod 2` on `k` blocks of `2 m + 1` bits, the correlation of the exclusive or of the
-majorities of the blocks with `p`, read as signs, is at most `(2 N / 2 ^ (2 m + 1)) ^ k` in absolute
-value, where `N` is the number of sets `A` of bits of a block with `m - d < |A| ≤ m`
-[Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
-theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {k m d : ℕ}
-    {p : BooleanFunction (k * (2 * m + 1))}
-    (hp : (fun x => bitVal (ZMod 2) (p x)) ∈ lowDegree (ZMod 2) (Fin (k * (2 * m + 1))) d) :
+over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits, the correlation of the
+exclusive or of the majorities of the blocks with `p`, read as signs, is at most
+`(2 N / 2 ^ (2 m + 1)) ^ k` in absolute value, where `N` is the number of sets `A` of bits of a
+block with `m - d < |A| ≤ m` [Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
+theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {F : Type*} [Field F] [CharP F 2]
+    {k m d : ℕ} {p : BooleanFunction (k * (2 * m + 1))}
+    (hp : (fun x => bitVal F (p x)) ∈ lowDegree F (Fin (k * (2 * m + 1))) d) :
     |𝔼 x, signVal (xorMajority k (2 * m + 1) x) * signVal (p x)| ≤
       (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} /
         2 ^ (2 * m + 1)) ^ k := by
-  have hinj (a b : Bool) : bitVal (ZMod 2) a = bitVal (ZMod 2) b ↔ a = b := by
-    cases a <;> cases b <;> decide
+  classical
+  have hinj (a b : Bool) : bitVal F a = bitVal F b ↔ a = b := by
+    cases a <;> cases b <;> simp
   have h₁ := two_mul_card_agree_xorMajority_le hp
-  have hnot_eq : (fun x => bitVal (ZMod 2) (!p x)) = 1 - fun x => bitVal (ZMod 2) (p x) :=
+  have hnot_eq : (fun x => bitVal F (!p x)) = 1 - fun x => bitVal F (p x) :=
     funext fun x => by simp [bitVal_not]
   have h₂ := two_mul_card_agree_xorMajority_le (hnot_eq ▸ one_sub_mem_lowDegree hp)
   simp only [hinj] at h₁ h₂
@@ -623,13 +628,14 @@ private theorem choose_mul_sqrt_le (m : ℕ) :
   rw [← Real.sqrt_sq h2_nn, ← Real.sqrt_sq (Nat.cast_nonneg _), ← Real.sqrt_mul (sq_nonneg _)]
   exact Real.sqrt_le_sqrt h'
 
-/-- **Exponential correlation bound for polynomials**: for odd `ℓ`, the correlation of the
-exclusive or of the majorities of `k` disjoint blocks of `ℓ` bits with a Boolean function `p` of
-degree at most `d` over `ZMod 2`, read as signs, is at most `(2 d / √ℓ) ^ k` in absolute value
+/-- **Exponential correlation bound for polynomials over characteristic-`2` fields**: for odd `ℓ`,
+the correlation of the exclusive or of the majorities of `k` disjoint blocks of `ℓ` bits with a
+Boolean function `p` of degree at most `d` over any field `F` of characteristic `2` (in particular
+`ZMod 2`), read as signs, is at most `(2 d / √ℓ) ^ k` in absolute value
 [Chattopadhyay et al., Theorem 1.1][CHLLTV2026]. -/
-theorem abs_expect_signVal_xorMajority_mul_signVal_le {k ℓ d : ℕ} (hℓ : Odd ℓ)
-    {p : BooleanFunction (k * ℓ)}
-    (hp : (fun x => bitVal (ZMod 2) (p x)) ∈ lowDegree (ZMod 2) (Fin (k * ℓ)) d) :
+theorem abs_expect_signVal_xorMajority_mul_signVal_le {F : Type*} [Field F] [CharP F 2]
+    {k ℓ d : ℕ} (hℓ : Odd ℓ) {p : BooleanFunction (k * ℓ)}
+    (hp : (fun x => bitVal F (p x)) ∈ lowDegree F (Fin (k * ℓ)) d) :
     |𝔼 x, signVal (xorMajority k ℓ x) * signVal (p x)| ≤ (2 * d / √ℓ) ^ k := by
   obtain ⟨m, rfl⟩ := hℓ
   refine (abs_expect_signVal_xorMajority_mul_signVal_le_card hp).trans

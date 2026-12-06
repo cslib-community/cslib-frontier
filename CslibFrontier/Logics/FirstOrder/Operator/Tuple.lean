@@ -49,7 +49,7 @@ namespace Cslib.Logic.FO.Operator
 @[expose] def RelVar.scale (d : ℕ) : {Γ : List ℕ} → {k : ℕ} →
     RelVar Γ k → RelVar (Γ.map (· * d)) (k * d)
   | _, _, .here => .here
-  | _, _, .there r => .there (r.scale d)
+  | _, _, .there r => .there (scale d r)
 
 namespace Tuple
 

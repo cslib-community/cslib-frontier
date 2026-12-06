@@ -82,11 +82,11 @@ theorem gridWeight_polyTime {α : Type} {enc : α ↪ List Bool}
   have hβ' := hβ.comp (ComputableInPolyTime.fst enc encUnary)
   have hi := ComputableInPolyTime.snd enc encUnary
   have hx : ComputableInPolyTime
-      (fun (w, index) => (z w)[index]?.getD 0) (encPair enc encUnary) encNat := by
+      (fun (w, index) => (z w)[index]?.getD 0) (encProd enc encUnary) encNat := by
     fun_prop
   have he : ComputableInPolyTime
       (fun (w, index) => p w - 1 - (β w)[index]?.getD 0)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     fun_prop
   exact ComputableInPolyTime.binary_prod.comp
     (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)

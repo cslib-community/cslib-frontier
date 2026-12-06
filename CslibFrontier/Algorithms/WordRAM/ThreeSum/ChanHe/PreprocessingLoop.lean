@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLoad
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Frame
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -228,10 +229,8 @@ private theorem forest_body_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend
   rw [hrem, Nat.add_mul, Nat.one_mul] at hheap htable
   let s' : ForestCursor := ⟨s.index + 1, out⟩
   refine ⟨s', z, ?_, ?_, by dsimp only [s']; omega⟩
-  · obtain ⟨t, ht, he⟩ := he
-    cases he with
-    | seq hload hroot =>
-      exact ⟨_, by omega, hload.seq (hroot.seq hz)⟩
+  · obtain ⟨_, _, _, hload, hroot, ht⟩ := ExecWithin.seq_iff.mp he
+    exact (hload.seq (hroot.seq hz.within)).mono (by omega)
   · constructor
     · exact hz.bounded hy.bounded
     · exact hy.controls.of_regs_71_96 fun i _ hi => zreg i (by

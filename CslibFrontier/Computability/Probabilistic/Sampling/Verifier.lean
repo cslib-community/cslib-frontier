@@ -38,7 +38,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- A polynomial-time verifier run on a uniformly sampled word whose length is a fixed polynomial
 in the encoded input length is a uniform strict PPT program. -/
 theorem isPPTOn_sampleVerify (p : Polynomial ℕ) {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     IsPPTOn enc encBool
       (fun a => (fun w => V (a, w)) <$> BitString.sampleList (p.eval (enc a).length)) :=
   IsPPTOn.of_seeded ((ComputableInPolyTime.unary_eval p).comp

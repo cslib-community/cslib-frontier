@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Proactive Full-Root Split Subprogram (`splitRootCode`)
@@ -94,104 +95,51 @@ theorem splitRootCode_spec {w base capNodes t oldRoot cnt : ℕ} {x : Data 20}
       y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rStride = 6 * t ∧
       y.regs rKey = x.regs rKey ∧ y.regs rVal = x.regs rVal ∧
       y.regs rCur = cnt + 1 ∧ y.regs rCnt = cnt + 2 := by
-  obtain ⟨x₁, he1, hb₁, hmem₁, hmod₁, hz₁, hkeep₁⟩ :=
-    copyUpperCode_spec ht (by omega) (by omega) (by omega) hbdd hfit hz0 ho hbase hdeg hstride
-      hchild hcnt
-  have ho₁ : x₁.regs rOne = 1 := (hkeep₁ rOne (by decide)).trans ho
-  have hb₁_reg : x₁.regs rBase = base := (hkeep₁ rBase (by decide)).trans hbase
-  have hd₁ : x₁.regs rDeg = t := (hkeep₁ rDeg (by decide)).trans hdeg
-  have hst₁ : x₁.regs rStride = 6 * t := (hkeep₁ rStride (by decide)).trans hstride
-  have hch₁ : x₁.regs rChild = oldRoot := (hkeep₁ rChild (by decide)).trans hchild
-  have hcnt₁ : x₁.regs rCnt = cnt := (hkeep₁ rCnt (by decide)).trans hcnt
-  have hk₁ : x₁.regs rKey = x.regs rKey := hkeep₁ rKey (by decide)
-  have hv₁ : x₁.regs rVal = x.regs rVal := hkeep₁ rVal (by decide)
-  have hsep_rc : nodeAddr base t oldRoot + 6 * t ≤ nodeAddr base t cnt := by
-    have hmul : (oldRoot + 1) * nodeStride t ≤ cnt * nodeStride t := Nat.mul_le_mul_right _ hr_lt
-    simp only [nodeAddr, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢; omega
-  have hsep_rn : nodeAddr base t oldRoot + 6 * t ≤ nodeAddr base t (cnt + 1) := by
-    have hmul : (oldRoot + 1) * nodeStride t ≤ (cnt + 1) * nodeStride t :=
-      Nat.mul_le_mul_right _ (by omega)
-    simp only [nodeAddr, nodeStride, Nat.add_mul, Nat.one_mul] at hmul ⊢; omega
-  have hk_med_m1 : x₁.mem (nodeAddr base t oldRoot + 2 + (t - 1)) =
-      keyAt base t x.mem oldRoot (t - 1) := by
-    simp only [keyAt, hmem₁, Nat.add_assoc]
-    exact memCopyUpper_at_c hsep_rc (2 + (t - 1)) (by omega) (by omega) x.mem
-  have hv_med_m1 : x₁.mem (nodeAddr base t oldRoot + (2 * t + 1) + (t - 1)) =
-      valAt base t x.mem oldRoot (t - 1) := by
-    simp only [valAt, hmem₁, Nat.add_assoc]
-    exact memCopyUpper_at_c hsep_rc (2 * t + (1 + (t - 1))) (by omega) (by omega) x.mem
-  obtain ⟨ar, har_def⟩ : ∃ ar, nodeAddr base t (cnt + 1) = ar := ⟨_, rfl⟩
-  obtain ⟨ac, hac_def⟩ : ∃ ac, nodeAddr base t oldRoot = ac := ⟨_, rfl⟩
-  have har_le : ar + 6 * t ≤ base + arenaWords t capNodes :=
-    har_def ▸ nodeAddr_add_le_arena (base := base) (u := cnt + 1)
-      (by omega : cnt + 1 < capNodes) (o := 6 * t) le_rfl
-  have hac_le : ac + 6 * t ≤ base + arenaWords t capNodes :=
-    hac_def ▸ nodeAddr_add_le_arena (base := base) (u := oldRoot)
-      (by omega : oldRoot < capNodes) (o := 6 * t) le_rfl
-  rw [hac_def] at hk_med_m1 hv_med_m1 hsep_rc
-  rw [hac_def, har_def] at hsep_rn
-  have hna_r : base + (cnt + 1) * (6 * t) + 1 + 1 = ar := by
-    simp only [← har_def, nodeAddr, nodeStride]; omega
-  have hna_c : base + oldRoot * (6 * t) + 1 + 1 = ac := by
-    simp only [← hac_def, nodeAddr, nodeStride]; omega
+  have hsep_rc := nodeAddr_add_le_of_lt (base := base) (t := t) hr_lt
+  have hsep_rn := nodeAddr_add_le_of_lt (base := base) (t := t) (by omega : oldRoot < cnt + 1)
+  have har_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := cnt + 1)
+    (by omega) (o := 6 * t) le_rfl
+  have hac_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := oldRoot)
+    (by omega) (o := 6 * t) le_rfl
   have hcap_aw : base + 2 + capNodes ≤ base + arenaWords t capNodes := by
     have : capNodes ≤ capNodes * nodeStride t :=
       Nat.le_mul_of_pos_right _ (by simp only [nodeStride]; omega)
     simp only [arenaWords]; omega
-  have hf (k : ℕ) (hk : k ≤ base + arenaWords t capNodes) : Fits w k := hfit.of_le hk
-  obtain ⟨y, he2, hymem, hz_y, ho_y, hb_y, hd_y, hst_y, hk_y, hv_y, hcur_y, hcnt_y⟩ :
-      ∃ y, ExecWithin w splitRootPost x₁ y 40 ∧
-        y.mem = memSplitRoot base t oldRoot cnt x.mem ∧
-        y.regs rZero = 0 ∧ y.regs rOne = 1 ∧
-        y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rStride = 6 * t ∧
-        y.regs rKey = x.regs rKey ∧ y.regs rVal = x.regs rVal ∧
-        y.regs rCur = cnt + 1 ∧ y.regs rCnt = cnt + 2 := by
-    unfold splitRootPost
-    apply WP.exists_execWithin
-    wram_exec [hz₁, ho₁, hb₁_reg, hd₁, hst₁, hch₁, hcnt₁, hna_r, hna_c, hk_med_m1, hv_med_m1,
-      (by omega : ac + t + t + 1 = ac + (2 * t + 1)),
-      (by omega : ar + t + t + 1 = ar + (2 * t + 1)),
-      (by omega : ar + t + t + t + t = ar + 4 * t),
-      (by omega : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
-      (by omega : ar + 1 + 1 = ar + 2),
-      (by omega : cnt + 1 + 1 = cnt + 2),
-      (by omega : ac + 2 + (t - 1) ≠ ar),
-      (by omega : ac + 2 + (t - 1) ≠ ar + 1),
-      (by omega : ac + (2 * t + 1) + (t - 1) ≠ ar),
-      (by omega : ac + (2 * t + 1) + (t - 1) ≠ ar + 1),
-      (by omega : ac + (2 * t + 1) + (t - 1) ≠ ar + 2),
-      hf (cnt + 1) (by omega), hf (cnt + 1 + 1) (by omega), hf (base + 1) (by omega),
-      hf (t - 1) (by omega), hf ((cnt + 1) * (6 * t)) (by omega),
-      hf (base + (cnt + 1) * (6 * t)) (by omega), hf (base + (cnt + 1) * (6 * t) + 1) (by omega),
-      hf (base + (cnt + 1) * (6 * t) + 1 + 1) (by omega),
-      hf ar (by omega), hf (ar + 1) (by omega), hf (ar + 1 + 1) (by omega), hf (ar + 2) (by omega),
-      hf (ar + t) (by omega), hf (ar + t + t) (by omega), hf (ar + t + t + 1) (by omega),
-      hf (ar + (2 * t + 1)) (by omega), hf (ar + t + t + t) (by omega),
-      hf (ar + t + t + t + t) (by omega), hf (ar + 4 * t) (by omega),
-      hf (ar + 4 * t + 1) (by omega),
-      hf (oldRoot * (6 * t)) (by omega), hf (base + oldRoot * (6 * t)) (by omega),
-      hf (base + oldRoot * (6 * t) + 1) (by omega),
-      hf (base + oldRoot * (6 * t) + 1 + 1) (by omega),
-      hf ac (by omega), hf (ac + 1) (by omega), hf (ac + 1 + 1) (by omega),
-      hf (ac + 1 + 1 + (t - 1)) (by omega), hf (ac + 2 + (t - 1)) (by omega),
-      hf (ac + t) (by omega), hf (ac + t + t) (by omega), hf (ac + t + t + 1) (by omega),
-      hf (ac + (2 * t + 1)) (by omega), hf (ac + (2 * t + 1) + (t - 1)) (by omega)]
-    wram_simp [hz₁, ho₁, hb₁_reg, hd₁, hst₁, hk₁, hv₁]
-    simp only [memSplitRoot, har_def, ← hmem₁]
-  have hmod₂ : Modifies (Block.mk base (arenaWords t capNodes)).footprint x₁.mem y.mem := by
+  have hna_r := nodeAddr_eq_add base t (cnt + 1)
+  have hna_c := nodeAddr_eq_add base t oldRoot
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  unfold splitRootCode
+  wram_call (copyUpperCode_spec (capNodes := capNodes) ht)
+    with x₁ ⟨-, hmem₁, hmod₁, hz₁, hkeep₁⟩
+  have hk_med : x₁.mem (nodeAddr base t oldRoot + 2 + (t - 1)) =
+      keyAt base t x.mem oldRoot (t - 1) := by
+    simp only [keyAt, hmem₁, Nat.add_assoc]
+    exact memCopyUpper_at_c hsep_rc (2 + (t - 1)) (by omega) (by omega) x.mem
+  have hv_med : x₁.mem (nodeAddr base t oldRoot + (2 * t + 1) + (t - 1)) =
+      valAt base t x.mem oldRoot (t - 1) := by
+    simp only [valAt, hmem₁, Nat.add_assoc]
+    exact memCopyUpper_at_c hsep_rc (2 * t + (1 + (t - 1))) (by omega) (by omega) x.mem
+  set ar := nodeAddr base t (cnt + 1)
+  set ac := nodeAddr base t oldRoot
+  wram_exec * [splitRootPost, hna_r, hna_c, hk_med, hv_med,
+    (by omega : ac + t + t + 1 = ac + (2 * t + 1)),
+    (by omega : ar + t + t + 1 = ar + (2 * t + 1)),
+    (by omega : ar + t + t + t + t = ar + 4 * t),
+    (by omega : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
+    (by omega : ar + 1 + 1 = ar + 2),
+    (by omega : cnt + 1 + 1 = cnt + 2)]
+  refine fun hb => ⟨by omega, hb, mem_and_modifies
+    (by dsimp only [memSplitRoot, ar]; wram_simp [← hmem₁]) ?_ (by wram_simp *)⟩
+  have hmod₂ : Modifies (Block.mk base (arenaWords t capNodes)).footprint x₁.mem
+      (memSplitRoot base t oldRoot cnt x.mem) := by
     intro addr hnot
-    have hb_lo : base + 1 < ar := har_def ▸ base_lt_nodeAddr base t (cnt + 1) 0
-    rw [hymem]
+    have hb_lo : base + 1 < ar := base_lt_nodeAddr base t (cnt + 1) 0
     dsimp only [memSplitRoot]
-    rw [har_def]
     repeat rw [Function.update_of_ne fun heq => hnot <| by
       simp only [Block.mem_footprint, Block.Owns] at heq har_le ⊢; omega]
     rw [← hmem₁]
-  have hfull : ExecWithin w splitRootCode x y (21 * t + 88) :=
-    (he1.seq he2).mono (by omega)
-  exact ⟨y, hfull, hfull.bounded hbdd, hymem,
-    by simpa only [Finset.union_self] using hmod₁.trans hmod₂,
-    hz_y, ho_y, hb_y, hd_y, hst_y, hk_y, hv_y, hcur_y, hcnt_y⟩
+  simpa only [Finset.union_self] using hmod₁.trans hmod₂
 
 theorem not_readsWidth_splitRootCode : ¬splitRootCode.ReadsWidth := by
   simp [splitRootCode, splitRootPost, Code.ReadsWidth, Op.ReadsWidth, Op.bin,

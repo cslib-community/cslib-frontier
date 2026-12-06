@@ -38,8 +38,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 
 /-- Seven explicitly retained binary metadata registers. -/
 @[expose] noncomputable def encContext : Context ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat
-    (encPair encNat (encPair encNat encNat)))))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat
+    (encProd encNat (encProd encNat encNat)))))
 
 /-- Reuse the raw evaluator's concrete request encoding. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
@@ -67,8 +67,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 /-- Node argument extraction is native in actual request storage. -/
 theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encPair RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have hp := hr.fst'
   have hn := hr.snd'
   have hσ := hc.snd'.snd'.fst'
@@ -83,8 +83,8 @@ theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
 /-- Gate argument extraction performs only binary products and retains the actual point. -/
 theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
-  have hc := fst encContext (encPair RawController.encParams RawController.encNeed)
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hc := fst encContext (encProd RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have hp := hr.fst'
   have hn := hr.snd'
   have hN := hc.fst'
@@ -115,7 +115,7 @@ variable [Finite Q]
 theorem start_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (start M e) encArgs QueryReplay.GateReply.encState
       (fun a => (encArgs a).length) := by
-  have hr := snd encContext (encPair RawController.encParams RawController.encNeed)
+  have hr := snd encContext (encProd RawController.encParams RawController.encNeed)
   have htag := hr.snd'.fst'
   have hnode := budget_natIsZero htag
   have hgate := budget_natEq htag (budget_const (encB := encNat) 1)

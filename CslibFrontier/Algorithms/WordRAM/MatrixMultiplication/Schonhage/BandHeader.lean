@@ -37,10 +37,8 @@ theorem exec_powerCode {w : ℕ} (v b n : Fin 96)
       (∀ i, i ≠ v → i ≠ counter → i ≠ one → y.regs i = x.regs i) := by
   obtain ⟨y, he, hv, _, ho, hm, -⟩ :=
     Power.exec_rename (powerRegisters v b n) hinj B M hB x hb hn hfit
-  refine ⟨y, he, hv, ho, hm, fun i hv' hc ho' => he.regs_eq ?_⟩
-  simp [Power.program, Power.body, Code.rename, Code.Preserves, Op.rename, Op.dest, Op.bin,
-    powerRegisters, Power.value, Power.counter, Power.base, Power.exponent, Power.one,
-    Ne.symm hv', Ne.symm hc, Ne.symm ho']
+  exact ⟨y, he, hv, ho, hm, fun _ hv' hc ho' =>
+    he.regs_eq (Power.preserves_rename (powerRegisters v b n) hv' hc ho')⟩
 
 /-- Scalar parameters loaded from the three actual input headers and small constants. -/
 structure BasicParameters (L m N : ℕ) (x : Data 96) : Prop where

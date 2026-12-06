@@ -81,15 +81,6 @@ private lemma count_map_tagSender_eq_zero {p : P} {ms : Multiset (P × M)} {e : 
     obtain ⟨qm, _, htag⟩ := Multiset.mem_map.mp h
     exact hne (congrArg Envelope.src htag).symm
 
-private lemma start_msgs_count_of_notMem (F : Finset P) (input : Option V)
-    {e : Envelope P M} (hnot : e.src ∉ F) :
-    (π.start F input).msgs.count e =
-      ((π.initSend input e.src).map (tagSender e.src)).count e := by
-  simp only [start, Multiset.count_bind, ← Finset.sum_eq_multiset_sum]
-  rw [Finset.sum_eq_single e.src (fun p _ hne => ?_) (fun h => absurd (Finset.mem_univ _) h)]
-  · simp [hnot]
-  · split_ifs <;> simp [count_map_tagSender_eq_zero (Ne.symm hne)]
-
 omit [Fintype P] in
 /-- **Group replay lemma.** Given pairwise-relevant subsets `A, H : Finset P` with `Disjoint A H`,
 and a Byzantine-free finite execution `(π.lts F_src).MTr s₀ xl s₁` whose active envelopes all
@@ -172,15 +163,6 @@ theorem replay_subset_mTr {A H F_src : Finset P} (hAH : Disjoint A H)
               count_map_tagSender_eq_zero (p := e.dest) (e := m) fun h => hdestH (h ▸ hs), add_zero]
             exact (Multiset.count_le_of_le m (Multiset.erase_le e s.msgs)).trans (hmsg₀ m hs hd)
 
-omit [Fintype P] [DecidableEq P] [DecidableEq M] in
-private lemma extract_isHonest (xs : ωSequence (Action P M)) {k₀ k₁ : ℕ}
-    (hhon : ∀ j, k₀ ≤ j → (xs j).IsHonest) :
-    ∀ a ∈ xs.extract k₀ k₁, a.IsHonest := by
-  intro a ha
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
-  rw [xs.get_extract (by simpa [ωSequence.length_extract] using hi)]
-  exact hhon (k₀ + i) (Nat.le_add_right k₀ i)
-
 private lemma honest_decision_prefix (F : Finset P) (v : V) (p : P)
     (hdec : ∀ ss xs, π.AdmissibleRun F (some v) ss xs → ∃ k, (ss k).ProcDecided p v) :
     ∃ xl s, (π.lts F).MTr (π.start F (some v)) xl s ∧
@@ -188,7 +170,7 @@ private lemma honest_decision_prefix (F : Finset P) (v : V) (p : P)
   obtain ⟨ss, xs, ha, hhon⟩ := π.exists_honest_admissibleRun F (some v)
   obtain ⟨k, hk⟩ := hdec ss xs ha
   exact ⟨xs.extract 0 k, ss k, ha.1 ▸ ha.2.1.extract_mTr (Nat.zero_le k),
-    extract_isHonest xs fun j _ => hhon j, hk⟩
+    forall_mem_extract fun j _ => hhon j, hk⟩
 
 private lemma replay_from_start {A H F_src : Finset P}
     (hAH : Disjoint A H) (hHF : Disjoint H F_src) (hdH : dealer ∉ H)
@@ -208,8 +190,9 @@ private lemma replay_from_start {A H F_src : Finset P}
     (fun e he => hcover e.src (π.start_msgs_src_notMem F_src inp_s he))
     hcover (fun p hp => by simp [hu_proc p hp, start, initState, hne hp])
     fun e heH _ => ?_
-  rw [hu_msg e heH, π.start_msgs_count_of_notMem F_src inp_s (Finset.disjoint_left.mp hHF heH),
-    π.start_msgs_count_of_notMem A inp_u (Finset.disjoint_right.mp hAH heH)]
+  rw [hu_msg e heH, start, start,
+    count_bind_tagSender_ite F_src _ (Finset.disjoint_left.mp hHF heH),
+    count_bind_tagSender_ite A _ (Finset.disjoint_right.mp hAH heH)]
   simp [initSend, hne heH]
 
 /-- **Split-brain impossibility for consistent broadcast**
@@ -306,11 +289,12 @@ theorem not_reliableBroadcast_of_partition {t : ℕ}
   have hmsg_C (e : Envelope P M) (heC : e.src ∈ C) (_ : e.dest ∈ C) :
       u₁.msgs.count e ≤ (π.start B none).msgs.count e := by
     have hnotB : e.src ∉ B := Finset.disjoint_right.mp hBC heC
-    rw [hu₁_msg e hnotB, π.start_msgs_count_of_notMem A none (Finset.disjoint_right.mp hAC heC),
-      π.start_msgs_count_of_notMem B none hnotB]
+    rw [hu₁_msg e hnotB, start, start,
+      count_bind_tagSender_ite A _ (Finset.disjoint_right.mp hAC heC),
+      count_bind_tagSender_ite B _ hnotB]
   obtain ⟨yl₁, w₁, hyl₁, hw₁_C, _, _⟩ := π.replay_subset_mTr hBC
     (hsk₀ ▸ ha.2.1.extract_mTr (le_max_left k₀ k₁))
-    (extract_isHonest xs hhon_suf) (fun e he => hcoverA e.src (hreach_u₁.msgs_src_notMem he))
+    (forall_mem_extract hhon_suf) (fun e he => hcoverA e.src (hreach_u₁.msgs_src_notMem he))
     hcoverA hproc_C hmsg_C
   exact nomatch hnoSp B hB hd_not_B none w₁ ⟨yl₁, hyl₁⟩ c₀
     (Finset.disjoint_right.mp hBC hc₀) v₀ ((congrArg ProcState.out (hw₁_C c₀ hc₀)).trans hc_dec₂)

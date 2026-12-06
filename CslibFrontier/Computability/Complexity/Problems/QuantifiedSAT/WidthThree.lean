@@ -91,8 +91,8 @@ private theorem freshVariables_mem (d : DNF ℕ) (v : ℕ × ℕ) :
     exact List.mem_flatMap.mpr ⟨Sum.inr v, h, by simp⟩
 
 private theorem polytime_freshVariables : ComputableInPolyTime freshVariables (encCNFOver encNat)
-    (encList (encPair encUnary encUnary)) := by
-  let e := encPair encUnary encUnary
+    (encList (encProd encUnary encUnary)) := by
+  let e := encProd encUnary encUnary
   let name := encSum encNat e
   have hd : ComputableInPolyTime (DNF.negate (V := ℕ))
       (encCNFOver encNat) (encCNFOver encNat) := DNF.computableInPolyTime_negate encNat
@@ -158,8 +158,8 @@ private def numberedWidthThree (d : DNF ℕ) : List ℕ × DNF ℕ :=
     CNF.negate (toThreeSAT (DNF.negate d)))
 
 private theorem polytime_numberedWidthThree : ComputableInPolyTime numberedWidthThree
-    (encCNFOver encNat) (encPair (encList encNat) (encCNFOver encNat)) := by
-  let e := encPair encUnary encUnary
+    (encCNFOver encNat) (encProd (encList encNat) (encCNFOver encNat)) := by
+  let e := encProd encUnary encUnary
   have dneg : ComputableInPolyTime (DNF.negate (V := ℕ))
       (encCNFOver encNat) (encCNFOver encNat) := DNF.computableInPolyTime_negate encNat
   have named : ComputableInPolyTime (toThreeSAT ∘ DNF.negate)
@@ -279,7 +279,7 @@ private theorem numbered_width (d : DNF ℕ) (t : Term ℕ) (ht : t ∈ (numbere
   exact (List.length_map ..).trans_le (CNF.length_le_three_of_mem_to3CNF hcl)
 
 private theorem width_mem_P : {i : Instance | ∀ t ∈ i.matrix, t.length ≤ 3} ∈ P encoding := by
-  let literal := encPair encNat encBool
+  let literal := encProd encNat encBool
   have test := unary_le' (length_list literal) (const 3)
   have check := allWithInput (test := fun (_ : Instance) (c : Term ℕ) => decide (c.length ≤ 3))
     (encoding_matrix_polyTime id')

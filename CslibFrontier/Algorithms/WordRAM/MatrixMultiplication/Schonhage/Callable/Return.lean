@@ -57,4 +57,33 @@ theorem exec_returnOutput {W b o n M : ℕ} (x : Data 163) (hb : x.regs Reg.base
   wram_call ArrayNormalize.exec renamed [hfit'] with y ⟨⟨ym, yr, _, _⟩, yf⟩
   exact ⟨by omega, ym, yr, frame_high_regs yf⟩
 
+/-- Normalize the restored input span and the answer span in sequence, returning the absolute
+answer pointer while preserving caller memory outside the window. -/
+theorem exec_finalize {W b M nI o nQ : ℕ} {xmem : ℕ → ℕ} {ans : Fin nQ → ℕ} (c : Data 163)
+    (hM : 0 < M) (hsep : nI ≤ o) (hbound : nI + o + nQ + 2 < M)
+    (cb : c.regs Reg.base = b) (cM : c.regs Reg.modulus = M)
+    (cI : c.regs Reg.inputSize = nI) (cQ : c.regs Reg.queryCount = nQ)
+    (cO : c.regs Reg.output = o) (hfit : Fits W (b + 4 * M + 1024))
+    (cv : ∀ i : Fin nQ, c.mem (b + (o + i.val)) % M = ans i)
+    (ci : ∀ a < nI, c.mem (b + a) % M = xmem (b + a))
+    (cf : ∀ a, a < b ∨ b + M ≤ a → c.mem a = xmem a) :
+    ∃ y, ExecWithin W (.seq restoreInput returnOutput) c y (7 * nI + 7 * nQ + 14) ∧
+      y.regs Reg.result = b + o ∧ y.regs Reg.base = b ∧ y.regs Reg.modulus = M ∧
+      (∀ i : Fin nQ, y.mem (b + (o + i.val)) = ans i) ∧
+      (∀ a < nI, y.mem (b + a) = xmem (b + a)) ∧
+      (∀ a, a < b ∨ b + M ≤ a → y.mem a = xmem a) := by
+  refine WP.exists_execWithin ?_
+  wram_call (exec_restoreInput c ..) with s ⟨sm, sr⟩
+  wram_call (exec_returnOutput s ..) with y ⟨ym, yr, yf⟩
+  refine ⟨by omega, yr, by regs_frame, by regs_frame, fun i => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [ym, ← Nat.add_assoc, ArrayNormalize.normalizePrefix_read _ _ _ _ _ i.isLt, sm,
+      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
+    simpa only [Nat.add_assoc] using cv i
+  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
+      ArrayNormalize.normalizePrefix_read _ _ _ _ _ ha]
+    exact ci a ha
+  · rw [ym, ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega), sm,
+      ArrayNormalize.normalizePrefix_outside _ _ _ _ _ (by omega)]
+    exact cf a ha
+
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableProduct

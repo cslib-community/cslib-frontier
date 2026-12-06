@@ -18,19 +18,52 @@ draws the key from the law `keyGen κ` when it starts. If some party is corrupte
 chooses the key, once, in the key domain `dom κ`. In both cases the adversary decides when each
 party may obtain the key, and a party obtains it at its next activation after that.
 
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fke (keyGen : N -> ProbComp (List Bool),                            |
+|                          dom : N -> List Bool -> Bool)                                  |
+| Parties: 0, 1 : Fin 2. Static corruption C inspected once at init kappa C.              |
+| Init:    If C = empty: draw k <- keyGen kappa;                                          |
+|            state := { secParam := kappa, external := false, key := some k,              |
+|                       req0/req1/out0/out1 := false }.                                   |
+|          If C != empty:                                                                 |
+|            state := { secParam := kappa, external := true, key := none,                 |
+|                       req0/req1/out0/out1 := false }.                                   |
++-----------------------------------------------------------------------------------------+
+| Party i -- () (KeState.input i):                                                        |
+|   Set req_i := true.  Return key if out_i = true, else none.  (Non-consuming poll.)     |
+| Backdoor -- KeBackdoor.status / deliver i / setKey k:                                   |
+|   status:    no state change.                                                           |
+|   deliver i: if key is some _, set out_i := true; else no-op. (Does not require req_i.) |
+|   setKey k:  if external = true, key = none, and dom kappa k = true,                    |
+|                set key := some k; else no-op.  (Write-once; ignored when C = empty.)    |
+|   Every backdoor query returns post-step request flags (req0, req1).                    |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
 The functionality is a construction of this library after the key exchange functionality of
 Canetti and Krawczyk (*Universally Composable Notions of Key Exchange and Secure Channels*, 2002),
 not that definition. The differences are conventions of this library:
 
-* *Queried backdoor.* Messages are pulled in this execution model. The functionality does not
-  notify the adversary; the adversary queries the backdoor, and every reply tells it which parties
-  have asked for a key.
-* *Static corruption.* The corrupted parties are fixed before the execution. The functionality
-  reads them only when it starts, to decide who chooses the key.
-* *One session, two parties.* There are no session identifiers and no party identities beyond
-  `0 : Fin 2` and `1 : Fin 2`.
-* *Keys are words.* The key law and the key domain are parameters, indexed by the security
-  parameter, which the functionality stores when it starts.
+* *Eager key sampling at `init`.* When `C = ∅`, `key` is sampled once during `init κ ∅` rather
+  than during the exchange, so every post-initialization activation is deterministic.
+* *Queried backdoor and non-consuming polling.* Messages are pulled in this execution model. The
+  functionality does not notify the adversary; every backdoor query (`status`, `deliver i`,
+  `setKey k`) returns the post-step request flags `(req0, req1)`. Each party activation `()` sets
+  `req_i := true` and non-consumingly reads `key` once `out_i = true`. Note that `deliver i`
+  checks only `key.isSome`, not `req_i`, so the adversary may authorize `out_i := true` before
+  party `i` polls.
+* *Static corruption.* `C` is read once at `init κ C` to set `external := (C ≠ ∅)`: when any
+  party is corrupted, the adversary may set `key` once in `dom κ` via `setKey`.
+* *One session, two parties, word keys.* There are no session identifiers and no party identities
+  beyond `0 : Fin 2` and `1 : Fin 2`. The key law `keyGen` and key domain `dom` are indexed by
+  `secParam`, stored at initialization. Delivery is adversary-scheduled (no built-in liveness).
 
 Multi-session and adaptive-corruption key exchange and push-based extensions are tracked in #8377;
 computational key-exchange realizations and polynomial-time certificates are tracked in #6043.
@@ -38,6 +71,14 @@ computational key-exchange realizations and polynomial-time certificates are tra
 Nothing is proved about the functionality here. It is given by its two step functions on the
 state, and it is the ideal key source of the one-time-pad secure channel of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem targeting or consuming `fke` depends on `fke`, `KeState.input`, and `KeState.backdoor`
+below (note that `DHKeyExchange` uses its own group-valued `fkeGroup`), together with any
+realizing theorem's `Profile` and any companion completeness check (e.g., the honest-run tests in
+`CslibFrontierTests.Crypto.UCDHKeyExchange`).
 
 ## Main definitions
 

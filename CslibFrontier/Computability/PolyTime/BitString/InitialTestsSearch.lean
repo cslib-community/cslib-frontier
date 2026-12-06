@@ -174,7 +174,7 @@ theorem dG_le_hDist_succ_mul {m B : ℕ} (hm : 1 ≤ m) (hB : 1 ≤ B) :
   change dG m B ≤ (hDist m B + 1) * (100 * B * mu m)
   rw [hDist_succ_eq hm hB, ← Nat.ceilDiv_eq_add_pred_div]; exact Nat.le_ceilDiv_mul (by positivity)
 
-private abbrev encMB : ℕ × ℕ ↪ List Bool := encPair encUnary encUnary
+private abbrev encMB : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
 section
 variable {α : Type} {e : α ↪ List Bool} {m B : α → ℕ}
   (hm : ComputableInPolyTime m e encUnary) (hB : ComputableInPolyTime B e encUnary)
@@ -272,12 +272,12 @@ private theorem allPositiveIndices_cert {α γ : Type} {encIn : α ↪ List Bool
     (hctx : ComputableInPolyTime ctx encIn encCtx)
     (hinit : ComputableInPolyTime initOk encIn encBool)
     (htest : ComputableInPolyTime (fun q : γ × ℕ => test q.1 q.2)
-      (encPair encCtx encNat) encBool)
+      (encProd encCtx encNat) encBool)
     (hf : ∀ a, allPositiveIndices (width a) (ctx a) (initOk a) test = f a) :
     ∃ c : NativeCertificate f encIn encBool,
       c.FactorTimePolySpace (fun a => 2 ^ width a + 1) := by
-  have hp1 := fst encNat (encPair encCtx encBool)
-  have hp2 := snd encNat (encPair encCtx encBool)
+  have hp1 := fst encNat (encProd encCtx encBool)
+  have hp2 := snd encNat (encProd encCtx encBool)
   have hbody := hp2.fst'.prod (.bool_and' hp2.snd' (bool_or.comp'
     ((decide_eq' hp1 (.const 0)).prod (htest.comp' (hp2.fst'.prod hp1)))))
   refine ⟨_, (((IndexFold.certificate_factorTimePolySpace
@@ -287,7 +287,7 @@ private theorem allPositiveIndices_cert {α γ : Type} {encIn : α ↪ List Bool
     (B := fun a => 2 * (encCtx (ctx a)).length + 2)
     (fun _ => le_rfl) (by growth_poly)
     (fun _ _ _ => le_rfl) fun a j _ => ?_).snd.snd).mono_const 1 fun _ => by omega).congr hf⟩
-  rw [length_encPair, run_allIndex_fst test]; simp only [encBool_apply, List.length_singleton]
+  rw [length_encProd, run_allIndex_fst test]; simp only [encBool_apply, List.length_singleton]
   omega
 private abbrev searchMatrixStep {Q : Type} (rowsOf colsOf : Q → ℕ)
     (check : Q → List (List Bool) → Bool)
@@ -348,23 +348,23 @@ private theorem searchMatrix_cert {α Q : Type} {encIn : α ↪ List Bool} {encQ
     (hq : ComputableInPolyTime qOf encIn encQ) (hrows : ComputableInPolyTime rowsOf encQ encUnary)
     (hcols : ComputableInPolyTime colsOf encQ encUnary)
     (hCheck : ∃ c : NativeCertificate (fun x : Q × List (List Bool) => check x.1 x.2)
-      (encPair encQ (encList encBits)) encBool,
+      (encProd encQ (encList encBits)) encBool,
       c.FactorTimePolySpace (fun x => 2 ^ wCheck x.1 + 1)) :
     ∃ c : NativeCertificate
         (fun a => searchMatrix rowsOf colsOf check (qOf a)) encIn (encList encBits),
       c.FactorTimePolySpace
         (fun a => (2 ^ (rowsOf (qOf a) * colsOf (qOf a)) + 1) * (2 ^ wCheck (qOf a) + 1)) := by
   obtain ⟨_, hCheck⟩ := hCheck
-  let encPay := encPair encBool (encList encBits)
-  let encSt := encPair encQ encPay; let encFull := encPair encNat encSt
+  let encPay := encProd encBool (encList encBits)
+  let encSt := encProd encQ encPay; let encFull := encProd encNat encSt
   have hra := hrows.comp hq; have hca := hcols.comp hq; have hrcQ := unary_mul' hrows hcols
   have hinit := hq.prod ((ComputableInPolyTime.const (encOut := encBool) false).prod
     (bitsRowsWithInput hra hca (.const [])))
   have hp2 := snd encNat encSt; have hpQ := hp2.fst'; have hpPay := hp2.snd'
   have hcand := bitsRowsWithInput (hrows.comp hpQ) (hcols.comp hpQ)
     (bitsLow (hrcQ.comp hpQ) (fst encNat encSt))
-  have hx1 := fst (encPair encPay (encList encBits)) encBool
-  have hx2 := snd (encPair encPay (encList encBits)) encBool
+  have hx1 := fst (encProd encPay (encList encBits)) encBool
+  have hx2 := snd (encProd encPay (encList encBits)) encBool
   have hSel := hx1.fst'.fst'.ite hx1.fst'
     (hx2.ite ((ComputableInPolyTime.const (encOut := encBool) true).prod hx1.snd') hx1.fst')
   have hPayStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime (hpPay.prod hcand)).mono
@@ -413,8 +413,8 @@ private theorem ofList_getD_ofFn {r c : ℕ} (A : Fin r → BitString c) (i : Fi
 private abbrev BiasHdr := ℕ × ℕ × ℕ × ℕ
 private abbrev BiasQ := BiasHdr × List (List Bool)
 private abbrev encBiasHdr : BiasHdr ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encNat encNat))
-private abbrev encBiasQ : BiasQ ↪ List Bool := encPair encBiasHdr (encList encBits)
+  encProd encUnary (encProd encUnary (encProd encNat encNat))
+private abbrev encBiasQ : BiasQ ↪ List Bool := encProd encBiasHdr (encList encBits)
 
 /-- Streaming small-bias shift checker ([OpenAI2026ETH], Lemma 6.1, eq. (6.2)): checks that
 `shifts` has `d` rows of length `ell` and `|d - 2 * odd(b)| * maxBiasDen ≤ maxBiasNum * d` on all
@@ -501,8 +501,8 @@ private theorem checkSmallBiasShifts_cert_aux :
     decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1)
   have hp1 := fst encBiasQ encNat; have hp2 := snd encBiasQ encNat
   have hhdrP := hq1.comp' hp1; have hdP := hdQ.comp' hp1
-  have hr1 := fst (encPair encBiasQ encNat) encBits
-  have hr2 := snd (encPair encBiasQ encNat) encBits
+  have hr1 := fst (encProd encBiasQ encNat) encBits
+  have hr2 := snd (encProd encBiasQ encNat) encBits
   have hodd := countPWithInput (test := fun p row => listDot row (lowBits p.1.1.1 p.2))
     (hq2.comp' hp1) (bitsListDot hr2 (bitsLow (hellQ.comp' (hp1.comp' hr1)) (hp2.comp' hr1)))
   have h2odd := unary_mul' (.const 2) hodd
@@ -516,7 +516,7 @@ private theorem checkSmallBiasShifts_cert_aux :
 /-- Native `ComputableInO` certificate for `checkSmallBiasShifts`. -/
 theorem checkSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
-      let encQ := encPair (encPair encUnary (encPair encUnary (encPair encNat encNat)))
+      let encQ := encProd (encProd encUnary (encProd encUnary (encProd encNat encNat)))
         (encList encBits)
       ComputableInO (fun ((ell, d, maxBiasNum, maxBiasDen), shifts) =>
           checkSmallBiasShifts ell d maxBiasNum maxBiasDen shifts) encQ encBool
@@ -557,8 +557,8 @@ private abbrev LocalQ := LocalHdr × List (List Bool)
 /-- Parameters `(c, d, minDist)` of a local check matrix, all in unary: the row count `c`, the row
 length `d` and the required minimum distance `minDist`. The unary `c` is framed, then the unary `d`
 is framed, then the unary `minDist` follows. -/
-abbrev encLocalCodeParams : ℕ × ℕ × ℕ ↪ List Bool := encPair encUnary (encPair encUnary encUnary)
-private abbrev encLocalQ : LocalQ ↪ List Bool := encPair encLocalCodeParams (encList encBits)
+abbrev encLocalCodeParams : ℕ × ℕ × ℕ ↪ List Bool := encProd encUnary (encProd encUnary encUnary)
+private abbrev encLocalQ : LocalQ ↪ List Bool := encProd encLocalCodeParams (encList encBits)
 /-- Streaming local-code distance checker ([OpenAI2026ETH], Lemma 6.1) via `IndexFold.run`:
 checks that `H0` has `c` rows of length `d` and every nonzero `w ∈ {0, 1} ^ d \ {0}` in its
 `GF(2)` kernel has Hamming weight at least `minDist`, returning `false` on any violation. -/
@@ -615,8 +615,8 @@ private theorem checkLocalCodeDistance_cert_aux :
     let w := lowBits q.1.2.1 idx
     !(q.2.all (fun row => !listDot row w)) || decide (q.1.2.2 ≤ w.count true)
   have hp1 := fst encLocalQ encNat; have hp2 := snd encLocalQ encNat
-  have hw := bitsLow (hdQ.comp' hp1) hp2; have hr1 := fst (encPair encLocalQ encNat) encBits
-  have hr2 := snd (encPair encLocalQ encNat) encBits
+  have hw := bitsLow (hdQ.comp' hp1) hp2; have hr1 := fst (encProd encLocalQ encNat) encBits
+  have hr2 := snd (encProd encLocalQ encNat) encBits
   have hall := allWithInput (test := fun p row => !listDot row (lowBits p.1.1.2.1 p.2))
     (hq2.comp' hp1) (bool_not.comp' (bitsListDot hr2 (hw.comp' hr1)))
   have htest := bool_or.comp ((bool_not.comp hall).prod
@@ -627,7 +627,7 @@ private theorem checkLocalCodeDistance_cert_aux :
 /-- Native `ComputableInO` certificate for `checkLocalCodeDistance`. -/
 theorem checkLocalCodeDistance_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
-      let encQ := encPair encLocalCodeParams (encList encBits)
+      let encQ := encProd encLocalCodeParams (encList encBits)
       ComputableInO (fun ((c, d, minDist), H0) =>
           checkLocalCodeDistance c d minDist H0) encQ encBool
         (fun q => let ((_, d, _), _) := q; (2 ^ d + 1) * pT (encQ q).length)
@@ -676,23 +676,23 @@ private theorem findSmallBiasShifts_cert_aux {α : Type} {encIn : α ↪ List Bo
   obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : BiasHdr => q.1)
     (check := fun q : BiasHdr => checkSmallBiasShifts q.1 q.2.1 q.2.2.1 q.2.2.2)
     (hell.prod (hd.prod (hnum.prod hden)))
-    (snd encUnary (encPair encUnary (encPair encNat encNat))).fst'
-    (fst encUnary (encPair encUnary (encPair encNat encNat)))
+    (snd encUnary (encProd encUnary (encProd encNat encNat))).fst'
+    (fst encUnary (encProd encUnary (encProd encNat encNat)))
     checkSmallBiasShifts_cert_aux
   exact ⟨_, h.congr fun _ => rfl⟩
 /-- Native `ComputableInO` certificate for `findSmallBiasShifts`. -/
 theorem findSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
-      let encH := encPair encUnary (encPair encUnary (encPair encNat encNat))
+      let encH := encProd encUnary (encProd encUnary (encProd encNat encNat))
       ComputableInO
         (fun (ell, d, maxBiasNum, maxBiasDen) => findSmallBiasShifts ell d maxBiasNum maxBiasDen)
         encH (encList encBits)
         (fun p => let (ell, d, _, _) := p; (2 ^ (d * ell) + 1) * (2 ^ ell + 1) * pT (encH p).length)
         (fun p => pS (encH p).length) := by
-  have hp2 := snd encUnary (encPair encUnary (encPair encNat encNat))
+  have hp2 := snd encUnary (encProd encUnary (encProd encNat encNat))
   obtain ⟨_, h⟩ := findSmallBiasShifts_cert_aux (encIn := encBiasHdr)
     (fun p => p.1) (fun p => p.2.1) (fun p => p.2.2.1) (fun p => p.2.2.2)
-    (fst encUnary (encPair encUnary (encPair encNat encNat))) hp2.fst' hp2.snd'.fst' hp2.snd'.snd'
+    (fst encUnary (encProd encUnary (encProd encNat encNat))) hp2.fst' hp2.snd'.fst' hp2.snd'.snd'
   obtain ⟨p, hp, hc⟩ := h.exists_poly_computableInO; exact ⟨p, p, hp, hp, hc⟩
 /-- Sequential `IndexFold` search ([OpenAI2026ETH], Lemma 6.1) over `0 .. 2 ^ (c * d) - 1`,
 returning the first `c × d` check matrix passing `checkLocalCodeDistance`, or the total all-`false`
@@ -731,7 +731,7 @@ private theorem findLocalCheckMatrix_cert_aux {α : Type} {encIn : α ↪ List B
       cert.FactorTimePolySpace (fun a => (2 ^ (c a * d a) + 1) * (2 ^ d a + 1)) := by
   obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : LocalHdr => q.2.1)
     (check := fun q : LocalHdr => checkLocalCodeDistance q.1 q.2.1 q.2.2) (hc.prod (hd.prod hmin))
-    (fst encUnary (encPair encUnary encUnary)) (snd encUnary (encPair encUnary encUnary)).fst'
+    (fst encUnary (encProd encUnary encUnary)) (snd encUnary (encProd encUnary encUnary)).fst'
     checkLocalCodeDistance_cert_aux
   exact ⟨_, h.congr fun _ => rfl⟩
 /-- Native `ComputableInO` certificate for `findLocalCheckMatrix`. -/
@@ -742,10 +742,10 @@ theorem findLocalCheckMatrix_computableInO :
         encH (encList encBits)
         (fun p => let (c, d, _) := p; (2 ^ (c * d) + 1) * (2 ^ d + 1) * pT (encH p).length)
         (fun p => pS (encH p).length) := by
-  have hp2 := snd encUnary (encPair encUnary encUnary)
+  have hp2 := snd encUnary (encProd encUnary encUnary)
   obtain ⟨_, h⟩ := findLocalCheckMatrix_cert_aux (encIn := encLocalCodeParams)
     (fun p => p.1) (fun p => p.2.1) (fun p => p.2.2)
-    (fst encUnary (encPair encUnary encUnary)) hp2.fst' hp2.snd'
+    (fst encUnary (encProd encUnary encUnary)) hp2.fst' hp2.snd'
   obtain ⟨p, hp, hc⟩ := h.exists_poly_computableInO; exact ⟨p, p, hp, hp, hc⟩
 
 /-! ### Shortened Tanner parity-check matrix builder -/
@@ -911,11 +911,11 @@ theorem buildShortenedTannerRows_polyTime {α : Type} {encIn : α ↪ List Bool}
       encIn (encList encBits) := by
   have hq := binary_to_unary_bounded (binary_two_pow.comp hell) hbound hle
   unfold buildShortenedTannerRows
-  have hp1 := fst encIn encUnary; have hp2 := fst (encPair encIn encUnary) encUnary
-  have hp3 := fst (encPair (encPair encIn encUnary) encUnary) encUnary
+  have hp1 := fst encIn encUnary; have hp2 := fst (encProd encIn encUnary) encUnary
+  have hp3 := fst (encProd (encProd encIn encUnary) encUnary) encUnary
   have ha := (hp1.comp' hp2).comp' hp3; have hvIdx := ((snd encIn encUnary).comp' hp2).comp' hp3
-  have hi := (snd (encPair encIn encUnary) encUnary).comp' hp3; have hell_x := hell.comp' ha
-  have he := snd (encPair (encPair encIn encUnary) encUnary) encUnary; have hd_x := hd.comp' ha
+  have hi := (snd (encProd encIn encUnary) encUnary).comp' hp3; have hell_x := hell.comp' ha
+  have he := snd (encProd (encProd encIn encUnary) encUnary) encUnary; have hd_x := hd.comp' ha
   have hport := unary_mod.comp' (he.prod hd_x)
   have huBits := bitsLow hell_x (unary_to_binary.comp' (unary_div.comp' (he.prod hd_x)))
   have hsBits := bitsRowWithInput hell_x (.const 0) (listGetDWithInput (hshifts.comp' ha) hport [])
@@ -1064,7 +1064,7 @@ private theorem exists_pow_of_polyBounded_mb {u : ℕ × ℕ → ℕ}
 theorem initialTestsRows_computableInO :
     ∃ q S : ℕ → ℕ, Cslib.PolynomiallyBounded q ∧ Cslib.PolynomiallyBounded S ∧
       ComputableInO (fun p : ℕ × ℕ => initialTestsRows p.1 p.2)
-        (encPair encUnary encUnary) (encList encBits)
+        (encProd encUnary encUnary) (encList encBits)
         (fun p => 2 ^ q (p.2 + Nat.log 2 (p.1 + 2))) (fun p => S (p.1 + p.2)) := by
   let lenMB (p : ℕ × ℕ) : ℕ := (encMB p).length; let X (p : ℕ × ℕ) : ℕ := p.2 + Nat.log 2 (p.1 + 2)
   have hm_mb := fst encUnary encUnary; have hB_mb := snd encUnary encUnary
@@ -1080,8 +1080,8 @@ theorem initialTestsRows_computableInO :
     hSh0.mono_const 4 fun _ => mul_two_pow_succ_le _ _
   have hLo : cLo.ExpTimePolySpace (fun p => cG p.1 p.2 * dG p.1 p.2 + dG p.1 p.2) :=
     hLo0.mono_const 4 fun _ => mul_two_pow_succ_le _ _
-  have hMid1 := fst encMB (encPair (encList encBits) (encList encBits))
-  have hMid2 := snd encMB (encPair (encList encBits) (encList encBits))
+  have hMid1 := fst encMB (encProd (encList encBits) (encList encBits))
+  have hMid2 := snd encMB (encProd (encList encBits) (encList encBits))
   have hm_mid := hm_mb.comp' hMid1; have hB_mid := hB_mb.comp' hMid1
   have hBuild := buildShortenedTannerRows_polyTime hm_mid (ellG_polyTime hm_mid hB_mid)
     (dG_polyTime hm_mid hB_mid) (cG_polyTime hm_mid hB_mid)
@@ -1123,10 +1123,10 @@ the input tape) and `S (n + m + B)` space. -/
 theorem initialTestsRows_computableInO_nmb :
     ∃ q S : ℕ → ℕ, Cslib.PolynomiallyBounded q ∧ Cslib.PolynomiallyBounded S ∧
       ComputableInO (fun ((_n, m, B) : ℕ × ℕ × ℕ) => initialTestsRows m B)
-        (encPair encUnary (encPair encUnary encUnary)) (encList encBits)
+        (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
         (fun (n, m, B) => n + 2 ^ q (B + Nat.log 2 (m + 2))) (fun (n, m, B) => S (n + m + B)) := by
   obtain ⟨q, S, hq, hS, hcomp⟩ := initialTestsRows_computableInO
-  let encNMB := encPair encUnary encMB; let sz (p : ℕ × ℕ × ℕ) : ℕ := p.1 + p.2.1 + p.2.2
+  let encNMB := encProd encUnary encMB; let sz (p : ℕ × ℕ × ℕ) : ℕ := p.1 + p.2.1 + p.2.2
   let cRes := (NativeCertificate.mk _ _ hcomp).comp
     (NativeCertificate.linear (ComputableInO.snd encUnary encMB))
   have hLenNMB : PolyBounded sz (fun p => (encNMB p).length) :=

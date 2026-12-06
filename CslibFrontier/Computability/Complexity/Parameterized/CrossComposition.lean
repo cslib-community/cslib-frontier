@@ -171,7 +171,7 @@ private theorem log_length_select_le [DecidableEq α] (r : α × α → Bool) {l
 
 /-- Selecting related entries without repeats is computable in polynomial time. -/
 private theorem select_computableInPolyTime [DecidableEq α] {r : α × α → Bool}
-    (hr : ComputableInPolyTime r (encPair enc enc) encBool) :
+    (hr : ComputableInPolyTime r (encProd enc enc) encBool) :
     ComputableInPolyTime (select r) (encList enc) (encList enc) :=
   eraseDupsByWithInput
     (filterWithInput id' (allWithInput (fst _ _) (hr.comp ((fst _ _).snd'.prod (snd _ _)))))

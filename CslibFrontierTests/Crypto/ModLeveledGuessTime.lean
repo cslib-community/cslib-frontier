@@ -1,0 +1,78 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
+
+/-! # Resource witnesses for the modular guessing branches -/
+
+namespace Cslib.Crypto.Homomorphic.Leveled
+
+open ModLeveledGuessInput
+
+private def parameters := ModLeveledGameParameters.prepare ⟨1, 1, 1, 2, 1, 1⟩ 1 1
+
+private def input (state : List Bool) : ModLeveledGuessInput :=
+  (parameters, state, [true], [true, false, true, false])
+
+private def probeEncrypt (_ : ℕ × List Bool × Bool) (_ : List Bool) := [false]
+
+private def excess (x : ModLeveledGuessInput) : ℕ :=
+  cost (fun _ => 2) (fun _ => 5) (fun p => 10 + p.2.length)
+    (fun bit p => (if bit then 20 else 30) + p.2.2.2.length) probeEncrypt x -
+      (encModLeveledGuessReplay x).length
+
+-- With a padding tag the saved word is never decoded. The zero-link case passes one guess bit.
+example : excess (input [true, true, false]) = 0 ∧
+    excess (input [true, false, false]) = 11 := by decide +kernel
+
+-- A rejected encrypted-link coordinate pays for decoding, then omits both splice and callback.
+example : excess (input (false :: true :: Scheme.rejectLinkState)) = 2 := by decide +kernel
+
+-- Two allocated positions and a one-bit primitive leave three bits for the matching game.
+example :
+    let saved := Scheme.activeLinkState [] ([false], [true, true]) [true] [] 0
+    excess (input (false :: false :: saved)) = 40 ∧
+      excess (input (false :: true :: saved)) = 30 := by decide +kernel
+
+private def probeChoose (_ : ℕ × List Bool) (seed : List Bool) :=
+  ((false, true), seed)
+
+-- Only the next-key suffix bit is encrypted while constructing the splice. The signed
+-- adaptive game then chooses on the actual artifact and guesses on its own saved state.
+example (signed : Bool) :
+    let saved := Scheme.activeLinkState [] ([false], [true, true]) [true] [] 0
+    let artifact := ([[false], [true]], [[[true], [false]]])
+    guessCalls probeEncrypt probeChoose (input (false :: signed :: saved)) =
+      [.encrypt ((1, [true], true), [true]), .choose ((1, encPublicKey artifact), [false]),
+        .encrypt ((1, [false], signed), [true]),
+        .guess ((1, [false], [false, false]), [false])] := by
+  cases signed <;> decide +kernel
+
+-- A failed link coordinate has no primitive, choice, or guess callback after decoding.
+example : guessCalls probeEncrypt probeChoose (input (false :: true :: Scheme.rejectLinkState)) =
+    [] := by decide +kernel
+
+-- Over all tapes and both worlds, the exact peak excludes an arbitrarily expensive
+-- unreachable guess tag, even when the modular parameters and native evaluators vary.
+example (key : ℕ → List Bool → List Bool × List Bool)
+    (enc : (ℕ × List Bool × Bool) → List Bool → List Bool)
+    (ch : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
+    (p : ModLeveledGameParameters) (width : ℕ) :
+    let penalty := fun ((n, _, ct), _) => if ct.headD true then 2^n else 0
+    ModLeveledGameParameters.peakCharge key enc ch p width (GameCall.charge 0 0 0 penalty) = 0 := by
+  intro penalty
+  apply Nat.eq_zero_of_le_zero
+  apply (ModLeveledGameParameters.peakCharge_le_iff key enc ch p width _ 0).mpr
+  intro world tape _ call h
+  cases call with
+  | key a | encrypt a | choose a => exact le_rfl
+  | guess a =>
+    obtain ⟨ct, hct⟩ := ModLeveledGameParameters.guess_tag_of_mem_replayCalls
+      key enc ch world (p, tape) h
+    change (if a.1.2.2.headD true then 2^a.1.1 else 0) ≤ 0
+    simp [hct]
+
+end Cslib.Crypto.Homomorphic.Leveled

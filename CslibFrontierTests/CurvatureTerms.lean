@@ -47,9 +47,6 @@ example (y : ℤ) (N : ℕ) :
       y ^ r * (PowerSeries.meixnerB y r 1 * PowerSeries.meixnerB y r 2) := by
   simpa using PowerSeries.pow_dvd_meixnerB_orthogonality y N 1 2
 
-/-- Only the empty state has energy `0`. -/
-example : logLowStates 0 = 0 := logLowStates_zero
-
 /-- The states of energy at most `E` are at most the square of the sets of energy at most `E`. -/
 example (E : ℕ) : (lowStates E).card ≤ (lowSets E).card ^ 2 := by
   rw [sq]

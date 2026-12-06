@@ -212,8 +212,8 @@ theorem qTail_lt_numStates {N : ℕ} {B : PBFS} (hN : 1 ≤ N)
   rw [card_disc (fun i hi => (hq_pos i hi).1) hq_inj, Finset.card_range] at hle
   omega
 
--- Appending a fresh state preserves the queue predicate and uniqueness of stored states.
-private theorem queue_push_inv {B : PBFS} {s : ℕ} {p : ℕ → Prop}
+/-- Appending a fresh state preserves the queue predicate and uniqueness of stored states. -/
+theorem queue_push_inv {B : PBFS} {s : ℕ} {p : ℕ → Prop}
     (hp : ∀ i < B.qTail, p (B.queue i)) (hs : p s)
     (hinj : ∀ i < B.qTail, ∀ j < B.qTail, B.queue i = B.queue j → i = j)
     (hfresh : s ∉ B.disc) :
@@ -348,7 +348,9 @@ structure RootLoopInv (P : List (List ℕ)) (σ : ℕ) (T : PTrie) (a : ℕ) (B 
   delta_zero : ∀ c < a, B.delta 0 c ∈ B.disc ∧ T.strOf (B.delta 0 c) = nextMove P [] c
   tables : TablesInv P T B
 
-private theorem delta_row_update {P : List (List ℕ)} {T : PTrie} {D D' : Finset ℕ}
+/-- Inserting the next transition `v ∈ D'` at symbol `a` preserves the transition-row invariant
+from `c < a` over `D` to `c < a + 1` over the enlarged discovered set `D' ⊇ D`. -/
+theorem delta_row_update {P : List (List ℕ)} {T : PTrie} {D D' : Finset ℕ}
     {word : List ℕ} {row : ℕ → ℕ} {a v : ℕ} (hsub : D ⊆ D')
     (hv : v ∈ D' ∧ T.strOf v = nextMove P word a)
     (hrow : ∀ c < a, row c ∈ D ∧ T.strOf (row c) = nextMove P word c) :

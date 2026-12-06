@@ -42,7 +42,7 @@ open Turing.MultiTapeTM
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- The native bounded-error NP operator is exactly two-message Arthur–Merlin verification. -/
-theorem BPOp_NP : BPOp enc (NP (encPair enc encBits)) = AM enc := by
+theorem BPOp_NP : BPOp enc (NP (encProd enc encBits)) = AM enc := by
   classical
   ext A
   constructor
@@ -52,10 +52,10 @@ theorem BPOp_NP : BPOp enc (NP (encPair enc encBits)) = AM enc := by
       W ((x.1, x.2.take (p.eval (enc x.1).length)),
         x.2.drop (p.eval (enc x.1).length))
     have hp : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-        (encPair enc encBits) encUnary :=
+        (encProd enc encBits) encUnary :=
       (ComputableInPolyTime.unary_eval p).comp
         ((ComputableInPolyTime.encoding_length enc).comp (.fst enc encBits))
-    have hV : ComputableInPolyTime V (encPair enc encBits) encBool :=
+    have hV : ComputableInPolyTime V (encProd enc encBits) encBool :=
       hW.comp (((ComputableInPolyTime.fst enc encBits).prod
         (.bitsTakeWithInput (.snd enc encBits) hp)).prod
         (.bitsDropWithInput (.snd enc encBits) hp))
@@ -64,7 +64,7 @@ theorem BPOp_NP : BPOp enc (NP (encPair enc encBits)) = AM enc := by
     unfold DecidesWithBoundedError PromiseProblem.SolvesWithBoundedError BoundedErrorAt at *
     have he (a : α) (r : Fin (p.eval (enc a).length) → Bool) :
         arthurMerlinSlice enc q V (a, List.ofFn r) = decide ((a, List.ofFn r) ∈ B) := by
-      have hlen : s.eval ((encPair enc encBits) (a, List.ofFn r)).length =
+      have hlen : s.eval ((encProd enc encBits) (a, List.ofFn r)).length =
           q.eval (enc a).length := by
         simp [q, encBits_apply, Polynomial.eval_comp]
       have hv (y : Fin (q.eval (enc a).length) → Bool) :
@@ -92,7 +92,7 @@ theorem BPOp_NP : BPOp enc (NP (encPair enc encBits)) = AM enc := by
     exact isArthurMerlinVerifier_iff_decidesWithBoundedError.mp hA
 
 /-- The native bounded-error NP operator admits polynomial advice for NP verification. -/
-theorem BPOp_NP_subset_NPPoly : BPOp enc (NP (encPair enc encBits)) ⊆ NPPoly enc := by
+theorem BPOp_NP_subset_NPPoly : BPOp enc (NP (encProd enc encBits)) ⊆ NPPoly enc := by
   rw [BPOp_NP]
   exact AM_subset_NPPoly
 

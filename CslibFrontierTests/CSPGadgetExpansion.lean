@@ -33,7 +33,7 @@ def bitReplacement : PPGadget arity sem (booleanRelation arity sem .bit) where
   body := [⟨.bit, [.inl 0]⟩, ⟨.bit, [.inr 0]⟩, ⟨.closed, []⟩]
   wellFormed := by decide +kernel
   correct a := by
-    simp only [booleanRelation, Set.mem_ofPred_eq]
+    simp only [mem_relation_iff]
     revert a
     decide +kernel
 
@@ -55,7 +55,7 @@ def repeated : PPGadget arity sem (booleanRelation arity sem .bit) where
   body := [⟨.bit, [.inl 0]⟩, ⟨.bit, [.inl 0]⟩]
   wellFormed := by decide +kernel
   correct a := by
-    simp only [booleanRelation, Set.mem_ofPred_eq]
+    simp only [mem_relation_iff]
     revert a
     decide +kernel
 
@@ -109,7 +109,7 @@ def hidden : PPGadget arity sem (booleanRelation arity sem .bit) where
   body := [⟨.bit, [.inl 0]⟩, ⟨.bit, [.inr 0]⟩]
   wellFormed := by decide +kernel
   correct a := by
-    simp only [booleanRelation, Set.mem_ofPred_eq]
+    simp only [mem_relation_iff]
     revert a
     decide +kernel
 

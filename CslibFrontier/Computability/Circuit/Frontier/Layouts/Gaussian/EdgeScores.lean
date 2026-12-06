@@ -42,6 +42,8 @@ sample in that ball (`Cslib.Circuits.Frontier.Gaussian.edgeScore_congr`).
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 /-! ### Normalized sums of unit vectors -/

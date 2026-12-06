@@ -33,6 +33,7 @@ coefficient bit-length bound `B`.
 
 * `Cslib.RealRoot.cauchyBoundNat_le_of_bitBound`,
   `Cslib.RealRoot.lcmDens_le_of_bitBound`,
+  `Cslib.RealRoot.natAbs_le_of_mem_clearDenomsList`,
   `Cslib.RealRoot.sqNormList_clearDenoms_le_of_bitBound`: explicit bounds on preprocessing
   quantities from `HasCoeffBitBound B cs`.
 * `Cslib.RealRoot.mignotteBisectionDepth_le_of_bitBound`: unconditional polynomial bound
@@ -177,31 +178,29 @@ theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound 
             (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
       _ = 2 ^ ((qs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
 
+/-- Every cleared-denominator integer coefficient of `cs` has absolute value at most
+`2 ^ ((cs.length + 1) * B)` under `HasCoeffBitBound B cs`. -/
+theorem natAbs_le_of_mem_clearDenomsList {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs)
+    {z : ℤ} (hz : z ∈ (clearDenomsList cs).2) : Int.natAbs z ≤ 2 ^ ((cs.length + 1) * B) := by
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hz
+  rw [Int.natAbs_mul, Int.natAbs_natCast, Nat.add_one_mul, add_comm, pow_add]
+  exact Nat.mul_le_mul (hB q hq).1 ((Nat.div_le_self _ _).trans (lcmDens_le_of_bitBound hB))
+
 /-- Upper bound on cleared-denominator `sqNormList` under `HasCoeffBitBound B cs`. -/
 theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs))) ≤
       cs.length * 4 ^ ((cs.length + 1) * B) := by
   let t := CoeffList.trim cs
   have ht_len : t.length ≤ cs.length := CoeffList.length_trim_le cs
-  have htB : HasCoeffBitBound B t := hB.trim
-  have hD_le : lcmDens t ≤ 2 ^ (cs.length * B) :=
-    (lcmDens_le_of_bitBound htB).trans
-      (Nat.pow_le_pow_right zero_lt_two (Nat.mul_le_mul_right B ht_len))
   let ns := Prod.snd (clearDenomsList t)
-  have hns_bound : ∀ z ∈ ns, Int.natAbs z ≤ 2 ^ ((cs.length + 1) * B) := by
-    intro z hz
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hz
-    rw [Int.natAbs_mul, Int.natAbs_natCast]
-    calc Int.natAbs q.num * (lcmDens t / q.den)
-        ≤ 2 ^ B * 2 ^ (cs.length * B) :=
-          Nat.mul_le_mul (htB q hq).1 ((Nat.div_le_self _ _).trans hD_le)
-      _ = 2 ^ ((cs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
   have h4 : (2 ^ ((cs.length + 1) * B)) ^ 2 = 4 ^ ((cs.length + 1) * B) := pow_right_comm 2 _ 2
   have hsq : sqNormList ns ≤ t.length * 4 ^ ((cs.length + 1) * B) := by
     rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl]
     simpa only [h4, ns, clearDenomsList, List.length_map, Nat.nsmul_eq_mul] using
       List.sum_le_length_nsmul (ns.map fun a => a.natAbs ^ 2) ((2 ^ ((cs.length + 1) * B)) ^ 2)
-        (List.forall_mem_map.2 fun a ha => Nat.pow_le_pow_left (hns_bound a ha) 2)
+        (List.forall_mem_map.2 fun a ha => Nat.pow_le_pow_left
+          ((natAbs_le_of_mem_clearDenomsList hB.trim ha).trans (Nat.pow_le_pow_right two_pos
+            (Nat.mul_le_mul_right B (Nat.succ_le_succ ht_len)))) 2)
   exact hsq.trans (Nat.mul_le_mul_right _ ht_len)
 
 /-- Logarithmic bound on `sqNormList (clearDenomsList (CoeffList.trim cs)).2`

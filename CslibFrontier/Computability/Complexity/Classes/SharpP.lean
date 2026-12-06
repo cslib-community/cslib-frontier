@@ -20,7 +20,7 @@ public import Mathlib.Data.Fintype.Pi
 `#P` is defined through polynomial-time verifiers, like `NP` (`Cslib.Complexity.NP`)
 [Valiant][Valiant1979], [Arora and Barak, Chapter 17][AroraBarak09]: `f ∈ SharpP enc` when there
 are a polynomial `p` and a function `V : α × List Bool → Bool`, computable in polynomial time on
-inputs `encPair enc encBits (a, w) = delimit (enc a) ++ w`, such that `f a` is the number of strings
+inputs `encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that `f a` is the number of strings
 `w` of length `p (enc a).length` with `V (a, w) = true`, the count `Cslib.Complexity.acceptCount`
 of `CslibFrontier.Computability.Complexity.AcceptCount`. The problems in `NP` are exactly the sets
 where functions in `#P` are nonzero (`mem_NP_iff_exists_SharpP`).
@@ -66,7 +66,7 @@ variable {α : Type}
 certificates of polynomial length, with respect to the encoding `enc` of instances. -/
 def SharpP (enc : α ↪ List Bool) : Set (α → ℕ) :=
   {f | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, f a = acceptCount V a (p.eval (enc a).length)}
 
 /-- The differences of two functions in `#P`, with respect to the encoding `enc` of instances. -/
@@ -76,7 +76,7 @@ def GapP (enc : α ↪ List Bool) : Set (α → ℤ) :=
 variable {enc : α ↪ List Bool}
 
 theorem mem_SharpP {f : α → ℕ} : f ∈ SharpP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a, f a = acceptCount V a (p.eval (enc a).length) :=
   Iff.rfl
 

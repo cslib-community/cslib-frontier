@@ -224,8 +224,7 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
         have hu_bad : u ∈ BadIns := by
           obtain ⟨lm, hvl, hrl⟩ := hc.live_valid b hb
           have hs_b := hc.bktSalt_lt b hb
-          have hfp_lt : fpOfSalt c U n_max θ.2 (fs.bktSalt b) u < 2 ^ fpBitsWhp n_max := by
-            dsimp only [fpOfSalt]; simp [hs_b, fpHash_lt]
+          have hfp_lt := fpOfSalt_lt θ.2 (fs.bktSalt b) u
           obtain ⟨loc_v, hlk⟩ := Option.isSome_iff_exists.mp hfpc
           rw [hvl.lookup_eq hc.hth (hv.liveInsCount_le hb) hfp_lt] at hlk
           obtain ⟨hlv, _, hfp_v⟩ := (hrl.2 _ loc_v).mp hlk

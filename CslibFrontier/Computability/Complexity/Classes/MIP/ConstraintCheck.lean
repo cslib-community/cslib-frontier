@@ -66,7 +66,7 @@ private theorem computableInPolyTime_checkConstraintClaim {α : Type} {enc : α 
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hsigns : ComputableInPolyTime signs enc (encList encNat))
     (hclaim : ComputableInPolyTime claim enc encNat)
-    (hv : ∀ j, ComputableInPolyTime (fun a => v a j) enc (encOption encUnary)) :
+    (hv : ∀ j, ComputableInPolyTime (fun a => v a j) enc (encSilentOption encUnary)) :
     ComputableInPolyTime
       (fun a => checkConstraintClaim (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (v a))
       enc encBool := by
@@ -139,12 +139,12 @@ theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hsigns : ComputableInPolyTime signs enc (encList encNat))
     (hclaim : ComputableInPolyTime claim enc encNat)
-    (hread : ∀ j, IsOraclePPTOn enc (encOption encUnary) (fun a => read a j)) :
+    (hread : ∀ j, IsOraclePPTOn enc (encSilentOption encUnary) (fun a => read a j)) :
     IsOraclePPTOn enc encBool (fun a =>
       verifyConstraint (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (read a)) := by
-  let encO := encOption encUnary
-  let encX := encPair enc encO
-  let encY := encPair encX encO
+  let encO := encSilentOption encUnary
+  let encX := encProd enc encO
+  let encY := encProd encX encO
   have hx := ComputableInPolyTime.fst enc encO
   have hy := ComputableInPolyTime.fst encX encO
   have hf := ComputableInPolyTime.fst encY encO

@@ -174,14 +174,14 @@ theorem computableInO_verdict :
   have heq := (ComputableInO.eq (encList encUnary)).comp
     ((ComputableInO.fst (encList encUnary) encBool).prod
       (ComputableInO.const (encMid := encList encUnary) [eBit true]))
-  have hfin := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
   refine (hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
     (fun r => ?_) fun r => ?_
   all_goals
-    have h₁ := length_le_encPair_left (encList encUnary) encBool r
+    have h₁ := length_le_encProd_left (encList encUnary) encBool r
     have h₂ : (encList encUnary [eBit true]).length = 3 := rfl
-    simp only [Function.comp_apply, length_encPair, encBool_apply, List.length_singleton,
+    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton,
       h₂] at h₁ ⊢
   · nlinarith
   · omega
@@ -278,7 +278,7 @@ theorem computableInO_diagonal :
     exact bounds_aux
       (I := (eIn (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
       (hcD x) (length_encList_map_eBit_le x) (length_encNat_two_pow x.length)
-      (by rw [length_encPair, length_encPair]; rfl) rfl hK hE
+      (by rw [length_encProd, length_encProd]; rfl) rfl hK hE
   refine h.mono (K * C) (fun x => ?_) fun x => ?_
   · obtain ⟨h₁, -⟩ := hbounds x
     simp only [encBits, Function.Embedding.refl_apply] at h₁ ⊢

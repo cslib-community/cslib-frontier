@@ -59,25 +59,27 @@ variable (encA : Address ↪ List Bool) (encV : Value ↪ List Bool)
 
 /-- Encode the distinct bindings using the existing framed pair and list encodings. -/
 def encoding : SparseMemory Address Value ↪ List Bool :=
-  ⟨fun s => encList (encPair encA encV) (entries s),
-    fun _ _ h => entries_injective ((encList (encPair encA encV)).injective h)⟩
+  ⟨fun s => encList (encProd encA encV) (entries s),
+    fun _ _ h => entries_injective ((encList (encProd encA encV)).injective h)⟩
 
 @[simp] theorem encoding_apply (s : SparseMemory Address Value) :
-    encoding encA encV s = encList (encPair encA encV) (entries s) := rfl
+    encoding encA encV s = encList (encProd encA encV) (entries s) := rfl
 
 /-- Encode a queried address and the store. -/
 def queryEncoding : (Address × SparseMemory Address Value) ↪ List Bool :=
-  encPair encA (encoding encA encV)
+  encProd encA (encoding encA encV)
 
 /-- The cost expression of the certified address comparison, including argument extraction. -/
 def compareTime (q : Address × (Address × Value)) : ℕ :=
-  2 * (encPair encA (encPair encA encV) q).length +
-    ((encA q.1).length + 1) * ((encA q.1).length + (encA q.2.1).length + 1)
+  let (target, (addr, _)) := q
+  2 * (encProd encA (encProd encA encV) q).length +
+    ((encA target).length + 1) * ((encA target).length + (encA addr).length + 1)
 
 /-- Workspace for the certified address comparison, including argument extraction. -/
 def compareSpace (q : Address × (Address × Value)) : ℕ :=
-  2 * (encPair encA (encPair encA encV) q).length +
-    (encPair encA encA (q.1, q.2.1)).length
+  let (target, (addr, _)) := q
+  2 * (encProd encA (encProd encA encV) q).length +
+    (encProd encA encA (target, addr)).length
 
 /-- First-match search time: encoded input overhead plus one bounded scan round per binding. -/
 def scanTime (q : Address × SparseMemory Address Value) : ℕ :=
@@ -110,7 +112,7 @@ private theorem length_le_max_of_mem {s : SparseMemory Address Value} {e : Addre
 theorem length_encoding_le (s : SparseMemory Address Value) :
     (encoding encA encV s).length ≤ (entries s).length *
       (4 * maxKeyLength encA s + 2 * maxValueLength encV s + 3) := by
-  have h := length_encList_le (encPair encA encV) (entries s)
+  have h := length_encList_le (encProd encA encV) (entries s)
     (b := 2 * maxKeyLength encA s + 1 + maxValueLength encV s) (fun e he => by
       obtain ⟨hk, hv⟩ := length_le_max_of_mem encA encV he
       enc_len)
@@ -134,7 +136,7 @@ theorem scanTime_le (q : Address × SparseMemory Address Value) :
     apply listMax_le
     intro e he
     obtain ⟨hk, hv⟩ := length_le_max_of_mem encA encV he
-    simp only [compareTime, length_encPair]
+    simp only [compareTime, length_encProd]
     nlinarith
   have := Nat.mul_le_mul_left ((entries q.2).length + 1) hm
   unfold scanTime
@@ -164,8 +166,8 @@ theorem maxKeyLength_le_encoding (s : SparseMemory Address Value) :
     maxKeyLength encA s ≤ (encoding encA encV s).length := by
   apply listMax_le
   intro e he
-  have h := length_le_encList_of_mem (encPair encA encV) he
-  simp only [length_encPair] at h
+  have h := length_le_encList_of_mem (encProd encA encV) he
+  simp only [length_encProd] at h
   simpa only [encoding_apply] using (show (encA e.1).length ≤ _ by omega)
 
 /-- Every stored value is bounded by the total encoded store. -/
@@ -173,8 +175,8 @@ theorem maxValueLength_le_encoding (s : SparseMemory Address Value) :
     maxValueLength encV s ≤ (encoding encA encV s).length := by
   apply listMax_le
   intro e he
-  have h := length_le_encList_of_mem (encPair encA encV) he
-  simp only [length_encPair] at h
+  have h := length_le_encList_of_mem (encProd encA encV) he
+  simp only [length_encProd] at h
   simpa only [encoding_apply] using (show (encV e.2).length ≤ _ by omega)
 
 /-- In particular, the scan's parameterized time bound is cubic in its encoded input length. -/
@@ -182,13 +184,13 @@ theorem scanTime_le_cube (q : Address × SparseMemory Address Value) :
     scanTime encA encV q ≤ 30 * ((queryEncoding encA encV q).length + 1) ^ 3 := by
   let E := (queryEncoding encA encV q).length
   have hE : E = 2 * (encA q.1).length + 1 + (encoding encA encV q.2).length :=
-    length_encPair q
+    length_encProd _ _ q
   have ha : (encA q.1).length ≤ E := by omega
   have hm : (encoding encA encV q.2).length ≤ E := by omega
   have hk := (maxKeyLength_le_encoding encA encV q.2).trans hm
   have hv := (maxValueLength_le_encoding encA encV q.2).trans hm
   have hn : (entries q.2).length ≤ E :=
-    (length_le_length_encList (encPair encA encV) (entries q.2)).trans hm
+    (length_le_length_encList (encProd encA encV) (entries q.2)).trans hm
   calc
     scanTime encA encV q ≤ _ := scanTime_le encA encV q
     _ ≤ 3 * E + (E + 1) *
@@ -200,7 +202,7 @@ theorem scanTime_le_cube (q : Address × SparseMemory Address Value) :
 theorem scanSpace_le_linear (q : Address × SparseMemory Address Value) :
     scanSpace encA encV q ≤ 30 * ((queryEncoding encA encV q).length + 1) := by
   have hE : (queryEncoding encA encV q).length =
-      2 * (encA q.1).length + 1 + (encoding encA encV q.2).length := length_encPair q
+      2 * (encA q.1).length + 1 + (encoding encA encV q.2).length := length_encProd _ _ q
   have hk := maxKeyLength_le_encoding encA encV q.2
   have hv := maxValueLength_le_encoding encA encV q.2
   have h := scanSpace_le encA encV q
@@ -210,10 +212,10 @@ variable [DecidableEq Address]
 
 private theorem compare_inO :
     ComputableInO (fun q : Address × (Address × Value) => decide (q.1 = q.2.1))
-      (encPair encA (encPair encA encV)) encBool (compareTime encA encV)
+      (encProd encA (encProd encA encV)) encBool (compareTime encA encV)
       (compareSpace encA encV) := by
   have h := (ComputableInO.eq encA).comp
-    ((fst encA (encPair encA encV)).prod (snd encA (encPair encA encV)).fst')
+    ((fst encA (encProd encA encV)).prod (snd encA (encProd encA encV)).fst')
   convert h using 1 <;> funext q <;> simp [compareTime, compareSpace, two_mul]
 
 /-- A native multitape machine searches the finite store, with parameterized time and space. -/
@@ -221,11 +223,11 @@ theorem find_inO :
     ComputableInO
       (fun q : Address × SparseMemory Address Value =>
         (entries q.2).find? (fun e => decide (q.1 = e.1)))
-      (queryEncoding encA encV) (encOption (encPair encA encV))
+      (queryEncoding encA encV) (encSilentOption (encProd encA encV))
       (scanTime encA encV) (scanSpace encA encV) := by
   have h := findWith (compare_inO encA encV) (fst encA (encoding encA encV))
     ((snd encA (encoding encA encV)).of_enc_eq (g := fun q => entries q.2)
-      (encC := encList (encPair encA encV)) fun _ => rfl)
+      (encC := encList (encProd encA encV)) fun _ => rfl)
   convert h using 1 <;> first | rfl |
     (funext q; simp only [scanTime, scanSpace, queryEncoding, encoding_apply]; omega)
 
@@ -234,27 +236,29 @@ theorem erase_entries_inO :
     ComputableInO
       (fun q : Address × SparseMemory Address Value =>
         (entries q.2).filter (fun e => decide (q.1 ≠ e.1)))
-      (queryEncoding encA encV) (encList (encPair encA encV))
+      (queryEncoding encA encV) (encList (encProd encA encV))
       (scanTime encA encV) (scanSpace encA encV) := by
   have hcmp := (ComputableInDegree.of_finite (encIn := encBool)
     (encMid := encBool) Bool.not).inO_one.comp_linear (compare_inO encA encV)
   have h := filterWith hcmp (fst encA (encoding encA encV))
     ((snd encA (encoding encA encV)).of_enc_eq (g := fun q => entries q.2)
-      (encC := encList (encPair encA encV)) fun _ => rfl)
+      (encC := encList (encProd encA encV)) fun _ => rfl)
   convert h using 1 <;> first | rfl |
     (funext q; simp only [scanTime, scanSpace, queryEncoding, encoding_apply]; omega)
 
 /-- Binary input convention for a write: a new binding followed by the finite store. -/
 def writeEncoding : ((Address × Value) × SparseMemory Address Value) ↪ List Bool :=
-  encPair (encPair encA encV) (encoding encA encV)
+  encProd (encProd encA encV) (encoding encA encV)
 
 /-- Charged write time, including preparing the scan and the new binding. -/
 def writeTime (q : (Address × Value) × SparseMemory Address Value) : ℕ :=
-  3 * (writeEncoding encA encV q).length + scanTime encA encV (q.1.1, q.2)
+  let ((addr, _), mem) := q
+  3 * (writeEncoding encA encV q).length + scanTime encA encV (addr, mem)
 
 /-- Charged write workspace. -/
 def writeSpace (q : (Address × Value) × SparseMemory Address Value) : ℕ :=
-  3 * (writeEncoding encA encV q).length + scanSpace encA encV (q.1.1, q.2)
+  let ((addr, _), mem) := q
+  3 * (writeEncoding encA encV q).length + scanSpace encA encV (addr, mem)
 
 /-- Native TM implementation of insertion/replacement, including all argument preparation. -/
 theorem insert_inO :
@@ -262,24 +266,24 @@ theorem insert_inO :
       (fun q : (Address × Value) × SparseMemory Address Value => q.2.insert q.1.1 q.1.2)
       (writeEncoding encA encV) (encoding encA encV)
       (writeTime encA encV) (writeSpace encA encV) := by
-  have hb := fst (encPair encA encV) (encoding encA encV)
-  have hs := snd (encPair encA encV) (encoding encA encV)
+  have hb := fst (encProd encA encV) (encoding encA encV)
+  have hs := snd (encProd encA encV) (encoding encA encV)
   have hf := (erase_entries_inO encA encV).comp (hb.fst'.prod hs)
-  have hc := (ComputableInDegree.cons (encPair encA encV)).inO_one.comp_linear
+  have hc := (ComputableInDegree.cons (encProd encA encV)).inO_one.comp_linear
     (hb.prod hf)
   have hout := hc.of_enc_eq (g := fun q => q.2.insert q.1.1 q.1.2)
     (encC := encoding encA encV) (fun q => by
       simp only [encoding_apply, entries_insert, Function.comp_def])
   convert hout using 1 <;> first | rfl |
-    (funext q; simp only [writeTime, writeSpace, writeEncoding]; omega)
+    (funext ⟨⟨a, v⟩, s⟩; simp only [writeTime, writeSpace, writeEncoding]; omega)
 
 omit [DecidableEq Address] in
 private theorem readResult_inO :
     ComputableInO
       (fun q : Option (Address × Value) × Value => (q.1.map Prod.snd).getD q.2)
-      (encPair (encOption (encPair encA encV)) encV) encV
-      (fun q => (encPair (encOption (encPair encA encV)) encV q).length)
-      (fun q => (encPair (encOption (encPair encA encV)) encV q).length) := by
+      (encProd (encSilentOption (encProd encA encV)) encV) encV
+      (fun q => (encProd (encSilentOption (encProd encA encV)) encV q).length)
+      (fun q => (encProd (encSilentOption (encProd encA encV)) encV q).length) := by
   have heq : (fun q : Option (Address × Value) × Value => (q.1.map Prod.snd).getD q.2) =
       fun q => q.1.elim q.2 Prod.snd :=
     funext fun ⟨o, _⟩ => by cases o <;> rfl
@@ -287,12 +291,12 @@ private theorem readResult_inO :
   refine .mono (by fun_prop) 8 (fun q => ?_) fun q => ?_
   all_goals
     rcases q with ⟨_ | e, d⟩ <;>
-      simp only [Option.elim_none, Option.elim_some, length_encPair, encOption_some,
+      simp only [Option.elim_none, Option.elim_some, length_encProd, encSilentOption_some,
         List.length_cons] <;> omega
 
 /-- A read input supplies both the queried store and its default value. -/
 def readEncoding : ((Address × SparseMemory Address Value) × Value) ↪ List Bool :=
-  encPair (queryEncoding encA encV) encV
+  encProd (queryEncoding encA encV) encV
 
 /-- Read time, including extraction of the query and the input-supplied default. -/
 def readTime (q : (Address × SparseMemory Address Value) × Value) : ℕ :=
@@ -331,7 +335,8 @@ omit [DecidableEq Address] in
 /-- The charged write workspace is linear in the encoded write input. -/
 theorem writeSpace_le_linear (q : (Address × Value) × SparseMemory Address Value) :
     writeSpace encA encV q ≤ 33 * ((writeEncoding encA encV q).length + 1) := by
-  have hs := scanSpace_le_linear encA encV (q.1.1, q.2)
+  rcases q with ⟨⟨a, v⟩, s⟩
+  have hs := scanSpace_le_linear encA encV (a, s)
   enc_len [writeSpace, queryEncoding, writeEncoding] at hs ⊢
 
 omit [DecidableEq Address] in

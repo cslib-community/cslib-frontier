@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -492,9 +493,8 @@ theorem fits_of_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) {x : ℕ} (hx
   exact (hx.trans hnU).trans_lt hU
 
 theorem numBuckets_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) :
-    numBucketsWhp n_max ≤ n_max := by
-  have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-  exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le h.2.2.2.1)
+    numBucketsWhp n_max ≤ n_max :=
+  numBucketsWhp_le ((whpThreshold_pos c).trans_le h.2.2.2.1)
 
 theorem fits_const (h : WhpLargeEnv c U V w₀ n_max w base) {K : ℕ} (hK : K ≤ 1024) :
     Fits w K := by
@@ -625,7 +625,11 @@ theorem btVals_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
 
 end WhpLargeEnv
 
-/-! ## Section 2: Certified SWAR Word-Lane `Memory.Prog` Subroutines -/
+/-! ## Section 2: Certified SWAR Word-Lane `Memory.Prog` Subroutines
+
+Lane reads, insertions, updates and ranking use only registers. Their `_eq_pure` lemmas
+substitute the computed word in continuations. The `realizes_` theorems certify the arithmetic
+and shifts performed by the corresponding Word-RAM programs. -/
 
 /-- Parameter-free `laneGet` (`d = ((W, word), j)`). -/
 @[expose] def laneGetGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -634,11 +638,15 @@ end WhpLargeEnv
     let msk ← pure ((1 <<< W) - 1)
     pure ((word >>> sh) &&& msk)
 
+theorem laneGetGenProg_eq_pure (W word j : ℕ) :
+    laneGetGenProg ((W, word), j) = pure (laneGet W word j) := by
+  simp only [laneGetGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_laneGetGenProg (W word j : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (laneGetGenProg ((W, word), j)) = laneGet W word j := by
-  simp only [laneGetGenProg, pure_bind, StateTransitionSpec.clientResult_pure, Nat.one_shiftLeft]
-  rfl
+  rw [laneGetGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_laneGetGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (laneGetGenProg d) = s := rfl
@@ -652,13 +660,7 @@ theorem realizes_laneGetGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, _), j) _ => W < w ∧ Fits w (j * W))
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, _⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.2
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h.1
+  realize <;> first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits [h.1, h.2]
 
 /-- Parameter-free `wordTakeLow` (`d = ((W, j), word)`). -/
 @[expose] def wordTakeLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -687,13 +689,8 @@ private theorem realizes_wordTakeLowGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, j), _) _ => j * W < w)
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, j⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h
+  realize <;> (rcases d with ⟨⟨W, j⟩, _⟩; dsimp only at h ⊢) <;>
+    first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits
 
 /-- Parameter-free `wordDropLow` (`d = ((W, j), word)`). -/
 @[expose] def wordDropLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -729,13 +726,16 @@ private theorem realizes_wordDropLowGen :
     let hi ← pure (word >>> sh)
     pure (low + ((v + (hi <<< W)) <<< sh))
 
+theorem wordInsertAtGenProg_eq_pure (W j v word : ℕ) :
+    wordInsertAtGenProg (((W, j), v), word) = pure (wordInsertAt W j v word) := by
+  simp only [wordInsertAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordInsertAtGenProg (W j v word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordInsertAtGenProg (((W, j), v), word)) =
       wordInsertAt W j v word := by
-  simp only [wordInsertAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordInsertAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordInsertAtGenProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordInsertAtGenProg d) = s := rfl
@@ -796,14 +796,13 @@ theorem realizes_wordDeleteAtGen :
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
-      ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW))
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
+         ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW)))
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -814,13 +813,16 @@ theorem realizes_wordDeleteAtGen :
     let hi ← pure (word >>> sh1)
     pure (low + ((v + (hi <<< W)) <<< sh))
 
+theorem wordUpdateAtGenProg_eq_pure (W j v word : ℕ) :
+    wordUpdateAtGenProg (((W, j), v), word) = pure (wordUpdateAt W j v word) := by
+  simp only [wordUpdateAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordUpdateAtGenProg (W j v word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordUpdateAtGenProg (((W, j), v), word)) =
       wordUpdateAt W j v word := by
-  simp only [wordUpdateAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordUpdateAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordUpdateAtGenProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordUpdateAtGenProg d) = s := rfl
@@ -841,13 +843,12 @@ theorem realizes_wordUpdateAtGen :
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
@@ -900,15 +901,21 @@ private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
     let sh ← pure ((wpCapLanes cp - 1) * wpWKey cp)
     pure ((prod >>> sh) &&& wpMaskWKey cp)
 
+theorem swarRankGenProg_eq_pure {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
+    (m q keysWord : ℕ) :
+    swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord)) =
+      pure (swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord) := by
+  simp only [swarRankGenProg, wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth,
+    wp_large_fpBits hth, wp_large_swarOnesCap hth, wp_large_capLanes hth, pure_bind,
+    Nat.one_shiftLeft]
+  rfl
+
 theorem clientResult_swarRankGenProg {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     (m q keysWord : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s
       (swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord))) =
       swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord := by
-  simp only [swarRankGenProg, wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth,
-    wp_large_fpBits hth, wp_large_swarOnesCap hth, wp_large_capLanes hth, pure_bind,
-    StateTransitionSpec.clientResult_pure, Nat.one_shiftLeft]
-  rfl
+  rw [swarRankGenProg_eq_pure hth, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_swarRankGenProg (d : WhpCoreParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (swarRankGenProg d) = s := rfl
@@ -932,43 +939,27 @@ theorem realizes_swarRankGen :
     have hconv_lt : 4 * tMinWhp n_max * keyLaneBitsWhp n_max < w :=
       (swarConvBits_lt_log hth).trans hlog
     simp only [wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth, wp_large_fpBits hth,
-      wp_large_swarOnesCap hth, wp_large_capLanes hth, Fits, Nat.one_shiftLeft]
-      at hm hq hkw hlanes ⊢
+      wp_large_swarOnesCap hth, wp_large_capLanes hth] at hm hq hkw hlanes ⊢
     have hmW : m * keyLaneBitsWhp n_max < w := (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-  · exact hmW.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
+    try first
+      | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+      | exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
+      | fits [Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (Nat.sub_le (2 * tMinWhp n_max) 1)]
+      | fits [show fpBitsWhp n_max + 2 < w from
+          (Nat.le_mul_of_pos_left (keyLaneBitsWhp n_max)
+            (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt]
   · have hkl : 2 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
     have hpow : 4 ≤ 2 ^ keyLaneBitsWhp n_max :=
       (by decide : 4 = 2 ^ 2).trans_le (Nat.pow_le_pow_right (by decide) hkl)
     omega
-  · exact Nat.pow_lt_pow_right (by decide) hmW
-  · exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
-  · have hkl_lt : keyLaneBitsWhp n_max < w :=
-      (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt
-    have hsum : 2 ^ fpBitsWhp n_max + q < 2 ^ keyLaneBitsWhp n_max := by
-      rw [keyLaneBitsWhp, Nat.pow_add]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) hkl_lt)
-  · have hones_lt : swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max) :=
-      (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)
-    have hmW1 : m * keyLaneBitsWhp n_max + 1 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
-      have hkl : 1 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
-      calc m * keyLaneBitsWhp n_max + 1
-          ≤ m * keyLaneBitsWhp n_max + keyLaneBitsWhp n_max := Nat.add_le_add_left hkl _
-        _ = (m + 1) * keyLaneBitsWhp n_max := by ring
-        _ ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := Nat.mul_le_mul_right _ hm
-    have hsum : kw + swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max + 1) := by
-      rw [Nat.pow_succ]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) (hmW1.trans_lt hkw_lt))
-  · exact (swarRank_lhs_bounds hq hkw hlanes).1
-  · have hexp : (2 * (2 * tMinWhp n_max) - 1) * (fpBitsWhp n_max + 2) < w :=
-      (Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt
-    exact (ltMask_mul_swarOnes_lt_two_pow
-      (fpBits := fpBitsWhp n_max) (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw)
-      hm).trans (Nat.pow_lt_pow_right (by decide) hexp)
-  · exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
-  · have hsh : (2 * tMinWhp n_max - 1) * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans_lt hkw_lt
-    exact hsh.trans Nat.lt_two_pow_self
+  · simp only [Nat.one_shiftLeft]
+    exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
+  · simp only [Nat.one_shiftLeft]; exact (swarRank_lhs_bounds hq hkw hlanes).1
+  · simp only [Nat.one_shiftLeft]
+    exact (ltMask_mul_swarOnes_lt_two_pow (fpBits := fpBitsWhp n_max)
+      (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw) hm).trans
+      (Nat.pow_lt_pow_right (by decide)
+        ((Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt))
 
 /-- Parameter-free `splitFullNode` (`d = (cp, (metaW, (keysW, valsW)))`), returning
 `((leftMeta, (leftKeys, leftVals)), (sep, (rightMeta, (rightKeys, rightVals))))`. -/
@@ -1008,8 +999,8 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
   have hmod : (nd.metaWord % 2 = 1) ↔ (metaIsLeaf nd.metaWord = true) := by
     rcases Nat.mod_two_eq_zero_or_one nd.metaWord with h | h <;> simp [metaIsLeaf, h]
   unfold splitFullNodeGenProg splitFullNode
-  simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind]
-  rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
+  simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind,
+    laneGetGenProg_eq_pure]
   cases h : metaIsLeaf nd.metaWord <;>
     simp only [hmod, h, Bool.false_eq_true, ↓reduceIte, client_simps,
       clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg, mkNodeMeta, Nat.zero_add,
@@ -1018,15 +1009,13 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
 theorem clientState_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     (Memory.spec 0).clientState s (splitFullNodeGenProg d) = s := by
   unfold splitFullNodeGenProg
-  simp only [pure_bind]
-  rw [clientState_bind, clientState_laneGetGenProg]
+  simp only [pure_bind, laneGetGenProg_eq_pure]
   split_ifs <;> rfl
 
 theorem memoryCost_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     memoryCost (splitFullNodeGenProg d) s = 0 := by
   unfold splitFullNodeGenProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_laneGetGenProg, memoryCost_laneGetGenProg]
+  simp only [pure_bind, laneGetGenProg_eq_pure]
   split_ifs <;> rfl
 
 theorem realizes_splitFullNodeGen :
