@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedT
 public import CslibFrontierTests.SubconstantParams
 import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeBuild
 import CslibFrontier.Languages.Probabilistic.SupportEval
-import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Option
 import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 
@@ -47,7 +46,6 @@ public section
 
 namespace CslibFrontierTests.DataStructure.SubconstantSeedTruncExec
 
-open scoped ENNReal
 open Cslib
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
