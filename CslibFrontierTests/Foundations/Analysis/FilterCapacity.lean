@@ -23,7 +23,7 @@ public import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
   in `LandenCapacity.lean` (inner plates `16 / 25` and `1 / 10000`), and so is the certificate.
 -/
 
-public section
+set_option linter.privateModule false
 
 open Polynomial Complex
 
@@ -33,12 +33,14 @@ private theorem gainSq_one_X_add_one (ω : ℝ) : gainSq (C 1) (X + 1) ω = 1 / 
   ring
 
 /-- `1 / (s + 1)` has no pole on the imaginary axis. -/
-private theorem aeval_X_add_one_ne_zero (ω : ℝ) : aeval ((ω : ℂ) * I) (X + 1 : ℝ[X]) ≠ 0 := fun h => by
+private theorem aeval_X_add_one_ne_zero (ω : ℝ) :
+    aeval ((ω : ℂ) * I) (X + 1 : ℝ[X]) ≠ 0 := fun h => by
   simpa using congrArg Complex.re h
 
 /-- The first-order low-pass `1 / (s + 1)` meets the gain specification with passband `[0, 1 / 2]`,
 stopband `[3, ∞)`, ratios `5 / 4` and `10`, and reference level `1`. -/
-private theorem meetsGainSpec_one_X_add_one : MeetsGainSpec (C 1) (X + 1) (1 / 2) 3 (5 / 4) 10 1 where
+private theorem meetsGainSpec_one_X_add_one :
+    MeetsGainSpec (C 1) (X + 1) (1 / 2) 3 (5 / 4) 10 1 where
   pass ω hω := by
     refine ⟨aeval_X_add_one_ne_zero ω, ?_, ?_⟩ <;> rw [gainSq_one_X_add_one]
     · rw [div_le_div_iff₀ (by norm_num) (by positivity)]
