@@ -175,11 +175,10 @@ theorem not_indistinguishableWithin_serverPrivacyGame_of_sep {Resource : Type*}
     (h1 : ∀ q ∈ (ProbComp.eval (P.serverQuery s i₁)).support, p q = true)
     (hw : Within n r (queryPredicateDistinguisher p)) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁)
-        Within ε := by
-  intro hind
-  have hle := hind n r (queryPredicateDistinguisher p) hw
-  rw [advantage_serverPrivacyGame_predicate_eq_one h0 h1 n] at hle
-  exact not_lt_of_ge hle hlt
+        Within ε :=
+  fun hind =>
+    not_le_of_gt (lt_of_lt_of_eq hlt (advantage_serverPrivacyGame_predicate_eq_one h0 h1 n).symm)
+      (hind n r (queryPredicateDistinguisher p) hw)
 
 end ServerPrivacyGame
 
