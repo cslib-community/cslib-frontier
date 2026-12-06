@@ -157,14 +157,6 @@ private theorem length_encPadSimState (s : PadSimState) :
     encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encProd,
     encUnary_apply, List.length_replicate, encBool_apply, List.length_cons, List.length_nil,
     length_encOption_bits]; omega
-private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (i : Fin n) (x : In) (s : S) : routedPure C onIn onBack (.inl (i, x)) s =
-      if i ∈ C then let (reply, next) := onIn i x s; (.inl reply, next) else (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
-private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
-    routedPure C onIn onBack (.inr b) s = let (reply, next) := onBack b s; (.inr reply, next) := rfl
 private theorem poly_fin {α β : Type} [Finite β] {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (p : β → Bool) {f : α → β} (hf : PTime f ea eb) : PTime (fun x => p (f x)) ea encBool :=
   (of_finite (encIn := eb) (encOut := encBool) p).comp hf

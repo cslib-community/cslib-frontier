@@ -57,6 +57,8 @@ This module provides:
   reductions.
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
+* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`: refute concrete indistinguishability
+  from a single explicit adversary exceeding the budget at some `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,
@@ -276,6 +278,15 @@ theorem indistinguishable {Adversary Resource : Type*}
   intro adversary hadm
   obtain ⟨r, hr, hwithin⟩ := hsched adversary hadm
   exact negligible_of_le (hneg r hr) fun n => h n (r n) adversary (hwithin n)
+
+/-- If an adversary `adversary` admissible at `(n, r)` achieves distinguishing advantage strictly
+greater than `ε n r`, then `IndistinguishableWithin` fails. -/
+theorem not_of_lt {Adversary Resource : Type*}
+    {game1 game2 : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (adversary : Adversary)
+    (hw : Within n r adversary) (hε : ε n r < advantage (game1 adversary n) (game2 adversary n)) :
+    ¬ IndistinguishableWithin game1 game2 Within ε :=
+  fun hind => not_le_of_gt hε (hind n r adversary hw)
 
 end IndistinguishableWithin
 

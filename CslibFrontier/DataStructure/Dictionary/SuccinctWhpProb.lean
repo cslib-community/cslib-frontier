@@ -114,14 +114,12 @@ noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
 /-- Pure Feistel bucket hash `ℕ → ℕ` induced by `θ_bkt`, mapping quotients `q < U` into
 `< 2 ^ bWhp n_max = numBucketsWhp n_max` via salt `0`. -/
 @[expose] def bktHash (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) : ℕ :=
-  if hq : q < U then
-    (evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (bWhp n_max) 1 θ₁ (⟨0, Nat.zero_lt_one⟩, ⟨q, hq⟩)).val
-  else 0
+  evalSaltedZero U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (bWhp n_max) θ₁ q
 
 theorem bktHash_lt (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) :
     bktHash c U n_max θ₁ q < numBucketsWhp n_max := by
-  unfold bktHash numBucketsWhp
+  unfold bktHash BitPackedDoubleTabulation.evalSaltedZero numBucketsWhp
   split_ifs with hq
   · exact (evalSalted _ _ _ _ _ _ _ _ θ₁ _).isLt
   · exact Nat.two_pow_pos _
@@ -754,7 +752,7 @@ theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
       (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
         (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
       (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
-        unfold bktHash
+        unfold bktHash BitPackedDoubleTabulation.evalSaltedZero
         simp [q.val.isLt, e_in, rRedWhp]
     rwa [sum_sub_distrib, hsum_T₂, hsum_exp]
   · rw [ENNReal.ofReal_mul (Nat.cast_nonneg r), ENNReal.ofReal_natCast]

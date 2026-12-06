@@ -148,10 +148,6 @@ section Restriction
 
 variable [DecidableEq σ]
 
-omit [DecidableEq σ] in
-private theorem totalDegree_one_sub_X_le (x : σ) : (1 - X x : MvPolynomial σ R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_X_le x))
-
 /-- A polynomial is the sum of its restriction to `x := 0` and a multiple of `X x`. -/
 private theorem exists_aeval_update_zero_add (x : σ) (p : MvPolynomial σ R) :
     p = aeval (Function.update X x 0) p +

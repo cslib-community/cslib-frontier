@@ -17,14 +17,14 @@ import CslibFrontier.Tactic.Fits
 This module implements overflow-free `Memory.Prog` leaf accessors for the compacted epoch layout
 and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via `by realize`:
 * overflow-free bit-slice and packed-array accessors (`readBitSliceGenProg`, `writeBitSliceGenProg`,
-  `readPackedCompGenProg`, `writePackedCompGenProg`);
+  `writePackedCompGenProg`);
 * dense `(quotient, value)` pair-stream accessors (`readCompQuotGenProg`, `writeCompQuotGenProg`,
   `readCompValGenProg`, `writeCompValGenProg`).
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readBitSliceGenProg`,
-  `writeBitSliceGenProg`, `readPackedCompGenProg`, `writePackedCompGenProg`: bit-slice primitives.
+  `writeBitSliceGenProg`, `writePackedCompGenProg`: bit-slice primitives.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readCompQuotGenProg`,
   `writeCompQuotGenProg`, `readCompValGenProg`, `writeCompValGenProg`: dense item stream
   `Memory.Prog` primitives.
@@ -32,10 +32,9 @@ and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via
 ## Main results
 
 * `realizesBounded_readBitSliceGen`, `realizesBounded_writeBitSliceGen`,
-  `realizesBounded_readPackedCompGen`, `realizesBounded_writePackedCompGen`,
-  `realizesBounded_readCompQuotGen`, `realizesBounded_writeCompQuotGen`,
-  `realizesBounded_readCompValGen`, `realizesBounded_writeCompValGen`:
-  parameter-free `RealizesBounded .exact` certificates.
+  `realizesBounded_writePackedCompGen`, `realizesBounded_readCompQuotGen`,
+  `realizesBounded_writeCompQuotGen`, `realizesBounded_readCompValGen`,
+  `realizesBounded_writeCompValGen`: parameter-free `RealizesBounded .exact` certificates.
 
 ## References
 
@@ -407,60 +406,6 @@ private theorem realizesBounded_packedOffset :
   all_goals try exact hw.ne'
   all_goals try exact mod_mul_lt_two_pow hw hkw idx
   change _ < 2 ^ w; omega
-
-/-- Read `readPacked (base + offset) k w s.mem idx` in `Memory.Prog` with `RealizesBounded`. -/
-def readPackedCompGenProg : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
-  | (((base, offset), (k, wVal)), idx) => do
-    let wb ← packedOffsetProg ((k, wVal), idx)
-    let addr ← pure (base + offset)
-    readBitSliceGenProg ((addr, wb), (k, wVal))
-
-@[simp] theorem clientResult_readPackedCompGenProg (base offset k w idx : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (readPackedCompGenProg (((base, offset), (k, w)), idx)) =
-      readPacked (base + offset) k w s.mem idx := by
-  simp [readPackedCompGenProg, readBitSlice, readPacked]
-
-theorem clientState_readPackedCompGenProg
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (readPackedCompGenProg d) = s := by
-  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, wVal⟩⟩, idx⟩
-  unfold StateTransitionSpec.clientState
-  simp [readPackedCompGenProg]
-
-@[simp] theorem runClient_state_readPackedCompGenProg
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readPackedCompGenProg d)) = s :=
-  clientState_readPackedCompGenProg d s
-
-@[simp] theorem memoryCost_readPackedCompGenProg
-    (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (readPackedCompGenProg d) s = 2 := by
-  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, wVal⟩⟩, idx⟩
-  simp [readPackedCompGenProg]
-
-/-- Precondition for `readPackedCompGenProg`. -/
-@[expose] def ReadPackedCompPre (w : ℕ) : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | (((base, offset), (k, wVal)), idx), s =>
-    ∃ len, 0 < w ∧ w = wVal ∧ k ≤ w ∧ idx < len ∧
-      base + offset + packedWords len k w ≤ s.frontier
-
-theorem realizesBounded_readPackedCompGen :
-    RealizesBounded .exact readPackedCompGenProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
-      ReadPackedCompPre (fun _ _ => 0) := by
-  have hpo := realizesBounded_packedOffset
-  have hrbs := realizesBounded_readBitSliceGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨base, offset⟩, ⟨k, wVal⟩⟩, idx⟩
-    obtain ⟨len, hw, hwVal, hkw, hidx, hfr⟩ := h
-    subst hwVal
-    simp only [StateTransitionSpec.clientState, clientResult_packedOffsetProg,
-      runClient_state_packedOffsetProg] at *
-    have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx)
-  all_goals try (refine lt_of_le_of_lt ?_ hmem.frontier_fits; omega)
-  all_goals try exact ⟨hw, rfl, hkw, lt_of_le_of_lt (by omega) hmem.frontier_fits⟩
-  exact ⟨hw, rfl, hkw, bitOffset_lt hw, by omega⟩
 
 /-- Write `writePacked (base + offset) k w s.mem idx val` in `Memory.Prog` with
 `RealizesBounded`. -/
@@ -963,18 +908,6 @@ theorem validHistory_writeBitSliceGen {w : ℕ} {d : ((ℕ × (ℕ × ℕ)) × (
     dsimp only [s₁]; rw [clientState_width]; rfl
   change base + wOff + 1 < s₁.frontier ∧ (base + wOff + 1 < s₁.frontier ∧ Fits w _) ∧ True
   exact ⟨by omega, ⟨by omega, by fits⟩, trivial⟩
-
-theorem validHistory_readPackedCompGen {w : ℕ} {d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
-    (h : ReadPackedCompPre w d s) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (readPackedCompGenProg d)) := by
-  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, wVal⟩⟩, idx⟩
-  obtain ⟨len, hw, rfl, _hkw, hidx, hfr⟩ := h
-  unfold readPackedCompGenProg
-  refine validHistory_pureProg trivial (clientState_packedOffsetProg _ _) ?_
-  rw [clientResult_packedOffsetProg]; simp only [pure_bind]
-  have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
-  exact validHistory_readBitSliceGen (by omega)
 
 theorem validHistory_writePackedCompGen {w : ℕ} {d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s) (h : WritePackedCompPre w d s) :
