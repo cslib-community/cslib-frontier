@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 import CslibFrontier.Algorithms.Matching.Tutte
-import CslibFrontier.Computability.Complexity.Classes.P.Complement
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Algebra.MvPolynomial.Funext
 
