@@ -7382,6 +7382,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOrac
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
 public import CslibFrontier.Computability.Circuit.Boolean.Selection
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolParams
 public import CslibFrontier.Computability.QueryComplexity.Huang
