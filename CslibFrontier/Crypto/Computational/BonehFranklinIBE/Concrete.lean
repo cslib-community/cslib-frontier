@@ -9,29 +9,31 @@ module
 
 public import CslibFrontier.Crypto.Computational.BonehFranklinIBE
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bool
 
 /-!
 # Concrete security bounds for Boneh–Franklin `BasicIdent`
 
 This module packages the finite-`PMF` header uniformity and wrong-key decryption results of
 `CslibFrontier.Crypto.Computational.BonehFranklinIBE` in the concrete
-`Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin` interface:
+`Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin` interface.
 
-* **Adaptive ephemeral header uniformity (`Cslib.Crypto.Game.IndistinguishableWithin`)**:
-  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracleRealGame_eq_sim` and
-  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracle_indistinguishableWithin` establish exact (`ε = 0`)
-  indistinguishability of `ct.u` across arbitrary adaptive queries over any resource predicate
-  `(Resource, Within)`.
-* **Quantitative accidental wrong-key decryption bound (`Cslib.Crypto.Game.SuccWithin`)**:
-  `Cslib.Crypto.BonehFranklinIBE.bfWrongKeyDecrypt_succWithin` proves that under prime `q` and
-  injective mask `H`, any candidate wrong key `sk` (`P.pair P.g₁ sk ≠ P.pair pk qid`) succeeds
-  in decrypting a fresh `BasicIdent` ciphertext with probability at most `q⁻¹`.
+## Main definitions
+
+* `Cslib.Crypto.BonehFranklinIBE.BFHeaderSpec`,
+  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracleReal`,
+  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracleRealGame`,
+  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracleSimGame`: adaptive ephemeral-header uniformity
+  experiments.
+* `Cslib.Crypto.BonehFranklinIBE.bfWrongKeyDecryptGame`: accidental wrong-key decryption game.
+
+## Main results
+
+* `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracleRealGame_eq_sim`,
+  `Cslib.Crypto.BonehFranklinIBE.bfHeaderOracle_indistinguishableWithin`: exact (`ε = 0`)
+  indistinguishability of `ct.u` across arbitrary adaptive queries over any `(Resource, Within)`.
+* `Cslib.Crypto.BonehFranklinIBE.bfWrongKeyDecrypt_succWithin`: `q⁻¹` accidental wrong-key
+  decryption bound under prime `q` and injective mask `H`.
 -/
 
 public section
@@ -39,7 +41,7 @@ public section
 namespace Cslib.Crypto.BonehFranklinIBE
 
 open Cslib.Probability Cslib.OracleComp Cslib.Crypto.Game
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### Adaptive ephemeral-header uniformity -/
 
@@ -79,7 +81,7 @@ theorem bfHeaderOracleRealGame_eq_sim {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M :
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [Add M]
-    [Fintype G₁] [Nonempty G₁] (P : Params q G₁ G₂ GT) (H : GT → M)
+    [Fintype G₁] (P : Params q G₁ G₂ GT) (H : GT → M)
     (hcard : Fintype.card G₁ = q) (hg₁ : P.g₁ ≠ 0)
     (adv : ProbOracleComp (BFHeaderSpec G₁ G₂ M) Bool) (n : ℕ) :
     bfHeaderOracleRealGame q P H adv n = bfHeaderOracleSimGame G₁ G₂ M adv n := by
@@ -97,7 +99,7 @@ theorem bfHeaderOracle_indistinguishableWithin {q : ℕ} [Fact q.Prime] {G₁ G�
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [Add M]
-    [Fintype G₁] [Nonempty G₁] (P : Params q G₁ G₂ GT) (H : GT → M)
+    [Fintype G₁] (P : Params q G₁ G₂ GT) (H : GT → M)
     (hcard : Fintype.card G₁ = q) (hg₁ : P.g₁ ≠ 0)
     {Resource : Type*}
     (Within : ℕ → Resource → ProbOracleComp (BFHeaderSpec G₁ G₂ M) Bool → Prop) :
@@ -137,31 +139,14 @@ theorem bfWrongKeyDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : 
     Game.SuccWithin
       (bfWrongKeyDecryptGame P H pk qid m) Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  have hsk (sk : G₂) : ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-      decide (P.pair P.g₁ sk ≠ P.pair pk qid ∧
-        P.decrypt H sk (P.encrypt H pk qid r m) = m)) true ≤ (q : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single (0 : ZMod q)]
-    · by_cases hok : P.pair P.g₁ sk ≠ P.pair pk qid ∧
-          P.decrypt H sk (P.encrypt H pk qid 0 m) = m
-      · simp [hok, PMF.uniformOfFintype_apply, ZMod.card]
-      · simp [hok]
-    · intro r hr
-      by_cases hpair : P.pair P.g₁ sk = P.pair pk qid
-      · simp [hpair]
-      · have hne := P.decrypt_encrypt_ne_of_pair_ne hH hpair hr m
-        simp [hne]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, bfWrongKeyDecryptGame,
-    PMF.bind_apply]
-  calc
-    ∑' sk : G₂, (ProbComp.eval (adv (pk, qid))) sk *
-        ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-          decide (P.pair P.g₁ sk ≠ P.pair pk qid ∧
-            P.decrypt H sk (P.encrypt H pk qid r m) = m)) true ≤
-        ∑' sk : G₂, (ProbComp.eval (adv (pk, qid))) sk * (q : ℝ≥0∞)⁻¹ :=
-      tsum_le_tsum fun sk => mul_le_mul_of_nonneg_left (hsk sk) zero_le
-    _ = (∑' sk : G₂, (ProbComp.eval (adv (pk, qid))) sk) * (q : ℝ≥0∞)⁻¹ := ENNReal.tsum_mul_right
-    _ = (((q : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        rw [PMF.tsum_coe, one_mul, ENNReal.coe_inv
-          (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero), ENNReal.coe_natCast]
+  rw [← Game.advantage_pure_false, bfWrongKeyDecryptGame,
+    ← PMF.bind_const (ProbComp.eval (adv (pk, qid))) (PMF.pure false)]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun sk => ?_
+  rw [← PMF.bind_pure_comp]
+  refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
+    (by simp [ZMod.card])
+  by_cases hpair : P.pair P.g₁ sk = P.pair pk qid
+  · simp [hpair]
+  · simp [P.decrypt_encrypt_ne_of_pair_ne hH hpair hr m]
 
 end Cslib.Crypto.BonehFranklinIBE

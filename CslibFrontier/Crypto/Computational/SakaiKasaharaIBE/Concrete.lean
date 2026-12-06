@@ -9,14 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -25,21 +19,28 @@ import Mathlib.Algebra.Field.ZMod
 This module packages the finite-`PMF` marginal uniformity, wrong-identity failure, and
 forbidden-identity collapse results of `CslibFrontier.Crypto.Computational.SakaiKasaharaIBE` in
 the concrete `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin`
-interface:
+interface.
 
-* **Joint adaptive marginal uniformity (`Cslib.Crypto.Game.IndistinguishableWithin`)**:
-  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleRealGame_eq_sim` and
-  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracle_indistinguishableWithin` establish exact (`ε = 0`)
-  indistinguishability across adaptive queries to either the header `ct.u : G₂` (when
-  `pk + id • g₂ ≠ 0`) or payload `ct.v : GT` (when `pair g₁ g₂ ≠ 0`).
-* **Quantitative wrong-identity decryption bound (`Cslib.Crypto.Game.SuccWithin`)**:
-  `Cslib.Crypto.SakaiKasaharaIBE.skWrongIdDecrypt_succWithin` proves that under prime `q` and
-  `P.pair P.g₁ P.g₂ ≠ 0`, any mismatched extracted key (`id' ≠ id`, `s + id' ≠ 0`) decrypts a
-  fresh ciphertext with probability at most `q⁻¹`.
-* **Forbidden-identity collapse (`s + id = 0`)**:
-  `Cslib.Crypto.SakaiKasaharaIBE.skForbiddenIdHeader_eq_zero` proves deterministic zeroing of
-  `ct.u` at `s + id = 0`, and `Cslib.Crypto.SakaiKasaharaIBE.skForbiddenIdDecrypt_succWithin` bounds
-  arbitrary-key decryption success at `s + id = 0` by `q⁻¹`.
+## Main definitions
+
+* `Cslib.Crypto.SakaiKasaharaIBE.SKMarginalSpec`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleReal`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleSim`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleRealGame`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleSimGame`: combined adaptive marginal
+  header/payload uniformity experiments.
+* `Cslib.Crypto.SakaiKasaharaIBE.skWrongIdDecryptGame`: accidental wrong-identity decryption game.
+
+## Main results
+
+* `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracleRealGame_eq_sim`,
+  `Cslib.Crypto.SakaiKasaharaIBE.skMarginalOracle_indistinguishableWithin`: exact (`ε = 0`)
+  combined adaptive marginal indistinguishability across queries to `ct.u : G₂` (when
+  `pk + id • g₂ ≠ 0`) or `ct.v : GT` (when `pair g₁ g₂ ≠ 0`).
+* `Cslib.Crypto.SakaiKasaharaIBE.skWrongIdDecrypt_succWithin`: `q⁻¹` accidental wrong-identity
+  decryption bound under prime `q` and `P.pair P.g₁ P.g₂ ≠ 0`.
+* `Cslib.Crypto.SakaiKasaharaIBE.skForbiddenIdDecrypt_succWithin`: `q⁻¹` arbitrary-key
+  decryption collapse at the forbidden identity `s + id = 0`.
 -/
 
 public section
@@ -47,9 +48,9 @@ public section
 namespace Cslib.Crypto.SakaiKasaharaIBE
 
 open Cslib.Probability Cslib.OracleComp Cslib.Crypto.Game
-open scoped ENNReal NNReal
+open scoped NNReal
 
-/-! ### Adaptive joint-marginal ciphertext uniformity (`ct.u` and `ct.v`) -/
+/-! ### Combined adaptive marginal ciphertext uniformity (`ct.u` and `ct.v`) -/
 
 /-- Tagged query interface exposing either ciphertext header (`inl`, returning `G₂`) or payload
 (`inr`, returning `GT`) for adaptive queries `(pk, id, m)`. -/
@@ -81,7 +82,7 @@ abbrev SKMarginalSpec (q : ℕ) (G₂ GT : Type) :
   | .inl _ => ProbComp.uniform G₂
   | .inr _ => ProbComp.uniform GT
 
-/-- Adaptive real joint-marginal oracle experiment. -/
+/-- Combined adaptive real marginal oracle experiment. -/
 @[expose] noncomputable def skMarginalOracleRealGame (q : ℕ) [NeZero q] {G₁ G₂ GT : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
@@ -90,7 +91,7 @@ abbrev SKMarginalSpec (q : ℕ) (G₂ GT : Type) :
     (adv : ProbOracleComp (SKMarginalSpec q G₂ GT) Bool) (_n : ℕ) : Game :=
   ProbComp.eval (ProbOracleComp.run adv (skMarginalOracleReal q P))
 
-/-- Adaptive ideal joint-marginal oracle experiment. -/
+/-- Combined adaptive ideal marginal oracle experiment. -/
 @[expose] noncomputable def skMarginalOracleSimGame (q : ℕ) (G₂ GT : Type)
     [Fintype G₂] [Nonempty G₂] [Fintype GT] [Nonempty GT]
     (adv : ProbOracleComp (SKMarginalSpec q G₂ GT) Bool) (_n : ℕ) : Game :=
@@ -103,7 +104,7 @@ theorem skMarginalOracleRealGame_eq_sim {q : ℕ} [Fact q.Prime] {G₁ G₂ GT :
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT]
-    [Fintype G₂] [Nonempty G₂] [Fintype GT] [Nonempty GT]
+    [Fintype G₂] [Fintype GT]
     (P : Params q G₁ G₂ GT)
     (hG₂ : Fintype.card G₂ = q) (hGT : Fintype.card GT = q) (hgt : P.pair P.g₁ P.g₂ ≠ 0)
     (adv : ProbOracleComp (SKMarginalSpec q G₂ GT) Bool)
@@ -125,13 +126,13 @@ theorem skMarginalOracleRealGame_eq_sim {q : ℕ} [Fact q.Prime] {G₁ G₂ GT :
         P.map_encrypt_v_uniform hGT hgt pk id m
   exact hadm.eval_run_congr hag
 
-/-- Concrete adaptive joint-marginal indistinguishability (`ε = 0`) for any query-admissible
+/-- Concrete combined adaptive marginal indistinguishability (`ε = 0`) for any query-admissible
 resource predicate `Within` enforcing `pk + id • P.g₂ ≠ 0` on header queries. -/
 theorem skMarginalOracle_indistinguishableWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT]
-    [Fintype G₂] [Nonempty G₂] [Fintype GT] [Nonempty GT]
+    [Fintype G₂] [Fintype GT]
     (P : Params q G₁ G₂ GT)
     (hG₂ : Fintype.card G₂ = q) (hGT : Fintype.card GT = q) (hgt : P.pair P.g₁ P.g₂ ≠ 0)
     {Resource : Type*}
@@ -173,46 +174,17 @@ theorem skWrongIdDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT : Typ
     Game.SuccWithin
       (skWrongIdDecryptGame P s id m) Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  have hid (id' : ZMod q) : ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-      decide (id' ≠ id ∧ s + id' ≠ 0 ∧
-        P.decrypt (P.extractKey s id') (P.encrypt (P.mpk s) id r m) = m)) true ≤
-      (q : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single (0 : ZMod q)]
-    · by_cases hok : id' ≠ id ∧ s + id' ≠ 0 ∧
-          P.decrypt (P.extractKey s id') (P.encrypt (P.mpk s) id 0 m) = m
-      · simp [hok, PMF.uniformOfFintype_apply, ZMod.card]
-      · simp [hok]
-    · intro r hr
-      by_cases hne : id' ≠ id
-      · by_cases hs' : s + id' ≠ 0
-        · have hdec := P.decrypt_extractKey_ne_of_ne hne hs' hr hgt m
-          simp [hdec]
-        · simp [hs']
-      · simp [hne]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, skWrongIdDecryptGame,
-    PMF.bind_apply]
-  calc
-    ∑' id' : ZMod q, (ProbComp.eval (adv (P.mpk s, id))) id' *
-        ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-          decide (id' ≠ id ∧ s + id' ≠ 0 ∧
-            P.decrypt (P.extractKey s id') (P.encrypt (P.mpk s) id r m) = m)) true ≤
-        ∑' id' : ZMod q, (ProbComp.eval (adv (P.mpk s, id))) id' * (q : ℝ≥0∞)⁻¹ :=
-      tsum_le_tsum fun id' => mul_le_mul_of_nonneg_left (hid id') zero_le
-    _ = (∑' id' : ZMod q, (ProbComp.eval (adv (P.mpk s, id))) id') * (q : ℝ≥0∞)⁻¹ :=
-      ENNReal.tsum_mul_right
-    _ = (((q : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        rw [PMF.tsum_coe, one_mul, ENNReal.coe_inv
-          (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero), ENNReal.coe_natCast]
-
-/-- **Forbidden-identity header collapse (`s + id = 0`).** At `s + id = 0`, the ephemeral header
-`(P.encrypt (P.mpk s) id r m).u` vanishes identically for all `r`. -/
-theorem skForbiddenIdHeader_eq_zero {q : ℕ} {G₁ G₂ GT : Type}
-    [AddCommGroup G₁] [Module (ZMod q) G₁]
-    [AddCommGroup G₂] [Module (ZMod q) G₂]
-    [AddCommGroup GT] [Module (ZMod q) GT]
-    (P : Params q G₁ G₂ GT) {s id : ZMod q} (hzero : s + id = 0) (r : ZMod q) (m : GT) :
-    (P.encrypt (P.mpk s) id r m).u = 0 :=
-  (P.decrypt_encrypt_of_add_eq_zero hzero 0 r m).1
+  rw [← Game.advantage_pure_false, skWrongIdDecryptGame,
+    ← PMF.bind_const (ProbComp.eval (adv (P.mpk s, id))) (PMF.pure false)]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun id' => ?_
+  rw [← PMF.bind_pure_comp]
+  refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
+    (by simp [ZMod.card])
+  by_cases hne : id' ≠ id
+  · by_cases hs' : s + id' ≠ 0
+    · simp [P.decrypt_extractKey_ne_of_ne hne hs' hr hgt m]
+    · simp [hs']
+  · simp [hne]
 
 /-- **Forbidden-identity decryption collapse (`s + id = 0`, `ε = q⁻¹`).** At the forbidden
 identity `s + id = 0` with `P.pair P.g₁ P.g₂ ≠ 0` and prime `q`, any candidate secret key `sk`
@@ -230,32 +202,14 @@ theorem skForbiddenIdDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT :
           decide (P.decrypt sk (P.encrypt (P.mpk s) id r m) = m))
       Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  have hsk (sk : G₁) : ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-      decide (P.decrypt sk (P.encrypt (P.mpk s) id r m) = m)) true ≤ (q : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single (0 : ZMod q)]
-    · by_cases hok : P.decrypt sk (P.encrypt (P.mpk s) id 0 m) = m
-      · simp [hok, PMF.uniformOfFintype_apply, ZMod.card]
-      · simp [hok]
-    · intro r hr
-      have hdec := (P.decrypt_encrypt_of_add_eq_zero hzero sk r m).2
-      have hne : m + r • P.pair P.g₁ P.g₂ ≠ m := by
-        intro heq
-        have h0 : r⁻¹ • (r • P.pair P.g₁ P.g₂) = 0 := by
-          rw [add_eq_left.mp heq, smul_zero]
-        rw [smul_smul, inv_mul_cancel₀ hr, one_smul] at h0
-        exact hgt h0
-      simp [hdec, hne]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, PMF.bind_apply]
-  calc
-    ∑' sk : G₁, (ProbComp.eval (adv (P.mpk s, id))) sk *
-        ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-          decide (P.decrypt sk (P.encrypt (P.mpk s) id r m) = m)) true ≤
-        ∑' sk : G₁, (ProbComp.eval (adv (P.mpk s, id))) sk * (q : ℝ≥0∞)⁻¹ :=
-      tsum_le_tsum fun sk => mul_le_mul_of_nonneg_left (hsk sk) zero_le
-    _ = (∑' sk : G₁, (ProbComp.eval (adv (P.mpk s, id))) sk) * (q : ℝ≥0∞)⁻¹ :=
-      ENNReal.tsum_mul_right
-    _ = (((q : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        rw [PMF.tsum_coe, one_mul, ENNReal.coe_inv
-          (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero), ENNReal.coe_natCast]
+  rw [← Game.advantage_pure_false,
+    ← PMF.bind_const (ProbComp.eval (adv (P.mpk s, id))) (PMF.pure false)]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun sk => ?_
+  rw [← PMF.bind_pure_comp]
+  refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
+    (by simp [ZMod.card])
+  have hdec := (P.decrypt_encrypt_of_add_eq_zero hzero sk r m).2
+  have hne : m + r • P.pair P.g₁ P.g₂ ≠ m := by simpa using smul_ne_zero hr hgt
+  simp [hdec, hne]
 
 end Cslib.Crypto.SakaiKasaharaIBE

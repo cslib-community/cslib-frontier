@@ -9,29 +9,38 @@ module
 
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bool
 
 /-!
 # Concrete security bounds and nonce-reuse attack for Hess IBS
 
 This module packages the finite-`PMF` commitment uniformity and nonce-reuse key extraction of
 `CslibFrontier.Crypto.Protocols.HessIBS` in the concrete `Cslib.Crypto.Game.IndistinguishableWithin`
-and `Cslib.Crypto.Game.SuccWithin` interface:
+and `Cslib.Crypto.Game.SuccWithin` interface.
 
-* **Adaptive commitment uniformity (`Cslib.Crypto.Game.IndistinguishableWithin`)**:
-  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleRealGame_eq_sim` and
-  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracle_indistinguishableWithin` show exact (`ε = 0`)
+## Main definitions
+
+* `Cslib.Crypto.Protocols.HessIBS.HessCommitSpec`,
+  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleReal`,
+  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleRealGame`,
+  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleSimGame`: adaptive commitment-oracle uniformity
+  experiments.
+* `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame`: adaptive fixed-nonce signing forgery
+  experiment.
+* `Cslib.Crypto.Protocols.HessIBS.hessNonceReuseForger`: explicit `2`-query nonce-reuse key
+  recovery and universal forger.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.HessIBS.hessCommitOracleRealGame_eq_sim`,
+  `Cslib.Crypto.Protocols.HessIBS.hessCommitOracle_indistinguishableWithin`: exact (`ε = 0`)
   indistinguishability across arbitrary adaptive queries to `P.commit` vs uniform `GT` over any
-  resource class `(Resource, Within)`.
-* **2-query nonce-reuse universal forgery (`Cslib.Crypto.Game.SuccWithin`)**:
-  `Cslib.Crypto.Protocols.HessIBS.hessNonceReuseForger` makes `2` fresh-message signing queries
-  (`isQueryBounded_hessNonceReuseForger`, `queriesSatisfy_hessNonceReuseForger`) against a
-  fixed-nonce signing oracle, recovers `sk` via `extractKey_of_nonce_reuse`, and forges on any
-  target message with probability `1` (`not_hessFixedNonceForge_succWithin`).
+  `(Resource, Within)`.
+* `Cslib.Crypto.Protocols.HessIBS.isQueryBounded_hessNonceReuseForger`,
+  `Cslib.Crypto.Protocols.HessIBS.queriesSatisfy_hessNonceReuseForger`,
+  `Cslib.Crypto.Protocols.HessIBS.hessFixedNonceForgeGame_forger_eq_pure_true`,
+  `Cslib.Crypto.Protocols.HessIBS.not_hessFixedNonceForge_succWithin`: `2`-query fresh-message
+  forgery with probability `1` under fixed nonce `k`.
 -/
 
 public section
@@ -76,7 +85,7 @@ theorem hessCommitOracleRealGame_eq_sim {q : ℕ} [Fact q.Prime] {G₁ G₂ GT :
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT]
-    [Fintype GT] [Nonempty GT] (P : Params q G₁ G₂ GT)
+    [Fintype GT] (P : Params q G₁ G₂ GT)
     (hcard : Fintype.card GT = q) (hgen : P.pair P.p₁ P.g₂ ≠ 0)
     (adv : ProbOracleComp (HessCommitSpec GT) Bool) (n : ℕ) :
     hessCommitOracleRealGame q P adv n = hessCommitOracleSimGame GT adv n := by
@@ -94,7 +103,7 @@ theorem hessCommitOracle_indistinguishableWithin {q : ℕ} [Fact q.Prime] {G₁ 
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT]
-    [Fintype GT] [Nonempty GT] (P : Params q G₁ G₂ GT)
+    [Fintype GT] (P : Params q G₁ G₂ GT)
     (hcard : Fintype.card GT = q) (hgen : P.pair P.p₁ P.g₂ ≠ 0)
     {Resource : Type*}
     (Within : ℕ → Resource → ProbOracleComp (HessCommitSpec GT) Bool → Prop) :
@@ -191,7 +200,7 @@ theorem not_hessFixedNonceForge_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ G
     [AddCommGroup GT] [Module (ZMod q) GT]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
     (s : ZMod q) (qid : G₁) {m₁ m₂ target : M} (hm₁ : m₁ ≠ target) (hm₂ : m₂ ≠ target)
-    (k k₃ : ZMod q)
+    (k : ZMod q)
     (hv : (P.sign H (s • qid) m₁ k).v ≠ (P.sign H (s • qid) m₂ k).v)
     {Resource : Type*} (qBound : ℕ → Resource → ℕ)
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
@@ -201,12 +210,12 @@ theorem not_hessFixedNonceForge_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ G
       (fun n r adv => adv.IsQueryBounded (qBound n r) ∧ adv.QueriesSatisfy (· ≠ target))
       ε := by
   intro hsucc
-  have hadm : (hessNonceReuseForger P H m₁ m₂ target k₃).IsQueryBounded (qBound n r) ∧
-      (hessNonceReuseForger P H m₁ m₂ target k₃).QueriesSatisfy (· ≠ target) :=
-    ⟨(isQueryBounded_hessNonceReuseForger P H m₁ m₂ target k₃).mono hq2,
-      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ k₃⟩
-  have hb := hsucc n r (hessNonceReuseForger P H m₁ m₂ target k₃) hadm
-  rw [hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k k₃ n hv] at hb
+  have hadm : (hessNonceReuseForger P H m₁ m₂ target 0).IsQueryBounded (qBound n r) ∧
+      (hessNonceReuseForger P H m₁ m₂ target 0).QueriesSatisfy (· ≠ target) :=
+    ⟨(isQueryBounded_hessNonceReuseForger P H m₁ m₂ target 0).mono hq2,
+      queriesSatisfy_hessNonceReuseForger P H hm₁ hm₂ 0⟩
+  have hb := hsucc n r (hessNonceReuseForger P H m₁ m₂ target 0) hadm
+  rw [hessFixedNonceForgeGame_forger_eq_pure_true P H s qid m₁ m₂ target k 0 n hv] at hb
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hb
   exact not_le_of_gt hlt hb
 

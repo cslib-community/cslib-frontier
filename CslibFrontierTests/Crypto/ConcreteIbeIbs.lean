@@ -7,11 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Concrete
-public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Concrete
-public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Concrete
+import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Concrete
+import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 
 /-!
 # Concrete quantitative security checks for Boneh–Franklin IBE, Sakai–Kasahara IBE, and Hess IBS
@@ -22,12 +20,12 @@ Finite `ZMod 7` instantiations and refutations (`0` refutable premises):
   fresh-message EUF-CMA universal forgery (`not_hessFixedNonceForge_succWithin`).
 * **Boneh–Franklin `BasicIdent`**: exact (`ε = 0`) ephemeral header uniformity, `1 / 7`
   accidental wrong-key decryption bound, and `qid = 0` distinguishing break.
-* **Sakai–Kasahara IBE**: exact (`ε = 0`) joint-marginal header/payload uniformity, `1 / 7`
+* **Sakai–Kasahara IBE**: exact (`ε = 0`) combined-marginal header/payload uniformity, `1 / 7`
   wrong-identity and forbidden-identity (`s + id = 0`) decryption bounds, and degenerate-pairing
   (`pair g₁ g₂ = 0`) distinguishing break.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteIbeIbs
 
@@ -35,22 +33,22 @@ open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp
 open scoped ENNReal NNReal
 
 /-- Bilinear multiplication pairing on `ZMod 7`. -/
-@[expose] def mulBilin7 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 :=
+private def mulBilin7 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 :=
   LinearMap.mul (ZMod 7) (ZMod 7)
 
 /-- Concrete `ZMod 7` parameter fixture for Hess IBS. -/
-@[expose] def hessParams7 : Protocols.HessIBS.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
+private def hessParams7 : Protocols.HessIBS.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
   p₁ := 1
   g₂ := 1
   pair := mulBilin7
 
 /-- Concrete `ZMod 7` parameter fixture for Boneh–Franklin IBE. -/
-@[expose] def bfParams7 : BonehFranklinIBE.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
+private def bfParams7 : BonehFranklinIBE.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
   g₁ := 1
   pair := mulBilin7
 
 /-- Concrete `ZMod 7` parameter fixture for Sakai–Kasahara IBE. -/
-@[expose] def skParams7 : SakaiKasaharaIBE.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
+private def skParams7 : SakaiKasaharaIBE.Params 7 (ZMod 7) (ZMod 7) (ZMod 7) where
   g₁ := 1
   g₂ := 1
   pair := mulBilin7
@@ -62,7 +60,7 @@ attribute [local instance] fact_prime7
 /-! ### Hess IBS concrete checks -/
 
 /-- Exact (`ε = 0`) adaptive commitment-oracle indistinguishability for Hess IBS over `ZMod 7`. -/
-theorem hess_commit_oracle_zmod7 :
+private theorem hess_commit_oracle_zmod7 :
     Game.IndistinguishableWithin
       (Protocols.HessIBS.hessCommitOracleRealGame 7 hessParams7)
       (Protocols.HessIBS.hessCommitOracleSimGame (ZMod 7))
@@ -72,13 +70,13 @@ theorem hess_commit_oracle_zmod7 :
     (ZMod.card 7) (by decide) _
 
 /-- Genuine `2`-query fresh-message nonce-reuse universal forgery on `ZMod 7` Hess IBS. -/
-theorem hess_nonce_reuse_forge_zmod7 :
+private theorem hess_nonce_reuse_forge_zmod7 :
     ¬ Game.SuccWithin
       (Protocols.HessIBS.hessFixedNonceForgeGame hessParams7 (fun m _ => m) 3 2 4 5)
       (fun _ q adv => adv.IsQueryBounded q ∧ adv.QueriesSatisfy (· ≠ (4 : ZMod 7)))
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
   Protocols.HessIBS.not_hessFixedNonceForge_succWithin hessParams7 (fun m _ => m) 3 2
-    (m₁ := (1 : ZMod 7)) (m₂ := (2 : ZMod 7)) (by decide) (by decide) 5 6 (by decide)
+    (m₁ := (1 : ZMod 7)) (m₂ := (2 : ZMod 7)) (by decide) (by decide) 5 (by decide)
     (fun _ q => q) (n := 0) (r := 2) (le_refl 2) (by norm_num)
 
 /-! ### Boneh–Franklin IBE concrete checks -/
@@ -94,7 +92,7 @@ example :
     (ZMod.card 7) (by decide) _
 
 /-- Concrete `1 / 7` bound on accidental wrong-key decryption over `ZMod 7`. -/
-theorem bf_wrong_key_decrypt_zmod7 :
+private theorem bf_wrong_key_decrypt_zmod7 :
     Game.SuccWithin
       (BonehFranklinIBE.bfWrongKeyDecryptGame bfParams7 id (2 : ZMod 7) 3 5)
       (fun _ (_ : Unit) _ => True)
@@ -113,10 +111,9 @@ example :
           ProbComp.eval (adv (bfParams7.encrypt id (2 : ZMod 7) 0 r 2)))
       (fun _ (_ : Unit) _ => True)
       (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  intro hind
   let adv : BonehFranklinIBE.Ciphertext (ZMod 7) (ZMod 7) → ProbComp Bool :=
-    fun ct => pure (decide (ct.v - (0 : ZMod 7) = 2))
-  have hb := hind 0 () adv trivial
+    fun ct => pure (decide (ct.v = 2))
+  refine Game.IndistinguishableWithin.not_of_lt 0 () adv trivial ?_
   have hdec (m k : ZMod 7) : (bfParams7.encrypt id (2 : ZMod 7) 0 k m).v = m := by
     simp [BonehFranklinIBE.Params.encrypt, bfParams7, mulBilin7]
   have h0 : ((PMF.uniformOfFintype (ZMod 7)).bind fun r =>
@@ -125,14 +122,13 @@ example :
   have h1 : ((PMF.uniformOfFintype (ZMod 7)).bind fun r =>
       ProbComp.eval (adv (bfParams7.encrypt id (2 : ZMod 7) 0 r 2))) = PMF.pure true := by
     simp [adv, ProbComp.eval_pure, hdec]
-  dsimp only at hb
-  rw [h0, h1, Game.advantage_pure_false_left, Game.succProbability] at hb
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hb
-  exact not_le_of_gt (by norm_num) hb
+  rw [h0, h1, Game.advantage_pure_false_left, Game.succProbability]
+  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  norm_num
 
 /-! ### Sakai–Kasahara IBE concrete checks -/
 
-/-- Exact (`ε = 0`) adaptive joint-marginal header/payload indistinguishability over `ZMod 7` when
+/-- Exact (`ε = 0`) combined-marginal header/payload indistinguishability over `ZMod 7` when
 header queries avoid the forbidden identity `pk + id • 1 = 0`. -/
 example :
     Game.IndistinguishableWithin
@@ -145,7 +141,7 @@ example :
     (ZMod.card 7) (ZMod.card 7) (by decide) (fun _ _ _ hw => hw)
 
 /-- Concrete `1 / 7` bound on accidental wrong-identity decryption over `ZMod 7`. -/
-theorem sk_wrong_id_decrypt_zmod7 :
+private theorem sk_wrong_id_decrypt_zmod7 :
     Game.SuccWithin
       (SakaiKasaharaIBE.skWrongIdDecryptGame skParams7 2 3 4)
       (fun _ (_ : Unit) _ => True)
@@ -154,7 +150,7 @@ theorem sk_wrong_id_decrypt_zmod7 :
 
 /-- Concrete `1 / 7` accidental-decryption collapse at forbidden identity `2 + 5 = 0` in
 `ZMod 7`. -/
-theorem sk_forbidden_id_decrypt_zmod7 :
+private theorem sk_forbidden_id_decrypt_zmod7 :
     Game.SuccWithin
       (fun (adv : ZMod 7 × ZMod 7 → ProbComp (ZMod 7)) _ =>
         (ProbComp.eval (adv (skParams7.mpk 2, (5 : ZMod 7)))).bind fun sk =>
@@ -179,10 +175,10 @@ example :
           ProbComp.eval (adv (P0.encrypt 2 3 r 4)))
       (fun _ (_ : Unit) _ => True)
       (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  intro P0 hind
+  intro P0
   let adv : SakaiKasaharaIBE.Ciphertext (ZMod 7) (ZMod 7) → ProbComp Bool :=
     fun ct => pure (decide (ct.v = 4))
-  have hb := hind 0 () adv trivial
+  refine Game.IndistinguishableWithin.not_of_lt 0 () adv trivial ?_
   have hv (m k : ZMod 7) : (P0.encrypt 2 3 k m).v = m := by
     simp [SakaiKasaharaIBE.Params.encrypt, P0]
   have h0 : ((PMF.uniformOfFintype (ZMod 7)).bind fun r =>
@@ -191,9 +187,8 @@ example :
   have h1 : ((PMF.uniformOfFintype (ZMod 7)).bind fun r =>
       ProbComp.eval (adv (P0.encrypt 2 3 r 4))) = PMF.pure true := by
     simp [adv, ProbComp.eval_pure, hv]
-  dsimp only at hb
-  rw [h0, h1, Game.advantage_pure_false_left, Game.succProbability] at hb
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hb
-  exact not_le_of_gt (by norm_num) hb
+  rw [h0, h1, Game.advantage_pure_false_left, Game.succProbability]
+  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  norm_num
 
 end CslibFrontierTests.Crypto.ConcreteIbeIbs
