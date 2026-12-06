@@ -144,4 +144,3 @@ theorem prob_forall_mulVec_eq_le_of_smallBias
   linarith
 
 end Cslib.Probability
-
