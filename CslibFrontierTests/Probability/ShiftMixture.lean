@@ -30,6 +30,8 @@ rest on the heuristic that such attacks need traces in inverse proportion to the
 not bound the trace count of every test.
 -/
 
+set_option linter.privateModule false
+
 namespace Cslib.Probability.ShiftMixtureTests
 
 open MeasureTheory ProbabilityTheory InformationTheory
