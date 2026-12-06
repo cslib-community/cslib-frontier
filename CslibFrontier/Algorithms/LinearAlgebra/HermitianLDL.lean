@@ -240,7 +240,7 @@ theorem posSemidef_of_hermVerdict_eq_pass {H : Matrix (Fin n) (Fin n) ℚi}
     rw [he, conjTranspose_map_toComplex, ← AlgHom.mapMatrix_apply, map_mul, map_mul,
       AlgHom.mapMatrix_apply, AlgHom.mapMatrix_apply, AlgHom.mapMatrix_apply,
       diagonal_map (map_zero _)]
-    simp [toComplex_apply]
+    simp
   rw [hmap]
   exact (PosSemidef.diagonal fun j => Complex.zero_le_real.2
     (by exact_mod_cast hd j)).mul_mul_conjTranspose_same _
