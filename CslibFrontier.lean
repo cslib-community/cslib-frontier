@@ -7157,6 +7157,7 @@ public import CslibFrontier.Algorithms.WordRAM.LRAT.Checker
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.RowIndexPolyTime
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+public import CslibFrontier.Foundations.Data.Code.RothRuckenstein
 public import CslibFrontier.GameTheory.Mechanism.Myerson
 public import CslibFrontier.Probability.MarkovChain.LampTranslation
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Terminal
