@@ -134,7 +134,8 @@ noncomputable def galoisSeq (hf : f.Monic) : AdjoinRoot f →ₗ[K] ℕ → K :=
 
 /-- Term `n` of the output from `g` is the tap of `Xⁿ g`. -/
 theorem galoisSeq_apply (hf : f.Monic) (g : AdjoinRoot f) (n : ℕ) :
-    galoisSeq hf g n = galoisTap hf (root f ^ n * g) := rfl
+    galoisSeq hf g n = galoisTap hf (root f ^ n * g) := by
+  simp only [galoisSeq, LinearMap.pi_apply, LinearMap.comp_apply, LinearMap.mulLeft_apply]
 
 /-- One step of the Galois register shifts its output. -/
 theorem galoisSeq_root_mul (hf : f.Monic) (g : AdjoinRoot f) :
@@ -205,7 +206,8 @@ noncomputable def galoisEquiv (hf : f.Monic) : AdjoinRoot f ≃ₗ[K] (recurrenc
 
 /-- `galoisEquiv` sends a state to the output of the Galois register from it. -/
 theorem coe_galoisEquiv (hf : f.Monic) (g : AdjoinRoot f) :
-    (galoisEquiv hf g : ℕ → K) = galoisSeq hf g := rfl
+    (galoisEquiv hf g : ℕ → K) = galoisSeq hf g := by
+  simp only [galoisEquiv, LinearEquiv.ofBijective_apply, galoisSeqSol, LinearMap.codRestrict_apply]
 
 /-- Every solution of the recurrence of `f` is the output of the Galois register from some
 state. -/
@@ -224,7 +226,9 @@ noncomputable def galoisToFibonacci (hf : f.Monic) :
 
 /-- The Fibonacci state of `g` lists the first `L` outputs of the Galois register from `g`. -/
 theorem galoisToFibonacci_apply (hf : f.Monic) (g : AdjoinRoot f) (i : Fin f.natDegree) :
-    galoisToFibonacci hf g i = galoisSeq hf g i := rfl
+    galoisToFibonacci hf g i = galoisSeq hf g i := by
+  rw [← coe_galoisEquiv]
+  rfl
 
 /-- **The Fibonacci and Galois registers are conjugate**: one step of the Galois register
 (multiplication by the root) corresponds to one step `LinearRecurrence.tupleSucc` of the Fibonacci
