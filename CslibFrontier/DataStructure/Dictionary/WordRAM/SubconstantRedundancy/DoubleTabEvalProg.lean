@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Loop
+import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 
@@ -101,20 +102,6 @@ private theorem botBitPos_lt {off topBits d b M idx : ℕ}
     off + topBits + idx * M < off + topBits + d * 2 ^ b * M :=
   Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_right hidx hM) _
 
-private def dtTopIdxEquiv (c d b : ℕ) :
-    (Fin c × Fin d × Fin (2 ^ b)) ≃ Fin (c * d * 2 ^ b) :=
-  ((Equiv.prodAssoc (Fin c) (Fin d) (Fin (2 ^ b))).symm.trans
-    (Equiv.prodCongr ((Equiv.prodComm (Fin c) (Fin d)).trans finProdFinEquiv)
-      (Equiv.refl (Fin (2 ^ b))))).trans
-    (finProdFinEquiv.trans (finCongr (by ring)))
-
-private theorem val_dtTopIdxEquiv (c d b : ℕ) (i : Fin c) (j : Fin d) (ch : Fin (2 ^ b)) :
-    (dtTopIdxEquiv c d b (i, j, ch)).val = (j.val * c + i.val) * 2 ^ b + ch.val := by
-  simp only [dtTopIdxEquiv, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
-    Equiv.prodCongr_apply, Prod.map_apply, Equiv.prodComm_apply, Prod.swap_prod_mk,
-    Equiv.refl_apply, finCongr_apply, Fin.val_cast, finProdFinEquiv_apply_val]
-  ring
-
 private def chunkBitsEquiv (n k : ℕ) : (Fin (n * k) → Fin 2) ≃ (Fin n → Fin (2 ^ k)) :=
   (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl (Fin 2))).trans
     ((Equiv.curry _ _ _).trans (Equiv.piCongrRight fun _ => finFunctionFinEquiv))
@@ -137,17 +124,15 @@ double-tabulation seed pair `DoubleTabTopSeed c d b × DoubleTabBotSeed d b M`. 
 def doubleTabBitsEquiv (c d b M : ℕ) :
     (Fin (c * d * 2 ^ b * b + d * 2 ^ b * M) → Fin 2) ≃
       DoubleTabTopSeed c d b × DoubleTabBotSeed d b M :=
-  let topEq : (Fin (c * d * 2 ^ b * b) → Fin 2) ≃ DoubleTabTopSeed c d b :=
-    (chunkBitsEquiv (c * d * 2 ^ b) b).trans
-      ((Equiv.arrowCongr (dtTopIdxEquiv c d b).symm (Equiv.refl _)).trans
-        ((Equiv.curry _ _ _).trans (Equiv.piCongrRight fun _ => Equiv.curry _ _ _)))
-  let botEq : (Fin (d * 2 ^ b * M) → Fin 2) ≃ DoubleTabBotSeed d b M :=
-    (chunkBitsEquiv (d * 2 ^ b) M).trans
-      ((Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl _)).trans (Equiv.curry _ _ _))
-  (Fin.appendEquiv (c * d * 2 ^ b * b) (d * 2 ^ b * M)).symm.trans (Equiv.prodCongr topEq botEq)
+  (Fin.appendEquiv (c * d * 2 ^ b * b) (d * 2 ^ b * M)).symm.trans
+    (Equiv.prodCongr
+      ((chunkBitsEquiv (c * d * 2 ^ b) b).trans
+        (HashFamily.WordRAM.DoubleTabulation.topSliceEquiv c d b))
+      ((chunkBitsEquiv (d * 2 ^ b) M).trans
+        (HashFamily.WordRAM.DoubleTabulation.botSliceEquiv d b M)))
 
 /-- Extract a double-tabulation seed pair `(T₁, T₂)` from bitstream slice
-`[seedBitOff, seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M)` at `streamBase`. -/
+[seedBitOff, seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M)` at `streamBase`. -/
 @[expose] def extractDoubleTabSeed (streamBase seedBitOff c d b M w : ℕ) (mem : ℕ → ℕ) :
     DoubleTabTopSeed c d b × DoubleTabBotSeed d b M :=
   (fun i j ch =>
@@ -165,15 +150,18 @@ theorem extractDoubleTabSeed_eq_doubleTabBitsEquiv {streamBase seedBitOff c d b 
     extractDoubleTabSeed streamBase seedBitOff c d b M w mem =
       doubleTabBitsEquiv c d b M
         (extractBits streamBase seedBitOff (c * d * 2 ^ b * b + d * 2 ^ b * M) w mem) := by
-  dsimp only [extractDoubleTabSeed, doubleTabBitsEquiv, Equiv.trans_apply]
+  dsimp only [extractDoubleTabSeed, doubleTabBitsEquiv,
+    HashFamily.WordRAM.DoubleTabulation.topSliceEquiv,
+    HashFamily.WordRAM.DoubleTabulation.botSliceEquiv, Equiv.trans_apply]
   rw [appendEquiv_symm_extractBits, Equiv.prodCongr_apply, Prod.map_apply]
   refine Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
     (funext fun j => funext fun y => Fin.ext ?_)
   · simp only [Equiv.trans_apply, Equiv.piCongrRight_apply, Equiv.curry_apply, Pi.map_apply,
       Function.curry_apply, Equiv.arrowCongr_apply, Equiv.symm_symm, Function.comp_apply,
       Equiv.refl_apply]
-    simpa only [val_dtTopIdxEquiv] using
-      (chunkBitsEquiv_extractBits hb mem (dtTopIdxEquiv c d b (i, j, ch))).symm
+    simpa only [HashFamily.WordRAM.DoubleTabulation.val_topIndexEquiv] using
+      (chunkBitsEquiv_extractBits hb mem
+        (HashFamily.WordRAM.DoubleTabulation.topIndexEquiv c d b (i, j, ch))).symm
   · have hidx : (finProdFinEquiv (j, y)).val = j.val * 2 ^ b + y.val := by
       rw [finProdFinEquiv_apply_val]
       ring
@@ -238,7 +226,6 @@ instance : WordEncoding DoubleTabEvalParams := ⟨7, encDoubleTabEvalParams⟩
     ∃ totalBits,
       dp.w = w ∧ dp.b < w ∧ dp.outBits ≤ w ∧
       Fits w (dp.c * dp.d * 2 ^ dp.b) ∧
-      Fits w (dp.d * 2 ^ dp.b) ∧
       Fits w (dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b + dp.d * 2 ^ dp.b * dp.outBits) ∧
       dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b + dp.d * 2 ^ dp.b * dp.outBits ≤ totalBits ∧
       dp.streamBase + packedWords totalBits 1 w ≤ s.frontier
@@ -269,7 +256,7 @@ private theorem realizes_dtInnerStep :
   realize [realizes_readBitsAtGen]
   all_goals (
     rcases d with ⟨⟨⟨dp, j⟩, ⟨twoPowB, maskB⟩⟩, ⟨⟨i, curZ⟩, accY⟩⟩
-    obtain ⟨⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_bot, hfit_end, hbd, hfr⟩,
+    obtain ⟨⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩,
       hM_pos, htp_eq, hmb_eq, hj, hi, hacc⟩ := h
     subst hw_eq htp_eq hmb_eq
     have hw_pos : 0 < dp.w := by omega
@@ -307,23 +294,6 @@ private theorem realizes_dtInnerLoop :
       simp only [dtInnerStepProg, pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg,
         memoryCost_pure]
       omega
-
-private def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) : Fin (2 ^ k) :=
-  BitString.equivFin k (∑ i : Fin m, (BitString.equivFin k).symm (f (Fin.castLE hm i)))
-
-private theorem val_finXorPrefix_zero {k n : ℕ} (f : Fin n → Fin (2 ^ k)) :
-    (finXorPrefix f 0 (Nat.zero_le n)).val = 0 := by
-  dsimp only [finXorPrefix]
-  rw [Finset.univ_eq_empty, Finset.sum_empty]
-  exact BitString.val_equivFin_false k
-
-private theorem val_finXorPrefix_succ {k n : ℕ} (f : Fin n → Fin (2 ^ k)) {m : ℕ}
-    (hm : m + 1 ≤ n) :
-    (finXorPrefix f (m + 1) hm).val =
-      (finXorPrefix f m (Nat.le_of_succ_le hm)).val ^^^ (f ⟨m, hm⟩).val := by
-  dsimp only [finXorPrefix]
-  rw [Fin.sum_univ_castSucc, BitString.val_equivFin_add, Equiv.apply_symm_apply]
-  rfl
 
 private theorem dtInnerLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams}
     {j : Fin dp.d} {z : Fin U} {s₀ : Memory.State}
@@ -394,9 +364,11 @@ private theorem realizes_dtOuterStep :
     rcases d with ⟨⟨⟨dp, zVal⟩, ⟨⟨twoPowB, maskB⟩, botBitOff⟩⟩, ⟨j, accOut⟩⟩
     obtain ⟨hpre, hM_pos, htp_eq, hmb_eq, hbo_eq, hj, hacc⟩ := h
     have hpre' := hpre
-    obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_bot, hfit_end, hbd, hfr⟩ := hpre
+    obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩ := hpre
     subst hw_eq htp_eq hmb_eq hbo_eq
     have hw_pos : 0 < dp.w := by omega
+    have hfit_bot : Fits dp.w (dp.d * 2 ^ dp.b) :=
+      hfit_end.of_le (Nat.le_trans (Nat.le_mul_of_pos_right _ hM_pos) (Nat.le_add_left _ _))
     obtain ⟨hsafe_in, hft_in⟩ := dtInnerLoop_core (z := ⟨zVal, Nat.lt_succ_self zVal⟩)
       (j := ⟨j, hj⟩) (safe := DtInnerPre) rfl hw_pos hM_pos hbd hfr
       (fun _ hi _ _ haccY => ⟨hpre', hM_pos, rfl, rfl, hj, hi, haccY⟩)
@@ -541,7 +513,7 @@ theorem realizes_evalDoubleTabGen :
   all_goals (
     rcases d with ⟨dp, zVal⟩
     dsimp only
-    obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_bot, hfit_end, hbd, hfr⟩ := h
+    obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩ := h
     subst hw_eq
     have hw_pos : 0 < dp.w := by omega
     have hsh : 1 <<< dp.b = 2 ^ dp.b := by rw [Nat.shiftLeft_eq, one_mul]
@@ -557,8 +529,8 @@ theorem realizes_evalDoubleTabGen :
     | (rw [hsh]
        exact (dtOuterLoop_core (z := ⟨zVal, Nat.lt_succ_self zVal⟩) (safe := DtOuterPre)
          rfl hw_pos (by assumption) hbd hfr
-         (fun _ hj _ hacc => ⟨⟨totalBits, rfl, hb_lt, hM_le, hfit_top, hfit_bot, hfit_end,
-           hbd, hfr⟩, by assumption, rfl, rfl, rfl, hj, hacc⟩)).1)
+         (fun _ hj _ hacc => ⟨⟨totalBits, rfl, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩,
+           by assumption, rfl, rfl, rfl, hj, hacc⟩)).1)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DoubleTabEvalProg
 
