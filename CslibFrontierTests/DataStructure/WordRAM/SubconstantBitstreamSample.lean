@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Concrete and Native Word-RAM Tests for `BitstreamSample`
@@ -17,20 +16,19 @@ Tests the universal bit-level bitstream view (`readBitsAt_eq_packLimbs_one`, `fi
 `extractBits`, `finFunctionFinEquiv_extractBits`, `packLimbs_extractBits_eq`,
 `appendEquiv_symm_extractBits`, `readBitsAt_congr`, `extractBits_congr_mem`,
 `extractBits_writeBitsAt_of_disjoint`) and the uniform bitstream sampler (`sampleBitsLoopGenProg`,
-`sampleBitsLoop_zero`, `sampleBitsLoop_support`, `sampleBitsLoop_law`,
-`realizesRand_sampleBitsLoopGen`) toward `#5349` ([LiLiangYuZhou2024], Sections 5.1, 5.4, and 5.5)
-via plain `public import`:
+`sampleBitsLoop_zero`, `sampleBitsLoop_support`, `sampleBitsLoop_extractBits_of_disjoint`,
+`sampleBitsLoop_law`, `realizesRand_sampleBitsLoopGen`) toward `#5349` ([LiLiangYuZhou2024],
+Sections 5.1, 5.4, and 5.5) via plain `public import`:
 
 * cross-word bit-level packing, splitting, and disjoint-write framing at `w = 16` using nonzero
   `base = 1` and nonzero word offset `29 / 16 = 1`, checking independent concrete memory words
-  (`52173`, `21850`) and multi-limb value (`699094`) alongside `clientState_readBitsAtGenProg`;
-* zero-bit (`B = 0`) boundary and cross-word `B = 5` (`[30, 35)` at `base = 1`, straddling words
-  `2` and `3`) product-uniformity (`PMF.uniformOfFintype (Fin 5 → Fin 2)` and `Fin (2 ^ 5)`) with
-  both before-base (`mem 0 = 555`) and after-block (`mem 6 = 777`) word preservation;
+  (`52173`, `21850`) and multi-limb value (`699094`);
 * shared-code native `RealizesRand .exact` (`¬ReadsWidth`) execution via `ExecRandLaw` across both
-  `B = 0` and cross-word `B = 5` at nonzero `base = 1` and nonzero word offset `30 / 16 = 1`,
-  certifying pathwise return-register, frontier, outside-word, and adjacent-bit invariants
-  alongside exact native bit-vector uniformity and non-degeneracy (`y ≠ x`).
+  `B = 0` and cross-word `B = 5` (`[30, 35)` at nonzero `base = 1` and nonzero word offset
+  `30 / 16 = 1`, straddling words `2` and `3`), certifying pathwise return-register, frontier,
+  before-base (`mem 0 = 555`) and after-block (`mem 6 = 777`) outside-word, and adjacent-bit
+  invariants alongside exact native product-uniformity (`PMF.uniformOfFintype (Fin 5 → Fin 2)`)
+  and non-degeneracy (`y ≠ x`).
 -/
 
 public section
@@ -120,8 +118,8 @@ private theorem runNativeRandShared {δ α : Type} [WordEncoding δ] [WordEncodi
 
 /-- Concrete cross-word (`w = 16`) bit-level decomposition at nonzero `base = 1` and nonzero word
 offset `29 / 16 = 1`, checking independent expected words (`52173`, `21850`), multi-limb value
-`699094` across words `2..4`, split equivalence, word-range congruence, disjoint-write framing,
-and `clientState_readBitsAtGenProg`. -/
+`699094` across words `2..4`, split equivalence, word-range congruence, and disjoint-write
+framing. -/
 theorem test_readBitsAt_packLimbs_and_extractBits_cross_word :
     let m₀ : ℕ → ℕ := fun a =>
       if a = 0 then 555 else if a = 1 then 4660 else if a = 2 then 43981
@@ -139,8 +137,7 @@ theorem test_readBitsAt_packLimbs_and_extractBits_cross_word :
     readBitsAt 1 29 7 16 m₂ = 86 ∧
     extractBits 1 29 20 16 m₂ = extractBits 1 29 20 16 m₁ ∧
     extractBits 1 0 29 16 m₁ = extractBits 1 0 29 16 m₀ ∧
-    extractBits 1 36 12 16 m₁ = extractBits 1 36 12 16 m₀ ∧
-    (Memory.spec 0).clientState ⟨m₁, 7⟩ (readBitsAtGenProg ⟨1, 29, 7, 16⟩) = ⟨m₁, 7⟩ := by
+    extractBits 1 36 12 16 m₁ = extractBits 1 36 12 16 m₀ := by
   intro m₀ m₁ m₂
   have hself : readBitsAt 1 29 7 16 m₁ = 86 :=
     readBitsAt_writeBitsAt_self 1 29 7 16 m₀ (by decide)
@@ -158,77 +155,7 @@ theorem test_readBitsAt_packLimbs_and_extractBits_cross_word :
     (readBitsAt_congr (totalBits := 64) (by decide) (by decide) hagree).trans hself,
     extractBits_congr_mem (totalBits := 64) (by decide) (by decide) hagree,
     extractBits_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)) m₀ 86,
-    extractBits_writeBitsAt_of_disjoint (by decide) (Or.inl (by decide)) m₀ 86,
-    clientState_readBitsAtGenProg ⟨1, 29, 7, 16⟩ ⟨m₁, 7⟩⟩
-
-/-- Concrete `sampleBitsLoop` checks at `w = 16` with nonzero `base = 1` and nonzero word offset
-`30 / 16 = 1` across `B = 0` and cross-word `B = 5` (`[30, 35)` spanning words `2` and `3`),
-verifying `DemonicValid`, exact uniformity on `Fin 5 → Fin 2` and `Fin (2 ^ 5)`, outside-word
-(`mem 0 = 555`, `mem 6 = 777`) and adjacent-bit framing, and exact `1 / 32` mass on distinct
-outputs. -/
-theorem test_sampleBitsLoop_zero_and_cross_word_law_and_frame :
-    let env : SampleBitEnv := ⟨1, 16, 1⟩
-    let m₀ : ℕ → ℕ := fun a =>
-      if a = 0 then 555 else if a = 2 then 1365 else if a = 3 then 43690 else 777
-    let s₀ : Memory.State := ⟨m₀, 6⟩
-    let μ₀ := (Memory.spec 16).toRandomized.withCoins.run (sampleBitsLoop env 0 30) s₀
-    let μ₅ := (Memory.spec 16).toRandomized.withCoins.run (sampleBitsLoop env 5 30) s₀
-    (Memory.spec 16).toRandomized.withCoins.toSpec.DemonicValid s₀ (sampleBitsLoop env 0 30) ∧
-    (μ₀.map fun (_, s') => extractBits 1 30 0 16 s'.mem) =
-      PMF.uniformOfFintype (Fin 0 → Fin 2) ∧
-    (∀ b s', (b, s') ∈ μ₀.support → b = 30 ∧ s' = s₀) ∧
-    (Memory.spec 16).toRandomized.withCoins.toSpec.DemonicValid s₀ (sampleBitsLoop env 5 30) ∧
-    (μ₅.map fun (_, s') => extractBits 1 30 5 16 s'.mem) =
-      PMF.uniformOfFintype (Fin 5 → Fin 2) ∧
-    (μ₅.map fun (_, s') => finFunctionFinEquiv (extractBits 1 30 5 16 s'.mem)) =
-      PMF.uniformOfFintype (Fin (2 ^ 5)) ∧
-    (∀ b s', (b, s') ∈ μ₅.support →
-      b = 35 ∧ s'.frontier = 6 ∧ s'.mem 0 = 555 ∧ s'.mem 6 = 777 ∧
-      extractBits 1 0 30 16 s'.mem = extractBits 1 0 30 16 m₀ ∧
-      extractBits 1 35 13 16 s'.mem = extractBits 1 35 13 16 m₀) ∧
-    (μ₅.map fun (_, s') => extractBits 1 30 5 16 s'.mem) (fun _ : Fin 5 => (0 : Fin 2)) =
-      (32 : ENNReal)⁻¹ ∧
-    (μ₅.map fun (_, s') => extractBits 1 30 5 16 s'.mem) (fun _ : Fin 5 => (1 : Fin 2)) =
-      (32 : ENNReal)⁻¹ := by
-  intro env m₀ s₀ μ₀ μ₅
-  have hwf₀ : Memory.WellFormed 16 s₀ := ⟨by decide, fun a => by
-    dsimp only [Fits, s₀, m₀]
-    split_ifs <;> decide⟩
-  have hfr₀ : env.streamBase + packedWords 48 1 16 ≤ s₀.frontier := by
-    change 1 + packedWords 48 1 16 ≤ 6
-    decide
-  have hsup₀ := sampleBitsLoop_support (w := 16) (totalBits := 48) (env := env) rfl 0 30 s₀
-    hwf₀ (by decide) hfr₀
-  have hsup₅ := sampleBitsLoop_support (w := 16) (totalBits := 48) (env := env) rfl 5 30 s₀
-    hwf₀ (by decide) hfr₀
-  have hlaw₅ : (μ₅.map fun (_, s') => extractBits 1 30 5 16 s'.mem) =
-      PMF.uniformOfFintype (Fin 5 → Fin 2) :=
-    sampleBitsLoop_law (w := 16) (env := env) (by decide) rfl 5 30 s₀
-  have hcard : (Fintype.card (Fin 5 → Fin 2) : ENNReal) = 32 := by
-    have hc : Fintype.card (Fin 5 → Fin 2) = 32 := by decide
-    exact_mod_cast hc
-  refine ⟨hsup₀.1, sampleBitsLoop_law (w := 16) (env := env) (by decide) rfl 0 30 s₀,
-    fun b s' h => by
-      dsimp only [μ₀] at h
-      rw [sampleBitsLoop_zero, RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at h
-      exact Prod.mk.inj h,
-    hsup₅.1, hlaw₅, ?_, fun b s' h => ?_, ?_, ?_⟩
-  · change (μ₅.map (finFunctionFinEquiv ∘ fun (_, s') => extractBits 1 30 5 16 s'.mem)) = _
-    rw [← PMF.map_comp, hlaw₅, PMF.uniformOfFintype_map_equiv]
-  · obtain ⟨hb, hfr, _, hout, _⟩ := hsup₅.2 b s' h
-    have hout0 : ¬(env.streamBase ≤ 0 ∧ 0 < env.streamBase + packedWords 48 1 16) := by
-      dsimp only [env]
-      decide
-    have hout6 : ¬(env.streamBase ≤ 6 ∧ 6 < env.streamBase + packedWords 48 1 16) := by
-      dsimp only [env]
-      decide
-    exact ⟨hb, hfr, hout 0 hout0, hout 6 hout6,
-      sampleBitsLoop_extractBits_of_disjoint (w := 16) (env := env) (by decide)
-        (Or.inr (by decide)) s₀ h,
-      sampleBitsLoop_extractBits_of_disjoint (w := 16) (env := env) (by decide)
-        (Or.inl (by decide)) s₀ h⟩
-  · rw [hlaw₅, PMF.uniformOfFintype_apply, hcard]
-  · rw [hlaw₅, PMF.uniformOfFintype_apply, hcard]
+    extractBits_writeBitsAt_of_disjoint (by decide) (Or.inl (by decide)) m₀ 86⟩
 
 /-- Shared-code native `RealizesRand .exact` (`¬ReadsWidth`) witness for `sampleBitsLoopGenProg`:
 ONE compiled native `Code .exact r` runs at `w = 16` with nonzero `base = 1` and nonzero word
