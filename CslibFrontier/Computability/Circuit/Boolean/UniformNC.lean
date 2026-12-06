@@ -11,12 +11,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.EvalSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
 /-!
 # Uniform `NC`, Borodin's simulation, and separation from linear space and `PSPACE`
@@ -159,12 +159,6 @@ private theorem add_one_pow_le_two_pow_mul (a i : ℕ) :
     rw [mul_pow] at h2
     nlinarith [Nat.one_le_two_pow (n := i)]
 
-/-- Mapping a bit word to its unary length is computable in logarithmic space (zero work tapes). -/
-private theorem computableInLogSpace_length_unary :
-    ComputableInLogSpace (fun x : List Bool => x.length) encBits encUnary :=
-  (ComputableInLogSpace.bitsMap fun _ => true).congr fun x => by
-    simp [encUnary_apply, List.map_const']
-
 /-- A polynomial-size circuit family yields polynomially long encoded pairs
 `encProd encBits (encCircuit 1) (x, ⟨x.length, C x.length⟩)`. -/
 private theorem exists_polyBound_encProd_circuit (C : ∀ n, Circuit signature n 1) {s : ℕ → ℕ}
@@ -192,7 +186,7 @@ theorem LogspaceUniformNC_subset_DSPACE_log2_pow {i : ℕ} (hi : 1 ≤ i) :
       (fun x : List Bool => (x, (⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1)))
       encBits (encProd encBits (encCircuit 1)) :=
     ComputableInLogSpace.pair ComputableInLogSpace.id
-      (hgen.comp computableInLogSpace_length_unary)
+      (hgen.comp ComputableInLogSpace.bitsLength)
   obtain ⟨A, d, hpairLen⟩ := hpair.polyBounded_length.exists_le
   obtain ⟨t, ce, heval, -⟩ := computableInSpace_evalCircuit_depth.comp_logSpace hpair
   set K := Nat.size (A + 1) + 2 * d + 1
@@ -272,48 +266,42 @@ private theorem polyLUniformNC_pair_space (C : ∀ n, Circuit signature n 1) {k 
         (fun x : List Bool => (x, (⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1)))
         encBits (encProd encBits (encCircuit 1)) t_p s_p ∧
       ∃ C_p, ∀ x : List Bool, s_p x ≤ C_p * (Nat.log2 x.length ^ max k 1 + 1) := by
-  obtain ⟨t_len, c_len, hlen⟩ := computableInLogSpace_length_unary
+  obtain ⟨t_len, c_len, hlen⟩ := ComputableInLogSpace.bitsLength
   obtain ⟨c₁, hgenX⟩ := hlen.comp_space hgen
   obtain ⟨t_fr, c_fr, hfr⟩ := ComputableInLogSpace.of_delimit (encIn := encBits)
     (encOut := encDelimited encBits) (f := fun x : List Bool => x) fun _ => rfl
-  obtain ⟨d₁, _, k₁, Q₁, hfin₁, tm₁, htm₁⟩ := Internal.NormalForm.exactBounds hfr
-  obtain ⟨d₂, _, k₂, Q₂, hfin₂, tm₂, htm₂⟩ := Internal.NormalForm.exactBounds hgenX
-  let := hfin₁
-  let := hfin₂
-  refine ⟨fun x => d₁ * (t_fr x + 1) + d₂ * (_ + 1),
-    fun x => d₁ * (c_fr * (Nat.log2 (encBits x).length + 1) + 1) +
-      d₂ * (c₁ * (c_len * (Nat.log2 (encBits x).length + 1) +
-        c_u * (Nat.log2 x.length ^ k + 1) +
-        (encNat ((encBits x).length + 1)).length +
-        (encNat ((encUnary x.length).length + 1)).length + 1) + 1) + 2 * max k₁ k₂,
-    ⟨max k₁ k₂, Q₁ ⊕ Q₂, inferInstance, appendTM tm₁ tm₂, fun x =>
-      ((htm₁ x).append (htm₂ x)).computesInTimeAndSpace⟩, ?_⟩
   set e := max k 1
   have he1 : 1 ≤ e := le_max_right k 1
   have hek : k ≤ e := le_max_left k 1
-  refine ⟨d₁ * (c_fr + 1) + d₂ * (c₁ * (c_len + 2 * c_u + 5) + 1) + 2 * max k₁ k₂, fun x => ?_⟩
-  simp only [encBits_apply, encUnary_apply, List.length_replicate]
-  have hlog_e : Nat.log2 x.length ≤ Nat.log2 x.length ^ e :=
-    Nat.le_self_pow (by omega) (Nat.log2 x.length)
-  have hlog_k : Nat.log2 x.length ^ k ≤ Nat.log2 x.length ^ e + 1 := pow_le_pow_add_one hek
-  have hlen_nat : (encNat (x.length + 1)).length ≤ 2 * (Nat.log2 x.length + 1) := by
-    have := length_encNat_le_log2_add_two (j := x.length + 1) (N := x.length) le_rfl
-    omega
-  have hinner : c_len * (Nat.log2 x.length + 1) + c_u * (Nat.log2 x.length ^ k + 1) +
-      (encNat (x.length + 1)).length + (encNat (x.length + 1)).length + 1 ≤
-      (c_len + 2 * c_u + 5) * (Nat.log2 x.length ^ e + 1) := by
-    nlinarith
-  have h1 : c_fr * (Nat.log2 x.length + 1) + 1 ≤ (c_fr + 1) * (Nat.log2 x.length ^ e + 1) := by
-    nlinarith
-  have h2 : c₁ * (c_len * (Nat.log2 x.length + 1) + c_u * (Nat.log2 x.length ^ k + 1) +
-      (encNat (x.length + 1)).length + (encNat (x.length + 1)).length + 1) + 1 ≤
-      (c₁ * (c_len + 2 * c_u + 5) + 1) * (Nat.log2 x.length ^ e + 1) := by
-    nlinarith
-  have h3 : 2 * max k₁ k₂ ≤ 2 * max k₁ k₂ * (Nat.log2 x.length ^ e + 1) :=
-    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have h4 := Nat.mul_le_mul_left d₁ h1
-  have h5 := Nat.mul_le_mul_left d₂ h2
-  linarith
+  have hfr_bigO : ComputableInBigO (fun x : List Bool => x) encBits (encDelimited encBits)
+      t_fr (fun x => Nat.log2 x.length ^ e) :=
+    ComputableInBigO.of_bounds hfr (.refl _) ⟨c_fr, fun x => by
+      simp only [encBits_apply]
+      have hlog_e : Nat.log2 x.length ≤ Nat.log2 x.length ^ e :=
+        Nat.le_self_pow (by omega) (Nat.log2 x.length)
+      nlinarith⟩
+  have hgen_bigO : ComputableInBigO
+      (fun x : List Bool => (⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1))
+      encBits (encCircuit 1) _ (fun x => Nat.log2 x.length ^ e) :=
+    ComputableInBigO.of_bounds hgenX (.refl _) ⟨c₁ * (c_len + 2 * c_u + 5), fun x => by
+      simp only [encBits_apply, encUnary_apply, List.length_replicate]
+      have hlog_e : Nat.log2 x.length ≤ Nat.log2 x.length ^ e :=
+        Nat.le_self_pow (by omega) (Nat.log2 x.length)
+      have hlog_k : Nat.log2 x.length ^ k ≤ Nat.log2 x.length ^ e + 1 := pow_le_pow_add_one hek
+      have hlen_nat : (encNat (x.length + 1)).length ≤ 2 * (Nat.log2 x.length + 1) := by
+        have := length_encNat_le_log2_add_two (j := x.length + 1) (N := x.length) le_rfl
+        omega
+      have hinner : c_len * (Nat.log2 x.length + 1) + c_u * (Nat.log2 x.length ^ k + 1) +
+          (encNat (x.length + 1)).length + (encNat (x.length + 1)).length + 1 ≤
+          (c_len + 2 * c_u + 5) * (Nat.log2 x.length ^ e + 1) := by
+        nlinarith
+      have hmul := Nat.mul_le_mul_left c₁ hinner
+      linarith⟩
+  obtain ⟨c_p, hts⟩ := hfr_bigO.append hgen_bigO
+    (encOut := encProd encBits (encCircuit 1))
+    (g := fun x : List Bool => (x, (⟨x.length, C x.length⟩ : Σ n, Circuit signature n 1)))
+    (fun _ => rfl)
+  exact ⟨_, _, hts, 2 * c_p, fun x => by dsimp only; nlinarith⟩
 
 private theorem polyLUniformNC_eval_space_bound (C : ∀ n, Circuit signature n 1)
     {i c k A d C_p c_e c₂ : ℕ} {s_p : List Bool → ℕ}
