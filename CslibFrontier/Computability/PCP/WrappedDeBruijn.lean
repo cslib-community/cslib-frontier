@@ -16,8 +16,6 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.FieldTheory.Minpoly.Finite
 
 /-!
 # Affine representation of wrapped de Bruijn neighbors
@@ -26,7 +24,8 @@ Represent a vertex by a binary payload and a cyclic layer. Pack the layer into t
 coefficients of a polynomial and the payload into the high coefficients. For a primitive
 binary polynomial of degree `s`, there are `2^s - 1` nonzero powers of its root. Inserting
 zero completes the `2^s` layers. The two transitions involving zero can be represented by
-an extra constant term in the affine shifts.
+an extra constant term in the affine shifts. The binary-field result
+`Cslib.exists_primitive_binary_modulus` supplies such a clock modulus for every positive degree.
 
 The resulting injective representation sends both wrapped de Bruijn neighbors into a
 family of at most sixteen affine shifts in a larger polynomial quotient. This is the
@@ -38,8 +37,6 @@ part of that construction.
 
 ## Main results
 
-* `Cslib.PCP.exists_wrappedDeBruijnClock`: an irreducible binary modulus of any positive
-  degree whose root generates the nonzero clock states.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_injective`: injectivity of the packed vertices.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
@@ -49,45 +46,6 @@ part of that construction.
 public section
 
 namespace Cslib.PCP
-
-open Polynomial in
-/-- A clock with `2 ^ s` layers has a monic irreducible binary modulus of degree `s`.
-Its root generates the `2 ^ s - 1` nonzero layers. This supplies the primitive-modulus
-premise of the wrapped de Bruijn embedding in [BenSassonSudan2008], §5.2. -/
-theorem exists_wrappedDeBruijnClock {s : ℕ} (hs : s ≠ 0) :
-    ∃ p : (ZMod 2)[X], p.Monic ∧ Irreducible p ∧ p.natDegree = s ∧
-      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧ orderOf g + 1 = 2 ^ s := by
-  obtain ⟨u, hu⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 s)ˣ)
-  let x : GaloisField 2 s := u
-  let p := minpoly (ZMod 2) x
-  have hx : IsIntegral (ZMod 2) x := .of_finite _ x
-  have hm : p.Monic := minpoly.monic hx
-  have hi : Irreducible p := minpoly.irreducible hx
-  let : Fact (Irreducible p) := ⟨hi⟩
-  have hz : p.eval₂ (algebraMap (ZMod 2) (GaloisField 2 s)) x = 0 :=
-    (aeval_def x p).symm.trans (minpoly.aeval _ _)
-  let f : AdjoinRoot p →+* GaloisField 2 s := AdjoinRoot.lift _ x hz
-  have hroot : f (AdjoinRoot.root p) = x := AdjoinRoot.lift_root hz
-  have hne : AdjoinRoot.root p ≠ 0 := by
-    intro h
-    exact u.ne_zero (hroot.symm.trans (by rw [h, map_zero]))
-  let g := Units.mk0 (AdjoinRoot.root p) hne
-  have hclock : orderOf g + 1 = 2 ^ s := by
-    rw [← orderOf_units, Units.val_mk0,
-      ← orderOf_injective f.toMonoidHom f.injective (AdjoinRoot.root p)]
-    change orderOf (f (AdjoinRoot.root p)) + 1 = _
-    rw [hroot, show x = ↑u from rfl, orderOf_units, hu,
-      ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
-  have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
-  have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by
-    rw [Nat.card_congr (AdjoinRoot.powerBasisAux' hm).equivFun.toEquiv, Nat.card_fun]
-    simp
-  have hpower : 2 ^ s ≤ 2 ^ p.natDegree := by
-    rw [← hclock, ← hcard, Nat.card_eq_card_units_add_one]
-    exact Nat.add_le_add_right (Nat.le_of_dvd Nat.card_pos (orderOf_dvd_natCard g)) 1
-  have hdegree : p.natDegree ≤ s := (minpoly.natDegree_le x).trans_eq (GaloisField.finrank 2 hs)
-  exact ⟨p, hm, hi, hdegree.antisymm ((Nat.pow_le_pow_iff_right (by decide)).mp hpower),
-    g, rfl, hclock⟩
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=
   if i.val = 0 then 0 else (g : K) ^ (i.val - 1)
