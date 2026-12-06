@@ -170,30 +170,6 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_matrix {f : MvPolynomial
   · rintro ⟨A, hA, hQ⟩
     exact ⟨A.det, hQ, A, hA, rfl⟩
 
-/-- Monotonicity of exact determinantal representations in matrix dimension: padding with an
-identity block preserves the determinant and the affine-entry bound. -/
-theorem HasDeterminantalRepresentation.mono {R : Type*} [CommRing R] {f : MvPolynomial σ R}
-    {m k : ℕ} (h : HasDeterminantalRepresentation f m) (hmk : m ≤ k) :
-    HasDeterminantalRepresentation f k := by
-  obtain ⟨A, hA, rfl⟩ := h
-  let e : Fin m ⊕ Fin (k - m) ≃ Fin k := finSumFinEquiv.trans (finCongr (Nat.add_sub_of_le hmk))
-  let B : Matrix (Fin k) (Fin k) (MvPolynomial σ R) :=
-    Matrix.reindex e e (Matrix.fromBlocks A 0 0 1)
-  refine ⟨B, fun i j => ?_, ?_⟩
-  · simp only [B, Matrix.reindex_apply, Matrix.submatrix_apply]
-    cases hi : e.symm i with
-    | inl i' =>
-      cases hj : e.symm j with
-      | inl j' => simpa [Matrix.fromBlocks_apply₁₁] using hA i' j'
-      | inr j' => simp [Matrix.fromBlocks_apply₁₂]
-    | inr i' =>
-      cases hj : e.symm j with
-      | inl j' => simp [Matrix.fromBlocks_apply₂₁]
-      | inr j' =>
-        simp only [Matrix.fromBlocks_apply₂₂, Matrix.one_apply]
-        split_ifs <;> simp
-  · rw [Matrix.det_reindex_self, Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, mul_one]
-
 /-- Monotonicity of border determinantal representations in matrix dimension. -/
 theorem HasBorderDeterminantalRepresentation.mono {f : MvPolynomial σ K} {m k : ℕ}
     (h : HasBorderDeterminantalRepresentation f m) (hmk : m ≤ k) :
@@ -297,37 +273,9 @@ theorem borderDeterminantalComplexity_le_of_approximates_formula {n : ℕ}
 
 section Truncate
 
-/-- No coefficient of `u` has a Laurent term below `X ^ t`. -/
-private def PolyOrdGe (t : ℤ) (u : MvPolynomial σ K⸨X⸩) : Prop :=
-  ∀ (d : σ →₀ ℕ) (i : ℤ), i < t → (u.coeff d).coeff i = 0
-
-private theorem PolyOrdGe.mono {t t' : ℤ} {u : MvPolynomial σ K⸨X⸩} (h : PolyOrdGe t u)
-    (ht : t' ≤ t) : PolyOrdGe t' u :=
-  fun d i hi => h d i (lt_of_lt_of_le hi ht)
-
-private theorem polyOrdGe_zero (t : ℤ) : PolyOrdGe t (0 : MvPolynomial σ K⸨X⸩) :=
-  fun _ _ _ => by simp
-
-private theorem PolyOrdGe.add {t : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : PolyOrdGe t u)
-    (hv : PolyOrdGe t v) : PolyOrdGe t (u + v) := fun d i hi => by
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, HahnSeries.coeff_add, hu d i hi, hv d i hi,
-    add_zero]
-
-private theorem PolyOrdGe.mul {t t' : ℤ} {u v : MvPolynomial σ K⸨X⸩} (hu : PolyOrdGe t u)
-    (hv : PolyOrdGe t' v) : PolyOrdGe (t + t') (u * v) := fun d i hi => by
-  classical
-  rw [coeff_mul, HahnSeries.coeff_sum]
-  refine Finset.sum_eq_zero fun x _ => ?_
-  rw [HahnSeries.coeff_mul]
-  refine Finset.sum_eq_zero fun ij hij => ?_
-  rcases lt_or_ge ij.1 t with h1 | h1
-  · rw [hu x.1 ij.1 h1, zero_mul]
-  · have hsum : ij.1 + ij.2 = i := (Finset.mem_antidiagonal.1 hij).2.2
-    rw [hv x.2 ij.2 (by omega), mul_zero]
-
-private theorem PolyOrdGe.intCast_mul {t : ℤ} (z : ℤ) {u : MvPolynomial σ K⸨X⸩}
-    (hu : PolyOrdGe t u) : PolyOrdGe t ((z : MvPolynomial σ K⸨X⸩) * u) := by
-  have hz : PolyOrdGe 0 (z : MvPolynomial σ K⸨X⸩) := by
+private theorem OrdGe.intCast_mul {t : ℤ} (z : ℤ) {u : MvPolynomial σ K⸨X⸩}
+    (hu : OrdGe t u) : OrdGe t ((z : MvPolynomial σ K⸨X⸩) * u) := by
+  have hz : OrdGe 0 (z : MvPolynomial σ K⸨X⸩) := by
     intro d i hi
     classical
     rw [← map_intCast (C : K⸨X⸩ →+* MvPolynomial σ K⸨X⸩), coeff_C]
@@ -337,7 +285,7 @@ private theorem PolyOrdGe.intCast_mul {t : ℤ} (z : ℤ) {u : MvPolynomial σ K
     · rfl
   simpa only [zero_add] using hz.mul hu
 
-private theorem polyOrdGe_one : PolyOrdGe 0 (1 : MvPolynomial σ K⸨X⸩) := by
+private theorem ordGe_one : OrdGe 0 (1 : MvPolynomial σ K⸨X⸩) := by
   intro d i hi
   classical
   rw [coeff_one]
@@ -345,44 +293,44 @@ private theorem polyOrdGe_one : PolyOrdGe 0 (1 : MvPolynomial σ K⸨X⸩) := by
   · simp [HahnSeries.coeff_one, hi.ne]
   · rfl
 
-private theorem PolyOrdGe.finset_sum {ι : Type*} {s : Finset ι} {t : ℤ}
-    {f : ι → MvPolynomial σ K⸨X⸩} (hf : ∀ x ∈ s, PolyOrdGe t (f x)) :
-    PolyOrdGe t (∑ x ∈ s, f x) := by
+private theorem OrdGe.finset_sum {ι : Type*} {s : Finset ι} {t : ℤ}
+    {f : ι → MvPolynomial σ K⸨X⸩} (hf : ∀ x ∈ s, OrdGe t (f x)) :
+    OrdGe t (∑ x ∈ s, f x) := by
   classical
   induction s using Finset.induction_on with
-  | empty => simpa using polyOrdGe_zero t
+  | empty => simpa using ordGe_zero t
   | insert a s ha ih =>
     rw [Finset.sum_insert ha]
     exact (hf a (Finset.mem_insert_self a s)).add
       (ih fun x hx => hf x (Finset.mem_insert_of_mem hx))
 
-private theorem PolyOrdGe.finset_prod {ι : Type*} {s : Finset ι} {B : ℤ}
-    {f : ι → MvPolynomial σ K⸨X⸩} (hf : ∀ x ∈ s, PolyOrdGe (-B) (f x)) :
-    PolyOrdGe (-(B * s.card)) (∏ x ∈ s, f x) := by
+private theorem OrdGe.finset_prod {ι : Type*} {s : Finset ι} {B : ℤ}
+    {f : ι → MvPolynomial σ K⸨X⸩} (hf : ∀ x ∈ s, OrdGe (-B) (f x)) :
+    OrdGe (-(B * s.card)) (∏ x ∈ s, f x) := by
   classical
   induction s using Finset.induction_on with
-  | empty => simpa using polyOrdGe_one
+  | empty => simpa using ordGe_one
   | insert a s ha ih =>
     rw [Finset.prod_insert ha, Finset.card_insert_of_notMem ha]
     have h1 := (hf a (Finset.mem_insert_self a s)).mul
       (ih fun x hx => hf x (Finset.mem_insert_of_mem hx))
     exact h1.mono (by push_cast; ring_nf; rfl)
 
-private theorem PolyOrdGe.finset_prod_sub {ι : Type*} {s : Finset ι} {B T : ℤ} (hB : 0 ≤ B)
+private theorem OrdGe.finset_prod_sub {ι : Type*} {s : Finset ι} {B T : ℤ} (hB : 0 ≤ B)
     {f g : ι → MvPolynomial σ K⸨X⸩}
-    (hf : ∀ x ∈ s, PolyOrdGe (-B) (f x)) (hg : ∀ x ∈ s, PolyOrdGe (-B) (g x))
-    (hdiff : ∀ x ∈ s, PolyOrdGe T (f x - g x)) :
-    PolyOrdGe (T - B * s.card) (∏ x ∈ s, f x - ∏ x ∈ s, g x) := by
+    (hf : ∀ x ∈ s, OrdGe (-B) (f x)) (hg : ∀ x ∈ s, OrdGe (-B) (g x))
+    (hdiff : ∀ x ∈ s, OrdGe T (f x - g x)) :
+    OrdGe (T - B * s.card) (∏ x ∈ s, f x - ∏ x ∈ s, g x) := by
   classical
   induction s using Finset.induction_on with
-  | empty => simpa using polyOrdGe_zero _
+  | empty => simpa using ordGe_zero _
   | insert a s ha ih =>
     rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.card_insert_of_notMem ha]
     have hsplit : f a * ∏ x ∈ s, f x - g a * ∏ x ∈ s, g x =
         (f a - g a) * ∏ x ∈ s, f x + g a * (∏ x ∈ s, f x - ∏ x ∈ s, g x) := by ring
     rw [hsplit]
     have h1 := (hdiff a (Finset.mem_insert_self a s)).mul
-      (PolyOrdGe.finset_prod fun x hx => hf x (Finset.mem_insert_of_mem hx))
+      (OrdGe.finset_prod fun x hx => hf x (Finset.mem_insert_of_mem hx))
     have h2 := (hg a (Finset.mem_insert_self a s)).mul
       (ih (fun x hx => hf x (Finset.mem_insert_of_mem hx))
         (fun x hx => hg x (Finset.mem_insert_of_mem hx))
@@ -392,36 +340,21 @@ private theorem PolyOrdGe.finset_prod_sub {ι : Type*} {s : Finset ι} {B T : �
       omega
     · push_cast; ring_nf; rfl
 
-private theorem exists_polyOrdGe (u : MvPolynomial σ K⸨X⸩) : ∃ B : ℤ, 0 ≤ B ∧ PolyOrdGe (-B) u := by
-  classical
-  refine ⟨∑ e ∈ u.support, |(u.coeff e).order|,
-    Finset.sum_nonneg fun _ _ => abs_nonneg _, fun d i hi => ?_⟩
-  by_cases hd : d ∈ u.support
-  · have hle : |(u.coeff d).order| ≤ ∑ e ∈ u.support, |(u.coeff e).order| :=
-      Finset.single_le_sum (f := fun e => |(u.coeff e).order|) (fun _ _ => abs_nonneg _) hd
-    exact HahnSeries.coeff_eq_zero_of_lt_order (by linarith [neg_abs_le (u.coeff d).order])
-  · rw [notMem_support_iff.1 hd, HahnSeries.coeff_zero]
-
 /-- Truncating every coefficient of a polynomial `u : MvPolynomial σ K⸨X⸩` below `X ^ T` yields a
 polynomial over Laurent polynomials `K[T;T⁻¹]` whose degree does not increase and whose image in
 `MvPolynomial σ K⸨X⸩` agrees with `u` below `X ^ T`. -/
 private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T : ℤ) :
     ∃ u' : MvPolynomial σ K[T;T⁻¹],
       u'.totalDegree ≤ u.totalDegree ∧
-      PolyOrdGe T (MvPolynomial.map LaurentPolynomial.toLaurentSeries u' - u) := by
+      OrdGe T (MvPolynomial.map LaurentPolynomial.toLaurentSeries u' - u) := by
   classical
-  let truncCoeff (a : K⸨X⸩) : K[T;T⁻¹] :=
-    (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose
-  have htrunc (a : K⸨X⸩) {i : ℤ} (hi : i < T) :
-      (LaurentPolynomial.toLaurentSeries (truncCoeff a)).coeff i = a.coeff i :=
-    (LaurentSeries.exists_laurentPolynomial_coeff_eq a T).choose_spec i hi
-  let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncCoeff (u.coeff d))
+  let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
   · refine totalDegree_finsetSum_le fun d hd => (totalDegree_monomial_le d _).trans ?_
     exact le_totalDegree hd
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
-    have hcoeff : u'.coeff d = if d ∈ u.support then truncCoeff (u.coeff d) else 0 := by
+    have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
       simp only [u', coeff_sum, coeff_monomial]
       split_ifs with hd
       · rw [Finset.sum_eq_single_of_mem d hd
@@ -430,29 +363,29 @@ private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T
       · exact Finset.sum_eq_zero fun b hb => ite_eq_right fun (hbd : b = d) => hd (hbd ▸ hb)
     rw [hcoeff]
     split_ifs with hd
-    · rw [htrunc _ hi, sub_self]
+    · rw [coeff_truncate _ hi, sub_self]
     · rw [notMem_support_iff.1 hd, map_zero, HahnSeries.coeff_zero, sub_self]
 
 /-- Perturbing every entry of an `m × m` matrix of pole order at most `M` by terms of order at
 least `T ≥ M * m + 1` changes its determinant only at order at least `1`. -/
-private theorem polyOrdGe_det_sub {m : ℕ} {M T : ℤ} (hM : 0 ≤ M) (hT : M * m + 1 ≤ T)
+private theorem ordGe_det_sub {m : ℕ} {M T : ℤ} (hM : 0 ≤ M) (hT : M * m + 1 ≤ T)
     {A' A : Matrix (Fin m) (Fin m) (MvPolynomial σ K⸨X⸩)}
-    (hA : ∀ i j, PolyOrdGe (-M) (A i j))
-    (hdiff : ∀ i j, PolyOrdGe T (A' i j - A i j)) :
-    PolyOrdGe 1 (A'.det - A.det) := by
-  have hA' : ∀ i j, PolyOrdGe (-M) (A' i j) := fun i j => by
+    (hA : ∀ i j, OrdGe (-M) (A i j))
+    (hdiff : ∀ i j, OrdGe T (A' i j - A i j)) :
+    OrdGe 1 (A'.det - A.det) := by
+  have hA' : ∀ i j, OrdGe (-M) (A' i j) := fun i j => by
     rw [show A' i j = (A' i j - A i j) + A i j by ring]
     have hm0 : (0 : ℤ) ≤ m := Nat.cast_nonneg m
     exact ((hdiff i j).mono (by nlinarith)).add (hA i j)
   rw [Matrix.det_apply', Matrix.det_apply', ← Finset.sum_sub_distrib]
-  refine PolyOrdGe.finset_sum fun π _ => ?_
+  refine OrdGe.finset_sum fun π _ => ?_
   rw [← mul_sub]
-  have hprod : PolyOrdGe (T - M * m) (∏ i : Fin m, A' (π i) i - ∏ i : Fin m, A (π i) i) := by
+  have hprod : OrdGe (T - M * m) (∏ i : Fin m, A' (π i) i - ∏ i : Fin m, A (π i) i) := by
     simpa only [Finset.card_univ, Fintype.card_fin] using
-      PolyOrdGe.finset_prod_sub (s := (Finset.univ : Finset (Fin m))) hM
+      OrdGe.finset_prod_sub (s := (Finset.univ : Finset (Fin m))) hM
         (f := fun i => A' (π i) i) (g := fun i => A (π i) i)
         (fun i _ => hA' (π i) i) (fun i _ => hA (π i) i) (fun i _ => hdiff (π i) i)
-  exact (PolyOrdGe.intCast_mul (Equiv.Perm.sign π : ℤ) hprod).mono (by omega)
+  exact (OrdGe.intCast_mul (Equiv.Perm.sign π : ℤ) hprod).mono (by omega)
 
 /-- **Laurent-polynomial truncation equivalence**: `f` has a border determinantal representation of
 size `m` over Laurent series `K⸨X⸩` if and only if `f` is approximated by the determinant of an
@@ -466,10 +399,10 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
   constructor
   · intro h
     obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 h
-    choose B hB0 hB using fun i j => exists_polyOrdGe (A i j)
+    choose B hB0 hB using fun i j => exists_ordGe (A i j)
     let M : ℤ := ∑ i : Fin m, ∑ j : Fin m, B i j
     have hM0 : 0 ≤ M := Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ => hB0 i j
-    have hAM : ∀ i j, PolyOrdGe (-M) (A i j) := fun i j => (hB i j).mono <| by
+    have hAM : ∀ i j, OrdGe (-M) (A i j) := fun i j => (hB i j).mono <| by
       have h1 : B i j ≤ ∑ j' : Fin m, B i j' :=
         Finset.single_le_sum (fun j' _ => hB0 i j') (Finset.mem_univ j)
       have h2 : ∑ j' : Fin m, B i j' ≤ M :=
@@ -484,7 +417,7 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_laurentPolynomial {f : M
     have hÃdet : MvPolynomial.map LaurentPolynomial.toLaurentSeries A'M.det = Ã.det := by
       rw [RingHom.map_det]
       rfl
-    have h0 := polyOrdGe_det_sub (A' := Ã) hM0 le_rfl hAM hA'diff d i (by omega)
+    have h0 := ordGe_det_sub (A' := Ã) hM0 le_rfl hAM hA'diff d i (by omega)
     rw [AddMonoidAlgebra.coeff_sub_apply, HahnSeries.coeff_sub, sub_eq_zero] at h0
     rw [hÃdet, h0, hQ d i hi]
   · rintro ⟨A, hA, hQ⟩
@@ -601,29 +534,6 @@ private noncomputable def homogenizeAffine {R : Type*} [CommRing R] (p : MvPolyn
     MvPolynomial (Option σ) R :=
   C (p.coeff 0) * X none + rename some (p - C (p.coeff 0))
 
-private theorem exists_single_one_of_sum_eq_one {d : σ →₀ ℕ} (hd : d.sum (fun _ e => e) = 1) :
-    ∃ j, d = Finsupp.single j 1 := by
-  classical
-  have hdne : d ≠ 0 := fun h => by simp [h] at hd
-  obtain ⟨j, hj⟩ := Finsupp.ne_iff.1 hdne
-  have hjmem : j ∈ d.support := Finsupp.mem_support_iff.2 hj
-  have hdj : d j = 1 :=
-    le_antisymm (hd ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _) hjmem)
-      (Nat.pos_of_ne_zero hj)
-  refine ⟨j, Finsupp.ext fun k => ?_⟩
-  by_cases hkj : k = j
-  · simp [hkj, hdj]
-  · rw [Finsupp.single_eq_of_ne hkj]
-    by_contra hk0
-    have hpair : d j + d k ≤ d.sum (fun _ e => e) := by
-      rw [← Finset.sum_pair (Ne.symm hkj)]
-      refine Finset.sum_le_sum_of_subset fun x hx => ?_
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact hjmem
-      · exact Finsupp.mem_support_iff.2 hk0
-    omega
-
 private theorem homogenizeAffine_isHomogeneous {R : Type*} [CommRing R] {p : MvPolynomial σ R}
     (hp : p.totalDegree ≤ 1) : (homogenizeAffine p).IsHomogeneous 1 := by
   classical
@@ -647,7 +557,7 @@ private theorem homogenizeAffine_isHomogeneous {R : Type*} [CommRing R] {p : MvP
     obtain ⟨j, hj⟩ := Finsupp.ne_iff.1 hdne
     exact lt_of_lt_of_le (Nat.pos_of_ne_zero hj)
       (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finsupp.mem_support_iff.2 hj))
-  obtain ⟨j, hj⟩ := exists_single_one_of_sum_eq_one (by omega : d.sum (fun _ e => e) = 1)
+  obtain ⟨j, hj⟩ := (Finsupp.sum_eq_one_iff d).1 (by omega)
   rw [hj, rename_monomial, Finsupp.mapDomain_single, ← C_mul_X_eq_monomial]
   exact isHomogeneous_C_mul_X _ (some j)
 
