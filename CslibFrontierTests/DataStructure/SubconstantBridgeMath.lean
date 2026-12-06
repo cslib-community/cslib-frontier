@@ -484,4 +484,7 @@ theorem waitEntries_buildTreeFromSeeds_test
     _, hwf_del, hx_fresh, hg',
     waitEntriesOf_normalInsertFresh hwf_del x0 v0 hx_fresh hg'⟩
 
+theorem stepWaitDeleteAt_base_eq :
+    stepWaitDeleteAt canonP (fun _ _ => [(7, 1)]) 0 0 0 0 0 = [(7, 1)] := rfl
+
 end CslibFrontierTests.DataStructure.SubconstantBridgeMath

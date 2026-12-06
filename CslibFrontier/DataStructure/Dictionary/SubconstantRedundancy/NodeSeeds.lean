@@ -493,7 +493,7 @@ theorem dens_routerRound_outside_bounds_le (hcr : P.ConcentrationReady) {ℓ : �
 open scoped Classical in
 /-- Relaxed-window child-router bucket-load concentration on
 `nLow ℓ - 2 * delta ℓ ≤ #S ≤ nHigh ℓ`. -/
-theorem dens_routerRound_outside_bounds_of_sub_le (hcr : P.ConcentrationReady) {ℓ : ℕ}
+private theorem dens_routerRound_outside_bounds_of_sub_le (hcr : P.ConcentrationReady) {ℓ : ℕ}
     (hℓ : ℓ < P.depth)
     (S : Finset (Fin (2 ^ P.branchBits ℓ) × Fin (P.routerRightUniv ℓ)))
     (hlo : P.nLow ℓ - 2 * P.delta ℓ ≤ #S) (hhi : #S ≤ P.nHigh ℓ)

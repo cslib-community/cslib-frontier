@@ -14,8 +14,9 @@ public import Mathlib.Data.Fintype.Fin
 # Counting the indices of `Fin n` above a threshold
 
 Mathlib's `Fin.card_filter_val_lt` counts the indices of `Fin n` below a threshold `m` as
-`min n m`. `Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated
-subtraction, so it needs no hypothesis relating `m` and `n`.
+`min n m`; `Fin.card_filter_val_lt_of_le` simplifies this to `m` when `m ≤ n`.
+`Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated subtraction, so it
+needs no hypothesis relating `m` and `n`.
 -/
 
 public section

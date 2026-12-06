@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Expect
@@ -882,23 +881,12 @@ private theorem dens_not_prefixBalanced_step_le (A : Finset ((cP).PrimId 1))
   have htail :=
     (isKWiseIndependentHash_bridgeRound (cP)).dens_filter_le_abs_sum_sub_expect_of_Icc
       hm1 A g_ind hg_icc ha_pos
-  have hsub : (Finset.univ.filter fun θ : BridgeSeed (cP) =>
-      ¬ (#A * (t.val + 1) ≤ (prefixRoundLoad (cP) θ A (t.val + 1) + q) * T ∧
-          prefixRoundLoad (cP) θ A (t.val + 1) * T ≤ #A * (t.val + 1) + q * T)) ⊆
-      Finset.univ.filter fun θ : BridgeSeed (cP) =>
-        (q : ℝ) ≤ |∑ p ∈ A, (g_ind p (bridgeRound (cP) θ p) - 𝔼 y : Fin T, g_ind p y)| := by
-    intro θ hθ
-    have hθ' := prefixBalanced_bad_subset h A t (by
-      rw [Finset.mem_filter] at hθ ⊢
-      exact hθ)
-    rw [Finset.mem_filter] at hθ' ⊢
-    exact hθ'
   have hle : (dens {θ : BridgeSeed (cP) |
       ¬ (#A * (t.val + 1) ≤ (prefixRoundLoad (cP) θ A (t.val + 1) + q) * T ∧
           prefixRoundLoad (cP) θ A (t.val + 1) * T ≤ #A * (t.val + 1) + q * T)} : ℝ) ≤
       (dens {θ : BridgeSeed (cP) |
         (q : ℝ) ≤ |∑ p ∈ A, (g_ind p (bridgeRound (cP) θ p) - 𝔼 y : Fin T, g_ind p y)|} : ℝ) :=
-    NNRat.cast_le.mpr (dens_le_dens hsub)
+    NNRat.cast_le.mpr (dens_le_dens (prefixBalanced_bad_subset h A t))
   exact hle.trans (htail.trans
     (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hrat m0) (by positivity)))
 
@@ -1122,9 +1110,6 @@ section WaitTracking
 /-- Non-dependent waiting-list snapshot mapping `(ℓ, u)` to raw `(id_cur, id_prev)` pairs. -/
 abbrev WaitEntries : Type := ℕ → ℕ → List (ℕ × ℕ)
 
-private def removeRawWait (we : WaitEntries) (L u k : ℕ) : WaitEntries := fun ℓ v =>
-  if ℓ = L ∧ v = u then (we ℓ v).filter (·.1 != k) else we ℓ v
-
 variable (P : TreeSchedule)
 
 /-- Non-dependent waiting-list snapshot extracted from a pure `TreeState`. -/
@@ -1160,16 +1145,22 @@ variable (g : P.SeedAssignment) (we : WaitEntries)
   else []
 
 /-- Scheme-independent waiting-list transition for `deleteAndGetQuotient` at `(m, u, zId)`. -/
-def stepWaitDeleteAt : ℕ → ℕ → ℕ → WaitEntries
+@[expose] def stepWaitDeleteAt : ℕ → ℕ → ℕ → WaitEntries
   | 0, _, _ => we
   | 1, _, _ => we
   | m + 2, u, zId => if hu : u < P.numNodes (m + 2) then
       let up := (P.parentNode (m + 1) ⟨u, hu⟩).val
       match (we (m + 2) u).find? (·.1 == zId) with
-      | some (_, zp) => removeRawWait (stepWaitDeleteAt (m + 1) up zp) (m + 2) u zId
+      | some (_, zp) => fun ℓ v =>
+        if ℓ = m + 2 ∧ v = u then
+          (stepWaitDeleteAt (m + 1) up zp ℓ v).filter (·.1 != zId)
+        else stepWaitDeleteAt (m + 1) up zp ℓ v
       | none => match we (m + 2) u with
         | [] => we
-        | (yc, yp) :: _ => removeRawWait (stepWaitDeleteAt (m + 1) up yp) (m + 2) u yc
+        | (yc, yp) :: _ => fun ℓ v =>
+          if ℓ = m + 2 ∧ v = u then
+            (stepWaitDeleteAt (m + 1) up yp ℓ v).filter (·.1 != yc)
+          else stepWaitDeleteAt (m + 1) up yp ℓ v
     else we
 
 variable {P} {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -1205,10 +1196,11 @@ private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
 private theorem waitEntriesOf_removeWaitAtNode (st' : P.TreeState)
     {L : ℕ} (h2L : 2 ≤ L) (hL : L ≤ P.depth) (u : Fin (P.numNodes L))
     (k : Fin (2 ^ P.idBits L)) :
-    waitEntriesOf P (st'.removeWaitAtNode L h2L hL u k) =
-      removeRawWait (waitEntriesOf P st') L u.val k.val := by
+    waitEntriesOf P (st'.removeWaitAtNode L h2L hL u k) = fun ℓ v =>
+      if ℓ = L ∧ v = u.val then (waitEntriesOf P st' ℓ v).filter (·.1 != k.val)
+      else waitEntriesOf P st' ℓ v := by
   funext ℓ v
-  dsimp only [waitEntriesOf, removeRawWait]
+  dsimp only [waitEntriesOf]
   by_cases hc : 2 ≤ ℓ ∧ ℓ ≤ P.depth ∧ v < P.numNodes ℓ
   · rw [dite_eq_left hc]
     by_cases hlv : ℓ = L ∧ v = u.val
@@ -1267,14 +1259,14 @@ private theorem stepWaitDeleteAt_higher (we' : WaitEntries) :
     · rw [dite_eq_left hu]
       cases hfd : (we' (m + 2) u).find? (·.1 == zId) with
       | some p =>
-        dsimp only [removeRawWait]
+        dsimp only
         rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
         exact stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega)
       | none =>
         cases hcur : we' (m + 2) u with
         | nil => rfl
         | cons hd tl =>
-          dsimp only [removeRawWait]
+          dsimp only
           rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
           exact stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega)
     · rw [dite_eq_right hu]
@@ -1510,8 +1502,11 @@ private theorem waitEntriesOf_delete_none_cons {m : ℕ} (h1 : 1 ≤ m + 2) (h�
     waitEntriesOf P ((st.deleteAndGetQuotient scheme (m + 1) h1p hltp.le
       (P.parentNode (m + 1) u) (wl.pop hne).1.2).1.replaceAtNode scheme (m + 2) h2 hℓ u
       (wl.pop hne).2 zId (wl.pop hne).1.1 qv) =
-    removeRawWait (stepWaitDeleteAt P wSt (m + 1) (P.parentNode (m + 1) u).val hd.2.val)
-      (m + 2) u.val hd.1.val := by
+    fun ℓ' v' =>
+      if ℓ' = m + 2 ∧ v' = u.val then
+        (stepWaitDeleteAt P wSt (m + 1) (P.parentNode (m + 1) u).val hd.2.val ℓ' v').filter
+          (·.1 != hd.1.val)
+      else stepWaitDeleteAt P wSt (m + 1) (P.parentNode (m + 1) u).val hd.2.val ℓ' v' := by
   intro h2 h1p hltp zId wl
   obtain ⟨hpop_eq, ⟨y, hy_prev_a, hy_sl, hy_prev_id⟩, hold0, hnew0⟩ :=
     delete_none_pop_facts hwf h1 h2 h1p hltp hℓ u z hz hsl hlk hne hent
@@ -1526,7 +1521,7 @@ private theorem waitEntriesOf_delete_none_cons {m : ℕ} (h1 : 1 ≤ m + 2) (h�
     waitEntriesOf_replaceAtNode (scheme := scheme) _ h1 h2 hℓ u (wl.remove hd.1) zId hd.1 qv
       (hdom_pres.symm ▸ hold0) (hdom_pres.symm ▸ hnew0)]
   funext ℓ' v'
-  dsimp only [removeRawWait]
+  dsimp only
   split_ifs with hlv
   · rcases hlv with ⟨rfl, rfl⟩
     rw [WaitingList.entries_remove,
