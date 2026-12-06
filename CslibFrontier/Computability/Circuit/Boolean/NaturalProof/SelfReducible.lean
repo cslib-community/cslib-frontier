@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Circuit.Boolean.Advice
+import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
@@ -152,28 +153,6 @@ theorem IsUsefulInfinitelyOften.notMem {Λ : Set (Language Bool)}
 end NaturalProof
 
 /-! ### Disjunction complexity and exponential-weights one-sided game -/
-
-/-- A disjunction of `m` Boolean functions of De Morgan complexity at most `s` has complexity at
-most `m * (s + 1) + 1`. -/
-private theorem complexity_or_fin_le {m n s : ℕ} (g : Fin m → BooleanFunction n)
-    (hg : ∀ i, complexity interpretation (single (g i)) ≤ s) :
-    complexity interpretation (single fun x => decide (∃ i, g i x = true)) ≤ m * (s + 1) + 1 := by
-  induction m with
-  | zero =>
-    have hfalse : (fun x : BitString n => decide (∃ i : Fin 0, g i x = true)) = fun _ => false :=
-      funext fun _ => decide_eq_false fun ⟨i, _⟩ => i.elim0
-    simpa only [hfalse, Nat.zero_mul, Nat.zero_add] using (Synthesis.const false).complexity_le
-  | succ m ih =>
-    have hsplit : (fun x : BitString n => decide (∃ i : Fin (m + 1), g i x = true)) =
-        fun x => g 0 x || decide (∃ j : Fin m, g j.succ x = true) := by
-      funext x
-      rw [Bool.eq_iff_iff, decide_eq_true_iff, Fin.exists_fin_succ, Bool.or_eq_true,
-        decide_eq_true_iff]
-    rw [hsplit]
-    have htail := ih (fun j => g j.succ) fun j => hg j.succ
-    have hor := complexity_or_le (g 0) fun x => decide (∃ j : Fin m, g j.succ x = true)
-    have h0 := hg 0
-    linarith
 
 /-- Bernoulli bound `2 * (8 * b - 1) ^ (8 * b) ≤ (8 * b) ^ (8 * b)` for `1 ≤ b`. -/
 private theorem two_mul_pred_pow_le {b : ℕ} (hb : 1 ≤ b) :
@@ -821,9 +800,16 @@ private theorem exists_slice_property {n s : ℕ} (hs : s ≤ 2 ^ n) {f : Boolea
   rcases exists_or_cover_or_fooling_tuple hb1 hf_ne (fun g hg => (mem_filter.1 hg).2) hF_card with
     ⟨g, hgF, rfl⟩ | ⟨Y, hYf, hYF⟩
   · exfalso
-    have hle := complexity_or_fin_le g fun i =>
-      mem_computableFunctions_iff_complexity_le.1
-        ((Set.Finite.mem_toFinset _).1 (mem_filter.1 (hgF i)).1)
+    have heq : (fun x => decide (∃ i, g i x = true)) =
+        fun x => decide (∃ i ∈ Finset.univ, g i x = true) :=
+      funext fun _ => by simp
+    have hle : complexity interpretation (single fun x => decide (∃ i, g i x = true)) ≤
+        8 * b * (n + 1) * (s + 1) + 1 := by
+      rw [heq]
+      simpa only [card_univ, Fintype.card_fin] using
+        complexity_decide_exists_mem_le Finset.univ g fun i _ =>
+          mem_computableFunctions_iff_complexity_le.1
+            ((Set.Finite.mem_toFinset _).1 (mem_filter.1 (hgF i)).1)
     exact hhard.not_ge hle
   · have hT : 0 < 16 * b * (M + 1) := by positivity
     obtain ⟨S, C, hfS, hFS, hlarge, hCc, hCd, hCs⟩ :=
@@ -1039,16 +1025,7 @@ private theorem foldl_selfReduceStep_congr {D₁ D₂ : Cslib.Logic.PL.CNF ℕ �
   | cons v l ih =>
     rw [List.length_cons] at hlen
     have hv : v ∈ φ.vars := hl v List.mem_cons_self
-    have hq_len :
-        (Complexity.encCNF (φ ++ Complexity.SAT.units answers ++ [[(v, true)]])).length ≤
-          Complexity.SAT.queryBound (Complexity.encCNF φ).length := by
-      have hunits := Complexity.SAT.length_encCNF_units_le hanswers
-      have hv' := Complexity.SAT.length_encCNF_unit_le (l := (v, true)) hv
-      have hmul := Nat.mul_le_mul_right (8 * (Complexity.encCNF φ).length + 11)
-        ((by omega : answers.length ≤ φ.vars.length).trans (Complexity.SAT.length_vars_le φ))
-      rw [Complexity.SAT.length_encCNF_append, Complexity.SAT.length_encCNF_append,
-        Complexity.SAT.queryBound]
-      nlinarith
+    have hq_len := Complexity.SAT.length_query_le hanswers (by omega) hv
     have hstep : Complexity.SAT.selfReduceStep D₁ φ answers v =
         Complexity.SAT.selfReduceStep D₂ φ answers v := by
       simp only [Complexity.SAT.selfReduceStep, hD _ hq_len]

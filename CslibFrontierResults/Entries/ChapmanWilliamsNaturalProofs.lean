@@ -20,9 +20,8 @@ register_result "chapman-williams-one-sided-natural-proofs" where
   sources := [
     { paper := ChapmanWilliams2015,
       theorem := "Theorem 1.1 and Theorem 2.2 (author single-column preprint)",
-      locator := "Author single-column preprint itcs-single-column.pdf (Dec 10, 2014; MIT CSAIL), \
-        §1 pp. 2–3, §2.1 Theorem 2.2 pp. 5–6, §3 Theorem 1.1 pp. 7–8; ACM ITCS '15 pp. 263–270 \
-        pagination unverified" }
+      locator := "Author single-column preprint itcs-single-column.pdf (Dec 10, 2014; MIT CSAIL; \
+        SHA-256 bc57f580), §1 pp. 2–3, §2.1 Theorem 2.2 pp. 5–6, §3 Theorem 1.1 pp. 7–8" }
   ]
   theorems := [
     notMem_PPoly_iff_exists_isNatural_oneSidedPPoly,
@@ -37,8 +36,9 @@ register_result "chapman-williams-one-sided-natural-proofs" where
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-b against \
     ChapmanWilliams2015 open-access MIT author single-column preprint itcs-single-column.pdf \
-    (Dec 10, 2014, SHA-256 bc57f580); ACM ITCS '15 proceedings PDF paywalled; RazborovRudich1997 \
-    cited only as historical background; not human review."
+    (Dec 10, 2014, SHA-256 bc57f580); ACM ITCS '15 proceedings PDF and pp. 263–270 pagination \
+    paywalled/unverified; RazborovRudich1997 cited only as historical background; not human \
+    review."
   scope := "Proves that A ∉ PPoly holds iff a nonuniform AC⁰-natural property accepts every slice \
     of A and is infinitely-often useful (NaturalProof.IsUsefulInfinitelyOften) against \
     OneSidedPPoly A = {L ∈ PPoly | L ≤ A}, with an almost-everywhere companion using \
