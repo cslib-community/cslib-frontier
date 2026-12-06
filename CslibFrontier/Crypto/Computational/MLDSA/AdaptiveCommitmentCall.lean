@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
-import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Crypto.Computational.MLDSA.RejectedCommitmentWrites
 -- Reads private `installedAttempt`, `retryCall`, and `freshDigestSigningCall` internals.
 import all CslibFrontier.Crypto.Computational.MLDSA.RejectedCommitmentWrites
 -- Reads private `prefixRun`, `prefixRun_eq`, and `expansionTrialGame` internals.
 import all CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Replacing the commitment reads of an adaptive ML-DSA signing request
@@ -112,8 +112,8 @@ private theorem retries_readout (C : QuantumSigningForger) (s : Level) (H : Xofs
       | none => ih _
     choose M law using branch
     refine ⟨POVM.mixture V (fun v => POVM.mixture μ (M v)), fun d => ?_⟩
-    simp only [runRegisterRetries, PMF.monad_bind_eq_bind, observe, POVM.measureDensity_mixture]
-    refine congrArg (PMF.bind V ·) (funext fun v => congrArg (PMF.bind μ ·) (funext fun y => ?_))
+    simp only [runRegisterRetries, pmf_norm, observe, POVM.measureDensity_mixture]
+    pmf_swap with v y
     cases h : installedAttempt s H A sk m D y v <;>
       simpa only [h, μ, V, observe] using law v y d
 
@@ -210,11 +210,9 @@ private theorem write_stage (C : QuantumSigningForger) (s : Level) (H A keys sk)
       C.callWindow s H A keys sk next i rows ys (fuel + 1) D := by
   intro μ V
   let G := H.withDigestRegister s D
-  let past := C.cutInteraction s G keys i rows
   simp only [stage_run, callWindow]
-  simp_rw [PMF.bind_comm μ (C.cutInteraction s (H.withDigestRegister s D) keys i rows),
-    PMF.bind_comm V (C.cutInteraction s (H.withDigestRegister s D) keys i rows)]
-  refine congrArg (PMF.bind past ·) (funext fun ⟨x, ⟨d, l⟩, t⟩ => ?_)
+  pmf_swap with state
+  rcases state with ⟨x, ⟨d, l⟩, t⟩
   cases x with
   | finished f => simp [scanned, preparedPrefix, Preparation.isReady, resumeRetries]
   | signing q k =>
@@ -222,9 +220,8 @@ private theorem write_stage (C : QuantumSigningForger) (s : Level) (H A keys sk)
     | answered r => simp [Preparation.isReady, nextPreparation, resumeRetries]
     | ready m =>
       simp only [Preparation.isReady, Bool.and_self, ↓reduceIte, Preparation.point,
-        nextPreparation, resumeRetries, runRegisterRetries, PMF.monad_bind_eq_bind,
-        installedAttempt]
-      refine congrArg (PMF.bind V ·) (funext fun v => congrArg (PMF.bind μ ·) (funext fun y => ?_))
+        nextPreparation, resumeRetries, runRegisterRetries, pmf_norm, installedAttempt]
+      pmf_swap with v y
       cases terminalReply ((H.withDigestRegister s
         (Function.update D (maskCommitmentAddress s A m y) v)).attemptWithMask
           s sk A (List.ofFn m) y) <;> rfl
@@ -251,9 +248,8 @@ private theorem window_step (C : QuantumSigningForger) (s : Level) (H : Xofs)
     prob (μ.bind fun y => U.bind fun D => V.bind (go D false y))| ≤ _ at h
   have w : (μ.bind fun y => U.bind fun D => V.bind (go D true y)) =
       U.bind (C.callWindow s H A keys sk next i rows ys (fuel + 1)) := by
-    rw [PMF.bind_comm μ U]
-    exact congrArg (PMF.bind U ·) (funext fun D =>
-      (PMF.bind_comm μ V _).trans (C.write_stage s H A keys sk next i rows ys fuel D))
+    pmf_swap with D
+    exact Eq.trans (by pmf_swap) (C.write_stage s H A keys sk next i rows ys fuel D)
   rw [w] at h
   simpa only [go, prog, probe, test, read_stage, PMF.bind_const, Nat.cast_add, Nat.cast_one] using h
 
@@ -294,8 +290,7 @@ private theorem all_windows (C : QuantumSigningForger) (s : Level) (H : Xofs)
           Nat.add_comm 1 k] using cap)
     have endLaw : ((maskList s (k + 1)).bind fun zs =>
         U.bind (C.callWindow s H A keys sk next i rows (ys ++ zs) 0)) = μ.bind last := by
-      simp only [maskList, PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_bind,
-        PMF.map_comp, PMF.bind_map, Function.comp_def, List.ofFn_cons, last, μ,
+      simp only [maskList, PMF.iid, pmf_norm, List.ofFn_cons, last, μ,
         List.append_assoc, List.singleton_append]
     rw [endLaw]
     exact (abs_sub_le _ (prob (μ.bind adjacentLaw)) _).trans
@@ -488,10 +483,9 @@ private theorem conditioned_call_gap (C : QuantumSigningForger) (s : Level) (H :
       814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
     have source : native = rows.bind fun rs => (maskList s 814).bind fun ys =>
         U.bind (C.callWindow s H A keys sk (C.nativeAfter s H A keys) i (List.ofFn rs) ys 0) := by
-      dsimp only [native]
-      simp_rw [PMF.bind_comm (maskList s 814) U, PMF.bind_comm rows U]
-      exact congrArg (PMF.bind U ·)
-        (funext fun D => (C.read_window_eq s H keys sk A key mat i D).symm)
+      pmf_hoist U
+      pmf_swap with D
+      exact (C.read_window_eq s H keys sk A key mat i D).symm
     rw [source]
     refine abs_common_bind rows _ _ fun rs => ?_
     have write : C.callWindow s H A keys sk (C.nativeAfter s H A keys) i (List.ofFn rs) [] 814 =
@@ -553,8 +547,7 @@ theorem abs_refreshedCallGame_sub_freshExpansionGame_le (C : QuantumSigningForge
   have horig : orig = Game.succProbability (C.expansionTrialGame s base a b i 0 false) :=
     congrArg Game.succProbability
       (C.expansionTrialGame_read_eq_freshExpansionGame s base ha hb calls i 0).symm
-  simp only [win, horig, refreshedCallGame, expansionTrialGame, Game.coe_succProbability,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [win, horig, refreshedCallGame, expansionTrialGame, Game.coe_succProbability, pmf_norm]
   apply seeded_gap_le s base a b test cost
   intro H seed
   cases kg : H.keyGen s seed with
