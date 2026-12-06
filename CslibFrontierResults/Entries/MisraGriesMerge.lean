@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Streaming.MisraGries.Merge
 
 register_result "misra-gries-merge-error" where
   title := "Misra–Gries error and counter-cap guarantees survive arbitrary merge trees"
-  topic := "streaming algorithms"
+  topic := "data structures"
   sources := [
     { paper := AgarwalCormodeHuangPhillipsWeiYi2013,
       theorem := "Theorem 2.2 (MergeableMinError branch)",
