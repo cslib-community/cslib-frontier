@@ -8,15 +8,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
-public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -35,8 +36,8 @@ on `{0, ..., B n - 1}` **with no post-challenge oracle queries** to `PairingGrou
 
 This development is inspired by [DodisYampolskiy2005] (Definition 1, Definition 5, Construction
 in Section 4.2, and Theorem 2, pp. 416–431), and differs materially in three respects (so
-`PairingGroupFamily.QDBDHI.dyVrfSecure` is presented as an original result, not as a theorem
-of that paper):
+`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure` is presented as an original result, not as a
+theorem of that paper):
 
 1. **No post-challenge oracle queries:** `VRFAdversary.guess` receives only
    `(yStarWord, stateWord)` and has no access to a post-challenge evaluation oracle (unlike
@@ -72,7 +73,7 @@ of that paper):
 - `Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_unique`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher_isPPT`
 - `Cslib.Crypto.DodisYampolskiyVRF.dyVrf_advantage_le`
-- `Cslib.Crypto.PairingGroupFamily.QDBDHI.dyVrfSecure`
+- `Cslib.Crypto.PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`
 -/
 
 public section
@@ -326,8 +327,9 @@ theorem dyWordVerify_dyWordEvalWithProof (P : PairingGroupFamily) (d : P.G₀.De
   exact (dyWordVerify_iff_verify P d g₀' _ x _ _).mpr
     ⟨hg₀', (dyParams P d g₀').verify_eval_proof hadd⟩
 
-/-- Unconditional word-level VRF uniqueness for every decodable public key `(g₀', pk₁)` across all
-inputs `x : ℕ` (including when `pk₁ + x • g₁ = 0` or `g₀' = 0`). -/
+/-- Unconditional word-level VRF uniqueness for every decodable public key `(g₀', pk₁)` and
+decodable output/proof `(y, π)` across all inputs `x : ℕ` (including when `pk₁ + x • g₁ = 0` or
+`g₀' = 0`). -/
 theorem dyWordVerify_unique (P : PairingGroupFamily) (d : P.G₀.Desc)
     (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d) (x : ℕ)
     {y₁ y₂ : P.GT.Carrier d} {π₁ π₂ : P.G₀.Carrier d}
@@ -415,9 +417,7 @@ queries): `yStarWord` is a fresh uniform target-group element `β • gT` whenev
       let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
       ProbComp.eval (A.guess n (P.GT.encode d (β • P.GT.generator d), stateWord))
 
-/-- Deterministic oracle reply computed by the `q`-DBDHI simulator on query `xq < B n` with
-`xq ≠ xGuess`. -/
-@[expose] def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
+private def dyVrfSimReply (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) (xq : ℕ) : List Bool :=
   let q := P.G₀.order d
   let xqUnary := min (B n) xq
@@ -426,9 +426,7 @@ queries): `yStarWord` is a fresh uniform target-group element `β • gT` whenev
   let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
   encProd encBits encBits (yWord, piWord)
 
-/-- Stateful oracle used by the `q`-DBDHI reduction to simulate VRF evaluation queries while
-recording whether the guessed challenge `xGuess` was queried. -/
-@[expose] def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
+private def dyVrfSimOracle (P : PairingGroupFamily) (B : ℕ → ℕ) (n : ℕ) (d : P.G₀.Desc)
     (xGuess r : ℕ) (powersWords : List (List Bool)) :
     Unit × List Bool → StateT Bool ProbComp (List Bool)
   | (_, reqBits), aborted =>
@@ -441,9 +439,7 @@ recording whether the guessed challenge `xGuess` was queried. -/
     else
       pure ([], aborted)
 
-/-- Bad-tuple guard for the `q`-DBDHI simulator: checks if the simulated public base or `u₁` is the
-encoded identity element. -/
-@[expose] def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
+private def dyVrfSimBad (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
     (xGuess : ℕ) : Bool :=
   let d := x.groupParameters
   let powersWords := x.powers₀.map (P.G₀.encode d)
@@ -451,8 +447,7 @@ encoded identity element. -/
   evalPowers₀ P d fCoeffs powersWords == P.G₀.encode d 0 ||
     P.G₁.encode d x.leftOne == P.G₁.encode d 0
 
-/-- Public-key word prepared by the `q`-DBDHI simulator for the adversary `A.choose`. -/
-@[expose] def dyVrfSimInput (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
+private def dyVrfSimInput (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
     (xGuess r : ℕ) : List Bool :=
   let d := x.groupParameters
   let q := P.G₀.order d
@@ -465,9 +460,7 @@ encoded identity element. -/
     P.G₁.smul (d, (q - xGuess % q) % q, g₁Word))
   encProd P.G₀.encDesc (encProd encBits encBits) (d, (g₀'Word, pk₁Word))
 
-/-- Challenge output word `yStarWord` synthesized by the `q`-DBDHI simulator from `z` and the
-shifted linear polynomial `shiftedLinearPoly`. -/
-@[expose] def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
+private def dyVrfSimChallengeWord (P : PairingGroupFamily) (B : ℕ → ℕ) (x : QDBDHIInput P)
     (xGuess r : ℕ) : List Bool :=
   let d := x.groupParameters
   let q := P.G₀.order d
@@ -479,9 +472,7 @@ shifted linear polynomial `shiftedLinearPoly`. -/
   P.GT.add (d, P.GT.smul (d, (r * fCoeffs.headD 0) % q, zWord),
     P.GT.smul (d, r, pairGWord))
 
-/-- Post-`choose` stage of the `q`-DBDHI simulator: rejects aborts and missed guesses, and otherwise
-invokes `A.guess` on `(dyVrfSimChallengeWord ..., stateWord)`. -/
-@[expose] def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary)
+private def dyVrfSimAfterChoose (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary)
     (x : QDBDHIInput P) (xGuess r : ℕ) (res : (ℕ × List Bool) × Bool) : ProbComp Bool :=
   let ((xStar, stateWord), aborted) := res
   if aborted || !(xStar < B x.secParam) || !(xStar == xGuess) then
@@ -489,8 +480,7 @@ invokes `A.guess` on `(dyVrfSimChallengeWord ..., stateWord)`. -/
   else
     A.guess x.secParam (dyVrfSimChallengeWord P B x xGuess r, stateWord)
 
-/-- Full inner simulation step after `(xGuess, r)` are fixed. -/
-@[expose] def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary)
+private def dyVrfSimRunWithR (P : PairingGroupFamily) (B : ℕ → ℕ) (A : VRFAdversary)
     (x : QDBDHIInput P) (xGuess r : ℕ) : ProbComp Bool :=
   if dyVrfSimBad P B x xGuess then
     return false
@@ -501,16 +491,14 @@ invokes `A.guess` on `(dyVrfSimChallengeWord ..., stateWord)`. -/
       (dyVrfSimOracle P B x.secParam d xGuess r powersWords)).run false
     dyVrfSimAfterChoose P B A x xGuess r res
 
-/-- Inner reduction stage given `x` and `xGuess < B x.secParam`: samples nonzero blinding scalar
-`r` and runs `dyVrfSimRunWithR`. -/
-@[expose] noncomputable def dyVrfSimWithGuess (P : PairingGroupFamily) (B : ℕ → ℕ)
+private noncomputable def dyVrfSimWithGuess (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary) (x : QDBDHIInput P) (xGuess : ℕ) : ProbComp Bool := do
   let rRaw ← P.G₀.sampleExp x.secParam x.groupParameters
   let r := if rRaw = 0 then 1 else rRaw
   dyVrfSimRunWithR P B A x xGuess r
 
 /-- Uniform strict PPT `q`-DBDHI distinguisher constructed from an adaptive VRF adversary `A`. -/
-@[expose] noncomputable def dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (B : ℕ → ℕ)
+noncomputable def dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary) : P.QDBDHIDistinguisher :=
   fun n d powers₀ u₁ z => do
     if !(0 < B n && B n ≤ P.G₀.order d) then
@@ -526,33 +514,8 @@ invokes `A.guess` on `(dyVrfSimChallengeWord ..., stateWord)`. -/
 
 private abbrev SimCaller (P : PairingGroupFamily) := (QDBDHIInput P × ℕ) × ℕ
 
-private def simCallerEnc (P : PairingGroupFamily) : SimCaller P ↪ List Bool :=
+private abbrev simCallerEnc (P : PairingGroupFamily) : SimCaller P ↪ List Bool :=
   encProd (encProd P.encQDBDHIInput encUnary) encNat
-
-private lemma computableInPolyTime_simCaller_in (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun c : SimCaller P => c.1.1)
-      (simCallerEnc P) P.encQDBDHIInput := by
-  unfold simCallerEnc; fun_prop
-
-private lemma computableInPolyTime_simCaller_desc (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun c : SimCaller P => c.1.1.groupParameters)
-      (simCallerEnc P) P.G₀.encDesc := by
-  unfold simCallerEnc; fun_prop
-
-private lemma computableInPolyTime_simCaller_secParam (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun c : SimCaller P => c.1.1.secParam)
-      (simCallerEnc P) encUnary := by
-  unfold simCallerEnc; fun_prop
-
-private lemma computableInPolyTime_simCaller_xGuess (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun c : SimCaller P => c.1.2)
-      (simCallerEnc P) encUnary := by
-  unfold simCallerEnc; fun_prop
-
-private lemma computableInPolyTime_simCaller_r (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun c : SimCaller P => c.2)
-      (simCallerEnc P) encNat := by
-  unfold simCallerEnc; fun_prop
 
 private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
@@ -562,19 +525,20 @@ private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : �
           (p.1.1.1.powers₀.map (P.G₀.encode p.1.1.1.groupParameters)) (ofBits p.2))
       (encProd (simCallerEnc P) encBits) encBits := by
   unfold dyVrfSimReply
-  have hfst := ComputableInPolyTime.fst (simCallerEnc P) encBits
-  have hxIn := (computableInPolyTime_simCaller_in P).comp hfst
-  have hd := (computableInPolyTime_simCaller_desc P).comp hfst
-  have hn := (computableInPolyTime_simCaller_secParam P).comp hfst
-  have hxGuess := (computableInPolyTime_simCaller_xGuess P).comp hfst
-  have hr := (computableInPolyTime_simCaller_r P).comp hfst
+  have hxIn : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.1.1)
+      (encProd (simCallerEnc P) encBits) P.encQDBDHIInput := by fun_prop
+  have hd : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.1.1.groupParameters)
+      (encProd (simCallerEnc P) encBits) P.G₀.encDesc := by fun_prop
+  have hn : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.1.1.secParam)
+      (encProd (simCallerEnc P) encBits) encUnary := by fun_prop
+  have hxGuess : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.1.2)
+      (encProd (simCallerEnc P) encBits) encUnary := by fun_prop
+  have hr : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.2)
+      (encProd (simCallerEnc P) encBits) encNat := by fun_prop
   have hq := P.G₀.computableInPolyTime_order.comp hd
   have hbound := hB.comp hn
   have hbits : ComputableInPolyTime (fun p : SimCaller P × List Bool => ofBits p.2)
-      (encProd (simCallerEnc P) encBits) encNat := by
-    simpa only [simCallerEnc] using (by fun_prop :
-      ComputableInPolyTime (fun p : SimCaller P × List Bool => ofBits p.2)
-        (encProd (encProd (encProd P.encQDBDHIInput encUnary) encNat) encBits) encNat)
+      (encProd (simCallerEnc P) encBits) encNat := by fun_prop
   have hxq := ComputableInPolyTime.binary_min_unary' hbound hbits
   have hskip := (ComputableInPolyTime.optionSome encUnary).comp hxq
   have hqCoeffs := computableInPolyTime_shiftedLinearPoly
@@ -595,11 +559,16 @@ private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ �
         (caller.1.1.secParam, dyVrfSimInput P B caller.1.1 caller.1.2 caller.2))
       (simCallerEnc P) (encProd encUnary encBits) := by
   unfold dyVrfSimInput
-  have hxIn := computableInPolyTime_simCaller_in P
-  have hd := computableInPolyTime_simCaller_desc P
-  have hn := computableInPolyTime_simCaller_secParam P
-  have hxGuess := computableInPolyTime_simCaller_xGuess P
-  have hr := computableInPolyTime_simCaller_r P
+  have hxIn : ComputableInPolyTime (fun c : SimCaller P => c.1.1)
+      (simCallerEnc P) P.encQDBDHIInput := by fun_prop
+  have hd : ComputableInPolyTime (fun c : SimCaller P => c.1.1.groupParameters)
+      (simCallerEnc P) P.G₀.encDesc := by fun_prop
+  have hn : ComputableInPolyTime (fun c : SimCaller P => c.1.1.secParam)
+      (simCallerEnc P) encUnary := by fun_prop
+  have hxGuess : ComputableInPolyTime (fun c : SimCaller P => c.1.2)
+      (simCallerEnc P) encUnary := by fun_prop
+  have hr : ComputableInPolyTime (fun c : SimCaller P => c.2)
+      (simCallerEnc P) encNat := by fun_prop
   have hq := P.G₀.computableInPolyTime_order.comp hd
   have hbound := hB.comp hn
   have hnone := ComputableInPolyTime.const (encIn := simCallerEnc P)
@@ -719,18 +688,27 @@ private lemma computableInPolyTime_dyVrfGuessIn (P : PairingGroupFamily) {B : �
       (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool))
       (encProd encUnary (encProd encBits encBits)) := by
   unfold dyVrfSimChallengeWord
-  have hfst := ComputableInPolyTime.fst (simCallerEnc P) (encProd (encProd encNat encBits) encBool)
-  have hxIn := (computableInPolyTime_simCaller_in P).comp hfst
-  have hd := (computableInPolyTime_simCaller_desc P).comp hfst
-  have hn := (computableInPolyTime_simCaller_secParam P).comp hfst
-  have hxGuess := (computableInPolyTime_simCaller_xGuess P).comp hfst
-  have hr := (computableInPolyTime_simCaller_r P).comp hfst
+  have hxIn : ComputableInPolyTime (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.1.1.1)
+      (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) P.encQDBDHIInput := by
+    fun_prop
+  have hd : ComputableInPolyTime
+      (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.1.1.1.groupParameters)
+      (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) P.G₀.encDesc := by
+    fun_prop
+  have hn : ComputableInPolyTime
+      (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.1.1.1.secParam)
+      (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) encUnary := by
+    fun_prop
+  have hxGuess : ComputableInPolyTime
+      (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.1.1.2)
+      (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) encUnary := by
+    fun_prop
+  have hr : ComputableInPolyTime (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.1.2)
+      (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) encNat := by
+    fun_prop
   have hst : ComputableInPolyTime (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.2.1.2)
       (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) encBits := by
-    simpa only [simCallerEnc] using (by fun_prop : ComputableInPolyTime
-      (fun q : SimCaller P × (ℕ × List Bool) × Bool => q.2.1.2)
-      (encProd (encProd (encProd P.encQDBDHIInput encUnary) encNat)
-        (encProd (encProd encNat encBits) encBool)) encBits)
+    fun_prop
   have hq := P.G₀.computableInPolyTime_order.comp hd
   have hbound := hB.comp hn
   have hnone := ComputableInPolyTime.const
@@ -760,7 +738,7 @@ private lemma isPPTOn_dyVrfAfterChoose (P : PairingGroupFamily) {B : ℕ → ℕ
     IsPPTOn (encProd (simCallerEnc P) (encProd (encProd encNat encBits) encBool)) encBool
       (fun q : SimCaller P × (ℕ × List Bool) × Bool =>
         dyVrfSimAfterChoose P B A q.1.1.1 q.1.1.2 q.1.2 q.2) := by
-  unfold dyVrfSimAfterChoose simCallerEnc
+  unfold dyVrfSimAfterChoose
   have hguessIn := computableInPolyTime_dyVrfGuessIn P hB
   let E := encProd (encProd (encProd P.encQDBDHIInput encUnary) encNat)
     (encProd (encProd encNat encBits) encBool)
@@ -836,11 +814,8 @@ private lemma isPPTOn_dyVrfRStep (P : PairingGroupFamily) {B : ℕ → ℕ}
     ComputableInPolyTime.snd _ _
   have hrDet : ComputableInPolyTime
       (fun q : (QDBDHIInput P × ℕ) × ℕ => (q.1, if q.2 = 0 then 1 else q.2))
-      E (simCallerEnc P) := by
-    change ComputableInPolyTime
-      (fun q : (QDBDHIInput P × ℕ) × ℕ => (q.1, if q.2 = 0 then 1 else q.2))
-      E (encProd (encProd P.encQDBDHIInput encUnary) encNat)
-    exact (ComputableInPolyTime.fst _ _).prod
+      E (simCallerEnc P) :=
+    (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.ite_decide (.decide_eq' hq2 (.const 0)) (.const 1) hq2)
   have hcond := computableInPolyTime_dyVrfSimGuard P hB
   have hstep : IsPPTOn E encBool
@@ -2219,8 +2194,7 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
       · exact PMF.bind_const _ _
 
 private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ → ℕ)
-    (A : VRFAdversary) (n : ℕ) (d : P.G₀.Desc) (hpos : 0 < B n) {ε : ℝ≥0}
-    (hord : (P.G₀.order d : ℝ≥0)⁻¹ ≤ ε) (isReal : Bool) :
+    (A : VRFAdversary) (n : ℕ) (d : P.G₀.Desc) (hpos : 0 < B n) (isReal : Bool) :
     Game.advantage
       ((ProbComp.eval (dyWordKeyGen P n d)).bind fun kp =>
         let inWord := encProd P.G₀.encDesc (encProd encBits encBits) (d, kp.2)
@@ -2233,20 +2207,59 @@ private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ →
               if isReal then ProbComp.eval (A.guess n (yStarWord, res.1.2))
               else (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
                 ProbComp.eval (A.guess n (P.GT.encode d (β • P.GT.generator d), res.1.2)))
-      (dyVrfCoreUnifDesc P B A n d isReal) ≤ 2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε := by
+      (dyVrfCoreUnifDesc P B A n d isReal) ≤
+      2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
   let mid : Game := (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ₀ =>
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
       dyVrfCoreGame P B A n d isReal δ₀ s
   refine (Game.advantage_triangle _ mid _).trans ?_
   have h1 := dyVrfInner_core_advantage_le P B A n d isReal
   have h2 := dyVrfCore_unif_advantage_le P B A n d isReal hpos
-  have hord' : (B n : ℝ≥0) / P.G₀.order d ≤ (B n : ℝ≥0) * ε := by
-    rw [div_eq_mul_inv]; exact mul_le_mul_of_nonneg_left hord zero_le
   calc _ ≤ (2 / 2 ^ n + (B n : ℝ≥0) / P.G₀.order d) + (B n : ℝ≥0) / P.G₀.order d :=
         add_le_add h1 h2
-    _ ≤ (2 / 2 ^ n + (B n : ℝ≥0) * ε) + (B n : ℝ≥0) * ε :=
-        add_le_add (add_le_add le_rfl hord') hord'
-    _ = 2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε := by ring
+    _ = 2 / 2 ^ n + 2 * (B n : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ := by
+        rw [div_eq_mul_inv]; ring
+
+private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFamily)
+    (setup : PMF P.G₀.Desc) (f g : P.G₀.Desc → Game) (a b : ℝ≥0)
+    (h : ∀ d, Game.advantage (f d) (g d) ≤ a + b * (P.G₀.order d : ℝ≥0)⁻¹) :
+    Game.advantage (setup.bind f) (setup.bind g) ≤
+      a + b * (∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  set E := ∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ with hE
+  have hinv_le (d : P.G₀.Desc) : setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d := by
+    have hq1 : (1 : ℝ≥0∞) ≤ P.G₀.order d := by
+      exact_mod_cast (P.G₀.prime_order d).one_lt.le
+    calc setup d * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ setup d * 1 := by
+          gcongr
+          exact ENNReal.inv_le_one.mpr hq1
+      _ = setup d := mul_one _
+  have hE_top : E ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top ((tsum_le_tsum hinv_le).trans_eq setup.tsum_coe)
+  have hstep : (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞) ≤
+      (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
+    calc (Game.advantage (setup.bind f) (setup.bind g) : ℝ≥0∞)
+        ≤ ∑' d, setup d * (Game.advantage (f d) (g d) : ℝ≥0∞) :=
+          Game.coe_advantage_bind_le_tsum setup f g
+      _ ≤ ∑' d, setup d * ((a : ℝ≥0∞) + (b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
+          refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
+          have hd := ENNReal.coe_le_coe.mpr (h d)
+          have hne0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
+          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hne0,
+            ENNReal.coe_natCast] using hd
+      _ = ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹)) := by
+          refine tsum_congr fun d => mul_add _ _ _
+      _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by
+          rw [tsum_add, ENNReal.tsum_mul_right, setup.tsum_coe, one_mul, hE]
+          congr 1
+          rw [← ENNReal.tsum_mul_left]
+          exact tsum_congr fun d => by ring
+  have hto := ENNReal.toNNReal_mono
+    (ENNReal.add_ne_top.mpr
+      ⟨ENNReal.coe_ne_top, ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top⟩)
+    hstep
+  simpa only [ENNReal.toNNReal_coe, ENNReal.toNNReal_add ENNReal.coe_ne_top
+    (ENNReal.mul_ne_top ENNReal.coe_ne_top hE_top),
+    ENNReal.toNNReal_mul] using hto
 
 private lemma dyVrfIdealGame_eq_realForm (P : PairingGroupFamily) (B : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary) (n : ℕ) :
@@ -2271,29 +2284,28 @@ private lemma dyVrfIdealGame_eq_realForm (P : PairingGroupFamily) (B : ℕ → �
     cases dyWordEvalWithProof P d kp.1 kp.2 res.1.1 <;> rfl
 
 private lemma dyVrfGame_coreUnif_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary) (n : ℕ) (hpos : 0 < B n)
-    {ε : ℝ≥0} (horder : ∀ d ∈ (setup n).support, (P.G₀.order d : ℝ≥0)⁻¹ ≤ ε) (isReal : Bool) :
+    (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary) (n : ℕ) (hpos : 0 < B n) (isReal : Bool) :
     Game.advantage
       (if isReal then dyVrfRealGame P B setup A n else dyVrfIdealGame P B setup A n)
       ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d isReal) ≤
-      2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε := by
+      2 / 2 ^ n +
+        2 * (B n : ℝ≥0) * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
   cases isReal
   · simp only [Bool.false_eq_true, reduceIte]
     rw [dyVrfIdealGame_eq_realForm]
-    exact Game.advantage_bind_le_of_support (setup n) _ _ fun d hd =>
-      dyVrfInner_coreUnif_per_desc P B A n d hpos (horder d hd) false
+    exact advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _
+      (2 / 2 ^ n) (2 * B n) fun d => dyVrfInner_coreUnif_per_desc P B A n d hpos false
   · simp only [reduceIte]
-    exact Game.advantage_bind_le_of_support (setup n) _ _ fun d hd =>
-      dyVrfInner_coreUnif_per_desc P B A n d hpos (horder d hd) true
+    exact advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _
+      (2 / 2 ^ n) (2 * B n) fun d => dyVrfInner_coreUnif_per_desc P B A n d hpos true
 
 private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary) (n : ℕ)
-    (hdeg : B n ≤ degree n) {ε : ℝ≥0}
-    (horder : ∀ d ∈ (setup n).support, (P.G₀.order d : ℝ≥0)⁻¹ ≤ ε) :
+    (hdeg : B n ≤ degree n) :
     Game.advantage
       ((setup n).bind fun d => dyVrfGuessDesc P B A n d true)
       ((setup n).bind fun d => dyVrfGuessDesc P B A n d false) ≤
-      2 / 2 ^ n + 2 * ε +
+      2 / 2 ^ n + 2 * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal +
         Game.advantage
           (P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)
           (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n) := by
@@ -2301,10 +2313,10 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
       Game.advantage
         ((setup n).bind fun d => dyVrfGuessDesc P B A n d isReal)
         ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d isReal) ≤
-        1 / 2 ^ n + ε := fun isReal =>
-    Game.advantage_bind_le_of_support (setup n) _ _ fun d hd =>
-      (dyVrfGuessDesc_qDbdhiAtDesc_advantage_le P degree B A n d isReal hdeg).trans
-        (add_le_add le_rfl (horder d hd))
+        1 / 2 ^ n + 1 * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := fun isReal =>
+    advantage_bind_le_add_mul_expected_inv_order P (setup n) _ _ (1 / 2 ^ n) 1 fun d => by
+      simpa only [one_mul] using
+        dyVrfGuessDesc_qDbdhiAtDesc_advantage_le P degree B A n d isReal hdeg
   rw [qDbdhiRealGame_eq_bind_qDbdhiAtDesc, qDbdhiRandomGame_eq_bind_qDbdhiAtDesc]
   refine (Game.advantage_triangle _
     ((setup n).bind fun d => qDbdhiAtDesc P degree B A n d true) _).trans ?_
@@ -2316,19 +2328,20 @@ private lemma dyVrfGuess_advantage_le (P : PairingGroupFamily) {B degree : ℕ �
 
 /-- Explicit single-parameter security bound reducing the distinguishing advantage between
 `dyVrfRealGame` and `dyVrfIdealGame` (no post-challenge oracle queries) to the `q`-DBDHI
-distinguishing advantage of `dyVrfToQDBDHIDistinguisher P B A`, plus statistical/order error
-terms. -/
+distinguishing advantage of `dyVrfToQDBDHIDistinguisher P B A` plus statistical and expected
+inverse group-order error terms. -/
 theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
     (setup : ℕ → PMF P.G₀.Desc) (A : VRFAdversary) (n : ℕ)
-    (hdeg : B n ≤ degree n) {ε : ℝ≥0}
-    (horder : ∀ d ∈ (setup n).support, (P.G₀.order d : ℝ≥0)⁻¹ ≤ ε) :
+    (hdeg : B n ≤ degree n) :
+    let invOrd := (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal
     Game.advantage (dyVrfRealGame P B setup A n) (dyVrfIdealGame P B setup A n) ≤
-      4 / 2 ^ n + 4 * (B n : ℝ≥0) * ε +
+      4 / 2 ^ n + 4 * (B n : ℝ≥0) * invOrd +
         (dyadicSize (B n - 1) : ℝ≥0) *
-          (2 / 2 ^ n + 2 * ε +
+          (2 / 2 ^ n + 2 * invOrd +
             Game.advantage
               (P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)
               (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)) := by
+  intro invOrd
   by_cases hB0 : B n = 0
   · have hR : dyVrfRealGame P B setup A n = PMF.pure false := by
       simpa using dyVrfGame_eq_pure_false_of_zero P B setup A n hB0 true
@@ -2340,14 +2353,14 @@ theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
     have hRle :
         Game.advantage (dyVrfRealGame P B setup A n)
           ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d true) ≤
-          2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε := by
-      simpa using dyVrfGame_coreUnif_advantage_le P B setup A n hpos horder true
+          2 / 2 ^ n + 2 * (B n : ℝ≥0) * invOrd := by
+      simpa using dyVrfGame_coreUnif_advantage_le P B setup A n hpos true
     have hIle :
         Game.advantage ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d false)
-          (dyVrfIdealGame P B setup A n) ≤ 2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε := by
+          (dyVrfIdealGame P B setup A n) ≤ 2 / 2 ^ n + 2 * (B n : ℝ≥0) * invOrd := by
       rw [Game.advantage_comm]
-      simpa using dyVrfGame_coreUnif_advantage_le P B setup A n hpos horder false
-    have hH := dyVrfGuess_advantage_le P setup A n hdeg horder
+      simpa using dyVrfGame_coreUnif_advantage_le P B setup A n hpos false
+    have hH := dyVrfGuess_advantage_le P setup A n hdeg
     calc Game.advantage (dyVrfRealGame P B setup A n) (dyVrfIdealGame P B setup A n)
         ≤ Game.advantage (dyVrfRealGame P B setup A n)
             ((setup n).bind fun d => dyVrfCoreUnifDesc P B A n d true) +
@@ -2359,13 +2372,13 @@ theorem dyVrf_advantage_le (P : PairingGroupFamily) {B degree : ℕ → ℕ}
             (dyVrfIdealGame P B setup A n)) :=
           (Game.advantage_triangle _ _ _).trans
             (add_le_add le_rfl (Game.advantage_triangle _ _ _))
-      _ ≤ (2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε) +
+      _ ≤ (2 / 2 ^ n + 2 * (B n : ℝ≥0) * invOrd) +
           ((dyadicSize (B n - 1) : ℝ≥0) *
-            (2 / 2 ^ n + 2 * ε +
+            (2 / 2 ^ n + 2 * invOrd +
               Game.advantage
                 (P.qDbdhiRealGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)
                 (P.qDbdhiRandomGame degree setup (dyVrfToQDBDHIDistinguisher P B A) n)) +
-            (2 / 2 ^ n + 2 * (B n : ℝ≥0) * ε)) := by
+            (2 / 2 ^ n + 2 * (B n : ℝ≥0) * invOrd)) := by
           refine add_le_add hRle (add_le_add ?_ hIle)
           rw [dyVrfCoreUnif_advantage_le_scaled]
           exact mul_le_mul_of_nonneg_left hH zero_le
@@ -2382,8 +2395,8 @@ open scoped NNReal
 
 /-- Original pseudorandomness bound for a randomized-base word-level Dodis–Yampolskiy VRF on
 `{0, ..., B n - 1}` with **no post-challenge oracle queries**, assuming `PairingGroupFamily.QDBDHI`
-when `B` is computable in polynomial time in unary, `B n ≤ degree n` eventually, and
-`(P.G₀.order d : ℝ≥0)⁻¹` is uniformly bounded on `(setup n).support` by a negligible function.
+when `B` is computable in polynomial time in unary and `B n ≤ degree n` eventually (expected
+inverse group order negligibility is derived directly from `QDBDHI`).
 
 This is an original formalization inspired by Dodis and Yampolskiy (PKC 2005, Definition 1,
 Definition 5, Section 4.2, and Theorem 2), with three material deviations:
@@ -2395,12 +2408,10 @@ Definition 5, Section 4.2, and Theorem 2), with three material deviations:
 3. **Asymmetric / zero-inclusive `QDBDHI`:** `PairingGroupFamily.QDBDHI` exposes `α • g₁` in `G₁`,
    draws `α` from `ZMod q` (using `0⁻¹ = 0`) rather than `(ZMod q)ˣ`, and takes arbitrary `setup`.
 -/
-theorem QDBDHI.dyVrfSecure (P : PairingGroupFamily)
+theorem QDBDHI.dyVrfPreChallengeSecure (P : PairingGroupFamily)
     {B degree : ℕ → ℕ} {setup : ℕ → PMF P.G₀.Desc}
     (hB : ComputableInPolyTime B encUnary encUnary)
     (hdeg : ∀ᶠ n in Filter.atTop, B n ≤ degree n)
-    (horder : ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
-      ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, (P.G₀.order d : ℝ≥0)⁻¹ ≤ ε n)
     (hQDBDHI : P.QDBDHI degree setup) :
     Game.Indistinguishable (dyVrfRealGame P B setup) (dyVrfIdealGame P B setup)
       VRFAdversary.IsPPT := by
@@ -2414,7 +2425,8 @@ theorem QDBDHI.dyVrfSecure (P : PairingGroupFamily)
     have hsub : B n - 1 + 1 ≤ B n + 1 := by omega
     have hpow : 1 ≤ (n + 1) ^ k := Nat.one_le_pow k _ (Nat.succ_pos n)
     nlinarith
-  obtain ⟨ε, hε, hord_ev⟩ := horder
+  have hinv : Negligible fun n => (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal :=
+    hQDBDHI.negligible_expected_inv_order
   intro A hA
   let advQ : ℕ → ℝ≥0 := fun n =>
     Game.advantage
@@ -2423,22 +2435,26 @@ theorem QDBDHI.dyVrfSecure (P : PairingGroupFamily)
   have hadvQ : Negligible advQ := hQDBDHI _ (dyVrfToQDBDHIDistinguisher_isPPT P hB hA)
   have h2pow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := negligible_one_div_two_pow
   have hneg : Negligible fun n =>
-      4 / 2 ^ n + 4 * (B n : ℝ≥0) * ε n +
-        (dyadicSize (B n - 1) : ℝ≥0) * (2 / 2 ^ n + 2 * ε n + advQ n) := by
+      4 / 2 ^ n +
+        4 * (B n : ℝ≥0) * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (dyadicSize (B n - 1) : ℝ≥0) * (2 / 2 ^ n +
+          2 * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal + advQ n) := by
     have h4 : Negligible fun n => (4 : ℝ≥0) / 2 ^ n := by
       simpa [div_eq_mul_inv] using h2pow.const_mul 4
     have h2 : Negligible fun n => (2 : ℝ≥0) / 2 ^ n := by
       simpa [div_eq_mul_inv] using h2pow.const_mul 2
-    have hBε : Negligible fun n => 4 * (B n : ℝ≥0) * ε n := by
+    have hBinv : Negligible fun n =>
+        4 * (B n : ℝ≥0) * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
       have h4B : PolynomiallyBounded fun n => 4 * B n :=
         PolynomiallyBounded.of_forall_le (4 * c) k fun n => by
           have := hB_le n; nlinarith
-      simpa [mul_assoc, Nat.cast_mul] using hε.polynomiallyBounded_mul h4B
-    have hinner : Negligible fun n => 2 / 2 ^ n + 2 * ε n + advQ n :=
-      (h2.add (hε.const_mul 2)).add hadvQ
-    exact (h4.add hBε).add (hinner.polynomiallyBounded_mul hdyadic)
+      simpa [mul_assoc, Nat.cast_mul] using hinv.polynomiallyBounded_mul h4B
+    have hinner : Negligible fun n =>
+        2 / 2 ^ n + 2 * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal + advQ n :=
+      (h2.add (hinv.const_mul 2)).add hadvQ
+    exact (h4.add hBinv).add (hinner.polynomiallyBounded_mul hdyadic)
   refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hdeg, hord_ev] with n hdegn hordn
-  exact dyVrf_advantage_le P setup A n hdegn hordn
+  filter_upwards [hdeg] with n hdegn
+  exact dyVrf_advantage_le P setup A n hdegn
 
 end Cslib.Crypto.PairingGroupFamily

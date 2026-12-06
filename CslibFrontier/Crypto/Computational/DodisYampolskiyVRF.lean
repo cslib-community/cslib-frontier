@@ -51,7 +51,8 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   exponent arithmetic (`shiftedLinearPoly`, `evalPowers₀`) lives in
   `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly`, and the word-level
   algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
-  reduction without post-challenge oracle queries (`PairingGroupFamily.QDBDHI.dyVrfSecure`) are
+  reduction without post-challenge oracle queries
+  (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`) are
   formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.
 * **Out of scope:** Post-challenge evaluation oracle queries (`VRFAdversary.guess` receives no
   oracle; unlike [DodisYampolskiy2005], Definition 1(3)) and a reduction using a fixed base `g₀` in

@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -19,19 +18,19 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Dodis–Yampolskiy VRF security and `q`-DBDHI assumption clients
 
-An ordinary `module` client of `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`
-and `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`:
+An ordinary `module` client of `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`:
 
 1. **Pairing fixture (`primePairing`):** instantiates `PairingGroupFamily` over the additive
    prime-order residue groups `ZMod p` from `CslibFrontierTests.Crypto.PrimeFieldGroups`.
-2. **Concrete word-level execution & uniqueness (`d5`, `d7`):** tests `dyWordEvalWithProof`,
+2. **Concrete word-level execution & boundary checks (`d5`, `d7`):** tests `dyWordEvalWithProof`,
    `dyWordVerify`, rejection at the undefined input `(s + x) ≡ 0 (mod q)`, rejection of tampered
-   outputs/proofs, `dyWordVerify_dyWordEvalWithProof`, and `dyWordVerify_unique`.
-3. **Nonvacuity witness (`not_qDbdhi_const`):** proves `¬ P.QDBDHI degree fun _ => PMF.pure d`
-   for every pairing family `P`, degree bound `degree`, and fixed group descriptor `d`.
-4. **Bertrand-prime asymptotic instantiation:** certifies an adaptive `VRFAdversary.IsPPT`
-   adversary and instantiates `PairingGroupFamily.QDBDHI.dyVrfSecure` on Bertrand primes
-   `2 ^ n < p ≤ 2 * 2 ^ n`.
+   outputs/proofs, `dyWordVerify_dyWordEvalWithProof`, and identity-base rejection at `g₀' = 0`.
+3. **Nonvacuity witness (`not_qDbdhi_const`):** derives `¬ P.QDBDHI degree fun _ => PMF.pure d`
+   directly from `PairingGroupFamily.QDBDHI.negligible_expected_inv_order` for every pairing
+   family `P`, degree bound `degree`, and fixed group descriptor `d`.
+4. **Bertrand-prime asymptotic instantiation:** certifies an adaptive oracle-querying
+   `VRFAdversary.IsPPT` witness (`queryVrfAdversary`) and instantiates
+   `PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure` on Bertrand primes `2 ^ n < p ≤ 2 * 2 ^ n`.
 -/
 
 set_option linter.privateModule false
@@ -144,20 +143,6 @@ example :
   refine ⟨hev, dyWordVerify_dyWordEvalWithProof primePairing d5 (2, 1) _ (by decide) 2 ?_⟩
   simpa using hev
 
--- Unconditional uniqueness on `d5` via `dyWordVerify_unique` (without assuming `δ ≠ 0`).
-example {y₁ y₂ : primePairing.GT.Carrier d5} {π₁ π₂ : primePairing.G₀.Carrier d5}
-    (hv₁ : dyWordVerify primePairing d5
-      (primePairing.G₀.encode d5 ((2 : ZMod 5) • primePairing.G₀.generator d5),
-        primePairing.G₁.encode d5 ((1 : ZMod 5) • primePairing.G₁.generator d5))
-      2 (primePairing.GT.encode d5 y₁) (primePairing.G₀.encode d5 π₁) = true)
-    (hv₂ : dyWordVerify primePairing d5
-      (primePairing.G₀.encode d5 ((2 : ZMod 5) • primePairing.G₀.generator d5),
-        primePairing.G₁.encode d5 ((1 : ZMod 5) • primePairing.G₁.generator d5))
-      2 (primePairing.GT.encode d5 y₂) (primePairing.G₀.encode d5 π₂) = true) :
-    primePairing.GT.encode d5 y₁ = primePairing.GT.encode d5 y₂ ∧
-      primePairing.G₀.encode d5 π₁ = primePairing.G₀.encode d5 π₂ :=
-  dyWordVerify_unique primePairing d5 _ _ 2 hv₁ hv₂
-
 -- Identity-base boundary (malformed key with `g₀' = 0`): `dyWordVerify` rejects `(0, -2 • g₁)` at
 -- `x = 2` even for pairs `(y, π)` with `y = pair π g₁` that satisfy both pairing checks.
 example :
@@ -178,106 +163,54 @@ example :
 
 /-! ### Nonvacuity of `PairingGroupFamily.QDBDHI` -/
 
-/-- Accept when both `u₁ = α • g₁ ∈ G₁` and `z ∈ GT` are the group identity `0`. -/
-private def qDbdhiIdentityTest (P : PairingGroupFamily) : P.QDBDHIDistinguisher :=
-  fun _ _ _ u₁ z => pure (decide (u₁ = 0) && decide (z = 0))
-
-private theorem qDbdhiIdentityTest_isPPT (P : PairingGroupFamily) :
-    (qDbdhiIdentityTest P).IsPPT := by
-  have hid : ComputableInPolyTime id P.encQDBDHIInput P.encQDBDHIInput :=
-    ComputableInPolyTime.id'
-  have hd : ComputableInPolyTime (fun x : P.QDBDHIInput => x.groupParameters)
-      P.encQDBDHIInput P.G₀.encDesc :=
-    P.encQDBDHIInput_groupParameters_polyTime hid
-  have hl₁ : ComputableInPolyTime (fun x : P.QDBDHIInput => P.G₁.encode x.groupParameters x.leftOne)
-      P.encQDBDHIInput encBits :=
-    P.encQDBDHIInput_leftOne_polyTime hid
-  have htc : ComputableInPolyTime
-      (fun x : P.QDBDHIInput => P.GT.encode x.groupParameters x.targetChallenge)
-      P.encQDBDHIInput encBits :=
-    P.encQDBDHIInput_targetChallenge_polyTime hid
-  have hz₁ : ComputableInPolyTime (fun x : P.QDBDHIInput => P.G₁.encode x.groupParameters 0)
-      P.encQDBDHIInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.G₁) (d := fun x : P.QDBDHIInput => x.groupParameters) hd
-  have hzT : ComputableInPolyTime (fun x : P.QDBDHIInput => P.GT.encode x.groupParameters 0)
-      P.encQDBDHIInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.GT) (d := fun x : P.QDBDHIInput => x.groupParameters) hd
-  refine (hl₁.beq hz₁ |>.bool_and' (htc.beq hzT)).isPPTOn.congr fun x => ?_
-  simp only [qDbdhiIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
-    (P.G₁.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
-
-private theorem succProbability_qDbdhiRealGame_qDbdhiIdentityTest (P : PairingGroupFamily)
-    (degree : ℕ → ℕ) (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability
-        (P.qDbdhiRealGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  have hp :
-      P.qDbdhiRealGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-          ProbComp.eval (qDbdhiIdentityTest P n d
-            (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-            (α • P.G₁.generator d) (α⁻¹ • P.GT.generator d)) :=
-    PMF.pure_bind d _
-  rw [hp]
-  simp only [qDbdhiIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-    P.G₁.generator_ne_zero, P.GT.generator_ne_zero, or_false, inv_eq_zero, ← Bool.decide_and,
-    and_self]
-  rw [Game.succProbability, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply,
-    ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-private theorem succProbability_qDbdhiRandomGame_qDbdhiIdentityTest (P : PairingGroupFamily)
-    (degree : ℕ → ℕ) (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability
-        (P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ ^ 2 := by
-  have hp :
-      P.qDbdhiRandomGame degree (fun _ => PMF.pure d) (qDbdhiIdentityTest P) n =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-            ProbComp.eval (qDbdhiIdentityTest P n d
-              (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-              (α • P.G₁.generator d) (β • P.GT.generator d)) :=
-    PMF.pure_bind d _
-  rw [hp]
-  simp only [qDbdhiIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-    P.G₁.generator_ne_zero, P.GT.generator_ne_zero, or_false]
-  rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv,
-    ← ENNReal.toNNReal_pow]
-  congr 1
-  simp [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and,
-    Finset.sum_ite_eq', sq]
-
-/-- **`q`-DBDHI fails for every fixed pairing group**, since `qDbdhiIdentityTest` distinguishes
-real tuples from random tuples with constant advantage `|1 / q - 1 / q²|`. -/
+/-- **`q`-DBDHI fails for every fixed pairing group**, as an immediate corollary of
+`QDBDHI.negligible_expected_inv_order`. -/
 private theorem not_qDbdhi_const (P : PairingGroupFamily) (degree : ℕ → ℕ) (d : P.G₀.Desc) :
-    ¬ P.QDBDHI degree fun _ => PMF.pure d := by
-  intro hQDBDHI
-  have hneg := hQDBDHI (qDbdhiIdentityTest P) (qDbdhiIdentityTest_isPPT P)
-  simp only [Game.advantage, succProbability_qDbdhiRealGame_qDbdhiIdentityTest,
-    succProbability_qDbdhiRandomGame_qDbdhiIdentityTest] at hneg
-  refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
-  intro heq
-  have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
-  have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by
-    simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast] using
-      congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
-  field_simp at hr
-  nlinarith
+    ¬ P.QDBDHI degree fun _ => PMF.pure d := fun hQDBDHI =>
+  not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) <|
+    hQDBDHI.negligible_expected_inv_order.congr fun _ => by
+      simp [PMF.pure_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 /-! ### Adaptive PPT VRF adversary and Bertrand-prime asymptotic instantiation -/
 
-/-- A trivial adaptive VRF adversary making zero queries, requesting challenge `0`, and guessing
-`false`. -/
-private def trivialVrfAdversary : VRFAdversary where
-  choose _ _ := pure (0, [])
-  guess _ _ := pure false
+/-- Adaptive VRF adversary making one evaluation oracle query on `0`, adapting `xStar ∈ {1, 2}`
+from the oracle reply, threading `inWord` and oracle response bits into `stateWord`, and reading
+`(yStarWord, stateWord)` in `guess`. -/
+private def queryVrfAdversary : VRFAdversary where
+  choose _ inWord := do
+    let resp ← List.take 1 <$> ProbOracleComp.query ((), [])
+    return (if resp.headD false then 2 else 1, List.take 1 inWord ++ resp)
+  guess _ p := pure (p.1.headD false == p.2.headD false)
 
-private theorem trivialVrfAdversary_isPPT : trivialVrfAdversary.IsPPT := by
-  unfold VRFAdversary.IsPPT IsOraclePPT trivialVrfAdversary
-  refine ⟨?_, ?_⟩ <;> fun_prop
+private theorem queryVrfAdversary_isPPT : queryVrfAdversary.IsPPT := by
+  unfold VRFAdversary.IsPPT IsOraclePPT queryVrfAdversary
+  refine ⟨?_, ?_⟩
+  · apply IsOraclePPTOn.bind_with (middle := encBits)
+    · fun_prop
+    · let E := encProd (encProd encUnary encBits) encBits
+      have hresp : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => q.2) E encBits :=
+        ComputableInPolyTime.snd _ _
+      have hin : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => q.1.2) E encBits :=
+        by fun_prop
+      have hhead := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
+        hresp
+      have hxStar : ComputableInPolyTime
+          (fun q : (ℕ × List Bool) × List Bool => if q.2.headD false then 2 else 1) E encNat :=
+        (ComputableInPolyTime.ite_decide (.decide_eq' hhead (.const true))
+          (.const 2) (.const 1)).of_enc_eq fun _ => congrArg encNat (by simp)
+      have htake := ComputableInPolyTime.bitsTakeWithInput hin (.const 1)
+      have hst : ComputableInPolyTime
+          (fun q : (ℕ × List Bool) × List Bool => List.take 1 q.1.2 ++ q.2) E encBits :=
+        ComputableInPolyTime.bitsAppend htake hresp
+      exact (hxStar.prod hst).isOraclePPTOn
+  · let G := encProd encUnary (encProd encBits encBits)
+    have h1 : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.1) G encBits := by
+      fun_prop
+    have h2 : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) G encBits := by
+      fun_prop
+    have hb1 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp h1
+    have hb2 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp h2
+    exact (hb1.beq hb2).isPPTOn
 
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
@@ -285,38 +218,21 @@ private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p �
 private def bertrandPrime (n : ℕ) : primePairing.G₀.Desc :=
   ⟨(exists_bertrandPrime n).choose, (exists_bertrandPrime n).choose_spec.1⟩
 
-private theorem inv_order_bertrandPrime_le (n : ℕ) :
-    (primePairing.G₀.order (bertrandPrime n) : ℝ≥0)⁻¹ ≤ (1 : ℝ≥0) / 2 ^ n := by
-  have hgt : 2 ^ n < (exists_bertrandPrime n).choose := (exists_bertrandPrime n).choose_spec.2.1
-  have h2pos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := pow_pos (by norm_num) n
-  have hle : ((2 : ℝ≥0) ^ n) ≤ (primePairing.G₀.order (bertrandPrime n) : ℝ≥0) := by
-    exact_mod_cast hgt.le
-  rw [one_div]
-  exact inv_anti₀ h2pos hle
-
--- Discharging the unary polynomial-time bound for `B n = n + 1`, the degree hypothesis
--- `B n ≤ degree n`, and the inverse-order bound via Bertrand primes leaves only the `QDBDHI`
--- premise on `primePairing` (which fails on `ZMod p` as witnessed by `not_qDbdhi_const`).
+-- Discharging the unary polynomial-time bound for `B n = n + 1` and `B n ≤ degree n` leaves only
+-- the `QDBDHI` premise on `primePairing` (which fails on `ZMod p` as witnessed by
+-- `not_qDbdhi_const`).
 example
     (hQDBDHI : primePairing.QDBDHI (fun n => n + 1) fun n => PMF.pure (bertrandPrime n)) :
     Negligible fun n => Game.advantage
       (dyVrfRealGame primePairing (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) trivialVrfAdversary n)
+        (fun n => PMF.pure (bertrandPrime n)) queryVrfAdversary n)
       (dyVrfIdealGame primePairing (fun n => n + 1)
-        (fun n => PMF.pure (bertrandPrime n)) trivialVrfAdversary n) := by
+        (fun n => PMF.pure (bertrandPrime n)) queryVrfAdversary n) := by
   have hB : ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary :=
     ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (.const 1)
   have hdeg : ∀ᶠ n in Filter.atTop, n + 1 ≤ n + 1 :=
     Filter.Eventually.of_forall fun _ => le_rfl
-  have horder : ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
-      ∀ᶠ n in Filter.atTop, ∀ d ∈ (PMF.pure (bertrandPrime n)).support,
-        (primePairing.G₀.order d : ℝ≥0)⁻¹ ≤ ε n := by
-    refine ⟨fun n => (1 : ℝ≥0) / 2 ^ n, negligible_one_div_two_pow,
-      Filter.Eventually.of_forall fun n d hd => ?_⟩
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
-    subst hd
-    exact inv_order_bertrandPrime_le n
-  exact QDBDHI.dyVrfSecure primePairing hB hdeg horder hQDBDHI
-    trivialVrfAdversary trivialVrfAdversary_isPPT
+  exact QDBDHI.dyVrfPreChallengeSecure primePairing hB hdeg hQDBDHI
+    queryVrfAdversary queryVrfAdversary_isPPT
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity

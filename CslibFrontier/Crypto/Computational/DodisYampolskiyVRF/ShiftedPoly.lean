@@ -25,14 +25,11 @@ evaluating polynomials in the exponent of `P.G₀` from precomputed powers
 
 ## Main definitions
 
-- `Cslib.Crypto.DodisYampolskiyVRF.polyMulLinear`
-- `Cslib.Crypto.DodisYampolskiyVRF.shiftedRoots`
 - `Cslib.Crypto.DodisYampolskiyVRF.shiftedLinearPoly`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalPowers₀`
 
 ## Main results
 
-- `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_polyMulLinear`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_none`
 - `Cslib.Crypto.DodisYampolskiyVRF.evalCoeffList_shiftedLinearPoly_some`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_shiftedLinearPoly`
@@ -48,18 +45,14 @@ namespace Cslib.Crypto.DodisYampolskiyVRF
 
 open Cslib.Crypto.PairingGroupFamily
 
-/-- Multiplies a polynomial given by its coefficient list `p` (constant term first) by the linear
-polynomial `X + c`, reducing every coefficient modulo `q`. -/
-@[expose] def polyMulLinear (q c : ℕ) (p : List ℕ) : List ℕ :=
+private def polyMulLinear (q c : ℕ) (p : List ℕ) : List ℕ :=
   ((0 :: p).zip ((p.map fun a => c * a % q) ++ [0])).map fun ab => (ab.1 + ab.2) % q
 
-/-- Multiplying a coefficient list `p` by a linear factor increases its length by `1`. -/
-theorem length_polyMulLinear (q c : ℕ) (p : List ℕ) :
+private lemma length_polyMulLinear (q c : ℕ) (p : List ℕ) :
     (polyMulLinear q c p).length = p.length + 1 := by
   simp [polyMulLinear]
 
-/-- Every coefficient produced by `polyMulLinear q c p` is strictly less than `q` when `0 < q`. -/
-theorem mem_polyMulLinear_lt {q c : ℕ} (hq : 0 < q) {p : List ℕ} {a : ℕ}
+private lemma mem_polyMulLinear_lt {q c : ℕ} (hq : 0 < q) {p : List ℕ} {a : ℕ}
     (ha : a ∈ polyMulLinear q c p) : a < q := by
   simp only [polyMulLinear, List.mem_map] at ha
   obtain ⟨ab, _, rfl⟩ := ha
@@ -90,9 +83,7 @@ private lemma evalCoeffList_map_mul_append_zero {q : ℕ} [NeZero q] (c : ℕ) (
     rw [evalCoeffList_map_mul_append_zero c α p]
     ring
 
-/-- Evaluating `polyMulLinear q c p` at `α : ZMod q` multiplies the evaluation of `p` by
-`α + c`. -/
-theorem evalCoeffList_polyMulLinear {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ) (α : ZMod q) :
+private lemma evalCoeffList_polyMulLinear {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ) (α : ZMod q) :
     Polynomial.evalCoeffList α ((polyMulLinear q c p).map Nat.cast) =
       (α + (c : ZMod q)) * Polynomial.evalCoeffList α (p.map Nat.cast) := by
   unfold polyMulLinear
@@ -100,9 +91,7 @@ theorem evalCoeffList_polyMulLinear {q : ℕ} [NeZero q] (c : ℕ) (p : List ℕ
   simp only [List.map_cons, Nat.cast_zero, Polynomial.evalCoeffList_cons, zero_add]
   ring
 
-/-- Candidate root offsets `(j - xGuess) mod q` for `j < bound`,
-skipping `xGuess` and `skipSecond`. -/
-@[expose] def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
+private def shiftedRoots (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   ((List.range bound).filter fun j =>
     decide (j ≠ xGuess) && match skipSecond with
       | none => true
@@ -110,7 +99,7 @@ skipping `xGuess` and `skipSecond`. -/
 
 /-- Builds the coefficient list modulo `q` of
 `∏_{j < bound, j ≠ xGuess, j ∉ skipSecond} (X + j - xGuess)`. -/
-@[expose] def shiftedLinearPoly (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
+def shiftedLinearPoly (q bound xGuess : ℕ) (skipSecond : Option ℕ) : List ℕ :=
   (shiftedRoots q bound xGuess skipSecond).foldl
     (fun acc c => polyMulLinear q c acc) [1 % q]
 
@@ -137,26 +126,6 @@ theorem length_shiftedLinearPoly_le (q bound xGuess : ℕ) (skipSecond : Option 
   simp only [List.length_singleton]
   have h := length_shiftedRoots_le q bound xGuess skipSecond
   omega
-
-private lemma mem_foldl_polyMulLinear_lt {q : ℕ} (hq : 0 < q) (cs : List ℕ) :
-    ∀ (init : List ℕ), (∀ a ∈ init, a < q) →
-      ∀ a ∈ cs.foldl (fun acc c => polyMulLinear q c acc) init, a < q := by
-  induction cs with
-  | nil => exact fun _ hinit _ ha => hinit _ ha
-  | cons c cs ih =>
-    exact fun init _ _ ha =>
-      ih (polyMulLinear q c init) (fun _ hb => mem_polyMulLinear_lt hq hb) _ ha
-
-/-- Every coefficient produced by `shiftedLinearPoly` is strictly less than `q` when `0 < q`. -/
-theorem mem_shiftedLinearPoly_lt {q : ℕ} (hq : 0 < q) (bound xGuess : ℕ)
-    (skipSecond : Option ℕ) :
-    ∀ a ∈ shiftedLinearPoly q bound xGuess skipSecond, a < q := by
-  unfold shiftedLinearPoly
-  refine mem_foldl_polyMulLinear_lt hq _ [1 % q] ?_
-  intro a ha
-  simp only [List.mem_singleton] at ha
-  subst ha
-  exact Nat.mod_lt 1 hq
 
 private lemma evalCoeffList_foldl_polyMulLinear {q : ℕ} [NeZero q] (α : ZMod q) :
     ∀ (cs init : List ℕ),
@@ -434,7 +403,7 @@ theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List 
 
 /-- Evaluates a polynomial given by `coeffs` in the exponent of `P.G₀`, given the encoded powers
 `powersWords` of `P.G₀.generator d`. -/
-@[expose] def evalPowers₀ (P : PairingGroupFamily) (d : P.G₀.Desc) (coeffs : List ℕ)
+def evalPowers₀ (P : PairingGroupFamily) (d : P.G₀.Desc) (coeffs : List ℕ)
     (powersWords : List (List Bool)) : List Bool :=
   (coeffs.zip powersWords).foldl
     (fun acc cw => P.G₀.add (d, acc, P.G₀.smul (d, cw.1, cw.2)))

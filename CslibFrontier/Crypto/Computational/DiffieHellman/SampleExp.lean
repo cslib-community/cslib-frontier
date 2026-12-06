@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
 
@@ -174,10 +175,7 @@ theorem advantage_bind_sampleExp_of_eq_of_ne (n : ℕ) (d : F.Desc) (x₀ : ZMod
 /-- Every exponent in the support of `F.sampleExp n d` is strictly less than `F.order d`. -/
 theorem lt_order_of_mem_support_sampleExp {n : ℕ} {d : F.Desc} {a : ℕ}
     (ha : a ∈ (ProbComp.eval (F.sampleExp n d)).support) :
-    a < F.order d := by
-  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map,
-    PMF.mem_support_map_iff] at ha
-  obtain ⟨b, _, rfl⟩ := ha
-  exact Nat.mod_lt b (F.prime_order d).pos
+    a < F.order d :=
+  ProbComp.lt_of_mem_support_sampleModNat (F.prime_order d).pos ha
 
 end Cslib.Crypto.PrimeOrderGroupFamily
