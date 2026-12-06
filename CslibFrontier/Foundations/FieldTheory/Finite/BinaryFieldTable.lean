@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -22,6 +23,8 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 * `Cslib.BinaryField.powerMulTable`: the power-basis multiplication table for a supplied modulus.
 * `Cslib.BinaryField.fieldTable`: the multiplication table in degree `w`.
 * `Cslib.BinaryField.powerWord`: coordinate powering by repeated multiplication against a table.
+* `Cslib.BinaryField.exactOrder`: test a proposed positive multiplicative order from coordinates.
+* `Cslib.BinaryField.findPrimitiveCode`: search for a primitive modulus at a given cardinality.
 
 ## Main results
 
@@ -30,6 +33,10 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 * `Cslib.BinaryField.isMulTable_fieldTable`: correctness of the table for every nonzero degree.
 * `Cslib.BinaryField.fieldOfBits_powerWord`: coordinate powering evaluates to exponentiation in
   `BinaryField w`.
+* `Cslib.BinaryField.exactOrder_iff`: correctness of the order test for a supplied multiplication
+  table in a basis whose first coordinate represents one.
+* `Cslib.BinaryField.exists_findPrimitiveCode`: the search returns a correct modulus code at
+  every positive degree.
 -/
 
 @[expose] public section
@@ -124,27 +131,156 @@ theorem equivBits_fieldOfBits (hw : w ≠ 0) (a : List Bool) (j : Fin w) :
     BinaryField.equivBits hw (fieldOfBits (BinaryField.basis hw) a) j = a.getD j false := by
   rw [BinaryField.equivBits_apply, repr_fieldOfBits, RingEquiv.apply_symm_apply]
 
-/-- The coordinates `[true]` are those of `1`. -/
-theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 := by
-  rw [fieldOfBits, ofBits, Fintype.sum_eq_single ⟨0, Nat.pos_of_ne_zero hw⟩]
-  · simp [BinaryField.basis_apply, bitEquiv_symm_true]
+/-- In a basis of powers of `α`, the coordinate word `[true]` represents one. -/
+private theorem fieldOfBits_one_of_powers {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (hn : 0 < n) (α : F) (b : Module.Basis (Fin n) (ZMod 2) F)
+    (hb : ∀ i, b i = α ^ i.val) : fieldOfBits b [true] = 1 := by
+  rw [fieldOfBits, ofBits, Fintype.sum_eq_single ⟨0, hn⟩]
+  · simp [hb, bitEquiv_symm_true]
   · intro u hu
     have : (u : ℕ) ≠ 0 := fun h => hu (Fin.ext h)
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero this
     simp [hk, bitEquiv_symm_false]
 
+/-- The coordinates `[true]` are those of `1`. -/
+theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 :=
+  fieldOfBits_one_of_powers (Nat.pos_of_ne_zero hw) _ _ (BinaryField.basis_apply hw)
+
+/-- Evaluating a degree-width coefficient word in the generator gives its power-basis decoding. -/
+theorem fieldOfBits_eq_aeval_of_powers {A : Type*} [CommSemiring A] [Algebra (ZMod 2) A]
+    {n : ℕ} (α : A) (b : Module.Basis (Fin n) (ZMod 2) A)
+    (hb : ∀ i, b i = α ^ i.val) {a : List Bool} (ha : a.length = n) :
+    fieldOfBits b a = aeval α (polyOfBits a) := by
+  simp only [fieldOfBits, ofBits, aeval_polyOfBits, ha, Finset.sum_range, hb]
+
 /-- A power in coordinates, starting at the unit and multiplying `i` times by `x`. -/
 def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
   (fun z => fieldMul tab z x)^[i] [true]
 
+/-- Coordinate powering evaluates to exponentiation for a multiplication table whose unit is
+represented by the word `[true]`. -/
+theorem fieldOfBits_powerWord_of_isMulTable {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htable : IsMulTable B tab) (hone : fieldOfBits B [true] = 1) (x : List Bool) (i : ℕ) :
+    fieldOfBits B (powerWord tab x i) = fieldOfBits B x ^ i := by
+  induction i with
+  | zero => simpa only [powerWord, Function.iterate_zero, id_eq, pow_zero] using hone
+  | succ i ih =>
+    rw [powerWord, Function.iterate_succ_apply', ← powerWord, fieldOfBits_fieldMul htable,
+      ih, pow_succ]
+
 /-- Coordinate powering evaluates to exponentiation in the canonical binary field. -/
 theorem fieldOfBits_powerWord {w : ℕ} (hw : w ≠ 0) (x : List Bool) (i : ℕ) :
     fieldOfBits (basis hw) (powerWord (fieldTable w) x i) =
-      fieldOfBits (basis hw) x ^ i := by
-  induction i with
-  | zero => simp [powerWord, fieldOfBits_one hw]
-  | succ i ih =>
-    rw [powerWord, Function.iterate_succ_apply', ← powerWord,
-      fieldOfBits_fieldMul (isMulTable_fieldTable hw), ih, pow_succ]
+      fieldOfBits (basis hw) x ^ i :=
+  fieldOfBits_powerWord_of_isMulTable (isMulTable_fieldTable hw) (fieldOfBits_one hw) x i
+
+/-- Compare a coordinate word with the unit in the supplied width, padding missing bits by
+zero and discarding excess bits. -/
+def wordIsOne (n : ℕ) (w : List Bool) : Bool :=
+  (List.range n).all fun i => w.getD i false == [true].getD i false
+
+private theorem wordIsOne_iff {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} (hone : fieldOfBits B [true] = 1) (w : List Bool) :
+    wordIsOne n w = true ↔ fieldOfBits B w = 1 := by
+  simp only [wordIsOne, List.all_eq_true, List.mem_range, beq_iff_eq]
+  rw [← hone, ← B.repr.injective.eq_iff, Finsupp.ext_iff, Fin.forall_iff]
+  simp only [repr_fieldOfBits, bitEquiv.symm.injective.eq_iff]
+
+/-- Test a proposed positive order `d` by checking the `d`th power against the unit word and
+checking that every smaller positive power differs from it. At `d = 0` the test is vacuous. -/
+def exactOrder (n : ℕ) (tab : List (List (List Bool))) (d : ℕ) (w : List Bool) : Bool :=
+  wordIsOne n (powerWord tab w d) &&
+    (List.range d).all fun i => i == 0 || !wordIsOne n (powerWord tab w i)
+
+/-- The positive order test is sound and complete for any valid multiplication table when
+`[true]` represents the field unit. -/
+theorem exactOrder_iff {F : Type*} [Field F] [Algebra (ZMod 2) F] {n d : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htable : IsMulTable B tab) (hone : fieldOfBits B [true] = 1) (hd : 0 < d) (w : List Bool) :
+    exactOrder n tab d w = true ↔ orderOf (fieldOfBits B w) = d := by
+  simp only [exactOrder, Bool.and_eq_true, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+    beq_iff_eq, Bool.not_eq_true', ← Bool.not_eq_true, wordIsOne_iff hone,
+    fieldOfBits_powerWord_of_isMulTable htable hone, orderOf_eq_iff hd]
+  grind
+
+private theorem exactOrder_root_iff {l : List Bool}
+    (hirr : Irreducible (polyOfBits (l ++ [true]))) {d : ℕ} (hd : 0 < d) :
+    exactOrder l.length (powerMulTable (l ++ [true])) d
+        (modBits (l ++ [true]) [false, true]) = true ↔
+      orderOf (AdjoinRoot.root (polyOfBits (l ++ [true]))) = d := by
+  let p := polyOfBits (l ++ [true])
+  let : Fact (Irreducible p) := ⟨hirr⟩
+  have hp : p.Monic := monic_of_ne_zero hirr.ne_zero
+  have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
+  let b := (AdjoinRoot.powerBasis' hp).basis.reindex (finCongr hdeg)
+  let α := AdjoinRoot.root p
+  have hb (i : Fin l.length) : b i = α ^ i.val := by
+    rw [Module.Basis.reindex_apply, (AdjoinRoot.powerBasis' hp).basis_eq_pow]
+    rfl
+  have hl : 0 < l.length := hdeg ▸ hirr.natDegree_pos
+  have hz : aeval α p = 0 := by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]
+  have htab := isMulTable_powerMulTable rfl α hz b hb
+  rw [exactOrder_iff htab (fieldOfBits_one_of_powers hl α b hb) hd,
+    fieldOfBits_eq_aeval_of_powers α b hb (length_modBits l _), AdjoinRoot.aeval_eq,
+    mk_polyOfBits_modBits]
+  rw [show polyOfBits [false, true] = X from (polyOfBits_bits 2).trans polyOfCode_two,
+    AdjoinRoot.mk_X]
+
+/-- Find the first binary polynomial code below `2 * q` of degree `⌊log₂ q⌋` with an
+irreducible modulus whose root has order `q - 1`. The intended cardinalities are `q = 2 ^ s`
+with `s > 0`. -/
+def findPrimitiveCode (q : ℕ) : Option ℕ :=
+  (List.range (2 * q)).find? fun m =>
+    Nat.log 2 m == Nat.log 2 q && isIrreducibleCode m &&
+      exactOrder (Nat.log 2 q) (powerMulTable m.bits) (q - 1) (modBits m.bits [false, true])
+
+private theorem findPrimitiveCode_test {s m : ℕ} (hs : s ≠ 0) :
+    (Nat.log 2 m == Nat.log 2 (2 ^ s) && isIrreducibleCode m &&
+      exactOrder (Nat.log 2 (2 ^ s)) (powerMulTable m.bits) (2 ^ s - 1)
+        (modBits m.bits [false, true])) = true ↔
+      Irreducible (polyOfCode m) ∧ (polyOfCode m).natDegree = s ∧
+        orderOf (AdjoinRoot.root (polyOfCode m)) + 1 = 2 ^ s := by
+  have hs' : 1 < 2 ^ s := one_lt_pow₀ one_lt_two hs
+  simp only [Nat.log_pow one_lt_two, Bool.and_eq_true, beq_iff_eq, isIrreducibleCode_iff]
+  rcases em (Irreducible (polyOfCode m)) with hirr | hirr
+  · have hm : m ≠ 0 := fun h => hirr.ne_zero (h ▸ polyOfCode_zero)
+    obtain ⟨l, hl⟩ := exists_bits_eq_append_true hm
+    have hp : polyOfBits (l ++ [true]) = polyOfCode m := hl ▸ polyOfBits_bits m
+    have hlen : l.length = Nat.log 2 m := by
+      rw [← natDegree_polyOfBits_append_true, hp, natDegree_polyOfCode hm]
+    simp only [hirr, true_and, and_true, natDegree_polyOfCode hm]
+    refine and_congr_right fun h => ?_
+    have hd : 0 < 2 ^ s - 1 := by omega
+    have htest := exactOrder_root_iff (show Irreducible (polyOfBits (l ++ [true])) by rwa [hp]) hd
+    rw [hlen.trans h] at htest
+    rw [← hp, hl, htest]
+    omega
+  · simp [hirr]
+
+/-- At cardinality `2 ^ s` for `s > 0`, the search returns a code of an irreducible
+degree-`s` polynomial whose quotient root has multiplicative order `2 ^ s - 1`. -/
+theorem exists_findPrimitiveCode {s : ℕ} (hs : s ≠ 0) :
+    ∃ m < 2 ^ (s + 1), findPrimitiveCode (2 ^ s) = some m ∧
+      Irreducible (polyOfCode m) ∧ (polyOfCode m).natDegree = s ∧
+        orderOf (AdjoinRoot.root (polyOfCode m)) + 1 = 2 ^ s := by
+  obtain ⟨p, _, hp, hdeg, g, hg, horder⟩ := exists_primitive_binary_modulus hs
+  rw [← orderOf_units, hg] at horder
+  obtain ⟨m, rfl⟩ := polyOfCode_surjective p
+  have hm : m ≠ 0 := fun h => hp.ne_zero (h ▸ polyOfCode_zero)
+  have hlt : m < 2 ^ (s + 1) := by
+    rw [← hdeg, natDegree_polyOfCode hm]
+    exact Nat.lt_pow_succ_log_self one_lt_two m
+  unfold findPrimitiveCode
+  rw [← pow_succ']
+  generalize hfind : (List.range (2 ^ (s + 1))).find? _ = result
+  cases result with
+  | some j =>
+    have htest := List.find?_some hfind
+    exact ⟨j, List.mem_range.mp (List.mem_of_find?_eq_some hfind), rfl,
+      (findPrimitiveCode_test hs).1 htest⟩
+  | none =>
+    exact ((List.find?_eq_none.1 hfind) m (List.mem_range.mpr hlt)
+      ((findPrimitiveCode_test hs).2 ⟨hp, hdeg, horder⟩)).elim
 
 end Cslib.BinaryField

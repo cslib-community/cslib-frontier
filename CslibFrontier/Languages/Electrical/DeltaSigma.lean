@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.NumberTheory.Chebyshev
 public import Mathlib.RingTheory.PowerSeries.Basic
+import CslibFrontier.Foundations.Data.Int.Residue
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Choose.Vandermonde
@@ -108,6 +109,11 @@ convention.
 * `EFM1.runOutput_eq`: the first-order error-feedback modulator is the first-order MASH.
 * `EFM2.noise_transfer` and `EFM2.output_mem_Icc`: `M · Y = X + (1 − z⁻¹)² · E`, and the output
   stays in `[−1, 2]`, the range of the second-order MASH.
+* `EFM2.minimalPeriod_zero` and `EFM2.minimalPeriod_dvd`: from the zero state `EFM2` has the
+  period of the second-order MASH, `MASH.period 2 (M / gcd F M)`, and from any errors in
+  `(−M, 0]` its period divides `MASH.period 2 M`. Modulo `M`, `e(n−2) − e(n−1)` and `−e(n−1)`
+  are the two accumulators of a second-order MASH, so both follow from the MASH results; the
+  error interval recovers the errors from their residues.
 
 Only the offsets of the fractional spurs follow from these results: a sequence of period `P`
 has spectral lines at multiples of `f_PFD / P` only. Their amplitudes and dithering are outside
@@ -1433,6 +1439,25 @@ theorem noise_transfer (M : ℕ) (x : ℕ → ℤ) :
     simp only [step]
     ring
 
+/-- The errors stay in `(−M, 0]`, whatever the input. -/
+private theorem runState_mem {M : ℕ} (x : ℕ → ℤ) {s : State}
+    (hs1 : -(M : ℤ) < s.e1 ∧ s.e1 ≤ 0) (hs2 : -(M : ℤ) < s.e2 ∧ s.e2 ≤ 0) (n : ℕ) :
+    (-(M : ℤ) < (runState (step M) x s n).e1 ∧ (runState (step M) x s n).e1 ≤ 0) ∧
+      (-(M : ℤ) < (runState (step M) x s n).e2 ∧ (runState (step M) x s n).e2 ≤ 0) := by
+  have hM' : (0 : ℤ) < M := by linarith [hs1.1, hs1.2]
+  induction n with
+  | zero => exact ⟨hs1, hs2⟩
+  | succ n ih =>
+    refine ⟨?_, ih.1⟩
+    simp only [runState_succ, step]
+    have h1 := Int.emod_nonneg (x n - 2 * (runState (step M) x s n).e1 +
+      (runState (step M) x s n).e2) hM'.ne'
+    have h2 := Int.emod_lt_of_pos (x n - 2 * (runState (step M) x s n).e1 +
+      (runState (step M) x s n).e2) hM'
+    have h3 := Int.mul_ediv_add_emod (x n - 2 * (runState (step M) x s n).e1 +
+      (runState (step M) x s n).e2) M
+    constructor <;> linarith
+
 /-- **Output range of the second-order error-feedback modulator.** For `0 < M`, inputs in
 `[0, M]` and initial errors in `(−M, 0]`, every output lies in `[−1, 2]`, the range of the
 second-order MASH modulator. -/
@@ -1440,22 +1465,7 @@ theorem output_mem_Icc {M : ℕ} (hM : 0 < M) {x : ℕ → ℤ} (hx : ∀ n, 0 �
     {s : State} (hs1 : -(M : ℤ) < s.e1 ∧ s.e1 ≤ 0) (hs2 : -(M : ℤ) < s.e2 ∧ s.e2 ≤ 0) (n : ℕ) :
     runOutput (step M) x s n ∈ Set.Icc (-1 : ℤ) 2 := by
   have hM' : (0 : ℤ) < M := by exact_mod_cast hM
-  have hinv : ∀ n, (-(M : ℤ) < (runState (step M) x s n).e1 ∧ (runState (step M) x s n).e1 ≤ 0) ∧
-      (-(M : ℤ) < (runState (step M) x s n).e2 ∧ (runState (step M) x s n).e2 ≤ 0) := by
-    intro n
-    induction n with
-    | zero => exact ⟨hs1, hs2⟩
-    | succ n ih =>
-      refine ⟨?_, ih.1⟩
-      simp only [runState_succ, step]
-      have h1 := Int.emod_nonneg (x n - 2 * (runState (step M) x s n).e1 +
-        (runState (step M) x s n).e2) hM'.ne'
-      have h2 := Int.emod_lt_of_pos (x n - 2 * (runState (step M) x s n).e1 +
-        (runState (step M) x s n).e2) hM'
-      have h3 := Int.mul_ediv_add_emod (x n - 2 * (runState (step M) x s n).e1 +
-        (runState (step M) x s n).e2) M
-      constructor <;> linarith
-  obtain ⟨⟨h1, h1'⟩, ⟨h2, h2'⟩⟩ := hinv n
+  obtain ⟨⟨h1, h1'⟩, ⟨h2, h2'⟩⟩ := runState_mem x hs1 hs2 n
   simp only [runOutput, step, Set.mem_Icc]
   constructor
   · rw [Int.le_ediv_iff_mul_le hM']
@@ -1464,6 +1474,129 @@ theorem output_mem_Icc {M : ℕ} (hM : 0 < M) {x : ℕ → ℤ} (hx : ∀ n, 0 �
       rw [Int.ediv_lt_iff_lt_mul hM']
       linarith [(hx n).2]
     omega
+
+/-! ### Period of the second-order error-feedback modulator -/
+
+/-- The accumulators of the second-order MASH that track a state of `EFM2`: the residues modulo
+`M` of `d = e(n−2) − e(n−1)` and `a = −e(n−1)`. -/
+private def macc (M : ℕ) (s : State) : List ℕ :=
+  [((s.e2 - s.e1) % (M : ℤ)).toNat, ((-s.e1) % (M : ℤ)).toNat]
+
+/-- The second-order MASH state with accumulators `macc M s` and cleared registers. -/
+private def toMASH (M : ℕ) (s : State) : List MASH.Stage := (macc M s).map fun a => ⟨a, 0⟩
+
+private theorem map_acc_toMASH (M : ℕ) (s : State) :
+    (toMASH M s).map MASH.Stage.acc = macc M s := by
+  simp [toMASH, Function.comp_def]
+
+private theorem toMASH_acc_lt {M : ℕ} (hM : 0 < M) (s : State) :
+    ∀ u ∈ toMASH M s, u.acc < M := by
+  have h : ∀ a : ℤ, (a % (M : ℤ)).toNat < M := fun _ => Int.natMod_lt hM.ne'
+  simp [toMASH, macc, h]
+
+/-- **One cycle of `EFM2` is one cycle of the second-order MASH on `macc`**: modulo `M`, the
+new error gives `d ↦ d + x` and `a ↦ a + (d + x)`, whatever the registers of the MASH state. -/
+private theorem macc_step {M : ℕ} (hM : 0 < M) (x : ℕ) (s : State) {ss : List MASH.Stage}
+    (h : ss.map MASH.Stage.acc = macc M s) :
+    (MASH.step M x ss).2.map MASH.Stage.acc = macc M (step M (x : ℤ) s).2 := by
+  rcases ss with _ | ⟨u₁, _ | ⟨u₂, _ | ⟨_, _⟩⟩⟩ <;>
+    simp only [macc, List.map_cons, List.map_nil, List.cons.injEq, reduceCtorEq, and_true,
+      and_false] at h
+  obtain ⟨h₁, h₂⟩ := h
+  have a₁ : (u₁.acc : ℤ) = (s.e2 - s.e1) % M := by rw [h₁, Int.natCast_toNat_emod hM]
+  have a₂ : (u₂.acc : ℤ) = (-s.e1) % M := by rw [h₂, Int.natCast_toNat_emod hM]
+  set q := ((x : ℤ) - 2 * s.e1 + s.e2) / M
+  have c₁ : (((u₁.acc + x) % M : ℕ) : ℤ) = (s.e1 - (M * q - (x - 2 * s.e1 + s.e2))) % M := by
+    push_cast
+    rw [a₁, Int.emod_add_emod, show s.e1 - (M * q - (x - 2 * s.e1 + s.e2)) =
+      s.e2 - s.e1 + x + M * -q by ring, Int.add_mul_emod_self_left]
+  have c₂ : (((u₂.acc + (u₁.acc + x) % M) % M : ℕ) : ℤ) =
+      (-(M * q - (x - 2 * s.e1 + s.e2))) % M := by
+    rw [Int.natCast_mod, Nat.cast_add, c₁, a₂, ← Int.add_emod]
+    congr 1
+    ring
+  simp only [MASH.step, macc, step, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+  exact ⟨by rw [← Int.toNat_natCast ((u₁.acc + x) % M), c₁],
+    by rw [← Int.toNat_natCast ((u₂.acc + (u₁.acc + x) % M) % M), c₂]⟩
+
+/-- `EFM2` from `s` runs as the second-order MASH from `toMASH M s`, on the accumulators. -/
+private theorem macc_runState {M : ℕ} (hM : 0 < M) (F : ℕ) (s : State) (t : ℕ) :
+    (runState (MASH.step M) (fun _ => F) (toMASH M s) t).map MASH.Stage.acc =
+      macc M (runState (step M) (fun _ => (F : ℤ)) s t) := by
+  induction t with
+  | zero => exact map_acc_toMASH M s
+  | succ t ih => exact macc_step hM F _ ih
+
+/-- Errors in `(−M, 0]` are determined by `macc`. -/
+private theorem eq_of_macc_eq {M : ℕ} {s s' : State}
+    (hs1 : -(M : ℤ) < s.e1 ∧ s.e1 ≤ 0) (hs2 : -(M : ℤ) < s.e2 ∧ s.e2 ≤ 0)
+    (hs1' : -(M : ℤ) < s'.e1 ∧ s'.e1 ≤ 0) (hs2' : -(M : ℤ) < s'.e2 ∧ s'.e2 ≤ 0)
+    (h : macc M s = macc M s') : s = s' := by
+  have hM : 0 < M := by have := hs1.1; have := hs1.2; omega
+  simp only [macc, List.cons.injEq, and_true] at h
+  obtain ⟨hd, ha⟩ := h
+  have ha' := congrArg (fun n : ℕ => (n : ℤ)) ha
+  have hd' := congrArg (fun n : ℕ => (n : ℤ)) hd
+  simp only [Int.natCast_toNat_emod hM] at ha' hd'
+  rw [Int.emod_eq_of_lt (by omega) (by omega), Int.emod_eq_of_lt (by omega) (by omega)] at ha'
+  have e1 : s.e1 = s'.e1 := by omega
+  rw [e1] at hd'
+  rw [sub_eq_add_neg, sub_eq_add_neg] at hd'
+  have h2 : -s.e2 ≡ -s'.e2 [ZMOD M] := (Int.ModEq.add_right_cancel' (-s'.e1) hd').neg
+  rw [Int.ModEq, Int.emod_eq_of_lt (by omega) (by omega),
+    Int.emod_eq_of_lt (by omega) (by omega)] at h2
+  have e2 : s.e2 = s'.e2 := by omega
+  cases s
+  cases s'
+  simp_all
+
+/-- From errors in `(−M, 0]`, the state of `EFM2` is back after `t` cycles iff the accumulators of
+the second-order MASH from `toMASH M s` are. -/
+private theorem runState_eq_iff {M : ℕ} (F : ℕ) {s : State}
+    (hs1 : -(M : ℤ) < s.e1 ∧ s.e1 ≤ 0) (hs2 : -(M : ℤ) < s.e2 ∧ s.e2 ≤ 0) (t : ℕ) :
+    runState (step M) (fun _ => (F : ℤ)) s t = s ↔
+      (runState (MASH.step M) (fun _ => F) (toMASH M s) t).map MASH.Stage.acc =
+        (toMASH M s).map MASH.Stage.acc := by
+  have hM : 0 < M := by have := hs1.1; have := hs1.2; omega
+  rw [macc_runState hM, map_acc_toMASH]
+  obtain ⟨m1, m2⟩ := runState_mem (fun _ => (F : ℤ)) hs1 hs2 t
+  exact ⟨congrArg _, eq_of_macc_eq m1 m2 hs1 hs2⟩
+
+/-- **Period of the second-order error-feedback modulator.** For `0 < M` and a constant input
+`F`, the zero state of `EFM2` has minimal period `MASH.period 2 (M / gcd F M)`, the period of the
+second-order MASH: `M'` for odd `M'` and `2 M'` for even `M'`, with `M' = M / gcd F M`. Modulo
+`M`, `e(n−2) − e(n−1)` and `−e(n−1)` are the accumulators of a second-order MASH from reset, and
+these accumulators return exactly when the whole MASH state does (`MASH.minimalPeriod_reset`). -/
+theorem minimalPeriod_zero {M : ℕ} (hM : 0 < M) (F : ℕ) :
+    Function.minimalPeriod (fun s => (step M (F : ℤ) s).2) ⟨0, 0⟩ =
+      MASH.period 2 (M / Nat.gcd F M) := by
+  have h0 : toMASH M ⟨0, 0⟩ = MASH.reset 2 := by simp [toMASH, macc, MASH.reset]
+  have hper : ∀ t, Function.IsPeriodicPt (fun s => (step M (F : ℤ) s).2) t ⟨0, 0⟩ ↔
+      Function.IsPeriodicPt (fun s => (MASH.step M F s).2) t (MASH.reset 2) := by
+    intro t
+    rw [Function.IsPeriodicPt, Function.IsFixedPt, Function.IsPeriodicPt, Function.IsFixedPt,
+      ← runState_const, ← runState_const, runState_eq_iff F (by simp [hM]) (by simp [hM]), h0]
+    refine ⟨fun h => MASH.runState_reset_eq_reset hM 2 _ t fun u hu => ?_, fun h => by rw [h]⟩
+    have := List.mem_map_of_mem (f := MASH.Stage.acc) hu
+    rw [h] at this
+    simpa [MASH.reset] using this
+  rw [← MASH.minimalPeriod_reset hM F (by norm_num : 1 ≤ 2)]
+  exact Nat.dvd_antisymm
+    ((hper _).2 (Function.isPeriodicPt_minimalPeriod _ _)).minimalPeriod_dvd
+    ((hper _).1 (Function.isPeriodicPt_minimalPeriod _ _)).minimalPeriod_dvd
+
+/-- **From any state, the period divides `MASH.period 2 M`.** For a constant input `F` and
+initial errors in `(−M, 0]`, the state of `EFM2` is periodic from the start, with minimal
+period dividing `MASH.period 2 M` (`M` for odd `M`, `2 M` for even `M`): the accumulators of the
+corresponding second-order MASH return after that many cycles (`MASH.map_acc_runState_period`). -/
+theorem minimalPeriod_dvd {M : ℕ} (F : ℕ) {s : State}
+    (hs1 : -(M : ℤ) < s.e1 ∧ s.e1 ≤ 0) (hs2 : -(M : ℤ) < s.e2 ∧ s.e2 ≤ 0) :
+    Function.minimalPeriod (fun s => (step M (F : ℤ) s).2) s ∣ MASH.period 2 M := by
+  have hM : 0 < M := by have := hs1.1; have := hs1.2; omega
+  apply Function.IsPeriodicPt.minimalPeriod_dvd
+  rw [Function.IsPeriodicPt, Function.IsFixedPt, ← runState_const, runState_eq_iff F hs1 hs2]
+  have := MASH.map_acc_runState_period hM F (toMASH_acc_lt hM s) 1
+  rwa [one_mul, show (toMASH M s).length = 2 from rfl] at this
 
 end EFM2
 
