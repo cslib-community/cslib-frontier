@@ -13,8 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 /-!
 # Replays after halting
 
-A halted configuration of a fair-coin table ignores its coin
-(`Turing.MultiTapePTM.step_withCoin_of_halted`) and every further coin
+A halted configuration of a fair-coin table ignores every further coin
 (`Turing.MultiTapePTM.stepCoins_of_halted`). So a table that halts at its first step decides
 every coin string at once: the table `Turing.MultiTapePTM.acceptAll`, which emits `true` and
 halts, accepts all `2 ^ τ` coin strings of every positive length `τ`
@@ -26,8 +25,6 @@ halts, accepts all `2 ^ τ` coin strings of every positive length `τ`
 
 ## Main results
 
-* `Turing.MultiTapePTM.step_withCoin_of_halted`, `Turing.MultiTapePTM.stepCoins_of_halted`: a
-  halted configuration ignores its coins.
 * `Turing.MultiTapePTM.acceptCount_acceptAll`: `acceptAll` accepts every coin string of positive
   length.
 -/
@@ -37,20 +34,6 @@ public section
 namespace Turing.MultiTapePTM
 
 variable {k : ℕ} {Symbol State : Type} {input : List Symbol}
-
-/-- A halted configuration ignores its coin. -/
-theorem step_withCoin_of_halted (machine : MultiTapePTM k Symbol State)
-    {c : Cfg k Symbol State input} (h : c.Halted) (bit : Bool) :
-    (machine.withCoin bit).toTM.step c = c :=
-  MultiTapeTM.step_of_halt h
-
-/-- A halted configuration ignores any further coins. -/
-theorem stepCoins_of_halted (machine : MultiTapePTM k Symbol State)
-    {c : Cfg k Symbol State input} (h : c.Halted) (coins : List Bool) :
-    machine.stepCoins coins c = c := by
-  induction coins with
-  | nil => rfl
-  | cons bit coins ih => rw [stepCoins_cons, step_withCoin_of_halted machine h, ih]
 
 /-- The fair-coin table that emits `true` and halts at its first step, whatever the coin. -/
 @[expose] def acceptAll : MultiTapePTM 0 Bool Unit where

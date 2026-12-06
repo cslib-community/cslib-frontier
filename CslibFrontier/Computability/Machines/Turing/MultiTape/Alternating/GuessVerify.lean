@@ -150,7 +150,7 @@ theorem haltsWithin_succ {n : ℕ} {c : Cfg k Symbol State input} :
 /-- A time bound is halting within as many moves from the initial configuration. -/
 theorem runsInTime_iff_haltsWithin {t : ℕ} :
     atm.toPTM.toNTM.RunsInTime input t ↔ atm.HaltsWithin t (atm.toPTM.toNTM.initCfg input) :=
-  runsInTime_iff_stepCoins
+  atm.toPTM.runsInTime_iff_stepCoins
 
 /-- Along steps of `f` whose two moves agree, halting moves forward. -/
 theorem haltsWithin_add_iff_of_next_eq {f : Cfg k Symbol State input → Cfg k Symbol State input}
@@ -169,15 +169,11 @@ theorem haltsWithin_add_iff_of_next_eq {f : Cfg k Symbol State input → Cfg k S
 /-- **Halting within `n` moves is halting within more.** -/
 theorem HaltsWithin.mono {n n' : ℕ} {c : Cfg k Symbol State input} (h : atm.HaltsWithin n c)
     (hn : n ≤ n') : atm.HaltsWithin n' c := by
-  induction n generalizing n' c with
-  | zero =>
-    have hc := haltsWithin_zero.mp h
-    intro coins _
-    rw [stepCoins_of_halted atm hc]
-    exact hc
-  | succ n ih =>
-    obtain ⟨n', rfl⟩ : ∃ m, n' = m + 1 := ⟨n' - 1, by omega⟩
-    exact haltsWithin_succ.mpr fun b => ih (haltsWithin_succ.mp h b) (by omega)
+  intro coins hlen
+  have hhalt := h (coins.take n) (by simp [hlen, Nat.min_eq_left hn])
+  rw [← List.take_append_drop n coins, MultiTapePTM.stepCoins_append,
+    atm.toPTM.stepCoins_of_halted hhalt]
+  exact hhalt
 
 /-- A halted configuration halts within any number of moves. -/
 theorem haltsWithin_of_halted {n : ℕ} {c : Cfg k Symbol State input} (h : c.state = none) :
