@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
+module
+-- upstream: local-only (test)
+
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
 
 /-!
@@ -15,10 +18,12 @@ Behavioral checks for `GlobalRO.lean`:
   same key twice returns equal digests with probability `1`.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Crypto.UCGlobalRO
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
-open scoped NNReal ENNReal
+open scoped ENNReal
 
 /-! ### Concrete `gRO` hit, miss, and consistency behavior -/
 

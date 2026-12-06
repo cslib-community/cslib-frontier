@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Single-draw uniform bit-string sampler
