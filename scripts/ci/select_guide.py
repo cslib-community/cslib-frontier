@@ -175,7 +175,9 @@ def _read_word(text: str, pos: int) -> tuple[str | None, int]:
     return None, pos
 
 
-def _parse_module_ident(text: str, pos: int) -> tuple[str, int]:
+def _parse_module_ident(
+    text: str, pos: int, *, allow_quoted_dots: bool = False,
+) -> tuple[str, int]:
     """Parse a `.`-separated Lean `moduleIdent` (including `'`, Unicode, and safe `«...»` parts).
 
     Raises `AmbiguousHeader` on missing/malformed components, quoted components containing `.` or
@@ -196,7 +198,8 @@ def _parse_module_ident(text: str, pos: int) -> tuple[str, int]:
             if (
                 not part
                 or part in (".", "..")
-                or any(c in ("«", ".", "/", "\\", "\0", "\r", "\n", "\t") for c in part)
+                or ("." in part and not allow_quoted_dots)
+                or any(c in ("«", "/", "\\", "\0", "\r", "\n", "\t") for c in part)
             ):
                 raise AmbiguousHeader(f"unsupported quoted module component: {part!r}")
             parts.append(part)
@@ -230,7 +233,7 @@ class HeaderImport(NamedTuple):
 
 
 def parse_header_details_text(
-    text: str, *, reject_all_prefix: bool = True,
+    text: str, *, resolve_module_paths: bool = True,
 ) -> tuple[bool, list[HeaderImport]]:
     """Return `(has_module_kw, imports)` parsed from a Lean 4 module header.
 
@@ -239,7 +242,8 @@ def parse_header_details_text(
     nested `/- ... -/` block comments, full Lean identifier characters (`'`, `!`, `?`, `_`,
     Unicode letters/subscripts), and single-segment `«...»` escapes. Raises `AmbiguousHeader` on
     any unsupported continuation, malformed modifier ordering, or ambiguous quoted component.
-    The guide defaults to rejecting import names beginning with `all` conservatively.
+    Guide selection requires unambiguous paths. Advisory mode accepts quoted dots and treats
+    `all` as a modifier only at a token boundary.
     """
     imports: list[HeaderImport] = []
     pos = 0
@@ -313,14 +317,15 @@ def parse_header_details_text(
         if ended:
             raise AmbiguousHeader("missing module name after import")
         is_all = False
-        if text.startswith("all", cur) and (reject_all_prefix or _read_word(text, cur)[0] == "all"):
-            if not _at_token_boundary(text, cur + 3):
+        if text.startswith("all", cur):
+            is_all = _at_token_boundary(text, cur + 3)
+            if not is_all and resolve_module_paths:
                 raise AmbiguousHeader("ambiguous 'all' prefix in import target")
-            is_all = True
-            cur, ended = _skip_ws_and_comments(text, cur + 3)
-            if ended:
-                raise AmbiguousHeader("missing module name after 'import all'")
-        mod, cur = _parse_module_ident(text, cur)
+            if is_all:
+                cur, ended = _skip_ws_and_comments(text, cur + 3)
+                if ended:
+                    raise AmbiguousHeader("missing module name after 'import all'")
+        mod, cur = _parse_module_ident(text, cur, allow_quoted_dots=not resolve_module_paths)
         imports.append(
             HeaderImport(module=mod, is_public=is_public, is_meta=is_meta, is_all=is_all)
         )

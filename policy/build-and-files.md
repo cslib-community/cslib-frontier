@@ -72,7 +72,7 @@ descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`â
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
 author-review requirement still applies to every accepted format, and
 `scripts/check_dead_code.py --pure-imports --base REF` for unused private imports of
-pure-lemma leaf modules), including
+pure-lemma leaf modules when import-all coverage can be established), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no

@@ -1676,24 +1676,32 @@ def _extract_import_all_targets(text: str) -> set[str]:
     return {m.group(1) for m in _IMPORT_ALL_RE.finditer(syntax)}
 
 
-def _advisory_import_all_targets(text: str) -> set[str]:
-    """Recognize only directives in a parsed module header."""
+def _advisory_import_all_targets(text: str) -> set[str] | None:
+    """Recognize parsed directives, or return None when coverage cannot be established."""
     for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
         try:
-            _, header_imports = parse_header_details_text(candidate, reject_all_prefix=False)
+            _, header_imports = parse_header_details_text(candidate, resolve_module_paths=False)
             return {imp.module for imp in header_imports if imp.is_all}
         except AmbiguousHeader:
             continue
+    # An unknown header can contain a real directive. Abstain if masked source cannot rule it out.
+    try:
+        _, syntax = masks(text)
+    except ValueError:
+        return None
+    if re.search(r"(?<![\w'.!?])import\s+all\s+", syntax):
+        return None
     return set()
 
 
 def find_import_all_targets(
     root: Path, candidates: set[str] | None = None, *, advisory: bool = False,
-) -> set[str]:
+) -> set[str] | None:
     """Find exemptions for the blocking scan or the optional pure-import notice.
 
     Both modes check tracked and untracked Lean files. The advisory also considers root-level
-    modules and parses their headers so that comments do not create exemptions.
+    modules and parses their headers so that comments do not create exemptions. Only the
+    advisory can return None, which means its import-all coverage is incomplete.
     """
     if candidates is not None and not candidates:
         return set()
@@ -1755,7 +1763,10 @@ def find_import_all_targets(
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if "import" in text and "all" in text:
-            targets |= extract_targets(text)
+            found = extract_targets(text)
+            if found is None:
+                return None
+            targets |= found
     if candidates is not None:
         return targets & candidates
     return targets
@@ -1909,7 +1920,7 @@ def scan_tree(
     if not rels:
         return []
     if parallel and len(rels) > 64:
-        private_import_all = find_import_all_targets(root) if check_private else set()
+        private_import_all = (find_import_all_targets(root) or set()) if check_private else set()
         pure_import_all = (
             find_import_all_targets(root, advisory=True) if check_pure_imports else set()
         )
@@ -1923,7 +1934,8 @@ def scan_tree(
                 rel,
                 check_private and _module_name(rel) not in private_import_all,
                 check_imports,
-                check_pure_imports and _module_name(rel) not in pure_import_all,
+                check_pure_imports and pure_import_all is not None
+                and _module_name(rel) not in pure_import_all,
             )
             for rel in rels
             if (root / rel).is_file()
@@ -1967,11 +1979,13 @@ def scan_tree(
         )
         for kind in ("private", "pure_import")
     }
-    raw_findings = [
-        f for f in raw_findings if _module_name(f.path) not in exempt_modules.get(f.kind, ())
-    ]
-    raw_findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
-    return raw_findings
+    findings: list[Finding] = []
+    for finding in raw_findings:
+        modules = exempt_modules.get(finding.kind, set())
+        if modules is not None and _module_name(finding.path) not in modules:
+            findings.append(finding)
+    findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
+    return findings
 
 
 def check_against_base(
