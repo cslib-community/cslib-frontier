@@ -191,16 +191,19 @@ theorem computableInPolyTime_wrappedDeBruijnTargetCode :
   unfold wrappedDeBruijnTargetCode
   fun_prop
 
-/-- Choose the modulus code for the algebraic verifier. The strict size threshold uses the
-query count, the per-query degree bound, and the evaluation-domain cardinality. If there are
-fewer than two evaluation points, return the code zero. -/
+/-- Choose the modulus code for the algebraic verifier. In [BenSassonSudan2008],
+Definition 3.6 and Theorem 3.7(2), pp. 563–564, `queries` bounds the number of affine
+evaluation slots, `degree` bounds the individual degree of the constraint polynomial in
+each corresponding answer variable, and `points` is the cardinality of the vanishing
+domain `H`. Return the code zero for a domain with fewer than two points. -/
 def wrappedDeBruijnVerifierFieldCode (queries degree points : ℕ) : ℕ :=
   wrappedDeBruijnTargetCode (100 * (queries * degree + 1) * (points - 1))
 
-/-- Field-size selection for the bound in [BenSassonSudan2008], Theorem 3.7, item 2.
-The parameters are the query count, per-query degree bound, and evaluation-domain cardinality.
-The field strictly exceeds both the domain size and the consistency threshold, and its size is
-at most twice that threshold. The interval is nonempty only for at least two domain points. -/
+/-- Field-size selection for [BenSassonSudan2008], Definition 3.6 and Theorem 3.7(2),
+pp. 563–564. Here `queries` bounds affine evaluation slots, `degree` bounds the individual
+degree of the constraint polynomial in each affine answer variable, and `points` is `|H|`.
+The field strictly exceeds both `|H|` and the consistency threshold, and its size is at most
+twice that threshold. The interval requires at least two domain points. -/
 theorem wrappedDeBruijnVerifierFieldCode_spec {queries degree points : ℕ} (hpoints : 1 < points) :
     let threshold := 100 * (queries * degree + 1) * (points - 1)
     let q := polyOfCode (wrappedDeBruijnVerifierFieldCode queries degree points)
