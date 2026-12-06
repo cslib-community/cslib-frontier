@@ -143,6 +143,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
+    "Tactic adoption and hygiene notice (advisory)":
+        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -181,6 +183,8 @@ CI_ONLY = {
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
+    "Quality pass notice (advisory)":
+        "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

@@ -34,7 +34,8 @@ Branch `b` has voltage `v_b = φ_pos - φ_neg`, with `φ_0 = 0`, and current `i_
 `v_b i_b < 0`. `Netlist.check` rejects a netlist that names a node above `nodes`, an input port
 at or above `inputs`, or a nonpositive `R`, `C` or `L`. No other element (diodes, transistors,
 switches, mutual inductance, current-controlled sources, nonlinear or time-varying values) is in
-the language.
+the language. Diodes and level-1 MOSFETs, as nonlinear branches beside a netlist, are in
+`CslibFrontier.Languages.Electrical.NonlinearCircuit`.
 
 ## Kirchhoff semantics
 
@@ -425,7 +426,8 @@ namespace Netlist
 
 variable {c : Netlist}
 
-private theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
+/-- `Netlist.branch` at a position of the list is the branch there. -/
+theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
   simp [branch, List.getD_eq_getElem?_getD]
 
 /-- Entry `(r, j)` of `E` in the modified nodal equations is `eEntry r j`. -/

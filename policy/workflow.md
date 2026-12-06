@@ -382,7 +382,11 @@ Incidental causes worth fixing:
   hand (`ε–δ`, explicit matrices, cyclic rotations, tracked per-term exponents) where compactness,
   a linear map, a direct transfer, a simulation or one common base gives the same result directly.
 - **Bypassed library machinery or automation.** Manual resource, probability or game-hop proofs
-  where `ppt`, `polytime`, `pmf_swap`, `peel_binds`, `game_trans` or `enc_len` apply; manual
+  where `realize_ppt`, `ppt`, `polytime`, `option_match_to_elim`, `sum_match_to_elim`, `pmf_swap`,
+  `peel_binds`, `game_trans` or `enc_len` apply (and manual UC port/decoder tuples where
+  `PortCodec` commands `dec_structure`, `dec_inductive`, `port_equiv` apply; see
+  [Certify strict PPT and UC oracle handlers](../manual/workflows/probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers));
+  manual
   `ExecWithin`, loop, `ValidHistory`, memory-frame or register-preservation plumbing where
   `FramedTriple`, `FramedLoop` ([Algorithms are programs](../CONTRIBUTING.md#algorithms-are-programs)),
   `wram_fold`, `wram_call … framed`, `Block.HoldsList` or `CostBoundedStep` apply; hand-rolled
