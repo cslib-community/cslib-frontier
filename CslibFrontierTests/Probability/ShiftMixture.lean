@@ -21,7 +21,9 @@ Eight equally likely cyclic delays of a trace of eight samples, with the two sig
 * for a fixed single-sample statistic, the ratio of the squared mean difference to the variance
   is at most `Δ² / (64 v)`, `1/64` of the aligned ratio `Δ² / v` (a ceiling);
 * for a fixed weighting that may integrate over the eight positions, the ratio is at most
-  `Δ² / (8 v)`, and the all-ones weighting attains this ceiling.
+  `Δ² / (8 v)` when `v > 0` and the statistic has positive variance (the inequality is stated
+  multiplied out, so it also covers the zero weighting), and the all-ones weighting attains this
+  ceiling.
 
 The second and third statements concern fixed linear statistics only. Read as trace counts, they
 rest on the heuristic that such attacks need traces in inverse proportion to the ratio; they do
@@ -96,7 +98,8 @@ example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k -
   exact h
 
 /-- **A `1/8` signal-to-noise ceiling for a fixed weighting**, which may integrate over the eight
-positions: the squared mean difference of `⟨w, X⟩` is at most `Δ² / (8 v)` times its variance. -/
+positions: `v` times the squared mean difference of `⟨w, X⟩` is at most `Δ² / 8` times its
+variance, a ratio of at most `Δ² / (8 v)` when `v > 0` and `w ≠ 0`. -/
 example {s₀ s₁ : Fin 8 → ℝ} {j : Fin 8} {Δ : ℝ} (hs : ∀ k, s₀ k - s₁ k = if k = j then Δ else 0)
     (v : ℝ≥0) (w : Fin 8 → ℝ) :
     v * (∫ x, ∑ k, w k * x k ∂gaussianMixture (uniformOn Set.univ) (fun τ k => s₀ (k - τ)) v -

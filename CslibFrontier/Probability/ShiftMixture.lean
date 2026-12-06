@@ -72,10 +72,13 @@ is averaged over the shifts:
   equality: at a sample outside the image of `pos` the mean difference is `0`, and at a
   reachable sample the shift can add variance beyond `v`;
 * for an arbitrary fixed weighting `w`, which may integrate over the window of possible
-  positions, the ceiling is `p Δ² / v` (by Jensen's inequality for the square,
-  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`). The test file checks an
-  instance that attains it (eight equally likely cyclic shifts and the all-ones weighting); no
-  general attainment is claimed.
+  positions, `v · (mean difference)² ≤ p Δ² · variance` (by Jensen's inequality for the square,
+  `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`): for `v > 0` and a statistic
+  of positive variance (for `v > 0`, any `w ≠ 0`) the signal-to-noise ratio is at most
+  `p Δ² / v`. The zero weighting is allowed; it has no ratio, and the inequality, which has no
+  denominator, holds for it as `0 ≤ 0`. The test file checks an instance that attains the
+  ceiling (eight equally likely cyclic shifts and the all-ones weighting); no general attainment
+  is claimed.
 
 As a heuristic, difference-of-means and correlation attacks on such a statistic need a number of
 traces roughly proportional to the inverse of its signal-to-noise ratio. Under that heuristic,
@@ -414,7 +417,10 @@ theorem mul_sq_integral_gaussianMixture_eval_sub_le
 
 /-- **Signal-to-noise ceiling of any fixed linear statistic under a random shift.** In the
 setting of `mul_sq_integral_gaussianMixture_eval_sub_le`, for every fixed weighting `w`,
-`v · (mean difference of ⟨w, X⟩)² ≤ p Δ² · Var[⟨w, X⟩]`. A weighting may integrate over all the
+`v · (mean difference of ⟨w, X⟩)² ≤ p Δ² · Var[⟨w, X⟩]`. For `v > 0` and a statistic of positive
+variance (for `v > 0`, any `w ≠ 0`) this reads as a signal-to-noise ratio of at most `p Δ² / v`;
+the zero weighting is allowed, and the inequality, which has no denominator, covers it. A
+weighting may integrate over all the
 positions the leak can occupy, which is why the factor is `p` rather than the `p²` of a single
 sample; the test file checks an instance with eight equally likely cyclic shifts where the
 all-ones weighting attains it. Under the inverse signal-to-noise heuristic, with `m` equally
