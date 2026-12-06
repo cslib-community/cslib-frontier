@@ -7,8 +7,9 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
@@ -65,7 +66,7 @@ infinite) and truncate to `ℕ`.
 * [D. R. Wood, *On tree-partition-width*][Wood2009]
 -/
 
-@[expose] public section
+public section
 
 namespace SimpleGraph
 
@@ -129,7 +130,8 @@ def reindex (P : G.TreePartition ι) (e : ι ≃ κ) : G.TreePartition κ where
 
 @[simp]
 theorem reindex_bag (P : G.TreePartition ι) (e : ι ≃ κ) (a : κ) :
-    (P.reindex e).bag a = P.bag (e.symm a) :=
+    (P.reindex e).bag a = P.bag (e.symm a) := by
+  unfold reindex
   rfl
 
 @[simp]
@@ -154,8 +156,8 @@ noncomputable def comap (P : G.TreePartition ι) (f : H →g G) (hf : Function.I
 
 @[simp]
 theorem mem_comap_bag (P : G.TreePartition ι) (f : H →g G) (hf : Function.Injective f)
-    {t : ι} {v : W} : v ∈ (P.comap f hf).bag t ↔ f v ∈ P.bag t :=
-  Finset.mem_preimage (hf := hf.injOn)
+    {t : ι} {v : W} : v ∈ (P.comap f hf).bag t ↔ f v ∈ P.bag t := by
+  simp only [comap, Finset.mem_preimage]
 
 theorem width_comap_le [Fintype ι] (P : G.TreePartition ι) (f : H →g G)
     (hf : Function.Injective f) : (P.comap f hf).width ≤ P.width :=

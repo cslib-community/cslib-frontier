@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreePartition.Basic
 
 /-! # Tests for tree partitions and tree-partition-width -/
