@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Deg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -31,6 +32,7 @@ state, and the space of those of `f` and `g` plus the size of the state.
 
 ## Main definitions
 
+* `Turing.StepMachine.encCountdown`: the encoding of the binary countdown and its found bit.
 * `Turing.StepMachine.encCompState`: the encoding of the states of `g.comp f`.
 
 ## Main results
@@ -54,28 +56,32 @@ public instance : Finite CompPhase :=
   Finite.of_surjective (fun i : Fin 3 => [CompPhase.run, .rewindStart, .rewind][i])
     fun c => by cases c; exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩]
 
-/-- Countdowns, as triples. -/
-@[expose] public def Countdown.equivProd : Countdown ≃ ℕ × Bool × ℕ where
-  toFun c := (c.k, c.found, c.len)
-  invFun := fun (k, found, len) => ⟨k, found, len⟩
+/-- The framed binary counter and framed found bit, followed by the binary length. -/
+enc_structure encCountdown : Countdown where
+  k : encNat,
+  found : encBool,
+  len : encNat
 
-/-- Countdowns, as words. -/
-@[expose] public def encCountdown : Countdown ↪ List Bool :=
-  encOfEquiv Countdown.equivProd (encProd encNat (encProd encBool encNat))
+namespace Countdown
+
+public lemma length_encCountdown (c : Countdown) :
+    (encCountdown c).length = 2 * (encNat c.k).length + 4 + (encNat c.len).length := by
+  simp only [encCountdown_apply, encCountdownFields, length_encProd, encBool_apply,
+    List.length_singleton]
+  lia
+
+end Countdown
 
 variable {σf σg : Type}
 
-/-- The states of `g.comp f`, as tuples. -/
-@[expose] public def CompState.equivProd :
-    CompState σf σg ≃ (σg × ℕ) × CompPhase × σf × Countdown where
-  toFun s := (s.g, s.phase, s.f, s.cd)
-  invFun := fun (g, phase, f, cd) => ⟨g, phase, f, cd⟩
-
-/-- The states of `g.comp f`, as words. -/
-@[expose] public def encCompState (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
-    CompState σf σg ↪ List Bool :=
-  encOfEquiv CompState.equivProd
-    (encProd (encProd encG encNat) (encProd encPhase (encProd encF encCountdown)))
+/-- The framed outer state and binary position pair, framed phase, and framed inner state,
+followed by the countdown. The pair itself frames the outer state before the binary position. -/
+enc_structure encCompState (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
+    CompState σf σg where
+  g : (encProd encG encNat),
+  phase : encPhase,
+  f : encF,
+  cd : encCountdown
 
 variable {encF : σf ↪ List Bool} {encG : σg ↪ List Bool}
 
@@ -83,88 +89,12 @@ public lemma length_encCompState (s : CompState σf σg) :
     (encCompState encF encG s).length = 2 * (2 * (encG s.g.1).length + 1 + (encNat s.g.2).length)
       + 1 + (2 * (encPhase s.phase).length + 1 + (2 * (encF s.f).length + 1 +
         (2 * (encNat s.cd.k).length + 1 + (2 * 1 + 1 + (encNat s.cd.len).length)))) := by
-  simp [encCompState, encCountdown, CompState.equivProd, Countdown.equivProd]
-  omega
-
-/-! ### Fields, as `fun_prop` rules -/
-
-section Fields
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {s : γ → CompState σf σg} {T S : γ → ℕ}
-
-lemma CompState.g_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).g) encIn (encProd encG encNat) T S :=
-  comp_linear (f := CompState.g) ((fst _ _).of_equiv CompState.equivProd) hs
-
-lemma CompState.phase_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).phase) encIn encPhase T S :=
-  comp_linear (f := CompState.phase) ((snd _ _).fst'.of_equiv CompState.equivProd) hs
-
-lemma CompState.f_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).f) encIn encF T S :=
-  comp_linear (f := CompState.f) ((snd _ _).snd'.fst'.of_equiv CompState.equivProd) hs
-
-lemma CompState.cd_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).cd) encIn encCountdown T S :=
-  comp_linear (f := CompState.cd) ((snd _ _).snd'.snd'.of_equiv CompState.equivProd) hs
-
-end Fields
-
-/-- Assemble a composition state from its computed fields. -/
-lemma CompState.mk_inO {γ : Type} {encIn : γ ↪ List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ T₄ S₄ : γ → ℕ}
-    {g : γ → σg × ℕ} {phase : γ → CompPhase} {f : γ → σf} {cd : γ → Countdown}
-    (hg : ComputableInO g encIn (encProd encG encNat) T₁ S₁)
-    (hp : ComputableInO phase encIn encPhase T₂ S₂) (hf : ComputableInO f encIn encF T₃ S₃)
-    (hc : ComputableInO cd encIn encCountdown T₄ S₄) :
-    ComputableInO (fun x => (⟨g x, phase x, f x, cd x⟩ : CompState σf σg)) encIn
-      (encCompState encF encG) (fun x => T₁ x + (T₂ x + (T₃ x + T₄ x)))
-      fun x => S₁ x + (S₂ x + (S₃ x + S₄ x)) :=
-  (hg.prod (hp.prod (hf.prod hc))).of_enc_eq fun _ => rfl
-
-attribute [local fun_prop] CompState.g_inO CompState.phase_inO CompState.f_inO CompState.cd_inO
-  CompState.mk_inO
+  simp only [encCompState_apply, encCompStateFields, length_encProd, Countdown.length_encCountdown]
+  lia
 
 /-! ### Countdowns -/
 
 namespace Countdown
-
-section Fields
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {c : γ → Countdown} {T S : γ → ℕ}
-
-lemma k_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).k) encIn encNat T S :=
-  comp_linear (f := Countdown.k) ((fst _ _).of_equiv equivProd) hc
-
-lemma found_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).found) encIn encBool T S :=
-  comp_linear (f := Countdown.found) ((snd _ _).fst'.of_equiv equivProd) hc
-
-lemma len_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).len) encIn encNat T S :=
-  comp_linear (f := Countdown.len) ((snd _ _).snd'.of_equiv equivProd) hc
-
-end Fields
-
-public lemma length_encCountdown (c : Countdown) :
-    (encCountdown c).length = 2 * (encNat c.k).length + 4 + (encNat c.len).length := by
-  simp [encCountdown, equivProd]
-  omega
-
-section Assembly
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ : γ → ℕ}
-
-/-- Assemble a countdown from its computed fields. -/
-lemma mk_inO {k len : γ → ℕ} {found : γ → Bool} (hk : ComputableInO k encIn encNat T₁ S₁)
-    (hf : ComputableInO found encIn encBool T₂ S₂) (hl : ComputableInO len encIn encNat T₃ S₃) :
-    ComputableInO (fun x => (⟨k x, found x, len x⟩ : Countdown)) encIn encCountdown
-      (fun x => T₁ x + (T₂ x + T₃ x)) fun x => S₁ x + (S₂ x + S₃ x) :=
-  (hk.prod (hf.prod hl)).of_enc_eq fun _ => rfl
-
-end Assembly
-
-attribute [local fun_prop] k_inO found_inO len_inO mk_inO
 
 /-- Initialize a countdown within linear charged bounds. -/
 lemma start_inO {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {T S : γ → ℕ}
@@ -223,8 +153,7 @@ lemma symbol_inO : ComputableInO (fun p : ℕ × Countdown => p.2.symbol p.1)
 
 end Countdown
 
-attribute [local fun_prop] Countdown.k_inO Countdown.found_inO Countdown.len_inO Countdown.mk_inO
-  Countdown.start_inO
+attribute [local fun_prop] Countdown.start_inO
 
 /-- `moveOn` by cases on the move. -/
 lemma moveOn_eq (n p : ℕ) (d : SignType) :
@@ -306,13 +235,9 @@ lemma length_parts_le (s : CompState σf σg) :
     (encG s.g.1).length ≤ (encCompState encF encG s).length ∧
       (encNat s.g.2).length ≤ (encCompState encF encG s).length ∧
       (encNat s.cd.len).length ≤ (encCompState encF encG s).length := by
-  rw [length_encCompState]
-  omega
-
-lemma length_encCountdown_le (s : CompState σf σg) :
-    (encCountdown s.cd).length ≤ (encCompState encF encG s).length := by
-  rw [length_encCompState, Countdown.length_encCountdown]
-  omega
+  have hg := encCompState_g_length_le encF encG s
+  exact ⟨(length_le_encProd_left _ _ _).trans hg, (length_le_encProd_right _ _ _).trans hg,
+    (encCountdown_len_length_le s.cd).trans (encCompState_cd_length_le encF encG s)⟩
 
 section Step
 
@@ -341,6 +266,29 @@ private abbrev encRes (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg × SignType × List Bool ↪ List Bool :=
   encProd (encCompState encF encG) (encProd encSign encBits)
 
+-- These local rules give `fun_prop` both state encoders from the full step input.
+private theorem arg_g_inO :
+    ComputableInO (fun p => p.1.g) (encArg encF encG) (encProd encG encNat)
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_g_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_phase_inO :
+    ComputableInO (fun p => p.1.phase) (encArg encF encG) encPhase
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_phase_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_f_inO :
+    ComputableInO (fun p => p.1.f) (encArg encF encG) encF
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_f_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_cd_inO :
+    ComputableInO (fun p => p.1.cd) (encArg encF encG) encCountdown
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_cd_inO encF encG).comp_linear (fst _ _)
+
+attribute [local fun_prop] arg_g_inO arg_phase_inO arg_f_inO arg_cd_inO
+
 lemma length_encArg_le (p : CompState σf σg × Option Bool) :
     (encArg encF encG p).length ≤ 2 * (encCompState encF encG p.1).length + 3 := by
   rw [length_encProd]
@@ -362,7 +310,8 @@ lemma parts_bigO :
     ((fun p : CompState σf σg × Option Bool => (encCountdown p.1.cd).length) ≼
       fun p => (encCompState encF encG p.1).length) :=
   ⟨.of_le fun p => (length_parts_le p.1).1, .of_le fun p => (length_parts_le p.1).2.1,
-    .of_le fun p => (length_parts_le p.1).2.2, .of_le fun p => length_encCountdown_le p.1⟩
+    .of_le fun p => (length_parts_le p.1).2.2,
+    .of_le fun p => encCompState_cd_length_le encF encG p.1⟩
 
 lemma time_bigO :
     ((fun p : CompState σf σg × Option Bool =>

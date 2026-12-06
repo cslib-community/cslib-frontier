@@ -60,8 +60,9 @@ write programs over `ℕ → ℕ`.
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
   `(idx * k) / w` and `(idx * k) % w`.
-* `readBitSlice_congr`, `writeBitSlice_outside`, `writeBitSlice_lt_two_pow`: two-word congruence,
-  two-address frame, and word-boundedness laws for `readBitSlice` and `writeBitSlice`.
+* `readBitSlice_congr`, `testBit_readBitSlice`, `writeBitSlice_outside`, `writeBitSlice_lt_two_pow`:
+  two-word congruence, bit-level characterization, two-address frame, and word-boundedness laws for
+  `readBitSlice` and `writeBitSlice`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
   `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
   for `readPacked` and `writePacked`.
@@ -425,6 +426,32 @@ theorem readBitSlice_congr {base₁ wOff₁ base₂ wOff₂ bOff k w : ℕ} {mem
     readBitSlice base₁ wOff₁ bOff k w mem₁ = readBitSlice base₂ wOff₂ bOff k w mem₂ := by
   dsimp only [readBitSlice]
   rw [h0, h1]
+
+/-- For `bOff < w`, `k ≤ w`, and `j < k`, bit `j` of `readBitSlice base wOff bOff k w mem` equals
+bit `(wOff * w + bOff + j) % w` of word `mem (base + (wOff * w + bOff + j) / w)`. -/
+theorem testBit_readBitSlice {base wOff bOff k w : ℕ} (hb : bOff < w) (hkw : k ≤ w)
+    (mem : ℕ → ℕ) {j : ℕ} (hj : j < k) :
+    (readBitSlice base wOff bOff k w mem).testBit j =
+      (mem (base + (wOff * w + bOff + j) / w)).testBit ((wOff * w + bOff + j) % w) := by
+  have hw : 0 < w := lt_of_le_of_lt (Nat.zero_le _) hb
+  unfold readBitSlice
+  set k₀ := min k (w - bOff)
+  have hdivMod (q r : ℕ) (hr : r < w) (heq : wOff * w + bOff + j = r + w * q) :
+      (wOff * w + bOff + j) / w = q ∧ (wOff * w + bOff + j) % w = r := by
+    rw [heq, Nat.add_mul_div_left _ _ hw, Nat.div_eq_of_lt hr, zero_add,
+      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hr]
+    exact ⟨rfl, rfl⟩
+  rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftRight,
+    Nat.testBit_shiftLeft, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.shiftRight_zero]
+  by_cases hjk₀ : j < k₀
+  · have hk₀_le : k₀ ≤ w - bOff := Nat.min_le_right k (w - bOff)
+    obtain ⟨hd, hm⟩ := hdivMod wOff (bOff + j) (by omega) (by rw [Nat.mul_comm wOff w]; omega)
+    simp [hjk₀, not_le.mpr hjk₀, hd, hm]
+  · have hk₀_eq : k₀ = w - bOff := Nat.min_eq_right (by omega)
+    obtain ⟨hd, hm⟩ := hdivMod (wOff + 1) (j - k₀) (by omega)
+      (by rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm wOff w]; omega)
+    rw [hd, hm]
+    simp [hjk₀, not_lt.mp hjk₀, show j - k₀ < k - k₀ by omega, Nat.add_assoc]
 
 /-- Writing a bit slice at `(base + wOff, bOff)` leaves every address other than `base + wOff`
 and `base + wOff + 1` unchanged. -/
