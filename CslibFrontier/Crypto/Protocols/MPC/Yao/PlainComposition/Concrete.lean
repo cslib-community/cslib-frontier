@@ -17,7 +17,9 @@ import CslibFrontier.Probability.PMF.Bind
 
 This module packages the hybrid-to-plain-model composition bounds of
 `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainComposition.lean` into conditional concrete
-`Game.IndistinguishableWithin` transfer steps and concrete-to-asymptotic recovery.
+`Game.IndistinguishableWithin` transfer steps. Callers can apply
+`Game.IndistinguishableWithin.indistinguishable` with an eventually admissible resource schedule
+and negligible mapped error to recover an asymptotic bound.
 
 ## Scope and admission assumptions
 
@@ -32,10 +34,6 @@ class and proved admission of the constructed reductions):
   transfer distinguishers `oneSidedTransferDistinguisher` / `transferDistinguisher`, and
   `hwithinG` for `evaluatorDistinguisherToPrvSim`); no cost or efficiency certificate is
   constructed here.
-* `composedProtocol_evaluator_indistinguishable_of_transfer` assumes caller-supplied polynomial
-  schedule existence (`hsched`, applied eventually for `n ≥ 1` via `Filter.atTop` through
-  `Game.IndistinguishableWithin.indistinguishable`) together with negligibility of the mapped
-  concrete error schedules (`hnegG`, `hnegOT`).
 
 ## Main definitions
 
@@ -52,9 +50,6 @@ class and proved admission of the constructed reductions):
 * `Cslib.Crypto.Protocols.MPC.Yao.composedProtocol_evaluator_indistinguishableWithin_of_transfer`:
   conditional corrupted-evaluator (`{1}`) concrete `ε_G + ε_OT` transfer step assuming `hgarble`,
   `hot`, `hwithinG`, and `hwithinOT`.
-* `Cslib.Crypto.Protocols.MPC.Yao.composedProtocol_evaluator_indistinguishable_of_transfer`:
-  conditional concrete-to-asymptotic `Game.Indistinguishable` recovery for `{1}` assuming
-  eventual schedule membership (`hsched`) and negligible mapped error bounds (`hnegG`, `hnegOT`).
 -/
 
 public section
@@ -253,64 +248,6 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
     fun r_coins => hot n (mapResOT n res) r_coins _ hn (hwithinOT n res r_coins D hn hD)
   exact ENNReal.coe_le_coe.mp (hle.trans (by
     simpa only [← ENNReal.coe_add] using add_le_add hg hot'))
-
-/-- **Conditional concrete-to-asymptotic corrupted-evaluator (`{1}`) transfer recovery**: assuming
-concrete bounds `hgarble`, `hot`, caller-supplied admission premises `hwithinG` / `hwithinOT`,
-eventual polynomial schedule existence `hsched`, and negligible mapped error schedules `hnegG` and
-`hnegOT`, `composedProtocol` is asymptotically `Game.Indistinguishable` against `Admissible`
-(`#6045`). -/
-theorem composedProtocol_evaluator_indistinguishable_of_transfer
-    (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (c : Params G)
-    (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
-    (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Query ()) Coins₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Answer ()))
-    (W₂ : ∀ (_n : ℕ), MultiOracleWorld spec₂)
-    (S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
-      CoalitionSimulator sc₂ ((batchOTSpec c.evaluatorLen (List Bool)).Query ()) Coins₂
-        ((batchOTSpec c.evaluatorLen (List Bool)).Answer ()) J)
-    (x : (i : Fin 2) → Input c i)
-    {Resource ResourceG ResourceOT : Type*}
-    (Within : ℕ → Resource → _ → Prop)
-    (WithinG : ℕ → ResourceG → PrvSimAdversary Fn Unit → Prop)
-    (WithinOT : ℕ → ResourceOT → _ → Prop)
-    (Admissible : _ → Prop) (PolyResource : (ℕ → Resource) → Prop)
-    (mapResG : ℕ → Resource → ResourceG) (mapResOT : ℕ → Resource → ResourceOT)
-    (ε_G : ℕ → ResourceG → ℝ≥0) (ε_OT : ℕ → ResourceOT → ℝ≥0)
-    (hgarble : Game.IndistinguishableWithin (prvSimGame G Φ S false) (prvSimGame G Φ S true)
-      WithinG ε_G)
-    (hot : ∀ n resOT r_coins D_OT, 0 < n → WithinOT n resOT D_OT →
-      Game.advantage
-        (composeOuterIdealGame (fun _ => batchOTFunctionality c.evaluatorLen (List Bool))
-          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (fun k => S₂ k () _) (fun _ => transferQueries n c x r_coins) D_OT n)
-        (composeOuterRealGame OT W₂
-          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (fun _ => transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
-    (hwithinG : ∀ n res D, 0 < n → Within n res D → WithinG n (mapResG n res)
-      (evaluatorDistinguisherToPrvSim c x
-        (composeDistinguisher (protocol G n c) (S₂ n) {1} x (D n))))
-    (hwithinOT : ∀ n res r_coins D, 0 < n → Within n res D →
-      WithinOT n (mapResOT n res) (fun _ =>
-        transferDistinguisher n c (S₂ n) {1} x r_coins (D n)))
-    (hsched : ∀ D, Admissible D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) D)
-    (hnegG : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε_G n (mapResG n (r n))))
-    (hnegOT : ∀ r : ℕ → Resource, PolyResource r →
-      Negligible (fun n => ε_OT n (mapResOT n (r n)))) :
-    Game.Indistinguishable
-      (composeOuterIdealGame (fun _ => functionality G c) (fun _ => {1})
-        (fun n => composeSim (protocol G n c) (evaluatorSim G Φ S n c) (S₂ n)) (fun _ => x))
-      (composeOuterRealGame (fun n => composedProtocol G n c (OT n)) W₂ (fun _ => {1})
-        (fun _ => x))
-      Admissible := by
-  exact (composedProtocol_evaluator_indistinguishableWithin_of_transfer
-    hproj hcorrect c Φ S OT W₂ S₂ x Within WithinG WithinOT mapResG mapResOT ε_G ε_OT
-    hgarble hot hwithinG hwithinOT).indistinguishable PolyResource
-    (fun D hD =>
-      let ⟨r, hr, hw⟩ := hsched D hD
-      ⟨r, hr, (Filter.eventually_gt_atTop 0).and hw⟩)
-    fun r hr => (hnegG r hr).add (hnegOT r hr)
 
 end Composition
 
