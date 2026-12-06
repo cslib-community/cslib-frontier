@@ -9,37 +9,34 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
-public import CslibFrontier.Crypto.Primitives.UHF.Finite
-public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
 public import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete universal-hash bounds, reductions, and boundary refutations
 
 This module lifts the finite and computational universal-hash results in
 `CslibFrontier.Crypto.Primitives.UHF.Finite`, `.Computational`, and `.PolynomialPrediction` into
-`Game.SuccWithin`, together with genuine concrete threshold and pigeonhole refutations:
+`Game.SuccWithin`, together with genuine concrete threshold and pigeonhole refutations.
 
-* **Multi-query `ε`-UHF bound** (`succWithin_multiQueryExperiment`): against an `ε n`-UHF with
-  uniform keys, any adversary whose supported message lists have length at most `Q n r` wins
-  `multiQueryExperiment` with probability at most `(Nat.choose (Q n r) 2 : ℝ≥0) * ε n`.
-* **Multi-query reduction step helper** (`succWithin_multiQueryGame_of_reduction_le`): conditional
-  step helper lifting `succProbability_multiQueryGame_le_collisionPairReduction` to transfer
-  `(SourceWithin, ε)` collision security of `collisionGame` into
-  `(TargetWithin, fun n r => ((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r))`-security of
-  `multiQueryGame` (without claiming a runtime bound unless `SourceWithin` enforces it).
-* **Exhaustive-search threshold refutation** (`not_succWithin_collisionExperiment_of_exists_gt`):
-  via `bestCollisionGuess_wins` (Exercise 7.3), if any distinct pair collides with probability
-  strictly above `ε n₀ r₀` on a finite enumerated message space, exhaustive search refutes
-  `Game.SuccWithin`.
-* **Digest-cardinality pigeonhole refutation**
-  (`not_succWithin_multiQueryExperiment_of_pigeonhole`): any `Nodup` list of length strictly
-  exceeding `Fintype.card (Y n₀)` collides with probability `1`, refuting `Game.SuccWithin` for
-  every `ε n₀ r₀ < 1`.
-* **Polynomial hash unpredictability break** (`not_succWithin_predictionExperiment_xpolyHash`):
-  `xpolyPrediction` breaks `xpolyHash` in `predictionExperiment` with probability `1`, refuting
-  `Game.SuccWithin` for every `ε n₀ r₀ < 1`.
+## Main results
+
+* `Cslib.Crypto.UHF.succWithin_multiQueryExperiment`: multi-query `ε`-UHF concrete bound
+  `Nat.choose (Q n r) 2 * ε n` ([BonehShoup2023], Section 7.1.1, p. 254).
+* `Cslib.Crypto.UHF.succWithin_multiQueryGame_of_reduction_le`: conditional step helper lifting
+  `succProbability_multiQueryGame_le_collisionPairReduction` ([BonehShoup2023], Lemma 7.1,
+  pp. 254–255; tracked under `#5285`).
+* `Cslib.Crypto.UHF.not_succWithin_collisionExperiment_of_exists_gt`: exhaustive-search threshold
+  refutation via `bestCollisionGuess_wins` ([BonehShoup2023], Exercise 7.3, p. 277).
+* `Cslib.Crypto.UHF.not_succWithin_multiQueryExperiment_of_pigeonhole`: digest-cardinality
+  pigeonhole refutation.
+* `Cslib.Crypto.UHF.not_succWithin_predictionExperiment_xpolyHash`: `xpolyHash` prediction break
+  ([BonehShoup2023], Exercise 7.29, p. 285).
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Sections 7.1 and 7.1.1 (pp. 253–255), Section 7.4 (pp. 268–269), and Exercises 7.3 (p. 277)
+  and 7.29 (p. 285).
 -/
 
 public section
@@ -52,8 +49,9 @@ open scoped ENNReal NNReal
 section ConcreteBounds
 
 /-- Concrete multi-query `Game.SuccWithin` bound for `ε`-universal hashes (`IsUniversalHash` with
-uniform finite keys): every adversary supported on lists of length at most `Q n r` wins
-`multiQueryExperiment` with probability at most `(Nat.choose (Q n r) 2 : ℝ≥0) * ε n`. -/
+uniform finite keys, [BonehShoup2023], Section 7.1.1, p. 254): every adversary supported on lists
+of length at most `Q n r` wins `multiQueryExperiment` with probability at most
+`(Nat.choose (Q n r) 2 : ℝ≥0) * ε n`. -/
 theorem succWithin_multiQueryExperiment {K M Y : ℕ → Type} {Resource : Type*}
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (Y n)]
@@ -73,13 +71,14 @@ theorem succWithin_multiQueryExperiment {K M Y : ℕ → Type} {Resource : Type*
   refine (ENNReal.toNNReal_mono hfin hle).trans_eq ?_
   simp only [ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, ENNReal.toNNReal_coe]
 
-/-- Step helper lifting `succProbability_multiQueryGame_le_collisionPairReduction`: conditional on
-`(SourceWithin, ε)` single-pair collision security of `collisionGame`, any multi-query adversary
-family satisfying `TargetWithin` (with supported output lists of length `≤ Q n r` mapped into
-`SourceWithin` via `collisionPairReduction`) satisfies `Game.SuccWithin` for `multiQueryGame` with
-bound `((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)`. Because `SourceWithin` and `TargetWithin` are
-arbitrary, meaningful computational security holds only when `SourceWithin` charges runtime or
-description budgets rather than transitions alone. -/
+/-- Step helper lifting `succProbability_multiQueryGame_le_collisionPairReduction`
+([BonehShoup2023], v0.6, Lemma 7.1, pp. 254–255; arbitrary-`Within` / finite-control gap tracked
+under `#5285`): conditional on `(SourceWithin, ε)` single-pair collision security of
+`collisionGame`, any multi-query adversary family satisfying `TargetWithin` (with supported output
+lists of length `≤ Q n r` mapped into `SourceWithin` via `collisionPairReduction`) satisfies
+`Game.SuccWithin` for `multiQueryGame` with bound `((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)`.
+Because `SourceWithin` and `TargetWithin` are arbitrary, meaningful computational security holds
+only when `SourceWithin` charges runtime or description budgets rather than transitions alone. -/
 theorem succWithin_multiQueryGame_of_reduction_le {D M : Type} {K Y : D → Type}
     {SourceResource TargetResource : Type*}
     [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [DecidableEq M] [∀ d, DecidableEq (Y d)]
@@ -108,12 +107,13 @@ end ConcreteBounds
 
 section Refutations
 
-/-- **Exercise 7.3 threshold refutation:** if `messages` enumerates `M n₀` and some distinct pair
-`(m, m')` collides with probability strictly above `ε n₀ r₀`, `bestCollisionGuess` yields an
-explicit pure guess witnessing `¬ Game.SuccWithin`. -/
+/-- **Exercise 7.3 threshold refutation** ([BonehShoup2023], v0.6, Exercise 7.3, p. 277): if
+`messages` enumerates `M n₀` and some distinct pair `(m, m')` collides with probability strictly
+above `ε n₀ r₀`, exhaustive search `bestCollisionGuess` yields a pure guess at `n₀` witnessing
+`¬ Game.SuccWithin` for any admitted adversary extension `A` with `A n₀ = pure guess`. -/
 theorem not_succWithin_collisionExperiment_of_exists_gt {K M Y : ℕ → Type} {Resource : Type*}
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
-    [∀ n, DecidableEq (M n)] [∀ n, Nonempty (M n)] [∀ n, DecidableEq (Y n)]
+    [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (Y n)]
     (H : ∀ n, K n → M n → Y n)
     (Within : ℕ → Resource → (∀ n, ProbComp (CollisionGuess (M n))) → Prop)
     (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (messages : List (M n₀))
@@ -122,34 +122,30 @@ theorem not_succWithin_collisionExperiment_of_exists_gt {K M Y : ℕ → Type} {
       (PMF.uniformOfFintype (K n₀)).toOuterMeasure {k | H n₀ k m = H n₀ k m'})
     (hw : ∀ guess : CollisionGuess (M n₀),
       bestCollisionGuess (H n₀) messages = some guess →
-      Within n₀ r₀ fun n =>
-        if hn : n = n₀ then hn ▸ pure guess
-        else let d := Classical.arbitrary (M n); pure ⟨d, d⟩) :
+      ∃ A : ∀ n, ProbComp (CollisionGuess (M n)), A n₀ = pure guess ∧ Within n₀ r₀ A) :
     ¬ Game.SuccWithin
       (fun (A : ∀ n, ProbComp (CollisionGuess (M n))) n =>
         ProbComp.eval (collisionExperiment (H n) (A n)))
       Within ε := by
   intro hsucc
   obtain ⟨guess, hbest, hwin⟩ := bestCollisionGuess_wins (H n₀) messages complete hne hgt
-  let A : ∀ n, ProbComp (CollisionGuess (M n)) := fun n =>
-    if hn : n = n₀ then hn ▸ pure guess
-    else let d := Classical.arbitrary (M n); pure ⟨d, d⟩
+  obtain ⟨A, hA0, hAw⟩ := hw guess hbest
   have hlt : ε n₀ r₀ <
       Game.succProbability (ProbComp.eval (collisionExperiment (H n₀) (A n₀))) := by
     rw [Game.succProbability, ← ENNReal.coe_lt_coe,
       ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)]
-    simpa [A] using hwin
-  exact not_le_of_gt hlt (hsucc n₀ r₀ A (hw guess hbest))
+    simpa [hA0] using hwin
+  exact not_le_of_gt hlt (hsucc n₀ r₀ A hAw)
 
 /-- **Digest-cardinality pigeonhole refutation:** when `messages : List (M n₀)` is `Nodup` and
 longer than `Fintype.card (Y n₀)`, `messages` wins `multiQueryExperiment (H n₀)` with probability
 `1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
 theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type} {Resource : Type*}
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
-    [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (Y n)] [∀ n, Fintype (Y n)]
+    [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (Y n)] {n₀ : ℕ} [Fintype (Y n₀)]
     (H : ∀ n, K n → M n → Y n)
     (Within : ℕ → Resource → (∀ n, ProbComp (List (M n))) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (messages : List (M n₀))
+    (ε : ℕ → Resource → ℝ≥0) {r₀ : Resource} (messages : List (M n₀))
     (hnodup : messages.Nodup) (hlt : Fintype.card (Y n₀) < messages.length)
     (hw : Within n₀ r₀ fun n => if hn : n = n₀ then hn ▸ pure messages else pure [])
     (hε : ε n₀ r₀ < 1) :
@@ -171,21 +167,22 @@ theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type}
     if hn : n = n₀ then hn ▸ pure messages else pure []
   have h1 : Game.succProbability (ProbComp.eval (multiQueryExperiment (H n₀) (A n₀))) = 1 := by
     have htrue : ProbComp.eval (multiQueryExperiment (H n₀) (A n₀)) = PMF.pure true := by
-      suffices hmap : (PMF.uniformOfFintype (K n₀)).map (fun _ => true) = PMF.pure true by
-        simpa [A, multiQueryExperiment, hcol] using hmap
-      refine PMF.ext fun b => ?_
-      cases b
-      · simp only [PMF.map_apply, Bool.false_eq_true, ↓reduceIte, tsum_zero, PMF.pure_apply]
-      · simp only [PMF.map_apply, ↓reduceIte, tsum_fintype, PMF.uniformOfFintype_apply,
-          Finset.sum_const, Finset.card_univ, nsmul_eq_mul, PMF.pure_apply]
-        exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _)
+      have hA : A n₀ = pure messages := by simp [A]
+      have hwin : (fun k : K n₀ =>
+          ProbComp.eval (pure (decide (∃ m ∈ messages, ∃ m' ∈ messages,
+            m ≠ m' ∧ H n₀ k m = H n₀ k m')))) = fun _ => PMF.pure true :=
+        funext fun k => by rw [ProbComp.eval_pure, decide_eq_true (hcol k)]
+      rw [hA, multiQueryExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        ProbComp.eval_bind, ProbComp.eval_uniform, hwin]
+      exact (PMF.bind_pure_comp (fun _ => true) (PMF.uniformOfFintype (K n₀))).trans
+        (PMF.map_const _ true)
     rw [htrue, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ A hw)
 
-/-- **Exercise 7.29 break on `xpolyHash`:** when one-block messages are allowed (`1 ≤ ℓ`),
-`xpolyPrediction hℓ` wins `predictionExperiment` against `xpolyHash` over any finite field `F n₀`
-with probability `1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
+/-- **Exercise 7.29 break on `xpolyHash`** ([BonehShoup2023], v0.6, Exercise 7.29, p. 285): when
+one-block messages are allowed (`1 ≤ ℓ`), `xpolyPrediction hℓ` wins `predictionExperiment` against
+`xpolyHash` over any finite field `F n₀` with probability `1`, refuting `Game.SuccWithin` for every
+`ε n₀ r₀ < 1`. -/
 theorem not_succWithin_predictionExperiment_xpolyHash {F : ℕ → Type} {Resource : Type*}
     [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
