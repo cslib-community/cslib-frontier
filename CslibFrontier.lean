@@ -6146,6 +6146,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 public import CslibFrontier.Computability.WangTile.Robinson.Tiles
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataGroup
 public import CslibFrontier.Foundations.Quantum.Algebra.FourierMeasurement
+public import CslibFrontier.Computability.Automata.Weighted.Derandomization
 public import CslibFrontier.Probability.HockeyStick
 public import CslibFrontier.Crypto.Protocols.ThresholdRSA
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
@@ -8895,6 +8896,7 @@ public import CslibFrontier.Computability.Circuit.ReplicationDepth
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
 public import CslibFrontier.Computability.Circuit.Quantum.SuperdenseCoding
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Range
+public import CslibFrontier.Computability.Automata.Weighted.Tabulated
 public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import CslibFrontier.DataStructure.StateTransition.Randomized
@@ -11201,6 +11203,7 @@ public import CslibFrontier.Computability.BlumComplexity.Union
 public import CslibFrontier.Crypto.Primitives.SLHDSA.HashCalls
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Program
+public import CslibFrontier.Computability.Automata.Weighted.Rounding
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 public import CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
 public import CslibFrontier.Foundations.Data.Nat.Choose.Ratio
@@ -11340,6 +11343,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.CommutatorTransfer
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Kernel
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 public import CslibFrontier.Probability.StochasticDomination.AdaptedBernoulliTail
+public import CslibFrontier.Computability.Automata.Weighted.Mean
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayCheckedGate
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
