@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
+public meta import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
 
 /-! Concrete clients for exhaustive synthesis and minimum graph-isomorphism advice.
 Large advice is verified semantically; only tiny instances execute the exhaustive synthesizer. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GraphIsomorphismNonuniform
 
@@ -47,8 +50,7 @@ example : denseDecision 3 (denseInput 3 path triangle) = false := by decide
 
 -- Empty graphs are isomorphic; an isolated vertex remains distinct from an empty graph.
 example : denseDecision 0 Fin.elim0 = true := by decide
-example : runWithCircuit (adviceCircuit 0) ⟨⟨[], []⟩, ⟨[3], []⟩⟩ = false := by
-  simp [runWithCircuit, Graph.distinctVertices]
+example : runWithCircuit (adviceCircuit 0) ⟨⟨[], []⟩, ⟨[3], []⟩⟩ = false := by decide
 
 -- The evaluator consumes precomputed advice, with correctness obtained from the dense circuit
 -- specification rather than re-running its enormous offline synthesis.
@@ -61,8 +63,7 @@ example : runWithCircuit (adviceCircuit 3) ⟨path, triangle⟩ = false := by
   decide
 
 -- Check the first vertex-count guard independently of the second.
-example : runWithCircuit (adviceCircuit 0) ⟨⟨[3], []⟩, ⟨[], []⟩⟩ = false := by
-  simp [runWithCircuit, Graph.distinctVertices]
+example : runWithCircuit (adviceCircuit 0) ⟨⟨[3], []⟩, ⟨[], []⟩⟩ = false := by decide
 
 -- Malformed dense input: two identical looped matrices must still be rejected.
 example : denseDecision 1 (fun _ => true) = false := by decide
