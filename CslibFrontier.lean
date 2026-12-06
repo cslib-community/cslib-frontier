@@ -2715,6 +2715,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
+public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SubclassBarrier
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.ClippedError
 public import CslibFrontier.Computability.WordRAM.Multiword.Bitwise
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
