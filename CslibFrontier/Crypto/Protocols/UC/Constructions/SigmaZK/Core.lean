@@ -177,30 +177,34 @@ private theorem isQueryBounded_extQuery {ι : Type} {spec : ι → Type} (q : ι
     OracleComp.IsQueryBounded (ProbOracleComp.query (spec := spec) q) 1 :=
   OracleComp.IsCostBounded.query (Sum.inr q)
 
+private theorem isCostBounded_bind_pure {ι α β : Type} {spec : OracleSpec ι} {cost : ι → ℕ}
+    {p : OracleComp spec α} {f : α → β} {n : ℕ}
+    (hp : OracleComp.IsCostBounded cost p n) :
+    OracleComp.IsCostBounded cost (p >>= fun a => pure (f a)) n :=
+  hp.bind fun a => .pure (f a) 0
+
 private theorem ensureProverCommit_isQueryBounded (κ b : ℕ)
     (hb : ∀ w x, OracleComp.IsQueryBounded (cfg.sampleCommit κ w x) b)
     (p : ZKProverState W X T (cfg.proto κ).State Z) :
     OracleComp.IsQueryBounded (ensureProverCommit cfg κ p) (b + 1) := by
   cases p with
-  | idle | sentCommit _ _ _ _ | sentResp _ _ _ => exact OracleComp.IsCostBounded.pure _ _
+  | idle | sentCommit _ _ _ _ | sentResp _ _ _ => exact .pure _ _
   | ready x w =>
     refine ((isQueryBounded_extQuery _).bind (m := b) fun r => ?_).mono (by omega)
     cases r with
-    | none => exact OracleComp.IsCostBounded.pure _ _
-    | some _ =>
-      exact ((Machine.isQueryBounded_sample (hb w x)).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    | none => exact .pure _ _
+    | some _ => exact isCostBounded_bind_pure (Machine.isQueryBounded_sample (hb w x))
 
 private theorem ensureProverResp_isQueryBounded (κ : ℕ)
     (p : ZKProverState W X T (cfg.proto κ).State Z) :
     OracleComp.IsQueryBounded (ensureProverResp cfg κ p) 1 := by
   cases p with
-  | idle | ready _ _ | sentResp _ _ _ => exact OracleComp.IsCostBounded.pure _ _
+  | idle | ready _ _ | sentResp _ _ _ => exact .pure _ _
   | sentCommit x w t st =>
-    refine ((isQueryBounded_extQuery _).bind (m := 0) fun r => ?_).mono (by omega)
+    refine (isQueryBounded_extQuery _).bind (m := 0) fun r => ?_
     cases r with
-    | none => exact OracleComp.IsCostBounded.pure _ 0
-    | some o => cases o <;> exact OracleComp.IsCostBounded.pure _ 0
+    | none => exact .pure _ 0
+    | some o => cases o <;> exact .pure _ 0
 
 /-- The commit-challenge-first `fcomVal 1 E`-hybrid protocol for `cfg`. Computable whenever
 `sampleCommit` and `sampleChallenge` are computable; prover `0` and verifier `1` hold disjoint
@@ -290,67 +294,34 @@ theorem sigmaZKHybrid_polyBounded [DecidableRel cfg.rel] [DecidableEq X] [Decida
   have hbd : (pCom + pCh + 2).eval κ = pCom.eval κ + pCh.eval κ + 2 := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
   rw [hbd]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q ⟨p, v⟩ => ?_⟩
+  refine ⟨.pure _ _, fun q ⟨p, v⟩ => ?_⟩
   rcases q with ⟨i, inp⟩ | oq
   · dsimp only [sigmaZKHybrid, StateT.run]
-    split_ifs <;> try exact OracleComp.IsCostBounded.pure _ _
-    · cases inp <;> cases p <;> dsimp only <;> try exact OracleComp.IsCostBounded.pure _ _
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
-    · cases inp <;> cases v <;> try exact OracleComp.IsCostBounded.pure _ _
-      rename_i ox; cases ox <;> exact OracleComp.IsCostBounded.pure _ _
-  · cases oq with
-    | initChallenge =>
-      dsimp only [sigmaZKHybrid, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases v <;> try exact OracleComp.IsCostBounded.pure _ _
-        exact ((Machine.isQueryBounded_sample (hCh κ)).bind fun _ =>
-          (isQueryBounded_extQuery _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | readCommit =>
-      dsimp only [sigmaZKHybrid, StateT.run]
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h0, ↓reduceIte]
-        exact ((ensureProverCommit_isQueryBounded cfg κ _ (hCom κ) p).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | deliverCommit x t =>
-      dsimp only [sigmaZKHybrid, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases v <;> try exact OracleComp.IsCostBounded.pure _ _
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]
-          exact ((isQueryBounded_extQuery _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        · simp only [h0, ↓reduceIte]
-          refine ((ensureProverCommit_isQueryBounded cfg κ _ (hCom κ) p).bind (m := 1) fun mp =>
-            ?_).mono (by omega)
-          split_ifs
-          · exact ((isQueryBounded_extQuery _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          · exact OracleComp.IsCostBounded.pure _ 1
-    | readResp =>
-      dsimp only [sigmaZKHybrid, StateT.run]
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h0, ↓reduceIte]
-        exact ((ensureProverResp_isQueryBounded cfg κ p).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | deliverResp z =>
-      dsimp only [sigmaZKHybrid, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases v <;> try exact OracleComp.IsCostBounded.pure _ _
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h0, ↓reduceIte]
-          refine ((ensureProverResp_isQueryBounded cfg κ p).bind (m := 0) fun mp => ?_).mono
-            (by omega)
-          split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+    split_ifs <;> try exact .pure _ _
+    · cases inp <;> cases p <;> dsimp only <;> try exact .pure _ _
+      split_ifs <;> exact .pure _ _
+    · cases inp <;> cases v <;> try exact .pure _ _
+      rename_i ox
+      cases ox <;> exact .pure _ _
+  · cases oq <;> dsimp only [sigmaZKHybrid, StateT.run] <;> split <;> try exact .pure _ _
+    · cases v <;> dsimp only <;> try exact .pure _ _
+      exact ((Machine.isQueryBounded_sample (hCh κ)).bind fun _ =>
+        isCostBounded_bind_pure (isQueryBounded_extQuery _)).mono (by omega)
+    · exact (isCostBounded_bind_pure
+        (ensureProverCommit_isQueryBounded cfg κ _ (hCom κ) p)).mono (by omega)
+    · cases v <;> dsimp only <;> try exact .pure _ _
+      split
+      · exact (isCostBounded_bind_pure (isQueryBounded_extQuery _)).mono (by omega)
+      · refine ((ensureProverCommit_isQueryBounded cfg κ _ (hCom κ) p).bind (m := 1)
+          fun _ => ?_).mono (by omega)
+        split
+        · exact isCostBounded_bind_pure (isQueryBounded_extQuery _)
+        · exact .pure _ _
+    · exact (isCostBounded_bind_pure (ensureProverResp_isQueryBounded cfg κ p)).mono (by omega)
+    · cases v <;> dsimp only <;> try exact .pure _ _
+      split <;> try exact .pure _ _
+      refine ((ensureProverResp_isQueryBounded cfg κ p).bind (m := 0) fun _ => ?_).mono (by omega)
+      split <;> exact .pure _ _
 
 end Protocol
 
@@ -424,22 +395,19 @@ private theorem simEnsureTranscript_isQueryBounded (simComp : ℕ → X → E �
     OracleComp.IsQueryBounded (simEnsureTranscript (W := W) simComp κ s) (b + 1) := by
   dsimp only [simEnsureTranscript]
   cases s.simTranscript with
-  | some _ => exact OracleComp.IsCostBounded.pure _ _
+  | some _ => exact .pure _ _
   | none =>
     cases s.fcom with
-    | idle => exact OracleComp.IsCostBounded.pure _ _
+    | idle => exact .pure _ _
     | active e ph =>
       dsimp only
-      split_ifs; swap; · exact OracleComp.IsCostBounded.pure _ _
+      split_ifs <;> try exact .pure _ _
       have hpoll : OracleComp.IsQueryBounded (pollFzkMembership (W := W) (X := X)) 1 :=
-        ((isQueryBounded_extQuery _).bind (m := 0) fun r => by
-          cases r <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        (isQueryBounded_extQuery _).bind (m := 0) fun r => by cases r <;> exact .pure _ 0
       refine (hpoll.bind (m := b) fun ox => ?_).mono (by omega)
       cases ox with
-      | none => exact OracleComp.IsCostBounded.pure _ _
-      | some x =>
-        exact ((Machine.isQueryBounded_sample (hb x e)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      | none => exact .pure _ _
+      | some x => exact isCostBounded_bind_pure (Machine.isQueryBounded_sample (hb x e))
 
 /-- Unified straight-line computable simulator for `sigmaZKProtocol` against `fzkMembership` across
 all four static corruption sets `C ⊆ Fin 2`. Requires no witness type inhabitant and no `Classical`.
@@ -519,56 +487,25 @@ theorem sigmaZKSim_polyBounded [DecidableEq X] [DecidableEq T] [DecidableEq Z]
   have hbd : (pCh + pSim + 2).eval κ = pCh.eval κ + pSim.eval κ + 2 := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
   rw [hbd]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  refine ⟨.pure _ _, fun q s => ?_⟩
   rcases q with ⟨_, _⟩ | (oq | rq)
-  · exact OracleComp.IsCostBounded.pure _ _
-  · cases oq with
-    | initChallenge =>
-      dsimp only [sigmaZKSim, StateT.run]
-      split_ifs; · exact OracleComp.IsCostBounded.pure _ _
-      cases s.verifier <;> try exact OracleComp.IsCostBounded.pure _ _
-      exact ((Machine.isQueryBounded_sample (hCh κ)).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | readCommit =>
-      dsimp only [sigmaZKSim, StateT.run]
-      split_ifs; · exact OracleComp.IsCostBounded.pure _ _
-      exact ((simEnsureTranscript_isQueryBounded simComp κ _ (hSim κ) s).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | deliverCommit x t =>
-      dsimp only [sigmaZKSim, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases s.verifier <;> try exact OracleComp.IsCostBounded.pure _ _
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h0, ↓reduceIte]
-          refine ((simEnsureTranscript_isQueryBounded (W := W) simComp κ _ (hSim κ) s).bind (m := 0)
-            fun _ => ?_).mono (by omega)
-          split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-    | readResp =>
-      dsimp only [sigmaZKSim, StateT.run]
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
-    | deliverResp z =>
-      dsimp only [sigmaZKSim, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases s.verifier <;> try exact OracleComp.IsCostBounded.pure _ _
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]
-          split_ifs
-          · exact ((isQueryBounded_extQuery _).bind fun _ =>
-              (isQueryBounded_extQuery _).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          · exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h0, ↓reduceIte]
-          split_ifs
-          · exact ((isQueryBounded_extQuery _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          · exact OracleComp.IsCostBounded.pure _ _
-          · exact OracleComp.IsCostBounded.pure _ _
-  · exact OracleComp.IsCostBounded.pure _ _
+  · exact .pure _ _
+  · cases oq <;> dsimp only [sigmaZKSim, StateT.run] <;> split <;> try exact .pure _ _
+    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
+      exact (isCostBounded_bind_pure (Machine.isQueryBounded_sample (hCh κ))).mono (by omega)
+    · exact (isCostBounded_bind_pure
+        (simEnsureTranscript_isQueryBounded simComp κ _ (hSim κ) s)).mono (by omega)
+    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
+      split <;> try exact .pure _ _
+      refine ((simEnsureTranscript_isQueryBounded (W := W) simComp κ _ (hSim κ) s).bind (m := 0)
+        fun _ => ?_).mono (by omega)
+      split <;> exact .pure _ _
+    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
+      split_ifs <;> try exact .pure _ _
+      · exact ((isQueryBounded_extQuery _).bind fun _ =>
+          isCostBounded_bind_pure (isQueryBounded_extQuery _)).mono (by omega)
+      · exact (isCostBounded_bind_pure (isQueryBounded_extQuery _)).mono (by omega)
+  · exact .pure _ _
 
 end Simulator
 

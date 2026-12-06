@@ -361,7 +361,8 @@ def Card.Printable : Card → Prop
 theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
-private theorem printValue_chars {q : ℚ} :
+/-- The text of a value consists of digits, `-` and `e`. -/
+theorem printValue_chars {q : ℚ} :
     ∀ c ∈ printValue q, c.isDigit = true ∨ c = '-' ∨ c = 'e' := by
   intro c hc
   unfold printValue at hc
@@ -393,6 +394,7 @@ private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printVal
   rw [h] at this
   simp [value?, sign, digits] at this
 
+/-- The text of a decimal value is a word. -/
 theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
@@ -472,7 +474,7 @@ private theorem cards_cardWords {cs : List Card} (hcs : ∀ c ∈ cs, c.Printabl
       have hcard := elementCard_cardWords hc
       obtain ⟨d, rest, rfl, -, har, hne, -⟩ := hc
       have ha : arity d.toLower ≠ 0 := har ▸ hne
-      have hdot : d.toLower ≠ '.' := by intro h; rw [h] at ha; exact ha (by decide)
+      have hdot : d.toLower ≠ '.' := (arity_ne_zero ha).2
       have hd : d ≠ '.' := by rintro rfl; exact ha (by decide)
       refine ⟨d :: rest, _, rfl, hw, ?_, ?_, ?_⟩
       · rintro ⟨⟩; exact ha (by decide)
