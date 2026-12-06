@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
@@ -678,7 +679,7 @@ private theorem execIdeal_init_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → 
     pure (sA, (ValComState.idle : CommitmentState))) = _
   simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, simInitCorrupt, crsOfExponents,
-    F.smul_encode, natCast_delta_eq, ZMod.val_natCast]
+    F.smul_encode, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul, ZMod.val_natCast]
 
 namespace CRSCommitmentInternal
 

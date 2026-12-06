@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
-import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Shared-CRS Simulator Core for `UCJointStateCRS`
@@ -265,7 +263,7 @@ namespace JointStateCRSInternal
 
 /-- Closed PMF evaluator running a simulator program against `corruptRouter C (fcom.multiSession)`
 from a `MultiSessionState`. -/
-@[expose] noncomputable def evalMultiFcomSimProg {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
+noncomputable def evalMultiFcomSimProg {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
     (p : ProbOracleComp (netSpec (JucIdealNetQ m) JucIdealNetR) α)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     PMF (α × MultiSessionState 2 (Fin m) CommitmentState) :=
@@ -289,6 +287,21 @@ theorem evalMultiFcomSimProg_bind {m : ℕ} {α β : Type} (κ : ℕ) (C : Finse
       (evalMultiFcomSimProg κ C p fSt).bind fun x => evalMultiFcomSimProg κ C (k x.1) x.2 := by
   dsimp only [evalMultiFcomSimProg]
   erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind]
+  rfl
+
+/-- Coin-oracle query law for `evalMultiFcomSimProg`. -/
+theorem evalMultiFcomSimProg_query_coin {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (n : ℕ)
+    (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
+    evalMultiFcomSimProg κ C (OracleComp.query (.inl n)) fSt =
+      (ProbComp.unifFin n).eval.map (·, fSt) := by
+  dsimp only [evalMultiFcomSimProg]
+  have hs : Machine.liftRightProgram
+        (partySpec 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput)
+        (OracleComp.query (spec := probOracleSpec (netSpec (JucIdealNetQ m) JucIdealNetR))
+          (.inl n)) =
+      ProbOracleComp.sample (ProbComp.unifFin n) :=
+    Machine.liftRightProgram_sample _ (ProbComp.unifFin n)
+  erw [hs, Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
   rfl
 
 /-- Backdoor query law for `evalMultiFcomSimProg` against `fcom.multiSession`. -/
@@ -321,6 +334,15 @@ theorem evalMultiFcomSimProg_query_inl_of_mem {m : ℕ} (κ : ℕ) {C : Finset (
     simp only [hi, ↓reduceIte, hs, Option.getD_none, Option.getD_some, pure_bind,
       ProbComp.eval_pure, PMF.pure_map] at h ⊢
   all_goals exact h
+
+/-- Honest-party input query law for `evalMultiFcomSimProg` against `fcom.multiSession`. -/
+theorem evalMultiFcomSimProg_query_inl_of_notMem {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)}
+    {i : Fin 2} (hi : i ∉ C) (j : Fin m) (inp : CommitmentInput)
+    (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
+    evalMultiFcomSimProg κ C (queryNet (.inl (i, ⟨j, inp⟩))) fSt = PMF.pure (.inl none, fSt) := by
+  have h := closeEval_ideal_queryNet_inl (fcom.multiSession (Fin m)) κ C i ⟨j, inp⟩ fSt
+  simp only [hi, ↓reduceIte] at h
+  exact h
 
 /-- Closed PMF step of an ideal multi-session `fcom` execution on an adversary query. -/
 theorem closeEval_execIdeal_inr (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (m κ : ℕ)
@@ -364,61 +386,6 @@ theorem closeEval_execIdeal_inl_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ �
   cases hs : fSt.sessions req.ssid <;>
     simp only [Option.getD_none, Option.getD_some, pure_bind, ProbComp.eval_pure, PMF.pure_map] <;>
     rfl
-
-/-- Initial corrupt-committer simulator state (`0 ∈ C`) for shared exponents `(x, s, t)`. -/
-@[expose] def simInitCorrupt (F : PrimeOrderGroupFamily) (desc : F.Desc) (m : ℕ)
-    (x s t : ZMod (F.order desc)) : JucCRSSimState m :=
-  let crs := crsOfExponents F desc x s t
-  { x := x.val, s := s.val, wh := crs.h, wu := crs.u, wv := crs.v,
-    wDelta := F.encode desc ((t - x * s) • F.generator desc) }
-
-/-- Factor out initial `(x, s, t)` sampling from ideal execution when `0 ∈ C`. -/
-private theorem execIdeal_init_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (m κ : ℕ)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) :
-    (execMachine (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) κ C).init.eval =
-      (F.sampleExp κ (d κ)).eval.bind fun x =>
-        (F.sampleExp κ (d κ)).eval.bind fun s =>
-          (F.sampleExp κ (d κ)).eval.bind fun t =>
-            PMF.pure (simInitCorrupt F (d κ) m (x : ZMod (F.order (d κ)))
-              (s : ZMod (F.order (d κ))) (t : ZMod (F.order (d κ))),
-              ({ secParam := κ, corrupted := C, sessions := fun _ => none } :
-                MultiSessionState 2 (Fin m) CommitmentState)) := by
-  dsimp only [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
-    IdealFunctionality.toProtocol, IdealFunctionality.multiSession, jucCRSSim, jucCRSSimWith]
-  simp only [h0, ↓reduceIte, simInitCorrupt, crsOfExponents, F.smul_encode, natCast_delta_eq,
-    ZMod.val_natCast, pmf_norm]
-  rfl
-
-/-- Factor out `(x, s, t)` sampling from ideal execution when `0 ∈ C`. -/
-theorem eval_execIdeal_corrupt_eq_bind_exponents (F : PrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (m κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
-    (prog : ProbOracleComp (JucCRSExecSpec m) Bool) :
-    ((execMachine (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) κ C).run prog).eval =
-      (F.sampleExp κ (d κ)).eval.bind fun x =>
-        (F.sampleExp κ (d κ)).eval.bind fun s =>
-          (F.sampleExp κ (d κ)).eval.bind fun t =>
-            (ProbOracleComp.runWith
-              (fun q st => Machine.closeEval
-                (((execMachine (fcom.multiSession (Fin m)).toProtocol
-                  (jucCRSSim F d m) κ C).handle q).run st))
-              prog (simInitCorrupt F (d κ) m x s t,
-                ({ secParam := κ, corrupted := C, sessions := fun _ => none } :
-                  MultiSessionState 2 (Fin m) CommitmentState))).map Prod.fst := by
-  rw [SSP.eval_run_eq_runWith, execIdeal_init_corrupt F d m κ h0]
-  change ((F.sampleExp κ (d κ)).eval.bind fun x =>
-      (F.sampleExp κ (d κ)).eval.bind fun s =>
-        (F.sampleExp κ (d κ)).eval.bind fun t =>
-          PMF.pure (simInitCorrupt F (d κ) m (x : ZMod (F.order (d κ)))
-            (s : ZMod (F.order (d κ))) (t : ZMod (F.order (d κ))),
-            ({ secParam := κ, corrupted := C, sessions := fun _ => none } :
-              MultiSessionState 2 (Fin m) CommitmentState))).bind
-    (fun st => (ProbOracleComp.runWith
-      (fun q st => Machine.closeEval
-        (((execMachine (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) κ C).handle
-          q).run st))
-      prog st).map Prod.fst) = _
-  simp only [pmf_norm]
-  rfl
 
 private theorem sanitizeJucCRSSimSlot_idem (B q : ℕ) (sl : JucCRSSimSlot) :
     sanitizeJucCRSSimSlot B q (sanitizeJucCRSSimSlot B q sl) = sanitizeJucCRSSimSlot B q sl := by

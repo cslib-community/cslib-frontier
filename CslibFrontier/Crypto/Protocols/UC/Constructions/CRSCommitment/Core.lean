@@ -213,14 +213,6 @@ def dualModeExtract (F : PrimeOrderGroupFamily) (desc : F.Desc)
   else if c.c₂ == F.add (desc, xC1, wDelta) then some true
   else none
 
-/-- Modular cast identity for the straight-line extraction exponent `(t - x * s) mod q`. -/
-theorem natCast_delta_eq (q : ℕ) [NeZero q] (x s t : ℕ) :
-    (((t + q - (x * s) % q) % q : ℕ) : ZMod q) =
-      (t : ZMod q) - (x : ZMod q) * (s : ZMod q) := by
-  have hlt : (x * s) % q < q := Nat.mod_lt _ (NeZero.pos q)
-  rw [ZMod.natCast_mod, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, add_zero,
-    ZMod.natCast_mod, Nat.cast_mul]
-
 /-- Canonical group-element CRS triple for exponents `x, s, t : ZMod (F.order desc)`. -/
 def crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) : CRSTriple :=

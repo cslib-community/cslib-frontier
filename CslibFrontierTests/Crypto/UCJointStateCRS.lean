@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 import CslibFrontier.Probability.PMF.Bind
@@ -46,11 +45,7 @@ statement is proved here, #8377):
    within the fixed single-committer, uniform-corruption scope.
 5. **Three-session mixed-phase coexistence**: checks simultaneous
    `(some (.opened true), some .receipt, none)` across `Fin 3`.
-6. **Certified word ports (`Ports.lean`)**: checks literal bit-level query/reply encodings and
-   decoding across `jucFcomPartyPort`, `jucCRSNetPort`, `jucCRSRealNetPort`, `jucFcomBackPort`,
-   and `jucFcomIdealNetPort`, plus empty-word decoding and out-of-range session modulo `m`
-   reduction (`3 % 2 = 1`).
-7. **Simulator sanitization and corrupt-both execution witness (`SimCore.lean`,
+6. **Simulator sanitization and corrupt-both execution witness (`SimCore.lean`,
    `Defs.lean`)**: checks `sanitizeJucCRSSimState` clamping/reduction on `d23` and proves a
    concrete non-vacuous (`PMF.pure true`) `C = {0, 1}` witness running `jucCRSProtocol` directly
    on `d23`.
@@ -450,56 +445,7 @@ private theorem eval_exec_threeSessionMixed_d23 (κ : ℕ) (z : List Bool) :
     Bool.true_and, Bool.false_or, ↓reduceIte, Machine.closeEval_map, Machine.closeEval_pure,
     PMF.pure_bind, PMF.pure_map, and_self]
 
-/-! ### 6. Concrete binary word port layouts and out-of-range session decoding -/
-
-example :
-    (jucFcomPartyPort 2).query (1, ⟨0, .query⟩) = [true, true, false, false, true, true] ∧
-      (jucFcomPartyPort 2).query (0, ⟨1, .commit true⟩) = [false, true, true, false, false, true] ∧
-      (jucFcomPartyPort 2).reply (some (.opened false)) = [true, true, false] ∧
-      (jucCRSRealNetPort 2).query
-          (.inr (.inl ⟨1, .deliverCommit { c₁ := [true], c₂ := [false] }⟩)) =
-        [true, false, true, true, false, true, false, true, true, false, false] ∧
-      (jucFcomIdealNetPort 2).query (.inr ⟨1, .deliverOpen⟩) =
-        [true, true, true, false, true, true] ∧
-      (jucFcomIdealNetPort 2).reply (.inr (some (.opened true))) = [true, true, true, true] := by
-  decide
-
-example :
-    (jucCRSRealNetPort 2).queryDecoder.decode [] = .inl (0, ⟨0, .commit false⟩) ∧
-      (jucCRSNetPort 2).queryDecoder.decode
-          [true, true, true, true, true, true, false, false, true] = ⟨1, .readOpen⟩ ∧
-      (jucCRSNetPort 2).query ⟨1, .readOpen⟩ ≠
-        [true, true, true, true, true, true, false, false, true] ∧
-      (jucFcomBackPort 2).queryDecoder.decode [true, true, true, true, true, true, false] =
-        ⟨1, .query⟩ := by
-  refine ⟨?_, ?_, by decide, ?_⟩
-  · dsimp only [jucCRSRealNetPort, jucFcomPartyPort, jucFcomIOPort, fcomIOPort, WordPort.sum,
-      WordPort.party, WordPort.ofDecoder, Turing.MultiTapeTM.Decoder.sum,
-      Turing.MultiTapeTM.Decoder.pair, Turing.MultiTapeTM.Decoder.mapEquiv,
-      Turing.MultiTapeTM.Decoder.map, Turing.MultiTapeTM.Decoder.bool, WordPort.finDecoder,
-      Turing.MultiTapeTM.Decoder.unary, ValComInput.equivSum]
-    simp only [Cslib.Encoding.dropDelimited_nil, Cslib.Encoding.undelimit_nil, List.headD_nil,
-      List.tail_nil, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · dsimp only [jucCRSNetPort, crsCommitRawNetPort, WordPort.party, WordPort.ofDecoder,
-      Turing.MultiTapeTM.Decoder.pair, Turing.MultiTapeTM.Decoder.mapEquiv,
-      Turing.MultiTapeTM.Decoder.map, Turing.MultiTapeTM.Decoder.sum,
-      Turing.MultiTapeTM.Decoder.bool, Turing.MultiTapeTM.Decoder.unary, WordPort.finDecoder]
-    simp only [Cslib.Encoding.dropDelimited_true_cons_cons, Cslib.Encoding.dropDelimited_false_cons,
-      Cslib.Encoding.undelimit_true_cons_cons, Cslib.Encoding.undelimit_false_cons,
-      List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Equiv.coe_fn_symm_mk]
-    rfl
-  · dsimp only [jucFcomBackPort, fcomBackPort, WordPort.party, WordPort.ofDecoder,
-      Turing.MultiTapeTM.Decoder.pair, Turing.MultiTapeTM.Decoder.mapEquiv,
-      Turing.MultiTapeTM.Decoder.map, Turing.MultiTapeTM.Decoder.bool,
-      Turing.MultiTapeTM.Decoder.option, Turing.MultiTapeTM.Decoder.unary, WordPort.finDecoder,
-      CommitmentBackdoor.equivOptionBool]
-    simp only [Cslib.Encoding.dropDelimited_true_cons_cons, Cslib.Encoding.dropDelimited_false_cons,
-      Cslib.Encoding.undelimit_true_cons_cons, Cslib.Encoding.undelimit_false_cons,
-      List.isEmpty_nil, ↓reduceIte, Equiv.coe_fn_symm_mk]
-    rfl
-
-/-! ### 7. Simulator sanitization and non-vacuous corrupt-both execution witness on `d23` -/
+/-! ### 6. Simulator sanitization and non-vacuous corrupt-both execution witness on `d23` -/
 
 private theorem sanitizeJucCRSSimState_d23_witness :
     let B := elemLenBound schnorrGroups d23
