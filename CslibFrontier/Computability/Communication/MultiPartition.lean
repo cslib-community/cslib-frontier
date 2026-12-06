@@ -113,6 +113,13 @@ noncomputable abbrev coverNumberFun [DecidableEq ι] (b : Bool) (f : (ι → Boo
 
 variable [DecidableEq ι]
 
+/-- A set of variables is balanced iff its cardinality lies between `n / 3` and `2n / 3`. -/
+theorem isBalanced_iff {X : Finset ι} :
+    IsBalanced X ↔ Fintype.card ι ≤ 3 * X.card ∧ 3 * X.card ≤ 2 * Fintype.card ι := by
+  have := X.card_le_univ
+  simp only [IsBalanced, Finset.card_compl]
+  omega
+
 /-- A set closed under mixing along a balanced `X` is a balanced rectangle. -/
 theorem isBalancedRectangle_of_piecewise_mem {R : Set (ι → U)} {X : Finset ι} (hX : IsBalanced X)
     (h : ∀ x ∈ R, ∀ y ∈ R, X.piecewise x y ∈ R) : IsBalancedRectangle R :=
