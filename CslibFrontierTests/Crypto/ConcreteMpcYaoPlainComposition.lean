@@ -121,18 +121,21 @@ private theorem not_transparentOT_composed_indistinguishableWithin_lt {Resource 
     (Within : ℕ → Resource → _ → Prop) {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
     (hw : Within n r otLeakChoiceDistinguisher) (hε : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-          (fun _ => noOracleWorld) {0} (andInput false false))
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-          (fun _ => noOracleWorld) {0} (andInput false true))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false true))
         Within ε := by
-  intro hsec
   have hreal : ∀ b : Bool,
-      yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-        (fun _ => noOracleWorld) {0} (andInput false b) otLeakChoiceDistinguisher n =
+      composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false b)
+        otLeakChoiceDistinguisher n =
         PMF.pure b := by
     intro b
-    unfold yaoComposedRealGame composedProtocol
+    unfold composeOuterRealGame composedProtocol
     erw [Protocol.realJoint_compose_eq_kernelRun]
     rw [protocol_leakyAnd_sampleCoins, ProbComp.eval_pi_pure, PMF.pure_bind]
     simp only [protocol, oneSidedProtocol, Composition.kernelRun, Protocol.realJoint]
@@ -147,13 +150,18 @@ private theorem not_transparentOT_composed_indistinguishableWithin_lt {Resource 
     erw [ProbComp.eval_pure]
     cases b <;> rfl
   have hadv : Game.advantage
-      (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-        (fun _ => noOracleWorld) {0} (andInput false false) otLeakChoiceDistinguisher n)
-      (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-        (fun _ => noOracleWorld) {0} (andInput false true) otLeakChoiceDistinguisher n) = 1 := by
+      (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false false)
+        otLeakChoiceDistinguisher n)
+      (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          transparentChoiceOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false true)
+        otLeakChoiceDistinguisher n) = 1 := by
     rw [hreal false, hreal true]
     simp [Game.advantage, Game.succProbability]
-  exact absurd (hadv.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
+  exact Game.IndistinguishableWithin.not_of_lt n r otLeakChoiceDistinguisher hw
+    (lt_of_lt_of_eq hε hadv.symm)
 
 private def garbleTokenLeakDistinguisher :
     ∀ (_n : ℕ), ((i : ({1} : Finset (Fin 2))) →
@@ -175,18 +183,21 @@ private theorem not_leakyGarbling_composed_indistinguishableWithin_lt {Resource 
     (Within : ℕ → Resource → _ → Prop) {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
     (hw : Within n r garbleTokenLeakDistinguisher) (hε : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-          (fun _ => noOracleWorld) {1} (andInput false false))
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-          (fun _ => noOracleWorld) {1} (andInput true false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            faithfulOneBitOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput false false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            faithfulOneBitOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput true false))
         Within ε := by
-  intro hsec
   have hreal : ∀ b : Bool,
-      yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) {1} (andInput b false) garbleTokenLeakDistinguisher n =
+      composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput b false)
+        garbleTokenLeakDistinguisher n =
         PMF.pure b := by
     intro b
-    unfold yaoComposedRealGame composedProtocol
+    unfold composeOuterRealGame composedProtocol
     erw [Protocol.realJoint_compose_eq_kernelRun]
     rw [protocol_leakyAnd_sampleCoins, ProbComp.eval_pi_pure, PMF.pure_bind]
     simp only [protocol, oneSidedProtocol, Composition.kernelRun, Protocol.realJoint]
@@ -200,13 +211,18 @@ private theorem not_leakyGarbling_composed_indistinguishableWithin_lt {Resource 
       BitString.listRow, andInput, ProbComp.eval_pure, Round.deliverMessage]
     cases b <;> rfl
   have hadv : Game.advantage
-      (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) {1} (andInput false false) garbleTokenLeakDistinguisher n)
-      (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) {1} (andInput true false) garbleTokenLeakDistinguisher n) = 1 := by
+      (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput false false)
+        garbleTokenLeakDistinguisher n)
+      (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput true false)
+        garbleTokenLeakDistinguisher n) = 1 := by
     rw [hreal false, hreal true]
     simp [Game.advantage, Game.succProbability]
-  exact absurd (hadv.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
+  exact Game.IndistinguishableWithin.not_of_lt n r garbleTokenLeakDistinguisher hw
+    (lt_of_lt_of_eq hε hadv.symm)
 
 /-- Party-`0` simulator for `faithfulOneBitOTProtocol`: party `0` receives no messages in
 `faithfulOTSchedule`, so its view is determined solely by its own input. -/
@@ -227,18 +243,20 @@ private theorem faithfulOT_garbler_perfect
         PartyView ((batchOTSpec 1 (List Bool)).Query ()) (fun _ => Unit) faithfulOTSchedule i) ×
       ((i : Fin 2) → (batchOTSpec 1 (List Bool)).Answer () i) → ProbComp Bool) :
     Game.advantage
-      (batchOTIdealGame 1 (List Bool)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (fun k => faithfulOTGarblerSim k () _) q (fun _ => D) n)
-      (batchOTRealGame 1 (List Bool) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0}) q (fun _ => D) n) = 0 := by
+      (composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun k => faithfulOTGarblerSim k () _) (fun _ => q) (fun _ => D) n)
+      (composeOuterRealGame (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun _ => q) (fun _ => D) n) = 0 := by
   have heq :
-      batchOTIdealGame 1 (List Bool)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (fun k => faithfulOTGarblerSim k () _) q (fun _ => D) n =
-      batchOTRealGame 1 (List Bool) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0}) q (fun _ => D) n := by
-    unfold batchOTIdealGame batchOTRealGame
+      composeOuterIdealGame (fun _ => batchOTFunctionality 1 (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun k => faithfulOTGarblerSim k () _) (fun _ => q) (fun _ => D) n =
+      composeOuterRealGame (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun _ => q) (fun _ => D) n := by
+    unfold composeOuterIdealGame composeOuterRealGame
     erw [ProbComp.eval_bind, eval_idealJoint]
     simp only [batchOTFunctionality, faithfulOTGarblerSim, Protocol.realJoint]
     erw [Protocol.evalWith_eq]
@@ -269,11 +287,12 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
       CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
         (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
     Game.IndistinguishableWithin
-      (yaoComposedIdealGame leakyAndGarbling andParams {0}
+      (composeOuterIdealGame (fun _ => functionality leakyAndGarbling andParams) (fun _ => {0})
         (fun n => composeSim (protocol leakyAndGarbling n andParams)
-          (garblerSim leakyAndGarbling n andParams) (S₂ n)) (andInput x₀ x₁))
-      (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-        (fun _ => noOracleWorld) {0} (andInput x₀ x₁))
+          (garblerSim leakyAndGarbling n andParams) (S₂ n)) (fun _ => andInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol leakyAndGarbling n andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput x₀ x₁))
       (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => 0) :=
   ⟨faithfulOTGarblerSim,
    composedProtocol_garbler_indistinguishableWithin_of_transfer rfl leakyAndGarbling_correct
@@ -288,16 +307,20 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
 private theorem yao_transparentOT_and_leakyGarbling_broken (n : ℕ) :
     leakyAndGarbling.Correct ∧
     ¬ Game.IndistinguishableWithin
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-          (fun _ => noOracleWorld) {0} (andInput false false))
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => transparentChoiceOTProtocol)
-          (fun _ => noOracleWorld) {0} (andInput false true))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            transparentChoiceOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput false true))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     ¬ Game.IndistinguishableWithin
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-          (fun _ => noOracleWorld) {1} (andInput false false))
-        (yaoComposedRealGame leakyAndGarbling andParams (fun _ => faithfulOneBitOTProtocol)
-          (fun _ => noOracleWorld) {1} (andInput true false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            faithfulOneBitOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput false false))
+        (composeOuterRealGame (fun k => composedProtocol leakyAndGarbling k andParams
+            faithfulOneBitOTProtocol)
+          (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput true false))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
   ⟨leakyAndGarbling_correct,
    not_transparentOT_composed_indistinguishableWithin_lt (fun _ _ _ => True) n () trivial

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition
 import CslibFrontier.Probability.PMF.Bind
 
@@ -32,20 +33,16 @@ class and proved admission of the constructed reductions):
   `hwithinG` for `evaluatorDistinguisherToPrvSim`); no cost or efficiency certificate is
   constructed here.
 * `composedProtocol_evaluator_indistinguishable_of_transfer` assumes caller-supplied polynomial
-  schedule existence (`hsched`, applied eventually for `n ≥ 1` via `Filter.atTop`) together with
-  negligibility of the mapped concrete error schedules (`hnegG`, `hnegOT`).
+  schedule existence (`hsched`, applied eventually for `n ≥ 1` via `Filter.atTop` through
+  `Game.IndistinguishableWithin.indistinguishable`) together with negligibility of the mapped
+  concrete error schedules (`hnegG`, `hnegOT`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.Yao.yaoComposedOneSidedIdealGame`,
-  `Cslib.Crypto.Protocols.MPC.Yao.yaoComposedOneSidedRealGame`: concrete ideal/real joint games for
-  `composedOneSidedProtocol`.
-* `Cslib.Crypto.Protocols.MPC.Yao.yaoComposedIdealGame`,
-  `Cslib.Crypto.Protocols.MPC.Yao.yaoComposedRealGame`: concrete ideal/real joint games for
-  `composedProtocol`.
-* `Cslib.Crypto.Protocols.MPC.Yao.batchOTIdealGame`,
-  `Cslib.Crypto.Protocols.MPC.Yao.batchOTRealGame`: concrete ideal/real games for `batchOTSpec`.
 * `Cslib.Crypto.Protocols.MPC.Yao.prvSimGame`: concrete `prv.sim` distinguishing game for `G`.
+  The composed outer-protocol and batched-OT games instantiate the shared
+  `Cslib.Crypto.Protocols.MPC.composeOuterIdealGame` and
+  `Cslib.Crypto.Protocols.MPC.composeOuterRealGame` wrappers directly.
 
 ## Main results
 
@@ -72,88 +69,6 @@ section Composition
 variable {Fn Λ : Type} {G : Scheme Fn}
 variable {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
 
-/-- Concrete ideal joint view-and-output game for `composedOneSidedProtocol`. -/
-@[expose] noncomputable def yaoComposedOneSidedIdealGame (G : Scheme Fn) (c : Params G)
-    (I : Finset (Fin 2))
-    (sim : ∀ (_n : ℕ), CoalitionSimulator (Schedule.compose (fun _ => sc₂) (oneSidedSchedule c))
-      (Input c) (Schedule.ComposedCoins (fun _ => Coins₂) Coins (oneSidedSchedule c))
-      (fun _ => List Bool) I)
-    (x : (i : Fin 2) → Input c i)
-    (D : ∀ (_n : ℕ), ((i : I) → PartyView (Input c)
-      (Schedule.ComposedCoins (fun _ => Coins₂) Coins (oneSidedSchedule c))
-      (Schedule.compose (fun _ => sc₂) (oneSidedSchedule c)) i) ×
-      ((i : Fin 2) → List Bool) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ProbComp.eval ((idealJoint (oneSidedFunctionality G c) I (sim n) x).bind (D n))
-
-/-- Concrete real joint view-and-output game for `composedOneSidedProtocol`. -/
-@[expose] noncomputable def yaoComposedOneSidedRealGame (G : Scheme Fn) (c : Params G)
-    (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Query ()) Coins₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Answer ()))
-    (W₂ : ∀ (_n : ℕ), MultiOracleWorld spec₂) (I : Finset (Fin 2))
-    (x : (i : Fin 2) → Input c i)
-    (D : ∀ (_n : ℕ), ((i : I) → PartyView (Input c)
-      (Schedule.ComposedCoins (fun _ => Coins₂) Coins (oneSidedSchedule c))
-      (Schedule.compose (fun _ => sc₂) (oneSidedSchedule c)) i) ×
-      ((i : Fin 2) → List Bool) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ((composedOneSidedProtocol G n c (OT n)).realJoint (W₂ n) I x).bind
-    fun res => ProbComp.eval (D n res)
-
-/-- Concrete ideal joint view-and-output game for `composedProtocol`. -/
-@[expose] noncomputable def yaoComposedIdealGame (G : Scheme Fn) (c : Params G)
-    (I : Finset (Fin 2))
-    (sim : ∀ (_n : ℕ), CoalitionSimulator (Schedule.compose (fun _ => sc₂) (schedule c))
-      (Input c) (Schedule.ComposedCoins (fun _ => Coins₂) Coins (schedule c))
-      (fun _ => List Bool) I)
-    (x : (i : Fin 2) → Input c i)
-    (D : ∀ (_n : ℕ), ((i : I) → PartyView (Input c)
-      (Schedule.ComposedCoins (fun _ => Coins₂) Coins (schedule c))
-      (Schedule.compose (fun _ => sc₂) (schedule c)) i) ×
-      ((i : Fin 2) → List Bool) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ProbComp.eval ((idealJoint (functionality G c) I (sim n) x).bind (D n))
-
-/-- Concrete real joint view-and-output game for `composedProtocol`. -/
-@[expose] noncomputable def yaoComposedRealGame (G : Scheme Fn) (c : Params G)
-    (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Query ()) Coins₂
-      ((batchOTSpec c.evaluatorLen (List Bool)).Answer ()))
-    (W₂ : ∀ (_n : ℕ), MultiOracleWorld spec₂) (I : Finset (Fin 2))
-    (x : (i : Fin 2) → Input c i)
-    (D : ∀ (_n : ℕ), ((i : I) → PartyView (Input c)
-      (Schedule.ComposedCoins (fun _ => Coins₂) Coins (schedule c))
-      (Schedule.compose (fun _ => sc₂) (schedule c)) i) ×
-      ((i : Fin 2) → List Bool) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ((composedProtocol G n c (OT n)).realJoint (W₂ n) I x).bind
-    fun res => ProbComp.eval (D n res)
-
-/-- Concrete ideal game wrapper for the batched `OT` subprotocol on query tuple `q`. -/
-@[expose] noncomputable def batchOTIdealGame (k : ℕ) (L : Type) {spec₂ : MultiOracleSpec}
-    {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
-    (J : Finset (Fin 2))
-    (S₂ : ∀ (_n : ℕ), CoalitionSimulator sc₂ ((batchOTSpec k L).Query ()) Coins₂
-      ((batchOTSpec k L).Answer ()) J)
-    (q : (i : Fin 2) → (batchOTSpec k L).Query () i)
-    (D : ∀ (_n : ℕ), ((i : J) → PartyView ((batchOTSpec k L).Query ()) Coins₂ sc₂ i) ×
-      ((i : Fin 2) → (batchOTSpec k L).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ProbComp.eval ((idealJoint (batchOTFunctionality k L) J (S₂ n) q).bind (D n))
-
-/-- Concrete real game wrapper for the batched `OT` subprotocol on query tuple `q`. -/
-@[expose] noncomputable def batchOTRealGame (k : ℕ) (L : Type) {spec₂ : MultiOracleSpec}
-    {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
-    (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂ ((batchOTSpec k L).Query ()) Coins₂
-      ((batchOTSpec k L).Answer ()))
-    (W₂ : ∀ (_n : ℕ), MultiOracleWorld spec₂) (J : Finset (Fin 2))
-    (q : (i : Fin 2) → (batchOTSpec k L).Query () i)
-    (D : ∀ (_n : ℕ), ((i : J) → PartyView ((batchOTSpec k L).Query ()) Coins₂ sc₂ i) ×
-      ((i : Fin 2) → (batchOTSpec k L).Answer () i) → ProbComp Bool)
-    (n : ℕ) : Game :=
-  ((OT n).realJoint (W₂ n) J q).bind fun res => ProbComp.eval (D n res)
-
 private theorem transfer_tsum_le {α : Type} (μ : PMF α) (k : ℕ)
     (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂ ((batchOTSpec k (List Bool)).Query ()) Coins₂
       ((batchOTSpec k (List Bool)).Answer ()))
@@ -167,12 +82,12 @@ private theorem transfer_tsum_le {α : Type} (μ : PMF α) (k : ℕ)
       ((i : Fin 2) → (batchOTSpec k (List Bool)).Answer () i) → ProbComp Bool)
     (n : ℕ) {ε : ℝ≥0}
     (hstep : ∀ a, Game.advantage
-      (batchOTIdealGame k (List Bool)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) J)
-        (fun m => S₂ m () _) (q a) (fun _ => D a) n)
-      (batchOTRealGame k (List Bool) OT W₂
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) J)
-        (q a) (fun _ => D a) n) ≤ ε) :
+      (composeOuterIdealGame (fun _ => batchOTFunctionality k (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) J)
+        (fun m => S₂ m () _) (fun _ => q a) (fun _ => D a) n)
+      (composeOuterRealGame OT W₂
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) J)
+        (fun _ => q a) (fun _ => D a) n) ≤ ε) :
     ∑' a, μ a * (semiHonestAdvantage (OT n) (W₂ n) (batchOTFunctionality k (List Bool))
       (Composition.subCoalition (Function.Embedding.refl (Fin 2)) J)
       (S₂ n () (Composition.subCoalition (Function.Embedding.refl (Fin 2)) J))
@@ -198,12 +113,12 @@ private theorem garbler_advantage_le_of_transfer {α : Type} (gIdeal gReal : Gam
         (S₂ n () (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0}))
         (q a) (D a) : ℝ≥0∞))
     (hstep : ∀ a, Game.advantage
-      (batchOTIdealGame k (List Bool)
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (fun m => S₂ m () _) (q a) (fun _ => D a) n)
-      (batchOTRealGame k (List Bool) OT W₂
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (q a) (fun _ => D a) n) ≤ ε) :
+      (composeOuterIdealGame (fun _ => batchOTFunctionality k (List Bool))
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun m => S₂ m () _) (fun _ => q a) (fun _ => D a) n)
+      (composeOuterRealGame OT W₂
+        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+        (fun _ => q a) (fun _ => D a) n) ≤ ε) :
     Game.advantage gIdeal gReal ≤ ε :=
   ENNReal.coe_le_coe.mp (hle.trans (transfer_tsum_le μ k OT W₂ {0} S₂ q D n hstep))
 
@@ -232,19 +147,21 @@ theorem composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer
     (ε_OT : ℕ → ResourceOT → ℝ≥0)
     (hot : ∀ n resOT r_coins D_OT, 0 < n → WithinOT n resOT D_OT →
       Game.advantage
-        (batchOTIdealGame c.evaluatorLen (List Bool)
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-          (fun k => S₂ k () _) (transferQueries n c x r_coins) D_OT n)
-        (batchOTRealGame c.evaluatorLen (List Bool) OT W₂
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-          (transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
+        (composeOuterIdealGame (fun _ => batchOTFunctionality c.evaluatorLen (List Bool))
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+          (fun k => S₂ k () _) (fun _ => transferQueries n c x r_coins) D_OT n)
+        (composeOuterRealGame OT W₂
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+          (fun _ => transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
     (hwithinOT : ∀ n res r_coins D, 0 < n → Within n res D →
       WithinOT n (mapResOT n res) (fun _ =>
         oneSidedTransferDistinguisher n c (S₂ n) {0} x r_coins (D n))) :
     Game.IndistinguishableWithin
-      (yaoComposedOneSidedIdealGame G c {0}
-        (fun n => composeSim (oneSidedProtocol G n c) (oneSidedGarblerSim G n c) (S₂ n)) x)
-      (yaoComposedOneSidedRealGame G c OT W₂ {0} x)
+      (composeOuterIdealGame (fun _ => oneSidedFunctionality G c) (fun _ => {0})
+        (fun n => composeSim (oneSidedProtocol G n c) (oneSidedGarblerSim G n c) (S₂ n))
+        (fun _ => x))
+      (composeOuterRealGame (fun n => composedOneSidedProtocol G n c (OT n)) W₂ (fun _ => {0})
+        (fun _ => x))
       (fun n res D => 0 < n ∧ Within n res D) (fun n res => ε_OT n (mapResOT n res)) := by
   rintro n res D ⟨hn, hD⟩
   exact garbler_advantage_le_of_transfer _ _ _ c.evaluatorLen OT W₂ S₂
@@ -275,19 +192,20 @@ theorem composedProtocol_garbler_indistinguishableWithin_of_transfer
     (ε_OT : ℕ → ResourceOT → ℝ≥0)
     (hot : ∀ n resOT r_coins D_OT, 0 < n → WithinOT n resOT D_OT →
       Game.advantage
-        (batchOTIdealGame c.evaluatorLen (List Bool)
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-          (fun k => S₂ k () _) (transferQueries n c x r_coins) D_OT n)
-        (batchOTRealGame c.evaluatorLen (List Bool) OT W₂
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-          (transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
+        (composeOuterIdealGame (fun _ => batchOTFunctionality c.evaluatorLen (List Bool))
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+          (fun k => S₂ k () _) (fun _ => transferQueries n c x r_coins) D_OT n)
+        (composeOuterRealGame OT W₂
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
+          (fun _ => transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
     (hwithinOT : ∀ n res r_coins D, 0 < n → Within n res D →
       WithinOT n (mapResOT n res) (fun _ =>
         transferDistinguisher n c (S₂ n) {0} x r_coins (D n))) :
     Game.IndistinguishableWithin
-      (yaoComposedIdealGame G c {0}
-        (fun n => composeSim (protocol G n c) (garblerSim G n c) (S₂ n)) x)
-      (yaoComposedRealGame G c OT W₂ {0} x)
+      (composeOuterIdealGame (fun _ => functionality G c) (fun _ => {0})
+        (fun n => composeSim (protocol G n c) (garblerSim G n c) (S₂ n)) (fun _ => x))
+      (composeOuterRealGame (fun n => composedProtocol G n c (OT n)) W₂ (fun _ => {0})
+        (fun _ => x))
       (fun n res D => 0 < n ∧ Within n res D) (fun n res => ε_OT n (mapResOT n res)) := by
   rintro n res D ⟨hn, hD⟩
   exact garbler_advantage_le_of_transfer _ _ _ c.evaluatorLen OT W₂ S₂
@@ -329,12 +247,12 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
       WithinG ε_G)
     (hot : ∀ n resOT r_coins D_OT, 0 < n → WithinOT n resOT D_OT →
       Game.advantage
-        (batchOTIdealGame c.evaluatorLen (List Bool)
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (fun k => S₂ k () _) (transferQueries n c x r_coins) D_OT n)
-        (batchOTRealGame c.evaluatorLen (List Bool) OT W₂
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
+        (composeOuterIdealGame (fun _ => batchOTFunctionality c.evaluatorLen (List Bool))
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+          (fun k => S₂ k () _) (fun _ => transferQueries n c x r_coins) D_OT n)
+        (composeOuterRealGame OT W₂
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+          (fun _ => transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
     (hwithinG : ∀ n res D, 0 < n → Within n res D → WithinG n (mapResG n res)
       (evaluatorDistinguisherToPrvSim c x
         (composeDistinguisher (protocol G n c) (S₂ n) {1} x (D n))))
@@ -342,9 +260,10 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
       WithinOT n (mapResOT n res) (fun _ =>
         transferDistinguisher n c (S₂ n) {1} x r_coins (D n))) :
     Game.IndistinguishableWithin
-      (yaoComposedIdealGame G c {1}
-        (fun n => composeSim (protocol G n c) (evaluatorSim G Φ S n c) (S₂ n)) x)
-      (yaoComposedRealGame G c OT W₂ {1} x)
+      (composeOuterIdealGame (fun _ => functionality G c) (fun _ => {1})
+        (fun n => composeSim (protocol G n c) (evaluatorSim G Φ S n c) (S₂ n)) (fun _ => x))
+      (composeOuterRealGame (fun n => composedProtocol G n c (OT n)) W₂ (fun _ => {1})
+        (fun _ => x))
       (fun n res D => 0 < n ∧ Within n res D)
       (fun n res => ε_G n (mapResG n res) + ε_OT n (mapResOT n res)) := by
   rintro n res D ⟨hn, hD⟩
@@ -388,12 +307,12 @@ theorem composedProtocol_evaluator_indistinguishable_of_transfer
       WithinG ε_G)
     (hot : ∀ n resOT r_coins D_OT, 0 < n → WithinOT n resOT D_OT →
       Game.advantage
-        (batchOTIdealGame c.evaluatorLen (List Bool)
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (fun k => S₂ k () _) (transferQueries n c x r_coins) D_OT n)
-        (batchOTRealGame c.evaluatorLen (List Bool) OT W₂
-          (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
-          (transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
+        (composeOuterIdealGame (fun _ => batchOTFunctionality c.evaluatorLen (List Bool))
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+          (fun k => S₂ k () _) (fun _ => transferQueries n c x r_coins) D_OT n)
+        (composeOuterRealGame OT W₂
+          (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
+          (fun _ => transferQueries n c x r_coins) D_OT n) ≤ ε_OT n resOT)
     (hwithinG : ∀ n res D, 0 < n → Within n res D → WithinG n (mapResG n res)
       (evaluatorDistinguisherToPrvSim c x
         (composeDistinguisher (protocol G n c) (S₂ n) {1} x (D n))))
@@ -406,16 +325,18 @@ theorem composedProtocol_evaluator_indistinguishable_of_transfer
     (hnegOT : ∀ r : ℕ → Resource, PolyResource r →
       Negligible (fun n => ε_OT n (mapResOT n (r n)))) :
     Game.Indistinguishable
-      (yaoComposedIdealGame G c {1}
-        (fun n => composeSim (protocol G n c) (evaluatorSim G Φ S n c) (S₂ n)) x)
-      (yaoComposedRealGame G c OT W₂ {1} x) Admissible := by
-  intro D hD
-  obtain ⟨r, hr, hwithin⟩ := hsched D hD
-  have hconc := composedProtocol_evaluator_indistinguishableWithin_of_transfer
+      (composeOuterIdealGame (fun _ => functionality G c) (fun _ => {1})
+        (fun n => composeSim (protocol G n c) (evaluatorSim G Φ S n c) (S₂ n)) (fun _ => x))
+      (composeOuterRealGame (fun n => composedProtocol G n c (OT n)) W₂ (fun _ => {1})
+        (fun _ => x))
+      Admissible := by
+  exact (composedProtocol_evaluator_indistinguishableWithin_of_transfer
     hproj hcorrect c Φ S OT W₂ S₂ x Within WithinG WithinOT mapResG mapResOT ε_G ε_OT
-    hgarble hot hwithinG hwithinOT
-  exact negligible_of_eventually_le ((hnegG r hr).add (hnegOT r hr))
-    (hwithin.mp (Filter.eventually_atTop.mpr ⟨1, fun n hn hw => hconc n (r n) D ⟨hn, hw⟩⟩))
+    hgarble hot hwithinG hwithinOT).indistinguishable PolyResource
+    (fun D hD =>
+      let ⟨r, hr, hw⟩ := hsched D hD
+      ⟨r, hr, hw.mp (Filter.eventually_atTop.mpr ⟨1, fun _ hn h => ⟨hn, h⟩⟩)⟩)
+    fun r hr => (hnegG r hr).add (hnegOT r hr)
 
 end Composition
 
