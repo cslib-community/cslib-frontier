@@ -32,8 +32,8 @@ states the resulting extraction bound directly.
 
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_of_isSource`: the leftover hash lemma for
   `(k, ε)`-sources.
-* `Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`: the bits form, `√(2 ^ (m - k)) / 2`
-  for a source of min-entropy at least `k` hashed to `m` bits.
+* `Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`: the bits form,
+  `Real.sqrt (2 ^ (m - k)) / 2` for a source of min-entropy at least `k` hashed to `m` bits.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_of_isSource_of_logb_le`: the entropy-loss form.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_isSource`: extraction with side
   information.
@@ -77,10 +77,10 @@ theorem IsTwoUniversal.leftover_hash_of_isSource {seed : PMF Seed}
 omit [Fintype Input] in
 /-- **The leftover hash lemma in bits.** Hashing a source of min-entropy at least `k` with an
 independent two-universal seed into a set of `2 ^ m` values, with the seed revealed, is within
-`√(2 ^ (m - k)) / 2` of the seed paired with an independent uniform value. With `m = k - 2 e`
-this is `2 ^ (-(e + 1))`, the bound of [Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5,
-Lemma 4.8 (p. 1378), which assumes Rényi entropy at least `k` and a pairwise independent
-family. -/
+`Real.sqrt (2 ^ (m - k)) / 2` of the seed paired with an independent uniform value. With
+`m = k - 2 e` this is `2 ^ (-(e + 1))`, the bound of [Håstad, Impagliazzo, Levin, Luby][HILL1999],
+Section 4.5, Lemma 4.8 (p. 1378), which assumes Rényi entropy at least `k` and a pairwise
+independent family. -/
 theorem IsTwoUniversal.leftover_hash_two_pow [Finite Input] {seed : PMF Seed}
     {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) {m : ℕ}
     (hm : Fintype.card Output = 2 ^ m) {source : PMF Input} {k : ℝ} (hk : k ≤ minEntropy source) :

@@ -30,7 +30,7 @@ surjectivity of `a ↦ toeplitz a *ᵥ d` for `d ≠ 0` transfers from `ZMod 2` 
 Without the offset, the linear maps `x ↦ T x` (`Cslib.BitString.toeplitzLinearExt`, seed
 `m + n - 1` bits) are still two-universal (`Cslib.BitString.isTwoUniversal_toeplitzLinear`). By
 the leftover hash lemma they extract `m` bits from a source of min-entropy at least `k` with error
-`√(2 ^ (m - k)) / 2`, jointly with the public seed
+`Real.sqrt (2 ^ (m - k)) / 2`, jointly with the public seed
 (`Cslib.BitString.toeplitzLinearExt_leftover_hash`).
 
 ## Main definitions
@@ -111,8 +111,8 @@ theorem isTwoUniversal_toeplitzLinear (n m : ℕ) :
 
 /-- **Leftover hashing with a linear Toeplitz matrix, in bits**: multiplying `n` raw bits of
 min-entropy at least `k` by a uniformly random `m × n` Boolean Toeplitz matrix, given by an
-`(m + n - 1)`-bit public seed, gives `m` bits within `√(2 ^ (m - k)) / 2` of uniform, jointly
-with the seed. -/
+`(m + n - 1)`-bit public seed, gives `m` bits within `Real.sqrt (2 ^ (m - k)) / 2` of uniform,
+jointly with the seed. -/
 theorem toeplitzLinearExt_leftover_hash (n m : ℕ) {source : PMF (BitString n)} {k : ℝ}
     (hk : k ≤ minEntropy source) :
     dist (seededHash (PMF.uniformOfFintype (BitString (m + n - 1))) source
