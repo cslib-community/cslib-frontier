@@ -18,9 +18,9 @@ background axioms and computes in the quotient by it, where the degree of a clas
 degree of a function in the class. Here a class of degree at most `k` is handled through its
 representatives of degree at most `k` (`Cslib.BitString.lowDegree`).
 
-`Cslib.Logic.PL.PC.cubeDerivableModulo I F k` consists of the representatives of what is derivable
-from `F` in degree `k` in the quotient, the set `D_k(F)` of the report. Without background it is
-`Cslib.Logic.PL.PC.cubeDerivable F k` (`Cslib.Logic.PL.PC.cubeDerivableModulo_bot`).
+`Cslib.Logic.PL.PC.cubeDerivableModulo I F k`, defined with polynomial calculus on the cube,
+consists of the representatives of what is derivable from `F` in degree `k` in the quotient, the set
+`D_k(F)` of the report.
 
 A **degree-`k` pseudo-reduction operator** (`Cslib.Logic.PL.PC.IsPseudoReduction`) is a linear map
 on the functions of degree at most `k` that vanishes on those congruent to `0` or to an axiom, and
@@ -42,8 +42,6 @@ nonzero image is a positive rank.
 
 ## Main definitions
 
-* `Cslib.Logic.PL.PC.cubeDerivableModulo`: the functions derivable in a given degree modulo an
-  ideal.
 * `Cslib.Logic.PL.PC.IsPseudoReduction`: pseudo-reduction operators.
 
 ## Main results
@@ -68,54 +66,6 @@ open Cslib.BitString
 
 variable {V R W : Type*} [CommRing R] [AddCommGroup W] [Module R W]
   {I : Ideal ((V → Bool) → R)} {F : Set ((V → Bool) → R)} {k : ℕ}
-
-/-! ### Derivability modulo background -/
-
-/-- The functions **derivable from `F` in degree `k` modulo `I`**: the least submodule of functions
-that contains every function of degree at most `k` congruent modulo `I` to `0` or to an axiom in
-`F`, and that, when it contains `p`, contains every function of degree at most `k` congruent to a
-variable times `p`. -/
-def cubeDerivableModulo (I : Ideal ((V → Bool) → R)) (F : Set ((V → Bool) → R)) (k : ℕ) :
-    Submodule R ((V → Bool) → R) :=
-  sInf {M | (∀ f ∈ insert 0 F, ∀ q ∈ lowDegree R V k, q - f ∈ I → q ∈ M) ∧
-    ∀ i, ∀ p ∈ M, ∀ q ∈ lowDegree R V k, q - (fun x => bitVal R (x i)) * p ∈ I → q ∈ M}
-
-/-- **Induction over derivations modulo `I`**: a submodule closed under the two rules contains
-every function derivable in degree `k`. -/
-theorem cubeDerivableModulo_le {M : Submodule R ((V → Bool) → R)}
-    (hF : ∀ f ∈ insert 0 F, ∀ q ∈ lowDegree R V k, q - f ∈ I → q ∈ M)
-    (hX : ∀ i, ∀ p ∈ M, ∀ q ∈ lowDegree R V k, q - (fun x => bitVal R (x i)) * p ∈ I → q ∈ M) :
-    cubeDerivableModulo I F k ≤ M :=
-  sInf_le ⟨hF, hX⟩
-
-/-- A function of degree at most `k` congruent modulo `I` to `0` or to an axiom is derivable. -/
-theorem mem_cubeDerivableModulo_of_sub_mem {f q : (V → Bool) → R} (hf : f ∈ insert 0 F)
-    (hq : q ∈ lowDegree R V k) (h : q - f ∈ I) : q ∈ cubeDerivableModulo I F k :=
-  Submodule.mem_sInf.2 fun _ hM => hM.1 f hf q hq h
-
-/-- **The multiplication rule modulo `I`**: a function of degree at most `k` congruent to a
-variable times a derivable function is derivable. -/
-theorem mem_cubeDerivableModulo_of_sub_bitVal_mul_mem {i : V} {p q : (V → Bool) → R}
-    (hp : p ∈ cubeDerivableModulo I F k) (hq : q ∈ lowDegree R V k)
-    (h : q - (fun x => bitVal R (x i)) * p ∈ I) : q ∈ cubeDerivableModulo I F k :=
-  Submodule.mem_sInf.2 fun M hM => hM.2 i p (Submodule.mem_sInf.1 hp M hM) q hq h
-
-/-- A function derivable in degree `k` modulo `I` has degree at most `k`. -/
-theorem cubeDerivableModulo_le_lowDegree : cubeDerivableModulo I F k ≤ lowDegree R V k :=
-  cubeDerivableModulo_le (fun _ _ _ hq _ => hq) fun _ _ _ _ hq _ => hq
-
-/-- Without background, derivability modulo an ideal is derivability on the cube. -/
-@[simp] theorem cubeDerivableModulo_bot : cubeDerivableModulo ⊥ F k = cubeDerivable F k := by
-  refine le_antisymm (cubeDerivableModulo_le (fun f hf q hq h => ?_) fun i p hp q hq h => ?_)
-    (cubeDerivable_le (fun f hf hd => ?_) fun i p hp hd => ?_)
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
-    rcases hf with rfl | hf
-    · exact zero_mem _
-    · exact mem_cubeDerivable_of_mem hf hq
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 h)
-    exact bitVal_mul_mem_cubeDerivable hp hq
-  · exact mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem _ hf) hd (by simp)
-  · exact mem_cubeDerivableModulo_of_sub_bitVal_mul_mem (i := i) hp hd (by simp)
 
 /-! ### Pseudo-reduction operators -/
 
@@ -152,23 +102,9 @@ modulo `I` is not zero, then `F` has no refutation of degree at most `k` modulo 
 theorem IsPseudoReduction.one_notMem_cubeDerivableModulo (h : IsPseudoReduction I F r)
     (hr : r ≠ 0) : (1 : (V → Bool) → R) ∉ cubeDerivableModulo I F k := by
   intro h1
-  -- a refutation makes every monomial of degree at most `k` derivable, one variable at a time
-  have key (S : Finset V) (hS : S.card ≤ k) : monomial R S ∈ cubeDerivableModulo I F k := by
-    classical
-    induction S using Finset.induction_on with
-    | empty => rwa [monomial_empty]
-    | insert i T _ ih =>
-      have heq : monomial R (insert i T) = (fun x => bitVal R (x i)) * monomial R T := by
-        rw [← monomial_singleton, BitString.monomial_mul, Finset.insert_eq]
-      refine mem_cubeDerivableModulo_of_sub_bitVal_mul_mem (i := i)
-        (ih ((Finset.card_le_card (Finset.subset_insert i T)).trans hS))
-        (monomial_mem_lowDegree hS) ?_
-      rw [heq, sub_self]
-      exact zero_mem _
-  have : lowDegree R V k ≤ cubeDerivableModulo I F k := by
-    refine Submodule.span_le.2 ?_
-    rintro _ ⟨S, hS, rfl⟩
-    exact key S hS
+  -- a refutation makes every function of degree at most `k` derivable
+  have : lowDegree R V k ≤ cubeDerivableModulo I F k := fun p hp => by
+    simpa using mul_mem_cubeDerivableModulo h1 (one_mem_lowDegree 0) hp (Nat.zero_add k).le
   exact hr (LinearMap.ext fun p => h.map_eq_zero_of_mem_cubeDerivableModulo (this p.property))
 
 /-- **Completeness of pseudo-reduction operators**: the quotient map by the functions derivable in
