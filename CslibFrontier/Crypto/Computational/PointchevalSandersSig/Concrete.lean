@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -363,7 +362,8 @@ theorem psSufCmaGame_psRerandSufForger_eq_pure_true
       rw [sub_smul, one_smul, sub_eq_zero]
       exact h1
     rcases smul_eq_zero.mp hsub with hzero | hbase
-    · exact h2ne (b := 1) (by decide) (by simpa using sub_eq_zero.mp hzero)
+    · rw [← one_add_one_eq_two, add_sub_cancel_right] at hzero
+      exact one_ne_zero hzero
     · exact hu0 hbase
   dsimp only
   rw [hv, Bool.true_and]
@@ -390,7 +390,7 @@ theorem not_psSufCma_succWithin_of_rerand
 
 end ForgerGames
 
-/-- `0`-query universal forger outputting `(0, ⟨g₁ n, 0⟩)` against a degenerate pairing. -/
+/-- `0`-query existential forger outputting `(0, ⟨g₁ n, 0⟩)` against a degenerate pairing. -/
 @[expose] def psZeroPairForger {q r : ℕ → ℕ} {G₁ G₂ : ℕ → Type}
     [∀ n, AddCommGroup (G₁ n)] (g₁ : ∀ n, G₁ n) :
     ∀ n, Signature.Forger (PublicKey (G₂ n) (r n)) (Fin (r n) → ZMod (q n)) (Sig (G₁ n)) :=

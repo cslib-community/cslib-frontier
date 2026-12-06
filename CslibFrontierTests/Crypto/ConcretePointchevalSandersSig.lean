@@ -24,10 +24,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcretePointchevalSandersSig
 
-open Cslib
 open Cslib.Crypto
 open Cslib.Crypto.PointchevalSandersSig
-open Cslib.Probability
 open scoped NNReal
 
 private def psParams (q : ℕ) : Params q (ZMod q) (ZMod q) (ZMod q) where
@@ -138,9 +136,8 @@ private theorem ps_suf_eq_euf_zmod2 :
     psEufCmaGame (q := fun _ => 2) (r := fun _ => 1)
       (fun _ => (⟨1, LinearMap.mul (ZMod 2) (ZMod 2)⟩ : Params 2 (ZMod 2) (ZMod 2) (ZMod 2)))
       (fun _ => 1) :=
-  funext fun A => funext fun n => by
-    let _ : Fact (Nat.Prime 2) := ⟨by decide⟩
-    exact psSufCmaGame_eq_psEufCmaGame_of_q_eq_two (P := fun _ => psParams 2) (g₁ := fun _ => 1)
+  funext fun A => funext fun n =>
+    psSufCmaGame_eq_psEufCmaGame_of_q_eq_two (P := fun _ => psParams 2) (g₁ := fun _ => 1)
       rfl ps2_nd (fun a => ⟨a, by simp⟩) A
 
 end CslibFrontierTests.Crypto.ConcretePointchevalSandersSig
