@@ -30,6 +30,9 @@ of the literature.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.fsig_router_party`,
+  `Cslib.Crypto.Protocols.UC.fsig_router_net`: single-step routing equations for `fsig` behind
+  `corruptRouter`.
 * `Cslib.Crypto.Protocols.UC.jucRealMachine_handle_inl_of_notMem`,
   `Cslib.Crypto.Protocols.UC.jucRealMachine_handle_inl_of_mem`,
   `Cslib.Crypto.Protocols.UC.jucRealMachine_handle_net`: the activations of the protocol machine.
@@ -118,13 +121,17 @@ private theorem router_inr_inr_run (G : IdealFunctionality n In Out BackQ BackR)
 
 end Routing
 
-private theorem fsig_router_party (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput)
+/-- Library infrastructure (no cited result): a party activation of `fsig` behind `corruptRouter`
+runs `sigRoutedCall`. -/
+theorem fsig_router_party (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput)
     (e : SigState) :
     ((corruptRouter C (fsig.toProtocol κ C)).handle (.inl (i, x))).run e =
       pure (sigRoutedCall C i x e) :=
   router_inl_run fsig κ C (fun _ _ _ => rfl) i x e
 
-private theorem fsig_router_net (κ : ℕ) (C : Finset (Fin 2))
+/-- Library infrastructure (no cited result): a network activation of `fsig` behind `corruptRouter`
+runs `sigRoutedNet`. -/
+theorem fsig_router_net (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) :
     ((corruptRouter C (fsig.toProtocol κ C)).handle (.inr q)).run e =
       pure (sigRoutedNet C q e) := by

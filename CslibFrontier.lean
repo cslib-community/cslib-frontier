@@ -817,6 +817,7 @@ public import CslibFrontier.Languages.SQL.Typing
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadget
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorRelease
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
@@ -4313,6 +4314,7 @@ public import CslibFrontier.Computability.Circuit.Cyclic
 public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Count
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Handlers
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -9205,6 +9207,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.GameTheory.RandomAssignment.ProbabilisticSerial
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
 public import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitialize

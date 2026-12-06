@@ -36,6 +36,9 @@ results of the literature.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep_run_pure`,
+  `Cslib.Crypto.Protocols.UC.fauth_routedStep_run`: pure-handler unfolding lemmas for
+  `IdealFunctionality.routedStep` and `fauth`.
 * `Cslib.Crypto.Protocols.UC.padRealMachine_handle_sender`,
   `Cslib.Crypto.Protocols.UC.padRealMachine_handle_receiver`,
   `Cslib.Crypto.Protocols.UC.padRealMachine_handle_net`: the activations of the protocol machine.
@@ -53,7 +56,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 /-- Library infrastructure (no cited result): if the handlers of a functionality return the step
 functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
-private theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : Type}
+theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : Type}
     (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n))
     {onIn : Fin n → In → G.State → Option Out × G.State}
     {onBack : BackQ → G.State → BackR × G.State}
@@ -89,7 +92,7 @@ abbrev smtRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
   routedPure C (SmtState.input dom) SmtState.backdoor
 
 /-- Library infrastructure (no cited result): the routed step of `fauth` returns `authRouted`. -/
-private theorem fauth_routedStep_run (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
+theorem fauth_routedStep_run (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 AuthInput AuthBackdoor) (s : AuthState) :
     ((fauth dom).routedStep C q).run s = pure (authRouted dom C q s) :=
   (fauth dom).routedStep_run_pure C (onIn := AuthState.input dom) (onBack := AuthState.backdoor)
