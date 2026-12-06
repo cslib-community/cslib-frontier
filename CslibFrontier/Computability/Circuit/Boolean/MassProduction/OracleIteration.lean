@@ -65,7 +65,7 @@ private theorem exists_oracleStep_tree (A : BitString n → BitString L)
       t.depth ≤ q ∧ ∀ (F : BooleanFunction L) (x : BitString n),
         (t.eval (fun g => F (A (g.val x)))).val x = (oracleStep F A U)^[q] x := by
   have hid : complexity interpretation (id : BitString n → BitString n) = 0 := by
-    simpa only [Function.comp_id] using
+    simpa only [Function.comp_def, Function.id_def] using
       (complexity_wiring (I := interpretation) (id : Fin n → Fin n))
   induction q with
   | zero =>
@@ -167,6 +167,6 @@ theorem ecomplexityFrom_oracleStep_iterate_mul_le (F : BooleanFunction L)
     _ = (r : ℕ∞) *
         ecomplexityFrom interpretation nonconstantCost (oracleStep F A U)^[q] id := by
       rw [Circuit.cost_program_iterate, Nat.cast_mul, hcost]
-    _ ≤ _ := mul_le_mul_left' (ecomplexityFrom_oracleStep_iterate_le F A U hA hU q) _
+    _ ≤ _ := mul_le_mul_right (ecomplexityFrom_oracleStep_iterate_le F A U hA hU q) _
 
 end Cslib.Circuits.Boolean.MassProduction

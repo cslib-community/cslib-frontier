@@ -67,7 +67,7 @@ theorem eventually_mul_ecomplexityFrom_eval_table_le {ι β : Type*} [DecidableE
     _ ≤ ((P * (den - num) * L : ℕ) : ℕ∞) *
         (massComplexity F t.allQueries.card +
           (t.allQueries.card * A + p * (B * t.leafCount + 4 * t.nodeCount) : ℕ)) :=
-      mul_le_mul_left' (ecomplexityFrom_eval_table_le t F addr out haddr hout) _
+      mul_le_mul_right (ecomplexityFrom_eval_table_le t F addr out haddr hout) _
     _ ≤ _ := by
       simpa only [mul_add, Nat.cast_add, Nat.cast_mul] using
         add_le_add (hL F t.allQueries.card hk)
@@ -96,7 +96,7 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_mul_le
     _ ≤ ((P * (den - num) * L : ℕ) : ℕ∞) *
         ((r : ℕ∞) * (massComplexity F (2 ^ q) +
           (2 ^ q * (a + q * s + n * (q * s + 4)) : ℕ))) :=
-      mul_le_mul_left' (ecomplexityFrom_oracleStep_iterate_mul_le F A U hA hU q r) _
+      mul_le_mul_right (ecomplexityFrom_oracleStep_iterate_mul_le F A U hA hU q r) _
     _ = (r : ℕ∞) *
         (((P * (den - num) * L : ℕ) : ℕ∞) * massComplexity F (2 ^ q) +
           (P * (den - num) * L * (2 ^ q * (a + q * s + n * (q * s + 4))) : ℕ)) := by
@@ -105,6 +105,6 @@ theorem eventually_mul_ecomplexityFrom_oracleStep_iterate_mul_le
     _ ≤ _ := by
       have h := add_le_add (hL F (2 ^ q) hk)
         (le_refl (((P * (den - num) * L * (2 ^ q * (a + q * s + n * (q * s + 4))) : ℕ) : ℕ∞)))
-      simpa only [Nat.cast_mul, Nat.cast_add] using mul_le_mul_left' h (r : ℕ∞)
+      simpa only [Nat.cast_mul, Nat.cast_add] using mul_le_mul_right h (r : ℕ∞)
 
 end Cslib.Circuits.Boolean.MassProduction

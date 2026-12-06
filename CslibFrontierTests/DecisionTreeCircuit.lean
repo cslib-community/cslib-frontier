@@ -48,7 +48,10 @@ example :
   · intro F x
     rw [he]
     funext j
-    dsimp only [adaptiveTree, DecisionTree.eval, queryAddress, leafOutput]
+    change x (if (bif F (fun _ => x 0) then
+        (bif F (fun _ => x 2) then true else
+          (bif F (fun _ => x 1) then false else true))
+        else (bif F (fun _ => x 1) then true else false)) then j.castSucc else j.succ) = _
     cases F (fun _ => x 0) <;>
       cases F (fun _ => x 1) <;>
       cases F (fun _ => x 2) <;> rfl
