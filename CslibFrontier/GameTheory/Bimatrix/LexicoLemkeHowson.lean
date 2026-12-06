@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Simplex.IntegerTableau
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -505,7 +506,7 @@ private theorem existsUnique_lexPivot_basisSet {r : ℕ} {ι : Type*} [Fintype �
         T.lexMinRatioRow? slack e = some pRow ∧ (T.pivot pRow e).basisSet = S') ∧
       enter ∈ S' ∧
       (∀ (S₂ : Finset ι) (T₂ : IntegerTableau r ι) (pRow₂ : Fin r) (e₂ : ι),
-        T₂.IsValid A b → T₂.basisSet = S → e₂ ∉ S →
+        T₂.IsValid A b → T₂.basisSet = S →
         T₂.lexMinRatioRow? slack e₂ = some pRow₂ →
         (T₂.pivot pRow₂ e₂).basisSet = S₂ → enter ∈ S₂ → S₂ = S') := by
   obtain ⟨T, hT, hlex, hset⟩ := hS
@@ -513,7 +514,7 @@ private theorem existsUnique_lexPivot_basisSet {r : ℕ} {ι : Type*} [Fintype �
     lexPivot_step hslack hbounded hT hlex hset henter halmost hok
   refine ⟨(T.pivot pRow enter).basisSet, ⟨T.pivot pRow enter, hT', hlex', rfl⟩, halmost',
     ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, mem_basisSet_pivot_enter T pRow enter,
-    fun S₂ T₂ pRow₂ e₂ hT₂ hset₂ _ hrow₂ hnext₂ henter₂ => ?_⟩
+    fun S₂ T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henter₂ => ?_⟩
   rw [← hnext₂, basisSet_pivot hT₂ pRow₂ e₂, hset₂, Finset.mem_insert] at henter₂
   obtain rfl : enter = e₂ := henter₂.resolve_right fun h => henter (Finset.mem_erase.1 h).2
   have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq hslack hT hT₂
@@ -533,8 +534,8 @@ private theorem existsUnique_adjP {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz)
     u.isLexP henter u.almostCL hok
   exact ⟨⟨S', u.basisQ, hlex', u.isLexQ, halm'⟩, ⟨rfl, hadj', henter'⟩,
-    fun v ⟨hQ, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
-      LexNode.ext (huniq v.basisP T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV) hQ.symm⟩
+    fun v ⟨hQ, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, _, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext (huniq v.basisP T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henterV) hQ.symm⟩
 
 /-- Constructing the unique `Q`-neighbor of `u` when entering `enter ∉ u.basisQ` with
 `enter = k ∨ enter ∉ u.basisP`. -/
@@ -550,8 +551,8 @@ private theorem existsUnique_adjQ {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     u.isLexQ henter (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hok
   exact ⟨⟨u.basisP, S', u.isLexP, hlex', Finset.inter_comm u.basisP S' ▸ halm'⟩,
     ⟨rfl, hadj', henter'⟩,
-    fun v ⟨hP, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
-      LexNode.ext hP.symm (huniq v.basisQ T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV)⟩
+    fun v ⟨hP, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, _, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext hP.symm (huniq v.basisQ T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henterV)⟩
 
 /-- Under condition (3.5), every completely labelled node of `lexGraph A B k` has a unique
 neighbor (degree `1`). -/
@@ -1217,32 +1218,17 @@ theorem lexLHRun_isNash {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
   1 + (List.finRange m).foldl (fun acc i =>
     (List.finRange n).foldl (fun acc' j => max acc' (max (-A i j) (-B i j))) acc) 0
 
-private theorem le_foldl_of_step {α : Type*} {step : ℤ → α → ℤ} {bound : α → ℤ}
-    (hinc : ∀ acc a, acc ≤ step acc a) (hbd : ∀ acc a, bound a ≤ step acc a)
-    (l : List α) (init : ℤ) :
-    init ≤ l.foldl step init ∧ ∀ a ∈ l, bound a ≤ l.foldl step init := by
-  induction l generalizing init with
-  | nil => exact ⟨le_rfl, fun _ h => (List.not_mem_nil h).elim⟩
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    obtain ⟨h1, h2⟩ := ih (step init x)
-    refine ⟨(hinc init x).trans h1, fun a ha => ?_⟩
-    rcases List.mem_cons.1 ha with rfl | hxs
-    · exact (hbd init a).trans h1
-    · exact h2 a hxs
-
 private theorem le_positiveShift_sub_one {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℤ)
     (i : Fin m) (j : Fin n) :
     max (-A i j) (-B i j) ≤ positiveShift A B - 1 := by
-  have hinner (i' : Fin m) (acc : ℤ) :=
-    le_foldl_of_step (bound := fun j' => max (-A i' j') (-B i' j'))
-      (fun _ _ => le_max_left _ _) (fun _ _ => le_max_right _ _) (List.finRange n) acc
-  have houter := le_foldl_of_step (bound := fun i' => max (-A i' j) (-B i' j))
-    (fun acc i' => (hinner i' acc).1)
-    (fun acc i' => (hinner i' acc).2 j (List.mem_finRange j)) (List.finRange m) 0
-  have h := houter.2 i (List.mem_finRange i)
-  unfold positiveShift
-  linarith
+  have h : max (-A i j) (-B i j) ≤ ((List.finRange m).flatMap fun i' =>
+      (List.finRange n).map fun j' => max (-A i' j') (-B i' j')).foldl max 0 :=
+    List.mem_le_foldl_max <| List.mem_flatMap.2
+      ⟨i, List.mem_finRange i, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩
+  rw [List.foldl_flatMap] at h
+  simp only [List.foldl_map] at h
+  rw [positiveShift, add_sub_cancel_left]
+  exact h
 
 /-- Executable lexicographic Lemke–Howson solver for arbitrary integer bimatrix games `(A, B)`:
 shifts all payoffs strictly positive and invokes `lexLHRun`. -/
