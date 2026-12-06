@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Computational.DamgardJurik.Concrete
 import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
-import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 
 /-!
 # Concrete tests for Damgård–Jurik and Naccache–Stern bounds and attacks
@@ -227,8 +226,15 @@ private theorem nsCpaGame_partialCofactor_bit (p q : ℕ → ℕ) {len : ℕ →
     rw [he]
     exact (hkey.gen_nontrivial i).symm
   have hpow0 : ∀ r : (ZMod (p κ * q κ))ˣ, (r ^ msgModulus (s κ)) ^ e κ = 1 := fun r => by
-    have h := pow_cofactor_enc hkey i 0 r
-    simpa only [NaccacheStern.enc, pow_zero, one_mul, Nat.zero_mod, ← he] using h
+    have hres : (r ^ msgModulus (s κ)) ^ (totientVal (p κ) (q κ) / msgModulus (s κ)) = 1 :=
+      (isSigmaResidue_iff_pow_cofactor_eq_one hkey.p_prime hkey.q_prime hkey.p_ne_q
+        hkey.sigma_dvd_totient hkey.coprime_sigma_cofactor _).mp ⟨r, rfl⟩
+    have hsplit : totientVal (p κ) (q κ) / s κ i =
+        totientVal (p κ) (q κ) / msgModulus (s κ) * (msgModulus (s κ) / s κ i) :=
+      Nat.div_eq_of_eq_mul_left (hkey.s_prime i).pos <| by
+        rw [Nat.mul_assoc, Nat.div_mul_cancel (dvd_msgModulus (s κ) i),
+          Nat.div_mul_cancel hkey.sigma_dvd_totient]
+    rw [he, hsplit, pow_mul, hres, one_pow]
   simp only [nsCpaGame, partialCofactorAdversary, hv, ↓reduceIte, encProb, rerand,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, bind_assoc, pure_bind]
   cases b
