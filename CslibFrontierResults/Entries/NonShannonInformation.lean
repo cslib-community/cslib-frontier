@@ -36,11 +36,12 @@ register_result "zhang-yeung-non-shannon-inequality" where
     zhangYeungExpr_vamos4Vec,
     vamos4Vec_not_mem_almostEntropic
   ]
-  review := .recorded
-  reviewNote := "Author-recorded locators checked against the open Cornell ZhangYeung1998 PDF \
-    (SHA-256 4f61aae8) and DoughertyFreilingZeger2011 arXiv:1104.3602v1 (SHA-256 0e46a170), \
-    incorporating source handoff in PR #11697; awaiting independent source re-verification on \
-    revised head."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-authoring-fleet 6-point primary-source check by \
+    coordinator-codex-edemaine at 85549ad7025eaaf6464c01d0238d82dea84ffb59 against the open \
+    Cornell ZhangYeung1998 PDF (SHA-256 4f61aae8, §II Theorem 3 eqs. (20)–(21) and Theorem 4 \
+    eq. (26)) and DoughertyFreilingZeger2011 arXiv:1104.3602v1 (SHA-256 0e46a170, §II Lemma 2) \
+    in https://github.com/cslib-community/cslib-frontier/pull/11697#pullrequestreview-6211373335."
   scope := "Finite-alphabet random variables modeled as PMF (∀ i : Fin n, α i) (or arbitrary \
     ν : PMF Ω with finite-valued projections A, B, C, D in zhangYeung_ineq_pmf), whereas \
     Zhang–Yeung (1998) states discrete random variables. Proves Theorem 3 eqs. (20)–(21) under \
@@ -77,11 +78,14 @@ register_result "non-shannon-infinite-families" where
     vecCondMutualInfo_copyTuple_eq_zero,
     dfzRule2Expr_one_eq_zhangYeung
   ]
-  review := .recorded
-  reviewNote := "Author-recorded locators checked against DoughertyFreilingZeger2011 \
-    arXiv:1104.3602v1 (SHA-256 0e46a170); Matus2007 and DoughertyFreilingZeger2006 IEEE ISIT \
-    proceedings remain paywalled and were consulted only via arXiv:1104.3602v1; awaiting \
-    independent source re-verification on revised head."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-authoring-fleet 6-point primary-source check by \
+    coordinator-codex-edemaine at 85549ad7025eaaf6464c01d0238d82dea84ffb59 against \
+    DoughertyFreilingZeger2011 arXiv:1104.3602v1 (SHA-256 0e46a170, §II Lemma 2, §V eqs. (37) \
+    and (40), §IX eqs. (80)–(82), §XI p. 36) in \
+    https://github.com/cslib-community/cslib-frontier/pull/11697#pullrequestreview-6211373335; \
+    Matus2007 and DoughertyFreilingZeger2006 IEEE ISIT proceedings remain paywalled and their \
+    direct locators stay marked unverified."
   scope := "Finite-alphabet random variables over Cslib.Probability.PMF. Proves the Copy Lemma \
     (condCopy and tuple-level copyTuple, mapping (C, A, B, A')_Lean = ((A, B), C, D, R)_DFZ), \
     Matúš's first infinite non-Shannon family (arXiv:1104.3602v1 eq. (80), quoting Matúš 2007 \
