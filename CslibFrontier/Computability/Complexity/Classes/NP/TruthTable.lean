@@ -88,14 +88,14 @@ theorem PolyTimePTTReducible.mem_NP {L : Set α} {B : Set β}
   let check : α × List (List Bool) → Bool := fun p => d (p.1, answers p.1 p.2)
   have hconfirmed_poly : ComputableInPolyTime
       (fun x : (α × List (List Bool)) × ℕ => confirmed x.1.1 x.1.2 x.2)
-      (encPair (encPair encA (encList encBits)) encUnary) encBool := by
+      (encProd (encProd encA (encList encBits)) encUnary) encBool := by
     dsimp only [confirmed]
     fun_prop
-  have hcheck : ComputableInPolyTime check (encPair encA (encList encBits)) encBool :=
+  have hcheck : ComputableInPolyTime check (encProd encA (encList encBits)) encBool :=
     hd.comp ((ComputableInPolyTime.fst encA (encList encBits)).prod
       (ComputableInPolyTime.mapToBitsWithInput
         (by fun_prop : ComputableInPolyTime (fun p : α × List (List Bool) => List.range (r p.1))
-          (encPair encA (encList encBits)) (encList encUnary)) hconfirmed_poly))
+          (encProd encA (encList encBits)) (encList encUnary)) hconfirmed_poly))
   have htrue (a : α) : truthTableAnswers (q ⁻¹' B) r a =
       (List.range (r a)).map fun i => decide (q (a, i) ∈ B) :=
     truthTableAnswers_eq_map_range _ _ _

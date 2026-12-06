@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Single-session adaptive UC composition (snapshot corruption model)
@@ -28,8 +30,10 @@ An `AdaptiveHybridProtocol ρ` is an `n`-party adaptive calling protocol whose m
 subroutine's `partySpec n SubIn SubOut` port. `composeAdaptive ρ σ` composes `ρ` over an inner
 `AdaptiveProtocol σ`, exposing `ρ`'s network port beside `σ`'s routed network port
 (`NetQ ⊕ RoutedNetQ n SubIn NQ`). A single `.corrupt i` query corrupts party `i` consistently
-across both `ρ` and `σ`, returning `AdaptiveHybridView Viewρ Viewσ` pairing `ρ`'s and `σ`'s
-`CorruptionReport`s without leaking uncorrupted party state or erased histories.
+across both `ρ` and `σ`, returning `AdaptiveHybridView Viewρ Viewσ`, pairing `ρ`'s and `σ`'s
+`CorruptionReport`s and exposing nothing else of the composed state (what each report reveals about
+other parties or past snapshots is determined by that protocol's own `view`, `onCorrupt`, and
+`memory`).
 
 Because `adaptiveRouter` in `UC.Adaptive` runs `P.applyInitialCorruptions` before recording the
 initial snapshot `trace[0]`, composition preserves initial snapshots under
@@ -272,6 +276,46 @@ subroutine queries. -/
 
 /-! ### Absorbed environment and composed simulator -/
 
+/-- The router state of `ρ` right after initialization, as in the absorbed environments. -/
+private def hybridRouterInit (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (κ : ℕ) (C : Finset (Fin n)) (s₀ : (ρ.machine κ).State) :
+    AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
+  { inner := ρ.applyInitialCorruptions κ C s₀
+    corrupted := C
+    trace := fun i => [ρ.view κ i (ρ.applyInitialCorruptions κ C s₀)] }
+
+private def corruptHybridState
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (κ : ℕ) (i : Fin n) (s : AdaptiveRouterState (ρ.machine κ).State Viewρ n) :
+    AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
+  if i ∈ s.corrupted then s
+  else
+    { inner := ρ.onCorrupt κ i s.inner
+      corrupted := insert i s.corrupted
+      trace := s.trace }
+
+private theorem corrupted_corruptHybridState
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (κ : ℕ) (i : Fin n) (s : AdaptiveRouterState (ρ.machine κ).State Viewρ n) :
+    (corruptHybridState ρ κ i s).corrupted = insert i s.corrupted := by
+  dsimp only [corruptHybridState]
+  by_cases hi : i ∈ s.corrupted <;> simp [hi, Finset.insert_eq_of_mem]
+
+private def combineHybridCorruptRep {SubOut NR Viewρ View₁ : Type}
+    (outerRep : CorruptionReport Viewρ) :
+    AdaptiveNetR SubOut NR View₁ → Option (CorruptionReport (AdaptiveHybridView Viewρ View₁))
+  | .corrupt (some repSub) =>
+      some { current := { outer := outerRep, sub := repSub }, history := none }
+  | _ => none
+
+private def combineSimCorruptRep {Out NetR SubOut NR₁ NR₂ Viewρ View₁ View₂ : Type}
+    (r : AdaptiveNetR SubOut NR₁ View₁)
+    (outerRep : AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)) :
+    Option (CorruptionReport (AdaptiveHybridView Viewρ View₁)) :=
+  match outerRep with
+  | .corrupt (some repOuter) => combineHybridCorruptRep repOuter.current.outer r
+  | _ => none
+
 private def liftSubParty {SubIn SubOut AdvQ AdvR : Type}
     (program : ProbOracleComp (partySpec n SubIn SubOut) α) :
     ProbOracleComp (adaptiveExecSpec n SubIn SubOut AdvQ AdvR) α :=
@@ -296,8 +340,7 @@ private def absorbAdaptiveMachine (mode : CorruptionMode) (C₀ : Finset (Fin n)
   State := AdaptiveRouterState (ρ.machine κ).State Viewρ n
   init := do
     let s₀ ← (ρ.machine κ).init
-    let s₁ := ρ.applyInitialCorruptions κ C₀ s₀
-    return { inner := s₁, corrupted := C₀, trace := fun i => [ρ.view κ i s₁] }
+    return hybridRouterInit ρ κ C₀ s₀
   handle
     | .inl (.party i x) => fun s =>
         if i ∈ s.corrupted then
@@ -329,31 +372,16 @@ private def absorbAdaptiveMachine (mode : CorruptionMode) (C₀ : Finset (Fin n)
                 (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
                   (AdaptiveNetR SubOut NR View₁))
                 (.inr (.corrupt i))
-              let outRep := match rep with
-                | .corrupt (some repSub) =>
-                    some { current := { outer := ρ.corruptionReport κ i s, sub := repSub }
-                           history := none }
-                | _ => none
-              pure (.corrupt outRep, s)
+              pure (.corrupt (combineHybridCorruptRep (ρ.corruptionReport κ i s) rep), s)
             else
               pure (.corrupt none, s)
         | .adaptive => do
-            let s' : AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
-              if i ∈ s.corrupted then s
-              else
-                { inner := ρ.onCorrupt κ i s.inner
-                  corrupted := insert i s.corrupted
-                  trace := s.trace }
+            let s' := corruptHybridState ρ κ i s
             let rep ← ProbOracleComp.query
               (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
                 (AdaptiveNetR SubOut NR View₁))
               (.inr (.corrupt i))
-            let outRep := match rep with
-              | .corrupt (some repSub) =>
-                  some { current := { outer := ρ.corruptionReport κ i s', sub := repSub }
-                         history := none }
-              | _ => none
-            pure (.corrupt outRep, s')
+            pure (.corrupt (combineHybridCorruptRep (ρ.corruptionReport κ i s') rep), s')
 
 /-- The subroutine environment embedding `ρ` and `Z`: runs `ρ` internally against the subroutine
 and forwards `Z`'s subroutine-network and `.corrupt` queries. -/
@@ -365,6 +393,22 @@ def absorbAdaptiveHybrid (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
     AdaptiveEnvironment n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
       (AdaptiveNetR SubOut NR View₁) :=
   fun κ z => (absorbAdaptiveMachine mode (C₀ κ) ρ κ).link (Z κ z)
+
+private theorem absorbAdaptiveMachine_handle_inr_corrupt (mode : CorruptionMode)
+    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (κ : ℕ) (i : Fin n) (s : AdaptiveRouterState (ρ.machine κ).State Viewρ n) :
+    ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
+      (.inr (.corrupt i))).run s =
+      if mode = .static ∧ i ∉ s.corrupted then pure (.corrupt none, s)
+      else (do
+        let s' := corruptHybridState ρ κ i s
+        let rep ← ProbOracleComp.query
+          (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
+            (AdaptiveNetR SubOut NR View₁))
+          (.inr (.corrupt i))
+        pure (.corrupt (combineHybridCorruptRep (ρ.corruptionReport κ i s') rep), s')) := by
+  cases mode <;> by_cases hi : i ∈ s.corrupted <;>
+    simp [absorbAdaptiveMachine, corruptHybridState, StateT.run, hi]
 
 private def toOuterPartyReply {View : Type} :
     AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR) View →
@@ -462,12 +506,7 @@ private def adaptiveHybridSimMachine (mode : CorruptionMode) (C₀ : Finset (Fin
                 (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
                 (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
                 (AdaptiveNetQ.corrupt i)
-              let outRep := match r, outerRep with
-                | .corrupt (some repSub), .corrupt (some repOuter) =>
-                    some { current := { outer := repOuter.current.outer, sub := repSub }
-                           history := none }
-                | _, _ => none
-              pure (.corrupt outRep, (sS', s.2))
+              pure (.corrupt (combineSimCorruptRep r outerRep), (sS', s.2))
             else
               pure (.corrupt none, s)
         | .adaptive => do
@@ -477,94 +516,26 @@ private def adaptiveHybridSimMachine (mode : CorruptionMode) (C₀ : Finset (Fin
               (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
               (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
               (AdaptiveNetQ.corrupt i)
-            let outRep := match r, outerRep with
-              | .corrupt (some repSub), .corrupt (some repOuter) =>
-                  some { current := { outer := repOuter.current.outer, sub := repSub }
-                         history := none }
-              | _, _ => none
-            pure (.corrupt outRep, (sS', C'))
+            pure (.corrupt (combineSimCorruptRep r outerRep), (sS', C'))
 
-private theorem adaptiveHybridSimMachine_handle_party (mode : CorruptionMode) (C₀ : Finset (Fin n))
-    (S_D : Machine (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
-      (netSpec (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)))
-    (i : Fin n) (x : In) (s : S_D.State × Finset (Fin n)) :
-    ((adaptiveHybridSimMachine (Viewρ := Viewρ) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      mode C₀ S_D).handle (.party i x)).run s =
-      (fun r => (toOuterPartyReply r, s)) <$>
-        ProbOracleComp.query (spec := netSpec
-          (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-          (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
-          (.party i x) := by
-  change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-
-private theorem adaptiveHybridSimMachine_handle_net_inl (mode : CorruptionMode)
+private theorem adaptiveHybridSimMachine_handle_corrupt (mode : CorruptionMode)
     (C₀ : Finset (Fin n))
-    (S_D : Machine (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
-      (netSpec (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)))
-    (q : NetQ) (s : S_D.State × Finset (Fin n)) :
-    ((adaptiveHybridSimMachine (Viewρ := Viewρ) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      mode C₀ S_D).handle (.net (.inl q))).run s =
-      (fun r => (toOuterNetReply r, s)) <$>
-        ProbOracleComp.query (spec := netSpec
-          (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-          (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
-          (.net (.inl q)) := by
-  change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-
-private theorem adaptiveHybridSimMachine_handle_net_inr (mode : CorruptionMode)
-    (C₀ : Finset (Fin n))
-    (S_D : Machine (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
-      (netSpec (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)))
-    (q : RoutedNetQ n SubIn NQ₁) (s : S_D.State × Finset (Fin n)) :
-    ((adaptiveHybridSimMachine (Viewρ := Viewρ) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      mode C₀ S_D).handle (.net (.inr q))).run s =
-      (liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (Viewρ := Viewρ)
-        s.2 ((S_D.handle (routedToAdaptiveNetQ q)).run s.1) >>= fun (r, sS') =>
-        pure (.net (.inr (AdaptiveNetR.toRoutedNetR r)), (sS', s.2))) := rfl
-
-private theorem adaptiveHybridSimMachine_handle_corrupt_static (C₀ : Finset (Fin n))
     (S_D : Machine (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
       (netSpec (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)))
     (i : Fin n) (s : S_D.State × Finset (Fin n)) :
     ((adaptiveHybridSimMachine (Viewρ := Viewρ) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      .static C₀ S_D).handle (.corrupt i)).run s =
-      if i ∈ s.2 then
-        (do
-          let (r, sS') ← liftSimSubNet s.2 ((S_D.handle (.corrupt i)).run s.1)
-          let outerRep ← ProbOracleComp.query (spec := netSpec
-            (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-            (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
-            (AdaptiveNetQ.corrupt i)
-          let outRep := match r, outerRep with
-            | .corrupt (some repSub), .corrupt (some repOuter) =>
-                some { current := { outer := repOuter.current.outer, sub := repSub }
-                       history := none }
-            | _, _ => none
-          pure (.corrupt outRep, (sS', s.2)))
-      else
-        pure (.corrupt none, s) := rfl
-
-private theorem adaptiveHybridSimMachine_handle_corrupt_adaptive (C₀ : Finset (Fin n))
-    (S_D : Machine (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂))
-      (netSpec (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)))
-    (i : Fin n) (s : S_D.State × Finset (Fin n)) :
-    ((adaptiveHybridSimMachine (Viewρ := Viewρ) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      .adaptive C₀ S_D).handle (.corrupt i)).run s =
-      (do
+      mode C₀ S_D).handle (.corrupt i)).run s =
+      if mode = .static ∧ i ∉ s.2 then pure (.corrupt none, s)
+      else (do
         let C' := insert i s.2
         let (r, sS') ← liftSimSubNet C' ((S_D.handle (.corrupt i)).run s.1)
         let outerRep ← ProbOracleComp.query (spec := netSpec
           (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
           (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
           (AdaptiveNetQ.corrupt i)
-        let outRep := match r, outerRep with
-          | .corrupt (some repSub), .corrupt (some repOuter) =>
-              some { current := { outer := repOuter.current.outer, sub := repSub }
-                     history := none }
-          | _, _ => none
-        pure (.corrupt outRep, (sS', C'))) := rfl
+        pure (.corrupt (combineSimCorruptRep r outerRep), (sS', C'))) := by
+  cases mode <;> by_cases hi : i ∈ s.2 <;>
+    simp [adaptiveHybridSimMachine, StateT.run, hi, Finset.insert_eq_of_mem]
 
 /-- The composed simulator for `composeAdaptive ρ π` against `composeAdaptive ρ φ`, built from an
 adaptive dummy-adversary simulator `S_D` for `π` against `φ` and initial corruption schedule
@@ -594,11 +565,8 @@ def adaptiveHybridSim (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
 private theorem isQueryBounded_liftSubParty {SubIn SubOut AdvQ AdvR : Type}
     {program : ProbOracleComp (partySpec n SubIn SubOut) α} {m : ℕ}
     (h : program.IsQueryBounded m) :
-    (liftSubParty (AdvQ := AdvQ) (AdvR := AdvR) program).IsQueryBounded m := by
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  cases q with
-  | inl k => exact OracleComp.IsCostBounded.query _
-  | inr p => exact OracleComp.IsCostBounded.query _
+    (liftSubParty (AdvQ := AdvQ) (AdvR := AdvR) program).IsQueryBounded m :=
+  OracleComp.IsCostBounded.interpret (fun q => by cases q <;> exact .query _) h
 
 private theorem isQueryBounded_liftSimSubNet (expectedC : Finset (Fin n))
     {program :
@@ -608,13 +576,12 @@ private theorem isQueryBounded_liftSimSubNet (expectedC : Finset (Fin n))
       expectedC program).IsQueryBounded m := by
   refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
   rcases q with k | (⟨j, subX⟩ | j | nq)
-  · exact OracleComp.IsCostBounded.query _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-  · dsimp only [sumHandler]
-    split_ifs
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    · exact OracleComp.IsCostBounded.pure _ _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+  · exact .query _
+  · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
+  · dsimp only [sumHandler]; split_ifs
+    · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
+    · exact .pure _ _
+  · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
 
 /-- Adaptive subroutine replacement preserves polynomial call budgets. -/
 theorem composeAdaptive_polyBounded
@@ -623,31 +590,20 @@ theorem composeAdaptive_polyBounded
     (hρ : ρ.PolyBounded pρ) (hσ : σ.PolyBounded pσ) :
     (composeAdaptive ρ σ).PolyBounded ((pρ + 1) * (pσ + 1) + pσ) := fun κ => by
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-  refine ⟨?_, fun q s => ?_⟩
-  · refine ((hσ κ).1.bind fun _ => (hρ κ).1.bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono ?_
-    simp only [Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
-    omega
-  · rcases q with ⟨i, x⟩ | (q | (⟨j, subX⟩ | nq))
-    · refine ((Machine.isQueryBounded_runFrom (isBounded_subPartyMachine (hσ κ))
-          ((hρ κ).2 (.inl (i, x)) s.outer.inner) s.sub).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp only [Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
-      omega
-    · refine ((Machine.isQueryBounded_runFrom (isBounded_subPartyMachine (hσ κ))
-          ((hρ κ).2 (.inr q) s.outer.inner) s.sub).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp only [Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
-      omega
-    · dsimp only [composeAdaptive, StateT.run]
-      split_ifs
-      · refine (((hσ κ).2 (.inl (j, subX)) s.sub.inner).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono ?_
-        omega
-      · exact OracleComp.IsCostBounded.pure _ _
-    · refine (((hσ κ).2 (.inr nq) s.sub.inner).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      omega
+  refine ⟨((hσ κ).1.bind fun _ => (hρ κ).1.bind fun _ => .pure _ 0).mono (by nlinarith),
+    fun q s => ?_⟩
+  have houter (qρ) :
+      ((subPartyMachine σ κ).runFrom (((ρ.machine κ).handle qρ).run s.outer.inner)
+        s.sub).IsQueryBounded (pρ.eval κ * (pσ.eval κ + 1)) :=
+    Machine.isQueryBounded_runFrom (isBounded_subPartyMachine (hσ κ))
+      ((hρ κ).2 qρ s.outer.inner) s.sub
+  rcases q with ⟨i, x⟩ | (q | (⟨j, subX⟩ | nq))
+  · exact ((houter (.inl (i, x))).bind fun _ => .pure _ 0).mono (by nlinarith)
+  · exact ((houter (.inr q)).bind fun _ => .pure _ 0).mono (by nlinarith)
+  · dsimp only [composeAdaptive, StateT.run]; split_ifs
+    · exact (((hσ κ).2 (.inl (j, subX)) s.sub.inner).bind fun _ => .pure _ 0).mono (by omega)
+    · exact .pure _ _
+  · exact (((hσ κ).2 (.inr nq) s.sub.inner).bind fun _ => .pure _ 0).mono (by omega)
 
 /-- Absorbing an adaptive hybrid protocol with budget `pρ` into an environment with budget `pZ`
 gives an environment with budget `absorbPoly pZ pρ`. -/
@@ -660,34 +616,25 @@ theorem absorbAdaptiveHybrid_polyBounded (mode : CorruptionMode) (C₀ : ℕ →
     (absorbAdaptiveHybrid mode C₀ ρ Z).PolyBounded (absorbPoly pZ pρ) := fun κ z => by
   have hM : (absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).IsBounded
       (pρ.eval κ + 1) := by
-    refine ⟨((hρ κ).1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _),
-      fun q s => ?_⟩
+    refine ⟨((hρ κ).1.bind fun _ => .pure _ 0).mono (Nat.le_succ _), fun q s => ?_⟩
+    have hlift (qρ) : (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ)
+        (AdvR := AdaptiveNetR SubOut NR View₁)
+        (((ρ.machine κ).handle qρ).run s.inner)).IsQueryBounded (pρ.eval κ) :=
+      isQueryBounded_liftSubParty ((hρ κ).2 qρ s.inner)
     rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-    · dsimp only [absorbAdaptiveMachine, StateT.run]
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ _
-      · exact ((isQueryBounded_liftSubParty ((hρ κ).2 (.inl (i, x)) s.inner)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _)
-    · exact OracleComp.IsCostBounded.pure _ _
-    · dsimp only [absorbAdaptiveMachine, StateT.run]
-      split_ifs
-      · exact ((isQueryBounded_liftSubParty ((hρ κ).2 (.inl (i, x)) s.inner)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _)
-      · exact OracleComp.IsCostBounded.pure _ _
-    · dsimp only [absorbAdaptiveMachine, StateT.run]
-      cases mode
-      · split_ifs
-        · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_add_left 1 _)
-        · exact OracleComp.IsCostBounded.pure _ _
-      · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_add_left 1 _)
-    · exact ((isQueryBounded_liftSubParty ((hρ κ).2 (.inr q) s.inner)).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _)
-    · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).mono
-        (Nat.le_add_left 1 _)
-  refine (Machine.isQueryBounded_link hM (hZ κ z)).mono (le_of_eq ?_)
-  rw [eval_absorbPoly]
+    · dsimp only [absorbAdaptiveMachine, StateT.run]; split_ifs
+      · exact .pure _ _
+      · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
+    · exact .pure _ _
+    · dsimp only [absorbAdaptiveMachine, StateT.run]; split_ifs
+      · exact ((hlift (.inl (i, x))).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
+      · exact .pure _ _
+    · erw [absorbAdaptiveMachine_handle_inr_corrupt]; split_ifs
+      · exact .pure _ _
+      · exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+    · exact ((hlift (.inr q)).bind fun _ => .pure _ 0).mono (Nat.le_succ _)
+    · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  exact (Machine.isQueryBounded_link hM (hZ κ z)).mono (eval_absorbPoly pZ pρ κ).ge
 
 /-- The composed simulator of a subroutine simulator with budget `pS` has budget `pS + 1`. -/
 theorem adaptiveHybridSim_polyBounded (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
@@ -697,32 +644,50 @@ theorem adaptiveHybridSim_polyBounded (mode : CorruptionMode) (C₀ : ℕ → Fi
     (adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
       (Viewρ := Viewρ) mode C₀ S_D).PolyBounded (pS + 1) := fun κ => by
   rw [Polynomial.eval_add, Polynomial.eval_one]
-  refine ⟨((hS κ).1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _),
-    fun q s => ?_⟩
-  rcases s with ⟨sS, expectedC⟩
+  refine ⟨((hS κ).1.bind fun _ => .pure _ 0).mono (Nat.le_succ _), fun q ⟨sS, expectedC⟩ => ?_⟩
   rcases q with ⟨i, x⟩ | i | (q | q)
-  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).mono
-      (Nat.le_add_left 1 _)
-  · dsimp only [adaptiveHybridSim, adaptiveHybridSimMachine, StateT.run]
-    cases mode
-    · by_cases hi : i ∈ expectedC
-      · simp only [hi, ↓reduceIte]
-        exact ((isQueryBounded_liftSimSubNet expectedC ((hS κ).2 (.corrupt i) sS)).bind
-          fun _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (le_rfl)
-      · simp only [hi, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ _
-    · exact ((isQueryBounded_liftSimSubNet (insert i expectedC)
-          ((hS κ).2 (.corrupt i) sS)).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (le_rfl)
-  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).mono
-      (Nat.le_add_left 1 _)
-  · exact ((isQueryBounded_liftSimSubNet expectedC
-        ((hS κ).2 (routedToAdaptiveNetQ q) sS)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ _)
+  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  · erw [adaptiveHybridSimMachine_handle_corrupt]; split_ifs
+    · exact .pure _ _
+    · exact ((isQueryBounded_liftSimSubNet _ ((hS κ).2 (.corrupt i) sS)).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono le_rfl
+  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by omega)
+  · exact ((isQueryBounded_liftSimSubNet _ ((hS κ).2 (routedToAdaptiveNetQ q) sS)).bind
+      fun _ => .pure _ 0).mono (Nat.le_succ _)
 
 /-! ### Execution regrouping: dummy adversary -/
+
+private theorem foldl_corruptRouterState {S View : Type} (C₀ : Finset (Fin n))
+    (step : Fin n → S → S) (l : List (Fin n)) (hl : l.Nodup)
+    (s : AdaptiveRouterState S View n) (hdisj : ∀ x ∈ l, x ∉ s.corrupted) :
+    l.foldl (fun acc i => if i ∈ C₀ then
+        if i ∈ acc.corrupted then acc
+        else { inner := step i acc.inner, corrupted := insert i acc.corrupted, trace := acc.trace }
+      else acc) s =
+      { inner := l.foldl (fun acc i => if i ∈ C₀ then step i acc else acc) s.inner
+        corrupted := s.corrupted ∪ C₀.filter (· ∈ l)
+        trace := s.trace } := by
+  induction l generalizing s with
+  | nil =>
+    rcases s with ⟨iS, cS, tS⟩
+    simp only [List.foldl_nil, List.not_mem_nil, Finset.filter_false, Finset.union_empty]
+  | cons a t ih =>
+    rcases List.nodup_cons.mp hl with ⟨hat, ht⟩
+    have hfil : C₀.filter (· ∈ a :: t) =
+        if a ∈ C₀ then insert a (C₀.filter (· ∈ t)) else C₀.filter (· ∈ t) := by
+      ext x; by_cases ha : a ∈ C₀ <;> simp only [ha, ↓reduceIte, Finset.mem_filter,
+        Finset.mem_insert, List.mem_cons] <;> grind
+    rw [List.foldl_cons, List.foldl_cons]
+    by_cases ha : a ∈ C₀
+    · have haS : a ∉ s.corrupted := hdisj a List.mem_cons_self
+      simp only [ha, haS, ↓reduceIte]
+      refine (ih ht _ fun x hx => by
+        simp only [Finset.mem_insert, not_or]
+        exact ⟨fun h => hat (h ▸ hx), hdisj x (List.mem_cons_of_mem a hx)⟩).trans ?_
+      simp only [hfil, ha, ↓reduceIte, Finset.insert_union, Finset.union_insert]
+    · simp only [ha, ↓reduceIte]
+      refine (ih ht s fun x hx => hdisj x (List.mem_cons_of_mem a hx)).trans ?_
+      simp only [hfil, ha, ↓reduceIte]
 
 private theorem applyInitialCorruptions_composeAdaptive
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
@@ -738,170 +703,104 @@ private theorem applyInitialCorruptions_composeAdaptive
           { inner := σ.applyInitialCorruptions κ C₀ sσ₀
             corrupted := C₀
             trace := trσ } } := by
-  have hgen : ∀ (l : List (Fin n)) (_hl : l.Nodup)
-      (s : ((composeAdaptive ρ σ).machine κ).State),
-      (∀ x ∈ l, x ∉ s.outer.corrupted) → (∀ x ∈ l, x ∉ s.sub.corrupted) →
-      l.foldl (fun acc i => if i ∈ C₀ then (composeAdaptive ρ σ).onCorrupt κ i acc else acc) s =
-        { outer :=
-            { inner := l.foldl (fun acc i => if i ∈ C₀ then ρ.onCorrupt κ i acc else acc)
-                s.outer.inner
-              corrupted := s.outer.corrupted ∪ C₀.filter (· ∈ l)
-              trace := s.outer.trace }
-          sub :=
-            { inner := l.foldl (fun acc i => if i ∈ C₀ then σ.onCorrupt κ i acc else acc)
-                s.sub.inner
-              corrupted := s.sub.corrupted ∪ C₀.filter (· ∈ l)
-              trace := s.sub.trace } } := by
-    intro l hl
-    induction l with
-    | nil =>
-      intro s _ _
-      have hfil : C₀.filter (· ∈ ([] : List (Fin n))) = ∅ := by
-        ext x; simp
-      rcases s with ⟨⟨iO, cO, tO⟩, ⟨iS, cS, tS⟩⟩
-      simp only [List.foldl_nil, hfil, Finset.union_empty]
-      rfl
-    | cons a t ih =>
-      intro s hnoOuter hnoSub
-      rcases List.nodup_cons.mp hl with ⟨hat, ht⟩
-      rw [List.foldl_cons]
-      have hfil : C₀.filter (· ∈ a :: t) =
-          (if a ∈ C₀ then insert a (C₀.filter (· ∈ t)) else C₀.filter (· ∈ t)) := by
-        ext x
-        simp only [Finset.mem_filter, List.mem_cons]
-        split_ifs with ha
-        · simp only [Finset.mem_insert, Finset.mem_filter]
-          constructor
-          · rintro ⟨hx, rfl | hxt⟩
-            · exact Or.inl rfl
-            · exact Or.inr ⟨hx, hxt⟩
-          · rintro (rfl | ⟨hx, hxt⟩)
-            · exact ⟨ha, Or.inl rfl⟩
-            · exact ⟨hx, Or.inr hxt⟩
-        · simp only [Finset.mem_filter]
-          constructor
-          · rintro ⟨hx, rfl | hxt⟩
-            · exact absurd hx ha
-            · exact ⟨hx, hxt⟩
-          · rintro ⟨hx, hxt⟩
-            exact ⟨hx, Or.inr hxt⟩
-      by_cases ha : a ∈ C₀
-      · simp only [ha, ↓reduceIte]
-        have haO : a ∉ s.outer.corrupted := hnoOuter a List.mem_cons_self
-        have haS : a ∉ s.sub.corrupted := hnoSub a List.mem_cons_self
-        have hstep : (composeAdaptive ρ σ).onCorrupt κ a s =
-            { outer := { inner := ρ.onCorrupt κ a s.outer.inner
-                         corrupted := insert a s.outer.corrupted
-                         trace := s.outer.trace }
-              sub := { inner := σ.onCorrupt κ a s.sub.inner
-                       corrupted := insert a s.sub.corrupted
-                       trace := s.sub.trace } } := by
-          simp [composeAdaptive, haO, haS]
-        rw [hstep]
-        refine (ih ht _ ?_ ?_).trans ?_
-        · intro x hx
-          simp only [Finset.mem_insert, not_or]
-          exact ⟨fun h => hat (h ▸ hx), hnoOuter x (List.mem_cons_of_mem a hx)⟩
-        · intro x hx
-          simp only [Finset.mem_insert, not_or]
-          exact ⟨fun h => hat (h ▸ hx), hnoSub x (List.mem_cons_of_mem a hx)⟩
-        · simp only [hfil, ha, ↓reduceIte, Finset.insert_union, Finset.union_insert]
-          rw [List.foldl_cons, List.foldl_cons]
-          simp only [ha, ↓reduceIte]
-          rfl
-      · simp only [ha, ↓reduceIte]
-        refine (ih ht s (fun x hx => hnoOuter x (List.mem_cons_of_mem a hx))
-          (fun x hx => hnoSub x (List.mem_cons_of_mem a hx))).trans ?_
-        simp only [hfil, ha, ↓reduceIte]
-        rw [List.foldl_cons, List.foldl_cons]
-        simp only [ha, ↓reduceIte]
-        rfl
-  have hres := hgen (List.finRange n) (List.nodup_finRange n)
-    { outer := { inner := sρ₀, corrupted := ∅, trace := trρ }
-      sub := { inner := sσ₀, corrupted := ∅, trace := trσ } }
-    (fun _ _ => Finset.notMem_empty _) (fun _ _ => Finset.notMem_empty _)
-  have hC : C₀.filter (· ∈ List.finRange n) = C₀ := by
-    ext x; simp [List.mem_finRange]
-  simpa [AdaptiveProtocol.applyInitialCorruptions, AdaptiveHybridProtocol.applyInitialCorruptions,
-    hC] using hres
+  have hC : C₀.filter (· ∈ List.finRange n) = C₀ := by ext x; simp [List.mem_finRange]
+  have hO : ((composeAdaptive ρ σ).applyInitialCorruptions κ C₀
+      { outer := { inner := sρ₀, corrupted := ∅, trace := trρ }
+        sub := { inner := sσ₀, corrupted := ∅, trace := trσ } }).outer =
+      { inner := ρ.applyInitialCorruptions κ C₀ sρ₀, corrupted := C₀, trace := trρ } := by
+    dsimp only [AdaptiveProtocol.applyInitialCorruptions, composeAdaptive]
+    rw [← List.foldl_hom AdaptiveComposeState.outer (g₂ := fun acc i => if i ∈ C₀ then
+        if i ∈ acc.corrupted then acc
+        else { inner := ρ.onCorrupt κ i acc.inner, corrupted := insert i acc.corrupted,
+               trace := acc.trace } else acc) (fun _ _ => by split_ifs <;> rfl)]
+    simpa [AdaptiveHybridProtocol.applyInitialCorruptions, hC] using
+      foldl_corruptRouterState C₀ (ρ.onCorrupt κ) (List.finRange n) (List.nodup_finRange n)
+        { inner := sρ₀, corrupted := ∅, trace := trρ } (fun _ _ => Finset.notMem_empty _)
+  have hS : ((composeAdaptive ρ σ).applyInitialCorruptions κ C₀
+      { outer := { inner := sρ₀, corrupted := ∅, trace := trρ }
+        sub := { inner := sσ₀, corrupted := ∅, trace := trσ } }).sub =
+      { inner := σ.applyInitialCorruptions κ C₀ sσ₀, corrupted := C₀, trace := trσ } := by
+    dsimp only [AdaptiveProtocol.applyInitialCorruptions, composeAdaptive]
+    rw [← List.foldl_hom AdaptiveComposeState.sub (g₂ := fun acc i => if i ∈ C₀ then
+        if i ∈ acc.corrupted then acc
+        else { inner := σ.onCorrupt κ i acc.inner, corrupted := insert i acc.corrupted,
+               trace := acc.trace } else acc) (fun _ _ => by split_ifs <;> rfl)]
+    simpa [AdaptiveProtocol.applyInitialCorruptions, hC] using
+      foldl_corruptRouterState C₀ (σ.onCorrupt κ) (List.finRange n) (List.nodup_finRange n)
+        { inner := sσ₀, corrupted := ∅, trace := trσ } (fun _ _ => Finset.notMem_empty _)
+  have heq : ∀ a b : AdaptiveComposeState (ρ.machine κ).State Viewρ (σ.machine κ).State View₁ n,
+      a.outer = b.outer → a.sub = b.sub → a = b := fun ⟨_, _⟩ ⟨_, _⟩ ho hs => by
+    cases ho; cases hs; rfl
+  exact heq _ _ hO hS
 
 private def RouterStateRel {S View : Type} {n : ℕ} (mem : PartyMemory)
     (r₁ r₂ : AdaptiveRouterState S View n) : Prop :=
   r₁.inner = r₂.inner ∧ r₁.corrupted = r₂.corrupted ∧ (mem = .nonErasing → r₁.trace = r₂.trace)
 
-private theorem routerStateRel_recordSnapshot_adaptive
-    (σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁) (κ : ℕ)
-    {r₁ r₂ : AdaptiveRouterState (σ.machine κ).State View₁ n} (h : RouterStateRel σ.memory r₁ r₂)
-    (s' : (σ.machine κ).State) :
-    RouterStateRel σ.memory (σ.recordSnapshot κ s' r₁.corrupted r₁.trace)
-      (σ.recordSnapshot κ s' r₂.corrupted r₂.trace) :=
-  ⟨rfl, h.2.1, fun hne => by simp only [AdaptiveProtocol.recordSnapshot, h.2.2 hne]⟩
+/-- `RouterStateRel` is symmetric. -/
+private theorem RouterStateRel.symm {S View : Type} {mem : PartyMemory}
+    {r₁ r₂ : AdaptiveRouterState S View n} (h : RouterStateRel mem r₁ r₂) :
+    RouterStateRel mem r₂ r₁ :=
+  ⟨h.1.symm, h.2.1.symm, fun hne => (h.2.2 hne).symm⟩
 
-private theorem routerStateRel_recordSnapshot_hybrid
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ)
-    {r₁ r₂ : AdaptiveRouterState (ρ.machine κ).State Viewρ n} (h : RouterStateRel ρ.memory r₁ r₂)
-    (s' : (ρ.machine κ).State) :
-    RouterStateRel ρ.memory (ρ.recordSnapshot κ s' r₁.corrupted r₁.trace)
-      (ρ.recordSnapshot κ s' r₂.corrupted r₂.trace) :=
-  ⟨rfl, h.2.1, fun hne => by simp only [AdaptiveHybridProtocol.recordSnapshot, h.2.2 hne]⟩
+private theorem RouterStateRel.onCorrupt {S View : Type} {mem : PartyMemory}
+    {r₁ r₂ : AdaptiveRouterState S View n} (h : RouterStateRel mem r₁ r₂)
+    (f : S → S) (i : Fin n) :
+    RouterStateRel mem
+      { inner := f r₁.inner, corrupted := insert i r₁.corrupted, trace := r₁.trace }
+      { inner := f r₂.inner, corrupted := insert i r₂.corrupted, trace := r₂.trace } :=
+  ⟨by rw [h.1], by rw [h.2.1], h.2.2⟩
 
-private theorem routerStateRel_corruptionReport_adaptive
+private theorem RouterStateRel.recordSnapshot {S View : Type} {mem : PartyMemory}
+    {r₁ r₂ : AdaptiveRouterState S View n} (h : RouterStateRel mem r₁ r₂)
+    (s' : S) (v : Fin n → View) :
+    RouterStateRel mem
+      { inner := s', corrupted := r₁.corrupted, trace := fun j => r₁.trace j ++ [v j] }
+      { inner := s', corrupted := r₂.corrupted, trace := fun j => r₂.trace j ++ [v j] } :=
+  ⟨rfl, h.2.1, fun hne => by rw [h.2.2 hne]⟩
+
+private theorem RouterStateRel.corruptionReport {S View : Type} {mem : PartyMemory}
+    (v : S → View) (i : Fin n) {r₁ r₂ : AdaptiveRouterState S View n}
+    (h : RouterStateRel mem r₁ r₂) :
+    ({ current := v r₁.inner
+       history := if mem = .nonErasing then some (r₁.trace i) else none } :
+      CorruptionReport View) =
+      { current := v r₂.inner
+        history := if mem = .nonErasing then some (r₂.trace i) else none } := by
+  rw [h.1]; congr 1
+  split_ifs with hne
+  · rw [h.2.2 hne]
+  · rfl
+
+private theorem corruptionReport_composeAdaptive_eq
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
     (σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁) (κ : ℕ) (i : Fin n)
-    {r₁ r₂ : AdaptiveRouterState (σ.machine κ).State View₁ n}
-    (h : RouterStateRel σ.memory r₁ r₂) :
-    σ.corruptionReport κ i r₁ = σ.corruptionReport κ i r₂ := by
-  dsimp only [AdaptiveProtocol.corruptionReport]
-  rw [h.1]
-  congr 1
-  split_ifs with hne
-  · rw [h.2.2 hne]
-  · rfl
+    (s : AdaptiveRouterState ((composeAdaptive ρ σ).machine κ).State
+      (AdaptiveHybridView Viewρ View₁) n)
+    {rρ : AdaptiveRouterState (ρ.machine κ).State Viewρ n}
+    {rσ : AdaptiveRouterState (σ.machine κ).State View₁ n}
+    (hO : RouterStateRel ρ.memory s.inner.outer rρ)
+    (hS : RouterStateRel σ.memory s.inner.sub rσ) :
+    (composeAdaptive ρ σ).corruptionReport κ i s =
+      { current := { outer := ρ.corruptionReport κ i rρ, sub := σ.corruptionReport κ i rσ }
+        history := none } := by
+  dsimp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
+  simp only [reduceCtorEq, ↓reduceIte]
+  congr 2
+  · exact hO.corruptionReport (ρ.view κ i) i
+  · exact hS.corruptionReport (σ.view κ i) i
 
-private theorem routerStateRel_corruptionReport_hybrid
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ) (i : Fin n)
-    {r₁ r₂ : AdaptiveRouterState (ρ.machine κ).State Viewρ n}
-    (h : RouterStateRel ρ.memory r₁ r₂) :
-    ρ.corruptionReport κ i r₁ = ρ.corruptionReport κ i r₂ := by
-  dsimp only [AdaptiveHybridProtocol.corruptionReport]
-  rw [h.1]
-  congr 1
-  split_ifs with hne
-  · rw [h.2.2 hne]
-  · rfl
-
-private theorem view_applyInitialCorruptions_adaptive
-    {P : AdaptiveProtocol n In Out NetQ NetR View₁} (hstab : P.ViewStableOnCorrupt)
-    (hne : P.memory = .nonErasing) (κ : ℕ) (C₀ : Finset (Fin n)) (i : Fin n)
-    (s : (P.machine κ).State) :
-    P.view κ i (P.applyInitialCorruptions κ C₀ s) = P.view κ i s := by
-  dsimp only [AdaptiveProtocol.applyInitialCorruptions]
-  generalize List.finRange n = l
+private theorem foldl_ite_invariant {S View : Type} (C₀ : Finset (Fin n))
+    (step : Fin n → S → S) (v : S → View) (hstep : ∀ j s, v (step j s) = v s)
+    (l : List (Fin n)) (s : S) :
+    v (l.foldl (fun acc i => if i ∈ C₀ then step i acc else acc) s) = v s := by
   induction l generalizing s with
   | nil => rfl
   | cons a t ih =>
     rw [List.foldl_cons]
-    by_cases ha : a ∈ C₀
-    · simp only [ha, ↓reduceIte]
-      exact (ih _).trans (hstab hne κ i a s)
-    · simp only [ha, ↓reduceIte]
-      exact ih s
-
-private theorem view_applyInitialCorruptions_hybrid
-    {ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ}
-    (hstab : ρ.ViewStableOnCorrupt) (hne : ρ.memory = .nonErasing) (κ : ℕ)
-    (C₀ : Finset (Fin n)) (i : Fin n) (s : (ρ.machine κ).State) :
-    ρ.view κ i (ρ.applyInitialCorruptions κ C₀ s) = ρ.view κ i s := by
-  dsimp only [AdaptiveHybridProtocol.applyInitialCorruptions]
-  generalize List.finRange n = l
-  induction l generalizing s with
-  | nil => rfl
-  | cons a t ih =>
-    rw [List.foldl_cons]
-    by_cases ha : a ∈ C₀
-    · simp only [ha, ↓reduceIte]
-      exact (ih _).trans (hstab hne κ i a s)
-    · simp only [ha, ↓reduceIte]
-      exact ih s
+    by_cases ha : a ∈ C₀ <;> simp only [ha, ↓reduceIte]
+    · exact (ih _).trans (hstep a s)
+    · exact ih s
 
 /-- `P`'s router state right after initialization from the sampled state `s₀`: the initial
 corruptions `C` applied and each party's first snapshot recorded, as in `adaptiveRouter`. -/
@@ -911,14 +810,6 @@ private def routerInit {View : Type} (P : AdaptiveProtocol n In Out NetQ NetR Vi
   { inner := P.applyInitialCorruptions κ C s₀
     corrupted := C
     trace := fun i => [P.view κ i (P.applyInitialCorruptions κ C s₀)] }
-
-/-- The router state of `ρ` right after initialization, as in the absorbed environments. -/
-private def hybridRouterInit (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (C : Finset (Fin n)) (s₀ : (ρ.machine κ).State) :
-    AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
-  { inner := ρ.applyInitialCorruptions κ C s₀
-    corrupted := C
-    trace := fun i => [ρ.view κ i (ρ.applyInitialCorruptions κ C s₀)] }
 
 /-- The state of `composeAdaptive ρ σ` after the initial corruptions `C`: both components
 corrupted, each keeping the snapshot it recorded before corruption. -/
@@ -953,14 +844,6 @@ private theorem runFrom_link {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ �
   erw [Functor.map_map]
   rfl
 
-/-- The absorbed environment's machine starts from `hybridRouterInit`. -/
-private theorem absorbAdaptiveMachine_init (mode : CorruptionMode) (C₀ : Finset (Fin n))
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ) :
-    (absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).init =
-      (ρ.machine κ).init >>= fun s₀ =>
-        pure (f := ProbComp) (α := (absorbAdaptiveMachine (NQ := NQ) (NR := NR)
-          (View₁ := View₁) mode C₀ ρ κ).State) (hybridRouterInit ρ κ C₀ s₀) := rfl
-
 /-- Linking a program against an adaptive execution samples the protocol's and the adversary's
 initial states and starts the router from `routerInit`. -/
 private theorem adaptiveExecMachine_link {View : Type} (mode : CorruptionMode)
@@ -973,12 +856,6 @@ private theorem adaptiveExecMachine_link {View : Type} (mode : CorruptionMode)
           Prod.fst <$> (adaptiveExecMachine mode P A κ).runFrom prog
             (sA, routerInit P κ (A.initial κ) s₀) :=
   sample_adaptiveExecMachine_init mode P A κ _
-
-/-- `adaptiveRouter` starts from `routerInit`. -/
-private theorem adaptiveRouter_init {View : Type} (mode : CorruptionMode)
-    (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ) (C : Finset (Fin n)) :
-    (adaptiveRouter mode P κ C).init = (P.machine κ).init >>= fun s₀ =>
-      pure (f := ProbComp) (α := (adaptiveRouter mode P κ C).State) (routerInit P κ C s₀) := rfl
 
 /-- The router of `composeAdaptive ρ σ` starts from `composeRouterInit`. -/
 private theorem adaptiveRouter_composeAdaptive_init (mode : CorruptionMode)
@@ -1014,15 +891,8 @@ private theorem adaptiveExecMachine_composeAdaptive_link (mode : CorruptionMode)
   erw [Machine.sample_comp_init, adaptiveRouter_composeAdaptive_init, bind_assoc]
   simp only [ProbOracleComp.sample_bind, bind_assoc]
   refine bind_congr fun sσ => bind_congr fun sρ => ?_
-  erw [ProbOracleComp.sample_pure, pure_bind]
-  erw [bind_assoc]
+  erw [ProbOracleComp.sample_pure, pure_bind, bind_assoc]
   exact bind_congr (m := ProbOracleComp _) fun sA => by erw [pure_bind]
-
-/-- `RouterStateRel` is symmetric. -/
-private theorem RouterStateRel.symm {S View : Type} {mem : PartyMemory}
-    {r₁ r₂ : AdaptiveRouterState S View n} (h : RouterStateRel mem r₁ r₂) :
-    RouterStateRel mem r₂ r₁ :=
-  ⟨h.1.symm, h.2.1.symm, fun hne => (h.2.2 hne).symm⟩
 
 /-- The initial composite state matches the components' initial router states, whose snapshots
 are taken after corruption, when corruption does not change the views. -/
@@ -1034,9 +904,11 @@ private theorem routerStateRel_composeInit
     RouterStateRel ρ.memory (composeInit ρ σ κ C sρ sσ).outer (hybridRouterInit ρ κ C sρ) ∧
       RouterStateRel σ.memory (composeInit ρ σ κ C sρ sσ).sub (routerInit σ κ C sσ) :=
   ⟨⟨rfl, rfl, fun hne => funext fun i => by
-      simp [composeInit, hybridRouterInit, view_applyInitialCorruptions_hybrid hρ hne]⟩,
+      simp [composeInit, hybridRouterInit, AdaptiveHybridProtocol.applyInitialCorruptions,
+        foldl_ite_invariant C (ρ.onCorrupt κ) (ρ.view κ i) (hρ hne κ i)]⟩,
    ⟨rfl, rfl, fun hne => funext fun i => by
-      simp [composeInit, routerInit, view_applyInitialCorruptions_adaptive hσ hne]⟩⟩
+      simp [composeInit, routerInit, AdaptiveProtocol.applyInitialCorruptions,
+        foldl_ite_invariant C (σ.onCorrupt κ) (σ.view κ i) (hσ hne κ i)]⟩⟩
 
 /-- The probability of the outcome `b` is the probability that the outcome equals `b`. -/
 private theorem closeEval_apply_eq_beq (p : ProbOracleComp OracleSpec.empty Bool) (b : Bool) :
@@ -1073,8 +945,8 @@ private theorem runFrom_subParty_eq_liftSubParty {γ : Type}
         ProbOracleComp (partySpec n SubIn SubOut) (probOracleSpec (partySpec n SubIn SubOut) q)) =
       sumHandler
         (fun k => OracleComp.query (spec := probOracleSpec (partySpec n SubIn SubOut)) (.inl k))
-        (fun p => ProbOracleComp.query (spec := partySpec n SubIn SubOut) p) := by
-    funext q; cases q <;> rfl
+        (fun p => ProbOracleComp.query (spec := partySpec n SubIn SubOut) p) :=
+    funext fun q => by cases q <;> rfl
   conv_lhs => rw [← OracleComp.interpret_query_eq_self prog, hid]
   rw [liftSubParty]
   refine Machine.runFrom_interpret_intertwine (subPartyMachine σ κ) (adaptiveRouter mode σ κ C₀)
@@ -1082,25 +954,22 @@ private theorem runFrom_subParty_eq_liftSubParty {γ : Type}
     (fun p => ProbOracleComp.query (spec := adaptiveProtocolSpec n SubIn SubOut NQ NR View₁)
       (.inl (.party p.1 p.2)))
     (fun _ => True)
-    (fun r₁ r₂ =>
-      RouterStateRel σ.memory r₁ r₂ ∧ r₁.corrupted = sSub₁.corrupted ∧
-        r₂.corrupted = sSub₂.corrupted)
+    (fun r₁ r₂ => RouterStateRel σ.memory r₁ r₂ ∧ r₁.corrupted = sSub₁.corrupted)
     prog (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    sSub₁ sSub₂ ⟨hSub, rfl, rfl⟩ f g (fun a r₁ r₂ ⟨hr, hc₁, hc₂⟩ => hfg a r₁ r₂ hr hc₁ hc₂)
-    fun ⟨j, subX⟩ r₁ r₂ k₁ k₂ _ ⟨hr, hc₁, hc₂⟩ hcont => ?_
+    sSub₁ sSub₂ ⟨hSub, rfl⟩ f g
+    (fun a r₁ r₂ ⟨hr, hc₁⟩ => hfg a r₁ r₂ hr hc₁ (hr.2.1.symm.trans (hc₁.trans hSub.2.1)))
+    fun ⟨j, subX⟩ r₁ r₂ k₁ k₂ _ ⟨hr, hc₁⟩ hcont => ?_
   erw [Machine.runFrom_query, Machine.runFrom_query]
   dsimp only [subPartyMachine, adaptiveRouter, StateT.run]
   by_cases hj : j ∈ r₁.corrupted
-  · have hj' : j ∈ r₂.corrupted := hr.2.1 ▸ hj
-    simp only [hj, hj', ↓reduceIte]
+  · simp only [hj, hr.2.1 ▸ hj, ↓reduceIte]
     erw [pure_bind, pure_bind]
-    exact hcont none r₁ r₂ ⟨hr, hc₁, hc₂⟩
-  · have hj' : j ∉ r₂.corrupted := hr.2.1 ▸ hj
-    simp only [hj, hj', ↓reduceIte]
+    exact hcont none r₁ r₂ ⟨hr, hc₁⟩
+  · simp only [hj, hr.2.1 ▸ hj, ↓reduceIte]
     erw [hr.1, bind_assoc, bind_assoc]
     refine bind_congr fun ⟨out, s'⟩ => ?_
     erw [pure_bind, pure_bind]
-    exact hcont out _ _ ⟨routerStateRel_recordSnapshot_adaptive σ κ hr s', hc₁, hc₂⟩
+    exact hcont out _ _ ⟨hr.recordSnapshot s' (fun j => σ.view κ j s'), hc₁⟩
 
 /-- Running `composeAdaptive ρ π` with `adaptiveDummyAdversary C₀` equals running `π` with
 `adaptiveDummyAdversary C₀` and `absorbAdaptiveHybrid mode C₀ ρ Z` (for `ViewStableOnCorrupt`
@@ -1116,244 +985,119 @@ theorem adaptiveExec_compose_dummy (mode : CorruptionMode) (C₀ : ℕ → Finse
     adaptiveExec mode (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) Z κ z =
       adaptiveExec mode π (adaptiveDummyAdversary C₀ _ _)
         (absorbAdaptiveHybrid mode C₀ ρ Z) κ z := by
-  rw [adaptiveExec_dummyAdversary, adaptiveExec_dummyAdversary]
-  dsimp only [absorbAdaptiveHybrid]
-  rw [← Machine.run_comp]
+  rw [adaptiveExec_dummyAdversary, adaptiveExec_dummyAdversary, absorbAdaptiveHybrid,
+    ← Machine.run_comp]
   simp only [Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
+  rw [adaptiveRouter_composeAdaptive_init]
   have hinit2 :
       ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).comp
-          (adaptiveRouter mode π κ (C₀ κ))).init = do
-        let sπ ← (π.machine κ).init
-        let sρ ← (ρ.machine κ).init
-        return (hybridRouterInit ρ κ (C₀ κ) sρ, routerInit π κ (C₀ κ) sπ) := by
+        (adaptiveRouter mode π κ (C₀ κ))).init =
+      (do let sπ ← (π.machine κ).init
+          let sρ ← (ρ.machine κ).init
+          pure (hybridRouterInit ρ κ (C₀ κ) sρ,
+            { inner := π.applyInitialCorruptions κ (C₀ κ) sπ, corrupted := C₀ κ,
+              trace := fun i => [π.view κ i (π.applyInitialCorruptions κ (C₀ κ) sπ)] })) := by
     dsimp only [Machine.comp, absorbAdaptiveMachine, adaptiveRouter]
-    rw [bind_assoc]
-    refine bind_congr fun sπ => ?_
-    rw [pure_bind, bind_assoc]
-    refine bind_congr fun sρ => ?_
-    rw [pure_bind]
-    rfl
-  rw [adaptiveRouter_composeAdaptive_init, hinit2]
+    simp only [bind_assoc, pure_bind]
+  rw [hinit2]
   erw [ProbOracleComp.sample_bind, ProbOracleComp.sample_bind, bind_assoc, bind_assoc]
   refine bind_congr (m := ProbOracleComp _) fun sπ => ?_
   erw [ProbOracleComp.sample_bind, ProbOracleComp.sample_bind, bind_assoc, bind_assoc]
   refine bind_congr (m := ProbOracleComp _) fun sρ => ?_
   erw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
   rw [← bind_pure_comp, ← bind_pure_comp]
-  let R :
-      (adaptiveRouter mode (composeAdaptive ρ π) κ (C₀ κ)).State →
-      ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).comp
-        (adaptiveRouter mode π κ (C₀ κ))).State → Prop :=
-    fun s₁ s₂ =>
-      RouterStateRel ρ.memory s₁.inner.outer s₂.1 ∧
-      RouterStateRel π.memory s₁.inner.sub s₂.2 ∧
-      s₁.corrupted = s₁.inner.outer.corrupted ∧
-      s₁.inner.sub.corrupted = s₁.inner.outer.corrupted
+  let M₁ := adaptiveRouter mode (composeAdaptive ρ π) κ (C₀ κ)
+  let M₂ := (absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).comp
+    (adaptiveRouter mode π κ (C₀ κ))
+  let R : M₁.State → M₂.State → Prop := fun s₁ s₂ =>
+    RouterStateRel ρ.memory s₁.inner.outer s₂.1 ∧ RouterStateRel π.memory s₁.inner.sub s₂.2 ∧
+    s₁.corrupted = s₁.inner.outer.corrupted ∧ s₁.inner.sub.corrupted = s₁.inner.outer.corrupted
   have hinitRel := routerStateRel_composeInit hρ_view hπ_view κ (C₀ κ) sρ sπ
-  have hR_init : R (composeRouterInit ρ π κ (C₀ κ) sρ sπ)
-      (hybridRouterInit ρ κ (C₀ κ) sρ, routerInit π κ (C₀ κ) sπ) :=
-    ⟨hinitRel.1, hinitRel.2, rfl, rfl⟩
-  refine Machine.runFrom_intertwine
-    (adaptiveRouter mode (composeAdaptive ρ π) κ (C₀ κ))
-    ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ) ρ κ).comp
-      (adaptiveRouter mode π κ (C₀ κ)))
-    (fun _ => True) R (Z κ z)
+  refine Machine.runFrom_intertwine M₁ M₂ (fun _ => True) R (Z κ z)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ _ hR_init (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
-    fun q s₁ ⟨rρ, rπ⟩ k₁ k₂ _ hR hcont => ?_
-  rcases hR with ⟨hO, hS, hcO, hcS⟩
+    _ _ ⟨hinitRel.1, hinitRel.2, rfl, rfl⟩
+    (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
+    fun q s₁ ⟨rρ, rπ⟩ k₁ k₂ _ ⟨hO, hS, hcO, hcS⟩ hcont => ?_
   dsimp only at hO hS
   have hcorO : s₁.corrupted = rρ.corrupted := hcO.trans hO.2.1
-  have hcorS : s₁.inner.sub.corrupted = rπ.corrupted := hS.2.1
-  have hcorEq : rρ.corrupted = rπ.corrupted :=
-    hO.2.1.symm.trans (hcS.symm.trans hS.2.1)
-  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | (⟨j, subX⟩ | nq)))
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
-    by_cases hi : i ∈ s₁.corrupted
-    · have hi' : i ∈ rρ.corrupted := hcorO ▸ hi
-      simp only [hi, hi', ↓reduceIte]
-      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont none s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-    · have hi' : i ∉ rρ.corrupted := hcorO ▸ hi
-      simp only [hi, hi', ↓reduceIte]
-      dsimp only [composeAdaptive, StateT.run]
-      erw [hO.1, bind_map_left, Machine.runFrom_bind, bind_assoc, bind_assoc, bind_assoc]
-      refine runFrom_subParty_eq_liftSubParty π mode κ (C₀ κ)
-        (((ρ.machine κ).handle (.inl (i, x))).run rρ.inner) s₁.inner.sub rπ hS _ _ ?_
+  have hcorEq : rρ.corrupted = rπ.corrupted := hO.2.1.symm.trans (hcS.symm.trans hS.2.1)
+  have houter : ∀ {α' β' γ' : Type} (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r s₁'' s₂'', R s₁'' s₂'' → k₁' (r, s₁'') = k₂' (r, s₂'')) →
+      ∀ (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+        (wrap₁ : α' → β') (wrap₂ : β' → γ'),
+      (((subPartyMachine π κ).runFrom prog s₁.inner.sub >>= fun x =>
+          pure (wrap₁ x.1.1, { outer := ρ.recordSnapshot κ x.1.2 s₁.inner.outer.corrupted
+                                s₁.inner.outer.trace, sub := x.2 })) >>= fun x =>
+          pure (wrap₂ x.1, (composeAdaptive ρ π).recordSnapshot κ x.2 s₁.corrupted s₁.trace)) >>=
+          k₁' =
+      (Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode π κ (C₀ κ)).runFrom
+        (liftSubParty prog >>= fun x =>
+          pure (wrap₂ (wrap₁ x.1), ρ.recordSnapshot κ x.2 rρ.corrupted rρ.trace)) rπ) >>= k₂' :=
+    fun k₁' k₂' hcont' prog wrap₁ wrap₂ => by
+      erw [bind_map_left, Machine.runFrom_bind, bind_assoc, bind_assoc, bind_assoc]
+      refine runFrom_subParty_eq_liftSubParty π mode κ (C₀ κ) prog s₁.inner.sub rπ hS _ _ ?_
       intro ⟨out, sρ'⟩ sSub' rπ' hSub' hC₁ _
-      dsimp only
       erw [Machine.runFrom_pure, pure_bind, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-      exact hcont out _ _
-        ⟨routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub',
-         hcO, hC₁.trans hcS⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
+      exact hcont' (wrap₂ (wrap₁ out)) _ _
+        ⟨hO.recordSnapshot sρ' (fun j => ρ.view κ j sρ'), hSub', hcO, hC₁.trans hcS⟩
+  have hpure : ∀ {γ' : Type} (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r' s₁'' s₂'', R s₁'' s₂'' → k₁' (r', s₁'') = k₂' (r', s₂'')) → ∀ (r : γ'),
+      (pure (r, s₁) >>= k₁') = (Equiv.prodAssoc _ _ _ <$> (adaptiveRouter mode π κ (C₀ κ)).runFrom
+        (pure (r, rρ)) rπ) >>= k₂' := fun k₁' k₂' hc r => by
     erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-    rw [← hcorO]
-    exact hcont s₁.corrupted s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
-    by_cases hi : i ∈ s₁.corrupted
+    exact hc r s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q)) <;>
+    dsimp only [M₁, M₂, adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
+  · by_cases hi : i ∈ s₁.corrupted <;> simp only [hi, hcorO ▸ hi, ↓reduceIte]
+    · exact hpure k₁ k₂ hcont none
+    · dsimp only [composeAdaptive, StateT.run]; rw [hO.1]; exact houter k₁ k₂ hcont _ id id
+  · rw [← hcorO]; exact hpure k₁ k₂ hcont s₁.corrupted
+  · by_cases hi : i ∈ s₁.corrupted <;> simp only [hi, hcorO ▸ hi, ↓reduceIte]
+    · dsimp only [composeAdaptive, StateT.run]
+      rw [hO.1]; exact houter k₁ k₂ hcont _ id AdaptiveNetR.party
+    · exact hpure k₁ k₂ hcont (.party none)
+  · by_cases hi : i ∈ s₁.corrupted
     · have hi' : i ∈ rρ.corrupted := hcorO ▸ hi
-      simp only [hi, hi', ↓reduceIte]
-      dsimp only [composeAdaptive, StateT.run]
-      erw [hO.1, bind_map_left, Machine.runFrom_bind, bind_assoc, bind_assoc, bind_assoc]
-      refine runFrom_subParty_eq_liftSubParty π mode κ (C₀ κ)
-        (((ρ.machine κ).handle (.inl (i, x))).run rρ.inner) s₁.inner.sub rπ hS _ _ ?_
-      intro ⟨out, sρ'⟩ sSub' rπ' hSub' hC₁ _
-      dsimp only
-      erw [Machine.runFrom_pure, pure_bind, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-      exact hcont (.party out) _ _
-        ⟨routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub',
-         hcO, hC₁.trans hcS⟩
+      cases mode <;> simp only [hi, hi', ↓reduceIte, corruptHybridState] <;>
+        (erw [Machine.runFrom_bind, Machine.runFrom_query]
+         dsimp only [adaptiveRouter, StateT.run]
+         simp only [hcorEq ▸ hi', ↓reduceIte, pure_bind, Machine.runFrom_pure, map_pure,
+           Equiv.prodAssoc_apply]
+         erw [corruptionReport_composeAdaptive_eq ρ π κ i s₁ hO hS]
+         exact hcont _ s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩)
     · have hi' : i ∉ rρ.corrupted := hcorO ▸ hi
-      simp only [hi, hi', ↓reduceIte]
-      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont (.party none) s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, StateT.run]
-    cases mode
-    · by_cases hi : i ∈ s₁.corrupted
-      · have hi' : i ∈ rρ.corrupted := hcorO ▸ hi
-        have hiS : i ∈ rπ.corrupted := hcorEq ▸ hi'
-        simp only [hi, hi', ↓reduceIte]
-        erw [Machine.runFrom_bind, Machine.runFrom_query]
-        dsimp only [adaptiveRouter, StateT.run]
-        simp only [hiS, ↓reduceIte, pure_bind, Machine.runFrom_pure, map_pure,
-          Equiv.prodAssoc_apply]
-        have hrep : (composeAdaptive ρ π).corruptionReport κ i s₁ =
-            { current := { outer := ρ.corruptionReport κ i rρ, sub := π.corruptionReport κ i rπ }
-              history := none } := by
-          dsimp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-          simp only [reduceCtorEq, ↓reduceIte]
-          congr 2
-          · exact routerStateRel_corruptionReport_hybrid ρ κ i hO
-          · rw [hS.1]
-            congr 1
-            split_ifs with hne
-            · exact congrArg (fun t => some (t i)) (hS.2.2 hne)
-            · rfl
-        erw [hrep]
-        exact hcont _ s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-      · have hi' : i ∉ rρ.corrupted := hcorO ▸ hi
-        simp only [hi, hi', ↓reduceIte]
-        erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-        exact hcont (.corrupt none) s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-    · erw [Machine.runFrom_bind, Machine.runFrom_query]
-      dsimp only [adaptiveRouter, StateT.run]
-      by_cases hi : i ∈ s₁.corrupted
-      · have hi' : i ∈ rρ.corrupted := hcorO ▸ hi
-        have hiS : i ∈ rπ.corrupted := hcorEq ▸ hi'
-        simp only [hi, hi', hiS, ↓reduceIte, pure_bind, Machine.runFrom_pure, map_pure,
-          Equiv.prodAssoc_apply]
-        have hrep : (composeAdaptive ρ π).corruptionReport κ i s₁ =
-            { current := { outer := ρ.corruptionReport κ i rρ, sub := π.corruptionReport κ i rπ }
-              history := none } := by
-          dsimp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-          simp only [reduceCtorEq, ↓reduceIte]
-          congr 2
-          · exact routerStateRel_corruptionReport_hybrid ρ κ i hO
-          · rw [hS.1]
-            congr 1
-            split_ifs with hne
-            · exact congrArg (fun t => some (t i)) (hS.2.2 hne)
-            · rfl
-        erw [hrep]
-        exact hcont _ s₁ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-      · have hi' : i ∉ rρ.corrupted := hcorO ▸ hi
-        have hiS : i ∉ rπ.corrupted := hcorEq ▸ hi'
-        have hiO : i ∉ s₁.inner.outer.corrupted := hcO ▸ hi
-        have hiSub : i ∉ s₁.inner.sub.corrupted := hcS ▸ hiO
-        simp only [hi, hi', hiS, ↓reduceIte, pure_bind, Machine.runFrom_pure, map_pure,
-          Equiv.prodAssoc_apply]
-        dsimp only [composeAdaptive]
-        simp only [hiO, hiSub, ↓reduceIte]
-        have hO' : RouterStateRel ρ.memory
-            { inner := ρ.onCorrupt κ i s₁.inner.outer.inner
-              corrupted := insert i s₁.inner.outer.corrupted
-              trace := s₁.inner.outer.trace }
-            { inner := ρ.onCorrupt κ i rρ.inner
-              corrupted := insert i rρ.corrupted
-              trace := rρ.trace } :=
-          ⟨by rw [hO.1], by rw [hO.2.1], fun hne => hO.2.2 hne⟩
-        have hS' : RouterStateRel π.memory
-            { inner := π.onCorrupt κ i s₁.inner.sub.inner
-              corrupted := insert i s₁.inner.sub.corrupted
-              trace := s₁.inner.sub.trace }
-            { inner := π.onCorrupt κ i rπ.inner
-              corrupted := insert i rπ.corrupted
-              trace := rπ.trace } :=
-          ⟨by rw [hS.1], by rw [hS.2.1], fun hne => hS.2.2 hne⟩
-        have hrep : (composeAdaptive ρ π).corruptionReport κ i
-            { inner :=
-                { outer := { inner := ρ.onCorrupt κ i s₁.inner.outer.inner
-                             corrupted := insert i s₁.inner.outer.corrupted
-                             trace := s₁.inner.outer.trace }
-                  sub := { inner := π.onCorrupt κ i s₁.inner.sub.inner
-                           corrupted := insert i s₁.inner.sub.corrupted
-                           trace := s₁.inner.sub.trace } }
-              corrupted := insert i s₁.corrupted
-              trace := s₁.trace } =
-            { current :=
-                { outer := ρ.corruptionReport κ i
-                    { inner := ρ.onCorrupt κ i rρ.inner
-                      corrupted := insert i rρ.corrupted
-                      trace := rρ.trace }
-                  sub := π.corruptionReport κ i
-                    { inner := π.onCorrupt κ i rπ.inner
-                      corrupted := insert i rπ.corrupted
-                      trace := rπ.trace } }
-              history := none } := by
-          dsimp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-          simp only [reduceCtorEq, ↓reduceIte]
-          congr 2
-          · exact routerStateRel_corruptionReport_hybrid ρ κ i hO'
-          · rw [hS.1]
-            congr 1
-            split_ifs with hne
-            · exact congrArg (fun t => some (t i)) (hS'.2.2 hne)
-            · rfl
-        erw [hrep]
+      cases mode
+      · simp only [hi, hi', ↓reduceIte]; exact hpure k₁ k₂ hcont (.corrupt none)
+      · erw [Machine.runFrom_bind, Machine.runFrom_query]
+        dsimp only [adaptiveRouter, corruptHybridState, composeAdaptive, StateT.run]
+        simp only [hi, hi', hcorEq ▸ hi', hcO ▸ hi, hcS ▸ hcO ▸ hi, ↓reduceIte, pure_bind,
+          Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
+        have hO' := hO.onCorrupt (ρ.onCorrupt κ i) i
+        have hS' := hS.onCorrupt (π.onCorrupt κ i) i
+        erw [corruptionReport_composeAdaptive_eq ρ π κ i _ hO' hS']
         exact hcont _ _ _ ⟨hO', hS', by rw [hcO], by rw [hcS]⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, composeAdaptive, StateT.run]
-    erw [hO.1, bind_map_left, Machine.runFrom_bind, bind_assoc, bind_assoc, bind_assoc]
-    refine runFrom_subParty_eq_liftSubParty π mode κ (C₀ κ)
-      (((ρ.machine κ).handle (.inr q)).run rρ.inner) s₁.inner.sub rπ hS _ _ ?_
-    intro ⟨r, sρ'⟩ sSub' rπ' hSub' hC₁ _
-    dsimp only
-    erw [Machine.runFrom_pure, pure_bind, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-    exact hcont (.net (.inl r)) _ _
-      ⟨routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub',
-       hcO, hC₁.trans hcS⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, composeAdaptive,
-      routedToAdaptiveNetQ, StateT.run]
-    erw [bind_map_left, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-    dsimp only [adaptiveRouter, StateT.run]
-    by_cases hj : j ∈ s₁.inner.sub.corrupted
-    · have hj' : j ∈ rπ.corrupted := hcorS ▸ hj
-      simp only [hj, hj', ↓reduceIte]
-      erw [hS.1, bind_map_left, bind_assoc, bind_assoc, bind_assoc, bind_assoc]
+  · dsimp only [composeAdaptive, StateT.run]
+    rw [hO.1]; exact houter k₁ k₂ hcont _ Sum.inl AdaptiveNetR.net
+  · conv_rhs =>
+      erw [bind_map_left, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
+      simp only [Machine.runFrom_pure, bind_assoc, pure_bind, Equiv.prodAssoc_apply]
+    rcases q with ⟨j, subX⟩ | nq <;>
+      dsimp only [composeAdaptive, routedToAdaptiveNetQ, adaptiveRouter, StateT.run]
+    on_goal 1 =>
+      by_cases hj : j ∈ s₁.inner.sub.corrupted <;> simp only [hj, hS.2.1 ▸ hj, ↓reduceIte]
+      on_goal 2 =>
+        erw [bind_map_left, pure_bind, pure_bind]
+        dsimp only [Prod.map, id, AdaptiveNetR.toRoutedNetR]
+        exact hcont (.net (.inr (.inl none))) _ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
+    all_goals
+      erw [hS.1, bind_map_left, bind_assoc, bind_assoc, bind_assoc]
       refine bind_congr fun ⟨out, s'⟩ => ?_
       repeat erw [pure_bind]
       dsimp only [Prod.map, id, AdaptiveNetR.toRoutedNetR]
-      erw [Equiv.prodAssoc_apply]
-      exact hcont (.net (.inr (.inl out))) _ _
-        ⟨hO, routerStateRel_recordSnapshot_adaptive π κ hS s', hcO, hcS⟩
-    · have hj' : j ∉ rπ.corrupted := hcorS ▸ hj
-      simp only [hj, hj', ↓reduceIte]
-      erw [bind_map_left, pure_bind, pure_bind]
-      dsimp only [Prod.map, id, AdaptiveNetR.toRoutedNetR]
-      erw [Equiv.prodAssoc_apply]
-      exact hcont (.net (.inr (.inl none))) _ (rρ, rπ) ⟨hO, hS, hcO, hcS⟩
-  · dsimp only [adaptiveRouter, Machine.comp, absorbAdaptiveMachine, composeAdaptive,
-      routedToAdaptiveNetQ, StateT.run]
-    erw [bind_map_left, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-    dsimp only [adaptiveRouter, StateT.run]
-    erw [hS.1, bind_map_left, bind_assoc, bind_assoc, bind_assoc, bind_assoc]
-    refine bind_congr fun ⟨r, s'⟩ => ?_
-    repeat erw [pure_bind]
-    dsimp only [Prod.map, id, AdaptiveNetR.toRoutedNetR]
-    erw [Equiv.prodAssoc_apply]
-    exact hcont (.net (.inr (.inr r))) _ _
-      ⟨hO, routerStateRel_recordSnapshot_adaptive π κ hS s', hcO, hcS⟩
+      exact hcont _ _ _ ⟨hO, hS.recordSnapshot s' (fun j => π.view κ j s'), hcO, hcS⟩
 
 /-! ### Execution regrouping: composed simulator and synchronization check -/
 
@@ -1380,6 +1124,35 @@ private structure AbsorbCheckState (Sρ Viewρ : Type) (n : ℕ) : Type where
   outer : AdaptiveRouterState Sρ Viewρ n
   desynced : Bool
 
+private def checkOuterStep {α' γ' : Type}
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ)
+    (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+    (wrap : α' → γ') (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
+    ProbOracleComp
+      (adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁))
+      (γ' × AbsorbCheckState (ρ.machine κ).State Viewρ n) := do
+  let (out, s') ← liftSubParty prog
+  pure (wrap out,
+    { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace, desynced := s.desynced })
+
+open Classical in
+private noncomputable def checkStatusStep {Sρ Res : Type}
+    (q : AdaptiveNetQ n SubIn NQ) (desynced : Bool)
+    (outer : AdaptiveRouterState Sρ Viewρ n)
+    (wrap : AdaptiveNetR SubOut NR View₁ → Res) :
+    ProbOracleComp
+      (adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁))
+      (Res × AbsorbCheckState Sρ Viewρ n) := do
+  let r ← ProbOracleComp.query
+    (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
+      (AdaptiveNetR SubOut NR View₁))
+    (.inr q)
+  let st : Finset (Fin n) ← ProbOracleComp.query
+    (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
+      (AdaptiveNetR SubOut NR View₁))
+    (.inl .status)
+  pure (wrap r, { outer := outer, desynced := desynced || decide (st ≠ outer.corrupted) })
+
 open Classical in
 private noncomputable def absorbAdaptiveCheckMachine (mode : CorruptionMode) (C₀ : Finset (Fin n))
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ) :
@@ -1390,198 +1163,29 @@ private noncomputable def absorbAdaptiveCheckMachine (mode : CorruptionMode) (C�
   State := AbsorbCheckState (ρ.machine κ).State Viewρ n
   init := do
     let s₀ ← (ρ.machine κ).init
-    let s₁ := ρ.applyInitialCorruptions κ C₀ s₀
-    return { outer := { inner := s₁, corrupted := C₀, trace := fun i => [ρ.view κ i s₁] }
-             desynced := false }
+    return { outer := hybridRouterInit ρ κ C₀ s₀, desynced := false }
   handle
     | .inl (.party i x) => fun s =>
-        if i ∈ s.outer.corrupted then
-          pure (none, s)
-        else do
-          let (out, s') ← liftSubParty (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner)
-          pure (out,
-            { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-              desynced := s.desynced })
+        if i ∈ s.outer.corrupted then pure (none, s)
+        else checkOuterStep ρ κ (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner) id s
     | .inl .status => fun s => pure (s.outer.corrupted, s)
     | .inr (.party i x) => fun s =>
-        if i ∈ s.outer.corrupted then do
-          let (out, s') ← liftSubParty (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner)
-          pure (.party out,
-            { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-              desynced := s.desynced })
-        else
-          pure (.party none, s)
-    | .inr (.net (.inl q)) => fun s => do
-        let (r, s') ← liftSubParty (((ρ.machine κ).handle (.inr q)).run s.outer.inner)
-        pure (.net (.inl r),
-          { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-            desynced := s.desynced })
-    | .inr (.net (.inr q)) => fun s => do
-        let r ← ProbOracleComp.query
-          (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-            (AdaptiveNetR SubOut NR View₁))
-          (.inr (routedToAdaptiveNetQ q))
-        let st ← ProbOracleComp.query
-          (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-            (AdaptiveNetR SubOut NR View₁))
-          (.inl .status)
-        pure (.net (.inr (AdaptiveNetR.toRoutedNetR r)),
-          { outer := s.outer, desynced := s.desynced || decide (st ≠ s.outer.corrupted) })
+        if i ∈ s.outer.corrupted then
+          checkOuterStep ρ κ (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner)
+            AdaptiveNetR.party s
+        else pure (.party none, s)
+    | .inr (.net (.inl q)) => fun s =>
+        checkOuterStep ρ κ (((ρ.machine κ).handle (.inr q)).run s.outer.inner)
+          (fun r => .net (.inl r)) s
+    | .inr (.net (.inr q)) => fun s =>
+        checkStatusStep (routedToAdaptiveNetQ q) s.desynced s.outer
+          (fun r => .net (.inr (AdaptiveNetR.toRoutedNetR r)))
     | .inr (.corrupt i) => fun s =>
-        match mode with
-        | .static =>
-            if i ∈ s.outer.corrupted then do
-              let rep ← ProbOracleComp.query
-                (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-                  (AdaptiveNetR SubOut NR View₁))
-                (.inr (.corrupt i))
-              let st ← ProbOracleComp.query
-                (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-                  (AdaptiveNetR SubOut NR View₁))
-                (.inl .status)
-              let outRep := match rep with
-                | .corrupt (some repSub) =>
-                    some { current := { outer := ρ.corruptionReport κ i s.outer, sub := repSub }
-                           history := none }
-                | _ => none
-              pure (.corrupt outRep,
-                { outer := s.outer, desynced := s.desynced || decide (st ≠ s.outer.corrupted) })
-            else
-              pure (.corrupt none, s)
-        | .adaptive => do
-            let s' : AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
-              if i ∈ s.outer.corrupted then s.outer
-              else
-                { inner := ρ.onCorrupt κ i s.outer.inner
-                  corrupted := insert i s.outer.corrupted
-                  trace := s.outer.trace }
-            let rep ← ProbOracleComp.query
-              (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-                (AdaptiveNetR SubOut NR View₁))
-              (.inr (.corrupt i))
-            let st ← ProbOracleComp.query
-              (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-                (AdaptiveNetR SubOut NR View₁))
-              (.inl .status)
-            let outRep := match rep with
-              | .corrupt (some repSub) =>
-                  some { current := { outer := ρ.corruptionReport κ i s', sub := repSub }
-                         history := none }
-              | _ => none
-            pure (.corrupt outRep,
-              { outer := s', desynced := s.desynced || decide (st ≠ s'.corrupted) })
-
-private theorem absorbAdaptiveCheckMachine_handle_inl_party (mode : CorruptionMode)
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (i : Fin n) (x : In) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
-      (.inl (.party i x))).run s =
-      if i ∈ s.outer.corrupted then
-        pure (none, s)
-      else (do
-        let (out, s') ← liftSubParty (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner)
-        pure (out,
-          { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-            desynced := s.desynced })) := rfl
-
-private theorem absorbAdaptiveCheckMachine_handle_inl_status (mode : CorruptionMode)
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
-      (.inl .status)).run s = pure (s.outer.corrupted, s) := rfl
-
-private theorem absorbAdaptiveCheckMachine_handle_inr_party (mode : CorruptionMode)
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (i : Fin n) (x : In) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
-      (.inr (.party i x))).run s =
-      if i ∈ s.outer.corrupted then (do
-        let (out, s') ← liftSubParty (((ρ.machine κ).handle (.inl (i, x))).run s.outer.inner)
-        pure (.party out,
-          { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-            desynced := s.desynced }))
-      else
-        pure (.party none, s) := rfl
-
-private theorem absorbAdaptiveCheckMachine_handle_inr_net_inl (mode : CorruptionMode)
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (q : NetQ) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
-      (.inr (.net (.inl q)))).run s = (do
-      let (r, s') ← liftSubParty (((ρ.machine κ).handle (.inr q)).run s.outer.inner)
-      pure (.net (.inl r),
-        { outer := ρ.recordSnapshot κ s' s.outer.corrupted s.outer.trace
-          desynced := s.desynced })) := rfl
-
-open Classical in
-private theorem absorbAdaptiveCheckMachine_handle_inr_net_inr (mode : CorruptionMode)
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (q : RoutedNetQ n SubIn NQ) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).handle
-      (.inr (.net (.inr q)))).run s = (do
-      let r ← ProbOracleComp.query
-        (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-          (AdaptiveNetR SubOut NR View₁))
-        (.inr (routedToAdaptiveNetQ q))
-      let st ← ProbOracleComp.query
-        (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-          (AdaptiveNetR SubOut NR View₁))
-        (.inl .status)
-      pure (.net (.inr (AdaptiveNetR.toRoutedNetR r)),
-        { outer := s.outer, desynced := s.desynced || decide (st ≠ s.outer.corrupted) })) := rfl
-
-open Classical in
-private theorem absorbAdaptiveCheckMachine_handle_inr_corrupt_static
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (i : Fin n) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-        .static C₀ ρ κ).handle (.inr (.corrupt i))).run s =
-      if i ∈ s.outer.corrupted then (do
-        let rep ← ProbOracleComp.query
-          (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-            (AdaptiveNetR SubOut NR View₁))
-          (.inr (.corrupt i))
-        let st ← ProbOracleComp.query
-          (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-            (AdaptiveNetR SubOut NR View₁))
-          (.inl .status)
-        let outRep := match rep with
-          | .corrupt (some repSub) =>
-              some { current := { outer := ρ.corruptionReport κ i s.outer, sub := repSub }
-                     history := none }
-          | _ => none
-        pure (.corrupt outRep,
-          { outer := s.outer, desynced := s.desynced || decide (st ≠ s.outer.corrupted) }))
-      else
-        pure (.corrupt none, s) := rfl
-
-open Classical in
-private theorem absorbAdaptiveCheckMachine_handle_inr_corrupt_adaptive
-    (C₀ : Finset (Fin n)) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (κ : ℕ) (i : Fin n) (s : AbsorbCheckState (ρ.machine κ).State Viewρ n) :
-    ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-        .adaptive C₀ ρ κ).handle (.inr (.corrupt i))).run s = (do
-      let s' : AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
-        if i ∈ s.outer.corrupted then s.outer
+        if mode = .static ∧ i ∉ s.outer.corrupted then pure (.corrupt none, s)
         else
-          { inner := ρ.onCorrupt κ i s.outer.inner
-            corrupted := insert i s.outer.corrupted
-            trace := s.outer.trace }
-      let rep ← ProbOracleComp.query
-        (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-          (AdaptiveNetR SubOut NR View₁))
-        (.inr (.corrupt i))
-      let st ← ProbOracleComp.query
-        (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-          (AdaptiveNetR SubOut NR View₁))
-        (.inl .status)
-      let outRep := match rep with
-        | .corrupt (some repSub) =>
-            some { current := { outer := ρ.corruptionReport κ i s', sub := repSub }
-                   history := none }
-        | _ => none
-      pure (.corrupt outRep,
-        { outer := s', desynced := s.desynced || decide (st ≠ s'.corrupted) })) := rfl
+          let s' := corruptHybridState ρ κ i s.outer
+          checkStatusStep (.corrupt i) s.desynced s'
+            (fun rep => .corrupt (combineHybridCorruptRep (ρ.corruptionReport κ i s') rep))
 
 open Classical in
 private noncomputable def absorbAdaptiveHybridCheck (mode : CorruptionMode)
@@ -1605,13 +1209,6 @@ private noncomputable def absorbAdaptiveHybridCheck (mode : CorruptionMode)
       let res ← (absorbAdaptiveCheckMachine mode (C₀ κ) ρ κ).runFrom (Z κ z) sInit
       pure (!res.2.desynced && (res.1 == target))
 
-/-- The status-checked absorbed environment's machine starts from `hybridRouterInit`, in sync. -/
-private theorem absorbAdaptiveCheckMachine_init (mode : CorruptionMode) (C₀ : Finset (Fin n))
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ) (κ : ℕ) :
-    (absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).init = (do
-      let s₀ ← (ρ.machine κ).init
-      return { outer := hybridRouterInit ρ κ C₀ s₀, desynced := false }) := rfl
-
 open Classical in
 /-- Against a machine reporting the corruption set `C₀ κ`, the status-checked absorbed environment
 passes its check, samples `ρ`'s initial state, and runs `Z` against `ρ` absorbed in front of the
@@ -1634,7 +1231,7 @@ private theorem runFrom_absorbAdaptiveHybridCheck (mode : CorruptionMode)
   dsimp only [absorbAdaptiveHybridCheck]
   erw [Machine.runFrom_bind, Machine.runFrom_query, hstatus, pure_bind]
   erw [ite_eq_right_iff.mpr (fun h => absurd rfl h)]
-  rw [absorbAdaptiveCheckMachine_init]
+  dsimp only [absorbAdaptiveCheckMachine]
   erw [Machine.runFrom_bind, ProbOracleComp.sample_bind, Machine.runFrom_bind,
     Machine.runFrom_sample, bind_map_left, bind_assoc, map_bind]
   refine bind_congr fun sρ => ?_
@@ -1650,34 +1247,33 @@ private theorem isBounded_absorbAdaptiveCheckMachine (mode : CorruptionMode) (C�
     (hρ : (ρ.machine κ).IsBounded t) :
     (absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode C₀ ρ κ).IsBounded
       (t + 2) := by
-  refine ⟨(hρ.1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega), fun q s => ?_⟩
-  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-    split_ifs
-    · exact OracleComp.IsCostBounded.pure _ _
-    · exact ((isQueryBounded_liftSubParty (hρ.2 (.inl (i, x)) s.outer.inner)).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · exact OracleComp.IsCostBounded.pure _ _
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-    split_ifs
-    · exact ((isQueryBounded_liftSubParty (hρ.2 (.inl (i, x)) s.outer.inner)).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ _
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run]
-    cases mode
-    · split_ifs
-      · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-          (OracleComp.IsCostBounded.query _).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      · exact OracleComp.IsCostBounded.pure _ _
-    · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · exact ((isQueryBounded_liftSubParty (hρ.2 (.inr q) s.outer.inner)).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  refine ⟨(hρ.1.bind fun _ => .pure _ 0).mono (by omega), fun q s => ?_⟩
+  have houter {α' γ' : Type} (prog : ProbOracleComp (partySpec n SubIn SubOut)
+      (α' × (ρ.machine κ).State)) (hp : prog.IsQueryBounded t) (wrap : α' → γ') :
+      (checkOuterStep (NQ := NQ) (NR := NR) (View₁ := View₁) ρ κ prog wrap s).IsQueryBounded
+        (t + 2) :=
+    ((isQueryBounded_liftSubParty hp).bind fun _ => .pure _ 0).mono (by omega)
+  have hcheck {Res : Type} (qSub : AdaptiveNetQ n SubIn NQ)
+      (outer : AdaptiveRouterState (ρ.machine κ).State Viewρ n)
+      (wrap : AdaptiveNetR SubOut NR View₁ → Res) :
+      (checkStatusStep (SubOut := SubOut) (NR := NR) (View₁ := View₁) qSub s.desynced outer
+        wrap).IsQueryBounded (t + 2) :=
+    ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q)) <;>
+    dsimp only [absorbAdaptiveCheckMachine, StateT.run]
+  · split_ifs
+    · exact .pure _ _
+    · exact houter _ (hρ.2 (.inl (i, x)) s.outer.inner) id
+  · exact .pure _ _
+  · split_ifs
+    · exact houter _ (hρ.2 (.inl (i, x)) s.outer.inner) AdaptiveNetR.party
+    · exact .pure _ _
+  · split_ifs
+    · exact .pure _ _
+    · exact hcheck (.corrupt i) _ _
+  · exact houter _ (hρ.2 (.inr q) s.outer.inner) _
+  · exact hcheck (routedToAdaptiveNetQ q) _ _
 
 open Classical in
 private theorem absorbAdaptiveHybridCheck_polyBounded (mode : CorruptionMode)
@@ -1692,38 +1288,17 @@ private theorem absorbAdaptiveHybridCheck_polyBounded (mode : CorruptionMode)
   have hM := isBounded_absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
     mode (C₀ κ) ρ (hρ κ)
   have hInit : (absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁) mode (C₀ κ)
-      ρ κ).init.IsQueryBounded (pρ.eval κ) :=
-    (hρ κ).1.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      ρ κ).init.IsQueryBounded (pρ.eval κ) := (hρ κ).1.bind fun _ => .pure _ 0
   dsimp only [absorbAdaptiveHybridCheck, ProbOracleComp.query]
   rw [eval_absorbAdaptiveCheckPoly]
-  have hrest : ∀ st₀ : probOracleSpec
-      (adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ)
-        (AdaptiveNetR SubOut NR View₁)) (.inr (.inl .status)),
-      (if st₀ ≠ C₀ κ then pure false
-       else do
-         let sInit ← ProbOracleComp.sample (absorbAdaptiveCheckMachine mode (C₀ κ) ρ κ).init
-         let res ← (absorbAdaptiveCheckMachine mode (C₀ κ) ρ κ).runFrom (Z κ z) sInit
-         pure (!res.2.desynced && (res.1 == target))).IsQueryBounded
-        (pρ.eval κ + pZ.eval κ * (pρ.eval κ + 2 + 1)) := by
-    intro st₀
-    split_ifs
-    · exact (OracleComp.IsCostBounded.pure false 0).mono (by omega)
-    · have hbody :
-          (do
-            let sInit ← ProbOracleComp.sample (absorbAdaptiveCheckMachine mode (C₀ κ) ρ κ).init
-            let res ←
-              (absorbAdaptiveCheckMachine mode (C₀ κ) ρ κ).runFrom (Z κ z) sInit
-            pure (!res.2.desynced && (res.1 == target))).IsQueryBounded
-            (pρ.eval κ + (pZ.eval κ * (pρ.eval κ + 2 + 1) + 0)) :=
-        (Machine.isQueryBounded_sample hInit).bind fun sInit =>
-          (Machine.isQueryBounded_runFrom hM (hZ κ z) sInit).bind fun res =>
-            OracleComp.IsCostBounded.pure (!res.2.desynced && (res.1 == target)) 0
-      refine hbody.mono ?_
-      omega
-  dsimp only [OracleComp.IsQueryBounded] at hrest ⊢
-  refine ((OracleComp.IsCostBounded.query _).bind hrest).mono ?_
-  simp only [add_assoc, Nat.reduceAdd]
-  omega
+  refine ((OracleComp.IsCostBounded.query _).bind
+    (m := pρ.eval κ + pZ.eval κ * (pρ.eval κ + 3)) fun st₀ => ?_).mono (by omega)
+  split_ifs
+  · exact (OracleComp.IsCostBounded.pure false 0).mono (by omega)
+  · exact ((Machine.isQueryBounded_sample hInit).bind fun sInit =>
+      (Machine.isQueryBounded_runFrom hM (hZ κ z) sInit).bind fun res =>
+        .pure (!res.2.desynced && (res.1 == target)) 0).mono
+      (by simp only [add_assoc, Nat.reduceAdd]; omega)
 
 open Classical in
 private theorem query_status_polyBounded (pZ pρ : Polynomial ℕ) {AdvQ AdvR : Type}
@@ -1733,11 +1308,9 @@ private theorem query_status_polyBounded (pZ pρ : Polynomial ℕ) {AdvQ AdvR : 
         ProbOracleComp.query
           (spec := adaptiveExecSpec n SubIn SubOut AdvQ AdvR) (.inl .status) >>= fun C =>
           pure (decide (C = C₀ κ)))
-      (absorbAdaptiveCheckPoly pZ pρ) := by
-  intro κ _
+      (absorbAdaptiveCheckPoly pZ pρ) := fun κ _ => by
   rw [eval_absorbAdaptiveCheckPoly]
-  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
 
 private theorem runFrom_liftAdaptiveAdversary_liftSubParty
     {SubIn SubOut AdvQ₁ AdvR₁ Q₂ R₂ γ : Type}
@@ -1750,29 +1323,21 @@ private theorem runFrom_liftAdaptiveAdversary_liftSubParty
   cases q with
   | inl k =>
     rw [Machine.runFrom_call]
-    change (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s = _
-    rw [StateT.run_lift, bind_pure_comp]
-    rfl
+    exact (StateT.run_lift _ s).trans (by rw [bind_pure_comp]; rfl)
   | inr p =>
-    change (liftAdaptiveAdversary M).runFrom
-      (ProbOracleComp.query (Sum.inl (.party p.1 p.2))) s = _
-    rw [Machine.runFrom_query]
-    change (StateT.lift (ProbOracleComp.query _)).run s = _
-    rw [StateT.run_lift, bind_pure_comp]
-    rfl
+    exact (Machine.runFrom_query _ _ s).trans
+      ((StateT.run_lift _ s).trans (by rw [bind_pure_comp]; rfl))
 
 private theorem liftAdaptiveAdversary_handle_inl {In Out Q R AdvQ AdvR : Type}
     (A : Machine (netSpec Q R) (netSpec AdvQ AdvR))
     (p : AdaptivePartyQ n In) (s : A.State) :
     ((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) A).handle (.inl p)).run s =
       (fun a => (a, s)) <$>
-        ProbOracleComp.query (spec := adaptivePartySpec n In Out ⊕ₒ netSpec Q R) (Sum.inl p) := by
-  change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp]
+        ProbOracleComp.query (spec := adaptivePartySpec n In Out ⊕ₒ netSpec Q R) (Sum.inl p) :=
+  (StateT.run_lift _ s).trans (bind_pure_comp _ _)
 
 private theorem liftAdaptiveAdversary_handle_inr {In Out Q R AdvQ AdvR : Type}
-    (A : Machine (netSpec Q R) (netSpec AdvQ AdvR))
-    (q : AdvQ) (s : A.State) :
+    (A : Machine (netSpec Q R) (netSpec AdvQ AdvR)) (q : AdvQ) (s : A.State) :
     ((liftAdaptiveAdversary (n := n) (In := In) (Out := Out) A).handle (.inr q)).run s =
       liftAdaptiveNet ((A.handle q).run s) := rfl
 
@@ -1781,64 +1346,6 @@ private theorem machine_comp_handle_run {ιI ιJ ιE : Type}
     (A : Machine J E) (P : Machine I J) (q : ιE) (s : A.State × P.State) :
     ((A.comp P).handle q).run s =
       Equiv.prodAssoc (E q) A.State P.State <$> P.runFrom ((A.handle q).run s.1) s.2 := rfl
-
-private theorem runFrom_adaptiveRouter_liftSubParty_bind_congr {γ : Type}
-    (mode : CorruptionMode) (σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁)
-    (κ : ℕ) (C₀ : Finset (Fin n)) (prog : ProbOracleComp (partySpec n SubIn SubOut) γ)
-    (rσ : AdaptiveRouterState (σ.machine κ).State View₁ n)
-    (f g : γ × AdaptiveRouterState (σ.machine κ).State View₁ n → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a rσ', rσ'.corrupted = rσ.corrupted → f (a, rσ') = g (a, rσ')) :
-    ((adaptiveRouter mode σ κ C₀).runFrom
-        (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₁)
-          prog) rσ >>= f) =
-      ((adaptiveRouter mode σ κ C₀).runFrom
-        (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₁)
-          prog) rσ >>= g) := by
-  refine Machine.runFrom_interpret_intertwine (adaptiveRouter mode σ κ C₀)
-    (adaptiveRouter mode σ κ C₀)
-    (fun p => ProbOracleComp.query (spec := adaptiveProtocolSpec n SubIn SubOut NQ NR View₁)
-      (.inl (.party p.1 p.2)))
-    (fun p => ProbOracleComp.query (spec := adaptiveProtocolSpec n SubIn SubOut NQ NR View₁)
-      (.inl (.party p.1 p.2)))
-    (fun _ => True) (fun r₁ r₂ => r₁ = r₂ ∧ r₁.corrupted = rσ.corrupted) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    rσ rσ ⟨rfl, rfl⟩ f g (fun a r₁ _ hR => hR.1 ▸ hfg a r₁ hR.2)
-    fun ⟨j, subX⟩ r₁ _ k₁ k₂ _ ⟨hEq, hC⟩ hcont => by
-      subst hEq
-      erw [Machine.runFrom_query]
-      dsimp only [adaptiveRouter, StateT.run]
-      by_cases hj : j ∈ r₁.corrupted
-      · simp only [hj, ↓reduceIte]
-        erw [pure_bind, pure_bind]
-        exact hcont none r₁ r₁ ⟨rfl, hC⟩
-      · simp only [hj, ↓reduceIte]
-        erw [bind_assoc, bind_assoc]
-        exact bind_congr fun ⟨out, s'⟩ => by
-          erw [pure_bind, pure_bind]
-          exact hcont out _ _ ⟨rfl, hC⟩
-
-private theorem runFrom_subParty_bind_congr {γ : Type}
-    (σ : AdaptiveProtocol n SubIn SubOut NQ NR View₁) (κ : ℕ)
-    (prog : ProbOracleComp (partySpec n SubIn SubOut) γ)
-    (sSub : AdaptiveRouterState (σ.machine κ).State View₁ n)
-    (f g : γ × AdaptiveRouterState (σ.machine κ).State View₁ n → ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ a sSub', sSub'.corrupted = sSub.corrupted → f (a, sSub') = g (a, sSub')) :
-    ((subPartyMachine σ κ).runFrom prog sSub >>= f) =
-      ((subPartyMachine σ κ).runFrom prog sSub >>= g) := by
-  refine Machine.runFrom_intertwine (subPartyMachine σ κ) (subPartyMachine σ κ)
-    (fun _ => True) (fun r₁ r₂ => r₁ = r₂ ∧ r₁.corrupted = sSub.corrupted) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    sSub sSub ⟨rfl, rfl⟩ f g (fun a r₁ _ hR => hR.1 ▸ hfg a r₁ hR.2)
-    fun ⟨j, subX⟩ r₁ _ k₁ k₂ _ ⟨hEq, hC⟩ hcont => by
-      subst hEq
-      dsimp only [subPartyMachine, StateT.run]
-      by_cases hj : j ∈ r₁.corrupted
-      · simp only [hj, ↓reduceIte]
-        exact hcont none r₁ r₁ ⟨rfl, hC⟩
-      · simp only [hj, ↓reduceIte]
-        erw [bind_assoc, bind_assoc]
-        exact bind_congr fun ⟨out, s'⟩ =>
-          hcont out _ _ ⟨rfl, by simpa [AdaptiveProtocol.recordSnapshot] using hC⟩
 
 private theorem closeEval_runLiftSubParty_le {γ : Type}
     (mode : CorruptionMode) (φ : AdaptiveProtocol n SubIn SubOut NQ NR View₂) (κ : ℕ)
@@ -1862,54 +1369,318 @@ private theorem closeEval_runLiftSubParty_le {γ : Type}
   | query_bind q _ ih =>
     simp only [PFunctor.FreeM.bind_eq_bind]
     rcases q with k | ⟨j, subX⟩
-    · erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query]
-      dsimp only [sumHandler]
-      have hq_inl : ∀ {ιE : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E) (s : M.State),
-          M.runFrom (OracleComp.query (spec := probOracleSpec E) (.inl k)) s =
-            (fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) := by
-        intro ιE E M s
-        rw [Machine.runFrom, OracleComp.run_interpret_query, Machine.handler, sumHandler]
-        exact (StateT.run_lift _ s).trans (bind_pure_comp _ _)
-      conv_lhs => erw [Machine.runFrom_bind, hq_inl, bind_map_left, bind_assoc]
-      conv_rhs => erw [Machine.runFrom_bind, hq_inl, bind_map_left, bind_assoc]
-      refine closeEval_bind_le _ _ _ y fun k' => ?_
-      exact ih k' rφ rSub hR hfg
-    · erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query]
-      dsimp only [sumHandler]
-      erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query]
+    · erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query,
+        Machine.runFrom_bind, Machine.runFrom_bind, runFrom_query_sample, runFrom_query_sample,
+        bind_map_left, bind_map_left, bind_assoc, bind_assoc]
+      exact closeEval_bind_le _ _ _ y fun k' => ih k' rφ rSub hR hfg
+    · erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query,
+        Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query]
       dsimp only [adaptiveRouter, subPartyMachine, StateT.run]
       by_cases hj : j ∈ rφ.corrupted
-      · have hj' : j ∈ rSub.corrupted := hR.2.1 ▸ hj
-        simp only [hj, hj', ↓reduceIte]
+      · simp only [hj, hR.2.1 ▸ hj, ↓reduceIte]
         erw [pure_bind, pure_bind]
         exact ih none rφ rSub hR hfg
-      · have hj' : j ∉ rSub.corrupted := hR.2.1 ▸ hj
-        simp only [hj, hj', ↓reduceIte]
+      · simp only [hj, hR.2.1 ▸ hj, ↓reduceIte]
         erw [hR.1]
         repeat erw [bind_assoc]
         refine closeEval_bind_le _ _ _ y fun ⟨out, s'⟩ => ?_
         erw [pure_bind, pure_bind]
-        exact ih out _ _ (routerStateRel_recordSnapshot_adaptive φ κ hR s') hfg
+        exact ih out _ _ (hR.recordSnapshot s' (fun j => φ.view κ j s')) hfg
 
-private theorem adaptiveRouter_handle_routedNetQ_bind_congr
-    (mode : CorruptionMode) (π : AdaptiveProtocol n SubIn SubOut NQ NR View₁)
-    (κ : ℕ) (C₀ : Finset (Fin n)) (q : RoutedNetQ n SubIn NQ)
-    (rπ : AdaptiveRouterState (π.machine κ).State View₁ n)
-    (f g : AdaptiveNetR SubOut NR View₁ × AdaptiveRouterState (π.machine κ).State View₁ n →
+private theorem closeEval_bind_congr_of_mem_support {α β : Type}
+    (p : ProbOracleComp OracleSpec.empty α)
+    (f g : α → ProbOracleComp OracleSpec.empty β) (y : β)
+    (h : ∀ a ∈ (closeEval p).support, closeEval (f a) y = closeEval (g a) y) :
+    closeEval (p >>= f) y = closeEval (p >>= g) y := by
+  rw [closeEval_bind, closeEval_bind, PMF.bind_apply, PMF.bind_apply]
+  exact Probability.PMF.tsum_mul_congr_support (closeEval p) h
+
+private theorem closeEval_runFrom_eq_intertwine {ιE α β : Type} {E : ιE → Type}
+    (M₁ M₂ : Machine OracleSpec.empty E) (R : M₁.State → M₂.State → Prop)
+    (prog : ProbOracleComp E α) (s₁ : M₁.State) (s₂ : M₂.State) (hR : R s₁ s₂)
+    (f : α × M₁.State → ProbOracleComp OracleSpec.empty β)
+    (g : α × M₂.State → ProbOracleComp OracleSpec.empty β) (y : β)
+    (hfg : ∀ a s₁' s₂', R s₁' s₂' → closeEval (f (a, s₁')) y = closeEval (g (a, s₂')) y)
+    (hstep : ∀ (q : ιE) (s₁' : M₁.State) (s₂' : M₂.State)
+      (k₁ : E q × M₁.State → ProbOracleComp OracleSpec.empty β)
+      (k₂ : E q × M₂.State → ProbOracleComp OracleSpec.empty β),
+      R s₁' s₂' →
+      (∀ r s₁'' s₂'', R s₁'' s₂'' → closeEval (k₁ (r, s₁'')) y = closeEval (k₂ (r, s₂'')) y) →
+      closeEval ((M₁.handle q).run s₁' >>= k₁) y = closeEval ((M₂.handle q).run s₂' >>= k₂) y) :
+    closeEval (M₁.runFrom prog s₁ >>= f) y = closeEval (M₂.runFrom prog s₂ >>= g) y := by
+  induction prog using OracleComp.induction generalizing s₁ s₂ with
+  | pure a => exact hfg a s₁ s₂ hR
+  | query_bind q _ ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, bind_assoc]
+    rcases q with k | q
+    · erw [runFrom_query_sample M₁ k s₁, runFrom_query_sample M₂ k s₂,
+        bind_map_left, bind_map_left]
+      rw [closeEval_bind, closeEval_bind, PMF.bind_apply, PMF.bind_apply]
+      exact tsum_congr fun a => congrArg _ (ih a s₁ s₂ hR)
+    · erw [Machine.runFrom_query, Machine.runFrom_query]
+      exact hstep q s₁ s₂ _ _ hR fun r s₁'' s₂'' hR' => ih r s₁'' s₂'' hR'
+
+private theorem corrupted_of_mem_support_adaptiveRouter_handle {View : Type}
+    (mode : CorruptionMode) (P : AdaptiveProtocol n In Out NetQ NetR View) (κ : ℕ)
+    (C₀ : Finset (Fin n)) (q : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ)
+    (rs : AdaptiveRouterState (P.machine κ).State View n)
+    {y : adaptiveProtocolSpec n In Out NetQ NetR View q ×
+      AdaptiveRouterState (P.machine κ).State View n}
+    (hy : y ∈ (closeEval (((adaptiveRouter mode P κ C₀).handle q).run rs)).support) :
+    y.2.corrupted =
+      (fun q' : AdaptivePartyQ n In ⊕ AdaptiveNetQ n In NetQ =>
+        match q' with
+        | .inr (.corrupt i) => if mode = .adaptive then insert i rs.corrupted else rs.corrupted
+        | _ => rs.corrupted) q := by
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | nq) <;>
+    dsimp only [adaptiveRouter, StateT.run] at hy
+  · split_ifs at hy
+    · exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy)
+    · rcases mem_support_closeEval_bind.mp hy with ⟨_, _, hy'⟩
+      exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy')
+  · exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy)
+  · split_ifs at hy
+    · rcases mem_support_closeEval_bind.mp hy with ⟨_, _, hy'⟩
+      exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy')
+    · exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy)
+  · cases mode <;> split_ifs at hy with hi <;>
+      simpa [hi, Finset.insert_eq_of_mem] using
+        congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy)
+  · rcases mem_support_closeEval_bind.mp hy with ⟨_, _, hy'⟩
+    exact congrArg (fun p => p.2.corrupted) (mem_support_closeEval_pure.mp hy')
+
+private theorem corrupted_eq_of_mem_support_adaptiveRouter_liftSubParty {γ : Type}
+    (mode : CorruptionMode) (φ : AdaptiveProtocol n SubIn SubOut NQ NR View₂) (κ : ℕ)
+    (C₀ : Finset (Fin n)) (prog : ProbOracleComp (partySpec n SubIn SubOut) γ)
+    (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n)
+    {x : γ × AdaptiveRouterState (φ.machine κ).State View₂ n}
+    (hx : x ∈ (closeEval ((adaptiveRouter mode φ κ C₀).runFrom
+      (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
+        prog) rφ)).support) :
+    x.2.corrupted = rφ.corrupted := by
+  have hinv : OracleComp.QueriesSatisfy
+      (Sum.elim (fun _ => True) fun q => match q with | .inl (.party _ _) => True | _ => False)
+      (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
+        prog) := by
+    clear hx
+    induction prog using OracleComp.induction with
+    | pure _ => exact .pure _
+    | query_bind q _ ih =>
+      simp only [PFunctor.FreeM.bind_eq_bind]
+      erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query]
+      cases q <;> exact .bind (.query trivial) ih
+  exact mem_support_closeEval_runFrom_invariant (adaptiveRouter mode φ κ C₀)
+    (fun q => match q with | .inl (.party _ _) => True | _ => False)
+    (fun r₁ r₂ => r₂.corrupted = r₁.corrupted) (fun _ => rfl) (fun h₁ h₂ => h₂.trans h₁)
+    _ hinv rφ hx fun q r₁ y hq hy => by
+      rcases q with (⟨_, _⟩ | _) | _
+      · exact corrupted_of_mem_support_adaptiveRouter_handle mode φ κ C₀ _ r₁ hy
+      · exact False.elim hq
+      · exact False.elim hq
+
+private theorem corruptSync_adaptiveDummyAdversary (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n)) (φ : AdaptiveProtocol n SubIn SubOut NQ NR View₁) :
+    (adaptiveDummyAdversary C₀ NQ NR :
+      AdaptiveAdversary n SubIn SubOut NQ NR View₁
+        (AdaptiveNetQ n SubIn NQ) (AdaptiveNetR SubOut NR View₁)).CorruptSync mode C₀ φ := by
+  refine ⟨rfl, fun κ q sS rφ _ x hx => ?_⟩
+  dsimp only [adaptiveDummyAdversary, Machine.id, liftAdaptiveNet, Machine.liftRightProgram,
+    StateT.run] at hx
+  erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
+    Machine.runFrom_query] at hx
+  rcases mem_support_closeEval_bind.mp hx with ⟨⟨_, r1⟩, hr1, hx'⟩
+  erw [OracleComp.interpret_pure, Machine.runFrom_pure] at hx'
+  rw [(Prod.mk.inj (mem_support_closeEval_pure.mp hx')).2]
+  have hcor := corrupted_of_mem_support_adaptiveRouter_handle mode φ κ (C₀ κ) (.inr q) rφ hr1
+  cases q <;> exact hcor
+
+/-- Running `checkOuterStep` against `adaptiveExecMachine` bypasses the adversary and runs the
+lifted subroutine-party calls directly against `adaptiveRouter`. -/
+private theorem runFrom_adaptiveExecMachine_checkOuterStep {α' γ' : Type}
+    (mode : CorruptionMode) (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (κ : ℕ) (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+    (wrap : α' → γ') (s : AbsorbCheckState (ρ.machine κ).State Viewρ n)
+    (sS : (S_D.machine κ).State) (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n) :
+    Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (checkOuterStep ρ κ prog wrap s) (sS, rφ) =
+      (adaptiveRouter mode φ κ (S_D.initial κ)).runFrom (liftSubParty prog) rφ >>= fun x =>
+        pure (wrap x.1.1,
+          { outer := ρ.recordSnapshot κ x.1.2 s.outer.corrupted s.outer.trace
+            desynced := s.desynced }, sS, x.2) := by
+  dsimp only [checkOuterStep, adaptiveExecMachine]
+  erw [Machine.runFrom_bind, map_bind, Machine.runFrom_comp, bind_map_left,
+    runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
+  refine bind_congr fun ⟨⟨out, s'⟩, rφ'⟩ => ?_
+  erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
+  rfl
+
+open Classical in
+/-- An adversary query that the absorbed environment forwards, against the same query followed by
+`checkStatusStep`: the two runs compare through the adversary's reply and the states it reaches,
+with the status answered by the router's corruption set. -/
+private theorem closeEval_forward_eq_checkStatusStep {Sρ γ : Type} (mode : CorruptionMode)
+    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (κ : ℕ) (q : AdaptiveNetQ n SubIn NQ₁) (sS : (S_D.machine κ).State)
+    (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n)
+    (rρ' : AdaptiveRouterState Sρ Viewρ n)
+    (wrap : AdaptiveNetR SubOut NR₁ View₁ → γ)
+    (k₁ : γ × AdaptiveRouterState Sρ Viewρ n × (adaptiveExecMachine mode φ S_D κ).State →
       ProbOracleComp OracleSpec.empty β)
-    (hfg : ∀ r rπ', rπ'.corrupted = rπ.corrupted → f (r, rπ') = g (r, rπ')) :
-    (((adaptiveRouter mode π κ C₀).handle (.inr (routedToAdaptiveNetQ q))).run rπ >>= f) =
-      (((adaptiveRouter mode π κ C₀).handle (.inr (routedToAdaptiveNetQ q))).run rπ >>= g) := by
-  rcases q with ⟨j, subX⟩ | nq
-  · dsimp only [routedToAdaptiveNetQ, adaptiveRouter, StateT.run]
-    by_cases hj : j ∈ rπ.corrupted
-    · simp only [hj, ↓reduceIte, bind_assoc]
-      exact bind_congr fun ⟨out, s'⟩ => by erw [pure_bind, pure_bind]; exact hfg _ _ rfl
-    · simp only [hj, ↓reduceIte, pure_bind]
-      exact hfg _ _ rfl
-  · dsimp only [routedToAdaptiveNetQ, adaptiveRouter, StateT.run]
-    rw [bind_assoc, bind_assoc]
-    exact bind_congr fun ⟨r, s'⟩ => by erw [pure_bind, pure_bind]; exact hfg _ _ rfl
+    (k₂ : γ × AbsorbCheckState Sρ Viewρ n × (adaptiveExecMachine mode φ S_D κ).State →
+      ProbOracleComp OracleSpec.empty β)
+    (y : β)
+    (h : ∀ rSub sS' rφ', ((rSub, sS'), rφ') ∈ (closeEval
+        ((adaptiveRouter mode φ κ (S_D.initial κ)).runFrom
+          (liftAdaptiveNet (((S_D.machine κ).handle q).run sS)) rφ)).support →
+      closeEval (k₁ (wrap rSub, rρ', sS', rφ')) y =
+        closeEval (k₂ (wrap rSub,
+          { outer := rρ', desynced := decide (rφ'.corrupted ≠ rρ'.corrupted) }, sS', rφ')) y) :
+    closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
+          (AdaptiveNetR SubOut NR₁ View₁)) (.inr q) >>= fun r => pure (wrap r, rρ'))
+        (sS, rφ) >>= k₁) y =
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (checkStatusStep q false rρ' wrap) (sS, rφ) >>= k₂) y := by
+  dsimp only [adaptiveExecMachine, checkStatusStep]
+  conv_lhs =>
+    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query]
+    dsimp only [Machine.comp, StateT.run, liftAdaptiveAdversary, Machine.liftRight]
+    erw [bind_map_left]
+  conv_rhs =>
+    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query]
+    dsimp only [Machine.comp, StateT.run, liftAdaptiveAdversary, Machine.liftRight]
+    erw [bind_map_left]
+  refine closeEval_bind_congr_of_mem_support _ _ _ y fun ⟨⟨rSub, sS'⟩, rφ'⟩ hmem => ?_
+  conv_lhs => erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
+  conv_rhs =>
+    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
+      pure_bind, Equiv.prodAssoc_apply]
+    simp only [Bool.false_or]
+  exact h rSub sS' rφ' hmem
+
+open Classical in
+private theorem eval_absorbAdaptiveHybrid_eq_check (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n))
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (hSync : S_D.CorruptSync mode C₀ φ)
+    (Z : AdaptiveEnvironment n In Out
+      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
+      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁)))
+    (target : Bool) (κ : ℕ) (z : List Bool) :
+    (adaptiveExec mode φ S_D (absorbAdaptiveHybrid mode C₀ ρ Z) κ z).eval target =
+      (adaptiveExec mode φ S_D (absorbAdaptiveHybridCheck mode C₀ ρ Z target) κ z).eval true := by
+  have hinit : S_D.initial κ = C₀ κ := congrFun hSync.1 κ
+  dsimp only [adaptiveExec, Machine.run]
+  change closeEval _ target = closeEval _ true
+  rw [closeEval_apply_eq_beq _ target, adaptiveExecMachine_link, adaptiveExecMachine_link, hinit]
+  simp only [bind_assoc, bind_map_left]
+  refine closeEval_bind_congr_of_mem_support _ _ _ _ fun sφ₀ _ =>
+    closeEval_bind_congr_of_mem_support _ _ _ _ fun sS₀ _ => ?_
+  erw [runFrom_absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z _ _
+      (adaptiveExecMachine_handle_inl_status mode φ S_D κ sS₀ (routerInit φ κ (C₀ κ) sφ₀)),
+    absorbAdaptiveHybrid, runFrom_link]
+  dsimp only [absorbAdaptiveMachine]
+  simp only [ProbOracleComp.sample_bind, bind_assoc]
+  refine closeEval_bind_congr_of_mem_support _ _ _ _ fun sρ₀ _ => ?_
+  erw [ProbOracleComp.sample_pure, pure_bind, bind_map_left]
+  let M₁ := (absorbAdaptiveMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁)
+    mode (C₀ κ) ρ κ).comp (adaptiveExecMachine mode φ S_D κ)
+  let M₂ := (absorbAdaptiveCheckMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁)
+    mode (C₀ κ) ρ κ).comp (adaptiveExecMachine mode φ S_D κ)
+  let R : M₁.State → M₂.State → Prop := fun s₁ s₂ =>
+    s₁.1 = s₂.1.outer ∧ s₂.1.desynced = false ∧ s₁.2 = s₂.2 ∧
+    s₁.2.2.corrupted = s₁.1.corrupted ∧ C₀ κ ⊆ s₁.2.2.corrupted
+  refine closeEval_runFrom_eq_intertwine M₁ M₂ R (Z κ z)
+    _ _ ⟨rfl, rfl, rfl, rfl, Finset.Subset.rfl⟩
+    (fun x => pure (x.1 == target)) (fun x => pure (!x.2.1.desynced && (x.1 == target))) true
+    (fun a s₁ s₂ hR => by simp [hR.2.1]) ?_
+  intro q ⟨rρ₁, ⟨sS₁, rφ₁⟩⟩ ⟨⟨rρ₂, des₂⟩, ⟨sS₂, rφ₂⟩⟩ k₁ k₂ ⟨ho, hdes, hs, hc, hsub⟩ hcont
+  dsimp only at ho hdes hs hc hsub
+  subst ho; subst hdes
+  rcases Prod.mk.inj hs with ⟨hsS, hrφ⟩; subst hsS; subst hrφ
+  dsimp only [M₁, M₂]
+  erw [machine_comp_handle_run, machine_comp_handle_run]
+  have houter : ∀ {α' γ' : Type} (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r s₁'' s₂'', R s₁'' s₂'' →
+        closeEval (k₁' (r, s₁'')) true = closeEval (k₂' (r, s₂'')) true) →
+      ∀ (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+        (wrap : α' → γ'),
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (liftSubParty prog >>= fun x =>
+          pure (wrap x.1, ρ.recordSnapshot κ x.2 rρ₁.corrupted rρ₁.trace)) (sS₁, rφ₁) >>= k₁')
+        true =
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (checkOuterStep ρ κ prog wrap { outer := rρ₁, desynced := false }) (sS₁, rφ₁) >>= k₂')
+        true := fun k₁' k₂' hcont' prog wrap => by
+    conv_lhs =>
+      erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
+        runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
+    conv_rhs => erw [runFrom_adaptiveExecMachine_checkOuterStep, bind_assoc]
+    refine closeEval_bind_congr_of_mem_support _ _ _ true fun ⟨⟨out, s'⟩, rφ'⟩ hmem => ?_
+    have hC := corrupted_eq_of_mem_support_adaptiveRouter_liftSubParty mode φ κ (S_D.initial κ)
+      prog rφ₁ hmem
+    erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, pure_bind]
+    exact hcont' (wrap out) _ _ ⟨rfl, rfl, rfl, hC.trans hc, hC ▸ hsub⟩
+  have hpure : ∀ {γ' : Type} (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r' s₁'' s₂'', R s₁'' s₂'' →
+        closeEval (k₁' (r', s₁'')) true = closeEval (k₂' (r', s₂'')) true) → ∀ (r : γ'),
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (pure (r, rρ₁)) (sS₁, rφ₁) >>= k₁') true =
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (pure (r, { outer := rρ₁, desynced := false })) (sS₁, rφ₁) >>= k₂') true :=
+    fun k₁' k₂' hcont' r => by
+      erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
+        Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
+      exact hcont' r _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q)) <;>
+    (conv_rhs => dsimp only [absorbAdaptiveCheckMachine, StateT.run])
+  · conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
+    by_cases hi : i ∈ rρ₁.corrupted <;> simp only [hi, ↓reduceIte]
+    exacts [hpure k₁ k₂ hcont none, houter k₁ k₂ hcont _ id]
+  · conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
+    exact hpure k₁ k₂ hcont rρ₁.corrupted
+  · conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
+    by_cases hi : i ∈ rρ₁.corrupted <;> simp only [hi, ↓reduceIte]
+    exacts [houter k₁ k₂ hcont _ AdaptiveNetR.party, hpure k₁ k₂ hcont (.party none)]
+  · erw [absorbAdaptiveMachine_handle_inr_corrupt]
+    by_cases hstop : mode = .static ∧ i ∉ rρ₁.corrupted <;> simp only [hstop, ↓reduceIte]
+    · exact hpure k₁ k₂ hcont (.corrupt none)
+    · refine closeEval_forward_eq_checkStatusStep mode φ S_D κ (.corrupt i) sS₁ rφ₁ _ _ k₁ k₂
+        true fun rSub sS' rφ' hmem => ?_
+      have hC_sync := hSync.2 κ (.corrupt i) sS₁ rφ₁ hsub _ (hinit ▸ hmem)
+      cases mode
+      · have hi : i ∈ rρ₁.corrupted := Classical.byContradiction fun h => hstop ⟨rfl, h⟩
+        have hC : rφ'.corrupted = (corruptHybridState ρ κ i rρ₁).corrupted := by
+          simpa [corruptHybridState, hi, hc] using hC_sync
+        exact hcont _ _ _ ⟨rfl, by simp [hC], rfl, hC, hC_sync ▸ hsub⟩
+      · have hC : rφ'.corrupted = (corruptHybridState ρ κ i rρ₁).corrupted :=
+          hC_sync.trans (by rw [hc]; exact (corrupted_corruptHybridState ρ κ i rρ₁).symm)
+        exact hcont _ _ _ ⟨rfl, by simp [hC], rfl, hC,
+          hsub.trans (hC_sync ▸ Finset.subset_insert _ _)⟩
+  · conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
+    exact houter k₁ k₂ hcont (((ρ.machine κ).handle (.inr q)).run rρ₁.inner)
+      (fun r => .net (.inl r))
+  · conv_lhs =>
+      dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift]
+      enter [1, 1, 1, 2, 2]
+      erw [bind_map_left]
+    refine closeEval_forward_eq_checkStatusStep mode φ S_D κ (routedToAdaptiveNetQ q) sS₁ rφ₁ _ _
+      k₁ k₂ true fun rSub sS' rφ' hmem => ?_
+    have hC : rφ'.corrupted = rφ₁.corrupted := by
+      have h := hSync.2 κ (routedToAdaptiveNetQ q) sS₁ rφ₁ hsub _ (hinit ▸ hmem)
+      cases q <;> simpa [routedToAdaptiveNetQ] using h
+    exact hcont (.net (.inr (AdaptiveNetR.toRoutedNetR rSub))) _ _
+      ⟨rfl, by simp [hC, hc], rfl, hC.trans hc, hC ▸ hsub⟩
 
 open Classical in
 private theorem eval_absorbAdaptiveHybridCheck_dummy (mode : CorruptionMode)
@@ -1926,132 +1697,8 @@ private theorem eval_absorbAdaptiveHybridCheck_dummy (mode : CorruptionMode)
       (adaptiveExec mode (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) Z κ z).eval
         target := by
   rw [adaptiveExec_compose_dummy mode C₀ ρ π hρ_view hπ_view Z κ z]
-  rw [adaptiveExec_dummyAdversary, adaptiveExec_dummyAdversary]
-  dsimp only [absorbAdaptiveHybrid, Machine.run]
-  have hprog :
-      (adaptiveRouter mode π κ (C₀ κ)).link (absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z) =
-        (· == target) <$>
-          (adaptiveRouter mode π κ (C₀ κ)).link
-            ((absorbAdaptiveMachine mode (C₀ κ) ρ κ).link (Z κ z)) := by
-    rw [Machine.link, Machine.link, map_bind, adaptiveRouter_init]
-    simp only [ProbOracleComp.sample_bind, bind_assoc]
-    refine bind_congr fun sπ₀ => ?_
-    erw [ProbOracleComp.sample_pure, pure_bind, pure_bind,
-      runFrom_absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z _ _ rfl, runFrom_link,
-      absorbAdaptiveMachine_init]
-    simp only [ProbOracleComp.sample_bind, bind_assoc, map_bind]
-    refine bind_congr fun sρ₀ => ?_
-    erw [ProbOracleComp.sample_pure, pure_bind, Functor.map_map, Functor.map_map,
-      ← bind_pure_comp]
-    let R :
-        ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-            mode (C₀ κ) ρ κ).comp (adaptiveRouter mode π κ (C₀ κ))).State →
-        ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-            mode (C₀ κ) ρ κ).comp (adaptiveRouter mode π κ (C₀ κ))).State → Prop :=
-      fun s₁ s₂ =>
-        s₁.1.desynced = false ∧ s₁.1.outer = s₂.1 ∧ s₁.2 = s₂.2 ∧
-        s₁.2.corrupted = s₁.1.outer.corrupted
-    refine Machine.runFrom_intertwine
-      ((absorbAdaptiveCheckMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-          mode (C₀ κ) ρ κ).comp (adaptiveRouter mode π κ (C₀ κ)))
-      ((absorbAdaptiveMachine (NQ := NQ) (NR := NR) (View₁ := View₁)
-          mode (C₀ κ) ρ κ).comp (adaptiveRouter mode π κ (C₀ κ)))
-      (fun _ => True) R (Z κ z)
-      (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-      _ _ ⟨rfl, rfl, rfl, rfl⟩
-      (fun x => pure (!x.2.1.desynced && (x.1 == target)))
-      (fun x => pure (x.1 == target))
-      (fun a s₁ s₂ hR => by simp [hR.1])
-      fun q ⟨s₁, rπ₁⟩ ⟨s₂, rπ₂⟩ k₁ k₂ _ ⟨hdes, ho, hr, hc⟩ hcont => ?_
-    dsimp only at hdes ho hr hc
-    subst ho; subst hr
-    rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      by_cases hi : i ∈ s₁.outer.corrupted
-      · simp only [hi, ↓reduceIte, Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-        exact hcont none _ _ ⟨hdes, rfl, rfl, hc⟩
-      · simp only [hi, ↓reduceIte]
-        erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_bind,
-          bind_assoc, bind_assoc]
-        refine runFrom_adaptiveRouter_liftSubParty_bind_congr mode π κ (C₀ κ) _ rπ₁ _ _
-          fun ⟨out, s'⟩ rπ' hC => by
-            erw [Machine.runFrom_pure, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-            exact hcont out _ _ ⟨hdes, rfl, rfl, hC.trans hc⟩
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-      exact hcont s₁.outer.corrupted _ _ ⟨hdes, rfl, rfl, hc⟩
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      by_cases hi : i ∈ s₁.outer.corrupted
-      · simp only [hi, ↓reduceIte]
-        erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_bind,
-          bind_assoc, bind_assoc]
-        refine runFrom_adaptiveRouter_liftSubParty_bind_congr mode π κ (C₀ κ) _ rπ₁ _ _
-          fun ⟨out, s'⟩ rπ' hC => by
-            erw [Machine.runFrom_pure, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-            exact hcont (.party out) _ _ ⟨hdes, rfl, rfl, hC.trans hc⟩
-      · simp only [hi, ↓reduceIte, Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-        exact hcont (.party none) _ _ ⟨hdes, rfl, rfl, hc⟩
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      cases mode
-      · by_cases hi : i ∈ s₁.outer.corrupted
-        · simp only [hi, ↓reduceIte]
-          erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_query,
-            Machine.runFrom_bind, Machine.runFrom_query]
-          dsimp only [adaptiveRouter, StateT.run]
-          have hiπ : i ∈ rπ₁.corrupted := hc ▸ hi
-          simp only [hiπ, ↓reduceIte]
-          repeat erw [pure_bind]
-          erw [Equiv.prodAssoc_apply]
-          dsimp only
-          erw [hc]
-          exact hcont _ _ _
-            ⟨by erw [hdes, Bool.false_or]; exact decide_eq_false (not_not.mpr rfl), rfl, rfl, hc⟩
-        · simp only [hi, ↓reduceIte, Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-          exact hcont (.corrupt none) _ _ ⟨hdes, rfl, rfl, hc⟩
-      · erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_query,
-          Machine.runFrom_bind, Machine.runFrom_query]
-        dsimp only [adaptiveRouter, StateT.run]
-        by_cases hi : i ∈ s₁.outer.corrupted
-        · have hiπ : i ∈ rπ₁.corrupted := hc ▸ hi
-          simp only [hi, hiπ, ↓reduceIte]
-          repeat erw [pure_bind]
-          erw [Equiv.prodAssoc_apply]
-          dsimp only
-          erw [hc]
-          exact hcont _ _ _
-            ⟨by erw [hdes, Bool.false_or]; exact decide_eq_false (not_not.mpr rfl), rfl, rfl, hc⟩
-        · have hiπ : i ∉ rπ₁.corrupted := hc ▸ hi
-          simp only [hi, hiπ, ↓reduceIte]
-          repeat erw [pure_bind]
-          erw [Equiv.prodAssoc_apply]
-          dsimp only
-          erw [hc]
-          exact hcont _ _ _
-            ⟨by erw [hdes, Bool.false_or]; exact decide_eq_false (not_not.mpr rfl), rfl, rfl, rfl⟩
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_bind,
-        bind_assoc, bind_assoc]
-      refine runFrom_adaptiveRouter_liftSubParty_bind_congr mode π κ (C₀ κ) _ rπ₁ _ _
-        fun ⟨r, s'⟩ rπ' hC => by
-          erw [Machine.runFrom_pure, pure_bind, pure_bind, Equiv.prodAssoc_apply]
-          exact hcont (.net (.inl r)) _ _ ⟨hdes, rfl, rfl, hC.trans hc⟩
-    · dsimp only [Machine.comp, absorbAdaptiveCheckMachine, absorbAdaptiveMachine, StateT.run]
-      erw [bind_map_left, bind_map_left, Machine.runFrom_bind, Machine.runFrom_query,
-        Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-      erw [bind_map_left, bind_assoc, bind_assoc]
-      refine adaptiveRouter_handle_routedNetQ_bind_congr mode π κ (C₀ κ) q rπ₁ _ _
-        fun r rπ' hC => ?_
-      erw [Machine.runFrom_bind, Machine.runFrom_query]
-      dsimp only [adaptiveRouter, StateT.run]
-      repeat erw [pure_bind]
-      dsimp only [Prod.map, id]
-      erw [Equiv.prodAssoc_apply, hC, hc]
-      exact hcont (.net (.inr (AdaptiveNetR.toRoutedNetR r))) _ _
-        ⟨by erw [hdes, Bool.false_or]; exact decide_eq_false (not_not.mpr rfl), rfl, rfl,
-          hC.trans hc⟩
-  rw [hprog, Machine.closeProgram_map, ProbComp.eval_map, PMF.map_apply]
-  rw [tsum_fintype, Fintype.sum_bool]
-  cases target <;> simp
+  exact (eval_absorbAdaptiveHybrid_eq_check mode C₀ ρ π (adaptiveDummyAdversary C₀ _ _)
+    (corruptSync_adaptiveDummyAdversary mode C₀ π) Z target κ z).symm
 
 private def simSubHandler (expectedC : Finset (Fin n)) :
     (q : AdaptiveNetQ n SubIn NQ₂) →
@@ -2123,7 +1770,7 @@ private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
       (AdaptiveHybridView Viewρ View₂) n)
     (hinit : RouterStateRel φ.memory rφ rComp.inner.sub ∧ rφ.corrupted = expectedC ∧
       rComp.corrupted = expectedC ∧ rComp.inner.outer.corrupted = expectedC ∧
-      rComp.inner.sub.corrupted = expectedC ∧ OuterRel expectedC rComp.inner.outer)
+      OuterRel expectedC rComp.inner.outer)
     (f : γ × AdaptiveRouterState (φ.machine κ).State View₂ n → ProbOracleComp OracleSpec.empty β)
     (g : γ × AdaptiveRouterState
         (AdaptiveComposeState (ρ.machine κ).State Viewρ (φ.machine κ).State View₂ n)
@@ -2132,8 +1779,7 @@ private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
     (hfg : ∀ a rφ' rComp',
       RouterStateRel φ.memory rφ' rComp'.inner.sub →
       rφ'.corrupted = targetC → rComp'.corrupted = targetC →
-      rComp'.inner.outer.corrupted = targetC → rComp'.inner.sub.corrupted = targetC →
-      OuterRel targetC rComp'.inner.outer →
+      rComp'.inner.outer.corrupted = targetC → OuterRel targetC rComp'.inner.outer →
       closeEval (f (a, rφ')) y ≤ closeEval (g (a, rComp')) y)
     (hf_bad : ∀ a rφ', rφ'.corrupted ≠ targetC → closeEval (f (a, rφ')) y = 0) :
     closeEval ((adaptiveRouter mode φ κ C₀).runFrom (liftAdaptiveNet prog) rφ >>= f) y ≤
@@ -2148,143 +1794,84 @@ private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
       RouterStateRel φ.memory r₁ r₂.inner.sub ∧
       r₁.corrupted = r₂.corrupted ∧
       r₂.inner.outer.corrupted = r₂.corrupted ∧
-      r₂.inner.sub.corrupted = r₂.corrupted ∧
       expectedC ⊆ r₁.corrupted ∧
       r₁.corrupted ⊆ targetC ∧
       OuterRel r₁.corrupted r₂.inner.outer
   let Trap : AdaptiveRouterState (φ.machine κ).State View₂ n → Prop :=
     fun r₁ => ¬ (r₁.corrupted ⊆ targetC)
   have hR_init : R rφ rComp :=
-    ⟨hinit.1, hinit.2.1.trans hinit.2.2.1.symm,
-     hinit.2.2.2.1.trans hinit.2.2.1.symm,
-     hinit.2.2.2.2.1.trans hinit.2.2.1.symm,
-     hinit.2.1 ▸ Finset.Subset.rfl, hinit.2.1 ▸ hsub, hinit.2.1 ▸ hinit.2.2.2.2.2⟩
+    ⟨hinit.1, hinit.2.1.trans hinit.2.2.1.symm, hinit.2.2.2.1.trans hinit.2.2.1.symm,
+     hinit.2.1 ▸ Finset.Subset.rfl, hinit.2.1 ▸ hsub, hinit.2.1 ▸ hinit.2.2.2.2⟩
   refine Machine.closeEval_runFrom_interpret_le_intertwine
     (adaptiveRouter mode φ κ C₀) (adaptiveRouter mode (composeAdaptive ρ φ) κ C₀)
     (fun q => ProbOracleComp.query (spec := adaptiveProtocolSpec n SubIn SubOut NQ₂ NR₂ View₂)
       (.inr q))
-    (simSubHandler targetC)
-    (fun _ => True) R Trap prog
+    (simSubHandler targetC) (fun _ => True) R Trap prog
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    rφ rComp hR_init f g y ?_ ?_ ?_ ?_
+    rφ rComp hR_init f g y ?_
+    (fun a r₁ hT => hf_bad a r₁ fun heq => hT (heq ▸ Finset.Subset.rfl)) ?_ ?_
   · intro a r₁ r₂ hR
     by_cases heq : r₁.corrupted = targetC
-    · exact hfg a r₁ r₂ hR.1 heq (hR.2.1 ▸ heq) (hR.2.2.1 ▸ hR.2.1 ▸ heq)
-        (hR.2.2.2.1 ▸ hR.2.1 ▸ heq) (heq ▸ hR.2.2.2.2.2.2)
-    · have h0 : closeEval (f (a, r₁)) y = 0 := hf_bad a r₁ heq
-      erw [h0]; exact zero_le
-  · intro a r₁ hT
-    exact hf_bad a r₁ fun heq => hT (heq ▸ Finset.Subset.rfl)
+    · exact hfg a r₁ r₂ hR.1 heq (hR.2.1 ▸ heq) (hR.2.2.1 ▸ hR.2.1 ▸ heq) (heq ▸ hR.2.2.2.2.2)
+    · erw [hf_bad a r₁ heq]; exact zero_le
   · intro q r₁ z _ hT hz
-    rcases q with ⟨j, subX⟩ | j | nq
-    · erw [Machine.runFrom_query] at hz
-      dsimp only [adaptiveRouter, StateT.run] at hz
-      by_cases hj : j ∈ r₁.corrupted
-      · simp only [hj, ↓reduceIte] at hz
-        rcases mem_support_closeEval_bind.mp hz with ⟨⟨_, _⟩, _, hz'⟩
-        rcases mem_support_closeEval_pure.mp hz' with rfl; exact hT
-      · simp only [hj, ↓reduceIte] at hz
-        rcases mem_support_closeEval_pure.mp hz with rfl; exact hT
-    · erw [Machine.runFrom_query] at hz
-      dsimp only [adaptiveRouter, StateT.run] at hz
-      cases mode
-      · by_cases hj : j ∈ r₁.corrupted <;> simp only [hj, ↓reduceIte] at hz <;>
-          rcases mem_support_closeEval_pure.mp hz with rfl <;> exact hT
-      · by_cases hj : j ∈ r₁.corrupted
-        · simp only [hj, ↓reduceIte] at hz
-          rcases mem_support_closeEval_pure.mp hz with rfl; exact hT
-        · simp only [hj, ↓reduceIte] at hz
-          rcases mem_support_closeEval_pure.mp hz with rfl
-          exact fun hsub' => hT ((Finset.subset_insert _ _).trans hsub')
-    · erw [Machine.runFrom_query] at hz
-      dsimp only [adaptiveRouter, StateT.run] at hz
-      rcases mem_support_closeEval_bind.mp hz with ⟨⟨_, _⟩, _, hz'⟩
-      rcases mem_support_closeEval_pure.mp hz' with rfl; exact hT
-  · intro q r₁ r₂ k₁ k₂ _ ⟨hS, hc, hcO, hcS, hE, hTsub, hOrel⟩ hcont htrap
-    rcases q with ⟨j, subX⟩ | j | nq
-    · dsimp only [simSubHandler]
-      erw [Machine.runFrom_query, Machine.runFrom_map, Machine.runFrom_query]
-      dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
-      by_cases hj : j ∈ r₁.corrupted
-      · have hjS : j ∈ r₂.inner.sub.corrupted := hcS ▸ hc ▸ hj
-        simp only [hj, hjS, ↓reduceIte]
-        erw [hS.1, bind_map_left, bind_assoc, bind_assoc, bind_assoc]
-        refine closeEval_bind_le _ _ _ y fun ⟨out, s'⟩ => ?_
-        erw [pure_bind, pure_bind, pure_bind]
-        exact hcont (.party out) _ _
-          ⟨routerStateRel_recordSnapshot_adaptive φ κ hS s', hc, hcO, hcS, hE, hTsub, hOrel⟩
-      · have hjS : j ∉ r₂.inner.sub.corrupted := hcS ▸ hc ▸ hj
-        simp only [hj, hjS, ↓reduceIte]
-        erw [bind_map_left, pure_bind, pure_bind]
-        dsimp only [Prod.map, toSubPartyReply, id, AdaptiveProtocol.recordSnapshot, composeAdaptive]
-        exact hcont (.party none) r₁ _ ⟨hS, hc, hcO, hcS, hE, hTsub, hOrel⟩
-    · dsimp only [simSubHandler]
-      cases mode
-      · have hC : targetC = expectedC := hstat rfl
-        have hr₁ : r₁.corrupted = expectedC := Finset.Subset.antisymm (hC ▸ hTsub) hE
-        by_cases hjT : j ∈ targetC
-        · have hj₁ : j ∈ r₁.corrupted := hr₁ ▸ hC ▸ hjT
-          have hj₂ : j ∈ r₂.corrupted := hc ▸ hj₁
-          simp only [hjT, ↓reduceIte]
-          erw [Machine.runFrom_query, Machine.runFrom_map, Machine.runFrom_query]
-          dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
-          simp only [hj₁, hj₂, ↓reduceIte]
-          erw [bind_map_left, pure_bind, pure_bind]
-          rw [routerStateRel_corruptionReport_adaptive φ κ j hS]
-          exact hcont _ r₁ r₂ ⟨hS, hc, hcO, hcS, hE, hTsub, hOrel⟩
-        · have hj₁ : j ∉ r₁.corrupted := fun h => hjT (hTsub h)
-          simp only [hjT, ↓reduceIte]
-          erw [Machine.runFrom_query, Machine.runFrom_pure]
-          dsimp only [adaptiveRouter, StateT.run]
-          simp only [hj₁, ↓reduceIte]
-          erw [pure_bind, pure_bind]
-          exact hcont (.corrupt none) r₁ r₂ ⟨hS, hc, hcO, hcS, hE, hTsub, hOrel⟩
-      · by_cases hjT : j ∈ targetC
-        · simp only [hjT, ↓reduceIte]
-          erw [Machine.runFrom_query, Machine.runFrom_map, Machine.runFrom_query]
-          dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
-          erw [bind_map_left]
-          by_cases hj₁ : j ∈ r₁.corrupted
-          · have hj₂ : j ∈ r₂.corrupted := hc ▸ hj₁
-            simp only [hj₁, hj₂, ↓reduceIte]
+    erw [Machine.runFrom_query] at hz
+    have hcor := corrupted_of_mem_support_adaptiveRouter_handle mode φ κ C₀ (.inr q) r₁ hz
+    dsimp only [Trap] at hT ⊢
+    cases q with
+    | corrupt j =>
+      cases mode <;> simp only [↓reduceIte, reduceCtorEq] at hcor <;> rw [hcor]
+      · exact hT
+      · exact fun hsub' => hT ((Finset.subset_insert _ _).trans hsub')
+    | _ => dsimp only at hcor; rw [hcor]; exact hT
+  · intro q r₁ r₂ k₁ k₂ _ ⟨hS, hc, hcO, hE, hTsub, hOrel⟩ hcont htrap
+    have hcS : r₂.inner.sub.corrupted = r₂.corrupted := hS.2.1.symm.trans hc
+    rcases q with ⟨j, subX⟩ | j | nq <;> dsimp only [simSubHandler]
+    swap
+    · by_cases hjT : j ∈ targetC <;> simp only [hjT, ↓reduceIte]
+      · erw [Machine.runFrom_query, Machine.runFrom_map, Machine.runFrom_query]
+        dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
+        erw [bind_map_left]
+        by_cases hj₁ : j ∈ r₁.corrupted
+        · cases mode <;> simp only [hj₁, hc ▸ hj₁, ↓reduceIte] <;>
+            (erw [pure_bind, pure_bind]
+             dsimp only [Prod.map, toSubCorruptReply, id, AdaptiveProtocol.corruptionReport,
+               composeAdaptive]
+             rw [hS.corruptionReport (φ.view κ j) j]
+             exact hcont _ r₁ r₂ ⟨hS, hc, hcO, hE, hTsub, hOrel⟩)
+        · cases mode
+          · exact absurd (hE (hstat rfl ▸ hjT)) hj₁
+          · simp only [hj₁, hc ▸ hj₁, hcO ▸ hc ▸ hj₁, hcS ▸ hc ▸ hj₁, ↓reduceIte]
             erw [pure_bind, pure_bind]
-            rw [routerStateRel_corruptionReport_adaptive φ κ j hS]
-            exact hcont _ r₁ r₂ ⟨hS, hc, hcO, hcS, hE, hTsub, hOrel⟩
-          · have hj₂ : j ∉ r₂.corrupted := hc ▸ hj₁
-            have hjO : j ∉ r₂.inner.outer.corrupted := hcO ▸ hj₂
-            have hjS : j ∉ r₂.inner.sub.corrupted := hcS ▸ hj₂
-            simp only [hj₁, hj₂, hjO, hjS, ↓reduceIte]
-            erw [pure_bind, pure_bind]
-            have hS' : RouterStateRel φ.memory
-                { inner := φ.onCorrupt κ j r₁.inner
-                  corrupted := insert j r₁.corrupted
-                  trace := r₁.trace }
-                { inner := φ.onCorrupt κ j r₂.inner.sub.inner
-                  corrupted := insert j r₂.inner.sub.corrupted
-                  trace := r₂.inner.sub.trace } :=
-              ⟨by rw [hS.1], by rw [hS.2.1], fun hne => hS.2.2 hne⟩
-            rw [routerStateRel_corruptionReport_adaptive φ κ j hS']
+            have hS' := hS.onCorrupt (φ.onCorrupt κ j) j
+            dsimp only [Prod.map, toSubCorruptReply, id, AdaptiveProtocol.corruptionReport,
+              composeAdaptive]
+            rw [hS'.corruptionReport (φ.view κ j) j]
             exact hcont _ _ _
               ⟨hS', by dsimp only [id]; erw [hc], by dsimp only [id]; erw [hcO],
-               by dsimp only [id]; erw [hcS],
                hE.trans (Finset.subset_insert _ _), Finset.insert_subset hjT hTsub,
                hOuter_corrupt r₁.corrupted r₂.inner.outer j hE hTsub hjT hj₁ hOrel⟩
-        · simp only [hjT, ↓reduceIte]
-          erw [Machine.runFrom_query, Machine.runFrom_pure]
-          dsimp only [adaptiveRouter, StateT.run]
-          have hj₁ : j ∉ r₁.corrupted := fun h => hjT (hTsub h)
-          simp only [hj₁, ↓reduceIte]
-          erw [pure_bind, pure_bind]
-          erw [htrap _ _ fun hsub' => hjT (hsub' (Finset.mem_insert_self j r₁.corrupted))]
+      · have hj₁ : j ∉ r₁.corrupted := fun h => hjT (hTsub h)
+        erw [Machine.runFrom_query, Machine.runFrom_pure]
+        dsimp only [adaptiveRouter, StateT.run]
+        cases mode <;> simp only [hj₁, ↓reduceIte] <;> erw [pure_bind, pure_bind]
+        · exact hcont (.corrupt none) r₁ r₂ ⟨hS, hc, hcO, hE, hTsub, hOrel⟩
+        · erw [htrap _ _ fun hsub' => hjT (hsub' (Finset.mem_insert_self j r₁.corrupted))]
           exact zero_le
-    · dsimp only [simSubHandler]
+    all_goals
       erw [Machine.runFrom_query, Machine.runFrom_map, Machine.runFrom_query]
       dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
+    on_goal 1 =>
+      by_cases hj : j ∈ r₁.corrupted <;> simp only [hj, hcS ▸ hc ▸ hj, ↓reduceIte]
+      on_goal 2 =>
+        erw [bind_map_left, pure_bind, pure_bind]
+        dsimp only [Prod.map, toSubPartyReply, id, AdaptiveProtocol.recordSnapshot, composeAdaptive]
+        exact hcont (.party none) r₁ _ ⟨hS, hc, hcO, hE, hTsub, hOrel⟩
+    all_goals
       erw [hS.1, bind_map_left, bind_assoc, bind_assoc, bind_assoc]
-      refine closeEval_bind_le _ _ _ y fun ⟨r, s'⟩ => ?_
+      refine closeEval_bind_le _ _ _ y fun ⟨out, s'⟩ => ?_
       erw [pure_bind, pure_bind, pure_bind]
-      exact hcont (.net r) _ _
-        ⟨routerStateRel_recordSnapshot_adaptive φ κ hS s', hc, hcO, hcS, hE, hTsub, hOrel⟩
+      exact hcont _ _ _ ⟨hS.recordSnapshot s' (fun j => φ.view κ j s'), hc, hcO, hE, hTsub, hOrel⟩
 
 open Classical in
 private theorem absorbAdaptiveCheckMachine_desynced_preserved {NQ NR View₁ : Type}
@@ -2305,67 +1892,127 @@ private theorem absorbAdaptiveCheckMachine_desynced_preserved {NQ NR View₁ : T
   erw [mem_support_closeEval_map] at hz
   rcases hz with ⟨⟨⟨res, sA'⟩, sB'⟩, hrun, rfl⟩
   erw [Equiv.prodAssoc_apply]
-  have hpure : ∀ {α : Type} {a a' : α} {r : AbsorbCheckState (ρ.machine κ).State Viewρ n},
-      ((a, sA'), sB') ∈ (closeEval (B.runFrom (pure (a', r)) s₁.2)).support →
-      r.desynced = true → sA'.desynced = true := by
-    intro _ _ _ _ h hr
+  have hpure : ∀ {α : Type} {a a' : α},
+      ((a, sA'), sB') ∈ (closeEval (B.runFrom (pure (a', s₁.1)) s₁.2)).support →
+      sA'.desynced = true := fun h => by
     erw [Machine.runFrom_pure] at h
-    exact (congrArg (fun p => p.1.2.desynced) (mem_support_closeEval_pure.mp h)).trans hr
-  have hbind1 : ∀ {α γ : Type} {a : α}
-      (p : ProbOracleComp _ γ) (f : γ → α)
-      (g : γ → AdaptiveRouterState (ρ.machine κ).State Viewρ n),
-      ((a, sA'), sB') ∈ (closeEval (B.runFrom (p >>= fun x =>
-        pure (f x, { outer := g x, desynced := s₁.1.desynced })) s₁.2)).support →
-      sA'.desynced = true := by
-    intro _ _ _ p f g h
+    exact (congrArg (fun p => p.1.2.desynced) (mem_support_closeEval_pure.mp h)).trans hT
+  have houter : ∀ {α' γ' : Type} {a : γ'}
+      (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+      (wrap : α' → γ'),
+      ((a, sA'), sB') ∈ (closeEval (B.runFrom (checkOuterStep ρ κ prog wrap s₁.1) s₁.2)).support →
+      sA'.desynced = true := fun prog wrap h => by
+    dsimp only [checkOuterStep] at h
     erw [Machine.runFrom_bind] at h
-    rcases mem_support_closeEval_bind.mp h with ⟨x, _, h'⟩
+    rcases mem_support_closeEval_bind.mp h with ⟨_, _, h'⟩
     erw [Machine.runFrom_pure] at h'
     exact (congrArg (fun p => p.1.2.desynced) (mem_support_closeEval_pure.mp h')).trans hT
-  have hbind2 : ∀ {α γ₁ γ₂ : Type} {a : α}
-      (p₁ : ProbOracleComp _ γ₁) (p₂ : γ₁ → ProbOracleComp _ γ₂)
-      (f : γ₁ → γ₂ → α) (g : γ₁ → γ₂ → AdaptiveRouterState (ρ.machine κ).State Viewρ n)
-      (d : γ₁ → γ₂ → Bool),
-      ((a, sA'), sB') ∈ (closeEval (B.runFrom (p₁ >>= fun x₁ => p₂ x₁ >>= fun x₂ =>
-        pure (f x₁ x₂, { outer := g x₁ x₂, desynced := s₁.1.desynced || d x₁ x₂ })) s₁.2)).support →
-      sA'.desynced = true := by
-    intro _ _ _ _ p₁ p₂ f g d h
+  have hcheck : ∀ {Res : Type} {a : Res} (qSub : AdaptiveNetQ n SubIn NQ)
+      (outer : AdaptiveRouterState (ρ.machine κ).State Viewρ n) (wrap : _ → Res),
+      ((a, sA'), sB') ∈ (closeEval (B.runFrom
+        (checkStatusStep qSub s₁.1.desynced outer wrap) s₁.2)).support →
+      sA'.desynced = true := fun qSub outer wrap h => by
+    dsimp only [checkStatusStep] at h
     erw [Machine.runFrom_bind] at h
-    rcases mem_support_closeEval_bind.mp h with ⟨x₁, _, h₁⟩
+    rcases mem_support_closeEval_bind.mp h with ⟨_, _, h₁⟩
     erw [Machine.runFrom_bind] at h₁
-    rcases mem_support_closeEval_bind.mp h₁ with ⟨x₂, _, h₂⟩
+    rcases mem_support_closeEval_bind.mp h₁ with ⟨_, _, h₂⟩
     erw [Machine.runFrom_pure] at h₂
-    have hdes : sA'.desynced = (s₁.1.desynced || d x₁.1 x₂.1) :=
-      congrArg (fun p => p.1.2.desynced) (mem_support_closeEval_pure.mp h₂)
-    rw [hT, Bool.true_or] at hdes
-    exact hdes
-  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    by_cases hi : i ∈ s₁.1.outer.corrupted
-    · simp only [hi, ↓reduceIte] at hrun
-      exact hpure hrun hT
-    · simp only [hi, ↓reduceIte] at hrun
-      exact hbind1 _ _ _ hrun
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    exact hpure hrun hT
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    by_cases hi : i ∈ s₁.1.outer.corrupted
-    · simp only [hi, ↓reduceIte] at hrun
-      exact hbind1 _ _ _ hrun
-    · simp only [hi, ↓reduceIte] at hrun
-      exact hpure hrun hT
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    cases mode
-    · by_cases hi : i ∈ s₁.1.outer.corrupted
-      · simp only [hi, ↓reduceIte] at hrun
-        exact hbind2 _ _ _ _ _ hrun
-      · simp only [hi, ↓reduceIte] at hrun
-        exact hpure hrun hT
-    · exact hbind2 _ _ _ _ _ hrun
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    exact hbind1 _ _ _ hrun
-  · dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
-    exact hbind2 _ _ _ _ _ hrun
+    simpa [hT] using congrArg (fun p => p.1.2.desynced) (mem_support_closeEval_pure.mp h₂)
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q)) <;>
+    dsimp only [absorbAdaptiveCheckMachine, StateT.run] at hrun
+  · split_ifs at hrun; exacts [hpure hrun, houter _ _ hrun]
+  · exact hpure hrun
+  · split_ifs at hrun; exacts [houter _ _ hrun, hpure hrun]
+  · split_ifs at hrun; exacts [hpure hrun, hcheck _ _ _ hrun]
+  · exact houter _ _ hrun
+  · exact hcheck _ _ _ hrun
+
+private theorem liftAdaptiveNet_stateT_lift_map_query {Q R γ : Type}
+    (q : Q) (f : R → γ) (s : α) :
+    liftAdaptiveNet (n := n) (In := In) (Out := Out)
+      ((StateT.lift (f <$> ProbOracleComp.query (spec := netSpec Q R) q)).run s) =
+      (fun r => (f r, s)) <$> ProbOracleComp.query
+        (spec := adaptivePartySpec n In Out ⊕ₒ netSpec Q R) (.inr q) := by
+  rw [StateT.run_lift_map]
+  simp only [liftAdaptiveNet, Machine.liftRightProgram_map, Machine.liftRightProgram_query]
+
+open Classical in
+/-- One forwarded subroutine query checked by `checkStatusStep` on the LHS against the composed
+simulator's `liftSimSubNet targetC` run followed by `rhsCont` on the RHS: applies
+`closeEval_runSubNet_le`, runs the `.status` check, and discharges the desynced trap branch. -/
+private theorem closeEval_checkStatusStep_le {γ : Type} (mode : CorruptionMode)
+    (C₀ : Finset (Fin n))
+    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
+    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
+    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
+    (κ : ℕ) (hinit : S_D.initial κ = C₀)
+    (qSub : AdaptiveNetQ n SubIn NQ₁) (sS₁ : (S_D.machine κ).State)
+    (rρ rρ' : AdaptiveRouterState (ρ.machine κ).State Viewρ n)
+    (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n)
+    (rComp : AdaptiveRouterState ((composeAdaptive ρ φ).machine κ).State
+      (AdaptiveHybridView Viewρ View₂) n)
+    (targetC : Finset (Fin n)) (hcor_rρ' : rρ'.corrupted = targetC)
+    (hsub : rρ.corrupted ⊆ targetC) (hstat : mode = .static → targetC = rρ.corrupted)
+    (OuterRel : Finset (Fin n) → AdaptiveRouterState (ρ.machine κ).State Viewρ n → Prop)
+    (hOuter_corrupt : ∀ C rO j, rρ.corrupted ⊆ C → C ⊆ targetC → j ∈ targetC → j ∉ C →
+      OuterRel C rO →
+      OuterRel (insert j C)
+        { inner := ρ.onCorrupt κ j rO.inner
+          corrupted := insert j rO.corrupted
+          trace := rO.trace })
+    (hinitRel : RouterStateRel φ.memory rφ rComp.inner.sub ∧ rφ.corrupted = rρ.corrupted ∧
+      rComp.corrupted = rρ.corrupted ∧ rComp.inner.outer.corrupted = rρ.corrupted ∧
+      OuterRel rρ.corrupted rComp.inner.outer)
+    (wrapRes : AdaptiveNetR SubOut NR₁ View₁ → γ)
+    (rhsCont : AdaptiveNetR SubOut NR₁ View₁ × (S_D.machine κ).State →
+      ProbOracleComp
+        (netSpec (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+          (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) (AdaptiveHybridView Viewρ View₂)))
+        (γ × (S_D.machine κ).State × Finset (Fin n)))
+    (k₁ : γ × AbsorbCheckState (ρ.machine κ).State Viewρ n ×
+        (adaptiveExecMachine mode φ S_D κ).State → ProbOracleComp OracleSpec.empty Bool)
+    (k₂ : γ × ((S_D.machine κ).State × Finset (Fin n)) ×
+        AdaptiveRouterState ((composeAdaptive ρ φ).machine κ).State
+          (AdaptiveHybridView Viewρ View₂) n → ProbOracleComp OracleSpec.empty Bool)
+    (hpost : ∀ rSub sS' rφ' rComp',
+      RouterStateRel φ.memory rφ' rComp'.inner.sub →
+      rφ'.corrupted = targetC → rComp'.corrupted = targetC →
+      rComp'.inner.outer.corrupted = targetC → OuterRel targetC rComp'.inner.outer →
+      closeEval (k₁ (wrapRes rSub, ({ outer := rρ', desynced := false }, sS', rφ'))) true ≤
+        closeEval ((adaptiveRouter mode (composeAdaptive ρ φ) κ C₀).runFrom
+          (liftAdaptiveNet (rhsCont (rSub, sS'))) rComp' >>=
+            fun x => k₂ (Equiv.prodAssoc _ _ _ x)) true)
+    (htrap : ∀ r s₁'', s₁''.1.desynced = true → closeEval (k₁ (r, s₁'')) true = 0) :
+    closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (checkStatusStep qSub false rρ' wrapRes) (sS₁, rφ) >>= k₁) true ≤
+      closeEval (Equiv.prodAssoc _ _ _ <$>
+        (adaptiveRouter mode (composeAdaptive ρ φ) κ C₀).runFrom
+          (liftAdaptiveNet (liftSimSubNet targetC (((S_D.machine κ).handle qSub).run sS₁) >>=
+            rhsCont)) rComp >>= k₂) true := by
+  conv_lhs =>
+    dsimp only [checkStatusStep, adaptiveExecMachine]
+    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query]
+    dsimp only [Machine.comp, StateT.run, liftAdaptiveAdversary, Machine.liftRight]
+    erw [bind_map_left]
+    rw [hinit]
+  conv_rhs =>
+    erw [liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind, bind_map_left,
+      bind_assoc]
+  refine closeEval_runSubNet_le mode ρ φ κ C₀ rρ.corrupted targetC hsub hstat OuterRel
+    hOuter_corrupt (((S_D.machine κ).handle qSub).run sS₁) rφ rComp hinitRel _ _ true ?_ ?_
+  · intro ⟨rSub, sS'⟩ rφ' rComp' hS' hcφ' hcComp' hcO' hO'
+    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
+      pure_bind]
+    repeat erw [Equiv.prodAssoc_apply]
+    simp only [hcφ', hcor_rρ', ne_eq, not_true_eq_false, decide_false, Bool.false_or]
+    exact hpost rSub sS' rφ' rComp' hS' hcφ' hcComp' hcO' hO'
+  · intro ⟨_, _⟩ rφ' hne
+    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
+      pure_bind]
+    repeat erw [Equiv.prodAssoc_apply]
+    exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true fun h => hne (h.trans hcor_rρ')))
 
 open Classical in
 private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
@@ -2382,16 +2029,11 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
     (adaptiveExec mode φ S_D (absorbAdaptiveHybridCheck mode C₀ ρ Z target) κ z).eval true ≤
       (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval
         target := by
-  change closeEval ((adaptiveExecMachine mode φ S_D κ).link
-      (absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z)) true ≤
-    closeEval ((adaptiveExecMachine mode (composeAdaptive ρ φ)
-      (adaptiveHybridSim mode C₀ S_D) κ).link (Z κ z)) target
-  have hsim : ((adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-      (Viewρ := Viewρ) mode C₀ S_D).machine κ).init = (S_D.machine κ).init >>= fun sS =>
-        pure (f := ProbComp) (α := ((adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ)
-          (NetR := NetR) (Viewρ := Viewρ) mode C₀ S_D).machine κ).State) (sS, C₀ κ) := rfl
+  dsimp only [adaptiveExec, Machine.run]
+  change closeEval _ true ≤ closeEval _ target
   rw [closeEval_apply_eq_beq _ target, adaptiveExecMachine_link,
-    adaptiveExecMachine_composeAdaptive_link, hsim, hinit]
+    adaptiveExecMachine_composeAdaptive_link, hinit]
+  dsimp only [adaptiveHybridSim, adaptiveHybridSimMachine]
   simp only [ProbOracleComp.sample_bind, bind_assoc, bind_map_left]
   refine closeEval_bind_le _ _ _ _ fun sφ₀ => ?_
   rw [closeEval_sample_comm (ρ.machine κ).init]
@@ -2410,277 +2052,162 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
     s₁.2.1 = s₂.1.1 ∧
     s₂.1.2 = s₁.1.outer.corrupted ∧
     s₂.2.corrupted = s₁.1.outer.corrupted ∧
-    s₂.2.inner.outer.corrupted = s₁.1.outer.corrupted ∧
-    s₂.2.inner.sub.corrupted = s₁.1.outer.corrupted ∧
     s₁.2.2.corrupted = s₁.1.outer.corrupted
   let Trap : M₁.State → Prop := fun s₁ => s₁.1.desynced = true
   have hinitRel := routerStateRel_composeInit hρ_view hφ_view κ (C₀ κ) sρ₀ sφ₀
   refine Machine.closeEval_runFrom_le_intertwine M₁ M₂ (fun _ => True) R Trap (Z κ z)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ _ ⟨rfl, hinitRel.1.symm, hinitRel.2.symm, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    _ _ ⟨rfl, hinitRel.1.symm, hinitRel.2.symm, rfl, rfl, rfl, rfl⟩
     (fun x => pure (!x.2.1.desynced && (x.1 == target)))
     (fun x => pure (x.1 == target)) true
     (fun a s₁ s₂ hR => by simp only [hR.1, Bool.not_false, Bool.true_and, le_rfl])
-    (fun a s₁ hT => by
-      dsimp only [Trap] at hT
-      simp only [closeEval_pure, PMF.pure_apply, hT, Bool.not_true, Bool.false_and,
-        Bool.true_eq_false, ↓reduceIte])
+    (fun a s₁ hT => by simp only [Trap] at hT; simp [hT])
     (fun q s₁ _ _ hT hz =>
-      absorbAdaptiveCheckMachine_desynced_preserved
-        ((liftAdaptiveAdversary (S_D.machine κ)).comp (adaptiveRouter mode φ κ (S_D.initial κ)))
-        mode (C₀ κ) ρ κ q s₁ hT hz)
+      absorbAdaptiveCheckMachine_desynced_preserved _ mode (C₀ κ) ρ κ q s₁ hT hz)
     ?_
-  · intro q ⟨⟨rρ, des⟩, ⟨sS₁, rφ⟩⟩ ⟨⟨sS₂, expC⟩, rComp⟩ k₁ k₂ _
-      ⟨hdes, hO, hS, hsS, hexp, hcComp, hcO, hcS, hcφ⟩ hcont htrap
-    dsimp only at hO hS hdes hsS hexp hcComp hcO hcS hcφ
-    subst hdes; subst hsS
-    have hcorO : rComp.corrupted = rρ.corrupted := hcComp
-    dsimp only [M₁, M₂, adaptiveExecMachine]
-    erw [machine_comp_handle_run, machine_comp_handle_run]
-    rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-    · erw [absorbAdaptiveCheckMachine_handle_inl_party]
-      dsimp only [adaptiveHybridSim]
-      by_cases hi : i ∈ rρ.corrupted
-      · have hi' : i ∈ rComp.corrupted := hcorO ▸ hi
-        simp only [hi, ↓reduceIte]
-        erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-        erw [liftAdaptiveAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query]
-        conv_rhs =>
-          dsimp only [adaptiveRouter, StateT.run]
-          simp only [hi', ↓reduceIte]
-        erw [map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply, pure_bind]
-        exact hcont none _ _ ⟨rfl, hO, hS, rfl, hexp, hcComp, hcO, hcS, hcφ⟩
-      · have hi' : i ∉ rComp.corrupted := hcorO ▸ hi
-        simp only [hi, ↓reduceIte]
-        erw [liftAdaptiveAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query]
-        conv_rhs =>
-          dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
-          simp only [hi', ↓reduceIte, hO.1, hS.1]
-          repeat erw [map_bind]
-          repeat erw [bind_assoc]
-          simp only [pure_bind, map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply]
-        conv_lhs =>
-          erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-            runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-          rw [hO.1]
-        refine closeEval_runLiftSubParty_le mode φ κ (S_D.initial κ) _ rφ rComp.inner.sub hS
-          _ _ true fun ⟨_, sρ'⟩ rφ' rSub' hSub' hCφ hCSub => ?_
-        erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-        exact hcont _ _ _ ⟨rfl, routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub', rfl, hexp,
-          hcComp, hcO, hCSub.trans hcS, hCφ.trans hcφ⟩
-    · erw [absorbAdaptiveCheckMachine_handle_inl_status]
-      dsimp only [adaptiveHybridSim]
-      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
+  intro q ⟨⟨rρ, des⟩, ⟨sS₁, rφ⟩⟩ ⟨⟨sS₂, expC⟩, rComp⟩ k₁ k₂ _
+    ⟨hdes, hO, hS, hsS, hexp, hcComp, hcφ⟩ hcont htrap
+  dsimp only at hO hS hdes hsS hexp hcComp hcφ
+  subst hdes; subst hsS
+  dsimp only [M₁, M₂]
+  erw [machine_comp_handle_run, machine_comp_handle_run]
+  have houter : ∀ {α' β' γ' δ' : Type}
+      (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r s₁'' s₂'', R s₁'' s₂'' →
+        closeEval (k₁' (r, s₁'')) true ≤ closeEval (k₂' (r, s₂'')) true) →
+      ∀ (prog : ProbOracleComp (partySpec n SubIn SubOut) (α' × (ρ.machine κ).State))
+        (wrap₁ : α' → β') (wrap₂ : β' → δ') (wrapR : δ' → γ') (wrap : α' → γ'),
+      (∀ a, wrapR (wrap₂ (wrap₁ a)) = wrap a) →
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (checkOuterStep ρ κ prog wrap { outer := rρ, desynced := false }) (sS₁, rφ) >>= k₁') true ≤
+      closeEval (Equiv.prodAssoc _ _ _ <$>
+        (Prod.map (fun r => (wrapR r, (sS₁, expC))) id <$>
+          (((subPartyMachine φ κ).runFrom prog rComp.inner.sub >>= fun x =>
+            pure (wrap₁ x.1.1, { outer := ρ.recordSnapshot κ x.1.2 rComp.inner.outer.corrupted
+                                   rComp.inner.outer.trace, sub := x.2 })) >>= fun x =>
+            pure (wrap₂ x.1, (composeAdaptive ρ φ).recordSnapshot κ x.2 rComp.corrupted
+              rComp.trace))) >>= k₂') true := by
+    intro α' β' γ' δ' k₁' k₂' hcont' prog wrap₁ wrap₂ wrapR wrap hwrap
+    conv_lhs => erw [runFrom_adaptiveExecMachine_checkOuterStep, bind_assoc]
+    conv_rhs =>
+      repeat erw [map_bind]
+      repeat erw [bind_assoc]
+      simp only [pure_bind, map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply, hwrap]
+    refine closeEval_runLiftSubParty_le mode φ κ (S_D.initial κ) prog rφ rComp.inner.sub hS _ _
+      true fun ⟨out, sρ'⟩ rφ' rSub' hSub' hCφ _ => ?_
+    erw [pure_bind]
+    exact hcont' (wrap out) _ _
+      ⟨rfl, hO.recordSnapshot sρ' (fun j => ρ.view κ j sρ'), hSub', rfl, hexp, hcComp,
+       hCφ.trans hcφ⟩
+  have hpure : ∀ {γ' δ' : Type}
+      (k₁' : γ' × M₁.State → ProbOracleComp OracleSpec.empty Bool)
+      (k₂' : γ' × M₂.State → ProbOracleComp OracleSpec.empty Bool),
+      (∀ r'' s₁'' s₂'', R s₁'' s₂'' →
+        closeEval (k₁' (r'', s₁'')) true ≤ closeEval (k₂' (r'', s₂'')) true) →
+      ∀ (wrapR : δ' → γ') (r : γ') (r' : δ'), wrapR r' = r →
+      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
+        (pure (r, { outer := rρ, desynced := false })) (sS₁, rφ) >>= k₁') true ≤
+      closeEval (Equiv.prodAssoc _ _ _ <$>
+        (Prod.map (fun a => (wrapR a, (sS₁, expC))) id <$> pure (r', rComp)) >>= k₂') true :=
+    fun k₁' k₂' hcont' wrapR r r' hwrap => by
+      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, map_pure]
+      dsimp only [Prod.map, id]
+      erw [Equiv.prodAssoc_apply, pure_bind, hwrap]
+      exact hcont' r _ _ ⟨rfl, hO, hS, rfl, hexp, hcComp, hcφ⟩
+  conv_rhs => dsimp only [adaptiveHybridSim]
+  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q)) <;>
+    (conv_lhs => dsimp only [absorbAdaptiveCheckMachine, StateT.run])
+  · conv_rhs => erw [liftAdaptiveAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query]
+    by_cases hi : i ∈ rρ.corrupted <;> simp only [hi, ↓reduceIte]
+    · conv_rhs => dsimp only [adaptiveRouter, StateT.run]; simp only [hcComp ▸ hi, ↓reduceIte]
+      exact hpure k₁ k₂ hcont id none none rfl
+    · conv_rhs =>
+        dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
+        simp only [hcComp ▸ hi, ↓reduceIte]
+      rw [hO.1]; exact houter k₁ k₂ hcont _ id id id id (fun _ => rfl)
+  · conv_rhs =>
       erw [liftAdaptiveAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query]
-      conv_rhs => dsimp only [adaptiveRouter, StateT.run]
-      erw [map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply, pure_bind, hcorO]
-      exact hcont rρ.corrupted _ _ ⟨rfl, hO, hS, rfl, hexp, hcComp, hcO, hcS, hcφ⟩
-    · erw [absorbAdaptiveCheckMachine_handle_inr_party]
-      dsimp only [adaptiveHybridSim]
-      by_cases hi : i ∈ rρ.corrupted
-      · have hi' : i ∈ rComp.corrupted := hcorO ▸ hi
-        simp only [hi, ↓reduceIte]
-        erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_party,
-          liftAdaptiveNet, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-          Machine.runFrom_map, Machine.runFrom_query]
-        conv_rhs =>
-          dsimp only [adaptiveRouter, composeAdaptive, StateT.run, toOuterPartyReply]
-          simp only [hi', ↓reduceIte, hO.1, hS.1]
-          repeat erw [map_bind]
-          repeat erw [bind_assoc]
-          simp only [pure_bind, map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply]
-        conv_lhs =>
-          erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-            runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-          rw [hO.1]
-        refine closeEval_runLiftSubParty_le mode φ κ (S_D.initial κ) _ rφ rComp.inner.sub hS
-          _ _ true fun ⟨_, sρ'⟩ rφ' rSub' hSub' hCφ hCSub => ?_
-        erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-        exact hcont _ _ _ ⟨rfl, routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub', rfl, hexp,
-          hcComp, hcO, hCSub.trans hcS, hCφ.trans hcφ⟩
-      · have hi' : i ∉ rComp.corrupted := hcorO ▸ hi
-        simp only [hi, ↓reduceIte]
-        erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-        erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_party,
-          liftAdaptiveNet, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-          Machine.runFrom_map, Machine.runFrom_query]
-        conv_rhs =>
-          dsimp only [adaptiveRouter, StateT.run, toOuterPartyReply]
-          simp only [hi', ↓reduceIte]
-        erw [map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply, pure_bind]
-        exact hcont (.party none) _ _ ⟨rfl, hO, hS, rfl, hexp, hcComp, hcO, hcS, hcφ⟩
-    · dsimp only [adaptiveHybridSim]
-      cases mode
-      · erw [absorbAdaptiveCheckMachine_handle_inr_corrupt_static]
-        by_cases hi : i ∈ rρ.corrupted
-        · have hi' : i ∈ expC := hexp ▸ hi
-          simp only [hi, ↓reduceIte]
-          conv_lhs =>
-            erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query,
-              machine_comp_handle_run, bind_map_left, liftAdaptiveAdversary_handle_inr]
-            dsimp only
-          conv_rhs =>
-            erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_corrupt_static]
-            simp only [hi', ↓reduceIte]
-            erw [liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind,
-              bind_map_left, bind_assoc]
-            rw [← hinit, hexp]
-          refine closeEval_runSubNet_le .static ρ φ κ (S_D.initial κ) rρ.corrupted rρ.corrupted
-            Finset.Subset.rfl (fun _ => rfl)
-            (fun _ rO => RouterStateRel ρ.memory rO rρ)
-            (fun _ _ _ hExp _ hj hjC => absurd (hExp hj) hjC)
-            (((S_D.machine κ).handle (.corrupt i)).run sS₁) rφ rComp
-            ⟨hS, hcφ, hcComp, hcO, hcS, hO.symm⟩ _ _ true ?_ ?_
-          · intro ⟨rSub, sS'⟩ rφ' rComp' hS' hcφ' hcComp' hcO' hcS' hO'
-            erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-              pure_bind]
-            repeat erw [Equiv.prodAssoc_apply]
-            dsimp only
-            erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-              Machine.runFrom_bind, Machine.runFrom_query]
-            dsimp only [adaptiveRouter, StateT.run]
-            have hiComp' : i ∈ rComp'.corrupted := hcComp' ▸ hi
-            simp only [hiComp', ↓reduceIte, pure_bind]
-            have hrep : ((composeAdaptive ρ φ).corruptionReport κ i rComp').current.outer =
-                ρ.corruptionReport κ i rρ := by
-              simp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-              exact routerStateRel_corruptionReport_hybrid ρ κ i hO'
-            rcases rSub with _ | (_ | repSub) | _ <;> dsimp only <;> (try erw [hrep]) <;>
-              exact hcont _ _ _ ⟨by
-                  rw [hcφ']; exact (Bool.false_or _).trans (decide_eq_false (not_not.mpr rfl)),
-                hO'.symm, hS', rfl, rfl, hcComp', hcO', hcS', hcφ'⟩
-          · intro ⟨rSub, sS'⟩ rφ' hne
-            erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-              pure_bind]
-            repeat erw [Equiv.prodAssoc_apply]
-            dsimp only
-            exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true hne))
-        · have hi' : i ∉ expC := hexp ▸ hi
-          simp only [hi, ↓reduceIte]
-          erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-          erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_corrupt_static]
-          simp only [hi', ↓reduceIte]
-          erw [liftAdaptiveNet, Machine.liftRightProgram_pure,
-            Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-          exact hcont (.corrupt none) _ _ ⟨rfl, hO, hS, rfl, hexp, hcComp, hcO, hcS, hcφ⟩
-      · erw [absorbAdaptiveCheckMachine_handle_inr_corrupt_adaptive]
-        let rρ' : AdaptiveRouterState (ρ.machine κ).State Viewρ n :=
-          if i ∈ rρ.corrupted then rρ
-          else { inner := ρ.onCorrupt κ i rρ.inner
-                 corrupted := insert i rρ.corrupted
-                 trace := rρ.trace }
-        let OuterRel : Finset (Fin n) → AdaptiveRouterState (ρ.machine κ).State Viewρ n → Prop :=
-          fun C rO =>
-            if i ∈ C then RouterStateRel ρ.memory rO rρ' else RouterStateRel ρ.memory rO rρ
-        have hOuter_init : OuterRel rρ.corrupted rComp.inner.outer := by
-          dsimp only [OuterRel, rρ']
-          by_cases hi : i ∈ rρ.corrupted <;> simp only [hi, ↓reduceIte] <;> exact hO.symm
-        have hOuter_corrupt : ∀ C rO j, rρ.corrupted ⊆ C → C ⊆ insert i rρ.corrupted →
-            j ∈ insert i rρ.corrupted → j ∉ C → OuterRel C rO →
-            OuterRel (insert j C)
-              { inner := ρ.onCorrupt κ j rO.inner
-                corrupted := insert j rO.corrupted
-                trace := rO.trace } := by
-          intro C rO j hExp hC hjT hjC hOr
+      dsimp only [adaptiveRouter, StateT.run]
+    exact hpure k₁ k₂ hcont id rρ.corrupted rComp.corrupted hcComp
+  · conv_rhs =>
+      erw [liftAdaptiveAdversary_handle_inr]
+      dsimp only [adaptiveHybridSimMachine]
+      erw [liftAdaptiveNet_stateT_lift_map_query, Machine.runFrom_map, Machine.runFrom_query]
+    by_cases hi : i ∈ rρ.corrupted <;> simp only [hi, ↓reduceIte]
+    · conv_rhs =>
+        dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
+        simp only [hcComp ▸ hi, ↓reduceIte]
+      rw [hO.1]
+      exact houter k₁ k₂ hcont _ id AdaptiveNetR.party toOuterPartyReply AdaptiveNetR.party
+        (fun _ => rfl)
+    · conv_rhs => dsimp only [adaptiveRouter, StateT.run]; simp only [hcComp ▸ hi, ↓reduceIte]
+      exact hpure k₁ k₂ hcont
+        (toOuterPartyReply (Out := Out) (NetR := NetR) (SubOut := SubOut) (NR := NR₂)
+          (View := AdaptiveHybridView Viewρ View₂))
+        (.party none) (.party none) rfl
+  · conv_rhs =>
+      erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_corrupt]
+      rw [hexp]
+    by_cases hstop : mode = .static ∧ i ∉ rρ.corrupted <;> simp only [hstop, ↓reduceIte]
+    · erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind, liftAdaptiveNet,
+        Machine.liftRightProgram_pure, Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply,
+        pure_bind]
+      exact hcont (.corrupt none) _ _ ⟨rfl, hO, hS, rfl, rfl, hcComp, hcφ⟩
+    · let rρ' := corruptHybridState ρ κ i rρ
+      let OuterRel : Finset (Fin n) → AdaptiveRouterState (ρ.machine κ).State Viewρ n → Prop :=
+        fun C rO => if i ∈ C then RouterStateRel ρ.memory rO rρ' else RouterStateRel ρ.memory rO rρ
+      have hcor_rρ' := corrupted_corruptHybridState ρ κ i rρ
+      refine closeEval_checkStatusStep_le mode (C₀ κ) ρ φ S_D κ hinit (.corrupt i) sS₁ rρ rρ'
+        rφ rComp (insert i rρ.corrupted) hcor_rρ' (Finset.subset_insert _ _)
+        (fun hm => Finset.insert_eq_of_mem (Classical.byContradiction fun h => hstop ⟨hm, h⟩))
+        OuterRel
+        (fun C rO j hExp _ hjT hjC hOr => by
           rcases Finset.mem_insert.mp hjT with rfl | hjR
           · have hi' : j ∉ rρ.corrupted := fun h => hjC (hExp h)
-            dsimp only [OuterRel, rρ'] at hOr ⊢
-            simp only [hjC, hi', Finset.mem_insert_self, ↓reduceIte] at hOr ⊢
-            exact ⟨by rw [hOr.1], by rw [hOr.2.1], fun hne => hOr.2.2 hne⟩
-          · exact absurd (hExp hjR) hjC
-        have hcor_rρ' : rρ'.corrupted = insert i rρ.corrupted := by
-          by_cases hi : i ∈ rρ.corrupted <;> simp [rρ', hi]
-        conv_lhs =>
-          erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query,
-            machine_comp_handle_run, bind_map_left, liftAdaptiveAdversary_handle_inr]
-          dsimp only
-        conv_rhs =>
-          erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_corrupt_adaptive,
-            liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind]
-          erw [bind_map_left, bind_assoc]
-          dsimp only
-          rw [← hinit, hexp]
-        refine closeEval_runSubNet_le .adaptive ρ φ κ (S_D.initial κ) rρ.corrupted
-          (insert i rρ.corrupted) (Finset.subset_insert _ _) (fun h => by cases h)
-          OuterRel hOuter_corrupt
-          (((S_D.machine κ).handle (.corrupt i)).run sS₁) rφ rComp
-          ⟨hS, hcφ, hcComp, hcO, hcS, hOuter_init⟩ _ _ true ?_ ?_
-        · intro ⟨rSub, sS'⟩ rφ' rComp' hS' hcφ' hcComp' hcO' hcS' hO'
-          have hO_rel' : RouterStateRel ρ.memory rComp'.inner.outer rρ' := by
-            simpa only [OuterRel, Finset.mem_insert_self, ↓reduceIte] using hO'
-          erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-            pure_bind]
-          repeat erw [Equiv.prodAssoc_apply]
-          dsimp only
-          erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-            Machine.runFrom_bind, Machine.runFrom_query]
-          dsimp only [adaptiveRouter, StateT.run]
-          simp only [hcComp', Finset.mem_insert_self, ↓reduceIte, pure_bind]
-          have hrep : ((composeAdaptive ρ φ).corruptionReport κ i rComp').current.outer =
-              ρ.corruptionReport κ i rρ' := by
-            simp only [AdaptiveProtocol.corruptionReport, composeAdaptive]
-            exact routerStateRel_corruptionReport_hybrid ρ κ i hO_rel'
-          rcases rSub with _ | (_ | repSub) | _ <;> dsimp only <;> (try erw [hrep]) <;>
-            exact hcont _ _ _ ⟨by by_cases hi : i ∈ rρ.corrupted <;> simp [hi, hcφ'] <;> rfl,
-              hO_rel'.symm, hS', rfl, hcor_rρ'.symm, hcComp'.trans hcor_rρ'.symm,
-              hcO'.trans hcor_rρ'.symm, hcS'.trans hcor_rρ'.symm, hcφ'.trans hcor_rρ'.symm⟩
-        · intro ⟨rSub, sS'⟩ rφ' hne
-          erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-            pure_bind]
-          repeat erw [Equiv.prodAssoc_apply]
-          dsimp only
-          exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true fun h => hne (h.trans hcor_rρ')))
-    · erw [absorbAdaptiveCheckMachine_handle_inr_net_inl]
-      dsimp only [adaptiveHybridSim]
-      erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_net_inl,
-        liftAdaptiveNet, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-        Machine.runFrom_map, Machine.runFrom_query]
-      conv_rhs =>
-        dsimp only [adaptiveRouter, composeAdaptive, StateT.run, toOuterNetReply]
-        repeat erw [map_bind]
-        repeat erw [bind_assoc]
-        simp only [pure_bind, map_pure, Prod.map_apply, id_eq, Equiv.prodAssoc_apply]
-      conv_lhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-          runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-        rw [hO.1]
-      refine closeEval_runLiftSubParty_le mode φ κ (S_D.initial κ) _ rφ rComp.inner.sub hS
-        _ _ true fun ⟨_, sρ'⟩ rφ' rSub' hSub' hCφ hCSub => ?_
-      erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-      exact hcont _ _ _ ⟨rfl, routerStateRel_recordSnapshot_hybrid ρ κ hO sρ', hSub', rfl, hexp,
-        hcComp, hcO, hCSub.trans hcS, hCφ.trans hcφ⟩
-    · erw [absorbAdaptiveCheckMachine_handle_inr_net_inr]
-      dsimp only [adaptiveHybridSim]
-      conv_lhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query,
-          machine_comp_handle_run, bind_map_left, liftAdaptiveAdversary_handle_inr]
-        dsimp only
-      conv_rhs =>
-        erw [liftAdaptiveAdversary_handle_inr, adaptiveHybridSimMachine_handle_net_inr,
-          liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind, bind_map_left,
-          bind_assoc]
-        dsimp only
-        rw [← hinit, hexp]
-      refine closeEval_runSubNet_le mode ρ φ κ (S_D.initial κ) rρ.corrupted rρ.corrupted
-        Finset.Subset.rfl (fun _ => rfl)
-        (fun _ rO => RouterStateRel ρ.memory rO rρ)
-        (fun _ _ _ hExp _ hjT hjC => absurd (hExp hjT) hjC)
-        (((S_D.machine κ).handle (routedToAdaptiveNetQ q)).run sS₁) rφ rComp
-        ⟨hS, hcφ, hcComp, hcO, hcS, hO.symm⟩ _ _ true ?_ ?_
-      · intro ⟨rSub, sS'⟩ rφ' rComp' hS' hcφ' hcComp' hcO' hcS' hO'
-        erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-          pure_bind, Machine.runFrom_pure]
-        repeat erw [Equiv.prodAssoc_apply]
-        dsimp only
-        refine hcont (.net (.inr (AdaptiveNetR.toRoutedNetR rSub))) _ _ ?_
-        exact ⟨by rw [hcφ']; exact (Bool.false_or _).trans (decide_eq_false (not_not.mpr rfl)),
-          hO'.symm, hS', rfl, rfl, hcComp', hcO', hcS', hcφ'⟩
-      · intro ⟨rSub, sS'⟩ rφ' hne
-        erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-          pure_bind]
-        repeat erw [Equiv.prodAssoc_apply]
-        dsimp only
-        exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true hne))
+            simp only [OuterRel, hjC, ↓reduceIte] at hOr
+            simpa only [OuterRel, rρ', corruptHybridState, hi', Finset.mem_insert_self,
+              ↓reduceIte] using hOr.onCorrupt (ρ.onCorrupt κ j) j
+          · exact absurd (hExp hjR) hjC)
+        ⟨hS, hcφ, hcComp, hO.2.1.symm, by
+          dsimp only [OuterRel, rρ', corruptHybridState]; split_ifs <;> exact hO.symm⟩
+        _ _ k₁ k₂ ?_ htrap
+      intro rSub sS' rφ' rComp' hS' hcφ' hcComp' _ hO'
+      have hO_rel' : RouterStateRel ρ.memory rComp'.inner.outer rρ' := by
+        simpa only [OuterRel, Finset.mem_insert_self, ↓reduceIte] using hO'
+      erw [liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+        Machine.runFrom_bind, Machine.runFrom_query]
+      dsimp only [adaptiveRouter, StateT.run]
+      have hrep : ((composeAdaptive ρ φ).corruptionReport κ i rComp').current.outer =
+          ρ.corruptionReport κ i rρ' := hO_rel'.corruptionReport (ρ.view κ i) i
+      cases mode <;> simp only [hcComp' ▸ Finset.mem_insert_self i rρ.corrupted, ↓reduceIte,
+        pure_bind] <;>
+        (erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, pure_bind,
+           Equiv.prodAssoc_apply]
+         dsimp only [combineSimCorruptRep]; rw [hrep]
+         exact hcont _ _ _ ⟨rfl, hO_rel'.symm, hS', rfl, hcor_rρ'.symm,
+           hcComp'.trans hcor_rρ'.symm, hcφ'.trans hcor_rρ'.symm⟩)
+  · conv_rhs =>
+      erw [liftAdaptiveAdversary_handle_inr]
+      dsimp only [adaptiveHybridSimMachine]
+      erw [liftAdaptiveNet_stateT_lift_map_query, Machine.runFrom_map, Machine.runFrom_query]
+      dsimp only [adaptiveRouter, composeAdaptive, StateT.run]
+    rw [hO.1]
+    exact houter k₁ k₂ hcont (((ρ.machine κ).handle (.inr q)).run rComp.inner.outer.inner)
+      Sum.inl AdaptiveNetR.net toOuterNetReply (fun r => .net (.inl r)) (fun _ => rfl)
+  · conv_rhs =>
+      erw [liftAdaptiveAdversary_handle_inr]
+      dsimp only [adaptiveHybridSimMachine, StateT.run]; rw [hexp]
+    refine closeEval_checkStatusStep_le mode (C₀ κ) ρ φ S_D κ hinit (routedToAdaptiveNetQ q) sS₁
+      rρ rρ rφ rComp rρ.corrupted rfl Finset.Subset.rfl (fun _ => rfl)
+      (fun _ rO => RouterStateRel ρ.memory rO rρ)
+      (fun _ _ _ hExp _ hjT hjC => absurd (hExp hjT) hjC)
+      ⟨hS, hcφ, hcComp, hO.2.1.symm, hO.symm⟩ _ _ k₁ k₂ ?_ htrap
+    intro rSub sS' rφ' rComp' hS' hcφ' hcComp' _ hO'
+    erw [liftAdaptiveNet, Machine.liftRightProgram_pure, Machine.runFrom_pure, pure_bind,
+      Equiv.prodAssoc_apply]
+    exact hcont (.net (.inr (AdaptiveNetR.toRoutedNetR rSub))) _ _
+      ⟨rfl, hO'.symm, hS', rfl, rfl, hcComp', hcφ'⟩
 
 /-! ### Adaptive composition theorems -/
 
@@ -2711,8 +2238,7 @@ private theorem eval_exec_initCheckEnv {View : Type} (mode : CorruptionMode)
       pure_bind, Machine.runFrom_pure, map_pure]
     exact congrArg pure (decide_eq_decide.mpr Iff.rfl)
   change closeEval (_ >>= _) = _
-  erw [sample_adaptiveExecMachine_init]
-  rw [closeEval_bind]
+  erw [sample_adaptiveExecMachine_init, closeEval_bind]
   refine (congrArg (PMF.bind _) (funext fun _ => ?_)).trans (PMF.bind_const _ _)
   rw [closeEval_bind]
   exact (congrArg (PMF.bind _) (funext fun _ =>
@@ -2741,324 +2267,45 @@ private theorem adaptiveAdvantage_compose_dummy_le (mode : CorruptionMode)
         adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D Z' κ z := by
   by_cases hinit : S_D.initial κ = C₀ κ
   · let Zchk (target : Bool) := absorbAdaptiveHybridCheck mode C₀ ρ Z target
-    have hZchk (target : Bool) : (Zchk target).PolyBounded (absorbAdaptiveCheckPoly pZ pρ) :=
-      absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ target
     let g₁ := (adaptiveExec mode (composeAdaptive ρ π) (adaptiveDummyAdversary C₀ _ _) Z κ z).eval
     let g₂ := (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval
     let adv (target : Bool) :=
       adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D (Zchk target) κ z
     have hbound (target : Bool) :
         (g₁ target).toReal - (g₂ target).toReal ≤ (adv target : ℝ) := by
-      have h1 : g₁ target =
-          (adaptiveExec mode π (adaptiveDummyAdversary C₀ _ _) (Zchk target) κ z).eval true :=
-        (eval_absorbAdaptiveHybridCheck_dummy mode C₀ ρ π hρ_view hπ_view Z target κ z).symm
-      have h2 : (adaptiveExec mode φ S_D (Zchk target) κ z).eval true ≤ g₂ target :=
-        closeEval_absorbAdaptiveHybridCheck_le mode C₀ ρ φ hρ_view hφ_view S_D Z target κ z hinit
-      have h2r : ((adaptiveExec mode φ S_D (Zchk target) κ z).eval true).toReal ≤
-          (g₂ target).toReal :=
-        ENNReal.toReal_mono (PMF.apply_ne_top _ _) h2
+      have h1 := eval_absorbAdaptiveHybridCheck_dummy mode C₀ ρ π hρ_view hπ_view Z target κ z
+      have h2r := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+        (closeEval_absorbAdaptiveHybridCheck_le mode C₀ ρ φ hρ_view hφ_view S_D Z target κ z hinit)
       have hadv : (adv target : ℝ) =
           |(g₁ target).toReal -
             ((adaptiveExec mode φ S_D (Zchk target) κ z).eval true).toReal| := by
-        dsimp only [adv]
+        dsimp only [adv, g₁]
         rw [adaptiveAdvantage, Game.coe_advantage, Game.coe_succProbability,
-          Game.coe_succProbability, ← h1]
-      have hsub := (abs_sub_le_iff.mp hadv.symm.le).1
-      linarith
-    have hT_real : (g₁ true).toReal - (g₂ true).toReal ≤ (adv true : ℝ) := hbound true
-    have hF_real : (g₂ true).toReal - (g₁ true).toReal ≤ (adv false : ℝ) := by
-      linarith [hbound false, Probability.PMF.toReal_true_add_toReal_false g₁,
+          Game.coe_succProbability, h1]
+      linarith [(abs_sub_le_iff.mp hadv.symm.le).1]
+    have hmax : Game.advantage g₁ g₂ ≤ max (adv true) (adv false) := by
+      rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,
+        Game.coe_succProbability, NNReal.coe_max]
+      refine abs_sub_le_iff.mpr ⟨(hbound true).trans (le_max_left _ _), ?_⟩
+      linarith [hbound false, le_max_right (adv true : ℝ) (adv false : ℝ),
+        Probability.PMF.toReal_true_add_toReal_false g₁,
         Probability.PMF.toReal_true_add_toReal_false g₂]
-    by_cases hTF : adv true ≤ adv false
-    · refine ⟨Zchk false, hZchk false, ?_⟩
-      rw [← NNReal.coe_le_coe]
-      change (Game.advantage g₁ g₂ : ℝ) ≤ adv false
-      rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-      exact abs_sub_le_iff.mpr ⟨hT_real.trans (NNReal.coe_le_coe.mpr hTF), hF_real⟩
-    · refine ⟨Zchk true, hZchk true, ?_⟩
-      rw [← NNReal.coe_le_coe]
-      change (Game.advantage g₁ g₂ : ℝ) ≤ adv true
-      rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-      exact abs_sub_le_iff.mpr
-        ⟨hT_real, hF_real.trans (NNReal.coe_le_coe.mpr (le_of_not_ge hTF))⟩
+    rcases le_total (adv true) (adv false) with hTF | hFT
+    · exact ⟨Zchk false, absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ false,
+        hmax.trans (max_le hTF le_rfl)⟩
+    · exact ⟨Zchk true, absorbAdaptiveHybridCheck_polyBounded mode C₀ hρ hZ true,
+        hmax.trans (max_le le_rfl hFT)⟩
   · refine ⟨initCheckEnv C₀, query_status_polyBounded pZ pρ C₀, ?_⟩
     have hadv1 : adaptiveAdvantage mode π φ (adaptiveDummyAdversary C₀ _ _) S_D
         (initCheckEnv C₀) κ z = 1 := by
       rw [adaptiveAdvantage, eval_exec_initCheckEnv, eval_exec_initCheckEnv]
-      dsimp only [adaptiveDummyAdversary]
-      simp only [decide_true, hinit, decide_false]
+      simp only [adaptiveDummyAdversary, decide_true, hinit, decide_false]
       rw [Game.advantage_pure_true_left]
       simp [Game.failProbability]
     rw [hadv1]
     exact Game.advantage_le_one _ _
 
 /-! ### Exact composition regrouping under `CorruptSync` -/
-
-private theorem closeEval_bind_le_of_mem_support {α β : Type}
-    (p : ProbOracleComp OracleSpec.empty α)
-    (f g : α → ProbOracleComp OracleSpec.empty β) (y : β)
-    (h : ∀ a ∈ (closeEval p).support, closeEval (f a) y ≤ closeEval (g a) y) :
-    closeEval (p >>= f) y ≤ closeEval (p >>= g) y := by
-  rw [Machine.closeEval_bind, Machine.closeEval_bind, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ (closeEval p).support
-  · exact mul_le_mul_of_nonneg_left (h a ha) zero_le
-  · have hzero : (closeEval p) a = 0 := by
-      simpa only [PMF.mem_support_iff, ne_eq, not_not] using ha
-    simp [hzero]
-
-private theorem closeEval_adaptiveRouter_liftSubParty_le {γ : Type}
-    (mode : CorruptionMode) (φ : AdaptiveProtocol n SubIn SubOut NQ NR View₂) (κ : ℕ)
-    (C₀ : Finset (Fin n)) (prog : ProbOracleComp (partySpec n SubIn SubOut) γ)
-    (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n)
-    (f g : γ × AdaptiveRouterState (φ.machine κ).State View₂ n → ProbOracleComp OracleSpec.empty β)
-    (y : β)
-    (hfg : ∀ a rφ', rφ'.corrupted = rφ.corrupted →
-      closeEval (f (a, rφ')) y ≤ closeEval (g (a, rφ')) y) :
-    closeEval ((adaptiveRouter mode φ κ C₀).runFrom
-        (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
-          prog) rφ >>= f) y ≤
-      closeEval ((adaptiveRouter mode φ κ C₀).runFrom
-        (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
-          prog) rφ >>= g) y := by
-  induction prog using OracleComp.induction generalizing rφ with
-  | pure a =>
-    erw [liftSubParty, OracleComp.interpret_pure, Machine.runFrom_pure, pure_bind, pure_bind]
-    exact hfg a rφ rfl
-  | query_bind q k ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    rcases q with c | p
-    · have hstep : ∀ (h : γ × AdaptiveRouterState (φ.machine κ).State View₂ n →
-          ProbOracleComp OracleSpec.empty β),
-          ((adaptiveRouter mode φ κ C₀).runFrom
-            (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
-              (OracleComp.query (.inl c) >>= k)) rφ >>= h) =
-            ProbOracleComp.sample (OracleComp.query c) >>= fun b =>
-              ((adaptiveRouter mode φ κ C₀).runFrom
-                (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ)
-                  (AdvR := AdaptiveNetR SubOut NR View₂) (k b)) rφ >>= h) := by
-        intro h
-        erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query,
-          Machine.runFrom_bind, Machine.runFrom_sample _ (OracleComp.query c), bind_map_left,
-          bind_assoc]
-      rw [hstep f, hstep g]
-      exact Machine.closeEval_bind_le _ _ _ y fun b => ih b rφ hfg
-    · have hstep : ∀ (h : γ × AdaptiveRouterState (φ.machine κ).State View₂ n →
-          ProbOracleComp OracleSpec.empty β),
-          ((adaptiveRouter mode φ κ C₀).runFrom
-            (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ) (AdvR := AdaptiveNetR SubOut NR View₂)
-              (OracleComp.query (.inr p) >>= k)) rφ >>= h) =
-            ((adaptiveRouter mode φ κ C₀).handle (.inl (.party p.1 p.2))).run rφ >>= fun x =>
-              ((adaptiveRouter mode φ κ C₀).runFrom
-                (liftSubParty (AdvQ := AdaptiveNetQ n SubIn NQ)
-                  (AdvR := AdaptiveNetR SubOut NR View₂) (k x.1)) x.2 >>= h) := by
-        intro h
-        erw [liftSubParty, OracleComp.interpret_bind, OracleComp.interpret_query,
-          Machine.runFrom_bind, Machine.runFrom_query, bind_assoc]
-        rfl
-      rw [hstep f, hstep g]
-      refine closeEval_bind_le_of_mem_support _ _ _ y fun ⟨r, rφ'⟩ hr => ?_
-      have hcorr : rφ'.corrupted = rφ.corrupted := by
-        dsimp only [adaptiveRouter, StateT.run] at hr
-        split_ifs at hr
-        · rw [(Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hr)).2]
-        · rcases Machine.mem_support_closeEval_bind.mp hr with ⟨⟨_, _⟩, _, hr'⟩
-          rw [(Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hr')).2]; rfl
-      exact ih r rφ' (fun a rφ'' h'' => hfg a rφ'' (h''.trans hcorr))
-
-/-- An adversary query that the absorbed environment forwards, against the same query followed by
-a status query: the two runs compare through the adversary's reply and the states it reaches, with
-the status answered by the router's corruption set. -/
-private theorem closeEval_forward_le_forward_status {γ S₁ S₂ : Type} (mode : CorruptionMode)
-    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
-    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
-      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
-    (κ : ℕ) (q : AdaptiveNetQ n SubIn NQ₁) (sS : (S_D.machine κ).State)
-    (rφ : AdaptiveRouterState (φ.machine κ).State View₂ n)
-    (F : AdaptiveNetR SubOut NR₁ View₁ → γ × S₁)
-    (G : AdaptiveNetR SubOut NR₁ View₁ → Finset (Fin n) → γ × S₂)
-    (k₁ : γ × S₁ × (adaptiveExecMachine mode φ S_D κ).State → ProbOracleComp OracleSpec.empty β)
-    (k₂ : γ × S₂ × (adaptiveExecMachine mode φ S_D κ).State → ProbOracleComp OracleSpec.empty β)
-    (y : β)
-    (h : ∀ rSub sS' rφ', ((rSub, sS'), rφ') ∈ (closeEval
-        ((adaptiveRouter mode φ κ (S_D.initial κ)).runFrom
-          (liftAdaptiveNet (((S_D.machine κ).handle q).run sS)) rφ)).support →
-      closeEval (k₁ ((F rSub).1, (F rSub).2, sS', rφ')) y ≤
-        closeEval (k₂ ((G rSub rφ'.corrupted).1, (G rSub rφ'.corrupted).2, sS', rφ')) y) :
-    closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
-        (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
-          (AdaptiveNetR SubOut NR₁ View₁)) (.inr q) >>= fun r => pure (F r)) (sS, rφ) >>= k₁) y ≤
-      closeEval (Equiv.prodAssoc _ _ _ <$> (adaptiveExecMachine mode φ S_D κ).runFrom
-        (ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
-          (AdaptiveNetR SubOut NR₁ View₁)) (.inr q) >>= fun r =>
-          ProbOracleComp.query (spec := adaptiveExecSpec n SubIn SubOut (AdaptiveNetQ n SubIn NQ₁)
-            (AdaptiveNetR SubOut NR₁ View₁)) (.inl .status) >>= fun st => pure (G r st))
-        (sS, rφ) >>= k₂) y := by
-  dsimp only [adaptiveExecMachine]
-  conv_lhs =>
-    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query,
-      machine_comp_handle_run, bind_map_left, liftAdaptiveAdversary_handle_inr]
-  conv_rhs =>
-    erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_query,
-      machine_comp_handle_run, bind_map_left, liftAdaptiveAdversary_handle_inr]
-  refine closeEval_bind_le_of_mem_support _ _ _ y fun ⟨⟨rSub, sS'⟩, rφ'⟩ hmem => ?_
-  conv_lhs => erw [Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply, pure_bind]
-  conv_rhs =>
-    erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
-      pure_bind, Equiv.prodAssoc_apply]
-  exact h rSub sS' rφ' hmem
-
-open Classical in
-private theorem closeEval_absorbAdaptiveHybrid_le_check (mode : CorruptionMode)
-    (C₀ : ℕ → Finset (Fin n))
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
-    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
-      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁))
-    (hSync : S_D.CorruptSync mode C₀ φ)
-    (Z : AdaptiveEnvironment n In Out
-      (AdaptiveNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₁))
-      (AdaptiveNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁)))
-    (target : Bool) (κ : ℕ) (z : List Bool) :
-    (adaptiveExec mode φ S_D (absorbAdaptiveHybrid mode C₀ ρ Z) κ z).eval target ≤
-      (adaptiveExec mode φ S_D (absorbAdaptiveHybridCheck mode C₀ ρ Z target) κ z).eval true := by
-  have hinit : S_D.initial κ = C₀ κ := congrFun hSync.1 κ
-  change closeEval ((adaptiveExecMachine mode φ S_D κ).link
-      (absorbAdaptiveHybrid mode C₀ ρ Z κ z)) target ≤
-    closeEval ((adaptiveExecMachine mode φ S_D κ).link
-      (absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z)) true
-  rw [closeEval_apply_eq_beq _ target, adaptiveExecMachine_link, adaptiveExecMachine_link, hinit]
-  simp only [bind_assoc, bind_map_left]
-  refine closeEval_bind_le _ _ _ _ fun sφ₀ => closeEval_bind_le _ _ _ _ fun sS₀ => ?_
-  erw [runFrom_absorbAdaptiveHybridCheck mode C₀ ρ Z target κ z _ _
-      (adaptiveExecMachine_handle_inl_status mode φ S_D κ sS₀ (routerInit φ κ (C₀ κ) sφ₀)),
-    absorbAdaptiveHybrid, runFrom_link, absorbAdaptiveMachine_init]
-  simp only [ProbOracleComp.sample_bind, bind_assoc]
-  refine closeEval_bind_le _ _ _ _ fun sρ₀ => ?_
-  erw [ProbOracleComp.sample_pure, pure_bind, bind_map_left]
-  let M₁ := (absorbAdaptiveMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁)
-    mode (C₀ κ) ρ κ).comp (adaptiveExecMachine mode φ S_D κ)
-  let M₂ := (absorbAdaptiveCheckMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁)
-    mode (C₀ κ) ρ κ).comp (adaptiveExecMachine mode φ S_D κ)
-  let R : M₁.State → M₂.State → Prop := fun s₁ s₂ =>
-    s₁.1 = s₂.1.outer ∧ s₂.1.desynced = false ∧ s₁.2 = s₂.2 ∧
-    s₁.2.2.corrupted = s₁.1.corrupted ∧ C₀ κ ⊆ s₁.2.2.corrupted
-  refine Machine.closeEval_runFrom_le_intertwine M₁ M₂ (fun _ => True) R (fun _ => False) (Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-    _ _ ⟨rfl, rfl, rfl, rfl, Finset.Subset.rfl⟩
-    (fun x => pure (x.1 == target)) (fun x => pure (!x.2.1.desynced && (x.1 == target))) true
-    (fun a s₁ s₂ hR => by simp [hR.2.1])
-    (fun _ _ h => False.elim h) (fun _ _ _ _ h _ => False.elim h) ?_
-  intro q ⟨rρ₁, ⟨sS₁, rφ₁⟩⟩ ⟨⟨rρ₂, des₂⟩, ⟨sS₂, rφ₂⟩⟩ k₁ k₂ _
-    ⟨ho, hdes, hs, hc, hsub⟩ hcont _
-  dsimp only at ho hdes hs hc hsub
-  subst ho; subst hdes
-  rcases Prod.mk.inj hs with ⟨hsS, hrφ⟩; subst hsS; subst hrφ
-  dsimp only [M₁, M₂, adaptiveExecMachine]
-  erw [machine_comp_handle_run, machine_comp_handle_run]
-  rcases q with (⟨i, x⟩ | _) | (⟨i, x⟩ | i | (q | q))
-  · erw [absorbAdaptiveCheckMachine_handle_inl_party]
-    conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-    by_cases hi : i ∈ rρ₁.corrupted
-    · simp only [hi, ↓reduceIte]
-      erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-        Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont none _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
-    · simp only [hi, ↓reduceIte]
-      conv_lhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-          runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-      conv_rhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-          runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-      refine closeEval_adaptiveRouter_liftSubParty_le mode φ κ (S_D.initial κ) _ rφ₁ _ _ true ?_
-      intro ⟨out, s'⟩ rφ' hC
-      erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-        Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont out _ _ ⟨rfl, rfl, rfl, hC.trans hc, hC ▸ hsub⟩
-  · erw [absorbAdaptiveCheckMachine_handle_inl_status, Machine.runFrom_pure]
-    conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-    erw [Machine.runFrom_pure,
-      map_pure, map_pure, Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-    exact hcont rρ₁.corrupted _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
-  · erw [absorbAdaptiveCheckMachine_handle_inr_party]
-    conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-    by_cases hi : i ∈ rρ₁.corrupted
-    · simp only [hi, ↓reduceIte]
-      conv_lhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-          runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-      conv_rhs =>
-        erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-          runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-      refine closeEval_adaptiveRouter_liftSubParty_le mode φ κ (S_D.initial κ) _ rφ₁ _ _ true ?_
-      intro ⟨out, s'⟩ rφ' hC
-      erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-        Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont (.party out) _ _ ⟨rfl, rfl, rfl, hC.trans hc, hC ▸ hsub⟩
-    · simp only [hi, ↓reduceIte]
-      erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-        Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-      exact hcont (.party none) _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
-  · cases mode
-    · erw [absorbAdaptiveCheckMachine_handle_inr_corrupt_static]
-      conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-      by_cases hi : i ∈ rρ₁.corrupted
-      · simp only [hi, ↓reduceIte]
-        refine closeEval_forward_le_forward_status .static φ S_D κ (.corrupt i) sS₁ rφ₁ _ _ k₁ k₂
-          true fun rSub sS' rφ' hmem => ?_
-        have hC : rφ'.corrupted = rφ₁.corrupted := by
-          simpa [← hinit] using hSync.2 κ (.corrupt i) sS₁ rφ₁ hsub _ hmem
-        refine hcont _ _ _ ?_
-        exact ⟨rfl,
-          by rw [hC, hc]; exact (Bool.false_or _).trans (decide_eq_false (not_not.mpr rfl)),
-          rfl, hC.trans hc, hC ▸ hsub⟩
-      · simp only [hi, ↓reduceIte]
-        erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-          Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-        exact hcont (.corrupt none) _ _ ⟨rfl, rfl, rfl, hc, hsub⟩
-    · erw [absorbAdaptiveCheckMachine_handle_inr_corrupt_adaptive]
-      conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-      refine closeEval_forward_le_forward_status .adaptive φ S_D κ (.corrupt i) sS₁ rφ₁ _ _ k₁ k₂
-        true fun rSub sS' rφ' hmem => ?_
-      have hC : rφ'.corrupted = insert i rφ₁.corrupted := by
-        simpa [← hinit] using hSync.2 κ (.corrupt i) sS₁ rφ₁ hsub _ hmem
-      have hs'_cor : (if i ∈ rρ₁.corrupted then rρ₁
-          else { inner := ρ.onCorrupt κ i rρ₁.inner, corrupted := insert i rρ₁.corrupted,
-                 trace := rρ₁.trace }).corrupted = insert i rρ₁.corrupted := by
-        by_cases hi : i ∈ rρ₁.corrupted <;> simp [hi, Finset.insert_eq_of_mem]
-      refine hcont _ _ _ ?_
-      exact ⟨rfl,
-        by
-          erw [hC, hc, hs'_cor]
-          exact (Bool.false_or _).trans (decide_eq_false (not_not.mpr rfl)),
-        rfl, hC.trans (by erw [hc, hs'_cor]), hsub.trans (hC ▸ Finset.subset_insert _ _)⟩
-  · erw [absorbAdaptiveCheckMachine_handle_inr_net_inl]
-    conv_lhs => dsimp only [absorbAdaptiveMachine, StateT.run]
-    conv_lhs =>
-      erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-        runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-    conv_rhs =>
-      erw [Machine.runFrom_bind, map_bind, bind_assoc, Machine.runFrom_comp, bind_map_left,
-        runFrom_liftAdaptiveAdversary_liftSubParty, Machine.runFrom_map, bind_map_left]
-    refine closeEval_adaptiveRouter_liftSubParty_le mode φ κ (S_D.initial κ) _ rφ₁ _ _ true ?_
-    intro ⟨r, s'⟩ rφ' hC
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure,
-      Equiv.prodAssoc_apply, Equiv.prodAssoc_apply, pure_bind, pure_bind]
-    exact hcont (.net (.inl r)) _ _ ⟨rfl, rfl, rfl, hC.trans hc, hC ▸ hsub⟩
-  · erw [absorbAdaptiveCheckMachine_handle_inr_net_inr]
-    conv_lhs =>
-      dsimp only [absorbAdaptiveMachine, StateT.run, StateT.lift]
-      enter [1, 1, 1, 2, 2]
-      erw [bind_map_left]
-    refine closeEval_forward_le_forward_status mode φ S_D κ (routedToAdaptiveNetQ q) sS₁ rφ₁ _ _
-      k₁ k₂ true fun rSub sS' rφ' hmem => ?_
-    have hC : rφ'.corrupted = rφ₁.corrupted := by
-      have h := hSync.2 κ (routedToAdaptiveNetQ q) sS₁ rφ₁ hsub _ hmem
-      cases q <;> simpa [routedToAdaptiveNetQ, ← hinit] using h
-    refine hcont (.net (.inr (AdaptiveNetR.toRoutedNetR rSub))) _ _ ?_
-    exact ⟨rfl, by rw [hC, hc]; exact (Bool.false_or _).trans (decide_eq_false (not_not.mpr rfl)),
-      rfl, hC.trans hc, hC ▸ hsub⟩
 
 /-- Execution regrouping for the composed simulator under `CorruptSync` in the snapshot adaptive
 model: running `composeAdaptive ρ φ` against `adaptiveHybridSim mode C₀ S_D` and `Z` induces the
@@ -3080,22 +2327,18 @@ theorem eval_adaptiveExec_compose_sim_of_corruptSync (mode : CorruptionMode)
   have hle : ∀ b : Bool,
       (adaptiveExec mode φ S_D (absorbAdaptiveHybrid mode C₀ ρ Z) κ z).eval b ≤
         (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval b :=
-    fun b => (closeEval_absorbAdaptiveHybrid_le_check mode C₀ ρ φ S_D hSync Z b κ z).trans
+    fun b => (eval_absorbAdaptiveHybrid_eq_check mode C₀ ρ φ S_D hSync Z b κ z).le.trans
       (closeEval_absorbAdaptiveHybridCheck_le mode C₀ ρ φ hρ_view hφ_view S_D Z b κ z
         (congrFun hSync.1 κ))
-  refine PMF.ext fun b => ?_
-  have hp : ∀ (p q : PMF Bool), p true ≤ q true → p false ≤ q false → p b = q b := by
-    intro p q ht hf
-    have hp1 := Probability.PMF.toReal_true_add_toReal_false p
-    have hq1 := Probability.PMF.toReal_true_add_toReal_false q
-    have ht_real : (p true).toReal ≤ (q true).toReal :=
-      ENNReal.toReal_mono (PMF.apply_ne_top _ _) ht
-    have hf_real : (p false).toReal ≤ (q false).toReal :=
-      ENNReal.toReal_mono (PMF.apply_ne_top _ _) hf
-    rw [← ENNReal.ofReal_toReal (p.apply_ne_top b), ← ENNReal.ofReal_toReal (q.apply_ne_top b)]
-    congr 1
-    cases b <;> linarith
-  exact (hp _ _ (hle true) (hle false)).symm
+  refine Probability.PMF.ext_bool ?_
+  have hp1 := Probability.PMF.toReal_true_add_toReal_false
+    (adaptiveExec mode φ S_D (absorbAdaptiveHybrid mode C₀ ρ Z) κ z).eval
+  have hq1 := Probability.PMF.toReal_true_add_toReal_false
+    (adaptiveExec mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) Z κ z).eval
+  have ht := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hle true)
+  have hf := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hle false)
+  exact ((ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+    (by linarith)).symm
 
 /-- Advantage regrouping under `CorruptSync` in the snapshot adaptive model. -/
 theorem adaptiveAdvantage_compose_of_corruptSync (mode : CorruptionMode)

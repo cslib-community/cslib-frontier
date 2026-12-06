@@ -7,10 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import Mathlib.Analysis.Real.Pi.Bounds
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 
 /-! # TIDA-060021: the two stages of a fourth-order active low-pass, certified from netlist text
 
@@ -117,11 +116,15 @@ namespace CslibFrontierTests.TIDA060021
 
 open Set Matrix Real Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 
-/-! ### Gain bands in hertz -/
+/-! ### Gain bands in hertz
+
+Shared with the monolithic certificate `CslibFrontierTests.TIDA060021Board`. -/
+
+public section
 
 /-- The gain at the frequency `f` (in hertz) of the input `j` of a single-output model `S`:
 `H (2π f i) 0 j`. -/
-noncomputable def hzGain {n : Type*} [Fintype n] [DecidableEq n] {m : ℕ}
+@[expose] noncomputable def hzGain {n : Type*} [Fintype n] [DecidableEq n] {m : ℕ}
     (S : LTISystem n (Fin m) (Fin 1)) (j : Fin m) (f : ℝ) : ℂ :=
   S.transferFunction (((2 * π * f : ℝ) : ℂ) * Complex.I) 0 j
 
@@ -140,35 +143,27 @@ structure GainBand where
 namespace GainBand
 
 /-- Membership of a frequency (in hertz) in the band. -/
-def Mem (b : GainBand) (f : ℝ) : Prop := (b.flo : ℝ) ≤ f ∧ ∀ h ∈ b.fhi, f ≤ (h : ℝ)
+@[expose] def Mem (b : GainBand) (f : ℝ) : Prop := (b.flo : ℝ) ≤ f ∧ ∀ h ∈ b.fhi, f ≤ (h : ℝ)
 
 /-- The band in rad/s, widened with `6.283 < 2π < 6.284`. -/
-def toFreqBand (b : GainBand) : FreqBand := ⟨b.flo * (6283 / 1000), b.fhi.map (· * (6284 / 1000))⟩
+@[expose] def toFreqBand (b : GainBand) : FreqBand :=
+  ⟨b.flo * (6283 / 1000), b.fhi.map (· * (6284 / 1000))⟩
 
 /-- The kernel check of a gain band for the input `j` of a model: `0 ≤ flo`, `0 ≤ lo ≤ hi`, and
 the lower and upper gain checks on the widened band. -/
-def check {n m : ℕ} (G : RatLTI n m 1) (j : Fin m) (b : GainBand) : Bool :=
+@[expose] def check {n m : ℕ} (G : RatLTI n m 1) (j : Fin m) (b : GainBand) : Bool :=
   decide (0 ≤ b.flo) && decide (0 ≤ b.lo) && decide (b.lo ≤ b.hi) &&
     G.gainGe 0 j b.toFreqBand (b.lo ^ 2) && G.gainLe 0 j b.toFreqBand (b.hi ^ 2)
 
 /-- A frequency of the band, in rad/s, lies in the widened band. -/
 theorem mem_toFreqBand {b : GainBand} (h₀ : 0 ≤ b.flo) {f : ℝ} (hf : b.Mem f) :
     b.toFreqBand.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have h₀' : (0 : ℝ) ≤ b.flo := by exact_mod_cast h₀
-  have hf₀ : 0 ≤ f := h₀'.trans hf.1
-  refine ⟨?_, fun w hw => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [toFreqBand]
-    push_cast
-    nlinarith [hf.1]
-  · simp only [toFreqBand, Option.mem_def, Option.map_eq_some_iff] at hw
-    obtain ⟨h, hh, rfl⟩ := hw
-    have := hf.2 h hh
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith
+  have hf₀ : 0 ≤ f := (by exact_mod_cast h₀ : (0 : ℝ) ≤ b.flo).trans hf.1
+  refine FreqBand.mem_two_pi_mul (B := ⟨b.flo, b.fhi⟩) (by simp only [toFreqBand]; nlinarith)
+    (fun w hw => ?_) (FreqBand.mem_of_nonneg hf₀ hf.1 hf.2)
+  obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 hw
+  have : (0 : ℝ) ≤ h := hf₀.trans (hf.2 h hh)
+  exact ⟨h, hh, by nlinarith [(by exact_mod_cast this : (0 : ℚ) ≤ h)]⟩
 
 /-- **A checked gain band bounds the gain**: `lo ≤ ‖H (2π f i) 0 j‖ ≤ hi` on the band. -/
 theorem bounds_of_check {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {b : GainBand}
@@ -183,7 +178,7 @@ end GainBand
 
 /-- Whether a list of gain bands covers `[a, ∞)`: the first starts at `a`, each next one starts
 where the previous one ends, and the last one is a half-line. -/
-def coversFrom (a : ℚ) : List GainBand → Bool
+@[expose] def coversFrom (a : ℚ) : List GainBand → Bool
   | [] => false
   | b :: bs => decide (b.flo = a) && match b.fhi with
     | none => true
@@ -205,6 +200,8 @@ theorem exists_mem_of_coversFrom {a : ℚ} {T : List GainBand} (h : coversFrom a
       · exact ⟨b, by simp, hf, by simp [hb, hw]⟩
       · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
         exact ⟨c, by simp [hc], hcf⟩
+
+end
 
 /-! ### The OPA2810 macromodel, open loop -/
 
@@ -250,8 +247,8 @@ abbrev opaParsed : ParsedNetlist where
   branchNames := ["V1".toList, "I1".toList, "GA".toList, "RPA".toList, "CPA".toList,
     "EXA".toList, "RXA".toList, "CXA".toList, "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList]
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed := by
+  decide_parse
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -484,8 +481,8 @@ abbrev stage1Parsed : ParsedNetlist where
     "GA".toList, "RPA".toList, "CPA".toList, "EXA".toList, "RXA".toList, "CXA".toList,
     "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList, "RLOAD".toList]
 /-- **The reading of the stage 1 text.** -/
-theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed := by
+  decide_parse
 
 /-- The certificate of `stage1Text`. -/
 def stage1Cert : NetlistCert where
@@ -762,8 +759,8 @@ abbrev stage2Parsed : ParsedNetlist where
     "GB".toList, "RPB".toList, "CPB".toList, "EXB".toList, "RXB".toList, "CXB".toList,
     "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList, "RLOAD".toList]
 /-- **The reading of the stage 2 text.** -/
-theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed := by
+  decide_parse
 
 /-- The certificate of `stage2Text`. -/
 def stage2Cert : NetlistCert where

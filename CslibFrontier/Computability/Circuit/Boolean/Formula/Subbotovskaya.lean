@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -33,7 +32,8 @@ Taking `k = 1` gives Subbotovskaya's `n ^ (3 / 2)` lower bound for parity
 (`Boolean.pow_three_le_formulaSize_parity_sq`), the first superlinear formula lower bound.
 Averaging over all extensions with `k` free bits bounds the average restricted formula size, ready
 to be combined with a union bound in Andreev's theorem
-(`Boolean.sum_extensions_formulaSize_sub_sq_le`, `Boolean.exists_mem_formulaSize_sub_sq_le`).
+(`Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
+`Boolean.exists_mem_formulaSize_sub_sq_le`).
 
 ## Main definitions
 
@@ -55,7 +55,7 @@ to be combined with a union bound in Andreev's theorem
 * `Cslib.Circuits.Boolean.pow_three_le_formulaSize_parity_sq`,
   `Cslib.Circuits.Boolean.pow_three_le_leafSize_sq_of_computes_parity`: Subbotovskaya's
   `n ^ (3 / 2)` formula leaf-size lower bound for parity.
-* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_sq_le`,
+* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
   `Cslib.Circuits.Boolean.exists_mem_formulaSize_sub_sq_le`: average shrinkage over all extensions
   leaving `k` inputs free, and existence of a small restriction inside any dense subset.
 
@@ -203,37 +203,88 @@ private theorem exists_restrictAt_eq_const_of_leafSize_eq_one {G : Formula signa
   · exact ⟨true, by simpa using hc₁, by simpa using hc₀,
       fun x => (heval x).trans (by cases x i <;> simp)⟩
 
-/-- Shrinkage at a binary gate when one argument `G` has a single leaf at `i`: the restriction of
-`G` that annihilates the gate eliminates the other argument `H`, while the restriction that is
-neutral for the gate shows by leaf-minimality that `H` has no leaf at `i`. -/
-private theorem leafSize_restrictAt_binary_of_unit (F G H : Formula signature n) {i : Fin n}
-    (hF : F.IsLeafMinimal) (hG : G.IsLeafMinimal) (hGL : G.leafSize = 1)
-    (hGi : G.leafSizeIn {i} = 1) (hFL : F.leafSize = G.leafSize + H.leafSize)
-    (hFi : F.leafSizeIn {i} = G.leafSizeIn {i} + H.leafSizeIn {i})
-    (hnu : ¬ (F.leafSize = 1 ∧ F.leafSizeIn {i} = 1)) (a : Bool)
-    (h0 : ∀ b, G.restrictAt i b = const a → (F.restrictAt i b).leafSize = 0)
-    (h1 : ∀ b, G.restrictAt i b = const (!a) →
-      (F.restrictAt i b).leafSize ≤ (H.restrictAt i b).leafSize)
-    (hrepl : ∀ b₀, (∀ x, G.eval interpretation x = if x i = b₀ then a else !a) →
-      ∃ F' : Formula signature n, F'.Computes interpretation (F.eval interpretation) ∧
-        F'.leafSize = G.leafSize + (H.restrictAt i (!b₀)).leafSize) :
-    (F.restrictAt i false).leafSize + (F.restrictAt i true).leafSize + 3 * F.leafSizeIn {i} ≤
-      2 * F.leafSize := by
-  obtain ⟨b₀, hb₀, hb₁, hevalG⟩ := exists_restrictAt_eq_const_of_leafSize_eq_one hG hGL hGi a
-  obtain ⟨F', hF'comp, hF'L⟩ := hrepl b₀ hevalG
-  have hle := hF F' hF'comp
+private def binOp (isOr : Bool) (G H : Formula signature n) : Formula signature n :=
+  if isOr then G.or H else G.and H
+
+@[simp] private theorem leafSize_binOp (isOr : Bool) (G H : Formula signature n) :
+    (binOp isOr G H).leafSize = G.leafSize + H.leafSize := by
+  cases isOr <;> simp [binOp]
+
+@[simp] private theorem leafSizeIn_binOp (isOr : Bool) (G H : Formula signature n)
+    (Y : Finset (Fin n)) :
+    (binOp isOr G H).leafSizeIn Y = G.leafSizeIn Y + H.leafSizeIn Y := by
+  cases isOr <;> simp [binOp]
+
+/-- Shrinkage at a binary gate `binOp isOr G H` when its left argument `G` has a single leaf at `i`:
+the value of `i` making `G` annihilate the gate eliminates `H`, while the neutral value forces `H`
+to have no leaf at `i` by leaf-minimality. -/
+private theorem leafSize_restrictAt_binOp_of_unit (isOr : Bool) {G H : Formula signature n}
+    {i : Fin n} (hF : (binOp isOr G H).IsLeafMinimal)
+    (hGL : G.leafSize = 1) (hGi : G.leafSizeIn {i} = 1)
+    (hnu : ¬ ((binOp isOr G H).leafSize = 1 ∧ (binOp isOr G H).leafSizeIn {i} = 1)) :
+    ((binOp isOr G H).restrictAt i false).leafSize +
+        ((binOp isOr G H).restrictAt i true).leafSize + 3 * (binOp isOr G H).leafSizeIn {i} ≤
+      2 * (binOp isOr G H).leafSize := by
+  have hG : G.IsLeafMinimal := by cases isOr <;> first | exact hF.left_of_and | exact hF.left_of_or
+  obtain ⟨b₀, hb₀, hb₁, hevalG⟩ :=
+    exists_restrictAt_eq_const_of_leafSize_eq_one hG hGL hGi isOr
+  have hcomp : (binOp isOr G (H.restrictAt i (!b₀))).Computes interpretation
+      ((binOp isOr G H).eval interpretation) := fun x => by
+    have hupd := update_eq_self i x
+    cases hxi : x i <;> rw [hxi] at hupd <;> cases b₀ <;> cases isOr <;>
+      simp [binOp, hevalG x, hxi, hupd]
+  have hle := hF _ hcomp
   have hH := leafSize_restrictAt_add_leafSizeIn_le H i (!b₀)
-  have hF₀ := h0 b₀ hb₀
-  have hF₁ := h1 (!b₀) hb₁
-  have hsum : (F.restrictAt i false).leafSize + (F.restrictAt i true).leafSize =
-      (F.restrictAt i b₀).leafSize + (F.restrictAt i (!b₀)).leafSize := by
-    cases b₀ <;> simp [Nat.add_comm]
+  have hF₀ : ((binOp isOr G H).restrictAt i b₀).leafSize = 0 := by
+    cases isOr <;> simp [binOp, hb₀]
+  have hF₁ : ((binOp isOr G H).restrictAt i (!b₀)).leafSize = (H.restrictAt i (!b₀)).leafSize := by
+    cases isOr <;> simp [binOp, hb₁]
+  have hsum : ((binOp isOr G H).restrictAt i false).leafSize +
+      ((binOp isOr G H).restrictAt i true).leafSize =
+      ((binOp isOr G H).restrictAt i b₀).leafSize +
+      ((binOp isOr G H).restrictAt i (!b₀)).leafSize := by cases b₀ <;> simp [Nat.add_comm]
+  simp only [leafSize_binOp, leafSizeIn_binOp] at hle hnu ⊢
   omega
 
-private theorem update_not_eq_self_of_ne {i : Fin n} {b₀ : Bool} {x : BitString n}
-    (hx : x i ≠ b₀) : update x i (!b₀) = x := by
-  have hxb : x i = !b₀ := by cases hxi : x i <;> cases b₀ <;> simp [hxi] at hx ⊢
-  rw [← hxb, update_eq_self]
+/-- Single-variable shrinkage at a binary De Morgan gate (`binOp false = and`,
+`binOp true = or`). -/
+private theorem leafSize_restrictAt_binOp (isOr : Bool) {G H : Formula signature n} {i : Fin n}
+    (hF : (binOp isOr G H).IsLeafMinimal)
+    (hnu : ¬ ((binOp isOr G H).leafSize = 1 ∧ (binOp isOr G H).leafSizeIn {i} = 1))
+    (ihG : ¬ (G.leafSize = 1 ∧ G.leafSizeIn {i} = 1) →
+      (G.restrictAt i false).leafSize + (G.restrictAt i true).leafSize + 3 * G.leafSizeIn {i} ≤
+        2 * G.leafSize)
+    (ihH : ¬ (H.leafSize = 1 ∧ H.leafSizeIn {i} = 1) →
+      (H.restrictAt i false).leafSize + (H.restrictAt i true).leafSize + 3 * H.leafSizeIn {i} ≤
+        2 * H.leafSize) :
+    ((binOp isOr G H).restrictAt i false).leafSize +
+        ((binOp isOr G H).restrictAt i true).leafSize + 3 * (binOp isOr G H).leafSizeIn {i} ≤
+      2 * (binOp isOr G H).leafSize := by
+  by_cases hGu : G.leafSize = 1 ∧ G.leafSizeIn {i} = 1
+  · exact leafSize_restrictAt_binOp_of_unit isOr hF hGu.1 hGu.2 hnu
+  · by_cases hHu : H.leafSize = 1 ∧ H.leafSizeIn {i} = 1
+    · have hF' : (binOp isOr H G).IsLeafMinimal := fun K hK => by
+        simpa [Nat.add_comm] using hF K fun x =>
+          (hK x).trans (by cases isOr <;> simp [binOp, Bool.and_comm, Bool.or_comm])
+      have hcomm (b : Bool) :
+          (binOp isOr G H).restrictAt i b = (binOp isOr H G).restrictAt i b := by
+        have h0 : (H.restrictAt i b).leafSize = 0 := by
+          have := leafSize_restrictAt_add_leafSizeIn_le H i b
+          omega
+        obtain ⟨c, hc : H.restrictAt i b = const c⟩ := exists_restrict_eq_const _ h0
+        cases isOr <;> cases c <;> simp [binOp, hc]
+      simpa only [hcomm, leafSize_binOp, leafSizeIn_binOp, Nat.add_comm] using
+        leafSize_restrictAt_binOp_of_unit isOr hF' hHu.1 hHu.2
+          (by simpa only [leafSize_binOp, leafSizeIn_binOp, Nat.add_comm] using hnu)
+    · have ihG' := ihG hGu
+      have ihH' := ihH hHu
+      have hm (b : Bool) : ((binOp isOr G H).restrictAt i b).leafSize ≤
+          (G.restrictAt i b).leafSize + (H.restrictAt i b).leafSize := by
+        cases isOr <;> first | exact leafSize_mkAnd_le _ _ | exact leafSize_mkOr_le _ _
+      have := hm false
+      have := hm true
+      simp only [leafSize_binOp, leafSizeIn_binOp]
+      omega
 
 /-- **Subbotovskaya's single-variable shrinkage** on a leaf-minimal formula: for every input `i`,
 unless `F` has a single leaf and that leaf is at `i`, the restrictions of `F` fixing `i` to `false`
@@ -256,52 +307,10 @@ theorem IsLeafMinimal.leafSize_restrictAt_false_add_true_le {F : Formula signatu
         ih 0 hF.of_not (by simpa only [leafSize_not, leafSizeIn_not] using hnu)
     | and =>
       rw [gate_and_eq] at hF hnu ⊢
-      by_cases hGu : (args 0).leafSize = 1 ∧ (args 0).leafSizeIn {i} = 1
-      · refine leafSize_restrictAt_binary_of_unit ((args 0).and (args 1)) (args 0) (args 1)
-          hF hF.left_of_and hGu.1 hGu.2 (leafSize_and _ _) (leafSizeIn_and _ _ _) hnu false
-          (fun b hb => by simp [restrictAt_and, hb])
-          (fun b hb => by simp [restrictAt_and, hb])
-          (fun b₀ hb => ⟨(args 0).and ((args 1).restrictAt i (!b₀)), fun x => ?_, leafSize_and _ _⟩)
-        by_cases hx : x i = b₀ <;> simp [hb x, hx, update_not_eq_self_of_ne]
-      · by_cases hHu : (args 1).leafSize = 1 ∧ (args 1).leafSizeIn {i} = 1
-        · refine leafSize_restrictAt_binary_of_unit ((args 0).and (args 1)) (args 1) (args 0)
-            hF hF.right_of_and hHu.1 hHu.2 (by rw [leafSize_and, add_comm])
-            (by rw [leafSizeIn_and, add_comm]) hnu false
-            (fun b hb => by simp [restrictAt_and, hb])
-            (fun b hb => by simp [restrictAt_and, hb])
-            (fun b₀ hb => ⟨((args 0).restrictAt i (!b₀)).and (args 1),
-              fun x => ?_, by rw [leafSize_and]; omega⟩)
-          by_cases hx : x i = b₀ <;> simp [hb x, hx, update_not_eq_self_of_ne]
-        · have ihG := ih 0 hF.left_of_and hGu
-          have ihH := ih 1 hF.right_of_and hHu
-          have hm0 := leafSize_mkAnd_le ((args 0).restrictAt i false) ((args 1).restrictAt i false)
-          have hm1 := leafSize_mkAnd_le ((args 0).restrictAt i true) ((args 1).restrictAt i true)
-          simp only [restrictAt_and, leafSize_and, leafSizeIn_and]
-          omega
+      exact leafSize_restrictAt_binOp false hF hnu (ih 0 hF.left_of_and) (ih 1 hF.right_of_and)
     | or =>
       rw [gate_or_eq] at hF hnu ⊢
-      by_cases hGu : (args 0).leafSize = 1 ∧ (args 0).leafSizeIn {i} = 1
-      · refine leafSize_restrictAt_binary_of_unit ((args 0).or (args 1)) (args 0) (args 1)
-          hF hF.left_of_or hGu.1 hGu.2 (leafSize_or _ _) (leafSizeIn_or _ _ _) hnu true
-          (fun b hb => by simp [restrictAt_or, hb])
-          (fun b hb => by simp [restrictAt_or, hb])
-          (fun b₀ hb => ⟨(args 0).or ((args 1).restrictAt i (!b₀)), fun x => ?_, leafSize_or _ _⟩)
-        by_cases hx : x i = b₀ <;> simp [hb x, hx, update_not_eq_self_of_ne]
-      · by_cases hHu : (args 1).leafSize = 1 ∧ (args 1).leafSizeIn {i} = 1
-        · refine leafSize_restrictAt_binary_of_unit ((args 0).or (args 1)) (args 1) (args 0)
-            hF hF.right_of_or hHu.1 hHu.2 (by rw [leafSize_or, add_comm])
-            (by rw [leafSizeIn_or, add_comm]) hnu true
-            (fun b hb => by simp [restrictAt_or, hb])
-            (fun b hb => by simp [restrictAt_or, hb])
-            (fun b₀ hb => ⟨((args 0).restrictAt i (!b₀)).or (args 1),
-              fun x => ?_, by rw [leafSize_or]; omega⟩)
-          by_cases hx : x i = b₀ <;> simp [hb x, hx, update_not_eq_self_of_ne]
-        · have ihG := ih 0 hF.left_of_or hGu
-          have ihH := ih 1 hF.right_of_or hHu
-          have hm0 := leafSize_mkOr_le ((args 0).restrictAt i false) ((args 1).restrictAt i false)
-          have hm1 := leafSize_mkOr_le ((args 0).restrictAt i true) ((args 1).restrictAt i true)
-          simp only [restrictAt_or, leafSize_or, leafSizeIn_or]
-          omega
+      exact leafSize_restrictAt_binOp true hF hnu (ih 0 hF.left_of_or) (ih 1 hF.right_of_or)
 
 end Formula
 
@@ -377,7 +386,7 @@ theorem sum_formulaSize_restrict_update_le (f : BooleanFunction n)
     have hsum := sum_le_sum hper
     rw [sum_add_distrib, ← mul_sum, sum_leafSizeIn_singleton, hS, sum_const, smul_eq_mul, hL]
       at hsum
-    linarith
+    simpa only [mul_left_comm, mul_assoc] using hsum
 
 /-- Uniform single-step shrinkage inequality valid for every formula size, including `1`:
 the sum over all `2 |ρ.free|` single-variable extensions of `ρ` is at most
@@ -394,6 +403,15 @@ theorem sum_formulaSize_restrict_update_le_add_one (f : BooleanFunction n)
 
 /-! ### Deterministic shrinkage and Subbotovskaya's parity lower bound -/
 
+/-- Elementary cubic bound behind Subbotovskaya's `3 / 2` shrinkage exponent: for `s ≥ 2`,
+`s (2 s - 3)² ≤ 4 (s - 1)³` (their difference is `3 s - 4 ≥ 2`). -/
+private theorem mul_two_mul_sub_three_sq_le {s : ℕ} (hs : 2 ≤ s) :
+    s * (2 * s - 3) ^ 2 ≤ 4 * (s - 1) ^ 3 := by
+  obtain ⟨m, rfl⟩ : ∃ m, s = m + 2 := ⟨s - 2, by omega⟩
+  have h : (m + 2) * (2 * m + 1) ^ 2 + (3 * m + 2) = 4 * (m + 1) ^ 3 := by ring
+  change (m + 2) * (2 * m + 1) ^ 2 ≤ 4 * (m + 1) ^ 3
+  omega
+
 /-- When `|ρ.free| ≥ 2`, fixing some free coordinate of `ρ` to a constant shrinks the formula size
 so that `L' ^ 2 * s ^ 3 ≤ L ^ 2 * (s - 1) ^ 3` for `s = |ρ.free|`. -/
 theorem exists_mem_free_formulaSize_sq_mul_pow_three_le (f : BooleanFunction n)
@@ -402,52 +420,46 @@ theorem exists_mem_free_formulaSize_sq_mul_pow_three_le (f : BooleanFunction n)
       formulaSize (f ∘ PartialAssignment.fill (update ρ i (some b))) ^ 2 * (#ρ.free) ^ 3 ≤
         formulaSize (f ∘ ρ.fill) ^ 2 * (#ρ.free - 1) ^ 3 := by
   have hsum := sum_formulaSize_restrict_update_le f ρ
+  have hne : ρ.free.Nonempty := card_pos.1 (by omega)
+  let step (i : Fin n) (b : Bool) := formulaSize (f ∘ PartialAssignment.fill (update ρ i (some b)))
+  change ∑ i ∈ ρ.free, (step i false + step i true) + _ ≤ _ at hsum
   generalize hs_eq : #ρ.free = s at hs hsum ⊢
   generalize hL_eq : formulaSize (f ∘ ρ.fill) = L at hsum ⊢
   by_cases hL1 : L = 1
   · simp only [hL1, ↓reduceIte, mul_one] at hsum
-    obtain ⟨i, hi, hlt⟩ : ∃ i ∈ ρ.free,
-        formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) +
-          formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true))) < 2 := by
-      by_contra! hall
-      have := sum_le_sum hall
-      rw [sum_const, hs_eq, smul_eq_mul] at this
-      omega
-    by_cases h0 : formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) = 0
-    · exact ⟨i, hi, false, by rw [h0]; simp⟩
-    · have h1 : formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true))) = 0 := by omega
-      exact ⟨i, hi, true, by rw [h1]; simp⟩
+    obtain ⟨i, hi, hlt⟩ := exists_lt_of_sum_lt
+      (show ∑ i ∈ ρ.free, (step i false + step i true) < ∑ _ ∈ ρ.free, 2 by
+        rw [sum_const, hs_eq, smul_eq_mul]
+        omega)
+    by_cases h0 : step i false = 0
+    · exact ⟨i, hi, false, by change step i false ^ 2 * _ ≤ _; rw [h0]; simp⟩
+    · have h1 : step i true = 0 := by omega
+      exact ⟨i, hi, true, by change step i true ^ 2 * _ ≤ _; rw [h1]; simp⟩
   · simp only [hL1, ↓reduceIte] at hsum
-    obtain ⟨d, rfl⟩ : ∃ d, s = d + 2 := ⟨s - 2, by omega⟩
-    obtain ⟨i, hi, hle⟩ : ∃ i ∈ ρ.free,
-        (d + 2) * (formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) +
-          formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true)))) ≤
-          (2 * (d + 2) - 3) * L := by
-      by_contra! hall
-      have hsum' : ∑ i ∈ ρ.free, ((2 * d + 1) * L + 1) ≤ _ := sum_le_sum fun i hi => hall i hi
-      rw [sum_const, hs_eq, smul_eq_mul, ← mul_sum] at hsum'
-      nlinarith
-    obtain ⟨b, hb⟩ : ∃ b : Bool,
-        2 * (d + 2) * formulaSize (f ∘ PartialAssignment.fill (update ρ i (some b))) ≤
-          (2 * (d + 2) - 3) * L := by
-      by_cases hab : formulaSize (f ∘ PartialAssignment.fill (update ρ i (some false))) ≤
-          formulaSize (f ∘ PartialAssignment.fill (update ρ i (some true)))
-      · exact ⟨false, by nlinarith⟩
-      · exact ⟨true, by nlinarith⟩
+    have hsum' : ∑ i ∈ ρ.free, (step i false + step i true) ≤ (2 * s - 3) * L := by
+      rw [Nat.sub_mul]
+      omega
+    obtain ⟨i, hi, hle⟩ := exists_le_of_sum_le hne
+      (show ∑ i ∈ ρ.free, s * (step i false + step i true) ≤ ∑ _ ∈ ρ.free, (2 * s - 3) * L by
+        rw [← mul_sum, sum_const, hs_eq, smul_eq_mul]
+        exact Nat.mul_le_mul_left s hsum')
+    have hmin (b : Bool) (h : 2 * step i b ≤ step i false + step i true) :
+        2 * s * step i b ≤ (2 * s - 3) * L := by
+      rw [mul_assoc, mul_left_comm]
+      exact (Nat.mul_le_mul_left s h).trans hle
+    obtain ⟨b, hb⟩ : ∃ b : Bool, 2 * s * step i b ≤ (2 * s - 3) * L := by
+      rcases le_total (step i false) (step i true) with hab | hab
+      · exact ⟨false, hmin false (by omega)⟩
+      · exact ⟨true, hmin true (by omega)⟩
     refine ⟨i, hi, b, ?_⟩
-    set L' := formulaSize (f ∘ PartialAssignment.fill (update ρ i (some b)))
-    have hsq : (2 * (d + 2) * L') ^ 2 ≤ ((2 * (d + 2) - 3) * L) ^ 2 := Nat.pow_le_pow_left hb 2
-    have hpoly : (d + 2) * (2 * (d + 2) - 3) ^ 2 ≤ 4 * (d + 2 - 1) ^ 3 := by
-      change (d + 2) * (2 * d + 1) ^ 2 ≤ 4 * (d + 1) ^ 3
-      nlinarith
-    have hmul : 4 * (L' ^ 2 * (d + 2) ^ 3) ≤ 4 * (L ^ 2 * (d + 2 - 1) ^ 3) := by
-      calc 4 * (L' ^ 2 * (d + 2) ^ 3)
-          = (d + 2) * (2 * (d + 2) * L') ^ 2 := by ring
-        _ ≤ (d + 2) * ((2 * (d + 2) - 3) * L) ^ 2 := Nat.mul_le_mul_left (d + 2) hsq
-        _ = (d + 2) * (2 * (d + 2) - 3) ^ 2 * L ^ 2 := by ring
-        _ ≤ 4 * (d + 2 - 1) ^ 3 * L ^ 2 := Nat.mul_le_mul_right (L ^ 2) hpoly
-        _ = 4 * (L ^ 2 * (d + 2 - 1) ^ 3) := by ring
-    omega
+    set L' := step i b
+    refine Nat.le_of_mul_le_mul_left ?_ (by decide : 0 < 4)
+    calc 4 * (L' ^ 2 * s ^ 3)
+        = s * (2 * s * L') ^ 2 := by ring
+      _ ≤ s * ((2 * s - 3) * L) ^ 2 := by gcongr
+      _ = s * (2 * s - 3) ^ 2 * L ^ 2 := by ring
+      _ ≤ 4 * (s - 1) ^ 3 * L ^ 2 := Nat.mul_le_mul_right _ (mul_two_mul_sub_three_sq_le hs)
+      _ = 4 * (L ^ 2 * (s - 1) ^ 3) := by ring
 
 /-- **Subbotovskaya's shrinkage lemma** for extensions of a partial assignment `ρ₀`: for every
 `1 ≤ k ≤ |ρ₀.free|`, some extension `ρ` of `ρ₀` with `k` free inputs satisfies
@@ -532,10 +544,10 @@ theorem pow_three_le_leafSize_sq_of_computes_parity {F : Formula signature n}
 /-- **Subbotovskaya's average shrinkage** over all extensions of `ρ₀` with `k` free inputs:
 for `1 ≤ k ≤ |ρ₀.free|`, the sum `S_k = ∑ ρ ∈ ρ₀.extensions k, L(f↾ρ)` and the count
 `N_k = |ρ₀.extensions k|` satisfy
-`(S_k - k * N_k) ^ 2 * |ρ₀.free| ^ 3 ≤ L(f↾ρ₀) ^ 2 * k ^ 3 * N_k ^ 2`. -/
-theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
+`(S_k - N_k) ^ 2 * |ρ₀.free| ^ 3 ≤ L(f↾ρ₀) ^ 2 * k ^ 3 * N_k ^ 2`. -/
+theorem sum_extensions_formulaSize_sub_card_sq_le (f : BooleanFunction n)
     (ρ₀ : PartialAssignment (Fin n)) {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ #ρ₀.free) :
-    (∑ ρ ∈ ρ₀.extensions k, formulaSize (f ∘ ρ.fill) - k * #(ρ₀.extensions k)) ^ 2 *
+    (∑ ρ ∈ ρ₀.extensions k, formulaSize (f ∘ ρ.fill) - #(ρ₀.extensions k)) ^ 2 *
         (#ρ₀.free) ^ 3 ≤
       formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * #(ρ₀.extensions k) ^ 2 := by
   set s := #ρ₀.free
@@ -544,18 +556,11 @@ theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
   induction d generalizing k with
   | zero =>
     obtain rfl : k = s := by omega
-    have hexts : ρ₀.extensions s = {ρ₀} := by
-      ext ρ
-      simp only [PartialAssignment.mem_extensions, mem_singleton]
-      refine ⟨fun ⟨hext, hfree⟩ => ?_, fun h => h.symm ▸ (⟨.refl ρ₀, rfl⟩ : _ ∧ _)⟩
-      have hsub : ρ.free = ρ₀.free := eq_of_subset_of_card_le hext.free_subset (by rw [hfree])
-      funext i
-      by_cases hi : i ∈ ρ₀.free
-      · rw [PartialAssignment.mem_free.1 hi, PartialAssignment.mem_free.1 (hsub ▸ hi : i ∈ ρ.free)]
-      · obtain ⟨c, hc⟩ :=
-          Option.ne_none_iff_exists'.1 fun h => hi (PartialAssignment.mem_free.2 h)
-        rw [hc, hext i c hc]
-    rw [hexts, sum_singleton, card_singleton, mul_one, one_pow, mul_one]
+    have hexts : ρ₀.extensions s = {ρ₀} :=
+      (eq_of_subset_of_card_le
+        (singleton_subset_iff.2 (PartialAssignment.mem_extensions.2 ⟨.refl ρ₀, rfl⟩))
+        (by simp [PartialAssignment.card_extensions])).symm
+    rw [hexts, sum_singleton, card_singleton, one_pow, mul_one]
     gcongr; omega
   | succ d ih =>
     set t := k + 1
@@ -581,24 +586,21 @@ theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
             rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
     have hcard_rec : (s - k) * N_k = 2 * t * N_t := by
       simpa [t] using PartialAssignment.mul_card_extensions_sub_one ρ₀ (by omega : 1 ≤ t)
-    have hsub_rec : (s - k) * (S_k - k * N_k) ≤ (2 * t - 3) * (S_t - t * N_t) := by
-      rw [Nat.mul_sub_left_distrib, Nat.mul_sub_left_distrib, mul_left_comm, hcard_rec]
-      have h2 : (2 * t - 3) * (t * N_t) + N_t ≤ k * (2 * t * N_t) := by
-        obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
-        change (2 * m + 1) * ((m + 2) * N_t) + N_t ≤ (m + 1) * (2 * (m + 2) * N_t)
-        nlinarith
+    have hsub_rec : (s - k) * (S_k - N_k) ≤ (2 * t - 3) * (S_t - N_t) := by
+      rw [Nat.mul_sub_left_distrib, Nat.mul_sub_left_distrib, hcard_rec]
+      have h2 : (2 * t - 3) * N_t + N_t ≤ 2 * t * N_t := by
+        calc
+          _ = (2 * t - 3 + 1) * N_t := by rw [Nat.add_mul, Nat.one_mul]
+          _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
       omega
-    have hpoly : t * (2 * t - 3) ^ 2 ≤ 4 * k ^ 3 := by
-      obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
-      change (m + 2) * (2 * m + 1) ^ 2 ≤ 4 * (m + 1) ^ 3
-      nlinarith
-    have hsq : ((s - k) * (S_k - k * N_k)) ^ 2 ≤ ((2 * t - 3) * (S_t - t * N_t)) ^ 2 := by gcongr
+    have hpoly : t * (2 * t - 3) ^ 2 ≤ 4 * k ^ 3 :=
+      mul_two_mul_sub_three_sq_le (by omega : 2 ≤ t)
     have hsk : 0 < s - k := by omega
     refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < 4 * t ^ 3 * (s - k) ^ 2)
-    calc (S_k - k * N_k) ^ 2 * s ^ 3 * (4 * t ^ 3 * (s - k) ^ 2)
-        = 4 * t ^ 3 * s ^ 3 * ((s - k) * (S_k - k * N_k)) ^ 2 := by ring
-      _ ≤ 4 * t ^ 3 * s ^ 3 * ((2 * t - 3) * (S_t - t * N_t)) ^ 2 := by gcongr
-      _ = 4 * t ^ 3 * (2 * t - 3) ^ 2 * ((S_t - t * N_t) ^ 2 * s ^ 3) := by ring
+    calc (S_k - N_k) ^ 2 * s ^ 3 * (4 * t ^ 3 * (s - k) ^ 2)
+        = 4 * t ^ 3 * s ^ 3 * ((s - k) * (S_k - N_k)) ^ 2 := by ring
+      _ ≤ 4 * t ^ 3 * s ^ 3 * ((2 * t - 3) * (S_t - N_t)) ^ 2 := by gcongr
+      _ = 4 * t ^ 3 * (2 * t - 3) ^ 2 * ((S_t - N_t) ^ 2 * s ^ 3) := by ring
       _ ≤ 4 * t ^ 3 * (2 * t - 3) ^ 2 * (L₀ ^ 2 * t ^ 3 * N_t ^ 2) := by gcongr
       _ = t * (2 * t - 3) ^ 2 * (L₀ ^ 2 * t ^ 3 * (2 * t * N_t) ^ 2) := by ring
       _ ≤ 4 * k ^ 3 * (L₀ ^ 2 * t ^ 3 * (2 * t * N_t) ^ 2) := by gcongr
@@ -631,15 +633,20 @@ theorem exists_mem_formulaSize_sub_sq_le (f : BooleanFunction n)
       _ ≤ ∑ ρ' ∈ A, formulaSize (f ∘ ρ'.fill) := sum_le_sum hmin
       _ ≤ S_k := sum_le_sum_of_subset hAsub
   have h2 : (L' - 2 * k) * N_k ≤ 2 * (S_k - k * N_k) := by
-    have : L' * N_k ≤ 2 * S_k := by nlinarith
-    rw [Nat.sub_mul, Nat.mul_sub_left_distrib, ← mul_assoc]
+    have hLN : N_k * L' ≤ 2 * S_k :=
+      (Nat.mul_le_mul_right L' hAcard).trans
+        ((mul_assoc 2 #A L').trans_le (Nat.mul_le_mul_left 2 hsumA))
+    rw [Nat.sub_mul, Nat.mul_sub_left_distrib, ← mul_assoc, mul_comm L' N_k]
     omega
-  have hsq : ((L' - 2 * k) * N_k) ^ 2 ≤ (2 * (S_k - k * N_k)) ^ 2 := by gcongr
-  have havg := sum_extensions_formulaSize_sub_sq_le f ρ₀ hk1 hk
+  have havg : (S_k - k * N_k) ^ 2 * (#ρ₀.free) ^ 3 ≤
+      formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * N_k ^ 2 := by
+    refine le_trans ?_ (sum_extensions_formulaSize_sub_card_sq_le f ρ₀ hk1 hk)
+    gcongr
+    simpa only [one_mul] using Nat.mul_le_mul_right N_k hk1
   refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < N_k ^ 2)
   calc (L' - 2 * k) ^ 2 * (#ρ₀.free) ^ 3 * N_k ^ 2
       = ((L' - 2 * k) * N_k) ^ 2 * (#ρ₀.free) ^ 3 := by ring
-    _ ≤ (2 * (S_k - k * N_k)) ^ 2 * (#ρ₀.free) ^ 3 := Nat.mul_le_mul_right _ hsq
+    _ ≤ (2 * (S_k - k * N_k)) ^ 2 * (#ρ₀.free) ^ 3 := by gcongr
     _ = 4 * ((S_k - k * N_k) ^ 2 * (#ρ₀.free) ^ 3) := by ring
     _ ≤ 4 * (formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * N_k ^ 2) := Nat.mul_le_mul_left 4 havg
     _ = 4 * formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * N_k ^ 2 := by ring

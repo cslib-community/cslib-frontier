@@ -11,10 +11,8 @@ public import CslibFrontier.GameTheory.Market.BalancedFlow
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # A max-flow query bound for 0/1 linear Fisher markets
@@ -103,10 +101,9 @@ goods `g ∉ A` at their frozen prices `p g`. -/
 private def auxPrice (A : Finset G) (p : G → ℝ) (prevPrice : ℝ) (g : G) : ℝ :=
   if g ∈ A then prevPrice + 1 else p g
 
-/-- Buyers who desire at least one frozen good `g ∉ A`. -/
-private noncomputable def frozenBuyers (M : LinearFisherMarket I G) (A : Finset G) : Finset I :=
-  open scoped Classical in
-  Finset.univ.filter fun i => ∃ g ∉ A, M.utility i g = 1
+/-- Buyers who desire (with utility `1`) at least one good of `S`. -/
+private noncomputable def desirers (M : LinearFisherMarket I G) (S : Finset G) : Finset I :=
+  bipNbr Finset.univ (fun g i => M.utility i g = 1) S
 
 /-- Peeling loop for `0/1` linear Fisher markets: while active goods `A` remain, invoke
 `findTightSetProgram` on `A` at `auxPrice A p prevPrice`, freeze `S*` at `x* * (prevPrice + 1)`,
@@ -135,17 +132,29 @@ noncomputable def zeroOneFisherProgram (M : LinearFisherMarket I G) :
   let F ← FreeM.lift (MaxFlowQuery.maxFlow (M.equalityNetwork pStar))
   pure { allocation := moneyFlowToAlloc (ofRealFlow F) pStar, price := pStar, rounds := pr.2 }
 
-/-- Loop invariant maintained across peeling rounds of `zeroOnePriceLoop`. -/
+/-- Loop invariant maintained across peeling rounds of `zeroOnePriceLoop`: frozen goods `g ∉ A` are
+priced at most `prevPrice` and clear exactly against the buyers desiring them, and every nonempty
+set of active goods is over-demanded at price `prevPrice` by the remaining buyers. -/
 private structure ZeroOneInv (M : LinearFisherMarket I G) (A : Finset G) (p : G → ℝ)
     (prevPrice : ℝ) : Prop where
   prev_nonneg : 0 ≤ prevPrice
   frozen_price : ∀ g ∉ A, 0 < p g ∧ p g ≤ prevPrice
-  frozen_clear : M.goodValue p (Finset.univ \ A) = M.budgetSum (frozenBuyers M A)
+  frozen_clear : M.goodValue p (Finset.univ \ A) = M.budgetSum (desirers M (Finset.univ \ A))
   frozen_inv : ∀ S ⊆ Finset.univ \ A,
     M.goodValue p S ≤ M.budgetSum (M.buyerNeighborhood (auxPrice A p prevPrice) S)
   active_gap : ∀ S ⊆ A, S.Nonempty →
     prevPrice * (∑ g ∈ S, M.supply g) <
-      M.budgetSum ((Finset.univ \ frozenBuyers M A).filter fun i => ∃ g ∈ S, M.utility i g = 1)
+      M.budgetSum (desirers M S \ desirers M (Finset.univ \ A))
+
+omit [Fintype G] [DecidableEq I] [DecidableEq G] in
+private theorem mem_desirers {M : LinearFisherMarket I G} {S : Finset G} {i : I} :
+    i ∈ desirers M S ↔ ∃ g ∈ S, M.utility i g = 1 := by
+  simp [desirers, mem_bipNbr]
+
+omit [Fintype G] in
+private theorem desirers_union (M : LinearFisherMarket I G) (S T : Finset G) :
+    desirers M (S ∪ T) = desirers M S ∪ desirers M T :=
+  bipNbr_union _ _ S T
 
 omit [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G] in
 /-- In a `0/1` non-degenerate market, any positive utility equals `1`. -/
@@ -153,140 +162,102 @@ private theorem utility_eq_one_of_pos {M : LinearFisherMarket I G} (h01 : M.IsZe
     {i : I} {g : G} (hpos : 0 < M.utility i g) : M.utility i g = 1 :=
   (h01 i g).resolve_left hpos.ne'
 
-/-- Under `ZeroOneInv`, for any active subset `S ⊆ A`, `buyerNeighborhood (auxPrice A p prevPrice)`
-on `S` is precisely the set of non-frozen buyers desiring some good in `S`. -/
-private theorem buyerNeighborhood_auxPrice_active {M : LinearFisherMarket I G}
+omit [Fintype G] [DecidableEq I] [DecidableEq G] in
+/-- Under `0/1` utilities and positive prices `q`, a buyer's equality edges into `S` are exactly
+its edges to goods of `S` that are among the cheapest goods it desires. -/
+private theorem mem_buyerNeighborhood_iff {M : LinearFisherMarket I G}
+    (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities) {q : G → ℝ} (hq : ∀ g, 0 < q g)
+    {S : Finset G} {i : I} :
+    i ∈ M.buyerNeighborhood q S ↔
+      ∃ g ∈ S, M.utility i g = 1 ∧ ∀ g', M.utility i g' = 1 → q g ≤ q g' := by
+  simp only [mem_buyerNeighborhood]
+  refine exists_congr fun g => and_congr_right fun _ => ⟨fun h => ?_, fun ⟨hu, hmin⟩ => ?_⟩
+  · have hu := utility_eq_one_of_pos h01
+      (utility_pos_of_isEqualityEdge hq (hnd.buyer_nonsatiated i) h)
+    refine ⟨hu, fun g' hu' => ?_⟩
+    have h' := h g'
+    rwa [bangPerBuck_eq, bangPerBuck_eq, hu, hu', one_div_le_one_div (hq g') (hq g)] at h'
+  · intro g'
+    rw [bangPerBuck_eq, bangPerBuck_eq, hu]
+    rcases h01 i g' with h0 | h1
+    · rw [h0, zero_div]
+      exact (one_div_pos.2 (hq g)).le
+    · rw [h1]
+      exact one_div_le_one_div_of_le (hq g) (hmin g' h1)
+
+/-- Under `ZeroOneInv`, prices agreeing with `p` on frozen goods and exceeding `prevPrice` on active
+goods are positive. -/
+private theorem pos_of_frozen_agree {M : LinearFisherMarket I G} {A : Finset G} {p q : G → ℝ}
+    {prevPrice : ℝ} (hinv : ZeroOneInv M A p prevPrice) (hq : ∀ g ∉ A, q g = p g)
+    (hgt : ∀ g ∈ A, prevPrice < q g) (g : G) : 0 < q g := by
+  by_cases hg : g ∈ A
+  · linarith [hgt g hg, hinv.prev_nonneg]
+  · rw [hq g hg]
+    exact (hinv.frozen_price g hg).1
+
+omit [Fintype I] [Fintype G] [DecidableEq I] in
+private theorem auxPrice_gt {A : Finset G} {p : G → ℝ} {prevPrice : ℝ} {g : G} (hg : g ∈ A) :
+    prevPrice < auxPrice A p prevPrice g := by
+  rw [auxPrice, ite_eq_left hg]
+  exact lt_add_one prevPrice
+
+/-- Under `ZeroOneInv`, let `q` agree with `p` on frozen goods, be at least `c > prevPrice` on `A`,
+and equal `c` on `S` (which forces `S ⊆ A`). Then `buyerNeighborhood q S` is precisely the set of
+buyers desiring some good in `S` but no frozen good. -/
+private theorem buyerNeighborhood_active {M : LinearFisherMarket I G}
     (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities)
-    {A : Finset G} {p : G → ℝ} {prevPrice : ℝ} (hinv : ZeroOneInv M A p prevPrice)
-    {S : Finset G} (hSA : S ⊆ A) :
-    M.buyerNeighborhood (auxPrice A p prevPrice) S =
-      (Finset.univ \ frozenBuyers M A).filter fun i => ∃ g ∈ S, M.utility i g = 1 := by
-  classical
-  have hprev1_pos : 0 < prevPrice + 1 := by linarith [hinv.prev_nonneg]
+    {A : Finset G} {p q : G → ℝ} {prevPrice c : ℝ} (hinv : ZeroOneInv M A p prevPrice)
+    (hq : ∀ g ∉ A, q g = p g) (hc : prevPrice < c) (hge : ∀ g ∈ A, c ≤ q g)
+    {S : Finset G} (hqS : ∀ g ∈ S, q g = c) :
+    M.buyerNeighborhood q S = desirers M S \ desirers M (Finset.univ \ A) := by
   ext i
-  rw [mem_buyerNeighborhood, Finset.mem_filter, Finset.mem_sdiff]
+  simp only [mem_buyerNeighborhood_iff hnd h01
+      (pos_of_frozen_agree hinv hq fun g hg => hc.trans_le (hge g hg)),
+    Finset.mem_sdiff, mem_desirers, Finset.mem_univ, true_and]
   constructor
-  · rintro ⟨g, hgS, heq⟩
-    have hgA : g ∈ A := hSA hgS
-    have hpg : auxPrice A p prevPrice g = prevPrice + 1 := by simp [auxPrice, hgA]
-    have hnot_froz : i ∉ frozenBuyers M A := by
-      intro hfroz
-      simp only [frozenBuyers, Finset.mem_filter, Finset.mem_univ, true_and] at hfroz
-      obtain ⟨g₀, hg₀A, hu₀⟩ := hfroz
-      obtain ⟨hp₀_pos, hp₀_le⟩ := hinv.frozen_price g₀ hg₀A
-      have hle := heq g₀
-      rw [bangPerBuck_eq, bangPerBuck_eq, hpg] at hle
-      have hpg₀ : auxPrice A p prevPrice g₀ = p g₀ := by simp [auxPrice, hg₀A]
-      rw [hpg₀, hu₀] at hle
-      have hu_le : M.utility i g ≤ 1 := by
-        rcases h01 i g with h0 | h1 <;> linarith
-      have h1 : 1 / (prevPrice + 1) < 1 / p g₀ :=
-        one_div_lt_one_div_of_lt hp₀_pos (by linarith)
-      have h2 : M.utility i g / (prevPrice + 1) ≤ 1 / (prevPrice + 1) :=
-        div_le_div_of_nonneg_right hu_le hprev1_pos.le
-      linarith
-    have hu1 : M.utility i g = 1 := by
-      rcases h01 i g with h0 | h1
-      · exfalso
-        obtain ⟨g₁, hg₁_pos⟩ := hnd.buyer_nonsatiated i
-        have hg₁_one : M.utility i g₁ = 1 := utility_eq_one_of_pos h01 hg₁_pos
-        have hg₁A : g₁ ∈ A := by
-          by_contra hnotA
-          exact hnot_froz (Finset.mem_filter.2 ⟨Finset.mem_univ i, g₁, hnotA, hg₁_one⟩)
-        have hle := heq g₁
-        rw [bangPerBuck_eq, bangPerBuck_eq, hpg, h0, zero_div] at hle
-        have hpg₁ : auxPrice A p prevPrice g₁ = prevPrice + 1 := by simp [auxPrice, hg₁A]
-        rw [hpg₁, hg₁_one] at hle
-        exact not_lt_of_ge hle (div_pos one_pos hprev1_pos)
-      · exact h1
-    exact ⟨⟨Finset.mem_univ i, hnot_froz⟩, g, hgS, hu1⟩
-  · rintro ⟨⟨_, hnot_froz⟩, g, hgS, hu1⟩
-    have hgA : g ∈ A := hSA hgS
-    have hpg : auxPrice A p prevPrice g = prevPrice + 1 := by simp [auxPrice, hgA]
-    refine ⟨g, hgS, fun g' => ?_⟩
-    rw [bangPerBuck_eq, bangPerBuck_eq, hpg, hu1]
-    by_cases hg'A : g' ∈ A
-    · have hpg' : auxPrice A p prevPrice g' = prevPrice + 1 := by simp [auxPrice, hg'A]
-      rw [hpg']
-      have hu'_le : M.utility i g' ≤ 1 := by rcases h01 i g' with h0 | h1 <;> linarith
-      exact div_le_div_of_nonneg_right hu'_le hprev1_pos.le
-    · have hu'0 : M.utility i g' = 0 := by
-        rcases h01 i g' with h0 | h1
-        · exact h0
-        · exfalso
-          exact hnot_froz (Finset.mem_filter.2 ⟨Finset.mem_univ i, g', hg'A, h1⟩)
-      rw [hu'0, zero_div]
-      exact div_nonneg zero_le_one hprev1_pos.le
+  · rintro ⟨g, hgS, hu, hmin⟩
+    refine ⟨⟨g, hgS, hu⟩, fun ⟨g₀, hg₀A, hu₀⟩ => ?_⟩
+    have h₀ := hmin g₀ hu₀
+    rw [hqS g hgS, hq g₀ hg₀A] at h₀
+    linarith [(hinv.frozen_price g₀ hg₀A).2]
+  · rintro ⟨⟨g, hgS, hu⟩, hnf⟩
+    refine ⟨g, hgS, hu, fun g' hu' => ?_⟩
+    have hg'A : g' ∈ A := by_contra fun h => hnf ⟨g', h, hu'⟩
+    rw [hqS g hgS]
+    exact hge g' hg'A
 
 /-- Under `ZeroOneInv`, for any frozen subset `S ⊆ univ \ A`, `buyerNeighborhood` at `auxPrice`
-consists solely of frozen buyers, and remains unchanged if prices on `A` are modified to values
-strictly above `prevPrice`. -/
+consists solely of buyers desiring frozen goods, and remains unchanged if prices on `A` are modified
+to values strictly above `prevPrice`. -/
 private theorem buyerNeighborhood_frozen_eq {M : LinearFisherMarket I G}
     (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities)
     {A : Finset G} {p p' : G → ℝ} {prevPrice : ℝ} (hinv : ZeroOneInv M A p prevPrice)
     (hagree : ∀ g ∉ A, p' g = p g) (hgt : ∀ g ∈ A, prevPrice < p' g)
     {S : Finset G} (hSf : S ⊆ Finset.univ \ A) :
     M.buyerNeighborhood p' S = M.buyerNeighborhood (auxPrice A p prevPrice) S ∧
-      M.buyerNeighborhood p' S ⊆ frozenBuyers M A := by
-  classical
-  have hprev1_pos : 0 < prevPrice + 1 := by linarith [hinv.prev_nonneg]
-  have hp'_pos : ∀ g, 0 < p' g := fun g => by
-    by_cases hg : g ∈ A
-    · linarith [hgt g hg, hinv.prev_nonneg]
-    · rw [hagree g hg]; exact (hinv.frozen_price g hg).1
-  have haux_pos : ∀ g, 0 < auxPrice A p prevPrice g := fun g => by
-    by_cases hg : g ∈ A
-    · simp [auxPrice, hg, hprev1_pos]
-    · simp [auxPrice, hg, (hinv.frozen_price g hg).1]
-  have hmem_iff : ∀ (q : G → ℝ) (_hq_agree : ∀ g ∉ A, q g = p g)
-      (_hq_gt : ∀ g ∈ A, prevPrice < q g) (i : I),
+      M.buyerNeighborhood p' S ⊆ desirers M (Finset.univ \ A) := by
+  have hmem_iff : ∀ q : G → ℝ, (∀ g ∉ A, q g = p g) → (∀ g ∈ A, prevPrice < q g) → ∀ i,
       i ∈ M.buyerNeighborhood q S ↔
-        i ∈ frozenBuyers M A ∧ ∃ g ∈ S, M.utility i g = 1 ∧
-          ∀ g' ∉ A, M.utility i g' = 1 → p g ≤ p g' := by
-    intro q hq_agree hq_gt i
-    rw [mem_buyerNeighborhood]
-    constructor
-    · rintro ⟨g, hgS, heq⟩
-      have hgA : g ∉ A := (Finset.mem_sdiff.1 (hSf hgS)).2
-      obtain ⟨hpg_pos, hpg_le⟩ := hinv.frozen_price g hgA
-      have hu1 : M.utility i g = 1 := by
-        rcases h01 i g with h0 | h1
-        · exfalso
-          obtain ⟨g₁, hg₁_pos⟩ := hnd.buyer_nonsatiated i
-          have hg₁_one : M.utility i g₁ = 1 := utility_eq_one_of_pos h01 hg₁_pos
-          have hq₁_pos : 0 < q g₁ := by
-            by_cases h1A : g₁ ∈ A
-            · linarith [hq_gt g₁ h1A, hinv.prev_nonneg]
-            · rw [hq_agree g₁ h1A]; exact (hinv.frozen_price g₁ h1A).1
-          have hle := heq g₁
-          rw [bangPerBuck_eq, bangPerBuck_eq, h0, zero_div, hg₁_one] at hle
-          exact not_lt_of_ge hle (div_pos one_pos hq₁_pos)
-        · exact h1
-      refine ⟨Finset.mem_filter.2 ⟨Finset.mem_univ i, g, hgA, hu1⟩, g, hgS, hu1,
-        fun g' hg'A hu' => ?_⟩
-      have hle := heq g'
-      rw [bangPerBuck_eq, bangPerBuck_eq, hq_agree g hgA, hq_agree g' hg'A, hu1, hu'] at hle
-      exact (one_div_le_one_div (hinv.frozen_price g' hg'A).1 hpg_pos).1 hle
-    · rintro ⟨_, g, hgS, hu1, hmin⟩
-      have hgA : g ∉ A := (Finset.mem_sdiff.1 (hSf hgS)).2
-      obtain ⟨hpg_pos, hpg_le⟩ := hinv.frozen_price g hgA
-      refine ⟨g, hgS, fun g' => ?_⟩
-      rw [bangPerBuck_eq, bangPerBuck_eq, hq_agree g hgA, hu1]
-      rcases h01 i g' with h0 | h1
-      · rw [h0, zero_div]; exact div_nonneg zero_le_one hpg_pos.le
-      · rw [h1]
-        by_cases hg'A : g' ∈ A
-        · exact one_div_le_one_div_of_le hpg_pos (hpg_le.trans (hq_gt g' hg'A).le)
-        · rw [hq_agree g' hg'A]
-          exact one_div_le_one_div_of_le hpg_pos (hmin g' hg'A h1)
-  have heq : M.buyerNeighborhood p' S = M.buyerNeighborhood (auxPrice A p prevPrice) S := by
-    ext i
-    rw [hmem_iff p' hagree hgt i,
-      hmem_iff (auxPrice A p prevPrice) (fun g hg => by simp [auxPrice, hg])
-        (fun g hg => by simp [auxPrice, hg]) i]
-  have hsub : M.buyerNeighborhood p' S ⊆ frozenBuyers M A := fun i hi =>
-    ((hmem_iff p' hagree hgt i).1 hi).1
-  exact ⟨heq, hsub⟩
+        ∃ g ∈ S, M.utility i g = 1 ∧ ∀ g' ∉ A, M.utility i g' = 1 → p g ≤ p g' := by
+    intro q hq hqgt i
+    rw [mem_buyerNeighborhood_iff hnd h01 (pos_of_frozen_agree hinv hq hqgt)]
+    refine exists_congr fun g => and_congr_right fun hgS => and_congr_right fun _ => ?_
+    have hgA : g ∉ A := (Finset.mem_sdiff.1 (hSf hgS)).2
+    rw [hq g hgA]
+    refine ⟨fun h g' hg'A hu' => hq g' hg'A ▸ h g' hu', fun h g' hu' => ?_⟩
+    by_cases hg'A : g' ∈ A
+    · exact (hinv.frozen_price g hgA).2.trans (hqgt g' hg'A).le
+    · exact hq g' hg'A ▸ h g' hg'A hu'
+  refine ⟨Finset.ext fun i => (hmem_iff p' hagree hgt i).trans
+    (hmem_iff _ (fun _ hg => ite_eq_right hg) (fun _ => auxPrice_gt) i).symm, fun i hi => ?_⟩
+  obtain ⟨g, hgS, hu, -⟩ := (hmem_iff p' hagree hgt i).1 hi
+  exact mem_desirers.2 ⟨g, hSf hgS, hu⟩
+
+omit [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G] in
+private theorem goodValue_eq_mul_of_eqOn {M : LinearFisherMarket I G} {q : G → ℝ} {c : ℝ}
+    {S : Finset G} (h : ∀ g ∈ S, q g = c) : M.goodValue q S = c * ∑ g ∈ S, M.supply g := by
+  rw [goodValue, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun g hg => by rw [h g hg]
 
 private theorem zeroOneInv_empty {M : LinearFisherMarket I G}
     (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities)
@@ -295,20 +266,18 @@ private theorem zeroOneInv_empty {M : LinearFisherMarket I G}
       M.SatisfiesInvariant p := by
   have hp_pos : ∀ g, 0 < p g := fun g => (hinv.frozen_price g (by simp)).1
   have haux_eq : auxPrice ∅ p prevPrice = p := by funext g; simp [auxPrice]
-  have hfb : frozenBuyers M ∅ = Finset.univ := by
-    ext i
-    simp only [frozenBuyers, Finset.mem_filter, Finset.mem_univ, true_and, iff_true,
-      Finset.notMem_empty, not_false_eq_true]
-    obtain ⟨g, hg⟩ := hnd.buyer_nonsatiated i
-    exact ⟨g, utility_eq_one_of_pos h01 hg⟩
-  have hclear : M.goodValue p Finset.univ = M.budgetSum Finset.univ := by
-    simpa [hfb] using hinv.frozen_clear
-  have hsat : M.SatisfiesInvariant p := by
-    rw [satisfiesInvariant_iff (fun g => (hp_pos g).le)]
-    intro S
-    have h := hinv.frozen_inv S (by simp)
-    rwa [haux_eq] at h
-  exact ⟨hp_pos, hclear, hsat⟩
+  have hfb : desirers M Finset.univ = Finset.univ :=
+    Finset.eq_univ_of_forall fun i => by
+      obtain ⟨g, hg⟩ := hnd.buyer_nonsatiated i
+      exact mem_desirers.2 ⟨g, Finset.mem_univ g, utility_eq_one_of_pos h01 hg⟩
+  refine ⟨hp_pos, by simpa [hfb] using hinv.frozen_clear, ?_⟩
+  rw [satisfiesInvariant_iff (fun g => (hp_pos g).le)]
+  intro S
+  simpa [haux_eq] using hinv.frozen_inv S (by simp)
+
+private theorem zeroOnePriceLoop_empty (M : LinearFisherMarket I G) (fuel : ℕ) (p : G → ℝ)
+    (prevPrice : ℝ) : zeroOnePriceLoop M fuel ∅ p prevPrice = pure (p, 0) := by
+  cases fuel <;> simp [zeroOnePriceLoop]
 
 private theorem zeroOnePriceLoop_spec {M : LinearFisherMarket I G}
     (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities)
@@ -328,309 +297,147 @@ private theorem zeroOnePriceLoop_spec {M : LinearFisherMarket I G}
   induction fuel with
   | zero =>
     intro A p prevPrice hinv hcard
-    have hA : A = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hcard)
-    subst hA
+    obtain rfl := Finset.card_eq_zero.1 (Nat.le_zero.1 hcard)
     obtain ⟨hp_pos, hclear, hsat⟩ := zeroOneInv_empty hnd h01 hinv
-    exact ⟨hp_pos, hclear, hsat, le_rfl, by simp [zeroOnePriceLoop, FreeM.countQueries]⟩
+    rw [zeroOnePriceLoop_empty]
+    exact ⟨hp_pos, hclear, hsat, le_rfl, Nat.zero_le _⟩
   | succ fuel ih =>
     intro A p prevPrice hinv hcard
-    by_cases hA_empty : A = ∅
-    · subst hA_empty
-      have hres : zeroOnePriceLoop M (fuel + 1) ∅ p prevPrice = pure (p, 0) := by
-        simp [zeroOnePriceLoop]
-      rw [hres]
-      obtain ⟨hp_pos, hclear, hsat⟩ := zeroOneInv_empty hnd h01 hinv
-      exact ⟨hp_pos, hclear, hsat, le_rfl, by simp [FreeM.countQueries]⟩
-    · have hA_ne : A.Nonempty := Finset.ne_empty_iff_nonempty.1 hA_empty
-      set pCur := auxPrice A p prevPrice
-      have hprev1_pos : 0 < prevPrice + 1 := by linarith [hinv.prev_nonneg]
-      have hpCur_pos : ∀ g ∈ A, 0 < pCur g * M.supply g := fun g hg => by
-        simp only [pCur, auxPrice, hg, ↓reduceIte]
-        exact mul_pos hprev1_pos (hnd.supply_pos g)
-      obtain ⟨hft_eval, hft_q⟩ := findTightSetProgram_spec hA_ne hpCur_pos horacle
-      set xRatio := M.minTightRatio pCur A hA_ne
-      set SStar := M.tightSetAtMinRatio pCur A hA_ne
-      obtain ⟨hS_sub, hS_ne, hS_tight, hS_max⟩ := tightSetAtMinRatio_spec hA_ne hpCur_pos
-      set newPrice := xRatio * (prevPrice + 1)
-      set A' := A \ SStar
-      set p' : G → ℝ := fun g => if g ∈ SStar then newPrice else p g
-      have hgoodVal_S : ∀ S ⊆ A, M.goodValue pCur S = (prevPrice + 1) * ∑ g ∈ S, M.supply g := by
-        intro S hSA
-        rw [goodValue, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun g hg => ?_
-        simp [pCur, auxPrice, hSA hg]
-      have hsup_SStar_pos : 0 < ∑ g ∈ SStar, M.supply g := by
-        obtain ⟨g₀, hg₀⟩ := hS_ne
-        exact lt_of_lt_of_le (hnd.supply_pos g₀)
-          (Finset.single_le_sum (fun g _ => M.supply_nonneg g) hg₀)
-      have hprev_lt_new : prevPrice < newPrice := by
-        have hgap := hinv.active_gap SStar hS_sub hS_ne
-        rw [← buyerNeighborhood_auxPrice_active hnd h01 hinv hS_sub] at hgap
-        rw [← hS_tight, hgoodVal_S SStar hS_sub] at hgap
-        have hmul : prevPrice * ∑ g ∈ SStar, M.supply g < newPrice * ∑ g ∈ SStar, M.supply g := by
-          simpa [newPrice, mul_assoc] using hgap
-        exact lt_of_mul_lt_mul_right hmul hsup_SStar_pos.le
-      have hnew_pos : 0 < newPrice := lt_of_le_of_lt hinv.prev_nonneg hprev_lt_new
-      have hfb' : frozenBuyers M A' = frozenBuyers M A ∪ M.buyerNeighborhood pCur SStar := by
-        rw [buyerNeighborhood_auxPrice_active hnd h01 hinv hS_sub]
-        ext i
-        simp only [frozenBuyers, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-          Finset.mem_sdiff, A']
-        constructor
-        · rintro ⟨g, hgA', hu1⟩
-          by_cases hf : ∃ g₀ ∉ A, M.utility i g₀ = 1
-          · exact Or.inl hf
-          · right
-            refine ⟨hf, g, ?_, hu1⟩
-            by_cases hgA : g ∈ A
-            · by_contra hgS
-              exact hgA' ⟨hgA, hgS⟩
-            · exact absurd ⟨g, hgA, hu1⟩ hf
-        · rintro (⟨g, hgA, hu1⟩ | ⟨_, g, hgS, hu1⟩)
-          · exact ⟨g, fun h => hgA h.1, hu1⟩
-          · exact ⟨g, fun h => h.2 hgS, hu1⟩
-      have hdisj_fb : Disjoint (frozenBuyers M A) (M.buyerNeighborhood pCur SStar) := by
-        rw [buyerNeighborhood_auxPrice_active hnd h01 hinv hS_sub]
-        rw [Finset.disjoint_left]
-        intro i hi hmem
-        exact (Finset.mem_sdiff.1 (Finset.mem_filter.1 hmem).1).2 hi
-      have hinv' : ZeroOneInv M A' p' newPrice := by
-        have hfrozen'_eq : Finset.univ \ A' = (Finset.univ \ A) ∪ SStar := by
-          ext g
-          simp only [A', Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_union]
-          by_cases hgS : g ∈ SStar
-          · simp [hgS]
-          · simp [hgS]
-        have hdisj_fS : Disjoint (Finset.univ \ A) SStar := by
-          rw [Finset.disjoint_left]
-          intro g hg hf
-          exact (Finset.mem_sdiff.1 hg).2 (hS_sub hf)
-        refine ⟨hnew_pos.le, ?_, ?_, ?_, ?_⟩
-        · intro g hgA'
-          by_cases hgS : g ∈ SStar
-          · simp [p', hgS, hnew_pos]
-          · have hgA : g ∉ A := fun h => hgA' (Finset.mem_sdiff.2 ⟨h, hgS⟩)
-            obtain ⟨hp_pos, hp_le⟩ := hinv.frozen_price g hgA
-            simp only [p', hgS, ↓reduceIte]
-            exact ⟨hp_pos, hp_le.trans hprev_lt_new.le⟩
-        · rw [hfrozen'_eq, goodValue, Finset.sum_union hdisj_fS, hfb', budgetSum,
-            Finset.sum_union hdisj_fb]
-          have h1 : ∑ g ∈ Finset.univ \ A, p' g * M.supply g = M.goodValue p (Finset.univ \ A) := by
-            refine Finset.sum_congr rfl fun g hg => ?_
-            have hgS : g ∉ SStar := Finset.disjoint_left.1 hdisj_fS hg
-            simp [p', hgS]
-          have h2 : ∑ g ∈ SStar, p' g * M.supply g =
-              M.budgetSum (M.buyerNeighborhood pCur SStar) := by
-            calc ∑ g ∈ SStar, p' g * M.supply g
-                = newPrice * ∑ g ∈ SStar, M.supply g := by
-                    rw [Finset.mul_sum]
-                    refine Finset.sum_congr rfl fun g hg => by simp [p', hg]
-              _ = xRatio * M.goodValue pCur SStar := by
-                    rw [hgoodVal_S SStar hS_sub]; simp only [newPrice]; ring
-              _ = M.budgetSum (M.buyerNeighborhood pCur SStar) := hS_tight
-          rw [h1, h2, hinv.frozen_clear]
-          rfl
-        · intro S hSf'
-          set S₁ := S ∩ (Finset.univ \ A)
-          set S₂ := S ∩ SStar
-          have hS_union : S = S₁ ∪ S₂ := by
-            ext g
-            simp only [S₁, S₂, Finset.mem_union, Finset.mem_inter]
-            constructor
-            · intro hg
-              have hmem := hfrozen'_eq ▸ hSf' hg
-              rcases Finset.mem_union.1 hmem with h1 | h2
-              · exact Or.inl ⟨hg, h1⟩
-              · exact Or.inr ⟨hg, h2⟩
-            · rintro (⟨hg, _⟩ | ⟨hg, _⟩) <;> exact hg
-          have hdisj_S12 : Disjoint S₁ S₂ :=
-            hdisj_fS.mono Finset.inter_subset_right Finset.inter_subset_right
-          set pCur' := auxPrice A' p' newPrice
-          have hpCur'_agree : ∀ g ∉ A, pCur' g = p g := by
-            intro g hgA
-            have hgA' : g ∉ A' := fun h => hgA (Finset.mem_sdiff.1 h).1
-            have hgS : g ∉ SStar := fun h => hgA (hS_sub h)
-            simp [pCur', auxPrice, hgA', p', hgS]
-          have hpCur'_gt : ∀ g ∈ A, prevPrice < pCur' g := by
-            intro g hgA
-            by_cases hgS : g ∈ SStar
-            · have hgA' : g ∉ A' := fun h => (Finset.mem_sdiff.1 h).2 hgS
-              simp [pCur', auxPrice, hgA', p', hgS, hprev_lt_new]
-            · have hgA' : g ∈ A' := Finset.mem_sdiff.2 ⟨hgA, hgS⟩
-              simp only [pCur', auxPrice, hgA', ↓reduceIte]
-              linarith
-          obtain ⟨hnb1_eq, hnb1_sub⟩ := buyerNeighborhood_frozen_eq hnd h01 hinv
-            hpCur'_agree hpCur'_gt Finset.inter_subset_right
-          have hnb2_sub : M.buyerNeighborhood pCur S₂ ⊆ M.buyerNeighborhood pCur' S₂ := by
-            intro i hi
-            rw [buyerNeighborhood_auxPrice_active hnd h01 hinv
-              (Finset.inter_subset_right.trans hS_sub)] at hi
-            obtain ⟨hi_nf, g, hgS₂, hu1⟩ := Finset.mem_filter.1 hi
-            have hi_nf' : i ∉ frozenBuyers M A := (Finset.mem_sdiff.1 hi_nf).2
-            have hgSStar : g ∈ SStar := (Finset.mem_inter.1 hgS₂).2
-            have hgA' : g ∉ A' := fun h => (Finset.mem_sdiff.1 h).2 hgSStar
-            have hpg' : pCur' g = newPrice := by simp [pCur', auxPrice, hgA', p', hgSStar]
-            rw [mem_buyerNeighborhood]
-            refine ⟨g, hgS₂, fun g' => ?_⟩
-            rw [bangPerBuck_eq, bangPerBuck_eq, hpg', hu1]
-            rcases h01 i g' with h0 | h1
-            · rw [h0, zero_div]; exact div_nonneg zero_le_one hnew_pos.le
-            · rw [h1]
-              have hg'A : g' ∈ A := by
-                by_contra hnotA
-                exact hi_nf' (Finset.mem_filter.2 ⟨Finset.mem_univ i, g', hnotA, h1⟩)
-              have hle_p : newPrice ≤ pCur' g' := by
-                by_cases hg'S : g' ∈ SStar
-                · have hg'A' : g' ∉ A' := fun h => (Finset.mem_sdiff.1 h).2 hg'S
-                  simp [pCur', auxPrice, hg'A', p', hg'S]
-                · have hg'A' : g' ∈ A' := Finset.mem_sdiff.2 ⟨hg'A, hg'S⟩
-                  simp [pCur', auxPrice, hg'A']
-              exact one_div_le_one_div_of_le hnew_pos hle_p
-          have hdisj_nb :
-              Disjoint (M.buyerNeighborhood pCur' S₁) (M.buyerNeighborhood pCur S₂) := by
-            rw [Finset.disjoint_left]
-            intro i hi1 hi2
-            have hf1 : i ∈ frozenBuyers M A := hnb1_sub hi1
-            have hsub2 : M.buyerNeighborhood pCur S₂ ⊆ M.buyerNeighborhood pCur SStar := by
-              intro j hj
-              rw [mem_buyerNeighborhood] at hj ⊢
-              obtain ⟨g, hg, he⟩ := hj
-              exact ⟨g, (Finset.mem_inter.1 hg).2, he⟩
-            exact Finset.disjoint_left.1 hdisj_fb hf1 (hsub2 hi2)
-          have hgv1 : M.goodValue p' S₁ ≤ M.budgetSum (M.buyerNeighborhood pCur' S₁) := by
-            have heq_gv : M.goodValue p' S₁ = M.goodValue p S₁ := by
-              refine Finset.sum_congr rfl fun g hg => ?_
-              have hgS : g ∉ SStar := Finset.disjoint_left.1 hdisj_fS (Finset.mem_inter.1 hg).2
-              simp [p', hgS]
-            rw [heq_gv, hnb1_eq]
-            exact hinv.frozen_inv S₁ Finset.inter_subset_right
-          have hgv2 : M.goodValue p' S₂ ≤ M.budgetSum (M.buyerNeighborhood pCur S₂) := by
-            have hS₂A : S₂ ⊆ A := Finset.inter_subset_right.trans hS_sub
-            have heq_gv : M.goodValue p' S₂ = xRatio * M.goodValue pCur S₂ := by
-              calc M.goodValue p' S₂
-                  = newPrice * ∑ g ∈ S₂, M.supply g := by
-                      rw [goodValue, Finset.mul_sum]
-                      refine Finset.sum_congr rfl fun g hg => by
-                        simp [p', (Finset.mem_inter.1 hg).2]
-                _ = xRatio * M.goodValue pCur S₂ := by
-                      rw [hgoodVal_S S₂ hS₂A]; simp only [newPrice]; ring
-            rw [heq_gv]
-            exact minTightRatio_mul_goodValue_le hA_ne hpCur_pos hS₂A
-          have hunion_sub : M.buyerNeighborhood pCur' S₁ ∪ M.buyerNeighborhood pCur S₂ ⊆
-              M.buyerNeighborhood pCur' S := by
-            intro i hi
-            rw [hS_union]
-            rcases Finset.mem_union.1 hi with h1 | h2
-            · rw [mem_buyerNeighborhood] at h1 ⊢
-              obtain ⟨g, hg, he⟩ := h1
-              exact ⟨g, Finset.mem_union_left _ hg, he⟩
-            · have h2' := hnb2_sub h2
-              rw [mem_buyerNeighborhood] at h2' ⊢
-              obtain ⟨g, hg, he⟩ := h2'
-              exact ⟨g, Finset.mem_union_right _ hg, he⟩
-          calc M.goodValue p' S
-              = M.goodValue p' S₁ + M.goodValue p' S₂ := by
-                  rw [hS_union, goodValue, Finset.sum_union hdisj_S12]; rfl
-            _ ≤ M.budgetSum (M.buyerNeighborhood pCur' S₁) +
-                  M.budgetSum (M.buyerNeighborhood pCur S₂) := add_le_add hgv1 hgv2
-            _ = M.budgetSum (M.buyerNeighborhood pCur' S₁ ∪ M.buyerNeighborhood pCur S₂) := by
-                  rw [budgetSum, budgetSum, budgetSum, ← Finset.sum_union hdisj_nb]
-            _ ≤ M.budgetSum (M.buyerNeighborhood pCur' S) :=
-                  Finset.sum_le_sum_of_subset_of_nonneg hunion_sub
-                    fun i _ _ => M.budget_nonneg i
-        · intro S hSA' hSne
-          have hSA : S ⊆ A := hSA'.trans Finset.sdiff_subset
-          have hdisj_SS : Disjoint SStar S := by
-            rw [Finset.disjoint_right]
-            intro g hgS
-            exact (Finset.mem_sdiff.1 (hSA' hgS)).2
-          have hU_sub : SStar ∪ S ⊆ A := Finset.union_subset hS_sub hSA
-          have hU_not_sub : ¬ (SStar ∪ S ⊆ SStar) := by
-            intro hsub
-            obtain ⟨g, hgS⟩ := hSne
-            exact (Finset.mem_sdiff.1 (hSA' hgS)).2 (hsub (Finset.mem_union_right _ hgS))
-          have hle_U := minTightRatio_mul_goodValue_le hA_ne hpCur_pos hU_sub
-          have hne_U : xRatio * M.goodValue pCur (SStar ∪ S) ≠
-              M.budgetSum (M.buyerNeighborhood pCur (SStar ∪ S)) :=
-            fun heq => hU_not_sub (hS_max (SStar ∪ S) hU_sub heq)
-          have hlt_U : xRatio * M.goodValue pCur (SStar ∪ S) <
-              M.budgetSum (M.buyerNeighborhood pCur (SStar ∪ S)) :=
-            lt_of_le_of_ne hle_U hne_U
-          have hnb_split : M.buyerNeighborhood pCur (SStar ∪ S) =
-              M.buyerNeighborhood pCur SStar ∪
-                ((Finset.univ \ frozenBuyers M A').filter fun i => ∃ g ∈ S, M.utility i g = 1) := by
-            rw [buyerNeighborhood_auxPrice_active hnd h01 hinv hU_sub,
-              buyerNeighborhood_auxPrice_active hnd h01 hinv hS_sub, hfb',
-              buyerNeighborhood_auxPrice_active hnd h01 hinv hS_sub]
-            ext i
-            simp only [Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ, true_and,
-              Finset.mem_union, not_or]
-            constructor
-            · rintro ⟨hnf, g, hgU, hu1⟩
-              rcases hgU with hg1 | hg2
-              · exact Or.inl ⟨hnf, g, hg1, hu1⟩
-              · by_cases h1 : ∃ g₁ ∈ SStar, M.utility i g₁ = 1
-                · exact Or.inl ⟨hnf, h1⟩
-                · exact Or.inr ⟨⟨hnf, fun h => h1 h.2⟩, g, hg2, hu1⟩
-            · rintro (⟨hnf, g, hg1, hu1⟩ | ⟨⟨hnf, _⟩, g, hg2, hu1⟩)
-              · exact ⟨hnf, g, Or.inl hg1, hu1⟩
-              · exact ⟨hnf, g, Or.inr hg2, hu1⟩
-          have hdisj_nbU : Disjoint (M.buyerNeighborhood pCur SStar)
-              ((Finset.univ \ frozenBuyers M A').filter fun i => ∃ g ∈ S, M.utility i g = 1) := by
-            rw [Finset.disjoint_left]
-            intro i hi1 hi2
-            have hf' : i ∈ frozenBuyers M A' := hfb'.symm ▸ Finset.mem_union_right _ hi1
-            exact (Finset.mem_sdiff.1 (Finset.mem_filter.1 hi2).1).2 hf'
-          rw [hnb_split, budgetSum, Finset.sum_union hdisj_nbU, hgoodVal_S (SStar ∪ S) hU_sub,
-            Finset.sum_union hdisj_SS] at hlt_U
-          have hS_eq' : xRatio * ((prevPrice + 1) * ∑ g ∈ SStar, M.supply g) =
-              ∑ i ∈ M.buyerNeighborhood pCur SStar, M.budget i := by
-            rw [← hgoodVal_S SStar hS_sub]; exact hS_tight
-          have hexp : xRatio * ((prevPrice + 1) * (∑ x ∈ SStar, M.supply x + ∑ x ∈ S, M.supply x)) =
-              xRatio * ((prevPrice + 1) * ∑ x ∈ SStar, M.supply x) +
-                xRatio * ((prevPrice + 1) * ∑ x ∈ S, M.supply x) := by ring
-          have hgoal : newPrice * ∑ g ∈ S, M.supply g =
-              xRatio * ((prevPrice + 1) * ∑ g ∈ S, M.supply g) := by
-            simp only [newPrice]; ring
-          rw [hgoal, budgetSum]
-          linarith
-      have hcard_lt : A'.card < A.card := by
-        have hsub : A' ⊂ A := Finset.sdiff_ssubset hS_sub hS_ne
-        exact Finset.card_lt_card hsub
-      have hcard' : A'.card ≤ fuel := by omega
-      obtain ⟨hp_pos, hclear, hsat, hrounds, hq_tail⟩ := ih A' p' newPrice hinv' hcard'
-      have hstep_eq : zeroOnePriceLoop M (fuel + 1) A p prevPrice = (do
-          let res ← M.findTightSetProgram pCur A
-          let newPrice := res.1 * (prevPrice + 1)
-          let p' := fun g => if g ∈ res.2 then newPrice else p g
-          let tail ← zeroOnePriceLoop M fuel (A \ res.2) p' newPrice
-          pure (tail.1, tail.2 + 1)) := by
-        simp [zeroOnePriceLoop, hA_empty, pCur]
-      rw [hstep_eq]
-      have heval : (zeroOnePriceLoop M (fuel + 1) A p prevPrice).eval oracle =
-          ((zeroOnePriceLoop M fuel A' p' newPrice).eval oracle |>.1,
-           ((zeroOnePriceLoop M fuel A' p' newPrice).eval oracle |>.2) + 1) := by
-        rw [hstep_eq]
-        simp [FreeM.eval_bind, hft_eval, A', p', newPrice]
-      have hcount : (zeroOnePriceLoop M (fuel + 1) A p prevPrice).countQueries oracle =
-          (M.findTightSetProgram pCur A).countQueries oracle +
-            (zeroOnePriceLoop M fuel A' p' newPrice).countQueries oracle := by
-        rw [hstep_eq]
-        simp [FreeM.countQueries_bind, hft_eval, A', p', newPrice]
-      rw [← hstep_eq, heval, hcount]
-      have htri : A.card + A'.card * (A'.card + 1) / 2 ≤ A.card * (A.card + 1) / 2 := by
-        have hk : A'.card ≤ A.card - 1 := by omega
-        have h1 : A'.card * (A'.card + 1) ≤ (A.card - 1) * A.card := by
-          have : A'.card + 1 ≤ A.card := by omega
-          exact Nat.mul_le_mul hk this
-        have h2 : A'.card * (A'.card + 1) / 2 ≤ (A.card - 1) * A.card / 2 :=
-          Nat.div_le_div_right h1
-        have h3 : 2 * A.card + (A.card - 1) * A.card = A.card * (A.card + 1) := by
-          cases hAc : A.card with
-          | zero => omega
-          | succ m => simp only [Nat.add_sub_cancel]; ring
-        omega
-      exact ⟨hp_pos, hclear, hsat, by omega, le_trans (Nat.add_le_add hft_q hq_tail) htri⟩
+    rcases A.eq_empty_or_nonempty with rfl | hA_ne
+    · obtain ⟨hp_pos, hclear, hsat⟩ := zeroOneInv_empty hnd h01 hinv
+      rw [zeroOnePriceLoop_empty]
+      exact ⟨hp_pos, hclear, hsat, le_rfl, Nat.zero_le _⟩
+    set pCur := auxPrice A p prevPrice with hpCur
+    have hprev1_pos : 0 < prevPrice + 1 := by linarith [hinv.prev_nonneg]
+    have hpCur_pos : ∀ g ∈ A, 0 < pCur g * M.supply g := fun g hg => by
+      rw [hpCur, auxPrice, ite_eq_left hg]
+      exact mul_pos hprev1_pos (hnd.supply_pos g)
+    obtain ⟨hft_eval, hft_q⟩ := findTightSetProgram_spec hA_ne hpCur_pos horacle
+    set xRatio := M.minTightRatio pCur A hA_ne
+    set SStar := M.tightSetAtMinRatio pCur A hA_ne
+    obtain ⟨hS_sub, hS_ne, hS_tight, hS_max⟩ := tightSetAtMinRatio_spec hA_ne hpCur_pos
+    set newPrice := xRatio * (prevPrice + 1) with hnew
+    set A' := A \ SStar
+    set p' : G → ℝ := fun g => if g ∈ SStar then newPrice else p g
+    set F := desirers M (Finset.univ \ A)
+    have hF : ∀ S ⊆ A, M.buyerNeighborhood pCur S = desirers M S \ F := fun _ hSA =>
+      buyerNeighborhood_active hnd h01 hinv (q := pCur) (fun _ hg => ite_eq_right hg)
+        (lt_add_one _) (fun _ hg => (ite_eq_left hg).ge) fun _ hg => ite_eq_left (hSA hg)
+    have hgv_pCur : ∀ S ⊆ A, M.goodValue pCur S = (prevPrice + 1) * ∑ g ∈ S, M.supply g :=
+      fun S hSA => goodValue_eq_mul_of_eqOn fun g hg => ite_eq_left (hSA hg)
+    have hgv_p' : ∀ S ⊆ SStar, M.goodValue p' S = xRatio * M.goodValue pCur S := fun S hS => by
+      rw [goodValue_eq_mul_of_eqOn fun g hg => ite_eq_left (hS hg), hgv_pCur _ (hS.trans hS_sub),
+        hnew, mul_assoc]
+    -- The tight set `S*` clears at `newPrice` against the remaining buyers desiring it.
+    have hS_clear : newPrice * ∑ g ∈ SStar, M.supply g = M.budgetSum (desirers M SStar \ F) := by
+      rw [← hF _ hS_sub, ← hS_tight, hgv_pCur _ hS_sub, hnew, mul_assoc]
+    have hprev_lt_new : prevPrice < newPrice :=
+      lt_of_mul_lt_mul_right ((hinv.active_gap SStar hS_sub hS_ne).trans_eq hS_clear.symm)
+        (Finset.sum_nonneg fun g _ => M.supply_nonneg g)
+    have hnew_pos : 0 < newPrice := hinv.prev_nonneg.trans_lt hprev_lt_new
+    have hdisj_fS : Disjoint (Finset.univ \ A) SStar :=
+      Finset.disjoint_left.2 fun g hg hgS => (Finset.mem_sdiff.1 hg).2 (hS_sub hgS)
+    have hfrozen' : Finset.univ \ A' = (Finset.univ \ A) ∪ SStar := by
+      ext g
+      simp [A']
+      tauto
+    have hF' : desirers M (Finset.univ \ A') = F ∪ desirers M SStar := by
+      rw [hfrozen', desirers_union]
+    -- The next auxiliary prices `pCur'` agree with `p` off `A` and are at least `newPrice` on `A`.
+    set pCur' := auxPrice A' p' newPrice
+    have hpCur'_S : ∀ g ∈ SStar, pCur' g = newPrice := fun g hg => by
+      simp [pCur', auxPrice, p', A', hg]
+    have hpCur'_agree : ∀ g ∉ A, pCur' g = p g := fun g hg => by
+      have hgS : g ∉ SStar := fun h => hg (hS_sub h)
+      simp [pCur', auxPrice, p', A', hg, hgS]
+    have hpCur'_ge : ∀ g ∈ A, newPrice ≤ pCur' g := fun g hg => by
+      by_cases hgS : g ∈ SStar
+      · exact (hpCur'_S g hgS).ge
+      · simp [pCur', auxPrice, p', A', hg, hgS]
+    have hinv' : ZeroOneInv M A' p' newPrice := by
+      refine ⟨hnew_pos.le, fun g hgA' => ?_, ?_, fun S hSf' => ?_, fun S hSA' hSne => ?_⟩
+      · by_cases hgS : g ∈ SStar
+        · simp [p', hgS, hnew_pos]
+        · have hgA : g ∉ A := fun h => hgA' (Finset.mem_sdiff.2 ⟨h, hgS⟩)
+          simp only [p', hgS, ↓reduceIte]
+          exact ⟨(hinv.frozen_price g hgA).1, (hinv.frozen_price g hgA).2.trans hprev_lt_new.le⟩
+      · have h1 : M.goodValue p' (Finset.univ \ A) = M.goodValue p (Finset.univ \ A) :=
+          Finset.sum_congr rfl fun g hg => by simp [p', Finset.disjoint_left.1 hdisj_fS hg]
+        rw [hF', ← Finset.union_sdiff_self_eq_union, budgetSum,
+          Finset.sum_union Finset.disjoint_sdiff, hfrozen', goodValue, Finset.sum_union hdisj_fS,
+          ← goodValue, ← goodValue, h1, hinv.frozen_clear, hgv_p' _ subset_rfl, hS_tight,
+          hF _ hS_sub]
+        rfl
+      · -- Split `S` into its part `S ∩ S*` frozen this round and its part `S \ S*` frozen before.
+        have hS₁ : S \ SStar ⊆ Finset.univ \ A := fun g hg => by
+          obtain ⟨hgS, hgS'⟩ := Finset.mem_sdiff.1 hg
+          exact (Finset.mem_union.1 (hfrozen' ▸ hSf' hgS)).resolve_right hgS'
+        have hS₂ : S ∩ SStar ⊆ A := Finset.inter_subset_right.trans hS_sub
+        obtain ⟨hnb1_eq, hnb1_sub⟩ :=
+          buyerNeighborhood_frozen_eq hnd h01 hinv hpCur'_agree
+            (fun g hg => hprev_lt_new.trans_le (hpCur'_ge g hg)) hS₁
+        -- On `S ∩ S*` the neighbourhood at `pCur'` is the one at `pCur`: the same remaining buyers.
+        have hnb2 : M.buyerNeighborhood pCur' (S ∩ SStar) = M.buyerNeighborhood pCur (S ∩ SStar) :=
+          (buyerNeighborhood_active hnd h01 hinv hpCur'_agree hprev_lt_new hpCur'_ge
+            fun g hg => hpCur'_S g (Finset.mem_inter.1 hg).2).trans (hF _ hS₂).symm
+        have hdisj : Disjoint (M.buyerNeighborhood pCur' (S ∩ SStar))
+            (M.buyerNeighborhood pCur' (S \ SStar)) := by
+          rw [hnb2, hF _ hS₂]
+          exact Finset.sdiff_disjoint.mono_right hnb1_sub
+        have hN' : M.buyerNeighborhood pCur' S =
+            M.buyerNeighborhood pCur' (S ∩ SStar) ∪ M.buyerNeighborhood pCur' (S \ SStar) := by
+          conv_lhs => rw [← (Finset.union_comm _ _).trans (Finset.sdiff_union_inter S SStar)]
+          exact bipNbr_union _ _ (S ∩ SStar) (S \ SStar)
+        calc M.goodValue p' S
+            = M.goodValue p' (S ∩ SStar) + M.goodValue p' (S \ SStar) :=
+              (Finset.sum_inter_add_sum_sdiff S SStar _).symm
+          _ ≤ M.budgetSum (M.buyerNeighborhood pCur' (S ∩ SStar)) +
+                M.budgetSum (M.buyerNeighborhood pCur' (S \ SStar)) := by
+              gcongr ?_ + ?_
+              · rw [hgv_p' _ Finset.inter_subset_right, hnb2]
+                exact minTightRatio_mul_goodValue_le hA_ne hpCur_pos hS₂
+              · have heq_gv : M.goodValue p' (S \ SStar) = M.goodValue p (S \ SStar) :=
+                  Finset.sum_congr rfl fun g hg => by simp [p', (Finset.mem_sdiff.1 hg).2]
+                rw [heq_gv, hnb1_eq]
+                exact hinv.frozen_inv _ hS₁
+          _ = M.budgetSum (M.buyerNeighborhood pCur' S) := by
+              rw [hN']
+              exact (Finset.sum_union hdisj).symm
+      · -- `S* ∪ S` is not tight at `x*`, so `S` is over-demanded at `newPrice`.
+        have hSA : S ⊆ A := hSA'.trans Finset.sdiff_subset
+        have hdisj_SS : Disjoint SStar S :=
+          Finset.disjoint_right.2 fun g hg => (Finset.mem_sdiff.1 (hSA' hg)).2
+        have hU_sub : SStar ∪ S ⊆ A := Finset.union_subset hS_sub hSA
+        have hlt_U : xRatio * M.goodValue pCur (SStar ∪ S) <
+            M.budgetSum (M.buyerNeighborhood pCur (SStar ∪ S)) :=
+          (minTightRatio_mul_goodValue_le hA_ne hpCur_pos hU_sub).lt_of_ne fun heq => by
+            obtain ⟨g, hg⟩ := hSne
+            exact Finset.disjoint_right.1 hdisj_SS hg
+              (hS_max _ hU_sub heq (Finset.mem_union_right _ hg))
+        have hsplit : M.buyerNeighborhood pCur (SStar ∪ S) =
+            (desirers M SStar \ F) ∪ (desirers M S \ (F ∪ desirers M SStar)) := by
+          rw [hF _ hU_sub, desirers_union]
+          ext i
+          simp only [Finset.mem_union, Finset.mem_sdiff]
+          tauto
+        have hdisj : Disjoint (desirers M SStar \ F) (desirers M S \ (F ∪ desirers M SStar)) :=
+          Finset.disjoint_left.2 fun i h1 h2 =>
+            (Finset.mem_sdiff.1 h2).2 (Finset.mem_union_right _ (Finset.mem_sdiff.1 h1).1)
+        rw [hsplit, budgetSum, Finset.sum_union hdisj, ← budgetSum, ← budgetSum, ← hS_clear,
+          hgv_pCur _ hU_sub, Finset.sum_union hdisj_SS] at hlt_U
+        rw [hF']
+        linear_combination hlt_U
+    have hcard_lt : A'.card < A.card := Finset.card_lt_card (Finset.sdiff_ssubset hS_sub hS_ne)
+    obtain ⟨hp_pos, hclear, hsat, hrounds, hq_tail⟩ := ih A' p' newPrice hinv' (by omega)
+    have htri : A.card + A'.card * (A'.card + 1) / 2 ≤ A.card * (A.card + 1) / 2 := by
+      rw [Nat.le_div_iff_mul_le two_pos]
+      have := Nat.div_mul_le_self (A'.card * (A'.card + 1)) 2
+      nlinarith
+    simp only [zeroOnePriceLoop, Finset.ne_empty_iff_nonempty.2 hA_ne, ↓reduceIte,
+      FreeM.eval_bind, FreeM.countQueries_bind, FreeM.eval_pure, FreeM.countQueries_pure, ← hpCur,
+      hft_eval]
+    exact ⟨hp_pos, hclear, hsat, hrounds.trans_lt hcard_lt,
+      (Nat.add_le_add hft_q hq_tail).trans htri⟩
 
 /-- Step towards Exercise 5.1 of [Vazirani2007] (Chapter 5, p. 133), not its running-time claim: a
 bound on the max-flow queries of one program. For every non-degenerate `0/1` linear Fisher market
@@ -649,28 +456,17 @@ theorem zeroOneFisherProgram_spec {M : LinearFisherMarket I G}
       Fintype.card G * (Fintype.card G + 1) / 2 + 1 := by
   classical
   have hinit : ZeroOneInv M Finset.univ (fun _ => 0) 0 := by
-    refine ⟨le_rfl, fun _ h => absurd (Finset.mem_univ _) h, ?_, ?_, ?_⟩
-    · have hfb0 : frozenBuyers M Finset.univ = ∅ := by
-        ext i; simp [frozenBuyers]
-      simp [goodValue, budgetSum, hfb0]
-    · intro S hS
-      have hS0 : S = ∅ := by simpa using hS
-      subst hS0
-      simp only [goodValue, budgetSum, Finset.sum_empty]
+    refine ⟨le_rfl, fun _ h => absurd (Finset.mem_univ _) h,
+      by simp [goodValue, budgetSum, desirers, bipNbr_empty], fun S _ => ?_,
+      fun S _ ⟨g₀, hg₀⟩ => ?_⟩
+    · simp only [goodValue, zero_mul, Finset.sum_const_zero]
       exact Finset.sum_nonneg fun i _ => M.budget_nonneg i
-    · intro S _ hSne
-      obtain ⟨g₀, hg₀⟩ := hSne
-      obtain ⟨i₀, hi₀⟩ := hnd.good_desired g₀
-      have hi₀_one : M.utility i₀ g₀ = 1 := utility_eq_one_of_pos h01 hi₀
-      have hfb0 : frozenBuyers M Finset.univ = ∅ := by
-        ext i; simp [frozenBuyers]
-      have hmem : i₀ ∈ (Finset.univ \ frozenBuyers M Finset.univ).filter
-          fun i => ∃ g ∈ S, M.utility i g = 1 := by
-        simp only [hfb0, Finset.sdiff_empty, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨g₀, hg₀, hi₀_one⟩
+    · obtain ⟨i₀, hi₀⟩ := hnd.good_desired g₀
+      have hmem : i₀ ∈ desirers M S \ desirers M (Finset.univ \ Finset.univ) :=
+        Finset.mem_sdiff.2
+          ⟨mem_desirers.2 ⟨g₀, hg₀, utility_eq_one_of_pos h01 hi₀⟩, by simp [mem_desirers]⟩
       rw [zero_mul, budgetSum]
-      exact lt_of_lt_of_le (hnd.budget_pos i₀)
-        (Finset.single_le_sum (fun i _ => M.budget_nonneg i) hmem)
+      exact (hnd.budget_pos i₀).trans_le (Finset.single_le_sum (fun i _ => M.budget_nonneg i) hmem)
   obtain ⟨hp_pos, hclear, hsat, hrounds, hq_loop⟩ :=
     zeroOnePriceLoop_spec hnd h01 horacle (Fintype.card G) Finset.univ (fun _ => 0) 0 hinit
       (by simp)

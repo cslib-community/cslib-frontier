@@ -13,12 +13,10 @@ public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.Computability.DecisionTree.Restrict
 public import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Computability.Circuit.Depth
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Håstad's theorem: parity needs large circuits of constant depth
@@ -62,6 +60,8 @@ every free bit. The counted form also bounds the Fourier tails of small circuits
   `k`, leaving a `1 / (16 k + 1)` fraction of the free bits.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le`: random
   restrictions make small circuits of constant depth shallow.
+* `Cslib.Circuits.Boolean.Unbounded.exists_shallow_of_computes`: existence of a restriction
+  collapsing a small unbounded-fan-in circuit to a shallow decision tree.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_computes_parity`: Håstad's theorem for
   circuits.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_formula_computes_parity`: Håstad's theorem
@@ -203,25 +203,6 @@ private theorem card_filter_not_shallow_le {op : Op} {args : Fin op.arity → Bi
     simp
   · exact card_filter_not_shallow_le_of_ne_not hop (fun j => (h j).of_le s.le_succ) ℓ s
 
-/-- At most `#E(ℓ - s) (4k)^s` extensions of `ρ` are at most a `2 ^ (-s)` fraction of those with
-`ℓ` free bits, when `s ≤ ℓ` and `ℓ` is at most a `1 / (16 k + 1)` fraction of the free bits of
-`ρ`. -/
-private theorem two_pow_mul_le_card_extensions {X k ℓ : ℕ}
-    (hX : X ≤ #(ρ.extensions (ℓ - s)) * (4 * k) ^ s) (hsℓ : s ≤ ℓ)
-    (hℓ : (16 * k + 1) * ℓ ≤ #ρ.free) : 2 ^ s * X ≤ #(ρ.extensions ℓ) := by
-  refine (Nat.mul_le_mul_left _ hX).trans ?_
-  rw [PartialAssignment.card_extensions, PartialAssignment.card_extensions]
-  set m := #ρ.free
-  have hℓm : ℓ ≤ m := le_trans (Nat.le_mul_of_pos_left ℓ (by omega)) hℓ
-  have h2 : 2 ^ (m - (ℓ - s)) = 2 ^ (m - ℓ) * 2 ^ s :=
-    (congrArg (2 ^ ·) (by omega)).trans (pow_add 2 (m - ℓ) s)
-  have h16 : (16 * k) ^ s = 2 ^ s * 2 ^ s * (4 * k) ^ s := by
-    rw [← mul_pow, ← mul_pow]; ring_nf
-  calc 2 ^ s * (m.choose (ℓ - s) * 2 ^ (m - (ℓ - s)) * (4 * k) ^ s)
-      = (16 * k) ^ s * m.choose (ℓ - s) * 2 ^ (m - ℓ) := by rw [h2, h16]; ring
-    _ ≤ m.choose ℓ * 2 ^ (m - ℓ) :=
-        Nat.mul_le_mul_right _ (Nat.pow_mul_choose_sub_le_choose_of_mul_le hsℓ hℓ)
-
 /-- **The switching fraction for a conjunction or disjunction**: if its arguments have decision
 tree depth at most `k` under `ρ`, at most a `2 ^ (-s)` fraction of the extensions of `ρ` with `ℓ`
 free bits leave it `s`-deep, when `s ≤ ℓ` and `ℓ` is at most a `1 / (16 k + 1)` fraction of the
@@ -231,7 +212,8 @@ theorem two_pow_mul_card_filter_not_shallow_le_of_ne_not {op : Op} (hop : op ≠
     (hsℓ : s ≤ ℓ) (hℓ : (16 * k + 1) * ℓ ≤ #ρ.free) :
     2 ^ s * #{ρ' ∈ ρ.extensions ℓ | ¬ Shallow s ρ' fun x => interpretation op fun j => args j x} ≤
       #(ρ.extensions ℓ) :=
-  two_pow_mul_le_card_extensions (card_filter_not_shallow_le_of_ne_not hop h ℓ s) hsℓ hℓ
+  PartialAssignment.two_pow_mul_le_card_extensions (card_filter_not_shallow_le_of_ne_not hop h ℓ s)
+    hsℓ hℓ
 
 /-- **The switching fraction for one operation**: if the arguments of an operation are shallow
 under `ρ`, at most a `2 ^ (-s)` fraction of the extensions of `ρ` with `ℓ` free bits leave it
@@ -240,7 +222,7 @@ theorem two_pow_mul_card_filter_not_shallow_le {op : Op} {args : Fin op.arity �
     (h : ∀ j, Shallow s ρ (args j)) {ℓ : ℕ} (hsℓ : s ≤ ℓ) (hℓ : (16 * s + 1) * ℓ ≤ #ρ.free) :
     2 ^ s * #{ρ' ∈ ρ.extensions ℓ | ¬ Shallow s ρ' fun x => interpretation op fun j => args j x} ≤
       #(ρ.extensions ℓ) :=
-  two_pow_mul_le_card_extensions (card_filter_not_shallow_le h ℓ) hsℓ hℓ
+  PartialAssignment.two_pow_mul_le_card_extensions (card_filter_not_shallow_le h ℓ) hsℓ hℓ
 
 /-! ### Programs -/
 
@@ -339,12 +321,15 @@ theorem shallow_output {C : Circuit signature n 1} (hs : 2 ≤ s)
     exact hρ k (by simpa only [Circuit.outputDepths, Function.comp_apply, hw,
       Program.wireDepths_gateWire] using C.outputDepths_le_depth 0)
 
-/-- **Håstad's theorem** for circuits with unbounded fan-in. A circuit of depth `d` computing the
-parity of `n` bits has at least `2 ^ s` gates, for every `s ≥ 2` with `s (16 s + 1) ^ d ≤ n`. -/
-theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
-    (hC : C.Computes interpretation (single (parity n))) (hs : 2 ≤ s)
-    (hn : s * (16 * s + 1) ^ C.depth ≤ n) : 2 ^ s ≤ C.size := by
-  by_contra! hS
+/-- **Håstad shallow-tree collapse** for circuits with unbounded fan-in: a circuit of depth `d`
+and size `< 2 ^ s` (`2 ≤ s`, `s (16 s + 1) ^ d ≤ n`) collapses under some restriction leaving
+`n / (16 * s + 1) ^ d` coordinates free to a function of decision-tree depth `< s`. -/
+theorem exists_shallow_of_computes {f : BooleanFunction n} {C : Circuit signature n 1}
+    (hC : C.Computes interpretation (single f)) (hs : 2 ≤ s) (hsize : C.size < 2 ^ s)
+    (hn : s * (16 * s + 1) ^ C.depth ≤ n) :
+    ∃ ρ : PartialAssignment (Fin n),
+      ρ.free.card = n / (16 * s + 1) ^ C.depth ∧ Shallow s ρ f := by
+  classical
   set ℓ := n / (16 * s + 1) ^ C.depth
   -- fewer than all restrictions leaving `ℓ` bits free make some gate deep
   have h := two_pow_mul_card_filter_exists_not_shallow_le (p := C.program) hs hn C.depth le_rfl
@@ -355,15 +340,23 @@ theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
       ¬ Shallow s ρ fun x => C.program.eval interpretation x k} <
       #(PartialAssignment.withFree (Fin n) ℓ) :=
     Nat.lt_of_mul_lt_mul_left (a := 2 ^ s) (h.trans_lt
-      (Nat.mul_lt_mul_of_pos_right ((card_filter_le _ _).trans_lt (by simpa using hS)) hW))
+      (Nat.mul_lt_mul_of_pos_right ((card_filter_le _ _).trans_lt (by simpa using hsize)) hW))
   obtain ⟨ρ, hρ, hgood⟩ := exists_mem_notMem_of_card_lt_card hlt
   have hout := shallow_output hs fun k hk =>
     by_contra fun hdeep => hgood (mem_filter.2 ⟨hρ, k, hk, hdeep⟩)
-  have hpar : (fun x => C.program.trace interpretation x (C.outputs 0)) = parity n :=
+  have hf_eq : (fun x => C.program.trace interpretation x (C.outputs 0)) = f :=
     funext fun x => congrFun (hC x) 0
-  rw [hpar] at hout
-  exact not_shallow_parity ((PartialAssignment.mem_withFree.1 hρ).symm ▸
-    Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hn) hout
+  rw [hf_eq] at hout
+  exact ⟨ρ, PartialAssignment.mem_withFree.1 hρ, hout⟩
+
+/-- **Håstad's theorem** for circuits with unbounded fan-in. A circuit of depth `d` computing the
+parity of `n` bits has at least `2 ^ s` gates, for every `s ≥ 2` with `s (16 s + 1) ^ d ≤ n`. -/
+theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
+    (hC : C.Computes interpretation (single (parity n))) (hs : 2 ≤ s)
+    (hn : s * (16 * s + 1) ^ C.depth ≤ n) : 2 ^ s ≤ C.size := by
+  by_contra! hS
+  obtain ⟨ρ, hfree, hout⟩ := exists_shallow_of_computes hC hs hS hn
+  exact not_shallow_parity (hfree.symm ▸ Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hn) hout
 
 /-- **Håstad's theorem** for formulas with unbounded fan-in. A formula of depth `d` computing the
 parity of `n` bits has at least `2 ^ s` operation nodes, for every `s ≥ 2` with

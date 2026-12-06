@@ -85,10 +85,8 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSigKeyGen`,
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrCommitBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.encSchnorrBitsInput`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRespondBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRecoverCommitBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify`: shared bit-encoded Schnorr key
-  generation, commitment, response, commitment recovery, and verification.
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRespondBits`: shared bit-encoded Schnorr key
+  generation, commitment, and response.
 
 ## Main results
 
@@ -127,11 +125,8 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrRecoverCommitBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_encode`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_eq_true_iff`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify`: strict-PPT and
-  polynomial-time certificates and canonical-key characterizations for the shared bit-encoded
-  Schnorr operations.
+  polynomial-time certificates for the shared bit-encoded Schnorr operations.
 
 ## Ideal-sampling steps toward Example 19.3
 
@@ -209,7 +204,7 @@ group elements by the family's encoding, and challenges and responses in binary.
 def schnorrEncoding :
     Encoding (ℕ × F.Desc) (fun i => F.Carrier i.2) (fun i => F.Carrier i.2)
       (fun i => ZMod (F.order i.2)) (fun i => ZMod (F.order i.2)) where
-  index := encPair encUnary F.encDesc
+  index := encProd encUnary F.encDesc
   statement i := F.encodeEmbedding i.2
   commitment i := F.encodeEmbedding i.2
   challenge i := F.encScalar i.2
@@ -256,11 +251,11 @@ noncomputable def schnorrSimulateWord :
 
 /-- `schnorrExtractWord` is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrExtractWord :
-    ComputableInPolyTime F.schnorrExtractWord (encPair (encPair encUnary F.encDesc)
-      (encPair encBits (encPair encBits (encPair encBits (encPair encBits
-        (encPair encBits encBits)))))) encBits := by
-  let encIn := encPair (encPair encUnary F.encDesc) (encPair encBits (encPair encBits
-    (encPair encBits (encPair encBits (encPair encBits encBits)))))
+    ComputableInPolyTime F.schnorrExtractWord (encProd (encProd encUnary F.encDesc)
+      (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+        (encProd encBits encBits)))))) encBits := by
+  let encIn := encProd (encProd encUnary F.encDesc) (encProd encBits (encProd encBits
+    (encProd encBits (encProd encBits (encProd encBits encBits)))))
   have hd : ComputableInPolyTime
       (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool × List Bool ×
         List Bool => p.1.2) encIn F.encDesc := by fun_prop
@@ -317,9 +312,9 @@ theorem computableInPolyTime_mod_order_bits {α : Type} {encIn : α ↪ List Boo
 /-- One machine samples the encoded challenges of `schnorrSampleChallenge` from the encoded index:
 it samples `s` with `sampleExp n d` and writes the binary encoding of `s mod q`. -/
 theorem isPPTOn_schnorrSampleChallenge :
-    IsPPTOn (encPair encUnary F.encDesc) encBits
+    IsPPTOn (encProd encUnary F.encDesc) encBits
       fun i => F.schnorrEncoding.challenge i <$> F.schnorrSampleChallenge i := by
-  have hword : IsPPTOn (encPair encUnary F.encDesc) encBits fun i =>
+  have hword : IsPPTOn (encProd encUnary F.encDesc) encBits fun i =>
       F.sampleExp i.1 i.2 >>= fun s => pure (s % F.order i.2).bits := by
     ppt
   refine hword.congr fun i => ?_
@@ -383,8 +378,8 @@ theorem computableInPolyTime_add_smul_sub_mod {α : Type} {encIn : α ↪ List B
 /-- `schnorrSimulateWord` is uniform strict PPT in the security parameter, the description and the
 encoded statement and challenge. -/
 theorem isPPTOn_schnorrSimulateWord :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) (encPair encBits encBits))
-      (encPair encBits encBits) F.schnorrSimulateWord := by
+    IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBits encBits))
+      (encProd encBits encBits) F.schnorrSimulateWord := by
   ppt [schnorrSimulateWord]
 
 /-- `schnorrSimulator` is uniform strict PPT, certified by `schnorrSimulateWord`. -/
@@ -568,7 +563,7 @@ theorem advantage_bind_schnorrSigKeyGen_le (n : ℕ) (d : F.Desc)
 /-- **Schnorr key generation is uniform strict PPT** in the unary security parameter and the group
 description. -/
 theorem isPPTOn_schnorrSigKeyGen :
-    IsPPTOn (encPair encUnary F.encDesc) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
       (fun input => F.schnorrSigKeyGen input.1 input.2) := by
   ppt [schnorrSigKeyGen]
 
@@ -588,13 +583,13 @@ def schnorrCommitBits (input : F.Desc × List Bool) : List Bool :=
 /-- **Bit-level Schnorr commitment is computable in polynomial time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrCommitBits :
-    ComputableInPolyTime F.schnorrCommitBits (encPair F.encDesc encBits) encBits := by
+    ComputableInPolyTime F.schnorrCommitBits (encProd F.encDesc encBits) encBits := by
   fun_prop [schnorrCommitBits]
 
 /-- Input `(d, a, b, c)` of the bit-level Schnorr response and commitment-recovery maps: a group
 description `d`, then three bit words. The description and the first two words are framed. -/
 abbrev encSchnorrBitsInput : F.Desc × List Bool × List Bool × List Bool ↪ List Bool :=
-  encPair F.encDesc (encPair encBits (encPair encBits encBits))
+  encProd F.encDesc (encProd encBits (encProd encBits encBits))
 
 /-- Bit-level Schnorr response: given `(d, sk, r, roOut)` where `sk` is the encoded secret key, `r`
 is the encoded commitment randomness, and `roOut` is the challenge bit string, compute
@@ -620,58 +615,18 @@ theorem computableInPolyTime_schnorrRespondBits :
     ComputableInPolyTime F.schnorrRespondBits F.encSchnorrBitsInput encBits := by
   fun_prop [schnorrRespondBits]
 
-/-- Bit-level Schnorr commitment recovery ([BonehShoup2023], Sections 19.1 and 19.2.1): given
-`(d, pk, c, z)`, compute the encoded group element `z • g - c • pk`. -/
-def schnorrRecoverCommitBits (input : F.Desc × List Bool × List Bool × List Bool) : List Bool :=
-  let (d, pk, roOut, z) := input
-  F.add (d, F.smul (d, ofBits z, F.encode d (F.generator d)),
-    F.smul (d, F.order d - ofBits roOut % F.order d, pk))
-
 /-- **Bit-level Schnorr commitment recovery is computable in polynomial time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrRecoverCommitBits :
     ComputableInPolyTime F.schnorrRecoverCommitBits F.encSchnorrBitsInput encBits := by
   fun_prop [schnorrRecoverCommitBits]
 
-/-- On an encoded public key `pk = F.encode d u`, `schnorrRecoverCommitBits` computes the encoding
-of `z • g - roOut • u`. -/
-@[simp] theorem schnorrRecoverCommitBits_encode (d : F.Desc) (u : F.Carrier d)
-    (roOut z : List Bool) :
-    F.schnorrRecoverCommitBits (d, F.encode d u, roOut, z) =
-      F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits roOut : ZMod (F.order d)) • u) := by
-  simp only [schnorrRecoverCommitBits, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg,
-    neg_smul, ← sub_eq_add_neg]
-
-/-- Polynomial-time Schnorr verification on an encoded public key `pk`, commitment word `t`,
-challenge word `c`, and response word `z`: compares `t` with the canonical commitment recovery
-`schnorrRecoverCommitBits (d, pk, c, z)`. -/
-def encodeSchnorrVerify (d : F.Desc) (pk t c z : List Bool) : Bool :=
-  t == F.schnorrRecoverCommitBits (d, pk, c, z)
-
-/-- On a canonical encoded public key `F.encode d u`, `encodeSchnorrVerify` agrees with the
-algebraic Schnorr verification check `t = encode (z • g - c • u)`. -/
-@[simp]
-theorem encodeSchnorrVerify_encode (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
-    F.encodeSchnorrVerify d (F.encode d u) t c z =
-      decide (t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits c : ZMod (F.order d)) • u)) := by
-  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_eq_decide]
-
-/-- Under a canonical public key `F.encode d u`, `encodeSchnorrVerify` accepts if and only if `t`
-equals the canonical encoding of `z • g - c • u`. -/
-theorem encodeSchnorrVerify_eq_true_iff (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
-    F.encodeSchnorrVerify d (F.encode d u) t c z = true ↔
-      t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits c : ZMod (F.order d)) • u) := by
-  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_iff_eq]
-
 /-- `encodeSchnorrVerify` is computable in polynomial time. -/
 theorem computableInPolyTime_encodeSchnorrVerify :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
         F.encodeSchnorrVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair encBits (encPair encBits encBits))))
+      (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
       encBool := by
   fun_prop [encodeSchnorrVerify]
 

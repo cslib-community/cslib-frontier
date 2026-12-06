@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.Action.Defs
@@ -153,33 +154,22 @@ theorem exists_tupleCover (F : (Fin t → α) → β) (Y : Finset β) (hY : #Y <
   rcases R.eq_empty_or_nonempty with rfl | hR
   · exact ⟨∅, Finset.empty_subset _, by simp, by simp⟩
   obtain ⟨y, hy, hhalf⟩ := exists_two_mul_card_tupleCover R hR F Y hY hFY
-  set R' := R \ tupleCover R F y with hR'
-  have hcov_pos : 0 < #(tupleCover R F y) := by
-    have := hR.card_pos
-    omega
+  set R' := R \ tupleCover R F y
   have hR'R : R' ⊂ R :=
-    Finset.sdiff_ssubset (tupleCover_subset R F y) (Finset.card_pos.1 hcov_pos)
+    Finset.sdiff_ssubset (tupleCover_subset R F y) (by finset_card)
   by_cases hR'e : R' = ∅
   · refine ⟨{y}, Finset.singleton_subset_iff.2 hy, by simp, fun a ha => ?_⟩
-    have hac : a ∈ tupleCover R F y := by
-      by_contra hac
-      have : a ∈ R' := Finset.mem_sdiff.2 ⟨ha, hac⟩
-      simp [hR'e] at this
-    obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 hac
+    obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 (by finset_card : a ∈ tupleCover R F y)
     exact ⟨g, hg, hag, by simp [hgy]⟩
-  have hpos : 0 < #R' := Finset.card_pos.2 (Finset.ne_empty_iff_nonempty.1 hR'e)
+  have hpos : 0 < #R' := by finset_card
   obtain ⟨S', hS'Y, hS'card, hS'⟩ := ih R' hR'R fun g hg =>
     hFY g fun i => (Finset.mem_sdiff.1 (hg i)).1
   refine ⟨insert y S', Finset.insert_subset hy hS'Y, ?_, fun a ha => ?_⟩
-  · have hcardR' : 2 * #R' ≤ #R := by
-      rw [hR', Finset.card_sdiff_of_subset (tupleCover_subset R F y)]
-      have := Finset.card_le_card (tupleCover_subset R F y)
-      omega
+  · have hcardR' : 2 * #R' ≤ #R := by finset_card [tupleCover_subset R F y]
     have hlog : Nat.log 2 #R' + 1 ≤ Nat.log 2 #R := by
       have h := Nat.log_mono_right (b := 2) hcardR'
       rwa [mul_comm, Nat.log_mul_base Nat.one_lt_two hpos.ne'] at h
-    calc #(insert y S') ≤ #S' + 1 := Finset.card_insert_le _ _
-      _ ≤ Nat.log 2 #R + 1 := by omega
+    finset_card
   · by_cases hac : a ∈ tupleCover R F y
     · obtain ⟨-, g, hg, hag, hgy⟩ := mem_tupleCover.1 hac
       exact ⟨g, hg, hag, hgy ▸ Finset.mem_insert_self _ _⟩

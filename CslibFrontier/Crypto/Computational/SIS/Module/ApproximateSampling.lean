@@ -49,7 +49,7 @@ private abbrev Params := ((ℕ × ℕ) × ℕ) × ℕ × ℕ
 private abbrev Coefficients := List (List (List ℕ))
 
 private def inputEncoding : Params ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat)
+  encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat)
 
 private noncomputable def sampledWord
     (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
@@ -61,7 +61,7 @@ private noncomputable def sampledWord
 private theorem sampledWord_ppt
     (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
     (hexpand : ComputableInPolyTime expand
-      (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
+      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
         (encList (encList (encList encNat)))) encBits) :
     IsPPTOn inputEncoding encBits (sampledWord expand) := by
   unfold inputEncoding sampledWord
@@ -122,7 +122,7 @@ is treated as an independent draw. The same total program also handles modulus z
 theorem exists_isPPTOn_approximateEncodedModuleMatrix :
     ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool),
       IsPPTOn
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
         encBits sample ∧
       ∀ (d k n width q : ℕ) (hq : 0 < q),
         letI : NeZero q := ⟨hq.ne'⟩
@@ -156,7 +156,7 @@ length does not charge the numerical value of the modulus as a unary input. -/
 theorem exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision :
     ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool),
       IsPPTOn
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
         encBits sample ∧
       ∀ (d k n precision q : ℕ) (hq : 0 < q),
         letI : NeZero q := ⟨hq.ne'⟩

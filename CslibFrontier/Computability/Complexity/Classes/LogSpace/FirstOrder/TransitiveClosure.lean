@@ -89,7 +89,7 @@ private theorem body_correct {Γ : List ℕ} {α : Type} {k : ℕ}
     (hv : ∀ x, regs₀.getD (fv x) 0 = val x)
     {E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop}
     (hEiff : ∀ us ws, E us ws ↔ (body ⟨0, Nat.one_pos⟩).Realize TC.interpretation
-      (RelEnv.empty.append ρ) (Sum.elim val (TC.pair us ws)))
+      (ScopedEnv.empty.append ρ) (Sum.elim val (TC.pair us ws)))
     {base' sb : ℕ} (hb' : base ≤ base') (hsb : base' + 2 * k ≤ sb) (s : Bool) {l T : ℕ}
     (hP : P.CodeAt l (compile v (α := α ⊕ Fin ((TC.shape k).binder ⟨0, Nat.one_pos⟩).vars)
       (Sum.elim fv fun i => base' + i.val) sb (body ⟨0, Nat.one_pos⟩) s l T R))
@@ -101,11 +101,11 @@ private theorem body_correct {Γ : List ℕ} {α : Type} {k : ℕ}
       (fun regs' => Kept B sb regs regs' ∧ Sat s (E us ws)) ∧
     (Sat s (E us ws) → Complete P (encStructure a) l regs T (Kept B sb regs)) := by
   have hsat : Sat s (E us ws) ↔ Sat s ((body ⟨0, Nat.one_pos⟩).Realize TC.interpretation
-      (RelEnv.empty.append ρ) (Sum.elim val (TC.pair us ws))) := by
+      (ScopedEnv.empty.append ρ) (Sum.elim val (TC.pair us ws))) := by
     cases s; exacts [not_congr (hEiff us ws), hEiff us ws]
   have hbsb : base ≤ sb := by omega
   obtain ⟨hs, hc⟩ := ih (by rw [hΓ]; rfl) s hWb _ sb (Sum.elim val (TC.pair us ws))
-    (RelEnv.empty.append ρ) l T regs hP (by omega)
+    (ScopedEnv.empty.append ρ) l T regs hP (by omega)
     (Sum.rec (fun x => (hfv x).trans_le hbsb)
       fun i => (Nat.add_lt_add_left i.isLt base').trans_le hsb)
     hd ((hk.getD_eq 0 hbase).trans h0)
@@ -130,7 +130,7 @@ private theorem test_correct (hE : Env v a P B Post R) {Γ : List ℕ} {α : Typ
       ∀ j, (termE fv (TC.left args j)).eval regs = s₀ j)
     {E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop}
     (hEiff : ∀ us ws, E us ws ↔ (body ⟨0, Nat.one_pos⟩).Realize TC.interpretation
-      (RelEnv.empty.append ρ) (Sum.elim val (TC.pair us ws)))
+      (ScopedEnv.empty.append ρ) (Sum.elim val (TC.pair us ws)))
     {l l' T : ℕ}
     (hP : P.CodeAt l' (countTestCode l base k (fun i => termE fv (TC.left args i))
       (compile v (α := α ⊕ Fin ((TC.shape k).binder ⟨0, Nat.one_pos⟩).vars)
@@ -213,7 +213,7 @@ theorem correct_op (hE : Env v a P B Post R) {Γ : List ℕ} {α : Type} (k : �
   let s₀ : Fin k → Fin a.1 := fun i => (TC.left args i).realize val
   let z₀ : Fin k → Fin a.1 := fun i => (TC.right args i).realize val
   let E : (Fin k → Fin a.1) → (Fin k → Fin a.1) → Prop := fun us ws =>
-    (body ⟨0, Nat.one_pos⟩).Realize TC.interpretation (RelEnv.empty.append ρ)
+    (body ⟨0, Nat.one_pos⟩).Realize TC.interpretation (ScopedEnv.empty.append ρ)
       (Sum.elim val (TC.pair us ws))
   have hsrc : ∀ regs' : List ℕ, (∀ j < base, regs'.getD j 0 = regs.getD j 0) →
       ∀ i, (termE fv (TC.left args i)).eval regs' = s₀ i := fun regs' h i =>
@@ -290,7 +290,7 @@ polarity `true`, in logarithmic space. -/
 theorem encodedLanguage_mem_NL {φ : Formula (language L) TC.shape [] Empty}
     {K : Query L}
     (hφ : ∀ M : Ordered.Structure L,
-      M ∈ K ↔ φ.Realize (M := M) TC.interpretation RelEnv.empty Empty.elim) :
+      M ∈ K ↔ φ.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim) :
     K.encodedLanguage v ∈ Complexity.NL encStructure :=
   mem_NL_of_soundCompleteBlock v (k := TC.width φ) (s := scratch φ)
     (C := fun b T F => compile v (fun e : Empty => e.elim) 3 φ true b T F)
@@ -303,7 +303,7 @@ theorem encodedLanguage_mem_NL {φ : Formula (language L) TC.shape [] Empty}
       have hE : Env v a _ (((encStructure a).length + 1) ^ (v.maxArity + TC.width φ)) _ F :=
         ⟨ModelChecker.atomicCompiler_correct hwf, hB1, hnB, hF, hPost⟩
       have hC := correct hE φ rfl true hwidth Empty.elim 3 Empty.elim
-        RelEnv.empty b T regs hP (by decide) nofun (by omega) h0 nofun hB
+        ScopedEnv.empty b T regs hP (by decide) nofun (by omega) h0 nofun hB
       exact ⟨hC.1.mono fun _ ⟨hk, hsat⟩ => ⟨hk.bounded, hwf, hn, (hφ (decoded v a hn)).mpr hsat⟩,
         fun ⟨_, _, hK⟩ => (hC.2 ((hφ (decoded v a hn)).mp hK)).mono fun _ _ => trivial⟩
 

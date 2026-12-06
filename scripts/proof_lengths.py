@@ -2,14 +2,26 @@
 """Count handwritten theorem/lemma body lines in the library's Lean sources.
 
 Usage: python3 scripts/proof_lengths.py [--ref REV] [--path PATH ...] [--json OUTPUT] [--top N]
-       python3 scripts/proof_lengths.py --base REF [--ref REV] [--github]
+       python3 scripts/proof_lengths.py --base REF [--ref REV] [--warn-over N] [--limit N] [--github]
        python3 scripts/proof_lengths.py --file-totals REF [--ref REV] [--path PATH ...] [--top N]
 
 With `--base`, it lists only the proofs with more than `LONG_PROOF` lines that the change since
 the merge base of REF adds, or lengthens by more than `LONG_GROWTH` lines; a proof moved or renamed
 with the same body is not listed. Reviewers name these in the review record (policy/review.md,
-"Review record"). The list is advisory: it always exits 0. With `--github` it also writes the job
-summary.
+"Review record"). Proofs over `--warn-over` (default `200`, `0` disables) that the change adds,
+pushes over `--warn-over`, or lengthens by more than `LONG_GROWTH` lines are additionally
+highlighted as compression-pass targets alongside per-file body-line deltas, and `--base` ignores
+untracked working-tree files (`include_untracked=False`). When any added or modified proof uses
+sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
+`pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
+`[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
+single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily or to
+stay at or below review thresholds (`60` / `100` / `--warn-over`), it appends an advisory
+`Semicolon-packing notice` reporting unpacked line estimates. When any changed file adds more than
+`LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary table
+for the files crossing that threshold. The list is advisory: it always exits 0. With `--github` it
+also writes the job summary and emits up to `--limit` (default `10`) `::warning` annotations (for
+compression-pass targets) and `::notice` annotations (for semicolon-packed proofs) to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -45,7 +57,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LONG_PROOF = 60  # policy/review.md, "Review record", item 4
+RATIONALE_PROOF = 100  # policy/review.md, "Review record", item 4 (>100 lines requires rationale)
 LONG_GROWTH = 10
+COMPRESSION_PASS_PROOF = 200  # policy/workflow.md, "Authoring and compressing long proofs"
+DEFAULT_WARNING_LIMIT = 10
+FILE_SUMMARY_LIMIT = 15
+LARGE_FILE_DELTA = 100
+# Advisory semicolon-packing thresholds (policy/workflow.md, "Targeting long proofs").
+SEMICOLON_MIN_BODY_LINES = 20
+SEMICOLON_MOD_CROSSING_MIN = 3
+SEMICOLON_MOD_CROSSING_DELTA = 2
+SEMICOLON_NEW_CROSSING_MIN = 6
+SEMICOLON_MOD_JUMP_MIN = 4
+SEMICOLON_NEW_HEAVY_MIN = 8
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -325,6 +349,139 @@ def scope_prefixes(syntax: str) -> list[tuple[int, str]]:
     return prefixes
 
 
+# Semicolons with non-whitespace code after them on the same line, excluding `<;>`.
+PACKED_SEMICOLON = re.compile(r"(?<!<);(?!>)(?=[ \t]*\S)")
+# Bracketed constructs whose `;` separates DSL statements, goal arms, matrix rows, or notation
+# arguments rather than sequential proof tactics.
+NON_PACKING_BRACKET = re.compile(
+    r"(?P<dsl>(?<![\w'.!?])(?:ram|ram_exact|pm))\[|"
+    r"(?:<;>\s*|(?<![\w'!])!!|≈ᶠ?|(?<![\w'.!?])(?:cov|Var|eVar))\[|"
+    r"\[(?=T;\s*T⁻¹\])"
+)
+# Idiomatic terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pair (AGENTS.md, "Proof hygiene").
+SIMP_HEAD = re.compile(r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all)(?![\w'!?])")
+TERMINAL_CLOSER = re.compile(
+    r"[ \t]*(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)(?![\w'!?])"
+)
+_OPEN_DELIMS = "([{⟨⦃⟪"
+_CLOSE_DELIMS = ")]}⟩⦄⟫"
+
+
+def _mask_non_packing_bracket_semicolons(body_syntax: str) -> str:
+    """Blank non-packing `;` separators in DSL blocks and bracketed math/tactic notations.
+
+    In imperative DSL blocks (`ram[...]`, `ram_exact[...]`, `pm[...]`), nested `[...]` blocks
+    (`if ... then [...] else [...]`, `while ... do [...]`) also use `;` as statement separators,
+    while embedded Lean terms/subproofs inside `⟪...⟫`, `(...)`, `{...}`, `⟨...⟩`, `⦃...⦄` keep
+    their `;` counted. In `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
+    `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, only top-level `;` are blanked.
+    """
+    matches = list(NON_PACKING_BRACKET.finditer(body_syntax))
+    if not matches:
+        return body_syntax
+    chars = list(body_syntax)
+    size = len(body_syntax)
+    for match in matches:
+        is_dsl = match.group("dsl") is not None
+        i = match.end()
+        bracket_depth = 1
+        term_depth = 0
+        while i < size and bracket_depth > 0:
+            ch = body_syntax[i]
+            if ch == "[":
+                bracket_depth += 1
+            elif ch == "]":
+                bracket_depth -= 1
+            elif ch in "({⟨⦃⟪":
+                term_depth += 1
+            elif ch in ")}⟩⦄⟫":
+                term_depth = max(0, term_depth - 1)
+            elif (
+                ch == ";"
+                and term_depth == 0
+                and (bracket_depth >= 1 if is_dsl else bracket_depth == 1)
+                and not (i > 0 and body_syntax[i - 1] == "<" and i + 1 < size and body_syntax[i + 1] == ">")
+            ):
+                chars[i] = " "
+            i += 1
+    return "".join(chars)
+
+
+def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
+    """Whether `text[pos:end]` contains another same-line non-`<;>` semicolon in the same group."""
+    depth = 0
+    for i in range(pos, end):
+        ch = text[i]
+        if ch in _OPEN_DELIMS:
+            depth += 1
+        elif ch in _CLOSE_DELIMS:
+            depth -= 1
+            if depth < 0:
+                return False
+        elif depth == 0:
+            if ch == ",":
+                return False
+            if (
+                ch == ";"
+                and not (i > 0 and text[i - 1] == "<" and i + 1 < end and text[i + 1] == ">")
+                and bool(text[i + 1:end].strip())
+            ):
+                return True
+    return False
+
+
+def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
+    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all ...; <closer>` pairs."""
+    excluded: set[int] = set()
+    size = len(text)
+    for match in SIMP_HEAD.finditer(text):
+        i = match.end()
+        depth = 0
+        while i < size:
+            ch = text[i]
+            if ch in _OPEN_DELIMS:
+                depth += 1
+            elif ch in _CLOSE_DELIMS:
+                depth -= 1
+                if depth < 0:
+                    break
+            elif depth == 0:
+                if ch in "\n,":
+                    break
+                if ch == ";":
+                    if not (i > 0 and text[i - 1] == "<" and i + 1 < size and text[i + 1] == ">"):
+                        closer = TERMINAL_CLOSER.match(text, i + 1)
+                        if closer:
+                            line_end = text.find("\n", closer.end())
+                            if line_end < 0:
+                                line_end = size
+                            if not _followed_by_semicolon(text, closer.end(), line_end):
+                                excluded.add(i)
+                    break
+            i += 1
+    return excluded
+
+
+def count_packed_semicolons(body_syntax: str) -> int:
+    """Count same-line sequential `;`-packing joins in a masked theorem/lemma body.
+
+    Excludes `<;>`, DSL statement separators in `ram[...]`/`ram_exact[...]`/`pm[...]` (including
+    nested `[...]` blocks while still counting packed subproofs inside `⟪...⟫` or `(...)`),
+    top-level `;` separators in `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
+    `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
+    single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs
+    (`AGENTS.md`, "Proof hygiene").
+    """
+    if ";" not in body_syntax:
+        return 0
+    masked = _mask_non_packing_bracket_semicolons(body_syntax)
+    matches = list(PACKED_SEMICOLON.finditer(masked))
+    if not matches:
+        return 0
+    excluded = _terminal_simp_semicolon_offsets(masked)
+    return sum(1 for m in matches if m.start() not in excluded)
+
+
 def scan(text: str, path: str) -> list[dict]:
     return [row for row, _ in scan_bodies(text, path)]
 
@@ -347,7 +504,9 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
         except ValueError as error:
             raise ValueError(f"{match[2]}: {error}") from error
         body = re.sub(r"^\s*by\b", "", code[offset:end], count=1)
+        body_syntax = re.sub(r"^\s*by\b", "", syntax[offset:end], count=1)
         body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        packed_semicolons = count_packed_semicolons(body_syntax)
         prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
         name = match[2]
         rows.append(({
@@ -355,16 +514,15 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
             "file": path, "line": text.count("\n", 0, start) + 1,
             "name": name, "kind": match[1], "status": status, "group": group,
             "body_lines": len(body_lines),
+            "packed_semicolons": packed_semicolons,
+            "unpacked_lines": len(body_lines) + packed_semicolons,
             "statement_lines": text.count("\n", start, offset) + 1,
         }, "\n".join(body_lines)))
     return rows
 
 
-def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
-    """The long proofs that a change of these sources (text by path) adds or lengthens.
-
-    A proof's old length is that of the declaration with the same path and full name, or, when there
-    is none, of the only declaration with that full name that the change takes from another path."""
+def _proof_deltas(old: dict[str, str], new: dict[str, str]) -> list[tuple[dict, dict | None]]:
+    """Changed or added proofs (excluding verbatim moved/renamed bodies) with their old row."""
     def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
         return {(path, row["full_name"]): (row, body) for path, text in sources.items()
                 for row, body in scan_bodies(text, path)}
@@ -379,35 +537,255 @@ def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
         if key not in before:
             added[key[1]].append(entry)
 
-    def old_length(key: tuple[str, str]) -> int | None:
+    def old_row(key: tuple[str, str]) -> dict | None:
         if key in before:
-            return before[key][0]["body_lines"]
+            return before[key][0]
         moved = removed[key[1]]
-        return moved[0][0]["body_lines"] if len(moved) == len(added[key[1]]) == 1 else None
+        return moved[0][0] if len(moved) == len(added[key[1]]) == 1 else None
 
+    return [(row, old_row(key)) for key, (row, body) in after.items() if body not in bodies]
+
+
+def _select_long_proofs(
+    deltas: list[tuple[dict, dict | None]],
+    threshold: int,
+    *,
+    include_crossings: bool = False,
+) -> list[dict]:
     found = []
-    for key, (row, body) in after.items():
-        if row["body_lines"] <= LONG_PROOF or body in bodies:
-            continue
-        length = old_length(key)
-        if length is None or row["body_lines"] > length + LONG_GROWTH:
+    for row, prev in deltas:
+        length = prev["body_lines"] if prev is not None else None
+        if row["body_lines"] > threshold and (
+            length is None
+            or row["body_lines"] > length + LONG_GROWTH
+            or (include_crossings and length <= threshold)
+        ):
             found.append(row)
     return sorted(found, key=lambda row: (-row["body_lines"], row["file"], row["line"]))
 
 
-def report_changes(ref: str, github: bool, head_ref: str | None = None) -> None:
+def _semicolon_thresholds(warn_over: int) -> tuple[int, ...]:
+    thresholds = [LONG_PROOF, RATIONALE_PROOF]
+    if warn_over > 0 and warn_over not in thresholds:
+        thresholds.append(warn_over)
+    return tuple(sorted(thresholds))
+
+
+def _select_semicolon_packed(
+    deltas: list[tuple[dict, dict | None]],
+    *,
+    warn_over: int = COMPRESSION_PASS_PROOF,
+) -> list[dict]:
+    thresholds = _semicolon_thresholds(warn_over)
+    found: list[dict] = []
+    for row, prev in deltas:
+        body_lines = row["body_lines"]
+        packed = row["packed_semicolons"]
+        if packed == 0:
+            continue
+        unpacked = row["unpacked_lines"]
+        old_packed = prev["packed_semicolons"] if prev is not None else None
+        old_lines = prev["body_lines"] if prev is not None else None
+        delta_packed = packed - old_packed if old_packed is not None else None
+        crossed = tuple(t for t in thresholds if body_lines <= t < unpacked)
+        if old_packed is not None:
+            crossing_trigger = (
+                bool(crossed)
+                and packed >= SEMICOLON_MOD_CROSSING_MIN
+                and delta_packed is not None
+                and delta_packed >= SEMICOLON_MOD_CROSSING_DELTA
+            )
+            heavy_trigger = (
+                body_lines >= SEMICOLON_MIN_BODY_LINES
+                and delta_packed is not None
+                and delta_packed >= SEMICOLON_MOD_JUMP_MIN
+            )
+        else:
+            crossing_trigger = bool(crossed) and packed >= SEMICOLON_NEW_CROSSING_MIN
+            heavy_trigger = (
+                body_lines >= SEMICOLON_MIN_BODY_LINES
+                and packed >= SEMICOLON_NEW_HEAVY_MIN
+            )
+        if crossing_trigger or heavy_trigger:
+            found.append({
+                **row,
+                "old_body_lines": old_lines,
+                "old_packed_semicolons": old_packed,
+                "delta_packed_semicolons": delta_packed,
+                "crossed_thresholds": crossed,
+            })
+    return sorted(
+        found,
+        key=lambda item: (
+            -(max(item["crossed_thresholds"]) if item["crossed_thresholds"] else 0),
+            -item["unpacked_lines"],
+            -(item["delta_packed_semicolons"] if item["delta_packed_semicolons"] is not None
+              else item["packed_semicolons"]),
+            item["file"],
+            item["line"],
+        ),
+    )
+
+
+def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
+    """The long proofs that a change of these sources (text by path) adds or lengthens.
+
+    A proof's old length is that of the declaration with the same path and full name, or, when there
+    is none, of the only declaration with that full name that the change takes from another path."""
+    return _select_long_proofs(_proof_deltas(old, new), LONG_PROOF)
+
+
+def semicolon_packed_proofs(
+    old: dict[str, str],
+    new: dict[str, str],
+    *,
+    warn_over: int = COMPRESSION_PASS_PROOF,
+) -> list[dict]:
+    """Added or modified proofs whose sequential `;`-packing crosses review thresholds or jumps sharply."""
+    return _select_semicolon_packed(_proof_deltas(old, new), warn_over=warn_over)
+
+
+def escape_github(text: str, prop: bool = False) -> str:
+    """Escape a GitHub workflow command's message, or a property value when `prop`."""
+    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
+
+
+def report_changes(
+    ref: str,
+    github: bool,
+    head_ref: str | None = None,
+    *,
+    warn_over: int = COMPRESSION_PASS_PROOF,
+    limit: int = DEFAULT_WARNING_LIMIT,
+) -> None:
     _, _, old, new = comparison_sources(ref, head_ref, [])
-    rows = long_proofs(old, new)
+    deltas = _proof_deltas(old, new)
+    rows = _select_long_proofs(deltas, LONG_PROOF)
+    severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
+    packed_rows = _select_semicolon_packed(deltas, warn_over=warn_over)
+    per_file, _ = file_totals(old, new)
+    blocks: list[str] = []
+    if severe:
+        delta_by_file = {item["file"]: item for item in per_file}
+        warn_lines = [
+            f"### Compression-pass target (> {warn_over} lines, advisory)\n\n"
+            f"{len(severe)} added or lengthened proofs over {warn_over} lines; run a post-green "
+            "compression pass before review "
+            "(policy/workflow.md, \"Authoring and compressing long proofs\").\n"
+        ]
+        for row in severe:
+            info = delta_by_file.get(row["file"])
+            ctx = (f" [file proof lines: {info['before_lines']} -> {info['after_lines']}, "
+                   f"{info['delta']:+d}]" if info else "")
+            warn_lines.append(
+                f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]}){ctx}'
+            )
+        blocks.append("\n".join(warn_lines))
     lines = [f"### Long-proof notice (advisory)\n\n{len(rows)} added or lengthened proofs over "
              f"{LONG_PROOF} lines. The review record's *Proofs* answer names each of them "
              "(policy/review.md, \"Review record\").\n"]
     lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
               for row in rows]
-    report = "\n".join(lines) + "\n"
+    blocks.append("\n".join(lines))
+
+    if packed_rows:
+        packed_lines = [
+            "### Semicolon-packing notice (advisory)\n\n"
+            f"{len(packed_rows)} added or modified proof(s) use sequential `;`-packing that "
+            "hides line count or jumps sharply; joining lines with `;` does not make a proof "
+            "shorter (policy/workflow.md, \"Targeting long proofs\"; policy/review.md, \"Review record\").\n"
+        ]
+        for item in packed_rows:
+            if item["old_packed_semicolons"] is not None:
+                semi_detail = (
+                    f"packed `;`: {item['old_packed_semicolons']} -> "
+                    f"{item['packed_semicolons']}, {item['delta_packed_semicolons']:+d}"
+                )
+            else:
+                semi_detail = f"packed `;`: {item['packed_semicolons']}"
+            if item["crossed_thresholds"]:
+                crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+                semi_detail += f"; crosses {crossed_str}"
+            packed_lines.append(
+                f'- {item["body_lines"]} lines (~{item["unpacked_lines"]} unpacked, '
+                f'{semi_detail}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
+            )
+        blocks.append("\n".join(packed_lines))
+
+    large_delta_files = sorted(
+        (item for item in per_file if item["delta"] > LARGE_FILE_DELTA),
+        key=lambda item: (-item["delta"], item["file"]),
+    )
+    if large_delta_files:
+        total_before = sum(item["before_lines"] for item in per_file)
+        total_after = sum(item["after_lines"] for item in per_file)
+        total_delta = total_after - total_before
+        summary_lines = [
+            "### Per-file proof-body summary (advisory)\n",
+            f"Net proof-body lines across {len(per_file)} changed file(s): "
+            f"{total_before} -> {total_after} ({total_delta:+d}); "
+            f"{len(large_delta_files)} file(s) adding > {LARGE_FILE_DELTA} lines.",
+        ]
+        if not rows:
+            summary_lines.append(
+                f"Note: {len(large_delta_files)} file(s) add > {LARGE_FILE_DELTA} net proof-body "
+                f"lines despite 0 added or lengthened proofs > {LONG_PROOF} lines."
+            )
+        shown = large_delta_files[:FILE_SUMMARY_LIMIT]
+        summary_lines.append("")
+        summary_lines.append("| File | Proof lines (before -> after) | Delta |")
+        summary_lines.append("|---|---|---|")
+        for item in shown:
+            summary_lines.append(
+                f"| `{item['file']}` | {item['before_lines']} -> {item['after_lines']} "
+                f"| {item['delta']:+d} |"
+            )
+        if len(large_delta_files) > FILE_SUMMARY_LIMIT:
+            summary_lines.append(
+                f"\nShowing top {FILE_SUMMARY_LIMIT} of {len(large_delta_files)} files adding "
+                f"> {LARGE_FILE_DELTA} net proof-body lines."
+            )
+        blocks.append("\n".join(summary_lines))
+
+    report = "\n\n".join(blocks) + "\n"
     print(report, end="")
     if github and os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             summary.write(report)
+    if github and limit > 0:
+        for row in severe[:limit]:
+            msg = (f"`{row['full_name']}` has {row['body_lines']} proof-body lines (> {warn_over}). "
+                   "Run a post-green compression pass before review "
+                   "(policy/workflow.md#authoring-and-compressing-long-proofs).")
+            print(
+                f"::warning file={escape_github(row['file'], prop=True)},line={row['line']},"
+                f"title={escape_github(f'Long proof (>{warn_over} lines)', prop=True)}::"
+                f"{escape_github(msg)}"
+            )
+        for item in packed_rows[:limit]:
+            if item["old_packed_semicolons"] is not None:
+                semi_detail = (
+                    f"{item['old_packed_semicolons']} -> {item['packed_semicolons']} "
+                    f"({item['delta_packed_semicolons']:+d}) packed `;`"
+                )
+            else:
+                semi_detail = f"{item['packed_semicolons']} packed `;`"
+            crossed_note = ""
+            if item["crossed_thresholds"]:
+                crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+                crossed_note = f", crossing {crossed_str}"
+            msg = (
+                f"`{item['full_name']}` has {item['body_lines']} proof-body lines "
+                f"(~{item['unpacked_lines']} unpacked with {semi_detail}{crossed_note}). "
+                "Joining lines with `;` does not make a proof shorter "
+                "(policy/workflow.md#targeting-long-proofs)."
+            )
+            print(
+                f"::notice file={escape_github(item['file'], prop=True)},line={item['line']},"
+                f"title={escape_github('Semicolon-packed proof', prop=True)}::"
+                f"{escape_github(msg)}"
+            )
 
 
 def normalize_path_filters(raw_paths: list[str]) -> list[str]:
@@ -662,9 +1040,14 @@ end Sample
     ]
     for row in rows[-3:]:
         assert row["name"] in sample.splitlines()[row["line"] - 1]
+    by_name = {r["name"]: r for r in rows}
+    assert by_name["match_lines"]["packed_semicolons"] == 1
+    assert by_name["match_lines"]["unpacked_lines"] == 2
+    assert by_name["nested_match"]["packed_semicolons"] == 0
+    assert by_name["statement_have"]["packed_semicolons"] == 0
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", help="measure a committed revision instead of the working tree")
     parser.add_argument("--path", action="append", default=[],
@@ -674,11 +1057,24 @@ def main() -> None:
     parser.add_argument("--base", help="list only long proofs added or lengthened since this revision")
     parser.add_argument("--file-totals", metavar="REF",
                         help="report per-file and per-declaration body-line deltas since this revision")
-    parser.add_argument("--github", action="store_true", help="with --base, write the job summary")
-    args = parser.parse_args()
+    parser.add_argument("--github", action="store_true",
+                        help="with --base, write the job summary and ::warning/::notice annotations")
+    parser.add_argument(
+        "--warn-over", type=int, default=None, metavar="N",
+        help="with --base, highlight proofs over N lines as compression-pass targets "
+             f"(0 disables, otherwise >= {LONG_PROOF}; default {COMPRESSION_PASS_PROOF})",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, metavar="N",
+        help="with --base --github, emit at most N ::warning/::notice annotations per section "
+             f"(default {DEFAULT_WARNING_LIMIT})",
+    )
+    args = parser.parse_args(argv)
     self_check()
     if args.base and args.file_totals:
         parser.error("--base and --file-totals cannot be combined")
+    if not args.base and (args.warn_over is not None or args.limit is not None):
+        parser.error("--warn-over and --limit require --base")
     try:
         filters = normalize_path_filters(args.path)
     except ValueError as error:
@@ -686,7 +1082,13 @@ def main() -> None:
     if args.base:
         if filters:
             parser.error("--path cannot be combined with --base")
-        report_changes(args.base, args.github, args.ref)
+        warn_over = COMPRESSION_PASS_PROOF if args.warn_over is None else args.warn_over
+        limit = DEFAULT_WARNING_LIMIT if args.limit is None else args.limit
+        if warn_over != 0 and warn_over < LONG_PROOF:
+            parser.error(f"--warn-over must be 0 or >= {LONG_PROOF}")
+        if limit < 0:
+            parser.error("--limit must be non-negative")
+        report_changes(args.base, args.github, args.ref, warn_over=warn_over, limit=limit)
         return
     if args.file_totals:
         try:

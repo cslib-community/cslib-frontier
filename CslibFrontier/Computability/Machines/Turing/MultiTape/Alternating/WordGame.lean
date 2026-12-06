@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # Word games on an alternating machine
@@ -244,18 +245,16 @@ private def liftCfg {S : Type} (f : S → State S₁ S₂) (c : Cfg k Bool S inp
 private theorem next_liftCfg_round (b : Bool) {c : Cfg k Bool S₂ input} (h : c.state ≠ none) :
     (wordGame P R N).next b (liftCfg .round c) = liftCfg .round (R.step c) := by
   obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp h
-  have hstate : (liftCfg (S₁ := S₁) .round c).state = some (State.round q) := by
-    simp [liftCfg, Cfg.mapState, hq]
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state hstate, MultiTapeTM.step_of_state hq]
+  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state (q := .round q) (by simp [liftCfg, hq]),
+    MultiTapeTM.step_of_state hq]
   simp only [tm, MultiTapeTM.tr_ofTr, tr]
   rfl
 
 private theorem next_liftCfg_prep (b : Bool) {c : Cfg k Bool S₁ input} (h : c.state ≠ none) :
     (wordGame P R N).next b (liftCfg .prep c) = liftCfg .prep (P.step c) := by
   obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp h
-  have hstate : (liftCfg (S₂ := S₂) .prep c).state = some (State.prep q) := by
-    simp [liftCfg, Cfg.mapState, hq]
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state hstate, MultiTapeTM.step_of_state hq]
+  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state (q := .prep q) (by simp [liftCfg, hq]),
+    MultiTapeTM.step_of_state hq]
   simp only [tm, MultiTapeTM.tr_ofTr, tr]
   rfl
 
@@ -269,103 +268,44 @@ private def cfg (N : Fin k) (q : Option (State S₁ S₂)) (w : List Bool) (pos 
 private theorem cfg_zero (q : Option (State S₁ S₂)) (w : List Bool) (out : List Bool) :
     cfg (input := input) N q w 0 out =
       wordsCfg input q (Function.update (fun _ => []) N w) out := by
-  refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;> by_cases hi : i = N <;>
-    simp [cfg, wordsCfg, hi]
+  tm_step [cfg]
 
 variable (P R N) in
 private theorem next_disp0_nil (b : Bool) :
     (wordGame P R N).next b (cfg (input := input) N (some .disp0) [] 0 []) =
       cfg N none [] 0 [] := by
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state rfl]
-  have hread : (cfg (input := input) N (some (State.disp0 (S₁ := S₁) (S₂ := S₂))) [] 0
-      []).workTapeSymbols N = none := by
-    simp [Cfg.workTapeSymbols, cfg]
-  simp only [tm, MultiTapeTM.tr_ofTr, tr, hread, act]
-  refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-    funext i <;> by_cases hi : i = N <;> simp [cfg, hi]
+  rw [wordGame, next_ofTMs]
+  tm_step [tm, tr, act, cfg]
 
 variable (P R N) in
 private theorem next_disp0_cons (b u : Bool) (r : List Bool) :
     (wordGame P R N).next b (cfg (input := input) N (some .disp0) (u :: r) 0 []) =
       cfg N (some (.disp1 u)) (u :: r) 1 [] := by
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state rfl]
-  have hread : (cfg (input := input) N (some (State.disp0 (S₁ := S₁) (S₂ := S₂))) (u :: r) 0
-      []).workTapeSymbols N = some u := by
-    simp [Cfg.workTapeSymbols, cfg, tapeOfList_zero]
-  simp only [tm, MultiTapeTM.tr_ofTr, tr, hread, act]
-  refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-    funext i <;> by_cases hi : i = N <;> simp [cfg, hi]
+  rw [wordGame, next_ofTMs]
+  tm_step [tm, tr, act, cfg, tapeOfList_zero]
 
 variable (P R N) in
 private theorem next_disp1_halt (b u : Bool) {w : List Bool} (hw : w[1]? = none) :
     (wordGame P R N).next b (cfg (input := input) N (some (.disp1 u)) w 1 []) =
       cfg N none w 1 (if u then [true] else []) := by
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state rfl]
-  have hread : (cfg (input := input) N (some (State.disp1 (S₁ := S₁) (S₂ := S₂) u)) w 1
-      []).workTapeSymbols N = none := by
-    have h1 : tapeOfList w 1 = w[1]? := by simpa using tapeOfList_ofNat w 1
-    simp [Cfg.workTapeSymbols, cfg, h1, hw]
-  simp only [tm, MultiTapeTM.tr_ofTr, tr, hread, act]
-  refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_
-      (by cases u <;> simp [cfg]) <;>
-    funext i <;> by_cases hi : i = N <;> simp [cfg, hi]
+  rw [wordGame, next_ofTMs]
+  have h1 : tapeOfList w 1 = none := by simpa [hw] using tapeOfList_ofNat w 1
+  cases u <;> tm_step [tm, tr, act, cfg, h1]
 
 variable (P R N) in
 private theorem next_disp1_move (b u x : Bool) {w : List Bool} (hw : w[1]? = some x) :
     (wordGame P R N).next b (cfg (input := input) N (some (.disp1 u)) w 1 []) =
       cfg N (some (.move u)) w 1 [] := by
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state rfl]
-  have hread : (cfg (input := input) N (some (State.disp1 (S₁ := S₁) (S₂ := S₂) u)) w 1
-      []).workTapeSymbols N = some x := by
-    have h1 : tapeOfList w 1 = w[1]? := by simpa using tapeOfList_ofNat w 1
-    simp [Cfg.workTapeSymbols, cfg, h1, hw]
-  simp only [tm, MultiTapeTM.tr_ofTr, tr, hread, act]
-  refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-    funext i <;> by_cases hi : i = N <;> simp [cfg, hi]
+  rw [wordGame, next_ofTMs]
+  have h1 : tapeOfList w 1 = some x := by simpa [hw] using tapeOfList_ofNat w 1
+  tm_step [tm, tr, act, cfg, h1]
 
 variable (P R N) in
 private theorem next_move (b u : Bool) {w : List Bool} (hw : 1 < w.length) :
     (wordGame P R N).next b (cfg (input := input) N (some (.move u)) w 1 []) =
       cfg N (some (.round R.q₀)) (w.set 1 b) 0 [] := by
-  rw [wordGame, next_ofTMs, MultiTapeTM.step_of_state rfl]
-  simp only [tm, MultiTapeTM.tr_ofTr, tr, act]
-  refine Cfg.ext rfl (by simp [cfg, moveInputPos_zero]) ?_ ?_ (by simp [cfg]) <;>
-    funext i <;> by_cases hi : i = N <;> simp [cfg, hi, tapeOfList_set w hw]
-
-/-! ### Phases -/
-
-private theorem iterate_next_liftCfg {S : Type} {M : MultiTapeTM k Bool S}
-    (f : S → State S₁ S₂)
-    (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg f c) = liftCfg f (M.step c))
-    (c : Cfg k Bool S input) : ∀ j, (∀ i < j, (M.runFrom c i).state ≠ none) →
-      ((wordGame P R N).next false)^[j] (liftCfg f c) = liftCfg f (M.runFrom c j)
-  | 0, _ => rfl
-  | j + 1, h => by
-    rw [Function.iterate_succ_apply',
-      iterate_next_liftCfg f hstep c j (fun i hi => h i (by omega)),
-      hstep false _ (h j (by omega))]
-    simp only [MultiTapeTM.runFrom, Function.iterate_succ_apply']
-
-private theorem exists_phase {S : Type} {M : MultiTapeTM k Bool S} (f : S → State S₁ S₂)
-    (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg f c) = liftCfg f (M.step c))
-    {c : Cfg k Bool S input} {t : ℕ} (ht : (M.runFrom c t).state = none) :
-    ∃ τ ≤ t, (∀ j < τ, ∀ b, (wordGame P R N).next b
-        (((wordGame P R N).next false)^[j] (liftCfg f c)) =
-        ((wordGame P R N).next false)^[j + 1] (liftCfg f c)) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j] (liftCfg f c)).state ≠ none) ∧
-      ((wordGame P R N).next false)^[τ] (liftCfg f c) = liftCfg f (M.runFrom c t) := by
-  classical
-  have hex : ∃ τ, (M.runFrom c τ).state = none := ⟨t, ht⟩
-  refine ⟨Nat.find hex, Nat.find_min' hex ht, fun j hj b => ?_, fun j hj => ?_, ?_⟩
-  · have hrun : ∀ i < j, (M.runFrom c i).state ≠ none := fun i hi => Nat.find_min hex (by omega)
-    rw [Function.iterate_succ_apply', iterate_next_liftCfg f hstep c j hrun,
-      hstep b _ (Nat.find_min hex hj), hstep false _ (Nat.find_min hex hj)]
-  · rw [iterate_next_liftCfg f hstep c j fun i hi => Nat.find_min hex (by omega)]
-    simp [liftCfg]
-  · rw [iterate_next_liftCfg f hstep c _ fun i hi => Nat.find_min hex hi,
-      MultiTapeTM.runFrom_eq_of_halt M c (Nat.find_min' hex ht) (Nat.find_spec hex)]
+  rw [wordGame, next_ofTMs]
+  tm_step [tm, tr, act, cfg, tapeOfList_set w hw]
 
 /-! ### Acceptance and halting -/
 
@@ -397,33 +337,24 @@ theorem RoundSpec.computes {R : MultiTapeTM k Bool S₂} {N : Fin k} {input : Li
 
 variable {U : List Bool → List Bool} {w₀ : List Bool} {tR sR : ℕ}
 
-private theorem liftCfg_round_wordsCfg (q : Option S₂) (ws : Fin k → List Bool) :
-    liftCfg (S₁ := S₁) .round (wordsCfg input q ws []) =
-      wordsCfg input (some (q.elim .disp0 .round)) ws [] := rfl
-
 private theorem exists_round {v v' : List Bool}
     (hrun : R.runFrom (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N v) []) tR =
       wordsCfg input none (Function.update (fun _ => []) N v') []) :
     ∃ τ ≤ tR, (∀ j < τ, ∀ b, (wordGame P R N).next b (((wordGame P R N).next false)^[j]
         (cfg (input := input) N (some (.round R.q₀)) v 0 [])) =
         ((wordGame P R N).next false)^[j + 1] (cfg N (some (.round R.q₀)) v 0 [])) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j]
+      (∀ j < τ, (((wordGame P R N).next false)^[j]
         (cfg (input := input) N (some (.round R.q₀)) v 0 [])).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] (cfg (input := input) N (some (.round R.q₀)) v 0 []) =
         cfg N (some .disp0) v' 0 [] := by
-  have hstep : ∀ b (c : Cfg k Bool S₂ input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg .round c) = liftCfg .round (R.step c) :=
-    fun b c h => next_liftCfg_round b h
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase .round hstep (hrun ▸ rfl : (R.runFrom
-    (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N v) []) tR).state = none)
+  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .round)
+    (fun b _ => next_liftCfg_round b) _ tR
   have hc : liftCfg (S₁ := S₁) .round
       (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N v) []) =
-      cfg N (some (.round R.q₀)) v 0 [] := by
-    rw [liftCfg_round_wordsCfg, cfg_zero]
-    rfl
+      cfg N (some (.round R.q₀)) v 0 [] := (cfg_zero _ _ _).symm
   rw [hc, hrun] at h3
   rw [hc] at h1 h2
-  exact ⟨τ, hτ, h1, h2, h3.trans (by rw [liftCfg_round_wordsCfg, cfg_zero]; rfl)⟩
+  exact ⟨τ, hτ, h1, h2, h3.trans (cfg_zero _ _ _).symm⟩
 
 /-- The dispatch configuration on the position `w`. -/
 private abbrev dcfg (N : Fin k) (w : List Bool) : Cfg k Bool (State S₁ S₂) input :=
@@ -451,10 +382,9 @@ private theorem acceptsWithin_of_wins (hR : RoundComputes R N input U w₀) {w :
       acceptsWithin_iff_of_phase hnext hrun hd]
     simpa using hn
   | @forallMove x r hwin ih =>
-    have h (b : Bool) := ih b (Reach.move b hreach)
-    choose n hn using h
-    have hr (b : Bool) := exists_round (P := P) (hR true x r hreach b).choose_spec
-    choose τ hτ hnext hrun hd using hr
+    choose n hn using fun b => ih b (Reach.move b hreach)
+    choose τ hτ hnext hrun hd using fun b =>
+      exists_round (P := P) (hR true x r hreach b).choose_spec
     refine ⟨max (n false + τ false) (n true + τ true) + 3, ?_⟩
     rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · true (x :: r)),
       acceptsWithin_succ_of_next_eq (next_disp1_move P R N · true x rfl),
@@ -463,9 +393,7 @@ private theorem acceptsWithin_of_wins (hR : RoundComputes R N input U w₀) {w :
     rw [next_move P R N b true (by simp), List.set_cons_succ, List.set_cons_zero,
       acceptsWithin_iff_of_phase (hnext b) (hrun b) (hd b)]
     have hle : n b + τ b ≤ max (n false + τ false) (n true + τ true) := by
-      cases b
-      · exact le_max_left _ _
-      · exact le_max_right _ _
+      cases b <;> simp
     exact ⟨by omega, (hn b).mono (by omega)⟩
 
 private theorem wins_of_acceptsWithin (hR : RoundComputes R N input U w₀) (n : ℕ) :
@@ -499,20 +427,18 @@ private theorem wins_of_acceptsWithin (hR : RoundComputes R N input U w₀) (n :
       exact absurd hacc (not_acceptsWithin_zero _ rfl)
     · rw [acceptsWithin_succ_of_next_eq (next_disp0_cons P R N · u (x :: r)),
         acceptsWithin_succ_of_next_eq (next_disp1_move P R N · u x rfl)] at hacc
-      cases u
-      · rw [acceptsWithin_succ_of_existential _ rfl rfl] at hacc
-        obtain ⟨b, hb⟩ := hacc
-        obtain ⟨τ, -, hnext, hrun, hd⟩ := exists_round (P := P) (hR false x r hreach b).choose_spec
-        rw [next_move P R N b false (by simp), List.set_cons_succ, List.set_cons_zero,
-          acceptsWithin_iff_of_phase hnext hrun hd] at hb
-        exact Wins.existsMove b (ih (m - τ) (by omega) _ (Reach.move b hreach) hb.2)
-      · rw [acceptsWithin_succ_of_universal _ rfl rfl] at hacc
-        refine Wins.forallMove fun b => ?_
-        have hb := hacc b
-        obtain ⟨τ, -, hnext, hrun, hd⟩ := exists_round (P := P) (hR true x r hreach b).choose_spec
-        rw [next_move P R N b true (by simp), List.set_cons_succ, List.set_cons_zero,
+      have hmove (b : Bool) (hb : (wordGame P R N).AcceptsWithin m
+          ((wordGame P R N).next b (cfg (input := input) N (some (.move u)) (u :: x :: r) 1 []))) :
+          Wins U (U (u :: b :: r)) := by
+        obtain ⟨τ, -, hnext, hrun, hd⟩ := exists_round (P := P) (hR u x r hreach b).choose_spec
+        rw [next_move P R N b u (by simp), List.set_cons_succ, List.set_cons_zero,
           acceptsWithin_iff_of_phase hnext hrun hd] at hb
         exact ih (m - τ) (by omega) _ (Reach.move b hreach) hb.2
+      cases u
+      · obtain ⟨b, hb⟩ := (acceptsWithin_succ_of_existential _ rfl rfl).mp hacc
+        exact Wins.existsMove b (hmove b hb)
+      · exact Wins.forallMove fun b =>
+          hmove b ((acceptsWithin_succ_of_universal _ rfl rfl).mp hacc b)
 
 private theorem haltsWithin_of_potential (potential : List Bool → ℕ)
     (hR : ∀ u x r, Reach U w₀ (u :: x :: r) → ∀ b, ∃ t,
@@ -634,29 +560,22 @@ private theorem Good.next (hP : PrepSpec P N input w₀ tP sP)
   | prep j hj =>
     by_cases hs : (P.runFrom (Cfg.init P.q₀ input) j).state = none
     · rw [← MultiTapeTM.runFrom_eq_of_halt P _ hj hs, hP.1,
-        show liftCfg (S₂ := S₂) .prep
-          (wordsCfg input none (Function.update (fun _ => []) N w₀) []) =
-          dcfg (S₁ := S₁) N w₀ from (cfg_zero _ _ _).symm]
+        show liftCfg (S₂ := S₂) .prep (wordsCfg input none _ []) = dcfg N w₀ from
+          (cfg_zero _ _ _).symm]
       exact good_next_dcfg .start b
-    · rw [next_liftCfg_prep b hs]
-      have hj' : j < tP := hj.lt_of_ne fun h => hs (by rw [h, hP.1]; rfl)
-      simpa only [MultiTapeTM.runFrom, Function.iterate_succ_apply'] using
-        Good.prep (P := P) (R := R) (N := N) (input := input) (U := U) (w₀ := w₀)
-          (tR := tR) (j + 1) (Nat.succ_le_of_lt hj')
+    · rw [next_liftCfg_prep b hs, ← MultiTapeTM.runFrom_succ]
+      exact .prep (j + 1) (Nat.succ_le_of_lt (hj.lt_of_ne fun h => hs (by rw [h, hP.1]; rfl)))
   | @round u x r b' j hreach hj =>
     obtain ⟨hrun, -⟩ := hR u x r hreach b'
     by_cases hs : (R.runFrom (wordsCfg input (some R.q₀)
         (Function.update (fun _ => []) N (u :: b' :: r)) []) j).state = none
     · rw [← MultiTapeTM.runFrom_eq_of_halt R _ hj hs, hrun,
-        show liftCfg (S₁ := S₁) .round
-          (wordsCfg input none (Function.update (fun _ => []) N (U (u :: b' :: r))) []) =
-          dcfg (S₂ := S₂) N (U (u :: b' :: r)) from (cfg_zero _ _ _).symm]
+        show liftCfg (S₁ := S₁) .round (wordsCfg input none _ []) = dcfg N (U (u :: b' :: r)) from
+          (cfg_zero _ _ _).symm]
       exact good_next_dcfg (Reach.move b' hreach) b
-    · rw [next_liftCfg_round b hs]
-      have hj' : j < tR := hj.lt_of_ne fun h => hs (by rw [h, hrun]; rfl)
-      simpa only [MultiTapeTM.runFrom, Function.iterate_succ_apply'] using
-        Good.round (P := P) (R := R) (N := N) (input := input) (tP := tP) (tR := tR) b'
-          (j + 1) hreach (Nat.succ_le_of_lt hj')
+    · rw [next_liftCfg_round b hs, ← MultiTapeTM.runFrom_succ]
+      exact .round b' (j + 1) hreach
+        (Nat.succ_le_of_lt (hj.lt_of_ne fun h => hs (by rw [h, hrun]; rfl)))
   | d0 w hw => exact good_next_dcfg hw b
   | d1 u r hw =>
     rcases r with _ | ⟨x, r⟩
@@ -665,11 +584,8 @@ private theorem Good.next (hP : PrepSpec P N input w₀ tP sP)
     · rw [next_disp1_move P R N b u x rfl]
       exact .dm hw
   | @dm u x r hw =>
-    rw [next_move P R N b u (by simp), List.set_cons_succ, List.set_cons_zero]
-    have := Good.round (P := P) (R := R) (N := N) (input := input) (tP := tP) (tR := tR) b 0 hw
-      (Nat.zero_le _)
-    rwa [MultiTapeTM.runFrom, Function.iterate_zero, id, liftCfg_round_wordsCfg,
-      ← cfg_zero] at this
+    rw [next_move P R N b u (by simp), List.set_cons_succ, List.set_cons_zero, cfg_zero]
+    exact .round b 0 hw (Nat.zero_le _)
   | halted c hs hpos =>
     rw [next_of_halted _ hs]
     exact .halted c hs hpos
@@ -719,15 +635,12 @@ private theorem exists_prep
     ∃ τ ≤ tP, (∀ j < τ, ∀ b, (wordGame P R N).next b (((wordGame P R N).next false)^[j]
         ((wordGame P R N).toPTM.toNTM.initCfg input)) =
         ((wordGame P R N).next false)^[j + 1] ((wordGame P R N).toPTM.toNTM.initCfg input)) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j]
+      (∀ j < τ, (((wordGame P R N).next false)^[j]
         ((wordGame P R N).toPTM.toNTM.initCfg input)).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] ((wordGame P R N).toPTM.toNTM.initCfg input) =
         dcfg N w₀ := by
-  have hstep : ∀ b (c : Cfg k Bool S₁ input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg .prep c) = liftCfg .prep (P.step c) :=
-    fun b c h => next_liftCfg_prep b h
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase .prep hstep (hP ▸ rfl : (P.runFrom
-    (Cfg.init P.q₀ input) tP).state = none)
+  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .prep)
+    (fun b _ => next_liftCfg_prep b) (Cfg.init P.q₀ input) tP
   rw [hP] at h3
   exact ⟨τ, hτ, h1, h2, h3.trans (cfg_zero _ _ _).symm⟩
 

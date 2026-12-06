@@ -70,15 +70,15 @@ private theorem ofZipTransducer_natPair_time_le {Gamma : Type*} {State : Type} [
       encOut (f input))
     (input : ℕ × ℕ) :
     (ofZipTransducer encNat encNat encOut transducer stateEncoding run_eq).time input ≤
-      20 * ((encPair encNat encNat input).length + 1) := by
-  have := length_le_encPair_left encNat encNat input
+      20 * ((encProd encNat encNat input).length + 1) := by
+  have := length_le_encProd_left encNat encNat input
   dsimp only [ofZipTransducer]
   omega
 
 /-- Binary-natural addition through the existing carry zip transducer. -/
 @[expose] def natAdd :
     NativeCompiler (fun input : ℕ × ℕ => input.1 + input.2)
-      (encPair encNat encNat) encNat :=
+      (encProd encNat encNat) encNat :=
   ofZipTransducer encNat encNat encNat NatAdd.zipTransducer Universal.eBit fun input => by
     rw [NatAdd.run_zipTransducer]
     simpa only [NatAdd.zipTransducer, encNat_apply, Bool.toNat_false, Nat.add_zero] using
@@ -86,13 +86,13 @@ private theorem ofZipTransducer_natPair_time_le {Gamma : Type*} {State : Type} [
 
 /-- Construction-derived linear clock bound for the retained `natAdd` machine. -/
 theorem natAdd_time_le (input : ℕ × ℕ) :
-    natAdd.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+    natAdd.time input ≤ 20 * ((encProd encNat encNat input).length + 1) :=
   ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Strict binary-natural comparison through the existing comparison zip transducer. -/
 @[expose] def natLtBool :
     NativeCompiler (fun input : ℕ × ℕ => decide (input.1 < input.2))
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   ofZipTransducer encNat encNat encBool (BinaryCompare.zipTransducer false)
     Universal.eBit fun input => by
       rw [BinaryCompare.run_zipTransducer]
@@ -100,13 +100,13 @@ theorem natAdd_time_le (input : ℕ × ℕ) :
 
 /-- Construction-derived linear clock bound for the retained `natLtBool` machine. -/
 theorem natLtBool_time_le (input : ℕ × ℕ) :
-    natLtBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+    natLtBool.time input ≤ 20 * ((encProd encNat encNat input).length + 1) :=
   ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Non-strict binary-natural comparison through the same zip transducer, initialized to true. -/
 @[expose] def natLeBool :
     NativeCompiler (fun input : ℕ × ℕ => decide (input.1 ≤ input.2))
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
   ofZipTransducer encNat encNat encBool (BinaryCompare.zipTransducer true)
     Universal.eBit fun input => by
       rw [BinaryCompare.run_zipTransducer]
@@ -115,7 +115,7 @@ theorem natLtBool_time_le (input : ℕ × ℕ) :
 
 /-- Construction-derived linear clock bound for the retained `natLeBool` machine. -/
 theorem natLeBool_time_le (input : ℕ × ℕ) :
-    natLeBool.time input ≤ 20 * ((encPair encNat encNat input).length + 1) :=
+    natLeBool.time input ≤ 20 * ((encProd encNat encNat input).length + 1) :=
   ofZipTransducer_natPair_time_le _ _ _ input
 
 /-- Truncated binary-natural subtraction. The retained machine first compares the operands; an
@@ -123,14 +123,14 @@ underflow emits canonical zero, while the non-underflow branch runs the existing
 canonicalizes the resulting little-endian word. -/
 @[expose] def natSub :
     NativeCompiler (fun input : ℕ × ℕ => input.1 - input.2)
-      (encPair encNat encNat) encNat := by
+      (encProd encNat encNat) encNat := by
   let raw : NativeCompiler
       (fun input : ℕ × ℕ => BinarySub.zipTransducer.run false input.1.bits input.2.bits)
-      (encPair encNat encNat) encBits :=
+      (encProd encNat encNat) encBits :=
     ofZipTransducer encNat encNat encBits BinarySub.zipTransducer Universal.eBit fun input => by
       simp only [BinarySub.zipTransducer, encNat_apply, encBits_apply]
   let less := boolToTest.comp natLtBool
-  let zero := const (encPair encNat encNat) encNat 0
+  let zero := const (encProd encNat encNat) encNat 0
   let difference := bitsToNat.comp raw
   exact (ite less zero difference).ofOutputEq fun input =>
     congrArg encNat (BinarySub.sub_eq_ite_zipTransducer input.1 input.2)
@@ -163,18 +163,18 @@ theorem intBinIsNegBool_time_le (integer : ℤ) :
 on zero is cleared by an explicit retained zero-test branch. -/
 @[expose] def intBinSignMagnitude :
     NativeCompiler (fun input : Bool × ℕ => if input.1 then -(input.2 : ℤ) else input.2)
-      (encPair encBool encNat) encIntBin := by
+      (encProd encBool encNat) encIntBin := by
   let sign := first encBool encNat
   let magnitude := second encBool encNat
   let signWord : NativeCompiler (fun input : Bool × ℕ => [input.1])
-      (encPair encBool encNat) encBits :=
+      (encProd encBool encNat) encBits :=
     sign.ofOutputEq fun _ => rfl
   let magnitudeWord : NativeCompiler (fun input : Bool × ℕ => input.2.bits)
-      (encPair encBool encNat) encBits :=
+      (encProd encBool encNat) encBits :=
     magnitude.ofOutputEq fun _ => rfl
   let raw := signWord.append magnitudeWord
   let zero := boolToTest.comp (natIsZeroBool.comp magnitude)
-  let canonical := ite zero (const (encPair encBool encNat) encBits [false]) raw
+  let canonical := ite zero (const (encProd encBool encNat) encBits [false]) raw
   exact canonical.ofOutputEq fun input => by
     rcases input with ⟨sign, magnitude⟩
     cases sign <;> by_cases h : magnitude = 0
@@ -187,7 +187,7 @@ on zero is cleared by an explicit retained zero-test branch. -/
 
 /-- Construction-derived linear clock bound for the retained `intBinSignMagnitude` machine. -/
 theorem intBinSignMagnitude_time_le (input : Bool × ℕ) :
-    intBinSignMagnitude.time input ≤ 1000000 * ((encPair encBool encNat input).length + 1) := by
+    intBinSignMagnitude.time input ≤ 1000000 * ((encProd encBool encNat input).length + 1) := by
   dsimp [intBinSignMagnitude, ofOutputEq, ite, comp, pair, append, first, second,
     boolToTest, natIsZeroBool, encodeFrame, ofTransducer, const]
   simp only [length_encTest]
@@ -221,7 +221,7 @@ theorem intBinIsPosBool_time_le (integer : ℤ) :
 the magnitudes, subtract the smaller from the larger, and retain the larger magnitude's sign. -/
 @[expose] def intBinAdd :
     NativeCompiler (fun input : ℤ × ℤ => input.1 + input.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -247,9 +247,9 @@ the magnitudes, subtract the smaller from the larger, and retain the larger magn
 /-- Construction-derived linear clock bound for the retained `intBinAdd` machine. -/
 theorem intBinAdd_time_le (input : ℤ × ℤ) :
     intBinAdd.time input ≤
-      100000000 * ((encPair encIntBin encIntBin input).length + 1) := by
-  have hleft := length_le_encPair_left encIntBin encIntBin input
-  have hright := length_le_encPair_right encIntBin encIntBin input
+      100000000 * ((encProd encIntBin encIntBin input).length + 1) := by
+  have hleft := length_le_encProd_left encIntBin encIntBin input
+  have hright := length_le_encProd_right encIntBin encIntBin input
   have hsum := Nat.size_add_le input.1.natAbs input.2.natAbs
   have hleftSub : (input.1.natAbs - input.2.natAbs).size ≤ input.1.natAbs.size :=
     Nat.size_le_size (Nat.sub_le input.1.natAbs input.2.natAbs)
@@ -278,7 +278,7 @@ theorem intBinAdd_time_le (input : ℤ × ℤ) :
 followed by the retained signed addition machine. -/
 @[expose] def intBinSub :
     NativeCompiler (fun input : ℤ × ℤ => input.1 - input.2)
-      (encPair encIntBin encIntBin) encIntBin := by
+      (encProd encIntBin encIntBin) encIntBin := by
   let boolNot : NativeCompiler Bool.not encBool encBool :=
     (ite boolToTest (const encBool encBool false) (const encBool encBool true)).ofOutputEq
       fun bit => by cases bit <;> rfl
@@ -297,12 +297,12 @@ followed by the retained signed addition machine. -/
 
 /-- Construction-derived linear clock bound for the retained `intBinSub` machine. -/
 theorem intBinSub_time_le (input : ℤ × ℤ) :
-    intBinSub.time input ≤ 1000000000 * ((encPair encIntBin encIntBin input).length + 1) := by
-  have hleft := length_le_encPair_left encIntBin encIntBin input
-  have hright := length_le_encPair_right encIntBin encIntBin input
+    intBinSub.time input ≤ 1000000000 * ((encProd encIntBin encIntBin input).length + 1) := by
+  have hleft := length_le_encProd_left encIntBin encIntBin input
+  have hright := length_le_encProd_right encIntBin encIntBin input
   have hpair :
-      (encPair encIntBin encIntBin (input.1, -input.2)).length =
-        (encPair encIntBin encIntBin input).length := by
+      (encProd encIntBin encIntBin (input.1, -input.2)).length =
+        (encProd encIntBin encIntBin input).length := by
     simp
   have hadd := intBinAdd_time_le (input.1, -input.2)
   rw [hpair] at hadd
@@ -343,7 +343,7 @@ left sign; equal nonnegative signs compare magnitudes in order, and equal negati
 order. -/
 @[expose] def intBinLtBool :
     NativeCompiler (fun input : ℤ × ℤ => decide (input.1 < input.2))
-      (encPair encIntBin encIntBin) encBool := by
+      (encProd encIntBin encIntBin) encBool := by
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -369,9 +369,9 @@ order. -/
 
 /-- Construction-derived linear clock bound for the retained `intBinLtBool` machine. -/
 theorem intBinLtBool_time_le (input : ℤ × ℤ) :
-    intBinLtBool.time input ≤ 10000000 * ((encPair encIntBin encIntBin input).length + 1) := by
-  have hleft := length_le_encPair_left encIntBin encIntBin input
-  have hright := length_le_encPair_right encIntBin encIntBin input
+    intBinLtBool.time input ≤ 10000000 * ((encProd encIntBin encIntBin input).length + 1) := by
+  have hleft := length_le_encProd_left encIntBin encIntBin input
+  have hright := length_le_encProd_right encIntBin encIntBin input
   dsimp [intBinLtBool, intBinIsNegBool, intBinNatAbs, natLtBool, ofOutputEq,
     ofInputEq, ite, comp, pair, first, second, boolToTest, wordEqTest, wordEqBool,
     ofZipTransducer, boolDecoder, tailDecoder, encodeFrame, ofTransducer]
@@ -384,7 +384,7 @@ theorem intBinLtBool_time_le (input : ℤ × ℤ) :
 non-strict natural comparison transducer. -/
 @[expose] def intBinLeBool :
     NativeCompiler (fun input : ℤ × ℤ => decide (input.1 ≤ input.2))
-      (encPair encIntBin encIntBin) encBool := by
+      (encProd encIntBin encIntBin) encBool := by
   let left := first encIntBin encIntBin
   let right := second encIntBin encIntBin
   let leftSign := intBinIsNegBool.comp left
@@ -410,9 +410,9 @@ non-strict natural comparison transducer. -/
 
 /-- Construction-derived linear clock bound for the retained `intBinLeBool` machine. -/
 theorem intBinLeBool_time_le (input : ℤ × ℤ) :
-    intBinLeBool.time input ≤ 10000000 * ((encPair encIntBin encIntBin input).length + 1) := by
-  have hleft := length_le_encPair_left encIntBin encIntBin input
-  have hright := length_le_encPair_right encIntBin encIntBin input
+    intBinLeBool.time input ≤ 10000000 * ((encProd encIntBin encIntBin input).length + 1) := by
+  have hleft := length_le_encProd_left encIntBin encIntBin input
+  have hright := length_le_encProd_right encIntBin encIntBin input
   dsimp [intBinLeBool, intBinIsNegBool, intBinNatAbs, natLeBool, ofOutputEq,
     ofInputEq, ite, comp, pair, first, second, boolToTest, wordEqTest, wordEqBool,
     ofZipTransducer, boolDecoder, tailDecoder, encodeFrame, ofTransducer]

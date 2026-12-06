@@ -57,9 +57,9 @@ abbrev LinkState := Bool × List (List Bool × List Bool) × (List Bool × List 
 
 /-- Frame every saved component, including all simulator-generated secret keys. -/
 def encLinkState : LinkState ↪ List Bool :=
-  encPair encBool (encPair (encList (encPair encBits encBits))
-    (encPair (encPair encBits encBits)
-      (encPair encBits (encPair (encList (encPair encBits encBits)) encUnary))))
+  encProd encBool (encProd (encList (encProd encBits encBits))
+    (encProd (encProd encBits encBits)
+      (encProd encBits (encProd (encList (encProd encBits encBits)) encUnary))))
 
 /-- Total saved-state parsing, reusing the standard component decoders. -/
 def linkStateDecoder : Decoder encLinkState :=

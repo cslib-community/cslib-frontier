@@ -113,12 +113,12 @@ private theorem shiftedCount_inO {α : Type} {encA : α ↪ List Bool}
         ≤ Y ^ B₁ + (Y ^ B₁ + (p + 1) ^ b₀ * Y ^ B₁) := by gcongr
       _ = (2 + (p + 1) ^ b₀) * Y ^ B₁ := by ring
   have hpair_d₃ (x : α) :
-      ((encPair encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃ ≤
+      ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃ ≤
       M ^ d₃ * ((encA x).length + 1) ^ (B₁ * d₃) := by
     set Y := (encA x).length + 1
     have hYB₁ : 1 ≤ Y ^ B₁ := Nat.one_le_pow B₁ Y (Nat.le_add_left 1 _)
     refine Nat.pow_le_pow_mul_pow_of_le_mul_pow ?_ d₃
-    calc (encPair encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1
+    calc (encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1
         ≤ c_pair * ((2 + (p + 1) ^ b₀) * Y ^ B₁ + 1) + 1 :=
           Nat.add_le_add_right
             ((hpair_len x).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hSpair x) 1))) 1
@@ -145,7 +145,7 @@ private theorem shiftedCount_inO {α : Type} {encA : α ↪ List Bool}
     have hd₂ : Y ^ d₂ ≤ N * Y ^ e := hNY (by omega)
     have hd₃ := (hpair_d₃ x).trans (Nat.mul_le_mul_left (M ^ d₃) (hNY (by omega)))
     calc Y ^ d₂ + (Y ^ d₁ + F (φ x) * ((encCNF (φ x)).length + 1) ^ e₀) +
-          ((encPair encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
+          ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
         ≤ N * Y ^ e + (N * Y ^ e + (p + 1) ^ e₀ * (N * Y ^ e)) + M ^ d₃ * (N * Y ^ e) := by gcongr
       _ = (2 + (p + 1) ^ e₀ + M ^ d₃) * (N * Y ^ e) := by ring
       _ ≤ (2 + (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (N * Y ^ e + 1) :=
@@ -158,7 +158,7 @@ private theorem shiftedCount_inO {α : Type} {encA : α ↪ List Bool}
     have hs2 := (hpair_d₃ x).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (show B₁ * d₃ ≤ b by omega)))
     calc Y ^ d₂ + (Y ^ d₁ + ((encCNF (φ x)).length + 1) ^ b₀) +
-          ((encPair encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
+          ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
         ≤ (2 + (p + 1) ^ b₀) * Y ^ b + M ^ d₃ * Y ^ b := Nat.add_le_add hs1 hs2
       _ = (2 + (p + 1) ^ b₀ + M ^ d₃) * Y ^ b := by ring
       _ ≤ (2 + (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (Y ^ b + 1) :=

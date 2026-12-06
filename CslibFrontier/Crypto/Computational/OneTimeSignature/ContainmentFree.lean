@@ -186,7 +186,7 @@ theorem optSet_containmentFree {v w : ℕ} (hv : v < 2 ^ w) :
 `w` (unary) and `m` (bitstring). -/
 theorem optWord_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool => optWord p.1 p.2)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
   .bitsAppend (.snd encUnary encBits) (.bitsLow (.fst encUnary encBits)
     (ComputableInPolyTime.unary_to_binary.comp
       (.bitsCountWithInput (.snd encUnary encBits) (.const false))))
@@ -237,11 +237,11 @@ theorem horsSet_containmentFree {n ℓ v : ℕ} (hbound : 2 ^ v ≤ n.choose ℓ
 in `(n, ℓ)` (unary) and `m` (bitstring). -/
 theorem horsWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => horsWord p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits :=
+      (encProd (encProd encUnary encUnary) encBits) encBits :=
   Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime.comp
-    ((ComputableInPolyTime.fst (encPair encUnary encUnary) encBits).prod
+    ((ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).prod
       (ComputableInPolyTime.bitsBinaryValue.comp
-        (.snd (encPair encUnary encUnary) encBits)))
+        (.snd (encProd encUnary encUnary) encBits)))
 
 /-- Converse to the finite-cardinality form of Sperner's theorem (not stated in
 [BonehShoup2023]): any finite message space with cardinality at most `n.choose (n / 2)` admits a

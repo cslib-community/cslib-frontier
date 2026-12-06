@@ -108,11 +108,16 @@ theorem truncRingHom_eq_iff {p q : ℤ[X]} :
 /-- `V ^ ℓ = 0` in `B_{P,ℓ}`. -/
 theorem root_pow_truncFl : (AdjoinRoot.root _ : Ring P (truncFl ℓ)) ^ ℓ = 0 := by
   simpa only [length_truncFl, getD_truncFl, Nat.cast_zero, zero_mul, sum_const_zero, neg_zero] using
-    root_pow_length (p := P) (fl := truncFl ℓ)
+    root_pow_length (n := 2 ^ P) (fl := truncFl ℓ)
 
 /-- **The map `ℕ[V] → B_{P,ℓ}`**, through `ℤ[V]`. -/
 noncomputable def truncNatHom (P ℓ : ℕ) : ℕ[X] →+* Ring P (truncFl ℓ) :=
   (truncRingHom P ℓ).comp (mapRingHom (Nat.castRingHom ℤ))
+
+/-- A natural polynomial maps through its coefficientwise lift to the integers. -/
+theorem truncNatHom_apply (p : ℕ[X]) :
+    truncNatHom P ℓ p = truncRingHom P ℓ (p.map (Nat.castRingHom ℤ)) := by
+  rw [truncNatHom, RingHom.comp_apply, coe_mapRingHom]
 
 /-- **Equality in `B_{P,ℓ}`** of the images of two natural polynomials is agreement of their
 coefficients below `ℓ` modulo `2 ^ P`. -/
@@ -135,7 +140,7 @@ theorem truncNatHom_ofCoeffList (c : List ℕ) :
     conv_lhs => rw [as_sum_range' (ofCoeffList c) (c.length + 1)
       ((natDegree_ofCoeffList_le c).trans_lt (by omega))]
     simp only [coeff_ofCoeffList, ← C_mul_X_pow_eq_monomial]
-  rw [hsum, map_sum, GaloisRingArith.val, length_truncFl]
+  rw [hsum, map_sum, GaloisRingArith.val, GaloisRingArith.modVal, length_truncFl]
   simp only [hterm]
   -- Both sums agree with the sum below `max |c| ℓ`.
   have hzero (i : ℕ) (hi : ¬ (i < c.length ∧ i < ℓ)) :

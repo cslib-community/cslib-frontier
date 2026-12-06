@@ -63,7 +63,7 @@ theorem weightedSubdivisionCallback_parts_inSpace [Inhabited Context]
     (hr : ComputableInSpace rank encContext encNat (fun ctx => (encContext ctx).length))
     (hs : ComputableInSpace seedWidth encContext encNat (fun ctx => (encContext ctx).length))
     (hsize : seedWidth ≼ fun ctx => (encContext ctx).length)
-    (hc : let enc := encPair (encPair encContext encNat) encNat
+    (hc : let enc := encProd (encProd encContext encNat) encNat
       ComputableInSpace (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
         enc encBool (fun p => (enc p).length)) :
     let M := weightedSubdivisionCallback ntm params rank seedWidth code

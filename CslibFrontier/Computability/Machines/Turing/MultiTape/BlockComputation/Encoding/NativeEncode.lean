@@ -48,7 +48,7 @@ abbrev Args (k : ℕ) (Q : Type) := ℕ × Bool × RawResult k Q
 
 /-- Binary width and head residues, finite control tags and explicit framed cell lists. -/
 @[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encPair encNat (encPair encBool (encRawResult (k := k) (Q := Q)))
+  encProd encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
 
 /-- Exactly three blocks on every tape. A rejected call returns the empty word. -/
 @[expose] def valid (a : Args k Q) : Bool :=
@@ -100,11 +100,11 @@ private theorem finiteAppend {α : Type} {enc : α ↪ List Bool} {S : α → �
 
 /-- Binary width metadata pays the fixed-width head word, including at tape count zero. -/
 theorem word_inSpace : ComputableInSpace (fun q : ℕ × ℕ => word q.1 q.2)
-    (encPair encNat encNat) (encList encBool)
-    (fun q => (encPair encNat encNat q).length) := by
+    (encProd encNat encNat) (encList encBool)
+    (fun q => (encProd encNat encNat q).length) := by
   have h := budget_prod (budget_comp_linear natSize (fst encNat encNat)) (snd encNat encNat)
-  have hwidth (q : ℕ × ℕ) : q.1.size ≤ (encPair encNat encNat q).length := by
-    rw [← length_encNat_eq_size, length_encPair]
+  have hwidth (q : ℕ × ℕ) : q.1.size ≤ (encProd encNat encNat q).length := by
+    rw [← length_encNat_eq_size, length_encProd]
     omega
   refine (budget_comp ComputableInSpace.lowBits_inSpace h
     ((BigOLe.of_le hwidth).add h.length_le)).of_enc_eq fun q => ?_
@@ -147,7 +147,7 @@ theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encL
     rw [length_encList_encBool, hw]
     nlinarith [List.length_take_le i cells]
   have hspace (cells : List ℕ) (i : ℕ) (hi : i < cells.length) :
-      (encPair (encList encBool) encNat
+      (encProd (encList encBool) encNat
         ((cells.take i).foldl (fun acc n => acc ++ cellWord n) [], cells[i])).length ≤
           16 * ((encList encNat cells).length + 1) := by
     have h := hstate cells i hi.le
@@ -162,8 +162,8 @@ theorem windowWord_inSpace : ComputableInSpace windowWord (encList encNat) (encL
 private theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q))
     encArgs encBool (fun a => (encArgs a).length) := by
   classical
-  have hb := fst encNat (encPair encBool (encRawResult (k := k) (Q := Q)))
-  have hraw := snd' (snd encNat (encPair encBool (encRawResult (k := k) (Q := Q))))
+  have hb := fst encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
+  have hraw := snd' (snd encNat (encProd encBool (encRawResult (k := k) (Q := Q))))
   have hcells := snd' (snd' (snd' hraw))
   have hbits (i : Fin k) := budget_natEq
     (budget_length (budget_comp_linear (of_inO (ComputableInO.pi_apply (encList encNat) i)) hcells))
@@ -175,8 +175,8 @@ private theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q))
 /-- All data fields are serialized in native space linear in their actual encodings. -/
 theorem payload_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (fun a : ℕ × RawResult k Q => payload e a.1 a.2)
-      (encPair encNat (encRawResult (k := k) (Q := Q))) (encList encBool)
-      (fun a => (encPair encNat (encRawResult (k := k) (Q := Q)) a).length) := by
+      (encProd encNat (encRawResult (k := k) (Q := Q))) (encList encBool)
+      (fun a => (encProd encNat (encRawResult (k := k) (Q := Q)) a).length) := by
   classical
   have hb := fst encNat (encRawResult (k := k) (Q := Q))
   have hr := snd encNat (encRawResult (k := k) (Q := Q))
@@ -202,8 +202,8 @@ theorem serialize_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (serialize e : Args k Q → List Bool) encArgs (encList encBool)
       (fun a => (encArgs a).length) := by
   classical
-  have hb := fst encNat (encPair encBool (encRawResult (k := k) (Q := Q)))
-  have hrest := snd encNat (encPair encBool (encRawResult (k := k) (Q := Q)))
+  have hb := fst encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
+  have hrest := snd encNat (encProd encBool (encRawResult (k := k) (Q := Q)))
   have htag := fst' hrest
   have hraw := snd' hrest
   have hpayload := budget_comp_linear (payload_inSpace e) (budget_prod hb hraw)
@@ -222,7 +222,7 @@ theorem serialize_inSpace (e : Q ≃ Fin s) :
         (encList encBool (payload e a.1 a.2.2)).length := by
       simp [length_encList, List.map_map, Function.comp_def, encBool_apply]
     simp only [hm, show (encBool a.2.1).length = 1 from rfl]
-    have hmax : listMax (fun p : Bool => (encPair encBool encBool (a.2.1, p)).length)
+    have hmax : listMax (fun p : Bool => (encProd encBool encBool (a.2.1, p)).length)
         (payload e a.1 a.2.2) ≤ 4 := listMax_le fun _ _ => by simp [encBool_apply]
     have hc' := hc a
     dsimp only [encArgs]

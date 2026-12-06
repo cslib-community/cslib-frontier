@@ -50,7 +50,7 @@ All numeric symbols are supplied by the canonical full-tuple construction at dim
 noncomputable def comp (J : FullTupleInterpretation L' L'' l)
     (I : FullTupleInterpretation L L' k) : FullTupleInterpretation L L'' (l * k) where
   rel R := (I.onFormula (J.rel R)).relabel
-    fun p => (p.1.1, finProdFinEquiv (p.1.2, p.2))
+    fun ((a, j), i) => (a, finProdFinEquiv (j, i))
 
 variable (J : FullTupleInterpretation L' L'' l) (I : FullTupleInterpretation L L' k)
   {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
@@ -123,8 +123,8 @@ def compEquiv (hk : 0 < k) (hl : 0 < l) :
 successive pullbacks. Constants and quantifiers are included. -/
 theorem realize_comp_onFormula (hk : 0 < k) (hl : 0 < l) {α : Type*}
     (φ : (language L'').Formula α) (v : α → Fin l → Fin k → Fin n) :
-    ((J.comp I).onFormula φ).Realize (fun p => flattenTuple (v p.1) p.2) ↔
-      (I.onFormula (J.onFormula φ)).Realize (fun p => v p.1.1 p.1.2 p.2) := by
+    ((J.comp I).onFormula φ).Realize (fun (a, i) => flattenTuple (v a) i) ↔
+      (I.onFormula (J.onFormula φ)).Realize (fun ((a, j), i) => v a j i) := by
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
   let := J.inputStructure (n := n ^ k)

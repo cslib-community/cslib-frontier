@@ -14,9 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -218,11 +218,6 @@ private theorem hybridView_eq_of_le (C : Circuit σ n m) (I : Interpretation σ 
   · rfl
   · rfl
 
-/-- From wire `n + C.size` on, every row reading an inactive colour is hidden. -/
-private theorem isHidden_iff_of_le {τ : Circuit.Topology n m s} (a : Wire n s → Bool) {j : ℕ}
-    (hj : n + s ≤ j) (r : Row τ) : IsHidden a j r ↔ ∃ k, r.2 k ≠ a (τ.wires r.1 k) :=
-  ⟨fun ⟨k, hk, _⟩ => ⟨k, hk⟩, fun ⟨k, hk⟩ => ⟨k, hk, (Wire.toNat_lt _).trans_le hj⟩⟩
-
 /-- The keyed function at the slot's own key and tweak. -/
 private def realOracle (C : Circuit σ n m) (F : K → T → K × Bool) (tw : Slot C.topology → T)
     (key : Wire n C.size × Bool → K) (p : Slot C.topology) : K × Bool :=
@@ -254,23 +249,15 @@ private theorem hybridView_update (C : Circuit σ n m) (I : Interpretation σ Bo
       · simp only [plainRow]
         rw [Function.update_of_ne]
         intro heq
-        have hg : Wire.gate r.1 = w := congrArg Prod.fst heq
-        have hc := congrArg Prod.snd heq
-        dsimp only at hc
-        apply Bool.ne_not.mpr (rfl : activeColour C I x perm w = activeColour C I x perm w)
-        rw [← hc, ← hg]
-        have hρ : ∀ k, r.2 k = activeColour C I x perm (C.topology.wires r.1 k) := by
-          intro k
-          by_contra hk
-          exact h ⟨k, hk, hw ▸ hg ▸ C.isOrdered_topology r.1 k⟩
-        simp only [activeColour]
-        congr 1
-        rw [C.program.trace_gate]
-        congr 1 with k : 1
-        rw [hρ k]
-        have hcancel : ∀ a b : Bool, a = a + b + b := fun a b => by
-          rw [add_assoc, BooleanRing.add_self, add_zero]
-        exact hcancel _ _
+        obtain ⟨rfl, hc⟩ := Prod.mk.inj heq
+        have hρ : ∀ k, r.2 k = activeColour C I x perm ((C.program.lines r.1).wires k) := fun k =>
+          Classical.byContradiction fun hk => h ⟨k, hk, hw ▸ C.isOrdered_topology r.1 k⟩
+        have htrace : C.program.trace I x (.gate r.1) =
+            I (C.program.lines r.1).op fun k => r.2 k + perm ((C.program.lines r.1).wires k) := by
+          rw [C.program.trace_gate]
+          congr 1 with k : 1
+          simp [hρ k, activeColour, add_assoc, BooleanRing.add_self]
+        simp [activeColour, htrace] at hc
       · refine Finset.sum_congr rfl fun i _ => ?_
         simp only [realOracle]
         split_ifs with ht
@@ -280,22 +267,14 @@ private theorem hybridView_update (C : Circuit σ n m) (I : Interpretation σ Bo
           rw [hwi, Bool.eq_not_of_ne hne, Function.update_self]
         · rw [Function.update_of_ne]
           intro heq
-          apply ht
-          have hwi : C.topology.wires r.1 i = w := congrArg Prod.fst heq
-          have hc : r.2 i = !activeColour C I x perm w := congrArg Prod.snd heq
-          refine ⟨?_, hwi ▸ hw⟩
-          rw [hc, hwi]
-          exact (Bool.ne_not.mpr rfl).symm
+          obtain ⟨hwi, hc⟩ := Prod.mk.inj heq
+          exact ht ⟨by simp [hwi, hc], hwi ▸ hw⟩
   · funext i
     simp only [hybridView, encode, inputEncoding]
     rw [Function.update_of_ne]
     intro heq
-    have hg : Wire.input i = w := congrArg Prod.fst heq
-    have hc := congrArg Prod.snd heq
-    dsimp only at hc
-    apply Bool.ne_not.mpr (rfl : activeColour C I x perm w = activeColour C I x perm w)
-    rw [← hc, ← hg]
-    rfl
+    obtain ⟨rfl, hc⟩ := Prod.mk.inj heq
+    simp [activeColour] at hc
   · rfl
 
 /-- A map from a uniform input whose values are fixed off a set `U` of coordinates, and whose
@@ -430,19 +409,7 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → ProbComp Bool) {j : ℕ} (hj : n + C.size ≤ j) :
     hybridGame C I F tw x D j = simGame C I F tw x D := by
-  have hj' : hybridGame C I F tw x D j = hybridGame C I F tw x D (n + C.size) := by
-    have hview : ∀ key perm R, hybridView C I F tw x j key perm R (realOracle C F tw key) =
-        hybridView C I F tw x (n + C.size) key perm R (realOracle C F tw key) := by
-      intro key perm R
-      ext1
-      · funext r
-        simp only [hybridView, isHidden_iff_of_le _ hj, isHidden_iff_of_le _ le_rfl, realOracle,
-          ite_self]
-      · rfl
-      · rfl
-    simp only [hybridGame, hview]
-  rw [hj']
-  have hv : ∀ key perm R, hybridView C I F tw x (n + C.size) key perm R (realOracle C F tw key) =
+  have hv : ∀ key perm R, hybridView C I F tw x j key perm R (realOracle C F tw key) =
       simulateWith C.topology F tw (C.eval I x)
         (fun w => (key (w, activeColour C I x perm w), activeColour C I x perm w)) R := by
     intro key perm R
@@ -460,7 +427,7 @@ theorem hybridGame_of_le (C : Circuit σ n m) (I : Interpretation σ Bool)
           exact hk rfl
       · rw [ite_eq_right h, ite_eq_left]
         obtain ⟨k, hk⟩ := Function.ne_iff.mp h
-        exact ⟨k, hk, Wire.toNat_lt _⟩
+        exact ⟨k, hk, (Wire.toNat_lt _).trans_le hj⟩
     · rfl
     · funext o
       change perm (C.outputs o) = C.program.trace I x (C.outputs o) + perm (C.outputs o) +
@@ -501,19 +468,15 @@ theorem eval_realExperiment_reduction (C : Circuit σ n m) (I : Interpretation �
   by_cases hj : j < n + C.size
   swap
   · simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-      eval_run_reduction]
-    have hO : ∀ (a : K) key perm R, hybridView C I F tw x j key perm R (fun p => F a (tw p)) =
-        hybridView C I F tw x j key perm R (realOracle C F tw key) := fun a key perm R =>
-      hybridView_eq_of_le C I F tw x (Nat.le_of_not_lt hj) key perm R _ _
-    simp only [hO]
-    exact PMF.bind_const _ _
+      eval_run_reduction,
+      fun a key perm R => hybridView_eq_of_le C I F tw x (Nat.le_of_not_lt hj) key perm R
+        (fun p => F a (tw p)) (realOracle C F tw key),
+      PMF.bind_const]
   let w : Wire n C.size := Wire.ofNat j hj
   have hw : w.toNat = j := Wire.toNat_ofNat j hj
   simp only [PRF.realExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_reduction, hybridView_update C I F tw x j w hw]
-  simp only [PMF.bind_comm (PMF.uniformOfFintype (Wire n C.size × Bool → K))
-      (PMF.uniformOfFintype (Wire n C.size → Bool)),
-    PMF.bind_comm (PMF.uniformOfFintype K) (PMF.uniformOfFintype (Wire n C.size → Bool))]
+  pmf_hoist (PMF.uniformOfFintype (Wire n C.size → Bool))
   congr 1 with perm : 1
   conv_rhs =>
     rw [← Cslib.Probability.PMF.uniformOfFintype_update (w, !activeColour C I x perm w) (γ := K)]
@@ -532,12 +495,7 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
   classical
   simp only [PRF.idealExperiment, hybridGame, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_reduction]
-  simp only [PMF.bind_comm (PMF.uniformOfFintype (T → K × Bool))
-      (PMF.uniformOfFintype (Wire n C.size × Bool → K)),
-    PMF.bind_comm (PMF.uniformOfFintype (T → K × Bool))
-      (PMF.uniformOfFintype (Wire n C.size → Bool))]
-  congr 1 with key : 1
-  congr 1 with perm : 1
+  pmf_swap with key perm
   let Ω := (T → K × Bool) × (Row C.topology → K × Bool)
   let G : (Row C.topology → K × Bool) → PMF Bool := fun tab =>
     ProbComp.eval (D ⟨tab, encode (inputEncoding key perm) x, outputDecoding C perm⟩)
@@ -546,35 +504,23 @@ theorem eval_idealExperiment_reduction (C : Circuit σ n m) (I : Interpretation 
   let Tr : Ω → Row C.topology → K × Bool := fun ω =>
     (hybridView C I F tw x (j + 1) key perm ω.2 (realOracle C F tw key)).table
   let a := activeColour C I x perm
-  have hL : ((PMF.uniformOfFintype (T → K × Bool)).bind fun f =>
-      (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
-        ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p)))) =
-      ((PMF.uniformOfFintype Ω).map Tl).bind G := by
+  have hmap (Tfn : Ω → Row C.topology → K × Bool) :
+      ((PMF.uniformOfFintype (T → K × Bool)).bind fun f =>
+        (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R => G (Tfn (f, R))) =
+      ((PMF.uniformOfFintype Ω).map Tfn).bind G := by
     rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
     simp only [PMF.bind_bind, PMF.bind_map]
     rfl
-  have hR : ((PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
-        ProbComp.eval (D (hybridView C I F tw x (j + 1) key perm R (realOracle C F tw key)))) =
-      ((PMF.uniformOfFintype Ω).map Tr).bind G := by
-    rw [PMF.bind_map, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map]
-    exact (PMF.bind_const _ _).symm
-  rw [hL, hR]
-  congr 1
-  have hmono : ∀ r : Row C.topology, IsHidden a j r → IsHidden a (j + 1) r := by
-    rintro r ⟨k, hk, hlt⟩
-    exact ⟨k, hk, Nat.lt_succ_of_lt hlt⟩
-  have htarget : ∀ r : Row C.topology, ∀ k, IsTarget a j r k → IsHidden a (j + 1) r := by
-    rintro r k ⟨hk, heq⟩
-    exact ⟨k, hk, heq ▸ Nat.lt_succ_self _⟩
+  refine (hmap Tl).trans ((congrArg (fun μ => PMF.bind μ G) ?_).trans
+    ((PMF.bind_const (PMF.uniformOfFintype (T → K × Bool)) _).symm.trans (hmap Tr)).symm)
   let z : Row C.topology → K × Bool := garbleTable C I F tw key perm
   have houtL : ∀ ω r, ¬ IsHidden a (j + 1) r → Tl ω r = z r := by
     intro ω r hr
     simp only [Tl, hybridView, z, garbleTable, rowMask]
-    rw [ite_eq_right (fun h => hr (hmono r h))]
+    rw [ite_eq_right fun ⟨k, hk, hlt⟩ => hr ⟨k, hk, Nat.lt_succ_of_lt hlt⟩]
     congr 1
     refine Finset.sum_congr rfl fun k _ => ?_
-    rw [ite_eq_right (fun h => hr (htarget r k h))]
+    rw [ite_eq_right fun ⟨hk, heq⟩ => hr ⟨k, hk, heq ▸ Nat.lt_succ_self _⟩]
   have houtR : ∀ ω r, ¬ IsHidden a (j + 1) r → Tr ω r = z r := by
     intro ω r hr
     simp only [Tr, hybridView, z, garbleTable, rowMask, realOracle, ite_self]

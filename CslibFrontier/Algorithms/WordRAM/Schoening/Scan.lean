@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.Schoening
 public import CslibFrontier.Computability.WordRAM.ListArray
@@ -129,10 +130,6 @@ theorem assignmentAt_eq {mem : ℕ → ℕ} {base : ℕ} {σ : Fin n → Bool} (
 
 /-- One minus the XOR of two bit words is the word of their equality test. -/
 theorem one_sub_toNat_xor (a b : Bool) : 1 - (a.toNat ^^^ b.toNat) = (a == b).toNat := by
-  cases a <;> cases b <;> rfl
-
-/-- The OR of two bit words is the word of their disjunction. -/
-theorem toNat_or (a b : Bool) : a.toNat ||| b.toNat = (a || b).toNat := by
   cases a <;> cases b <;> rfl
 
 /-- The XOR of two bit words is a bit. -/
@@ -275,7 +272,7 @@ theorem litLoop_spec (σ : Fin n → Bool) (ls : Clause (Fin n)) (x : Data 24)
     refine ⟨by omega, ?_⟩
     wram_exec [litBody,
       hone, hlit, litCode_shiftRight, litCode_and_one, hσ l.1, hs', one_sub_toNat_xor,
-      toNat_or]
+      Bool.toNat_or_toNat]
     wram_simp
     exact ⟨s || (σ l.1 == l.2), by omega, hrest, rfl,
       by rw [← hrem, Clause.eval_cons, Literal.eval, Bool.or_assoc]⟩

@@ -105,7 +105,7 @@ theorem isPPT_iterateInverter (hf : ComputableInPolyTime f encBits encBits)
     (hk : ComputableInPolyTime k encUnary encUnary) {adversary : Inverter}
     (hadversary : IsPPT encBits adversary) : IsPPT encBits (iterateInverter f k adversary) := by
   have hcount : ComputableInPolyTime (fun p : ℕ × List Bool => k p.1 - 1)
-      (encPair encUnary encBits) encUnary := by fun_prop
+      (encProd encUnary encBits) encUnary := by fun_prop
   exact hadversary.preprocess (ComputableInPolyTime.fst encUnary encBits)
     (ComputableInPolyTime.iterate_of_bounded_growth (growth := 0) hcount
       (ComputableInPolyTime.snd encUnary encBits) hf fun _ => by simp [encBits, hlen])

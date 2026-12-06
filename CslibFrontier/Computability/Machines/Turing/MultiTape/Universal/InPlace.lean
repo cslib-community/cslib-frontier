@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.T
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 
 /-!
@@ -235,7 +233,7 @@ public abbrev St := (Desc × SCfg) × (ℕ × ℕ × ℕ)
 /-- The encoding of states of the fold, with the number of steps left and the countdown in
 binary. -/
 public abbrev eSt : St ↪ List Bool :=
-  encPair (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))
+  encProd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
 
 /-- The initial state: the initial configuration, all steps left, and the countdown at the input
 head. -/
@@ -353,9 +351,9 @@ public theorem eOut_universal (d : Desc) (x : List ℕ) (t : ℕ) :
 open ComputableInO
 
 /-- A round of the countdown. -/
-public lemma foldNext_inO : ComputableInO foldNext (encPair eSt encBool) eSt
-    (fun p => ((encPair eSt encBool p).length + 1) ^ 2)
-    fun p => (encPair eSt encBool p).length + 1 := by
+public lemma foldNext_inO : ComputableInO foldNext (encProd eSt encBool) eSt
+    (fun p => ((encProd eSt encBool p).length + 1) ^ 2)
+    fun p => (encProd eSt encBool p).length + 1 := by
   have hs := fst eSt encBool
   have hn := hs.snd'
   have hk := hn.snd'.fst'
@@ -370,12 +368,12 @@ public lemma foldNext_inO : ComputableInO foldNext (encPair eSt encBool) eSt
   · obtain ⟨⟨dc, r, k, cur⟩, b⟩ := p
     cases b <;> simp [foldNext, scan]
   all_goals
-    have hk : (encNat p.1.2.2.1).length ≤ (encPair eSt encBool p).length := by
-      simp only [length_encPair]; omega
+    have hk : (encNat p.1.2.2.1).length ≤ (encProd eSt encBool p).length := by
+      simp only [length_encProd]; omega
     have h1 : (encNat 1).length = 1 := rfl
-    have h2 : (encPair encNat encNat (p.1.2.2.1, 1)).length ≤
-        2 * (encPair eSt encBool p).length + 2 := by
-      simp only [length_encPair, h1]; omega
+    have h2 : (encProd encNat encNat (p.1.2.2.1, 1)).length ≤
+        2 * (encProd eSt encBool p).length + 2 := by
+      simp only [length_encProd, h1]; omega
     dsimp only [Function.comp_apply]
     try simp only [h1]
     split_ifs <;> nlinarith
@@ -385,17 +383,17 @@ lemma length_ctx_le (s : St) : (eWCtx (s.1, symAt s)).length ≤ (eSt s).length 
   have : (eSym (symAt s)).length ≤ s.2.2.2 + 1 := by
     unfold symAt
     split_ifs <;> simp
-  simp only [length_encPair, encUnary_apply, List.length_replicate] at this ⊢
+  simp only [length_encProd, encUnary_apply, List.length_replicate] at this ⊢
   omega
 
 lemma wTime_le (s : St) : wTime (s.1, symAt s) ≤ 9 * ((eSt s).length + 1) ^ 3 := by
   have hc := length_ctx_le s
   have ht := length_le_length_encList eTape s.1.2.workTapes
-  have hd := length_le_length_encList (encPair eKey eAct) s.1.1.table
+  have hd := length_le_length_encList (encProd eKey eAct) s.1.1.table
   have hlen : s.1.2.workTapes.length + s.1.1.table.length + 1 ≤ (eSt s).length + 1 ∧
       (eDesc s.1.1).length ≤ (eSt s).length ∧
       (encNat s.1.2.inputPos).length ≤ (eSt s).length := by
-    simp only [length_encPair, eCfg_apply, eDesc_apply] at ht hd ⊢
+    simp only [length_encProd, eCfg_apply, eDesc_apply] at ht hd ⊢
     omega
   have hproduct : (s.1.2.workTapes.length + s.1.1.table.length + 1) *
       ((eDesc s.1.1).length + 1) * ((eWCtx (s.1, symAt s)).length + 1) ≤
@@ -407,13 +405,13 @@ lemma wTime_le (s : St) : wTime (s.1, symAt s) ≤ 9 * ((eSt s).length + 1) ^ 3 
   nlinarith [Nat.le_self_pow (show 2 ≠ 0 by decide) ((eSt s).length + 1)]
 
 /-- The step at the end of a pass. -/
-public lemma stepAt_inO : ComputableInO stepAt eSt (encPair eCfg eSym)
+public lemma stepAt_inO : ComputableInO stepAt eSt (encProd eCfg eSym)
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hdc := fst (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))
-  have hn := snd (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))
+  have hdc := fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
+  have hn := snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
   have hpos := (hdc.snd'.of_enc_eq (encOut := eCfgFields)
     (g := fun s : St => (s.1.2.state, s.1.2.inputPos, s.1.2.workTapes)) fun _ => rfl).snd'.fst'
-  have hor := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
       ((ComputableInO.natIsZero.comp_linear hpos).prod
         (ComputableInO.natIsZero.comp_linear hn.snd'.fst'))
@@ -433,7 +431,7 @@ public lemma stepAt_inO : ComputableInO stepAt eSt (encPair eCfg eSym)
     have := wTime_le s
     have := length_ctx_le s
     dsimp only [eSt] at *
-    generalize ((encPair (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))) s).length
+    generalize ((encProd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))) s).length
       = L at *
     have hL : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     split_ifs <;> linarith
@@ -446,8 +444,8 @@ lemma le_cube {L a : ℕ} (h : a ≤ 6 * (L + 1)) : a ≤ 6 * ((L + 1) ^ 3 + 1) 
 /-- The end of a pass. -/
 public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hdc := fst (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))
-  have hn := snd (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))
+  have hdc := fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
+  have hn := snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))
   have hc := stepAt_inO.fst'
   have hpos := (hc.of_enc_eq (encOut := eCfgFields)
     (g := fun s : St => ((stepAt s).1.state, (stepAt s).1.inputPos, (stepAt s).1.workTapes))
@@ -456,7 +454,7 @@ public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
   refine (((hdc.fst'.prod hc).prod (hr.prod (hpos.prod (const (encMid := encUnary) 0)))).of_enc_eq
     (g := foldEnd) fun s => rfl).mono 100 (fun s => ?_) fun s => ?_
   all_goals
-    have hr : (encNat s.2.1).length ≤ (eSt s).length := by simp only [length_encPair]; omega
+    have hr : (encNat s.2.1).length ≤ (eSt s).length := by simp only [length_encProd]; omega
     have h₁ : ((encNat s.2.1).length + 1) ^ 2 ≤ ((eSt s).length + 1) ^ 2 := by gcongr
     have h₂ : ((eSt s).length + 1) ^ 2 ≤ ((eSt s).length + 1) ^ 3 :=
       Nat.pow_le_pow_right (by omega) (by omega)
@@ -487,20 +485,20 @@ public lemma foldEmit_inO : ComputableInO foldEmit eSt encBits
 /-- Whether another pass follows. -/
 public lemma foldCont_inO : ComputableInO foldCont eSt encBool
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hr := (snd (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))).fst'
+  have hr := (snd (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))).fst'
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     fun b : Bool => !b).inO_one.comp_linear
       (ComputableInO.natIsZero.comp_linear hr)).of_enc_eq
     (g := foldCont) fun s => by simp [foldCont]).mono 1 (fun s => ?_) fun s => ?_ <;>
   · have hL : (eSt s).length + 1 ≤ ((eSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    have : (encNat s.2.1).length ≤ (eSt s).length := by simp only [length_encPair]; omega
+    have : (encNat s.2.1).length ≤ (eSt s).length := by simp only [length_encProd]; omega
     dsimp only [eSt] at *
     omega
 
 /-- Whether the simulated machine has halted. -/
 public lemma foldFinish_inO : ComputableInO foldFinish eSt eHalted
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
-  have hc := (fst (encPair eDesc eCfg) (encPair encNat (encPair encNat encUnary))).snd'
+  have hc := (fst (encProd eDesc eCfg) (encProd encNat (encProd encNat encUnary))).snd'
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := eHalted)
     fun b : Bool => !b).inO_one.comp_linear
       ((ComputableInDegree.isSome encUnary).inO_one.comp_linear
@@ -561,10 +559,10 @@ public lemma extractT_run_delimit (w u v : List Bool) :
 
 /-- The initial state, in the space of the description and the number of steps. -/
 public lemma foldInit_inO : ComputableInO foldInit eIn eSt
-    (fun i => (eIn i).length + ((encPair eDesc encNat (i.1, i.2.2)).length + 1) ^ 2)
-    fun i => (encPair eDesc encNat (i.1, i.2.2)).length + 1 := by
+    (fun i => (eIn i).length + ((encProd eDesc encNat (i.1, i.2.2)).length + 1) ^ 2)
+    fun i => (encProd eDesc encNat (i.1, i.2.2)).length + 1 := by
   have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ =>
-    (i.1, i.2.2)) (encIn := eIn) (encOut := encPair eDesc encNat)
+    (i.1, i.2.2)) (encIn := eIn) (encOut := encProd eDesc encNat)
     fun i => (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encNat i.2.2)).symm
   have hd := fst eDesc encNat
   have ht := snd eDesc encNat
@@ -573,8 +571,8 @@ public lemma foldInit_inO : ComputableInO foldInit eIn eSt
   refine ((hg.comp hext).of_enc_eq (g := foldInit) fun i => rfl).mono 10 (fun i => ?_)
     fun i => ?_
   all_goals
-    have : (eDesc i.1).length ≤ (encPair eDesc encNat (i.1, i.2.2)).length := by
-      simp only [length_encPair]; omega
+    have : (eDesc i.1).length ≤ (encProd eDesc encNat (i.1, i.2.2)).length := by
+      simp only [length_encProd]; omega
     dsimp only
     nlinarith
 
@@ -647,7 +645,7 @@ public lemma length_eSt_le (d : Desc) (x : List ℕ) (t i j : ℕ) :
   obtain ⟨hk, hcur⟩ := scan_take x (run d x (min i t)).inputPos 0 j
   have hr := length_encNat_mono (show t - i ≤ t by omega)
   have hk' := length_encNat_mono (hk.trans hpos)
-  simp only [length_encPair, encUnary_apply, List.length_replicate, stateSpace, descLen] at *
+  simp only [length_encProd, encUnary_apply, List.length_replicate, stateSpace, descLen] at *
   omega
 
 /-! ### The universal machine -/
@@ -666,29 +664,32 @@ def encInState : InState ↪ List Bool :=
 public lemma final_time (c N t L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
     c * (N + (P + 1) ^ 2 + (E + 1) ^ 3 + (t - 1 + 1) * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
       ≤ 20 * c * ((t + 1) * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  have hA : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
-  have h₁ : (P + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-    (Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have h₂ : (E + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-  have h₃ : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-  have h₄ : t - 1 + 1 ≤ t + 1 := by omega
+  let Y := (L + 1) ^ 3
+  let Z := (N + 1) ^ 2 * Y
+  have hL : L + 1 ≤ Y := Nat.le_self_pow (by decide) _
+  have hNZ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) _)
+  have hN : N + 1 ≤ Z :=
+    (Nat.le_mul_of_pos_right _ ((Nat.succ_pos _).trans_le hL)).trans hNZ
+  have hY : Y ≤ Z := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hNZ
+  have hevents : (N + 1) * (9 * Y + L + 1) ≤ 10 * Z := by
+    calc
+      _ ≤ (N + 1) * (10 * Y) := Nat.mul_le_mul_left _ (by lia)
+      _ = 10 * ((N + 1) * Y) := Nat.mul_left_comm _ _ _
+      _ ≤ _ := Nat.mul_le_mul_left _ hNZ
+  have hscan : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by lia
+  have hP' : (P + 1) ^ 2 ≤ Y :=
+    (Nat.pow_le_pow_left (Nat.succ_le_succ hP) 2).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos L) (by decide))
+  have hE' := Nat.pow_le_pow_left (Nat.succ_le_succ hE) 3
+  have hbudget : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (Nat.succ_pos t)
   rw [Nat.mul_assoc 20, Nat.mul_left_comm 20 c]
-  refine Nat.mul_le_mul_left c ?_
-  set Y := (L + 1) ^ 3
-  set Z := (N + 1) ^ 2 * Y
-  have hN : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
-  have hz₁ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ hN
-  have hz₂ : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hA
-  have hz₃ : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (by omega)
-  have hz₄ : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (by omega)
-  have h₅ : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by
-    have := Nat.mul_le_mul_left (N + 1) (show 9 * Y + L + 1 ≤ 10 * Y by omega)
-    rw [show (N + 1) * (10 * Y) = 10 * ((N + 1) * Y) by ring] at this
-    omega
-  calc _ ≤ N + Y + Y + (t + 1) * (11 * Z) := by gcongr
-    _ = N + Y + Y + 11 * ((t + 1) * Z) := by ring
-    _ ≤ 20 * ((t + 1) * Z) := by omega
-    _ = 20 * ((t + 1) * (N + 1) ^ 2 * Y) := by ring
+  apply Nat.mul_le_mul_left
+  calc
+    _ ≤ N + 2 * Y + (t + 1) * (11 * Z) :=
+      Nat.add_le_add (by lia) (Nat.mul_le_mul (Nat.succ_le_succ (Nat.sub_le t 1)) hscan)
+    _ = N + 2 * Y + 11 * ((t + 1) * Z) := by rw [Nat.mul_left_comm (t + 1) 11]
+    _ ≤ 20 * ((t + 1) * Z) := by lia
+    _ = _ := by rw [Nat.mul_assoc (t + 1) ((N + 1) ^ 2) Y]
 
 /-- The space of the universal machine, simplified. -/
 lemma final_space (c L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
@@ -710,7 +711,7 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
     ComputableInTimeAndSpace universal eIn eOut
       (fun i => c * ((i.2.2 + 1) * ((eIn i).length + 1) ^ 2 * (stateSpace i.1 i.2.1 i.2.2 + 1) ^ 3))
       (fun i => c * (stateSpace i.1 i.2.1 i.2.2 + 1)) := by
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate inTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate inTr
     (encQ := encInState)
     foldInit_inO foldNext_inO foldEmit_inO foldEnd_inO foldCont_inO foldFinish_inO
     (passes := fun i => i.2.2 - 1) (g := universal) (encOut := eOut) ?_ ?_
@@ -729,7 +730,7 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
   case refine_3 =>
     rintro ⟨d, x, t⟩ i - j -
     have := length_eSt_le' d x t i j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     generalize (eSt _).length = a at this ⊢
     have h₁ := Nat.pow_le_pow_left (show 2 * a + 1 + 1 + 1 ≤ 3 * (stateSpace d x t + 1) by omega) 2
     have h₂ : (stateSpace d x t + 1) ^ 2 ≤ (stateSpace d x t + 1) ^ 3 :=
@@ -738,7 +739,7 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
   case refine_4 =>
     rintro ⟨d, x, t⟩ i - j -
     have := length_eSt_le' d x t i j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     dsimp only; omega
   case refine_5 =>
     rintro ⟨d, x, t⟩ i -
@@ -761,11 +762,11 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
     rintro ⟨d, x, t⟩
     dsimp only
     exact length_eSt_le' d x t (t - 1 + 1) 0
-  refine ⟨20 * c, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
+  refine ⟨20 * c, h.mono
     (fun i => ?_) fun i => ?_⟩ <;> obtain ⟨d, x, t⟩ := i <;> dsimp only
-  · exact final_time c _ t _ _ _ (by simp only [length_encPair, stateSpace, descLen]; omega)
+  · exact final_time c _ t _ _ _ (by simp only [length_encProd, stateSpace, descLen]; omega)
       (length_eSt_le' d x t (t - 1 + 1) 0)
-  · exact (final_space c _ _ _ (by simp only [length_encPair, stateSpace, descLen]; omega)
+  · exact (final_space c _ _ _ (by simp only [length_encProd, stateSpace, descLen]; omega)
       (length_eSt_le' d x t (t - 1 + 1) 0)).trans (Nat.mul_le_mul_right _ (by omega))
 
 /-- The bound on the states, in the description, the cells visited by the simulation, the
@@ -774,7 +775,7 @@ public lemma stateSpace_le (d : Desc) (x : List ℕ) (t : ℕ) :
     stateSpace d x t ≤ 60 * (descLen d + 1) * (simSpace d x t + 1) +
       6 * (encNat (x.length + 1)).length + 2 * (encNat t).length + x.foldr max 0 := by
   have : d.tapes ≤ descLen d := by
-    simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [descLen, eDesc_apply, length_encProd, encUnary_apply, List.length_replicate]
     omega
   simp only [stateSpace, cfgSpace]
   nlinarith

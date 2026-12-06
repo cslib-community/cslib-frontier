@@ -538,7 +538,7 @@ theorem delMoveLiveOmGenProg_fastStep
     exact .bind hS <| .bind hO <| .bind (CostBoundedStep.readBkt henv hb (by decide : 8 < 10) hrep)
       <| .bind hIL h
   dsimp only
-  unfold fastDeleteMoveSlices
+  unfold fastDeleteMoveSlices fastDeleteMoveLiveSlice
   simp only [cp, ← hst_eq]
   by_cases hin : inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_last = true
   · have hlIdx : fs.liveSliceIdx b < 3 * numBucketsWhp n_max := by

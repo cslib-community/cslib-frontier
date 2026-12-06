@@ -43,6 +43,8 @@ Assign review by the unanswered question. One non-authoring reviewer may cover c
 
 The [semantic-withdrawal cases](../history/case-studies.md) explain why hypotheses, adversary power and realizability need attention after successful Lean checking. They are historical diagnoses, not asserted defects in the reviewed snapshot. The circuit-synthesis case illustrates a concrete API review question: does simplifying construction preserve wire sharing and charge the actual gates?
 
+For experimental dry-run and `--shadow` evaluation across four policy-grounded review angles (emitting non-verdict pilot reports only, never posting or approving), see [Run multi-angle PR review](multi-angle-review.md).
+
 ## Queue approved work and keep its approval
 
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
@@ -91,17 +93,21 @@ On every run, just before enqueueing, `queue_pr.py` also reads the PR's comments
 reviews for review records: whole lines, outside fenced code blocks, with times written
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
 force (`until` has not passed and its owner has posted no later `HOLD-RELEASED by=<id>
-reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger` releases an `owner=maintainer`
-hold); while another reviewer's `CLAIM review head=<approved-head> by=<id> until=<time>` is
+reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger`, posted from the maintainer's own
+GitHub account, releases an `owner=maintainer` hold); while another reviewer's
+`CLAIM review head=<approved-head> by=<id> until=<time>` is
 unexpired (never more than 45 minutes after it was posted) and that reviewer has posted no
-verdict at the head since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
+verdict at the head or `CLAIM-RELEASED head=<approved-head> by=<id> reason=<text>` since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
 cleared by a later `**APPROVE**` at that head from the same reviewer or with an unfenced
 `Supersedes: <reviewer-id> — <reason>` line (`-` and `:` separators also accepted, or
 `Supersedes: <reason>` when the `**REQUEST_CHANGES**` is unlabelled). A verdict is a post whose first non-empty line
 begins with one of those two prefixes. Pass `--reviewer <your-id>` so that your own claim does
 not block. Free-text holds cannot be parsed, so comments since the newest approval at the head
 that say "hold" or "holding" outside a record are listed as an advisory to read before relying
-on the enqueue. These refusals are a backstop, not the reviewer's check of the discussion.
+on the enqueue. A record or verdict counts only from a GitHub account with write access: the
+script looks up the permission of each account in the discussion, prints the lines it ignored
+from other accounts as an advisory, and refuses while the only `**APPROVE**` at the head is one of
+them. These refusals are a backstop, not the reviewer's check of the discussion.
 
 For a PR that changes modules under `CslibFrontier/`, the approval must also lead to a
 [review record](../../policy/review.md#review-record): an `**APPROVE**` at the head with
@@ -140,9 +146,9 @@ During ordinary edits, use MCP diagnostics or targeted
 `scripts/check.sh --quick --no-full-fallback` at local validation checkpoints. Status 3 means
 the change needs focused checks plus hosted full validation; do not automatically retry with a
 local full check. On a checkout where importing the entire library is expensive,
-`scripts/check.sh --focused` defers the unchanged global smoke and axiom tests if no library
-or test client imports them. It reports each omitted target and also returns 3 for unsupported
-changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
+`scripts/check.sh --focused` defers the unchanged global axiom test (`CslibFrontierTests.Axioms`)
+if no library or test client imports it. It reports each omitted target and also returns 3 for
+unsupported changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
 is unavailable, and do not duplicate successful CI covering the final revision. The local
 [restored-source audit](troubleshooting.md#diagnose-warnings-that-only-ci-reports) recovers
 warning/info logs and streams its count, worker mode, current source and elapsed time. It can repeat
@@ -164,15 +170,27 @@ The issue owns scope and remaining work; the PR owns the final change, validatio
 Three maintenance scripts read the repository through the GitHub REST API with an authenticated
 `gh`, one call per page, and refuse to start when fewer than 500 calls remain on the account
 (`--min-remaining`). Each prints Markdown, or JSON with `--json`, and exits 2 when GitHub could not
-be read. Only the last two write, and only with `--apply`.
+be read. Only the last two write, and only with `--apply`. The first two count a verdict, hold,
+claim or release only in a post from a GitHub account with write access
+([Verdicts, claims and holds](../../policy/review.md#verdicts-claims-and-holds)). They look up each
+posting account's permission once per run, which GitHub answers only for a caller with write
+access.
 
 ```bash
 python3 scripts/tender_report.py
 ```
 
-This lists PRs approved at their exact current head (an approving review of that commit or a
-verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are based
-on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+**Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
+current head. It shows the full SHA and lists authors without write access first. **Review
+deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
+whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
+checked. A filtered `--pr` scan can check a non-draft stack
+root when its number is also included. Recheck the live head and discussion and follow the
+[claim procedure](../../policy/review.md#verdicts-claims-and-holds) before reviewing.
+
+The report also lists PRs approved at their exact current head (an approving review of that commit
+or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a

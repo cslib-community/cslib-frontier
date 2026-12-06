@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Coupling the mask-seed reads of all signing requests to the shared SHAKE256 oracle
@@ -144,9 +145,7 @@ theorem read_of_mem_sampleSigningMaskSeeds {base : Xofs} {s : Level} {seed : Fix
     (i : Fin n) (μ : BitString 512) :
     pair.shared.h256.read (maskSeedInput ((pair.shared.expandKeySeed s seed).drop 96)
       (t i) (List.ofFn μ)) 64 = (rows (i, μ)).toList := by
-  simp only [Xofs.sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨T₁, _, T₂, _, rfl⟩ := h
+  supp_cases h [Xofs.sampleSigningMaskSeeds] with ⟨T₁, T₂, rfl⟩
   rw [coupled_key]
   let key := signingSeedBytes (streams base T₁ T₂) s seed
   let x := seedInput key t (i, μ)
@@ -175,9 +174,7 @@ theorem agree_off_sampleSigningMaskSeeds {base : Xofs} {s : Level} {seed : Fixed
       (64 ≤ j ∨ ∀ (i : Fin n) (μ : BitString 512),
         maskSeedInput ((pair.background.expandKeySeed s seed).drop 96) (t i) (List.ofFn μ) ≠ x) →
       pair.shared.h256.byteAt x j = pair.background.h256.byteAt x j := by
-  simp only [Xofs.sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨T₁, _, T₂, _, rfl⟩ := h
+  supp_cases h [Xofs.sampleSigningMaskSeeds] with ⟨T₁, T₂, rfl⟩
   refine ⟨rfl, fun x j miss => coupled_off _ _ _ _ _ _ _ _ _ _ _ ?_⟩
   exact miss.imp_right fun m p => m p.1 p.2
 
@@ -234,8 +231,7 @@ theorem Xofs.background_sampleSigningMaskSeeds (base : Xofs) (s : Level) (seed :
     (rows : SigningMaskSeeds n) :
     (base.sampleSigningMaskSeeds s seed t ha hb rows).map SigningMaskSeedOracles.background =
       base.uniformPrefixes a b := by
-  simp only [← sample_streams, sampleSigningMaskSeeds, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+  simp only [← sample_streams, sampleSigningMaskSeeds, pmf_norm]
   rfl
 
 /-- Resampling all selected Algorithm 7 seeds at once preserves the law of the complete
@@ -246,8 +242,7 @@ theorem Xofs.uniform_shared_sampleSigningMaskSeeds (base : Xofs) (s : Level) (se
       (base.sampleSigningMaskSeeds s seed t ha hb rows).map SigningMaskSeedOracles.shared) =
       base.uniformPrefixes a b := by
   rw [← sample_streams]
-  simp only [sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-    PMF.pure_map]
+  simp only [sampleSigningMaskSeeds, pmf_norm]
   pmf_swap with T₁
   let e (T₂ : Table a b) := seedCells t (signingSeedBytes (streams base T₁ T₂) s seed)
     (signingSeedBytes_length ..) ha hb
@@ -374,16 +369,12 @@ theorem shared_maskSeedGame_eq_distinctHedgeGame (C : QuantumSigningForger) (s :
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
     C.maskSeedGame s base ha hb hn hsize true score =
       C.distinctHedgeGame s base a b hn hsize score := by
-  simp only [maskSeedGame, withMaskSeedOracles, distinctHedgeGame, fixedHedgeGame,
-    PMF.monad_bind_eq_bind, ↓reduceIte]
-  congr 1
-  funext t
-  rw [PMF.bind_comm (base.uniformPrefixes a b)]
-  congr 1
-  funext seed
+  simp only [maskSeedGame, withMaskSeedOracles, distinctHedgeGame, fixedHedgeGame, pmf_norm,
+    ↓reduceIte]
+  pmf_swap with t seed
   let run := fun H => C.scoreWithSetup s H H (H.keyGen s seed) (List.ofFn t) score
   have law := congrArg (PMF.bind · run) (base.uniform_shared_sampleSigningMaskSeeds s seed t ha hb)
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at law
+  simp only [pmf_norm] at law
   refine Eq.trans (congrArg _ (funext fun rows =>
     PMF.bind_congr_on_support _ _ _ fun pair hp => ?_)) (law.trans (by congr 1))
   dsimp only [run]

@@ -8,8 +8,8 @@ Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --repo
 This checks the baseline ratchet for the rule "Security theorems" in AGENTS.md: each reduction is
 an explicit program with an efficiency witness proved from the adversary's certificate, an
 `isPPT_…` or `isOraclePPT_…` lemma or the model's certificate. Pull requests enforce the baseline
-in the changed modules (while merge groups stay non-blocking and pushes to `main` print a full
-report). `scripts/check_security_premises.py` finds a theorem that assumes the reduction's
+in the changed modules (while merge groups stay non-blocking and the daily run on `main` prints a
+full report). `scripts/check_security_premises.py` finds a theorem that assumes the reduction's
 efficiency; this scan finds a reduction that has no certificate at all. A hardness assumption
 stated for a fixed efficient adversary class cannot be applied to such a reduction, because Lean
 asks for the certificate there, so an uncertified reduction is a prompt to verify whether it needs

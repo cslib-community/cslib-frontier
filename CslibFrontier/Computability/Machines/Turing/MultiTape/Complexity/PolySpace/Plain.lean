@@ -72,7 +72,7 @@ theorem comp {f : β → γ} {g : α → β} {encOut : γ ↪ List Bool}
 @[fun_prop]
 theorem prod {g : α → δ} (hf : ComputableInPolySpace f encIn encOut)
     (hg : ComputableInPolySpace g encIn encD) :
-    ComputableInPolySpace (fun a => (f a, g a)) encIn (encPair encOut encD) := by
+    ComputableInPolySpace (fun a => (f a, g a)) encIn (encProd encOut encD) := by
   obtain ⟨Sf, hSf, hfS⟩ := hf.exists_inSpace
   obtain ⟨Sg, hSg, hgS⟩ := hg.exists_inSpace
   exact of_inSpace (hSf.add hSg) (hfS.prod hgS)

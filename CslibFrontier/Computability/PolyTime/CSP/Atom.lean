@@ -35,7 +35,7 @@ theorem computableInPolyTime_atomBoundaryCertificate :
     ComputableInPolyTime.unary_mul' (.const 4) .id'
   have hr := ComputableInPolyTime.unary_range' hn
   have hentry : ComputableInPolyTime (fun p : ℕ × ℕ => atomBoundaryEntry p.1 p.2)
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
     have hN := ComputableInPolyTime.unary_to_binary.comp
       (ComputableInPolyTime.fst encUnary encUnary)
     have hD := ComputableInPolyTime.unary_to_binary.comp

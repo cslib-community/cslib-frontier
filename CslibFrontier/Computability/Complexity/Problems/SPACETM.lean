@@ -169,23 +169,12 @@ theorem cfgSpace_le_cfgBudget (a : SPACETMInstance) {t : ℕ}
 @[fun_prop]
 theorem computableInPolyTime_cfgBudget :
     ComputableInPolyTime cfgBudget encSPACETMInstance encUnary := by
-  have hmlen : ComputableInPolyTime (fun a : SPACETMInstance => descLen a.machine)
+  have : ComputableInPolyTime (fun a : SPACETMInstance => descLen a.machine)
       encSPACETMInstance encUnary :=
     ComputableInPolyTime.length_bits.comp
       ((ComputableInPolyTime.of_eq (encIn := eDesc) (encOut := encBits) fun _ => rfl).comp
         (by fun_prop))
-  unfold cfgBudget
-  exact ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.unary_mul' (.const 3) hmlen)
-        (ComputableInPolyTime.unary_mul' (.const 2) (by fun_prop)))
-      (ComputableInPolyTime.unary_mul'
-        (ComputableInPolyTime.unary_mul' (.const 6)
-          (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 2) hmlen)
-            (.const 5)))
-        (by fun_prop)))
-    (.const 6)
+  fun_prop [cfgBudget]
 
 /-- Instance `a` accepts at step `t` when the simulation of `a.machine` on `a.input.map eBit` up
 to step `t` visits at most `a.space` work-tape cells (`simSpace ≤ a.space`) and has halted with
@@ -249,21 +238,12 @@ steps within visited work-tape cell budget `a.space` and test whether the result
 /-- The clocked decider `SPACETMInstance.decider` is computable in polynomial space. -/
 theorem computableInPolySpace_decider :
     ComputableInPolySpace decider encSPACETMInstance encBool := by
-  have hmap : ComputableInPolyTime (fun a : SPACETMInstance => a.input.map eBit)
-      encSPACETMInstance (encList encUnary) := computableInPolyTime_map_eBit.comp (by fun_prop)
-  have hclock : ComputableInPolyTime (fun a : SPACETMInstance => 2 ^ (a.cfgBudget + 1))
-      encSPACETMInstance encNat := ComputableInPolyTime.binary_two_pow.comp (by fun_prop)
-  have hout : ComputableInPolyTime
-      (fun r : List ℕ × Bool => decide (r = ([eBit true], true))) eOut encBool := by
-    unfold eOut
-    fun_prop
-  have hin : ComputableInPolyTime
-      (fun a : SPACETMInstance => (a.machine, a.input.map eBit, 2 ^ (a.cfgBudget + 1), a.space))
-      encSPACETMInstance eInS := by
-    unfold eInS
-    fun_prop
-  exact (ComputableInPolySpace.of_polyTime hout).comp
-    (computableInPolySpace_spaceBoundedUniversal.comp (ComputableInPolySpace.of_polyTime hin))
+  have := computableInPolyTime_map_eBit
+  have := ComputableInPolyTime.binary_two_pow
+  exact (ComputableInPolySpace.of_polyTime
+      (f := fun r : List ℕ × Bool => decide (r = ([eBit true], true))) (by fun_prop [eOut])).comp
+    (computableInPolySpace_spaceBoundedUniversal.comp
+      (ComputableInPolySpace.of_polyTime (by fun_prop [eInS])))
 
 end SPACETMInstance
 

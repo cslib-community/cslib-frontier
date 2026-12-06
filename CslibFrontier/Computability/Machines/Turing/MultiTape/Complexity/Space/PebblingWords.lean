@@ -141,10 +141,10 @@ private theorem foldl_diffStep_le (u v : List Bool) (k : ℕ) (b : Bool) :
 /-- **The first difference of two words**, in space linear in the words. -/
 theorem diffIndex_inSpace :
     ComputableInSpace (fun p : List Bool × List Bool => diffIndex p.1 p.2)
-      (encPair encBits encBits) encNat fun p => (encPair encBits encBits p).length := by
-  let encS := encPair encBits (encPair encNat encBool)
-  have hid : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => q) (encPair encS encBool)
-      (encPair encS encBool) fun q => (encPair encS encBool q).length :=
+      (encProd encBits encBits) encNat fun p => (encProd encBits encBits p).length := by
+  let encS := encProd encBits (encProd encNat encBool)
+  have hid : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => q) (encProd encS encBool)
+      (encProd encS encBool) fun q => (encProd encS encBool q).length :=
     budget_id (.refl _)
   have hs := fst' hid
   have ha := snd' hid
@@ -156,10 +156,10 @@ theorem diffIndex_inSpace :
   have htail : ComputableInSpace List.tail encBits encBits fun w => (encBits w).length :=
     of_inO (.of_linear (ListEncoding.tail encBool))
   have hbeq : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => q.2 == q.1.1.headD false)
-      (encPair encS encBool) encBool fun q => (encPair encS encBool q).length :=
+      (encProd encS encBool) encBool fun q => (encProd encS encBool q).length :=
     budget_finite (fun c : Bool × Bool => c.1 == c.2) (budget_prod ha (budget_comp_linear hhead hw))
   have hstep : ComputableInSpace (fun q : (List Bool × ℕ × Bool) × Bool => diffStep q.1 q.2)
-      (encPair encS encBool) encS fun q => (encPair encS encBool q).length :=
+      (encProd encS encBool) encS fun q => (encProd encS encBool q).length :=
     (budget_ite hdone hs (budget_ite hbeq
       (budget_prod (budget_comp_linear htail hw)
         (budget_prod (budget_natSucc hk) (budget_const false)))
@@ -170,7 +170,7 @@ theorem diffIndex_inSpace :
     obtain ⟨h₁, h₂⟩ := foldl_diffStep_le (p.1.take i) p.2 0 false
     have h₃ := length_encNat_le_self ((p.1.take i).foldl diffStep (p.2, 0, false)).2.1
     have h₄ : (p.1.take i).length ≤ p.1.length := by simp
-    simp only [encS, length_encPair, encBits_apply]
+    simp only [encS, length_encProd, encBits_apply]
     have : (encBool ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2).length ≤ 1 := by
       cases ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2 <;> decide
     omega
@@ -180,12 +180,12 @@ theorem diffIndex_inSpace :
     (B := fun p => 4 * (p.1.length + p.2.length) + 8)
     (fun p i hi => by
       have := hstate p i
-      simp only [length_encPair] at this ⊢
+      simp only [length_encProd] at this ⊢
       have : (encBool (p.1[i])).length ≤ 1 := by cases p.1[i] <;> decide
       omega)
     (fun p i _ => hstate p i)
   refine (fst' (snd' hfold)).weaken (.of_le_linear 32 32 fun p => ?_) |>.of_enc_eq fun p => ?_
-  · simp only [length_encPair, encBits_apply]
+  · simp only [length_encProd, encBits_apply]
     omega
   · rw [foldl_diffStep, zero_add]
 
@@ -229,15 +229,15 @@ theorem budget_ready {child : π → ℕ → Fin d → ℕ} {par : α → π} {w
 /-- **Readiness in the space of its arguments and of the children**: the space is linear in the
 encoded parameter, word and index, plus the space `Sc` of computing a child. -/
 theorem ready_inSpace {child : π → ℕ → Fin d → ℕ} {Sc : π × ℕ → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encPair encP encNat) encNat Sc) :
+    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
     ComputableInSpace (fun (p, w, i) => ready (child p) w i)
-      (encPair encP (encPair encBits encNat)) encBool
-      fun (p, w, i) => (encPair encP (encPair encBits encNat) (p, w, i)).length + Sc (p, i) := by
-  let E := encPair encP (encPair encBits encNat)
+      (encProd encP (encProd encBits encNat)) encBool
+      fun (p, w, i) => (encProd encP (encProd encBits encNat) (p, w, i)).length + Sc (p, i) := by
+  let E := encProd encP (encProd encBits encNat)
   have hid : ComputableInSpace (fun q : π × List Bool × ℕ => q) E E
       fun (p, w, i) => (E (p, w, i)).length + Sc (p, i) :=
     budget_id (.of_le fun _ => Nat.le_add_right _ _)
-  have hpi : ComputableInSpace (fun q : π × List Bool × ℕ => (q.1, q.2.2)) E (encPair encP encNat)
+  have hpi : ComputableInSpace (fun q : π × List Bool × ℕ => (q.1, q.2.2)) E (encProd encP encNat)
       fun (p, w, i) => (E (p, w, i)).length + Sc (p, i) := budget_prod (fst' hid) (snd' (snd' hid))
   exact budget_ready (fst' (snd' hid)) (snd' (snd' hid)) fun a =>
     budget_comp (hchild a) hpi (.of_le fun _ => Nat.le_add_left _ _)
@@ -260,11 +260,11 @@ private theorem foldl_countStep (u : List Bool) (n : ℕ) :
 private theorem countTrue_inSpace :
     ComputableInSpace (fun u : List Bool => u.count true) encBits encNat
       fun u => (encBits u).length := by
-  have hid : ComputableInSpace (fun q : ℕ × Bool => q) (encPair encNat encBool)
-      (encPair encNat encBool) fun q => (encPair encNat encBool q).length :=
+  have hid : ComputableInSpace (fun q : ℕ × Bool => q) (encProd encNat encBool)
+      (encProd encNat encBool) fun q => (encProd encNat encBool q).length :=
     budget_id (.refl _)
-  have hstep : ComputableInSpace (fun q : ℕ × Bool => countStep q.1 q.2) (encPair encNat encBool)
-      encNat fun q => (encPair encNat encBool q).length :=
+  have hstep : ComputableInSpace (fun q : ℕ × Bool => countStep q.1 q.2) (encProd encNat encBool)
+      encNat fun q => (encProd encNat encBool q).length :=
     (budget_ite (snd' hid) (budget_natSucc (fst' hid)) (fst' hid)).of_enc_eq fun _ => rfl
   have hstate (u : List Bool) (i : ℕ) :
       (encNat ((u.take i).foldl countStep 0)).length ≤ u.length := by
@@ -279,7 +279,7 @@ private theorem countTrue_inSpace :
     (Q := fun u => 2 * u.length + 3) (B := fun u => u.length)
     (fun u i hi => by
       have := hstate u i
-      simp only [length_encPair]
+      simp only [length_encProd]
       have : (encBool (u[i])).length ≤ 1 := by cases u[i] <;> decide
       omega)
     (fun u i _ => hstate u i)
@@ -381,7 +381,7 @@ theorem budget_wordStep {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} 
   have heq : ComputableInSpace (fun x => decide ((u x).drop (diffIndex (u x) (v x) + 1) =
       (v x).drop (diffIndex (u x) (v x) + 1))) encIn encBool Bs :=
     budget_comp_lin (of_inO ComputableInO.eqWords) (.of_le_linear 1 1 fun _ => by
-      simp only [length_encPair, encBits_apply]; omega)
+      simp only [length_encProd, encBits_apply]; omega)
       (budget_prod (budget_comp_linear bitsDrop (budget_prod hu hi₁))
         (budget_comp_linear bitsDrop (budget_prod hv hi₁)))
   have hcount := budget_natLt (budget_comp_linear countTrue_inSpace hv) (budget_natSucc hs)
@@ -396,13 +396,13 @@ theorem budget_wordStep {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} 
 encoded parameter and words, plus the space `Sc` of computing a child of the first difference and
 the space `Ss` of computing the pebble bound. -/
 theorem wordStep_inSpace {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} {Sc : π × ℕ → ℕ} {Ss : π → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encPair encP encNat) encNat Sc)
+    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc)
     (hs : ComputableInSpace s encP encNat Ss) :
     ComputableInSpace (fun (p, u, v) => wordStep (ready (child p)) (s p) u v)
-      (encPair encP (encPair encBits encBits)) encBool
-      fun (p, u, v) => (encPair encP (encPair encBits encBits) (p, u, v)).length +
+      (encProd encP (encProd encBits encBits)) encBool
+      fun (p, u, v) => (encProd encP (encProd encBits encBits) (p, u, v)).length +
         Sc (p, diffIndex u v) + Ss p := by
-  let E := encPair encP (encPair encBits encBits)
+  let E := encProd encP (encProd encBits encBits)
   have hid : ComputableInSpace (fun q : π × List Bool × List Bool => q) E E
       fun (p, u, v) => (E (p, u, v)).length + Sc (p, diffIndex u v) + Ss p :=
     budget_id (.of_le fun _ => Nat.le_add_right_of_le (Nat.le_add_right _ _))
@@ -418,7 +418,7 @@ theorem wordStep_inSpace {child : π → ℕ → Fin d → ℕ} {s : π → ℕ}
 /-! ### Tables of stored values -/
 
 /-- The encoding of a table of stored values: a list of binary indices with their words. -/
-abbrev encTable : List (ℕ × List Bool) ↪ List Bool := encList (encPair encNat encBits)
+abbrev encTable : List (ℕ × List Bool) ↪ List Bool := encList (encProd encNat encBits)
 
 private theorem lookup_eq_find? (t : List (ℕ × List Bool)) (i : ℕ) :
     (t.lookup i).getD [] = ((t.find? fun q => decide (i = q.1)).getD (0, [])).2 := by
@@ -427,42 +427,42 @@ private theorem lookup_eq_find? (t : List (ℕ × List Bool)) (i : ℕ) :
 
 /-- A scan of a table with a test on its entries and an index takes space linear in both. -/
 private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :
-    (encPair encTable encNat q).length + (encPair encTable encNat q).length +
-        (encPair encTable encNat q).length + (encNat q.2).length + (encTable q.1).length +
-        listMax (fun a => (encPair encNat (encPair encNat encBits) (q.2, a)).length) q.1 ≤
-      8 * (encPair encTable encNat q).length + 8 := by
-  have h : listMax (fun a => (encPair encNat (encPair encNat encBits) (q.2, a)).length) q.1 ≤
+    (encProd encTable encNat q).length + (encProd encTable encNat q).length +
+        (encProd encTable encNat q).length + (encNat q.2).length + (encTable q.1).length +
+        listMax (fun a => (encProd encNat (encProd encNat encBits) (q.2, a)).length) q.1 ≤
+      8 * (encProd encTable encNat q).length + 8 := by
+  have h : listMax (fun a => (encProd encNat (encProd encNat encBits) (q.2, a)).length) q.1 ≤
       2 * (encNat q.2).length + 1 + (encTable q.1).length :=
     listMax_le fun a ha => by
-      have h₁ : (encPair encNat encBits a).length ≤ (encTable q.1).length :=
+      have h₁ : (encProd encNat encBits a).length ≤ (encTable q.1).length :=
         length_le_encList_of_mem _ ha
-      have h₂ : (encPair encNat (encPair encNat encBits) (q.2, a)).length =
-          2 * (encNat q.2).length + 1 + (encPair encNat encBits a).length := length_encPair _
-      change (encPair encNat (encPair encNat encBits) (q.2, a)).length ≤ _
+      have h₂ : (encProd encNat (encProd encNat encBits) (q.2, a)).length =
+          2 * (encNat q.2).length + 1 + (encProd encNat encBits a).length := length_encProd _ _ _
+      change (encProd encNat (encProd encNat encBits) (q.2, a)).length ≤ _
       omega
-  have h₂ : (encPair encTable encNat q).length = 2 * (encTable q.1).length + 1 +
-      (encNat q.2).length := length_encPair _
+  have h₂ : (encProd encTable encNat q).length = 2 * (encTable q.1).length + 1 +
+      (encNat q.2).length := length_encProd _ _ _
   omega
 
 /-- The test of an entry against an index, as `List.lookup` compares. -/
 private theorem keyEq_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ × List Bool => decide (q.1 = q.2.1))
-      (encPair encNat (encPair encNat encBits)) encBool
-      fun q => (encPair encNat (encPair encNat encBits) q).length :=
+      (encProd encNat (encProd encNat encBits)) encBool
+      fun q => (encProd encNat (encProd encNat encBits) q).length :=
   budget_natEq (fst _ _) (fst' (snd _ _))
 
 /-- The test of an entry against an index, as `List.filter` in `Descending.tableStep` compares. -/
 private theorem keyNe_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ × List Bool => q.2.1 != q.1)
-      (encPair encNat (encPair encNat encBits)) encBool
-      fun q => (encPair encNat (encPair encNat encBits) q).length :=
+      (encProd encNat (encProd encNat encBits)) encBool
+      fun q => (encProd encNat (encProd encNat encBits) q).length :=
   budget_finite (encC := encBool) (fun b : Bool => !b) (budget_natEq (fst' (snd _ _)) (fst _ _))
 
 /-- **The stored value at an index**, or the empty word, in space linear in the table and the
 index. -/
 theorem lookup_inSpace :
-    ComputableInSpace (fun (t, i) => (t.lookup i).getD []) (encPair encTable encNat) encBits
-      fun q => (encPair encTable encNat q).length := by
+    ComputableInSpace (fun (t, i) => (t.lookup i).getD []) (encProd encTable encNat) encBits
+      fun q => (encProd encTable encNat q).length := by
   obtain ⟨_, ht⟩ := keyEq_inSpace.exists_inO
   obtain ⟨_, hi⟩ := (snd encTable encNat).exists_inO
   obtain ⟨_, hl⟩ := (fst encTable encNat).exists_inO
@@ -474,8 +474,8 @@ theorem lookup_inSpace :
 /-- **Clearing an index**: the entries of the table at other indices, in space linear in the
 table and the index. -/
 theorem erase_inSpace :
-    ComputableInSpace (fun (t, i) => t.filter fun q => q.1 != i) (encPair encTable encNat) encTable
-      fun q => (encPair encTable encNat q).length := by
+    ComputableInSpace (fun (t, i) => t.filter fun q => q.1 != i) (encProd encTable encNat) encTable
+      fun q => (encProd encTable encNat q).length := by
   obtain ⟨_, ht⟩ := keyNe_inSpace.exists_inO
   obtain ⟨_, hi⟩ := (snd encTable encNat).exists_inO
   obtain ⟨_, hl⟩ := (fst encTable encNat).exists_inO
@@ -517,17 +517,17 @@ theorem budget_childValues {child : π → ℕ → Fin d → ℕ} {par : α → 
 /-- **The stored values of the children of an index, in space**: linear in the encoded parameter,
 table and index, plus the space `Sc` of computing a child. -/
 theorem childValues_inSpace {child : π → ℕ → Fin d → ℕ} {Sc : π × ℕ → ℕ}
-    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encPair encP encNat) encNat Sc) :
+    (hchild : ∀ a, ComputableInSpace (fun (p, i) => child p i a) (encProd encP encNat) encNat Sc) :
     ComputableInSpace
       (fun (p, t, i) => (List.finRange d).map fun a => (t.lookup (child p i a)).getD [])
-      (encPair encP (encPair encTable encNat)) (encList encBits)
-      fun (p, t, i) => (encPair encP (encPair encTable encNat) (p, t, i)).length + Sc (p, i) := by
-  let E := encPair encP (encPair encTable encNat)
+      (encProd encP (encProd encTable encNat)) (encList encBits)
+      fun (p, t, i) => (encProd encP (encProd encTable encNat) (p, t, i)).length + Sc (p, i) := by
+  let E := encProd encP (encProd encTable encNat)
   have hid : ComputableInSpace (fun q : π × List (ℕ × List Bool) × ℕ => q) E E
       fun (p, t, i) => (E (p, t, i)).length + Sc (p, i) :=
     budget_id (.of_le fun _ => Nat.le_add_right _ _)
   have hpi : ComputableInSpace (fun q : π × List (ℕ × List Bool) × ℕ => (q.1, q.2.2)) E
-      (encPair encP encNat) fun (p, t, i) => (E (p, t, i)).length + Sc (p, i) :=
+      (encProd encP encNat) fun (p, t, i) => (E (p, t, i)).length + Sc (p, i) :=
     budget_prod (fst' hid) (snd' (snd' hid))
   exact budget_childValues (fst' (snd' hid)) fun a =>
     budget_comp (hchild a) hpi (.of_le fun _ => Nat.le_add_left _ _)

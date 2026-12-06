@@ -44,12 +44,12 @@ theorem criticalCoordinatePolynomialValue_mem {α : Type} {enc : α ↪ List Boo
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc encNat) (hu : ComputableInPolyTime u enc encNat)
     (hi : ComputableInPolyTime i enc encNat) (ht : ComputableInPolyTime t enc encNat)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalCoordinatePolynomialValue (p w) (n w) (d w) (u w) (i w) (t w)
       (fun z => value (w, z))) ∈ CountingFunction (a + 10) enc encNat := by
   have hw := fst enc encNat
   have hsource := CountingFunction.preprocess hv
-    ((hw.comp (fst (encPair enc encNat) (encList encNat))).prod (snd _ _))
+    ((hw.comp (fst (encProd enc encNat) (encList encNat))).prod (snd _ _))
   have hcoeff := criticalCoordinateCoefficientValue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hw) (hn.comp hw) (hd.comp hw) (hu.comp hw) (hi.comp hw) (snd enc encNat) hsource
   exact polynomialResidue_mem E hp (binary_pow' (binary_add' hd (.const 1)) hn) ht hcoeff

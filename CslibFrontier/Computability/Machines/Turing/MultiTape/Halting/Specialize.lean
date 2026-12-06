@@ -71,11 +71,11 @@ theorem descLen_specialize_le (controller program : Desc) :
     descLen (specialize controller program) ≤ specializeSize controller program := by
   calc
     descLen (specialize controller program) ≤
-        2500 * (encPair eDesc encBits
+        2500 * (encProd eDesc encBits
           (controller, delimit (eDesc program))).length ^ 2 :=
       Hardwire.descLen_hardwire_le controller (delimit (eDesc program))
     _ = specializeSize controller program := by
-      simp only [length_encPair, descLen, encBits_apply, length_delimit, specializeSize]
+      simp only [length_encProd, descLen, encBits_apply, length_delimit, specializeSize]
       ring
 
 /-- The specialized controller computes exactly what the controller computes after its framed
@@ -147,7 +147,7 @@ theorem length_eInUnary_specialize_le (controller program : Desc) (x : List Bool
       specializeSize controller program := by
     simpa only [descLen] using hd
   have hx := length_encList_map_eBit_le x
-  simp only [eInUnary, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [eInUnary, length_encProd, encUnary_apply, List.length_replicate]
   unfold specializeInterpreterInputBound
   omega
 
@@ -193,7 +193,7 @@ two encoded descriptions. This is the uniform offline compilation result; it doe
 compiler to a later run of the generated description. -/
 theorem computableInPolyTime_specialize :
     ComputableInPolyTime (fun p : Desc × Desc => specialize p.1 p.2)
-      (encPair eDesc eDesc) eDesc := by
+      (encProd eDesc eDesc) eDesc := by
   unfold specialize
   exact computableInPolyTime_hardwire.comp
     ((ComputableInPolyTime.fst eDesc eDesc).prod

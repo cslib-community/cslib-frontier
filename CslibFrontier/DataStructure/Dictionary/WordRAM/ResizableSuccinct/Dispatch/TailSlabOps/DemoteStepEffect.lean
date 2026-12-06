@@ -8,15 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 -- `import all`: shares private internal helpers within the `TailSlabOps` split.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # `WindowCoupled` Simulation for One Slab-Demotion Step (`compDemoteStep_effect`)
@@ -142,22 +140,18 @@ private theorem compDemoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ
     henv.pos_w henv.meta_le_item hb_pos hb s₁
     (tailBijection_of_gm_eq hgm_w1 htail) (by rw [hgm_w1]; exact hr_cap)
   rw [hgm_w1] at hgm2
-  set s₃ := (Memory.spec 0).clientState s₂
-    (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), g_del), qA g_last))
-  set s₄ := (Memory.spec 0).clientState s₃
-    (writeCompValGenProg (((mkCompParams U V w N, itemBase), g_del), vA g_last))
-  set s₅ := (Memory.spec 0).clientState s₄
-    (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), g_last), qA g_del))
-  set s₆ := (Memory.spec 0).clientState s₅
-    (writeCompValGenProg (((mkCompParams U V w N, itemBase), g_last), vA g_del))
+  set s₄ := (Memory.spec 0).clientState s₂
+    (writeCompItemGenProg (((mkCompParams U V w N, itemBase), g_del), (qA g_last, vA g_last)))
+  set s₆ := (Memory.spec 0).clientState s₄
+    (writeCompItemGenProg (((mkCompParams U V w N, itemBase), g_last), (qA g_del, vA g_del)))
   have hres_all : (Memory.spec 0).clientResult s (compDemoteStepGenProg d) = k + 1 := by
     dsimp only [d, compDemoteStepGenProg, compDemoteFinishStepProg, compDemoteWinAppendProg,
-      compDemoteSwapItemsProg, writeCompItemGenProg]
+      compDemoteSwapItemsProg]
     simp only [bind_assoc, pure_bind, StateTransitionSpec.clientResult_bind, hst_gm, hres_gm,
       StateTransitionSpec.clientResult_pure]
   have hst_all : s' = s₆ := by
     dsimp only [s', d, compDemoteStepGenProg, compDemoteFinishStepProg, compDemoteWinAppendProg,
-      compDemoteSwapItemsProg, writeCompItemGenProg]
+      compDemoteSwapItemsProg]
     simp only [bind_assoc, pure_bind]
     rw [StateTransitionSpec.clientState_bind, hst_gm, hres_gm,
       StateTransitionSpec.clientState_bind, hrd_st, hrd_res]
@@ -167,41 +161,30 @@ private theorem compDemoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ
     rw [hst_all]
     exact (compOpFrame_tailWindow hf_w1 hout_w1).trans <|
       (CompOpFrame.of_gmFrame hfr2).trans <|
-      (compOpFrame_writeCompQuot henv.pos_w hg_del_cap s₂).trans <|
-      (compOpFrame_writeCompVal henv.pos_w hg_del_cap s₃).trans <|
-      (compOpFrame_writeCompQuot henv.pos_w hg_last_cap s₄).trans <|
-      compOpFrame_writeCompVal henv.pos_w hg_last_cap s₅
+      (compOpFrame_writeCompItem henv.pos_w hg_del_cap s₂).trans <|
+      compOpFrame_writeCompItem henv.pos_w hg_last_cap s₄
   obtain ⟨_, _, _, hq_ds, hv_ds, hl_ds, hgm_ds⟩ :=
     demoteStepProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hb_pos s_fix
       ⟨hb, hk_lt, htail_fix, hslab_fix, hrb_fix, hqb_fix, htot_fix⟩
-  let m₁ := writeCompQuot itemBase U V w N s₂.mem g_del (qA g_last)
-  let m₂ := writeCompVal itemBase U V w N m₁ g_del (vA g_last)
-  let m₃ := writeCompQuot itemBase U V w N m₂ g_last (qA g_del)
-  have hs6_mem : s₆.mem = writeCompVal itemBase U V w N m₃ g_last (vA g_del) := by
-    dsimp only [s₆, s₅, s₄, s₃, m₃, m₂, m₁]
-    rw [clientState_writeCompValGenProg, clientState_writeCompQuotGenProg,
-      clientState_writeCompValGenProg, clientState_writeCompQuotGenProg]
-  have f1 := writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    (m_items := m) (q := qA g_last) henv.pos_w henv.meta_le_item hg_del_m s₂.mem
-  have f2 := writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    (m_items := m) (v := vA g_last) henv.pos_w henv.meta_le_item hg_del_m m₁
-  have f3 := writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    (m_items := m) (q := qA g_del) henv.pos_w henv.meta_le_item hg_last_m m₂
-  have f4 := writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    (m_items := m) (v := vA g_del) henv.pos_w henv.meta_le_item hg_last_m m₃
+  obtain ⟨hlm4, hgm4, htd4, hdt4, hq4, hv4⟩ :=
+    writeCompItemGenProg_effect henv.pos_w henv.meta_le_item hg_del_m
+      (quotAt_lt _ _ _ _ _ _ g_last) (valAt_lt _ _ _ _ _ _ _ g_last) s₂
+  obtain ⟨hlm6_step, hgm6_step, htd6_step, hdt6_step, hq6, hv6⟩ :=
+    writeCompItemGenProg_effect henv.pos_w henv.meta_le_item hg_last_m
+      (quotAt_lt _ _ _ _ _ _ g_del) (valAt_lt _ _ _ _ _ _ _ g_del) s₄
   have hgm6 : compGmAt metaBase U w N s₆.mem = gmAppendTail N gm b := by
-    rw [hs6_mem, f4.2.1, f3.2.1, f2.2.1, f1.2.1, hgm2]
+    rw [hgm6_step, hgm4, hgm2]
   have hlm6 : compLmAt metaBase U w N s₆.mem = compLmAt metaBase U w N s.mem := by
-    rw [hs6_mem, f4.1, f3.1, f2.1, f1.1, hfr2.lm_eq, hlm_w1]
+    rw [hlm6_step, hlm4, hfr2.lm_eq, hlm_w1]
   have htd6 : compTDAt metaBase U w N s₆.mem =
       (winGrowLeft (maxTailItems N) g_last (gm 1)
         (compTDAt metaBase U w N s.mem, compDTAt metaBase U w N s.mem)).1 := by
-    rw [hs6_mem, f4.2.2.1, f3.2.2.1, f2.2.2.1, f1.2.2.1, hfr2.td_eq, htd_w1]
+    rw [htd6_step, htd4, hfr2.td_eq, htd_w1]
   have hdt6 : compDTAt metaBase U w N s₆.mem =
       (winGrowLeft (maxTailItems N) g_last (gm 1)
         (compTDAt metaBase U w N s.mem, compDTAt metaBase U w N s.mem)).2 := by
-    rw [hs6_mem, f4.2.2.2, f3.2.2.2, f2.2.2.2, f1.2.2.2, hfr2.dt_eq, hdt_w1]
+    rw [hdt6_step, hdt4, hfr2.dt_eq, hdt_w1]
   have hpres := gmAppendTail_preserves_nonTail gm hb hr_cap ht_cap
   have hgm6_0 : compGmAt metaBase U w N s₆.mem 0 = gm 0 := by rw [hgm6, hpres.1]
   have hgm6_1 : compGmAt metaBase U w N s₆.mem 1 = gm 1 + 1 := by rw [hgm6, hpres.2.1]
@@ -228,6 +211,24 @@ private theorem compDemoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ
       physByBase N (g_last + 1) (compDTAt metaBase U w N s.mem) idx ≠ g_del := fun hp_eq =>
     heq_del <| hp_rng.2 idx (by dsimp only [m] at hidx; omega)
       g_del (by omega) (hp_eq.trans (physByBase_slab _ hg_del_lt_b).symm)
+  -- The compact array swaps its last slab item into the deleted slot. The fixed array
+  -- puts the displaced item at the new tail address. Both fields follow the same permutation.
+  let dt := compDTAt metaBase U w N s.mem
+  let dt' := (winGrowLeft (maxTailItems N) g_last (gm 1) (compTDAt metaBase U w N s.mem, dt)).2
+  have swap_field (compact fixed : ℕ → ℕ) {idx : ℕ} (hidx : idx < m)
+      (hold : compact idx = fixed (physByBase N (g_last + 1) dt idx)) :
+      Function.update (Function.update compact g_del (fixed g_last)) g_last (fixed g_del) idx =
+        Function.update (Function.update fixed g_del (fixed g_last)) (N - 1 - gm 1) (fixed g_del)
+          (physByBase N g_last dt' idx) := by
+    dsimp only [dt', winGrowLeft]
+    rcases eq_or_ne idx g_last with rfl | hlast
+    · rw [Function.update_self, hp_gl.1, Function.update_self]
+    · rw [Function.update_of_ne hlast, hp_gl.2 idx (by dsimp only [m] at hidx; omega) hlast,
+        Function.update_of_ne (hp_ne_tail hidx hlast)]
+      rcases eq_or_ne idx g_del with rfl | hdel
+      · rw [Function.update_self, physByBase_slab _ hg_del_lt_b, Function.update_self]
+      · rw [Function.update_of_ne hdel, Function.update_of_ne (hp_ne_del hidx hdel)]
+        exact hold
   refine ⟨hres_all, hframe, ?_, ?_⟩
   · rw [hst_all]
     refine ⟨hgm6.trans (hgm_fix_eq ▸ hgm_ds.symm), hlm6.trans (hcpl0.lm_eq.trans hl_ds.symm),
@@ -236,38 +237,11 @@ private theorem compDemoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ
       fun i => by simpa only [hdt6, hmax_eq, winGrowLeft] using hwspec.2.2 i,
       fun idx hidx => ?_, fun idx hidx => ?_⟩
     · rw [hbwin6_eq, hgm6_1, hm6_eq] at hidx ⊢
-      rw [hdt6, hs6_mem, compQuotAt_writeCompVal henv.pos_w, hq_ds, hgm_fix_eq]
-      dsimp only [winGrowLeft]
-      rcases eq_or_ne idx g_last with rfl | heq_last
-      · rw [compQuotAt_writeCompQuot_self _ hg_last_m (quotAt_lt _ _ _ _ _ _ _),
-          hp_gl.1, Function.update_self]
-      · rw [compQuotAt_writeCompQuot_of_ne henv.pos_w _ heq_last,
-          compQuotAt_writeCompVal henv.pos_w,
-          hp_gl.2 idx (by dsimp only [m] at hidx; omega) heq_last,
-          Function.update_of_ne (hp_ne_tail hidx heq_last)]
-        rcases eq_or_ne idx g_del with rfl | heq_del
-        · rw [compQuotAt_writeCompQuot_self s₂.mem hg_del_m (quotAt_lt _ _ _ _ _ _ _),
-            physByBase_slab _ hg_del_lt_b, Function.update_self]
-        · rw [compQuotAt_writeCompQuot_of_ne henv.pos_w s₂.mem heq_del,
-            congrFun hfr2.quot_eq idx, congrFun hq_w1 idx,
-            Function.update_of_ne (hp_ne_del hidx heq_del), hcpl0.quot_eq idx hidx]
+      rw [hdt6, hq6, hq4, hq_ds, hgm_fix_eq, hfr2.quot_eq, hq_w1]
+      exact swap_field _ qA hidx (hcpl0.quot_eq idx hidx)
     · rw [hbwin6_eq, hgm6_1, hm6_eq] at hidx ⊢
-      rw [hdt6, hs6_mem, hv_ds, hgm_fix_eq]
-      dsimp only [winGrowLeft]
-      rcases eq_or_ne idx g_last with rfl | heq_last
-      · rw [compValAt_writeCompVal_self _ hg_last_m (valAt_lt _ _ _ _ _ _ _ _),
-          hp_gl.1, Function.update_self]
-      · rw [compValAt_writeCompVal_of_ne henv.pos_w _ heq_last,
-          compValAt_writeCompQuot henv.pos_w,
-          hp_gl.2 idx (by dsimp only [m] at hidx; omega) heq_last,
-          Function.update_of_ne (hp_ne_tail hidx heq_last)]
-        rcases eq_or_ne idx g_del with rfl | heq_del
-        · rw [compValAt_writeCompVal_self _ hg_del_m (valAt_lt _ _ _ _ _ _ _ _),
-            physByBase_slab _ hg_del_lt_b, Function.update_self]
-        · rw [compValAt_writeCompVal_of_ne henv.pos_w _ heq_del,
-            compValAt_writeCompQuot henv.pos_w s₂.mem,
-            congrFun hfr2.val_eq idx, congrFun hv_w1 idx,
-            Function.update_of_ne (hp_ne_del hidx heq_del), hcpl0.val_eq idx hidx]
+      rw [hdt6, hv6, hv4, hv_ds, hgm_fix_eq, hfr2.val_eq, hv_w1]
+      exact swap_field _ vA hidx (hcpl0.val_eq idx hidx)
   · rw [hst_all, hbwin6_eq, hgm6_1, hm6_eq]; exact hm_cap
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

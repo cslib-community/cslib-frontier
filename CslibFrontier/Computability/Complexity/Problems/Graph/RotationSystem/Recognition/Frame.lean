@@ -220,7 +220,7 @@ theorem length_encFrame_le {I : FixedRotationInput} (hI : Valid I) {K : ℕ} (hK
     have hord : (frame I).order.length ≤ 5 * K := (length_referenceOrder_le hI).trans (by omega)
     nlinarith
   have hcount : (frame I).vertexCount ≤ 3 * K := hsize
-  simp only [encFrame_apply, encFrameFields, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [encFrame_apply, encFrameFields, length_encProd, encUnary_apply, List.length_replicate]
   nlinarith [Nat.mul_self_le_mul_self hK]
 
 end Cslib.Complexity.Graph.RotationRecognition

@@ -185,12 +185,12 @@ theorem encode_generator (d : Desc) : encode d (generator d) = d.generatorResidu
 /-- Encode the public group parameters as the binary triple `(p, q, g)`. The validity proofs in
 `Desc` do not contribute bits. -/
 def encDesc : Desc ↪ List Bool :=
-  (Function.Embedding.subtype _).trans (encPair encNat (encPair encNat encNat))
+  (Function.Embedding.subtype _).trans (encProd encNat (encProd encNat encNat))
 
 /-- Forgetting validity does not change the encoding. -/
 private theorem computableInPolyTime_val :
     ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ × ℕ) encDesc
-      (encPair encNat (encPair encNat encNat)) :=
+      (encProd encNat (encProd encNat encNat)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- The group order is computable in polynomial time from the description. -/
@@ -209,21 +209,21 @@ theorem computableInPolyTime_generator :
 
 /-- Multiplication modulo `p` is computable in polynomial time. -/
 theorem computableInPolyTime_add :
-    ComputableInPolyTime add (encPair encDesc (encPair encBits encBits)) encBits := by
+    ComputableInPolyTime add (encProd encDesc (encProd encBits encBits)) encBits := by
   change ComputableInPolyTime (fun p => add p) _ _
   have := computableInPolyTime_val
   simpa only [add, Desc.modulus, rawModulus, encNat_apply, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod' (input := encPair encDesc (encPair encBits encBits))
+    (ComputableInPolyTime.binary_mod' (input := encProd encDesc (encProd encBits encBits))
       (left := fun p => ofBits p.2.1 * ofBits p.2.2) (right := fun p => p.1.val.1)
       (by fun_prop) (by fun_prop)).encoding_comp
 
 /-- Exponentiation modulo `p` is computable in polynomial time, by square-and-multiply. -/
 theorem computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair encDesc (encPair encNat encBits)) encBits := by
+    ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits := by
   have hval := computableInPolyTime_val
   have hpow : ComputableInPolyTime
       (fun input : Desc × ℕ × List Bool => ofBits input.2.2 ^ input.2.1 % input.1.val.1)
-      (encPair encDesc (encPair encNat encBits)) encNat :=
+      (encProd encDesc (encProd encNat encBits)) encNat :=
     ComputableInPolyTime.binary_powMod (by fun_prop) (by fun_prop) (by fun_prop)
       fun input => input.1.property.prime_modulus.pos
   unfold smul Desc.modulus rawModulus

@@ -294,14 +294,14 @@ theorem isPPT_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary)
     (heval : Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : ℕ × List Bool => evalWord p.1 p.2)
-      (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+      (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBits)
     (hA : Probability.IsPPT Turing.MultiTapeTM.encBits A) :
     Probability.IsPPT Turing.MultiTapeTM.encBits
       (sanitizeWordCollisionFinder inLen evalWord A) := by
   let Q := (ℕ × List Bool) × List Bool
-  let encL := Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits
-  let encQ : Q ↪ List Bool := Turing.MultiTapeTM.encPair encL Turing.MultiTapeTM.encBits
+  let encL := Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits
+  let encQ : Q ↪ List Bool := Cslib.Encoding.encProd encL Turing.MultiTapeTM.encBits
   have hfst := Turing.MultiTapeTM.ComputableInPolyTime.fst encL Turing.MultiTapeTM.encBits
   have hraw := Turing.MultiTapeTM.ComputableInPolyTime.snd encL Turing.MultiTapeTM.encBits
   have hpost := (((hraw.trans .length_bits).beq (hinLen.comp hfst.fst')).bool_and'
@@ -374,7 +374,7 @@ structure AdversaryInaccessibleEntropyFamily where
   /-- Plain polynomial-time word-evaluation certificate. -/
   polyTime_evalWord : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : ℕ × List Bool => evalWord p.1 p.2)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
     Turing.MultiTapeTM.encBits
   /-- Fixed output width `outLen n` on `(inLen n)`-bit inputs. -/
   length_evalWord : ∀ n z, z.length = inLen n → (evalWord n z).length = outLen n
@@ -432,7 +432,7 @@ structure InaccessibleEntropyFamily where
   /-- Plain polynomial-time word-evaluation certificate. -/
   polyTime_evalWord : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : ℕ × List Bool => evalWord p.1 p.2)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
     Turing.MultiTapeTM.encBits
   /-- Fixed output width `outLen n` on `(inLen n)`-bit inputs. -/
   length_evalWord : ∀ n z, z.length = inLen n → (evalWord n z).length = outLen n

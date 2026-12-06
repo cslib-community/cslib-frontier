@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -579,10 +580,12 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
       {X | stackMean X iStar s hsT ≤ B.mean iStar - √(2 * log t / s)}
     let E_sub (s : ℕ) (hsT : s ≤ T) : Set (ι × Fin T → ℝ) :=
       {X | B.mean i + √(2 * log t / s) ≤ stackMean X i s hsT}
-    have hsubset : badRound t ⊆
-        (⋃ s : Fin t, E_star (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT))) ∪
-          (⋃ s : Fin t, E_sub (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT))) := by
-      intro X ⟨hch, hℓ_le_ni⟩
+    let E (p : Bool × Fin t) : Set (ι × Fin T → ℝ) :=
+      if p.1 then E_star (p.2.val + 1) (Nat.succ_le_of_lt (p.2.isLt.trans htT))
+      else E_sub (p.2.val + 1) (Nat.succ_le_of_lt (p.2.isLt.trans htT))
+    refine (measureReal_le_card_mul (B.sampleMeasure T) (univ : Finset (Bool × Fin t)) E
+      (c := 1 / (t : ℝ) ^ 4) ?_ ?_).trans_eq ?_
+    · intro X ⟨hch, hℓ_le_ni⟩
       let hist := runStochastic ucb1Policy X t
       have hun_empty : ¬ (unpulledArms hist).Nonempty := fun ⟨j, hj⟩ => by
         have h0 : pullCount hist j = 0 := (mem_filter.mp hj).2
@@ -616,39 +619,26 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
         linarith [(sqrt_le_sqrt hfrac).trans_eq (sqrt_sq (by positivity))]
       -- Trichotomy: one of the two concentration failures must occur.
       by_contra hneither
-      simp only [Set.mem_union, Set.mem_iUnion, not_or, not_exists] at hneither
-      have h1 := hneither.1 ⟨s_star - 1, by omega⟩
-      have h2 := hneither.2 ⟨s_i - 1, by omega⟩
+      simp only [mem_univ, true_and, not_exists, E] at hneither
+      have h1 := hneither (true, ⟨s_star - 1, by omega⟩)
+      have h2 := hneither (false, ⟨s_i - 1, by omega⟩)
       have hstar_gt : B.mean iStar - √(2 * log t / s_star) <
           stackMean X iStar s_star (hs_star_t.trans htT.le) := by_contra fun hle => h1 <| by
-        simpa only [E_star, Set.mem_ofPred_eq, show s_star - 1 + 1 = s_star by omega] using
-          not_lt.mp hle
+        simpa only [E_star, Set.mem_ofPred_eq, ↓reduceIte,
+          show s_star - 1 + 1 = s_star by omega] using not_lt.mp hle
       have hsub_lt : stackMean X i s_i (hs_i_t.trans htT.le) < B.mean i + √(2 * log t / s_i) :=
         by_contra fun hge => h2 <| by
-          simpa only [E_sub, Set.mem_ofPred_eq, show s_i - 1 + 1 = s_i by omega] using not_lt.mp hge
+          simpa only [E_sub, Set.mem_ofPred_eq, Bool.false_eq_true, ↓reduceIte,
+            show s_i - 1 + 1 = s_i by omega] using not_lt.mp hge
       have hgap_eq : B.mean iStar - B.mean i = B.gap i := by rw [B.gap_def, hiStar_mean]
       linarith
-    -- Apply finite union bound + Hoeffding `1 / t ^ 4` bound to `hsubset`.
-    have hunion_le : (B.sampleMeasure T).real (badRound t) ≤
-        (∑ s : Fin t, (B.sampleMeasure T).real
-            (E_star (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)))) +
-          (∑ s : Fin t, (B.sampleMeasure T).real
-            (E_sub (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)))) :=
-      (measureReal_mono hsubset).trans <| (measureReal_union_le _ _).trans <|
-        add_le_add (measureReal_iUnion_fintype_le _) (measureReal_iUnion_fintype_le _)
-    have hsum_star : (∑ s : Fin t, (B.sampleMeasure T).real
-        (E_star (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)))) ≤ t * (1 / (t : ℝ) ^ 4) :=
-      (sum_le_sum fun _ _ =>
-        (measureReal_stackMean_deviation_le B ht2 (Nat.succ_pos _) _ iStar).2).trans_eq (by simp)
-    have hsum_sub : (∑ s : Fin t, (B.sampleMeasure T).real
-        (E_sub (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)))) ≤ t * (1 / (t : ℝ) ^ 4) :=
-      (sum_le_sum fun _ _ =>
-        (measureReal_stackMean_deviation_le B ht2 (Nat.succ_pos _) _ i).1).trans_eq (by simp)
-    have ht_ne : (t : ℝ) ≠ 0 := by positivity
-    have : t * (1 / (t : ℝ) ^ 4) + t * (1 / (t : ℝ) ^ 4) = 2 / (t : ℝ) ^ 3 := by
+    · rintro ⟨_ | _, s⟩ _
+      · exact (measureReal_stackMean_deviation_le B ht2 (Nat.succ_pos _) _ i).1
+      · exact (measureReal_stackMean_deviation_le B ht2 (Nat.succ_pos _) _ iStar).2
+    · simp only [card_univ, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Nat.cast_mul,
+        Nat.cast_ofNat]
+      have ht_ne : (t : ℝ) ≠ 0 := by positivity
       field_simp
-      ring
-    linarith
   -- Integrate `pullCount_ucb1_le_add_sum` over `B.sampleMeasure T`.
   have hint_bad : ∀ t ∈ Ico (Fintype.card ι) T,
       Integrable ((badRound t).indicator fun _ => (1 : ℝ)) (B.sampleMeasure T) := fun t _ =>

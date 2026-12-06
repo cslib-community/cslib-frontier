@@ -7,9 +7,8 @@ Authors: Renfei Zhou, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared Low-Level `Memory.Prog` Combinators, Bounded `log₂` Loop, and Block Writers
@@ -141,13 +140,6 @@ private theorem realizesBounded_log2Step :
   all_goals try omega
   all_goals exact hacc1.of_le (by omega)
 
-private theorem memoryCost_log2Step_ge_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (log2StepProg x) s := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [log2StepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]
-  split_ifs <;> omega
-
 private theorem memoryCost_log2Step_le_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (log2StepProg x) s ≤ 1 := by
   rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
@@ -223,11 +215,10 @@ theorem realizesBounded_log2Cap :
     RealizesBounded .exact log2CapProg
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       Log2CapPre (fun _ _ => 0) := by
-  realize [RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_log2Step memoryCost_log2Step_ge_one]
+  realize [realizesBounded_log2Step]
   rcases d with ⟨hdrAddr, ⟨K, x₀⟩⟩
   obtain ⟨hfr, hx₀, hK⟩ := h
-  exact (log2Loop_spec hfr hx₀ hK).1
+  exact iterationSafe_imp (log2Loop_spec hfr hx₀ hK).1 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Functional specification and `≤ K` cost bound for `log2CapProg`. -/
 theorem log2CapProg_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
@@ -267,42 +258,6 @@ theorem validHistory_write_step {α : Type} {w a v fr : ℕ} {mem : ℕ → ℕ}
     (Memory.spec w).ValidHistory { mem := mem, frontier := fr }
       ((Memory.spec w).clientHistory { mem := mem, frontier := fr } (Memory.write a v >>= k)) :=
   ⟨⟨ha, hv⟩, hk⟩
-
-/-- Saturating natural subtraction `a - b` in `Memory.Prog` without underflow. -/
-def subSatProg : ℕ × ℕ → Memory.Prog ℕ
-  | (a, b) => if a < b then pure 0 else pure (a - b)
-
-@[simp] theorem clientResult_subSatProg (a b : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (subSatProg (a, b)) = a - b := by
-  dsimp only [subSatProg]
-  split_ifs with h
-  · simp only [prog_clientResult_pure]; omega
-  · simp only [prog_clientResult_pure]
-
-theorem clientState_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (subSatProg p) = s := by
-  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
-
-@[simp] theorem runClient_snd_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
-    Prod.snd ((Memory.spec 0).runClient s (subSatProg p)) = (s, []) := by
-  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
-
-@[simp] theorem memoryCost_subSatProg (p : ℕ × ℕ) (s : Memory.State) :
-    memoryCost (subSatProg p) s = 0 := by
-  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> rfl
-
-theorem validHistory_subSatProg {w : ℕ} (p : ℕ × ℕ) (s : Memory.State) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (subSatProg p)) := by
-  rcases p with ⟨a, b⟩; dsimp only [subSatProg]; split_ifs <;> trivial
-
-theorem realizesBounded_subSat :
-    RealizesBounded .exact subSatProg
-      (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun _ _ _ => True) (fun _ _ => 0) := by
-  realize
-  rcases d with ⟨a, b⟩
-  dsimp only at *
-  omega
 
 /-- Minimum `min a b` in `Memory.Prog`. -/
 def minNatProg : ℕ × ℕ → Memory.Prog ℕ

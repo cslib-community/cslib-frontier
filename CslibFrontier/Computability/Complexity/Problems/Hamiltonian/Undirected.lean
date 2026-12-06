@@ -473,7 +473,7 @@ theorem split_mem_HamCycle_iff (G : Graph) : G.split ∈ HamCycle ↔ G ∈ DirH
 paired with the unary position in the gadget, and converted to binary. -/
 private theorem computableInPolyTime_splitVertex :
     ComputableInPolyTime (fun p : Graph × ℕ × ℕ => p.1.splitVertex p.2.1 p.2.2)
-      (encPair encGraph (encPair encNat encUnary)) encNat := by
+      (encProd encGraph (encProd encNat encUnary)) encNat := by
   unfold splitVertex
   exact unary_to_binary.comp (by fun_prop)
 

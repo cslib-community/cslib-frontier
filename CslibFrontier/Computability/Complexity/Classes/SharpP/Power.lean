@@ -50,8 +50,8 @@ def powerVerifier (r k : α → ℕ) (V : α × List Bool → Bool) (x : α × L
 theorem polyTime_powerVerifier {r k : α → ℕ} {V : α × List Bool → Bool}
     (hr : ComputableInPolyTime r enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (powerVerifier r k V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (powerVerifier r k V) (encProd enc encBits) encBool := by
   unfold powerVerifier
   fun_prop
 

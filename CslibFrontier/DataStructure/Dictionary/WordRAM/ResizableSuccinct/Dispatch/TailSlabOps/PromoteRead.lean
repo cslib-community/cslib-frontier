@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 -- `import all`: shares private internal helpers within the `TailSlabOps` split.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Slab Promotion Step Definitions and Read Specification (`compPromoteStepGenProg`)
@@ -105,8 +103,7 @@ private def compPromoteFinishStepProg :
     (((CompParams × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), b), (b_win, n')), (q_u, v_u)) => do
     winShrinkLeftGenProg ((cp, metaBase), (b_win, n'))
-    writeCompQuotGenProg (((cp, itemBase), b_win), q_u)
-    writeCompValGenProg (((cp, itemBase), b_win), v_u)
+    writeCompItemGenProg (((cp, itemBase), b_win), (q_u, v_u))
     compRemoveTailGMOnlyGenProg ((cp, metaBase), b)
 
 /-- Single step `k` of `K`-step compacted slab promotion for bucket `b`. -/
@@ -126,7 +123,8 @@ private def compPromoteStepGenProg :
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, k⟩
   simp [compPromoteStepGenProg, compPromoteReadGMProg, compPromoteReadPtrsProg,
     compPromoteReadCountsProg, compPromoteReadDenseProg, compPromoteReadTDProg,
-    compPromoteCalcDenseProg, compPromoteMoveItemsProg, compPromoteFinishStepProg]
+    compPromoteCalcDenseProg, compPromoteMoveItemsProg, compPromoteFinishStepProg,
+    writeCompItemGenProg]
 
 private theorem one_le_memoryCost_compPromoteStepGenProg
     (x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :

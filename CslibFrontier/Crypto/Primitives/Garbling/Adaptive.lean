@@ -15,13 +15,13 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 This module defines the coarse-grained adaptive privacy game `Prv1` after Bellare, Hoang and
 Rogaway [BellareHoangRogaway2012b], Section 3.1, Figure 2, at a fixed security parameter `k`,
 together with fixed-parameter concrete advantage steps relating `prv1Advantage` to selective
-`prvSimAdvantage` and `prvIndAdvantage`. As fixed-parameter steps, these declarations do not track
-running time directly; `CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic` defines the
-asymptotic `prv1` notion `Scheme.Prv1SimSecure`, certifies uniform strict PPT for
-`prv1SimulatorToPrv` and `prvSimToPrv1` (`isPPT_prv1SimulatorToPrv`, `isPPT_prvSimToPrv1`), and
-derives the asymptotic implication `Scheme.Prv1SimSecure.prvSimSecure` (composing with
-`Scheme.PrvSimSecure.prvIndSecure` in
-`CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic` for `prv1 ⇒ prv.ind`).
+`prvSimAdvantage` and `prvIndAdvantage`. These advantage equalities and bounds are fixed-parameter
+steps; uniform strict-PPT certificates (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`), the
+asymptotic notions `Scheme.Prv1Secure` and `Scheme.Prv1SecureUniversal`, and the resulting
+asymptotic implications (`Scheme.Prv1Secure.prvSimSecure`,
+`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`, yielding `Scheme.PrvIndSecure` via
+`Scheme.PrvSimSecure.prvIndSecure`) live in
+`CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic`.
 
 In the selective privacy game `PrvSim` of [BellareHoangRogaway2012], Section 3.4, the adversary
 submits the function description `f` and the input `x` together before seeing the garbled circuit.
@@ -41,9 +41,11 @@ parameter `k`, this embedding preserves the experiment distribution on the nose 
 `prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B)`
 (`prvSimAdvantage_prv1SimulatorToPrv_eq`) and the factor-of-two relation
 `prvIndAdvantage G Φ k A = 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A))`
-(`prvIndAdvantage_eq_two_mul_prv1Advantage`); `AdaptiveAsymptotic.lean` lifts these concrete
-steps to `Scheme.Prv1SimSecure.prvSimSecure` (composing with `Scheme.PrvSimSecure.prvIndSecure` in
-`FoundationsAsymptotic.lean` for `prv1 ⇒ prv.ind`).
+(`prvIndAdvantage_eq_two_mul_prv1Advantage`); the sibling module
+`CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic` supplies the uniform strict-PPT
+certificates (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`) and lifts these steps to the
+asymptotic implications `Scheme.Prv1Secure.prvSimSecure` and
+`Scheme.Prv1SecureUniversal.prvSimSecureUniversal`.
 
 ## Main definitions
 
@@ -64,14 +66,13 @@ steps to `Scheme.Prv1SimSecure.prvSimSecure` (composing with `Scheme.PrvSimSecur
   `Cslib.Crypto.Garbling.prvSimAdvantage_prv1SimulatorToPrv_eq`,
   `Cslib.Crypto.Garbling.prvSimAdvantage_prv1SimulatorToPrv_le`: fixed-parameter concrete reduction
   steps equating and bounding the selective `prv.sim` advantage of `B` against
-  `prv1SimulatorToPrv S` by the `prv1` advantage of `prvSimToPrv1 B` against `S` (lifted to
-  asymptotic `prv1 ⇒ prv.sim` by `Scheme.Prv1SimSecure.prvSimSecure` in `AdaptiveAsymptotic.lean`).
+  `prv1SimulatorToPrv S` by the `prv1` advantage of `prvSimToPrv1 B` against `S` (lifted
+  asymptotically in `AdaptiveAsymptotic.lean`).
 * `Cslib.Crypto.Garbling.prvIndAdvantage_eq_two_mul_prv1Advantage`,
   `Cslib.Crypto.Garbling.prvIndAdvantage_le_two_mul_prv1Advantage`: fixed-parameter concrete
   reduction steps equating and bounding the selective `prv.ind` advantage of `A` by twice the
   `prv1` advantage of `prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful `prv1` simulator
-  `S` (composed asymptotically via `Scheme.PrvSimSecure.prvIndSecure` in
-  `FoundationsAsymptotic.lean`).
+  `S`.
 
 ## References
 
@@ -174,7 +175,7 @@ theorem prv1Advantage_eq_two_mul_guessingAdvantage (G : Scheme Fn) (Φ : SideInf
 /-! ## Fixed-parameter advantage steps from selective `prv.sim` and `prv.ind` to `prv1` -/
 
 /-- The fixed-parameter selective `prv.sim` simulator induced by a stateful `prv1` simulator `S`
-(certified uniform strict PPT by `isPPT_prv1SimulatorToPrv` in `AdaptiveAsymptotic.lean`): it runs
+(certified uniform strict PPT by `isPPTOn_prv1SimulatorToPrv` in `AdaptiveAsymptotic.lean`): it runs
 stage 1 of `S` on `φ` to obtain `(F, d)` and a state, runs stage 2 of `S` on the state and `y` to
 obtain `X`, and returns `(F, X, d)`. -/
 noncomputable def prv1SimulatorToPrv (S : Prv1Simulator Λ ρ) : PrvSimulator Λ :=
@@ -204,11 +205,11 @@ def prvSimToPrv1 (B : PrvSimAdversary Fn σ) :
   chooseInput := fun (x, st) garbled => pure (x, ⟨st, garbled⟩)
   guess s X := B.guess s.state (X.map fun X => ⟨s.garbled.fn, X, s.garbled.decInfo⟩)
 
-/-- Fixed-parameter distribution identity (step toward `Scheme.Prv1SimSecure.prvSimSecure` in
-`AdaptiveAsymptotic.lean`, after [BellareHoangRogaway2012b], Section 3.1): at a fixed security
-parameter `k`, running `prv1Experiment` on `prvSimToPrv1 B` against `S` has the same output
-distribution as running `prvSimExperiment` on `B` against `prv1SimulatorToPrv S`, in both the real
-(`b = true`) and simulated (`b = false`) worlds. -/
+/-- Fixed-parameter distribution identity (a concrete step relating `prv1` and `prv.sim` after
+[BellareHoangRogaway2012b], Section 3.1; lifted asymptotically in `AdaptiveAsymptotic.lean`): at a
+fixed security parameter `k`, running `prv1Experiment` on `prvSimToPrv1 B` against `S` has the same
+output distribution as running `prvSimExperiment` on `B` against `prv1SimulatorToPrv S`, in both the
+real (`b = true`) and simulated (`b = false`) worlds. -/
 theorem eval_prv1Experiment_prvSimToPrv1 (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) (b : Bool) :
     ProbComp.eval (prv1Experiment G Φ k S (prvSimToPrv1 B) b) =
@@ -220,31 +221,32 @@ theorem eval_prv1Experiment_prvSimToPrv1 (G : Scheme Fn) (Φ : SideInfo Fn Λ) (
   · cases b <;> simp [hx, ProbComp.eval_bind]
   · cases b <;> simp [hx, PMF.bind_const]
 
-/-- Fixed-parameter concrete reduction identity between `prv.sim` and `prv1` (step toward
-`Scheme.Prv1SimSecure.prvSimSecure` in `AdaptiveAsymptotic.lean`, after [BellareHoangRogaway2012b],
-Section 3.1): at a fixed security parameter `k`, the `prv.sim` advantage of `B` against
-`prv1SimulatorToPrv S` equals the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
+/-- Fixed-parameter concrete reduction identity between `prv.sim` and `prv1` (after
+[BellareHoangRogaway2012b], Section 3.1; lifted asymptotically by
+`Scheme.Prv1Secure.prvSimSecure` and `Scheme.Prv1SecureUniversal.prvSimSecureUniversal` in
+`AdaptiveAsymptotic.lean`): at a fixed security parameter `k`, the `prv.sim` advantage of `B`
+against `prv1SimulatorToPrv S` equals the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
 theorem prvSimAdvantage_prv1SimulatorToPrv_eq (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
     prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B) := by
   simp only [prvSimAdvantage, prv1Advantage, Experiment.advantage,
     eval_prv1Experiment_prvSimToPrv1]
 
-/-- Fixed-parameter concrete advantage bound between `prv.sim` and `prv1` (step toward
-`Scheme.Prv1SimSecure.prvSimSecure` in `AdaptiveAsymptotic.lean`, after [BellareHoangRogaway2012b],
-Section 3.1): at a fixed security parameter `k`, the `prv.sim` advantage of `B` against
-`prv1SimulatorToPrv S` is at most the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
+/-- Fixed-parameter concrete advantage bound between `prv.sim` and `prv1` (after
+[BellareHoangRogaway2012b], Section 3.1; lifted asymptotically in `AdaptiveAsymptotic.lean`): at a
+fixed security parameter `k`, the `prv.sim` advantage of `B` against `prv1SimulatorToPrv S` is at
+most the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
 theorem prvSimAdvantage_prv1SimulatorToPrv_le (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
     prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B ≤ prv1Advantage G Φ k S (prvSimToPrv1 B) :=
   (prvSimAdvantage_prv1SimulatorToPrv_eq G Φ k S B).le
 
 /-- Fixed-parameter concrete reduction identity between `prv.ind` and `prv1` (combining
-[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1; composed
-asymptotically via `Scheme.Prv1SimSecure.prvSimSecure` and `Scheme.PrvSimSecure.prvIndSecure` in
-`FoundationsAsymptotic.lean`): at a fixed security parameter `k`, the `prv.ind` advantage of `A`
-equals twice the `prv1` advantage of `prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful
-`prv1` simulator `S`. -/
+[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1; the
+asymptotic implication `Scheme.Prv1Secure → Scheme.PrvIndSecure` follows via
+`Scheme.Prv1Secure.prvSimSecure.prvIndSecure`): at a fixed security parameter `k`, the `prv.ind`
+advantage of `A` equals twice the `prv1` advantage of `prvSimToPrv1 (prvIndToSim G Φ A)` against
+every stateful `prv1` simulator `S`. -/
 theorem prvIndAdvantage_eq_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
     (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
     (A : PrvIndAdversary Fn σ) :
@@ -253,11 +255,10 @@ theorem prvIndAdvantage_eq_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn
     prvSimAdvantage_prv1SimulatorToPrv_eq]
 
 /-- Fixed-parameter concrete advantage bound between `prv.ind` and `prv1` (combining
-[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1; composed
-asymptotically via `Scheme.Prv1SimSecure.prvSimSecure` and `Scheme.PrvSimSecure.prvIndSecure` in
-`FoundationsAsymptotic.lean`): at a fixed security parameter `k`, the `prv.ind` advantage of `A`
-is at most twice the `prv1` advantage of `prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful
-`prv1` simulator `S`. -/
+[BellareHoangRogaway2012], Proposition 2(1) with [BellareHoangRogaway2012b], Section 3.1; lifted
+asymptotically via `Scheme.Prv1Secure.prvSimSecure.prvIndSecure`): at a fixed security parameter
+`k`, the `prv.ind` advantage of `A` is at most twice the `prv1` advantage of
+`prvSimToPrv1 (prvIndToSim G Φ A)` against every stateful `prv1` simulator `S`. -/
 theorem prvIndAdvantage_le_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
     (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
     (A : PrvIndAdversary Fn σ) :

@@ -161,6 +161,15 @@ example {w k : ℕ} {c : Code .standard 4} {x : Data 4}
   wram_exec
   wram_simp [ht, hm]
 
+/-- A contract stated in the generic framework composes directly with Word-RAM notation. -/
+example {w k : ℕ} {c : Code .standard 4} (x : Data 4)
+    (h : ∀ x, Cslib.Program.WP (instructionSet w .standard 4) c x (fun _ t => t = k)) :
+    Cslib.Program.WP (instructionSet w .standard 4) (.seq c (ram[out ← out])) x
+      (fun _ t => t = k + 1) := by
+  wram_call h with y t ht
+  wram_exec
+  omega
+
 /-- The exact count of a time-indexed specification cannot be replaced by a different one. -/
 example {w k : ℕ} {c : Code .standard 4} {x : Data 4}
     (h : WP.Exact w c x (fun _ t => t = k)) :

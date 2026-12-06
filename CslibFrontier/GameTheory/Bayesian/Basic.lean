@@ -735,11 +735,9 @@ theorem exists_isBayesianNash [∀ j, Nonempty (S j)] :
           if t p.1 = p.2 then (G.prior t).toReal * G.payoff p.1 t (fun j => a ⟨j, t j⟩) else 0 }
   obtain ⟨p, hp⟩ := agentGame.exists_isMixedNash
   let β : ∀ i, T i → PMF (S i) := fun i ti =>
-    PMF.ofFintype (fun a => ENNReal.ofReal (p ⟨i, ti⟩ a)) (by
-      rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => (hp.1 ⟨i, ti⟩).nonneg a),
-        (hp.1 ⟨i, ti⟩).sum_eq_one, ENNReal.ofReal_one])
-  have hβ_toReal (i : ι) (ti : T i) (a : S i) : (β i ti a).toReal = p ⟨i, ti⟩ a := by
-    simp only [β, PMF.ofFintype_apply, ENNReal.toReal_ofReal ((hp.1 ⟨i, ti⟩).nonneg a)]
+    ofRealWeights (isMixedStrategy_iff.mp (hp.1 ⟨i, ti⟩))
+  have hβ_toReal (i : ι) (ti : T i) (a : S i) : (β i ti a).toReal = p ⟨i, ti⟩ a :=
+    ofRealWeights_toReal (isMixedStrategy_iff.mp (hp.1 ⟨i, ti⟩)) a
   have hmarg (t : ∀ j, T j) (g : (∀ j, S j) → ℝ) :
       ∑ a : ∀ q : Σ j, T j, S q.1, productWeight p a * g (fun j => a ⟨j, t j⟩) =
         ∑ s : ∀ j, S j, (behavioralKernel β t s).toReal * g s := by

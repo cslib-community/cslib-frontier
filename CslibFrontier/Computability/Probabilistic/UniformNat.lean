@@ -91,7 +91,7 @@ theorem isPPTOn_sampleDyadicCoin {α : Type} {input : α ↪ List Bool}
     (hnumerator : ComputableInPolyTime numerator input encUnary) :
     IsPPTOn input encBool (fun a => sampleDyadicCoin (bound a) (numerator a)) := by
   have hcallback : ComputableInPolyTime
-      (fun p : α × ℕ => decide (p.2 < numerator p.1)) (encPair input encUnary) encBool := by
+      (fun p : α × ℕ => decide (p.2 < numerator p.1)) (encProd input encUnary) encBool := by
     exact ComputableInPolyTime.unary_lt.comp
       ((ComputableInPolyTime.snd input encUnary).prod
         (hnumerator.comp (ComputableInPolyTime.fst input encUnary)))

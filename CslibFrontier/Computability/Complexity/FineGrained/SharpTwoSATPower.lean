@@ -128,7 +128,7 @@ theorem SharpSH.not_computableInPowerExpTime_sharpTwoSAT_threeOccurrence
   obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0)
     ComputableInPolyTime.binary_sub
   have hpost : ComputableInPowerExpTime (fun xy : ℕ × ℕ => xy.1 - xy.2)
-      (encPair encNat encNat) encNat (fun _ => 0) 0 := ⟨0, e, by simpa using he⟩
+      (encProd encNat encNat) encNat (fun _ => 0) 0 := ⟨0, e, by simpa using he⟩
   have hsum := hpost.comp ((hcount false).prod (hcount true)) (b := 0) (K := 0)
     (fun _ => by simp) (by norm_num)
   apply hSH p hp hp₁

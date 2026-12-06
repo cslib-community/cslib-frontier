@@ -69,10 +69,10 @@ private theorem eval_message (x : SDInstance) (b : Bool) :
   exact evalCircuitOutputs_code _ r
 
 private theorem isPPTOn_message :
-    IsPPTOn (encPair encSDInstance encBool) encBits (fun p => message p.1 p.2) := by
+    IsPPTOn (encProd encSDInstance encBool) encBits (fun p => message p.1 p.2) := by
   have h := computableInPolyTime_parts (ComputableInPolyTime.fst encSDInstance encBool)
   have hc : ComputableInPolyTime (fun p : SDInstance × Bool => (p.1.circuit p.2).code)
-      (encPair encSDInstance encBool) encCode := by
+      (encProd encSDInstance encBool) encCode := by
     have heq (p : SDInstance × Bool) : (p.1.circuit p.2).code =
         (if p.2 then p.1.right.code else p.1.left.code) := by cases p.2 <;> rfl
     simp only [heq]

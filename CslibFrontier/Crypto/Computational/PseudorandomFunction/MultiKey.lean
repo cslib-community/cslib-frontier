@@ -152,7 +152,7 @@ variable {family : List Bool → List Bool → List Bool}
 keys pair a key index (`encFinEnum`, framed) with a query (`encBits`) and whose values are
 `encBits`. -/
 private abbrev cacheEncoding (t : ℕ) : MultiKeyCache t ↪ List Bool :=
-  encMemoCache (encPair (encFinEnum (Fin t)) encBits) encBits
+  encMemoCache (encProd (encFinEnum (Fin t)) encBits) encBits
 
 /-- The input of one handler call: the caller `((n, aux), key)`, the request and the cache. -/
 private abbrev HandlerInput (t : ℕ) :=
@@ -160,8 +160,8 @@ private abbrev HandlerInput (t : ℕ) :=
 
 /-- The encoding of `HandlerInput`. -/
 private abbrev handlerInputEncoding (t : ℕ) : HandlerInput t ↪ List Bool :=
-  encPair (encPair (encPair encUnary encBits) encBits)
-    (encPair (encPair (encFinEnum (Fin t)) encBits) (cacheEncoding t))
+  encProd (encProd (encProd encUnary encBits) encBits)
+    (encProd (encProd (encFinEnum (Fin t)) encBits) (cacheEncoding t))
 
 /-- A guarded reply cut at a computed length is efficient when its guard and value are. -/
 private theorem computableInPolyTime_take_ite {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
@@ -174,12 +174,12 @@ private theorem computableInPolyTime_take_ite {α : Type} {input : α ↪ List B
 
 /-- One handler call is oracle PPT in the caller `((n, aux), key)`, the request and the cache. -/
 private theorem isOraclePPTOn_prfMultiHandler (hfamily : PseudorandomFunction family) (t j : ℕ) :
-    IsOraclePPTOn (handlerInputEncoding t) (encPair encBits (cacheEncoding t))
+    IsOraclePPTOn (handlerInputEncoding t) (encProd encBits (cacheEncoding t))
       (fun x : HandlerInput t => prfMultiHandler family t j x.1.1.1 x.1.2 x.2.1 x.2.2) := by
-  let h1 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encBits)
-    (encPair (encPair (encFinEnum (Fin t)) encBits) (cacheEncoding t))
-  let h2 := ComputableInPolyTime.snd (encPair (encPair encUnary encBits) encBits)
-    (encPair (encPair (encFinEnum (Fin t)) encBits) (cacheEncoding t))
+  let h1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encBits)
+    (encProd (encProd (encFinEnum (Fin t)) encBits) (cacheEncoding t))
+  let h2 := ComputableInPolyTime.snd (encProd (encProd encUnary encBits) encBits)
+    (encProd (encProd (encFinEnum (Fin t)) encBits) (cacheEncoding t))
   let hn := h1.fst'.fst'
   let hquery := h2.fst'.snd'
   let hcache := h2.snd'
@@ -191,7 +191,7 @@ private theorem isOraclePPTOn_prfMultiHandler (hfamily : PseudorandomFunction fa
   · simp only [prfMultiHandler, hlt, ↓reduceIte]
     refine IsOraclePPTOn.ite (hquery.length_bits_comp.unary_decide_eq hn) ?_ ?_
     · exact (IsPPTOn.memoize (input := handlerInputEncoding t)
-        (keyEncoding := encPair (encFinEnum (Fin t)) encBits) (valueEncoding := encBits)
+        (keyEncoding := encProd (encFinEnum (Fin t)) encBits) (valueEncoding := encBits)
         (compute := fun (x : HandlerInput t) (_ : Fin t × List Bool) =>
           BitString.sampleList x.1.1.1)
         (query := fun x : HandlerInput t => (i, x.2.1.2)) (cache := fun x => x.2.2)
@@ -214,13 +214,13 @@ private theorem isOraclePPTOn_prfMultiHandler (hfamily : PseudorandomFunction fa
 theorem isOraclePPT_prfMultiReduction (hfamily : PseudorandomFunction family) (t j : ℕ)
     {adversary : MultiKeyDistinguisher t} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (prfMultiReduction family t j adversary) := by
-  let hcaller := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encBits) encBits
-  let hq := ComputableInPolyTime.snd (encPair (encPair encUnary encBits) encBits) encBits
+  let hcaller := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encBits) encBits
+  let hq := ComputableInPolyTime.snd (encProd (encProd encUnary encBits) encBits) encBits
   let hres := (((ComputableInPolyTime.const (8 * t)).unary_add'
     (ComputableInPolyTime.unary_mul' (.const 4) hq.length_bits_comp)).unary_add'
     (ComputableInPolyTime.unary_mul' (.const 2) hcaller.fst'.fst')).unary_add' (.const 8)
   have hrun := hadversary.run_interpret_preprocess_open (External := Unit)
-    (State := MultiKeyCache t) (input := encPair (encPair encUnary encBits) encBits)
+    (State := MultiKeyCache t) (input := encProd (encProd encUnary encBits) encBits)
     (operationEncoding := encFinEnum (Fin t)) (stateEncoding := cacheEncoding t)
     (handler := fun (caller : (ℕ × List Bool) × List Bool) request cache =>
       prfMultiHandler family t j caller.1.1 caller.2 request cache)
@@ -234,18 +234,18 @@ theorem isOraclePPT_prfMultiReduction (hfamily : PseudorandomFunction family) (t
       (hrun.map (ComputableInPolyTime.fst _ _))).isOraclePPT
   intro caller ⟨i, query⟩ cache hcache result hresult
   dsimp only [cacheEncoding]
-  have hkeyLength : (encPair (encFinEnum (Fin t)) encBits (i, query)).length ≤
+  have hkeyLength : (encProd (encFinEnum (Fin t)) encBits (i, query)).length ≤
       2 * t + 1 + query.length := by
     have := length_encFinEnum_lt i
     simp only [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    rw [length_encPair]
+    rw [length_encProd]
     simp only [encBits_apply]
     omega
   simp only [prfMultiHandler] at hresult
   split_ifs at hresult with hlt hlength heq
   · rw [ProbOracleComp.support_sample, ProbComp.eval_memoize] at hresult
     obtain ⟨hreply, hcache', hgrowth⟩ := memoize_call_size_le
-      (encPair (encFinEnum (Fin t)) encBits) encBits
+      (encProd (encFinEnum (Fin t)) encBits) encBits
       (fun _ => ProbComp.eval (BitString.sampleList caller.1.1)) (i, query) cache caller.1.1
       (by simpa only [encBits_apply] using hcache) (fun value hvalue => by
         rw [BitString.eval_sampleList] at hvalue

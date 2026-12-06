@@ -59,10 +59,10 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- The family `F` with a public word `k` attached to every group description. Its parameters
 are pairs `(d, k)`; the group, its order, generator, encoding and operations at `(d, k)` are those
-of `F` at `d`, and the parameters are encoded as `encPair F.encDesc encBits`. -/
+of `F` at `d`, and the parameters are encoded as `encProd F.encDesc encBits`. -/
 abbrev withKey : PrimeOrderGroupFamily where
   Desc := F.Desc × List Bool
-  encDesc := encPair F.encDesc encBits
+  encDesc := encProd F.encDesc encBits
   order p := F.order p.1
   prime_order p := F.prime_order p.1
   Carrier p := F.Carrier p.1
@@ -83,11 +83,11 @@ abbrev withKey : PrimeOrderGroupFamily where
     F.computableInPolyTime_generator.comp (ComputableInPolyTime.fst F.encDesc encBits)
   computableInPolyTime_add := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair F.encDesc encBits) (encPair encBits encBits))
+      (encIn := encProd (encProd F.encDesc encBits) (encProd encBits encBits))
     exact F.computableInPolyTime_add.comp (hp.fst'.fst'.prod hp.snd')
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair F.encDesc encBits) (encPair encNat encBits))
+      (encIn := encProd (encProd F.encDesc encBits) (encProd encNat encBits))
     exact F.computableInPolyTime_smul.comp (hp.fst'.fst'.prod hp.snd')
 
 /-- Draw group parameters `d ← setup n`, then an independent uniform `keyLen n`-bit key `k`, and

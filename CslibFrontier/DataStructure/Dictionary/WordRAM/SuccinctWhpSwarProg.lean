@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -37,8 +38,6 @@ work via `realize`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.totalBTreeNodesWhp_le_n_max`:
-  `totalBTreeNodesWhp n_max ≤ n_max` whenever `whpThreshold c ≤ n_max`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_swarRankGen`,
   `realizes_splitFullNodeGen`, `realizes_readBTreeNodeGen`, `realizes_writeBTreeNodeGen`,
   `realizes_resetBTreeSliceGen`: parameter-free `Realizes .exact` certificates.
@@ -167,16 +166,10 @@ section ParamSimp
 
 variable {c U V w n_max : ℕ}
 
-private theorem wp_small_isSmall (h : n_max < whpThreshold c) :
-    wpIsSmall (mkWhpCoreParams c U V w n_max) = 1 := by simp [wpIsSmall, mkWhpCoreParams, h]
 theorem wp_small_w (h : n_max < whpThreshold c) :
     wpW (mkWhpCoreParams c U V w n_max) = w := by simp [wpW, mkWhpCoreParams, h]
 theorem wp_small_nMax (h : n_max < whpThreshold c) :
     wpNMax (mkWhpCoreParams c U V w n_max) = n_max := by simp [wpNMax, mkWhpCoreParams, h]
-private theorem wp_small_U (h : n_max < whpThreshold c) :
-    wpU (mkWhpCoreParams c U V w n_max) = U := by simp [wpU, mkWhpCoreParams, h]
-private theorem wp_small_V (h : n_max < whpThreshold c) :
-    wpV (mkWhpCoreParams c U V w n_max) = V := by simp [wpV, mkWhpCoreParams, h]
 theorem wp_small_keyBits (h : n_max < whpThreshold c) :
     wpKeyBits (mkWhpCoreParams c U V w n_max) = keyBits U := by
   simp [wpKeyBits, mkWhpCoreParams, h]
@@ -193,9 +186,6 @@ theorem wp_small_offVals (h : n_max < whpThreshold c) :
     wpOffSmallVals (mkWhpCoreParams c U V w n_max) = offSmallVals U w n_max := by
   simp [wpOffSmallVals, mkWhpCoreParams, h]
 
-private theorem wp_large_isSmall (h : whpThreshold c ≤ n_max) :
-    wpIsSmall (mkWhpCoreParams c U V w n_max) = 0 := by
-  simp [wpIsSmall, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_w (h : whpThreshold c ≤ n_max) :
     wpW (mkWhpCoreParams c U V w n_max) = w := by simp [wpW, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_nMax (h : whpThreshold c ≤ n_max) :
@@ -205,9 +195,6 @@ theorem wp_large_U (h : whpThreshold c ≤ n_max) :
     wpU (mkWhpCoreParams c U V w n_max) = U := by simp [wpU, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_V (h : whpThreshold c ≤ n_max) :
     wpV (mkWhpCoreParams c U V w n_max) = V := by simp [wpV, mkWhpCoreParams, Nat.not_lt.mpr h]
-private theorem wp_large_keyBits (h : whpThreshold c ≤ n_max) :
-    wpKeyBits (mkWhpCoreParams c U V w n_max) = keyBits U := by
-  simp [wpKeyBits, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_valBits (h : whpThreshold c ≤ n_max) :
     wpValBits (mkWhpCoreParams c U V w n_max) = valBits V := by
   simp [wpValBits, mkWhpCoreParams, Nat.not_lt.mpr h]
@@ -292,9 +279,6 @@ theorem wp_large_tMin (h : whpThreshold c ≤ n_max) :
 theorem wp_large_capLanes (h : whpThreshold c ≤ n_max) :
     wpCapLanes (mkWhpCoreParams c U V w n_max) = 2 * tMinWhp n_max := by
   simp [wpCapLanes, mkWhpCoreParams, Nat.not_lt.mpr h]
-private theorem wp_large_fullKeys (h : whpThreshold c ≤ n_max) :
-    wpFullKeys (mkWhpCoreParams c U V w n_max) = 2 * tMinWhp n_max - 1 := by
-  simp [wpFullKeys, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_wKey (h : whpThreshold c ≤ n_max) :
     wpWKey (mkWhpCoreParams c U V w n_max) = keyLaneBitsWhp n_max := by
   simp [wpWKey, mkWhpCoreParams, Nat.not_lt.mpr h]
@@ -314,18 +298,12 @@ theorem wp_large_keysWordBits (h : whpThreshold c ≤ n_max) :
 theorem wp_large_wVal (h : whpThreshold c ≤ n_max) :
     wpWVal (mkWhpCoreParams c U V w n_max) = valLaneBitsWhp n_max := by
   simp [wpWVal, mkWhpCoreParams, Nat.not_lt.mpr h]
-private theorem wp_large_maskWVal (h : whpThreshold c ≤ n_max) :
-    wpMaskWVal (mkWhpCoreParams c U V w n_max) = 2 ^ valLaneBitsWhp n_max - 1 := by
-  simp [wpMaskWVal, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_nodeMetaBits (h : whpThreshold c ≤ n_max) :
     wpNodeMetaBits (mkWhpCoreParams c U V w n_max) = nodeMetaBitsWhp n_max := by
   simp [wpNodeMetaBits, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_nSlice (h : whpThreshold c ≤ n_max) :
     wpNSlice (mkWhpCoreParams c U V w n_max) = nSliceWhp n_max := by
   simp [wpNSlice, mkWhpCoreParams, Nat.not_lt.mpr h]
-private theorem wp_large_offHashBkt (h : whpThreshold c ≤ n_max) :
-    wpOffHashBkt (mkWhpCoreParams c U V w n_max) = offHashBkt := by
-  simp [wpOffHashBkt, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_offHashFp (h : whpThreshold c ≤ n_max) :
     wpOffHashFp (mkWhpCoreParams c U V w n_max) = offHashFp c w n_max := by
   simp [wpOffHashFp, mkWhpCoreParams, Nat.not_lt.mpr h]
@@ -386,75 +364,6 @@ theorem wp_large_offTrieItems1 (h : whpThreshold c ≤ n_max) :
 
 end ParamSimp
 
-/-- When `whpThreshold c ≤ n_max`, `16 * numBucketsWhp n_max ≤ n_max`. -/
-theorem sixteen_mul_numBuckets_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    16 * numBucketsWhp n_max ≤ n_max := by
-  have hL12 : 16 ≤ (slabScale n_max) ^ 12 := by
-    calc 16 ≤ (2 ^ 1) ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 :=
-        Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) (one_le_logLogFactor n_max)) 12
-  calc 16 * numBucketsWhp n_max
-      = numBucketsWhp n_max * 16 := Nat.mul_comm _ _
-    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ hL12
-    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
-
-/-- When `whpThreshold c ≤ n_max`, `totalBTreeNodesWhp n_max ≤ n_max`. -/
-theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    totalBTreeNodesWhp n_max ≤ n_max := by
-  have hm_ge : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
-  set m := Nat.log 2 n_max
-  set q := m / 1024
-  have hq_ge : 6400 ≤ q := by omega
-  have hm_lt_pow : m < 2 ^ (Nat.log 2 q + 11) := by
-    have hq_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two q
-    have hm_lt : m < (q + 1) * 1024 := by dsimp only [q]; omega
-    exact hm_lt.trans_le
-      ((Nat.mul_le_mul_right 1024 hq_lt).trans_eq (by rw [Nat.pow_add, Nat.pow_succ]; ring))
-  have hlog_m : Nat.log 2 m ≤ Nat.log 2 q + 10 :=
-    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by omega : m ≠ 0) hm_lt_pow)
-  have hn4 : 4 ≤ n_max :=
-    not_lt.mp fun h => absurd (hm_ge.trans (Nat.log_mono_right (Nat.le_of_lt_succ h))) (by decide)
-  have hell : logLogFactor n_max ≤ Nat.log 2 q + 12 := by
-    unfold logLogFactor
-    rw [max_eq_left hn4]
-    have hcl1 : Nat.clog 2 n_max ≤ m + 1 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-        (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-    have hcl2 : Nat.clog 2 (Nat.clog 2 n_max) ≤ Nat.log 2 m + 2 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by rw [Nat.pow_succ]; omega)
-    omega
-  have hsq := Nat.mul_log_le_add_sq Nat.one_lt_two 80 q
-  have h80_ell : 80 * logLogFactor n_max ≤ 3 * q := by
-    calc 80 * logLogFactor n_max ≤ 80 * (Nat.log 2 q + 12) := Nat.mul_le_mul_left 80 hell
-      _ = 80 * Nat.log 2 q + 960 := by ring
-      _ ≤ (q + 80 ^ 2) + 960 := Nat.add_le_add_right hsq 960
-      _ ≤ 3 * q := by omega
-  have h25600 : 160 * (160 * logLogFactor n_max) ≤ m := by
-    calc 160 * (160 * logLogFactor n_max) = 320 * (80 * logLogFactor n_max) := by ring
-      _ ≤ 320 * (3 * q) := Nat.mul_le_mul_left 320 h80_ell
-      _ = 960 * q := by ring
-      _ ≤ 1024 * q := Nat.mul_le_mul_right q (by decide)
-      _ ≤ m := Nat.mul_div_le m 1024
-  have ht160 : 160 ≤ tMinWhp n_max :=
-    ((Nat.le_div_iff_mul_le (by have := one_le_logLogFactor n_max; positivity)).mpr h25600).trans
-      (le_max_right 2 _)
-  have hns_div : 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1) ≤
-    (slabScale n_max) ^ 12 / 4 := by
-    calc 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1)
-        ≤ 32 * (slabScale n_max) ^ 12 / 128 := Nat.div_le_div_left (by omega) (by decide)
-      _ = 32 * (slabScale n_max) ^ 12 / (32 * 4) := rfl
-      _ = (slabScale n_max) ^ 12 / 4 := Nat.mul_div_mul_left _ 4 (by decide)
-  have h4096 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
-  have h3ns : 3 * nSliceWhp n_max ≤ (slabScale n_max) ^ 12 := by
-    dsimp only [nSliceWhp]; omega
-  calc totalBTreeNodesWhp n_max
-      = numBucketsWhp n_max * (3 * nSliceWhp n_max) := by unfold totalBTreeNodesWhp; ring
-    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ h3ns
-    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
-
 namespace WhpLargeEnv
 
 variable {c U V w₀ n_max w base : ℕ}
@@ -492,9 +401,8 @@ theorem fits_of_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) {x : ℕ} (hx
   exact (hx.trans hnU).trans_lt hU
 
 theorem numBuckets_le_n_max (h : WhpLargeEnv c U V w₀ n_max w base) :
-    numBucketsWhp n_max ≤ n_max := by
-  have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-  exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le h.2.2.2.1)
+    numBucketsWhp n_max ≤ n_max :=
+  numBucketsWhp_le ((whpThreshold_pos c).trans_le h.2.2.2.1)
 
 theorem fits_const (h : WhpLargeEnv c U V w₀ n_max w base) {K : ℕ} (hK : K ≤ 1024) :
     Fits w K := by
@@ -625,7 +533,11 @@ theorem btVals_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
 
 end WhpLargeEnv
 
-/-! ## Section 2: Certified SWAR Word-Lane `Memory.Prog` Subroutines -/
+/-! ## Section 2: Certified SWAR Word-Lane `Memory.Prog` Subroutines
+
+Lane reads, insertions, updates and ranking use only registers. Their `_eq_pure` lemmas
+substitute the computed word in continuations. The `realizes_` theorems certify the arithmetic
+and shifts performed by the corresponding Word-RAM programs. -/
 
 /-- Parameter-free `laneGet` (`d = ((W, word), j)`). -/
 @[expose] def laneGetGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -634,11 +546,15 @@ end WhpLargeEnv
     let msk ← pure ((1 <<< W) - 1)
     pure ((word >>> sh) &&& msk)
 
+theorem laneGetGenProg_eq_pure (W word j : ℕ) :
+    laneGetGenProg ((W, word), j) = pure (laneGet W word j) := by
+  simp only [laneGetGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_laneGetGenProg (W word j : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (laneGetGenProg ((W, word), j)) = laneGet W word j := by
-  simp only [laneGetGenProg, pure_bind, StateTransitionSpec.clientResult_pure, Nat.one_shiftLeft]
-  rfl
+  rw [laneGetGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_laneGetGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (laneGetGenProg d) = s := rfl
@@ -652,13 +568,7 @@ theorem realizes_laneGetGen :
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, _), j) _ => W < w ∧ Fits w (j * W))
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, _⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.2
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h.1
+  realize <;> first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits [h.1, h.2]
 
 /-- Parameter-free `wordTakeLow` (`d = ((W, j), word)`). -/
 @[expose] def wordTakeLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -675,25 +585,13 @@ private theorem clientResult_wordTakeLowGenProg (W j word : ℕ) (s : Memory.Sta
     Nat.one_shiftLeft]
   rfl
 
-private theorem clientState_wordTakeLowGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (wordTakeLowGenProg d) = s := rfl
-
-@[simp]
-private theorem memoryCost_wordTakeLowGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (wordTakeLowGenProg d) s = 0 := rfl
-
 private theorem realizes_wordTakeLowGen :
     Realizes .exact wordTakeLowGenProg
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((W, j), _) _ => j * W < w)
       (fun _ _ => 0) := by
-  realize
-  all_goals
-    rcases d with ⟨⟨W, j⟩, _⟩
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact h.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) h
+  realize <;> (rcases d with ⟨⟨W, j⟩, _⟩; dsimp only at h ⊢) <;>
+    first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits
 
 /-- Parameter-free `wordDropLow` (`d = ((W, j), word)`). -/
 @[expose] def wordDropLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -705,13 +603,6 @@ private theorem realizes_wordTakeLowGen :
 private theorem clientResult_wordDropLowGenProg (W j word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordDropLowGenProg ((W, j), word)) = wordDropLow W j word :=
   rfl
-
-private theorem clientState_wordDropLowGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (wordDropLowGenProg d) = s := rfl
-
-@[simp]
-private theorem memoryCost_wordDropLowGenProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (wordDropLowGenProg d) s = 0 := rfl
 
 private theorem realizes_wordDropLowGen :
     Realizes .exact wordDropLowGenProg
@@ -729,13 +620,16 @@ private theorem realizes_wordDropLowGen :
     let hi ← pure (word >>> sh)
     pure (low + ((v + (hi <<< W)) <<< sh))
 
+theorem wordInsertAtGenProg_eq_pure (W j v word : ℕ) :
+    wordInsertAtGenProg (((W, j), v), word) = pure (wordInsertAt W j v word) := by
+  simp only [wordInsertAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordInsertAtGenProg (W j v word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordInsertAtGenProg (((W, j), v), word)) =
       wordInsertAt W j v word := by
-  simp only [wordInsertAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordInsertAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordInsertAtGenProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordInsertAtGenProg d) = s := rfl
@@ -796,14 +690,13 @@ theorem realizes_wordDeleteAtGen :
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
-      ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW))
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
+         ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW)))
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -814,13 +707,16 @@ theorem realizes_wordDeleteAtGen :
     let hi ← pure (word >>> sh1)
     pure (low + ((v + (hi <<< W)) <<< sh))
 
+theorem wordUpdateAtGenProg_eq_pure (W j v word : ℕ) :
+    wordUpdateAtGenProg (((W, j), v), word) = pure (wordUpdateAt W j v word) := by
+  simp only [wordUpdateAtGenProg, pure_bind, Nat.one_shiftLeft]
+  rfl
+
 @[simp]
 theorem clientResult_wordUpdateAtGenProg (W j v word : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordUpdateAtGenProg (((W, j), v), word)) =
       wordUpdateAt W j v word := by
-  simp only [wordUpdateAtGenProg, pure_bind, StateTransitionSpec.clientResult_pure,
-    Nat.one_shiftLeft]
-  rfl
+  rw [wordUpdateAtGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_wordUpdateAtGenProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordUpdateAtGenProg d) = s := rfl
@@ -841,13 +737,12 @@ theorem realizes_wordUpdateAtGen :
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    simp only [Fits, Nat.one_shiftLeft]
-  · exact hsh.trans Nat.lt_two_pow_self
-  · exact hsh1.trans Nat.lt_two_pow_self
-  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
-  · exact Nat.pow_lt_pow_right (by decide) hsh
-  · exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
+    dsimp only
+    first
+    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+    | fits [Nat.le_mul_of_pos_right (j + 1) hW]
+    | (simp only [Nat.one_shiftLeft]
+       exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
@@ -900,15 +795,21 @@ private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
     let sh ← pure ((wpCapLanes cp - 1) * wpWKey cp)
     pure ((prod >>> sh) &&& wpMaskWKey cp)
 
+theorem swarRankGenProg_eq_pure {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
+    (m q keysWord : ℕ) :
+    swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord)) =
+      pure (swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord) := by
+  simp only [swarRankGenProg, wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth,
+    wp_large_fpBits hth, wp_large_swarOnesCap hth, wp_large_capLanes hth, pure_bind,
+    Nat.one_shiftLeft]
+  rfl
+
 theorem clientResult_swarRankGenProg {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     (m q keysWord : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s
       (swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord))) =
       swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord := by
-  simp only [swarRankGenProg, wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth,
-    wp_large_fpBits hth, wp_large_swarOnesCap hth, wp_large_capLanes hth, pure_bind,
-    StateTransitionSpec.clientResult_pure, Nat.one_shiftLeft]
-  rfl
+  rw [swarRankGenProg_eq_pure hth, StateTransitionSpec.clientResult_pure]
 
 theorem clientState_swarRankGenProg (d : WhpCoreParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (swarRankGenProg d) = s := rfl
@@ -932,43 +833,27 @@ theorem realizes_swarRankGen :
     have hconv_lt : 4 * tMinWhp n_max * keyLaneBitsWhp n_max < w :=
       (swarConvBits_lt_log hth).trans hlog
     simp only [wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth, wp_large_fpBits hth,
-      wp_large_swarOnesCap hth, wp_large_capLanes hth, Fits, Nat.one_shiftLeft]
-      at hm hq hkw hlanes ⊢
+      wp_large_swarOnesCap hth, wp_large_capLanes hth] at hm hq hkw hlanes ⊢
     have hmW : m * keyLaneBitsWhp n_max < w := (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-  · exact hmW.trans Nat.lt_two_pow_self
-  · exact Nat.two_pow_pos _
+    try first
+      | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
+      | exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
+      | fits [Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (Nat.sub_le (2 * tMinWhp n_max) 1)]
+      | fits [show fpBitsWhp n_max + 2 < w from
+          (Nat.le_mul_of_pos_left (keyLaneBitsWhp n_max)
+            (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt]
   · have hkl : 2 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
     have hpow : 4 ≤ 2 ^ keyLaneBitsWhp n_max :=
       (by decide : 4 = 2 ^ 2).trans_le (Nat.pow_le_pow_right (by decide) hkl)
     omega
-  · exact Nat.pow_lt_pow_right (by decide) hmW
-  · exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
-  · have hkl_lt : keyLaneBitsWhp n_max < w :=
-      (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt
-    have hsum : 2 ^ fpBitsWhp n_max + q < 2 ^ keyLaneBitsWhp n_max := by
-      rw [keyLaneBitsWhp, Nat.pow_add]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) hkl_lt)
-  · have hones_lt : swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max) :=
-      (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)
-    have hmW1 : m * keyLaneBitsWhp n_max + 1 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
-      have hkl : 1 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
-      calc m * keyLaneBitsWhp n_max + 1
-          ≤ m * keyLaneBitsWhp n_max + keyLaneBitsWhp n_max := Nat.add_le_add_left hkl _
-        _ = (m + 1) * keyLaneBitsWhp n_max := by ring
-        _ ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := Nat.mul_le_mul_right _ hm
-    have hsum : kw + swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max + 1) := by
-      rw [Nat.pow_succ]; omega
-    exact hsum.trans (Nat.pow_lt_pow_right (by decide) (hmW1.trans_lt hkw_lt))
-  · exact (swarRank_lhs_bounds hq hkw hlanes).1
-  · have hexp : (2 * (2 * tMinWhp n_max) - 1) * (fpBitsWhp n_max + 2) < w :=
-      (Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt
-    exact (ltMask_mul_swarOnes_lt_two_pow
-      (fpBits := fpBitsWhp n_max) (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw)
-      hm).trans (Nat.pow_lt_pow_right (by decide) hexp)
-  · exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
-  · have hsh : (2 * tMinWhp n_max - 1) * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans_lt hkw_lt
-    exact hsh.trans Nat.lt_two_pow_self
+  · simp only [Nat.one_shiftLeft]
+    exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
+  · simp only [Nat.one_shiftLeft]; exact (swarRank_lhs_bounds hq hkw hlanes).1
+  · simp only [Nat.one_shiftLeft]
+    exact (ltMask_mul_swarOnes_lt_two_pow (fpBits := fpBitsWhp n_max)
+      (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw) hm).trans
+      (Nat.pow_lt_pow_right (by decide)
+        ((Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt))
 
 /-- Parameter-free `splitFullNode` (`d = (cp, (metaW, (keysW, valsW)))`), returning
 `((leftMeta, (leftKeys, leftVals)), (sep, (rightMeta, (rightKeys, rightVals))))`. -/
@@ -1008,8 +893,8 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
   have hmod : (nd.metaWord % 2 = 1) ↔ (metaIsLeaf nd.metaWord = true) := by
     rcases Nat.mod_two_eq_zero_or_one nd.metaWord with h | h <;> simp [metaIsLeaf, h]
   unfold splitFullNodeGenProg splitFullNode
-  simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind]
-  rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
+  simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind,
+    laneGetGenProg_eq_pure]
   cases h : metaIsLeaf nd.metaWord <;>
     simp only [hmod, h, Bool.false_eq_true, ↓reduceIte, client_simps,
       clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg, mkNodeMeta, Nat.zero_add,
@@ -1018,15 +903,13 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
 theorem clientState_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     (Memory.spec 0).clientState s (splitFullNodeGenProg d) = s := by
   unfold splitFullNodeGenProg
-  simp only [pure_bind]
-  rw [clientState_bind, clientState_laneGetGenProg]
+  simp only [pure_bind, laneGetGenProg_eq_pure]
   split_ifs <;> rfl
 
 theorem memoryCost_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     memoryCost (splitFullNodeGenProg d) s = 0 := by
   unfold splitFullNodeGenProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_laneGetGenProg, memoryCost_laneGetGenProg]
+  simp only [pure_bind, laneGetGenProg_eq_pure]
   split_ifs <;> rfl
 
 theorem realizes_splitFullNodeGen :
@@ -1101,6 +984,20 @@ theorem readSliceHeaderGenProg_spec {c U V w n_max base sIdx : ℕ} {sl : BTreeS
     clientResult_readPackedProg, clientResult_readPackedProg,
     StateTransitionSpec.clientResult_pure, hrep.2.1, hrep.2.2.1]
 
+/-- Arithmetic fit and packed-array safety bounds for bucket-metadata accesses under
+`WhpLargeEnvGen`. -/
+private theorem bktMeta_realize_bounds {w base : ℕ} {cp : WhpCoreParams}
+    (henv : WhpLargeEnvGen w cp base) :
+    (∀ x ≤ 16 * wpM cp, Fits w x) ∧
+    (∀ idx < 16 * wpM cp,
+      ∃ N, w = wpW cp ∧ 0 < w ∧ wpGlobalPtrBits cp ≤ w ∧ idx < N ∧
+        Fits w (base + wpOffBktMeta cp + packedWords N (wpGlobalPtrBits cp) w)) := by
+  obtain ⟨c, U, V, w₀, n_max, he, rfl⟩ := henv
+  have hth := he.2.2.2.1
+  simp only [wp_large_M hth, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth]
+  exact ⟨fun _ hx => he.fits_of_le_n_max (hx.trans (sixteen_mul_numBuckets_le_n_max hth)),
+    fun _ hidx => he.bktMeta_safe hidx⟩
+
 theorem realizes_readSliceHeaderGen :
     Realizes .exact readSliceHeaderGenProg
       (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
@@ -1109,17 +1006,9 @@ theorem realizes_readSliceHeaderGen :
       (fun _ _ => 0) := by
   realize [realizes_readPackedGen]
   all_goals
-    rcases d with ⟨⟨cp, base⟩, sIdx⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx⟩ := h
-    have hth := henv.2.2.2.1
-    have h16M := sixteen_mul_numBuckets_le_n_max hth
-    simp only [wp_large_M hth, wp_large_offBktMeta hth, wp_large_globalPtrBits hth,
-      wp_large_w hth] at hsIdx ⊢
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
+    obtain ⟨hfits, hsafe⟩ := bktMeta_realize_bounds h.1
+    have hsIdx := h.2
+    first | decide | exact hfits _ (by omega) | exact hsafe _ (by omega)
 
 /-- Write `alloc := d.2` (`≤ wpNSlice`) for slice `sIdx = d.1.2`. -/
 @[expose] def writeSliceAllocGenProg : ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
@@ -1265,17 +1154,9 @@ theorem realizes_resetBTreeSliceGen :
       (fun _ _ => 0) := by
   realize [realizes_writePackedGen]
   all_goals
-    rcases d with ⟨⟨cp, base⟩, sIdx⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx⟩ := h
-    have hth := henv.2.2.2.1
-    have h16M := sixteen_mul_numBuckets_le_n_max hth
-    simp only [wp_large_M hth, wp_large_offBktMeta hth, wp_large_globalPtrBits hth,
-      wp_large_w hth] at hsIdx ⊢
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.bktMeta_safe (by omega)
+    obtain ⟨hfits, hsafe⟩ := bktMeta_realize_bounds h.1
+    have hsIdx := h.2
+    first | decide | exact hfits _ (by omega) | exact hsafe _ (by omega)
 
 /-- Read `(metaWord, (keysWord, valsWord))` of node `u = d.2` in slice `sIdx = d.1.2`. -/
 @[expose] def readBTreeNodeGenProg :
@@ -1322,6 +1203,26 @@ theorem readBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {sl : BTreeS
       (validProg_bind (validProg_readPacked hw hidx hsegK)
         (validProg_bind (validProg_readPacked hw hidx hsegV) (validProg_pure _)))
 
+/-- Index fit and packed-array safety bounds for B-tree node accesses under `WhpLargeEnvGen`. -/
+private theorem btNode_realize_bounds {w base sIdx u : ℕ} {cp : WhpCoreParams}
+    (henv : WhpLargeEnvGen w cp base) (hsIdx : sIdx < 3 * wpM cp) (hu : u < wpNSlice cp) :
+    let idx := sIdx * wpNSlice cp + u
+    Fits w idx ∧
+    (∃ N, w = wpW cp ∧ 0 < w ∧ wpNodeMetaBits cp ≤ w ∧ idx < N ∧
+      Fits w (base + wpOffBtMeta cp + packedWords N (wpNodeMetaBits cp) w)) ∧
+    (∃ N, w = wpW cp ∧ 0 < w ∧ wpKeysWordBits cp ≤ w ∧ idx < N ∧
+      Fits w (base + wpOffBtKeys cp + packedWords N (wpKeysWordBits cp) w)) ∧
+    (∃ N, w = wpW cp ∧ 0 < w ∧ wpValsWordBits cp ≤ w ∧ idx < N ∧
+      Fits w (base + wpOffBtVals cp + packedWords N (wpValsWordBits cp) w)) := by
+  obtain ⟨c, U, V, w₀, n_max, he, rfl⟩ := henv
+  have hth := he.2.2.2.1
+  simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
+    wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
+    wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
+  have hidx := sliceNodeIdx_lt hsIdx hu
+  exact ⟨he.fits_of_le_n_max (hidx.le.trans (totalBTreeNodesWhp_le_n_max hth)),
+    he.btMeta_safe hidx, he.btKeys_safe hidx, he.btVals_safe hidx⟩
+
 theorem realizes_readBTreeNodeGen :
     Realizes .exact readBTreeNodeGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
@@ -1331,19 +1232,8 @@ theorem realizes_readBTreeNodeGen :
       (fun _ _ => 0) := by
   realize [realizes_readPackedGen]
   all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, u⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx, hu⟩ := h
-    have hth := henv.2.2.2.1
-    simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
-      wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
-      wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
-    have hidx := sliceNodeIdx_lt hsIdx hu
-    have htot_le := totalBTreeNodesWhp_le_n_max hth
-    first
-    | exact henv.fits_of_le_n_max (hidx.le.trans htot_le)
-    | exact henv.btMeta_safe hidx
-    | exact henv.btKeys_safe hidx
-    | exact henv.btVals_safe hidx
+    obtain ⟨hfit, hm, hk, hv⟩ := btNode_realize_bounds h.1 h.2.1 h.2.2
+    first | exact hfit | exact hm | exact hk | exact hv
 
 /-- Write `(metaWord, (keysWord, valsWord)) = d.2` to node `u = d.1.2` in slice `sIdx = d.1.1.2`. -/
 @[expose] def writeBTreeNodeGenProg :
@@ -1549,18 +1439,8 @@ theorem realizes_writeBTreeNodeGen :
       (fun _ _ => 0) := by
   realize [realizes_writePackedGen]
   all_goals
-    rcases d with ⟨⟨⟨⟨cp, base⟩, sIdx⟩, u⟩, ⟨mW, ⟨kW, vW⟩⟩⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx, hu⟩ := h
-    have hth := henv.2.2.2.1
-    simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
-      wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
-      wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
-    have hidx := sliceNodeIdx_lt hsIdx hu
-    have htot_le := totalBTreeNodesWhp_le_n_max hth
-  · exact henv.fits_of_le_n_max (hidx.le.trans htot_le)
-  · exact henv.btMeta_safe hidx
-  · exact henv.btKeys_safe hidx
-  · exact henv.btVals_safe hidx
+    obtain ⟨hfit, hm, hk, hv⟩ := btNode_realize_bounds h.1 h.2.1 h.2.2
+    first | exact hfit | exact hm | exact hk | exact hv
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

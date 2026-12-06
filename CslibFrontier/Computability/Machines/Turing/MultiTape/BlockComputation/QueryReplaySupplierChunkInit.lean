@@ -31,7 +31,7 @@ variable {k s : ℕ} {Q : Type}
 abbrev Args := Context × Supplier.Args
 
 /-- Actual binary metadata and assignment-counter storage. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool := encPair encContext Supplier.encArgs
+@[expose] noncomputable def encArgs : Args ↪ List Bool := encProd encContext Supplier.encArgs
 
 /-- Prepare the checked replay while retaining the requested packed chunk. -/
 @[expose] noncomputable def prepare (e : Q ≃ Fin s) : Args → State k Q :=
@@ -61,7 +61,7 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
   rw [prepare, runFrom_eq]
   have h := Supplier.length_runFrom_prepare_le M e w b σ i limit counter stride t
   dsimp only at h ⊢
-  simp only [encState, length_encPair]
+  simp only [encState, length_encProd]
   omega
 
 omit [Finite Q] in

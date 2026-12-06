@@ -47,16 +47,16 @@ PPT. The test may capture the complete original input. -/
 @[program_certificate]
 theorem IsPPTOn.selectBest {α : Type} {input : α ↪ List Bool}
     {count trials : α → ℕ} {test : α → ℕ → ProbComp Bool}
-    (htest : IsPPTOn (encPair input encUnary) encBool (fun pair => test pair.1 pair.2))
+    (htest : IsPPTOn (encProd input encUnary) encBool (fun pair => test pair.1 pair.2))
     (hcount : ComputableInPolyTime count input encUnary)
     (htrials : ComputableInPolyTime trials input encUnary) :
     IsPPTOn input encUnary (fun a => OracleComp.selectBest (count a) (trials a) (test a)) := by
-  let stateEncoding := encPair encUnary (encPair encUnary encUnary)
-  have htest' : IsPPTOn (encPair input stateEncoding) encBool
+  let stateEncoding := encProd encUnary (encProd encUnary encUnary)
+  have htest' : IsPPTOn (encProd input stateEncoding) encBool
       (fun pair => test pair.1 pair.2.1) :=
     htest.preprocess (prepare := fun pair : α × (ℕ × ℕ × ℕ) => (pair.1, pair.2.1))
       (by dsimp only [stateEncoding]; fun_prop)
-  have hstep : IsPPTOn (encPair input stateEncoding) stateEncoding
+  have hstep : IsPPTOn (encProd input stateEncoding) stateEncoding
       (fun pair => OracleComp.selectStep (trials pair.1) (test pair.1) pair.2) := by
     unfold OracleComp.selectStep
     apply (htest'.countTrue (by fun_prop)).map_with
@@ -64,7 +64,7 @@ theorem IsPPTOn.selectBest {α : Type} {input : α ↪ List Bool}
         (fun pair : (α × (ℕ × ℕ × ℕ)) × ℕ =>
           (pair.1.2.1 + 1,
             if pair.1.2.2.2 ≤ pair.2 then (pair.1.2.1, pair.2) else pair.1.2.2))
-        (encPair (encPair input stateEncoding) encUnary) stateEncoding := by
+        (encProd (encProd input stateEncoding) encUnary) stateEncoding := by
       dsimp only [stateEncoding]
       refine ComputableInPolyTime.prod (ComputableInPolyTime.unary_succ.comp (by fun_prop)) ?_
       exact ComputableInPolyTime.ite_decide
@@ -95,12 +95,12 @@ theorem IsPPTOn.selectFrom {α β : Type} {input : α ↪ List Bool} {output : �
     {values : α → List β} {trials : α → ℕ} {test : α → β → ProbComp Bool} (fallback : β)
     (hvalues : ComputableInPolyTime values input (encList output))
     (htrials : ComputableInPolyTime trials input encUnary)
-    (htest : IsPPTOn (encPair input output) encBool (fun pair => test pair.1 pair.2)) :
+    (htest : IsPPTOn (encProd input output) encBool (fun pair => test pair.1 pair.2)) :
     IsPPTOn input output
       (fun a => OracleComp.selectFrom (values a) (trials a) (test a) fallback) := by
   have hget : ComputableInPolyTime
       (fun p : α × ℕ => ((values p.1)[p.2]?).getD fallback)
-      (encPair input encUnary) output := by
+      (encProd input encUnary) output := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_def] using
       (ComputableInPolyTime.listGetD (encA := output) fallback).comp
         ((hvalues.comp (ComputableInPolyTime.fst input encUnary)).prod
@@ -115,12 +115,12 @@ program. Both the generator and the validation test may capture the original inp
 theorem IsPPTOn.sampleBest {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
     {source : α → ProbComp β} {test : α → β → ProbComp Bool} {count trials : α → ℕ}
     (fallback : β) (hsource : IsPPTOn input output source)
-    (htest : IsPPTOn (encPair input output) encBool (fun pair => test pair.1 pair.2))
+    (htest : IsPPTOn (encProd input output) encBool (fun pair => test pair.1 pair.2))
     (hcount : ComputableInPolyTime count input encUnary)
     (htrials : ComputableInPolyTime trials input encUnary) :
     IsPPTOn input output (fun a =>
       OracleComp.sampleBest (count a) (trials a) (source a) (test a) fallback) := by
-  have htest' : IsPPTOn (encPair (encPair input (encList output)) output) encBool
+  have htest' : IsPPTOn (encProd (encProd input (encList output)) output) encBool
       (fun p => test p.1.1 p.2) := htest.preprocess
     (prepare := fun p : (α × List β) × β => (p.1.1, p.2)) (by fun_prop)
   exact (hsource.replicate hcount).bind_with <|

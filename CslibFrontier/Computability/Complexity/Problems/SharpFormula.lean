@@ -177,9 +177,9 @@ theorem computableInPolyTime_length_distinctFreeVars :
 /-- The counting verifier is polynomial-time, including on certificates of arbitrary length. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encQBF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encQBF encBits) encBool := by
   have hT : ComputableInPolyTime (fun x : QBF ℕ × List Bool =>
-      trueVars x.1.distinctFreeVars x.2) (encPair encQBF encBits) (encList encNat) :=
+      trueVars x.1.distinctFreeVars x.2) (encProd encQBF encBits) (encList encNat) :=
     ComputableInPolyTime.filterWithInput (by fun_prop)
       (ComputableInPolyTime.bitsGetDWithInput (by fun_prop)
         (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop)) false)

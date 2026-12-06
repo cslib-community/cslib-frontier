@@ -81,7 +81,7 @@ theorem realEncryptionView_retained_secret_marginal {k n q : ℕ} [NeZero q]
 /-- One native sampler handles every unary row count, degree and centered-binomial width.
 The output contains all signed integers in framed rows, with their binary magnitudes charged. -/
 theorem isPPTOn_moduleLWECenteredBinomialRows :
-    IsPPTOn (encPair (encPair encUnary encUnary) encUnary) (encList (encList encIntBin))
+    IsPPTOn (encProd (encProd encUnary encUnary) encUnary) (encList (encList encIntBin))
       (fun a : (ℕ × ℕ) × ℕ => OracleComp.replicate a.1.1
         (OracleComp.replicate a.1.2 (sampleCenteredBinomial a.2))) := by
   fun_prop

@@ -56,22 +56,22 @@ theorem natFold [Inhabited α] [Inhabited β]
     (hcount : ComputableInPolyTime count encIn encNat)
     (hinit : ComputableInPolySpace init encIn encState)
     (hstep : ComputableInPolySpace (fun p : α × ℕ × β => step p.1 p.2.1 p.2.2)
-      (encPair encIn (encPair encNat encState)) encState)
+      (encProd encIn (encProd encNat encState)) encState)
     (hbound : PolyBounded (fun x => (encIn x).length) bound)
     (hstates : ∀ x k, k ≤ count x →
       (encState (k.fold (fun i _ a => step x i a) (init x))).length ≤ bound x) :
     ComputableInPolySpace
       (fun x => (count x).fold (fun i _ a => step x i a) (init x)) encIn encState := by
-  have hinput := of_polyTime (ComputableInPolyTime.fst encIn (encPair encNat encState))
-  have hrest := of_polyTime (ComputableInPolyTime.snd encIn (encPair encNat encState))
+  have hinput := of_polyTime (ComputableInPolyTime.fst encIn (encProd encNat encState))
+  have hrest := of_polyTime (ComputableInPolyTime.snd encIn (encProd encNat encState))
   have hindex := (of_polyTime (ComputableInPolyTime.fst encNat encState)).comp hrest
   have hsucc : ComputableInPolySpace Nat.succ encNat encNat :=
     of_polyTime (ComputableInPolyTime.binary_add' .id' (.const 1))
   have hadvance : ComputableInPolySpace (advance step)
-      (encPair encIn (encPair encNat encState)) (encPair encIn (encPair encNat encState)) :=
+      (encProd encIn (encProd encNat encState)) (encProd encIn (encProd encNat encState)) :=
     hinput.prod ((hsucc.comp hindex).prod hstep)
   have hstart : ComputableInPolySpace (fun x => (x, 0, init x))
-      encIn (encPair encIn (encPair encNat encState)) :=
+      encIn (encProd encIn (encProd encNat encState)) :=
     id'.prod ((of_polyTime (ComputableInPolyTime.const 0)).prod hinit)
   have hsize : PolyBounded (fun x => (encIn x).length)
       (fun x => 2 * (encIn x).length + 2 * (encNat (count x)).length + bound x + 2) :=
@@ -81,10 +81,10 @@ theorem natFold [Inhabited α] [Inhabited β]
     rw [iterate_advance]
     have hi := length_encNat_mono hk
     have ha := hstates x k hk
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega)
   have hout := (of_polyTime (ComputableInPolyTime.snd encNat encState)).comp
-    ((of_polyTime (ComputableInPolyTime.snd encIn (encPair encNat encState))).comp hrun)
+    ((of_polyTime (ComputableInPolyTime.snd encIn (encProd encNat encState))).comp hrun)
   exact hout.congr fun x => by rw [iterate_advance]
 
 /-- A prefix invariant proves the fold's polynomial-space certificate and its final
@@ -94,7 +94,7 @@ theorem natFold_spec [Inhabited α] [Inhabited β]
     (hcount : ComputableInPolyTime count encIn encNat)
     (hinit : ComputableInPolySpace init encIn encState)
     (hstep : ComputableInPolySpace (fun p : α × ℕ × β => step p.1 p.2.1 p.2.2)
-      (encPair encIn (encPair encNat encState)) encState)
+      (encProd encIn (encProd encNat encState)) encState)
     (invariant : α → ℕ → β → Prop)
     (hzero : ∀ x, invariant x 0 (init x))
     (hnext : ∀ x k a, k < count x → invariant x k a → invariant x (k + 1) (step x k a))

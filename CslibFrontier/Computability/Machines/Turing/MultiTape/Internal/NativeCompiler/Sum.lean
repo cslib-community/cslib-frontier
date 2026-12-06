@@ -33,15 +33,15 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
 
 /-- Emit the untagged payload word of a standard option encoding. -/
 @[expose] def optionPayload {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun value : Option Alpha => (encOption enc value).tail)
-      (encOption enc) encBits :=
-  tailDecoder.ofInputEq (fun value => encOption enc value) fun _ => rfl
+    NativeCompiler (fun value : Option Alpha => (encSilentOption enc value).tail)
+      (encSilentOption enc) encBits :=
+  tailDecoder.ofInputEq (fun value => encSilentOption enc value) fun _ => rfl
 
 /-- Extract an optional payload, using the explicit default on `none`. -/
 @[expose] def optionGetD {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
-    NativeCompiler (fun value : Option Alpha => value.getD default) (encOption enc) enc := by
-  let fallback := const (encOption enc) encBits (enc default)
+    NativeCompiler (fun value : Option Alpha => value.getD default) (encSilentOption enc) enc := by
+  let fallback := const (encSilentOption enc) encBits (enc default)
   exact (ite (optionIsSomeTest enc) (optionPayload enc) fallback).ofOutputEq
     fun value => by cases value <;> rfl
 
@@ -71,7 +71,7 @@ frame parser's total empty-word result, which is replaced by `listHeadD`. -/
 @[expose] def listGetDUnary {Alpha : Type*} (default : Alpha)
     (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.getD input.2 default)
-      (encPair (encList enc) encUnary) enc :=
+      (encProd (encList enc) encUnary) enc :=
   ((listHeadD default enc).comp (dropUnary enc)).ofOutputEq fun input => by
     simp [List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
 

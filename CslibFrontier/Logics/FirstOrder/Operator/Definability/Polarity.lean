@@ -200,7 +200,7 @@ synthesis start from the ordinary relation predicate, without reconstructing a r
 theorem head_vars {k : ℕ} (mark : Marking (k :: Γ)) (R : ∀ i, Set (Fin k → M i))
     (args : Fin k → α) :
     PolarityDefinable (L := L) policy mark true M I
-      (fun i => RelEnv.cons (R i) (ρ i)) (fun i v => (v ∘ args) ∈ R i) :=
+      (fun i => ScopedEnv.cons (R i) (ρ i)) (fun i v => (v ∘ args) ∈ R i) :=
   rel .here (fun j => .var (args j))
 
 attribute [aesop safe apply (rule_sets := [FODefinable])]

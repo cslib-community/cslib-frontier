@@ -25,12 +25,14 @@ When `Denotes s root tr` and `tr.height ≤ fuel`:
 1. `eval_rangeR` proves `eval s (rangeR fuel lo hi root) = BTree.range lo hi tr`.
 2. `countQueries_rangeR_eq` proves `countQueries s (rangeR fuel lo hi root) = rangeVisits lo hi tr`,
    the structural page-read count on `tr`.
-3. `countQueries_rangeR_of_occupied`, `countQueries_rangeR`, and `countQueries_rangeR_le_log` bound
-   the page reads by `2 * tr.height + (BTree.range lo hi tr).length` (and
-   `2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length` on `IsWF t tr`):
-   a subtree wholly inside `[lo, hi]` reads at most one page per returned entry because every
-   occupied node holds at least one key when `2 ≤ t`, while at each depth at most one node
-   straddles `lo` and at most one straddles `hi`.
+3. `countQueries_rangeR_div_of_occupied`, `countQueries_rangeR_div`, and
+   `countQueries_rangeR_div_le_log` prove the sharp output-sensitive bound
+   `2 * tr.height + (BTree.range lo hi tr).length / (t - 1)` (and
+   `2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1)` on
+   `IsWF t tr`): every occupied node wholly inside `[lo, hi]` holds at least `t - 1` keys when
+   `2 ≤ t`, while at each depth at most one node straddles `lo` and at most one straddles `hi`.
+   `countQueries_rangeR_of_occupied`, `countQueries_rangeR`, and `countQueries_rangeR_le_log`
+   follow immediately via `Nat.div_le_self`.
 
 ## Main definitions
 
@@ -44,9 +46,11 @@ When `Denotes s root tr` and `tr.height ≤ fuel`:
   `tr.height ≤ fuel`.
 * `NodeAccess.countQueries_rangeR_eq`: `countQueries` equals `rangeVisits lo hi tr` under
   `Denotes s root tr` and `tr.height ≤ fuel`.
+* `NodeAccess.rangeVisits_le_div_of_occupied`, `NodeAccess.countQueries_rangeR_div_of_occupied`,
+  `NodeAccess.countQueries_rangeR_div`, `NodeAccess.countQueries_rangeR_div_le_log`: sharp
+  output-sensitive `2 * height + k / (t - 1)` and `O(log_t n + k / t)` page-read bounds.
 * `NodeAccess.countQueries_rangeR_of_occupied`, `NodeAccess.countQueries_rangeR`,
-  `NodeAccess.countQueries_rangeR_le_log`: output-sensitive `2 * height + k` and logarithmic
-  page-read bounds.
+  `NodeAccess.countQueries_rangeR_le_log`: `2 * height + k` and `O(log_t n + k)` corollaries.
 
 ## References
 
@@ -180,170 +184,251 @@ theorem countQueries_rangeR_eq {s : Store α β H} {fuel : ℕ} {root : Option H
     countQueries s (rangeR fuel lo hi root) = rangeVisits lo hi tr :=
   (rangeR_spec hd hf).2
 
-/-! ### Output-sensitive `2 * height + k` page-read bounds -/
+/-! ### Output-sensitive `2 * height + k / (t - 1)` page-read bounds -/
 
 section Bounds
 
 variable {t : ℕ} {lo hi : α} {tr : BTree α β}
 
-/-- When `[lo, hi]` contains every entry of `tr`, each occupied node contributes at least one
-returned entry paying for its page read. -/
-private theorem rangeVisits_add_rootKeys_le {lo hi : α} {tr : BTree α β} (ht : 2 ≤ t)
+/-- When `[lo, hi]` contains every entry of `tr`, each occupied node contributes at least `t - 1`
+returned entries paying for its page read. -/
+private theorem rangeVisits_mul_add_rootKeys_le {lo hi : α} {tr : BTree α β}
     (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc)
     (hin : ∀ p ∈ tr.toList, lo ≤ p.1 ∧ p.1 ≤ hi) :
-    rangeVisits lo hi tr + tr.rootKeys ≤ (BTree.range lo hi tr).length + 1 := by
+    (t - 1) * rangeVisits lo hi tr + tr.rootKeys ≤ (BTree.range lo hi tr).length + (t - 1) := by
   have occ {c : BTree α β} (ho : BTree.Occupied t c)
-      (h : rangeVisits lo hi c + c.rootKeys ≤ (BTree.range lo hi c).length + 1) :
-      rangeVisits lo hi c ≤ (BTree.range lo hi c).length := by
+      (h : (t - 1) * rangeVisits lo hi c + c.rootKeys ≤
+        (BTree.range lo hi c).length + (t - 1)) :
+      (t - 1) * rangeVisits lo hi c ≤ (BTree.range lo hi c).length := by
     cases c with
     | leaf => simp
     | node _ _ =>
-      have := ho.one_le_rootKeys ht (by simp)
+      have := ho.le_length
+      simp only [BTree.rootKeys_node] at h
       omega
   match tr with
   | .leaf => simp
   | .node first [] =>
     have hfirst : BTree.Occupied t first := hc first (by simp)
-    have ih := rangeVisits_add_rootKeys_le ht (fun c h => hfirst.of_mem_children h)
+    have ih := rangeVisits_mul_add_rootKeys_le (fun c h => hfirst.of_mem_children h)
       (by simpa using hs) (fun p hp => hin p (by simpa using hp))
     have := occ hfirst ih
-    simp only [rangeVisits_node_nil, BTree.rootKeys_node, List.length_nil, BTree.range_node_nil]
+    simp only [rangeVisits_node_nil, BTree.rootKeys_node, List.length_nil, BTree.range_node_nil,
+      Nat.mul_add, Nat.mul_one]
     omega
   | .node first ((k, v, c) :: rest) =>
     obtain ⟨hsf, hsn, -, -⟩ := BTree.isSortedAssoc_toList_node_cons_iff.1 hs
     obtain ⟨hfirst, hcf, hcn⟩ := BTree.occupied_children_node_cons hc
     have hk := hin (k, v) (BTree.mem_toList_node_cons.2 (Or.inr (Or.inl rfl)))
-    have ih₁ := rangeVisits_add_rootKeys_le ht hcf hsf
+    have ih₁ := rangeVisits_mul_add_rootKeys_le hcf hsf
       (fun p hp => hin p (BTree.mem_toList_node_cons.2 (Or.inl hp)))
-    have ih₂ := rangeVisits_add_rootKeys_le ht hcn hsn
+    have ih₂ := rangeVisits_mul_add_rootKeys_le hcn hsn
       (fun p hp => hin p (BTree.mem_toList_node_cons.2 (Or.inr (Or.inr hp))))
     have := occ hfirst ih₁
     simp only [BTree.rootKeys_node, List.length_cons] at ih₂ ⊢
     rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
-    simp only [hk.1, hk.2, ↓reduceIte]
+    simp only [hk.1, hk.2, ↓reduceIte, Nat.mul_add]
     omega
 termination_by sizeOf tr
 
-private theorem rangeVisits_le_of_forall_mem (ht : 2 ≤ t) (ho : BTree.Occupied t tr)
+private theorem rangeVisits_mul_le_of_forall_mem (ho : BTree.Occupied t tr)
     (hs : tr.toList.IsSortedAssoc) (hin : ∀ p ∈ tr.toList, lo ≤ p.1 ∧ p.1 ≤ hi) :
-    rangeVisits lo hi tr ≤ (BTree.range lo hi tr).length := by
-  have h := rangeVisits_add_rootKeys_le ht (fun c hc => ho.of_mem_children hc) hs hin
+    (t - 1) * rangeVisits lo hi tr ≤ (BTree.range lo hi tr).length := by
+  have h := rangeVisits_mul_add_rootKeys_le (fun c hc => ho.of_mem_children hc) hs hin
   cases tr with
   | leaf => simp
   | node _ _ =>
-    have := ho.one_le_rootKeys ht (by simp)
+    have := ho.le_length
+    simp only [BTree.rootKeys_node] at h
     omega
 
-private theorem rangeVisits_le_of_forall_lo_le {lo hi : α} {tr : BTree α β} (ht : 2 ≤ t)
+private theorem rangeVisits_mul_le_of_forall_lo_le {lo hi : α} {tr : BTree α β}
     (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc)
     (hlo : ∀ p ∈ tr.toList, lo ≤ p.1) :
-    rangeVisits lo hi tr ≤ tr.height + (BTree.range lo hi tr).length := by
+    (t - 1) * rangeVisits lo hi tr ≤ (t - 1) * tr.height + (BTree.range lo hi tr).length := by
   match tr with
   | .leaf => simp
   | .node first [] =>
     have hfirst : BTree.Occupied t first := hc first (by simp)
-    have ih := rangeVisits_le_of_forall_lo_le (hi := hi) ht
+    have ih := rangeVisits_mul_le_of_forall_lo_le (hi := hi)
       (fun c h => hfirst.of_mem_children h) (by simpa using hs)
       (fun p hp => hlo p (by simpa using hp))
-    have e := BTree.height_first_succ_le (first := first) (rest := [])
+    have e := Nat.mul_le_mul_left (t - 1) (BTree.height_first_succ_le (first := first) (rest := []))
     rw [rangeVisits_node_nil, BTree.range_node_nil]
+    rw [Nat.mul_add, Nat.mul_one] at e ⊢
     omega
   | .node first ((k, v, c) :: rest) =>
     obtain ⟨hsf, hsn, hlt, -⟩ := BTree.isSortedAssoc_toList_node_cons_iff.1 hs
     obtain ⟨hfirst, hcf, hcn⟩ := BTree.occupied_children_node_cons hc
     have hk : lo ≤ k := hlo (k, v) (BTree.mem_toList_node_cons.2 (Or.inr (Or.inl rfl)))
-    have e₁ := BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest)
-    have e₂ := BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
-      (rest := rest)
+    have e₁ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest))
+    have e₂ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
+        (rest := rest))
     rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
     by_cases hhi : k ≤ hi
-    · have h₁ := rangeVisits_le_of_forall_mem ht hfirst hsf
+    · have h₁ := rangeVisits_mul_le_of_forall_mem hfirst hsf
         (fun p hp => ⟨hlo p (BTree.mem_toList_node_cons.2 (Or.inl hp)),
           ((hlt p hp).trans_le hhi).le⟩)
-      have h₂ := rangeVisits_le_of_forall_lo_le (hi := hi) ht hcn hsn
+      have h₂ := rangeVisits_mul_le_of_forall_lo_le (hi := hi) hcn hsn
         (fun p hp => hlo p (BTree.mem_toList_node_cons.2 (Or.inr (Or.inr hp))))
-      simp only [hk, hhi, ↓reduceIte]
+      simp only [hk, hhi, ↓reduceIte, Nat.mul_add]
       omega
-    · have h₁ := rangeVisits_le_of_forall_lo_le (hi := hi) ht hcf hsf
+    · have h₁ := rangeVisits_mul_le_of_forall_lo_le (hi := hi) hcf hsf
         (fun p hp => hlo p (BTree.mem_toList_node_cons.2 (Or.inl hp)))
-      simp only [hk, hhi, ↓reduceIte]
+      simp only [hk, hhi, ↓reduceIte, Nat.mul_add, Nat.mul_one] at e₁ ⊢
       omega
 termination_by sizeOf tr
 
-private theorem rangeVisits_le_of_forall_le_hi {lo hi : α} {tr : BTree α β} (ht : 2 ≤ t)
+private theorem rangeVisits_mul_le_of_forall_le_hi {lo hi : α} {tr : BTree α β}
     (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc)
     (hhi : ∀ p ∈ tr.toList, p.1 ≤ hi) :
-    rangeVisits lo hi tr ≤ tr.height + (BTree.range lo hi tr).length := by
+    (t - 1) * rangeVisits lo hi tr ≤ (t - 1) * tr.height + (BTree.range lo hi tr).length := by
   match tr with
   | .leaf => simp
   | .node first [] =>
     have hfirst : BTree.Occupied t first := hc first (by simp)
-    have ih := rangeVisits_le_of_forall_le_hi (lo := lo) ht
+    have ih := rangeVisits_mul_le_of_forall_le_hi (lo := lo)
       (fun c h => hfirst.of_mem_children h) (by simpa using hs)
       (fun p hp => hhi p (by simpa using hp))
-    have e := BTree.height_first_succ_le (first := first) (rest := [])
+    have e := Nat.mul_le_mul_left (t - 1) (BTree.height_first_succ_le (first := first) (rest := []))
     rw [rangeVisits_node_nil, BTree.range_node_nil]
+    rw [Nat.mul_add, Nat.mul_one] at e ⊢
     omega
   | .node first ((k, v, c) :: rest) =>
     obtain ⟨hsf, hsn, -, hgt⟩ := BTree.isSortedAssoc_toList_node_cons_iff.1 hs
     obtain ⟨-, hcf, hcn⟩ := BTree.occupied_children_node_cons hc
     have hk : k ≤ hi := hhi (k, v) (BTree.mem_toList_node_cons.2 (Or.inr (Or.inl rfl)))
-    have e₁ := BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest)
-    have e₂ := BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
-      (rest := rest)
+    have e₁ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest))
+    have e₂ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
+        (rest := rest))
     rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
     by_cases hlo : lo ≤ k
-    · have h₁ := rangeVisits_le_of_forall_le_hi (lo := lo) ht hcf hsf
+    · have h₁ := rangeVisits_mul_le_of_forall_le_hi (lo := lo) hcf hsf
         (fun p hp => hhi p (BTree.mem_toList_node_cons.2 (Or.inl hp)))
-      have h₂ := rangeVisits_add_rootKeys_le ht hcn hsn
+      have h₂ := rangeVisits_mul_add_rootKeys_le hcn hsn
         (fun p hp => ⟨hlo.trans (hgt p hp).le,
           hhi p (BTree.mem_toList_node_cons.2 (Or.inr (Or.inr hp)))⟩)
       simp only [BTree.rootKeys_node] at h₂
-      simp only [hk, hlo, ↓reduceIte]
+      simp only [hk, hlo, ↓reduceIte, Nat.mul_add, Nat.mul_one] at e₁ ⊢
       omega
-    · have h₂ := rangeVisits_le_of_forall_le_hi (lo := lo) ht hcn hsn
+    · have h₂ := rangeVisits_mul_le_of_forall_le_hi (lo := lo) hcn hsn
         (fun p hp => hhi p (BTree.mem_toList_node_cons.2 (Or.inr (Or.inr hp))))
-      simp only [hk, hlo, ↓reduceIte]
+      simp only [hk, hlo, ↓reduceIte, Nat.zero_add]
       omega
 termination_by sizeOf tr
+
+private theorem rangeVisits_mul_le_of_occupied {lo hi : α} {tr : BTree α β}
+    (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc) :
+    (t - 1) * rangeVisits lo hi tr ≤
+      (t - 1) * (2 * tr.height) + (BTree.range lo hi tr).length := by
+  match tr with
+  | .leaf => simp
+  | .node first [] =>
+    have hfirst : BTree.Occupied t first := hc first (by simp)
+    have ih := rangeVisits_mul_le_of_occupied (lo := lo) (hi := hi)
+      (fun c h => hfirst.of_mem_children h) (by simpa using hs)
+    have e := Nat.mul_le_mul_left (t - 1)
+      (Nat.mul_le_mul_left 2 (BTree.height_first_succ_le (first := first) (rest := [])))
+    rw [rangeVisits_node_nil, BTree.range_node_nil]
+    simp only [Nat.mul_add, Nat.mul_one] at e ⊢
+    omega
+  | .node first ((k, v, c) :: rest) =>
+    obtain ⟨hsf, hsn, hlt, hgt⟩ := BTree.isSortedAssoc_toList_node_cons_iff.1 hs
+    obtain ⟨-, hcf, hcn⟩ := BTree.occupied_children_node_cons hc
+    have e₁ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest))
+    have e₂ := Nat.mul_le_mul_left (t - 1)
+      (BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
+        (rest := rest))
+    have hmul : ∀ b, (t - 1) * (2 * b) = 2 * ((t - 1) * b) := fun b => by
+      rw [Nat.mul_left_comm]
+    have e2₁ : (t - 1) * (2 * first.height) + 2 * (t - 1) ≤
+        (t - 1) * (2 * (BTree.node first ((k, v, c) :: rest)).height) := by
+      have := Nat.mul_le_mul_left 2 e₁
+      rw [Nat.mul_add, Nat.mul_one] at this
+      rw [hmul first.height, hmul _]
+      omega
+    have e2₂ : (t - 1) * (2 * (BTree.node c rest).height) ≤
+        (t - 1) * (2 * (BTree.node first ((k, v, c) :: rest)).height) := by
+      have := Nat.mul_le_mul_left 2 e₂
+      rw [hmul, hmul]
+      exact this
+    rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
+    by_cases hlo : lo ≤ k <;> by_cases hhi : k ≤ hi
+    · have h₁ := rangeVisits_mul_le_of_forall_le_hi (lo := lo) hcf hsf
+        (fun p hp => ((hlt p hp).trans_le hhi).le)
+      have h₂ := rangeVisits_mul_le_of_forall_lo_le (hi := hi) hcn hsn
+        (fun p hp => (hlo.trans_lt (hgt p hp)).le)
+      have h2eq : (t - 1) * (2 * (BTree.node first ((k, v, c) :: rest)).height) =
+          (t - 1) * (BTree.node first ((k, v, c) :: rest)).height +
+            (t - 1) * (BTree.node first ((k, v, c) :: rest)).height := by
+        rw [Nat.two_mul, Nat.mul_add]
+      simp only [hlo, hhi, ↓reduceIte, Nat.mul_add, Nat.mul_one] at e₁ ⊢
+      omega
+    · have h₁ := rangeVisits_mul_le_of_occupied (lo := lo) (hi := hi) hcf hsf
+      simp only [hlo, hhi, ↓reduceIte, Nat.mul_add, Nat.mul_one]
+      omega
+    · have h₂ := rangeVisits_mul_le_of_occupied (lo := lo) (hi := hi) hcn hsn
+      simp only [hlo, hhi, ↓reduceIte, Nat.zero_add]
+      omega
+    · simp only [hlo, hhi, ↓reduceIte, Nat.zero_add, Nat.mul_one]
+      omega
+termination_by sizeOf tr
+
+/-- Sharp output-sensitive page-visit bound
+`rangeVisits lo hi tr ≤ 2 * tr.height + (BTree.range lo hi tr).length / (t - 1)` on any sorted
+tree whose children satisfy `Occupied t` for `2 ≤ t`. -/
+theorem rangeVisits_le_div_of_occupied {lo hi : α} {tr : BTree α β} (ht : 2 ≤ t)
+    (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc) :
+    rangeVisits lo hi tr ≤ 2 * tr.height + (BTree.range lo hi tr).length / (t - 1) := by
+  have hmul := rangeVisits_mul_le_of_occupied (lo := lo) (hi := hi) hc hs
+  have hpos : 0 < t - 1 := by omega
+  have hdiv := Nat.div_add_mod (BTree.range lo hi tr).length (t - 1)
+  have hmod := Nat.mod_lt (BTree.range lo hi tr).length hpos
+  have hlt : (t - 1) * rangeVisits lo hi tr <
+      (t - 1) * (2 * tr.height + (BTree.range lo hi tr).length / (t - 1) + 1) := by
+    rw [Nat.mul_add, Nat.mul_add, Nat.mul_one]
+    omega
+  exact Nat.lt_succ_iff.mp (Nat.lt_of_mul_lt_mul_left hlt)
 
 /-- Pure page-visit bound `rangeVisits lo hi tr ≤ 2 * tr.height + (BTree.range lo hi tr).length`
 on any sorted tree whose children satisfy `Occupied t` for `2 ≤ t`. -/
 theorem rangeVisits_le_of_occupied {lo hi : α} {tr : BTree α β} (ht : 2 ≤ t)
     (hc : ∀ c ∈ tr.children, BTree.Occupied t c) (hs : tr.toList.IsSortedAssoc) :
-    rangeVisits lo hi tr ≤ 2 * tr.height + (BTree.range lo hi tr).length := by
-  match tr with
-  | .leaf => simp
-  | .node first [] =>
-    have hfirst : BTree.Occupied t first := hc first (by simp)
-    have ih := rangeVisits_le_of_occupied (lo := lo) (hi := hi) ht
-      (fun c h => hfirst.of_mem_children h) (by simpa using hs)
-    have e := BTree.height_first_succ_le (first := first) (rest := [])
-    rw [rangeVisits_node_nil, BTree.range_node_nil]
-    omega
-  | .node first ((k, v, c) :: rest) =>
-    obtain ⟨hsf, hsn, hlt, hgt⟩ := BTree.isSortedAssoc_toList_node_cons_iff.1 hs
-    obtain ⟨-, hcf, hcn⟩ := BTree.occupied_children_node_cons hc
-    have e₁ := BTree.height_first_succ_le (first := first) (rest := (k, v, c) :: rest)
-    have e₂ := BTree.height_node_le_height_node_cons (first := first) (k := k) (v := v) (c := c)
-      (rest := rest)
-    rw [rangeVisits_node_cons, BTree.length_range_node_cons lo hi]
-    by_cases hlo : lo ≤ k <;> by_cases hhi : k ≤ hi
-    · have h₁ := rangeVisits_le_of_forall_le_hi (lo := lo) ht hcf hsf
-        (fun p hp => ((hlt p hp).trans_le hhi).le)
-      have h₂ := rangeVisits_le_of_forall_lo_le (hi := hi) ht hcn hsn
-        (fun p hp => (hlo.trans_lt (hgt p hp)).le)
-      simp only [hlo, hhi, ↓reduceIte]
-      omega
-    · have h₁ := rangeVisits_le_of_occupied (lo := lo) (hi := hi) ht hcf hsf
-      simp only [hlo, hhi, ↓reduceIte]
-      omega
-    · have h₂ := rangeVisits_le_of_occupied (lo := lo) (hi := hi) ht hcn hsn
-      simp only [hlo, hhi, ↓reduceIte]
-      omega
-    · simp only [hlo, hhi, ↓reduceIte]
-      omega
-termination_by sizeOf tr
+    rangeVisits lo hi tr ≤ 2 * tr.height + (BTree.range lo hi tr).length :=
+  (rangeVisits_le_div_of_occupied ht hc hs).trans
+    (Nat.add_le_add_left (Nat.div_le_self _ _) _)
+
+/-- Sharp output-sensitive `2 * height + k / (t - 1)` page-read bound for `rangeR` on any sorted
+tree with `Occupied t` children (`2 ≤ t`) when `Denotes s root tr` and `tr.height ≤ fuel`. -/
+theorem countQueries_rangeR_div_of_occupied {s : Store α β H} {fuel : ℕ} {root : Option H}
+    {tr : BTree α β} (ht : 2 ≤ t) (hc : ∀ c ∈ tr.children, BTree.Occupied t c)
+    (hs : tr.toList.IsSortedAssoc) (hd : Denotes s root tr) (hf : tr.height ≤ fuel) (lo hi : α) :
+    countQueries s (rangeR fuel lo hi root) ≤
+      2 * tr.height + (BTree.range lo hi tr).length / (t - 1) := by
+  rw [countQueries_rangeR_eq hd hf lo hi]
+  exact rangeVisits_le_div_of_occupied ht hc hs
+
+/-- Sharp output-sensitive `2 * height + k / (t - 1)` page-read bound for `rangeR` on a
+well-formed B-tree when `Denotes s root tr` and `tr.height ≤ fuel`. -/
+theorem countQueries_rangeR_div {s : Store α β H} {fuel : ℕ} {root : Option H}
+    {tr : BTree α β} (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
+    (lo hi : α) :
+    countQueries s (rangeR fuel lo hi root) ≤
+      2 * tr.height + (BTree.range lo hi tr).length / (t - 1) :=
+  countQueries_rangeR_div_of_occupied hwf.two_le hwf.occupied_of_mem_children hwf.sorted hd hf lo hi
+
+/-- Sharp logarithmic `O(log_t n + k / t)` page-read bound for `rangeR` on a well-formed B-tree. -/
+theorem countQueries_rangeR_div_le_log {s : Store α β H} {fuel : ℕ} {root : Option H}
+    {tr : BTree α β} (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
+    (lo hi : α) :
+    countQueries s (rangeR fuel lo hi root) ≤
+      2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1) :=
+  (countQueries_rangeR_div hwf hd hf lo hi).trans (by have := hwf.height_le_log; omega)
 
 /-- `rangeR` issues at most `2 * tr.height + (BTree.range lo hi tr).length` page reads on any
 sorted tree with `Occupied t` children (`2 ≤ t`) when `Denotes s root tr` and `tr.height ≤ fuel`. -/

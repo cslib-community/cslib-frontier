@@ -54,7 +54,7 @@ private theorem source_encoding_le {k s p r m : ℕ} {Q : Type} [Finite Q]
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hvalue
       exact length_encNat_mono ((Fin.isLt _).trans_le hsp).le)
   simp only [List.length_ofFn] at hlist
-  simp only [encState, encSum_inl, List.length_cons, RawController.encReply, length_encPair]
+  simp only [encState, encSum_inl, List.length_cons, RawController.encReply, length_encProd]
   have hzero : (encNat 0).length = 0 := rfl
   omega
 

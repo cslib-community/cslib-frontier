@@ -59,7 +59,7 @@ machine whose nondeterministic machine decides the problem within the explicit p
 `c * ((enc a).length + 1) ^ d`. That machine is never stuck, so its branches
 actually halt within the bound. -/
 theorem IsVerifier.exists_decidesInTime
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) (hA : IsVerifier enc p V A) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hA : IsVerifier enc p V A) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State) (c d : ℕ),
       machine.toNTM.DecidesInTime enc A (fun a => c * ((enc a).length + 1) ^ d) ∧
       ∀ input (cfg : Cfg k Bool State input), ∃ cfg', machine.toNTM.Step cfg cfg' := by
@@ -68,7 +68,7 @@ theorem IsVerifier.exists_decidesInTime
     (isPPTOn_sampleVerify p hV).exists_halting_machine
   refine ⟨k, State, hfinite, machine, c, d, fun a => ?_, fun _ => machine.exists_step_toNTM⟩
   have htime : machine.toNTM.RunsInTime (enc a) (c * ((enc a).length + 1) ^ d) :=
-    machine.runsInTime_toNTM (hhalt (enc a))
+    machine.runsInTime_toNTM_iff.mpr (hhalt (enc a))
   refine ⟨htime, ?_⟩
   -- both sides say that `[true]` is a supported output
   rw [hA a, ← singleton_true_mem_support_sampleVerify_iff V a, heval a,

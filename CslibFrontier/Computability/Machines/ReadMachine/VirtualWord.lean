@@ -115,7 +115,7 @@ open ComputableInSpace
 
 /-- The selector is natively computable in charged space linear in the stored data and bit. -/
 theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p.2)
-    (encPair encData encBool) encBool (fun p => (encPair encData encBool p).length) := by
+    (encProd encData encBool) encBool (fun p => (encProd encData encBool p).length) := by
   have hd := fst encData encBool
   have hc := encData_cut_budget hd
   have hs := encData_suffix_budget hd
@@ -130,17 +130,17 @@ theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p
 /-- All components of the accessor have native certificates in the small stored state. -/
 theorem components_inSpace (d : Data) :
     ComputableInSpace (machine d).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine d).next (encPair encState (encOption encBool)) encState
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
-    ComputableInSpace (machine d).emit (encPair encState (encOption encBool)) encBits
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine d).next (encProd encState (encSilentOption encBool)) encState
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
+    ComputableInSpace (machine d).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine d).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine d).finish encState encBits (fun s => (encState s).length) := by
   have hid := budget_id (enc := encState) (.refl _)
-  have hstate := fst encState (encOption encBool)
+  have hstate := fst encState (encSilentOption encBool)
   have hdata := encState_data_budget hstate
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encOption encBool))
+    (snd encState (encSilentOption encBool))
   have ha := budget_comp_linear answer_inSpace (budget_prod hdata hb)
   exact ⟨encData_address_budget (encState_data_budget hid),
     encState_mk_budget hdata (budget_const true),
@@ -151,7 +151,7 @@ theorem components_inSpace (d : Data) :
 theorem length_encState (cut i : ℕ) (suffix : List Bool) (halt : Bool) :
     (encState ⟨⟨cut, suffix, i⟩, halt⟩).length =
       4 * (encNat cut).length + 4 * suffix.length + 2 * (encNat i).length + 6 := by
-  simp only [encState_apply, encStateFields, encData_apply, encDataFields, length_encPair,
+  simp only [encState_apply, encStateFields, encData_apply, encDataFields, length_encProd,
     encBits_apply, encBool_apply, List.length_singleton]
   omega
 

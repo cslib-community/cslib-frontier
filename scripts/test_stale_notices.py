@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stale_notices as sn  # noqa: E402
-from test_gh_records import REPO, T0, fake_github  # noqa: E402
+from test_gh_records import REPO, T0, fake_github, permission  # noqa: E402
 from test_tender_report import comment, pr, review, sha  # noqa: E402
 
 NOW = T0 + timedelta(days=10)
@@ -165,6 +165,25 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(sorted(claims), [20, 27])
         self.assertTrue(claims[20]["detail"].startswith("`worker-a`: [Owner: `worker-a`"))
         self.assertTrue(claims[27]["window_passed"])
+
+
+class RecordAuthorTests(unittest.TestCase):
+    def test_a_request_for_changes_from_an_account_without_write_access_starts_no_clock(self):
+        line = "**REQUEST_CHANGES** at {} by `rev`"
+        changes = {
+            40: [comment(line.format(sha(40)), ago(72), "mallory")],
+            41: [review("changes_requested", sha(41), ago(72), "Please split.", login="mallory")],
+            # A counted request is not hidden by a later outside approval, nor answered by one.
+            42: [comment(line.format(sha(42)), ago(72)),
+                 comment(f"**APPROVE** at {sha(42)} by `rev`", ago(70), "mallory")],
+            43: [comment(line.format(sha(43)), ago(72))],
+        }
+        gh = fake_github({
+            f"repos/{REPO}/pulls?state=open&per_page=100": [pr(n) for n in changes],
+            **timeline_routes(changes), **permission("mallory", "read")})
+        found = sn.scan(gh, {"changes"}, NOW, args())
+        self.assertEqual([(e["kind"], e["number"]) for e in found],
+                         [("changes", 42), ("changes", 43)])
 
 
 class ApplyTests(unittest.TestCase):

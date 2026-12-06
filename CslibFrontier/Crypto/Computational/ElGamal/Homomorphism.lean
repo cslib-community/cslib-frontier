@@ -110,9 +110,8 @@ same public key `u` yields the encryption of `m₁ + m₂` with randomness `β�
 theorem elGamalEncrypt_add (d : F.Desc) (u m₁ m₂ : F.Carrier d)
     (β₁ β₂ : ZMod (F.order d)) :
     F.elGamalEncrypt d u m₁ β₁ + F.elGamalEncrypt d u m₂ β₂ =
-      F.elGamalEncrypt d u (m₁ + m₂) (β₁ + β₂) := by
-  simp only [elGamalEncrypt, Prod.mk_add_mk, add_smul]
-  exact Prod.ext rfl (add_add_add_comm _ _ _ _)
+      F.elGamalEncrypt d u (m₁ + m₂) (β₁ + β₂) :=
+  ElGamal.encrypt_add (F.generator d) u m₁ m₂ β₁ β₂
 
 /-- **Algebraic homomorphism of multiplicative ElGamal decryption** ([BonehShoup2023],
 Exercise 11.5(c), p. 459, written additively): decrypting the sum of two ciphertexts equals the sum
@@ -120,9 +119,8 @@ of their decryptions. -/
 theorem elGamalDecrypt_add (d : F.Desc) (α : ZMod (F.order d))
     (ct₁ ct₂ : F.Carrier d × F.Carrier d) :
     F.elGamalDecrypt d α (ct₁ + ct₂) =
-      F.elGamalDecrypt d α ct₁ + F.elGamalDecrypt d α ct₂ := by
-  simp only [elGamalDecrypt, Prod.fst_add, Prod.snd_add, smul_add]
-  exact add_sub_add_comm _ _ _ _
+      F.elGamalDecrypt d α ct₁ + F.elGamalDecrypt d α ct₂ :=
+  ElGamal.decrypt_add α ct₁ ct₂
 
 /-- Word-level homomorphic ciphertext combination for multiplicative ElGamal ([BonehShoup2023],
 Exercise 11.5(c), p. 459): add both framed group-element components of `ct₁` and `ct₂` using

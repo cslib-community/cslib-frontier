@@ -80,6 +80,17 @@ At a leaf the sector consists of every direction other than the outgoing ray. -/
   if r.rotate d = d then θ ≠ cuts.direction d
   else sbtw (cuts.direction (r.rotate d)) θ (cuts.direction d)
 
+/-- A path from the vertex of a dart enters a component of the complement through the
+dart's sector at its last contact with the vertex circle. -/
+@[expose] def AccessesFace (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
+    (face : Set ℂ) : Prop :=
+  ∃ (x : ℂ) (p : Path (D.vertex d.vertex) x),
+    (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
+    (∃ t : unitInterval, p t ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) ∧
+      (∀ u : unitInterval, t < u → cuts.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
+      cuts.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle)) ∧
+    face = connectedComponentIn D.supportᶜ x
+
 /-- Every direction away from the incident rays belongs to exactly one
 open sector at a vertex with an outgoing dart. -/
 theorem existsUnique_vertexSector (cuts : D.DiskCuts)

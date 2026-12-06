@@ -46,12 +46,12 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 symbol and its scope. -/
 def encConstraint {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
     Constraint Rel V ↪ List Bool :=
-  encOfEquiv Constraint.equivProd (encPair encRel (encList encV))
+  encOfEquiv Constraint.equivProd (encProd encRel (encList encV))
 
 @[simp]
 theorem encConstraint_apply {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool)
     (c : Constraint Rel V) :
-    encConstraint encRel encV c = encPair encRel (encList encV) (c.rel, c.scope) :=
+    encConstraint encRel encV c = encProd encRel (encList encV) (c.rel, c.scope) :=
   rfl
 
 /-- Binary encoding of a CSP instance `F : CSP Rel V`. -/
@@ -100,8 +100,8 @@ open Cslib.Logic.PL.CSP ComputableInPolyTime
 private theorem computableInPolyTime_forbidClause (encV : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : List V × List Bool => Constraint.forbidClause p.1 p.2)
-      (encPair (encList encV) (encList encBool))
-      (encList (encPair encV encBool)) := by
+      (encProd (encList encV) (encList encBool))
+      (encList (encProd encV encBool)) := by
   unfold Constraint.forbidClause
   fun_prop
 
@@ -113,7 +113,7 @@ private theorem computableInPolyTime_toCNFAt (encRel : Rel ↪ List Bool)
       (fun c : Constraint Rel V =>
         ((BitString.enumList r).filter fun w => !sem c.rel w).map (Constraint.forbidClause c.scope))
       (encConstraint encRel encV)
-      (encList (encList (encPair encV encBool))) := by
+      (encList (encList (encProd encV encBool))) := by
   refine ComputableInPolyTime.mapFilterConst (BitString.enumList r)
     (test := fun (c : Constraint Rel V) (w : List Bool) => !sem c.rel w)
     (f := fun (c : Constraint Rel V) (w : List Bool) => Constraint.forbidClause c.scope w)
@@ -129,7 +129,7 @@ private theorem computableInPolyTime_constraintToCNFBounded
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ComputableInPolyTime (Constraint.toCNFBounded k sem)
       (encConstraint encRel encV)
-      (encList (encList (encPair encV encBool))) := by
+      (encList (encList (encProd encV encBool))) := by
   induction k with
   | zero =>
     have htest : ComputableInPolyTime
@@ -174,7 +174,7 @@ polynomial time whenever `sem` is computable in polynomial time. -/
 theorem computableInPolyTime_toCNFBounded (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) (k : ℕ) (sem : Rel → List Bool → Bool)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
-      (encPair encRel encBits) encBool) :
+      (encProd encRel encBits) encBool) :
     ComputableInPolyTime (CSP.toCNFBounded k sem)
       (encCSP encRel encV) (encCNFOver encV) :=
   computableInPolyTime_toCNFBounded_of_forall encRel encV k sem fun w _ =>

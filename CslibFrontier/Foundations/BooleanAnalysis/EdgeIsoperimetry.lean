@@ -40,8 +40,10 @@ book states the theorem without proof; its Exercises 10.25 and 11.21 derive weak
 
 ## Main results
 
+* `Cslib.BitString.sum_mul_logb_add_sum_min_le`: weighted edge-isoperimetric inequality on the
+  Hamming cube for arbitrary nonnegative real vertex weights `w : (ι → Bool) → ℝ`.
 * `Cslib.BitString.sum_card_filter_update_mem_le`: a set of the cube spans at most
-  `|A| log₂ |A|` directed edges.
+  `|A| log₂ |A|` directed edges (the `{0, 1}` special case of `sum_mul_logb_add_sum_min_le`).
 * `Cslib.BitString.two_mul_hammingDist_div_mul_logb_inv_le_totalInfluence`,
   `Cslib.BitString.two_mul_min_mul_logb_inv_le_totalInfluence`: the edge-isoperimetric
   inequality.
@@ -72,10 +74,6 @@ open Finset Function
 
 /-! ### An inequality of entropies -/
 
-/-- `n log₂ n ≥ 0` for a natural number `n`. -/
-private theorem natCast_mul_logb_nonneg (n : ℕ) : 0 ≤ (n : ℝ) * Real.logb 2 n :=
-  mul_nonneg n.cast_nonneg (div_nonneg (Real.log_natCast_nonneg n) (Real.log_nonneg one_le_two))
-
 /-- **The splitting inequality**: `a log₂ a + b log₂ b + 2 min a b ≤ (a + b) log₂ (a + b)` for
 `a, b ≥ 0`. -/
 private theorem mul_logb_add_mul_logb_add_two_mul_min_le {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
@@ -100,56 +98,90 @@ private theorem mul_logb_add_mul_logb_add_two_mul_min_le {a b : ℝ} (ha : 0 ≤
   linarith [mul_le_mul_of_nonneg_left h₁ ha.le, mul_le_mul_of_nonneg_left h₂ hb'.le,
     mul_div_cancel₀ a hb'.ne']
 
-/-! ### Edges spanned by a set of the cube -/
+/-! ### Weighted and unweighted edges spanned by the cube -/
 
-/-- The directed edges spanned by `{g = true}`: the pairs `(x, i)` with `x` and its neighbour across
-coordinate `i` both in the set. -/
-private noncomputable def edges {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (g : (ι → Bool) → Bool) : ℝ :=
-  ∑ x, ∑ i, if g x = true ∧ g (update x i !x i) = true then 1 else 0
+/-- Directed edge weights summed over the cube: each edge `{x, flip x i}` contributes
+`min (w x) (w (flip x i))` from each endpoint. -/
+private noncomputable def weightedEdges {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (w : (ι → Bool) → ℝ) : ℝ :=
+  ∑ x, ∑ i, min (w x) (w (update x i !x i))
 
-/-- The size of `{g = true}`. -/
-private noncomputable def size {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (g : (ι → Bool) → Bool) : ℝ :=
-  ∑ x, if g x = true then 1 else 0
+/-- Total vertex weight `∑ x, w x` on the cube. -/
+private noncomputable def totalWeight {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (w : (ι → Bool) → ℝ) : ℝ :=
+  ∑ x, w x
 
-/-- The induction on the dimension, on `Fin n`. -/
-private theorem edges_le_fin : ∀ (n : ℕ) (g : (Fin n → Bool) → Bool),
-    edges g ≤ size g * Real.logb 2 (size g)
-  | 0, g => by simpa [edges, size, sum_boole] using natCast_mul_logb_nonneg _
-  | n + 1, g => by
-    set g₀ : (Fin n → Bool) → Bool := fun y => g (Fin.cons false y)
-    set g₁ : (Fin n → Bool) → Bool := fun y => g (Fin.cons true y)
-    have hedges : edges g = edges g₀ + edges g₁ +
-        2 * ∑ y, if g₀ y = true ∧ g₁ y = true then (1 : ℝ) else 0 := by
-      simp only [edges, Fin.sum_univ_cons_bool, Fin.sum_univ_succ, Fin.cons_zero,
+/-- Vertex entropy sum `∑ x, w x * log₂ (w x)`. -/
+private noncomputable def vertexEntropy {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (w : (ι → Bool) → ℝ) : ℝ :=
+  ∑ x, w x * Real.logb 2 (w x)
+
+/-- The weighted induction on the dimension, on `Fin n`. -/
+private theorem weightedEdges_le_fin : ∀ (n : ℕ) (w : (Fin n → Bool) → ℝ), (∀ x, 0 ≤ w x) →
+    vertexEntropy w + weightedEdges w ≤ totalWeight w * Real.logb 2 (totalWeight w)
+  | 0, w, _ => by simp [vertexEntropy, weightedEdges, totalWeight, Finset.univ_unique]
+  | n + 1, w, hw => by
+    set w₀ : (Fin n → Bool) → ℝ := fun y => w (Fin.cons false y)
+    set w₁ : (Fin n → Bool) → ℝ := fun y => w (Fin.cons true y)
+    have hedges : weightedEdges w = weightedEdges w₀ + weightedEdges w₁ +
+        2 * ∑ y, min (w₀ y) (w₁ y) := by
+      simp only [weightedEdges, Fin.sum_univ_cons_bool, Fin.sum_univ_succ, Fin.cons_zero,
         Fin.update_cons_zero, Fin.cons_succ, ← Fin.cons_update, Bool.not_false, Bool.not_true,
-        sum_add_distrib, g₀, g₁]
-      rw [sum_congr rfl fun y _ => (if_congr and_comm rfl rfl :
-        (if g (Fin.cons true y) = true ∧ g (Fin.cons false y) = true then (1 : ℝ) else 0) = _)]
+        sum_add_distrib, w₀, w₁]
+      rw [sum_congr rfl fun y _ => min_comm (w (Fin.cons true y)) (w (Fin.cons false y))]
       ring
-    have hc : (∑ y, if g₀ y = true ∧ g₁ y = true then (1 : ℝ) else 0) ≤
-        min (size g₀) (size g₁) :=
-      le_min (sum_le_sum fun y _ => by split_ifs <;> simp_all)
-        (sum_le_sum fun y _ => by split_ifs <;> simp_all)
-    rw [hedges, show size g = size g₀ + size g₁ from Fin.sum_univ_cons_bool _]
-    linarith [edges_le_fin n g₀, edges_le_fin n g₁,
-      mul_logb_add_mul_logb_add_two_mul_min_le (a := size g₀) (b := size g₁)
-        (sum_nonneg fun _ _ => by positivity) (sum_nonneg fun _ _ => by positivity)]
+    have hc : (∑ y, min (w₀ y) (w₁ y)) ≤ min (totalWeight w₀) (totalWeight w₁) :=
+      le_min (sum_le_sum fun y _ => min_le_left _ _) (sum_le_sum fun y _ => min_le_right _ _)
+    rw [hedges,
+      show totalWeight w = totalWeight w₀ + totalWeight w₁ from Fin.sum_univ_cons_bool _,
+      show vertexEntropy w = vertexEntropy w₀ + vertexEntropy w₁ from Fin.sum_univ_cons_bool _]
+    linarith [weightedEdges_le_fin n w₀ (fun y => hw _),
+      weightedEdges_le_fin n w₁ (fun y => hw _),
+      mul_logb_add_mul_logb_add_two_mul_min_le (a := totalWeight w₀) (b := totalWeight w₁)
+        (sum_nonneg fun _ _ => hw _) (sum_nonneg fun _ _ => hw _)]
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Relabelling the coordinates preserves the edges spanned by a set. -/
-private theorem edges_le (g : (ι → Bool) → Bool) : edges g ≤ size g * Real.logb 2 (size g) := by
+/-- **Weighted edge-isoperimetric inequality on the Hamming cube**: for any nonnegative vertex
+weights `w : (ι → Bool) → ℝ`,
+`∑ x, w x * log₂ (w x) + ∑ x, ∑ i, min (w x) (w (update x i (!x i)))` is at most
+`(∑ x, w x) * log₂ (∑ x, w x)`. Each undirected edge `{x, update x i (!x i)}` is counted from
+both endpoints. -/
+theorem sum_mul_logb_add_sum_min_le (w : (ι → Bool) → ℝ) (hw : ∀ x, 0 ≤ w x) :
+    (∑ x, w x * Real.logb 2 (w x)) + ∑ x, ∑ i, min (w x) (w (update x i !x i)) ≤
+      (∑ x, w x) * Real.logb 2 (∑ x, w x) := by
   set e := Fintype.equivFin ι
   set E := (e.arrowCongr (Equiv.refl Bool)).symm
   have hE (y) : E y = y ∘ e := rfl
-  have hsize : size (g ∘ E) = size g := Fintype.sum_equiv E _ _ fun _ => rfl
-  have hedges : edges (g ∘ E) = edges g :=
+  have htot : totalWeight (w ∘ E) = totalWeight w := Fintype.sum_equiv E _ _ fun _ => rfl
+  have hent : vertexEntropy (w ∘ E) = vertexEntropy w := Fintype.sum_equiv E _ _ fun _ => rfl
+  have hedges : weightedEdges (w ∘ E) = weightedEdges w :=
     Fintype.sum_equiv E _ _ fun y => Fintype.sum_equiv e.symm _ _ fun j => by
       simp only [comp_apply, hE, update_comp_equiv, e.apply_symm_apply]
-  rw [← hsize, ← hedges]
-  exact edges_le_fin _ _
+  change vertexEntropy w + weightedEdges w ≤ totalWeight w * Real.logb 2 (totalWeight w)
+  rw [← htot, ← hent, ← hedges]
+  exact weightedEdges_le_fin _ (w ∘ E) fun _ => hw _
+
+/-- The directed edges spanned by `{g = true}`: the pairs `(x, i)` with `x` and its neighbour across
+coordinate `i` both in the set. -/
+private noncomputable def edges (g : (ι → Bool) → Bool) : ℝ :=
+  ∑ x, ∑ i, if g x = true ∧ g (update x i !x i) = true then 1 else 0
+
+/-- The size of `{g = true}`. -/
+private noncomputable def size (g : (ι → Bool) → Bool) : ℝ :=
+  ∑ x, if g x = true then 1 else 0
+
+/-- The `{0, 1}` specialization of `sum_mul_logb_add_sum_min_le`. -/
+private theorem edges_le (g : (ι → Bool) → Bool) : edges g ≤ size g * Real.logb 2 (size g) := by
+  let w : (ι → Bool) → ℝ := fun x => if g x = true then 1 else 0
+  have hw : ∀ x, 0 ≤ w x := fun x => by dsimp only [w]; split_ifs <;> norm_num
+  have hent : ∑ x, w x * Real.logb 2 (w x) = 0 :=
+    sum_eq_zero fun x _ => by dsimp only [w]; split_ifs <;> simp
+  have hedges : ∑ x, ∑ i, min (w x) (w (update x i !x i)) = edges g :=
+    sum_congr rfl fun x _ => sum_congr rfl fun i _ => by
+      dsimp only [w]
+      cases g x <;> cases g (update x i !x i) <;> norm_num
+  simpa only [hent, zero_add, hedges, size, w] using sum_mul_logb_add_sum_min_le w hw
 
 /-- **Sets of the cube span few edges**: summing over the points `x` of a set `A` of the Hamming
 cube the number of neighbours of `x` in `A` gives at most `|A| log₂ |A|`. -/

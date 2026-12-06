@@ -472,14 +472,13 @@ private lemma brachaInv_start (F : Finset P) (input : Option V) :
     obtain ⟨p, -, hp⟩ := Multiset.mem_bind.mp he
     split_ifs at hp with hpF
     · simp at hp
-    obtain ⟨⟨q, b⟩, hqb, rfl⟩ := Multiset.mem_map.mp hp
-    simp only [Protocol.initSend, brachaProtocol] at hqb
-    split_ifs at hqb with hpd
+    simp only [Protocol.initSend, brachaProtocol] at hp
+    split_ifs at hp with hpd
     · subst hpd
       cases input with
-      | none => simp at hqb
-      | some v => obtain ⟨_, _, ⟨⟩⟩ := Multiset.mem_map.mp hqb; exact ⟨v, rfl, hpF, rfl, rfl⟩
-    · simp at hqb
+      | none => simp at hp
+      | some v => exact let ⟨h1, h2⟩ := mem_map_tagSender_broadcastAll.mp hp; ⟨v, h1, hpF, rfl, h2⟩
+    · simp at hp
   have hst : ∀ p, (((brachaProtocol P V dealer t).start F input).proc p).state = brachaInit P V :=
     fun _ => by simp [Protocol.start, Protocol.initState, brachaProtocol]
   have hthresh : 0 < echoThreshold (Fintype.card P) t := by simp [echoThreshold]
@@ -741,14 +740,13 @@ private lemma brachaInv_recvCore (hF : F.card ≤ t)
        (∃ v, e.body = .ready v ∧ (s'.proc dest).state.sentReady = some v))) := fun e he => by
     rcases Multiset.mem_add.mp he with he | he
     · exact Or.inl (Multiset.mem_of_le hle he)
-    · obtain ⟨qm, hqm, rfl⟩ := Multiset.mem_map.mp he
-      dsimp only [brachaProtocol] at hqm
+    · dsimp only [brachaProtocol] at he
       rcases hspec with ⟨h0, _⟩ | ⟨v, ho, _, hs, _⟩ | ⟨v, ho, _, hs, _⟩
-      · simp [h0] at hqm
-      · rw [ho] at hqm; obtain ⟨_, _, rfl⟩ := Multiset.mem_map.mp hqm
-        exact Or.inr ⟨rfl, Or.inl ⟨v, rfl, hst ▸ hs⟩⟩
-      · rw [ho] at hqm; obtain ⟨_, _, rfl⟩ := Multiset.mem_map.mp hqm
-        exact Or.inr ⟨rfl, Or.inr ⟨v, rfl, hst ▸ hs⟩⟩
+      · simp [h0] at he
+      · exact let ⟨h1, h2⟩ := mem_map_tagSender_broadcastAll.mp (ho ▸ he)
+          Or.inr ⟨h1, Or.inl ⟨v, h2, hst ▸ hs⟩⟩
+      · exact let ⟨h1, h2⟩ := mem_map_tagSender_broadcastAll.mp (ho ▸ he)
+          Or.inr ⟨h1, Or.inr ⟨v, h2, hst ▸ hs⟩⟩
   refine
     { srcNotF := fun e he => (hmem_s' e he).elim (hinv.srcNotF e) fun ⟨hs, _⟩ => hs ▸ hdest
       initMsg := fun e he v hv => by
@@ -875,16 +873,13 @@ private lemma bracha_omega_proc_mono
     (Q : BrachaState P V → Prop)
     (hQ : ∀ st src m, Q st → Q (brachaStep dealer t st src m).nextState)
     {k j : ℕ} (hkj : k ≤ j) {p : P} (h : Q ((ss k).proc p).state) :
-    Q ((ss j).proc p).state := by
-  induction j, hkj using Nat.le_induction with
-  | base => exact h
-  | succ j _ ih =>
-    have htr := hexec j
-    cases hact : xs j with
-    | deliver _ | byzRecv _ _ _ =>
-      rw [hact] at htr; obtain ⟨_, _, hnext⟩ := htr
-      exact hnext ▸ recvCore_state_mono (fun _ => hQ _ _ _) ih
-    | stutter => rw [hact] at htr; exact htr ▸ ih
+    Q ((ss j).proc p).state :=
+  omega_persist_of_not_serves (Q := fun st => Q (st.proc p).state) (Done := fun _ => False)
+    (fun {_ a _} htr ih _ => by
+      cases a with
+      | deliver _ | byzRecv _ _ _ =>
+        obtain ⟨_, _, rfl⟩ := htr; exact recvCore_state_mono (fun _ => hQ _ _ _) ih
+      | stutter => exact htr ▸ ih) hexec hkj h fun _ _ _ => id
 
 /-- Shared fairness-step helper: if either `e ∈ (ss k).msgs` or `Q (ss k)` already holds, and
 delivering `e` at step `j ≥ k` establishes `Q`, then `Q` holds at some step `j`. -/

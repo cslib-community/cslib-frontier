@@ -67,12 +67,12 @@ theorem residue_modEq {w : α} {p : ℕ} (hp : R.admissible w p) :
 residue evaluator on all instance/modulus pairs, including malformed or inadmissible ones. -/
 @[expose] def InCountingFunction (a : ℕ) (enc : α ↪ List Bool) : Prop :=
   ComputableInPolyTime R.magnitudeExponent enc encNat ∧
-    R.residue ∈ CountingFunction a (encPair enc encNat) encNat
+    R.residue ∈ CountingFunction a (encProd enc encNat) encNat
 
 /-- The residue certificate supplies polynomial encoded output length even off its valid domain. -/
 theorem polyBounded_residue_length {a : ℕ} {enc : α ↪ List Bool}
     (hR : R.InCountingFunction a enc) :
-    PolyBounded (fun x => (encPair enc encNat x).length)
+    PolyBounded (fun x => (encProd enc encNat x).length)
       (fun x => (encNat (R.residue x)).length) :=
   CountingFunction.polyBounded_length hR.2
 

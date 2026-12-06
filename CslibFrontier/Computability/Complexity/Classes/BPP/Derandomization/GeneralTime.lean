@@ -95,8 +95,8 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- A linear-time verifier with its instance hardwired, reading the first `m` bits of its random
 string, has circuits with `O((n + m) ^ 2)` gates on instances whose encoding has length `n`. -/
 private theorem exists_complexity_test_le {V : α × List Bool → Bool}
-    (hV : ComputableInO V (encPair enc encBits) encBool (fun p => (encPair enc encBits p).length)
-      fun p => (encPair enc encBits p).length) :
+    (hV : ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+      fun p => (encProd enc encBits p).length) :
     ∃ B : ℕ, ∀ (x : α) (m L : ℕ), m ≤ L →
       complexity interpretation (single fun y : BitString L => V (x, (List.ofFn y).take m)) ≤
         B * ((enc x).length + m + 1) ^ 2 := by
@@ -106,7 +106,7 @@ private theorem exists_complexity_test_le {V : α × List Bool → Bool}
   refine ⟨4 * C * (c + 1) ^ 2 + 2, fun x m L hmL => ?_⟩
   have h := complexity_le_of_append_take L' (delimit (enc x)) hmL
     (f := fun y : BitString L => V (x, (List.ofFn y).take m)) fun y => by
-      rw [hL', encPair_apply, encBits_apply]
+      rw [hL', encProd_apply, encBits_apply]
   rw [length_delimit] at h
   set n := (enc x).length
   have hle : 2 * n + 1 + m + c * (2 * n + 1 + m + 1) + 1 ≤ (c + 1) * (2 * (n + m + 1)) := by
@@ -174,7 +174,7 @@ theorem CanonicalDerandomizer.exists_mem_DTIME_of_mem_BPTIME {G : List Bool → 
     · simp only [gen, hG.length_eq, List.length_ofFn, L]
   -- the running time: the decider is polynomial-time on instances padded to `2 ^ seed x`
   obtain ⟨D₀, hGO⟩ := hG.time
-  set encP := encPair enc encUnary
+  set encP := encProd enc encUnary
   have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2) encP encUnary :=
     ComputableInPolyTime.binary_log_two.comp
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary))
@@ -185,14 +185,14 @@ theorem CanonicalDerandomizer.exists_mem_DTIME_of_mem_BPTIME {G : List Bool → 
       fun q => (2 ^ Nat.log 2 q.2 * (ℓ (Nat.log 2 q.2) + 1)) ^ D₀ := by
     growth_poly [hG.le_two_pow]
   have hGq : ComputableInPolyTime (fun q : (α × ℕ) × List Bool => G (q.2.take (Nat.log 2 q.1.2)))
-      (encPair encP encBits) encBits :=
+      (encProd encP encBits) encBits :=
     ComputableInO.computableInPolyTime_take hT hGO hlog hbound
   have hgen : ComputableInPolyTime (fun q : (α × ℕ) × List Bool =>
       (G (q.2.take (Nat.log 2 q.1.2))).take ((G (q.2.take (Nat.log 2 q.1.2))).length / E))
-      (encPair encP encBits) encBits :=
+      (encProd encP encBits) encBits :=
     ComputableInPolyTime.bitsTakeWithInput hGq
       ((ComputableInPolyTime.unary_div_const E).comp (ComputableInPolyTime.length_bits.comp hGq))
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool :=
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool :=
     hVO.computableInPolyTime PolyBounded.self PolyBounded.self
   have hseed : ComputableInPolyTime seed enc encUnary :=
     hk.comp (ComputableInPolyTime.encoding_length enc)

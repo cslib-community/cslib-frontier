@@ -258,71 +258,40 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
           HoldsIndexedEdges nxt.edgeBase esNext s'.mem ∧
           IsSimple (edgeEnds (esNext.map IndexedEdge.toWeighted)) ∧
           MSFLiftInv es accIds esNext := by
-  let F_C := F_comps.flatten
-  let M_C := rounds.flatMap PartitionRoundWitness.corrEdges
-  let L_merged := F_C ++ H_lift ++ M_C
+  set F_C := F_comps.flatten
+  set M_C := rounds.flatMap PartitionRoundWitness.corrEdges
+  -- Stage 1: the three lists are concatenated into a fresh block at `s.frontier`.
+  obtain ⟨merged, s₁, h_mg, h_s1, h1, -, hmerged_eq, -, hs1_fr, hwf1, hholds1⟩ :=
+    (concatThreeProg_spec (L1 := F_C) (L2 := H_lift) (L3 := M_C) hwf hfc_holds hfc_lt hhl_holds
+      hhl_lt hmc_holds hmc_lt (hfit.of_le (by omega))).exists_eq
+  set L_merged := F_C ++ H_lift ++ M_C
   have hmg_len : L_merged.length = F_C.length + H_lift.length + M_C.length := by
     simp [L_merged, Nat.add_assoc]
-  have hsafe_cat : concatThreeProgSafe w
-      ⟨fcBase, F_C.length, hlBase, H_lift.length, mcBase, M_C.length⟩ s :=
-    ⟨h16, hfit.of_le (by dsimp only [F_C, M_C]; omega), hfc_lt, hhl_lt, hmc_lt⟩
-  have h1 := concatThreeProg_spec (w := w) (n := n') (base1 := fcBase) (base2 := hlBase)
-    (base3 := mcBase) (L1 := F_C) (L2 := H_lift) (L3 := M_C) (s := s)
-    hwf hfc_holds hfc_lt hhl_holds hhl_lt hmc_holds hmc_lt
-    (hfit.of_le (by dsimp only [F_C, M_C]; omega))
-  have h1r := framedTriple_iff_realization.mp h1
-  set merged := (Memory.spec 0).clientResult s
-    (concatThreeProg ⟨fcBase, F_C.length, hlBase, H_lift.length, mcBase, M_C.length⟩)
-  set s₁ := (Memory.spec 0).clientState s
-    (concatThreeProg ⟨fcBase, F_C.length, hlBase, H_lift.length, mcBase, M_C.length⟩)
-  obtain ⟨_, _, _, hmerged_eq, _, hs1_fr, hwf1, hholds1⟩ := h1r
   have hmg_base : merged.base = s.frontier := by rw [hmerged_eq]
-  have hbd1 : ∀ j < L_merged.length, s₁.mem (merged.base + 4 * j) < n' ∧
-      s₁.mem (merged.base + 4 * j + 1) < n' := fun j hj => by
-    obtain ⟨hu, hv, _, _⟩ := hholds1 j hj
-    exact ⟨hu ▸ (L_merged[j]'hj).u.isLt, hv ▸ (L_merged[j]'hj).v.isLt⟩
-  have h2 := dedupSimpleEdgesProg_spec (w := w) (n := n') (edgeBase := merged.base)
-    (es := L_merged) (s := s₁) h16 hwf1 hholds1 (by rw [hmg_base, hs1_fr, hmg_len])
-    (hfit.of_le (by rw [hs1_fr, hmg_len]; dsimp only [F_C, M_C]; omega))
-  rw [hmg_len] at h2
-  have h2r := framedTriple_iff_realization.mp h2
-  set dd := (Memory.spec 0).clientResult s₁
-    (dedupSimpleEdgesProg ⟨n', F_C.length + H_lift.length + M_C.length, merged.base⟩)
-  set s₂ := (Memory.spec 0).clientState s₁
-    (dedupSimpleEdgesProg ⟨n', F_C.length + H_lift.length + M_C.length, merged.base⟩)
-  obtain ⟨_, _, hmod2, hdd_n, hdd_end, hs2_fr, hwf2, es_dd, hdd_len, hdd_sub, hholds2, hdedup_rep,
-    hsimp2, _⟩ := h2r
-  have hbd2 : ∀ j < dd.numEdges, s₂.mem (dd.edgeBase + 4 * j) < dd.numVertices ∧
-      s₂.mem (dd.edgeBase + 4 * j + 1) < dd.numVertices := fun j hj => by
-    have hj' : j < es_dd.length := hdd_len.symm ▸ hj
-    obtain ⟨hu, hv, _, _⟩ := hholds2 j hj'
-    rw [hdd_n]
-    exact ⟨hu ▸ (es_dd[j]'hj').u.isLt, hv ▸ (es_dd[j]'hj').v.isLt⟩
-  have hm_dd_le : es_dd.length ≤ F_C.length + H_lift.length + M_C.length := by
-    rw [← hmg_len]; exact hdd_sub.length_le
-  have hsafe_mrg : pr02MergeNextProgSafe w
-      ⟨n', fcBase, F_C.length, hlBase, H_lift.length, mcBase, M_C.length⟩ s := by
-    dsimp only [pr02MergeNextProgSafe]
-    refine ⟨h16, hsafe_cat, by rw [hmg_base, hs1_fr], ?_, ?_, hdd_end, ?_, hbd2⟩
-    · exact hfit.of_le (by rw [hs1_fr]; dsimp only [F_C, M_C]; omega)
-    · intro j hj
-      exact hbd1 j (by rw [hmg_len]; exact hj)
-    · change Fits w (s₂.frontier + (dd.numVertices + 4 * dd.numEdges + 1))
-      exact hfit.of_le
-        (by rw [hs1_fr] at hs2_fr; rw [hdd_n, ← hdd_len]; dsimp only [F_C, M_C] at *; omega)
-  refine ⟨hsafe_mrg, ?_⟩
+  -- Stage 2: duplicate edges are removed.
+  obtain ⟨dd, s₂, h_dd, h_s2, h2, hmod2, hdd_n, hdd_end, hs2_fr, hwf2, es_dd, hdd_len, hdd_sub,
+    hholds2, hdedup_rep, hsimp2, -⟩ :=
+    (dedupSimpleEdgesProg_spec h16 hwf1 hholds1 (by omega) (hfit.of_le (by omega))).exists_eq
+  rw [hmg_len] at h_dd h_s2 h2
+  have hs12 : s₁.frontier ≤ s₂.frontier := hmod2.1
+  have hm_dd_le : es_dd.length ≤ F_C.length + H_lift.length + M_C.length :=
+    hmg_len ▸ hdd_sub.length_le
+  -- Stage 3: isolated vertices are dropped and the others renumbered.
   have hdd_eq : (⟨n', es_dd.length, dd.edgeBase⟩ : GraphSlice) = dd := by rw [hdd_len, ← hdd_n]
-  have h3 := compactVerticesProg_spec (w := w) (n := n') (edgeBase := dd.edgeBase)
-    (es := es_dd) (s := s₂) h16 hwf2 hholds2 (by rw [hdd_len]; exact hdd_end)
-    (hfit.of_le (by dsimp only [F_C, M_C] at *; omega))
+  obtain ⟨cp, t₃, -, -, h3, -, -, hcp_eb, hcp_n, ht3_fr, hwt3, lift_next, esNext, hlift_inj,
+    hnext_len, hholds3, -, hnoiso, hlift_eq⟩ :=
+    (compactVerticesProg_spec h16 hwf2 hholds2 (by omega) (hfit.of_le (by omega))).exists_eq
   rw [hdd_eq] at h3
+  refine ⟨⟨h16, ⟨h16, hfit.of_le (by dsimp only; omega), hfc_lt, hhl_lt, hmc_lt⟩, ?_⟩, ?_⟩
+  · dsimp only
+    rw [h_mg, h_s1]
+    refine ⟨by omega, hfit.of_le (by omega), fun j hj => hholds1.endpoints_lt j (by omega), ?_⟩
+    rw [h_dd, h_s2, hdd_n, ← hdd_len]
+    exact ⟨by omega, hfit.of_le (by omega), hholds2.endpoints_lt⟩
   dsimp only [pr02MergeNextProg]
-  refine Memory.FramedTriple.mono (Memory.FramedTriple.seq h1 subset_rfl
-    (Memory.FramedTriple.seq h2 subset_rfl (Memory.FramedTriple.call (c₂ := 0) h3 subset_rfl
-      fun cp t₃ hpost _ => Memory.FramedTriple.pure ?_)))
-    (by dsimp only [F_C, M_C] at *; omega) fun _ _ => id
-  obtain ⟨_, hcp_eb, hcp_n, ht3_fr, hwt3, lift_next, esNext, hlift_inj, hnext_len, hholds3, _,
-    hnoiso, hlift_eq⟩ := hpost
+  refine Memory.FramedTriple.mono (hQ := fun _ _ => id) (Memory.FramedTriple.call_eq h1 subset_rfl
+    <| Memory.FramedTriple.call_eq h2 subset_rfl <| Memory.FramedTriple.call_eq h3 subset_rfl
+    <| Memory.FramedTriple.pure (c := 0) ?_) (by omega)
   have hinv_next : MSFLiftInv es accIds esNext := by
     have hFC_sub : F_C.Subperm (rounds.flatMap PartitionRoundWitness.compGlobal) := by
       rw [List.flatMap_def]
@@ -375,13 +344,9 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
           (List.subperm_map _ hHL_sub) hHL_msf hLdd_msf_merged
       obtain ⟨remIds, hrem_val, hrem_msf⟩ := hinv.2.2.2.2 L_dd hLdd_sub_es' hLdd_msf_es'
       exact ⟨remIds, hrem_val.trans (by simp [L_dd, List.map_map, Function.comp]), hrem_msf⟩
-  have hm_le : dd.numEdges ≤ F_C.length + H_lift.length + M_C.length := hdd_len ▸ hm_dd_le
-  dsimp only [F_C, M_C] at hm_dd_le hs1_fr hs2_fr
   have hc := card_le_two_mul_of_noIsolated hnoiso
-  have hs12 : s₁.frontier ≤ s₂.frontier := hmod2.1
-  have h2m : cp.numVertices ≤ 2 * dd.numEdges := by omega
-  have hend : cp.edgeBase + 4 * dd.numEdges ≤ t₃.frontier := by omega
-  exact ⟨h2m, hcp_n, hm_le, by dsimp only; omega, hend, by omega, hwt3, esNext,
+  dsimp only
+  exact ⟨by omega, hcp_n, by omega, by omega, by omega, by omega, hwt3, esNext,
     hnext_len.trans hdd_len, hholds3, compactVertices_isSimple hlift_eq hsimp2, hinv_next⟩
 
 private def pr02LoopAfterBoruvka (p : PR02LoopEnv × BoruvkaStageResult) :
@@ -464,210 +429,93 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
         2 * st'.numEdges ≤ m_prev ∧
         st'.numVerts ≤ 2 * st'.numEdges ∧
         st'.numVerts ≤ n₀ ∧
-        s.frontier ≤ s'.frontier ∧
         s'.frontier ≤ s.frontier + 439 * m_prev + 201 * n_prev + m_prev * r0 + 75 ∧
         st'.edgeBase + 4 * st'.numEdges ≤ s'.frontier ∧
         Memory.WellFormed w s' ∧
-        (∀ a < s.frontier, s'.mem a = s.mem a) ∧
         2 * optDepthMN st'.numEdges st'.numVerts ≤ optDepthMN m_prev n_prev ∧
         ∃ esNext : List (IndexedEdge st'.numVerts),
           esNext.length = st'.numEdges ∧
           HoldsIndexedEdges st'.edgeBase esNext s'.mem ∧
           IsSimple (edgeEnds (esNext.map IndexedEdge.toWeighted)) ∧
           MSFLiftInv es accIds esNext := by
-  have hr0_pos : 1 ≤ r0 := by omega
   have hmul_b3 : b3.numEdges * r0 ≤ m_prev * r0 := Nat.mul_le_mul_right r0 hm_le_prev
-  have hfit_part : Fits w (s.frontier + 1100 * (es'.length + b3.numVertices + 1)) := by
-    rw [hes'_len]
-    have h1 : s.frontier + 1100 * (b3.numEdges + b3.numVertices + 1) ≤
-        s.frontier + 1100 * m_prev + 201 * n_prev + m_prev * r0 + 1100 := by
-      have ha : 1100 * b3.numEdges ≤ 1100 * m_prev := Nat.mul_le_mul_left 1100 hm_le_prev
-      omega
-    exact hfit.of_le h1
-  have hp := partitionProg_spec (w := w) (n := b3.numVertices) (edgeBase := b3.edgeBase)
-    (maxsize := env.r0) (es := es') (s := s) h16 hwf (by omega) hholds_es'
-    (by rw [hes'_len]; exact hedges_fr) hfit_part hsimp_es'
+  -- Stage 1: `partitionProg` splits the graph into rounds, the remainder `H_rem` and the
+  -- corrupted edges; its specification is stated through the interpreter, so name its run.
+  have hp := partitionProg_spec (es := es') (maxsize := env.r0) h16 hwf (by omega) hholds_es'
+    (by omega) (hfit.of_le (by omega)) hsimp_es'
   dsimp only at hp
   rw [hes'_len] at hp
   generalize h_part : (Memory.spec 0).clientResult s
     (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩) = part at hp
   generalize h_s2 : (Memory.spec 0).clientState s
     (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩) = s₂ at hp
-  rcases hp with ⟨hsafe_p, hv_p, hwf₂, hmod₂, hs2_ge, hs2_fr, hcost_p,
-    hnumComps, hmcLen, hhRemLen, hnConglom, hcm_end, hlm_end, hmc_end, hhr_end, hcg_end,
-    hne_bases, rounds, H_rem, conglomFn, hrounds_len, hhRem_len, hhRem_sub, hperm,
-    hMC_len, hMC_holds, hHR_holds, hcg_mem, _, hcg_rel, hcov, hrounds_meta, hrounds_bounds,
-    hstop, huncorr_rem, hshared_last, huncorr_tree⟩
-  obtain ⟨hcm_ge, hlm_ge, hmc_ge, hhr_ge, hcg_ge⟩ := hne_bases (by omega)
-  have hhRem_len_m : H_rem.length ≤ b3.numEdges := by rw [← hes'_len]; exact hhRem_sub.length_le
-  let fcBase := s₂.frontier
-  let s₃ : Memory.State := ⟨s₂.mem, s₂.frontier + 4 * b3.numVertices⟩
-  have hfit_s3 : Fits w (s₂.frontier + 4 * b3.numVertices) := by
-    have h1 : s₂.frontier + 4 * b3.numVertices ≤
-        s.frontier + 1100 * m_prev + 201 * n_prev + m_prev * r0 + 1100 := by omega
-    exact hfit.of_le h1
-  have hwf₃ : Memory.WellFormed w s₃ := ⟨hfit_s3, hwf₂.mem_fits⟩
-  have htab_s3 : HoldsDTTable r0 env.tableBase s₃.mem :=
-    htab.congr htib fun a ha => hmod₂ a (ha.trans_le htf)
-  have htib_s3 : DTTableInBounds r0 env.tableBase tableFrontier s₃.mem :=
-    htib.mono le_rfl fun a ha => hmod₂ a (ha.trans_le htf)
-  have hfit_ev : Fits w (s₃.frontier + 5 * b3.numEdges + b3.numEdges * r0) := by
-    have h1 : s₃.frontier + 5 * b3.numEdges + b3.numEdges * r0 ≤
-        s.frontier + 1100 * m_prev + 201 * n_prev + m_prev * r0 + 1100 := by
-      dsimp only [s₃]; omega
-    exact hfit.of_le h1
-  have hev := pr02EvalDTLoop_spec (w := w) (r0 := r0) (tableFrontier := tableFrontier)
-    (n := b3.numVertices) (m' := b3.numEdges) (rounds := rounds) (H_rem := H_rem) (es' := es')
-    (tableBase := env.tableBase) (compMetaBase := part.compMetaBase)
-    (liftMetaBase := part.liftMetaBase) (fcBase := fcBase) (s := s₃)
-    h16 hwf₃ hsimp_es' hperm hes'_len.le (by rw [hrounds_len]; exact hnumComps) htab_s3 htib_s3
-    (htf.trans hs2_ge) (by rw [hrounds_len]; exact hcm_end) (by rw [hrounds_len]; exact hlm_end)
-    (by dsimp only [s₃, fcBase]; omega) (hr0_env ▸ hrounds_meta)
-    (fun i => ⟨(hrounds_bounds i).1, (hrounds_bounds i).2.1⟩) hfit_ev
-  dsimp only at hev
-  obtain ⟨hsafe_ev, hev_ft⟩ := hev
-  have hev_r := framedTriple_iff_realization.mp hev_ft
-  generalize h_fcl : (Memory.spec 0).clientResult s₃
-    (pr02EvalDTLoop ⟨rounds.length, env.tableBase, part.compMetaBase, part.liftMetaBase, fcBase⟩) =
-    fcLen at hev_r
-  generalize h_s4 : (Memory.spec 0).clientState s₃
-    (pr02EvalDTLoop ⟨rounds.length, env.tableBase, part.compMetaBase, part.liftMetaBase, fcBase⟩) =
-    s₄ at hev_r
-  rcases hev_r with ⟨-, -, hmod_ev, hfcl_le, hs4_ge, hs4_fr, hwf₄,
-    F_comps, hF_len, hF_flat, hF_holds, hF_msf⟩
-  have hmod₄ : ∀ a < s₃.frontier, a ∉ Set.Ico fcBase (fcBase + 4 * b3.numVertices) →
-      s₄.mem a = s₃.mem a := hmod_ev.2
-  have hHR_holds_s4 : HoldsIndexedEdges part.hRemBase H_rem s₄.mem :=
-    hHR_holds.congr fun a _ ha =>
-      hmod₄ a (by rw [← hhRem_len] at hhr_end; dsimp only [s₃, fcBase]; omega)
-        (by rw [← hhRem_len] at hhr_end; simp only [Set.mem_Ico]; dsimp only [fcBase]; omega)
-  have hcg_mem_s4 : ∀ u : Fin b3.numVertices,
-      s₄.mem (part.conglomBase + u.val) = (conglomFn u).val := fun u =>
-    (hmod₄ _ (by dsimp only [s₃, fcBase]; omega)
-      (by simp only [Set.mem_Ico]; dsimp only [fcBase]; omega)).trans (hcg_mem u)
-  have hfit_hr : Fits w (s₄.frontier + 341 * H_rem.length + 1529 * b3.numVertices + 3) := by
-    have h1 : s₄.frontier + 341 * H_rem.length + 1529 * b3.numVertices + 3 ≤
-        s.frontier + 1100 * m_prev + 201 * n_prev + m_prev * r0 + 1100 := by
-      dsimp only [s₃] at hs4_fr; omega
-    exact hfit.of_le h1
-  have hrem_p := pr02SolveHRemProg_spec (w := w) (n' := b3.numVertices)
-    (nConglom := part.nConglom) (n₀ := n₀) (r0 := r0) (hRemBase := part.hRemBase)
-    (conglomBase := part.conglomBase) (rounds := rounds) (H_rem := H_rem)
-    (conglomFn := conglomFn) (s := s₄) h16 hwf₄ hn_le_n0 hnConglom hr0_log hHR_holds_s4
-    (by rw [← hhRem_len] at hhr_end; dsimp only [s₃, fcBase] at hs4_ge; omega) hcg_mem_s4
-    (by dsimp only [s₃, fcBase] at hs4_ge; omega) hcov hcg_rel
-    (fun i => by
-      rcases hstop i with h1 | h2 | h3
-      · exact Or.inl (hr0_env ▸ h1)
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr h3))
-    hfit_hr
-  dsimp only at hrem_p
-  rw [hhRem_len] at hrem_p
-  obtain ⟨hsafe_hr, hrem_ft⟩ := hrem_p
-  have hrem_r := framedTriple_iff_realization.mp hrem_ft
-  generalize h_hl : (Memory.spec 0).clientResult s₄
-    (pr02SolveHRemProg ⟨part.nConglom, part.hRemBase, part.hRemLen, part.conglomBase⟩) =
-    hl at hrem_r
-  generalize h_s5 : (Memory.spec 0).clientState s₄
-    (pr02SolveHRemProg ⟨part.nConglom, part.hRemBase, part.hRemLen, part.conglomBase⟩) =
-    s₅ at hrem_r
-  rcases hrem_r with ⟨-, -, hmod_hr, hhl_end, hhl_mul, hhl_le_rem, hs5_ge, hs5_fr,
-    hwf₅, H_lift, hHl_len, hHl_holds, hHl_sub, hHl_msf⟩
-  have h96_sum : 96 * (F_comps.flatten.length + H_lift.length +
-      (rounds.flatMap PartitionRoundWitness.corrEdges).length) ≤ 37 * m_prev := by
-    have h1_fc : 4 * F_comps.flatten.length ≤ m_prev := by omega
-    have h2_hl : 96 * H_lift.length ≤ m_prev := by
-      have h2a : H_lift.length * 24 ≤ H_lift.length * r0 := Nat.mul_le_mul_left _ hr0_ge
-      have h2c : H_lift.length * r0 ≤ b3.numVertices := by rw [hHl_len]; exact hhl_mul
-      omega
-    have h3_mc : 8 * (rounds.flatMap PartitionRoundWitness.corrEdges).length ≤ m_prev := by omega
-    omega
-  have hsum_le_es : F_comps.flatten.length + H_lift.length +
-      (rounds.flatMap PartitionRoundWitness.corrEdges).length ≤ m_prev := by omega
-  have hfc_holds_s5 : HoldsIndexedEdges fcBase F_comps.flatten s₅.mem :=
-    hF_holds.congr fun a _ ha2 =>
-      hmod_hr.2 a (by dsimp only [s₃, fcBase] at hs4_ge; rw [hF_flat] at ha2; omega) (by simp)
-  have hMC_holds_s5 : HoldsIndexedEdges part.mcBase
-      (rounds.flatMap PartitionRoundWitness.corrEdges) s₅.mem :=
-    (hMC_holds.congr fun a _ _ =>
-      hmod₄ a (by rw [← hMC_len] at hmc_end; dsimp only [s₃, fcBase]; omega)
-        (by rw [← hMC_len] at hmc_end; simp only [Set.mem_Ico]; dsimp only [fcBase]; omega)).congr
-      fun a _ _ => hmod_hr.2 a
-        (by rw [← hMC_len] at hmc_end; dsimp only [s₃, fcBase] at hs4_ge; omega) (by simp)
-  have hfit_mrg : Fits w (s₅.frontier + 21 * (F_comps.flatten.length + H_lift.length +
-      (rounds.flatMap PartitionRoundWitness.corrEdges).length) + 3 * b3.numVertices + 1) := by
-    have h1 : s₅.frontier + 21 * (F_comps.flatten.length + H_lift.length +
-        (rounds.flatMap PartitionRoundWitness.corrEdges).length) + 3 * b3.numVertices + 1 ≤
-        s.frontier + 1100 * m_prev + 201 * n_prev + m_prev * r0 + 1100 := by
-      dsimp only [s₃] at hs4_fr; omega
-    exact hfit.of_le h1
-  have hmrg := @pr02MergeNextProg_spec w n_orig b3.numVertices part.nConglom fcBase hl.edgeBase
-    part.mcBase es accIds es' rounds H_rem conglomFn F_comps H_lift s₅
-    h16 hwf₅ hinv hperm hcov hcg_rel
-    (fun i => ⟨(hrounds_bounds i).2.2.2.2.2, hshared_last i⟩)
-    huncorr_rem huncorr_tree hF_len (fun i => (hF_msf i).1) (fun i => (hF_msf i).2)
-    hHl_sub hHl_msf hfc_holds_s5 (by dsimp only [s₃, fcBase] at hs4_ge; omega)
-    hHl_holds (by rw [hHl_len]; exact hhl_end)
-    hMC_holds_s5 (by rw [← hMC_len] at hmc_end; dsimp only [s₃, fcBase] at hs4_ge; omega)
-    hfit_mrg
-  dsimp only at hmrg
-  rw [hF_flat, hHl_len, hMC_len] at hmrg
-  obtain ⟨hsafe_mg, hmrg_ft⟩ := hmrg
-  have hmrg_r := framedTriple_iff_realization.mp hmrg_ft
-  generalize h_nxt : (Memory.spec 0).clientResult s₅
-    (pr02MergeNextProg ⟨b3.numVertices, fcBase, fcLen, hl.edgeBase, hl.numEdges, part.mcBase,
-      part.mcLen⟩) = nxt at hmrg_r
-  generalize h_s6 : (Memory.spec 0).clientState s₅
-    (pr02MergeNextProg ⟨b3.numVertices, fcBase, fcLen, hl.edgeBase, hl.numEdges, part.mcBase,
-      part.mcLen⟩) = s₆ at hmrg_r
-  rcases hmrg_r with ⟨-, -, hmod_mg, hnxt_2m, hnxt_n', hnxt_m, _,
-    hnxt_end, hs6_fr, hwf₆, esNext, hnext_len, hnext_holds, hnext_simp, hinv_next⟩
-  have hs6_ge : s₅.frontier ≤ s₆.frontier := hmod_mg.1
-  have hsafe_after : pr02LoopAfterBoruvkaSafe w (env, b3) s := by
-    refine ⟨h16, hsafe_p, ?_⟩
-    rw [h_part, h_s2]
-    refine ⟨hfit_s3, hrounds_len ▸ hsafe_ev, ?_⟩
-    rw [← hrounds_len, h_fcl, h_s4]
-    refine ⟨hsafe_hr, ?_⟩
-    on_goal 1 => rw [h_hl, h_s5]
-    exact hsafe_mg
-  refine ⟨hsafe_after, ?_⟩
+  obtain ⟨hsafe_p, hv_p, hwf₂, hmod₂, hs2_ge, hs2_fr, hcost_p, hnumComps, hmcLen, hhRemLen,
+    hnConglom, hcm_end, hlm_end, hmc_end, hhr_end, hcg_end, hne_bases, rounds, H_rem, conglomFn,
+    hrounds_len, hhRem_len, -, hperm, hMC_len, hMC_holds, hHR_holds, hcg_mem, -, hcg_rel, hcov,
+    hrounds_meta, hrounds_bounds, hstop, huncorr_rem, hshared_last, huncorr_tree⟩ := hp
+  obtain ⟨-, -, hmc_ge, hhr_ge, hcg_ge⟩ := hne_bases (by omega)
   have hp_ft : Memory.FramedTriple w s
       (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩)
-      (memoryCost (partitionProg ⟨b3.numVertices, b3.numEdges, b3.edgeBase, env.r0⟩) s) ∅
-      fun r t => r = part ∧ t = s₂ :=
-    framedTriple_iff_realization.mpr ⟨hv_p, le_rfl, by rw [h_s2]; exact ⟨hs2_ge, fun a ha _ =>
-      hmod₂ a ha⟩, h_part, h_s2⟩
+      (6000 * (b3.numEdges + b3.numVertices)) ∅ fun r t => r = part ∧ t = s₂ :=
+    framedTriple_iff_realization.mpr
+      ⟨hv_p, hcost_p, h_s2 ▸ ⟨hs2_ge, fun a ha _ => hmod₂ a ha⟩, h_part, h_s2⟩
+  -- Stage 2: the decision trees evaluate the components into a block allocated at `s₂.frontier`.
+  have hfit_s3 : Fits w (s₂.frontier + 4 * b3.numVertices) := hfit.of_le (by omega)
+  have hmem₂ : ∀ a < tableFrontier, s₂.mem a = s.mem a := fun a ha => hmod₂ a (ha.trans_le htf)
+  obtain ⟨hsafe_ev, hev⟩ := pr02EvalDTLoop_spec (r0 := r0) (m' := b3.numEdges) (H_rem := H_rem)
+    (fcBase := s₂.frontier) (s := ⟨s₂.mem, s₂.frontier + 4 * b3.numVertices⟩) h16
+    ⟨hfit_s3, hwf₂.mem_fits⟩ hsimp_es' hperm hes'_len.le (hrounds_len ▸ hnumComps)
+    (htab.congr htib hmem₂) (htib.mono le_rfl hmem₂) (htf.trans hs2_ge) (by omega) (by omega)
+    le_rfl (hr0_env ▸ hrounds_meta) (fun i => ⟨(hrounds_bounds i).1, (hrounds_bounds i).2.1⟩)
+    (hfit.of_le (by dsimp only; omega))
+  obtain ⟨fcLen, s₄, h_fcl, h_s4, hev, hmod_ev, hfcl_le, hs4_ge, hs4_fr, hwf₄, F_comps, hF_len,
+    hF_flat, hF_holds, hF_msf⟩ := hev.exists_eq
+  dsimp only at hs4_ge hs4_fr
+  rw [hrounds_len] at hsafe_ev hev h_fcl h_s4
+  have hmem₄ : ∀ a < s₂.frontier, s₄.mem a = s₂.mem a := fun a ha =>
+    hmod_ev.2 a (by dsimp only; omega) (by simp only [Set.mem_Ico]; omega)
+  -- Stage 3: the remainder `H_rem` is solved on the conglomerates.
+  obtain ⟨hsafe_hr, hrem⟩ := pr02SolveHRemProg_spec (n₀ := n₀) (r0 := r0) (rounds := rounds) h16
+    hwf₄ hn_le_n0 hnConglom hr0_log (hHR_holds.congr fun a _ _ => hmem₄ a (by omega)) (by omega)
+    (fun u => (hmem₄ _ (by omega)).trans (hcg_mem u)) (by omega) hcov hcg_rel
+    (fun i => hr0_env ▸ hstop i) (hfit.of_le (by omega))
+  rw [hhRem_len] at hsafe_hr hrem
+  obtain ⟨hl, s₅, h_hl, h_s5, hrem, hmod_hr, hhl_end, hhl_mul, hhl_le_rem, hs5_ge, hs5_fr, hwf₅,
+    H_lift, hHl_len, hHl_holds, hHl_sub, hHl_msf⟩ := hrem.exists_eq
+  have hmem₅ : ∀ a < s₄.frontier, s₅.mem a = s₄.mem a := fun a ha => hmod_hr.2 a ha (by simp)
+  have h24 : hl.numEdges * 24 ≤ hl.numEdges * r0 := Nat.mul_le_mul_left _ hr0_ge
+  -- Stage 4: the forest edges, the lifted remainder and the corrupted edges are merged.
+  obtain ⟨hsafe_mg, hmrg⟩ := pr02MergeNextProg_spec (es := es) (accIds := accIds)
+    (fcBase := s₂.frontier) h16 hwf₅ hinv hperm hcov hcg_rel
+    (fun i => ⟨(hrounds_bounds i).2.2.2.2.2, hshared_last i⟩) huncorr_rem huncorr_tree hF_len
+    (fun i => (hF_msf i).1) (fun i => (hF_msf i).2) hHl_sub hHl_msf
+    (hF_holds.congr fun a _ _ => hmem₅ a (by omega)) (by omega) hHl_holds (by omega)
+    (hMC_holds.congr fun a _ _ => (hmem₅ a (by omega)).trans (hmem₄ a (by omega))) (by omega)
+    (hfit.of_le (by omega))
+  rw [hF_flat, hHl_len, hMC_len] at hsafe_mg hmrg
+  obtain ⟨nxt, s₆, -, -, hmrg, -, hnxt_2m, hnxt_n', hnxt_m, -, hnxt_end, hs6_fr, hwf₆,
+    esNext, hnext_len, hnext_holds, hnext_simp, hinv_next⟩ := hmrg.exists_eq
   have hopt_cur : optDepthMN b3.numEdges b3.numVertices ≤ optDepthMN m_prev n_prev :=
     (optDepthMN_mono_m hm_le_prev).trans (optDepthMN_mono_n (by omega))
-  have hnxt_2m_prev : 2 * nxt.numEdges ≤ m_prev := by
-    rw [← hF_flat, ← hHl_len, ← hMC_len] at hnxt_m; omega
+  have hnxt_2m_prev : 2 * nxt.numEdges ≤ m_prev := by omega
   have hnxt_8n_prev : 8 * nxt.numVertices ≤ n_prev := by omega
-  have hs6_fr_bound :
-      s₆.frontier ≤ s.frontier + 439 * m_prev + 201 * n_prev + m_prev * r0 + 75 := by
-    dsimp only [s₃] at hs4_fr
-    rw [← hF_flat, ← hHl_len, ← hMC_len] at hs6_fr
-    omega
-  rw [hF_flat, hHl_len, hMC_len] at hsum_le_es
-  refine Memory.FramedTriple.weaken (Q₁ := fun r t => Memory.Modifies _ _ t → _) ?_ subset_rfl
-    fun _ _ hq hm => hq hm
-  apply Memory.FramedTriple.drop_fresh
-  eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-  · eapply Memory.FramedTriple.call_eq hp_ft (Set.empty_subset _)
-    eapply Memory.FramedTriple.allocDirty_bind hfit_s3
-    on_goal 1 => rw [← hrounds_len]
-    eapply Memory.FramedTriple.seq hev_ft (by region_omega)
-    on_goal 1 => rw [h_fcl, h_s4]
-    eapply Memory.FramedTriple.seq hrem_ft (Set.empty_subset _)
-    on_goal 1 => rw [h_hl, h_s5]
-    eapply Memory.FramedTriple.seq hmrg_ft (Set.empty_subset _)
-    on_goal 1 => rw [h_nxt, h_s6]
-    exact Memory.FramedTriple.pure (c := 0) fun hm => ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev,
-      hnxt_2m, by dsimp only; omega, hm.1, hs6_fr_bound, hnxt_end, hwf₆,
-      fun a ha => hm.2 a ha (by simp), optDepthMN_halves_potential hnxt_2m_prev hnxt_8n_prev,
-      esNext, hnext_len, hnext_holds, hnext_simp, hinv_next⟩
-  · omega
+  refine ⟨⟨h16, hsafe_p, ?_⟩, ?_⟩
+  · rw [h_part, h_s2]
+    refine ⟨hfit_s3, hsafe_ev, ?_⟩
+    rw [h_fcl, h_s4]
+    refine ⟨hsafe_hr, ?_⟩
+    rw [h_hl, h_s5]
+    exact hsafe_mg
+  unfold pr02LoopAfterBoruvka
+  refine Memory.FramedTriple.drop_fresh <| Memory.FramedTriple.mono (hQ := fun _ _ => id)
+    (Memory.FramedTriple.call_eq hp_ft (Set.empty_subset _) <|
+      Memory.FramedTriple.allocDirty_bind hfit_s3 <|
+      Memory.FramedTriple.call_eq hev (by region_omega) <|
+      Memory.FramedTriple.call_eq hrem (Set.empty_subset _) <|
+      Memory.FramedTriple.call_eq hmrg (Set.empty_subset _) <| Memory.FramedTriple.pure (c := 0)
+      ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev, hnxt_2m, by dsimp only; omega, by omega, hnxt_end,
+        hwf₆, optDepthMN_halves_potential hnxt_2m_prev hnxt_8n_prev, esNext, hnext_len,
+        hnext_holds, hnext_simp, hinv_next⟩) (by omega)
 
 /-! ## Section 2: Outer Loop Body (`pr02LoopBodyProg`) and Framed Potential Specification -/
 
@@ -770,139 +618,75 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
         (∀ j (hj : j < accIds'.length), s'.mem (env.selBuf + j) = accIds'[j].val) ∧
         MSFLiftInv es accIds' esNext := by
   have hsum_le : accIds.length + esCur.length ≤ es.length := hinv.sum_le
-  let bArgs : BoruvkaStageArgs := ⟨nCur, esCur.length, st.edgeBase, env.selBuf, accIds.length⟩
-  have hargs_eq : (⟨st.numVerts, st.numEdges, st.edgeBase, env.selBuf, st.selLen⟩ :
-      BoruvkaStageArgs) = bArgs := by
-    simp only [bArgs, hn_eq, hm_eq, hacc_len]
-  have hsafe_b3 : boruvkaThreeStageProgSafe w bArgs s := by
-    refine ⟨h16, hedges_fr, by dsimp only [bArgs]; omega,
-      hfit.of_le (by dsimp only [bArgs]; omega), fun j hj => ?_⟩
-    obtain ⟨hu, hv, _, _⟩ := hholds j hj
-    exact ⟨hu ▸ (esCur[j]'hj).u.isLt, hv ▸ (esCur[j]'hj).v.isLt⟩
-  have hb3 := boruvkaThreeStageProg_spec (w := w) (n := n_orig) (nCur := nCur)
-    (edgeBase := st.edgeBase) (selBase := env.selBuf) (es := es) (accIds := accIds)
-    (esCur := esCur) (s := s) h16 hwf hholds hedges_fr hacc_mem (by omega) hinv
-    (hfit.of_le (by omega))
-  have hb3_r := framedTriple_iff_realization.mp hb3
-  change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (boruvkaThreeStageProg bArgs)) ∧
-    memoryCost (boruvkaThreeStageProg bArgs) s ≤ 234 * esCur.length + 108 * nCur + 102 ∧
-    _ at hb3_r
-  set b3 := (Memory.spec 0).clientResult s (boruvkaThreeStageProg bArgs)
-  set s₁ := (Memory.spec 0).clientState s (boruvkaThreeStageProg bArgs)
-  rcases hb3_r with ⟨hv_b3, hcost_b3, hmod_b3, hn'_8, hoff_ge, hsum_b3, _, heb'_fr, hs1_fr,
-    hwf₁, acc1, es', hes'_len, hholds_es', hsimp_es', hacc1_len, hacc1_mem, hinv1⟩
-  have hs1_ge : s.frontier ≤ s₁.frontier := hmod_b3.1
-  have hm'_le_m : b3.numEdges ≤ esCur.length := by omega
+  obtain ⟨cont, nV, mE, eb, sl⟩ := st
+  dsimp only at hn_eq hm_eq hacc_len hholds hedges_fr ⊢
+  subst nV mE sl
   have hS0_sub : Set.Ico (env.selBuf + accIds.length) (env.selBuf + accIds.length + esCur.length) ⊆
-      Set.Ico (env.selBuf + st.selLen) (env.selBuf + es.length) := fun x hx => by
+      Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length) := fun x hx => by
     simp only [Set.mem_Ico] at hx ⊢; omega
-  have hmod_b3_S : Memory.Modifies (Set.Ico (env.selBuf + st.selLen) (env.selBuf + es.length))
-      s s₁ := hmod_b3.mono hS0_sub
+  have hsafe_b3 :
+      boruvkaThreeStageProgSafe w ⟨nCur, esCur.length, eb, env.selBuf, accIds.length⟩ s :=
+    ⟨h16, hedges_fr, by dsimp only; omega, hfit.of_le (by dsimp only; omega), hholds.endpoints_lt⟩
+  -- Three Borůvka stages contract the graph and append the selected identifiers.
+  obtain ⟨b3, s₁, h_b3, h_s1, hb3, hmod_b3, hn'_8, hoff_ge, hsum_b3, -, heb'_fr, hs1_fr, hwf₁, acc1,
+    es', hes'_len, hholds_es', hsimp_es', hacc1_len, hacc1_mem, hinv1⟩ :=
+    (boruvkaThreeStageProg_spec (es := es) h16 hwf hholds hedges_fr hacc_mem (by omega) hinv
+      (hfit.of_le (by omega))).exists_eq
   have hmod_tf_s1 : ∀ a < tableFrontier, s₁.mem a = s.mem a := fun a ha =>
-    hmod_b3_S.2 a (ha.trans_le htf) (by simp only [Set.mem_Ico]; omega)
-  have hfit_64 : Fits w 64 := hfit.of_le (by omega)
+    hmod_b3.2 a (ha.trans_le htf) (by simp only [Set.mem_Ico]; omega)
+  have hs1_ge := hmod_b3.1
+  have hm'_le_m : b3.numEdges ≤ esCur.length := by omega
+  have h2mul : 2 * esCur.length * r0 = 2 * (esCur.length * r0) := Nat.mul_assoc _ _ _
   have hfit_mul : 0 < b3.numEdges → 64 < b3.numVertices →
       Fits w (2 * b3.numEdges) ∧ Fits w (b3.numVertices * env.r0) := fun _ _ => by
-    have hmul_b3 : b3.numEdges * r0 ≤ esCur.length * r0 := Nat.mul_le_mul_right r0 hm'_le_m
-    have hmul_n_r0 : b3.numVertices * r0 ≤ 2 * esCur.length * r0 := by
-      have : 2 * esCur.length * r0 = 2 * (esCur.length * r0) := Nat.mul_assoc _ _ _
-      exact Nat.mul_le_mul_right r0 (by omega)
+    have hmul_n_r0 : b3.numVertices * r0 ≤ esCur.length * r0 :=
+      Nat.mul_le_mul_right r0 (by omega)
     rw [hr0_env]
     exact ⟨hfit.of_le (by omega), hfit.of_le (by omega)⟩
-  have hprog_eq : pr02LoopBodyProg (env, st) =
-      (boruvkaThreeStageProg bArgs >>= fun b3' =>
-        if 0 < b3'.numEdges ∧ 64 < b3'.numVertices ∧
-            2 * b3'.numEdges < b3'.numVertices * env.r0 then
-          pr02LoopAfterBoruvka (env, b3')
-        else
-          pure ⟨0, b3'.numVertices, b3'.numEdges, b3'.edgeBase, b3'.selOff⟩) := by
-    simp only [pr02LoopBodyProg, hargs_eq]
+  set prog := pr02LoopBodyProg (env, ⟨cont, nCur, esCur.length, eb, accIds.length⟩)
+  unfold pr02LoopBodyProgSafe
+  dsimp only
+  rw [h_b3, h_s1]
   by_cases hcont : 0 < b3.numEdges ∧ 64 < b3.numVertices ∧ 2 * b3.numEdges < b3.numVertices * env.r0
-  · have hm_pos : 1 ≤ esCur.length := by omega
+  · -- The graph stays large and sparse: a partition round follows.
+    have hm_pos : 1 ≤ esCur.length := by omega
     have hn_gt512 : 512 < nCur := by omega
-    have htab_s1 : HoldsDTTable r0 env.tableBase s₁.mem := htab.congr htib hmod_tf_s1
-    have htib_s1 : DTTableInBounds r0 env.tableBase tableFrontier s₁.mem :=
-      htib.mono le_rfl hmod_tf_s1
-    have htf_s1 : tableFrontier ≤ s₁.frontier := htf.trans hs1_ge
-    have hfit_af : Fits w (s₁.frontier + 1100 * esCur.length + 201 * nCur +
-        esCur.length * r0 + 1100) := by
-      have h2mul : 2 * esCur.length * r0 = 2 * (esCur.length * r0) := Nat.mul_assoc _ _ _
-      exact hfit.of_le (by omega)
-    have hafter := pr02LoopAfterBoruvka_spec (w := w) (n_orig := n_orig) (n₀ := n₀) (r0 := r0)
-      (tableFrontier := tableFrontier) (n_prev := nCur) (m_prev := esCur.length) (es := es)
-      (env := env) (b3 := b3) (accIds := acc1) (es' := es') (s := s₁)
-      h16 hwf₁ hr0_env hr0_ge hr0_log hn'_8 (by omega) (by omega) hm'_le_m hcont.2.1
-      htab_s1 htib_s1 htf_s1 hes'_len hholds_es' heb'_fr hsimp_es' hinv1 hfit_af
-    obtain ⟨hsafe_af, hafter_ft⟩ := hafter
-    have hafter_r := framedTriple_iff_realization.mp hafter_ft
-    set nxt := (Memory.spec 0).clientResult s₁ (pr02LoopAfterBoruvka (env, b3))
-    set s₂ := (Memory.spec 0).clientState s₁ (pr02LoopAfterBoruvka (env, b3))
-    rcases hafter_r with ⟨hv_af, hcost_af, hmod_af, hnxt_cont, hnxt_sel, hnxt_8n, hnxt_2m_prev,
-      hnxt_2m, hnxt_n0, hs2_ge, hs2_fr, hnxt_eb, hwf₂, hmod_s1_s2, hopt_halve,
-      esNext, hnext_len, hnext_holds, hnext_simp, hinv_next⟩
-    refine ⟨⟨h16, hfit_64, hargs_eq.symm ▸ hsafe_b3, ?_, ?_⟩, ?_⟩
-    · rw [hargs_eq]; exact hfit_mul
-    · intro _; rw [hargs_eq]; exact hsafe_af
-    · have hvh : (Memory.spec w).ValidHistory s
-          ((Memory.spec w).clientHistory s (pr02LoopBodyProg (env, st))) := by
-        rw [hprog_eq]; refine validHistory_bind_step hv_b3 ?_
-        rw [ite_eq_left hcont]; exact hv_af
-      have hres_pos : (Memory.spec 0).clientResult s (pr02LoopBodyProg (env, st)) = nxt := by
-        rw [hprog_eq, StateTransitionSpec.clientResult_bind, ite_eq_left hcont]
-      have hst_pos : (Memory.spec 0).clientState s (pr02LoopBodyProg (env, st)) = s₂ := by
-        rw [hprog_eq, StateTransitionSpec.clientState_bind, ite_eq_left hcont]
-      have hcost_body : memoryCost (pr02LoopBodyProg (env, st)) s +
-          (20000 * nxt.numEdges + 5000 * nxt.numVerts +
-            30 * optDepthMN nxt.numEdges nxt.numVerts + 110) ≤
-          20000 * esCur.length + 5000 * nCur + 30 * optDepthMN esCur.length nCur + 110 := by
-        rw [hprog_eq, memoryCost_bind', ite_eq_left hcont]
-        dsimp only [b3, s₁] at hcost_af
-        omega
-      have hmod_all : Memory.Modifies (Set.Ico (env.selBuf + st.selLen) (env.selBuf + es.length))
-          s s₂ := hmod_b3_S.trans (hmod_af.mono (Set.empty_subset _))
-      refine framedTriple_iff_realization.mpr ⟨hvh, by omega, hst_pos ▸ hmod_all, ?_⟩
-      rw [hres_pos, hst_pos]
-      have hmul_nxt_r0 : 2 * nxt.numEdges * r0 ≤ esCur.length * r0 :=
-        Nat.mul_le_mul_right r0 hnxt_2m_prev
-      refine ⟨hmod_all.1, ?_, Or.inr hnxt_cont, fun h => by omega,
-        fun _ => ⟨hm_pos, hnxt_8n, hnxt_2m_prev, hnxt_2m, hnxt_n0⟩, hnxt_n0, by omega, hnxt_eb,
-        hwf₂, fun a ha => (hmod_s1_s2 a (ha.trans_le htf_s1)).trans (hmod_tf_s1 a ha), ?_,
-        acc1, esNext, hnext_len, hnext_holds, hnext_simp, hacc1_len.trans hnxt_sel.symm,
-        fun j hj => (hmod_s1_s2 _ (by have := hinv1.sum_le; omega)).trans (hacc1_mem j hj),
-        hinv_next⟩
-      · simp only [hnxt_cont, ↓reduceIte]
-        have h2mul : 2 * esCur.length * r0 = 2 * (esCur.length * r0) := Nat.mul_assoc _ _ _
-        have h2mul' : 2 * nxt.numEdges * r0 = 2 * (nxt.numEdges * r0) := Nat.mul_assoc _ _ _
-        omega
-      · simp only [hnxt_cont, ↓reduceIte]
-        exact hcost_body
-  · refine ⟨⟨h16, hfit_64, hargs_eq.symm ▸ hsafe_b3, ?_, ?_⟩, ?_⟩
-    · rw [hargs_eq]; exact hfit_mul
-    · intro hc; rw [hargs_eq] at hc; exact absurd hc hcont
-    · have hvh : (Memory.spec w).ValidHistory s
-          ((Memory.spec w).clientHistory s (pr02LoopBodyProg (env, st))) := by
-        rw [hprog_eq]; refine validHistory_bind_step hv_b3 ?_
-        rw [ite_eq_right hcont]; exact validHistory_pure w _ _
-      have hres_exit : (Memory.spec 0).clientResult s (pr02LoopBodyProg (env, st)) =
-          ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ := by
-        rw [hprog_eq, StateTransitionSpec.clientResult_bind, ite_eq_right hcont,
-          StateTransitionSpec.clientResult_pure]
-      have hst_exit : (Memory.spec 0).clientState s (pr02LoopBodyProg (env, st)) = s₁ := by
-        rw [hprog_eq, StateTransitionSpec.clientState_bind, ite_eq_right hcont,
-          StateTransitionSpec.clientState_pure]
-      have hcost_exit : memoryCost (pr02LoopBodyProg (env, st)) s ≤
-          234 * esCur.length + 108 * nCur + 102 := by
-        rw [hprog_eq, memoryCost_bind', ite_eq_right hcont, memoryCost_pure, add_zero]
-        exact hcost_b3
-      refine framedTriple_iff_realization.mpr ⟨hvh, by omega, hst_exit ▸ hmod_b3_S, ?_⟩
-      rw [hres_exit, hst_exit]
-      dsimp only
-      refine ⟨hs1_ge, by simp only [Nat.zero_ne_one, ↓reduceIte, add_zero]; omega,
-        Or.inl rfl, fun _ => ?_, fun h => by simp at h, by omega,
-        hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1,
-        by simp only [Nat.zero_ne_one, ↓reduceIte, add_zero]; omega,
-        acc1, es', hes'_len, hholds_es', hsimp_es', hacc1_len, hacc1_mem, hinv1⟩
-      rw [← hr0_env]; omega
+    obtain ⟨hsafe_af, hafter⟩ := pr02LoopAfterBoruvka_spec (n₀ := n₀) (n_prev := nCur)
+      (m_prev := esCur.length) h16 hwf₁ hr0_env hr0_ge hr0_log hn'_8 (by omega) (by omega)
+      hm'_le_m hcont.2.1 (htab.congr htib hmod_tf_s1) (htib.mono le_rfl hmod_tf_s1)
+      (htf.trans hs1_ge) hes'_len hholds_es' heb'_fr hsimp_es' hinv1 (hfit.of_le (by omega))
+    obtain ⟨nxt, s₂, -, -, hafter, hmod_af, hnxt_cont, hnxt_sel, hnxt_8n, hnxt_2m_prev, hnxt_2m,
+      hnxt_n0, hs2_fr, hnxt_eb, hwf₂, hopt_halve, esNext, hnext_len, hnext_holds, hnext_simp,
+      hinv_next⟩ := hafter.exists_eq
+    have hT : Memory.FramedTriple w s prog _ _ fun r t => r = nxt ∧ t = s₂ :=
+      Memory.FramedTriple.call_eq hb3 hS0_sub (by
+        dsimp only; rw [ite_eq_left hcont]; exact hafter.frame_mono (Set.empty_subset _))
+    have hcost := (framedTriple_iff_realization.mp hT).2.1
+    have hmem₂ : ∀ a < s₁.frontier, s₂.mem a = s₁.mem a := fun a ha => hmod_af.2 a ha (by simp)
+    have hmul_nxt_r0 : 2 * nxt.numEdges * r0 ≤ esCur.length * r0 :=
+      Nat.mul_le_mul_right r0 hnxt_2m_prev
+    refine ⟨⟨h16, hfit.of_le (by omega), hsafe_b3, hfit_mul, fun _ => hsafe_af⟩,
+      hT.mono (by omega) fun r t ⟨hr, ht⟩ => ?_⟩
+    subst r t
+    simp only [ite_eq_left hnxt_cont]
+    refine ⟨hs1_ge.trans hmod_af.1, by omega, Or.inr hnxt_cont, fun h => by omega,
+      fun _ => ⟨hm_pos, hnxt_8n, hnxt_2m_prev, hnxt_2m, hnxt_n0⟩,
+      hnxt_n0, by omega, hnxt_eb, hwf₂, fun a ha => (hmem₂ a (by omega)).trans (hmod_tf_s1 a ha),
+      by omega, acc1, esNext, hnext_len, hnext_holds, hnext_simp, hacc1_len.trans hnxt_sel.symm,
+      fun j hj => (hmem₂ _ (by have := hinv1.sum_le; omega)).trans (hacc1_mem j hj), hinv_next⟩
+  · -- The graph is small or dense: the loop stops after the Borůvka stages.
+    have hT : Memory.FramedTriple w s prog _ _ fun r t =>
+        r = ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ ∧ t = s₁ :=
+      Memory.FramedTriple.call_eq hb3 hS0_sub (by
+        dsimp only; rw [ite_eq_right hcont]; exact Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩)
+    have hcost := (framedTriple_iff_realization.mp hT).2.1
+    refine ⟨⟨h16, hfit.of_le (by omega), hsafe_b3, hfit_mul, fun hc => absurd hc hcont⟩,
+      hT.mono (by omega) fun r t ⟨hr, ht⟩ => ?_⟩
+    subst r t
+    simp only [Nat.zero_ne_one, ↓reduceIte, add_zero]
+    refine ⟨hs1_ge, by omega, Or.inl trivial, fun _ => ?_, fun h => by simp at h, by omega,
+      hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, by omega, acc1, es', hes'_len, hholds_es', hsimp_es',
+      hacc1_len, hacc1_mem, hinv1⟩
+    rw [← hr0_env]; omega
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

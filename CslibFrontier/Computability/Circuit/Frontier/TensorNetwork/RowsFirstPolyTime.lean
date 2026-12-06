@@ -60,18 +60,18 @@ network. -/
 theorem rowsFirst_polyTime :
     ComputableInPolyTime
       (fun ((r, d) : ℕ × DescribedNetwork T) => decide (d.IsRowsFirstBipartite r))
-      (encPair encNat (encDescribed encT)) encBool := by
+      (encProd encNat (encDescribed encT)) encBool := by
   have hr := ComputableInPolyTime.fst encNat (encDescribed encT)
   have hm : ComputableInPolyTime (fun G : ℕ × DescribedNetwork T => G.2.numEdges)
-      (encPair encNat (encDescribed encT)) encUnary :=
+      (encProd encNat (encDescribed encT)) encUnary :=
     numEdges_polyTime.comp (ComputableInPolyTime.snd _ _)
   have hvs : ComputableInPolyTime (fun G : ℕ × DescribedNetwork T => G.2.vertices)
-      (encPair encNat (encDescribed encT)) (encList (encPair (encList encNat) encT)) :=
+      (encProd encNat (encDescribed encT)) (encList (encProd (encList encNat) encT)) :=
     vertices_polyTime.comp (ComputableInPolyTime.snd _ _)
   -- Ports in range.
   have h1 : ComputableInPolyTime (fun G : ℕ × DescribedNetwork T =>
       G.2.vertices.all (fun v => v.1.all fun i => decide (i < G.2.numEdges)))
-      (encPair encNat (encDescribed encT)) encBool := by
+      (encProd encNat (encDescribed encT)) encBool := by
     refine ComputableInPolyTime.allWithInput hvs ?_
     refine ComputableInPolyTime.allWithInput (ComputableInPolyTime.snd _ _).fst' ?_
     exact ComputableInPolyTime.binary_lt' (ComputableInPolyTime.snd _ _)
@@ -82,18 +82,18 @@ theorem rowsFirst_polyTime :
   have htake := ComputableInPolyTime.listTakeWithInput hvs hcap
   have hdrop := ComputableInPolyTime.listDropWithInput hvs hcap
   have hflat {l : ℕ × DescribedNetwork T → List (List ℕ × T)}
-      (hl : ComputableInPolyTime l (encPair encNat (encDescribed encT))
-        (encList (encPair (encList encNat) encT))) :
-      ComputableInPolyTime (fun G => (l G).flatMap Prod.fst) (encPair encNat (encDescribed encT))
+      (hl : ComputableInPolyTime l (encProd encNat (encDescribed encT))
+        (encList (encProd (encList encNat) encT))) :
+      ComputableInPolyTime (fun G => (l G).flatMap Prod.fst) (encProd encNat (encDescribed encT))
         (encList encNat) :=
     ComputableInPolyTime.flatMapWithInput (f := fun _ v => v.1) hl (by fun_prop)
   have hcount {l : ℕ × DescribedNetwork T → List ℕ}
-      (hl : ComputableInPolyTime l (encPair encNat (encDescribed encT)) (encList encNat)) :
+      (hl : ComputableInPolyTime l (encProd encNat (encDescribed encT)) (encList encNat)) :
       ComputableInPolyTime (fun p : (ℕ × DescribedNetwork T) × ℕ =>
         decide ((l p.1).count p.2 = 1))
-        (encPair (encPair encNat (encDescribed encT)) encUnary) encBool := by
+        (encProd (encProd encNat (encDescribed encT)) encUnary) encBool := by
     have hc := ComputableInPolyTime.countPWithInput (test := fun p a => decide (a = p.2))
-      (hl.comp (ComputableInPolyTime.fst (encPair encNat (encDescribed encT)) encUnary))
+      (hl.comp (ComputableInPolyTime.fst (encProd encNat (encDescribed encT)) encUnary))
       (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
         (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)))
     refine (ComputableInPolyTime.decide_eq' hc (ComputableInPolyTime.const 1)).of_enc_eq
@@ -105,7 +105,7 @@ theorem rowsFirst_polyTime :
         decide (((G.2.vertices.take (min G.2.vertices.length G.1)).flatMap Prod.fst).count i =
           1) &&
           decide (((G.2.vertices.drop (min G.2.vertices.length G.1)).flatMap Prod.fst).count i =
-            1))) (encPair encNat (encDescribed encT)) encBool :=
+            1))) (encProd encNat (encDescribed encT)) encBool :=
     ComputableInPolyTime.allWithInput (ComputableInPolyTime.range.comp hm)
       (ComputableInPolyTime.bool_and.comp ((hcount (hflat htake)).prod (hcount (hflat hdrop))))
   refine (ComputableInPolyTime.bool_and.comp (h1.prod h2)).of_enc_eq fun ⟨r, d⟩ => ?_

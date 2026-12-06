@@ -17,18 +17,12 @@ public import CslibFrontier.Algorithms.WordRAM.Schoening.TrialCount
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
@@ -48,17 +42,17 @@ single-trial success bound for Schöning's local search under exact uniform clau
 and `Cslib.Algorithms.WordRAM.Schoening` realizes the amplified algorithm on the randomized word
 RAM [Schoening1999].
 
-A strict fair-coin multitape Turing machine (`Turing.MultiTapePTM`) draws only fair bits rather than
-exact uniform residues modulo non-power-of-two clause lengths `m ≤ k`. Reducing `w` fair bits modulo
-`m` (`Cslib.ProbComp.sampleModNat w m`) hits every residue `i < m` at least `2 ^ w / m` times, so
-each transition dominates `(1 - k / 2 ^ w)` times the ideal uniform transition. Choosing
-`w = 2 n + k + 3` (`O(n)` fair bits per step, `O(n ^ 2)` per trial) keeps the `3 n`-step
-multiplicative loss `(1 - k / 2 ^ w) ^ (3 n) ≥ 1 / 2`, preserving the `((2 (k - 1)) / k) ^ n`
-exponential base without rejection loops.
+A strict fair-coin multitape Turing machine (`Turing.MultiTapePTM`) implements literal selection
+by reducing `w` fair bits modulo the clause length `m ≤ k` (`Cslib.ProbComp.sampleModNat w m`).
+Every residue `i < m` has at least `⌊2 ^ w / m⌋` preimages, so each transition dominates
+`(1 - k / 2 ^ w)` times the ideal uniform transition. At `w = 2 n + k + 3`, the `3 n`-step
+probability factor `(1 - k / 2 ^ w) ^ (3 n)` is at least `1 / 2`. For fixed `k` this costs
+`O(n)` fair bits per step and `O(n ^ 2)` per trial. There are no rejection loops.
 
-Running `2 * schoeningTrials k φ.numVars c` independent restarts via the binary-counter compiler
-`Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one finite-control
-fair-coin `MultiTapePTM` on `encCNF` that:
+The binary countdown allows up to `2 * schoeningTrials k φ.numVars c` independent trials.
+Each iteration runs a fresh trial until the first success, after which it keeps the successful
+result. The compiler `Cslib.Probability.IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary` gives one
+finite-control fair-coin `MultiTapePTM` on `encCNF` that:
 
 * halts on every branch within `O(((2 (k - 1)) / k) ^ n * (L + 1) ^ E)` steps
   (`n = φ.numVars`, `L = (encCNF φ).length`),
@@ -75,17 +69,21 @@ fair-coin `MultiTapePTM` on `encCNF` that:
 
 ## Main results
 
-* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: `w = 2 |V| + k + 3` fair
-  bits per step preserve at least half of the ideal single-trial success probability.
+* `Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial`: if every clause has length
+  at most `k`, using `w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal
+  single-trial success probability.
 * `Cslib.Complexity.Schoening.isPPTOn_schoeningTrialProg`: the single-trial program on `encCNF` is
   strict PPT.
 * `Cslib.Complexity.Schoening.computableInPolyTime_two_mul_schoeningTrials`: the binary trial count
   `2 * schoeningTrials k φ.numVars c` is computable in polynomial time into `encNat`.
-* `Cslib.Complexity.Schoening.exists_multiTapePTM_KSAT`: sub-`2 ^ n` worst-case halting time,
-  polynomial workspace, zero false positives, and `1 - exp (-c)` soundness on `KSAT k` (`k ≥ 3`).
+* `Cslib.Complexity.Schoening.exists_multiTapePTM_KSAT`: every branch halts within the stated
+  exponential bound with polynomial input overhead, uses polynomial workspace, and rejects
+  outside `KSAT k` with probability one. On `KSAT k` it accepts with probability at least
+  `1 - exp (-c)`.
 * `Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_KSAT`,
   `Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_ThreeSAT`: bounded-error
-  multitape `k`-SAT and `3`-SAT deciders (`((2 (k - 1)) / k) ^ n` and `(4 / 3) ^ n`).
+  multitape `k`-SAT and `3`-SAT deciders with exponential bases `2 (k - 1) / k` and `4 / 3`,
+  respectively, both with polynomial encoded-input overhead.
 
 ## References
 
@@ -231,8 +229,9 @@ private theorem half_le_bernoulli_factor (n k : ℕ) :
   push_cast at hbern
   linarith [show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
 
-/-- **Fair-coin Schöning trial domination.** Using `w = 2 |V| + k + 3` fair bits per step preserves
-at least half of the ideal single-trial success probability. -/
+/-- **Fair-coin Schöning trial domination.** If every clause has length at most `k`, using
+`w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal single-trial success
+probability. -/
 theorem half_mul_succeedProb_trial_le_fairTrial [Fintype V] {k : ℕ} {φ : CNF V}
     (hlen : ∀ c ∈ φ, c.length ≤ k) :
     (1 / 2 : ℝ) * succeedProb φ (trial φ) ≤
@@ -318,58 +317,35 @@ clause of `φ` is empty or longer than `k`; otherwise runs `schoeningBodyProg k 
 noncomputable def schoeningTrialProg (k : ℕ) (φ : CNF ℕ) : ProbComp Bool :=
   if guardKSAT k φ then schoeningBodyProg k φ else pure false
 
-private theorem computableInPolyTime_guardKSAT (k : ℕ) :
-    ComputableInPolyTime (guardKSAT k) encCNF encBool := by
-  unfold guardKSAT
-  fun_prop
-
+@[local fun_prop]
 private theorem computableInPolyTime_firstUnsatClauseBits :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => firstUnsatClauseBits p.1 p.2)
-      (encPair (encCNFOver encUnary) encBits) (encClause encUnary) := by
-  unfold firstUnsatClauseBits bitsAssign
-  fun_prop
+      (encProd (encCNFOver encUnary) encBits) (encClause encUnary) := by
+  polytime [firstUnsatClauseBits, bitsAssign]
 
 private theorem computableInPolyTime_flipBitAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => flipBitAt p.1 p.2)
-      (encPair encBits encUnary) encBits := by
+      (encProd encBits encUnary) encBits := by
   unfold flipBitAt
-  exact ComputableInPolyTime.listToBits.comp (by fun_prop)
+  exact ComputableInPolyTime.listToBits.comp (by polytime)
 
 private theorem isPPTOn_walkStepBits :
-    IsPPTOn (encPair (encPair (encCNFOver encUnary) encUnary) encBits) encBits
+    IsPPTOn (encProd (encProd (encCNFOver encUnary) encUnary) encBits) encBits
       (fun p : (CNF ℕ × ℕ) × List Bool => walkStepBits p.1.1 p.1.2 p.2) := by
-  let InEnc := encPair (encPair (encCNFOver encUnary) encUnary) encBits
-  have hc : ComputableInPolyTime
-      (fun p : (CNF ℕ × ℕ) × List Bool => firstUnsatClauseBits p.1.1 p.2)
-      InEnc (encClause encUnary) :=
-    computableInPolyTime_firstUnsatClauseBits.comp
-      (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
-  have hempty : ComputableInPolyTime
-      (fun p : (CNF ℕ × ℕ) × List Bool => (firstUnsatClauseBits p.1.1 p.2).isEmpty)
-      InEnc encBool := (ComputableInPolyTime.listIsEmpty' (encPair encUnary encBool)).comp hc
-  have hw : ComputableInPolyTime (fun p : (CNF ℕ × ℕ) × List Bool => p.1.2) InEnc encUnary := by
-    fun_prop
-  have hclen_unary : ComputableInPolyTime
-      (fun p : (CNF ℕ × ℕ) × List Bool => (firstUnsatClauseBits p.1.1 p.2).length)
-      InEnc encUnary := Clause.computableInPolyTime_length hc
+  let InEnc := encProd (encProd (encCNFOver encUnary) encUnary) encBits
   have hmod : IsPPTOn InEnc encNat
       (fun p : (CNF ℕ × ℕ) × List Bool =>
         ProbComp.sampleModNat p.1.2 (firstUnsatClauseBits p.1.1 p.2).length) :=
-    isPPTOn_sampleModNat hw (ComputableInPolyTime.unary_to_binary.comp hclen_unary)
+    isPPTOn_sampleModNat (by polytime) (ComputableInPolyTime.unary_to_binary.comp (by polytime))
   have hpost : ComputableInPolyTime
       (fun q : ((CNF ℕ × ℕ) × List Bool) × ℕ =>
         let c := firstUnsatClauseBits q.1.1.1 q.1.2
         flipBitAt q.1.2 (c.getD (min c.length q.2) (0, false)).1)
-      (encPair InEnc encNat) encBits := by
-    have hv := (ComputableInPolyTime.fst encUnary encBool).comp
-      (ComputableInPolyTime.listGetDWithInput (hc.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.binary_min_unary'
-          (hclen_unary.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _))
-        (0, false))
-    exact computableInPolyTime_flipBitAt.comp
-      (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).prod hv)
-  refine IsPPTOn.cond hempty (ComputableInPolyTime.snd _ _).isPPTOn ?_
+      (encProd InEnc encNat) encBits :=
+    computableInPolyTime_flipBitAt.comp <| ComputableInPolyTime.prod (by polytime)
+      (ComputableInPolyTime.listGetDWithInput (by polytime)
+        (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)) (0, false)).fst'
+  refine IsPPTOn.cond (by polytime) (by ppt) ?_
   simpa only [bind_pure_comp] using hmod.map_with hpost
 
 private theorem length_eq_of_mem_support_walkStepBits {ψ : CNF ℕ} {w : ℕ} {bits next : List Bool}
@@ -384,82 +360,33 @@ private theorem length_eq_of_mem_support_walkStepBits {ψ : CNF ℕ} {w : ℕ} {
     obtain ⟨_, _, rfl⟩ := hnext
     exact length_flipBitAt bits _
 
-private theorem isPPTOn_iterateBitsOfStep {P : Type} (encP : P ↪ List Bool)
-    {stepFn : P → List Bool → ProbComp (List Bool)}
-    (hstepFn : IsPPTOn (encPair encP encBits) encBits (fun q => stepFn q.1 q.2))
-    (hlen_eq : ∀ p bits next, next ∈ (ProbComp.eval (stepFn p bits)).support →
-      next.length = bits.length) :
-    IsPPTOn (encPair (encPair encP encUnary) encBits) encBits
-      (fun x : (P × ℕ) × List Bool => OracleComp.iterate x.1.2 (stepFn x.1.1) x.2) := by
-  let encIn := encPair (encPair encP encUnary) encBits
-  have hparam : ComputableInPolyTime (fun q : ((P × ℕ) × List Bool) × List Bool => (q.1.1.1, q.2))
-      (encPair encIn encBits) (encPair encP encBits) := by
-    fun_prop
-  exact (IsPPTOn.iterateWith_spec
-    (input := encIn) (stateEncoding := encBits)
-    (initial := Prod.snd) (count := fun x => x.1.2)
-    (step := fun x bits => stepFn x.1.1 bits)
-    (by fun_prop) (ComputableInPolyTime.snd _ _) (hstepFn.preprocess hparam)
-    (fun x _ bits => bits.length = x.2.length) (fun _ => rfl)
-    (fun x _ _ _ hlen _ hnext => (hlen_eq x.1.1 _ _ hnext).trans hlen)
-    (size := fun x => (encIn x).length) PolyBounded.self
-    (fun x _ bits _ hlen => by
-      change bits.length ≤ (encIn x).length
-      rw [hlen, length_encPair]; exact Nat.le_add_left _ _)).1
-
 private theorem isPPTOn_walkLoopPair (k : ℕ) :
-    IsPPTOn (encPair encCNF encBits) encBits
+    IsPPTOn (encProd encCNF encBits) encBits
       (fun p : CNF ℕ × List Bool =>
         OracleComp.iterate (3 * p.1.numVars)
           (walkStepBits p.1.denseRelabel (2 * p.1.numVars + k + 3)) p.2) := by
-  have hgen := isPPTOn_iterateBitsOfStep (encPair (encCNFOver encUnary) encUnary)
-    (stepFn := fun pw : CNF ℕ × ℕ => walkStepBits pw.1 pw.2)
-    isPPTOn_walkStepBits (fun _ _ _ hnext => length_eq_of_mem_support_walkStepBits hnext)
-  have hn : ComputableInPolyTime (CNF.numVars (V := ℕ)) encCNF encUnary :=
-    SAT.computableInPolyTime_numVars
-  have hw : ComputableInPolyTime (fun φ : CNF ℕ => 2 * φ.numVars + k + 3) encCNF encUnary :=
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 2) hn) (.const k))
-      (.const 3)
-  have hφ := ComputableInPolyTime.fst encCNF encBits
-  exact hgen.preprocess
-    ((((((CNF.computableInPolyTime_denseRelabel_unary encNat).comp hφ).prod (hw.comp hφ)).prod
-      ((ComputableInPolyTime.unary_mul' (.const 3) hn).comp hφ))).prod
-      (ComputableInPolyTime.snd encCNF encBits))
-
-private theorem computableInPolyTime_evalDensePair :
-    ComputableInPolyTime
-      (fun q : CNF ℕ × List Bool => CNF.eval (bitsAssign q.2) q.1.denseRelabel)
-      (encPair encCNF encBits) encBool :=
-  CNF.computableInPolyTime_eval
-    ((CNF.computableInPolyTime_denseRelabel_unary encNat).comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.bitsGetDWithInput
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _) false)
-
-private theorem isPPTOn_schoeningBodyProg (k : ℕ) :
-    IsPPTOn encCNF encBool (schoeningBodyProg k) := by
-  have hwalk : IsPPTOn encCNF encBits
-      (fun φ : CNF ℕ => do
-        let bits₀ ← BitString.sampleList φ.numVars
-        OracleComp.iterate (3 * φ.numVars)
-          (walkStepBits φ.denseRelabel (2 * φ.numVars + k + 3)) bits₀) :=
-    (isPPTOn_sampleList.preprocess SAT.computableInPolyTime_numVars).bind_with
-      (isPPTOn_walkLoopPair k)
-  refine (hwalk.map_with (f := fun φ bits => CNF.eval (bitsAssign bits) φ.denseRelabel)
-    computableInPolyTime_evalDensePair).congr fun φ => ?_
-  dsimp only [schoeningBodyProg]
-  rw [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun bits₀ _ => ?_
-  rw [PMF.map, ProbComp.eval_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun bitsF _ => ?_
-  rw [Function.comp_apply, ProbComp.eval_pure]
+  have := CNF.computableInPolyTime_denseRelabel_unary encNat
+  have hstep : IsPPTOn (encProd (encProd encCNF encBits) encBits) encBits
+      (fun q : (CNF ℕ × List Bool) × List Bool =>
+        walkStepBits q.1.1.denseRelabel (2 * q.1.1.numVars + k + 3) q.2) :=
+    isPPTOn_walkStepBits.preprocess
+      (prepare := fun q : (CNF ℕ × List Bool) × List Bool =>
+        ((q.1.1.denseRelabel, 2 * q.1.1.numVars + k + 3), q.2)) (by polytime)
+  refine IsPPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime) hstep
+    (growth := fun _ => 0) (PolyBounded.const 0) fun p s next hnext => ?_
+  simp only [encBits_apply, Nat.add_zero, length_eq_of_mem_support_walkStepBits hnext, le_rfl]
 
 /-- **Strict PPT certificate for one Schöning trial on `CNF ℕ` (`encCNF`).** -/
 theorem isPPTOn_schoeningTrialProg (k : ℕ) :
-    IsPPTOn encCNF encBool (schoeningTrialProg k) :=
-  IsPPTOn.cond (computableInPolyTime_guardKSAT k) (isPPTOn_schoeningBodyProg k)
-    (ComputableInPolyTime.const (encIn := encCNF) false).isPPTOn
+    IsPPTOn encCNF encBool (schoeningTrialProg k) := by
+  have hguard : ComputableInPolyTime (guardKSAT k) encCNF encBool := by polytime [guardKSAT]
+  have hloop := isPPTOn_walkLoopPair k
+  have heval : ComputableInPolyTime
+      (fun q : CNF ℕ × List Bool => CNF.eval (bitsAssign q.2) q.1.denseRelabel)
+      (encProd encCNF encBits) encBool := by
+    have := CNF.computableInPolyTime_denseRelabel_unary encNat
+    exact CNF.computableInPolyTime_eval (by polytime) (by polytime [bitsAssign])
+  ppt [schoeningTrialProg, schoeningBodyProg]
 
 /-! ### Connecting `schoeningTrialProg` to `fairTrial` on `CNF (Fin φ.numVars)` -/
 
@@ -738,16 +665,7 @@ time. -/
 theorem computableInPolyTime_two_mul_schoeningTrials {k : ℕ} (hk : 3 ≤ k) (c : ℕ) :
     ComputableInPolyTime (fun φ : CNF ℕ => 2 * schoeningTrials k φ.numVars c) encCNF encNat := by
   simp_rw [schoeningTrials_eq hk]
-  open ComputableInPolyTime in
-  have hn_u : ComputableInPolyTime (CNF.numVars (V := ℕ)) encCNF encUnary :=
-    SAT.computableInPolyTime_numVars
-  have h3n1 := binary_add' (binary_mul' (.const 3) (unary_to_binary.comp hn_u)) (.const 1)
-  have hden := binary_mul' (binary_pow' (.const k) hn_u) (.const ((k - 1) ^ (k - 3)))
-  have hnum := binary_sub' (binary_add'
-    (binary_mul' (binary_mul' h3n1 (binary_pow' (.const (2 * (k - 1))) hn_u))
-      (.const (k ^ (k - 3))))
-    hden) (.const 1)
-  exact binary_mul' (.const 2) (binary_mul' (binary_div' hnum hden) (.const c))
+  polytime
 
 private theorem numVars_le_length_encCNF (φ : CNF ℕ) :
     φ.numVars ≤ (encCNF φ).length := by
@@ -824,7 +742,8 @@ and confidence parameter `c : ℕ`, there exist a finite-control fair-coin `Mult
 
 1. **Deterministic worst-case halting:** every branch halts within `T φ` steps
    (`machine.toNTM.RunsInTime (encCNF φ) (T φ)`),
-2. **Sub-`2 ^ n` runtime:** `(T φ : ℝ) ≤ C * (((2 * (k - 1)) / k) ^ n * (L + 1) ^ E)`,
+2. **Exponential running time with polynomial encoded-input overhead:**
+   `(T φ : ℝ) ≤ C * (((2 * (k - 1)) / k) ^ n * (L + 1) ^ E)`,
 3. **Polynomial workspace:** `machine.toNTM.RunsInSpace (encCNF φ) (C * (L + 1) ^ E)`,
 4. **Zero false positives:** if `φ ∉ KSAT k`, `ProbComp.eval (machine.runClosed (T φ) (encCNF φ)) =
    PMF.pure [false]`,
@@ -855,7 +774,8 @@ theorem exists_multiTapePTM_KSAT {k : ℕ} (hk : 3 ≤ k) (c : ℕ) :
     fun φ => C₀ * ((2 * schoeningTrials k φ.numVars c + 1) * ((encCNF φ).length + 1) ^ E₀),
     C₀ * (18 * c + 1), E₀ + 1, fun φ => ?_⟩
   obtain ⟨hhalt, heval, hspace₀⟩ := hM φ
-  refine ⟨hhalt, machine.runsInTime_toNTM hhalt, by simpa using schoening_clock_le hk c C₀ E₀ φ,
+  refine ⟨hhalt, machine.runsInTime_toNTM_iff.mpr hhalt,
+    by simpa using schoening_clock_le hk c C₀ E₀ φ,
     fun p => (hspace₀ p).trans (Nat.mul_le_mul (Nat.le_mul_of_pos_right _ (by omega))
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _))),
     fun hnot => by rw [heval, eval_iterate_repeatAnyStep_eq_pure_false _ _
@@ -892,7 +812,8 @@ theorem exists_decidesWithBoundedErrorInTime_KSAT {k : ℕ} (hk : 3 ≤ k) :
   · rw [show indicator (KSAT k) φ = false by simp [indicator, hmem], hno hmem, PMF.pure_apply_self]
     rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl ENNReal.ofNat_ne_top)]; norm_num
 
-/-- **Schöning's `(4 / 3) ^ n` bounded-error multitape `3`-SAT decider.** -/
+/-- Schöning's bounded-error multitape `3`-SAT decider has running time bounded by
+`(4 / 3) ^ n` times a polynomial in the encoded input length. -/
 theorem exists_decidesWithBoundedErrorInTime_ThreeSAT :
     ∃ (K : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM K Bool Control) (T : CNF ℕ → ℕ) (C E : ℕ),

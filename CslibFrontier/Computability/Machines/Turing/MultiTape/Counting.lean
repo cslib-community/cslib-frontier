@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equivalence
+import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Option
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Labelled branches of counting machines
@@ -69,6 +71,12 @@ namespace MultiTapeCTM
 
 variable {k : ℕ} {Symbol State : Type*} {input : List Symbol}
 
+/-- The ordered transition occurrences at a running local view. -/
+def localActions (machine : MultiTapeCTM k Symbol State) (state : State)
+    (symbol : Option Symbol) (work : Fin k → Option Symbol) :
+    List (Turing.Action k Symbol State) :=
+  (machine.tr state symbol work Empty.elim).map MultiTapeMachine.Action.emptyOracleEquiv
+
 /-- The live transition occurrences, in their specified order. A halted state has no choices. -/
 def actions (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symbol State input) :
     List (Turing.Action k Symbol State) :=
@@ -114,11 +122,8 @@ def lts (machine : MultiTapeCTM k Symbol State) (input : List Symbol) :
 
 /-- Replay actual transitions, with no implicit padding after halting. -/
 def runBranch (machine : MultiTapeCTM k Symbol State) :
-    Cfg k Symbol State input → List ℕ → Option (Cfg k Symbol State input)
-  | cfg, [] => some cfg
-  | cfg, index :: rest => do
-      let next ← machine.step? cfg index
-      machine.runBranch next rest
+    Cfg k Symbol State input → List ℕ → Option (Cfg k Symbol State input) :=
+  fun cfg choices => choices.foldlM machine.step? cfg
 
 @[simp]
 theorem runBranch_nil (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symbol State input) :
@@ -132,12 +137,8 @@ theorem runBranch_cons (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symb
 /-- Replay is exactly the existing LTS multistep relation, with the occurrence labels retained. -/
 theorem runBranch_eq_some_iff (machine : MultiTapeCTM k Symbol State)
     (cfg final : Cfg k Symbol State input) (choices : List ℕ) :
-    machine.runBranch cfg choices = some final ↔ (machine.lts input).MTr cfg choices final := by
-  induction choices generalizing cfg with
-  | nil => simp [runBranch, Cslib.LTS.MTr.nil_iff]
-  | cons index rest ih =>
-    simp only [runBranch_cons, Option.bind_eq_some_iff, Cslib.LTS.MTr.cons_iff, lts]
-    exact exists_congr fun next => and_congr_right fun _ => ih next
+    machine.runBranch cfg choices = some final ↔ (machine.lts input).MTr cfg choices final :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr machine.step? cfg final choices
 
 theorem actions_of_halted (machine : MultiTapeCTM k Symbol State)
     {cfg : Cfg k Symbol State input} (h : cfg.Halted) : machine.actions cfg = [] := by
@@ -160,11 +161,8 @@ theorem runBranch_of_halted (machine : MultiTapeCTM k Symbol State)
 theorem runBranch_append (machine : MultiTapeCTM k Symbol State)
     (cfg : Cfg k Symbol State input) (first second : List ℕ) :
     machine.runBranch cfg (first ++ second) =
-      (machine.runBranch cfg first).bind (fun next => machine.runBranch next second) := by
-  induction first generalizing cfg with
-  | nil => rfl
-  | cons index rest ih =>
-    simp only [List.cons_append, runBranch_cons, ih, Option.bind_assoc]
+      (machine.runBranch cfg first).bind (fun next => machine.runBranch next second) :=
+  List.foldlM_append
 
 /-- Enumerate first-halting traces of at most the supplied number of actual transitions. -/
 def branches (machine : MultiTapeCTM k Symbol State) :
@@ -191,14 +189,14 @@ theorem step?_eq_some_iff (machine : MultiTapeCTM k Symbol State)
         (machine.actions cfg)[index].apply cfg = final := by
   simp [step?, Option.map_eq_some_iff, List.getElem?_eq_some_iff]
 
-/-- Before halting, a step of the unlabelled machine is precisely a valid occurrence. -/
-theorem step_toNTM_iff (M : MultiTapeCTM k Symbol State)
-    {cfg next : Cfg k Symbol State input} (hrun : ¬cfg.Halted) :
-    M.toNTM.Step cfg next ↔ ∃ i, M.step? cfg i = some next := by
+private theorem runningStep_iff (M : MultiTapeCTM k Symbol State)
+    {cfg next : Cfg k Symbol State input} :
+    (¬cfg.Halted ∧ M.toNTM.Step cfg next) ↔ ∃ i, M.step? cfg i = some next := by
   cases hstate : cfg.state with
-  | none => exact (hrun hstate).elim
+  | none => simp [Cfg.Halted, hstate, M.step?_of_halted hstate]
   | some q =>
-    simp only [MultiTapeNTM.Step, hstate, toNTM, step?_eq_some_iff]
+    simp only [Cfg.Halted, MultiTapeNTM.Step, hstate, toNTM, step?_eq_some_iff,
+      reduceCtorEq, not_false_eq_true, true_and]
     refine ⟨?_, ?_⟩
     · rintro ⟨act, hact, rfl⟩
       have hm : act ∈ M.actions cfg := by
@@ -209,6 +207,12 @@ theorem step_toNTM_iff (M : MultiTapeCTM k Symbol State)
       obtain ⟨act, hact, he⟩ := List.mem_map.mp
         (by simpa only [actions, hstate] using List.getElem_mem hi)
       exact ⟨_, by simpa only [actions, hstate, ← he, Equiv.symm_apply_apply] using hact, rfl⟩
+
+/-- Before halting, a step of the unlabelled machine is precisely a valid occurrence. -/
+theorem step_toNTM_iff (M : MultiTapeCTM k Symbol State)
+    {cfg next : Cfg k Symbol State input} (hrun : ¬cfg.Halted) :
+    M.toNTM.Step cfg next ↔ ∃ i, M.step? cfg i = some next :=
+  (and_iff_right hrun).symm.trans M.runningStep_iff
 
 @[simp]
 theorem nil_mem_branches (machine : MultiTapeCTM k Symbol State)
@@ -223,21 +227,19 @@ theorem cons_mem_branches (machine : MultiTapeCTM k Symbol State)
   cases hs : cfg.state with
   | none => simp [machine.branches_of_halted hs, machine.step?_of_halted hs]
   | some state =>
-    simp [branches, hs, Finset.mem_biUnion, Finset.mem_image, step?_eq_some_iff,
-      Fin.exists_iff]
+    simp only [branches, hs, Finset.mem_biUnion, Finset.mem_univ, Finset.mem_image, true_and,
+      List.cons.injEq, step?_eq_some_iff, Fin.exists_iff]
+    exact ⟨by rintro ⟨i, hi, r, hr, rfl, rfl⟩; exact ⟨_, ⟨hi, rfl⟩, hr⟩,
+      fun ⟨_, ⟨hi, rfl⟩, hr⟩ => ⟨index, hi, rest, hr, rfl, rfl⟩⟩
 
 /-- A path containing only running steps can be replayed by occurrence indices. -/
 theorem exists_runBranch_of_runningPath (M : MultiTapeCTM k Symbol State)
     (p : RelSeries (M.toNTM.runningStepRel input)) :
     ∃ indices, M.runBranch p.head indices = some p.last ∧
       indices.length = p.length := by
-  induction p using RelSeries.inductionOn' with
-  | singleton cfg => exact ⟨[], rfl, rfl⟩
-  | snoc p next hs ih =>
-    obtain ⟨indices, hi, hlen⟩ := ih
-    obtain ⟨i, hstep⟩ := (M.step_toNTM_iff hs.1).mp hs.2
-    refine ⟨indices ++ [i], ?_, by simp [hlen]⟩
-    simp [runBranch_append, hi, runBranch_cons, hstep]
+  obtain ⟨indices, hr, hlen⟩ := Cslib.LTS.exists_mTr_of_relSeries (lts := M.lts input)
+    (p.ofLE fun _ hs => M.runningStep_iff.mp hs)
+  exact ⟨indices, (M.runBranch_eq_some_iff _ _ _).mpr hr, hlen⟩
 
 /-- A successful occurrence replay gives a path of running steps. -/
 theorem exists_runningPath_of_runBranch (M : MultiTapeCTM k Symbol State)
@@ -245,16 +247,8 @@ theorem exists_runningPath_of_runBranch (M : MultiTapeCTM k Symbol State)
     (h : M.runBranch c indices = some d) :
     ∃ p : RelSeries (M.toNTM.runningStepRel input),
       p.head = c ∧ p.last = d ∧ p.length = indices.length := by
-  induction indices generalizing c with
-  | nil =>
-    have he : c = d := Option.some.inj h
-    exact ⟨RelSeries.singleton _ c, rfl, he, rfl⟩
-  | cons i is ih =>
-    obtain ⟨next, hs, ht⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨p, hp, hlast, hlen⟩ := ih ht
-    have hnot : ¬c.Halted := fun hc => by simp [M.step?_of_halted hc] at hs
-    have hstep : M.toNTM.Step c p.head := hp ▸ (M.step_toNTM_iff hnot).mpr ⟨i, hs⟩
-    exact ⟨p.cons c ⟨hnot, hstep⟩, rfl, by simpa using hlast, by simp [hlen]⟩
+  obtain ⟨p, hhead, hlast, hlen⟩ := ((M.runBranch_eq_some_iff c d indices).mp h).exists_relSeries
+  exact ⟨p.ofLE (fun _ hs => M.runningStep_iff.mpr hs), hhead, hlast, hlen⟩
 
 /-- The finite enumeration is exactly the first-halting LTS traces within the given clock. -/
 theorem mem_branches_iff (machine : MultiTapeCTM k Symbol State)
@@ -488,8 +482,8 @@ theorem exists_branchBound (machine : MultiTapeCTM k Symbol State)
   classical
   let := Fintype.ofFinite State
   let := Fintype.ofFinite Symbol
-  let size (view : State × Option Symbol × (Fin k → Option Symbol)) :=
-    (machine.tr view.1 view.2.1 view.2.2 Empty.elim).length
+  let size : State × Option Symbol × (Fin k → Option Symbol) → ℕ
+    | (state, symbol, work) => (machine.tr state symbol work Empty.elim).length
   refine ⟨Finset.univ.sup size, fun input cfg => ?_⟩
   cases hs : cfg.state with
   | none => simp [actions, hs]

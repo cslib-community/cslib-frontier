@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Comb
 import CslibFrontier.Computability.Circuit.WireNumber
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.ParameterCoeffNorm
 
 /-!
@@ -133,34 +134,23 @@ theorem table_add_two (d : ℕ) (g : Fin (s + 1)) :
 private def CoeffDegLE {σ τ : Type*} (D : ℕ) (p : MvPolynomial σ (MvPolynomial τ ℤ)) : Prop :=
   ∀ μ, (p.coeff μ).totalDegree ≤ D
 
-private theorem CoeffDegLE.add {σ τ : Type*} {D : ℕ} {p q : MvPolynomial σ (MvPolynomial τ ℤ)}
-    (hp : CoeffDegLE D p) (hq : CoeffDegLE D q) : CoeffDegLE D (p + q) := fun μ => by
-  have : (p + q).coeff μ = p.coeff μ + q.coeff μ := by simp
-  rw [this]
-  exact (totalDegree_add _ _).trans (max_le (hp μ) (hq μ))
-
 private theorem CoeffDegLE.sum {σ τ ι : Type*} {D : ℕ} (S : Finset ι)
     {p : ι → MvPolynomial σ (MvPolynomial τ ℤ)} (hp : ∀ i ∈ S, CoeffDegLE D (p i)) :
-    CoeffDegLE D (∑ i ∈ S, p i) := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => exact fun μ => by simp
-  | insert i S hi ih =>
-    rw [sum_insert hi]
-    exact (hp i (mem_insert_self _ _)).add (ih fun j hj => hp j (mem_insert_of_mem hj))
+    CoeffDegLE D (∑ i ∈ S, p i) := fun μ => by
+  rw [coeff_sum]
+  exact totalDegree_finsetSum_le fun i hi => hp i hi μ
 
 private theorem CoeffDegLE.mul {σ τ : Type*} {D E : ℕ} {p q : MvPolynomial σ (MvPolynomial τ ℤ)}
     (hp : CoeffDegLE D p) (hq : CoeffDegLE E q) : CoeffDegLE (D + E) (p * q) := fun μ => by
   classical
   rw [coeff_mul]
-  exact totalDegree_finsetSum_le fun ab _ =>
-    (totalDegree_mul _ _).trans (add_le_add (hp _) (hq _))
+  exact totalDegree_finsetSum_le fun ab _ => totalDegree_mul_le (hp _) (hq _)
 
 private theorem CoeffDegLE.C_X_mul {σ τ : Type*} {D : ℕ} (t : τ)
     {p : MvPolynomial σ (MvPolynomial τ ℤ)} (hp : CoeffDegLE D p) :
     CoeffDegLE (1 + D) (C (X t) * p) := fun μ => by
   rw [coeff_C_mul]
-  exact (totalDegree_mul _ _).trans (add_le_add (by rw [totalDegree_X]) (hp μ))
+  exact totalDegree_mul_le (totalDegree_X_le t) (hp μ)
 
 /-- **The degree of the parse table in the parameters:** every coefficient of `T_{g,d}`, `d ≥ 1`,
 has total degree at most `2d - 1`. -/

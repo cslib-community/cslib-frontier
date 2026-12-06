@@ -106,7 +106,7 @@ abbrev Forger := ℕ → List Bool → WordOracleComp Unit (List Bool × List Bo
 candidate forgery `(msg, sig)` as bit words, then the list of queried messages. The forgery is
 framed, with `msg` framed again inside it, and so is each queried message. -/
 abbrev encForgeryLog : (List Bool × List Bool) × List (List Bool) ↪ List Bool :=
-  encPair (encPair encBits encBits) (encList encBits)
+  encProd (encProd encBits encBits) (encList encBits)
 
 /-- A uniform digital signature scheme on `n`-bit messages at security parameter `n`, with strict
 polynomial-time key generation and signing, deterministic polynomial-time verification, and perfect
@@ -119,13 +119,13 @@ structure SignatureScheme where
   /-- Deterministically verify a candidate signature `sig` on `msg` under public key `pk`. -/
   verify : List Bool → List Bool → List Bool → Bool
   /-- Key generation is uniformly strict PPT in the unary security parameter. -/
-  keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) keyGen
+  keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) keyGen
   /-- Signing is uniformly strict PPT in the encoded secret key and message. -/
-  sign_ppt : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2)
+  sign_ppt : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2)
   /-- Verification is computable in plain polynomial time on `(pk, msg, sig)`. -/
   verify_polyTime : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool => verify p.1 p.2.1 p.2.2)
-    (encPair encBits (encPair encBits encBits)) encBool
+    (encProd encBits (encProd encBits encBits)) encBool
   /-- Every signature produced by `sign` on an `n`-bit message under a supported key pair at
   security parameter `n` is accepted by `verify`. -/
   verify_sign : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
@@ -140,7 +140,7 @@ attribute [program_certificate] keyGen_ppt sign_ppt verify_polyTime
 @[program_certificate, fun_prop]
 theorem isPPTOn_keyGen_comp (S : SignatureScheme) {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
-    IsPPTOn encIn (encPair encBits encBits) (fun a => S.keyGen (n a)) :=
+    IsPPTOn encIn (encProd encBits encBits) (fun a => S.keyGen (n a)) :=
   S.keyGen_ppt.preprocess hn
 
 @[program_certificate, fun_prop]
@@ -164,7 +164,7 @@ theorem computableInPolyTime_verify_comp (S : SignatureScheme)
 every signature on a message of length `L` under a key pair sampled at parameter `n`. -/
 theorem exists_sign_length_bound (S : SignatureScheme) :
     ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encPair encUnary encUnary) encUnary ∧
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
       ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ msg sig,
         sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support → sig.length ≤ bound n msg.length := by
   obtain ⟨ck, dk, hlenk⟩ := S.keyGen_ppt.length_le
@@ -172,9 +172,9 @@ theorem exists_sign_length_bound (S : SignatureScheme) :
   refine ⟨fun n L => cs * (2 * (ck * (n + 1) ^ dk) + L + 2) ^ ds, by fun_prop,
     fun n keys hkeys msg sig hsig => ?_⟩
   have hkeyLen := hlenk n keys hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encPair, encBits_apply] at hkeyLen
+  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkeyLen
   have hsigLen := hlens (keys.2, msg) sig hsig
-  simp only [length_encPair, encBits_apply] at hsigLen
+  simp only [length_encProd, encBits_apply] at hsigLen
   exact hsigLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
 /-- `exists_sign_length_bound` on the scheme's own message space: some plain polynomial-time
@@ -191,7 +191,7 @@ private theorem computableInPolyTime_signResources (c d : ℕ) :
     ComputableInPolyTime
       (fun pair : (ℕ × (List Bool × List Bool)) × List Bool =>
         c * (2 * pair.1.2.2.length + pair.2.length + 2) ^ d + 2 * pair.2.length + 2)
-      (encPair encKeyPairInput encBits) encUnary := by
+      (encProd encKeyPairInput encBits) encUnary := by
   fun_prop
 
 private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
@@ -199,13 +199,13 @@ private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
       (fun pair : (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool)) =>
         (pair.2.1.1.length == pair.1.1) && !pair.2.2.contains pair.2.1.1 &&
           S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2)
-      (encPair encKeyPairInput encForgeryLog) encBool := by
+      (encProd encKeyPairInput encForgeryLog) encBool := by
   have hcaller := ComputableInPolyTime.fst
-    (encPair encUnary (encPair encBits encBits))
-    (encPair (encPair encBits encBits) (encList encBits))
+    (encProd encUnary (encProd encBits encBits))
+    (encProd (encProd encBits encBits) (encList encBits))
   have hout := ComputableInPolyTime.snd
-    (encPair encUnary (encPair encBits encBits))
-    (encPair (encPair encBits encBits) (encList encBits))
+    (encProd encUnary (encProd encBits encBits))
+    (encProd (encProd encBits encBits) (encList encBits))
   have hmsg := hout.fst'.fst'
   have hcontains : (fun pair :
       (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool)) =>
@@ -272,10 +272,10 @@ private theorem isPPTOn_run_guardedSigningOracle
     {admit : ℕ → List Bool → List (List Bool) → Bool}
     (hadmit : ComputableInPolyTime
       (fun p : ℕ × List Bool × List (List Bool) => admit p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits (encList encBits))) encBool)
+      (encProd encUnary (encProd encBits (encList encBits))) encBool)
     {sign : List Bool → List Bool → ProbComp (List Bool)}
-    (hsign : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2))
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hsign : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2))
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -289,11 +289,11 @@ private theorem isPPTOn_run_guardedSigningOracle
           (adversary caller.1 caller.2.1)).run []) := by
   obtain ⟨c, d, hlen⟩ := hsign.length_le
   have hcaller := ComputableInPolyTime.fst
-    (encPair encUnary (encPair encBits encBits))
-    (encPair (encPair (encFinEnum Unit) encBits) (encList encBits))
+    (encProd encUnary (encProd encBits encBits))
+    (encProd (encProd (encFinEnum Unit) encBits) (encList encBits))
   have hstate := ComputableInPolyTime.snd
-    (encPair encUnary (encPair encBits encBits))
-    (encPair (encPair (encFinEnum Unit) encBits) (encList encBits))
+    (encProd encUnary (encProd encBits encBits))
+    (encProd (encProd (encFinEnum Unit) encBits) (encList encBits))
   apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (List Bool)))
@@ -315,7 +315,7 @@ private theorem isPPTOn_run_guardedSigningOracle
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
     obtain ⟨sig, hsig, rfl⟩ := hresult
     have hsigLen := hlen (caller.2.2, request.2) sig hsig
-    simp only [encBits_apply, length_encPair] at hsigLen
+    simp only [encBits_apply, length_encProd] at hsigLen
     refine ⟨trivial, by lia, ?_⟩
     simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
     lia
@@ -329,10 +329,10 @@ the unary security parameter `n`, public/auxiliary input, and secret key, when t
 @[program_certificate]
 theorem isPPTOn_run_signingOracleOn {adm : ℕ → List Bool → Bool}
     (hadm : ComputableInPolyTime (fun p : ℕ × List Bool => adm p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {sign : List Bool → List Bool → ProbComp (List Bool)}
-    (hsign : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2))
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hsign : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2))
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -347,8 +347,8 @@ theorem isPPTOn_run_signingOracleOn {adm : ℕ → List Bool → Bool}
 unary security parameter, public/auxiliary input, and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_signingOracleOf {sign : List Bool → List Bool → ProbComp (List Bool)}
-    (hsign : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2))
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hsign : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2))
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -360,7 +360,7 @@ theorem isPPTOn_run_signingOracleOf {sign : List Bool → List Bool → ProbComp
 security parameter, public key, and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_signingOracle (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -373,7 +373,7 @@ theorem isPPTOn_run_signingOracle (S : SignatureScheme) {adversary : Forger}
 forger. -/
 @[program_certificate]
 theorem isPPTOn_eufCmaGame (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.eufCmaGame adversary) :=
   S.keyGen_ppt.bind_with
     ((S.isPPTOn_run_signingOracle hadversary).bind_with
@@ -382,7 +382,7 @@ theorem isPPTOn_eufCmaGame (S : SignatureScheme) {adversary : Forger}
 /-- The EUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
 theorem isPPT_eufCmaGame (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => S.eufCmaGame adversary n) :=
   ((S.isPPTOn_eufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
 
@@ -395,17 +395,17 @@ def EUFCMA (S : SignatureScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (S.eufCmaGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Full EUF-CMA security gives negligible forgery probability for every oracle-PPT forger. -/
 theorem EUFCMA.negligible {S : SignatureScheme} (h : S.EUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufCmaGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish EUF-CMA security by bounding every oracle-PPT forger's success probability. -/
 theorem EUFCMA.of_negligible {S : SignatureScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufCmaGame adversary n)))) :
     S.EUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
@@ -470,10 +470,10 @@ space `adm` is decidable in polynomial time. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeSigningOracleOn {adm : ℕ → List Bool → Bool}
     (hadm : ComputableInPolyTime (fun p : ℕ × List Bool => adm p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {sign : List Bool → List Bool → ProbComp (List Bool)}
-    (hsign : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2))
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hsign : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2))
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -492,7 +492,7 @@ theorem isPPTOn_run_oneTimeSigningOracleOn {adm : ℕ → List Bool → Bool}
 unary security parameter, public key, and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeSigningOracle (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encKeyPairInput encForgeryLog
       (fun caller : ℕ × (List Bool × List Bool) =>
         (OracleComp.interpret
@@ -506,7 +506,7 @@ theorem isPPTOn_run_oneTimeSigningOracle (S : SignatureScheme) {adversary : Forg
 forger. -/
 @[program_certificate]
 theorem isPPTOn_eufOneTimeGame (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.eufOneTimeGame adversary) :=
   S.keyGen_ppt.bind_with
     ((S.isPPTOn_run_oneTimeSigningOracle hadversary).bind_with
@@ -516,7 +516,7 @@ theorem isPPTOn_eufOneTimeGame (S : SignatureScheme) {adversary : Forger}
 input. -/
 @[program_certificate]
 theorem isPPT_eufOneTimeGame (S : SignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => S.eufOneTimeGame adversary n) :=
   ((S.isPPTOn_eufOneTimeGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
 
@@ -530,18 +530,18 @@ def OneTimeEUFCMA (S : SignatureScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (S.eufOneTimeGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- One-time EUF-CMA security gives negligible forgery probability for every oracle-PPT forger. -/
 theorem OneTimeEUFCMA.negligible {S : SignatureScheme} (h : S.OneTimeEUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufOneTimeGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish one-time EUF-CMA security by bounding every oracle-PPT forger's success
 probability. -/
 theorem OneTimeEUFCMA.of_negligible {S : SignatureScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufOneTimeGame adversary n)))) :
     S.OneTimeEUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
@@ -678,19 +678,19 @@ def limitToOneQuery (adm : ℕ → List Bool → Bool) (bound : ℕ → ℕ → 
 
 theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
     (hadm : ComputableInPolyTime (fun p : ℕ × List Bool => adm p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {bound : ℕ → ℕ → ℕ}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encBits encBits) (limitToOneQuery adm bound adversary) := by
-  have hcaller := ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encPair (encFinEnum Unit) encBits) encBool)
-  have hstate := ComputableInPolyTime.snd (encPair encUnary encBits)
-    (encPair (encPair (encFinEnum Unit) encBits) encBool)
+      (encProd encUnary encUnary) encUnary)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encBits encBits) (limitToOneQuery adm bound adversary) := by
+  have hcaller := ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encProd (encFinEnum Unit) encBits) encBool)
+  have hstate := ComputableInPolyTime.snd (encProd encUnary encBits)
+    (encProd (encProd (encFinEnum Unit) encBits) encBool)
   have hreq := hstate.fst'.snd'
-  have hrun : IsOraclePPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) encBool)
+  have hrun : IsOraclePPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) encBool)
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -713,9 +713,9 @@ theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
       (.const false)
       (fun _ _ => True) (fun _ => trivial)
       (ComputableInPolyTime.unary_add.comp'
-        ((hbound.comp' ((ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst'.prod
+        ((hbound.comp' ((ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.prod
           (ComputableInPolyTime.length_bits.comp'
-            (ComputableInPolyTime.snd (encPair encUnary encBits) encBits)))).prod
+            (ComputableInPolyTime.snd (encProd encUnary encBits) encBits)))).prod
           (.const 1)))
     intro caller request state _ result hresult
     unfold oneTimeFilterHandler at hresult
@@ -805,16 +805,16 @@ def restrictQueries (adm : ℕ → List Bool → Bool) (bound : ℕ → ℕ → 
 
 theorem isOraclePPT_restrictQueries {adm : ℕ → List Bool → Bool}
     (hadm : ComputableInPolyTime (fun p : ℕ × List Bool => adm p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     {bound : ℕ → ℕ → ℕ}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encBits encBits) (restrictQueries adm bound adversary) := by
-  have hcaller := ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encFinEnum Unit) encBits)
-  have hreq := (ComputableInPolyTime.snd (encPair encUnary encBits)
-    (encPair (encFinEnum Unit) encBits)).snd'
+      (encProd encUnary encUnary) encUnary)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encBits encBits) (restrictQueries adm bound adversary) := by
+  have hcaller := ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encFinEnum Unit) encBits)
+  have hreq := (ComputableInPolyTime.snd (encProd encUnary encBits)
+    (encProd (encFinEnum Unit) encBits)).snd'
   refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
     (handler := fun (caller : ℕ × List Bool) (request : Unit × List Bool) =>
       if adm caller.1 request.2 then
@@ -826,9 +826,9 @@ theorem isOraclePPT_restrictQueries {adm : ℕ → List Bool → Bool}
       (IsOraclePPTOn.query_take () hreq
         (hbound.comp' (hcaller.fst'.prod (ComputableInPolyTime.length_bits.comp' hreq))))
       ((ComputableInPolyTime.const ([] : List Bool)).isOraclePPTOn (Operation := Unit)))
-    (hbound.comp' ((ComputableInPolyTime.fst (encPair encUnary encBits) encBits).fst'.prod
+    (hbound.comp' ((ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.prod
       (ComputableInPolyTime.length_bits.comp'
-        (ComputableInPolyTime.snd (encPair encUnary encBits) encBits))))
+        (ComputableInPolyTime.snd (encProd encUnary encBits) encBits))))
     fun caller request reply hreply => ?_).isOraclePPT
   split_ifs at hreply
   · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply

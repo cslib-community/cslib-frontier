@@ -68,8 +68,8 @@ theorem recWith {body : (φ × Option β) × α → (φ × φ) ⊕ β} {init : �
     {T : (φ × Option β) × α → ℕ} (val : α → φ × Option β → β)
     (rank need : α → φ × Option β → ℕ) (Reach : α → φ × Option β → Prop)
     (hinit : ComputableInSpace init encA encF S)
-    (hbody : ComputableInSpace body (encPair (encPair encF (encOption encB)) encA)
-      (encSum (encPair encF encF) encB) T)
+    (hbody : ComputableInSpace body (encProd (encProd encF (encSilentOption encB)) encA)
+      (encSum (encProd encF encF) encB) T)
     (hstart : ∀ a, Reach a (init a, none))
     (hcall : ∀ a c saved child, Reach a c → body (c, a) = .inl (saved, child) →
       Reach a (child, none) ∧ Reach a (saved, some (val a (child, none))) ∧

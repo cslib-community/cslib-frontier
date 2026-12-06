@@ -74,14 +74,10 @@ theorem edgeCost_steinerMST_star : edgeCost δStar (steinerMST δStar [1, 2, 3])
   decide
 
 /-- The star through the Steiner point `0` connects the terminals. -/
-theorem connects_star : Connects [(0, 1), (0, 2), (0, 3)] ([1, 2, 3] : List (Fin 4)) := by
-  have h : ∀ a ∈ ([1, 2, 3] : List (Fin 4)), Relation.EqvGen
-      (fun x y => (x, y) ∈ ([(0, 1), (0, 2), (0, 3)] : List (Fin 4 × Fin 4))) a 0 := by
-    intro a ha
+theorem connects_star : Connects [(0, 1), (0, 2), (0, 3)] ([1, 2, 3] : List (Fin 4)) :=
+  connects_of_forall_eqvGen (c := 0) fun a ha => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with rfl | rfl | rfl <;> exact .symm _ _ (.rel _ _ (by decide))
-  intro a ha b hb
-  exact .trans _ _ _ (h a ha) (.symm _ _ (h b hb))
 
 /-- The optimum is `3`: the star gives `≤ 3`, and the sharp bound gives `3 · 4 ≤ 4 · OPT`. -/
 theorem steinerOpt_star : steinerOpt δStar [1, 2, 3] = 3 := by

@@ -40,9 +40,9 @@ theorem listsUpTo {l : γ → List α} (hl : ComputableInPolyTime l encIn (encLi
     simp only [List.listsUpTo]
     refine ComputableInPolyTime.cons' (ComputableInPolyTime.const []) ?_
     refine ComputableInPolyTime.flatMapWithInput hl ?_
-    have hp := ComputableInPolyTime.id' (encIn := encPair encIn encA)
+    have hp := ComputableInPolyTime.id' (encIn := encProd encIn encA)
     refine ComputableInPolyTime.mapWithInput (ih.comp hp.fst') ?_
-    have hq := ComputableInPolyTime.id' (encIn := encPair (encPair encIn encA) (encList encA))
+    have hq := ComputableInPolyTime.id' (encIn := encProd (encProd encIn encA) (encList encA))
     exact ComputableInPolyTime.cons' hq.fst'.snd' hq.snd'
 
 end Turing.MultiTapeTM.ComputableInPolyTime

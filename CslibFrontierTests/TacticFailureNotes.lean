@@ -162,14 +162,14 @@ Note: fo_definable composes the `Operator.Definable` rules of the Aesop rule set
 #guard_msgs (whitespace := lax, substring := true) in
 example (p : ∀ i, M i → Prop) (a : α) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a)) := by
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a)) := by
   fo_definable
 
 example (p : ∀ i, M i → Prop) (a : α)
     (hp : Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a))) :
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a))) :
     Operator.Definable (L := L) LFP.policy M (fun _ => LFP.interpretation)
-      (fun _ => Operator.RelEnv.empty) (fun i v => p i (v a)) := by
+      (fun _ => ScopedEnv.empty) (fun i v => p i (v a)) := by
   fo_definable
 
 end FirstOrder
