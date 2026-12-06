@@ -1593,14 +1593,8 @@ private theorem rpProb_case3j_large_le {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
   have hmb_pos : 0 < rpProb p (case3j φ₁ φ₂ j) * rpProb p (Bj φ₁ Finset.univ j) :=
     lt_of_le_of_lt (mul_nonneg (mul_nonneg (by norm_num) (qParam_nonneg hp0.le hp1))
       (rpProb_nonneg hp0.le hp1.le _)) hmb
-  have hm_pos : 0 < rpProb p (case3j φ₁ φ₂ j) := by
-    by_contra h
-    have : rpProb p (case3j φ₁ φ₂ j) = 0 := le_antisymm (not_lt.mp h) hm0
-    rw [this, zero_mul] at hmb_pos; exact lt_irrefl _ hmb_pos
-  have hb_pos : 0 < rpProb p (Bj φ₁ Finset.univ j) := by
-    by_contra h
-    have : rpProb p (Bj φ₁ Finset.univ j) = 0 := le_antisymm (not_lt.mp h) hb0
-    rw [this, mul_zero] at hmb_pos; exact lt_irrefl _ hmb_pos
+  have hm_pos : 0 < rpProb p (case3j φ₁ φ₂ j) := pos_of_mul_pos_left hmb_pos hb0
+  have hb_pos : 0 < rpProb p (Bj φ₁ Finset.univ j) := pos_of_mul_pos_right hmb_pos hm0
   have hc_pos : 0 < rpProb p (Cj φ₁ Finset.univ j) :=
     lt_of_lt_of_le hm_pos (rpProb_mono hp0.le hp1.le (filter_subset _ _))
   obtain ⟨neg₂, hEj⟩ := case3j_exists_neg2 hp0.le hp1.le j (φ₁ := φ₁) (φ₂ := φ₂)
