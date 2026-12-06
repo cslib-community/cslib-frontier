@@ -61,7 +61,7 @@ public instance : Finite CompPhase :=
 
 /-- Countdowns, as words. -/
 @[expose] public def encCountdown : Countdown ↪ List Bool :=
-  encOfEquiv Countdown.equivProd (encPair encNat (encPair encBool encNat))
+  encOfEquiv Countdown.equivProd (encProd encNat (encProd encBool encNat))
 
 variable {σf σg : Type}
 
@@ -75,7 +75,7 @@ variable {σf σg : Type}
 @[expose] public def encCompState (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg ↪ List Bool :=
   encOfEquiv CompState.equivProd
-    (encPair (encPair encG encNat) (encPair encPhase (encPair encF encCountdown)))
+    (encProd (encProd encG encNat) (encProd encPhase (encProd encF encCountdown)))
 
 variable {encF : σf ↪ List Bool} {encG : σg ↪ List Bool}
 
@@ -93,7 +93,7 @@ section Fields
 variable {γ : Type} {encIn : γ ↪ List Bool} {s : γ → CompState σf σg} {T S : γ → ℕ}
 
 lemma CompState.g_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).g) encIn (encPair encG encNat) T S :=
+    ComputableInO (fun x => (s x).g) encIn (encProd encG encNat) T S :=
   comp_linear (f := CompState.g) ((fst _ _).of_equiv CompState.equivProd) hs
 
 lemma CompState.phase_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
@@ -113,7 +113,7 @@ end Fields
 /-- Assemble a composition state from its computed fields. -/
 lemma CompState.mk_inO {γ : Type} {encIn : γ ↪ List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ T₄ S₄ : γ → ℕ}
     {g : γ → σg × ℕ} {phase : γ → CompPhase} {f : γ → σf} {cd : γ → Countdown}
-    (hg : ComputableInO g encIn (encPair encG encNat) T₁ S₁)
+    (hg : ComputableInO g encIn (encProd encG encNat) T₁ S₁)
     (hp : ComputableInO phase encIn encPhase T₂ S₂) (hf : ComputableInO f encIn encF T₃ S₃)
     (hc : ComputableInO cd encIn encCountdown T₄ S₄) :
     ComputableInO (fun x => (⟨g x, phase x, f x, cd x⟩ : CompState σf σg)) encIn
@@ -196,29 +196,29 @@ attribute [local fun_prop] isOne_inO
 
 /-- **A push onto the countdown**, in quadratic time and linear space. -/
 lemma push_inO : ComputableInO (fun p : Countdown × Bool => p.1.push p.2)
-    (encPair encCountdown encBool) encCountdown
-    (fun p => ((encPair encCountdown encBool p).length + 1) ^ 2)
-    fun p => (encPair encCountdown encBool p).length + 1 := by
+    (encProd encCountdown encBool) encCountdown
+    (fun p => ((encProd encCountdown encBool p).length + 1) ^ 2)
+    fun p => (encProd encCountdown encBool p).length + 1 := by
   unfold Countdown.push
   refine .mono (by fun_prop) 8 (fun p => ?_) fun p => ?_
   all_goals
     have h₁ := length_encCountdown p.1
-    simp only [length_encPair, encBool_apply, List.length_singleton] at h₁ ⊢
+    simp only [length_encProd, encBool_apply, List.length_singleton] at h₁ ⊢
     split_ifs <;> nlinarith
 
 /-- **The symbol found by the countdown**, in linear time. -/
 lemma symbol_inO : ComputableInO (fun p : ℕ × Countdown => p.2.symbol p.1)
-    (encPair encNat encCountdown) (encOption encBool)
-    (fun p => (encPair encNat encCountdown p).length)
-    fun p => (encPair encNat encCountdown p).length := by
+    (encProd encNat encCountdown) (encSilentOption encBool)
+    (fun p => (encProd encNat encCountdown p).length)
+    fun p => (encProd encNat encCountdown p).length := by
   refine ((show ComputableInO (fun p : ℕ × Countdown =>
     if decide (p.1 = 0) || !decide (p.2.k = 0) then none else some p.2.found)
-      (encPair encNat encCountdown) (encOption encBool) _ _ by fun_prop).of_enc_eq
+      (encProd encNat encCountdown) (encSilentOption encBool) _ _ by fun_prop).of_enc_eq
     fun p => ?_).mono 8 (fun p => ?_) fun p => ?_
   · simp only [symbol]
     split_ifs <;> simp_all
   all_goals
-    simp only [length_encPair, encBool_apply, List.length_singleton]
+    simp only [length_encProd, encBool_apply, List.length_singleton]
     split_ifs <;> omega
 
 end Countdown
@@ -234,18 +234,18 @@ lemma moveOn_eq (n p : ℕ) (d : SignType) :
 
 /-- **The head of `g` after a move**, in quadratic time and linear space. -/
 lemma moveOn_inO : ComputableInO (fun q : ℕ × ℕ × SignType => moveOn q.1 q.2.1 q.2.2)
-    (encPair encNat (encPair encNat encSign)) encNat
-    (fun q => ((encPair encNat (encPair encNat encSign) q).length + 1) ^ 2)
-    fun q => (encPair encNat (encPair encNat encSign) q).length + 1 := by
+    (encProd encNat (encProd encNat encSign)) encNat
+    (fun q => ((encProd encNat (encProd encNat encSign) q).length + 1) ^ 2)
+    fun q => (encProd encNat (encProd encNat encSign) q).length + 1 := by
   simp only [moveOn_eq]
-  have heq := eq' (encIn := encPair encNat (encPair encNat encSign)) (enc := encNat)
+  have heq := eq' (encIn := encProd encNat (encProd encNat encSign)) (enc := encNat)
     (a := fun q => q.2.1) (b := fun q => q.1 + 1) (by fun_prop) (by fun_prop)
   refine .mono (by fun_prop) 16 (fun q => ?_) fun q => ?_
   all_goals
     have h₃ := Countdown.length_encNat_pred_le q.2.1
     have h₄ := length_encNat_add_le q.1 1
     have h₅ := length_encNat_add_le q.2.1 1
-    simp only [length_encPair] at *
+    simp only [length_encProd] at *
     split_ifs <;> nlinarith
 
 /-! ### Counting down an emitted word -/
@@ -279,11 +279,11 @@ lemma foldl_push_inO {γ : Type} {encIn : γ ↪ List Bool} {list : γ → List 
     (B := fun x => (encCountdown (cd x)).length + (list x).length)
     (fun x i _ => by
       have := hstep x i
-      simp only [length_encPair, encBool_apply, List.length_singleton]
+      simp only [length_encProd, encBool_apply, List.length_singleton]
       exact Nat.pow_le_pow_left (by omega) 2)
     (fun x i _ => by
       have := hstep x i
-      simp only [length_encPair, encBool_apply, List.length_singleton]; omega)
+      simp only [length_encProd, encBool_apply, List.length_singleton]; omega)
     (fun x i _ => hstep x i)
   refine h.mono 64 (fun x => ?_) fun x => ?_
   all_goals
@@ -333,17 +333,17 @@ variable {f : StepMachine σf Bool Bool} {g : StepMachine σg Bool Bool} {Tf Sf 
 symbol read, which is empty for `none` and `true` followed by the bit for `some`. -/
 private abbrev encArg (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg × Option Bool ↪ List Bool :=
-  encPair (encCompState encF encG) (encOption encBool)
+  encProd (encCompState encF encG) (encSilentOption encBool)
 
 /-- The encoding of the results of a step of `g.comp f`: the state, framed, followed by the head
 move, framed, and the emitted word in binary. -/
 private abbrev encRes (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg × SignType × List Bool ↪ List Bool :=
-  encPair (encCompState encF encG) (encPair encSign encBits)
+  encProd (encCompState encF encG) (encProd encSign encBits)
 
 lemma length_encArg_le (p : CompState σf σg × Option Bool) :
     (encArg encF encG p).length ≤ 2 * (encCompState encF encG p.1).length + 3 := by
-  rw [length_encPair]
+  rw [length_encProd]
   cases p.2 <;> simp
 
 /-! The parts of a step, against the size `L` of the state and the bounds of the step. -/
@@ -407,8 +407,8 @@ lemma stepF_inO (hf : f.ResourceCertificate encF Tf Sf) :
   have hn : (fun p : CompState σf σg × Option Bool => (f.step p.1.f p.2).2.2.length) ≼
       fun p => Sf p.1.f + (encCompState encF encG p.1).length := .of_le_linear cf cf fun p => by
     have := hcf (p.1.f, p.2)
-    have := length_le_encPair_right encF (encPair encSign encBits) (f.step p.1.f p.2)
-    have := length_le_encPair_right encSign encBits (f.step p.1.f p.2).2
+    have := length_le_encProd_right encF (encProd encSign encBits) (f.step p.1.f p.2)
+    have := length_le_encProd_right encSign encBits (f.step p.1.f p.2).2
     simp only [encBits_apply] at *
     nlinarith
   have hcdY := (parts_bigO (encF := encF) (encG := encG)).2.2.2.trans
@@ -453,10 +453,10 @@ lemma stepG_inO (hg : g.ResourceCertificate encG Tg Sg) :
         fun p => (encCompState encF encG p.1).length :=
     .of_le_linear 0 1 fun p => by
       cases (g.step p.1.g.1 (p.1.cd.symbol p.1.g.2)).2.1 <;> simp [encSign]
-  have hsq : (fun p : CompState σf σg × Option Bool => ((encPair encNat (encPair encNat encSign)
+  have hsq : (fun p : CompState σf σg × Option Bool => ((encProd encNat (encProd encNat encSign)
       (p.1.cd.len, p.1.g.2, (g.step p.1.g.1 (p.1.cd.symbol p.1.g.2)).2.1)).length + 1) ^ 2) ≼
         fun p => ((encCompState encF encG p.1).length + 1) ^ 3 :=
-    BigOLe.pow_le (by simp only [length_encPair]; bigO)
+    BigOLe.pow_le (by simp only [length_encProd]; bigO)
   obtain ⟨hT, hL, -, hTg⟩ :=
     time_bigO (encF := encF) (encG := encG) (Tf := Tf) (Sf := Sf) (Tg := Tg)
   obtain ⟨hLs, -, hSg⟩ := space_bigO (encF := encF) (encG := encG) (Sf := Sf) (Sg := Sg)
@@ -465,14 +465,14 @@ lemma stepG_inO (hg : g.ResourceCertificate encG Tg Sg) :
     (BigOLe.of_le fun p => Nat.pow_le_pow_left (by omega) 3).trans hT
   have hAt := hA.trans hL
   have hAs := hA.trans hLs
-  have hlin : (fun p : CompState σf σg × Option Bool => (encPair encNat (encPair encNat encSign)
+  have hlin : (fun p : CompState σf σg × Option Bool => (encProd encNat (encProd encNat encSign)
       (p.1.cd.len, p.1.g.2, (g.step p.1.g.1 (p.1.cd.symbol p.1.g.2)).2.1)).length) ≼
         fun p => compSpace encF encG Sf Sg p.1 :=
-    BigOLe.trans (by simp only [length_encPair]; bigO) hLs
+    BigOLe.trans (by simp only [length_encProd]; bigO) hLs
   have harg : (fun p : CompState σf σg × Option Bool =>
-      (encPair encNat encCountdown (p.1.g.2, p.1.cd)).length) ≼
+      (encProd encNat encCountdown (p.1.g.2, p.1.cd)).length) ≼
         fun p => (encCompState encF encG p.1).length := by
-    simp only [length_encPair]
+    simp only [length_encProd]
     bigO
   have hargT := harg.trans hL
   have hargS := harg.trans hLs

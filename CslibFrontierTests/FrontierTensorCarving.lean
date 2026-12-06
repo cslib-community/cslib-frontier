@@ -152,12 +152,12 @@ example : ∃ S : Set (Fin 11 → Bool), TensorRank.ThreeTensorHard ℚ 1 S :=
 
 example : ∃ δ : ℝ, 0 < δ ∧ ∃ N₀ : ℕ, ∀ {σ : Signature.{0}} {n : ℕ}, N₀ ≤ n →
     ∀ {S : Set (Fin n → Bool)},
-      TensorRank.ThreeTensorHard ℚ ⌊(2 : ℝ) ^ ((2 / 3 - δ) * (n : ℝ))⌋₊ S →
+      TensorRank.ThreeTensorHard (ZMod 2) ⌊(2 : ℝ) ^ ((2 / 3 - δ) * (n : ℝ))⌋₊ S →
       ∀ (c : Circuit σ n 1) (I : Interpretation σ Bool) (Acc : Fin 1 → Set Bool),
         c.FanInAtMost 2 → (∀ x, c.eval I x 0 ∈ Acc 0 ↔ x ∈ S) →
         (3041 / 1000 - 1 / 1000) * (n : ℝ) < (c.innerSize : ℝ) := by
   simpa [Fintype.card_bool] using
-    TensorRank.innerSize_gt_3041_of_threeTensorHard ℚ (U := Bool) (by decide)
+    TensorRank.innerSize_gt_3041_of_threeTensorHard (ZMod 2) (U := Bool) (by decide)
       (ε := 1 / 1000) (by norm_num)
 
 example : ∃ N₀ : ℕ, ∀ n : ℕ, N₀ ≤ n →

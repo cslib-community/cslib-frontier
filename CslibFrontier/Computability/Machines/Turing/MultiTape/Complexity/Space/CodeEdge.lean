@@ -56,9 +56,9 @@ private theorem lin_bound {N a b s c e : ℕ} (ha : a ≤ N) (hb : b ≤ N) (hs 
 /-- **The step test of views is quadratic** in time and charged space, in the encoded pair of
 views. -/
 theorem computableInO_viewStepB :
-    ComputableInO ntm.viewStepB (encPair encFiniteCfg encFiniteCfg) encBool
-      (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
-      (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
+    ComputableInO ntm.viewStepB (encProd encFiniteCfg encFiniteCfg) encBool
+      (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
+      (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
   classical
   -- branch on the finite key of the first view
   let key (views : FiniteCfg k Bool State × FiniteCfg k Bool State) :
@@ -72,36 +72,36 @@ theorem computableInO_viewStepB :
         fun action => decide (views.2 = (views.1.step action).summarizeOutput)
   have heq : ntm.viewStepB = fun views => branch (key views) views := funext fun _ => rfl
   have h₁ (p : FiniteCfg k Bool State × FiniteCfg k Bool State) :=
-    length_le_encPair_left (encFiniteCfg (k := k) (State := State)) encFiniteCfg p
+    length_le_encProd_left (encFiniteCfg (k := k) (State := State)) encFiniteCfg p
   have h₂ (p : FiniteCfg k Bool State × FiniteCfg k Bool State) :=
-    length_le_encPair_right (encFiniteCfg (k := k) (State := State)) encFiniteCfg p
+    length_le_encProd_right (encFiniteCfg (k := k) (State := State)) encFiniteCfg p
   have hfst := ComputableInO.fst (encFiniteCfg (k := k) (State := State))
     (encFiniteCfg (k := k) (State := State))
   have hsnd := ComputableInO.snd (encFiniteCfg (k := k) (State := State))
     (encFiniteCfg (k := k) (State := State))
-  have hkey : ComputableInO key (encPair encFiniteCfg encFiniteCfg)
-      (encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
-      (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
-      (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
+  have hkey : ComputableInO key (encProd encFiniteCfg encFiniteCfg)
+      (encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
+      (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
+      (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
     exact (ComputableInO.finiteCfg_key.comp hfst).mono 2 (fun p => by nlinarith [h₁ p])
       fun p => by nlinarith [h₁ p]
   have hbranch (tag : Option State × Option Bool × (Fin k → Option Bool)) :
-      ComputableInO (branch tag) (encPair encFiniteCfg encFiniteCfg) encBool
-        (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
-        (fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
+      ComputableInO (branch tag) (encProd encFiniteCfg encFiniteCfg) encBool
+        (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
+        (fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2) := by
     rcases tag with ⟨_ | state, symbol, work⟩
     · refine (ComputableInO.eq' hsnd hfst).mono 4 (fun p => by nlinarith [h₁ p, h₂ p]) fun p => ?_
-      simp only [length_encPair]; nlinarith [h₁ p, h₂ p]
+      simp only [length_encProd]; nlinarith [h₁ p, h₂ p]
     · -- a fixed finite list of actions, each compared by its own certificate
       dsimp only [branch]
       refine (ComputableInO.list_any _ (T := fun p =>
-          ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
-        (S := fun p => ((encPair encFiniteCfg encFiniteCfg p).length + 1) ^ 2) fun action _ => ?_)
+          ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2)
+        (S := fun p => ((encProd encFiniteCfg encFiniteCfg p).length + 1) ^ 2) fun action _ => ?_)
         |>.mono 2 (fun _ => by nlinarith) fun _ => by nlinarith
       obtain ⟨c, hc⟩ := ComputableInO.length_encFiniteCfg_step_summarizeOutput_le action
       exact (ComputableInO.eq' hsnd ((ComputableInO.finiteCfg_step_summarizeOutput
         action).comp hfst)).mono (c + 4) (fun p => quad_bound (h₁ p) (h₂ p) (hc p.1))
-        fun p => lin_bound (h₁ p) (h₂ p) (hc p.1) (length_encPair _)
+        fun p => lin_bound (h₁ p) (h₂ p) (hc p.1) (length_encProd _ _ _)
   rw [heq]
   exact (ComputableInO.finite_cases hkey hbranch).mono 2 (fun p => by nlinarith)
     fun p => by nlinarith
@@ -123,9 +123,9 @@ private theorem elim_decodeView {γ : Type} {encC : γ ↪ List Bool} {code : γ
     (hcode : ComputableInO code encC encBits (fun x => (encC x).length)
       (fun x => (encC x).length))
     (hlen : ∀ x, (code x).length ≤ (encC x).length)
-    (hg : ComputableInO g (encPair encC encFiniteCfg) encBool
-      (fun q => ((encPair encC encFiniteCfg q).length + 1) ^ 2)
-      (fun q => ((encPair encC encFiniteCfg q).length + 1) ^ 2)) :
+    (hg : ComputableInO g (encProd encC encFiniteCfg) encBool
+      (fun q => ((encProd encC encFiniteCfg q).length + 1) ^ 2)
+      (fun q => ((encProd encC encFiniteCfg q).length + 1) ^ 2)) :
     ComputableInO (fun x => (decodeView (code x)).elim false fun finite => g (x, finite)) encC
       encBool (fun x => ((encC x).length + 1) ^ 2) (fun x => ((encC x).length + 1) ^ 2) := by
   obtain ⟨c, hc⟩ := ComputableInO.length_encOption_decodeView_le (k := k) (State := State)
@@ -137,15 +137,15 @@ private theorem elim_decodeView {γ : Type} {encC : γ ↪ List Bool} {code : γ
     have hcx := hc (code x)
     have hsq := Nat.pow_le_pow_left (show (code x).length + 1 ≤ (encC x).length + 1 by omega) 2
     have hcx' := Nat.mul_le_mul_left c (show (code x).length + 1 ≤ (encC x).length + 1 by omega)
-    simp only [Function.comp_apply, length_encPair]
+    simp only [Function.comp_apply, length_encProd]
     cases hv : decodeView (k := k) (State := State) (code x) with
     | none =>
-      simp only [Option.elim_none, encOption_none, List.length_nil]
+      simp only [Option.elim_none, encSilentOption_none, List.length_nil]
       exact (by nlinarith : _ ≤ 6 * (((encC x).length + 1) ^ 2 + 1)).trans
         (Nat.mul_le_mul_right _ (by nlinarith))
     | some a =>
       rw [hv] at hcx
-      simp only [Option.elim_some, encOption_some, List.length_cons] at hcx ⊢
+      simp only [Option.elim_some, encSilentOption_some, List.length_cons] at hcx ⊢
       have hX : 2 * (encC x).length + 1 + (encFiniteCfg a).length + 1 ≤
           (c + 2) * ((encC x).length + 1) := by nlinarith
       nlinarith [sq_le hX, lin_le hX]
@@ -154,13 +154,13 @@ private theorem elim_decodeView {γ : Type} {encC : γ ↪ List Bool} {code : γ
 codes. -/
 theorem computableInO_codeEdge :
     ComputableInO (fun p : List Bool × List Bool => ntm.codeEdge p.1 p.2)
-      (encPair encBits encBits) encBool (fun p => (encPair encBits encBits p).length ^ 2)
-      fun p => (encPair encBits encBits p).length ^ 2 := by
+      (encProd encBits encBits) encBool (fun p => (encProd encBits encBits p).length ^ 2)
+      fun p => (encProd encBits encBits p).length ^ 2 := by
   classical
   -- the codes and the first view, held while testing the second code
-  have hq12 := (ComputableInO.fst (encPair encBits encBits)
+  have hq12 := (ComputableInO.fst (encProd encBits encBits)
     (encFiniteCfg (k := k) (State := State))).snd'
-  have hq2 := ComputableInO.snd (encPair encBits encBits) (encFiniteCfg (k := k) (State := State))
+  have hq2 := ComputableInO.snd (encProd encBits encBits) (encFiniteCfg (k := k) (State := State))
   have hhead := (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits)
     false).inO_one.comp_linear hq12
   have hacc := ComputableInO.and'
@@ -169,46 +169,46 @@ theorem computableInO_codeEdge :
       (ComputableInO.const [true]))
   have hv : ComputableInO (fun r : ((List Bool × List Bool) × FiniteCfg k Bool State) ×
         FiniteCfg k Bool State => ntm.viewStepB (r.1.2, r.2))
-      (encPair (encPair (encPair encBits encBits) encFiniteCfg) encFiniteCfg) encBool
-      (fun r => ((encPair (encPair (encPair encBits encBits) encFiniteCfg) encFiniteCfg
+      (encProd (encProd (encProd encBits encBits) encFiniteCfg) encFiniteCfg) encBool
+      (fun r => ((encProd (encProd (encProd encBits encBits) encFiniteCfg) encFiniteCfg
         r).length + 1) ^ 2)
-      (fun r => ((encPair (encPair (encPair encBits encBits) encFiniteCfg) encFiniteCfg
+      (fun r => ((encProd (encProd (encProd encBits encBits) encFiniteCfg) encFiniteCfg
         r).length + 1) ^ 2) := by
     refine ((ntm.computableInO_viewStepB).comp ((ComputableInO.fst _ _).snd'.prod
       (ComputableInO.snd _ _))).mono 3 (fun r => ?_) fun r => ?_ <;>
-    · have h := length_le_encPair_right (encPair encBits encBits)
+    · have h := length_le_encProd_right (encProd encBits encBits)
         (encFiniteCfg (k := k) (State := State)) r.1
-      have hle : (encPair encFiniteCfg encFiniteCfg (r.1.2, r.2)).length + 1 ≤
-          (encPair (encPair (encPair encBits encBits) encFiniteCfg) encFiniteCfg r).length + 1 := by
-        simp only [length_encPair (p := (r.1.2, r.2)), length_encPair (p := r)]
+      have hle : (encProd encFiniteCfg encFiniteCfg (r.1.2, r.2)).length + 1 ≤
+          (encProd (encProd (encProd encBits encBits) encFiniteCfg) encFiniteCfg r).length + 1 := by
+        simp only [length_encProd (p := (r.1.2, r.2)), length_encProd (p := r)]
         omega
       nlinarith [Nat.pow_le_pow_left hle 2]
   have hstep := elim_decodeView
     (code := fun q : (List Bool × List Bool) × FiniteCfg k Bool State => q.1.2)
     (g := fun r => ntm.viewStepB (r.1.2, r.2)) hq12
-    (fun q => (length_le_encPair_right encBits encBits q.1).trans
-      (length_le_encPair_left _ _ q)) hv
+    (fun q => (length_le_encProd_right encBits encBits q.1).trans
+      (length_le_encProd_left _ _ q)) hv
   have htrue : (encBits [true]).length = 1 := rfl
   have hg : ComputableInO (fun q : (List Bool × List Bool) × FiniteCfg k Bool State =>
         if q.1.2.headD false then decide (q.2.state = none) && decide (q.2.output = [true])
         else (decodeView q.1.2).elim false fun next => ntm.viewStepB (q.2, next))
-      (encPair (encPair encBits encBits) encFiniteCfg) encBool
-      (fun q => ((encPair (encPair encBits encBits) encFiniteCfg q).length + 1) ^ 2)
-      (fun q => ((encPair (encPair encBits encBits) encFiniteCfg q).length + 1) ^ 2) := by
+      (encProd (encProd encBits encBits) encFiniteCfg) encBool
+      (fun q => ((encProd (encProd encBits encBits) encFiniteCfg q).length + 1) ^ 2)
+      (fun q => ((encProd (encProd encBits encBits) encFiniteCfg q).length + 1) ^ 2) := by
     refine (ComputableInO.ite hhead hacc hstep).mono 6 (fun q => ?_) fun q => ?_ <;>
     · have ho : (encBits q.2.output).length ≤
-          (encPair (encPair encBits encBits) encFiniteCfg q).length := by
-        simp only [length_encPair, encFiniteCfg_apply]
+          (encProd (encProd encBits encBits) encFiniteCfg q).length := by
+        simp only [length_encProd, encFiniteCfg_apply]
         omega
       have hm := Nat.mul_le_mul (Nat.add_le_add_right ho 1) (Nat.add_le_add_right ho 2)
-      simp only [Function.comp_apply, length_encPair (p := (q.2.output, [true])), htrue]
+      simp only [Function.comp_apply, length_encProd (p := (q.2.output, [true])), htrue]
       split_ifs <;> nlinarith
-  have hall := elim_decodeView (encC := encPair encBits encBits) (code := Prod.fst)
-    (ComputableInO.fst encBits encBits) (fun p => length_le_encPair_left encBits encBits p) hg
+  have hall := elim_decodeView (encC := encProd encBits encBits) (code := Prod.fst)
+    (ComputableInO.fst encBits encBits) (fun p => length_le_encProd_left encBits encBits p) hg
   refine (hall.of_enc_eq fun p => congrArg encBool ?_).mono 4 (fun p => ?_) fun p => ?_
   · unfold codeEdge
     option_match_to_elim
     rfl
-  all_goals nlinarith [Nat.le_self_pow two_ne_zero (encPair encBits encBits p).length]
+  all_goals nlinarith [Nat.le_self_pow two_ne_zero (encProd encBits encBits p).length]
 
 end Turing.MultiTapeNTM

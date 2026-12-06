@@ -15,16 +15,17 @@ import CslibFrontierTests.UnboundedSimulators
 
 This test module exercises `CslibFrontier.Computability.Interactive.AuxZK`:
 
-1. **Auxiliary-input zero knowledge** (`PerfectHVZK`, `AuxHVZK`, `PerfectAuxHVZK`, `Reduction.ZK`,
-   `EfficientAuxHVZK`, `ComputationalHVZK`, `ComputationalAuxHVZK`):
+1. **Auxiliary-input zero knowledge** (`PerfectHVZK`, `AuxHVZK`, `PerfectAuxHVZK`,
+   `Reduction.UnboundedAuxZK`, `EfficientAuxHVZK`, `ComputationalHVZK`, `ComputationalAuxHVZK`):
    * Positive instances on `sendWitness (fun x w => w = x)` and `Sumcheck.round`, including
-     statistical malicious-verifier zero knowledge (`Reduction.ZK`, unbounded simulator and
-     verifier) and its specialization to `AuxHVZK` via
-     `Reduction.ZK.auxHVZK`, lifting from `HVZK` / `PerfectHVZK` / `EfficientHVZK` /
-     `ComputationalHVZK`, and the statistical-to-computational bridges.
-   * Negative separation for `AuxHVZK` when two witnesses produce distinct transcripts
-     (`not_auxHVZK_sendWitness_twoWitness`), and negative separation for `EfficientAuxHVZK` on
-     `sendWitnessDL` under the discrete-logarithm assumption (`not_efficientAuxHVZK_sendWitnessDL`).
+     statistical malicious-verifier zero knowledge (`Reduction.UnboundedAuxZK`, unbounded simulator
+     and verifier) and its specialization to `AuxHVZK` via `Reduction.UnboundedAuxZK.auxHVZK`,
+     lifting from `HVZK` / `PerfectHVZK` / `EfficientHVZK` / `ComputationalHVZK`, and the
+     statistical-to-computational bridges.
+   * Separation showing `sendWitnessDL` satisfies `0`-error `Reduction.UnboundedAuxZK` via an
+     unbounded discrete-logarithm simulator while failing `EfficientAuxHVZK` under the
+     discrete-logarithm assumption (`not_efficientAuxHVZK_sendWitnessDL`), alongside the negative
+     two-witness `AuxHVZK` separation (`not_auxHVZK_sendWitness_twoWitness`).
 2. **Product (AND) and disjunctive (OR) relations and product composition** (`relProd`, `relDisj`,
    `Verifier.seqProd`, `Reduction.seqProd`):
    * Completeness (`Reduction.Complete.seqProd_zero`), soundness (`Verifier.Sound.seqProd`),
@@ -80,10 +81,10 @@ noncomputable def simMaliciousSendWitness {Aux View : Type}
     v'
 
 /-- `sendWitness eqRel` satisfies statistical malicious-verifier auxiliary-input zero knowledge
-(`Reduction.ZK`, unbounded simulator and verifier) with error `0`. -/
-theorem zk_sendWitness_eqRel {Aux View : Type} :
-    (sendWitness eqRel).ZK eqRel (simMaliciousSendWitness (Aux := Aux) (View := View))
-      (fun _ _ => 0) := by
+(`Reduction.UnboundedAuxZK`, unbounded simulator and verifier) with error `0`. -/
+theorem unboundedAuxZK_sendWitness_eqRel {Aux View : Type} :
+    (sendWitness eqRel).UnboundedAuxZK eqRel
+      (simMaliciousSendWitness (Aux := Aux) (View := View)) (fun _ _ => 0) := by
   intro Vstar x w z hxw
   rw [simMaliciousSendWitness, eval_closeProgram, Reduction.viewOf, hxw]
   have heq :
@@ -100,8 +101,8 @@ theorem zk_sendWitness_eqRel {Aux View : Type} :
   rw [heq]
   exact CloseTo.refl _
 
-/-- Specializing `zk_sendWitness_eqRel` via `Reduction.ZK.auxHVZK` recovers `AuxHVZK` against the
-honest verifier. -/
+/-- Specializing `unboundedAuxZK_sendWitness_eqRel` via `Reduction.UnboundedAuxZK.auxHVZK`
+recovers `AuxHVZK` against the honest verifier. -/
 example {Aux : Type} :
     (sendWitness eqRel).AuxHVZK eqRel
       (simMaliciousSendWitness
@@ -109,7 +110,7 @@ example {Aux : Type} :
           pure (honestVerifierStrategy (witnessSpec (List Bool))
             (sendWitness eqRel).verifier.samplers)))
       (fun _ _ => 0) :=
-  (zk_sendWitness_eqRel (Aux := Aux)).auxHVZK
+  (unboundedAuxZK_sendWitness_eqRel (Aux := Aux)).auxHVZK
 
 /-- **Negative test for `AuxHVZK`**: `sendWitness (fun _ _ => True)` reveals the witness bit, so no
 auxiliary-input simulator can be `ε`-close to both honest transcripts when `2 * ε () z₀ < 1`. -/
@@ -152,6 +153,37 @@ theorem exists_computationalAuxHVZK_sendWitness_eqRel
       (fun _ => eqRel) wordEncoding encAux program := by
   obtain ⟨program, hcomp⟩ := exists_computationalHVZK_sendWitness_eqRel
   exact ⟨_, hcomp.computationalAuxHVZK encAux⟩
+
+/-- **Unbounded malicious-verifier ZK holds even when sending the discrete-logarithm witness**:
+because `Reduction.UnboundedAuxZK` places no efficiency constraint on `Sim`, `sendWitnessDL` is
+`0`-error `UnboundedAuxZK` at every index (in contrast to `not_efficientAuxHVZK_sendWitnessDL`). -/
+example {F : PrimeOrderGroupFamily} (i : ℕ × F.Desc) {Aux View : Type} :
+    (sendWitnessDL F i).UnboundedAuxZK (dlStmtRel F i)
+      (fun (Vstar : F.Carrier i.2 → Aux → ProbOracleComp OracleSpec.empty
+          (VerifierStrategy (ProbOracleComp OracleSpec.empty)
+            (witnessSpec (ZMod (F.order i.2))) View)) u z =>
+        closeProgram do
+          let v ← Vstar u z
+          let v' ← v (dlRel_total i u).choose
+          v') (fun _ _ => 0) := by
+  intro Vstar u w z huw
+  have hchoose : (dlRel_total i u).choose = w :=
+    dlRel_unique i (dlRel_total i u).choose_spec huw
+  dsimp only
+  rw [hchoose, eval_closeProgram, Reduction.viewOf]
+  have heq :
+      (plainLaw do
+        let p ← (sendWitnessDL F i).prover u w
+        let v ← Vstar u z
+        let r ← runAgainst (witnessSpec (ZMod (F.order i.2))) p v
+        return r.2.2) =
+      (plainLaw do
+        let v ← Vstar u z
+        let v' ← v w
+        v') := by
+    simp [sendWitnessDL, sendWitness, runAgainst, plainLaw_bind]
+  rw [heq]
+  exact CloseTo.refl _
 
 /-- **Negative test for `EfficientAuxHVZK` under the discrete-logarithm assumption**: sending the
 discrete-logarithm witness is not `EfficientAuxHVZK` with `ε i + δ i ≤ 1 / 2`, even for trivial

@@ -12,8 +12,6 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -281,7 +279,7 @@ theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encCo
     fun (⟨k, _⟩, _) => by cases k <;> simp [step]
 
 /-- Native completion checks account for truncated IDs and retained reader context. -/
-theorem finish_inSpace : ComputableInSpace finish encContext (encOption encNat)
+theorem finish_inSpace : ComputableInSpace finish encContext (encSilentOption encNat)
     (fun s => (encContext s).length) := by
   have hid := of_inO
     (ComputableInO.of_eq (encIn := encContext) (encMid := encContext) fun _ => rfl)
@@ -295,29 +293,29 @@ theorem finish_inSpace : ComputableInSpace finish encContext (encOption encNat)
 /-- One actual native machine performs prefix dispatch, parameter preparation and streaming
 ID decoding. Its workspace is uniform in runtime parameters and independent of suffix length.
 This deterministic supplied-word interface makes no nondeterministic occurrence claim. -/
-theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOption encNat) time
+theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encSilentOption encNat) time
     (fun x => c * ((encParameters x.parameters).length + 1)) := by
-  obtain ⟨TI, cI, hI, _⟩ := Internal.NormalForm.space start_inSpace
-  obtain ⟨TN, cN, hN, _⟩ := Internal.NormalForm.space step_inSpace
-  obtain ⟨TF, cF, hF, _⟩ := Internal.NormalForm.space finish_inSpace
+  obtain ⟨TI, cI, hI, _⟩ := start_inSpace.exists_inO
+  obtain ⟨TN, cN, hN, _⟩ := step_inSpace.exists_inO
+  obtain ⟨TF, cF, hF, _⟩ := finish_inSpace.exists_inO
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd encContext encBool) (encOut := encBits) ([] : List Bool)
   let B : Input → ℕ := fun x => 12 * ((encParameters x.parameters).length + 1)
   let R : Input → ℕ → ℕ := fun x j =>
     cN * (TN (streamState (start x) step (encInput x) j, (encInput x)[j]!) + 1) +
-      2 * cE + 2 * B x + 4
+      cE + 2 * B x + 2
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold_sum
-    (encIn := encInput) (encOut := encOption encNat)
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold_sum
+    (encIn := encInput) (encOut := encSilentOption encNat)
     reader (fun b : Bool => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
     (fun x => encInput x) (fun x => by simp)
     (init := start) (next := step) (emit := fun _ => ([] : List Bool)) (finish := finish)
-    (g := run) hI hN hE.computableTidilyInTimeAndSpace hF
+    (g := run) hI hN hE hF
     (fun x => by
       simp only [encBits_apply, streamEmit_const_nil, List.nil_append,
         streamState, List.take_length, run])
-    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3) + cE) (lMax := B)
+    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3)) (lMax := B)
     (fun x j hj => by
       have h0 := prefix_length_le x j
       have h1 := prefix_length_le x (j + 1)
@@ -334,12 +332,11 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
         simp only [length_encProd, encBool_apply, List.length_singleton, streamState]
         dsimp only [B]
         omega)
-      omega)
+      simpa only [Nat.add_zero] using hm)
     (fun x j _ => prefix_length_le x j)
     (fun x _ _ => by simp only [encBool_apply, List.length_singleton]; dsimp [B]; omega)
-  refine ⟨_, c * (cI + 13 * cF + 27 * cN + cE + 13),
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
-      (fun _ => le_rfl) (fun x => ?_)⟩
+  refine ⟨_, c * (cI + 13 * cF + 27 * cN + 13),
+    h.mono (fun _ => le_rfl) (fun x => ?_)⟩
   have hlast := prefix_length_le x (encInput x).length
   rw [Nat.mul_assoc]
   apply Nat.mul_le_mul_left c

@@ -49,7 +49,7 @@ For every encoded instance type, `C` is closed under set complement; completenes
 membership and hardness for every encoded problem in `C`. On bit words with `encBits`, this
 specializes to the paper's language setting. More generally the theorem retains the existing
 library's explicit injective encodings. Count output uses `encUnary`, query inputs use
-`encPair encA encUnary`, and evaluation uses `encPair encA encBits` with output `encBool`.
+`encProd encA encUnary`, and evaluation uses `encProd encA encBits` with output `encBool`.
 The inherited resource predicate is plain `ComputableInLogSpace`; the evaluator convention is
 `L`, as documented in `LogSpaceTruthTable`. Here the evaluator just negates one bit, so no
 unbounded truth-table evaluation claim is needed. The bound is **at most** one query, with a
@@ -80,8 +80,8 @@ variable {α : Type} {encA : α ↪ List Bool} {A : Set α}
 @[expose] def LogSpaceTruthTableAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     ((ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encA ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool) ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true
 
@@ -90,8 +90,8 @@ variable {α : Type} {encA : α ↪ List Bool} {A : Set α}
     (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     ((ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encA ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool ∧
       ∀ a, r a ≤ k) ∧
       ∀ a i, i < r a → q (a, i) ≠ a) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true

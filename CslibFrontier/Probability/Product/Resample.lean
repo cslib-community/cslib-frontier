@@ -25,6 +25,8 @@ coordinates but one in coordinate-wise averaging arguments.
   coordinate redrawn independently.
 * `Cslib.Probability.PMF.bind_pi_function_update`: drawing a coordinate from `q` and updating an
   independent product draw equals binding over `pi (Function.update p i q)`.
+* `Cslib.Probability.PMF.pi_bind_update_coord`: applying a kernel to one coordinate
+  replaces only that coordinate’s marginal.
 -/
 
 public section
@@ -76,5 +78,19 @@ theorem bind_pi_function_update [∀ i, Finite (α i)] {γ : Type*}
   simp only [Function.update_idem]
   rw [pi_update_pure, PMF.bind_map]
   rfl
+
+/-- Applying a kernel to one coordinate of a product law replaces that coordinate's marginal. -/
+theorem pi_bind_update_coord [∀ i, Finite (α i)] (p : ∀ j, PMF (α j)) (i : ι)
+    (K : α i → PMF (α i)) :
+    (pi p).bind (fun x => (K (x i)).map (Function.update x i)) =
+      pi (Function.update p i ((p i).bind K)) := by
+  rw [← bind_pi_update p i (fun v x => (K v).map (Function.update x i))]
+  conv_rhs =>
+    rw [← PMF.bind_pure (pi (Function.update p i ((p i).bind K))),
+      ← bind_pi_function_update, PMF.bind_bind]
+  congr 1 with v : 1
+  rw [pi_update_pure, PMF.bind_map]
+  simp only [Function.comp_def, ← PMF.bind_pure_comp, Function.update_idem]
+  rw [PMF.bind_comm (pi p) (K v)]
 
 end Cslib.Probability.PMF

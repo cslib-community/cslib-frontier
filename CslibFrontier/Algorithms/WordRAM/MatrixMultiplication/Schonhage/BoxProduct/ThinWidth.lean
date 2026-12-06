@@ -34,26 +34,9 @@ public theorem thin_envelopes (m t N Q A : ℕ) (ht : t ≤ m) (hN : D m ^ 18 �
     magnitudeBound (21 * m) A + wordBudget (21 * m) m t N Q + 1 ≤
       2 ^ 60 * (N + Q + A + 2) ^ 12 ∧
     memoryEnd (21 * m) m t N Q ≤ 256 * (N + Q + A + 2) ^ 4 := by
-  let S := N + Q + A + 2
-  let Z := S ^ 2
-  have hs : 2 ≤ S := by dsimp only [S]; omega
-  have hz : 1 ≤ Z := Nat.one_le_pow _ _ (by omega)
-  have hsz : S ≤ Z := Nat.le_self_pow (by decide) _
-  have hNN : N ≤ S := by dsimp only [S]; omega
-  have hN0 : N ≤ Z := hNN.trans hsz
-  have hQ0 : Q ≤ Z := (show Q ≤ S by dsimp only [S]; omega).trans hsz
-  have hA0 : A ≤ Z := (show A ≤ S by dsimp only [S]; omega).trans hsz
-  have hp : 10 ^ (21 * m) ≤ N ^ 2 := by
-    calc 10 ^ (21 * m) = (10 ^ 21) ^ m := by rw [pow_mul]
-      _ ≤ (4 ^ 36) ^ m := Nat.pow_le_pow_left (by decide) m
-      _ = (D m ^ 18) ^ 2 := by
-        simp only [D, ← pow_mul]
-        congr 1
-        omega
-      _ ≤ N ^ 2 := Nat.pow_le_pow_left hN 2
-  have h10 : 10 ^ (21 * m) ≤ Z := hp.trans (Nat.pow_le_pow_left hNN 2)
-  have h7 : 7 ^ (21 * m) ≤ Z := (Nat.pow_le_pow_left (by decide : 7 ≤ 10) _).trans h10
-  have hL : 21 * m ≤ Z := (Nat.lt_pow_self (by decide : 1 < 10)).le.trans h10
+  obtain ⟨hz, hN0, hQ0, hA0, h10, h7, hL⟩ :=
+    QueriedProduct.thin_base_bounds (Q := Q) (A := A) le_rfl hN
+  set Z := (N + Q + A + 2) ^ 2
   have h0 : 1 ≤ Z ^ 2 := Nat.one_le_pow _ _ hz
   have h1 : Z ≤ Z ^ 2 := Nat.le_self_pow (by decide) _
   have h5 : Z ^ 5 ≤ Z ^ 6 := Nat.pow_le_pow_right hz (by decide)
@@ -61,9 +44,9 @@ public theorem thin_envelopes (m t N Q A : ℕ) (ht : t ≤ m) (hN : D m ^ 18 �
   have hOld := QueriedProduct.thin_envelopes_of_le (21 * m) m N Q A (by omega) le_rfl hN
   have hOldTotal : QueriedProduct.magnitudeBound (21 * m) A +
       QueriedProduct.wordBudget (21 * m) m N Q + 1 ≤ 2 ^ 40 * Z ^ 5 := by
-    simpa only [Z, S, ← pow_mul, Nat.reduceMul] using hOld.1
+    simpa only [Z, ← pow_mul, Nat.reduceMul] using hOld.1
   have hOldEnd : QueriedProduct.memoryEnd (21 * m) m N Q ≤ 128 * Z ^ 2 := by
-    simpa only [Z, S, ← pow_mul, Nat.reduceMul] using hOld.2
+    simpa only [Z, ← pow_mul, Nat.reduceMul] using hOld.2
   have hSlot : (m - t + 1) * 10 ^ (21 * m) ≤ (Z + 1) * Z := Nat.mul_le_mul (by omega) h10
   have hLC : (21 * m + 1) * 10 ^ (21 * m) ≤ (Z + 1) * Z := Nat.mul_le_mul (by omega) h10
   have hK := Nat.count_le (BoxTable.Eligible (21 * m) (m - t))
@@ -91,10 +74,10 @@ public theorem thin_envelopes (m t N Q A : ℕ) (ht : t ≤ m) (hN : D m ^ 18 �
       Nat.add_le_add (Nat.add_le_add hEnc hEnc) (Nat.mul_le_mul h10twice (Nat.mul_le_mul hEnc hEnc))
     unfold magnitudeBound
     nlinarith only [hBox]
-  refine ⟨?_, by simpa only [Z, S, ← pow_mul, Nat.reduceMul] using hEnd⟩
+  refine ⟨?_, by simpa only [Z, ← pow_mul, Nat.reduceMul] using hEnd⟩
   have hTotal : magnitudeBound (21 * m) A + wordBudget (21 * m) m t N Q + 1 ≤ 2 ^ 60 * Z ^ 6 := by
     nlinarith only [hOldTotal, hMag, hBudget, h5, h2]
-  simpa only [Z, S, ← pow_mul, Nat.reduceMul] using hTotal
+  simpa only [Z, ← pow_mul, Nat.reduceMul] using hTotal
 
 /-- Original-data logarithmic width suffices in the `21*m` box-product regime. -/
 public theorem thin_admissionWidth_le (m t N Q A : ℕ) (ht : t ≤ m)

@@ -11,11 +11,10 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Size
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.CoinTape
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Saved tapes for the zero-link branch
@@ -90,7 +89,7 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
     (evaluateKey : ℕ → List Bool → List Bool × List Bool)
     (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool)
-    (n capacity pkBound encCoins keyCoins chooseCoins : ℕ) (challengePk : List Bool)
+    (n capacity pkBound encCoins keyCoins chooseCoins : ℕ) {ctBound : ℕ} (challengePk : List Bool)
     (hpk : challengePk.length ≤ pkBound)
     (hkey : ProbComp.eval (E.keyGen n) =
       (BitString.uniformList keyCoins).map (evaluateKey n))
@@ -100,9 +99,9 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
       ProbComp.eval (E.encrypt n pk message) =
         (BitString.uniformList encCoins).map (evaluateEncrypt (n, pk, message)) ∧
       ∀ ciphertext ∈ (ProbComp.eval (E.encrypt n pk message)).support,
-        ciphertext.length ≤ encCoins)
+        ciphertext.length ≤ ctBound)
     (hchoose : ∀ artifact, (encPublicKey artifact).length ≤
-        publicKeyLengthBound (depth n) capacity pkBound encCoins →
+        publicKeyLengthBound (depth n) capacity pkBound ctBound →
       ProbComp.eval (adversary.choose n (encPublicKey artifact)) =
         (BitString.uniformList chooseCoins).map
           (evaluateChoose (n, encPublicKey artifact))) :
@@ -112,34 +111,30 @@ theorem eval_zeroLinkAdversary_choose_eq_map_coins (E : Scheme)
         (zeroLinkChooseCoins evaluateKey evaluateEncrypt evaluateChoose n (depth n) capacity
           keyCoins encCoins challengePk) := by
   simp only [zeroLinkAdversary, ProbComp.eval_bind]
-  trans (ProbComp.eval (OracleComp.replicate (depth n) (E.keyGen n))).bind (fun rest =>
-    (BitString.uniformList (depth n * capacity * encCoins)).bind (fun linkTape =>
-      (BitString.uniformList chooseCoins).map (fun chooseTape =>
-        evaluateChoose (n, encPublicKey (challengePk :: rest.map Prod.fst,
-          Scheme.encryptKeyLinksCoins evaluateEncrypt n encCoins capacity true
-            ((challengePk, (rest.headD ([], [])).2) :: rest) linkTape)) chooseTape)))
-  · refine PMF.bind_congr_on_support _ _ _ fun rest hrest => ?_
-    obtain ⟨hlength, hrestKeys⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hrest
-    have hhead : (rest.headD ([], [])).2.length ≤ capacity := by
-      cases rest with | nil => simp | cons k _ => exact (hkeys k (hrestKeys k (by simp))).2
-    have hparticipants : ∀ key ∈ (challengePk, (rest.headD ([], [])).2) :: rest,
-        key.1.length ≤ pkBound ∧ key.2.length ≤ capacity :=
-      List.forall_mem_cons.mpr ⟨⟨hpk, hhead⟩, fun key hmem => hkeys key (hrestKeys key hmem)⟩
-    refine (PMF.bind_congr_on_support _ _ _ fun links hlinks => hchoose _ ?_).trans ?_
-    · exact hlength ▸ length_encPublicKey_support_zeroLink_le hpk
-        (fun key hmem => hkeys key (hrestKeys key hmem))
-        (fun pk hpk bit => (hencrypt pk hpk bit).2) hlinks
-    have hlinks := E.eval_encryptKeyLinks_eq_map_coins evaluateEncrypt n encCoins capacity true
-      ((challengePk, (rest.headD ([], [])).2) :: rest)
-      (fun key hmem => (hparticipants key hmem).2)
-      (fun key hmem bit => (hencrypt key.1 (hparticipants key hmem).1 bit).1)
-    simp only [List.tail_cons, List.length_zip, List.length_cons, Nat.min_eq_right
-      (Nat.le_succ _), hlength, ← Nat.mul_assoc, ↓reduceIte] at hlinks
-    rw [hlinks, PMF.bind_map]; rfl
-  rw [ProbComp.eval_replicate_of_uniformList (depth n) keyCoins _ _ hkey, PMF.bind_map]
-  unfold zeroLinkChooseCoins
-  dsimp only [Function.comp_def]
-  exact (BitString.uniformList_map_split3 _ _ _ _).symm
+  apply Eq.trans
+  · apply PMF.bind_congr_on_support
+    · intro rest hrest
+      obtain ⟨hlength, hrestKeys⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hrest
+      have hhead : (rest.headD ([], [])).2.length ≤ capacity := by
+        cases rest with | nil => simp | cons k _ => exact (hkeys k (hrestKeys k (by simp))).2
+      have hparticipants : ∀ key ∈ (challengePk, (rest.headD ([], [])).2) :: rest,
+          key.1.length ≤ pkBound ∧ key.2.length ≤ capacity :=
+        List.forall_mem_cons.mpr ⟨⟨hpk, hhead⟩, fun key hmem => hkeys key (hrestKeys key hmem)⟩
+      refine (PMF.bind_congr_on_support _ _ _ fun links hlinks => hchoose _ ?_).trans ?_
+      · exact hlength ▸ length_encPublicKey_support_zeroLink_le hpk
+          (fun key hmem => hkeys key (hrestKeys key hmem))
+          (fun pk hpk bit => (hencrypt pk hpk bit).2) hlinks
+      have hlinks := E.eval_encryptKeyLinks_eq_map_coins evaluateEncrypt n encCoins capacity true
+        ((challengePk, (rest.headD ([], [])).2) :: rest)
+        (fun key hmem => (hparticipants key hmem).2)
+        (fun key hmem bit => (hencrypt key.1 (hparticipants key hmem).1 bit).1)
+      simp only [List.tail_cons, List.length_zip, List.length_cons, Nat.min_eq_right
+        (Nat.le_succ _), hlength, ← Nat.mul_assoc, ↓reduceIte] at hlinks
+      rw [hlinks, PMF.bind_map]
+  · rw [ProbComp.eval_replicate_of_uniformList (depth n) keyCoins _ _ hkey, PMF.bind_map]
+    unfold zeroLinkChooseCoins
+    dsimp only [Function.comp_def]
+    exact (BitString.uniformList_map_split3 _ _ _ _).symm
 
 /-- The saved state of an actual zero-link choice is bounded by its bounded-artifact choice
 envelope. This is a support statement about the original choice, independent of its replay. -/
@@ -159,9 +154,8 @@ theorem zeroLinkAdversary_choose_state_length_le (E : Scheme)
     (hchoice : choice ∈ (ProbComp.eval
       ((zeroLinkAdversary E depth adversary).choose n challengePk)).support) :
     choice.2.length ≤ chooseBound := by
-  simp only [zeroLinkAdversary, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hchoice
-  obtain ⟨rest, hrest, links, hlinks, hchoice⟩ := hchoice
-  obtain ⟨hlength, hrestKeys⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hrest
+  supp_cases hchoice [zeroLinkAdversary, ProbComp.mem_support_replicate_iff] with
+    ⟨rest, ⟨hlength, hrestKeys⟩, links, hlinks, hchoice⟩
   exact hchoose _ (hlength ▸ length_encPublicKey_support_zeroLink_le hpk
     (fun key hmem => hkeys key (hrestKeys key hmem)) hencrypt hlinks) choice hchoice
 
@@ -172,9 +166,9 @@ It retains the original head-default behavior on an empty generated key list. -/
     {evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool}
     {evaluateChoose : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     {α : Type} {input : α ↪ List Bool} {n depth capacity keyCoins encCoins : α → ℕ}

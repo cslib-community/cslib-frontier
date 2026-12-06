@@ -30,13 +30,15 @@ namespace Cslib.WordRAM.ExecWithin
 theorem seq_iff {B : Basis} {r w T : ℕ} {a b : Code B r} {x z : Data r} :
     ExecWithin w (.seq a b) x z T ↔
       ∃ y T₁ T₂, ExecWithin w a x y T₁ ∧ ExecWithin w b y z T₂ ∧ T₁ + T₂ ≤ T :=
-  ⟨fun ⟨_, hn, .seq ha hb⟩ => ⟨_, _, _, ha.within, hb.within, hn⟩,
+  ⟨fun ⟨_, hn, Cslib.Program.Exec.seq ha hb⟩ => ⟨_, _, _, ha.within, hb.within, hn⟩,
     fun ⟨_, _, _, ha, hb, hT⟩ => (ha.seq hb).mono hT⟩
 
 /-- Sequential blocks may be regrouped while preserving every instruction charge. -/
 theorem seq_assoc {B : Basis} {r w T : ℕ} {a b c : Code B r} {x y : Data r} :
     ExecWithin w (.seq (.seq a b) c) x y T ↔ ExecWithin w (.seq a (.seq b c)) x y T :=
-  ⟨fun ⟨_, hn, .seq (.seq ha hb) hc⟩ => ⟨_, by omega, .seq ha (.seq hb hc)⟩,
-    fun ⟨_, hn, .seq ha (.seq hb hc)⟩ => ⟨_, by omega, .seq (.seq ha hb) hc⟩⟩
+  ⟨fun ⟨_, hn, Cslib.Program.Exec.seq (Cslib.Program.Exec.seq ha hb) hc⟩ =>
+    ⟨_, by omega, .seq ha (.seq hb hc)⟩,
+    fun ⟨_, hn, Cslib.Program.Exec.seq ha (Cslib.Program.Exec.seq hb hc)⟩ =>
+      ⟨_, by omega, .seq (.seq ha hb) hc⟩⟩
 
 end Cslib.WordRAM.ExecWithin

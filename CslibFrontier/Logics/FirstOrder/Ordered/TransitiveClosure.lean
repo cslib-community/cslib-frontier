@@ -43,12 +43,12 @@ namespace Cslib.Logic.FO.Ordered
 /-- One FO(TC) sentence defines the query uniformly over all ordered inputs. -/
 @[expose] def TCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty,
-    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim
+    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim
 
 /-- One FO(TC) sentence whose closure operators all occur positively defines the query. -/
 @[expose] def PosTCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty, TC.Positive φ true ∧
-    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim
+    ∀ M : Structure L, M ∈ K ↔ φ.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim
 
 /-- Positive closure definability is closure definability. -/
 theorem PosTCDefinable.tcDefinable {L : Language} {K : Query L} (h : PosTCDefinable K) :

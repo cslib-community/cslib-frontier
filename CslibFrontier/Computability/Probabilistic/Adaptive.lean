@@ -60,7 +60,7 @@ theorem IsPPTOn.iterateWith_spec {initial : α → State} {count : α → ℕ}
     {step : α → State → ProbComp State}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsPPTOn (encPair input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
+    (hstep : IsPPTOn (encProd input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
     (invariant : α → ℕ → State → Prop) (hbase : ∀ a, invariant a 0 (initial a))
     (hpreserve : ∀ a i state, i < count a → invariant a i state →
       ∀ next ∈ (ProbComp.eval (step a state)).support, invariant a (i + 1) next)
@@ -111,7 +111,7 @@ theorem IsPPTOn.iterateWith_of_bounded_growth {initial : α → State} {count : 
     {step : α → State → ProbComp State}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsPPTOn (encPair input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
+    (hstep : IsPPTOn (encProd input stateEncoding) stateEncoding (fun pair => step pair.1 pair.2))
     {growth : α → ℕ} (hpoly : PolyBounded (fun a => (input a).length) growth)
     (hgrowth : ∀ a state next, next ∈ (ProbComp.eval (step a state)).support →
       (stateEncoding next).length ≤ (stateEncoding state).length + growth a) :

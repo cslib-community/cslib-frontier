@@ -102,8 +102,8 @@ theorem InversionHardWithAdvice.normalize {f : List Bool → List Bool} {advice 
   refine .of_inversion_negligible fun adversary hPPT => ?_
   have hprepare : ComputableInPolyTime
       (fun ((n, word), image) => ((n, word), BitString.padWord (bound n) image))
-      (encPair (encPair encUnary encBits) encBits)
-      (encPair (encPair encUnary encBits) encBits) := by fun_prop
+      (encProd (encProd encUnary encBits) encBits)
+      (encProd (encProd encUnary encBits) encBits) := by fun_prop
   exact negligible_of_le (h.inversion_negligible _ (hPPT.preprocess hprepare))
     (OneWayNormalization.inversion_le f bound (fun n image => adversary ((n, advice n), image)))
 

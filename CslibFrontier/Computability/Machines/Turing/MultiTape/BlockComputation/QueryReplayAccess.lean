@@ -92,12 +92,12 @@ variable [Finite Q]
 
 /-- Finite tags, binary residues and explicit lists, without a runtime-width finite lookup. -/
 @[expose] noncomputable def encRawResult : RawResult k Q ↪ List Bool :=
-  encPair (encFinite (Option Q)) (encPair (encPi encNat)
-    (encPair (encFinite OutputTrack) (encPi (encList encNat))))
+  encProd (encFinite (Option Q)) (encProd (encPi encNat)
+    (encProd (encFinite OutputTrack) (encPi (encList encNat))))
 
 private theorem workResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => workResidue p.1 p.2) (encPair encNat encNat) encNat
-    (fun p => (encPair encNat encNat p).length) := by
+    (fun p : ℕ × ℕ => workResidue p.1 p.2) (encProd encNat encNat) encNat
+    (fun p => (encProd encNat encNat p).length) := by
   have hw := fst encNat encNat
   have hp := snd encNat encNat
   refine (budget_ite (budget_natIsZero hw) (budget_const 0)
@@ -106,8 +106,8 @@ private theorem workResidue_inSpace : ComputableInSpace
   simp only [workResidue, Bool.decide_iff]
 
 private theorem inputResidue_inSpace : ComputableInSpace
-    (fun p : ℕ × ℕ => inputResidue p.1 p.2) (encPair encNat encNat) encNat
-    (fun p => (encPair encNat encNat p).length) := by
+    (fun p : ℕ × ℕ => inputResidue p.1 p.2) (encProd encNat encNat) encNat
+    (fun p => (encProd encNat encNat p).length) := by
   have hw := fst encNat encNat
   have hp := snd encNat encNat
   refine (budget_ite (budget_natIsZero hw) (budget_const 0)
@@ -156,9 +156,9 @@ theorem length_encRawResult_le (s : Config k Q)
     simpa only [Fintype.card_option, Fintype.card_fin] using
       length_encPi_le encNat (rawResult s).2.1 hres
   have hw := length_encCells_le s.cells hcells hcodes
-  change (encPair (encFinite (Option Q)) (encPair (encPi encNat)
-    (encPair (encFinite OutputTrack) (encPi (encList encNat)))) (rawResult s)).length ≤ _
-  simp only [length_encPair, rawResult]
+  change (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+    (encProd (encFinite OutputTrack) (encPi (encList encNat)))) (rawResult s)).length ≤ _
+  simp only [length_encProd, rawResult]
   simp only [rawResult] at hh
   nlinarith
 

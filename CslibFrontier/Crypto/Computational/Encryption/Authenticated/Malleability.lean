@@ -36,12 +36,11 @@ probability `1`.
 
 `maulCCAAdversary maul target ctBound` asks for the challenge encryption of `(0^n, 1^n)`, asks the
 decryption oracle on `maul n` of the (truncated) ciphertext, and outputs whether the first `n + 1`
-bits of the oracle's reply equal `encOption encBits (some target^n)`, which is `n + 1` bits long.
-The CCA hypothesis is world-dependent: in world `bit` the mauled word must differ from the
+bits of the oracle's reply equal `encSilentOption encBits (some target^n)`, which is `n + 1` bits
+long. The CCA hypothesis is world-dependent: in world `bit` the mauled word must differ from the
 challenge and decrypt to `(cond target bit !bit)^n`, the challenge message itself when
 `target = true` and its complement when `target = false`. The adversary then outputs `bit` for
-`n ≥ 1`. A variant allows any other outcome on a bad event of negligible probability in each
-world.
+`n ≥ 1`. A variant allows any other outcome on a bad event of negligible probability in each world.
 
 ## Main definitions
 
@@ -95,7 +94,7 @@ def maulCIAdversary (maul : ℕ → List Bool → List Bool) (bit : Bool) (ctBou
 /-- The mauling forger is oracle PPT when the maul and the reply bound are polynomial-time. -/
 theorem isOraclePPT_maulCIAdversary {maul : ℕ → List Bool → List Bool}
     (hmaul : ComputableInPolyTime (fun p : ℕ × List Bool => maul p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (bit : Bool) {ctBound : ℕ → ℕ} (hctBound : ComputableInPolyTime ctBound encUnary encUnary) :
     IsOraclePPT encBits (maulCIAdversary maul bit ctBound) := by
   ppt [maulCIAdversary]
@@ -144,7 +143,7 @@ word that decrypts, then `E` is not `OneTimeCiphertextIntegrity`. -/
 theorem not_oneTimeCiphertextIntegrity_of_maul (E : SymmetricCipher)
     {maul : ℕ → List Bool → List Bool}
     (hmaulPoly : ComputableInPolyTime (fun p : ℕ × List Bool => maul p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (bit : Bool) (n₀ : ℕ)
     (hmaul : ∀ n, n₀ ≤ n → ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support,
@@ -172,15 +171,15 @@ def maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool) (c
     let m0 := List.replicate n false
     let m1 := List.replicate n true
     let ct ← List.take (ctBound n) <$>
-      ProbOracleComp.query (false, encPair encBits encBits (m0, m1))
+      ProbOracleComp.query (false, encProd encBits encBits (m0, m1))
     let reply ← List.take (n + 1) <$> ProbOracleComp.query (true, maul n ct)
-    return (reply == encOption encBits (some (List.replicate n target)))
+    return (reply == encSilentOption encBits (some (List.replicate n target)))
 
 /-- The mauling distinguisher is oracle PPT when the maul and the reply bound are
 polynomial-time. -/
 theorem isOraclePPT_maulCCAAdversary {maul : ℕ → List Bool → List Bool}
     (hmaul : ComputableInPolyTime (fun p : ℕ × List Bool => maul p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (target : Bool) {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary) :
     IsOraclePPT encBool (maulCCAAdversary maul target ctBound) := by
@@ -209,12 +208,12 @@ private theorem eval_ccaOneTimeGame_maulCCAAdversary_eq_bind (E : SymmetricCiphe
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support, maul n ct ≠ ct) :
     ProbComp.eval (E.ccaOneTimeGame (maulCCAAdversary maul target ctBound) bit n) =
       (E.encDist bit n).bind fun p => PMF.pure
-        (List.take (n + 1) (encOption encBits (E.decrypt n p.1 (maul n p.2))) ==
-          encOption encBits (some (List.replicate n target))) := by
+        (List.take (n + 1) (encSilentOption encBits (E.decrypt n p.1 (maul n p.2))) ==
+          encSilentOption encBits (some (List.replicate n target))) := by
   have hbit : (if bit then List.replicate n true else List.replicate n false) =
       List.replicate n bit := by cases bit <;> rfl
   simp only [ccaOneTimeGame, maulCCAAdversary, oneTimeCCAOracle, encDist,
-    undelimit_encPair_encBits, dropDelimited_encPair_encBits, hbit, List.isEmpty_nil,
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits, hbit, List.isEmpty_nil,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     runWith_norm, pmf_norm]
   peel_binds k ct
@@ -232,8 +231,8 @@ theorem eval_ccaOneTimeGame_maulCCAAdversary (E : SymmetricCipher)
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support,
         maul n ct ≠ ct ∧ E.decrypt n k (maul n ct) = some msg) :
     ProbComp.eval (E.ccaOneTimeGame (maulCCAAdversary maul target ctBound) bit n) =
-      PMF.pure (List.take (n + 1) (encOption encBits (some msg)) ==
-        encOption encBits (some (List.replicate n target))) := by
+      PMF.pure (List.take (n + 1) (encSilentOption encBits (some msg)) ==
+        encSilentOption encBits (some (List.replicate n target))) := by
   rw [E.eval_ccaOneTimeGame_maulCCAAdversary_eq_bind target bit ctBound n hctBound
     fun k hk ct hct => (hmaul k hk ct hct).1]
   refine PMF.bind_eq_pure_of_forall_mem_support fun p hp => ?_
@@ -244,13 +243,13 @@ theorem eval_ccaOneTimeGame_maulCCAAdversary (E : SymmetricCipher)
 `target^n` exactly when `bit = true`, unless `n = 0`. -/
 private theorem take_encOption_replicate_beq {n : ℕ} (target bit : Bool)
     (hn : bit = true ∨ 1 ≤ n) :
-    (List.take (n + 1) (encOption encBits (some (List.replicate n (cond target bit !bit)))) ==
-      encOption encBits (some (List.replicate n target))) = bit := by
-  rw [List.take_of_length_le (by simp [encOption_some, encBits_apply])]
+    (List.take (n + 1) (encSilentOption encBits (some (List.replicate n (cond target bit !bit)))) ==
+      encSilentOption encBits (some (List.replicate n target))) = bit := by
+  rw [List.take_of_length_le (by simp [encSilentOption_some, encBits_apply])]
   rcases hn with rfl | hn
   · cases target <;> simp
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    cases target <;> cases bit <;> simp [encOption_some, encBits_apply]
+    cases target <;> cases bit <;> simp [encSilentOption_some, encBits_apply]
 
 /-- The mauling distinguisher outputs the challenge bit with probability `1` in world `bit`, for
 `bit = true` or `n ≥ 1`, when on every honest key and ciphertext of `bit^n` the mauled word differs
@@ -323,7 +322,7 @@ holds, and the bad event has negligible probability in each world, then `E` is n
 theorem not_oneTimeINDCCA_of_maul_or_bad (E : SymmetricCipher)
     {maul : ℕ → List Bool → List Bool}
     (hmaulPoly : ComputableInPolyTime (fun p : ℕ × List Bool => maul p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (target : Bool) (bad : ℕ → Bool → List Bool → List Bool → Bool)
     (hbadNeg : ∀ bit, Negligible fun n => Game.succProbability (do
         let k ← ProbComp.eval (E.keyGen n)
@@ -364,7 +363,7 @@ world `bit`, on every honest key and ciphertext of `bit^n`, `maul n` changes the
 word that decrypts to `(cond target bit !bit)^n`, then `E` is not `OneTimeINDCCA`. -/
 theorem not_oneTimeINDCCA_of_maul (E : SymmetricCipher) {maul : ℕ → List Bool → List Bool}
     (hmaulPoly : ComputableInPolyTime (fun p : ℕ × List Bool => maul p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (target : Bool) (n₀ : ℕ)
     (hmaul : ∀ n, n₀ ≤ n → ∀ bit, ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support,

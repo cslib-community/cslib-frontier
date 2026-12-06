@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -35,8 +36,9 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
   `Cslib.Probability.PMF.hockeyStick_one_le_iff_closeTo`: pure-ratio and `c = 1` characterizations.
 * `Cslib.Probability.PMF.tsum_mul_le_mul_tsum_mul_add_hockeyStick`: `[0, 1]`-valued expectation
   transfer.
-* `Cslib.Probability.PMF.hockeyStick_bind_le`, `Cslib.Probability.PMF.hockeyStick_map_le`: data
-  processing under Markov kernels and deterministic maps.
+* `Cslib.Probability.PMF.hockeyStick_eq_efDiv`: identification as a Csiszár `f`-divergence.
+* `Cslib.Probability.PMF.hockeyStick_bind_le`, `Cslib.Probability.PMF.hockeyStick_map_le`:
+  data processing via `FDivergence`.
 * `Cslib.Probability.PMF.hockeyStick_mul_le`: multiplicative triangle inequality across an
   intermediate distribution.
 * `Cslib.Probability.PMF.hockeyStick_bind_pair_le`: adaptive two-stage composition.
@@ -183,22 +185,45 @@ theorem tsum_mul_le_mul_tsum_mul_add_hockeyStick (c : ℝ≥0∞) (p q : PMF α)
     _ = c * ∑' a, q a * g a + hockeyStick c p q := by
         rw [tsum_add, ENNReal.tsum_mul_left, hockeyStick]
 
+/-- Identification of finite-factor hockey-stick divergence as a Csiszár `f`-divergence with
+generator `hockeyStickGen c.toReal` and recession slope `1`. -/
+theorem hockeyStick_eq_efDiv {c : ℝ≥0∞} (hc : c ≠ ⊤) (p q : PMF α) :
+    hockeyStick c p q = efDiv (hockeyStickGen c.toReal) 1 p q := by
+  rw [hockeyStick, efDiv_eq_tsum]
+  refine tsum_congr fun a => ?_
+  rcases eq_or_ne (q a) 0 with hqa | hqa
+  · simp [hqa]
+  · rw [efDivTerm_of_ne_zero _ _ hqa, hockeyStickGen]
+    have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+    have hmax : (q a).toReal * max ((p a).toReal / (q a).toReal - c.toReal) 0 =
+        max ((p a).toReal - c.toReal * (q a).toReal) 0 := by
+      rw [mul_max_of_nonneg _ _ hq_pos.le, mul_zero, mul_sub, mul_div_cancel₀ _ hq_pos.ne',
+        mul_comm (q a).toReal c.toReal]
+    conv_rhs => arg 1; rw [← ENNReal.ofReal_toReal (q.apply_ne_top a)]
+    rw [← ENNReal.ofReal_mul hq_pos.le, hmax, ENNReal.ofReal_max, ENNReal.ofReal_zero, max_zero,
+      ENNReal.ofReal_sub _ (mul_nonneg ENNReal.toReal_nonneg hq_pos.le),
+      ENNReal.ofReal_toReal (p.apply_ne_top a), ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal hc, ENNReal.ofReal_toReal (q.apply_ne_top a)]
+
+/-- Identification of infinite-factor hockey-stick divergence (`c = ⊤`) as a Csiszár
+`f`-divergence with zero generator and recession slope `1`. -/
+private theorem hockeyStick_top_eq_efDiv (p q : PMF α) :
+    hockeyStick ⊤ p q = efDiv (fun _ => 0) 1 p q := by
+  rw [hockeyStick, efDiv_eq_tsum]
+  refine tsum_congr fun a => ?_
+  rcases eq_or_ne (q a) 0 with hqa | hqa
+  · simp [hqa]
+  · simp [efDivTerm_of_ne_zero _ _ hqa, ENNReal.top_mul hqa]
+
 /-- **Data processing**: applying a Markov kernel `K` cannot increase the hockey-stick
-divergence. -/
+divergence, specialized from `efDiv_bind_le`. -/
 theorem hockeyStick_bind_le (c : ℝ≥0∞) (p q : PMF α) (K : α → PMF β) :
     hockeyStick c (p.bind K) (q.bind K) ≤ hockeyStick c p q := by
-  have hpt (b : β) :
-      (p.bind K) b - c * (q.bind K) b ≤ ∑' a, (p a - c * q a) * K a b := by
-    rw [_root_.PMF.bind_apply, _root_.PMF.bind_apply, ← ENNReal.tsum_mul_left,
-      tsub_le_iff_left, ← tsum_add]
-    refine tsum_le_tsum fun a => ?_
-    calc p a * K a b ≤ (c * q a + (p a - c * q a)) * K a b := by gcongr; exact le_add_tsub
-      _ = c * (q a * K a b) + (p a - c * q a) * K a b := by ring
-  calc hockeyStick c (p.bind K) (q.bind K)
-      ≤ ∑' b, ∑' a, (p a - c * q a) * K a b := tsum_le_tsum hpt
-    _ = ∑' a, ∑' b, (p a - c * q a) * K a b := tsum_comm
-    _ = hockeyStick c p q :=
-        tsum_congr fun a => by rw [ENNReal.tsum_mul_left, (K a).tsum_coe, mul_one]
+  rcases eq_or_ne c ⊤ with rfl | hc
+  · rw [hockeyStick_top_eq_efDiv, hockeyStick_top_eq_efDiv]
+    exact efDiv_bind_le isFDivGen_zero_one p q K
+  · rw [hockeyStick_eq_efDiv hc, hockeyStick_eq_efDiv hc]
+    exact efDiv_bind_le (isFDivGen_hockeyStickGen c.toReal) p q K
 
 /-- Deterministic post-processing cannot increase the hockey-stick divergence. -/
 theorem hockeyStick_map_le (c : ℝ≥0∞) (p q : PMF α) (f : α → β) :

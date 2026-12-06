@@ -494,14 +494,14 @@ public theorem stream_encList (keep : Bool) (enc : α ↪ List Bool) (l : List �
     rcases c with _ | c <;> cases keep <;> simp [emits]
 
 /-- **Taking (`keep = true`) or dropping (`keep = false`) a unary number of elements** of an
-encoded list, by `toTM keep`, within `3 * (encPair (encList enc) encUnary p).length + 2` steps and
+encoded list, by `toTM keep`, within `3 * (encProd (encList enc) encUnary p).length + 2` steps and
 `p.2 + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace (keep : Bool) (enc : α ↪ List Bool) :
     ComputableInTimeAndSpace (fun p : List α × ℕ => if keep then p.1.take p.2 else p.1.drop p.2)
-      (encPair (encList enc) encUnary) (encList enc)
-      (fun p => 3 * (encPair (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
+      (encProd (encList enc) encUnary) (encList enc)
+      (fun p => 3 * (encProd (encList enc) encUnary p).length + 2) (fun p => p.2 + 2) :=
   ⟨1, State, inferInstance, toTM keep, fun p => by
-    simpa only [encPair_apply, encUnary_apply, stream_encList] using
+    simpa only [encProd_apply, encUnary_apply, stream_encList] using
       computesInTimeAndSpace_toTM keep (encList enc p.1) p.2⟩
 
 end TakeDropUnary

@@ -52,14 +52,14 @@ private theorem checkPerm_eq_true_iff {α : Type} [DecidableEq α] (l r : List �
 private theorem computableInPolyTime_checkPerm {α : Type} [DecidableEq α]
     (encA : α ↪ List Bool) : ComputableInPolyTime
       (fun p : List α × List α => checkPerm p.1 p.2)
-      (encPair (encList encA) (encList encA)) encBool := by
+      (encProd (encList encA) (encList encA)) encBool := by
   unfold checkPerm
   exact ComputableInPolyTime.allWithEncoding
     (by fun_prop : ComputableInPolyTime
       (fun p : (List α × List α) × α => p.1.1.countP (· == p.2) == p.1.2.countP (· == p.2))
-      (encPair (encPair (encList encA) (encList encA)) encA) encBool)
+      (encProd (encProd (encList encA) (encList encA)) encA) encBool)
     .id' (by fun_prop : ComputableInPolyTime (fun p : List α × List α => p.1 ++ p.2)
-      (encPair (encList encA) (encList encA)) (encList encA))
+      (encProd (encList encA) (encList encA)) (encList encA))
 
 private def localPorts (cs : List Color) (side : Bool) : List (WeightedPort (Bool × ℕ)) :=
   (List.range cs.length).map fun i => ⟨⟨(side, i), side⟩, (cs.getD i .red).weight⟩
@@ -101,21 +101,21 @@ private theorem computableInPolyTime_colorWeight :
 
 private theorem computableInPolyTime_localPorts (side : Bool) :
     ComputableInPolyTime (fun cs => localPorts cs side) (encList encColor)
-      (encWeightedPorts (encPair encBool encUnary)) := by
+      (encWeightedPorts (encProd encBool encUnary)) := by
   have hw := computableInPolyTime_colorWeight
   unfold localPorts
   fun_prop
 
 private theorem computableInPolyTime_checkLoopFree :
     ComputableInPolyTime (Vertex.checkLoopFree : Vertex (Bool × ℕ) → Bool)
-      (encVertex (encPair encBool encUnary)) encBool := by
+      (encVertex (encProd encBool encUnary)) encBool := by
   unfold Vertex.checkLoopFree
   exact .decide_nodup (by fun_prop)
 
 private theorem computableInPolyTime_checkPlaneData :
     ComputableInPolyTime checkPlaneData Slice.encData encBool := by
   have hl := computableInPolyTime_checkLoopFree
-  have hp := computableInPolyTime_checkPerm (encWeightedPort (encPair encBool encUnary))
+  have hp := computableInPolyTime_checkPerm (encWeightedPort (encProd encBool encUnary))
   have ht := computableInPolyTime_localPorts true
   have hb := computableInPolyTime_localPorts false
   unfold checkPlaneData Slice.encData
@@ -135,7 +135,7 @@ theorem Word.computableInPolyTime_checkPlane :
   unfold Word.checkPlane encWord
   exact .allWithEncoding
     (by fun_prop : ComputableInPolyTime (fun p : Word × Slice => p.2.checkPlane)
-      (encPair encWord encSlice) encBool)
+      (encProd encWord encSlice) encBool)
     .id' (.of_eq fun _ => rfl)
 
 end Cslib.Complexity.NCL

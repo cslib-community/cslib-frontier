@@ -42,14 +42,14 @@ private def decodedSentence (word : List Bool) : ℕ × List Bool :=
   (existsForallWordDecoder.decode word).getD falseSentence
 
 private theorem decodedSentence_polyTime :
-    ComputableInPolyTime decodedSentence encBits (encPair encUnary encBits) :=
+    ComputableInPolyTime decodedSentence encBits (encProd encUnary encBits) :=
   optionGetDWithInput existsForallWordDecoder.computable (.const falseSentence)
 
 private theorem falseSentence_rejected :
     ¬ (existsForallWordMatrix 0 falseSentence.2).existsForallSolutionSet.Nonempty := by
-  have h : encPair encUnary encBits falseSentence ∉ ExistsForallTheory := by
-    rw [show encPair encUnary encBits falseSentence =
-      encPair encUnary encBits (0, encFormula 0 .false) from rfl,
+  have h : encProd encUnary encBits falseSentence ∉ ExistsForallTheory := by
+    rw [show encProd encUnary encBits falseSentence =
+      encProd encUnary encBits (0, encFormula 0 .false) from rfl,
       encFormula_mem_ExistsForallTheory (r := 0) (s := 0)]
     simp [Formula.existsForallSolutionSet, Formula.solutionSet]
   rwa [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc] at h

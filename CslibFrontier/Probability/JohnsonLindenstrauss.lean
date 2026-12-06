@@ -116,11 +116,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-! ### Scalar inequalities -/
 
 /-- The per-row factor of the upper tail: `√(1 + ε) exp (-ε / 2) ≤ exp (-(ε² / 4 - ε³ / 6))`. -/
-private theorem sqrt_one_add_mul_exp_neg_le {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem sqrt_one_add_mul_exp_neg_le (ε : ℝ) :
     √(1 + ε) * exp (-(ε / 2)) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
   have hsq : √(1 + ε) ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) := by
     rw [Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
-    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three hε using 2
+    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
     push_cast
     ring
   calc √(1 + ε) * exp (-(ε / 2))
@@ -256,7 +256,7 @@ theorem dens_mul_lt_sum_sq_sum_mul_signVal_le (a : ι → ℝ) (k : ℕ) {ε : �
           ← exp_neg]
     _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k := by
       gcongr
-      exact sqrt_one_add_mul_exp_neg_le hε
+      exact sqrt_one_add_mul_exp_neg_le ε
     _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
       rw [← exp_natCast_mul]
       congr 1

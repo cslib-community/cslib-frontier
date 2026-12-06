@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Node
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Accumulate
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # The actual controller phase after a child returns
@@ -60,40 +60,33 @@ theorem exec_node_return {w L f a0 b0 d N k : ℕ} (x : Data registers)
         y.mem (f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L + q) =
           x.mem (f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L + q)) ∧
       Modifies (nodeWrites L f d) x.mem y.mem := by
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := by nlinarith only [hpow]
-  have hmul : (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.mul_le_mul_right _ (by omega)
+  obtain ⟨hpow, hL, hmul⟩ := depth_span_bounds hdL.le
   let vb := f + 4 * (L + 1) + (L + 1) * 10 ^ L + d * 10 ^ L
-  obtain ⟨u, hu, humem, huf', huc, _, _, hut, hul', (huv' : u.regs valueBase = vb), _, _,
-      huch', hureg⟩ := hregs.exec_loadFrame hd hdL.le hw
+  refine WP.exists_execWithin ?_
+  unfold step
+  wram_call (hregs.exec_loadFrame hd hdL.le hw)
+    with u ⟨humem, huf', huc, _, _, hut, hul', (huv' : u.regs valueBase = vb), _, _, huch', _⟩
   have huc' : u.regs count = N := huc.trans hN
   have hut' : u.regs term = k := hut.trans hterm
-  obtain ⟨hum, hu0, hu1, hunine, huten⟩ :
-      u.regs mode = 2 ∧ u.regs nil = 0 ∧ u.regs one = 1 ∧
-      u.regs nine = 9 ∧ u.regs ten = 10 := by regs_frame
-  obtain ⟨v, hv, _, hvmem, hvFrame, _, hvreg⟩ := exec_accumulateLoop u input V B huc'
-    (by simpa only [hul', humem] using hinput) hcodes hinj
-    (by simpa only [huv', humem] using hparent)
-    (by simpa only [huch', humem, hut'] using hchild) hV hB
-    (Or.inl (by rw [hul', huv']; dsimp [vb]; nlinarith only [hcap, hpow]))
-    (Or.inl (by rw [huv', huch']; dsimp [vb]; nlinarith only []))
-    hu1 hunine huten
-    (hw.of_le (by rw [hul', huv', huch']; dsimp [vb]; nlinarith only [hcap, hpow, hmul, hL]))
+  refine WP.branch_eq (by regs_frame : u.regs mode = 2) (by regs_frame : u.regs nil = 0)
+    (fun h => by omega) (fun _ => ?_)
+  refine WP.branch_eq (by regs_frame : u.regs mode = 2) (by regs_frame : u.regs one = 1)
+    (fun h => by omega) (fun _ => ?_)
+  unfold accumulate
+  wram_call (exec_accumulateLoop u input V B huc'
+      (by simpa only [hul', humem] using hinput) hcodes hinj
+      (by simpa only [huv', humem] using hparent)
+      (by simpa only [huch', humem, hut'] using hchild) hV hB
+      (Or.inl (by rw [hul', huv']; dsimp [vb]; nlinarith only [hcap, hpow]))
+      (Or.inl (by rw [huv', huch']; dsimp [vb]; nlinarith only []))
+      (by regs_frame) (by regs_frame) (by regs_frame)
+      (hw.of_le (by rw [hul', huv', huch']; dsimp [vb]; nlinarith only [hcap, hpow, hmul, hL])))
+    with v ⟨_, hvmem, hvFrame, _, _⟩
   obtain ⟨hvf, hvt⟩ : v.regs frame = f + 4 * d ∧ v.regs term = k := by regs_frame
-  obtain ⟨y, hy, _, hym, hymem, _⟩ := exec_advance v (by regs_frame) (by regs_frame)
-    (hw.of_le (by rw [hvt]; omega)) (hw.of_le (by rw [hvf]; nlinarith only [hL, hdL]))
-  have hbranch : ExecWithin (w + 2)
-      (ram[ if mode = nil then [ ⟪enter⟫ ] else [
-        if mode = one then [ ⟪dispatch⟫ ] else [ ⟪accumulate⟫ ] ] ]) u y (31 * N + 12) :=
-    (((hv.seq hy).mono (by omega)).branch_neg
-      (by simp only [Cond.holds_eq, hum, hu1]; decide)).branch_neg
-      (by simp only [Cond.holds_eq, hum, hu0]; decide)
-  have he : ExecWithin (w + 2) step x y (31 * N + 29) := (hu.seq hbranch).mono (by omega)
-  obtain ⟨hyl, hya, hye⟩ :
-      y.regs level = d ∧ y.regs active = x.regs active ∧ y.regs epoch = x.regs epoch := by
-    regs_frame
-  let written := ((range N).filter fun i => selected true k (input i)).image
-    fun i => vb + input i
+  wram_call (exec_advance v (by regs_frame) (by regs_frame)
+      (hw.of_le (by rw [hvt]; omega)) (hw.of_le (by rw [hvf]; nlinarith only [hL, hdL])))
+    with y ⟨_, hym, hymem, _⟩
+  let written := ((range N).filter fun i => selected true k (input i)).image (fun i => vb + input i)
   have hvmem' : v.mem = written.piecewise
       (fun a => encode (V (a - vb) + B ((a - vb) / 10))) x.mem := by
     rwa [huv', hut', humem] at hvmem
@@ -102,10 +95,10 @@ theorem exec_node_return {w L f a0 b0 d N k : ℕ} (x : Data registers)
   have hvframe : Modifies (Block.mk vb (10 ^ L)).footprint x.mem v.mem := by
     simpa only [huv', humem] using hvFrame
   have frameBeforeValue : f + 4 * d + 4 ≤ vb := by dsimp [vb]; omega
-  refine ⟨y, he, hregs.of_step he, hyl, hym, hya, hye, ?_, ?_,
-    by simp only [hymem, hvf, hvt, Function.update_self], ?_, ?_⟩
-  · intro i hi
-    change y.mem (vb + input i) = _
+  refine ⟨by omega, by regs_frame, by regs_frame, hym, by regs_frame, by regs_frame,
+    fun i hi => ?_, fun j hj => ?_, by simp only [hymem, hvf, hvt, Function.update_self],
+    fun q _ => ?_, fun c hc => ?_⟩
+  · change y.mem (vb + input i) = _
     rw [hyframe _ (by simp only [Block.mem_footprint, Block.Owns]; omega), hvmem']
     by_cases hsel : selected true k (input i)
     · have hmem : vb + input i ∈ written := mem_image.mpr
@@ -114,16 +107,13 @@ theorem exec_node_return {w L f a0 b0 d N k : ℕ} (x : Data registers)
     · have hmem : vb + input i ∉ written := fun h =>
         let ⟨_, hj, hji⟩ := mem_image.mp h; hsel (Nat.add_left_cancel hji ▸ (mem_filter.mp hj).2)
       simpa only [piecewise, hmem, hsel, ↓reduceIte, add_zero] using hparent i hi
-  · intro j hj
-    rw [hymem, hvf, Function.update_of_ne (by omega : f + 4 * d + j ≠ f + 4 * d + 3)]
+  · rw [hymem, hvf, Function.update_of_ne (by omega : f + 4 * d + j ≠ f + 4 * d + 3)]
     exact hvframe _ (by simp only [Block.mem_footprint, Block.Owns]; omega)
-  · intro q _
-    have hafter : vb + 10 ^ L ≤ f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L + q := by
+  · have hafter : vb + 10 ^ L ≤ f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L + q := by
       dsimp only [vb]; nlinarith only [hmul]
     exact (hyframe _ (by simp only [Block.mem_footprint, Block.Owns]; omega)).trans
       (hvframe _ (by simp only [Block.mem_footprint, Block.Owns]; omega))
-  · intro c hc
-    refine (hvframe.trans hyframe) c fun hc' => hc ?_
+  · refine (hvframe.trans hyframe) c fun hc' => hc ?_
     have hlen := Nat.mul_le_mul_right (10 ^ L) (by omega : 1 ≤ L + 1 - d)
     simp only [nodeWrites, mem_union, Block.mem_footprint, Block.Owns] at hc' ⊢
     rcases hc' with hc' | hc'

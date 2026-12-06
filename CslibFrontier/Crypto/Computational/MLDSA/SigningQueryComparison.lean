@@ -192,16 +192,12 @@ private theorem gap_step {u v w h B : ℝ} (n : ℕ) (hB : 0 ≤ B)
     push_cast
     linarith
   | succ n =>
-    let m : ℝ := (n : ℝ) + 1
-    have hm : 0 < m := by dsimp [m]; positivity
-    change (v - w) ^ 2 ≤ 4 * ((n + 1 : ℕ) : ℝ) * B at rest
     push_cast at rest ⊢
-    change (v - w) ^ 2 ≤ 4 * m * B at rest
-    change (u - w) ^ 2 ≤ 4 * (m + 1) * (h + B)
-    apply le_of_mul_le_mul_left _ hm
-    have a := mul_le_mul_of_nonneg_left one (show 0 ≤ m * (m + 1) by positivity)
-    have b := mul_le_mul_of_nonneg_left rest (show 0 ≤ m + 1 by positivity)
-    nlinarith only [a, b, sq_nonneg (m * (u - v) - (v - w))]
+    apply le_of_mul_le_mul_left _ (show (0 : ℝ) < (n : ℝ) + 1 by positivity)
+    have a := mul_le_mul_of_nonneg_left one (show (0 : ℝ) ≤ ((n : ℝ) + 1) * ((n : ℝ) + 2) by
+      positivity)
+    have b := mul_le_mul_of_nonneg_left rest (show (0 : ℝ) ≤ (n : ℝ) + 2 by positivity)
+    nlinarith only [a, b, sq_nonneg (((n : ℝ) + 1) * (u - v) - (v - w))]
 
 private theorem single_gap (C : QuantumSigningForger) (G H : Xofs) (d : Device C) (M : Test C) :
     let next := fun (T : Xofs) => d.instruction (T.queryTable C.addressBits C.responseBytes) .query
@@ -373,71 +369,58 @@ private theorem measured_gap {α : Type}
       zero_pow]
     positivity
   | liftBind q k n _ ih =>
+    have nonQuery (hq : isXofQuery q = false) {β : Type} (p : PMF β) (hp : p.support.Finite)
+        (r : β → _) (d' : β → Device C) (st' : β → σ)
+        (hM : ∀ (T : σ → Xofs) {γ : Type} (f : _ → Program C γ) (t : γ → σ → Test C),
+          measured sign T (OracleComp.query q >>= f) t d st =
+            p.bind fun b => measured sign T (f (r b)) t (d' b) (st' b)) :
+        gap (measured sign G (OracleComp.query q >>= k) test d st)
+            (measured sign R (OracleComp.query q >>= k) test d st) ≤
+          4 * (n + (isXofQuery q).toNat : ℕ) *
+            ∑ j ∈ Finset.range (n + (isXofQuery q).toNat),
+              (changedAt sign G R (OracleComp.query q >>= k) d st j true).toReal := by
+      simp only [hq, Bool.toNat_false, Nat.add_zero, hM,
+        fun j => (changedAt_skip sign G R q k hq d st j).trans (hM R _ _)]
+      exact finite_gap p hp _ _ (fun b j => changedAt sign G R (k (r b)) (d' b) (st' b) j) n
+        fun b => ih (r b) (d' b) (st' b)
     rcases q with coin | cmd | ask
-    · have runPrefix (j : ℕ) := (changedAt_skip sign G R (.inl coin) k rfl d st j).trans
-          (measured_coin sign R (coin := coin) (k := fun x => queryPrefix (k x) j) _ d st)
-      rw [measured_coin sign G (k := k), measured_coin sign R (k := k)]
-      simp only [runPrefix, isXofQuery, Bool.toNat_false, Nat.add_zero]
-      exact gap_bind_le _ _ _ (fun i j => changedAt sign G R (k i) d st j) n fun i => ih i d st
+    · exact nonQuery rfl (ProbComp.unifOracle coin) (Set.toFinite _) id (fun _ => d) (fun _ => st)
+        (fun T _ f t => measured_coin sign T (k := f) t d st)
     · cases cmd with
       | service op _ => exact op.elim
       | gate g =>
-        let dev := d.instruction ((R st).queryTable C.addressBits C.responseBytes) (.gate g)
-        have runPrefix (j : ℕ) :=
-          (changedAt_skip sign G R (.inr (.inl (.gate g))) k rfl d st j).trans
-            (measured_gate sign R (g := g) (k := fun x => queryPrefix (k x) j) _ d st)
-        rw [measured_gate sign G (k := k), measured_gate sign R (k := k)]
-        simp only [runPrefix, isXofQuery, Bool.toNat_false, Nat.add_zero]
-        simpa only [changedAt, dev, DeviceState.instruction_apply, OracleGateCode.toPlacedGate?]
-          using ih [] dev st
+        exact nonQuery rfl (PMF.pure ()) (by simp) (fun _ => [])
+          (fun _ => d.instruction ((R st).queryTable C.addressBits C.responseBytes) (.gate g))
+          (fun _ => st) fun T _ f t => by
+            simpa only [PMF.pure_bind, DeviceState.instruction_apply,
+              OracleGateCode.toPlacedGate?] using measured_gate sign T (k := f) t d st
       | measure wire =>
         obtain ⟨r, next, hm⟩ := measure_map d wire
-        have runPrefix (j : ℕ) :=
-          (changedAt_skip sign G R (.inr (.inl (.measure wire))) k rfl d st j).trans
-            (measured_measure sign R (wire := wire) (k := fun x => queryPrefix (k x) j) _ d st)
-        rw [measured_measure sign G (k := k), measured_measure sign R (k := k)]
-        simp only [runPrefix, hm, PMF.bind_map, Function.comp_def, isXofQuery, Bool.toNat_false,
-          Nat.add_zero]
-        exact gap_bind_le _ _ _ (fun y j => changedAt sign G R (k [y]) (next y) st j) n
-          fun y => ih [y] (next y) st
+        exact nonQuery rfl r (Set.toFinite _) (fun y => [y]) next (fun _ => st)
+          fun T _ f t => by simp only [measured_measure sign T (k := f), hm, pmf_norm]
       | query =>
         let next (T : σ → Xofs) :=
           d.instruction ((T st).queryTable C.addressBits C.responseBytes) .query
         let h :=
           ((detector C (G st) (R st) true).measureDensity d.density d.isDensityMatrix true).toReal
         have hz : changedAt sign G R (OracleComp.query (.inr (.inl .query)) >>= k) d st 0 =
-            (detector C (G st) (R st) true).measureDensity d.density d.isDensityMatrix := by
-          change measured sign R
-            (queryPrefix (C := C) (.liftBind (.inr (.inl .query)) k) 0) _ _ _ = _
-          rw [queryPrefix]
-          simp [isXofQuery, measured, interp_norm, pmf_norm]
+            (detector C (G st) (R st) true).measureDensity d.density d.isDensityMatrix :=
+          measured_pure sign R true _ d st
         have hs (j : ℕ) :
             changedAt sign G R (OracleComp.query (.inr (.inl .query)) >>= k) d st (j + 1) =
-              changedAt sign G R (k []) (next R) st j := by
-          change measured sign R
-            (queryPrefix (C := C) (.liftBind (.inr (.inl .query)) k) (j + 1)) _ _ _ = _
-          rw [queryPrefix]
-          simp only [isXofQuery, Nat.succ_ne_zero, beq_iff_eq, Bool.true_and, Bool.toNat_true,
-            ↓reduceIte, Nat.add_sub_cancel]
-          change measured sign R (OracleComp.query _ >>= _) _ _ _ = _
-          simp only [measured_query (C := C) sign
-            (k := fun x => queryPrefix (C := C) (k x) j)]
-          rfl
+              changedAt sign G R (k []) (next R) st j :=
+          measured_query sign R (k := fun x => queryPrefix (k x) j) _ d st
         obtain ⟨M, eq⟩ := measured_readout sign G finiteSign (k []) test st
         have one : gap (measured sign G (k []) test (next G) st)
             (measured sign G (k []) test (next R) st) ≤ 4 * h := by
           simpa only [eq, h, next] using single_gap C (G st) (R st) d M
-        have rest := ih [] (next R) st
         simp only [measured_query (C := C) sign (k := k), isXofQuery, Bool.toNat_true,
           Finset.sum_range_succ', hs, hz]
         rw [add_comm (∑ _ ∈ _, _)]
-        exact gap_step n (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg) one rest
-    · have runPrefix (j : ℕ) := (changedAt_skip sign G R (.inr (.inr ask)) k rfl d st j).trans
-          (measured_sign sign R (ask := ask) (k := fun x => queryPrefix (k x) j) _ d st)
-      rw [measured_sign sign G (k := k), measured_sign sign R (k := k)]
-      simp only [runPrefix, isXofQuery, Bool.toNat_false, Nat.add_zero]
-      exact finite_gap _ (finiteSign ask st) _ _
-        (fun z j => changedAt sign G R (k z.1) d z.2 j) n fun z => ih z.1 d z.2
+        exact gap_step n (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg) one
+          (ih [] (next R) st)
+    · exact nonQuery rfl (sign ask st) (finiteSign ask st) Prod.fst (fun _ => d) Prod.snd
+        (fun T _ f t => measured_sign sign T (k := f) t d st)
 
 end StatefulSigning
 
@@ -563,8 +546,7 @@ theorem maskSeedGame_sq_sqrt_sub_le (C : QuantumSigningForger) (s : Level) (base
   simp only [Game.coe_succProbability]
   change gap _ _ ≤ _
   simp only [maskSeedGame, maskSeedQueryHit, withMaskSeedOracles, Xofs.sampleSigningMaskSeeds,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-    ↓reduceIte]
+    pmf_norm, ↓reduceIte]
   exact gap_bind_le _ _ _ _ _ fun t => gap_bind_le _ _ _ _ _ fun seed => gap_bind_le _ _ _ _ _
     fun _ => gap_bind_le _ _ _ _ _ fun _ => gap_bind_le _ _ _ _ _ fun _ =>
       setup_gap_le C s seed t _ hm score

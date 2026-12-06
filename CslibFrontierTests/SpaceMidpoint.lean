@@ -76,7 +76,7 @@ theorem edge_inSpace : ComputableInSpace
     (encA := encBits) (.refl _)
   have hbit : ComputableInSpace
       (fun q : ((List Bool × List Bool) × ℕ) × List Bool => q.2[ofBits (q.1.1.2 ++ q.1.1.1)]?)
-      (encProd (encProd (encProd encBits encBits) encUnary) encBits) (encOption encBool)
+      (encProd (encProd (encProd encBits encBits) encUnary) encBits) (encSilentOption encBool)
       fun q => (encProd (encProd encBits encBits) encUnary q.1).length +
         Nat.log2 (encBits q.2).length :=
     budget_inputBit (budget_ofBits (budget_bitsAppend hreg.fst'.snd' hreg.fst'.fst')) (.refl _)
@@ -99,7 +99,7 @@ theorem connected_inSpace : ComputableInSpace connected (encProd encUnary encBit
     fun a => ⟨List.length_replicate, List.length_replicate⟩
   refine (hreach.of_enc_eq fun _ => rfl).weaken ⟨16, fun a => ?_⟩
   have h₁ := Nat.log2_le_self a.1
-  have h₂ := log2_length_encPair_le encUnary encBits a
+  have h₂ := log2_length_encProd_le encUnary encBits a
   simp only [encUnary_apply, List.length_replicate, encBits_apply] at h₂ ⊢
   nlinarith
 

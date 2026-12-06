@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PPT
 
@@ -86,7 +87,7 @@ private theorem computable_reportsKeyGen_aux :
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 private theorem computable_partyReply_aux :
-    ComputableInPolyTime partyReply sigIdealNetPort.reply (encOption sigIOPort.reply) :=
+    ComputableInPolyTime partyReply sigIdealNetPort.reply (encSilentOption sigIOPort.reply) :=
   ComputableInPolyTime.of_enc_eq
     (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
       (ComputableInPolyTime.const (encIn := sigBackPort.reply) none))
@@ -101,35 +102,17 @@ private theorem computable_reportsKeyGen {r : α → RoutedNetR SigOutput SigBac
 @[local fun_prop]
 private theorem computable_signRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => signRequest (r a)) encIn (encOption encBits) :=
+    ComputableInPolyTime (fun a => signRequest (r a)) encIn (encSilentOption encBits) :=
   computable_signRequest.comp hr
 
 @[local fun_prop]
 private theorem computable_verifyRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn (encOption encSigVerifyTriple) :=
+    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn
+      (encSilentOption encSigVerifyTriple) :=
   computable_verifyRequest.comp hr
 
 /-! ### Inputs and queries as words -/
-
-@[local fun_prop]
-private theorem computable_inputSign {w : α → List Bool}
-    (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => SigInput.sign (w a)) encIn sigIOPort.query :=
-  computable_sigInputEquiv_symm.comp
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInl _ _).comp hw)))
-
-@[local fun_prop]
-private theorem computable_inputVerify {pk msg sig : α → List Bool}
-    (hpk : ComputableInPolyTime pk encIn encBits) (hmsg : ComputableInPolyTime msg encIn encBits)
-    (hsig : ComputableInPolyTime sig encIn encBits) :
-    ComputableInPolyTime (fun a => SigInput.verify (pk a) (msg a) (sig a)) encIn
-      sigIOPort.query :=
-  computable_sigInputEquiv_symm.comp
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-      ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInr _ _).comp
-        ((ComputableInPolyTime.sumInl _ _).comp (hpk.prod (hmsg.prod hsig)))))))
 
 @[local fun_prop]
 private theorem computable_tagSession {m : ℕ} (j : Fin m) {w : α → List Bool}
@@ -143,20 +126,14 @@ private theorem computable_tagSession {m : ℕ} (j : Fin m) {w : α → List Boo
 
 @[local fun_prop]
 private theorem computable_routedCall (C : Finset (Fin 2)) (i : Fin 2) {x : α → SigInput}
-    {e : α → SigState} (hx : ComputableInPolyTime x encIn sigIOPort.query)
+    {e : α → SigState} (hx : ComputableInPolyTime x encIn encSigInput)
     (he : ComputableInPolyTime e encIn jucSigSimCodec.enc) :
     ComputableInPolyTime (fun a => sigRoutedCall C i (x a) (e a)) encIn
-      (encProd (encOption sigIOPort.reply) jucSigSimCodec.enc) :=
+      (encProd (encSilentOption sigIOPort.reply) jucSigSimCodec.enc) :=
   (computable_sigRoutedCall C i).comp (he.prod hx)
 
-private theorem computable_deliverKeyGenQ {f : α → List Bool}
-    (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigBackQ.deliverKeyGen (f a)) encIn sigBackPort.query :=
-  computable_sigBackQEquiv_symm.comp
-    ((ComputableInPolyTime.sumInr _ _).comp ((ComputableInPolyTime.sumInl _ _).comp hf))
-
 private theorem computable_idealBack {m : ℕ} [NeZero m] (j : Fin m) {b : α → SigBackQ}
-    (hb : ComputableInPolyTime b encIn sigBackPort.query) :
+    (hb : ComputableInPolyTime b encIn encSigBackQ) :
     ComputableInPolyTime (fun a => (Sum.inr ⟨j, b a⟩ : JucIdealQ m)) encIn
       (jucIdealNetPort m).query := by
   have h : ComputableInPolyTime (fun a => (⟨j, b a⟩ : SubSessionBackdoor (Fin m) SigBackQ)) encIn
@@ -164,53 +141,6 @@ private theorem computable_idealBack {m : ℕ} [NeZero m] (j : Fin m) {b : α �
     ((ComputableInPolyTime.const (encOut := encFinEnum (Fin m)) j).prod hb).of_enc_eq
       fun _ => rfl
   exact (ComputableInPolyTime.sumInr (jucPartyPort m).query (jucBackPort m).query).comp h
-
-/-! ### The parts of a request -/
-
-/-- The input of a corrupted party in a request, or a fixed input. -/
-private def partyPart (m : ℕ) [NeZero m] :
-    JucRoutedQ m → Fin 2 × SubSessionInput (Fin m) SigInput :=
-  Sum.elim id fun _ => (0, ⟨0, .keyGen⟩)
-
-/-- The network query to the shared copy in a request, or a fixed query. -/
-private def netPart (m : ℕ) : JucRoutedQ m → RoutedNetQ 2 SigInput SigBackQ :=
-  Sum.elim (fun _ => Sum.inr .pollKeyGen) (Sum.elim (fun _ => Sum.inr .pollKeyGen) id)
-
-/-- The kind of a request: an input of a corrupted party, a scheduling query, or a network query
-to the shared copy. -/
-private abbrev SimTag (m : ℕ) : Type := Unit ⊕ JucNetQ m ⊕ Unit
-
-private def simTag (m : ℕ) : JucRoutedQ m → SimTag m :=
-  Sum.elim (fun _ => Sum.inl ())
-    (Sum.elim (fun t => Sum.inr (Sum.inl t)) fun _ => Sum.inr (Sum.inr ()))
-
-/-- The request of a given kind with the parts of `q`. -/
-private def simRequest (m : ℕ) [NeZero m] : SimTag m → JucRoutedQ m → JucRoutedQ m
-  | .inl _, q => Sum.inl (partyPart m q)
-  | .inr (.inl t), _ => Sum.inr (Sum.inl t)
-  | .inr (.inr _), q => Sum.inr (Sum.inr (netPart m q))
-
-private theorem simRequest_simTag (m : ℕ) [NeZero m] (q : JucRoutedQ m) :
-    simRequest m (simTag m q) q = q := by
-  rcases q with p | (t | q) <;> rfl
-
-private theorem computable_partyPart (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (partyPart m) (jucRealNetPort m).query (jucPartyPort m).query :=
-  ComputableInPolyTime.sumElim ComputableInPolyTime.id' (ComputableInPolyTime.const _)
-
-private theorem computable_netPart (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (netPart m) (jucRealNetPort m).query sigIdealNetPort.query :=
-  ComputableInPolyTime.sumElim (ComputableInPolyTime.const _)
-    (ComputableInPolyTime.sumElim (ComputableInPolyTime.const _) ComputableInPolyTime.id')
-
-private theorem computable_simTag (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (simTag m) (jucRealNetPort m).query
-      (encSum encUnit (encSum (jucTickPort m).query encUnit)) :=
-  ComputableInPolyTime.sumElim (ComputableInPolyTime.const _)
-    (ComputableInPolyTime.sumElim
-      ((ComputableInPolyTime.sumInr encUnit (encSum (jucTickPort m).query encUnit)).comp
-        (ComputableInPolyTime.sumInl (jucTickPort m).query encUnit))
-      (ComputableInPolyTime.const _))
 
 /-! ### The state after a scheduling query -/
 
@@ -229,7 +159,7 @@ private theorem computable_keyState (C : Finset (Fin 2)) :
   exact h
 
 private theorem computable_keyOf (C : Finset (Fin 2)) :
-    ComputableInPolyTime (keyOf C) jucSigSimCodec.enc (encOption encBits) :=
+    ComputableInPolyTime (keyOf C) jucSigSimCodec.enc (encSilentOption encBits) :=
   computable_jucSimKey C
 
 /-- The state of the simulator after the poll for the request of party `i` in session `j`
@@ -263,7 +193,7 @@ private theorem computable_submitState {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2
 bits. -/
 private abbrev idealCall (m : ℕ) [NeZero m] (limit : ℕ) (q : JucIdealQ m) :
     WordOracleComp Unit (RoutedNetR SigOutput SigBackR) :=
-  (WordInterface.net (jucIdealNetPort m)).lowerQuery limit q
+  ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m)) limit (queryNet q)
 
 /-- An activation of `jucSigSim m` for the corrupted parties `C` in the state `e`, at the word
 level, with replies cut at `limit` bits: the reply and the next state. -/
@@ -272,19 +202,21 @@ private def simWord (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (limit : ℕ) (e :
   | .inl p => (fun r => (Sum.inl (partyReply r), e)) <$> idealCall m limit (Sum.inl p)
   | .inr (.inl (.key j)) => do
     let r ← idealCall m limit (Sum.inr ⟨j, .pollKeyGen⟩)
-    if reportsKeyGen r && (keyOf C e).isSome then
-      (fun _ => (Sum.inr (Sum.inl ()), keyState C e)) <$>
-        idealCall m limit (Sum.inr ⟨j, .deliverKeyGen ((keyOf C e).getD [])⟩)
-    else pure (Sum.inr (Sum.inl ()), if reportsKeyGen r then keyState C e else e)
+    if reportsKeyGen r then
+      (keyOf C e).elim
+        (pure (Sum.inr (Sum.inl ()), keyState C e))
+        fun pk => (fun _ => (Sum.inr (Sum.inl ()), keyState C e)) <$>
+          idealCall m limit (Sum.inr ⟨j, .deliverKeyGen pk⟩)
+    else pure (Sum.inr (Sum.inl ()), e)
   | .inr (.inl (.submit i j)) =>
     if (e.unanswered i).isSome then pure (Sum.inr (Sum.inl ()), e)
     else (fun r => (Sum.inr (Sum.inl ()), submitState C i j e r)) <$>
       idealCall m limit (Sum.inr ⟨j, sigBackPoll i⟩)
   | .inr (.inr q) =>
-    if (jucForward (m := m) C e q).isSome then
-      (fun _ => (Sum.inr (Sum.inr (sigRoutedNet C q e).1), (sigRoutedNet C q e).2)) <$>
-        idealCall m limit (Sum.inr ((jucForward (m := m) C e q).getD ⟨0, .pollKeyGen⟩))
-    else pure (Sum.inr (Sum.inr (sigRoutedNet C q e).1), (sigRoutedNet C q e).2)
+    (jucForward (m := m) C e q).elim
+      (pure (Sum.inr (Sum.inr (sigRoutedNet C q e).1), (sigRoutedNet C q e).2))
+      fun b => (fun _ => (Sum.inr (Sum.inr (sigRoutedNet C q e).1), (sigRoutedNet C q e).2)) <$>
+        idealCall m limit (Sum.inr b)
 
 /-- An activation of `jucSigSim m`, lowered to words, is its word-level activation. -/
 private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : Finset (Fin 2))
@@ -292,12 +224,11 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
     ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m)) limit
         (((jucSigSim m κ C).handle q).run e) = simWord m C limit e q := by
   rcases q with p | ((j | ⟨i, j⟩) | q)
-  · simp only [jucSigSim, simWord, partyReply, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-      map_eq_bind_pure_comp, Function.comp_def]
+  · simp only [jucSigSim, simWord, idealCall, partyReply, StateT.run, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
     rfl
   · simp only [jucSigSim, ProbOracleComp.lowerWith, StateT.run, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, simWord]
+      ProbOracleComp.simulate_query, simWord, idealCall]
     refine bind_congr fun r => ?_
     by_cases hr : r = Sum.inr (SigBackR.keyGenPending true)
     · subst hr
@@ -305,18 +236,16 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
           (sigRoutedCall C 0 SigInput.pollKey (sigRoutedCall C 0 SigInput.keyGen e).2).1 with
       | none =>
         simp only [↓reduceIte, Fin.isValue, bind_pure_comp, map_pure,
-          ProbOracleComp.simulate_pure, reportsKeyGen, keyOf, keyState, hk, Option.isSome_none,
-          Bool.and_false, Bool.false_eq_true]
+          ProbOracleComp.simulate_pure, reportsKeyGen, keyOf, keyState, hk, Option.elim_none]
         rfl
       | some pk =>
         simp only [↓reduceIte, bind_pure_comp, map_eq_bind_pure_comp, Fin.isValue, bind_assoc,
           Function.comp_apply, pure_bind, ProbOracleComp.simulate_bind,
           ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, reportsKeyGen, keyOf,
-          keyState, hk, Option.isSome_some, Bool.and_true, Option.getD_some]
+          keyState, hk, Option.elim_some]
         rfl
     · have h1 : reportsKeyGen r = false := by rw [reportsKeyGen_eq]; exact decide_eq_false hr
-      simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_and,
-        Bool.false_eq_true]
+      simp only [hr, ↓reduceIte, ProbOracleComp.simulate_pure, h1, Bool.false_eq_true]
       rfl
   · by_cases hu : (e.unanswered i).isSome = true
     · simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hu, ↓reduceIte,
@@ -325,19 +254,19 @@ private theorem lowerWith_jucSigSim_handle (m : ℕ) [NeZero m] (κ : ℕ) (C : 
     · simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hu,
         Bool.false_eq_true, ↓reduceIte, Option.elim_map, bind_pure_comp, map_eq_bind_pure_comp,
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, Function.comp_apply,
-        ProbOracleComp.simulate_pure, simWord, submitState]
+        ProbOracleComp.simulate_pure, simWord, idealCall, submitState]
       rfl
   · cases hf : jucForward (m := m) C e q with
     | none =>
       simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hf, bind_pure_comp,
         map_eq_bind_pure_comp, pure_bind, Function.comp_apply, ProbOracleComp.simulate_pure,
-        simWord, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        simWord, Option.elim_none]
       rfl
     | some _ =>
       simp only [jucSigSim, Fin.isValue, ProbOracleComp.lowerWith, StateT.run, hf, bind_pure_comp,
         map_eq_bind_pure_comp, bind_assoc, Function.comp_apply, pure_bind,
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure, simWord, Option.isSome_some, ↓reduceIte, Option.getD_some]
+        ProbOracleComp.simulate_pure, simWord, idealCall, Option.elim_some]
       rfl
 
 /-! ### The word-level activation is strict oracle polynomial time -/
@@ -395,108 +324,69 @@ private theorem computable_keyState' (C : Finset (Fin 2)) :
 private theorem computable_keyOf' (C : Finset (Fin 2)) :
     ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR => keyOf C (callState a.1))
-      (encProd encCall sigIdealNetPort.reply) (encOption encBits) :=
+      (encProd encCall sigIdealNetPort.reply) (encSilentOption encBits) :=
   (computable_keyOf C).comp computable_callState'
 
-/-- One lowered call to the multi-session functionality is strict oracle polynomial time when its
-query and its reply limit are computed in polynomial time. -/
-private theorem isOraclePPTOn_idealCall (m : ℕ) [NeZero m] {β : Type} {input : β ↪ List Bool}
-    {q : β → JucIdealQ m} {limit : β → ℕ}
-    (hq : ComputableInPolyTime q input (jucIdealNetPort m).query)
-    (hlimit : ComputableInPolyTime limit input encUnary) :
-    IsOraclePPTOn input sigIdealNetPort.reply (fun a => idealCall m (limit a) (q a)) :=
-  (IsOraclePPTOn.query_take () hq.encoding_comp hlimit).map
-    (jucIdealNetPort m).replyDecoder.computableInPolyTime
-
 private theorem isOraclePPTOn_simParty (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
-    IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
-      simWord m C x.1.replyBound (callState x) (Sum.inl (partyPart m (callReq m x)))) := by
+    IsOraclePPTOn (encProd encCall (jucPartyPort m).query) (encSimOut m)
+      (fun z : CallArg × (Fin 2 × SubSessionInput (Fin m) SigInput) =>
+        simWord m C z.1.1.replyBound (callState z.1) (Sum.inl z.2)) := by
+  let E' := encProd encCall (jucPartyPort m).query
   have hq : ComputableInPolyTime
-      (fun x : CallArg => (Sum.inl (partyPart m (callReq m x)) : JucIdealQ m)) encCall
-      (jucIdealNetPort m).query :=
+      (fun z : CallArg × (Fin 2 × SubSessionInput (Fin m) SigInput) =>
+        (Sum.inl z.2 : JucIdealQ m)) E' (jucIdealNetPort m).query :=
     (ComputableInPolyTime.sumInl (jucPartyPort m).query (jucBackPort m).query).comp
-      ((computable_partyPart m).comp (computable_callReq m))
+      (ComputableInPolyTime.snd encCall (jucPartyPort m).query)
   have hf : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        ((Sum.inl (partyReply a.2) : JucRoutedR), callState a.1))
-      (encProd encCall sigIdealNetPort.reply) (encSimOut m) :=
+      (fun a : (CallArg × (Fin 2 × SubSessionInput (Fin m) SigInput)) ×
+          RoutedNetR SigOutput SigBackR =>
+        ((Sum.inl (partyReply a.2) : JucRoutedR), callState a.1.1))
+      (encProd E' sigIdealNetPort.reply) (encSimOut m) :=
     ((ComputableInPolyTime.sumInl (jucPartyPort m).reply
       (encSum encUnit sigIdealNetPort.reply)).comp
       (computable_partyReply_aux.comp
-        (ComputableInPolyTime.snd encCall sigIdealNetPort.reply))).prod computable_callState'
+        (ComputableInPolyTime.snd E' sigIdealNetPort.reply))).prod
+      (computable_callState.comp ((ComputableInPolyTime.fst encCall (jucPartyPort m).query).comp
+        (ComputableInPolyTime.fst E' sigIdealNetPort.reply)))
   simp only [simWord]
-  exact (isOraclePPTOn_idealCall m hq computable_callLimit).map_with
-    (f := fun x r => ((Sum.inl (partyReply r) : JucRoutedR), callState x)) hf
-
-/-- The reply and the state after a poll for key generation that delivers no key. -/
-private theorem computable_keyStay (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
-    ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        ((Sum.inr (Sum.inl ()) : JucRoutedR),
-          if reportsKeyGen a.2 then keyState C (callState a.1) else callState a.1))
-      (encProd encCall sigIdealNetPort.reply) (encSimOut m) := by
-  have hrep := computable_reportsKeyGen'
-  have hst := computable_callState'
-  have hks := computable_keyState' C
-  have hstate : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        if reportsKeyGen a.2 then keyState C (callState a.1) else callState a.1)
-      (encProd encCall sigIdealNetPort.reply) jucSigSimCodec.enc := by
-    fun_prop
-  exact (ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod hstate
-
-/-- Delivering the verification key to the functionality of session `j`. -/
-private theorem isOraclePPTOn_keyDeliver (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (j : Fin m) :
-    IsOraclePPTOn (encProd encCall sigIdealNetPort.reply) (encSimOut m)
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        (fun _ : RoutedNetR SigOutput SigBackR =>
-          ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState a.1))) <$>
-          idealCall m a.1.1.replyBound
-            (Sum.inr ⟨j, .deliverKeyGen ((keyOf C (callState a.1)).getD [])⟩)) := by
-  have hks := computable_keyState' C
-  have hko := computable_keyOf' C
-  have hq : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        (Sum.inr ⟨j, .deliverKeyGen ((keyOf C (callState a.1)).getD [])⟩ : JucIdealQ m))
-      (encProd encCall sigIdealNetPort.reply) (jucIdealNetPort m).query :=
-    computable_idealBack j (computable_deliverKeyGenQ
-      ((ComputableInPolyTime.optionGetD encBits).comp
-        (hko.prod (ComputableInPolyTime.const []))))
-  have hf : ComputableInPolyTime
-      (fun p : (CallArg × RoutedNetR SigOutput SigBackR) × RoutedNetR SigOutput SigBackR =>
-        ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState p.1.1)))
-      (encProd (encProd encCall sigIdealNetPort.reply) sigIdealNetPort.reply) (encSimOut m) :=
-    (ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod
-      (hks.comp (ComputableInPolyTime.fst (encProd encCall sigIdealNetPort.reply)
-        sigIdealNetPort.reply))
-  have hcall : IsOraclePPTOn (encProd encCall sigIdealNetPort.reply) sigIdealNetPort.reply
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR => idealCall m a.1.1.replyBound
-        (Sum.inr ⟨j, .deliverKeyGen ((keyOf C (callState a.1)).getD [])⟩)) :=
-    isOraclePPTOn_idealCall m hq computable_callLimit'
-  exact IsOraclePPTOn.map_with
-    (f := fun (a : CallArg × RoutedNetR SigOutput SigBackR) (_ : RoutedNetR SigOutput SigBackR) =>
-      ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState a.1))) hcall hf
+  exact ((jucIdealNetPort m).isOraclePPTOn_netCall hq
+    (computable_callLimit.comp (ComputableInPolyTime.fst encCall (jucPartyPort m).query))).map_with
+    (f := fun (z : CallArg × (Fin 2 × SubSessionInput (Fin m) SigInput))
+        (r : RoutedNetR SigOutput SigBackR) =>
+      ((Sum.inl (partyReply r) : JucRoutedR), callState z.1)) hf
 
 private theorem isOraclePPTOn_simKey (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (j : Fin m) :
     IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
       simWord m C x.1.replyBound (callState x) (Sum.inr (Sum.inl (JucNetQ.key j)))) := by
-  have hrep := computable_reportsKeyGen'
-  have hko := computable_keyOf' C
-  have hc : ComputableInPolyTime
+  let E' := encProd encCall sigIdealNetPort.reply
+  have hstay : ComputableInPolyTime
       (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        reportsKeyGen a.2 && (keyOf C (callState a.1)).isSome)
-      (encProd encCall sigIdealNetPort.reply) encBool := by
-    fun_prop
+        ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState a.1))) E' (encSimOut m) :=
+    (ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod (computable_keyState' C)
   have hq : ComputableInPolyTime
-      (fun _ : CallArg => (Sum.inr ⟨j, .pollKeyGen⟩ : JucIdealQ m)) encCall
-      (jucIdealNetPort m).query := ComputableInPolyTime.const _
-  have hfirst : IsOraclePPTOn encCall sigIdealNetPort.reply
-      (fun x : CallArg => idealCall m x.1.replyBound (Sum.inr ⟨j, .pollKeyGen⟩)) :=
-    isOraclePPTOn_idealCall m hq computable_callLimit
-  have hsecond := IsOraclePPTOn.cond hc (isOraclePPTOn_keyDeliver m C j)
-    (computable_keyStay m C).isOraclePPTOn
+      (fun p : (CallArg × RoutedNetR SigOutput SigBackR) × List Bool =>
+        (Sum.inr ⟨j, .deliverKeyGen p.2⟩ : JucIdealQ m))
+      (encProd E' encBits) (jucIdealNetPort m).query :=
+    computable_idealBack j (encSigBackQ_deliverKeyGen_polyTime
+      (ComputableInPolyTime.snd E' encBits))
+  have hdel := ((jucIdealNetPort m).isOraclePPTOn_netCall hq
+    (computable_callLimit'.comp (ComputableInPolyTime.fst E' encBits))).map_discard
+    (hstay.comp (ComputableInPolyTime.fst E' encBits))
   simp only [simWord]
-  exact IsOraclePPTOn.bind_with hfirst hsecond
+  exact ((jucIdealNetPort m).isOraclePPTOn_netCall
+    (ComputableInPolyTime.const (Sum.inr ⟨j, .pollKeyGen⟩ : JucIdealQ m))
+    computable_callLimit).bind_with
+    (second := fun (x : CallArg) (r : RoutedNetR SigOutput SigBackR) =>
+      if reportsKeyGen r then
+        (keyOf C (callState x)).elim
+          (pure ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState x)))
+          fun pk => (fun _ => ((Sum.inr (Sum.inl ()) : JucRoutedR), keyState C (callState x))) <$>
+            idealCall m x.1.replyBound (Sum.inr ⟨j, .deliverKeyGen pk⟩)
+      else pure ((Sum.inr (Sum.inl ()) : JucRoutedR), callState x))
+    (IsOraclePPTOn.cond computable_reportsKeyGen'
+      (IsOraclePPTOn.optionElim (computable_keyOf' C) hstay.isOraclePPTOn hdel)
+      ((ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod
+        computable_callState').isOraclePPTOn)
 
 /-- Polling the functionality of session `j` for the unanswered request of party `i`. -/
 private theorem isOraclePPTOn_submitPoll (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (i : Fin 2)
@@ -512,15 +402,11 @@ private theorem isOraclePPTOn_submitPoll (m : ℕ) [NeZero m] (C : Finset (Fin 2
     (ComputableInPolyTime.const (Sum.inr (Sum.inl ()))).prod
       ((computable_submitState C i j).comp
         (computable_callState'.prod (ComputableInPolyTime.snd encCall sigIdealNetPort.reply)))
-  have hq : ComputableInPolyTime
-      (fun _ : CallArg => (Sum.inr ⟨j, sigBackPoll i⟩ : JucIdealQ m)) encCall
-      (jucIdealNetPort m).query := ComputableInPolyTime.const _
-  have hcall : IsOraclePPTOn encCall sigIdealNetPort.reply
-      (fun x : CallArg => idealCall m x.1.replyBound (Sum.inr ⟨j, sigBackPoll i⟩)) :=
-    isOraclePPTOn_idealCall m hq computable_callLimit
-  exact IsOraclePPTOn.map_with
+  exact ((jucIdealNetPort m).isOraclePPTOn_netCall
+    (ComputableInPolyTime.const (Sum.inr ⟨j, sigBackPoll i⟩ : JucIdealQ m))
+    computable_callLimit).map_with
     (f := fun (x : CallArg) (r : RoutedNetR SigOutput SigBackR) =>
-      ((Sum.inr (Sum.inl ()) : JucRoutedR), submitState C i j (callState x) r)) hcall hf
+      ((Sum.inr (Sum.inl ()) : JucRoutedR), submitState C i j (callState x) r)) hf
 
 private theorem isOraclePPTOn_simSubmit (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (i : Fin 2)
     (j : Fin m) :
@@ -537,55 +423,34 @@ private theorem isOraclePPTOn_simSubmit (m : ℕ) [NeZero m] (C : Finset (Fin 2)
   exact IsOraclePPTOn.cond hun h0.isOraclePPTOn (isOraclePPTOn_submitPoll m C i j)
 
 private theorem isOraclePPTOn_simNet (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
-    IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
-      simWord m C x.1.replyBound (callState x)
-        (Sum.inr (Sum.inr (netPart m (callReq m x))))) := by
-  have hnq : ComputableInPolyTime (fun x : CallArg => netPart m (callReq m x)) encCall
-      sigIdealNetPort.query :=
-    (computable_netPart m).comp (computable_callReq m)
-  have hres : ComputableInPolyTime
-      (fun x : CallArg => sigRoutedNet C (netPart m (callReq m x)) (callState x)) encCall
-      (encProd sigIdealNetPort.reply jucSigSimCodec.enc) :=
-    (computable_sigRoutedNet C).comp (computable_callState.prod hnq)
+    IsOraclePPTOn (encProd encCall sigIdealNetPort.query) (encSimOut m)
+      (fun z : CallArg × RoutedNetQ 2 SigInput SigBackQ =>
+        simWord m C z.1.1.replyBound (callState z.1) (Sum.inr (Sum.inr z.2))) := by
+  let E' := encProd encCall sigIdealNetPort.query
+  have hst := computable_callState.comp (ComputableInPolyTime.fst encCall sigIdealNetPort.query)
+  have hnq := ComputableInPolyTime.snd encCall sigIdealNetPort.query
+  have hres := (computable_sigRoutedNet C).comp (hst.prod hnq)
   have hfw : ComputableInPolyTime
-      (fun x : CallArg => jucForward (m := m) C (callState x) (netPart m (callReq m x)))
-      encCall (encOption (jucBackPort m).query) :=
-    (computable_jucForward m C).comp (computable_callState.prod hnq)
+      (fun z : CallArg × RoutedNetQ 2 SigInput SigBackQ =>
+        jucForward (m := m) C (callState z.1) z.2) E' (encSilentOption (jucBackPort m).query) :=
+    (computable_jucForward m C).comp (hst.prod hnq)
   have hout : ComputableInPolyTime
-      (fun x : CallArg =>
-        ((Sum.inr (Sum.inr (sigRoutedNet C (netPart m (callReq m x)) (callState x)).1) :
-          JucRoutedR), (sigRoutedNet C (netPart m (callReq m x)) (callState x)).2))
-      encCall (encSimOut m) :=
+      (fun z : CallArg × RoutedNetQ 2 SigInput SigBackQ =>
+        ((Sum.inr (Sum.inr (sigRoutedNet C z.2 (callState z.1)).1) : JucRoutedR),
+          (sigRoutedNet C z.2 (callState z.1)).2)) E' (encSimOut m) :=
     ((ComputableInPolyTime.sumInr (jucPartyPort m).reply
       (encSum encUnit sigIdealNetPort.reply)).comp
       ((ComputableInPolyTime.sumInr encUnit sigIdealNetPort.reply).comp
         ((ComputableInPolyTime.fst sigIdealNetPort.reply jucSigSimCodec.enc).comp hres))).prod
       ((ComputableInPolyTime.snd sigIdealNetPort.reply jucSigSimCodec.enc).comp hres)
-  have hd : ComputableInPolyTime
-      (fun x : CallArg =>
-        (jucForward (m := m) C (callState x) (netPart m (callReq m x))).getD
-          ⟨0, .pollKeyGen⟩) encCall (jucBackPort m).query :=
-    (ComputableInPolyTime.optionGetD (jucBackPort m).query).comp
-      (hfw.prod (ComputableInPolyTime.const
-        (⟨0, .pollKeyGen⟩ : SubSessionBackdoor (Fin m) SigBackQ)))
-  have hq : ComputableInPolyTime
-      (fun x : CallArg =>
-        (Sum.inr ((jucForward (m := m) C (callState x) (netPart m (callReq m x))).getD
-          ⟨0, .pollKeyGen⟩) : JucIdealQ m)) encCall (jucIdealNetPort m).query :=
-    (ComputableInPolyTime.sumInr (jucPartyPort m).query (jucBackPort m).query).comp hd
-  have hout' : ComputableInPolyTime
-      (fun a : CallArg × RoutedNetR SigOutput SigBackR =>
-        ((Sum.inr (Sum.inr (sigRoutedNet C (netPart m (callReq m a.1)) (callState a.1)).1) :
-          JucRoutedR), (sigRoutedNet C (netPart m (callReq m a.1)) (callState a.1)).2))
-      (encProd encCall sigIdealNetPort.reply) (encSimOut m) :=
-    hout.comp (ComputableInPolyTime.fst encCall sigIdealNetPort.reply)
+  have hcall := ((jucIdealNetPort m).isOraclePPTOn_netCall
+    ((ComputableInPolyTime.sumInr (jucPartyPort m).query (jucBackPort m).query).comp
+      (ComputableInPolyTime.snd E' (jucBackPort m).query))
+    (computable_callLimit.comp ((ComputableInPolyTime.fst encCall sigIdealNetPort.query).comp
+      (ComputableInPolyTime.fst E' (jucBackPort m).query)))).map_discard
+    (hout.comp (ComputableInPolyTime.fst E' (jucBackPort m).query))
   simp only [simWord]
-  exact IsOraclePPTOn.cond hfw.optionIsSome
-    ((isOraclePPTOn_idealCall m hq computable_callLimit).map_with
-      (f := fun x _ =>
-        ((Sum.inr (Sum.inr (sigRoutedNet C (netPart m (callReq m x)) (callState x)).1) :
-          JucRoutedR), (sigRoutedNet C (netPart m (callReq m x)) (callState x)).2)) hout')
-    hout.isOraclePPTOn
+  exact IsOraclePPTOn.optionElim hfw hout.isOraclePPTOn hcall
 
 private theorem isOraclePPTOn_simWord_of (m : ℕ) [NeZero m] (C : Finset (Fin 2)) :
     IsOraclePPTOn encCall (encSimOut m)
@@ -595,23 +460,26 @@ private theorem isOraclePPTOn_simWord_of (m : ℕ) [NeZero m] (C : Finset (Fin 2
       (fun s : Fin m ⊕ Fin 2 × Fin m => s.elim JucNetQ.key fun p => JucNetQ.submit p.1 p.2) ?_
     rintro (j | ⟨i, j⟩)
     exacts [⟨.inl j, rfl⟩, ⟨.inr (i, j), rfl⟩]
-  have branches : ∀ tag : SimTag m, IsOraclePPTOn encCall (encSimOut m) (fun x : CallArg =>
-      simWord m C x.1.replyBound (callState x) (simRequest m tag (callReq m x))) := by
-    rintro (_ | t | _)
-    · exact isOraclePPTOn_simParty m C
-    · cases t with
-      | key j => exact isOraclePPTOn_simKey m C j
-      | submit i j => exact isOraclePPTOn_simSubmit m C i j
-    · exact isOraclePPTOn_simNet m C
-  have impl := IsOraclePPTOn.finite_cases
-    (branch := fun tag (x : CallArg) =>
-      simWord m C x.1.replyBound (callState x) (simRequest m tag (callReq m x)))
-    ((computable_simTag m).comp (computable_callReq m)) branches
-  refine impl.congr fun x σ o t => ?_
-  apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-  change simWord m C x.1.replyBound (callState x)
-    (simRequest m (simTag m (callReq m x)) (callReq m x)) = _
-  rw [simRequest_simTag]
+  have htick : IsOraclePPTOn (encProd encCall (jucTickPort m).query) (encSimOut m)
+      (fun z : CallArg × JucNetQ m =>
+        simWord m C z.1.1.replyBound (callState z.1) (Sum.inr (Sum.inl z.2))) :=
+    IsOraclePPTOn.finite_cases (tagEncoding := (jucTickPort m).query)
+      (branch := fun t (z : CallArg × JucNetQ m) =>
+        simWord m C z.1.1.replyBound (callState z.1) (Sum.inr (Sum.inl t)))
+      (ComputableInPolyTime.snd encCall (jucTickPort m).query) fun t => by
+        cases t with
+        | key j =>
+          exact (isOraclePPTOn_simKey m C j).preprocess
+            (ComputableInPolyTime.fst encCall (jucTickPort m).query)
+        | submit i j =>
+          exact (isOraclePPTOn_simSubmit m C i j).preprocess
+            (ComputableInPolyTime.fst encCall (jucTickPort m).query)
+  have hreq : ComputableInPolyTime (callReq m) encCall
+      (encSum (jucPartyPort m).query (encSum (jucTickPort m).query sigIdealNetPort.query)) :=
+    computable_callReq m
+  exact (IsOraclePPTOn.sumElim hreq (isOraclePPTOn_simParty m C)
+    (IsOraclePPTOn.sumElimSnd htick (isOraclePPTOn_simNet m C))).of_eq fun x => by
+    rcases callReq m x with _ | (_ | _) <;> rfl
 
 /-- The word-level activation of `jucSigSim m`, with the reply and the state re-encoded, is strict
 oracle polynomial time in the parameter, the request word and the state word. -/
@@ -685,6 +553,7 @@ private theorem length_reply_idealCall_le (m : ℕ) [NeZero m] (p : PPTParam 2) 
     {r : RoutedNetR SigOutput SigBackR}
     (hr : r ∈ OracleComp.support (idealCall m p.replyBound q)) :
     (sigIdealNetPort.reply r).length ≤ replyCap m p := by
+  simp only [idealCall, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query] at hr
   obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
   obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
   exact (Classical.choose_spec (exists_replyCap m)).2 p w
@@ -719,11 +588,16 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
   · have hks := length_enc_sigRoutedCall_keyGen_le p.corrupted s
     simp only [simWord] at hy
     obtain ⟨r, -, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    split_ifs at hy with hc hrep
-    · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-      exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
+    split_ifs at hy with hrep
+    · cases hk : keyOf p.corrupted s with
+      | none =>
+        rw [hk, Option.elim_none] at hy
+        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+        exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
+      | some pk =>
+        rw [hk, Option.elim_some] at hy
+        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+        exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
       exact tick_bounds m s (by omega)
   · simp only [simWord] at hy
@@ -745,10 +619,14 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
     have hy' : y = (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1),
         (sigRoutedNet p.corrupted nq s).2) := by
       simp only [simWord] at hy
-      split_ifs at hy
-      · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      cases hf : jucForward (m := m) p.corrupted s nq with
+      | none =>
+        rw [hf, Option.elim_none] at hy
+        exact OracleComp.eq_of_mem_supportWith_pure hy
+      | some _ =>
+        rw [hf, Option.elim_some] at hy
+        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
         rfl
-      · exact OracleComp.eq_of_mem_supportWith_pure hy
     subst hy'
     refine ⟨?_, ?_⟩
     · change ((jucRealNetPort m).reply
@@ -780,9 +658,7 @@ noncomputable def jucSigSimCertificate (m : ℕ) [NeZero m] :
     change IsPPTOn (encPPTParam 2) encBits (fun p =>
       pure (jucSigSimCodec.enc { signerCorrupt := decide ((0 : Fin 2) ∈ p.corrupted) }))
     exact h.isPPTOn
-  handle := (isOraclePPTOn_simWord m).congr fun x _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t)
-      (wordHandle_jucSigSim m x.1 x.2.1 x.2.2).symm
+  handle := (isOraclePPTOn_simWord m).of_eq fun x => (wordHandle_jucSigSim m x.1 x.2.1 x.2.2).symm
   normalize := computable_jucSigSimCodec_decode.encoding_comp.comp
     (ComputableInPolyTime.snd (encPPTParam 2) encBits)
   growth p w :=

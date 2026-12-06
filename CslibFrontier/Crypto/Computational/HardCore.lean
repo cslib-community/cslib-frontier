@@ -135,7 +135,7 @@ theorem isPPT_hardCorePredictor {adversary : Distinguisher}
     IsPPT encBool (hardCorePredictor adversary trial) := by
   apply IsPPTOn.isPPT
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair encUnary encBits) encBool)
+    (encIn := encProd (encProd encUnary encBits) encBool)
   have hbit := ComputableInPolyTime.bitsCons hp.snd' (ComputableInPolyTime.const [])
   have hword := ComputableInPolyTime.bitsAppend hp.fst'.snd' hbit
   exact isPPTOn_trialPredictor

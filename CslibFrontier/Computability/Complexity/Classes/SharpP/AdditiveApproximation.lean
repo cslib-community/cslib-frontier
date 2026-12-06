@@ -47,7 +47,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- Input instance (framed), then unary inverse accuracy (framed), then unary logarithmic
 confidence. This is the same layout as the generic FPRAS parameters. -/
 abbrev encAdditiveApproximationInput (enc : α ↪ List Bool) : α × ℕ × ℕ ↪ List Bool :=
-  encPair enc (encPair encUnary encUnary)
+  encProd enc (encProd encUnary encUnary)
 
 /-- Sample and check one uniformly random certificate of the relation's prescribed length. -/
 private noncomputable def countingTrial (R : NPRelation enc) (a : α) : ProbComp Bool :=
@@ -67,19 +67,19 @@ private theorem isPPTOn_countingTrial (R : NPRelation enc) : IsPPTOn enc encBool
 /-- The rational additive estimator is strict PPT, with unary accuracy/confidence parameters.
 The value `2 ^ r` is constructed in binary from unary `r`, so its cost is polynomial in `r`. -/
 theorem isPPTOn_additiveEstimate (R : NPRelation enc) :
-    IsPPTOn (encAdditiveApproximationInput enc) (encPair encNat encNat)
+    IsPPTOn (encAdditiveApproximationInput enc) (encProd encNat encNat)
       (fun q : α × ℕ × ℕ => R.additiveEstimate q.1 q.2.1 q.2.2) := by
   have htrial := R.isPPTOn_countingTrial.preprocess
-    (fst enc (encPair encUnary encUnary))
+    (fst enc (encProd encUnary encUnary))
   have hcount : ComputableInPolyTime (fun q : α × ℕ × ℕ => 2 * (q.2.2 + 1) * q.2.1 ^ 2)
       (encAdditiveApproximationInput enc) encUnary := by fun_prop
   have hpost : ComputableInPolyTime
       (fun q : (α × ℕ × ℕ) × ℕ =>
         (q.2 * 2 ^ R.certLength.eval (enc q.1.1).length, 2 * (q.1.2.2 + 1) * q.1.2.1 ^ 2))
-      (encPair (encAdditiveApproximationInput enc) encUnary) (encPair encNat encNat) := by
+      (encProd (encAdditiveApproximationInput enc) encUnary) (encProd encNat encNat) := by
     have hr : ComputableInPolyTime
         (fun q : (α × ℕ × ℕ) × ℕ => R.certLength.eval (enc q.1.1).length)
-        (encPair (encAdditiveApproximationInput enc) encUnary) encUnary :=
+        (encProd (encAdditiveApproximationInput enc) encUnary) encUnary :=
       (unary_eval R.certLength).comp ((encoding_length enc).comp ((fst _ _).comp (fst _ _)))
     exact (binary_mul' (unary_to_binary.comp (snd _ _)) (binary_two_pow.comp hr)).prod
       (unary_to_binary.comp (hcount.comp (fst _ _)))

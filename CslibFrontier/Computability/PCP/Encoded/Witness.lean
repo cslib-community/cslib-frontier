@@ -12,12 +12,7 @@ public import CslibFrontier.Computability.PCP.Encoded.GapTheorem
 public import CslibFrontier.Computability.PCP.Encoded.ThreeSAT
 public import CslibFrontier.Computability.PCP.Encoded.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Levin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -216,42 +211,22 @@ theorem isPolyTime_ofCompactCNFLabels :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => ofCompactCNFLabels p.1 p.2)
       (encProd encCNF encBits) (encList (encPi (Index := Fin 3) encBool)) := by
   let encVar := encSum encNat (encProd encUnary encUnary)
-  let encIn := encProd encCNF encBits
-  let encStep := encProd encIn encUnary
-  have hψ := (CNF.isPolyTime_to3CNF encNat).comp (fst encCNF encBits)
-  have hvars := (CNF.computableInPolyTime_vars encVar).comp hψ
-  have hcount : ComputableInPolyTime
-      (fun p : CNF ℕ × List Bool => 2 * (p.1.to3CNF.vars.length + p.1.to3CNF.length))
-      encIn encUnary := by
-    have hv := (length_list encVar).comp hvars
-    have hc := (length_list (encClause encVar)).comp hψ
-    fun_prop
-  have hhalf := unary_div' (snd encIn encUnary) (const 2)
-  have hvarAt := getElem? (encA := encVar) (encL := encList encVar)
-    (hvars.comp (fst encIn encUnary)) hhalf
-  have heven := optionElimWithInput
-    (body := fun (q : (CNF ℕ × List Bool) × ℕ) v =>
-      q.1.1.to3CNFAssignment (SAT.assignment q.1.1 q.1.2) v)
-    hvarAt (const false) (computableInPolyTime_to3CNFAssignment.comp
-      (((fst encIn encUnary).comp (fst encStep encVar)).prod (snd encStep encVar)))
-  have hclause : ComputableInPolyTime
-      (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
-      encStep (encList (encProd encVar encBool)) :=
-    listGetDWithInput (hψ.comp (fst encIn encUnary)) hhalf []
-  have hodd := pi fun i : Fin 3 =>
-    optionElimWithInput
-      (body := fun (q : (CNF ℕ × List Bool) × ℕ) (lit : (ℕ ⊕ ℕ × ℕ) × Bool) =>
-        q.1.1.to3CNFAssignment (SAT.assignment q.1.1 q.1.2) lit.1)
-      (getElem? (encA := encProd encVar encBool) (encL := encList (encProd encVar encBool))
-        hclause (const i.val)) (const false)
-      (computableInPolyTime_to3CNFAssignment.comp
-        (((fst encIn encUnary).comp (fst encStep (encProd encVar encBool))).prod
-          ((fst encVar encBool).comp (snd encStep (encProd encVar encBool)))))
-  have hcond : ComputableInPolyTime
-      (fun q : (CNF ℕ × List Bool) × ℕ => decide (q.2 % 2 = 0)) encStep encBool := by fun_prop
+  have hψ : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.to3CNF)
+      (encProd encCNF encBits) (encCNFOver encVar) :=
+    (CNF.isPolyTime_to3CNF encNat).comp (by polytime)
+  have hvars : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.to3CNF.vars)
+      (encProd encCNF encBits) (encList encVar) :=
+    (CNF.computableInPolyTime_vars encVar).comp hψ
+  have := computableInPolyTime_to3CNFAssignment
   unfold ofCompactCNFLabels
-  exact mapWithInput (range.comp hcount)
-    (ite_decide hcond (pi (Index := Fin 3) fun _ => heven) hodd)
+  refine mapWithInput (by polytime) (ite_decide (by polytime) (pi fun _ => ?_) (pi fun i => ?_))
+  · exact optionElimWithInput (encB := encVar) (by polytime) (const false) (by polytime)
+  · have hclause : ComputableInPolyTime
+        (fun q : (CNF ℕ × List Bool) × ℕ => q.1.1.to3CNF.getD (q.2 / 2) [])
+        (encProd (encProd encCNF encBits) encUnary) (encList (encProd encVar encBool)) := by
+      polytime
+    exact optionElimWithInput (encB := encProd encVar encBool) (by polytime) (const false)
+      (by polytime)
 
 end Encoded
 
@@ -401,31 +376,18 @@ theorem isPolyTime_composeLabels [Finite α] [Fintype Q]
   let _ := Fintype.ofFinite α
   let encOut := encProd gammaEncoding (encPi (Index := Q) gammaEncoding)
   let encTuple := encProd constraintEncoding (encProd alphabet (encProd alphabet alphabet))
-  let encState := encProd (encoding constraintEncoding) (encList alphabet)
-  have hcount : ComputableInPolyTime
-      (fun s : Graph (α → α → Bool) × List α => s.1.vertices + s.1.edges.length)
-      encState encUnary := by
-    have hs := fst (encoding constraintEncoding) (encList alphabet)
-    fun_prop
   have hblock : ComputableInPolyTime
       (fun (c, vLabel, srcLabel, dstLabel) =>
         (List.finRange width).map fun k =>
           composeSlotLabel encode aux impl.query γ c vLabel srcLabel dstLabel (number.symm k))
       encTuple (encList encOut) := .of_finite _
-  have hState := fst encState encUnary
-  have hg := (fst (encoding constraintEncoding) (encList alphabet)).comp hState
-  have hls := (snd (encoding constraintEncoding) (encList alphabet)).comp hState
-  have hown := snd encState encUnary
-  have hedge := isPolyTime_edgeAt hg hown (fun _ _ => false)
-  have hstep := hblock.comp ((Edge.isPolyTime_constraint hedge).prod
-    ((listGetDWithInput hls hown default).prod
-      ((listGetDWithInput hls (Edge.isPolyTime_src hedge) default).prod
-        (listGetDWithInput hls (Edge.isPolyTime_dst hedge) default))))
-  have hmain : ComputableInPolyTime
-      (fun s : Graph (α → α → Bool) × List α =>
-        impl.composeLabels encode aux number default γ s.1 s.2)
-      encState (encList encOut) := flatMapWithInput (range.comp hcount) hstep
-  exact hmain.comp (hgraph.prod hlabels)
+  unfold composeLabels
+  exact flatMapWithInput (by polytime) (hblock.comp (by polytime : ComputableInPolyTime
+    (fun q : Input × ℕ =>
+      let e := (graph q.1).edgeAt (fun _ _ => false) q.2
+      (e.constraint, (labels q.1).getD q.2 default, (labels q.1).getD e.src default,
+        (labels q.1).getD e.dst default))
+    (encProd input encUnary) encTuple))
 
 end AssignmentTester.Implementation
 
@@ -602,31 +564,16 @@ theorem isPolyTime_powerPreprocessLabels [Fintype D] [Finite α]
       input (encList (encPi (Index := WalkLabels (PreprocessLabel D) T) alphabet)) := by
   classical
   let _ := Fintype.ofFinite α
-  let encState := encProd (encoding enc) (encList alphabet)
   let encDart : PreprocessLabel D ↪ List Bool := encFinite (PreprocessLabel D)
-  have hrot := isPolyTime_preprocessRotation (labelEncoding := labelEncoding)
-    (fst (encoding enc) (encProd (encProd encUnary encBool) encDart))
-    (snd (encoding enc) (encProd (encProd encUnary encBool) encDart)) hrotate fallback
-  have hState := fst encState encUnary
-  have hg := (fst (encoding enc) (encList alphabet)).comp hState
-  have hls := (snd (encoding enc) (encList alphabet)).comp hState
-  have hu := snd encState encUnary
-  have hpi := pi fun w : WalkLabels (PreprocessLabel D) T => by
-    have hpow := ((rotationMap_powRotWithInput hrot w.1.val).comp
-      (hg.prod ((isPolyTime_halfEdgeOfNumber.comp hu).prod (const w.2)))).fst'
-    have hedge := isPolyTime_edgeAt hg hpow.fst' fallback
-    exact listGetDWithInput hls
-      (ite hpow.snd' (Edge.isPolyTime_dst hedge) (Edge.isPolyTime_src hedge)) default
-  have hrange : ComputableInPolyTime
-      (fun s : Graph C × List α => List.range (2 * s.1.edges.length))
-      encState (encList encUnary) := by
-    have hg₀ := fst (encoding enc) (encList alphabet)
-    fun_prop
-  have hmain : ComputableInPolyTime
-      (fun s : Graph C × List α => powerPreprocessLabels fallback default rotate T s.1 s.2)
-      encState (encList (encPi (Index := WalkLabels (PreprocessLabel D) T) alphabet)) :=
-    mapWithInput hrange hpi
-  exact hmain.comp (hgraph.prod hlabels)
+  have hrot : ComputableInPolyTime
+      (fun p : Graph C × ((ℕ × Bool) × PreprocessLabel D) =>
+        p.1.preprocessRotation fallback rotate p.2)
+      (encProd (encoding enc) (encProd (encProd encUnary encBool) encDart))
+      (encProd (encProd encUnary encBool) encDart) := by polytime
+  unfold powerPreprocessLabels
+  refine mapWithInput (by polytime) (pi fun w => ?_)
+  have := rotationMap_powRotWithInput hrot w.1.val
+  polytime
 
 section AmplifyLabels
 

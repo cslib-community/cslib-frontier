@@ -112,7 +112,7 @@ open Polynomial Finset
 
 namespace Cslib.Circuits.Frontier
 
-open ContractionSchedule (nodePrecision)
+open ContractionSchedule (nodePrecision modeWeight)
 open scoped TensorNetwork
 
 /-! ### Node precisions -/
@@ -200,7 +200,7 @@ theorem deformedContraction_eq_sum_nodeSplitting [Fintype V] [DecidableEq V] [De
     (hia : padicValInt 2 t < a) :
     N.deformedContraction side (cauchyValueMatrix κ ζ a t Q.packet fun e => Q.slot e) =
       ∑ β ∈ modeBudget
-          (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) × Fin p => (Z.2.2 : ℕ) + 1) p,
+          (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1))) p) p,
         ∏ g, ((nodeSplitting N side hsrc htgt Q κ ζ hp ht hia).child β g).contraction :=
   deformedContraction_cauchyValueMatrix_eq_sum (group := packingGroup side Q ⟨_, hia⟩)
     (packet := Q.packet) (slot := fun e => Q.slot e) (sym := fun q => Q.symbols q ⟨_, hia⟩)
@@ -284,8 +284,9 @@ theorem exists_recoverFromValues_eq_add_of_children (N : TensorNetwork B Bool V 
     (v : ℤ → Fin n → B)
     (hv : ∀ t (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) k,
       Ideal.Quotient.mk (nodeIdeal B (Fintype.card E) a h p t) (v t k) =
-        ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-            Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+        ∑ β ∈ modeBudget
+            (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+              (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
             (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
           ∏ g, ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq (ζ k)).child β
             g).contraction) :
@@ -390,8 +391,9 @@ noncomputable def nodeValue (rec : ContractionOracle B) (N : TensorNetwork B Boo
     (side : V → Bool) (hsrc : ∀ e, side (N.src e) = true) (htgt : ∀ e, side (N.tgt e) = false)
     {a r : ℕ} (Q : PacketPacking.Packing N.src N.tgt a r) (p u h : ℕ) (hua : u ≤ a) {t : ℤ}
     (ht : t ∈ recoveryNodes a) (hq : 0 < taperMult u h t) (z : B) : B :=
-  ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-      Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+  ∑ β ∈ modeBudget
+      (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+        (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
       (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
     ∏ g, rec.evalLift ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq z).child β g)
       Sum.isLeft
@@ -405,8 +407,9 @@ theorem mk_nodeValue {rec : ContractionOracle B} (hrec : rec.Correct)
     (z : B) :
     Ideal.Quotient.mk (nodeIdeal B (Fintype.card E) a h p t)
         (nodeValue B hB rec N side hsrc htgt Q p u h hua ht hq z) =
-      ∑ β ∈ modeBudget (fun Z : Fin Q.numPackets × Fin (2 ^ (padicValInt 2 t + 1)) ×
-          Fin (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)) => (Z.2.2 : ℕ) + 1)
+      ∑ β ∈ modeBudget
+          (modeWeight (Fin Q.numPackets) (Fin (2 ^ (padicValInt 2 t + 1)))
+            (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)))
           (nodePrecision p h a (Fintype.card E) (padicValInt 2 t)),
         ∏ g, ((callSplitting B hB N side hsrc htgt Q p u h hua ht hq z).child β g).contraction := by
   simp only [nodeValue, map_sum, map_prod, ContractionOracle.mk_evalLift hrec]

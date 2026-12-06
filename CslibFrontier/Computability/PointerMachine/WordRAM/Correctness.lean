@@ -20,9 +20,11 @@ throughout the source run; scalar calls must satisfy their implementations' head
 The target starts with a represented source state, so input preparation is not charged here.
 
 `Scalars.runs_compile` preserves the complete represented state with constant overhead per
-source instruction. `Scalars.executes_compile` includes the final halt and retains the represented
-final state. The target halt returns zero; the machine's data and heap remain in the final state.
-These are forward simulation results, not a correspondence between source and target faults.
+source instruction. `Scalars.executes_compile_of_repr` includes the final halt from any
+represented state, and `Scalars.executes_compile` specializes it to `encodeState`; both retain the
+represented final state. The target halt returns zero; the machine's data and heap remain in the
+final state. These are forward simulation results, not a correspondence between source and target
+faults.
 -/
 
 public section
@@ -149,6 +151,31 @@ theorem runs_compile {w n : ℕ} {code : List (Instr M L)} {x x' : State M L}
     exact ⟨z', k + l, by simpa only [Nat.mul_succ] using Nat.add_le_add hk hl,
       hrun.trans hlast, hz'r⟩
 
+/-- A successful source execution from any represented state yields a target run ending at a
+represented final state and then halting with zero. The bound includes that halt. -/
+theorem executes_compile_of_repr {w time : ℕ} {code : List (Instr M L)} {x x' : State M L}
+    {y : Cslib.WordRAM.Data (regCount L)} (hv : x.Valid) (hy : Repr S.encode x y)
+    (he : Executes code x x' time)
+    (hfit : ∀ z m, Runs code x z m → m < time → Fits S.encode w z)
+    (hsafe : ∀ z m, Runs code x z m → m + 1 < time →
+      ∀ i, code[z.pc]? = some i → S.Safe w z i) :
+    ∃ z k, k + 1 ≤ S.overhead code * time ∧
+      Cslib.WordRAM.Runs w (S.compile code) ⟨S.blockSize code * x.pc, y⟩
+        ⟨S.blockSize code * x'.pc, z⟩ k ∧ Repr S.encode x' z ∧
+      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 := by
+  obtain ⟨n, hr, hh, rfl⟩ := he
+  obtain ⟨z, k, hk, hrun, hzr⟩ := S.runs_compile hv hy hr
+    (fun z m hz hm => hfit z m hz (by omega))
+    (fun z m hz hm => hsafe z m hz (by omega))
+  have hcost := S.overhead_bound (List.mem_of_getElem? hh)
+  have hhalt := (S.contains_raw hh).head
+  refine ⟨z, k, ?_, hrun, hzr, ?_⟩
+  · simp only [Nat.mul_succ]
+    simp only [effectTime] at hcost
+    omega
+  · simpa only [hzr.zero] using
+      (Cslib.WordRAM.step_halt (w := w) (s := ⟨S.blockSize code * x'.pc, z⟩) hhalt)
+
 /-- A successful source execution yields a target run ending at a represented final state and
 then halting with zero. The bound includes that halt. The target starts with the canonical
 `encodeState` representation; constructing this preencoded input is not charged here. -/
@@ -160,18 +187,7 @@ theorem executes_compile {w time : ℕ} {code : List (Instr M L)} {x x' : State 
     ∃ z k, k + 1 ≤ S.overhead code * time ∧
       Cslib.WordRAM.Runs w (S.compile code) ⟨S.blockSize code * x.pc, encodeState S.encode x⟩
         ⟨S.blockSize code * x'.pc, z⟩ k ∧ Repr S.encode x' z ∧
-      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 := by
-  obtain ⟨n, hr, hh, rfl⟩ := he
-  obtain ⟨z, k, hk, hrun, hzr⟩ := S.runs_compile hv (repr_encodeState S.encode x) hr
-    (fun z m hz hm => hfit z m hz (by omega))
-    (fun z m hz hm => hsafe z m hz (by omega))
-  have hcost := S.overhead_bound (List.mem_of_getElem? hh)
-  have hhalt := (S.contains_raw hh).head
-  refine ⟨z, k, ?_, hrun, hzr, ?_⟩
-  · simp only [Nat.mul_succ]
-    simp only [effectTime] at hcost
-    omega
-  · simpa only [hzr.zero] using
-      (Cslib.WordRAM.step_halt (w := w) (s := ⟨S.blockSize code * x'.pc, z⟩) hhalt)
+      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 :=
+  S.executes_compile_of_repr hv (repr_encodeState S.encode x) he hfit hsafe
 
 end Cslib.PointerMachine.WordRAM.Scalars

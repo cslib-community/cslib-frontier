@@ -108,22 +108,22 @@ theorem eval_alu_eq_map_checkedOp {r : ℕ} (k : M.Config) (x : Data M r)
 finite-program dispatch are additional obligations. There is no uniform symbol dispatcher here. -/
 structure NativePrimitives (M : Model.{0, 0, 0, 0}) (enc : Encoding M) where
   /-- Literal symbols are fixed; configuration varies over every encoded input. -/
-  constant : ∀ c, NativeCertificate (M.checkedConstant c) enc.config (encOption enc.value)
+  constant : ∀ c, NativeCertificate (M.checkedConstant c) enc.config (encSilentOption enc.value)
   /-- Operation symbols are fixed; configuration and all operands are runtime inputs. -/
   operation : ∀ op, NativeCertificate (M.checkedOp op)
-    (encPair enc.config (encPi enc.value)) (encOption enc.value)
+    (encProd enc.config (encPi enc.value)) (encSilentOption enc.value)
   /-- Tests preserve the distinction between fault, false and true. -/
   test : ∀ t, NativeCertificate (fun p => M.evalTest p.1 t p.2)
-    (encPair enc.config (encPi enc.value)) (encOption encBool)
+    (encProd enc.config (encPi enc.value)) (encSilentOption encBool)
   /-- Address extraction can fault independently of move validation. -/
   address : NativeCertificate (fun p => M.address p.1 p.2)
-    (encPair enc.config enc.value) (encOption enc.address)
+    (encProd enc.config enc.value) (encSilentOption enc.address)
   /-- Copy/load/store/halt validate existing values through this predicate. -/
   validMove : NativeCertificate (fun p => M.validMove p.1 p.2)
-    (encPair enc.config enc.value) encBool
+    (encProd enc.config enc.value) encBool
   /-- Current and continuing control labels both require validation. -/
   validPC : NativeCertificate (fun p => M.validPC p.1 p.2)
-    (encPair enc.config encNat) encBool
+    (encProd enc.config encNat) encBool
 
 /-- All six primitive certificates in a bundle have polynomial time and space bounds. -/
 structure NativePrimitives.IsPolynomial {M : Model.{0, 0, 0, 0}} {enc : M.Encoding}

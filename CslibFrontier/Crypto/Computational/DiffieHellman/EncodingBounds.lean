@@ -58,13 +58,13 @@ theorem exists_length_encode_le :
     (length_encNat_mono (Nat.le_of_lt (ZMod.val_lt α))).trans (hord d)
   have hg := hgen d
   have hlen :
-      (encPair F.encDesc (encPair encNat encBits)
+      (encProd F.encDesc (encProd encNat encBits)
         (d, α.val, F.encode d (F.generator d))).length + 1 ≤
       2 * (F.encDesc d).length + 4 * (co * ((F.encDesc d).length + 1) ^ ko) +
         4 * (cg * ((F.encDesc d).length + 1) ^ kg) + 7 := by
     enc_len
   calc (F.smul (d, α.val, F.encode d (F.generator d))).length
-      ≤ cs * ((encPair F.encDesc (encPair encNat encBits)
+      ≤ cs * ((encProd F.encDesc (encProd encNat encBits)
           (d, α.val, F.encode d (F.generator d))).length + 1) ^ ks := h1
     _ ≤ cs * (2 * (F.encDesc d).length + 4 * (co * ((F.encDesc d).length + 1) ^ ko) +
           4 * (cg * ((F.encDesc d).length + 1) ^ kg) + 7) ^ ks := by

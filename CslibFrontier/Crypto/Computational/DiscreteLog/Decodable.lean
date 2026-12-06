@@ -64,7 +64,7 @@ structure DecodablePrimeOrderGroupFamily extends PrimeOrderGroupFamily where
   polynomial time. -/
   computableInPolyTime_isElem :
     ComputableInPolyTime (fun p : Desc × List Bool => (decode p.1 p.2).isSome)
-      (encPair encDesc encBits) encBool
+      (encProd encDesc encBits) encBool
 
 namespace DecodablePrimeOrderGroupFamily
 
@@ -144,10 +144,11 @@ computable in polynomial time. -/
 polynomial time. -/
 theorem computableInPolyTime_decode_map_encode :
     ComputableInPolyTime (fun p : F.Desc × List Bool => (F.decode p.1 p.2).map (F.encode p.1))
-      (encPair F.encDesc encBits) (encOption encBits) :=
+      (encProd F.encDesc encBits) (encSilentOption encBits) :=
   (F.computableInPolyTime_isElem.ite
     ((ComputableInPolyTime.optionSome encBits).comp (by fun_prop))
-    (by fun_prop)).of_enc_eq fun p => congrArg (encOption encBits) (F.map_encode_decode p.1 p.2)
+    (by fun_prop)).of_enc_eq fun p => congrArg (encSilentOption encBits)
+      (F.map_encode_decode p.1 p.2)
 
 end DecodablePrimeOrderGroupFamily
 

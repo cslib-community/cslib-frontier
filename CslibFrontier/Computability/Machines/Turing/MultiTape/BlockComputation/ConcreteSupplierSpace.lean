@@ -88,7 +88,7 @@ private theorem interpolation_params_encoding_le
   have hnil : (encList encNat []).length = 0 := rfl
   simp only [metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encPair, hnil]
+    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd, hnil]
   omega
 
 /-- Every stored request point of the stated dimensions has one explicit uniform gate bound.
@@ -112,7 +112,7 @@ theorem allowance_le {k s : ℕ} {Q : Type}
     16 * ((QueryGate.encParams Interpolation.encContext ⟨⟨N, b, σ, i, m, r, r * m⟩,
       ⟨p, alphabet, d * r⟩, NormalizePoint.normalize p point, limit⟩).length + 1) +
     Interpolation.calleeSpace k s Q ⟨N, b, σ, i, m, r, r * m⟩ + 5 ≤ _
-  simp only [GateVector.callerSpace, GateVector.encParams, length_encPair, gateSpace,
+  simp only [GateVector.callerSpace, GateVector.encParams, length_encProd, gateSpace,
     Nat.mul_assoc] at hparams hmax ⊢
   omega
 
@@ -148,7 +148,7 @@ theorem node_reply_encoding_le {k s p r m : ℕ} {Q : Type}
   split
   · enc_len [RawController.encReply]
   · have hnil : (encList encNat []).length = 0 := rfl
-    simp only [RawController.encReply, length_encPair, hnil]
+    simp only [RawController.encReply, length_encProd, hnil]
     omega
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteSupplier

@@ -13,10 +13,10 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
@@ -57,48 +57,12 @@ open Sparsify (rounds length_encNat_rounds)
 
 variable {P : Type} {encP : P ↪ List Bool}
 
-private theorem input_formula_size :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => (encCNF x.2).length) :=
-  PolyBounded.self.mono fun x => length_le_encPair_right encP encCNF x
-
-private theorem input_context_size :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => (encP x.1).length) :=
-  PolyBounded.self.mono fun x => length_le_encPair_left encP encCNF x
-
-private theorem input_numVars :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => x.2.numVars) :=
-  input_formula_size.mono fun x => x.2.numVars_le_length_vars.trans (SAT.length_vars_le x.2)
-
-private theorem stateBound_runtime_polyBounded (K : ℕ) {D : P → ℕ}
-    (hD : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => D x.1)) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => stateBound K (D x.1) x.2) := by
-  have hstack := ((hD.mul input_numVars).add (.const 1)).mul
-    (((PolyBounded.const 2).mul (nodeBound_polyBounded K input_formula_size hD)).add (.const 1))
-  exact (((PolyBounded.const 4).mul input_numVars).add
-    ((PolyBounded.const 4).mul hstack)).add (.const 10)
-
-private theorem contextStateBound_polyBounded (K : ℕ) {D : P → ℕ}
-    (hD : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => D x.1)) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => 2 * (encP x.1).length + 1 + stateBound K (D x.1) x.2) :=
-  (((PolyBounded.const 2).mul input_context_size).add (.const 1)).add
-    (stateBound_runtime_polyBounded K hD)
-
 private theorem computableInPolyTime_init_uniform (k : ℕ) :
     ComputableInPolyTime (fun x : P × CNF ℕ => (x.1, init k x.2))
-      (encPair encP encCNF) (encPair encP encState) := by
-  have hinit : ComputableInPolyTime (init k) encCNF encState := by
-    have hnorm := computableInPolyTime_countingNormalize encNat
-    unfold init root encCNF
-    fun_prop
-  exact (ComputableInPolyTime.fst encP encCNF).prod
-    (hinit.comp (ComputableInPolyTime.snd encP encCNF))
+      (encProd encP encCNF) (encProd encP encState) := by
+  have := computableInPolyTime_countingNormalize encNat
+  unfold init root encCNF
+  fun_prop
 
 private theorem div_min_succ (m b : ℕ) : m / min (m + 1) b = m / b := by
   by_cases h : b ≤ m + 1
@@ -111,32 +75,21 @@ the unary support size plus one preserves the quotient, so no unary exponential 
 theorem computableInPolyTime_roundsWith {BOf : P → ℕ}
     (hB : ComputableInPolyTime BOf encP encNat) :
     ComputableInPolyTime (fun x : P × CNF ℕ => rounds (BOf x.1) x.2)
-      (encPair encP encCNF) encNat := by
-  have hpow := ComputableInPolyTime.binary_two_pow.comp
-    (show ComputableInPolyTime
-      (fun x : P × CNF ℕ => x.2.distinctVars.length /
-        min (x.2.distinctVars.length + 1) (BOf x.1) + 2)
-      (encPair encP encCNF) encUnary by fun_prop)
-  convert hpow using 1
-  funext x
-  simp only [Function.comp_apply, rounds, div_min_succ]
-
-private theorem rounds_length_polyBounded (BOf : P → ℕ) :
-    PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length)
-      (fun x => (encNat (rounds (BOf x.1) x.2)).length) := by
-  refine (input_numVars.add (.const 3)).mono fun x => ?_
-  rw [length_encNat_rounds]
-  have := Nat.div_le_self x.2.numVars (BOf x.1)
-  omega
+      (encProd encP encCNF) encNat := by
+  have heq : (fun x : P × CNF ℕ => rounds (BOf x.1) x.2) =
+      fun x => 2 ^ (x.2.distinctVars.length / min (x.2.distinctVars.length + 1) (BOf x.1) + 2) :=
+    funext fun x => by simp only [rounds, div_min_succ]
+  rw [heq]
+  polytime
 
 private theorem length_context_iterate_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
     (hM : 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : 2 ≤ MOf p) (hkK : k ≤ K)
     (hTB : CountingTreeBound (MOf p) K B D hM hK) (g : P × CNF ℕ → ℕ)
     (φ : CNF ℕ) (i : ℕ) :
-    (encPair encP encState
+    (encProd encP encState
       ((stepWith (fun q => countingThreshold (MOf q)) K g)^[i] (p, init k φ))).length ≤
       2 * (encP p).length + 1 + stateBound K D φ := by
-  rw [iterate_stepWith_countingThreshold, length_encPair]
+  rw [iterate_stepWith_countingThreshold, length_encProd]
   exact Nat.add_le_add_left
     (iterate_step_prefix_bounds hM hK hM2 hkK hTB (fun ψ => g (p, ψ)) φ i).2.1 _
 
@@ -150,13 +103,11 @@ private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β
 private theorem computableInPolyTime_finish {NOf : P → ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × State => x.2.acc <<< (NOf x.1 - x.2.numVars))
-      (encPair encP encState) encNat := by
-  have hNu := hN.comp (ComputableInPolyTime.fst encP encState)
-  have hmul : ComputableInPolyTime
+      (encProd encP encState) encNat := by
+  simpa only [Nat.shiftLeft_eq] using
+    (by polytime : ComputableInPolyTime
       (fun x : P × State => x.2.acc * 2 ^ (NOf x.1 - x.2.numVars))
-      (encPair encP encState) encNat := by
-    fun_prop
-  simpa only [Nat.shiftLeft_eq] using hmul
+      (encProd encP encState) encNat)
 
 /-- Normalize one total declared-count leaf implementation. The intermediate declared count is
 charged explicitly in both resource bounds; semantic correctness still requires the support and
@@ -164,35 +115,31 @@ counting promises of `Cslib.Logic.PL.CNF.normalizeDeclaredLeaf_eq_modelCount`. -
 theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary)
     {h : P × CNF ℕ → ℕ} {t s : P × CNF ℕ → ℕ}
-    (hh : ComputableInO h (encPair encP encCNF) encNat t s) :
-    ∃ d, ComputableInO (normalizeDeclaredLeaf NOf h) (encPair encP encCNF) encNat
-      (fun x => t x + ((encPair encP encCNF x).length + (encNat (h x)).length + 1) ^ d)
-      (fun x => s x + ((encPair encP encCNF x).length + (encNat (h x)).length + 1) ^ d) := by
+    (hh : ComputableInO h (encProd encP encCNF) encNat t s) :
+    ∃ d, ComputableInO (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
+      (fun x => t x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ d)
+      (fun x => s x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ d) := by
   have hpost : ComputableInPolyTime
       (fun x : (P × CNF ℕ) × ℕ => x.2 >>> (NOf x.1.1 - x.1.2.distinctVars.length))
-      (encPair (encPair encP encCNF) encNat) encNat := by
-    have hsub : ComputableInPolyTime
-        (fun x : (P × CNF ℕ) × ℕ => NOf x.1.1 - x.1.2.distinctVars.length)
-        (encPair (encPair encP encCNF) encNat) encUnary := by fun_prop
-    exact ComputableInPolyTime.binary_shiftRight.comp
-      ((ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.unary_to_binary.comp hsub))
+      (encProd (encProd encP encCNF) encNat) encNat := by
+    polytime
   obtain ⟨d, hd⟩ := polyTime_inO hpost
-  have hc := hd.comp ((ComputableInO.of_eq (f := id) (encIn := encPair encP encCNF)
+  have hc := hd.comp ((ComputableInO.of_eq (f := id) (encIn := encProd encP encCNF)
     fun _ => rfl).prod hh)
   have hbound (v : P × CNF ℕ → ℕ) (x : P × CNF ℕ) :
-      (encPair encP encCNF x).length + v x +
-        ((encPair (encPair encP encCNF) encNat (x, h x)).length + 1) ^ d ≤
+      (encProd encP encCNF x).length + v x +
+        ((encProd (encProd encP encCNF) encNat (x, h x)).length + 1) ^ d ≤
       (2 ^ d + 1) *
-        (v x + ((encPair encP encCNF x).length + (encNat (h x)).length + 1) ^ (d + 1)) := by
-    let W := (encPair encP encCNF x).length + (encNat (h x)).length + 1
+        (v x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ (d + 1)) := by
+    let W := (encProd encP encCNF x).length + (encNat (h x)).length + 1
     have hW : 1 ≤ W := by dsimp [W]; omega
-    have hL : (encPair encP encCNF x).length ≤ W ^ (d + 1) :=
-      (by dsimp [W]; omega : (encPair encP encCNF x).length ≤ W).trans
+    have hL : (encProd encP encCNF x).length ≤ W ^ (d + 1) :=
+      (by dsimp [W]; omega : (encProd encP encCNF x).length ≤ W).trans
         (Nat.le_self_pow (by omega) W)
-    have hp : ((encPair (encPair encP encCNF) encNat (x, h x)).length + 1) ^ d ≤
+    have hp : ((encProd (encProd encP encCNF) encNat (x, h x)).length + 1) ^ d ≤
         2 ^ d * W ^ (d + 1) := by
       calc
-        _ ≤ (2 * W) ^ d := Nat.pow_le_pow_left (by rw [length_encPair]; dsimp [W]; omega) d
+        _ ≤ (2 * W) ^ d := Nat.pow_le_pow_left (by rw [length_encProd]; dsimp [W]; omega) d
         _ = 2 ^ d * W ^ d := mul_pow _ _ _
         _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega))
     have := Nat.zero_le (2 ^ d * v x)
@@ -204,11 +151,11 @@ theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
 
 private def stepCost (encP : P ↪ List Bool) (MOf : P → ℕ) (K d : ℕ)
     (g v : P × CNF ℕ → ℕ) (x : P × State) : ℕ :=
-  ((encPair encP encState x).length + 1) ^ d +
+  ((encProd encP encState x).length + 1) ^ d +
     if x.2.stack.isEmpty = false ∧
         isSparse (countingThreshold (MOf x.1)) K (x.2.stack.headD []) = true then
       v (x.1, x.2.stack.headD []) +
-        ((encPair encP encState x).length +
+        ((encProd encP encState x).length +
           (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^ d
     else 0
 
@@ -229,16 +176,16 @@ private theorem prefix_stepCost_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
   let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k φ)
   let L := 2 * (encP p).length + 1 + stateBound K D φ
   have hprefix := iterate_step_prefix_bounds hM hK hM2 hkK hTB (fun ψ => g (p, ψ)) φ i
-  have hstate : (encPair encP encState (p, st)).length ≤ L := by
-    rw [length_encPair]
+  have hstate : (encProd encP encState (p, st)).length ≤ L := by
+    rw [length_encProd]
     exact Nat.add_le_add_left hprefix.2.1 _
-  have hp₁ : ((encPair encP encState (p, st)).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
+  have hp₁ : ((encProd encP encState (p, st)).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
     Nat.pow_le_pow_left (by omega) d
-  change ((encPair encP encState (p, st)).length + 1) ^ d +
+  change ((encProd encP encState (p, st)).length + 1) ^ d +
     (if st.stack.isEmpty = false ∧
         isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true
       then v (p, st.stack.headD []) +
-        ((encPair encP encState (p, st)).length +
+        ((encProd encP encState (p, st)).length +
           (encNat (g (p, st.stack.headD []))).length + 1) ^ d
       else 0) ≤ 2 * (2 * L + 1) ^ d + V
   split_ifs with hc
@@ -247,7 +194,7 @@ private theorem prefix_stepCost_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
       length_encNat_le_of_le_two_pow ((hg hc).trans
         (Nat.pow_le_pow_right (by decide) hvars))
     have hnum : φ.numVars + 1 ≤ L := hprefix.2.2.1.trans (by dsimp [L]; omega)
-    have hp₂ : ((encPair encP encState (p, st)).length +
+    have hp₂ : ((encProd encP encState (p, st)).length +
         (encNat (g (p, st.stack.headD []))).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
       Nat.pow_le_pow_left (by omega) d
     have hv' : v (p, st.stack.headD []) ≤ V := hv hc
@@ -260,10 +207,10 @@ private theorem declared_resources_of_step
     (hB : ComputableInPolyTime BOf encP encNat)
     (hM : ∀ p, 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
     (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM p) hK)
-    (hD : PolyBounded (fun x : P × CNF ℕ => (encPair encP encCNF x).length) (fun x => D x.1))
+    (hD : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) (fun x => D x.1))
     {g t s : P × CNF ℕ → ℕ} {R Q : P × CNF ℕ → ℕ}
     (hstep : ComputableInO (stepWith (fun p => countingThreshold (MOf p)) K g)
-      (encPair encP encState) (encPair encP encState)
+      (encProd encP encState) (encProd encP encState)
       (stepCost encP MOf K d g t) (stepCost encP MOf K d g s))
     (hg : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
       ∀ i ≤ rounds (BOf x.1) x.2,
@@ -285,23 +232,23 @@ private theorem declared_resources_of_step
       s (x.1, st.stack.headD []) ≤ Q x) :
     ∃ c e, ComputableInO
       (fun x : P × CNF ℕ => searchDeclaredWith NOf MOf BOf K k g x.1 x.2)
-      (encPair encP encCNF) encNat
-      (fun x => c * ((encPair encP encCNF x).length + 1) ^ e +
+      (encProd encP encCNF) encNat
+      (fun x => c * ((encProd encP encCNF x).length + 1) ^ e +
         if validDeclaredInput k (NOf x.1) x.2 then
-          (rounds (BOf x.1) x.2 + 1) * (c * ((encPair encP encCNF x).length + 1) ^ e + R x)
+          (rounds (BOf x.1) x.2 + 1) * (c * ((encProd encP encCNF x).length + 1) ^ e + R x)
         else 0)
-      (fun x => c * ((encPair encP encCNF x).length + 1) ^ e + Q x) := by
+      (fun x => c * ((encProd encP encCNF x).length + 1) ^ e + Q x) := by
   classical
   by_cases hp : Nonempty P
   swap
-  · have hz : ComputableInO (fun _ : P × CNF ℕ => 0) (encPair encP encCNF) encNat
+  · have hz : ComputableInO (fun _ : P × CNF ℕ => 0) (encProd encP encCNF) encNat
         (fun _ => 0) (fun _ => 0) :=
-      (ComputableInO.const (encIn := encPair encP encCNF) 0).mono_le
+      (ComputableInO.const (encIn := encProd encP encCNF) 0).mono_le
         (fun x => (hp ⟨x.1⟩).elim) (fun x => (hp ⟨x.1⟩).elim)
     exact ⟨0, 0, (hz.mono_le (fun _ => Nat.zero_le _) (fun _ => Nat.zero_le _)).of_enc_eq
       fun x => (hp ⟨x.1⟩).elim⟩
   let : Inhabited P := Classical.inhabited_of_nonempty hp
-  let L (x : P × CNF ℕ) := (encPair encP encCNF x).length
+  let L (x : P × CNF ℕ) := (encProd encP encCNF x).length
   let q (x : P × CNF ℕ) := rounds (BOf x.1) x.2
   let B (x : P × CNF ℕ) := 2 * (encP x.1).length + 1 + stateBound K (D x.1) x.2
   let run (x : P × CNF ℕ) (i : ℕ) :=
@@ -311,7 +258,7 @@ private theorem declared_resources_of_step
   let A (x : P × CNF ℕ) := 2 * (2 * B x + 1) ^ d
   let clock (x : P × CNF ℕ) := (encNat (q x)).length
   have hstate (x : P × CNF ℕ) (i : ℕ) :
-      (encPair encP encState (run x i)).length ≤ B x :=
+      (encProd encP encState (run x i)).length ≤ B x :=
     length_context_iterate_le (hM x.1) hK (hM2 x.1) hkK (hTB x.1) g x.2 i
   have hcost (v V : P × CNF ℕ → ℕ)
       (hv : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
@@ -336,30 +283,27 @@ private theorem declared_resources_of_step
   let I (x : P × CNF ℕ) := (L x + 1) ^ dn + (L x + 1) ^ di
   let Tloop (x : P × CNF ℕ) := I x + (q x + 1) * (maxCost t x + B x + (clock x + 1) ^ 2)
   let Sloop (x : P × CNF ℕ) := I x + maxCost s x + B x + clock x
-  change ComputableInO (fun x => run x (q x)) (encPair encP encCNF) (encPair encP encState)
+  change ComputableInO (fun x => run x (q x)) (encProd encP encCNF) (encProd encP encState)
     Tloop Sloop at hloop
   obtain ⟨df, hf⟩ := polyTime_inO (computableInPolyTime_finish hN)
   let F (x : P × CNF ℕ) := (B x + 1) ^ df
   have hfinish (x : P × CNF ℕ) :
-      ((encPair encP encState (run x (q x))).length + 1) ^ df ≤ F x :=
+      ((encProd encP encState (run x (q x))).length + 1) ^ df ≤ F x :=
     Nat.pow_le_pow_left (Nat.add_le_add_right (hstate x (q x)) 1) df
   have hscaled := (hf.comp hloop).mono_le
     (fun x => Nat.add_le_add_left (hfinish x) (Tloop x))
     (fun x => Nat.add_le_add_left (hfinish x) (Sloop x))
   obtain ⟨dc, hc⟩ := polyTime_inO (computableInPolyTime_validDeclaredInput k hN)
-  have hwhole := hc.ite hscaled (ComputableInO.const (encIn := encPair encP encCNF) 0)
+  have hwhole := hc.ite hscaled (ComputableInO.const (encIn := encProd encP encCNF) 0)
   let W (x : P × CNF ℕ) := (L x + 1) ^ dc + I x + A x + B x +
     (clock x + 1) ^ 2 + clock x + F x + L x + 1
   have hW : PolyBounded L W := by
-    have hL : PolyBounded L (fun x => L x + 1) := PolyBounded.self.add (.const 1)
-    have hBs : PolyBounded L B := contextStateBound_polyBounded K hD
-    have hclk : PolyBounded L clock := rounds_length_polyBounded BOf
-    have hA := (PolyBounded.const 2).mul
-      (PolyBounded.pow (((PolyBounded.const 2).mul hBs).add (.const 1)) d)
-    exact ((((((((PolyBounded.pow hL dc).add
-      ((PolyBounded.pow hL dn).add (PolyBounded.pow hL di))).add hA).add hBs).add
-      (PolyBounded.pow (hclk.add (.const 1)) 2)).add hclk).add
-      (PolyBounded.pow (hBs.add (.const 1)) df)).add PolyBounded.self).add (.const 1)
+    have hnum (x : P × CNF ℕ) : x.2.numVars ≤ (encCNF x.2).length :=
+      x.2.numVars_le_length_vars.trans (SAT.length_vars_le x.2)
+    have hnode := nodeBound_polyBounded K (φ := Prod.snd) (by growth_poly) hD
+    have hclk := (computableInPolyTime_roundsWith hB).polyBounded_length
+    dsimp only [W, I, A, B, F, clock, stateBound]
+    growth_poly [hnode, hnum, hclk]
   have htime (x : P × CNF ℕ) :
       (L x + 1) ^ dc +
         (if validDeclaredInput k (NOf x.1) x.2 then Tloop x + F x else L x) ≤
@@ -438,32 +382,32 @@ private theorem declared_resources_input {C : Type} {encC : C ↪ List Bool}
     {g R Q : (C × ℕ) × CNF ℕ → ℕ}
     (hcore : ComputableInO
       (fun x : (C × ℕ) × CNF ℕ => searchDeclaredWith Prod.snd MOf BOf K k g x.1 x.2)
-      (encPair (encPair encC encUnary) encCNF) encNat
-      (fun x => c * ((encPair (encPair encC encUnary) encCNF x).length + 1) ^ e +
+      (encProd (encProd encC encUnary) encCNF) encNat
+      (fun x => c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e +
         if validDeclaredInput k (Prod.snd x.1) x.2 then
           (rounds (BOf x.1) x.2 + 1) *
-            (c * ((encPair (encPair encC encUnary) encCNF x).length + 1) ^ e + R x)
+            (c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e + R x)
         else 0)
-      (fun x => c * ((encPair (encPair encC encUnary) encCNF x).length + 1) ^ e + Q x)) :
+      (fun x => c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e + Q x)) :
     ∃ a d, ComputableInO
       (fun x : C × ℕ × CNF ℕ =>
         searchDeclaredWith Prod.snd MOf BOf K k g (x.1, x.2.1) x.2.2)
-      (encPair encC (encPair encUnary encCNF)) encNat
+      (encProd encC (encProd encUnary encCNF)) encNat
       (fun x =>
         let (context, declared, formula) := x
-        a * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ d +
+        a * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ d +
           if validDeclaredInput k declared formula then
             (rounds (BOf (context, declared)) formula + 1) *
-              (a * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ d +
+              (a * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ d +
                 R ((context, declared), formula))
           else 0)
-      (fun x => a * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ d +
+      (fun x => a * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ d +
         Q ((x.1, x.2.1), x.2.2)) := by
   let rearrange (x : C × ℕ × CNF ℕ) := ((x.1, x.2.1), x.2.2)
-  let L (x : C × ℕ × CNF ℕ) := (encPair encC (encPair encUnary encCNF) x).length
-  let L' (x : C × ℕ × CNF ℕ) := (encPair (encPair encC encUnary) encCNF (rearrange x)).length
-  have hp : ComputableInPolyTime rearrange (encPair encC (encPair encUnary encCNF))
-      (encPair (encPair encC encUnary) encCNF) := by unfold rearrange; fun_prop
+  let L (x : C × ℕ × CNF ℕ) := (encProd encC (encProd encUnary encCNF) x).length
+  let L' (x : C × ℕ × CNF ℕ) := (encProd (encProd encC encUnary) encCNF (rearrange x)).length
+  have hp : ComputableInPolyTime rearrange (encProd encC (encProd encUnary encCNF))
+      (encProd (encProd encC encUnary) encCNF) := by unfold rearrange; fun_prop
   obtain ⟨da, ha⟩ := polyTime_inO hp
   have hlen (x : C × ℕ × CNF ℕ) : L' x + 1 ≤ 2 * (L x + 1) := by
     dsimp only [L, L', rearrange]
@@ -514,17 +458,17 @@ preparation of a larger context must be composed separately and charged against 
 original external input. -/
 theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bool}
     {MOf BOf D : C × ℕ → ℕ} {K k : ℕ}
-    (hB : ComputableInPolyTime BOf (encPair encC encUnary) encNat)
+    (hB : ComputableInPolyTime BOf (encProd encC encUnary) encNat)
     (hθ : ComputableInPolyTime
       (fun (p, j, count) => decide (countingThreshold (MOf p) j ≤ count))
-      (encPair (encPair encC encUnary) (encPair encUnary encUnary)) encBool)
+      (encProd (encProd encC encUnary) (encProd encUnary encUnary)) encBool)
     (hM : ∀ p, 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
     (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM p) hK)
     (hD : PolyBounded
-      (fun x : C × ℕ × CNF ℕ => (encPair encC (encPair encUnary encCNF) x).length)
+      (fun x : C × ℕ × CNF ℕ => (encProd encC (encProd encUnary encCNF) x).length)
       (fun (context, declared, _) => D (context, declared)))
     {g t s : (C × ℕ) × CNF ℕ → ℕ} {R Q : C × ℕ × CNF ℕ → ℕ}
-    (hcounter : ComputableInO g (encPair (encPair encC encUnary) encCNF) encNat t s)
+    (hcounter : ComputableInO g (encProd (encProd encC encUnary) encCNF) encNat t s)
     (hg : ∀ x : C × ℕ × CNF ℕ,
       let (context, declared, formula) := x
       validDeclaredInput k declared formula = true →
@@ -555,37 +499,36 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
     ∃ c e, ComputableInO
       (fun (context, declared, formula) =>
         searchDeclaredWith Prod.snd MOf BOf K k g (context, declared) formula)
-      (encPair encC (encPair encUnary encCNF)) encNat
+      (encProd encC (encProd encUnary encCNF)) encNat
       (fun x =>
         let (context, declared, formula) := x
-        c * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ e +
+        c * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ e +
           if validDeclaredInput k declared formula then
             (rounds (BOf (context, declared)) formula + 1) *
-              (c * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ e + R x)
+              (c * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ e + R x)
           else 0)
-      (fun x => c * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ e + Q x) ∧
-      (PolyBounded (fun x => (encPair encC (encPair encUnary encCNF) x).length) Q →
-        PolyBounded (fun x => (encPair encC (encPair encUnary encCNF) x).length)
-          (fun x => c * ((encPair encC (encPair encUnary encCNF) x).length + 1) ^ e + Q x)) := by
+      (fun x => c * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ e + Q x) ∧
+      (PolyBounded (fun x => (encProd encC (encProd encUnary encCNF) x).length) Q →
+        PolyBounded (fun x => (encProd encC (encProd encUnary encCNF) x).length)
+          (fun x => c * ((encProd encC (encProd encUnary encCNF) x).length + 1) ^ e + Q x)) := by
   let toFull (x : (C × ℕ) × CNF ℕ) := (x.1.1, x.1.2, x.2)
-  have hfull : ComputableInPolyTime toFull (encPair (encPair encC encUnary) encCNF)
-      (encPair encC (encPair encUnary encCNF)) := by unfold toFull; fun_prop
+  have hfull : ComputableInPolyTime toFull (encProd (encProd encC encUnary) encCNF)
+      (encProd encC (encProd encUnary encCNF)) := by unfold toFull; fun_prop
   have hD' := hD.comp hfull.polyBounded_length
   obtain ⟨d, hstep⟩ := exists_computableInO_stepWith
     (θ := fun p => countingThreshold (MOf p)) hθ K hcounter
   change ComputableInO (stepWith (fun p => countingThreshold (MOf p)) K g)
-    (encPair (encPair encC encUnary) encState) (encPair (encPair encC encUnary) encState)
-    (stepCost (encPair encC encUnary) MOf K d g t)
-    (stepCost (encPair encC encUnary) MOf K d g s) at hstep
+    (encProd (encProd encC encUnary) encState) (encProd (encProd encC encUnary) encState)
+    (stepCost (encProd encC encUnary) MOf K d g t)
+    (stepCost (encProd encC encUnary) MOf K d g s) at hstep
   obtain ⟨c, e, hcore⟩ := declared_resources_of_step
-    (show ComputableInPolyTime (Prod.snd : C × ℕ → ℕ) (encPair encC encUnary) encUnary by
+    (show ComputableInPolyTime (Prod.snd : C × ℕ → ℕ) (encProd encC encUnary) encUnary by
       fun_prop)
     hB hM hK hM2 hkK hTB hD' hstep
     (fun x hx i hi => hg (toFull x) hx i hi)
     (fun x hx i hi => ht (toFull x) hx i hi)
     (fun x hx i hi => hs (toFull x) hx i hi)
   obtain ⟨a, d, hcert⟩ := declared_resources_input hcore
-  exact ⟨a, d, hcert, fun hQ =>
-    ((PolyBounded.const a).mul ((PolyBounded.self.add (.const 1)).pow d)).add hQ⟩
+  exact ⟨a, d, hcert, fun hQ => by growth_poly⟩
 
 end Cslib.Complexity.CountingSparsify

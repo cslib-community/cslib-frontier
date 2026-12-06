@@ -55,7 +55,7 @@ theorem sumInr (left : α ↪ List Bool) (right : β ↪ List Bool) :
 theorem sumGetLeft? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
-    ComputableInPolyTime (fun p => (value p).getLeft?) eg (encOption ea) :=
+    ComputableInPolyTime (fun p => (value p).getLeft?) eg (encSilentOption ea) :=
   (ComputableInO.getLeft?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Extract the optional right payload of a computed sum. -/
@@ -63,7 +63,7 @@ theorem sumGetLeft? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
 theorem sumGetRight? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
-    ComputableInPolyTime (fun p => (value p).getRight?) eg (encOption eb) :=
+    ComputableInPolyTime (fun p => (value p).getRight?) eg (encSilentOption eb) :=
   (ComputableInO.getRight?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Eliminate the right component of a pair `γ × (α ⊕ β)` while retaining the captured input `γ`,
@@ -71,11 +71,11 @@ without requiring `Inhabited`, `Finite`, or `Decoder` on any type. -/
 theorem sumElimSnd {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
     {left : γ → α → δ} {right : γ → β → δ}
-    (hl : ComputableInPolyTime (fun p : γ × α => left p.1 p.2) (encPair eg ea) ed)
-    (hr : ComputableInPolyTime (fun p : γ × β => right p.1 p.2) (encPair eg eb) ed) :
+    (hl : ComputableInPolyTime (fun p : γ × α => left p.1 p.2) (encProd eg ea) ed)
+    (hr : ComputableInPolyTime (fun p : γ × β => right p.1 p.2) (encProd eg eb) ed) :
     ComputableInPolyTime
       (fun p : γ × (α ⊕ β) => p.2.elim (left p.1) (right p.1))
-      (encPair eg (encSum ea eb)) ed := by
+      (encProd eg (encSum ea eb)) ed := by
   rcases isEmpty_or_nonempty δ with hδ | ⟨⟨d⟩⟩
   · have : IsEmpty (γ × (α ⊕ β)) := ⟨fun ⟨g, s⟩ =>
       match s with
@@ -85,11 +85,11 @@ theorem sumElimSnd {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool
   · have hleft := sumGetLeft? (snd eg (encSum ea eb))
     have hright := sumGetRight? (snd eg (encSum ea eb))
     have hl' : ComputableInPolyTime (fun p : (γ × (α ⊕ β)) × α => left p.1.1 p.2)
-        (encPair (encPair eg (encSum ea eb)) ea) ed :=
-      hl.comp ((fst (encPair eg (encSum ea eb)) ea).fst'.prod (snd _ _))
+        (encProd (encProd eg (encSum ea eb)) ea) ed :=
+      hl.comp ((fst (encProd eg (encSum ea eb)) ea).fst'.prod (snd _ _))
     have hr' : ComputableInPolyTime (fun p : (γ × (α ⊕ β)) × β => right p.1.1 p.2)
-        (encPair (encPair eg (encSum ea eb)) eb) ed :=
-      hr.comp ((fst (encPair eg (encSum ea eb)) eb).fst'.prod (snd _ _))
+        (encProd (encProd eg (encSum ea eb)) eb) ed :=
+      hr.comp ((fst (encProd eg (encSum ea eb)) eb).fst'.prod (snd _ _))
     have h := hleft.optionElimWithInput (body := fun p a => left p.1 a)
       (hright.optionElimWithInput (body := fun p b => right p.1 b) (const d) hr') hl'
     refine h.of_enc_eq ?_
@@ -102,8 +102,8 @@ theorem sumElimWithInput {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ Lis
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
     {value : γ → α ⊕ β} {left : γ → α → δ} {right : γ → β → δ}
     (hv : ComputableInPolyTime value eg (encSum ea eb))
-    (hl : ComputableInPolyTime (fun p : γ × α => left p.1 p.2) (encPair eg ea) ed)
-    (hr : ComputableInPolyTime (fun p : γ × β => right p.1 p.2) (encPair eg eb) ed) :
+    (hl : ComputableInPolyTime (fun p : γ × α => left p.1 p.2) (encProd eg ea) ed)
+    (hr : ComputableInPolyTime (fun p : γ × β => right p.1 p.2) (encProd eg eb) ed) :
     ComputableInPolyTime (fun p => (value p).elim (left p) (right p)) eg ed := by
   simpa only [Function.comp_def] using (sumElimSnd hl hr).comp (id'.prod hv)
 

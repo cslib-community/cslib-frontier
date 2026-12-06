@@ -120,7 +120,7 @@ abbrev StrongRSAAdversary : Type := ℕ → GUOParams → ProbComp (ℕ × ℕ)
 /-- A strong RSA adversary is PPT when one uniform strict PPT machine reads the unary security
 parameter followed by `encGUOParams`, and writes `(x, e)` as a pair of binary numbers. -/
 @[expose] def StrongRSAAdversary.IsPPT (A : StrongRSAAdversary) : Prop :=
-  IsPPTOn (encPair encUnary encGUOParams) (encPair encNat encNat) fun p => A p.1 p.2
+  IsPPTOn (encProd encUnary encGUOParams) (encProd encNat encNat) fun p => A p.1 p.2
 
 /-- The winning condition of the strong RSA game ([BonehShoup2023], §10.9, p. 420) in
 `(ZMod N)ˣ`: `x ^ e` and `g` agree modulo `N`, computed with `powMod`, and `e ≠ 1`. For `0 < N`
@@ -206,9 +206,9 @@ def knownOrderAdversary (u v : ℕ → GUOParams → ℕ) : StrongRSAAdversary :
 time from the unary security parameter and `encGUOParams`. -/
 theorem isPPT_knownOrderAdversary {u v : ℕ → GUOParams → ℕ}
     (hu : ComputableInPolyTime (fun p : ℕ × GUOParams => u p.1 p.2)
-      (encPair encUnary encGUOParams) encNat)
+      (encProd encUnary encGUOParams) encNat)
     (hv : ComputableInPolyTime (fun p : ℕ × GUOParams => v p.1 p.2)
-      (encPair encUnary encGUOParams) encNat) :
+      (encProd encUnary encGUOParams) encNat) :
     (knownOrderAdversary u v).IsPPT := by
   exact ((computableInPolyTime_powMod (by fun_prop) (by fun_prop)
     (ComputableInPolyTime.binary_modInv' hv hu)).prod hv).isPPTOn
@@ -235,9 +235,9 @@ exponent `v` chosen by the caller; `not_strongRSA_of_orderMultiple` is the book'
 hypotheses on `u` alone. -/
 theorem not_strongRSA_of_knownOrder {setup : ℕ → PMF GUOParams} {u v : ℕ → GUOParams → ℕ}
     (hu : ComputableInPolyTime (fun p : ℕ × GUOParams => u p.1 p.2)
-      (encPair encUnary encGUOParams) encNat)
+      (encProd encUnary encGUOParams) encNat)
     (hv : ComputableInPolyTime (fun p : ℕ × GUOParams => v p.1 p.2)
-      (encPair encUnary encGUOParams) encNat)
+      (encProd encUnary encGUOParams) encNat)
     (h : ∀ n, ∀ p ∈ (setup n).support, p.base ^ u n p ≡ 1 [MOD p.modulus] ∧
       Nat.Coprime (v n p) (u n p) ∧ v n p ≠ 1) :
     ¬ StrongRSA setup := by
@@ -257,7 +257,7 @@ def orderMultipleAdversary (u : ℕ → GUOParams → ℕ) : StrongRSAAdversary 
 security parameter and `encGUOParams`. -/
 theorem isPPT_orderMultipleAdversary {u : ℕ → GUOParams → ℕ}
     (hu : ComputableInPolyTime (fun p : ℕ × GUOParams => u p.1 p.2)
-      (encPair encUnary encGUOParams) encNat) :
+      (encProd encUnary encGUOParams) encNat) :
     (orderMultipleAdversary u).IsPPT :=
   isPPT_knownOrderAdversary hu (by fun_prop)
 
@@ -278,7 +278,7 @@ order of `g` modulo `N` (`0 < u` and `g ^ u ≡ 1 [MOD N]`), then `orderMultiple
 (`strongRSAGame_orderMultipleAdversary`), so `StrongRSA setup` is false. -/
 theorem not_strongRSA_of_orderMultiple {setup : ℕ → PMF GUOParams} {u : ℕ → GUOParams → ℕ}
     (hu : ComputableInPolyTime (fun p : ℕ × GUOParams => u p.1 p.2)
-      (encPair encUnary encGUOParams) encNat)
+      (encProd encUnary encGUOParams) encNat)
     (h : ∀ n, ∀ p ∈ (setup n).support, 0 < u n p ∧ p.base ^ u n p ≡ 1 [MOD p.modulus]) :
     ¬ StrongRSA setup := by
   exact not_strongRSA_of_knownOrder hu (v := fun n p => u n p + 1) (by fun_prop) fun n p hp =>

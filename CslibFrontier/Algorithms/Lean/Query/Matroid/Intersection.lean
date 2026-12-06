@@ -14,6 +14,7 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.LocallyFinite
 import Mathlib.Tactic.Ring
@@ -176,14 +177,7 @@ theorem countQueries_exchTablesM_of_nodup [DecidableEq α]
     (hIV : I ⊆ V.toFinset) :
     (exchTablesM ask₁ ask₂ V I).countQueries oracle =
       2 * (V.length - I.card) * (1 + I.card) := by
-  have hin : (V.filter (· ∈ I)).length = I.card := by
-    rw [← List.toFinset_card_of_nodup (hV.filter _), List.toFinset_filter]
-    congr 1
-    ext x
-    simpa using fun h => List.mem_toFinset.mp (hIV h)
-  have hsplit := List.length_eq_length_filter_add (l := V) fun x => decide (x ∈ I)
-  have hout : (V.filter (· ∉ I)).length = V.length - I.card := by
-    rw [show V.filter (· ∉ I) = V.filter fun x => !decide (x ∈ I) by congr 1]; omega
+  obtain ⟨hin, hout⟩ := hV.length_filter_mem_finset hIV
   rw [countQueries_exchTablesM, hin, hout]
 
 private theorem countQueries_maxCommonIndepLoopM_le [DecidableEq α]

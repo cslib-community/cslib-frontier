@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Simulation
+public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
 
@@ -51,6 +52,7 @@ arguments of a decomposable gate have disjoint scopes
 
 ## Main results
 
+* `Cslib.Circuits.Program.IsDecomposableAt.mapOp`: preserve decomposability under relabeling.
 * `Cslib.Circuits.Program.isDecomposableAt_gate_iff`: decomposability of a program with one more
   gate.
 * `Cslib.Circuits.Program.isDecomposableAt_append_iff`,
@@ -185,6 +187,16 @@ def Program.DecomposesOver (q : Program σ k g) (product : σ.Op → Prop)
     (S : Fin k → Finset (Fin n)) : (Program.empty : Program σ k 0).DecomposesOver product S :=
   fun j => j.elim0
 
+/-- A property holds of every line of `p.gate line` iff it holds of every shifted earlier line and
+of the shifted new line. -/
+theorem Program.forall_lines_gate_iff (p : Program σ k g) (line : Line σ k g)
+    (P : Line σ k (g + 1) → Prop) :
+    (∀ j, P ((p.gate line).lines j)) ↔
+      (∀ j, P ((p.lines j).mapWires Wire.Renaming.castSucc.apply)) ∧
+        P (line.mapWires Wire.Renaming.castSucc.apply) := by
+  rw [Fin.forall_fin_succ', lines_gate_last]
+  simp only [lines_gate_castSucc]
+
 /-- A program with one more gate decomposes over `S` when the earlier gates do and, if the new gate
 is of the given kind, its distinct arguments are reached by disjoint unions of input supports. -/
 @[simp] theorem Program.decomposesOver_gate_iff (q : Program σ k g) (line : Line σ k g)
@@ -193,17 +205,10 @@ is of the given kind, its distinct arguments are reached by disjoint unions of i
       (product line.op → Pairwise fun a b =>
         Disjoint ((q.wireSupport (line.wires a)).biUnion S)
           ((q.wireSupport (line.wires b)).biUnion S)) := by
-  unfold DecomposesOver
-  rw [Fin.forall_fin_succ']
-  refine and_congr (forall_congr' fun j => ?_) ?_
-  · generalize hj : (q.gate line).lines j.castSucc = l
-    rw [lines_gate_castSucc] at hj
-    subst hj
-    simp [Line.mapWires]
-  · generalize hj : (q.gate line).lines (Fin.last g) = l
-    rw [lines_gate_last] at hj
-    subst hj
-    simp [Line.mapWires]
+  refine (forall_lines_gate_iff q line fun l => product l.op → Pairwise fun a b =>
+    Disjoint (((q.gate line).wireSupport (l.wires a)).biUnion S)
+      (((q.gate line).wireSupport (l.wires b)).biUnion S)).trans ?_
+  simp [DecomposesOver, Line.mapWires]
 
 /-- Decomposability is decomposability over the singleton supports `{i}` of the inputs. -/
 theorem Program.isDecomposableAt_iff_decomposesOver (p : Program σ n g)
@@ -218,13 +223,7 @@ is of the given kind, its distinct arguments are reached by disjoint sets of inp
     (p.gate line).IsDecomposableAt product ↔ p.IsDecomposableAt product ∧
       (product line.op → Pairwise fun a b =>
         Disjoint (p.wireSupport (line.wires a)) (p.wireSupport (line.wires b))) := by
-  unfold IsDecomposableAt
-  rw [Fin.forall_fin_succ']
-  refine and_congr (forall_congr' fun k => ?_) ?_
-  · rw [lines_gate_castSucc]
-    simp [Line.mapWires]
-  · rw [lines_gate_last]
-    simp [Line.mapWires]
+  simp [isDecomposableAt_iff_decomposesOver]
 
 /-- The support interpretation of a program run on any input supports `S` unions the supports of
 the inputs reaching each wire. -/
@@ -238,6 +237,25 @@ theorem Program.trace_supportInterpretation (q : Program σ k g) (S : Fin k → 
       exact ⟨fun ⟨a, ⟨b, hb⟩, hi⟩ => ⟨b, a, hb, hi⟩, fun ⟨b, a, hb, hi⟩ => ⟨a, ⟨b, hb⟩, hi⟩⟩⟩
   have := congrFun (q.map_trace h fun i => {i}) w
   simpa [h, Function.comp_def, Program.wireSupport] using this.symm
+
+/-- A signature map preserves decomposability if every target gate tested for disjointness
+comes from a source gate tested for disjointness. -/
+theorem Program.IsDecomposableAt.mapOp {τ : Signature} {p : Program σ n g}
+    {product : σ.Op → Prop} {product' : τ.Op → Prop} (hp : p.IsDecomposableAt product)
+    (φ : σ.Hom τ) (hproduct : ∀ op, product' (φ op) → product op) :
+    (p.mapOp φ).IsDecomposableAt product' := by
+  induction p with
+  | empty => simp
+  | gate p line ih =>
+    rw [Program.isDecomposableAt_gate_iff] at hp
+    rw [Program.mapOp_gate, Program.isDecomposableAt_gate_iff]
+    refine ⟨ih hp.1, ?_⟩
+    intro h a b hab
+    change Disjoint
+      ((p.mapOp φ).wireSupport (line.wires (Fin.cast (φ.arity_eq line.op) a)))
+      ((p.mapOp φ).wireSupport (line.wires (Fin.cast (φ.arity_eq line.op) b)))
+    simpa only [Program.wireSupport_mapOp] using
+      hp.2 (hproduct line.op h) ((Fin.cast_injective (φ.arity_eq line.op)).ne hab)
 
 /-- The wires of `p` keep their supports after `p` is continued. -/
 @[simp] theorem Program.wireSupport_append_castAdd (p : Program σ n g) (feed : Fin k → Wire n g)

@@ -190,8 +190,8 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     {init : δ → α} {Ti Si : δ → ℕ} {Th Sh : α → ℕ} {Tr Sr : Option γ × α → ℕ} (n : δ → ℕ)
     (hinit : ComputableInO init encIn encA Ti Si)
     (hhalt : ComputableInO L.halt encA encBool Th Sh)
-    (hround : ComputableInO L.round (encPair (encOption encG) encA)
-      (encPair (encList encG) encA) Tr Sr)
+    (hround : ComputableInO L.round (encProd (encSilentOption encG) encA)
+      (encProd (encList encG) encA) Tr Sr)
     (hrun : ∀ x, ∀ i < n x, L.halt (L.step^[i] (init x, [])).1 = false)
     (hstop : ∀ x, L.halt (L.step^[n x] (init x, [])).1 = true)
     (hempty : ∀ x, (L.step^[n x] (init x, [])).2 = []) :
@@ -202,16 +202,16 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
             (encA (L.step^[i] (init x, [])).1).length) +
         ∑ i ∈ Finset.range (n x),
           (Tr (roundInput (L.step^[i] (init x, []))) + Sr (roundInput (L.step^[i] (init x, []))) +
-            (encPair (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
-            (encPair (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length))
+            (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+            (encProd (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length))
       (fun x => (encIn x).length + Ti x + Si x +
         ∑ i ∈ Finset.range (n x + 1),
           (Th (L.step^[i] (init x, [])).1 + Sh (L.step^[i] (init x, [])).1 +
             (encA (L.step^[i] (init x, [])).1).length) +
         ∑ i ∈ Finset.range (n x),
           (Tr (roundInput (L.step^[i] (init x, []))) + Sr (roundInput (L.step^[i] (init x, []))) +
-            (encPair (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
-            (encPair (encList encG) encA
+            (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+            (encProd (encList encG) encA
               (L.round (roundInput (L.step^[i] (init x, []))))).length)) := by
   obtain ⟨cI, ⟨kI, SI, _, tI, hI⟩, lI⟩ := Internal.NormalForm.inO (hinit)
   obtain ⟨cH, ⟨kH, SH, _, tH, hH⟩, -⟩ := Internal.NormalForm.inO (hhalt)
@@ -242,8 +242,8 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     Sh (L.step^[i] (init x, [])).1 + (encA (L.step^[i] (init x, [])).1).length
   let vCost (x : δ) (i : ℕ) := Tr (roundInput (L.step^[i] (init x, []))) +
     Sr (roundInput (L.step^[i] (init x, []))) +
-    (encPair (encOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
-    (encPair (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length
+    (encProd (encSilentOption encG) encA (roundInput (L.step^[i] (init x, [])))).length +
+    (encProd (encList encG) encA (L.round (roundInput (L.step^[i] (init x, []))))).length
   have hH0 (x : δ) : wCost x 0 ≤ ∑ i ∈ Finset.range (n x + 1), wCost x i :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (Nat.succ_pos _))
   have hHn (x : δ) : wCost x (n x) ≤ ∑ i ∈ Finset.range (n x + 1), wCost x i :=
@@ -262,7 +262,8 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
           Function.iterate_succ_apply', StackLoop.step, vCost, wCost]
         generalize L.step^[i] (init x, []) = st
         generalize L.round (st.2.head?, st.1) = rr
-        exact round_time_arith (by omega) (by simp) (length_encPair _) (by simp [length_delimit]))
+        exact round_time_arith (by omega) (by simp) (length_encProd _ _ _)
+          (by simp [length_delimit]))
     have h0 := hH0 x
     have hn := hHn x
     dsimp only [wCost] at h0 hn
@@ -278,7 +279,8 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
           Function.iterate_succ_apply', StackLoop.step, vCost, wCost]
         generalize L.step^[i] (init x, []) = st
         generalize L.round (st.2.head?, st.1) = rr
-        exact round_space_arith (by omega) (by simp) (length_encPair _) (by simp [length_delimit]))
+        exact round_space_arith (by omega) (by simp) (length_encProd _ _ _)
+          (by simp [length_delimit]))
     have h0 := hH0 x
     have hn := hHn x
     dsimp only [wCost] at h0 hn

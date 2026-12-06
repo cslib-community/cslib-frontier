@@ -53,7 +53,8 @@ theorem not_readsWidth (κ : ℕ) : ¬(program κ).ReadsWidth := by
 
 /-- Code size depends only on the fixed exponent; the assembled final halt adds one. -/
 theorem size_program (κ : ℕ) : (program κ).size = κ + 71 + construct.size := by
-  simp only [program, Code.size, Code.size_rename, ChanHe.Parameters.size_program]
+  exact congrArg (· + construct.size)
+    ((Code.size_rename parameterRegisters _).trans (ChanHe.Parameters.size_program κ))
 
 /-- The complete finite program halts with its descriptor count, and following its descriptors
 gives exactly the existing frontend list. The memory witness is the actual native state just

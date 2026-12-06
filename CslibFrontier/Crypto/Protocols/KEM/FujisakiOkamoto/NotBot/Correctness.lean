@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Correctness hop of the FO IND-CCA proofs
@@ -83,34 +84,6 @@ theorem GoodCache.of_subset {P : ExplicitCoinPKE PK SK M R CT} {pk : PK} {sk : S
     (hsub : ∀ e ∈ st.gCache, e ∈ st'.gCache) : GoodCache P pk sk st :=
   ExplicitCoinPKE.GoodCache.of_subset h hsub
 
-omit [DecidableEq CT] in
-private theorem mem_support_simHashG {sc : ProbComp R} {m : M} {st : SimState M R CT K}
-    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sc m st)).support) :
-    (st.gCache.lookup m = some z.1 ∧ z.2 = st) ∨
-    (st.gCache.lookup m = none ∧ z.1 ∈ (ProbComp.eval sc).support ∧
-      z.2 = { st with gCache := (m, z.1) :: st.gCache }) := by
-  rw [simHashG, RandomOracle.eval_zoomStateT_memoize, PMF.mem_support_map_iff] at hz
-  obtain ⟨⟨r, c'⟩, hc', rfl⟩ := hz
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hc' with ⟨h1, h2⟩ | ⟨h1, h2, h3⟩
-  · left; dsimp only at h1 h2 ⊢; subst h2; exact ⟨h1, rfl⟩
-  · right; dsimp only at h1 h2 h3 ⊢; subst h3; exact ⟨h1, h2, rfl⟩
-
-omit [DecidableEq CT] in
-private theorem simHashG_gCache_subset {sc : ProbComp R} {m : M} {st : SimState M R CT K}
-    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sc m st)).support) :
-    ∀ e ∈ st.gCache, e ∈ z.2.gCache := by
-  intro e he
-  rcases mem_support_simHashG hz with ⟨-, h⟩ | ⟨-, -, h⟩ <;> simp [h, he]
-
-omit [DecidableEq CT] in
-private theorem simHashG_mem_gCache {sc : ProbComp R} {m : M} {st : SimState M R CT K}
-    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sc m st)).support) :
-    (m, z.1) ∈ z.2.gCache := by
-  rcases mem_support_simHashG hz with ⟨h1, h⟩ | ⟨-, -, h⟩
-  · obtain ⟨l₁, l₂, htable, -⟩ := List.lookup_eq_some_iff.mp h1
-    simp [h, htable]
-  · exact h ▸ List.mem_cons_self
-
 /-- Lazy `H(false, m, c)` oracle that reads `H_q(c)` exactly when the coin test `t (G m)` holds. -/
 private def testHashH (S : Scheme PK SK M R CT K) (m : M) (c : CT) (t : R → Prop)
     [DecidablePred t] : StateT (SimState M R CT K) ProbComp K := do
@@ -177,7 +150,7 @@ private theorem eval_testHashH_apply_congr (S : Scheme PK SK M R CT K) (pk : PK)
   rw [eval_testHashH, eval_testHashH, PMF.bind_apply, PMF.bind_apply]
   refine Cslib.Probability.PMF.tsum_mul_congr_support _ fun z hz => ?_
   by_cases hgz : GoodCache S.pke pk sk z.2
-  · simp only [ht z.1 (hgz _ (simHashG_mem_gCache hz))]
+  · simp only [ht z.1 (hgz _ (simHashG_support hz).1)]
   · have h0 (p : Prop) [Decidable p] : ProbComp.eval ((if p then simHashHq S.sampleKey c
         else simHashHRaw S.sampleKey (false, m, c)) z.2) y = 0 :=
       (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
@@ -218,9 +191,7 @@ private theorem simHashG_bad_le (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk
           · rw [h] at h1; cases h1
           · intro hdec
             exact hbad (h2.symm ▸ List.forall_mem_cons.mpr ⟨hdec, hs⟩)
-      _ = _ := by
-          rw [← PMF.toOuterMeasure_map_apply, hmarg, ExplicitCoinPKE.msgFailProb,
-            ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _)]
+      _ = _ := by rw [← PMF.toOuterMeasure_map_apply, hmarg, ExplicitCoinPKE.ofReal_msgFailProb]
 
 private theorem testHashH_bad_le (S : Scheme PK SK M R CT K) (pk : PK) (sk : SK) (m : M) (c : CT)
     (t : R → Prop) [DecidablePred t] {st : SimState M R CT K} (hs : GoodCache S.pke pk sk st) :
@@ -248,9 +219,9 @@ private theorem testHandler_gCache_subset (S : Scheme PK SK M R CT K)
     (hx : x ∈ (ProbComp.eval (S.testHandler d cStar t q st)).support) :
     ∀ e ∈ st.gCache, e ∈ x.2.gCache := by
   rcases q with m | ⟨_ | _, m, c⟩ | c
-  · exact simHashG_gCache_subset hx
+  · exact fun e he => (simHashG_support hx).2.1 he
   · obtain ⟨z, hz, heq⟩ := mem_support_testHashH S m c _ st x hx
-    exact heq ▸ simHashG_gCache_subset hz
+    exact fun e he => heq ▸ (simHashG_support hz).2.1 he
   · exact fun e he => simHashHRaw_gCache_eq _ _ _ _ hx ▸ he
   · exact fun e he => testHandler_decaps_gCache_eq S d cStar t c st x hx ▸ he
 
@@ -298,26 +269,6 @@ private theorem identicalUntilBad_testHandler (S : Scheme PK SK M R CT K) (pk : 
   absorb_second q s hs x hx := fun hg =>
     hs (hg.of_subset (testHandler_gCache_subset S d₂ cStar t₂ q s x hx))
 
-private theorem testHandler_run_bad_le [Fintype M] [Nonempty M] (S : Scheme PK SK M R CT K)
-    (d : List (M × R) → CT → Bool) (pk : PK) (sk : SK) (cStar : CT)
-    (t : M → CT → R → Prop) [∀ m c, DecidablePred (t m c)]
-    {α : Type} {prog : OracleComp (ROResp (M := M) (CT := CT) R K) α} {k : ℕ}
-    (hk : OracleComp.IsCostBounded ROQuery.ghCost prog k) {st : SimState M R CT K}
-    (hs : GoodCache S.pke pk sk st) :
-    ((OracleComp.interpret (m := StateT (SimState M R CT K) PMF)
-        (fun q st => ProbComp.eval (S.testHandler d cStar t q st)) prog).run st).toOuterMeasure
-        {x | ¬GoodCache S.pke pk sk x.2} ≤
-      k * ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk) := by
-  simpa only [mul_zero, add_zero, Nat.cast_zero] using OracleComp.toOuterMeasure_bad_le_two
-    (handler := fun q st => ProbComp.eval (S.testHandler d cStar t q st))
-    (bad := fun st => ¬GoodCache S.pke pk sk st) ROQuery.ghCost (fun _ => 0)
-    (fun _ => ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk)) 0 0 0
-    (fun q s hs => by
-      simpa only [Nat.cast_zero, zero_mul, add_zero] using
-        testHandler_bad_le S d pk sk cStar t q (of_not_not hs))
-    (fun _ _ _ _ _ _ => by simp) hk
-    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) prog) (not_not.mpr hs)
-
 /-- **The coupled and keyless handlers agree until a cached coin fails to decrypt.** Run from a
 state whose cached coins all decrypt correctly, and post-processed by any `next`, a program making
 at most `k` combined `G`/`H` queries has output laws under `coupledFilterHandler d₁` and
@@ -341,7 +292,9 @@ theorem closeTo_run_coupledFilterHandler_simFilterHandler [Fintype M] [Nonempty 
   rw [coupledFilterHandler_eq, simFilterHandler_eq]
   exact ((identicalUntilBad_testHandler S pk sk cStar d₁ d₂ _ _ hd
     fun m c r hdec => ⟨fun h => h.1, fun h => ⟨h, h ▸ hdec⟩⟩).closeTo_bind prog st next).mono
-    (testHandler_run_bad_le S d₁ pk sk cStar _ hk hs)
+    (OracleComp.toOuterMeasure_bad_le_const (bad := fun s => ¬GoodCache S.pke pk sk s)
+      ROQuery.ghCost _
+      (fun q _ hs' => testHandler_bad_le S d₁ pk sk cStar _ q (of_not_not hs')) hk (not_not.mpr hs))
 
 private theorem eval_testHashH_of_lookup (S : Scheme PK SK M R CT K) (m : M) (c : CT)
     (t : R → Prop) [DecidablePred t] {st : SimState M R CT K} {r : R}
@@ -413,7 +366,7 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
   simp only [gameAt, ProbComp.eval_bind, ProbComp.eval_pure,
     OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
   set p := ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk) with hp
-  refine CloseTo.bind_right _ fun mStar _ => ?_
+  peel_binds mStar
   refine (CloseTo.bind_right_tsum _ (err := fun r : R =>
     (if S.pke.dec sk (S.pke.encDet pk mStar r) = some mStar then 0 else 1) +
       ((qG + qH : ℕ) : ℝ≥0∞) * p) fun rStar _ => ?_).mono ?_
@@ -421,9 +374,7 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
   · simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     refine (add_le_add (le_of_eq_of_le ?_ (ENNReal.ofReal_le_ofReal
       (S.pke.msgFailProb_le_keyPairMaxFailProb pk sk mStar))) le_rfl).trans_eq ?_
-    · rw [ExplicitCoinPKE.msgFailProb,
-        ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _),
-        PMF.toOuterMeasure_apply]
+    · rw [ExplicitCoinPKE.ofReal_msgFailProb, PMF.toOuterMeasure_apply]
       exact tsum_congr fun r => by
         by_cases h : S.pke.dec sk (S.pke.encDet pk mStar r) = some mStar <;> simp [h, Set.indicator]
     · push_cast; ring
@@ -432,9 +383,9 @@ theorem advantage_coupledFilterGame_simFilterGame_le [Fintype M] [Nonempty M]
     refine CloseTo.bind_right _ fun x hx => ?_
     have hgood : GoodCache S.pke pk sk x.2 := fun e he =>
       (List.mem_singleton.mp (simHashHq_gCache_eq _ _ _ _ hx ▸ he)) ▸ hr
-    exact CloseTo.bind_right _ fun _ _ =>
-      closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
-        (hd pk sk) _ (hq.ghCost _) hgood _
+    peel_binds _
+    exact closeTo_run_coupledFilterHandler_simFilterHandler S pk sk _ (d₁ pk sk) (d₂ pk)
+      (hd pk sk) _ (hq.ghCost _) hgood _
   · rw [ite_eq_right hr]
     exact fun e => (Probability.PMF.toOuterMeasure_le_one _ e).trans
       (le_self_add.trans le_add_self)

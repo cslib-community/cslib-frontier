@@ -28,7 +28,7 @@ digit moves put `p_f` in the cheap set of `i` (displacement at most `√(|G| c_c
 (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`) turns the spread of the placement into the
 spread of every point of the ball under the `T_{r,i}`. The center `o` of the cheap sets
 (`Cslib.CAT0.exists_cheapCenter`) and the tangent cone at `o`
-[OpenAI2026HamiltonianPermanent, Section 7.4], a hypothesis here (`Cslib.Placement.TangentCone`),
+[OpenAI2026HamiltonianPermanent, Section 7.4], a hypothesis here (`Cslib.CAT0.TangentCone`),
 give centered points `U_i` with `∑ |U_i|² = d` and suppliers `Z_f` with `|Z_f|² ≤ 4 c_rep` and
 `⟨U_i, Z_f⟩ ≥ β_i` whenever `i ∈ S_f`, where `∑ β_i ≥ d (κ / √J - √c_chp) / 2` if the spread of
 the placement exceeds `|G| (κ + 2 √c_rep)` in `ℓ²` norm. The manuscript takes for the convex set
@@ -37,17 +37,11 @@ of `i` the closed convex hull of the `p_f` with `i ∈ S_f`; the cheap set conta
 Distances in `Y` are not averaged over `G`, unlike the manuscript; the suppliers are dilated by
 `|G|^{-1/2}` at the end.
 
-The tangent cones are a hypothesis: their existence in the spaces of the manuscript is open, tracked
-by #8623.
-
-## Main definitions
-
-* `Cslib.Placement.TangentCone`: a tangent cone at a point, with its logarithm map.
+The tangent cones are supplied as a hypothesis. The tangent cone theorem for Hadamard classes
+constructs them for members of a Hadamard class.
 
 ## Main results
 
-* `Cslib.Placement.TangentCone.pairing_le_pairing_log`: the logarithm map does not decrease
-  pairings.
 * `Cslib.Placement.exists_commonSuppliers`.
 
 ## References
@@ -63,31 +57,6 @@ public section
 open Finset Metric Cslib.CAT0
 
 namespace Cslib.Placement
-
-/-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
-and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
-points with barycenter `o` to centered points. Taken as a hypothesis; its existence in the spaces of
-the manuscript is open (#8623). -/
-structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
-  /-- The cone. -/
-  C : Type
-  [metric : MetricSpace C]
-  /-- The cone structure. -/
-  cone : EuclideanCone C
-  /-- The logarithm map. -/
-  log : Y → C
-  dist_tip_log : ∀ y, dist cone.tip (log y) = dist o y
-  dist_log_le : ∀ y y', dist (log y) (log y') ≤ dist y y'
-  centered : ∀ {n : ℕ} (v : Fin n → Y), IsBarycenter (fun _ => 1) v o → cone.Centered (log ∘ v)
-
-attribute [instance] TangentCone.metric
-
-/-- The logarithm map does not decrease pairings: `⟨x, y⟩_o ≤ ⟨log x, log y⟩`. -/
-theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
-    (x y : Y) : pairing o x y ≤ pairing T.cone.tip (T.log x) (T.log y) := by
-  have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
-  rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]
-  linarith
 
 /-! ### The spread in a power -/
 

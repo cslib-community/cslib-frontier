@@ -113,9 +113,9 @@ private theorem resource_size (encRel : Rel ↪ List Bool) (p : State Rel × Lis
 private theorem step_poly (encRel : Rel ↪ List Bool) : ComputableInPolyTime
       (fun p : ((List ℕ) × State Rel) × ℕ =>
         closeFirstMetadataRun p.1.2 (p.1.1.drop (p.1.1.length-p.1.2.ports.length)))
-      (encPair (encPair (encList encNat) (encState encRel)) encNat) (encState encRel) := by
-  let input := encPair (encPair (encList encNat) (encState encRel)) encNat
-  have hp1 := ComputableInPolyTime.fst (encPair (encList encNat) (encState encRel)) encNat
+      (encProd (encProd (encList encNat) (encState encRel)) encNat) (encState encRel) := by
+  let input := encProd (encProd (encList encNat) (encState encRel)) encNat
+  have hp1 := ComputableInPolyTime.fst (encProd (encList encNat) (encState encRel)) encNat
   have hk := (ComputableInPolyTime.fst (encList encNat) (encState encRel)).comp hp1
   have hi := (ComputableInPolyTime.snd (encList encNat) (encState encRel)).comp hp1
   have hdrop := ComputableInPolyTime.listDropWithInput hk

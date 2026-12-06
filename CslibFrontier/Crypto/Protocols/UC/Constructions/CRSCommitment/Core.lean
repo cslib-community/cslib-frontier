@@ -29,9 +29,11 @@ corrupt-committer statistical binding (`0 ∈ C ∧ 1 ∉ C`, advantage at most
 `(F.order (d κ))⁻¹ + 1 / 2 ^ κ`) are proved in
 `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding`. The concrete
 honest-committer DDH advantage bound (`0 ∉ C`) and its DDH distinguisher kernel `fixedCRSRun` are
-proved in `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`; strict-PPT
-word-model certificates (including `fixedCRSRun`) and asymptotic `Computational.EmulatesOn`
-composition remain tracked under #5293 and #8377.
+proved in `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security`. The strict-PPT
+word-model certificates of `crsCommitSim` are in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Certificates`; the certificate of
+`fixedCRSRun` and the emulation theorem for `Computational.EmulatesOn` are in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize` (#5293, #8377).
 
 ## Modelling notes
 
@@ -51,9 +53,9 @@ composition remain tracked under #5293 and #8377.
   explicitly for the `1 / 2 ^ κ` statistical distance per draw.
 * **Receipt irreversibility**: `CRSReceiverState` keeps `.committed c` on an invalid
   `deliverOpen` so `some .receipt` is never retracted (matching `fcom`).
-* **Length-clamping preparation**: `crsCommitSim` applies `sanitizeSimState` on every `handle`
-  entry and exit, and `fixedCRSMachineWith` clamps CRS and commitment/opening replies on all
-  states, in preparation for follow-up word-model PPT and reply-bound certificates under #8377.
+* **Length clamping**: `crsCommitSim` applies `sanitizeSimState` on every `handle` entry and exit,
+  and `fixedCRSMachineWith` clamps CRS and commitment/opening replies on all states. The
+  word-model strict-PPT, reply-bound and state-bound certificates rest on this (#8377).
 
 ## Main definitions
 
@@ -75,9 +77,11 @@ composition remain tracked under #5293 and #8377.
 
 * `Cslib.Crypto.Protocols.UC.dualModeVerify_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.dualModeExtract_eq_some_of_verify`,
+  `Cslib.Crypto.Protocols.UC.dualModeVerify_bit_eq_of_nonDDH`,
   `Cslib.Crypto.Protocols.UC.dualModeCommit_equivocate`: algebraic completeness, verified-opening
-  extraction on non-DDH CRSs (`verified opening → matching extraction`, not the converse), and
-  algebraic equivocation equality on DDH CRSs (not computational hiding).
+  extraction and unconditional bit binding on non-DDH CRSs (`verified opening → matching
+  extraction`, not the converse), and algebraic equivocation equality on DDH CRSs (not
+  computational hiding).
 
 ## References
 
@@ -274,6 +278,17 @@ theorem dualModeExtract_eq_some_of_verify (F : PrimeOrderGroupFamily) (desc : F.
       rw [← add_smul]; congr 2; ring
     simp only [hadd', beq_self_eq_true, ↓reduceIte]
 
+/-- Unconditional bit binding on any non-DDH CRS (`t ≠ x * s`): no commitment `c` can verify
+openings to two distinct bits. -/
+theorem dualModeVerify_bit_eq_of_nonDDH (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (x s t : ZMod (F.order desc)) (ht : t ≠ x * s) (c : CRSCommitMsg) (o₁ o₂ : CRSOpenMsg)
+    (h₁ : dualModeVerify F desc (crsOfExponents F desc x s t) c o₁ = true)
+    (h₂ : dualModeVerify F desc (crsOfExponents F desc x s t) c o₂ = true) :
+    o₁.bit = o₂.bit :=
+  Option.some.inj
+    ((dualModeExtract_eq_some_of_verify F desc x s t ht c o₁ h₁).symm.trans
+      (dualModeExtract_eq_some_of_verify F desc x s t ht c o₂ h₂))
+
 /-- Straight-line equivocation (algebraic equality, not computational hiding): on a DDH CRS
 `(x • g, s • g, (x * s) • g)`, committing to `b` with `r := if b then r₀ - s else r₀` produces the
 exact same commitment as committing to `false` with `r₀`, and its canonical representative is
@@ -418,8 +433,8 @@ structure CRSSimState : Type where
 /-- Sanitize `CRSSimState` by clamping all stored words to length at most `B` and reducing all
 stored exponents modulo `q`. Whenever `0 < q`, every reduced exponent satisfies `< q` (for `q = 0`,
 `n % 0 = n`; every protocol call supplies a prime group order `F.order desc ≥ 2`). This is the
-identity on reachable states of `crsCommitSim` and prepares for follow-up word-model state/reply
-size certificates under #8377. -/
+identity on reachable states of `crsCommitSim`; the word-model state and reply size certificates
+of `crsCommitSim` rest on it (#8377). -/
 def sanitizeSimState (B q : ℕ) (st : CRSSimState) : CRSSimState :=
   { x := st.x % q
     s := st.s % q
@@ -584,10 +599,10 @@ noncomputable def crsCommitSim (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) 
 arbitrary exponent sampler `sampleR`.
 
 Every activation clamps `crs` with `clampCRS (elemLenBound F desc)` and clamps commitment/opening
-replies as length-guard preparation for follow-up word-model certificates under #8377 (not as such
-a certificate itself). Consequently, on a `crs` with an overlength component, the CRS backdoor and
-corrupted-party CRS routes return the *clamped* triple rather than the stored triple unchanged, and
-arbitrary short words need not encode group elements. Exact equivalence with
+replies. The word-model certificate of `fixedCRSRun` rests on these length guards (#8377); the
+clamping is not a certificate itself. Consequently, on a `crs` with an overlength component, the
+CRS backdoor and corrupted-party CRS routes return the *clamped* triple rather than the stored
+triple unchanged, and arbitrary short words need not encode group elements. Exact equivalence with
 `corruptRouter C (crsCommitProtocol F d κ C)` is proved in `eval_exec_crsCommitProtocol_eq_fixedCRS`
 for the matching sampler `sampleR := F.sampleExp κ (d κ)` (`fixedCRSMachine`), starting from the
 designated initial states and averaged over `crs ← crsSample F d κ` (on whose support clamping is

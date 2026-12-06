@@ -193,9 +193,6 @@ theorem trinomialDeg_le_limbCount_mul_chunkBits (n_max U M : ℕ) :
 
 attribute [local wram_arith] spaceFromB space
 
-/-- Discharger combining `omega` and `wram_omega` without unnecessary-`wram_omega` warnings. -/
-local macro "layout_omega" : tactic => `(tactic| first | omega | wram_omega)
-
 /-- `space n_max k` is at most `8 + k + max 4 n_max = O(n_max + k)`. -/
 theorem space_le (n_max k : ℕ) : space n_max k ≤ 8 + k + max 4 n_max :=
   Nat.add_le_add_left (two_pow_two_mul_chunkBits_le n_max) _
@@ -661,8 +658,7 @@ theorem storeHeaderPart1_exec {w base r q M b : ℕ} {x : Data 18}
       (∀ a, (a < base ∨ base + 6 ≤ a) → y.mem a = x.mem a) := by
   have hpow_r : 2 ^ r ≤ 2 ^ q := Nat.pow_le_pow_right two_pos hr_le
   have hpow_M : 2 ^ M ≤ 2 ^ q := Nat.pow_le_pow_right two_pos hM_le
-  wram_exec (disch := first | fits | layout_omega)
-    [storeHeaderPart1, h0, h1, h2, h3, h4, h5, h6, Nat.shiftLeft_eq, Nat.one_mul]
+  wram_exec [storeHeaderPart1, h0, h1, h2, h3, h4, h5, h6, Nat.shiftLeft_eq, Nat.one_mul]
   wram_simp [h0, h2, h4, h5, h6]
   exact fun _ _ => by wram_simp
 
@@ -687,8 +683,7 @@ theorem storeHeaderPart2_exec {w base q b k : ℕ} {x : Data 18}
   have h2b_lt : 2 * b < 2 ^ (2 * b) := Nat.lt_two_pow_self
   have hdiv_le : (q - 1) / b ≤ q - 1 := Nat.div_le_self _ _
   have hfit_pow2b : Fits w (2 ^ (2 * b)) := by wram_omega
-  wram_exec (disch := first | fits | layout_omega)
-    [storeHeaderPart2, h0, h2, h4, h5, h6, h7, Nat.shiftLeft_eq, Nat.one_mul]
+  wram_exec [storeHeaderPart2, h0, h2, h4, h5, h6, h7, Nat.shiftLeft_eq, Nat.one_mul]
   wram_simp [h0, h2, h4, h5, h6, h7, div_pred_add_one_eq_limbCountFromB hb hq]
   exact ⟨by omega, fun _ _ => by wram_simp⟩
 
@@ -750,7 +745,7 @@ theorem initTableCode_execWithin {w base n_max U M k : ℕ} {x : Data 18}
   wram_call (clmulTabLoop_exec (by wram_omega) (2 ^ (2 * chunkBits n_max)) 0 d4 (by omega)
     hd4_0 hd4_1 hd4_2 hd4_3 hd4_4 hd4_5 fun _ hi => by omega)
     with d5 ⟨hd5_0, htab, hd5_out⟩
-  wram_exec (disch := first | fits | layout_omega) [restoreBaseCode, hd5_0]
+  wram_exec [restoreBaseCode, hd5_0]
   refine ⟨by dsimp only [initTableSteps]; omega, ?_, by wram_simp; omega, fun a ha => ?_⟩
   · wram_simp [TableRep]
     simp (disch := omega) only [hd5_out, hd4_out, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, true_and]
@@ -1281,7 +1276,7 @@ theorem hornerLoop_exec {w base b U M k : ℕ}
     have hfit_acc_next := Fits.mono (TrinomialField.equivFin t acc_next).isLt
       (show 2 * 3 ^ t ≤ w by change 2 * (2 * 3 ^ t) ≤ w at hw; omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h3]) ?_)
-    wram_exec (disch := first | fits | layout_omega) [hornerBody, h2, h3, h6, h8, h9]
+    wram_exec [hornerBody, h2, h3, h6, h8, h9]
     wram_call (outerClmulLoop_exec (tabBase := base + 8 + k) hb hw (by wram_omega)
       (hu_bound.trans_le hpow_q_Lb) hu_bound L acc_val 0 0 _ (hacc_bound.trans_le hpow_q_Lb)
       (by simpa using hacc_bound) (by positivity) (fits_two_mul_limbCount hb hw hfit_space)
@@ -1294,8 +1289,8 @@ theorem hornerLoop_exec {w base b U M k : ℕ}
       (clmul_lt_two_pow_two_mul hacc_bound hu_bound) (by regs_frame)
       (by simpa [Nat.shiftLeft_zero] using hs6_2) (by regs_frame))
       with s7 ⟨hs7_2, hs7_low, hs7_mem⟩
-    wram_exec (disch := first | fits | layout_omega)
-      [hs7_low, hs6_low, hs7_mem, hs6_mem, h0, hseed ⟨m, by omega⟩, hs7_2, acc_val, t, hxor_val]
+    wram_exec [hs7_low, hs6_low, hs7_mem, hs6_mem, h0, hseed ⟨m, by omega⟩, hs7_2, acc_val, t,
+      hxor_val]
     wram_call (ih (Nat.le_of_succ_le hm) acc_next _
       (by wram_simp [hs7_mem, hs6_mem]; exact ⟨htab, hseed⟩)
       (by regs_frame) (by regs_frame) (by wram_simp [t]) (by regs_frame) (by regs_frame)
@@ -1402,8 +1397,7 @@ theorem evalCode_execWithin_fromB {w base b U M k : ℕ}
     with d2 ⟨hd2_0, hd2_1, hd2_2, hd2_mem⟩
   have hd2_eval : d2.regs 2 = (trinomialPolyEval t k U c u).val := by
     simpa [trinomialPolyEval, polynomialHash] using hd2_2
-  wram_exec (disch := first | fits | layout_omega) [evalMaskCode,
-    hd2_0, hd2_mem, hd1_mem, hm4, hd2_eval]
+  wram_exec [evalMaskCode, hd2_0, hd2_mem, hd1_mem, hm4, hd2_eval]
   exact ⟨by dsimp only [evalStepsFromB]; omega, by wram_simp [hd2_0], by wram_simp [hd2_1],
     by wram_simp [t]; exact (val_trinomialPolyHash t k U M c u).symm,
     by wram_simp [hd2_mem, hd1_mem]⟩

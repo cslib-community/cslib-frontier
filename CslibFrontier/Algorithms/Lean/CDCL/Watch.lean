@@ -946,12 +946,6 @@ theorem watchOrderAt_second {P : Array ℕ} {A : Assign} {c rest : Clause ℕ} {
   · rename_i hne
     exact absurd h (hne w x rest)
 
-/-- The literals of a clause without repetitions, removed in linear time (`dedupLits`), are those
-of `List.dedup`, up to order. -/
-theorem dedupLits_perm (c : Clause ℕ) : (dedupLits c).Perm c.dedup :=
-  (List.perm_ext_iff_of_nodup (nodup_dedupKey litCode_injective c) (List.nodup_dedup c)).2
-    fun l => by rw [mem_dedupKey litCode_injective, List.mem_dedup]
-
 /-! #### Removing repetitions with a shared array -/
 
 /-- Clearing the marks of the literals `L`. -/
@@ -976,9 +970,11 @@ theorem clearKeys_clean : ∀ (L : Clause ℕ) (m : Array Bool),
       have := hm y (by simpa [Array.getD_eq_getD_getElem?] using hy)
       exact (List.mem_cons.1 this).resolve_left fun h => hyx (h ▸ rfl)
 
-/-- **Removing the repetitions of `c`** with the marks `m`, which mark nothing and are cleared
-again: the array is not allocated per clause, as `dedupLits` allocates it. If a literal of `c`
-lies beyond the array, `dedupLits` is used instead. -/
+/-- **Removing the repetitions of `c`** with an initially unmarked array `m`. The first pass
+checks that all literal codes fit. If they do, `dedupKeyGo` scans the clause using `m`, and
+`clearKeys` visits the retained literals to clear the marks for reuse. If a code is out of bounds,
+the fallback returns `dedupLits c` with `m`. The call to `dedupLits` allocates its own marks
+through the greatest literal code. -/
 @[expose] def dedupWith (m : Array Bool) (c : Clause ℕ) : Clause ℕ × Array Bool :=
   if c.all fun l => decide (litCode l < m.size) then
     let r := dedupKeyGo litCode c m []

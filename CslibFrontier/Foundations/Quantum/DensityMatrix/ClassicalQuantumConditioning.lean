@@ -1,0 +1,101 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
+
+/-!
+# Conditioning classical–quantum states
+
+Grouping a joint classical label of a classical–quantum state into a transcript
+and a conditional label preserves relative entropy and yields a conditional chain
+rule for relative entropy, including null labels and infinite divergence.
+
+## Main results
+
+* `relativeEntropy_classicalQuantumState_prod_eq_grouped`: grouping a joint classical label
+  into a transcript and conditional label preserves relative entropy.
+* `relativeEntropy_classicalQuantumState_prod`: the classical–quantum relative-entropy chain
+  rule grouped by a transcript.
+-/
+
+public section
+
+namespace Cslib.Quantum
+
+open Matrix InformationTheory
+open scoped ComplexOrder
+open Cslib.Probability.PMF (bind_map_prodMk_apply conditionalSnd marginal_mul_conditionalSnd)
+
+variable {ι X Y : Type*} [Fintype ι] [DecidableEq ι]
+variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
+
+private def groupFirstLabel : (ι × (X × Y)) ≃ ((ι × Y) × X) where
+  toFun | (i, x, y) => ((i, y), x)
+  invFun | ((i, y), x) => (i, (x, y))
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+omit [Fintype ι] [DecidableEq ι] [Fintype X] [Fintype Y] in
+private theorem reindex_classicalQuantumState_prod
+    (p : PMF (X × Y)) (ρ : X × Y → Matrix ι ι ℂ) (q : PMF X) (r : X → PMF Y)
+    (h : ∀ x y, p (x, y) = q x * r x y) :
+    reindex groupFirstLabel groupFirstLabel (classicalQuantumState p ρ) =
+      classicalQuantumState q (fun x => classicalQuantumState (r x) (fun y => ρ (x, y))) := by
+  ext ⟨⟨i, y⟩, x⟩ ⟨⟨j, y'⟩, x'⟩
+  simp only [reindex_apply, submatrix_apply, groupFirstLabel, Equiv.coe_fn_symm_mk,
+    classicalQuantumState, blockDiagonal_apply]
+  by_cases hx : x = x' <;> by_cases hy : y = y'
+  · subst x' y'
+    simp only [↓reduceIte, h, ENNReal.toReal_mul, Matrix.smul_apply, blockDiagonal_apply_eq]
+    change (((q x).toReal * (r x y).toReal) • ρ (x, y)) i j =
+      ((q x).toReal • ((r x y).toReal • ρ (x, y))) i j
+    rw [smul_smul]
+  · subst x'
+    simp [hy, Matrix.smul_apply, blockDiagonal_apply]
+  · simp [hx]
+  · simp [hx]
+
+/-- Relative entropy is unchanged when the joint classical label is grouped into a
+transcript and a conditional label. -/
+theorem relativeEntropy_classicalQuantumState_prod_eq_grouped
+    (p : PMF (X × Y)) {ρ : X × Y → Matrix ι ι ℂ} (hρ : ∀ z, IsDensityMatrix (ρ z))
+    (q : PMF X) (r : X → PMF Y) {σ : X × Y → Matrix ι ι ℂ} (hσ : ∀ z, IsDensityMatrix (σ z)) :
+    relativeEntropy (classicalQuantumState p ρ)
+      (classicalQuantumState (q.bind fun x => (r x).map (x, ·)) σ) =
+      relativeEntropy
+        (classicalQuantumState (p.map Prod.fst)
+          (fun x => classicalQuantumState (conditionalSnd p x) (fun y => ρ (x, y))))
+        (classicalQuantumState q (fun x => classicalQuantumState (r x) (fun y => σ (x, y)))) := by
+  let qprod := q.bind fun x => (r x).map (x, ·)
+  rw [← relativeEntropy_reindex (groupFirstLabel (ι := ι) (X := X) (Y := Y))
+    (isDensityMatrix_classicalQuantumState p hρ).posSemidef.isHermitian
+    (isDensityMatrix_classicalQuantumState qprod hσ).posSemidef,
+    reindex_classicalQuantumState_prod p ρ (p.map Prod.fst) (conditionalSnd p)
+      (fun x y => (marginal_mul_conditionalSnd p x y).symm),
+    reindex_classicalQuantumState_prod qprod σ q r
+      (fun x y => bind_map_prodMk_apply q r (x, y))]
+
+/-- The classical–quantum chain rule grouped by a transcript. The reference samples its
+transcript from `q`, its second classical label from `r`, and uses conditional densities `σ`. -/
+theorem relativeEntropy_classicalQuantumState_prod [MeasurableSpace X] [MeasurableSingletonClass X]
+    (p : PMF (X × Y)) {ρ : X × Y → Matrix ι ι ℂ} (hρ : ∀ z, IsDensityMatrix (ρ z))
+    (q : PMF X) (r : X → PMF Y) {σ : X × Y → Matrix ι ι ℂ} (hσ : ∀ z, IsDensityMatrix (σ z)) :
+    relativeEntropy (classicalQuantumState p ρ)
+      (classicalQuantumState (q.bind fun x => (r x).map (x, ·)) σ) =
+        (if klDiv (p.map Prod.fst).toMeasure q.toMeasure = ⊤ then ⊤
+          else ((klDiv (p.map Prod.fst).toMeasure q.toMeasure).toReal : WithTop ℝ)) +
+        ∑ x, (((p.map Prod.fst) x).toReal : WithTop ℝ) *
+          relativeEntropy (classicalQuantumState (conditionalSnd p x) (fun y => ρ (x, y)))
+            (classicalQuantumState (r x) (fun y => σ (x, y))) := by
+  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q r hσ]
+  exact relativeEntropy_classicalQuantumState _ _
+    (fun x => isDensityMatrix_classicalQuantumState _ (fun y => hρ (x, y)))
+    (fun x => isDensityMatrix_classicalQuantumState _ (fun y => hσ (x, y)))
+
+end Cslib.Quantum

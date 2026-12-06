@@ -63,7 +63,8 @@ namespace WhileCond
 variable {c : Option Symbol → (Fin k → Option Symbol) → Bool} {tm : MultiTapeTM k Symbol State}
 
 /-- From the test, the machine halts unless the condition holds, and otherwise starts `tm`. -/
-lemma step_check (p : Fin (input.length + 2)) (ws : Fin k → List Symbol) (out : List Symbol) :
+public lemma step_check (p : Fin (input.length + 2)) (ws : Fin k → List Symbol)
+    (out : List Symbol) :
     (whileCond c tm).step (wordsCfgAt input p (some (.inr ())) ws out) =
       wordsCfgAt input p (if condAt c input p ws then some (.inl tm.q₀) else none) ws out := by
   have hsym : (wordsCfgAt (State := State ⊕ Unit) input p (some (.inr ())) ws

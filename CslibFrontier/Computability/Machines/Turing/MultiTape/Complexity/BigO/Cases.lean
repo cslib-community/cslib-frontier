@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.EncLen
 # Case analysis on a component, within given bounds
 
 Case analysis on the second component of a pair, when that component is a tagged sum
-(`Turing.MultiTapeTM.encSum`) or an option (`Turing.MultiTapeTM.encOption`). Each branch need
+(`Turing.MultiTapeTM.encSum`) or an option (`Turing.MultiTapeTM.encSilentOption`). Each branch need
 only be computable on its own case, and only the branch taken is charged, plus the length of the
 encoded input. No default values of the component types are needed: the branches run on the
 inputs of their case only.
@@ -39,7 +39,7 @@ variable {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool
 and dropping `k` symbols after it, in linear time. -/
 private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → π × α} (k : ℕ)
     (hh : ∀ s, ∃ u, encS s = delimit (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
-    ComputableInO h encS (encPair encP encA) (fun s => (encS s).length)
+    ComputableInO h encS (encProd encP encA) (fun s => (encS s).length)
       (fun s => (encS s).length) := by
   have hlen : ∀ s, (encP (h s).1).length + (encA (h s).2).length ≤ (encS s).length := fun s => by
     obtain ⟨u, hs, hu⟩ := hh s
@@ -88,16 +88,16 @@ right case, so is the case analysis, within the bounds of the branch taken plus 
 encoded input. -/
 theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α → ℕ}
     {Tg Sg : π × β → ℕ}
-    (hf : ComputableInO f (encPair encP encA) encE Tf Sf)
-    (hg : ComputableInO g (encPair encP encB) encE Tg Sg) :
+    (hf : ComputableInO f (encProd encP encA) encE Tf Sf)
+    (hg : ComputableInO g (encProd encP encB) encE Tg Sg) :
     ComputableInO
       (fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b)))
-      (encPair encP (encSum encA encB)) encE
-      (fun p => (encPair encP (encSum encA encB) p).length +
+      (encProd encP (encSum encA encB)) encE
+      (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Tf (p.1, a)) (fun b => Tg (p.1, b)))
-      (fun p => (encPair encP (encSum encA encB) p).length +
+      (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Sf (p.1, a)) (fun b => Sg (p.1, b))) := by
-  set enc := encPair encP (encSum encA encB)
+  set enc := encProd encP (encSum encA encB)
   set F := fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b))
   -- the test
   have htest : ComputableInO (fun p : π × (α ⊕ β) => p.2.isLeft) enc encBool
@@ -166,14 +166,14 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α
 the branch taken plus the length of the encoded input. -/
 theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ} {Tg Sg : π × α → ℕ}
     (hf : ComputableInO f encP encE Tf Sf)
-    (hg : ComputableInO g (encPair encP encA) encE Tg Sg) :
+    (hg : ComputableInO g (encProd encP encA) encE Tg Sg) :
     ComputableInO (fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a)))
-      (encPair encP (encOption encA)) encE
-      (fun p => (encPair encP (encOption encA) p).length +
+      (encProd encP (encSilentOption encA)) encE
+      (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Tf p.1) (fun a => Tg (p.1, a)))
-      (fun p => (encPair encP (encOption encA) p).length +
+      (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Sf p.1) (fun a => Sg (p.1, a))) := by
-  set enc := encPair encP (encOption encA)
+  set enc := encProd encP (encSilentOption encA)
   set F := fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a))
   -- the test
   have htest : ComputableInO (fun p : π × Option α => p.2.isSome) enc encBool
@@ -187,7 +187,7 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
         hd).of_enc_eq (fun p => ?_) |>.mono 2 (fun p => ?_) (fun p => ?_)
       · obtain ⟨x, _ | a⟩ := p <;> simp [enc, dropDelimited_delimit_append]
       all_goals
-        enc_len [enc, encPair_apply, dropDelimited_delimit_append, encBits,
+        enc_len [enc, encProd_apply, dropDelimited_delimit_append, encBits,
           Function.Embedding.refl_apply]
     refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
       Bool.not).inO_one.comp

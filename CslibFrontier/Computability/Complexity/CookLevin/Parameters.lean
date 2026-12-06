@@ -50,7 +50,7 @@ reduction are jointly computable in polynomial time, with the bounds in unary. -
 theorem computableInPolyTime_parameters {α : Type} (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) :
     ComputableInPolyTime (parameters p c d enc)
-      enc (encPair encBits (encPair encUnary encUnary)) := by
+      enc (encProd encBits (encProd encUnary encUnary)) := by
   unfold parameters
   fun_prop
 

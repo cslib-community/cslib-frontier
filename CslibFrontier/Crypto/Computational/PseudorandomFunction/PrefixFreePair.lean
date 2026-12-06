@@ -97,10 +97,10 @@ open ComputableInPolyTime in
 The common block is returned as a raw word in deterministic polynomial time. -/
 theorem computableInPolyTime_separatingWordBlock :
     ComputableInPolyTime (fun p => separatingWordBlock p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) encBits := by
-  have hw := fst encUnary (encPair encBits encBits)
-  have hu := (snd encUnary (encPair encBits encBits)).fst'
-  have hv := (snd encUnary (encPair encBits encBits)).snd'
+      (encProd encUnary (encProd encBits encBits)) encBits := by
+  have hw := fst encUnary (encProd encBits encBits)
+  have hu := (snd encUnary (encProd encBits encBits)).fst'
+  have hv := (snd encUnary (encProd encBits encBits)).snd'
   have hnu := unary_div' hu.length_bits_comp hw
   have hnv := unary_div' hv.length_bits_comp hw
   have hru := bitsRowsWithInput hnu hw hu
@@ -222,12 +222,12 @@ open ComputableInPolyTime in
 width followed by a framed list of raw words, and the output is an option containing a raw word. -/
 theorem computableInPolyTime_freshBatchWordBlock :
     ComputableInPolyTime (fun p => freshBatchWordBlock p.1 p.2)
-      (encPair encUnary (encList encBits)) (encOption encBits) := by
-  let input := encPair encUnary (encList encBits)
+      (encProd encUnary (encList encBits)) (encSilentOption encBits) := by
+  let input := encProd encUnary (encList encBits)
   have hw := fst encUnary (encList encBits)
   have hmessages := snd encUnary (encList encBits)
   have hrows : ComputableInPolyTime (fun p : ℕ × List Bool => completeRows p.1 p.2)
-      (encPair encUnary encBits) (encList encBits) := by
+      (encProd encUnary encBits) (encList encBits) := by
     unfold completeRows
     fun_prop
   have hused := flatMapWith hrows hw hmessages

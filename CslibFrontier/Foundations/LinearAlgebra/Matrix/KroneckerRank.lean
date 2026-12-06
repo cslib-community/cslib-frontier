@@ -90,14 +90,8 @@ theorem exists_submatrix_det_ne_zero {m n K : Type*} [Field K] [Finite m] [Finit
   let er : Fin A.rank ≃ μ := (Fintype.equivFinOfCardEq (hcard_r.trans hcard_c)).symm
   refine ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
     IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
-      ?_))⟩
-  have hrow : (A.submatrix (r ∘ er) (c ∘ ec)).row =
-      LinearEquiv.funCongrLeft K K ec ∘ (((A.submatrix id c).row ∘ r) ∘ er) := by
-    ext
-    rfl
-  rw [hrow]
-  exact (hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
-    (LinearEquiv.ker _)
+      ((hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
+        (LinearEquiv.ker _))))⟩
 
 /-- Eigenvector and eigenvalue equations transfer along any ring homomorphism. -/
 theorem mulVec_map_eq_smul {m R S : Type*} [Semiring R] [Semiring S] [Fintype m]
@@ -139,18 +133,12 @@ theorem rank_kronecker {l m n p K : Type*} [Field K] [Finite l] [Finite m] [Fini
   refine le_antisymm (rank_kronecker_le A B) ?_
   obtain ⟨rA, cA, _, _, hdetA⟩ := exists_submatrix_det_ne_zero A
   obtain ⟨rB, cB, _, _, hdetB⟩ := exists_submatrix_det_ne_zero B
-  have hunit : IsUnit (A.submatrix rA cA ⊗ₖ B.submatrix rB cB) :=
-    (isUnit_iff_isUnit_det _).mpr (IsUnit.mk0 _ <| by
-      rw [det_kronecker]
-      exact mul_ne_zero (pow_ne_zero _ hdetA) (pow_ne_zero _ hdetB))
-  have hrank : (A.submatrix rA cA ⊗ₖ B.submatrix rB cB).rank = A.rank * B.rank := by
-    simpa using rank_of_isUnit _ hunit
-  have hsub : A.submatrix rA cA ⊗ₖ B.submatrix rB cB =
-      (A ⊗ₖ B).submatrix (Prod.map rA rB) (Prod.map cA cB) := by
-    ext ⟨_, _⟩ ⟨_, _⟩
-    rfl
-  rw [← hrank, hsub]
-  exact rank_submatrix_le _ _ _
+  have hdet : ((A ⊗ₖ B).submatrix (Prod.map rA rB) (Prod.map cA cB)).det ≠ 0 := by
+    change (A.submatrix rA cA ⊗ₖ B.submatrix rB cB).det ≠ 0
+    rw [det_kronecker]
+    exact mul_ne_zero (pow_ne_zero _ hdetA) (pow_ne_zero _ hdetB)
+  simpa [rank_of_det_ne_zero hdet] using
+    rank_submatrix_le (A ⊗ₖ B) (Prod.map rA rB) (Prod.map cA cB)
 
 end KroneckerRank
 
@@ -280,9 +268,7 @@ theorem prod_vec_ne_zero_iff {m R : Type*} [CommMonoidWithZero R] [NoZeroDivisor
     (fun y : Fin k → m => ∏ i, v i (y i)) ≠ 0 ↔ ∀ i, v i ≠ 0 := by
   simp only [Function.ne_iff, Pi.zero_apply, Finset.prod_ne_zero_iff, Finset.mem_univ,
     forall_true_left]
-  exact ⟨fun ⟨y, hy⟩ i => ⟨y i, hy i⟩, fun h => by
-    choose y hy using h
-    exact ⟨y, hy⟩⟩
+  exact ⟨fun ⟨y, hy⟩ i => ⟨y i, hy i⟩, Classical.skolem.1⟩
 
 /-- **Rank of a Kronecker power** over a field: `(kroneckerPow A k).rank = A.rank ^ k`. -/
 @[simp]
@@ -292,12 +278,12 @@ theorem rank_kroneckerPow {m n K : Type*} [Field K] [Finite m] [Finite n]
   cases nonempty_fintype m
   induction k with
   | zero =>
-      have hli : LinearIndependent K (kroneckerPow A 0).row :=
-        Fintype.linearIndependent_iff.mpr fun g hg i => by
-          simpa [Subsingleton.elim i default, kroneckerPow] using congrFun hg default
-      simpa using hli.rank_matrix
+    have h1 : (kroneckerPow A 0).submatrix (Equiv.ofUnique (Fin 0 → n) (Fin 0 → m)) id = 1 :=
+      ext fun x y => by rw [Subsingleton.elim x y]; simp [kroneckerPow]
+    simp [← rank_submatrix (kroneckerPow A 0) (Equiv.ofUnique (Fin 0 → n) (Fin 0 → m))
+      (Equiv.refl _), h1]
   | succ k ih =>
-      rw [kroneckerPow_succ_eq_submatrix, rank_submatrix, rank_kronecker, ih, pow_succ']
+    rw [kroneckerPow_succ_eq_submatrix, rank_submatrix, rank_kronecker, ih, pow_succ']
 
 end KroneckerPow
 

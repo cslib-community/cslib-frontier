@@ -69,7 +69,7 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (hseedBits : ComputableInPolyTime seedBits input encUnary)
     (hcommon : ComputableInPolyTime commonBits input encUnary)
     (hgenerator : ComputableInPolyTime (fun a => generator a.1 a.2)
-      (encPair input encBits) encBits)
+      (encProd input encBits) encBits)
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime
       (fun a => generate (seedBits a) (commonBits a) (generator a) (seed a)) input encBits := by
@@ -133,7 +133,7 @@ theorem isPPTOn_test {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool}
     (hseedBits : ComputableInPolyTime seedBits input encUnary)
     (hcommon : ComputableInPolyTime commonBits input encUnary)
-    (hadversary : IsPPTOn (encPair input encBits) encBool
+    (hadversary : IsPPTOn (encProd input encBits) encBool
       (fun a => adversary a.1 a.2))
     (hword : ComputableInPolyTime word input encBits) :
     IsPPTOn input encBool

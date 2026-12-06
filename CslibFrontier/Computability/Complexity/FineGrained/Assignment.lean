@@ -46,7 +46,7 @@ polynomial-time. -/
 theorem computableInPolyTime_eval_bitsAssignment :
     ComputableInPolyTime
       (fun p : (CNF ℕ × List ℕ) × ℕ => p.1.1.eval (bitsAssignment p.1.2 p.2))
-      (encPair (encPair encCNF (encList encNat)) encNat) encBool :=
+      (encProd (encProd encCNF (encList encNat)) encNat) encBool :=
   (CNF.computableInPolyTime_eval_bitsAssignment encNat)
 
 end Cslib.Complexity

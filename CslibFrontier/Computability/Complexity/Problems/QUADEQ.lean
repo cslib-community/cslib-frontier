@@ -66,7 +66,7 @@ variable {V : Type}
 /-- Encoding of a quadratic equation: its framed list of monomials, each a pair of variables, then
 its right-hand side bit. -/
 enc_structure encQuadEquation (encV : V ↪ List Bool) : QuadEquation V where
-  terms : (encList (encPair encV encV)), rhs : encBool
+  terms : (encList (encProd encV encV)), rhs : encBool
 
 /-- Systems of quadratic equations over binary natural-number labels, as framed lists of
 equations. -/
@@ -122,9 +122,9 @@ theorem length_vars_le (F : QuadSystem ℕ) : F.vars.length ≤ (encoding F).len
   have hterms (l : List (ℕ × ℕ)) : (l.flatMap fun p => [p.1, p.2]).length = 2 * l.length := by
     simp [List.length_flatMap, Nat.mul_comm]
   have he (e : QuadEquation ℕ) : e.vars.length ≤ (encQuadEquation encNat e).length := by
-    have := length_le_length_encList (encPair encNat encNat) e.terms
+    have := length_le_length_encList (encProd encNat encNat) e.terms
     simp only [QuadEquation.vars, hterms, encQuadEquation_apply, encQuadEquationFields,
-      length_encPair]
+      length_encProd]
     omega
   calc F.vars.length = (F.map fun e => e.vars.length).sum := by
         simp only [QuadSystem.vars, List.length_flatMap]
@@ -143,7 +143,7 @@ theorem isVerifier : IsVerifier encoding Polynomial.X verifier QUADEQ := by
 /-- The `QUADEQ` verifier is polynomial-time, including on certificates of arbitrary length. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encoding encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encoding encBits) encBool := by
   unfold verifier evalEquation assignment QuadSystem.vars QuadEquation.vars encoding
   fun_prop
 
@@ -165,7 +165,7 @@ theorem mem_QUADEQ_toQUADEQ_iff (φ : CNF ℕ) : toQUADEQ φ ∈ QUADEQ ↔ φ �
 
 /-- Encoding of the variables of `Cslib.Logic.PL.CNF.toQuadSystem`: a tag bit, then either a
 formula variable in binary or a framed pair of unary clause and position indices. -/
-abbrev encQuadVar : ℕ ⊕ ℕ × ℕ ↪ List Bool := encSum encNat (encPair encUnary encUnary)
+abbrev encQuadVar : ℕ ⊕ ℕ × ℕ ↪ List Bool := encSum encNat (encProd encUnary encUnary)
 
 section PolyTime
 
@@ -185,7 +185,7 @@ theorem computableInPolyTime_auxEq {i t : γ → ℕ} {c : γ → Bool}
 @[fun_prop]
 theorem computableInPolyTime_stepEq {i t : γ → ℕ} {l : γ → Literal ℕ}
     (hi : ComputableInPolyTime i input encUnary) (ht : ComputableInPolyTime t input encUnary)
-    (hl : ComputableInPolyTime l input (encPair encNat encBool)) :
+    (hl : ComputableInPolyTime l input (encProd encNat encBool)) :
     ComputableInPolyTime (fun x => CNF.stepEq (i x) (t x) (l x)) input
       (encQuadEquation encQuadVar) := by
   unfold CNF.stepEq CNF.auxVar
@@ -195,7 +195,7 @@ theorem computableInPolyTime_stepEq {i t : γ → ℕ} {l : γ → Literal ℕ}
 @[fun_prop]
 theorem computableInPolyTime_clauseQuadSystem {i : γ → ℕ} {c : γ → Clause ℕ}
     (hi : ComputableInPolyTime i input encUnary)
-    (hc : ComputableInPolyTime c input (encList (encPair encNat encBool))) :
+    (hc : ComputableInPolyTime c input (encList (encProd encNat encBool))) :
     ComputableInPolyTime (fun x => CNF.clauseQuadSystem (i x) (c x)) input
       (encList (encQuadEquation encQuadVar)) := by
   unfold CNF.clauseQuadSystem

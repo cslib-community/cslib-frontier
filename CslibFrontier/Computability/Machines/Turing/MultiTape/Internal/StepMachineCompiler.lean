@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -60,11 +61,6 @@ public lemma linear_stepFlagWord :
 @[simp] public lemma moveOfCell_encSign (m : SignType) : moveOfCell (encSign m).head? = m := by
   cases m <;> rfl
 
-public lemma peekWord_injective : Function.Injective peekWord
-  | none, none, _ => rfl
-  | none, some _, h | some _, none, h => by simp [peekWord] at h
-  | some _, some _, h => by simpa [peekWord] using h
-
 /-- A value behind the symbol under the input head, recorded by `peekWord`. -/
 @[expose] public def encPeek {τ : Type*} (enc : τ ↪ List Bool) : Option Bool × τ ↪ List Bool :=
   ⟨fun p => peekWord p.1 ++ enc p.2, fun p q h => by
@@ -75,20 +71,6 @@ public lemma peekWord_injective : Function.Injective peekWord
     encPeek enc p = peekWord p.1 ++ enc p.2 := rfl
 
 /-! ### Converting to and from `encPeek` -/
-
-/-- Drops the first two symbols. -/
-@[simps q₀ step final]
-def dropTwoT : Transducer Bool (Fin 3) where
-  q₀ := 0
-  step q b := if q = 2 then (2, [b]) else (q + 1, [])
-  final _ := []
-  length_step_le q b := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-lemma dropTwoT_run_two (w : List Bool) : dropTwoT.run 2 w = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simp [ih]
 
 /-- Reads the symbol recorded in the first two cells. -/
 @[simps q₀ step final]
@@ -129,11 +111,12 @@ variable {τ : Type} {enc : τ ↪ List Bool}
 /-- The value behind the recorded symbol. -/
 public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
-  of_linear (ComputableInDegree.of_transducer dropTwoT fun p => by
-    obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, dropTwoT_run_two])
+  of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
+    rw [Transducer.run_dropPrefix]
+    obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
-public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encOption encBool)
+public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer peekSymT fun p => by
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, peekSymT_run_three])
@@ -155,14 +138,14 @@ variable {σ : Type} {encS : σ ↪ List Bool} {halt : σ → Bool}
   {TS SS : σ × Option Bool → ℕ}
 
 /-- The state and its pending move. -/
-public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool := encPair encS encSign
+public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool := encProd encS encSign
 
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits)) TS SS) :
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
     ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
-      (encPeek (encAug encS)) (encPair encS (encPair encSign encBits))
+      (encPeek (encAug encS)) (encProd encS (encProd encSign encBits))
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
         TS (p.2.1, p.1))
       fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
@@ -234,7 +217,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     (hinit : ComputableInO init encIn encS TI SI)
     (hhalt : ComputableInO halt encS encBool TH SH)
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits)) TS SS)
+      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
       ((StepMachine.mk (init x) halt step).run (encIn x) (rounds x)).out)
@@ -332,7 +315,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     unfold stepFlagWord; split_ifs <;> simp
   have hmv (mm : SignType) : (encSign mm).length ≤ 1 := by cases mm <;> simp [encSign]
   have hPn1 (n : ℕ) (hn : n < R) :
-      (encPeek (encPair encS encSign)
+      (encPeek (encProd encS encSign)
         (none, (step (q n) (a n)).1, (step (q n) (a n)).2.1)).length ≤ 2 * L + 4 := by
     simpa only [hq n hn] using hP none (n + 1) hn (step (q n) (a n)).2.1
   have hMmBound (n : ℕ) (hn : n < R) :
@@ -340,13 +323,31 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
         D * (2 * L + 5) := by
     have := hP none (n + 1) hn (mv (n + 1))
     exact Nat.mul_le_mul (by omega) (by omega)
+  -- Emission reads the step result once. Preparing the next word computes two projections.
+  have hstepCost (n : ℕ) (hn : n ≤ R) {v B : ℕ} (hv : v ≤ B) :
+      let len := (encPeek (encAug encS) (a n, q n, mv n)).length
+      let cost := len + len + v
+      cE * (cost + 1) ≤ D * (B + 4 * L + 10) ∧
+        cN * (cost + cost + 1) ≤ D * (2 * B + 8 * L + 20) := by
+    have := hP (a n) n hn (mv n)
+    dsimp only
+    constructor <;> apply Nat.mul_le_mul <;> omega
+  have hstepBounds (n : ℕ) (hn : n ≤ R) :=
+    And.intro (hstepCost n hn (Nat.le_of_add_right_le (hst n hn).1))
+      (hstepCost n hn (Nat.le_of_add_right_le (hst n hn).2))
+  have hlengths (n : ℕ) (hn : n < R) :
+      (peekWord (inputSymbolAt w (m.run w n).pos) ++ encAug encS (q n, mv n)).length ≤ 2 * L + 4 ∧
+      (slot ++ encAug encS (q (n + 1), mv (n + 1))).length ≤ 2 * L + 4 ∧
+      (stepFlagWord (!halt (q n))).length ≤ 1 ∧ (encSign (st n).2.1).length ≤ 1 :=
+    ⟨hP (a n) n hn.le (mv n), hP none (n + 1) hn (mv (n + 1)), hfl n, hmv _⟩
+  have hscaleL : L ≤ D * L := Nat.le_mul_of_pos_left _ (by omega)
   have h := computesTidily_stepTM hVN hVF hNF hVC hVM w R (fun n => encAug encS (q n, mv n))
     (fun n => (st n).2.2) (fun n => encSign (st n).2.1) (fun n => stepFlagWord (!halt (q n)))
     (fun n => (m.run w n).pos) rfl
     (fun n hn => by simp only [hrun n hn, moveOfCell_encSign])
     (fun n hn => by simp [hnh n hn, stepFlagWord])
     (by simpa [stepFlagWord] using (hrounds x).1)
-    ((hI x).imp (fun _ _ h => h) (fun _ _ _ _ _ ⟨h, he⟩ => ⟨h.trans rfl, he⟩) le_rfl le_rfl)
+    (hI x)
     (tE := fun _ => D * (Tm + 4 * L + 10) + 4)
     (sE := fun _ => D * (Sm + 4 * L + 10) + 8 * L + 30 + 3 * (M + 5))
     (tN := fun _ => D * (2 * Tm + 8 * L + 20) + 2 * L + 10)
@@ -355,108 +356,55 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     (sM := fun _ => D * (2 * L + 5) + 4 * L + 30 + 4 * (M + 5))
     (tC := fun _ => D * (Tm + 2 * L + 5) + 7)
     (sC := fun _ => D * (Sm + 2 * L + 5) + 4 * L + 30 + 4 * (M + 5))
-    (fun n hn => (hE (a n, (q n, mv n))).imp (fun _ _ h => h)
-      (fun _ _ _ _ _ ⟨h, he⟩ => ⟨h, he.trans rfl⟩) (by
-        have := hP (a n) n hn.le (mv n); have := (hst n hn.le).1
-        exact Nat.add_le_add_right (Nat.mul_le_mul (by omega) (by dsimp -zeta only; omega)) _) (by
-        have := hP (a n) n hn.le (mv n); have := (hst n hn.le).2
-        have := Nat.mul_le_mul (show cE ≤ D by omega)
-          (show (encPeek (encAug encS) (a n, q n, mv n)).length +
-            (encPeek (encAug encS) (a n, q n, mv n)).length + SS (q n, a n) + 1 ≤
-              Sm + 4 * L + 10 by omega)
-        dsimp -zeta only; omega))
-    (fun n hn => (hN (a n, (q n, mv n))).imp (fun _ _ h => h)
-      (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; simp [hq n hn, mv, st, peekWord, slot], he⟩) (by
-        have := hP (a n) n hn.le (mv n); have := (hst n hn.le).1
-        have := hPn1 n hn
-        have := Nat.mul_le_mul (show cN ≤ D by omega)
-          (show (encPeek (encAug encS) (a n, q n, mv n)).length +
-            (encPeek (encAug encS) (a n, q n, mv n)).length + TS (q n, a n) +
-            ((encPeek (encAug encS) (a n, q n, mv n)).length +
-            (encPeek (encAug encS) (a n, q n, mv n)).length + TS (q n, a n)) + 1 ≤
-              2 * Tm + 8 * L + 20 by omega)
-        dsimp -zeta only; simp only [Function.comp_apply]; omega) (by
-        have := hP (a n) n hn.le (mv n); have := (hst n hn.le).2
-        have := hPn1 n hn
-        have := Nat.mul_le_mul (show cN ≤ D by omega)
-          (show (encPeek (encAug encS) (a n, q n, mv n)).length +
-            (encPeek (encAug encS) (a n, q n, mv n)).length + SS (q n, a n) +
-            ((encPeek (encAug encS) (a n, q n, mv n)).length +
-            (encPeek (encAug encS) (a n, q n, mv n)).length + SS (q n, a n)) + 1 ≤
-              2 * Sm + 8 * L + 20 by omega)
-        dsimp -zeta only; simp only [Function.comp_apply]; omega))
-    (fun n hn => (hMm (none, (q (n + 1), mv (n + 1)))).imp (fun _ _ h => by rw [h]; rfl)
-      (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; simp [mv], he⟩) (by
-        have := hmv (mv (n + 1))
-        have := hMmBound n hn
-        dsimp -zeta only; omega) (by
-        have := hP none (n + 1) hn (mv (n + 1))
-        have := hmv (mv (n + 1))
-        have := hMmBound n hn
-        dsimp -zeta only; omega))
-    (fun n hn => (hC (none, (q n, mv n))).imp (fun _ _ h => by rw [h]; rfl)
-      (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; rfl, he⟩) (by
-        have := hP none n hn (mv n); have := (hst n hn).1; have := hfl n
-        have := Nat.mul_le_mul (show cC ≤ D by omega)
-          (show (encPeek (encAug encS) (none, q n, mv n)).length + TH (q n) + 1 ≤
-            Tm + 2 * L + 5 by omega)
-        dsimp -zeta only; simp only [Function.comp_apply, encBits_apply]; omega) (by
-        have := hP none n hn (mv n); have := (hst n hn).2; have := hfl n
-        have := Nat.mul_le_mul (show cC ≤ D by omega)
-          (show (encPeek (encAug encS) (none, q n, mv n)).length + SH (q n) + 1 ≤
-            Sm + 2 * L + 5 by omega)
-        dsimp -zeta only; simp only [Function.comp_apply, encBits_apply]; omega))
-    (sR := stepRoundSpace (M + 5) 1 (2 * L + 4) (2 * L + 4) 1
-      (D * (Sm + 4 * L + 10) + 8 * L + 30 + 3 * (M + 5))
-      (D * (2 * Sm + 8 * L + 20) + 12 * L + 40 + 4 * (M + 5))
-      (D * (2 * L + 5) + 4 * L + 30 + 4 * (M + 5))
-      (D * (Sm + 2 * L + 5) + 4 * L + 30 + 4 * (M + 5))) (fun n hn => by
-      have h₁ := hP (a n) n hn.le (mv n)
-      have h₂ := hP none (n + 1) hn (mv (n + 1))
+    (fun n hn => by
+      have hlen := hP (a n) n hn.le (mv n)
+      obtain ⟨⟨htime, -⟩, ⟨hspace, -⟩⟩ := hstepBounds n hn.le
+      refine (hE (a n, (q n, mv n))).mono ?_ ?_ <;>
+        dsimp -zeta only <;> omega)
+    (fun n hn => by
+      have hlen := hP (a n) n hn.le (mv n)
+      obtain ⟨⟨-, htime⟩, ⟨-, hspace⟩⟩ := hstepBounds n hn.le
+      have hnext := hPn1 n hn
+      refine (hN (a n, (q n, mv n))).imp (fun _ _ h => h)
+        (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; simp [hq n hn, mv, st, peekWord, slot], he⟩) ?_ ?_ <;>
+        dsimp -zeta only [Function.comp_apply] <;> omega)
+    (fun n hn => by
+      have := hMmBound n hn
+      have := hmv (mv (n + 1))
+      have := hP none (n + 1) hn (mv (n + 1))
+      refine (hMm (none, (q (n + 1), mv (n + 1)))).imp (fun _ _ h => by rw [h]; rfl)
+        (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; simp [mv], he⟩) ?_ ?_ <;> dsimp -zeta only <;> omega)
+    (fun n hn => by
+      let len := (encPeek (encAug encS) (none, q n, mv n)).length
+      have hlen : len ≤ 2 * L + 4 := hP none n hn (mv n)
+      have hcost {v B : ℕ} (hv : v ≤ B) : cC * (len + v + 1) ≤ D * (B + 2 * L + 5) :=
+        Nat.mul_le_mul (by omega) (by omega)
+      obtain ⟨ht, hs⟩ := hst n hn
+      have htime := hcost (Nat.le_of_add_left_le ht)
+      have hspace := hcost (Nat.le_of_add_left_le hs)
       have := hfl n
-      have := hmv (st n).2.1
-      simp only [encPeek_apply] at h₁ h₂
-      simp only [stepRoundSpace, List.length_append, slot, peekWord, List.length_cons,
-        List.length_nil] at h₁ h₂ ⊢
+      dsimp only [len] at htime hspace hlen
+      refine (hC (none, (q n, mv n))).imp (fun _ _ h => by rw [h]; rfl)
+        (fun _ _ _ _ _ ⟨h, he⟩ => ⟨by rw [h]; rfl, he⟩) ?_ ?_ <;>
+        dsimp -zeta only [Function.comp_apply, encBits_apply] <;> omega)
+    (sR := 200 * (D * (Sm + L + 1))) (fun n hn => by
+      obtain ⟨hu, hv, hc, hm⟩ := hlengths n hn
+      simp only [stepRoundSpace, Nat.mul_add, Nat.mul_left_comm D, Nat.mul_one]
       omega)
   rw [hg x, m.out_run fun i hi => hnh i hi]
   -- the bounds
-  have hround (n : ℕ) (hn : n < R) : stepRoundTime (stepFlagWord (!halt (q n))).length
-      (peekWord (a n) ++ encAug encS (q n, mv n)).length
-      (slot ++ encAug encS (q (n + 1), mv (n + 1))).length (encSign (st n).2.1).length
-      (D * (Tm + 4 * L + 10) + 4) (D * (2 * Tm + 8 * L + 20) + 2 * L + 10) (D * (2 * L + 5) + 7)
-      (D * (Tm + 2 * L + 5) + 7) + 1 ≤ 100 * (D * (Tm + L + 1)) := by
-    have h₁ := hP (a n) n hn.le (mv n)
-    have h₂ := hP none (n + 1) hn (mv (n + 1))
-    have := hfl n
-    have := hmv (st n).2.1
-    simp only [encPeek_apply] at h₁ h₂
-    simp only [stepRoundTime, List.length_append, slot, peekWord, List.length_cons,
-      List.length_nil] at h₁ h₂ ⊢
-    simp only [Nat.mul_add, Nat.mul_left_comm D, Nat.mul_one]
-    have : L ≤ D * L := Nat.le_mul_of_pos_left _ (by omega)
-    omega
-  have hS : ∑ n ∈ Finset.range R, (stepRoundTime (stepFlagWord (!halt (q n))).length
-      (peekWord (a n) ++ encAug encS (q n, mv n)).length
-      (slot ++ encAug encS (q (n + 1), mv (n + 1))).length (encSign (st n).2.1).length
-      (D * (Tm + 4 * L + 10) + 4) (D * (2 * Tm + 8 * L + 20) + 2 * L + 10) (D * (2 * L + 5) + 7)
-      (D * (Tm + 2 * L + 5) + 7) + 1) ≤ R * (100 * (D * (Tm + L + 1))) :=
-    (Finset.sum_le_sum fun n hn => hround n (Finset.mem_range.mp hn)).trans (by simp)
   have hP₁ : (encPeek (encAug encS) (none, (init x, 0))).length ≤ 2 * L + 4 :=
     hP none 0 (Nat.zero_le _) 0
   have hP₂ : (slot ++ encAug encS (q R, mv R)).length ≤ 2 * L + 4 := by
     simpa [slot, peekWord] using hP none R le_rfl (mv R)
-  have hsR : stepRoundSpace (M + 5) 1 (2 * L + 4) (2 * L + 4) 1
-      (D * (Sm + 4 * L + 10) + 8 * L + 30 + 3 * (M + 5))
-      (D * (2 * Sm + 8 * L + 20) + 12 * L + 40 + 4 * (M + 5))
-      (D * (2 * L + 5) + 4 * L + 30 + 4 * (M + 5))
-      (D * (Sm + 2 * L + 5) + 4 * L + 30 + 4 * (M + 5)) ≤ 200 * (D * (Sm + L + 1)) := by
-    simp only [stepRoundSpace, Nat.mul_add, Nat.mul_left_comm D, Nat.mul_one]
-    have : L ≤ D * L := Nat.le_mul_of_pos_left _ (by omega)
-    omega
   refine h.mono ?_ ?_
-  · exact step_time_le cI D (TI x) w.length R Tm L _ _ _ (by omega) (by omega) hP₁ hP₂ hS
-  · exact step_space_le cI D (SI x) Sm L (M + 5) _ _ _ (by omega) (by omega) hDK hP₁ hP₂ hsR
+  · apply step_time_le cI D (TI x) w.length R Tm L _ _ _ (by omega) (by omega) hP₁ hP₂
+    refine (Finset.sum_le_card_nsmul _ _ (100 * (D * (Tm + L + 1))) ?_).trans_eq (by simp)
+    intro n hn
+    obtain ⟨hu, hv, hc, hm⟩ := hlengths n (Finset.mem_range.mp hn)
+    simp only [stepRoundTime, Nat.mul_add, Nat.mul_left_comm D, Nat.mul_one]
+    omega
+  · exact step_space_le cI D (SI x) Sm L (M + 5) _ _ _ (by omega) (by omega) hDK hP₁ hP₂ le_rfl
 
 end Turing.MultiTapeTM
 
@@ -470,7 +418,7 @@ public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) 
     (T S : σ → ℕ) : Prop where
   computable_halt : ComputableInO m.halt encS encBool T S
   computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
-    (encPair encS (encOption encBool)) (encPair encS (encPair encSign encBits))
+    (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits))
     (fun p => T p.1) fun p => S p.1
 
 /-- The step machine `m` started in the state `s`. -/
@@ -510,7 +458,7 @@ public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {e
       rw [(m.withInit (init x)).run_succ_of_not_halt hh]
       have h₁ := hcS (((m.withInit (init x)).run (encIn x) i).state,
         inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos)
-      have h₂ := length_le_encPair_left encS (encPair encSign encBits)
+      have h₂ := length_le_encProd_left encS (encProd encSign encBits)
         (m.step ((m.withInit (init x)).run (encIn x) i).state
           (inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos))
       have h₃ := Nat.mul_le_mul_left cS (Nat.add_le_add_right (hmax x i (by omega)).2 1)

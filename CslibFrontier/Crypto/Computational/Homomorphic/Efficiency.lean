@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Refresh
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit.PolyTime
 public import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Uniform polynomial-time homomorphic refresh
@@ -45,10 +43,10 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Circuits Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   (hevaluate : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
     encBits (fun p => E.evaluate p.1 p.2.1 p.2.2.1 p.2.2.2))
   {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk bits : α → List Bool}
 
@@ -60,18 +58,8 @@ theorem isPPTOn_encryptBits
     (hn : ComputableInPolyTime n input encUnary)
     (hpk : ComputableInPolyTime pk input encBits)
     (hbits : ComputableInPolyTime bits input encBits) :
-    IsPPTOn input (encList encBits) (fun a => E.encryptBits (n a) (pk a) (bits a)) := by
-  have hpairs : ComputableInPolyTime (fun a => (bits a).map fun b => (a, b))
-      input (encList (encPair input encBool)) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.bitsToList.comp hbits) .id'
-  have hstep : IsPPTOn (encPair input encBool) encBits
-      (fun p : α × Bool => E.encrypt (n p.1) (pk p.1) p.2) :=
-    hencrypt.preprocess
-      ((hn.comp (ComputableInPolyTime.fst _ _)).prod
-        ((hpk.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)))
-  apply (hstep.mapM.preprocess hpairs).congr
-  intro a
-  simp only [Scheme.encryptBits, List.mapM_map, Function.comp_def]
+    IsPPTOn input (encList encBits) (fun a => E.encryptBits (n a) (pk a) (bits a)) :=
+  IsPPTOn.mapMWith (element := encBool) (by ppt) (ComputableInPolyTime.bitsToList.comp hbits)
 
 variable {secretWidth ciphertextWidth : ℕ → ℕ}
   (D : DecryptionCircuits E secretWidth ciphertextWidth)
@@ -91,12 +79,7 @@ theorem isPPTOn_refresh
     (hek : ComputableInPolyTime encryptedKey input (encList encBits))
     (hc : ComputableInPolyTime bits input encBits) :
     IsPPTOn input encBits (fun a => refresh D (n a) (pk a) (encryptedKey a) (bits a)) := by
-  apply (isPPTOn_encryptBits hencrypt hn hpk hc).bind_with
-  have hparameter := hn.comp (ComputableInPolyTime.fst input (encList encBits))
-  have hcircuit := hD.comp hparameter
-  exact hevaluate.preprocess
-    (hparameter.prod ((hpk.comp (ComputableInPolyTime.fst _ _)).prod
-      (hcircuit.prod (by fun_prop))))
+  ppt [refresh]
 
 /-- NAND refresh is strict PPT. The certificate constructs the augmented circuit and charges
 both bit-encryption traversals and both copies of the encrypted secret key. -/
@@ -109,16 +92,9 @@ theorem isPPTOn_refreshNand
     (hsecond : ComputableInPolyTime second input encBits) :
     IsPPTOn input encBits
       (fun a => refreshNand D (n a) (pk a) (encryptedKey a) (first a) (second a)) := by
-  apply (isPPTOn_encryptBits hencrypt hn hpk hfirst).bind_with
-  have hsecond' : IsPPTOn (encPair input (encList encBits)) (encList encBits)
-      (fun p : α × List (List Bool) => E.encryptBits (n p.1) (pk p.1) (second p.1)) :=
-    (isPPTOn_encryptBits hencrypt hn hpk hsecond).preprocess (ComputableInPolyTime.fst _ _)
-  apply hsecond'.bind_with
-  have hparameter := hn.comp
-    ((ComputableInPolyTime.fst (encPair input (encList encBits)) (encList encBits)).fst')
-  have haug := (computableInPolyTime_augmentNand.comp hD).comp hparameter
-  exact hevaluate.preprocess
-    (hparameter.prod ((hpk.comp
-      ((ComputableInPolyTime.fst _ _).fst')).prod (haug.prod (by fun_prop))))
+  have haug : ComputableInPolyTime
+      (fun a => (⟨_, augmentNand (D.circuit (n a))⟩ : Σ m, Circuit Boolean.signature m 1))
+      input (Boolean.encCircuit 1) := (computableInPolyTime_augmentNand.comp hD).comp hn
+  ppt [refreshNand]
 
 end Cslib.Crypto.Homomorphic.Scheme

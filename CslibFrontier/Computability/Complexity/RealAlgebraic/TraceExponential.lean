@@ -88,14 +88,14 @@ variable {α : Type} {enc : α ↪ List Bool} {a : ℕ}
 theorem truncatedExponentialResidue_mem (E : Decoder enc) {p D z : α → ℕ}
     {c : α × ℕ → ℕ} (hp : ComputableInPolyTime p enc encNat)
     (hD : ComputableInPolyTime D enc encNat) (hz : ComputableInPolyTime z enc encNat)
-    (hc : c ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hc : c ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => truncatedExponentialResidue (p w) (D w) (z w) (fun k => c (w, k))) ∈
       CountingFunction (max (a + 1) 3 + 1) enc encNat := by
   have hp' := hp.comp (ComputableInPolyTime.fst enc encNat)
   have hs := polynomialResidue_mem E hp hD hz hc
-  have hs' := CountingFunction.preprocess (input := encPair enc encNat) hs
+  have hs' := CountingFunction.preprocess (input := encProd enc encNat) hs
     (g := fun q : α × ℕ => q.1) (ComputableInPolyTime.fst enc encNat)
-  have hfac := CountingFunction.preprocess (input := encPair enc encNat) factorialResidue_mem
+  have hfac := CountingFunction.preprocess (input := encProd enc encNat) factorialResidue_mem
     (g := fun q : α × ℕ => (p q.1, q.2)) (hp'.prod (ComputableInPolyTime.snd _ _))
   have hinv := CountingFunction.powMod (a := max (a + 1) 3)
     (CountingFunction.of_polyTime hp') (CountingFunction.mono (Nat.le_max_right _ _) hfac)
@@ -114,15 +114,15 @@ assuming an exponential-sized matrix or coefficient oracle. -/
 theorem truncatedExponentialCoefficient_mem (E : Decoder enc) {p D k : α → ℕ}
     {c : α × ℕ → ℕ} (hp : ComputableInPolyTime p enc encNat)
     (hD : ComputableInPolyTime D enc encNat) (hk : ComputableInPolyTime k enc encNat)
-    (hc : c ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hc : c ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => truncatedExponentialCoefficient (p w) (D w) (k w) (fun i => c (w, i))) ∈
       CountingFunction (max (a + 1) 3 + 2) enc encNat := by
   have hc' := CountingFunction.preprocess
-    (input := encPair (encPair enc encNat) encNat) hc
+    (input := encProd (encProd enc encNat) encNat) hc
     (g := fun q : (α × ℕ) × ℕ => (q.1.1, q.2)) (by fun_prop)
   -- Specify evaluator arguments so inference does not unfold their aggregation sums.
   have heval :=
-    truncatedExponentialResidue_mem (a := a) (enc := encPair enc encNat)
+    truncatedExponentialResidue_mem (a := a) (enc := encProd enc encNat)
       (p := fun q => p q.1) (D := fun q => D q.1) (z := fun q => q.2)
       (c := fun q => c (q.1.1, q.2)) (Decoder.pair E Decoder.nat)
       (hp.comp (ComputableInPolyTime.fst enc encNat))

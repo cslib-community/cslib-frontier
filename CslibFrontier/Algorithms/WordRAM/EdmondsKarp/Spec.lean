@@ -16,6 +16,7 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
@@ -51,12 +52,6 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open Cslib.Algorithms.WordRAM.ResidualBfs
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
-
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr] at *
-  omega))
 
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
 
@@ -260,21 +255,7 @@ private theorem roundStep_spec (hst : src ≠ snk) (hB : ∀ u v, W u v ≤ B)
     rw [ite_eq_left hreach] at hred_r hred_s
     refine ⟨?_, ?_⟩
     · rw [hred_r, clientResult_bind, clientResult_bind, clientResult_pure]
-    let parOf : Fin n → Fin n := fun x =>
-      if h : tb.mem (predAddr c x.val) < n then ⟨tb.mem (predAddr c x.val), h⟩ else x
-    have hpar_spec : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        tb.mem (predAddr c x.val) = (parOf x).val ∧
-          f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x := by
-      intro x hx1 hx2
-      obtain ⟨u, hu1, hu2, hu3⟩ := hb_par x hx1 hx2
-      have hlt : tb.mem (predAddr c x.val) < n := by rw [hu1]; exact u.isLt
-      obtain rfl : parOf x = u := by simp only [parOf, dite_eq_left hlt]; exact Fin.ext hu1
-      exact ⟨hu1, hu2, hu3⟩
-    have hpar : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x :=
-      fun x h1 h2 => (hpar_spec x h1 h2).2
-    have hp_mem : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        tb.mem (predAddr c x.val) = (parOf x).val := fun x h1 h2 => (hpar_spec x h1 h2).1
+    choose! parOf hp_mem hpar using hb_par
     set k := f.resDist snk
     let p := buildPath parOf k snk
     obtain ⟨hhead, -, hnd, harcs⟩ := buildPath_props f parOf hpar k snk hreach.2 rfl
@@ -330,34 +311,6 @@ end Round
 
 
 /-! ### Semantics: the cut sum and the whole solver -/
-
-private theorem sum_filter_lt_succ {n u : ℕ} (hu : u < n) (P : Fin n → Prop) [DecidablePred P]
-    (g : Fin n → ℕ) :
-    ∑ x ∈ Finset.univ.filter (fun x : Fin n => x.val < u + 1 ∧ P x), g x =
-      ∑ x ∈ Finset.univ.filter (fun x : Fin n => x.val < u ∧ P x), g x +
-        if P ⟨u, hu⟩ then g ⟨u, hu⟩ else 0 := by
-  have h := Finset.sum_filter_add_sum_filter_not
-    (Finset.univ.filter fun x : Fin n => x.val < u + 1 ∧ P x) (fun x : Fin n => x.val = u) g
-  rw [Finset.filter_filter, Finset.filter_filter] at h
-  have e1 : (Finset.univ.filter fun x : Fin n => (x.val < u + 1 ∧ P x) ∧ ¬ x.val = u) =
-      Finset.univ.filter fun x : Fin n => x.val < u ∧ P x := by
-    ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨by omega, h2⟩, fun ⟨h1, h2⟩ => ⟨⟨by omega, h2⟩, by omega⟩⟩
-  have e2 : ∑ x ∈ Finset.univ.filter (fun x : Fin n => (x.val < u + 1 ∧ P x) ∧ x.val = u), g x =
-      if P ⟨u, hu⟩ then g ⟨u, hu⟩ else 0 := by
-    split_ifs with hP
-    · rw [Finset.sum_eq_single_of_mem ⟨u, hu⟩ (by simp [hP])]
-      intro x hx hxu
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-      exact absurd (Fin.ext hx.2) hxu
-    · rw [Finset.sum_eq_zero]
-      intro x hx
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-      have hxe : x = ⟨u, hu⟩ := Fin.ext hx.2
-      exact absurd (hxe ▸ hx.1.2) hP
-  rw [e1, e2] at h
-  omega
 
 private theorem sum_filter_lt_full {n : ℕ} (P : Fin n → Prop) [DecidablePred P]
     (g : Fin n → ℕ) :
@@ -417,7 +370,7 @@ private theorem iterate_cutInner_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.St
       · rw [hres]; dsimp only; omega
       · rw [hres]
         dsimp only
-        rw [sum_filter_lt_succ hv (fun y => y ∉ C), ← hvFin]
+        rw [Fin.sum_filter_val_lt_succ hv (fun y => y ∉ C), ← hvFin]
         split_ifs <;> omega)
     (n := n) (a := (0, acc)) (s := t) ⟨Nat.zero_add _, by simp, rfl⟩
   obtain ⟨hsum_end, hacc_end, -⟩ := hinv
@@ -442,7 +395,7 @@ private theorem iterate_cutOuter_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.St
       subst ht'
       have hu : ua.1 < n := by omega
       set uFin : Fin n := ⟨ua.1, hu⟩ with huFin
-      have hsplit := sum_filter_lt_succ hu (fun x => x ∈ C)
+      have hsplit := Fin.sum_filter_val_lt_succ hu (fun x => x ∈ C)
         (fun x => ∑ y ∈ Finset.univ \ C, W x y)
       have hres : (Memory.spec 0).clientResult t' (cutOuterStep (⟨n, mb, sb, B⟩, ua)) =
           (ua.1 + 1, if uFin ∈ C then ua.2 + ∑ y ∈ Finset.univ \ C, W uFin y else ua.2) := by
@@ -508,22 +461,14 @@ theorem ekProg_realizes :
   realize [realizes_fillConstProg_of_fits, roundStep_realizes, cutOuterStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
-    try
-      dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-        predAddr] at *
-      first
-      | omega
-      | (apply Fits.of_le hws; omega)
-      | (apply Fits.of_le hwb; omega)
-  · refine iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True) ?_ trivial
-    intro _ _ _ _
-    exact ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n) ?_ (Nat.zero_add _)
-    intro rem ua t hsum
-    dsimp only at *
-    refine ⟨⟨⟨hlay, hws, hwb⟩, by omega⟩, ?_⟩
-    rw [clientResult_cutOuterStep_fst]; omega
+    try ek_omega
+    try (apply Fits.of_le hws; ek_omega)
+    try (apply Fits.of_le hwb; ek_omega)
+  · exact iterationSafe_of_stepInv _ _ w _ (fun _ _ _ => True)
+      (fun _ _ _ _ => ⟨⟨⟨hlay, hws, hwb⟩, hs, ht⟩, trivial⟩) trivial
+  · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ua : ℕ × ℕ) _ => ua.1 + rem = d.1.n)
+      (fun _ _ _ hsum => ⟨⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩,
+        by rw [clientResult_cutOuterStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
 
 /-- Memory-operation budget of `ekProg` on `n` vertices, `O(n ^ 5)`. -/
 abbrev ekCost (n : ℕ) : ℕ := 20 * (n + 1) ^ 5

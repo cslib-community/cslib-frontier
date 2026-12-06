@@ -37,7 +37,7 @@ variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
 private theorem coefficientSample_polyTime (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun q : (α × (ℕ × List ℕ)) × ℕ =>
       (q.1.1, q.1.2.1, q.2 :: q.1.2.2))
-      (encPair (encEvaluation enc) encNat) (encEvaluation enc) := by
+      (encProd (encEvaluation enc) encNat) (encEvaluation enc) := by
   have hq := fst (encEvaluation enc) encNat
   have ht := snd (encEvaluation enc) encNat
   exact hq.fst'.prod (hq.snd'.fst'.prod (ht.cons' hq.snd'.snd'))
@@ -47,8 +47,8 @@ private theorem firstVariableCoefficient_mem (C : Controlled P enc a) (E : Decod
     (fun q : α × (ℕ × List ℕ) => coefficientResidue q.2.1 (k q.1)
       (fun t => C.evaluate (q.1, q.2.1, t :: q.2.2))) ∈
       CountingFunction (a + 1) (encEvaluation enc) encNat := by
-  have hw := fst enc (encPair encNat (encList encNat))
-  have hp := (snd enc (encPair encNat (encList encNat))).fst'
+  have hw := fst enc (encProd encNat (encList encNat))
+  have hp := (snd enc (encProd encNat (encList encNat))).fst'
   have hvalue := CountingFunction.preprocess C.evaluate_mem (coefficientSample_polyTime enc)
   exact coefficientResidue_mem (enc := encEvaluation enc) (a := a)
     (p := fun q => q.2.1) (k := fun q => k q.1)

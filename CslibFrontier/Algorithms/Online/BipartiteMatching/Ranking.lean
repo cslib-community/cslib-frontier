@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.TupleSampler
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -1258,17 +1259,7 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
         ((∑ σ : Equiv.Perm (Fin n), availCount A σ t) -
           ∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) := by
   let J : Finset (Fin n) := Finset.univ.filter fun j : Fin n => t ≤ j.val
-  have hJcard : J.card = n - t := by
-    have hbij : J.card = (Finset.Ico t n).card := by
-      refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
-      · intro j hj
-        exact Finset.mem_Ico.mpr ⟨(Finset.mem_filter.mp hj).2, j.isLt⟩
-      · intro j₁ _ j₂ _ h
-        exact Fin.ext h
-      · intro m hm
-        obtain ⟨h1, h2⟩ := Finset.mem_Ico.mp hm
-        exact ⟨⟨m, h2⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩, rfl⟩
-    rw [hbij, Nat.card_Ico]
+  have hJcard : J.card = n - t := Fin.card_filter_le_val t
   have hdouble :
       (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1)) =
       ∑ σ : Equiv.Perm (Fin n), ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) := by

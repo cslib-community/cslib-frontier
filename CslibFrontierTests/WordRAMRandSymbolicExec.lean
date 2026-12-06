@@ -34,6 +34,16 @@ abbrev regD : Fin 4 := 3
 
 /-! ## `ExecRand` straight-line deterministic + `rand` execution -/
 
+example {w : ℕ} {x : Data 4} :
+    ExecRand (B := .exact) w .skip x (pure (x, 0)) := by
+  wram_rand_exec
+
+example {w : ℕ} {x : Data 4} (hfit : Fits w (x.regs regA)) :
+    ExecRand (B := .exact) w (.seq .skip (.rand regB regA)) x (do
+      let k ← ProbComp.unifFin (x.regs regA)
+      pure (x.set regB k.val, 1)) := by
+  wram_rand_exec
+
 example {w a : ℕ} {x : Data 4} (ha : x.regs regA = a) (hfit : Fits w (a + 1)) :
     ExecRand (B := .exact) w ram[ regB ← #1; regC ← rand regA ] x
       (do
@@ -202,6 +212,13 @@ example {w a : ℕ} {x : Data 4} (ha : x.regs regA = a) (hfit : Fits w (a + 1)) 
     ext z; simp [ProbComp.eval_pure, PMF.map]
 
 /-! ## `Resizable.ExecRandBounded` → `ExecRCodeDist` bridge -/
+
+example {w L : ℕ} {x : Data 4} (ha : x.regs regA = L) :
+    ¬ ∃ m, Resizable.ExecRandBounded (B := .exact) w L (.op (.store regA regC)) x m := by
+  rintro ⟨m, h⟩
+  generalize he : (Code.op (.store regA regC) : Code .exact 4) = c at h
+  induction h <;> cases he
+  case op hb _ => simp [Op.BoundedAccess, ha] at hb
 
 example {w L_peak a : ℕ} {x : Resizable.RData 4}
     (hL : x.frontier ≤ L_peak) (ha : x.regs regA = a) (hfit : Fits w a) :

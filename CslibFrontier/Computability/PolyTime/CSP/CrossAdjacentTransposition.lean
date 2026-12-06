@@ -411,7 +411,7 @@ private theorem loop_size (encRel : Rel ↪ List Bool) (b : Bool) (I : State Rel
   change (encState encRel ((turn b)^[n] I)).length ≤
     4 * S + 4 + D * (2 * (S + D) + 1)
   simp only [encState_apply, encStateFields, Graph.encRotationCertificate_apply,
-    Graph.encRotationCertificateFields, length_encPair]
+    Graph.encRotationCertificateFields, length_encProd]
   rw [h.1, hp]
   omega
 
@@ -430,7 +430,7 @@ private def boundedTurn (b : Bool) (I : State Rel) (n : ℕ) : State Rel :=
 
 private theorem boundedTurn_poly (encRel : Rel ↪ List Bool) (b : Bool) :
     ComputableInPolyTime (fun p : State Rel × ℕ => boundedTurn b p.1 p.2)
-      (encPair (encState encRel) encNat) (encState encRel) := by
+      (encProd (encState encRel) encNat) (encState encRel) := by
   have hI := ComputableInPolyTime.fst (encState encRel) encNat
   have hn := ComputableInPolyTime.snd (encState encRel) encNat
   have hP := (ComputableInPolyTime.length_list encNat).comp
@@ -461,7 +461,7 @@ The position is capped by actual unary port length before either loop. Reachable
 states have an internal component/bit-width budget; no growth provider is a hypothesis. -/
 theorem computableInPolyTime_transposeAdjacent (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × ℕ => transposeAdjacent g w p.1 p.2)
-      (encPair (encState encRel) encNat) (encState encRel) := by
+      (encProd (encState encRel) encNat) (encState encRel) := by
   have hI := ComputableInPolyTime.fst (encState encRel) encNat
   have hj := ComputableInPolyTime.snd (encState encRel) encNat
   have hP := (ComputableInPolyTime.length_list encNat).comp

@@ -11,12 +11,8 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Branching
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -86,42 +82,11 @@ private theorem treePot_half : treePot (1 / 2) = 0 := by
   ring
 
 /-- Universal cubic upper bound `Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3` for all `t > -1`,
-proved from `g'(x) = x ^ 3 / (1 + x)` (`≤ 0` on `(-1, 0]` and `≥ 0` on `[0, ∞)`). -/
+derived from `Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`. -/
 private theorem log_one_add_le_cubic {t : ℝ} (ht : -1 < t) :
-    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 := by
-  let g : ℝ → ℝ := fun x => x - x ^ 2 / 2 + x ^ 3 / 3 - Real.log (1 + x)
-  have hderiv : ∀ x : ℝ, -1 < x → HasDerivAt g (x ^ 3 / (1 + x)) x := by
-    intro x hx
-    have hpos : 0 < 1 + x := by linarith
-    have h1 : HasDerivAt (fun y : ℝ => y - y ^ 2 / 2 + y ^ 3 / 3) (1 - x + x ^ 2) x :=
-      (((hasDerivAt_id x).sub ((hasDerivAt_pow 2 x).div_const 2)).add
-        ((hasDerivAt_pow 3 x).div_const 3)).congr_deriv (by ring)
-    have h2 : HasDerivAt (fun y : ℝ => Real.log (1 + y)) (1 + x)⁻¹ x :=
-      (((hasDerivAt_const x (1 : ℝ)).add (hasDerivAt_id x)).log hpos.ne').congr_deriv (by simp)
-    exact (h1.sub h2).congr_deriv (by field_simp [hpos.ne']; ring)
-  have hg0 : g 0 = 0 := by simp [g]
-  suffices h0 : g 0 ≤ g t by
-    rw [hg0] at h0
-    dsimp only [g] at h0
-    linarith
-  rcases le_or_gt 0 t with hnonneg | hneg
-  · refine monotoneOn_of_hasDerivWithinAt_nonneg (f' := fun x : ℝ => x ^ 3 / (1 + x))
-      (convex_Ici 0)
-      (fun x hx => (hderiv x (by linarith [mem_Ici.mp hx])).continuousAt.continuousWithinAt)
-      (fun x hx => ?_) (fun x hx => ?_) (by simp) hnonneg hnonneg
-    · rw [interior_Ici] at hx
-      exact (hderiv x (by linarith [mem_Ioi.mp hx])).hasDerivWithinAt
-    · rw [interior_Ici, mem_Ioi] at hx
-      exact div_nonneg (by positivity) (by linarith)
-  · refine antitoneOn_of_hasDerivWithinAt_nonpos (f' := fun x : ℝ => x ^ 3 / (1 + x))
-      (convex_Icc t 0)
-      (fun x hx => (hderiv x (by linarith [hx.1])).continuousAt.continuousWithinAt)
-      (fun x hx => ?_) (fun x hx => ?_) ⟨le_rfl, hneg.le⟩ ⟨hneg.le, le_rfl⟩ hneg.le
-    · rw [interior_Icc] at hx
-      exact (hderiv x (by linarith [hx.1])).hasDerivWithinAt
-    · rw [interior_Icc] at hx
-      exact div_nonpos_of_nonpos_of_nonneg (by nlinarith [hx.2, sq_nonneg x])
-        (by linarith [hx.1])
+    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 :=
+  (Real.log_le_iff_le_exp (by linarith)).mpr
+    (Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three t)
 
 private theorem log_five_div_four_le : Real.log (5 / 4) ≤ 22324 / 100000 := by
   have hsplit : Real.log (5 / 4) = Real.log (1 + 1 / 8) + Real.log (1 + 1 / 9) := by

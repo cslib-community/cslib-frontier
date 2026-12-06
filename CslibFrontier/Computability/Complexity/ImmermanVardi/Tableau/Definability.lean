@@ -36,7 +36,7 @@ namespace Cslib.Complexity.ImmermanVardi.Tableau
 
 open Turing Turing.MultiTapeTM
 open FirstOrder Language
-open Cslib.Logic.FO
+open Cslib.Logic Cslib.Logic.FO
 open Cslib.Logic.FO.Operator
 
 variable {L : Language} {ι : Type} (size : ι → ℕ)
@@ -48,7 +48,7 @@ private abbrev BodyDefinable {α : Type} (sign : Bool)
     (P : ∀ j : Candidate size, (α → Fin (size j.1)) → Prop) : Prop :=
   PolarityDefinable (L := Ordered.language L) LFP.policy LFP.headMark sign
     (fun j : Candidate size => Fin (size j.1)) (fun _ => LFP.interpretation)
-    (fun j => RelEnv.cons j.2 RelEnv.empty) P
+    (fun j => ScopedEnv.cons j.2 ScopedEnv.empty) P
 
 variable {size}
 
@@ -206,7 +206,7 @@ theorem traceStep_polarityDefinable (tm : MultiTapeTM m Bool State) (input : ι 
     {α : Type} (args : Fin 3 → α) :
     PolarityDefinable (L := Ordered.language L) LFP.policy LFP.headMark true
       (fun j : (i : ι) × Set (Fin 3 → Fin (size i)) => Fin (size j.1))
-      (fun _ => LFP.interpretation) (fun j => RelEnv.cons j.2 RelEnv.empty)
+      (fun _ => LFP.interpretation) (fun j => ScopedEnv.cons j.2 ScopedEnv.empty)
       (fun j v => (v ∘ args) ∈ traceStep tm (input j.1) j.2) := by
   change BodyDefinable (L := L) size true _
   simp only [traceStep, OrderHom.coe_mk, Set.mem_ofPred_eq, Function.comp_apply]
@@ -222,7 +222,7 @@ theorem trace_lfp_definable (tm : MultiTapeTM m Bool State) (input : ι → List
       (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
     {α : Type} (args : Fin 3 → α) :
     Operator.Definable (L := Ordered.language L) LFP.policy
-      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => RelEnv.empty)
+      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun i v => (v ∘ args) ∈ (traceStep tm (input i)).lfp) := by
   apply LFP.definable_lfp_vars (fun i _ => traceStep tm (input i)) args
   exact traceStep_polarityDefinable tm input inputFormula hinput Sum.inr

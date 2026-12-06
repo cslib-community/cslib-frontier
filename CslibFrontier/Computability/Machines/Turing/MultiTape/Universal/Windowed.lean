@@ -48,6 +48,10 @@ has no cells beyond it either.
 
 ## Main results
 
+* `Turing.MultiTapeTM.Universal.Windowed.sim_spec`: from the windows of any configuration that
+  agree with its tapes within distance `n` of the heads, `n` windowed steps emit the symbols and
+  reach the state of `n` steps, and the windows keep agreeing with the tapes
+  (`Windowed.Represents`, `Windowed.block_spec` in `WindowedBlock`).
 * `Turing.MultiTapeTM.Universal.Windowed.universal_eq_sim`: the windowed simulation of `t` steps
   from the radius-`t` windows of the initial configuration computes the universal function.
 * `Turing.MultiTapeTM.Universal.Windowed.length_sim`, `.length_sim_le`, `.sim_cells`,
@@ -61,6 +65,12 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 
 /-- A windowed configuration: the state, then the input window followed by the work windows. -/
 abbrev Win := Option ℕ × List Tape
+
+/-- The state of a windowed configuration, `none` once the machine has halted. -/
+abbrev Win.state (w : Win) : Option ℕ := w.1
+
+/-- The windows of a windowed configuration: the input window followed by the work windows. -/
+abbrev Win.tapes (w : Win) : List Tape := w.2
 
 /-- The cells of `t` within distance `r` of its head, as a zipper with head field `0`. -/
 @[expose] def cut (r : ℕ) (t : Tape) : Tape := ⟨0, t.left.take r, t.right.take (r + 1)⟩
@@ -122,12 +132,8 @@ symbol, after the left end, and blank work tapes. -/
 /-! ### Cells of zippers -/
 
 /-- The cell of `t` at offset `i` from its head; the cells beyond the lists are blank. -/
-private def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
+@[expose] def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
   if 0 ≤ i then t.right.getD i.toNat none else t.left.getD (-i - 1).toNat none
-
-private lemma getD_tail' (l : List (Option ℕ)) (m : ℕ) :
-    l.tail.getD m none = l.getD (m + 1) none := by
-  cases l <;> simp
 
 private lemma getD_drop' (l : List (Option ℕ)) (k m : ℕ) :
     (l.drop k).getD m none = l.getD (k + m) none := by
@@ -141,57 +147,32 @@ private lemma getD_take' (l : List (Option ℕ)) (k m : ℕ) :
   · simpa only [List.drop_zero, Nat.zero_add] using (List.getD_take_drop l 0 hmk none)
   · exact List.getD_eq_default _ _ (by simp; omega)
 
-private lemma cellAt_of_nonneg (t : Tape) {i : ℤ} (h : 0 ≤ i) :
+lemma cellAt_of_nonneg (t : Tape) {i : ℤ} (h : 0 ≤ i) :
     cellAt t i = t.right.getD i.toNat none :=
   ite_eq_left h
 
-private lemma cellAt_of_neg (t : Tape) {i : ℤ} (h : i < 0) :
+lemma cellAt_of_neg (t : Tape) {i : ℤ} (h : i < 0) :
     cellAt t i = t.left.getD (-i - 1).toNat none :=
   ite_eq_right h.not_ge
 
 private lemma cellAt_zero (t : Tape) : cellAt t 0 = t.read := by
   obtain ⟨_, _, _ | _⟩ := t <;> rfl
 
-private lemma cellAt_write (t : Tape) (o : Option ℕ) (i : ℤ) :
-    cellAt (t.write o) i = if i = 0 then o else cellAt t i := by
-  rcases lt_trichotomy i 0 with hi | rfl | hi
-  · simp only [cellAt_of_neg _ hi, ite_eq_right (ne_of_lt hi), Tape.write]
-  · simp [cellAt, Tape.write]
-  · have hn : i.toNat = (i - 1).toNat + 1 := by omega
-    rw [cellAt_of_nonneg _ hi.le, cellAt_of_nonneg _ hi.le, ite_eq_right hi.ne', Tape.write, hn,
-      List.getD_cons_succ, getD_tail']
-
-private lemma cellAt_move (t : Tape) (m : SignType) (i : ℤ) :
-    cellAt (t.move m) i = cellAt t (i + m) := by
-  rcases m with _ | _ | _
-  · simp [Tape.move, SignType.zero_eq_zero]
-  · change cellAt (t.move .neg) i = cellAt t (i + -1)
-    rcases lt_trichotomy i 0 with hi | rfl | hi
-    · obtain ⟨hi', hn⟩ : i + -1 < 0 ∧ (-i - 1).toNat + 1 = (-(i + -1) - 1).toNat := by omega
-      rw [cellAt_of_neg _ hi, cellAt_of_neg _ hi', Tape.move, getD_tail', hn]
-    · simp only [cellAt, Tape.move]
-      cases t.left <;> rfl
-    · obtain ⟨hi', hn⟩ : 0 ≤ i + -1 ∧ i.toNat = (i + -1).toNat + 1 := by omega
-      rw [cellAt_of_nonneg _ hi.le, cellAt_of_nonneg _ hi', Tape.move, hn, List.getD_cons_succ]
-  · change cellAt (t.move .pos) i = cellAt t (i + 1)
-    rcases lt_trichotomy i (-1) with hi | rfl | hi
-    · obtain ⟨hi₀, hi₁, hn⟩ : i < 0 ∧ i + 1 < 0 ∧ (-i - 1).toNat = (-(i + 1) - 1).toNat + 1 := by
-        omega
-      rw [cellAt_of_neg _ hi₀, cellAt_of_neg _ hi₁, Tape.move, hn, List.getD_cons_succ]
-    · simp only [cellAt, Tape.move, Tape.read]
-      cases t.right <;> rfl
-    · obtain ⟨hi₀, hi₁, hn⟩ : 0 ≤ i ∧ 0 ≤ i + 1 ∧ (i + 1).toNat = i.toNat + 1 := by omega
-      rw [cellAt_of_nonneg _ hi₀, cellAt_of_nonneg _ hi₁, Tape.move, getD_tail', hn]
-
-private lemma head_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
-    (t.apply a).head = t.head + a.2 := by
-  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, Tape.head_move, Tape.write]
+private lemma cellAt_recenter (t : Tape) (h z : ℤ) :
+    cellAt t (z - h) = ({ t with head := h } : Tape).cellAt z := by
+  by_cases hz : h ≤ z
+  · simp [cellAt, Tape.cellAt, hz]
+  · simp [cellAt, Tape.cellAt, hz, neg_sub]
 
 private lemma cellAt_apply (t : Tape) (a : Option (Option ℕ) × SignType) (h z : ℤ) :
     cellAt (t.apply a) (z - (h + a.2)) =
       if z = h then a.1.getD (cellAt t (z - h)) else cellAt t (z - h) := by
-  have hz : z - (h + a.2) + a.2 = z - h := by ring
-  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, cellAt_move, hz, cellAt_write, sub_eq_zero]
+  have hh : ({ t with head := h } : Tape).apply a =
+      { t.apply a with head := h + a.2 } := by
+    obtain ⟨_ | _, _ | _ | _⟩ := a <;>
+      simp [Tape.apply, Tape.move, Tape.write, Tape.read, SignType.cast, sub_eq_add_neg]
+  rw [cellAt_recenter, ← hh, Tape.cellAt_apply, cellAt_recenter]
+  obtain ⟨_ | _, _⟩ := a <;> simp [Function.update_apply]
 
 private lemma length_left_apply (t : Tape) (a : Option (Option ℕ) × SignType)
     (h : 1 ≤ t.left.length) : ((t.apply a).left.length : ℤ) = t.left.length + a.2 := by
@@ -205,7 +186,7 @@ private lemma length_right_apply (t : Tape) (a : Option (Option ℕ) × SignType
     simp [Tape.apply, Tape.move, Tape.write, Tape.read, SignType.zero_eq_zero,
       SignType.neg_eq_neg_one, SignType.pos_eq_one] <;> omega
 
-private lemma cellAt_cut (r : ℕ) (t : Tape) (i : ℤ) :
+lemma cellAt_cut (r : ℕ) (t : Tape) (i : ℤ) :
     cellAt (cut r t) i = if -(r : ℤ) ≤ i ∧ i ≤ r then cellAt t i else none := by
   simp only [cellAt, cut, getD_take']
   split_ifs <;> first | rfl | omega
@@ -297,7 +278,7 @@ private lemma wstep_eq (d : Desc) (q : Option ℕ) (i : Tape) (ts : List Tape) :
 
 /-- The coded input cell at position `z`: `some 0` at `0`, `some (a + 1)` for the input symbol `a`
 and blank elsewhere. -/
-private def inCell (x : List ℕ) (z : ℤ) : Option ℕ :=
+@[expose] def inCell (x : List ℕ) (z : ℤ) : Option ℕ :=
   if z = 0 then some 0 else if 0 < z then x[(z - 1).toNat]?.map (· + 1) else none
 
 private lemma inSym_inCell (x : List ℕ) (p : ℕ) : inSym (inCell x p) = inputSymbol x p := by
@@ -338,18 +319,18 @@ private lemma moveIn_eq (i : Tape) {P p : ℕ} (hP : P = 0 ∨ P = 1) (hPp : P =
 /-! ### Windows agreeing with tapes -/
 
 /-- An abstract tape: its cells by absolute position, and the position of its head. -/
-private abbrev ATape := (ℤ → Option ℕ) × ℤ
+abbrev ATape := (ℤ → Option ℕ) × ℤ
 
 /-- The window `W`, with its head at the head of `F`, agrees with `F` within distance `n` of the
 head. -/
-private def Agr (n : ℕ) (W : Tape) (F : ATape) : Prop :=
+@[expose] def Agr (n : ℕ) (W : Tape) (F : ATape) : Prop :=
   ∀ z, F.2 - n ≤ z → z ≤ F.2 + n → cellAt W (z - F.2) = F.1 z
 
 /-- A run of `n` steps took the window `W` agreeing with `F` to `W'`, and the tape `F` to `F'`: the
 head moved by at most `n`, the cells of `F` within distance `n` of its head are mirrored in `W'`,
 the other cells of `F` and `W` are unchanged, and lists of `W` long enough for the run keep their
 place. -/
-private structure Tr (n : ℕ) (W : Tape) (F : ATape) (W' : Tape) (F' : ATape) : Prop where
+structure Tr (n : ℕ) (W : Tape) (F : ATape) (W' : Tape) (F' : ATape) : Prop where
   le_head : F.2 - n ≤ F'.2
   head_le : F'.2 ≤ F.2 + n
   real : ∀ z, z < F.2 - n ∨ F.2 + n < z → F'.1 z = F.1 z
@@ -363,11 +344,11 @@ private def absApply (F : ATape) (a : Option (Option ℕ) × SignType) : ATape :
   (fun z => if z = F.2 then a.1.getD (F.1 z) else F.1 z, F.2 + a.2)
 
 /-- A work tape as an abstract tape. -/
-private def realView (t : Tape) : ATape := (fun z => cellAt t (z - t.head), t.head)
+@[expose] def realView (t : Tape) : ATape := (fun z => cellAt t (z - t.head), t.head)
 
 private lemma realView_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
     realView (t.apply a) = absApply (realView t) a := by
-  simp only [realView, absApply, head_apply]
+  simp only [realView, absApply, Tape.head_apply]
   congr 1 with z : 1
   exact cellAt_apply t a t.head z
 
@@ -395,10 +376,10 @@ private lemma Agr.mono {n m : ℕ} {W : Tape} {F : ATape} (h : Agr n W F) (hmn :
     Agr m W F :=
   fun z h1 h2 => h z (by omega) (by omega)
 
-private lemma Agr.cut {r : ℕ} {W : Tape} {F : ATape} (h : Agr r W F) : Agr r (cut r W) F :=
+lemma Agr.cut {r : ℕ} {W : Tape} {F : ATape} (h : Agr r W F) : Agr r (cut r W) F :=
   fun z h1 h2 => (cellAt_cut r W (z - F.2)).trans ((ite_eq_left (by omega)).trans (h z h1 h2))
 
-private lemma tr_paste {r : ℕ} {O I : Tape} {F F' : ATape} (hT : Tr r (cut r O) F I F')
+lemma tr_paste {r : ℕ} {O I : Tape} {F F' : ATape} (hT : Tr r (cut r O) F I F')
     {lo hi : ℤ} (hO : ∀ z, lo ≤ z → z ≤ hi → cellAt O (z - F.2) = F.1 z) :
     (∀ z, lo ≤ z → z ≤ hi → cellAt (paste r O I) (z - F'.2) = F'.1 z) ∧
     (∀ z, z < F.2 - r ∨ F.2 + r < z → cellAt (paste r O I) (z - F'.2) = cellAt O (z - F.2)) ∧
@@ -463,11 +444,11 @@ private lemma exists_getElem?_of_length {α β : Type} {l : List α} {l' : List 
   have : k < l.length := (List.getElem?_eq_some_iff.1 hk).1
   exact ⟨l'[k], List.getElem?_eq_getElem (by omega)⟩
 
-private lemma length_restore (r : ℕ) (o i : Win) :
+lemma length_restore (r : ℕ) (o i : Win) :
     (restore r o i).2.length = min o.2.length i.2.length :=
   List.length_zipWith
 
-private lemma getElem?_extract {r k : ℕ} {w : Win} {W : Tape} (h : w.2[k]? = some W) :
+lemma getElem?_extract {r k : ℕ} {w : Win} {W : Tape} (h : w.2[k]? = some W) :
     (extract r w).2[k]? = some (cut r W) := by
   simp [extract, h]
 
@@ -476,7 +457,7 @@ private lemma getElem?_restore {r k : ℕ} {o i : Win} {W I : Tape} (hW : o.2[k]
   simp [restore, List.getElem?_zipWith, hW, hI]
 
 /-- `n` steps from `c`, collecting the emitted symbols. -/
-private def run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) : SCfg × List ℕ :=
+@[expose] def run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) : SCfg × List ℕ :=
   (stepOut d x)^[n] (c, [])
 
 private lemma iterate_stepOut (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (o : List ℕ) :
@@ -487,7 +468,7 @@ private lemma iterate_stepOut (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (o 
     dsimp only [run]
     simp [Function.iterate_succ_apply, stepOut, ih]
 
-private lemma run_add (d : Desc) (x : List ℕ) (m n : ℕ) (c : SCfg) :
+lemma run_add (d : Desc) (x : List ℕ) (m n : ℕ) (c : SCfg) :
     run d x (m + n) c = ((run d x n (run d x m c).1).1,
       (run d x m c).2 ++ (run d x n (run d x m c).1).2) := by
   change (stepOut d x)^[m + n] (c, []) = _
@@ -504,26 +485,27 @@ private lemma length_workTapes_run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg
     rw [step_eq_stepWith, stepWith_eq, length_applyTapes_eq, ih]
 
 /-- A configuration as abstract tapes: the coded input, then the work tapes. -/
-private def view (x : List ℕ) (c : SCfg) : List ATape :=
+@[expose] def view (x : List ℕ) (c : SCfg) : List ATape :=
   (inCell x, (c.inputPos : ℤ)) :: c.workTapes.map realView
 
-private lemma length_view_run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) :
+lemma length_view_run (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) :
     (view x (run d x n c).1).length = (view x c).length := by
   simp [view, length_workTapes_run]
 
 /-- **Correctness of the windowed simulation.** If every window agrees with its tape within
 distance `n` of the head, then `n` windowed steps emit the symbols and reach the state of `n`
 steps, and the windows keep agreeing with the tapes. -/
-private theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
+theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
     w.1 = c.state → w.2.length = (view x c).length →
     (∀ (k : ℕ) W F, w.2[k]? = some W → (view x c)[k]? = some F → Agr n W F) →
-    (sim d n w).2 = (run d x n c).2 ∧ (sim d n w).1.1 = (run d x n c).1.state ∧
-    (sim d n w).1.2.length = w.2.length ∧
+    (sim d n w).2 = (run d x n c).2 ∧ (sim d n w).1.state = (run d x n c).1.state ∧
+    (sim d n w).1.tapes.length = w.2.length ∧
     ∀ (k : ℕ) W F W' F', w.2[k]? = some W → (view x c)[k]? = some F →
-      (sim d n w).1.2[k]? = some W' →
+      (sim d n w).1.tapes[k]? = some W' →
       (view x (run d x n c).1)[k]? = some F' → Tr n W F W' F' := by
   intro c w
   revert c
+  simp only [Win.state, Win.tapes]
   fun_induction sim d n w with
   | case1 w => -- 0 steps
     intro c hq _ hagr
@@ -602,7 +584,7 @@ private theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w
         (t₂ k _ F₁ J F' (getElem?_extract (getElem?_restore hW hI)) hF₁ hJ hF')
 
 /-- The input window of `initWin` agrees with the coded input everywhere. -/
-private lemma cellAt_initWin_input (x : List ℕ) (z : ℤ) :
+lemma cellAt_initWin_input (x : List ℕ) (z : ℤ) :
     cellAt ⟨0, [some 0], x.map fun a => some (a + 1)⟩ (z - (1 : ℕ)) = inCell x z := by
   rcases lt_trichotomy z 0 with hz | rfl | hz
   · rw [cellAt_of_neg _ (by omega), List.getD_eq_default _ _ (by simp; omega)]

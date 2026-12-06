@@ -142,7 +142,7 @@ private theorem delHitPrepGenProg_step {c U V w n_max base b : ℕ}
   have hc0 := CostBoundedStep.of (readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep)
   simp only [getBktField] at hc0
   obtain ⟨h1, h2, h3, h4⟩ := readRebActiveBGenProg_spec henv hrep (b := b) (s := s)
-  exact .mono (.bind hc0 <| .bind ⟨h1, h2, h3, h4⟩ (.pure _ _)) (by decide)
+  exact .mono (.bind hc0 <| .bind ⟨h1, h2, h3, h4⟩ (.pure _ _))
 
 /-- Hit branch of `fastDeleteBodyGenProg` once `fastFindLoc = some loc_del`
 (`d = ((((wp, base), b), loc_del), u_val)`). -/

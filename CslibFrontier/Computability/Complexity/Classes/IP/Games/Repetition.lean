@@ -205,7 +205,7 @@ theorem computableInPolyTime_repeatMsg {γ : Type} {enc : α ↪ List Bool} {enc
         (fun i => fun j' p' => msg (a x, BitString.listRow (ρ x) i (c x), j', p'))
         (j x) (p x))
       encIn encBits := by
-  have hx1 : ComputableInPolyTime (fun y : γ × ℕ => y.1) (encPair encIn encUnary) encIn := .fst _ _
+  have hx1 : ComputableInPolyTime (fun y : γ × ℕ => y.1) (encProd encIn encUnary) encIn := .fst _ _
   have htake := ComputableInPolyTime.listTakeWithInput (hg.comp hx1) (hj.comp hx1)
   have hcopy := computableInPolyTime_copyTranscript (hT.comp hx1) (.snd _ _) htake (hp.comp hx1)
   have hlen := computableInPolyTime_moveLength (hg.comp hx1) (hj.comp hx1)
@@ -233,7 +233,7 @@ theorem computableInPolyTime_repeatDec {γ : Type} {enc : α ↪ List Bool} {enc
       (fun x => repeatDec (T x) (g x)
         (fun i t => dec (a x, BitString.listRow (ρ x) i (c x), t)) (w x))
       encIn encBool := by
-  have hx1 : ComputableInPolyTime (fun y : γ × ℕ => y.1) (encPair encIn encUnary) encIn := .fst _ _
+  have hx1 : ComputableInPolyTime (fun y : γ × ℕ => y.1) (encProd encIn encUnary) encIn := .fst _ _
   have hcopy := computableInPolyTime_copyTranscript (hT.comp hx1) (.snd _ _) (hg.comp hx1)
     (hw.comp hx1)
   have hrow := ComputableInPolyTime.bitsRowWithInput (hρ.comp hx1) (.snd _ _) (hc.comp hx1)

@@ -42,6 +42,7 @@ bounds; a computational certificate must also account for the encoded sizes of k
 * `RandomOracle.run_interpret_answer_complete`: eager/lazy equivalence of the result and table.
 * `RandomOracle.uniform_interpret_eq_lazy`: replace a uniformly sampled function by a lazy oracle.
 * `RandomOracle.run_interpret_memoize`: association-list implementation with joint state semantics.
+* `RandomOracle.length_le_of_mem_support_memoize`: one memoized call adds at most one cache entry.
 * `RandomOracle.memoize_cache_bounds`: query bounds control cache growth and entry provenance.
 
 ## References
@@ -102,6 +103,17 @@ theorem mem_support_memoize_iff (distribution : Query → PMF Value)
   rcases result with ⟨value, next⟩
   cases h : cache.lookup key <;>
     simp [memoize, h, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind, Prod.ext_iff, eq_comm]
+
+/-- Each memoized call increases the length of the cache by at most one. -/
+theorem length_le_of_mem_support_memoize (distribution : Query → PMF Value)
+    (key : Query) (cache : List (Query × Value)) {result : Value × List (Query × Value)}
+    (hresult : result ∈ (memoize distribution key cache).support) :
+    result.2.length ≤ cache.length + 1 := by
+  rcases (mem_support_memoize_iff distribution key cache result).mp hresult with
+    ⟨_, hnext⟩ | ⟨_, _, hnext⟩
+  · rw [hnext]
+    exact Nat.le_succ _
+  · rw [hnext, List.length_cons]
 
 /-- A memoized sampler preserves any property of its key-value entries and returns a value with
 that property at the requested key. Cache keys need not be unique. -/

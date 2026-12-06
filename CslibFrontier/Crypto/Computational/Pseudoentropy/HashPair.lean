@@ -177,7 +177,7 @@ theorem conditionalEntropy_joint_le {n count : ℕ} [NeZero count]
 
 /-- Self-delimiting encoding of the five public fields. -/
 def wordObservation (image : List Bool) (index : ℕ) (matrix digest query : List Bool) : List Bool :=
-  encPair encBits (encPair encUnary (encPair encBits (encPair encBits encBits)))
+  encProd encBits (encProd encUnary (encProd encBits (encProd encBits encBits)))
     (image, index, matrix, digest, query)
 
 /-- Assemble the public fields using the ordinary tuple encoding. -/
@@ -214,8 +214,8 @@ noncomputable def sample (f : List Bool → List Bool) (n : ℕ) : ProbComp (Lis
 @[program_certificate]
 theorem isPPTOn_sample (f : List Bool → List Bool)
     (hf : ComputableInPolyTime f encBits encBits) :
-    IsPPTOn encUnary (encPair encBits encBool) (sample f) :=
-  let e1 := encPair encUnary encUnary; let e2 := encPair e1 encBits; let e3 := encPair e2 encBits
+    IsPPTOn encUnary (encProd encBits encBool) (sample f) :=
+  let e1 := encProd encUnary encUnary; let e2 := encProd e1 encBits; let e3 := encProd e2 encBits
   let p0 := ComputableInPolyTime.fst e3 encBits; let p1 := p0.trans (.fst e2 encBits)
   let q0 := ComputableInPolyTime.fst encUnary encUnary
   let q1 := ComputableInPolyTime.fst e1 encBits

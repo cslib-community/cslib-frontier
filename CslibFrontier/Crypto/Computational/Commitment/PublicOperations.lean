@@ -58,11 +58,11 @@ structure PublicOperations {Key : Type} (S : CommitmentScheme Key) where
   /-- Deterministic evaluation is polynomial-time in the public key, message and randomness word. -/
   commit_polyTime : ComputableInPolyTime
     (fun ((k, msg, r) : Key × List Bool × List Bool) => commit k msg r)
-    (encPair S.encodeKey (encPair encBits encBits)) (encPair encBits encBits)
+    (encProd S.encodeKey (encProd encBits encBits)) (encProd encBits encBits)
   /-- Verification is polynomial-time in the public key, message, commitment and opening words. -/
   verify_polyTime : ComputableInPolyTime
     (fun ((k, msg, c, o) : Key × List Bool × List Bool × List Bool) => S.verify k msg c o)
-    (encPair S.encodeKey (encPair encBits (encPair encBits encBits))) encBool
+    (encProd S.encodeKey (encProd encBits (encProd encBits encBits))) encBool
 
 namespace PublicOperations
 
@@ -76,7 +76,7 @@ theorem computableInPolyTime_commit (ops : S.PublicOperations)
     (hmessage : ComputableInPolyTime message input encBits)
     (hcoins : ComputableInPolyTime coins input encBits) :
     ComputableInPolyTime (fun a => ops.commit (key a) (message a) (coins a))
-      input (encPair encBits encBits) :=
+      input (encProd encBits encBits) :=
   ops.commit_polyTime.comp (hkey.prod (hmessage.prod hcoins))
 
 /-- Compose the scheme's verifier with efficient producers of its full encoded input. -/

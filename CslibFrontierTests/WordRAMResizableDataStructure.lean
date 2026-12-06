@@ -403,14 +403,11 @@ private theorem rDemonicExec_exists_bounded {B : Basis} {r w L_peak T : ℕ}
     exact ⟨_, hp _ hg, hx.grow hfit hg⟩
   | shrink _ hk hp => exact ⟨_, hp, hx.shrink hk⟩
   | rand _ _ hp => exact ⟨_, hp 0 (Nat.zero_le _), hx.set (fits_zero w)⟩
-  | seq _ _ ih₁ ih₂ =>
+  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
     obtain ⟨y₁, hy₁, hb₁⟩ := ih₁ hx
     exact ih₂ y₁ hy₁ hb₁
   | branch_pos _ _ ih | branch_neg _ _ ih => exact ih hx
-  | loop_exit _ _ hp => exact ⟨_, hp, hx⟩
-  | loop_iter _ _ _ ihb ihl =>
-    obtain ⟨y₁, hy₁, hb₁⟩ := ihb hx
-    exact ihl y₁ hy₁ hb₁
+  | skip _ hp | loop_exit _ _ hp | loopUntil_exit _ _ hp => exact ⟨_, hp, hx⟩
   | mono _ _ hPQ ih =>
     obtain ⟨y, hy, hb⟩ := ih hx
     exact ⟨y, hPQ y hy, hb⟩

@@ -45,53 +45,6 @@ private def fcomValid {E : Type} : ValComState E → Prop
   | .idle => True
   | .active _ ph => ph.openDelivered = true → ph.opened = true ∧ ph.recDelivered = true
 
-private theorem fcomValid_applyOpen {E : Type} {fc : ValComState E} (h : fcomValid fc) :
-    fcomValid (ValComState.applyOpen fc) := by
-  cases fc with
-  | idle => trivial
-  | active e ph =>
-    simp only [ValComState.applyOpen, fcomValid] at h ⊢
-    intro hop; exact ⟨trivial, (h hop).2⟩
-
-private theorem fcomValid_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
-    {fc : ValComState E} (h : fcomValid fc) :
-    fcomValid (ValComState.stepInput sender i cx fc).2 := by
-  dsimp only [ValComState.stepInput]
-  split_ifs
-  · cases cx with
-    | commit v => cases fc <;> [simp [ValComState.committed, fcomValid]; exact h]
-    | openCom => exact fcomValid_applyOpen h
-    | query => exact h
-  · cases cx <;> exact h
-
-private theorem fcomValid_stepBackdoor {E : Type} (bq : CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomValid fc) : fcomValid (ValComState.stepBackdoor bq fc).2 := by
-  cases fc with
-  | idle => cases bq <;> simp [ValComState.stepBackdoor, ValComState.applyDeliverCommit,
-      ValComState.applyDeliverOpen, fcomValid]
-  | active e ph =>
-    cases bq with
-    | query => exact h
-    | deliverCommit =>
-      simp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit, fcomValid] at h ⊢
-      intro hop; exact ⟨(h hop).1, trivial⟩
-    | deliverOpen =>
-      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
-      by_cases hbo : (ph.opened && ph.recDelivered) = true
-      · simp only [hbo, ↓reduceIte, fcomValid]
-        intro _; exact Bool.and_eq_true _ _ |>.mp hbo
-      · simp only [hbo, Bool.false_eq_true, ↓reduceIte]; exact h
-
-private theorem fcomValid_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
-    (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) {fc : ValComState E}
-    (h : fcomValid fc) : fcomValid (ValComState.stepRouted sender C rq fc).2 := by
-  rcases rq with ⟨i, cx⟩ | bq
-  · dsimp only [ValComState.stepRouted]
-    split_ifs
-    · exact fcomValid_stepInput sender i cx h
-    · exact h
-  · exact fcomValid_stepBackdoor bq h
-
 public section
 
 /-! ### Shared Hop 1 (`Real → RealNorm`, exact `0` error for any `C` with `0 ∉ C`) -/
@@ -218,80 +171,51 @@ private def fcomChallenge {E : Type} (e₀ : E) : ValComState E → E
   | .idle => e₀
   | .active e _ => e
 
-private theorem fcomRecDel_applyOpen {E : Type} {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomRecDel (ValComState.applyOpen fc) := by
-  cases fc <;> simp_all [ValComState.applyOpen, fcomRecDel]
+private def fcomStepPres {E : Type} (e₀ : E) (fc fc' : ValComState E) : Prop :=
+  (fcomValid fc → fcomValid fc') ∧
+  (fcomRecDel fc → fcomRecDel fc' ∧ fcomChallenge e₀ fc' = fcomChallenge e₀ fc)
 
-private theorem fcomRecDel_stepInput {E : Type} (sender i : Fin 2) (cx : ValComInput E)
-    {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomRecDel (ValComState.stepInput sender i cx fc).2 := by
+private theorem fcomStepPres_applyOpen {E : Type} (e₀ : E) (fc : ValComState E) :
+    fcomStepPres e₀ fc (ValComState.applyOpen fc) := by
+  cases fc with
+  | idle => exact ⟨id, False.elim⟩
+  | active _ _ => exact ⟨fun h hop => ⟨rfl, (h hop).2⟩, fun h => ⟨h, rfl⟩⟩
+
+private theorem fcomStepPres_stepInput {E : Type} (e₀ : E) (sender i : Fin 2)
+    (cx : ValComInput E) (fc : ValComState E) :
+    fcomStepPres e₀ fc (ValComState.stepInput sender i cx fc).2 := by
   dsimp only [ValComState.stepInput]
   split_ifs
   · cases cx with
-    | commit _ => cases fc <;> [exact h.elim; exact h]
-    | openCom => exact fcomRecDel_applyOpen h
-    | query => exact h
-  · cases cx <;> exact h
+    | commit _ => cases fc with
+      | idle => exact ⟨fun _ hop => by simp at hop, False.elim⟩
+      | active _ _ => exact ⟨id, fun h => ⟨h, rfl⟩⟩
+    | openCom => exact fcomStepPres_applyOpen e₀ fc
+    | query => exact ⟨id, fun h => ⟨h, rfl⟩⟩
+  · cases cx <;> exact ⟨id, fun h => ⟨h, rfl⟩⟩
 
-private theorem fcomRecDel_stepBackdoor {E : Type} (bq : CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomRecDel fc) : fcomRecDel (ValComState.stepBackdoor bq fc).2 := by
-  cases fc with
-  | idle => exact h.elim
-  | active _ _ =>
-    cases bq with
-    | query => exact h
-    | deliverCommit => rfl
-    | deliverOpen =>
-      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
-      split_ifs <;> exact h
-
-private theorem fcomRecDel_stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
-    (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) {fc : ValComState E}
-    (h : fcomRecDel fc) : fcomRecDel (ValComState.stepRouted sender C rq fc).2 := by
-  rcases rq with ⟨i, cx⟩ | bq
-  · dsimp only [ValComState.stepRouted]
-    split_ifs
-    · exact fcomRecDel_stepInput sender i cx h
-    · exact h
-  · exact fcomRecDel_stepBackdoor bq h
-
-private theorem fcomChallenge_applyOpen {E : Type} (e₀ : E) {fc : ValComState E}
-    (h : fcomRecDel fc) : fcomChallenge e₀ (ValComState.applyOpen fc) = fcomChallenge e₀ fc := by
-  cases fc <;> simp_all [ValComState.applyOpen, fcomRecDel, fcomChallenge]
-
-private theorem fcomChallenge_stepInput {E : Type} (e₀ : E) (sender i : Fin 2)
-    (cx : ValComInput E) {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (ValComState.stepInput sender i cx fc).2 = fcomChallenge e₀ fc := by
-  dsimp only [ValComState.stepInput]
-  split_ifs
-  · cases cx with
-    | commit _ => cases fc <;> [exact h.elim; rfl]
-    | openCom => exact fcomChallenge_applyOpen e₀ h
-    | query => rfl
-  · cases cx <;> rfl
-
-private theorem fcomChallenge_stepBackdoor {E : Type} (e₀ : E) (bq : CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (ValComState.stepBackdoor bq fc).2 = fcomChallenge e₀ fc := by
-  cases fc with
-  | idle => exact h.elim
-  | active _ _ =>
-    cases bq with
-    | query | deliverCommit => rfl
-    | deliverOpen =>
-      simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen]
-      split_ifs <;> rfl
-
-private theorem fcomChallenge_stepRouted {E : Type} (e₀ : E) (sender : Fin 2)
+private theorem fcomStepPres_stepRouted {E : Type} (e₀ : E) (sender : Fin 2)
     (C : Finset (Fin 2)) (rq : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
-    {fc : ValComState E} (h : fcomRecDel fc) :
-    fcomChallenge e₀ (ValComState.stepRouted sender C rq fc).2 = fcomChallenge e₀ fc := by
+    (fc : ValComState E) :
+    fcomStepPres e₀ fc (ValComState.stepRouted sender C rq fc).2 := by
   rcases rq with ⟨i, cx⟩ | bq
   · dsimp only [ValComState.stepRouted]
     split_ifs
-    · exact fcomChallenge_stepInput e₀ sender i cx h
-    · rfl
-  · exact fcomChallenge_stepBackdoor e₀ bq h
+    · exact fcomStepPres_stepInput e₀ sender i cx fc
+    · exact ⟨id, fun h => ⟨h, rfl⟩⟩
+  · cases fc with
+    | idle => cases bq <;> exact ⟨id, False.elim⟩
+    | active _ ph =>
+      cases bq with
+      | query => exact ⟨id, fun h => ⟨h, rfl⟩⟩
+      | deliverCommit => exact ⟨fun h hop => ⟨(h hop).1, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+      | deliverOpen =>
+        simp only [ValComState.stepRouted, ValComState.stepBackdoor, ValComState.applyDeliverOpen]
+        by_cases hbo : (ph.opened && ph.recDelivered) = true
+        · simp only [hbo, ↓reduceIte]
+          exact ⟨fun _ _ => Bool.and_eq_true _ _ |>.mp hbo, fun h => ⟨h, rfl⟩⟩
+        · simp only [hbo, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨id, fun h => ⟨h, rfl⟩⟩
 
 variable {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
 
@@ -313,14 +237,25 @@ private def invNormReal {κ : ℕ} : RealState cfg κ → Prop
     | .sentCommit _ _ _ _ => fcomRecDel fc
     | _ => True
 
-private theorem normProver_of_eq_fcomChallenge (κ : ℕ) (e₀ : E) {fc fc' : ValComState E}
-    {p : ZKProverState W X T (cfg.proto κ).State Z}
-    (hp : match p with | .sentCommit _ _ _ _ => fcomRecDel fc | _ => True)
-    (heq : fcomRecDel fc → fcomChallenge e₀ fc' = fcomChallenge e₀ fc) :
+private theorem fcomStepPres_inv_and_norm (κ : ℕ) (e₀ : E) {fc fc' : ValComState E}
+    (hstep : fcomStepPres e₀ fc fc') {p : ZKProverState W X T (cfg.proto κ).State Z}
+    (v' : ZKVerifierState X T E) (hfc : fcomValid fc)
+    (hp : match p with | .sentCommit _ _ _ _ => fcomRecDel fc | _ => True) :
+    invNormReal cfg ((p, v'), fc') ∧
     normProver cfg κ e₀ fc' p = normProver cfg κ e₀ fc p := by
-  cases p with
-  | idle | ready _ _ | sentResp _ _ _ => rfl
-  | sentCommit x w t st => simp only [normProver, heq hp]
+  refine ⟨⟨hstep.1 hfc, ?_⟩, ?_⟩
+  · cases p with
+    | idle | ready _ _ | sentResp _ _ _ => trivial
+    | sentCommit _ _ _ _ => exact (hstep.2 hp).1
+  · cases p with
+    | idle | ready _ _ | sentResp _ _ _ => rfl
+    | sentCommit _ _ _ _ => simp only [normProver, (hstep.2 hp).2]
+
+private theorem simPureStep {α S S' : Type} {inv : S → Prop} {rep : S → S'}
+    {a : α} {s' : S} {t' : S'} (hs' : inv s') (hrep : rep s' = t') :
+    (∀ x ∈ (PMF.pure (a, s')).support, inv x.2) ∧
+    (PMF.pure (a, s')).map (Prod.map id rep) = PMF.pure (a, t') :=
+  ⟨fun _ hx => by rw [PMF.mem_support_pure_iff] at hx; subst hx; exact hs', by simp [hrep]⟩
 
 private theorem ensureProverCommitPMF_norm (κ : ℕ) (e₀ : E)
     (hcom : (cfg.proto κ).CommitRealizedBy (cfg.sampleCommit κ))
@@ -338,13 +273,10 @@ private theorem ensureProverCommitPMF_norm (κ : ℕ) (e₀ : E)
     | active e ph =>
       rcases ph with ⟨op, recDel, openDel⟩
       cases recDel
-      · have hop : openDel = false := by
-          cases openDel with
-          | false => rfl
-          | true => exact (Bool.false_ne_true (hfc rfl).2).elim
-        subst hop
-        simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver,
-          ValComState.receiverView]
+      · cases openDel
+        · simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver,
+            ValComState.receiverView]
+        · exact (Bool.false_ne_true (hfc rfl).2).elim
       · cases openDel <;>
           simp [ensureProverCommitPMF, ensureProverCommitNormPMF, normProver,
             ValComState.receiverView, PMF.map_comp, Function.comp_def, SigmaProtocol.transcript,
@@ -359,33 +291,31 @@ private theorem ensureProverCommitPMF_support_inv (κ : ℕ)
     match mp.2 with | .sentCommit _ _ _ _ => fcomRecDel fc | _ => True := by
   cases p with
   | idle | sentResp _ _ _ =>
-    simp only [ensureProverCommitPMF, PMF.mem_support_pure_iff] at hmem
-    subst hmem; trivial
+    simp only [ensureProverCommitPMF, PMF.mem_support_pure_iff] at hmem; subst hmem; trivial
   | sentCommit _ _ _ _ =>
-    simp only [ensureProverCommitPMF, PMF.mem_support_pure_iff] at hmem
-    subst hmem; exact hp
+    simp only [ensureProverCommitPMF, PMF.mem_support_pure_iff] at hmem; subst hmem; exact hp
   | ready x w =>
     simp only [ensureProverCommitPMF] at hmem
     cases fc with
     | idle =>
-      simp only [ValComState.receiverView, PMF.mem_support_pure_iff] at hmem
-      subst hmem; trivial
+      simp only [ValComState.receiverView, PMF.mem_support_pure_iff] at hmem; subst hmem; trivial
     | active e ph =>
       cases hop : ph.openDelivered <;> cases hrec : ph.recDelivered
       · simp only [ValComState.receiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
-          PMF.mem_support_pure_iff] at hmem
-        subst hmem; trivial
+          PMF.mem_support_pure_iff] at hmem; subst hmem; trivial
       · simp only [ValComState.receiverView, hop, hrec, Bool.false_eq_true, ↓reduceIte,
           PMF.mem_support_map_iff] at hmem
-        rcases hmem with ⟨ts, _, rfl⟩; exact hrec
+        rcases hmem with ⟨_, _, rfl⟩; exact hrec
       · exact (Bool.false_ne_true (hrec ▸ (hfc hop).2)).elim
       · simp only [ValComState.receiverView, hop, ↓reduceIte, PMF.mem_support_map_iff] at hmem
-        rcases hmem with ⟨ts, _, rfl⟩; exact hrec
+        rcases hmem with ⟨_, _, rfl⟩; exact hrec
 
 private theorem ensureProverRespVal_norm (κ : ℕ) (e₀ : E)
     {p : ZKProverState W X T (cfg.proto κ).State Z} {fc : ValComState E} :
-    Prod.map id (normProver cfg κ e₀ fc) (ensureProverRespVal cfg κ p fc) =
-      ensureProverRespNormVal (normProver cfg κ e₀ fc p) fc := by
+    (ensureProverRespVal cfg κ p fc).1 =
+      (ensureProverRespNormVal (normProver cfg κ e₀ fc p) fc).1 ∧
+    normProver cfg κ e₀ fc (ensureProverRespVal cfg κ p fc).2 =
+      (ensureProverRespNormVal (normProver cfg κ e₀ fc p) fc).2 := by
   cases p with
   | idle | ready _ _ | sentResp _ _ _ =>
     simp [ensureProverRespVal, ensureProverRespNormVal, normProver]
@@ -401,18 +331,6 @@ private theorem ensureProverRespVal_norm (κ : ℕ) (e₀ : E)
       · simp [ensureProverRespVal, ensureProverRespNormVal, normProver, ValComState.receiverView,
           hop, fcomChallenge]
 
-private theorem ensureProverRespVal_norm_fst (κ : ℕ) (e₀ : E)
-    (p : ZKProverState W X T (cfg.proto κ).State Z) (fc : ValComState E) :
-    (ensureProverRespVal cfg κ p fc).1 =
-      (ensureProverRespNormVal (normProver cfg κ e₀ fc p) fc).1 := by
-  simpa using congrArg Prod.fst (ensureProverRespVal_norm cfg κ e₀ (p := p) (fc := fc))
-
-private theorem ensureProverRespVal_norm_snd (κ : ℕ) (e₀ : E)
-    (p : ZKProverState W X T (cfg.proto κ).State Z) (fc : ValComState E) :
-    normProver cfg κ e₀ fc (ensureProverRespVal cfg κ p fc).2 =
-      (ensureProverRespNormVal (normProver cfg κ e₀ fc p) fc).2 := by
-  simpa using congrArg Prod.snd (ensureProverRespVal_norm cfg κ e₀ (p := p) (fc := fc))
-
 private theorem ensureProverRespVal_inv (κ : ℕ)
     {p : ZKProverState W X T (cfg.proto κ).State Z} {fc : ValComState E}
     (hp : match p with | .sentCommit _ _ _ _ => fcomRecDel fc | _ => True) :
@@ -423,8 +341,9 @@ private theorem ensureProverRespVal_inv (κ : ℕ)
   | idle | ready _ _ | sentResp _ _ _ => trivial
   | sentCommit _ _ _ _ =>
     simp only [ensureProverRespVal]
-    cases ValComState.receiverView fc <;> try exact hp
-    rename_i rv; cases rv <;> [exact hp; trivial]
+    cases ValComState.receiverView fc with
+    | none => exact hp
+    | some rv => cases rv <;> [exact hp; trivial]
 
 /-- Shared Hop 1 (`Real → RealNorm`): for every static corruption set `C` and any fallback
 challenge `e₀ : E`, replacing `realStep` with `realNormStep` leaves the program output distribution
@@ -440,160 +359,119 @@ public theorem runWith_real_eq_realNorm [DecidableRel cfg.rel] [DecidableEq X] [
       (∀ x ∈ (realStep cfg κ C q s).support, invNormReal cfg x.2) ∧
       (realStep cfg κ C q s).map (Prod.map id (normRealState cfg κ e₀)) =
         realNormStep cfg κ C q (normRealState cfg κ e₀ s) := by
-    intro q ⟨⟨p, v⟩, fc⟩ ⟨hfc, hp⟩
-    rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | (oq | rq))
+    intro q ⟨⟨p, v⟩, fc⟩ hinv
+    rcases hinv with ⟨hfc, hp⟩
+    rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
     · dsimp only [realStep, realNormStep, normRealState]
       by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-        exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+      · simp only [hi, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
       · by_cases hi0 : i = 0
-        · subst hi0
-          simp only [hi, ↓reduceIte]
-          cases inp <;> cases p <;> dsimp only
-          all_goals try exact ⟨fun _ hx => by
-            rw [PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨hfc, hp⟩,
-            by simp [normRealState, normProver]⟩
-          · rename_i x w; by_cases hR : cfg.rel w x
-            · simp only [hR, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map, normProver,
-                invNormReal]
-              exact ⟨fun _ hx => by subst hx; exact ⟨hfc, trivial⟩, rfl⟩
-            · simp only [hR, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map, normProver,
-                invNormReal]
-              exact ⟨fun _ hx => by subst hx; exact ⟨hfc, trivial⟩, rfl⟩
+        · subst hi0; simp only [hi, ↓reduceIte]
+          cases inp with
+          | query => exact simPureStep ⟨hfc, hp⟩ rfl
+          | prove x w => cases p with
+            | ready _ _ | sentCommit _ _ _ _ | sentResp _ _ _ =>
+              exact simPureStep ⟨hfc, hp⟩ (by simp [normRealState, normProver])
+            | idle => by_cases hR : cfg.rel w x <;> simp only [normProver, hR, ↓reduceIte] <;>
+                exact simPureStep ⟨hfc, trivial⟩ rfl
         · simp only [hi, hi0, ↓reduceIte]
-          cases inp <;> cases v
-          all_goals try exact ⟨fun _ hx => by
-            rw [PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨hfc, hp⟩,
-            by simp [normRealState, normProver]⟩
-          · rename_i ox; cases ox <;>
-              exact ⟨fun _ hx => by
-                rw [PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨hfc, hp⟩,
-                by simp [normRealState, normProver]⟩
-    · simp only [realStep, realNormStep, normRealState, PMF.mem_support_pure_iff, PMF.pure_map]
-      exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+          cases inp with
+          | prove _ _ => exact simPureStep ⟨hfc, hp⟩ rfl
+          | query => cases v with
+            | idle | committed _ | opened _ _ _ => exact simPureStep ⟨hfc, hp⟩ rfl
+            | done ox => cases ox <;> exact simPureStep ⟨hfc, hp⟩ rfl
+    · dsimp only [realStep, realNormStep, normRealState]; exact simPureStep ⟨hfc, hp⟩ rfl
     · cases oq with
       | initChallenge =>
         dsimp only [realStep, realNormStep, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [h1, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+        · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
-          cases v
-          · refine ⟨fun x hx => ?_, ?_⟩
-            · rw [PMF.mem_support_map_iff] at hx
-              rcases hx with ⟨e, _, rfl⟩
-              refine ⟨fcomValid_stepInput 1 1 (.commit e) hfc, ?_⟩
-              cases p <;> try trivial
-              exact fcomRecDel_stepInput 1 1 (.commit e) hp
+          cases v with
+          | committed _ | opened _ _ _ | done _ => exact simPureStep ⟨hfc, hp⟩ rfl
+          | idle =>
+            refine ⟨fun _ hx => ?_, ?_⟩
+            · rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨e, _, rfl⟩
+              exact (fcomStepPres_inv_and_norm cfg κ e₀
+                (fcomStepPres_stepInput e₀ 1 1 (.commit e) fc) (.committed e) hfc hp).1
             · simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-              congr 1; funext e
-              have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-                (fun hr => fcomChallenge_stepInput e₀ 1 1 (.commit e) hr)
-              simp only [normRealState, hnp]
-          all_goals exact ⟨fun _ hx => by
-            rw [PMF.mem_support_pure_iff] at hx; subst hx; exact ⟨hfc, hp⟩,
-            by simp [normRealState]⟩
+              refine congrArg _ (funext fun e => ?_)
+              have hn := (fcomStepPres_inv_and_norm cfg κ e₀
+                (fcomStepPres_stepInput e₀ 1 1 (.commit e) fc) (.committed e) hfc hp).2
+              simp only [Function.comp_apply, normRealState, hn]
       | readCommit =>
         dsimp only [realStep, realNormStep, normRealState]
         by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+        · simp only [h0, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h0, ↓reduceIte]
-          refine ⟨fun x hx => ?_, ?_⟩
-          · rw [PMF.mem_support_map_iff] at hx
-            rcases hx with ⟨mp, hmp, rfl⟩
+          refine ⟨fun _ hx => ?_, ?_⟩
+          · rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨mp, hmp, rfl⟩
             exact ⟨hfc, ensureProverCommitPMF_support_inv cfg κ hfc hp hmp⟩
           · rw [← ensureProverCommitPMF_norm cfg κ e₀ hcom p hfc]
-            simp only [normRealState, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-            rfl
+            simp only [normRealState, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]; rfl
       | deliverCommit x t =>
         dsimp only [realStep, realNormStep, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [h1, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+        · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
           cases v with
+          | idle | opened _ _ _ | done _ => exact simPureStep ⟨hfc, hp⟩ rfl
           | committed e =>
             by_cases h0 : (0 : Fin 2) ∈ C
-            · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-              refine ⟨fun _ hx => ?_, ?_⟩
-              · subst hx
-                refine ⟨fcomValid_applyOpen hfc, ?_⟩
-                cases p <;> try trivial
-                exact fcomRecDel_applyOpen hp
-              · have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-                  (fun hr => fcomChallenge_applyOpen e₀ hr)
-                simp only [Prod.map_apply, id_eq, normRealState, hnp]
             · simp only [h0, ↓reduceIte]
-              refine ⟨fun y hy => ?_, ?_⟩
-              · rw [PMF.mem_support_map_iff] at hy
-                rcases hy with ⟨mp, hmp, rfl⟩
+              have ⟨hi', hn⟩ := fcomStepPres_inv_and_norm cfg κ e₀
+                (fcomStepPres_applyOpen e₀ fc) (.opened e x t) hfc hp
+              exact simPureStep hi' (by simp [normRealState, hn])
+            · simp only [h0, ↓reduceIte]
+              refine ⟨fun _ hy => ?_, ?_⟩
+              · rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨mp, hmp, rfl⟩
                 have hmp' := ensureProverCommitPMF_support_inv cfg κ hfc hp hmp
                 split_ifs
-                · refine ⟨fcomValid_applyOpen hfc, ?_⟩
-                  cases hmp2 : mp.2 <;> simp_all [fcomRecDel_applyOpen]
+                · exact (fcomStepPres_inv_and_norm cfg κ e₀ (fcomStepPres_applyOpen e₀ fc)
+                    (.opened e x t) hfc hmp').1
                 · exact ⟨hfc, hmp'⟩
-              · rw [← ensureProverCommitPMF_norm cfg κ e₀ hcom p hfc]
-                rw [PMF.map_comp, PMF.map_comp]
-                apply Cslib.Probability.PMF.map_congr_on_support
-                intro ⟨mo, p'⟩ hmp
+              · rw [← ensureProverCommitPMF_norm cfg κ e₀ hcom p hfc, PMF.map_comp, PMF.map_comp]
+                refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨mo, p'⟩ hmp => ?_
                 have hmp' := ensureProverCommitPMF_support_inv cfg κ hfc hp hmp
-                have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hmp'
-                  (fun hr => fcomChallenge_applyOpen e₀ hr)
+                have hn := (fcomStepPres_inv_and_norm cfg κ e₀ (fcomStepPres_applyOpen e₀ fc)
+                  (.opened e x t) hfc hmp').2
                 dsimp only [Function.comp_def, Prod.map_apply, id_eq]
-                split_ifs <;> simp [normRealState, hnp]
-          | idle | opened _ _ _ | done _ =>
-            simp only [PMF.mem_support_pure_iff, PMF.pure_map]
-            exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+                split_ifs <;> simp [normRealState, hn]
       | readResp =>
         dsimp only [realStep, realNormStep, normRealState]
         by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
-        · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          refine ⟨fun _ hx => by subst hx; exact ⟨hfc, ensureProverRespVal_inv cfg κ hp⟩, ?_⟩
-          simp only [Prod.map_apply, id_eq, normRealState,
-            ensureProverRespVal_norm_fst cfg κ e₀ p fc,
-            ensureProverRespVal_norm_snd cfg κ e₀ p fc]
+        · simp only [h0, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
+        · simp only [h0, ↓reduceIte]
+          obtain ⟨h1', h2'⟩ := ensureProverRespVal_norm cfg κ e₀ (p := p) (fc := fc)
+          rw [h1']
+          exact simPureStep ⟨hfc, ensureProverRespVal_inv cfg κ hp⟩ (by simp [normRealState, h2'])
       | deliverResp z =>
         dsimp only [realStep, realNormStep, normRealState]
         by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [h1, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-          exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+        · simp only [h1, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
         · simp only [h1, ↓reduceIte]
           cases v with
+          | idle | committed _ | done _ => exact simPureStep ⟨hfc, hp⟩ rfl
           | opened e x t =>
             by_cases h0 : (0 : Fin 2) ∈ C
-            · simp only [h0, ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map]
-              exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+            · simp only [h0, ↓reduceIte]; exact simPureStep ⟨hfc, hp⟩ rfl
             · simp only [h0, ↓reduceIte]
-              have h1' := ensureProverRespVal_norm_fst cfg κ e₀ p fc
-              have h2' := ensureProverRespVal_norm_snd cfg κ e₀ p fc
-              have hinvResp := ensureProverRespVal_inv cfg κ hp
+              obtain ⟨h1', h2'⟩ := ensureProverRespVal_norm cfg κ e₀ (p := p) (fc := fc)
               by_cases hz : (ensureProverRespVal cfg κ p fc).1 = some z <;>
-                (simp only [hz, ← h1', ↓reduceIte, PMF.mem_support_pure_iff, PMF.pure_map,
-                    Prod.map_apply, id_eq, normRealState, h2'];
-                  exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hinvResp⟩, trivial⟩)
-          | idle | committed _ | done _ =>
-            simp only [PMF.mem_support_pure_iff, PMF.pure_map]
-            exact ⟨fun _ hx => by subst hx; exact ⟨hfc, hp⟩, rfl⟩
+                simp only [hz, ← h1', ↓reduceIte] <;>
+                exact simPureStep ⟨hfc, ensureProverRespVal_inv cfg κ hp⟩
+                  (by simp [normRealState, h2'])
     · dsimp only [realStep, realNormStep, normRealState]
-      simp only [PMF.mem_support_pure_iff, PMF.pure_map]
-      refine ⟨fun _ hx => ?_, ?_⟩
-      · subst hx
-        refine ⟨fcomValid_stepRouted 1 C rq hfc, ?_⟩
-        cases p <;> try trivial
-        exact fcomRecDel_stepRouted 1 C rq hp
-      · have hnp := normProver_of_eq_fcomChallenge cfg κ e₀ hp
-          (fun hr => fcomChallenge_stepRouted e₀ 1 C rq hr)
-        simp only [Prod.map_apply, id_eq, normRealState, hnp]
+      have ⟨hi', hn⟩ := fcomStepPres_inv_and_norm cfg κ e₀
+        (fcomStepPres_stepRouted e₀ 1 C rq fc) v hfc hp
+      exact simPureStep hi' (by simp [normRealState, hn])
   have hmap := ProbOracleComp.runWith_map_state_of_invariant
     (oracle := realStep cfg κ C) (oracle' := realNormStep cfg κ C)
     (represent := normRealState cfg κ e₀) (invariant := invNormReal cfg)
     (fun q s hs a s' h => (hsim q s hs).1 (a, s') h) (fun q s hs => (hsim q s hs).2)
     prog ((.idle, .idle), .idle) ⟨trivial, trivial⟩
-  have hfst := congrArg (PMF.map Prod.fst) hmap
-  simpa [PMF.map_comp, Function.comp_def, normRealState, normProver] using hfst
+  simpa [PMF.map_comp, Function.comp_def, normRealState, normProver] using
+    congrArg (PMF.map Prod.fst) hmap
 
 end Helpers
 

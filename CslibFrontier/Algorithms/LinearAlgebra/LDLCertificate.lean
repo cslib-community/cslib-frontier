@@ -93,11 +93,14 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.rowDot`, `Cslib.LinearAlgebra.rowsMul`, `Cslib.LinearAlgebra.rowsMap₂`,
-  `Cslib.LinearAlgebra.rowsTrace`: operations on lists of rows that the kernel evaluates.
+* `Cslib.LinearAlgebra.rowDot`, `Cslib.LinearAlgebra.rowsMul`, `Cslib.LinearAlgebra.rowsCongr`,
+  `Cslib.LinearAlgebra.rowsMap₂`, `Cslib.LinearAlgebra.rowsLin`, `Cslib.LinearAlgebra.rowsTrace`:
+  operations on lists of rows that the kernel evaluates.
 * `Cslib.LinearAlgebra.LDLCert`: an `LDLᵀ` witness, with its factors `LDLCert.L` and `LDLCert.d`.
 * `Cslib.LinearAlgebra.LDLCert.factors`, `LDLCert.checkPosDef`, `LDLCert.checkPosSemidef`: the
   checkers, built on the lower-triangle check `LDLCert.factorsLower`.
+* `Cslib.LinearAlgebra.LDLCert.checkPosDefComputed`: the check of `≻ 0` on a witness that the
+  kernel computes itself (`LDLCert.compute`), for small matrices with large entries.
 * `Cslib.LinearAlgebra.scaledLyapunovResidual`, `Cslib.LinearAlgebra.lyapunovScale`: the
   fraction-free Lyapunov residual.
 * `Cslib.LinearAlgebra.LDLCert.factorsLyapunovResidual`: the integer check of a witness for the
@@ -111,15 +114,18 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 
 ## Main results
 
-* `Cslib.LinearAlgebra.ofLists_rowsMul`, `Cslib.LinearAlgebra.ofLists_rowsMap₂`,
-  `Cslib.LinearAlgebra.trace_ofLists`, `Cslib.LinearAlgebra.trace_mul_ofLists`,
-  `Cslib.LinearAlgebra.ofLists_lyapunovResidual`: the row operations compute the matrix ones.
+* `Cslib.LinearAlgebra.ofLists_rowsMul`, `Cslib.LinearAlgebra.ofLists_rowsCongr`,
+  `Cslib.LinearAlgebra.ofLists_rowsMap₂`, `Cslib.LinearAlgebra.ofLists_rowsLin`,
+  `Cslib.LinearAlgebra.trace_ofLists`,
+  `Cslib.LinearAlgebra.trace_mul_ofLists`, `Cslib.LinearAlgebra.ofLists_lyapunovResidual`: the row
+  operations compute the matrix ones.
 * `Cslib.LinearAlgebra.map_ofLists_scaleRow`,
   `Cslib.LinearAlgebra.map_ofLists_scaledLyapunovResidual`: integer scaling agrees with the
   rational matrices.
 * `Cslib.LinearAlgebra.LDLCert.eq_of_factors`: an accepted witness factors `M`.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_checkPosDef`,
-  `Cslib.LinearAlgebra.LDLCert.posSemidef_of_checkPosSemidef`: soundness over `ℝ`.
+  `Cslib.LinearAlgebra.LDLCert.posSemidef_of_checkPosSemidef`,
+  `Cslib.LinearAlgebra.LDLCert.posDef_of_checkPosDefComputed`: soundness over `ℝ`.
 * `Cslib.LinearAlgebra.LDLCert.exists_checkPosDef_iff`,
   `Cslib.LinearAlgebra.LDLCert.exists_checkPosSemidef_iff`: soundness and completeness, for
   matrices of `n` rows of `n` entries.
@@ -194,6 +200,15 @@ theorem ofLists_rowsMul [NonUnitalNonAssocSemiring α] (l m n : ℕ) (A B : List
   rw [rowDot_eq_sum _ (List.length_take_le _ _), ListMatrix.dotProduct_eq]
   exact Finset.sum_congr rfl fun _ _ => by simp [ofList_apply, List.getD_eq_getElem?_getD]
 
+/-- The rows of `Bᵀ * P * B` for `B` read as `n × m` and `P` as `n × n`. -/
+@[expose] def rowsCongr (n m : ℕ) (B P : List (List ℚ)) : List (List ℚ) :=
+  rowsMul m n m (ListMatrix.transpose m B) (rowsMul n n m P B)
+
+/-- `rowsCongr` computes `Bᵀ * P * B`, with no shape hypothesis on `B` or `P`. -/
+theorem ofLists_rowsCongr (n m : ℕ) (B P : List (List ℚ)) :
+    ofLists m m (rowsCongr n m B P) = (ofLists n m B)ᵀ * ofLists n n P * ofLists n m B := by
+  rw [rowsCongr, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, Matrix.mul_assoc]
+
 /-- `f` applied to corresponding entries of the first `n` entries of two lists, padded with
 zeros. -/
 @[expose] def rowMap₂ [Zero α] [Zero β] (f : α → β → γ) : ℕ → List α → List β → List γ
@@ -232,6 +247,17 @@ theorem ofLists_rowsMap₂ [Zero α] [Zero β] [Zero γ] (f : α → β → γ) 
   ext i j
   simp only [ofLists_apply, ofList_apply, of_apply, getD_rowsMap₂ f n A B i.is_lt,
     getD_rowMap₂ f _ _ j.is_lt]
+
+/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
+@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
+  rowsMap₂ (fun x y => a * x - b * y) k k M N
+
+/-- `rowsLin` computes `a • M - b • N`. -/
+theorem ofLists_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
+    ofLists k k (rowsLin k a b M N) = a • ofLists k k M - b • ofLists k k N := by
+  rw [rowsLin, ofLists_rowsMap₂]
+  ext i j
+  simp
 
 /-- The sum of the first `n` diagonal entries of `rows`, read as an `n × n` matrix padded with
 zeros: entry `(0, 0)`, then the trace of the rows below with their first entries dropped. -/
@@ -301,6 +327,20 @@ theorem exists_isShape_ofLists_eq [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin
     ∃ rows : List (List α), isShape m n rows = true ∧ ofLists m n rows = M :=
   ⟨(Cslib.RowTable.ofMatrix M).rows,
     (isShape_iff_wellFormed _).2 (Cslib.RowTable.wellFormed_ofMatrix M), ofLists_rows_ofMatrix M⟩
+
+/-- Two lists of `m` rows of `n` entries with the same matrix are equal. -/
+theorem eq_of_ofLists_eq [Zero α] {m k : ℕ} {A B : List (List α)}
+    (hA : isShape m k A = true) (hB : isShape m k B = true) (h : ofLists m k A = ofLists m k B) :
+    A = B := by
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hA hB
+  refine List.ext_getElem (hA.1.trans hB.1.symm) fun i hiA hiB => ?_
+  have hAi := hA.2 _ (List.getElem_mem hiA)
+  have hBi := hB.2 _ (List.getElem_mem hiB)
+  refine List.ext_getElem (hAi.trans hBi.symm) fun j hjA hjB => ?_
+  have := congrFun (congrFun h ⟨i, hA.1 ▸ hiA⟩) ⟨j, hAi ▸ hjA⟩
+  simp only [ofLists_apply, ofList_apply] at this
+  rwa [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB, List.getD_eq_getElem _ _ hjA,
+    List.getD_eq_getElem _ _ hjB] at this
 
 private theorem length_rowMap₂ [Zero α] [Zero β] (f : α → β → γ) :
     ∀ (n : ℕ) (r : List α) (s : List β), (rowMap₂ f n r s).length = n
@@ -404,7 +444,7 @@ private theorem posDef_of_map_ratCast {n : ℕ} {M : Matrix (Fin n) (Fin n) ℚ}
     exact_mod_cast this
 
 /-- A predicate holds on a zipped list exactly when it holds at every position. -/
-private theorem all_zip_iff {β γ : Type*} {p : β × γ → Bool} {l₁ : List β} {l₂ : List γ} :
+theorem all_zip_iff {β γ : Type*} {p : β × γ → Bool} {l₁ : List β} {l₂ : List γ} :
     (l₁.zip l₂).all p = true ↔
       ∀ i (h₁ : i < l₁.length) (h₂ : i < l₂.length), p (l₁[i], l₂[i]) = true := by
   simp only [List.all_eq_true, List.mem_iff_getElem, List.length_zip]
@@ -696,20 +736,6 @@ private theorem length_of_mem_transpose {α : Type*} [Zero α] (n : ℕ) (rows :
     obtain ⟨k, hk, rfl⟩ := hr
     simp [ih _ (List.getElem_mem _)]
 
-/-- Two lists of `m` rows of `n` entries with the same matrix are equal. -/
-private theorem eq_of_ofLists_eq {α : Type*} [Zero α] {m k : ℕ} {A B : List (List α)}
-    (hA : isShape m k A = true) (hB : isShape m k B = true) (h : ofLists m k A = ofLists m k B) :
-    A = B := by
-  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hA hB
-  refine List.ext_getElem (hA.1.trans hB.1.symm) fun i hiA hiB => ?_
-  have hAi := hA.2 _ (List.getElem_mem hiA)
-  have hBi := hB.2 _ (List.getElem_mem hiB)
-  refine List.ext_getElem (hAi.trans hBi.symm) fun j hjA hjB => ?_
-  have := congrFun (congrFun h ⟨i, hA.1 ▸ hiA⟩) ⟨j, hAi ▸ hjA⟩
-  simp only [ofLists_apply, ofList_apply] at this
-  rwa [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB, List.getD_eq_getElem _ _ hjA,
-    List.getD_eq_getElem _ _ hjB] at this
-
 /-- The transpose of `n` rows of `n` entries has `n` rows of `n` entries. -/
 private theorem isShape_transpose {α : Type*} [Zero α] {rows : List (List α)}
     (hshape : isShape n n rows = true) : isShape n n (ListMatrix.transpose n rows) = true := by
@@ -829,6 +855,34 @@ theorem exists_checkPosDef_iff {rows : List (List ℚ)} :
       exists_wellFormed_of_posDef (posDef_of_map_ratCast hM)
     exact ⟨c, Bool.and_eq_true_iff.2 ⟨c.factors_of_eq hshape hlen hdlen hl hLd, hd⟩⟩
 
+/-- An `LDLᵀ` witness for the `n × n` matrix with rows `rows`, computed by symmetric Gaussian
+elimination without pivoting over `ℚ`: the first pivot `d₀`, the first column `l` of `L` divided
+by it, and the factors of the Schur complement `M₂₂ - l M₁₂`, by recursion on `n`. The
+computation is not proved correct; `checkPosDefComputed` checks its output, so a zero or
+negative pivot only makes the check fail. -/
+@[expose] def compute : ℕ → List (List ℚ) → LDLCert
+  | 0, _ => ⟨[], []⟩
+  | n + 1, rows =>
+    let r₀ := rows.headD []
+    let d := r₀.headD 0
+    let l := rows.tail.map fun r => r.headD 0 / d
+    let rest := compute n (List.zipWith (fun r li => List.zipWith (fun x y => x - li * y)
+      r.tail r₀.tail) rows.tail l)
+    ⟨[1] :: List.zipWith (fun li r => li :: r) l rest.lower, d :: rest.diag⟩
+
+/-- Whether `rows` has exactly `n` rows of `n` entries (`isShape`) and `ofLists n n rows ≻ 0`,
+checked by `checkPosDef` on the witness computed by `compute`: no witness has to be supplied, and
+the kernel computes the factorization before checking it. Rows of another shape are rejected even
+when the `n × n` matrix that `ofLists` reads from them is positive definite: `ofLists 1 1 [[1, 0]]`
+is `1 ≻ 0`, but `checkPosDefComputed 1 [[1, 0]] = false`. -/
+@[expose] def checkPosDefComputed (n : ℕ) (rows : List (List ℚ)) : Bool :=
+  (compute n rows).checkPosDef n rows
+
+/-- **Soundness of the computed check.** -/
+theorem posDef_of_checkPosDefComputed {rows : List (List ℚ)}
+    (h : checkPosDefComputed n rows = true) : ((ofLists n n rows).map ((↑) : ℚ → ℝ)).PosDef :=
+  (compute n rows).posDef_of_checkPosDef h
+
 end LDLCert
 
 /-- For `n` rows of `n` entries, the list check `ListMatrix.transpose n rows = rows` of
@@ -836,7 +890,7 @@ end LDLCert
 theorem transpose_eq_self_iff {n : ℕ} {rows : List (List ℚ)} (hshape : isShape n n rows = true) :
     ListMatrix.transpose n rows = rows ↔ (ofLists n n rows)ᵀ = ofLists n n rows :=
   ⟨fun h => by rw [← ofLists_transpose, h], fun h =>
-    LDLCert.eq_of_ofLists_eq (LDLCert.isShape_transpose hshape) hshape
+    eq_of_ofLists_eq (LDLCert.isShape_transpose hshape) hshape
       (by rw [ofLists_transpose, h])⟩
 
 /-! ### Lyapunov residuals -/
@@ -1056,8 +1110,9 @@ theorem ofLists_shiftRows (n : ℕ) (ε : ℚ) (A : List (List ℚ)) :
       one_apply_ne hij]
 
 /-- The quadratic form `xᵀ P x` of the `n × n` matrix with rows `P` at the `n`-vector `x`,
-both padded with zeros, computed on lists. -/
-@[expose] def quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) : ℚ :=
+both padded with zeros, computed on lists, over any scalars (the checkers use `ℚ` and `ℤ`). -/
+@[expose] def quadForm {α : Type*} [Mul α] [Add α] [Zero α] (n : ℕ) (P : List (List α))
+    (x : List α) : α :=
   rowDot (x.take n) (P.map fun r => rowDot (r.take n) x)
 
 private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} (hk : k < n) :
@@ -1065,7 +1120,8 @@ private theorem getD_take_of_lt {α : Type*} (l : List α) (d : α) {k n : ℕ} 
   simp only [List.getD_eq_getElem?_getD, List.getElem?_take, hk, ite_true]
 
 /-- `quadForm` computes `x ⬝ᵥ P *ᵥ x`, with no shape hypothesis. -/
-theorem quadForm_eq (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
+theorem quadForm_eq {α : Type*} [NonUnitalNonAssocSemiring α] (n : ℕ) (P : List (List α))
+    (x : List α) :
     quadForm n P x = ofList n x ⬝ᵥ ofLists n n P *ᵥ ofList n x := by
   rw [quadForm, rowDot_eq_sum _ (List.length_take_le _ _)]
   refine Finset.sum_congr rfl fun k _ => ?_

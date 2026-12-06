@@ -164,7 +164,7 @@ open Turing.MultiTapeTM
 /-- An axis-line table key contains tags `10`, a slope/intercept selector, a unary axis,
 and a framed list of unary coordinates with the selected coordinate zeroed. -/
 @[expose] def axisTableKey (slope : Bool) (i : ℕ) (point : List ℕ) : List Bool :=
-  true :: false :: encPair encBool (encPair encUnary (encList encUnary)) (slope, i, point.set i 0)
+  true :: false :: encProd encBool (encProd encUnary (encList encUnary)) (slope, i, point.set i 0)
 
 private def axisKeys (i : ℕ) (point : List ℕ) : List (List Bool) :=
   [pointTableKey point, axisTableKey true i point, axisTableKey false i point]
@@ -267,7 +267,7 @@ noncomputable def extendAxisTable {n p : ℕ} (f : (Fin n → ZMod p) → ZMod p
     List Bool → ℕ
   | false :: tail => Function.extend (encList encUnary)
       (fun point => (f (decodePoint point)).val) (fun _ => 0) tail
-  | true :: false :: tail => Function.extend (encPair encBool (encPair encUnary (encList encUnary)))
+  | true :: false :: tail => Function.extend (encProd encBool (encProd encUnary (encList encUnary)))
       (fun ⟨slope, i, point⟩ => if h : i < n then
         let line := lines ⟨i, h⟩ (decodePoint point)
         (if slope then line.slope else line.intercept).val else 0) (fun _ => 0) tail
@@ -302,7 +302,7 @@ private theorem proofTables_eq_of_extend {n p : ℕ} [NeZero p] (f : (Fin n → 
           else (lines i (Function.update x i 0)).intercept).val := by
       rw [hπ _ (by simp [axisTableKey])]
       simp only [axisTableKey, extendAxisTable,
-        (encPair encBool (encPair encUnary (encList encUnary))).injective.extend_apply,
+        (encProd encBool (encProd encUnary (encList encUnary))).injective.extend_apply,
         dite_eq_left i.isLt, decodePoint_set, Nat.mod_eq_of_lt (small _)]
     simp only [proofAxis, value, ↓reduceIte, Bool.false_eq_true, ZMod.natCast_zmod_val]
 
@@ -318,7 +318,7 @@ private theorem isPPTOn_sampleAxisChallenge {α : Type} {enc : α ↪ List Bool}
     {n p precision : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encUnary)
     (hprec : ComputableInPolyTime precision enc encUnary) :
-    IsPPTOn enc (encPair encUnary (encList encUnary))
+    IsPPTOn enc (encProd encUnary (encList encUnary))
       (fun a => sampleAxisChallenge (n a) (p a) (precision a)) := by
   have hsize {f : α → ℕ} (h : ComputableInPolyTime f enc encUnary) :
       ComputableInPolyTime (fun a => (f a).size) enc encUnary :=

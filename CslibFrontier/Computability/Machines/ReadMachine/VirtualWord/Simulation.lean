@@ -181,7 +181,7 @@ theorem emit_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) 
 theorem length_encState_le (enc : σ ↪ List Bool) (s : State σ) :
     (encState enc s).length ≤ 8 * s.runtime.header.length +
       4 * (encNat s.runtime.cursor).length + (enc s.outer).length + 23 := by
-  simp only [encState_apply, encStateFields, length_encPair]
+  simp only [encState_apply, encStateFields, length_encProd]
   have := Runtime.length_encState_le s.runtime
   omega
 
@@ -193,7 +193,7 @@ theorem length_resume_le (enc : σ ↪ List Bool) (p : Runtime.Input)
       ⟨Evaluator.loaded p, s⟩)).length ≤
         32 * ((encData p.data).length + Nat.log2 (Runtime.encInput p).length + 1) + 1 + B := by
   rw [resume M p hc s k]
-  simp only [encState_apply, encStateFields, length_encPair]
+  simp only [encState_apply, encStateFields, length_encProd]
   have hr := Runtime.length_run_le p (t := 2 * (encData p.data).length + 2) le_rfl
   rcases p with ⟨d, x⟩
   dsimp only at hr hB ⊢
@@ -218,18 +218,18 @@ theorem width_inSpace (enc : σ ↪ List Bool) :
 theorem symbol_inSpace (enc : σ ↪ List Bool)
     (hq : ComputableInSpace M.query enc encNat (fun s => (enc s).length)) :
     ComputableInSpace (fun p : State σ × Option Bool => symbol M p.1 p.2)
-      (encStateRead (encState enc)) (encOption encBool)
+      (encStateRead (encState enc)) (encSilentOption encBool)
       (fun p => (encStateRead (encState enc) p).length) := by
-  have hp := fst (encState enc) (encOption encBool)
+  have hp := fst (encState enc) (encSilentOption encBool)
   have hd := budget_comp_linear (data_inSpace enc) hp
   have hquery := budget_comp_linear hq (encState_outer_budget enc hp)
   have hwidth := budget_comp_linear (width_inSpace enc) hp
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd (encState enc) (encOption encBool))
+    (snd (encState enc) (encSilentOption encBool))
   have ha := budget_comp_linear answer_inSpace
     (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) hquery) hb)
   simpa only [symbol, decide_eq_true_eq] using budget_ite (budget_natLt hquery hwidth)
-    (budget_finite (encC := encOption encBool) some ha) (budget_const none)
+    (budget_finite (encC := encSilentOption encBool) some ha) (budget_const none)
 
 /-- Native certificates for every simulator component; all outer continuations are arbitrary.
 Only ordinary native outer component certificates are premises, never substitution certificates. -/
@@ -258,10 +258,10 @@ theorem components_inSpace (enc : σ ↪ List Bool)
   have hcursor := Runtime.encScan_cursor_budget (Runtime.encState_toScan_budget hs)
   have hquery := budget_ite hr (budget_natAdd hcursor (budget_comp_linear hq ho))
     (budget_comp_linear Runtime.query_inSpace hs)
-  have hp := fst (encState enc) (encOption encBool)
+  have hp := fst (encState enc) (encSilentOption encBool)
   have hrt := encState_runtime_budget enc hp
   have hout := encState_outer_budget enc hp
-  have hb := snd (encState enc) (encOption encBool)
+  have hb := snd (encState enc) (encSilentOption encBool)
   have harg := budget_prod hout (symbol_inSpace M enc hq)
   have hready := budget_comp_linear Runtime.halted_inSpace hrt
   have hnext := budget_ite hready
@@ -344,14 +344,14 @@ theorem length_run_le (enc : σ ↪ List Bool) (p : Input) (T B : ℕ)
     32 * ((encData p.val.data).length + Nat.log2 (Runtime.encInput p.val).length + 1) + 1 + B
   by_cases hi : t ≤ 2 * (encData p.val.data).length + 2
   · rw [run_initializing M p.val hi]
-    simp only [encState_apply, encStateFields, length_encPair]
+    simp only [encState_apply, encStateFields, length_encProd]
     have hr := Runtime.length_run_le p.val hi
     have hb := hB 0 (Nat.zero_le _)
     rw [QueryMachine.run_zero] at hb
     omega
   · rw [show t = 2 * (encData p.val.data).length + 2 +
         (t - (2 * (encData p.val.data).length + 2)) by omega, run_loaded M p.val p.property]
-    simp only [encState_apply, encStateFields, length_encPair]
+    simp only [encState_apply, encStateFields, length_encProd]
     have hr := Runtime.length_run_le p.val (t := 2 * (encData p.val.data).length + 2) le_rfl
     have hb := hB (t - (2 * (encData p.val.data).length + 2)) (by omega)
     rcases p with ⟨⟨d, x⟩, hp⟩

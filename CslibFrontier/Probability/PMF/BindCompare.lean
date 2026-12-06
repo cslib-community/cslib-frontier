@@ -8,10 +8,11 @@ module
 -- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
-# Comparing two-stage experiments at one outcome
+# Comparing two-stage experiments
 
 These lemmas compare the probabilities that two-stage experiments `μ.bind f` give one outcome `b`,
 using facts about the continuations alone. Pointwise sum identities between continuations carry
@@ -28,6 +29,8 @@ The one-sided bounds, where the continuations need only be compared on the suppo
 
 ## Main results
 
+* `Cslib.Probability.PMF.bind_congr_of_map_eq_map`: compare mixtures through a common
+  representation with a left inverse.
 * `Cslib.Probability.PMF.bind_apply_add_of_forall`,
   `Cslib.Probability.PMF.bind_apply_add_eq_on_support`: sum identities between continuations
   carry over to the experiments.
@@ -43,6 +46,25 @@ public section
 namespace Cslib.Probability.PMF
 
 open scoped ENNReal
+
+variable {α β : Type*} in
+/-- Compare two mixtures when their sources agree after mapping into a common type. The second
+representation has a left inverse, and the continuations need to agree only on represented
+outcomes in the support of the first source. -/
+theorem bind_congr_of_map_eq_map {γ δ : Type*} {p : PMF α} {q : PMF β}
+    {f : α → γ} {g : β → γ} (h : p.map f = q.map g)
+    (recover : γ → β) (hleft : Function.LeftInverse recover g)
+    {k : α → PMF δ} {l : β → PMF δ}
+    (step : ∀ a ∈ p.support, f a = g (recover (f a)) → k a = l (recover (f a))) :
+    p.bind k = q.bind l := by
+  have hview := congrArg (PMF.map recover) h
+  rw [PMF.map_comp, PMF.map_comp, hleft.comp_eq_id, PMF.map_id] at hview
+  rw [← hview, PMF.bind_map]
+  refine bind_congr_on_support _ _ _ fun a ha => step a ha ?_
+  have hm := (PMF.mem_support_map_iff f p (f a)).2 ⟨a, ha, rfl⟩
+  rw [h, PMF.mem_support_map_iff] at hm
+  obtain ⟨b, _, hb⟩ := hm
+  rw [← hb, hleft]
 
 -- Moved from `CslibFrontier/Crypto/Primitives/PRG/NextBit.lean`, where it was private.
 /-- If every second stage satisfies `f x b + g x b = h x b + c`, so does the whole experiment. -/
