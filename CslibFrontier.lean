@@ -3969,6 +3969,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.Cartier
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceCrossings
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPolyTime
+public import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Cost
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.TruthTable
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Ko
