@@ -3950,6 +3950,7 @@ public import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.GoldenRatio
 public import CslibFrontier.Languages.Electrical.DeviceModels
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Berman
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.Selection
