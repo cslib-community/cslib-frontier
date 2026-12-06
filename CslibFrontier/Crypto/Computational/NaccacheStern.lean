@@ -217,7 +217,9 @@ theorem enc_pow (p q : ℕ) {k : ℕ} (s : Fin k → ℕ) (g : (ZMod (p * q))ˣ)
     enc p q s g m r ^ a = enc p q s g (a * m) (r ^ a) := by
   simp only [enc, mul_pow, ← pow_mul, Nat.mul_comm m a, Nat.mul_comm (msgModulus s) a]
 
-private theorem pow_cofactor_enc {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
+/-- Raising an encryption of `m` to `totientVal p q / s i` isolates the residue `m % s i`
+modulo the `i`-th cofactor. -/
+theorem pow_cofactor_enc {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (hkey : ValidKey p q k s g) (i : Fin k) (m : ℕ) (r : (ZMod (p * q))ˣ) :
     enc p q s g m r ^ (totientVal p q / s i) =
       (g ^ (totientVal p q / s i)) ^ (m % s i) := by

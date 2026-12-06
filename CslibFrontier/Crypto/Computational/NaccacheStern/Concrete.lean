@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
@@ -21,33 +21,35 @@ import CslibFrontier.Tactic.UniformRelabel
 
 This module equips fixed-modulus Naccache–Stern encryption
 (`CslibFrontier/Crypto/Computational/NaccacheStern.lean`, Naccache and Stern, CCS 1998) with
-game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity attacks:
+pointwise distributional CPA-to-`σ`-residuosity advantage bounds and concrete trapdoor / IND-CCA2
+malleability attacks:
 
-* **`σ`-residuosity to IND-CPA reduction**: `nsCpaToSigmaRes` reduces Naccache–Stern IND-CPA over
-  plaintexts `< msgModulus (s κ)` (`nsCpaGame`) to the higher composite residuosity problem modulo
-  `p κ * q κ` (`nsSigmaResRealGame` vs. `nsSigmaResRandomGame`), yielding the conditional step
-  helper `nsCpa_indistinguishableWithin_of_reduction_le` (`adv ≤ 2 * ε` for arbitrary
-  `{Resource, Within}`).
+* **`σ`-residuosity to IND-CPA reduction step**: `nsCpaToSigmaRes` reduces Naccache–Stern IND-CPA
+  over plaintexts `< msgModulus (s κ)` (`nsCpaGame`) to the higher composite residuosity problem
+  modulo `p κ * q κ` (`nsSigmaResRealGame` vs. `nsSigmaResRandomGame`), yielding the pointwise
+  distributional advantage bound `nsCpaAdvantage_le_sigmaResAdvantage`.
 * **Full-totient `σ`-residuosity cofactor attack**: given `totientVal (p κ) (q κ)`,
   `cofactorDistinguisher` tests `y ^ (φ / σ) = 1` and achieves concrete `σ`-residuosity
   distinguishing advantage at least `(1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹`
   (`one_sub_inv_le_advantage_nsSigmaRes_cofactor`).
 * **`1`-query IND-CCA2 (post-challenge decryption query) malleability attack**:
-  `nsMalleabilityAdversary` multiplies the challenge ciphertext by `g κ` and queries the decryption
-  oracle once (`NsCcaQueryWithin`), breaking `nsCcaGame` with exact advantage `1`
-  (`not_nsCca_indistinguishableWithin`).
+  `nsMalleabilityAdversary` multiplies the challenge ciphertext by `g κ`, queries the decryption
+  oracle once (`NsCcaQueryWithin`), and tests whether it decrypts to `2 % msgModulus (s κ)`,
+  breaking `nsCcaGame` with exact advantage `1` (`advantage_nsCca_malleability_eq_one`).
 
 ## Scope and honest security caveats
 
-* The CPA bound is a game-level `Game.IndistinguishableWithin` reduction step over caller-supplied
-  `Within` / `SrcWithin` resource predicates and explicit admissibility transport `hwithin`; it
-  does not prove uniform machine-time bounds or `IsPPT` certificates (`#5285`, `#11120`).
+* `nsCpaAdvantage_le_sigmaResAdvantage` is a fixed-modulus pointwise distributional step (like
+  `paillierCPAAdvantage_le_dcrAdvantage` in
+  `CslibFrontier/Crypto/Computational/Paillier/Finite.lean`), not an asymptotic IND-CPA security
+  theorem (`#4088`, `#5285`, `#5293`): it makes no `σ`-residuosity hardness assumption and proves no
+  uniform machine-time bounds or `IsPPT` certificates for `nsCpaToSigmaRes`.
 * Moduli and public keys `(p κ, q κ, s κ, g κ)` are deterministic parameter sequences indexed by
-  the security parameter `κ : ℕ`, matching `NaccacheStern.lean`. Because parameters are
-  deterministic, any `SrcWithin` admitting per-`κ` hardcoded cofactor distinguishers forces
-  `ε ≥ 1 - (msgModulus (s κ))⁻¹ ≥ 1/2` (giving `2 * ε ≥ 1`) whenever `msgModulus (s κ) ≥ 2`, so
-  non-trivial `< 1` bounds require either excluding such non-uniform advice or sampling moduli
-  dynamically.
+  `κ : ℕ`, matching `NaccacheStern.lean`; under any valid key, hardcoded cofactor distinguishers
+  achieve advantage at least `1 - (msgModulus (s κ))⁻¹ ≥ 1 / 2`.
+* `NsCcaQueryWithin` bounds oracle query count only (with no runtime or computability restriction),
+  so by itself it admits `0`-query trapdoor or unbounded solvers; `nsMalleabilityAdversary` is an
+  explicit trapdoor-free `1`-query adversary (`nsMalleabilityAdversary_isQueryBounded`).
 
 ## Main definitions
 
@@ -70,18 +72,16 @@ game-level `Game.IndistinguishableWithin` reductions and concrete non-vacuity at
 
 * `Cslib.Crypto.NaccacheStern.eval_nsSigmaResRealGame_nsCpaToSigmaRes`: real `σ`-residuosity
   world of `nsCpaToSigmaRes` equals `nsCpaGame`.
-* `Cslib.Crypto.NaccacheStern.eval_nsSigmaResRandomGame_nsCpaToSigmaRes_eq`: random
-  `σ`-residuosity world of `nsCpaToSigmaRes` is independent of the challenge bit.
-* `Cslib.Crypto.NaccacheStern.nsCpa_indistinguishableWithin_of_reduction_le`: conditional
-  concrete reduction step helper from `σ`-residuosity to Naccache–Stern IND-CPA.
+* `Cslib.Crypto.NaccacheStern.eval_nsSigmaResRandomGame_nsCpaToSigmaRes`: random `σ`-residuosity
+  world of `nsCpaToSigmaRes` is independent of the challenge bit.
+* `Cslib.Crypto.NaccacheStern.nsCpaAdvantage_le_sigmaResAdvantage`: pointwise fixed-modulus
+  CPA-to-`σ`-residuosity advantage step.
 * `Cslib.Crypto.NaccacheStern.one_sub_inv_le_advantage_nsSigmaRes_cofactor`: concrete
   `(1 : ℝ≥0) - (msgModulus (s κ) : ℝ≥0)⁻¹` advantage lower bound for `cofactorDistinguisher`.
-* `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_guess_isQueryBounded`,
-  `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_isQueryBounded`: `1`-query bounds for
+* `Cslib.Crypto.NaccacheStern.nsMalleabilityAdversary_isQueryBounded`: `1`-query bound for
   `nsMalleabilityAdversary`.
-* `Cslib.Crypto.NaccacheStern.advantage_nsCca_malleability_eq_one`,
-  `Cslib.Crypto.NaccacheStern.not_nsCca_indistinguishableWithin`: unconditional `1`-query IND-CCA2
-  (post-challenge decryption query) malleability break with advantage `1`.
+* `Cslib.Crypto.NaccacheStern.advantage_nsCca_malleability_eq_one`: unconditional `1`-query IND-CCA2
+  (post-challenge decryption query) malleability break with exact advantage `1`.
 
 ## References
 
@@ -147,7 +147,7 @@ when either chosen message is `≥ msgModulus (s κ)`. -/
 
 /-- Reduction mapping a Naccache–Stern IND-CPA adversary `adv` and challenge bit `b` to a
 `σ`-residuosity distinguisher modulo `p κ * q κ`. -/
-@[expose] noncomputable def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
+@[expose] def nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {State : Type}
     (b : Bool) (adv : NsCpaAdversary p q State) (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) :
     ProbComp Bool := do
@@ -174,7 +174,7 @@ theorem eval_nsSigmaResRealGame_nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ �
 
 /-- In the random `σ`-residuosity game, `nsCpaToSigmaRes p q s g b adv` is independent of the
 challenge bit `b`. -/
-theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes_eq (p q : ℕ → ℕ) {len : ℕ → ℕ}
+theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
     [∀ κ, NeZero (p κ * q κ)] {State : Type} (adv : NsCpaAdversary p q State) (κ : ℕ) :
     nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ =
@@ -197,46 +197,30 @@ theorem eval_nsSigmaResRandomGame_nsCpaToSigmaRes_eq (p q : ℕ → ℕ) {len : 
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
   rw [uniform_eq false, uniform_eq true]
 
-/-- Conditional concrete reduction step helper (and not the cited IND-CPA theorem; see
-`#5285`, `#11120`): transfers concrete `σ`-residuosity `Game.IndistinguishableWithin` security to
-Naccache–Stern IND-CPA with factor `2` loss over caller-supplied resource predicates `Within` and
-`SrcWithin`. Does not construct uniform machine-time bounds or `IsPPT` certificates for
-`nsCpaToSigmaRes`. -/
-theorem nsCpa_indistinguishableWithin_of_reduction_le
-    {State : Type} {Resource SrcResource : Type*} {p q : ℕ → ℕ} {len : ℕ → ℕ}
-    {s : (κ : ℕ) → Fin (len κ) → ℕ} {g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ}
-    [∀ κ, NeZero (p κ * q κ)]
-    {Within : ℕ → Resource → NsCpaAdversary p q State → Prop}
-    {SrcWithin : ℕ → SrcResource → ((κ : ℕ) → (ZMod (p κ * q κ))ˣ → ProbComp Bool) → Prop}
-    {ε : ℕ → SrcResource → ℝ≥0}
-    (hres : Game.IndistinguishableWithin (nsSigmaResRealGame p q s)
-      (nsSigmaResRandomGame p q) SrcWithin ε)
-    (mapRes : ℕ → Resource → SrcResource)
-    (hwithin : ∀ κ r adv b, Within κ r adv →
-      SrcWithin κ (mapRes κ r) (nsCpaToSigmaRes p q s g b adv)) :
-    Game.IndistinguishableWithin (nsCpaGame p q s g false) (nsCpaGame p q s g true) Within
-      (fun κ r => 2 * ε κ (mapRes κ r)) := by
-  intro κ r adv hw
-  have h0 := hres κ (mapRes κ r) (nsCpaToSigmaRes p q s g false adv) (hwithin κ r adv false hw)
-  have h1 := hres κ (mapRes κ r) (nsCpaToSigmaRes p q s g true adv) (hwithin κ r adv true hw)
-  rw [eval_nsSigmaResRealGame_nsCpaToSigmaRes] at h0 h1
-  have htri :
-      Game.advantage (nsCpaGame p q s g false adv κ) (nsCpaGame p q s g true adv κ) ≤
-        Game.advantage (nsCpaGame p q s g false adv κ)
-          (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) +
-        Game.advantage (nsCpaGame p q s g true adv κ)
-          (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g true adv) κ) := by
-    refine (Game.advantage_triangle _
-      (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) _).trans ?_
-    rw [eval_nsSigmaResRandomGame_nsCpaToSigmaRes_eq,
-      Game.advantage_comm (nsSigmaResRandomGame p q _ κ)]
-  exact htri.trans ((add_le_add h0 h1).trans_eq (two_mul _).symm)
+/-- Fixed-modulus concrete CPA-to-`σ`-residuosity advantage bound (a pointwise distributional step,
+not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): at deterministic
+`(p, q, s, g)` and `κ`, the Naccache–Stern IND-CPA advantage of `adv` is at most the sum of the
+`σ`-residuosity advantages of `nsCpaToSigmaRes p q s g false adv` and
+`nsCpaToSigmaRes p q s g true adv`. -/
+theorem nsCpaAdvantage_le_sigmaResAdvantage (p q : ℕ → ℕ) {len : ℕ → ℕ}
+    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
+    [∀ κ, NeZero (p κ * q κ)] {State : Type} (adv : NsCpaAdversary p q State) (κ : ℕ) :
+    Game.advantage (nsCpaGame p q s g false adv κ) (nsCpaGame p q s g true adv κ) ≤
+      Game.advantage (nsSigmaResRealGame p q s (nsCpaToSigmaRes p q s g false adv) κ)
+        (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) +
+      Game.advantage (nsSigmaResRealGame p q s (nsCpaToSigmaRes p q s g true adv) κ)
+        (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g true adv) κ) := by
+  rw [← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g false adv κ,
+    ← eval_nsSigmaResRealGame_nsCpaToSigmaRes p q s g true adv κ]
+  refine (Game.advantage_triangle _
+    (nsSigmaResRandomGame p q (nsCpaToSigmaRes p q s g false adv) κ) _).trans_eq ?_
+  rw [eval_nsSigmaResRandomGame_nsCpaToSigmaRes, Game.advantage_comm (nsSigmaResRandomGame p q _ κ)]
 
 /-! ### Unconditional `σ`-residuosity cofactor trapdoor attack -/
 
 /-- Trapdoor `σ`-residuosity distinguisher testing `y ^ (totientVal (p κ) (q κ) / msgModulus (s κ))
 = 1`. -/
-def cofactorDistinguisher (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
+@[expose] def cofactorDistinguisher (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
     (κ : ℕ) (y : (ZMod (p κ * q κ))ˣ) : ProbComp Bool :=
   pure (decide (y ^ (totientVal (p κ) (q κ) / msgModulus (s κ)) = 1))
 
@@ -325,20 +309,23 @@ structure NsCcaAdversary (p q : ℕ → ℕ) (State : Type) : Type where
     ProbOracleComp (NsDecOracleSpec (p κ) (q κ)) Bool
 
 /-- Query budget predicate for Naccache–Stern IND-CCA2 adversaries: at parameter `κ`, both stages
-make at most `qBound` decryption oracle queries on every execution path. -/
+make at most `qBound` decryption oracle queries on every execution path. This bounds oracle query
+counts only (with no runtime or computability restriction), so by itself it admits `0`-query
+trapdoor or unbounded solvers. -/
 @[expose] def NsCcaQueryWithin (p q : ℕ → ℕ) {State : Type} (κ qBound : ℕ)
     (adv : NsCcaAdversary p q State) : Prop :=
   (adv.choose κ).IsQueryBounded qBound ∧ ∀ st c, (adv.guess κ st c).IsQueryBounded qBound
 
 /-- Stateful Naccache–Stern decryption oracle returning `none` if `c` equals the forbidden
 `challenge` ciphertext and `dec p q s g c` otherwise. -/
-noncomputable def nsDecOracle (p q : ℕ) {k : ℕ} (s : Fin k → ℕ) (g : (ZMod (p * q))ˣ)
-    (challenge : Option (ZMod (p * q))ˣ) (c : (ZMod (p * q))ˣ) (st : Unit) :
-    PMF (Option ℕ × Unit) :=
+@[expose] noncomputable def nsDecOracle (p q : ℕ) {k : ℕ} (s : Fin k → ℕ)
+    (g : (ZMod (p * q))ˣ) (challenge : Option (ZMod (p * q))ˣ) (c : (ZMod (p * q))ˣ)
+    (st : Unit) : PMF (Option ℕ × Unit) :=
   PMF.pure (if challenge = some c then none else dec p q s g c, st)
 
-/-- Concrete Naccache–Stern IND-CCA2 game with fixed challenge bit `b : Bool`. -/
-noncomputable def nsCcaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
+/-- Concrete Naccache–Stern IND-CCA2 game with fixed challenge bit `b : Bool`, returning
+`PMF.pure false` when either chosen message is `≥ msgModulus (s κ)`. -/
+@[expose] noncomputable def nsCcaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
     (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) [∀ κ, NeZero (p κ * q κ)] {State : Type}
     (b : Bool) (adv : NsCcaAdversary p q State) (κ : ℕ) : Game :=
   (ProbOracleComp.runWith (nsDecOracle (p κ) (q κ) (s κ) (g κ) none)
@@ -355,28 +342,21 @@ noncomputable def nsCcaGame (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : �
 /-- Canonical `1`-query IND-CCA2 (post-challenge decryption query) malleability adversary for
 Naccache–Stern: chooses plaintexts `0` and `1`, queries the decryption oracle on `cStar * g κ`,
 and checks whether it decrypts to `2 % msgModulus (s κ)`. -/
-def nsMalleabilityAdversary (p q : ℕ → ℕ) {len : ℕ → ℕ} (s : (κ : ℕ) → Fin (len κ) → ℕ)
-    (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) : NsCcaAdversary p q Unit where
+@[expose] def nsMalleabilityAdversary (p q : ℕ → ℕ) {len : ℕ → ℕ}
+    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) :
+    NsCcaAdversary p q Unit where
   choose _ := pure ⟨0, 1, ()⟩
   guess κ _ cStar := do
     let m? ← ProbOracleComp.query (spec := NsDecOracleSpec (p κ) (q κ)) (cStar * g κ)
     return decide (m? = some (2 % msgModulus (s κ)))
-
-/-- `nsMalleabilityAdversary` makes at most `1` decryption query in stage 2 (hence at most `qBound`
-for every `1 ≤ qBound`). -/
-theorem nsMalleabilityAdversary_guess_isQueryBounded (p q : ℕ → ℕ) {len : ℕ → ℕ}
-    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {κ qBound : ℕ}
-    (hq : 1 ≤ qBound) (st : Unit) (c : (ZMod (p κ * q κ))ˣ) :
-    ((nsMalleabilityAdversary p q s g).guess κ st c).IsQueryBounded qBound :=
-  ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono hq
 
 /-- `nsMalleabilityAdversary` satisfies `NsCcaQueryWithin p q κ qBound` for every `1 ≤ qBound`. -/
 theorem nsMalleabilityAdversary_isQueryBounded (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ) {κ qBound : ℕ}
     (hq : 1 ≤ qBound) :
     NsCcaQueryWithin p q κ qBound (nsMalleabilityAdversary p q s g) :=
-  ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le qBound),
-    nsMalleabilityAdversary_guess_isQueryBounded p q s g hq⟩
+  ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le qBound), fun _ _ =>
+    ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono hq⟩
 
 private theorem two_le_msgModulus_of_fin {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (hkey : ValidKey p q k s g) (i : Fin k) : 2 ≤ msgModulus s :=
@@ -415,7 +395,7 @@ private theorem nsCcaGame_malleability_bit (p q : ℕ → ℕ) {len : ℕ → �
     let m : ℕ := bif b then 1 else 0
     have henc_mul :
         enc (p κ) (q κ) (s κ) (g κ) m r * g κ = enc (p κ) (q κ) (s κ) (g κ) (m + 1) r := by
-      rw [enc, enc, pow_succ, mul_right_comm _ (r ^ msgModulus (s κ)) (g κ)]
+      simpa [enc] using enc_mul_enc (p κ) (q κ) (s κ) (g κ) m 1 r 1
     have hc_ne :
         (enc (p κ) (q κ) (s κ) (g κ) m r = enc (p κ) (q κ) (s κ) (g κ) (m + 1) r) = False :=
       eq_false fun h => hg_ne_one (mul_eq_left.mp (h.trans henc_mul.symm).symm)
@@ -442,23 +422,5 @@ theorem advantage_nsCca_malleability_eq_one (p q : ℕ → ℕ) {len : ℕ → �
     nsCcaGame_malleability_bit p q s g hkey i true,
     Game.advantage_pure_false_left, Game.succProbability]
   simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-
-/-- **Unconditional `1`-query IND-CCA2 break for Naccache–Stern:** for any `qBound ≥ 1` and any
-`ε κ qBound < 1`, Naccache–Stern encryption is not `Game.IndistinguishableWithin`-secure under
-`NsCcaQueryWithin p q`. -/
-theorem not_nsCca_indistinguishableWithin (p q : ℕ → ℕ) {len : ℕ → ℕ}
-    (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
-    [∀ κ, NeZero (p κ * q κ)] {κ qBound : ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hkey : ValidKey (p κ) (q κ) (len κ) (s κ) (g κ)) (i : Fin (len κ))
-    (hq : 1 ≤ qBound) (hε : ε κ qBound < 1) :
-    ¬ Game.IndistinguishableWithin
-      (nsCcaGame p q s g false (State := Unit))
-      (nsCcaGame p q s g true (State := Unit))
-      (NsCcaQueryWithin p q) ε := by
-  intro hsec
-  have hle := hsec κ qBound (nsMalleabilityAdversary p q s g)
-    (nsMalleabilityAdversary_isQueryBounded p q s g hq)
-  rw [advantage_nsCca_malleability_eq_one p q s g hkey i] at hle
-  exact absurd hle (not_le_of_gt hε)
 
 end Cslib.Crypto.NaccacheStern

@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -12,16 +12,11 @@ import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 
 /-!
-# Concrete tests for Damgård–Jurik and Naccache–Stern security reductions and attacks
+# Concrete tests for Damgård–Jurik and Naccache–Stern bounds and attacks
 
-Checked concrete parameter instantiations, conditional reduction step witnesses, boundary checks,
-and non-vacuity refutations for `Cslib.Crypto.DamgardJurik` (`Concrete.lean`) and
-`Cslib.Crypto.NaccacheStern` (`Concrete.lean`).
-
-`BGWBroadcastEnc` (`CslibFrontier/Crypto/Computational/BGWBroadcastEnc.lean`) exposes fixed-group
-bilinear algebra and uniform `ZMod q` samplers (`eval_sampleSessionKey_uniform`,
-`eval_sampleHeaderC0_uniform`, `eval_decKey_sampleEncHeader`) without an `n`-BDHE hardness
-assumption, so it has no non-trivial `Game.IndistinguishableWithin` target in this PR.
+Checked parameter instantiations, pointwise CPA-to-residuosity advantage reduction witnesses,
+trapdoor breaks, and subtle boundary checks for `Cslib.Crypto.DamgardJurik` (`Concrete.lean`)
+and `Cslib.Crypto.NaccacheStern` (`Concrete.lean`).
 -/
 
 set_option linter.privateModule false
@@ -43,11 +38,54 @@ private lemma minFac_fifteen_gt_two : 2 < Nat.minFac 15 := by
   have hne2 : Nat.minFac 15 ≠ 2 := fun h => absurd (h ▸ hd) (by decide)
   have := hp.two_le
   omega
+
 private lemma totient_dvd_eight : Nat.totient 15 ∣ 8 := by decide
 private lemma coprime_eight_fifteen : Nat.Coprime 8 15 := by decide
 
-/-- Checked `s = 2`, `n = 15` totient-trapdoor `s`-DCR lower bound (`≥ 224 / 225`) and refutation
-at threshold `ε = 1 / 2`. -/
+/-- Explicit `s = 1`, `n = 15` distinguishing CPA adversary testing `c ^ 8 ≠ 1`. -/
+private def djFifteenTrapdoorCpaAdversary : DjCpaAdversary (fun _ => 15) (fun _ => 1) Unit where
+  choose _ := pure ⟨0, 1, ()⟩
+  guess _ _ c := pure (decide (c ^ 8 ≠ 1))
+
+private theorem djFifteenTrapdoorCpa_bit (b : Bool) :
+    djCpaGame (fun _ => 15) (fun _ => 1) b djFifteenTrapdoorCpaAdversary 0 = PMF.pure b := by
+  have hpow : ∀ (m : ZMod (15 ^ 1)) (r : (ZMod (15 ^ (1 + 1)))ˣ),
+      (enc m r ^ 8 = 1) ↔ m = 0 := by
+    intro m r
+    constructor
+    · intro h
+      have hdec := congrArg (dec (n := 15) (s := 1) 8) h
+      have hdm := dec_pow (n := 15) (s := 1) (by decide) (by have := minFac_fifteen_gt_two; omega)
+        totient_dvd_eight coprime_eight_fifteen m r 8
+      rw [hdm] at hdec
+      have h1 : dec (n := 15) (s := 1) 8 (1 : ZMod (15 ^ (1 + 1))) = 0 := by
+        simpa [DamgardJurik.enc, ZMod.val_zero] using dec_enc (n := 15) (s := 1)
+          (by decide) (by have := minFac_fifteen_gt_two; omega)
+          totient_dvd_eight coprime_eight_fifteen 0 1
+      rw [h1] at hdec
+      have hu : IsUnit (8 : ZMod (15 ^ 1)) :=
+        (ZMod.isUnit_iff_coprime 8 (15 ^ 1)).mpr (by decide)
+      exact hu.mul_right_eq_zero.mp hdec
+    · rintro rfl
+      have hunit : DamgardJurik.enc (n := 15) (s := 1) 0 r = (r : ZMod (15 ^ 2)) ^ 15 := by
+        simp [DamgardJurik.enc]
+      have htot := pow_pow_totient_eq_one 15 r
+      rw [pow_one] at htot
+      rw [hunit, show (8 : ℕ) = Nat.totient 15 * 1 by decide, pow_mul, htot, one_pow]
+  simp only [djCpaGame, djFifteenTrapdoorCpaAdversary, djEncProb, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
+  cases b
+  · have hconst : ∀ r : (ZMod (15 ^ (1 + 1)))ˣ,
+        decide (DamgardJurik.enc (n := 15) (s := 1) 0 r ^ 8 ≠ 1) = false := fun r =>
+      decide_eq_false (not_not.mpr ((hpow 0 r).mpr rfl))
+    simp only [Bool.cond_false, hconst, PMF.bind_const]
+  · have hconst : ∀ r : (ZMod (15 ^ (1 + 1)))ˣ,
+        decide (DamgardJurik.enc (n := 15) (s := 1) 1 r ^ 8 ≠ 1) = true := fun r =>
+      decide_eq_true fun h => (by decide : (1 : ZMod (15 ^ 1)) ≠ 0) ((hpow 1 r).mp h)
+    simp only [Bool.cond_true, hconst, PMF.bind_const]
+
+/-- Checked `s = 2`, `n = 15` totient-trapdoor `s`-DCR lower bound (`≥ 224 / 225`) and unfolding
+check for exposed `totientSDcrDistinguisher` under `module`. -/
 private theorem damgardJurik_fifteen_s2_totient_sDcr_break :
     (224 / 225 : ℝ≥0) ≤
         Game.advantage
@@ -55,12 +93,7 @@ private theorem damgardJurik_fifteen_s2_totient_sDcr_break :
             (totientSDcrDistinguisher (fun _ => 15) (fun _ => 2) (fun _ => 8)) 0)
           (sDcrRandomGame (fun _ => 15) (fun _ => 2)
             (totientSDcrDistinguisher (fun _ => 15) (fun _ => 2) (fun _ => 8)) 0) ∧
-      ¬ Game.IndistinguishableWithin
-          (sDcrRealGame (fun _ => 15) (fun _ => 2))
-          (sDcrRandomGame (fun _ => 15) (fun _ => 2))
-          (fun _ (_ : Unit) dist =>
-            dist = totientSDcrDistinguisher (fun _ => 15) (fun _ => 2) (fun _ => 8))
-          (fun _ _ => (1 / 2 : ℝ≥0)) := by
+      totientSDcrDistinguisher (fun _ => 15) (fun _ => 2) (fun _ => 8) 0 1 = pure true := by
   have hlow := one_sub_inv_le_advantage_sDcr_totient
     (fun _ => 15) (fun _ => 2) (fun _ => 8) (k := 0) totient_dvd_eight coprime_eight_fifteen
   simp only [Nat.cast_ofNat] at hlow
@@ -69,11 +102,8 @@ private theorem damgardJurik_fifteen_s2_totient_sDcr_break :
     rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
     norm_num
   rw [hnum] at hlow
-  refine ⟨hlow, fun hsec => ?_⟩
-  have hle := hsec 0 () (totientSDcrDistinguisher (fun _ => 15) (fun _ => 2) (fun _ => 8)) rfl
-  have hge : ((224 / 225 : ℝ≥0) : ℝ) ≤ ((1 / 2 : ℝ≥0) : ℝ) :=
-    NNReal.coe_le_coe.mpr (hlow.trans hle)
-  norm_num at hge
+  refine ⟨hlow, ?_⟩
+  simp [totientSDcrDistinguisher]
 
 /-- Checked `s = 3 = Nat.minFac 15`, `n = 15` totient-trapdoor `s`-DCR lower bound
 (`≥ 3374 / 3375`), exercising the bound without `s < minFac n`. -/
@@ -93,10 +123,9 @@ private theorem damgardJurik_fifteen_s3_minFac_totient_sDcr_break :
     norm_num
   rwa [hnum] at hlow
 
-/-- Checked `s = 1`, `n = 15` specialization matching `dcrRealExperiment`/`dcrRandomExperiment`
-(`≥ 14 / 15` trapdoor break) plus a non-trivial `0`-advantage conditional
-`djCpa_one_indistinguishableWithin_of_dcr_reduction_le` instantiation for input-ignoring CPA
-adversaries. -/
+/-- Checked `s = 1`, `n = 15` specialization: `≥ 14 / 15` trapdoor break plus a pointwise
+distinguishing `djCpaAdvantage_one_le_dcrAdvantage` witness on `djFifteenTrapdoorCpaAdversary`
+whose DCR reduction advantages sum to at least `1`. -/
 private theorem damgardJurik_fifteen_s1_bridge_and_break :
     (14 / 15 : ℝ≥0) ≤
         Game.advantage
@@ -104,11 +133,15 @@ private theorem damgardJurik_fifteen_s1_bridge_and_break :
             (totientSDcrDistinguisher (fun _ => 15) (fun _ => 1) (fun _ => 8)) 0)
           (sDcrRandomGame (fun _ => 15) (fun _ => 1)
             (totientSDcrDistinguisher (fun _ => 15) (fun _ => 1) (fun _ => 8)) 0) ∧
-      Game.IndistinguishableWithin
-        (djCpaGame (fun _ => 15) (fun _ => 1) false (State := Unit))
-        (djCpaGame (fun _ => 15) (fun _ => 1) true (State := Unit))
-        (fun _ (_ : Unit) adv => ∀ k st c₁ c₂, adv.guess k st c₁ = adv.guess k st c₂)
-        (fun _ _ => (0 : ℝ≥0)) := by
+      (1 : ℝ≥0) ≤
+        Game.advantage (ProbComp.eval (dcrRealExperiment 15
+          (djCpaToSDcr (fun _ => 15) (fun _ => 1) false djFifteenTrapdoorCpaAdversary 0)))
+          (ProbComp.eval (dcrRandomExperiment 15
+            (djCpaToSDcr (fun _ => 15) (fun _ => 1) false djFifteenTrapdoorCpaAdversary 0))) +
+        Game.advantage (ProbComp.eval (dcrRealExperiment 15
+          (djCpaToSDcr (fun _ => 15) (fun _ => 1) true djFifteenTrapdoorCpaAdversary 0)))
+          (ProbComp.eval (dcrRandomExperiment 15
+            (djCpaToSDcr (fun _ => 15) (fun _ => 1) true djFifteenTrapdoorCpaAdversary 0))) := by
   have hlow := one_sub_inv_le_advantage_sDcr_totient
     (fun _ => 15) (fun _ => 1) (fun _ => 8) (k := 0) totient_dvd_eight coprime_eight_fifteen
   simp only [Nat.cast_ofNat] at hlow
@@ -117,32 +150,14 @@ private theorem damgardJurik_fifteen_s1_bridge_and_break :
     rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
     norm_num
   rw [hnum] at hlow
-  refine ⟨hlow, ?_⟩
-  let SrcWithin : ℕ → Unit → ((k : ℕ) → (ZMod (15 ^ 2))ˣ → ProbComp Bool) → Prop :=
-    fun _ _ dist => ∀ k y₁ y₂, dist k y₁ = dist k y₂
-  have hconstDcr :
-      Game.IndistinguishableWithin
-        (fun (dist : (k : ℕ) → (ZMod (15 ^ 2))ˣ → ProbComp Bool) k =>
-          ProbComp.eval (dcrRealExperiment 15 (dist k)))
-        (fun (dist : (k : ℕ) → (ZMod (15 ^ 2))ˣ → ProbComp Bool) k =>
-          ProbComp.eval (dcrRandomExperiment 15 (dist k)))
-        SrcWithin (fun _ _ => (0 : ℝ≥0)) := by
-    intro k _ dist hdist
-    simp only [dcrRealExperiment, dcrRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    simp_rw [hdist k _ 1]
-    simp only [PMF.bind_const, Game.advantage_self, le_refl]
-  have hwithin :
-      ∀ k (r : Unit) (adv : DjCpaAdversary (fun _ => 15) (fun _ => 1) Unit) (b : Bool),
-        (∀ k' st c₁ c₂, adv.guess k' st c₁ = adv.guess k' st c₂) →
-        SrcWithin k r (djCpaToSDcr (fun _ => 15) (fun _ => 1) b adv) := by
-    intro k _ adv b hadv k' y₁ y₂
-    simp only [djCpaToSDcr]
-    exact congrArg (adv.choose k' >>= ·) (funext fun choice => hadv k' choice.state _ _)
-  have hred := djCpa_one_indistinguishableWithin_of_dcr_reduction_le
-    (State := Unit) (n := fun _ => 15)
-    (Within := fun _ (_ : Unit) adv => ∀ k st c₁ c₂, adv.guess k st c₁ = adv.guess k st c₂)
-    (SrcWithin := SrcWithin) hconstDcr (fun _ r => r) hwithin
-  simpa only [mul_zero] using hred
+  have hcpa : Game.advantage (djCpaGame (fun _ => 15) (fun _ => 1) false
+        djFifteenTrapdoorCpaAdversary 0)
+      (djCpaGame (fun _ => 15) (fun _ => 1) true djFifteenTrapdoorCpaAdversary 0) = 1 := by
+    rw [djFifteenTrapdoorCpa_bit false, djFifteenTrapdoorCpa_bit true,
+      Game.advantage_pure_false_left, Game.succProbability]
+    simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  refine ⟨hlow, hcpa ▸ djCpaAdvantage_one_le_dcrAdvantage (fun _ => 15)
+    djFifteenTrapdoorCpaAdversary 0⟩
 
 /-- `s = 0` boundary check: `sDcrRealGame` and `sDcrRandomGame` coincide (`advantage = 0`). -/
 private theorem damgardJurik_fifteen_s0_boundary :
@@ -159,33 +174,29 @@ private theorem damgardJurik_fifteen_s0_boundary :
     simp only [sDcrRealGame, sDcrRandomGame, pow_zero, pow_one]
   rw [heq, Game.advantage_self]
 
-/-- Checked `1`-query IND-CCA2 malleability break (`advantage = 1` and refutation at `q = 1,
-ε = 1 / 2`) for `(n = 15, s = 2, d = 8)` and `(n = 15, s = 1, d = 8)`. -/
-private theorem damgardJurik_fifteen_cca_malleability_breaks :
+/-- Checked `1`-query IND-CCA2 malleability breaks (`advantage = 1`, `DjCcaQueryWithin` `1`-query
+bound, and challenge-rejection boundary for exposed `djDecOracle`). -/
+private theorem damgardJurik_fifteen_cca_malleability_breaks (cStar : ZMod (15 ^ 3)) :
     Game.advantage
         (djCcaGame (fun _ => 15) (fun _ => 2) (fun _ => 8) false
           (djMalleabilityAdversary (fun _ => 15) (fun _ => 2)) 0)
         (djCcaGame (fun _ => 15) (fun _ => 2) (fun _ => 8) true
           (djMalleabilityAdversary (fun _ => 15) (fun _ => 2)) 0) = 1 ∧
-      ¬ Game.IndistinguishableWithin
-          (djCcaGame (fun _ => 15) (fun _ => 2) (fun _ => 8) false (State := Unit))
-          (djCcaGame (fun _ => 15) (fun _ => 2) (fun _ => 8) true (State := Unit))
-          (DjCcaQueryWithin (fun _ => 15) (fun _ => 2)) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      ¬ Game.IndistinguishableWithin
-          (djCcaGame (fun _ => 15) (fun _ => 1) (fun _ => 8) false (State := Unit))
-          (djCcaGame (fun _ => 15) (fun _ => 1) (fun _ => 8) true (State := Unit))
-          (DjCcaQueryWithin (fun _ => 15) (fun _ => 1)) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨?_, ?_, ?_⟩
+      Game.advantage
+        (djCcaGame (fun _ => 15) (fun _ => 1) (fun _ => 8) false
+          (djMalleabilityAdversary (fun _ => 15) (fun _ => 1)) 0)
+        (djCcaGame (fun _ => 15) (fun _ => 1) (fun _ => 8) true
+          (djMalleabilityAdversary (fun _ => 15) (fun _ => 1)) 0) = 1 ∧
+      DjCcaQueryWithin (fun _ => 15) (fun _ => 2) 0 1
+        (djMalleabilityAdversary (fun _ => 15) (fun _ => 2)) ∧
+      djDecOracle (n := 15) (s := 2) 8 (some cStar) cStar () = PMF.pure (none, ()) := by
+  refine ⟨?_, ?_, djMalleabilityAdversary_isQueryBounded (fun _ => 15) (fun _ => 2) le_rfl, ?_⟩
   · exact advantage_djCca_malleability_eq_one (fun _ => 15) (fun _ => 2) (fun _ => 8)
       (by decide) (by decide) minFac_fifteen_gt_two totient_dvd_eight coprime_eight_fifteen
-  · exact not_djCca_indistinguishableWithin (fun _ => 15) (fun _ => 2) (fun _ => 8)
-      (k := 0) (q := 1) (ε := fun _ _ => (1 / 2 : ℝ≥0))
-      (by decide) (by decide) minFac_fifteen_gt_two
-      totient_dvd_eight coprime_eight_fifteen le_rfl (by norm_num)
-  · exact not_djCca_indistinguishableWithin (fun _ => 15) (fun _ => 1) (fun _ => 8)
-      (k := 0) (q := 1) (ε := fun _ _ => (1 / 2 : ℝ≥0))
+  · exact advantage_djCca_malleability_eq_one (fun _ => 15) (fun _ => 1) (fun _ => 8)
       (by decide) (by decide) (Nat.lt_trans (by decide) minFac_fifteen_gt_two)
-      totient_dvd_eight coprime_eight_fifteen le_rfl (by norm_num)
+      totient_dvd_eight coprime_eight_fifteen
+  · simp [djDecOracle]
 
 /-! ### Naccache–Stern concrete instances (`σ = 15` and `σ = 165`) -/
 
@@ -201,20 +212,6 @@ private def partialCofactorAdversary (p q : ℕ → ℕ) (g : (κ : ℕ) → (ZM
   choose _ := pure ⟨0, 1, ()⟩
   guess κ _ c := pure (decide (c ^ e κ = g κ ^ e κ))
 
-private theorem pow_msgModulus_mul_partialCofactor_eq_one {p q k : ℕ} {s : Fin k → ℕ}
-    {g : (ZMod (p * q))ˣ} (hkey : ValidKey p q k s g) (i : Fin k) (r : (ZMod (p * q))ˣ) :
-    (r ^ msgModulus s) ^ (totientVal p q / s i) = 1 := by
-  have hsi_dvd_msg : s i ∣ msgModulus s := dvd_msgModulus s i
-  have hsi_dvd_tot : s i ∣ totientVal p q := dvd_trans hsi_dvd_msg hkey.sigma_dvd_totient
-  have htot_dvd : totientVal p q ∣ msgModulus s * (totientVal p q / s i) := by
-    obtain ⟨t, ht⟩ := hsi_dvd_msg
-    have hcomm : s i * t * (totientVal p q / s i) = s i * (totientVal p q / s i) * t := by ring
-    rw [ht, hcomm, Nat.mul_div_cancel' hsi_dvd_tot]
-    exact dvd_mul_right _ _
-  rw [← pow_mul]
-  exact ZMod.units_pow_eq_one_of_sub_one_dvd hkey.p_prime hkey.q_prime hkey.p_ne_q
-    (dvd_trans (dvd_mul_right _ _) htot_dvd) (dvd_trans (dvd_mul_left _ _) htot_dvd) r
-
 private theorem nsCpaGame_partialCofactor_bit (p q : ℕ → ℕ) {len : ℕ → ℕ}
     (s : (κ : ℕ) → Fin (len κ) → ℕ) (g : (κ : ℕ) → (ZMod (p κ * q κ))ˣ)
     (e : ℕ → ℕ) [∀ κ, NeZero (p κ * q κ)] {κ : ℕ}
@@ -229,17 +226,20 @@ private theorem nsCpaGame_partialCofactor_bit (p q : ℕ → ℕ) {len : ℕ →
   have hne : (1 : (ZMod (p κ * q κ))ˣ) ≠ g κ ^ e κ := by
     rw [he]
     exact (hkey.gen_nontrivial i).symm
+  have hpow0 : ∀ r : (ZMod (p κ * q κ))ˣ, (r ^ msgModulus (s κ)) ^ e κ = 1 := fun r => by
+    have h := pow_cofactor_enc hkey i 0 r
+    simpa only [NaccacheStern.enc, pow_zero, one_mul, Nat.zero_mod, ← he] using h
   simp only [nsCpaGame, partialCofactorAdversary, hv, ↓reduceIte, encProb, rerand,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, bind_assoc, pure_bind]
   cases b
   · have hconst : ∀ r : (ZMod (p κ * q κ))ˣ,
-        (decide (((g κ ^ 0 * r ^ msgModulus (s κ)) ^ e κ) = g κ ^ e κ)) = false := fun r => by
-      rw [pow_zero, one_mul, he, pow_msgModulus_mul_partialCofactor_eq_one hkey i r, ← he]
+        decide ((g κ ^ 0 * r ^ msgModulus (s κ)) ^ e κ = g κ ^ e κ) = false := fun r => by
+      rw [pow_zero, one_mul, hpow0 r]
       exact decide_eq_false hne
     simp only [Bool.cond_false, hconst, PMF.bind_const]
   · have hconst : ∀ r : (ZMod (p κ * q κ))ˣ,
-        (decide (((g κ ^ 1 * r ^ msgModulus (s κ)) ^ e κ) = g κ ^ e κ)) = true := fun r => by
-      rw [pow_one, mul_pow, he, pow_msgModulus_mul_partialCofactor_eq_one hkey i r, mul_one, ← he]
+        decide ((g κ ^ 1 * r ^ msgModulus (s κ)) ^ e κ = g κ ^ e κ) = true := fun r => by
+      rw [pow_one, mul_pow, hpow0 r, mul_one]
       exact decide_eq_true rfl
     simp only [Bool.cond_true, hconst, PMF.bind_const]
 
@@ -256,9 +256,9 @@ private theorem advantage_nsCpa_partialCofactor_eq_one (p q : ℕ → ℕ) {len 
   simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- Checked `p = 7, q = 11, s = ![3, 5], g = 2` (`σ = 15`) full-totient cofactor break
-(`≥ 14 / 15`), partial-cofactor `φ / 3 = 20` CRT correctness check (`= 1`), and `1`-query
-IND-CCA2 refutation (`q = 1, ε = 1 / 2`). -/
-private theorem naccacheStern_77_cofactor_partial_and_cca_breaks :
+(`≥ 14 / 15`), partial-cofactor `φ / 3 = 20` CRT break (`= 1`), `1`-query IND-CCA2 break (`= 1`),
+`NsCcaQueryWithin` bound, and challenge-rejection boundary for exposed `nsDecOracle`. -/
+private theorem naccacheStern_77_cofactor_partial_and_cca_breaks (cStar : (ZMod (7 * 11))ˣ) :
     let g : (ZMod (7 * 11))ˣ := ZMod.unitOfCoprime 2 (by decide)
     (14 / 15 : ℝ≥0) ≤
         Game.advantage
@@ -272,12 +272,16 @@ private theorem naccacheStern_77_cofactor_partial_and_cca_breaks :
           (nsCpaGame (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) true
             (partialCofactorAdversary (fun _ => 7) (fun _ => 11) (fun _ => g) (fun _ => 20)) 0) =
         1 ∧
-      ¬ Game.IndistinguishableWithin
+      Game.advantage
           (nsCcaGame (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) false
-            (State := Unit))
+            (nsMalleabilityAdversary (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g))
+            0)
           (nsCcaGame (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) true
-            (State := Unit))
-          (NsCcaQueryWithin (fun _ => 7) (fun _ => 11)) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+            (nsMalleabilityAdversary (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g))
+            0) = 1 ∧
+      NsCcaQueryWithin (fun _ => 7) (fun _ => 11) 0 1
+        (nsMalleabilityAdversary (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g)) ∧
+      nsDecOracle 7 11 ![3, 5] g (some cStar) cStar () = PMF.pure (none, ()) := by
   intro g
   have hmod15 : msgModulus ![3, 5] = 15 := by decide
   have hcof := one_sub_inv_le_advantage_nsSigmaRes_cofactor
@@ -292,17 +296,19 @@ private theorem naccacheStern_77_cofactor_partial_and_cca_breaks :
   have hpart := advantage_nsCpa_partialCofactor_eq_one
     (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) (fun _ => 20) (κ := 0)
     nsValidKey15 ⟨0, by decide⟩ (by decide)
-  have hcca := not_nsCca_indistinguishableWithin
-    (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) (κ := 0) (qBound := 1)
-    (ε := fun _ _ => (1 / 2 : ℝ≥0)) nsValidKey15 ⟨0, by decide⟩ le_rfl (by norm_num)
-  exact ⟨hcof, hpart, hcca⟩
+  have hcca := advantage_nsCca_malleability_eq_one
+    (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) (κ := 0)
+    nsValidKey15 ⟨0, by decide⟩
+  have hqb := nsMalleabilityAdversary_isQueryBounded
+    (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) (κ := 0) (qBound := 1) le_rfl
+  exact ⟨hcof, hpart, hcca, hqb, by simp [nsDecOracle]⟩
 
 /-- Checked `p = 23, q = 31, s = ![3, 5, 11], g = 3` (`σ = 165`) cofactor break (`≥ 164 / 165`),
-partial-cofactor `φ / 11 = 60` CRT correctness check (`= 1`), `1`-query IND-CCA2 refutation, and
-a non-trivial `0`-advantage `nsCpa_indistinguishableWithin_of_reduction_le` instantiation for
-input-ignoring CPA adversaries. -/
+partial-cofactor `φ / 11 = 60` CRT break (`= 1`), `1`-query IND-CCA2 break (`= 1`), and pointwise
+`nsCpaAdvantage_le_sigmaResAdvantage` witness on `partialCofactorAdversary` (`1 ≤ sum`). -/
 private theorem naccacheStern_713_cofactor_partial_cca_and_reduction :
     let g : (ZMod (23 * 31))ˣ := ZMod.unitOfCoprime 3 (by decide)
+    let adv := partialCofactorAdversary (fun _ => 23) (fun _ => 31) (fun _ => g) (fun _ => 60)
     (164 / 165 : ℝ≥0) ≤
         Game.advantage
           (nsSigmaResRealGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])
@@ -310,25 +316,28 @@ private theorem naccacheStern_713_cofactor_partial_cca_and_reduction :
           (nsSigmaResRandomGame (fun _ => 23) (fun _ => 31)
             (cofactorDistinguisher (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])) 0) ∧
       Game.advantage
-          (nsCpaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) false
-            (partialCofactorAdversary (fun _ => 23) (fun _ => 31) (fun _ => g) (fun _ => 60)) 0)
-          (nsCpaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) true
-            (partialCofactorAdversary (fun _ => 23) (fun _ => 31) (fun _ => g) (fun _ => 60)) 0) =
-        1 ∧
-      ¬ Game.IndistinguishableWithin
           (nsCcaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) false
-            (State := Unit))
+            (nsMalleabilityAdversary (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])
+              (fun _ => g)) 0)
           (nsCcaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) true
-            (State := Unit))
-          (NsCcaQueryWithin (fun _ => 23) (fun _ => 31)) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      Game.IndistinguishableWithin
-        (nsCpaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) false
-          (State := Unit))
-        (nsCpaGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) true
-          (State := Unit))
-        (fun _ (_ : Unit) adv => ∀ κ st c₁ c₂, adv.guess κ st c₁ = adv.guess κ st c₂)
-        (fun _ _ => (0 : ℝ≥0)) := by
-  intro g
+            (nsMalleabilityAdversary (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])
+              (fun _ => g)) 0) = 1 ∧
+      (1 : ℝ≥0) ≤
+        Game.advantage
+          (nsSigmaResRealGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])
+            (nsCpaToSigmaRes (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g)
+              false adv) 0)
+          (nsSigmaResRandomGame (fun _ => 23) (fun _ => 31)
+            (nsCpaToSigmaRes (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g)
+              false adv) 0) +
+        Game.advantage
+          (nsSigmaResRealGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11])
+            (nsCpaToSigmaRes (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g)
+              true adv) 0)
+          (nsSigmaResRandomGame (fun _ => 23) (fun _ => 31)
+            (nsCpaToSigmaRes (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g)
+              true adv) 0) := by
+  intro g adv
   have hmod165 : msgModulus ![3, 5, 11] = 165 := by decide
   have hcof := one_sub_inv_le_advantage_nsSigmaRes_cofactor
     (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (κ := 0) nsValidKey165
@@ -342,39 +351,30 @@ private theorem naccacheStern_713_cofactor_partial_cca_and_reduction :
   have hpart := advantage_nsCpa_partialCofactor_eq_one
     (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) (fun _ => 60) (κ := 0)
     nsValidKey165 ⟨2, by decide⟩ (by decide)
-  have hcca := not_nsCca_indistinguishableWithin
-    (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) (κ := 0) (qBound := 1)
-    (ε := fun _ _ => (1 / 2 : ℝ≥0)) nsValidKey165 ⟨0, by decide⟩ le_rfl (by norm_num)
-  let SrcWithin : ℕ → Unit → ((κ : ℕ) → (ZMod (23 * 31))ˣ → ProbComp Bool) → Prop :=
-    fun _ _ dist => ∀ κ y₁ y₂, dist κ y₁ = dist κ y₂
-  have hconstRes :
-      Game.IndistinguishableWithin
-        (nsSigmaResRealGame (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]))
-        (nsSigmaResRandomGame (fun _ => 23) (fun _ => 31))
-        SrcWithin (fun _ _ => (0 : ℝ≥0)) := by
-    intro κ _ dist hdist
-    simp only [nsSigmaResRealGame, nsSigmaResRandomGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-    simp_rw [hdist κ _ 1]
-    simp only [PMF.bind_const, Game.advantage_self, le_refl]
-  have hwithin :
-      ∀ κ (r : Unit) (adv : NsCpaAdversary (fun _ => 23) (fun _ => 31) Unit) (b : Bool),
-        (∀ κ' st c₁ c₂, adv.guess κ' st c₁ = adv.guess κ' st c₂) →
-        SrcWithin κ r
-          (nsCpaToSigmaRes (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) b
-            adv) := by
-    intro κ _ adv b hadv κ' y₁ y₂
-    simp only [nsCpaToSigmaRes]
-    refine congrArg (adv.choose κ' >>= ·) (funext fun choice => ?_)
-    by_cases hvalid :
-        (choice.msg₀ < msgModulus ![3, 5, 11] && choice.msg₁ < msgModulus ![3, 5, 11]) = true
-    · simp only [hvalid, ↓reduceIte]
-      exact hadv κ' choice.state _ _
-    · simp only [hvalid, Bool.false_eq_true, ↓reduceIte]
-  have hred := nsCpa_indistinguishableWithin_of_reduction_le
-    (State := Unit) (p := fun _ => 23) (q := fun _ => 31)
-    (s := fun _ => ![3, 5, 11]) (g := fun _ => g)
-    (Within := fun _ (_ : Unit) adv => ∀ κ st c₁ c₂, adv.guess κ st c₁ = adv.guess κ st c₂)
-    (SrcWithin := SrcWithin) hconstRes (fun _ r => r) hwithin
-  refine ⟨hcof, hpart, hcca, by simpa only [mul_zero] using hred⟩
+  have hcca := advantage_nsCca_malleability_eq_one
+    (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) (κ := 0)
+    nsValidKey165 ⟨0, by decide⟩
+  exact ⟨hcof, hcca, hpart ▸ nsCpaAdvantage_le_sigmaResAdvantage
+    (fun _ => 23) (fun _ => 31) (fun _ => ![3, 5, 11]) (fun _ => g) adv 0⟩
+
+/-- Boundary test: `nsCpaGame` and `nsCcaGame` return `PMF.pure false` whenever either chosen
+plaintext meets or exceeds `msgModulus (s κ)`. -/
+private theorem naccacheStern_outOfRange_returns_pure_false (b : Bool) (m₀ m₁ : ℕ)
+    (hoor : ¬ (m₀ < 15 ∧ m₁ < 15)) :
+    let g : (ZMod (7 * 11))ˣ := ZMod.unitOfCoprime 2 (by decide)
+    let cpaAdv : NsCpaAdversary (fun _ => 7) (fun _ => 11) Unit :=
+      ⟨fun _ => pure ⟨m₀, m₁, ()⟩, fun _ _ _ => pure true⟩
+    let ccaAdv : NsCcaAdversary (fun _ => 7) (fun _ => 11) Unit :=
+      ⟨fun _ => pure ⟨m₀, m₁, ()⟩, fun _ _ _ => pure true⟩
+    nsCpaGame (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) b cpaAdv 0 =
+        PMF.pure false ∧
+      nsCcaGame (fun _ => 7) (fun _ => 11) (fun _ => ![3, 5]) (fun _ => g) b ccaAdv 0 =
+        PMF.pure false := by
+  intro g cpaAdv ccaAdv
+  have hmod15 : msgModulus ![3, 5] = 15 := by decide
+  have hcond : ¬ (m₀ < msgModulus ![3, 5] ∧ m₁ < msgModulus ![3, 5]) := hmod15 ▸ hoor
+  refine ⟨?_, ?_⟩
+  · simp [nsCpaGame, cpaAdv, hcond]
+  · simp [nsCcaGame, ccaAdv, hcond]
 
 end CslibFrontierTests.Crypto.ConcreteHomomorphicBroadcastPke
