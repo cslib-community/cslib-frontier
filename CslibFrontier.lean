@@ -6637,6 +6637,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutpu
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Split
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
+public import CslibFrontier.Crypto.Protocols.AdaptorSig.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.EncodeReads
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
@@ -10922,6 +10923,7 @@ public import CslibFrontier.Logics.Propositional.Semantics
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
+public import CslibFrontier.Crypto.Protocols.NybergRueppelSig.Concrete
 public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Scan
 public import CslibFrontier.Algorithms.Lean.HousingMarket.EndowmentManipulation
