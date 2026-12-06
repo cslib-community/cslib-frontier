@@ -25,16 +25,14 @@ wherever the pencil `s E - F` is invertible
 For an accepted certificate of the text pipeline (`Cslib.Electrical.Text.NetlistCert`), the
 Lyapunov certificate makes the reduced state matrix Hurwitz, so the pencil is invertible on the
 closed right half-plane (`DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`). There the
-transfer function is `H (s E - F)⁻¹ G` (`Cslib.Electrical.Text.NetlistCert.transferFunction_eq`),
-and two accepted certificates for the same circuit give the same transfer function
-(`Cslib.Electrical.Text.NetlistCert.transferFunction_eq_of_check`), even if their decouplings
-and state dimensions differ.
+transfer function is `H (s E - F)⁻¹ G` (`Cslib.Electrical.Text.NetlistCert.transferFunction_eq`).
+This does not mention the certificate, so all accepted certificates for the same circuit give
+the same transfer function there.
 
 ## Main results
 
 * `Cslib.Electrical.Netlist.sparseRealization_transferFunction_eq`
 * `Cslib.Electrical.Text.NetlistCert.transferFunction_eq`
-* `Cslib.Electrical.Text.NetlistCert.transferFunction_eq_of_check`
 -/
 
 public section
@@ -82,15 +80,6 @@ theorem transferFunction_eq {cert : NetlistCert} (h : cert.check c = true) (prob
     exact LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
       (isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check hl)) hs
   exact ⟨hu, Netlist.sparseRealization_transferFunction_eq hd he probes hu⟩
-
-/-- **The transfer function does not depend on the certificate.** Two accepted certificates for
-the same circuit give checked realizations with the same transfer function at every `s` with
-`0 ≤ re s`, although their decouplings, and even their numbers of states, may differ. -/
-theorem transferFunction_eq_of_check {cert cert' : NetlistCert} (h : cert.check c = true)
-    (h' : cert'.check c = true) (probes : List Probe) {s : ℂ} (hs : 0 ≤ s.re) :
-    (c.sparseRealization cert.dec cert.real probes).transferFunction s =
-      (c.sparseRealization cert'.dec cert'.real probes).transferFunction s :=
-  (transferFunction_eq h probes hs).2.trans (transferFunction_eq h' probes hs).2.symm
 
 end Text.NetlistCert
 
