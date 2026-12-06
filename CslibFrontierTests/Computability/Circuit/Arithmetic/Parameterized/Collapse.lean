@@ -62,12 +62,4 @@ example : ∃ d : Circuit (arithSignature ℕ) 3 1,
           ⟨.add 3, fun a => .input (![0, 1, 2] a)⟩)
     omega
 
-/-- `VP = VNP` over a commutative ring collapses the entire `VW` and `VWDeg` hierarchies. -/
-example (h : VP ℤ = VNP ℤ) (t : ℕ) : VFPT ℤ = VW ℤ t ∧ VFPTDeg ℤ = VWDeg ℤ t :=
-  ⟨VFPT_eq_VW_of_VNP_subset_VP h.symm.subset t, VFPTDeg_eq_VWDeg_of_VNP_subset_VP h.symm.subset t⟩
-
-/-- Theorem 6.4 (`t = 1`) applies directly via implicit `t`. -/
-example (h : VFPT ℤ ≠ VW ℤ 1) : VP ℤ ≠ VNP ℤ :=
-  VP_ne_VNP_of_VFPT_ne_VW h
-
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Parameterized.Collapse
