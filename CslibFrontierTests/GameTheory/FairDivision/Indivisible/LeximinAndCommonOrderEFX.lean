@@ -62,12 +62,6 @@ example :
     by_contra hemp
     rw [Finset.not_nonempty_iff_eq_empty] at hemp
     let B : BundleAllocation 3 4 := BundleAllocation.ofAssignment ![0, 0, 1, 2]
-    have hpw_of (l : List (ℕ ×ₗ ℕ)) : l.mergeSort.Pairwise (· ≤ ·) :=
-      (List.pairwise_mergeSort
-        (fun _ _ _ h₁ h₂ => decide_eq_true
-          ((of_decide_eq_true h₁).trans (of_decide_eq_true h₂)))
-        (fun a b : ℕ ×ₗ ℕ => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact le_total a b)
-        l).imp fun h => of_decide_eq_true h
     have hsortB : leximinPPSort v B = [toLex (0, 1), toLex (3, 1), toLex (5, 2)] := by
       have hofFnB : (List.ofFn fun k : Fin 3 => toLex (v (B.bundle k), (B.bundle k).card)) =
           [toLex (5, 2), toLex (3, 1), toLex (0, 1)] := by
@@ -76,10 +70,11 @@ example :
         decide
       have hpermB : (leximinPPSort v B).Perm [toLex (0, 1), toLex (3, 1), toLex (5, 2)] :=
         (List.mergeSort_perm _ _).trans (by rw [hofFnB]; decide)
-      exact hpermB.eq_of_pairwise (fun _ _ _ _ => le_antisymm) (hpw_of _) (by decide)
+      exact hpermB.eq_of_pairwise (fun _ _ _ _ => le_antisymm)
+        (List.pairwise_mergeSort' (· ≤ ·) _) (by decide)
     have h00_mem : toLex (0, 0) ∈ leximinPPSort v A := (List.mergeSort_perm _ _).mem_iff.2
       (List.mem_ofFn.2 ⟨i, by simp only [hemp, Finset.card_empty]; rfl⟩)
-    have hpwA : (leximinPPSort v A).Pairwise (· ≤ ·) := hpw_of _
+    have hpwA : (leximinPPSort v A).Pairwise (· ≤ ·) := List.pairwise_mergeSort' (· ≤ ·) _
     cases hs : leximinPPSort v A with
     | nil => rw [hs] at h00_mem; cases h00_mem
     | cons a as =>
@@ -112,14 +107,13 @@ example :
           exact Nat.lt_add_of_pos_left (hw_pos g)
       _ ≤ v T := Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => Nat.zero_le _
   have hpair (x y : ℕ) : ([x, y] : List ℕ).mergeSort = if x ≤ y then [x, y] else [y, x] := by
-    have hpw := List.pairwise_mergeSort (le := fun a b : ℕ => decide (a ≤ b))
-      (fun a b c h₁ h₂ => by rw [decide_eq_true_eq] at h₁ h₂ ⊢; omega)
-      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) [x, y]
+    have hpw : ([x, y] : List ℕ).mergeSort.Pairwise (· ≤ ·) :=
+      List.pairwise_mergeSort' (· ≤ ·) [x, y]
     split_ifs with hxy
     · exact (List.mergeSort_perm [x, y] _).eq_of_pairwise
-        (fun a b _ _ h₁ h₂ => by rw [decide_eq_true_eq] at h₁ h₂; omega) hpw (by simp [hxy])
+        (fun _ _ _ _ => le_antisymm) hpw (by simp [hxy])
     · exact ((List.mergeSort_perm [x, y] _).trans (List.Perm.swap y x [])).eq_of_pairwise
-        (fun a b _ _ h₁ h₂ => by rw [decide_eq_true_eq] at h₁ h₂; omega) hpw (by simp; omega)
+        (fun _ _ _ _ => le_antisymm) hpw (by simp; omega)
   let A : BundleAllocation 2 3 := BundleAllocation.ofAssignment ![0, 1, 1]
   have hA0 : v (A.bundle 0) = 3 := by decide
   have hA1 : v (A.bundle 1) = 4 := by decide

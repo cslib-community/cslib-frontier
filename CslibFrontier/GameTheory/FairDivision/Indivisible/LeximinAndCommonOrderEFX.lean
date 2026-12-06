@@ -13,6 +13,7 @@ public import Mathlib.Data.List.Lex
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.List.Sort
 
 /-!
@@ -121,23 +122,6 @@ private theorem listLex_of_pairwise_count {α : Type*} [LinearOrder α] (p : α)
       · exact absurd hba (lt_irrefl b)
       · exact absurd (hba.trans_le (ha_le b hb_as)) (lt_irrefl b)
 
-private theorem count_ofFn_eq_card_filter {α : Type*} [DecidableEq α] {n : ℕ}
-    (f : Fin n → α) (x : α) :
-    (List.ofFn f).count x = (Finset.univ.filter fun k : Fin n => f k = x).card := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.ofFn_succ, List.count_cons, ih, Fin.univ_succ, Finset.cons_eq_insert,
-      Finset.filter_insert]
-    by_cases h0 : f 0 = x
-    · rw [ite_eq_left h0, beq_iff_eq.2 h0,
-        Finset.card_insert_of_notMem (by simp), Finset.filter_map, Finset.card_map]
-      simp only [↓reduceIte]
-      rfl
-    · rw [ite_eq_right h0, beq_eq_false_iff_ne.2 h0, Finset.filter_map, Finset.card_map]
-      simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-      rfl
-
 /-- Lexicographic improvement of `(List.ofFn f₁).mergeSort` to `(List.ofFn f₂).mergeSort` when
 every changed coordinate satisfies `p ≤ f₁ k` and `p < f₂ k`, with at least one `i₀` achieving
 `f₁ i₀ = p < f₂ i₀`. -/
@@ -145,15 +129,10 @@ private theorem listLex_mergeSort_ofFn {α : Type*} [LinearOrder α] {n : ℕ}
     {f₁ f₂ : Fin n → α} {p : α} {i₀ : Fin n} (hi₀_eq : f₁ i₀ = p) (hi₀_lt : p < f₂ i₀)
     (hstep : ∀ k : Fin n, f₁ k = f₂ k ∨ (p ≤ f₁ k ∧ p < f₂ k)) :
     List.Lex (· < ·) (List.ofFn f₁).mergeSort (List.ofFn f₂).mergeSort := by
-  have hpw (f : Fin n → α) : (List.ofFn f).mergeSort.Pairwise (· ≤ ·) :=
-    (List.pairwise_mergeSort
-      (fun _ _ _ h₁ h₂ => decide_eq_true
-        ((of_decide_eq_true h₁).trans (of_decide_eq_true h₂)))
-      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact le_total a b)
-      (List.ofFn f)).imp fun h => of_decide_eq_true h
-  refine listLex_of_pairwise_count p (by simp) (hpw f₁) (hpw f₂) (fun q hqp => ?_) ?_
+  refine listLex_of_pairwise_count p (by simp)
+    (List.pairwise_mergeSort' (· ≤ ·) _) (List.pairwise_mergeSort' (· ≤ ·) _) (fun q hqp => ?_) ?_
   · rw [(List.mergeSort_perm _ _).count_eq, (List.mergeSort_perm _ _).count_eq,
-      count_ofFn_eq_card_filter, count_ofFn_eq_card_filter]
+      List.count_ofFn, List.count_ofFn]
     congr 1
     ext k
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
@@ -163,7 +142,7 @@ private theorem listLex_mergeSort_ofFn {α : Type*} [LinearOrder α] {n : ℕ}
       have h₂ : f₂ k ≠ q := fun h => not_lt_of_ge hf₂.le (h ▸ hqp)
       simp only [h₁, h₂]
   · rw [(List.mergeSort_perm _ _).count_eq, (List.mergeSort_perm _ _).count_eq,
-      count_ofFn_eq_card_filter, count_ofFn_eq_card_filter]
+      List.count_ofFn, List.count_ofFn]
     refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨fun k hk => ?_, fun hEq => ?_⟩)
     · have hk₂ : f₂ k = p := (Finset.mem_filter.1 hk).2
       refine Finset.mem_filter.2 ⟨Finset.mem_univ k, ?_⟩
