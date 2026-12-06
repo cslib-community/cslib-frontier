@@ -146,15 +146,12 @@ private theorem test_fullQuotBits : fullQuotBits testU testN = 2 := by
 
 private theorem test_cubbiesPerFac_bounds :
     2 ≤ cubbiesPerFac testN ∧ cubbiesPerFac testN < cubbySize testN := by
-  have ⟨hll_lo, hll_hi⟩ := test_ll_bounds
+  have hll_lo := test_ll_bounds.1
   set L := FeistelQuotient.slabScale testN
-  have hadd : SuccinctWhp.bWhp testN + 12 * Dynamic.logLogFactor testN = bMinKick 0 := by
-    unfold SuccinctWhp.bWhp
-    rw [test_logN]
-    omega
   have hF_mul : SuccinctWhp.numBucketsWhp testN * L ^ 12 = testN := by
-    change 2 ^ SuccinctWhp.bWhp testN * (2 ^ Dynamic.logLogFactor testN) ^ 12 = 2 ^ bMinKick 0
-    rw [← Nat.pow_mul, Nat.mul_comm _ 12, ← Nat.pow_add, hadd]
+    have h := numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl
+    rw [test_logN] at h
+    exact h
   have hK_sq : L ^ 12 = cubbySize testN * cubbySize testN := by
     change (2 ^ Dynamic.logLogFactor testN) ^ 12 = 2 ^ cubbyExp testN * 2 ^ cubbyExp testN
     unfold cubbyExp
@@ -217,16 +214,15 @@ private theorem test_cubbiesPerFac_bounds :
 /-- The concrete wrap-boundary key `testWrapKeyVal` lies strictly below `testU`. -/
 theorem testWrapKey_lt_U : testWrapKeyVal < testU := by
   have hcf := test_cubbiesPerFac_bounds.2
-  have hll_hi := test_ll_bounds.2
-  have hadd : SuccinctWhp.bWhp testN + 2 * cubbyExp testN = bMinKick 0 := by
-    unfold SuccinctWhp.bWhp cubbyExp
-    rw [test_logN]
+  have hK_sq : (FeistelQuotient.slabScale testN) ^ 12 = cubbySize testN * cubbySize testN := by
+    unfold FeistelQuotient.slabScale cubbySize cubbyExp
+    rw [← Nat.pow_mul, ← Nat.pow_add]
+    congr 1
     omega
   have hprod : 2 ^ SuccinctWhp.bWhp testN * (cubbySize testN * cubbySize testN) = testN := by
-    unfold cubbySize
-    rw [← Nat.pow_add, ← Nat.pow_add,
-      show SuccinctWhp.bWhp testN + (cubbyExp testN + cubbyExp testN) = bMinKick 0 by omega]
-    rfl
+    have h := numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl
+    rw [test_logN, hK_sq] at h
+    exact h
   have hinner : cubbiesPerFac testN + cubbySize testN * (1 + cubbySize testN) <
       2 * (cubbySize testN * cubbySize testN) := by
     have h2 : 2 ≤ cubbySize testN := by

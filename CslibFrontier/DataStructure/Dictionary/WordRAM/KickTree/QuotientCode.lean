@@ -67,6 +67,9 @@ ready for downstream Word-RAM compilation.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.numFac_mul_scale_pow12_eq`: facility-slot
+  scale identity `numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max` above
+  `kickThreshold c`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.valid_encodeKey`, `decodeKey_encodeKey`,
   `encodeKey_injective`: range validity, exact left-invertibility (`decodeKey (encodeKey u) = u`),
   and deterministic injectivity of `encodeKey` across every 32-seed prefix bundle `θ`.
@@ -151,7 +154,10 @@ private theorem mul_logLogFactor_le_bCharWhp {c n_max : ℕ} (hth : kickThreshol
   have hbm := le_bMinKick c
   exact hgen 640 (by omega)
 
-private theorem numFac_mul_scale_pow12_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Facility-slot scale identity
+`numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max` in the large-capacity regime
+`kickThreshold c ≤ n_max`. -/
+theorem numFac_mul_scale_pow12_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max := by
   have h := mul_logLogFactor_le_bCharWhp hth
   have hadd : SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max = Nat.log 2 n_max := by
@@ -338,17 +344,6 @@ private theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 
   · exact (MultiLimbDoubleTabulation.evalMultiLimb _ _ _ _ _ _ 0 5 _ _ _ _).isLt
   · exact Nat.two_pow_pos _
 
-private theorem or_shiftLeft_reconstruct (x b : ℕ) :
-    (x &&& (2 ^ b - 1)) ||| ((x >>> b) <<< b) = x := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_or, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftLeft,
-    Nat.testBit_shiftRight]
-  by_cases hi : i < b
-  · simp [hi]
-  · have hge : b ≤ i := not_lt.mp hi
-    simp [hi, hge, Nat.add_sub_of_le hge]
-
 private theorem or_shiftLeft_two_reconstruct (x b : ℕ) :
     ((x &&& (2 ^ b - 1)) ||| (((x >>> b) &&& (2 ^ b - 1)) <<< b)) |||
       (((x >>> b) >>> b) <<< (b + b)) = x := by
@@ -359,7 +354,8 @@ private theorem or_shiftLeft_two_reconstruct (x b : ℕ) :
     apply Nat.eq_of_testBit_eq
     intro i
     simp [Nat.testBit_or, Nat.testBit_shiftLeft, Bool.and_or_distrib_left]
-  rw [Nat.or_assoc, hsh, hdist, or_shiftLeft_reconstruct (x >>> b) b, or_shiftLeft_reconstruct]
+  rw [Nat.or_assoc, hsh, hdist, Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft (x >>> b) b,
+    Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft]
 
 private theorem mod_shift_recover {u r C : ℕ} (hr : r < C) :
     u / C * C + ((u + r) % C + C - r) % C = u := by
@@ -471,7 +467,7 @@ theorem decodeKey_encodeKey (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
     change (uFac ^^^ evalFacSeed c U n_max θ uRest) ^^^ evalFacSeed c U n_max θ uRest' = uFac
     rw [huRest_eq, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
   rw [huFac_eq, huRest_eq]
-  exact or_shiftLeft_reconstruct u.val fBits
+  exact Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft u.val fBits
 
 /-- `encodeKey c U n_max θ` is deterministically injective on `Fin U` for every seed `θ`. -/
 theorem encodeKey_injective (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) :
