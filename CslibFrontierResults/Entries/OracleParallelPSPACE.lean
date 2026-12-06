@@ -55,8 +55,8 @@ register_result "pspace-with-pspace-oracle-eq-pspace" where
   title := "An oracle in PSPACE adds nothing to PSPACE (PSPACE^A = PSPACE)"
   topic := "space complexity"
   sources := [
-    { paper := AroraBarak09, theorem := "Theorem 3.7",
-      locator := "Section 3.4 (oracle Turing machines) and Theorem 3.7" },
+    { paper := AroraBarak09, theorem := unverified,
+      locator := "Section 3.4 (oracle Turing machines)" },
     { paper := LadnerLynch1976, theorem := unverified,
       locator := "Section 2 (contrast with uncharged write-only query-tape model)" }
   ]

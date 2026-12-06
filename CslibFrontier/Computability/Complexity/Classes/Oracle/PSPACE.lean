@@ -39,7 +39,7 @@ bounding the query buffer by `poly(|input a|)` ensures `PSPACE^A = PSPACE` for `
      `Turing.MultiTapeTM.ComputableInPolySpace.iterate` simulates within unrelativized polynomial
      space (`Cslib.Complexity.ComputableInPolySpaceWithOracle.computableInPolySpace`,
      `Cslib.Complexity.PSPACEWithOracle_eq_PSPACE`, `Cslib.Complexity.PSPACEWithOracle_empty`)
-     [AroraBarak09, Theorem 3.7].
+     [AroraBarak09, Section 3.4].
 2. **Oracle polynomial time embeds in oracle polynomial space:**
    Normalizing an `IsOraclePPTOn` certificate via `Cslib.Probability.IsOraclePPTOn.oraclePhase`
    yields a halting polynomial-clock oracle machine whose `answerStep` trajectory stays within
@@ -70,8 +70,7 @@ bounding the query buffer by `poly(|input a|)` ensures `PSPACE^A = PSPACE` for `
 
 * [R. E. Ladner, N. A. Lynch, *Relativization of Questions About Log Space Computability*, Section
   2][LadnerLynch1976]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 3.4 and Theorem
-  3.7][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 3.4][AroraBarak09]
 -/
 
 public section
@@ -376,7 +375,7 @@ private theorem iterate_answerStep_halted_of_enc_le {k : ℕ} {State : Type} [Fi
 of the finite-control oracle machine is simulated in polynomial space using the `PSPACE` decider
 for `A`; since every reachable configuration has polynomial encoded length `≤ B a`, halting must
 occur within `2 ^ (B a + 1)` steps by the pigeonhole principle on `BitString.shortWords`
-[AroraBarak09, Theorem 3.7]. -/
+[AroraBarak09, Section 3.4]. -/
 theorem ComputableInPolySpaceWithOracle.computableInPolySpace {A : Set (List Bool)}
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (hA : A ∈ PSPACE encBits) (hf : ComputableInPolySpaceWithOracle A f input output) :
@@ -466,7 +465,7 @@ theorem PSPACEWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE 
   ⟨f, hf.computableInPolySpace hA, hL⟩
 
 /-- **An oracle in `PSPACE` adds nothing to `PSPACE`: `PSPACE^A = PSPACE`**
-[AroraBarak09, Theorem 3.7]. -/
+[AroraBarak09, Section 3.4]. -/
 theorem PSPACEWithOracle_eq_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits)
     (enc : α ↪ List Bool) : PSPACEWithOracle A enc = PSPACE enc :=
   (PSPACEWithOracle_subset_PSPACE hA enc).antisymm (PSPACE_subset_PSPACEWithOracle A enc)
