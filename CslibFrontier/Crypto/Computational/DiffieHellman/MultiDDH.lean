@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
@@ -119,9 +120,8 @@ given `(u, v, w)` and exponents `σ, τ : ZMod (F.order d)`, output
 theorem ddhFixedURerandomize_smul_generator (d : F.Desc) (α β γ σ τ : ZMod (F.order d)) :
     F.ddhFixedURerandomize d (α • F.generator d) (β • F.generator d) (γ • F.generator d) σ τ =
       ((σ + τ * β) • F.generator d,
-        (α * (σ + τ * β) + τ * (γ - α * β)) • F.generator d) := by
-  simp only [ddhFixedURerandomize, smul_smul, ← add_smul]
-  refine Prod.ext rfl (congrArg (· • F.generator d) (by ring))
+        (α * (σ + τ * β) + τ * (γ - α * β)) • F.generator d) :=
+  Cslib.Crypto.ddhFixedURerandomize_smul_generator (F.order d) (F.generator d) α β γ σ τ
 
 /-- Word-level fixed-$u$ DDH rerandomization on encoded group elements. -/
 @[expose] def ddhFixedUWordRerandomize (d : F.Desc) (u v w : List Bool) (σ τ : ℕ) :
@@ -259,21 +259,8 @@ and output `i ↦ ddhFixedURerandomize d u v w (σ i) (τ i)`. -/
 theorem multiDDHRerandomizeLaw_real (d : F.Desc) (ι : Type*) [Fintype ι] [DecidableEq ι]
     (α β : ZMod (F.order d)) :
     F.multiDDHRerandomizeLaw d ι (α • F.generator d) (β • F.generator d)
-      ((α * β) • F.generator d) = F.multiDDHRealTupleLaw d ι α := by
-  rw [multiDDHRealTupleLaw,
-    ← PMF.uniformOfFintype_prod_map_fst (α := ι → ZMod (F.order d)) (β := ι → ZMod (F.order d)),
-    PMF.map_comp, multiDDHRerandomizeLaw]
-  relabel_uniform
-    (fun r : ι → ZMod (F.order d) × ZMod (F.order d) =>
-      (fun i => (r i).1 + (r i).2 * β, fun i => (r i).2))
-  · intro r₁ r₂ h
-    funext i
-    have h₁ := congr_fun (Prod.mk.inj h).1 i
-    have h₂ := congr_fun (Prod.mk.inj h).2 i
-    rw [h₂] at h₁
-    exact Prod.ext (add_right_cancel h₁) h₂
-  · funext i
-    simp [ddhFixedURerandomize_smul_generator]
+      ((α * β) • F.generator d) = F.multiDDHRealTupleLaw d ι α :=
+  Cslib.Crypto.finiteMultiDDHRerandomizeLaw_real (F.order d) (F.generator d) ι α β
 
 /-- On any non-DDH triple `(α • g, β • g, γ • g)` with `γ ≠ α * β`, `multiDDHRerandomizeLaw`
 produces `multiDDHRandomTupleLaw d ι` ([BonehShoup2023], Exercise 10.11). -/
@@ -281,19 +268,8 @@ theorem multiDDHRerandomizeLaw_random (d : F.Desc) (ι : Type*) [Fintype ι] [De
     {α β γ : ZMod (F.order d)} (hγ : γ ≠ α * β) :
     F.multiDDHRerandomizeLaw d ι (α • F.generator d) (β • F.generator d) (γ • F.generator d) =
       F.multiDDHRandomTupleLaw d ι := by
-  rw [multiDDHRandomTupleLaw, multiDDHRerandomizeLaw]
-  relabel_uniform
-    (fun r : ι → ZMod (F.order d) × ZMod (F.order d) => fun i =>
-      ((r i).1 + (r i).2 * β, α * ((r i).1 + (r i).2 * β) + (r i).2 * (γ - α * β)))
-  · intro r₁ r₂ h
-    funext i
-    have hi := Prod.mk.inj (congr_fun h i)
-    have h₂ : (r₁ i).2 = (r₂ i).2 := by
-      apply mul_right_cancel₀ (sub_ne_zero.mpr hγ)
-      linear_combination -α * hi.1 + hi.2
-    exact Prod.ext (add_right_cancel (by rw [h₂] at hi; exact hi.1)) h₂
-  · funext i
-    simp [ddhFixedURerandomize_smul_generator]
+  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
+  exact Cslib.Crypto.finiteMultiDDHRerandomizeLaw_random (F.order d) (F.generator d) ι hγ
 
 /-- On a real DDH triple, `multiDDHRerandomizeLaw` produces `multiDDHRealTupleLaw`. -/
 theorem ddhRealTupleLaw_bind_multiDDHRerandomizeLaw (d : F.Desc) (ι : Type*) [Fintype ι]
