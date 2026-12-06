@@ -412,9 +412,6 @@ end Generic
 
 section DeMorgan
 
-private theorem binaryCost_le_one (op : Op) : binaryCost op ≤ 1 := by
-  cases op <;> simp [binaryCost]
-
 private theorem binaryCost_eq_one_iff {op : Op} : binaryCost op = 1 ↔ op.IsBinary := by
   cases op <;> simp [binaryCost, Op.IsBinary]
 
