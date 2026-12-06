@@ -163,6 +163,7 @@ private theorem oracleListDecodePruned_mem_of_agreement (n precision : ℕ) (hpr
           (∀ x : BitString n,
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (precision : ℝ)) ≤ agreement B x) ∧
+          (∀ w ∈ L, w.length = n) ∧
           L.Nodup ∧
           L.length ≤ precision ^ 2}).toReal := by
   let p : ListDecodeParams := ⟨n, precision⟩
@@ -179,10 +180,11 @@ private theorem oracleListDecodePruned_mem_of_agreement (n precision : ℕ) (hpr
             (∀ x : BitString n,
               List.ofFn x ∈ L →
                 1 / 2 + 1 / (2 * (precision : ℝ)) ≤ agreement B x) ∧
+            (∀ w ∈ L, w.length = n) ∧
             L.Nodup ∧
             L.length ≤ precision ^ 2} :=
-    h.trans (dist.toOuterMeasure.mono fun L ⟨hall, hsound, hnodup, hlen⟩ =>
-      ⟨hall, hall x₀ hx₀, hsound, hnodup, hlen⟩)
+    h.trans (dist.toOuterMeasure.mono fun L ⟨hall, hsound, hwordlen, hnodup, hlen⟩ =>
+      ⟨hall, hall x₀ hx₀, hsound, hwordlen, hnodup, hlen⟩)
   have hhalf : (1 / 2 : ℝ≥0∞).toReal = 1 / 2 := by norm_num
   have hmono' := ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top dist _) hmono
   rwa [hhalf] at hmono'
@@ -199,6 +201,7 @@ example :
           (∀ x : BitString 2,
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (4 : ℝ)) ≤ agreement noisy x) ∧
+          (∀ w ∈ L, w.length = 2) ∧
           L.Nodup ∧
           L.length ≤ 4 ^ 2}).toReal :=
   oracleListDecodePruned_mem_of_agreement 2 4 (by decide) noisy 0 agreement_noisy_zero
@@ -215,9 +218,47 @@ example (n precision : ℕ) (hprec : 0 < precision) (B : BitString n → Bool) :
           (∀ x : BitString n,
             List.ofFn x ∈ L →
               1 / 2 + 1 / (2 * (precision : ℝ)) ≤ agreement B x) ∧
+          (∀ w ∈ L, w.length = n) ∧
           L.Nodup ∧
           L.length ≤ precision ^ 2}).toReal :=
   oracleListDecodePruned_bitStringOracle_simultaneous_success_toReal_ge_half
     ⟨n, precision⟩ hprec B
+
+-- Boundary regression witness: a wrong-length junk word (`[true, true, true]` at `n = 2`)
+-- vacuously satisfies the old weaker soundness predicate
+-- `∀ x : BitString 2, List.ofFn x ∈ L → ...`, whereas the strengthened length guard rejects it.
+example :
+    let L : List (List Bool) := [[true, true, true]]
+    (∀ x : BitString 2,
+      List.ofFn x ∈ L →
+        1 / 2 + 1 / (2 * (4 : ℝ)) ≤ agreement noisy x) ∧
+    ¬ (∀ w ∈ L, w.length = 2) := by
+  refine ⟨fun x hx => ?_, by decide⟩
+  have hlen := congrArg List.length (List.mem_singleton.mp hx)
+  simp at hlen
+
+-- The strengthened event in `oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half`
+-- rules out wrong-length words and yields an explicit `x : BitString n` with `w = List.ofFn x` and
+-- `1 / 2 + 1 / (2 * precision) ≤ agreement B x` for every `w ∈ L`.
+example (n precision : ℕ) (hprec : 0 < precision) (B : BitString n → Bool) :
+    let p : ListDecodeParams := ⟨n, precision⟩
+    (1 / 2 : ℝ≥0∞) ≤
+      ((ProbOracleComp.runWith (bitStringOracle B) (oracleListDecodePruned p) ()).map
+          Prod.fst).toOuterMeasure
+        {L : List (List Bool) |
+          (∀ x : BitString n,
+            1 / 2 + 1 / (precision : ℝ) ≤ agreement B x → List.ofFn x ∈ L) ∧
+          (∀ w ∈ L, ∃ x : BitString n,
+            w = List.ofFn x ∧
+              1 / 2 + 1 / (2 * (precision : ℝ)) ≤ agreement B x) ∧
+          L.Nodup ∧
+          L.length ≤ precision ^ 2} := by
+  let p : ListDecodeParams := ⟨n, precision⟩
+  refine (oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half p hprec B).trans
+    (((ProbOracleComp.runWith (bitStringOracle B) (oracleListDecodePruned p) ()).map
+      Prod.fst).toOuterMeasure.mono fun L ⟨hall, hsound, hwordlen, hnodup, hlen⟩ => ?_)
+  refine ⟨hall, fun w hw => ?_, hnodup, hlen⟩
+  have hof : List.ofFn (BitString.ofList n w) = w := BitString.ofFn_ofList (hwordlen w hw)
+  exact ⟨BitString.ofList n w, hof.symm, hsound _ (hof.symm ▸ hw)⟩
 
 end CslibFrontierTests.GoldreichLevinListDecoding
