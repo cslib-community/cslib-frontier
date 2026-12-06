@@ -3468,6 +3468,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Size
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
+public import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size
 public import CslibFrontier.Computability.PCP.Encoded.Witness
 public import CslibFrontier.Algorithms.Lean.Query.Select.Cost
@@ -11233,6 +11234,7 @@ public import CslibFrontier.Logics.FirstOrder.Interpretation.Rank
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Evaluate
 public import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Uncheckable
+public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Matrix.Evaluation
 public import CslibFrontier.Crypto.Computational.ForgerBridge
@@ -12519,6 +12521,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathCorrect
 public import CslibFrontier.Foundations.Data.List.Basic
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Basic
+public import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.IdealModel
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Normalization
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Incentives
