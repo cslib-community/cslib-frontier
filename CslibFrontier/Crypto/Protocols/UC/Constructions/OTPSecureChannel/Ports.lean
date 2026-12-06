@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
@@ -16,21 +17,21 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 This module defines total polynomial-time binary encodings and decoders (`WordPort`) for the query
 and reply types of the one-time-pad secure channel construction (`padProtocol`, `fauth`, `fke`, and
 `fsmt`): two fixed parties (`Fin 2`), static corruption, pull-based queried backdoors, and
-word-level messages. These definitions are library infrastructure for the uniform strict-PPT
-execution model of `CslibFrontier/Crypto/Protocols/UC/Computational.lean` (#8377, #5293); no
-equivalence to the interactive Turing machine formulation of [Canetti2020] is claimed.
+word-level messages. The shared `fauth` ports (`authIn`, `authBack`, `AuthInput.equivOption`,
+`AuthBackdoor.equivBool`) are imported from
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/Ports.lean`. These definitions are
+library infrastructure for the uniform strict-PPT execution model of
+`CslibFrontier/Crypto/Protocols/UC/Computational.lean` (#8377, #5293); no equivalence to the
+interactive Turing machine formulation of [Canetti2020] is claimed.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.SmtInput.equivOption`,
-  `Cslib.Crypto.Protocols.UC.AuthInput.equivOption`,
-  `Cslib.Crypto.Protocols.UC.AuthBackdoor.equivBool`,
   `Cslib.Crypto.Protocols.UC.SmtBackdoor.equivOptionBool`,
   `Cslib.Crypto.Protocols.UC.SmtStatus.equivProd`,
   `Cslib.Crypto.Protocols.UC.KeBackdoor.equivOptionSum`: equivalences transporting the inductive
   and record port types to standard binary-encoded types.
-* `Cslib.Crypto.Protocols.UC.smtIn`, `Cslib.Crypto.Protocols.UC.authIn`,
-  `Cslib.Crypto.Protocols.UC.authBack`, `Cslib.Crypto.Protocols.UC.smtBack`,
+* `Cslib.Crypto.Protocols.UC.smtIn`, `Cslib.Crypto.Protocols.UC.smtBack`,
   `Cslib.Crypto.Protocols.UC.keIn`, `Cslib.Crypto.Protocols.UC.keBack`: primitive word ports.
 * `Cslib.Crypto.Protocols.UC.smtParty`, `Cslib.Crypto.Protocols.UC.keParty`,
   `Cslib.Crypto.Protocols.UC.padRaw`, `Cslib.Crypto.Protocols.UC.smtNet`,
@@ -54,18 +55,6 @@ open Turing.MultiTapeTM
 port_equiv SmtInput.equivOption : SmtInput ≃ Option (List Bool) where
   | .recv <=> none
   | .send m <=> some m
-
-/-- Equivalence between `AuthInput` (two-party, pull-based `fauth` party inputs) and
-`Option (List Bool)`, mapping `recv` to `none` and `send w` to `some w`. -/
-port_equiv AuthInput.equivOption : AuthInput ≃ Option (List Bool) where
-  | .recv <=> none
-  | .send w <=> some w
-
-/-- Equivalence between `AuthBackdoor` (pull-based `fauth` backdoor queries) and `Bool`, mapping
-`leak` to `false` and `release` to `true`. -/
-port_equiv AuthBackdoor.equivBool : AuthBackdoor ≃ Bool where
-  | .leak <=> false
-  | .release <=> true
 
 /-- Equivalence between `SmtBackdoor` (pull-based `fsmt` backdoor queries) and `Option Bool`,
 mapping `status` to `none`, `arm` to `some false`, and `deliver` to `some true`. -/
@@ -106,14 +95,6 @@ def KeBackdoor.equivOptionSum : KeBackdoor ≃ Option (Bool ⊕ List Bool) where
 /-- Word port for `fsmt` and `padProtocol` per-party inputs and word outputs. -/
 def smtIn : WordPort SmtInput (List Bool) :=
   .ofDecoder ((Decoder.option .bits).mapEquiv SmtInput.equivOption) .bits
-
-/-- Word port for `fauth` per-party inputs and word outputs. -/
-def authIn : WordPort AuthInput (List Bool) :=
-  .ofDecoder ((Decoder.option .bits).mapEquiv AuthInput.equivOption) .bits
-
-/-- Word port for pull-based `fauth` backdoor queries and optional word replies. -/
-def authBack : WordPort AuthBackdoor (Option (List Bool)) :=
-  .ofDecoder (Decoder.bool.mapEquiv AuthBackdoor.equivBool) (.option .bits)
 
 /-- Word port for pull-based `fsmt` backdoor queries and `SmtStatus` replies. -/
 def smtBack : WordPort SmtBackdoor SmtStatus :=

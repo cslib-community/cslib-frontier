@@ -42,6 +42,8 @@ in `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter wh
 
 ## Main definitions
 
+* `Cslib.Crypto.condEPPRGRealGame`, `Cslib.Crypto.condEPPRGIdealGame`: conditional real and ideal
+  distinguishing experiments built from `Cslib.Crypto.distinguishingGame`.
 * `Cslib.Crypto.CondEPPRG`: $(\mu, \gamma)$-conditional entropy-preserving pseudorandom generator
   with entropy-loss constant $\alpha$
   ([Liu and Pass, Definition 5.1, §5.1, p. 11 of arXiv:2009.11514v1][LiuPass2020]).
@@ -75,6 +77,19 @@ open scoped NNReal ENNReal
 
 /-! ### Definition 5.1: Conditional entropy-preserving PRG -/
 
+/-- Conditional real experiment for generator `G` sampled over nonempty seed sets `E n`, built
+from `Cslib.Crypto.distinguishingGame`. -/
+@[expose] noncomputable def condEPPRGRealGame (G : List Bool → List Bool)
+    (E : ∀ n, Finset (BitString n)) (hE : ∀ n, (E n).Nonempty)
+    (adversary : Distinguisher) (n : ℕ) : Game :=
+  distinguishingGame (((PMF.uniformOfFinset (E n) (hE n)).map List.ofFn).map G) (adversary n)
+
+/-- Ideal uniform experiment for a conditional PRG with log-stretch `γ`, built from
+`Cslib.Crypto.distinguishingGame`. -/
+@[expose] noncomputable def condEPPRGIdealGame (γ : ℕ) (adversary : Distinguisher)
+    (n : ℕ) : Game :=
+  distinguishingGame (BitString.uniformList (n + γ * Nat.log 2 n)) (adversary n)
+
 /-- **[Liu and Pass, Definition 5.1, §5.1, p. 11 of arXiv:2009.11514v1][LiuPass2020]: Conditional
 entropy-preserving pseudorandom generator ($\mu$-condEP-PRG).**
 A deterministic polynomial-time function $G : \{0, 1\}^* \to \{0, 1\}^*$ is a
@@ -101,11 +116,8 @@ distinguishing bound uses `≤ μ n` instead of `< μ(n)`. -/
   ∃ (E : ∀ n, Finset (BitString n)) (hE : ∀ n, (E n).Nonempty),
     (∀ adversary : Distinguisher, IsPPT encBool adversary →
       ∀ᶠ n : ℕ in atTop,
-        (Game.advantage
-          ((((PMF.uniformOfFinset (E n) (hE n)).map List.ofFn).map G).bind
-            fun y => ProbComp.eval (adversary n y))
-          ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-            fun y => ProbComp.eval (adversary n y)) : ℝ) ≤ μ n) ∧
+        (Game.advantage (condEPPRGRealGame G E hE adversary n)
+          (condEPPRGIdealGame γ adversary n) : ℝ) ≤ μ n) ∧
     (∀ᶠ n : ℕ in atTop,
       (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) ≤
         PMF.entropy ((PMF.uniformOfFinset (E n) (hE n)).map fun x =>
@@ -851,9 +863,6 @@ private theorem wordHash_ofFn_prefix {k m count : ℕ} (hm : m ≤ count)
 private theorem l2Val_le_h2Rows (d γ_core k r : ℕ) :
     l2Val d k r ≤ h2Rows d γ_core k :=
   (l2Val_le d k r).trans (Nat.le_add_right k _)
-
-private theorem lhlPrefixLen_le_output (d γ k n : ℕ) :
-    lhlPrefixLen d k n ≤ n + γ * Nat.log 2 n := by unfold lhlPrefixLen; omega
 
 private theorem lhlPrefixLen_split (imgLen : ℕ → ℕ) (d γ_core : ℕ) {k n : ℕ} (r : ℕ)
     (hfits : coreSeedLen imgLen d γ_core k ≤ n)
@@ -2388,11 +2397,11 @@ private theorem fullGen_condSeedSet_advantage_le
         (E * (δ + 2) + 2)) k)) : ℝ) ≤
       1 / ((k + 1 : ℝ) ^ ((2 * d + γ_core + 2) + 3 + (E + 1) + 2 + 2 + E * δ))) :
     (Game.advantage
-      ((((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-          (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y))
-      ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-        fun y => ProbComp.eval (adversary n y)) : ℝ) ≤ 1 / (n : ℝ) ^ δ := by
+      (condEPPRGRealGame (fullGen g imgLen d γ_core γ) (condSeedSet imgLen d γ_core S r)
+        (condSeedSet_nonempty imgLen d γ_core S hS r) adversary n)
+      (condEPPRGIdealGame γ adversary n) : ℝ) ≤ 1 / (n : ℝ) ^ δ := by
+  simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
+    PMF.monad_bind_eq_bind]
   subst hk_eq
   set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
   obtain ⟨hfits, hlt_next, hn_le_pow, hk_lt_n, hn_pos⟩ :=

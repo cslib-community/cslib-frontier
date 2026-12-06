@@ -7,13 +7,12 @@ Authors: Vincent Liew
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
-import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
 import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 import CslibFrontier.Probability.Fooling
 
 /-!
-# Collected results: regularity, small-bias fooling and derandomized testing and estimation
+# Collected results: regularity, small-bias fooling and derandomized testing
 -/
 
 register_result "odonnell-regularity-fourth-moment" where
@@ -100,27 +99,3 @@ register_result "odonnell-derandomized-blr-test" where
     1 − δ with δ < 1/2 gives distance at most δ + ε/(2(1 − 2δ)), an explicit bound that is not \
     in the book. The random-bit count n + O(log(n/ε)), a PCP.LocalTest packaging and \
     Exercises 6.32(b), 6.33 are not formalized."
-
-register_result "odonnell-deterministic-fourier-estimation" where
-  title := "Deterministic estimation of Fourier coefficients and bucket weights"
-  topic := "analysis of Boolean functions"
-  sources := [
-    { paper := ODonnell2014, theorem := "Propositions 6.40 and 6.41",
-      locator := "arXiv:2105.10386v1, §6.4, printed pp. 157–158" }
-  ]
-  theorems := [
-    Cslib.BitString.abs_sampleSpaceCoeff_sub_fourierCoeff_le,
-    Cslib.BitString.exists_abs_sampleSpaceCoeff_sub_fourierCoeff_le,
-    Cslib.BitString.abs_sampleSpaceBucketWeight_sub_bucketWeight_le,
-    Cslib.BitString.exists_abs_sampleSpaceBucketWeight_sub_bucketWeight_le
-  ]
-  scope := "A sample space g : σ → ι → Bool over finite seeds is δ-biased when \
-    IsSmallBias δ ((PMF.uniformOfFintype σ).map g). The coefficient estimate \
-    sampleSpaceCoeff g f U = 𝔼 s, f (g s) * χ_U (g s) is within ‖f̂‖₁ δ of f̂(U) for real f and \
-    0 ≤ δ; the bucket-weight estimate from g and a δ₂-biased h is within \
-    2 ‖f̂‖₁ δ₁ + ‖f̂‖₁² δ₂ of bucketWeight f J S for real f with |f| ≤ 1 (the book takes \
-    ±1-valued f). Each estimate reads f only at an explicit list of points (sampleSpacePoints, \
-    sampleSpaceBucketPoints). The existence forms take a sample space from the powering \
-    construction with at most 4 (n s / ε + 1)² seeds (4 (n (2 s + s²) / ε + 1)² for the bucket \
-    weights) for accuracy ε when ‖f̂‖₁ ≤ s. The book's polynomial running time is not \
-    certified by a machine model; Theorems 6.42 and 6.43 are not formalized."
