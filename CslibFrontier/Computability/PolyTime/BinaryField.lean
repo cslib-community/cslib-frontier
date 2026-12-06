@@ -35,6 +35,9 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
 * `Cslib.BinaryField.computableInPolyTime_fieldTable`: polynomial-time multiplication table when
   `2 ^ k` is polynomially bounded.
 * `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
+* `Cslib.BinaryField.exactOrder_polyTime`: a polynomial-time test with unary width and order.
+* `Cslib.BinaryField.computableInPolyTime_findPrimitiveCode`: primitive-modulus search with the
+  field cardinality supplied in unary.
 * `Cslib.BinaryField.pivotBasisOfWords`: compute a pivot basis from binary coordinate rows.
 -/
 
@@ -211,6 +214,34 @@ theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
   · exact computableInPolyTime_fieldMul' (htab.comp (fst _ _)) (snd _ _)
       (hx.comp (fst _ _))
   · simp [length_fieldMul]
+
+private theorem wordIsOne_polyTime {I : Type} {enc : I ↪ List Bool} {n : I → ℕ}
+    {w : I → List Bool} (hn : ComputableInPolyTime n enc encUnary)
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun i => wordIsOne (n i) (w i)) enc encBool := by
+  unfold wordIsOne
+  fun_prop
+
+attribute [local fun_prop] wordIsOne_polyTime powerWord_polyTime
+
+/-- The order test is polynomial in the input lengths for a supplied multiplication table,
+coordinate word, and unary width and order. -/
+theorem exactOrder_polyTime {I : Type} {enc : I ↪ List Bool} {n d : I → ℕ}
+    {tab : I → List (List (List Bool))} {w : I → List Bool}
+    (hn : ComputableInPolyTime n enc encUnary) (htab : ComputableInPolyTime tab enc encTable)
+    (hd : ComputableInPolyTime d enc encUnary) (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun i => exactOrder (n i) (tab i) (d i) (w i)) enc encBool := by
+  unfold exactOrder
+  fun_prop
+
+attribute [local fun_prop] computableInPolyTime_bits_unary exactOrder_polyTime in
+/-- Finding a primitive modulus is polynomial in the unary cardinality. The result is an optional
+unary code, bounded by twice the cardinality. -/
+@[fun_prop]
+theorem computableInPolyTime_findPrimitiveCode :
+    ComputableInPolyTime findPrimitiveCode encUnary (encOption encUnary) := by
+  unfold findPrimitiveCode
+  fun_prop
 
 /-! ### Pivot bases from coordinate words -/
 

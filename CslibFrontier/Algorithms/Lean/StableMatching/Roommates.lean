@@ -11,7 +11,9 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
 public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
-import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Finset.Involution
+import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -109,33 +111,9 @@ theorem partner_eq_iff (μ : RoommatesMatching n) {i j : Fin n} :
 
 /-- Any `n` admitting a roommates matching must be even. -/
 theorem even (μ : RoommatesMatching n) : Even n := by
-  let A : Finset (Fin n) := Finset.univ.filter fun i => i < μ.partner i
-  let B : Finset (Fin n) := Finset.univ.filter fun i => μ.partner i < i
-  have hdisj : Disjoint A B := by
-    rw [Finset.disjoint_left]
-    intro i hiA hiB
-    simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hiA hiB
-    exact lt_asymm hiA hiB
-  have hunion : A ∪ B = Finset.univ := by
-    ext i
-    simp only [A, B, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-    exact lt_or_gt_of_ne (μ.no_fixed i).symm
-  have hcard_eq : A.card = B.card := by
-    refine Finset.card_bij (fun i _ => μ.partner i) ?_ ?_ ?_
-    · intro i hi
-      simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      rwa [μ.partner_partner]
-    · intro i₁ _ i₂ _ h
-      exact μ.partner_injective h
-    · intro j hj
-      simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hj
-      refine ⟨μ.partner j, ?_, μ.partner_partner j⟩
-      simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, μ.partner_partner]
-      exact hj
-  refine ⟨A.card, ?_⟩
-  have htot := Finset.card_union_of_disjoint hdisj
-  rw [hunion, Finset.card_univ, Fintype.card_fin, ← hcard_eq] at htot
-  exact htot
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Finset.even_card_of_involution (T := Finset.univ) μ.partner
+      (fun _ _ => Finset.mem_univ _) (fun i _ => μ.involutive i) (fun i _ => μ.no_fixed i)
 
 /-- The unique roommates matching on `2` agents, pairing `0` with `1`. -/
 @[expose] def two : RoommatesMatching 2 where
@@ -146,17 +124,9 @@ theorem even (μ : RoommatesMatching n) : Even n := by
 /-- On `2` agents, every roommates matching equals `RoommatesMatching.two`. -/
 theorem eq_two (μ : RoommatesMatching 2) : μ = two := by
   ext i
-  fin_cases i
-  · have h0 : μ.partner 0 ≠ 0 := μ.no_fixed 0
-    have hval := (μ.partner 0).isLt
-    have hne : (μ.partner 0).val ≠ 0 := fun h => h0 (Fin.ext h)
-    change (μ.partner 0).val = 1
-    omega
-  · have h1 : μ.partner 1 ≠ 1 := μ.no_fixed 1
-    have hval := (μ.partner 1).isLt
-    have hne : (μ.partner 1).val ≠ 1 := fun h => h1 (Fin.ext h)
-    change (μ.partner 1).val = 0
-    omega
+  have hne : (μ.partner i).val ≠ i.val := Fin.val_ne_of_ne (μ.no_fixed i)
+  have htwo : (two.partner i).val = 1 - i.val := by fin_cases i <;> rfl
+  omega
 
 end RoommatesMatching
 
@@ -255,6 +225,9 @@ variable {n : ℕ}
 /-- Embed receiver `r : Fin n` as index `n + r.val` in `Fin (2 * n)`. -/
 @[expose] def receiverIdx (r : Fin n) : Fin (2 * n) := ⟨n + r.val, by omega⟩
 
+private def bipartiteEquiv (n : ℕ) : Fin n ⊕ Fin n ≃ Fin (2 * n) :=
+  finSumFinEquiv.trans (finCongr (two_mul n).symm)
+
 /-- Embed a two-sided matching `μ : Matching n` as a bipartite roommates matching on `2 * n`
 agents, pairing `proposerIdx p` with `receiverIdx (μ p)`. -/
 @[expose] def RoommatesMatching.ofMatching (μ : Matching n) : RoommatesMatching (2 * n) where
@@ -264,15 +237,9 @@ agents, pairing `proposerIdx p` with `receiverIdx (μ p)`. -/
     else
       proposerIdx (μ.symm ⟨i.val - n, by omega⟩)
   no_fixed i := by
-    split_ifs with h
-    · intro heq
-      have hv := congrArg Fin.val heq
-      simp only [receiverIdx] at hv
-      omega
-    · intro heq
-      have hv := congrArg Fin.val heq
-      simp only [proposerIdx] at hv
-      omega
+    intro heq
+    have hv := congrArg Fin.val heq
+    split_ifs at hv <;> simp only [proposerIdx, receiverIdx] at hv <;> omega
   involutive i := by
     dsimp only
     by_cases h1 : i.val < n
@@ -286,9 +253,7 @@ agents, pairing `proposerIdx p` with `receiverIdx (μ p)`. -/
         (μ.symm ⟨i.val - n, by omega⟩).isLt
       simp only [h1, hlt, ↓reduceDIte]
       ext
-      have heq : (⟨(proposerIdx (μ.symm ⟨i.val - n, by omega⟩)).val, hlt⟩ : Fin n) =
-          μ.symm ⟨i.val - n, by omega⟩ := Fin.ext rfl
-      simp only [receiverIdx, heq, Equiv.apply_symm_apply]
+      simp only [receiverIdx, proposerIdx, Fin.eta, Equiv.apply_symm_apply]
       omega
 
 @[simp] theorem RoommatesMatching.ofMatching_proposerIdx (μ : Matching n) (p : Fin n) :
@@ -297,95 +262,7 @@ agents, pairing `proposerIdx p` with `receiverIdx (μ p)`. -/
 
 @[simp] theorem RoommatesMatching.ofMatching_receiverIdx (μ : Matching n) (r : Fin n) :
     (RoommatesMatching.ofMatching μ).partner (receiverIdx r) = proposerIdx (μ.symm r) := by
-  have hnot : ¬ (receiverIdx r).val < n := by simp [receiverIdx]
-  simp only [RoommatesMatching.ofMatching, hnot, ↓reduceDIte]
-  congr 1
-  ext
-  simp [receiverIdx]
-
-private def proposerPerm (π : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (2 * n)) where
-  toFun k :=
-    if h : k.val < n then
-      receiverIdx (π ⟨k.val, h⟩)
-    else
-      proposerIdx ⟨k.val - n, by omega⟩
-  invFun j :=
-    if h : j.val < n then
-      ⟨n + j.val, by omega⟩
-    else
-      ⟨(π.symm ⟨j.val - n, by omega⟩).val, by omega⟩
-  left_inv k := by
-    dsimp only
-    by_cases h1 : k.val < n
-    · have hnot : ¬ (receiverIdx (π ⟨k.val, h1⟩)).val < n := by simp [receiverIdx]
-      simp only [h1, hnot, ↓reduceDIte]
-      ext
-      have heq : (⟨(receiverIdx (π ⟨k.val, h1⟩)).val - n, by omega⟩ : Fin n) =
-          π ⟨k.val, h1⟩ := Fin.ext (by simp [receiverIdx])
-      simp [heq]
-    · have hk := k.isLt
-      have hlt : (proposerIdx (⟨k.val - n, by omega⟩ : Fin n)).val < n := by
-        simp only [proposerIdx]; omega
-      simp only [h1, hlt, ↓reduceDIte]
-      ext
-      simp only [proposerIdx]
-      omega
-  right_inv j := by
-    dsimp only
-    by_cases h1 : j.val < n
-    · have hnot : ¬ n + j.val < n := by omega
-      simp only [h1, hnot, ↓reduceDIte]
-      ext
-      simp [proposerIdx]
-    · have hlt : (π.symm ⟨j.val - n, by omega⟩).val < n :=
-        (π.symm ⟨j.val - n, by omega⟩).isLt
-      simp only [h1, hlt, ↓reduceDIte]
-      ext
-      have heq : (⟨(π.symm ⟨j.val - n, by omega⟩).val, hlt⟩ : Fin n) =
-          π.symm ⟨j.val - n, by omega⟩ := Fin.ext rfl
-      simp only [receiverIdx, heq, Equiv.apply_symm_apply]
-      omega
-
-private def receiverPerm (π : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (2 * n)) where
-  toFun k :=
-    if h : k.val < n then
-      proposerIdx (π ⟨k.val, h⟩)
-    else
-      receiverIdx ⟨k.val - n, by omega⟩
-  invFun j :=
-    if h : j.val < n then
-      ⟨(π.symm ⟨j.val, h⟩).val, by omega⟩
-    else
-      ⟨j.val, j.isLt⟩
-  left_inv k := by
-    dsimp only
-    by_cases h1 : k.val < n
-    · have hlt : (proposerIdx (π ⟨k.val, h1⟩)).val < n := (π ⟨k.val, h1⟩).isLt
-      simp only [h1, hlt, ↓reduceDIte]
-      ext
-      have heq : (⟨(proposerIdx (π ⟨k.val, h1⟩)).val, hlt⟩ : Fin n) =
-          π ⟨k.val, h1⟩ := Fin.ext rfl
-      simp [heq]
-    · have hk := k.isLt
-      have hnot : ¬ (receiverIdx (⟨k.val - n, by omega⟩ : Fin n)).val < n := by
-        simp only [receiverIdx]; omega
-      simp only [h1, hnot, ↓reduceDIte]
-      ext
-      simp only [receiverIdx]
-      omega
-  right_inv j := by
-    dsimp only
-    by_cases h1 : j.val < n
-    · have hlt : (π.symm ⟨j.val, h1⟩).val < n := (π.symm ⟨j.val, h1⟩).isLt
-      simp only [h1, hlt, ↓reduceDIte]
-      ext
-      have heq : (⟨(π.symm ⟨j.val, h1⟩).val, hlt⟩ : Fin n) =
-          π.symm ⟨j.val, h1⟩ := Fin.ext rfl
-      simp [proposerIdx, heq]
-    · simp only [h1, ↓reduceDIte]
-      ext
-      simp only [receiverIdx]
-      omega
+  simp [RoommatesMatching.ofMatching, receiverIdx]
 
 /-- Embed a two-sided stable matching market `I : Instance n` into a bipartite
 `RoommatesInstance (2 * n)`: proposers (`0 .. n - 1`) rank all receivers (`n .. 2n - 1`) in
@@ -393,102 +270,61 @@ private def receiverPerm (π : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (2 * n)) wh
 order strictly above all receivers. -/
 def Instance.toRoommates (I : Instance n) : RoommatesInstance (2 * n) where
   pref i :=
-    if h : i.val < n then
-      proposerPerm (I.propPref ⟨i.val, h⟩)
-    else
-      receiverPerm (I.recvPref ⟨i.val - n, by omega⟩)
+    match (bipartiteEquiv n).symm i with
+    | Sum.inl p =>
+      (bipartiteEquiv n).permCongr
+        ((Equiv.sumCongr (I.propPref p) (Equiv.refl (Fin n))).trans
+          (Equiv.sumComm (Fin n) (Fin n)))
+    | Sum.inr r =>
+      (bipartiteEquiv n).permCongr (Equiv.sumCongr (I.recvPref r) (Equiv.refl (Fin n)))
 
-private theorem toRoommates_rank_proposer_receiver (I : Instance n) (p r : Fin n) :
-    (I.toRoommates.rank (proposerIdx p) (receiverIdx r)).val = (I.propRank p r).val := by
-  have hlt : (proposerIdx p).val < n := p.isLt
-  have hnot : ¬ (receiverIdx r).val < n := by simp [receiverIdx]
-  simp only [RoommatesInstance.rank, Instance.toRoommates, hlt, ↓reduceDIte, proposerPerm,
-    Equiv.coe_fn_symm_mk, hnot]
-  have hsub : (⟨(receiverIdx r).val - n, by omega⟩ : Fin n) = r := Fin.ext (by simp [receiverIdx])
-  simp [Instance.propRank, proposerIdx, hsub]
-
-private theorem toRoommates_rank_proposer_proposer (I : Instance n) (p p' : Fin n) :
-    n ≤ (I.toRoommates.rank (proposerIdx p) (proposerIdx p')).val := by
-  have hlt : (proposerIdx p).val < n := p.isLt
-  have hlt' : (proposerIdx p').val < n := p'.isLt
-  simp only [RoommatesInstance.rank, Instance.toRoommates, hlt, ↓reduceDIte, proposerPerm,
-    Equiv.coe_fn_symm_mk, hlt']
-  omega
-
-private theorem toRoommates_rank_receiver_proposer (I : Instance n) (r p : Fin n) :
-    (I.toRoommates.rank (receiverIdx r) (proposerIdx p)).val = (I.recvRank r p).val := by
-  have hnot : ¬ (receiverIdx r).val < n := by simp [receiverIdx]
-  have hlt : (proposerIdx p).val < n := p.isLt
-  simp only [RoommatesInstance.rank, Instance.toRoommates, hnot, ↓reduceDIte, receiverPerm,
-    Equiv.coe_fn_symm_mk, hlt]
-  have hsub : (⟨(receiverIdx r).val - n, by omega⟩ : Fin n) = r := Fin.ext (by simp [receiverIdx])
-  simp [Instance.recvRank, proposerIdx, hsub]
-
-private theorem toRoommates_rank_receiver_receiver (I : Instance n) (r r' : Fin n) :
-    n ≤ (I.toRoommates.rank (receiverIdx r) (receiverIdx r')).val := by
-  have hnot : ¬ (receiverIdx r).val < n := by simp [receiverIdx]
-  have hnot' : ¬ (receiverIdx r').val < n := by simp [receiverIdx]
-  simp only [RoommatesInstance.rank, Instance.toRoommates, hnot, ↓reduceDIte, receiverPerm,
-    Equiv.coe_fn_symm_mk, hnot']
-  simp [receiverIdx]
+private theorem toRoommates_rank (I : Instance n) (x y : Fin n ⊕ Fin n) :
+    I.toRoommates.rank (bipartiteEquiv n x) (bipartiteEquiv n y) =
+      bipartiteEquiv n (match x, y with
+        | Sum.inl p, Sum.inr r => Sum.inl (I.propRank p r)
+        | Sum.inl _, Sum.inl p' => Sum.inr p'
+        | Sum.inr r, Sum.inl p => Sum.inl (I.recvRank r p)
+        | Sum.inr _, Sum.inr r' => Sum.inr r') := by
+  cases x <;> cases y <;>
+    simp [RoommatesInstance.rank, Instance.toRoommates, Instance.propRank, Instance.recvRank,
+      Equiv.permCongr, Equiv.equivCongr]
 
 /-- Stability of the embedded matching `RoommatesMatching.ofMatching μ` in `I.toRoommates` is
 equivalent to two-sided stability of `μ` in `I`. -/
 theorem Instance.isStable_toRoommates_ofMatching_iff (I : Instance n) (μ : Matching n) :
     I.toRoommates.IsStable (RoommatesMatching.ofMatching μ) ↔ I.IsStable μ := by
-  constructor
-  · intro hstab p r ⟨hp, hr⟩
-    refine hstab (proposerIdx p) (receiverIdx r) ⟨?_, ?_, ?_⟩
-    · intro h
-      have hv := congrArg Fin.val h
-      simp only [proposerIdx, receiverIdx] at hv
-      omega
-    · rw [RoommatesInstance.Prefers, RoommatesMatching.ofMatching_proposerIdx, Fin.lt_def,
-        toRoommates_rank_proposer_receiver, toRoommates_rank_proposer_receiver]
-      exact hp
-    · rw [RoommatesInstance.Prefers, RoommatesMatching.ofMatching_receiverIdx, Fin.lt_def,
-        toRoommates_rank_receiver_proposer, toRoommates_rank_receiver_proposer]
-      exact hr
-  · intro hstab i j ⟨_, hij, hji⟩
-    by_cases hi : i.val < n
-    · let p : Fin n := ⟨i.val, hi⟩
-      have hip : i = proposerIdx p := Fin.ext rfl
-      by_cases hj : j.val < n
-      · let p' : Fin n := ⟨j.val, hj⟩
-        have hjp : j = proposerIdx p' := Fin.ext rfl
-        rw [hip, hjp, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_proposerIdx,
-          Fin.lt_def, toRoommates_rank_proposer_receiver] at hij
-        have hge := toRoommates_rank_proposer_proposer I p p'
-        have hlt := (I.propRank p (μ p)).isLt
-        omega
-      · let r : Fin n := ⟨j.val - n, by omega⟩
-        have hjr : j = receiverIdx r := Fin.ext (by simp [receiverIdx, r]; omega)
-        rw [hip, hjr, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_proposerIdx,
-          Fin.lt_def, toRoommates_rank_proposer_receiver,
-          toRoommates_rank_proposer_receiver] at hij
-        rw [hip, hjr, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_receiverIdx,
-          Fin.lt_def, toRoommates_rank_receiver_proposer,
-          toRoommates_rank_receiver_proposer] at hji
-        exact hstab p r ⟨hij, hji⟩
-    · let r : Fin n := ⟨i.val - n, by omega⟩
-      have hir : i = receiverIdx r := Fin.ext (by simp [receiverIdx, r]; omega)
-      by_cases hj : j.val < n
-      · let p : Fin n := ⟨j.val, hj⟩
-        have hjp : j = proposerIdx p := Fin.ext rfl
-        rw [hir, hjp, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_receiverIdx,
-          Fin.lt_def, toRoommates_rank_receiver_proposer,
-          toRoommates_rank_receiver_proposer] at hij
-        rw [hir, hjp, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_proposerIdx,
-          Fin.lt_def, toRoommates_rank_proposer_receiver,
-          toRoommates_rank_proposer_receiver] at hji
-        exact hstab p r ⟨hji, hij⟩
-      · let r' : Fin n := ⟨j.val - n, by omega⟩
-        have hjr : j = receiverIdx r' := Fin.ext (by simp [receiverIdx, r']; omega)
-        rw [hir, hjr, RoommatesInstance.Prefers, RoommatesMatching.ofMatching_receiverIdx,
-          Fin.lt_def, toRoommates_rank_receiver_proposer] at hij
-        have hge := toRoommates_rank_receiver_receiver I r r'
-        have hlt := (I.recvRank r (μ.symm r)).isLt
-        omega
+  have hop (p : Fin n) :
+      (RoommatesMatching.ofMatching μ).partner (bipartiteEquiv n (Sum.inl p)) =
+        bipartiteEquiv n (Sum.inr (μ p)) :=
+    RoommatesMatching.ofMatching_proposerIdx μ p
+  have hor (r : Fin n) :
+      (RoommatesMatching.ofMatching μ).partner (bipartiteEquiv n (Sum.inr r)) =
+        bipartiteEquiv n (Sum.inl (μ.symm r)) :=
+    RoommatesMatching.ofMatching_receiverIdx μ r
+  have hpr (p r : Fin n) :
+      I.toRoommates.IsBlockingPair (RoommatesMatching.ofMatching μ)
+          (bipartiteEquiv n (Sum.inl p)) (bipartiteEquiv n (Sum.inr r)) ↔
+        I.IsBlockingPair μ p r := by
+    have hne : bipartiteEquiv n (Sum.inl p) ≠ bipartiteEquiv n (Sum.inr r) :=
+      (bipartiteEquiv n).injective.ne Sum.inl_ne_inr
+    simp only [RoommatesInstance.IsBlockingPair, RoommatesInstance.Prefers, hne, ne_eq,
+      not_false_eq_true, true_and, hop, hor, toRoommates_rank, Instance.IsBlockingPair,
+      Instance.PropPrefers, Instance.RecvPrefers]
+    rfl
+  have hnot (a b : Fin n) : ¬ bipartiteEquiv n (Sum.inr a) < bipartiteEquiv n (Sum.inl b) := by
+    change ¬ n + a.val < b.val
+    omega
+  refine ⟨fun hstab p r h => hstab _ _ ((hpr p r).mpr h), fun hstab i j hblk => ?_⟩
+  rcases (bipartiteEquiv n).surjective i with ⟨p | r, rfl⟩ <;>
+    rcases (bipartiteEquiv n).surjective j with ⟨p' | r', rfl⟩
+  · have hij := hblk.2.1
+    rw [RoommatesInstance.Prefers, hop, toRoommates_rank, toRoommates_rank] at hij
+    exact hnot _ _ hij
+  · exact hstab p r' ((hpr p r').mp hblk)
+  · exact hstab p' r ((hpr p' r).mp ((I.toRoommates.isBlockingPair_symm _ _ _).mp hblk))
+  · have hij := hblk.2.1
+    rw [RoommatesInstance.Prefers, hor, toRoommates_rank, toRoommates_rank] at hij
+    exact hnot _ _ hij
 
 /-- Every bipartite roommates instance `I.toRoommates` admits a stable roommates matching,
 witnessed by Gale–Shapley deferred acceptance on `I`. -/
@@ -518,94 +354,56 @@ namespace RoommatesInstance
     else if i.val = 2 then Equiv.swap ⟨0, by omega⟩ ⟨1, by omega⟩
     else rest i
 
-private theorem swap_apply_ge_three {n : ℕ} {a b x : Fin n}
-    (ha : a.val < 3) (hb : b.val < 3) (hx : 3 ≤ x.val) :
-    Equiv.swap a b x = x := by
-  have hxa : x ≠ a := fun h => by subst h; omega
-  have hxb : x ≠ b := fun h => by subst h; omega
-  exact Equiv.swap_apply_of_ne_of_ne hxa hxb
-
-private theorem swap_lt_of_partner_ne {n : ℕ} (hn : 4 ≤ n) (π : Equiv.Perm (Fin n))
-    {j p : Fin n} (h0 : π.symm j = ⟨0, by omega⟩) (hp : p ≠ j) :
-    π.symm j < π.symm p := by
-  rw [h0, Fin.lt_def]
-  have hne : π.symm p ≠ ⟨0, by omega⟩ := fun h => hp (π.symm.injective (h.trans h0.symm))
-  have hne0 : (π.symm p).val ≠ 0 := fun h => hne (Fin.ext h)
-  change 0 < (π.symm p).val
-  omega
-
-private theorem swap_lt_of_partner_ge_three {n : ℕ} {a b j p : Fin n}
-    (ha : a.val < 3) (hb : b.val < 3) (hj : (Equiv.swap a b j).val = 1) (hp : 3 ≤ p.val) :
-    (Equiv.swap a b).symm j < (Equiv.swap a b).symm p := by
-  rw [Equiv.symm_swap, swap_apply_ge_three ha hb hp, Fin.lt_def, hj]
-  omega
+private theorem isBlockingPair_cyclicInstance {n : ℕ} (hn : 4 ≤ n)
+    (rest : Fin n → Equiv.Perm (Fin n)) (μ : RoommatesMatching n) (k : Fin 3)
+    (hk : 3 ≤ (μ.partner (Fin.castLE (by omega) k)).val) :
+    (cyclicInstance n hn rest).IsBlockingPair μ
+      (Fin.castLE (by omega) k) (Fin.castLE (by omega) (k + 1)) := by
+  set I := cyclicInstance n hn rest
+  set a : Fin n := Fin.castLE (by omega) k
+  set b : Fin n := Fin.castLE (by omega) (k + 1)
+  have hab : a ≠ b := (Fin.castLE_injective (by omega)).ne (by fin_cases k <;> decide)
+  have hrab : (I.rank a b).val = 1 := by
+    fin_cases k <;> simp [I, a, b, rank, cyclicInstance, Equiv.swap_apply_def, Fin.ext_iff]
+  have hne_lt (c : Fin 3) : μ.partner a ≠ Fin.castLE (by omega) c :=
+    fun h => Nat.not_le_of_lt c.isLt (congrArg Fin.val h ▸ hk)
+  have hrax : I.rank a (μ.partner a) = μ.partner a := by
+    fin_cases k
+    · exact Equiv.swap_apply_of_ne_of_ne (hne_lt 0) (hne_lt 2)
+    · exact Equiv.swap_apply_of_ne_of_ne (hne_lt 1) (hne_lt 2)
+    · exact Equiv.swap_apply_of_ne_of_ne (hne_lt 0) (hne_lt 1)
+  have hrba : I.rank b a = ⟨0, by omega⟩ := by
+    fin_cases k <;> simp [I, a, b, rank, cyclicInstance, Equiv.swap_apply_def, Fin.ext_iff]
+  refine ⟨hab, ?_, ?_⟩
+  · rw [Prefers, Fin.lt_def, hrab, hrax]
+    omega
+  · rw [Prefers, Fin.lt_def, hrba]
+    exact Nat.pos_of_ne_zero fun h0 =>
+      hne_lt (k + 1) (μ.partner_eq_iff.mpr (I.rank_injective b ((Fin.ext h0).trans hrba.symm)))
 
 /-- In `cyclicInstance n hn rest`, any matching pairing agent `0` outside `{0, 1, 2}` is blocked
 by `(0, 1)` (cf. [SchummerVohra2007], p. 262: pairing agent 1 with 4 is blocked by `(1, 2)`). -/
 theorem isBlockingPair_cyclicInstance_zero {n : ℕ} (hn : 4 ≤ n)
     (rest : Fin n → Equiv.Perm (Fin n)) (μ : RoommatesMatching n)
     (h0 : 3 ≤ (μ.partner ⟨0, by omega⟩).val) :
-    (cyclicInstance n hn rest).IsBlockingPair μ ⟨0, by omega⟩ ⟨1, by omega⟩ := by
-  have hne01 : (⟨0, by omega⟩ : Fin n) ≠ ⟨1, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  have hne12 : (⟨1, by omega⟩ : Fin n) ≠ ⟨2, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  have hne02 : (⟨0, by omega⟩ : Fin n) ≠ ⟨2, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  refine ⟨hne01, ?_, ?_⟩
-  · change (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩).symm ⟨1, by omega⟩ <
-      (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩).symm (μ.partner ⟨0, by omega⟩)
-    exact swap_lt_of_partner_ge_three (by change 0 < 3; omega) (by change 2 < 3; omega)
-      (by rw [Equiv.swap_apply_of_ne_of_ne hne01.symm hne12]) h0
-  · change (Equiv.swap (⟨1, by omega⟩ : Fin n) ⟨2, by omega⟩).symm ⟨0, by omega⟩ <
-      (Equiv.swap (⟨1, by omega⟩ : Fin n) ⟨2, by omega⟩).symm (μ.partner ⟨1, by omega⟩)
-    refine swap_lt_of_partner_ne hn (Equiv.swap ⟨1, by omega⟩ ⟨2, by omega⟩) ?_ ?_
-    · rw [Equiv.symm_swap, Equiv.swap_apply_of_ne_of_ne hne01 hne02]
-    · intro heq
-      have hv := congrArg Fin.val (μ.partner_eq_iff.mpr heq)
-      dsimp at hv; omega
+    (cyclicInstance n hn rest).IsBlockingPair μ ⟨0, by omega⟩ ⟨1, by omega⟩ :=
+  isBlockingPair_cyclicInstance hn rest μ 0 h0
 
 /-- In `cyclicInstance n hn rest`, any matching pairing agent `1` outside `{0, 1, 2}` is blocked
 by `(1, 2)` (cf. [SchummerVohra2007], p. 262: pairing agent 2 with 4 is blocked by `(2, 3)`). -/
 theorem isBlockingPair_cyclicInstance_one {n : ℕ} (hn : 4 ≤ n)
     (rest : Fin n → Equiv.Perm (Fin n)) (μ : RoommatesMatching n)
     (h1 : 3 ≤ (μ.partner ⟨1, by omega⟩).val) :
-    (cyclicInstance n hn rest).IsBlockingPair μ ⟨1, by omega⟩ ⟨2, by omega⟩ := by
-  have hne12 : (⟨1, by omega⟩ : Fin n) ≠ ⟨2, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  refine ⟨hne12, ?_, ?_⟩
-  · change (Equiv.swap (⟨1, by omega⟩ : Fin n) ⟨2, by omega⟩).symm ⟨2, by omega⟩ <
-      (Equiv.swap (⟨1, by omega⟩ : Fin n) ⟨2, by omega⟩).symm (μ.partner ⟨1, by omega⟩)
-    exact swap_lt_of_partner_ge_three (by change 1 < 3; omega) (by change 2 < 3; omega)
-      (by rw [Equiv.swap_apply_right]) h1
-  · change (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩).symm ⟨1, by omega⟩ <
-      (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩).symm (μ.partner ⟨2, by omega⟩)
-    refine swap_lt_of_partner_ne hn (Equiv.swap ⟨0, by omega⟩ ⟨1, by omega⟩) ?_ ?_
-    · rw [Equiv.symm_swap, Equiv.swap_apply_right]
-    · intro heq
-      have hv := congrArg Fin.val (μ.partner_eq_iff.mpr heq)
-      dsimp at hv; omega
+    (cyclicInstance n hn rest).IsBlockingPair μ ⟨1, by omega⟩ ⟨2, by omega⟩ :=
+  isBlockingPair_cyclicInstance hn rest μ 1 h1
 
 /-- In `cyclicInstance n hn rest`, any matching pairing agent `2` outside `{0, 1, 2}` is blocked
 by `(2, 0)` (cf. [SchummerVohra2007], p. 262: pairing agent 3 with 4 is blocked by `(3, 1)`). -/
 theorem isBlockingPair_cyclicInstance_two {n : ℕ} (hn : 4 ≤ n)
     (rest : Fin n → Equiv.Perm (Fin n)) (μ : RoommatesMatching n)
     (h2 : 3 ≤ (μ.partner ⟨2, by omega⟩).val) :
-    (cyclicInstance n hn rest).IsBlockingPair μ ⟨2, by omega⟩ ⟨0, by omega⟩ := by
-  have hne20 : (⟨2, by omega⟩ : Fin n) ≠ ⟨0, by omega⟩ := fun h => by
-    have := congrArg Fin.val h; dsimp at this; omega
-  refine ⟨hne20, ?_, ?_⟩
-  · change (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩).symm ⟨0, by omega⟩ <
-      (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩).symm (μ.partner ⟨2, by omega⟩)
-    exact swap_lt_of_partner_ge_three (by change 0 < 3; omega) (by change 1 < 3; omega)
-      (by rw [Equiv.swap_apply_left]) h2
-  · change (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩).symm ⟨2, by omega⟩ <
-      (Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩).symm (μ.partner ⟨0, by omega⟩)
-    refine swap_lt_of_partner_ne hn (Equiv.swap ⟨0, by omega⟩ ⟨2, by omega⟩) ?_ ?_
-    · rw [Equiv.symm_swap, Equiv.swap_apply_right]
-    · intro heq
-      have hv := congrArg Fin.val (μ.partner_eq_iff.mpr heq)
-      dsimp at hv; omega
+    (cyclicInstance n hn rest).IsBlockingPair μ ⟨2, by omega⟩ ⟨0, by omega⟩ :=
+  isBlockingPair_cyclicInstance hn rest μ 2 h2
 
 /-- No stable roommates matching exists for `cyclicInstance n hn rest`, for any `n ≥ 4` and any
 choice of preference lists `rest` for agents `3, …, n - 1`. -/
@@ -613,41 +411,15 @@ theorem not_exists_isStable_cyclicInstance {n : ℕ} (hn : 4 ≤ n)
     (rest : Fin n → Equiv.Perm (Fin n)) :
     ¬ ∃ μ : RoommatesMatching n, (cyclicInstance n hn rest).IsStable μ := by
   rintro ⟨μ, hstab⟩
-  by_cases h0 : 3 ≤ (μ.partner ⟨0, by omega⟩).val
-  · exact hstab _ _ (isBlockingPair_cyclicInstance_zero hn rest μ h0)
-  · by_cases h1 : 3 ≤ (μ.partner ⟨1, by omega⟩).val
-    · exact hstab _ _ (isBlockingPair_cyclicInstance_one hn rest μ h1)
-    · by_cases h2 : 3 ≤ (μ.partner ⟨2, by omega⟩).val
-      · exact hstab _ _ (isBlockingPair_cyclicInstance_two hn rest μ h2)
-      · have h0_ne : (μ.partner ⟨0, by omega⟩).val ≠ 0 :=
-          fun h => μ.no_fixed ⟨0, by omega⟩ (Fin.ext h)
-        have h1_ne : (μ.partner ⟨1, by omega⟩).val ≠ 1 :=
-          fun h => μ.no_fixed ⟨1, by omega⟩ (Fin.ext h)
-        have h2_ne : (μ.partner ⟨2, by omega⟩).val ≠ 2 :=
-          fun h => μ.no_fixed ⟨2, by omega⟩ (Fin.ext h)
-        have h01 : μ.partner ⟨0, by omega⟩ = ⟨1, by omega⟩ ∨
-            μ.partner ⟨0, by omega⟩ = ⟨2, by omega⟩ := by
-          rcases (by omega : (μ.partner ⟨0, by omega⟩).val = 1 ∨
-              (μ.partner ⟨0, by omega⟩).val = 2) with h | h
-          · exact Or.inl (Fin.ext h)
-          · exact Or.inr (Fin.ext h)
-        rcases h01 with h0eq | h0eq
-        · have h10 : μ.partner ⟨1, by omega⟩ = ⟨0, by omega⟩ := μ.partner_eq_iff.mp h0eq
-          have h2_ne0 : (μ.partner ⟨2, by omega⟩).val ≠ 0 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h10.symm))
-            dsimp at this; omega
-          have h2_ne1 : (μ.partner ⟨2, by omega⟩).val ≠ 1 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h0eq.symm))
-            dsimp at this; omega
-          omega
-        · have h20 : μ.partner ⟨2, by omega⟩ = ⟨0, by omega⟩ := μ.partner_eq_iff.mp h0eq
-          have h1_ne0 : (μ.partner ⟨1, by omega⟩).val ≠ 0 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h20.symm))
-            dsimp at this; omega
-          have h1_ne2 : (μ.partner ⟨1, by omega⟩).val ≠ 2 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h0eq.symm))
-            dsimp at this; omega
-          omega
+  have hclosed (i : Fin n) (hi : i ∈ Finset.Iio (⟨3, by omega⟩ : Fin n)) :
+      μ.partner i ∈ Finset.Iio (⟨3, by omega⟩ : Fin n) := by
+    rw [Finset.mem_Iio] at hi ⊢
+    by_contra hge
+    exact hstab _ _ (isBlockingPair_cyclicInstance hn rest μ ⟨i.val, hi⟩ (not_lt.mp hge))
+  have heven := Finset.even_card_of_involution μ.partner hclosed
+    (fun i _ => μ.involutive i) (fun i _ => μ.no_fixed i)
+  rw [Fin.card_Iio] at heven
+  exact (by decide : ¬ Even 3) heven
 
 /-- The `4`-agent stable roommates nonexistence example of [GaleShapley1962] and
 [SchummerVohra2007], Section 10.4.3, pp. 261–262 (with `0, 1, 2, 3` indexing agents `1, 2, 3, 4`

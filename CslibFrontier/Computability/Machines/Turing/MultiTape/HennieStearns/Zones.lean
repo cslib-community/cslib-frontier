@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Data.List.Basic
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 
 /-!
 # Zoned tracks: the data structure of the Hennie–Stearns simulation
@@ -130,6 +129,14 @@ def move (s : Side) : ZTrack Symbol :=
       else if s' = s then fill j src.tail k else fill j dst k }
 
 variable {Z J}
+
+/-- Neither side of a level holds more symbols than the level's total capacity. -/
+lemma Valid.zone_length_le (hV : Z.Valid J) (s : Side) (j : ℕ) :
+    (Z.zone s j).length ≤ 2 ^ (j + 1) := by
+  rw [← hV.sum j]
+  cases s
+  · exact Nat.le_add_right _ _
+  · exact Nat.le_add_left _ _
 
 /-- The level of a move is at most `J`, its zone on the side of the move is not empty, and the
 zones of that side below it are empty. -/

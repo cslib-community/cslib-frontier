@@ -8,11 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.Polynomial.Basic
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.PolyTime.BinaryField
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.FieldTheory.Finite.Basic
@@ -24,7 +29,8 @@ Represent a vertex by a binary payload and a cyclic layer. Pack the layer into t
 coefficients of a polynomial and the payload into the high coefficients. For a primitive
 binary polynomial of degree `s`, there are `2^s - 1` nonzero powers of its root. Inserting
 zero completes the `2^s` layers. The two transitions involving zero can be represented by
-an extra constant term in the affine shifts.
+an extra constant term in the affine shifts. The clock constructor rounds the requested layer
+count up to a power of two, with at least two layers, and finds the primitive modulus by search.
 
 The resulting injective representation sends both wrapped de Bruijn neighbors into a
 family of at most sixteen affine shifts in a larger polynomial quotient. This is the
@@ -34,8 +40,16 @@ uses sixteen shifts in place of eight. The remaining construction is tracked in 
 The maps are given by polynomial formulas. Their encoded implementations remain
 part of that construction.
 
+## Main definitions
+
+* `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
+
 ## Main results
 
+* `Cslib.PCP.wrappedDeBruijnClockCode_spec`: the selected modulus supplies a full clock with at
+  least `max layers 2` layers and fewer than twice that many.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClockCode`: the clock code can be computed in
+  polynomial time from a unary layer request, with the result in unary.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_injective`: injectivity of the packed vertices.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
@@ -45,6 +59,52 @@ part of that construction.
 public section
 
 namespace Cslib.PCP
+
+/-- Select a primitive binary modulus for a clock with the least power-of-two layer count at
+least `max layers 2`. The result encodes the coefficients from the constant term upward. -/
+def wrappedDeBruijnClockCode (layers : ℕ) : ℕ :=
+  (BinaryField.findPrimitiveCode (2 ^ Nat.clog 2 (max layers 2))).getD 0
+
+/-- The chosen polynomial is irreducible, and its quotient root gives a full clock with enough
+layers. The clock size is less than twice the request after raising it to at least two. -/
+theorem wrappedDeBruijnClockCode_spec (layers : ℕ) :
+    let p := polyOfCode (wrappedDeBruijnClockCode layers)
+    Irreducible p ∧ p.natDegree = Nat.clog 2 (max layers 2) ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧
+        orderOf g + 1 = 2 ^ p.natDegree ∧
+        max layers 2 ≤ orderOf g + 1 ∧ orderOf g + 1 < 2 * max layers 2 := by
+  let s := Nat.clog 2 (max layers 2)
+  have hmin : 1 < max layers 2 := lt_of_lt_of_le one_lt_two (le_max_right _ _)
+  have hs : 0 < s := Nat.clog_pos one_lt_two hmin
+  obtain ⟨m, _, hfind, hirr, hdegree, horder⟩ := BinaryField.exists_findPrimitiveCode hs.ne'
+  have hcode : wrappedDeBruijnClockCode layers = m := by
+    rw [wrappedDeBruijnClockCode, show Nat.clog 2 (max layers 2) = s from rfl, hfind,
+      Option.getD_some]
+  dsimp only
+  rw [hcode]
+  let : Fact (Irreducible (polyOfCode m)) := ⟨hirr⟩
+  have hroot : AdjoinRoot.root (polyOfCode m) ≠ 0 := by
+    intro hzero
+    rw [hzero, orderOf_zero] at horder
+    exact (one_lt_pow₀ one_lt_two hs.ne').ne horder
+  let g := Units.mk0 (AdjoinRoot.root (polyOfCode m)) hroot
+  have hg : orderOf g + 1 = 2 ^ s := by
+    rw [← orderOf_units, Units.val_mk0, horder]
+  refine ⟨hirr, hdegree, g, rfl, hdegree ▸ hg, ?_, ?_⟩
+  · rw [hg]
+    exact Nat.le_pow_clog one_lt_two _
+  · have hbelow : 2 ^ (s - 1) < max layers 2 := Nat.pow_pred_clog_lt_self 2 hmin
+    rw [hg, show s = s - 1 + 1 by omega, pow_succ]
+    omega
+
+/-- The selected clock modulus code is polynomial-time in the unary layer request.
+The result is a unary polynomial code. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnClockCode :
+    Turing.MultiTapeTM.ComputableInPolyTime wrappedDeBruijnClockCode
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
+  unfold wrappedDeBruijnClockCode
+  fun_prop
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=
   if i.val = 0 then 0 else (g : K) ^ (i.val - 1)
