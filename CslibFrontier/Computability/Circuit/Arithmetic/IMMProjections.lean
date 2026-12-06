@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
-import CslibFrontier.Foundations.Data.Matrix.Permanent
-import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
-import Mathlib.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Data.Matrix.Permanent.Relay
 
 /-!
 # Characteristic-free projections of `IMM`, the determinant, and the permanent
@@ -84,40 +82,6 @@ open scoped Matrix
 namespace Matrix
 
 variable {R : Type*} [CommSemiring R]
-
-/-- Laplace expansion of the permanent of an `(n + 1) × (n + 1)` matrix along its last column. -/
-private theorem permanent_succ_column_last {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) R) :
-    A.permanent =
-      ∑ i : Fin (n + 1), A i (Fin.last n) * (A.submatrix i.succAbove Fin.castSucc).permanent := by
-  have hrev : A.permanent = (A.submatrix Fin.revPerm Fin.revPerm).permanent :=
-    (permanent_submatrix_equiv Fin.revPerm A).symm
-  rw [hrev, permanent_succ_column_zero]
-  refine (Equiv.sum_comp Fin.revPerm fun i : Fin (n + 1) =>
-      A (Fin.revPerm i) (Fin.revPerm 0) *
-        ((A.submatrix Fin.revPerm Fin.revPerm).submatrix i.succAbove Fin.succ).permanent).symm.trans
-    (Finset.sum_congr rfl fun i _ => ?_)
-  have hcol : Fin.revPerm (0 : Fin (n + 1)) = Fin.last n := Fin.ext (by simp [Fin.revPerm])
-  have hsub : ((A.submatrix Fin.revPerm Fin.revPerm).submatrix
-      (Fin.revPerm i).succAbove Fin.succ).permanent =
-      (A.submatrix i.succAbove Fin.castSucc).permanent := by
-    have heq : (A.submatrix Fin.revPerm Fin.revPerm).submatrix (Fin.revPerm i).succAbove Fin.succ =
-        (A.submatrix i.succAbove Fin.castSucc).submatrix Fin.revPerm Fin.revPerm := by
-      ext r c
-      simp only [submatrix_apply, Fin.revPerm_apply]
-      congr 1
-      · rw [Fin.rev_succAbove, Fin.rev_rev]
-      · exact Fin.rev_succ c
-    rw [heq, permanent_submatrix_equiv]
-  rw [hcol, hsub, Fin.revPerm_apply, Fin.revPerm_apply, Fin.rev_rev]
-
-/-- Laplace expansion of the permanent of an `(n + 1) × (n + 1)` matrix along its last row. -/
-private theorem permanent_succ_row_last {n : ℕ} (A : Matrix (Fin (n + 1)) (Fin (n + 1)) R) :
-    A.permanent =
-      ∑ j : Fin (n + 1), A (Fin.last n) j * (A.submatrix Fin.castSucc j.succAbove).permanent := by
-  rw [← permanent_transpose A, permanent_succ_column_last]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← permanent_transpose]
-  simp only [transpose_apply, transpose_submatrix, transpose_transpose]
 
 /-- Restricting a strictly upper-triangular path-sum recurrence by dropping the last vertex. -/
 private theorem castSucc_eq_single_add_vecMul {m : ℕ}
@@ -191,7 +155,7 @@ private theorem permanent_hessenberg_minor :
               have hne : c.val ≠ m' := fun h => hc (Fin.ext h)
               omega
             rw [hN _ _ hlt.le, Matrix.one_apply_ne (ne_of_gt hlt), add_zero, ite_eq_right hc]
-        rw [permanent_succ_row_last M, Finset.sum_eq_single (Fin.last m')]
+        rw [permanent_succ_row M (Fin.last m'), Finset.sum_eq_single (Fin.last m')]
         · rw [hlast_row (Fin.last m'), ite_eq_left rfl, one_mul, Fin.succAbove_last]
           have hsub : M.submatrix Fin.castSucc Fin.castSucc =
               (((N.submatrix Fin.castSucc Fin.castSucc) + 1).submatrix
@@ -233,7 +197,7 @@ theorem eq_permanent_submatrix_add_one_of_eq_single_add_vecMul :
       simpa only [Pi.add_apply, Pi.single_eq_of_ne hlast_ne, zero_add] using
         congrFun hq (Fin.last (m + 1))
     rw [hq_last, Matrix.vecMul, dotProduct, Fin.sum_univ_castSucc, hN _ _ le_rfl, mul_zero,
-      add_zero, permanent_succ_column_last]
+      add_zero, permanent_succ_column _ (Fin.last m)]
     refine Finset.sum_congr rfl fun i _ => ?_
     have hA_last : ((N + 1).submatrix Fin.castSucc Fin.succ) i (Fin.last m) =
         N i.castSucc (Fin.last (m + 1)) := by
@@ -255,7 +219,7 @@ theorem eq_permanent_submatrix_add_one_of_eq_single_add_vecMul :
       (prefix_eq_single_add_vecMul (by omega : i.val ≤ m + 1) N hN hq)
     have hlast : Fin.castLE (by omega : i.val + 1 ≤ m + 2) (Fin.last i.val) = i.castSucc :=
       Fin.ext rfl
-    rw [hA_last, mul_comm, ← hlast, ← Function.comp_apply (f := q), hrec,
+    rw [hA_last, Fin.succAbove_last, mul_comm, ← hlast, ← Function.comp_apply (f := q), hrec,
       permanent_hessenberg_minor N hN i]
 
 end Matrix
@@ -359,11 +323,7 @@ private theorem immPrefixProd_succ {n d' L : ℕ} (hL : L < d' + 1) :
 
 private theorem immPrefixProd_full {n d' : ℕ} [NeZero n] :
     immPrefixProd (K := K) n d' (d' + 1) 0 0 = imm K n (d' + 1) := by
-  have h : (List.ofFn fun j : Fin (d' + 1) =>
-      if h : j.val < d' + 1 then immMatrix K n (d' + 1) ⟨j.val, h⟩ else 1) =
-      List.ofFn (immMatrix K n (d' + 1)) :=
-    congrArg List.ofFn (funext fun j => dite_eq_left j.isLt)
-  rw [immPrefixProd, h, imm]
+  rw [immPrefixProd, list_prod_ofFn_trunc le_rfl, imm]
 
 /-- Structured vertices of the layered branching program for `IMM_{n, d' + 2}`: source,
 `d' + 1` intermediate layers of width `n`, and sink. -/
