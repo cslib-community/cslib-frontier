@@ -28,17 +28,17 @@ public section
 open Polynomial Complex
 
 /-- The squared gain of `1 / (s + 1)` is `1 / (1 + ω ^ 2)`. -/
-theorem gainSq_one_X_add_one (ω : ℝ) : gainSq (C 1) (X + 1) ω = 1 / (1 + ω ^ 2) := by
+private theorem gainSq_one_X_add_one (ω : ℝ) : gainSq (C 1) (X + 1) ω = 1 / (1 + ω ^ 2) := by
   simp [gainSq, Complex.sq_norm, Complex.normSq_apply]
   ring
 
 /-- `1 / (s + 1)` has no pole on the imaginary axis. -/
-theorem aeval_X_add_one_ne_zero (ω : ℝ) : aeval ((ω : ℂ) * I) (X + 1 : ℝ[X]) ≠ 0 := fun h => by
+private theorem aeval_X_add_one_ne_zero (ω : ℝ) : aeval ((ω : ℂ) * I) (X + 1 : ℝ[X]) ≠ 0 := fun h => by
   simpa using congrArg Complex.re h
 
 /-- The first-order low-pass `1 / (s + 1)` meets the gain specification with passband `[0, 1 / 2]`,
 stopband `[3, ∞)`, ratios `5 / 4` and `10`, and reference level `1`. -/
-theorem meetsGainSpec_one_X_add_one : MeetsGainSpec (C 1) (X + 1) (1 / 2) 3 (5 / 4) 10 1 where
+private theorem meetsGainSpec_one_X_add_one : MeetsGainSpec (C 1) (X + 1) (1 / 2) 3 (5 / 4) 10 1 where
   pass ω hω := by
     refine ⟨aeval_X_add_one_ne_zero ω, ?_, ?_⟩ <;> rw [gainSq_one_X_add_one]
     · rw [div_le_div_iff₀ (by norm_num) (by positivity)]
@@ -55,6 +55,11 @@ theorem meetsGainSpec_one_X_add_one : MeetsGainSpec (C 1) (X + 1) (1 / 2) 3 (5 /
 example : twoSlitCap ((1 / 2 / 3) ^ 2) ≤ (1 : ℕ) * twoSlitCap ((5 / 4 - 1) / (10 - 1)) :=
   twoSlitCap_le_mul_of_meetsGainSpec meetsGainSpec_one_X_add_one one_pos (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by simp) (by compute_degree!)
+
+/-- A denominator root on the stopband excludes the specification. -/
+example {P : ℝ[X]} {wp L M c : ℝ} : ¬ MeetsGainSpec P (X ^ 2 + 1) wp 1 L M c := by
+  intro h
+  exact (h.stop 1 (by simp)).1 (by simp)
 
 /-- No real-rational filter of degree at most `2` has squared gain within a factor `101 / 100` of
 its reference level on `[0, 4]` and `101` times below it on `[5, ∞)`. -/
