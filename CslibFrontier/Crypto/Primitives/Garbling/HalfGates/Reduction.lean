@@ -572,20 +572,6 @@ private theorem reductionView_eq {x : List Bool} (hx : x.length = f.circuit.n)
     simp only [ConventionalCircuit.length_gateList, hlabel, hval, colourWord_labelBits, evaluate,
       hE, Bool.add_eq_xor]
 
-/-- Uniform coins give uniform input labels. -/
-private theorem uniformList_map_labelOfWord (k n : ℕ) :
-    (BitString.uniformList (n * (k + 2))).map
-        (fun coins (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i coins)) =
-      PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) := by
-  have hcomp : (fun coins (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i coins)) =
-      ((Equiv.arrowCongr (Equiv.refl (Fin n)) (labelEquiv k)) : _ → _) ∘
-        fun word i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (Equiv.refl (Fin n) i)
-          word) := by
-    funext coins i
-    rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
-    PMF.uniformOfFintype_map_equiv]
-
 variable (hash) in
 /-- **The word reduction runs the typed reduction.** Against every fixed oracle `O`, the
 reduction for `B` at parameter `k` runs `B`'s choice of `(f, x)`. When `x` has `f.n` bits and

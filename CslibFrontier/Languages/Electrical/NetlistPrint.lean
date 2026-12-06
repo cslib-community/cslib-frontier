@@ -361,7 +361,8 @@ def Card.Printable : Card → Prop
 theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
-private theorem printValue_chars {q : ℚ} :
+/-- The text of a value consists of digits, `-` and `e`. -/
+theorem printValue_chars {q : ℚ} :
     ∀ c ∈ printValue q, c.isDigit = true ∨ c = '-' ∨ c = 'e' := by
   intro c hc
   unfold printValue at hc
@@ -393,6 +394,7 @@ private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printVal
   rw [h] at this
   simp [value?, sign, digits] at this
 
+/-- The text of a decimal value is a word. -/
 theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
