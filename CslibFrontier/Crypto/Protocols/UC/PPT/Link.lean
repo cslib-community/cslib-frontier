@@ -56,8 +56,9 @@ the specified caller reaches only replies covered by an efficiently computable c
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`: deterministic closed-machine
-  step lemma for `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`: deterministic step and state-invariant
+  induction principles for `RepliesFitOn`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable`:
   a caller-specific cap on supported replies suffices for strict oracle-PPT linking.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link_of_reachable`: the linked UC environment is

@@ -1064,15 +1064,23 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql := by
   intro ql
   have hrep : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())))).length = 3 := rfl
+  have hnoop : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())) : JucPlainRoutedR)).length ≤
+        ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql ∧
+      ((plainSimCodec m S p.secParam p.corrupted).enc st).length ≤
+        ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql := by
+    simp only [hrep, length_plainSimCodec, plainStepAdd]
+    omega
   dsimp only [jucSigPlainDummySim, StateT.run] at hy
   replace hy := mem_support_pollSign_bind m p st.sigState _ hy
   dsimp only [subReply, signRequest] at hy
   cases he : st.sigState.pendingSign with
   | none =>
-    simp only [he] at hy; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-    dsimp only; rw [hrep]; simp only [length_plainSimCodec, plainStepAdd]; omega
+    simp only [he] at hy
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    exact hnoop
   | some msg =>
-    simp only [he] at hy; split_ifs at hy with hle
+    simp only [he] at hy
+    split_ifs at hy with hle
     · obtain ⟨sig, hsig, hy'⟩ := mem_support_simulate_sample_bind hy
       obtain ⟨z, hz, hy''⟩ := mem_support_simulate_bind hy'
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure (mem_support_pollSign_bind m p z.2 _ hy'')
@@ -1080,10 +1088,11 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
         jucSigSim_support_net_zero m p.secParam p.replyBound p.corrupted _ st.sigState z hz
       have he' : z.2 = (sigRoutedNet p.corrupted (.inr (.deliverSign sig)) st.sigState).2 :=
         congrArg Prod.snd hz_eq
-      dsimp only [subReply, signRequest]; rw [hrep]
+      dsimp only [subReply, signRequest]
+      rw [hrep]
       by_cases hacc : st.sigState.acceptsSig msg sig
       · have hpnone : z.2.pendingSign = none := by
-          rw [he']; simp only [sigRoutedNet_inr, fsigOnBackdoor, he, hacc, ↓reduceIte]
+          simp only [he', sigRoutedNet_inr, fsigOnBackdoor, he, hacc, ↓reduceIte]
         simp only [hpnone, Option.isNone_none, ↓reduceIte]
         have hsl := (sign_le_signBound S (length_clampWord_le _ _)
           ((ProbOracleComp.support_sample _).subset hsig)).trans
@@ -1092,22 +1101,26 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
         dsimp only at hs
         have hql : ((jucRealNetPort m).query (.inr (.inr (.inr (.deliverSign sig))))).length + 1 ≤
             signBound S p.secParam (st.pendingSignLen - 1) + 16 := by
-          change sig.length + 7 + 1 ≤ _; omega
+          change sig.length + 7 + 1 ≤ _
+          omega
         have hkm : 4 * (jucK m ⟨p.secParam, 0, p.corrupted⟩ *
             (((jucRealNetPort m).query (.inr (.inr (.inr (.deliverSign sig))))).length + 1)) ≤
             sigPot m S p.secParam p.corrupted st.pendingSignLen := by
-          rw [← mul_assoc]; dsimp only [sigPot]
+          rw [← mul_assoc]
+          dsimp only [sigPot]
           simp only [show st.pendingSignLen ≠ 0 by omega, ↓reduceIte]
           exact Nat.mul_le_mul_left (4 * jucK0 m p.secParam p.corrupted) hql
         simp only [length_plainSimCodec, plainStepAdd, sigPot] at hkm ⊢
         split_ifs at hkm ⊢ <;> omega
       · have hstay : z.2 = st.sigState := by
-          rw [he']; simp only [sigRoutedNet_inr, fsigOnBackdoor, he, hacc, Bool.false_eq_true,
-            ↓reduceIte]; rfl
+          simp only [he', sigRoutedNet_inr, fsigOnBackdoor, he, hacc, Bool.false_eq_true,
+            ↓reduceIte]
+          rfl
         simp only [hstay, he, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
-          length_plainSimCodec, plainStepAdd]; omega
+          length_plainSimCodec, plainStepAdd]
+        omega
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      dsimp only; rw [hrep]; simp only [length_plainSimCodec, plainStepAdd]; omega
+      exact hnoop
 
 private theorem plainDummySim_step_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (p : PPTParam 2) (q : JucPlainRoutedQ m) (st : JucPlainSimState)

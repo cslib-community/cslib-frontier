@@ -1001,12 +1001,18 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
       JucOutBounded B x.2 := by
   have hbase := jucHybrid_step_outBounded (m := m) κ b B C hsub
   rcases q with ⟨i, req⟩ | ⟨i, req⟩ | t | nq
-  · dsimp only [routeCorrupt] at hx; split_ifs at hx
+  · dsimp only [routeCorrupt] at hx
+    split_ifs at hx
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-      exact ⟨by change (encOption sigIOPort.reply none).length ≤ B + 8; simp, hs⟩
+      refine ⟨?_, hs⟩
+      change (encOption sigIOPort.reply none).length ≤ B + 8
+      simp
     · have ⟨h1, h2⟩ := routedHybridWrap_party_step hsub i req s hs x hx
-      exact ⟨by change ((jucPartyPort m).reply x.1).length ≤ B + 8; omega, h2⟩
-  · dsimp only [routeCorrupt, routeNet] at hx; split_ifs at hx
+      refine ⟨?_, h2⟩
+      change ((jucPartyPort m).reply x.1).length ≤ B + 8
+      omega
+  · dsimp only [routeCorrupt, routeNet] at hx
+    split_ifs at hx
     · dsimp only [hybridWrap, StateT.run, Functor.map, StateT.map] at hx
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_pure] at hx
@@ -1014,9 +1020,12 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have ⟨h1, h2⟩ := routedHybridWrap_party_step hsub i req s hs y hy
       change (false :: (jucPartyPort m).reply y.1).length ≤ B + 8 ∧ _
-      simp only [List.length_cons]; exact ⟨by omega, h2⟩
+      simp only [List.length_cons]
+      exact ⟨by omega, h2⟩
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-      exact ⟨by change (false :: encOption sigIOPort.reply none).length ≤ B + 8; simp, hs⟩
+      refine ⟨?_, hs⟩
+      change (false :: encOption sigIOPort.reply none).length ≤ B + 8
+      simp
   · dsimp only [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map] at hx
     simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_pure, liftParty_bind, liftParty_pure] at hx
@@ -1028,7 +1037,9 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
       (WordInterface.protocol sigPartyPort sigRealNetPort) b
       (liftParty (((jucSigHybrid m κ C).handle (.inr t)).run s))) at hz
     rw [support_lowerWith_liftParty sigPartyPort sigRealNetPort] at hz
-    exact ⟨by change 2 ≤ B + 8; omega, (hbase (.inr t) s hs z hz).2⟩
+    refine ⟨?_, (hbase (.inr t) s hs z hz).2⟩
+    change 2 ≤ B + 8
+    omega
   · dsimp only [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map,
       liftM, monadLift, MonadLift.monadLift, StateT.lift] at hx
     simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
@@ -1046,7 +1057,8 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
     dsimp only [WordInterface.exec, WordInterface.sum, WordInterface.net]
     change (true :: true :: sigRealNetPort.reply
       (sigRealNetPort.replyDecoder.decode (List.take b w))).length ≤ B + 8 ∧ _
-    simp only [List.length_cons]; exact ⟨by omega, hs⟩
+    simp only [List.length_cons]
+    exact ⟨by omega, hs⟩
 
 /-- Library infrastructure (no cited result): `jucSigHybrid m` satisfies `Computational.ParentCap`
 unconditionally for every adversary `A`, corruption set `C`, and environment `Z`. -/

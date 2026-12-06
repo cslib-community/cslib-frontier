@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
@@ -22,8 +19,8 @@ Defines the state record `JucPlainSimState` and explicit plain-model dummy simul
 `jucSigPlainDummySim m S` (clamping key words via shared `clampWord` and maintaining an amortized
 unary `pendingSignLen` reserve so rejected deliveries preserve the cached reserve). Cross-module
 internal helpers consumed by `SimulatorCert` and `Realize` (`keyBound`, `computable_keyBound`,
-`plainFwdR`, `optSignLen`, `compSim_hybridSim_sigSim_isPPT`, `eval_exec_compSim_plainDummySim_eq`)
-live under `Cslib.Crypto.Protocols.UC.JucPlainInternal`.
+`keyGen_le_keyBound`, `plainFwdR`, `optSignLen`, `compSim_hybridSim_sigSim_isPPT`,
+`eval_exec_compSim_plainDummySim_eq`) live under `Cslib.Crypto.Protocols.UC.JucPlainInternal`.
 -/
 
 public section
@@ -96,240 +93,6 @@ private theorem hybridSim_sigSim_snd_eq (m : ℕ) [NeZero m] (S : WordSignatureS
     obtain ⟨_, -, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hz''
     exact congrArg Prod.snd heq.symm
 
-private abbrev HybridSimArg := PPTParam 2 × (Unit × List Bool) × List Bool
-
-private noncomputable abbrev encHybridSimArg : HybridSimArg ↪ List Bool :=
-  encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
-
-private theorem computable_hybridSimArg_w :
-    ComputableInPolyTime (fun x : HybridSimArg => x.2.1.2) encHybridSimArg encBits := by
-  unfold encHybridSimArg HybridSimArg encHandlerCall; fun_prop
-
-private theorem computable_hybridSimArg_lim :
-    ComputableInPolyTime (fun x : HybridSimArg => x.1.replyBound) encHybridSimArg encUnary := by
-  unfold encHybridSimArg HybridSimArg encHandlerCall; fun_prop
-
-private def hybridSimFwdQ (m : ℕ) [NeZero m] : JucPlainRoutedQ m → JucRoutedQ m :=
-  Sum.elim Sum.inl (Sum.elim (fun q => .inr (.inl q)) fun _ => .inl (0, ⟨0, .keyGen⟩))
-
-private theorem hybridSim_sigSim_pass (m : ℕ) [NeZero m] (S : WordSignatureScheme) :
-    let cert := sigSimCertificate S
-    let net₁ := jucSigPlainNetPort m; let net₂ := jucRealNetPort m
-    IsOraclePPTOn encHybridSimArg (encProd encBits encBits) (fun x : HybridSimArg =>
-      (fun r : JucRoutedR =>
-        (net₁.reply (outerReply r),
-          (cert.codec x.1.secParam x.1.corrupted).enc
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) <$>
-        (net₂.replyDecoder.decode <$> (List.take x.1.replyBound <$>
-          ProbOracleComp.query
-            ((), net₂.query (hybridSimFwdQ m (net₁.queryDecoder.decode x.2.1.2)))))) := by
-  let cert := sigSimCertificate S
-  let net₁ := jucSigPlainNetPort m; let net₂ := jucRealNetPort m
-  have hpw : ComputableInPolyTime (fun x : HybridSimArg => (x.1, x.2.2)) encHybridSimArg
-      (encProd (encPPTParam 2) encBits) := by
-    unfold encHybridSimArg HybridSimArg encHandlerCall; fun_prop
-  have houter : ComputableInPolyTime (outerReply (Out := SigOutput) (NetR := Unit)
-      (SubOut := SigOutput) (NR₁ := Unit) (NR₂ := SigBackR)) net₂.reply net₁.reply :=
-    (ComputableInPolyTime.sumElim (ComputableInPolyTime.sumInl _ _)
-      (ComputableInPolyTime.sumElim ((ComputableInPolyTime.sumInr _ _).comp
-        (ComputableInPolyTime.sumInl _ _))
-        (ComputableInPolyTime.const (encOut := net₁.reply) (.inl none)))).of_enc_eq
-      fun r => by rcases r with _ | (_ | _) <;> rfl
-  have hfwd : ComputableInPolyTime
-      (fun x : HybridSimArg => net₂.query (hybridSimFwdQ m (net₁.queryDecoder.decode x.2.1.2)))
-      encHybridSimArg encBits :=
-    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.sumInl _ _)
-      (ComputableInPolyTime.sumElim ((ComputableInPolyTime.sumInr _ _).comp
-        (ComputableInPolyTime.sumInl _ _))
-        (ComputableInPolyTime.const (encOut := net₂.query) (.inl (0, ⟨0, .keyGen⟩))))).comp
-      (net₁.queryDecoder.computableInPolyTime.comp computable_hybridSimArg_w)).encoding_comp
-  exact ((IsOraclePPTOn.query_take () hfwd computable_hybridSimArg_lim).map
-    net₂.replyDecoder.computableInPolyTime).map_with
-      (f := fun (x : HybridSimArg) (r : JucRoutedR) =>
-        (net₁.reply (outerReply r),
-          (cert.codec x.1.secParam x.1.corrupted).enc
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))
-      ((houter.comp (ComputableInPolyTime.snd _ _)).encoding_comp.prod
-        ((cert.normalize.comp hpw).comp (ComputableInPolyTime.fst _ _)))
-
-private theorem hybridSim_sigSim_sub (m : ℕ) [NeZero m] (S : WordSignatureScheme) :
-    let cert := sigSimCertificate S
-    let pm := subNetPortMap (jucPartyPort m) (jucTickPort m) sigPartyPort sigBackPort
-    IsOraclePPTOn encHybridSimArg (encProd encBits encBits) (fun x : HybridSimArg =>
-      ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort m)) x.1.replyBound
-        (pm.adapt ((fun y => (true :: true :: sigRealNetPort.reply y.1,
-          (cert.codec x.1.secParam x.1.corrupted).enc y.2)) <$>
-          (((sigSim S x.1.secParam x.1.corrupted).handle
-            (sigRealNetPort.queryDecoder.decode x.2.1.2.tail.tail)).run
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))))) := by
-  let cert := sigSimCertificate S
-  let c₀ := (sigIdealNetPort.reply (.inl none)).length
-  have htag2 : ComputableInPolyTime
-      (fun out : List Bool × List Bool => (true :: true :: out.1, out.2))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.bitsCons (.const true) (ComputableInPolyTime.bitsCons (.const true)
-      (ComputableInPolyTime.fst _ _))).prod (ComputableInPolyTime.snd _ _)
-  have hprepSub : ComputableInPolyTime
-      (fun x : HybridSimArg =>
-        (⟨x.1.secParam, x.1.replyBound + c₀, x.1.corrupted⟩, ((), x.2.1.2.tail.tail), x.2.2))
-      encHybridSimArg
-      (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net sigRealNetPort).Channel)
-        encBits) := by unfold encHybridSimArg HybridSimArg encHandlerCall; fun_prop
-  have hpre : IsOraclePPTOn encHybridSimArg (encProd encBits encBits) (fun x : HybridSimArg =>
-      ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort) (x.1.replyBound + c₀)
-        ((fun y => (true :: true :: sigRealNetPort.reply y.1,
-          (cert.codec x.1.secParam x.1.corrupted).enc y.2)) <$>
-          (((sigSim S x.1.secParam x.1.corrupted).handle
-            (sigRealNetPort.queryDecoder.decode x.2.1.2.tail.tail)).run
-            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))) :=
-    ((cert.handle.preprocess hprepSub).map htag2).congr fun x _ o t =>
-      congrArg (fun prog => ProbOracleComp.runWith o prog t)
-        ((Functor.map_map _ _ _).trans (ProbOracleComp.simulate_map _ _ _).symm)
-  exact WordInterface.isOraclePPTOn_lowerWith_adapt
-    (subNetPortMap (jucPartyPort m) (jucTickPort m) sigPartyPort sigBackPort) hpre
-    computable_hybridSimArg_lim fun x _ w => by
-      dsimp only [subNetPortMap, c₀]; split_ifs
-      · have := List.length_take_le x.1.replyBound w; simp only [List.length_tail]; omega
-      · exact Nat.le_add_left _ _
-
-private theorem hybridSim_sigSim_sub_eq (m : ℕ) [NeZero m] (S : WordSignatureScheme)
-    (p : PPTParam 2) (u sw : List Bool) :
-    let cert := sigSimCertificate S
-    let pm := subNetPortMap (jucPartyPort m) (jucTickPort m) sigPartyPort sigBackPort
-    ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort m)) p.replyBound
-        (pm.adapt ((fun y => (true :: true :: sigRealNetPort.reply y.1,
-          (cert.codec p.secParam p.corrupted).enc y.2)) <$>
-          (((sigSim S p.secParam p.corrupted).handle (sigRealNetPort.queryDecoder.decode u)).run
-            ((cert.codec p.secParam p.corrupted).decode sw)))) =
-      (fun y => ((jucSigPlainNetPort m).reply y.1, (cert.codec p.secParam p.corrupted).enc y.2)) <$>
-        ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort m)) p.replyBound
-          (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-            (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle
-            (.inr (.inr (sigRealNetPort.queryDecoder.decode u)))).run
-            ((cert.codec p.secParam p.corrupted).decode sw)) := by
-  intro cert pm
-  let base := ((sigSim S p.secParam p.corrupted).handle
-    (sigRealNetPort.queryDecoder.decode u)).run ((cert.codec p.secParam p.corrupted).decode sw)
-  let ftag : RoutedNetR SigOutput Unit × (sigSim S p.secParam p.corrupted).State →
-      List Bool × List Bool := fun y =>
-    (true :: true :: sigRealNetPort.reply y.1, (cert.codec p.secParam p.corrupted).enc y.2)
-  let fenc : JucPlainRoutedR × (sigSim S p.secParam p.corrupted).State →
-      List Bool × List Bool := fun y =>
-    ((jucSigPlainNetPort m).reply y.1, (cert.codec p.secParam p.corrupted).enc y.2)
-  have hhandle :
-      (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-        (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle
-        (.inr (.inr (sigRealNetPort.queryDecoder.decode u)))).run
-        ((cert.codec p.secParam p.corrupted).decode sw)) =
-      Prod.map (fun r => (.inr (.inr r) : JucPlainRoutedR)) id <$> pm.adapt base :=
-    (OracleComp.interpret_bind _ _ _).trans
-      ((bind_congr fun _ => OracleComp.interpret_pure _ _).trans
-        ((map_eq_bind_pure_comp _
-          (Prod.map (fun r => (.inr (.inr r) : JucPlainRoutedR)) id) _).symm.trans
-          (congrArg _ (OracleComp.substitute_eq_interpret _ _).symm)))
-  rw [hhandle]
-  dsimp only [ProbOracleComp.lowerWith]
-  have hL := (congrArg (ProbOracleComp.simulate
-      ((WordInterface.net (jucRealNetPort m)).lowerQuery p.replyBound))
-      (ProbOracleComp.simulate_map _ ftag base)).trans
-    (ProbOracleComp.simulate_map _ ftag (pm.adapt base))
-  have hR := (congrArg (Functor.map fenc) (ProbOracleComp.simulate_map
-      ((WordInterface.net (jucRealNetPort m)).lowerQuery p.replyBound)
-      (Prod.map (fun r => (.inr (.inr r) : JucPlainRoutedR)) id) (pm.adapt base))).trans
-    (Functor.map_map _ fenc _)
-  exact hL.trans hR.symm
-
-private theorem hybridSim_sigSim_pass_eq (m : ℕ) [NeZero m] (S : WordSignatureScheme)
-    (p : PPTParam 2) (w sw : List Bool) (q₂ : JucRoutedQ m)
-    (hfq : hybridSimFwdQ m ((jucSigPlainNetPort m).queryDecoder.decode w) = q₂)
-    (hh : (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-        (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle
-        ((jucSigPlainNetPort m).queryDecoder.decode w)).run
-        (((sigSimCertificate S).codec p.secParam p.corrupted).decode sw)) =
-      (fun r => (outerReply r, ((sigSimCertificate S).codec p.secParam p.corrupted).decode sw)) <$>
-        queryNet q₂) :
-    let cert := sigSimCertificate S
-    let net₁ := jucSigPlainNetPort m; let net₂ := jucRealNetPort m
-    (fun r : JucRoutedR =>
-        (net₁.reply (outerReply r),
-          (cert.codec p.secParam p.corrupted).enc
-            ((cert.codec p.secParam p.corrupted).decode sw))) <$>
-      (net₂.replyDecoder.decode <$> (List.take p.replyBound <$>
-        ProbOracleComp.query
-          ((), net₂.query (hybridSimFwdQ m (net₁.queryDecoder.decode w))))) =
-    (fun y => (net₁.reply y.1, (cert.codec p.secParam p.corrupted).enc y.2)) <$>
-      ProbOracleComp.lowerWith (WordInterface.net net₂) p.replyBound
-        (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-          (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle
-          ((WordInterface.net net₁).decodeQuery () w)).run
-          ((cert.codec p.secParam p.corrupted).decode sw)) := by
-  intro cert net₁ net₂
-  rw [hfq]
-  have hq : (WordInterface.net net₁).decodeQuery () w = net₁.queryDecoder.decode w := rfl
-  rw [hq, hh]
-  dsimp only [ProbOracleComp.lowerWith]
-  have h1 := ProbOracleComp.simulate_map ((WordInterface.net net₂).lowerQuery p.replyBound)
-    (fun r : JucRoutedR =>
-      ((outerReply r : JucPlainRoutedR), (cert.codec p.secParam p.corrupted).decode sw))
-    (queryNet q₂)
-  have h2 := ProbOracleComp.simulate_query ((WordInterface.net net₂).lowerQuery p.replyBound)
-    (q := q₂)
-  exact (congrArg _ h2.symm).trans
-    ((Functor.map_map _
-      (fun y : JucPlainRoutedR × (sigSim S p.secParam p.corrupted).State =>
-        (net₁.reply y.1, (cert.codec p.secParam p.corrupted).enc y.2)) _).symm.trans
-      (congrArg _ h1.symm))
-
-private theorem hybridSim_sigSim_isPPT (m : ℕ) [NeZero m] (S : WordSignatureScheme) :
-    ∃ cert : PPTCertificate
-      (hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-        (NetQ := JucNetQ m) (NetR := Unit) (sigSim S))
-      (WordInterface.net (jucRealNetPort m)) (WordInterface.net (jucSigPlainNetPort m)),
-      ∀ (p : PPTParam 2) (q : JucPlainRoutedQ m) (s : List Bool × List Bool)
-        (y : JucPlainRoutedR × (List Bool × List Bool)),
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort m))
-          p.replyBound (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-            (NetQ := JucNetQ m) (NetR := Unit) (sigSim S)
-            p.secParam p.corrupted).handle q).run s)) →
-        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
-          ((cert.codec p.secParam p.corrupted).enc s).length := by
-  let cert := sigSimCertificate S
-  let net₁ := jucSigPlainNetPort m; let net₂ := jucRealNetPort m
-  have h1 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-    computable_hybridSimArg_w
-  have h2 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-    (ComputableInPolyTime.bitsTail.comp computable_hybridSimArg_w)
-  refine ⟨{
-    codec := cert.codec, init := cert.init, normalize := cert.normalize
-    growth := fun _ _ => 0, growth_poly := PolyBounded.const 0
-    handle := (IsOraclePPTOn.cond (h1.bool_and' h2)
-        (hybridSim_sigSim_sub m S) (hybridSim_sigSim_pass m S)).congr fun x _ o t => by
-      rcases x with ⟨p, ⟨⟨⟩, w⟩, sw⟩
-      refine congrArg (fun prog => ProbOracleComp.runWith o prog t) ?_
-      rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩
-      case cons.true.cons.true =>
-        simp only [List.headD, List.tail, Bool.true_and, ↓reduceIte, Function.comp_def, wordHandle]
-        have hqdec : (WordInterface.net net₁).decodeQuery () (true :: true :: u) =
-            .inr (.inr (sigRealNetPort.queryDecoder.decode u)) := rfl
-        rw [hqdec]; exact hybridSim_sigSim_sub_eq m S p u sw
-      all_goals
-        simp only [List.headD, List.tail, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-          ↓reduceIte, Function.comp_def, wordHandle]
-        exact hybridSim_sigSim_pass_eq m S p _ sw _ rfl rfl
-    preserve := fun p req s res hres => by
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      replace hy := (congrArg (fun st : List Bool × List Bool =>
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net net₂) p.replyBound
-          (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-            (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle
-            ((WordInterface.net net₁).decodeQuery req.1 req.2)).run st)))
-        ((cert.codec p.secParam p.corrupted).decode_enc s)).mp hy
-      have hs := hybridSim_sigSim_snd_eq m S p _ s y hy
-      dsimp only at hs ⊢; rw [hs]; exact Nat.le_add_right _ _ },
-    fun p q s y hy => by
-      have hs := hybridSim_sigSim_snd_eq m S p q s y hy
-      dsimp only at hs ⊢; rw [hs]⟩
-
 /-- Internal certificate (consumed by `Realize`): `compSim (hybridSim (sigSim S)) A` is
 strict-PPT whenever `A` is strict-PPT. -/
 theorem JucPlainInternal.compSim_hybridSim_sigSim_isPPT (m : ℕ) [NeZero m]
@@ -339,63 +102,12 @@ theorem JucPlainInternal.compSim_hybridSim_sigSim_isPPT (m : ℕ) [NeZero m]
     (hA : A.IsPPT (jucSigPlainNetPort m) control) :
     (compSim (hybridSim (sigSim S)) A).IsPPT (jucRealNetPort m) control := by
   obtain ⟨a⟩ := hA
-  obtain ⟨hcert, hng⟩ := hybridSim_sigSim_isPPT m S
-  obtain ⟨bD, hbD_poly, hbD⟩ := sigSim_isReplyBounded S
-  obtain ⟨bO, hbO_poly, hbO⟩ := WordInterface.exists_polyBounded_reply_take (n := 2)
-    (WordInterface.net (jucRealNetPort m))
-  let c₀ := (sigIdealNetPort.reply (.inl none)).length
-  let c₁ := ((jucSigPlainNetPort m).reply (.inl none)).length
-  have hshift : ComputableInPolyTime
-      (fun p : PPTParam 2 => (⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ : PPTParam 2))
-      (encPPTParam 2) (encPPTParam 2) := by fun_prop
-  refine a.isPPT_comp_of_replyBounded_nongrowing hcert
-    ⟨fun p => bD ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ + bO p + c₁ + 2,
-      (((hbD_poly.comp hshift.polyBounded_length).add hbO_poly).add (.const c₁)).add (.const 2),
-      fun p q s x hx => ?_⟩ hng
-  have hpass : ∀ (q₂ : JucRoutedQ m) (w : List Bool),
-      ((jucSigPlainNetPort m).reply (outerReply
-        ((jucRealNetPort m).replyDecoder.decode (List.take p.replyBound w)))).length ≤
-        bO p + c₁ := fun q₂ w => by
-    have h1 : ((jucRealNetPort m).reply
-        ((jucRealNetPort m).replyDecoder.decode (List.take p.replyBound w))).length ≤ bO p :=
-      hbO p q₂ w
-    rcases hr : (jucRealNetPort m).replyDecoder.decode (List.take p.replyBound w) with o | (b | _)
-    · rw [hr] at h1; change (false :: (jucPartyPort m).reply o).length ≤ _
-      change (false :: (jucPartyPort m).reply o).length ≤ _ at h1; omega
-    · rw [hr] at h1; change (true :: false :: (jucTickPort m).reply b).length ≤ _
-      change (true :: false :: (jucTickPort m).reply b).length ≤ _ at h1; omega
-    · change c₁ ≤ _; omega
-  have hpassStep {q' : JucPlainRoutedQ m} (fq : JucRoutedQ m)
-      (heq : (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-        (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle q').run s) =
-        (fun r => (outerReply r, s)) <$> queryNet fq)
-      (hx' : x ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort m))
-        p.replyBound (((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-          (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) p.secParam p.corrupted).handle q').run
-          s))) :
-      ((WordInterface.net (jucSigPlainNetPort m)).reply q' x.1).length ≤
-        bD ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ + bO p + c₁ + 2 := by
-    rw [heq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery] at hx'
-    obtain ⟨_, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx'
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
-    have := hpass fq w; dsimp only [WordInterface.net]; omega
-  rcases q with p' | q' | q'
-  · exact hpassStep (.inl p') rfl hx
-  · exact hpassStep (.inr (.inl q')) rfl hx
-  · dsimp only [hybridSim, hybridSimMachine, StateT.run, Functor.map, StateT.map] at hx
-    rw [liftSubNet, OracleComp.interpret_bind] at hx
-    simp only [OracleComp.interpret_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure] at hx
-    obtain ⟨z, hz, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-    have h1 := hbD ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ q' s z
-      (support_lowerWith_liftSubNet (jucPartyPort m) (jucTickPort m) sigPartyPort sigBackPort
-        p.replyBound _ hz)
-    dsimp only [WordInterface.net] at h1
-    change (true :: true :: sigRealNetPort.reply z.1).length ≤ _
-    simp only [List.length_cons]; omega
+  exact a.isPPT_comp_of_replyBounded_nongrowing
+    ((sigSimCertificate S).hybridSim (jucPartyPort m) (jucTickPort m)
+      sigPartyPort sigTickPort sigBackPort)
+    ((sigSim_isReplyBounded S).hybridSim (jucPartyPort m) (jucTickPort m))
+    fun p q s y hy => by
+      rw [hybridSim_sigSim_snd_eq m S p q s y hy]
 
 end HybridSimPPT
 
@@ -435,8 +147,10 @@ theorem JucPlainInternal.computable_keyBound (S : WordSignatureScheme) :
     ComputableInPolyTime (JucPlainInternal.keyBound S) encUnary encUnary := by
   unfold JucPlainInternal.keyBound; fun_prop
 
-private theorem keyGen_le_keyBound (S : WordSignatureScheme) {κ : ℕ} {k : List Bool × List Bool}
-    (hk : k ∈ (S.keyGen κ).eval.support) :
+/-- Internal key-length bound guarantee for `S.keyGen_ppt`: every supported key pair fits
+componentwise within `JucPlainInternal.keyBound S κ`. -/
+theorem JucPlainInternal.keyGen_le_keyBound (S : WordSignatureScheme) {κ : ℕ}
+    {k : List Bool × List Bool} (hk : k ∈ (S.keyGen κ).eval.support) :
     k.1.length ≤ JucPlainInternal.keyBound S κ ∧ k.2.length ≤ JucPlainInternal.keyBound S κ :=
   (exists_key_bound S).choose_spec.choose_spec κ k hk
 
@@ -662,6 +376,44 @@ private theorem sigRoutedCall_pendingSign_of_some (C : Finset (Fin 2)) (i : Fin 
           SigSlots.onVerifier, he]
       split_ifs <;> first | rfl | exact he
 
+private theorem compSim_jucSig_run_sub_poll (m : ℕ) (S : WordSignatureScheme) (κ : ℕ)
+    (C : Finset (Fin 2)) (t : SigNetQ) (sq : RoutedNetQ 2 SigInput SigBackQ)
+    (body : RoutedNetR SigOutput SigBackR →
+      ProbOracleComp (netSpec (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR))
+        (RoutedNetR SigOutput Unit × (List Bool × List Bool)))
+    (keys : List Bool × List Bool) (e : SigState) (pollVal : JucRoutedR)
+    (hsim : ((sigSim S κ C).handle (.inr t)).run keys = queryNet sq >>= body)
+    (hpoll : ((jucSigSim m κ C).handle (.inr (.inr sq))).run e = pure (pollVal, e)) :
+    (((compSim (jucSigSim m) (hybridSim (sigSim S)) κ C).handle
+      (.inr (.inr (.inr t)))).run (keys, e)) =
+      (fun p => (p.1.1, (p.1.2, p.2))) <$>
+        (jucSigSim m κ C).runFrom
+          (liftSubNet (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
+            (NetQ := JucNetQ m) (NetR := Unit)
+            (body (subReply pollVal) >>= fun y =>
+              pure ((.inr (.inr y.1) : JucPlainRoutedR), y.2))) e := by
+  rw [compSim_jucSig_handle_run]
+  have hq : ((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
+      (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) κ C).handle
+      (.inr (.inr (.inr t)))).run keys =
+      liftSubNet (queryNet sq) >>= fun r =>
+        liftSubNet (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
+          (NetQ := JucNetQ m) (NetR := Unit)
+          (body r >>= fun y => pure ((.inr (.inr y.1) : JucPlainRoutedR), y.2)) := by
+    have hdef : ((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
+        (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) κ C).handle
+        (.inr (.inr (.inr t)))).run keys =
+        liftSubNet ((((sigSim S κ C).handle (.inr t)).run keys) >>= fun y =>
+          pure ((.inr (.inr y.1) : JucPlainRoutedR), y.2)) := rfl
+    rw [hdef, hsim]
+    exact (OracleComp.interpret_bind _ _ _).trans
+      ((congrArg (fun p => p >>= _) (OracleComp.interpret_bind _ _ _)).trans
+        ((bind_assoc _ _ _).trans (bind_congr fun r =>
+          (OracleComp.interpret_bind _ _ _).symm)))
+  refine (congrArg _ (congrArg (fun p => (jucSigSim m κ C).runFrom p e) hq)).trans ?_
+  refine (congrArg _ (jucSim_runFrom_liftSubNet_query m κ C sq _ e)).trans ?_
+  exact congrArg _ ((congrArg (fun p => p >>= _) hpoll).trans (pure_bind _ _))
+
 private theorem compSim_jucSig_run_tickSign (m : ℕ) (S : WordSignatureScheme) (κ : ℕ)
     (C : Finset (Fin 2)) (keys : List Bool × List Bool) (e : SigState) :
     (((compSim (jucSigSim m) (hybridSim (sigSim S)) κ C).handle
@@ -672,32 +424,13 @@ private theorem compSim_jucSig_run_tickSign (m : ℕ) (S : WordSignatureScheme) 
         ProbOracleComp.sample (S.sign keys.2 msg) >>= fun sig =>
           ((jucSigSim m κ C).handle (.inr (.inr (.inr (.deliverSign sig))))).run e >>= fun y =>
             pure (.inr (.inr (.inr ())), (keys, y.2)) := by
-  rw [compSim_jucSig_handle_run]
-  have hq1 : ((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-      (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) κ C).handle
-      (.inr (.inr (.inr .tickSign)))).run keys =
-      liftSubNet (queryNet (.inr .pollSign)) >>= fun r =>
-        liftSubNet ((match signRequest r with
-          | none => pure (.inr (), keys)
-          | some msg => do
-            let sig ← ProbOracleComp.sample (S.sign keys.2 msg)
-            let _ ← queryNet (.inr (.deliverSign sig))
-            pure (.inr (), keys)) >>= fun y =>
-          pure ((.inr (.inr y.1) : JucPlainRoutedR), y.2)) :=
-    (OracleComp.interpret_bind _ _ _).trans
-      ((congrArg (fun p => p >>= _) (OracleComp.interpret_bind _ _ _)).trans
-        ((bind_assoc _ _ _).trans (bind_congr fun r => by
-          rcases r with _ | (_ | (_ | _) | (_ | _) | _) <;>
-            exact (OracleComp.interpret_bind _ _ _).symm)))
-  refine (congrArg _ (congrArg (fun p => (jucSigSim m κ C).runFrom p e) hq1)).trans ?_
-  refine (congrArg _ (jucSim_runFrom_liftSubNet_query m κ C (.inr .pollSign) _ e)).trans ?_
-  have hpoll : ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollSign)))).run e =
-      pure (.inr (.inr (.inr (.signPending e.pendingSign))), e) := rfl
-  refine (congrArg _ ((congrArg (fun p => p >>= _) hpoll).trans (pure_bind _ _))).trans ?_
+  refine (compSim_jucSig_run_sub_poll m S κ C .tickSign (.inr .pollSign) _ keys e
+    (.inr (.inr (.inr (.signPending e.pendingSign)))) rfl rfl).trans ?_
   dsimp only [subReply, signRequest]
   cases he : e.pendingSign with
   | none =>
-    simp only [pure_bind, liftSubNet, OracleComp.interpret_pure]; rfl
+    simp only [pure_bind, liftSubNet, OracleComp.interpret_pure]
+    rfl
   | some msg =>
     have hsamp : liftSubNet (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
         (NetQ := JucNetQ m) (NetR := Unit)
@@ -768,31 +501,13 @@ private theorem compSim_jucSig_run_tickVerify (m : ℕ) (S : WordSignatureScheme
         ((jucSigSim m κ C).handle
             (.inr (.inr (.inr (.deliverVerify (S.verify trip.1 trip.2.1 trip.2.2)))))).run e >>=
           fun y => pure (.inr (.inr (.inr ())), (keys, y.2)) := by
-  rw [compSim_jucSig_handle_run]
-  have hq1 : ((hybridSim (In := SubSessionInput (Fin m) SigInput) (Out := SigOutput)
-      (NetQ := JucNetQ m) (NetR := Unit) (sigSim S) κ C).handle
-      (.inr (.inr (.inr .tickVerify)))).run keys =
-      liftSubNet (queryNet (.inr .pollVerify)) >>= fun r =>
-        liftSubNet ((match verifyRequest r with
-          | none => pure (.inr (), keys)
-          | some (pk, msg, sig) =>
-            queryNet (.inr (.deliverVerify (S.verify pk msg sig))) >>= fun _ =>
-              pure (.inr (), keys)) >>= fun y =>
-          pure ((.inr (.inr y.1) : JucPlainRoutedR), y.2)) :=
-    (OracleComp.interpret_bind _ _ _).trans
-      ((congrArg (fun p => p >>= _) (OracleComp.interpret_bind _ _ _)).trans
-        ((bind_assoc _ _ _).trans (bind_congr fun r => by
-          rcases r with _ | (_ | (_ | _) | (_ | _) | _) <;>
-            exact (OracleComp.interpret_bind _ _ _).symm)))
-  refine (congrArg _ (congrArg (fun p => (jucSigSim m κ C).runFrom p e) hq1)).trans ?_
-  refine (congrArg _ (jucSim_runFrom_liftSubNet_query m κ C (.inr .pollVerify) _ e)).trans ?_
-  have hpv : ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollVerify)))).run e =
-      pure (.inr (.inr (.inr (.verifyPending e.pendingVerify))), e) := rfl
-  refine (congrArg _ ((congrArg (fun p => p >>= _) hpv).trans (pure_bind _ _))).trans ?_
+  refine (compSim_jucSig_run_sub_poll m S κ C .tickVerify (.inr .pollVerify) _ keys e
+    (.inr (.inr (.inr (.verifyPending e.pendingVerify)))) rfl rfl).trans ?_
   dsimp only [subReply, verifyRequest]
   cases e.pendingVerify with
   | none =>
-    simp only [pure_bind, liftSubNet, OracleComp.interpret_pure]; rfl
+    simp only [pure_bind, liftSubNet, OracleComp.interpret_pure]
+    rfl
   | some trip =>
     exact compSim_jucSig_run_sub_query m κ C
       (.inr (.deliverVerify (S.verify trip.1 trip.2.1 trip.2.2))) (fun _ => .inr ()) keys e
@@ -1067,7 +782,7 @@ private theorem eval_exec_plainDummySim_eq (m : ℕ) (S : WordSignatureScheme)
   simp only [Machine.runFrom_bind, Machine.runFrom_sample, map_bind, bind_map_left,
     Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have ⟨hpk, hsk⟩ := keyGen_le_keyBound S hkeys
+  have ⟨hpk, hsk⟩ := JucPlainInternal.keyGen_le_keyBound S hkeys
   exact congrArg (fun prog => (Machine.closeProgram (Prod.fst <$>
     (corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).runFrom prog s0)).eval)
     (runFrom_plainDummySim_eq m S κ C keys hpk hsk (Z κ z)
