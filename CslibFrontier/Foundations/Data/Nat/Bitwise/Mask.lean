@@ -11,11 +11,16 @@ module
 public import CslibFrontier.Init
 
 /-!
-# Low-bit masks
+# Low-bit masks and disjoint bit-slice reconstruction
 
 Masking a natural number with `2 ^ n - 1` keeps its low `n` bits, so the result is below `2 ^ n`
 (`Nat.and_two_pow_sub_one_lt`). Core's `Nat.and_two_pow_sub_one_eq_mod` identifies the masked
 value with `a % 2 ^ n`; this is the bound callers use to show a masked field fits in `n` bits.
+`Nat.mask_split_pow` packages the low/high split `(s &&& ((1 <<< k) - 1)) + (s >>> k) * 2 ^ k = s`
+together with the low-part bound, `Nat.two_pow_pred_add_sub_one` constructs `2 ^ k - 1` from
+`1 <<< (k - 1)` when `1 ≤ k`, and `Nat.or_eq_xor_of_and_eq_zero`,
+`Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`, and
+`Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft` relate disjoint OR/XOR bit-slice reconstruction.
 -/
 
 public section
@@ -25,5 +30,53 @@ namespace Nat
 /-- Masking with `2 ^ n - 1` gives a value below `2 ^ n`. -/
 theorem and_two_pow_sub_one_lt (a n : ℕ) : a &&& (2 ^ n - 1) < 2 ^ n :=
   Nat.and_lt_two_pow a (Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos)
+
+/-- Disjoint natural numbers have identical bitwise OR and bitwise XOR. -/
+theorem or_eq_xor_of_and_eq_zero {a b : ℕ} (h : a &&& b = 0) : a ||| b = a ^^^ b := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  have hi := congrArg (fun x => x.testBit i) h
+  rw [Nat.testBit_and, Nat.zero_testBit] at hi
+  rw [Nat.testBit_or, Nat.testBit_xor]
+  cases h1 : a.testBit i <;> cases h2 : b.testBit i <;> simp_all
+
+/-- A `c`-bit low mask and a `c`-bit left-shifted value are bitwise disjoint. -/
+theorem and_two_pow_sub_one_and_shiftLeft (a b c : ℕ) :
+    (a &&& (2 ^ c - 1)) &&& (b <<< c) = 0 := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_and, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftLeft,
+    Nat.zero_testBit]
+  by_cases h : c ≤ i <;> simp [← not_le, h]
+
+/-- Reconstructing a natural number from its low `c` bits and shifted high bits via bitwise OR. -/
+theorem and_two_pow_sub_one_or_shiftRight_shiftLeft (a c : ℕ) :
+    (a &&& (2 ^ c - 1)) ||| ((a >>> c) <<< c) = a := by
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_or, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftLeft,
+    Nat.testBit_shiftRight]
+  by_cases hi : c ≤ i <;> simp [← not_le, hi]
+
+/-- Reconstructing a natural number from its low `c` bits and shifted high bits via bitwise XOR. -/
+theorem and_two_pow_sub_one_xor_shiftRight_shiftLeft (a c : ℕ) :
+    (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a :=
+  (Nat.or_eq_xor_of_and_eq_zero (Nat.and_two_pow_sub_one_and_shiftLeft a (a >>> c) c)).symm.trans
+    (Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft a c)
+
+/-- Split a natural number into its low `k` masked bits and high `s >>> k` quotient, together with
+the `2 ^ k` upper bound on the masked low part. -/
+theorem mask_split_pow (s k : ℕ) :
+    (s &&& ((1 <<< k) - 1)) + (s >>> k) * 2 ^ k = s ∧ (s &&& ((1 <<< k) - 1)) < 2 ^ k := by
+  rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow,
+    Nat.mul_comm _ (2 ^ k)]
+  exact ⟨Nat.mod_add_div s (2 ^ k), Nat.mod_lt _ (Nat.two_pow_pos k)⟩
+
+/-- Adding `2 ^ (k - 1)` to `(2 ^ (k - 1) - 1)` yields `2 ^ k - 1` when `1 ≤ k`, constructing a
+`k`-bit mask from two `(k - 1)`-bit halves without shifting by `k`. -/
+theorem two_pow_pred_add_sub_one {k : ℕ} (hk : 1 ≤ k) :
+    (1 <<< (k - 1)) + ((1 <<< (k - 1)) - 1) = 2 ^ k - 1 := by
+  rw [Nat.one_shiftLeft]
+  have hpow : 2 ^ k = 2 ^ (k - 1) * 2 := by
+    rw [← Nat.pow_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel hk]
+  have h1 : 1 ≤ 2 ^ (k - 1) := Nat.one_le_two_pow
+  omega
 
 end Nat

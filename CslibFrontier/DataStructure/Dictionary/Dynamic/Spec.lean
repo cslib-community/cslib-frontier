@@ -44,8 +44,8 @@ Word RAM.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.Dynamic.Op`: dynamic dictionary operations (`query`, `insert`,
-  `delete`).
+* `Cslib.DataStructure.Dictionary.Dynamic.Op`, `Op.isUpdate`: dynamic dictionary operations
+  (`query`, `insert`, `delete`) and mutating-update predicate.
 * `Cslib.DataStructure.Dictionary.Dynamic.step`, `valid`, `spec`: pure transition function,
   admissibility predicate, and `StateTransitionSpec` for bounded-capacity dynamic dictionaries.
 * `Cslib.DataStructure.Dictionary.Dynamic.optBits`, `logLogFactor`, `succinctWords`:
@@ -98,6 +98,12 @@ abbrev Op.Result {U : ℕ} : Op U → Type
   | .query _ => Option ℕ
   | .insert _ _ => Unit
   | .delete _ => Unit
+
+/-- Whether `o` is a mutating update (`insert` or `delete`) rather than a read-only `query`. -/
+@[expose] def Op.isUpdate {U : ℕ} : Op U → Bool
+  | .query _ => false
+  | .insert _ _ => true
+  | .delete _ => true
 
 instance Op.instInhabitedResult {U : ℕ} (o : Op U) : Inhabited o.Result := by
   cases o <;> dsimp [Op.Result] <;> infer_instance
