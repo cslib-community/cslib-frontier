@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum
@@ -20,7 +22,8 @@ import Mathlib.Tactic.LinearCombination
 
 Two ways of lowering the degree of polynomial calculus proofs (`Cslib.Logic.PL.PC.IsProof`) in the
 presence of the Boolean axioms `X i ^ 2 - X i`, as used by the size–degree tradeoff of Impagliazzo,
-Pudlák and Sgall [ImpagliazzoPudlakSgall1999].
+Pudlák and Sgall [ImpagliazzoPudlakSgall1999], and the facts about the polynomials derivable in a
+given degree (`Cslib.Logic.PL.PC.derivable`) behind them.
 
 * Substituting variables or constants for the variables maps proofs to proofs
   (`Cslib.Logic.PL.PC.IsProof.map_aeval`). Conversely, refutations of the two restrictions
@@ -37,13 +40,27 @@ Pudlák and Sgall [ImpagliazzoPudlakSgall1999].
   for its `b`. Monomials divisible by an input that is a product of distinct variables need no bound
   (`Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt_or_prod_mem`): the source removes
   such monomials before applying its Lemma 3.1, in the proof of its Theorem 5.6.
+* Substituting polynomials of total degree at most one for the variables does not raise the degree
+  of a refutation (`Cslib.Logic.PL.PC.RefutableInDegree.aeval_of_totalDegree_le_one`): the
+  substituted inputs only have to be derivable in that degree.
+* In the presence of the Boolean axioms, two polynomials of degree at most `d` that agree on the
+  cube differ by a polynomial derivable in degree `d`
+  (`Cslib.Logic.PL.PC.sub_mem_derivable_of_forall_eval_bitPoint`).
 
 Theorem numbers are those of the ECCC preprint TR97-042 of the source. Its coefficients form a
-field; here they form a commutative ring (a commutative semiring for the substitution lemma).
+field; here they form a commutative ring (a commutative semiring for the substitution of variables
+or constants).
+
+## Main definitions
+
+* `Cslib.Logic.PL.PC.derivable`: the submodule of the polynomials derivable in a given degree.
 
 ## Main results
 
 * `Cslib.Logic.PL.PC.IsProof.map_aeval`: substitution of variables or constants.
+* `Cslib.Logic.PL.PC.RefutableInDegree.aeval_of_totalDegree_le_one`: substitution of polynomials of
+  degree at most one.
+* `Cslib.Logic.PL.PC.sub_mem_derivable_of_forall_eval_bitPoint`: polynomials agreeing on the cube.
 * `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update`,
   `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_update_one`: combining the refutations of the two
   restrictions of a Boolean variable.
@@ -87,8 +104,9 @@ variable {σ R : Type*} [CommRing R] {F : List (MvPolynomial σ R)} {d : ℕ}
 
 /-! ### Polynomials derivable in a given degree -/
 
-/-- The lines of proofs from `F` of degree at most `d`, together with `0`. -/
-private def derivable (F : List (MvPolynomial σ R)) (d : ℕ) : Submodule R (MvPolynomial σ R) where
+/-- The polynomials **derivable from `F` in degree `d`**: the lines of polynomial calculus proofs
+from `F` of degree at most `d`, together with `0`. -/
+def derivable (F : List (MvPolynomial σ R)) (d : ℕ) : Submodule R (MvPolynomial σ R) where
   carrier := {p | p = 0 ∨ ∃ ls, IsProof F ls ∧ p ∈ ls ∧ degree ls ≤ d}
   zero_mem' := .inl rfl
   add_mem' := by
@@ -111,18 +129,29 @@ private def derivable (F : List (MvPolynomial σ R)) (d : ℕ) : Submodule R (Mv
     · rw [degree_cons]
       exact max_le ((totalDegree_smul_le _ _).trans (degree_le_iff.1 hd p hp)) hd
 
-private theorem mem_derivable_of_mem {f : MvPolynomial σ R} (hf : f ∈ F) (hd : f.totalDegree ≤ d) :
+/-- A polynomial is derivable from `F` in degree `d` when it is `0` or a line of a proof from `F` of
+degree at most `d`. -/
+theorem mem_derivable {p : MvPolynomial σ R} :
+    p ∈ derivable F d ↔ p = 0 ∨ ∃ ls, IsProof F ls ∧ p ∈ ls ∧ degree ls ≤ d :=
+  Iff.rfl
+
+/-- An input of degree at most `d` is derivable in degree `d`. -/
+theorem mem_derivable_of_mem {f : MvPolynomial σ R} (hf : f ∈ F) (hd : f.totalDegree ≤ d) :
     f ∈ derivable F d :=
   .inr ⟨[f], IsProof.nil.mem hf, List.mem_cons_self, by simpa using hd⟩
 
-private theorem X_mul_mem_derivable {v : σ} {p : MvPolynomial σ R} (hp : p ∈ derivable F d)
+/-- The polynomials derivable in degree `d` are closed under multiplication by a variable while the
+degree stays at most `d`. -/
+theorem X_mul_mem_derivable {v : σ} {p : MvPolynomial σ R} (hp : p ∈ derivable F d)
     (hd : (X v * p).totalDegree ≤ d) : X v * p ∈ derivable F d := by
   rcases hp with rfl | ⟨ls, hls, hp, hl⟩
   · rw [mul_zero]
     exact zero_mem _
   · exact .inr ⟨_, hls.mulVar v hp, List.mem_cons_self, by rw [degree_cons]; exact max_le hd hl⟩
 
-private theorem mul_mem_derivable {p r : MvPolynomial σ R} (hp : p ∈ derivable F d)
+/-- A derivable polynomial can be multiplied by any polynomial while the sum of the two degrees is
+at most `d`. -/
+theorem mul_mem_derivable {p r : MvPolynomial σ R} (hp : p ∈ derivable F d)
     (h : p.totalDegree + r.totalDegree ≤ d) : r * p ∈ derivable F d := by
   rw [r.as_sum, Finset.sum_mul]
   refine Submodule.sum_mem _ fun m hm => ?_
@@ -141,6 +170,36 @@ private theorem exists_isProof_of_mem_derivable {f p : MvPolynomial σ R} (hf : 
   · refine ⟨[0, f], ?_, List.mem_cons_self, by simpa using hfd⟩
     simpa using (IsProof.nil.mem hf).linear 0 0 List.mem_cons_self List.mem_cons_self
   · exact h
+
+/-! ### Substituting polynomials of degree at most one -/
+
+/-- **Substituting polynomials of degree at most one.** If `F` is refutable in degree `d`, every
+`g v` has total degree at most one, and the substitution of every input of `F` of degree at most `d`
+is derivable from `G` in degree `d`, then `G` is refutable in degree `d`. -/
+theorem RefutableInDegree.aeval_of_totalDegree_le_one [Nontrivial R] {τ : Type*}
+    {G : List (MvPolynomial τ R)} (h : RefutableInDegree F d) {g : σ → MvPolynomial τ R}
+    (hg : ∀ v, (g v).totalDegree ≤ 1)
+    (hF : ∀ f ∈ F, f.totalDegree ≤ d → aeval g f ∈ derivable G d) : RefutableInDegree G d := by
+  obtain ⟨ls, hls, h1, hd⟩ := h
+  have := hls.mem_of_degree_le hd ((derivable G d).comap (aeval g).toLinearMap) hF
+    (fun v p hp hpd => ?_) 1 h1
+  · rw [Submodule.mem_comap, AlgHom.toLinearMap_apply, map_one] at this
+    exact (mem_derivable.1 this).resolve_left one_ne_zero
+  rcases eq_or_ne p 0 with rfl | hp0
+  · rwa [mul_zero]
+  rw [Submodule.mem_comap, AlgHom.toLinearMap_apply] at hp ⊢
+  rw [map_mul, aeval_X]
+  refine mul_mem_derivable hp ?_
+  -- the variable raises the degree of the nonzero `p` by one
+  obtain ⟨m, hm, hmax⟩ := Finset.exists_mem_eq_sup p.support (support_nonempty.2 hp0)
+    fun s => s.sum fun _ e => e
+  have h2 : (Finsupp.single v 1 + m).degree ≤ (X v * p).totalDegree :=
+    le_totalDegree (by rw [support_X_mul]; exact Finset.mem_map_of_mem _ hm)
+  have h3 : p.totalDegree = m.degree := hmax
+  rw [map_add, Finsupp.degree_single] at h2
+  have h4 := totalDegree_aeval_le hg p
+  have h5 := hg v
+  omega
 
 /-! ### Case analysis on a Boolean variable -/
 
@@ -439,6 +498,40 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
       rw [this, hsum]
       exact add_mem hstep (X_mul_monomial_sub_mem hcapx
         (hbool x (Finsupp.mem_support_iff.2 (by simp))) (by omega))
+
+/-- **Polynomials agreeing on the cube.** Suppose `F` contains the Boolean axiom of every variable.
+If `p` and `q` have total degree at most `d` and agree at every point of the cube, then `p - q` is
+derivable from `F` in degree `d`. -/
+theorem sub_mem_derivable_of_forall_eval_bitPoint (hbool : ∀ v, boolAxiom v ∈ F)
+    {p q : MvPolynomial σ R} (hp : p.totalDegree ≤ d) (hq : q.totalDegree ≤ d)
+    (h : ∀ x : σ → Bool, eval (BitString.bitPoint x) p = eval (BitString.bitPoint x) q) :
+    p - q ∈ derivable F d := by
+  have hrd : (p - q).totalDegree ≤ d := (totalDegree_sub _ _).trans (max_le hp hq)
+  have h0 (x : σ → Bool) : eval (BitString.bitPoint x) (p - q) = 0 := by
+    rw [map_sub, h x, sub_self]
+  generalize p - q = r at hrd h0 ⊢
+  -- the multilinear form of `r` agrees with `r` on the cube, so it vanishes
+  have key (x : σ → Bool) (m : σ →₀ ℕ) :
+      eval (BitString.bitPoint x) (monomial (m.mapRange (min · 1) (Nat.zero_min 1)) (r.coeff m)) =
+        eval (BitString.bitPoint x) (monomial m (r.coeff m)) := by
+    simp only [eval_monomial, Finsupp.prod, support_mapRange_min_one, Finsupp.mapRange_apply,
+      BitString.bitPoint]
+    refine congrArg _ (prod_congr rfl fun i hi => ?_)
+    have := Finsupp.mem_support_iff.1 hi
+    rw [BitString.bitVal_pow _ (by omega : min (m i) 1 ≠ 0), BitString.bitVal_pow _ this]
+  have hc : ∑ m ∈ r.support, monomial (m.mapRange (min · 1) (Nat.zero_min 1)) (r.coeff m) = 0 := by
+    refine BitString.eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint ?_ fun x => ?_
+    · refine Submodule.sum_mem _ fun m _ => (mem_restrictDegree _ _ _).2 fun s hs i => ?_
+      rw [Finset.mem_singleton.1 (support_monomial_subset hs), Finsupp.mapRange_apply]
+      exact min_le_right _ _
+    rw [map_sum, sum_congr rfl fun m _ => key x m, ← map_sum, ← r.as_sum, h0]
+  have : r = ∑ m ∈ r.support, r.coeff m •
+      (monomial m 1 - monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1) := by
+    simp only [smul_sub, smul_monomial, smul_eq_mul, mul_one, sum_sub_distrib, hc, sub_zero,
+      ← r.as_sum]
+  rw [this]
+  exact Submodule.sum_mem _ fun m hm => Submodule.smul_mem _ _
+    (monomial_sub_mapRange_mem (fun v _ => hbool v) ((le_totalDegree hm).trans hrd))
 
 /-- A monomial divisible by a squarefree monomial input is derivable in its degree. -/
 private theorem monomial_mem_of_divisibleByInput {m : σ →₀ ℕ} (h : DivisibleByInput F m)
