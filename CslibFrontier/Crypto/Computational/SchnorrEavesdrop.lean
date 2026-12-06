@@ -563,7 +563,7 @@ with `k n`-bit challenges and the native key generator: the key pair comes from
 `F.schnorrSigKeyGen n d`, whose exponent `F.sampleExp n d` is within statistical distance
 `1 / 2 ^ n` of uniform on `ZMod (F.order d)`. The verifier accepts when the commitment encodes
 `z • g - c • u`. -/
-noncomputable def schnorrDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
+@[expose] noncomputable def schnorrDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (A : F.SchnorrImpersonator) (n : ℕ) : Game := do
   let d ← setup n
   let (pk, _) ← ProbComp.eval (F.schnorrSigKeyGen n d)
@@ -683,7 +683,7 @@ variable (F) in
 Game 18.2) with its native algorithms: the key pair comes from `schnorrSigKeyGen` and the `Q n`
 overheard honest conversations from the strict-PPT honest prover `schnorrRealTranscript`, both of
 which sample exponents with `F.sampleExp n d`. -/
-noncomputable def schnorrEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+@[expose] noncomputable def schnorrEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
     (A : F.SchnorrEavesdropAdversary) (n : ℕ) : Game := do
   let d ← setup n
   let (pk, sk) ← ProbComp.eval (F.schnorrSigKeyGen n d)
