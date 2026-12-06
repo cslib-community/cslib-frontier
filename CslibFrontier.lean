@@ -10006,6 +10006,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Crypto.Game.Quantum
 public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Incidence
+public import CslibFrontier.Computability.Circuit.NNF.DeterministicPartition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 public import CslibFrontier.Probability.Spread.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation

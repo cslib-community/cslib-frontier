@@ -106,6 +106,7 @@ import CslibFrontierResults.Entries.NonCooperativeComputation
 import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE
 import CslibFrontierResults.Entries.ParityPTF
 import CslibFrontierResults.Entries.CountingContainments
+import CslibFrontierResults.Entries.NNFDeterministicPartition
 import CslibFrontierResults.Entries.FGLSS
 import CslibFrontierResults.Registry
 import CslibFrontierResults.Entries.PolynomialHashing
