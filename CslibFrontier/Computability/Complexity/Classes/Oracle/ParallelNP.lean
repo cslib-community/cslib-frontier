@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSearch
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.FewQueries
@@ -20,7 +19,6 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -42,11 +40,13 @@ import Mathlib.Tactic.Ring
 # Buss–Hay Parallel-Query Collapse (`Θ₂P`) and Wagner `OddMaxSAT` Completeness
 
 Formalizes the polynomial-time parallel-query oracle class `P^{NP||}`
-(`Cslib.Complexity.PNPParallel`) and proves the **Buss–Hay (1991)** collapse
+(`Cslib.Complexity.PNPParallel`) and proves the **Buss–Hay** collapse
 `P^{NP[O(log n)]} = P^{NP||}` (`Cslib.Complexity.PNPLog_eq_PNPParallel`, completing
 `BH ⊆ PNPLog = PNPParallel ⊆ Δ₂P ⊆ Σ₂P ∩ Π₂P` together with `BooleanHierarchy_subset_PNPLog`,
-`PNPLog_subset_PWithOracle`, and `PNPLog_subset_SigmaP_two_inter_PiP_two`), and **Wagner's (1990)**
-completeness theorem for `OddMaxSAT` (`Cslib.Complexity.OddMaxSAT_PNPLogComplete`).
+`PNPLog_subset_PWithOracle`, and `PNPLog_subset_SigmaP_two_inter_PiP_two`)
+[BussHay1991] [HemaspaandraOgihara2002, Section 1.2], and **Wagner's** completeness theorem for
+clause-count parity `OddMaxSAT` (`Cslib.Complexity.OddMaxSAT_PNPLogComplete`)
+[Wagner1987] [Wagner1990].
 
 1. **Adaptive `O(log n)` queries simulate in parallel (`PNPLog ⊆ PNPParallel`):**
    An oracle machine making at most `c * log₂ |enc a| + c` queries has at most
@@ -77,27 +77,26 @@ completeness theorem for `OddMaxSAT` (`Cslib.Complexity.OddMaxSAT_PNPLogComplete
 * `Cslib.Complexity.PNPParallel`: `P^{NP||}`, the union of `PWithParallelQueries A` over
   `A ∈ NP encBits`.
 * `Cslib.Complexity.OddMaxSAT`: CNF formulas whose maximum number of simultaneously satisfiable
-  clauses (`MaxSAT.maxClauseScore`) is odd.
+  clauses (`MaxSAT.maxClauseScore`) is odd (clause-count parity MaxSAT, complete for `Θ₂P`).
 
 ## Main results
 
-* `Cslib.Complexity.PNPLog_eq_PNPParallel`: **Buss–Hay (1991)** collapse
-  `P^{NP[O(log n)]} = P^{NP||}`.
+* `Cslib.Complexity.PNPLog_eq_PNPParallel`: **Buss–Hay** collapse
+  `P^{NP[O(log n)]} = P^{NP||}` [BussHay1991].
 * `Cslib.Complexity.OddMaxSAT_mem_PNPLog`: `OddMaxSAT ∈ PNPLog encCNF`.
-* `Cslib.Complexity.OddMaxSAT_PNPLogComplete`: **Wagner (1990)** completeness of `OddMaxSAT` for
-  `PNPLog` under polynomial-time many-one reductions.
+* `Cslib.Complexity.OddMaxSAT_PNPLogComplete`: **Wagner** completeness of `OddMaxSAT` for
+  `PNPLog` under polynomial-time many-one reductions [Wagner1987] [Wagner1990].
 
 ## References
 
-* S. R. Buss and L. Hay, *On truth-table reducibility to SAT*, Information and Computation
-  91(1):86–102, 1991.
-* K. W. Wagner, *Bounded query classes*, SIAM Journal on Computing 19(5):833–846, 1990.
+* [S. R. Buss, L. Hay, *On Truth-Table Reducibility to SAT*][BussHay1991]
 * [J.-Y. Cai et al., *The Boolean Hierarchy I: Structural Properties*][CaiEtAl1988]
 * [L. A. Hemaspaandra, M. Ogihara, *The Complexity Theory Companion*, Section
   1.2][HemaspaandraOgihara2002]
 * [J. Kadin, *P^{NP[O(log n)]} and sparse Turing-complete sets for NP*][Kadin1989]
-* [K. W. Wagner, *More complicated questions about maxima and minima, and some closures of
-  NP*][Wagner1986]
+* [K. W. Wagner, *More Complicated Questions About Maxima and Minima, and Some Closures of
+  NP*][Wagner1987]
+* [K. W. Wagner, *Bounded Query Classes*][Wagner1990]
 -/
 
 public section
@@ -486,6 +485,63 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
     omega
   exact (snd _ _).comp hit
 
+private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪ List Bool}
+    {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Unit)
+    {gen : α → List (List Bool)} (hgen : ComputableInPolyTime gen enc (encList encBits))
+    (cm dm : ℕ) :
+    ComputableInPolyTime
+      (fun x : α × List Bool =>
+        let yesList := (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst
+        decide (machine.replayOutput (enc x.1)
+          ((machine.listReplyStep (enc x.1, yesList))^[cm * ((enc x.1).length + 1) ^ dm] []) =
+            [true]))
+      (encProd enc encBits) encBool := by
+  open ComputableInPolyTime in
+  have hzip : ComputableInPolyTime
+      (fun x : α × List Bool => (gen x.1).zip x.2)
+      (encProd enc encBits) (encList (encProd encBits encBool)) :=
+    (zip encBits encBool).comp ((hgen.comp (fst _ _)).prod (bitsToList.comp (snd _ _)))
+  have hyesList : ComputableInPolyTime
+      (fun x : α × List Bool => (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst)
+      (encProd enc encBits) (encList encBits) :=
+    mapWithInput (filterWithInput hzip ((snd encBits encBool).comp (snd _ _)))
+      ((fst encBits encBool).comp (snd _ _))
+  have hT : ComputableInPolyTime
+      (fun x : α × List Bool => cm * ((enc x.1).length + 1) ^ dm)
+      (encProd enc encBits) encUnary :=
+    (((unary_eval (Polynomial.C cm * (Polynomial.X + 1) ^ dm)).comp
+      (encoding_length enc)).comp (fst _ _)).of_enc_eq fun x => by simp
+  have hinput' : ComputableInPolyTime (fun x : α × List Bool => enc x.1)
+      (encProd enc encBits) encBits := (fst enc encBits).encoding_comp
+  have hiter : ComputableInPolyTime
+      (fun x : α × List Bool =>
+        (machine.listReplyStep
+          (enc x.1, (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst))^[
+            cm * ((enc x.1).length + 1) ^ dm] [])
+      (encProd enc encBits) encBits :=
+    iterateWith_of_bounded_growth (hinput'.prod hyesList) hT (const [])
+      machine.computableInPolyTime_listReplyStep (.const 1) fun _ _ => by
+        simp [MultiTapePTM.listReplyStep]
+  exact decide_eq' (machine.computableInPolyTime_replayOutput.comp (hinput'.prod hiter))
+    (const [true])
+
+private theorem mem_yesList_iff {qs : List (List Bool)} {p : List Bool → Bool} {w : List Bool}
+    (hw : w ∈ qs) :
+    w ∈ ((qs.zip (qs.map p)).filter Prod.snd).map Prod.fst ↔ p w = true := by
+  simp only [List.mem_map, List.mem_filter, Prod.exists]
+  constructor
+  · rintro ⟨w', b, ⟨hzip, hb⟩, rfl⟩
+    obtain ⟨i, hi, heq⟩ := List.mem_iff_getElem.1 hzip
+    rw [List.length_zip, List.length_map, min_self] at hi
+    rw [List.getElem_zip] at heq
+    have hw' : w' = qs[i] := (Prod.mk.inj heq).1.symm
+    have hb' : b = p qs[i] := by simpa only [List.getElem_map] using (Prod.mk.inj heq).2.symm
+    exact hw' ▸ hb' ▸ hb
+  · intro hpw
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hw
+    refine ⟨qs[i], true, ⟨List.mem_iff_getElem.2 ⟨i, by simp [hi], ?_⟩, rfl⟩, rfl⟩
+    simp [List.getElem_zip, hpw]
+
 private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
     PNPLog enc ⊆ PNPParallel enc := by
   classical
@@ -498,98 +554,36 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   let traceQ : α × ℕ → List (List Bool) := fun x =>
     ((popTraceStep machine)^[T x.1]
       ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2), [])).2
-  have htraceQ : ComputableInPolyTime traceQ (encProd enc encUnary) (encList encBits) :=
-    computableInPolyTime_traceQueries machine cm dm
   let gen : α → List (List Bool) := fun a =>
     (List.range (P.eval (enc a).length)).flatMap (fun j => traceQ (a, j))
   have hgen : ComputableInPolyTime gen enc (encList encBits) := by
     open ComputableInPolyTime in
     exact flatMapWithInput
       (range.comp ((unary_eval P).comp (encoding_length enc)))
-      htraceQ
-  -- Post-processing: filter the YES-answered queries and replay `machine` against that list oracle
+      (computableInPolyTime_traceQueries machine cm dm)
   let yesList : α × List Bool → List (List Bool) := fun x =>
     (((gen x.1).zip (x.2 : List Bool)).filter Prod.snd).map Prod.fst
-  have hyesList : ComputableInPolyTime yesList (encProd enc encBits) (encList encBits) := by
-    open ComputableInPolyTime in
-    have hzip : ComputableInPolyTime
-        (fun x : α × List Bool => (gen x.1).zip x.2)
-        (encProd enc encBits) (encList (encProd encBits encBool)) :=
-      (zip encBits encBool).comp ((hgen.comp (fst _ _)).prod (bitsToList.comp (snd _ _)))
-    have hfilt : ComputableInPolyTime
-        (fun x : α × List Bool => ((gen x.1).zip x.2).filter Prod.snd)
-        (encProd enc encBits) (encList (encProd encBits encBool)) :=
-      filterWithInput hzip ((snd encBits encBool).comp (snd _ _))
-    exact mapWithInput hfilt ((fst encBits encBool).comp (snd _ _))
   let dec : α × List Bool → Bool := fun x =>
     decide (machine.replayOutput (enc x.1)
       ((machine.listReplyStep (enc x.1, yesList x))^[T x.1] []) = [true])
-  have hdec : ComputableInPolyTime dec (encProd enc encBits) encBool := by
-    open ComputableInPolyTime in
-    have hT : ComputableInPolyTime (fun x : α × List Bool => T x.1)
-        (encProd enc encBits) encUnary :=
-      (((unary_eval (Polynomial.C cm * (Polynomial.X + 1) ^ dm)).comp
-        (encoding_length enc)).comp (fst _ _)).of_enc_eq fun x => by simp [T]
-    have hinput' : ComputableInPolyTime (fun x : α × List Bool => enc x.1)
-        (encProd enc encBits) encBits :=
-      (fst enc encBits).encoding_comp
-    have hpar : ComputableInPolyTime (fun x : α × List Bool => (enc x.1, yesList x))
-        (encProd enc encBits) (encProd encBits (encList encBits)) :=
-      hinput'.prod hyesList
-    have hiter : ComputableInPolyTime
-        (fun x : α × List Bool => (machine.listReplyStep (enc x.1, yesList x))^[T x.1] [])
-        (encProd enc encBits) encBits :=
-      iterateWith_of_bounded_growth hpar hT (const [])
-        machine.computableInPolyTime_listReplyStep (.const 1) fun _ _ => by
-          simp [MultiTapePTM.listReplyStep]
-    have hout : ComputableInPolyTime
-        (fun x : α × List Bool =>
-          machine.replayOutput (enc x.1)
-            ((machine.listReplyStep (enc x.1, yesList x))^[T x.1] []))
-        (encProd enc encBits) encBits :=
-      machine.computableInPolyTime_replayOutput.comp (hinput'.prod hiter)
-    exact decide_eq' hout (const [true])
+  have hdec : ComputableInPolyTime dec (encProd enc encBits) encBool :=
+    computableInPolyTime_listReplayDecider machine hgen cm dm
   refine mem_PNPParallel.mpr ⟨A, hA, gen, dec, hgen, hdec, fun a => ?_⟩
   rw [hfL a]
   set ansBits : List Bool := (gen a).map (fun q => decide (q ∈ A))
   set ℓ : List (List Bool) := yesList (a, ansBits)
   have hmem_yes (w : List Bool) (hw : w ∈ gen a) : decide (w ∈ ℓ) = decide (w ∈ A) := by
-    have hiff : w ∈ ℓ ↔ w ∈ A := by
-      simp only [ℓ, yesList, ansBits, List.mem_map, List.mem_filter, Prod.exists]
-      constructor
-      · rintro ⟨w', b, ⟨hzip, hb⟩, rfl⟩
-        have hlen : (gen a).length = ((gen a).map (fun q => decide (q ∈ A))).length := by simp
-        obtain ⟨i, hi, heq⟩ := List.mem_iff_getElem.1 hzip
-        rw [List.length_zip, ← hlen, min_self] at hi
-        rw [List.getElem_zip] at heq
-        have hw' : w' = (gen a)[i] := (Prod.mk.inj heq).1.symm
-        have hb' : b = decide ((gen a)[i] ∈ A) := by
-          simpa only [List.getElem_map] using (Prod.mk.inj heq).2.symm
-        rw [hw']
-        exact decide_eq_true_iff.1 (hb' ▸ hb)
-      · intro hwA
-        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hw
-        refine ⟨(gen a)[i], true, ⟨?_, rfl⟩, rfl⟩
-        refine List.mem_iff_getElem.2 ⟨i, by simp [hi], ?_⟩
-        simp [List.getElem_zip, hwA]
-    exact decide_eq_decide.mpr hiff
-  -- Show that every query submitted during the true run against `A` belongs to `gen a`
+    rw [decide_eq_decide]
+    simpa [ℓ, yesList, ansBits] using mem_yesList_iff (p := fun q => decide (q ∈ A)) hw
   set initCfg := MultiTapeMachine.FiniteConfig.init machine.initial (enc a)
   set trueAns : List Bool := queryAnswersFrom machine (fun q => decide (q ∈ A)) initCfg (T a)
   have hlen_ans : trueAns.length ≤ c * Nat.log 2 (enc a).length + c := by
     have hcnt_eq := congrArg Prod.snd
       (hrun a ℕ (fun q cnt => (languageOracle A q, cnt + 1)) 0)
-    have hlang : (fun q : Unit × List Bool => (fun cnt => (languageOracle A q, cnt + 1))) =
-        (fun q cnt => ([decide (q.2 ∈ A)], cnt + 1)) := by
-      funext q cnt; rfl
     have h1 := countStep_run machine (fun q => decide (q ∈ A)) (T a) (enc a) 0
     have h2 := countStep_freeM (languageOracle A) (program a) 0
     simp only [Prod.map_snd, id_eq, Nat.zero_add] at hcnt_eq h1 h2
-    have hlen_eq :
-        trueAns.length = (OracleComp.queriesWith (languageOracle A) (program a)).length := by
-      rw [← h1, ← h2]
-      exact hcnt_eq
-    exact hlen_eq.le.trans (hprog a).2
+    exact (h1.symm.trans (hcnt_eq.trans h2)).le.trans (hprog a).2
   have hP_ge : 2 ^ (c * Nat.log 2 (enc a).length + c + 1) ≤ P.eval (enc a).length := by
     have hlog : 2 ^ Nat.log 2 (enc a).length ≤ (enc a).length + 1 :=
       if hn : (enc a).length = 0 then by simp [hn]
@@ -610,12 +604,10 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
         rw [Nat.bits_foldr_bit_one, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
           List.getElem?_append_left hi])
     simpa only [traceQ, List.nil_append] using h
-  have hsub_gen : ∀ w ∈ queryWordsFrom machine (fun q => decide (q ∈ A)) initCfg (T a),
-      w ∈ gen a := fun w hw =>
-    List.mem_flatMap.2 ⟨j₀, List.mem_range.2 hj₀_lt, htrace_eq ▸ hw⟩
   have hrep_eq : machine.oracleReplies (fun w => decide (w ∈ ℓ)) (T a) (enc a) =
       machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a) :=
-    oracleRepliesFrom_congr_of_queryWords machine fun w hw => hmem_yes w (hsub_gen w hw)
+    oracleRepliesFrom_congr_of_queryWords machine fun w hw =>
+      hmem_yes w (List.mem_flatMap.2 ⟨j₀, List.mem_range.2 hj₀_lt, htrace_eq ▸ hw⟩)
   have hout_true : machine.replayOutput (enc a)
       (machine.oracleReplies (fun w => decide (w ∈ A)) (T a) (enc a)) = encBool (f a) := by
     rw [machine.replayOutput_oracleReplies]
@@ -804,6 +796,99 @@ private theorem exists_optWitnesses_of_queries {A : Set (List Bool)} {pA : Polyn
       exact h) hB
 
 open Classical in
+/-- Soundness summary for `checkOptWitnesses`: `ws.map Option.isSome` has the length of `qs`,
+every `true` entry certifies membership in `A`, its `id`-count equals `ws.countP Option.isSome`,
+and this count never exceeds the true number of `A`-members in `qs`. -/
+private theorem mask_of_checkOptWitnesses {A : Set (List Bool)} {pA : Polynomial ℕ}
+    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {qs : List (List Bool)} {ws : List (Option (List Bool))}
+    (hchk : checkOptWitnesses pA VA qs ws = true) :
+    (ws.map Option.isSome).length = qs.length ∧
+      (∀ (i : ℕ) (hi : i < qs.length), (ws.map Option.isSome).getD i false = true → qs[i] ∈ A) ∧
+      ws.countP Option.isSome ≤ qs.countP (fun q => decide (q ∈ A)) ∧
+      (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
+  obtain ⟨hlen, himp⟩ := mem_of_checkOptWitnesses hVerA hchk
+  have hmem : ∀ (i : ℕ) (hi : i < qs.length),
+      (ws.map Option.isSome).getD i false = true → qs[i] ∈ A := by
+    intro i hi hsome
+    have hiw : i < ws.length := hlen ▸ hi
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hiw,
+      Option.map_some, Option.getD_some] at hsome
+    exact himp i hi (by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiw, Option.getD_some]
+      exact hsome)
+  have hcnt_eq : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
+    simp [List.countP_map]
+  have hdom := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) qs (ws.map Option.isSome)
+    (by simp [hlen]) (fun i hi hb => decide_eq_true (hmem i hi hb))).1
+  exact ⟨by simp [hlen], hmem, hcnt_eq ▸ hdom, hcnt_eq⟩
+
+private theorem countP_isSome_eq_of_map_eq {qs : List (List Bool)} {p : List Bool → Bool}
+    {ws : List (Option (List Bool))} (hmap : ws.map Option.isSome = qs.map p) :
+    ws.countP Option.isSome = qs.countP p := by
+  have h1 : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by simp [List.countP_map]
+  have h2 : (qs.map p).countP id = qs.countP p := by simp [List.countP_map]
+  rw [← h1, hmap, h2]
+
+private theorem computableInPolyTime_optWitness_count_nat {α : Type} {enc : α ↪ List Bool} :
+    ComputableInPolyTime (fun x : α × List (Option (List Bool)) => x.2.countP Option.isSome)
+      (encProd enc (encList (encOption encBits))) encNat := by
+  open ComputableInPolyTime in
+  exact unary_to_binary.comp
+    (countPWithInput (snd _ _) ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl))
+
+private theorem computableInPolyTime_optWitness_mask {α : Type} {enc : α ↪ List Bool} :
+    ComputableInPolyTime (fun x : α × List (Option (List Bool)) => x.2.map Option.isSome)
+      (encProd enc (encList (encOption encBits))) encBits := by
+  open ComputableInPolyTime in
+  exact listToBits.comp
+    (mapWithInput (snd _ _) ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl))
+
+private theorem optWitnesses_bound_of_poly {α : Type} {enc : α ↪ List Bool}
+    {gen : α → List (List Bool)} {pg pA : Polynomial ℕ}
+    (hpg : ∀ a, (encList encBits (gen a)).length ≤ pg.eval (enc a).length)
+    (a : α) (c : ℕ) :
+    (∀ q ∈ gen a, q.length ≤ pg.eval (encProd enc encNat (a, c)).length) ∧
+      ∀ ws : List (Option (List Bool)),
+        (encList (encOption encBits) ws).length ≤
+          (gen a).length * (2 * (pA.eval (pg.eval (encProd enc encNat (a, c)).length) + 1) + 1) →
+        (encList (encOption encBits) ws).length ≤
+          (pg * (2 * (pA.comp pg + 1) + 1)).eval (encProd enc encNat (a, c)).length := by
+  have hqlen_gen : (encList encBits (gen a)).length ≤ pg.eval (encProd enc encNat (a, c)).length :=
+    (hpg a).trans (Polynomial.eval_mono pg (length_le_encProd_left enc encNat (a, c)))
+  refine ⟨fun q hq =>
+    (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits) _ q hq).trans
+      hqlen_gen, fun ws hlen_ws => ?_⟩
+  have hgen_le : (gen a).length ≤ pg.eval (encProd enc encNat (a, c)).length :=
+    (SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (gen a)).trans
+      hqlen_gen
+  refine hlen_ws.trans ?_
+  simp only [Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat, Polynomial.eval_one,
+    Polynomial.eval_comp]
+  exact Nat.mul_le_mul_right _ hgen_le
+
+/-- Bisecting a downward-closed threshold predicate `p m = true ↔ m ≤ target` over `[1, bound + 1)`
+recovers `target + 1` whenever `target ≤ bound`. -/
+private theorem iterate_bisectStep_le_eq (p : ℕ → Bool) {bound target : ℕ}
+    (htarget : target ≤ bound) (hp : ∀ m, p m = true ↔ m ≤ target) :
+    ((bisectStep p)^[(bound + 1 - 1).size] ⟨1, bound + 1⟩).lo = target + 1 := by
+  have hmono : ∀ m m', 1 ≤ m → m ≤ m' → m' < bound + 1 → p m' = true → p m = true :=
+    fun _ _ _ hmm' _ h => (hp _).2 (hmm'.trans ((hp _).1 h))
+  obtain ⟨_, _, htrue, hfalse⟩ := iterate_bisectStep_spec (lo := 1) (hi := bound + 1) hmono
+  set k := ((bisectStep p)^[(bound + 1 - 1).size] ⟨1, bound + 1⟩).lo
+  have hk_le : k ≤ target + 1 := by
+    by_contra hgt
+    have := (hp (target + 1)).1 (htrue (target + 1) (by omega) (by omega))
+    omega
+  have hk_ge : target + 1 ≤ k := by
+    by_contra hlt
+    have hf := hfalse k le_rfl (by omega)
+    have ht := (hp k).2 (by omega)
+    rw [ht] at hf
+    exact Bool.noConfusion hf
+  omega
+
+open Classical in
 /-- Census language for `A`: pairs `(qs, t)` such that at least `t` words of `qs` belong to `A`. -/
 private def censusLang (A : Set (List Bool)) : Set (List (List Bool) × ℕ) :=
   {x | x.2 ≤ x.1.countP (fun q => decide (q ∈ A))}
@@ -818,56 +903,22 @@ private theorem censusLang_mem_NP {A : Set (List Bool)} (hA : A ∈ NP encBits) 
       decide (x.1.2 ≤ x.2.countP Option.isSome)
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
     open ComputableInPolyTime in
-    have hqs : ComputableInPolyTime
-        (fun x : (List (List Bool) × ℕ) × List (Option (List Bool)) => x.1.1)
-        (encProd EIn (encList (encOption encBits))) (encList encBits) :=
-      (fst _ _).comp (fst _ _)
-    have ht : ComputableInPolyTime
-        (fun x : (List (List Bool) × ℕ) × List (Option (List Bool)) => x.1.2)
-        (encProd EIn (encList (encOption encBits))) encNat :=
-      (snd _ _).comp (fst _ _)
-    have hws : ComputableInPolyTime
-        (fun x : (List (List Bool) × ℕ) × List (Option (List Bool)) => x.2)
-        (encProd EIn (encList (encOption encBits))) (encList (encOption encBits)) :=
-      snd _ _
-    have hcnt : ComputableInPolyTime
-        (fun x : (List (List Bool) × ℕ) × List (Option (List Bool)) => x.2.countP Option.isSome)
-        (encProd EIn (encList (encOption encBits))) encUnary :=
-      countPWithInput hws ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl)
-    exact bool_and' (computableInPolyTime_checkOptWitnesses hVA hqs hws)
-      (binary_le' ht (unary_to_binary.comp hcnt))
+    exact bool_and'
+      (computableInPolyTime_checkOptWitnesses hVA ((fst _ _).comp (fst _ _)) (snd _ _))
+      (binary_le' ((snd _ _).comp (fst _ _))
+        (computableInPolyTime_optWitness_count_nat (enc := EIn)))
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := Polynomial.X * (2 * (pA + 1) + 1)
   refine mem_NP_of_check (p := boundP) D hcheck (fun ⟨qs, t⟩ ws h => ?_) (fun ⟨qs, t⟩ hx => ?_)
   · simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨hlen, himp⟩ := mem_of_checkOptWitnesses hVerA h.1
-    have hdom := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) qs (ws.map Option.isSome)
-      (by simp [hlen]) (fun i hi hsome => by
-        have hiw : i < ws.length := hlen ▸ hi
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hiw,
-          Option.map_some, Option.getD_some] at hsome
-        have hget : (ws.getD i none).isSome = true := by
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiw, Option.getD_some]
-          exact hsome
-        exact decide_eq_true (himp i hi hget))).1
-    have hcnt_eq : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
-      simp [List.countP_map]
-    exact h.2.trans (hcnt_eq ▸ hdom)
+    exact h.2.trans (mask_of_checkOptWitnesses hVerA h.1).2.2.1
   · have hqB : ∀ q ∈ qs, q.length ≤ (EIn (qs, t)).length := fun q hq =>
       (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits) qs q hq).trans
         (length_le_encProd_left (encList encBits) encNat (qs, t))
     obtain ⟨ws, hchk, hmap, hlen⟩ := exists_optWitnesses_of_queries hVerA qs hqB
     refine ⟨ws, ?_, ?_⟩
     · simp only [check, hchk, Bool.true_and, decide_eq_true_eq]
-      have hcnt : ws.countP Option.isSome = qs.countP (fun q => decide (q ∈ A)) := by
-        have h1 : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
-          simp [List.countP_map]
-        have h2 : (qs.map (fun q => decide (q ∈ A))).countP id =
-            qs.countP (fun q => decide (q ∈ A)) := by
-          simp [List.countP_map]
-        rw [← h1, hmap, h2]
-      have hx' : t ≤ qs.countP (fun q => decide (q ∈ A)) := hx
-      exact hcnt.symm ▸ hx'
+      exact (countP_isSome_eq_of_map_eq hmap).symm ▸ (hx : t ≤ qs.countP (fun q => decide (q ∈ A)))
     · have hqlen : qs.length ≤ (EIn (qs, t)).length :=
         (SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) qs).trans
           (length_le_encProd_left (encList encBits) encNat (qs, t))
@@ -901,79 +952,41 @@ private theorem finalParallelLang_mem_NP {α : Type} {enc : α ↪ List Bool}
       dec (x.1.1, x.2.map Option.isSome)
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
     open ComputableInPolyTime in
-    have ha : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
-        (encProd EIn (encList (encOption encBits))) enc :=
-      (fst _ _).comp (fst _ _)
-    have hc : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.2)
-        (encProd EIn (encList (encOption encBits))) encNat :=
-      (snd _ _).comp (fst _ _)
-    have hws : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2)
-        (encProd EIn (encList (encOption encBits))) (encList (encOption encBits)) :=
-      snd _ _
-    have hcnt : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2.countP Option.isSome)
-        (encProd EIn (encList (encOption encBits))) encUnary :=
-      countPWithInput hws ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl)
-    have hmask : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2.map Option.isSome)
-        (encProd EIn (encList (encOption encBits))) encBits :=
-      listToBits.comp (mapWithInput hws ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl))
+    have ha : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
+        (encProd EIn (encList (encOption encBits))) enc := (fst _ _).comp (fst _ _)
     exact bool_and'
-      (bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) hws)
-        (decide_eq' (encB := encNat) (unary_to_binary.comp hcnt) hc))
-      (hdec.comp (ha.prod hmask))
+      (bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) (snd _ _))
+        (decide_eq' (encB := encNat) (computableInPolyTime_optWitness_count_nat (enc := EIn))
+          ((snd _ _).comp (fst _ _))))
+      (hdec.comp (ha.prod (computableInPolyTime_optWitness_mask (enc := EIn))))
   obtain ⟨pg, hpg⟩ := hgen.polyBounded_length.exists_polynomial
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := pg * (2 * (pA.comp pg + 1) + 1)
   refine mem_NP_of_check (p := boundP) D hcheck (fun ⟨a, c⟩ ws h => ?_) (fun ⟨a, c⟩ hx => ?_)
   · simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨hchk, hcnt⟩, hdecT⟩ := h
-    obtain ⟨hlen, himp⟩ := mem_of_checkOptWitnesses hVerA hchk
-    refine ⟨ws.map Option.isSome, by simp [hlen], fun i hi hsome => ?_, ?_, hdecT⟩
-    · have hiw : i < ws.length := hlen ▸ hi
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hiw,
-        Option.map_some, Option.getD_some] at hsome
-      exact himp i hi (by
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiw, Option.getD_some]
-        exact hsome)
-    · simpa [List.countP_map] using hcnt
+    obtain ⟨hlen, himp, _, hcnt_eq⟩ := mask_of_checkOptWitnesses hVerA h.1.1
+    exact ⟨ws.map Option.isSome, hlen, himp, hcnt_eq.trans h.1.2, h.2⟩
   · obtain ⟨mask, hmlen, hmimp, hmcnt, hmdec⟩ := hx
-    have hqlen_gen : (encList encBits (gen a)).length ≤ pg.eval (EIn (a, c)).length :=
-      (hpg a).trans (Polynomial.eval_mono pg (length_le_encProd_left enc encNat (a, c)))
-    have hqB : ∀ q ∈ gen a, q.length ≤ pg.eval (EIn (a, c)).length := fun q hq =>
-      (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits) _ q hq).trans
-        hqlen_gen
+    obtain ⟨hqB, hbound_finish⟩ := optWitnesses_bound_of_poly (pA := pA) hpg a c
     obtain ⟨ws, hchk, hws_map, hlen_ws⟩ :=
       exists_optWitnesses_of_mask hVerA (gen a) mask hmlen hmimp hqB
-    refine ⟨ws, ?_, ?_⟩
-    · simp only [check, hchk, hws_map, hmdec, Bool.true_and, Bool.and_true, decide_eq_true_eq]
-      have hcnt : ws.countP Option.isSome = mask.countP id := by
-        rw [← hws_map, List.countP_map]; rfl
-      rw [hcnt, hmcnt]
-    · have hgen_le : (gen a).length ≤ pg.eval (EIn (a, c)).length :=
-        (SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (gen a)).trans
-          hqlen_gen
-      refine hlen_ws.trans ?_
-      simp only [boundP, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
-        Polynomial.eval_one, Polynomial.eval_comp]
-      exact Nat.mul_le_mul_right _ hgen_le
+    refine ⟨ws, ?_, hbound_finish ws hlen_ws⟩
+    simp only [check, hchk, hws_map, hmdec, Bool.true_and, Bool.and_true, decide_eq_true_eq]
+    have hcnt : ws.countP Option.isSome = mask.countP id := by
+      rw [← hws_map, List.countP_map]; rfl
+    rw [hcnt, hmcnt]
 
 private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
     PNPParallel enc ⊆ PNPLog enc := by
   classical
   intro L hL
   obtain ⟨A, hA, gen, dec, hgen, hdec, hLspec⟩ := mem_PNPParallel.mp hL
-  -- Reduce both `censusLang A` and `finalParallelLang A gen dec` to `SAT` via Cook–Levin
   obtain ⟨r₁, hr₁, hr₁_iff⟩ := CookLevin.SAT_npHard _ (censusLang A) (censusLang_mem_NP hA)
   obtain ⟨r₂, hr₂, hr₂_iff⟩ :=
     CookLevin.SAT_npHard _ (finalParallelLang A gen dec) (finalParallelLang_mem_NP hA hgen hdec)
   set SATImg : Set (List Bool) := encCNF '' SAT
   have hSAT_iff (φ : CNF ℕ) : encCNF φ ∈ SATImg ↔ φ ∈ SAT :=
     ⟨fun ⟨_, h, he⟩ => encCNF.injective he ▸ h, fun h => ⟨φ, h, rfl⟩⟩
-  -- Step 1: oracle bisection over `[1, (gen a).length + 1)` recovers `exactCount a + 1`
   obtain ⟨cg, dg, hpg⟩ := hgen.polyBounded_length.exists_le
   have hlog_gen (a : α) :
       ((gen a).length + 1 - 1).size ≤ (dg + cg + 2) * Nat.log 2 (enc a).length + (dg + cg + 2) := by
@@ -985,18 +998,18 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
         2 ^ ((dg + cg + 1) * Nat.log 2 (enc a).length + (dg + cg + 1)) := by
       have hbase : (enc a).length + 1 ≤ 2 ^ (Nat.log 2 (enc a).length + 1) :=
         Nat.lt_pow_succ_log_self (by omega) (enc a).length
-      have hcg : cg < 2 ^ cg := Nat.lt_two_pow_self
       have h1 : cg * ((enc a).length + 1) ^ dg <
           2 ^ cg * (2 ^ (Nat.log 2 (enc a).length + 1)) ^ dg :=
-        Nat.mul_lt_mul_of_lt_of_le' hcg (Nat.pow_le_pow_left hbase dg) (by positivity)
+        Nat.mul_lt_mul_of_lt_of_le' Nat.lt_two_pow_self (Nat.pow_le_pow_left hbase dg)
+          (by positivity)
       rw [← pow_mul, ← pow_add] at h1
       refine h1.trans_le (Nat.pow_le_pow_right (by omega) ?_)
       have hm1 : (Nat.log 2 (enc a).length + 1) * dg = dg * Nat.log 2 (enc a).length + dg := by ring
       have hm2 : (dg + cg + 1) * Nat.log 2 (enc a).length =
           dg * Nat.log 2 (enc a).length + (cg + 1) * Nat.log 2 (enc a).length := by ring
       omega
-    refine (Nat.size_le.2 (hlen.trans_lt hpow_le)).trans ?_
-    exact Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega)
+    exact (Nat.size_le.2 (hlen.trans_lt hpow_le)).trans
+      (Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (by omega))
   let req₁ : α → ℕ → List Bool := fun a m => encCNF (r₁ (gen a, m))
   have hreq₁ : ComputableInPolyTime (fun q : OracleThresholdQuery α => req₁ q.inst q.target)
       (encOracleThresholdQuery enc) encBits := by
@@ -1004,52 +1017,23 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
     exact (of_eq (encIn := encCNF) (encOut := encBits) fun _ => rfl).comp
       (hr₁.comp ((hgen.comp (encOracleThresholdQuery_inst_polyTime id')).prod
         (encOracleThresholdQuery_target_polyTime id')))
-  have hlo : ComputableInPolyTime (fun _ : α => (1 : ℕ)) enc encNat :=
-    ComputableInPolyTime.const 1
+  let rBis : ℕ → ℕ := fun n => (dg + cg + 2) * Nat.log 2 n + (dg + cg + 2)
   have hhi : ComputableInPolyTime (fun a : α => (gen a).length + 1) enc encNat := by
     open ComputableInPolyTime in
     exact binary_add' (unary_to_binary.comp ((length_list encBits).comp hgen)) (const 1)
-  let rBis : ℕ → ℕ := fun n => (dg + cg + 2) * Nat.log 2 n + (dg + cg + 2)
-  have hbis :=
-    computableInPolyTimeWithOracleQueries_bisect (r := rBis) SATImg hreq₁ hlo hhi hlog_gen
-  -- Identify the bisection result as `exactCount a + 1`
+  have hbis := computableInPolyTimeWithOracleQueries_bisect (r := rBis) SATImg hreq₁
+    (ComputableInPolyTime.const 1) hhi hlog_gen
   have hbis_eq (a : α) :
       ((bisectStep (fun m => decide (req₁ a m ∈ SATImg)))^[((gen a).length + 1 - 1).size]
         ⟨1, (gen a).length + 1⟩).lo =
-        (gen a).countP (fun q => decide (q ∈ A)) + 1 := by
-    set exactCount : ℕ := (gen a).countP (fun q => decide (q ∈ A))
-    have hreq₁_iff (m : ℕ) : decide (req₁ a m ∈ SATImg) = true ↔ m ≤ exactCount := by
-      simp only [decide_eq_true_eq, req₁, hSAT_iff, ← hr₁_iff, censusLang, Set.mem_ofPred_eq,
-        exactCount]
-    have hmono : ∀ m m', 1 ≤ m → m ≤ m' → m' < (gen a).length + 1 →
-        decide (req₁ a m' ∈ SATImg) = true → decide (req₁ a m ∈ SATImg) = true :=
-      fun _ _ _ hmm' _ h => (hreq₁_iff _).2 (hmm'.trans ((hreq₁_iff _).1 h))
-    obtain ⟨hlo', hhi', htrue, hfalse⟩ :=
-      iterate_bisectStep_spec (lo := 1) (hi := (gen a).length + 1) hmono
-    set k := ((bisectStep (fun m => decide (req₁ a m ∈ SATImg)))^[((gen a).length + 1 - 1).size]
-      ⟨1, (gen a).length + 1⟩).lo
-    have hex_le : exactCount ≤ (gen a).length := List.countP_le_length
-    have hk_le : k ≤ exactCount + 1 := by
-      by_contra hgt
-      have ht := htrue (exactCount + 1) (by omega) (by omega)
-      have := (hreq₁_iff (exactCount + 1)).1 ht
-      omega
-    have hk_ge : exactCount + 1 ≤ k := by
-      by_contra hlt
-      have hf := hfalse k le_rfl (by omega)
-      have hne : ¬ k ≤ exactCount := fun h => by
-        have := (hreq₁_iff k).2 h
-        rw [this] at hf
-        exact Bool.noConfusion hf
-      omega
-    omega
-  -- Step 2: 1 final SAT query for `(a, k - 1) ∈ finalParallelLang A gen dec`
+        (gen a).countP (fun q => decide (q ∈ A)) + 1 :=
+    iterate_bisectStep_le_eq _ List.countP_le_length fun m => by
+      simp only [decide_eq_true_eq, req₁, hSAT_iff, ← hr₁_iff, censusLang, Set.mem_ofPred_eq]
   let req₂ : α × ℕ → List Bool := fun p => encCNF (r₂ (p.1, p.2 - 1))
   have hreq₂ : ComputableInPolyTime req₂ (encProd enc encNat) encBits := by
     open ComputableInPolyTime in
     exact (of_eq (encIn := encCNF) (encOut := encBits) fun _ => rfl).comp
       (hr₂.comp ((fst _ _).prod (binary_sub' (snd _ _) (const 1))))
-  have hfinal := computableInPolyTimeWithOracleQueries_query hreq₂ SATImg
   let midLen : ℕ → ℕ := fun n => 2 * n + 1 + (cg * (n + 1) ^ dg + 1)
   have hmid (a : α) :
       (encProd enc encNat
@@ -1064,15 +1048,13 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
         (gen a).countP (fun q => decide (q ∈ A)) + 1 := by
       rw [encNat_apply, Nat.size_eq_bits_len]
       exact Nat.size_le.2 Nat.lt_two_pow_self
-    dsimp only [midLen]
-    omega
+    dsimp only [midLen]; omega
   have hcomb := ComputableInPolyTimeWithOracleQueries.bind_with
-    (g := fun a k => decide (req₂ (a, k) ∈ SATImg))
-    (r₁ := rBis) (r₂ := fun _ => 1) (midLen := midLen) hbis hfinal (fun _ _ _ => le_rfl) hmid
+    (g := fun a k => decide (req₂ (a, k) ∈ SATImg)) (r₁ := rBis) (r₂ := fun _ => 1)
+    (midLen := midLen) hbis (computableInPolyTimeWithOracleQueries_query hreq₂ SATImg)
+    (fun _ _ _ => le_rfl) hmid
   refine mem_PNPLog_of_mem_PWithOracleQueries image_SAT_mem_NP (c := dg + cg + 3) ?_
   refine ⟨_, hcomb.mono (fun n => by dsimp only [rBis]; nlinarith), fun a => ?_⟩
-  set exactCount : ℕ := (gen a).countP (fun q => decide (q ∈ A))
-  -- Evaluate the final query at `exactCount`
   rw [hbis_eq a]
   simp only [Nat.add_sub_cancel, decide_eq_true_eq, req₂, hSAT_iff, ← hr₂_iff,
     finalParallelLang, Set.mem_ofPred_eq, hLspec a]
@@ -1090,13 +1072,14 @@ private theorem PNPParallel_subset_PNPLog {α : Type} (enc : α ↪ List Bool) :
 
 end ParallelToLog
 
-/-- **Buss–Hay (1991) collapse (`P^{NP[O(log n)]} = P^{NP||}`):** polynomial time with `O(log n)`
-adaptive `NP` queries coincides with polynomial time with one round of parallel `NP` queries. -/
+/-- **Buss–Hay collapse (`P^{NP[O(log n)]} = P^{NP||}`):** polynomial time with `O(log n)`
+adaptive `NP` queries coincides with polynomial time with one round of parallel `NP` queries
+[BussHay1991] [HemaspaandraOgihara2002, Section 1.2]. -/
 theorem PNPLog_eq_PNPParallel {α : Type} (enc : α ↪ List Bool) :
     PNPLog enc = PNPParallel enc :=
   Set.Subset.antisymm (PNPLog_subset_PNPParallel enc) (PNPParallel_subset_PNPLog enc)
 
-/-! ### Part 3: Wagner (1990) `PNPLog`-completeness of `OddMaxSAT` -/
+/-! ### Part 3: Wagner `PNPLog`-completeness of `OddMaxSAT` -/
 
 /-- **`OddMaxSAT ∈ PNPLog encCNF`**: bisecting `MaxSATThreshold` on `[1, φ.length + 1)` computes
 `MaxSAT.maxClauseScore φ` in at most `φ.length.size ≤ Nat.log 2 |encCNF φ| + 1` queries to `SAT`,
@@ -1116,62 +1099,32 @@ theorem OddMaxSAT_mem_PNPLog : OddMaxSAT ∈ PNPLog encCNF := by
       (hr.comp (encMaxSATQuery_mk_polyTime
         (encOracleThresholdQuery_inst_polyTime id')
         (encOracleThresholdQuery_target_polyTime id')))
-  have hlo : ComputableInPolyTime (fun _ : CNF ℕ => (1 : ℕ)) encCNF encNat :=
-    ComputableInPolyTime.const 1
-  have hhi : ComputableInPolyTime (fun φ : CNF ℕ => φ.length + 1) encCNF encNat := by
-    open ComputableInPolyTime in
-    exact binary_add' (unary_to_binary.comp (SAT.computableInPolyTime_length id')) (const 1)
   have hr_bound (φ : CNF ℕ) :
       (φ.length + 1 - 1).size ≤ 1 * Nat.log 2 (encCNF φ).length + 1 := by
     rw [Nat.add_sub_cancel, one_mul]
     have hlen : φ.length ≤ (encCNF φ).length :=
       SizedListEncoding.length_le (encA := encList (encProd encNat encBool))
         (encL := encList (encList (encProd encNat encBool))) φ
-    refine (Nat.size_le_size hlen).trans ?_
-    exact Nat.size_le.2 (Nat.lt_pow_succ_log_self (by omega) (encCNF φ).length)
+    exact (Nat.size_le_size hlen).trans
+      (Nat.size_le.2 (Nat.lt_pow_succ_log_self (by omega) (encCNF φ).length))
+  have hhi : ComputableInPolyTime (fun φ : CNF ℕ => φ.length + 1) encCNF encNat := by
+    open ComputableInPolyTime in
+    exact binary_add' (unary_to_binary.comp (SAT.computableInPolyTime_length id')) (const 1)
   have hbis := computableInPolyTimeWithOracleQueries_bisect
-    (r := fun n => 1 * Nat.log 2 n + 1) SATImg hreq hlo hhi hr_bound
+    (r := fun n => 1 * Nat.log 2 n + 1) SATImg hreq (ComputableInPolyTime.const 1) hhi hr_bound
   have hodd_pt : ComputableInPolyTime (fun k : ℕ => (k - 1).testBit 0) encNat encBool := by
     open ComputableInPolyTime in
     exact binary_testBit (binary_sub' id' (const 1)) (const 0)
   refine mem_PNPLog_of_mem_PWithOracleQueries image_SAT_mem_NP (c := 1)
     ⟨_, hbis.map hodd_pt, fun φ => ?_⟩
-  have hreq_iff (m : ℕ) :
-      decide (req φ m ∈ SATImg) = true ↔ MaxSATQuery.mk φ m ∈ MaxSATThreshold := by
-    simp only [decide_eq_true_eq, req, hSAT_iff, ← hr_iff]
-  have hfn : (fun m => decide (req φ m ∈ SATImg)) =
-      fun m => decide (MaxSATQuery.mk φ m ∈ MaxSATThreshold) :=
-    funext fun m => Bool.eq_iff_iff.2 ((hreq_iff m).trans decide_eq_true_iff.symm)
-  have hmono : ∀ m m', 1 ≤ m → m ≤ m' → m' < φ.length + 1 →
-      decide (MaxSATQuery.mk φ m' ∈ MaxSATThreshold) = true →
-      decide (MaxSATQuery.mk φ m ∈ MaxSATThreshold) = true := by
-    intro m m' _ hmm' _ ht
-    simp only [decide_eq_true_eq, mem_MaxSATThreshold_iff] at ht ⊢
-    obtain ⟨σ, hσ⟩ := ht
-    exact ⟨σ, hmm'.trans hσ⟩
+  obtain ⟨hmax_le, ⟨σ₀, hσ₀⟩, hupper⟩ := MaxSAT.maxClauseScore_spec φ
   have hval :
       ((bisectStep (fun m => decide (req φ m ∈ SATImg)))^[(φ.length + 1 - 1).size]
-        ⟨1, φ.length + 1⟩).lo - 1 = MaxSAT.maxClauseScore φ := by
-    rw [hfn]
-    obtain ⟨hlo', hhi', htrue, hfalse⟩ :=
-      iterate_bisectStep_spec (lo := 1) (hi := φ.length + 1) hmono
-    set k := ((bisectStep (fun m => decide (MaxSATQuery.mk φ m ∈ MaxSATThreshold)))^[
-      (φ.length + 1 - 1).size] ⟨1, φ.length + 1⟩).lo
-    obtain ⟨hmax_le, ⟨σ₀, hσ₀⟩, hupper⟩ := MaxSAT.maxClauseScore_spec φ
-    have hk_le : k - 1 ≤ MaxSAT.maxClauseScore φ := by
-      rcases Nat.eq_or_lt_of_le hlo' with heq | hgt
-      · omega
-      · have ht := htrue (k - 1) (by omega) (by omega)
-        simp only [decide_eq_true_eq, mem_MaxSATThreshold_iff] at ht
-        obtain ⟨σ, hσ⟩ := ht
-        exact hσ.trans (hupper σ)
-    have hk_ge : MaxSAT.maxClauseScore φ ≤ k - 1 := by
-      by_contra hgt
-      have hf := hfalse k le_rfl (by omega)
-      simp only [decide_eq_false_iff_not, mem_MaxSATThreshold_iff] at hf
-      exact hf ⟨σ₀, by omega⟩
-    omega
-  rw [mem_OddMaxSAT, hval, Nat.testBit_zero, decide_eq_true_eq, Nat.odd_iff]
+        ⟨1, φ.length + 1⟩).lo = MaxSAT.maxClauseScore φ + 1 :=
+    iterate_bisectStep_le_eq _ hmax_le fun m => by
+      simp only [decide_eq_true_eq, req, hSAT_iff, ← hr_iff, mem_MaxSATThreshold_iff]
+      exact ⟨fun ⟨σ, hσ⟩ => hσ.trans (hupper σ), fun hm => ⟨σ₀, hm.trans hσ₀.symm.le⟩⟩
+  rw [mem_OddMaxSAT, hval, Nat.add_sub_cancel, Nat.testBit_zero, decide_eq_true_eq, Nat.odd_iff]
 
 section WagnerHardness
 
@@ -1370,121 +1323,53 @@ private theorem wagnerLang_mem_NP {α : Type} {enc : α ↪ List Bool}
         decide (c + 1 ≤ cnt) || (decide (cnt = c) && !dec (x.1.1, x.2.map Option.isSome))
   have hcheck : ComputableInPolyTime check (encProd EIn (encList (encOption encBits))) encBool := by
     open ComputableInPolyTime in
-    have ha : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
-        (encProd EIn (encList (encOption encBits))) enc :=
-      (fst _ _).comp (fst _ _)
-    have ht : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.2)
-        (encProd EIn (encList (encOption encBits))) encNat :=
-      (snd _ _).comp (fst _ _)
-    have hws : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2)
-        (encProd EIn (encList (encOption encBits))) (encList (encOption encBits)) :=
-      snd _ _
-    have hcnt : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2.countP Option.isSome)
-        (encProd EIn (encList (encOption encBits))) encNat :=
-      unary_to_binary.comp (countPWithInput hws ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl))
-    have hc : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.2 >>> 1)
-        (encProd EIn (encList (encOption encBits))) encNat :=
-      binary_shiftRight' ht (const 1)
-    have hmask : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => x.2.map Option.isSome)
-        (encProd EIn (encList (encOption encBits))) encBits :=
-      listToBits.comp (mapWithInput hws ((optionIsSome (snd _ _)).of_enc_eq fun _ => rfl))
-    have heven : ComputableInPolyTime
-        (fun x : (α × ℕ) × List (Option (List Bool)) => !(x.1.2.testBit 0))
-        (encProd EIn (encList (encOption encBits))) encBool :=
-      bool_not.comp (binary_testBit ht (const 0))
-    have hbranch := ite' heven
+    have ha : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.1)
+        (encProd EIn (encList (encOption encBits))) enc := (fst _ _).comp (fst _ _)
+    have ht : ComputableInPolyTime (fun x : (α × ℕ) × List (Option (List Bool)) => x.1.2)
+        (encProd EIn (encList (encOption encBits))) encNat := (snd _ _).comp (fst _ _)
+    have hcnt := computableInPolyTime_optWitness_count_nat (enc := EIn)
+    have hc := binary_shiftRight' ht (const 1)
+    have hbranch := ite' (bool_not.comp (binary_testBit ht (const 0)))
       (binary_le' hc hcnt)
       (bool_or' (binary_le' (binary_add' hc (const 1)) hcnt)
         (bool_and' (decide_eq' (encB := encNat) hcnt hc)
-          (bool_not.comp (hdec.comp (ha.prod hmask)))))
-    exact bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) hws) hbranch
+          (bool_not.comp
+            (hdec.comp (ha.prod (computableInPolyTime_optWitness_mask (enc := EIn)))))))
+    exact bool_and' (computableInPolyTime_checkOptWitnesses hVA (hgen.comp ha) (snd _ _)) hbranch
   obtain ⟨pg, hpg⟩ := hgen.polyBounded_length.exists_polynomial
   let D : Decoder (encList (encOption encBits)) := .list (.option .bits)
   let boundP : Polynomial ℕ := pg * (2 * (pA.comp pg + 1) + 1)
   refine mem_NP_of_check (p := boundP) D hcheck (fun ⟨a, t⟩ ws h => ?_) (fun ⟨a, t⟩ hx => ?_)
   · simp only [check, Bool.and_eq_true] at h
-    obtain ⟨hchk, hbr⟩ := h
-    obtain ⟨hlen, himp⟩ := mem_of_checkOptWitnesses hVerA hchk
-    have hdom := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) (gen a)
-      (ws.map Option.isSome) (by simp [hlen]) (fun i hi hsome => by
-        have hiw : i < ws.length := hlen ▸ hi
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hiw,
-          Option.map_some, Option.getD_some] at hsome
-        have hget : (ws.getD i none).isSome = true := by
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiw, Option.getD_some]
-          exact hsome
-        exact decide_eq_true (himp i hi hget))).1
-    have hcnt_eq : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
-      simp [List.countP_map]
+    obtain ⟨hlen, himp, hdom, hcnt_eq⟩ := mask_of_checkOptWitnesses hVerA h.1
     simp only [wagnerLang, Set.mem_ofPred_eq]
     cases hb : t.testBit 0 with
     | false =>
-      simp only [hb, Bool.not_false, ↓reduceIte, decide_eq_true_eq] at hbr ⊢
-      exact hbr.trans (hcnt_eq ▸ hdom)
+      simp only [hb, Bool.not_false, ↓reduceIte, decide_eq_true_eq] at h ⊢
+      exact h.2.trans hdom
     | true =>
       simp only [hb, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true,
-        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hbr ⊢
-      rcases hbr with hge | ⟨heq, hdecF⟩
-      · exact Or.inl (hge.trans (hcnt_eq ▸ hdom))
-      · refine Or.inr ⟨ws.map Option.isSome, by simp [hlen], fun i hi hsome => ?_, ?_, hdecF⟩
-        · have hiw : i < ws.length := hlen ▸ hi
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hiw,
-            Option.map_some, Option.getD_some] at hsome
-          exact himp i hi (by
-            simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiw, Option.getD_some]
-            exact hsome)
-        · rw [hcnt_eq, heq]
-  · have hqlen_gen : (encList encBits (gen a)).length ≤ pg.eval (EIn (a, t)).length :=
-      (hpg a).trans (Polynomial.eval_mono pg (length_le_encProd_left enc encNat (a, t)))
-    have hqB : ∀ q ∈ gen a, q.length ≤ pg.eval (EIn (a, t)).length := fun q hq =>
-      (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits) _ q hq).trans
-        hqlen_gen
-    have hgen_le : (gen a).length ≤ pg.eval (EIn (a, t)).length :=
-      (SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (gen a)).trans
-        hqlen_gen
-    have hbound_finish : ∀ ws : List (Option (List Bool)),
-        (encList (encOption encBits) ws).length ≤
-          (gen a).length * (2 * (pA.eval (pg.eval (EIn (a, t)).length) + 1) + 1) →
-        (encList (encOption encBits) ws).length ≤ boundP.eval (EIn (a, t)).length := by
-      intro ws hlen_ws
-      refine hlen_ws.trans ?_
-      simp only [boundP, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
-        Polynomial.eval_one, Polynomial.eval_comp]
-      exact Nat.mul_le_mul_right _ hgen_le
+        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h ⊢
+      rcases h.2 with hge | ⟨heq, hdecF⟩
+      · exact Or.inl (hge.trans hdom)
+      · exact Or.inr ⟨ws.map Option.isSome, hlen, himp, hcnt_eq.trans heq, hdecF⟩
+  · obtain ⟨hqB, hbound_finish⟩ := optWitnesses_bound_of_poly (pA := pA) hpg a t
     simp only [wagnerLang, Set.mem_ofPred_eq] at hx
     cases hb : t.testBit 0 with
     | false =>
       simp only [hb, ↓reduceIte] at hx
       obtain ⟨ws, hchk, hws_map, hlen_ws⟩ := exists_optWitnesses_of_queries hVerA (gen a) hqB
       refine ⟨ws, ?_, hbound_finish ws hlen_ws⟩
-      have hcnt : ws.countP Option.isSome = (gen a).countP (fun q => decide (q ∈ A)) := by
-        have h1 : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
-          simp [List.countP_map]
-        have h2 : ((gen a).map (fun q => decide (q ∈ A))).countP id =
-            (gen a).countP (fun q => decide (q ∈ A)) := by simp [List.countP_map]
-        rw [← h1, hws_map, h2]
       simp only [check, hchk, hb, Bool.not_false, ↓reduceIte, Bool.true_and, decide_eq_true_eq]
-      exact hcnt.symm ▸ hx
+      exact (countP_isSome_eq_of_map_eq hws_map).symm ▸ hx
     | true =>
       simp only [hb, Bool.true_eq_false, ↓reduceIte] at hx
       rcases hx with hge | ⟨mask, hmlen, hmimp, hmcnt, hmdec⟩
       · obtain ⟨ws, hchk, hws_map, hlen_ws⟩ := exists_optWitnesses_of_queries hVerA (gen a) hqB
         refine ⟨ws, ?_, hbound_finish ws hlen_ws⟩
-        have hcnt : ws.countP Option.isSome = (gen a).countP (fun q => decide (q ∈ A)) := by
-          have h1 : (ws.map Option.isSome).countP id = ws.countP Option.isSome := by
-            simp [List.countP_map]
-          have h2 : ((gen a).map (fun q => decide (q ∈ A))).countP id =
-              (gen a).countP (fun q => decide (q ∈ A)) := by simp [List.countP_map]
-          rw [← h1, hws_map, h2]
         simp only [check, hchk, hb, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and,
           Bool.or_eq_true, decide_eq_true_eq]
-        exact Or.inl (hcnt.symm ▸ hge)
+        exact Or.inl ((countP_isSome_eq_of_map_eq hws_map).symm ▸ hge)
       · obtain ⟨ws, hchk, hws_map, hlen_ws⟩ :=
           exists_optWitnesses_of_mask hVerA (gen a) mask hmlen hmimp hqB
         refine ⟨ws, ?_, hbound_finish ws hlen_ws⟩
@@ -1574,8 +1459,159 @@ private theorem computableInPolyTime_wagnerBlock {α : Type} {enc : α ↪ List 
       (const [])
   exact (listAppend' hmain hunit).of_enc_eq fun _ => rfl
 
-/-- **Wagner (1990) completeness (`OddMaxSAT` is complete for `PNPLog = PNPParallel`):**
-every problem in `PNPLog` reduces in polynomial time to `OddMaxSAT`. -/
+private theorem mod_two_of_testBit_zero {n : ℕ} {b : Bool} (hb : n.testBit 0 = b) :
+    n % 2 = if b then 1 else 0 := by
+  have h : decide (n % 2 = 1) = b := (Nat.testBit_zero n).symm.trans hb
+  cases b
+  · simp only [decide_eq_false_iff_not] at h
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    omega
+  · simp only [decide_eq_true_eq] at h
+    simp only [↓reduceIte]
+    omega
+
+open Classical in
+/-- Exact count of `t < 2 * (gen a).length + 2` satisfying `wagnerLang A gen dec`: it equals
+`2 * c* + 1` when `a ∈ L` and `2 * c* + 2` when `a ∉ L`. -/
+private theorem wagnerLang_count_range {α : Type} {A : Set (List Bool)} {gen : α → List (List Bool)}
+    {dec : α × List Bool → Bool} {L : Set α}
+    (hLspec : ∀ a, a ∈ L ↔ dec (a, (gen a).map (fun q => decide (q ∈ A))) = true) (a : α) :
+    ((List.range (2 * (gen a).length + 2)).map (fun t =>
+      if decide ((a, t) ∈ wagnerLang A gen dec) = true then 1 else 0)).sum =
+      2 * (gen a).countP (fun q => decide (q ∈ A)) + 1 + if a ∈ L then 0 else 1 := by
+  set cstar := (gen a).countP (fun q => decide (q ∈ A))
+  have hcstar_le : cstar ≤ (gen a).length := List.countP_le_length
+  have hwag_lt : ∀ t < 2 * cstar + 1, decide ((a, t) ∈ wagnerLang A gen dec) = true := by
+    intro t ht
+    rw [decide_eq_true_eq]
+    simp only [wagnerLang, Set.mem_ofPred_eq, Nat.shiftRight_eq_div_pow, pow_one]
+    cases hb : t.testBit 0 with
+    | false => simp only [↓reduceIte]; omega
+    | true =>
+      have hodd := mod_two_of_testBit_zero hb
+      simp only [Bool.true_eq_false, ↓reduceIte] at hodd ⊢
+      exact Or.inl (by omega)
+  have hwag_gt : ∀ t, 2 * cstar + 1 < t → t < 2 * (gen a).length + 2 →
+      decide ((a, t) ∈ wagnerLang A gen dec) = false := by
+    intro t ht _
+    rw [decide_eq_false_iff_not]
+    simp only [wagnerLang, Set.mem_ofPred_eq, Nat.shiftRight_eq_div_pow, pow_one]
+    cases hb : t.testBit 0 with
+    | false =>
+      have heven := mod_two_of_testBit_zero hb
+      simp only [Bool.false_eq_true, ↓reduceIte] at heven ⊢
+      omega
+    | true =>
+      simp only [Bool.true_eq_false, ↓reduceIte]
+      rintro (hge | ⟨mask, hmlen, hmimp, hmcnt, -⟩)
+      · omega
+      · have hdom := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) (gen a) mask hmlen
+          (fun i hi hb' => decide_eq_true (hmimp i hi hb'))).1
+        omega
+  have hwag_at : decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true ↔ a ∉ L := by
+    rw [decide_eq_true_eq, hLspec a]
+    have htb : (2 * cstar + 1).testBit 0 = true := by rw [Nat.testBit_zero]; simp
+    have hsh : (2 * cstar + 1) >>> 1 = cstar := by rw [Nat.shiftRight_eq_div_pow, pow_one]; omega
+    simp only [wagnerLang, Set.mem_ofPred_eq, htb, Bool.true_eq_false, ↓reduceIte, hsh]
+    constructor
+    · rintro (hge | ⟨mask, hmlen, hmimp, hmcnt, hmdec⟩)
+      · omega
+      · have hmask_eq := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) (gen a) mask hmlen
+          (fun i hi hb' => decide_eq_true (hmimp i hi hb'))).2 hmcnt
+        rw [hmask_eq] at hmdec; simp [hmdec]
+    · intro hnot
+      refine Or.inr ⟨(gen a).map (fun q => decide (q ∈ A)), by simp, ?_, ?_,
+        Bool.eq_false_iff.2 hnot⟩
+      · intro i hi h
+        simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
+          Option.map_some, Option.getD_some, decide_eq_true_eq] at h
+        exact h
+      · simp [List.countP_map, cstar]
+  rw [sum_range_indicator (2 * (gen a).length + 2) (2 * cstar + 1) (by omega) _ hwag_lt hwag_gt]
+  by_cases ha : a ∈ L
+  · have hfalse : ¬ decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true :=
+      fun h => hwag_at.1 h ha
+    simp only [ha, hfalse, Bool.false_eq_true, ↓reduceIte]
+  · have htrue : decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true := hwag_at.2 ha
+    simp only [ha, htrue, ↓reduceIte]
+
+open Classical in
+/-- Exact `MaxSAT.maxClauseScore` of the variable-disjoint parity-padded Wagner CNF compilation. -/
+private theorem maxClauseScore_wagnerBlocks {N : ℕ} (red : ℕ → CNF ℕ) (P : ℕ → Prop)
+    (hred : ∀ t, (red t).Satisfiable ↔ P t) :
+    let str := N + 1
+    let tot := ((List.range N).flatMap red).length
+    let pad : CNF ℕ := if tot.testBit 0 then [[(N, true)]] else []
+    MaxSAT.maxClauseScore
+        ((List.range N).flatMap (fun t => gapBoost (shiftCNF str t (red t)) t) ++ pad) =
+      (tot + if tot.testBit 0 then 1 else 0) +
+        ((List.range N).map (fun t => if decide (P t) = true then 1 else 0)).sum := by
+  intro str tot pad
+  let blocks : List (CNF ℕ) := (List.range N).map (fun t => gapBoost (shiftCNF str t (red t)) t)
+  rw [List.flatMap_def]
+  have hstr_pos : 1 ≤ str := by omega
+  have hpw : blocks.Pairwise (fun φ₁ φ₂ => ∀ v ∈ φ₁.vars, v ∉ φ₂.vars) := by
+    rw [List.pairwise_map]
+    refine List.Pairwise.imp_of_mem (R := (· < ·)) (fun {t₁ t₂} ht₁ ht₂ hlt v hv₁ hv₂ => ?_)
+      List.pairwise_lt_range
+    have hm₁ := mod_eq_of_mem_vars_boostBlock (by have := List.mem_range.1 ht₁; omega) hv₁
+    have hm₂ := mod_eq_of_mem_vars_boostBlock (by have := List.mem_range.1 ht₂; omega) hv₂
+    omega
+  have hdisj_pad : ∀ v ∈ CNF.vars (blocks.flatten : CNF ℕ), v ∉ CNF.vars pad := by
+    intro v hv hvp
+    obtain ⟨c, hc, b, hlb⟩ := CNF.mem_vars.1 hv
+    obtain ⟨φ, hφ, hcφ⟩ := List.mem_flatten.1 hc
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hφ
+    have ht_lt : t < N := List.mem_range.1 ht
+    have hm := mod_eq_of_mem_vars_boostBlock (by omega : t < str) (CNF.mem_vars.2 ⟨c, hcφ, b, hlb⟩)
+    have hvN : v = N := by
+      dsimp only [pad] at hvp
+      split_ifs at hvp
+      · simpa [CNF.vars] using hvp
+      · simp [CNF.vars] at hvp
+    rw [hvN, Nat.mod_eq_of_lt (by omega : N < str)] at hm
+    omega
+  have hscore_block (t : ℕ) (ht : t < N) :
+      MaxSAT.maxClauseScore (gapBoost (shiftCNF str t (red t)) t) =
+        (red t).length + if decide (P t) = true then 1 else 0 := by
+    have hnot : t ∉ (shiftCNF str t (red t)).vars := fun hm => by
+      obtain ⟨v, hv⟩ := mem_vars_shiftCNF hm
+      have : str ≤ str * (v + 1) := Nat.le_mul_of_pos_right str (Nat.succ_pos v)
+      omega
+    rw [maxClauseScore_gapBoost hnot, show (shiftCNF str t (red t)).length = (red t).length by
+      simp [shiftCNF, CNF.relabel], shiftCNF_satisfiable_iff hstr_pos]
+    simp only [decide_eq_true_eq, hred t]
+  have hscore_pad : MaxSAT.maxClauseScore pad = if tot.testBit 0 then 1 else 0 := by
+    dsimp only [pad]
+    split_ifs
+    · obtain ⟨h1, -, hle⟩ := MaxSAT.maxClauseScore_spec [[(N, true)]]
+      have hge : 1 ≤ MaxSAT.maxClauseScore [[(N, true)]] := by
+        simpa using hle (fun _ => true)
+      simp only [List.length_singleton] at h1; omega
+    · obtain ⟨h0, -, -⟩ := MaxSAT.maxClauseScore_spec []
+      simp only [List.length_nil] at h0; omega
+  have hsplit : ∀ (l : List ℕ) (f₁ f₂ : ℕ → ℕ),
+      (l.map fun t => f₁ t + f₂ t).sum = (l.map f₁).sum + (l.map f₂).sum := by
+    intro l f₁ f₂; induction l with
+    | nil => simp
+    | cons x xs ih => simp [ih]; omega
+  have hblocks_sum :
+      (blocks.map MaxSAT.maxClauseScore).sum =
+        tot + ((List.range N).map (fun t => if decide (P t) = true then 1 else 0)).sum := by
+    have hmap : blocks.map MaxSAT.maxClauseScore =
+        (List.range N).map (fun t => (red t).length + if decide (P t) = true then 1 else 0) := by
+      simp only [blocks, List.map_map, Function.comp_def]
+      exact List.map_congr_left fun t ht => hscore_block t (List.mem_range.1 ht)
+    rw [hmap, hsplit]
+    congr 1
+    simp only [tot, List.length_flatMap]
+  rw [maxClauseScore_append_of_disjoint hdisj_pad,
+    maxClauseScore_flatten_of_pairwise_disjoint blocks hpw, hblocks_sum, hscore_pad]
+  omega
+
+/-- **Wagner completeness (`OddMaxSAT` is complete for `PNPLog = PNPParallel`):**
+every problem in `PNPLog` reduces in polynomial time to clause-count parity `OddMaxSAT`
+[Wagner1987] [Wagner1990] [HemaspaandraOgihara2002, Section 1.2]. -/
 theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := by
   classical
   refine ⟨OddMaxSAT_mem_PNPLog, fun α enc L hL => ?_⟩
@@ -1584,7 +1620,6 @@ theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := 
   obtain ⟨A, hA, gen, dec, hgen, hdec, hLspec⟩ := mem_PNPParallel.mp hL
   obtain ⟨redW, hredW, hredW_iff⟩ :=
     CookLevin.SAT_npHard _ (wagnerLang A gen dec) (wagnerLang_mem_NP hA hgen hdec)
-  -- Reduction map `F : α → CNF ℕ`
   let numBlocks : α → ℕ := fun a => 2 * (gen a).length + 2
   let stride : α → ℕ := fun a => 2 * (gen a).length + 3
   let blockCNF : α × ℕ → CNF ℕ := fun x =>
@@ -1629,183 +1664,23 @@ theorem OddMaxSAT_PNPLogComplete : PolyTimeComplete @PNPLog encCNF OddMaxSAT := 
         (const [])
     exact (listAppend' hblocks hpad).of_enc_eq fun _ => rfl
   refine ⟨F, hF, fun a => ?_⟩
-  -- Compute exact `MaxSAT.maxClauseScore (F a)` via pairwise variable disjointness
-  set N := numBlocks a
-  set str := stride a
-  have hstr_pos : 1 ≤ str := by dsimp only [str, stride]; omega
-  set blocks : List (CNF ℕ) := (List.range N).map (fun t => blockCNF (a, t))
-  set padCNF : CNF ℕ := if (totalClauses a).testBit 0 then [[(N, true)]] else []
-  have hF_eq : F a = blocks.flatten ++ padCNF := by
-    simp only [F, blocks, padCNF, N, List.flatMap_def]
-  have hpw : blocks.Pairwise (fun φ₁ φ₂ => ∀ v ∈ φ₁.vars, v ∉ φ₂.vars) := by
-    rw [List.pairwise_map]
-    refine List.Pairwise.imp_of_mem (R := (· < ·)) (fun {t₁ t₂} ht₁ ht₂ hlt v hv₁ hv₂ => ?_)
-      List.pairwise_lt_range
-    have ht₁_lt : t₁ < str := by
-      have := List.mem_range.1 ht₁; dsimp only [str, stride, N, numBlocks] at *; omega
-    have ht₂_lt : t₂ < str := by
-      have := List.mem_range.1 ht₂; dsimp only [str, stride, N, numBlocks] at *; omega
-    have hm₁ := mod_eq_of_mem_vars_boostBlock ht₁_lt hv₁
-    have hm₂ := mod_eq_of_mem_vars_boostBlock ht₂_lt hv₂
-    omega
-  have hdisj_pad : ∀ v ∈ CNF.vars (blocks.flatten : CNF ℕ), v ∉ padCNF.vars := by
-    intro v hv hvp
-    obtain ⟨c, hc, b, hlb⟩ := CNF.mem_vars.1 hv
-    obtain ⟨φ, hφ, hcφ⟩ := List.mem_flatten.1 hc
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hφ
-    have ht_lt : t < str := by
-      have := List.mem_range.1 ht; dsimp only [str, stride, N, numBlocks] at *; omega
-    have hm := mod_eq_of_mem_vars_boostBlock ht_lt (CNF.mem_vars.2 ⟨c, hcφ, b, hlb⟩)
-    have hvN : v = N := by
-      dsimp only [padCNF] at hvp
-      split_ifs at hvp
-      · simpa [CNF.vars] using hvp
-      · simp [CNF.vars] at hvp
-    have hN_lt : N < str := by dsimp only [str, stride, N, numBlocks]; omega
-    rw [hvN, Nat.mod_eq_of_lt hN_lt] at hm
-    have := List.mem_range.1 ht
-    omega
-  have hscore_block (t : ℕ) (ht : t < N) :
-      MaxSAT.maxClauseScore (blockCNF (a, t)) =
-        (redW (a, t)).length + if decide ((a, t) ∈ wagnerLang A gen dec) = true then 1 else 0 := by
-    have ht_lt : t < str := by dsimp only [str, stride, N, numBlocks] at *; omega
-    have hnot : t ∉ (shiftCNF str t (redW (a, t))).vars := by
-      intro hm
-      obtain ⟨v, hv⟩ := mem_vars_shiftCNF hm
-      have : str ≤ str * (v + 1) := Nat.le_mul_of_pos_right str (Nat.succ_pos v)
-      omega
-    rw [show blockCNF (a, t) = gapBoost (shiftCNF str t (redW (a, t))) t from rfl,
-      maxClauseScore_gapBoost hnot]
-    have hlen : (shiftCNF str t (redW (a, t))).length = (redW (a, t)).length := by
-      simp [shiftCNF, CNF.relabel]
-    rw [hlen, shiftCNF_satisfiable_iff hstr_pos]
-    have hsat : (redW (a, t)).Satisfiable ↔ (a, t) ∈ wagnerLang A gen dec := (hredW_iff (a, t)).symm
-    simp only [decide_eq_true_eq, hsat]
-  have hscore_pad :
-      MaxSAT.maxClauseScore padCNF = if (totalClauses a).testBit 0 then 1 else 0 := by
-    dsimp only [padCNF]
-    split_ifs
-    · obtain ⟨h1, -, hle⟩ := MaxSAT.maxClauseScore_spec [[(N, true)]]
-      have hge : 1 ≤ MaxSAT.maxClauseScore [[(N, true)]] := by
-        have := hle (fun _ => true)
-        simpa using this
-      simp only [List.length_singleton] at h1
-      omega
-    · obtain ⟨h0, -, -⟩ := MaxSAT.maxClauseScore_spec []
-      simp only [List.length_nil] at h0
-      omega
-  have hblocks_sum :
-      (blocks.map MaxSAT.maxClauseScore).sum =
-        totalClauses a +
-          ((List.range N).map (fun t =>
-            if decide ((a, t) ∈ wagnerLang A gen dec) = true then 1 else 0)).sum := by
-    have hmap : blocks.map MaxSAT.maxClauseScore =
-        (List.range N).map (fun t =>
-          (redW (a, t)).length +
-            if decide ((a, t) ∈ wagnerLang A gen dec) = true then 1 else 0) := by
-      simp only [blocks, List.map_map, Function.comp_def]
-      exact List.map_congr_left fun t ht => hscore_block t (List.mem_range.1 ht)
-    rw [hmap]
-    have hsplit : ∀ (l : List ℕ) (f₁ f₂ : ℕ → ℕ),
-        (l.map fun t => f₁ t + f₂ t).sum = (l.map f₁).sum + (l.map f₂).sum := by
-      intro l f₁ f₂
-      induction l with
-      | nil => simp
-      | cons x xs ih => simp [ih]; omega
-    rw [hsplit]
-    congr 1
-    simp only [totalClauses, List.length_flatMap, N]
-  -- Evaluate the exact count of `t < N` in `wagnerLang`
-  set cstar := (gen a).countP (fun q => decide (q ∈ A))
-  have hcstar_le : cstar ≤ (gen a).length := List.countP_le_length
-  have hk_lt : 2 * cstar + 1 < N := by dsimp only [N, numBlocks]; omega
-  have hwag_lt : ∀ t < 2 * cstar + 1, decide ((a, t) ∈ wagnerLang A gen dec) = true := by
-    intro t ht
-    rw [decide_eq_true_eq]
-    simp only [wagnerLang, Set.mem_ofPred_eq, Nat.shiftRight_eq_div_pow, pow_one]
-    cases hb : t.testBit 0 with
-    | false =>
-      simp only [↓reduceIte]
-      omega
-    | true =>
-      simp only [Bool.true_eq_false, ↓reduceIte]
-      have hodd : t % 2 = 1 := by simpa [Nat.testBit_zero] using hb
-      exact Or.inl (by omega)
-  have hwag_gt : ∀ t, 2 * cstar + 1 < t → t < N →
-      decide ((a, t) ∈ wagnerLang A gen dec) = false := by
-    intro t ht _
-    rw [decide_eq_false_iff_not]
-    simp only [wagnerLang, Set.mem_ofPred_eq, Nat.shiftRight_eq_div_pow, pow_one]
-    cases hb : t.testBit 0 with
-    | false =>
-      simp only [↓reduceIte]
-      have heven : t % 2 = 0 := by
-        have h := Nat.testBit_zero t
-        rw [hb] at h
-        have hne : t % 2 ≠ 1 := by simpa using h.symm
-        omega
-      omega
-    | true =>
-      simp only [Bool.true_eq_false, ↓reduceIte]
-      rintro (hge | ⟨mask, hmlen, hmimp, hmcnt, -⟩)
-      · omega
-      · have hdom := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) (gen a) mask hmlen
-          (fun i hi hb' => decide_eq_true (hmimp i hi hb'))).1
-        omega
-  have hwag_at : decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true ↔ a ∉ L := by
-    rw [decide_eq_true_eq, hLspec a]
-    have htb : (2 * cstar + 1).testBit 0 = true := by
-      rw [Nat.testBit_zero]; simp
-    have hsh : (2 * cstar + 1) >>> 1 = cstar := by
-      rw [Nat.shiftRight_eq_div_pow, pow_one]; omega
-    simp only [wagnerLang, Set.mem_ofPred_eq, htb, Bool.true_eq_false, ↓reduceIte, hsh]
-    constructor
-    · rintro (hge | ⟨mask, hmlen, hmimp, hmcnt, hmdec⟩)
-      · omega
-      · have hmask_eq := (countP_le_and_eq_map_of_imp (fun q => decide (q ∈ A)) (gen a) mask hmlen
-          (fun i hi hb' => decide_eq_true (hmimp i hi hb'))).2 hmcnt
-        rw [hmask_eq] at hmdec
-        simp [hmdec]
-    · intro hnot
-      refine Or.inr ⟨(gen a).map (fun q => decide (q ∈ A)), by simp, ?_, ?_, ?_⟩
-      · intro i hi h
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
-          Option.map_some, Option.getD_some, decide_eq_true_eq] at h
-        exact h
-      · simp [List.countP_map, cstar]
-      · exact Bool.eq_false_iff.2 hnot
-  have hsum_wag := sum_range_indicator N (2 * cstar + 1) hk_lt
-    (fun t => decide ((a, t) ∈ wagnerLang A gen dec)) hwag_lt hwag_gt
   have hscore_F : MaxSAT.maxClauseScore (F a) =
       (totalClauses a + if (totalClauses a).testBit 0 then 1 else 0) +
-        (2 * cstar + 1 +
-          if decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true then 1 else 0) := by
-    rw [hF_eq, maxClauseScore_append_of_disjoint hdisj_pad,
-      maxClauseScore_flatten_of_pairwise_disjoint blocks hpw, hblocks_sum, hscore_pad, hsum_wag]
-    omega
-  have heven_base : (totalClauses a + if (totalClauses a).testBit 0 then 1 else 0) % 2 = 0 := by
-    cases hb : (totalClauses a).testBit 0 with
-    | true =>
-      have h1 : totalClauses a % 2 = 1 := by simpa [Nat.testBit_zero] using hb
-      simp only [↓reduceIte]; omega
-    | false =>
-      have h0 : totalClauses a % 2 = 0 := by
-        have h := Nat.testBit_zero (totalClauses a)
-        rw [hb] at h
-        have hne : totalClauses a % 2 ≠ 1 := by simpa using h.symm
-        omega
-      simp only [Bool.false_eq_true, ↓reduceIte]; omega
-  rw [mem_OddMaxSAT, hscore_F, Nat.odd_iff]
-  by_cases ha : a ∈ L
-  · have hf : ¬ decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true := fun h =>
-      (hwag_at.1 h) ha
-    rw [ite_eq_right hf]
-    simp only [ha, add_zero, true_iff]
-    omega
-  · have ht : decide ((a, 2 * cstar + 1) ∈ wagnerLang A gen dec) = true := hwag_at.2 ha
-    rw [ite_eq_left ht]
-    simp only [ha, false_iff]
-    omega
+        ((List.range (numBlocks a)).map (fun t =>
+          if decide ((a, t) ∈ wagnerLang A gen dec) = true then 1 else 0)).sum :=
+    maxClauseScore_wagnerBlocks (N := numBlocks a) (fun t => redW (a, t))
+      (fun t => (a, t) ∈ wagnerLang A gen dec) (fun t => (hredW_iff (a, t)).symm)
+  have hm := mod_two_of_testBit_zero (b := (totalClauses a).testBit 0) rfl
+  rw [mem_OddMaxSAT, hscore_F, wagnerLang_count_range hLspec a, Nat.odd_iff]
+  cases hb : (totalClauses a).testBit 0
+  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at hm ⊢
+    by_cases ha : a ∈ L
+    · simp only [ha, true_iff, ↓reduceIte]; omega
+    · simp only [ha, false_iff, ↓reduceIte]; omega
+  · simp only [hb, ↓reduceIte] at hm ⊢
+    by_cases ha : a ∈ L
+    · simp only [ha, true_iff, ↓reduceIte]; omega
+    · simp only [ha, false_iff, ↓reduceIte]; omega
 
 end WagnerHardness
 
