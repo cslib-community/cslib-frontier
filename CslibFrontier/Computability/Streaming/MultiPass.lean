@@ -287,6 +287,35 @@ of length at most `m`. -/
 @[expose] def Randomized.SpaceLE (μ : Randomized σ α β) (p m b : ℕ) : Prop :=
   ∀ A ∈ μ.support, A.SpaceLE p m b
 
+/-- The probability that the multi-pass algorithm drawn from `μ` gives an answer after `p` passes
+on the stream `s` that is not related to `s` by `R`. -/
+@[expose] noncomputable def Randomized.errorProb (μ : Randomized σ α β) (p : ℕ)
+    (R : List α → β → Prop) (s : List α) : ℝ :=
+  (μ.toOuterMeasure {A | ¬R s (A.run p s)}).toReal
+
+/-- `μ` answers `R` after `p` passes with error at most `ε` on streams of length at most `m`. -/
+@[expose] def Randomized.Solves (μ : Randomized σ α β) (p : ℕ) (ε : ℝ)
+    (R : List α → β → Prop) (m : ℕ) : Prop :=
+  ∀ s : List α, s.length ≤ m → μ.errorProb p R s ≤ ε
+
+/-- Pushing a one-pass randomized algorithm through `Algorithm.toMultiPass` preserves its space
+bound for `1` pass. -/
+theorem Randomized.spaceLE_map_toMultiPass {μ : Streaming.Randomized σ α β} {m b : ℕ}
+    (hμ : μ.SpaceLE m b) : Randomized.SpaceLE (μ.map Algorithm.toMultiPass) 1 m b := by
+  intro B hB
+  obtain ⟨A, hA, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hB
+  exact A.spaceLE_toMultiPass_iff.2 (hμ A hA)
+
+/-- Pushing a one-pass randomized algorithm through `Algorithm.toMultiPass` preserves its `Solves`
+guarantee for `1` pass. -/
+theorem Randomized.solves_map_toMultiPass {μ : Streaming.Randomized σ α β} {ε : ℝ}
+    {R : List α → β → Prop} {m : ℕ} (hμ : μ.Solves ε R m) :
+    Randomized.Solves (μ.map Algorithm.toMultiPass) 1 ε R m := by
+  intro s hs
+  unfold Randomized.errorProb
+  rw [PMF.toOuterMeasure_map_apply]
+  exact hμ s hs
+
 /-- **Multi-pass streaming space bounds communication** (public coins): if, for $p \ge 1$, a
 randomized `p`-pass streaming algorithm `μ` whose algorithms use at most `b` bits of memory on
 streams of length at most `m` decides `f x y` with error `ε` from its answer on `u x ++ v y`, which

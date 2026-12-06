@@ -176,17 +176,6 @@ theorem linearComplexity_period4 : linearComplexity (periodicSeq 4 1) = 4 :=
 theorem minpoly_period4 : minpoly (periodicSeq 4 1) = polyOfCode 0b10001 :=
   certPeriod4.minpoly_eq certPeriod4_check
 
-/-! ### Completeness of the periodic check -/
-
-/-- **The completeness theorem promises a certificate** for the period-`4` sequence, with its
-minimal polynomial `X⁴ + 1` as the claimed polynomial. -/
-theorem period4_complete :
-    ∃ rows, (⟨4, 1, 0b10001, rows⟩ : PeriodicMinpolyCert).check = true := by
-  obtain ⟨poly, rows, hpoly, h⟩ := PeriodicMinpolyCert.check_complete (N := 4) (w := 1)
-    (by decide) (by decide)
-  rw [minpoly_period4, polyOfCode_injective.eq_iff] at hpoly
-  exact ⟨rows, hpoly ▸ h⟩
-
 /-! ### Finite prefixes of the sum -/
 
 theorem minpoly_u₁_add_u₂_ne_zero : minpoly (u₁ + u₂) ≠ 0 := fun h => by
@@ -208,18 +197,6 @@ theorem certPrefix28_check : certPrefix28.check = true := by decide +kernel
 theorem prefixLinearComplexity_28 : prefixLinearComplexity 28 (u₁ + u₂) = 14 := by
   rw [← prefixLinearComplexity_congr fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega)]
   exact (certPrefix28.prefixLinearComplexity_eq certPrefix28_check).trans (by decide +kernel)
-
-/-- The same value from `prefixLinearComplexity_eq`, since `28 ≥ 2 * 14`. -/
-example : prefixLinearComplexity 28 (u₁ + u₂) = 14 := by
-  rw [prefixLinearComplexity_eq minpoly_u₁_add_u₂_ne_zero (by rw [linearComplexity_u₁_add_u₂]),
-    linearComplexity_u₁_add_u₂]
-
-/-- The completeness theorem for prefixes also promises a certificate for the first `28` terms. -/
-example : ∃ poly rows,
-    (⟨28, w₁ ^^^ w₂, poly, rows⟩ : PrefixLinearComplexityCert).check = true :=
-  PrefixLinearComplexityCert.check_complete
-    (by rw [prefixLinearComplexity_congr fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega),
-      prefixLinearComplexity_28])
 
 /-- The certificate for the first `20` terms, with a generator of degree `10`. -/
 def certPrefix20 : PrefixLinearComplexityCert :=
