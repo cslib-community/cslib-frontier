@@ -21,11 +21,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Iterate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TotalComputability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Nat.Primrec
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -45,13 +47,12 @@ the machine classes `DTIME encBits t` and `DSPACE encBits s` absorb arbitrary af
 `c₁ * t n + c₂` and quantify worst-case over all `2 ^ n` binary inputs of length `n` (see also
 [AroraBarak09], [Sipser2013]). To bridge this gap directly on `MultiTapeTM`:
 
-1. **Native `MultiTapeTM` `IsComputable` loop and search combinators:** combining
+1. **Internal `MultiTapeTM` `IsComputable` loop and search combinators:** combining
    `Internal.TotalComputability.normalizedMachine` with
    `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite` and
-   `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile` yields
-   arbitrary-output conditionals (`IsComputable.ite'`), trajectory-terminating unbounded iteration
-   (`IsComputable.iterateWhile`), unbounded minimalization (`IsComputable.find`), and Mathlib
-   compatibility (`IsComputable.computable_nat`).
+   `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile` provides
+   arbitrary-output conditionals, trajectory-terminating unbounded iteration, unbounded
+   minimalization (`Nat.find`), and Mathlib `Computable` export via `Primrec.list_foldr_nat_bit`.
 2. **Time gap (`exists_dtime_gap₂`, `exists_dtime_gap`):** for every computable stretch
    `g : ℕ → ℕ → ℕ` (`k ≤ g n k`) and computable lower bound `a : ℕ → ℕ`, we inflate `g` to
    `G n k = (n + 1) * g n k + (n + 1)` so every affine constant `(c₁, c₂)` is absorbed once
@@ -77,30 +78,17 @@ the machine classes `DTIME encBits t` and `DSPACE encBits s` absorb arbitrary af
 
 ## Main results
 
-* `Turing.MultiTapeTM.IsComputable.ite'`: conditional selection between arbitrary `IsComputable`
-  functions with any output encoding.
-* `Turing.MultiTapeTM.IsComputable.iterateWhile`: total unbounded iteration of an `IsComputable`
-  step function until its encoding becomes empty.
-* `Turing.MultiTapeTM.IsComputable.find`: unbounded minimalization (`Nat.find`) preserves
-  `IsComputable`.
-* `Turing.MultiTapeTM.IsComputable.computable_nat`: bridge from `MultiTapeTM`-computability on
-  `ℕ` (under binary `encNat`) to Mathlib `Computable`.
 * `Cslib.Complexity.exists_dtime_gap₂`: two-argument Borodin gap theorem on `DTIME encBits`.
 * `Cslib.Complexity.exists_dtime_gap`: one-argument Borodin gap theorem on `DTIME encBits`.
 * `Cslib.Complexity.exists_dspace_gap₂`: two-argument Borodin gap theorem on `DSPACE encBits`.
 * `Cslib.Complexity.exists_dspace_gap`: one-argument Borodin gap theorem on `DSPACE encBits`.
-* `Cslib.Complexity.SpaceConstructible.succ_mul`: `(n + 1) * s n` is space-constructible whenever
-  `s` is space-constructible and `n ≤ s n`.
-* `Cslib.Complexity.not_timeConstructible_of_DTIME_gap`: no bound admitting a sufficiently large
-  `DTIME` gap is `TimeConstructible`.
 * `Cslib.Complexity.exists_computable_dtime_exp_gap_not_timeConstructible`: above every computable
   bound lies a strictly increasing computable bound with an exponential `DTIME` gap that is not
-  `TimeConstructible`.
-* `Cslib.Complexity.not_spaceConstructible_of_DSPACE_gap`: no `SpaceConstructible` bound
-  `G ≥ log₂` lies inside a `DSPACE` gap.
+  `TimeConstructible`, with no `TimeConstructible` clock separating `O(t)` from `2 ^ (t ·)`.
 * `Cslib.Complexity.exists_computable_dspace_exp_gap_not_spaceConstructible`: above every
   computable bound lies a strictly increasing computable bound with an exponential `DSPACE` gap
-  such that neither `s` nor `2 ^ · ∘ s` is `SpaceConstructible`.
+  such that neither `s` nor `2 ^ · ∘ s` is `SpaceConstructible`, and no `SpaceConstructible`
+  bound `G ≥ log₂` lies in `[ω(s), 2 ^ (s ·)]`.
 
 ## References
 
@@ -138,7 +126,7 @@ private theorem IsComputable.const {α β : Type*} {encIn : α ↪ List Bool}
   (ComputableInPolyTime.const b).isComputable
 
 /-- Conditional selection between arbitrary `IsComputable` functions with any output encoding. -/
-theorem IsComputable.ite' {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+private theorem IsComputable.ite' {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     {c : α → Bool} {f g : α → β}
     (hc : IsComputable c encIn encBool)
     (hf : IsComputable f encIn encOut)
@@ -156,7 +144,7 @@ theorem IsComputable.ite' {α β : Type*} {encIn : α ↪ List Bool} {encOut : �
 /-- Total unbounded iteration of an `IsComputable` step function from `init a` until its encoding
 becomes empty: if `r a` is the least round with `encS (step^[r a + 1] (init a)) = []`, then
 `a ↦ fin (step^[r a] (init a))` is `IsComputable`. -/
-theorem IsComputable.iterateWhile {α β γ : Type*}
+private theorem IsComputable.iterateWhile {α β γ : Type*}
     {encIn : α ↪ List Bool} {encS : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {init : α → β} {step : β → β} {fin : β → γ} {r : α → ℕ}
     (hinit : IsComputable init encIn encS)
@@ -231,7 +219,7 @@ private theorem IsComputable.iterateWhileOption {α σ γ : Type}
 /-- Unbounded minimalization (`Nat.find`) preserves `IsComputable`: if `p : α × ℕ → Bool` is
 computable (with `ℕ` in binary `encNat`) and every `a` has some `k` with `p (a, k) = true`, then
 `a ↦ Nat.find (hex a)` is `IsComputable` from `encA` to `encNat`. -/
-theorem IsComputable.find {α : Type} {encA : α ↪ List Bool} {p : α × ℕ → Bool}
+private theorem IsComputable.find {α : Type} {encA : α ↪ List Bool} {p : α × ℕ → Bool}
     (hp : IsComputable p (encProd encA encNat) encBool)
     (hex : ∀ a, ∃ k, p (a, k) = true) :
     IsComputable (fun a => Nat.find (hex a)) encA encNat := by
@@ -434,23 +422,12 @@ private theorem IsComputable.natRec {b₀ : ℕ} {stepFn : ℕ × ℕ → ℕ}
 
 /-- Every `MultiTapeTM`-computable function `f : ℕ → ℕ` (under binary `encNat`) is also `Computable`
 in Mathlib's partial-recursive sense. -/
-theorem IsComputable.computable_nat {f : ℕ → ℕ} (hf : IsComputable f encNat encNat) :
-    Computable f := by
-  have hencNat : Computable encNat :=
+private theorem IsComputable.computable_nat {f : ℕ → ℕ} (hf : IsComputable f encNat encNat) :
+    Computable f :=
+  hf.computable
     (ComputableInPolyTime.unary_to_binary.isComputable.computable_enc computable_encUnary)
-  have hdecNat : Computable (fun l : List Bool => l.foldr Nat.bit 0) := by
-    have hbit : Primrec₂ fun (b : Bool) (n : ℕ) => Nat.bit b n := by
-      refine Primrec₂.mk <| (Primrec.cond Primrec.fst
-        (Primrec.succ.comp (Primrec.nat_mul.comp (Primrec.const 2) Primrec.snd))
-        (Primrec.nat_mul.comp (Primrec.const 2) Primrec.snd)).of_eq fun ⟨b, n⟩ => ?_
-      cases b <;> simp [Nat.bit, two_mul]
-    have hfoldl : Primrec fun l : List Bool => l.foldl (fun n b => Nat.bit b n) 0 :=
-      Primrec.list_foldl Primrec.id (Primrec.const 0)
-        (hbit.comp (Primrec.snd.comp Primrec.snd) (Primrec.fst.comp Primrec.snd)).to₂
-    exact (hfoldl.comp Primrec.list_reverse).to_comp.of_eq fun l => by
-      simp [List.foldl_reverse]
-  exact hf.computable hencNat hdecNat fun n => by
-    rw [encNat_apply, Nat.foldr_bit_bits]
+    Primrec.list_foldr_nat_bit.to_comp fun n => by
+      rw [encNat_apply, Nat.foldr_bit_bits]
 
 end TotalCombinators
 
@@ -464,16 +441,9 @@ section GenericMachineGap
 
 private theorem isComputable_max :
     IsComputable (fun q : ℕ × ℕ => max q.1 q.2) (encProd encNat encNat) encNat :=
-  (IsComputable.ite'
-    (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => decide (q.1 ≤ q.2))
-      (encProd encNat encNat) encBool).isComputable
-    (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => q.2)
-      (encProd encNat encNat) encNat).isComputable
-    (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => q.1)
-      (encProd encNat encNat) encNat).isComputable).of_eq fun q => by
-      by_cases h : q.1 ≤ q.2
-      · simp only [decide_eq_true_eq, h, ↓reduceIte, max_eq_right h]
-      · simp only [decide_eq_true_eq, h, ↓reduceIte, max_eq_left (Nat.le_of_not_ge h)]
+  (ComputableInPolyTime.binary_max'
+    (ComputableInPolyTime.fst encNat encNat)
+    (ComputableInPolyTime.snd encNat encNat)).isComputable
 
 /-- Inflate a two-argument stretch `g` to `(n + 1) * g n k + (n + 1)` so every affine factor
 `c₁ * g n k + c₂` is dominated once `n ≥ max c₁ c₂`. -/
@@ -970,13 +940,6 @@ private theorem isComputable_max_id {a : ℕ → ℕ} (ha : IsComputable a encNa
   isComputable_max.comp
     (ha.prod (by polytime : ComputableInPolyTime (fun n : ℕ => n + 1) encNat encNat).isComputable)
 
-/-- If `DTIME encBits g = DTIME encBits t` across the time-hierarchy gap
-`(n + 1) ^ 8 * (t n + 1) ^ 3 ≤ g n` with `n ≤ t n`, then `t` cannot be `TimeConstructible`. -/
-theorem not_timeConstructible_of_DTIME_gap {t g : ℕ → ℕ} (hn : ∀ n, n ≤ t n)
-    (hg : ∀ᶠ n in atTop, (n + 1) ^ 8 * (t n + 1) ^ 3 ≤ g n)
-    (heq : DTIME encBits g = DTIME encBits t) : ¬TimeConstructible t := fun ht =>
-  (DTIME_ssubset_DTIME ht hn hg).ne heq.symm
-
 /-- **Constructibility necessity for `DTIME`:** above every computable lower bound `a`, there
 exists a strictly increasing, `MultiTapeTM`-computable (hence Mathlib `Computable`) bound `t ≥ a`
 with an exponential gap `DTIME encBits (2 ^ · ∘ t) = DTIME encBits t` that is not
@@ -1006,13 +969,13 @@ theorem exists_computable_dtime_exp_gap_not_timeConstructible {a : ℕ → ℕ}
         _ = (t n + 1) ^ 11 := by rw [← pow_add]
     exact h1.trans (hM (t n) htn).le
   refine ⟨t, ht, ht.computable_nat, htm, fun n => (le_max_left _ _).trans (hmax n), hgap,
-    not_timeConstructible_of_DTIME_gap hnt hexp hgap, fun J hJ hJlo hJhi => ?_⟩
+    fun htc => (DTIME_ssubset_DTIME htc hnt hexp).ne hgap.symm, fun J hJ hJlo hJhi => ?_⟩
   exact (DTIME_ssubset_DTIME_of_clock hJ hJlo hJhi).ne hgap.symm
 
 /-- If `s` is space-constructible and `n ≤ s n`, then `(n + 1) * s n` is space-constructible:
 computing `n + 1` and `s n` in binary and multiplying them takes space `O((n + 1) * s n)`. -/
-theorem SpaceConstructible.succ_mul {s : ℕ → ℕ} (hs : SpaceConstructible s) (hn : ∀ n, n ≤ s n) :
-    SpaceConstructible fun n => (n + 1) * s n := by
+private theorem SpaceConstructible.succ_mul {s : ℕ → ℕ} (hs : SpaceConstructible s)
+    (hn : ∀ n, n ≤ s n) : SpaceConstructible fun n => (n + 1) * s n := by
   obtain ⟨Ts, hsO⟩ := hs.computableInO
   have hlen := ComputableInO.natSucc.comp ComputableInO.lengthNat
   have h := computableInDegree_mul.inO.comp (hlen.prod hsO)
@@ -1056,18 +1019,6 @@ theorem SpaceConstructible.succ_mul {s : ℕ → ℕ} (hs : SpaceConstructible s
   have hC5 : C * (s n + 1) ≤ C * ((n + 1) * s n) + C := by nlinarith
   nlinarith
 
-/-- If `DSPACE encBits h = DSPACE encBits s`, then no `SpaceConstructible` bound `G` with
-`Nat.log2 n ≤ G n` can satisfy both `∀ c, ∀ᶠ n, c * s n + c ≤ G n` and `∀ᶠ n, G n ≤ h n`. -/
-theorem not_spaceConstructible_of_DSPACE_gap {s G h : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ G n)
-    (hsG : ∀ c, ∀ᶠ n in atTop, c * s n + c ≤ G n)
-    (hGh : ∀ᶠ n in atTop, G n ≤ h n)
-    (heq : DSPACE encBits h = DSPACE encBits s) : ¬SpaceConstructible G := fun hG => by
-  have hlt := DSPACE_ssubset_DSPACE hG hlog hsG
-  have hsub : DSPACE encBits G ⊆ DSPACE encBits s :=
-    heq ▸ DSPACE_mono_of_eventually_le hGh
-  exact hlt.not_subset hsub
-
 /-- **Constructibility necessity for `DSPACE`:** above every computable lower bound `a`, there
 exists a strictly increasing, `MultiTapeTM`-computable (hence Mathlib `Computable`) bound `s ≥ a`
 with an exponential gap `DSPACE encBits (2 ^ · ∘ s) = DSPACE encBits s` such that neither `s` nor
@@ -1090,7 +1041,9 @@ theorem exists_computable_dspace_exp_gap_not_spaceConstructible {a : ℕ → ℕ
   have hs1 : ∀ n, 1 ≤ s n := fun n => (Nat.succ_pos n).trans_le ((le_max_right _ _).trans (hmax n))
   have hnoG : ∀ G : ℕ → ℕ, SpaceConstructible G → (∀ n, Nat.log2 n ≤ G n) →
       (∀ c, ∀ᶠ n in atTop, c * s n + c ≤ G n) → ¬(∀ᶠ n in atTop, G n ≤ 2 ^ s n) :=
-    fun G hG hlog hsG hGle => not_spaceConstructible_of_DSPACE_gap hlog hsG hGle hgap hG
+    fun G hG hlog hsG hGle =>
+      (DSPACE_ssubset_DSPACE hG hlog hsG).not_subset
+        (hgap ▸ DSPACE_mono_of_eventually_le hGle)
   have hnot_s : ¬SpaceConstructible s := fun hsc => by
     refine hnoG (fun n => (n + 1) * s n) (hsc.succ_mul hns) ?_ ?_ ?_
     · intro n
