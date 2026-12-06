@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 public import CslibFrontier.Computability.WordRAM.Resizable.LoopDist
+import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
@@ -890,10 +891,6 @@ theorem rand_seq_det {w L : ℕ} {dst src : Fin r} {a : ℕ} {c₂ : Code B r} {
       simp only [m₂, Data.set_regs, Function.update_self, k.isLt, ↓reduceDIte]
       exact of_execBoundedExact (h₂ k)
 
-private theorem boundedAccess_rename_iff {r' L : ℕ} {f : Fin r → Fin r'} (o : Op B r)
-    (x : Data r') : (o.rename f).BoundedAccess L x ↔ o.BoundedAccess L (x.comap f) := by
-  cases o <;> rfl
-
 /-- Rename registers in an `ExecRandBounded` execution along an injective map `f`. -/
 theorem rename {r' w L : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     {c : Code B r} {x : Data r'} {m : ProbComp (Data r × ℕ)}
@@ -907,7 +904,7 @@ theorem rename {r' w L : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
     · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
       obtain ⟨hb, hy⟩ := boundedInstructionSet_eval_eq_some.mp hy
       have hb' : (o.rename f).BoundedAccess L (a.extend f x) :=
-        (boundedAccess_rename_iff o _).mpr (by simpa only [Data.comap_extend hf] using hb)
+        (Op.boundedAccess_rename_iff o _).mpr (by simpa only [Data.comap_extend hf] using hb)
       have hy' : (o.rename f).eval w (a.extend f x) = some (y.extend f x) := by
         simp [Op.eval_rename hf, Data.comap_extend hf, hy, Data.extend_extend hf]
       simp only [GenericOp.rename, Sum.map_inl, evalBoundedRandOp, map_pure]

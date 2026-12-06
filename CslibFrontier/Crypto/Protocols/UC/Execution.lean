@@ -82,6 +82,9 @@ evaluated at `κ` plus the adversary's budget.
   `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_inr_inr`: closed evaluation of an
   adversary-routed query through `corruptRouter` (to a corrupted party, to an honest party,
   to the network port).
+* `Cslib.Crypto.Protocols.UC.routedPure_inl`,
+  `Cslib.Crypto.Protocols.UC.routedPure_inr`: party-port and backdoor unfolding equations for
+  `routedPure`.
 * `Cslib.Crypto.Protocols.UC.handle_corruptRouter_map_state`: state representations of protocol
   machines lift through `corruptRouter`.
 * `Cslib.Crypto.Protocols.UC.corruptRouter_invariant_of_mem_support_runFrom`: reflexive, transitive
@@ -248,6 +251,22 @@ step. -/
     (q : RoutedNetQ n In BackQ) (s : S) : RoutedNetR Out BackR × S :=
   Id.run ((routeNet (m := StateM S) C (fun i x => StateT.mk fun s => pure (onIn i x s))
     (fun b => StateT.mk fun s => pure (onBack b s)) q).run s)
+
+/-- Library infrastructure (no cited result): `routedPure` on a party input `(i, x)` runs `onIn`
+when `i ∈ C` and returns `(.inl none, s)` when `i ∉ C`. -/
+theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (i : Fin n) (x : In) (s : S) :
+    routedPure C onIn onBack (.inl (i, x)) s =
+      if i ∈ C then (.inl (onIn i x s).1, (onIn i x s).2) else (.inl none, s) := by
+  by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
+
+/-- Library infrastructure (no cited result): `routedPure` on a backdoor query `b` forwards to
+`onBack` and wraps the reply in `Sum.inr`. -/
+theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (b : BackQ) (s : S) :
+    routedPure C onIn onBack (.inr b) s = (.inr (onBack b s).1, (onBack b s).2) := rfl
 
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
 honest; the adversary's `.inl (i, x)` reaches party `i` only when `i` is corrupted; every other

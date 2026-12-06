@@ -149,6 +149,22 @@ theorem queriesSatisfy_reedSolomonLeafOracleCheck (tab : List (List (List Bool))
     (reedSolomonLeafOracleCheck tab plan).QueriesSatisfy (· ∈ plan.requests) :=
   (OracleComp.queriesSatisfy_map_iff _ _).mpr plan.queriesSatisfy_read
 
+/-- Interpreting the first frame in the fixed reply oracle preserves the leaf decision. -/
+theorem run_reedSolomonLeafOracleCheck_ofPathFrames_cons (width : ℕ)
+    (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) (reply : Bool × List Bool → List Bool) :
+    (reedSolomonLeafOracleCheck table
+      (ReedSolomonLeafRequestPlan.ofPathFrames width table (frame :: frames) terminal)).run
+      (fun a => pure (reply a)) =
+    (reedSolomonLeafOracleCheck table
+      (ReedSolomonLeafRequestPlan.ofPathFrames width table frames terminal)).run
+      (fun a => pure
+        (reply (reedSolomonPullbackRequest table frame.parent frame.row frame.choice a))) := by
+  simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map,
+    ReedSolomonLeafRequestPlan.width_ofPathFrames,
+    ReedSolomonLeafRequestPlan.run_read_ofPathFrames_cons]
+
 /-- The leaf decision depends only on the fixed-width views of the planned replies. -/
 theorem run_reedSolomonLeafOracleCheck_congr (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) {left right : Bool × List Bool → List Bool}
@@ -197,5 +213,71 @@ theorem run_reedSolomonLeafOracleCheck_ofQueryPlan {Addr : Type} {w : ℕ} (hw :
   rw [plan.evalPure_oracleCheck, hcard, ReedSolomonLeafRequestPlan.width_ofQueryPlan]
   exact reedSolomonLeafCheck_eq_true hw htab
     (Function.Embedding.subtype (· ∈ plan.domain)) _ points hn hall
+
+private theorem run_reedSolomonLeafOracleCheck_ofQueryPlan_basis
+    {Addr : Type} {w k : ℕ} (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)
+    (plan : ReedSolomonQueryPlan (BinaryField w) Addr) (encode : Addr → Bool × List Bool)
+    (terminal : Module.Basis (Fin k) (ZMod 2) plan.domain)
+    (reply : Bool × List Bool → List Bool) :
+    let B := basis (by omega : w ≠ 0)
+    let points := (BitString.enum k).map (basisEquivBits terminal).symm
+    let encoded := ReedSolomonLeafRequestPlan.ofQueryPlan B plan encode points
+    (reedSolomonLeafOracleCheck tab encoded).run (fun a => pure (reply a)) =
+      pure (OracleComp.evalPure (fun a => fieldOfBits B (reply (encode a))) plan.oracleCheck) :=
+  run_reedSolomonLeafOracleCheck_ofQueryPlan hw htab plan encode _
+    ((BitString.nodup_enum _).map (basisEquivBits terminal).symm.injective)
+    (fun z => List.mem_map.mpr
+      ⟨basisEquivBits terminal z, BitString.mem_enum _ _, AddEquiv.symm_apply_apply _ _⟩) reply
+
+open Classical in
+/-- A terminal plan with no routing frames decides Reed–Solomon membership of the
+decoded input-channel word. Only the first `w` bits of each reply contribute. -/
+theorem run_reedSolomonLeafOracleCheck_ofPathFrames_nil {w k : ℕ} (hw : 2 ≤ w) (hk : k ≤ 6)
+    {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)
+    {L : Submodule (ZMod 2) (BinaryField w)} (b : Module.Basis (Fin k) (ZMod 2) L)
+    (reply : Bool × List Bool → List Bool) :
+    let B := basis (by omega : w ≠ 0)
+    let parent := List.ofFn fun i => List.ofFn (basisEquivBits B (b i).val)
+    let word := fun z : L => fieldOfBits B (reply (false, List.ofFn (basisEquivBits B z.val)))
+    (reedSolomonLeafOracleCheck tab (ReedSolomonLeafRequestPlan.ofPathFrames w tab [] parent)).run
+      (fun a => pure (reply a)) =
+        pure (decide (word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8))) := by
+  intro B parent word
+  have hsmall : Module.finrank (ZMod 2) L ≤ 6 := by
+    simpa only [Module.finrank_eq_card_basis b, Fintype.card_fin] using hk
+  let plan : ReedSolomonQueryPlan (BinaryField w) L := ⟨L, hsmall, some⟩
+  let encode := fun z : L => (false, List.ofFn (basisEquivBits B z.val))
+  have hsource (z : plan.domain) : (plan.source z).map encode =
+      some (reedSolomonPathRequest tab [] (List.ofFn (basisEquivBits B z.val))) := by
+    simp only [plan, encode, Option.map_some, reedSolomonPathRequest_nil]
+  rw [ReedSolomonLeafRequestPlan.ofPathFrames_eq_ofQueryPlan_of_source
+    B tab [] plan encode b hsource]
+  have hrun := run_reedSolomonLeafOracleCheck_ofQueryPlan_basis hw htab plan encode b reply
+  rw [hrun]
+  apply congrArg pure
+  apply Bool.eq_iff_iff.mpr
+  rw [plan.evalPure_oracleCheck, decide_eq_true_eq]
+  rfl
+
+/-- Compile a typed path from its encoded frames and terminal basis. For every fixed word
+oracle, the resulting leaf check returns the typed plan's decision on its decoded replies. -/
+theorem run_reedSolomonLeafOracleCheck_ofPathFrames {w : ℕ} (hw : 2 ≤ w)
+    {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)
+    {bases : ReedSolomonBases (BinaryField w)} {L : Submodule (ZMod 2) (BinaryField w)}
+    (path : AdditiveReedSolomonPath bases L)
+    (terminal : Module.Basis (Fin (Module.finrank (ZMod 2) path.queryPlan.domain))
+      (ZMod 2) path.queryPlan.domain)
+    (reply : Bool × List Bool → List Bool) :
+    let B := basis (by omega : w ≠ 0)
+    let encoded := ReedSolomonLeafRequestPlan.ofPathFrames w tab (path.requestFrames B)
+      (List.ofFn fun i => List.ofFn (basisEquivBits B (terminal i).val))
+    (reedSolomonLeafOracleCheck tab encoded).run (fun a => pure (reply a)) =
+      pure (OracleComp.evalPure
+        (fun a => fieldOfBits B (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
+        path.queryPlan.oracleCheck) := by
+  dsimp only
+  rw [ReedSolomonLeafRequestPlan.ofPathFrames_eq_ofQueryPlan _ htab path terminal]
+  exact run_reedSolomonLeafOracleCheck_ofQueryPlan_basis hw htab _ _ terminal reply
 
 end Cslib.PCP

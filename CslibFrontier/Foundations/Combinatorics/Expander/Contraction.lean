@@ -114,7 +114,7 @@ theorem neighbor_contract (v : V) (d : D) :
 
 include h in
 /-- Distinct original darts remain distinct after moving the slot into the label. -/
-private theorem contractDart_injective : Function.Injective (contractDart (D := D) encode) := by
+theorem contractDart_injective : Function.Injective (contractDart (D := D) encode) := by
   rintro ⟨v, d⟩ ⟨v', d'⟩ he
   exact Prod.ext (h.injective (Prod.ext (congrArg (fun p : W × (I × D) => p.1) he)
     (congrArg (fun p : W × (I × D) => p.2.1) he))) (congrArg (fun p => p.2.2) he)
