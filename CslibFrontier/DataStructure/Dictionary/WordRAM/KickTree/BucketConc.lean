@@ -127,7 +127,8 @@ private theorem pow_three_le_choose : ∀ m : ℕ, 2 ≤ m → m ^ 3 ≤ 6 * m.c
       rfl
     nlinarith
 
-private theorem bktTableCells_le_choose (m : ℕ) :
+/-- Cubic-to-falling-binomial cell bound for salted mini-tables. -/
+theorem bktTableCells_le_choose (m : ℕ) :
     (if 2 ≤ m then bktTableCells m else 0) ≤ 192 * m.choose 3 + 256 * m.choose 2 := by
   split_ifs with hm
   · calc bktTableCells m ≤ 32 * m ^ 3 := (bktTableCells_bounds (by omega)).2
@@ -136,6 +137,7 @@ private theorem bktTableCells_le_choose (m : ℕ) :
       _ = 192 * m.choose 3 + 256 * m.choose 2 := by ring
   · exact Nat.zero_le _
 
+/-- Above `kickThreshold c`, `(slabScale n_max) ^ r ≤ n_max` for `r ≤ 2560`. -/
 private theorem scale_pow_le_nMax {c n_max r : ℕ} (hth : kickThreshold c ≤ n_max) (hr : r ≤ 2560) :
     (slabScale n_max) ^ r ≤ n_max := by
   have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
@@ -178,7 +180,8 @@ private theorem map_triple_uniformOfFintype_kickSeedPrefix (c U n_max : ℕ) :
 
 /-! ## Section 3: Two-seed coordinate maps and `sPrefLoad` pre-permutation identity -/
 
-private def cLoc01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+/-- `(Seed 0, Seed 1)`-determined intra-facility cubby index `cLocal` for key `u`. -/
+@[expose] def cLoc01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) : ℕ :=
   let inCub :=
     facOfSeed0 hs5 s0 u |||
@@ -194,17 +197,20 @@ private def cLoc01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n
         ⟨inCub % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).val %
       cubbiesPerFac n_max) % cubbiesPerFac n_max
 
-private theorem sixtyFive_le_logLogFactor {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, `Dynamic.logLogFactor n_max` is at least `65`. -/
+theorem sixtyFive_le_logLogFactor {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     65 ≤ Dynamic.logLogFactor n_max :=
   (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
     ((by decide : 2 ^ 65 ≤ 64000000000000000000).trans (le_slabScale_of_kickThreshold hth))
 
+/-- Upper bound `cLoc01Seed < 2 ^ (cubbyExp n_max + 1)` above `kickThreshold c`. -/
 private theorem cLoc01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
     cLoc01Seed hs5 s0 s1 u < 2 ^ (cubbyExp n_max + 1) :=
   (Nat.mod_lt _ (Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth))).trans (cubbiesPerFac_lt n_max)
 
-private def inPre01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+/-- Pre-permutation input word fed to `Seed 2`, determined purely by `(Seed 0, Seed 1)`. -/
+@[expose] def inPre01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) : ℕ :=
   (facOfSeed0 hs5 s0 u ||| (cLoc01Seed hs5 s0 s1 u <<< SuccinctWhp.bWhp n_max)) |||
     ((((u.val >>> SuccinctWhp.bWhp n_max) &&& (cubbySize n_max - 1)) / cubbiesPerFac n_max) <<<
@@ -230,7 +236,8 @@ private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     ((Nat.shiftLeft_lt (cLoc01Seed_lt hth hs5 s0 s1 u)).trans_le
       (Nat.pow_le_pow_right two_pos (by omega)))
 
-private theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Bound `inPre01Seed < 2 ^ SuccinctWhp.w0Whp U` when `keyBits U` fits `bWhp + cubbyExp + 2`. -/
+theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
     inPre01Seed hs5 s0 s1 u < 2 ^ SuccinctWhp.w0Whp U := by
@@ -275,7 +282,8 @@ private theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_ma
   exact (Nat.or_lt_two_pow hcomb1 hq_sh).trans_le
     (Nat.pow_le_pow_right two_pos (le_max_right 1 _))
 
-private theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
+/-- `(encodeKey ... u).cLocal` depends only on `Seeds 0, 1` and equals `cLoc01Seed`. -/
+theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).cLocal = cLoc01Seed hs5 (θ 0) (θ 1) u := by
@@ -296,7 +304,8 @@ private theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
     rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt v.isLt]
   rw [hs0, hand_eq]
 
-private theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- `(encodeKey ... u).sPref` equals `intraNREquiv` applied to the `Seed 2` pre-masked slot. -/
+theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).sPref =
       (intraNREquiv c U n_max θ
@@ -392,7 +401,8 @@ private theorem inPre01Seed_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_m
   simp only [h1, h2] at hfac hcl hbw hsp hq
   congr
 
-private theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Cross-cubby separation and intra-cubby `(inPre01Seed, uSlot)` injectivity. -/
+theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) :
@@ -439,7 +449,8 @@ private theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold 
       sPrefLoad c U n_max θ S f cl r
     else 0
 
-private theorem cubbyLoad_eq_fac0_cLoc01 {c U n_max : ℕ}
+/-- Rewrites `cubbyLoad` in terms of `facOfSeed0` and `cLoc01Seed`. -/
+theorem cubbyLoad_eq_fac0_cLoc01 {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (S : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
@@ -498,7 +509,8 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
   exact ⟨fun hsp => congrArg Fin.val ((intraNREquiv c U n_max θ pfx).injective (Fin.ext hsp)),
     fun hxor => congrArg (fun x => (intraNREquiv c U n_max θ pfx x).val) (Fin.ext hxor)⟩
 
-private theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Rewrites `sPrefLoad` at `intraNREquiv` image `s` in terms of the pre-permutation XOR slot. -/
+theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
@@ -534,18 +546,22 @@ private theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold
 
 /-! ## Section 4: Shared slot-load falling-moment and disjoint-restriction concentration helpers -/
 
-private def uSlotOf (n_max : ℕ) {U : ℕ} (u : Fin U) : ℕ :=
+/-- Raw intra-cubby slot field extracted from `u : Fin U` before `Seed 2` masking. -/
+@[expose] def uSlotOf (n_max : ℕ) {U : ℕ} (u : Fin U) : ℕ :=
   ((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)
 
-private theorem uSlotOf_lt (n_max : ℕ) {U : ℕ} (u : Fin U) : uSlotOf n_max u < cubbySize n_max :=
+/-- Upper bound `uSlotOf n_max u < cubbySize n_max`. -/
+theorem uSlotOf_lt (n_max : ℕ) {U : ℕ} (u : Fin U) : uSlotOf n_max u < cubbySize n_max :=
   Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max)
 
-private def slotLoad {α W : Type*} [DecidableEq W] {K : ℕ} (uSlot : α → ℕ)
+/-- XOR-masked slot load across `Zsub` under pre-image map `inPre`. -/
+@[expose] def slotLoad {α W : Type*} [DecidableEq W] {K : ℕ} (uSlot : α → ℕ)
     (Zsub : Finset α) (inPre : α → W) (ρ : (Zsub.image inPre) → Fin K) (s : Fin K) : ℕ :=
   #{u ∈ Zsub.attach |
     (uSlot u.val ^^^ (ρ ⟨inPre u.val, Finset.mem_image_of_mem inPre u.property⟩).val) = s.val}
 
-private def slotHitPred {α W : Type*} {K : ℕ} (uSlot : α → ℕ)
+/-- Collision-hit predicate matching `FallingMoment` on pre-image `z` and XOR-masked slot `s`. -/
+@[expose] def slotHitPred {α W : Type*} {K : ℕ} (uSlot : α → ℕ)
     (Zsub : Finset α) (inPre : α → W) (s : Fin K) (z : W) (v : Fin K) : Prop :=
   ∃ u ∈ Zsub, inPre u = z ∧ (uSlot u ^^^ v.val) = s.val
 
@@ -565,7 +581,8 @@ private theorem sum_slotLoad_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
     _ = #(Zsub.attach) := hfib
     _ = #Zsub := Finset.card_attach
 
-private theorem slotLoad_restrict_eq_card_hit {α W : Type*} [DecidableEq W] {K : ℕ}
+/-- Rewrites restricted `slotLoad` as the count of hitting pre-images in `Zsub.image inPre`. -/
+theorem slotLoad_restrict_eq_card_hit {α W : Type*} [DecidableEq W] {K : ℕ}
     (uSlot : α → ℕ) (Zsub : Finset α) (inPre : α → W)
     (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
     (h : W → Fin K) (s : Fin K) [DecidablePred (fun z => slotHitPred uSlot Zsub inPre s z (h z))] :
@@ -619,7 +636,8 @@ private theorem expect_slotHitPred_eq {α W : Type*} [DecidableEq W] {kExp : ℕ
     dsimp only
     rw [← hhit, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
-private theorem sum_expect_slotHitPred_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
+/-- Total expected hit count across `Zsub.image inPre` equals `#Zsub / 2 ^ kExp`. -/
+theorem sum_expect_slotHitPred_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
     (uSlot : α → ℕ) (huSlot : ∀ u, uSlot u < 2 ^ kExp)
     (Zsub : Finset α) (inPre : α → W)
     (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
@@ -664,7 +682,8 @@ private theorem cubby_inj_on_filter {U n_max w₂ : ℕ} (Z : Finset (Fin U))
   fun u₁ _ u₂ _ hp hs =>
     Subtype.ext (hinj_uSlot u₁.val u₁.property u₂.val u₂.property (congrArg Subtype.val hp) hs)
 
-private theorem dens_sum_restrict_gt_le_two_pow {ι α β Y : Type*} [Fintype ι] [Fintype Y]
+/-- Bounded-score `2 * m * K`-wise independent tail bound `2 * (1 / 2) ^ m`. -/
+theorem dens_sum_restrict_gt_le_two_pow {ι α β Y : Type*} [Fintype ι] [Fintype Y]
     [DecidableEq Y] [Nonempty Y] {m K kIndep : ℕ} (hm : 1 ≤ m)
     {H : ι → α → Y} (hh : IsKWiseIndependentHash kIndep H) (hk : 2 * m * K ≤ kIndep)
     (R : Finset β) (B : β → Finset α) (hB : ∀ b ∈ R, #(B b) ≤ K)
@@ -1355,7 +1374,8 @@ private theorem facBktOverflow_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c 
 
 /-! ## Section 7: Conditioned `Seed 2` pipeline and main concentration theorems -/
 
-private def maskSaltedSeed2 {c U n_max : ℕ} (s2 : SingleKickSeed c U n_max)
+/-- `Seed 2` XOR-masked `cubbySize n_max`-bit hash evaluation. -/
+@[expose] def maskSaltedSeed2 {c U n_max : ℕ} (s2 : SingleKickSeed c U n_max)
     (x : Fin (2 ^ SuccinctWhp.w0Whp U)) : Fin (cubbySize n_max) :=
   ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
@@ -1363,7 +1383,8 @@ private def maskSaltedSeed2 {c U n_max : ℕ} (s2 : SingleKickSeed c U n_max)
       (⟨0, Nat.two_pow_pos _⟩, x)).val &&& (cubbySize n_max - 1),
     Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)⟩
 
-private theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
+/-- Bit-masking `Fin (2 ^ b)` to `sOut ≤ b` low bits preserves `k`-wise independence. -/
+theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
     {b sOut k : ℕ} (hle : sOut ≤ b) {H : ι → X → Fin (2 ^ b)}
     (hh : IsKWiseIndependentHash k H) :
     IsKWiseIndependentHash k (fun t x =>
@@ -1374,7 +1395,9 @@ private theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
   funext t x
   exact Fin.ext (Nat.and_two_pow_sub_one_eq_mod (H t x).val sOut)
 
-private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
+/-- Conditioned `(Seed 0, Seed 1) → Seed 2` two-stage wrapper reducing `KickSeedPrefix`
+concentration to bottom-table density. -/
+theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (hk : kDeg ≤ kIndepKick n_max)
@@ -1443,7 +1466,8 @@ private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       (isKWiseIndependentHash_mask_le hsix_le_b hh_raw)
   · simp [Set.preimage, hp01]
 
-private theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Limb-count admissibility `5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above `kickThreshold c`. -/
+theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
   have hm := log_ge_of_kickThreshold hth
   have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by
@@ -1456,7 +1480,8 @@ private theorem kIndep_mul_le {c n_max k : ℕ} (hth : kickThreshold c ≤ n_max
   rw [cubbySize_eq_slabScale_pow]
   exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hk)).trans (mConc_mul_le_kIndepKick hth)
 
-private theorem card_le_mul_nMax_of_cubbyLoad_le {c U n_max M : ℕ}
+/-- Derives global `#Z ≤ M * n_max` from per-cubby load bound `≤ M * cubbySize n_max`. -/
+theorem card_le_mul_nMax_of_cubbyLoad_le {c U n_max M : ℕ}
     (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (Z : Finset (Fin U))
     (hcub : ∀ (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)),
@@ -1511,7 +1536,8 @@ private theorem sum_sPrefLoad {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max
   exact (Finset.card_eq_sum_card_fiberwise (f := keyFn) (s := Z) (t := Finset.univ)
     fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _)).symm
 
-private theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- In the tiny-universe edge case `keyBits U < bWhp + cubbyExp + 2`, `sPrefLoad ≤ 2`. -/
+theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : keyBits U < SuccinctWhp.bWhp n_max + cubbyExp n_max + 2)
     (θ : KickSeedPrefix c U n_max 32) (S : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))

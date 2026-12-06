@@ -1240,6 +1240,7 @@ public import CslibFrontier.DataStructure.FenwickTree.Lowbit
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.MultivariateCoefficients
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.BitLaw
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Seeded
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
@@ -9995,6 +9996,7 @@ public import CslibFrontier.Probability.MarkovChain.Coloring.Ratio
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexFibers
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltZ2Conc
 public import CslibFrontier.GameTheory.Congestion.PLS
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
