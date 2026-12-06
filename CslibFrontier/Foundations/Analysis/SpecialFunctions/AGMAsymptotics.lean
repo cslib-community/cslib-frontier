@@ -45,7 +45,7 @@ the closed forms that the Landen chains of the extremal-length development produ
 * [DLMF, sections 19.8 and 19.12][DLMF]
 -/
 
-@[expose] public section
+public section
 
 open Filter Topology Real
 
