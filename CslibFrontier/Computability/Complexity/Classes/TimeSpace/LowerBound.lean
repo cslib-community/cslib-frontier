@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger, Vhalan Anandarajah
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
@@ -41,6 +44,10 @@ virtual-padding argument of [Arora and Barak, §5.4][AroraBarak09].
 
 ## Main results
 
+* `Cslib.Complexity.mem_SigmaTwoTIME_of_paddedRun`: the speedup for a machine on a long input whose
+  symbols are cheap to compute from the instance.
+* `Cslib.Complexity.not_NTIME_linear_subset_DTIME_of_speedup`: such a speedup for padded
+  nondeterministic time rules out a fast deterministic simulation of nondeterministic linear time.
 * `Cslib.Complexity.not_NTIME_linear_subset_TISP`: the rational-exponent time–space separation,
   including the time exponent `6 / 5` and space exponent `1 / 5`.
 * `Cslib.Complexity.exists_not_NTIME_linear_subset_TISP_rpow`: the sub-`√2` real-exponent
@@ -194,6 +201,60 @@ private theorem symbolBudget_le {a : ℕ} (c : ℕ) (ha : 0 < a) :
   simp only [symbolBudget, length_encNat_eq_size]
   exact (Nat.mul_le_mul hlen hs).trans_eq (by ring)
 
+/-- **The speedup on a long virtual input.** Let `M` compute the bit `g x` from an input `ι x` of
+length `O(n ^ a)`, where `n` is the length of `x`, within time `O(n ^ (2 u))` and work space
+`O(n ^ v)`, and let a symbol of `ι x` be computable from `x` and its position within time and space
+`O(n ^ D)`. Then `{x | g x}` is in `Σ₂TIME(n ^ (u + v + D))`: the square root of the time, times the
+space and the cost of a symbol. -/
+theorem mem_SigmaTwoTIME_of_paddedRun {k : ℕ} {State : Type} [Finite State]
+    {M : Turing.MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
+    {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G N Kt Ks a u v D : ℕ} (hD : 0 < D)
+    (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D)
+    (hN : ∀ x, (ι x).length ≤ N * (x.length + 1) ^ a)
+    (hT : ∀ x, T x ≤ Kt * (x.length + 1) ^ (2 * u))
+    (hS : ∀ x, S x ≤ Ks * (x.length + 1) ^ v) :
+    {x | g x = true} ∈ SigmaTwoTIME encBits (fun n => (n + 1) ^ (u + v + D)) := by
+  obtain ⟨DN, hDN⟩ := exists_size_sq_bound N a
+  obtain ⟨DT, hDT⟩ := exists_size_sq_bound Kt (2 * u)
+  refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (T := T) (S := S)
+    hM (ComputableInO.of_eq (f := id) (encMid := encBits) fun _ => rfl)
+    hlook hlookEq (L := fun x => G * (x.length + 1) ^ D) hL ?_
+  let K := Ks + 1 + G + DN + DT
+  refine ⟨(Kt + 1) * K, fun x => ?_⟩
+  let n := x.length + 1
+  let U := n ^ u
+  let W := n ^ (v + D)
+  have hflat : 1 ≤ U := Nat.one_le_pow _ _ (Nat.succ_pos x.length)
+  have hroot : (T x).sqrt + 1 ≤ (Kt + 1) * U := by
+    have ht' : T x ≤ (Kt * U) ^ 2 := by
+      rw [mul_pow, ← pow_mul, Nat.mul_comm u 2]
+      exact (hT x).trans (Nat.mul_le_mul_right _ (Nat.le_self_pow two_ne_zero Kt))
+    have hsqrt := Nat.sqrt_le_sqrt ht'
+    rw [Nat.sqrt_eq'] at hsqrt
+    nlinarith
+  have hW (d : ℕ) (hd : d ≤ v + D) : n ^ d ≤ W := Nat.pow_le_pow_right (Nat.succ_pos x.length) hd
+  have hw1 : n ≤ W := (pow_one n).symm ▸ hW 1 (by omega)
+  have hspace := (hS x).trans (Nat.mul_le_mul_left Ks (hW v (by omega)))
+  have hlen := (hDN x.length (ι x).length (hN x)).trans (Nat.mul_le_mul_left DN hw1)
+  have htlen := (hDT x.length (T x) (hT x)).trans (Nat.mul_le_mul_left DT hw1)
+  have hlook' := Nat.mul_le_mul_left G (hW D (by omega))
+  have hsum : S x + x.length + G * n ^ D + ((ι x).length.size + 1) ^ 2 +
+      ((T x).size + 1) ^ 2 ≤ K * W := by
+    dsimp [K]
+    nlinarith [show x.length ≤ W from (Nat.le_succ x.length).trans hw1]
+  simp only [encBits_apply]
+  calc
+    _ ≤ ((Kt + 1) * U) * (K * W) := Nat.mul_le_mul hroot hsum
+    _ = ((Kt + 1) * K) * n ^ (u + v + D) := by
+      dsimp [U, W]
+      rw [Nat.add_assoc, pow_add]
+      ring
+    _ ≤ _ := Nat.le_add_right _ _
+
 private theorem pad_and_speedup {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 < q)
     (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r)
     (simulates : NTIME encBits id ⊆ TISP encBits t s) {m : ℕ} (hm : 0 < m) :
@@ -238,49 +299,46 @@ private theorem pad_and_speedup {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 
   have hS (x : List Bool) : S x ≤ Ks * (x.length + 1) ^ (2 * m * r) :=
     charge_clock hq (by dsimp [a]; ring) (hN x) (hs _) c'
   obtain ⟨G, hG⟩ := symbolBudget_le c ha
-  obtain ⟨DN, hDN⟩ := exists_size_sq_bound (2 * c + 3) a
-  obtain ⟨DT, hDT⟩ := exists_size_sq_bound Kt (2 * (m * p))
   rw [hAeq]
-  refine mem_SigmaTwoTIME_of_virtualRun (ι := input) (T := T) (S := S)
-    hrun (ComputableInO.of_eq (f := id) (encMid := encBits) fun _ => rfl)
-    (paddedSymbol_inO c a) (fun x j _ => paddedSymbol_eq c a x j)
-    (L := fun x => 2 * G * (x.length + 1) ^ 2) (fun x j hj => ?_) ?_
-  · have h := hG x j hj
-    exact (Nat.add_le_add h h).trans_eq (by ring)
-  · let K := Ks + 1 + 2 * G + DN + DT
-    refine ⟨(Kt + 1) * K, fun x => ?_⟩
-    let N := x.length + 1
-    let U := N ^ (m * p)
-    let W := N ^ (2 * m * r + 2)
-    have hflat : 1 ≤ U := Nat.one_le_pow _ _ (Nat.succ_pos x.length)
-    have hroot : (T x).sqrt + 1 ≤ (Kt + 1) * U := by
-      have ht' : T x ≤ (Kt * U) ^ 2 := by
-        rw [mul_pow, ← pow_mul, Nat.mul_comm (m * p) 2]
-        exact (hT x).trans (Nat.mul_le_mul_right _ (Nat.le_self_pow two_ne_zero Kt))
-      have hsqrt := Nat.sqrt_le_sqrt ht'
-      rw [Nat.sqrt_eq'] at hsqrt
-      nlinarith
-    have hW (d : ℕ) (hd : d ≤ 2 * m * r + 2) : N ^ d ≤ W :=
-      Nat.pow_le_pow_right (Nat.succ_pos x.length) hd
-    have hw1 : N ≤ W := (pow_one N).symm ▸ hW 1 (by omega)
-    have hw2 := hW 2 (by omega)
-    have hspace := (hS x).trans (Nat.mul_le_mul_left Ks (hW (2 * m * r) (by omega)))
-    have hlen := (hDN x.length (input x).length ((Nat.le_succ _).trans (hN x))).trans
-      (Nat.mul_le_mul_left DN hw1)
-    have htlen := (hDT x.length (T x) (hT x)).trans (Nat.mul_le_mul_left DT hw1)
-    have hlook := Nat.mul_le_mul_left (2 * G) hw2
-    have hsum : S x + x.length + 2 * G * N ^ 2 + ((input x).length.size + 1) ^ 2 +
-        ((T x).size + 1) ^ 2 ≤ K * W := by
-      dsimp [K]
-      nlinarith [show x.length ≤ W from (Nat.le_succ x.length).trans hw1]
-    simp only [encBits_apply, id_eq]
-    calc
-      _ ≤ ((Kt + 1) * U) * (K * W) := Nat.mul_le_mul hroot hsum
-      _ = ((Kt + 1) * K) * N ^ (m * p + 2 * m * r + 2) := by
-        dsimp [U, W]
-        rw [Nat.add_assoc, pow_add]
-        ring
-      _ ≤ _ := Nat.le_add_right _ _
+  exact mem_SigmaTwoTIME_of_paddedRun hrun (paddedSymbol_inO c a)
+    (fun x j _ => paddedSymbol_eq c a x j) (G := 2 * G) two_pos
+    (fun x j hj => (Nat.add_le_add (hG x j hj) (hG x j hj)).trans_eq (by ring))
+    (fun x => (Nat.le_succ _).trans (hN x)) hT hS
+
+/-- **A speedup rules out a fast deterministic simulation.** Let `0 < q ≤ p` with
+`p ^ 2 + 2 * p * r < 2 * q ^ 2` and `t(n) ^ q ≤ C (n + 1) ^ p`, and let nondeterministic time
+`O(n ^ (2 q m))` be in `Σ₂TIME(n ^ (m p + 2 m r + D))` for every `m > 0`. Then nondeterministic
+linear time is not in `DTIME t`: under such a simulation the slowdown brings the `Σ₂` machine back
+to nondeterministic time with a smaller exponent, against the nondeterministic time hierarchy. -/
+theorem not_NTIME_linear_subset_DTIME_of_speedup {t : ℕ → ℕ} {p q r C D : ℕ}
+    (hq : 0 < q) (hqp : q ≤ p) (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2)
+    (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p)
+    (speedup : ∀ m, 0 < m → NTIME encBits (fun n => (n + 1) ^ (2 * q * m)) ⊆
+      SigmaTwoTIME encBits (fun n => (n + 1) ^ (m * p + 2 * m * r + D))) :
+    ¬ NTIME encBits id ⊆ DTIME encBits t := by
+  intro simulates
+  let k := p * D + 1
+  let e := (p + 2 * r) * k + D
+  have hp : 0 < p := hq.trans_le hqp
+  have he : 0 < e :=
+    (Nat.mul_pos (show 0 < p + 2 * r by omega) (Nat.succ_pos _)).trans_le (Nat.le_add_right _ _)
+  have hqe : 1 ≤ q * e := Nat.mul_pos hq he
+  have hpe : 1 ≤ p * e := Nat.mul_pos hp he
+  have hmul := Nat.mul_le_mul_right k (show p * (p + 2 * r) + 1 ≤ 2 * q ^ 2 by nlinarith)
+  have hlt : p * e < 2 * q * (q * k) := by
+    dsimp [e, k] at hmul ⊢
+    nlinarith
+  have hspeed := speedup (q * k) (Nat.mul_pos hq (Nat.succ_pos _))
+  have hround : q * k * p + 2 * (q * k) * r + D ≤ q * e := by
+    have : D ≤ q * D := Nat.le_mul_of_pos_left _ hq
+    dsimp [e]
+    nlinarith
+  have hslow := SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow simulates ht hq hqe
+    (Nat.mul_le_mul_right e hqp) (show q * e * p ≤ p * e * q from le_of_eq (by ring))
+  have hmono := SigmaTwoTIME_mono (enc := encBits) fun n =>
+    Nat.pow_le_pow_right (Nat.succ_pos n) hround
+  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow hpe hlt).not_superset
+    (hspeed.trans (Set.Subset.trans hmono hslow))
 
 /-- **Time–space lower bound for nondeterministic linear time.** For positive `q ≤ p`, if
 `p ^ 2 + 2 * p * r < 2 * q ^ 2`, then deterministic multitape machines with time
@@ -289,30 +347,9 @@ languages. The rational exponents are expressed as inequalities between natural 
 theorem not_NTIME_linear_subset_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ}
     (hq : 0 < q) (hqp : q ≤ p) (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2)
     (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) :
-    ¬ NTIME encBits id ⊆ TISP encBits t s := by
-  intro simulates
-  let k := 2 * p + 1
-  let e := (p + 2 * r) * k + 2
-  have he : 0 < e := by dsimp [e]; omega
-  have hp : 0 < p := hq.trans_le hqp
-  have hqe : 1 ≤ q * e := Nat.mul_pos hq he
-  have hpe : 1 ≤ p * e := Nat.mul_pos hp he
-  have hmul := Nat.mul_le_mul_right k (show p * (p + 2 * r) + 1 ≤ 2 * q ^ 2 by nlinarith)
-  have hlt : p * e < 2 * q * (q * k) := by
-    dsimp [e, k] at hmul ⊢
-    nlinarith
-  have hspeed := pad_and_speedup hq ht hs simulates (m := q * k)
-    (Nat.mul_pos hq (by dsimp [k]; omega))
-  have hround : q * k * p + 2 * (q * k) * r + 2 ≤ q * e := by
-    dsimp [e]
-    nlinarith
-  have hslow := SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow
-    (simulates.trans TISP_subset_DTIME) ht hq hqe (Nat.mul_le_mul_right e hqp)
-    (show q * e * p ≤ p * e * q from le_of_eq (by ring))
-  have hmono := SigmaTwoTIME_mono (enc := encBits) fun n =>
-    Nat.pow_le_pow_right (Nat.succ_pos n) hround
-  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow hpe hlt).not_superset
-    (hspeed.trans (Set.Subset.trans hmono hslow))
+    ¬ NTIME encBits id ⊆ TISP encBits t s := fun simulates =>
+  not_NTIME_linear_subset_DTIME_of_speedup hq hqp hgap ht
+    (fun _ hm => pad_and_speedup hq ht hs simulates hm) (simulates.trans TISP_subset_DTIME)
 
 private theorem natFloor_rpow_pow_le {c : ℝ} {p q : ℕ} (hq : 0 < q) (hc : c ≤ (p : ℝ) / q)
     (n : ℕ) : ⌊(n : ℝ) ^ c⌋₊ ^ q ≤ (n + 1) ^ p := by
@@ -330,16 +367,13 @@ private theorem natFloor_rpow_pow_le {c : ℝ} {p q : ℕ} (hq : 0 < q) (hc : c 
     exact (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans
       (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity))
 
-/-- **Sub-`√2` time–space lower bound for nondeterministic linear time.** For every real exponent
-`c < √2`, there is a positive real exponent `d > 0` such that deterministic multitape machines
-with time `O(n ^ c)` and work space `O(n ^ d)` cannot simulate all nondeterministic linear-time
-languages. This is the nondeterministic-linear-time form corresponding to the `n ^ (√2 - ε)`
-bound of [LiptonViglas1999] (see also [AroraBarak09], §5.4); transferring the bound to SAT
-requires a quasi-linear-size Cook–Levin reduction. -/
-theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
-    ∃ d : ℝ, 0 < d ∧
-      ¬ NTIME encBits id ⊆
-        TISP encBits (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
+/-- Rational exponents for a real exponent below `√2`: there are `0 < q ≤ p` with
+`p ^ 2 + 2 * p < 2 * q ^ 2` such that `⌊n ^ c⌋ ^ q ≤ (n + 1) ^ p` and `⌊n ^ (1 / q)⌋ ^ q ≤ n + 1`
+for all `n`. -/
+theorem exists_nat_exponents_of_lt_sqrt_two {c : ℝ} (hc : c < Real.sqrt 2) :
+    ∃ p q : ℕ, 0 < q ∧ q ≤ p ∧ p ^ 2 + 2 * p * 1 < 2 * q ^ 2 ∧
+      (∀ n : ℕ, ⌊(n : ℝ) ^ c⌋₊ ^ q ≤ 1 * (n + 1) ^ p) ∧
+        ∀ n : ℕ, ⌊(n : ℝ) ^ ((1 : ℝ) / q)⌋₊ ^ q ≤ 1 * (n + 1) ^ 1 := by
   have h1sqrt : (1 : ℝ) < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
   obtain ⟨p, q, hq, hlo, hhi⟩ :=
     exists_nat_div_nat_btwn ((zero_le_one : (0 : ℝ) ≤ 1).trans (le_max_left 1 c))
@@ -371,13 +405,22 @@ theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
       exact mul_div_mul_right (p : ℝ) (q : ℝ) (by positivity)
     rw [hdiv]
     exact (le_max_right 1 c).trans hlo.le
-  refine ⟨(1 : ℝ) / Q, by positivity,
-    not_NTIME_linear_subset_TISP (p := P) (q := Q) (r := 1) (Ct := 1) (Cs := 1)
-      hQ hQP hgap ?_ ?_⟩
-  · intro n
-    simpa only [one_mul] using natFloor_rpow_pow_le hQ hc_le n
-  · intro n
-    simpa only [one_mul, pow_one] using
+  refine ⟨P, Q, hQ, hQP, hgap, fun n => ?_, fun n => ?_⟩
+  · simpa only [one_mul] using natFloor_rpow_pow_le hQ hc_le n
+  · simpa only [one_mul, pow_one] using
       natFloor_rpow_pow_le (p := 1) hQ (show (1 : ℝ) / Q ≤ (1 : ℕ) / (Q : ℝ) by simp) n
+
+/-- **Sub-`√2` time–space lower bound for nondeterministic linear time.** For every real exponent
+`c < √2`, there is a positive real exponent `d > 0` such that deterministic multitape machines
+with time `O(n ^ c)` and work space `O(n ^ d)` cannot simulate all nondeterministic linear-time
+languages. This is the nondeterministic-linear-time form corresponding to the `n ^ (√2 - ε)`
+bound of [LiptonViglas1999] (see also [AroraBarak09], §5.4). The bound for `SAT` is
+`Cslib.Complexity.exists_not_SAT_mem_TISP_rpow`. -/
+theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
+    ∃ d : ℝ, 0 < d ∧
+      ¬ NTIME encBits id ⊆
+        TISP encBits (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
+  obtain ⟨p, q, hq, hqp, hgap, ht, hs⟩ := exists_nat_exponents_of_lt_sqrt_two hc
+  exact ⟨1 / q, by positivity, not_NTIME_linear_subset_TISP hq hqp hgap ht hs⟩
 
 end Cslib.Complexity
