@@ -16,8 +16,6 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Acce
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
