@@ -197,4 +197,3 @@ theorem card_success_mul_pow_le [Fintype K] (stored : Cell → Module.Dual K V)
   exact Nat.pow_le_pow_right (Fintype.card_pos (α := K)) (hrank S hS)
 
 end Cslib.DataStructure.Linear
-

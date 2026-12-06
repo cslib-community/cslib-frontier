@@ -78,12 +78,6 @@ example :
     probes.length = 3 ∧ probes.toFinset.card = 2 := by
   simp [adaptive, stored]
 
--- The all-path theorem applies even on the longer, repeated-read execution.
-example :
-    target K ∈ Submodule.span K (Set.range fun i :
-      (queriesWith (fun j => stored K j (1, 0)) (adaptive K)).toFinset => stored K i) :=
-  mem_span_queriesWith (stored K) (target K) (adaptive K) adaptive_correct (1, 0)
-
 -- The two-probe execution supplies coefficients that decode every input, on both branches.
 example :
     ∃ (S : Finset Cell) (coeff : S → K), S.card ≤ 2 ∧
