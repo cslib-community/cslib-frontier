@@ -3736,6 +3736,7 @@ public import CslibFrontier.Computability.Complexity.Classes.FPRAS
 public import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous
 public import CslibFrontier.GameTheory.FairDivision.SelfridgeConway
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchParameters
+public import CslibFrontier.Computability.Complexity.Classes.Measure.Supermartingale
 public import CslibFrontier.Algorithms.Lean.Knapsack.PolyTime
 public import CslibFrontier.GameTheory.Network.Contagion
 public import CslibFrontier.Algorithms.Lean.BellmanFord.Basic
