@@ -109,7 +109,7 @@ theorem eval_verifySeeded_true_le {σ : Type} [Fintype σ] [Nonempty σ]
   rw [Fintype.card_fin, PMF.toOuterMeasure_map_apply] at h
   rw [eval_verifySeeded, ← PMF.toOuterMeasure_apply_singleton,
     PMF.toOuterMeasure_map_apply]
-  convert h using 2
+  convert h using 3
   ext seed
   simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq,
     checkBlock_eq_true_iff]

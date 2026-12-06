@@ -34,8 +34,8 @@ verifier is in `CslibFrontier.Algorithms.Lean.Freivalds.SmallBias`.
 
 ## Main results
 
-* `Cslib.Probability.abs_mul_prob_forall_mulVec_eq_sub_one_le_of_smallBias`: the sharp,
-  division-free deviation bound, including zero trials and rank zero.
+* `Cslib.Probability.abs_mul_prob_forall_mulVec_eq_sub_one_le_of_smallBias`: the division-free
+  deviation bound, including zero trials and rank zero.
 * `Cslib.Probability.prob_forall_mulVec_eq_le_of_smallBias`: the acceptance-probability bound.
 -/
 
@@ -52,6 +52,7 @@ variable {m n κ : Type*} [Finite m] [Fintype n] [Fintype κ]
 private theorem bit_eq_bitEquiv_symm (b : Bool) : (bit b : ZMod 2) = bitEquiv.symm b := by
   cases b <;> simp
 
+omit [Fintype n] [DecidableEq n] in
 private theorem sum_bit_rows_ne_zero {r : ℕ} {c : Fin r → n → ZMod 2}
     (hc : LinearIndependent (ZMod 2) c) {S : Finset (Fin r)} (hS : S.Nonempty) :
     (∑ i ∈ S, fun j => bitEquiv (c i j)) ≠ 0 := by
@@ -59,7 +60,8 @@ private theorem sum_bit_rows_ne_zero {r : ℕ} {c : Fin r → n → ZMod 2}
   have hz' : ∑ i ∈ S, c i = 0 := by
     funext j
     have h := congrArg bitEquiv.symm (congrFun hz j)
-    simpa only [Finset.sum_apply, map_sum, RingEquiv.symm_apply_apply, Pi.zero_apply, map_zero] using h
+    simpa only [Finset.sum_apply, map_sum, RingEquiv.symm_apply_apply, Pi.zero_apply,
+      map_zero] using h
   obtain ⟨i, hi⟩ := hS
   have h := linearIndependent_iff'.mp hc S (fun _ => (1 : ZMod 2))
     (by simpa only [one_smul] using hz') i hi
