@@ -14,17 +14,17 @@ public import CslibFrontier.Languages.Electrical.FracNSpur
 An ordinary `module` client (no `import all`) of `CslibFrontier.Languages.Electrical.FracNSpur`
 on a small synthetic plan: references `1000` and `980`, modulus bound `10`, VCO error `50`,
 threshold `300`, divider `4` below `1000` and `1` from `1000` to `5000`, and the bad offsets
-`(0, 300)`. The plan is made up for this test. The client unfolds `distMul`, `OffsetBand.Mem`,
-`IsBadOffset`, `FracNPlan.Outcome`, `FracNPlan.SpurFree` and `FracNPlan.SpurForced`, and runs the
-checker on `good`, `bad` and `undecided` cells for the rule after the output divider and at the
-VCO.
+`(0, 300)`. The plan is made up for this test. The client unfolds `Cslib.distMul`,
+`OffsetBand.Mem`, `IsBadOffset`, `FracNPlan.Outcome`, `FracNPlan.SpurFree` and
+`FracNPlan.SpurForced`, and runs the checker on `good`, `bad` and `undecided` cells for the rule
+after the output divider and at the VCO.
 -/
 
 public section
 
 namespace FracNSpurModule
 
-open Cslib.Electrical
+open Cslib Cslib.Electrical
 
 /-- The synthetic plan, with the rule after the output divider. -/
 def oplan : FracNPlan where
@@ -44,11 +44,11 @@ def bad : List OffsetBand := [⟨0, 300, false⟩]
 
 /-! ### Unfolding the semantic definitions -/
 
-example : distMul 2300 1000 = 300 := by
+example : distMul (2300 : ℚ) 1000 = 300 := by
   unfold distMul
   norm_num [round_eq]
 
-example : distMul 2000 1000 = 0 := by
+example : distMul (2000 : ℚ) 1000 = 0 := by
   rw [distMul]
   norm_num
 

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Round
+public import CslibFrontier.Foundations.Algebra.Order.Round
 public import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.Qify
 
@@ -21,7 +21,7 @@ frequency band, gives the output `x / D`; a requested output `f` asks for `x = D
 is close to, but not at, an integer multiple of `r`, the fractional modulator produces an
 *integer-boundary spur* at the offset
 
-  `δ = dist(x, r ℤ)`  (`Cslib.Electrical.distMul`)
+  `δ = dist(x, r ℤ)`  (`Cslib.distMul`, in `CslibFrontier.Foundations.Algebra.Order.Round`)
 
 from the carrier. The output divider divides the spur's phase deviation, not its offset, so the
 offset is the same at the output. A plan may carry two references and a rule that **toggles**
@@ -56,7 +56,8 @@ outside it.
 
 ## Main definitions
 
-* `Cslib.Electrical.distMul`: the distance from `x` to the nearest integer multiple of `r`.
+* `Cslib.Electrical.distEnclosure`: integer bounds on `Cslib.distMul x r` for `x` in an integer
+  interval.
 * `Cslib.Electrical.FracNPlan`: divider bands, two references, the toggle threshold, the domain
   of the rule, the modulus bound and the two error bounds.
 * `Cslib.Electrical.FracNPlan.Outcome`: the final spur offsets that the rule admits for a
@@ -79,78 +80,7 @@ public section
 
 namespace Cslib.Electrical
 
-/-! ### Distance to the nearest multiple -/
-
-/-- The distance `dist(x, r ℤ)` from `x` to the nearest integer multiple of `r`. -/
-@[expose] def distMul (x r : ℚ) : ℚ := |x - r * round (x / r)|
-
-section distMul
-
-variable {x y r : ℚ}
-
-private lemma sub_mul_eq (hr : 0 < r) (n : ℤ) : x - r * n = r * (x / r - n) := by
-  field_simp
-
-theorem distMul_nonneg : 0 ≤ distMul x r := abs_nonneg _
-
-/-- The nearest multiple is at least as close as any multiple `k r`. -/
-theorem distMul_le_abs (hr : 0 < r) (k : ℤ) : distMul x r ≤ |x - k * r| := by
-  rw [distMul, sub_mul_eq hr, mul_comm (k : ℚ) r, sub_mul_eq hr, abs_mul, abs_mul]
-  exact mul_le_mul_of_nonneg_left (round_le _ _) (abs_nonneg _)
-
-theorem distMul_le_half (hr : 0 < r) : distMul x r ≤ r / 2 := by
-  rw [distMul, sub_mul_eq hr, abs_mul, abs_of_pos hr]
-  have := abs_sub_round (x / r)
-  nlinarith
-
-/-- Between consecutive multiples `k r ≤ x ≤ (k + 1) r`, the distance is the distance to the
-nearer one. -/
-theorem min_le_distMul (hr : 0 < r) (k : ℤ) (h₁ : k * r ≤ x) (h₂ : x ≤ (k + 1) * r) :
-    min (x - k * r) ((k + 1) * r - x) ≤ distMul x r := by
-  rw [distMul]
-  set n := round (x / r)
-  rcases le_or_gt n k with hn | hn
-  · have : (n : ℚ) * r ≤ k * r := mul_le_mul_of_nonneg_right (by exact_mod_cast hn) hr.le
-    rw [abs_of_nonneg (by nlinarith)]
-    exact (min_le_left _ _).trans (by nlinarith)
-  · have hn' : (k : ℚ) + 1 ≤ n := by exact_mod_cast hn
-    have : ((k : ℚ) + 1) * r ≤ n * r := mul_le_mul_of_nonneg_right hn' hr.le
-    rw [abs_of_nonpos (by nlinarith)]
-    exact (min_le_right _ _).trans (by nlinarith)
-
-/-- The distance is `1`-Lipschitz in `x`. -/
-theorem distMul_le_distMul_add (hr : 0 < r) : distMul x r ≤ distMul y r + |x - y| := by
-  calc distMul x r ≤ |x - round (y / r) * r| := distMul_le_abs hr _
-    _ ≤ |y - r * round (y / r)| + |x - y| := by
-        rw [mul_comm]
-        calc |x - r * round (y / r)| = |(x - y) + (y - r * round (y / r))| := by ring_nf
-          _ ≤ |x - y| + |y - r * round (y / r)| := abs_add_le _ _
-          _ = _ := add_comm _ _
-
-/-- **Granularity.** A nonzero distance of a point `(N + F / M) r` of the fractional grid with
-modulus `M` is at least `r / M`. -/
-theorem div_le_distMul_of_grid (hr : 0 < r) {N F : ℤ} {M : ℕ} (hM : 0 < M)
-    (hx : x = r * (N + F / M)) (h0 : distMul x r ≠ 0) : r / M ≤ distMul x r := by
-  have hM' : (0 : ℚ) < M := by exact_mod_cast hM
-  set n := round (x / r)
-  have hxr : x / r - n = ((F + (N - n) * M : ℤ) : ℚ) / M := by
-    rw [hx]; push_cast; field_simp; ring
-  have hd : distMul x r = r * (|((F + (N - n) * M : ℤ) : ℚ)| / M) := by
-    rw [distMul, sub_mul_eq hr, abs_mul, abs_of_pos hr, hxr, abs_div, abs_of_pos hM']
-  rw [hd] at h0 ⊢
-  have hz : (F + (N - n) * M : ℤ) ≠ 0 := by
-    intro hz; apply h0; rw [hz]; simp
-  have h1 : (1 : ℚ) ≤ |((F + (N - n) * M : ℤ) : ℚ)| := by
-    rw [← Int.cast_abs]; exact_mod_cast Int.one_le_abs hz
-  rw [div_eq_mul_one_div r]
-  exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right h1 hM'.le) hr.le
-
-/-- Scaling both arguments scales the distance. -/
-theorem distMul_mul_left {c : ℚ} (hc : 0 < c) : distMul (c * x) (c * r) = c * distMul x r := by
-  rw [distMul, distMul, mul_div_mul_left _ _ hc.ne', mul_assoc, ← mul_sub, abs_mul,
-    abs_of_pos hc]
-
-end distMul
+/-! ### Integer enclosure of the distance to the nearest multiple -/
 
 /-- Integer endpoints `(lo', hi')` of an interval that contains `distMul x r` for every rational
 `x ∈ [lo, hi]` (for even `r > 0`): exact when `[lo, hi]` lies in one half-period
@@ -172,8 +102,6 @@ theorem distEnclosure_spec {r lo hi : ℤ} {x : ℚ} (hr : 0 < r) (h2 : 2 ∣ r)
   simp only [distEnclosure]
   set k := lo / r
   have hk₁ : (k : ℚ) * r ≤ lo := by exact_mod_cast Int.ediv_mul_le lo hr.ne'
-  have hk₂ : (lo : ℚ) < ((k : ℚ) + 1) * r := by
-    exact_mod_cast Int.lt_ediv_add_one_mul_self lo hr
   have hmin := fun (h : x ≤ ((k : ℚ) + 1) * r) => min_le_distMul hrq k (hk₁.trans hlo) h
   have hupk := distMul_le_abs (x := x) hrq k
   have hupk1 := distMul_le_abs (x := x) hrq (k + 1)
