@@ -7146,6 +7146,7 @@ public import CslibFrontier.Computability.PCP.Completeness
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric.Tuple
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
+public import CslibFrontier.Algorithms.Sorting.NonDominated.OrdinalRankSort
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Extension
