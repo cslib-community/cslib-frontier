@@ -175,12 +175,11 @@ public theorem exists_timedTranscriptRound :
     hround c d q saved start rows prior hread hdecoder hfields hrows hpos hready
   let finish (bits : List Bool) :=
     finishRoundClockOn timed.clock ((staged bits).withState (none : Option Unit))
-  let post (p : Cfg K Bool Q input) :=
-    finishRoundClockOn timed.clock (p.withState (none : Option Unit))
   let source := Config.emptyOracleEquiv.symm (before.withState (some round.initial))
-  have hseq := haltsWithin_runList_seq_ofDeterministic clocks source hnon hhalt post fun p _ =>
-    let v := viewCfg timed.clock (p.withState (none : Option Unit))
-    ((runsBetween_finishRoundClock v).extendTapes timed.clock).1
+  have hseq := haltsWithin_runList_perm_seq_ofDeterministic clocks source hnon hhalt hperm finish
+    (fun bits _ =>
+      let v := viewCfg timed.clock ((staged bits).withState (none : Option Unit))
+      ((runsBetween_finishRoundClock v).extendTapes timed.clock).1)
   have flags (bits) (hb : bits ∈ BitString.enumList n) :
       (finish bits).workTapePos (timed.clock 2) = ((consumed + 1 : ℕ) : ℤ) ∧
       ((finish bits).workTapeSymbols (timed.clock 3) ≠ none ↔
@@ -195,12 +194,7 @@ public theorem exists_timedTranscriptRound :
       (hword'.trans hword) (hhead'.trans hhead)
     simpa only [finish, finishRoundClockOn, embed_workTapePos_embed, embed_workTapeSymbols_embed,
       Cfg.workTapeSymbols, viewCfg, Cfg.withState, embed_workTapes_embed] using hc
-  refine ⟨staged, hseq.1, ?_, fun bits hb => (flags bits hb).1, hframe, ?_, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic clocks) source).tapes).Perm _
-    rw [hseq.2]
-    have hm := hperm.map (fun p => (post p).withState (none : Option (Q ⊕ Bool)))
-    rw [List.map_map] at hm
-    exact hm
+  refine ⟨staged, hseq.1, hseq.2, fun bits hb => (flags bits hb).1, hframe, ?_, ?_, ?_⟩
   · intro bits hb
     obtain ⟨houtput, preserved⟩ := hframe bits hb
     let start := (staged bits).withState (none : Option Unit)

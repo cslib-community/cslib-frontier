@@ -34,9 +34,9 @@ the pair `encProd enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Comp
 * `Cslib.Complexity.SolvesSearch R f`: a function `f : α → Option (List Bool)` *solves* `R` if
   `f a = some w` only for solutions `w` of `a`, and `f a = none` only when `a` has no solution.
 * `Cslib.Complexity.FPSearch`: the relations in `FNP` solved by a polynomial-time function, with
-  outputs encoded by `encOption encBits`. This is Papadimitriou's class `FP` of search problems
-  [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it from
-  the class of polynomial-time computable functions.
+  outputs encoded by `encSilentOption encBits`. This is Papadimitriou's class `FP` of search
+  problems [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it
+  from the class of polynomial-time computable functions.
 * `Cslib.Complexity.TFNP`: the *total* relations in `FNP`, those for which every instance has a
   solution [MegiddoPapadimitriou1991].
 
@@ -180,7 +180,7 @@ def FNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
 of search problems [Papadimitriou, Section 10.3][Papadimitriou94]. -/
 def FPSearch (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f}
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f}
 
 /-- The total search problems in `FNP` [Megiddo and Papadimitriou][MegiddoPapadimitriou1991]. -/
 def TFNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
@@ -195,7 +195,7 @@ theorem mem_FNP : R ∈ FNP enc ↔
   Iff.rfl
 
 theorem mem_FPSearch : R ∈ FPSearch enc ↔ R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f :=
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f :=
   Iff.rfl
 
 theorem mem_TFNP : R ∈ TFNP enc ↔ R ∈ FNP enc ∧ IsTotalSearch R := Iff.rfl

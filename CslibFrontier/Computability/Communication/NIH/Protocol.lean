@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Edward Lockhart
+Authors: Edward Lockhart, Karn Seth
 -/
 
 module
@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Streaming.MultiPass
 public import Cslib.Foundations.Data.BitString
 public import Cslib.Probability.PMF
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -27,7 +28,8 @@ and majority amplification are inherited directly from `Cslib.Communication.View
 
 This module provides the `leafSide`-form rectangle discrepancy method (`NIH.discrepancy_method`)
 and the reduction from `K`-part `p`-pass streaming algorithms to `K`-player NIH protocols
-(`NIH.fullStream`, `NIH.toNIHProtocol`, `NIH.depth_toNIHProtocol_le`, `NIH.run_toNIHProtocol`).
+(`NIH.fullStream`, `NIH.toNIHProtocol`, `NIH.depth_toNIHProtocol_le`, `NIH.run_toNIHProtocol`,
+`NIH.ecomplexity_le_of_multiPass_spaceLE`).
 
 ## Main definitions
 
@@ -43,6 +45,15 @@ and the reduction from `K`-part `p`-pass streaming algorithms to `K`-player NIH 
   `Cslib.Communication.NIH.run_toNIHProtocol`: a `p`-pass `b`-bit streaming algorithm over a
   `K`-part stream is simulated exactly by a `K`-player NIH protocol of depth at most
   `(p * K - 1) * b + 1`.
+* `Cslib.Communication.NIH.ecomplexity_le_of_multiPass_spaceLE`: `K`-player `p`-pass public-coin
+  streaming-to-NIH complexity bound
+  [BarYossefJayramKumarSivakumar2004, Section 3, proof of Theorem 3.1, pp. 708–709].
+
+## References
+
+* [Z. Bar-Yossef, T. S. Jayram, R. Kumar, and D. Sivakumar, *An information statistics approach to
+  data stream and communication complexity*, Section 3, proof of Theorem 3.1,
+  pp. 708–709][BarYossefJayramKumarSivakumar2004]
 -/
 
 public section
@@ -80,7 +91,7 @@ theorem discrepancy_method {ι : Type u} [DecidableEq ι] {X : ι → Type v}
 /-! ### Multi-Player Multi-Pass Streaming Simulation -/
 
 /-- Concatenation of `K` player stream chunks `part i (x i)`. -/
-def fullStream {K : ℕ} {X : Fin K → Type*} {α : Type*}
+@[expose] def fullStream {K : ℕ} {X : Fin K → Type*} {α : Type*}
     (part : ∀ i : Fin K, X i → List α) (x : ∀ i, X i) : List α :=
   (List.finRange K).flatMap fun i => part i (x i)
 
@@ -246,5 +257,38 @@ theorem run_toNIHProtocol {σ α β : Type*} {K : ℕ} {X : Fin K → Type*}
     omega
   have h := run_simTurns A henc hK part dec hm (p * K - 1) 0 h1
   simpa [toNIHProtocol] using h
+
+/-- **Multiparty `p`-pass streaming space bounds NIH communication (public coins)**
+[BarYossefJayramKumarSivakumar2004, Section 3, proof of Theorem 3.1, pp. 708–709]: if `μ` is a
+randomized `p`-pass (`p ≥ 1`) streaming algorithm with at most `b` bits of memory on streams of
+length at most `M` that decides `f x` with error at most `ε` on promise domain `D` from its output
+on `fullStream part x` (which has length at most `M` on `D`), then `f` has a `K`-player public-coin
+NIH protocol on `D` of error at most `ε` and depth at most `(p * K - 1) * b + 1`. -/
+theorem ecomplexity_le_of_multiPass_spaceLE {σ α β : Type*} {K : ℕ} {X : Fin K → Type*}
+    (μ : Cslib.Streaming.MultiPass.Randomized σ α β) (hK : 0 < K) {p M b : ℕ} (hp : 0 < p)
+    (hμ : μ.SpaceLE p M b) (part : ∀ i : Fin K, X i → List α) (D : Set (∀ i, X i))
+    (hm : ∀ x ∈ D, (fullStream part x).length ≤ M) (dec : β → Bool)
+    (f : (∀ i, X i) → Bool) {ε : ℝ}
+    (hf : ∀ x ∈ D, μ.errorProb p (fun _ y => dec y = f x) (fullStream part x) ≤ ε) :
+    ViewProtocol.PublicCoin.ecomplexity view ε (fun x z => f x = z) D ≤ (p * K - 1) * b + 1 := by
+  classical
+  let P : Cslib.Streaming.MultiPass σ α β → ViewProtocol X Bool := fun A =>
+    if h : A.SpaceLE p M b then toNIHProtocol A p M b h.choose hK part dec
+    else .output false
+  have hsol : ViewProtocol.PublicCoin.Solves view (μ.map P) ε (fun x z => f x = z) D :=
+    ViewProtocol.PublicCoin.solves_iff.mpr fun x hx => by
+      rw [ViewProtocol.PublicCoin.errorProb_eq, Probability.PMF.errorProb,
+        PMF.toOuterMeasure_map_apply]
+      refine (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+        (PMF.toOuterMeasure_mono _ fun A ⟨hA, hsupp⟩ => ?_)).trans (hf x hx)
+      have hs := hμ A hsupp
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, P, dite_eq_left hs] at hA ⊢
+      rwa [run_toNIHProtocol A hp hs.choose_spec hK part dec (hm x hx), eq_comm] at hA
+  have hdepth : ViewProtocol.PublicCoin.depth (μ.map P) ≤ ((p * K - 1) * b + 1 : ℕ) :=
+    ViewProtocol.PublicCoin.depth_le_iff.mpr fun q hq => by
+      obtain ⟨A, hA, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hq
+      simp only [P, dite_eq_left (hμ A hA)]
+      exact_mod_cast depth_toNIHProtocol_le A p M b _ hK part dec
+  exact (ViewProtocol.PublicCoin.ecomplexity_le_depth hsol).trans hdepth
 
 end Cslib.Communication.NIH

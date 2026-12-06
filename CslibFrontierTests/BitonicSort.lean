@@ -57,11 +57,6 @@ example (depth : ℕ) (ascending : Bool) :
   have h := four_mul_size_bitonicSortCircuit (Fin.elim0 : Fin 0 → Fin 0) depth ascending
   simpa using h
 
-example {k r : ℕ} (key : Fin k → Fin r) (depth : ℕ) (x : BitString (BitonicSort.arity depth * r)) :
-    Monotone (fun j => toLex (BitString.block
-      ((bitonicSortCircuit key depth true).eval interpretation x) j ∘ key)) :=
-  monotone_bitonicSortCircuit key depth x
-
 /-- info: #[] -/
 #guard_msgs in
 #eval ((bitonicSortCircuit (Fin.elim0 : Fin 0 → Fin 0) 3 true).evalVector

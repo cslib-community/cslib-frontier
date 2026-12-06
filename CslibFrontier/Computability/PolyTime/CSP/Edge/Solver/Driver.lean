@@ -55,7 +55,7 @@ private theorem poly_loop : ComputableInPolyTime
   polytime [loop]
 
 private theorem poly_output : ComputableInPolyTime output encState
-    (encOption (encList encBool)) := by
+    (encSilentOption (encList encBool)) := by
   fun_prop [output]
 
 private theorem start_good (input : EdgeForest.Input) (h : inputGuard input = true) :
@@ -83,7 +83,7 @@ raw explicit-table inputs. The proof constructs its full model checks, actual st
 list-funded unary clock internally; no optimizer, rank or runtime certificate is input. -/
 @[scoped fun_prop]
 theorem computableInPolyTime_safeImprove : ComputableInPolyTime safeImprove EdgeForest.encInput
-    (encOption (encList encBool)) := by
+    (encSilentOption (encList encBool)) := by
   have hb : ComputableInPolyTime (fun input : EdgeForest.Input => stateBudget input.body)
       EdgeForest.encInput encUnary :=
     computableInPolyTime_stateBudget.comp (by fun_prop)
@@ -105,7 +105,7 @@ theorem computableInPolyTime_safeImprove : ComputableInPolyTime safeImprove Edge
     generalize step^[2 * (CSP.occurrences input.body).length + 3]
       (⟨input, [], (CSP.occurrences input.body).length + 1, none⟩ : State) = final
     dsimp only
-    apply congrArg (encOption (encList encBool))
+    apply congrArg (encSilentOption (encList encBool))
     cases final.frames.isEmpty <;> [rfl; cases final.status <;> rfl]
   · simp [safeImprove, hg]
 

@@ -18,6 +18,7 @@ public import Mathlib.Data.ZMod.Units
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
@@ -478,16 +479,6 @@ theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
       (by fun_prop)) ?_
   ppt
-
-private theorem nat_pow_mod_eq_one_iff_zmod {m y t : ℕ} [Fact (1 < m)] :
-    y ^ t % m = 1 ↔ (y : ZMod m) ^ t = 1 := by
-  rw [← Nat.cast_pow, ← ZMod.natCast_mod]
-  constructor
-  · intro h
-    rw [h, Nat.cast_one]
-  · intro h
-    have hval := congrArg ZMod.val h
-    rwa [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] at hval
 
 private theorem pow_div_two_mod_eq_one_iff_isSquare {a y : ℕ} (ha : a.Prime) {u : (ZMod a)ˣ}
     (hy : (y : ZMod a) = (u : ZMod a)) :

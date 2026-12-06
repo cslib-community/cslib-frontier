@@ -55,7 +55,7 @@ example : Label.load (k := 1) NativeBlockCodec.code
 
 /-- Actual checked input and supplied metadata pay for the entire initialized replay state. -/
 example : ComputableInSpace (Label.load (k := 1) NativeBlockCodec.code)
-    Label.encArgs (encOption encConfig) (fun a => (Label.encArgs a).length) :=
+    Label.encArgs (encSilentOption encConfig) (fun a => (Label.encArgs a).length) :=
   Label.load_inSpace _
 
 end CslibFrontierTests.QueryReplayLoad
