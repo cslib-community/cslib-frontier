@@ -38,8 +38,6 @@ work via `realize`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.totalBTreeNodesWhp_le_n_max`:
-  `totalBTreeNodesWhp n_max ≤ n_max` whenever `whpThreshold c ≤ n_max`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_swarRankGen`,
   `realizes_splitFullNodeGen`, `realizes_readBTreeNodeGen`, `realizes_writeBTreeNodeGen`,
   `realizes_resetBTreeSliceGen`: parameter-free `Realizes .exact` certificates.
@@ -386,75 +384,6 @@ theorem wp_large_offTrieItems1 (h : whpThreshold c ≤ n_max) :
   simp [wpOffTrieItems1, mkWhpCoreParams, Nat.not_lt.mpr h]
 
 end ParamSimp
-
-/-- When `whpThreshold c ≤ n_max`, `16 * numBucketsWhp n_max ≤ n_max`. -/
-theorem sixteen_mul_numBuckets_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    16 * numBucketsWhp n_max ≤ n_max := by
-  have hL12 : 16 ≤ (slabScale n_max) ^ 12 := by
-    calc 16 ≤ (2 ^ 1) ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 :=
-        Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) (one_le_logLogFactor n_max)) 12
-  calc 16 * numBucketsWhp n_max
-      = numBucketsWhp n_max * 16 := Nat.mul_comm _ _
-    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ hL12
-    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
-
-/-- When `whpThreshold c ≤ n_max`, `totalBTreeNodesWhp n_max ≤ n_max`. -/
-theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    totalBTreeNodesWhp n_max ≤ n_max := by
-  have hm_ge : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
-  set m := Nat.log 2 n_max
-  set q := m / 1024
-  have hq_ge : 6400 ≤ q := by omega
-  have hm_lt_pow : m < 2 ^ (Nat.log 2 q + 11) := by
-    have hq_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two q
-    have hm_lt : m < (q + 1) * 1024 := by dsimp only [q]; omega
-    exact hm_lt.trans_le
-      ((Nat.mul_le_mul_right 1024 hq_lt).trans_eq (by rw [Nat.pow_add, Nat.pow_succ]; ring))
-  have hlog_m : Nat.log 2 m ≤ Nat.log 2 q + 10 :=
-    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by omega : m ≠ 0) hm_lt_pow)
-  have hn4 : 4 ≤ n_max :=
-    not_lt.mp fun h => absurd (hm_ge.trans (Nat.log_mono_right (Nat.le_of_lt_succ h))) (by decide)
-  have hell : logLogFactor n_max ≤ Nat.log 2 q + 12 := by
-    unfold logLogFactor
-    rw [max_eq_left hn4]
-    have hcl1 : Nat.clog 2 n_max ≤ m + 1 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-        (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-    have hcl2 : Nat.clog 2 (Nat.clog 2 n_max) ≤ Nat.log 2 m + 2 :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by rw [Nat.pow_succ]; omega)
-    omega
-  have hsq := Nat.mul_log_le_add_sq Nat.one_lt_two 80 q
-  have h80_ell : 80 * logLogFactor n_max ≤ 3 * q := by
-    calc 80 * logLogFactor n_max ≤ 80 * (Nat.log 2 q + 12) := Nat.mul_le_mul_left 80 hell
-      _ = 80 * Nat.log 2 q + 960 := by ring
-      _ ≤ (q + 80 ^ 2) + 960 := Nat.add_le_add_right hsq 960
-      _ ≤ 3 * q := by omega
-  have h25600 : 160 * (160 * logLogFactor n_max) ≤ m := by
-    calc 160 * (160 * logLogFactor n_max) = 320 * (80 * logLogFactor n_max) := by ring
-      _ ≤ 320 * (3 * q) := Nat.mul_le_mul_left 320 h80_ell
-      _ = 960 * q := by ring
-      _ ≤ 1024 * q := Nat.mul_le_mul_right q (by decide)
-      _ ≤ m := Nat.mul_div_le m 1024
-  have ht160 : 160 ≤ tMinWhp n_max :=
-    ((Nat.le_div_iff_mul_le (by have := one_le_logLogFactor n_max; positivity)).mpr h25600).trans
-      (le_max_right 2 _)
-  have hns_div : 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1) ≤
-    (slabScale n_max) ^ 12 / 4 := by
-    calc 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1)
-        ≤ 32 * (slabScale n_max) ^ 12 / 128 := Nat.div_le_div_left (by omega) (by decide)
-      _ = 32 * (slabScale n_max) ^ 12 / (32 * 4) := rfl
-      _ = (slabScale n_max) ^ 12 / 4 := Nat.mul_div_mul_left _ 4 (by decide)
-  have h4096 : 4096 ≤ (slabScale n_max) ^ 12 := by
-    calc 4096 = 2 ^ 12 := by decide
-      _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
-  have h3ns : 3 * nSliceWhp n_max ≤ (slabScale n_max) ^ 12 := by
-    dsimp only [nSliceWhp]; omega
-  calc totalBTreeNodesWhp n_max
-      = numBucketsWhp n_max * (3 * nSliceWhp n_max) := by unfold totalBTreeNodesWhp; ring
-    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ h3ns
-    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
 
 namespace WhpLargeEnv
 

@@ -427,7 +427,7 @@ namespace Netlist
 
 variable {c : Netlist}
 
-/-- `c.branch b` is the branch at position `b`. -/
+/-- `Netlist.branch` at a position of the list is the branch there. -/
 theorem branch_eq (b : Fin c.branches.length) : c.branch b = c.branches.get b := by
   simp [branch, List.getD_eq_getElem?_getD]
 
