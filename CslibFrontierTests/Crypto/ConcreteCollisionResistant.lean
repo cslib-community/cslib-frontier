@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Repeat
 import Mathlib.Tactic.NormNum
 
@@ -39,7 +38,6 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.ConcreteCollisionResistant
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
 
 /-- Concrete resource predicate bounding output pair lengths on `n`-bit keys, requiring `module`
 exposure of finder definitions to discharge `hadmit` directly. -/

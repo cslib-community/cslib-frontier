@@ -257,8 +257,8 @@ theorem not_succWithin_collisionGame_twoPow {Resource : Type*}
 `half_le_succProbability_birthdayCollisionFinder` ([BonehShoup2023], §8.3, Lemma 8.2, p. 294):
 no `Game.SuccWithin` bound `ε n r < 1 / 2` can hold when `(Within, r)` admits
 `birthdayCollisionFinder H msgLen (fun m => ⌈2 * √(2 ^ ℓ m)⌉₊ + 1)` at parameter `n`,
-`100 * 2 ^ ℓ n ≤ 2 ^ msgLen n`, and `n`-bit keys map `msgLen n`-bit inputs to `ℓ n`-bit valid
-digests. -/
+`100 * 2 ^ ℓ n ≤ 2 ^ msgLen n`, `valid n` accepts every `msgLen n`-bit input, and `n`-bit keys
+map them to `ℓ n`-bit digests. -/
 theorem not_succWithin_collisionGame_of_birthday {Resource : Type*}
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool} {ℓ msgLen : ℕ → ℕ}
     {Within : ℕ → Resource → CollisionFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
