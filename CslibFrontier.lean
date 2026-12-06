@@ -12598,6 +12598,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
 public import CslibFrontier.Computability.PCP.GapTheorem
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Thin
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryPrefix
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Classes
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Converse
 public import CslibFrontier.Foundations.Combinatorics.SoulesPermanent

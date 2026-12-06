@@ -8,25 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
-public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
-public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
@@ -35,11 +25,19 @@ import CslibFrontier.Tactic.PPT
 
 Lifts `Protocols.SigmaProtocol.equalPlaintexts` ([BonehShoup2023], Example 20.2, pp. 825–826) to a
 computational family over `PrimeOrderGroupFamily`, transferring completeness, efficient
-verification, efficient special soundness, and computational special HVZK directly from
-`PrimeOrderGroupFamily.chaumPedersenProbFamily` via `LanguageReduction.Efficient`, instantiating
-`FiatShamirNIZK` in the random-oracle model for both the ideal and fair-coin provers, and proving
-word-level re-encryption + honest-proof indistinguishability under `DDH` over a
-`DecodablePrimeOrderGroupFamily`.
+verification, efficient special soundness, and computational special HVZK (Definition 20.6,
+Section 20.4.2, p. 840) directly from `PrimeOrderGroupFamily.chaumPedersenProbFamily` via
+`LanguageReduction.Efficient` (with the `2 / 2 ^ n` strict-PPT fair-coin relaxation vs exact
+Definition 19.5(ii)).
+
+The file also proves concrete single-instance ROM `FiatShamirNIZK` steps toward
+[BonehShoup2023], Theorems 20.2 and 20.3 (completeness, plus concrete query-bounded zero-knowledge
+and false-statement soundness steps using the uncertified `OracleComp` simulator `nizkSimProve`
+and uncertified rewinding extractors; asymptotic Definitions 20.4–20.5 remain open in `#5293` and
+`#5767`), and an original (not cited from `[BonehShoup2023]`) word-level ElGamal re-encryption and
+interactive honest-verifier proof indistinguishability theorem under `DDH` over
+`DecodablePrimeOrderGroupFamily` (sampling a fresh challenge `c ← sampleExp n d`, not a
+Fiat–Shamir hash).
 
 ## Main definitions
 
@@ -62,43 +60,65 @@ word-level re-encryption + honest-proof indistinguishability under `DDH` over a
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsSimulator`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsSimulateWord`: word-level algorithms and
   extractor/simulator realizations.
-* `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsSimCoinSource`: statement-independent
+* `Cslib.Crypto.Protocols.SigmaProtocol.equalPlaintextsSimCoinSource`: statement-independent
   simulator coin source for `FiatShamirNIZK`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WordEqualPlaintextsReencryptGuessInput`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.encWordEqualPlaintextsReencryptGuessInput`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WordEqualPlaintextsReencryptAdversary`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.reencryptHonestProof`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.reencryptSimProof`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.equalPlaintextsReencryptRealGame`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.equalPlaintextsReencryptSimGame`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.equalPlaintextsReencryptToDDH`: word-level
-  re-encryption + honest-proof security experiment and `DDH` reduction.
+  re-encryption + interactive honest-verifier proof experiment and `DDH` reduction.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsProbFamily_complete`,
   `Cslib.Crypto.PrimeOrderGroupFamily.efficientVerifier_equalPlaintextsProb`,
   `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialSoundness_equalPlaintextsProb`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_equalPlaintexts_ideal`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_transcript_equalPlaintextsProbFamily_simulator`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_chvzkGame_equalPlaintextsProbFamily_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_equalPlaintexts`: interactive
-  completeness, polynomial-time verification/extraction, and `2 / 2 ^ n` / Attack Game 20.4
-  computational special HVZK transferred from `chaumPedersenProbFamily`.
-* In `Cslib.Crypto.PrimeOrderGroupFamily`:
-  * `equalPlaintextsProbFamily_fiatShamirNIZK_complete`,
-  * `equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le`,
-  * `equalPlaintexts_succProbability_fiatShamirNIZKPokGame_le`,
-  * `equalPlaintexts_succProbability_fiatShamirNIZKRealExtGameOn_le_of_false`:
-  ROM Fiat–Shamir NIZK completeness, adaptive multi-theorem zero knowledge (including the fair-coin
-  prover), ROM proof-of-knowledge extraction, and adaptive false-statement soundness.
+  completeness, polynomial-time verification/extraction, and `2 / 2 ^ n` / Attack Game 20.4 /
+  Definition 20.6 computational special HVZK transferred from `chaumPedersenProbFamily`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsProbFamily_fiatShamirNIZK_complete`:
+  lazy-ROM Fiat–Shamir NIZK completeness for the fair-coin prover.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPT_equalPlaintextsReencryptToDDH`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_equalPlaintextsReencrypt_le_ddh`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.equalPlaintextsReencrypt`: under `DDH`, no
-  uniform strict-PPT adversary distinguishes a re-encrypted ciphertext paired with an honest
-  fair-coin proof from an independent random ciphertext pair paired with a simulated proof.
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.equalPlaintextsReencrypt` (**original**):
+  under `DDH`, no uniform strict-PPT adversary distinguishes a re-encrypted ciphertext paired with
+  an interactive honest-verifier fair-coin proof (`c ← sampleExp n d`) from an independent random
+  ciphertext pair paired with a simulated proof.
+
+## Ideal-sampling steps
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_equalPlaintexts_ideal`: statistical
+  special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
+  `advantage_chvzkGame_equalPlaintextsProbFamily_le`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_equalPlaintexts_ideal`:
+  computational special HVZK against the ideal-nonce prover `equalPlaintextsFamily`, consumed by
+  `computationalSpecialHVZK_equalPlaintexts`.
+
+## Steps toward Theorems 20.2 and 20.3
+
+* In `Cslib.Crypto.Protocols.SigmaProtocol`:
+  * `equalPlaintexts_unpredictableCommitments`,
+  * `equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le`,
+  * `equalPlaintexts_succProbability_fiatShamirNIZKRealExtGameOn_le_of_false`;
+  and in `Cslib.Crypto.PrimeOrderGroupFamily`:
+  * `equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le`:
+  concrete single-instance query-bounded ROM zero-knowledge and false-statement soundness steps
+  using the uncertified `OracleComp` simulator `nizkSimProve` (`linearSimulate`, not
+  `equalPlaintextsSimulator`) and uncertified rewinding extractors; the asymptotic Theorems 20.2
+  and 20.3 (Definitions 20.4–20.5) remain open in `#5293` and `#5767`.
 
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 19.4, 19.5.2, 20.2, 20.3.3–20.3.5, and 20.4.2, and
-  Example 20.2 (pp. 825–826).
+  Version 0.6][BonehShoup2023], Sections 19.4 (Definitions 19.3–19.5, pp. 772–774), 19.5.2
+  (Theorem 19.10, pp. 777–778), 20.2, 20.3.2–20.3.5 (Definitions 20.4–20.5 and Theorems 20.2–20.3),
+  and 20.4.2 (Attack Game 20.4 and Definition 20.6, p. 840), and Example 20.2 (pp. 825–826).
 -/
 
 public section
@@ -107,6 +127,124 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM Protocols Protocols.SigmaProtocol Interactive OracleComp
 open scoped ENNReal NNReal
+
+namespace Protocols.SigmaProtocol
+
+section FiatShamirROM
+
+/-- Unpredictability of `equalPlaintexts` commitments: since `r ↦ (r • g, r • pk)` is injective
+whenever `g ≠ 0`, every commitment pair has probability at most `1 / q`. -/
+theorem equalPlaintexts_unpredictableCommitments {q : ℕ} [Fact q.Prime] {G C : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0) :
+    (equalPlaintexts ι g).UnpredictableCommitments (equalPlaintextsRelation g) (q : ℝ≥0)⁻¹ := by
+  intro β y hxy t
+  rcases y with ⟨u, ct₀, ct₁⟩
+  have hinj : ∀ (x : ZMod q) (s : G × G × G),
+      ((LinearMap.toSpanSingleton (ZMod q) G g).prod
+        (LinearMap.toSpanSingleton (ZMod q) G s.1)) x = s.2 →
+      Function.Injective ((LinearMap.toSpanSingleton (ZMod q) G g).prod
+        (LinearMap.toSpanSingleton (ZMod q) G s.1)) := fun _ _ _ r₁ r₂ h =>
+    smul_left_injective (ZMod q) hg (Prod.mk.inj h).1
+  simpa [equalPlaintexts, chaumPedersen, SigmaProtocol.comap, equalPlaintextsTriple,
+    ZMod.card] using
+    linear_unpredictableCommitments_of_injective _ Prod.snd ι hinj β
+      (equalPlaintextsTriple (u, ct₀, ct₁)) (Prod.ext hxy.1 hxy.2) t
+
+/-- Statement-independent simulator coin source for `equalPlaintexts`, requiring no finiteness
+on the group carrier `G`. -/
+@[expose] noncomputable def equalPlaintextsSimCoinSource {q : ℕ} [NeZero q] {G C : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [Fintype C] [Nonempty C]
+    (ι : C ↪ ZMod q) (g : G) :
+    SimCoinSource (G × (G × G) × (G × G)) (G × G) C (ZMod q)
+      (fun y c =>
+        linearSimulate
+          (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
+            (LinearMap.toSpanSingleton (ZMod q) G s.1))
+          Prod.snd ι (equalPlaintextsTriple y) c) where
+  Coins := C × ZMod q
+  coins := PMF.uniformOfFintype (C × ZMod q)
+  eval
+    | (c, z), (u, (v₀, e₀), (v₁, e₁)) =>
+      ((z • g - ι c • (v₀ - v₁), z • u - ι c • (e₀ - e₁)), c, z)
+  map_eval y := by
+    rcases y with ⟨u, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩
+    rw [← Probability.PMF.uniformOfFintype_prod]
+    simp only [pmf_norm, simulateConversation, linearSimulate, equalPlaintextsTriple]
+    rfl
+
+/-- Concrete query-bounded step toward [BonehShoup2023], Theorem 20.3, eq. (20.9) (not the cited
+asymptotic niZK theorem, Definition 20.5, which remains open in `#5293`/`#5767`): single-instance
+adaptive multi-theorem ROM zero-knowledge bound `Qp * (Qp + Qro) / q` for `equalPlaintexts` when
+`g ≠ 0`, using the uncertified `OracleComp` simulator `nizkSimProve` (`linearSimulate`, not
+`equalPlaintextsSimulator`). -/
+theorem equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le {q : ℕ} [Fact q.Prime]
+    {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
+    {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0)
+    (valid : ZMod q → G × (G × G) × (G × G) → Bool)
+    (hvalid : ∀ β y, valid β y = true → equalPlaintextsRelation g β y)
+    {D : OracleComp (NIZKDistinguisherSpec (ZMod q) (G × (G × G) × (G × G)) (G × G) C (ZMod q))
+      Bool}
+    {Qp Qro : ℕ} (hD : NIZKCallBounded D Qp Qro) :
+    (Game.advantage
+      (fiatShamirNIZKRealGame (equalPlaintexts ι g) valid D)
+      (fiatShamirNIZKSimGame (fun y c =>
+        linearSimulate
+          (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
+            (LinearMap.toSpanSingleton (ZMod q) G s.1))
+          Prod.snd ι (equalPlaintextsTriple y) c) valid D) : ℝ) ≤
+      Qp * (Qp + Qro) / q := by
+  simpa only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast,
+    div_eq_mul_inv] using NNReal.coe_le_coe.mpr
+      (advantage_fiatShamirNIZKRealGame_simGame_le hvalid equalPlaintexts_specialHVZK
+        (equalPlaintexts_unpredictableCommitments (ι := ι) hg) hD)
+
+/-- Concrete query-bounded step toward [BonehShoup2023], Theorem 20.2 (not the cited asymptotic
+soundness theorem, Definition 20.4, which remains open in `#5293`/`#5767`): single-instance adaptive
+false-statement ROM soundness bound `Qp * (Qp + Qro) / q + (Qro + 1) / |C|` for `equalPlaintexts`
+when `q` is prime and `g` generates `G`, using the uncertified rewinding extractor and uncertified
+`OracleComp` simulator `nizkSimProve` (`linearSimulate`, not `equalPlaintextsSimulator`). -/
+theorem equalPlaintexts_succProbability_fiatShamirNIZKRealExtGameOn_le_of_false {q : ℕ}
+    [Fact q.Prime] {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    [Fintype C] [Nonempty C] {ι : C ↪ ZMod q} {g : G}
+    (hg : Function.Surjective fun β : ZMod q => β • g)
+    (valid : ZMod q → G × (G × G) × (G × G) → Bool)
+    (hvalid : ∀ β y, valid β y = true → equalPlaintextsRelation g β y)
+    {admissible : G × (G × G) × (G × G) → Bool}
+    (hfalse : ∀ u ct₀ ct₁, admissible (u, ct₀, ct₁) = true →
+      ¬ ∃ (m : G) (β₀ β₁ : ZMod q),
+        ct₀ = (β₀ • g, β₀ • u + m) ∧ ct₁ = (β₁ • g, β₁ • u + m))
+    {A : NIZKSimProver (ZMod q) (G × (G × G) × (G × G)) (G × G) C (ZMod q)} {Qp Qro : ℕ}
+    (hA : A.CallBounded Qp Qro) :
+    (Game.succProbability
+      (fiatShamirNIZKRealExtGameOn admissible (equalPlaintexts ι g) valid A) : ℝ) ≤
+      Qp * (Qp + Qro) / q + (Qro + 1) / Fintype.card C := by
+  by_cases hgne : g = 0
+  · have hall : ∀ x : G, x = 0 := fun x => by obtain ⟨β, rfl⟩ := hg x; simp [hgne]
+    have hadm : ∀ y, admissible y = false := by
+      rintro ⟨u, ct₀, ct₁⟩
+      cases h : admissible (u, ct₀, ct₁)
+      · rfl
+      · exact False.elim (hfalse u ct₀ ct₁ h ⟨0, 0, 0,
+          Prod.ext (by simp [hall _]) (by simp [hall _]),
+          Prod.ext (by simp [hall _]) (by simp [hall _])⟩)
+    have hzero :
+        (Game.succProbability
+          (fiatShamirNIZKRealExtGameOn admissible (equalPlaintexts ι g) valid A) : ℝ) = 0 := by
+      simp [fiatShamirNIZKRealExtGameOn, hadm, Game.succProbability]
+    rw [hzero]
+    positivity
+  · simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using
+      succProbability_fiatShamirNIZKRealExtGameOn_le_of_false hvalid
+        equalPlaintexts_specialSoundness equalPlaintexts_specialHVZK
+        (equalPlaintexts_unpredictableCommitments (ι := ι) hgne)
+        (equalPlaintextsSimCoinSource ι g)
+        (fun ⟨u, ct₀, ct₁⟩ hadm β hrel =>
+          hfalse u ct₀ ct₁ hadm ((exists_equalPlaintextsRelation_iff hg u ct₀ ct₁).mp ⟨β, hrel⟩))
+        hA
+
+end FiatShamirROM
+
+end Protocols.SigmaProtocol
 
 namespace PrimeOrderGroupFamily
 
@@ -160,27 +298,6 @@ enc_structure encWordEqualPlaintextsProof : WordEqualPlaintextsProof where
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Word subtraction `x - y = x + (q - 1) • y` over `PrimeOrderGroupFamily`. -/
-@[expose] def wordSub (d : F.Desc) (x y : List Bool) : List Bool :=
-  F.add (d, x, F.smul (d, F.order d - 1, y))
-
-private theorem wordSub_encode (d : F.Desc) (a b : F.Carrier d) :
-    F.wordSub d (F.encode d a) (F.encode d b) = F.encode d (a - b) := by
-  have hcast : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    have hpos : 0 < F.order d := (F.prime_order d).pos
-    rw [Nat.cast_sub hpos, CharP.cast_eq_zero, zero_sub, Nat.cast_one]
-  simp only [wordSub, F.smul_encode, F.add_encode, hcast, neg_smul, one_smul, sub_eq_add_neg]
-
-/-- Word subtraction `wordSub` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_wordSub {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {x y : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime x enc encBits) (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.wordSub (d a) (x a) (y a)) enc encBits := by
-  have hsub : ComputableInPolyTime (fun a => F.order (d a) - 1) enc encNat :=
-    ComputableInPolyTime.binary_sub' (F.computableInPolyTime_order_comp hd) (.const 1)
-  unfold wordSub
-  fun_prop
-
 /-- Statement embedding for `equalPlaintexts` over `F`, factoring through
 `encWordEqualPlaintextsStatement`. -/
 def encEqualPlaintextsStatement (d : F.Desc) :
@@ -203,11 +320,6 @@ def encEqualPlaintextsStatement (d : F.Desc) :
       (F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))
       (F.Carrier i.2 × F.Carrier i.2) (ZMod (F.order i.2)) (ZMod (F.order i.2)) :=
   (F.chaumPedersenFamily i).comap (fun β _ => β) equalPlaintextsTriple
-
-/-- `F.equalPlaintextsFamily i` agrees definitionally with `SigmaProtocol.equalPlaintexts`. -/
-theorem equalPlaintextsFamily_eq (i : ℕ × F.Desc) :
-    F.equalPlaintextsFamily i =
-      equalPlaintexts (Function.Embedding.refl _) (F.generator i.2) := rfl
 
 /-- Fair-coin equal-plaintexts Sigma protocol family over `F`, defined as `comap` of
 `chaumPedersenProbFamily` along `equalPlaintextsTriple`. -/
@@ -276,11 +388,6 @@ theorem equalPlaintextsTripleWord_realized (i : ℕ × F.Desc)
 theorem equalPlaintextsProbFamily_complete (i : ℕ × F.Desc) :
     (F.equalPlaintextsProbFamily i).Complete (equalPlaintextsRelation (F.generator i.2)) :=
   (F.chaumPedersenProbFamily_complete i).comap fun _ _ h => h
-
-/-- Ideal-nonce completeness for `equalPlaintextsFamily` on `equalPlaintextsRelation`. -/
-theorem equalPlaintextsFamily_complete (i : ℕ × F.Desc) :
-    (F.equalPlaintextsFamily i).Complete (equalPlaintextsRelation (F.generator i.2)) :=
-  equalPlaintexts_complete
 
 /-- Fair-coin commitment sampler for `equalPlaintextsProbFamily`. -/
 @[expose] noncomputable def equalPlaintextsCommit (i : ℕ × F.Desc) (β : ZMod (F.order i.2))
@@ -421,7 +528,7 @@ theorem eval_equalPlaintextsSimulateWord (i : ℕ × F.Desc)
   exact F.eval_chaumPedersenSimulateWord i (equalPlaintextsTriple y) c
 
 /-- `equalPlaintextsSimulateWord` is uniform strict PPT. -/
-theorem isPPTOn_equalPlaintextsSimulateWord :
+@[program_certificate] theorem isPPTOn_equalPlaintextsSimulateWord :
     IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBits encBits))
       (encProd encBits encBits) F.equalPlaintextsSimulateWord := by
   have heq : F.equalPlaintextsSimulateWord = fun p =>
@@ -450,8 +557,10 @@ theorem simulatorRealizedBy_equalPlaintextsSimulator :
       F.equalPlaintextsSimulator (fun i => 1 / 2 ^ i.1) :=
   fun i y c => F.simulatorRealizedBy_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step: **efficient special HVZK** of `equalPlaintextsFamily` transferred via
-`EfficientSpecialHVZK.comap`. -/
+/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
+19.10 / Definition 19.5(ii) special HVZK: transfers `efficientSpecialHVZK_chaumPedersen_ideal`
+against the ideal-nonce prover `equalPlaintextsFamily` via `EfficientSpecialHVZK.comap`. Consumed by
+`advantage_chvzkGame_equalPlaintextsProbFamily_le`. -/
 theorem efficientSpecialHVZK_equalPlaintexts_ideal :
     EfficientSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
@@ -473,8 +582,10 @@ theorem accepts_equalPlaintextsSimulator (i : ℕ × F.Desc)
       {tz | (F.equalPlaintextsFamily i).Accepts y tz.1 c tz.2} = 1 :=
   F.accepts_chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
-/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`: computational
-special HVZK for the ideal-nonce prover `equalPlaintextsFamily` with zero acceptance error. -/
+/-- Ideal-sampling step toward `computationalSpecialHVZK_equalPlaintexts`, not the cited Theorem
+19.10 / Definition 20.6 computational special HVZK: runs against the ideal-nonce prover
+`equalPlaintextsFamily` with zero acceptance error. Consumed by
+`computationalSpecialHVZK_equalPlaintexts`. -/
 theorem computationalSpecialHVZK_equalPlaintexts_ideal (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.equalPlaintextsFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
@@ -502,22 +613,12 @@ private theorem closeTo_transcript_equalPlaintextsFamily (i : ℕ × F.Desc)
     (c : ZMod (F.order i.2)) :
     CloseTo ((F.equalPlaintextsFamily i).transcript β y c)
       ((F.equalPlaintextsProbFamily i).transcript β y c) (1 / 2 ^ i.1 : ℝ≥0) := by
-  have hlhs : (F.equalPlaintextsFamily i).transcript β y c =
-      (PMF.uniformOfFintype (ZMod (F.order i.2))).map
-        fun r => ((r • F.generator i.2, r • y.1), r + c • β) := by
-    simp only [equalPlaintextsFamily, SigmaProtocol.comap_transcript, chaumPedersenFamily,
-      chaumPedersen]
-    rw [linear_transcript]
-    rfl
-  have hrhs : (F.equalPlaintextsProbFamily i).transcript β y c =
-      ((ProbComp.eval (F.sampleExp i.1 i.2)).map (Nat.cast : ℕ → ZMod (F.order i.2))).map
-        fun r => ((r • F.generator i.2, r • y.1), r + c • β) := by
-    simp only [equalPlaintextsProbFamily, SigmaProtocol.transcript, SigmaProtocol.comap,
-      chaumPedersenProbFamily, linearProbFamily, linearProbCommit, ProbComp.eval_map,
-      PMF.map_comp, Function.comp_def, LinearMap.prod_apply]
-    rfl
-  rw [hlhs, hrhs]
-  exact (F.closeTo_uniform_sampleExp i.1 i.2).map _
+  simp only [equalPlaintextsFamily, equalPlaintextsProbFamily, SigmaProtocol.comap_transcript]
+  exact F.closeTo_transcript_linearProbFamily
+    (fun i (s : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2) =>
+      (LinearMap.toSpanSingleton (ZMod (F.order i.2)) (F.Carrier i.2) (F.generator i.2)).prod
+        (LinearMap.toSpanSingleton (ZMod (F.order i.2)) (F.Carrier i.2) s.1))
+    (fun _ => Prod.snd) (fun _ => Function.Embedding.refl _) i β (equalPlaintextsTriple y) c
 
 /-- Attack Game 20.4 advantage bound `≤ 2 / 2 ^ n` between `equalPlaintextsProbFamily` and
 `equalPlaintextsSimulator` against every adversary (including unbounded ones). -/
@@ -550,8 +651,11 @@ theorem advantage_chvzkGame_equalPlaintextsProbFamily_le {σ : Type} (setup : �
     push_cast
     ring
 
-/-- **Computational special HVZK of `equalPlaintextsProbFamily`** (Definition 20.6) with exact
-zero acceptance error over any setup law. -/
+/-- **Computational special HVZK of `equalPlaintextsProbFamily`** ([BonehShoup2023],
+Example 20.2, pp. 825–826, with Definition 20.6, Section 20.4.2, p. 840): relaxes exact special
+HVZK (Definition 19.5(ii), impossible for strict-PPT fair-coin provers when `q` is not a power of
+two) to the `2 / 2 ^ n` fair-coin transcript deviation against `equalPlaintextsSimulator`, with zero
+acceptance error over any setup law. -/
 theorem computationalSpecialHVZK_equalPlaintexts (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.equalPlaintextsProbFamily
       (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
@@ -564,74 +668,10 @@ theorem computationalSpecialHVZK_equalPlaintexts (setup : ℕ → PMF F.Desc) :
       simpa only [one_div_pow] using
         F.closeTo_transcript_equalPlaintextsFamily (n, d) β y c⟩
 
-/-! ### Fiat–Shamir ROM NIZK completeness, zero-knowledge, extraction, and soundness -/
+/-! ### Fair-coin Fiat–Shamir ROM NIZK completeness and concrete zero-knowledge step -/
 
-section FiatShamirROM
-
-open Protocols.ROMSignature
-
-/-- Unpredictability of `equalPlaintexts` commitments: since `r ↦ (r • g, r • pk)` is injective
-whenever `g ≠ 0`, every commitment pair has probability at most `1 / q`. -/
-theorem equalPlaintexts_unpredictableCommitments {q : ℕ} [Fact q.Prime] {G C : Type}
-    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0) :
-    (equalPlaintexts ι g).UnpredictableCommitments (equalPlaintextsRelation g) (q : ℝ≥0)⁻¹ := by
-  classical
-  have hq : (q : ℝ≥0) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
-  intro x y _ t
-  have hmap : ((equalPlaintexts ι g).commit x y).map Prod.fst =
-      (PMF.uniformOfFintype (ZMod q)).map fun r : ZMod q => (r • g, r • y.1) := by
-    simp only [equalPlaintexts, SigmaProtocol.comap, chaumPedersen, linear, PMF.map_comp]
-    rfl
-  have hinj : Function.Injective fun r : ZMod q => (r • g, r • y.1) := fun r₁ r₂ h =>
-    smul_left_injective (ZMod q) hg (Prod.mk.inj h).1
-  rw [ENNReal.coe_inv hq, ENNReal.coe_natCast, hmap, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype,
-    ZMod.card]
-  calc ((Finset.univ.filter (· ∈ (fun r : ZMod q => (r • g, r • y.1)) ⁻¹' {t})).card : ℝ≥0∞) *
-        (q : ℝ≥0∞)⁻¹
-      ≤ 1 * (q : ℝ≥0∞)⁻¹ := by
-        gcongr
-        exact_mod_cast Finset.card_le_one.mpr fun a ha b hb => hinj (by simp_all)
-    _ = (q : ℝ≥0∞)⁻¹ := one_mul _
-
-/-- Statement-independent simulator coin source for `equalPlaintexts`, requiring no finiteness
-on the group carrier `G`. -/
-@[expose] noncomputable def equalPlaintextsSimCoinSource {q : ℕ} [NeZero q] {G C : Type}
-    [AddCommGroup G] [Module (ZMod q) G] [Fintype C] [Nonempty C]
-    (ι : C ↪ ZMod q) (g : G) :
-    SimCoinSource (G × (G × G) × (G × G)) (G × G) C (ZMod q)
-      (fun y c =>
-        linearSimulate
-          (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-            (LinearMap.toSpanSingleton (ZMod q) G s.1))
-          Prod.snd ι (equalPlaintextsTriple y) c) where
-  Coins := C × ZMod q
-  coins := PMF.uniformOfFintype (C × ZMod q)
-  eval
-    | (c, z), (u, (v₀, e₀), (v₁, e₁)) =>
-      ((z • g - ι c • (v₀ - v₁), z • u - ι c • (e₀ - e₁)), c, z)
-  map_eval y := by
-    rcases y with ⟨u, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩
-    rw [← Probability.PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, simulateConversation, linearSimulate, equalPlaintextsTriple]
-    rfl
-
-/-- Perfect completeness of `equalPlaintexts` Fiat–Shamir NIZK proofs in the lazy ROM. -/
-theorem equalPlaintexts_fiatShamirNIZK_complete {q : ℕ} [NeZero q] {G C : Type}
-    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
-    {ι : C ↪ ZMod q} {g : G} {β : ZMod q} {y : G × (G × G) × (G × G)}
-    (hxy : equalPlaintextsRelation g β y) (cache : List (((G × (G × G) × (G × G)) × (G × G)) × C)) :
-    (do
-      let coins ← (equalPlaintexts ι g).commit β y
-      let (prf, cache') ←
-        (interpret (oracle C) (fiatShamirNIZKProve (equalPlaintexts ι g) β y coins)).run cache
-      let (acc, _) ←
-        (interpret (oracle C) (fiatShamirNIZKVerify (equalPlaintexts ι g) y prf)).run cache'
-      return acc) = PMF.pure true :=
-  fiatShamirNIZK_complete equalPlaintexts_complete hxy cache
-
-/-- Perfect completeness of fair-coin `equalPlaintextsProbFamily` Fiat–Shamir NIZK proofs in the
-lazy ROM. -/
+/-- Single-instance lazy-ROM completeness for fair-coin `equalPlaintextsProbFamily` Fiat–Shamir
+NIZK proofs. -/
 theorem equalPlaintextsProbFamily_fiatShamirNIZK_complete (i : ℕ × F.Desc)
     {β : ZMod (F.order i.2)}
     {y : F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2)}
@@ -640,35 +680,12 @@ theorem equalPlaintextsProbFamily_fiatShamirNIZK_complete (i : ℕ × F.Desc)
       (F.Carrier i.2 × F.Carrier i.2)) × (F.Carrier i.2 × F.Carrier i.2)) × ZMod (F.order i.2))) :
     (do
       let coins ← (F.equalPlaintextsProbFamily i).commit β y
-      let (prf, cache') ← (interpret (oracle (ZMod (F.order i.2)))
+      let (prf, cache') ← (interpret (ROMSignature.oracle (ZMod (F.order i.2)))
         (fiatShamirNIZKProve (F.equalPlaintextsProbFamily i) β y coins)).run cache
-      let (acc, _) ← (interpret (oracle (ZMod (F.order i.2)))
+      let (acc, _) ← (interpret (ROMSignature.oracle (ZMod (F.order i.2)))
         (fiatShamirNIZKVerify (F.equalPlaintextsProbFamily i) y prf)).run cache'
       return acc) = PMF.pure true :=
   fiatShamirNIZK_complete (F.equalPlaintextsProbFamily_complete i) hxy cache
-
-/-- Adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q` for `equalPlaintexts`
-when `g ≠ 0`. -/
-theorem equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le {q : ℕ} [Fact q.Prime]
-    {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
-    {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0)
-    (valid : ZMod q → G × (G × G) × (G × G) → Bool)
-    (hvalid : ∀ β y, valid β y = true → equalPlaintextsRelation g β y)
-    {D : OracleComp (NIZKDistinguisherSpec (ZMod q) (G × (G × G) × (G × G)) (G × G) C (ZMod q))
-      Bool}
-    {Qp Qro : ℕ} (hD : NIZKCallBounded D Qp Qro) :
-    (Game.advantage
-      (fiatShamirNIZKRealGame (equalPlaintexts ι g) valid D)
-      (fiatShamirNIZKSimGame (fun y c =>
-        linearSimulate
-          (fun s : G × G × G => (LinearMap.toSpanSingleton (ZMod q) G g).prod
-            (LinearMap.toSpanSingleton (ZMod q) G s.1))
-          Prod.snd ι (equalPlaintextsTriple y) c) valid D) : ℝ) ≤
-      Qp * (Qp + Qro) / q := by
-  simpa only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast,
-    div_eq_mul_inv] using NNReal.coe_le_coe.mpr
-      (advantage_fiatShamirNIZKRealGame_simGame_le hvalid equalPlaintexts_specialHVZK
-        (equalPlaintexts_unpredictableCommitments (ι := ι) hg) hD)
 
 private theorem closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily (i : ℕ × F.Desc)
     (valid : ZMod (F.order i.2) →
@@ -680,56 +697,45 @@ private theorem closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily (i : �
     CloseTo (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
       (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
       ((Qp * (1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  have hstep :
-      ∀ (q : (ZMod (F.order i.2) ×
-          (F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))) ⊕
-          ((F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2)) ×
-            (F.Carrier i.2 × F.Carrier i.2)))
-        (cache : List (((F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) ×
-          (F.Carrier i.2 × F.Carrier i.2)) × (F.Carrier i.2 × F.Carrier i.2)) ×
-          ZMod (F.order i.2))),
-        CloseTo
-          (nizkRealHandler (F.equalPlaintextsProbFamily i) valid q cache)
-          (nizkRealHandler (F.equalPlaintextsFamily i) valid q cache)
-          ((Sum.elim (fun _ => 1) (fun _ => 0) q : ℕ) * ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞)) := by
-    rintro (⟨β, y⟩ | yt) cache
-    · simp only [Sum.elim_inl, Nat.cast_one, one_mul]
-      by_cases hv : valid β y = true
-      · simp only [nizkRealHandler, hv, ↓reduceIte, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure]
-        have hc :
-            CloseTo ((F.equalPlaintextsProbFamily i).commit β y)
+  simpa [fiatShamirNIZKRealGame, runWith_eq_run_interpret, ← PMF.bind_pure_comp,
+      Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ENNReal.coe_mul,
+      ENNReal.coe_natCast, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one,
+      ENNReal.coe_pow, ENNReal.coe_ofNat] using
+    ((hD.1.closeTo_runWith (ε := ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞)) (fun q cache => by
+      rcases q with ⟨β, y⟩ | yt
+      · by_cases hv : valid β y = true
+        · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkRealHandler, hv, ↓reduceIte,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+          have hc : CloseTo ((F.equalPlaintextsProbFamily i).commit β y)
               ((F.equalPlaintextsFamily i).commit β y) ((1 / 2 ^ i.1 : ℝ≥0) : ℝ≥0∞) := by
-          have hprob : (F.equalPlaintextsProbFamily i).commit β y =
-              ((ProbComp.eval (F.sampleExp i.1 i.2)).map (Nat.cast : ℕ → ZMod (F.order i.2))).map
-                fun r => ((r • F.generator i.2, r • y.1), r) := by
-            simp only [equalPlaintextsProbFamily, SigmaProtocol.comap, chaumPedersenProbFamily,
-              linearProbFamily, linearProbCommit, ProbComp.eval_map, PMF.map_comp,
-              Function.comp_def, LinearMap.prod_apply]
-            rfl
-          have hideal : (F.equalPlaintextsFamily i).commit β y =
-              (PMF.uniformOfFintype (ZMod (F.order i.2))).map
-                fun r => ((r • F.generator i.2, r • y.1), r) := by
-            simp only [equalPlaintextsFamily, SigmaProtocol.comap, chaumPedersenFamily,
-              chaumPedersen, linear, LinearMap.prod_apply]
-            rfl
-          rw [hprob, hideal]
-          exact ((F.closeTo_uniform_sampleExp i.1 i.2).symm).map _
-        exact hc.bind_left _
-      · simp only [nizkRealHandler, hv, Bool.false_eq_true, ↓reduceIte]
-        exact (CloseTo.refl _).mono zero_le
-    · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul]
-      exact CloseTo.refl _
-  have hcoe : (((1 / 2 ^ i.1 : ℝ≥0)) : ℝ≥0∞) = 1 / 2 ^ i.1 := by
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-      ENNReal.coe_ofNat]
-  simpa only [fiatShamirNIZKRealGame, runWith_eq_run_interpret, ← PMF.bind_pure_comp,
-    Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ENNReal.coe_mul,
-    ENNReal.coe_natCast, hcoe] using
-    ((hD.1.closeTo_runWith hstep []).map Prod.fst)
+            have h1 : (F.equalPlaintextsProbFamily i).commit β y =
+                ((ProbComp.eval (F.sampleExp i.1 i.2)).map
+                  (Nat.cast : ℕ → ZMod (F.order i.2))).map
+                  fun r => ((r • F.generator i.2, r • y.1), r) := by
+              simp only [equalPlaintextsProbFamily, SigmaProtocol.comap, chaumPedersenProbFamily,
+                linearProbFamily, linearProbCommit, ProbComp.eval_map, PMF.map_comp,
+                Function.comp_def, LinearMap.prod_apply]
+              rfl
+            have h2 : (F.equalPlaintextsFamily i).commit β y =
+                (PMF.uniformOfFintype (ZMod (F.order i.2))).map
+                  fun r => ((r • F.generator i.2, r • y.1), r) := by
+              simp only [equalPlaintextsFamily, SigmaProtocol.comap, chaumPedersenFamily,
+                chaumPedersen, linear, LinearMap.prod_apply]
+              rfl
+            rw [h1, h2]
+            exact ((F.closeTo_uniform_sampleExp i.1 i.2).symm).map _
+          exact hc.bind_left _
+        · simp only [Sum.elim_inl, Nat.cast_one, one_mul, nizkRealHandler, hv, Bool.false_eq_true,
+            ↓reduceIte]
+          exact (CloseTo.refl _).mono zero_le
+      · simp only [Sum.elim_inr, Nat.cast_zero, zero_mul]
+        exact CloseTo.refl _) []).map Prod.fst)
 
-/-- Adaptive multi-theorem NIZK zero-knowledge bound `Qp * (Qp + Qro) / q + Qp / 2 ^ n` for the
-fair-coin prover `equalPlaintextsProbFamily` over `F`. -/
+/-- Concrete query-bounded step toward [BonehShoup2023], Theorem 20.3 (not the cited asymptotic
+niZK theorem, Definition 20.5, which remains open in `#5293`/`#5767`): single-instance adaptive
+multi-theorem ROM zero-knowledge bound `Qp * (Qp + Qro) / q + Qp / 2 ^ n` for the fair-coin prover
+`equalPlaintextsProbFamily` over `F`, using the uncertified `OracleComp` simulator `nizkSimProve`
+(`linearSimulate`, not `equalPlaintextsSimulator`). -/
 theorem equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le (i : ℕ × F.Desc)
     (valid : ZMod (F.order i.2) →
       (F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2)) → Bool)
@@ -749,125 +755,24 @@ theorem equalPlaintextsProbFamily_advantage_fiatShamirNIZKRealGame_simGame_le (i
           Prod.snd (Function.Embedding.refl _) (equalPlaintextsTriple y) c) valid D) : ℝ) ≤
       Qp * (Qp + Qro) / F.order i.2 + Qp / 2 ^ i.1 := by
   have hprob :
-      Game.advantage
-        (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-        (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) ≤
-        (Qp : ℝ≥0) * (1 / 2 ^ i.1 : ℝ≥0) :=
-    Game.closeTo_iff_advantage_le.mp
-      (F.closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily i valid hD)
-  have hideal := equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le
-    (ι := Function.Embedding.refl _) (F.generator_ne_zero i.2) valid hvalid hD
-  let simFn := fun y (c : ZMod (F.order i.2)) =>
-    linearSimulate
-      (fun s : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2 =>
-        (LinearMap.toSpanSingleton (ZMod (F.order i.2)) (F.Carrier i.2)
-          (F.generator i.2)).prod
-          (LinearMap.toSpanSingleton (ZMod (F.order i.2)) (F.Carrier i.2) s.1))
-      Prod.snd (Function.Embedding.refl _) (equalPlaintextsTriple y) c
-  have htri :
       (Game.advantage
         (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-        (fiatShamirNIZKSimGame simFn valid D) : ℝ) ≤
-        (Qp : ℝ) * (1 / 2 ^ i.1) +
-          Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
-            (fiatShamirNIZKSimGame simFn valid D) := by
-    have ht := Game.advantage_triangle
-      (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-      (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
-      (fiatShamirNIZKSimGame simFn valid D)
-    have htr : ((Game.advantage
-        (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
-        (fiatShamirNIZKSimGame simFn valid D) : ℝ≥0) : ℝ) ≤ _ :=
-      NNReal.coe_le_coe.mpr (ht.trans (add_le_add hprob le_rfl))
-    simpa [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
-      NNReal.coe_one, div_eq_mul_inv] using htr
-  rw [F.equalPlaintextsFamily_eq i, mul_one_div] at htri
-  linarith
-
-open Classical in
-/-- Plain ROM proof-of-knowledge bound for `equalPlaintexts` when `q` is prime. -/
-theorem equalPlaintexts_succProbability_fiatShamirNIZKPokGame_le {q : ℕ} [Fact q.Prime]
-    {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
-    [DecidableEq C] {ι : C ↪ ZMod q} {g : G}
-    (A : NIZKProver (G × (G × G) × (G × G)) (G × G) C (ZMod q)) {Qro : ℕ}
-    (y : G × (G × G) × (G × G)) (hQro : ∀ s, IsQueryBounded (A.prove y s) Qro) :
-    (Game.succProbability (fiatShamirNIZKPokGame (equalPlaintexts ι g) A y) : ℝ) ≤
-      (Qro + 1) / Fintype.card C +
-        √((Qro + 1) * Game.succProbability
-          (fiatShamirNIZKExtractGame (equalPlaintextsRelation g)
-            (fiatShamirNIZKExtract (equalPlaintexts ι g)
-              (fun y' => linearExtract ι (equalPlaintextsTriple y')) A Qro y) y)) :=
-  succProbability_fiatShamirNIZKPokGame_le equalPlaintexts_specialSoundness A y hQro
-
-/-- Plain ROM soundness bound `(Qro + 1) / |C|` on ciphertexts that do not encrypt the same
-plaintext when `q` is prime and `g` generates `G`. -/
-theorem equalPlaintexts_succProbability_fiatShamirNIZKPokGame_le_of_false {q : ℕ} [Fact q.Prime]
-    {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
-    {ι : C ↪ ZMod q} {g : G}
-    (hg : Function.Surjective fun β : ZMod q => β • g)
-    (A : NIZKProver (G × (G × G) × (G × G)) (G × G) C (ZMod q)) {Qro : ℕ}
-    {u : G} {ct₀ ct₁ : G × G}
-    (hneq : ¬ ∃ (m : G) (β₀ β₁ : ZMod q), ct₀ = (β₀ • g, β₀ • u + m) ∧ ct₁ = (β₁ • g, β₁ • u + m))
-    (hQro : ∀ s, IsQueryBounded (A.prove (u, ct₀, ct₁) s) Qro) :
-    (Game.succProbability
-      (fiatShamirNIZKPokGame (equalPlaintexts ι g) A (u, ct₀, ct₁)) : ℝ) ≤
-      (Qro + 1) / Fintype.card C :=
-  succProbability_fiatShamirNIZKPokGame_le_of_false equalPlaintexts_specialSoundness
-    (fun β hrel => hneq ((exists_equalPlaintextsRelation_iff hg u ct₀ ct₁).mp ⟨β, hrel⟩))
-    A hQro
-
-open Classical in
-/-- Adaptive multi-theorem simulation-extractability bound for `equalPlaintexts` when `q` is
-prime and `g ≠ 0` (requiring no finiteness on `G`). -/
-theorem equalPlaintexts_succProbability_fiatShamirNIZKRealExtGameOn_le {q : ℕ} [Fact q.Prime]
-    {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G] [Fintype C] [Nonempty C]
-    [DecidableEq C] {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0)
-    (valid : ZMod q → G × (G × G) × (G × G) → Bool)
-    (hvalid : ∀ β y, valid β y = true → equalPlaintextsRelation g β y)
-    (admissible : G × (G × G) × (G × G) → Bool)
-    {A : NIZKSimProver (ZMod q) (G × (G × G) × (G × G)) (G × G) C (ZMod q)} {Qp Qro : ℕ}
-    (hA : A.CallBounded Qp Qro) :
-    (Game.succProbability
-      (fiatShamirNIZKRealExtGameOn admissible (equalPlaintexts ι g) valid A) : ℝ) ≤
-      Qp * (Qp + Qro) / q + (Qro + 1) / Fintype.card C +
-        √((Qro + 1) * Game.succProbability
-          (fiatShamirNIZKSimExtractGame (equalPlaintextsRelation g) admissible
-            (fiatShamirNIZKSimExtractWith (equalPlaintexts ι g)
-              (equalPlaintextsSimCoinSource ι g)
-              (fun y => linearExtract ι (equalPlaintextsTriple y))
-              valid admissible A Qp Qro))) := by
-  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using
-    succProbability_fiatShamirNIZKRealExtGameOn_le hvalid equalPlaintexts_specialSoundness
-      equalPlaintexts_specialHVZK (equalPlaintexts_unpredictableCommitments (ι := ι) hg)
-      (equalPlaintextsSimCoinSource ι g) admissible hA
-
-/-- Adaptive multi-theorem false-statement ROM soundness bound
-`Qp * (Qp + Qro) / q + (Qro + 1) / |C|` for `equalPlaintexts` when `q` is prime, `g ≠ 0`, and
-`g` generates `G`. -/
-theorem equalPlaintexts_succProbability_fiatShamirNIZKRealExtGameOn_le_of_false {q : ℕ}
-    [Fact q.Prime] {G C : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
-    [Fintype C] [Nonempty C] {ι : C ↪ ZMod q} {g : G} (hgne : g ≠ 0)
-    (hg : Function.Surjective fun β : ZMod q => β • g)
-    (valid : ZMod q → G × (G × G) × (G × G) → Bool)
-    (hvalid : ∀ β y, valid β y = true → equalPlaintextsRelation g β y)
-    {admissible : G × (G × G) × (G × G) → Bool}
-    (hfalse : ∀ u ct₀ ct₁, admissible (u, ct₀, ct₁) = true →
-      ¬ ∃ (m : G) (β₀ β₁ : ZMod q),
-        ct₀ = (β₀ • g, β₀ • u + m) ∧ ct₁ = (β₁ • g, β₁ • u + m))
-    {A : NIZKSimProver (ZMod q) (G × (G × G) × (G × G)) (G × G) C (ZMod q)} {Qp Qro : ℕ}
-    (hA : A.CallBounded Qp Qro) :
-    (Game.succProbability
-      (fiatShamirNIZKRealExtGameOn admissible (equalPlaintexts ι g) valid A) : ℝ) ≤
-      Qp * (Qp + Qro) / q + (Qro + 1) / Fintype.card C := by
-  simpa only [NNReal.coe_inv, NNReal.coe_natCast, div_eq_mul_inv] using
-    succProbability_fiatShamirNIZKRealExtGameOn_le_of_false hvalid equalPlaintexts_specialSoundness
-      equalPlaintexts_specialHVZK (equalPlaintexts_unpredictableCommitments (ι := ι) hgne)
-      (equalPlaintextsSimCoinSource ι g)
-      (fun ⟨u, ct₀, ct₁⟩ hadm β hrel =>
-        hfalse u ct₀ ct₁ hadm ((exists_equalPlaintextsRelation_iff hg u ct₀ ct₁).mp ⟨β, hrel⟩))
-      hA
-
-end FiatShamirROM
+        (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) : ℝ) ≤
+        (Qp : ℝ) / 2 ^ i.1 := by
+    simpa [NNReal.coe_mul, div_eq_mul_inv] using NNReal.coe_le_coe.mpr
+      (Game.closeTo_iff_advantage_le.mp
+        (F.closeTo_fiatShamirNIZKRealGame_equalPlaintextsProbFamily i valid hD))
+  have hideal := equalPlaintexts_advantage_fiatShamirNIZKRealGame_simGame_le
+    (ι := Function.Embedding.refl _) (F.generator_ne_zero i.2) valid hvalid hD
+  calc (Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
+          (fiatShamirNIZKSimGame _ valid D) : ℝ)
+      ≤ Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsProbFamily i) valid D)
+          (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D) +
+        Game.advantage (fiatShamirNIZKRealGame (F.equalPlaintextsFamily i) valid D)
+          (fiatShamirNIZKSimGame _ valid D) :=
+        NNReal.coe_le_coe.mpr (Game.advantage_triangle _ _ _)
+    _ ≤ (Qp : ℝ) / 2 ^ i.1 + Qp * (Qp + Qro) / F.order i.2 := add_le_add hprob hideal
+    _ = Qp * (Qp + Qro) / F.order i.2 + Qp / 2 ^ i.1 := add_comm _ _
 
 end PrimeOrderGroupFamily
 
@@ -923,7 +828,8 @@ variable {F} in
     IsPPTOn (encProd encUnary (encWordEqualPlaintextsReencryptGuessInput F)) encBool
       (fun x => A.guess x.1 x.2)
 
-/-- Honest fair-coin `equalPlaintexts` proof on words from witness scalar `βNat`. -/
+/-- Interactive honest-verifier fair-coin `equalPlaintexts` transcript on words from witness scalar
+`βNat`, sampling a fresh random challenge `c ← sampleExp n d` (not a Fiat–Shamir NIZK hash). -/
 @[expose] noncomputable def reencryptHonestProof (n : ℕ) (d : F.Desc)
     (stmt : WordEqualPlaintextsStatement) (βNat : ℕ) :
     ProbComp WordEqualPlaintextsProof := do
@@ -933,7 +839,9 @@ variable {F} in
   let zW := F.schnorrRespondBits (d, (βNat % F.order d).bits, com.2, cW)
   return ⟨undelimit com.1, dropDelimited com.1, cW, zW⟩
 
-/-- Witness-free simulated `equalPlaintexts` proof on words using `equalPlaintextsSimulateWord`. -/
+/-- Witness-free simulated interactive `equalPlaintexts` transcript on words using
+`equalPlaintextsSimulateWord`, sampling a fresh random challenge `c ← sampleExp n d` (not a
+Fiat–Shamir NIZK hash). -/
 @[expose] noncomputable def reencryptSimProof (n : ℕ) (d : F.Desc)
     (stmt : WordEqualPlaintextsStatement) : ProbComp WordEqualPlaintextsProof := do
   let c ← F.sampleExp n d
@@ -941,10 +849,11 @@ variable {F} in
   let tz ← F.equalPlaintextsSimulateWord ((n, d), encWordEqualPlaintextsStatement stmt, cW)
   return ⟨undelimit tz.1, dropDelimited tz.1, cW, tz.2⟩
 
-/-- Word-level ElGamal ciphertext re-encryption experiment (real world): draws `α ← sampleExp`,
-lets `A.choose` pick `ct₀`, aborts with `false` if `ct₀` has non-canonical components, re-encrypts
-`ct₀` with `β ← sampleExp`, runs the fair-coin prover on witness `-β`, and passes
-`(ct₀, ct₁, proof)` to `A.guess`. -/
+/-- **Original** word-level ElGamal ciphertext re-encryption experiment (real world, not cited
+from `[BonehShoup2023]`): draws `α ← sampleExp`, lets `A.choose` pick `ct₀`, aborts with `false`
+if `ct₀` has non-canonical components, re-encrypts `ct₀` with `β ← sampleExp`, runs the
+interactive honest-verifier fair-coin prover on witness `-β` with a fresh challenge
+`c ← sampleExp n d`, and passes `(ct₀, ct₁, proof)` to `A.guess`. -/
 @[expose] noncomputable def equalPlaintextsReencryptRealGame (setup : ℕ → PMF F.Desc)
     (A : WordEqualPlaintextsReencryptAdversary F) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -963,10 +872,11 @@ lets `A.choose` pick `ct₀`, aborts with `false` if `ct₀` has non-canonical c
     else
       return false
 
-/-- Word-level ElGamal ciphertext re-encryption experiment (ideal/simulated world): draws `α`, lets
-`A.choose` pick `ct₀`, checks canonical membership, samples an independent random ciphertext pair
-`ct₁ = (v₁ • g, e₁ • g)` via `sampleExp`, runs the witness-free simulator `reencryptSimProof`, and
-passes `(ct₀, ct₁, proof)` to `A.guess`. -/
+/-- **Original** word-level ElGamal ciphertext re-encryption experiment (ideal/simulated world, not
+cited from `[BonehShoup2023]`): draws `α`, lets `A.choose` pick `ct₀`, checks canonical
+membership, samples an independent random ciphertext pair `ct₁ = (v₁ • g, e₁ • g)` via
+`sampleExp`, runs the witness-free interactive transcript simulator `reencryptSimProof`, and passes
+`(ct₀, ct₁, proof)` to `A.guess`. -/
 @[expose] noncomputable def equalPlaintextsReencryptSimGame (setup : ℕ → PMF F.Desc)
     (A : WordEqualPlaintextsReencryptAdversary F) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
@@ -985,7 +895,7 @@ passes `(ct₀, ct₁, proof)` to `A.guess`. -/
       return false
 
 /-- Typed `DDH` distinguisher built from `WordEqualPlaintextsReencryptAdversary`: shifts `ct₀` by
-`(u₁, u₂)` and simulates the equality proof without a witness. -/
+`(u₁, u₂)` and simulates the interactive transcript without a witness. -/
 noncomputable def equalPlaintextsReencryptToDDH (A : WordEqualPlaintextsReencryptAdversary F) :
     F.toPrimeOrderGroupFamily.DDHDistinguisher := fun n d pk u₁ u₂ => do
   let pkW := F.encode d pk
@@ -998,167 +908,18 @@ noncomputable def equalPlaintextsReencryptToDDH (A : WordEqualPlaintextsReencryp
   else
     return false
 
-private theorem computableInPolyTime_reencryptChallengeMod {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {c : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hc : ComputableInPolyTime c enc encNat) :
+@[fun_prop] private theorem computableInPolyTime_bits_mod {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {c : α → ℕ} (hd : ComputableInPolyTime d enc F.encDesc)
+    (hc : ComputableInPolyTime c enc encNat) :
     ComputableInPolyTime (fun a => (c a % F.order (d a)).bits) enc encBits :=
   (ComputableInPolyTime.binary_mod' hc
     (F.toPrimeOrderGroupFamily.computableInPolyTime_order_comp hd)).encoding_comp
 
-private theorem computableInPolyTime_reencryptSimInput :
-    ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ =>
-        (q.1.1, encWordEqualPlaintextsStatement q.1.2, (q.2 % F.order q.1.1.2).bits))
-      (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-      (encProd (encProd encUnary F.encDesc) (encProd encBits encBits)) := by
-  have hmod := computableInPolyTime_reencryptChallengeMod F
-    (enc := encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-    (d := fun q : ((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ => q.1.1.2)
-    (c := fun q => q.2) (by fun_prop) (by fun_prop)
-  have hstmt : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ =>
-        encWordEqualPlaintextsStatement q.1.2)
-      (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-      encBits := by
-    fun_prop
-  exact (ComputableInPolyTime.fst _ _ |>.fst').prod (hstmt.prod hmod)
-
-private theorem computableInPolyTime_reencryptProofPost :
-    ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ) × (List Bool × List Bool) =>
-        ({ t₁ := undelimit p.2.1, t₂ := dropDelimited p.2.1,
-           challenge := (p.1.2 % F.order p.1.1.1.2).bits,
-           response := p.2.2 } : WordEqualPlaintextsProof))
-      (encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits))
-      encWordEqualPlaintextsProof := by
-  have ht₁ : ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ) × (List Bool × List Bool) =>
-        undelimit p.2.1)
-      (encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits)) encBits := by
-    exact ComputableInPolyTime.undelimit.comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  have ht₂ : ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ) × (List Bool × List Bool) =>
-        dropDelimited p.2.1)
-      (encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits)) encBits := by
-    exact ComputableInPolyTime.dropDelimited.comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  have hcW : ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ) × (List Bool × List Bool) =>
-        (p.1.2 % F.order p.1.1.1.2).bits)
-      (encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits)) encBits :=
-    computableInPolyTime_reencryptChallengeMod F
-      (enc := encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits))
-      (d := fun p => p.1.1.1.2) (c := fun p => p.1.2) (by fun_prop) (by fun_prop)
-  have hzW : ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc) × WordEqualPlaintextsStatement) × ℕ) × (List Bool × List Bool) =>
-        p.2.2)
-      (encProd
-        (encProd (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat)
-        (encProd encBits encBits)) encBits :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
-  exact encWordEqualPlaintextsProof_mk_polyTime ht₁ ht₂ hcW hzW
-
-private theorem isPPTOn_reencryptSimProof :
-    IsPPTOn (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement)
-      encWordEqualPlaintextsProof
-      (fun x : (ℕ × F.Desc) × WordEqualPlaintextsStatement =>
-        reencryptSimProof F x.1.1 x.1.2 x.2) := by
-  have hs : IsPPTOn (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) encNat
-      (fun x => F.sampleExp x.1.1 x.1.2) :=
-    F.toPrimeOrderGroupFamily.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hsim := F.toPrimeOrderGroupFamily.isPPTOn_equalPlaintextsSimulateWord.preprocess
-    (computableInPolyTime_reencryptSimInput F)
-  have hpost := (computableInPolyTime_reencryptProofPost F).isPPTOn
-  exact (hs.bind_with (hsim.bind_with hpost)).congr fun _ => rfl
-
-private def reencryptStepStmt
-    (p : F.toPrimeOrderGroupFamily.DDHInput × (WordElGamalCiphertext × List Bool)) :
-    WordEqualPlaintextsStatement :=
-  ⟨F.encode p.1.groupParameters p.1.leftPublic, p.2.1,
-    ⟨F.add (p.1.groupParameters, p.2.1.v, F.encode p.1.groupParameters p.1.rightPublic),
-      F.add (p.1.groupParameters, p.2.1.e, F.encode p.1.groupParameters p.1.candidateShared)⟩⟩
-
-private theorem computableInPolyTime_reencryptStepStmt :
-    ComputableInPolyTime (reencryptStepStmt F)
-      (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-      encWordEqualPlaintextsStatement := by
-  unfold reencryptStepStmt
-  fun_prop
-
-private def reencryptStepGuessInput
-    (q : (F.toPrimeOrderGroupFamily.DDHInput × (WordElGamalCiphertext × List Bool)) ×
-      WordEqualPlaintextsProof) :
-    ℕ × WordEqualPlaintextsReencryptGuessInput F :=
-  let stmt := reencryptStepStmt F q.1
-  (q.1.1.secParam, ⟨q.1.2.2, q.1.1.groupParameters, stmt.pk, stmt.ct₀, stmt.ct₁, q.2⟩)
-
-private theorem computableInPolyTime_reencryptStepGuessInput :
-    ComputableInPolyTime (reencryptStepGuessInput F)
-      (encProd
-        (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-        encWordEqualPlaintextsProof)
-      (encProd encUnary (encWordEqualPlaintextsReencryptGuessInput F)) := by
-  have hstmt : ComputableInPolyTime
-      (fun q : (F.toPrimeOrderGroupFamily.DDHInput × (WordElGamalCiphertext × List Bool)) ×
-        WordEqualPlaintextsProof => reencryptStepStmt F q.1)
-      (encProd
-        (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-        encWordEqualPlaintextsProof)
-      encWordEqualPlaintextsStatement :=
-    (computableInPolyTime_reencryptStepStmt F).comp (ComputableInPolyTime.fst _ _)
-  unfold reencryptStepGuessInput
-  fun_prop
-
-private theorem computableInPolyTime_reencryptSimPrepare :
-    ComputableInPolyTime
-      (fun p : F.toPrimeOrderGroupFamily.DDHInput × (WordElGamalCiphertext × List Bool) =>
-        ((p.1.secParam, p.1.groupParameters), reencryptStepStmt F p))
-      (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-      (encProd (encProd encUnary F.encDesc) encWordEqualPlaintextsStatement) := by
-  have hstmt := computableInPolyTime_reencryptStepStmt F
-  fun_prop
-
-private theorem isPPTOn_reencryptToDDHGuessBranch
-    {A : WordEqualPlaintextsReencryptAdversary F} (hA : A.IsPPT) :
-    IsPPTOn
-      (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-      encBool (fun p => do
-        let stmt := reencryptStepStmt F p
-        let proof ← reencryptSimProof F p.1.secParam p.1.groupParameters stmt
-        A.guess p.1.secParam ⟨p.2.2, p.1.groupParameters, stmt.pk, stmt.ct₀, stmt.ct₁, proof⟩) := by
-  have hprf := (isPPTOn_reencryptSimProof F).preprocess (computableInPolyTime_reencryptSimPrepare F)
-  have hguess : IsPPTOn
-      (encProd
-        (encProd F.toPrimeOrderGroupFamily.encDDHInput (encProd encWordElGamalCiphertext encBits))
-        encWordEqualPlaintextsProof)
-      encBool
-      (fun q => A.guess (reencryptStepGuessInput F q).1 (reencryptStepGuessInput F q).2) :=
-    hA.2.preprocess (computableInPolyTime_reencryptStepGuessInput F)
-  exact (hprf.bind_with hguess).congr fun _ => rfl
-
 /-- `equalPlaintextsReencryptToDDH` preserves uniform strict PPT. -/
 theorem isPPT_equalPlaintextsReencryptToDDH {A : WordEqualPlaintextsReencryptAdversary F}
     (hA : A.IsPPT) : (F.equalPlaintextsReencryptToDDH A).IsPPT := by
-  have hcho : IsPPTOn F.toPrimeOrderGroupFamily.encDDHInput
-      (encProd encWordElGamalCiphertext encBits)
-      (fun x => A.choose x.secParam (x.groupParameters, F.encode _ x.leftPublic)) :=
-    hA.1.preprocess
-      (prepare := fun x : F.toPrimeOrderGroupFamily.DDHInput =>
-        (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic))
-      (by fun_prop)
-  exact hcho.bind_with (.ite (by fun_prop) (isPPTOn_reencryptToDDHGuessBranch F hA)
-    (ComputableInPolyTime.const false).isPPTOn)
+  rcases hA with ⟨_, _⟩
+  ppt [DDHDistinguisher.IsPPT, equalPlaintextsReencryptToDDH, reencryptSimProof]
 
 private theorem encScalar_sub_val_mod (d : F.Desc) (β : ZMod (F.order d)) :
     ((F.order d - β.val) % F.order d).bits = F.encScalar d (-β) := by
@@ -1606,21 +1367,20 @@ theorem advantage_equalPlaintextsReencrypt_le_ddh (setup : ℕ → PMF F.Desc)
       add_le_add hr (add_le_add le_rfl hs)
     _ = _ := by ring
 
-/-- **Re-encryption + honest-proof witness security under `DDH`:** for any decodable prime-order
-group family satisfying `DDH setup`, no uniform strict-PPT adversary distinguishes a re-encrypted
-ElGamal ciphertext paired with an honest fair-coin `equalPlaintexts` proof from an independent
-random ciphertext pair paired with a simulated proof. -/
+/-- **Original re-encryption + interactive honest-verifier proof witness security under `DDH`**
+(not cited from `[BonehShoup2023]`): for any decodable prime-order group family satisfying
+`DDH setup`, no uniform strict-PPT adversary distinguishes a re-encrypted ElGamal ciphertext paired
+with an interactive honest-verifier fair-coin `equalPlaintexts` transcript (`c ← sampleExp n d`, not
+a Fiat–Shamir NIZK proof) from an independent random ciphertext pair paired with a simulated
+transcript. -/
 theorem DDH.equalPlaintextsReencrypt {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {A : WordEqualPlaintextsReencryptAdversary F} (hA : A.IsPPT) :
     Negligible fun n =>
       Game.advantage (F.equalPlaintextsReencryptRealGame setup A n)
         (F.equalPlaintextsReencryptSimGame setup A n) := by
-  have hgeom : Negligible fun n : ℕ => (7 : ℝ≥0) / 2 ^ n := by
-    simpa only [one_mul, div_eq_mul_inv, inv_pow, mul_comm] using
-      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).const_mul 7
-  exact negligible_of_le ((hDDH _ (F.isPPT_equalPlaintextsReencryptToDDH hA)).add hgeom)
-    (F.advantage_equalPlaintextsReencrypt_le_ddh setup A)
+  have := hDDH _ (F.isPPT_equalPlaintextsReencryptToDDH hA)
+  negligible using F.advantage_equalPlaintextsReencrypt_le_ddh setup A
 
 end DecodablePrimeOrderGroupFamily
 
