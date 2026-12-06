@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
@@ -90,47 +91,19 @@ private theorem run_restore (move : SignType) (input out : List Bool) (n : ℕ)
   rw [runFrom_succ, hwalk n le_rfl, step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
   tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hfalse]
 
-/-- The input-head position at offset `j` from the opening separator, clamped at the closing
-separator. The clamp lets a scan use this position function on all natural indices. -/
-def unaryCursorFramePos (pre post : List Bool) (n j : ℕ) :
-    Fin ((pre ++ false :: (List.replicate n true ++ false :: post)).length + 2) :=
-  ⟨pre.length + min j (n + 1) + 1, by
-    simp only [List.length_append, List.length_cons, List.length_replicate]
-    have := Nat.min_le_right j (n + 1)
-    lia⟩
-
-/-- The separators read false and the interior reads true. -/
-theorem inputAt_unaryCursorFramePos (pre post : List Bool) (n j : ℕ) (hj : j ≤ n + 1) :
+/-- Reading a framed unary token gives `true` in the interior and `false` at either
+separator. Offsets past the closing separator are clamped to it. -/
+theorem inputAt_unaryCursorFrame (pre post : List Bool) (n j : ℕ) :
     inputAt (pre ++ false :: (List.replicate n true ++ false :: post))
-      (unaryCursorFramePos pre post n j).val = some (decide (0 < j ∧ j ≤ n)) := by
-  simp only [unaryCursorFramePos, Nat.min_eq_left hj, inputAt_succ]
-  rw [List.getElem?_append_right (by lia), Nat.add_sub_cancel_left]
+      (pre.length + min j (n + 1) + 1) = some (decide (0 < j ∧ j ≤ n)) := by
+  rw [inputAt_succ, List.getElem?_append_right (by lia), Nat.add_sub_cancel_left]
   cases j with
   | zero => simp
   | succ i =>
-    by_cases h : i < n
-    · simp [List.getElem?_append, h, show i + 1 ≤ n by lia]
-    · obtain rfl : i = n := by lia
-      simp
-
-/-- Moving right at an offset before the closing separator advances to the next offset. -/
-theorem unaryCursorFramePos_move_right (pre post : List Bool) (n j : ℕ) (hj : j ≤ n) :
-    moveInputPos (unaryCursorFramePos pre post n j) 1 =
-      unaryCursorFramePos pre post n (j + 1) := by
-  apply Fin.ext
-  simp only [val_moveInputPos_pos, unaryCursorFramePos,
-    Nat.min_eq_left (Nat.le_succ_of_le hj), Nat.min_eq_left (Nat.succ_le_succ hj),
-    List.length_append, List.length_cons, List.length_replicate]
-  lia
-
-/-- Moving left from an offset after the opening separator goes to the preceding offset. -/
-theorem unaryCursorFramePos_move_left (pre post : List Bool) (n j : ℕ) (hj : j ≤ n) :
-    moveInputPos (unaryCursorFramePos pre post n (j + 1)) (-1) =
-      unaryCursorFramePos pre post n j := by
-  apply Fin.ext
-  simp only [val_moveInputPos_neg, unaryCursorFramePos,
-    Nat.min_eq_left (Nat.le_succ_of_le hj), Nat.min_eq_left (Nat.succ_le_succ hj)]
-  lia
+    by_cases hi : i < n
+    · simp [Nat.min_eq_left (show i + 1 ≤ n + 1 by lia), List.getElem?_append, hi]
+    · rw [Nat.min_eq_right (by lia)]
+      simp [show ¬i + 1 ≤ n by lia]
 
 /-- On two separators enclosing `n` true bits, a right move goes from left to right. A left
 move traverses an even run and reflects at an odd one. A stationary request inspects the
@@ -149,56 +122,58 @@ theorem transformsTapesAt_unaryCursor (move : SignType) (pre post : List Bool) (
   dsimp only
   rintro input p ws out ⟨rfl, hp⟩
   let input := pre ++ false :: (List.replicate n true ++ false :: post)
-  let point := unaryCursorFramePos pre post n
+  have hlen : input.length = pre.length + n + post.length + 2 := by simp [input]; omega
+  let point (i : ℕ) : Fin (input.length + 2) :=
+    ⟨pre.length + min i (n + 1) + 1, by have := Nat.min_le_right i (n + 1); omega⟩
   let pos (j : ℕ) := point (if move = 1 then j else n + 1 - j)
-  have hpoint := inputAt_unaryCursorFramePos pre post n
+  have hpoint (i : ℕ) :
+      inputAt input (point i).val = some (decide (0 < i ∧ i ≤ n)) :=
+    inputAt_unaryCursorFrame pre post n i
   have hrun := run_walk move input out n pos (fun i hi => by
+    apply Fin.ext
     by_cases h : move = 1
-    · simpa only [pos, h, ite_true, point] using unaryCursorFramePos_move_right pre post n i hi
-    · simp only [pos, h, ite_false, point]
-      rw [show n + 1 - i = (n + 1 - (i + 1)) + 1 by lia]
-      exact unaryCursorFramePos_move_left pre post n _ (by lia))
+    · simp only [pos, point, h, ite_true, val_moveInputPos_pos]
+      lia
+    · simp only [pos, point, h, ite_false, val_moveInputPos_neg]
+      lia)
     (fun i hi => by
       dsimp only [pos]
-      rw [hpoint _ (by split <;> omega)]
+      rw [hpoint _]
       split <;> simp <;> omega)
   have hstart : pos 0 = p := by
     apply Fin.ext
-    by_cases h : move = 1 <;> simp_all [pos, point, unaryCursorFramePos]; omega
+    by_cases h : move = 1 <;> simp_all [pos, point]; omega
   rw [hstart] at hrun
   have hend : inputAt input (pos (n + 1)).val = some false := by
-    by_cases h : move = 1 <;> simp [input, pos, point, h, hpoint]
+    by_cases h : move = 1 <;> simp [pos, h, hpoint]
   have hws : ws = Fin.elim0 := Subsingleton.elim ..
   subst ws
   let odd := decide (n % 2 = 1)
   by_cases hr : move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)
-  · rw [show decide (move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)) = true by exact decide_eq_true hr]
-    simp only [↓reduceIte, or_true]
+  · simp only [decide_eq_true hr, ↓reduceIte, or_true]
     let emitted := if move = 0 then [odd] else []
     have hturn : (unaryCursor move).toTM.step
         (cfg input (pos (n + 1)) (some (.inl (some odd))) out) =
         cfg input (point 1) (some (.inr ())) (out ++ emitted) := by
       rw [step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
       have hm : moveInputPos (pos (n + 1)) 1 = point 1 := by
-        simpa only [pos, point, hr.1, ite_false, Nat.sub_self] using
-          unaryCursorFramePos_move_right pre post n 0 (Nat.zero_le n)
+        apply Fin.ext; simp [pos, point, hr.1, val_moveInputPos_pos]; omega
       have ht : move = 0 ∨ odd = true := by simpa [odd] using hr.2
       by_cases hz : move = 0
       · tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hr.1, hz, hend, emitted, hm]
       · have ho := ht.resolve_left hz
         tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hr.1, hz, ho, hend, emitted, hm]
     have hb := run_restore move input (out ++ emitted) n (fun j => point (j + 1))
-      (fun i hi => unaryCursorFramePos_move_right pre post n (i + 1) (by lia))
-      (fun i hi => by rw [hpoint _ (by omega)]; simp; omega)
-      (by rw [hpoint _ le_rfl]; simp)
+      (fun i hi => by apply Fin.ext; simp [point, val_moveInputPos_pos]; omega)
+      (fun i hi => by rw [hpoint]; simp; omega)
+      (by rw [hpoint]; simp)
     refine ⟨point (n + 1), Fin.elim0, emitted, ?_, ⟨?_, rfl, rfl⟩,
       by simp [MultiTapeNTM.RunPath.space]⟩
     · change (unaryCursor move).toTM.runFrom (cfg input p (some (.inl none)) out) _ = _
       rw [show 2 * n + 3 = (n + 1) + (1 + (n + 1)) by omega, runFrom_add, hrun, runFrom_add,
         runFrom_one, hturn, hb]
-    · simp [point, unaryCursorFramePos]; omega
-  · rw [show decide (move ≠ 1 ∧ (move = 0 ∨ n % 2 = 1)) = false by exact decide_eq_false hr]
-    simp only [Bool.false_eq_true, or_false, ↓reduceIte]
+    · simp [point]; omega
+  · simp only [decide_eq_false hr, Bool.false_eq_true, or_false, ↓reduceIte]
     have hz : move ≠ 0 := by rintro rfl; simp at hr
     refine ⟨pos (n + 1), Fin.elim0, [], ?_, ⟨?_, rfl, by simp [hz]⟩,
       by simp [MultiTapeNTM.RunPath.space]⟩
@@ -208,7 +183,7 @@ theorem transformsTapesAt_unaryCursor (move : SignType) (pre post : List Bool) (
       · tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hm, hend, Option.isNone_some]
       · have hn : ¬n % 2 = 1 := fun h => hr ⟨hm, .inr h⟩
         tm_step [unaryCursor, toTM_ofTr, cfg, wordsCfgAt, hm, hz, hn, hend]
-    · by_cases hm : move = 1 <;> simp [pos, point, unaryCursorFramePos, hm]; omega
+    · by_cases hm : move = 1 <;> simp [pos, point, hm]; omega
 
 /-- A right move at the final separator stays there. The machine probes the physical right blank
 and returns in two steps, including when the encoded data suffix is empty. -/

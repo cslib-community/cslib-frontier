@@ -66,7 +66,7 @@ private theorem workBit (cap k : ℕ) (hk : k < cap) :
 private theorem run_pairs (input : List Bool) (pos : ℕ → Fin (input.length + 2)) (cap n : ℕ)
     (out : List Bool) (hcap : n ≤ cap)
     (hfor : ∀ i, 1 ≤ i → i ≤ 2 * n → moveInputPos (pos i) 1 = pos (i + 1))
-    (hbit : ∀ i < n, inputSymbolAt input (pos (2 * i + 1)) = some true) :
+    (hbit : ∀ i < n, inputAt input (pos (2 * i + 1)).val = some true) :
     unaryCursorRead.toTM.runFrom (rcfg input (pos 1) cap (some .count) 0 out) (2 * n) =
       rcfg input (pos (2 * n + 1)) cap (some .count) n (out ++ List.replicate n true) := by
   induction n with
@@ -78,7 +78,7 @@ private theorem run_pairs (input : List Bool) (pos : ℕ → Fin (input.length +
         (out ++ List.replicate n true)) =
         rcfg input (pos (2 * n + 1 + 1)) cap (some .second) (n + 1)
           (out ++ List.replicate (n + 1) true) := by
-      rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
+      rw [step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
       tm_step [unaryCursorRead, toTM_ofTr, rcfg, hbit n (by omega), workBit cap n (by omega),
         h₁, List.replicate_succ', List.append_assoc]
     rw [show 2 * (n + 1) = (2 * n + 1) + 1 by omega, runFrom_succ, runFrom_succ,
@@ -129,41 +129,45 @@ theorem transformsTapesAt_unaryCursorRead (pre post : List Bool) (a cap : ℕ) :
       (4 * min a cap + 4) (4 * min a cap + 5) := by
   rintro input p ws out ⟨rfl, hp, hws⟩
   let input := pre ++ false :: (List.replicate (2 * a) true ++ false :: post)
-  let pos := unaryCursorFramePos pre post (2 * a)
+  have hlen : input.length = pre.length + 2 * a + post.length + 2 := by simp [input]; omega
+  let pos (i : ℕ) : Fin (input.length + 2) :=
+    ⟨pre.length + min i (2 * a + 1) + 1, by have := Nat.min_le_right i (2 * a + 1); omega⟩
   let n := min a cap
   have hna : n ≤ a := Nat.min_le_left ..
   have hnc : n ≤ cap := Nat.min_le_right ..
-  have hfor := unaryCursorFramePos_move_right pre post (2 * a)
-  have hback := unaryCursorFramePos_move_left pre post (2 * a)
-  have hbit (i : ℕ) (hi : i ≤ 2 * a) :
-      inputSymbolAt input (pos (i + 1)) = some (decide (i < 2 * a)) := by
-    change inputAt input (pos (i + 1)).val = _
+  have hfor (i : ℕ) (hi : i ≤ 2 * a) : moveInputPos (pos i) 1 = pos (i + 1) := by
+    apply Fin.ext
+    simp [pos, val_moveInputPos_pos]; omega
+  have hback (i : ℕ) (hi : i ≤ 2 * a) : moveInputPos (pos (i + 1)) (-1) = pos i := by
+    apply Fin.ext
+    simp [pos, val_moveInputPos_neg]; omega
+  have hbit (i : ℕ) : inputAt input (pos (i + 1)).val = some (decide (i < 2 * a)) := by
     simpa only [Nat.succ_pos, true_and, Nat.succ_le_iff] using
-      inputAt_unaryCursorFramePos pre post (2 * a) (i + 1) (Nat.succ_le_succ hi)
-  have hpos : pos 0 = p := by apply Fin.ext; simpa [pos, unaryCursorFramePos] using hp.symm
+      inputAt_unaryCursorFrame pre post (2 * a) (i + 1)
+  have hpos : pos 0 = p := by apply Fin.ext; simpa [pos] using hp.symm
   have hraw (i : Fin 1) : ws i = List.replicate cap true := Subsingleton.elim i 0 ▸ hws
   have hfirst : unaryCursorRead.toTM.step (rcfg input (pos 0) cap (some .enter) 0 out) =
       rcfg input (pos 1) cap (some .tag) 0 out := by
     rw [step_of_state rfl]
-    tm_step [unaryCursorRead, toTM_ofTr, rcfg, pos, hfor 0 (by omega)]
+    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hfor 0 (by omega)]
   have htag : unaryCursorRead.toTM.step (rcfg input (pos 1) cap (some .tag) 0 out) =
       rcfg input (pos 1) cap (some .count) 0 (out ++ [true]) := by
-    rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
-    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hbit 0 (by omega), Option.isNone_some]
+    rw [step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
+    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hbit 0, Option.isNone_some]
   have hread := run_pairs input pos cap n (out ++ [true]) hnc (fun i _ hi => hfor i (by omega))
-    (fun i hi => by rw [hbit (2 * i) (by omega)]; simp; omega)
+    (fun i hi => by rw [hbit]; simp; omega)
   let out' := (out ++ [true]) ++ List.replicate n true
   have hstop : unaryCursorRead.toTM.step (rcfg input (pos (2 * n + 1)) cap (some .count) n out') =
       rcfg input (pos (2 * n)) cap (some .rewind) ((n : ℤ) - 1) out' := by
-    have hex : ¬(inputSymbolAt input (pos (2 * n + 1)) = some true ∧
+    have hex : ¬(inputAt input (pos (2 * n + 1)).val = some true ∧
         tapeOfList (List.replicate cap true) (n : ℤ) = some true) := by
-      rw [hbit (2 * n) (by omega)]
+      rw [hbit]
       by_cases ha : n = a
       · simp [ha]
       · have hc : n = cap := by dsimp [n] at *; omega
         simp [hc]
-    rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
-    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hex, pos, hback (2 * n) (by omega)]
+    rw [step_of_state rfl, Cfg.inputSymbol_eq_inputAt]
+    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hex, hback (2 * n) (by omega)]
   have hreturn := run_back input pos cap n out' hnc (fun i hi => hback i (by omega))
   refine ⟨p, ws, encSilentOption encUnary (some n), ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
   · have hstart : wordsCfgAt input p (some unaryCursorRead.toTM.q₀) ws out =
