@@ -1031,11 +1031,12 @@ private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
   set Z := (m + m * Q + Q) ^ r
   set T : Finset (Fin g) :=
     {idx | (p.lines idx).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost idx = j + 1}
+  set E := Ω.filter fun σ => ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
+    ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx
+  set E_idx := fun idx => Ω.filter fun σ =>
+    ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx
   have hs : 2 ≤ s := by omega
-  have hsub : Ω.filter (fun σ => ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
-        ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx) ⊆
-      T.biUnion fun idx => Ω.filter fun σ =>
-        ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx := by
+  have hsub : E ⊆ T.biUnion E_idx := by
     intro σ hσ
     obtain ⟨hval, idx₀, hidx₀, hdeep⟩ := mem_filter.1 hσ
     have hext : (liftBlock ρ emb σ).Extends ρ :=
@@ -1048,21 +1049,15 @@ private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
     · by_contra hdeep'
       exact hnot (mem_biUnion.2 ⟨idx, mem_filter.2 ⟨mem_univ _, hop, by omega⟩,
         mem_filter.2 ⟨hval, hdeep'⟩⟩)
-  have hQpow : Q ^ s * ∑ σ ∈ Ω.filter (fun σ =>
-        ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
-          ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-          blockWeight Q σ ≤ #T * (4 * k) ^ s * Z := by
-    calc _ ≤ Q ^ s * ∑ σ ∈ T.biUnion (fun idx => Ω.filter fun σ =>
-            ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-              blockWeight Q σ := Nat.mul_le_mul_left _ (sum_le_sum_of_subset hsub)
-      _ ≤ Q ^ s * ∑ idx ∈ T, ∑ σ ∈ Ω.filter (fun σ =>
-            ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-              blockWeight Q σ := Nat.mul_le_mul_left _ (sum_biUnion_le_sum _ _ _)
-      _ = ∑ idx ∈ T, Q ^ s * ∑ σ ∈ Ω.filter (fun σ =>
-            ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-              blockWeight Q σ := mul_sum _ _ _
+  have hQpow : Q ^ s * ∑ σ ∈ E, blockWeight Q σ ≤ #T * (4 * k) ^ s * Z := by
+    calc _ ≤ Q ^ s * ∑ σ ∈ T.biUnion E_idx, blockWeight Q σ :=
+          Nat.mul_le_mul_left _ (sum_le_sum_of_subset hsub)
+      _ ≤ Q ^ s * ∑ idx ∈ T, ∑ σ ∈ E_idx idx, blockWeight Q σ :=
+          Nat.mul_le_mul_left _ (sum_biUnion_le_sum _ _ _)
+      _ = ∑ idx ∈ T, Q ^ s * ∑ σ ∈ E_idx idx, blockWeight Q σ := mul_sum _ _ _
       _ ≤ ∑ _idx ∈ T, (4 * k) ^ s * Z := sum_le_sum fun idx hidx => by
           obtain ⟨hop, hdk⟩ := (mem_filter.1 hidx).2
+          dsimp only [E_idx]
           simp_rw [← p.lines_eval Unbounded.interpretation _ idx]
           refine pow_mul_sum_blockWeight_not_shallow_le hfree b₀ hop fun a =>
             Unbounded.shallow_trace_of_forall_ne_not (by omega)
@@ -1083,14 +1078,8 @@ private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
           ring
       _ ≤ Q ^ s := Nat.pow_le_pow_left hQ s
   refine Nat.le_of_mul_le_mul_left ?_ (pow_pos (by omega : 0 < Q) s)
-  calc Q ^ s * (4 * ∑ σ ∈ Ω.filter (fun σ =>
-          ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
-            ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-            blockWeight Q σ)
-      = 4 * (Q ^ s * ∑ σ ∈ Ω.filter (fun σ =>
-          ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
-            ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
-            blockWeight Q σ) := by ring
+  calc Q ^ s * (4 * ∑ σ ∈ E, blockWeight Q σ)
+      = 4 * (Q ^ s * ∑ σ ∈ E, blockWeight Q σ) := by ring
     _ ≤ 4 * (#T * (4 * k) ^ s * Z) := Nat.mul_le_mul_left 4 hQpow
     _ = 4 * (#T * (4 * k) ^ s) * Z := by ring
     _ ≤ Q ^ s * Z := Nat.mul_le_mul_right Z h4T
