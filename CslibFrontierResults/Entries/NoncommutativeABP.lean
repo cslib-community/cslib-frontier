@@ -30,7 +30,7 @@ register_result "nisan-general-noncommutative-abp" where
       locator := "ECCC TR18-038, §2, pp. 3–7" },
     { paper := Saptharishi2026Survey,
       theorem := "Theorem 11.4 (the lower bounds for the double and the palindrome)",
-      locator := "revision af95c539, chapter 11 (chap_PDM.tex), §11.1.1" }
+      locator := "revision af95c539, chapter 11 (chap_PDM.tex), §11.1.2" }
   ]
   theorems := [
     Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_value_eq,
