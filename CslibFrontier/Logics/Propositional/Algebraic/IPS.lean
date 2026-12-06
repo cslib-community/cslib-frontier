@@ -52,7 +52,7 @@ This module establishes:
   `Cslib.Logic.PL.IPS.RefutableInSize.of_ns`): every Nullstellensatz certificate `P` of `q` from
   `F` compiles into an explicit `IPS` circuit certificate `C(x, y) = ∑ i, yᵢ · Pᵢ(x)` of size at
   most `NS.size F P * (2 * NS.degree F P + 4) + 1` and formal degree at most `NS.degree F P + 1`,
-  using binary powering (`Cslib.Logic.PL.IPS.computedWithin_X_pow`) to synthesize variable powers.
+  using binary powering (`Cslib.Circuits.binaryPowerCircuit`) to synthesize variable powers.
   Over a field, combining this simulation with Nullstellensatz completeness characterizes `IPS`
   refutability (`Cslib.Logic.PL.IPS.exists_refutableInSize_iff`,
   `Cslib.Logic.PL.CNF.exists_ips_refutableInSize_iff`).
@@ -76,8 +76,6 @@ This module establishes:
 * `Cslib.Logic.PL.IPS.IsRefutation.not_isBoolSolution`,
   `Cslib.Logic.PL.CNF.not_satisfiable_of_ips`,
   `Cslib.Logic.PL.CNF.not_satisfiable_of_ips_pcr`: Boolean-cube and CNF refutation soundness.
-* `Cslib.Logic.PL.IPS.computedWithin_X_pow`, `Cslib.Logic.PL.IPS.computedWithin_monomial`:
-  logarithmic-gate variable powers and monomial synthesis.
 * `Cslib.Logic.PL.IPS.exists_isProof_of_ns`,
   `Cslib.Logic.PL.IPS.RefutableInSizeAndDegree.of_ns`,
   `Cslib.Logic.PL.IPS.RefutableInSize.of_ns`: `NS ≤ IPS` certificate compilation with explicit size
@@ -278,7 +276,7 @@ theorem RefutableInSize.not_exists_common_zero [Nontrivial R] {F : List (MvPolyn
 
 /-- A variable power `X v ^ e` is computed by an arithmetic circuit of node size at most
 `2 * Nat.log2 e + 1` via repeated squaring (`Cslib.Circuits.binaryPowerCircuit`). -/
-theorem computedWithin_X_pow {σ : Type*} (v : σ) (e : ℕ) :
+private theorem computedWithin_X_pow {σ : Type*} (v : σ) (e : ℕ) :
     ComputedWithin (X v ^ e : MvPolynomial σ R) (2 * Nat.log2 e + 1) := by
   rcases Nat.eq_zero_or_pos e with rfl | he
   · simpa using computedWithin_C (σ := σ) (1 : R)
@@ -303,7 +301,7 @@ private theorem two_mul_log2_add_two_le {k : ℕ} (hk : 1 ≤ k) :
 
 /-- A monomial `monomial m a` is computed within `(∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2)) + 1`
 circuit nodes, hence also within `2 * m.degree + 1` nodes. -/
-theorem computedWithin_monomial {σ : Type*} (m : σ →₀ ℕ) (a : R) :
+private theorem computedWithin_monomial {σ : Type*} (m : σ →₀ ℕ) (a : R) :
     ComputedWithin (monomial m a) ((∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2)) + 1) := by
   classical
   rw [monomial_eq, Finsupp.prod]
@@ -319,7 +317,7 @@ theorem computedWithin_monomial {σ : Type*} (m : σ →₀ ℕ) (a : R) :
 
 /-- Degree-linear specialization of `computedWithin_monomial`: `monomial m a` is computed within
 `2 * m.degree + 1` nodes. -/
-theorem computedWithin_monomial_le_degree {σ : Type*} (m : σ →₀ ℕ) (a : R) :
+private theorem computedWithin_monomial_le_degree {σ : Type*} (m : σ →₀ ℕ) (a : R) :
     ComputedWithin (monomial m a) (2 * m.degree + 1) := by
   refine (computedWithin_monomial m a).mono ?_
   have hsum : ∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2) ≤ ∑ v ∈ m.support, 2 * m v :=
