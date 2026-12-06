@@ -209,7 +209,7 @@ private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k
           d * (h * Real.log 2) := by
   set W := (minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l
   have hle := push_exteriorSector_le C θ h p
-  have hΩ : (push siteOf (exteriorSector C h p)).entry (fun _ l => x l.val) ≠ 0 := hx
+  have hΩ := push_entry_ne_zero siteOf hx
   obtain ⟨z, hz⟩ := exists_entry_ne_zero_of_le hle hΩ
   have hz' := right_ne_zero_of_mul hz
   have hSig : (paritySign K d h).entry (fun _ _ => false) ≠ 0 := by

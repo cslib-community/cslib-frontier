@@ -265,14 +265,10 @@ theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
   rcases hr'.eq_or_lt with hzero | hrpos
   · subst r
     simp only [zero_mul, add_zero]
-    by_contra! hc
-    have hz (k : Fin L) : F (b k) = 0 := by
-      rcases hb k with h | h
-      · exact F.toUpperFunctional.eq_zero h
-      · rw [zero_mul] at h
-        exact (hc.not_ge h).elim
-    rw [Finset.sum_eq_zero (fun k _ => hz k)] at hsum
-    exact hpos.not_ge hsum
+    obtain ⟨k, x, hx⟩ := hs.exists_entry_ne_zero hy
+    rcases hb k with h | h
+    · exact (hx (h x)).elim
+    · simpa using h
   have hF (k : Fin L) : F (b k) ≤ Real.exp (c / r) := by
     rcases hb k with hzero | hk
     · rw [F.toUpperFunctional.eq_zero hzero]

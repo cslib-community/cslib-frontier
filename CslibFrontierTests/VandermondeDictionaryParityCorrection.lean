@@ -22,8 +22,7 @@ noncomputable def supportPricedSpace (K : Type) [Field K] (X : Type) [PseudoMetr
   scale _ := 1
   scale_nonneg _ := zero_le_one
   price_push' {I J} _ _ _ _ z π t := by
-    have : (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
-      ⟨fun ⟨x, hx⟩ => ⟨_, hx⟩, fun ⟨y, hy⟩ => ⟨fun _ j => y j.val, hy⟩⟩
+    have := exists_push_entry_ne_zero_iff π t
     simp only [SpectralPoint.support_apply]
     split_ifs with h1 h2 h2
     · rfl

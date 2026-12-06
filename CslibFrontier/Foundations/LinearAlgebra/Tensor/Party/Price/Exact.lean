@@ -69,9 +69,7 @@ theorem priceBits_eq_bot_iff (z : I → X) (t : PartyTensor K I) :
 theorem priceBits_push (z : I → X) (π : J → I) (t : PartyTensor K J) :
     P.priceBits z (push π t) = P.priceBits (z ∘ π) t := by
   classical
-  have h : (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
-    ⟨fun ⟨x, hx⟩ => ⟨_, hx⟩, fun ⟨y, hy⟩ => ⟨fun _ j => y j.val, hy⟩⟩
-  simp only [priceBits, h, P.price_push]
+  simp only [priceBits, exists_push_entry_ne_zero_iff, P.price_push]
 
 /-- A nonzero tensor all of whose legs are at one site costs zero bits. -/
 theorem priceBits_const (a : X) {t : PartyTensor K I} {x : ∀ i, t.Index i} (h : t.entry x ≠ 0) :

@@ -59,6 +59,10 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
 * `Cslib.PartyTensor.CoveredBy.bind`, `Cslib.PartyTensor.CoveredBy.of_le`,
   `Cslib.PartyTensor.CoveredBy.mono`, `Cslib.PartyTensor.CoveredBy.mul`,
   `Cslib.PartyTensor.CoveredBy.push`: covers compose and are compatible with the operations.
+* `Cslib.PartyTensor.CoveredBy.exists_entry_ne_zero`: a cover of a tensor with a nonzero entry
+  has a member with a nonzero entry.
+* `Cslib.PartyTensor.exists_push_entry_ne_zero_iff`: a push-forward has a nonzero entry exactly
+  when the tensor does.
 
 ## References
 
@@ -106,6 +110,18 @@ theorem push_entry_ne_zero [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
     (π : J → I) {t : PartyTensor K J} {y : ∀ j, t.Index j} (hy : t.entry y ≠ 0) :
     (push π t).entry (fun _ j => y j.val) ≠ 0 :=
   hy
+
+/-- A nonzero entry of the push-forward is a nonzero entry of the tensor. -/
+theorem entry_ne_zero_of_push [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
+    (π : J → I) {t : PartyTensor K J} {x : ∀ q, (push π t).Index q} (hx : (push π t).entry x ≠ 0) :
+    t.entry (fun j => x (π j) ⟨j, rfl⟩) ≠ 0 :=
+  hx
+
+/-- The push-forward has a nonzero entry exactly when the tensor does. -/
+theorem exists_push_entry_ne_zero_iff [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
+    (π : J → I) (t : PartyTensor K J) :
+    (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
+  ⟨fun ⟨_, hx⟩ => ⟨_, entry_ne_zero_of_push π hx⟩, fun ⟨_, hy⟩ => ⟨_, push_entry_ne_zero π hy⟩⟩
 
 /-- The same legs with another array. -/
 def withEntry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) : PartyTensor K I where
@@ -357,6 +373,19 @@ theorem CoveredBy.single {s t : PartyTensor K I} (h : s ≤ t) : s.CoveredBy fun
 theorem CoveredBy.of_entry_eq_zero [IsEmpty κ] {s : PartyTensor K I} (h : ∀ x, s.entry x = 0)
     (b : κ → PartyTensor K I) : s.CoveredBy b :=
   ⟨fun k => isEmptyElim k, fun x => by simp [h]⟩
+
+/-- A tensor covered by tensors whose arrays are `0` has array `0`. -/
+theorem CoveredBy.entry_eq_zero {s : PartyTensor K I} {b : κ → PartyTensor K I}
+    (h : s.CoveredBy b) (hb : ∀ k y, (b k).entry y = 0) (x : ∀ p, s.Index p) : s.entry x = 0 := by
+  obtain ⟨L, hL⟩ := h
+  rw [hL x]
+  exact Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun y _ => by simp [hb k y]
+
+/-- Some member of a cover of a tensor with a nonzero entry has a nonzero entry. -/
+theorem CoveredBy.exists_entry_ne_zero {s : PartyTensor K I} {b : κ → PartyTensor K I}
+    (h : s.CoveredBy b) {x : ∀ p, s.Index p} (hx : s.entry x ≠ 0) : ∃ k y, (b k).entry y ≠ 0 := by
+  by_contra! hb
+  exact hx (h.entry_eq_zero hb x)
 
 /-- Covers compose: if `s` is covered by the `b k` and each `b k` by the `c k m`, then `s` is
 covered by all the `c k m`. -/
