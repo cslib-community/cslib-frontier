@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistText
+public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamResolvent
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorTransferFunction
@@ -74,9 +75,9 @@ copied.
 
 ## Main definitions
 
-* `Cslib.Electrical.Element.withValue`, `Cslib.Electrical.ParamNetlist`,
-  `Cslib.Electrical.ParamNetlist.inst`, `Cslib.Electrical.ParamNetlist.pencilRows`,
-  `Cslib.Electrical.ParamNetlist.pt`.
+* `Cslib.Electrical.ParamNetlist`, `Cslib.Electrical.ParamNetlist.inst` (which sets values with
+  `Cslib.Electrical.Element.withValue` of `NetlistTolerance`),
+  `Cslib.Electrical.ParamNetlist.pencilRows`, `Cslib.Electrical.ParamNetlist.pt`.
 * `Cslib.Electrical.ParamCert`, `ParamCert.check`, `ParamCert.numer`.
 * `Cslib.Electrical.Text.ParsedParamNetlist`, `Cslib.Electrical.Text.parseParam`.
 
@@ -94,16 +95,6 @@ public section
 open Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.LinearAlgebra.SymPoly
 
 namespace Cslib.Electrical
-
-/-- The element with its value (`R`, `C`, `L`, `E`, `J`, `g` or `μ`) replaced by `v`. -/
-@[expose] def Element.withValue (v : ℚ) : Element → Element
-  | .resistor _ => .resistor v
-  | .capacitor _ => .capacitor v
-  | .inductor _ => .inductor v
-  | .voltageSource _ input => .voltageSource v input
-  | .currentSource _ input => .currentSource v input
-  | .vccs _ cp cn => .vccs v cp cn
-  | .vcvs _ cp cn => .vcvs v cp cn
 
 /-- A netlist whose branch `b` has the symbolic value `p_k` when `params` has `some k` at
 position `b` (and its own value otherwise). The values of the symbolic branches in `netlist`

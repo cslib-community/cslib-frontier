@@ -66,12 +66,15 @@ def Element.value? : Element → Option ℚ
   | .inductor L => some L
   | _ => none
 
-/-- A resistor, capacitor or inductor with its value changed to `v`; other elements unchanged. -/
+/-- The element with its value (`R`, `C`, `L`, `E`, `J`, `g` or `μ`) replaced by `v`. -/
 def Element.withValue (v : ℚ) : Element → Element
   | .resistor _ => .resistor v
   | .capacitor _ => .capacitor v
   | .inductor _ => .inductor v
-  | e => e
+  | .voltageSource _ input => .voltageSource v input
+  | .currentSource _ input => .currentSource v input
+  | .vccs _ cp cn => .vccs v cp cn
+  | .vcvs _ cp cn => .vcvs v cp cn
 
 /-- Changing the value of a resistor, capacitor or inductor gives it that value. -/
 theorem Element.value?_withValue {e : Element} {v : ℚ} (h : e.value?.isSome) :
@@ -142,8 +145,7 @@ instance (D : ToleranceDecl) (θ : List ℚ) : Decidable (D.Admits θ) :=
 
 /-- **The instance at the values `θ`**: `P` with the element named `n` set to `k θᵢ` for each
 declared `(n, k)` of parameter `i`. `substitute` applies `Element.withValue` without checks, so
-a declared name of a source or controlled source leaves that element unchanged; `Declared`
-excludes such names. -/
+it would also change a source or controlled source; `Declared` excludes such names. -/
 def substitute (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) : ParsedNetlist :=
   let bs := P.netlist.branches.mapIdx fun i b =>
     (P.branchNames[i]?.bind (D.valueOf θ)).elim b fun v => { b with elem := b.elem.withValue v }
