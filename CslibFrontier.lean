@@ -9845,6 +9845,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Random
 public import CslibFrontier.Computability.Interactive.ProverEstimator
 public import CslibFrontier.Languages.Probabilistic.SupportEval
 public import CslibFrontier.Languages.Electrical.NetlistSubckt
+public import CslibFrontier.Foundations.BooleanAnalysis.KlivansServedio
 public import CslibFrontier.Foundations.Quantum.RegularCompression
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.VerifiedRound
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
