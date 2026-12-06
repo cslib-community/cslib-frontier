@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width
 
 /-!
@@ -187,9 +187,10 @@ end MapAVL
 
 /-! ## 4. Compiled Comparator Contract (`OrdCode`, `OrdRealization`) -/
 
-/-- Width-independent compiled comparator register indices and code for persistent map routines,
-decoupling code generation (`mGetCode`, `mSetCode`) from width-indexed execution certificates
-(`#2205`). -/
+/-- Comparator register indices and code for persistent map routines, unindexed by physical word
+width `w` (width-insensitivity `¬ReadsWidth` belongs to `OrdRealization`, as `eqCode` and `ltCode`
+may contain `Op.width`), decoupling code generation (`mGetCode`, `mSetCode`) from width-indexed
+execution certificates (`#2205`). -/
 structure OrdCode (r : ℕ) where
   /-- Register holding the first key operand. -/
   lhsReg : Fin r
@@ -274,9 +275,11 @@ structure OrdRealization {B : Type} {S : SortInterp B} {O : OpSig B}
   eqTime : ℕ
   /-- Instruction bound for `ltCode`. -/
   ltTime : ℕ
-  /-- Arena word allocation bound for `eqCode`. -/
+  /-- Arena frontier-growth upper bound for `eqCode` (`y.regs hpReg ≤ x.regs hpReg + eqSpace`;
+  `PrefixFrame` leaves writes at or above the old frontier unconstrained). -/
   eqSpace : ℕ
-  /-- Arena word allocation bound for `ltCode`. -/
+  /-- Arena frontier-growth upper bound for `ltCode` (`y.regs hpReg ≤ x.regs hpReg + ltSpace`;
+  `PrefixFrame` leaves writes at or above the old frontier unconstrained). -/
   ltSpace : ℕ
   /-- `eqCode` is deterministic (`rand`-free). -/
   eq_isRandFree : eqCode.IsRandFree

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.FinIndex
 
 /-!
