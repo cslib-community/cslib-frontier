@@ -7163,6 +7163,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.TransientWin
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
 public import CslibFrontier.Computability.Complexity.Classes.BPP
+public import CslibFrontier.DataStructure.RangeAggregate.LazyProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.ReadSymbol
 public import CslibFrontier.Computability.Circuit.Boolean.BoundedError
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.ResidueCoeffNorm
