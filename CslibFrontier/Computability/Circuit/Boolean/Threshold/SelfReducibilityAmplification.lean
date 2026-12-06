@@ -24,32 +24,32 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 Allender and Koucký show that for problems admitting linear-size *strong downward self-reductions*—
 bounded-depth circuits that compute the `n`-bit slice using oracle gates for slices of length at
 most `n ^ ε`—membership in a constant-depth circuit class such as `TC⁰` or `ACC⁰` forces circuits
-of size `O(n ^ (1 + ε'))` for *every* `ε' > 0` [AllenderKoucky2010, Theorem 4.2, p. 14:21]. By
-contraposition, a single lower bound of `Ω(n ^ (1 + ε'))` with an exponent `ε' > 0` independent of
-the circuit depth amplifies immediately to a superpolynomial lower bound and separates the circuit
-classes [AllenderKoucky2010, Corollary 4.3, p. 14:21]. Because strong downward self-reducibility
-fails for random Boolean functions, such a two-step separation strategy is not blocked by the
-Razborov–Rudich natural proofs barrier [AllenderKoucky2010, Section 8, pp. 14:30–14:32].
+of size `O(n ^ (1 + ε'))` for *every* `ε' > 0` [AllenderKoucky2010]. By contraposition, a single
+lower bound of `Ω(n ^ (1 + ε'))` with an exponent `ε' > 0` independent of the circuit depth
+amplifies immediately to a superpolynomial lower bound and separates the circuit classes
+[AllenderKoucky2010]. Because strong downward self-reducibility fails for random Boolean functions,
+such a two-step separation strategy is not blocked by the Razborov–Rudich natural proofs barrier
+[AllenderKoucky2010].
 
 This module formalizes:
 
 1. **Wire count and polynomial-wire constant-depth classes (`Circuit.totalFanIn`,
-   `ConstDepthWires`, `TC0Wires`).** Following [AllenderKoucky2010, Section 2.1, pp. 14:5–14:6],
-   `Circuit.totalFanIn` (in `CslibFrontier/Computability/Circuit/FanIn.lean`) sums the arities
-   (multi-graph incoming wires) of all gates in `C`. In `AC⁰` and
-   `AC⁰[q]`, reducing repeated wires keeps gate count and depth while bounding wires polynomially
-   (`AC0_eq_constDepthWires`, `AC0Mod_eq_constDepthWires`). For threshold and majority circuits,
-   `TC0Wires` agrees between the majority and unweighted-threshold bases
-   (`TC0Wires_eq_constDepthWires_threshold`) and satisfies `AC0 ⊂ ACC0 ⊆ TC0Wires ⊆ NC 1`
-   [AllenderKoucky2010, Proposition 4.1, p. 14:20].
+   `ConstDepthWires`, `TC0Wires`).** Following
+   [AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5], `Circuit.totalFanIn` (in
+   `CslibFrontier/Computability/Circuit/FanIn.lean`) sums the arities (multi-graph incoming wires)
+   of all gates in `C`. In `AC⁰` and `AC⁰[q]`, reducing repeated wires keeps gate count and depth
+   while bounding wires polynomially (`AC0_eq_constDepthWires`, `AC0Mod_eq_constDepthWires`). For
+   threshold and majority circuits, `TC0Wires` agrees between the majority and unweighted-threshold
+   bases (`TC0Wires_eq_constDepthWires_threshold`) and satisfies `AC0 ⊂ ACC0 ⊆ TC0Wires ⊆ NC 1`
+   [AllenderKoucky2010].
 2. **Pure and threshold downward self-reducibility and amplification (`PureDownwardSelfReducible`,
    `StronglyDownwardSelfReducible`, `Threshold.OracleOp`, `Threshold.DownwardSelfReducible`).**
    Iterating a single `O(n ^ (1 / 2))`-query pure self-reduction of adaptivity at most `2` yields
    `StronglyDownwardSelfReducible A id` with depth `O(1 / ε)`
-   (`StronglyDownwardSelfReducible.of_sqrt_step`, after [AllenderKoucky2010, Proposition 3.9,
-   pp. 14:17–14:18]). Inlining a polynomial-size
-   constant-depth family into the `n ^ ε` self-reduction proves Theorem 4.2 both for wire count and
-   gate count (`StronglyDownwardSelfReducible.exists_constDepthWires_le`,
+   (`StronglyDownwardSelfReducible.of_sqrt_step`, after [AllenderKoucky2010]). Inlining a
+   polynomial-size constant-depth family into the `n ^ ε` self-reduction proves Allender–Koucký's
+   amplification theorem [AllenderKoucky2010] both for wire count and gate count
+   (`StronglyDownwardSelfReducible.exists_constDepthWires_le`,
    `StronglyDownwardSelfReducible.exists_constDepth_size_le`), as well as for threshold-oracle
    self-reductions (`Threshold.exists_totalFanIn_le_of_downwardSelfReducible`,
    `Threshold.exists_size_le_of_downwardSelfReducible`), together with their contrapositive lower
@@ -58,19 +58,25 @@ This module formalizes:
    Every binary-encoded identity word problem `groupWordLanguage enc` over a finite group lies in
    `NC 1` and satisfies `StronglyDownwardSelfReducible (groupWordLanguage enc) id`
    (`groupWordLanguage_mem_NC_one`, `stronglyDownwardSelfReducible_groupWordLanguage`, after
-   [AllenderKoucky2010, Proposition 3.4, p. 14:13]). Instantiating at `Multiplicative (ZMod 2)`
+   [AllenderKoucky2010, Proposition 7, ECCC TR08-038 Revision 2, p. 11], using the language itself
+   as oracle in place of a multi-bit product oracle). Instantiating at `Multiplicative (ZMod 2)`
    proves strong downward self-reducibility of `parity` (`stronglyDownwardSelfReducible_parity`,
-   [AllenderKoucky2010, Corollary 3.5, p. 14:13]) and compresses `parity`'s threshold-circuit wire
-   count unconditionally from `O(n ^ 2)` to `O(n ^ (1 + ε))` for every `ε > 0`
-   (`Threshold.exists_parity_totalFanIn_rpow_le`). Instantiating at `Equiv.Perm (Fin 5)` gives the
-   `S₅` word language `s5WordLanguage`, complete for `NC 1` via Barrington's theorem, yielding the
-   unconditional separation implications [AllenderKoucky2010, Corollary 4.3(1), p. 14:21]: a
-   depth-independent `Ω(n ^ (1 + ε))` lower bound on `s5WordLanguage` implies `TC0 ≠ NC 1`,
-   `TC0Wires ⊂ NC 1`, and `ACC0 ⊂ NC 1`.
+   [AllenderKoucky2010]) and compresses `parity`'s threshold-circuit wire count unconditionally from
+   `O(n ^ 2)` to `O(n ^ (1 + ε))` for every `ε > 0` (`Threshold.exists_parity_totalFanIn_rpow_le`).
+   Instantiating at `Equiv.Perm (Fin 5)` gives the `S₅` word language `s5WordLanguage`
+   [AllenderKoucky2010, Section 2.2, ECCC TR08-038 Revision 2, p. 7], complete for `NC 1` via
+   Barrington's theorem [Barrington1989], yielding Allender–Koucký's separation implications
+   [AllenderKoucky2010]: a depth-independent `Ω(n ^ (1 + ε))` lower bound on `s5WordLanguage`
+   implies `TC0 ≠ NC 1` (gate-count form), `TC0Wires ⊂ NC 1`, and `ACC0 ⊂ NC 1`.
 
 **Model note.** All circuit classes (`AC0`, `ACC0`, `TC0`, `TC0Wires`, `NC 1`) and self-reductions
-here are nonuniform, matching the nonuniform case of [AllenderKoucky2010, Section 2.1, p. 14:6;
-Section 4, pp. 14:20–14:21].
+here are nonuniform, matching the nonuniform case of
+[AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]. Note that `TC0` in
+`CslibFrontier/Computability/Circuit/Boolean/TC0.lean` bounds only gate count (`ConstDepth`) and
+permits unbounded gate fan-in and wire multiplicity (`LT⁰`), whereas `TC0Wires` enforces polynomial
+wire count (`Circuit.totalFanIn`), matching Allender–Koucký's wire-count measure for `TC⁰`. In
+`groupWordLanguage enc`, invalid `k`-bit blocks are decoded to `1 : G`, trailing `|w| % k` bits are
+ignored, and inputs with `|w| < k` have empty block product `1` (hence are accepted).
 
 ## Main definitions
 
@@ -78,12 +84,12 @@ Section 4, pp. 14:20–14:21].
   circuits with polynomially bounded gate and wire counts.
 * `Cslib.Circuits.Boolean.PureDownwardSelfReducible`,
   `Cslib.Circuits.Boolean.StronglyDownwardSelfReducible`: pure and strong downward self-reducibility
-  [AllenderKoucky2010, Definition 3.2, p. 14:12].
+  [AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5].
 * `Cslib.Circuits.Boolean.Threshold.OracleOp`,
   `Cslib.Circuits.Boolean.Threshold.oracleSignature`,
   `Cslib.Circuits.Boolean.Threshold.oracleInterpretation`,
   `Cslib.Circuits.Boolean.Threshold.DownwardSelfReducible`: threshold-circuit downward
-  self-reducibility [AllenderKoucky2010, Definition 3.1, p. 14:11].
+  self-reducibility [AllenderKoucky2010].
 * `Cslib.Circuits.Boolean.groupWordLanguage`, `Cslib.Circuits.Boolean.encPermFive`,
   `Cslib.Circuits.Boolean.s5WordLanguage`: binary-encoded finite-group word languages and the `S₅`
   word language.
@@ -95,13 +101,13 @@ Section 4, pp. 14:20–14:21].
   `Cslib.Circuits.Boolean.TC0Wires_eq_constDepthWires_threshold`,
   `Cslib.Circuits.Boolean.ACC0_subset_TC0Wires`,
   `Cslib.Circuits.Boolean.TC0Wires_subset_NC_one`: wire-bounded class characterizations and
-  inclusions [AllenderKoucky2010, Proposition 4.1].
+  inclusions [AllenderKoucky2010].
 * `Cslib.Circuits.Boolean.StronglyDownwardSelfReducible.of_sqrt_step`: iterating an `O(√n)`-query
   pure self-reduction of adaptivity at most `2` gives strong downward self-reducibility of depth
   `O(1 / ε)` and linear gate/wire count.
 * `Cslib.Circuits.Boolean.StronglyDownwardSelfReducible.exists_constDepthWires_le`,
   `Cslib.Circuits.Boolean.StronglyDownwardSelfReducible.exists_constDepth_size_le`:
-  Allender–Koucký Theorem 4.2 (upper-bound compression to `O(s n · n ^ ε)` wires and gates).
+  Allender–Koucký upper-bound compression to `O(s n · n ^ ε)` wires and gates [AllenderKoucky2010].
 * `Cslib.Circuits.Boolean.Threshold.exists_totalFanIn_le_of_downwardSelfReducible`,
   `Cslib.Circuits.Boolean.Threshold.exists_size_le_of_downwardSelfReducible`: amplification for
   bounded-depth threshold downward self-reductions.
@@ -111,21 +117,21 @@ Section 4, pp. 14:20–14:21].
   amplification from `Ω(n ^ (1 + ε))` to class non-membership.
 * `Cslib.Circuits.Boolean.groupWordLanguage_mem_NC_one`,
   `Cslib.Circuits.Boolean.stronglyDownwardSelfReducible_groupWordLanguage`: finite-group word
-  problems lie in `NC 1` and are strongly downward self-reducible [AllenderKoucky2010,
-  Proposition 3.4].
+  problems lie in `NC 1` and are strongly downward self-reducible (after
+  [AllenderKoucky2010, Proposition 7, ECCC TR08-038 Revision 2, p. 11]).
 * `Cslib.Circuits.Boolean.stronglyDownwardSelfReducible_parity`,
   `Cslib.Circuits.Boolean.parity_mem_TC0Wires`,
   `Cslib.Circuits.Boolean.Threshold.exists_parity_totalFanIn_rpow_le`: unconditional strong downward
-  self-reducibility and `O(n ^ (1 + ε))` threshold wire bound for `parity`
-  [AllenderKoucky2010, Corollary 3.5].
+  self-reducibility and `O(n ^ (1 + ε))` threshold wire bound for `parity` [AllenderKoucky2010].
 * `Cslib.Circuits.Boolean.s5WordLanguage_mem_NC_one`,
   `Cslib.Circuits.Boolean.s5WordLanguage_notMem_AC0`,
   `Cslib.Circuits.Boolean.stronglyDownwardSelfReducible_s5WordLanguage`,
   `Cslib.Circuits.Boolean.TC0_ne_NC_one_of_s5WordLanguage_size_lower_bound`,
   `Cslib.Circuits.Boolean.TC0Wires_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound`,
   `Cslib.Circuits.Boolean.ACC0_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound`:
-  Allender–Koucký Corollary 4.3(1) separating `TC⁰` and `ACC⁰` from `NC¹` from a single
-  depth-independent `Ω(n ^ (1 + ε))` lower bound on `s5WordLanguage`.
+  Allender–Koucký separation bridges [AllenderKoucky2010] separating `TC⁰` (gate- and wire-bounded)
+  and `ACC⁰` from `NC¹` from a single depth-independent `Ω(n ^ (1 + ε))` lower bound on
+  `s5WordLanguage`.
 
 ## References
 
@@ -143,9 +149,10 @@ open Filter Finset Cslib.BranchingPrograms
 
 /-! ### Wire-bounded constant-depth circuit classes -/
 
-/-- **Wire-bounded constant-depth class** [AllenderKoucky2010, Section 2.1, pp. 14:5–14:6]:
-languages decided at every input length by circuits over `I` of constant depth and polynomially
-bounded gate and wire counts. -/
+/-- **Wire-bounded constant-depth class**
+[AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]: languages decided at every
+input length by circuits over `I` of constant depth and polynomially bounded gate and wire counts.
+-/
 @[expose] def ConstDepthWires {σ : Signature} (I : Interpretation σ Bool) : Set (Language Bool) :=
   {L | ∃ (d : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
     ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧
@@ -167,8 +174,9 @@ theorem ConstDepthWires.mono {σ τ : Signature} (φ : σ.Hom τ)
   exact ⟨C.mapOp φ, hc.mapOp, C.depth_mapOp.trans_le hd,
     C.size_mapOp.trans_le hsz, (C.totalFanIn_mapOp φ).trans_le hw⟩
 
-/-- **Nonuniform `TC⁰` with polynomial wire count** [AllenderKoucky2010, Section 2.1, p. 14:6]:
-constant-depth majority circuits of polynomially bounded gate and wire count. -/
+/-- **Nonuniform `TC⁰` with polynomial wire count**
+[AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]: constant-depth majority
+circuits of polynomially bounded gate and wire count. -/
 @[expose] def TC0Wires : Set (Language Bool) :=
   ConstDepthWires (Unbounded.extInterpretation majority)
 
@@ -333,9 +341,8 @@ theorem TC0Wires_eq_constDepthWires_threshold :
               Circuit.totalFanIn, Program.cost_eq_sum, mul_comm C.size 2]
     beta_reduce; omega
 
-/-- **`ACC⁰ ⊆ TC0Wires`** [AllenderKoucky2010, Proposition 4.1, p. 14:20]: simulating each
-multiplicity-reduced `MOD_q` gate on `K` wires by threshold gates keeps both gate count and wire
-count polynomial. -/
+/-- **`ACC⁰ ⊆ TC0Wires`** [AllenderKoucky2010]: simulating each multiplicity-reduced `MOD_q` gate
+on `K` wires by threshold gates keeps both gate count and wire count polynomial. -/
 theorem ACC0_subset_TC0Wires : ACC0 ⊆ TC0Wires := by
   rw [TC0Wires_eq_constDepthWires_threshold]
   refine Set.iUnion₂_subset fun q hq L hL => ?_
@@ -486,8 +493,8 @@ theorem ACC0_subset_TC0Wires : ACC0 ⊆ TC0Wires := by
     have hk : ((C.program.lines k).op).arity ≤ s n := (hfan k).trans hw
     exact (hwire_op _).trans (by nlinarith)
 
-/-- **`TC0Wires ⊆ NC¹`** [AllenderKoucky2010, Proposition 4.1, p. 14:20]: bounding the total wire
-count bounds every gate's fan-in, so carry-save threshold simulation places `TC0Wires` in `NC 1`. -/
+/-- **`TC0Wires ⊆ NC¹`** [AllenderKoucky2010]: bounding the total wire count bounds every gate's
+fan-in, so carry-save threshold simulation places `TC0Wires` in `NC 1`. -/
 theorem TC0Wires_subset_NC_one : TC0Wires ⊆ NC 1 := by
   rintro L ⟨d, s, hs, hC⟩
   refine mem_NC_succ_of_majority_fanInAtMost (i := 0) (c := d) hs hs fun n => ?_
@@ -496,20 +503,20 @@ theorem TC0Wires_subset_NC_one : TC0Wires ⊆ NC 1 := by
 
 /-! ### Pure and strong downward self-reducibility -/
 
-/-- **Pure downward self-reducibility** [AllenderKoucky2010, Section 3, Definition 3.2, p. 14:12]:
-eventually at every input length `n`, `m n < n` and `A.slice n` is computed by a De Morgan oracle
-circuit `C : Circuit oracleSignature n 1` querying `A` on inputs of length at most `m n`, with
-depth at most `d`, at most `s n` gates, and at most `s n` wires. -/
+/-- **Pure downward self-reducibility**
+[AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]: eventually at every input
+length `n`, `m n < n` and `A.slice n` is computed by a De Morgan oracle circuit
+`C : Circuit oracleSignature n 1` querying `A` on inputs of length at most `m n`, with depth at
+most `d`, at most `s n` gates, and at most `s n` wires. -/
 @[expose] def PureDownwardSelfReducible (A : Language Bool) (m s : ℕ → ℕ) (d : ℕ) : Prop :=
   ∀ᶠ n in atTop, m n < n ∧ ∃ C : Circuit oracleSignature n 1,
     C.Computes (oracleInterpretation A) (single (A.slice n)) ∧
     C.depth ≤ d ∧ C.size ≤ s n ∧ C.totalFanIn ≤ s n ∧ C.QueryArityAtMost (m n)
 
-/-- **Strong downward self-reducibility** with size envelope `s` [AllenderKoucky2010, Section 3,
-p. 14:12 and Section 4, Theorem 4.2, p. 14:21]: there exist `ε₀ > 0` and `a : ℕ` such that for
-every `ε` with `0 < ε ≤ ε₀`, some constant `c : ℕ` yields a pure downward self-reduction of `A` to
-query length `⌊(n : ℝ) ^ ε⌋₊` of depth at most `⌈(a : ℝ) / ε⌉₊` and gate and wire counts at most
-`c * s n`. -/
+/-- **Strong downward self-reducibility** with size envelope `s` [AllenderKoucky2010]: there exist
+`ε₀ > 0` and `a : ℕ` such that for every `ε` with `0 < ε ≤ ε₀`, some constant `c : ℕ` yields a pure
+downward self-reduction of `A` to query length `⌊(n : ℝ) ^ ε⌋₊` of depth at most `⌈(a : ℝ) / ε⌉₊`
+and gate and wire counts at most `c * s n`. -/
 @[expose] def StronglyDownwardSelfReducible (A : Language Bool) (s : ℕ → ℕ) : Prop :=
   ∃ (ε₀ : ℝ) (a : ℕ), 0 < ε₀ ∧ ∀ ε : ℝ, 0 < ε → ε ≤ ε₀ →
     ∃ c : ℕ, PureDownwardSelfReducible A (fun n => ⌊(n : ℝ) ^ ε⌋₊) (fun n => c * s n) ⌈(a : ℝ) / ε⌉₊
@@ -592,11 +599,11 @@ private theorem queryArityAtMost_simulate {n m ℓ : ℕ} (c : Circuit oracleSig
         exact hl
   exact hprog c.program h
 
-/-- **Iterating a square-root pure self-reduction** (after [AllenderKoucky2010, Proposition 3.9,
-pp. 14:17–14:18]): if a single pure downward self-reduction of depth at most `d₀`, oracle
-adaptivity at most `2`, linear gate and wire count `c₀ n`, and query length at most `a₀ √n` holds
-at all large lengths, composing it `r` times gives `StronglyDownwardSelfReducible A id` with depth
-`O(1 / ε)` and linear gate and wire count for every `0 < ε ≤ 1 / 2`. -/
+/-- **Iterating a square-root pure self-reduction** (after [AllenderKoucky2010]): if a single pure
+downward self-reduction of depth at most `d₀`, oracle adaptivity at most `2`, linear gate and wire
+count `c₀ n`, and query length at most `a₀ √n` holds at all large lengths, composing it `r` times
+gives `StronglyDownwardSelfReducible A id` with depth `O(1 / ε)` and linear gate and wire count for
+every `0 < ε ≤ 1 / 2`. -/
 theorem StronglyDownwardSelfReducible.of_sqrt_step {A : Language Bool} {a₀ c₀ d₀ : ℕ}
     (hstep : ∀ᶠ n in atTop, ∃ C : Circuit oracleSignature n 1,
       C.Computes (oracleInterpretation A) (single (A.slice n)) ∧
@@ -886,7 +893,7 @@ theorem StronglyDownwardSelfReducible.of_sqrt_step {A : Language Bool} {a₀ c�
     change (2 : ℝ) ≤ (n : ℝ) ^ ε at hge2
     linarith
 
-/-! ### Theorem 4.2: Amplifying constant-depth upper and lower bounds -/
+/-! ### Amplifying constant-depth upper and lower bounds -/
 
 private theorem polyBound_rpow_le {pA : ℕ → ℕ} {aA kA q n : ℕ} {δ γ : ℝ}
     (hkA : ∀ m, pA m ≤ aA * (m + 1) ^ kA) (hn1 : 1 ≤ n) (hδ_pos : 0 < δ)
@@ -1006,12 +1013,11 @@ private theorem StronglyDownwardSelfReducible.exists_constDepth_of_bounds {τ : 
   · exact ((Nat.cast_le.2 (hCA_w q)).trans
       (polyBound_rpow_le hkA hn1 hδ_pos hδk hq)).trans (by linarith)
 
-/-- **Allender–Koucký upper-bound compression (wire and gate form)** [AllenderKoucky2010,
-Section 4, Theorem 4.2, p. 14:21]: over any Boolean basis `I` extending `Unbounded.interpretation`,
-if `A` is strongly downward self-reducible with size envelope `s` and `A ∈ ConstDepthWires I`,
-then for every `ε > 0` there exist constants `d` and `c` such that eventually `A.slice n` is
-computed by a depth-`d` circuit with at most `c * s n * n ^ ε` gates and at most `c * s n * n ^ ε`
-wires. -/
+/-- **Allender–Koucký upper-bound compression (wire and gate form)** [AllenderKoucky2010]: over any
+Boolean basis `I` extending `Unbounded.interpretation`, if `A` is strongly downward self-reducible
+with size envelope `s` and `A ∈ ConstDepthWires I`, then for every `ε > 0` there exist constants
+`d` and `c` such that eventually `A.slice n` is computed by a depth-`d` circuit with at most
+`c * s n * n ^ ε` gates and at most `c * s n * n ^ ε` wires. -/
 theorem StronglyDownwardSelfReducible.exists_constDepthWires_le {τ : Signature}
     {I : Interpretation τ Bool} (φ : Unbounded.signature.Hom τ)
     [φ.Preserves Unbounded.interpretation I] {A : Language Bool} {s : ℕ → ℕ}
@@ -1026,12 +1032,11 @@ theorem StronglyDownwardSelfReducible.exists_constDepthWires_le {τ : Signature}
   obtain ⟨d, c, hev⟩ := hsr.exists_constDepth_of_bounds φ dA pA hpA CA hCA_c hCA_d hCA_sz hε
   exact ⟨d, c, hev.mono fun _ ⟨D, hc, hd, hsz, hw⟩ => ⟨D, hc, hd, hsz, hw hCA_w⟩⟩
 
-/-- **Allender–Koucký upper-bound compression (gate-size form)** [AllenderKoucky2010, Section 4,
-Theorem 4.2, p. 14:21]: over any Boolean basis `I` extending `Unbounded.interpretation` (including
-canonical `TC0` and `ConstDepth Threshold.interpretation`), if `A` is strongly downward
-self-reducible with size envelope `s` and `A ∈ ConstDepth I`, then for every `ε > 0` there exist
-`d` and `c` such that eventually `A.slice n` has depth-`d` circuits with at most `c * s n * n ^ ε`
-gates. -/
+/-- **Allender–Koucký upper-bound compression (gate-size form)** [AllenderKoucky2010]: over any
+Boolean basis `I` extending `Unbounded.interpretation` (including canonical `TC0` and
+`ConstDepth Threshold.interpretation`), if `A` is strongly downward self-reducible with size
+envelope `s` and `A ∈ ConstDepth I`, then for every `ε > 0` there exist `d` and `c` such that
+eventually `A.slice n` has depth-`d` circuits with at most `c * s n * n ^ ε` gates. -/
 theorem StronglyDownwardSelfReducible.exists_constDepth_size_le {τ : Signature}
     {I : Interpretation τ Bool} (φ : Unbounded.signature.Hom τ)
     [φ.Preserves Unbounded.interpretation I] {A : Language Bool} {s : ℕ → ℕ}
@@ -1061,10 +1066,12 @@ private theorem contradiction_of_rpow_upper_lower {A : Language Bool} {τ : Sign
   dsimp only [id] at hDcst
   linarith
 
-/-- **Contrapositive lower-bound amplification against `TC⁰` (gate form)** [AllenderKoucky2010,
-Theorem 4.2 and Corollary 4.3, p. 14:21]: if `A` is strongly downward self-reducible with linear
-size and requires more than `c * n ^ (1 + ε)` gates in depth-`d` threshold circuits infinitely
-often for a single `ε > 0` independent of `d` and `c`, then `A ∉ TC0`. -/
+/-- **Contrapositive lower-bound amplification against `TC⁰` (gate form)** [AllenderKoucky2010]:
+if `A` is strongly downward self-reducible with linear size and requires more than `c * n ^ (1 + ε)`
+gates in depth-`d` threshold circuits infinitely often for a single `ε > 0` independent of `d` and
+`c`, then `A ∉ TC0`. Note that `TC0` (`ConstDepth`) bounds gate count while allowing unbounded
+fan-in and wire multiplicity (`LT⁰`); see `notMem_TC0Wires_of_totalFanIn_lower_bound` for
+polynomial wires. -/
 theorem notMem_TC0_of_size_lower_bound {A : Language Bool}
     (hsr : StronglyDownwardSelfReducible A id) {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Threshold.signature n 1,
@@ -1076,10 +1083,10 @@ theorem notMem_TC0_of_size_lower_bound {A : Language Bool}
   obtain ⟨d, c, hev⟩ := hsr.exists_constDepth_size_le Threshold.ofUnbounded hA hε
   exact contradiction_of_rpow_upper_lower (fun D => D.size) hev (hlb d c)
 
-/-- **Contrapositive lower-bound amplification against `TC0Wires` (wire form)** [AllenderKoucky2010,
-Theorem 4.2 and Corollary 4.3, p. 14:21]: if `A` is strongly downward self-reducible with linear
-size and requires more than `c * n ^ (1 + ε)` wires in depth-`d` threshold circuits infinitely
-often for a single `ε > 0` independent of `d` and `c`, then `A ∉ TC0Wires`. -/
+/-- **Contrapositive lower-bound amplification against `TC0Wires` (wire form)**
+[AllenderKoucky2010]: if `A` is strongly downward self-reducible with linear size and requires more
+than `c * n ^ (1 + ε)` wires in depth-`d` threshold circuits infinitely often for a single `ε > 0`
+independent of `d` and `c`, then `A ∉ TC0Wires`. -/
 theorem notMem_TC0Wires_of_totalFanIn_lower_bound {A : Language Bool}
     (hsr : StronglyDownwardSelfReducible A id) {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Threshold.signature n 1,
@@ -1092,10 +1099,10 @@ theorem notMem_TC0Wires_of_totalFanIn_lower_bound {A : Language Bool}
   exact contradiction_of_rpow_upper_lower (fun D => D.totalFanIn)
     (hev.mono fun _ ⟨D, hc, hd, _, hw⟩ => ⟨D, hc, hd, hw⟩) (hlb d c)
 
-/-- **Contrapositive lower-bound amplification against `ACC⁰` (wire form)** [AllenderKoucky2010,
-Theorem 4.2 and Corollary 4.3, p. 14:21]: if `A` is strongly downward self-reducible with linear
-size and requires more than `c * n ^ (1 + ε)` wires in depth-`d` `AC⁰[q]` circuits infinitely often
-for a single `ε > 0` across all `q ≥ 2`, `d`, and `c`, then `A ∉ ACC0`. -/
+/-- **Contrapositive lower-bound amplification against `ACC⁰` (wire form)** [AllenderKoucky2010]:
+if `A` is strongly downward self-reducible with linear size and requires more than `c * n ^ (1 + ε)`
+wires in depth-`d` `AC⁰[q]` circuits infinitely often for a single `ε > 0` across all `q ≥ 2`, `d`,
+and `c`, then `A ∉ ACC0`. -/
 theorem notMem_ACC0_of_totalFanIn_lower_bound {A : Language Bool}
     (hsr : StronglyDownwardSelfReducible A id) {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ q ≥ 2, ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Unbounded.extSignature n 1,
@@ -1109,13 +1116,12 @@ theorem notMem_ACC0_of_totalFanIn_lower_bound {A : Language Bool}
   exact contradiction_of_rpow_upper_lower (fun D => D.totalFanIn)
     (hev.mono fun _ ⟨D, hc, hd, _, hw⟩ => ⟨D, hc, hd, hw⟩) (hlb q hq d c)
 
-/-! ### Threshold-oracle downward self-reducibility (Definition 3.1) -/
+/-! ### Threshold-oracle downward self-reducibility -/
 
 namespace Threshold
 
-/-- Operations of a threshold oracle circuit [AllenderKoucky2010, Section 3, Definition 3.1,
-p. 14:11]: unweighted threshold and negation gates (`Threshold.Op`) together with oracle gates of
-every arity. -/
+/-- Operations of a threshold oracle circuit [AllenderKoucky2010]: unweighted threshold and negation
+gates (`Threshold.Op`) together with oracle gates of every arity. -/
 inductive OracleOp where
   /-- A threshold or negation gate. -/
   | base (op : Threshold.Op)
@@ -1142,12 +1148,11 @@ abbrev oracleSignature : Signature :=
   | .base op, x => Threshold.interpretation op x
   | .query q, x => A.slice q x
 
-/-- **Threshold strong downward self-reducibility** [AllenderKoucky2010, Definition 3.1, p. 14:11;
-Theorem 3.8, p. 14:15; Theorem 4.2, p. 14:21]: there is `ε₀ > 0` such that for every
-`0 < ε ≤ ε₀`, some depth `d` and constant `c` give, eventually at every length `n`, a depth-`d`
-threshold-oracle circuit for `A.slice n` with at most `c * n ^ (1 + ε)` gates and wires, each
-oracle gate having arity at most `⌊(n : ℝ) ^ ε⌋₊` (allowing `O(n ^ (1 + ε))`-wire reductions such
-as `MAJ` in [AllenderKoucky2010, Theorem 3.8]). Every language satisfying
+/-- **Threshold strong downward self-reducibility** [AllenderKoucky2010]: there is `ε₀ > 0` such
+that for every `0 < ε ≤ ε₀`, some depth `d` and constant `c` give, eventually at every length `n`,
+a depth-`d` threshold-oracle circuit for `A.slice n` with at most `c * n ^ (1 + ε)` gates and wires,
+each oracle gate having arity at most `⌊(n : ℝ) ^ ε⌋₊` (allowing `O(n ^ (1 + ε))`-wire reductions
+such as `MAJ` in [AllenderKoucky2010]). Every language satisfying
 `StronglyDownwardSelfReducible A id` satisfies `Threshold.DownwardSelfReducible A`
 (`of_stronglyDownwardSelfReducible`). -/
 @[expose] def DownwardSelfReducible (A : Language Bool) : Prop :=
@@ -1314,11 +1319,10 @@ private theorem exists_of_downwardSelfReducible_bounds {A : Language Bool}
     _ ≤ (2 * cR * B : ℕ) * (n : ℝ) ^ (1 + ε) :=
         mul_le_mul_of_nonneg_left hprod (by positivity)
 
-/-- **Threshold self-reducibility amplification (wire and gate form)** [AllenderKoucky2010,
-Definition 3.1, Theorem 3.8, and Theorem 4.2, pp. 14:11, 14:15, 14:21]: if `A` admits a threshold
-downward self-reduction and `A ∈ TC0Wires`, then for every `ε > 0` there exist constants `d` and
-`c` such that eventually `A.slice n` is computed by a depth-`d` threshold circuit with at most
-`c * n ^ (1 + ε)` gates and at most `c * n ^ (1 + ε)` wires. -/
+/-- **Threshold self-reducibility amplification (wire and gate form)** [AllenderKoucky2010]: if
+`A` admits a threshold downward self-reduction and `A ∈ TC0Wires`, then for every `ε > 0` there
+exist constants `d` and `c` such that eventually `A.slice n` is computed by a depth-`d` threshold
+circuit with at most `c * n ^ (1 + ε)` gates and at most `c * n ^ (1 + ε)` wires. -/
 theorem exists_totalFanIn_le_of_downwardSelfReducible {A : Language Bool}
     (hsr : DownwardSelfReducible A) (hA : A ∈ TC0Wires) {ε : ℝ} (hε : 0 < ε) :
     ∃ d c : ℕ, ∀ᶠ n in atTop, ∃ D : Circuit Threshold.signature n 1,
@@ -1332,11 +1336,12 @@ theorem exists_totalFanIn_le_of_downwardSelfReducible {A : Language Bool}
     exists_of_downwardSelfReducible_bounds hsr dA pA hpA CA hCA_c hCA_d hCA_sz hε
   exact ⟨d, c, hev.mono fun _ ⟨D, hc, hd, hsz, hw⟩ => ⟨D, hc, hd, hsz, hw hCA_w⟩⟩
 
-/-- **Threshold self-reducibility amplification (gate form for `TC0`)** [AllenderKoucky2010,
-Definition 3.1 and Theorem 4.2, pp. 14:11, 14:21]: if `A` admits a threshold downward
-self-reduction and `A ∈ TC0`, then for every `ε > 0` there exist constants `d` and `c` such that
-eventually `A.slice n` is computed by a depth-`d` threshold circuit with at most
-`c * n ^ (1 + ε)` gates. -/
+/-- **Threshold self-reducibility amplification (gate form for `TC0`)** [AllenderKoucky2010]: if
+`A` admits a threshold downward self-reduction and `A ∈ TC0`, then for every `ε > 0` there exist
+constants `d` and `c` such that eventually `A.slice n` is computed by a depth-`d` threshold circuit
+with at most `c * n ^ (1 + ε)` gates. Note that `TC0` bounds gate count with unbounded fan-in and
+wire multiplicity (`LT⁰`); see `exists_totalFanIn_le_of_downwardSelfReducible` for polynomial
+wires (`TC0Wires`). -/
 theorem exists_size_le_of_downwardSelfReducible {A : Language Bool}
     (hsr : DownwardSelfReducible A) (hA : A ∈ TC0) {ε : ℝ} (hε : 0 < ε) :
     ∃ d c : ℕ, ∀ᶠ n in atTop, ∃ D : Circuit Threshold.signature n 1,
@@ -1351,7 +1356,7 @@ theorem exists_size_le_of_downwardSelfReducible {A : Language Bool}
 
 end Threshold
 
-/-! ### Finite-group word languages and Proposition 3.4 -/
+/-! ### Finite-group word languages -/
 
 /-- Decode a `k`-bit block along `enc : G ↪ BitString k`, mapping words outside `Set.range enc` to
 the identity `1 : G`. -/
@@ -1377,11 +1382,13 @@ private noncomputable def groupWordProd {G : Type*} [Group G] {k n : ℕ}
       have hj := j.isLt
       nlinarith⟩).prod
 
-/-- **Binary-encoded identity word language** over a group `G` (after [AllenderKoucky2010,
-Section 2.2, p. 14:8 and Proposition 3.4, p. 14:13]): a word `w` belongs to
-`groupWordLanguage enc` when the product of its `|w| / k` consecutive `k`-bit blocks (with invalid
-codes mapped to `1` via `decodeGroupBlock`) equals `1 : G`. Over a group, checking `g₁ ⋯ gₘ = t`
-reduces to prepending `enc t⁻¹`. -/
+/-- **Binary-encoded identity word language** over a group `G` (after
+[AllenderKoucky2010, Section 2.2, ECCC TR08-038 Revision 2, p. 7; Proposition 7, p. 11]): a word
+`w` belongs to `groupWordLanguage enc` when the product of its `|w| / k` consecutive `k`-bit blocks
+equals `1 : G`. Boundary behavior: invalid `k`-bit blocks outside `Set.range enc` are mapped to `1`
+via `decodeGroupBlock`, trailing `|w| % k` bits are ignored, and any word with `|w| < k` has empty
+block product `1` (so is a member). Over a group, checking `g₁ ⋯ gₘ = t` reduces to prepending
+`enc t⁻¹`. -/
 noncomputable def groupWordLanguage {G : Type*} [Group G] {k : ℕ}
     (enc : G ↪ BitString k) : Language Bool :=
   Language.ofSlices fun _ x =>
@@ -1781,9 +1788,10 @@ theorem prod_ofFn_prod_ofFn {G : Type*} [Monoid G] {R B : ℕ}
           simp only [List.length_ofFn, Nat.add_sub_cancel' hge]
 
 /-- **Strong downward self-reducibility of finite-group word languages** (after
-[AllenderKoucky2010, Section 3, Proposition 3.4, p. 14:13]): for every group `G` and injective
-`k`-bit block encoding `enc : G ↪ BitString k` (`k ≥ 1`), `groupWordLanguage enc` is strongly
-downward self-reducible with linear gate and wire count and depth `O(1 / ε)`. -/
+[AllenderKoucky2010, Proposition 7, ECCC TR08-038 Revision 2, p. 11]): for every group `G` and
+injective `k`-bit block encoding `enc : G ↪ BitString k` (`k ≥ 1`), `groupWordLanguage enc` is
+strongly downward self-reducible (using `groupWordLanguage enc` itself as oracle) with linear gate
+and wire count and depth `O(1 / ε)`. -/
 theorem stronglyDownwardSelfReducible_groupWordLanguage {G : Type*} [Group G] {k : ℕ}
     (hk : 1 ≤ k) (enc : G ↪ BitString k) :
     StronglyDownwardSelfReducible (groupWordLanguage enc) id := by
@@ -2362,9 +2370,9 @@ theorem slice_groupWordLanguage_encZModTwo (n : ℕ) (x : BitString n) :
     Nat.dvd_iff_mod_eq_zero]
   omega
 
-/-- **Strong downward self-reducibility of `parity`** [AllenderKoucky2010, Section 3,
-Corollary 3.5 at `q = 2`, p. 14:13]: instantiated from `Multiplicative (ZMod 2)` with 1-bit block
-encoding, whose identity word language is the complement of `Language.ofSlices parity`. -/
+/-- **Strong downward self-reducibility of `parity`** [AllenderKoucky2010]: instantiated from
+`Multiplicative (ZMod 2)` with 1-bit block encoding, whose identity word language is the complement
+of `Language.ofSlices parity`. -/
 theorem stronglyDownwardSelfReducible_parity :
     StronglyDownwardSelfReducible (Language.ofSlices parity) id := by
   have hcompl : (groupWordLanguage encZModTwo)ᶜ = Language.ofSlices parity := by
@@ -2389,11 +2397,11 @@ theorem stronglyDownwardSelfReducible_parity :
 theorem parity_mem_TC0Wires : Language.ofSlices parity ∈ TC0Wires :=
   ACC0_subset_TC0Wires parity_mem_ACC0
 
-/-- **Unconditional wire compression for parity in `TC⁰`** (instantiating
-[AllenderKoucky2010, Corollary 3.5 and Theorem 4.2, pp. 14:13, 14:21]): for every `ε > 0`, there
-exist constants `d` and `c` such that for every `n ≥ 1`, `parity n` is computed by a depth-`d`
-threshold circuit with at most `c * n ^ (1 + ε)` gates and at most `c * n ^ (1 + ε)` wires,
-compressing the `Θ(n ^ 2)` wire count of `Threshold.parityCircuit` to `O(n ^ (1 + ε))`. -/
+/-- **Unconditional wire compression for parity in `TC⁰`** (instantiating [AllenderKoucky2010]):
+for every `ε > 0`, there exist constants `d` and `c` such that for every `n ≥ 1`, `parity n` is
+computed by a depth-`d` threshold circuit with at most `c * n ^ (1 + ε)` gates and at most
+`c * n ^ (1 + ε)` wires, compressing the `Θ(n ^ 2)` wire count of `Threshold.parityCircuit` to
+`O(n ^ (1 + ε))`. -/
 theorem Threshold.exists_parity_totalFanIn_rpow_le {ε : ℝ} (hε : 0 < ε) :
     ∃ d c : ℕ, ∀ n : ℕ, 1 ≤ n → ∃ D : Circuit Threshold.signature n 1,
       D.Computes Threshold.interpretation (single (parity n)) ∧ D.depth ≤ d ∧
@@ -2438,7 +2446,7 @@ theorem Threshold.exists_parity_totalFanIn_rpow_le {ε : ℝ} (hε : 0 < ε) :
         _ ≤ ((max c₀ B : ℕ) : ℝ) * (n : ℝ) ^ (1 + ε) :=
             mul_le_mul_of_nonneg_left h1r (Nat.cast_nonneg _)
 
-/-! ### Unconditional witness 2: `s5WordLanguage` and Corollary 4.3(1) -/
+/-! ### Unconditional witness 2: `s5WordLanguage` and class-separation bridges -/
 
 /-- Explicit fixed-width binary encoding of permutations `σ : Equiv.Perm (Fin 5)` into `15` bits:
 five 3-bit blocks giving the binary digits `(σ i).val.testBit j` for `i : Fin 5`, `j : Fin 3`. -/
@@ -2465,9 +2473,10 @@ five 3-bit blocks giving the binary digits `(σ i).val.testBit j` for `i : Fin 5
     generalize (σ₂ i).val = b at h2 hlt2
     interval_cases a <;> interval_cases b <;> decide
 
-/-- **The `S₅` identity word language** [AllenderKoucky2010, Section 2.2, p. 14:8; Proposition 3.4,
-p. 14:13; Corollary 4.3(1), p. 14:21]: `15`-bit block-encoded sequences of permutations in
-`Equiv.Perm (Fin 5)` whose product is the identity permutation. -/
+/-- **The `S₅` identity word language** (after
+[AllenderKoucky2010, Section 2.2, ECCC TR08-038 Revision 2, p. 7; Proposition 7, p. 11]): `15`-bit
+block-encoded sequences of permutations in `Equiv.Perm (Fin 5)` whose product is the identity
+permutation. -/
 @[expose] noncomputable def s5WordLanguage : Language Bool :=
   groupWordLanguage encPermFive
 
@@ -2475,12 +2484,13 @@ p. 14:13; Corollary 4.3(1), p. 14:21]: `15`-bit block-encoded sequences of permu
 theorem s5WordLanguage_eq : s5WordLanguage = groupWordLanguage encPermFive := by
   rfl
 
-/-- **`s5WordLanguage ∈ NC¹`** [Barrington1989; AllenderKoucky2010, Proposition 2.1, p. 14:9]. -/
+/-- **`s5WordLanguage ∈ NC¹`**
+[Barrington1989; AllenderKoucky2010, Section 2.2, ECCC TR08-038 Revision 2, p. 7]. -/
 theorem s5WordLanguage_mem_NC_one : s5WordLanguage ∈ NC 1 :=
   groupWordLanguage_mem_NC_one (by decide) encPermFive
 
 /-- **`s5WordLanguage` is strongly downward self-reducible** with linear gate and wire count and
-depth `O(1 / ε)` [AllenderKoucky2010, Proposition 3.4, p. 14:13]. -/
+depth `O(1 / ε)` (after [AllenderKoucky2010, Proposition 7, ECCC TR08-038 Revision 2, p. 11]). -/
 theorem stronglyDownwardSelfReducible_s5WordLanguage :
     StronglyDownwardSelfReducible s5WordLanguage id :=
   stronglyDownwardSelfReducible_groupWordLanguage (by decide) encPermFive
@@ -2660,9 +2670,9 @@ private theorem exists_constDepth_of_s5WordLanguage_circuits {τ : Signature}
       beta_reduce; linarith
 
 /-- **Barrington `NC⁰`-projection hardness of `s5WordLanguage` (wire-bounded form)**
-[Barrington1989; AllenderKoucky2010, Proposition 2.1, p. 14:9]: if `s5WordLanguage` belongs to
-`ConstDepthWires I` for any basis extending `Unbounded.interpretation`, then
-`NC 1 ⊆ ConstDepthWires I`. -/
+[Barrington1989; AllenderKoucky2010, Section 2.2, ECCC TR08-038 Revision 2, p. 7]: if
+`s5WordLanguage` belongs to `ConstDepthWires I` for any basis extending `Unbounded.interpretation`,
+then `NC 1 ⊆ ConstDepthWires I`. -/
 theorem NC_one_subset_constDepthWires_of_s5WordLanguage_mem {τ : Signature}
     {I : Interpretation τ Bool} (φ : Unbounded.signature.Hom τ)
     [φ.Preserves Unbounded.interpretation I] (hS5 : s5WordLanguage ∈ ConstDepthWires I) :
@@ -2699,11 +2709,18 @@ theorem s5WordLanguage_notMem_AC0 : s5WordLanguage ∉ AC0 :=
     (NC_one_subset_constDepth_of_s5WordLanguage_mem (Signature.Hom.id _) h
       (ACC0_subset_NC_one parity_mem_ACC0))
 
-/-- **Allender–Koucký Corollary 4.3(1) for `TC⁰` vs. `NC¹` (gate form)** [AllenderKoucky2010,
-Section 4, Corollary 4.3(1), p. 14:21]: if there is a single constant `ε > 0` (independent of `d`)
-such that for every depth `d` and constant `c`, infinitely many input lengths `n` require more than
-`c * n ^ (1 + ε)` gates in depth-`d` threshold circuits computing `s5WordLanguage`, then
-`TC0 ≠ NC 1`. -/
+/-- **Allender–Koucký separation bridge for gate-bounded `TC⁰` vs. `NC¹`** [AllenderKoucky2010]:
+if there is a single constant `ε > 0` (independent of `d`) such that for every depth `d` and
+constant `c`, infinitely many input lengths `n` require more than `c * n ^ (1 + ε)` gates in
+depth-`d` threshold circuits computing `s5WordLanguage`, then `TC0 ≠ NC 1`.
+
+Note that `TC0` in `CslibFrontier/Computability/Circuit/Boolean/TC0.lean` bounds only gate count
+(`ConstDepth`) and permits unbounded gate fan-in and wire multiplicity (`LT⁰`), whereas `TC0Wires`
+enforces polynomial wire count (`Circuit.totalFanIn`, matching Allender–Koucký's wire-count measure
+for `TC⁰`). Because `TC0 ⊆ NC 1` is not established for unbounded wire multiplicity, this gate-count
+variant concludes `TC0 ≠ NC 1`; see
+`TC0Wires_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound` for the strict wire-bounded
+separation `TC0Wires ⊂ NC 1`. -/
 theorem TC0_ne_NC_one_of_s5WordLanguage_size_lower_bound {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Threshold.signature n 1,
       D.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) → D.depth ≤ d →
@@ -2712,11 +2729,10 @@ theorem TC0_ne_NC_one_of_s5WordLanguage_size_lower_bound {ε : ℝ} (hε : 0 < �
   notMem_TC0_of_size_lower_bound stronglyDownwardSelfReducible_s5WordLanguage hε hlb
     (heq ▸ s5WordLanguage_mem_NC_one)
 
-/-- **Allender–Koucký Corollary 4.3(1) for wire-bounded `TC⁰` vs. `NC¹`** [AllenderKoucky2010,
-Section 4, Corollary 4.3(1), p. 14:21]: if there is a single constant `ε > 0` (independent of `d`)
-such that for every depth `d` and constant `c`, infinitely many input lengths `n` require more than
-`c * n ^ (1 + ε)` wires in depth-`d` threshold circuits computing `s5WordLanguage`, then
-`TC0Wires ⊂ NC 1`. -/
+/-- **Allender–Koucký separation bridge for wire-bounded `TC⁰` vs. `NC¹`** [AllenderKoucky2010]:
+if there is a single constant `ε > 0` (independent of `d`) such that for every depth `d` and
+constant `c`, infinitely many input lengths `n` require more than `c * n ^ (1 + ε)` wires in
+depth-`d` threshold circuits computing `s5WordLanguage`, then `TC0Wires ⊂ NC 1`. -/
 theorem TC0Wires_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Threshold.signature n 1,
       D.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) → D.depth ≤ d →
@@ -2725,11 +2741,10 @@ theorem TC0Wires_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound {ε : �
   (Set.ssubset_iff_of_subset TC0Wires_subset_NC_one).2 ⟨s5WordLanguage, s5WordLanguage_mem_NC_one,
     notMem_TC0Wires_of_totalFanIn_lower_bound stronglyDownwardSelfReducible_s5WordLanguage hε hlb⟩
 
-/-- **Allender–Koucký Corollary 4.3(1) for `ACC⁰` vs. `NC¹`** [AllenderKoucky2010, Section 4,
-Corollary 4.3(1), p. 14:21]: if there is a single constant `ε > 0` (independent of `q` and `d`)
-such that for every modulus `q ≥ 2`, depth `d`, and constant `c`, infinitely many input lengths `n`
-require more than `c * n ^ (1 + ε)` wires in depth-`d` `AC⁰[q]` circuits computing
-`s5WordLanguage`, then `ACC0 ⊂ NC 1`. -/
+/-- **Allender–Koucký separation bridge for `ACC⁰` vs. `NC¹`** [AllenderKoucky2010]: if there is a
+single constant `ε > 0` (independent of `q` and `d`) such that for every modulus `q ≥ 2`, depth
+`d`, and constant `c`, infinitely many input lengths `n` require more than `c * n ^ (1 + ε)` wires
+in depth-`d` `AC⁰[q]` circuits computing `s5WordLanguage`, then `ACC0 ⊂ NC 1`. -/
 theorem ACC0_ssubset_NC_one_of_s5WordLanguage_totalFanIn_lower_bound {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ q ≥ 2, ∀ d c : ℕ, ∃ᶠ n in atTop, ∀ D : Circuit Unbounded.extSignature n 1,
       D.Computes (Unbounded.extInterpretation (modGate q)) (single (s5WordLanguage.slice n)) →
