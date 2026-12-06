@@ -362,8 +362,8 @@ theorem lazy_sampling_witness :
   intro prog
   have hE : ((SSP.parFin (fun _ : Fin 2 => coinMachine)).run prog).eval true =
       (2 : ENNReal)⁻¹ := by
-    simp only [Machine.run, Machine.link, SSP.parFin, coinMachine, prog,
-      OracleComp.pi_succ, OracleComp.pi_zero, Machine.runFrom_bind, Machine.runFrom_query,
+    simp only [Machine.run, Machine.link, SSP.parFin, SSP.prodOfDep, SSP.parFinDep, coinMachine,
+      prog, OracleComp.pi_succ, OracleComp.pi_zero, Machine.runFrom_bind, Machine.runFrom_query,
       Machine.runFrom_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
       Machine.closeProgram_map, Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, ProbComp.eval_unifFin, pure_bind, map_bind, Functor.map_map,

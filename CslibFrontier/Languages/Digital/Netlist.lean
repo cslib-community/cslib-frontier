@@ -21,8 +21,8 @@ one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands) and `NOT` 
 the operations of the signature `Cslib.Digital.signature`. Every gate computes a Boolean function
 of at most two operands, so the same circuits could be written over
 `Cslib.Circuits.fullSignature 2 Bool`; the netlist keeps its own signature with named operations
-because the netlist text names the cell types and the linearity analysis
-(`Cslib.Digital.Netlist.signalKinds`) reads the operations by name.
+because the netlist text names the cell types, and an analysis of the gates can then read the
+operations by name.
 
 The signals of a netlist are numbered:
 
@@ -43,9 +43,13 @@ loop, and every `D` is an existing signal. The reader of netlist text
 `Cslib.Digital.Netlist.step : BitString inputs → BitString regs → BitString regs`: with the
 inputs `u` and the state `x`, the gates are evaluated in order by the library's evaluation of
 circuit codes (`Cslib.Circuits.evalCode`), and flip-flop `i` takes the value of its `D` signal.
-The state after `t` cycles with constant inputs `u` is `(N.step u)^[t] x`. Reading a signal number
-that does not exist gives `false`; this never happens in a well-formed netlist, whose step map is
-the evaluation of its circuit (`Cslib.Digital.Netlist.step_eq_eval`).
+The state after `t` cycles with constant inputs `u` is `(N.step u)^[t] x`. The step map is
+total, also for a netlist that is not well formed: gate `j` sees only the signals numbered below
+its own, `inputs + regs + j`, so an operand that reads gate `j` itself, a later gate (a forward
+read) or a number beyond the last signal reads `false`, and so does a missing operand (a gate
+with fewer operands than its arity) and a flip-flop whose `D` is beyond the last signal. None of
+this happens in a well-formed netlist, whose step map is the evaluation of its circuit
+(`Cslib.Digital.Netlist.step_eq_eval`).
 
 ## Main definitions
 

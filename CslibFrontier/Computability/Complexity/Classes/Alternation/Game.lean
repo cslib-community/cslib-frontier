@@ -175,7 +175,7 @@ theorem accepts_iff_alternation (atm : MultiTapeATM k Bool State) {input : List 
     atm.Accepts input ↔ Alternation true (List.replicate (2 * t) 1)
       fun w => atm.strict.runClosedCoins w input = [true] := by
   rw [accepts_iff_acceptsWithin ht,
-    acceptsWithin_iff_alternation atm fun _ hlen => state_stepCoins_eq_none ht hlen]
+    acceptsWithin_iff_alternation atm fun _ hlen => atm.toPTM.halted_stepCoins ht hlen.ge]
   exact alternation_congr fun w => by
     rw [MultiTapePTM.runClosedCoins, MultiTapePTM.tapes_runClosedConfigFromCoins,
       initialConfig_strict]

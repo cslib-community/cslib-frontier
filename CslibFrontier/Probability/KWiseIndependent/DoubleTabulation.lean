@@ -166,6 +166,28 @@ theorem IsKUnique.comp_injective {α' α β : Type*} {d k : ℕ} {f : α → Fin
     (r : Fin d → β → Fin (2 ^ M)) (y : Fin d → β) : Fin (2 ^ M) :=
   BitString.equivFin M (∑ j : Fin d, (BitString.equivFin M).symm (r j (y j)))
 
+/-- Prefix XOR of the first `m ≤ n` `k`-bit entries of `f : Fin n → Fin (2 ^ k)`. -/
+@[expose] def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) :
+    Fin (2 ^ k) :=
+  BitString.equivFin k (∑ i : Fin m, (BitString.equivFin k).symm (f (Fin.castLE hm i)))
+
+/-- A `0`-length prefix XOR evaluates to `0`. -/
+theorem val_finXorPrefix_zero {k n : ℕ} (f : Fin n → Fin (2 ^ k)) :
+    (finXorPrefix f 0 (Nat.zero_le n)).val = 0 := by
+  dsimp only [finXorPrefix]
+  rw [Finset.univ_eq_empty, Finset.sum_empty]
+  exact BitString.val_equivFin_false k
+
+/-- Recurrence splitting a `(m + 1)`-element prefix XOR into the `m`-element prefix XORed with
+entry `m`. -/
+theorem val_finXorPrefix_succ {k n : ℕ} (f : Fin n → Fin (2 ^ k)) {m : ℕ}
+    (hm : m + 1 ≤ n) :
+    (finXorPrefix f (m + 1) hm).val =
+      (finXorPrefix f m (Nat.le_of_succ_le hm)).val ^^^ (f ⟨m, hm⟩).val := by
+  dsimp only [finXorPrefix]
+  rw [Fin.sum_univ_castSucc, BitString.val_equivFin_add, Equiv.apply_symm_apply]
+  rfl
+
 /-- General peeling surjectivity over an additive commutative group: if every non-empty subset
 `S ⊆ T` has an element `x₀ ∈ S` and a variable `u₀ ∈ supp x₀` absent from `supp x` for all
 `x ∈ S \ {x₀}`, then restricting the subset-sum map `w ↦ fun x => ∑ u ∈ supp x, w u` to `T` is

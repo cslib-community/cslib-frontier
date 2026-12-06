@@ -222,7 +222,7 @@ is not well formed. -/
     else none
   | (true, inv, t, [c]) =>
     if h : c < m ∧ t < m ∧ c ≠ t then
-      some (PlacedGate.ctrlPhase inv ⟨![⟨c, h.1⟩, ⟨t, h.2.1⟩], by
+      some (PlacedGate.ctrlPhase inv ⟨![⟨c, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩)
     else none
@@ -332,7 +332,11 @@ theorem acceptProb_eq_onesProb (m : ℕ) (gs : List PhaseGateCode) (x : List Boo
 code is kept, and a controlled phase gate on `t :: cs` becomes four Hadamard and CNOT or Toffoli
 gate codes (`phaseCodes`). -/
 @[expose] def realCodes (r : ℕ) (c : PhaseGateCode) : List GateCode :=
-  if c.1 then phaseCodes r c.2.1 (c.2.2.1 :: c.2.2.2) else [c.2]
+  let (isPhase, g) := c
+  if isPhase then
+    let (inv, t, cs) := g
+    phaseCodes r inv (t :: cs)
+  else [g]
 
 /-- The real translation of a list of gate codes with phase gates, with the encoding qubit `r`. -/
 @[expose] def toRealCodes (r : ℕ) (gs : List PhaseGateCode) : List GateCode :=

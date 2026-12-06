@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.Probabilistic.Adaptive
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Encoded additive Reed–Solomon path sampling
@@ -21,7 +24,8 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 Iterate the encoded branch sampler down to at most six basis words, recording the frames in
 root-to-leaf order for query routing. The iteration ceiling is the same shifted ceiling
 logarithm used for the typed path, and iterations after reaching the leaf draw no bits.
-The traversal is strict PPT on arbitrary input words.
+The traversal is strict PPT on arbitrary input words and spends at most
+`k + 4 * Nat.clog 2 (k - 5)` fair bits for `k` root basis words.
 -/
 
 public section
@@ -81,6 +85,65 @@ noncomputable def sampleReedSolomonEncodedPath (width : ℕ) (table : List (List
     (parent : List (List Bool)) : ProbComp ReedSolomonEncodedPath :=
   OracleComp.iterate (Nat.clog 2 (parent.length - 5))
     (ReedSolomonEncodedPath.advance width table) ⟨[], parent⟩
+
+/-- An already terminal basis is returned with no frames or random draws. -/
+theorem sampleReedSolomonEncodedPath_of_small (width : ℕ) (table : List (List (List Bool)))
+    {parent : List (List Bool)} (hsmall : parent.length ≤ 6) :
+    sampleReedSolomonEncodedPath width table parent = pure ⟨[], parent⟩ := by
+  have hclock := Nat.clog_of_right_le_one (b := 2) (show parent.length - 5 ≤ 1 by omega)
+  rw [sampleReedSolomonEncodedPath, hclock, OracleComp.iterate_zero]
+
+/-- The encoded traversal spends at most `k + 4 * Nat.clog 2 (k - 5)` binary requests
+on any sequence of replies, where `k` is the number of root basis words. The cost
+of each request is `cost 1`. No validity assumption on the encoding is needed. -/
+theorem isCostBounded_sampleReedSolomonEncodedPath (cost : ℕ → ℕ) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) :
+    OracleComp.IsCostBounded cost (sampleReedSolomonEncodedPath width table parent)
+      ((parent.length + 4 * Nat.clog 2 (parent.length - 5)) * cost 1) := by
+  let budget (k : ℕ) := k + 4 * Nat.clog 2 (k - 5)
+  have loop (rounds : ℕ) (path : ReedSolomonEncodedPath) :
+      OracleComp.IsCostBounded cost
+        (OracleComp.iterate rounds (ReedSolomonEncodedPath.advance width table) path)
+        (budget path.basis.length * cost 1) := by
+    induction rounds generalizing path with
+    | zero => exact .pure _ _
+    | succ rounds ih =>
+      rw [OracleComp.iterate_succ_bind, ReedSolomonEncodedPath.advance]
+      split
+      · rename_i hactive
+        rw [bind_map_left]
+        let k := path.basis.length
+        have hk : 7 ≤ k := hactive
+        let childCount (row : Bool) :=
+          (reedSolomonPathStep width table path.basis row []).child.length
+        have hcount (row : Bool) :
+            childCount row ≤ k / 2 + 3 ∧
+              1 + reedSolomonMaskLength k row + childCount row ≤ k + 4 := by
+          simp only [childCount, k, length_reedSolomonPathStep_child, reedSolomonMaskLength]
+          split <;> omega
+        refine (isCostBounded_bind_sampleReedSolomonPathStep cost width table path.basis
+          (budget := (budget k - 1) * cost 1)
+          (tailCost := fun row => budget (childCount row) * cost 1) ?_ ?_).mono ?_
+        · intro row
+          rw [← Nat.add_mul]
+          exact Nat.mul_le_mul_right _
+            (AdditiveReedSolomonPath.label_add_child_budget_le hk (hcount row).1 (hcount row).2)
+        · intro row mask
+          have hlen :
+              (reedSolomonPathStep width table path.basis row mask).child.length = childCount row :=
+            (length_reedSolomonPathStep_child _ _ _ _ _).trans
+              (length_reedSolomonPathStep_child _ _ _ _ _).symm
+          simpa only [ReedSolomonEncodedPath.extend, hlen] using
+            ih (path.extend (reedSolomonPathStep width table path.basis row mask))
+        · have hbudget : 1 + (budget k - 1) ≤ budget k := by
+            dsimp only [budget]
+            omega
+          simpa only [Nat.add_mul, Nat.one_mul] using Nat.mul_le_mul_right (cost 1) hbudget
+      · rename_i hterminal
+        rw [pure_bind, OracleComp.iterate_eq_pure rounds _ path]
+        · exact .pure _ _
+        · simp only [ReedSolomonEncodedPath.advance, ite_eq_right hterminal]
+  exact loop _ ⟨[], parent⟩
 
 open ComputableInPolyTime in
 private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ List Bool}
@@ -201,5 +264,61 @@ theorem length_basis_le_of_mem_support_sampleReedSolomonEncodedPath
     path.basis.length ≤ 6 :=
   (sampleReedSolomonEncodedPath_spec (input := encBool) (.const width) (.const table)
     (.const parent)).2 false path h
+
+private theorem eval_iterate_advance_of_ge (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) {rounds : ℕ} (hrounds : Nat.clog 2 (parent.length - 5) ≤ rounds) :
+    ProbComp.eval (OracleComp.iterate rounds (ReedSolomonEncodedPath.advance width table)
+      ⟨[], parent⟩) = ProbComp.eval (sampleReedSolomonEncodedPath width table parent) := by
+  obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_le hrounds
+  rw [OracleComp.iterate_add, ProbComp.eval_bind]
+  change (ProbComp.eval (sampleReedSolomonEncodedPath width table parent)).bind _ = _
+  refine (Probability.PMF.bind_congr_on_support _ _ _ ?_).trans (PMF.bind_pure _)
+  intro path hpath
+  have hterminal := length_basis_le_of_mem_support_sampleReedSolomonEncodedPath hpath
+  rw [OracleComp.iterate_eq_pure, ProbComp.eval_pure]
+  simp only [ReedSolomonEncodedPath.advance, ite_eq_right (Nat.not_lt.mpr hterminal)]
+
+/-- At a nonterminal node, the verifier's clocked traversal has the law of one sampled
+descent followed by a fresh traversal from the child. The first frame precedes the
+child's frames. The equation holds for arbitrary words and multiplication tables. -/
+theorem eval_sampleReedSolomonEncodedPath_of_large (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (hlarge : 6 < parent.length) :
+    ProbComp.eval (sampleReedSolomonEncodedPath width table parent) =
+      (ProbComp.eval (sampleReedSolomonPathStep width table parent)).bind fun step =>
+        (ProbComp.eval (sampleReedSolomonEncodedPath width table step.child)).map
+          fun child => ⟨step.frame :: child.frames, child.basis⟩ := by
+  let advance := ReedSolomonEncodedPath.advance width table
+  let rounds := Nat.clog 2 (parent.length - 5)
+  have hpos : 0 < rounds := Nat.clog_pos (by decide) (by omega)
+  have hrounds : rounds - 1 + 1 = rounds := by omega
+  change ProbComp.eval (OracleComp.iterate rounds advance ⟨[], parent⟩) = _
+  rw [← hrounds, OracleComp.iterate_succ_bind]
+  have hfirst : advance ⟨[], parent⟩ =
+      (fun step : ReedSolomonPathStep => ⟨[step.frame], step.child⟩) <$>
+        sampleReedSolomonPathStep width table parent := by
+    simp only [advance, ReedSolomonEncodedPath.advance, hlarge, ite_true]
+    rfl
+  rw [hfirst, bind_map_left, ProbComp.eval_bind]
+  apply Probability.PMF.bind_congr_on_support
+  intro step hstep
+  have hchild : step.child.length ≤ parent.length / 2 + 3 := by
+    obtain ⟨row, mask, rfl⟩ := mem_support_sampleReedSolomonPathStep hstep
+    rw [length_reedSolomonPathStep_child]
+    split <;> omega
+  have hremaining : Nat.clog 2 (step.child.length - 5) ≤ rounds - 1 :=
+    Nat.le_sub_one_of_lt (AdditiveReedSolomonPath.child_clog_lt hlarge hchild)
+  let prepend (path : ReedSolomonEncodedPath) : ReedSolomonEncodedPath :=
+    ⟨step.frame :: path.frames, path.basis⟩
+  have hprepend (path : ReedSolomonEncodedPath) : advance (prepend path) =
+      prepend <$> advance path := by
+    simp only [advance, prepend, ReedSolomonEncodedPath.advance]
+    split
+    · rw [Functor.map_map]
+      rfl
+    · simp only [map_pure]
+  have hiter := OracleComp.iterate_map (rounds - 1) advance advance prepend hprepend
+    (⟨[], step.child⟩ : ReedSolomonEncodedPath)
+  change ProbComp.eval (OracleComp.iterate (rounds - 1) advance (prepend ⟨[], step.child⟩)) = _
+  rw [hiter, ProbComp.eval_map, eval_iterate_advance_of_ge width table step.child hremaining]
 
 end Cslib.PCP

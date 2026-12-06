@@ -10,6 +10,7 @@ module
 public import Cslib.Computability.Languages.Slice
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Depth
+public import CslibFrontier.Computability.Circuit.SignatureHom
 
 /-!
 # Oracle AC⁰[p] circuits with fan-in bounds level by level
@@ -31,6 +32,15 @@ gives AC⁰ levels with negations free. Constants, the operations of no argument
 `OracleFanInByLevel P cost O` says that every oracle gate of `P` on level `i` has at most `O i`
 arguments.
 
+The oracle gates of `modGatewiseOracleSignature` instead carry their own Boolean functions
+(`modGatewiseOracleInterpretation p`), so that two gates of one arity in one circuit may compute
+different functions, as for the circuits extended with arbitrary oracles of
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.2.1, p. 70:34]. Forgetting the
+functions (`ModGatewiseOracleOp.forget`) gives the circuit of the same shape over
+`modOracleSignature`, on which levels and fan-in bounds are measured, and giving every oracle gate
+the slice of one language (`ModOracleOp.toGatewise A`) translates the circuits with the oracle `A`
+to circuits computing the same function.
+
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ModOracleOp`, `Cslib.Circuits.Boolean.modOracleSignature`,
@@ -38,6 +48,12 @@ arguments.
 * `Cslib.Circuits.Boolean.ModOracleOp.IsLevelCost`: the operation costs which measure levels.
 * `Cslib.Circuits.Boolean.OracleFanInByLevel`: the fan-in of the oracle gates is bounded level by
   level.
+* `Cslib.Circuits.Boolean.ModGatewiseOracleOp`,
+  `Cslib.Circuits.Boolean.modGatewiseOracleSignature`,
+  `Cslib.Circuits.Boolean.modGatewiseOracleInterpretation`: the basis whose oracle gates carry
+  their own functions.
+* `Cslib.Circuits.Boolean.ModGatewiseOracleOp.forget`,
+  `Cslib.Circuits.Boolean.ModOracleOp.toGatewise`: the maps to and from `modOracleSignature`.
 
 ## References
 
@@ -85,5 +101,65 @@ gate being its depth for the operation costs `cost`. -/
 def OracleFanInByLevel {n g : ℕ} (P : Program modOracleSignature n g) (cost : ModOracleOp → ℕ)
     (O : ℕ → ℕ) : Prop :=
   ∀ (k : Fin g) (q : ℕ), (P.lines k).op = .query q → q ≤ O (P.depthsWith cost k)
+
+/-! ### Oracle gates with their own functions -/
+
+/-- The operations of the AC⁰[p] basis, and an oracle gate for every Boolean function: unlike the
+oracle gates of `ModOracleOp`, two of them with the same number of arguments may compute different
+functions. -/
+inductive ModGatewiseOracleOp where
+  /-- An operation of the unbounded fan-in basis, or a modular gate. -/
+  | base (op : Unbounded.ExtOp)
+  /-- The oracle gate of `q` arguments computing `f`. -/
+  | query (q : ℕ) (f : (Fin q → Bool) → Bool)
+
+/-- The arity of an operation of the AC⁰[p] basis whose oracle gates carry their functions. -/
+abbrev ModGatewiseOracleOp.arity : ModGatewiseOracleOp → ℕ
+  | .base op => op.arity
+  | .query q _ => q
+
+/-- The AC⁰[p] basis with an oracle gate for every Boolean function. It is reducible, so that case
+analysis on its operations sees their arities. -/
+abbrev modGatewiseOracleSignature : Signature :=
+  ⟨ModGatewiseOracleOp, ModGatewiseOracleOp.arity⟩
+
+/-- The meaning of the AC⁰[p] basis whose oracle gates carry their functions: the modular gates are
+`MOD_p` gates, and the oracle gate carrying `f` computes `f`. -/
+def modGatewiseOracleInterpretation (p : ℕ) : Interpretation modGatewiseOracleSignature Bool
+  | .base op, x => Unbounded.extInterpretation (modGate p) op x
+  | .query _ f, x => f x
+
+/-- Forgetting the functions of the oracle gates. The circuit `C.mapOp forget` has the shape of
+`C`, on which the levels and the fan-in of its oracle gates are measured. -/
+def ModGatewiseOracleOp.forget : modGatewiseOracleSignature.Hom modOracleSignature where
+  toFun
+    | .base op => .base op
+    | .query q _ => .query q
+  arity_eq
+    | .base _ => rfl
+    | .query _ _ => rfl
+
+/-- Giving every oracle gate the slice of the language `A` at its number of arguments. -/
+noncomputable def ModOracleOp.toGatewise (A : Language Bool) :
+    modOracleSignature.Hom modGatewiseOracleSignature where
+  toFun
+    | .base op => .base op
+    | .query q => .query q (A.slice q)
+  arity_eq
+    | .base _ => rfl
+    | .query _ => rfl
+
+/-- Giving every oracle gate the slice of `A` keeps the meaning of the basis with the oracle `A`. -/
+instance ModOracleOp.preserves_toGatewise (p : ℕ) (A : Language Bool) :
+    (ModOracleOp.toGatewise A).Preserves (modOracleInterpretation p A)
+      (modGatewiseOracleInterpretation p) where
+  interpret_eq
+    | .base _, _ => rfl
+    | .query _, _ => rfl
+
+/-- Forgetting the functions given by `A` recovers the operation. -/
+@[simp] theorem ModGatewiseOracleOp.forget_comp_toGatewise (A : Language Bool) :
+    ModGatewiseOracleOp.forget.comp (ModOracleOp.toGatewise A) = Signature.Hom.id _ :=
+  Signature.Hom.ext fun op => by cases op <;> rfl
 
 end Cslib.Circuits.Boolean

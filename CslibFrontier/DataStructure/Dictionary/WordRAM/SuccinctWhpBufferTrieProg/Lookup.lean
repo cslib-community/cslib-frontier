@@ -95,18 +95,14 @@ private theorem realizes_bufLookupLeafRt :
     subst hw_eq
     have hna_max : tr.nodeAlloc ≤ maxTrieNodesWhp c n_max := hrep.1
     have hia_le : tr.itemAlloc ≤ qEpochWhp n_max := hrep.2.1
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     have hrep_li : readPacked (base + brOffMeta (mkBufRt c U V w n_max base ep))
         (globalPtrBits n_max) w s.mem (4 * leaf + 2) = tr.nodeLeafItem leaf := by
       have hm := hrep.2.2.2.2.2.2.1 leaf hleaf
       rcases hep with rfl | rfl <;> exact hm.1
     simp only [hcs] at *
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
     | (simp only [brBase, brOffMeta, brGBits, brW, brQEp, mkBufRt,
          clientResult_readPackedGen] at *
@@ -177,38 +173,14 @@ theorem realizes_bufLookupGen :
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
       BufReadGenPre
-      (fun _ _ => 0) := by
-  unfold bufLookupGenProg
-  have hmrt := realizes_mkBufRtGen
-  have hwl := realizes_bufWalkLoopGen
-  have hll := realizes_bufLookupLeafRt
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, rKey⟩
-    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, hv⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w) (n_max := n_max) (base := base) (ep := ep) hth s
-    obtain ⟨hsafe, hw_st, _, _, _, hw_a1⟩ :=
-      bufWalkLoop_spec henv hep hrep hv.bounds.1 hv.bounds.2.2.1 (cTabWhp c) 1 0 rKey hv.bounds.1
-    have hw1 := hw_a1 rfl
-    simp only [hrt_st, hrt_res] at *
-    first
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact hsafe
-    | (have hbr_c : brCTab (mkBufRt c U V w n_max base ep) = cTabWhp c := rfl
-       simp only [hbr_c] at *
-       rw [hw_st]
-       rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
-       · rw [hwk] at hw1; omega
-       · rw [hwk] at hw1
-         obtain ⟨_, hw_eq, hlf_lt⟩ := hw1
-         have hw_lf := congrArg (fun p => p.2.1) hw_eq
-         exact ⟨c, U, V, w, n_max, base, ep, tr, henv, hep, rfl, hrep,
-           hw_lf ▸ hlf_lt, fun hnz => hv.bounds.2.2.2 _ (hw_lf ▸ hlf_lt) hnz⟩)
+      (fun _ _ => 0) :=
+  (realizes_bufWalkLoop_root_bind (dflt := (0, (0, 0)))
+    (fun _ i => by fin_cases i <;> exact Nat.two_pow_pos _)
+    realizes_bufLookupLeafRt fun henv hep hrep hv hlf =>
+      ⟨_, _, _, _, _, _, _, _, henv, hep, rfl, hrep, hlf, hv.bounds.2.2.2 _ hlf⟩).congr
+    fun ⟨_, _⟩ => by
+      unfold bufLookupGenProg
+      simp only [pure_bind]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
