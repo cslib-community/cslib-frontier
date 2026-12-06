@@ -315,18 +315,17 @@ private def protoPosEquivBob {X Y Z : Type*} (s : Y → Bool) (p₀ p₁ : Proto
   left_inv u := by cases u <;> rfl
   right_inv u := by rcases u with ⟨⟩ | (u | u) <;> rfl
 
-private noncomputable instance instFintypeProtoPos {X Y Z : Type*} (p : Protocol X Y Z) :
-    Fintype (ProtoPos p) := by
-  induction p with
-  | output z => exact Fintype.ofEquiv Unit (protoPosEquivOutput z).symm
-  | alice s p₀ p₁ ih₀ ih₁ =>
-    letI := ih₀; letI := ih₁
-    exact Fintype.ofEquiv (Unit ⊕ ProtoPos p₀ ⊕ ProtoPos p₁)
-      (protoPosEquivAlice s p₀ p₁).symm
-  | bob s p₀ p₁ ih₀ ih₁ =>
-    letI := ih₀; letI := ih₁
-    exact Fintype.ofEquiv (Unit ⊕ ProtoPos p₀ ⊕ ProtoPos p₁)
-      (protoPosEquivBob s p₀ p₁).symm
+private noncomputable instance instFintypeProtoPos {X Y Z : Type*} :
+    (p : Protocol X Y Z) → Fintype (ProtoPos p)
+  | .output z => Fintype.ofEquiv Unit (protoPosEquivOutput z).symm
+  | .alice s p₀ p₁ =>
+    letI := instFintypeProtoPos p₀
+    letI := instFintypeProtoPos p₁
+    Fintype.ofEquiv (Unit ⊕ ProtoPos p₀ ⊕ ProtoPos p₁) (protoPosEquivAlice s p₀ p₁).symm
+  | .bob s p₀ p₁ =>
+    letI := instFintypeProtoPos p₀
+    letI := instFintypeProtoPos p₁
+    Fintype.ofEquiv (Unit ⊕ ProtoPos p₀ ⊕ ProtoPos p₁) (protoPosEquivBob s p₀ p₁).symm
 
 private theorem card_protoPos_le {X Y Z : Type*} (p : Protocol X Y Z) :
     Fintype.card (ProtoPos p) ≤ 2 * p.leafCount - 1 := by
@@ -2005,20 +2004,25 @@ Bob's falsifying block truth tables. -/
   Σ i : Fin φ.length, ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m)
 
 noncomputable instance instFintypeLiftedMonoInput {n : ℕ} (φ : CNF (Fin n)) (m : ℕ) :
-    Fintype (liftedMonoInput φ m) := by
-  unfold liftedMonoInput; infer_instance
+    Fintype (liftedMonoInput φ m) :=
+  inferInstanceAs (Fintype (Σ i : Fin φ.length, ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m)))
 
 /-- Boolean input length of the monotone CSP function for `(φ, m)`. -/
 @[expose] noncomputable def liftedMonoDim {n : ℕ} (φ : CNF (Fin n)) (m : ℕ) : ℕ :=
   Fintype.card (liftedMonoInput φ m)
+
+private theorem liftedMonoDim_eq_sum {n : ℕ} (φ : CNF (Fin n)) (m : ℕ) :
+    liftedMonoDim φ m =
+      ∑ i : Fin φ.length, Fintype.card ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m) :=
+  (Fintype.card_congr (Equiv.refl _ : liftedMonoInput φ m ≃
+    Σ i : Fin φ.length, ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m))).trans Fintype.card_sigma
 
 /-- Cardinality bound on `liftedMonoDim φ m` when `0 < m` and every clause of `φ` has length
 at most `W`. -/
 theorem liftedMonoDim_le {n : ℕ} (φ : CNF (Fin n)) {m : ℕ} (hm : 0 < m) (W : ℕ)
     (hW : ∀ c ∈ φ, c.length ≤ W) : liftedMonoDim φ m ≤ φ.length * m ^ W := by
   classical
-  unfold liftedMonoDim liftedMonoInput
-  rw [Fintype.card_sigma]
+  rw [liftedMonoDim_eq_sum]
   have hclause : ∀ i : Fin φ.length,
       Fintype.card ({v : Fin n // ∃ b, (v, b) ∈ φ[i]} → Fin m) ≤ m ^ W := by
     intro i
@@ -2365,55 +2369,35 @@ end MonotoneCircuits
 
 section CuttingPlanesLifting
 
-private def bitsToNat : {b : ℕ} → (Fin b → Bool) → ℕ
-  | 0, _ => 0
-  | _ + 1, f => (if f 0 then 1 else 0) + 2 * bitsToNat (Fin.tail f)
-
-private def natToBits (b k : ℕ) (j : Fin b) : Bool := k.testBit j.val
-
-private theorem bitsToNat_lt : ∀ {b : ℕ} (f : Fin b → Bool), bitsToNat f < 2 ^ b
-  | 0, _ => by simp [bitsToNat]
-  | b + 1, f => by
-    have ih := bitsToNat_lt (Fin.tail f)
-    simp only [bitsToNat, pow_succ']
-    cases f 0 <;> simp <;> omega
-
-private theorem bitsToNat_natToBits :
-    ∀ (b k : ℕ), k < 2 ^ b → bitsToNat (natToBits b k) = k
-  | 0, k, hk => by simp [bitsToNat]; omega
-  | b + 1, k, hk => by
-    have hk2 : k / 2 < 2 ^ b := by
-      rw [pow_succ'] at hk; exact Nat.div_lt_of_lt_mul hk
-    have htail : Fin.tail (natToBits (b + 1) k) = natToBits b (k / 2) := by
-      funext j
-      simp [Fin.tail, natToBits, Nat.testBit_div_two]
-    have h0 : natToBits (b + 1) k 0 = decide (k % 2 = 1) := by
-      simp [natToBits, Nat.testBit_zero]
-    rw [bitsToNat, htail, bitsToNat_natToBits b (k / 2) hk2, h0]
-    rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h] <;> omega
-
-private theorem natToBits_bitsToNat :
-    ∀ {b : ℕ} (f : Fin b → Bool), natToBits b (bitsToNat f) = f
-  | 0, _ => Subsingleton.elim _ _
-  | b + 1, f => by
-    have ih := natToBits_bitsToNat (Fin.tail f)
-    funext j
+private theorem testBit_val_equivFin :
+    ∀ {b : ℕ} (f : BitString b) (j : Fin b), (BitString.equivFin b f).val.testBit j.val = f j
+  | 0, _, j => Fin.elim0 j
+  | b + 1, f, j => by
+    have hval : (BitString.equivFin (b + 1) f).val =
+        (f 0).toNat + 2 * (BitString.equivFin b (Fin.tail f)).val := by
+      simpa only [Fin.cons_self_tail] using BitString.val_equivFin_cons (f 0) (Fin.tail f)
     refine Fin.cases ?_ (fun j' => ?_) j
-    · simp only [natToBits, bitsToNat, Fin.val_zero, Nat.testBit_zero]
+    · rw [Fin.val_zero, hval, Nat.testBit_zero]
       cases f 0 <;> simp
-    · simp only [natToBits, bitsToNat, Fin.val_succ]
-      have hdiv : ((if f 0 then 1 else 0) + 2 * bitsToNat (Fin.tail f)) / 2 =
-          bitsToNat (Fin.tail f) := by
-        (cases f 0 <;> simp); omega
-      have htb : ∀ n i, Nat.testBit n (i + 1) = Nat.testBit (n / 2) i := fun n i => by
-        rw [Nat.testBit_div_two]
-      rw [htb, hdiv]
-      exact congrFun ih j'
+    · rw [Fin.val_succ, hval, ← Nat.testBit_div_two]
+      have hdiv : ((f 0).toNat + 2 * (BitString.equivFin b (Fin.tail f)).val) / 2 =
+          (BitString.equivFin b (Fin.tail f)).val := by
+        cases f 0
+        · simp
+        · simp only [Bool.toNat_true]
+          omega
+      rw [hdiv]
+      exact testBit_val_equivFin (Fin.tail f) j'
 
-private theorem natToBits_inj {b : ℕ} {a₁ a₂ : Fin (2 ^ b)}
-    (h : natToBits b a₁.val = natToBits b a₂.val) : a₁ = a₂ := by
+private theorem eq_of_testBit_fin_eq {b : ℕ} {a₁ a₂ : Fin (2 ^ b)}
+    (h : ∀ j : Fin b, a₁.val.testBit j.val = a₂.val.testBit j.val) : a₁ = a₂ := by
   ext
-  rw [← bitsToNat_natToBits b a₁.val a₁.isLt, ← bitsToNat_natToBits b a₂.val a₂.isLt, h]
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  by_cases hi : i < b
+  · exact h ⟨i, hi⟩
+  · have hle : 2 ^ b ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hi)
+    rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le a₁.isLt hle),
+      Nat.testBit_lt_two_pow (lt_of_lt_of_le a₂.isLt hle)]
 
 private def allMaps : (k m : ℕ) → List (Fin k → Fin m)
   | 0, _ => [Fin.elim0]
@@ -2504,18 +2488,17 @@ private theorem liftedClause_alice_eval_iff {n b : ℕ} (c : Clause (Fin n))
     (x : Fin n → Fin (2 ^ b)) (y : Fin n → Fin (2 ^ b) → Bool) :
     (∀ i : Fin (c.map Prod.fst).dedup.length, ∀ j : Fin b,
       Literal.eval (Sum.elim (aliceAssign x) (bobAssign y))
-        (Sum.inl ((c.map Prod.fst).dedup[i], j), !(natToBits b (f i).val j)) = false) ↔
+        (Sum.inl ((c.map Prod.fst).dedup[i], j), !((f i).val.testBit j.val)) = false) ↔
       ∀ i : Fin (c.map Prod.fst).dedup.length, x (c.map Prod.fst).dedup[i] = f i := by
   constructor
   · intro h i
-    apply natToBits_inj
-    funext j
+    refine eq_of_testBit_fin_eq fun j => ?_
     have hj := h i j
-    simp only [Literal.eval, Sum.elim_inl, aliceAssign, natToBits] at hj ⊢
+    simp only [Literal.eval, Sum.elim_inl, aliceAssign] at hj
     cases hx : (x (c.map Prod.fst).dedup[i]).val.testBit j.val <;>
       cases hf : (f i).val.testBit j.val <;> simp_all
   · intro h i j
-    simp only [Literal.eval, Sum.elim_inl, aliceAssign, natToBits, h i]
+    simp only [Literal.eval, Sum.elim_inl, aliceAssign, h i]
     cases (f i).val.testBit j.val <;> rfl
 
 private theorem liftedClause_eval_false_mp {n b : ℕ} (c : Clause (Fin n))
@@ -2583,7 +2566,7 @@ theorem liftedClause_eval_iff {n b : ℕ} (c : Clause (Fin n))
   · simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hL
     obtain ⟨i, j, rfl⟩ := hL
     have hf := (liftedClause_alice_eval_iff c f x y).2 hxEq i j
-    have ht : Literal.eval σ (Sum.inl (vs[i], j), !(natToBits b (f i).val j)) = true :=
+    have ht : Literal.eval σ (Sum.inl (vs[i], j), !((f i).val.testBit j.val)) = true :=
       (Literal.eval_eq_true_iff _ _).2 hlit_eq
     rw [ht] at hf
     contradiction
@@ -2623,10 +2606,8 @@ theorem liftedCNF_eval_iff {n b : ℕ} (φ : CNF (Fin n))
     rw [h c hc] at hbad
     exact absurd hbad.2 (by decide)
 
-/-- Every linear inequality `J : Ineq (X ⊕ Y)` over finite variable sets admits integer weight
-functions on `X → Bool` and `Y → Bool` characterizing `¬ J.Holds (Sum.elim x y)` as a strict
-comparison `a x < b y`. -/
-theorem exists_weights_not_holds_iff {X Y : Type*} [Finite X] [Finite Y] (J : Ineq (X ⊕ Y)) :
+private theorem exists_weights_not_holds_iff {X Y : Type*} [Finite X] [Finite Y]
+    (J : Ineq (X ⊕ Y)) :
     ∃ (a : (X → Bool) → ℤ) (b : (Y → Bool) → ℤ),
       ∀ x y, a x < b y ↔ ¬ J.Holds (Sum.elim x y) := by
   have := Fintype.ofFinite X
@@ -2687,11 +2668,7 @@ private theorem isSemanticRefutation_ineq_step {X Y : Type*}
     rw [hI] at hm
     exact hlt hm
 
-/-- Every `k`-line semantic refutation (`IsSemanticRefutation`) of
-`(fun J => {σ | J.Holds σ}) '' φ.toIneqs` over a variable bipartition `X ⊕ Y` whose lines are
-arbitrary-weight integer inequalities yields a binary `TriangleDag` of size `k` solving the
-falsified-clause search relation on `(X → Bool) × (Y → Bool)`. -/
-theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Type*}
+private theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Type*}
     [Finite X] [Finite Y] [DecidableEq X] [DecidableEq Y] {φ : CNF (X ⊕ Y)} {k : ℕ}
     {D : Fin k → Set ((X ⊕ Y) → Bool)} {I : Fin k → Ineq (X ⊕ Y)}
     (hD : IsSemanticRefutation ((fun J : Ineq (X ⊕ Y) => {σ | J.Holds σ}) '' φ.toIneqs) D)
@@ -2729,16 +2706,27 @@ theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Type*}
 inequalities `I : Fin k → Ineq (liftedVar n b)` yields a binary `TriangleDag` of size `k` solving
 `CnfSearch φ (2 ^ b)`. -/
 theorem exists_triangleDag_of_isSemanticRefutation_ineq {n b k : ℕ} {φ : CNF (Fin n)}
-    (hunsat : ¬ φ.Satisfiable) {D : Fin k → Set (liftedVar n b → Bool)}
-    {I : Fin k → Ineq (liftedVar n b)}
+    {D : Fin k → Set (liftedVar n b → Bool)} {I : Fin k → Ineq (liftedVar n b)}
     (hD : IsSemanticRefutation
       ((fun J : Ineq (liftedVar n b) => {σ | J.Holds σ}) '' (liftedCNF φ b).toIneqs) D)
     (hI : ∀ j, D j = {σ | (I j).Holds σ}) :
     Nonempty (TriangleDag (CnfSearch φ (2 ^ b)) k) := by
   classical
+  have hunsat : ¬ φ.Satisfiable := by
+    rintro ⟨σ, hσ⟩
+    let x : Fin n → Fin (2 ^ b) := fun _ => ⟨0, Nat.two_pow_pos b⟩
+    let y : Fin n → Fin (2 ^ b) → Bool := fun i _ => σ i
+    have hind : ind x y = σ := funext fun _ => rfl
+    have hlifted : (liftedCNF φ b).eval (Sum.elim (aliceAssign x) (bobAssign y)) = true :=
+      (liftedCNF_eval_iff φ x y).2 (hind.symm ▸ hσ)
+    refine hD.not_exists_forall_mem ⟨Sum.elim (aliceAssign x) (bobAssign y), ?_⟩
+    rintro _ ⟨J, hJ, rfl⟩
+    exact (CNF.holds_toIneqs_iff _ _).2 hlifted J hJ
   obtain ⟨TD⟩ := exists_triangleDag_search_of_isSemanticRefutation_ineq hD hI
   have hnonempty_φ : φ ≠ [] := by
-    intro h0; subst h0; exact hunsat ⟨fun _ => false, rfl⟩
+    intro h0
+    subst h0
+    exact hunsat ⟨fun _ => false, rfl⟩
   let c₀ : Clause (Fin n) := φ.head hnonempty_φ
   refine ⟨{
     aliceWeight := fun v x => TD.aliceWeight v (aliceAssign x)
@@ -2761,24 +2749,22 @@ gadget `liftedCNF`. -/
 theorem liftedCNF_not_satisfiable {n b : ℕ} {φ : CNF (Fin n)} (hunsat : ¬ φ.Satisfiable) :
     ¬ (liftedCNF φ b).Satisfiable := by
   rintro ⟨σ, hσ⟩
-  let x : Fin n → Fin (2 ^ b) := fun i => ⟨bitsToNat fun j => σ (.inl (i, j)), bitsToNat_lt _⟩
+  let x : Fin n → Fin (2 ^ b) := fun i => BitString.equivFin b fun j => σ (.inl (i, j))
   let y : Fin n → Fin (2 ^ b) → Bool := fun i v => σ (.inr (i, v))
   have hσeq : Sum.elim (aliceAssign x) (bobAssign y) = σ := by
     funext w
     cases w with
-    | inl p =>
-      dsimp only [Sum.elim_inl, aliceAssign, x]
-      have hb := congrFun (natToBits_bitsToNat fun j => σ (.inl (p.1, j))) p.2
-      simpa [natToBits] using hb
+    | inl p => exact testBit_val_equivFin (fun j => σ (.inl (p.1, j))) p.2
     | inr p => rfl
   have heval : (liftedCNF φ b).eval (Sum.elim (aliceAssign x) (bobAssign y)) = true := by
-    rw [hσeq]; exact hσ
+    rw [hσeq]
+    exact hσ
   exact hunsat ⟨ind x y, (liftedCNF_eval_iff φ x y).1 heval⟩
 
 /-- Exponential size lower bound for arbitrary-weight semantic Cutting Planes refutations of
 `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
 theorem two_pow_lt_of_isSemanticRefutation_liftedCNF {n w₀ d cWidth k : ℕ}
-    {φ : CNF (Fin n)} (hunsat : ¬ φ.Satisfiable) (S : CNF.DuplicatorStrategy φ (w₀ + 1))
+    {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)
     (hcw : ∀ c ∈ φ, c.width ≤ cWidth)
     {D : Fin k → Set (liftedVar n (1000 * Nat.clog 2 n) → Bool)}
@@ -2787,7 +2773,7 @@ theorem two_pow_lt_of_isSemanticRefutation_liftedCNF {n w₀ d cWidth k : ℕ}
       ((fun J : Ineq _ => {σ | J.Holds σ}) '' (liftedCNF φ (1000 * Nat.clog 2 n)).toIneqs) D)
     (hI : ∀ j, D j = {σ | (I j).Holds σ}) :
     2 ^ (Nat.clog 2 n * d) < k := by
-  obtain ⟨TD⟩ := exists_triangleDag_of_isSemanticRefutation_ineq hunsat hD hI
+  obtain ⟨TD⟩ := exists_triangleDag_of_isSemanticRefutation_ineq hD hI
   exact two_pow_lt_triangleDag_of_duplicatorStrategy S hn2 hd1 hd hdc hcw TD
 
 private theorem cuttingPlanes_step_derivation {V : Type*} {Γ : Set (Ineq V)}
@@ -2881,7 +2867,7 @@ private theorem cuttingPlanes_isProof_derivation {V : Type*} {Γ : Set (Ineq V)}
 /-- Exponential size lower bound for syntactic Cutting Planes refutations
 (`CuttingPlanes.RefutableInSize`) of `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
 theorem two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF {n w₀ d cWidth s : ℕ}
-    {φ : CNF (Fin n)} (hunsat : ¬ φ.Satisfiable) (S : CNF.DuplicatorStrategy φ (w₀ + 1))
+    {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)
     (hcw : ∀ c ∈ φ, c.width ≤ cWidth)
     (href : CuttingPlanes.RefutableInSize (liftedCNF φ (1000 * Nat.clog 2 n)).toIneqs s) :
@@ -2896,7 +2882,7 @@ theorem two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF {n w₀ d cWidth s
     change ¬ (ls.reverse[r]).Holds σ
     rw [hr_eq]
     exact Ineq.not_holds_contra σ
-  have hlt := two_pow_lt_of_isSemanticRefutation_liftedCNF hunsat S hn2 hd1 hd hdc hcw
+  have hlt := two_pow_lt_of_isSemanticRefutation_liftedCNF S hn2 hd1 hd hdc hcw
     (D := fun j : Fin ls.length =>
       {σ | (ls.reverse[j.val]'(by rw [List.length_reverse]; exact j.isLt)).Holds σ})
     (I := fun j : Fin ls.length =>
@@ -2998,9 +2984,7 @@ private theorem rpow_exp_lt_of_exp_lt {n N B K d : ℕ} (C E D s₀ : ℕ) (hE :
       _ = ((2 ^ (K * d - s₀) : ℕ) : ℝ) := by rw [Real.rpow_natCast]; norm_cast
   exact hpow.trans_lt (by exact_mod_cast hB)
 
-/-- Explicit expander Tseitin family carrying a linear-width Duplicator strategy in the existential
-pebble game (`d = n / 20000`, `d + 120 ≤ w₀ + 1`, constant clause width `≤ 120`). -/
-theorem exists_expander_tseitin_duplicatorStrategy (n : ℕ) (hn : 25000000 ≤ n) :
+private theorem exists_expander_tseitin_duplicatorStrategy (n : ℕ) (hn : 25000000 ≤ n) :
     ∃ m ≤ 120 * n, ∃ (ends : Fin m → Sym2 (Fin n)) (χ : Fin n → Bool) (w₀ : ℕ),
       let φ := CNF.tseitinFormula ends χ
       2 ≤ m ∧
@@ -3059,8 +3043,7 @@ private theorem le_liftedMonoDim_of_exists_nonempty {m M : ℕ} {φ : CNF (Fin m
   obtain ⟨c, hc_mem, hc_ne⟩ := hc
   obtain ⟨i, hi_lt, hi_eq⟩ := List.mem_iff_getElem.1 hc_mem
   obtain ⟨l, ls, hcls⟩ := List.exists_cons_of_ne_nil hc_ne
-  unfold liftedMonoDim liftedMonoInput
-  rw [Fintype.card_sigma]
+  rw [liftedMonoDim_eq_sum]
   let j : Fin φ.length := ⟨i, hi_lt⟩
   refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j))
   rw [Fintype.card_fun, Fintype.card_fin]
@@ -3240,10 +3223,10 @@ theorem exists_tseitinExpander_cuttingPlanes_lb (n : ℕ) (hn : 25000000 ≤ n) 
       (Nat.zero_le _) (by simpa only [Nat.sub_zero] using hu)
     exact ⟨hu_n, by simpa only [Nat.cast_ofNat] using h1, by simpa only [Nat.cast_ofNat] using h2⟩
   refine ⟨m, hm_le, ends, χ, hd_m, liftedCNF_not_satisfiable hunsat, hV_ge, hV_le, hF_ge, hF_le,
-    fun hD hI => fromPow (two_pow_lt_of_isSemanticRefutation_liftedCNF hunsat S hm2 hd1 hd_m hdc
-      hcw hD hI),
-    fun href => fromPow (two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF hunsat S hm2 hd1 hd_m
-      hdc hcw href)⟩
+    fun hD hI => fromPow (two_pow_lt_of_isSemanticRefutation_liftedCNF S hm2 hd1 hd_m hdc hcw hD
+      hI),
+    fun href => fromPow (two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF S hm2 hd1 hd_m hdc
+      hcw href)⟩
 
 end TseitinExpanderLowerBounds
 
