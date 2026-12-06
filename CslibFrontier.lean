@@ -3456,6 +3456,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.Basic
 public import CslibFrontier.Tactic.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.Expander.PiProduct
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData3
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.WelchAndDeVoreCoherence
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Transfer
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Foundations.Analysis.ODE.DescriptorGrowth
@@ -8377,6 +8378,7 @@ public import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalRun
 public import CslibFrontier.Foundations.Data.Code.OddCircuit
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.LowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.HardnessToHittingSet
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
