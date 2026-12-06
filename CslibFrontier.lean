@@ -11922,6 +11922,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding.Nondetermin
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CircuitCounting
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Coins
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
+public import CslibFrontier.Computability.Complexity.Classes.Padding.HartmanisImmermanSewelson
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
 public import CslibFrontier.Languages.Probabilistic.Norm.Init
 public import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
