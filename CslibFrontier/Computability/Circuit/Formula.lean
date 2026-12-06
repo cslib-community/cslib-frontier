@@ -313,24 +313,6 @@ theorem size_lt_pow_depth {r : ℕ} {F : Formula σ n} (hF : F.FanInAtMost r) (h
         _ ≤ σ.Arity op * r ^ d := hsum
         _ ≤ r * r ^ d := Nat.mul_le_mul_right _ hk
 
-/-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
-`(r - 1) s + 1` leaves. -/
-theorem leafSize_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
-    F.leafSize ≤ (r - 1) * F.size + 1 := by
-  induction F with
-  | input i => simp
-  | gate op args ih =>
-    rw [leafSize_gate, size_gate]
-    calc ∑ j, (args j).leafSize ≤ ∑ j, ((r - 1) * (args j).size + 1) :=
-          Finset.sum_le_sum fun j _ => ih j
-      _ = (r - 1) * ∑ j, (args j).size + σ.Arity op := by
-          rw [Finset.sum_add_distrib, Finset.mul_sum]
-          simp
-      _ ≤ (r - 1) * ((∑ j, (args j).size) + 1) + 1 := by
-          have := hr op
-          rw [Nat.mul_succ]
-          omega
-
 /-- The leaf count is at least the leaf size: it counts the nullary operations too. -/
 theorem leafSize_le_leafCount (F : Formula σ n) : F.leafSize ≤ F.leafCount := by
   induction F with
@@ -354,8 +336,7 @@ theorem one_le_leafCount (F : Formula σ n) : 1 ≤ F.leafCount := by
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ _))
 
 /-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
-`(r - 1) s + 1` leaves, nullary operations counted: the bound of `leafSize_le` for the leaf count.
-With `r = 2`, `F.leafCount ≤ F.size + 1`. -/
+`(r - 1) s + 1` leaves, nullary operations counted. With `r = 2`, `F.leafCount ≤ F.size + 1`. -/
 theorem leafCount_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
     F.leafCount ≤ (r - 1) * F.size + 1 := by
   induction F with
@@ -373,6 +354,13 @@ theorem leafCount_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ 
             have := hr op
             rw [Nat.mul_succ]
             omega
+
+/-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
+`(r - 1) s + 1` leaves. This is `Cslib.Circuits.Formula.leafCount_le`, since the leaf size is at
+most the leaf count (`Cslib.Circuits.Formula.leafSize_le_leafCount`). -/
+theorem leafSize_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
+    F.leafSize ≤ (r - 1) * F.size + 1 :=
+  (leafSize_le_leafCount F).trans (leafCount_le hr F)
 
 /-- The number of input leaves labelled by inputs in `Y`. -/
 def leafSizeIn (Y : Finset (Fin n)) : Formula σ n → ℕ
