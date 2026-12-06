@@ -20,8 +20,7 @@ distinct irreducible polynomials and from a certificate of its own, so its linea
 the same polynomial `p₁` has linear complexity `7`. A wrong claim for the sum is rejected, and
 a sequence of period `4` that no irreducible polynomial generates has a certificate too.
 
-The completeness theorem promises the period-`4` certificate. The first `28 = 2 * 14` bits of
-the sum have linear complexity `14` (certified, and from the theorem on long prefixes), and they
+The first `28 = 2 * 14` bits of the sum have certified linear complexity `14`, and they
 determine the sum among the sequences of linear complexity at most `14`; the first `20` bits have
 linear complexity `10`, and a sequence of linear complexity at most `10` agrees with the sum on
 them. Adding the period-`4` sequence, whose minimal polynomial `(X + 1)⁴` is coprime to `p₁`,
