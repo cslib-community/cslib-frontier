@@ -8754,6 +8754,7 @@ public import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootReduction
 public import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 public import CslibFrontier.Logics.FirstOrder.MultiStructural.ParallelPlay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Guess
+public import CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Bits
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderSweep
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
