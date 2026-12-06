@@ -32,8 +32,9 @@ let `T = t n + n + 2`, and let `t n` be computable in unary from the instance wi
 problem in nondeterministic linear time reduces to `ThreeSAT` in time `O(n log ^ d n)`
 (`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`): this is the time
 bound of [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on the multi-tape machines of
-this library, where the lemma's machines have random access. The lemma also computes a bit of the
-formula in space `O(log n)`, which is not proved here.
+this library, where the lemma's machines have random access. The lemma's second sentence, that a
+bit of the formula is computable in time polylogarithmic in `n` and space `O(log n)`, is not
+proved here.
 
 The formula is that of `Cslib.Complexity.CookLevin.Quasilinear.exists_formula_of_mem_NTIME`.
 Looking up the input symbol of each clause separately would cost a multi-tape machine time linear
