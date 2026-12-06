@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -19,10 +19,12 @@ import CslibFrontier.Probability.PMF.Uniform
 
 Internal closed single-step PMF transition kernels and pre-sampling lemmas used by
 `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security` for the honest-committer
-(`0 ∉ C`) 6-hop DDH reduction (#5293, #8377).
+(`0 ∉ C`) 6-hop DDH reduction (#5293, #8377), and shared with
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps` (which imports this
+module publicly to reuse `simCommitPair`, `fixedCRSRead`, `fixedCRSStepWithPMF`, and
+`fixedCRSStepWithPMF_presample_step`).
 
-All declarations live under `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal` and are imported
-privately by `Security`.
+All declarations live under `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal`.
 
 ## Main definitions
 
@@ -32,19 +34,20 @@ privately by `Security`.
   `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding`).
 * `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.simCommitPair`: simulator commitment ciphertext
   `{ c₁ := r₀ • g, c₂ := (r₀ * x) • g }` under trapdoor `x`.
-* `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.fixedCRSStepWithPMF`: closed single-step PMF
-  kernel of `fixedCRSMachine` parameterized by the committer's exponent law.
+* `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.fixedCRSStepWithPMF`,
+  `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.fixedCRSRead`: closed single-step PMF kernel of
+  `fixedCRSMachine` parameterized by the committer's exponent law and its exponent state reader.
 * `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.simInitHonest`,
   `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.idealSimStepWithPMF`: honest-committer initial
   simulator state and closed single-step PMF kernel parameterized by the simulator's randomness law.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.runWith_map_fst_simulation_of_invariant`:
-  output-marginal corollary of `ProbOracleComp.runWith_simulation_of_invariant`.
 * `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.closeEval_fixedCRSMachine_eq_stepWithPMF`,
+  `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.fixedCRSStepWithPMF_presample_step`,
   `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.runWith_fixedCRSStepWithPMF_eq_bind`:
-  step kernel identification and single-draw pre-sampling for `fixedCRSMachine` (Hop 3).
+  step kernel identification, single-step pre-sampling, and full pre-sampling for `fixedCRSMachine`
+  (Hop 3).
 * `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.execIdeal_init_honest`,
   `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.closeEval_execIdeal_eq_idealSimStepWithPMF`,
   `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.runWith_idealSimStepWithPMF_eq_bind`:
@@ -58,88 +61,14 @@ namespace Cslib.Crypto.Protocols.UC.CRSCommitmentInternal
 
 open Probability
 open Cslib.Crypto
+open ProbOracleComp (presampleRelate runWith_presample presample_pure_step presample_draw_step)
 open scoped ENNReal NNReal
 
 /-- Environment query type for the $\mathcal{F}_{\mathrm{crs}}$-hybrid commitment execution. -/
 abbrev CRSExecQ : Type :=
   Fin 2 × CommitmentInput ⊕ RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ
 
-/-! ### General `runWith`, pre-sampling, and algebraic helpers -/
-
-/-- Output-marginal corollary of `ProbOracleComp.runWith_simulation_of_invariant`. -/
-theorem runWith_map_fst_simulation_of_invariant {Query α State State' : Type}
-    {spec : Query → Type}
-    (f₁ : (q : Query) → StateT State PMF (spec q))
-    (f₂ : (q : Query) → StateT State' PMF (spec q))
-    (relate : State → PMF State') (inv : State → Prop)
-    (preserve : ∀ q s, inv s → ∀ a s', (a, s') ∈ (f₁ q s).support → inv s')
-    (step : ∀ q s, inv s →
-      (f₁ q s).bind (fun (a, s') => (relate s').map (a, ·)) = (relate s).bind (f₂ q))
-    (prog : ProbOracleComp spec α) (s : State) (hs : inv s) :
-    (ProbOracleComp.runWith f₁ prog s).map Prod.fst =
-      (relate s).bind fun s' => (ProbOracleComp.runWith f₂ prog s').map Prod.fst := by
-  have h := congrArg (·.map Prod.fst)
-    (ProbOracleComp.runWith_simulation_of_invariant f₁ f₂ relate inv preserve step prog s hs)
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] at h
-  exact h
-
-private noncomputable def presampleRelate {State R : Type} (dR : PMF R)
-    (read : State → Option R) (s : State) : PMF (State × R) :=
-  match read s with
-  | none => dR.map (s, ·)
-  | some r => PMF.pure (s, r)
-
-/-- Shared lazy-vs-eager single-draw pre-sampling rule for stateful PMF handlers. -/
-private theorem runWith_presample {Query α State R : Type} {spec : Query → Type}
-    (step : PMF R → (q : Query) → StateT State PMF (spec q))
-    (dR : PMF R) (read : State → Option R) (s₀ : State) (h₀ : read s₀ = none)
-    (hstep : ∀ q s,
-      (step dR q s).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
-      (presampleRelate dR read s).bind fun p =>
-        (step (PMF.pure p.2) q p.1).map fun (x : spec q × State) => (x.1, (x.2, p.2)))
-    (prog : ProbOracleComp spec α) :
-    (ProbOracleComp.runWith (step dR) prog s₀).map Prod.fst =
-      dR.bind fun r => (ProbOracleComp.runWith (step (PMF.pure r)) prog s₀).map Prod.fst := by
-  let f₂ : (q : Query) → StateT (State × R) PMF (spec q) :=
-    fun q p => (step (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2))
-  have h := runWith_map_fst_simulation_of_invariant (step dR) f₂ (presampleRelate dR read)
-    (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) prog s₀ trivial
-  rw [h]; dsimp only [presampleRelate]; rw [h₀, PMF.bind_map]
-  refine congrArg dR.bind (funext fun r => ?_)
-  exact ProbOracleComp.runWith_map_fst_of_invariant f₂ (step (PMF.pure r)) Prod.fst
-    (fun p => p.2 = r)
-    (fun q p hp _ p' hm => by
-      rw [PMF.mem_support_map_iff] at hm; rcases hm with ⟨_, _, heq⟩; cases heq; exact hp)
-    (fun q p hp => by
-      subst hp; simp only [f₂, PMF.map_comp, Function.comp_def]; exact PMF.map_id _)
-    prog (s₀, r) rfl
-
-private theorem presample_pure_step {α State R : Type} {dR : PMF R} {read : State → Option R}
-    {a : α} {s s' : State} {g : State × R → PMF (α × (State × R))}
-    (hread : read s' = read s) (hg : ∀ r, g (s, r) = PMF.pure (a, (s', r))) :
-    (PMF.pure (a, s')).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
-      (presampleRelate dR read s).bind g := by
-  rw [PMF.pure_bind]; dsimp only [presampleRelate]; rw [hread]
-  cases read s with
-  | none =>
-    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def, hg]
-    rw [← PMF.bind_pure_comp]; rfl
-  | some r => simp only [PMF.pure_bind, PMF.pure_map, hg]
-
-private theorem presample_draw_step {α State R : Type} {dR : PMF R} {read : State → Option R}
-    {s : State} {out : R → α × State} {g : State × R → PMF (α × (State × R))}
-    (hnone : read s = none) (hsome : ∀ r, read (out r).2 = some r)
-    (hg : ∀ r, g (s, r) = PMF.pure ((out r).1, ((out r).2, r))) :
-    (dR.map out).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
-      (presampleRelate dR read s).bind g := by
-  simp only [presampleRelate, hnone, PMF.bind_map, Function.comp_def, hg]
-  refine congrArg dR.bind (funext fun r => ?_)
-  simp only [hsome r, PMF.pure_map]
-
-private theorem clampWord_clampWord (B : ℕ) (w : List Bool) :
-    clampWord B (clampWord B w) = clampWord B w := by
-  by_cases h : w.length ≤ B <;>
-    simp only [clampWord, h, ↓reduceIte, List.length_nil, Nat.zero_le]
+/-! ### Algebraic helpers -/
 
 private theorem sanitizeSimState_simCommit_idem (B q : ℕ) (st : CRSSimState) :
     (sanitizeSimState B q (sanitizeSimState B q st)).simCommit =
@@ -159,7 +88,7 @@ private theorem sanitizeSimState_simCommit_of_eq {B q : ℕ} {s stRaw : CRSSimSt
 
 /-- Simulator commitment ciphertext `{ c₁ := r₀ • g, c₂ := (r₀ * x) • g }` encoded for an
 equivocable CRS with trapdoor `x`. -/
-def simCommitPair (F : PrimeOrderGroupFamily) (desc : F.Desc) (xNat : ℕ)
+@[expose] def simCommitPair (F : PrimeOrderGroupFamily) (desc : F.Desc) (xNat : ℕ)
     (r₀ : ZMod (F.order desc)) : CRSCommitMsg :=
   let wg := F.encode desc (F.generator desc)
   { c₁ := F.smul (desc, r₀.val, wg), c₂ := F.smul (desc, (r₀.val * xNat) % F.order desc, wg) }
@@ -293,27 +222,29 @@ theorem closeEval_fixedCRSMachine_eq_stepWithPMF (F : PrimeOrderGroupFamily)
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, Machine.closeEval_pure]
   · exact Machine.closeEval_pure _
 
-/-- Pre-sampling lemma for Hop 3: running `fixedCRSStepWithPMF` with exponent distribution `dR`
-equals drawing `r ~ dR` upfront and running with `PMF.pure r`. -/
-theorem runWith_fixedCRSStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : CRSTriple) (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc)))
-    (prog : ProbOracleComp CRSExecSpec Bool) :
-    (ProbOracleComp.runWith (fixedCRSStepWithPMF F desc crs C dR) prog
-        ((.idle, .waiting) : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)).map
-        Prod.fst =
-      dR.bind fun r =>
-        (ProbOracleComp.runWith (fixedCRSStepWithPMF F desc crs C (PMF.pure r)) prog
-          ((.idle, .waiting) : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)).map
-          Prod.fst := by
-  let read : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState →
-      Option (ZMod (F.order desc)) := fun st => match st.1 with
-    | .idle => none | .committed _ o | .opened _ o => some (o.rand : ZMod (F.order desc))
-  refine runWith_presample (fixedCRSStepWithPMF F desc crs C) dR read (.idle, .waiting) rfl ?_ prog
-  intro q ⟨stC, stR⟩
+/-- State-recovery reader for `fixedCRSStepWithPMF`, extracting the committer's drawn exponent
+once committed or opened. -/
+@[expose] noncomputable def fixedCRSRead (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) :
+    Option (ZMod (F.order desc)) :=
+  match st.1 with
+  | .idle => none | .committed _ o | .opened _ o => some (o.rand : ZMod (F.order desc))
+
+/-- Single-step pre-sampling commutation for `fixedCRSStepWithPMF`. -/
+theorem fixedCRSStepWithPMF_presample_step (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (crs : CRSTriple) (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc))) (q : CRSExecQ)
+    (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) :
+    (fixedCRSStepWithPMF F desc crs C dR q st).bind
+        (fun p => (presampleRelate dR (fixedCRSRead F desc) p.2).map (p.1, ·)) =
+      (presampleRelate dR (fixedCRSRead F desc) st).bind fun p =>
+        (fixedCRSStepWithPMF F desc crs C (PMF.pure p.2) q p.1).map fun x =>
+          (x.1, (x.2, p.2)) := by
+  rcases st with ⟨stC, stR⟩
   have hP := fun {α : Type} {a : α}
       {s' : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState} {g : _ → _}
-      (hr : read s' = read (stC, stR)) (hg : ∀ r, g ((stC, stR), r) = PMF.pure (a, (s', r))) =>
-    presample_pure_step (dR := dR) (read := read) hr hg
+      (hr : fixedCRSRead F desc s' = fixedCRSRead F desc (stC, stR))
+      (hg : ∀ r, g ((stC, stR), r) = PMF.pure (a, (s', r))) =>
+    presample_pure_step (dR := dR) (read := fixedCRSRead F desc) hr hg
   rcases q with ⟨i, x⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩
   · dsimp only [fixedCRSStepWithPMF]
     by_cases hi : i ∈ C
@@ -322,8 +253,8 @@ theorem runWith_fixedCRSStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
       · subst h0
         cases x <;> cases stC
         · simp only [hi, ↓reduceIte]
-          exact presample_draw_step (read := read) (s := (.idle, stR)) rfl
-            (fun r => by simp only [read, ZMod.natCast_zmod_val])
+          exact presample_draw_step (read := fixedCRSRead F desc) (s := (.idle, stR)) rfl
+            (fun r => by simp only [fixedCRSRead, ZMod.natCast_zmod_val])
             (fun _ => by simp only [PMF.pure_map])
         all_goals (simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
       · cases x <;> cases stR <;>
@@ -335,6 +266,21 @@ theorem runWith_fixedCRSStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
     by_cases hi : i ∈ C <;>
       (simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
   · exact hP rfl fun _ => by simp only [fixedCRSStepWithPMF, PMF.pure_map]
+
+/-- Pre-sampling lemma for Hop 3: running `fixedCRSStepWithPMF` with exponent distribution `dR`
+equals drawing `r ~ dR` upfront and running with `PMF.pure r`. -/
+theorem runWith_fixedCRSStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (crs : CRSTriple) (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc)))
+    (prog : ProbOracleComp CRSExecSpec Bool) :
+    (ProbOracleComp.runWith (fixedCRSStepWithPMF F desc crs C dR) prog
+        ((.idle, .waiting) : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)).map
+        Prod.fst =
+      dR.bind fun r =>
+        (ProbOracleComp.runWith (fixedCRSStepWithPMF F desc crs C (PMF.pure r)) prog
+          ((.idle, .waiting) : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)).map
+          Prod.fst :=
+  runWith_presample (fixedCRSStepWithPMF F desc crs C) dR (fixedCRSRead F desc)
+    (.idle, .waiting) rfl (fixedCRSStepWithPMF_presample_step F desc crs C dR) prog
 
 /-! ### Parameterized honest-committer ideal handler and pre-sampling (Hop 5) -/
 
@@ -484,11 +430,6 @@ private theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2)) 
       sp.eval.bind fun a => evalFcomSimProg C (k a) fSt := by
   rw [evalFcomSimProg_bind, evalFcomSimProg_sample, PMF.bind_map]; rfl
 
-private theorem backdoorView_active (b : Bool) (ph : CommitmentPhase) :
-    (ValComState.active b ph).backdoorView = some (if ph.opened then .opened b else .receipt) := by
-  dsimp only [ValComState.backdoorView]
-  split_ifs <;> rfl
-
 /-- Closing the ideal execution handler when `0 ∉ C` equals `idealSimStepWithPMF` driven by
 `F.sampleExp`. -/
 theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
@@ -517,7 +458,8 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
         cases fSt
         · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
             ValComState.backdoorView, evalFcomSimProg_pure, PMF.pure_map]
-        · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor, backdoorView_active,
+        · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+            ValComState.backdoorView_active,
             evalFcomSimProg_bind_sample, evalFcomSimProg_pure, Function.comp_def,
             ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, simCommitPair, ZMod.val_natCast,
             F.smul_encode, ZMod.natCast_mod, Nat.cast_mul]
@@ -544,7 +486,7 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
           · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
               ValComState.backdoorView, evalFcomSimProg_pure, PMF.pure_map]
           · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
-              backdoorView_active, evalFcomSimProg_bind_sample, Function.comp_def,
+              ValComState.backdoorView_active, evalFcomSimProg_bind_sample, Function.comp_def,
               ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
             refine congrArg _ (funext fun r₀ => ?_)
             simp only [simCommitPair, ZMod.val_natCast]
