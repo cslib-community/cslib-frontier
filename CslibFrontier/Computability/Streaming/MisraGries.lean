@@ -54,6 +54,8 @@ most `k - 1` counters and error `m / k`; our `misraGries k` is their algorithm w
 ## Main definitions
 
 * `Cslib.Streaming.misraGries`: the Misra–Gries summary with `k` counters.
+* `Cslib.Streaming.MisraGries.IsSummary`: the shared error certificate for sequential and
+  mergeable summaries.
 
 ## Main results
 
@@ -100,18 +102,27 @@ namespace MisraGries
 
 variable {k : ℕ}
 
-/-- The invariant of the Misra–Gries summary `c` of a stream with multiset of items `S`. -/
-private structure Inv (k : ℕ) (c S : Multiset α) : Prop where
+/-- The error certificate for a Misra–Gries summary `c` of an integer-weighted multiset `S`.
+The common error budget `D` is paid for by at least `k + 1` discarded items per unit of error.
+This strengthens the pointwise frequency bound by retaining the stored counter mass. -/
+structure IsSummary (k : ℕ) (c S : Multiset α) : Prop where
+  /-- Counters do not overestimate the true multiplicities. -/
   le : c ≤ S
+  /-- At most `k` distinct items have positive counters. -/
   card_toFinset_le : c.toFinset.card ≤ k
+  /-- A common error budget, charged against the discarded mass. -/
   decrements : ∃ D, (k + 1) * D + Multiset.card c ≤ Multiset.card S ∧
     ∀ x, S.count x ≤ c.count x + D
 
-private theorem inv_zero : Inv k (0 : Multiset α) 0 :=
-  ⟨le_rfl, by simp, ⟨0, by simp, fun x => by simp⟩⟩
+/-- A multiset that already fits in the counter budget is its own exact summary. -/
+theorem IsSummary.refl {c : Multiset α} (hc : c.toFinset.card ≤ k) : IsSummary k c c :=
+  ⟨le_rfl, hc, ⟨0, by simp, fun x => by simp⟩⟩
 
-private theorem inv_step {c S : Multiset α} (h : Inv k c S) (a : α) :
-    Inv k (step k c a) (a ::ₘ S) := by
+private theorem inv_zero : IsSummary k (0 : Multiset α) 0 :=
+  IsSummary.refl (by simp)
+
+private theorem inv_step {c S : Multiset α} (h : IsSummary k c S) (a : α) :
+    IsSummary k (step k c a) (a ::ₘ S) := by
   obtain ⟨hle, hcard, D, hD, hcount⟩ := h
   unfold step
   split_ifs with ha
@@ -152,7 +163,8 @@ private theorem inv_step {c S : Multiset α} (h : Inv k c S) (a : α) :
           omega
         · omega
 
-private theorem inv_state (s : List α) : Inv k ((misraGries k).state s) (s : Multiset α) := by
+/-- The sequential Misra–Gries algorithm produces a certified summary. -/
+theorem isSummary_state (s : List α) : IsSummary k ((misraGries k).state s) (s : Multiset α) := by
   induction s using List.reverseRecOn with
   | nil => exact inv_zero
   | append_singleton s a ih =>
@@ -162,16 +174,33 @@ private theorem inv_state (s : List α) : Inv k ((misraGries k).state s) (s : Mu
 
 /-- The Misra–Gries summary of a stream is part of the stream. -/
 theorem state_le (s : List α) : (misraGries k).state s ≤ (s : Multiset α) :=
-  (inv_state s).le
+  (isSummary_state s).le
 
 /-- The Misra–Gries summary uses at most `k` counters. -/
 theorem card_toFinset_state_le (s : List α) : ((misraGries k).state s).toFinset.card ≤ k :=
-  (inv_state s).card_toFinset_le
+  (isSummary_state s).card_toFinset_le
 
 /-- The Misra–Gries estimate never exceeds the frequency. -/
 theorem run_le_count (s : List α) (a : α) : (misraGries k).run s a ≤ s.count a := by
   rw [← Multiset.coe_count]
   exact Multiset.le_iff_count.1 (state_le s) a
+
+/-- A certified summary has pointwise error paid for by its discarded mass. -/
+theorem IsSummary.mul_count_sub_add_card_le {c S : Multiset α} (h : IsSummary k c S)
+    (a : α) : (k + 1) * (S.count a - c.count a) + c.card ≤ S.card := by
+  obtain ⟨D, hD, hcount⟩ := h.decrements
+  have he : S.count a - c.count a ≤ D := by
+    have := hcount a
+    omega
+  exact (Nat.add_le_add_right (Nat.mul_le_mul_left (k + 1) he) c.card).trans hD
+
+/-- Every item whose frequency exceeds the error threshold occurs in a certified summary. -/
+theorem IsSummary.mem_of_card_lt_mul_count {c S : Multiset α} (h : IsSummary k c S)
+    {a : α} (ha : S.card < (k + 1) * S.count a) : a ∈ c := by
+  by_contra hn
+  have hb := h.mul_count_sub_add_card_le a
+  rw [Multiset.count_eq_zero.2 hn, Nat.sub_zero] at hb
+  omega
 
 /-- **The Misra–Gries error bound** [Chakrabarti2025, Theorem 1.3.1 and Exercise 1-1]: after a
 stream of `m` items, the estimate `f̂_a` of the frequency `f_a` of `a` satisfies
@@ -179,15 +208,8 @@ stream of `m` items, the estimate `f̂_a` of the frequency `f_a` of `a` satisfie
 theorem mul_count_sub_run_add_card_le (s : List α) (a : α) :
     (k + 1) * (s.count a - (misraGries k).run s a) +
       Multiset.card ((misraGries k).state s) ≤ s.length := by
-  obtain ⟨D, hD, hcount⟩ := (inv_state (k := k) s).decrements
-  have h := hcount a
-  rw [Multiset.coe_count, Multiset.coe_card] at *
-  have : s.count a - (misraGries k).run s a ≤ D := by
-    change s.count a - ((misraGries k).state s).count a ≤ D
-    omega
-  calc (k + 1) * (s.count a - (misraGries k).run s a) + Multiset.card ((misraGries k).state s)
-      ≤ (k + 1) * D + Multiset.card ((misraGries k).state s) := by gcongr
-    _ ≤ s.length := hD
+  simpa only [Multiset.coe_count, Multiset.coe_card] using
+    (isSummary_state (k := k) s).mul_count_sub_add_card_le a
 
 /-- **The Misra–Gries error bound** [Chakrabarti2025, Theorem 1.3.1]: after a stream of `m` items
 the estimate of the frequency `f_a` of `a` lies in `[f_a - m / (k + 1), f_a]`. -/
@@ -203,10 +225,8 @@ theorem count_sub_div_le_run (s : List α) (a : α) :
 `m / (k + 1)` times in a stream of `m` items has a positive counter. -/
 theorem mem_state_of_length_lt_mul_count {s : List α} {a : α}
     (h : s.length < (k + 1) * s.count a) : a ∈ (misraGries k).state s := by
-  by_contra ha
-  have h0 : (misraGries k).run s a = 0 := Multiset.count_eq_zero.2 ha
-  have hle := mul_count_sub_run_add_card_le (k := k) s a
-  rw [h0, Nat.sub_zero] at hle; omega
+  exact (isSummary_state (k := k) s).mem_of_card_lt_mul_count
+    (by simpa only [Multiset.coe_count, Multiset.coe_card] using h)
 
 /-- **The majority vote** [Chakrabarti2025, Section 1.1]: with one counter, an item occurring in
 more than half of the stream is the only item with a counter. -/

@@ -56,6 +56,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Probability.ApproxEq
 public import CslibFrontier.Computability.PCP.ParallelRepetition.CoordinateModel
 public import CslibFrontier.Computability.Program.Map
+public import CslibFrontier.Computability.Streaming.MisraGries.Merge
 public import CslibFrontier.Crypto.Computational.Encryption.Unpredictable
 public import CslibFrontier.DataStructure.Rope.Basic
 public import CslibFrontier.Foundations.Data.BitString.BlockPower
