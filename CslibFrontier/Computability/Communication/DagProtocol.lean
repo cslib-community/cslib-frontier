@@ -50,13 +50,14 @@ in inessential ways:
 * `Cslib.Communication.DagProtocol.Solves`: a dag-like protocol solves a relation.
 * `Cslib.Communication.DagProtocol.depth`: the communication complexity of a dag-like protocol.
 * `Cslib.Communication.DagProtocol.run`: the answer at the end of the walk from the source.
+* `Cslib.Communication.DagProtocol.swap`: the protocol with the players exchanged.
 
 ## Main results
 
 * `Cslib.Communication.DagProtocol.Solves.exists_run_eq`: a dag-like protocol solving `R` on
   `A × B` answers every pair of inputs from `A × B` with a related answer.
-* `Cslib.Communication.DagProtocol.swap`, `Cslib.Communication.DagProtocol.Solves.swap`: exchanging
-  the players.
+* `Cslib.Communication.DagProtocol.Solves.swap`: exchanging the players of a protocol solving `R`
+  gives one solving `R` with its arguments exchanged.
 
 ## References
 

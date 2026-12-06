@@ -17,13 +17,22 @@ register_result "krajicek-cutting-planes-interpolation" where
     { paper := Krajicek1997,
       theorem := "Theorem 6.4",
       locator := "author preprint https://www.karlin.mff.cuni.cz/~krajicek/interpol.pdf: \
-        Theorem 6.4 and its proof, pp. 21–22" }
+        Section 1, p. 7; Theorem 6.4 and its proof, pp. 21–22" }
   ]
   theorems := [
     Cslib.Logic.PL.CuttingPlanes.IsProof.exists_circuit_of_abs_coeff_le,
     Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_abs_coeff_le,
     Cslib.Logic.PL.CuttingPlanes.IsProof.exists_monotone_circuit_of_nonpos_of_abs_coeff_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) by \
+    jetski-636e-rev-11677, posting from the SamuelSchlesinger account, on 2026-12-06 at \
+    7bc672cfb of Krajíček's author preprint interpol.pdf (SHA-256 2b37e7e1): Introduction \
+    (p. 3), Section 1 (pp. 4–7), Section 2 (pp. 8–9), Section 3 (pp. 9–10), Sections 4–5 \
+    (pp. 14–18), and Theorem 6.4 with its proof (pp. 21–22); opened CuttingPlanes.IsProof, \
+    Ineq, IsSemanticRefutation, DagProtocol, Circuit, Boolean and Monotone, in \
+    https://github.com/cslib-community/cslib-frontier/pull/11677#issuecomment-7457136734. \
+    The journal typesetting (J. Symbolic Logic 62(2), 1997) was not checked."
   scope := "Systems Γ_A(x, y) and Γ_B(x, z) of integer linear inequalities over n shared \
     variables x and finitely many private variables y and z, all variables taking the values 0 \
     and 1, are renamed into Fin n ⊕ (Y ⊕ Z); a cutting planes refutation is a \
@@ -38,8 +47,8 @@ register_result "krajicek-cutting-planes-interpolation" where
     gates is true on every u such that Γ_A(u, q) holds for some q and false on every v such that \
     Γ_B(v, r) holds for some r; 2^t is (M N)^O(1) (M n)^O(log n), so this is the source's \
     k (M N)^O(1) (M n)^O(log n). If the shared variables have nonnegative coefficients in Γ_A \
-    (monotone_circuit_of_abs_coeff_le), or nonpositive coefficients in Γ_B \
-    (monotone_circuit_of_nonpos_of_abs_coeff_le, where the first bound on t counts the \
+    (exists_monotone_circuit_of_abs_coeff_le), or nonpositive coefficients in Γ_B \
+    (exists_monotone_circuit_of_nonpos_of_abs_coeff_le, where the first bound on t counts the \
     variables z instead of y), the circuit is monotone. The statements bound the private \
     variables of one side, where the source's N counts all variables, so the bound is the \
     source's or better; the library requires finite private variable types, as the source's \

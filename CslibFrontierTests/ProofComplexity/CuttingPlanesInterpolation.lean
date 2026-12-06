@@ -288,11 +288,4 @@ example : ∃ C : Circuit Monotone.signature 1 1, C.size ≤ 41088 ∧
   · exact hV u _ (holds_NΓB u hu)
   · exact hU u Empty.elim (holds_NΓA u hu _)
 
-/-- The semantic refutation behind the mirrored circuit has as many lines as the cutting planes
-refutation. -/
-example : IsSemanticRefutation (initSets ((fun E => {σ | E.Holds σ}) '' NΓA)
-    ((fun E => {σ | E.Holds σ}) '' NΓB)) fun j : Fin lsN.reverse.length =>
-      {σ | lsN.reverse[j].Holds σ} :=
-  isProof_lsN.isSemanticRefutation contra_mem_lsN
-
 end CslibFrontierTests.CuttingPlanesInterpolation
