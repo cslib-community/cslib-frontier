@@ -6608,6 +6608,7 @@ public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.Constant
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Probability.MarkovChain.Conductance
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystemPerfect
+public import CslibFrontier.Computability.Circuit.Boolean.Minimize
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
 public import CslibFrontier.GameTheory.Strategic.ThreePlayerZeroSum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Chain
@@ -10172,6 +10173,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 public import CslibFrontier.Logics.Propositional.CNF.ExactThree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.UnitRoute
+public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Decision
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorRealization
 public import CslibFrontier.GameTheory.Market.Negishi
 public import CslibFrontier.Computability.PostCorrespondence.Undecidable
@@ -12641,6 +12643,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.E
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
+public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.PH.Image
