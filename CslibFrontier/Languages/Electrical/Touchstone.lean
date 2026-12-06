@@ -65,7 +65,9 @@ pp. 4, 6). For an `RI` file the entries are Gaussian rationals, and
 `CslibFrontier.Languages.Electrical.ScatteringChecks` apply to it directly. `MA` and `DB` points
 need enclosures of `cos`, `sin` and `10^x`, which are not provided here. The reference
 resistance is `F.z0` ohms for all ports, and the frequency of point `k` is
-`F.points[k].freq` in the file's unit (`Cslib.Electrical.Touchstone.FreqUnit.scale`).
+`F.points[k].freq` in the file's unit (`Cslib.Electrical.Touchstone.FreqUnit.scale`). Past the
+last point (`k ≥ F.points.length`), and for an entry missing from a point, the pair read is
+`(0, 0)`: `sParam` is then `0` for `RI` and `MA`, and `1` for `DB` (`10 ^ (0 / 20) = 1`).
 
 ## The printer
 
@@ -80,7 +82,7 @@ for `n ≤ 2`, or for `n ≥ 3` each matrix row on its own lines, at most four p
   `Cslib.Electrical.Touchstone.print`, `Cslib.Electrical.Touchstone.File.isPrintable`.
 * `Cslib.Electrical.Touchstone.File.sParam`, `Cslib.Electrical.Touchstone.File.riMatrix`.
 
-## Main statements
+## Main results
 
 * `Cslib.Electrical.Touchstone.number?_printValue`: numbers are read back.
 * `Cslib.Electrical.Touchstone.parse_print`: the round trip.
@@ -288,7 +290,8 @@ noncomputable def Format.value : Format → ℚ → ℚ → ℂ
 def Point.pair (p : Point) (n i j : ℕ) : ℚ × ℚ :=
   (p.values.getD (2 * entryIndex n i j) 0, p.values.getD (2 * entryIndex n i j + 1) 0)
 
-/-- **The scattering matrix of point `k`**, over `ℂ`. -/
+/-- **The scattering matrix of point `k`**, over `ℂ`. Past the last point, and for missing
+entries, the pair read is `(0, 0)`, so the entries are `0` for `RI` and `MA` and `1` for `DB`. -/
 noncomputable def File.sParam (F : File) (k : ℕ) : Matrix (Fin F.ports) (Fin F.ports) ℂ :=
   Matrix.of fun i j =>
     let q := (F.points.getD k ⟨0, []⟩).pair F.ports i j
@@ -419,13 +422,12 @@ private theorem words_strip_line {ws : List (List Char)} (hw : ∀ w ∈ ws, PWo
   · have : c ≠ '!' := fun e => (hw w hw').2 (e ▸ hc)
     simpa using this
 
-private theorem flatten_chunks {α : Type*} {k : ℕ} (hk : 0 < k) :
-    ∀ (f : ℕ) (l : List α), l.length ≤ f + 1 → (chunks k f l).flatten = l
-  | f, [], _ => by cases f <;> rfl
-  | 0, a :: l, _ => by simp [chunks]
-  | f + 1, a :: l, h => by
-    rw [chunks, List.flatten_cons, flatten_chunks hk f _ (by
-      simp only [List.length_drop, List.length_cons] at h ⊢; omega), List.take_append_drop]
+private theorem flatten_chunks {α : Type*} (k : ℕ) :
+    ∀ (f : ℕ) (l : List α), (chunks k f l).flatten = l
+  | f, [] => by cases f <;> rfl
+  | 0, a :: l => by simp [chunks]
+  | f + 1, a :: l => by
+    rw [chunks, List.flatten_cons, flatten_chunks k f, List.take_append_drop]
 
 private theorem flatten_pointRows (n : ℕ) (p : Point) :
     (pointRows n p).flatten = p.freq :: p.values := by
@@ -435,10 +437,10 @@ private theorem flatten_pointRows (n : ℕ) (p : Point) :
   · have hrows : ((chunks (2 * n) p.values.length p.values).flatMap
         (fun r => chunks 8 r.length r)).flatten = p.values := by
       have : ∀ r : List ℚ, (chunks 8 r.length r).flatten = r := fun r =>
-        flatten_chunks (by norm_num) _ _ (Nat.le_succ _)
+        flatten_chunks 8 _ _
       simp only [List.flatMap_def, List.flatten_flatten, List.map_map, Function.comp_def, this,
         List.map_id']
-      exact flatten_chunks (by omega) _ _ (Nat.le_succ _)
+      exact flatten_chunks _ _ _
     split
     · next h => rw [h] at hrows; simp [← hrows]
     · next l ls h => rw [h] at hrows; simp [← hrows]

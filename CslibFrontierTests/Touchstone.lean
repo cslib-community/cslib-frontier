@@ -26,8 +26,8 @@ text of the file to the verdict.
   (untrusted floating-point estimates); the kernel finds a vector `v` with `‖v‖ < ‖S v‖` at each
   (`bpf_not_passive`). At `410 MHz`, `S₁₂` and `S₂₁` differ by about `0.0045`: reciprocity holds
   within `0.01` at every point and fails within `0.003` exactly at that point, for the pair
-  `(0, 1)`. Since that point is asymmetric, it also pins the two-port entry order
-  `N11 N21 N12 N22` (`bpf_entry_order`).
+  `(0, 1)` (`bpf_nonreciprocal`). Since that point is asymmetric, it also pins the two-port
+  entry order `N11 N21 N12 N22` (`bpf_entry_order`).
 * **A resistive three-way splitter** (`splitText`, three ports, `S = [[0, 1/2, 1/2], …]`): its
   printed text shows the row layout of three-port files. It is passive with `‖S‖ = 1`, a
   singular boundary case that the elimination still settles (pivots `1/2`, `3/8`, `0`); its gain
@@ -164,6 +164,13 @@ theorem bpf_reciprocity :
       nonReciprocalPairs (3 / 1000) (bpfFile.riMatrix 4) = [(⟨0, by decide⟩, ⟨1, by decide⟩)] := by
   decide +kernel
 
+/-- At `410 MHz`, `S₁₂` and `S₂₁` differ by more than `0.003`. -/
+theorem bpf_nonreciprocal :
+    |((3 / 1000 : ℚ) : ℝ)| < ‖bpfFile.sParam 4 ⟨0, by decide⟩ ⟨1, by decide⟩ -
+      bpfFile.sParam 4 ⟨1, by decide⟩ ⟨0, by decide⟩‖ := by
+  rw [← File.map_riMatrix rfl]
+  exact lt_norm_sub_of_mem_nonReciprocalPairs (by rw [bpf_reciprocity.2.2]; simp)
+
 /-- **The two-port entry order** `N11 N21 N12 N22`: at `410 MHz` the line lists
 `S₂₁ = -0.30 + 0.45 i` before `S₁₂ = -0.304 + 0.452 i`, and the reader puts them in that order.
 With the order swapped this would fail, while the symmetric checks above would not notice. -/
@@ -213,7 +220,8 @@ theorem split_gain_ge_half_fails :
   rw [← File.map_riMatrix rfl]
   exact sq_norm_lt_of_gainGeWitness (by decide +kernel)
 
-/-- The splitter attenuates every incident wave by at most `6 dB` in power: `‖v‖² / 4 ≤ ‖S v‖²`. -/
+/-- The splitter attenuates every incident wave by at most `6 dB` in power (`10 log₁₀ 4 ≈ 6.02 dB`):
+`‖v‖² / 4 ≤ ‖S v‖²`. -/
 theorem split_gain_ge (v : Fin 3 → ℂ) :
     (1 / 4 : ℚ) * ‖WithLp.toLp 2 v‖ ^ 2 ≤ ‖WithLp.toLp 2 (splitFile.sParam 0 *ᵥ v)‖ ^ 2 := by
   rw [← File.map_riMatrix rfl]

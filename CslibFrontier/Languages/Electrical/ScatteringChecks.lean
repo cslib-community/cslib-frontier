@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.Scattering
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
-import Mathlib.Analysis.Complex.Order
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -68,9 +67,10 @@ because of measurement error.
 
 ## References
 
-Reciprocity as `S = Sᵀ` is D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, (4.48)
-(p. 182), and losslessness `Sᴴ S = 1` is his (4.51) (p. 182, written `Sᵗ S* = 1`), both for equal
-port impedances normalized to `1`. Pozar does not state passivity as `1 - Sᴴ S ⪰ 0`; it is proved
+Reciprocity as `S = Sᵀ` is
+[D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012][Pozar2012], (4.48) (p. 182), and
+losslessness `Sᴴ S = 1` is his (4.51) (p. 182, written `Sᵗ S* = 1`), both for equal port
+impedances normalized to `1`. Pozar does not state passivity as `1 - Sᴴ S ⪰ 0`; it is proved
 here from the power balance identity, which is his (4.49) (p. 182), and (4.59) (p. 185) for one
 port. The proofs and the witness construction here do not follow a source.
 -/
@@ -119,19 +119,7 @@ theorem posSemidef_one_sub_iff_re_nonneg {z0 : ℝ} (hz0 : 0 < z0) (S : Matrix n
     have := h (V + (z0 : ℂ) • I)
     nlinarith
   · intro h v
-    have hz : (z0 : ℂ) ≠ 0 := ofReal_ne_zero.2 hz0.ne'
-    set V : n → ℂ := (2⁻¹ : ℂ) • (v + S *ᵥ v)
-    set I : n → ℂ := (2 * (z0 : ℂ))⁻¹ • (v - S *ᵥ v)
-    have ha : V + (z0 : ℂ) • I = v := by
-      ext j
-      simp only [V, I, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      field_simp
-      ring
-    have hb : V - (z0 : ℂ) • I = S *ᵥ v := by
-      ext j
-      simp only [V, I, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      field_simp
-      ring
+    obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq (ofReal_ne_zero.2 hz0.ne') S v
     have hP := h V I (by rw [SatisfiesScattering, ha, hb])
     have e := norm_add_sq_sub_norm_sub_sq z0 V I
     rw [ha, hb] at e
@@ -170,11 +158,7 @@ private theorem map_smul_one_sub (c : ℚ) :
 private theorem map_sub_smul_one (c : ℚ) :
     ((Sᴴ * S - c • 1 : Matrix (Fin n) (Fin n) ℚi)).map toComplex =
       (S.map toComplex)ᴴ * S.map toComplex - (((c : ℝ) : ℂ)) • 1 := by
-  rw [conjTranspose_map_toComplex, ← AlgHom.mapMatrix_apply, map_sub, map_smul, map_one,
-    map_mul, AlgHom.mapMatrix_apply, AlgHom.mapMatrix_apply]
-  congr 1
-  ext i j
-  simp [Rat.smul_def]
+  rw [← neg_sub, Matrix.map_neg _ (map_neg toComplex), map_smul_one_sub, neg_sub]
 
 /-- **`pass` on passivity**: the image `S'` of `S` in `ℂ` has `1 - S'ᴴ S' ⪰ 0`, i.e.
 `‖S' v‖ ≤ ‖v‖` for every `v`. -/
@@ -251,7 +235,8 @@ theorem sq_norm_lt_of_gainGeWitness {c : ℚ} {v : List ℚi}
     star_dotProduct_smul_one_sub_mulVec, neg_re, ofReal_re] at hf
   linarith
 
-/-- The pairs `i < j` with `‖S i j - S j i‖ > ε`, decided on squared norms. -/
+/-- The pairs `i < j` with `‖S i j - S j i‖ > |ε|`, decided on squared norms (so `> ε` for
+`ε ≥ 0`). -/
 def nonReciprocalPairs (ε : ℚ) (S : Matrix (Fin n) (Fin n) ℚi) : List (Fin n × Fin n) :=
   (List.finRange n).flatMap fun i => ((List.finRange n).filter fun j =>
     decide (i < j) && decide (ε ^ 2 < QuadraticAlgebra.norm (S i j - S j i))).map (i, ·)
@@ -284,14 +269,15 @@ theorem norm_sub_le_of_nonReciprocalPairs_eq_nil {ε : ℚ} (hε : 0 ≤ ε)
   · rw [← norm_neg, neg_sub]
     exact key j i hij
 
-/-- **A listed pair violates reciprocity within `ε`.** -/
-theorem lt_norm_sub_of_mem_nonReciprocalPairs {ε : ℚ} (hε : 0 ≤ ε) {i j : Fin n}
+/-- **A listed pair violates reciprocity within `ε`**, indeed within `|ε|`. -/
+theorem lt_norm_sub_of_mem_nonReciprocalPairs {ε : ℚ} {i j : Fin n}
     (h : (i, j) ∈ nonReciprocalPairs ε S) :
-    (ε : ℝ) < ‖S.map toComplex i j - S.map toComplex j i‖ := by
+    |(ε : ℝ)| < ‖S.map toComplex i j - S.map toComplex j i‖ := by
   simp only [nonReciprocalPairs, List.mem_flatMap, List.mem_map, List.mem_filter,
     List.mem_finRange, Bool.and_eq_true, decide_eq_true_eq, true_and, Prod.mk.injEq] at h
   obtain ⟨i', j', ⟨-, hlt⟩, rfl, rfl⟩ := h
-  rw [← sq_lt_sq₀ (by exact_mod_cast hε) (norm_nonneg _), norm_toComplex_sub]
+  refine abs_lt_of_sq_lt_sq ?_ (norm_nonneg _)
+  rw [norm_toComplex_sub]
   exact_mod_cast hlt
 
 end Cslib.Electrical

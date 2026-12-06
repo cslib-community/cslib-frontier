@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Complex.Order
 
 /-!
@@ -80,21 +81,14 @@ section Complex
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
-omit [DecidableEq n] in
-/-- `vᴴ v = ‖v‖²`. -/
-private theorem star_dotProduct_self (v : n → ℂ) :
-    star v ⬝ᵥ v = ((‖WithLp.toLp 2 v‖ ^ 2 : ℝ) : ℂ) := by
-  rw [EuclideanSpace.norm_sq_eq]
-  push_cast
-  refine Finset.sum_congr rfl fun i _ => ?_
-  simp [Complex.conj_mul']
-
 /-- The quadratic form of `c 1 - Sᴴ S` is `c ‖v‖² - ‖S v‖²`. -/
 theorem star_dotProduct_smul_one_sub_mulVec (c : ℝ) (S : Matrix n n ℂ) (v : n → ℂ) :
     star v ⬝ᵥ (((c : ℂ) • 1 - Sᴴ * S) *ᵥ v) =
       ((c * ‖WithLp.toLp 2 v‖ ^ 2 - ‖WithLp.toLp 2 (S *ᵥ v)‖ ^ 2 : ℝ) : ℂ) := by
+  have h (w : n → ℂ) : star w ⬝ᵥ w = ((‖WithLp.toLp 2 w‖ ^ 2 : ℝ) : ℂ) := by
+    simpa using EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 w)
   rw [sub_mulVec, smul_mulVec, one_mulVec, ← mulVec_mulVec, dotProduct_sub, dotProduct_smul,
-    dotProduct_mulVec, ← star_mulVec, star_dotProduct_self, star_dotProduct_self]
+    dotProduct_mulVec, ← star_mulVec, h, h]
   push_cast
   simp [smul_eq_mul]
 
@@ -224,9 +218,6 @@ def hermVerdict (H : Matrix (Fin n) (Fin n) ℚi) : PointVerdict :=
       if hermWitnessCheck H v then .fail v else .undecided
     | none => .undecided
 
-private theorem toComplex_mk (q : ℚ) : toComplex (⟨q, 0⟩ : ℚi) = ((q : ℝ) : ℂ) := by
-  simp
-
 /-- **Soundness of `pass`**: the image of `H` in `ℂ` is positive semidefinite. -/
 theorem posSemidef_of_hermVerdict_eq_pass {H : Matrix (Fin n) (Fin n) ℚi}
     (h : hermVerdict H = .pass) : (H.map toComplex).PosSemidef := by
@@ -249,7 +240,7 @@ theorem posSemidef_of_hermVerdict_eq_pass {H : Matrix (Fin n) (Fin n) ℚi}
     rw [he, conjTranspose_map_toComplex, ← AlgHom.mapMatrix_apply, map_mul, map_mul,
       AlgHom.mapMatrix_apply, AlgHom.mapMatrix_apply, AlgHom.mapMatrix_apply,
       diagonal_map (map_zero _)]
-    simp only [toComplex_mk]
+    simp [toComplex_apply]
   rw [hmap]
   exact (PosSemidef.diagonal fun j => Complex.zero_le_real.2
     (by exact_mod_cast hd j)).mul_mul_conjTranspose_same _

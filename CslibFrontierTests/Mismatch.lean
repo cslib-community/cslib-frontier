@@ -18,7 +18,7 @@ import Mathlib.Tactic.NormNum
 * A `50 Ω` source driving a `100 Ω` load, with `z0 = 50 Ω`: `Γ_s = 0`, `Γ_L = 1/3`, and the load
   receives `8/9` of the available power.
 * A two-port with `S₁₁ = S₂₂ = 3/10` and `S₁₂ = S₂₁ = 4/5` under a load with `|Γ| ≤ 1/3`: its input
-  reflection coefficient is within `32/135` of `S₁₁`, attained.
+  reflection coefficient is within `32/135` of `S₁₁`, attained on `|Γ| = 1/3`.
 -/
 
 set_option linter.privateModule false
@@ -59,6 +59,18 @@ noncomputable def S : Matrix (Fin 2) (Fin 2) ℂ := !![3 / 10, 4 / 5; 4 / 5, 3 /
 
 theorem input_disk {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1 / 3) : ‖TwoPort.terminate S Γ - 3 / 10‖ ≤ 32 / 135 := by
   have h := TwoPort.norm_terminate_sub_le S hΓ (by
+    simp only [S, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.empty_val',
+      Matrix.cons_val_fin_one]
+    norm_num)
+  simp only [S, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.cons_val_zero,
+    Matrix.empty_val', Matrix.cons_val_fin_one] at h
+  norm_num at h
+  exact h
+
+/-- The radius `32/135` is attained on the circle `|Γ| = 1/3`. -/
+theorem input_disk_attained :
+    ∃ Γ : ℂ, ‖Γ‖ = 1 / 3 ∧ ‖TwoPort.terminate S Γ - 3 / 10‖ = 32 / 135 := by
+  have h := TwoPort.exists_norm_terminate_sub_eq S (ρ := 1 / 3) (by norm_num) (by
     simp only [S, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.empty_val',
       Matrix.cons_val_fin_one]
     norm_num)

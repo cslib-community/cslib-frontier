@@ -47,11 +47,20 @@ Rational instances are in `CslibFrontierTests.Mismatch`.
 * `Cslib.Electrical.reflection`, `Cslib.Electrical.mismatchFactor`,
   `Cslib.Electrical.mismatchRatio`.
 
+## Main results
+
+* `Cslib.Electrical.re_mul_conj_eq_mismatchRatio`: the delivered power.
+* `Cslib.Electrical.mismatchRatio_le_one`, `Cslib.Electrical.mismatchRatio_eq_one_iff`.
+* `Cslib.Electrical.isLeast_mismatchFactor`, `Cslib.Electrical.isGreatest_mismatchFactor`,
+  `Cslib.Electrical.isLeast_mismatchRatio`: the mismatch-uncertainty interval.
+* `Cslib.Electrical.TwoPort.norm_terminate_sub_le`,
+  `Cslib.Electrical.TwoPort.exists_norm_terminate_sub_eq`: the input-reflection disk.
+
 ## References
 
-The definitions follow D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012, Chapters 2
-and 12 (§12.1 for the two-port gains). The reflection coefficient is his (2.35) (p. 57) and
-(12.1) (p. 559). The mismatch ratio is his transducer gain (12.13) (p. 561) for a through
+The definitions follow [D. M. Pozar, *Microwave Engineering*, 4th ed., Wiley, 2012][Pozar2012],
+Chapters 2 and 12 (§12.1 for the two-port gains). The reflection coefficient is his (2.35)
+(p. 57) and (12.1) (p. 559). The mismatch ratio is his transducer gain (12.13) (p. 561) for a through
 connection (`S₁₁ = S₂₂ = 0`, `S₁₂ = S₂₁ = 1`); its equality case is conjugate matching, his
 (2.80) (p. 78). His powers are `Re (V conj I) / 2`, half of the quantity used here. The
 input-reflection formula is his (12.3a) (p. 560) and Example 4.7 (p. 197). Pozar does not state
