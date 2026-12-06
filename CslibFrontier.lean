@@ -12157,6 +12157,7 @@ public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CappedNet
+public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringModule
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQ
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.WinningOfTiling
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.TowerTree

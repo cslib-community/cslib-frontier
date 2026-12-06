@@ -100,7 +100,7 @@ theorem polyOfBits_replicate_false (k : ℕ) : polyOfBits (List.replicate k fals
   | succ k ih => simp [List.replicate_succ, ih, bitEquiv_symm_false]
 
 /-- The coefficient list of the monomial `X ^ k`. -/
-private theorem polyOfBits_replicate_append_true (k : ℕ) :
+theorem polyOfBits_replicate_append_true (k : ℕ) :
     polyOfBits (List.replicate k false ++ [true]) = X ^ k := by
   simp [polyOfBits_append, bitEquiv_symm_true]
 
