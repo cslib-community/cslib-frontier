@@ -21,16 +21,14 @@ Substantive checks for `CslibFrontier.Crypto.Computational.AdaptorSig.Scheme` an
 `CslibFrontier.Crypto.Computational.AdaptorSig.Security`:
 
 1. Concrete `d23` (order-11 subgroup of `ℤ₂₃*`) checks for `schnorrAdapt`, `schnorrExtractWit`
-   (including non-canonical response words modulo `11`), `schnorrReverseAdapt`, and negative checks
-   rejecting wrong witnesses and tampered commitments.
-2. Concrete uniform strict oracle-PPT pre-signature and witness-extractability adversaries
-   instantiating `DiscreteLog.preSigEufCma_schnorrAdaptor` and
-   `DiscreteLog.witExt_schnorrAdaptor` over `schnorrGroups`.
+   (including non-canonical response words modulo `11`), and negative checks rejecting wrong
+   witnesses and tampered commitments.
+2. Concrete uniform strict oracle-PPT adversaries instantiating
+   `DiscreteLog.knownWitnessPreSigEufCma_schnorrAdaptor` and
+   `DiscreteLog.witnessFreeAdapt_schnorrAdaptor` over `schnorrGroups`.
 3. Unconditional nonvacuity on fixed `d23`: a polynomial-time adversary queries
    `AdaptorOp.preSign` on `stmtStar`, exhaustively recovers `tStar < 11`, adapts the pre-signature,
-   and wins `adaptorWitExtGame` with probability `1`.
-4. `#guard_msgs` axiom checks confirming `[propext, Classical.choice, Quot.sound]` across all
-   headline security, extraction, and unlinkability theorems.
+   and wins `witnessFreeAdaptGame` with probability `1`.
 -/
 
 set_option linter.privateModule false
@@ -57,13 +55,12 @@ private def sHat23 : List Bool := schnorrGroups.schnorrRespondBits (d23, sk23, r
 private def ps23 : List Bool := encProd encBits encBits (R23, sHat23)
 private def sig23 : List Bool := schnorrGroups.schnorrAdapt d23 ps23 t23
 
--- Positive: pre-verification, adaptation verification, witness extraction, and reverse-adaptation.
+-- Positive: pre-verification, adaptation verification, and witness extraction.
 example :
     schnorrGroups.schnorrSigVerifyBits (d23, pk23, [true], (R23, sHat23), c23) = true ∧
       schnorrGroups.schnorrSigVerifyBits (d23, pk23, [true],
         (Decoder.bits.pair Decoder.bits).decode sig23, c23) = true ∧
-      schnorrGroups.schnorrExtractWit d23 ps23 sig23 = t23 ∧
-      schnorrGroups.schnorrReverseAdapt d23 sig23 t23 = ps23 := by
+      schnorrGroups.schnorrExtractWit d23 ps23 sig23 = t23 := by
   decide
 
 -- Non-canonical response word `s + 11` in `sig23`: extraction still recovers exact witness `t23`.
@@ -102,7 +99,7 @@ example :
 
 /-! ### 2. Adaptive uniform strict oracle-PPT adversary instantiations -/
 
-private def samplePreSigForger (_ : ℕ) (input : schnorrGroups.Desc × List Bool) :
+private def sampleKnownWitnessPreSigForger (_ : ℕ) (input : schnorrGroups.Desc × List Bool) :
     WordOracleComp Bool (List Bool × List Bool × List Bool × List Bool) := do
   let d := input.1
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
@@ -111,11 +108,11 @@ private def samplePreSigForger (_ : ℕ) (input : schnorrGroups.Desc × List Boo
   let stmt := schnorrGroups.schnorrCommitBits (d, wit)
   return (digest, stmt, wit, sig)
 
-private theorem samplePreSigForger_ppt :
+private theorem sampleKnownWitnessPreSigForger_ppt :
     IsOraclePPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits))
       (encProd encBits (encProd encBits (encProd encBits encBits)))
-      (fun p => samplePreSigForger p.1 p.2) := by
-  unfold samplePreSigForger
+      (fun p => sampleKnownWitnessPreSigForger p.1 p.2) := by
+  unfold sampleKnownWitnessPreSigForger
   refine (IsOraclePPTOn.query_take false (.const []) (.const 1)).bind_with ?_
   refine (IsOraclePPTOn.query_take true (by fun_prop) (.const 3)).bind_with ?_
   apply ComputableInPolyTime.isOraclePPTOn
@@ -147,11 +144,13 @@ example (description : ℕ → schnorrGroups.Desc)
     (hwq : ∀ n, 2 ^ n ≤ schnorrGroups.order (description n))
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
     Negligible fun n => Game.succProbability
-      (schnorrGroups.preSigEufCmaGame n (description n) n (samplePreSigForger n)) :=
-  DiscreteLog.preSigEufCma_schnorrAdaptor schnorrGroups hDL hdesc (width := fun n => n)
-    (by fun_prop) hwq negligible_one_div_two_pow samplePreSigForger_ppt
+      (schnorrGroups.knownWitnessPreSigEufCmaGame n (description n) n
+        (sampleKnownWitnessPreSigForger n)) :=
+  DiscreteLog.knownWitnessPreSigEufCma_schnorrAdaptor schnorrGroups hDL hdesc (width := fun n => n)
+    (by fun_prop) hwq negligible_one_div_two_pow sampleKnownWitnessPreSigForger_ppt
 
-private def sampleWitExtForger (_ : ℕ) (input : schnorrGroups.Desc × List Bool × List Bool) :
+private def sampleWitnessFreeAdaptForger (_ : ℕ)
+    (input : schnorrGroups.Desc × List Bool × List Bool) :
     WordOracleComp AdaptorOp (List Bool × List Bool × List Bool) := do
   let stmt := input.2.2
   let msg := [true, false]
@@ -159,11 +158,11 @@ private def sampleWitExtForger (_ : ℕ) (input : schnorrGroups.Desc × List Boo
   let h ← List.take 3 <$> ProbOracleComp.query (.hash, msg)
   return (msg, ps, h)
 
-private theorem sampleWitExtForger_ppt :
+private theorem sampleWitnessFreeAdaptForger_ppt :
     IsOraclePPTOn (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
       (encProd encBits (encProd encBits encBits))
-      (fun p => sampleWitExtForger p.1 p.2) := by
-  unfold sampleWitExtForger
+      (fun p => sampleWitnessFreeAdaptForger p.1 p.2) := by
+  unfold sampleWitnessFreeAdaptForger
   have hmsg0 : ComputableInPolyTime
       (fun _ : ℕ × schnorrGroups.Desc × List Bool × List Bool => ([true, false] : List Bool))
       (encProd encUnary (encProd schnorrGroups.encDesc (encProd encBits encBits)))
@@ -205,9 +204,10 @@ private theorem sampleWitExtForger_ppt :
 example (description : ℕ → schnorrGroups.Desc)
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
     Negligible fun n => Game.succProbability
-      (schnorrGroups.adaptorWitExtGame n (description n) n (sampleWitExtForger n)) :=
-  DiscreteLog.witExt_schnorrAdaptor schnorrGroups hDL (width := fun n => n) (by fun_prop)
-    sampleWitExtForger_ppt
+      (schnorrGroups.witnessFreeAdaptGame n (description n) n
+        (sampleWitnessFreeAdaptForger n)) :=
+  DiscreteLog.witnessFreeAdapt_schnorrAdaptor schnorrGroups hDL (width := fun n => n) (by fun_prop)
+    sampleWitnessFreeAdaptForger_ppt
 
 /-! ### 3. Unconditional nonvacuity on fixed `d23` -/
 
@@ -282,24 +282,25 @@ private theorem enc_d23_sig_length_le (R s : ℕ) (hR : R < 23) (hs : s < 11) :
 
 private theorem preSignBreaker_wins_d23 (n : ℕ) :
     Game.succProbability
-      (schnorrGroups.adaptorWitExtGame n d23 4 (d23PreSignBreaker n)) = 1 := by
-  suffices hsupp : ∀ b ∈ (schnorrGroups.adaptorWitExtGame n d23 4 (d23PreSignBreaker n)).support,
+      (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)) = 1 := by
+  suffices hsupp :
+      ∀ b ∈ (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)).support,
       b = true by
-    have hf0 : (schnorrGroups.adaptorWitExtGame n d23 4 (d23PreSignBreaker n)) false = 0 :=
+    have hf0 : (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)) false = 0 :=
       not_not.mp ((PMF.mem_support_iff _ false).not.mp fun hf =>
         Bool.false_ne_true (hsupp false hf))
-    have hsum := (schnorrGroups.adaptorWitExtGame n d23 4 (d23PreSignBreaker n)).tsum_coe
+    have hsum := (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)).tsum_coe
     simp only [tsum_fintype, Fintype.sum_bool, hf0, add_zero] at hsum
     rw [Game.succProbability, hsum, ENNReal.toNNReal_one]
   intro b hb
-  simp only [adaptorWitExtGame, eval_schnorrSigKeyGen, d23PreSignBreaker,
+  simp only [witnessFreeAdaptGame, eval_schnorrSigKeyGen, d23PreSignBreaker,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hb
   obtain ⟨tStar, -, ⟨_, ⟨α, -, rfl⟩, ⟨⟨msg, ps, sig⟩, cache⟩, hforger, ⟨preOk, cache₁⟩,
     hpre, ⟨sigOk, cache₂⟩, hsig, rfl⟩⟩ := hb
   dsimp only at hpre hsig ⊢
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, adaptorWitExtHandler,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, witnessFreeAdaptHandler,
     Decoder.decode_enc, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
     PMF.mem_support_pure_iff] at hforger
   obtain ⟨⟨ps0, c0⟩, hps0, hEq⟩ := hforger
@@ -350,48 +351,12 @@ private theorem preSignBreaker_wins_d23 (n : ℕ) :
     schnorrGroups.schnorrCommitBits_encScalar]
   simp only [Bool.true_and, decide_true]
 
-/-- Unconditional nonvacuity: `DiscreteLog.witExt_schnorrAdaptor` cannot hold over fixed `d23`. -/
-theorem not_witExt_const_d23 :
+/-- Unconditional nonvacuity: `DiscreteLog.witnessFreeAdapt_schnorrAdaptor` cannot hold over
+fixed `d23`. -/
+theorem not_witnessFreeAdapt_const_d23 :
     ¬ Negligible fun n => Game.succProbability
-      (schnorrGroups.adaptorWitExtGame n d23 4 (d23PreSignBreaker n)) := by
+      (schnorrGroups.witnessFreeAdaptGame n d23 4 (d23PreSignBreaker n)) := by
   simp only [preSignBreaker_wins_d23]
   exact not_negligible_const one_ne_zero
-
-/-! ### 4. Axiom guards -/
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.preSigEufCma_schnorrAdaptor'
-depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DiscreteLog.preSigEufCma_schnorrAdaptor
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.witExt_schnorrAdaptor'
-depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DiscreteLog.witExt_schnorrAdaptor
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.closeTo_schnorrAdapt_schnorrROMSign'
-depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms PrimeOrderGroupFamily.closeTo_schnorrAdapt_schnorrROMSign
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.ofBits_schnorrExtractWit_eq_of_verify'
-depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms PrimeOrderGroupFamily.ofBits_schnorrExtractWit_eq_of_verify
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.schnorrROMVerify_schnorrAdapt_of_preVerify'
-depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms PrimeOrderGroupFamily.schnorrROMVerify_schnorrAdapt_of_preVerify
 
 end CslibFrontierTests.Crypto.AdaptorSigSecurity

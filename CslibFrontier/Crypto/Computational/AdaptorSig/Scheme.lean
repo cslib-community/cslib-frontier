@@ -61,8 +61,10 @@ marginal unlinkability against `Cslib.Crypto.Protocols.AdaptorSig` and
   correctness and adaptor completeness under the shared random oracle.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ofBits_schnorrExtractWit_eq_of_verify`: witness extraction
   soundness bridging directly to `Cslib.Crypto.Protocols.AdaptorSig.extract_eq_of_verify`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.atomicSwap_extract_and_adapt_roOracle`: cross-chain
+  atomic-swap witness extraction and re-adaptation across two matching-order group families.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_schnorrAdapt_schnorrROMSign`: `2 / 2 ^ n` marginal
-  unlinkability under any stateful `m`-bit hash oracle, via
+  unlinkability under any stateful `m`-bit hash oracle, mirroring
   `AdaptorSig.preSignAdaptProb_eq_schnorrSignProb`.
 
 ## References
@@ -207,12 +209,6 @@ in the first component and `(sHat + wit) mod q` in the second component. -/
           F.order d).bits) := by
   simp only [schnorrAdapt, Decoder.decode_enc]
 
-/-- On any witness word `wit`, `schnorrCommitBits (d, wit)` encodes `(ofBits wit : ZMod q) • g`. -/
-theorem schnorrCommitBits_eq_encode (d : F.Desc) (wit : List Bool) :
-    F.schnorrCommitBits (d, wit) =
-      F.encode d ((ofBits wit : ZMod (F.order d)) • F.generator d) := by
-  simp only [schnorrCommitBits, F.smul_encode]
-
 /-- `schnorrAdapt` depends on `wit` only through its residue modulo `F.order d`. -/
 theorem schnorrAdapt_eq_encScalar_ofBits (d : F.Desc) (preSig wit : List Bool) :
     F.schnorrAdapt d preSig wit =
@@ -246,59 +242,6 @@ theorem runWith_schnorrPreSign (n : ℕ) (d : F.Desc) {m : ℕ}
   have hc : (List.ofFn c).take m = List.ofFn c := List.take_of_length_le (by simp)
   simp only [Function.comp_apply, hc, schnorrRespondBits_encScalar, preSign, Prod.map_apply,
     id_eq]
-
-/-- Reverse adaptation on encoded `(pk, sig, wit)` words (`adaptEquiv.symm`), subtracting
-`wit • g` and `wit mod F.order d`. -/
-def schnorrReverseAdapt (d : F.Desc) (sig wit : List Bool) : List Bool :=
-  let tz := (Decoder.bits.pair Decoder.bits).decode sig
-  let negT := F.smul (d, F.order d - ofBits wit % F.order d, F.encode d (F.generator d))
-  encProd encBits encBits
-    (F.add (d, tz.1, negT), ((ofBits tz.2 + (F.order d - ofBits wit % F.order d)) % F.order d).bits)
-
-/-- `schnorrReverseAdapt` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_schnorrReverseAdapt :
-    ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool => F.schnorrReverseAdapt p.1 p.2.1 p.2.2)
-      (encDescBitsPair F.encDesc) encBits := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  have hsub : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool => F.order p.1 - ofBits p.2.2 % F.order p.1)
-      (encDescBitsPair F.encDesc) encNat :=
-    ComputableInPolyTime.binary_sub' (by polytime)
-      (ComputableInPolyTime.binary_mod' (by polytime) (by polytime))
-  have hs : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool =>
-        ((ofBits ((Decoder.bits.pair Decoder.bits).decode p.2.1).2 +
-            (F.order p.1 - ofBits p.2.2 % F.order p.1)) % F.order p.1).bits)
-      (encDescBitsPair F.encDesc) encBits :=
-    ComputableInPolyTime.natBits.comp
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' (by polytime) hsub)
-        (by polytime))
-  have hadd : ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool =>
-        F.add (p.1, ((Decoder.bits.pair Decoder.bits).decode p.2.1).1,
-          F.smul (p.1, F.order p.1 - ofBits p.2.2 % F.order p.1, F.encode p.1 (F.generator p.1))))
-      (encProd F.encDesc (encProd encBits encBits)) encBits := by
-    polytime
-  dsimp only [PrimeOrderGroupFamily.schnorrReverseAdapt]
-  exact ComputableInPolyTime.encoding_comp (hadd.prod hs)
-
-/-- On canonical encoded signatures and scalar witnesses, `schnorrReverseAdapt` realizes
-`(AdaptorSig.adaptEquiv (F.generator d) t).symm`. -/
-theorem schnorrReverseAdapt_encScalar (d : F.Desc)
-    (sig : SchnorrSig (F.Carrier d) (F.order d)) (t : ZMod (F.order d)) :
-    F.schnorrReverseAdapt d (encProd encBits encBits (F.encode d sig.R, F.encScalar d sig.s))
-      (F.encScalar d t) =
-      encProd encBits encBits
-        (F.encode d ((adaptEquiv (F.generator d) t).symm sig).R,
-          F.encScalar d ((adaptEquiv (F.generator d) t).symm sig).sHat) := by
-  simp only [schnorrReverseAdapt, Decoder.decode_enc, encScalar, Function.Embedding.coeFn_mk,
-    encNat_apply, ofBits_bits, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg, neg_smul,
-    ← sub_eq_add_neg, ZMod.natCast_zmod_val, adaptEquiv, Equiv.coe_fn_symm_mk]
-  congr 2
-  rw [← ZMod.val_natCast (F.order d), Nat.cast_add, ZMod.natCast_sub_mod_eq_neg,
-    ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ← sub_eq_add_neg]
 
 /-- Joint law of `schnorrPreVerify` under any stateful `m`-bit hash oracle. -/
 theorem runWith_schnorrPreVerify (d : F.Desc) {m : ℕ}
@@ -584,8 +527,9 @@ private theorem runWith_schnorrROMSign_law (n : ℕ) (d : F.Desc) {m : ℕ}
 /-- **Marginal unlinkability**: for every secret key `x`, witness `t`, message `msg`, and stateful
 `m`-bit hash oracle `reply`, adapting an honest pre-signature is within statistical distance
 `2 / 2 ^ n` of generating a fresh standard Schnorr signature (jointly with the final oracle state).
-Here `1 / 2 ^ n` comes from `sampleExp` in `schnorrPreSign`, `0` from
-`AdaptorSig.preSignAdaptProb_eq_schnorrSignProb`, and `1 / 2 ^ n` from `sampleExp` in
+Here `1 / 2 ^ n` comes from `sampleExp` in `schnorrPreSign`, `0` from shifting the uniform
+exponent via `uniformOfFintype_map_add_right` (mirroring
+`AdaptorSig.preSignAdaptProb_eq_schnorrSignProb`), and `1 / 2 ^ n` from `sampleExp` in
 `schnorrROMSign`. -/
 theorem closeTo_schnorrAdapt_schnorrROMSign (n : ℕ) (d : F.Desc) {m : ℕ}
     {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
@@ -644,103 +588,6 @@ theorem closeTo_schnorrAdapt_schnorrROMSign (n : ℕ) (d : F.Desc) {m : ℕ}
         (F.schnorrROMSign n d m (F.encScalar d x) msg) state)
       (1 / 2 ^ n : ℝ≥0) := by
     rw [runWith_schnorrROMSign_law]
-    exact (F.closeTo_uniform_sampleExp n d).bind_left _
-  rw [hideal] at hstep1
-  have hsum : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
-      ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add, show (1 / 2 ^ n : ℝ≥0) + 1 / 2 ^ n = 2 / 2 ^ n by ring]
-  exact hsum ▸ hstep1.trans hstep2
-
-private theorem runWith_schnorrReverseAdapt_roSign (n : ℕ) (d : F.Desc) {m : ℕ}
-    {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
-    (x t : ZMod (F.order d)) (msg : List Bool) (state : Store) :
-    ProbOracleComp.runWith
-      (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-      ((fun sig => F.schnorrReverseAdapt d sig (F.encScalar d t)) <$>
-        F.schnorrROMSign n d m (F.encScalar d x) msg) state =
-      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d (r • F.generator d))) state).map
-          fun (c, st') =>
-            let sig : SchnorrSig (F.Carrier d) (F.order d) :=
-              ⟨r • F.generator d, r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x⟩
-            (encProd encBits encBits
-              (F.encode d ((adaptEquiv (F.generator d) t).symm sig).R,
-                F.encScalar d ((adaptEquiv (F.generator d) t).symm sig).sHat), st') := by
-  rw [ProbOracleComp.runWith_map, runWith_schnorrROMSign_law, PMF.map_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  rw [PMF.map_comp]
-  change (reply _ state).bind (PMF.pure ∘ _) = (reply _ state).bind (PMF.pure ∘ _)
-  refine congrArg (PMF.bind _) (funext fun ⟨c, st'⟩ => ?_)
-  simp only [Function.comp_apply, Prod.map_apply, id_eq]
-  exact congrArg PMF.pure (Prod.ext (F.schnorrReverseAdapt_encScalar d
-    ⟨r • F.generator d, r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x⟩ t) rfl)
-
-/-- Statistical `2 / 2 ^ n` closeness between `schnorrPreSign` on `t • g` and reverse-adapting
-`schnorrROMSign` by `t`, for every stateful `m`-bit hash oracle. -/
-theorem closeTo_schnorrReverseAdapt_schnorrROMSign (n : ℕ) (d : F.Desc) {m : ℕ}
-    {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
-    (x t : ZMod (F.order d)) (msg : List Bool) (state : Store) :
-    CloseTo
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.schnorrPreSign n d m (F.encScalar d x) (F.encode d (t • F.generator d)) msg) state)
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        ((fun sig => F.schnorrReverseAdapt d sig (F.encScalar d t)) <$>
-          F.schnorrROMSign n d m (F.encScalar d x) msg) state)
-      (2 / 2 ^ n : ℝ≥0) := by
-  have hstep1 : CloseTo
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.schnorrPreSign n d m (F.encScalar d x) (F.encode d (t • F.generator d)) msg) state)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d ((r + t) • F.generator d))) state).map
-          fun (c, st') =>
-            let ps := preSign (F.generator d)
-              (fun _ _ _ => (ofBits (List.ofFn c) : ZMod (F.order d))) x msg (t • F.generator d) r
-            (encProd encBits encBits (F.encode d ps.R, F.encScalar d ps.sHat), st'))
-      (1 / 2 ^ n : ℝ≥0) := by
-    rw [runWith_schnorrPreSign]
-    simp only [add_smul]
-    exact ((F.closeTo_uniform_sampleExp n d).symm).bind_left _
-  have hideal :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d ((r + t) • F.generator d))) state).map
-          fun (c, st') =>
-            let ps := preSign (F.generator d)
-              (fun _ _ _ => (ofBits (List.ofFn c) : ZMod (F.order d))) x msg (t • F.generator d) r
-            (encProd encBits encBits (F.encode d ps.R, F.encScalar d ps.sHat), st')) =
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d (r • F.generator d))) state).map
-          fun (c, st') =>
-            let sig : SchnorrSig (F.Carrier d) (F.order d) :=
-              ⟨r • F.generator d, r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x⟩
-            (encProd encBits encBits
-              (F.encode d ((adaptEquiv (F.generator d) t).symm sig).R,
-                F.encScalar d ((adaptEquiv (F.generator d) t).symm sig).sHat), st')) := by
-    conv_rhs =>
-      rw [← Probability.PMF.uniformOfFintype_map_add_right t, PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-    refine congrArg (PMF.bind _) (funext fun ⟨c, st'⟩ => ?_)
-    have hs : r + t + (ofBits (List.ofFn c) : ZMod (F.order d)) * x - t =
-        r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x := by ring
-    simp only [Function.comp_apply, preSign, adaptEquiv, Equiv.coe_fn_symm_mk, add_smul,
-      add_sub_cancel_right, hs]
-  have hstep2 : CloseTo
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-        (reply (encProd encBits encBits (msg, F.encode d (r • F.generator d))) state).map
-          fun (c, st') =>
-            let sig : SchnorrSig (F.Carrier d) (F.order d) :=
-              ⟨r • F.generator d, r + (ofBits (List.ofFn c) : ZMod (F.order d)) * x⟩
-            (encProd encBits encBits
-              (F.encode d ((adaptEquiv (F.generator d) t).symm sig).R,
-                F.encScalar d ((adaptEquiv (F.generator d) t).symm sig).sHat), st'))
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        ((fun sig => F.schnorrReverseAdapt d sig (F.encScalar d t)) <$>
-          F.schnorrROMSign n d m (F.encScalar d x) msg) state)
-      (1 / 2 ^ n : ℝ≥0) := by
-    rw [runWith_schnorrReverseAdapt_roSign]
     exact (F.closeTo_uniform_sampleExp n d).bind_left _
   rw [hideal] at hstep1
   have hsum : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
