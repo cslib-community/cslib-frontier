@@ -927,6 +927,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Pr
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpaceGame
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Leaf
 public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
+public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Overmars
 public import CslibFrontier.Languages.Electrical.ReturnRatio
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordSeedExtraction
@@ -10914,6 +10915,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Init
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Flat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
 public import CslibFrontier.Computability.Complexity.Classes.ModP.PrimePower
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
