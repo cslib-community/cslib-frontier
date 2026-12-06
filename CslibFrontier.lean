@@ -12359,6 +12359,7 @@ public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Round
+public import CslibFrontier.Probability.Entropy.Submodularity
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ActivityBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceCoordinates
 public import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
