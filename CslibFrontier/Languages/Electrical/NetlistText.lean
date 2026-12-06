@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.LinearCircuit
+public import CslibFrontier.Languages.Electrical.NetlistLines
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
 
 /-!
@@ -105,6 +106,12 @@ reports only a term it could not reduce.
   and elements.
 * `Cslib.Electrical.Text.parse`: the reader.
 
+## Implementation notes
+
+The lines, words and names, and the framing (title, comment lines, `.end`), are those of
+`CslibFrontier.Languages.Electrical.NetlistLines`, which imports no circuit model;
+`Cslib.Electrical.Text.cardOf` reads the other lines.
+
 ## References
 
 * [Vogt2026]: H. Vogt, G. Atkinson, D. Warning, P. Nenzi, *Ngspice User's Manual, Version 46*,
@@ -114,41 +121,6 @@ reports only a term it could not reduce.
 @[expose] public section
 
 namespace Cslib.Electrical.Text
-
-/-! ### Lines and words -/
-
-/-- Whether `c` separates words: a space, a tab or a carriage return. -/
-def isBlank (c : Char) : Bool := c == ' ' || c == '\t' || c == '\r'
-
-/-- The pieces of `cs` between the characters satisfying `p` (with empty pieces): core's
-`List.splitOnP` (`Cslib.Electrical.Text.splitBy_eq_splitOnP`), defined here by structural
-recursion because the bodies of `List.splitOnP` and `List.splitOnPTR` are not exposed to
-modules, so that the kernel can evaluate `parse` in a module that imports this one. -/
-def splitBy (p : Char → Bool) : List Char → List (List Char)
-  | [] => [[]]
-  | c :: cs =>
-    let r := splitBy p cs
-    if p c then [] :: r else (c :: r.headD []) :: r.tail
-
-/-- `splitBy` is core's `List.splitOnP`, so core's lemmas about it apply. -/
-theorem splitBy_eq_splitOnP (p : Char → Bool) : ∀ cs : List Char, splitBy p cs = cs.splitOnP p
-  | [] => List.splitOnP_nil.symm
-  | c :: cs => by
-    rw [splitBy, List.splitOnP_cons_eq_ite_modifyHead, splitBy_eq_splitOnP p cs]
-    split
-    · rfl
-    · cases h : cs.splitOnP p with
-      | nil => exact absurd h (List.splitOnP_ne_nil p cs)
-      | cons a r => rfl
-
-/-- The lines of a text. -/
-def lines (cs : List Char) : List (List Char) := splitBy (· == '\n') cs
-
-/-- The words of a line. -/
-def words (l : List Char) : List (List Char) := (splitBy isBlank l).filter (!·.isEmpty)
-
-/-- The lower-case form of a word. -/
-def lower (w : List Char) : List Char := w.map Char.toLower
 
 /-! ### Values -/
 
@@ -227,15 +199,6 @@ inductive Card where
   | probeI (name : List Char)
   deriving DecidableEq
 
-/-- Whether `c` may occur in a name. -/
-def isNameChar (c : Char) : Bool :=
-  c.isAlphanum || c == '_' || c == '-' || c == '/' || c == '+' || c == '.' || c == '#'
-
-/-- Whether `w` is a well-formed name: nonempty, of name characters, without `//` (which ngspice
-reads as the start of an end-of-line comment). -/
-def isName (w : List Char) : Bool :=
-  !w.isEmpty && w.all isNameChar && !decide (List.IsInfix ['/', '/'] w)
-
 /-- Whether `w` is a well-formed node name: a name other than `gnd`. -/
 def isNodeName (w : List Char) : Bool := isName w && lower w != "gnd".toList
 
@@ -305,34 +268,18 @@ def probeCard : List (List Char) → Except String Card
       else .error "malformed probe"
   | _ => .error "malformed probe"
 
+/-- The card of a line other than a blank, comment or `.end` line, with first word `w` and
+further words `ws`: a `.probe` line or an element line. -/
+def cardOf (w : List Char) (ws : List (List Char)) : Except String Card :=
+  if lower w == ".probe".toList then probeCard ws
+  else if w.head? == some '.' then .error ("unsupported directive: " ++ String.ofList w)
+  else elementCard w ws
+
 /-- The cards of the lines after the title, up to the `.end` line, which must be present, alone
-on its line and followed by blank lines only. -/
-def cards : List (List Char) → Except String (List Card)
-  | [] => .error "missing .end"
-  | l :: ls =>
-    match words l with
-    | [] => cards ls
-    | w :: ws =>
-      if w.head? == some '*' then cards ls
-      else if lower w == ".end".toList then
-        if !ws.isEmpty then .error "malformed .end"
-        else if ls.all fun l => (words l).isEmpty then .ok []
-        else .error "text after .end"
-      else if lower w == ".probe".toList then
-        match probeCard ws, cards ls with
-        | .ok c, .ok cs => .ok (c :: cs)
-        | .error e, _ => .error e
-        | _, .error e => .error e
-      else if w.head? == some '.' then .error ("unsupported directive: " ++ String.ofList w)
-      else
-        match elementCard w ws, cards ls with
-        | .ok c, .ok cs => .ok (c :: cs)
-        | .error e, _ => .error e
-        | _, .error e => .error e
+on its line and followed by blank lines only (`Cslib.Electrical.Text.readCards`). -/
+def cards : List (List Char) → Except String (List Card) := readCards cardOf
 
 /-! ### Resolving names -/
-
-deriving instance DecidableEq for Element, Branch, Netlist, Probe
 
 /-- A netlist read from text: the circuit, its probes, and the names of its nodes `1, 2, …` and
 of its branches, in order. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Dynamic-SID multi-session universal composition
@@ -327,13 +328,6 @@ private theorem isQueryBounded_liftDynParty {SID : Type} {n : ℕ} {SubIn SubOut
     OracleComp.IsQueryBounded (liftDynParty (NQ := NQ) (NR := NR) program) t :=
   h.interpret fun | .inl _ => .query _ | .inr _ => .query _
 
-private theorem isQueryBounded_lift_map_query {ιE : Type} {E : ιE → Type} {σ α : Type}
-    (q : ιE) (f : E q → α) (s : σ) :
-    OracleComp.IsQueryBounded
-      ((StateT.lift (f <$> ProbOracleComp.query (spec := E) q)).run s) 1 := by
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-
 private theorem isQueryBounded_liftDynSubNet {SID : Type} {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR α : Type} (sid : SID)
     {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
@@ -396,7 +390,7 @@ private theorem dynHybridWrap_handle_inr_sub {SID : Type} {n : ℕ}
     ((dynHybridWrap (NR := NR) M).handle (.inr (.sub sid q))).run s =
       (fun a => (Sum.inr a, s)) <$> ProbOracleComp.query
         (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR)) (sid, Sum.inr q) :=
-  (StateT.run_lift _ s).trans (by rw [bind_pure_comp, Functor.map_map])
+  StateT.run_lift_map _ _ s
 
 /-- Wrapping a `t`-bounded dynamic-SID hybrid machine yields a `(t + 1)`-bounded machine. -/
 theorem isBounded_dynHybridWrap {SID : Type} {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
@@ -409,7 +403,7 @@ theorem isBounded_dynHybridWrap {SID : Type} {n : ℕ} {In Out NetQ NetR SubIn S
   · erw [dynHybridWrap_handle_inr_outer]
     exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (isQueryBounded_liftDynParty (h.2 (.inr outer) s))).mono (Nat.le_succ t)
-  · exact (isQueryBounded_lift_map_query (E := SSP.dynSessionSpec SID
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := SSP.dynSessionSpec SID
       (protocolSpec n SubIn SubOut NQ NR)) (sid, Sum.inr q) Sum.inr s).mono (Nat.le_add_left 1 t)
 
 /-- Absorbing a `pρ`-bounded dynamic-SID hybrid protocol into a `pZ`-bounded environment gives
@@ -462,11 +456,11 @@ theorem dynHybridSim_polyBounded {SID : Type} [DecidableEq SID] {n : ℕ}
   intro κ C
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with p | outer | ⟨sid, q⟩
-  · exact (isQueryBounded_lift_map_query (E := netSpec
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := netSpec
         (RoutedNetQ n In (DynNetQ SID NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p) outerReply s).mono
       (by simp [Polynomial.eval_add, Polynomial.eval_one])
-  · exact (isQueryBounded_lift_map_query (E := netSpec
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := netSpec
         (RoutedNetQ n In (DynNetQ SID NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.outer outer)) outerReply s).mono
       (by simp [Polynomial.eval_add, Polynomial.eval_one])
@@ -651,7 +645,7 @@ private theorem runFrom_liftRight_lift_map_query {ιE ιL ιR : Type} {E : ιE �
         (Machine.liftRightProgram L
           ((StateT.lift (f <$> ProbOracleComp.query (spec := R) q)).run sS)) sM =
       (fun x => (f x.1, sS, x.2)) <$> (M.handle (.inr q)).run sM := by
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map, Machine.liftRightProgram_map,
+  rw [StateT.run_lift_map, Machine.liftRightProgram_map,
     Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query, Functor.map_map]
   rfl
 
@@ -911,18 +905,18 @@ private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} 
     (prog : ProbOracleComp (SSP.sessionSpec m E) α) :
     ((SSP.parFin M₀).run prog).eval = ((SSP.parFin M₁).run prog).eval := by
   have hstep : ∀ k ≤ m,
-      ((SSP.parFin (SSP.hybridFamily M₀ M₁ 0)).run prog).eval =
-        ((SSP.parFin (SSP.hybridFamily M₀ M₁ k)).run prog).eval := by
+      ((SSP.parFin (Game.hybridFamily M₀ M₁ 0)).run prog).eval =
+        ((SSP.parFin (Game.hybridFamily M₀ M₁ k)).run prog).eval := by
     intro k hk
     induction k with
     | zero => rfl
     | succ k ih =>
       refine (ih (Nat.le_of_succ_le hk)).trans ?_
       let j₀ : Fin m := ⟨k, hk⟩
-      rw [← SSP.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
+      rw [← Game.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
         Machine.run_comp, h j₀ _, ← Machine.run_comp, SSP.eval_run_hybridReduction_comp,
-        SSP.update_hybridFamily_ideal M₀ M₁ j₀]
-  simpa only [SSP.hybridFamily_zero, SSP.hybridFamily_self] using hstep m le_rfl
+        Game.update_hybridFamily_ideal M₀ M₁ j₀]
+  simpa only [Game.hybridFamily_zero, Game.hybridFamily_self] using hstep m le_rfl
 
 /-- Running `composeDyn ρ φ` with `dynHybridSim S` against an environment whose absorbed program
 `absorbDynHybrid C ρ Z κ z` is `b`-query-bounded has the same output distribution as running
@@ -1094,13 +1088,8 @@ theorem EmulatesWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
         (2 * g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ κ =>
         ((absorbPoly (absorbPoly pZ pA) pρ).eval κ + 1) •
-          ε 1 (dynSessionHopPoly (absorbPoly pZ pA) pρ pπ pφ (g.comp (Polynomial.X + 1))) κ) := by
-  rcases h.emulatesDummyWithin with ⟨pD, hpD, S_D, hSD, hadv⟩
-  have hD' : EmulatesDummyWithin π φ (g.comp (Polynomial.X + 1)) (fun pZ => ε 1 pZ) :=
-    ⟨S_D, hSD.mono fun κ => by
-      simpa [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-        using hpD κ, hadv⟩
-  exact (EmulatesDummyWithin.composeDyn hρ hπ hφ hD').emulatesWithin
+          ε 1 (dynSessionHopPoly (absorbPoly pZ pA) pρ pπ pφ (g.comp (Polynomial.X + 1))) κ) :=
+  (EmulatesDummyWithin.composeDyn hρ hπ hφ h.emulatesDummyWithin_comp).emulatesWithin
 
 /-- Dynamic-SID composition step for `Emulates` with lazy first-touch session creation over an
 arbitrary `[DecidableEq SID]`: if `π` emulates `φ` and `ρ`, `π`, `φ` are polynomially call-bounded,

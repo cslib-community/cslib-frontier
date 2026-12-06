@@ -57,8 +57,10 @@ argument; Mathlib does not have them.
 
 ## Scope
 
-Three players and deterministic protocols only. The converse (Exactly-N protocols from corner-free
-colorings) and the general `k`-player version are not formalized.
+Three players and deterministic lower bounds here; the corner-free coloring converse, the Behrend
+`O(√log N)` deterministic upper bound, and the `O(1)` public-coin randomized protocol live in
+`CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound`. The general `k`-player
+version lives in `CslibFrontier.Computability.Communication.NOF.ExactlyNMulti`.
 
 ## References
 
