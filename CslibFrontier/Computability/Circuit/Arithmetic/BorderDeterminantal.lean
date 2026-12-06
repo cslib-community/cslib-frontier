@@ -764,7 +764,7 @@ theorem hasBorderDeterminantalRepresentation_of_gl_degeneration [Fintype σ] {f 
 
 /-- Over any commutative ring with `(2 : K) = 0`, the generic `n × n` permanent equals the generic
 `n × n` determinant. -/
-theorem permanent_eq_det_of_two_eq_zero (h2 : (2 : K) = 0) (n : ℕ) :
+private theorem permanent_eq_det_of_two_eq_zero (h2 : (2 : K) = 0) (n : ℕ) :
     (genericMatrix K n).permanent = (genericMatrix K n).det := by
   have hneg1 : (-1 : K) = 1 := by
     have h11 : (1 : K) + 1 = 0 := by rwa [one_add_one_eq_two]
