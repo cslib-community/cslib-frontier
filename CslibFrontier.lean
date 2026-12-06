@@ -3037,6 +3037,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamUniversal
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Matching
 public import CslibFrontier.Probability.PairwiseIndependentHash.Covering
+public import CslibFrontier.Computability.Communication.XORLogRank
 public import CslibFrontier.Foundations.Data.MvPolynomial.MixedOperator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
@@ -11055,6 +11056,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failu
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
+public import CslibFrontier.Computability.Communication.QuantumFingerprinting
 public import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomOracle
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
