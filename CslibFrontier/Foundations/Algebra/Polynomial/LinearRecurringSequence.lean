@@ -12,7 +12,7 @@ public import Mathlib.Algebra.LinearRecurrence
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Ring.Periodic
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Dynamics.PeriodicPts.Lemmas
+public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Algebra.BigOperators.Fin
@@ -20,8 +20,8 @@ import Mathlib.Algebra.Module.Torsion.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Module.AEval
-import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Nat.Periodic
+import Mathlib.Dynamics.PeriodicPts.Lemmas
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Coprime.Lemmas
@@ -572,10 +572,11 @@ theorem minpoly_eq_of_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : ae
   exact one_ne_zero this
 
 /-- **The Hankel matrix of the size of the linear complexity is invertible**, after
-[Lidl and Niederreiter, Theorems 8.74–8.75, pp. 438–439][LidlNiederreiter1997], for a sequence
-with a nonzero minimal polynomial. A vector `c` in its kernel gives a polynomial `q` of lower
-degree with `aeval shift q u` vanishing on its first `d` terms; that sequence is annihilated by
-the minimal polynomial, so it is `0`, so the minimal polynomial divides `q` and `q = 0`. Without
+[Lidl and Niederreiter, Theorem 8.51, pp. 422–423][LidlNiederreiter1997] (the proof of their
+Theorem 8.75 uses it for this step), for a sequence with a nonzero minimal polynomial. A vector
+`c` in its kernel gives a polynomial `q` of lower degree with `aeval shift q u` vanishing on its
+first `d` terms; that sequence is annihilated by the minimal polynomial, so it is `0`, so the
+minimal polynomial divides `q` and `q = 0`. Without
 the hypothesis the statement holds trivially: the junk value `linearComplexity u = 0` gives the
 `0 × 0` matrix, of determinant `1`. -/
 theorem det_hankel_ne_zero {u : ℕ → K} (h : minpoly u ≠ 0) :
@@ -668,21 +669,15 @@ theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
     set f := minpoly u
     have : Module.Finite K (AdjoinRoot f) := (monic_minpoly h).finite_adjoinRoot
     have : Finite (AdjoinRoot f) := Module.finite_of_finite K
-    obtain ⟨a, b, hab, he⟩ := Finite.exists_ne_map_eq_of_infinite fun n : ℕ =>
-      AdjoinRoot.root f ^ n
-    have hcop : ∀ k : ℕ, IsCoprime (X ^ k) f := fun k =>
-      ((irreducible_X.coprime_iff_not_dvd).2 fun hX => h0 (X_dvd_iff.1 hX)).pow_left
-    have key : ∀ a b : ℕ, a < b → AdjoinRoot.root f ^ a = AdjoinRoot.root f ^ b →
-        0 < Function.minimalPeriod shift u := fun a b hab he => by
-      rw [minimalPeriod_shift_eq_orderOf, orderOf_pos_iff, isOfFinOrder_iff_pow_eq_one]
-      refine ⟨b - a, by omega, ?_⟩
-      rw [AdjoinRoot.root, ← map_pow, ← map_one (AdjoinRoot.mk f), AdjoinRoot.mk_eq_mk]
-      rw [AdjoinRoot.root, ← map_pow, ← map_pow, AdjoinRoot.mk_eq_mk, dvd_sub_comm,
-        show b = a + (b - a) by omega, pow_add, ← mul_sub_one] at he
-      exact (hcop a).symm.dvd_of_dvd_mul_left he
-    rcases lt_or_gt_of_ne hab with hlt | hlt
-    · exact key a b hlt he
-    · exact key b a hlt he.symm
+    obtain ⟨a, b, hab⟩ : IsCoprime X f :=
+      (irreducible_X.coprime_iff_not_dvd).2 fun hX => h0 (X_dvd_iff.1 hX)
+    have hunit : IsUnit (AdjoinRoot.root f) := by
+      have e := congrArg (AdjoinRoot.mk f) hab
+      rw [map_add, map_mul, map_mul, AdjoinRoot.mk_self, mul_zero, add_zero, map_one,
+        AdjoinRoot.mk_X] at e
+      exact .of_mul_eq_one_right _ e
+    rw [minimalPeriod_shift_eq_orderOf, ← hunit.unit_spec, orderOf_units]
+    exact (isOfFinOrder_of_finite _).orderOf_pos
 
 /-- **The least period of a sum of sequences with coprime minimal polynomials is the least
 common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,

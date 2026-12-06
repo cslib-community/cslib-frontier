@@ -25,7 +25,9 @@ the sum have linear complexity `14` (certified, and from the theorem on long pre
 determine the sum among the sequences of linear complexity at most `14`; the first `20` bits have
 linear complexity `10`, and a sequence of linear complexity at most `10` agrees with the sum on
 them. Adding the period-`4` sequence, whose minimal polynomial `(X + 1)⁴` is coprime to `p₁`,
-to the first register gives least period `lcm(127, 4) = 508`.
+to the first register gives least period `lcm(127, 4) = 508`. The one-bit prefix `1` has a
+certificate at the bound `2d = n + 1` of the check, and the impulse `1, 0, 0, …` shows that a
+window of `2L` terms away from the start needs a minimal polynomial with nonzero constant term.
 
 The period words and the certificates were computed by an untrusted script (Berlekamp–Massey
 for the polynomial, Gaussian elimination for the Hankel inverse), which is not part of the
@@ -231,6 +233,13 @@ theorem prefixLinearComplexity_20 : prefixLinearComplexity 20 (u₁ + u₂) = 10
   rw [← prefixLinearComplexity_congr fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega)]
   exact (certPrefix20.prefixLinearComplexity_eq certPrefix20_check).trans (by decide +kernel)
 
+/-- **The check accepts `2d = n + 1`**: the one-bit prefix `1` has linear complexity `1`, with the
+generator `X + 1` (code `3`) and the `1 × 1` Hankel matrix `(1)`. A prefix of length `n` whose
+linear complexity exceeds `(n + 1) / 2` has no certificate. -/
+theorem prefixLinearComplexity_one_bit : prefixLinearComplexity 1 (bitSeq 1) = 1 :=
+  (PrefixLinearComplexityCert.prefixLinearComplexity_eq (c := ⟨1, 1, 3, [1]⟩)
+    (by decide +kernel)).trans (by decide +kernel)
+
 /-! ### Determination by the first `2L` terms -/
 
 /-- **`u₁ + u₂` is determined by its first `28` bits** among the sequences of linear complexity
@@ -260,6 +269,25 @@ theorem exists_ne_u₁_add_u₂_of_forall_lt_20 : ∃ v : ℕ → ZMod 2, minpol
   have := linearComplexity_u₁_add_u₂
   rw [← h] at this
   omega
+
+/-- The impulse `1, 0, 0, …`. -/
+def impulse : ℕ → ZMod 2 := fun n => if n = 0 then 1 else 0
+
+/-- **A window away from the start needs the constant-term hypothesis** of
+`eq_of_forall_lt_two_mul_add`: the impulse has minimal polynomial `X`, with constant term `0`,
+and linear complexity `1`; the zero sequence has linear complexity `0`. They agree at indices `1`
+and `2`, a window of `2 * 1` terms, and differ at index `0`. -/
+theorem impulse_window : minpoly impulse = X ∧ linearComplexity impulse = 1 ∧
+    linearComplexity (0 : ℕ → ZMod 2) = 0 ∧
+    (∀ i < 2 * 1, impulse (1 + i) = (0 : ℕ → ZMod 2) (1 + i)) ∧ impulse ≠ 0 := by
+  have hne : impulse ≠ 0 := fun h => one_ne_zero (congrFun h 0)
+  have hX : minpoly impulse = X := by
+    refine minpoly_eq_of_irreducible irreducible_X monic_X (funext fun n => ?_) hne
+    rw [aeval_X, ← pow_one shift, shift_pow_apply]
+    simp [impulse]
+  refine ⟨hX, ?_, ?_, fun i _ => by simp [impulse], hne⟩
+  · rw [linearComplexity, hX, natDegree_X]
+  · rw [linearComplexity, minpoly_eq_one_iff.2 rfl, natDegree_one]
 
 /-! ### Periods -/
 
