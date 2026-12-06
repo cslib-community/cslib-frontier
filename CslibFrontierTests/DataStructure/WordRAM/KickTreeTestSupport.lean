@@ -93,8 +93,9 @@ background register fill `rInit`, and memory `mem`. -/
 /-- Construct a concrete `Data r` test state from `k` initial input registers, `frontier`, and
 memory `mem` (with non-input, non-frontier registers initialized to `0`). -/
 @[expose] def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r :=
-  mkTestDataWith frontier fVal 0 vals mem
+    (mem : ℕ → ℕ) : Data r where
+  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
+  mem := mem
 
 /-- Instantiate a zero-work `Realizes .exact` certificate with `mkTestDataWith` initial states and a
 single reusable native `Code .exact r`. -/
