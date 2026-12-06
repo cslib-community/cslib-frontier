@@ -6816,6 +6816,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Se
 public import CslibFrontier.Computability.QueryComplexity.DirectProduct
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.TreeProgram
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SpernerHardness
+public import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityTwoSidedLowerBound
 public import CslibFrontier.Computability.Circuit.Monotone.Synthesis
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Laws.Existence
