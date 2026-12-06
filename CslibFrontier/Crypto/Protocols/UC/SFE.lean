@@ -687,7 +687,7 @@ private theorem SFEState.backdoor_fst_deliver {n : ℕ} {In : Type} (j : Fin n)
 
 /-- A network-port activation of the routed `fsfe f` from two states returns the same reply and
 `R`-related states whenever the steps `SFEState.input` and `SFEState.backdoor` do. -/
-theorem fsfe_net_step {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
+private theorem fsfe_net_step {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
     (q : RoutedNetQ n (SFEInput In) (SFEBackdoor n)) {s₁ s₂ : SFEState n In}
     (R : SFEState n In → SFEState n In → Prop) (hR : R s₁ s₂)
