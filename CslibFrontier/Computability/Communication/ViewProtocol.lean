@@ -605,13 +605,6 @@ noncomputable def errorProb (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
     (R : Ω → Z → Prop) (ω : Ω) : ℝ :=
   (randomizedCost view Z).errorProb μ R ω
 
-/-- Unfold `PublicCoin.errorProb` to `PMF.errorProb` over deterministic protocol runs. -/
-theorem errorProb_eq (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
-    (R : Ω → Z → Prop) (ω : Ω) :
-    μ.errorProb view R ω =
-      PMF.errorProb (fun (p : ViewProtocol V Z) ω => R ω (p.run view ω)) μ ω := by
-  rfl
-
 /-- A public-coin protocol solves `R` on `A` with error at most `ε` under `view`. -/
 def Solves (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (ε : ℝ) (R : Ω → Z → Prop)
     (A : Set Ω) : Prop :=
@@ -636,6 +629,11 @@ theorem depth_le_depth (hp : p ∈ μ.support) : (p.depth : ℕ∞) ≤ μ.depth
 
 @[simp] theorem depth_pure (p : ViewProtocol V Z) : depth (PMF.pure p) = p.depth :=
   PMF.maxCost_pure ViewProtocol.depth p
+
+theorem errorProb_eq (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (R : Ω → Z → Prop) (ω : Ω) :
+    μ.errorProb view R ω =
+      PMF.errorProb (fun (p : ViewProtocol V Z) ω => R ω (p.run view ω)) μ ω := by
+  rfl
 
 theorem errorProb_nonneg : 0 ≤ μ.errorProb view R ω :=
   RandomizedCost.errorProb_nonneg (C := randomizedCost view Z)
