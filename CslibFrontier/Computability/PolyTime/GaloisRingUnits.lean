@@ -48,7 +48,7 @@ public section
 
 namespace Cslib.GaloisRingArith
 
-open Polynomial Finset
+open Polynomial
 
 variable {p : ℕ} {fl : List ℕ}
 
