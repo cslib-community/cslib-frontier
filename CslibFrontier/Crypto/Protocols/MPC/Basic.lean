@@ -210,6 +210,27 @@ theorem Round.received_oracle_ext {m : ℕ} {spec : MultiOracleSpec} {op : spec.
     (h : ∀ (s : Fin (spec.arity op)) (hs : parties s = i), f s hs = g s hs) : f = g :=
   funext fun s => funext (h s)
 
+/-- Party `i`'s received-oracle record for an identity-embedding (`Function.Embedding.refl`) oracle
+round, determined by its own answer `val : spec.Answer op i`. -/
+def Round.receivedOracleRefl {spec : MultiOracleSpec} {op : spec.Op}
+    (i : Fin (spec.arity op)) (val : spec.Answer op i) :
+    (Round.oracle (m := spec.arity op) op
+      (Function.Embedding.refl (Fin (spec.arity op)))).Received i :=
+  fun (s : Fin (spec.arity op)) (hs : s = i) => hs.symm ▸ val
+
+@[simp] theorem Round.receivedOracleRefl_apply {spec : MultiOracleSpec} {op : spec.Op}
+    (i : Fin (spec.arity op)) (val : spec.Answer op i) :
+    Round.receivedOracleRefl (op := op) i val i rfl = val := rfl
+
+/-- Delivering oracle answers along the identity party embedding produces `Round.receivedOracleRefl`
+at each party `i`. -/
+theorem Round.deliverOracle_refl_eq {spec : MultiOracleSpec} {op : spec.Op}
+    (ans : (s : Fin (spec.arity op)) → spec.Answer op s) (i : Fin (spec.arity op)) :
+    Round.deliverOracle (m := spec.arity op) (op := op)
+        (Function.Embedding.refl (Fin (spec.arity op))) ans i =
+      Round.receivedOracleRefl (op := op) i (ans i) :=
+  Round.received_oracle_ext fun s (hs : s = i) => by subst hs; rfl
+
 /-- The sequence of values received by party `i` across all rounds of `sc`. -/
 @[reducible] def Schedule.Received {m : ℕ} {spec : MultiOracleSpec} :
     Schedule m spec → Fin m → Type

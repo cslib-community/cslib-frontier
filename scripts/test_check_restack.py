@@ -881,7 +881,8 @@ class RestackTests(unittest.TestCase):
 class EnvironmentTests(unittest.TestCase):
     def test_history_and_config_redirections_are_removed(self) -> None:
         hostile = {"GIT_TEST_COMMIT_GRAPH": "1", "GIT_TEST_ANYTHING": "x", "GIT_CONFIG": "f",
-                   "GIT_SHALLOW_FILE": "s", "GIT_ATTR_SOURCE": "t", "GIT_GRAFT_FILE": "g"}
+                   "GIT_SHALLOW_FILE": "s", "GIT_ATTR_SOURCE": "t", "GIT_GRAFT_FILE": "g",
+                   "GIT_TERMINAL_PROMPT": "1"}
         with mock.patch.dict(os.environ, hostile):
             env = check_restack.environment()
         self.assertFalse(any(key.startswith("GIT_TEST_") for key in env))
@@ -889,6 +890,7 @@ class EnvironmentTests(unittest.TestCase):
             self.assertNotIn(key, env)
         self.assertEqual(env["GIT_GRAFT_FILE"], os.devnull)
         self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
 
 
 class AggregateStyleTests(unittest.TestCase):

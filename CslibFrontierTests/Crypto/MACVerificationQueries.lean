@@ -8,6 +8,9 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
+import all CslibFrontier.Crypto.Game.Forgery.MultiKey
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -38,6 +41,9 @@ witnesses:
   wrong-length verification messages return `[false]` without winning even when raw `verify` returns
   `true`, and wrong-length tags on `prfMAC` / `vqMacToPrfDistinguisher` are rejected locally with
   `0` PRF queries.
+* **Key-indexed freshness:** a signing reply replayed under its original key is old, and the same
+  accepted reply under a different key is fresh, even when the sampled key values coincide.
+  The first-win observer skips the replay and retains the first of two winning slots.
 * **PRF MAC instantiation:** `PseudorandomFunction.sufCmaVq_prfMAC`,
   `succProbability_sufCmaVqGame_prfMAC_le`, and `MACScheme.sufCmaVq_iff_sufCma`.
 -/
@@ -288,6 +294,32 @@ example : (vqMacToPrfDistinguisher wrongTagLenVqForger 2 []).IsQueryBounded 0 :=
     (ProbOracleComp.isCostBounded_query _
       (true, encProd encBits encBits ([false, true], [false])))).bind
     fun _ => .pure () 0).mono (by decide)
+
+/-! ### Key-indexed freshness -/
+
+private def replayAtKey (i : Fin 2) : ProbOracleComp (forgeVqSpec (Fin 2 × Unit) Bool) Unit := do
+  let tag ← ProbOracleComp.query (Sum.inl (0, ()))
+  let _ ← ProbOracleComp.query (Sum.inr ((i, ()), tag))
+  return ()
+
+example (i : Fin 2) :
+    (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) (replayAtKey i)).eval = PMF.pure (decide (i ≠ 0)) := by
+  simp only [multiKeyVqForgeExperiment, vqForgeExperiment, ProbComp.eval_bind,
+    ProbComp.eval_map, PMF.bind_map, ProbOracleComp.eval_runState]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle, Signer.ofSign, freshPair,
+    runWith_norm, pmf_norm]
+
+example :
+    (multiKeyVqFirstWinExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ _ => true) (do
+        replayAtKey 0
+        let _ ← ProbOracleComp.query (Sum.inr (((1 : Fin 2), ()), true))
+        let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
+        return ())).eval = PMF.pure (some 1) := by
+  simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, firstWinVqOracle, vqOracle, Signer.ofSign,
+    freshPair, runWith_norm, pmf_norm]
 
 /-! ### Asymptotic client instantiations -/
 
