@@ -11,9 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import Mathlib.Data.Matrix.Basic
-import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -23,7 +21,7 @@ import Mathlib.LinearAlgebra.Vandermonde
 # Damgård–Nielsen `(t, 2t)` Double-Sharing and 1-Round Online Multiplication
 
 This module formalizes standalone intermediate algebraic and hybrid-MPC building blocks toward
-honest-majority Shamir multiplication (`#5829`, `#5293`) over a finite field `F`, inspired by the
+honest-majority Shamir multiplication (`#5293`) over a finite field `F`, inspired by the
 double-sharing and online multiplication technique of Damgård and Nielsen (CRYPTO 2007) and built
 on `Cslib.Crypto.Protocols.SecretSharing.Shamir` and `Cslib.Crypto.Protocols.MPC`:
 
@@ -33,25 +31,46 @@ on `Cslib.Crypto.Protocols.SecretSharing.Shamir` and `Cslib.Crypto.Protocols.MPC
    whenever `2 * t < Fintype.card Party`. We prove consistency (`reconstruct_degT_deal` and
    `reconstruct_deg2T_deal`) and `t`-threshold joint-view independence (`I.card ≤
    params.threshold`), showing that `(r, I.restrict sh)` is jointly uniform on `F × (I →
-   DoubleShare F)` (`eval_map_secret_and_restrict_sampleDoubleShare`).
+   DoubleShare F)` (`eval_map_secret_and_restrict_sampleDoubleShare`, and in batches via
+   `eval_map_secrets_and_restrict_sampleDoubleShareBatch`).
 2. **Vandermonde MDS Batch Extraction (`vandermondeExtractMatrix`, `vandermondeExtract`,
-   `dealWithCorrupt`, `eval_map_vandermondeExtract_dealWithCorrupt`):** combining `m` party-dealt
-   double-sharings via the `(m - t) × m` Vandermonde MDS matrix over `params.point` extracts `m - t`
-   independent uniform double-sharings whenever at most `t` corrupted parties supply arbitrary
-   deterministic valid double-sharings. Every `(m - t) × (m - t)` column submatrix of
-   `vandermondeExtractMatrix` is invertible by `Matrix.det_vandermonde_ne_zero_iff`, yielding
-   exact distributional equality with `sampleDoubleShareBatch`.
+   `sampleDoubleShareBatch`, `dealWithCorrupt`, `eval_map_vandermondeExtract_dealWithCorrupt`):**
+   combining `m` party-dealt double-sharings via the `(m - t) × m` Vandermonde MDS matrix over
+   `params.point` extracts `m - t` independent uniform double-sharings whenever at most `t`
+   corrupted parties supply arbitrary deterministic valid double-sharings. Every `(m - t) ×
+   (m - t)` column submatrix of `vandermondeExtractMatrix` is invertible by
+   `Matrix.det_vandermonde_ne_zero_iff`, yielding exact distributional equality with
+   `sampleDoubleShareBatch`.
 3. **1-Round Broadcast Online Multiplication (`dn07MulStep`, `dn07MulFinish`, `dn07MulSchedule`,
    `dn07MulProtocol`, `dn07MulFunctionality`, `dn07MulSim`):** given degree-`t` shares of `x` and
    `y` and a double-sharing `([r]_t, [r]_{2t})` from `doubleShareWorld`, parties locally compute
    `[x * y - r]_{2t}`, broadcast `d = x * y - r` in one all-to-all round, and locally output
-   `[z]_t = d + [r]_t`. We prove exact output reconstruction `a * b` for all `2 * t < m`, exact
-   simulation privacy on degree-`t` Shamir input shares for all `2 * t < m`, and unconditional
-   `PerfectSemiHonestPrivate` at the tight threshold `2 * t + 1 = m`.
+   `[z]_t = d + [r]_t`. We prove all-party output reconstruction to `a * b` for all `2 * t < m`
+   (`reconstruct_output_dn07MulProtocol`), exact simulation privacy on degree-`t` Shamir input
+   shares for all `2 * t < m` (`idealJoint_eq_realJoint_dn07MulProtocol_of_shares`), and
+   unconditional `PerfectSemiHonestPrivate` at the tight threshold `2 * t + 1 = m`
+   (`perfectSemiHonestPrivate_dn07Mul`).
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.eval_map_secret_and_restrict_sampleDoubleShare`:
+  joint uniformity of the secret and any `≤ t` coalition's view under `sampleDoubleShare`.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.eval_map_vandermondeExtract_dealWithCorrupt`:
+  exact distributional equality of `vandermondeExtract` applied to `dealWithCorrupt` with
+  `sampleDoubleShareBatch`.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.eval_map_secrets_and_restrict_sampleDoubleShareBatch`:
+  joint uniformity of the secrets and any `≤ t` coalition's views under `sampleDoubleShareBatch`.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.reconstruct_output_dn07MulProtocol`:
+  all-party Lagrange reconstruction of `dn07MulProtocol` outputs to `a * b` on degree-`t` inputs.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.idealJoint_eq_realJoint_dn07MulProtocol_of_shares`:
+  exact real/ideal joint view-and-output simulation on degree-`t` Shamir inputs for `2 * t < m`.
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.perfectSemiHonestPrivate_dn07Mul`:
+  unconditional `PerfectSemiHonestPrivate` of `dn07MulProtocol` in `doubleShareWorld` at the
+  tight threshold `2 * t + 1 = m`.
 
 ## Scope
 
-* This module targets standalone building blocks (`#5829`, `#5293`) rather than a full end-to-end
+* This module targets standalone building blocks (`#5293`) rather than a full end-to-end
   Damgård–Nielsen preprocessing-and-online MPC protocol, and therefore does not register a
   `CslibFrontierResults/` theorem entry.
 * `dn07MulProtocol` uses a 1-round all-to-all broadcast (`O(n²)` field messages via
@@ -78,15 +97,6 @@ namespace Cslib.Crypto.Protocols.MPC.DamgardNielsen
 open Cslib.Probability Cslib.ProbComp
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.MPC
-
-private theorem share_sub {F Party : Type*} [Field F] [Fintype Party]
-    (params : Shamir.Params F Party) (r₁ r₂ : Shamir.Randomness params) (s₁ s₂ : F)
-    (i : Party) :
-    Shamir.share params (r₁ - r₂) (s₁ - s₂) i =
-      Shamir.share params r₁ s₁ i - Shamir.share params r₂ s₂ i := by
-  have h1 := Shamir.share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
-  rw [sub_add_cancel, sub_add_cancel] at h1
-  exact eq_sub_of_add_eq h1.symm
 
 /-! ### 1. Random `(t, 2t)` Double-Sharings -/
 
@@ -419,7 +429,7 @@ theorem eval_map_secret_and_restrict_sampleDoubleShare {F Party : Type}
   Query _ _ := Unit
   Answer _ _ := DoubleShare F
 
-/-- Memoryless multi-oracle world answering `.doubleShare` queries via `sampleDoubleShare`. -/
+/-- Memoryless multi-oracle world answering `()` queries via `sampleDoubleShare`. -/
 noncomputable def doubleShareWorld {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m) :
     MultiOracleWorld (doubleShareSpec F m) :=
@@ -695,23 +705,12 @@ noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
         (fun i ((xy_i, _), recv) => dn07MulStep xy_i (recv i rfl).deg2T)
         (fun i (_, recv) msgs => dn07MulFinish params msgs (recv i rfl).degT))
 
-private def receivedDoubleShare {F : Type} {m : ℕ} (i : Fin m) (dsi : DoubleShare F) :
-    (Round.oracle (spec := doubleShareSpec F m) ()
-      (Function.Embedding.refl (Fin m))).Received i :=
-  fun _ _ => dsi
-
-private theorem deliverOracle_refl_eq_receivedDoubleShare {F : Type} {m : ℕ}
-    (sh : Fin m → DoubleShare F) (i : Fin m) :
-    Round.deliverOracle (spec := doubleShareSpec F m) (op := ())
-      (Function.Embedding.refl (Fin m)) sh i = receivedDoubleShare i (sh i) :=
-  Round.received_oracle_ext fun _ hs => congrArg sh hs
-
 private def dn07ViewOf {F : Type} {m : ℕ} (i : Fin m) (xy_i : F × F)
     (ds_i : DoubleShare F) (msgs : Fin m → F) :
     PartyView (fun _ => F × F) (fun _ => Unit) (dn07MulSchedule F m) i where
   input := xy_i
   coins := ()
-  received := (receivedDoubleShare i ds_i,
+  received := (Round.receivedOracleRefl (spec := doubleShareSpec F m) (op := ()) i ds_i,
     receivedScheduleOfInbox (spec := doubleShareSpec F m) i msgs (allPairs m))
 
 private theorem evalWith_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m : ℕ}
@@ -737,8 +736,9 @@ private theorem evalWith_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m : �
     (funext fun d => congrArg PMF.pure ?_)
   have hdeliv : ∀ i : Fin m,
       Round.deliverOracle (spec := doubleShareSpec F m) (op := ())
-        (Function.Embedding.refl (Fin m)) d.deal i = receivedDoubleShare i (d.deal i) :=
-    deliverOracle_refl_eq_receivedDoubleShare d.deal
+        (Function.Embedding.refl (Fin m)) d.deal i =
+        Round.receivedOracleRefl (spec := doubleShareSpec F m) (op := ()) i (d.deal i) :=
+    Round.deliverOracle_refl_eq (spec := doubleShareSpec F m) (op := ()) d.deal
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · refine PartyView.ext rfl rfl (Prod.ext (hdeliv i) rfl)
   · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
@@ -755,7 +755,7 @@ private theorem dn07MulStep_deg2T_eq {F : Type} [Field F] {m : ℕ}
       Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
         (rW - d.rand2T) (sec - d.secret) j := by
   simp only [dn07MulStep, hxy j, DealtDoubleShare.deal_deg2T]
-  exact (share_sub (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
+  exact (Shamir.share_sub (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
     rW d.rand2T sec d.secret j).symm
 
 private theorem dn07MulFinish_eq_share_of_deg2T {F : Type} [Field F] {m : ℕ}
@@ -781,8 +781,10 @@ private theorem dn07MulFinish_eq_share_of_deg2T {F : Type} [Field F] {m : ℕ}
   rw [add_sub_cancel] at hadd
   rw [add_comm, ← hadd]
 
-/-- Output correctness of `dn07MulProtocol` on degree-`t` Shamir inputs: every execution in the
-support of `doubleShareWorld` outputs fresh degree-`t` shares reconstructing to `a * b`. -/
+/-- Output correctness of `dn07MulProtocol` on degree-`t` Shamir inputs: on every execution in
+the support of `doubleShareWorld`, all-party Lagrange reconstruction of the outputs recovers
+`a * b` (for fresh uniform degree-`t` output shares, see
+`idealJoint_eq_realJoint_dn07MulProtocol_of_shares`). -/
 theorem reconstruct_output_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     (r₁ r₂ : Shamir.Randomness params) (a b : F)
