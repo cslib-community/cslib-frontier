@@ -55,8 +55,8 @@ example :
     exact binEntropy_le_log_two
   exact exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le (ZMod 2)
     (ε := 2) (η := 1 / 16) (n := 8192)
-    (by norm_num) (by norm_num) (by norm_num) hent
-    (by norm_num) (by norm_num) (by push_cast; norm_num; linarith)
+    (by norm_num) (by norm_num) hent
+    (by push_cast; norm_num; linarith)
 
 /-- Non-vacuity across characteristic `2` (`ZMod 2`) and characteristic `0` (`ℚ`, `ℝ`) for the
 asymptotic non-rigidity theorems and Valiant rigidity refutation. -/

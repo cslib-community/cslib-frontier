@@ -454,8 +454,54 @@ private theorem edits_floor_le_two_rpow {ε η : ℝ} {n : ℕ}
         rw [← Real.rpow_add two_pos]
         ring_nf
 
+private theorem four_div_le_of_log5_div_sq {η : ℝ} {n : ℕ}
+    (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16) (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
+    4 / η ≤ (n : ℝ) := by
+  have hexp1 : exp 1 < 5 := by
+    have hsq : Real.sqrt (exp 1) ^ 2 ≤ 2 ^ 2 := by
+      gcongr
+      exact sqrt_exp_one_le_two
+    rw [Real.sq_sqrt (exp_pos 1).le] at hsq
+    linarith
+  have hlog5 : (1 : ℝ) < log 5 := (lt_log_iff_exp_lt (by norm_num)).mpr hexp1
+  calc 4 / η = (4 * η) / η ^ 2 := by
+        field_simp [hη_pos.ne']
+    _ ≤ 16 * log 5 / η ^ 2 :=
+        div_le_div_of_nonneg_right (by linarith) (sq_nonneg η)
+    _ ≤ (n : ℝ) := hn_log5
+
+private theorem derived_bounds_of_binEntropy_le {ε η : ℝ} {n : ℕ}
+    (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16)
+    (hent_bound : binEntropy (4 * η) ≤ (ε / 2) * log 2)
+    (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
+    0 < ε ∧ 4 / η ≤ (n : ℝ) ∧ 2 / ε ≤ (n : ℝ) := by
+  have hn_4η : 4 / η ≤ (n : ℝ) := four_div_le_of_log5_div_sq hη_pos hη_le16 hn_log5
+  have hlog2_pos : 0 < log 2 := log_pos one_lt_two
+  have h4η_pos : 0 < 4 * η := by positivity
+  have hterm2_nonneg : 0 ≤ negMulLog (1 - 4 * η) :=
+    negMulLog_nonneg (by linarith) (by linarith)
+  have hlog_ge : 2 * log 2 ≤ -log (4 * η) := by
+    have h4_le : (2 : ℝ) ^ 2 ≤ (4 * η)⁻¹ := by
+      rw [le_inv_comm₀ (by positivity) h4η_pos]
+      linarith
+    have h := log_le_log (by positivity : (0 : ℝ) < (2 : ℝ) ^ 2) h4_le
+    rw [log_pow, log_inv] at h
+    simpa only [Nat.cast_ofNat] using h
+  have hbin_ge : 8 * η * log 2 ≤ binEntropy (4 * η) := by
+    rw [binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog]
+    nlinarith
+  have h16η_le_ε : 16 * η ≤ ε := by nlinarith
+  have hε_pos : 0 < ε := by linarith
+  have hn_2ε : 2 / ε ≤ (n : ℝ) := by
+    calc 2 / ε ≤ 2 / (16 * η) := by gcongr
+      _ ≤ 4 / η := by
+          rw [div_le_div_iff₀ (by positivity) hη_pos]
+          linarith
+      _ ≤ (n : ℝ) := hn_4η
+  exact ⟨hε_pos, hn_4η, hn_2ε⟩
+
 private theorem rank_cutoff_le_two_rpow {η : ℝ} {n : ℕ}
-    (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16) (hn1 : 1 ≤ n)
+    (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16)
     (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
     let δ : ℝ := η / 4
     let lo := ⌈(1 / 2 - δ) * (n : ℝ)⌉₊
@@ -465,12 +511,18 @@ private theorem rank_cutoff_le_two_rpow {η : ℝ} {n : ℕ}
     (((∑ j : Fin t, n.choose j) + 2 * bad : ℕ) : ℝ) ≤
       (2 : ℝ) ^ ((1 - δ ^ 2 / log 2) * (n : ℝ)) := by
   intro δ lo hi t bad
+  have hn1 : 1 ≤ n := by
+    have hn_4η := four_div_le_of_log5_div_sq hη_pos hη_le16 hn_log5
+    have h4 : (4 : ℝ) ≤ 4 / η := (le_div_iff₀ hη_pos).mpr (by linarith)
+    exact_mod_cast (show (1 : ℝ) ≤ n by linarith)
   have hlog2_pos : 0 < log 2 := log_pos one_lt_two
   have hδ_pos : 0 < δ := by positivity
   have ht_ub : (t : ℝ) ≤ (1 / 2 - δ) * (n : ℝ) := by
     have hfl : (t : ℝ) ≤ (1 / 2 - η) * (n : ℝ) :=
       Nat.floor_le (mul_nonneg (by linarith : (0 : ℝ) ≤ 1 / 2 - η) (Nat.cast_nonneg n))
-    have hδ_le : δ ≤ η := by dsimp only [δ]; linarith
+    have hδ_le : δ ≤ η := by
+      dsimp only [δ]
+      linarith
     have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
     nlinarith
   have hr1 := sum_choose_fin_le_two_pow_mul_exp hn1 hδ_pos.le ht_ub
@@ -498,21 +550,23 @@ private theorem rank_cutoff_le_two_rpow {η : ℝ} {n : ℕ}
       ≤ 5 * ((2 : ℝ) ^ n * exp (-2 * δ ^ 2 * (n : ℝ))) := by linarith
     _ ≤ exp (δ ^ 2 * (n : ℝ)) * ((2 : ℝ) ^ n * exp (-2 * δ ^ 2 * (n : ℝ))) := by gcongr
     _ = (2 : ℝ) ^ n * (exp (δ ^ 2 * (n : ℝ)) * exp (-2 * δ ^ 2 * (n : ℝ))) := by ring
-    _ = (2 : ℝ) ^ n * exp (-δ ^ 2 * (n : ℝ)) := by rw [← exp_add]; congr 2; ring
+    _ = (2 : ℝ) ^ n * exp (-δ ^ 2 * (n : ℝ)) := by
+        rw [← exp_add]
+        congr 2
+        ring
     _ = (2 : ℝ) ^ ((1 - δ ^ 2 / log 2) * (n : ℝ)) := hexp_eq
 
 /-- Finite-threshold parametric per-row low-rank approximation for `Matrix.sylvesterHadamard`
-[AlmanWilliams2017]: given `0 < ε` and `0 < η ≤ 1 / 16` satisfying
-`binEntropy (4 * η) ≤ (ε / 2) * log 2`, for every dimension `n` with `4 / η ≤ n`, `2 / ε ≤ n`,
-and `16 * log 5 / η ^ 2 ≤ n`, there exists `B` of rank at most
-`2 ^ ((1 - ((η / 4) ^ 2 / log 2)) * n)` differing from `Matrix.sylvesterHadamard K n` in at most
-`2 ^ (ε * n)` entries in every row, yielding rigidity at most `⌊2 ^ ((1 + ε) * n)⌋₊`. -/
+[AlmanWilliams2017]: given `0 < η ≤ 1 / 16` and `ε` satisfying
+`binEntropy (4 * η) ≤ (ε / 2) * log 2`, for every dimension `n` with `16 * log 5 / η ^ 2 ≤ n`,
+there exists `B` of rank at most `2 ^ ((1 - ((η / 4) ^ 2 / log 2)) * n)` differing from
+`Matrix.sylvesterHadamard K n` in at most `2 ^ (ε * n)` entries in every row, yielding rigidity
+at most `⌊2 ^ ((1 + ε) * n)⌋₊`. -/
 theorem exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
     (K : Type*) [Field K] {ε η : ℝ}
-    (hε_pos : 0 < ε) (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16)
+    (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16)
     (hent_bound : binEntropy (4 * η) ≤ (ε / 2) * log 2)
-    {n : ℕ} (hn_4η : 4 / η ≤ (n : ℝ)) (hn_2ε : 2 / ε ≤ (n : ℝ))
-    (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
+    {n : ℕ} (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
     let c := (η / 4) ^ 2 / log 2
     (sylvesterHadamard K n).rigidity ⌊(2 : ℝ) ^ ((1 - c) * (n : ℝ))⌋₊ ≤
       ⌊(2 : ℝ) ^ ((1 + ε) * (n : ℝ))⌋₊ ∧
@@ -522,11 +576,10 @@ theorem exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
         (({y | sylvesterHadamard K n x y ≠ B x y} : Set (Fin (2 ^ n))).ncard : ℝ) ≤
           (2 : ℝ) ^ (ε * (n : ℝ)) := by
   dsimp only
+  obtain ⟨hε_pos, hn_4η, hn_2ε⟩ :=
+    derived_bounds_of_binEntropy_le hη_pos hη_le16 hent_bound hn_log5
   set δ : ℝ := η / 4
   set c : ℝ := δ ^ 2 / log 2
-  have hn1 : 1 ≤ n := by
-    have h4 : (4 : ℝ) ≤ 4 / η := (le_div_iff₀ hη_pos).mpr (by linarith)
-    exact_mod_cast (show (1 : ℝ) ≤ n by linarith)
   set lo := ⌈(1 / 2 - δ) * (n : ℝ)⌉₊
   set hi := ⌊(1 / 2 + δ) * (n : ℝ)⌋₊
   set k := ⌈(η / 2) * (n : ℝ)⌉₊
@@ -541,7 +594,7 @@ theorem exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
     exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le K n lo hi k t edits hrow
   have hedits_le : (edits : ℝ) ≤ (2 : ℝ) ^ (ε * (n : ℝ)) :=
     edits_floor_le_two_rpow hε_pos hent_bound hn_2ε
-  have hr_le := rank_cutoff_le_two_rpow hη_pos hη_le16 hn1 hn_log5
+  have hr_le := rank_cutoff_le_two_rpow hη_pos hη_le16 hn_log5
   have hrig_final :
       (sylvesterHadamard K n).rigidity ⌊(2 : ℝ) ^ ((1 - c) * (n : ℝ))⌋₊ ≤
         ⌊(2 : ℝ) ^ ((1 + ε) * (n : ℝ))⌋₊ := by
@@ -591,14 +644,11 @@ theorem eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow
           _ = (ε₀ * log 2 / 8) ^ 2 := by ring
       exact (Real.sqrt_le_sqrt h4).trans_eq (Real.sqrt_sq (by positivity))
     nlinarith
-  obtain ⟨N₁, hN₁⟩ := exists_nat_gt (max (4 / η) (max (2 / ε) (16 * log 5 / η ^ 2)))
+  obtain ⟨N₁, hN₁⟩ := exists_nat_gt (16 * log 5 / η ^ 2)
   refine eventually_atTop.mpr ⟨N₁, fun n hn => ?_⟩
-  have hn_gt : max (4 / η) (max (2 / ε) (16 * log 5 / η ^ 2)) < n :=
-    lt_of_lt_of_le hN₁ (by exact_mod_cast hn)
-  exact exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le K hε hη_pos hη_le16
-    hent_bound ((le_max_left _ _).trans hn_gt.le)
-    (((le_max_left _ _).trans (le_max_right _ _)).trans hn_gt.le)
-    (((le_max_right _ _).trans (le_max_right _ _)).trans hn_gt.le)
+  have hn_gt : 16 * log 5 / η ^ 2 < n := lt_of_lt_of_le hN₁ (by exact_mod_cast hn)
+  exact exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le K hη_pos hη_le16
+    hent_bound hn_gt.le
 
 /-- **Rigidity upper bound for Sylvester–Hadamard matrices** (qualitative form after
 [AlmanWilliams2017]): over **every** field `K` and for **every** `0 < ε`, eventually for all
