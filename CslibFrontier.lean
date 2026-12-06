@@ -10155,6 +10155,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseNaviga
 public import CslibFrontier.Tactic.EncLen
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Inversion
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialBinomial
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
 public import CslibFrontier.Logics.Propositional.Frege.MatchingTree
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
 public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.SeparatedSums
