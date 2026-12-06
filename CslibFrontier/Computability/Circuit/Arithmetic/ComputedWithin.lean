@@ -133,6 +133,42 @@ theorem Circuit.polynomial_mapOp_ringHom {L : Type*} [CommSemiring L] (φ : K �
   · exact (map_C φ i).symm
   · exact (map_X φ i).symm
 
+/-- All outputs of a circuit lift through any coefficient map whose image contains its gate
+constants. Relabeling constants preserves the gate graph and the output wires. -/
+theorem Circuit.exists_finset_lift_constants (c : Circuit (arithSignature K) n m) :
+    ∃ S : Finset K, ∀ {B : Type*} [CommSemiring B] (ι : B →+* K), (S : Set K) ⊆ Set.range ι →
+      ∃ g : K → B, ∀ j, MvPolynomial.map ι ((c.mapOp (ArithOp.map g)).polynomial j) =
+        c.polynomial j := by
+  classical
+  let cst : ArithOp K → K := fun
+    | .const a => a
+    | _ => 0
+  refine ⟨Finset.univ.image fun k : Fin c.size => cst (c.program.lines k).op, fun {B} _ ι hS => ?_⟩
+  let g : K → B := fun t => if h : t ∈ Set.range ι then h.choose else 0
+  have hg : ∀ k : Fin c.size, ∀ a, (c.program.lines k).op = .const a → ι (g a) = a := by
+    intro k a hk
+    have ha : a ∈ Set.range ι := hS (Finset.mem_coe.2 (Finset.mem_image.2 ⟨k, Finset.mem_univ _,
+      by rw [hk]⟩))
+    simp only [g, ha, ↓reduceDIte]
+    exact ha.choose_spec
+  refine ⟨g, fun j => ?_⟩
+  rw [← Circuit.polynomial_mapOp_ringHom, ← Circuit.mapOp_comp, ArithOp.map_comp,
+    Circuit.polynomial_mapOp, Circuit.polynomial_def]
+  -- the two circuits agree gate by gate, since `ι ∘ g` fixes the constants of `c`
+  have htr : c.program.trace (arithInterpretationWith K (C ∘ (ι ∘ g)))
+      (X : Fin n → MvPolynomial (Fin n) K) = c.program.trace (arithInterpretationWith K C) X := by
+    refine Program.eq_trace_of_forall_gate (fun i => by simp) fun k => ?_
+    rw [Program.trace_gate]
+    generalize hL : c.program.lines k = L
+    obtain ⟨op, ws⟩ := L
+    cases op with
+    | add => rfl
+    | mul => rfl
+    | const a =>
+      have := hg k a (by rw [hL])
+      simp [arithInterpretationWith, this]
+  simp only [Circuit.eval, Function.comp_apply, htr]
+
 namespace Arithmetic
 
 variable {σ τ : Type*}
@@ -339,35 +375,11 @@ theorem exists_finset_lift (h : ComputedWithin P s) :
       ∃ Q : MvPolynomial σ B, ComputedWithin Q s ∧ MvPolynomial.map ι Q = P := by
   classical
   obtain ⟨n, x, c, hs, rfl⟩ := h
-  let cst : ArithOp K → K := fun
-    | .const a => a
-    | _ => 0
-  refine ⟨Finset.univ.image fun k : Fin c.size => cst (c.program.lines k).op, fun {B} _ ι hS => ?_⟩
-  let g : K → B := fun t => if h : t ∈ Set.range ι then h.choose else 0
-  have hg : ∀ k : Fin c.size, ∀ a, (c.program.lines k).op = .const a → ι (g a) = a := by
-    intro k a hk
-    have ha : a ∈ Set.range ι := hS (Finset.mem_coe.2 (Finset.mem_image.2 ⟨k, Finset.mem_univ _,
-      by rw [hk]⟩))
-    simp only [g, ha, ↓reduceDIte]
-    exact ha.choose_spec
+  obtain ⟨S, hS⟩ := c.exists_finset_lift_constants
+  refine ⟨S, fun ι hι => ?_⟩
+  obtain ⟨g, hg⟩ := hS ι hι
   refine ⟨MvPolynomial.rename x ((c.mapOp (ArithOp.map g)).polynomial 0), ⟨n, x, _, hs, rfl⟩, ?_⟩
-  rw [MvPolynomial.map_rename, ← Circuit.polynomial_mapOp_ringHom, ← Circuit.mapOp_comp,
-    ArithOp.map_comp, Circuit.polynomial_mapOp, Circuit.polynomial_def]
-  congr 1
-  -- the two circuits agree gate by gate, since `ι ∘ g` fixes the constants of `c`
-  have htr : c.program.trace (arithInterpretationWith K (C ∘ (ι ∘ g)))
-      (X : Fin n → MvPolynomial (Fin n) K) = c.program.trace (arithInterpretationWith K C) X := by
-    refine Program.eq_trace_of_forall_gate (fun i => by simp) fun k => ?_
-    rw [Program.trace_gate]
-    generalize hL : c.program.lines k = L
-    obtain ⟨op, ws⟩ := L
-    cases op with
-    | add => rfl
-    | mul => rfl
-    | const a =>
-      have := hg k a (by rw [hL])
-      simp [arithInterpretationWith, this]
-  simp only [Circuit.eval, Function.comp_apply, htr]
+  rw [MvPolynomial.map_rename, hg]
 
 end ComputedWithin
 

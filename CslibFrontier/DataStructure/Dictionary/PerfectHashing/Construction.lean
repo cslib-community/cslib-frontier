@@ -410,13 +410,6 @@ theorem toOuterMeasure_not_secGood_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.
   exact fun hinj => hs (hbk.map_on fun x hx y hy =>
     hinj (List.mem_toFinset.mpr hx) (List.mem_toFinset.mpr hy))
 
-private theorem evalWith_map_option_none {α β : Type} (f : α → β)
-    (program : OracleComp (buildSpec F) (Option α)) :
-    evalWith (answer F) (Option.map f <$> program) none = evalWith (answer F) program none := by
-  rw [evalWith_map, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-    ← PMF.toOuterMeasure_apply_singleton]
-  exact congrArg _ (Set.ext fun o => by cases o <;> simp)
-
 /-- The block of a bucket is built except with probability `2^{-fuel}` (always, for an empty
 bucket and positive fuel). -/
 theorem evalWith_buildSecondary_none_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.hash r))
@@ -455,7 +448,7 @@ theorem evalWith_build_none_le (hF : ∀ r, IsTwoUniversal (F.seed r) (F.hash r)
     evalWith (answer F) (build F fuel keys) none ≤
       ((keys.length - 1 + 2 : ℕ) : ℝ≥0∞) * 2⁻¹ ^ fuel := by
   refine (evalWith_bind_elim_none_le (answer F) _ _
-    (evalWith_buildRest_none_le hF fuel hkeys)).trans ?_
+    (fun t _ => evalWith_buildRest_none_le hF fuel hkeys t)).trans ?_
   calc evalWith (answer F) (retry (TopGood keys) (trial F (keys.length - 1) keys) fuel) none +
         ((keys.length - 1 + 1 : ℕ) : ℝ≥0∞) * 2⁻¹ ^ fuel
       ≤ 2⁻¹ ^ fuel + ((keys.length - 1 + 1 : ℕ) : ℝ≥0∞) * 2⁻¹ ^ fuel := by
