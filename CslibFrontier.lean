@@ -10178,6 +10178,7 @@ public import CslibFrontier.Languages.Probabilistic.Transcript
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.SourceBounds
 public import CslibFrontier.Probability.BitString.Chaining
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.NormalJacobian
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 public import CslibFrontier.Probability.LampChart.Coding
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Selected
