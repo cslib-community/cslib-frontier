@@ -43,6 +43,8 @@ frames as `k` consecutive words at an address `addr`. This module provides:
 * `Cslib.WordRAM.Block.realizes_writeWords`, `Cslib.WordRAM.modifies_writeWords`,
   `Cslib.WordRAM.writeWords_of_not_owns`: exact block readback and disjoint write frame for
   `writeWords`.
+* `Cslib.WordRAM.putBits`, `Cslib.WordRAM.putBits_apply`, `Cslib.WordRAM.putBits_snoc`:
+  consecutive writes of encoded bit lists through `writeWords`.
 * `Cslib.WordRAM.RecordSpec.HoldsAt.unique`, `Cslib.WordRAM.RecordSpec.holdsAt_write_iff`:
   uniqueness of decoded records and read-after-write characterization.
 * `Cslib.WordRAM.WP.of_exec_spec`, `Cslib.WordRAM.WP.of_append_exec`: weakest-precondition
@@ -119,6 +121,47 @@ theorem writeWords_of_not_owns {mem : ℕ → ℕ} {addr k a : ℕ} {words : Fin
 theorem modifies_writeWords (mem : ℕ → ℕ) (addr : ℕ) {k : ℕ} (words : Fin k → ℕ) :
     Modifies (Block.mk addr k).footprint mem (writeWords mem addr words) :=
   fun _ ha => writeWords_of_not_owns (mt Block.mem_footprint.mpr ha)
+
+/-- Write a consecutive list of bits as words at `addr`, preserving other cells. -/
+@[expose] def putBits (addr : ℕ) (bits : List Bool) (mem : ℕ → ℕ) : ℕ → ℕ :=
+  writeWords mem addr (fun i : Fin bits.length => bits[i.val].toNat)
+
+/-- Read back a bit-list write, with the original word outside the list's address range. -/
+theorem putBits_apply (addr : ℕ) (bits : List Bool) (mem : ℕ → ℕ) (a : ℕ) :
+    putBits addr bits mem a =
+      if a < addr then mem a else (bits[a - addr]?.map Bool.toNat).getD (mem a) := by
+  by_cases hlt : a < addr
+  · rw [ite_eq_left hlt]
+    exact writeWords_of_not_owns (fun h => (not_le_of_gt hlt) h.1)
+  rw [ite_eq_right hlt]
+  by_cases hi : a - addr < bits.length
+  · let i : Fin bits.length := ⟨a - addr, hi⟩
+    have ha : addr + i.val = a := Nat.add_sub_of_le (Nat.le_of_not_gt hlt)
+    calc
+      putBits addr bits mem a = bits[i.val].toNat := ha ▸ writeWords_add_fin mem addr _ i
+      _ = (bits[a - addr]?.map Bool.toNat).getD (mem a) := by
+        simp [i, List.getElem?_eq_getElem hi]
+  · rw [List.getElem?_eq_none (Nat.le_of_not_gt hi)]
+    exact writeWords_of_not_owns (by simp only [Block.Owns]; omega)
+
+/-- Appending a bit to the write is equivalent to writing it first at the next address. -/
+theorem putBits_snoc (a : ℕ) (bs : List Bool) (b : Bool) (m : ℕ → ℕ) :
+    putBits a (bs ++ [b]) m = putBits a bs (Function.update m (a + bs.length) b.toNat) := by
+  funext i
+  by_cases hi : i < a
+  · have hne : i ≠ a + bs.length := by omega
+    simp [putBits_apply, hi, Function.update_of_ne hne]
+  · by_cases h : i - a < bs.length
+    · have ht : bs[i - a]? = some bs[i - a] := List.getElem?_eq_getElem h
+      simp [putBits_apply, hi, List.getElem?_append_left h, ht]
+    · have hlen : bs.length ≤ i - a := by omega
+      simp only [putBits_apply, hi, ite_false, List.getElem?_append_right hlen,
+        List.getElem?_eq_none hlen, Option.map_none, Option.getD_none]
+      by_cases he : i = a + bs.length
+      · simp [he]
+      · have hpos : 1 ≤ i - a - bs.length := by omega
+        have hn : ([b] : List Bool).length ≤ i - a - bs.length := hpos
+        simp [List.getElem?_eq_none hn, Function.update_of_ne he]
 
 /-! ## Typed fixed-width record specifications -/
 

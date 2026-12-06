@@ -11,7 +11,9 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
 public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
+import CslibFrontier.Foundations.Data.Finset.Involution
 import Mathlib.Data.Fintype.Card
+import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -109,33 +111,9 @@ theorem partner_eq_iff (μ : RoommatesMatching n) {i j : Fin n} :
 
 /-- Any `n` admitting a roommates matching must be even. -/
 theorem even (μ : RoommatesMatching n) : Even n := by
-  let A : Finset (Fin n) := Finset.univ.filter fun i => i < μ.partner i
-  let B : Finset (Fin n) := Finset.univ.filter fun i => μ.partner i < i
-  have hdisj : Disjoint A B := by
-    rw [Finset.disjoint_left]
-    intro i hiA hiB
-    simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hiA hiB
-    exact lt_asymm hiA hiB
-  have hunion : A ∪ B = Finset.univ := by
-    ext i
-    simp only [A, B, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-    exact lt_or_gt_of_ne (μ.no_fixed i).symm
-  have hcard_eq : A.card = B.card := by
-    refine Finset.card_bij (fun i _ => μ.partner i) ?_ ?_ ?_
-    · intro i hi
-      simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      rwa [μ.partner_partner]
-    · intro i₁ _ i₂ _ h
-      exact μ.partner_injective h
-    · intro j hj
-      simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hj
-      refine ⟨μ.partner j, ?_, μ.partner_partner j⟩
-      simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, μ.partner_partner]
-      exact hj
-  refine ⟨A.card, ?_⟩
-  have htot := Finset.card_union_of_disjoint hdisj
-  rw [hunion, Finset.card_univ, Fintype.card_fin, ← hcard_eq] at htot
-  exact htot
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Finset.even_card_of_involution (T := Finset.univ) μ.partner
+      (fun _ _ => Finset.mem_univ _) (fun i _ => μ.involutive i) (fun i _ => μ.no_fixed i)
 
 /-- The unique roommates matching on `2` agents, pairing `0` with `1`. -/
 @[expose] def two : RoommatesMatching 2 where
@@ -615,39 +593,27 @@ theorem not_exists_isStable_cyclicInstance {n : ℕ} (hn : 4 ≤ n)
   rintro ⟨μ, hstab⟩
   by_cases h0 : 3 ≤ (μ.partner ⟨0, by omega⟩).val
   · exact hstab _ _ (isBlockingPair_cyclicInstance_zero hn rest μ h0)
-  · by_cases h1 : 3 ≤ (μ.partner ⟨1, by omega⟩).val
-    · exact hstab _ _ (isBlockingPair_cyclicInstance_one hn rest μ h1)
-    · by_cases h2 : 3 ≤ (μ.partner ⟨2, by omega⟩).val
-      · exact hstab _ _ (isBlockingPair_cyclicInstance_two hn rest μ h2)
-      · have h0_ne : (μ.partner ⟨0, by omega⟩).val ≠ 0 :=
-          fun h => μ.no_fixed ⟨0, by omega⟩ (Fin.ext h)
-        have h1_ne : (μ.partner ⟨1, by omega⟩).val ≠ 1 :=
-          fun h => μ.no_fixed ⟨1, by omega⟩ (Fin.ext h)
-        have h2_ne : (μ.partner ⟨2, by omega⟩).val ≠ 2 :=
-          fun h => μ.no_fixed ⟨2, by omega⟩ (Fin.ext h)
-        have h01 : μ.partner ⟨0, by omega⟩ = ⟨1, by omega⟩ ∨
-            μ.partner ⟨0, by omega⟩ = ⟨2, by omega⟩ := by
-          rcases (by omega : (μ.partner ⟨0, by omega⟩).val = 1 ∨
-              (μ.partner ⟨0, by omega⟩).val = 2) with h | h
-          · exact Or.inl (Fin.ext h)
-          · exact Or.inr (Fin.ext h)
-        rcases h01 with h0eq | h0eq
-        · have h10 : μ.partner ⟨1, by omega⟩ = ⟨0, by omega⟩ := μ.partner_eq_iff.mp h0eq
-          have h2_ne0 : (μ.partner ⟨2, by omega⟩).val ≠ 0 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h10.symm))
-            dsimp at this; omega
-          have h2_ne1 : (μ.partner ⟨2, by omega⟩).val ≠ 1 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h0eq.symm))
-            dsimp at this; omega
-          omega
-        · have h20 : μ.partner ⟨2, by omega⟩ = ⟨0, by omega⟩ := μ.partner_eq_iff.mp h0eq
-          have h1_ne0 : (μ.partner ⟨1, by omega⟩).val ≠ 0 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h20.symm))
-            dsimp at this; omega
-          have h1_ne2 : (μ.partner ⟨1, by omega⟩).val ≠ 2 := fun h => by
-            have := congrArg Fin.val (μ.partner_injective ((Fin.ext h).trans h0eq.symm))
-            dsimp at this; omega
-          omega
+  by_cases h1 : 3 ≤ (μ.partner ⟨1, by omega⟩).val
+  · exact hstab _ _ (isBlockingPair_cyclicInstance_one hn rest μ h1)
+  by_cases h2 : 3 ≤ (μ.partner ⟨2, by omega⟩).val
+  · exact hstab _ _ (isBlockingPair_cyclicInstance_two hn rest μ h2)
+  -- If every cyclic agent is paired internally, the three agents would form a matching.
+  have hclosed (i : Fin n) (hi : i ∈ Finset.Iio (⟨3, by omega⟩ : Fin n)) :
+      μ.partner i ∈ Finset.Iio (⟨3, by omega⟩ : Fin n) := by
+    rw [Finset.mem_Iio] at hi ⊢
+    change i.val < 3 at hi
+    change (μ.partner i).val < 3
+    rcases (show i.val = 0 ∨ i.val = 1 ∨ i.val = 2 by omega) with h | h | h
+    · rw [show i = ⟨0, by omega⟩ from Fin.ext h]
+      exact lt_of_not_ge h0
+    · rw [show i = ⟨1, by omega⟩ from Fin.ext h]
+      exact lt_of_not_ge h1
+    · rw [show i = ⟨2, by omega⟩ from Fin.ext h]
+      exact lt_of_not_ge h2
+  have heven := Finset.even_card_of_involution μ.partner hclosed
+    (fun i _ => μ.involutive i) (fun i _ => μ.no_fixed i)
+  rw [Fin.card_Iio] at heven
+  exact (by decide : ¬ Even 3) heven
 
 /-- The `4`-agent stable roommates nonexistence example of [GaleShapley1962] and
 [SchummerVohra2007], Section 10.4.3, pp. 261–262 (with `0, 1, 2, 3` indexing agents `1, 2, 3, 4`
