@@ -42,7 +42,12 @@ register_result "nof-bns-chung-criterion" where
     Cslib.Communication.NOF.PublicCoin.lt_four_pow_pred_mul_of_ecomplexityFun_gip_le
   ]
   review := .externalAgentReviewed
-  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at     cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint (SHA-256     75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, §§1–3, §6 pp. 1–8)     and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 pp. 142–147):     https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at \
+    cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint \
+    (SHA-256 75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, \
+    §§1–3, §6 pp. 1–8) and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 \
+    pp. 142–147): \
+    https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
   scope := "Raz (2000) Theorem 3.2 (§3, p. 4; Jukna 2012 §5.5 Theorem 5.12, p. 142) proves \
     Disc(f)^(2^k) ≤ E(f) for the uniform distribution over X₁ × ... × Xₖ, and Raz Theorem 3.1 \
     (§3, p. 4, via Lemma 2.1) derives C_{1/2 - ε}(f) = Ω(2^(-k) log₂(1 / E(f)) + log₂ ε) for \
@@ -57,7 +62,8 @@ register_result "nof-bns-chung-criterion" where
     Protocol.log_bound_of_anchorCubeExpectation_le); (2) discrepancy_pi_pow_pred_le, \
     PublicCoin.pow_two_mul_le_anchorCubeExpectationPMF, and \
     Protocol.one_le_two_pow_mul_anchorCubeExpectationPMF generalize the uniform measure \
-    (PMF.uniformOfFintype) to arbitrary finite product measures PMF.pi ν. Lean models shared randomness by a PMF on deterministic ViewProtocol trees with a \
+    (PMF.uniformOfFintype) to arbitrary finite product measures PMF.pi ν. Lean models shared \
+    randomness by a PMF on deterministic ViewProtocol trees with a \
     depth bound on its support and takes the answer from a public leaf label rather than the \
     final transmitted bit; any source protocol embeds at its original bit budget, so lower \
     bounds transfer. Corollaries improve the existing explicit Lean NOF.gip lower bounds by a \
@@ -95,7 +101,12 @@ register_result "nof-matrix-multiplication-lower-bound" where
     Cslib.Communication.NOF.Protocol.log_bound_of_ecomplexityFun_nofMatMul_le
   ]
   review := .externalAgentReviewed
-  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at     cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint (SHA-256     75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, §§1–3, §6 pp. 1–8)     and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 pp. 142–147):     https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at \
+    cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint \
+    (SHA-256 75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, \
+    §§1–3, §6 pp. 1–8) and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 \
+    pp. 142–147): \
+    https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
   scope := "Raz (2000) §6 (pp. 7–8) defines F(x₁, ..., xₖ) = (x₁ · ... · xₖ)₁,₁ as the \
     upper-left entry of the product of k n×n matrices over GF(2), proves E(f) = p_{k - 1} ≤ \
     (k - 1) 2^(-n) (also Jukna 2012 §5.7 Lemma 5.18, pp. 146–147), and applies Theorem 3.1 \
