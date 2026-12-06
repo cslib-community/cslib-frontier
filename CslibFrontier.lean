@@ -11173,6 +11173,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
 public import CslibFrontier.Computability.Interactive.GKR.WiringDelegation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LogCurve
