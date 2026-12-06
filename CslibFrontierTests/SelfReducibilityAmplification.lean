@@ -43,8 +43,7 @@ private theorem decodeGroupBlock_encZ2TwoBit_invalid {b : BitString 2}
     change false = b ⟨0, by decide⟩ at h0
     rw [hb] at h0
     cases h0
-  classical
-  simp [decodeGroupBlock, hnot]
+  exact Function.extend_apply' _ _ _ hnot
 
 /-- An invalid 2-bit block (`[true, false]`) decodes to `1`. -/
 example : decodeGroupBlock encZ2TwoBit ![true, false] = 1 :=
@@ -94,7 +93,7 @@ example : (groupWordLanguage encZ2TwoBit).slice 1 ![true] = true := by
 /-- On `s5WordLanguage` (`k = 15`), an invalid all-`true` 15-bit block decodes to `1` and is
 accepted (no `σ : Equiv.Perm (Fin 5)` has `(σ 0).val = 7`). -/
 example : s5WordLanguage.slice 15 (fun _ => true) = true := by
-  rw [s5WordLanguage_eq, slice_groupWordLanguage_eq_true_iff]
+  rw [s5WordLanguage, slice_groupWordLanguage_eq_true_iff]
   change (List.ofFn fun i : Fin 1 => decodeGroupBlock encPermFive fun j : Fin 15 =>
     (fun _ : Fin 15 => true) ⟨i.val * 15 + j.val, by omega⟩).prod = 1
   rw [List.ofFn_succ, List.ofFn_zero, List.prod_cons, List.prod_nil, mul_one]
@@ -110,14 +109,13 @@ example : s5WordLanguage.slice 15 (fun _ => true) = true := by
     revert h0 h1 h2
     generalize (σ 0).val = a at hlt
     interval_cases a <;> decide
-  classical
-  simp [decodeGroupBlock, hnot]
+  exact Function.extend_apply' _ _ _ hnot
 
 /-- On `s5WordLanguage`, a single transposition `swap 0 1` is rejected, even with trailing bits
 (`n = 17`, `n % 15 = 2`) appended. -/
 example :
     s5WordLanguage.slice 17 (Fin.append (encPermFive (Equiv.swap 0 1)) ![true, false]) = false := by
-  rw [Bool.eq_false_iff, ne_eq, s5WordLanguage_eq, slice_groupWordLanguage_eq_true_iff]
+  rw [Bool.eq_false_iff, ne_eq, s5WordLanguage, slice_groupWordLanguage_eq_true_iff]
   change (List.ofFn fun i : Fin 1 => decodeGroupBlock encPermFive fun j : Fin 15 =>
     (Fin.append (encPermFive (Equiv.swap 0 1)) ![true, false])
       ⟨i.val * 15 + j.val, by omega⟩).prod ≠ 1
@@ -140,7 +138,7 @@ example :
 example :
     s5WordLanguage.slice 30
       (Fin.append (encPermFive (Equiv.swap 0 1)) (encPermFive (Equiv.swap 0 1))) = true := by
-  rw [s5WordLanguage_eq, slice_groupWordLanguage_eq_true_iff]
+  rw [s5WordLanguage, slice_groupWordLanguage_eq_true_iff]
   change (List.ofFn fun i : Fin 2 => decodeGroupBlock encPermFive fun j : Fin 15 =>
     (Fin.append (encPermFive (Equiv.swap 0 1)) (encPermFive (Equiv.swap 0 1)))
       ⟨i.val * 15 + j.val, by omega⟩).prod = 1
@@ -167,13 +165,13 @@ example :
 /-- On `s5WordLanguage`, short inputs (`n = 7 < 15` and `n = 0 < 15`) are accepted via the empty
 block product. -/
 example : s5WordLanguage.slice 7 (fun _ => true) = true := by
-  rw [s5WordLanguage_eq, slice_groupWordLanguage_eq_true_iff]
+  rw [s5WordLanguage, slice_groupWordLanguage_eq_true_iff]
   change (List.ofFn fun i : Fin 0 => decodeGroupBlock encPermFive fun j : Fin 15 =>
     (fun _ : Fin 15 => true) ⟨i.val * 15 + j.val, by omega⟩).prod = 1
   simp
 
 example : s5WordLanguage.slice 0 Fin.elim0 = true := by
-  rw [s5WordLanguage_eq, slice_groupWordLanguage_eq_true_iff]
+  rw [s5WordLanguage, slice_groupWordLanguage_eq_true_iff]
   simp
 
 end CslibFrontierTests.SelfReducibilityAmplification
