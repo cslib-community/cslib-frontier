@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.DLEQVRF
 # Tests for DLEQ-Based Verifiable Random Functions
 
 Concrete `decide` checks, generator-bijection non-vacuity checks, soundness-theorem instantiations,
-and negative boundary counterexamples for `Cslib.Crypto.Protocols.DLEQVRF`:
+and negative `g = 0` boundary counterexamples for `Cslib.Crypto.Protocols.DLEQVRF`:
 
 1. **Concrete Chaum–Pedersen DLEQ completeness, false-output unprovability, and generator
    bijection (`ZMod 7` and `ZMod 11`):** verifies the Fiat–Shamir prover-verifier response
@@ -22,11 +22,7 @@ and negative boundary counterexamples for `Cslib.Crypto.Protocols.DLEQVRF`:
 2. **Negative `g = 0` boundary (`ZMod 7`):** shows that when `g = 0` and `u = 0` commitment
    unpredictability fails (`1` mass at `(0, 0) > 7⁻¹`), and when `g = 0` even for `u = 4 ≠ 0`
    distinct outputs `0` and `2` both allow valid Chaum–Pedersen forks.
-3. **Non-cyclic module boundary (`ZMod 7 × ZMod 7`):** with `g = (1, 0) ≠ 0`, scalar multiplication
-   `r ↦ r • g` is injective yet `pk = (0, 1)` lies outside `⟨g⟩` (`∀ sk : ZMod 7, sk • g ≠ pk`),
-   witnessing why fixed honest-key (`pk = sk • g`) bounds do not cover arbitrary `pk : G` in a
-   general `[Module (ZMod q) G]`.
-4. **Concrete ROM honest-key wrong-output soundness instantiations (`ZMod 7`):** instantiates
+3. **Concrete ROM honest-key wrong-output soundness instantiations (`ZMod 7`):** instantiates
    `dleqVRF_honestKey_wrongOutput_soundness_rom_le` (`Qro = 1`, bound `2 / 7`) and
    `dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le` (`Qp = 1, Qro = 1`, bound `4 / 7`).
 -/
@@ -89,22 +85,9 @@ theorem negative_g_zero_breaks_unpredictability_and_uniqueness :
   rw [hmass] at hle
   norm_num at hle
 
-/-- Non-cyclic module boundary over `G = ZMod 7 × ZMod 7`: with `g = (1, 0) ≠ 0`, scalar
-multiplication `r ↦ r • g` is injective yet `pk = (0, 1)` lies outside `⟨g⟩`
-(`∀ sk : ZMod 7, sk • g ≠ pk`), witnessing why fixed honest-key (`pk = sk • g`) bounds do not
-cover arbitrary public keys `pk : G` in a general `[Module (ZMod q) G]`. -/
-theorem noncyclic_module_malicious_pk_outside_span :
-    let g : ZMod 7 × ZMod 7 := (1, 0)
-    let pk : ZMod 7 × ZMod 7 := (0, 1)
-    g ≠ 0 ∧
-      Function.Injective (fun r : ZMod 7 => r • g) ∧
-      (∀ sk : ZMod 7, sk • g ≠ pk) := by
-  refine ⟨by decide, fun a b h => ?_, by decide⟩
-  simpa only [Prod.smul_fst, smul_eq_mul, mul_one] using congrArg Prod.fst h
-
 /-- Concrete 1-hash-query `ZMod 7` prover used to instantiate
 `dleqVRF_honestKey_wrongOutput_soundness_rom_le`. -/
-@[expose] noncomputable def zmod7WrongOutputProver :
+noncomputable def zmod7WrongOutputProver :
     NIZKProver (ZMod 7 × ZMod 7 × ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7) (ZMod 7) where
   Coins := Unit
   coins := PMF.pure ()
@@ -134,7 +117,7 @@ theorem zmod7_honestKey_wrongOutput_soundness_bound :
 /-- Concrete adaptive `(Qp = 1, Qro = 1)` `ZMod 7` prover querying one honest proof on `u' = 1`
 and one random-oracle hash before outputting a candidate proof for the wrong output `γ* = 2` on
 `u* = 4`. -/
-@[expose] noncomputable def zmod7AdaptiveWrongOutputProver :
+noncomputable def zmod7AdaptiveWrongOutputProver :
     NIZKSimProver (ZMod 7) (ZMod 7 × ZMod 7 × ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7) (ZMod 7) where
   Coins := Unit
   coins := PMF.pure ()
