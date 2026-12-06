@@ -36,6 +36,8 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
   `2 ^ k` is polynomially bounded.
 * `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
 * `Cslib.BinaryField.exactOrder_polyTime`: a polynomial-time test with unary width and order.
+* `Cslib.BinaryField.computableInPolyTime_findPrimitiveCode`: primitive-modulus search with the
+  field cardinality supplied in unary.
 * `Cslib.BinaryField.pivotBasisOfWords`: compute a pivot basis from binary coordinate rows.
 -/
 
@@ -230,6 +232,14 @@ theorem exactOrder_polyTime {I : Type} {enc : I ↪ List Bool} {n d : I → ℕ}
     (hd : ComputableInPolyTime d enc encUnary) (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun i => exactOrder (n i) (tab i) (d i) (w i)) enc encBool := by
   unfold exactOrder
+  fun_prop
+
+attribute [local fun_prop] computableInPolyTime_bits_unary exactOrder_polyTime in
+/-- Finding a primitive modulus is polynomial in the unary cardinality. The result is an optional
+unary code, bounded by twice the cardinality. -/
+theorem computableInPolyTime_findPrimitiveCode :
+    ComputableInPolyTime findPrimitiveCode encUnary (encOption encUnary) := by
+  unfold findPrimitiveCode
   fun_prop
 
 /-! ### Pivot bases from coordinate words -/
