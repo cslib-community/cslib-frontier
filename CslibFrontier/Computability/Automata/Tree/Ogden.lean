@@ -514,7 +514,7 @@ private theorem markedCount_le_geometricBound (t : MarkedRTree A) (n : ℕ)
               · split_ifs <;> omega
               · exact hle _
           _ = 1 + A.rank f * geometricBound A.maxRank n' := by
-              simp [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+              rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
           _ ≤ 1 + A.maxRank * geometricBound A.maxRank n' := by
               gcongr
               exact A.rank_le_maxRank f
