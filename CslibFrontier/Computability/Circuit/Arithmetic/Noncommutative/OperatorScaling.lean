@@ -69,7 +69,8 @@ Garg–Gurvits–Oliveira–Wigderson deterministic polynomial-time `ncRANK` alg
   2.20]): given an explicit small-norm nonnegative-integer blow-up witness `D`, prove
   `((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` and
   `((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)` with the blow-up dimension cancelling;
-  the unconditional theorems constructing `D` from `¬ IsRankDecreasing A 1` remain open.
+  constructing `D` from `¬ IsRankDecreasing A 1` to obtain unconditional Theorems 2.18 & 2.20
+  is tracked in #11594.
 
 ## Design note
 
@@ -567,8 +568,8 @@ private theorem posDef_cpOp_of_kron_det_ne {m n d : ℕ} (hd : 1 ≤ d)
 /-- Conditional step (not [GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.18, pp. 26–27]):
 given an explicit small-norm nonnegative-integer blow-up witness
 `D : Fin m → Matrix (Fin d) (Fin d) ℕ` (`d ≥ 1`) with `det (∑ i, D i ⊗ₖ A i) ≠ 0`, proves
-`((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` with `d` cancelling. The unconditional Theorem 2.18
-(constructing `D` from `¬ IsRankDecreasing A 1`) remains open. -/
+`((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` with `d` cancelling. Constructing `D` from
+`¬ IsRankDecreasing A 1` for the unconditional Theorem 2.18 is tracked in #11594. -/
 theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (D : Fin m → Matrix (Fin d) (Fin d) ℕ)
@@ -662,8 +663,8 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
 
 /-- Conditional step (not [GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.20, p. 28]):
 given an explicit small-norm nonnegative-integer blow-up witness `D` and entry bound `M`, proves
-`((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)`. The unconditional Theorem 2.20
-(constructing `D` from `¬ IsRankDecreasing A 1`) remains open. -/
+`((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)`. Constructing `D` from
+`¬ IsRankDecreasing A 1` for the unconditional Theorem 2.20 is tracked in #11594. -/
 theorem inv_pow_le_capacity_rightNorm_of_blowup {m n d M : ℕ}
     (hn : 1 ≤ n) (hd : 1 ≤ d)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)

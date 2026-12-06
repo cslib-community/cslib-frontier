@@ -58,5 +58,6 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
     Algorithm G convergence to dsDist < γ within t steps when \
     exp (-t * γ / 6) < capacity (rightNorm A) (Theorems 2.14 & 5.3). Unconditional capacity \
     lower bounds from ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20, requiring blow-up \
-    existence from ncRANK shrunk-subspace duality), finite-precision bit-complexity rounding, \
-    and the end-to-end polynomial-time decision algorithm remain open outside this entry."
+    existence from ncRANK shrunk-subspace duality) are tracked in #11594; finite-precision \
+    bit-complexity rounding and the end-to-end polynomial-time decision algorithm are outside \
+    this entry."
