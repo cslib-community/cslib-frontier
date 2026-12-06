@@ -4,8 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 
 /-! Finite storage at negative heads, blank gaps, input boundaries, and stateful oracle calls. -/
 
@@ -74,7 +73,7 @@ private def query (_ : Unit) (word : List Bool) :
     OracleComp (fun _ : Request => List Bool) (List Bool) := OracleComp.query (false, word)
 
 private def record (request : Request) : StateT (List Request) Id (List Bool) :=
-  modifyGet fun history => (if request.1 then [true] else [false, true], history ++ [request])
+  modifyGet fun history => (if request.1 then [true] else [false, true, true], history ++ [request])
 
 -- Both live instructions perform their choice effect, even though the branches agree. The
 -- query occurs between them; extra halted iterations perform neither choice nor query effects.
@@ -87,6 +86,15 @@ example (fuel : ℕ) (input : List Bool) :
     readHead.finiteRunFrom choose query fuel (FiniteConfig.init false input) =
       MultiTapeMachine.run readHead choose query fuel input :=
   finiteRunFrom_init readHead choose query fuel input
+
+-- The two-step run reads the reply's first symbol even if finite storage drops its third.
+example : (OracleComp.interpret record
+    (readHead.finiteRunFrom (fun choices => choices <$> pure true)
+      (fun op word => List.take 2 <$> query op word) 2
+      (FiniteConfig.init readHead.initial []))).run [] =
+      ([false], [(false, [])]) := by
+  rw [MultiTapePTM.finiteRunFrom_take_init readHead (pure true) query 2 []]
+  rfl
 
 private def counter (_ : Unit) : StateT ℕ ProbComp ℕ :=
   modifyGet fun count => (count, count + 1)
