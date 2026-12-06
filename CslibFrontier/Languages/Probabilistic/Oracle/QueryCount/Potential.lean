@@ -12,7 +12,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 /-!
 # Potential-bounded external query accounting for stateful `OracleComp` handlers
 
-Reusable potential induction principle `Cslib.ProbOracleComp.isQueryBounded_run_interpret_of_potential`
+Reusable potential induction principle
+`Cslib.ProbOracleComp.isQueryBounded_run_interpret_of_potential`
 bounding the total number of external queries emitted by `OracleComp.interpret` under a stateful
 handler `handler` equipped with a state potential `rem : σ → ℕ`.
 
