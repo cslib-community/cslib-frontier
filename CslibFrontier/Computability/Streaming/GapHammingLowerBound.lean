@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Streaming.Basic
 public import CslibFrontier.Computability.Streaming.Frequency
+public import CslibFrontier.Computability.Streaming.GraphStream
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Computability.Streaming.GraphStream
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.Concentration
@@ -891,7 +891,12 @@ theorem oneWay_gapHamming_lower_bound_one_third {N b : ℕ}
 
 /-! ### Part 3: Woodruff's reduction from `GHD_N` to `F₀` and all `F_k` (`k ≠ 1`) -/
 
-private theorem freqMoment_graphStream_sep {N k : ℕ} {ε g : ℝ} (hk : k ≠ 1) (hε0 : 0 ≤ ε)
+/-- **Woodruff's threshold separation on concatenated graph streams** [Woodruff2004]: for `k ≠ 1`,
+`0 ≤ ε < 1`, and `3 * ε * N < 2 * (1 - ε) * g`, any `(1 ± ε)`-approximation `ans` to
+`freqMoment k (graphStream u ++ graphStream v)` separates `hammingDist u v ≤ N / 2 - g` (accepted
+as `true`) from `N / 2 + g ≤ hammingDist u v` (rejected as `false`) around `(3 / 2) * N` (`k = 0`)
+or `((2 ^ k + 2) / 2) * N` (`k ≥ 2`). -/
+theorem freqMoment_graphStream_sep {N k : ℕ} {ε g : ℝ} (hk : k ≠ 1) (hε0 : 0 ≤ ε)
     (hε1 : ε < 1) (hgap : 3 * ε * N < 2 * (1 - ε) * g) (u v : BitString N) (ans : ℝ)
     (hans : |ans - freqMoment k (graphStream u ++ graphStream v)| ≤
       ε * freqMoment k (graphStream u ++ graphStream v)) :
@@ -1020,6 +1025,23 @@ theorem solvesOneWayGapHamming_of_solves_freqMoment {σ : Type*} {N b k : ℕ} {
     fun u v hbig => hprob_le u v false fun ans hans =>
       (freqMoment_graphStream_sep hk hε0 hε1 hgap u v ans hans).2 hbig⟩
 
+/-- When `0 < N`, `0 ≤ ε`, and `9 * ε ^ 2 * N < 1`, we automatically have `ε < 1` and the
+Woodruff gap-separation condition `3 * ε * N < 2 * (1 - ε) * √N` at gap `g = √N`. -/
+theorem gap_sep_of_nine_mul_sq_lt_one {N : ℕ} {ε : ℝ}
+    (hNpos : 0 < N) (hε0 : 0 ≤ ε) (hNε : 9 * ε ^ 2 * N < 1) :
+    ε < 1 ∧ 3 * ε * N < 2 * (1 - ε) * Real.sqrt N := by
+  have hNR : (1 : ℝ) ≤ N := Nat.one_le_cast.2 hNpos
+  have h9ε2 : 9 * ε ^ 2 < 1 := by nlinarith [sq_nonneg ε]
+  have hε_lt : ε < 1 / 3 := by nlinarith
+  have h1 : 3 * ε * (N : ℝ) < Real.sqrt N := by
+    have hsq : (3 * ε * (N : ℝ)) ^ 2 < (Real.sqrt N) ^ 2 := by
+      rw [Real.sq_sqrt (by linarith)]
+      have : (3 * ε * (N : ℝ)) ^ 2 = (9 * ε ^ 2 * (N : ℝ)) * (N : ℝ) := by ring
+      rw [this]
+      nlinarith
+    nlinarith [Real.sqrt_nonneg N]
+  exact ⟨by linarith, by nlinarith [Real.sqrt_nonneg N]⟩
+
 private theorem le_of_approx_freqMoment_one_third {σ : Type*} {N b k : ℕ} {ε : ℝ}
     (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hNε : 9 * ε ^ 2 * N < 1)
     (μ : Randomized σ (Fin N × Bool) ℝ)
@@ -1028,24 +1050,13 @@ private theorem le_of_approx_freqMoment_one_third {σ : Type*} {N b k : ℕ} {ε
     N ≤ 7056 * b + 21312 := by
   rcases Nat.eq_zero_or_pos N with rfl | hNpos
   · omega
-  have hNR : (1 : ℝ) ≤ N := Nat.one_le_cast.2 hNpos
-  have h9ε2 : 9 * ε ^ 2 < 1 := by nlinarith [sq_nonneg ε]
-  have hε_lt : ε < 1 / 3 := by nlinarith
-  have hsep : 3 * ε * N < 2 * (1 - ε) * Real.sqrt N := by
-    have h1 : 3 * ε * (N : ℝ) < Real.sqrt N := by
-      have hsq : (3 * ε * (N : ℝ)) ^ 2 < (Real.sqrt N) ^ 2 := by
-        rw [Real.sq_sqrt (by linarith)]
-        have : (3 * ε * (N : ℝ)) ^ 2 = (9 * ε ^ 2 * (N : ℝ)) * (N : ℝ) := by ring
-        rw [this]
-        nlinarith
-      nlinarith [Real.sqrt_nonneg N]
-    nlinarith [Real.sqrt_nonneg N]
+  obtain ⟨hε1, hsep⟩ := gap_sep_of_nine_mul_sq_lt_one hNpos hε0 hNε
   obtain ⟨ν, hν⟩ :=
-    solvesOneWayGapHamming_of_solves_freqMoment hk hε0 (by linarith) hsep μ hμ hspace
+    solvesOneWayGapHamming_of_solves_freqMoment hk hε0 hε1 hsep μ hμ hspace
   exact oneWay_gapHamming_lower_bound_one_third ν hν
 
 /-- Embed `Fin N × Bool` into `Fin M` whenever `2 * N ≤ M`. -/
-private def pairBoolEmbedding {N M : ℕ} (hNM : 2 * N ≤ M) : Fin N × Bool ↪ Fin M where
+def pairBoolEmbedding {N M : ℕ} (hNM : 2 * N ≤ M) : Fin N × Bool ↪ Fin M where
   toFun p := ⟨2 * p.1.val + if p.2 then 1 else 0, by cases p.2 <;> simp <;> omega⟩
   inj' := by
     rintro ⟨⟨a, ha⟩, ba⟩ ⟨⟨c, hc⟩, bc⟩ h
@@ -1079,7 +1090,9 @@ theorem le_of_approx_freqMoment_fin_one_third {σ : Type*} {M N b k : ℕ} {ε :
       e id
   exact le_of_approx_freqMoment_one_third hk hε0 hNε μ' hμ' hspace'
 
-private theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
+/-- Floor-scaling step turning a linear lower bound `N ≤ B` for every `N` with `2 * N ≤ M` and
+`9 * ε ^ 2 * N < 1` into `1 / (10 * ε ^ 2) ≤ B + 1` whenever `1 / (5 * ε ^ 2) ≤ M`. -/
+theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
     (hε0 : 0 < ε) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
     (hbound : ∀ N : ℕ, 2 * N ≤ M → 9 * ε ^ 2 * (N : ℝ) < 1 → N ≤ B) :
     1 / (10 * ε ^ 2) ≤ (B : ℝ) + 1 := by
