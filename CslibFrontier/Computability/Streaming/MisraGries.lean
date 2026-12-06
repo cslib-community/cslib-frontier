@@ -208,6 +208,8 @@ stream of `m` items, the estimate `f̂_a` of the frequency `f_a` of `a` satisfie
 theorem mul_count_sub_run_add_card_le (s : List α) (a : α) :
     (k + 1) * (s.count a - (misraGries k).run s a) +
       Multiset.card ((misraGries k).state s) ≤ s.length := by
+  change (k + 1) * (s.count a - ((misraGries k).state s).count a) +
+    Multiset.card ((misraGries k).state s) ≤ s.length
   simpa only [Multiset.coe_count, Multiset.coe_card] using
     (isSummary_state (k := k) s).mul_count_sub_add_card_le a
 
