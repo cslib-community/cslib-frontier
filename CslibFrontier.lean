@@ -4626,6 +4626,7 @@ public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Source
+public import CslibFrontier.Probability.JohnsonLindenstraussLowerBound
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Cheeger
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
 public import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
@@ -9963,6 +9964,7 @@ public import CslibFrontier.Probability.HashIsolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Connectivity
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
+public import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
 public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 public import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
