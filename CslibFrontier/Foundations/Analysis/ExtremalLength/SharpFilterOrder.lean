@@ -19,17 +19,20 @@ The two-slit ring with plates `[0, κ ^ 2]` and `[1, ∞]` has capacity
 
   `twoSlitCap (κ ^ 2) = agmModulus κ = 2 * agm 1 κ / agm 1 κ'`,   `κ' = sqrt (1 - κ ^ 2)`,
 
-for `0 < κ < 1` (`Complex.twoSlitCap_sq_eq_agmModulus`). Through Gauss's formula
-`K(κ) = π / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], which is not formalized here, the right side
-is `2 K(κ) / K'(κ)`. No elliptic integral is defined in the library.
+for `0 ≤ κ < 1` (`Complex.twoSlitCap_sq_eq_agmModulus`; both sides are `0` at `κ = 0`). Through
+Gauss's formula `K(κ) = π / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], which is not formalized here,
+the right side is `2 K(κ) / K'(κ)`. No elliptic integral is defined in the library.
 
 Combined with the reduction of a filter to two-slit rings
 (`Complex.twoSlitCap_le_mul_of_meetsGainSpec`), this gives the sharp form of the minimum-order
 bound of #10482, milestone 6 (`Complex.agmModulus_div_le_of_meetsGainSpec`): a real-rational
-transfer function of degree at most `d` meeting the gain specification with band edges `wp < ws`,
-passband ratio `L` and stopband ratio `M` has
+transfer function `P / Q` meeting the gain specification with band edges `wp`, `ws`, passband ratio
+`L` and stopband ratio `M` has
 
-  `agmModulus k / agmModulus k₁ ≤ d`,   `k = wp / ws`,   `k₁ = sqrt ((L - 1) / (M - 1))`.
+  `agmModulus k / agmModulus k₁ ≤ deg Q`,   `k = wp / ws`,   `k₁ = sqrt ((L - 1) / (M - 1))`.
+
+Such a `P / Q` is proper (`Complex.MeetsGainSpec.natDegree_le`) and has `wp < ws`, so `deg Q` is
+its order.
 
 Under Gauss's formula this is the classical degree bound `d ≥ K(k) K'(k₁) / (K'(k) K(k₁))` for
 elliptic filters, here proved for every real-rational `H` and without a stability hypothesis.
@@ -38,9 +41,10 @@ That the bound is attained (Zolotarev, Cauer) is not proved here.
 ## Proof
 
 Write `C κ = twoSlitCap (κ ^ 2)`, `up t = 2 sqrt t / (1 + t)` and `down κ = (1 - κ') / (1 + κ')`,
-so that `up (down κ) = κ`. Main has the Landen step in one direction, `C (up t) ≤ 2 C t`
-(`Complex.twoSlitCap_le_two_mul`), and the exact equation `agmModulus (up t) = 2 agmModulus t`
-(`NNReal.agmModulus_landen_up`). So the ratio `C / agmModulus` does not increase along `up`:
+so that `up (down κ) = κ`. The Landen step holds in one direction, `C (up t) ≤ 2 C t`
+(`Complex.twoSlitCap_le_two_mul`), and the AGM modulus satisfies the exact equation
+`agmModulus (up t) = 2 agmModulus t` (`NNReal.agmModulus_landen_up`). So the ratio
+`C / agmModulus` does not increase along `up`:
 
 * **lower bound:** `C κ ≥ C (upⁿ κ) / 2ⁿ`, and the semicircle bound at `upⁿ κ → 1` divided by
   `agmModulus (upⁿ κ) = 2ⁿ agmModulus κ` tends to `1` (`NNReal.tendsto_semicircle_div_agmModulus`);
@@ -52,8 +56,8 @@ The iterates converge geometrically: `1 - up t ≤ (1 - t) ^ 2` and `down κ ≤
 
 ## Main results
 
-* `Complex.twoSlitCap_sq_eq_agmModulus`: `twoSlitCap (κ ^ 2) = agmModulus κ` for `0 < κ < 1`.
-* `Complex.agmModulus_div_le_of_meetsGainSpec`: the sharp minimum-order bound.
+* `Complex.twoSlitCap_sq_eq_agmModulus`: `twoSlitCap (κ ^ 2) = agmModulus κ` for `κ < 1`.
+* `Complex.agmModulus_div_le_of_meetsGainSpec`: the minimum-order bound in `agmModulus` form.
 
 ## References
 
@@ -109,7 +113,6 @@ private theorem landenDown_bounds {κ : ℝ≥0} (h0 : 0 < κ) (h1 : κ < 1) :
     push_cast; ring
   have hc0 : 0 ≤ c := NNReal.coe_nonneg _
   have hκ0 : (0 : ℝ) < κ := by exact_mod_cast h0
-  have hκ1 : (κ : ℝ) < 1 := by exact_mod_cast h1
   have hc1 : c < 1 := by nlinarith
   have hd : (landenDown κ : ℝ) = (1 - c) / (1 + c) := by
     rw [landenDown, NNReal.coe_div, NNReal.coe_sub (NNReal.sqrt_le_one.mpr tsub_le_self),
@@ -119,8 +122,8 @@ private theorem landenDown_bounds {κ : ℝ≥0} (h0 : 0 < κ) (h1 : κ < 1) :
       nlinarith]
     field_simp
   refine ⟨NNReal.coe_pos.mp (by rw [hd]; exact div_pos (by linarith) (by linarith)), ?_, ?_⟩
-  · rw [hd, div_le_iff₀ (by linarith)]
-    nlinarith [mul_nonneg (sub_nonneg.mpr hc1.le) hc0]
+  · rw [hdsq]
+    exact pow_le_pow_left₀ (by positivity) (div_le_self hκ0.le (by linarith)) 2
   · apply NNReal.eq
     have hsq : √(landenDown κ : ℝ) = κ / (1 + c) := by
       rw [hdsq, Real.sqrt_sq (by positivity)]
@@ -275,41 +278,63 @@ private theorem agmModulus_le_toReal_twoSlitCap {κ : ℝ≥0} (h0 : 0 < κ) (h1
       ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat]
     exact ENNReal.div_le_of_le_mul (by rw [mul_comm (twoSlitCap _)]; exact hb.trans hC)
 
-/-- **The capacity of the two-slit ring is the AGM modulus.** For `0 < κ < 1`, the condenser with
+/-- The degenerate two-slit ring with inner plate `{0}` has capacity `0`: it is at most
+`2 π / log (1 / t)` for every `0 < t < 1`. -/
+private theorem twoSlitCap_zero : twoSlitCap 0 = 0 := by
+  have hlim : Tendsto (fun n : ℕ => ENNReal.ofReal (2 * π / n)) atTop (𝓝 0) := by
+    simpa only [ENNReal.ofReal_zero] using
+      ENNReal.tendsto_ofReal (tendsto_const_div_atTop_nhds_zero_nat (2 * π))
+  refine le_antisymm (ge_of_tendsto hlim ?_) zero_le
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  have h := condenserCap_twoSlit_le (Real.exp_pos (-n))
+    (Real.exp_lt_one_iff.mpr (neg_neg_of_pos (Nat.cast_pos.mpr hn)))
+  rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp] at h
+  exact (twoSlitCap_mono (by positivity)).trans h
+
+/-- **The capacity of the two-slit ring is the AGM modulus.** For `0 ≤ κ < 1`, the condenser with
 plates `[0, κ ^ 2]` and `[1, ∞]` on the real axis has capacity
 `agmModulus κ = 2 * agm 1 κ / agm 1 (sqrt (1 - κ ^ 2))`, which is `2 K(κ) / K'(κ)` under Gauss's
-formula [DLMF, eq. 19.8.5][DLMF] (not formalized here). -/
-theorem twoSlitCap_sq_eq_agmModulus {κ : ℝ≥0} (h0 : 0 < κ) (h1 : κ < 1) :
+formula [DLMF, eq. 19.8.5][DLMF] (not formalized here). At `κ = 0` both sides are `0`. -/
+theorem twoSlitCap_sq_eq_agmModulus {κ : ℝ≥0} (h1 : κ < 1) :
     twoSlitCap ((κ : ℝ) ^ 2) = (agmModulus κ : ℝ≥0∞) := by
+  rcases eq_zero_or_pos κ with rfl | h0
+  · simp [twoSlitCap_zero, NNReal.agmModulus, NNReal.agm_zero_right]
   have hfin : twoSlitCap ((κ : ℝ) ^ 2) ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.ofReal_ne_top (twoSlitCap_le_ofReal_annulus h0 h1 0)
   rw [← ENNReal.ofReal_toReal hfin, ← ENNReal.ofReal_coe_nnreal]
   exact congrArg ENNReal.ofReal (le_antisymm (toReal_twoSlitCap_le_agmModulus h0 h1)
     (agmModulus_le_toReal_twoSlitCap h0 h1))
 
-/-- **The sharp minimum-order bound for filters** (#10482, milestone 6). If a real-rational
-`P / Q` with `P` and `Q` of degree at most `d` meets the gain specification with reference level
-`c > 0`, band edges `0 < wp < ws`, passband ratio `L > 1` and stopband ratio `M > L`, then
+/-- **Minimum-order bound for filters** (#10482, milestone 6). If a real-rational `P / Q` meets
+the gain specification with reference level `c > 0`, band edges `0 ≤ wp` and `ws`, passband ratio
+`L > 1` and stopband ratio `M > L`, then
 
-  `agmModulus k / agmModulus k₁ ≤ d`,   `k = wp / ws`,   `k₁ = sqrt ((L - 1) / (M - 1))`.
+  `agmModulus k / agmModulus k₁ ≤ deg Q`,   `k = wp / ws`,   `k₁ = sqrt ((L - 1) / (M - 1))`.
 
-With `L = 1 + ε ^ 2` and `M = A ^ 2`, `k₁ = ε / sqrt (A ^ 2 - 1)`. Under Gauss's formula
-`agmModulus κ = 2 K(κ) / K'(κ)` [DLMF, eq. 19.8.5][DLMF] this is the classical degree bound
-`d ≥ K(k) K'(k₁) / (K'(k) K(k₁))` of elliptic filters; the elliptic integral `K` is not defined
-in the library, so the bound is stated with `agmModulus`. It holds for every real-rational
-transfer function, stable or not. -/
-theorem agmModulus_div_le_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d : ℕ}
-    (h : MeetsGainSpec P Q wp ws L M c) (hc : 0 < c) (hwp : 0 < wp) (hws : wp < ws)
-    (hL : 1 < L) (hLM : L < M) (hP : P.natDegree ≤ d) (hQ : Q.natDegree ≤ d) :
+The specification forces `wp < ws` and `deg P ≤ deg Q` (`MeetsGainSpec.natDegree_le`), so `deg Q`
+is the order of the filter. With `L = 1 + ε ^ 2` and `M = A ^ 2`, `k₁ = ε / sqrt (A ^ 2 - 1)`.
+Under Gauss's formula `agmModulus κ = 2 K(κ) / K'(κ)` [DLMF, eq. 19.8.5][DLMF] this is the
+classical degree bound `deg Q ≥ K(k) K'(k₁) / (K'(k) K(k₁))` of elliptic filters; the elliptic
+integral `K` is not defined in the library, so the bound is stated with `agmModulus`. It holds for
+every real-rational transfer function, stable or not. That elliptic filters attain it (Zolotarev,
+Cauer) is not proved here. -/
+theorem agmModulus_div_le_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ}
+    (h : MeetsGainSpec P Q wp ws L M c) (hc : 0 < c) (hwp : 0 ≤ wp) (hL : 1 < L) (hLM : L < M) :
     (agmModulus (wp / ws).toNNReal : ℝ) /
-      agmModulus (NNReal.sqrt ((L - 1) / (M - 1)).toNNReal) ≤ d := by
-  have hws0 : 0 < ws := hwp.trans hws
-  have hk : (((wp / ws).toNNReal : ℝ)) = wp / ws := Real.coe_toNNReal _ (by positivity)
+      agmModulus (NNReal.sqrt ((L - 1) / (M - 1)).toNNReal) ≤ Q.natDegree := by
+  have hws : wp < ws := by
+    by_contra hle
+    rw [not_lt] at hle
+    obtain ⟨-, h1, h2⟩ := h.pass (max 0 ws) ⟨le_max_left _ _, max_le hwp hle⟩
+    have h3 := (h.stop (max 0 ws) (le_max_right _ _)).2
+    have := div_lt_div_of_pos_left hc (by linarith) hLM
+    linarith
+  have hws0 : 0 < ws := hwp.trans_lt hws
+  have hk : (((wp / ws).toNNReal : ℝ)) = wp / ws := Real.coe_toNNReal _ (div_nonneg hwp hws0.le)
   have hr0 : 0 < (L - 1) / (M - 1) := div_pos (by linarith) (by linarith)
   have hr1 : (L - 1) / (M - 1) < 1 := (div_lt_one (by linarith)).mpr (by linarith)
   have hk1 : ((NNReal.sqrt ((L - 1) / (M - 1)).toNNReal : ℝ)) ^ 2 = (L - 1) / (M - 1) := by
     rw [Real.coe_sqrt, Real.sq_sqrt (NNReal.coe_nonneg _), Real.coe_toNNReal _ hr0.le]
-  have h0 : 0 < (wp / ws).toNNReal := Real.toNNReal_pos.mpr (by positivity)
   have h1 : (wp / ws).toNNReal < 1 := by
     rw [← NNReal.coe_lt_coe, hk, NNReal.coe_one, div_lt_one hws0]
     exact hws
@@ -319,10 +344,11 @@ theorem agmModulus_div_le_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d
     rw [← NNReal.sqrt_one, NNReal.sqrt_lt_sqrt, ← NNReal.coe_lt_coe, Real.coe_toNNReal _ hr0.le,
       NNReal.coe_one]
     exact hr1
-  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp.le hws0 (by linarith) hLM hP hQ
-  rw [← hk, ← hk1, twoSlitCap_sq_eq_agmModulus h0 h1, twoSlitCap_sq_eq_agmModulus h0' h1'] at hcap
+  have hcap := twoSlitCap_le_mul_of_meetsGainSpec h hc hwp hws0 (by linarith) hLM
+    h.natDegree_le le_rfl
+  rw [← hk, ← hk1, twoSlitCap_sq_eq_agmModulus h1, twoSlitCap_sq_eq_agmModulus h1'] at hcap
   have hle : agmModulus (wp / ws).toNNReal ≤
-      (d : ℝ≥0) * agmModulus (NNReal.sqrt ((L - 1) / (M - 1)).toNNReal) := by
+      (Q.natDegree : ℝ≥0) * agmModulus (NNReal.sqrt ((L - 1) / (M - 1)).toNNReal) := by
     exact_mod_cast hcap
   rw [div_le_iff₀ (by exact_mod_cast agmModulus_pos h0' h1')]
   exact_mod_cast hle
