@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Linear
-public import Mathlib.LinearAlgebra.Matrix.ToLin
+public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.BitString.AffineSubspace
+import Mathlib.LinearAlgebra.Matrix.ToLin
 
 /-!
 # The matrices of an affine netlist
 
 A netlist that is affine by structure (`Cslib.Digital.Netlist.isAffine`) has the step map
-`x ↦ A u + C x + b` over `𝔽₂` (`Cslib.Digital.Netlist.step_eq_mulVec`), with `b` the step from
+`u, x ↦ A u + C x + b` over `𝔽₂` (`Cslib.Digital.Netlist.step_eq_mulVec`), with `b` the step from
 the zero inputs and state, and the columns of `A` and `C` the changes of the step from `b` at
 the basis vectors: the coefficients are determined by the values of the step map at zero and at
 the `inputs + regs` basis vectors. For a netlist that is linear by structure, `b = 0`. The
@@ -68,8 +69,6 @@ theorem step_eq_mulVec (h : N.isAffine = true) (u : BitString N.inputs)
   rw [hC, hB, LinearMap.toMatrix'_mulVec, LinearMap.toMatrix'_mulVec, LinearMap.comp_apply,
     LinearMap.comp_apply, LinearMap.inl_apply, LinearMap.inr_apply, ← map_add, hux,
     BitString.IsAffine.linearMap_apply]
-  funext i
-  change N.step u x i = N.step u x i + N.step 0 0 i + N.step 0 0 i
-  cases N.step u x i <;> cases N.step 0 0 i <;> rfl
+  exact (BitString.add_cancel_right _ _).symm
 
 end Cslib.Digital.Netlist
