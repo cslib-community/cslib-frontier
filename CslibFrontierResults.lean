@@ -218,6 +218,7 @@ import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable
 import CslibFrontierResults.Entries.SparseObstruction
 import CslibFrontierResults.Entries.ODonnellLevelK
+import CslibFrontierResults.Entries.AdaptiveLinearStorage
 import CslibFrontierResults.Entries.ODonnellBiasedFourier
 import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity
 import CslibFrontierResults.Entries.BimatrixNashHardness
