@@ -27,8 +27,8 @@ definitions:
 * Exact `DecoderCorrectWithError (toyBinaryDecoder 3) 0 (1 / 8)` over `Fin 3 → ZMod 2`, giving
   concrete `Game.SuccWithin` setup correctness for `commonMatrixFuzzyExtractor`.
 * Single-enrollment transfer from weak reusability under a `0`-query predicate via
-  `indistinguishableWithin_of_weakReuse_of_reduction_within` and
-  `WeakReuseAdversary.isQueryBounded_ofDistinguisher` (including a 1-query rejection witness).
+  `indistinguishableWithin_of_weakReuse_of_reduction_within` and `isQueryBounded_ofDistinguisher`
+  (including a 1-query rejection witness).
 * Non-vacuous concrete adversary-executing separations over `ZMod 2`:
   non-strong-reusability (`not_strongReuseWithin_commonMatrix_of_attack` at `1 / 4 < 3 / 8` under
   an explicit 1-query behavioral `IsQueryBounded` predicate with both acceptance and rejection
