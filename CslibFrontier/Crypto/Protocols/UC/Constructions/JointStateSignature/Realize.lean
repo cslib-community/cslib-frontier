@@ -172,10 +172,8 @@ multi-session signature functionality. A simulator is strict polynomial time ove
 port `jucIdealNetPort m`; nothing else is asked of it or of the environment. -/
 @[expose] def jucSigTarget (m : ℕ) [NeZero m] (Q R : Type) :
     Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
-      (SubSessionBackdoor (Fin m) SigBackQ) SigBackR Q R where
-  network := jucIdealNetPort m
-  adversary _ := True
-  tester _ _ _ := True
+      (SubSessionBackdoor (Fin m) SigBackQ) SigBackR Q R :=
+  Computational.Profile.all (jucIdealNetPort m)
 
 /-- Library construction (not the cited theorem, which is stated in another model): the simulator
 `jucSigSim m` itself is a witness that the joint-state signature protocol `jucSigProtocol m`
