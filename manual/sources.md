@@ -1185,6 +1185,17 @@ Gabriel Bracha and Sam Toueg.
 *Journal of the ACM* 32(4), 824–840, 1985. https://doi.org/10.1145/4221.214134 . Bibliographic metadata checked via secondary indexes on 2026-11-21 UTC; the full journal text was not inspected, so no numbered section or theorem locator is asserted.
 Cited by [AsyncByzantine/Basic.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Basic.lean), [AsyncByzantine/Impossibility.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Impossibility.lean) and [AsyncByzantine/Bracha.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Bracha.lean) for the asynchronous authenticated Byzantine message-passing model and the `n > 3t` resilience threshold.
 
+<a id="brandstadtdragannicolai97"></a>
+## brandstadtdragannicolai97
+
+Andreas Brandstädt, Feodor F. Dragan and Falk Nicolai.
+“LexBFS-orderings and powers of chordal graphs.”
+*Discrete Mathematics* 171(1–3), 27–42, 1997. https://doi.org/10.1016/S0012-365X(96)00070-2 . [Author-hosted published paper](https://www.cs.kent.edu/~dragan/LBFS-ChG.pdf).
+Read on 2026-12-03: p. 29 (perfect elimination order definition and LexBFS procedure) and pp. 29–30 (property (P₁) and Lemma 2.1(1–2)).
+The Lean search returns visiting order, reversing the paper's numbering from `n` down to `1`; its equal-length Boolean labels record adjacency to every visited vertex with the earliest bit most significant.
+The four-point predicate uses the corresponding reversed inequalities.
+The recognition theorem is for the finite subgraph induced by a distinct input list; no running-time bound is asserted here.
+
 <a id="bregman73"></a>
 ## bregman73
 
@@ -6155,6 +6166,14 @@ John Rompel.
 Robert W. Rosenthal.
 *A Class of Games Possessing Pure-Strategy Nash Equilibria*.
 International Journal of Game Theory 2(1), 65–67, 1973. https://doi.org/10.1007/BF01737559 . Bibliographic metadata checked on 2026-11-07; the potential-function theorem is attributed as cited in Monderer–Shapley, Theorem 3.1.
+
+<a id="rosetarjanlueker76"></a>
+## rosetarjanlueker76
+
+Donald J. Rose, R. Endre Tarjan and George S. Lueker.
+“Algorithmic Aspects of Vertex Elimination on Graphs.”
+*SIAM Journal on Computing* 5(2), 266–283, 1976. https://doi.org/10.1137/0205021 . The original article was not inspected; the LexBFS procedure, elimination-order conclusion and attribution were checked in [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), p. 29.
+The Lean implementation and proof use that paper's procedure and property (P₁), rather than the linear-time partition-refinement implementation.
 
 <a id="roth82"></a>
 ## roth82
