@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
@@ -63,9 +62,11 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
 
 ## Reading of the source
 
-* As in `TwoBlock.lean`: Definition 6.1 read with `≤` (`ProbOracleComp.LipschitzAt`), and at
-  positive distance the bound `3 / 2` gives the printed strict inequality with `K = 2`; the
-  interpreter `Debate.run` on a grid; the constants `Params.figure1`.
+* As in `TwoBlock.lean`: Definition 6.1 is stated with `≤` (`ProbOracleComp.LipschitzAt`). At
+  positive distance the bound `3 / 2` gives the printed strict inequality with `K = 2`. The
+  protocol is the interpreter `Debate.run` on a grid, with the constants `Params.figure1`; the
+  transfer of the attack to Figure 1 with real-valued claims is an informal argument, given at the
+  headline, and no bridge is proved.
 * The step index is the query's first component, `SignedQuery = ℕ × _`. The source's oracle has
   addresses of one length `l`; a recoding of the payloads into a fixed width with the index
   padded preserves the argument.
@@ -81,6 +82,8 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
 
 * `Cslib.Interactive.Debate.signedMachine`, `Cslib.Interactive.Debate.signedOracle`: the machine
   and its oracle.
+* `Cslib.Interactive.Debate.signedAnswer`: the probability with which `signedOracle` answers the
+  final query `(X, U, V)` `true`.
 
 ## Main results
 
@@ -90,7 +93,8 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
   probability exactly `1 / 4` and satisfies Definition 6.1 with constant `3 / 2`, a proved upper
   bound, non-strictly.
 * `Cslib.Interactive.Debate.not_sound_figure1_two_of_lipschitzAt_run_signedMachine`: with the
-  constants of Figure 1 for `K = 2` and `m ≥ 1201`, the protocol is not sound for this machine.
+  constants of Figure 1 for `K = 2` and `m ≥ 1201`, the grid implementation of the protocol is not
+  sound for this machine.
 
 ## References
 
@@ -285,11 +289,8 @@ private theorem evalWith_run_signedMachine_eq_bind (m : ℕ) (O : SignedQuery �
 private theorem toReal_bind_bool_apply_true (μ : PMF Bool) (f : Bool → PMF Bool) :
     ((μ.bind f) true).toReal =
       (μ true).toReal * (f true true).toReal + (1 - (μ true).toReal) * (f false true).toReal := by
-  rw [PMF.bind_apply, tsum_bool, ENNReal.toReal_add
-      (ENNReal.mul_ne_top (μ.apply_ne_top _) ((f _).apply_ne_top _))
-      (ENNReal.mul_ne_top (μ.apply_ne_top _) ((f _).apply_ne_top _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, Probability.PMF.toReal_false_eq_one_sub]
-  ring
+  rw [Probability.PMF.bind_apply_toReal, Fintype.sum_bool,
+    Probability.PMF.toReal_false_eq_one_sub]
 
 /-- Against the true oracle both blocks end at `false`. -/
 private theorem blockLaw_signedOracle {s : ℕ} (hs : s ≠ 0) :
@@ -791,26 +792,31 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
   exact lt_of_lt_of_le hlie (le_evalWith_run_signedProposer P m hrounds _ _ _ _ hk0 hk hsamples
     rfl (ENNReal.ofReal (1 / 200)) hver0 hverF B)
 
-/-- **The protocol of Figure 1 is not sound under Definition 6.1 for a machine whose queries do
-not recur.** With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2`
-(`Params.figure1 2`) and `m ≥ 1201`, every query of the signed two-block machine of `2 m + 4`
-steps carries the index of its step, so no query recurs in a run. The machine is `2`-Lipschitz
-at its oracle and outputs `true` with probability exactly `1 / 4` (`evalWith_run_signedMachine`),
-so the source's strict bound `< 1 / 3` holds. Yet some proposer makes the verifier accept with
-probability above `2 / 5` against every challenger, where the protocol the source gives for
-[BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`. The existence claim of
-[BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol may meet it.
+/-- **The grid implementation of Figure 1 is not sound under Definition 6.1 for a machine whose
+queries do not recur.** With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2`
+(`Params.figure1 2`) and `m ≥ 1201`, every query of the signed two-block machine of `2 m + 4` steps
+carries the index of its step, so no query recurs in a run. The machine is `2`-Lipschitz at its
+oracle in the non-strict sense and outputs `true` with probability exactly `1 / 4`
+(`evalWith_run_signedMachine`), so the source's strict bound `< 1 / 3` holds. Yet some proposer
+makes the verifier accept with probability above `2 / 5` against every challenger, where the
+protocol the source gives for [BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`.
+The existence claim of [BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol
+may meet it.
 
-This covers the printed Definition 6.1, which has a strict inequality. By
+Lean states Definition 6.1 with a non-strict bound (`ProbOracleComp.LipschitzAt`), and that is
+what this theorem checks. The printed definition has a strict inequality, over any other oracle.
+At the oracle itself the distance is `0` and a strict inequality would read `0 < 0`, so the strict
+form can only be asked at positive distance. There it holds with `K = 2`: by
 `lipschitzAt_run_signedMachine` the output law of this machine moves by at most `3 / 2` times the
-distance between the oracles, which is strictly less than twice that distance whenever the
-distance is positive. So the machine satisfies the strict inequality with `K = 2` against every
-oracle at positive distance.
+distance between the oracles, which is strictly less than twice that distance. This last step is a
+remark and is not stated in Lean.
 
 The checked conclusion is about `Debate.run`, with `2 m + 4` rounds, one for each step of the
-machine: claims and coins lie on a grid and the interpreter computes the bit of each round. In
-Figure 1 the proposer can announce the same grid probabilities, supply a uniform share and set the
-bit as prescribed, with the same probabilities and the same argument for an abort. The sample counts
+machine: claims and coins lie on a grid and the interpreter computes the bit of each round. The
+transfer to Figure 1 itself, where claims and shares are real numbers, is an informal argument and
+no bridge is proved: there the proposer can announce the same grid probabilities, supply a uniform
+share and set the bit as prescribed, and the probabilities and the argument for an abort would be
+the same. The sample counts
 are rounded up and the logarithm is natural (`Params.figure1`). The step law is the oracle's reply
 at the machine's query at every transcript, including those the machine's own run reaches with
 probability `0`. For machines whose every query encodes the whole transcript, the soundness step

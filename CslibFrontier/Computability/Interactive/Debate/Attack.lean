@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Interactive.Debate
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
@@ -33,6 +34,8 @@ uniform, so that the bit of the round is `true` with exactly the claimed probabi
 * `Cslib.Interactive.Debate.exists_lie_two_fifths_lt_figure1` and
   `Cslib.Interactive.Debate.natDiv_div_mem_figure1`: the claims of the two-block attacks at the
   constants of Figure 1, and the bound above `2 / 5` that they give.
+* `Cslib.Interactive.Debate.div_eq_two_mul_and_le_one`: the last claims `κ₁ = 2 κ₀` of the
+  two-block attacks, read as probabilities.
 -/
 
 public section
@@ -127,14 +130,10 @@ private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
       rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
         ENNReal.ofReal_pow (by linarith)]
     _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
-  calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
-      ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
-        pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
-    _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
-    _ ≤ Real.exp (-1) := by
-      refine Real.exp_le_exp.2 ?_
-      rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-      cast_linarith
+  calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m ≤ Real.exp (-1) := by
+        refine Real.one_sub_pow_le_exp hδ1 ?_
+        rw [mul_one_div, le_div_iff₀ (by positivity)]
+        cast_linarith
     _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
 
 /-- **The numbers of the two-block attacks at the constants of Figure 1.** Let the verifier's

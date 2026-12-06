@@ -178,7 +178,7 @@ private theorem isQueryBounded_transcript (M : Machine Query) (n : ℕ) :
       simpa using (isQueryBounded_next M bits).bind fun bit => .pure (bit :: bits) 0
 
 /-- Transcripts of `n` steps have length `n`. -/
-theorem length_of_mem_support_transcript (M : Machine Query)
+private theorem length_of_mem_support_transcript (M : Machine Query)
     (O : Query → PMF Bool) :
     ∀ n, ∀ bits ∈ (OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
       (M.transcript n)).support, bits.length = n

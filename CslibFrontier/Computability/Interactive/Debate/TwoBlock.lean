@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

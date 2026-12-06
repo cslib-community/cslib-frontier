@@ -1031,11 +1031,6 @@ theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
       (countLaw_tail (law bits) hsamples he))
   exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 (of_decide_eq_false hc.1)) (by linarith)
 
-private theorem one_sub_le_apply_true {p : PMF Bool} {v : ℝ≥0∞} (h : p false ≤ v) :
-    1 - v ≤ p true := by
-  rw [tsub_le_iff_right, ← Probability.PMF.apply_true_add_apply_false p]
-  gcongr
-
 private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
   have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
     rw [← Real.exp_natCast_mul]
@@ -1058,8 +1053,9 @@ theorem one_sub_le_evalWith_verdict_true (law : List Bool → PMF Bool) (P : Par
   have hsamples : 0 < P.verifierSamples := by
     have : (0 : ℝ) < P.verifierSamples := (by positivity : (0 : ℝ) < 192 * d ^ 2).trans_le hs
     exact_mod_cast this
-  refine one_sub_le_apply_true (le_trans (evalWith_verdict_false_le law P hsamples bits claim
-    (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
+  refine one_sub_le_of_add_eq_one ((add_comm _ _).trans (PMF.apply_true_add_apply_false _))
+    (le_trans (evalWith_verdict_false_le law P hsamples bits claim
+      (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
   · have hhalf : 1 / (8 * d) + 1 / (8 * d) = 1 / (4 * d) := by
       field_simp
       norm_num
