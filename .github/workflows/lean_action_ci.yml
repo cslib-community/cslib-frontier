@@ -632,15 +632,22 @@ jobs:
           lake exe checkInitImports
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
+      # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that
+      # compiled dependencies locally produces outputs whose traces mismatch the cached
+      # `.lake/packages` that pull requests and later runs restore (#9983).
       - name: Stage merge-group build outputs
         id: cache-handoff
         if: >-
           github.event_name == 'merge_group' &&
-          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true'
+          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true' &&
+          steps.packages-cache.outcome == 'success' &&
+          steps.packages-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}
+          PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/cache_handoff.py pack --output "$RUNNER_TEMP/lean-handoff"
       - name: Upload merge-group build outputs
         if: github.event_name == 'merge_group' && steps.cache-handoff.outputs.artifact-name != ''
@@ -895,3 +902,31 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
+      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
+      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
+      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
+      # or description edit also satisfies `policy/review.md`, whose author-review requirement
+      # still applies to every accepted format.
+      - name: "Quality pass notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
+      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
+      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
+      - name: "Unused pure-lemma imports (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github
