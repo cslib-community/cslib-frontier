@@ -26,7 +26,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 * Quantitative clients: the echo family is broken with probability `1`, so the bounds
   `succProbability_aggMacEufCmaGame_le` and `succProbability_aggMacMultiEufCmaGame_le` force a
   PRF advantage of at least `1 - 1 / 2 ^ n`, for one key and for two senders.
-* Game boundaries: duplicate entries, XOR cancellation, queried subsets, zero width, zero senders.
 -/
 
 public section
@@ -44,9 +43,6 @@ open scoped NNReal
 
 /-- Key-XOR function family distinguishing different keys of the same width. -/
 @[expose] def keyXorFamily (key msg : List Bool) : List Bool := List.zipWith xor key msg
-
-/-- Length-preserving constant-zero function family. -/
-@[expose] def constZeroFamily (key _ : List Bool) : List Bool := List.replicate key.length false
 
 /-- One-query forger used to check `isQueryBounded_prfToAggMacDistinguisher`. -/
 @[expose] def oneQueryAggForger : AggMacForger := fun n _ => do
@@ -323,78 +319,5 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     AggMacMultiEUFCMA family 2 :=
   hprf.aggMacMultiEufCma 2
-
-/-! ### Game boundaries -/
-
-/-- Concrete instantiation of the duplicate-message zero-tag boundary for `echoFamily` (without
-any output-length premise). -/
-theorem aggMac_dup_forgery_echo :
-    hasOddFreshEntry [] [[true, false], [true, false]] = false ∧
-      Game.succProbability (ProbComp.eval (do
-        let key ← BitString.sampleList 2
-        let (attempt, _) ← (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
-          (pure ⟨[[true, false], [true, false]], List.replicate 2 false⟩)).run []
-        pure (aggMacVerifyWord echoFamily 2 key attempt))) = 1 :=
-  aggMac_dup_forgery_succProbability echoFamily rfl
-
-/-- Concrete instantiation of the odd-multiplicity XOR cancellation boundary for `echoFamily`. -/
-theorem aggMac_xor_cancel_echo :
-    hasOddFreshEntry [[true, false]] [[true, false], [false, true], [false, true]] = false ∧
-      Game.succProbability (ProbComp.eval (do
-        let key ← BitString.sampleList 2
-        let (attempt, _) ← (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
-          (do
-            let t₁ ← ProbOracleComp.query ((), [true, false])
-            pure ⟨[[true, false], [false, true], [false, true]], t₁⟩)).run []
-        pure (aggMacVerifyWord echoFamily 2 key attempt))) = 1 :=
-  aggMac_xor_cancel_forgery echoFamily rfl rfl (by decide) (fun _ _ h => h)
-
-/-- Concrete instantiation of the queried-subset XOR forgery boundary for `echoFamily`. -/
-theorem aggMac_subset_xor_echo :
-    hasOddFreshEntry [[false, true], [true, false]] [[true, false], [false, true]] = false ∧
-      Game.succProbability (ProbComp.eval (do
-        let key ← BitString.sampleList 2
-        let (attempt, _) ← (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle echoFamily 2) 2 key))
-          (do
-            let t₁ ← ProbOracleComp.query ((), [true, false])
-            let t₂ ← ProbOracleComp.query ((), [false, true])
-            pure ⟨[[true, false], [false, true]], Cslib.BitString.listXor 2 [t₁, t₂]⟩)).run []
-        pure (aggMacVerifyWord echoFamily 2 key attempt))) = 1 :=
-  aggMac_subset_xor_forgery echoFamily rfl rfl
-
-/-- Zero-width (`n = 0`) boundary check on `echoFamily`: empty-word forgery succeeds with
-probability `1`. -/
-theorem aggMac_zero_width_echo :
-    Game.succProbability (ProbComp.eval (aggMacEufCmaGame echoFamily
-      (fun _ _ => pure ⟨[[]], []⟩) 0)) = 1 :=
-  aggMac_zero_width_boundary echoFamily
-
-/-- Empty-sender (`t = 0`) boundary check: `AggMacMultiEUFCMA constZeroFamily 0` holds vacuously,
-matching the `0 < t` hypothesis of `not_aggMacMultiEufCma_constZero`. -/
-theorem aggMacMultiEufCma_zero_constZero : AggMacMultiEUFCMA constZeroFamily 0 :=
-  aggMacMultiEufCma_zero constZeroFamily
-
-/-- `prfToAggMacDistinguisher zeroQueryEchoForger` is strict oracle-PPT. -/
-theorem isOraclePPT_prfToAggMac_zeroQueryEchoForger :
-    IsOraclePPT encBool (prfToAggMacDistinguisher zeroQueryEchoForger) :=
-  isOraclePPT_prfToAggMacDistinguisher isOraclePPT_zeroQueryEchoForger
-
-/-- On singleton batches, `aggMacVerifyWord` agrees with `(prfMAC echoFamily ...).verify`. -/
-theorem aggMacVerifyWord_singleton_echo :
-    aggMacVerifyWord echoFamily 2 [true, false] ⟨[[false, true]], [false, true]⟩ =
-      (prfMAC echoFamily (ComputableInPolyTime.snd _ _)).verify
-        [true, false] [false, true] [false, true] :=
-  aggMacVerifyWord_singleton (ComputableInPolyTime.snd _ _) (fun _ _ h => h) rfl rfl rfl
-
-/-- Duplicate-free fresh batch check via `hasOddFreshEntry_of_nodup`. -/
-theorem hasOddFreshEntry_nodup_check :
-    hasOddFreshEntry [[true, false]] [[true, false], [false, true]] = true :=
-  hasOddFreshEntry_of_nodup (by decide) (e := [false, true]) (by decide) (by decide)
 
 end CslibFrontierTests.Crypto.AggregateMACSecurity

@@ -34,9 +34,9 @@ odd-multiplicity XOR aggregate-MAC security theorem from `PseudorandomFunction` 
 single-key (`AggMacEUFCMA`) and constant-`t`-sender multi-key (`AggMacMultiEUFCMA`) settings.
 
 This is a restricted step and **not** Theorem 1 of [KatzLindell2008] (p. 6 of the full version),
-which remains open. The additive XOR tag aggregation follows Construction 1 there (p. 6), while
-the security model and theorem proved here differ materially from Definition 2 (pp. 4–5) and
-Theorem 1:
+which remains open (#5293, #640). The additive XOR tag aggregation follows Construction 1 there
+(p. 6), while the security model and theorem proved here differ materially from Definition 2
+(pp. 4–5) and Theorem 1:
 
 * **Batch representation and freshness:** Definition 2 uses a set of distinct sender/message
   pairs and requires an unqueried pair in that set; our games accept list batches
@@ -102,7 +102,7 @@ All theorems here are restricted to signing-only queries, fixed-width `n`-bit wo
 under `hasOddFreshEntry`, fixed constant sender count `t : ℕ`, and `PseudorandomFunction` tagging.
 The full statement of [KatzLindell2008], Theorem 1 (p. 6), for the notion of Definition 2
 (pp. 4–5: set-based distinct pairs, adaptive corruption, polynomially varying sender counts,
-variable-length messages, and arbitrary deterministic MACs) remains open.
+variable-length messages, and arbitrary deterministic MACs) remains open (#5293, #640).
 
 ## References
 
@@ -134,7 +134,7 @@ game (`AggMacEUFCMA`): sample a uniform `n`-bit key, run the forger with the sig
 `macSigningOracleOn` for the tags `prfOracle family n key` on `n`-bit messages (a message of
 another length is answered `[]` and not logged), and accept iff the returned `AggMacForgery`
 verifies and satisfies odd-multiplicity freshness (`hasOddFreshEntry`). This is a restricted
-variant, not Definition 2 of [KatzLindell2008] (pp. 4–5 of the full version). -/
+variant, not Definition 2 of [KatzLindell2008] (pp. 4–5 of the full version; #5293, #640). -/
 noncomputable def aggMacEufCmaGame (family : List Bool → List Bool → List Bool)
     (adversary : AggMacForger) (n : ℕ) : ProbComp Bool := do
   let key ← BitString.sampleList n
@@ -146,7 +146,8 @@ noncomputable def aggMacEufCmaGame (family : List Bool → List Bool → List Bo
 
 /-- Restricted single-key, signing-only, fixed-width, list-batch odd-multiplicity XOR
 aggregate-MAC security against all strict `IsOraclePPT` forgers. This is not Definition 2 of
-[KatzLindell2008] (no corruption oracle, single fixed sender, fixed-width words, list batches). -/
+[KatzLindell2008] (no corruption oracle, single fixed sender, fixed-width words, list batches;
+#5293, #640). -/
 def AggMacEUFCMA (family : List Bool → List Bool → List Bool) : Prop :=
   ∀ adversary : AggMacForger, IsOraclePPT encAggForgery adversary →
     Negligible (fun n => Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adversary n)))
@@ -170,7 +171,7 @@ noncomputable def aggMacMultiSigningOracle (family : List Bool → List Bool →
 /-- Restricted fixed-sender-count (`t`), signing-only, fixed-width, list-batch XOR aggregate-MAC
 unforgeability game (`AggMacMultiEUFCMA`). This is not Definition 2 of [KatzLindell2008] (no
 adaptive corruption, fixed constant sender count `t`, fixed-width words, list batches under
-`hasOddFreshEntry`). -/
+`hasOddFreshEntry`; #5293, #640). -/
 noncomputable def aggMacMultiEufCmaGame (family : List Bool → List Bool → List Bool)
     (t : ℕ) (adversary : MultiAggMacForger t) (n : ℕ) : ProbComp Bool := do
   let keys ← BitString.sampleList (t * n)
@@ -183,7 +184,7 @@ noncomputable def aggMacMultiEufCmaGame (family : List Bool → List Bool → Li
 /-- Restricted fixed-sender-count (`t`), signing-only, fixed-width, list-batch odd-multiplicity
 XOR aggregate-MAC security against all strict `IsOraclePPT` forgers. This is not Definition 2 of
 [KatzLindell2008] (which permits adaptive corruption, polynomially varying sender counts,
-variable-length messages, and set-based distinct-pair batches). -/
+variable-length messages, and set-based distinct-pair batches; #5293, #640). -/
 def AggMacMultiEUFCMA (family : List Bool → List Bool → List Bool) (t : ℕ) : Prop :=
   ∀ adversary : MultiAggMacForger t, IsOraclePPT (encMultiAggForgery t) adversary →
     Negligible (fun n =>
@@ -1086,7 +1087,7 @@ theorem succProbability_prfMultiIdealGame_prfToAggMacMultiDistinguisher_le (t : 
 /-- Quantitative bound for the restricted single-key, signing-only, fixed-width, list-batch XOR
 aggregate-MAC game: any forger's success probability in `aggMacEufCmaGame` is at most the PRF
 distinguishing advantage of `prfToAggMacDistinguisher` plus `1 / 2 ^ n`. This is a restricted
-step, not Theorem 1 of [KatzLindell2008] (p. 6), which remains open. -/
+step, not Theorem 1 of [KatzLindell2008] (p. 6), which remains open (#5293, #640). -/
 theorem succProbability_aggMacEufCmaGame_le {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : AggMacForger) (n : ℕ) :
@@ -1117,10 +1118,10 @@ theorem succProbability_aggMacEufCmaGame_le {family : List Bool → List Bool �
 
 /-- Restricted single-key, signing-only, fixed-width, list-batch odd-multiplicity XOR
 aggregate-MAC security from a `PseudorandomFunction` (`AggMacEUFCMA`). This is **not** Theorem 1
-of [KatzLindell2008] (p. 6 of the full version), which remains open: the XOR aggregation follows
-Construction 1 there (p. 6), while this theorem restricts to a single key, signing-only access (no
-corruption), fixed-width `n`-bit words, list batches under `hasOddFreshEntry`, and PRF-based
-tagging. -/
+of [KatzLindell2008] (p. 6 of the full version), which remains open (#5293, #640): the XOR
+aggregation follows Construction 1 there (p. 6), while this theorem restricts to a single key,
+signing-only access (no corruption), fixed-width `n`-bit words, list batches under
+`hasOddFreshEntry`, and PRF-based tagging. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacEufCma
     {family : List Bool → List Bool → List Bool}
     (hfamily : PseudorandomFunction family) : AggMacEUFCMA family := by
@@ -1133,7 +1134,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacEufCma
 /-- Quantitative bound for the restricted fixed-sender-count (`t`), signing-only, fixed-width,
 list-batch XOR aggregate-MAC game: any forger's success probability in `aggMacMultiEufCmaGame` is
 at most the `t`-hybrid PRF distinguishing bound plus `1 / 2 ^ n`. This is a restricted step, not
-Theorem 1 of [KatzLindell2008] (p. 6), which remains open. -/
+Theorem 1 of [KatzLindell2008] (p. 6), which remains open (#5293, #640). -/
 theorem succProbability_aggMacMultiEufCmaGame_le {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (t : ℕ) (adversary : MultiAggMacForger t) (n : ℕ) :
@@ -1166,10 +1167,10 @@ theorem succProbability_aggMacMultiEufCmaGame_le {family : List Bool → List Bo
 
 /-- Restricted fixed-sender-count (`t : ℕ`), signing-only, fixed-width, list-batch
 odd-multiplicity XOR aggregate-MAC security from a `PseudorandomFunction` (`AggMacMultiEUFCMA`).
-This is **not** Theorem 1 of [KatzLindell2008] (p. 6 of the full version), which remains open:
-the XOR aggregation follows Construction 1 there (p. 6), while this theorem fixes a constant
-sender count `t`, restricts to signing-only queries (no adaptive corruption), fixed-width `n`-bit
-words, list batches under `hasOddFreshEntry`, and PRF-based tagging. -/
+This is **not** Theorem 1 of [KatzLindell2008] (p. 6 of the full version), which remains open
+(#5293, #640): the XOR aggregation follows Construction 1 there (p. 6), while this theorem fixes a
+constant sender count `t`, restricts to signing-only queries (no adaptive corruption), fixed-width
+`n`-bit words, list batches under `hasOddFreshEntry`, and PRF-based tagging. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacMultiEufCma
     {family : List Bool → List Bool → List Bool}
     (hfamily : PseudorandomFunction family) (t : ℕ) : AggMacMultiEUFCMA family t := by
@@ -1259,10 +1260,11 @@ private theorem verify_cancel_middle (family : List Bool → List Bool → List 
   simp [aggMacVerifyWord, aggMacVerifyWith, hm₁, hm₂, hfl₁, hxor]
 
 /-- Querying `m₁` alone and outputting `[m₁, m₂, m₂]` with `m₁`'s tag passes `aggMacVerifyWord`
-with probability `1`, even though `m₂` was never queried (`m₂ ∉ [m₁]`); `hasOddFreshEntry` rejects
-because `m₂` has even multiplicity `2`. -/
+with probability `1`, even when `m₂ ≠ m₁` so `m₂` was never queried (`m₂ ∉ [m₁]`);
+`hasOddFreshEntry` rejects because `m₁` was queried and any other `m₂` has even multiplicity
+`2`. -/
 theorem aggMac_xor_cancel_forgery (family : List Bool → List Bool → List Bool)
-    {n : ℕ} {m₁ m₂ : List Bool} (hm₁ : m₁.length = n) (hm₂ : m₂.length = n) (hne : m₂ ≠ m₁)
+    {n : ℕ} {m₁ m₂ : List Bool} (hm₁ : m₁.length = n) (hm₂ : m₂.length = n)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
     hasOddFreshEntry [m₁] [m₁, m₂, m₂] = false ∧
       Game.succProbability (ProbComp.eval (do
@@ -1273,7 +1275,11 @@ theorem aggMac_xor_cancel_forgery (family : List Bool → List Bool → List Boo
               key))
           (do let t₁ ← ProbOracleComp.query ((), m₁); pure ⟨[m₁, m₂, m₂], t₁⟩)).run []
         pure (aggMacVerifyWord family n key attempt))) = 1 := by
-  refine ⟨by simp [hasOddFreshEntry, hne, hne.symm], ?_⟩
+  have hfresh : hasOddFreshEntry [m₁] [m₁, m₂, m₂] = false := by
+    by_cases h : m₂ = m₁
+    · subst h; simp [hasOddFreshEntry]
+    · simp [hasOddFreshEntry, h, Ne.symm h]
+  refine ⟨hfresh, ?_⟩
   simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query,
     OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
   dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
