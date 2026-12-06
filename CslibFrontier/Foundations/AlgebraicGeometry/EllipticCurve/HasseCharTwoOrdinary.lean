@@ -33,15 +33,14 @@ when `Y² + c Y = f(c)` has two solutions; over `x = 0` the curve has one point.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.natCard_point_curve`: `#E(F) = 2 + 2 m`, where `m`
-  counts the `c ≠ 0` with `tr(f(c) / c²) = 0`.
 * `WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF`: Hasse's bound for the normal form with
   `j ≠ 0`.
 
 ## Implementation notes
 
-The twist, its points `P₀` and `Q`, its `b`-invariants, the exponents `expo` and the height
-`d (P₀ - Q) = ∑_c expo c + 1` are private: they serve only the bound.
+The twist, its points `P₀` and `Q`, its `b`-invariants, the exponents `expo`, the height
+`d (P₀ - Q) = ∑_c expo c + 1` and the point count `#E(F) = 1 + ∑_c expo c` are private: they
+serve only the bound.
 
 ## References
 
@@ -353,14 +352,6 @@ omit [Fintype F] [CharP F 2] in
 private lemma expo_le_two (a e c : F) : expo n a e c ≤ 2 := by
   unfold expo; split_ifs <;> simp_all
 
-omit [CharP F 2] in
-/-- `∑_c expo(c) = 1 + 2 m`, where `m` counts the `c ≠ 0` with `traceAt n a e c = 0`. -/
-private lemma sum_expo (a e : F) :
-    ∑ c, expo n a e c = 1 + 2 * Nat.card {c : F // c ≠ 0 ∧ traceAt n a e c = 0} := by
-  simp only [expo, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-    Nat.card_eq_fintype_card, Fintype.card_subtype, mul_comm]
-
 /-- `(T - c)^(2 - expo c)` divides `numer`: `T` divides it, and `(T - c)²` does where `tr = 1`. -/
 private lemma pow_dvd_numer (a e : F) (hq : Fintype.card F = 2 ^ n) (c : F) :
     (X - C c) ^ (2 - expo n a e c) ∣ numer a e n := by
@@ -503,19 +494,6 @@ private theorem natCard_point_eq_one_add_sum_expo (a : F) (he : e ≠ 0)
     exact natCard_sqrt e
   · rw [natCard_sq_add_mul_eq hc hq]
     simp [expo, hc, traceAt]
-
-omit [DecidableEq F] in
-/-- **Point count** for `Y² + X Y = X³ + a X² + e` over a field with `2 ^ n` elements: `2 + 2 m`
-points, where `m` counts the `c ≠ 0` with `tr(f(c) / c²) = 0` for the Frobenius sum
-`tr = Cslib.frobeniusSum n`. The point at infinity and the one point over `x = 0` give the `2`. -/
-theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
-    Nat.card (curve a e).toAffine.Point =
-      2 + 2 * Nat.card {c : F // c ≠ 0 ∧
-        frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) = 0} := by
-  classical
-  rw [natCard_point_eq_one_add_sum_expo a he hq, sum_expo]
-  simp only [traceAt]
-  ring
 
 /-! ### Hasse's bound for `Y² + X Y = X³ + a X² + e` -/
 

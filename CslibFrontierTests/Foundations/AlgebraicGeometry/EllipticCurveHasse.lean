@@ -166,33 +166,11 @@ example (W : WeierstrassCurve (ZMod 2)) [W.IsElliptic] :
     exact_mod_cast this
 
 open Manin.CharTwo.Ordinary in
--- At x = 1 the fibre requires y² + y = 1, leaving only the x = 0 point and infinity.
-example : Nat.card (curve (1 : ZMod 2) 1).toAffine.Point = 2 := by
-  have h1 : ∀ c : ZMod 2, c ≠ 0 → c = 1 := by decide
-  have h (c : ZMod 2) :
-      (c ≠ 0 ∧ Cslib.frobeniusSum 1 (c⁻¹ ^ 2 * (cubicPoly 1 0 1).eval c) = 0) ↔ False := by
-    refine iff_false_intro fun ⟨hc, hs⟩ ↦ ?_
-    rw [h1 c hc] at hs
-    simp only [Cslib.frobeniusSum, Finset.sum_range_one, pow_zero, pow_one, inv_one, one_pow,
-      one_mul, eval_cubicPoly] at hs
-    revert hs; decide
-  rw [natCard_point_curve (n := 1) 1 one_ne_zero (by rw [ZMod.card]; decide)]
-  simp only [h, Nat.card_of_isEmpty]
-
-open Manin.CharTwo.Ordinary in
--- At x = 1 the fibre is `y² + y = 0`, with two solutions; with the x = 0 point and infinity, four.
-example : Nat.card (curve (0 : ZMod 2) 1).toAffine.Point = 4 := by
-  have h1 : ∀ c : ZMod 2, c ≠ 0 → c = 1 := by decide
-  have h (c : ZMod 2) :
-      (c ≠ 0 ∧ Cslib.frobeniusSum 1 (c⁻¹ ^ 2 * (cubicPoly 0 0 1).eval c) = 0) ↔ c = 1 := by
-    refine ⟨fun ⟨hc, _⟩ ↦ h1 c hc, ?_⟩
-    rintro rfl
-    refine ⟨one_ne_zero, ?_⟩
-    simp only [Cslib.frobeniusSum, Finset.sum_range_one, pow_zero, pow_one, inv_one, one_pow,
-      one_mul, eval_cubicPoly]
-    decide
-  rw [natCard_point_curve (n := 1) 0 one_ne_zero (by rw [ZMod.card]; decide),
-    Nat.card_congr (Equiv.subtypeEquivRight h), Nat.card_eq_fintype_card, Fintype.card_subtype_eq]
+-- The ordinary branch of Hasse's bound, on `Y² + X Y = X³ + X² + 1` over `ZMod 2`.
+example : ((Nat.card (curve (1 : ZMod 2) 1).toAffine.Point : ℤ) - 3) ^ 2 ≤ 8 := by
+  have : (curve (1 : ZMod 2) 1).IsCharTwoJNeZeroNF := ⟨rfl, rfl, rfl⟩
+  have : (curve (1 : ZMod 2) 1).IsElliptic := ⟨isUnit_iff_ne_zero.2 (by decide)⟩
+  simpa [ZMod.card] using hasse_bound_of_isCharTwoJNeZeroNF (curve (1 : ZMod 2) 1)
 
 /-! ### Boneh–Shoup §15.2, Equation (15.4) (p. 618): `y² = x³ + 1` over `ZMod 11` -/
 
