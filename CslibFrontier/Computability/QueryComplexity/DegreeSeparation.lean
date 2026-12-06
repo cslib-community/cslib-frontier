@@ -7,9 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Sensitivity
 public import CslibFrontier.Computability.QueryComplexity.Degree
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Computability.DecisionTree.Sensitivity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 
 /-!
@@ -37,10 +37,10 @@ Iterating `kushilevitz6` `t` times on `6 ^ t` variables yields `kushilevitzIter 
 * **Full sensitivity at `0`:** `kushilevitzIter t (0) = false` and flipping any single bit yields
   `true` (`kushilevitzIter_false`, `kushilevitzIter_update_true`), so
   `DecisionTree.complexity (kushilevitzIter t) = 6 ^ t` (`complexity_kushilevitzIter`).
-* **Exact real degree `3 ^ t`:** composition preserves the degree factor `3` per iteration
-  (`kushilevitzIter_mem_lowDegree`), while restricting to `{0, 1, 2}^t` yields `threshold (3 ^ t) 1`
-  (`OR_{3 ^ t}`), whose degree is `3 ^ t` by `QueryComplexity.degree_threshold_one_right`, giving
-  exact equality `degree (kushilevitzIter t) = 3 ^ t` (`degree_kushilevitzIter`).
+* **Exact real degree `3 ^ t`:** composition preserves the degree factor `3` per iteration, while
+  restricting to `{0, 1, 2}^t` yields `threshold (3 ^ t) 1` (`OR_{3 ^ t}`), whose degree is `3 ^ t`
+  by `QueryComplexity.degree_threshold_one_right`, giving exact equality
+  `degree (kushilevitzIter t) = 3 ^ t` (`degree_kushilevitzIter`).
 * **Exact `log₃ 6 ≈ 1.6309` power separation:**
   `(DecisionTree.complexity (kushilevitzIter t) : ℝ) = (degree (kushilevitzIter t) : ℝ) ^ log₃ 6`
   (`complexity_eq_degree_rpow_kushilevitzIter`).
@@ -56,15 +56,12 @@ Iterating `kushilevitz6` `t` times on `6 ^ t` variables yields `kushilevitzIter 
 
 * `Cslib.QueryComplexity.kushilevitz6_false`, `Cslib.QueryComplexity.kushilevitz6_update_true`:
   full sensitivity of `kushilevitz6` at `0⁶`.
-* `Cslib.QueryComplexity.kushilevitz6_mem_lowDegree`,
-  `Cslib.QueryComplexity.degree_kushilevitz6`: `kushilevitz6` has exact real degree `3`.
-* `Cslib.QueryComplexity.kushilevitzIter_zero`, `Cslib.QueryComplexity.kushilevitzIter_succ`,
-  `Cslib.QueryComplexity.kushilevitzIter_false`,
-  `Cslib.QueryComplexity.kushilevitzIter_update_true`: recursive characterization and full
-  sensitivity of `kushilevitzIter t` at `0`.
+* `Cslib.QueryComplexity.degree_kushilevitz6`: `kushilevitz6` has exact real degree `3`.
+* `Cslib.QueryComplexity.kushilevitzIter_false`,
+  `Cslib.QueryComplexity.kushilevitzIter_update_true`: full sensitivity of `kushilevitzIter t`
+  at `0`.
 * `Cslib.QueryComplexity.complexity_kushilevitzIter`: `D(kushilevitzIter t) = 6 ^ t`.
-* `Cslib.QueryComplexity.kushilevitzIter_mem_lowDegree`,
-  `Cslib.QueryComplexity.degree_kushilevitzIter`: exact real degree `3 ^ t`.
+* `Cslib.QueryComplexity.degree_kushilevitzIter`: exact real degree `3 ^ t`.
 * `Cslib.QueryComplexity.complexity_eq_degree_rpow_kushilevitzIter`: exact `log₃ 6`
   separation `D(f) = (deg f) ^ (log₃ 6)`.
 
@@ -170,7 +167,7 @@ private theorem kushilevitz6Poly_mem_lowDegree {ι : Type*} {D : ℕ}
       (h3 3 4 1)) (h3 4 5 2)) (h3 5 1 3)
 
 /-- `kushilevitz6` has real polynomial degree at most `3`. -/
-theorem kushilevitz6_mem_lowDegree :
+private theorem kushilevitz6_mem_lowDegree :
     (fun x : BitString 6 => bitVal ℝ (kushilevitz6 x)) ∈ lowDegree ℝ (Fin 6) 3 := by
   have heq : (fun x : BitString 6 => bitVal ℝ (kushilevitz6 x)) =
       fun x => kushilevitz6Poly (fun j => bitVal ℝ (x j)) :=
@@ -184,7 +181,7 @@ theorem kushilevitz6_mem_lowDegree :
 /-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables
 ([NisanWigderson1995]; [KushilevitzNisan1997];
 [BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)). -/
-@[expose] def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
+def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
   | 0, x => x ⟨0, Nat.one_pos⟩
   | t + 1, x =>
     kushilevitz6 fun j : Fin 6 =>
@@ -192,14 +189,14 @@ theorem kushilevitz6_mem_lowDegree :
 
 /-- Base case: `kushilevitzIter 0` reads its single bit. -/
 @[simp] theorem kushilevitzIter_zero (x : BitString (6 ^ 0)) :
-    kushilevitzIter 0 x = x ⟨0, Nat.one_pos⟩ :=
+    kushilevitzIter 0 x = x ⟨0, Nat.one_pos⟩ := by
   rfl
 
 /-- Recursive unfolding of `kushilevitzIter (t + 1)`. -/
 theorem kushilevitzIter_succ (t : ℕ) (x : BitString (6 ^ (t + 1))) :
     kushilevitzIter (t + 1) x =
       kushilevitz6 fun j : Fin 6 =>
-        kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)) :=
+        kushilevitzIter t fun i : Fin (6 ^ t) => x (finProdFinEquiv (i, j)) := by
   rfl
 
 /-- `kushilevitzIter t` evaluates to `false` on the all-`false` string. -/
@@ -266,7 +263,7 @@ theorem complexity_kushilevitzIter (t : ℕ) :
   simpa only [Fintype.card_fin] using h
 
 /-- `kushilevitzIter t`, read as `0`/`1` in `ℝ`, has real polynomial degree at most `3 ^ t`. -/
-theorem kushilevitzIter_mem_lowDegree (t : ℕ) :
+private theorem kushilevitzIter_mem_lowDegree (t : ℕ) :
     (fun x : BitString (6 ^ t) => bitVal ℝ (kushilevitzIter t x)) ∈
       lowDegree ℝ (Fin (6 ^ t)) (3 ^ t) := by
   induction t with
