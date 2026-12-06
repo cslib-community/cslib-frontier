@@ -63,9 +63,10 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 ## Main results
 
 - `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`, `MapAVL.Rep.frame`,
-  `MapAVL.Rep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`, `MapTreeRep.unique`, `ValRep.fits`,
-  `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame preservation, and uniqueness
-  (order-preserving functionality) of represented values.
+  `MapAVL.Rep.unique`, `MapAVL.Rep.heightConsistent`, `MapTreeRep.fits`, `MapTreeRep.frame`,
+  `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame
+  preservation, height consistency, and uniqueness (order-preserving functionality) of represented
+  values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
   `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
   `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
@@ -249,6 +250,15 @@ theorem Rep.unique {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     obtain rfl := Rep.unique hRk hRv hl₁ hl₂
     obtain rfl := Rep.unique hRk hRv hr₁ hr₂
     rw [hh₁, hh₂]
+
+/-- Every represented `MapAVL` satisfies `AVLTree.HeightConsistent`. -/
+theorem Rep.heightConsistent {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
+    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
+    (hm : Rep w hp mem Rk Rv t ptr) : t.HeightConsistent := by
+  induction hm with
+  | nil => trivial
+  | node _ _ _ _ _ hh _ _ _ _ _ ihl ihr =>
+    exact ⟨by simpa only [Nat.add_comm] using hh, ihl, ihr⟩
 
 end MapAVL
 
@@ -819,6 +829,53 @@ theorem ValRep.load_tail {t : Ty B} {a : t.denote S} {xs : List (t.denote S)} {h
 
 /-! ## 4. Certified `O(1)` 6-Word Map-Tree Node Operations -/
 
+/-- Allocate a 6-word persistent `MapAVL` node `[key, val, left, right, height, size]` in `15`
+exact instructions (`allocWords`). -/
+theorem MapAVL.Rep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.denote S}
+    {l rT : MapAVL (k.denote S) (v.denote S)}
+    (hp dst cursor one kReg vReg lReg rReg hReg szReg : Fin r) (x : Data r)
+    (hpos : 1 ≤ x.regs hp) (hone_ne : one ≠ cursor)
+    (hk_cur : kReg ≠ cursor) (hv_cur : vReg ≠ cursor) (hl_cur : lReg ≠ cursor)
+    (hr_cur : rReg ≠ cursor) (hh_cur : hReg ≠ cursor) (hsz_cur : szReg ≠ cursor)
+    (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
+    (hone : x.regs one = 1) (hfitHp : Fits w (x.regs hp + 6))
+    (hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1))
+    (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
+    (hhReg : x.regs hReg = max l.cachedHeight rT.cachedHeight + 1)
+    (hszReg : x.regs szReg = l.numNodes + 1 + rT.numNodes)
+    (hk : ValRep BRep (x.regs hp) x.mem k kVal (x.regs kReg))
+    (hv : ValRep BRep (x.regs hp) x.mem v vVal (x.regs vReg))
+    (hl : MapAVL.Rep w (x.regs hp) x.mem (ValRep BRep (x.regs hp) x.mem k)
+      (ValRep BRep (x.regs hp) x.mem v) l (x.regs lReg))
+    (hr : MapAVL.Rep w (x.regs hp) x.mem (ValRep BRep (x.regs hp) x.mem k)
+      (ValRep BRep (x.regs hp) x.mem v) rT (x.regs rReg)) :
+    ∃ y, Exec w (allocWords hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg]) x y 15 ∧
+      y.regs hp = x.regs hp + 6 ∧
+      PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
+      MapAVL.Rep w (y.regs hp) y.mem (ValRep BRep (y.regs hp) y.mem k)
+        (ValRep BRep (y.regs hp) y.mem v)
+        (.node (kVal, vVal) (max l.cachedHeight rT.cachedHeight + 1) l rT) (y.regs dst) ∧
+      ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
+  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
+    allocWords_exec hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg] x hone_ne
+      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfitHp
+  have hcell' : (Block.mk (y.regs dst) 6).Realizes y.mem
+      ![x.regs kReg, x.regs vReg, x.regs lReg, x.regs rReg,
+        max l.cachedHeight rT.cachedHeight + 1, l.numNodes + 1 + rT.numNodes] := by
+    intro i; fin_cases i
+    · exact hcell 0
+    · exact hcell 1
+    · exact hcell 2
+    · exact hcell 3
+    · simpa [hhReg, Block.Realizes, Block.read] using hcell 4
+    · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
+  exact ⟨y, hy, hyhp, hext,
+    .node (hydst ▸ hpos) (by omega) (hydst ▸ hfitHp.of_le (by omega)) hfitH hfitSz rfl hcell'
+      (ValRep.frame hext hk) (ValRep.frame hext hv)
+      (hl.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext))
+      (hr.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)),
+    hyregs⟩
+
 /-- Allocate a 6-word persistent map-tree node `[key, val, left, right, height, size]` in `15`
 exact instructions (`allocWords`). -/
 theorem MapTreeRep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.denote S}
@@ -843,25 +900,14 @@ theorem MapTreeRep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
       MapTreeRep w (y.regs hp) y.mem (ValRep BRep (y.regs hp) y.mem k)
         (ValRep BRep (y.regs hp) y.mem v) (l ++ (kVal, vVal) :: rL) (max hl hr + 1) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  obtain ⟨y, hy, hydst, hyhp, -, hext, hcell, hyregs⟩ :=
-    allocWords_exec hp dst cursor one ![kReg, vReg, lReg, rReg, hReg, szReg] x hone_ne
-      (fun i => by fin_cases i <;> assumption) hdst_cur hdst_one hdst_hp hhp_cur hone hfitHp
-  have hcell' : (Block.mk (y.regs dst) 6).Realizes y.mem
-      ![x.regs kReg, x.regs vReg, x.regs lReg, x.regs rReg,
-        max hl hr + 1, l.length + 1 + rL.length] := by
-    intro i; fin_cases i
-    · exact hcell 0
-    · exact hcell 1
-    · exact hcell 2
-    · exact hcell 3
-    · simpa [hhReg, Block.Realizes, Block.read] using hcell 4
-    · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
-  exact ⟨y, hy, hyhp, hext,
-    .node (hydst ▸ hpos) (by omega) (hydst ▸ hfitHp.of_le (by omega)) hfitH hfitSz hcell'
-      (ValRep.frame hext hk) (ValRep.frame hext hv)
-      (hlRep.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext))
-      (hrRep.frame hext (fun _ _ => ValRep.frame hext) (fun _ _ => ValRep.frame hext)),
-    hyregs⟩
+  rcases hlRep with ⟨tl, htl, rfl, rfl⟩
+  rcases hrRep with ⟨tr, htr, rfl, rfl⟩
+  rw [← MapAVL.numNodes_eq_length_toList tl, ← MapAVL.numNodes_eq_length_toList tr]
+    at hfitSz hszReg
+  obtain ⟨y, hy, hyhp, hext, hrep, hyregs⟩ := MapAVL.Rep.allocWords_node hp dst cursor one kReg
+    vReg lReg rReg hReg szReg x hpos hone_ne hk_cur hv_cur hl_cur hr_cur hh_cur hsz_cur hdst_cur
+    hdst_one hdst_hp hhp_cur hone hfitHp hfitH hfitSz hhReg hszReg hk hv htl htr
+  exact ⟨y, hy, hyhp, hext, ⟨_, hrep, rfl, rfl⟩, hyregs⟩
 
 private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}
     {l : List (α × β)} {h hp : ℕ} (dst ptr cursor zero : Fin r) (offset val : ℕ)
