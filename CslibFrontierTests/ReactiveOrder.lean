@@ -122,10 +122,16 @@ theorem ladder_degree (P Q : ℝ[X]) (hQ : Q ≠ 0)
   rw [← heq, natDegree_mul hP hχ0, hχ]
   omega
 
-/-- The ladder meets the bound: its transfer function is `P / Q` with degree at most `2`. -/
+/-- The ladder meets the bound: its transfer function is `P / Q` with degree at most `2`, here
+through the decoupling of the accepted certificate. -/
 example : ∃ P Q : ℝ[X], Q = ladderSys.A.charpoly ∧ max P.natDegree Q.natDegree ≤ 2 ∧
-    ∀ s : ℂ, aeval s Q ≠ 0 → ladderSys.transferFunction s o₀ 0 = aeval s P / aeval s Q :=
-  ladder_reactiveCount ▸ ladder.exists_transferFunction_eq_div ladderDec_check ladderProbes o₀ 0
+    ∀ s : ℂ, aeval s Q ≠ 0 → ladderSys.transferFunction s o₀ 0 = aeval s P / aeval s Q := by
+  have h := ladder.exists_transferFunction_eq_div
+    (DecouplingCert.toDecoupling (m := ladder.inputs) (G := ladder.gRows) (b := ladder.bList)
+      ladderDec_check) (realOfRows ladderProbes.length ladder.size (ladder.probeRows ladderProbes))
+    o₀ 0
+  rw [DecouplingCert.realization_toDecoupling, ladder_reactiveCount] at h
+  exact h
 
 /-! ### A capacitor-only loop: the plain bound is not tight -/
 
@@ -161,19 +167,21 @@ theorem loopDec_check : loopDec.check loop.size loop.eRows loop.fRows = true := 
 theorem loop_reactiveCount : loop.reactiveCount = 2 := rfl
 
 /-- `rank E = 1` for the capacitor-only loop, below its two capacitors. -/
-theorem loop_rank : loop.mna.E.rank = 1 := (loop.k_eq_rank loopDec_check).symm
+theorem loop_rank : loop.mna.E.rank = 1 := by
+  simpa using (DecouplingCert.toDecoupling (m := loop.inputs) (G := loop.gRows) (b := loop.bList)
+    loopDec_check).card_eq_rank.symm
 
 /-- **The capacitor-only loop has one state.** Every transfer function of the loop, from the
 source to any probe, has degree at most `1 < 2 = #C` (at most: a probe can see the zero transfer
 function). -/
 example (probes : List Probe) (o : Fin probes.length) :
-    ∃ P Q : ℝ[X], max P.natDegree Q.natDegree ≤ 1 ∧ 1 < loop.reactiveCount ∧
-      ∀ s : ℂ, aeval s Q ≠ 0 →
+    ∃ P Q : ℝ[X], Q = (loop.realization loopDec probes).A.charpoly ∧
+      max P.natDegree Q.natDegree ≤ 1 ∧ 1 < loop.reactiveCount ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
         (loop.realization loopDec probes).transferFunction s o 0 = aeval s P / aeval s Q := by
-  obtain ⟨P, Q, -, hP, hQ, h⟩ :=
+  obtain ⟨P, Q, hQ, hP, hQd, h⟩ :=
     loop.exists_transferFunction_eq_div_of_check loopDec_check probes o 0
-  rw [loop_rank] at hP hQ
-  exact ⟨P, Q, by omega, by decide, h⟩
+  rw [loop_rank] at hP hQd
+  exact ⟨P, Q, hQ, by omega, by decide, h⟩
 
 /-- The probe from ground to ground. -/
 def groundProbes : List Probe := [.voltage 0 0]

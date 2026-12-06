@@ -13,36 +13,45 @@ public import CslibFrontier.Foundations.Analysis.ODE.TransferFunctionDegree
 /-!
 # Index-one linear circuits: transfer-function degree at most the number of capacitors and inductors
 
-For a well-formed linear netlist whose modified nodal equations `E ż = F z + G u + b`
-(`Cslib.Electrical.Netlist.mna`) have an accepted index-one decoupling `d`, every entry of the
-transfer function of the checked realization `Netlist.realization c d probes`, from any input port
-to any probe, is a real-rational function `P(s) / Q(s)` whose degree `max (deg P) (deg Q)` is at
-most the number of capacitors and inductors (`Netlist.exists_transferFunction_eq_div`). `Q` is
-the characteristic polynomial of the reduced state matrix, so its roots are the eigenvalues of
-`A`. The degree of the reduced fraction (the McMillan degree of the entry) is at most that of any
-representation, so it obeys the same bound. The bound is for one entry and can be far from
-attained: cancellation can lower an entry's degree (a probe from ground to ground has the zero
-transfer function), and `Q` is not reduced, so it can vanish where the entry does not.
+For a linear netlist whose modified nodal equations `E ż = F z + G u + b`
+(`Cslib.Electrical.Netlist.mna`) have an index-one decoupling `D`, every entry of the transfer
+function of the realization `D.realization H`, from any input port to any output of any output map
+`H`, is a real-rational function `P(s) / Q(s)` whose degree `max (deg P) (deg Q)` is at most the
+number of capacitors and inductors (`Netlist.exists_transferFunction_eq_div`). `Q` is the
+characteristic polynomial of the reduced state matrix, so its roots are the eigenvalues of `A`.
+The bound is algebraic: it does not assume that the netlist is well formed (`c.check = true`),
+which is needed only to read the realization as the circuit's dynamics
+(`Netlist.isTrajectoryOn_iff_realization`). The degree of the reduced fraction (the McMillan
+degree of the entry) is at most that of any representation, so it obeys the same bound. The bound
+is for one entry and can be far from attained: cancellation can lower an entry's degree (a probe
+from ground to ground has the zero transfer function), and `Q` is not reduced, so it can vanish
+where the entry does not.
 
-Only index-one circuits are covered: the hypothesis is an accepted `DecouplingCert`, the
-checked certificate of an index-one decoupling of `E ż = F z + G u + b`.
+Only index-one circuits are covered: the hypothesis is an index-one decoupling of
+`E ż = F z + G u + b`, of any form. An accepted dense certificate `DecouplingCert` gives one
+(`Netlist.exists_transferFunction_eq_div_of_check` states the bound for the checked realization
+`Netlist.realization c d probes`), and so does an accepted sparse certificate
+(`Cslib.LinearAlgebra.SparseDecouplingCert.toDecoupling`).
 
 The proof has two steps.
 
-* The state dimension `d.k` of every accepted decoupling is `rank E` (`Netlist.k_eq_rank`, from
-  `DescriptorSystem.IndexOneDecoupling.card_eq_rank`), so it does not depend on the certificate.
+* The state dimension of every index-one decoupling is `rank E`
+  (`DescriptorSystem.IndexOneDecoupling.card_eq_rank`), so it does not depend on the decoupling.
 * A row of `E` vanishes unless it is the element equation of a capacitor or an inductor, so
   `rank E ≤ #C + #L` (`Netlist.rank_E_le_reactiveCount`).
 
-The degree bound for a system with `d.k` states is `LTISystem.transferFunction_eq_div`.
+The degree bound for a system with `rank E` states is `LTISystem.transferFunction_eq_div`.
 
-`d.k = rank E` is the sharp count, and it can be smaller than `#C + #L`: two capacitors in parallel
+`rank E` is the sharp count, and it can be smaller than `#C + #L`: two capacitors in parallel
 give one state (the tests check this). For RLC networks the classical count is the number of
 reactive elements less the number of independent capacitor-only loops and inductor-only cut-sets
 ([Bryant1959], §2.7, eq. (21), p. 179). [DesoerKuh1969], Ch. 14, §3, pp. 602–603, bounds the
 number of natural frequencies by the number of energy-storing elements. That is a bound on natural
 frequencies, not on the degree of one transfer entry. The identification of `rank E` with Bryant's
-graph-theoretic count is not proved here. The theorem here also covers circuits with controlled
+graph-theoretic count is not proved here. It can hold only without inductor-only cut-sets: the
+inductor rows of `E` are always independent, so an inductor-only cut-set makes `rank E` larger than
+Bryant's count. Such a cut-set makes the inductor currents satisfy an algebraic relation (KCL), so
+the netlist then has no index-one decoupling. The theorem here also covers circuits with controlled
 sources, whose `E` has the same capacitor and inductor stamps; Bryant's formula is stated for RLC
 networks.
 
@@ -53,11 +62,13 @@ networks.
 
 ## Main results
 
-* `Cslib.Electrical.Netlist.k_eq_rank`: an accepted decoupling has `rank E` states.
 * `Cslib.Electrical.Netlist.rank_E_le_reactiveCount`: `rank E ≤ #C + #L`.
-* `Cslib.Electrical.Netlist.exists_transferFunction_eq_div_of_check`: each transfer-function entry
-  is `P / Q` with `deg P ≤ d.k` and `Q` the characteristic polynomial, of degree `d.k`.
+* `Cslib.Electrical.Netlist.exists_transferFunction_eq_div_rank`: for an index-one decoupling,
+  each transfer-function entry is `P / Q` with `deg P ≤ rank E` and `Q` the characteristic
+  polynomial, of degree `rank E`.
 * `Cslib.Electrical.Netlist.exists_transferFunction_eq_div`: the degree is at most `#C + #L`.
+* `Cslib.Electrical.Netlist.exists_transferFunction_eq_div_of_check`: the rank form for the
+  realization checked from an accepted `DecouplingCert`.
 
 ## References
 
@@ -114,43 +125,53 @@ theorem rank_E_le_reactiveCount : c.mna.E.rank ≤ c.reactiveCount := by
     exact (List.Vector.countP_toList (fun br : Branch => br.elem.isReactive)
       ⟨c.branches, rfl⟩).ge
 
-/-- **An accepted decoupling has `rank E` states**, whichever certificate is used. -/
-theorem k_eq_rank {d : DecouplingCert} (hd : d.check c.size c.eRows c.fRows = true) :
-    d.k = c.mna.E.rank := by
-  have := (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList)
-    hd).card_eq_rank
-  rwa [Fintype.card_fin] at this
+variable {κ ρ p : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
 
-/-- **The transfer function has degree at most the number of states.** For an accepted
-index-one decoupling `d` of a netlist's modified nodal equations, each entry of the transfer
-function of the checked realization, from input port `q` to probe `o`, is `P(s) / Q(s)` off the
-roots of `Q`, where `Q` is the characteristic polynomial of the reduced state matrix (degree
-`d.k = rank E`) and `deg P ≤ d.k`. -/
+/-- **The transfer function has degree at most the number of states.** For an index-one
+decoupling `D` of a netlist's modified nodal equations and an output map `H`, each entry of the
+transfer function of `D.realization H`, from input port `q` to output `o`, is `P(s) / Q(s)` off
+the roots of `Q`, where `Q` is the characteristic polynomial of the reduced state matrix (degree
+`rank E`) and `deg P ≤ rank E`. -/
+theorem exists_transferFunction_eq_div_rank (D : c.mna.IndexOneDecoupling κ ρ)
+    (H : Matrix p (Fin c.size) ℝ) (o : p) (q : Fin c.inputs) :
+    ∃ P Q : ℝ[X], Q = (D.realization H).A.charpoly ∧ P.natDegree ≤ c.mna.E.rank ∧
+      Q.natDegree = c.mna.E.rank ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
+        (D.realization H).transferFunction s o q = aeval s P / aeval s Q := by
+  refine ⟨(D.realization H).numerator o q, (D.realization H).A.charpoly, rfl, ?_, ?_,
+    fun s hs => (D.realization H).transferFunction_eq_div hs o q⟩
+  · exact D.card_eq_rank ▸ (D.realization H).natDegree_numerator_le o q
+  · rw [charpoly_natDegree_eq_dim, D.card_eq_rank]
+
+/-- **Each transfer entry of an index-one linear circuit has degree at most `#C + #L`.** For an
+index-one decoupling `D` of a netlist's modified nodal equations and an output map `H`, each entry
+of the transfer function of `D.realization H`, from input port `q` to output `o`, is `P(s) / Q(s)`
+off the roots of `Q`, with `Q` the characteristic polynomial of the reduced state matrix and
+`max (deg P) (deg Q) ≤ #C + #L`. -/
+theorem exists_transferFunction_eq_div (D : c.mna.IndexOneDecoupling κ ρ)
+    (H : Matrix p (Fin c.size) ℝ) (o : p) (q : Fin c.inputs) :
+    ∃ P Q : ℝ[X], Q = (D.realization H).A.charpoly ∧
+      max P.natDegree Q.natDegree ≤ c.reactiveCount ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
+        (D.realization H).transferFunction s o q = aeval s P / aeval s Q := by
+  obtain ⟨P, Q, hQ, hP, hQd, h⟩ := exists_transferFunction_eq_div_rank D H o q
+  exact ⟨P, Q, hQ, max_le (hP.trans rank_E_le_reactiveCount)
+    (hQd.trans_le rank_E_le_reactiveCount), h⟩
+
+/-- **The checked realization has transfer degree at most `rank E`.** For an accepted index-one
+decoupling certificate `d`, each entry of the transfer function of `c.realization d probes`, from
+input port `q` to probe `o`, is `P(s) / Q(s)` off the roots of `Q`, where `Q` is the
+characteristic polynomial of the reduced state matrix (degree `rank E`) and `deg P ≤ rank E`.
+This is `exists_transferFunction_eq_div_rank` for `DecouplingCert.toDecoupling`. -/
 theorem exists_transferFunction_eq_div_of_check {d : DecouplingCert}
     (hd : d.check c.size c.eRows c.fRows = true) (probes : List Probe) (o : Fin probes.length)
     (q : Fin c.inputs) :
     ∃ P Q : ℝ[X], Q = (c.realization d probes).A.charpoly ∧ P.natDegree ≤ c.mna.E.rank ∧
       Q.natDegree = c.mna.E.rank ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
         (c.realization d probes).transferFunction s o q = aeval s P / aeval s Q := by
-  refine ⟨(c.realization d probes).numerator o q, (c.realization d probes).A.charpoly, rfl, ?_, ?_,
-    fun s hs => (c.realization d probes).transferFunction_eq_div hs o q⟩
-  · simpa [k_eq_rank hd] using (c.realization d probes).natDegree_numerator_le o q
-  · simp [k_eq_rank hd]
-
-/-- **Each transfer entry of an index-one linear circuit has degree at most `#C + #L`.** For an
-accepted index-one decoupling `d` of a netlist's modified nodal equations, each entry of the
-transfer function of the checked realization, from input port `q` to probe `o`, is `P(s) / Q(s)`
-off the roots of `Q`, with `Q` the characteristic polynomial of the reduced state matrix and
-`max (deg P) (deg Q) ≤ #C + #L`. -/
-theorem exists_transferFunction_eq_div {d : DecouplingCert}
-    (hd : d.check c.size c.eRows c.fRows = true) (probes : List Probe) (o : Fin probes.length)
-    (q : Fin c.inputs) :
-    ∃ P Q : ℝ[X], Q = (c.realization d probes).A.charpoly ∧
-      max P.natDegree Q.natDegree ≤ c.reactiveCount ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
-        (c.realization d probes).transferFunction s o q = aeval s P / aeval s Q := by
-  obtain ⟨P, Q, hQ, hP, hQd, h⟩ := exists_transferFunction_eq_div_of_check hd probes o q
-  exact ⟨P, Q, hQ, max_le (hP.trans rank_E_le_reactiveCount)
-    (hQd.trans_le rank_E_le_reactiveCount), h⟩
+  have h := exists_transferFunction_eq_div_rank
+    (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList) hd)
+    (realOfRows probes.length c.size (c.probeRows probes)) o q
+  rw [DecouplingCert.realization_toDecoupling] at h
+  exact h
 
 end Netlist
 
