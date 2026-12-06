@@ -76,8 +76,10 @@ import CslibFrontierResults.Entries.PCRProjection
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SponsoredSearch
+import CslibFrontierResults.Entries.RazMultilinearLowerBound
 import CslibFrontierResults.Entries.AdWords
 import CslibFrontierResults.Entries.NoFreeLunch
+import CslibFrontierResults.Entries.CommunicationAmbiguity
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
@@ -89,8 +91,10 @@ import CslibFrontierResults.Entries.ChvatalRank
 import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
+import CslibFrontierResults.Entries.ChenTellBootstrapping
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
+import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut
 import CslibFrontierResults.Entries.LupanovFormula
@@ -184,6 +188,7 @@ import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.ArithmeticCircuitLowerBounds
 import CslibFrontierResults.Entries.ChargePump
+import CslibFrontierResults.Entries.MisraGriesMerge
 import CslibFrontierResults.Entries.BoundedDepthTreewidth
 import CslibFrontierResults.Entries.SergeevBkSequence
 import CslibFrontierResults.Entries.OperatorScaling
@@ -258,6 +263,7 @@ import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
 import CslibFrontierResults.Entries.PRFPrecomposition
+import CslibFrontierResults.Entries.AllenderPPNotInTC0
 import CslibFrontierResults.Entries.ENPLinearSize
 import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
@@ -267,6 +273,7 @@ import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
+import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity

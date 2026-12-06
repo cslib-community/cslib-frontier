@@ -82,6 +82,8 @@ commit and opening messages sent by honest committer `0`.
   bounds for `valComPartyPort`, `valComBackPort`, and `fcomPartyPort`.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
+* `Cslib.Crypto.Protocols.UC.ValComState.backdoorView_active`: explicit `backdoorView` reduction
+  on `.active v phase`.
 
 ## References
 
@@ -222,6 +224,14 @@ committer has opened, and `some .receipt` while committed and unopened. -/
 def ValComState.backdoorView {E : Type} : ValComState E → Option (ValComOutput E)
   | .idle => none
   | .active v phase => if phase.opened then some (.opened v) else some .receipt
+
+/-- On an active state, `ValComState.backdoorView` returns `some (.opened v)` once opened and
+`some .receipt` otherwise. -/
+theorem ValComState.backdoorView_active {E : Type} (v : E) (phase : CommitmentPhase) :
+    (ValComState.active v phase).backdoorView =
+      some (if phase.opened then .opened v else .receipt) := by
+  dsimp only [ValComState.backdoorView]
+  split_ifs <;> rfl
 
 /-- Pure `openCom` transition on a commitment state: sets `opened := true` when active and leaves
 `idle` unchanged. -/

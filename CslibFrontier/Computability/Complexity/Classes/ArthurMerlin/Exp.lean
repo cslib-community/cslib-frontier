@@ -375,8 +375,12 @@ private theorem computableInPolyTime_isValidPadWith {ν : List Bool → ℕ}
     (hp2bin.decide_eq' hexp)
 
 /-- Exponentially pad a bit string `x` with unary padding `2 ^ x.length ^ k`. -/
-def expPadWord (k : ℕ) (x : List Bool) : List Bool :=
+@[expose] def expPadWord (k : ℕ) (x : List Bool) : List Bool :=
   padWordWith (fun y => y.length ^ k) x
+
+/-- `expPadWord k` is injective. -/
+theorem expPadWord_injective (k : ℕ) : Function.Injective (expPadWord k) := fun _ _ h =>
+  (Prod.ext_iff.mp (expPadEnc.injective h)).1
 
 /-- Length of `expPadWord k x`: `2 * x.length + 1 + 2 ^ x.length ^ k`. -/
 theorem length_expPadWord (k : ℕ) (x : List Bool) :
@@ -508,9 +512,7 @@ theorem mem_MAEXP_of_expPadWord_mem_MA {k : ℕ} {A : Set (List Bool)}
   obtain ⟨q₀, p₀, W, hW, hMA⟩ := hMA_pad
   obtain ⟨C, D, hauxO⟩ := exists_computableInO_expPadAux k q₀ p₀
   have hmem : ∀ x, x ∈ A ↔ expPadWord k x ∈ expPadWord k '' A := fun x =>
-    ⟨fun hx => ⟨x, hx, rfl⟩, fun ⟨x', hx', heq⟩ => by
-      have hinj : x' = x := (Prod.ext_iff.mp (expPadEnc.injective heq)).1
-      exact hinj ▸ hx'⟩
+    (expPadWord_injective k).mem_set_image.symm
   obtain ⟨cW, dW, hpull⟩ := exists_mem_MATIME_of_ma_pullback hmem hW hMA hauxO
   obtain ⟨eTot, heTot, hle⟩ := exists_poly_exp_bound_expPad k C D cW dW q₀ p₀
   refine MATIME_two_pow_subset_MAEXP heTot (hpull (fun n => 2 ^ eTot n) fun x => ?_)

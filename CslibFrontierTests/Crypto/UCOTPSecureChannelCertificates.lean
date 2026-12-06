@@ -95,9 +95,11 @@ example : keBack.replyDecoder.decode (keBack.reply (true, false)) = (true, false
 example : smtParty.queryDecoder.decode (smtParty.query (1, .send [true])) =
     (1, .send [true]) := rfl
 example : keParty.queryDecoder.decode (keParty.query (0, ())) = (0, ()) := rfl
-example : padRaw.queryDecoder.decode (padRaw.query (.inl (0, .send [false, true]))) =
+example : authIdealNetPort.queryDecoder.decode
+      (authIdealNetPort.query (.inl (0, .send [false, true]))) =
     .inl (0, .send [false, true]) := rfl
-example : padRaw.queryDecoder.decode (padRaw.query (.inr .release)) = .inr .release := rfl
+example : authIdealNetPort.queryDecoder.decode (authIdealNetPort.query (.inr .release)) =
+    .inr .release := rfl
 example : smtNet.queryDecoder.decode (smtNet.query (.inr .deliver)) = .inr .deliver := rfl
 example : smtNet.replyDecoder.decode (smtNet.reply (.inr ⟨false, true, true⟩)) =
     .inr ⟨false, true, true⟩ := rfl
@@ -187,19 +189,19 @@ example : PadScheme.xor.Efficient PadScheme.xor.ctGen :=
 example :
     ¬ Machine.IsReplyBounded (padSimWith .xor PadScheme.xor.ctGen)
       (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) :=
+      (WordInterface.net (Computational.outerNetPort smtParty authIdealNetPort keParty keBack)) :=
   not_isReplyBounded_padSimWith .xor PadScheme.xor.ctGen
 
 example :
     Nonempty (PPTCertificate (padSimCleanWith .xor PadScheme.xor.ctGen)
       (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack))) :=
+      (WordInterface.net (Computational.outerNetPort smtParty authIdealNetPort keParty keBack))) :=
   ⟨padSimCleanCertificate .xor xorPad_efficient⟩
 
 example :
     Machine.IsReplyBounded (padSimCleanWith .xor PadScheme.xor.ctGen)
       (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) :=
+      (WordInterface.net (Computational.outerNetPort smtParty authIdealNetPort keParty keBack)) :=
   padSimCleanWith_isReplyBounded .xor xorPad_efficient
 
 example :

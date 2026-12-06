@@ -261,9 +261,9 @@ theorem of_reduction {SourceAdversary TargetAdversary SourceResource TargetResou
   exact mul_le_mul_of_nonneg_left (hsource n (mapRes n r) (reduce adversary)
     (hwithin n r adversary hw)) zero_le
 
-/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary admits a resource
-schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule in
-`PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
+/-- **General concrete-to-asymptotic bridge.** If every `Admissible` adversary eventually admits a
+resource schedule `r : ℕ → Resource` in `PolyResource`, and `ε` is negligible along every schedule
+in `PolyResource`, then `IndistinguishableWithin` implies asymptotic `Game.Indistinguishable`. -/
 theorem indistinguishable {Adversary Resource : Type*}
     {game1 game2 : Adversary → ℕ → Game}
     {Within : ℕ → Resource → Adversary → Prop}
@@ -272,12 +272,12 @@ theorem indistinguishable {Adversary Resource : Type*}
     (PolyResource : (ℕ → Resource) → Prop)
     (h : IndistinguishableWithin game1 game2 Within ε)
     (hsched : ∀ adversary, Admissible adversary →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) adversary)
+      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ᶠ n in Filter.atTop, Within n (r n) adversary)
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game1 game2 Admissible := by
   intro adversary hadm
   obtain ⟨r, hr, hwithin⟩ := hsched adversary hadm
-  exact negligible_of_le (hneg r hr) fun n => h n (r n) adversary (hwithin n)
+  exact negligible_of_eventually_le (hneg r hr) (hwithin.mono fun n hn => h n (r n) adversary hn)
 
 /-- If an adversary `adversary` admissible at `(n, r)` achieves distinguishing advantage strictly
 greater than `ε n r`, then `IndistinguishableWithin` fails. -/
@@ -347,7 +347,11 @@ theorem indistinguishable_pure_false {Adversary Resource : Type*}
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     Indistinguishable game (fun _ _ => PMF.pure false) Admissible :=
   ((indistinguishableWithin_pure_false_iff game Within ε).mpr h).indistinguishable
-    PolyResource hsched hneg
+    PolyResource
+    (fun adv hadv =>
+      let ⟨r, hr, hw⟩ := hsched adv hadv
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    hneg
 
 end SuccWithin
 
@@ -538,7 +542,8 @@ theorem Indistinguishable.of_queryBounded {Operation β : Type} [DecidableEq Ope
   refine IndistinguishableWithin.indistinguishable (Within := WithinQueries) PolynomiallyBounded
     hbound (fun adversary hadversary => ?_) hneg
   obtain ⟨Q, _, hpoly, hQ⟩ := hadversary.exists_computable_queryBound
-  exact ⟨Q, hpoly, fun n => by simpa [WithinQueries] using (hQ n []).1⟩
+  exact ⟨Q, hpoly, Filter.Eventually.of_forall fun n => by
+    simpa [WithinQueries] using (hQ n []).1⟩
 
 /-- Real-valued variant of `Game.Indistinguishable.of_queryBounded`, directly accepting switching
 and collision lemmas stated as `(Game.advantage … : ℝ) ≤ ε n Q`. -/
@@ -675,7 +680,7 @@ theorem Indistinguishable.of_timeBounded_upTo {β : Type} {output : β ↪ List 
   have hB : PolynomiallyBounded B :=
     (PolynomiallyBounded.const c).mul
       (((PolynomiallyBounded.id.add haux).add (.const 1)).pow d)
-  refine ⟨B, hB, fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
+  refine ⟨B, hB, Filter.Eventually.of_forall fun n => ⟨T₀, fun m hm => ?_, hcomp⟩⟩
   exact (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
 
 /-- **Concrete `(t, ε)` security implies asymptotic `IsPPT` security** on empty auxiliary input. -/
@@ -711,7 +716,7 @@ theorem Indistinguishable.of_timeAndQueryBounded {Operation β : Type} [Decidabl
     (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
   have hQ : PolynomiallyBounded Q :=
     (PolynomiallyBounded.const cq).mul ((PolynomiallyBounded.id.add (.const 1)).pow dq)
-  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, fun n => ?_⟩
+  refine ⟨fun n => (T n, Q n), ⟨hT, hQ⟩, Filter.Eventually.of_forall fun n => ?_⟩
   refine ⟨withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩, ?_⟩
   · simpa [T] using hlet (n, 0)
   · exact (hqueries n []).mono (by simpa [Q] using hleq (n, 0))
