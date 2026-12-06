@@ -206,6 +206,7 @@ import CslibFrontierResults.Entries.IndirectRevelation
 import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
+import CslibFrontierResults.Entries.SemanticSetMultilinearIMM
 import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.InformationTransfer
