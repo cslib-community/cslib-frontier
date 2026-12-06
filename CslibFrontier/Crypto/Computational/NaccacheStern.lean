@@ -34,8 +34,11 @@ obstruction when a prime factor `s i` divides both `p - 1` and `q - 1` (`not_val
 and exact `PMF` shift, mod-`σ`, and rerandomization invariances (`eval_encProb_eq_mod`,
 `eval_rerand_encProb`, `eval_encProb_mul_eq`), following the standard textbook presentation of
 Naccache and Stern (CCS 1998) without a local PDF check (so no page or numbered theorem locators
-are claimed). The computational higher-residuosity assumption and word-level polynomial-time key
-generation are left out of scope.
+are claimed). The computational higher-residuosity assumption and its reduction to integer
+factoring are formalized in `CslibFrontier.Crypto.Computational.HigherResiduosity`, and the
+word-level encryption scheme and IND-CPA security reduction are in
+`CslibFrontier.Crypto.Computational.NaccacheStern.Security`; word-level polynomial-time key
+generation remains out of scope.
 
 ## Main definitions
 
@@ -90,6 +93,9 @@ abbrev totientVal (p q : ℕ) : ℕ := (p - 1) * (q - 1)
 /-- Message-space modulus `σ = ∏ i : Fin k, s i`, computed as a list product for kernel
 computability and direct use with `Nat.chineseRemainderOfList`. -/
 abbrev msgModulus {k : ℕ} (s : Fin k → ℕ) : ℕ := ((List.finRange k).map s).prod
+
+/-- Indexing function into a list `s : List ℕ` over `Fin s.length`. -/
+abbrev listFactors (s : List ℕ) (i : Fin s.length) : ℕ := s[i]
 
 private theorem msgModulus_eq_prod {k : ℕ} (s : Fin k → ℕ) : msgModulus s = ∏ i : Fin k, s i := by
   dsimp only [msgModulus]

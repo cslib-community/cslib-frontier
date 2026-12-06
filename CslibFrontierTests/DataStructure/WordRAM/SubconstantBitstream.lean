@@ -32,48 +32,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
-private def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r where
-  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
-  mem := mem
-
-private theorem runNativeShared {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {prog : δ → Memory.Prog α} {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : Realizes .exact prog WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    ∃ (r C : ℕ) (frontier : Fin r) (src : Fin (WordEncoding.width δ) → Fin r)
-      (res : Fin (WordEncoding.width α) → Fin r) (c : Code .exact r),
-      ¬c.ReadsWidth ∧
-      ∀ (w : ℕ) (d : δ) (s : Memory.State),
-        (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s → safe w d s →
-        (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (prog d)) →
-        ∃ x y : Data r,
-          x = mkTestData frontier s.frontier (WordEncoding.encode d) s.mem ∧
-          x.regs ∘ src = WordEncoding.encode d ∧ memoryState frontier x = s ∧
-          ExecWithin w c x y (C * (memoryCost (prog d) s + 1)) ∧
-          memoryState frontier y = (Memory.spec w).clientState s (prog d) ∧
-          ∀ i, y.regs (res i) =
-            WordEncoding.encode ((Memory.spec w).clientResult s (prog d)) i := by
-  obtain ⟨r, C, frontier, src, res, c, hwidth, hbank, hsrcBank, hrun⟩ :=
-    exists_emitted_not_readsWidth hreal
-  refine ⟨r, C, frontier, src, res, c, hwidth, fun w d s hfit hwf hsafe hhistory => ?_⟩
-  let x := mkTestData frontier s.frontier (WordEncoding.encode d) s.mem
-  have hstate : memoryState frontier x = s := Memory.State.ext rfl (by
-    dsimp only [memoryState, x, mkTestData]
-    rw [dite_eq_right (Nat.not_lt_of_ge hbank), ite_eq_left rfl])
-  have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp_apply, x, mkTestData]
-    rw [dite_eq_left (show (src i).val < WordEncoding.width δ from hsrcBank i ▸ i.isLt)]
-    exact congrArg (WordEncoding.encode d) (Fin.ext (hsrcBank i))
-  have hx : x.Bounded w := ⟨fun reg => by
-    dsimp only [x, mkTestData]
-    split_ifs with hinput hfrontier
-    · exact hfit ⟨reg.val, hinput⟩
-    · exact hwf.frontier_fits
-    · exact Nat.two_pow_pos w, hwf.mem_fits⟩
-  obtain ⟨y, hex, hm, hout⟩ := hrun w d x hx hsrc (hstate ▸ hsafe) (hstate ▸ hhistory)
-  rw [hstate] at hex hm hout
-  exact ⟨x, y, rfl, hsrc, hstate, by simpa only [add_zero] using hex, hm, hout⟩
-
 /-- Pure bitstream laws: cross-word round-trip (`bitPos = 13, k = 7` and `bitPos = 7, k = 16` at
 `w = 16`), disjoint preservation, outside-block framing, word-boundedness, zero-width read/write,
 and the documented two-word behavior beyond `k ≤ w` (`w = 8`, words `[0, 0, 1]`, `bitPos = 7`,
@@ -212,19 +170,11 @@ theorem test_native_bitstream_shared_code_write_read :
       exact h
     have hstate : memoryState f y = ⟨after i, 5⟩ := by
       rw [hy, clientState_width, clientState_readBitsAtGenProg]
-    refine ⟨_, x, y, hin, hx, hex, hstate, hresult, fun hv heq => ?_⟩
-    rw [heq, hinit] at hresult
-    dsimp only [mkTestData] at hresult
-    have hInputNe (i : Fin 3) (j : Fin 4) :
-        val i ≠ 0 → WordEncoding.encode (access i) j ≠ val i := by
-      fin_cases i <;> fin_cases j <;> decide
-    have hFrontierNe (i : Fin 3) : val i ≠ 0 → 5 ≠ val i := by fin_cases i <;> decide
-    split at hresult
-    · rename_i hslot
-      exact hInputNe i ⟨(res 0).val, hslot⟩ hv hresult
-    · split at hresult
-      · exact hFrontierNe i hv hresult
-      · exact hv hresult.symm
+    refine ⟨_, x, y, hin, hx, hex, hstate, hresult, fun hv => ?_⟩
+    fin_cases i
+    · exact ne_of_reg_ne_init hinit hresult hv (by decide) fun j => by fin_cases j <;> decide
+    · exact ne_of_reg_ne_init hinit hresult hv (by decide) fun j => by fin_cases j <;> decide
+    · exact (hv rfl).elim
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantBitstream
 

@@ -42,6 +42,8 @@ statements.
   empirical average of a `[-1, 1]`-valued function at independent samples of any distribution.
 * `Cslib.Probability.PMF.uniform_abs_sum_div_sub_expect_ge_le`: its special case at independent
   uniform points.
+* `Cslib.Probability.PMF.iid_bool_count_far_le`: two-sided finite Hoeffding bound for the count of
+  `true` draws in `N` i.i.d. Boolean trials.
 
 ## References
 
@@ -255,6 +257,17 @@ theorem uniform_abs_sum_div_sub_expect_ge_le {m : ℕ} {α : Type*} [Fintype α]
         ENNReal.ofReal (2 * Real.exp (-(m * γ ^ 2) / 2)) := by
   have h := pi_abs_sum_div_sub_sum_mul_ge_le (m := m) (PMF.uniformOfFintype α) s hs hγ
   rwa [pi_uniformOfFintype, sum_uniformOfFintype_toReal_mul] at h
+
+/-- Two-sided finite Hoeffding bound on the `true` count under `N` i.i.d. Boolean trials,
+stated directly with `PMF.pi (fun _ : Fin N => μ)` (so this module does not import `PMF.iid`). -/
+theorem iid_bool_count_far_le {N : ℕ} (μ : PMF Bool) {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi fun _ : Fin N => μ).toOuterMeasure
+      {x | ε ≤
+        |((Finset.univ.filter fun t => x t = true).card : ℝ) - N * (μ true).toReal|}).toReal ≤
+        2 * Real.exp (-2 * ε ^ 2 / N) := by
+  simpa [Finset.sum_boole] using
+    pi_sum_abs_sub_mean_ge (fun _ : Fin N => μ) (fun _ b => if b then (1 : ℝ) else 0)
+      (bound := 1) zero_le_one (fun _ b _ => by cases b <;> simp) hε
 
 end Average
 
