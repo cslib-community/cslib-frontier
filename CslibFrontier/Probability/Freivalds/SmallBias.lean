@@ -47,6 +47,7 @@ open Finset Matrix Cslib.BitString
 open scoped BigOperators Kronecker
 
 variable {m n κ : Type*} [Finite m] [Fintype n] [Fintype κ]
+  [DecidableEq n] [DecidableEq κ]
 
 private theorem bit_eq_bitEquiv_symm (b : Bool) : (bit b : ZMod 2) = bitEquiv.symm b := by
   cases b <;> simp
@@ -58,7 +59,7 @@ private theorem sum_bit_rows_ne_zero {r : ℕ} {c : Fin r → n → ZMod 2}
   have hz' : ∑ i ∈ S, c i = 0 := by
     funext j
     have h := congrArg bitEquiv.symm (congrFun hz j)
-    simpa only [sum_apply, map_sum, RingEquiv.symm_apply_apply, Pi.zero_apply, map_zero] using h
+    simpa only [Finset.sum_apply, map_sum, RingEquiv.symm_apply_apply, Pi.zero_apply, map_zero] using h
   obtain ⟨i, hi⟩ := hS
   have h := linearIndependent_iff'.mp hc S (fun _ => (1 : ZMod 2))
     (by simpa only [one_smul] using hz') i hi
@@ -117,7 +118,7 @@ theorem abs_mul_prob_forall_mulVec_eq_sub_one_le_of_smallBias
       {x | ∀ t : κ, M *ᵥ (fun j => bit (x (t, j))) =
         N *ᵥ (fun j => bit (x (t, j)))} := by
     ext x
-    simp only [Set.mem_setOf_eq, funext_iff, Prod.forall, A,
+    simp only [Set.mem_ofPred_eq, funext_iff, Prod.forall, A,
       one_kronecker_mulVec_apply, Pi.zero_apply, sub_mulVec, Pi.sub_apply, sub_eq_zero,
       bit_eq_bitEquiv_symm]
   have hrank : A.rank = Fintype.card κ * (M - N).rank := by

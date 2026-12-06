@@ -111,7 +111,7 @@ theorem eval_verifySeeded_true_le {σ : Type} [Fintype σ] [Nonempty σ]
     PMF.toOuterMeasure_map_apply]
   convert h using 2
   ext seed
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_setOf_eq,
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq,
     checkBlock_eq_true_iff]
 
 end Cslib.Algorithms.Lean.Freivalds
