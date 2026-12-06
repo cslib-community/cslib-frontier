@@ -92,13 +92,6 @@ def isName (w : List Char) : Bool :=
 
 /-! ### The framing -/
 
-/-- Prepend the result of reading a line to the result of reading the rest; the first error
-wins. -/
-def consLine {α : Type} : Except String α → Except String (List α) → Except String (List α)
-  | .ok c, .ok cs => .ok (c :: cs)
-  | .error e, _ => .error e
-  | _, .error e => .error e
-
 /-- **The framing of a netlist text**: the cards of the lines after the title, up to the `.end`
 line, which must be present, alone on its line and followed by blank lines only. Blank lines and
 comment lines, whose first word starts with `*`, are skipped; every other line, with first word
@@ -115,12 +108,18 @@ def readCards {α : Type} (card : List Char → List (List Char) → Except Stri
         if !ws.isEmpty then .error "malformed .end"
         else if ls.all fun l => (words l).isEmpty then .ok []
         else .error "text after .end"
-      else consLine (card w ws) (readCards card ls)
+      else
+        match card w ws, readCards card ls with
+        | .ok c, .ok cs => .ok (c :: cs)
+        | .error e, _ => .error e
+        | _, .error e => .error e
 
-/-- Two line readers that agree up to `h` on every line give framings that agree up to `h`. -/
+/-- Two line readers that agree up to `h` on every line that the framing reads with them (a
+line that is neither blank, nor a comment, nor `.end`) give framings that agree up to `h`. -/
 theorem readCards_map {α β : Type} {f : List Char → List (List Char) → Except String α}
     {g : List Char → List (List Char) → Except String β} (h : α → β) :
-    ∀ ls : List (List Char), (∀ l ∈ ls, ∀ w ws, words l = w :: ws → g w ws = (f w ws).map h) →
+    ∀ ls : List (List Char), (∀ l ∈ ls, ∀ w ws, words l = w :: ws → w.head? ≠ some '*' →
+        lower w ≠ ".end".toList → g w ws = (f w ws).map h) →
       readCards g ls = (readCards f ls).map (List.map h)
   | [], _ => rfl
   | l :: ls, hl => by
@@ -129,11 +128,16 @@ theorem readCards_map {α β : Type} {f : List Char → List (List Char) → Exc
     cases hw : words l with
     | nil => exact ih
     | cons w ws =>
-      simp only [hl l List.mem_cons_self w ws hw, ih]
-      cases (w.head? == some '*') <;> cases (lower w == ".end".toList) <;> cases ws.isEmpty <;>
-        cases ls.all fun l => (words l).isEmpty <;>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.not_false] <;>
-        first | rfl | (cases f w ws <;> cases readCards f ls <;> rfl)
+      dsimp only
+      rw [ih]
+      by_cases hs : w.head? = some '*'
+      · simp only [hs, beq_self_eq_true, ↓reduceIte]
+      by_cases he : lower w = ".end".toList
+      · simp only [beq_iff_eq, hs, he, ↓reduceIte]
+        cases ws.isEmpty <;> cases ls.all fun l => (words l).isEmpty <;> rfl
+      · rw [hl l List.mem_cons_self w ws hw hs he]
+        simp only [beq_iff_eq, hs, he, ↓reduceIte]
+        cases f w ws <;> cases readCards f ls <;> rfl
 
 /-! ### Printed lines
 
@@ -256,6 +260,5 @@ theorem readCards_print {α : Type} {card : List Char → List (List Char) → E
     rw [List.map_cons, List.cons_append, readCards, hc, words_line hw,
       readCards_print fun d hd => hcs d (List.mem_cons_of_mem _ hd)]
     simp only [beq_iff_eq, hs, he, ↓reduceIte, hcard]
-    rfl
 
 end Cslib.Electrical.Text
