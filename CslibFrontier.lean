@@ -97,6 +97,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SortingCheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.AuxClock
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
