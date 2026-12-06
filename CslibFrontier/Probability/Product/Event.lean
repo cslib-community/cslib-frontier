@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Probability.Product
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Coordinate events in finite products
@@ -18,6 +20,8 @@ import CslibFrontier.Foundations.Probability.SecondMoment
 
 * `Cslib.Probability.PMF.toOuterMeasure_pi_eq`: the probability that coordinate `i` equals `a` is
   `p i a`.
+* `Cslib.Probability.PMF.toOuterMeasure_pi_eq_of_uniform`: two distinct coordinates collide with
+  probability `1 / |γ|` when one of them is uniform.
 * `Cslib.Probability.PMF.toOuterMeasure_pi_inter_eq_mul`,
   `Cslib.Probability.PMF.toOuterMeasure_pi_eq_inter`: events depending on disjoint sets of
   coordinates (in particular `x i = a` and an event avoiding `i`) are independent.
@@ -31,6 +35,7 @@ public section
 namespace Cslib.Probability.PMF
 
 open MeasureTheory ProbabilityTheory
+open scoped ENNReal
 
 /-- Coordinate `i` of an independent tuple equals `a` with probability `p i a`. -/
 theorem toOuterMeasure_pi_eq {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Finite (α i)]
@@ -38,6 +43,23 @@ theorem toOuterMeasure_pi_eq {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ 
     (pi p).toOuterMeasure {x | x i = a} = p i a := by
   rw [show {x : ∀ i, α i | x i = a} = (fun x => x i) ⁻¹' {a} from rfl,
     ← PMF.toOuterMeasure_map_apply, pi_map_eval, PMF.toOuterMeasure_apply_singleton]
+
+/-- Two distinct coordinates of an independent product collide with probability `1 / |γ|` when the
+first is uniform on a finite nonempty type `γ`. -/
+theorem toOuterMeasure_pi_eq_of_uniform {ι γ : Type*} [Fintype ι] [Fintype γ] [Nonempty γ]
+    (p : ι → PMF γ) {x y : ι} (hxy : x ≠ y) (hx : p x = PMF.uniformOfFintype γ) :
+    (pi p).toOuterMeasure {H | H x = H y} = (Fintype.card γ : ℝ≥0∞)⁻¹ := by
+  classical
+  have hset : {H : ι → γ | H x = H y} = (fun H => decide (H x = H y)) ⁻¹' {true} :=
+    Set.ext fun _ => by simp
+  rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
+    Function.comp_def, ← bind_pi_update p y fun w H => PMF.pure (decide (H x = w))]
+  refine bind_apply_of_forall _ fun w => ?_
+  have h := pi_map_eval (Function.update p y (PMF.pure w)) x
+  rw [Function.update_of_ne hxy, hx] at h
+  generalize hμ : pi (Function.update p y (PMF.pure w)) = μ at h ⊢
+  rw [← PMF.uniformOfFintype_apply w, ← bind_pure_decide_eq_apply_true' _ w, ← h, PMF.bind_map]
+  rfl
 
 /-- **Events on disjoint coordinates are independent**: in an independent product, an event
 depending only on the coordinates in `S` and an event depending only on the coordinates in a
