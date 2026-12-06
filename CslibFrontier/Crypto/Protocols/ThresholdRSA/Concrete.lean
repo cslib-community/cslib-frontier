@@ -74,9 +74,7 @@ fragility of unverified partial-signature combination when a party deviates.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.ThresholdRSA.thresholdPolyLift_eval_zero`,
-  `Cslib.Crypto.Protocols.ThresholdRSA.thresholdPolyLift_degree_le`: integer-lift constant term
-  and degree bounds.
+* `Cslib.Crypto.Protocols.ThresholdRSA.thresholdPolyLift_degree_le`: integer-lift degree bound.
 * `Cslib.Crypto.Protocols.ThresholdRSA.shoupPartialSigPrivacy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.ThresholdRSA.singleDeltaSharePrivacy_indistinguishableWithin`:
   unconditional `0`-error `t`-coalition privacy bounds.
@@ -96,7 +94,6 @@ public section
 namespace Cslib.Crypto.Protocols.ThresholdRSA
 
 open Cslib.Probability
-open scoped ENNReal NNReal
 
 section PolynomialSharing
 
@@ -455,14 +452,14 @@ private theorem advantage_eq_one_of_comb
   simp [Game.succProbability]
 
 /-- **Exact `= 1` threshold-exceedance privacy break on `shoupPartialSigPrivacyGame`**: whenever
-`t k < (S k).card`, `(x k) ^ (4 * m k) = 1`, and combined group elements are distinct
+`t k < (S k).card` and combined group elements are distinct
 (`(x k) ^ (4 * (n k)! ^ 2 * (d₀ k).val) ≠ (x k) ^ (4 * (n k)! ^ 2 * (d₁ k).val)`),
 `shoupExceedDistinguisher` achieves advantage `= 1` at `k`. -/
 theorem advantage_shoupPartialSigPrivacyGame_exceed_eq_one
     {m n t : ℕ → ℕ} {G : ℕ → Type*} [∀ k, CommGroup (G k)] [∀ k, DecidableEq (G k)]
     [∀ k, NeZero (m k)]
     (x : ∀ k, G k) (S : ∀ k, Finset (Fin (n k))) (d₀ d₁ : ∀ k, ZMod (m k)) {k : ℕ}
-    (htS : t k < (S k).card) (hx : (x k) ^ (4 * m k) = 1)
+    (htS : t k < (S k).card)
     (hne : (x k) ^ (4 * (Nat.factorial (n k)) ^ 2 * (d₀ k).val) ≠
       (x k) ^ (4 * (Nat.factorial (n k)) ^ 2 * (d₁ k).val)) :
     Game.advantage
@@ -476,19 +473,21 @@ theorem advantage_shoupPartialSigPrivacyGame_exceed_eq_one
     (fun d a i => partialSigShoup (n k) (x k) ((thresholdPolyLift d a).eval ((i.val : ℤ) + 1)))
     (fun _ _ _ _ => rfl)
     (fun _ _ h => Finset.prod_congr rfl fun i hi => by rw [h i hi])
-    (fun d a => combineShoup_eq_pow_secret hx (thresholdPolyLift_degree_lt htS d a)
-      (by rw [thresholdPolyLift_eval_zero]))
+    (fun d a => by
+      rw [combineShoup_eq_zpow (x k) (thresholdPolyLift_degree_lt htS d a),
+        thresholdPolyLift_eval_zero]
+      norm_cast)
     hne.symm
 
 /-- **Exact `= 1` threshold-exceedance privacy break on `singleDeltaSharePrivacyGame`**: whenever
-`t k < (S k).card`, `(x k) ^ m k = 1`, and combined group elements are distinct
+`t k < (S k).card` and combined group elements are distinct
 (`(x k) ^ ((n k)! * (d₀ k).val) ≠ (x k) ^ ((n k)! * (d₁ k).val)`),
 `singleDeltaExceedDistinguisher` achieves advantage `= 1` at `k`. -/
 theorem advantage_singleDeltaSharePrivacyGame_exceed_eq_one
     {m n t : ℕ → ℕ} {G : ℕ → Type*} [∀ k, CommGroup (G k)] [∀ k, DecidableEq (G k)]
     [∀ k, NeZero (m k)]
     (x : ∀ k, G k) (S : ∀ k, Finset (Fin (n k))) (d₀ d₁ : ∀ k, ZMod (m k)) {k : ℕ}
-    (htS : t k < (S k).card) (hx : (x k) ^ m k = 1)
+    (htS : t k < (S k).card)
     (hne : (x k) ^ (Nat.factorial (n k) * (d₀ k).val) ≠
       (x k) ^ (Nat.factorial (n k) * (d₁ k).val)) :
     Game.advantage
@@ -503,8 +502,10 @@ theorem advantage_singleDeltaSharePrivacyGame_exceed_eq_one
     (fun d a i => (x k) ^ ((thresholdPolyLift d a).eval ((i.val : ℤ) + 1)))
     (fun _ _ _ _ => rfl)
     (fun _ _ h => Finset.prod_congr rfl fun i hi => by rw [h i hi])
-    (fun d a => combineSingleDelta_eq_pow_secret hx (thresholdPolyLift_degree_lt htS d a)
-      (by rw [thresholdPolyLift_eval_zero]))
+    (fun d a => by
+      rw [combineSingleDelta_eq_zpow (x k) (thresholdPolyLift_degree_lt htS d a),
+        thresholdPolyLift_eval_zero]
+      norm_cast)
     hne.symm
 
 end ConcretePrivacyAndExceedance
@@ -566,10 +567,11 @@ signatures on `S` (`t < S.card`). -/
 
 /-- Threshold-exceedance root-forgery attacker combining `t + 1` Shoup partial signatures via
 `combineShoup` and `extractSig`. -/
-@[expose] def shoupThresholdForger {N n e : ℕ → ℕ} (S : ∀ k, Finset (Fin (n k))) :
-    ∀ k, (ZMod (N k))ˣ → ((j : S k) → (ZMod (N k))ˣ) → ProbComp (ZMod (N k))ˣ :=
+@[expose] def shoupThresholdForger {n e : ℕ → ℕ} {G : ℕ → Type*} [∀ k, CommGroup (G k)]
+    (S : ∀ k, Finset (Fin (n k))) :
+    ∀ k, G k → ((j : S k) → G k) → ProbComp (G k) :=
   fun k x sigs =>
-    let fullSigs : Fin (n k) → (ZMod (N k))ˣ := fun i =>
+    let fullSigs : Fin (n k) → G k := fun i =>
       if hi : i ∈ S k then sigs ⟨i, hi⟩ else 1
     let w := combineShoup (n k) (S k) fullSigs
     pure (extractSig (e k) (4 * (Nat.factorial (n k)) ^ 2) w x)
@@ -592,8 +594,7 @@ theorem succProbability_shoupExceedRootForgeGame_eq_one
     dsimp only [shoupExceedRootForgeGame, shoupThresholdForger]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun x _ => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
-    dsimp only [ProbComp.eval_pure, PMF.map, Function.comp_def]
-    rw [PMF.pure_bind]
+    simp only [ProbComp.eval_pure, PMF.pure_map]
     refine congrArg PMF.pure (decide_eq_true_eq.mpr ?_)
     have hcomb :
         combineShoup (n k) (S k) (fun i =>
@@ -674,8 +675,7 @@ theorem succProbability_shoupCorruptShareFailGame_eq_one
     dsimp only [shoupCorruptShareFailGame, corruptShareAttacker]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun x _ => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
-    dsimp only [ProbComp.eval_pure, PMF.map, Function.comp_def]
-    rw [PMF.pure_bind]
+    simp only [ProbComp.eval_pure, PMF.pure_map]
     refine congrArg PMF.pure (decide_eq_true_eq.mpr ?_)
     rcases hm with ⟨q, hq⟩
     have hx4m : x ^ (4 * m k) = 1 := by

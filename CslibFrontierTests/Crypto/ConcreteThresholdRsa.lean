@@ -103,7 +103,7 @@ private theorem rsa_shoupPartialSigPrivacy_exceed_break :
   have hadv := advantage_shoupPartialSigPrivacyGame_exceed_eq_one
     (m := fun _ => 15) (n := fun _ => 2) (t := fun _ => 1)
     (fun _ => rsaX3) (fun _ => ({0, 1} : Finset (Fin 2))) (fun _ => 13) (fun _ => 1)
-    (k := 0) (by decide) rsaX3_pow_60 (by decide)
+    (k := 0) (by decide) (by decide)
   refine ⟨hadv, fun h => ?_⟩
   have hle := NNReal.coe_le_coe.mpr
     (h 0 () (shoupExceedDistinguisher (m := fun _ => 15) (n := fun _ => 2)
@@ -131,7 +131,7 @@ private theorem rsa_singleDeltaSharePrivacy_exceed_break :
   have hadv := advantage_singleDeltaSharePrivacyGame_exceed_eq_one
     (m := fun _ => 15) (n := fun _ => 2) (t := fun _ => 1)
     (fun _ => rsaX) (fun _ => ({0, 1} : Finset (Fin 2))) (fun _ => 13) (fun _ => 1)
-    (k := 0) (by decide) rsaX_pow_15 (by decide)
+    (k := 0) (by decide) (by decide)
   refine ⟨hadv, fun h => ?_⟩
   have hle := NNReal.coe_le_coe.mpr
     (h 0 () (singleDeltaExceedDistinguisher (m := fun _ => 15) (n := fun _ => 2)
