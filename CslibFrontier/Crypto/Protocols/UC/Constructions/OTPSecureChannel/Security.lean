@@ -17,7 +17,8 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 /-!
 # The one-time-pad channel realizes secure message transmission
 
-This module proves that the protocol `padProtocol` over the ideal key exchange `fke` realizes the
+This module proves that the protocol `padProtocol` in the `(fke, fauth)`-hybrid model
+(`padHybridProtocol P = composeHetFamily (padProtocol P) (padSubProtocols P)`) realizes the
 secure message transmission functionality `fsmt`, with the simulator `padSim`, for every set of
 corrupted parties.
 
@@ -27,18 +28,22 @@ is drawn from a key law and mapped through `padReal`. Without corruption the key
 the ciphertext appears, and is determined by the ciphertext and the message from then on; this is
 where perfect secrecy of the pad (`PadScheme.secrecy`) enters. Every activation commutes with the
 kernel, so `Machine.eval_run_eq_of_kernel` gives equal output laws for every environment
-(`eval_exec_pad_eq`). The realization statements follow with error zero.
+(`eval_exec_pad_eq`). The realization statements follow with error zero, and heterogeneous
+multi-session composition (`Realizes.composeHetFamily_trans`) yields modular replacement of `fke`
+and `fauth` (`padProtocol_realizes_compose`).
 
 The statements are about this library's execution model and its constructions; they are not
-results of the literature. Replacing `fke` by a computational key exchange is outside this module
-(see #6043); multi-message, multi-session, and adaptive-corruption secure channels are tracked in
-#8377.
+results of the literature. Multi-message, multi-session, and adaptive-corruption secure channels are
+tracked in #8377.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_pad_eq`: equal output laws, for every set of corrupted
   parties and every environment.
-* `Cslib.Crypto.Protocols.UC.padProtocol_realizes`: `padProtocol` over `fke` realizes `fsmt`.
+* `Cslib.Crypto.Protocols.UC.padProtocol_realizes`: `padHybridProtocol P` in the `(fke, fauth)`
+  model realizes `fsmt`.
+* `Cslib.Crypto.Protocols.UC.padProtocol_realizes_compose`: modular replacement of `fke` and
+  `fauth` by arbitrary call-bounded realizations.
 * `Cslib.Crypto.Protocols.UC.pad_close`: the same for every adversary, as closeness of runs.
 * `Cslib.Crypto.Protocols.UC.xorPad_realizes`: the instance for the XOR pad.
 
@@ -47,10 +52,10 @@ results of the literature. Replacing `fke` by a computational key exchange is ou
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: the framework and the notion of
   realization.
 * R. Canetti, H. Krawczyk, *Universally Composable Notions of Key Exchange and Secure Channels*,
-  2002: secure channels from key exchange.
+  2002: secure channels from key exchange and authenticated channels.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -138,7 +143,7 @@ private theorem padReal_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : S
     have hct : ∀ k', K = some k' → P.ctDom κ (P.mask κ k' m₀) = true :=
       fun k' h => P.mask_dom κ k' m₀ (hK1 k' h) hm₀
     rcases x with m' | _ <;> cases fl <;> cases fa <;> cases K <;>
-      simp_all [PadState.clean, PadState.record, PadState.transmit, KeState.input,
+      simp_all [PadState.clean, PadState.record, AuthState.input, KeState.input,
         KeState.setReq, KeState.out, SmtState.input, AuthSlot.submit, Option.filter]
   | none =>
     cases fl with
@@ -149,7 +154,7 @@ private theorem padReal_sender (h0 : (0 : Fin 2) ∉ C) {s : PadSimState} {f : S
         · have hct : ∀ k', K = some k' → P.ctDom κ (P.mask κ k' m') = true :=
             fun k' h => P.mask_dom κ k' m' (hK1 k' h) hm
           cases fa <;> cases K <;>
-            simp_all [PadState.clean, PadState.record, PadState.transmit, KeState.input,
+            simp_all [PadState.clean, PadState.record, AuthState.input, KeState.input,
               KeState.setReq, KeState.out, SmtState.input, AuthSlot.submit]
         · simp_all [PadState.clean, PadState.record, SmtState.input]
       · simp_all [PadState.clean, PadState.record, SmtState.input]
@@ -172,7 +177,7 @@ private theorem padReal_receiver (h1 : (1 : Fin 2) ∉ C) {s : PadSimState} {f :
     obtain ⟨κf, fm, fa, fl, fr, fd⟩ := f
     obtain ⟨⟨κa, ⟨am, ar⟩⟩, ⟨κe, ext, key, r0, r1, o0, o1⟩⟩ := s
     cases am <;> cases o1 <;> cases ar <;> cases key <;>
-      simp_all [PadState.clean, PadState.output, KeState.input, KeState.setReq, KeState.out,
+      simp_all [PadState.clean, AuthState.input, KeState.input, KeState.setReq, KeState.out,
         AuthSlot.read]
   · have hK1 : ∀ k', padRealKey C k s = some k' → P.keyDom κ k' = true := padRealKey_dom hx hk
     have hK2 : s.ke.out1 = true → (padRealKey C k s).isSome = true :=
@@ -190,8 +195,18 @@ private theorem padReal_receiver (h1 : (1 : Fin 2) ∉ C) {s : PadSimState} {f :
       fun k' m₀ hk' hm₀ => ⟨P.unmask_mask κ k' m₀ (hK1 k' hk') (f2 m₀ hm₀),
         P.mask_dom κ k' m₀ (hK1 k' hk') (f2 m₀ hm₀)⟩
     cases fm <;> cases fl <;> cases K <;> cases o1 <;> cases ar <;>
-      simp_all [PadState.clean, PadState.output, KeState.input, KeState.setReq, KeState.out,
+      simp_all [PadState.clean, AuthState.input, KeState.input, KeState.setReq, KeState.out,
         AuthSlot.read]
+
+private theorem padReal_fst_clean {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
+    (k : List Bool) : (padReal P κ C k (s, f)).1.clean P κ = (padReal P κ C k (s, f)).1 := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · simp [padReal, PadState.clean, h0]
+  · cases hm : f.msg with
+    | none => simp [padReal, PadState.clean, h0, hm]
+    | some m =>
+      have hmd := hx.smt.msgDom m hm
+      simp [padReal, PadState.clean, h0, hm, hmd]
 
 end Lemmas
 
@@ -217,8 +232,8 @@ private noncomputable def padKeyLaw (P : PadScheme) (κ : ℕ) (C : Finset (Fin 
 of the ideal execution. It draws the key from `padKeyLaw` and takes the corresponding state
 `padReal`. -/
 private noncomputable def padKernel (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
-    (x : PadSimState × SmtState) : PMF (PadState × KeState) :=
-  (padKeyLaw P κ C x).map fun k => padReal P κ C k x
+    (x : PadSimState × SmtState) : PMF (PadState × PadSubState P κ C) :=
+  (padKeyLaw P κ C x).map fun k => padRealPack P κ C (padReal P κ C k x)
 
 section Kernel
 
@@ -313,14 +328,18 @@ private theorem kernel_step_draw {K S₁ S₂ R D : Type} (law : S₂ → PMF K)
 
 /-- The kernel equation behind a network activation, stated without the machines. -/
 private theorem padKernel_net {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
-    (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) :
+    (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) :
     (padKeyLaw P κ C (s, f)).map
-        (fun k => ((Sum.inr (padRealNet P κ C a (padReal P κ C k (s, f))).1 : PadRealR),
-          (padRealNet P κ C a (padReal P κ C k (s, f))).2)) =
+        (fun k => ((Sum.inr (Sum.inr ⟨j, (padRealNet P C j a (padReal P κ C k (s, f))).1⟩) :
+            PadRealR),
+          padRealPack P κ C (padRealNet P C j a (padReal P κ C k (s, f))).2)) =
       (if padDraws C (s, f) = true then P.ctGen κ else pure []).eval.bind fun c =>
-        (padKeyLaw P κ C (padIdealNet P κ C c a (s, f)).2).map fun k =>
-          ((Sum.inr (padIdealNet P κ C c a (s, f)).1 : PadRealR),
-            padReal P κ C k (padIdealNet P κ C c a (s, f)).2) := by
+        (padKeyLaw P κ C (padIdealNet P κ C c j a (s, f)).2).map fun k =>
+          ((Sum.inr (Sum.inr ⟨j, (padIdealNet P κ C c j a (s, f)).1⟩) : PadRealR),
+            padRealPack P κ C (padReal P κ C k (padIdealNet P κ C c j a (s, f)).2)) := by
+  let wrap (r : RoutedNetR (padSubOut j) (padSubBackR j))
+      (st : PadState × AuthState × KeState) : PadRealR × (PadState × PadSubState P κ C) :=
+    ((Sum.inr (Sum.inr ⟨j, r⟩) : PadRealR), padRealPack P κ C st)
   by_cases hd : padDraws C (s, f) = true
   · have hdr : (if padDraws C (s, f) = true then P.ctGen κ else pure []) = P.ctGen κ := by
       simp [hd]
@@ -328,54 +347,55 @@ private theorem padKernel_net {s : PadSimState} {f : SmtState} (hx : PadInv P κ
     obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (hx.smt.live hl).2
     have hmd := hx.smt.msgDom m hm
     have hR : ∀ c ∈ (P.ctGen κ).eval.support,
-        ((padKeyLaw P κ C (padIdealNet P κ C c a (s, f)).2).map fun k =>
-          ((Sum.inr (padIdealNet P κ C c a (s, f)).1 : PadRealR),
-            padReal P κ C k (padIdealNet P κ C c a (s, f)).2)) =
-        PMF.pure ((Sum.inr (padIdealNet P κ C c a (s, f)).1 : PadRealR),
-          padReal P κ C (P.unkey κ c m) (padIdealNet P κ C c a (s, f)).2) := by
+        ((padKeyLaw P κ C (padIdealNet P κ C c j a (s, f)).2).map fun k =>
+          wrap (padIdealNet P κ C c j a (s, f)).1
+            (padReal P κ C k (padIdealNet P κ C c j a (s, f)).2)) =
+        PMF.pure (wrap (padIdealNet P κ C c j a (s, f)).1
+          (padReal P κ C (P.unkey κ c m) (padIdealNet P κ C c j a (s, f)).2)) := by
       intro c hc
-      obtain ⟨s', f', hst, -, -, hlaw⟩ := padIdealNet_spec c a hx (fun _ => P.ctGen_dom κ c hc)
+      obtain ⟨s', f', hst, -, -, hlaw⟩ :=
+        padIdealNet_spec c j a hx (fun _ => P.ctGen_dom κ c hc)
       have hw' : s'.auth.slot.msg = some c := by
         rw [(hlaw hC).1]
         simp [hd]
       rw [hst, padKeyLaw_some hC hw' ((hlaw hC).2.trans hm), PMF.pure_map]
     have hL : ∀ k ∈ (P.keyGen κ).eval.support,
-        ((Sum.inr (padRealNet P κ C a (padReal P κ C k (s, f))).1 : PadRealR),
-          (padRealNet P κ C a (padReal P κ C k (s, f))).2) =
-        ((Sum.inr (padIdealNet P κ C (P.mask κ k m) a (s, f)).1 : PadRealR),
-          padReal P κ C k (padIdealNet P κ C (P.mask κ k m) a (s, f)).2) := by
+        wrap (padRealNet P C j a (padReal P κ C k (s, f))).1
+            (padRealNet P C j a (padReal P κ C k (s, f))).2 =
+          wrap (padIdealNet P κ C (P.mask κ k m) j a (s, f)).1
+            (padReal P κ C k (padIdealNet P κ C (P.mask κ k m) j a (s, f)).2) := by
       intro k hk
       have hkd := P.keyGen_dom κ k hk
       obtain ⟨s', f', hst, -, heq, -⟩ :=
-        padIdealNet_spec (P.mask κ k m) a hx (fun _ => P.mask_dom κ k m hkd hmd)
+        padIdealNet_spec (P.mask κ k m) j a hx (fun _ => P.mask_dom κ k m hkd hmd)
       have hkey : PadKey P κ C k s f :=
         fun _ => ⟨hkd, fun c' m' hc' _ => by simp [hw] at hc'⟩
       rw [heq k hkey (fun _ m' hm' => by rw [Option.some.inj (hm.symm.trans hm')]), hst]
-    have e1 : (P.keyGen κ).eval.map
-          (fun k => ((Sum.inr (padRealNet P κ C a (padReal P κ C k (s, f))).1 : PadRealR),
-            (padRealNet P κ C a (padReal P κ C k (s, f))).2)) =
+    have e1 : (P.keyGen κ).eval.map (fun k =>
+          wrap (padRealNet P C j a (padReal P κ C k (s, f))).1
+            (padRealNet P C j a (padReal P κ C k (s, f))).2) =
         ((P.keyGen κ).eval.map fun k => (k, P.mask κ k m)).map
           fun kc : List Bool × List Bool =>
-            ((Sum.inr (padIdealNet P κ C kc.2 a (s, f)).1 : PadRealR),
-              padReal P κ C kc.1 (padIdealNet P κ C kc.2 a (s, f)).2) := by
+            wrap (padIdealNet P κ C kc.2 j a (s, f)).1
+              (padReal P κ C kc.1 (padIdealNet P κ C kc.2 j a (s, f)).2) := by
       rw [PMF.map_comp]
       exact Probability.PMF.bind_congr_on_support _ _ _
         fun k hk => congrArg PMF.pure (hL k hk)
     have e2 : ((P.ctGen κ).eval.bind fun c =>
-          (padKeyLaw P κ C (padIdealNet P κ C c a (s, f)).2).map fun k =>
-            ((Sum.inr (padIdealNet P κ C c a (s, f)).1 : PadRealR),
-              padReal P κ C k (padIdealNet P κ C c a (s, f)).2)) =
+          (padKeyLaw P κ C (padIdealNet P κ C c j a (s, f)).2).map fun k =>
+            wrap (padIdealNet P κ C c j a (s, f)).1
+              (padReal P κ C k (padIdealNet P κ C c j a (s, f)).2)) =
         ((P.ctGen κ).eval.map fun c => (P.unkey κ c m, c)).map
           fun kc : List Bool × List Bool =>
-            ((Sum.inr (padIdealNet P κ C kc.2 a (s, f)).1 : PadRealR),
-              padReal P κ C kc.1 (padIdealNet P κ C kc.2 a (s, f)).2) := by
+            wrap (padIdealNet P κ C kc.2 j a (s, f)).1
+              (padReal P κ C kc.1 (padIdealNet P κ C kc.2 j a (s, f)).2) := by
       rw [PMF.map_comp]
       exact Probability.PMF.bind_congr_on_support _ _ _ fun c hc => hR c hc
     rw [hdr, padKeyLaw_none hC f hw]
     exact e1.trans ((congrArg (PMF.map _) (P.secrecy κ m hmd)).trans e2.symm)
   · have hdr : (if padDraws C (s, f) = true then P.ctGen κ else pure []) = pure [] := by
       simp [hd]
-    obtain ⟨s', f', hst, -, heq, hlaw⟩ := padIdealNet_spec [] a hx (fun h => absurd h hd)
+    obtain ⟨s', f', hst, -, heq, hlaw⟩ := padIdealNet_spec [] j a hx (fun h => absurd h hd)
     have hkl : padKeyLaw P κ C (s', f') = padKeyLaw P κ C (s, f) :=
       padKeyLaw_congr
         (fun hC => by
@@ -383,9 +403,9 @@ private theorem padKernel_net {s : PadSimState} {f : SmtState} (hx : PadInv P κ
           simp [hd])
         (fun hC _ _ => (hlaw hC).2)
     have hpt : ∀ k ∈ (padKeyLaw P κ C (s, f)).support,
-        ((Sum.inr (padRealNet P κ C a (padReal P κ C k (s, f))).1 : PadRealR),
-          (padRealNet P κ C a (padReal P κ C k (s, f))).2) =
-        ((Sum.inr (padIdealNet P κ C [] a (s, f)).1 : PadRealR), padReal P κ C k (s', f')) := by
+        wrap (padRealNet P C j a (padReal P κ C k (s, f))).1
+            (padRealNet P C j a (padReal P κ C k (s, f))).2 =
+          wrap (padIdealNet P κ C [] j a (s, f)).1 (padReal P κ C k (s', f')) := by
       intro k hk
       rw [heq k (padKey_of_mem_support hx hk) (fun h => absurd h hd)]
     rw [hdr, ProbComp.eval_pure, PMF.pure_bind, hst, hkl]
@@ -399,47 +419,64 @@ private theorem padKernel_step (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSi
         (fun s₁ => Machine.closeEval (((padRealMachine P κ C).handle q).run s₁)) =
       (Machine.closeEval (((padIdealMachine P P.ctGen κ C).handle q).run (s, f))).bind
         fun y => (padKernel P κ C y.2).map fun s₁ => (y.1, s₁) := by
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | a
+  let img : List Bool → PadSimState × SmtState → PadState × PadSubState P κ C :=
+    fun k x => padRealPack P κ C (padReal P κ C k x)
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | ⟨⟩ | ⟨j, a⟩
   · by_cases hi : i ∈ C
-    · exact kernel_step_det (padKeyLaw P κ C) (padReal P κ C) (s, f) (s, f) none _ _
+    · exact kernel_step_det (padKeyLaw P κ C) img (s, f) (s, f) none _ _
         (congrArg Machine.closeEval (padIdealMachine_handle_inl_of_mem P P.ctGen κ C hi x s f))
         (fun k _ => congrArg Machine.closeEval
-          (padRealMachine_handle_inl_of_mem P κ C hi x (padReal P κ C k (s, f)))) rfl
+          (padRealMachine_handle_inl_of_mem P κ C hi x (img k (s, f)))) rfl
     · revert i
       refine Fin.forall_fin_two.2 ⟨fun h0 => ?_, fun h1 => ?_⟩
       · obtain ⟨-, hmsg⟩ := padInv_sender h0 hx x
-        refine kernel_step_det (padKeyLaw P κ C) (padReal P κ C) (s, f)
+        refine kernel_step_det (padKeyLaw P κ C) img (s, f)
           (s, (SmtState.input P.msgDom 0 x f).2) (SmtState.input P.msgDom 0 x f).1 _ _
           (congrArg Machine.closeEval
             (padIdealMachine_handle_inl_of_notMem P P.ctGen κ C h0 x s f))
           (fun k hk => ?_) (padKeyLaw_congr (fun _ => rfl) (fun _ => hmsg))
-        rw [(smtInput_sender P.msgDom x f).1,
-          ← padReal_sender h0 hx (padKey_of_mem_support hx hk) x]
-        exact congrArg Machine.closeEval (padRealMachine_handle_sender P κ C h0 x
-          (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2)
-      · refine kernel_step_det (padKeyLaw P κ C) (padReal P κ C) (s, f)
+        have hs := padReal_sender h0 hx (padKey_of_mem_support hx hk) x
+        refine (congrArg Machine.closeEval (padRealMachine_handle_sender P κ C h0 x
+          (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2.1
+          (padReal P κ C k (s, f)).2.2)).trans ?_
+        rw [(smtInput_sender P.msgDom x f).1, hs]
+        rfl
+      · refine kernel_step_det (padKeyLaw P κ C) img (s, f)
           (s, (SmtState.input P.msgDom 1 x f).2) (SmtState.input P.msgDom 1 x f).1 _ _
           (congrArg Machine.closeEval
             (padIdealMachine_handle_inl_of_notMem P P.ctGen κ C h1 x s f))
           (fun k hk => ?_)
           (padKeyLaw_congr (fun _ => rfl) (fun _ _ _ => smtInput_receiver_msg P.msgDom x f))
-        exact (congrArg Machine.closeEval (padRealMachine_handle_receiver P κ C h1 x
-          (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2)).trans
-          (congrArg PMF.pure (padReal_receiver h1 hx (padKey_of_mem_support hx hk) x))
-  · exact kernel_step_det (padKeyLaw P κ C) (padReal P κ C) (s, f) (s, f)
+        have hr := padReal_receiver h1 hx (padKey_of_mem_support hx hk) x
+        refine (congrArg Machine.closeEval (padRealMachine_handle_receiver P κ C h1 x
+          (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2.1
+          (padReal P κ C k (s, f)).2.2)).trans ?_
+        rw [hr]
+        rfl
+  · exact kernel_step_det (padKeyLaw P κ C) img (s, f) (s, f)
       (Sum.inl none : PadRealR) _ _
       (congrArg Machine.closeEval (padIdealMachine_handle_inr_inl P P.ctGen κ C (i, x) s f))
       (fun k _ => congrArg Machine.closeEval (padRealMachine_handle_inr_inl P κ C i x
-        (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2)) rfl
-  · exact kernel_step_draw (padKeyLaw P κ C) (padReal P κ C) (s, f) _
-      (fun pe => ((Sum.inr (padRealNet P κ C a pe).1 : PadRealR), (padRealNet P κ C a pe).2))
+        (img k (s, f)).1 (img k (s, f)).2)) rfl
+  · exact kernel_step_det (padKeyLaw P κ C) img (s, f) (s, f)
+      (Sum.inr (Sum.inl ()) : PadRealR) _ _
+      (congrArg Machine.closeEval (padIdealMachine_handle_outer P P.ctGen κ C s f))
+      (fun k _ => by
+        refine (congrArg Machine.closeEval (padRealMachine_handle_outer P κ C
+          (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2.1
+          (padReal P κ C k (s, f)).2.2)).trans ?_
+        rw [padReal_fst_clean hx k]
+        rfl) rfl
+  · exact kernel_step_draw (padKeyLaw P κ C) img (s, f) _
+      (fun x => ((Sum.inr (Sum.inr ⟨j, (padRealNet P C j a (x.1, x.2 1, x.2 0)).1⟩) : PadRealR),
+        padRealPack P κ C (padRealNet P C j a (x.1, x.2 1, x.2 0)).2))
       _ _
-      (fun c => ((Sum.inr (padIdealNet P κ C c a (s, f)).1 : PadRealR),
-        (padIdealNet P κ C c a (s, f)).2))
-      (padIdealMachine_handle_net P P.ctGen κ C a s f)
-      (fun k _ => congrArg Machine.closeEval (padRealMachine_handle_net P κ C a
-        (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2))
-      (padKernel_net hx a)
+      (fun c => ((Sum.inr (Sum.inr ⟨j, (padIdealNet P κ C c j a (s, f)).1⟩) : PadRealR),
+        (padIdealNet P κ C c j a (s, f)).2))
+      (padIdealMachine_handle_net P P.ctGen κ C j a s f)
+      (fun k _ => congrArg Machine.closeEval (padRealMachine_handle_net P κ C j a
+        (padReal P κ C k (s, f)).1 (padReal P κ C k (s, f)).2.1 (padReal P κ C k (s, f)).2.2))
+      (padKernel_net hx j a)
 
 private theorem mem_support_closeEval_pure {α : Type}
     {m : ProbOracleComp OracleSpec.empty α} {a y : α} (h : m = pure a)
@@ -458,7 +495,7 @@ private theorem padInv_keep (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSimSt
       (((padIdealMachine P P.ctGen κ C).handle q).run (s, f))).support,
       PadInv P κ C y.2.1 y.2.2 := by
   intro y hy
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | a
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | ⟨⟩ | ⟨j, a⟩
   · by_cases hi : i ∈ C
     · obtain rfl := mem_support_closeEval_pure
         (padIdealMachine_handle_inl_of_mem P P.ctGen κ C hi x s f) hy
@@ -469,12 +506,16 @@ private theorem padInv_keep (q : (Fin 2 × SmtInput) ⊕ PadRealQ) {s : PadSimSt
   · obtain rfl := mem_support_closeEval_pure
       (padIdealMachine_handle_inr_inl P P.ctGen κ C (i, x) s f) hy
     exact hx
+  · obtain rfl := mem_support_closeEval_pure
+      (padIdealMachine_handle_outer P P.ctGen κ C s f) hy
+    exact hx
   · obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-      (mem_support_of_eq (padIdealMachine_handle_net P P.ctGen κ C a s f) hy)
+      (mem_support_of_eq (padIdealMachine_handle_net P P.ctGen κ C j a s f) hy)
     have hcd : padDraws C (s, f) = true → P.ctDom κ c = true :=
       fun hd => P.ctGen_dom κ c (by simpa [hd] using hc)
-    obtain ⟨s', f', hst, hinv, -, -⟩ := padIdealNet_spec c a hx hcd
-    change PadInv P κ C (padIdealNet P κ C c a (s, f)).2.1 (padIdealNet P κ C c a (s, f)).2.2
+    obtain ⟨s', f', hst, hinv, -, -⟩ := padIdealNet_spec c j a hx hcd
+    change PadInv P κ C (padIdealNet P κ C c j a (s, f)).2.1
+      (padIdealNet P κ C c j a (s, f)).2.2
     rw [hst]
     exact hinv
 
@@ -488,12 +529,27 @@ private theorem padIdealMachine_init :
 private theorem padRealMachine_init :
     (padRealMachine P κ C).init.eval =
       ((fke P.keyGen P.keyDom).init κ C).eval.map
-        fun e => (({ auth := { secParam := κ } } : PadState), e) := by
-  change ProbComp.eval ((fke P.keyGen P.keyDom).init κ C >>= fun sP =>
-    (pure ({ auth := { secParam := κ } } : PadState) : ProbComp PadState) >>= fun sA =>
-      pure (sA, sP)) = _
+        fun e => padRealPack P κ C ({}, { secParam := κ }, e) := by
+  change ProbComp.eval
+    ((OracleComp.pi fun j : Fin 2 => (padSubProtocols P j κ C).init) >>= fun sP =>
+      (pure ({} : PadState) : ProbComp PadState) >>= fun sA => pure (sA, sP)) = _
+  have hpi : ProbComp.eval (OracleComp.pi fun j : Fin 2 => (padSubProtocols P j κ C).init) =
+      ((fke P.keyGen P.keyDom).init κ C).eval.map
+        fun e => padSubPack P κ C e { secParam := κ } := by
+    let a0 : (padSubProtocols P 1 κ C).State := ({ secParam := κ } : AuthState)
+    have h1 : ProbComp.eval (padSubProtocols P 1 κ C).init = PMF.pure a0 := ProbComp.eval_pure a0
+    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
+    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, Fin.succ_zero_eq_one, h1,
+      PMF.pure_map]
+    refine congrArg (PMF.bind _) (funext fun e => ?_)
+    rw [PMF.pure_bind, PMF.pure_map]
+    refine congrArg PMF.pure (funext fun j => ?_)
+    fin_cases j <;> rfl
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  rfl
+  rw [hpi]
+  exact PMF.map_comp (f := fun e : KeState => padSubPack P κ C e { secParam := κ })
+    (g := fun sP => (({} : PadState), sP))
+    (p := (((fke P.keyGen P.keyDom).init κ C).eval : PMF KeState))
 
 private theorem padInv_init : PadInv P κ C (PadSimState.initial κ C) { secParam := κ } := by
   by_cases hC : C = ∅ <;>
@@ -519,13 +575,14 @@ private theorem padKernel_init :
         (P.keyGen κ).eval := padKeyLaw_none rfl _ rfl
     have hK : padKernel P κ ∅ (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState)) =
         (P.keyGen κ).eval.map
-          fun k => padReal P κ ∅ k (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState)) := by
+          fun k => padRealPack P κ ∅
+            (padReal P κ ∅ k (PadSimState.initial κ ∅, ({ secParam := κ } : SmtState))) := by
       rw [padKernel, hL]
     refine Eq.trans ?_ hK.symm
-    refine (congrArg (PMF.map fun e => (({ auth := { secParam := κ } } : PadState), e))
+    refine (congrArg (PMF.map fun e => padRealPack P κ ∅ ({}, { secParam := κ }, e))
       hI).trans ((PMF.map_comp _ _ _).trans ?_)
     refine congrArg (fun g => PMF.map g (P.keyGen κ).eval) (funext fun k => ?_)
-    change (({ auth := { secParam := κ } } : PadState),
+    change padRealPack P κ ∅ ({}, { secParam := κ },
       ({ secParam := κ, external := false, key := some k } : KeState)) = _
     simp [padReal, padRealKey, PadSimState.initial]
   · have hI : ((fke P.keyGen P.keyDom).init κ C).eval =
@@ -535,13 +592,12 @@ private theorem padKernel_init :
         simp [fke, hC]
       exact (congrArg ProbComp.eval h).trans (ProbComp.eval_pure _)
     have hK : padKernel P κ C (PadSimState.initial κ C, ({ secParam := κ } : SmtState)) =
-        PMF.pure (padReal P κ C [] (PadSimState.initial κ C, ({ secParam := κ } : SmtState))) := by
+        PMF.pure (padRealPack P κ C
+          (padReal P κ C [] (PadSimState.initial κ C, ({ secParam := κ } : SmtState)))) := by
       rw [padKernel, padKeyLaw_of_ne hC, PMF.pure_map]
     refine Eq.trans ?_ hK.symm
-    refine (congrArg (PMF.map fun e => (({ auth := { secParam := κ } } : PadState), e))
+    refine (congrArg (PMF.map fun e => padRealPack P κ C ({}, { secParam := κ }, e))
       hI).trans ((PMF.pure_map _ _).trans (congrArg PMF.pure ?_))
-    change (({ auth := { secParam := κ } } : PadState),
-      ({ secParam := κ, external := true, key := none } : KeState)) = _
     by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
       simp [padReal, padRealKey, PadSimState.initial, hC, h0, h1]
 
@@ -549,13 +605,11 @@ end Kernel
 
 /-- **The one-time-pad channel and its simulation have the same output law.** For every pad,
 every set of corrupted parties and every environment, the environment's output has the same law
-in the execution of `padProtocol` over the ideal key exchange `fke` with the dummy adversary and
-in the execution of `fsmt` with the simulator `padSim`. Library construction; the statement is
-not a result of the literature. -/
+in the execution of `padHybridProtocol P` (in the `(fke, fauth)`-hybrid model) with the dummy
+adversary and in the execution of `fsmt` with the simulator `padSim`. -/
 theorem eval_exec_pad_eq (P : PadScheme) (C : Finset (Fin 2))
     (Z : Environment 2 SmtInput (List Bool) PadRealQ PadRealR) (κ : ℕ) (z : List Bool) :
-    (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) (dummyAdversary 2 _ _) C Z
-        κ z).eval =
+    (exec (padHybridProtocol P) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec (fsmt P.msgDom).toProtocol (padSim P) C Z κ z).eval := by
   rw [exec_dummyAdversary]
   exact Machine.eval_run_eq_of_kernel (padRealMachine P κ C) (padIdealMachine P P.ctGen κ C)
@@ -568,15 +622,12 @@ theorem eval_exec_pad_eq (P : PadScheme) (C : Finset (Fin 2))
       exact padInv_init)
     (Z κ z)
 
-/-- **The one-time-pad channel realizes secure message transmission.** For every pad whose
-ciphertext sampler makes polynomially many calls, the protocol `padProtocol` over the ideal key
-exchange `fke` realizes `fsmt`: the simulator is `padSim`, and the error is zero by
-`eval_exec_pad_eq`. Library construction; the statement is about this library's protocol and
-functionalities and is not a result of the literature. -/
+/-- **The one-time-pad channel realizes secure message transmission in the `(fke, fauth)`-hybrid
+model.** -/
 theorem padProtocol_realizes (P : PadScheme) (p : Polynomial ℕ)
     (hct : ∀ κ, (P.ctGen κ).IsQueryBounded (p.eval κ)) :
-    Realizes (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) (fsmt P.msgDom) := by
-  have h : EmulatesDummyWithin (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol)
+    Realizes (padHybridProtocol P) (fsmt P.msgDom) := by
+  have h : EmulatesDummyWithin (padHybridProtocol P)
       (fsmt P.msgDom).toProtocol (p + 6) (fun _ _ => 0) :=
     ⟨padSim P, padSim_polyBounded P p hct, fun C Z pZ _ κ z =>
       le_of_eq ((congrArg
@@ -584,15 +635,44 @@ theorem padProtocol_realizes (P : PadScheme) (p : Polynomial ℕ)
         (eval_exec_pad_eq P C Z κ z)).trans (Game.advantage_self _))⟩
   exact h.emulatesWithin.emulates fun _ _ => negligible_zero
 
+/-- Modular `(fke, fauth)` UC composition step for `padProtocol`: replacing both `fke` (session `0`)
+and `fauth` (session `1`) by any call-bounded protocols `π 0` realizing `fke` and `π 1` realizing
+`fauth` yields a protocol realizing `fsmt`. -/
+theorem padProtocol_realizes_compose (P : PadScheme) {NQ NR : Fin 2 → Type}
+    {π : (j : Fin 2) → Protocol 2 (padSubIn j) (padSubOut j) (NQ j) (NR j)}
+    {pπ : Fin 2 → Polynomial ℕ} {pKey pCt : Polynomial ℕ}
+    (hπ : ∀ j, (π j).PolyBounded (pπ j))
+    (hkey : ∀ κ, (P.keyGen κ).IsQueryBounded (pKey.eval κ))
+    (hct : ∀ κ, (P.ctGen κ).IsQueryBounded (pCt.eval κ))
+    (hReal : ∀ j, Realizes (π j) (padSubFuncs P j)) :
+    Realizes (composeHetFamily (padProtocol P) π) (fsmt P.msgDom) := by
+  have hF : ∀ j, (padSubFuncs P j).toProtocol.PolyBounded
+      (if j = 0 then pKey else 0) := by
+    intro j
+    fin_cases j
+    · intro κ C
+      refine ⟨?_, fun q s => ?_⟩
+      · by_cases hC : C = ∅
+        · simp only [padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
+          exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hkey κ)
+        · simp only [padSubFuncs, IdealFunctionality.toProtocol, fke, hC, ↓reduceIte]
+          exact OracleComp.IsCostBounded.pure _ _
+      · rcases q with ⟨i, _⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _
+    · intro κ C
+      exact ⟨OracleComp.IsCostBounded.pure _ _,
+        fun q s => by rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ _⟩
+  exact Realizes.composeHetFamily_trans (padProtocol_polyBounded P) hπ hF hReal
+    (padProtocol_realizes P pCt hct)
+
 /-- **Closeness for every adversary.** For every adversary `A`, every set of corrupted parties
-and every environment, the execution of `padProtocol` over `fke` with `A` and the execution of
-`fsmt` with the simulator `compSim (padSim P) A` are close as runs: their output laws are equal
-at every security parameter and every input. No polynomial bound is assumed. -/
+and every environment, the execution of `padHybridProtocol P` with `A` and the execution of `fsmt`
+with `compSim (padSim P) A` are close as runs: their output laws are equal at every security
+parameter and every input. -/
 theorem pad_close (P : PadScheme) {Q R : Type}
-    (A : ExecAdversary 2 SmtInput (List Bool) _ _ Q R) (C : Finset (Fin 2))
+    (A : ExecAdversary 2 SmtInput (List Bool) PadHetNetQ PadHetNetR Q R) (C : Finset (Fin 2))
     (Z : Environment 2 SmtInput (List Bool) Q R) :
     Computational.Close
-      (exec (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol) A C Z)
+      (exec (padHybridProtocol P) A C Z)
       (exec (fsmt P.msgDom).toProtocol (compSim (padSim P) A) C Z) :=
   Computational.Close.of_eval_eq fun κ z =>
     (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
@@ -600,12 +680,10 @@ theorem pad_close (P : PadScheme) {Q R : Type}
         (congrArg ProbComp.eval (exec_compSim _ (padSim P) A C Z κ z)).symm)
 
 /-- **The XOR pad gives a secure channel.** The one-time pad of exclusive or on `κ`-bit words,
-`PadScheme.xor`, over the ideal key exchange realizes secure message transmission of `κ`-bit
-messages. -/
+`PadScheme.xor`, in the `(fke, fauth)`-hybrid model realizes secure message transmission of
+`κ`-bit messages. -/
 theorem xorPad_realizes :
-    Realizes
-      (compose (padProtocol .xor) (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).toProtocol)
-      (fsmt PadScheme.xor.msgDom) :=
+    Realizes (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom) :=
   padProtocol_realizes .xor Polynomial.X fun κ => by
     rw [Polynomial.eval_X]
     change (BitString.sampleList κ).IsQueryBounded κ
