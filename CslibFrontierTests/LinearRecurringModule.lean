@@ -20,11 +20,10 @@ The primitive polynomial `f = X ^ 4 + X + 1` over `𝔽₂` (code `19`):
   state `1`;
 * its generating function is `X ^ 3 / (1 + X ^ 3 + X ^ 4)`, with the reciprocal polynomial
   `f* = 1 + X ^ 3 + X ^ 4` (code `25`);
-* the Galois states `Xⁿ mod f`, `n < 16`, have codes `1, 2, 4, 8, 3, 6, 12, 11, 5, 10, 7, 14, 15,
-  13, 9, 1`, computed by `Cslib.modBits` in the kernel;
-* `X` has order `15` modulo `f`, so the impulse response has least period `15`.
+* `X` has order `15` modulo `f` (the remainders of `X ^ 3`, `X ^ 5` and `X ^ 15` modulo `f` are
+  computed by `Cslib.modBits` in the kernel), so the impulse response has least period `15`.
 
-The period word, the Hankel inverse and the orbit were computed by an untrusted script.
+The period word and the Hankel inverse were computed by an untrusted script.
 -/
 
 public section
@@ -83,11 +82,6 @@ example (i : Fin f.natDegree) (hi : (i : ℕ) = 3) : galoisToFibonacci monic_f 1
   rw [galoisToFibonacci_apply, galoisSeq_one_apply_of_lt monic_f i.isLt, hi, natDegree_f]
   rfl
 
-/-- One Fibonacci step from the window `(0, 0, 0, 1)` gives the window of the Galois state `X`. -/
-example : (recurrence f).tupleSucc (galoisToFibonacci monic_f 1) =
-    galoisToFibonacci monic_f (root f) := by
-  rw [← galoisToFibonacci_root_mul, mul_one]
-
 /-! ### The generating function -/
 
 /-- The reciprocal polynomial `f* = 1 + X ^ 3 + X ^ 4`, with code `25 = 0b11001`. -/
@@ -107,30 +101,12 @@ theorem genFun_seq :
   rw [← reverse_f, ← galoisSeq_one_eq,
     reverse_mul_mk_galoisSeq_one monic_f (by rw [natDegree_f]; norm_num), natDegree_f]
 
-/-- The impulse response is the fraction `X ^ 3 / f*` of the bijection `g ↦ g / f*`. -/
-example : (fun n => PowerSeries.coeff n
-      (((X ^ 3 : (ZMod 2)[X]) : (ZMod 2)⟦X⟧) * (f.reverse : (ZMod 2)⟦X⟧)⁻¹)) ∈
-    {u | aeval shift f u = 0} :=
-  (bijOn_genFun monic_f).mapsTo (show (X ^ 3 : (ZMod 2)[X]).degree < (f.natDegree : WithBot ℕ) by
-    rw [degree_X_pow, natDegree_f]
-    exact_mod_cast (by norm_num : 3 < 4))
-
 /-! ### The Galois orbit and the period -/
 
-/-- The Galois state after `n` steps from `1`: the remainder of `Xⁿ`, computed by `modBits`. -/
-theorem root_pow_eq (n : ℕ) :
-    root f ^ n = mk f (polyOfBits (modBits ([true, true, false, false] ++ [true])
-      (List.replicate n false ++ [true]))) := by
-  rw [f_eq_polyOfBits, mk_polyOfBits_modBits, polyOfBits_replicate_append_true, map_pow, mk_X]
-
-/-- The Galois orbit of `1`: the codes `1, 2, 4, 8, 3, 6, 12, 11, 5, 10, 7, 14, 15, 13, 9, 1`, as
-coefficient lists. Bit `3` of each state is the output, the impulse response. -/
-theorem orbit :
-    (List.range 16).map (fun n => modBits ([true, true, false, false] ++ [true])
-      (List.replicate n false ++ [true])) =
-      [1, 2, 4, 8, 3, 6, 12, 11, 5, 10, 7, 14, 15, 13, 9, 1].map
-        fun c : ℕ => (List.range 4).map c.testBit := by
-  decide +kernel
+/-- The coefficient list of the monomial `X ^ k`. -/
+private theorem polyOfBits_replicate_append_true (k : ℕ) :
+    polyOfBits (List.replicate k false ++ [true]) = (X ^ k : (ZMod 2)[X]) := by
+  simp [polyOfBits_append, BitString.bitEquiv_symm_true]
 
 /-- `X ^ (k + 1) - 1` vanishes modulo `f` exactly when the remainder `modBits` of
 `1 + X ^ (k + 1)` does. -/

@@ -45,23 +45,22 @@ conjugates the two step maps (`Cslib.LinearRecurringSeq.galoisToFibonacci_root_m
 
 **Generating functions.** With the reciprocal polynomial `f* = X ^ L f(1 / X)`
 (`Polynomial.reverse`), `u` is a solution exactly when `f* · ∑ uₙ Xⁿ` is a polynomial of degree
-less than `L` (`Cslib.LinearRecurringSeq.aeval_shift_eq_zero_iff_reverse_mul`). As `f*` has
-constant coefficient `1`, it is a unit of `K⟦X⟧`, and `g ↦ g / f*` is a bijection from the
-polynomials of degree less than `L` onto the solutions (`Cslib.LinearRecurringSeq.bijOn_genFun`).
-This is [Lidl and Niederreiter, Theorem 8.40, pp. 416–417][LidlNiederreiter1997], stated there
-over a finite field. The impulse response has generating function `X ^ (L - 1) / f*`.
+less than `L` (`Cslib.LinearRecurringSeq.aeval_shift_eq_zero_iff_reverse_mul`). For `f ≠ 0`,
+`f*` has the leading coefficient of `f` as constant coefficient, so it is a unit of `K⟦X⟧`, and
+`g ↦ g / f*` is a bijection from the polynomials of degree less than `L` onto the solutions
+(`Cslib.LinearRecurringSeq.bijOn_genFun`). This is stated after
+[Lidl and Niederreiter, Theorem 8.40, pp. 416–417][LidlNiederreiter1997], which works over a
+finite field. The impulse response has generating function `X ^ (L - 1) / f*`.
 
 **Periods.** The least period of the sequence from state `g` is the least period of `g` under
 multiplication by the root (`Cslib.LinearRecurringSeq.minimalPeriod_shift_galoisSeq`); for the
 impulse response it is `orderOf (AdjoinRoot.root f)`, the order of `f`
-([Lidl and Niederreiter, Theorem 8.27, p. 408][LidlNiederreiter1997]). When `f.coeff 0 = 0`, the
-root is not a unit, the solutions are only eventually periodic, and both sides are `0`, whereas
-the source's order of `f` first removes the factor `X ^ h` of `f` (its Definition 3.2, p. 84).
-For an arbitrary sequence, open PR #10952 proves `minimalPeriod_shift_eq_orderOf`: the least
-period is the order of the root modulo the minimal polynomial.
-
-N. Zierler's paper "Linear recurring sequences" (J. SIAM 7(1), 1959, pp. 31–48) is a classical
-source for these correspondences; it is cited from memory, and no locator in it was checked.
+([Lidl and Niederreiter, Theorem 8.27, p. 408][LidlNiederreiter1997]). Over any field both
+sides are `0` when the root has infinite multiplicative order: for example when `f.coeff 0 = 0`,
+since the root is then not a unit, or for `f = X - 2` over `ℚ`. Over a finite field the root has
+finite order exactly when `f.coeff 0 ≠ 0`; when `f.coeff 0 = 0` the impulse response is only
+eventually periodic, and the source's order of `f` first removes the factor `X ^ h` of `f` (its
+Definition 3.2, p. 84).
 
 ## Main definitions
 
@@ -88,7 +87,7 @@ source for these correspondences; it is cited from memory, and no locator in it 
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearRecurringSeq
 
@@ -101,7 +100,7 @@ variable {K : Type*} [Field K] {f : K[X]}
 
 /-- The linear recurrence `u (n + L) = -∑_{i < L} f.coeff i * u (n + i)` of a polynomial `f` of
 degree `L`; for monic `f` its characteristic polynomial is `f` (`charPoly_recurrence`). -/
-noncomputable def recurrence (f : K[X]) : LinearRecurrence K :=
+@[expose] noncomputable def recurrence (f : K[X]) : LinearRecurrence K :=
   ⟨f.natDegree, fun i => -f.coeff i⟩
 
 /-- The characteristic polynomial of the recurrence of a monic `f` is `f`. -/
@@ -125,7 +124,7 @@ private theorem shift_apply (u : ℕ → K) (n : ℕ) : shift u n = u (n + 1) :=
 
 /-- The output tap of the Galois register: the coefficient of `X ^ (L - 1)` in the remainder of a
 state modulo `f`. -/
-noncomputable def galoisTap (hf : f.Monic) : AdjoinRoot f →ₗ[K] K :=
+@[expose] noncomputable def galoisTap (hf : f.Monic) : AdjoinRoot f →ₗ[K] K :=
   lcoeff K (f.natDegree - 1) ∘ₗ modByMonicHom hf
 
 /-- The output of the Galois register started from the state `g`: term `n` is the tap of
@@ -182,12 +181,13 @@ theorem galoisSeq_injective (hf : f.Monic) : Function.Injective (galoisSeq hf) :
     exact_mod_cast (by omega : f.natDegree - 1 - r.natDegree + r.natDegree < f.natDegree)
 
 /-- The Galois output map, with its values in the solution space of `f`. -/
-noncomputable def galoisSeqSol (hf : f.Monic) : AdjoinRoot f →ₗ[K] (recurrence f).solSpace :=
+private noncomputable def galoisSeqSol (hf : f.Monic) :
+    AdjoinRoot f →ₗ[K] (recurrence f).solSpace :=
   (galoisSeq hf).codRestrict _ fun g => (mem_solSpace_recurrence hf).2 (aeval_shift_galoisSeq hf g)
 
 /-- The Galois output map is a bijection onto the solutions: it is injective, and both spaces
 have dimension `L`. -/
-theorem galoisSeqSol_bijective (hf : f.Monic) : Function.Bijective (galoisSeqSol hf) := by
+private theorem galoisSeqSol_bijective (hf : f.Monic) : Function.Bijective (galoisSeqSol hf) := by
   have : Module.Finite K (AdjoinRoot f) := (powerBasis' hf).finite
   have := Module.Finite.of_basis (recurrence f).basis
   have hinj : Function.Injective (galoisSeqSol hf) := fun a b h =>
@@ -303,7 +303,7 @@ theorem coeff_reverse_mul_mk_add (f : K[X]) (u : ℕ → K) (n : ℕ) :
 
 /-- **Generating functions of solutions**: `u` satisfies the recurrence of `f` exactly when
 `f* · ∑ uₙ Xⁿ` is a polynomial of degree less than `L`, for the reciprocal polynomial
-`f* = Polynomial.reverse f`; the first half of
+`f* = Polynomial.reverse f`; stated after the first half of
 [Lidl and Niederreiter, Theorem 8.40, pp. 416–417][LidlNiederreiter1997]. -/
 theorem aeval_shift_eq_zero_iff_reverse_mul (f : K[X]) (u : ℕ → K) :
     aeval shift f u = 0 ↔
@@ -322,20 +322,17 @@ theorem aeval_shift_eq_zero_iff_reverse_mul (f : K[X]) (u : ℕ → K) :
     rw [← coeff_reverse_mul_mk_add, h, Polynomial.coeff_coe, Pi.zero_apply,
       coeff_eq_zero_of_degree_lt (hg.trans_le (by exact_mod_cast Nat.le_add_left _ _))]
 
-/-- For monic `f`, the reciprocal polynomial `f*` has constant coefficient `1`. -/
-theorem constantCoeff_reverse (hf : f.Monic) :
-    PowerSeries.constantCoeff (f.reverse : K⟦X⟧) = 1 := by
-  rw [Polynomial.constantCoeff_coe, coeff_zero_reverse, hf.leadingCoeff]
-
-/-- **Solutions are the fractions `g / f*`**: for monic `f`, the map sending a polynomial `g` of
-degree less than `L` to the coefficient sequence of `g / f*` is a bijection onto the solutions of
-the recurrence of `f`; [Lidl and Niederreiter, Theorem 8.40, pp. 416–417][LidlNiederreiter1997]
-and the remark after it. -/
-theorem bijOn_genFun (hf : f.Monic) :
+/-- **Solutions are the fractions `g / f*`**: for nonzero `f`, the map sending a polynomial `g` of
+degree less than `L` to the coefficient sequence of `g / f*` is a bijection onto the sequences
+that `f` annihilates; stated after
+[Lidl and Niederreiter, Theorem 8.40, pp. 416–417][LidlNiederreiter1997] and the remark after it.
+For `f = 0` it fails: every sequence is annihilated, but the only fraction is `0`. -/
+theorem bijOn_genFun (hf : f ≠ 0) :
     Set.BijOn (fun (g : K[X]) (n : ℕ) => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹))
       {g | g.degree < f.natDegree} {u | aeval shift f u = 0} := by
   have hne : PowerSeries.constantCoeff (f.reverse : K⟦X⟧) ≠ 0 := by
-    rw [constantCoeff_reverse hf]; exact one_ne_zero
+    rw [Polynomial.constantCoeff_coe, coeff_zero_reverse]
+    exact leadingCoeff_ne_zero.2 hf
   have key (g : K[X]) : (f.reverse : K⟦X⟧) *
       PowerSeries.mk (fun n => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹)) = g := by
     rw [show PowerSeries.mk (fun n => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹)) =
