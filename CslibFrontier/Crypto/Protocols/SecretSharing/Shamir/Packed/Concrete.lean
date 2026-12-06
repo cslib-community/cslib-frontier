@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -9,31 +9,52 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
-public import CslibFrontier.Languages.Probabilistic.Semantics
 
 /-!
 # Concrete Security Games and Attacks for Packed Shamir Secret Sharing
 
 This module wraps the exact-`PMF` privacy and ramp-gap results from
 `CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed` in resource-indexed
-`Game.IndistinguishableWithin` bounds over arbitrary `{Within}` predicates, paired with two sharp
-exact `= 1` attacks beyond the privacy threshold:
+`Game.IndistinguishableWithin` bounds over arbitrary `Within` predicates, paired with two sharp
+exact `= 1` distinguishing attacks beyond the privacy threshold:
 
 1. **Concrete `t`-threshold privacy (`0` advantage):**
    - `packedPrivacy_indistinguishableWithin` proves `0`-error indistinguishability of `T n`'s packed
-     shares across arbitrary `{Within}` whenever `(T n).card ≤ (params n).privacyThreshold`.
+     shares across arbitrary `Within` whenever `(T n).card ≤ (params n).privacyThreshold`.
 2. **Sharp `(d + 1)`-share SIMD reconstruction break (`= 1` advantage):**
    - `packedReconstructDistinguisher` recovers the entire secret vector whenever
-     `(params n₀).degree + 1 ≤ (U n₀).card`, breaking `Game.IndistinguishableWithin` below `1` for
-     any `s₀ n₀ ≠ s₁ n₀` (`not_packedPrivacy_degree_indistinguishableWithin_lt`).
-3. **Sharp `(t + 1)`-share / ramp-gap linear-functional break (`= 1` advantage):**
-   - Even below `degree + 1`, whenever `(params n₀).paddingDim < (U n₀).card` (which equals
-     `privacyThreshold < (U n₀).card` when `t + ℓ = d + 1`), `rampGapSecretEval` is uniquely
-     determined by `U n₀`'s shares via `eval_secretPoint_eq_sum_eval_basis_mixed`, giving an exact
-     `= 1` distinguishing attack `packedRampGapDistinguisher` whenever `s₀ n₀` and `s₁ n₀` separate
-     `rampGapSecretEval` (and in particular whenever they differ at a single coordinate `j₀`:
-     `not_packedPrivacy_rampGap_indistinguishableWithin_lt`,
-     `not_packedPrivacy_rampGap_singleCoord_lt`).
+     `(params n).degree + 1 ≤ (U n).card`, achieving exact advantage `= 1` for any `s₀ n ≠ s₁ n`
+     (`advantage_packedReconstruct`).
+3. **Sharp `(paddingDim + 1)`-share / ramp-gap linear-functional break (`= 1` advantage):**
+   - Even below `degree + 1`, whenever `(params n).paddingDim < (U n).card` (which equals
+     `privacyThreshold < (U n).card` when `t + ℓ = d + 1`), `rampGapSecretEval` is uniquely
+     determined by `U n`'s shares via `rampGapShareEval_packShare`, giving an exact `= 1`
+     distinguishing attack `packedRampGapDistinguisher` whenever `s₀ n` and `s₁ n` separate
+     `rampGapSecretEval` (`advantage_packedRampGap`), and in particular whenever they differ at a
+     single coordinate `j₀ n` (`advantage_packedRampGap_singleCoord`).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.PackedViewAdversary`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.packedShareViewGame`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.packedReconstructDistinguisher`:
+  packed-share view game and `(d + 1)`-share full-vector distinguisher.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.rampGapSecretEval`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.rampGapShareEval`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.packedRampGapDistinguisher`:
+  ramp-gap linear functional on secrets/shares and `(paddingDim + 1)`-share distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.packedPrivacy_indistinguishableWithin`:
+  `0`-advantage concrete privacy for `|T n| ≤ privacyThreshold`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.advantage_packedReconstruct`:
+  exact `= 1` advantage for `degree + 1 ≤ |U n|` and `s₀ n ≠ s₁ n`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.rampGapShareEval_packShare`:
+  algebraic identity equating `rampGapShareEval` on `U`'s shares with `rampGapSecretEval`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.advantage_packedRampGap`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.advantage_packedRampGap_singleCoord`:
+  exact `= 1` ramp-gap distinguishing advantage for `paddingDim < |U n|`.
 -/
 
 public section
@@ -54,7 +75,8 @@ abbrev PackedViewAdversary (F Party : ℕ → Type*) (T : ∀ n, Finset (Party n
   ∀ n, (T n → F n) → ProbComp Bool
 
 /-- Concrete packed Shamir view game for secret vector `s n : SecretIdx n → F n` on `T n`. -/
-noncomputable def packedShareViewGame (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
+@[expose] noncomputable def packedShareViewGame
+    (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (T : ∀ n, Finset (Party n)) (s : ∀ n, SecretIdx n → F n)
     (D : PackedViewAdversary F Party T) (n : ℕ) : Game :=
   (PMF.uniformOfFintype (PackedRandomness (params n))).bind fun r =>
@@ -62,7 +84,7 @@ noncomputable def packedShareViewGame (params : ∀ n, PackedParams (F n) (Secre
 
 /-- **Concrete `t`-threshold packed privacy:** any coalition `T n` of size at most
 `(params n).privacyThreshold` has `0` distinguishing advantage between `s₀` and `s₁` over arbitrary
-`{Within}`. -/
+`Within`. -/
 theorem packedPrivacy_indistinguishableWithin {Resource : Type*}
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (T : ∀ n, Finset (Party n))
@@ -73,22 +95,19 @@ theorem packedPrivacy_indistinguishableWithin {Resource : Type*}
       (packedShareViewGame params T s₁) Within (fun _ _ => 0) := by
   intro n _ D _
   have hdist : packedShareViewGame params T s₀ D n = packedShareViewGame params T s₁ D n := by
-    classical
     have hrewrite : ∀ s : ∀ n, SecretIdx n → F n,
         packedShareViewGame params T s D n =
-          ((PMF.uniformOfFintype (PackedRandomness (params n))).map
-            (fun r (i : T n) => packShare (params n) r (s n) i)).bind
-            (fun v => ProbComp.eval (D n v)) := fun s =>
+          (viewDistOf (PMF.uniformOfFintype (PackedRandomness (params n)))
+            (packShare (params n)) (T n) (s n)).bind (fun v => ProbComp.eval (D n v)) := fun s =>
       (PMF.bind_map (PMF.uniformOfFintype (PackedRandomness (params n)))
         (fun r (i : T n) => packShare (params n) r (s n) i)
         (fun v => ProbComp.eval (D n v))).symm
     rw [hrewrite s₀, hrewrite s₁,
-      uniformOfFintype_map_restrict_packShare (params n) (T n) (hT n) (s₀ n),
-      uniformOfFintype_map_restrict_packShare (params n) (T n) (hT n) (s₁ n)]
+      viewDist_packShare_eq (params n) (T n) (hT n) (s₀ n) (s₁ n)]
   rw [hdist, Game.advantage_self]
 
 /-- Deterministic `(d + 1)`-share distinguisher applying `packReconstruct` to `U n`'s shares. -/
-noncomputable def packedReconstructDistinguisher [∀ n, DecidableEq (F n)]
+@[expose] noncomputable def packedReconstructDistinguisher [∀ n, DecidableEq (F n)]
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (U : ∀ n, Finset (Party n)) (s₀ : ∀ n, SecretIdx n → F n) :
     PackedViewAdversary F Party U :=
@@ -111,32 +130,23 @@ private theorem packedShareViewGame_reconstruct_eq_pure [∀ n, DecidableEq (F n
   rw [hfun, PMF.bind_const]
 
 /-- **Sharp `(d + 1)`-share full-vector break (`= 1` advantage):** whenever
-`(params n₀).degree + 1 ≤ (U n₀).card` and `s₀ n₀ ≠ s₁ n₀`, `packedReconstructDistinguisher`
-achieves advantage `1`. -/
-theorem not_packedPrivacy_degree_indistinguishableWithin_lt {Resource : Type*}
-    [∀ n, DecidableEq (F n)]
+`(params n).degree + 1 ≤ (U n).card` and `s₀ n ≠ s₁ n`, `packedReconstructDistinguisher` achieves
+exact distinguishing advantage `1`. -/
+theorem advantage_packedReconstruct [∀ n, DecidableEq (F n)]
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (U : ∀ n, Finset (Party n)) (s₀ s₁ : ∀ n, SecretIdx n → F n)
-    (Within : ℕ → Resource → PackedViewAdversary F Party U → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (res : Resource)
-    (hw : Within n₀ res (packedReconstructDistinguisher params U s₀))
-    (hU : (params n₀).degree + 1 ≤ (U n₀).card) (hne : s₀ n₀ ≠ s₁ n₀)
-    (hε : ε n₀ res < 1) :
-    ¬ Game.IndistinguishableWithin (packedShareViewGame params U s₀)
-      (packedShareViewGame params U s₁) Within ε := by
-  intro h
-  have hle := h n₀ res _ hw
+    {n : ℕ} (hU : (params n).degree + 1 ≤ (U n).card) (hne : s₀ n ≠ s₁ n) :
+    Game.advantage
+      (packedShareViewGame params U s₀ (packedReconstructDistinguisher params U s₀) n)
+      (packedShareViewGame params U s₁ (packedReconstructDistinguisher params U s₀) n) = 1 := by
   rw [packedShareViewGame_reconstruct_eq_pure params U s₀ s₀ hU,
     packedShareViewGame_reconstruct_eq_pure params U s₀ s₁ hU,
-    decide_eq_true rfl, decide_eq_false hne.symm] at hle
-  simp only [Game.advantage, Game.succProbability, PMF.pure_apply, ↓reduceIte,
-    ENNReal.toNNReal_one] at hle
-  norm_num at hle
-  exact hε.not_ge hle
+    decide_eq_true rfl, decide_eq_false hne.symm]
+  simp [Game.advantage, Game.succProbability]
 
 /-- Secret-side linear functional determined by `U`'s shares at `secretPoint j₀` when
 `params.paddingDim < U.card` (`t < U.card` for tight `t + ℓ = d + 1`). -/
-noncomputable def rampGapSecretEval {F SecretIdx Party : Type*} [Field F]
+@[expose] noncomputable def rampGapSecretEval {F SecretIdx Party : Type*} [Field F]
     [Fintype SecretIdx] [Fintype Party] [DecidableEq SecretIdx] [DecidableEq Party]
     (params : PackedParams F SecretIdx Party) (j₀ : SecretIdx) (U : Finset Party)
     (s : SecretIdx → F) : F :=
@@ -146,7 +156,7 @@ noncomputable def rampGapSecretEval {F SecretIdx Party : Type*} [Field F]
         (Sum.inl j)).eval (params.secretPoint j₀) * s j
 
 /-- Share-side linear combination of `U`'s shares equaling `rampGapSecretEval params j₀ U s`. -/
-noncomputable def rampGapShareEval {F SecretIdx Party : Type*} [Field F]
+@[expose] noncomputable def rampGapShareEval {F SecretIdx Party : Type*} [Field F]
     [Fintype SecretIdx] [Fintype Party] [DecidableEq SecretIdx] [DecidableEq Party]
     (params : PackedParams F SecretIdx Party) (j₀ : SecretIdx) (U : Finset Party)
     (v : U → F) : F :=
@@ -154,7 +164,9 @@ noncomputable def rampGapShareEval {F SecretIdx Party : Type*} [Field F]
     (_root_.Lagrange.basis ((Finset.univ.erase j₀).disjSum U) params.allPoint
       (Sum.inr i.val)).eval (params.secretPoint j₀) * v i
 
-private theorem rampGapShareEval_packShare {F SecretIdx Party : Type*} [Field F]
+/-- Evaluating `rampGapShareEval` on `U`'s packed shares deterministically recovers
+`rampGapSecretEval params j₀ U s` whenever `params.paddingDim < U.card`. -/
+theorem rampGapShareEval_packShare {F SecretIdx Party : Type*} [Field F]
     [Fintype SecretIdx] [Fintype Party] [DecidableEq SecretIdx] [DecidableEq Party]
     (params : PackedParams F SecretIdx Party) (j₀ : SecretIdx) (U : Finset Party)
     (hU : params.paddingDim < U.card) (r : PackedRandomness params) (s : SecretIdx → F) :
@@ -165,23 +177,22 @@ private theorem rampGapShareEval_packShare {F SecretIdx Party : Type*} [Field F]
       rw [Finset.card_erase_of_mem (Finset.mem_univ j₀), Finset.card_univ]
       exact Nat.sub_add_cancel (Finset.card_pos.mpr ⟨j₀, Finset.mem_univ j₀⟩)
     dsimp [PackedParams.paddingDim] at hU
-    have hle : Fintype.card SecretIdx ≤ params.degree + 1 :=
-      le_trans (Nat.le_add_left _ _) params.privacyThreshold_add_card_le
     omega
   have hmix := eval_secretPoint_eq_sum_eval_basis_mixed params j₀ U hcard r s
   have hsum :
       rampGapShareEval params j₀ U (fun i => packShare params r s i) =
         ∑ i ∈ U,
           (_root_.Lagrange.basis ((Finset.univ.erase j₀).disjSum U) params.allPoint
-            (Sum.inr i)).eval (params.secretPoint j₀) * packShare params r s i := by
-    exact Finset.sum_coe_sort U
+            (Sum.inr i)).eval (params.secretPoint j₀) * packShare params r s i :=
+    Finset.sum_coe_sort U
       (fun i => (_root_.Lagrange.basis ((Finset.univ.erase j₀).disjSum U) params.allPoint
         (Sum.inr i)).eval (params.secretPoint j₀) * packShare params r s i)
   rw [hsum]
   exact eq_sub_of_add_eq' hmix.symm
 
-/-- Deterministic `(t + 1)`-share / ramp-gap distinguisher evaluating `rampGapShareEval`. -/
-noncomputable def packedRampGapDistinguisher
+/-- Deterministic `(paddingDim + 1)`-share / ramp-gap distinguisher evaluating
+`rampGapShareEval`. -/
+@[expose] noncomputable def packedRampGapDistinguisher
     [∀ n, DecidableEq (SecretIdx n)] [∀ n, DecidableEq (Party n)] [∀ n, DecidableEq (F n)]
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (j₀ : ∀ n, SecretIdx n) (U : ∀ n, Finset (Party n)) (s₀ : ∀ n, SecretIdx n → F n) :
@@ -213,70 +224,53 @@ private theorem packedShareViewGame_rampGap_eq_pure
     rw [rampGapShareEval_packShare (params n) (j₀ n) (U n) hU r (s n)]
   rw [hfun, PMF.bind_const]
 
-/-- **Sharp `(t + 1)`-share / ramp-gap break (`= 1` advantage):** whenever
-`(params n₀).paddingDim < (U n₀).card` (in particular `(params n₀).privacyThreshold < (U n₀).card`
-when `t + ℓ = d + 1`) and `rampGapSecretEval` separates `s₀ n₀` and `s₁ n₀`,
-`packedRampGapDistinguisher` achieves advantage `1` without needing `degree + 1` shares. -/
-theorem not_packedPrivacy_rampGap_indistinguishableWithin_lt {Resource : Type*}
+/-- **Sharp `(paddingDim + 1)`-share / ramp-gap break (`= 1` advantage):** whenever
+`(params n).paddingDim < (U n).card` (in particular `(params n).privacyThreshold < (U n).card`
+when `t + ℓ = d + 1`) and `rampGapSecretEval` separates `s₀ n` and `s₁ n`,
+`packedRampGapDistinguisher` achieves exact advantage `1` without needing `degree + 1` shares. -/
+theorem advantage_packedRampGap
     [∀ n, DecidableEq (SecretIdx n)] [∀ n, DecidableEq (Party n)] [∀ n, DecidableEq (F n)]
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (j₀ : ∀ n, SecretIdx n) (U : ∀ n, Finset (Party n)) (s₀ s₁ : ∀ n, SecretIdx n → F n)
-    (Within : ℕ → Resource → PackedViewAdversary F Party U → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (res : Resource)
-    (hw : Within n₀ res (packedRampGapDistinguisher params j₀ U s₀))
-    (hU : (params n₀).paddingDim < (U n₀).card)
-    (hne : rampGapSecretEval (params n₀) (j₀ n₀) (U n₀) (s₀ n₀) ≠
-      rampGapSecretEval (params n₀) (j₀ n₀) (U n₀) (s₁ n₀))
-    (hε : ε n₀ res < 1) :
-    ¬ Game.IndistinguishableWithin (packedShareViewGame params U s₀)
-      (packedShareViewGame params U s₁) Within ε := by
-  intro h
-  have hle := h n₀ res _ hw
+    {n : ℕ} (hU : (params n).paddingDim < (U n).card)
+    (hne : rampGapSecretEval (params n) (j₀ n) (U n) (s₀ n) ≠
+      rampGapSecretEval (params n) (j₀ n) (U n) (s₁ n)) :
+    Game.advantage
+      (packedShareViewGame params U s₀ (packedRampGapDistinguisher params j₀ U s₀) n)
+      (packedShareViewGame params U s₁ (packedRampGapDistinguisher params j₀ U s₀) n) = 1 := by
   rw [packedShareViewGame_rampGap_eq_pure params j₀ U s₀ s₀ hU,
     packedShareViewGame_rampGap_eq_pure params j₀ U s₀ s₁ hU,
-    decide_eq_true rfl, decide_eq_false hne.symm] at hle
-  simp only [Game.advantage, Game.succProbability, PMF.pure_apply, ↓reduceIte,
-    ENNReal.toNNReal_one] at hle
-  norm_num at hle
-  exact hε.not_ge hle
+    decide_eq_true rfl, decide_eq_false hne.symm]
+  simp [Game.advantage, Game.succProbability]
 
-/-- Single-coordinate specialization of `not_packedPrivacy_rampGap_indistinguishableWithin_lt`:
-for tight parameters (`t + ℓ = d + 1`) and `(params n₀).privacyThreshold < (U n₀).card`, any two
-secret vectors differing only at `j₀ n₀` are separated with advantage `1`. -/
-theorem not_packedPrivacy_rampGap_singleCoord_lt {Resource : Type*}
+/-- Single-coordinate specialization of `advantage_packedRampGap`: for any parameters (tight or
+non-tight) with `(params n).paddingDim < (U n).card`, any two secret vectors differing solely at
+`j₀ n` are distinguished with exact advantage `1`. -/
+theorem advantage_packedRampGap_singleCoord
     [∀ n, DecidableEq (SecretIdx n)] [∀ n, DecidableEq (Party n)] [∀ n, DecidableEq (F n)]
     (params : ∀ n, PackedParams (F n) (SecretIdx n) (Party n))
     (j₀ : ∀ n, SecretIdx n) (U : ∀ n, Finset (Party n)) (s₀ s₁ : ∀ n, SecretIdx n → F n)
-    (Within : ℕ → Resource → PackedViewAdversary F Party U → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n₀ : ℕ) (res : Resource)
-    (hw : Within n₀ res (packedRampGapDistinguisher params j₀ U s₀))
-    (htight : (params n₀).privacyThreshold + Fintype.card (SecretIdx n₀) =
-      (params n₀).degree + 1)
-    (hU : (params n₀).privacyThreshold < (U n₀).card)
-    (hdiff : s₀ n₀ (j₀ n₀) ≠ s₁ n₀ (j₀ n₀))
-    (hagree : ∀ j, j ≠ j₀ n₀ → s₀ n₀ j = s₁ n₀ j)
-    (hε : ε n₀ res < 1) :
-    ¬ Game.IndistinguishableWithin (packedShareViewGame params U s₀)
-      (packedShareViewGame params U s₁) Within ε := by
-  have hpad : (params n₀).paddingDim < (U n₀).card := by
-    dsimp [PackedParams.paddingDim]
-    omega
-  have hne : rampGapSecretEval (params n₀) (j₀ n₀) (U n₀) (s₀ n₀) ≠
-      rampGapSecretEval (params n₀) (j₀ n₀) (U n₀) (s₁ n₀) := by
+    {n : ℕ} (hU : (params n).paddingDim < (U n).card)
+    (hdiff : s₀ n (j₀ n) ≠ s₁ n (j₀ n))
+    (hagree : ∀ j, j ≠ j₀ n → s₀ n j = s₁ n j) :
+    Game.advantage
+      (packedShareViewGame params U s₀ (packedRampGapDistinguisher params j₀ U s₀) n)
+      (packedShareViewGame params U s₁ (packedRampGapDistinguisher params j₀ U s₀) n) = 1 := by
+  have hne : rampGapSecretEval (params n) (j₀ n) (U n) (s₀ n) ≠
+      rampGapSecretEval (params n) (j₀ n) (U n) (s₁ n) := by
     have hsum :
-        ∑ j ∈ Finset.univ.erase (j₀ n₀),
-          (_root_.Lagrange.basis ((Finset.univ.erase (j₀ n₀)).disjSum (U n₀))
-            (params n₀).allPoint (Sum.inl j)).eval ((params n₀).secretPoint (j₀ n₀)) * s₀ n₀ j =
-        ∑ j ∈ Finset.univ.erase (j₀ n₀),
-          (_root_.Lagrange.basis ((Finset.univ.erase (j₀ n₀)).disjSum (U n₀))
-            (params n₀).allPoint (Sum.inl j)).eval ((params n₀).secretPoint (j₀ n₀)) * s₁ n₀ j := by
+        ∑ j ∈ Finset.univ.erase (j₀ n),
+          (_root_.Lagrange.basis ((Finset.univ.erase (j₀ n)).disjSum (U n))
+            (params n).allPoint (Sum.inl j)).eval ((params n).secretPoint (j₀ n)) * s₀ n j =
+        ∑ j ∈ Finset.univ.erase (j₀ n),
+          (_root_.Lagrange.basis ((Finset.univ.erase (j₀ n)).disjSum (U n))
+            (params n).allPoint (Sum.inl j)).eval ((params n).secretPoint (j₀ n)) * s₁ n j := by
       refine Finset.sum_congr rfl fun j hj => ?_
       rw [hagree j (Finset.ne_of_mem_erase hj)]
     simp only [rampGapSecretEval, hsum]
     intro heq
     exact hdiff (sub_left_inj.mp heq)
-  exact not_packedPrivacy_rampGap_indistinguishableWithin_lt params j₀ U s₀ s₁ Within ε n₀ res
-    hw hpad hne hε
+  exact advantage_packedRampGap params j₀ U s₀ s₁ hU hne
 
 end PackedGames
 
