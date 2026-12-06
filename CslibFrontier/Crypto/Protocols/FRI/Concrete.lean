@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.BCS.Concrete
 public import CslibFrontier.Crypto.Protocols.FRI.DeepALI
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -17,23 +16,20 @@ public import Mathlib.FieldTheory.Finite.Basic
 
 This module packages the `ℝ≥0∞` soundness bounds of `FRI.Soundness`, `FRI.JohnsonSoundness`,
 `FRI.BatchJohnsonSoundness`, and `FRI.DeepALI` into `Cslib.Crypto.Game.SuccWithin` concrete
-security statements over `ℝ≥0`, together with explicit Fiat–Shamir / Merkle-tree cost resource
-predicates (`BCSWithinCost`, `BCSWithinProverVerifierCost`), parameterized-family asymptotic
-`Game.Indistinguishable` recovery against `PMF.pure false`, and a non-vacuity query-round
+security statements over `ℝ≥0` using the generic BCS ROM concrete predicates and error formula
+(`BCSWithinCost`, `BCSWithinProverVerifierCost`, `bcsROMErrorNN` from
+`CslibFrontier/Crypto/Protocols/BCS/Concrete.lean`), together with parameterized-family asymptotic
+`Game.Indistinguishable` recovery against `PMF.pure false` and a non-vacuity query-round
 lower-bound separation (`not_friIOP_interactiveGame_succWithin_lt_half`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.FRI.BCSWithinCost`: combined Fiat–Shamir / soundness-Merkle cost
-  budget predicate `(t_FS, Q_MT)` for `BCSROMSpec` provers.
-* `Cslib.Crypto.Protocols.FRI.BCSWithinProverVerifierCost`: split prover/verifier Merkle budget
-  predicate `(t_MT, t_FS, L_path)` accounting for committed path openings.
-* `Cslib.Crypto.Protocols.FRI.friBCSROMErrorNN`: closed-form `ℝ≥0` BCS-FRI ROM error budget.
+* `Cslib.Crypto.Protocols.FRI.oneRoundCheatParams`,
+  `Cslib.Crypto.Protocols.FRI.oneRoundFarWord`: minimal `ZMod 3` one-round FRI non-vacuity
+  instance (`d = 1, m = 0, q = 1, e = 0`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FRI.succWithin_of_apply_true_le`: finite-bound adapter from `ℝ≥0∞` game
-  acceptance probability bounds (`≠ ⊤`) to `Game.SuccWithin`.
 * `Cslib.Crypto.Protocols.FRI.friCommitGame_succWithin_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friCommitGame_succWithin_of_johnson_discrete`,
   `Cslib.Crypto.Protocols.FRI.friCommitGame_succWithin_of_johnson`: concrete `Game.SuccWithin`
@@ -60,7 +56,8 @@ lower-bound separation (`not_friIOP_interactiveGame_succWithin_lt_half`).
   `Cslib.Crypto.Protocols.FRI.friIOP_family_indistinguishable_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friBCS_family_indistinguishable_of_johnson`: `n`-indexed family
   concrete security and asymptotic `Game.Indistinguishable` recovery.
-* `Cslib.Crypto.Protocols.FRI.not_friIOP_interactiveGame_succWithin_lt_half`: concrete
+* `Cslib.Crypto.Protocols.FRI.oneRoundFarWord_not_mem`,
+  `Cslib.Crypto.Protocols.FRI.not_friIOP_interactiveGame_succWithin_lt_half`: concrete
   non-vacuity separation witnessing a cheating prover succeeding with probability `1 / 2` on
   `d = 1, m = 0, q = 1, e = 0`, refuting every `Game.SuccWithin` bound `< 1 / 2`.
 -/
@@ -74,64 +71,13 @@ open Cslib.Code Cslib.OracleComp Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.P
 
 /-! ### Adapters from `ℝ≥0∞` soundness bounds to `Game.SuccWithin` -/
 
-/-- Lift a pointwise `ℝ≥0∞` upper bound `game adversary n true ≤ ub n r` (with `ub n r ≠ ⊤`)
-directly into a `Game.SuccWithin` concrete security statement over `ℝ≥0`. -/
-theorem succWithin_of_apply_true_le {Adversary Resource : Type*}
-    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
-    {ub : ℕ → Resource → ℝ≥0∞}
-    (hne : ∀ n r, ub n r ≠ ⊤)
-    (h : ∀ n r adversary, Within n r adversary → game adversary n true ≤ ub n r) :
-    Game.SuccWithin game Within (fun n r => (ub n r).toNNReal) :=
-  fun n r adversary hw => ENNReal.toNNReal_mono (hne n r) (h n r adversary hw)
-
-/-- Variant of `succWithin_of_apply_true_le` producing an explicit `ℝ≥0` bound `ε n r` from
-`ub n r ≤ (ε n r : ℝ≥0∞)`. -/
-theorem succWithin_of_apply_true_le_coe {Adversary Resource : Type*}
+private theorem succWithin_of_apply_true_le_coe {Adversary Resource : Type*}
     {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (h : ∀ n r adversary, Within n r adversary → game adversary n true ≤ (ε n r : ℝ≥0∞)) :
     Game.SuccWithin game Within ε := by
   intro n r adversary hw
   simpa using ENNReal.toNNReal_mono ENNReal.coe_ne_top (h n r adversary hw)
-
-/-- Combined Fiat–Shamir query budget `t_FS` and soundness-verifier Merkle budget `Q_MT` for
-compiled BCS ROM provers against a public-coin IOP `iop`. -/
-@[expose] def BCSWithinCost {r d : ℕ} {Stmt Wit Sym Chal : Type}
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (lang : Set Stmt) (_σ : ℕ) (budget : ℕ × ℕ)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
-  IsCostBounded bcsFSCost P budget.1 ∧
-    IsCostBounded bcsMTCost (bcsSoundnessProg iop encSym lang P) budget.2
-
-/-- Split prover Merkle budget `t_MT`, Fiat–Shamir query budget `t_FS`, and Merkle opening path
-length cap `L_path` for `BCSROMSpec` provers. -/
-@[expose] def BCSWithinProverVerifierCost {Stmt Chal Sym : Type} {r : ℕ}
-    (_σ : ℕ) (budget : ℕ × ℕ × ℕ)
-    (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
-  let (t_MT, t_FS, L_path) := budget
-  IsCostBounded bcsMTCost P t_MT ∧
-    IsCostBounded bcsFSCost P t_FS ∧
-    ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path
-
-/-- Closed-form `ℝ≥0` adaptive two-channel BCS-ROM soundness error for an `(r)`-oracle IOP with
-per-round uniform RBR error `errRBR : ℝ≥0`, challenge cardinality `cardChal`, Fiat–Shamir queries
-`t_FS`, Merkle queries `Q_MT`, and digest length `σ`. -/
-@[expose] noncomputable def friBCSROMErrorNN (r : ℕ) (errRBR : ℝ≥0) (cardChal : ℕ)
-    (t_FS Q_MT σ : ℕ) : ℝ≥0 :=
-  ((t_FS + r : ℕ) : ℝ≥0) * (errRBR + ((t_FS + r : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / cardChal)) +
-    (Q_MT : ℝ≥0) * (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ σ))
-
-private theorem friBCSROMErrorNN_coe {r cardChal t_FS Q_MT σ : ℕ}
-    (hcard : 0 < cardChal) (errRBR : ℝ≥0) :
-    (friBCSROMErrorNN r errRBR cardChal t_FS Q_MT σ : ℝ≥0∞) =
-      ((t_FS + r : ℕ) : ℝ≥0∞) *
-          ((errRBR : ℝ≥0∞) + ((t_FS + r : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / cardChal)) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  have hc0 : (cardChal : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hcard.ne'
-  have h20 : ((2 : ℝ≥0) ^ σ) ≠ 0 := by positivity
-  simp only [friBCSROMErrorNN, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-    ENNReal.coe_div hc0, ENNReal.coe_div h20, ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
 
 private theorem card_friChal_pos {F : Type} [Field F] [Fintype F] (d q : ℕ) :
     0 < Fintype.card (FRIChal F d q) := by
@@ -143,25 +89,17 @@ private theorem card_friBatchChal_pos {F : Type} [Field F] [Fintype F] (d q t : 
   rw [Fintype.card_pos_iff]
   exact ⟨⟨fun _ => 0, 0, fun _ => ⟨0, by positivity⟩⟩⟩
 
+private theorem friRBRError_ne_top {F : Type} [Field F] [Fintype F]
+    (params : FRIParams F) (e B : ℕ) :
+    friRBRError params e B ≠ ⊤ := by
+  rw [friRBRError, friSmoothRBRError]
+  exact max_ne_top (by finiteness) (by finiteness)
+
 /-! ### Single-word Binary FRI (`friCommitGame`, `friIOP`, `bcsSoundnessGame`) `SuccWithin` -/
 
 section SingleWord
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
-
-/-- Concrete `Game.SuccWithin` commit-phase soundness of `friCommitGame` assuming
-`WeightedLineEscapePerRound`. -/
-theorem friCommitGame_succWithin_of_weightedLineEscapePerRound {Resource : Type*}
-    (params : FRIParams F) {e : ℕ} {ε_commit : Fin params.m → ℝ≥0∞}
-    (hne : ∀ i : Fin params.m, ε_commit i ≠ ⊤)
-    (hesc : WeightedLineEscapePerRound params (2 ^ params.d - e - 1) ε_commit)
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (Within : ℕ → Resource →
-      InteractiveIOPProver params.d F (FRIChal F params.d params.q) → Prop) :
-    Game.SuccWithin (fun P _ => friCommitGame params (2 ^ params.d - e - 1) stmt P) Within
-      (fun _ _ => (∑ i : Fin params.m, ε_commit i).toNNReal) :=
-  succWithin_of_apply_true_le (fun _ _ => ENNReal.sum_ne_top.mpr fun i _ => hne i)
-    fun _ _ P _ => friCommitGame_le_of_weightedLineEscapePerRound params hesc hfar P
 
 /-- Unconditional concrete `Game.SuccWithin` commit-phase soundness of `friCommitGame` in the
 unique-decoding regime (`2 * e + dim 0 ≤ 2 ^ d`). -/
@@ -218,22 +156,6 @@ theorem friCommitGame_succWithin_of_johnson {Resource : Type*}
   refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
   simpa only [ENNReal.ofNNReal_toNNReal] using
     friCommitGame_le_of_johnson params hmJ he hfar P
-
-/-- Concrete `Game.SuccWithin` interactive soundness of `friIOP` assuming
-`WeightedLineEscapePerRound`. -/
-theorem friIOP_interactiveGame_succWithin_of_weightedLineEscapePerRound {Resource : Type*}
-    (params : FRIParams F) {e : ℕ} {ε_commit : Fin params.m → ℝ≥0∞}
-    (hne : ∀ i : Fin params.m, ε_commit i ≠ ⊤)
-    (hesc : WeightedLineEscapePerRound params (2 ^ params.d - e - 1) ε_commit)
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (Within : ℕ → Resource →
-      InteractiveIOPProver params.d F (FRIChal F params.d params.q) → Prop) :
-    Game.SuccWithin (fun P _ => iopInteractiveGame (friIOP params) stmt P) Within
-      (fun _ _ => (friSumError params e ε_commit).toNNReal) := by
-  refine succWithin_of_apply_true_le (fun _ _ => ?_)
-    fun _ _ P _ => friIOP_interactiveGame_le_of_weightedLineEscapePerRound params hesc hfar P
-  rw [friSumError, friSmoothSumError]
-  exact ENNReal.add_ne_top.mpr ⟨ENNReal.sum_ne_top.mpr fun i _ => hne i, by finiteness⟩
 
 /-- Unconditional concrete `Game.SuccWithin` interactive soundness of `friIOP` in the
 unique-decoding regime. -/
@@ -311,15 +233,12 @@ theorem friBCS_romSoundness_succWithin_of_unique
           (OracleTable params.d F × BCSProof (params.m + 1) F)) σ =>
         bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ)
       (BCSWithinCost (friIOP params) encSym (params.proximityLang e))
-      (fun σ r => friBCSROMErrorNN (params.m + 1)
+      (fun σ r => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (2 ^ (params.d - 1))).toNNReal)
         (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) := by
   refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [friBCSROMErrorNN_coe (card_friChal_pos params.d params.q)]
-  have hne : friRBRError params e (2 ^ (params.d - 1)) ≠ ⊤ := by
-    rw [friRBRError, friSmoothRBRError]
-    exact max_ne_top (by finiteness) (by finiteness)
-  rw [ENNReal.coe_toNNReal hne]
+  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
+    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
   exact friBCS_romSoundness_bound_of_unique params huniq hdec σ hFS hMT
 
 /-- Concrete `Game.SuccWithin` compiled BCS-FRI ROM soundness in the Johnson-bound regime,
@@ -335,15 +254,12 @@ theorem friBCS_romSoundness_succWithin_of_johnson
           (OracleTable params.d F × BCSProof (params.m + 1) F)) σ =>
         bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ)
       (BCSWithinCost (friIOP params) encSym (params.proximityLang e))
-      (fun σ r => friBCSROMErrorNN (params.m + 1)
+      (fun σ r => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (friJohnsonCommitBound params mJ)).toNNReal)
         (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) := by
   refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [friBCSROMErrorNN_coe (card_friChal_pos params.d params.q)]
-  have hne : friRBRError params e (friJohnsonCommitBound params mJ) ≠ ⊤ := by
-    rw [friRBRError, friSmoothRBRError]
-    exact max_ne_top (by finiteness) (by finiteness)
-  rw [ENNReal.coe_toNNReal hne]
+  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
+    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
   exact friBCS_romSoundness_bound_of_johnson params hmJ he hdec σ hFS hMT
 
 /-- Concrete `Game.SuccWithin` compiled BCS-FRI ROM soundness in the Johnson-bound regime with
@@ -359,17 +275,14 @@ theorem friBCS_romSoundness_prover_verifier_succWithin_of_johnson
           (OracleTable params.d F × BCSProof (params.m + 1) F)) σ =>
         bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ)
       BCSWithinProverVerifierCost
-      (fun σ (t_MT, t_FS, L_path) => friBCSROMErrorNN (params.m + 1)
+      (fun σ (t_MT, t_FS, L_path) => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (friJohnsonCommitBound params mJ)).toNNReal)
         (Fintype.card (FRIChal F params.d params.q))
         t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) := by
   refine succWithin_of_apply_true_le_coe ?_
   rintro σ ⟨t_MT, t_FS, L_path⟩ P ⟨hMT, hFS, hops⟩
-  rw [friBCSROMErrorNN_coe (card_friChal_pos params.d params.q)]
-  have hne : friRBRError params e (friJohnsonCommitBound params mJ) ≠ ⊤ := by
-    rw [friRBRError, friSmoothRBRError]
-    exact max_ne_top (by finiteness) (by finiteness)
-  rw [ENNReal.coe_toNNReal hne]
+  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
+    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
   exact friBCS_romSoundness_bound_of_prover_verifier_of_johnson params hmJ he hdec σ hMT hFS hops
 
 end SingleWord
@@ -394,54 +307,15 @@ theorem friBatchCommitGame_succWithin_of_johnson {Resource : Type*}
   simpa only [ENNReal.ofNNReal_toNNReal] using
     friBatchCommitGame_proximity_le_of_johnson params t hmJ he hfar P
 
-/-- Concrete `Game.SuccWithin` batched commit-phase soundness in the `η`-gap Johnson regime. -/
-theorem friBatchCommitGame_succWithin_of_johnson_eta {Resource : Type*}
-    {F : Type} [Field F] [Fintype F]
-    (params : FRIParams F) (t : ℕ) {e : ℕ} {η : ℝ} (hη : 0 < η)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (Within : ℕ → Resource →
-      InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t) → Prop) :
-    Game.SuccWithin
-      (fun P _ => friBatchCommitGame params t (2 ^ params.d - e - 1) stmt P) Within
-      (fun _ _ => Real.toNNReal (friBatchJohnsonEtaCommitError params η)) := by
-  classical
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  simpa only [ENNReal.ofNNReal_toNNReal] using
-    friBatchCommitGame_proximity_le_of_johnson_eta params t hη he hfar P
+private theorem friBatchRBRError_ne_top {F : Type} [Field F] [Fintype F]
+    (params : FRIParams F) (e B : ℕ) (errB : ℝ) :
+    friBatchRBRError params (ENNReal.ofReal errB) e B ≠ ⊤ := by
+  rw [friBatchRBRError, friSmoothBatchRBRError]
+  exact max_ne_top ENNReal.ofReal_ne_top (max_ne_top (by finiteness) (by finiteness))
 
 section Batched
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
-
-/-- Concrete `Game.SuccWithin` interactive soundness for `friBatchIOP` in the Johnson-bound
-regime on `batchCorrAgreeLang`. -/
-theorem friBatchIOP_interactiveGame_succWithin_of_johnson {Resource : Type*}
-    (params : FRIParams F) (t : ℕ) {mJ : ℕ} (hmJ : 1 ≤ mJ) {α : ℝ}
-    (hα : Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (1 + 1 / (2 * (mJ : ℝ))) ≤ α)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchCorrAgreeLang t α)
-    (Within : ℕ → Resource →
-      InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t) → Prop) :
-    Game.SuccWithin (fun P _ => iopInteractiveGame (friBatchIOP params t) stmt P) Within
-      (fun _ _ => Real.toNNReal (friBatchJohnsonCommitError params mJ + α ^ params.q)) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  simpa only [ENNReal.ofNNReal_toNNReal] using
-    friBatchIOP_interactiveGame_le_of_johnson params t hmJ hα hfar P
-
-/-- Concrete `Game.SuccWithin` interactive soundness for `friBatchIOP` in the `η`-gap Johnson
-regime on `batchCorrAgreeLang`. -/
-theorem friBatchIOP_interactiveGame_succWithin_of_johnson_eta {Resource : Type*}
-    (params : FRIParams F) (t : ℕ) {η α : ℝ} (hη : 0 < η)
-    (hα : Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) + η ≤ α)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchCorrAgreeLang t α)
-    (Within : ℕ → Resource →
-      InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t) → Prop) :
-    Game.SuccWithin (fun P _ => iopInteractiveGame (friBatchIOP params t) stmt P) Within
-      (fun _ _ => Real.toNNReal (friBatchJohnsonEtaCommitError params η + α ^ params.q)) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  simpa only [ENNReal.ofNNReal_toNNReal] using
-    friBatchIOP_interactiveGame_le_of_johnson_eta params t hη hα hfar P
 
 /-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the Johnson-bound regime,
 indexed by Merkle digest length `σ` and `(t_FS, Q_MT)` budget. -/
@@ -457,21 +331,15 @@ theorem friBatchBCS_romSoundness_succWithin_of_johnson
           (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)) σ =>
         bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ)
       (BCSWithinCost (friBatchIOP params t) encSym (params.batchProximityLang t e))
-      (fun σ r => friBCSROMErrorNN (params.m + 2)
+      (fun σ r => bcsROMErrorNN (params.m + 2)
         ((friBatchRBRError params
           (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
             (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
           e (friJohnsonCommitBound params mJ)).toNNReal)
         (Fintype.card (FRIBatchChal F params.d params.q t)) r.1 r.2 σ) := by
   refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [friBCSROMErrorNN_coe (card_friBatchChal_pos params.d params.q t)]
-  have hne : friBatchRBRError params
-      (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-        (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-      e (friJohnsonCommitBound params mJ) ≠ ⊤ := by
-    rw [friBatchRBRError, friSmoothBatchRBRError]
-    exact max_ne_top ENNReal.ofReal_ne_top (max_ne_top (by finiteness) (by finiteness))
-  rw [ENNReal.coe_toNNReal hne]
+  rw [bcsROMErrorNN_coe (card_friBatchChal_pos params.d params.q t),
+    ENNReal.coe_toNNReal (friBatchRBRError_ne_top params _ _ _)]
   exact friBatchBCS_romSoundness_bound_of_johnson params t hmJ he hdec σ hFS hMT
 
 /-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the Johnson-bound regime
@@ -488,7 +356,7 @@ theorem friBatchBCS_romSoundness_prover_verifier_succWithin_of_johnson
           (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)) σ =>
         bcsSoundnessGame (friBatchIOP params t) encSym (params.batchProximityLang t e) P σ)
       BCSWithinProverVerifierCost
-      (fun σ (t_MT, t_FS, L_path) => friBCSROMErrorNN (params.m + 2)
+      (fun σ (t_MT, t_FS, L_path) => bcsROMErrorNN (params.m + 2)
         ((friBatchRBRError params
           (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
             (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
@@ -497,14 +365,8 @@ theorem friBatchBCS_romSoundness_prover_verifier_succWithin_of_johnson
         t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) := by
   refine succWithin_of_apply_true_le_coe ?_
   rintro σ ⟨t_MT, t_FS, L_path⟩ P ⟨hMT, hFS, hops⟩
-  rw [friBCSROMErrorNN_coe (card_friBatchChal_pos params.d params.q t)]
-  have hne : friBatchRBRError params
-      (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-        (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-      e (friJohnsonCommitBound params mJ) ≠ ⊤ := by
-    rw [friBatchRBRError, friSmoothBatchRBRError]
-    exact max_ne_top ENNReal.ofReal_ne_top (max_ne_top (by finiteness) (by finiteness))
-  rw [ENNReal.coe_toNNReal hne]
+  rw [bcsROMErrorNN_coe (card_friBatchChal_pos params.d params.q t),
+    ENNReal.coe_toNNReal (friBatchRBRError_ne_top params _ _ _)]
   exact friBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson params t hmJ he hdec σ
     hMT hFS hops
 
@@ -665,10 +527,10 @@ theorem friBCS_family_romSoundness_succWithin_of_johnson {F : ℕ → Type}
       (fun n r P =>
         BCSWithinCost (friIOP (params n)) (encSym n) ((params n).proximityLang (e n))
           (σ n) r (P n))
-      (fun n r => friBCSROMErrorNN ((params n).m + 1)
+      (fun n r => bcsROMErrorNN ((params n).m + 1)
         ((friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n))).toNNReal)
-        (Fintype.card (FRIChal (F n) (params n).d (params n).q)) r.1 r.2 (σ n)) :=
-  fun n r P hP =>
+        (Fintype.card (FRIChal (F n) (params n).d (params n).q)) r.1 r.2 (σ n)) := by
+  exact fun n r P hP =>
     friBCS_romSoundness_succWithin_of_johnson (params n) (hmJ n) (he n) (hdec n) (σ n) r (P n) hP
 
 /-- Asymptotic `Game.Indistinguishable` recovery against `PMF.pure false` for compiled
@@ -689,7 +551,7 @@ theorem friBCS_family_indistinguishable_of_johnson {F : ℕ → Type}
       ∀ n, BCSWithinCost (friIOP (params n)) (encSym n) ((params n).proximityLang (e n))
         (σ n) (r n) (P n))
     (hneg : ∀ t_FS Q_MT : ℕ → ℕ, PolynomiallyBounded t_FS → PolynomiallyBounded Q_MT →
-      Negligible fun n => friBCSROMErrorNN ((params n).m + 1)
+      Negligible fun n => bcsROMErrorNN ((params n).m + 1)
         ((friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n))).toNNReal)
         (Fintype.card (FRIChal (F n) (params n).d (params n).q)) (t_FS n) (Q_MT n) (σ n)) :
     Game.Indistinguishable
@@ -812,25 +674,23 @@ private theorem oneRoundCheat_eval_true :
     decide
   rw [oneRoundCheat_run_eq]
   erw [PMF.map_apply, tsum_fintype]
-  calc _
-      = ∑ b : FRIChal (ZMod 3) 1 1,
-          if iopVerify (friIOP oneRoundCheatParams) oneRoundFarWord (fun _ => b)
-              (fun _ => (0 : OracleTable 1 (ZMod 3))) = true
-          then (6 : ℝ≥0∞)⁻¹ else 0 := by
-        refine Finset.sum_congr rfl fun b _ => ?_
-        by_cases hb : iopVerify (friIOP oneRoundCheatParams) oneRoundFarWord (fun _ => b)
-            (fun _ => (0 : OracleTable 1 (ZMod 3))) = true
-        · refine Eq.trans ?_ (ite_eq_left_iff.mpr fun h => absurd hb h).symm
-          convert ite_eq_left_iff.mpr fun h => absurd hb.symm h
-          erw [PMF.uniformOfFintype_apply, hcard]
-          norm_num
-        · exact Eq.trans (by convert ite_eq_right_iff.mpr fun h => absurd (Eq.symm h) hb)
-            (ite_eq_right_iff.mpr fun h => absurd h hb).symm
-    _ = ((3 : ℕ) : ℝ≥0∞) / 6 := by
-        rw [← Finset.sum_filter, Finset.sum_const, hfilt, nsmul_eq_mul, div_eq_mul_inv]
+  calc
+    _ = ((Finset.univ.filter fun c : FRIChal (ZMod 3) 1 1 =>
+          iopVerify (friIOP oneRoundCheatParams) oneRoundFarWord (fun _ => c)
+            (fun _ => (0 : OracleTable 1 (ZMod 3))) = true).card : ℝ≥0∞) *
+          (6 : ℝ≥0∞)⁻¹ := by
+      rw [← nsmul_eq_mul, ← Finset.sum_const, Finset.sum_filter]
+      refine Finset.sum_congr rfl fun b _ => ?_
+      split_ifs with h1 h2 h2
+      · erw [PMF.uniformOfFintype_apply, hcard]
+        norm_num
+      · exact absurd h1.symm h2
+      · exact absurd h2.symm h1
+      · rfl
     _ = (1 / 2 : ℝ≥0∞) := by
-        simpa [ENNReal.coe_div (by norm_num : (6 : ℝ≥0) ≠ 0)] using
-          congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by norm_num : ((3 : ℝ≥0) / 6 : ℝ≥0) = 1 / 2)
+      rw [hfilt]
+      simpa [ENNReal.coe_div (by norm_num : (6 : ℝ≥0) ≠ 0), div_eq_mul_inv] using
+        congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (by norm_num : ((3 : ℝ≥0) / 6 : ℝ≥0) = 1 / 2)
 
 /-- Non-vacuity witness for `friIOP`: on `d = 1, m = 0, kFinal = 1, q = 1, e = 0` over `ZMod 3`,
 the far word `![0, 1] ∉ proximityLang 0` admits a constant prover `fun _ => PMF.pure 0` passing
