@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop.Concrete
-public import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Crypto.Computational.SchnorrEavesdrop.Concrete
+import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Concrete tests for SchnorrEavesdrop
@@ -18,9 +18,9 @@ or refutable premises:
 
 * transcript HVZK (`2 * Q n / 2 ^ n = 1 / 2`) and eavesdropping-to-direct simulation/key-gen
   (`(2 * Q n + 1) / 2 ^ n = 5 / 8`) bounds at `Q = 2, n = 3`;
-* ideal-sampling reused-nonce games (`α, r ← PMF.uniformOfFintype`) achieving exact `= 1` key
+* native-sampling reused-nonce games (`schnorrSigKeyGen`, `sampleExp`) achieving exact `= 1` key
   recovery and eavesdropping impersonation with declared `2`-bit challenge words
-  (`[false, false]`, `[true, false]`), admitted below-`1` `Game.SuccWithin` refutations, and the
+  (`[false, false]`, `[true, false]`), PPT-admitting `Game.SuccWithin` refutations, and the
   `1 - 2 ^ (-2) = 3 / 4` uniform-challenge lower bound.
 -/
 
@@ -33,15 +33,26 @@ open Cslib.Crypto.PrimeOrderGroupFamily CslibFrontierTests.Crypto.PrimeFieldGrou
 open scoped NNReal
 
 /-- Concrete Schnorr `ZMod 7` checks: transcript HVZK (`≤ 1 / 2`) and eavesdropping-to-direct
-(`≤ 5 / 8`) advantages at `Q = 2, n = 3`, ideal-sampling `= 1` nonce-reuse key recovery and
+(`≤ 5 / 8`) advantages at `Q = 2, n = 3`, native-sampling `= 1` nonce-reuse key recovery and
 eavesdropping impersonation with declared `2`-bit challenge words (`[false, false]`,
-`[true, false]`), below-`1` `Game.SuccWithin` refutations, and uniform `2`-bit challenge nonce
-reuse (`3 / 4 ≤ succProbability`). -/
+`[true, false]`), non-trivial PPT-admitting below-`1` `Game.SuccWithin` refutations, and uniform
+`2`-bit challenge nonce reuse (`3 / 4 ≤ succProbability`). -/
 private theorem schnorr_zmod7_concrete_and_nonce_reuse_test :
     let zmod7Desc : PrimeDesc := ⟨7, by decide⟩
     let zmod7Setup : ℕ → PMF PrimeDesc := fun _ => PMF.pure zmod7Desc
     let c₁ : ℕ → List Bool := fun _ => [false, false]
     let c₂ : ℕ → List Bool := fun _ => [true, false]
+    let WithinKeyPPT : ℕ → Unit →
+        (ℕ → PrimeDesc × List Bool × (List Bool × List Bool × List Bool) ×
+          (List Bool × List Bool × List Bool) → ProbComp (List Bool)) → Prop :=
+      fun _ _ adv => IsPPTOn
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          (Turing.MultiTapeTM.encProd primeFields.encDesc
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits
+              (Turing.MultiTapeTM.encProd encTranscript encTranscript))))
+        Turing.MultiTapeTM.encBits (fun input => adv input.1 input.2)
+    let WithinEavPPT : ℕ → Unit → primeFields.SchnorrEavesdropAdversary → Prop :=
+      fun _ _ A => A.IsPPT
     (∀ D, Game.advantage
       (primeFields.schnorrTranscriptDistGame zmod7Setup (fun _ => 2) (fun _ => 2) false D 3)
       (primeFields.schnorrTranscriptDistGame zmod7Setup (fun _ => 2) (fun _ => 2) true D 3) ≤
@@ -53,11 +64,11 @@ private theorem schnorr_zmod7_concrete_and_nonce_reuse_test :
     (Game.succProbability (primeFields.schnorrNonceReuseKeyGame zmod7Setup c₁ c₂
       (schnorrNonceReuseKeyRecover (F := primeFields)) 3) = 1) ∧
     (¬ Game.SuccWithin (primeFields.schnorrNonceReuseKeyGame zmod7Setup c₁ c₂)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      WithinKeyPPT (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     (Game.succProbability (primeFields.schnorrNonceReuseEavesdropGame zmod7Setup c₁ c₂
       (fun _ => 2) (schnorrNonceReuseEavesdropAdversary (F := primeFields)) 3) = 1) ∧
     (¬ Game.SuccWithin (primeFields.schnorrNonceReuseEavesdropGame zmod7Setup c₁ c₂ (fun _ => 2))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+      WithinEavPPT (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     ((3 / 4 : ℝ≥0) ≤ Game.succProbability (primeFields.schnorrNonceReuseUniformEavesdropGame
       zmod7Setup (fun _ => 2) (schnorrNonceReuseEavesdropAdversary (F := primeFields)) 3)) := by
   dsimp only
@@ -92,13 +103,13 @@ private theorem schnorr_zmod7_concrete_and_nonce_reuse_test :
       (c₁ := fun _ => [false, false]) (c₂ := fun _ => [true, false]) hne
   · exact not_schnorrNonceReuseKeyGame_succWithin (F := primeFields)
       (fun _ => PMF.pure ⟨7, by decide⟩) (fun _ => [false, false]) (fun _ => [true, false])
-      (n := 3) (r := ()) hne trivial (by norm_num)
+      (n := 3) (r := ()) hne (isPPTOn_schnorrNonceReuseKeyRecover (F := primeFields)) (by norm_num)
   · exact succProbability_schnorrNonceReuseEavesdropGame_eq_one (F := primeFields)
       (fun _ => PMF.pure ⟨7, by decide⟩)
       (c₁ := fun _ => [false, false]) (c₂ := fun _ => [true, false]) (fun _ => 2) hne
   · exact not_schnorrNonceReuseEavesdropGame_succWithin (F := primeFields)
       (fun _ => PMF.pure ⟨7, by decide⟩) (fun _ => [false, false]) (fun _ => [true, false])
-      (fun _ => 2) (n := 3) (r := ()) hne trivial (by norm_num)
+      (fun _ => 2) (n := 3) (r := ()) hne isPPT_schnorrNonceReuseEavesdropAdversary (by norm_num)
   · rw [show (3 / 4 : ℝ≥0) = 1 - 1 / 2 ^ 2 by
       rw [← NNReal.coe_inj, NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ (by norm_num)))]
       push_cast

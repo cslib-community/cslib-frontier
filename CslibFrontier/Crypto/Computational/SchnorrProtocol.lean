@@ -85,10 +85,8 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSigKeyGen`,
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrCommitBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.encSchnorrBitsInput`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRespondBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRecoverCommitBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify`: shared bit-encoded Schnorr key
-  generation, commitment, response, commitment recovery, and verification.
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRespondBits`: shared bit-encoded Schnorr key
+  generation, commitment, and response.
 
 ## Main results
 
@@ -127,11 +125,8 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrCommitBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrRespondBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_schnorrRecoverCommitBits`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_encode`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.encodeSchnorrVerify_eq_true_iff`,
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify`: strict-PPT and
-  polynomial-time certificates and canonical-key characterizations for the shared bit-encoded
-  Schnorr operations.
+  polynomial-time certificates for the shared bit-encoded Schnorr operations.
 
 ## Ideal-sampling steps toward Example 19.3
 
