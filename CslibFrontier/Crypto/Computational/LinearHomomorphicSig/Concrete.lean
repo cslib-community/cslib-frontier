@@ -30,12 +30,13 @@ boundary refutations on the same games demonstrating necessity of every algebrai
    zero divisors), `lhsWrongIdAttacker` wins `lhsCrossIdGame` with probability `1`.
 3. **Concrete `0`-error out-of-span combine-collision separation
    (`lhsOutOfSpanCombine_succWithin`):** under `[∀ n, Fact (q n).Prime]`, left nondegeneracy
-   `hnd`, and `(instDist n).support` hypotheses
-   `inst.sk ≠ 0` and `LinearIndependent (ZMod (q n)) (Sum.elim P.g (P.H inst.id))`, no adversary
-   can produce a valid out-of-span signature equal to `combine α basisSigs`. When either
-   `inst.sk • P.pair (hashVec ...) P.g₂ = 0` (`lhsOutOfSpanZeroAttacker`) or `(g, H id)` admits an
-   out-of-span `hashVec` collision (`lhsOutOfSpanCollisionAttacker`, e.g. in 1D pairing groups), the
-   attacker wins `lhsOutOfSpanCombineGame` with probability `1`.
+   `hnd`, and `(instDist n).support` hypotheses `inst.sk ≠ 0` and
+   `LinearIndependent (ZMod (q n)) (Sum.elim P.g (P.H inst.id))`, no adversary can produce a valid
+   out-of-span signature equal to `combine α basisSigs`. Whenever `(tvChoice n).data ∉ span basis`
+   and `inst.sk • P.pair (hashVec P inst.id (tvChoice n) - hashVec P inst.id (combineVec (αChoice
+   n) basisVecs)) P.g₂ = 0` (covering `sk = 0`, degenerate pairings, composite-order zero divisors,
+   and 1D `hashVec` collisions), `lhsOutOfSpanCollisionAttacker` wins `lhsOutOfSpanCombineGame` with
+   probability `1`.
 
 ## Main definitions
 
@@ -49,7 +50,6 @@ boundary refutations on the same games demonstrating necessity of every algebrai
   `Cslib.Crypto.LinearHomomorphicSig.lhsCrossIdGame`,
   `Cslib.Crypto.LinearHomomorphicSig.lhsOutOfSpanCombineGame`: concrete algebraic `Game`s.
 * `Cslib.Crypto.LinearHomomorphicSig.lhsWrongIdAttacker`,
-  `Cslib.Crypto.LinearHomomorphicSig.lhsOutOfSpanZeroAttacker`,
   `Cslib.Crypto.LinearHomomorphicSig.lhsOutOfSpanCollisionAttacker`: explicit probability-`1`
   boundary attackers.
 
@@ -61,8 +61,6 @@ boundary refutations on the same games demonstrating necessity of every algebrai
   algebraic separation bounds.
 * `Cslib.Crypto.LinearHomomorphicSig.succProbability_lhsCrossIdGame_wrongId_eq_one`,
   `Cslib.Crypto.LinearHomomorphicSig.not_lhsCrossId_succWithin_of_admits`,
-  `Cslib.Crypto.LinearHomomorphicSig.succProbability_lhsOutOfSpanCombineGame_zeroSig_eq_one`,
-  `Cslib.Crypto.LinearHomomorphicSig.not_lhsOutOfSpanCombine_annihilated_succWithin_of_admits`,
   `Cslib.Crypto.LinearHomomorphicSig.succProbability_lhsOutOfSpanCombineGame_collision_eq_one`,
   `Cslib.Crypto.LinearHomomorphicSig.not_lhsOutOfSpanCombine_collision_succWithin_of_admits`:
   probability-`1` boundary equalities and `Game.SuccWithin` refutations over admitting `{Within}`.
@@ -78,8 +76,10 @@ into `Game.SuccWithin`; it does **not** prove computational BFKW09 subspace unfo
 * `lhsOutOfSpanCombineGame` restricts only **literal combine collisions** (`res.sig = combine
   res.coeff basisSigs`) and relies on `LinearIndependent (ZMod (q n)) (Sum.elim P.g (P.H id))`,
   which requires `dim G₁ ≥ d + m` and fails in 1-dimensional cyclic pairing groups.
-* `instDist` and `Within` are unconstrained parameters; fixed-instance distributions or
-  non-size-bounded machine classes collapse asymptotic `Game.SuccWithin` bounds (`#5285`).
+* `instDist` and `Within` are unconstrained parameters: these `0`-error algebraic
+  `Game.SuccWithin` bounds hold unconditionally for every adversary and arbitrary `Within`,
+  whereas computational `Game.SuccWithin` bounds require size-bounded adversary classes and
+  families (`#5285`, `CslibFrontier/Crypto/Game/Concrete.lean`).
 
 ## References
 
@@ -246,6 +246,23 @@ theorem lhsCrossId_succWithin {q d m : ℕ → ℕ} {Id : ℕ → Type} [∀ n, 
     (S : ∀ n, Setup (q n) (d n) (m n) (Id n)) : CrossIdAdversary S :=
   fun _ _ _ _ _ σ => pure σ
 
+/-- Derive `Verify P (pkGen P sk) id₁ tv₁ (sign P sk id₂ tv₂)` whenever `sk` annihilates the
+pairing difference between `hashVec P id₁ tv₁` and `hashVec P id₂ tv₂` against `P.g₂`. -/
+private theorem verify_sign_of_smul_pair_sub_eq_zero {q d m : ℕ} {Id : Type}
+    {G₁ G₂ GT : Type} [AddCommGroup G₁] [AddCommGroup G₂] [AddCommGroup GT]
+    [Module (ZMod q) G₁] [Module (ZMod q) G₂] [Module (ZMod q) GT]
+    (P : Params G₁ G₂ GT q d m Id) (sk : ZMod q) (id₁ id₂ : Id)
+    (tv₁ tv₂ : TaggedVec q d m)
+    (h : sk • P.pair (hashVec P id₁ tv₁ - hashVec P id₂ tv₂) P.g₂ = 0) :
+    Verify P (pkGen P sk) id₁ tv₁ (sign P sk id₂ tv₂) := by
+  have hp : P.pair (hashVec P id₁ tv₁) (pkGen P sk) =
+      P.pair (hashVec P id₂ tv₂) (pkGen P sk) := by
+    rw [pkGen, LinearMap.map_smul, LinearMap.map_smul, ← sub_eq_zero, ← smul_sub,
+      ← LinearMap.sub_apply, ← map_sub]
+    exact h
+  rw [Verify, hp]
+  exact verify_sign P sk id₂ tv₂
+
 /-- Whenever `inst.sk • P.pair (∑ j, inst.tv.coeff j • (P.H inst.id₂ j - P.H inst.id₁ j)) P.g₂ =
 0` across `(instDist n).support` (covering colliding identifiers, `sk = 0`, and composite-order
 zero divisors), `lhsWrongIdAttacker` wins `lhsCrossIdGame` with probability `1`. -/
@@ -263,24 +280,15 @@ theorem succProbability_lhsCrossIdGame_wrongId_eq_one {q d m : ℕ → ℕ} {Id 
     refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
     simp only [lhsWrongIdAttacker, pmf_norm]
     refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
-    refine ⟨rfl, ?_⟩
-    have hdiff : hashVec (S n).params inst.id₂ inst.tv - hashVec (S n).params inst.id₁ inst.tv =
-        ∑ j : Fin (m n), inst.tv.coeff j •
+    refine ⟨rfl, verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id₁ inst.id₂
+      inst.tv inst.tv ?_⟩
+    have hdiff : hashVec (S n).params inst.id₁ inst.tv - hashVec (S n).params inst.id₂ inst.tv =
+        -∑ j : Fin (m n), inst.tv.coeff j •
           ((S n).params.H inst.id₂ j - (S n).params.H inst.id₁ j) := by
-      simp only [hashVec, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib, ← smul_sub]
-    have hp : (S n).params.pair (hashVec (S n).params inst.id₁ inst.tv)
-          (pkGen (S n).params inst.sk) =
-        (S n).params.pair (hashVec (S n).params inst.id₂ inst.tv)
-          (pkGen (S n).params inst.sk) := by
-      have hsub : (S n).params.pair (hashVec (S n).params inst.id₂ inst.tv)
-            (pkGen (S n).params inst.sk) -
-          (S n).params.pair (hashVec (S n).params inst.id₁ inst.tv)
-            (pkGen (S n).params inst.sk) = 0 := by
-        rw [pkGen, LinearMap.map_smul, LinearMap.map_smul, ← smul_sub,
-          ← LinearMap.sub_apply, ← map_sub, hdiff, hcoll inst hmem]
-      exact (sub_eq_zero.mp hsub).symm
-    rw [Verify, hp]
-    exact verify_sign (S n).params inst.sk inst.id₂ inst.tv
+      simp only [hashVec, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib,
+        ← Finset.sum_neg_distrib, ← smul_sub, ← smul_neg, neg_sub]
+    rw [hdiff, map_neg, LinearMap.neg_apply, smul_neg, neg_eq_zero]
+    exact hcoll inst hmem
   simp [Game.succProbability, hpure]
 
 /-- Whenever `inst.sk • P.pair (∑ j, ...) P.g₂ = 0` on `(instDist n).support`,
@@ -352,81 +360,30 @@ theorem lhsOutOfSpanCombine_succWithin {q d m : ℕ → ℕ} {Id : ℕ → Type}
     exact ne_combine_of_not_mem_span (hnd n) (hgh n inst hmem) (hsk n inst hmem) hw hσ hsigs heq
   simp [Game.succProbability, hpure]
 
-/-- Zero-signature combine-collision attacker returning `⟨tvChoice n, 0, 0⟩` (`combine 0 basisSigs
-= 0`). -/
-@[expose] def lhsOutOfSpanZeroAttacker {q d m : ℕ → ℕ} {Id : ℕ → Type}
-    (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
-    (tvChoice : ∀ n, TaggedVec (q n) (d n) (m n)) : OutOfSpanCombineAdversary S :=
-  fun n _ _ _ _ => pure ⟨tvChoice n, 0, 0⟩
-
-/-- Whenever `(tvChoice n).data ∉ span basis` and `inst.sk • P.pair (hashVec P inst.id
-(tvChoice n)) P.g₂ = 0` on `(instDist n).support` (covering `sk = 0`, left-kernel degeneracy, and
-composite-order zero divisors), `lhsOutOfSpanZeroAttacker` wins `lhsOutOfSpanCombineGame` with
-probability `1`. -/
-theorem succProbability_lhsOutOfSpanCombineGame_zeroSig_eq_one {q d m : ℕ → ℕ} {Id : ℕ → Type}
-    (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
-    (instDist : ∀ n, PMF (SubspaceInstance (q n) (d n) (m n) (Id n)))
-    (tvChoice : ∀ n, TaggedVec (q n) (d n) (m n)) {n : ℕ}
-    (hpair : ∀ inst ∈ (instDist n).support,
-      inst.sk • (S n).params.pair (hashVec (S n).params inst.id (tvChoice n))
-        (S n).params.g₂ = 0)
-    (hout : ∀ inst ∈ (instDist n).support,
-      (tvChoice n).data ∉ Submodule.span (ZMod (q n)) (Set.range inst.basis)) :
-    Game.succProbability
-      (lhsOutOfSpanCombineGame S instDist (lhsOutOfSpanZeroAttacker S tvChoice) n) = 1 := by
-  have hpure : lhsOutOfSpanCombineGame S instDist
-      (lhsOutOfSpanZeroAttacker S tvChoice) n = PMF.pure true := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inst hmem => ?_
-    simp only [lhsOutOfSpanZeroAttacker, pmf_norm]
-    refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
-    refine ⟨hout inst hmem, ?_, ?_⟩
-    · simp only [Verify, pkGen, map_zero, LinearMap.zero_apply, LinearMap.map_smul,
-        (hpair inst hmem).symm]
-    · simp only [combine, Pi.zero_apply, zero_smul, Finset.sum_const_zero]
-  simp [Game.succProbability, hpure]
-
-/-- At the `sk = 0` or pairing-annihilated boundary, `lhsOutOfSpanZeroAttacker` achieves probability
-`1` in `lhsOutOfSpanCombineGame`, refuting sub-`1` `Game.SuccWithin` over any admitting
-`{Within}`. -/
-theorem not_lhsOutOfSpanCombine_annihilated_succWithin_of_admits {q d m : ℕ → ℕ} {Id : ℕ → Type}
-    (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
-    (instDist : ∀ n, PMF (SubspaceInstance (q n) (d n) (m n) (Id n)))
-    (tvChoice : ∀ n, TaggedVec (q n) (d n) (m n))
-    {Resource : Type*} (Within : ℕ → Resource → OutOfSpanCombineAdversary S → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hpair : ∀ inst ∈ (instDist n).support,
-      inst.sk • (S n).params.pair (hashVec (S n).params inst.id (tvChoice n))
-        (S n).params.g₂ = 0)
-    (hout : ∀ inst ∈ (instDist n).support,
-      (tvChoice n).data ∉ Submodule.span (ZMod (q n)) (Set.range inst.basis))
-    (hA : Within n r (lhsOutOfSpanZeroAttacker S tvChoice)) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (lhsOutOfSpanCombineGame S instDist) Within ε := by
-  intro hsucc
-  have hle := hsucc n r (lhsOutOfSpanZeroAttacker S tvChoice) hA
-  rw [succProbability_lhsOutOfSpanCombineGame_zeroSig_eq_one S instDist tvChoice hpair hout] at hle
-  exact absurd hle hlt.not_ge
-
-/-- Out-of-span `hashVec`-collision attacker returning `⟨tvChoice n, αChoice n, combine (αChoice n)
-basisSigs⟩`. -/
+/-- Out-of-span `hashVec`-collision and annihilated-difference attacker returning
+`⟨tvChoice n, αChoice n, combine (αChoice n) basisSigs⟩`. -/
 @[expose] def lhsOutOfSpanCollisionAttacker {q d m : ℕ → ℕ} {Id : ℕ → Type}
     (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
     (tvChoice : ∀ n, TaggedVec (q n) (d n) (m n))
     (αChoice : ∀ n, Fin (m n) → ZMod (q n)) : OutOfSpanCombineAdversary S :=
   fun n _ _ _ basisSigs => pure ⟨tvChoice n, αChoice n, combine (αChoice n) basisSigs⟩
 
-/-- Whenever `(tvChoice n).data ∉ span basis` and `hashVec P inst.id (tvChoice n)` collides with
-`hashVec P inst.id (combineVec (αChoice n) basisVecs)` (e.g. when `LinearIndependent (Sum.elim g
-(H id))` fails in 1D pairing groups), `lhsOutOfSpanCollisionAttacker` wins `lhsOutOfSpanCombineGame`
-with probability `1`. -/
+/-- Whenever `(tvChoice n).data ∉ span basis` and `inst.sk` annihilates the pairing difference
+`P.pair (hashVec P inst.id (tvChoice n) - hashVec P inst.id (combineVec (αChoice n) basisVecs))
+P.g₂ = 0` across `(instDist n).support` (covering `sk = 0`, degenerate pairings, composite-order
+zero divisors, and 1D `hashVec` collisions), `lhsOutOfSpanCollisionAttacker` wins
+`lhsOutOfSpanCombineGame` with probability `1`. -/
 theorem succProbability_lhsOutOfSpanCombineGame_collision_eq_one {q d m : ℕ → ℕ} {Id : ℕ → Type}
     (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
     (instDist : ∀ n, PMF (SubspaceInstance (q n) (d n) (m n) (Id n)))
     (tvChoice : ∀ n, TaggedVec (q n) (d n) (m n))
     (αChoice : ∀ n, Fin (m n) → ZMod (q n)) {n : ℕ}
     (hcoll : ∀ inst ∈ (instDist n).support,
-      hashVec (S n).params inst.id (tvChoice n) =
-        hashVec (S n).params inst.id
-          (combineVec (αChoice n) (fun j => ⟨inst.basis j, Pi.single j 1⟩)))
+      inst.sk • (S n).params.pair
+        (hashVec (S n).params inst.id (tvChoice n) -
+          hashVec (S n).params inst.id
+            (combineVec (αChoice n) (fun j => ⟨inst.basis j, Pi.single j 1⟩)))
+        (S n).params.g₂ = 0)
     (hout : ∀ inst ∈ (instDist n).support,
       (tvChoice n).data ∉ Submodule.span (ZMod (q n)) (Set.range inst.basis)) :
     Game.succProbability
@@ -438,18 +395,16 @@ theorem succProbability_lhsOutOfSpanCombineGame_collision_eq_one {q d m : ℕ �
     simp only [lhsOutOfSpanCollisionAttacker, pmf_norm]
     refine congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) ?_)
     refine ⟨hout inst hmem, ?_, rfl⟩
-    have hsig : combine (αChoice n)
-          (fun j : Fin (m n) => signBasis (S n).params inst.sk inst.id inst.basis j) =
-        sign (S n).params inst.sk inst.id (tvChoice n) := by
-      rw [combine_signBasis_eq, ← combineVec_basis]
-      simp only [sign, hcoll inst hmem]
-    rw [hsig]
-    exact verify_sign (S n).params inst.sk inst.id (tvChoice n)
+    rw [combine_signBasis_eq, ← combineVec_basis]
+    exact verify_sign_of_smul_pair_sub_eq_zero (S n).params inst.sk inst.id inst.id
+      (tvChoice n) (combineVec (αChoice n) fun j => ⟨inst.basis j, Pi.single j 1⟩)
+      (hcoll inst hmem)
   simp [Game.succProbability, hpure]
 
-/-- Whenever `hashVec P inst.id (tvChoice n)` collides with `hashVec P inst.id (combineVec
-(αChoice n) basisVecs)` outside `span basis`, `lhsOutOfSpanCollisionAttacker` achieves probability
-`1`, refuting sub-`1` `Game.SuccWithin (lhsOutOfSpanCombineGame S instDist)` over admitting
+/-- Whenever `(tvChoice n).data ∉ span basis` and `inst.sk` annihilates the pairing difference
+`P.pair (hashVec P inst.id (tvChoice n) - hashVec P inst.id (combineVec (αChoice n) basisVecs))
+P.g₂ = 0` on `(instDist n).support`, `lhsOutOfSpanCollisionAttacker` achieves probability `1`,
+refuting sub-`1` `Game.SuccWithin (lhsOutOfSpanCombineGame S instDist)` over admitting
 `{Within}`. -/
 theorem not_lhsOutOfSpanCombine_collision_succWithin_of_admits {q d m : ℕ → ℕ} {Id : ℕ → Type}
     (S : ∀ n, Setup (q n) (d n) (m n) (Id n))
@@ -459,9 +414,11 @@ theorem not_lhsOutOfSpanCombine_collision_succWithin_of_admits {q d m : ℕ → 
     {Resource : Type*} (Within : ℕ → Resource → OutOfSpanCombineAdversary S → Prop)
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hcoll : ∀ inst ∈ (instDist n).support,
-      hashVec (S n).params inst.id (tvChoice n) =
-        hashVec (S n).params inst.id
-          (combineVec (αChoice n) (fun j => ⟨inst.basis j, Pi.single j 1⟩)))
+      inst.sk • (S n).params.pair
+        (hashVec (S n).params inst.id (tvChoice n) -
+          hashVec (S n).params inst.id
+            (combineVec (αChoice n) (fun j => ⟨inst.basis j, Pi.single j 1⟩)))
+        (S n).params.g₂ = 0)
     (hout : ∀ inst ∈ (instDist n).support,
       (tvChoice n).data ∉ Submodule.span (ZMod (q n)) (Set.range inst.basis))
     (hA : Within n r (lhsOutOfSpanCollisionAttacker S tvChoice αChoice)) (hlt : ε n r < 1) :
