@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP.GapP
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Chordal
 public import CslibFrontier.DataStructure.Linear.RangeQueries
 public import CslibFrontier.Probability.Freedman
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ZeroLocusExtension
 public import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
 public import CslibFrontier.Computability.Complexity.Problems.Partition
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime
