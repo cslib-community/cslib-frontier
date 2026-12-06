@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Relation.RelatesInSteps
 public import Cslib.Foundations.Semantics.FLTS.Basic
 public import Mathlib.Computability.StateTransition
+import CslibFrontier.Foundations.Relation.SubDiamond
 
 /-!
 # Memory modules and the machines built from them
@@ -163,26 +164,20 @@ theorem mem_eval_iff_exists_haltsIn {c d : Contents} :
   · rintro ⟨n, hn, hhalt⟩
     exact ⟨hn.reflTransGen, hhalt⟩
 
-/-- A run that halts after `n` steps visits only configurations reachable from its start in at
-most `n` steps; so if each step grows `size` by at most one, every configuration reachable from
-`c` has size at most `size c + n`. Time bounds space. -/
+/-- Once the machine has halted after `n` steps from `c`, every reachable state occurs within
+`n` steps. If each step grows `size` by at most one, every reachable state has size at most
+`size c + n`. Time bounds space. -/
 theorem size_le_of_haltsIn {c d e : Contents} {n : ℕ} (size : Contents → ℕ)
     (hsize : ∀ x y, M.Step x y → size y ≤ size x + 1) (hhalt : M.HaltsIn c d n)
     (he : ReflTransGen M.Step c e) : size e ≤ size c + n := by
-  obtain ⟨hrun, hd⟩ := hhalt
-  induction hrun using RelatesInSteps.head_induction_on generalizing e with
-  | hrefl =>
-    rcases he.cases_head with rfl | ⟨_, hx, -⟩
-    · simp
-    · simp [hd] at hx
-  | hhead hstep _ ih =>
-    rcases he.cases_head with rfl | ⟨x, hx, hxe⟩
-    · omega
-    · have : x = _ := Option.some_injective _ (hx.symm.trans hstep)
-      subst this
-      have := hsize _ _ hstep
-      have := ih hxe
-      omega
+  have hdiamond : SubDiamond M.Step := by
+    intro _ _ _ h₁ h₂
+    exact Or.inl (Option.mem_unique h₁ h₂)
+  have hnormal : Normal M.Step d := fun ⟨next, hnext⟩ =>
+    Option.eq_none_iff_forall_not_mem.mp hhalt.2 next hnext
+  obtain ⟨k, hk⟩ := he.relatesInSteps
+  have hkn := (hdiamond.le_and_suffix_of_normalizing hk hhalt.1 hnormal).1
+  exact (hk.apply_le_apply_add size hsize).trans (Nat.add_le_add_left hkn _)
 
 end MemoryMachine
 
