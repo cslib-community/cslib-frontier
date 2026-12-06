@@ -71,10 +71,9 @@ example : ¬ IBEPrivateOn (fun _ _ _ _ => true) encBool cleartext :=
 example :
     (copyBit.choose 2 [] []).IsQueryBounded 0 ∧
       (copyBit.toAdaptive.toPrivate.choose 2 []).IsQueryBounded 0 :=
-  ⟨(isQueryBounded_plaintextRevealSelectiveAdv _ _ _ _ 2 [] [] [] []).1,
-    copyBit.toAdaptive.isQueryBounded_toPrivate_choose
-      (copyBit.isQueryBounded_toAdaptive_choose fun ts =>
-        (isQueryBounded_plaintextRevealSelectiveAdv _ _ _ _ 2 ts [] [] []).1)⟩
+  ⟨OracleComp.IsCostBounded.pure _ 0,
+    copyBit.toAdaptive.isQueryBounded_toPrivate_choose_iff.mpr
+      (copyBit.isQueryBounded_toAdaptive_choose fun _ _ => OracleComp.IsCostBounded.pure _ 0)⟩
 
 /-! ### The final check on the key log -/
 
@@ -93,20 +92,12 @@ noncomputable def askSecond (asked challenge : List Bool) : IBEAdversaryOf Bool 
     pure (ct.headD false)
 
 -- A key query for the challenge identity voids the run (checking Lean's key-oracle log guard;
--- Boneh–Shoup Def. 15.8 / Games 15.5–15.7 forbid querying the challenge identity in either stage).
+-- Boneh–Shoup Attack Games 15.5–15.7 forbid querying the challenge identity in either stage).
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
       (askFirst [true] [true]).toPrivate bit n) = PMF.pure false := by
   cases bit <;>
     simp [privateIBEGameOn, cleartext, askFirst, keyQuerySemanticAdv, IBEAdversaryOf.toPrivate]
-
-example (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
-        (askFirst [true] [true]).toPrivate false n))
-      (ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
-        (askFirst [true] [true]).toPrivate true n)) = 0 :=
-  advantage_privateIBEGameOn_challengeKeyQuery_zero _ cleartext _ _ _ _ _ _ n rfl
 
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
@@ -119,15 +110,6 @@ example (bit : Bool) (n : ℕ) :
       (askFirst [false] [true]).toPrivate bit n) = PMF.pure bit := by
   cases bit <;>
     simp [privateIBEGameOn, cleartext, askFirst, keyQuerySemanticAdv, IBEAdversaryOf.toPrivate]
-
-example (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
-        (askFirst [false] [true]).toPrivate false n))
-      (ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext
-        (askFirst [false] [true]).toPrivate true n)) = 1 :=
-  advantage_privateIBEGameOn_aliasKeyQuery_eq_one _ cleartext _ _ _ _ _ _ n (by decide)
-    (fun _ _ => rfl) (by simp [cleartext]) (by simp [cleartext])
 
 example (bit : Bool) (n : ℕ) :
     ProbComp.eval (privateIBEGameOn (fun _ _ _ _ => true) cleartext

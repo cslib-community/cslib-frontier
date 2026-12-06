@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -39,26 +41,22 @@ bounds await machine description-size bounds (#5285).
 
 ## Main results
 
-* `Cslib.Crypto.IBE.succProbability_decryptionErrorGame_zero_of_correct`,
-  `Cslib.Crypto.IBE.correct_iff_forall_succProbability_decryptionErrorGame_zero`,
+* `Cslib.Crypto.IBE.correct_iff_forall_succProbability_decryptionErrorGame_zero`,
   `Cslib.Crypto.IBE.succWithin_decryptionErrorGame_of_correct`: exact characterization of
   `IBE.Correct` via `IBE.decryptionErrorGame` and `0`-error family `Game.SuccWithin` bound.
-* `Cslib.Crypto.Encryption.IBEAdversaryOf.isQueryBounded_toPrivate_choose`,
-  `Cslib.Crypto.Encryption.SelectiveIBEAdversaryOf.isQueryBounded_toAdaptive_choose`: pointwise
-  zero-overhead key-oracle query preservation (for arbitrary input-length-dependent budgets).
-* `Cslib.Crypto.Encryption.isQueryBounded_idRevealPrivateAdv`,
-  `Cslib.Crypto.Encryption.isPPT_idRevealPrivateAdv`,
+* `Cslib.Crypto.Encryption.SelectiveIBEAdversaryOf.isQueryBounded_toAdaptive_choose`: pointwise
+  zero-overhead key-oracle query preservation over supported target states (for arbitrary
+  input-length-dependent budgets).
+* `Cslib.Crypto.Encryption.isPPT_idRevealPrivateAdv`,
   `Cslib.Crypto.Encryption.advantage_idRevealPrivateAdv`,
   `Cslib.Crypto.Encryption.not_ibePrivateOn_idReveal`: exact `= 1` advantage and frequent-`n`
   certified PPT refutation of `IBEPrivateOn`.
-* `Cslib.Crypto.Encryption.isQueryBounded_plaintextRevealSelectiveAdv`,
-  `Cslib.Crypto.Encryption.isPPT_plaintextRevealSelectiveAdv`,
+* `Cslib.Crypto.Encryption.isPPT_plaintextRevealSelectiveAdv`,
   `Cslib.Crypto.Encryption.advantage_plaintextRevealSelectiveAdv`,
   `Cslib.Crypto.Encryption.not_ibeSelectiveOn_plaintextReveal`: exact `= 1` advantage and
   frequent-`n` certified PPT refutation of `IBESelectiveOn` (and hence `IBESemanticOn` /
   `IBEPrivateOn`).
-* `Cslib.Crypto.Encryption.isQueryBounded_keyQuerySemanticAdv`,
-  `Cslib.Crypto.Encryption.isPPT_keyQuerySemanticAdv`,
+* `Cslib.Crypto.Encryption.isPPT_keyQuerySemanticAdv`,
   `Cslib.Crypto.Encryption.advantage_privateIBEGameOn_challengeKeyQuery_zero`,
   `Cslib.Crypto.Encryption.advantage_privateIBEGameOn_aliasKeyQuery_eq_one`,
   `Cslib.Crypto.Encryption.not_ibeSemanticOn_aliasKey`: log-guard `0`-advantage self-query theorem,
@@ -95,7 +93,7 @@ generation and encryption yield a decryption mismatch. -/
 
 /-- Under `E.Correct`, `decryptionErrorGame` succeeds with probability `0` for every selector `A`.
 -/
-theorem succProbability_decryptionErrorGame_zero_of_correct {MPK MSK ID SK M C : Type}
+private theorem succProbability_decryptionErrorGame_zero_of_correct {MPK MSK ID SK M C : Type}
     [DecidableEq M] {E : IBE MPK MSK ID SK M C} (hcorr : E.Correct)
     (A : MPK → ProbComp (ID × M)) :
     Game.succProbability (E.decryptionErrorGame A) = 0 := by
@@ -148,23 +146,25 @@ open Turing.MultiTapeTM
 
 /-! ### Pointwise key-oracle query preservation across IBE embeddings -/
 
-/-- `IBEAdversaryOf.toPrivate` preserves stage-1 key-oracle query bounds pointwise at every
-`(n, mpk, q)` (including input-length-dependent query budgets `q`). -/
-theorem IBEAdversaryOf.isQueryBounded_toPrivate_choose {Msg : Type} (A : IBEAdversaryOf Msg)
-    {n q : ℕ} {mpk : List Bool} (h : (A.choose n mpk).IsQueryBounded q) :
-    (A.toPrivate.choose n mpk).IsQueryBounded q :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr h
+/-- `IBEAdversaryOf.toPrivate` preserves stage-1 key-oracle query bounds at every `(n, mpk, q)`
+(including input-length-dependent query budgets `q`). -/
+theorem IBEAdversaryOf.isQueryBounded_toPrivate_choose_iff {Msg : Type} (A : IBEAdversaryOf Msg)
+    {n q : ℕ} {mpk : List Bool} :
+    (A.toPrivate.choose n mpk).IsQueryBounded q ↔ (A.choose n mpk).IsQueryBounded q :=
+  OracleComp.isCostBounded_map_iff _ _ _
 
 /-- `SelectiveIBEAdversaryOf.toAdaptive` preserves stage-1 key-oracle query bounds pointwise at
-every `(n, mpk, q)` because sampling `A.target n` makes `0` key-oracle queries. -/
+every `(n, mpk, q)` over supported target outputs because sampling `A.target n` makes `0`
+key-oracle queries. -/
 theorem SelectiveIBEAdversaryOf.isQueryBounded_toAdaptive_choose {Msg : Type}
     (A : SelectiveIBEAdversaryOf Msg) {n q : ℕ} {mpk : List Bool}
-    (h : ∀ tState, (A.choose n tState mpk).IsQueryBounded q) :
+    (h : ∀ t ∈ (ProbComp.eval (A.target n)).support, (A.choose n t.2 mpk).IsQueryBounded q) :
     (A.toAdaptive.choose n mpk).IsQueryBounded q := by
   simpa only [SelectiveIBEAdversaryOf.toAdaptive, Nat.zero_add] using
-    (ProbOracleComp.IsQueryBounded.sample (A.target n)).bind fun t => by
+    (ProbOracleComp.IsQueryBounded.sample (A.target n)).bind_on_support fun t ht => by
+      rw [ProbOracleComp.support_sample] at ht
       simpa only [bind_pure_comp, ProbOracleComp.IsQueryBounded,
-        OracleComp.isCostBounded_map_iff] using h t.2
+        OracleComp.isCostBounded_map_iff] using h t ht
 
 /-! ### Certified strict-PPT and query-bounded IBE attacks -/
 
@@ -174,13 +174,6 @@ deciding between `(id₀ n, m₀ n)` and `(id₁ n, m₁ n)` via `pred n mpk ct`
     (pred : ℕ → List Bool → List Bool → Bool) : PrivateIBEAdversaryOf Msg where
   choose n mpk := pure (((id₀ n, m₀ n), (id₁ n, m₁ n)), mpk)
   guess n mpk ct := pure (pred n mpk ct)
-
-/-- `idRevealPrivateAdv` makes `0` key-oracle queries in both stages. -/
-theorem isQueryBounded_idRevealPrivateAdv {Msg : Type} (id₀ id₁ : ℕ → List Bool) (m₀ m₁ : ℕ → Msg)
-    (pred : ℕ → List Bool → List Bool → Bool) (n : ℕ) (mpk state ct : List Bool) :
-    ((idRevealPrivateAdv id₀ id₁ m₀ m₁ pred).choose n mpk).IsQueryBounded 0 ∧
-      ((idRevealPrivateAdv id₀ id₁ m₀ m₁ pred).guess n state ct).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 /-- `idRevealPrivateAdv` is uniform strict oracle PPT whenever `id₀`, `id₁`, `m₀`, `m₁`, and `pred`
 are `ComputableInPolyTime`. -/
@@ -270,14 +263,6 @@ saving `mpk`, and deciding between `m₀ n` and `m₁ n` via `pred n mpk ct`. -/
   target n := pure (targetId n, [])
   choose n _ mpk := pure ((m₀ n, m₁ n), mpk)
   guess n mpk ct := pure (pred n mpk ct)
-
-/-- `plaintextRevealSelectiveAdv` makes `0` key-oracle queries in both oracle stages. -/
-theorem isQueryBounded_plaintextRevealSelectiveAdv {Msg : Type} (targetId : ℕ → List Bool)
-    (m₀ m₁ : ℕ → Msg) (pred : ℕ → List Bool → List Bool → Bool)
-    (n : ℕ) (tState mpk gState ct : List Bool) :
-    ((plaintextRevealSelectiveAdv targetId m₀ m₁ pred).choose n tState mpk).IsQueryBounded 0 ∧
-      ((plaintextRevealSelectiveAdv targetId m₀ m₁ pred).guess n gState ct).IsQueryBounded 0 :=
-  ⟨OracleComp.IsCostBounded.pure _ 0, OracleComp.IsCostBounded.pure _ 0⟩
 
 /-- `plaintextRevealSelectiveAdv` is uniform strict (oracle) PPT whenever `targetId`, `m₀`, `m₁`,
 and `pred` are `ComputableInPolyTime`. -/

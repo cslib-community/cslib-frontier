@@ -23,8 +23,8 @@ Private finite-parameter and `n`-dependent witnesses exercising the new API from
 * `keyQuerySemanticAdv` with `n`-dependent `keyLen n := n + 1` on `aliasPadFixture` (where `mpk`
   and `msk` differ and `aliasPadPred` consumes the `(n + 1)`-bit prefix length at distinct `n`),
   separately verifying `privateIBEGameOn`'s key-oracle log guard on a challenge-identity self-query
-  (Boneh–Shoup Def. 15.8 / Games 15.5–15.7 forbid querying the challenge identity before and after
-  the encryption query).
+  (Boneh–Shoup Attack Games 15.5–15.7 forbid querying the challenge identity before and after the
+  encryption query).
 
 All declarations are `private` (`0` exported user declarations).
 -/
@@ -170,7 +170,7 @@ private theorem aliasPadFixture_selfQuery_zero_and_aliasQuery_breaks :
     · intro keys hkeys sk hsk ct hct
       simp only [aliasPadFixture, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hsk hct
       subst hkeys hsk hct; decide
-  refine ⟨aliasAdv.isQueryBounded_toPrivate_choose
+  refine ⟨aliasAdv.isQueryBounded_toPrivate_choose_iff.mpr
       (isQueryBounded_keyQuerySemanticAdv _ _ _ _ _ _ 2 [] [] []).1,
     isPPT_keyQuerySemanticAdv encBool (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
       (by fun_prop) aliasPadPred_polyTime,
@@ -191,5 +191,30 @@ private theorem aliasPadFixture_selfQuery_zero_and_aliasQuery_breaks :
     simp only [aliasPadFixture, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hsk hct
     subst hkeys hsk hct
     simp [aliasPadPred, List.replicate_succ]
+
+/-- Selective adversary whose stage-1 query count depends on the passed target state `tState`:
+`0` queries when `tState = []`, and `1` query otherwise. Because `target n` emits `([], [])`,
+`isQueryBounded_toAdaptive_choose` establishes a `0`-query bound for `toAdaptive.choose` even
+though `choose n [true] []` makes `1` query. -/
+private def stateDepSelectiveAdv : SelectiveIBEAdversaryOf Bool where
+  target _ := pure ([], [])
+  choose _ tState _ :=
+    if tState.isEmpty then pure ((false, true), [])
+    else do
+      let _ ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])
+      pure ((false, true), [])
+  guess _ _ ct := pure (ct.headD false)
+
+private theorem stateDepSelectiveAdv_toAdaptive_zero_queries :
+    (stateDepSelectiveAdv.toAdaptive.choose 0 []).IsQueryBounded 0 ∧
+      ¬ (stateDepSelectiveAdv.choose 0 [true] []).IsQueryBounded 0 := by
+  refine ⟨stateDepSelectiveAdv.isQueryBounded_toAdaptive_choose fun t ht => ?_, ?_⟩
+  · simp only [stateDepSelectiveAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at ht
+    subst ht
+    simpa [stateDepSelectiveAdv] using OracleComp.IsCostBounded.pure _ 0
+  · intro h
+    simp only [stateDepSelectiveAdv, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at h
+    have hle := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
+    simp at hle
 
 end CslibFrontierTests.Crypto.ConcreteIdentityBased
