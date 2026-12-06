@@ -10750,6 +10750,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Derivati
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun
 public import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 public import CslibFrontier.Computability.WangTile.Robinson.Forcing
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Computability.Communication.Lifting.DensitySimulation
 public import CslibFrontier.Computability.QueryComplexity.Quantum.DeutschJozsa
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
