@@ -233,8 +233,10 @@ theorem seqOfList_map_range {n j : ℕ} (u : ℕ → K) (hj : j < n) :
 /-- Term `j` of `aeval shift p` applied to a polynomial with coefficient list `a :: l`. -/
 theorem aeval_shift_ofCoeffs_cons (a : K) (l : List K) (u : ℕ → K) (j : ℕ) :
     aeval shift (ofCoeffs (a :: l)) u j = a * u j + aeval shift (ofCoeffs l) u (j + 1) := by
+  have h1 := shift_pow_apply 1 (aeval shift (ofCoeffs l) u) j
+  rw [pow_one] at h1
   rw [ofCoeffs_cons, map_add, map_mul, aeval_C, aeval_X, LinearMap.add_apply, Pi.add_apply,
-    mul_apply_eq_comp, Module.algebraMap_end_apply, Pi.smul_apply, smul_eq_mul, shift_apply]
+    mul_apply_eq_comp, Module.algebraMap_end_apply, Pi.smul_apply, smul_eq_mul, h1]
 
 /-- **The discrepancy is an inner product**: term `j` of `aeval shift (ofCoeffs l)` applied to the
 sequence of `s` is the inner product of `l` with the terms of `s` from index `j` on. -/

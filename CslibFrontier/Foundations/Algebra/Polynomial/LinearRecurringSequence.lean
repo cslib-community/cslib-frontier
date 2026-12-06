@@ -145,9 +145,6 @@ variable {K : Type*} [Field K]
 /-- The shift operator `u ↦ (n ↦ u (n + 1))` on sequences. -/
 noncomputable def shift : Module.End K (ℕ → K) := LinearMap.funLeft K K Nat.succ
 
-/-- The shift drops the first term. -/
-theorem shift_apply (u : ℕ → K) (n : ℕ) : shift u n = u (n + 1) := by rfl
-
 /-- The `i`-th power of the shift drops the first `i` terms. -/
 theorem shift_pow_apply (i : ℕ) (u : ℕ → K) (n : ℕ) : (shift ^ i) u n = u (n + i) := by
   induction i generalizing u with
