@@ -10296,6 +10296,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Program
 public import CslibFrontier.Tactic.ValidProg.Init
+public import CslibFrontier.DataStructure.Online.KuhnAndYao
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Expansion
 public import CslibFrontier.DataStructure.BTree.Height
