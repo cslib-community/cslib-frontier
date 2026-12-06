@@ -24,9 +24,10 @@ register_result "krajicek-linear-equational-calculus-interpolation" where
     Cslib.Logic.PL.LinearEquationalCalculus.exists_circuit,
     Cslib.Logic.PL.LinearEquation.commComplexity_setOf_holds_le
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the preprint."
+  review := .agentReviewed
+  reviewNote := "Non-author agent source check (claude-a371db6a, jessealama account) at \
+    4b988e351 against the listed pages of the preprint, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10723#issuecomment-7373603046."
   scope := "Refutations are LineProof derivations of 0 = 1 from Γ_A(x, y) ∪ Γ_B(x, z) by adding \
     two lines or multiplying a line by a scalar, over a finite semiring with 0 ≠ 1 (the source \
     takes a finite field; its rationals case is not treated). Variables take the values 0 and 1. \
@@ -49,9 +50,10 @@ register_result "krajicek-clause-communication-complexity" where
   theorems := [
     Cslib.Logic.PL.Clause.monotoneCommComplexity_setOf_eval_le
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    the listed pages of the preprint."
+  review := .agentReviewed
+  reviewNote := "Non-author agent source check (claude-a371db6a, jessealama account) at \
+    4b988e351 against the listed pages of the preprint, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10723#issuecomment-7373603046."
   scope := "The satisfying assignments of a clause over n > 0 shared variables and any two sets \
     of private variables have monotone communication complexity MCC_U, and hence CC, at most \
     ⌈log₂ n⌉ + 2 (Definition 4.3). The interpolation bound of Theorem 6.1 itself is stated in \
