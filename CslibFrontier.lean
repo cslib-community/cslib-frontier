@@ -3201,6 +3201,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Unambig
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.NondeterministicBudget
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.SelectorGadget
 public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 public import CslibFrontier.Computability.Complexity.Problems.SharpDNF.KarpLubyMadras.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
