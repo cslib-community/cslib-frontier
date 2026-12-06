@@ -19,8 +19,8 @@ import Mathlib.Data.Finset.Powerset
 For a prime `p`, [BeigelTarui1994, Fact 2.2] tests divisibility by `p ^ k`
 using the binomial coefficients at `p ^ j` for `j < k`. One conjunction per
 subset computes each coefficient as a Hamming weight. This gives a depth-three
-gate simulation (`primePowerGateCircuit`), a circuit-level simulation of `MOD_{p^k}` circuits
-by `MOD_p` circuits (`exists_modGate_prime_simulation_primePow`), and nonuniform class equalities
+gate simulation (`primePowerGateCircuit`), a circuit-level simulation of MOD_{p^k} circuits
+by MOD_p circuits (`exists_modGate_prime_simulation_primePow`), and nonuniform class equalities
 `ACⁱ[p^k] = ACⁱ[p]` and `AC⁰[p^k] = AC⁰[p]` [Smolensky1987].
 
 ## Main definitions
@@ -31,13 +31,13 @@ by `MOD_p` circuits (`exists_modGate_prime_simulation_primePow`), and nonuniform
 
 * `computes_primePowerGateCircuit`, `depth_primePowerGateCircuit_le` and
   `size_primePowerGateCircuit_le` give the semantics and resource bounds.
-* `exists_modGate_prime_simulation_primePow` simulates an arbitrary `MOD_{p^k}` circuit over `MOD_p`
+* `exists_modGate_prime_simulation_primePow` simulates an arbitrary `MOD_{p^k}` circuit over MOD_p
   in depth `≤ 3 * C.depth` and polynomial size.
 * `ACMod_primePow_subset`, `ACMod_subset_ACMod_of_dvd`, and `ACMod_primePow_eq` give the
   polylogarithmic-depth inclusions and collapse `ACⁱ[p^k] = ACⁱ[p]` for positive exponents.
 * `AC0Mod_prime_power_subset` gives the constant-depth inclusion for every exponent.
 * `AC0Mod_prime_power_eq` gives constant-depth equality for positive exponents.
-* `modGate_mem_AC0Mod_of_dvd` reduces `MOD_q` to `MOD_r` when `q ∣ r` and `0 < r`.
+* `modGate_mem_AC0Mod_of_dvd` reduces MOD_q to MOD_r when `q ∣ r` and `0 < r`.
 
 ## References
 
