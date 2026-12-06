@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Real
-public import Mathlib.Probability.Kernel.Composition.MeasureComp
 public import Mathlib.Probability.Moments.Variance
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Divergence.Gaussian
@@ -19,7 +18,7 @@ import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
-import Mathlib.MeasureTheory.Integral.Pi
+import Mathlib.Probability.Kernel.Composition.MeasureComp
 
 /-!
 # Gaussian traces under a random shift
@@ -114,6 +113,8 @@ to give the defender any gain against every test.
   `Cslib.Probability.variance_gaussianMixture_linear`,
   `Cslib.Probability.mul_sum_sq_le_variance_gaussianMixture`: mean and variance of a linear
   statistic.
+* `Cslib.Probability.abs_integral_gaussianMixture_linear_sub_le`: the mean difference of a fixed
+  linear statistic when the leak sits in one shifted sample.
 * `Cslib.Probability.mul_sq_integral_gaussianMixture_eval_sub_le`,
   `Cslib.Probability.mul_sq_integral_gaussianMixture_linear_sub_le`: signal-to-noise ceilings for
   fixed single-sample and fixed linear statistics.
@@ -181,7 +182,7 @@ theorem klDiv_gaussianMixture_le (π : Measure T) [IsProbabilityMeasure π]
 
 /-- If the mean vectors differ by at most `√a` in Euclidean norm under every shift, the
 divergence between the shifted-trace laws is at most `a / (2 v)`. -/
-theorem klDiv_gaussianMixture_le_of_forall (π : Measure T) [IsProbabilityMeasure π]
+private theorem klDiv_gaussianMixture_le_of_forall (π : Measure T) [IsProbabilityMeasure π]
     {m₀ m₁ : T → Fin d → ℝ} {v : ℝ≥0} (hv : v ≠ 0) {a : ℝ}
     (hs : ∀ τ, ∑ k, (m₀ τ k - m₁ τ k) ^ 2 ≤ a) :
     klDiv (gaussianMixture π m₀ v) (gaussianMixture π m₁ v) ≤ ENNReal.ofReal (a / (2 * v)) := by
@@ -276,9 +277,9 @@ theorem integral_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure �
     (m : T → Fin d → ℝ) (v : ℝ≥0) (w : Fin d → ℝ) :
     ∫ x, ∑ k, w k * x k ∂gaussianMixture π m v = ∑ τ, π.real {τ} * ∑ k, w k * m τ k := by
   rw [integral_gaussianMixture (f := fun x => ∑ k, w k * x k) fun τ =>
-    integrable_dotProduct_pi_gaussianReal (m τ) v w]
+    integrable_dotProduct_pi_gaussianReal (m τ) (fun _ => v) w]
   exact Finset.sum_congr rfl fun τ _ =>
-    congrArg (π.real {τ} * ·) (integral_dotProduct_pi_gaussianReal (m τ) v w)
+    congrArg (π.real {τ} * ·) (integral_dotProduct_pi_gaussianReal (m τ) (fun _ => v) w)
 
 /-- **Variance of a linear statistic of a shifted trace**: the noise variance `v ∑ k, w k²` of
 every fixed shift plus the variance `∑ τ, π {τ} ⟨w, m τ⟩² - (∑ τ, π {τ} ⟨w, m τ⟩)²` of its
@@ -289,16 +290,17 @@ theorem variance_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure �
       (∑ τ, π.real {τ} * (∑ k, w k * m τ k) ^ 2 - (∑ τ, π.real {τ} * ∑ k, w k * m τ k) ^ 2) := by
   set f : (Fin d → ℝ) → ℝ := fun x => ∑ k, w k * x k
   have hL2 (τ : T) : MemLp f 2 (Measure.pi fun k => gaussianReal (m τ k) v) :=
-    memLp_dotProduct_pi_gaussianReal (m τ) v w (by simp)
+    memLp_dotProduct_pi_gaussianReal (m τ) (fun _ => v) w (by simp)
   have hsq (τ : T) : Integrable (f ^ 2) (Measure.pi fun k => gaussianReal (m τ k) v) :=
     (hL2 τ).integrable_sq
   have h2 (τ : T) : ∫ x, (f ^ 2) x ∂(Measure.pi fun k => gaussianReal (m τ k) v) =
       v * ∑ k, w k ^ 2 + (∑ k, w k * m τ k) ^ 2 := by
     have := variance_eq_sub (hL2 τ)
     have hvar : Var[f; Measure.pi fun k => gaussianReal (m τ k) v] = v * ∑ k, w k ^ 2 :=
-      variance_dotProduct_pi_gaussianReal (m τ) v w
+      (variance_dotProduct_pi_gaussianReal (m τ) (fun _ => v) w).trans (by
+        rw [← Finset.sum_mul, mul_comm])
     have hmean : ∫ x, f x ∂(Measure.pi fun k => gaussianReal (m τ k) v) = ∑ k, w k * m τ k :=
-      integral_dotProduct_pi_gaussianReal (m τ) v w
+      integral_dotProduct_pi_gaussianReal (m τ) (fun _ => v) w
     rw [hvar, hmean] at this
     linarith
   have hmix : MemLp f 2 (gaussianMixture π m v) :=

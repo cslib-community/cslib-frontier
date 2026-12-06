@@ -7,8 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests for Gaussian traces under a random shift)
 
-public import CslibFrontier.Probability.ShiftMixture
-public import Mathlib.Probability.UniformOn
+import CslibFrontier.Probability.ShiftMixture
+import Mathlib.Probability.UniformOn
 
 /-!
 # Gaussian traces under a random shift: rational instances
@@ -29,8 +29,6 @@ The second and third statements concern fixed linear statistics only. Read as tr
 rest on the heuristic that such attacks need traces in inverse proportion to the ratio; they do
 not bound the trace count of every test.
 -/
-
-public section
 
 namespace Cslib.Probability.ShiftMixtureTests
 
