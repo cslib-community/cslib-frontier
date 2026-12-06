@@ -64,14 +64,14 @@ theorem synthesize?_sound {f : BooleanFunction n} {c : Circuit signature n 1}
   obtain ⟨word, -, hw⟩ := List.exists_of_findSome?_eq_some h
   obtain ⟨d, hdecode, hcheck⟩ := Option.bind_eq_some_iff.mp hw
   split_ifs at hcheck with heval
-  · cases hcheck
-    refine ⟨Circuit.computes_single_iff.mpr (fun x => ?_), ?_⟩
-    · exact beq_iff_eq.mp (List.all_eq_true.mp heval x (BitString.mem_enum n x))
-    · have hcode := Circuit.code_of_ofCode_eq_some hdecode
-      calc d.size = (readCertificate n s word).1.length := by
-             rw [← Circuit.length_code_fst, hcode]
-           _ ≤ s := length_readCertificate_le n s word
-  · cases hcheck
+  have hdc : d = c := Option.some.inj hcheck
+  subst d
+  refine ⟨Circuit.computes_single_iff.mpr (fun x => ?_), ?_⟩
+  · exact beq_iff_eq.mp (List.all_eq_true.mp heval x (BitString.mem_enum n x))
+  · have hcode := Circuit.code_of_ofCode_eq_some hdecode
+    calc c.size = (readCertificate n s word).1.length := by
+           rw [← Circuit.length_code_fst, hcode]
+         _ ≤ s := length_readCertificate_le n s word
 
 private theorem synthesize?_complete {f : BooleanFunction n} {c : Circuit signature n 1}
     (hc : c.Computes interpretation (single f)) (hs : c.size ≤ s) :
@@ -83,9 +83,7 @@ private theorem synthesize?_complete {f : BooleanFunction n} {c : Circuit signat
   rw [List.append_nil] at hread
   have hcode : (c.code.1, [(c.outputs 0).toNat]) = c.code := by
     simp [Circuit.code, List.ofFn_succ]
-  have heval : (BitString.enum n).all (fun x => c.eval interpretation x 0 == f x) = true :=
-    List.all_eq_true.mpr fun x _ => beq_iff_eq.mpr (congrFun (hc x) 0)
-  simp [hread, hcode, heval]
+  simpa [hread, hcode] using (Circuit.computes_single_iff.mp hc)
 
 /-- Bounded exhaustive synthesis succeeds exactly when its budget is at least the target's
 De Morgan circuit complexity. -/

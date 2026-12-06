@@ -30,7 +30,8 @@ algorithmic bound is [Babai's corrected manuscript, abstract][Babai2017GraphIsom
 `runWithCircuit` accepts the precomputed circuit and graphs in the existing edge-list model.
 It first checks the vertex counts and uses the certified gate-list evaluator, preserving the
 distinction between advice generation and online evaluation. Its correctness theorem uses the
-existing `Complexity.GraphIsomorphism` problem; it does not change the graph representation or encode an isomorphism witness as input.
+existing `Complexity.GraphIsomorphism` problem; it does not change the graph representation or
+encode an isomorphism witness as input.
 
 ## Main definitions
 
@@ -67,7 +68,7 @@ theorem eval_adviceCircuit (n : ℕ) (x : BitString (2 * (n * n))) :
   congrFun (minimize_computes (denseDecision n) x) 0
 
 /-- The synthesized advice attains the existing De Morgan gate complexity of the dense
-graph-isomorphism function. This equality is an optimality statement, not a quasipolynomial bound. -/
+graph-isomorphism function. This equality states optimality, not a quasipolynomial bound. -/
 theorem size_adviceCircuit (n : ℕ) :
     (adviceCircuit n).size = complexity interpretation (single (denseDecision n)) :=
   size_minimize_eq_complexity (denseDecision n)
