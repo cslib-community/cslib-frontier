@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -324,10 +325,16 @@ variable {PP : Type} {m q : ℕ} {Key Helper : Type}
 
 /-- Embed a single-enrollment distinguisher `D : Key → Helper → Experiment` as a weak-reusability
 adversary that makes no shift query and saves the challenge helper string `p*`. -/
-def WeakReuseAdversary.ofDistinguisher (D : Key → Helper → Experiment) :
+@[expose] def WeakReuseAdversary.ofDistinguisher (D : Key → Helper → Experiment) :
     WeakReuseAdversary PP m q Key Helper Helper where
   query _ pStar := pure pStar
   guess pStar r := D r pStar
+
+/-- Embedding a single-enrollment distinguisher makes zero oracle queries. -/
+@[simp] theorem isQueryBounded_ofDistinguisher (D : Key → Helper → Experiment)
+    (pp : PP) (pStar : Helper) :
+    ((WeakReuseAdversary.ofDistinguisher (m := m) (q := q) D).query pp pStar).IsQueryBounded 0 :=
+  OracleComp.IsCostBounded.pure pStar 0
 
 /-- For a parameter-independent fuzzy extractor `fe₀` and any setup law `setup`, the
 weak-reusability advantage of `WeakReuseAdversary.ofDistinguisher D` equals
@@ -576,7 +583,7 @@ theorem commonMatrix_recover_key_of_zero_shift
 ([AponChoEldefrawyKatz2017], Section 3.3, p. 10): it queries shift `δ = 0`, receives
 `(c₁, r₁)`, runs `decode A (c* - c₁)` to recover `Δs = s* - s₁`, saves the candidate key
 `(Δs)_{1..k} + r₁` (or `0` if decoding fails), and checks whether the challenge key equals it. -/
-noncomputable def commonMatrixStrongAttack
+@[expose] noncomputable def commonMatrixStrongAttack
     (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q))) :
     StrongReuseAdversary (Matrix (Fin m) (Fin (k + l)) (ZMod q)) m q
@@ -588,6 +595,19 @@ noncomputable def commonMatrixStrongAttack
       | some ds => (fun i => ds (Fin.castAdd l i)) + r₁
       | none => 0
   guess recovered r := return decide (r = recovered)
+
+omit [NeZero q] in
+/-- `commonMatrixStrongAttack decode` makes at most `1` oracle query on every path. -/
+theorem isQueryBounded_commonMatrixStrongAttack
+    (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
+      ProbComp (Option (Fin (k + l) → ZMod q)))
+    (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) (cStar : Fin m → ZMod q) :
+    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 := by
+  simpa [commonMatrixStrongAttack] using
+    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
+      (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
 
 /-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
 relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a

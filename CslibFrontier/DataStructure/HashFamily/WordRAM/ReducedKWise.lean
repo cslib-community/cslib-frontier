@@ -280,6 +280,52 @@ theorem extractSeed_of_seedRep {base w₀ b b' k : ℕ}
     rw [hm', hlimb j ⟨m, hm⟩]
     exact Cslib.WordRAM.wordOfNat_val_of_lt (getLimb_lt c (θ.2 j).val m)
 
+/-- Memory holding a `(w₀ - 1)`-bit word at `base` and `k * L` words of `c` bits at
+`[base + 1, base + 1 + k * L)` satisfies `SeedRep` for its extracted seed. -/
+theorem seedRep_extractSeed {base w₀ b b' k : ℕ} {mem : ℕ → ℕ}
+    (htop : mem base < 2 ^ (w₀ - 1))
+    (hbot : ∀ i < k * reducedLimbCount (reducedTrinomialStep w₀ b b'),
+      mem (base + 1 + i) < 2 ^ reducedChunkBits (reducedTrinomialStep w₀ b b')) :
+    SeedRep base w₀ b b' k (extractSeed base w₀ b b' k mem) mem := by
+  refine ⟨?_, fun j m => ?_⟩
+  · change mem base = (extractTop base w₀ mem).val
+    rw [extractTop_val, Cslib.WordRAM.wordOfNat_val_of_lt htop]
+  · change mem _ = getLimb _ (extractBot base w₀ b b' k mem j).val m.val
+    rw [getLimb_extractBot_val,
+      Cslib.WordRAM.wordOfNat_val_of_lt (hbot _ (by stride_omega [j.isLt, m.isLt]))]
+
+/-- Two-stage sequential slice sampling — first a uniform `(w₀ - 1)`-bit word at `base`, then
+uniform `k * L` words of `c` bits at `[base + 1, base + 1 + k * L)` preserving `mem base` —
+induces `PMF.uniformOfFintype (ReducedPolySeed w₀ b b' k)`. -/
+theorem map_extractSeed_bind {α β : Type*} (base w₀ b b' k : ℕ)
+    (μ₁ : PMF α) (μ₂ : α → PMF β) (mem₁ : α → ℕ → ℕ) (mem₂ : β → ℕ → ℕ)
+    (h₁ : μ₁.map (fun z => Tabulation.extractSlice base (w₀ - 1) 1 (mem₁ z)) =
+      PMF.uniformOfFintype _)
+    (h₂ : ∀ z₁ ∈ μ₁.support,
+      (μ₂ z₁).map (fun z => Tabulation.extractSlice (base + 1)
+        (reducedChunkBits (reducedTrinomialStep w₀ b b'))
+        (k * reducedLimbCount (reducedTrinomialStep w₀ b b')) (mem₂ z)) =
+      PMF.uniformOfFintype _)
+    (hkeep : ∀ z₁ ∈ μ₁.support, ∀ z₂ ∈ (μ₂ z₁).support, mem₂ z₂ base = mem₁ z₁ base) :
+    (μ₁.bind μ₂).map (fun z => extractSeed base w₀ b b' k (mem₂ z)) =
+      PMF.uniformOfFintype (ReducedPolySeed w₀ b b' k) := by
+  have htop : μ₁.map (fun z => extractTop base w₀ (mem₁ z)) =
+      PMF.uniformOfFintype (ReducedTopSeed w₀) := by
+    change μ₁.map (topSliceEquiv w₀ ∘ fun z => Tabulation.extractSlice base (w₀ - 1) 1 (mem₁ z)) = _
+    rw [← PMF.map_comp, h₁, PMF.uniformOfFintype_map_equiv]
+  rw [PMF.map_bind, ← PMF.uniformOfFintype_prod, ← htop, PMF.bind_map]
+  refine Cslib.Probability.PMF.bind_congr_on_support μ₁ _ _ fun z₁ hz₁ => ?_
+  have hbot : (μ₂ z₁).map (fun z => extractBot base w₀ b b' k (mem₂ z)) =
+      PMF.uniformOfFintype (ReducedBotSeed w₀ b b' k) := by
+    change (μ₂ z₁).map (botSliceEquiv w₀ b b' k ∘
+      fun z => Tabulation.extractSlice (base + 1) _ _ (mem₂ z)) = _
+    rw [← PMF.map_comp, h₂ z₁ hz₁, PMF.uniformOfFintype_map_equiv]
+  dsimp only [Function.comp_apply]
+  rw [← hbot, PMF.map_comp]
+  refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
+    Prod.ext (Fin.ext (by
+      simp only [Function.comp_apply, extractSeed, extractTop_val, hkeep z₁ hz₁ z₂ hz₂])) rfl
+
 /-! ## Register layout on `Data 240` -/
 
 /-- Reduced-key limb register `20 + m % 54` (`0 ≤ m < L ≤ 54`). -/
@@ -801,24 +847,12 @@ theorem mem_support_resampleComp {base w w₀ b b' k : ℕ} {x : Data 240}
     fun a ha => (hframe2 a (by wram_omega)).trans (hframe1 a (by wram_omega))
   have htab' : TableRep base w w₀ b b' k z2.1.mem :=
     tableRep_congr_on_tab htab fun _ _ => (hframe _ (Or.inr (by wram_omega))).symm
-  refine ⟨hreg0, htab', ⟨?_, fun j m => ?_⟩, hframe, by dsimp [resampleSteps, seedWords]; omega⟩
-  · have hm_eq : z2.1.mem base = z1.1.mem base := hframe2 base (Or.inl (by omega))
-    have hlt_val : z1.1.mem base < 2 ^ (w₀ - 1) := by simpa using hlt1 0 Nat.one_pos
-    change z2.1.mem base = (extractTop base w₀ z2.1.mem).val
-    rw [extractTop_val, hm_eq, Cslib.WordRAM.wordOfNat_val_of_lt hlt_val]
-  · change z2.1.mem _ = getLimb _ (extractBot base w₀ b b' k z2.1.mem j).val m.val
-    rw [getLimb_extractBot_val,
-      Cslib.WordRAM.wordOfNat_val_of_lt (hlt2 _ (by stride_omega [j.isLt, m.isLt]))]
-
-private theorem map_equiv_randFill {α : Type*} [Fintype α] [Nonempty α]
-    (bits arrBase len : ℕ) (x : Data 6) (e : (Fin len → Fin (2 ^ bits)) ≃ α) :
-    (Tabulation.randFillComp bits arrBase len x).eval.map
-        (fun z => e (Tabulation.extractSlice arrBase bits len z.1.mem)) =
-      PMF.uniformOfFintype α := by
-  change ((Tabulation.randFillComp bits arrBase len x).eval.map
-    (e ∘ fun z : Data 6 × ℕ => Tabulation.extractSlice arrBase bits len z.1.mem)) = _
-  rw [← PMF.map_comp, Tabulation.map_extractSlice_eval_randFillComp,
-    PMF.uniformOfFintype_map_equiv]
+  refine ⟨hreg0, htab', seedRep_extractSeed ?_ hlt2, hframe,
+    by dsimp [resampleSteps, seedWords]; omega⟩
+  change z2.1.mem base < 2 ^ (w₀ - 1)
+  rw [hframe2 base (Or.inl (Nat.lt_succ_self base))]
+  change z1.1.mem base < 2 ^ (w₀ - 1)
+  simpa using hlt1 0 Nat.one_pos
 
 /-- **Exact product uniformity of `resampleComp`**: `extractSeed base w₀ b b' k z.1.mem` under
 `resampleComp base w₀ b b' k x` has distribution
@@ -827,28 +861,19 @@ theorem map_extractSeed_eval_resampleComp (base w₀ b b' k : ℕ) (x : Data 240
     ((resampleComp base w₀ b b' k x).eval).map (fun z => extractSeed base w₀ b b' k z.1.mem) =
       PMF.uniformOfFintype (ReducedPolySeed w₀ b b' k) := by
   dsimp only [resampleComp]
-  rw [ProbComp.eval_bind, PMF.map_bind, ← PMF.uniformOfFintype_prod,
-    ← map_equiv_randFill (w₀ - 1) base 1 ((resampleSetup1Data base w₀ x).comap fillMap240)
-      (topSliceEquiv w₀), PMF.bind_map]
-  congr 1; funext z1
-  set x2 := resampleSetup2Data base w₀ b b' k
-    (z1.1.extend fillMap240 (resampleSetup1Data base w₀ x))
-  rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
-  trans ((Tabulation.randFillComp (reducedChunkBits (reducedTrinomialStep w₀ b b')) (base + 1)
-      (k * reducedLimbCount (reducedTrinomialStep w₀ b b')) (x2.comap fillMap240)).eval.map
-      ((extractTop base w₀ z1.1.mem, ·) ∘
-        fun z2 : Data 6 × ℕ => extractBot base w₀ b b' k z2.1.mem))
-  · refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z2 hz2 => ?_
-    rw [ProbComp.support_eval] at hz2
-    obtain ⟨_, _, _, _, _, _, _, hframe2⟩ := Tabulation.mem_support_randFillComp hz2
-    change (extractTop base w₀ z2.1.mem, extractBot base w₀ b b' k z2.1.mem) =
-      (extractTop base w₀ z1.1.mem, extractBot base w₀ b b' k z2.1.mem)
-    congr 1; dsimp only [extractTop]; congr 1 with idx
-    dsimp only [Tabulation.extractSlice]
-    rw [hframe2 (base + idx.val) (Or.inl (by have := idx.isLt; omega))]; rfl
-  · rw [← PMF.map_comp]
-    dsimp only [extractBot]
-    rw [map_equiv_randFill _ (base + 1) _ _ (botSliceEquiv w₀ b b' k)]; rfl
+  rw [ProbComp.eval_bind]
+  refine map_extractSeed_bind base w₀ b b' k _ _
+    (fun z : Data 6 × ℕ => z.1.mem) (fun z : Data 240 × ℕ => z.1.mem)
+    (Tabulation.map_extractSlice_eval_randFillComp _ _ _ _)
+    (fun z1 _ => by
+      rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
+      exact Tabulation.map_extractSlice_eval_randFillComp _ _ _ _)
+    (fun z1 _ z2 hz2 => by
+      rw [bind_pure_comp, ProbComp.eval_map] at hz2
+      obtain ⟨z', hz', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz2
+      have hframe2 :=
+        (Tabulation.mem_support_randFillComp (ProbComp.support_eval _ ▸ hz')).2.2.2.2.2.2.2
+      exact hframe2 base (Or.inl (Nat.lt_succ_self base)))
 
 /-! ## Section 4: Word-RAM `evalCode` and deterministic execution -/
 

@@ -91,13 +91,6 @@ variable {n s g : ℕ} {ρ : PartialAssignment (Fin n)}
 
 /-! ### Programs, with free negations -/
 
-/-- The wires a conjunction or disjunction reads have smaller AND/OR depth. -/
-private theorem wireDepthsWith_lines_add_one_le {p : Program signature n g} {k : Fin g}
-    (hop : (p.lines k).op ≠ .not) (a : Fin (p.lines k).op.arity) :
-    p.wireDepthsWith andOrCost ((p.lines k).wires a) + 1 ≤ p.depthsWith andOrCost k := by
-  have h := p.wireDepthsWith_lines_add_le andOrCost k a
-  rwa [andOrCost_eq_one_of_ne_not hop] at h
-
 /-- If every conjunction and disjunction of AND/OR depth at most `j` is shallow under `ρ`, so is
 every wire of AND/OR depth at most `j`: inputs are shallow, and negations keep functions
 shallow. -/
@@ -176,7 +169,8 @@ private theorem two_pow_mul_card_filter_extensions_le_depthWith {p : Program sig
           funext fun x => (p.lines_eval interpretation x k').symm
         rw [hgate]
         refine two_pow_mul_card_filter_not_shallow_le_of_ne_not hop (fun a => ?_) hsℓ' hℓ
-        have hlt := wireDepthsWith_lines_add_one_le hop a
+        have hlt := p.wireDepthsWith_lines_lt andOrCost k'
+          (Nat.one_pos.trans_eq (andOrCost_eq_one_of_ne_not hop).symm) a
         cases hw : (p.lines k').wires a with
         | input i => exact shallow_proj (by omega) ρ i
         | gate k'' =>
@@ -263,7 +257,8 @@ private theorem not_forall_trace_fill_eq_parity_bne {p : Program signature n g} 
       -- normal form, up to negation
       have hargs : ∀ a, Shallow s ρ fun x => p.trace interpretation x ((p.lines k).wires a) :=
         fun a => by
-          have hlt := wireDepthsWith_lines_add_one_le hop a
+          have hlt := p.wireDepthsWith_lines_lt andOrCost k
+            (Nat.one_pos.trans_eq (andOrCost_eq_one_of_ne_not hop).symm) a
           cases hw' : (p.lines k).wires a with
           | input i => exact shallow_proj hs ρ i
           | gate k' =>
