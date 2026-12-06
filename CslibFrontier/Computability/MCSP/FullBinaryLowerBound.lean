@@ -283,6 +283,19 @@ private theorem coord_eq_of_proj_eq_of_not_const {f : (Fin 2 → Bool) → Bool}
       cases hw : w i <;> cases hx : x i <;> cases hy : y i <;> simp_all
     rw [hwy, ← hproj y, ← hxy]
 
+/-- A unary `f` whose pins are always the single coordinate `i` queries only that coordinate. -/
+private theorem unary_of_single {f : (Fin 2 → Bool) → Bool} (i : Fin 2)
+    (hconst : ¬ ∃ c : Bool, ∀ w, f w = c) (hsel : ∀ z, selectedPinsFin2 f z = {i})
+    (hproj : ∀ w, f w = f (Function.update (fun _ : Fin 2 => false) i (w i))) :
+    ∀ x : Fin 2 → Bool, (selectedPinsFin2 f x).card ≤ 1 ∧
+      ∀ y, f x = f y → selectedPinsFin2 f x = selectedPinsFin2 f y ∧
+        ∀ a ∈ selectedPinsFin2 f x, x a = y a := by
+  intro x
+  refine ⟨by simp [hsel x], fun y hxy => ⟨(hsel x).trans (hsel y).symm, fun a ha => ?_⟩⟩
+  rw [hsel x, Finset.mem_singleton] at ha; subst ha
+  exact coord_eq_of_proj_eq_of_not_const
+    (g := fun b => f (Function.update (fun _ : Fin 2 => false) a b)) hproj hconst hxy
+
 private theorem unary_selectedPinsFin2 {f : (Fin 2 → Bool) → Bool}
     (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0) :
     ∀ x : Fin 2 → Bool, (selectedPinsFin2 f x).card ≤ 1 ∧
@@ -306,10 +319,10 @@ private theorem unary_selectedPinsFin2 {f : (Fin 2 → Bool) → Bool}
         cases hw0 : w 0 <;> cases hw1 : w 1 <;> cases b <;> simp only [h0, h1]
       have hsel (z : Fin 2 → Bool) : selectedPinsFin2 f z = {0} := by
         dsimp only [selectedPinsFin2]; simp only [hnot z, hrow z, forall_const, ↓reduceIte]
-      refine ⟨by simp [hsel x], fun y hxy => ⟨(hsel x).trans (hsel y).symm, fun a ha => ?_⟩⟩
-      rw [hsel x, Finset.mem_singleton] at ha; subst ha
-      exact coord_eq_of_proj_eq_of_not_const (g := fun b => f ![b, false]) (i := 0)
-        (fun w => (hrow w false).symm) hconst hxy
+      refine unary_of_single 0 hconst hsel (fun w => ?_) x
+      have hw : Function.update (fun _ : Fin 2 => false) 0 (w 0) = ![w 0, false] := by
+        funext j; fin_cases j <;> simp
+      rw [hw]; exact (hrow w false).symm
     · have hcol : ∀ w a, f ![a, w 1] = f w := fun w a => by
         have hvec : w = ![w 0, w 1] := funext fun i => by fin_cases i <;> rfl
         conv_rhs => rw [hvec]
@@ -319,10 +332,10 @@ private theorem unary_selectedPinsFin2 {f : (Fin 2 → Bool) → Bool}
       have hsel (z : Fin 2 → Bool) : selectedPinsFin2 f z = {1} := by
         dsimp only [selectedPinsFin2]
         simp only [hnot z, hnorow z, hcol z, forall_const, ↓reduceIte]
-      refine ⟨by simp [hsel x], fun y hxy => ⟨(hsel x).trans (hsel y).symm, fun a ha => ?_⟩⟩
-      rw [hsel x, Finset.mem_singleton] at ha; subst ha
-      exact coord_eq_of_proj_eq_of_not_const (g := fun b => f ![false, b]) (i := 1)
-        (fun w => (hcol w false).symm) hconst hxy
+      refine unary_of_single 1 hconst hsel (fun w => ?_) x
+      have hw : Function.update (fun _ : Fin 2 => false) 1 (w 1) = ![false, w 1] := by
+        funext j; fin_cases j <;> simp
+      rw [hw]; exact (hcol w false).symm
 
 private theorem card_argumentStatesFor_union_le_of_unary {W : Type*} [DecidableEq W]
     {f : (Fin 2 → Bool) → Bool} (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0)
@@ -365,16 +378,16 @@ private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
   cases op with
   | con b => simp [CornerCertificates.argumentStatesFor, b2PinSpec, selectedPinsB2]
   | fn f =>
+    change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
+      (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
+        3 * SemiCircuit.xorB2Cost (.fn f)
     by_cases haff : IsAffine f
     · have hnl : Boolean.nonlinearCost fullInterpretation (.fn f) = 0 := by
         have h' : IsAffine (fullInterpretation (k := 2) (.fn f)) := haff
         simp [Boolean.nonlinearCost, h']
       by_cases hzero : SemiCircuit.binaryB2Cost (.fn f) = 0
       · have hle := card_argumentStatesFor_union_le_of_unary hzero sources x y
-        change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
-          CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
-          (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
-            3 * SemiCircuit.xorB2Cost (.fn f)
         omega
       · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
           have := SemiCircuit.binaryB2Cost_le_one (.fn f); omega
@@ -398,10 +411,6 @@ private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
       have hxor : SemiCircuit.xorB2Cost (.fn f) = 0 := by
         simp [SemiCircuit.xorB2Cost, hb1, hnl]
       have hle := card_argumentStatesFor_union_le_of_nonaffine haff sources x y
-      change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
-        CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
-        (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
-          3 * SemiCircuit.xorB2Cost (.fn f)
       rw [hnl, hxor]
       split_ifs at hle ⊢ <;> omega
 
