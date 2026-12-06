@@ -7958,6 +7958,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 public import CslibFrontier.Computability.Interactive.Debate.TwoBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
+public import CslibFrontier.Computability.Circuit.Boolean.Mod6.Davenport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DegreeTwo
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 public import CslibFrontier.Probability.BitString.Rademacher
