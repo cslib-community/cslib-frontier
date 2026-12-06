@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
-public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VSS
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Feldman Verifiable Secret Sharing in the `(fsmt, fbc)`-Hybrid UC Model
@@ -21,8 +23,8 @@ subroutine `(fsmt, fbc)` hybrid network `fvssNet` in this library's call-bounded
 static-corruption, pull-based UC execution model (`#6043`, `#8377`;
 `CslibFrontier/Crypto/Protocols/UC/Execution.lean`, after `[Canetti2020]`):
 
-1. **Bitstring share codecs (`ShareCodec`, `shareDom`, `ShareCodec.ofEquiv`, `ShareCodec.ofZMod`):**
-   reversible `F ↔ List Bool` encodings for `fsmt`.
+1. **Minimal bitstring share codecs (`ShareCodec`, `shareDom`):** lightweight `Option`-decoder
+   `F ↔ List Bool` interface producing `fsmt`'s `dom : ℕ → List Bool → Bool` validity predicate.
 2. **Hybrid subroutine `fvssNet`:** bundles the commitment broadcast (`commitBcast : fbc`), `n`
    private dealer-to-party share channels (`shareChan : Fin n → fsmt`), `n` complaint broadcasts
    (`complainBcast : Fin n → fbc`), dealer resolution broadcast (`resolveBcast : fbc`), and `n`
@@ -42,7 +44,79 @@ static-corruption, pull-based UC execution model (`#6043`, `#8377`;
 Because Feldman's commitment vector publishes `C_0 = s • g`, UC emulation targets `fvssCommitted`
 (not `fvssHiding`). Call budgets count oracle queries and coin samples only; local arithmetic and
 message sizes are unbounded. Reachability invariants, honest completeness, and UC simulation and
-realization against `fvssCommitted` are left to follow-up modules.
+realization against `fvssCommitted` are left to follow-up modules (`#8377`).
+
+## Model and protocol-variant choices vs. Feldman (1987) and `[BonehShoup2023]`
+
+* **No rounds or time-outs:** adversary-scheduled pull-based steps (`VSSHybridNetQ`) drive
+  execution without synchronous round clocks, so a withheld share stalls `stepPartyCheck` rather
+  than triggering an automatic complaint.
+* **Adversary-scheduled steps and monolithic state:** `vssHybrid` stores all parties' local state
+  in `VSSHybridState` (because `UC.HybridProtocol` provides a single machine); per-party state
+  locality holds by inspection of `stepPartyCheck`, `stepFinishDeal`, `stepOpen`, and
+  `stepFinishOpen`.
+* **Silent corrupt complaints and commit-abort:** a corrupted complaint outcome `delivered none`
+  is ignored (`compl j = none`, so `hasComplaint` is `false`), whereas corrupting `commitBcast` with
+  `delivered none` causes honest parties to abort before complaints are polled.
+* **Dealer self-channel:** the dealer sends its own share through `shareChan dealer` uniformly
+  across `List.finRange n`.
+* **Explicit `flushShare` re-activation:** `handleStepDealer` invokes `flushSharesProg`
+  (`VSSSubIn.flushShare`) solely to make `fsmt` channels live if the adversary arms a receiver after
+  the initial send.
+* **Lightweight `Option`-decoder codec (`ShareCodec`):** unlike `UC.WordCodec`,
+  `Turing.MultiTapeTM.Decoder`, and `Turing.MultiTapeTM.encZMod` (which live in the polytime/TM
+  layer), `ShareCodec` avoids pulling TM complexity dependencies into this statistical module and
+  directly supplies `fsmt`'s `dom : ℕ → List Bool → Bool` predicate `(codec.dec w).isSome`.
+* **Deferred preconditions for `#8377` follow-ups:** honest-dealer completeness and UC realization
+  further assume `C.card ≤ params.threshold`, `g ≠ 0` (so `[BonehShoup2023]` Lemma 22.1 / Feldman
+  verification binds shares), and at least `params.threshold + 1` honest verified shares; those
+  invariants and realization theorems are left to `#8377` follow-up modules.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.UCVSS.ShareCodec`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.shareDom`: lightweight `Option`-decoder codec and `fsmt` domain.
+* `Cslib.Crypto.Protocols.UC.UCVSS.VSSSubIn`, `Cslib.Crypto.Protocols.UC.UCVSS.VSSSubOut`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetBackQ`, `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetBackR`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetState`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetState.init`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetState.onInput`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetState.onBackdoor`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSNetState.stepRouted`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.fvssNet`: the `(fsmt, fbc)` hybrid subroutine functionality.
+* `Cslib.Crypto.Protocols.UC.UCVSS.VSSHybridNetQ`, `Cslib.Crypto.Protocols.UC.UCVSS.VSSHybridNetR`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSHybridState`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.VSSHybridState.partyView`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.hasComplaint`, `Cslib.Crypto.Protocols.UC.UCVSS.validResMap`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.reconstructFromOpens`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.finishDealOfReplies`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.vssHybrid`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol`: Feldman hybrid protocol and composed protocol.
+* `Cslib.Crypto.Protocols.UC.UCVSS.sendSharesNet`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.flushSharesNet`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepDealerWithRand`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepPartyCheckPure`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.pollComplainMap`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepDealerResolvePure`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepFinishDealPure`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepOpenPure`, `Cslib.Crypto.Protocols.UC.UCVSS.pollOpenMap`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.stepFinishOpenPure`: pure single-step counterparts.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.UCVSS.fvssNet_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.vssHybrid_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol_polyBounded`: constant polynomial call budgets
+  (`0`, `C (n + 2)`, `C (n + 3)`).
+* `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_party`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_routed_party`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepDealer`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepPartyCheck`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepDealerResolve`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepFinishDeal`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepOpen`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_stepFinishOpen`,
+  `Cslib.Crypto.Protocols.UC.UCVSS.closeEval_real_subNet`: closed single-step evaluation laws.
 
 ## References
 
@@ -60,9 +134,12 @@ namespace Cslib.Crypto.Protocols.UC.UCVSS
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.SecretSharing
 
-/-! ### Bitstring share codecs for `fsmt` -/
+/-! ### Minimal bitstring share codec for `fsmt` -/
 
-/-- Reversible encoding between field shares `F` and bitstrings `List Bool` for `fsmt`. -/
+/-- Lightweight `Option`-decoder bitstring codec between field shares `F` and `List Bool` for
+`fsmt`. Kept minimal (avoiding `UC.WordCodec`, `Turing.MultiTapeTM.Decoder`, and
+`Turing.MultiTapeTM.encZMod` polytime/TM dependencies in this call-bounded statistical module) so
+`shareDom` supplies `fsmt`'s boolean word-validity domain directly via `(codec.dec w).isSome`. -/
 structure ShareCodec (F : Type) : Type where
   /-- Encode a field element into a valid channel word. -/
   enc : F → List Bool
@@ -74,32 +151,6 @@ structure ShareCodec (F : Type) : Type where
 /-- Channel validity domain for `fsmt`: admits exactly words recognized by `codec.dec`. -/
 @[expose] def shareDom {F : Type} (codec : ShareCodec F) (_κ : ℕ) (w : List Bool) : Bool :=
   (codec.dec w).isSome
-
-/-- Canonical unary-length `ShareCodec` on `Fin m`. -/
-@[expose] def ShareCodec.ofFin (m : ℕ) : ShareCodec (Fin m) where
-  enc i := List.replicate i.val true
-  dec w := if h : w.all id ∧ w.length < m then some ⟨w.length, h.2⟩ else none
-  dec_enc i := by
-    have hall : (List.replicate i.val true).all id = true := by simp [List.all_replicate]
-    simp [hall, i.isLt]
-
-/-- Transport a `ShareCodec` across an equivalence `e : F ≃ Fin m`. -/
-@[expose] def ShareCodec.ofEquiv {F : Type} {m : ℕ} (e : F ≃ Fin m) : ShareCodec F where
-  enc x := (ShareCodec.ofFin m).enc (e x)
-  dec w := ((ShareCodec.ofFin m).dec w).map e.symm
-  dec_enc x := by simp [(ShareCodec.ofFin m).dec_enc (e x)]
-
-/-- Noncomputable `ShareCodec` for any finite type `F`. -/
-@[expose] noncomputable def ShareCodec.ofFintype (F : Type) [Fintype F] : ShareCodec F :=
-  ShareCodec.ofEquiv (Fintype.equivFin F)
-
-/-- Computable `ShareCodec` for `ZMod q` (`q ≠ 0`). -/
-@[expose] def ShareCodec.ofZMod (q : ℕ) [NeZero q] : ShareCodec (ZMod q) :=
-  ShareCodec.ofEquiv
-    { toFun := fun x => ⟨x.val, ZMod.val_lt x⟩
-      invFun := fun i => (i.val : ZMod q)
-      left_inv := fun x => ZMod.natCast_zmod_val x
-      right_inv := fun i => Fin.ext (ZMod.val_natCast_of_lt i.isLt) }
 
 /-! ### `(fsmt, fbc)` hybrid subroutine functionality `fvssNet` -/
 
@@ -173,7 +224,7 @@ structure VSSNetState (n : ℕ) (F G : Type) (t : ℕ) : Type where
     (res.1.map .commitOut, { s with commitBcast := res.2 })
   | .pollCommit =>
     let res := s.commitBcast.onInput dealer i .poll
-    (res.1.map .commitOut, { s with commitBcast := res.2 })
+    (res.1.map .commitOut, s)
   | .sendShare j w =>
     if i = dealer then
       let res := SmtState.input (shareDom codec) 0 (.send w) (s.shareChan j)
@@ -199,7 +250,7 @@ structure VSSNetState (n : ℕ) (F G : Type) (t : ℕ) : Type where
     (res.1.map .resolveOut, { s with resolveBcast := res.2 })
   | .pollResolve =>
     let res := s.resolveBcast.onInput dealer i .poll
-    (res.1.map .resolveOut, { s with resolveBcast := res.2 })
+    (res.1.map .resolveOut, s)
   | .sendOpen v =>
     let res := (s.openBcast i).onInput i i (.broadcast v)
     (res.1.map .openOut, { s with openBcast := Function.update s.openBcast i res.2 })
@@ -261,13 +312,6 @@ abbrev VSSFullNetQ (n : ℕ) (F G : Type) (t : ℕ) : Type :=
 abbrev VSSFullNetR (n : ℕ) (F G : Type) (t : ℕ) : Type :=
   VSSHybridNetR ⊕ RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t)
 
-/-- Environment execution spec of `vssProtocol` with `dummyAdversary`. -/
-abbrev VSSExecSpec (n : ℕ) (F G : Type) (t : ℕ) :
-    (Fin n × VSSInput F) ⊕ RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G t) → Type :=
-  execSpec n (VSSInput F) (VSSOutput F)
-    (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G t))
-    (RoutedNetR (VSSOutput F) (VSSFullNetR n F G t))
-
 /-- Local state of all honest parties in `vssHybrid`. -/
 structure VSSHybridState (n : ℕ) (F G : Type) [Field F] (params : Shamir.Params F (Fin n)) :
     Type where
@@ -323,54 +367,57 @@ structure VSSHybridState (n : ℕ) (F G : Type) [Field F] (params : Shamir.Param
     else true
 
 /-- Lift a single party-port query on `fvssNet` into `ProbOracleComp`. -/
-@[expose] def vssQuery {n : ℕ} {F G : Type} {t : ℕ} (q : Fin n × VSSSubIn n F G t) :
+def vssQuery {n : ℕ} {F G : Type} {t : ℕ} (q : Fin n × VSSSubIn n F G t) :
     ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t))
       (Option (VSSSubOut n F G t)) :=
   ProbOracleComp.query (spec := partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) q
 
 /-- Send encoded shares `σ j` for `j ∈ ps` over `shareChan j`. -/
-@[expose] def sendSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) (codec : ShareCodec F)
-    (σ : Fin n → F) :
-    List (Fin n) →
-      ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) Unit
-  | [] => pure ()
-  | j :: rest => do
-    let _ ← vssQuery (dealer, .sendShare j (codec.enc (σ j)))
-    sendSharesProg dealer codec σ rest
+def sendSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) (codec : ShareCodec F)
+    (σ : Fin n → F) (ps : List (Fin n)) :
+    ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) Unit :=
+  (fun _ => ()) <$> ps.mapM fun j => vssQuery (dealer, .sendShare j (codec.enc (σ j)))
 
 /-- Re-activate sender side of `shareChan j` for `j ∈ ps` to make late-armed channels live. -/
-@[expose] def flushSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) :
-    List (Fin n) →
-      ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) Unit
-  | [] => pure ()
-  | j :: rest => do
-    let _ ← vssQuery (dealer, .flushShare j)
-    flushSharesProg dealer rest
+def flushSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) (ps : List (Fin n)) :
+    ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) Unit :=
+  (fun _ => ()) <$> ps.mapM fun j => vssQuery (dealer, .flushShare j)
+
+/-- Pure assembly of complaint-poll replies `rs` paired with the polled party list `ps`. -/
+def collectComplainReplies {n : ℕ} {F G : Type} {t : ℕ}
+    (ps : List (Fin n)) (rs : List (Option (VSSSubOut n F G t))) :
+    Option (Fin n → Option Bool) :=
+  match ps, rs with
+  | [], _ => some fun _ => none
+  | j :: rest, r :: rs' =>
+    (collectComplainReplies rest rs').bind fun f =>
+      match r with
+      | some (.complainOut (.delivered b?)) => some (Function.update f j b?)
+      | _ => none
+  | _ :: _, [] => none
 
 /-- Poll `complainBcast j` for every `j ∈ ps`; returns `some compl` iff all delivered. -/
-@[expose] def pollComplainAllProg {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n) :
-    List (Fin n) →
-      ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t))
-        (Option (Fin n → Option Bool))
-  | [] => pure (some fun _ => none)
-  | j :: rest => do
-    let r ← vssQuery (i, .pollComplain j)
-    let tl? ← pollComplainAllProg i rest
-    match r, tl? with
-    | some (.complainOut (.delivered b?)), some f => pure (some (Function.update f j b?))
-    | _, _ => pure none
+def pollComplainAllProg {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n) (ps : List (Fin n)) :
+    ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t))
+      (Option (Fin n → Option Bool)) :=
+  collectComplainReplies ps <$> ps.mapM fun j => vssQuery (i, .pollComplain j)
+
+/-- Pure assembly of share-open replies `rs` paired with the polled party list `ps`. -/
+def collectOpenReplies {n : ℕ} {F G : Type} {t : ℕ}
+    (ps : List (Fin n)) (rs : List (Option (VSSSubOut n F G t))) : Fin n → Option F :=
+  match ps, rs with
+  | [], _ => fun _ => none
+  | j :: rest, r :: rs' =>
+    let f := collectOpenReplies rest rs'
+    match r with
+    | some (.openOut (.delivered (some v))) => Function.update f j (some v)
+    | _ => Function.update f j none
+  | _ :: _, [] => fun _ => none
 
 /-- Poll `openBcast j` for every `j ∈ ps`, collecting delivered shares. -/
-@[expose] def pollOpenSharesProg {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n) :
-    List (Fin n) →
-      ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) (Fin n → Option F)
-  | [] => pure (fun _ => none)
-  | j :: rest => do
-    let r ← vssQuery (i, .pollOpen j)
-    let f ← pollOpenSharesProg i rest
-    match r with
-    | some (.openOut (.delivered (some v))) => pure (Function.update f j (some v))
-    | _ => pure (Function.update f j none)
+def pollOpenSharesProg {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n) (ps : List (Fin n)) :
+    ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) (Fin n → Option F) :=
+  collectOpenReplies ps <$> ps.mapM fun j => vssQuery (i, .pollOpen j)
 
 /-- Filter `shares` to Feldman-verified shares against `C_vec` and reconstruct if `|J| ≥ t + 1`. -/
 @[expose] noncomputable def reconstructFromOpens {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
@@ -385,8 +432,9 @@ structure VSSHybridState (n : ℕ) (F G : Type) [Field F] (params : Shamir.Param
     some (Shamir.reconstruct params J fun j => (ver j.val).getD 0)
   else none
 
-/-- Hybrid step for `stepPartyCheck i` given commit/share replies. -/
-@[expose] def partyCheckStep {n : ℕ} {F G : Type} [Field F] [AddCommGroup G] [Module F G]
+/-- Hybrid step for `stepPartyCheck i` given commit/share replies. On `fsmt`-filtered shares
+(`shareDom codec`) `codec.dec w = none` is unreachable; handled uniformly by complaining. -/
+def partyCheckStep {n : ℕ} {F G : Type} [Field F] [AddCommGroup G] [Module F G]
     [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F) (i : Fin n)
     (st : VSSHybridState n F G params)
     (rc? rs? : Option (VSSSubOut n F G params.threshold)) :
@@ -431,7 +479,7 @@ structure VSSHybridState (n : ℕ) (F G : Type) [Field F] (params : Shamir.Param
 
 /-- Hybrid dealer step (`stepDealer`): flushes late channels or broadcasts commitment and deals
 shares. -/
-@[expose] noncomputable def handleStepDealer {n : ℕ} {F G : Type} [Field F] [Fintype F]
+noncomputable def handleStepDealer {n : ℕ} {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) (C : Finset (Fin n)) (st : VSSHybridState n F G params) :
     ProbOracleComp (partySpec n (VSSSubIn n F G params.threshold)
@@ -450,7 +498,7 @@ shares. -/
 
 /-- Hybrid deal-finalization step (`stepFinishDeal`): polls commit, complaints, and dealer
 resolution. -/
-@[expose] noncomputable def handleStepFinishDeal {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
+def handleStepFinishDeal {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
     [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G) (C : Finset (Fin n))
     (i : Fin n) (st : VSSHybridState n F G params) :
     ProbOracleComp (partySpec n (VSSSubIn n F G params.threshold)
@@ -476,7 +524,8 @@ resolution. -/
           return (.ack, finishDealOfReplies params g i st C_vec compl rr?)
     | _ => return (.ack, st)
 
-/-- Hybrid Feldman VSS protocol `vssHybrid` over `fvssNet`. -/
+/-- Hybrid Feldman VSS protocol `vssHybrid` over `fvssNet`. On reachable states `!st.dealerSent`
+in `.deal` is redundant once `dealerSent` is set only after `dealerInput = some _`. -/
 @[expose] noncomputable def vssHybrid (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) :
@@ -557,61 +606,19 @@ theorem fvssNet_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) (t : ℕ)
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem isQueryBounded_uniform {α : Type} [Fintype α] [Nonempty α] :
-    (ProbComp.uniform α).IsQueryBounded 1 := by
-  rw [ProbComp.uniform, PFunctor.FreeM.map_eq_map, OracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff]
-  exact OracleComp.IsCostBounded.query _
-
 private theorem isQueryBounded_vssQuery {n : ℕ} {F G : Type} {t : ℕ}
     (q : Fin n × VSSSubIn n F G t) : OracleComp.IsQueryBounded (vssQuery q) 1 :=
   OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr q)
 
-private theorem isQueryBounded_sendSharesProg {n : ℕ} {F G : Type} {t : ℕ}
-    (dealer : Fin n) (codec : ShareCodec F) (σ : Fin n → F) (ps : List (Fin n)) :
-    OracleComp.IsQueryBounded (sendSharesProg (t := t) (G := G) dealer codec σ ps) ps.length := by
-  induction ps with
-  | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons j rest ih =>
-    simpa [sendSharesProg, Nat.add_comm] using
-      (isQueryBounded_vssQuery (dealer, VSSSubIn.sendShare j (codec.enc (σ j)))).bind
-        fun _ => ih
-
-private theorem isQueryBounded_flushSharesProg {n : ℕ} {F G : Type} {t : ℕ}
-    (dealer : Fin n) (ps : List (Fin n)) :
-    OracleComp.IsQueryBounded (flushSharesProg (F := F) (G := G) (t := t) dealer ps) ps.length := by
-  induction ps with
-  | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons j rest ih =>
-    simpa [flushSharesProg, Nat.add_comm] using
-      (isQueryBounded_vssQuery (dealer, VSSSubIn.flushShare j)).bind fun _ => ih
-
-private theorem isQueryBounded_pollComplainAllProg {n : ℕ} {F G : Type} {t : ℕ}
-    (i : Fin n) (ps : List (Fin n)) :
-    OracleComp.IsQueryBounded (pollComplainAllProg (F := F) (G := G) (t := t) i ps) ps.length := by
-  induction ps with
-  | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons j rest ih =>
-    have hstep : OracleComp.IsQueryBounded
-        (pollComplainAllProg (F := F) (G := G) (t := t) i (j :: rest)) (1 + rest.length) := by
-      refine (isQueryBounded_vssQuery (i, VSSSubIn.pollComplain j)).bind fun r =>
-        ih.bind (m := 0) fun tl? => ?_
-      rcases r with _ | o <;> [exact OracleComp.IsCostBounded.pure _ 0;
-        cases o <;> cases tl? <;> exact OracleComp.IsCostBounded.pure _ 0]
-    simpa only [List.length_cons, Nat.add_comm] using hstep
-
-private theorem isQueryBounded_pollOpenSharesProg {n : ℕ} {F G : Type} {t : ℕ}
-    (i : Fin n) (ps : List (Fin n)) :
-    OracleComp.IsQueryBounded (pollOpenSharesProg (F := F) (G := G) (t := t) i ps) ps.length := by
-  induction ps with
-  | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons j rest ih =>
-    have hstep : OracleComp.IsQueryBounded
-        (pollOpenSharesProg (F := F) (G := G) (t := t) i (j :: rest)) (1 + rest.length) := by
-      refine (isQueryBounded_vssQuery (i, VSSSubIn.pollOpen j)).bind fun r =>
-        ih.bind (m := 0) fun f => ?_
-      rcases r with _ | (_ | _ | _ | _ | ⟨_ | ⟨_⟩⟩) <;> exact OracleComp.IsCostBounded.pure _ 0
-    simpa only [List.length_cons, Nat.add_comm] using hstep
+private theorem isQueryBounded_listMapM_vssQuery {n : ℕ} {F G : Type} {t : ℕ} {β : Type}
+    (q : Fin n → Fin n × VSSSubIn n F G t) (f : List (Option (VSSSubOut n F G t)) → β)
+    (ps : List (Fin n)) :
+    OracleComp.IsQueryBounded (f <$> ps.mapM fun j => vssQuery (q j)) ps.length := by
+  dsimp only [OracleComp.IsQueryBounded]
+  rw [OracleComp.isCostBounded_map_iff]
+  simpa only [Nat.mul_one] using
+    OracleComp.IsCostBounded.mapM (cost := fun _ => 1) (inputs := ps)
+      fun j _ => isQueryBounded_vssQuery (q j)
 
 private theorem isQueryBounded_handleStepDealer {n : ℕ} {F G : Type} [Field F] [Fintype F]
     [AddCommGroup G] [Module F G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
@@ -619,30 +626,33 @@ private theorem isQueryBounded_handleStepDealer {n : ℕ} {F G : Type} [Field F]
     OracleComp.IsQueryBounded (handleStepDealer dealer params g codec C st) (n + 2) := by
   dsimp only [handleStepDealer]; split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
-  · exact ((isQueryBounded_flushSharesProg dealer (List.finRange n)).bind (m := 0)
+  · exact ((isQueryBounded_listMapM_vssQuery (fun j => (dealer, .flushShare j))
+        (fun _ => ()) (List.finRange n)).bind (m := 0)
       fun _ => OracleComp.IsCostBounded.pure _ 0).mono
       (by simp only [List.length_finRange]; omega)
   · cases st.dealerInput with
     | none => exact OracleComp.IsCostBounded.pure _ _
     | some s =>
-      refine ((Machine.isQueryBounded_sample isQueryBounded_uniform).bind fun r =>
+      refine ((Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform _)).bind fun r =>
         (isQueryBounded_vssQuery _).bind fun _ =>
-        (isQueryBounded_sendSharesProg dealer codec (Shamir.share params r s)
-          (List.finRange n)).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+        (isQueryBounded_listMapM_vssQuery
+          (fun j => (dealer, .sendShare j (codec.enc (Shamir.share params r s j))))
+          (fun _ => ()) (List.finRange n)).bind (m := 0)
+          fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
       simp only [List.length_finRange]; omega
 
 private theorem isQueryBounded_handleStepFinishDeal {n : ℕ} {F G : Type} [Field F] [AddCommGroup G]
-    [Module F G] [DecidableEq G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
+    [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
     (C : Finset (Fin n)) (i : Fin n) (st : VSSHybridState n F G params) :
     OracleComp.IsQueryBounded (handleStepFinishDeal params g C i st) (n + 2) := by
-  have hn : 0 < n := Fin.pos dealer
   dsimp only [handleStepFinishDeal]; split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
   · refine ((isQueryBounded_vssQuery (i, VSSSubIn.pollCommit)).bind (m := n + 1) fun rc? =>
         ?_).mono (by omega)
     rcases rc? with _ | ⟨⟨_ | ⟨_⟩⟩ | _ | _ | _ | _⟩ <;>
       try exact OracleComp.IsCostBounded.pure _ (n + 1)
-    refine ((isQueryBounded_pollComplainAllProg i (List.finRange n)).bind (m := 1) fun m =>
+    refine ((isQueryBounded_listMapM_vssQuery (fun j => (i, .pollComplain j))
+        (collectComplainReplies (List.finRange n)) (List.finRange n)).bind (m := 1) fun m =>
       ?_).mono (by simp only [List.length_finRange]; omega)
     cases m with
     | none => exact OracleComp.IsCostBounded.pure _ 1
@@ -692,7 +702,8 @@ theorem vssHybrid_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] 
       dsimp only [vssHybrid, StateT.run]; split_ifs
       · exact OracleComp.IsCostBounded.pure _ _
       · cases st.dealerInput <;> cases st.dealerRand <;> try exact OracleComp.IsCostBounded.pure _ _
-        refine ((isQueryBounded_pollComplainAllProg dealer (List.finRange n)).bind (m := 1) fun m =>
+        refine ((isQueryBounded_listMapM_vssQuery (fun j => (dealer, .pollComplain j))
+            (collectComplainReplies (List.finRange n)) (List.finRange n)).bind (m := 1) fun m =>
           ?_).mono (by simp only [List.length_finRange]; omega)
         cases m with
         | none => exact OracleComp.IsCostBounded.pure _ 1
@@ -701,7 +712,7 @@ theorem vssHybrid_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] 
           · exact (isQueryBounded_vssQuery _).bind (m := 0) fun _ =>
               OracleComp.IsCostBounded.pure _ 0
           · exact OracleComp.IsCostBounded.pure _ 1
-    | stepFinishDeal i => exact isQueryBounded_handleStepFinishDeal dealer params g C i st
+    | stepFinishDeal i => exact isQueryBounded_handleStepFinishDeal params g C i st
     | stepOpen i =>
       dsimp only [vssHybrid, StateT.run]; split_ifs
       · exact OracleComp.IsCostBounded.pure _ _
@@ -718,7 +729,8 @@ theorem vssHybrid_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] 
           cases b <;> try exact OracleComp.IsCostBounded.pure _ _
           cases st.dealCommit i <;> try exact OracleComp.IsCostBounded.pure _ _
           case some C_vec =>
-            refine ((isQueryBounded_pollOpenSharesProg i (List.finRange n)).bind (m := 0)
+            refine ((isQueryBounded_listMapM_vssQuery (fun j => (i, .pollOpen j))
+                (collectOpenReplies (List.finRange n)) (List.finRange n)).bind (m := 0)
               fun shares => by
                 cases reconstructFromOpens params g C_vec shares <;>
                   exact OracleComp.IsCostBounded.pure _ 0).mono
@@ -758,7 +770,8 @@ theorem vssProtocol_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F
   ({ stH with dealerRand := some r, dealerSent := true },
     sendSharesNet dealer codec (Shamir.share params r s) (List.finRange n) stN₁)
 
-/-- Pure `stepPartyCheck i` given `(stH, stN)`. -/
+/-- Pure `stepPartyCheck i` given `(stH, stN)`. On `fsmt`-filtered shares (`shareDom codec`)
+the `codec.dec w = none` branch is unreachable; handled uniformly by complaining. -/
 @[expose] def stepPartyCheckPure {n : ℕ} {F G : Type} [Field F] [AddCommGroup G] [Module F G]
     [DecidableEq G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
@@ -876,33 +889,38 @@ theorem vssProtocol_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type) [Field F
     RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t) × VSSNetState n F G t :=
   routedPure C (fun i x s => s.onInput dealer codec i x) (fun b s => s.onBackdoor b) q stN
 
-private theorem runFrom_queryParty {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
-    (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C)
-    (x : VSSSubIn n F G t) (stN : VSSNetState n F G t) :
-    (corruptRouter C ((fvssNet n dealer F G t codec).toProtocol κ C)).runFrom
-        (queryParty i x) stN =
-      pure (stN.onInput dealer codec i x) := by
-  erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C _ hi]; rfl
-
 private theorem runFrom_liftParty_dealerInList {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C)
-    (f : Fin n → VSSSubIn n F G t)
-    (prog : List (Fin n) →
-      ProbOracleComp (partySpec n (VSSSubIn n F G t) (VSSSubOut n F G t)) Unit)
-    (hnil : prog [] = pure ())
-    (hcons : ∀ j rest, prog (j :: rest) = vssQuery (dealer, f j) >>= fun _ => prog rest)
-    (ps : List (Fin n)) (stN : VSSNetState n F G t) :
+    (f : Fin n → VSSSubIn n F G t) (ps : List (Fin n)) (stN : VSSNetState n F G t) :
     (corruptRouter C ((fvssNet n dealer F G t codec).toProtocol κ C)).runFrom
         (liftParty (NetQ := RoutedNetQ n (VSSSubIn n F G t) (VSSNetBackQ n F G t))
-          (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t)) (prog ps)) stN =
+          (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t))
+          ((fun _ => ()) <$> ps.mapM fun j => vssQuery (dealer, f j))) stN =
       pure ((), ps.foldl (fun s j => (s.onInput dealer codec dealer (f j)).2) stN) := by
-  induction ps generalizing stN with
-  | nil => rw [hnil]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  | cons j rest ih =>
-    rw [hcons]; dsimp only [List.foldl]
-    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-      runFrom_queryParty dealer codec κ C hd, pure_bind]
-    exact ih _
+  have hrun : ∀ (qs : List (Fin n)) (s : VSSNetState n F G t), ∃ rs,
+      (corruptRouter C ((fvssNet n dealer F G t codec).toProtocol κ C)).runFrom
+        (liftParty (NetQ := RoutedNetQ n (VSSSubIn n F G t) (VSSNetBackQ n F G t))
+          (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t))
+          (qs.mapM fun j => vssQuery (dealer, f j))) s =
+        pure (rs, qs.foldl (fun u j => (u.onInput dealer codec dealer (f j)).2) s) := by
+    intro qs
+    induction qs with
+    | nil =>
+      intro s; refine ⟨[], ?_⟩
+      rw [List.mapM_nil]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
+    | cons j rest ih =>
+      intro s
+      obtain ⟨rs, hrs⟩ := ih (s.onInput dealer codec dealer (f j)).2
+      refine ⟨(s.onInput dealer codec dealer (f j)).1 :: rs, ?_⟩
+      rw [List.mapM_cons]
+      erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
+        runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hd,
+        pure_bind, liftParty_bind, Machine.runFrom_bind, hrs, pure_bind, liftParty_pure,
+        Machine.runFrom_pure]
+      rfl
+  obtain ⟨rs, hrs⟩ := hrun ps stN
+  erw [liftParty_map, Machine.runFrom_map, hrs, map_pure]
+  rfl
 
 private theorem runFrom_liftParty_sendSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C) (σ : Fin n → F)
@@ -913,7 +931,7 @@ private theorem runFrom_liftParty_sendSharesProg {n : ℕ} {F G : Type} {t : ℕ
           (sendSharesProg (G := G) (t := t) dealer codec σ ps)) stN =
       pure ((), sendSharesNet dealer codec σ ps stN) :=
   runFrom_liftParty_dealerInList dealer codec κ C hd
-    (fun j => .sendShare j (codec.enc (σ j))) _ rfl (fun _ _ => rfl) ps stN
+    (fun j => .sendShare j (codec.enc (σ j))) ps stN
 
 private theorem runFrom_liftParty_flushSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (hd : dealer ∉ C)
@@ -923,38 +941,53 @@ private theorem runFrom_liftParty_flushSharesProg {n : ℕ} {F G : Type} {t : �
           (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t))
           (flushSharesProg (F := F) (G := G) (t := t) dealer ps)) stN =
       pure ((), flushSharesNet dealer codec ps stN) :=
-  runFrom_liftParty_dealerInList dealer codec κ C hd .flushShare _ rfl (fun _ _ => rfl) ps stN
+  runFrom_liftParty_dealerInList dealer codec κ C hd .flushShare ps stN
 
-private theorem runFrom_liftParty_pollComplainAllProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+private theorem runFrom_liftParty_mapM_readOnly {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C)
+    (g : Fin n → VSSSubIn n F G t)
+    (hconst : ∀ j (s : VSSNetState n F G t), (s.onInput dealer codec i (g j)).2 = s)
     (ps : List (Fin n)) (stN : VSSNetState n F G t) :
     (corruptRouter C ((fvssNet n dealer F G t codec).toProtocol κ C)).runFrom
         (liftParty (NetQ := RoutedNetQ n (VSSSubIn n F G t) (VSSNetBackQ n F G t))
           (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t))
-          (pollComplainAllProg (F := F) (G := G) (t := t) i ps)) stN =
-      pure (if ∀ j ∈ ps,
-            i ∈ (stN.complainBcast j).delivered ∧ (stN.complainBcast j).outcome.isSome then
-          some (fun j => if j ∈ ps then (stN.complainBcast j).outcome.getD none else none)
-        else none, stN) := by
+          (ps.mapM fun j => vssQuery (i, g j))) stN =
+      pure (ps.map fun j => (stN.onInput dealer codec i (g j)).1, stN) := by
+  induction ps with
+  | nil => rw [List.mapM_nil, List.map_nil]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  | cons j rest ih =>
+    rw [List.mapM_cons, List.map_cons]
+    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
+      runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+      pure_bind, hconst j stN, liftParty_bind, Machine.runFrom_bind, ih, pure_bind, liftParty_pure,
+      Machine.runFrom_pure]
+    rfl
+
+private theorem collectComplainReplies_map {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (i : Fin n) (ps : List (Fin n)) (stN : VSSNetState n F G t) :
+    collectComplainReplies ps
+        (ps.map fun j => (stN.onInput dealer codec i (.pollComplain j)).1) =
+      if ∀ j ∈ ps,
+          i ∈ (stN.complainBcast j).delivered ∧ (stN.complainBcast j).outcome.isSome then
+        some (fun j => if j ∈ ps then (stN.complainBcast j).outcome.getD none else none)
+      else none := by
   induction ps with
   | nil =>
-    rw [pollComplainAllProg]; erw [liftParty_pure, Machine.runFrom_pure]
-    simp only [List.not_mem_nil, IsEmpty.forall_iff, ↓reduceIte, implies_true]; rfl
+    simp only [collectComplainReplies, List.not_mem_nil, IsEmpty.forall_iff, ↓reduceIte,
+      implies_true]
   | cons j rest ih =>
-    dsimp only [pollComplainAllProg]
-    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-      runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_bind, Machine.runFrom_bind, ih,
-      pure_bind]
+    rw [List.map_cons]
+    dsimp only [collectComplainReplies]
+    rw [ih]
     dsimp only [VSSNetState.onInput, BroadcastState.onInput]
     by_cases hij : i ∈ (stN.complainBcast j).delivered
     · cases hoj : (stN.complainBcast j).outcome with
       | none =>
-        simp only [hij, ↓reduceIte, Option.map_none]
-        erw [liftParty_pure, Machine.runFrom_pure]
         have hfall : ¬ ∀ k ∈ j :: rest,
             i ∈ (stN.complainBcast k).delivered ∧ (stN.complainBcast k).outcome.isSome :=
           fun h => by have := (h j (List.mem_cons_self ..)).2; simp [hoj] at this
-        simp only [hfall, ↓reduceIte]; rfl
+        simp only [hij, ↓reduceIte, Option.map_none, hfall]
+        split_ifs <;> rfl
       | some b? =>
         simp only [hij, ↓reduceIte, Option.map_some]
         by_cases hrest : ∀ k ∈ rest,
@@ -967,24 +1000,61 @@ private theorem runFrom_liftParty_pollComplainAllProg {n : ℕ} {F G : Type} {t 
               (stN.complainBcast k).outcome.getD none else none) j b? =
               fun k => if k ∈ j :: rest then
                 (stN.complainBcast k).outcome.getD none else none := by
-            ext k; rcases eq_or_ne k j with rfl | hkj
+            ext k
+            rcases eq_or_ne k j with rfl | hkj
             · simp [hoj]
             · simp [hkj]
-          split_ifs
-          dsimp only
-          erw [liftParty_pure, Machine.runFrom_pure, hfn]; rfl
+          simp only [eq_true hrest, eq_true hfall, ↓reduceIte, Option.bind_some, hfn]
         · have hfall : ¬ ∀ k ∈ j :: rest,
               i ∈ (stN.complainBcast k).delivered ∧ (stN.complainBcast k).outcome.isSome :=
             fun h => hrest fun k hk => h k (List.mem_cons_of_mem j hk)
-          split_ifs
-          dsimp only
-          erw [liftParty_pure, Machine.runFrom_pure]; rfl
-    · simp only [hij, ↓reduceIte]
-      erw [liftParty_pure, Machine.runFrom_pure]
-      have hfall : ¬ ∀ k ∈ j :: rest,
+          simp only [hrest, hfall, ↓reduceIte, Option.bind_none]
+    · have hfall : ¬ ∀ k ∈ j :: rest,
           i ∈ (stN.complainBcast k).delivered ∧ (stN.complainBcast k).outcome.isSome :=
         fun h => hij (h j (List.mem_cons_self ..)).1
-      simp only [hfall, ↓reduceIte]; rfl
+      simp only [hij, ↓reduceIte, hfall]
+      split_ifs <;> rfl
+
+private theorem collectOpenReplies_map {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (i : Fin n) (ps : List (Fin n)) (stN : VSSNetState n F G t) :
+    collectOpenReplies ps (ps.map fun j => (stN.onInput dealer codec i (.pollOpen j)).1) =
+      fun j => if j ∈ ps ∧ i ∈ (stN.openBcast j).delivered then
+        (stN.openBcast j).outcome.getD none else none := by
+  induction ps with
+  | nil => simp [collectOpenReplies]
+  | cons j rest ih =>
+    rw [List.map_cons]
+    dsimp only [collectOpenReplies]
+    rw [ih]
+    dsimp only [VSSNetState.onInput, BroadcastState.onInput]
+    ext k
+    by_cases hik : i ∈ (stN.openBcast j).delivered
+    · rcases eq_or_ne k j with rfl | hkj
+      · cases (stN.openBcast k).outcome with
+        | none => simp [hik]
+        | some o => cases o <;> simp [hik]
+      · cases hoj : (stN.openBcast j).outcome with
+        | none => simp [hik, hkj, List.mem_cons]
+        | some o => cases o <;> simp [hik, hkj, List.mem_cons]
+    · rcases eq_or_ne k j with rfl | hkj
+      · simp [hik]
+      · simp [hik, hkj, List.mem_cons]
+
+private theorem runFrom_liftParty_pollComplainAllProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C)
+    (ps : List (Fin n)) (stN : VSSNetState n F G t) :
+    (corruptRouter C ((fvssNet n dealer F G t codec).toProtocol κ C)).runFrom
+        (liftParty (NetQ := RoutedNetQ n (VSSSubIn n F G t) (VSSNetBackQ n F G t))
+          (NetR := RoutedNetR (VSSSubOut n F G t) (VSSNetBackR n F G t))
+          (pollComplainAllProg (F := F) (G := G) (t := t) i ps)) stN =
+      pure (if ∀ j ∈ ps,
+            i ∈ (stN.complainBcast j).delivered ∧ (stN.complainBcast j).outcome.isSome then
+          some (fun j => if j ∈ ps then (stN.complainBcast j).outcome.getD none else none)
+        else none, stN) := by
+  dsimp only [pollComplainAllProg]
+  erw [liftParty_map, Machine.runFrom_map,
+    runFrom_liftParty_mapM_readOnly dealer codec κ C hi .pollComplain (fun _ _ => rfl), map_pure]
+  simp only [Prod.map, collectComplainReplies_map]; rfl
 
 private theorem runFrom_liftParty_pollOpenSharesProg {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) {i : Fin n} (hi : i ∉ C)
@@ -995,52 +1065,10 @@ private theorem runFrom_liftParty_pollOpenSharesProg {n : ℕ} {F G : Type} {t :
           (pollOpenSharesProg (F := F) (G := G) (t := t) i ps)) stN =
       pure (fun j => if j ∈ ps ∧ i ∈ (stN.openBcast j).delivered then
         (stN.openBcast j).outcome.getD none else none, stN) := by
-  induction ps with
-  | nil =>
-    rw [pollOpenSharesProg]; erw [liftParty_pure, Machine.runFrom_pure]
-    simp only [List.not_mem_nil, false_and, ↓reduceIte]; rfl
-  | cons j rest ih =>
-    dsimp only [pollOpenSharesProg]
-    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-      runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_bind, Machine.runFrom_bind, ih,
-      pure_bind]
-    dsimp only [VSSNetState.onInput, BroadcastState.onInput]
-    by_cases hik : i ∈ (stN.openBcast j).delivered
-    · simp only [hik, ↓reduceIte]
-      rcases hoj : (stN.openBcast j).outcome with _ | (_ | x) <;>
-        · erw [liftParty_pure, Machine.runFrom_pure]
-          congr 2; ext k
-          rcases eq_or_ne k j with rfl | hkj
-          · simp [hik, hoj]
-          · simp only [Function.update_of_ne hkj]
-            split_ifs <;> simp_all [List.mem_cons]
-    · simp only [hik, ↓reduceIte]
-      erw [liftParty_pure, Machine.runFrom_pure]
-      congr 2; ext k
-      rcases eq_or_ne k j with rfl | hkj
-      · simp [hik]
-      · simp only [Function.update_of_ne hkj]
-        split_ifs <;> simp_all [List.mem_cons]
-
-private theorem closeEval_real_hybridNet {n : ℕ} {F G : Type} [Field F] [Fintype F]
-    [AddCommGroup G] [Module F G] [DecidableEq G] (dealer : Fin n)
-    (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F) (κ : ℕ)
-    (C : Finset (Fin n)) (q : VSSHybridNetQ n) (stH : VSSHybridState n F G params)
-    (stN : VSSNetState n F G params.threshold)
-    (r : VSSHybridNetR) (st' : VSSHybridState n F G params × VSSNetState n F G params.threshold)
-    (h : (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
-      (liftParty (((vssHybrid n dealer F G params g codec κ C).handle (.inr q)).run stH)) stN =
-      pure ((r, st'.1), st'.2)) :
-    Machine.closeEval (((corruptRouter C (vssProtocol n dealer F G params g codec κ C)).handle
-      (.inr (.inr (.inl q)))).run (stH, stN)) = PMF.pure (.inr (.inl r), st') := by
-  erw [closeEval_corruptRouter_inr_inr]
-  change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-    (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
-      (liftParty ((Sum.inl <$>
-        (vssHybrid n dealer F G params g codec κ C).handle (.inr q)).run stH)) stN)) = _
-  erw [StateT.run_map, liftParty_map, Machine.runFrom_map, h, map_pure,
-    Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  dsimp only [pollOpenSharesProg]
+  erw [liftParty_map, Machine.runFrom_map,
+    runFrom_liftParty_mapM_readOnly dealer codec κ C hi .pollOpen (fun _ _ => rfl), map_pure]
+  simp only [Prod.map, collectOpenReplies_map]; rfl
 
 /-- Closed evaluation of `corruptRouter C (vssProtocol ...)` on party inputs. -/
 theorem closeEval_real_party {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1060,23 +1088,24 @@ theorem closeEval_real_party {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCo
             (none, ({ stH with openReq := Function.update stH.openReq i true }, stN))
           else (none, (stH, stN))
         | .poll => (stH.partyView i, (stH, stN))) := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]; erw [corruptRouter_handle_inl_of_mem C _ hi]
-    exact Machine.closeEval_pure _
-  · simp only [hi, ↓reduceIte]; erw [corruptRouter_handle_inl_of_notMem C _ hi]
-    change Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
-        (liftParty (((vssHybrid n dealer F G params g codec κ C).handle (.inl (i, x))).run stH))
-        stN) = _
-    dsimp only [vssHybrid, StateT.run]; simp only [hi, ↓reduceIte]
-    cases x with
-    | deal _ =>
-      split_ifs <;>
-        (erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl)
-    | openReq =>
-      split_ifs <;>
-        (erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl)
-    | poll => erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl
+  dsimp only [vssProtocol]
+  cases x with
+  | deal s =>
+    by_cases hc : i = dealer && stH.dealerInput.isNone && !stH.dealerSent <;>
+      simp only [hc, ↓reduceIte] <;>
+      exact closeEval_corruptRouter_compose_party_pure (vssHybrid n dealer F G params g codec)
+        (fvssNet n dealer F G params.threshold codec).toProtocol κ C i (.deal s) stH _ stN none
+        fun hi => by simp [vssHybrid, StateT.run, hi, hc]
+  | openReq =>
+    by_cases ho : stH.dealOut i = some true <;>
+      simp only [ho, ↓reduceIte] <;>
+      exact closeEval_corruptRouter_compose_party_pure (vssHybrid n dealer F G params g codec)
+        (fvssNet n dealer F G params.threshold codec).toProtocol κ C i .openReq stH _ stN none
+        fun hi => by simp [vssHybrid, StateT.run, hi, ho]
+  | poll =>
+    exact closeEval_corruptRouter_compose_party_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C i .poll stH stH stN
+      (stH.partyView i) fun hi => by simp [vssHybrid, StateT.run, hi]
 
 /-- Closed evaluation of `corruptRouter C (vssProtocol ...)` on adversary-routed party queries. -/
 theorem closeEval_real_routed_party {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1085,14 +1114,51 @@ theorem closeEval_real_routed_party {n : ℕ} {F G : Type} [Field F] [Fintype F]
     (stH : VSSHybridState n F G params) (stN : VSSNetState n F G params.threshold) :
     Machine.closeEval (((corruptRouter C (vssProtocol n dealer F G params g codec κ C)).handle
       (.inr (.inl (i, x)))).run (stH, stN)) = PMF.pure (.inl none, (stH, stN)) := by
-  by_cases hi : i ∈ C
-  · erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
-    change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-      (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
-        (liftParty (if i ∈ C then pure (none, stH) else _)) stN)).map _ = _
-    simp only [hi, ↓reduceIte]
-    erw [liftParty_pure, Machine.runFrom_pure, map_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-  · exact closeEval_corruptRouter_inr_inl_notMem C _ hi _ _
+  dsimp only [vssProtocol]
+  exact closeEval_corruptRouter_compose_routed_party (vssHybrid n dealer F G params g codec)
+    (fvssNet n dealer F G params.threshold codec).toProtocol κ C i x stH stN fun hi => by
+      simp [vssHybrid, StateT.run, hi]
+
+private theorem closeEval_real_stepDealer_some {n : ℕ} {F G : Type} [Field F] [Fintype F]
+    [AddCommGroup G] [Module F G] [DecidableEq G] (dealer : Fin n)
+    (params : Shamir.Params F (Fin n)) (g : G) (codec : ShareCodec F) (κ : ℕ)
+    (C : Finset (Fin n)) (stH : VSSHybridState n F G params)
+    (stN : VSSNetState n F G params.threshold) (hd : dealer ∉ C) (hsent : ¬stH.dealerSent)
+    (s : F) (hinp : stH.dealerInput = some s) :
+    Machine.closeEval (((corruptRouter C (compose (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C)).handle
+        (.inr (.inr (.inl .stepDealer)))).run (stH, stN)) =
+      (ProbComp.uniform (Shamir.Randomness params)).eval.map fun r =>
+        (.inr (.inl .ack), stepDealerWithRand dealer params g codec r s stH stN) := by
+  rw [closeEval_corruptRouter_compose_hybridNet_sample_bind
+    (vssHybrid n dealer F G params g codec)
+    (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealer stH stN
+    (ProbComp.uniform (Shamir.Randomness params)) _ (by
+      dsimp only [vssHybrid, handleStepDealer, StateT.run]
+      simp only [hd, hsent, hinp, Bool.false_eq_true, ↓reduceIte]
+      rfl)]
+  refine congrArg (PMF.bind _) (funext fun r => ?_)
+  have htail :
+      (corruptRouter C
+          ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
+        (liftParty (do
+          let _ ← vssQuery (dealer, .sendCommit (Shamir.Feldman.commit params g r s))
+          let _ ← sendSharesProg dealer codec (Shamir.share params r s) (List.finRange n)
+          return (VSSHybridNetR.ack,
+            { stH with dealerInput := some s, dealerRand := some r, dealerSent := true })))
+        stN =
+        pure ((VSSHybridNetR.ack, (stepDealerWithRand dealer params g codec r s stH stN).1),
+          (stepDealerWithRand dealer params g codec r s stH stN).2) := by
+    erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
+      runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hd,
+      pure_bind, liftParty_bind, Machine.runFrom_bind,
+      runFrom_liftParty_sendSharesProg dealer codec κ C hd, pure_bind, liftParty_pure,
+      Machine.runFrom_pure]
+    dsimp only [stepDealerWithRand]
+    rw [hinp]
+    rfl
+  erw [htail, Machine.closeEval_pure, PMF.pure_map]
+  rfl
 
 /-- Closed evaluation of `stepDealer`. -/
 theorem closeEval_real_stepDealer {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1109,49 +1175,67 @@ theorem closeEval_real_stepDealer {n : ℕ} {F G : Type} [Field F] [Fintype F] [
         | some s =>
           (ProbComp.uniform (Shamir.Randomness params)).eval.map fun r =>
             (.inr (.inl .ack), stepDealerWithRand dealer params g codec r s stH stN) := by
+  dsimp only [vssProtocol]
   by_cases hd : dealer ∈ C
   · simp only [hd, ↓reduceIte]
-    refine closeEval_real_hybridNet dealer params g codec κ C .stepDealer stH stN .ack (stH, stN) ?_
-    dsimp only [vssHybrid, StateT.run, handleStepDealer]; simp only [hd, ↓reduceIte]
-    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+    refine closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealer stH stH stN stN
+      VSSHybridNetR.ack ?_
+    dsimp only [vssHybrid, StateT.run, handleStepDealer]
+    simp only [hd, ↓reduceIte]
+    erw [liftParty_pure, Machine.runFrom_pure]
+    rfl
   · simp only [hd, ↓reduceIte]
     by_cases hsent : stH.dealerSent
     · simp only [hsent, ↓reduceIte]
-      refine closeEval_real_hybridNet dealer params g codec κ C .stepDealer stH stN .ack _ ?_
-      dsimp only [vssHybrid, StateT.run, handleStepDealer]; simp only [hd, hsent, ↓reduceIte]
+      refine closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+        (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealer stH stH stN _
+        VSSHybridNetR.ack ?_
+      dsimp only [vssHybrid, StateT.run, handleStepDealer]
+      simp only [hd, hsent, ↓reduceIte]
       erw [liftParty_bind, Machine.runFrom_bind, runFrom_liftParty_flushSharesProg dealer codec κ C
-        hd, pure_bind, liftParty_pure, Machine.runFrom_pure]; rfl
+        hd, pure_bind, liftParty_pure, Machine.runFrom_pure]
+      rfl
     · simp only [hsent, Bool.false_eq_true, ↓reduceIte]
       cases hinp : stH.dealerInput with
       | none =>
-        refine closeEval_real_hybridNet dealer params g codec κ C .stepDealer stH stN .ack _ ?_
+        refine closeEval_corruptRouter_compose_hybridNet_pure
+          (vssHybrid n dealer F G params g codec)
+          (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealer stH stH stN stN
+          VSSHybridNetR.ack ?_
         dsimp only [vssHybrid, StateT.run, handleStepDealer]
-        simp only [hd, hsent, hinp, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-      | some s =>
-        dsimp only
-        erw [closeEval_corruptRouter_inr_inr]
-        change PMF.map (fun p => (Sum.inr p.1, p.2)) (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-          (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
-            (liftParty ((Sum.inl <$>
-              (vssHybrid n dealer F G params g codec κ C).handle (.inr .stepDealer)).run stH))
-            stN)) = _
-        erw [StateT.run_map, liftParty_map, Machine.runFrom_map, Machine.closeEval_map,
-          Machine.closeEval_map]
-        dsimp only [vssHybrid, handleStepDealer, StateT.run]
         simp only [hd, hsent, hinp, ↓reduceIte]
-        erw [liftParty_bind, liftParty_sample, Machine.runFrom_bind, Machine.runFrom_sample,
-          Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-          PMF.map_bind, PMF.map_bind, PMF.bind_map, PMF.bind_bind]
-        refine congrArg (PMF.bind _) (funext fun r => ?_)
-        dsimp only [Function.comp_def]
-        erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-          runFrom_queryParty dealer codec κ C hd, pure_bind, liftParty_bind, liftParty_pure,
-          Machine.runFrom_bind, runFrom_liftParty_sendSharesProg dealer codec κ C hd, pure_bind,
-          Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map,
-          Equiv.prodAssoc_apply]
-        dsimp only [Prod.map, id_eq, stepDealerWithRand]
-        rw [hinp]
+        erw [liftParty_pure, Machine.runFrom_pure]
         rfl
+      | some s =>
+        exact closeEval_real_stepDealer_some dealer params g codec κ C stH stN hd hsent s hinp
+
+private theorem closeEval_real_partyNet {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
+    [Module F G] [DecidableEq G] (dealer : Fin n) (params : Shamir.Params F (Fin n)) (g : G)
+    (codec : ShareCodec F) (κ : ℕ) (C : Finset (Fin n)) (i : Fin n) (q : VSSHybridNetQ n)
+    (stH : VSSHybridState n F G params) (stN : VSSNetState n F G params.threshold)
+    (pureRes : VSSHybridState n F G params × VSSNetState n F G params.threshold)
+    (hCorrupt : i ∈ C →
+      (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
+        (liftParty (((vssHybrid n dealer F G params g codec κ C).handle (.inr q)).run stH)) stN =
+        pure ((.ack, stH), stN))
+    (hHonest : i ∉ C →
+      (corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)).runFrom
+        (liftParty (((vssHybrid n dealer F G params g codec κ C).handle (.inr q)).run stH)) stN =
+        pure ((.ack, pureRes.1), pureRes.2)) :
+    Machine.closeEval (((corruptRouter C (vssProtocol n dealer F G params g codec κ C)).handle
+      (.inr (.inr (.inl q)))).run (stH, stN)) =
+      PMF.pure (.inr (.inl .ack), if i ∈ C then (stH, stN) else pureRes) := by
+  dsimp only [vssProtocol]
+  by_cases hi : i ∈ C
+  · simp only [hi, ↓reduceIte]
+    exact closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C q stH stH stN stN .ack
+      (hCorrupt hi)
+  · simp only [hi, ↓reduceIte]
+    exact closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C q stH pureRes.1 stN pureRes.2
+      .ack (hHonest hi)
 
 /-- Closed evaluation of `stepPartyCheck i`. -/
 theorem closeEval_real_stepPartyCheck {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1162,17 +1246,20 @@ theorem closeEval_real_stepPartyCheck {n : ℕ} {F G : Type} [Field F] [Fintype 
       (.inr (.inr (.inl (.stepPartyCheck i))))).run (stH, stN)) =
       PMF.pure (.inr (.inl .ack),
         if i ∈ C then (stH, stN) else stepPartyCheckPure dealer params g codec i stH stN) := by
-  refine closeEval_real_hybridNet dealer params g codec κ C (.stepPartyCheck i) stH stN .ack _ ?_
-  dsimp only [vssHybrid, StateT.run, stepPartyCheckPure]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  · by_cases hchk : stH.checked i
+  refine closeEval_real_partyNet dealer params g codec κ C i (.stepPartyCheck i) stH stN _
+    (fun hi => ?_) (fun hi => ?_)
+  · dsimp only [vssHybrid, StateT.run]; simp only [hi]
+    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  · dsimp only [vssHybrid, StateT.run, stepPartyCheckPure]
+    by_cases hchk : stH.checked i
     · simp only [hi, hchk, ↓reduceIte]
       erw [liftParty_pure, Machine.runFrom_pure]; rfl
     · simp only [hi, hchk, Bool.false_eq_true, ↓reduceIte]
       erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-        runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_bind, liftParty_query,
-        Machine.runFrom_bind, runFrom_queryParty dealer codec κ C hi, pure_bind]
+        runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+        pure_bind, liftParty_bind, liftParty_query, Machine.runFrom_bind,
+        runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+        pure_bind]
       dsimp only [partyCheckStep]
       rcases hrc : (stN.onInput dealer codec i .pollCommit).1 with
         _ | ⟨⟨_ | ⟨C_vec⟩⟩ | _ | _ | _ | _⟩ <;>
@@ -1184,14 +1271,15 @@ theorem closeEval_real_stepPartyCheck {n : ℕ} {F G : Type} [Field F] [Fintype 
       cases codec.dec w with
       | none =>
         erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-          runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_pure, Machine.runFrom_pure]
+          runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+          pure_bind, liftParty_pure, Machine.runFrom_pure]
         rfl
       | some σ =>
         dsimp only
         split_ifs <;>
           (erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-            runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_pure,
-            Machine.runFrom_pure]; rfl)
+            runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+            pure_bind, liftParty_pure, Machine.runFrom_pure]; rfl)
 
 /-- Closed evaluation of `stepDealerResolve`. -/
 theorem closeEval_real_stepDealerResolve {n : ℕ} {F G : Type} [Field F] [Fintype F]
@@ -1203,11 +1291,21 @@ theorem closeEval_real_stepDealerResolve {n : ℕ} {F G : Type} [Field F] [Finty
       (.inr (.inr (.inl .stepDealerResolve)))).run (stH, stN)) =
       PMF.pure (.inr (.inl .ack),
         if dealer ∈ C then (stH, stN) else stepDealerResolvePure dealer params codec stH stN) := by
-  refine closeEval_real_hybridNet dealer params g codec κ C .stepDealerResolve stH stN .ack _ ?_
-  dsimp only [vssHybrid, StateT.run, stepDealerResolvePure]
+  dsimp only [vssProtocol]
   by_cases hd : dealer ∈ C
-  · simp only [hd, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  · by_cases hres : stH.dealerResolved
+  · simp only [hd, ↓reduceIte]
+    refine closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealerResolve stH stH
+      stN stN VSSHybridNetR.ack ?_
+    dsimp only [vssHybrid, StateT.run]; simp only [hd]
+    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  · simp only [hd, ↓reduceIte]
+    refine closeEval_corruptRouter_compose_hybridNet_pure (vssHybrid n dealer F G params g codec)
+      (fvssNet n dealer F G params.threshold codec).toProtocol κ C .stepDealerResolve stH
+      (stepDealerResolvePure dealer params codec stH stN).1 stN
+      (stepDealerResolvePure dealer params codec stH stN).2 VSSHybridNetR.ack ?_
+    dsimp only [vssHybrid, StateT.run, stepDealerResolvePure]
+    by_cases hres : stH.dealerResolved
     · simp only [hd, hres, ↓reduceIte]
       erw [liftParty_pure, Machine.runFrom_pure]; rfl
     · simp only [hd, hres, Bool.false_eq_true, ↓reduceIte]
@@ -1227,8 +1325,8 @@ theorem closeEval_real_stepDealerResolve {n : ℕ} {F G : Type} [Field F] [Finty
         dsimp only
         split_ifs
         · erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-            runFrom_queryParty dealer codec κ C hd, pure_bind, liftParty_pure,
-            Machine.runFrom_pure]; rfl
+            runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hd,
+            pure_bind, liftParty_pure, Machine.runFrom_pure]; rfl
         · erw [liftParty_pure, Machine.runFrom_pure]; rfl
 
 /-- Closed evaluation of `stepFinishDeal i`. -/
@@ -1241,16 +1339,18 @@ theorem closeEval_real_stepFinishDeal {n : ℕ} {F G : Type} [Field F] [Fintype 
       (.inr (.inr (.inl (.stepFinishDeal i))))).run (stH, stN)) =
       PMF.pure (.inr (.inl .ack),
         if i ∈ C then (stH, stN) else stepFinishDealPure dealer params g codec i stH stN) := by
-  refine closeEval_real_hybridNet dealer params g codec κ C (.stepFinishDeal i) stH stN .ack _ ?_
-  dsimp only [vssHybrid, StateT.run, handleStepFinishDeal, stepFinishDealPure]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  · by_cases hdone : (stH.dealOut i).isSome
+  refine closeEval_real_partyNet dealer params g codec κ C i (.stepFinishDeal i) stH stN _
+    (fun hi => ?_) (fun hi => ?_)
+  · dsimp only [vssHybrid, StateT.run, handleStepFinishDeal]; simp only [hi]
+    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  · dsimp only [vssHybrid, StateT.run, handleStepFinishDeal, stepFinishDealPure]
+    by_cases hdone : (stH.dealOut i).isSome
     · simp only [hi, hdone, ↓reduceIte]
       erw [liftParty_pure, Machine.runFrom_pure]; rfl
     · simp only [hi, hdone, Bool.false_eq_true, ↓reduceIte]
       erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-        runFrom_queryParty dealer codec κ C hi, pure_bind]
+        runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+        pure_bind]
       rcases hrc : (stN.onInput dealer codec i .pollCommit).1 with
         _ | ⟨⟨_ | ⟨C_vec⟩⟩ | _ | _ | _ | _⟩ <;>
         try (erw [liftParty_pure, Machine.runFrom_pure]; rfl)
@@ -1272,8 +1372,8 @@ theorem closeEval_real_stepFinishDeal {n : ℕ} {F G : Type} [Field F] [Fintype 
         split_ifs
         · erw [liftParty_pure, Machine.runFrom_pure]; rfl
         · erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-            runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_pure,
-            Machine.runFrom_pure]; rfl
+            runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+            pure_bind, liftParty_pure, Machine.runFrom_pure]; rfl
 
 /-- Closed evaluation of `stepOpen i`. -/
 theorem closeEval_real_stepOpen {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1284,11 +1384,12 @@ theorem closeEval_real_stepOpen {n : ℕ} {F G : Type} [Field F] [Fintype F] [Ad
       (.inr (.inr (.inl (.stepOpen i))))).run (stH, stN)) =
       PMF.pure (.inr (.inl .ack),
         if i ∈ C then (stH, stN) else stepOpenPure dealer params codec i stH stN) := by
-  refine closeEval_real_hybridNet dealer params g codec κ C (.stepOpen i) stH stN .ack _ ?_
-  dsimp only [vssHybrid, StateT.run, stepOpenPure]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  · simp only [hi, decide_false, Bool.false_or, ↓reduceIte]
+  refine closeEval_real_partyNet dealer params g codec κ C i (.stepOpen i) stH stN _
+    (fun hi => ?_) (fun hi => ?_)
+  · dsimp only [vssHybrid, StateT.run]; simp only [hi]
+    erw [liftParty_pure, Machine.runFrom_pure]; rfl
+  · dsimp only [vssHybrid, StateT.run, stepOpenPure]
+    simp only [hi, decide_false, Bool.false_or]
     by_cases hskip : !stH.openReq i || stH.openSent i
     · simp only [hskip, ↓reduceIte]
       erw [liftParty_pure, Machine.runFrom_pure]; rfl
@@ -1299,8 +1400,8 @@ theorem closeEval_real_stepOpen {n : ℕ} {F G : Type} [Field F] [Fintype F] [Ad
         | none => erw [liftParty_pure, Machine.runFrom_pure]; rfl
         | some σ =>
           erw [liftParty_bind, liftParty_query, Machine.runFrom_bind,
-            runFrom_queryParty dealer codec κ C hi, pure_bind, liftParty_pure,
-            Machine.runFrom_pure]
+            runFrom_corruptRouter_toProtocol_queryParty_pure _ κ C _ (fun _ _ _ => rfl) hi,
+            pure_bind, liftParty_pure, Machine.runFrom_pure]
           rfl
       · simp only [hdeal, ↓reduceIte]
         erw [liftParty_pure, Machine.runFrom_pure]; rfl
@@ -1314,29 +1415,50 @@ theorem closeEval_real_stepFinishOpen {n : ℕ} {F G : Type} [Field F] [Fintype 
       (.inr (.inr (.inl (.stepFinishOpen i))))).run (stH, stN)) =
       PMF.pure (.inr (.inl .ack),
         if i ∈ C then (stH, stN) else stepFinishOpenPure params g i stH stN) := by
-  refine closeEval_real_hybridNet dealer params g codec κ C (.stepFinishOpen i) stH stN .ack _ ?_
-  dsimp only [vssHybrid, StateT.run, stepFinishOpenPure]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-  · simp only [hi, decide_false, Bool.false_or, ↓reduceIte]
+  refine closeEval_real_partyNet dealer params g codec κ C i (.stepFinishOpen i) stH stN _
+    (fun hi => ?_) (fun hi => ?_)
+  · dsimp only [vssHybrid, StateT.run]
+    simp only [hi]
+    erw [liftParty_pure, Machine.runFrom_pure]
+    rfl
+  · dsimp only [vssHybrid, StateT.run, stepFinishOpenPure]
+    simp only [hi, decide_false, Bool.false_or]
     by_cases hskip : !stH.openReq i || (stH.openOut i).isSome
     · simp only [hskip, ↓reduceIte]
-      erw [liftParty_pure, Machine.runFrom_pure]; rfl
+      erw [liftParty_pure, Machine.runFrom_pure]
+      rfl
     · simp only [hskip]
-      cases stH.dealOut i <;> try (erw [liftParty_pure, Machine.runFrom_pure]; rfl)
-      case some b =>
-        cases b <;> try (erw [liftParty_pure, Machine.runFrom_pure]; rfl)
-        cases stH.dealCommit i <;> try (erw [liftParty_pure, Machine.runFrom_pure]; rfl)
-        case some C_vec =>
-          erw [liftParty_bind, Machine.runFrom_bind,
-            runFrom_liftParty_pollOpenSharesProg dealer codec κ C hi, pure_bind]
-          have hpo : (fun j => if j ∈ List.finRange n ∧ i ∈ (stN.openBcast j).delivered then
-              (stN.openBcast j).outcome.getD none else none) = pollOpenMap i stN := by
-            ext j; simp [pollOpenMap]
-          rw [hpo]
-          cases hrec : reconstructFromOpens params g C_vec (pollOpenMap i stN) with
-          | none => simp only [hrec]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
-          | some v => simp only [hrec]; erw [liftParty_pure, Machine.runFrom_pure]; rfl
+      cases stH.dealOut i with
+      | none =>
+        erw [liftParty_pure, Machine.runFrom_pure]
+        rfl
+      | some b =>
+        cases b with
+        | false =>
+          erw [liftParty_pure, Machine.runFrom_pure]
+          rfl
+        | true =>
+          cases stH.dealCommit i with
+          | none =>
+            erw [liftParty_pure, Machine.runFrom_pure]
+            rfl
+          | some C_vec =>
+            erw [liftParty_bind, Machine.runFrom_bind,
+              runFrom_liftParty_pollOpenSharesProg dealer codec κ C hi, pure_bind]
+            have hpo : (fun j => if j ∈ List.finRange n ∧ i ∈ (stN.openBcast j).delivered then
+                (stN.openBcast j).outcome.getD none else none) = pollOpenMap i stN := by
+              ext j
+              simp [pollOpenMap]
+            rw [hpo]
+            cases hrec : reconstructFromOpens params g C_vec (pollOpenMap i stN) with
+            | none =>
+              simp only [hrec]
+              erw [liftParty_pure, Machine.runFrom_pure]
+              rfl
+            | some v =>
+              simp only [hrec]
+              erw [liftParty_pure, Machine.runFrom_pure]
+              rfl
 
 /-- Closed evaluation of a direct `fvssNet` routed-network query. -/
 theorem closeEval_real_subNet {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddCommGroup G]
@@ -1348,24 +1470,9 @@ theorem closeEval_real_subNet {n : ℕ} {F G : Type} [Field F] [Fintype F] [AddC
       (.inr (.inr (.inr subQ)))).run (stH, stN)) =
       PMF.pure (.inr (.inr (stN.stepRouted dealer codec C subQ).1),
         (stH, (stN.stepRouted dealer codec C subQ).2)) := by
-  set P := corruptRouter C ((fvssNet n dealer F G params.threshold codec).toProtocol κ C)
-  have hq : P.runFrom (queryAdv subQ) stN = pure (stN.stepRouted dealer codec C subQ) := by
-    erw [Machine.runFrom_query]
-    rcases subQ with ⟨i, sx⟩ | bq
-    · by_cases hi : i ∈ C
-      · erw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-        simp only [fvssNet, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-          VSSNetState.stepRouted, routedPure_inl, hi, ↓reduceIte]; rfl
-      · erw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-        simp only [VSSNetState.stepRouted, routedPure_inl, hi, ↓reduceIte]; rfl
-    · erw [corruptRouter_handle_inr_inr]
-      simp only [fvssNet, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-        VSSNetState.stepRouted, routedPure_inr]; rfl
-  erw [closeEval_corruptRouter_inr_inr]
-  change (Machine.closeEval (Equiv.prodAssoc _ _ _ <$> P.runFrom
-    ((StateT.lift (Sum.inr <$> queryAdv subQ)).run stH) stN)).map _ = _
-  erw [StateT.run_lift, bind_pure_comp, Functor.map_map, Machine.runFrom_map, hq, map_pure,
-    Machine.closeEval_pure, PMF.pure_map]; rfl
+  dsimp only [vssProtocol]
+  exact closeEval_corruptRouter_compose_subNet_routedPure (vssHybrid n dealer F G params g codec)
+    (fvssNet n dealer F G params.threshold codec) κ C _ _ (fun _ _ _ => rfl) (fun _ _ => rfl)
+    subQ stH stN
 
 end Cslib.Crypto.Protocols.UC.UCVSS
-

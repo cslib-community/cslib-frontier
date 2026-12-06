@@ -24,12 +24,15 @@ group `(23, 11, 2)` (`n = 3, t = 1`, `dealer = 0`):
 2. **Complaint detection & resolution validation (`hasComplaint`, `validResMap`):** concrete
    acceptance of valid resolution shares and rejection of tampered (`+ 1`) or missing shares via
    `schnorrGroups.smul_generator_injective`.
-3. **Honest-dealer trace with corrupt complaint (`C = {2}`) & negative protocol boundaries:** checks
-   dealer commit/share emission, honest share verification (`stepPartyCheckPure`), corrupt
-   party-`2` complaint routing (`VSSNetState.stepRouted`), dealer resolution
-   (`stepDealerResolvePure`), honest `.dealt` finalization (`stepFinishDealPure`), non-dealer
-   write rejection on `fvssNet`, premature check/open no-ops, corrupt-dealer commit-abort, and
-   invalid-resolution abort (`finishDealOfReplies`).
+3. **Honest-dealer trace, bad-share complaint, open/reconstruction threshold, & negative
+   boundaries:** checks dealer commit/share emission, honest share verification
+   (`stepPartyCheckPure`), bad-share complaint emission (`bad_share_triggers_complaint`),
+   corrupt party-`2` complaint routing (`VSSNetState.stepRouted`), dealer resolution
+   (`stepDealerResolvePure`), honest `.dealt` finalization (`stepFinishDealPure`), opening and
+   threshold reconstruction filtering tampered shares
+   (`open_reconstruction_threshold_and_verified_filter`), non-dealer write rejection on `fvssNet`,
+   premature check/open no-ops, corrupt-dealer commit-abort, and invalid-resolution abort
+   (`finishDealOfReplies`).
 -/
 
 set_option linter.privateModule false
@@ -61,8 +64,17 @@ private noncomputable def params23 : Shamir.Params Q23 (Fin 3) where
     fin_cases i <;> fin_cases j <;> first | rfl | exact absurd h (by decide)
   point_nonzero i := by fin_cases i <;> decide
 
-private def codec23 : ShareCodec Q23 :=
-  ShareCodec.ofZMod (schnorrGroups.order d23)
+/-- Concrete unary-length (`< 11`) `ShareCodec` on `Q23 = ZMod 11` for test isolation. -/
+private def codec23 : ShareCodec Q23 where
+  enc x := List.replicate x.val true
+  dec w := if h : w.all id ∧ w.length < schnorrGroups.order d23 then
+    some (w.length : Q23) else none
+  dec_enc x := by
+    have hall : (List.replicate x.val true).all id = true := by simp [List.all_replicate]
+    have hlt : (List.replicate x.val true).length < schnorrGroups.order d23 := by
+      simpa using ZMod.val_lt x
+    rw [dite_eq_left_of_eq_true (eq_true ⟨hall, hlt⟩)]
+    simp
 
 private theorem codec23_concrete_and_malformed :
     codec23.enc (0 : Q23) = [] ∧
@@ -83,6 +95,22 @@ private theorem hasComplaint_concrete :
       hasComplaint (Function.update (fun _ : Fin 3 => some false) 2 (some true)) = true :=
   ⟨rfl, rfl⟩
 
+private theorem not_verifyShare_succ (r : Shamir.Randomness params23) (s : Q23) (j : Fin 3) :
+    ¬ Shamir.Feldman.verifyShare params23 g23 (Shamir.Feldman.commit params23 g23 r s) j
+      (Shamir.share params23 r s j + 1) := by
+  intro hv
+  have hgood := Shamir.Feldman.verifyShare_commit params23 g23 r s j
+  have hsm : (Shamir.share params23 r s j + 1) • g23 = (Shamir.share params23 r s j) • g23 :=
+    hv.trans hgood.symm
+  have heq := schnorrGroups.smul_generator_injective d23 hsm
+  simp at heq
+
+private theorem validResMap_bad1_false (r : Shamir.Randomness params23) (s : Q23) :
+    validResMap params23 g23 (Shamir.Feldman.commit params23 g23 r s)
+      (Function.update (fun _ => some false) 1 (some true))
+      (fun j => if j = 1 then some (Shamir.share params23 r s 1 + 1) else none) = false := by
+  simp [validResMap, List.finRange, not_verifyShare_succ r s 1]
+
 private theorem validResMap_d23_accepts_good_and_rejects_tampered :
     let r : Shamir.Randomness params23 := fun _ => 3
     let C_vec := Shamir.Feldman.commit params23 g23 r (4 : Q23)
@@ -98,20 +126,26 @@ private theorem validResMap_d23_accepts_good_and_rejects_tampered :
   intro r C_vec compl goodRes badRes missingRes
   have hgood : Shamir.Feldman.verifyShare params23 g23 C_vec 1 (Shamir.share params23 r 4 1) :=
     Shamir.Feldman.verifyShare_commit params23 g23 r 4 1
-  have hbad : ¬ Shamir.Feldman.verifyShare params23 g23 C_vec 1
-      (Shamir.share params23 r 4 1 + 1) := by
-    intro hv
-    have hsm : (Shamir.share params23 r 4 1 + 1) • g23 = (Shamir.share params23 r 4 1) • g23 :=
-      hv.trans hgood.symm
-    have heq := schnorrGroups.smul_generator_injective d23 hsm
-    simp at heq
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, validResMap_bad1_false r 4, ?_⟩
   · rw [validResMap, List.all_eq_true]; intro j _
     fin_cases j <;> simp [compl, goodRes, hgood]
-  · simp [validResMap, List.finRange, compl, badRes, hbad]
   · simp [validResMap, List.finRange, compl, missingRes]
 
 /-! ### 3. Honest-dealer trace with corrupt complaint (`C = {2}`) and negative boundaries -/
+
+private theorem stepRouted_inl {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (C : Finset (Fin n)) (i : Fin n) (x : VSSSubIn n F G t)
+    (stN : VSSNetState n F G t) :
+    stN.stepRouted dealer codec C (.inl (i, x)) =
+      if i ∈ C then (.inl (stN.onInput dealer codec i x).1, (stN.onInput dealer codec i x).2)
+      else (.inl none, stN) :=
+  routedPure_inl C _ _ i x stN
+
+private theorem stepRouted_inr {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
+    (codec : ShareCodec F) (C : Finset (Fin n)) (b : VSSNetBackQ n F G t)
+    (stN : VSSNetState n F G t) :
+    stN.stepRouted dealer codec C (.inr b) =
+      (.inr (stN.onBackdoor b).1, (stN.onBackdoor b).2) := rfl
 
 private theorem honest_dealer_step1 (κ : ℕ) :
     let C : Finset (Fin 3) := {2}
@@ -221,6 +255,144 @@ private theorem negative_protocol_and_subroutine_boundaries (κ : ℕ) :
     VSSNetState.onInput, VSSNetState.onBackdoor, BroadcastState.onInput,
     BroadcastState.onBackdoor, Option.map, VSSHybridState.partyView, stN0, VSSNetState.init]
 
+private theorem bad_share_triggers_complaint (κ : ℕ) :
+    let C : Finset (Fin 3) := {0}
+    let r : Shamir.Randomness params23 := fun _ => 3
+    let C_vec := Shamir.Feldman.commit params23 g23 r (4 : Q23)
+    let badShare := Shamir.share params23 r 4 1 + 1
+    let st0 : VSSHybridState 3 Q23 G23 params23 := {}
+    let stN0 := VSSNetState.init 3 0 Q23 G23 params23.threshold κ C
+    let stN1 := (stN0.stepRouted 0 codec23 C (.inr (.commitB (.corruptBroadcast (some C_vec))))).2
+    let stN2 := (stN1.stepRouted 0 codec23 C (.inr (.commitB (.deliver 1)))).2
+    let stN3 := (stN2.stepRouted 0 codec23 C (.inl (0, .sendShare 1 (codec23.enc badShare)))).2
+    let stN4 := (stN3.stepRouted 0 codec23 C (.inr (.shareB 1 .arm))).2
+    let stN5 := (stN4.stepRouted 0 codec23 C (.inl (0, .flushShare 1))).2
+    let stN6 := (stN5.stepRouted 0 codec23 C (.inr (.shareB 1 .deliver))).2
+    let p7 := stepPartyCheckPure 0 params23 g23 codec23 1 st0 stN6
+    p7.1.checked 1 = true ∧
+      p7.1.partyShare 1 = none ∧
+      (p7.2.complainBcast 1).submitted = some true := by
+  intro C r C_vec badShare st0 stN0 stN1 stN2 stN3 stN4 stN5 stN6 p7
+  have hbad : ¬Shamir.Feldman.verifyShare params23 g23 C_vec 1 badShare :=
+    not_verifyShare_succ r 4 1
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp [p7, stepPartyCheckPure, st0, stN6, stN5, stN4, stN3, stN2, stN1, stN0, VSSNetState.init,
+      stepRouted_inl, stepRouted_inr, VSSNetState.onInput, VSSNetState.onBackdoor,
+      BroadcastState.onInput, BroadcastState.onBackdoor, SmtState.input, SmtState.backdoor,
+      shareDom, codec23.dec_enc, C, hbad, Option.isNone, Option.map]
+
+private theorem reconstructFromOpens_one_good_one_bad (r : Shamir.Randomness params23) (s : Q23) :
+    let C_vec := Shamir.Feldman.commit params23 g23 r s
+    let f₁ : Fin 3 → Option Q23 := fun j =>
+      if j = 0 then some (Shamir.share params23 r s 0)
+      else if j = 2 then some (Shamir.share params23 r s 2 + 1)
+      else none
+    reconstructFromOpens params23 g23 C_vec f₁ = none := by
+  intro C_vec f₁
+  have hbad2 :
+      ¬Shamir.Feldman.verifyShare params23 g23 C_vec 2 (Shamir.share params23 r s 2 + 1) :=
+    not_verifyShare_succ r s 2
+  dsimp only [reconstructFromOpens]
+  split_ifs with hcard1
+  · exfalso
+    refine absurd (hcard1.trans (Finset.card_le_card (t := ({0} : Finset (Fin 3))) ?_)) (by
+      simp [params23])
+    intro j hj
+    replace hj := (Finset.mem_filter.mp hj).2
+    fin_cases j
+    · simp
+    · simp [f₁] at hj
+    · simp [f₁, hbad2] at hj
+  · rfl
+
+private theorem reconstructFromOpens_two_good_one_bad (r : Shamir.Randomness params23) (s : Q23) :
+    let C_vec := Shamir.Feldman.commit params23 g23 r s
+    let f₂ : Fin 3 → Option Q23 := fun j =>
+      if j = 2 then some (Shamir.share params23 r s 2 + 1) else some (Shamir.share params23 r s j)
+    reconstructFromOpens params23 g23 C_vec f₂ = some s := by
+  intro C_vec f₂
+  have hver0 : Shamir.Feldman.verifyShare params23 g23 C_vec 0 (Shamir.share params23 r s 0) :=
+    Shamir.Feldman.verifyShare_commit params23 g23 r s 0
+  have hver1 : Shamir.Feldman.verifyShare params23 g23 C_vec 1 (Shamir.share params23 r s 1) :=
+    Shamir.Feldman.verifyShare_commit params23 g23 r s 1
+  dsimp only [reconstructFromOpens]
+  split_ifs with hcard2
+  · congr 1
+    refine schnorrGroups.smul_generator_injective d23
+      ((Shamir.Feldman.reconstruct_smul_eq_commit_zero_of_verified params23 g23 C_vec hcard2 _
+        ?_).trans (Shamir.Feldman.commit_zero params23 g23 r s))
+    rintro ⟨j, hj⟩
+    have hj' := (Finset.mem_filter.mp hj).2
+    cases hfj : f₂ j with
+    | none => simp [hfj] at hj'
+    | some σ =>
+      rw [hfj] at hj'
+      dsimp only at hj' ⊢
+      split_ifs at hj' ⊢ with hok
+      · exact hok
+      · simp at hj'
+  · exfalso
+    refine hcard2 (le_trans (by simp [params23])
+      (Finset.card_le_card (s := ({0, 1} : Finset (Fin 3))) ?_))
+    intro j hj
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hj
+    rcases hj with rfl | rfl
+    · simp [Finset.mem_filter, f₂, hver0]
+    · simp [Finset.mem_filter, f₂, hver1]
+
+private theorem open_reconstruction_threshold_and_verified_filter (κ : ℕ) :
+    let C : Finset (Fin 3) := {2}
+    let r : Shamir.Randomness params23 := fun _ => 3
+    let C_vec := Shamir.Feldman.commit params23 g23 r (4 : Q23)
+    let stH : VSSHybridState 3 Q23 G23 params23 :=
+      { dealOut := fun j => if j = 2 then none else some true
+        dealCommit := fun _ => some C_vec
+        partyShare := fun j => some (Shamir.share params23 r 4 j)
+        openReq := fun _ => true }
+    let stN0 := VSSNetState.init 3 0 Q23 G23 1 κ C
+    let p0 := stepOpenPure 0 params23 codec23 0 stH stN0
+    let p1 := stepOpenPure 0 params23 codec23 1 p0.1 p0.2
+    let stN1 := (p1.2.stepRouted 0 codec23 C (.inr (.openB 0 .finalize))).2
+    let stN2 := (stN1.stepRouted 0 codec23 C (.inr (.openB 0 (.deliver 1)))).2
+    let stN3 := (stN2.stepRouted 0 codec23 C
+      (.inr (.openB 2 (.corruptBroadcast (some (Shamir.share params23 r 4 2 + 1)))))).2
+    let stN4 := (stN3.stepRouted 0 codec23 C (.inr (.openB 2 (.deliver 1)))).2
+    let pOne := stepFinishOpenPure params23 g23 1 p1.1 stN4
+    let stN5 := (stN4.stepRouted 0 codec23 C (.inr (.openB 1 .finalize))).2
+    let stN6 := (stN5.stepRouted 0 codec23 C (.inr (.openB 1 (.deliver 1)))).2
+    let pTwo := stepFinishOpenPure params23 g23 1 p1.1 stN6
+    p0.1.openSent 0 = true ∧
+      p1.1.openSent 1 = true ∧
+      pOne.1.openOut 1 = none ∧
+      pOne.1.partyView 1 = some .dealt ∧
+      pTwo.1.openOut 1 = some 4 ∧
+      pTwo.1.partyView 1 = some (.reconstructed 4) := by
+  intro C r C_vec stH stN0 p0 p1 stN1 stN2 stN3 stN4 pOne stN5 stN6 pTwo
+  have hpoll4 : pollOpenMap 1 stN4 = fun j =>
+      if j = 0 then some (Shamir.share params23 r 4 0)
+      else if j = 2 then some (Shamir.share params23 r 4 2 + 1)
+      else none := by
+    ext j; fin_cases j <;>
+      simp [pollOpenMap, stN4, stN3, stN2, stN1, p1, p0, stepOpenPure, stH, stN0,
+        VSSNetState.init, VSSNetState.stepRouted, routedPure, routeNet, VSSNetState.onInput,
+        VSSNetState.onBackdoor, BroadcastState.onInput, BroadcastState.onBackdoor, Option.isNone,
+        Option.map, C]
+  have hpoll6 : pollOpenMap 1 stN6 = fun j =>
+      if j = 2 then some (Shamir.share params23 r 4 2 + 1)
+      else some (Shamir.share params23 r 4 j) := by
+    ext j; fin_cases j <;>
+      simp [pollOpenMap, stN6, stN5, stN4, stN3, stN2, stN1, p1, p0, stepOpenPure, stH, stN0,
+        VSSNetState.init, VSSNetState.stepRouted, routedPure, routeNet, VSSNetState.onInput,
+        VSSNetState.onBackdoor, BroadcastState.onInput, BroadcastState.onBackdoor, Option.isNone,
+        Option.map, C]
+  have hrecOne : reconstructFromOpens params23 g23 C_vec (pollOpenMap 1 stN4) = none := by
+    rw [hpoll4]; exact reconstructFromOpens_one_good_one_bad r 4
+  have hrecTwo : reconstructFromOpens params23 g23 C_vec (pollOpenMap 1 stN6) = some 4 := by
+    rw [hpoll6]; exact reconstructFromOpens_two_good_one_bad r 4
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [pOne, pTwo, stepFinishOpenPure, p1, p0, stepOpenPure, stH, hrecOne, hrecTwo,
+      VSSHybridState.partyView]
+
 private theorem invalid_resolution_forces_abort :
     let r : Shamir.Randomness params23 := fun _ => 3
     let C_vec := Shamir.Feldman.commit params23 g23 r (4 : Q23)
@@ -232,16 +404,7 @@ private theorem invalid_resolution_forces_abort :
       (some (.resolveOut (.delivered (some badRes))))
     st1.dealOut 1 = some false ∧ st1.partyView 1 = some .aborted := by
   intro r C_vec compl badRes st0 st1
-  have hbad : ¬ Shamir.Feldman.verifyShare params23 g23 C_vec 1
-      (Shamir.share params23 r 4 1 + 1) := by
-    intro hv
-    have hgood := Shamir.Feldman.verifyShare_commit params23 g23 r 4 1
-    have hsm : (Shamir.share params23 r 4 1 + 1) • g23 = (Shamir.share params23 r 4 1) • g23 :=
-      hv.trans hgood.symm
-    have heq := schnorrGroups.smul_generator_injective d23 hsm
-    simp at heq
-  have hval : validResMap params23 g23 C_vec compl badRes = false := by
-    simp [validResMap, List.finRange, compl, badRes, hbad]
+  have hval : validResMap params23 g23 C_vec compl badRes = false := validResMap_bad1_false r 4
   refine ⟨?_, ?_⟩ <;> simp [st1, st0, finishDealOfReplies, hval, VSSHybridState.partyView]
 
 end CslibFrontierTests.Crypto.UCVSS
