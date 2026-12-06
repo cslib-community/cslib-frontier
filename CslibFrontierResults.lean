@@ -210,6 +210,7 @@ import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.QuantumRaz
+import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
