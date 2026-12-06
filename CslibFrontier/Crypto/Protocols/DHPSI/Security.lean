@@ -4380,9 +4380,12 @@ private theorem dhpsiSpec_poly_bounds (F : DecodablePrimeOrderGroupFamily) {V : 
       (ComputableInPolyTime.snd encUnary F.encDesc)).length_le
   obtain ⟨c_b, k_b, hlen_b⟩ := spec.hbuild_poly.isPPTOn.length_le
   obtain ⟨c_g, k_g, hqg⟩ := spec.henv.2.query_bounds
-  let D_max (n : ℕ) := c_d * (n + 1) ^ k_d; let L_in (n : ℕ) := 2 * n + 2 + D_max n
-  let q1 (n : ℕ) := c₁ * (L_in n + 1) ^ k₁; let L_c (n : ℕ) := c_c * (L_in n + 1) ^ k_c
-  let Q (n : ℕ) := q1 n + L_c n + 1; let L_k (n : ℕ) := c_k * (L_c n + 1) ^ k_k
+  let D_max (n : ℕ) := c_d * (n + 1) ^ k_d
+  let L_in (n : ℕ) := 2 * n + 2 + D_max n
+  let q1 (n : ℕ) := c₁ * (L_in n + 1) ^ k₁
+  let L_c (n : ℕ) := c_c * (L_in n + 1) ^ k_c
+  let Q (n : ℕ) := q1 n + L_c n + 1
+  let L_k (n : ℕ) := c_k * (L_c n + 1) ^ k_k
   let L_l (n : ℕ) := c_l * (L_in n + 1) ^ k_l
   let H_max (n : ℕ) := F.exists_length_encode_le.choose *
     (D_max n + 1) ^ F.exists_length_encode_le.choose_spec.choose
@@ -4393,7 +4396,9 @@ private theorem dhpsiSpec_poly_bounds (F : DecodablePrimeOrderGroupFamily) {V : 
   let q_g (n : ℕ) := c_g * (c_b * (B_max n + 1) ^ k_b + 1) ^ k_g
   have hLin_le : ∀ n, ∀ d ∈ (setup n).support,
       (encDHPSISetupInput F.encDesc (n, d)).length ≤ L_in n := fun n d hd => by
-    have hdl := hd_bound n d hd; dsimp [encDHPSISetupInput, L_in, D_max]; enc_len
+    have hdl := hd_bound n d hd
+    dsimp [encDHPSISetupInput, L_in, D_max]
+    enc_len
   have hq1_bound : ∀ n, ∀ d ∈ (setup n).support,
       (dhpsiSpecStage1 F spec n d).IsQueryBounded (q1 n) := fun n d hd => (hqb1 (n, d)).1.mono
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (hLin_le n d hd) 1) _))
@@ -4405,11 +4410,23 @@ private theorem dhpsiSpec_poly_bounds (F : DecodablePrimeOrderGroupFamily) {V : 
     (hlen_c (n, d) _ o s (mem_support_runWith_dhpsiSpecStage1 o s hm).choose ch
       (mem_support_runWith_dhpsiSpecStage1 o s hm).choose_spec).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (hLin_le n d hd) 1) _))
-  refine ⟨Q, q1, L_c, q_g, fun n => by dsimp [Q]; omega,
+  refine ⟨Q, q1, L_c, q_g,
+    fun n => by
+      dsimp [Q]
+      omega,
     computableInPolyTime_dhpsiPoly c₁ k₁ c_c k_c c_d k_d,
-    by dsimp [Q, q1, L_c, L_in, D_max]; fun_prop, by dsimp [q1, L_in, D_max]; fun_prop,
-    by dsimp [L_c, L_in, D_max]; fun_prop,
-    by dsimp [q_g, B_max, K_ent, R_ent, H_max, L_l, L_k, L_c, L_in, D_max]; fun_prop,
+    by
+      dsimp [Q, q1, L_c, L_in, D_max]
+      fun_prop,
+    by
+      dsimp [q1, L_in, D_max]
+      fun_prop,
+    by
+      dsimp [L_c, L_in, D_max]
+      fun_prop,
+    by
+      dsimp [q_g, B_max, K_ent, R_ent, H_max, L_l, L_k, L_c, L_in, D_max]
+      fun_prop,
     hq1_bound, fun n d hd _ o s _ ch _ hm =>
       (spec.hrand_len ch).trans (hc_bound n d hd o s _ ch _ hm),
     fun n d hd ⟨⟨ch, _⟩, st₁⟩ hm₁ _ _ hm₂ => by
@@ -4417,7 +4434,9 @@ private theorem dhpsiSpec_poly_bounds (F : DecodablePrimeOrderGroupFamily) {V : 
       have h2 := runWith_dhpsiROOracle_length_le F d (spec.hrand_canon ch ▸
         dhpsiQueryHashes_isQueryBounded (dhpsiHashLen F d) (spec.randQueries ch)) st₁ hm₂
       have h3 := (spec.hrand_len ch).trans (hc_bound n d hd _ [] st₁ ch _ hm₁)
-      change st₁.length ≤ 0 + q1 n at h1; dsimp [Q]; omega,
+      change st₁.length ≤ 0 + q1 n at h1
+      dsimp [Q]
+      omega,
     fun n d hd u v w idx ch hK st₁ hm₁ localExp hloc st₂ _ randWords hrw => by
       have hhl := Nat.mul_le_mul_left F.exists_length_encode_le.choose (Nat.pow_le_pow_left
         (Nat.add_le_add_right (hd_bound n d hd) 1) F.exists_length_encode_le.choose_spec.choose)
@@ -5699,10 +5718,10 @@ private theorem dhpsiClient2RealNoCol_advantage_uniformβ_le
   rw [runWith_dhpsiServerRound2Word_bind]
   simp only [dhpsiDoubleBlindWords_zmod_val, dhpsiBlindWords_zmod_val]
 
-private theorem dhpsiClient2BuildGuessInput_eq_real (_Z : DHPSIEnvironment F.Desc DHPSIClientView2)
+private theorem dhpsiClient2BuildGuessInput_eq_real
     (n : ℕ) (d : F.Desc) (a : ZMod (F.order d)) (ch : DHPSIChoice) (α : ℕ)
     {hA : List (List Bool × List Bool)} {st₁ st₂ : List ((Unit × List Bool) × List Bool)}
-    (_hinv₁ : dhpsiROInv F d st₁) (hAfst : hA.map Prod.fst = dhpsiCanonWords ch.clientSet)
+    (hAfst : hA.map Prod.fst = dhpsiCanonWords ch.clientSet)
     (hAmem : ∀ p ∈ hA, (((), p.1), p.2) ∈ st₁)
     (hinv₂ : dhpsiROInv F d st₂) (hsub : ∀ e ∈ st₁, e ∈ st₂) :
     let keepEntries := hA.map fun p =>
@@ -5774,7 +5793,7 @@ private theorem dhpsiClient2RealUniformβD_eq_hybrid_top
   rw [hfilter, ← pmf_bind_snd]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ps, st₂⟩ hm₂ => ?_
   obtain ⟨hinv₂, hsub, -, -⟩ := dhpsiQueryHashes_support_spec F d _ hinv₁ hm₂
-  rw [dhpsiClient2BuildGuessInput_eq_real F Z n d a ch α hinv₁ hAfst hAmem hinv₂ hsub]
+  rw [dhpsiClient2BuildGuessInput_eq_real F n d a ch α hAfst hAmem hinv₂ hsub]
 
 private noncomputable def dhpsiClient2IdealUniformβD
     (Z : DHPSIEnvironment F.Desc DHPSIClientView2) (n : ℕ) (d : F.Desc) : Game := do
@@ -6418,10 +6437,10 @@ private theorem dhpsiServer3RealNoCol_advantage_uniformα_le
   dsimp only
   simp only [dhpsiClientRound3Word, dhpsiDoubleBlindWords_zmod_val, dhpsiBlindWords_zmod_val]
 
-private theorem dhpsiServer3BuildGuessInput_eq_real (_Z : DHPSIEnvironment F.Desc DHPSIServerView3)
+private theorem dhpsiServer3BuildGuessInput_eq_real
     (n : ℕ) (d : F.Desc) (a : ZMod (F.order d)) (ch : DHPSIChoice) (β : ℕ)
     {hB : List (List Bool × List Bool)} {st₁ st₂ : List ((Unit × List Bool) × List Bool)}
-    (_hinv₁ : dhpsiROInv F d st₁) (hBfst : hB.map Prod.fst = dhpsiCanonWords ch.serverSet)
+    (hBfst : hB.map Prod.fst = dhpsiCanonWords ch.serverSet)
     (hBmem : ∀ p ∈ hB, (((), p.1), p.2) ∈ st₁)
     (hinv₂ : dhpsiROInv F d st₂) (hsub : ∀ e ∈ st₁, e ∈ st₂) :
     let keepEntries := hB.map fun p =>
@@ -6521,7 +6540,7 @@ private theorem dhpsiServer3RealUniformαD_swap
   obtain ⟨hinv₂, hsub, -, -⟩ := dhpsiQueryHashes_support_spec F d _ hinv₁ hm₂
   refine congrArg (PMF.bind _) (funext fun β => ?_)
   dsimp only [k]
-  rw [dhpsiServer3BuildGuessInput_eq_real F Z n d a ch β hinv₁ hBfst hBmem hinv₂ hsub]
+  rw [dhpsiServer3BuildGuessInput_eq_real F n d a ch β hBfst hBmem hinv₂ hsub]
 
 private theorem dhpsiServer3RealUniformαD_eq_hybrid_top
     (Z : DHPSIEnvironment F.Desc DHPSIServerView3) (hZ : Z.IsPPT F.encDesc encDHPSIServerView3)

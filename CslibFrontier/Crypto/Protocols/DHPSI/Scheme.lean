@@ -90,9 +90,8 @@ time. Blinding keys are drawn as units modulo `F.order d` via `dhpsiSampleUnitEx
 * `Cslib.Crypto.Protocols.DHPSI.runWith_dhpsiClientRound1Word_det`,
   `Cslib.Crypto.Protocols.DHPSI.runWith_dhpsiServerRound2Word_det`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiClientFinalizeWord_eq_inter`,
-  `Cslib.Crypto.Protocols.DHPSI.dhpsiServerFinalizeWord_eq_inter`: realization and correctness
-  bridges to `DHPSI.clientRound1`, `DHPSI.serverRound2`, `DHPSI.clientOutput`, and
-  `DHPSI.serverOutput`.
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiServerFinalizeWord_eq_inter`: deterministic-RO execution
+  and correctness bridges to `DHPSI.clientRound1`, `DHPSI.clientOutput`, and `DHPSI.serverOutput`.
 -/
 
 public section
@@ -791,10 +790,11 @@ theorem runWith_dhpsiClientRound1Word_det {Store : Type} (d : F.Desc)
   simp only [PMF.pure_bind, PMF.map, List.map_map, Function.comp_def]
   exact congrArg PMF.pure (Prod.ext (dhpsiBlindWords_eq_canon_clientRound1 F d H α A) rfl)
 
-/-- Against any deterministic oracle `H`, `dhpsiServerRound2Word` realizes `DHPSI.serverRound2`. -/
+/-- Against any deterministic oracle `H`, `dhpsiServerRound2Word` deterministically computes the
+double-blinded client words and blinded server hashes. -/
 theorem runWith_dhpsiServerRound2Word_det {Store : Type} (d : F.Desc)
-    (H : List Bool → F.Carrier d) (β : (ZMod (F.order d))ˣ) (S : Finset (F.Carrier d))
-    (msg₁ B : List (List Bool)) (_hmsg : msg₁.toFinset = S.image (F.encode d))
+    (H : List Bool → F.Carrier d) (β : (ZMod (F.order d))ˣ)
+    (msg₁ B : List (List Bool))
     (limit : ℕ) (hlim : ∀ y ∈ B, (F.encode d (H y)).length ≤ limit) (s : Store) :
     ProbOracleComp.runWith
       (fun q : Unit × List Bool => StateT.lift (PMF.pure (F.encode d (H q.2))))

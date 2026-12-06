@@ -88,19 +88,6 @@ private theorem toyH_noCrossCollision :
   · rfl
   · exact absurd (congrArg ZMod.val (hinj hxy)) (by decide)
 
-/-- Helper showing `dhpsiBlindWords` over `H`-hashed inputs encodes `clientRound1`. -/
-private theorem toyMsg1_toFinset :
-    (dhpsiBlindWords schnorrDecodableGroups d23
-      (toyAlpha : ZMod (schnorrDecodableGroups.order d23)).val
-      ((dhpsiCanonWords toyClientInput).map fun x =>
-        schnorrDecodableGroups.encode d23 (toyH x))).toFinset =
-      (clientRound1 toyH toyAlpha toyClientInput.toFinset).image
-        (schnorrDecodableGroups.encode d23) := by
-  refine (dhpsiBlindWords_toFinset_encode schnorrDecodableGroups d23 toyAlpha
-    (toyClientInput.toFinset.image toyH) _ ?_)
-  ext w
-  simp
-
 /-- Canonical sorting is idempotent. -/
 private theorem dhpsiCanonWords_idem (ws : List (List Bool)) :
     dhpsiCanonWords (dhpsiCanonWords ws) = dhpsiCanonWords ws :=
@@ -162,11 +149,10 @@ theorem concrete_roundtrip_server3 :
       PMF.pure (resp, ())) ∧
     dhpsiServerFinalizeWord schnorrDecodableGroups d23 β hB echoed₂ msg₁ = [[true, false]] := by
   refine ⟨?_, ?_⟩
-  · have hdet := runWith_dhpsiServerRound2Word_det schnorrDecodableGroups d23 toyH toyBeta
-      (clientRound1 toyH toyAlpha toyClientInput.toFinset) _ toyServerInput toyMsg1_toFinset
-      (dhpsiHashLen schnorrDecodableGroups d23)
-      (fun y _ => length_encode_le_dhpsiHashLen schnorrDecodableGroups d23 (toyH y)) ()
-    simpa only [List.map_map, Function.comp_def] using hdet
+  · simpa only [List.map_map, Function.comp_def] using
+      runWith_dhpsiServerRound2Word_det schnorrDecodableGroups d23 toyH toyBeta _ toyServerInput
+        (dhpsiHashLen schnorrDecodableGroups d23)
+        (fun y _ => length_encode_le_dhpsiHashLen schnorrDecodableGroups d23 (toyH y)) ()
   · have hfin := dhpsiServerFinalizeWord_eq_inter schnorrDecodableGroups d23 toyH toyAlpha toyBeta
       toyClientInput toyServerInput toyH_noCrossCollision
     have hcanon : dhpsiCanonInter toyClientInput toyServerInput = [[true, false]] := by decide
@@ -294,15 +280,6 @@ private theorem dhpsiCanonWords_false_true (r : List Bool) :
   have hne : false :: r ≠ true :: r := hlt.ne
   have hnt : true :: r ∉ [false :: r] := by simp [hne.symm]
   simp [dhpsiCanonWords, insertSortedBits, hnt, hle, hne]
-
-/-- Every sampled exponent of `dhpsiSampleUnitExp` is coprime to `F.order d`. -/
-private theorem coprime_of_mem_support_dhpsiSampleUnitExp
-    {F : DecodablePrimeOrderGroupFamily} {n : ℕ} {d : F.Desc} {α : ℕ}
-    (hα : α ∈ (ProbComp.eval (dhpsiSampleUnitExp F n d)).support) :
-    α.Coprime (F.order d) := by
-  simp only [dhpsiSampleUnitExp, ProbComp.eval_map, PMF.mem_support_map_iff] at hα
-  rcases hα with ⟨r, _, rfl⟩
-  exact coprime_unitOrOne (F.order d) (r % F.order d)
 
 /-- Reducing the exponent modulo `F.order d` preserves `dhpsiBlindWord`. -/
 private theorem dhpsiBlindWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : ℕ)
@@ -495,7 +472,8 @@ private theorem succProbability_real_server2Broken (n : ℕ) :
   simp only [PMF.mem_support_map_iff, hg, PMF.mem_support_pure_iff] at hb
   rcases hb with ⟨⟨res, _⟩, hres, rfl⟩
   cases hres
-  have hcop : α.Coprime 11 := coprime_of_mem_support_dhpsiSampleUnitExp hα
+  have hcop : α.Coprime 11 :=
+    coprime_of_mem_support_dhpsiSampleUnitExp schnorrDecodableGroups hα
   have hmodpos : 0 < α % 11 := Nat.pos_of_ne_zero fun h0 => by
     have hdvd : 11 ∣ α := Nat.dvd_of_mod_eq_zero h0
     have h11 : 11 ∣ 1 := hcop.symm.dvd_of_dvd_mul_left (dvd_mul_of_dvd_left hdvd 1)
