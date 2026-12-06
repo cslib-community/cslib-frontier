@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
-public import Mathlib.Data.Sym.Card
-public import Mathlib.LinearAlgebra.Matrix.Permutation
+public import Mathlib.Data.Fintype.Vector
 import Mathlib.Data.Fintype.Perm
+import Mathlib.LinearAlgebra.Matrix.Permutation
 
 /-!
 # Symmetric subspace of a tensor power
@@ -92,25 +92,32 @@ variable [DecidableEq ι]
 
 /-- Unitary permutation matrix acting on `(Fin k → ι)` by `(permMatrix π *ᵥ ψ) u = ψ (u ∘ π)`. -/
 def permMatrix (π : Equiv.Perm (Fin k)) : Matrix (Fin k → ι) (Fin k → ι) ℂ :=
-  (tuplePerm π).permMatrix ℂ
+  fun u v => if u ∘ π = v then 1 else 0
 
 @[simp] theorem permMatrix_apply (π : Equiv.Perm (Fin k)) (u v : Fin k → ι) :
     permMatrix π u v = if u ∘ π = v then 1 else 0 := by
-  simp only [permMatrix, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
+  rfl
+
+private theorem permMatrix_eq_tuplePerm (π : Equiv.Perm (Fin k)) :
+    (permMatrix π : Matrix (Fin k → ι) (Fin k → ι) ℂ) = (tuplePerm π).permMatrix ℂ := by
+  ext u v
+  simp only [permMatrix_apply, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply, Equiv.toPEquiv_apply,
     Option.mem_def, Option.some.injEq, tuplePerm_apply, eq_comm]
 
 @[simp] theorem permMatrix_one :
     (permMatrix (1 : Equiv.Perm (Fin k)) : Matrix (Fin k → ι) (Fin k → ι) ℂ) = 1 := by
-  rw [permMatrix, tuplePerm_one, Matrix.permMatrix_one]
+  rw [permMatrix_eq_tuplePerm, tuplePerm_one, Matrix.permMatrix_one]
 
 theorem permMatrix_mul [Fintype ι] (π₁ π₂ : Equiv.Perm (Fin k)) :
     (permMatrix (π₁ * π₂) : Matrix (Fin k → ι) (Fin k → ι) ℂ) =
       permMatrix π₁ * permMatrix π₂ := by
-  rw [permMatrix, permMatrix, permMatrix, tuplePerm_mul, Matrix.permMatrix_mul]
+  rw [permMatrix_eq_tuplePerm, permMatrix_eq_tuplePerm, permMatrix_eq_tuplePerm, tuplePerm_mul,
+    Matrix.permMatrix_mul]
 
 theorem permMatrix_conjTranspose (π : Equiv.Perm (Fin k)) :
     (permMatrix π : Matrix (Fin k → ι) (Fin k → ι) ℂ)ᴴ = permMatrix π⁻¹ := by
-  rw [permMatrix, permMatrix, Matrix.conjTranspose_permMatrix, tuplePerm_inv]
+  rw [permMatrix_eq_tuplePerm, permMatrix_eq_tuplePerm, Matrix.conjTranspose_permMatrix,
+    tuplePerm_inv]
 
 theorem permMatrix_mul_conjTranspose [Fintype ι] (π : Equiv.Perm (Fin k)) :
     (permMatrix π : Matrix (Fin k → ι) (Fin k → ι) ℂ) * (permMatrix π)ᴴ = 1 := by
@@ -137,10 +144,8 @@ theorem permMatrix_mul_apply [Fintype ι] {α : Type*} (π : Equiv.Perm (Fin k))
 theorem permMatrix_mulVec [Fintype ι] (π : Equiv.Perm (Fin k)) (ψ : (Fin k → ι) → ℂ)
     (u : Fin k → ι) :
     (permMatrix π *ᵥ ψ) u = ψ (u ∘ π) := by
-  rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single (u ∘ π)
-    (fun v _ hv => by simp only [permMatrix_apply, Ne.symm hv, ↓reduceIte, zero_mul])
-    (fun h => (h (Finset.mem_univ _)).elim)]
-  simp only [permMatrix_apply, ↓reduceIte, one_mul]
+  rw [permMatrix_eq_tuplePerm, Matrix.permMatrix_mulVec]
+  rfl
 
 end PermMatrix
 
@@ -518,10 +523,9 @@ theorem isBoseSymmetric_pureState_tensorPowerState [Fintype ι] [DecidableEq ι]
     IsBoseSymmetric k (pureState (tensorPowerState k ψ)) := by
   intro π
   ext u v
-  rw [permMatrix_mul_apply]
-  simp only [pureState_apply, tensorPowerState_apply, Function.comp_apply]
-  congr 1
-  exact Fintype.prod_equiv π _ _ (fun _ => rfl)
+  rw [permMatrix_mul_apply, pureState_apply, pureState_apply,
+    ← permMatrix_mulVec π (tensorPowerState k ψ).ofLp u,
+    permMatrix_mulVec_tensorPowerState]
 
 /-- Compressing `|ψ^{⊗ k}⟩⟨ψ^{⊗ k}|` via `symIsometry` produces a density matrix on `Sym ι k`. -/
 theorem isDensityMatrix_symCompress_tensorPowerState [Fintype ι] [DecidableEq ι] {k : ℕ}

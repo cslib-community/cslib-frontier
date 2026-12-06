@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.Quantum.SymSubspace
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Sym.Card
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -27,18 +28,14 @@ namespace CslibFrontierTests.Foundations.Quantum.SymSubspace
 open Cslib.Quantum Matrix
 open scoped ComplexOrder
 
-/-- On two qubits (`k = 2`, `ι = Fin 2`), the symmetric subspace has dimension `3`, `symIsometry`
-is an isometry onto `symProj 2 (Fin 2)`, and concrete entries of `symProj 2 (Fin 2)` match
-`Π_sym^{(2)} = (I + SWAP) / 2`. -/
+/-- On two qubits (`k = 2`, `ι = Fin 2`), the symmetric subspace has dimension `3` and concrete
+entries of `symProj 2 (Fin 2)` match `Π_sym^{(2)} = (I + SWAP) / 2`. -/
 example :
     Fintype.card (Sym (Fin 2) 2) = 3 ∧
-    (symIsometry 2 (Fin 2))ᴴ * symIsometry 2 (Fin 2) = 1 ∧
-    symIsometry 2 (Fin 2) * (symIsometry 2 (Fin 2))ᴴ = symProj 2 (Fin 2) ∧
     symProj 2 (Fin 2) ![0, 0] ![0, 0] = 1 ∧
     symProj 2 (Fin 2) ![0, 1] ![1, 0] = (2 : ℂ)⁻¹ ∧
     symProj 2 (Fin 2) ![0, 0] ![0, 1] = 0 := by
-  refine ⟨?_, symIsometry_conjTranspose_mul 2,
-    symIsometry_mul_conjTranspose 2, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · rw [Sym.card_sym_eq_choose]
     decide
   · rw [symProj_apply]
