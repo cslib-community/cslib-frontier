@@ -8588,6 +8588,7 @@ public import CslibFrontier.Probability.MutualInformation.KLBridge
 public import CslibFrontier.Logics.Propositional.CNF.Simplification
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.MachineLearning.InductiveInference.Patterns
+public import CslibFrontier.Logics.Propositional.Algebraic.IPS.Syzygy
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpDecode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Interpreter
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
