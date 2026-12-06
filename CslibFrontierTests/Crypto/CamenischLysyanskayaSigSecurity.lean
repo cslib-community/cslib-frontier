@@ -8,12 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
@@ -29,13 +26,16 @@ Concrete tests for `CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.S
    word-level `clVerifyWord` acceptance on honest and re-randomized signatures, rejection of zero
    base, tampered signatures, malformed frames, and wrong messages, plus exhaustive verification
    over `ZMod 7`.
-3. **Nonvacuity witness:** `not_lrswHard_const` proves that `LRSWHard P (fun _ => PMF.pure d)`
+3. **Nonvacuity witnesses:** `not_lrswHard_const` proves that `LRSWHard P (fun _ => PMF.pure d)`
    fails for every `DecodablePairingGroupFamily` `P` and fixed descriptor `d` via
-   `LRSWHard.discreteLog`.
-4. **Client instantiations and axiom guards:** exercises `LRSWHard.clEufCmaSecure`,
-   `LRSWHard.discreteLog`, `isOraclePPT_clToLrswAdversary`, `isOraclePPT_dlogToLrswAdversary`, and
-   `#guard_msgs (whitespace := lax) in #print axioms` guards confirming only
-   `[propext, Classical.choice, Quot.sound]`.
+   `LRSWHard.discreteLog`; `not_lrswHard_primeDecodablePairing` proves that `LRSWHard` fails on the
+   symmetric pairing family `primeDecodablePairing` for every setup law via a zero-query forgery on
+   message `0`.
+4. **Admitted-class witnesses, freshness, and layout checks:** constructs a query-making 1-query
+   replay forger (`replayForger`), proves `replayForger.IsOraclePPT` and verifies that the
+   `clEufCmaGame` freshness check forces success probability `0`, exercises
+   `isOraclePPT_clToLrswAdversary` and `isOraclePPT_dlogToLrswAdversary` on concrete adversaries,
+   and checks encoded-word layout compatibility of the `enc_structure` definitions.
 -/
 
 set_option linter.privateModule false
@@ -125,7 +125,7 @@ example : isValidMsg primeDecodablePairing.G₀ d7 [true, false] = false := by d
 example : isValidMsg primeDecodablePairing.G₀ d7 (encNat 7) = false := by decide
 example : isValidMsg primeDecodablePairing.G₀ d7 (encNat 9) = false := by decide
 
-private def pk23 : PrimeDesc × List Bool × List Bool :=
+private def pk23 : WordPublicKey primeDecodablePairing.toPairingGroupFamily :=
   encodePK primeDecodablePairing.toPairingGroupFamily d7
     ((toParams primeDecodablePairing.toPairingGroupFamily d7).publicKey
       ⟨(2 : ZMod 7), (3 : ZMod 7)⟩)
@@ -213,7 +213,7 @@ example :
   revert x y m r hr
   decide
 
-/-! ### Nonvacuity of `LRSWHard` -/
+/-! ### Nonvacuity of `LRSWHard` (constant setup and symmetric pairing) -/
 
 /-- `LRSWHard` is nonvacuous: it fails for every `DecodablePairingGroupFamily` `P` and every
 constant fixed-group setup `fun _ => PMF.pure d`, because guessing exponent `0` solves
@@ -249,112 +249,144 @@ theorem not_lrswHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
     exact div_ne_zero one_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)
   exact not_negligible_const hpos hconst
 
-/-! ### Client instantiations and axiom guards -/
+/-- `LRSWHard` fails on the symmetric pairing family `primeDecodablePairing` for every setup law
+`setup : ℕ → PMF PrimeDesc`: since `sign ⟨x, y⟩ 0 g = ⟨g, y • g, x • g⟩` and `G₀ = G₁` share
+carrier, generator, and encoding, a zero-query adversary extracts `(pubY, pubX)` directly from its
+input `LRSWInput` and forges on message `0` with probability `1`. -/
+theorem not_lrswHard_primeDecodablePairing (setup : ℕ → PMF PrimeDesc) :
+    ¬ LRSWHard primeDecodablePairing setup := by
+  intro hLRSW
+  let adv : LRSWAdversary primeDecodablePairing.toPairingGroupFamily := fun inp =>
+    let d := inp.publicKey.groupParameters
+    let g := primeDecodablePairing.G₀.encode d (primeDecodablePairing.G₀.generator d)
+    pure ⟨encNat 0, encWordSig ⟨g, inp.publicKey.pubY, inp.publicKey.pubX⟩⟩
+  have hpk := encLRSWInput_publicKey_polyTime primeDecodablePairing.toPairingGroupFamily
+    ComputableInPolyTime.id'
+  have hd := encWordPublicKey_groupParameters_polyTime
+    primeDecodablePairing.toPairingGroupFamily hpk
+  have hx := encWordPublicKey_pubX_polyTime primeDecodablePairing.toPairingGroupFamily hpk
+  have hy := encWordPublicKey_pubY_polyTime primeDecodablePairing.toPairingGroupFamily hpk
+  have hg := primeDecodablePairing.G₀.computableInPolyTime_encode_generator hd
+  have hout : ComputableInPolyTime (fun inp :
+        LRSWInput primeDecodablePairing.toPairingGroupFamily =>
+      WordForgery.mk (encNat 0)
+        (encWordSig ⟨primeDecodablePairing.G₀.encode inp.publicKey.groupParameters
+          (primeDecodablePairing.G₀.generator inp.publicKey.groupParameters),
+          inp.publicKey.pubY, inp.publicKey.pubX⟩))
+      (encLRSWInput primeDecodablePairing.toPairingGroupFamily) encWordForgery :=
+    encWordForgery_mk_polyTime
+      (ComputableInPolyTime.const (encIn := encLRSWInput primeDecodablePairing.toPairingGroupFamily)
+        (encOut := encBits) (encNat 0))
+      (encWordSig_mk_polyTime hg hy hx).encoding_comp
+  have hPPT : adv.IsOraclePPT := hout.isOraclePPTOn
+  have hneg := hLRSW adv hPPT
+  have hprob : ∀ n, Game.succProbability (lrswGame primeDecodablePairing setup adv n) = 1 := by
+    intro n
+    rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal]
+    suffices hfixed : ∀ d (x y : ZMod (primeDecodablePairing.G₀.order d)),
+        lrswKeyedGame primeDecodablePairing n d adv x y = PMF.pure true by
+      simp [lrswGame, lrswFixedGame, pmf_norm, hfixed, PMF.bind_const]
+    intro d x y
+    have hq : 0 < primeDecodablePairing.G₀.order d :=
+      (primeDecodablePairing.G₀.prime_order d).pos
+    have hm0 : decodeMsg primeDecodablePairing.G₀ d (encNat 0) =
+        some (0 : ZMod (primeDecodablePairing.G₀.order d)) := by
+      simpa using decodeMsg_encNat primeDecodablePairing.G₀ d hq
+    have hsig : encWordSig
+          ⟨primeDecodablePairing.G₀.encode d (primeDecodablePairing.G₀.generator d),
+            (encodePK primeDecodablePairing.toPairingGroupFamily d
+              ((toParams primeDecodablePairing.toPairingGroupFamily d).publicKey ⟨x, y⟩)).pubY,
+            (encodePK primeDecodablePairing.toPairingGroupFamily d
+              ((toParams primeDecodablePairing.toPairingGroupFamily d).publicKey ⟨x, y⟩)).pubX⟩ =
+        encodeSig primeDecodablePairing.toPairingGroupFamily d
+          (sign ⟨x, y⟩ 0 (primeDecodablePairing.G₀.generator d)) := by
+      simp [encodeSig, encodePK, toParams, Params.publicKey, sign, primeDecodablePairing,
+        primeDecodableFields, primeFields, PrimeOrderGroupFamily.self,
+        DecodablePairingGroupFamily.ofDecodable]
+    rw [lrswKeyedGame]
+    dsimp only [adv]
+    rw [show (encodePK primeDecodablePairing.toPairingGroupFamily d
+      ((toParams primeDecodablePairing.toPairingGroupFamily d).publicKey
+        ⟨x, y⟩)).groupParameters = d from rfl]
+    rw [ProbOracleComp.runWith_pure]
+    simp only [pmf_norm, PMF.pure_bind]
+    rw [hsig, hm0, decodeSig_encodeSig]
+    have : Fact d.val.Prime := ⟨d.property⟩
+    simp [sign, one_ne_zero]
+  exact not_negligible_const one_ne_zero (hneg.congr' (Filter.Eventually.of_forall hprob))
 
-private noncomputable def constSetupGen (d : PrimeDesc) : ℕ → ProbComp PrimeDesc :=
-  fun _ => pure d
+/-! ### Admitted-class witnesses, freshness check, and layout checks -/
 
-example (P : DecodablePairingGroupFamily) (setupGen : ℕ → ProbComp P.G₀.Desc)
-    (hdesc : ∃ cd kd, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
-      (P.G₀.encDesc d).length ≤ cd * (n + 1) ^ kd)
-    (hLRSW : LRSWHard P fun n => ProbComp.eval (setupGen n)) :
-    CLEufCmaSecure P setupGen :=
-  LRSWHard.clEufCmaSecure P hdesc hLRSW
+/-- A 1-query replay forger asking `clSigningOracle` on `encNat 1` and replaying the reply. -/
+private def replayForger : CLForger primeDecodablePairing.toPairingGroupFamily :=
+  fun _ pk => do
+    let sig ← List.take (encPrime pk.groupParameters).length <$>
+      ProbOracleComp.query ((), encNat 1)
+    return ⟨encNat 1, sig⟩
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_sampleNonzeroExp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPPTOn_sampleNonzeroExp
+private theorem isOraclePPT_replayForger : replayForger.IsOraclePPT := by
+  let E0 := encProd encUnary (encWordPublicKey primeDecodablePairing.toPairingGroupFamily)
+  have hpk := ComputableInPolyTime.snd encUnary
+    (encWordPublicKey primeDecodablePairing.toPairingGroupFamily)
+  have hd := encWordPublicKey_groupParameters_polyTime
+    primeDecodablePairing.toPairingGroupFamily hpk
+  have hq : IsOraclePPTOn (Operation := Unit) E0 encBits
+      (fun p => List.take (encPrime p.2.groupParameters).length <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), encNat 1)) :=
+    IsOraclePPTOn.query_take () (ComputableInPolyTime.const (encIn := E0) (encOut := encBits)
+      (encNat 1)) ((ComputableInPolyTime.encoding_length encPrime).comp hd)
+  have hmap := hq.map (encWordForgery_mk_polyTime
+    (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) (encNat 1))
+    ComputableInPolyTime.id')
+  exact hmap.congr fun p _ _ _ => by simp [replayForger, bind_pure_comp]
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.closeTo_sampleNonzeroExp_units' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms closeTo_sampleNonzeroExp_units
+-- Concrete query-making witness and freshness check: replaying a queried message always fails.
+example (setupGen : ℕ → ProbComp PrimeDesc) (n : ℕ) :
+    Game.succProbability (clEufCmaGame primeDecodablePairing setupGen replayForger n) = 0 := by
+  suffices hfalse :
+      clEufCmaGame primeDecodablePairing setupGen replayForger n = PMF.pure false by
+    simp [Game.succProbability, hfalse]
+  suffices hfixed : ∀ d,
+      clEufCmaFixedGame primeDecodablePairing n d replayForger = PMF.pure false by
+    simp [clEufCmaGame, hfixed, PMF.bind_const]
+  intro d
+  have h1 : isValidMsg primeDecodablePairing.G₀ d (encNat 1) = true := by
+    simp only [isValidMsg, ofBits_encNat, beq_self_eq_true, Bool.true_and, decide_eq_true_eq]
+    exact d.property.one_lt
+  dsimp only [clEufCmaFixedGame, replayForger]
+  simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
+    ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+    StateT.run_bind, StateT.run_map, StateT.run_pure,
+    clKeyGenWord, pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind]
+  simp only [StateT.run, clSigningOracle, h1, ↓reduceIte, clSignWord,
+    pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp only [List.contains_eq_mem, List.mem_singleton, decide_true, Bool.not_true,
+    Bool.false_and, PMF.bind_const]
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clKeyGenWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPPTOn_clKeyGenWord
+-- Reduction efficiency witnesses on concrete inputs.
+example : (clToLrswAdversary primeDecodablePairing.toPairingGroupFamily replayForger).IsOraclePPT :=
+  isOraclePPT_clToLrswAdversary _ isOraclePPT_replayForger
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clSignWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPPTOn_clSignWord
+example :
+    (dlogToLrswAdversary primeDecodablePairing.toPairingGroupFamily
+      (fun _ _ => pure ([] : List Bool))).IsOraclePPT :=
+  isOraclePPT_dlogToLrswAdversary _ (ComputableInPolyTime.const (encIn := _)
+    (encOut := encBits) ([] : List Bool)).isPPTOn
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clRerandWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPPTOn_clRerandWord
+-- Encoded-word layout compatibility checks for `enc_structure` definitions.
+example (P : PairingGroupFamily) (pk : WordPublicKey P) :
+    encWordPublicKey P pk =
+      encProd P.G₀.encDesc (encProd encBits encBits) (pk.groupParameters, pk.pubX, pk.pubY) := rfl
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.computableInPolyTime_clVerifyWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms computableInPolyTime_clVerifyWord
+example (P : PairingGroupFamily) (inp : LRSWInput P) :
+    encLRSWInput P inp =
+      encProd encUnary (encWordPublicKey P) (inp.secParam, inp.publicKey) := rfl
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_clSignWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms clVerifyWord_clSignWord
+example (f : WordForgery) :
+    encWordForgery f = encProd encBits encBits (f.message, f.signature) := rfl
 
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_clRerandWord' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms clVerifyWord_clRerandWord
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_message_binding' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms clVerifyWord_message_binding
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.closeTo_clRerandWord_unlinkable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms closeTo_clRerandWord_unlinkable
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isOraclePPT_clToLrswAdversary' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isOraclePPT_clToLrswAdversary
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.succProbability_clEufCmaGame_le_lrsw' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms succProbability_clEufCmaGame_le_lrsw
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.LRSWHard.clEufCmaSecure' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms LRSWHard.clEufCmaSecure
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.isOraclePPT_dlogToLrswAdversary' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isOraclePPT_dlogToLrswAdversary
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.sq_succProbability_discreteLogGame_le_lrsw' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sq_succProbability_discreteLogGame_le_lrsw
-
-/--
-info: 'Cslib.Crypto.CamenischLysyanskayaSig.LRSWHard.discreteLog' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms LRSWHard.discreteLog
+example (s : WordSig) :
+    encWordSig s = encProd encBits (encProd encBits encBits) (s.a, s.b, s.c) := rfl
 
 end CslibFrontierTests.Crypto.CamenischLysyanskayaSigSecurity

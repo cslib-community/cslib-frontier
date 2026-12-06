@@ -3564,6 +3564,7 @@ public import CslibFrontier.Tactic.BindChain
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.Size
 public import CslibFrontier.Computability.GenericRAM.Native.MeasurementFold
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.MetadataRuns
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData1
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Tile
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Basic
@@ -7804,6 +7805,7 @@ public import CslibFrontier.Probability.IID.Distinct
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LiveShort
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.LowDegProg
 public import CslibFrontier.DataStructure.Rope.WordRAM.Fold
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.DataStructure.BTree.Erase.MinMax
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths
 public import CslibFrontier.GameTheory.Strategic.Universality.SimplexGame

@@ -8,21 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 
 /-!
 # Word-level Camenisch–Lysyanskaya signatures (Scheme A)
@@ -42,8 +32,16 @@ that `encNat (ofBits msg) = msg` and `ofBits msg < P.G₀.order d`.
 
 * `Cslib.Crypto.CamenischLysyanskayaSig.toParams`: instantiate algebraic `Params` from a
   `PairingGroupFamily`.
-* `Cslib.Crypto.CamenischLysyanskayaSig.sampleNonzeroExp`: strict-PPT sampler for an almost
-  uniform nonzero exponent in `{1, ..., q - 1}`.
+* `Cslib.Crypto.CamenischLysyanskayaSig.WordPublicKey`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encWordPublicKey`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.WordSecretKey`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encWordSecretKey`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.WordKeyPair`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encWordKeyPair`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.WordSig`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encWordSig`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clSigDecoder`: word-level Scheme A key/signature records,
+  structure encodings, and total signature decoder.
 * `Cslib.Crypto.CamenischLysyanskayaSig.isValidMsg`,
   `Cslib.Crypto.CamenischLysyanskayaSig.decodeMsg`,
   `Cslib.Crypto.CamenischLysyanskayaSig.encodeSig`,
@@ -57,9 +55,6 @@ that `encNat (ofBits msg) = msg` and `ofBits msg < P.G₀.order d`.
 
 ## Main results
 
-* `Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_sampleNonzeroExp`,
-  `Cslib.Crypto.CamenischLysyanskayaSig.closeTo_sampleNonzeroExp_units`: efficiency and
-  statistical closeness (`1 / 2 ^ n`) of `sampleNonzeroExp` to uniform units `(ZMod q)ˣ`.
 * `Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clKeyGenWord`,
   `Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clSignWord`,
   `Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clRerandWord`,
@@ -71,6 +66,13 @@ that `encNat (ofBits msg) = msg` and `ofBits msg < P.G₀.order d`.
   `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_message_binding`,
   `Cslib.Crypto.CamenischLysyanskayaSig.closeTo_clRerandWord_unlinkable`: soundness, completeness,
   re-randomization invariance, message binding, and `2 / 2 ^ n` statistical unlinkability.
+
+## Scope
+
+Matches `Cslib.Crypto.CamenischLysyanskayaSig` by admitting all canonical scalars `0 ≤ m < q`
+(including `m = 0`) in `isValidMsg`, `decodeMsg`, `clSignWord`, and `clVerifyWord`. Excluding
+`m = 0` for security over symmetric pairing families (`G₁ = G₀`, where `sign ⟨x, y⟩ 0 g =
+⟨g, y • g, x • g⟩` allows trivial forgery from public key elements) stays open in `#5293`.
 -/
 
 public section
@@ -80,7 +82,7 @@ namespace Cslib.Crypto.CamenischLysyanskayaSig
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal Cslib.Probability.PMF
 
-/-! ### Pairing-family instantiation and nondegeneracy -/
+/-! ### Pairing-family instantiation and word records -/
 
 /-- Instantiate algebraic Scheme A parameters from a `PairingGroupFamily` at descriptor `d`. -/
 @[expose] def toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
@@ -89,157 +91,63 @@ open scoped NNReal ENNReal Cslib.Probability.PMF
   g₂ := P.G₁.generator d
   pair := P.pair d
 
-/-- Nondegeneracy of `P.pair d` at the second generator `P.G₁.generator d`. -/
-theorem pair_nondegenerate (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (u : P.G₀.Carrier d) (h : P.pair d u (P.G₁.generator d) = 0) : u = 0 := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨k, rfl⟩ := P.G₀.smul_generator_surjective d u
-  rw [map_smul, LinearMap.smul_apply, P.pair_generator, smul_eq_zero] at h
-  rcases h with rfl | hgt
-  · exact zero_smul _ _
-  · exact absurd hgt (P.GT.generator_ne_zero d)
+/-- Word-level Camenisch–Lysyanskaya Scheme A public key `(d, pubX, pubY)`. -/
+structure WordPublicKey (P : PairingGroupFamily) where
+  /-- Public pairing-group descriptor. -/
+  groupParameters : P.G₀.Desc
+  /-- Encoded public key element `X = x • g₁ ∈ G₁`. -/
+  pubX : List Bool
+  /-- Encoded public key element `Y = y • g₁ ∈ G₁`. -/
+  pubY : List Bool
 
-/-! ### Compound encodings and signature decoder -/
+/-- Encoding of `WordPublicKey P` as the framed tuple `(groupParameters, pubX, pubY)`. -/
+enc_structure encWordPublicKey (P : PairingGroupFamily) : WordPublicKey P where
+  groupParameters : P.G₀.encDesc, pubX : encBits, pubY : encBits
 
-/-- Encoding of a word-level CL public key `(d, X, Y)`. -/
-abbrev encCLPK (P : PairingGroupFamily) : (P.G₀.Desc × List Bool × List Bool) ↪ List Bool :=
-  encProd P.G₀.encDesc (encProd encBits encBits)
+/-- Word-level Camenisch–Lysyanskaya Scheme A secret key `(d, expX, expY)`. -/
+structure WordSecretKey (P : PairingGroupFamily) where
+  /-- Public pairing-group descriptor. -/
+  groupParameters : P.G₀.Desc
+  /-- Primary secret exponent residue `x`. -/
+  expX : ℕ
+  /-- Secondary secret exponent residue `y`. -/
+  expY : ℕ
 
-/-- Encoding of a word-level CL secret key `(d, x, y)`. -/
-abbrev encCLSK (P : PairingGroupFamily) : (P.G₀.Desc × ℕ × ℕ) ↪ List Bool :=
-  encProd P.G₀.encDesc (encProd encNat encNat)
+/-- Encoding of `WordSecretKey P` as the framed tuple `(groupParameters, expX, expY)` with binary
+exponents. -/
+enc_structure encWordSecretKey (P : PairingGroupFamily) : WordSecretKey P where
+  groupParameters : P.G₀.encDesc, expX : encNat, expY : encNat
 
-/-- Encoding of a word-level CL signature triple `(a, b, c)`. -/
-abbrev encCLSig : (List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd encBits (encProd encBits encBits)
+/-- Paired word-level Scheme A public and secret keys generated by `clKeyGenWord`. -/
+structure WordKeyPair (P : PairingGroupFamily) where
+  /-- Word-level public key. -/
+  publicKey : WordPublicKey P
+  /-- Word-level secret key. -/
+  secretKey : WordSecretKey P
 
-/-- Encoding of the input `(n, sk, msg)` to `clSignWord`. -/
-abbrev encCLSignInput (P : PairingGroupFamily) :
-    (ℕ × (P.G₀.Desc × ℕ × ℕ) × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd (encCLSK P) encBits)
+/-- Encoding of `WordKeyPair P` as `(publicKey, secretKey)`. -/
+enc_structure encWordKeyPair (P : PairingGroupFamily) : WordKeyPair P where
+  publicKey : (encWordPublicKey P), secretKey : (encWordSecretKey P)
 
-/-- Encoding of the input `(n, d, sig)` to `clRerandWord`. -/
-abbrev encCLRerandInput (P : PairingGroupFamily) : (ℕ × P.G₀.Desc × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd P.G₀.encDesc encBits)
+/-- Decoded word-level Camenisch–Lysyanskaya Scheme A signature triple `(a, b, c)`. -/
+structure WordSig where
+  /-- Encoded base element `a`. -/
+  a : List Bool
+  /-- Encoded element `b = y • a`. -/
+  b : List Bool
+  /-- Encoded element `c = (x + m * x * y) • a`. -/
+  c : List Bool
+  deriving DecidableEq
 
-/-- Encoding of the input `(pk, msg, sig)` to `clVerifyWord`. -/
-abbrev encCLVerifyInput (P : PairingGroupFamily) :
-    ((P.G₀.Desc × List Bool × List Bool) × List Bool × List Bool) ↪ List Bool :=
-  encProd (encCLPK P) (encProd encBits encBits)
+/-- Encoding of `WordSig` as the framed triple `(a, b, c)`. -/
+enc_structure encWordSig : WordSig where
+  a : encBits, b : encBits, c : encBits
 
-/-- Total polynomial-time decoder for a framed signature triple `(a, b, c)`. -/
-@[expose] def clSigDecoder : Decoder encCLSig :=
-  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)
-
-/-! ### Nonzero exponent sampler -/
-
-/-- Strict-PPT sampler drawing an almost uniform nonzero exponent in `{1, ..., q - 1}`. -/
-@[expose] noncomputable def sampleNonzeroExp (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
-  (· + 1) <$> ProbComp.sampleModNat (n + (encNat (F.order d)).length) (F.order d - 1)
-
-/-- `sampleNonzeroExp` is uniformly strict PPT in `(n, d)`. -/
-@[program_certificate] theorem isPPTOn_sampleNonzeroExp (F : PrimeOrderGroupFamily)
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encNat (fun a => sampleNonzeroExp F (n a) (d a)) := by
-  have hord := F.computableInPolyTime_order.comp hd
-  have hwidth := hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord)
-  have hmod := ComputableInPolyTime.binary_sub' hord
-    (ComputableInPolyTime.const (encIn := encIn) (encOut := encNat) 1)
-  have hadd : ComputableInPolyTime (fun r : ℕ => r + 1) encNat encNat :=
-    ComputableInPolyTime.binary_add' (by fun_prop)
-      (ComputableInPolyTime.const (encIn := encNat) (encOut := encNat) 1)
-  exact (isPPTOn_sampleModNat hwidth hmod).map hadd
-
-/-- Every output of `sampleNonzeroExp` lies strictly in `{1, ..., q - 1}`. -/
-theorem mem_support_sampleNonzeroExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {r : ℕ} (hr : r ∈ (ProbComp.eval (sampleNonzeroExp F n d)).support) :
-    1 ≤ r ∧ r < F.order d := by
-  have hq : 2 ≤ F.order d := (F.prime_order d).two_le
-  simp only [sampleNonzeroExp, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-  rcases hr with ⟨t, ht, rfl⟩
-  simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at ht
-  rcases ht with ⟨raw, _, rfl⟩
-  have hlt : raw % (F.order d - 1) < F.order d - 1 := Nat.mod_lt raw (by omega)
-  omega
-
-/-- Every output of `sampleNonzeroExp` casts to a nonzero element of `ZMod q`. -/
-theorem natCast_ne_zero_of_mem_sampleNonzeroExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {r : ℕ} (hr : r ∈ (ProbComp.eval (sampleNonzeroExp F n d)).support) :
-    (r : ZMod (F.order d)) ≠ 0 := by
-  obtain ⟨h1, hlt⟩ := mem_support_sampleNonzeroExp F n d hr
-  intro h0
-  have hdvd : F.order d ∣ r := (ZMod.natCast_eq_zero_iff r (F.order d)).mp h0
-  exact absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)
-
-/-- Bijection between `ZMod (q - 1)` and `(ZMod q)ˣ` for prime `q`, sending `t ↦ (t.val + 1)`. -/
-private noncomputable def zmodPredEquivUnits (q : ℕ) [Fact q.Prime] [NeZero (q - 1)] :
-    ZMod (q - 1) ≃ (ZMod q)ˣ := by
-  have hq : 2 ≤ q := (Fact.out : q.Prime).two_le
-  refine Equiv.ofBijective (fun t : ZMod (q - 1) =>
-    Units.mk0 ((t.val + 1 : ℕ) : ZMod q) (by
-      intro h0
-      have hdvd := (ZMod.natCast_eq_zero_iff (t.val + 1) q).mp h0
-      have hlt : t.val + 1 < q := by have := t.val_lt; omega
-      exact absurd (Nat.le_of_dvd (by omega) hdvd) (by omega))) ?_
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
-  · intro t₁ t₂ h
-    have hval := congrArg (fun u : (ZMod q)ˣ => (u : ZMod q).val) h
-    have hlt₁ : t₁.val + 1 < q := by have := t₁.val_lt; omega
-    have hlt₂ : t₂.val + 1 < q := by have := t₂.val_lt; omega
-    simp only [Units.val_mk0, ZMod.val_natCast, Nat.mod_eq_of_lt hlt₁,
-      Nat.mod_eq_of_lt hlt₂] at hval
-    exact ZMod.val_injective (q - 1) (by omega)
-  · simp [ZMod.card, ZMod.card_units_eq_totient, Nat.totient_prime (Fact.out : q.Prime)]
-
-/-- `sampleNonzeroExp` is within statistical distance `1 / 2 ^ n` of uniform units `(ZMod q)ˣ`. -/
-theorem closeTo_sampleNonzeroExp_units (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    CloseTo ((ProbComp.eval (sampleNonzeroExp F n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val) (1 / 2 ^ n : ℝ≥0) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have hq : 2 ≤ F.order d := (F.prime_order d).two_le
-  have : NeZero (F.order d - 1) := ⟨by omega⟩
-  have hmap :
-      ((ProbComp.eval (sampleNonzeroExp F n d)).map (Nat.cast : ℕ → ZMod (F.order d))) =
-        ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (F.order d)).length)
-          (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1))).map
-            (fun t => ((zmodPredEquivUnits (F.order d) t : (ZMod (F.order d))ˣ) :
-              ZMod (F.order d))) := by
-    rw [sampleNonzeroExp, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-    rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-    refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-    simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-    rcases hr with ⟨raw, _, rfl⟩
-    have hlt : raw % (F.order d - 1) < F.order d - 1 := Nat.mod_lt raw (by omega)
-    simp only [Function.comp_apply, zmodPredEquivUnits, Equiv.ofBijective_apply, Units.val_mk0,
-      ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-  have hunif :
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val =
-        (PMF.uniformOfFintype (ZMod (F.order d - 1))).map
-          (fun t => ((zmodPredEquivUnits (F.order d) t : (ZMod (F.order d))ˣ) :
-            ZMod (F.order d))) := by
-    rw [← PMF.uniformOfFintype_map_equiv (zmodPredEquivUnits (F.order d)), PMF.map_comp]; rfl
-  have hord_le : ((F.order d - 1 : ℕ) : ℝ) ≤ 2 ^ (encNat (F.order d)).length := by
-    have h1 : F.order d - 1 ≤ F.order d := Nat.sub_le _ _
-    have h2 : F.order d ≤ 2 ^ (encNat (F.order d)).length := by
-      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self (F.order d)).le
-    exact_mod_cast h1.trans h2
-  have hbase : CloseTo
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat (F.order d)).length)
-        (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1)))
-      (PMF.uniformOfFintype (ZMod (F.order d - 1))) (1 / 2 ^ n : ℝ≥0) := by
-    refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist, ← PMF.bind_pure_comp,
-      ← PMF.bind_pure_comp]
-    refine (PMF.dist_bind_le _ _ _).trans
-      ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_)
-    rw [Nat.add_comm n, pow_add, ← div_div]
-    simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat] using
-      div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
-  rw [hmap, hunif]
-  exact hbase.map _
+/-- Total polynomial-time decoder for a framed signature triple `WordSig`. -/
+@[expose] def clSigDecoder : Decoder encWordSig :=
+  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
+    (fun (a, b, c) => ⟨a, b, c⟩) (fun s => (s.a, s.b, s.c)) (fun _ => rfl)
+    (fun (a, b, c) => (encWordSig_apply ⟨a, b, c⟩).symm)
 
 /-! ### Canonical message, signature, and public-key codecs -/
 
@@ -283,17 +191,17 @@ theorem decodeMsg_injective (F : PrimeOrderGroupFamily) (d : F.Desc)
         Nat.mod_eq_of_lt hv₂.2] at hval
       rw [← hv₁.1, ← hv₂.1, hval]
 
-/-- Encode a Scheme A signature `(a, b, c)` as a framed word triple. -/
+/-- Encode a Scheme A signature `(a, b, c)` as a framed word. -/
 @[expose] def encodeSig (P : PairingGroupFamily) (d : P.G₀.Desc)
     (σ : Sig (P.G₀.Carrier d)) : List Bool :=
-  encCLSig (P.G₀.encode d σ.a, P.G₀.encode d σ.b, P.G₀.encode d σ.c)
+  encWordSig ⟨P.G₀.encode d σ.a, P.G₀.encode d σ.b, P.G₀.encode d σ.c⟩
 
 /-- Canonical partial decoder for Scheme A signatures over a `DecodablePairingGroupFamily`. -/
 @[expose] def decodeSig (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (sig : List Bool) : Option (Sig (P.G₀.Carrier d)) :=
-  let (aW, bW, cW) := clSigDecoder.decode sig
-  if encCLSig (aW, bW, cW) == sig then
-    match P.decode₀ d aW, P.decode₀ d bW, P.decode₀ d cW with
+  let ws := clSigDecoder.decode sig
+  if encWordSig ws == sig then
+    match P.decode₀ d ws.a, P.decode₀ d ws.b, P.decode₀ d ws.c with
     | some a, some b, some c => some ⟨a, b, c⟩
     | _, _, _ => none
   else none
@@ -324,178 +232,175 @@ theorem encodeSig_eq_of_decodeSig_eq_some (P : DecodablePairingGroupFamily) (d :
 
 /-- Encode a Scheme A public key together with its group descriptor `d`. -/
 @[expose] def encodePK (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (pk : PublicKey (P.G₁.Carrier d)) : P.G₀.Desc × List Bool × List Bool :=
-  (d, P.G₁.encode d pk.X, P.G₁.encode d pk.Y)
+    (pk : PublicKey (P.G₁.Carrier d)) : WordPublicKey P :=
+  ⟨d, P.G₁.encode d pk.X, P.G₁.encode d pk.Y⟩
 
 /-! ### Word-level Scheme A algorithms and efficiency certificates -/
 
 /-- Word-level Scheme A key generation: sample `x, y` via `sampleExp` and return
-`((d, x • g₁, y • g₁), (d, x, y))`. -/
+`⟨⟨d, x • g₁, y • g₁⟩, ⟨d, x, y⟩⟩`. -/
 @[expose] noncomputable def clKeyGenWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
-    ProbComp ((P.G₀.Desc × List Bool × List Bool) × (P.G₀.Desc × ℕ × ℕ)) := do
+    ProbComp (WordKeyPair P) := do
   let x ← P.G₀.sampleExp n d
   let y ← P.G₀.sampleExp n d
   let g₁ := P.G₁.encode d (P.G₁.generator d)
-  return ((d, P.G₁.smul (d, x, g₁), P.G₁.smul (d, y, g₁)), (d, x, y))
+  return ⟨⟨d, P.G₁.smul (d, x, g₁), P.G₁.smul (d, y, g₁)⟩, ⟨d, x, y⟩⟩
 
 /-- Word-level Scheme A signing: sample nonzero `r ← sampleNonzeroExp` and compute
 `(r • g₀, y • (r • g₀), ((x + m * x * y) % q) • (r • g₀))`. -/
-@[expose] noncomputable def clSignWord (P : PairingGroupFamily) (n : ℕ) :
-    (P.G₀.Desc × ℕ × ℕ) → List Bool → ProbComp (List Bool)
-  | (d, x, y), msg => do
-    let r ← sampleNonzeroExp P.G₀ n d
-    let m := ofBits msg
-    let q := P.G₀.order d
-    let g₀ := P.G₀.encode d (P.G₀.generator d)
-    let aW := P.G₀.smul (d, r, g₀)
-    let bW := P.G₀.smul (d, y % q, aW)
-    let e := (x + m * x * y) % q
-    let cW := P.G₀.smul (d, e, aW)
-    return encCLSig (aW, bW, cW)
+@[expose] noncomputable def clSignWord (P : PairingGroupFamily) (n : ℕ)
+    (sk : WordSecretKey P) (msg : List Bool) : ProbComp (List Bool) := do
+  let d := sk.groupParameters
+  let r ← P.G₀.sampleNonzeroExp n d
+  let m := ofBits msg
+  let q := P.G₀.order d
+  let g₀ := P.G₀.encode d (P.G₀.generator d)
+  let aW := P.G₀.smul (d, r, g₀)
+  let bW := P.G₀.smul (d, sk.expY % q, aW)
+  let e := (sk.expX + m * sk.expX * sk.expY) % q
+  let cW := P.G₀.smul (d, e, aW)
+  return encWordSig ⟨aW, bW, cW⟩
 
 /-- Word-level Scheme A signature re-randomization: scale each component by nonzero `t`. -/
 @[expose] noncomputable def clRerandWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (sig : List Bool) : ProbComp (List Bool) := do
-  let t ← sampleNonzeroExp P.G₀ n d
-  let (aW, bW, cW) := clSigDecoder.decode sig
-  return encCLSig (P.G₀.smul (d, t, aW), P.G₀.smul (d, t, bW), P.G₀.smul (d, t, cW))
+  let t ← P.G₀.sampleNonzeroExp n d
+  let ws := clSigDecoder.decode sig
+  return encWordSig ⟨P.G₀.smul (d, t, ws.a), P.G₀.smul (d, t, ws.b), P.G₀.smul (d, t, ws.c)⟩
 
 /-- Word-level Scheme A pairing verification on `(pk, msg, sig)`. -/
-@[expose] def clVerifyWord (P : DecodablePairingGroupFamily) :
-    (P.G₀.Desc × List Bool × List Bool) → List Bool → List Bool → Bool
-  | (d, xW, yW), msg, sig =>
-    let (aW, bW, cW) := clSigDecoder.decode sig
-    let g₁ := P.G₁.encode d (P.G₁.generator d)
-    let m := ofBits msg
-    isValidMsg P.G₀ d msg &&
-      (encCLSig (aW, bW, cW) == sig) &&
-      P.isElem₀ (d, aW) && P.isElem₀ (d, bW) && P.isElem₀ (d, cW) &&
-      (aW != P.G₀.encode d 0) &&
-      (P.pairEncoded (d, aW, yW) == P.pairEncoded (d, bW, g₁)) &&
-      (P.pairEncoded (d, P.G₀.add (d, aW, P.G₀.smul (d, m, bW)), xW) ==
-        P.pairEncoded (d, cW, g₁))
+@[expose] def clVerifyWord (P : DecodablePairingGroupFamily)
+    (pk : WordPublicKey P.toPairingGroupFamily) (msg sig : List Bool) : Bool :=
+  let d := pk.groupParameters
+  let ws := clSigDecoder.decode sig
+  let g₁ := P.G₁.encode d (P.G₁.generator d)
+  let m := ofBits msg
+  isValidMsg P.G₀ d msg &&
+    (encWordSig ws == sig) &&
+    P.isElem₀ (d, ws.a) && P.isElem₀ (d, ws.b) && P.isElem₀ (d, ws.c) &&
+    (ws.a != P.G₀.encode d 0) &&
+    (P.pairEncoded (d, ws.a, pk.pubY) == P.pairEncoded (d, ws.b, g₁)) &&
+    (P.pairEncoded (d, P.G₀.add (d, ws.a, P.G₀.smul (d, m, ws.b)), pk.pubX) ==
+      P.pairEncoded (d, ws.c, g₁))
 
-/-- `clKeyGenWord` is uniformly strict PPT in `(n, d)`. -/
-@[program_certificate] theorem isPPTOn_clKeyGenWord (P : PairingGroupFamily) :
-    IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd (encCLPK P) (encCLSK P))
-      (fun p => clKeyGenWord P p.1 p.2) := by
-  let E0 := encProd encUnary P.G₀.encDesc
-  let E1 := encProd E0 encNat
+/-- `clKeyGenWord` is uniformly strict PPT whenever `n` and `d` are computable in polynomial
+time. -/
+@[program_certificate] theorem isPPTOn_clKeyGenWord (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {d : γ → P.G₀.Desc}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
+    IsPPTOn encIn (encWordKeyPair P) (fun a => clKeyGenWord P (n a) (d a)) := by
+  let E1 := encProd encIn encNat
   let E2 := encProd E1 encNat
-  have h1 : IsPPTOn E0 encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
-    P.G₀.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
-      (ComputableInPolyTime.snd encUnary P.G₀.encDesc)
-  have h2 : IsPPTOn E1 encNat (fun p => P.G₀.sampleExp p.1.1 p.1.2) :=
-    P.G₀.isPPTOn_sampleExp (ComputableInPolyTime.fst E0 encNat).fst'
-      (ComputableInPolyTime.fst E0 encNat).snd'
-  have hd : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.1.1.2) E2 P.G₀.encDesc :=
-    (ComputableInPolyTime.fst E1 encNat).fst'.snd'
-  have hx : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.1.2) E2 encNat :=
+  have h1 : IsPPTOn encIn encNat (fun a => P.G₀.sampleExp (n a) (d a)) :=
+    P.G₀.isPPTOn_sampleExp hn hd
+  have hfst1 : ComputableInPolyTime Prod.fst E1 encIn := .fst _ _
+  have h2 : IsPPTOn E1 encNat (fun q => P.G₀.sampleExp (n q.1) (d q.1)) :=
+    P.G₀.isPPTOn_sampleExp (hn.comp hfst1) (hd.comp hfst1)
+  have hd2 : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => d p.1.1) E2 P.G₀.encDesc :=
+    hd.comp (hfst1.comp (ComputableInPolyTime.fst E1 encNat))
+  have hx2 : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => p.1.2) E2 encNat :=
     (ComputableInPolyTime.fst E1 encNat).snd'
-  have hy : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.2) E2 encNat :=
+  have hy2 : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => p.2) E2 encNat :=
     ComputableInPolyTime.snd E1 encNat
-  have hg₁ := P.G₁.computableInPolyTime_encode_generator hd
-  have hX := P.G₁.computableInPolyTime_smul.comp (hd.prod (hx.prod hg₁))
-  have hY := P.G₁.computableInPolyTime_smul.comp (hd.prod (hy.prod hg₁))
-  let outFn (q : (ℕ × P.G₀.Desc) × ℕ) (y : ℕ) :=
-    ((q.1.2, P.G₁.smul (q.1.2, q.2, P.G₁.encode q.1.2 (P.G₁.generator q.1.2)),
-      P.G₁.smul (q.1.2, y, P.G₁.encode q.1.2 (P.G₁.generator q.1.2))), (q.1.2, q.2, y))
-  have hout : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => outFn p.1 p.2)
-      E2 (encProd (encCLPK P) (encCLSK P)) :=
-    (hd.prod (hX.prod hY)).prod (hd.prod (hx.prod hy))
-  have hstep : IsPPTOn E1 (encProd (encCLPK P) (encCLSK P))
-      (fun q => outFn q <$> P.G₀.sampleExp q.1.1 q.1.2) :=
-    h2.map_with (f := outFn) hout
-  have hmain := h1.bind_with (second := fun p x => outFn (p, x) <$> P.G₀.sampleExp p.1 p.2) hstep
-  have hEq : (fun p : ℕ × P.G₀.Desc => do
-        let x ← P.G₀.sampleExp p.1 p.2
-        outFn (p, x) <$> P.G₀.sampleExp p.1 p.2) =
-      fun p => clKeyGenWord P p.1 p.2 := by
-    funext ⟨n, d⟩; simp [clKeyGenWord, outFn, bind_pure_comp]
-  exact hEq ▸ hmain
+  have hg₁ := P.G₁.computableInPolyTime_encode_generator hd2
+  have hX := P.G₁.computableInPolyTime_smul.comp (hd2.prod (hx2.prod hg₁))
+  have hY := P.G₁.computableInPolyTime_smul.comp (hd2.prod (hy2.prod hg₁))
+  let outFn (q : γ × ℕ) (y : ℕ) : WordKeyPair P :=
+    let g₁ := P.G₁.encode (d q.1) (P.G₁.generator (d q.1))
+    ⟨⟨d q.1, P.G₁.smul (d q.1, q.2, g₁), P.G₁.smul (d q.1, y, g₁)⟩, ⟨d q.1, q.2, y⟩⟩
+  have hout : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ => outFn p.1 p.2)
+      E2 (encWordKeyPair P) := by
+    refine encWordKeyPair_mk_polyTime P
+      (encWordPublicKey_mk_polyTime P hd2 hX hY) (encWordSecretKey_mk_polyTime P hd2 hx2 hy2)
+  have hmain := h1.bind_with (second := fun a x => outFn (a, x) <$> P.G₀.sampleExp (n a) (d a))
+    (h2.map_with hout)
+  refine hmain.congr fun a => ?_
+  simp [clKeyGenWord, outFn, bind_pure_comp]
 
-/-- `clSignWord` is uniformly strict PPT in `(n, sk, msg)`. -/
-@[program_certificate] theorem isPPTOn_clSignWord (P : PairingGroupFamily) :
-    IsPPTOn (encCLSignInput P) encBits (fun p => clSignWord P p.1 p.2.1 p.2.2) := by
-  let E0 := encCLSignInput P
-  have h0_n := ComputableInPolyTime.fst encUnary (encProd (encCLSK P) encBits)
-  have h0_sk := (ComputableInPolyTime.snd encUnary (encProd (encCLSK P) encBits)).fst'
-  have h0_d := h0_sk.fst'
-  have hsamp : IsPPTOn E0 encNat (fun p => sampleNonzeroExp P.G₀ p.1 p.2.1.1) :=
-    isPPTOn_sampleNonzeroExp P.G₀ h0_n h0_d
-  have h1_0 := ComputableInPolyTime.fst E0 encNat
-  have hr := ComputableInPolyTime.snd E0 encNat
-  have hsk := h1_0.snd'.fst'
-  have hd := hsk.fst'
-  have hx := hsk.snd'.fst'
-  have hy := hsk.snd'.snd'
-  have hm := ComputableInPolyTime.bitsToNat.comp h1_0.snd'.snd'
-  have hq := P.G₀.computableInPolyTime_order.comp hd
+/-- `clSignWord` is uniformly strict PPT whenever `n`, `sk`, and `msg` are computable in
+polynomial time. -/
+@[program_certificate] theorem isPPTOn_clSignWord (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {sk : γ → WordSecretKey P} {msg : γ → List Bool}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hsk : ComputableInPolyTime sk encIn (encWordSecretKey P))
+    (hmsg : ComputableInPolyTime msg encIn encBits) :
+    IsPPTOn encIn encBits (fun a => clSignWord P (n a) (sk a) (msg a)) := by
+  let E1 := encProd encIn encNat
+  have hsamp : IsPPTOn encIn encNat
+      (fun a => P.G₀.sampleNonzeroExp (n a) (sk a).groupParameters) :=
+    P.G₀.isPPTOn_sampleNonzeroExp hn (encWordSecretKey_groupParameters_polyTime P hsk)
+  have h1_0 : ComputableInPolyTime Prod.fst E1 encIn := .fst _ _
+  have hr : ComputableInPolyTime Prod.snd E1 encNat := .snd _ _
+  have hsk1 := hsk.comp h1_0
+  have hd := encWordSecretKey_groupParameters_polyTime P hsk1
+  have hx := encWordSecretKey_expX_polyTime P hsk1
+  have hy := encWordSecretKey_expY_polyTime P hsk1
+  have hm := ComputableInPolyTime.bitsToNat.comp (hmsg.comp h1_0)
+  have hq := P.G₀.computableInPolyTime_order_comp hd
   have hg₀ := P.G₀.computableInPolyTime_encode_generator hd
-  have ha := P.G₀.computableInPolyTime_smul.comp (hd.prod (hr.prod hg₀))
+  have ha := P.G₀.computableInPolyTime_smul_comp hd hr hg₀
   have hyq := ComputableInPolyTime.binary_mod' hy hq
-  have hb := P.G₀.computableInPolyTime_smul.comp (hd.prod (hyq.prod ha))
-  have hmx := ComputableInPolyTime.binary_mul.comp (hm.prod hx)
-  have hmxy := ComputableInPolyTime.binary_mul.comp (hmx.prod hy)
+  have hb := P.G₀.computableInPolyTime_smul_comp hd hyq ha
+  have hmxy := ComputableInPolyTime.binary_mul.comp ((ComputableInPolyTime.binary_mul.comp
+    (hm.prod hx)).prod hy)
   have he := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hx hmxy) hq
-  have hc := P.G₀.computableInPolyTime_smul.comp (hd.prod (he.prod ha))
-  let outFn (p : ℕ × (P.G₀.Desc × ℕ × ℕ) × List Bool) (r : ℕ) : List Bool :=
-    let d := p.2.1.1; let x := p.2.1.2.1; let y := p.2.1.2.2
+  have hc := P.G₀.computableInPolyTime_smul_comp hd he ha
+  let outFn (a : γ) (r : ℕ) : List Bool :=
+    let d := (sk a).groupParameters; let q := P.G₀.order d
     let aW := P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d))
-    encCLSig (aW, P.G₀.smul (d, y % P.G₀.order d, aW),
-      P.G₀.smul (d, (x + ofBits p.2.2 * x * y) % P.G₀.order d, aW))
-  have hout : ComputableInPolyTime (fun pair => outFn pair.1 pair.2) (encProd E0 encNat) encBits :=
-    (ha.prod (hb.prod hc)).encoding_comp
-  have hmain := hsamp.map_with (f := outFn) hout
-  have hEq : (fun p : ℕ × (P.G₀.Desc × ℕ × ℕ) × List Bool =>
-        outFn p <$> sampleNonzeroExp P.G₀ p.1 p.2.1.1) =
-      fun p => clSignWord P p.1 p.2.1 p.2.2 := by
-    funext ⟨n, ⟨d, x, y⟩, msg⟩; simp [clSignWord, outFn, bind_pure_comp]
-  exact hEq ▸ hmain
+    encWordSig ⟨aW, P.G₀.smul (d, (sk a).expY % q, aW),
+      P.G₀.smul (d, ((sk a).expX + ofBits (msg a) * (sk a).expX * (sk a).expY) % q, aW)⟩
+  have hout : ComputableInPolyTime (fun p : γ × ℕ => outFn p.1 p.2) E1 encBits :=
+    (encWordSig_mk_polyTime ha hb hc).encoding_comp
+  exact (hsamp.map_with hout).congr fun a => by simp [clSignWord, outFn, bind_pure_comp]
 
-/-- `clRerandWord` is uniformly strict PPT in `(n, d, sig)`. -/
-@[program_certificate] theorem isPPTOn_clRerandWord (P : PairingGroupFamily) :
-    IsPPTOn (encCLRerandInput P) encBits (fun p => clRerandWord P p.1 p.2.1 p.2.2) := by
-  let E0 := encCLRerandInput P
-  have h0_n := ComputableInPolyTime.fst encUnary (encProd P.G₀.encDesc encBits)
-  have h0_d := (ComputableInPolyTime.snd encUnary (encProd P.G₀.encDesc encBits)).fst'
-  have hsamp : IsPPTOn E0 encNat (fun p => sampleNonzeroExp P.G₀ p.1 p.2.1) :=
-    isPPTOn_sampleNonzeroExp P.G₀ h0_n h0_d
-  have h1_0 := ComputableInPolyTime.fst E0 encNat
-  have ht := ComputableInPolyTime.snd E0 encNat
-  have hd := h1_0.snd'.fst'
-  have hdec := clSigDecoder.computableInPolyTime.comp h1_0.snd'.snd'
-  have ha := P.G₀.computableInPolyTime_smul.comp (hd.prod (ht.prod hdec.fst'))
-  have hb := P.G₀.computableInPolyTime_smul.comp (hd.prod (ht.prod hdec.snd'.fst'))
-  have hc := P.G₀.computableInPolyTime_smul.comp (hd.prod (ht.prod hdec.snd'.snd'))
-  let outFn (p : ℕ × P.G₀.Desc × List Bool) (t : ℕ) : List Bool :=
-    encCLSig (P.G₀.smul (p.2.1, t, (clSigDecoder.decode p.2.2).1),
-      P.G₀.smul (p.2.1, t, (clSigDecoder.decode p.2.2).2.1),
-      P.G₀.smul (p.2.1, t, (clSigDecoder.decode p.2.2).2.2))
-  have hout : ComputableInPolyTime (fun pair => outFn pair.1 pair.2) (encProd E0 encNat) encBits :=
-    (ha.prod (hb.prod hc)).encoding_comp
-  have hmain := hsamp.map_with (f := outFn) hout
-  have hEq : (fun p : ℕ × P.G₀.Desc × List Bool => outFn p <$> sampleNonzeroExp P.G₀ p.1 p.2.1) =
-      fun p => clRerandWord P p.1 p.2.1 p.2.2 := by
-    funext ⟨n, d, sig⟩; simp [clRerandWord, outFn, bind_pure_comp]
-  exact hEq ▸ hmain
+/-- `clRerandWord` is uniformly strict PPT whenever `n`, `d`, and `sig` are computable in
+polynomial time. -/
+@[program_certificate] theorem isPPTOn_clRerandWord (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → P.G₀.Desc} {sig : γ → List Bool}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
+    (hsig : ComputableInPolyTime sig encIn encBits) :
+    IsPPTOn encIn encBits (fun a => clRerandWord P (n a) (d a) (sig a)) := by
+  let E1 := encProd encIn encNat
+  have hsamp : IsPPTOn encIn encNat (fun a => P.G₀.sampleNonzeroExp (n a) (d a)) :=
+    P.G₀.isPPTOn_sampleNonzeroExp hn hd
+  have h1_0 : ComputableInPolyTime Prod.fst E1 encIn := .fst _ _
+  have ht : ComputableInPolyTime Prod.snd E1 encNat := .snd _ _
+  have hd1 := hd.comp h1_0
+  have hdec : ComputableInPolyTime (fun p : γ × ℕ => clSigDecoder.decode (sig p.1)) E1
+      encWordSig := clSigDecoder.computableInPolyTime.comp (hsig.comp h1_0)
+  have ha := P.G₀.computableInPolyTime_smul_comp hd1 ht (encWordSig_a_polyTime hdec)
+  have hb := P.G₀.computableInPolyTime_smul_comp hd1 ht (encWordSig_b_polyTime hdec)
+  have hc := P.G₀.computableInPolyTime_smul_comp hd1 ht (encWordSig_c_polyTime hdec)
+  let outFn (a : γ) (t : ℕ) : List Bool :=
+    let ws := clSigDecoder.decode (sig a)
+    encWordSig ⟨P.G₀.smul (d a, t, ws.a), P.G₀.smul (d a, t, ws.b), P.G₀.smul (d a, t, ws.c)⟩
+  have hout : ComputableInPolyTime (fun p : γ × ℕ => outFn p.1 p.2) E1 encBits :=
+    (encWordSig_mk_polyTime ha hb hc).encoding_comp
+  exact (hsamp.map_with hout).congr fun a => by simp [clRerandWord, outFn, bind_pure_comp]
 
-/-- `clVerifyWord` is computable in plain polynomial time. -/
+/-- `clVerifyWord` is computable in plain polynomial time whenever `pk`, `msg`, and `sig` are
+computable in polynomial time. -/
 @[fun_prop, program_certificate] theorem computableInPolyTime_clVerifyWord
-    (P : DecodablePairingGroupFamily) :
-    ComputableInPolyTime (fun p => clVerifyWord P p.1 p.2.1 p.2.2)
-      (encCLVerifyInput P.toPairingGroupFamily) encBool := by
-  have hpk := ComputableInPolyTime.fst (encCLPK P.toPairingGroupFamily) (encProd encBits encBits)
-  have hms := ComputableInPolyTime.snd (encCLPK P.toPairingGroupFamily) (encProd encBits encBits)
-  have hd := hpk.fst'
-  have hxW := hpk.snd'.fst'
-  have hyW := hpk.snd'.snd'
-  have hmsg := hms.fst'
-  have hsig := hms.snd'
-  have hdec := clSigDecoder.computableInPolyTime.comp hsig
-  have haW := hdec.fst'
-  have hbW := hdec.snd'.fst'
-  have hcW := hdec.snd'.snd'
+    (P : DecodablePairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {pk : γ → WordPublicKey P.toPairingGroupFamily} {msg sig : γ → List Bool}
+    (hpk : ComputableInPolyTime pk encIn (encWordPublicKey P.toPairingGroupFamily))
+    (hmsg : ComputableInPolyTime msg encIn encBits)
+    (hsig : ComputableInPolyTime sig encIn encBits) :
+    ComputableInPolyTime (fun a => clVerifyWord P (pk a) (msg a) (sig a)) encIn encBool := by
+  have hd := encWordPublicKey_groupParameters_polyTime P.toPairingGroupFamily hpk
+  have hxW := encWordPublicKey_pubX_polyTime P.toPairingGroupFamily hpk
+  have hyW := encWordPublicKey_pubY_polyTime P.toPairingGroupFamily hpk
+  have hdec : ComputableInPolyTime (fun a => clSigDecoder.decode (sig a)) encIn encWordSig :=
+    clSigDecoder.computableInPolyTime.comp hsig
+  have haW := encWordSig_a_polyTime hdec
+  have hbW := encWordSig_b_polyTime hdec
+  have hcW := encWordSig_c_polyTime hdec
   have hg₁ := P.G₁.computableInPolyTime_encode_generator hd
   have hm := ComputableInPolyTime.bitsToNat.comp hmsg
   have hvMsg := (computableInPolyTime_isValidMsg P.G₀).comp (hd.prod hmsg)
@@ -507,8 +412,8 @@ theorem encodeSig_eq_of_decodeSig_eq_some (P : DecodablePairingGroupFamily) (d :
     (haW.beq (P.G₀.computableInPolyTime_encode_zero hd))
   have hp1 := (P.computableInPolyTime_pairEncoded.comp (hd.prod (haW.prod hyW))).beq
     (P.computableInPolyTime_pairEncoded.comp (hd.prod (hbW.prod hg₁)))
-  have hamb := P.G₀.computableInPolyTime_add.comp
-    (hd.prod (haW.prod (P.G₀.computableInPolyTime_smul.comp (hd.prod (hm.prod hbW)))))
+  have hamb := P.G₀.computableInPolyTime_add_comp hd haW
+    (P.G₀.computableInPolyTime_smul_comp hd hm hbW)
   have hp2 := (P.computableInPolyTime_pairEncoded.comp (hd.prod (hamb.prod hxW))).beq
     (P.computableInPolyTime_pairEncoded.comp (hd.prod (hcW.prod hg₁)))
   exact ((((((hvMsg.bool_and' hvFrame).bool_and' hvA).bool_and' hvB).bool_and' hvC).bool_and'
@@ -551,10 +456,10 @@ theorem clVerifyWord_iff_verify (P : DecodablePairingGroupFamily) (d : P.G₀.De
       simp only [decodeMsg, hvMsg, ↓reduceIte, Option.some.injEq] at hm; exact hm
     have hsigEq : sig = encodeSig P.toPairingGroupFamily d ⟨a, b, c⟩ :=
       encodeSig_eq_of_decodeSig_eq_some P d hσ
-    have htrip : (aW, bW, cW) = (P.G₀.encode d a, P.G₀.encode d b, P.G₀.encode d c) := by
+    have htrip : WordSig.mk aW bW cW =
+        ⟨P.G₀.encode d a, P.G₀.encode d b, P.G₀.encode d c⟩ := by
       rw [← hdec, hsigEq, encodeSig, clSigDecoder.decode_enc]
-    rcases Prod.mk.inj htrip with ⟨rfl, hbc⟩
-    rcases Prod.mk.inj hbc with ⟨rfl, rfl⟩
+    obtain ⟨rfl, rfl, rfl⟩ := WordSig.mk.inj htrip
     refine ⟨⟨⟨⟨⟨⟨⟨hvMsg, hsigEq.symm⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
     · simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
         DecodablePairingGroupFamily.toDecodableG₀, P.decode₀_encode]
@@ -568,52 +473,61 @@ theorem clVerifyWord_iff_verify (P : DecodablePairingGroupFamily) (d : P.G₀.De
       exact congrArg (P.GT.encode d) hp2
 
 /-- `clSignWord` outputs the exact encoding of algebraic `sign` with base `r • g₀`. -/
-theorem eval_clSignWord_eq (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (x y : ℕ)
+theorem eval_clSignWord_eq (P : PairingGroupFamily) (n : ℕ) (sk : WordSecretKey P)
     (msg : List Bool) :
-    ProbComp.eval (clSignWord P n (d, x, y) msg) =
-      (ProbComp.eval (sampleNonzeroExp P.G₀ n d)).map fun (r : ℕ) =>
-        encodeSig P d (sign ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩
-          (ofBits msg : ZMod (P.G₀.order d)) ((r : ZMod (P.G₀.order d)) • P.G₀.generator d)) := by
+    ProbComp.eval (clSignWord P n sk msg) =
+      (ProbComp.eval (P.G₀.sampleNonzeroExp n sk.groupParameters)).map fun (r : ℕ) =>
+        encodeSig P sk.groupParameters
+          (sign ⟨(sk.expX : ZMod (P.G₀.order sk.groupParameters)),
+              (sk.expY : ZMod (P.G₀.order sk.groupParameters))⟩
+            (ofBits msg : ZMod (P.G₀.order sk.groupParameters))
+            ((r : ZMod (P.G₀.order sk.groupParameters)) •
+              P.G₀.generator sk.groupParameters)) := by
   simp only [clSignWord, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp]
   congr 1; funext r
+  let d := sk.groupParameters
   have ha : P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d)) =
       P.G₀.encode d ((r : ZMod (P.G₀.order d)) • P.G₀.generator d) := P.G₀.smul_encode _ _ _
-  have hb : P.G₀.smul (d, y % P.G₀.order d,
+  have hb : P.G₀.smul (d, sk.expY % P.G₀.order d,
       P.G₀.encode d ((r : ZMod (P.G₀.order d)) • P.G₀.generator d)) =
-      P.G₀.encode d ((y : ZMod (P.G₀.order d)) •
+      P.G₀.encode d ((sk.expY : ZMod (P.G₀.order d)) •
         ((r : ZMod (P.G₀.order d)) • P.G₀.generator d)) := by
     rw [P.G₀.smul_encode, ZMod.natCast_mod]
-  have hc : P.G₀.smul (d, (x + ofBits msg * x * y) % P.G₀.order d,
+  have hc : P.G₀.smul (d, (sk.expX + ofBits msg * sk.expX * sk.expY) % P.G₀.order d,
       P.G₀.encode d ((r : ZMod (P.G₀.order d)) • P.G₀.generator d)) =
-      P.G₀.encode d (((x : ZMod (P.G₀.order d)) + (ofBits msg : ZMod (P.G₀.order d)) *
-        (x : ZMod (P.G₀.order d)) * (y : ZMod (P.G₀.order d))) •
+      P.G₀.encode d (((sk.expX : ZMod (P.G₀.order d)) +
+        (ofBits msg : ZMod (P.G₀.order d)) *
+        (sk.expX : ZMod (P.G₀.order d)) * (sk.expY : ZMod (P.G₀.order d))) •
           ((r : ZMod (P.G₀.order d)) • P.G₀.generator d)) := by
     rw [P.G₀.smul_encode, ZMod.natCast_mod]; push_cast; rfl
-  simp only [Function.comp_apply, ha, hb, hc, encodeSig, sign]
+  simp only [Function.comp_apply, ha, hb, hc, encodeSig, sign, d]
 
 /-- Perfect completeness: every signature produced by `clSignWord` on a canonical message verifies
 under the corresponding public key. -/
-theorem clVerifyWord_clSignWord (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (x y : ℕ) (msg : List Bool) (hmsg : isValidMsg P.G₀ d msg = true)
-    {sig : List Bool} (hsig : sig ∈ (ProbComp.eval (clSignWord P.toPairingGroupFamily n
-      (d, x, y) msg)).support) :
-    clVerifyWord P (encodePK P.toPairingGroupFamily d
-      ((toParams P.toPairingGroupFamily d).publicKey
-        ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩)) msg sig = true := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+theorem clVerifyWord_clSignWord (P : DecodablePairingGroupFamily) (n : ℕ)
+    (sk : WordSecretKey P.toPairingGroupFamily) (msg : List Bool)
+    (hmsg : isValidMsg P.G₀ sk.groupParameters msg = true)
+    {sig : List Bool}
+    (hsig : sig ∈ (ProbComp.eval (clSignWord P.toPairingGroupFamily n sk msg)).support) :
+    clVerifyWord P (encodePK P.toPairingGroupFamily sk.groupParameters
+      ((toParams P.toPairingGroupFamily sk.groupParameters).publicKey
+        ⟨(sk.expX : ZMod (P.G₀.order sk.groupParameters)),
+          (sk.expY : ZMod (P.G₀.order sk.groupParameters))⟩)) msg sig = true := by
+  have : Fact (P.G₀.order sk.groupParameters).Prime := ⟨P.G₀.prime_order sk.groupParameters⟩
   rw [eval_clSignWord_eq, PMF.mem_support_map_iff] at hsig
   rcases hsig with ⟨r, hr, rfl⟩
   rw [clVerifyWord_iff_verify]
-  refine ⟨(ofBits msg : ZMod (P.G₀.order d)), _, by simp [decodeMsg, hmsg],
-    decodeSig_encodeSig P d _, (toParams P.toPairingGroupFamily d).verify_sign _ _ ?_⟩
-  exact smul_ne_zero (natCast_ne_zero_of_mem_sampleNonzeroExp P.G₀ n d hr)
-    (P.G₀.generator_ne_zero d)
+  refine ⟨(ofBits msg : ZMod (P.G₀.order sk.groupParameters)), _, by simp [decodeMsg, hmsg],
+    decodeSig_encodeSig P sk.groupParameters _,
+    (toParams P.toPairingGroupFamily sk.groupParameters).verify_sign _ _ ?_⟩
+  exact smul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n sk.groupParameters hr)
+    (P.G₀.generator_ne_zero sk.groupParameters)
 
 /-- `clRerandWord` on an encoded signature scales all three components by `t ← sampleNonzeroExp`. -/
 theorem eval_clRerandWord_encodeSig (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (σ : Sig (P.G₀.Carrier d)) :
     ProbComp.eval (clRerandWord P n d (encodeSig P d σ)) =
-      (ProbComp.eval (sampleNonzeroExp P.G₀ n d)).map fun (t : ℕ) =>
+      (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map fun (t : ℕ) =>
         encodeSig P d (rerand (t : ZMod (P.G₀.order d)) σ) := by
   simp only [clRerandWord, encodeSig, clSigDecoder.decode_enc, ProbComp.eval_bind,
     ProbComp.eval_pure, ← PMF.bind_pure_comp]
@@ -636,7 +550,13 @@ theorem clVerifyWord_clRerandWord (P : DecodablePairingGroupFamily) (n : ℕ) (d
   rw [clVerifyWord_iff_verify]
   exact ⟨m, rerand (t : ZMod (P.G₀.order d)) σ, hm, decodeSig_encodeSig P d _,
     ((toParams P.toPairingGroupFamily d).verify_rerand_iff
-      (natCast_ne_zero_of_mem_sampleNonzeroExp P.G₀ n d ht) pk m σ).mpr hv⟩
+      (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d ht) pk m σ).mpr hv⟩
+
+/-- Non-degeneracy of `(toParams P d).pair _ g₂` on `P.G₀.Carrier d`. -/
+private theorem pair_right_g₂_zero (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (u : P.G₀.Carrier d)
+    (hu : (toParams P d).pair u (toParams P d).g₂ = 0) : u = 0 :=
+  P.pair_right_generator_injective d (by simpa [toParams] using hu)
 
 /-- Message binding for word-level verification under nonzero secret exponents `x, y`. -/
 theorem clVerifyWord_message_binding (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -653,10 +573,10 @@ theorem clVerifyWord_message_binding (P : DecodablePairingGroupFamily) (d : P.G�
   have hσEq : σ₁ = σ₂ := Option.some.inj (hσ₁.symm.trans hσ₂)
   subst hσEq
   obtain ⟨_, hsign⟩ := ((toParams P.toPairingGroupFamily d).verify_iff_eq_sign
-    (pair_nondegenerate P.toPairingGroupFamily d) sk m₁ σ₁).mp hv₁
+    (pair_right_g₂_zero P.toPairingGroupFamily d) sk m₁ σ₁).mp hv₁
   rw [hsign] at hv₂
   have hmEq : m₂ = m₁ := (toParams P.toPairingGroupFamily d).eq_of_verify_sign
-    (pair_nondegenerate P.toPairingGroupFamily d) hx hy hv₂
+    (pair_right_g₂_zero P.toPairingGroupFamily d) hx hy hv₂
   exact decodeMsg_injective P.G₀ d hm₁ (hmEq ▸ hm₂)
 
 /-- Statistical unlinkability: re-randomizing any two accepted signatures on `msg` yields
@@ -677,23 +597,19 @@ theorem closeTo_clRerandWord_unlinkable (P : DecodablePairingGroupFamily) (n : �
   rw [encodeSig_eq_of_decodeSig_eq_some P d hσ₁, encodeSig_eq_of_decodeSig_eq_some P d hσ₂,
     eval_clRerandWord_encodeSig, eval_clRerandWord_encodeSig]
   have hstep : ∀ σ : Sig (P.G₀.Carrier d),
-      CloseTo ((ProbComp.eval (sampleNonzeroExp P.G₀ n d)).map
+      CloseTo ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map
         fun (t : ℕ) => encodeSig P.toPairingGroupFamily d (rerand (t : ZMod (P.G₀.order d)) σ))
       (((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map
         fun t : (ZMod (P.G₀.order d))ˣ => rerand (t : ZMod (P.G₀.order d)) σ).map
           (encodeSig P.toPairingGroupFamily d)) (1 / 2 ^ n : ℝ≥0) := fun σ => by
-    have h := (closeTo_sampleNonzeroExp_units P.G₀ n d).map
+    have h := (P.G₀.closeTo_sampleNonzeroExp_units n d).map
       (fun t => encodeSig P.toPairingGroupFamily d (rerand t σ))
     simpa only [PMF.map_comp, Function.comp_def] using h
   have hc₁ := hstep σ₁
   have hc₂ := hstep σ₂
-  have heq : (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map
-        (fun t : (ZMod (P.G₀.order d))ˣ => rerand (t : ZMod (P.G₀.order d)) σ₁) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map
-        (fun t : (ZMod (P.G₀.order d))ˣ => rerand (t : ZMod (P.G₀.order d)) σ₂) :=
-    (toParams P.toPairingGroupFamily d).map_rerand_eq_map_rerand
-      (pair_nondegenerate P.toPairingGroupFamily d)
-      (fun u => (P.G₀.smul_generator_surjective d u).imp fun _ h => h.symm) sk m₁ hv₁ hv₂
+  have heq := (toParams P.toPairingGroupFamily d).map_rerand_eq_map_rerand
+    (pair_right_g₂_zero P.toPairingGroupFamily d)
+    (fun u => (P.G₀.smul_generator_surjective d u).imp fun _ h => h.symm) sk m₁ hv₁ hv₂
   rw [heq] at hc₁
   have htri := hc₁.trans hc₂.symm
   have hsum : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
