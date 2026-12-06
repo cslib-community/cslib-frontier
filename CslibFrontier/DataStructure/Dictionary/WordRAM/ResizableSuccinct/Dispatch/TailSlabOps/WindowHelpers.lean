@@ -8,17 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
-# Internal `WindowCoupled` Bijection, Frame, and Dense Item Write Helpers
+# Internal `WindowCoupled` Bijection, Frame, Dense Item, and Slab-Loop Helpers
 
 Shared internal `CompOpFrame` constructors, `TailBijection` / `SlabBijection` / `SlotStoreInv`
-congruence helpers, `WindowCoupled` circular-window write/copy/shrink lemmas, and
-`writeCompItemGenProg`.
+congruence helpers, `WindowCoupled` circular-window write/copy/shrink lemmas,
+`writeCompItemGenProg`, generic `K`-step slab-loop simulation (`iterate_compSlabStep_spec`), and
+post-update `GlobalMeta` coupling (`fixedCoupled_of_gm_update`) shared by `DemoteSlab`,
+`PromoteSlab`, and `TailRemove`.
 -/
 
 -- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
@@ -514,5 +514,137 @@ private theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) �
   obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩ := hce
   rw [hs1, clientState_writeCompQuotGenProg]
   exact validProg_writeCompValGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hdst⟩
+
+/-- Generic `m`-iteration loop simulation for compacted slab demotion and promotion steps,
+preserving `CompOpFrame`, `WindowCoupled` with window base `bWin (gm 0) (k + m)`, the fixed-side
+loop invariant `LoopInv`, linear `memoryCost = stepCost * m`, and `iterationSafe`. -/
+private theorem iterate_compSlabStep_spec
+    {δ δ_fix : Type} {metaBase itemBase U V w N m_cap K stepCost : ℕ}
+    {compStep : δ × ℕ → Memory.Prog ℕ}
+    {fixStep : δ_fix × ℕ → Memory.Prog ℕ}
+    {d_env : δ} {d_fix : δ_fix}
+    {LoopInv StepInv : ℕ → Memory.State → Prop}
+    (compPre : ℕ → δ × ℕ → Memory.State → Prop)
+    (bWin : ℕ → ℕ → ℕ)
+    (hstepInv : ∀ k s_fix, LoopInv k s_fix → k < K → StepInv k s_fix)
+    (hfixStep : ∀ k s_fix, LoopInv k s_fix → k < K →
+      (Memory.spec 0).clientResult s_fix (fixStep (d_fix, k)) = k + 1 ∧
+      LoopInv (k + 1) ((Memory.spec 0).clientState s_fix (fixStep (d_fix, k))))
+    (hcompStep : ∀ k s_fix s,
+      CompEpochEnv U V w N metaBase itemBase m_cap s →
+      StepInv k s_fix →
+      WindowCoupled metaBase itemBase U V w N
+        (bWin (compGmAt metaBase U w N s.mem 0) k)
+        (compGmAt metaBase U w N s.mem 1)
+        (bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1)
+        s_fix s →
+      bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1 ≤ m_cap →
+      let s₁ := (Memory.spec 0).clientState s (compStep (d_env, k))
+      let s_fix₁ := (Memory.spec 0).clientState s_fix (fixStep (d_fix, k))
+      (Memory.spec 0).clientResult s (compStep (d_env, k)) = k + 1 ∧
+      CompOpFrame metaBase itemBase U V w N m_cap s s₁ ∧
+      WindowCoupled metaBase itemBase U V w N
+        (bWin (compGmAt metaBase U w N s₁.mem 0) (k + 1))
+        (compGmAt metaBase U w N s₁.mem 1)
+        (bWin (compGmAt metaBase U w N s₁.mem 0) (k + 1) + compGmAt metaBase U w N s₁.mem 1)
+        s_fix₁ s₁ ∧
+      bWin (compGmAt metaBase U w N s₁.mem 0) (k + 1) + compGmAt metaBase U w N s₁.mem 1 ≤ m_cap)
+    (hcost : ∀ k < K, ∀ s, memoryCost (compStep (d_env, k)) s = stepCost)
+    (hmkPre : ∀ k s_fix s,
+      CompEpochEnv U V w N metaBase itemBase m_cap s →
+      StepInv k s_fix →
+      WindowCoupled metaBase itemBase U V w N
+        (bWin (compGmAt metaBase U w N s.mem 0) k)
+        (compGmAt metaBase U w N s.mem 1)
+        (bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1)
+        s_fix s →
+      bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1 ≤ m_cap →
+      compPre w (d_env, k) s) :
+    ∀ m k (s_fix s : Memory.State),
+      k + m ≤ K →
+      CompEpochEnv U V w N metaBase itemBase m_cap s →
+      LoopInv k s_fix →
+      WindowCoupled metaBase itemBase U V w N
+        (bWin (compGmAt metaBase U w N s.mem 0) k)
+        (compGmAt metaBase U w N s.mem 1)
+        (bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1)
+        s_fix s →
+      bWin (compGmAt metaBase U w N s.mem 0) k + compGmAt metaBase U w N s.mem 1 ≤ m_cap →
+      let s_end := (Memory.spec 0).clientState s (iterate compStep d_env m k)
+      let s_fix_end := (Memory.spec 0).clientState s_fix (iterate fixStep d_fix m k)
+      CompOpFrame metaBase itemBase U V w N m_cap s s_end ∧
+      WindowCoupled metaBase itemBase U V w N
+        (bWin (compGmAt metaBase U w N s_end.mem 0) (k + m))
+        (compGmAt metaBase U w N s_end.mem 1)
+        (bWin (compGmAt metaBase U w N s_end.mem 0) (k + m) + compGmAt metaBase U w N s_end.mem 1)
+        s_fix_end s_end ∧
+      LoopInv (k + m) s_fix_end ∧
+      memoryCost (iterate compStep d_env m k) s = stepCost * m ∧
+      iterationSafe compStep compPre w d_env m k s := by
+  intro m
+  induction m with
+  | zero =>
+    intro k s_fix s _ _ hloop hcpl _
+    simp only [iterate, Nat.add_zero, memoryCost_pure, Nat.mul_zero, iterationSafe]
+    exact ⟨CompOpFrame.refl s, hcpl, hloop, trivial, trivial⟩
+  | succ m ih =>
+    intro k s_fix s hkm henv hloop hcpl hm_cap
+    have hk_lt : k < K := by omega
+    have hstep := hstepInv k s_fix hloop hk_lt
+    obtain ⟨hres_fix, hloop'⟩ := hfixStep k s_fix hloop hk_lt
+    obtain ⟨hres_s, hfr1, hcpl1, hm_cap1⟩ := hcompStep k s_fix s henv hstep hcpl hm_cap
+    set s₁ := (Memory.spec 0).clientState s (compStep (d_env, k))
+    set s_fix₁ := (Memory.spec 0).clientState s_fix (fixStep (d_fix, k))
+    have henv1 := henv.of_mem_eq (s' := s₁) (by rw [hfr1.frontier_eq])
+    obtain ⟨hfr_m, hcpl_m, hloop_m, hcost_m, hsafe_m⟩ :=
+      ih (k + 1) s_fix₁ s₁ (by omega) henv1 hloop' hcpl1 hm_cap1
+    have hk_add : k + (m + 1) = k + 1 + m := by omega
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · rw [iterate, StateTransitionSpec.clientState_bind, hres_s]
+      exact hfr1.trans hfr_m
+    · rw [iterate, StateTransitionSpec.clientState_bind, hres_s,
+        iterate, StateTransitionSpec.clientState_bind, hres_fix, hk_add]
+      exact hcpl_m
+    · rw [iterate, StateTransitionSpec.clientState_bind, hres_fix, hk_add]
+      exact hloop_m
+    · dsimp only [s₁] at hcost_m
+      simp only [iterate, Realization.memoryCost_bind', hcost k hk_lt, hres_s, hcost_m]
+      rw [Nat.mul_succ, Nat.add_comm]
+    · simp only [iterationSafe, hres_s]
+      exact ⟨hmkPre k s_fix s henv hstep hcpl hm_cap, hsafe_m⟩
+
+/-- Converts a `WindowCoupled` state into `FixedCoupled` after a metadata-only `GlobalMeta`
+update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
+updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
+`lmAt`, `quotAt`, and `valAt`. -/
+private theorem fixedCoupled_of_gm_update
+    {metaBase itemBase U V w N b_win n_win : ℕ} {s_fix₁ s_fix₂ s₁ s₂ : Memory.State}
+    (hb_pos : 0 < bucketBits N)
+    (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix₁ s₁)
+    (hfr : CompGmFrame metaBase itemBase U V w N (b_win + n_win) s₁ s₂)
+    (hgm : compGmAt metaBase U w N s₂.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem)
+    (hb_win : compGmAt metaBase U w N s₂.mem 0 * slabSize N = b_win)
+    (hn_win : compGmAt metaBase U w N s₂.mem 1 = n_win)
+    (hl_f : lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem)
+    (hq_f : quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem)
+    (hv_f : valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem) :
+    FixedCoupled metaBase itemBase U V w N s_fix₂ s₂ := by
+  have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
+  have htot : epochTotalSlots N (compGmAt metaBase U w N s₂.mem) = b_win + n_win := by
+    simp only [epochTotalSlots, hb0, ↓reduceIte, hb_win, hn_win]
+  refine ⟨hgm, hfr.lm_eq.trans (hcpl.lm_eq.trans hl_f.symm),
+    by simp only [hb0, ↓reduceIte, hb_win, hn_win, hfr.td_eq, hfr.dt_eq]; exact hcpl.win_inv,
+    fun i => hfr.td_eq.symm ▸ hcpl.td_lt i,
+    fun i => hfr.dt_eq.symm ▸ hcpl.dt_lt i,
+    fun idx hidx => ?_,
+    fun idx hidx => ?_⟩
+  · rw [htot, congrFun hfr.quot_eq idx, hb_win, hfr.dt_eq, hq_f]
+    exact hcpl.quot_eq idx (htot ▸ hidx)
+  · rw [htot, congrFun hfr.val_eq idx, hb_win, hfr.dt_eq, hv_f]
+    exact hcpl.val_eq idx (htot ▸ hidx)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

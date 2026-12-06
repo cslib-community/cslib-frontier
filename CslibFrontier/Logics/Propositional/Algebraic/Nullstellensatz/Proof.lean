@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Finsupp.Weight
 import CslibFrontier.Foundations.Data.Finset.NatGap
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 
 /-!
@@ -99,6 +100,99 @@ theorem degree_le_iff {F : List (MvPolynomial V R)} {P : Fin F.length → MvPoly
     exact (Nat.add_le_add_left (MvPolynomial.le_totalDegree hm) _).trans
       (h i (MvPolynomial.support_nonempty.mp ⟨m, hm⟩))
 
+/-- The zero certificate has size `0`. -/
+theorem size_zero (F : List (MvPolynomial V R)) : size F (fun _ => 0) = 0 := by
+  simp [size]
+
+/-- A single-input certificate has size equal to the product of support sizes. -/
+theorem size_single (F : List (MvPolynomial V R)) (i : Fin F.length) (p : MvPolynomial V R) :
+    size F (Pi.single i p) = (F.get i).support.card * p.support.card := by
+  rw [size, Finset.sum_eq_single i]
+  · rw [Pi.single_eq_same]
+  · intro j _ hne
+    simp [Pi.single_eq_of_ne hne]
+  · intro h
+    exact absurd (Finset.mem_univ i) h
+
+/-- Adding certificates at most adds their sizes. -/
+theorem size_add_le (F : List (MvPolynomial V R)) (P Q : Fin F.length → MvPolynomial V R) :
+    size F (fun i => P i + Q i) ≤ size F P + size F Q := by
+  rw [size, size, size, ← Finset.sum_add_distrib]
+  exact Finset.sum_le_sum fun i _ => by
+    rw [← Nat.mul_add]
+    exact Nat.mul_le_mul_left _ (MvPolynomial.card_support_add_le _ _)
+
+/-- Multiplying every multiplier by `p` scales certificate size by at most `p.support.card`. -/
+theorem size_mul_left_le (F : List (MvPolynomial V R)) (p : MvPolynomial V R)
+    (P : Fin F.length → MvPolynomial V R) :
+    size F (fun i => p * P i) ≤ p.support.card * size F P := by
+  rw [size, size, Finset.mul_sum]
+  exact Finset.sum_le_sum fun i _ => by
+    calc (F.get i).support.card * (p * P i).support.card
+        ≤ (F.get i).support.card * (p.support.card * (P i).support.card) :=
+          Nat.mul_le_mul_left _ (MvPolynomial.card_support_mul_le _ _)
+      _ = p.support.card * ((F.get i).support.card * (P i).support.card) := by
+          rw [Nat.mul_left_comm]
+
+/-- Summing a finite family of certificates at most sums their sizes. -/
+theorem size_sum_le {κ : Type*} (F : List (MvPolynomial V R)) (s : Finset κ)
+    (P : κ → Fin F.length → MvPolynomial V R) :
+    size F (fun i => ∑ t ∈ s, P t i) ≤ ∑ t ∈ s, size F (P t) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [size_zero]
+  | insert a s ha ih =>
+    simp only [Finset.sum_insert ha]
+    exact (size_add_le F _ _).trans (Nat.add_le_add_left ih _)
+
+/-- The zero certificate has degree `0`. -/
+theorem degree_zero (F : List (MvPolynomial V R)) : degree F (fun _ => 0) = 0 := by
+  simp [degree]
+
+/-- A single-input certificate has degree at most the sum of input and multiplier degrees. -/
+theorem degree_single_le (F : List (MvPolynomial V R)) (i : Fin F.length) (p : MvPolynomial V R) :
+    degree F (Pi.single i p) ≤ (F.get i).totalDegree + p.totalDegree := by
+  refine degree_le_iff.2 fun j hj => ?_
+  rcases eq_or_ne j i with rfl | hne
+  · rw [Pi.single_eq_same]
+  · simp [Pi.single_eq_of_ne hne] at hj
+
+/-- Adding certificates has degree at most the maximum of their degrees. -/
+theorem degree_add_le (F : List (MvPolynomial V R)) (P Q : Fin F.length → MvPolynomial V R) :
+    degree F (fun i => P i + Q i) ≤ max (degree F P) (degree F Q) := by
+  classical
+  simp only [degree, Finset.sup_le_iff, Finset.mem_univ, forall_const]
+  intro i m hm
+  rcases Finset.mem_union.1 (MvPolynomial.support_add hm) with h | h
+  · exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_univ i)
+        (Finset.le_sup (f := fun m => (F.get i).totalDegree + m.degree) h)
+  · exact le_max_of_le_right <|
+      Finset.le_sup_of_le (Finset.mem_univ i)
+        (Finset.le_sup (f := fun m => (F.get i).totalDegree + m.degree) h)
+
+/-- Multiplying every multiplier by `p` increases certificate degree by at most `p.totalDegree`. -/
+theorem degree_mul_left_le (F : List (MvPolynomial V R)) (p : MvPolynomial V R)
+    (P : Fin F.length → MvPolynomial V R) :
+    degree F (fun i => p * P i) ≤ degree F P + p.totalDegree := by
+  refine degree_le_iff.2 fun i hi => ?_
+  have hPi : P i ≠ 0 := fun h => hi (by simp [h])
+  have h1 := degree_le_iff.1 le_rfl i hPi
+  have h2 := MvPolynomial.totalDegree_mul p (P i)
+  omega
+
+/-- Summing a finite family of certificates of degree at most `d` has degree at most `d`. -/
+theorem degree_sum_le {κ : Type*} (F : List (MvPolynomial V R)) (s : Finset κ)
+    (P : κ → Fin F.length → MvPolynomial V R) {d : ℕ} (hd : ∀ t ∈ s, degree F (P t) ≤ d) :
+    degree F (fun i => ∑ t ∈ s, P t i) ≤ d := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [degree_zero]
+  | insert a s ha ih =>
+    simp only [Finset.sum_insert ha]
+    exact (degree_add_le F _ _).trans (max_le (hd a (Finset.mem_insert_self a s))
+      (ih fun t ht => hd t (Finset.mem_insert_of_mem ht)))
+
 /-! ### Proofs -/
 
 /-- The certificate `P` forms a **Nullstellensatz proof** of `q` from `F`:
@@ -109,9 +203,19 @@ theorem degree_le_iff {F : List (MvPolynomial V R)} {P : Fin F.length → MvPoly
 
 namespace IsProof
 
+/-- The zero certificate proves `0`. -/
+theorem zero (F : List (MvPolynomial V R)) : IsProof F (fun _ => 0) 0 := by
+  simp [IsProof]
+
 /-- An input polynomial has a proof with multiplier `1` at its index and `0` elsewhere. -/
 theorem single (F : List (MvPolynomial V R)) (i : Fin F.length) :
     IsProof F (Pi.single i 1) (F.get i) := by
+  classical
+  simp [IsProof, Pi.single_apply]
+
+/-- A single-input proof with multiplier `p` at index `i` proves `F.get i * p`. -/
+theorem single_mul (F : List (MvPolynomial V R)) (i : Fin F.length) (p : MvPolynomial V R) :
+    IsProof F (Pi.single i p) (F.get i * p) := by
   classical
   simp [IsProof, Pi.single_apply]
 
@@ -128,6 +232,19 @@ theorem mul_left {F : List (MvPolynomial V R)} {P : Fin F.length → MvPolynomia
     IsProof F (fun i => p * P i) (p * q) := by
   unfold IsProof at *
   simp only [mul_left_comm (F.get _), ← Finset.mul_sum, h]
+
+/-- Summing a finite family of NS proofs proves the sum of their target polynomials. -/
+theorem sum {κ : Type*} {F : List (MvPolynomial V R)} (s : Finset κ)
+    {P : κ → Fin F.length → MvPolynomial V R} {q : κ → MvPolynomial V R}
+    (hP : ∀ t ∈ s, IsProof F (P t) (q t)) :
+    IsProof F (fun i => ∑ t ∈ s, P t i) (∑ t ∈ s, q t) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using IsProof.zero F
+  | insert a s ha ih =>
+    simp only [Finset.sum_insert ha]
+    exact (hP a (Finset.mem_insert_self a s)).add
+      (ih fun t ht => hP t (Finset.mem_insert_of_mem ht))
 
 /-- **Soundness.** Every common zero of the inputs is a zero of the proved polynomial. -/
 theorem eval_eq_zero {F : List (MvPolynomial V R)} {P : Fin F.length → MvPolynomial V R}

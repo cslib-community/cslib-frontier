@@ -324,8 +324,9 @@ private theorem succProbability_listDecodePrunedFailureGame_precision_zero :
           1 / 2 + 1 / ((0 : ℕ) : ℝ) ≤ agreement (B 1) x → List.ofFn x ∈ res.1) ∧
         (∀ x : BitString 1, List.ofFn x ∈ res.1 →
           1 / 2 + 1 / (2 * ((0 : ℕ) : ℝ)) ≤ agreement (B 1) x) ∧
+        (∀ w ∈ res.1, w.length = 1) ∧
         res.1.Nodup ∧ res.1.length ≤ (0 : ℕ) ^ 2) := by
-    rintro res ⟨hcomp, _, _, hlen⟩
+    rintro res ⟨hcomp, _, _, _, hlen⟩
     have hmem : List.ofFn (fun _ : Fin 1 => false) ∈ res.1 :=
       hcomp (fun _ => false) (by rw [hagree]; norm_num)
     have hnil : res.1 = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (by simpa using hlen))

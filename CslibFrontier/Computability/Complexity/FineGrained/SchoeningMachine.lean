@@ -774,7 +774,8 @@ theorem exists_multiTapePTM_KSAT {k : ℕ} (hk : 3 ≤ k) (c : ℕ) :
     fun φ => C₀ * ((2 * schoeningTrials k φ.numVars c + 1) * ((encCNF φ).length + 1) ^ E₀),
     C₀ * (18 * c + 1), E₀ + 1, fun φ => ?_⟩
   obtain ⟨hhalt, heval, hspace₀⟩ := hM φ
-  refine ⟨hhalt, machine.runsInTime_toNTM hhalt, by simpa using schoening_clock_le hk c C₀ E₀ φ,
+  refine ⟨hhalt, machine.runsInTime_toNTM_iff.mpr hhalt,
+    by simpa using schoening_clock_le hk c C₀ E₀ φ,
     fun p => (hspace₀ p).trans (Nat.mul_le_mul (Nat.le_mul_of_pos_right _ (by omega))
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _))),
     fun hnot => by rw [heval, eval_iterate_repeatAnyStep_eq_pure_false _ _

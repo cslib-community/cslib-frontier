@@ -38,29 +38,52 @@ private theorem ne_appendWords {α β : Type} {k l : ℕ} {f : α ↪ (Fin k →
   Fin.addCases (fun i => by simpa [appendWords, Fin.appendEquiv] using ha i)
     (fun j => by simpa [appendWords, Fin.appendEquiv] using hb j)
 
-private abbrev testMmEnv : MinimapEnv :=
+/-- Distinct `Minimap.FixedEncoded` values represented at `loc` imply distinct memory states. -/
+theorem mem_ne_of_enc_ne {e : MinimapEnv} {mSp X : ℕ}
+    {scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf} {loc : LeafLoc}
+    {enc₁ enc₂ : Minimap.FixedEncoded e.uLeaf e.nLeaf X} {mem₁ mem₂ : ℕ → ℕ}
+    (h1 : LeafMinimapRep e mSp X scheme loc enc₁ mem₁)
+    (h2 : LeafMinimapRep e mSp X scheme loc enc₂ mem₂)
+    (hne : enc₁ ≠ enc₂) : mem₂ ≠ mem₁ := fun heq => hne <| by
+  rw [heq] at h2
+  have hh : enc₁.header = enc₂.header := Fin.ext (h1.hdr_eq.symm.trans h2.hdr_eq)
+  have hs : enc₁.slots = enc₂.slots :=
+    funext fun b => Fin.ext ((h1.slots_eq b).symm.trans (h2.slots_eq b))
+  exact (show ∀ a b : Minimap.FixedEncoded e.uLeaf e.nLeaf X,
+    a.header = b.header → a.slots = b.slots → a = b from fun ⟨_, _⟩ ⟨_, _⟩ ha hb => by
+      dsimp only at ha hb
+      rw [ha, hb]) enc₁ enc₂ hh hs
+
+/-- Concrete 9-word `MinimapEnv` at `w = 24, streamBase = 5, U' = 3, n' = 2, K = 4`. -/
+abbrev testMmEnv : MinimapEnv :=
   { w := 24, streamBase := 5, uLeaf := 3, nLeaf := 2, spillRadix := 4, hdrBits := 24,
     subEntryBits := 24, mmTabBitOff := 72, subTabOff := 144 }
 
-private abbrev testMmCtx : MinimapLeafCtx :=
+/-- Concrete 16-word `MinimapLeafCtx` at `w = 24, U' = 3, n' = 2, Q = 2, V = 7`. -/
+abbrev testMmCtx : MinimapLeafCtx :=
   ⟨testMmEnv, ⟨24, 7, barrettMuLo 24 7, barrettMuHi 24 7, 2⟩, ⟨24, 48⟩⟩
 
-private def testScheme : DynamicMatching.Scheme 3 2 := fun _ => Equiv.refl (Fin 5)
+/-- Identity dynamic matching scheme on `U' = 3, n' = 2`. -/
+@[expose] def testScheme : DynamicMatching.Scheme 3 2 := fun _ => Equiv.refl (Fin 5)
 
-private def pairOf : Fin 3 → Fin 3 × Fin 3
+/-- Canonical ordered pairs representing the three 2-element subsets of `Fin 3`. -/
+@[expose] def pairOf : Fin 3 → Fin 3 × Fin 3
   | 0 => (1, 2)
   | 1 => (0, 2)
   | 2 => (0, 1)
 
-private def subSetOf (i : Fin 3) : Finset (Fin 3) := {(pairOf i).1, (pairOf i).2}
+/-- The `i`-th 2-element subset of `Fin 3` in `subsetEquiv 3 2` order. -/
+@[expose] def subSetOf (i : Fin 3) : Finset (Fin 3) := {(pairOf i).1, (pairOf i).2}
 
-private theorem subSetOf_card (i : Fin 3) : (subSetOf i).card = 2 := by
+/-- Each `subSetOf i` has cardinality 2. -/
+theorem subSetOf_card (i : Fin 3) : (subSetOf i).card = 2 := by
   fin_cases i <;> decide
 
 private theorem pairOf_lt (i : Fin 3) : (pairOf i).1 < (pairOf i).2 := by
   fin_cases i <;> decide
 
-private theorem subsetEquiv_subSetOf (i : Fin 3) :
+/-- `subsetEquiv 3 2` sends `subSetOf i` to `i`. -/
+theorem subsetEquiv_subSetOf (i : Fin 3) :
     Cslib.BitString.subsetEquiv 3 2 ⟨subSetOf i, subSetOf_card i⟩ = ⟨i.val, i.isLt⟩ := by
   fin_cases i
   all_goals
@@ -68,11 +91,13 @@ private theorem subsetEquiv_subSetOf (i : Fin 3) :
     rw [Cslib.BitString.val_subsetEquiv]
     decide
 
-private theorem subsetEquiv_three_two_symm (i : Fin (Nat.choose 3 2)) :
+/-- Inverse of `subsetEquiv 3 2` sends `i` to `subSetOf i`. -/
+theorem subsetEquiv_three_two_symm (i : Fin (Nat.choose 3 2)) :
     ((Cslib.BitString.subsetEquiv 3 2).symm i).val = subSetOf ⟨i.val, i.isLt⟩ :=
   congrArg Subtype.val ((Equiv.symm_apply_eq _).mpr (subsetEquiv_subSetOf ⟨i.val, i.isLt⟩).symm)
 
-private theorem orderEmbOfFin_subSetOf (i : Fin 3) (hc : (subSetOf i).card = 2) :
+/-- Order embedding of `subSetOf i` equals `(pairOf i).1` at rank 0 and `(pairOf i).2` at rank 1. -/
+theorem orderEmbOfFin_subSetOf (i : Fin 3) (hc : (subSetOf i).card = 2) :
     (subSetOf i).orderEmbOfFin hc ⟨0, by decide⟩ = (pairOf i).1 ∧
     (subSetOf i).orderEmbOfFin hc ⟨1, by decide⟩ = (pairOf i).2 := by
   have hab := pairOf_lt i
@@ -90,7 +115,19 @@ private theorem orderEmbOfFin_subSetOf (i : Fin 3) (hc : (subSetOf i).card = 2) 
   · rw [h0, h1] at hlt
     exact absurd hlt (lt_irrefl _)
 
-private theorem pair_orderIso_symm {S : Finset (Fin 3)} (hS : S.card = 2) {i : Fin 3}
+/-- Order embedding evaluation for any `S = subSetOf i`. -/
+theorem orderEmbOfFin_eq {S : Finset (Fin 3)} (hS : S.card = 2) {i : Fin 3}
+    (heq : S = subSetOf i) (r : Fin 2) :
+    S.orderEmbOfFin hS r = if r.val = 0 then (pairOf i).1 else (pairOf i).2 := by
+  subst heq
+  obtain ⟨h0, h1⟩ := orderEmbOfFin_subSetOf i hS
+  rcases r with ⟨r, hr⟩
+  rcases show r = 0 ∨ r = 1 by omega with rfl | rfl
+  · exact h0
+  · exact h1
+
+/-- Rank of `u ∈ S = subSetOf i` is `0` for `(pairOf i).1` and `1` for `(pairOf i).2`. -/
+theorem pair_orderIso_symm {S : Finset (Fin 3)} (hS : S.card = 2) {i : Fin 3}
     (heq : S = subSetOf i) {u : Fin 3} (hu : u ∈ S) :
     ((S.orderIsoOfFin hS).symm ⟨u, hu⟩).val = if u = (pairOf i).1 then 0 else 1 := by
   subst heq
@@ -104,7 +141,8 @@ private theorem pair_orderIso_symm {S : Finset (Fin 3)} (hS : S.card = 2) {i : F
       (subSetOf i).orderIsoOfFin hS ⟨1, by decide⟩ from Subtype.ext he1.symm,
       OrderIso.symm_apply_apply]
 
-private theorem readBitsAt_aligned {base k width w : ℕ} (hw : 0 < w) (hkw : width ≤ w)
+/-- Word-aligned `readBitsAt` at offset `k * w` directly reads `mem (base + k)`. -/
+theorem readBitsAt_aligned {base k width w : ℕ} (hw : 0 < w) (hkw : width ≤ w)
     {mem : ℕ → ℕ} (hlt : mem (base + k) < 2 ^ width) :
     readBitsAt base (k * w) width w mem = mem (base + k) := by
   dsimp only [readBitsAt, readBitSlice]
@@ -112,26 +150,66 @@ private theorem readBitsAt_aligned {base k width w : ℕ} (hw : 0 < w) (hkw : wi
     pow_zero, Nat.sub_self, Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero,
     Nat.shiftRight_zero, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hlt]
 
-private noncomputable def testSlot (i u : Fin 3) : ℕ :=
+/-- Matched slot index of key `u` inside `subSetOf i` under `testScheme` (`0` if inactive). -/
+@[expose] noncomputable def testSlot (i u : Fin 3) : ℕ :=
   if hu : u ∈ subSetOf i then
     (DynamicMatching.matching testScheme (subSetOf i) (subSetOf_card i).le ⟨u, hu⟩).val else 0
 
-private theorem testSlot_lt (i u : Fin 3) : testSlot i u < 2 := by
+/-- Every `testSlot i u` is strictly below `2`. -/
+theorem testSlot_lt (i u : Fin 3) : testSlot i u < 2 := by
   dsimp only [testSlot]
   split_ifs with hu
   · exact (DynamicMatching.matching testScheme (subSetOf i) (subSetOf_card i).le ⟨u, hu⟩).isLt
   · omega
 
-private theorem testSlot_eq {S : Finset (Fin 3)} (hS : S.card ≤ 2) {i : Fin 3}
+/-- Matched slot index of `u ∈ S = subSetOf i` equals `testSlot i u`. -/
+theorem testSlot_eq {S : Finset (Fin 3)} (hS : S.card ≤ 2) {i : Fin 3}
     (heq : S = subSetOf i) {u : Fin 3} (hu : u ∈ S) :
     (DynamicMatching.matching testScheme S hS ⟨u, hu⟩).val = testSlot i u := by
   subst heq
   simp only [testSlot, dite_eq_left hu]
 
-private noncomputable def expSub (j : ℕ) : ℕ :=
+/-- Expected `subTab` entry at linear index `j = i * 3 + u` for `testScheme`. -/
+@[expose] noncomputable def expSub (j : ℕ) : ℕ :=
   let i : Fin 3 := ⟨(j / 3) % 3, Nat.mod_lt _ (by decide)⟩
   let u : Fin 3 := ⟨j % 3, Nat.mod_lt _ (by decide)⟩
   if u ∈ subSetOf i then 1 + (if u = (pairOf i).1 then 0 else 1) + 2 * testSlot i u else 0
+
+/-- Build `MinimapTablesRep testMmEnv (2 * 7) testScheme mem` from direct `powK` and `subTab`
+read equations. -/
+theorem lookupTables_rep_of_reads {mem : ℕ → ℕ}
+    (hpow : ∀ r ≤ 2, readBitsAt 5 (72 + r * 24) 24 24 mem = 4 ^ r)
+    (hsub : ∀ j < 9, readBitsAt 5 (144 + j * 24) 24 24 mem = expSub j) :
+    MinimapTablesRep testMmEnv (2 * 7) testScheme mem where
+  nLeaf_pos := by decide
+  nLeaf_le_uLeaf := by decide
+  spillRadix_eq := by decide
+  spillRadix_pos := by decide
+  hdrUniv_le_pow := by decide
+  hdrBits_le_w := by decide
+  subEntryBits_le_w := by decide
+  subTabOff_eq := by decide
+  powK_eq r hr := hpow r hr
+  subTab_eq subIdx u := by
+    dsimp only [testMmEnv] at subIdx u ⊢
+    have hsub_lt : subIdx.val < 3 := subIdx.isLt
+    have hu_lt := u.isLt
+    let i : Fin 3 := ⟨subIdx.val, hsub_lt⟩
+    have hS_eq := subsetEquiv_three_two_symm subIdx
+    rw [hsub _ (by omega)]
+    dsimp only [expSub]
+    rw [show (⟨((subIdx.val * 3 + u.val) / 3) % 3, _⟩ : Fin 3) = i from
+        Fin.ext (by
+          dsimp only [i]
+          omega),
+      show (⟨(subIdx.val * 3 + u.val) % 3, _⟩ : Fin 3) = u from
+        Fin.ext (by
+          dsimp only
+          omega)]
+    by_cases hu : u ∈ ((Cslib.BitString.subsetEquiv 3 2).symm subIdx).val
+    · rw [dite_eq_left hu, ite_eq_left (hS_eq ▸ hu), pair_orderIso_symm _ hS_eq hu,
+        testSlot_eq _ hS_eq hu]
+    · rw [dite_eq_right hu, ite_eq_right (hS_eq ▸ hu)]
 
 private noncomputable def testTabMem (a : ℕ) : ℕ :=
   if 8 ≤ a ∧ a < 11 then 4 ^ (a - 8)
@@ -152,104 +230,85 @@ private theorem testTabMem_lt (a : ℕ) : testTabMem a < 2 ^ 24 := by
 private theorem readTab24 (k : ℕ) : readBitsAt 5 (k * 24) 24 24 testTabMem = testTabMem (5 + k) :=
   readBitsAt_aligned (by decide) le_rfl (testTabMem_lt (5 + k))
 
-private theorem testTabMem_rep : MinimapTablesRep testMmEnv (2 * 7) testScheme testTabMem where
-  nLeaf_pos := by decide
-  nLeaf_le_uLeaf := by decide
-  spillRadix_eq := by decide
-  spillRadix_pos := by decide
-  hdrUniv_le_pow := by decide
-  hdrBits_le_w := by decide
-  subEntryBits_le_w := by decide
-  subTabOff_eq := by decide
-  powK_eq r hr := by
-    dsimp only [testMmEnv] at hr ⊢
-    rw [show 72 + r * 24 = (3 + r) * 24 by omega, readTab24]
-    dsimp only [testTabMem]
-    rw [ite_eq_left (by omega), show 5 + (3 + r) - 8 = r by omega]
-  subTab_eq subIdx u := by
-    dsimp only [testMmEnv] at subIdx u ⊢
-    have hsub_lt : subIdx.val < 3 := subIdx.isLt
-    let i : Fin 3 := ⟨subIdx.val, hsub_lt⟩
-    have hS_eq := subsetEquiv_three_two_symm subIdx
-    rw [show 144 + (subIdx.val * 3 + u.val) * 24 = (6 + (i.val * 3 + u.val)) * 24 by
-        dsimp only [i]
-        omega,
-      readTab24]
-    dsimp only [testTabMem, expSub]
-    rw [ite_eq_right (by omega), ite_eq_left (by
-        have := u.isLt
-        omega),
-      show (⟨((5 + (6 + (i.val * 3 + u.val)) - 11) / 3) % 3, _⟩ : Fin 3) = i from
-        Fin.ext (by
-          dsimp only [i]
-          have := u.isLt
-          omega),
-      show (⟨(5 + (6 + (i.val * 3 + u.val)) - 11) % 3, _⟩ : Fin 3) = u from
-        Fin.ext (by
-          dsimp only
-          have := u.isLt
-          omega)]
-    by_cases hu : u ∈ ((Cslib.BitString.subsetEquiv 3 2).symm subIdx).val
-    · rw [dite_eq_left hu, ite_eq_left (hS_eq ▸ hu), pair_orderIso_symm _ hS_eq hu,
-        testSlot_eq _ hS_eq hu]
-    · rw [dite_eq_right hu, ite_eq_right (hS_eq ▸ hu)]
+private theorem testTabMem_rep : MinimapTablesRep testMmEnv (2 * 7) testScheme testTabMem :=
+  lookupTables_rep_of_reads
+    (fun r hr => by
+      rw [show 72 + r * 24 = (3 + r) * 24 by omega, readTab24]
+      dsimp only [testTabMem]
+      rw [ite_eq_left (by omega), show 5 + (3 + r) - 8 = r by omega])
+    (fun j hj => by
+      rw [show 144 + j * 24 = (6 + j) * 24 by omega, readTab24]
+      dsimp only [testTabMem]
+      rw [ite_eq_right (by omega), ite_eq_left (by omega), show 5 + (6 + j) - 11 = j by omega])
 
-private def testDict0 : Dictionary.State 3 :=
+/-- Initial concrete dictionary `{0 ↦ 13, 1 ↦ 5}` on `Fin 3` with payload universe `2 * 7 = 14`. -/
+@[expose] def testDict0 : Dictionary.State 3 :=
   fun u => if u = 0 then some 13 else if u = 1 then some 5 else none
 
-private theorem testDict0_dom : Dictionary.dom testDict0 = subSetOf 2 := by
+/-- Domain of `testDict0` is `subSetOf 2 = {0, 1}`. -/
+theorem testDict0_dom : Dictionary.dom testDict0 = subSetOf 2 := by
   ext u
   simp only [Dictionary.dom, testDict0, subSetOf, pairOf, Finset.mem_insert, Finset.mem_singleton]
   fin_cases u <;> decide
 
-private theorem testDict0_vb : Dictionary.ValuesBounded (2 * 7) testDict0 :=
+/-- All payloads of `testDict0` lie strictly below `2 * 7 = 14`. -/
+theorem testDict0_vb : Dictionary.ValuesBounded (2 * 7) testDict0 :=
   fun u _ hu => by fin_cases u <;> simp [testDict0] at hu <;> omega
 
-private theorem testDict0_card : (Dictionary.dom testDict0).card = 2 := by
+/-- Domain cardinality of `testDict0` is 2. -/
+theorem testDict0_card : (Dictionary.dom testDict0).card = 2 := by
   rw [testDict0_dom]
   decide
 
-private noncomputable def testEnc0 : Minimap.FixedEncoded 3 2 (2 * 7) :=
+/-- Encoded leaf minimap for `testDict0` under `testScheme`. -/
+@[expose] noncomputable def testEnc0 : Minimap.FixedEncoded 3 2 (2 * 7) :=
   Minimap.encode le_rfl testScheme testDict0 testDict0_vb testDict0_card
 
-private noncomputable def testMem0 : ℕ → ℕ :=
+/-- Write `testEnc0`'s header at `[24, 48)` and two 2-bit slots at `[48, 52)` into `baseMem`. -/
+@[expose] noncomputable def writeTestLeaf0 (baseMem : ℕ → ℕ) : ℕ → ℕ :=
   writeBitsAt 5 24 24 24 (writeLeafSlot 5 50 2 24
-    (writeLeafSlot 5 48 2 24 testTabMem (testEnc0.slots 0).val 0) (testEnc0.slots 1).val 0)
+    (writeLeafSlot 5 48 2 24 baseMem (testEnc0.slots 0).val 0) (testEnc0.slots 1).val 0)
     testEnc0.header.val
 
-private noncomputable def testState0 : Memory.State := ⟨testMem0, 25⟩
+/-- `writeTestLeaf0` preserves 24-bit word-boundedness. -/
+theorem writeTestLeaf0_lt_two_pow {baseMem : ℕ → ℕ} (hbase : ∀ a, baseMem a < 2 ^ 24) (a : ℕ) :
+    writeTestLeaf0 baseMem a < 2 ^ 24 :=
+  writeBitsAt_lt_two_pow le_rfl
+    (writeLeafSlot_lt_two_pow (by decide) (writeLeafSlot_lt_two_pow (by decide) hbase)) _ a
 
-private theorem testState0_wf : Memory.WellFormed 24 testState0 := by
-  refine ⟨by decide, fun addr => ?_⟩
-  dsimp only [testState0, testMem0, Fits]
-  exact writeBitsAt_lt_two_pow le_rfl
-    (writeLeafSlot_lt_two_pow (by decide)
-      (writeLeafSlot_lt_two_pow (by decide) testTabMem_lt)) _ addr
+/-- `writeTestLeaf0` leaves any bit slice at offset `≥ 72` untouched. -/
+theorem readBitsAt_writeTestLeaf0_of_ge {baseMem : ℕ → ℕ} {off width : ℕ} (h : 72 ≤ off) :
+    readBitsAt 5 off width 24 (writeTestLeaf0 baseMem) = readBitsAt 5 off width 24 baseMem := by
+  dsimp only [writeTestLeaf0]
+  rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
+    readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega)),
+    readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega))]
 
-private theorem testState0_tabRep : MinimapTablesRep testMmEnv (2 * 7) testScheme testMem0 :=
-  testTabMem_rep.congr fun _ _ h1 _ => by
-    dsimp only [testMem0] at h1 ⊢
-    rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
-      readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega)),
-      readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega))]
+/-- `writeTestLeaf0` preserves `MinimapTablesRep testMmEnv (2 * 7) testScheme`. -/
+theorem writeTestLeaf0_tabRep {baseMem : ℕ → ℕ}
+    (htab : MinimapTablesRep testMmEnv (2 * 7) testScheme baseMem) :
+    MinimapTablesRep testMmEnv (2 * 7) testScheme (writeTestLeaf0 baseMem) :=
+  htab.congr fun _ _ h1 _ => readBitsAt_writeTestLeaf0_of_ge h1
 
-private theorem testMem0_sentinel : testMem0 24 = 42 := by
-  dsimp only [testMem0]
-  rw [writeBitsAt_outside (totalBits := 360) (by decide) (by decide) _ _ (by decide)]
+/-- `writeTestLeaf0` leaves any word outside `[5, 5 + packedWords totalBits 1 24)` untouched. -/
+theorem writeTestLeaf0_outside {baseMem : ℕ → ℕ} {totalBits a : ℕ} (h52 : 52 ≤ totalBits)
+    (ha : ¬(5 ≤ a ∧ a < 5 + packedWords totalBits 1 24)) :
+    writeTestLeaf0 baseMem a = baseMem a := by
+  dsimp only [writeTestLeaf0]
+  rw [writeBitsAt_outside (totalBits := totalBits) (by decide) (by omega) _ _ ha]
   dsimp only [writeLeafSlot]
   rw [ite_eq_right (by decide), ite_eq_left (by decide),
-    writeBitsAt_outside (totalBits := 360) (by decide) (by decide) _ _ (by decide),
+    writeBitsAt_outside (totalBits := totalBits) (by decide) (by omega) _ _ ha,
     ite_eq_right (by decide), ite_eq_left (by decide),
-    writeBitsAt_outside (totalBits := 360) (by decide) (by decide) _ _ (by decide)]
-  dsimp only [testTabMem]
-  decide
+    writeBitsAt_outside (totalBits := totalBits) (by decide) (by omega) _ _ ha]
 
-private theorem testState0_leafRep :
-    LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ testEnc0 testMem0 where
+/-- `writeTestLeaf0 baseMem` satisfies `LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩`. -/
+theorem writeTestLeaf0_leafRep (baseMem : ℕ → ℕ) :
+    LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ testEnc0 (writeTestLeaf0 baseMem) where
   wf := Minimap.wellFormed_encode le_rfl testScheme testDict0 testDict0_vb testDict0_card
   hdr_eq := readBitsAt_writeBitsAt_self 5 24 24 24 _ (testEnc0.header.isLt.trans_le (by decide))
   slots_eq b := by
-    dsimp only [testMem0, readLeafSlotVal] at b ⊢
+    dsimp only [writeTestLeaf0, readLeafSlotVal] at b ⊢
     rw [readLeafSlot_writeBitsAt_of_disjoint (by decide) (Or.inl (by
       have := b.isLt
       omega))]
@@ -261,6 +320,25 @@ private theorem testState0_leafRep :
     · rw [show (48 : ℕ) + 1 * 2 = 50 by decide,
         readLeafSlot_writeLeafSlot_self (by decide) (testEnc0.slots 1).isLt (by decide)]
       simp
+
+private noncomputable def testMem0 : ℕ → ℕ := writeTestLeaf0 testTabMem
+private noncomputable def testState0 : Memory.State := ⟨testMem0, 25⟩
+
+private theorem testState0_wf : Memory.WellFormed 24 testState0 :=
+  ⟨by decide, writeTestLeaf0_lt_two_pow testTabMem_lt⟩
+
+private theorem testState0_tabRep : MinimapTablesRep testMmEnv (2 * 7) testScheme testMem0 :=
+  writeTestLeaf0_tabRep testTabMem_rep
+
+private theorem testMem0_sentinel : testMem0 24 = 42 := by
+  dsimp only [testMem0]
+  rw [writeTestLeaf0_outside (totalBits := 360) (by decide) (by decide)]
+  dsimp only [testTabMem]
+  decide
+
+private theorem testState0_leafRep :
+    LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ testEnc0 testMem0 :=
+  writeTestLeaf0_leafRep testTabMem
 
 private theorem testCtxValid :
     LeafCtxValid 24 360 2 7 testMmCtx testScheme testEnc0 testState0 :=
@@ -576,23 +654,15 @@ theorem test_native_minimap_overwrite_shared_code :
     refine ⟨x, y, hsrc, hms, hex, hmeq.symm ▸ hleaf', htab', ⟨0, 1, rfl, rfl, hq0, hq1⟩,
       (congrArg (fun m => m 24) hmeq).trans
         ((hft.modifies.2 24 (by decide) (by decide)).trans testMem0_sentinel),
-      fun heq => ?_⟩
-    have hly := hmeq.symm ▸ hleaf'
-    have hxm : x.mem = testMem0 := congrArg Memory.State.mem hms
-    rw [heq, hxm] at hly
-    have hsame : testEnc0 = enc' := by
-      have hh : testEnc0.header = enc'.header :=
-        Fin.ext (testState0_leafRep.hdr_eq.symm.trans hly.hdr_eq)
-      have hs : testEnc0.slots = enc'.slots := funext fun b =>
-        Fin.ext ((testState0_leafRep.slots_eq b).symm.trans (hly.slots_eq b))
-      exact (show ∀ a b : Minimap.FixedEncoded 3 2 (2 * 7),
-        a.header = b.header → a.slots = b.slots → a = b from fun ⟨_, _⟩ ⟨_, _⟩ h1 h2 => by
-          dsimp only at h1 h2
-          rw [h1, h2]) testEnc0 enc' hh hs
-    have hq_old : Minimap.query testScheme testEnc0 0 = some 13 :=
-      Minimap.query_encode le_rfl testScheme testDict0 testDict0_vb testDict0_card 0
-    rw [← hsame, hq_old] at hq0
-    exact absurd hq0 (by decide)
+      fun heq => by
+        have hne : testEnc0 ≠ enc' := fun h => by
+          have hq := congrArg (fun e => Minimap.query testScheme e 0) h
+          have hq_old : Minimap.query testScheme testEnc0 0 = some 13 :=
+            Minimap.query_encode le_rfl testScheme testDict0 testDict0_vb testDict0_card 0
+          rw [hq_old, hq0] at hq
+          exact absurd hq (by decide)
+        exact mem_ne_of_enc_ne testState0_leafRep (hmeq.symm ▸ hleaf') hne
+          ((congrArg Data.mem heq).trans (congrArg Memory.State.mem hms))⟩
   · have hft := minimapOverwrite_framedTriple_of_notMem (w := 24) (totalBits := 360) (X := 2 * 7)
       (ctx := testMmCtx) (s := testState0) rfl (by decide) (by decide) (by decide)
       testState0_tabRep testEnc0.header testState0_leafRep.hdr_eq ⟨2, by decide⟩
