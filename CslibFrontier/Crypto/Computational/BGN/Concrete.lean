@@ -23,18 +23,18 @@ This module builds resource-indexed concrete games (`Game.IndistinguishableWithi
    satisfied clause count (modulo `k n`), or homomorphically multiplying/re-randomizing ciphertexts
    with fresh randomness, yields identical output distributions (`advantage = 0`), even against
    unbounded distinguishers that know the secret key `q₁`.
-2. **Conditional Subgroup-Decision to ciphertext indistinguishability step helper
-   (`bgnEnc_indistinguishableWithin_of_reduction_le`):**
-   Algebraic `2`-hop step helper bounding the ciphertext-distinguishing advantage between `m₀ n`
-   and `m₁ n` by the sum of subgroup-decision advantages (`r • P.h` vs. `u • P.g`) of the two
-   explicit message-shift distinguishers `bgnShiftDistinguisher`. It makes no PPT /
-   resource-preservation claim on `bgnShiftDistinguisher`, and per `#11120` / `#5285`
-   transition-only `Within` predicates cannot satisfy non-trivial computational subgroup-decision
-   premises until shared description-size budgets exist (`#5285`).
-3. **Non-vacuity refutations (`not_bgnEvalDNF_indistinguishableWithin_ne_count`,
-   `not_bgnEnc_indistinguishableWithin_trivial_blinding`):**
-   Decrypting via `P.decryptT` distinguishes formulas with different satisfied counts below `q₂`
-   with advantage `1`, and setting `a = 0` (`h = 0`) breaks ciphertext privacy with advantage `1`.
+2. **Pointwise Subgroup-Decision to ciphertext advantage step helper
+   (`bgnEncAdvantage_le_subgroupAdvantage`):**
+   Algebraic `2`-hop step helper (not the cited IND-CPA security theorem; see `#4088`, `#5285`,
+   `#5293`) bounding the ciphertext-distinguishing advantage between `m₀ n` and `m₁ n` by the sum
+   of subgroup-decision advantages (`r • P.h` vs. `u • P.g`) of the two explicit message-shift
+   distinguishers `bgnShiftDistinguisher`. It makes no PPT / resource-preservation claim on
+   `bgnShiftDistinguisher`.
+3. **Non-vacuity witnesses (`advantage_bgnEvalDNFGame_ne_count`,
+   `advantage_bgnEncGame_trivial_blinding`):**
+   Decrypting via `P.decryptT` distinguishes formulas with different satisfied counts modulo `q₂`
+   with exact advantage `1`, and setting `a = 0` (`h = 0`) breaks ciphertext privacy with exact
+   advantage `1`, refuting `Game.IndistinguishableWithin` at any `(Within, ε)` with `ε n r < 1`.
 
 ## Main definitions
 
@@ -49,10 +49,11 @@ This module builds resource-indexed concrete games (`Game.IndistinguishableWithi
   `Cslib.Crypto.BGN.bgnReRand_indistinguishableWithin`,
   `Cslib.Crypto.BGN.bgnMul_indistinguishableWithin`: game-level exact `0`-error packagings of the
   `PMF` 2-DNF evaluation, re-randomization, and product privacy identities.
-* `Cslib.Crypto.BGN.bgnEnc_indistinguishableWithin_of_reduction_le`: conditional `2`-hop
-  subgroup-decision transfer helper (makes no PPT claim on `bgnShiftDistinguisher`).
-* `Cslib.Crypto.BGN.not_bgnEvalDNF_indistinguishableWithin_ne_count`,
-  `Cslib.Crypto.BGN.not_bgnEnc_indistinguishableWithin_trivial_blinding`: boundary refutations.
+* `Cslib.Crypto.BGN.bgnEncAdvantage_le_subgroupAdvantage`: unconditional pointwise `2`-hop
+  subgroup-decision advantage bound (step helper, makes no PPT claim on `bgnShiftDistinguisher`).
+* `Cslib.Crypto.BGN.advantage_bgnEvalDNFGame_ne_count`,
+  `Cslib.Crypto.BGN.advantage_bgnEncGame_trivial_blinding`: exact `advantage = 1` boundary
+  witnesses.
 -/
 
 public section
@@ -168,26 +169,24 @@ section SubgroupTransfer
     (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) (z : G n) : Game :=
   D A n (m n • (P n).g + z)
 
-/-- **Conditional BGN semantic-security step helper (`…_of_reduction_le`):** if the two explicit
-message-shift distinguishers `bgnShiftDistinguisher P m₀ D` and `bgnShiftDistinguisher P m₁ D`
-have concrete subgroup-decision advantages at most `ε₀` and `ε₁` under `Within`, then `bgnEncGame`
-has concrete distinguishing advantage at most `ε₀ + ε₁` under `Within`. Makes no PPT claim. -/
-theorem bgnEnc_indistinguishableWithin_of_reduction_le (k : ℕ → ℕ) (G GT : ℕ → Type*)
+/-- **Pointwise BGN subgroup-decision advantage bound (`bgnEncAdvantage_le_subgroupAdvantage`):**
+fixed-parameter algebraic triangle-inequality step helper (not the cited IND-CPA security theorem;
+see `#4088`, `#5285`, `#5293`). Bounds `bgnEncGame P m₀` vs. `bgnEncGame P m₁` at `(A, n)` by the
+sum of subgroup-decision advantages of `bgnShiftDistinguisher k G GT P m₀ D` and
+`bgnShiftDistinguisher k G GT P m₁ D`. Makes no PPT claim; compose with
+`Game.IndistinguishableWithin.of_reduction` for arbitrary `(SourceWithin, mapRes)`. -/
+theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
     (P : ∀ n, Params (k n) (G n) (GT n)) (m₀ m₁ : ∀ n, ZMod (k n))
-    {Adversary Resource : Type*} (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ n, G n → Game) {ε₀ ε₁ : ℕ → Resource → ℝ≥0}
-    (h₀ : Game.IndistinguishableWithin
-      (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D))
-      (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D)) Within ε₀)
-    (h₁ : Game.IndistinguishableWithin
-      (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D))
-      (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D)) Within ε₁) :
-    Game.IndistinguishableWithin
-      (bgnEncGame k G GT P m₀ D) (bgnEncGame k G GT P m₁ D) Within
-      (fun n r => ε₀ n r + ε₁ n r) := by
-  intro n r A hw
+    {Adversary : Type*} (D : Adversary → ∀ n, G n → Game) (A : Adversary) (n : ℕ) :
+    Game.advantage (bgnEncGame k G GT P m₀ D A n) (bgnEncGame k G GT P m₁ D A n) ≤
+      Game.advantage
+        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n)
+        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n) +
+      Game.advantage
+        (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D) A n)
+        (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D) A n) := by
   have henc_eq : ∀ m : ∀ n, ZMod (k n), bgnEncGame k G GT P m D A n =
       bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m D) A n := fun m => by
     rw [bgnEncGame, bgnSubgroupRealGame, PMF.bind_map, PMF.bind_map]
@@ -212,113 +211,102 @@ theorem bgnEnc_indistinguishableWithin_of_reduction_le (k : ℕ → ℕ) (G GT :
     rw [hbind (m₀ n), hbind (m₁ n)]
   rw [henc_eq m₀, henc_eq m₁]
   refine (Game.advantage_triangle _
-    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n) _).trans ?_
-  have h1' := h₁ n r A hw
-  rw [← hid_eq, Game.advantage_comm] at h1'
-  exact add_le_add (h₀ n r A hw) h1'
+    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D) A n) _).trans_eq ?_
+  rw [← hid_eq, Game.advantage_comm (bgnSubgroupIdealGame k G GT P _ A n)]
 
 end SubgroupTransfer
 
-/-! ### Non-vacuity boundary refutations -/
+/-! ### Non-vacuity boundary refutations (`Game.advantage = 1`) -/
 
 section NonVacuity
 
-/-- **Distinct satisfied-count refutation:** when `(P 0).gT` has order `k 0`, both formulas have
-fewer than `q₂` clauses, and `satisfiedCount (φ₁ 0) (x₁ 0) ≠ satisfiedCount (φ₂ 0) (x₂ 0)`,
-decryption via `P.decryptT` distinguishes `bgnEvalDNFGame` with advantage `1 > 2⁻¹`. -/
-theorem not_bgnEvalDNF_indistinguishableWithin_ne_count (k : ℕ → ℕ) (G GT : ℕ → Type*)
+private theorem eval_bgnEvalDNFGame_ne_count (k : ℕ → ℕ) (G GT : ℕ → Type*)
+    [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
+    [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)] [∀ n, DecidableEq (GT n)]
+    (P : ∀ n, Params (k n) (G n) (GT n)) {ι : ℕ → Type*}
+    (φ : ∀ n, List (Clause (ι n))) (x : ∀ n, ι n → Bool) (ρ : ∀ n, ι n → ZMod (k n))
+    (target : ℕ → ℕ) {n : ℕ} (hgT : Function.Injective fun z : ZMod (k n) => z • (P n).gT) :
+    bgnEvalDNFGame k G GT P φ x ρ
+      (fun (_ : Unit) j c => PMF.pure (decide (((P j).decryptT c).map Fin.val = some (target j))))
+      () n =
+      PMF.pure (decide (satisfiedCount (φ n) (x n) % (P n).q₂ = target n)) := by
+  rw [bgnEvalDNFGame, (P n).map_evalDNF, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  have hfun : (fun r : ZMod (k n) =>
+      PMF.pure (decide (((P n).decryptT ((P n).encT (satisfiedCount (φ n) (x n)) r)).map
+        Fin.val = some (target n)))) = fun _ =>
+      PMF.pure (decide (satisfiedCount (φ n) (x n) % (P n).q₂ = target n)) := by
+    funext r
+    simp only [(P n).decryptT_encT hgT, Option.some.injEq]
+  rw [hfun, PMF.bind_const]
+
+/-- **Distinct satisfied-count witness (`satisfiedCount % q₂`):** when `(P n).gT` has order `k n`
+and `satisfiedCount (φ₁ n) (x₁ n) % (P n).q₂ ≠ satisfiedCount (φ₂ n) (x₂ n) % (P n).q₂`,
+decryption via `P.decryptT` distinguishes `bgnEvalDNFGame` with exact advantage `1`, refuting
+`Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_bgnEvalDNFGame_ne_count (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)] [∀ n, DecidableEq (GT n)]
     (P : ∀ n, Params (k n) (G n) (GT n)) {ι₁ ι₂ : ℕ → Type*}
     (φ₁ : ∀ n, List (Clause (ι₁ n))) (x₁ : ∀ n, ι₁ n → Bool) (ρ₁ : ∀ n, ι₁ n → ZMod (k n))
     (φ₂ : ∀ n, List (Clause (ι₂ n))) (x₂ : ∀ n, ι₂ n → Bool) (ρ₂ : ∀ n, ι₂ n → ZMod (k n))
-    (hgT : Function.Injective fun z : ZMod (k 0) => z • (P 0).gT)
-    (hφ₁ : (φ₁ 0).length < (P 0).q₂) (hφ₂ : (φ₂ 0).length < (P 0).q₂)
-    (hne : satisfiedCount (φ₁ 0) (x₁ 0) ≠ satisfiedCount (φ₂ 0) (x₂ 0)) :
-    ¬ Game.IndistinguishableWithin
-        (bgnEvalDNFGame k G GT P φ₁ x₁ ρ₁
-          (fun (_ : Unit) n c =>
-            PMF.pure (decide (((P n).decryptT c).map Fin.val =
-              some (satisfiedCount (φ₁ n) (x₁ n))))))
-        (bgnEvalDNFGame k G GT P φ₂ x₂ ρ₂
-          (fun (_ : Unit) n c =>
-            PMF.pure (decide (((P n).decryptT c).map Fin.val =
-              some (satisfiedCount (φ₁ n) (x₁ n))))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
-  intro h
-  have hw := h 0 () () trivial
-  have hlt₁ : satisfiedCount (φ₁ 0) (x₁ 0) < (P 0).q₂ :=
-    lt_of_le_of_lt List.countP_le_length hφ₁
-  have hlt₂ : satisfiedCount (φ₂ 0) (x₂ 0) < (P 0).q₂ :=
-    lt_of_le_of_lt List.countP_le_length hφ₂
-  have hL : bgnEvalDNFGame k G GT P φ₁ x₁ ρ₁
-      (fun _ n c =>
-        PMF.pure (decide (((P n).decryptT c).map Fin.val = some (satisfiedCount (φ₁ n) (x₁ n)))))
-      () 0 = PMF.pure true := by
-    rw [bgnEvalDNFGame, (P 0).map_evalDNF, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (k 0) =>
-        PMF.pure (decide (((P 0).decryptT ((P 0).encT (satisfiedCount (φ₁ 0) (x₁ 0)) r)).map
-          Fin.val = some (satisfiedCount (φ₁ 0) (x₁ 0))))) = fun _ => PMF.pure true := by
-      funext r
-      simp [(P 0).decryptT_encT hgT, Nat.mod_eq_of_lt hlt₁]
-    rw [hfun, PMF.bind_const]
-  have hR : bgnEvalDNFGame k G GT P φ₂ x₂ ρ₂
-      (fun _ n c =>
-        PMF.pure (decide (((P n).decryptT c).map Fin.val = some (satisfiedCount (φ₁ n) (x₁ n)))))
-      () 0 = PMF.pure false := by
-    rw [bgnEvalDNFGame, (P 0).map_evalDNF, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (k 0) =>
-        PMF.pure (decide (((P 0).decryptT ((P 0).encT (satisfiedCount (φ₂ 0) (x₂ 0)) r)).map
-          Fin.val = some (satisfiedCount (φ₁ 0) (x₁ 0))))) = fun _ => PMF.pure false := by
-      funext r
-      simp [(P 0).decryptT_encT hgT, Nat.mod_eq_of_lt hlt₂, hne.symm]
-    rw [hfun, PMF.bind_const]
-  rw [hL, hR, Game.advantage_pure_false, Game.succProbability] at hw
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hw
-  rw [← NNReal.coe_le_coe] at hw
-  norm_num at hw
+    {n : ℕ} (hgT : Function.Injective fun z : ZMod (k n) => z • (P n).gT)
+    (hne : satisfiedCount (φ₁ n) (x₁ n) % (P n).q₂ ≠
+      satisfiedCount (φ₂ n) (x₂ n) % (P n).q₂) :
+    Game.advantage
+      (bgnEvalDNFGame k G GT P φ₁ x₁ ρ₁
+        (fun (_ : Unit) j c =>
+          PMF.pure (decide (((P j).decryptT c).map Fin.val =
+            some (satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂)))) () n)
+      (bgnEvalDNFGame k G GT P φ₂ x₂ ρ₂
+        (fun (_ : Unit) j c =>
+          PMF.pure (decide (((P j).decryptT c).map Fin.val =
+            some (satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂)))) () n) = 1 := by
+  have hL := eval_bgnEvalDNFGame_ne_count k G GT P φ₁ x₁ ρ₁
+    (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT
+  have hR := eval_bgnEvalDNFGame_ne_count k G GT P φ₂ x₂ ρ₂
+    (fun j => satisfiedCount (φ₁ j) (x₁ j) % (P j).q₂) hgT
+  simp only [decide_true] at hL
+  simp only [hne.symm, decide_false] at hR
+  rw [hL, hR, Game.advantage_pure_false]
+  simp [Game.succProbability]
 
-/-- **Trivial-blinding refutation (`a = 0`):** when `P.a = 0` (so `h = 0`), `P.enc m r = m • P.g`
-deterministically, so two plaintexts with `(m₀ 0) • g ≠ (m₁ 0) • g` are distinguished with
-advantage `1 > 2⁻¹`. -/
-theorem not_bgnEnc_indistinguishableWithin_trivial_blinding (k : ℕ → ℕ) (G GT : ℕ → Type*)
+/-- **Trivial-blinding witness (`a = 0`):** when `(P n).a = 0` (so `h = 0`), `P.enc m r = m • P.g`
+deterministically, so two plaintexts with `(m₀ n) • g ≠ (m₁ n) • g` are distinguished with exact
+advantage `1`, refuting `Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_bgnEncGame_trivial_blinding (k : ℕ → ℕ) (G GT : ℕ → Type*)
     [∀ n, NeZero (k n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
     [∀ n, DecidableEq (G n)] [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
     (P : ∀ n, Params (k n) (G n) (GT n)) (m₀ m₁ : ∀ n, ZMod (k n))
-    (ha : (P 0).a = 0) (hne : m₀ 0 • (P 0).g ≠ m₁ 0 • (P 0).g) :
-    ¬ Game.IndistinguishableWithin
-        (bgnEncGame k G GT P m₀
-          (fun (_ : Unit) n c => PMF.pure (decide (c = m₀ n • (P n).g))))
-        (bgnEncGame k G GT P m₁
-          (fun (_ : Unit) n c => PMF.pure (decide (c = m₀ n • (P n).g))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
-  intro h
-  have hw := h 0 () () trivial
-  have hh0 : (P 0).h = 0 := by simp [Params.h, ha]
-  have henc : ∀ m : ZMod (k 0), ∀ r : ZMod (k 0), (P 0).enc m r = m • (P 0).g := fun m r => by
+    {n : ℕ} (ha : (P n).a = 0) (hne : m₀ n • (P n).g ≠ m₁ n • (P n).g) :
+    Game.advantage
+      (bgnEncGame k G GT P m₀
+        (fun (_ : Unit) j c => PMF.pure (decide (c = m₀ j • (P j).g))) () n)
+      (bgnEncGame k G GT P m₁
+        (fun (_ : Unit) j c => PMF.pure (decide (c = m₀ j • (P j).g))) () n) = 1 := by
+  have hh0 : (P n).h = 0 := by simp [Params.h, ha]
+  have henc : ∀ m r : ZMod (k n), (P n).enc m r = m • (P n).g := fun m r => by
     simp [Params.enc, hh0]
-  have hL : bgnEncGame k G GT P m₀
-      (fun _ n c => PMF.pure (decide (c = m₀ n • (P n).g))) () 0 = PMF.pure true := by
+  have heval (m : ∀ j, ZMod (k j)) :
+      bgnEncGame k G GT P m
+        (fun (_ : Unit) j c => PMF.pure (decide (c = m₀ j • (P j).g))) () n =
+        PMF.pure (decide (m n • (P n).g = m₀ n • (P n).g)) := by
     rw [bgnEncGame, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (k 0) => PMF.pure (decide ((P 0).enc (m₀ 0) r = m₀ 0 • (P 0).g))) =
-        fun _ => PMF.pure true := by
-      funext r; simp [henc]
+    have hfun : (fun r : ZMod (k n) =>
+        PMF.pure (decide ((P n).enc (m n) r = m₀ n • (P n).g))) = fun _ =>
+        PMF.pure (decide (m n • (P n).g = m₀ n • (P n).g)) := by
+      funext r
+      rw [henc]
     rw [hfun, PMF.bind_const]
-  have hR : bgnEncGame k G GT P m₁
-      (fun _ n c => PMF.pure (decide (c = m₀ n • (P n).g))) () 0 = PMF.pure false := by
-    rw [bgnEncGame, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (k 0) => PMF.pure (decide ((P 0).enc (m₁ 0) r = m₀ 0 • (P 0).g))) =
-        fun _ => PMF.pure false := by
-      funext r; simp [henc, hne.symm]
-    rw [hfun, PMF.bind_const]
-  rw [hL, hR, Game.advantage_pure_false, Game.succProbability] at hw
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hw
-  rw [← NNReal.coe_le_coe] at hw
-  norm_num at hw
+  have hL := heval m₀
+  have hR := heval m₁
+  simp only [decide_true] at hL
+  simp only [hne.symm, decide_false] at hR
+  rw [hL, hR, Game.advantage_pure_false]
+  simp [Game.succProbability]
 
 end NonVacuity
 

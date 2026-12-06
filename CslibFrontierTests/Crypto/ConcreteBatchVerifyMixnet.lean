@@ -7,656 +7,511 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.BGN.Concrete
-public import CslibFrontier.Crypto.Computational.Benaloh.Concrete
-public import CslibFrontier.Crypto.Protocols.BatchVerify.Concrete
-public import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import Mathlib.Data.Nat.Prime.Basic
+import CslibFrontier.Crypto.Computational.BGN.Concrete
+import CslibFrontier.Crypto.Computational.Benaloh.Concrete
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.BatchVerify.Concrete
+import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
+import CslibFrontierTests.Crypto.Benaloh
 
 /-!
-# Concrete Security Instantiations and Boundary Refutations for BatchVerify, Mixnet, BGN, Benaloh
+# Checked concrete and boundary tests for batch verification, mixnets, BGN, and Benaloh
 
-This test suite exercises the concrete `Game.SuccWithin`, `Game.IndistinguishableWithin`,
-adaptive `Game.WithinQueries`, growing-parameter asymptotic `Game.Indistinguishable`, conditional
-`…_of_reduction_le` step helpers, and boundary refutations (`¬ Game.SuccWithin`,
-`¬ Game.IndistinguishableWithin`) from:
+Exercises concrete games, adaptive `OracleComp.evalWith` distinguishers, torsion and modular
+boundaries, `Game.advantage` reductions, and arbitrary-`(Within, ε)` refutations (`not_of_lt`)
+across:
 
-* `CslibFrontier/Crypto/Protocols/BatchVerify/Concrete.lean`
-* `CslibFrontier/Crypto/Protocols/ElGamalMixnet/Concrete.lean`
-* `CslibFrontier/Crypto/Computational/BGN/Concrete.lean`
-* `CslibFrontier/Crypto/Computational/Benaloh/Concrete.lean`
-
-## Instantiated vs. assumed breakdown
-
-* **`BatchVerify` and `ElGamalMixnet` tests:** fully concrete and assumption-free. Finite-group
-  tests instantiate prime field `ZMod 23`, multiplicative prime-order group
-  `Multiplicative (ZMod 23)` (`NoSmallOrder 5` checked exhaustively), and small exponents `L = 4`;
-  asymptotic tests construct a growing prime family `growingPrime n ≥ 2 ^ (n + 1)` via
-  `Nat.exists_infinite_primes` with zero unproved assumptions.
-* **`BGN` exact circuit / re-randomization / refutation tests:** fully concrete over explicit
-  `Params 15 (ZMod 15) (ZMod 15)` (`q₁ = 3`, `q₂ = 5`, `pair = LinearMap.mul (ZMod 15) (ZMod 15)`),
-  including an explicit proof that `z ↦ z • gT` is injective (`gT = 1`).
-* **`Benaloh` exact modular / re-randomization / refutation tests:** fully concrete over explicit
-  `BenalohParams` with `p = 7`, `q = 5`, `r = 3`, `modulus = 35`, `y = 2`.
-* **Conditional step-helper tests (`bgnEnc_step_transfer_15`, `benalohEnc_step_transfer_35`):**
-  instantiate the concrete schemes (`testBgnParams 3`, `testBenalohParams`), plaintext families,
-  and explicit message-shift distinguishers while keeping `(Within, ε₀, ε₁)` and subgroup-decision /
-  `r`-th residuosity bounds `(h₀, h₁)` abstract per `#11120` and `#5285` (avoiding false
-  transition-only computational premises).
+* `BatchVerify.Concrete`: adaptive `2`-query `batchCheckAdd` and `batchVerifySchnorrSmall`
+  distinguishers via `OracleComp.evalWith`, growing-prime asymptotic security (`∀ᶠ n`), the
+  `NoSmallOrder` torsion boundary (`-1 : (ZMod 23)ˣ` vs. its order-`11` subgroup at `L = 4`), and
+  arbitrary-`(Within, ε)` refutation of `batchSchnorrSmallSoundnessGame` (`4⁻¹ ≤ succProbability`);
+* `ElGamalMixnet.Concrete`: adaptive `2`-query `shuffleChallengeOracle` distinguisher via
+  `OracleComp.evalWith`, ciphertext-decryption preservation, and arbitrary-`(Within, ε)`
+  refutations when `g = 0` or `dec sk ct₀ ≠ dec sk ct₁`;
+* `BGN`: pointwise `bgnEncAdvantage_le_subgroupAdvantage` reduction composition across distinct
+  `(SourceWithin, TargetWithin, mapRes)`, witness inequality on `testBgn15`, and
+  arbitrary-`(Within, ε)` refutations for modular `satisfiedCount % q₂` (including length `≥ q₂`)
+  and `a = 0`;
+* `Benaloh`: `benalohEncAdvantage_le_rthResAdvantage` reduction composition reusing `params35`,
+  witness inequality, and arbitrary-`(Within, ε)` refutations for `m₀ % r ≠ m₁ % r` and
+  re-randomization mismatch.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteBatchVerifyMixnet
 
 open Cslib Cslib.Crypto Cslib.Probability
-open Cslib.Crypto.Protocols.BatchVerify
-open Cslib.Crypto.Protocols.ElGamalMixnet
-open Cslib.Crypto.BGN
-open Cslib.Crypto.Benaloh
+open Cslib.Crypto.Protocols.BatchVerify Cslib.Crypto.Protocols.ElGamalMixnet
+open Cslib.Crypto.BGN Cslib.Crypto.Benaloh
+open CslibFrontierTests.Crypto.Benaloh (params35)
 open scoped ENNReal NNReal
 
-public section
+local instance instFactPrime23 : Fact (Nat.Prime 23) := ⟨by decide⟩
 
-/-! ### BatchVerify concrete instances and refutations -/
+/-- Order-`11` multiplicative subgroup of `(ZMod 23)ˣ` eliminating order-`2` torsion. -/
+private abbrev Order11Subgroup23 : Subgroup (ZMod 23)ˣ :=
+  MonoidHom.ker (powMonoidHom 11)
 
-section BatchVerifyTests
+private def growingPrime (n : ℕ) : ℕ :=
+  Nat.find (Nat.exists_infinite_primes (2 ^ n))
 
-instance instFactPrime23 : Fact (Nat.Prime 23) := ⟨by decide⟩
+private theorem growingPrime_spec (n : ℕ) :
+    2 ^ n ≤ growingPrime n ∧ Nat.Prime (growingPrime n) :=
+  Nat.find_spec (Nat.exists_infinite_primes (2 ^ n))
 
-/-- Concrete single-batch additive soundness over `ZMod 23` (`m = 3`) has false-accept
-probability at most `23⁻¹`. -/
-theorem batchAdd_concrete_23 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (batches : Adversary → ∀ _ : ℕ, ProbComp ((Fin 3 → ZMod 23) × (Fin 3 → ZMod 23))) :
-    Game.SuccWithin
-      (batchAddSoundnessGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 3) batches)
-      Within (fun _ _ => (23 : ℝ≥0)⁻¹) :=
-  batchAddSoundness_succWithin (fun _ => 23) (fun _ => ZMod 23) (fun _ => 3) Within batches
+local instance instFactGrowingPrime (n : ℕ) : Fact (Nat.Prime (growingPrime n)) :=
+  ⟨(growingPrime_spec n).2⟩
 
-/-- Concrete Bellare–Garay–Rabin small-exponent Schnorr soundness over `ZMod 23` with `L = 4 ≤ 23`
-has false-accept probability at most `4⁻¹`. -/
-theorem batchSchnorrSmall_concrete_23_4 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (batches : Adversary → ∀ _ : ℕ, ProbComp (Fin 2 → SchnorrEntry 23 (ZMod 23))) :
-    Game.SuccWithin
-      (batchSchnorrSmallSoundnessGame (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
-        (fun _ => (1 : ZMod 23)) (fun _ => 2) batches)
-      Within (fun _ _ => (4 : ℝ≥0)⁻¹) :=
-  batchSchnorrSmallSoundness_succWithin (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
-    (fun _ => (1 : ZMod 23)) (fun _ => 2) (fun _ => by decide) Within batches
+private theorem negligible_inv_growingPrime :
+    Negligible (fun n => (growingPrime n : ℝ≥0)⁻¹) :=
+  negligible_of_le negligible_inv_two_pow fun n =>
+    inv_anti₀ (by positivity) (by exact_mod_cast (growingPrime_spec n).1)
 
-/-- Explicit adaptive `2`-query distinguisher for `batchCheckAdd` over `ZMod 23`: chooses the
-second batch query adaptively from the oracle's answer to the first invalid batch. -/
-noncomputable def adaptiveTwoQueryAddDist :
+/-! ### 1. `BatchVerify.Concrete` behavioral, adaptive, boundary, and tightness checks -/
+
+/-- Valid `batchCheckAdd` request over `ZMod 23` paired with a forged second query conditioned on
+query 1's verdict. -/
+private def adaptiveTwoQueryAddDist :
     ℕ → List Bool →
-      ProbOracleComp (fun _ : TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) => Bool) Bool :=
-  fun n _ =>
-    let qFirst : TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) :=
-      ⟨n, ⟨2, (fun _ => (1 : ZMod 23)), (fun _ => (2 : ZMod 23))⟩⟩
-    ProbOracleComp.query qFirst >>= fun b =>
-      let qSecond : TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) :=
-        ⟨n, ⟨1, (fun _ => cond b (1 : ZMod 23) 0), (fun _ => 0)⟩⟩
-      ProbOracleComp.query qSecond
+      ProbOracleComp (fun _ : TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) => Bool)
+        Bool :=
+  fun _ _ => do
+    let b₁ ← ProbOracleComp.query
+      ⟨0, ⟨2, fun i => if i = 0 then 1 else 2, fun i => if i = 0 then 1 else 2⟩⟩
+    if b₁ then
+      ProbOracleComp.query ⟨0, ⟨1, fun _ => 1, fun _ => 0⟩⟩
+    else
+      ProbOracleComp.query ⟨0, ⟨1, fun _ => 1, fun _ => 1⟩⟩
 
-/-- Explicit query bound `2` for `adaptiveTwoQueryAddDist`. -/
-theorem adaptiveTwoQueryAddDist_queryBounded (n : ℕ) :
-    (adaptiveTwoQueryAddDist n []).IsQueryBounded 2 := by
-  dsimp only [adaptiveTwoQueryAddDist]
-  change OracleComp.IsCostBounded _ _ (1 + 1)
-  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    ProbOracleComp.IsQueryBounded.query _
+private theorem isQueryBounded_twoQueryAdd (n : ℕ) :
+    Game.WithinQueries n 2 adaptiveTwoQueryAddDist := by
+  change (adaptiveTwoQueryAddDist n []).IsQueryBounded 2
+  rw [adaptiveTwoQueryAddDist]
+  refine (OracleComp.IsCostBounded.bind (n := 1) (m := 1)
+    (ProbOracleComp.IsQueryBounded.query _) fun _ => ?_).mono (by decide)
+  split_ifs <;> exact ProbOracleComp.IsQueryBounded.query _
 
-/-- Instantiating `batchAddOracle_indistinguishableWithin` on `adaptiveTwoQueryAddDist` yields
-concrete advantage at most `2 * 23⁻¹` over `ZMod 23`. -/
-theorem batchAdd_adaptive_twoQuery_23 (n : ℕ) :
+/-- Concrete `2`-query bound (`≤ 2 * 23⁻¹`) and ideal deterministic behavior on
+`adaptiveTwoQueryAddDist` under stateless `OracleComp.evalWith`. -/
+private theorem batchAdd_adaptive_twoQuery_23 (n : ℕ) :
     Game.advantage
-      ((ProbOracleComp.runWith (taggedBatchOracle
-        (Query := fun _ => BatchAddQuery (ZMod 23))
-        (fun _ req => Fin req.size → ZMod 23)
-        (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
-        (fun _ req => ∀ i, req.lhs i = req.rhs i) n)
-        (adaptiveTwoQueryAddDist n []) ()).map Prod.fst)
-      ((ProbOracleComp.runWith (idealBatchOracle fun req :
-        TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) =>
-        ∀ i, req.query.lhs i = req.query.rhs i) (adaptiveTwoQueryAddDist n []) ()).map Prod.fst) ≤
-      (2 : ℝ≥0) * (23 : ℝ≥0)⁻¹ := by
-  have hw := batchAddOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23) n 2
-    adaptiveTwoQueryAddDist (adaptiveTwoQueryAddDist_queryBounded n)
-  simp only [Nat.cast_ofNat] at hw
-  exact hw
+        (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
+          (Query := fun _ => BatchAddQuery (ZMod 23))
+          (fun _ req => Fin req.size → ZMod 23)
+          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
+          (fun _ req => ∀ i, req.lhs i = req.rhs i) n))
+          (adaptiveTwoQueryAddDist n []))
+        (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+          (idealBatchOracle fun req :
+            TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) =>
+              ∀ i, req.query.lhs i = req.query.rhs i))
+          (adaptiveTwoQueryAddDist n [])) ≤
+        2 * (23 : ℝ≥0)⁻¹ ∧
+      OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (idealBatchOracle fun req :
+          TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) =>
+            ∀ i, req.query.lhs i = req.query.rhs i))
+        (adaptiveTwoQueryAddDist n []) = PMF.pure false := by
+  have hbound := batchAddOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23)
+    n 2 adaptiveTwoQueryAddDist (isQueryBounded_twoQueryAdd n)
+  simp only [Nat.cast_ofNat] at hbound
+  refine ⟨hbound, ?_⟩
+  have hq₂ : ¬ ∀ _ : Fin 1, (1 : ZMod 23) = 0 := fun h => by
+    have : (1 : ZMod 23) = 0 := h 0
+    contradiction
+  simp only [adaptiveTwoQueryAddDist, OracleComp.evalWith_bind, ProbOracleComp.query,
+    OracleComp.evalWith_query, OracleComp.sumHandler, idealBatchOracle, decide_true,
+    PMF.pure_bind, ↓reduceIte, hq₂, decide_false, implies_true]
 
-/-- Explicit adaptive `2`-query distinguisher for `batchVerifySchnorrSmall` over `ZMod 23`. -/
-noncomputable def adaptiveTwoQuerySchnorrDist :
-    ℕ → List Bool → ProbOracleComp
-      (fun _ : TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) => Bool) Bool :=
-  fun n _ =>
-    let qFirst : TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) :=
-      ⟨n, ⟨1, fun _ => ⟨0, (1 : ZMod 23), 0, 0⟩⟩⟩
-    ProbOracleComp.query qFirst >>= fun b =>
-      let qSecond : TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) :=
-        ⟨n, ⟨1, fun _ => ⟨0, cond b (2 : ZMod 23) 0, 0, 0⟩⟩⟩
-      ProbOracleComp.query qSecond
+/-- Adaptive `2`-query `batchVerifySchnorrSmall` distinguisher over `ZMod 23` with `L = 4`. -/
+private def adaptiveTwoQuerySchnorrDist :
+    ℕ → List Bool →
+      ProbOracleComp
+        (fun _ : TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) => Bool) Bool :=
+  fun _ _ => do
+    let b₁ ← ProbOracleComp.query ⟨0, ⟨1, fun _ => ⟨0, 0, 0, 0⟩⟩⟩
+    ProbOracleComp.query
+      ⟨0, ⟨1, fun _ => if b₁ then ⟨0, 1, 0, 0⟩ else ⟨0, 0, 0, 0⟩⟩⟩
 
-/-- Explicit query bound `2` for `adaptiveTwoQuerySchnorrDist`. -/
-theorem adaptiveTwoQuerySchnorrDist_queryBounded (n : ℕ) :
-    (adaptiveTwoQuerySchnorrDist n []).IsQueryBounded 2 := by
-  dsimp only [adaptiveTwoQuerySchnorrDist]
-  change OracleComp.IsCostBounded _ _ (1 + 1)
-  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
-    ProbOracleComp.IsQueryBounded.query _
+private theorem isQueryBounded_twoQuerySchnorr (n : ℕ) :
+    Game.WithinQueries n 2 adaptiveTwoQuerySchnorrDist := by
+  change (adaptiveTwoQuerySchnorrDist n []).IsQueryBounded 2
+  rw [adaptiveTwoQuerySchnorrDist]
+  refine (OracleComp.IsCostBounded.bind (n := 1) (m := 1)
+    (ProbOracleComp.IsQueryBounded.query _) fun _ => ?_).mono (by decide)
+  exact ProbOracleComp.IsQueryBounded.query _
 
-/-- Instantiating `batchSchnorrSmallOracle_indistinguishableWithin` on `adaptiveTwoQuerySchnorrDist`
-at `q = 23, L = 4` yields concrete advantage at most `2 * 4⁻¹ = 2⁻¹`. -/
-theorem batchSchnorrSmall_adaptive_twoQuery_23_4 (n : ℕ) :
+/-- Concrete `2`-query bound (`≤ 2 * 4⁻¹`) for `adaptiveTwoQuerySchnorrDist` with `L = 4` under
+`OracleComp.evalWith`. -/
+private theorem batchSchnorrSmall_adaptive_twoQuery_23_4 (n : ℕ) :
     Game.advantage
-      ((ProbOracleComp.runWith (taggedBatchOracle
+      (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
         (Query := fun _ => SchnorrBatchQuery 23 (ZMod 23))
         (fun _ req => Fin req.size → Fin 4)
         (fun _ req s => decide (batchVerifySchnorrSmall (1 : ZMod 23) s req.entries))
-        (fun _ req => ∀ i, (req.entries i).valid (1 : ZMod 23)) n)
-        (adaptiveTwoQuerySchnorrDist n []) ()).map Prod.fst)
-      ((ProbOracleComp.runWith (idealBatchOracle fun req :
-        TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) =>
-        ∀ i, (req.query.entries i).valid (1 : ZMod 23))
-        (adaptiveTwoQuerySchnorrDist n []) ()).map Prod.fst) ≤
+        (fun _ req => ∀ i, (req.entries i).valid (1 : ZMod 23)) n))
+        (adaptiveTwoQuerySchnorrDist n []))
+      (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (idealBatchOracle fun req :
+          TaggedBatchQuery (fun _ => SchnorrBatchQuery 23 (ZMod 23)) =>
+            ∀ i, (req.query.entries i).valid (1 : ZMod 23)))
+        (adaptiveTwoQuerySchnorrDist n [])) ≤
       (2 : ℝ≥0) * (4 : ℝ≥0)⁻¹ := by
-  have hw := batchSchnorrSmallOracle_indistinguishableWithin (fun _ => 23) (fun _ => 4)
-    (fun _ => ZMod 23) (fun _ => (1 : ZMod 23)) (fun _ => by decide) n 2
-    adaptiveTwoQuerySchnorrDist (adaptiveTwoQuerySchnorrDist_queryBounded n)
-  simp only [Nat.cast_ofNat] at hw
-  exact hw
+  have hbound := batchSchnorrSmallOracle_indistinguishableWithin (fun _ => 23) (fun _ => 4)
+    (fun _ => ZMod 23) (fun _ => 1) (fun _ => by decide)
+    n 2 adaptiveTwoQuerySchnorrDist (isQueryBounded_twoQuerySchnorr n)
+  simpa only [Nat.cast_ofNat] using hbound
 
-/-- Every non-identity element in the prime-order group `Multiplicative (ZMod 23)` has
-`NoSmallOrder 5`. -/
-theorem noSmallOrder_five_multZMod23 :
-    ∀ x : Multiplicative (ZMod 23), x ≠ 1 → NoSmallOrder 5 x := by
-  have hdec : ∀ x : Multiplicative (ZMod 23), x ≠ 1 →
-      ∀ d : Fin 5, 0 < d.val → x ^ d.val ≠ 1 := by
-    decide
-  intro x hx d hd0 hd5
-  exact hdec x hx ⟨d, hd5⟩ hd0
+/-- Adaptive `1`-query distinguisher for `batchCheckAdd` over `growingPrime n`. -/
+private def oneQueryGrowingAddDist :
+    ℕ → List Bool →
+      ProbOracleComp (fun _ : TaggedBatchQuery (fun k => BatchAddQuery (ZMod (growingPrime k))) =>
+        Bool) Bool :=
+  fun n _ =>
+    ProbOracleComp.query ⟨n, ⟨1, fun _ => 1, fun _ => 0⟩⟩
 
-/-- Exact `0`-error singleton `batchCheckMulPos` indistinguishability in `Multiplicative (ZMod 23)`
-with `L = 4` (`NoSmallOrder 5` verified unconditionally). -/
-theorem batchMulPos_singleton_multZMod23_exact {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ,
-      ProbOracleComp (fun _ : Fin 1 → Multiplicative (ZMod 23) × Multiplicative (ZMod 23) => Bool)
-        Bool) :
-    Game.IndistinguishableWithin
-      (fun A n => (ProbOracleComp.runWith (batchVerifierOracle
-        (fun _ => Fin 1 → Fin 4)
-        fun req s => decide (batchCheckMulPos s (fun i => (req i).1) (fun i => (req i).2)))
-        (D A n) ()).map Prod.fst)
-      (fun A n => (ProbOracleComp.runWith (idealBatchOracle fun req :
-        Fin 1 → Multiplicative (ZMod 23) × Multiplicative (ZMod 23) => ∀ i, (req i).1 = (req i).2)
-        (D A n) ()).map Prod.fst)
-      Within (fun _ _ => 0) :=
-  batchMulPosSingletonOracle_indistinguishableWithin (fun _ => 4)
-    (fun _ => Multiplicative (ZMod 23))
-    (fun _ lhs rhs hne => noSmallOrder_five_multZMod23 _ (by simpa [mul_inv_eq_one] using hne))
-    Within D
-
-/-- Concrete growing prime family `growingPrime n ≥ 2 ^ (n + 1)` with zero assumptions. -/
-noncomputable def growingPrime (n : ℕ) : ℕ :=
-  Nat.find (Nat.exists_infinite_primes (2 ^ (n + 1)))
-
-theorem growingPrime_ge (n : ℕ) : 2 ^ (n + 1) ≤ growingPrime n :=
-  (Nat.find_spec (Nat.exists_infinite_primes (2 ^ (n + 1)))).1
-
-theorem growingPrime_prime (n : ℕ) : (growingPrime n).Prime :=
-  (Nat.find_spec (Nat.exists_infinite_primes (2 ^ (n + 1)))).2
-
-instance instFactGrowingPrime (n : ℕ) : Fact (growingPrime n).Prime := ⟨growingPrime_prime n⟩
-
-/-- Assumption-free asymptotic `batchCheckAdd` soundness over `ZMod (growingPrime n)` against
-polynomially query-bounded adaptive distinguishers. -/
-theorem batchAdd_asymptotic_growingPrime :
-    Game.Indistinguishable
-      (fun (D : ℕ → List Bool → ProbOracleComp
-          (fun _ : TaggedBatchQuery (fun k => BatchAddQuery (ZMod (growingPrime k))) => Bool)
-          Bool) n =>
-        (ProbOracleComp.runWith (taggedBatchOracle
-          (Query := fun k => BatchAddQuery (ZMod (growingPrime k)))
-          (fun k req => Fin req.size → ZMod (growingPrime k))
-          (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
-          (fun _ req => ∀ i, req.lhs i = req.rhs i) n) (D n []) ()).map Prod.fst)
-      (fun D n => (ProbOracleComp.runWith (idealBatchOracle fun req :
+/-- Asymptotic instantiation of `batchAddOracle_indistinguishable` over `growingPrime`. -/
+private theorem batchAdd_asymptotic_growingPrime :
+    Negligible (fun n => Game.advantage
+      (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
+        (Query := fun k => BatchAddQuery (ZMod (growingPrime k)))
+        (fun k req => Fin req.size → ZMod (growingPrime k))
+        (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs))
+        (fun _ req => ∀ i, req.lhs i = req.rhs i) n))
+        (oneQueryGrowingAddDist n []))
+      (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (idealBatchOracle fun req :
           TaggedBatchQuery (fun k => BatchAddQuery (ZMod (growingPrime k))) =>
-        ∀ i, req.query.lhs i = req.query.rhs i) (D n []) ()).map Prod.fst)
-      (fun D => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (D n []).IsQueryBounded (Q n)) :=
-  batchAddOracle_indistinguishable growingPrime (fun n => n + 1) (fun n => ZMod (growingPrime n))
-    (fun _ => Nat.le_succ _) growingPrime_ge
+            ∀ i, req.query.lhs i = req.query.rhs i))
+        (oneQueryGrowingAddDist n []))) := by
+  refine batchAddOracle_indistinguishable growingPrime (fun k => ZMod (growingPrime k))
+    negligible_inv_growingPrime oneQueryGrowingAddDist ⟨fun _ => 1, PolynomiallyBounded.const 1,
+    Filter.Eventually.of_forall fun n => ?_⟩
+  change (oneQueryGrowingAddDist n []).IsQueryBounded 1
+  rw [oneQueryGrowingAddDist]
+  exact ProbOracleComp.IsQueryBounded.query _
 
-/-- Non-vacuity tightness refutation: over `ZMod 23` (`L = 4`), forged entry `⟨0, 1, 0, 0⟩`
-achieves false-accept probability `4⁻¹ > 5⁻¹`. -/
-theorem schnorrSmall_23_4_refutes_tighter :
-    ¬ Game.SuccWithin
+/-- Torsion boundary on `(ZMod 23)ˣ` at `L = 4`: `-1` has order `2`, violating `NoSmallOrder 5` on
+full `(ZMod 23)ˣ`, whereas `Order11Subgroup23` satisfies `NoSmallOrder 5 e` for every `e ≠ 1`,
+giving `0` false-accept error for `batchCheckMulPos` at `m = 1` across any `(Within, D)`. -/
+private theorem batchMulPos_torsion_boundary_23 {Adversary Resource : Type*}
+    (Within : ℕ → Resource → Adversary → Prop)
+    (D : Adversary → ℕ →
+      ProbOracleComp (fun _ : Fin 1 → Order11Subgroup23 × Order11Subgroup23 => Bool) Bool) :
+    ¬ NoSmallOrder 5 (-1 : (ZMod 23)ˣ) ∧
+      Game.IndistinguishableWithin
+        (fun A n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+          (batchVerifierOracle (fun _ => Fin 1 → Fin 4)
+            fun req s => decide (batchCheckMulPos s (fun i => (req i).1) (fun i => (req i).2))))
+          (D A n))
+        (fun A n => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+          (idealBatchOracle fun req : Fin 1 → Order11Subgroup23 × Order11Subgroup23 =>
+            ∀ i, (req i).1 = (req i).2))
+          (D A n))
+        Within (fun _ _ => 0) := by
+  have hneg1 : ¬ NoSmallOrder 5 (-1 : (ZMod 23)ˣ) := fun h =>
+    h 2 (by decide) (by decide) (by decide : (-1 : (ZMod 23)ˣ) ^ 2 = 1)
+  have hdec : ∀ (x : (ZMod 23)ˣ) (d : Fin 5),
+      x ^ 11 = 1 → x ≠ 1 → 0 < d.val → x ^ d.val ≠ 1 := by decide
+  have hord : ∀ (_ : ℕ) (e : Order11Subgroup23), e ≠ 1 → NoSmallOrder (4 + 1) e := by
+    intro _ e he d hd0 hd5 hpow
+    have hval := hdec e.val ⟨d, hd5⟩ e.property (fun hv => he (Subtype.ext hv)) hd0
+    exact hval (congrArg Subtype.val hpow)
+  exact ⟨hneg1, batchMulPosSingletonOracle_indistinguishableWithin (fun _ => 4)
+    (fun _ => Order11Subgroup23) hord Within D⟩
+
+/-- Generalized tightness witness for `batchVerifySchnorrSmall`: with `q = 23`, `L = 4`, and
+`g = 1`, the forged batch `fun _ => ⟨0, 1, 0, 0⟩` achieves false-accept probability at least
+`4⁻¹`, refuting `Game.SuccWithin` for ANY `(Within, ε)` satisfying `Within n r () ∧ ε n r < 4⁻¹`
+and specializing at `(n = 0, r = (), ε = 5⁻¹)`. -/
+private theorem schnorrSmall_23_4_refutes_tighter :
+    (∀ {Resource : Type} (Within : ℕ → Resource → Unit → Prop) (ε : ℕ → Resource → ℝ≥0)
+      (n : ℕ) (r : Resource), Within n r () → ε n r < (4 : ℝ≥0)⁻¹ →
+      ¬ Game.SuccWithin
         (batchSchnorrSmallSoundnessGame (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
-          (fun _ => (1 : ZMod 23)) (fun _ => 1)
-          (fun (_ : Unit) _ => (pure fun _ => ⟨0, (1 : ZMod 23), 0, 0⟩ :
-            ProbComp (Fin 1 → SchnorrEntry 23 (ZMod 23)))))
+          (fun _ => 1) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩))
+        Within ε) ∧
+      ¬ Game.SuccWithin
+        (batchSchnorrSmallSoundnessGame (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
+          (fun _ => 1) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
-  have h := not_batchSchnorrSmallSoundness_succWithin_lt (fun _ => 23) (fun _ => 4)
-    (fun _ => ZMod 23) (fun _ => (1 : ZMod 23)) (fun _ => by decide)
-  have h5 : (((4 : ℕ) : ℝ≥0) + 1)⁻¹ = (5 : ℝ≥0)⁻¹ := by norm_num
-  simpa only [h5] using h
+  have hns :
+      ∀ {Resource : Type} (Within : ℕ → Resource → Unit → Prop) (ε : ℕ → Resource → ℝ≥0)
+        (n : ℕ) (r : Resource), Within n r () → ε n r < (4 : ℝ≥0)⁻¹ →
+        ¬ Game.SuccWithin
+          (batchSchnorrSmallSoundnessGame (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
+            (fun _ => 1) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩))
+          Within ε := by
+    intro _ Within ε n r hw hε hsucc
+    have hlow := inv_le_batchSchnorrSmallSoundness_succProbability (fun _ => 23) (fun _ => 4)
+      (fun _ => ZMod 23) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩) ()
+      (n := n) rfl (by decide : (1 : ZMod 23) ≠ 0)
+    simp only [Nat.cast_ofNat] at hlow
+    exact absurd (hlow.trans (hsucc n r () hw)) (not_le_of_gt hε)
+  exact ⟨hns, hns (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) 0 () trivial
+    (by norm_num)⟩
 
-/-- Local unguarded singleton multiplicative soundness game `(lhs 0 * (rhs 0)⁻¹) ^ s = 1` without
-`NoSmallOrder`, for boundary comparison only. -/
-@[expose] noncomputable def batchMulSingletonSoundnessGame (L : ℕ → ℕ) (G : ℕ → Type*)
-    [∀ n, CommGroup (G n)] [∀ n, DecidableEq (G n)] [∀ n, NeZero (L n)] {Adversary : Type*}
-    (batches : Adversary → ∀ n, ProbComp ((Fin 1 → G n) × (Fin 1 → G n)))
-    (A : Adversary) (n : ℕ) : Game :=
-  (batches A n).eval.bind fun ⟨lhs, rhs⟩ =>
-    (PMF.uniformOfFintype (Fin 1 → Fin (L n))).map fun s =>
-      decide (lhs 0 ≠ rhs 0) && decide (batchCheckMul s lhs rhs)
+/-! ### 2. `ElGamalMixnet.Concrete` adaptive oracle and non-vacuity checks -/
 
-/-- Small-order necessity refutation: an order-`2` element `e ≠ 1` (`e ^ 2 = 1`) and `4 ≤ L 0`
-yield false-accept probability `≥ 2 / L > 1 / L` on unguarded `batchCheckMul`. -/
-private theorem not_batchMulSingleton_succWithin_orderTwo (L : ℕ → ℕ) (G : ℕ → Type*)
-    [∀ n, CommGroup (G n)] [∀ n, DecidableEq (G n)] [∀ n, NeZero (L n)]
-    (e : ∀ n, G n) (hne : ∀ n, e n ≠ 1) (hsq : ∀ n, e n ^ 2 = 1) (hL : 4 ≤ L 0) :
-    ¬ Game.SuccWithin
-        (batchMulSingletonSoundnessGame L G
-          (fun (_ : Unit) n => (pure (fun _ => e n, fun _ => 1) :
-            ProbComp ((Fin 1 → G n) × (Fin 1 → G n)))))
-        (fun _ (_ : Unit) _ => True)
-        (fun n _ => ((L n : ℝ≥0)⁻¹)) := by
-  intro h
-  have hw := h 0 () () trivial
-  have heq : batchMulSingletonSoundnessGame L G
-      (fun _ n => pure (fun _ => e n, fun _ => 1)) () 0 =
-      (PMF.uniformOfFintype (Fin 1 → Fin (L 0))).map fun s =>
-        decide (batchCheckMul s (fun _ => e 0) (fun _ => 1)) := by
-    simp only [batchMulSingletonSoundnessGame, ProbComp.eval_pure, PMF.pure_bind]
-    congr 1
-    funext s
-    simp [hne 0]
-  have hp0 : batchCheckMul (fun _ : Fin 1 => (0 : Fin (L 0))) (fun _ => e 0) (fun _ => 1) := by
-    simp [batchCheckMul]
-  let two : Fin (L 0) := ⟨2, by omega⟩
-  have hp2 : batchCheckMul (fun _ : Fin 1 => two) (fun _ => e 0) (fun _ => 1) := by
-    simp [batchCheckMul, two, hsq 0]
-  have hge : ((L 0 : ℝ≥0∞)⁻¹ + (L 0 : ℝ≥0∞)⁻¹) ≤
-      ((batchMulSingletonSoundnessGame L G
-        (fun _ n => pure (fun _ => e n, fun _ => 1)) () 0) true) := by
-    rw [heq, PMF.map_apply]
-    have hdisj : (fun _ : Fin 1 => (0 : Fin (L 0))) ≠ fun _ => two := by
-      intro heqt
-      exact absurd (congrArg Fin.val (congrFun heqt 0)) (by simp [two])
-    have hsum := sum_le_tsum
-      (f := fun s => if decide (batchCheckMul s (fun _ => e 0) (fun _ => 1)) = true then
-        PMF.uniformOfFintype (Fin 1 → Fin (L 0)) s else 0)
-      ({(fun _ : Fin 1 => (0 : Fin (L 0))), (fun _ => two)} : Finset (Fin 1 → Fin (L 0)))
-    rw [Finset.sum_pair hdisj] at hsum
-    simpa [hp0, hp2, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin] using hsum
-  have hL0 : (L 0 : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (L 0))
-  have hge_nn : (L 0 : ℝ≥0)⁻¹ + (L 0 : ℝ≥0)⁻¹ ≤
-      (batchMulSingletonSoundnessGame L G
-        (fun _ n => pure (fun _ => e n, fun _ => 1)) () 0).succProbability := by
-    rw [Game.succProbability]
-    have hge' : (((((L 0 : ℝ≥0)⁻¹ + (L 0 : ℝ≥0)⁻¹ : ℝ≥0)) : ℝ≥0∞)) ≤
-        ((batchMulSingletonSoundnessGame L G
-          (fun _ n => pure (fun _ => e n, fun _ => 1)) () 0) true) := by
-      simpa only [ENNReal.coe_add, ENNReal.coe_inv hL0, ENNReal.coe_natCast] using hge
-    simpa only [ENNReal.toNNReal_coe] using
-      ENNReal.toNNReal_mono (ne_of_lt (lt_of_le_of_lt (PMF.coe_le_one _ _) ENNReal.one_lt_top)) hge'
-  have hgeR : (L 0 : ℝ)⁻¹ + (L 0 : ℝ)⁻¹ ≤ (L 0 : ℝ)⁻¹ := by
-    exact_mod_cast hge_nn.trans hw
-  have hpos : (0 : ℝ) < (L 0 : ℝ)⁻¹ := by positivity
-  linarith
+/-- Adaptive `2`-query distinguisher for `shuffleOracleGame` over `ZMod 23` branching on the first
+output ciphertext's `c₁` coordinate. -/
+private def adaptiveShuffleDist :
+    ℕ → List Bool →
+      ProbOracleComp (fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+        Fin req.query.size → Ciphertext (ZMod 23)) Bool :=
+  fun _ _ => do
+    let ct₀ : Ciphertext (ZMod 23) := ⟨2, 5⟩
+    let ct₁ : Ciphertext (ZMod 23) := ⟨11, 17⟩
+    let out₁ ← ProbOracleComp.query ⟨0, { size := 2, cts₀ := ![ct₀, ct₁], cts₁ := ![ct₁, ct₀] }⟩
+    if (out₁ 0).c₁ = 0 then do
+      let r ← ProbOracleComp.query ⟨0, { size := 1, cts₀ := ![ct₀], cts₁ := ![ct₀] }⟩
+      pure (decide ((r 0).c₁ = 0))
+    else do
+      let r ← ProbOracleComp.query ⟨0, { size := 2, cts₀ := ![ct₀, ct₁], cts₁ := ![ct₁, ct₀] }⟩
+      pure (decide ((r 0).c₁ = 0))
 
-/-- Non-vacuity small-order refutation: `-1` of order `2` in `(ZMod 23)ˣ` breaks the `4⁻¹` bound
-of unguarded `batchCheckMul` (`(-1)^0 = (-1)^2 = 1`). -/
-theorem batchMul_orderTwo_zmod23_refutes :
-    ¬ Game.SuccWithin
-        (batchMulSingletonSoundnessGame (fun _ => 4) (fun _ => (ZMod 23)ˣ)
-          (fun (_ : Unit) _ => (pure (fun _ => (-1 : (ZMod 23)ˣ), fun _ => 1) :
-            ProbComp ((Fin 1 → (ZMod 23)ˣ) × (Fin 1 → (ZMod 23)ˣ)))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (4 : ℝ≥0)⁻¹) :=
-  not_batchMulSingleton_succWithin_orderTwo (fun _ => 4) (fun _ => (ZMod 23)ˣ)
-    (fun _ => (-1 : (ZMod 23)ˣ)) (fun _ => by decide) (fun _ => by decide) (by decide)
+/-- Exact `0`-advantage adaptive `shuffleOracleGame` unlinkability over `ZMod 23` (under `g = 1`,
+`sk = 7`, any `Within`) paired with `IsQueryBounded 2` verification. -/
+private theorem elgamalShuffle_adaptive_23_exact {Resource : Type*}
+    (Within : ℕ → Resource →
+      (ℕ → List Bool → ProbOracleComp (fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+        Fin req.query.size → Ciphertext (ZMod 23)) Bool) → Prop) :
+    (∀ n, Game.WithinQueries n 2 adaptiveShuffleDist) ∧
+      Game.IndistinguishableWithin
+        (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) false)
+        (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) true)
+        Within (fun _ _ => 0) := by
+  have hqb : ∀ n, Game.WithinQueries n 2 adaptiveShuffleDist := fun n => by
+    change (adaptiveShuffleDist n []).IsQueryBounded 2
+    rw [adaptiveShuffleDist]
+    refine (OracleComp.IsCostBounded.bind (n := 1) (m := 1)
+      (ProbOracleComp.IsQueryBounded.query _) fun _ => ?_).mono (by decide)
+    split_ifs <;> exact (OracleComp.IsCostBounded.bind (n := 1) (m := 0)
+      (ProbOracleComp.IsQueryBounded.query _) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by decide)
+  have hsurj : ∀ (_ : ℕ), Function.Surjective fun c : ZMod 23 => c • (1 : ZMod 23) := fun _ y =>
+    ⟨y, by simp⟩
+  exact ⟨hqb, shuffleOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1)
+    (fun _ => 7) hsurj Within⟩
 
-end BatchVerifyTests
-
-/-! ### ElGamalMixnet concrete instances and refutations -/
-
-section ElGamalMixnetTests
-
-private theorem zmod23_smul_one_surj :
-    Function.Surjective fun c : ZMod 23 => c • (1 : ZMod 23) :=
-  fun y => ⟨y, by simp⟩
-
-/-- Concrete `0`-advantage re-encryption privacy over `ZMod 23` for two ciphertexts decrypting to
-the same plaintext `1`. -/
-theorem elgamalReEnc_concrete_23 (sk : ℕ → ZMod 23)
-    {Adversary Resource : Type*} (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, Ciphertext (ZMod 23) → Game) :
-    Game.IndistinguishableWithin
-      (reEncLeftGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23))
-        (fun n => sk n • (1 : ZMod 23))
-        (fun n => enc (q := 23) (1 : ZMod 23) (sk n • (1 : ZMod 23)) 1 3) D)
-      (reEncRightGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23))
-        (fun n => sk n • (1 : ZMod 23))
-        (fun n => enc (q := 23) (1 : ZMod 23) (sk n • (1 : ZMod 23)) 1 9) D)
-      Within (fun _ _ => 0) :=
-  reEnc_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23)) sk
-    (fun n => enc (q := 23) (1 : ZMod 23) (sk n • (1 : ZMod 23)) 1 3)
-    (fun n => enc (q := 23) (1 : ZMod 23) (sk n • (1 : ZMod 23)) 1 9)
-    (fun _ => zmod23_smul_one_surj)
-    (fun n => by rw [dec_enc (q := 23), dec_enc (q := 23)]) Within D
-
-/-- Exact `0`-advantage adaptive `Q`-query mix-shuffle unlinkability over `ZMod 23`. -/
-theorem elgamalShuffle_adaptive_23 (sk : ℕ → ZMod 23) :
-    Game.IndistinguishableWithin
-      (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23)) sk false)
-      (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23)) sk true)
-      Game.WithinQueries (fun _ _ => 0) :=
-  shuffleOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23)
-    (fun _ => (1 : ZMod 23)) sk (fun _ => zmod23_smul_one_surj)
-
-/-- Concrete non-vacuity refutation: degenerate generator `g = 0` breaks `reEnc` privacy
-(`advantage = 1`). -/
-theorem elgamal_zeroGen_refutes_23 :
+/-- Arbitrary-`(Within, ε)` refutations of `reEncGame` when `g = 0` (`advantage = 1`) or when
+`dec 7 ct₀ ≠ dec 7 ct₁` (`advantage = 1`) over `ZMod 23`. -/
+private theorem elgamalReEnc_boundaries_refute {Resource : Type*}
+    (Within : ℕ → Resource → Unit → Prop) (ε : ℕ → Resource → ℝ≥0)
+    (n : ℕ) (r : Resource) (hw : Within n r ()) (hε : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
-        (reEncLeftGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 0) (fun _ => 0)
-          (fun _ => ⟨0, 0⟩) (fun (_ : Unit) _ ct => PMF.pure (decide (ct = ⟨0, 0⟩))))
-        (reEncRightGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 0) (fun _ => 0)
-          (fun _ => ⟨1, 0⟩) (fun (_ : Unit) _ ct => PMF.pure (decide (ct = ⟨0, 0⟩))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_reEnc_indistinguishableWithin_zeroGen (fun _ => 23) (fun _ => ZMod 23)
-    (fun _ => (1 : ZMod 23)) (by decide)
-
-/-- Concrete non-vacuity refutation: distinct plaintexts `0 ≠ 1` are distinguished under `sk = 5`
-with advantage `1 > 2⁻¹`. -/
-theorem elgamal_nePlaintext_refutes_23 :
-    ¬ Game.IndistinguishableWithin
-        (reEncLeftGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23))
-          (fun _ => (5 : ZMod 23) • (1 : ZMod 23))
-          (fun _ => enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 0 1)
+        (reEncGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 0) (fun _ => 0) (fun _ => ⟨0, 0⟩)
+          (fun (_ : Unit) _ ct => PMF.pure (decide (ct = ⟨0, 0⟩))))
+        (reEncGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 0) (fun _ => 0) (fun _ => ⟨1, 0⟩)
+          (fun (_ : Unit) _ ct => PMF.pure (decide (ct = ⟨0, 0⟩))))
+        Within ε ∧
+      ¬ Game.IndistinguishableWithin
+        (reEncGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => (7 : ZMod 23) • 1)
+          (fun _ => ⟨0, 2⟩)
           (fun (_ : Unit) _ ct =>
-            PMF.pure (decide (dec (q := 23) (5 : ZMod 23) ct =
-              dec (q := 23) (5 : ZMod 23)
-                (enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 0 1)))))
-        (reEncRightGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => (1 : ZMod 23))
-          (fun _ => (5 : ZMod 23) • (1 : ZMod 23))
-          (fun _ => enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 1 1)
+            PMF.pure (decide (dec (7 : ZMod 23) ct = dec (7 : ZMod 23) ⟨0, 2⟩))))
+        (reEncGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => (7 : ZMod 23) • 1)
+          (fun _ => ⟨0, 3⟩)
           (fun (_ : Unit) _ ct =>
-            PMF.pure (decide (dec (q := 23) (5 : ZMod 23) ct =
-              dec (q := 23) (5 : ZMod 23)
-                (enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 0 1)))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_reEnc_indistinguishableWithin_ne_dec (fun _ => 23) (fun _ => ZMod 23)
-    (fun _ => (1 : ZMod 23)) (fun _ => 5)
-    (fun _ => enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 0 1)
-    (fun _ => enc (q := 23) (1 : ZMod 23) ((5 : ZMod 23) • (1 : ZMod 23)) 1 1)
-    (by rw [dec_enc (q := 23), dec_enc (q := 23)]; decide)
+            PMF.pure (decide (dec (7 : ZMod 23) ct = dec (7 : ZMod 23) ⟨0, 2⟩))))
+        Within ε := by
+  have hzero := advantage_reEncGame_zeroGen (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1)
+    (n := n) (by decide : (1 : ZMod 23) ≠ 0)
+  have hdec := advantage_reEncGame_ne_dec (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1)
+    (fun _ => (7 : ZMod 23)) (fun _ => ⟨0, 2⟩) (fun _ => ⟨0, 3⟩) (n := n)
+    (by decide : dec (7 : ZMod 23) (⟨0, 2⟩ : Ciphertext (ZMod 23)) ≠
+      dec (7 : ZMod 23) (⟨0, 3⟩ : Ciphertext (ZMod 23)))
+  exact ⟨Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq hzero.symm),
+    Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq hdec.symm)⟩
 
-end ElGamalMixnetTests
+/-! ### 3. `BGN` reduction composition, witness inequality, and modular DNF boundary -/
 
-/-! ### BGN concrete instances and refutations -/
+/-- Composing `bgnEncAdvantage_le_subgroupAdvantage` across distinct `(SourceWithin, TargetWithin)`
+and resource maps `mapRes`. -/
+private theorem bgnEnc_subgroup_reduction_of_indistinguishableWithin
+    (k : ℕ → ℕ) (G GT : ℕ → Type*) [∀ n, NeZero (k n)]
+    [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (k n)) (G n)]
+    [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (k n)) (GT n)]
+    (P : ∀ n, Params (k n) (G n) (GT n)) (m₀ m₁ : ∀ n, ZMod (k n))
+    {Adversary SourceResource TargetResource : Type*}
+    (D : Adversary → ∀ n, G n → Game)
+    {SourceWithin : ℕ → SourceResource → Adversary → Prop}
+    {TargetWithin : ℕ → TargetResource → Adversary → Prop}
+    (mapRes : ℕ → TargetResource → SourceResource)
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (hsub₀ : Game.IndistinguishableWithin
+      (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D))
+      (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ D))
+      SourceWithin ε)
+    (hsub₁ : Game.IndistinguishableWithin
+      (bgnSubgroupRealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D))
+      (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₁ D))
+      SourceWithin ε)
+    (hmap : ∀ n r A, TargetWithin n r A → SourceWithin n (mapRes n r) A) :
+    Game.IndistinguishableWithin
+      (bgnEncGame k G GT P m₀ D) (bgnEncGame k G GT P m₁ D)
+      TargetWithin (fun n r => ε n (mapRes n r) + ε n (mapRes n r)) := by
+  intro n r A hw
+  exact (bgnEncAdvantage_le_subgroupAdvantage k G GT P m₀ m₁ D A n).trans
+    (add_le_add (hsub₀ n (mapRes n r) A (hmap n r A hw))
+      (hsub₁ n (mapRes n r) A (hmap n r A hw)))
 
-section BGNTests
-
-/-- Concrete BGN parameters over `ZMod 15` (`q₁ = 3`, `q₂ = 5`, `pair = mul`). -/
-def testBgnParams (aVal : ZMod 15) : Params 15 (ZMod 15) (ZMod 15) where
+/-- Local transparent `n = 15 = 3 * 5` BGN parameters (`g = 1, a = 1`). -/
+private def testBgn15 : Params 15 (ZMod 15) (ZMod 15) where
   q₁ := 3
   q₂ := 5
   mul_eq := rfl
   g := 1
-  a := aVal
+  a := 1
   pair := LinearMap.mul (ZMod 15) (ZMod 15)
 
-private theorem testBgnParams_gT_inj (aVal : ZMod 15) :
-    Function.Injective fun z : ZMod 15 => z • (testBgnParams aVal).gT := by
-  intro x y h
-  have h1 : (testBgnParams aVal).gT = 1 := by simp [Params.gT, testBgnParams]
-  simpa [h1] using h
+private def testFormula : List (Clause (Fin 4)) :=
+  [⟨⟨0, true⟩, ⟨1, true⟩⟩, ⟨⟨2, true⟩, ⟨3, false⟩⟩, ⟨⟨0, false⟩, ⟨3, true⟩⟩]
 
-/-- Positive conjunction clause `x₀ ∧ x₁`. -/
-def bgnClauseAnd : Clause (Fin 2) := ⟨⟨0, true⟩, ⟨1, true⟩⟩
+private def testTwoClauses : Fin 4 → Bool :=
+  ![true, true, true, false]
 
-/-- Mixed conjunction clause `x₀ ∧ ¬x₁`. -/
-def bgnClauseTrueFalse : Clause (Fin 2) := ⟨⟨0, true⟩, ⟨1, false⟩⟩
+/-- `6`-clause formula exercising `satisfiedCount % q₂` when length exceeds `q₂ = 5`. -/
+private def sixClauseFormula : List (Clause (Fin 4)) :=
+  List.replicate 6 ⟨⟨0, true⟩, ⟨1, true⟩⟩
 
-/-- Concrete `0`-advantage 2-DNF evaluation circuit privacy over `testBgnParams 3`: two distinct
-formulas with equal satisfied clause count (`1` modulo `15`) yield identical ciphertext
-distributions. -/
-theorem bgnEvalDNF_concrete_15 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, ZMod 15 → Game) :
-    Game.IndistinguishableWithin
-      (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3) (fun _ => [bgnClauseAnd])
-        (fun _ _ => true) (fun _ _ => 2) D)
-      (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3) (fun _ => [bgnClauseTrueFalse])
-        (fun _ i => decide (i = 0)) (fun _ _ => 4) D)
-      Within (fun _ _ => 0) :=
-  bgnEvalDNF_indistinguishableWithin (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-    (fun _ => testBgnParams 3) (fun _ => [bgnClauseAnd]) (fun _ _ => true) (fun _ _ => 2)
-    (fun _ => [bgnClauseTrueFalse]) (fun _ i => decide (i = 0)) (fun _ _ => 4)
-    (fun _ => by decide) Within D
+/-- `5`-clause formula hitting the exact `q₂ = 5` modular wraparound (`5 % 5 = 0`). -/
+private def fiveClauseFormula : List (Clause (Fin 4)) :=
+  List.replicate 5 ⟨⟨0, true⟩, ⟨1, true⟩⟩
 
-/-- Concrete `0`-advantage re-randomization privacy on `testBgnParams 3`. -/
-theorem bgnReRand_concrete_15 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, ZMod 15 → Game) :
-    Game.IndistinguishableWithin
-      (fun A n => ((PMF.uniformOfFintype (ZMod 15)).map
-        fun r => (testBgnParams 3).enc 2 7 + r • (testBgnParams 3).h).bind (D A n))
-      (bgnEncGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3) (fun _ => 2) D)
-      Within (fun _ _ => 0) :=
-  bgnReRand_indistinguishableWithin (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-    (fun _ => testBgnParams 3) (fun _ => 2) (fun _ => 7) Within D
+/-- `testBgn15` with `a := 0` (`h = 0`) witnessing deterministic blinding breakdown. -/
+private def testBgn15ZeroA : Params 15 (ZMod 15) (ZMod 15) :=
+  { testBgn15 with a := 0 }
 
-/-- Concrete `0`-advantage homomorphic product re-randomization privacy on `testBgnParams 3`. -/
-theorem bgnMul_concrete_15 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, ZMod 15 → Game) :
-    Game.IndistinguishableWithin
-      (fun A n => ((PMF.uniformOfFintype (ZMod 15)).map
-        ((testBgnParams 3).mul ((testBgnParams 3).enc 2 7) ((testBgnParams 3).enc 4 11))).bind
-        (D A n))
-      (fun A n => ((PMF.uniformOfFintype (ZMod 15)).map
-        ((testBgnParams 3).encT (2 * 4))).bind (D A n))
-      Within (fun _ _ => 0) :=
-  bgnMul_indistinguishableWithin (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-    (fun _ => testBgnParams 3) (fun _ => 2) (fun _ => 7) (fun _ => 4) (fun _ => 11) Within D
+private theorem testBgn15_gT_injective :
+    Function.Injective fun z : ZMod 15 => z • testBgn15.gT := by
+  decide
 
-/-- Step-helper test over `testBgnParams 3`: instantiates the concrete group/params, plaintexts
-`0` vs `1`, and explicit message-shift distinguishers while keeping `(Within, ε₀, ε₁)` and the
-subgroup-decision premises `(h₀, h₁)` abstract per `#11120` / `#5285`. -/
-theorem bgnEnc_step_transfer_15 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop) (D : Adversary → ∀ _ : ℕ, ZMod 15 → Game)
-    {ε₀ ε₁ : ℕ → Resource → ℝ≥0}
-    (h₀ : Game.IndistinguishableWithin
-      (bgnSubgroupRealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3)
-        (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => 0) D))
-      (bgnSubgroupIdealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3)
-        (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => 0) D))
-      Within ε₀)
-    (h₁ : Game.IndistinguishableWithin
-      (bgnSubgroupRealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3)
-        (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => 1) D))
-      (bgnSubgroupIdealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3)
-        (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => 1) D))
-      Within ε₁) :
-    Game.IndistinguishableWithin
-      (bgnEncGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3) (fun _ => 0) D)
-      (bgnEncGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-        (fun _ => testBgnParams 3) (fun _ => 1) D)
-      Within (fun n r => ε₀ n r + ε₁ n r) :=
-  bgnEnc_indistinguishableWithin_of_reduction_le (fun _ => 15) (fun _ => ZMod 15)
-    (fun _ => ZMod 15) (fun _ => testBgnParams 3) (fun _ => 0) (fun _ => 1) Within D h₀ h₁
-
-/-- Concrete non-vacuity refutation: formulas with `1 ≠ 0` satisfied clauses below `q₂ = 5` on
-`testBgnParams 3` are distinguished by `P.decryptT` with advantage `1 > 2⁻¹`. -/
-theorem bgnEvalDNF_ne_count_refutes_15 :
-    ¬ Game.IndistinguishableWithin
-        (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => [bgnClauseAnd])
-          (fun _ _ => true) (fun _ _ => 2)
-          (fun (_ : Unit) _ c =>
-            PMF.pure (decide (((testBgnParams 3).decryptT c).map Fin.val =
-              some (satisfiedCount [bgnClauseAnd] (fun _ => true))))))
-        (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 3) (fun _ => [bgnClauseAnd])
-          (fun _ _ => false) (fun _ _ => 4)
-          (fun (_ : Unit) _ c =>
-            PMF.pure (decide (((testBgnParams 3).decryptT c).map Fin.val =
-              some (satisfiedCount [bgnClauseAnd] (fun _ => true))))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_bgnEvalDNF_indistinguishableWithin_ne_count (fun _ => 15) (fun _ => ZMod 15)
-    (fun _ => ZMod 15) (fun _ => testBgnParams 3)
-    (fun _ => [bgnClauseAnd]) (fun _ _ => true) (fun _ _ => 2)
-    (fun _ => [bgnClauseAnd]) (fun _ _ => false) (fun _ _ => 4)
-    (testBgnParams_gT_inj 3) (by decide) (by decide) (by decide)
-
-/-- Concrete non-vacuity refutation: `a = 0` (`testBgnParams 0`) collapses blinding (`h = 0`) and
-breaks ciphertext indistinguishability (`0 • 1 ≠ 1 • 1`). -/
-theorem bgnEnc_trivial_blinding_refutes_15 :
-    ¬ Game.IndistinguishableWithin
+/-- BGN witness inequality on `testBgn15ZeroA` (`1 ≤ subgroup adv false + subgroup adv true`),
+modular wraparound checks (`5 % 5 = 0`, `6 % 5 = 1 ≠ 2`), and arbitrary-`(Within, ε)` refutations
+for `bgnEvalDNFGame` (`sixClauseFormula` vs. `testFormula`) and `bgnEncGame` (`a = 0`). -/
+private theorem bgn_reduction_witness_and_boundaries_refute {Resource : Type*}
+    (Within : ℕ → Resource → Unit → Prop) (ε : ℕ → Resource → ℝ≥0)
+    (n : ℕ) (r : Resource) (hw : Within n r ()) (hε : ε n r < 1) :
+    let dZeroA : Unit → ∀ _ : ℕ, ZMod 15 → Game :=
+      fun _ _ c => PMF.pure (decide (c = (1 : ZMod 15) • testBgn15ZeroA.g))
+    let dDnf : Unit → ∀ _ : ℕ, ZMod 15 → Game :=
+      fun _ _ c => PMF.pure (decide ((testBgn15.decryptT c).map Fin.val =
+        some (satisfiedCount sixClauseFormula testTwoClauses % testBgn15.q₂)))
+    satisfiedCount fiveClauseFormula testTwoClauses % testBgn15.q₂ = 0 ∧
+      (1 : ℝ≥0) ≤
+        Game.advantage
+          (bgnSubgroupRealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
+            (fun _ => testBgn15ZeroA) (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15)
+              (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 1) dZeroA) () n)
+          (bgnSubgroupIdealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
+            (fun _ => testBgn15ZeroA) (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15)
+              (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 1) dZeroA) () n) +
+        Game.advantage
+          (bgnSubgroupRealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
+            (fun _ => testBgn15ZeroA) (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15)
+              (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 2) dZeroA) () n)
+          (bgnSubgroupIdealGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
+            (fun _ => testBgn15ZeroA) (bgnShiftDistinguisher (fun _ => 15) (fun _ => ZMod 15)
+              (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 2) dZeroA) () n) ∧
+      ¬ Game.IndistinguishableWithin
+        (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15) (fun _ => testBgn15)
+          (fun _ => sixClauseFormula) (fun _ => testTwoClauses) (fun _ _ => 0) dDnf)
+        (bgnEvalDNFGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15) (fun _ => testBgn15)
+          (fun _ => testFormula) (fun _ => testTwoClauses) (fun _ _ => 0) dDnf)
+        Within ε ∧
+      ¬ Game.IndistinguishableWithin
         (bgnEncGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 0) (fun _ => 0)
-          (fun (_ : Unit) _ c => PMF.pure (decide (c = (0 : ZMod 15) • (testBgnParams 0).g))))
+          (fun _ => testBgn15ZeroA) (fun _ => 1) dZeroA)
         (bgnEncGame (fun _ => 15) (fun _ => ZMod 15) (fun _ => ZMod 15)
-          (fun _ => testBgnParams 0) (fun _ => 1)
-          (fun (_ : Unit) _ c => PMF.pure (decide (c = (0 : ZMod 15) • (testBgnParams 0).g))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_bgnEnc_indistinguishableWithin_trivial_blinding (fun _ => 15) (fun _ => ZMod 15)
-    (fun _ => ZMod 15) (fun _ => testBgnParams 0) (fun _ => 0) (fun _ => 1) rfl
-    (by decide : (0 : ZMod 15) • (testBgnParams 0).g ≠ (1 : ZMod 15) • (testBgnParams 0).g)
+          (fun _ => testBgn15ZeroA) (fun _ => 2) dZeroA)
+        Within ε := by
+  intro dZeroA dDnf
+  have htriv := advantage_bgnEncGame_trivial_blinding (fun _ => 15) (fun _ => ZMod 15)
+    (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 1) (fun _ => 2) (n := n)
+    rfl (by decide : (1 : ZMod 15) • testBgn15ZeroA.g ≠ (2 : ZMod 15) • testBgn15ZeroA.g)
+  have hred := bgnEncAdvantage_le_subgroupAdvantage (fun _ => 15) (fun _ => ZMod 15)
+    (fun _ => ZMod 15) (fun _ => testBgn15ZeroA) (fun _ => 1) (fun _ => 2) dZeroA () n
+  have hdnf := advantage_bgnEvalDNFGame_ne_count (fun _ => 15) (fun _ => ZMod 15)
+    (fun _ => ZMod 15) (fun _ => testBgn15) (fun _ => sixClauseFormula)
+    (fun _ => testTwoClauses) (fun _ _ => 0) (fun _ => testFormula)
+    (fun _ => testTwoClauses) (fun _ _ => 0) (n := n) testBgn15_gT_injective
+    (by decide : satisfiedCount sixClauseFormula testTwoClauses % testBgn15.q₂ ≠
+      satisfiedCount testFormula testTwoClauses % testBgn15.q₂)
+  exact ⟨by decide, htriv ▸ hred,
+    Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq hdnf.symm),
+    Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq htriv.symm)⟩
 
-end BGNTests
+/-! ### 4. `Benaloh` reduction composition, witness inequality, and refutations -/
 
-/-! ### Benaloh concrete instances and refutations -/
-
-section BenalohTests
-
-/-- Concrete Benaloh parameters `p = 7`, `q = 5`, `r = 3`, `modulus = 35`, `y = 2`. -/
-def testBenalohParams : BenalohParams where
-  p := 7
-  q := 5
-  r := 3
-  prime_p := by decide
-  prime_q := by decide
-  p_ne_q := by decide
-  two_lt_q := by decide
-  two_le_r := by decide
-  r_dvd_p_sub_one := by decide
-  coprime_r_p_div := by decide
-  coprime_r_q_sub_one := by decide
-  y := ZMod.unitOfCoprime 2 (by decide)
-  y_pow_ne_one := by
-    intro f hf hdvd
-    have hf3 : f = 3 := (Nat.Prime.dvd_iff_eq (by decide) hf.ne_one).mp hdvd |>.symm
-    subst hf3
-    decide
-
-/-- Concrete `0`-advantage congruence privacy on `testBenalohParams` (`1 ≡ 4 [MOD 3]`). -/
-theorem benalohEncryptMod_concrete_35 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, (ZMod testBenalohParams.modulus)ˣ → Game) :
+/-- Composing `benalohEncAdvantage_le_rthResAdvantage` across distinct
+`(SourceWithin, TargetWithin)` and resource maps `mapRes`. -/
+private theorem benalohEnc_rthRes_reduction_of_indistinguishableWithin
+    (P : ℕ → BenalohParams) (m₀ m₁ : ℕ → ℕ)
+    {Adversary SourceResource TargetResource : Type*}
+    (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game)
+    {SourceWithin : ℕ → SourceResource → Adversary → Prop}
+    {TargetWithin : ℕ → TargetResource → Adversary → Prop}
+    (mapRes : ℕ → TargetResource → SourceResource)
+    {ε : ℕ → SourceResource → ℝ≥0}
+    (hrth₀ : Game.IndistinguishableWithin
+      (benalohRthResGame P (benalohShiftDistinguisher P m₀ D))
+      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ D))
+      SourceWithin ε)
+    (hrth₁ : Game.IndistinguishableWithin
+      (benalohRthResGame P (benalohShiftDistinguisher P m₁ D))
+      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ D))
+      SourceWithin ε)
+    (hmap : ∀ n r A, TargetWithin n r A → SourceWithin n (mapRes n r) A) :
     Game.IndistinguishableWithin
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => 1) D)
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => 4) D)
-      Within (fun _ _ => 0) :=
-  benalohEncryptMod_indistinguishableWithin (fun _ => testBenalohParams)
-    (fun _ => 1) (fun _ => 4) (fun _ => by decide) Within D
+      (benalohEncGame P m₀ D) (benalohEncGame P m₁ D)
+      TargetWithin (fun n r => ε n (mapRes n r) + ε n (mapRes n r)) := by
+  intro n r A hw
+  exact (benalohEncAdvantage_le_rthResAdvantage P m₀ m₁ D A n).trans
+    (add_le_add (hrth₀ n (mapRes n r) A (hmap n r A hw))
+      (hrth₁ n (mapRes n r) A (hmap n r A hw)))
 
-/-- Concrete `0`-advantage re-randomization privacy on `testBenalohParams`. -/
-theorem benalohRerandomize_concrete_35 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, (ZMod testBenalohParams.modulus)ˣ → Game) :
-    Game.IndistinguishableWithin
-      (fun A n => ((PMF.uniformOfFintype (ZMod testBenalohParams.modulus)ˣ).map
-        fun v => encrypt testBenalohParams.y testBenalohParams.r 1 1 *
-          v ^ testBenalohParams.r).bind (D A n))
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => 1) D)
-      Within (fun _ _ => 0) :=
-  benalohRerandomize_indistinguishableWithin (fun _ => testBenalohParams)
-    (fun _ => encrypt testBenalohParams.y testBenalohParams.r 1 1) (fun _ => 1)
-    (fun _ => testBenalohParams.decrypt_encrypt (m := 1) (by decide) 1) Within D
-
-/-- Concrete `0`-advantage homomorphic product privacy on `testBenalohParams`. -/
-theorem benalohMul_concrete_35 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, (ZMod testBenalohParams.modulus)ˣ → Game) :
-    Game.IndistinguishableWithin
-      (fun A n => (testBenalohParams.encryptDist 1 |>.bind fun c₁ =>
-        (testBenalohParams.encryptDist 2).map fun c₂ => c₁ * c₂).bind (D A n))
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => (1 + 2) % testBenalohParams.r) D)
-      Within (fun _ _ => 0) :=
-  benalohMul_indistinguishableWithin (fun _ => testBenalohParams)
-    (fun _ => 1) (fun _ => 2) Within D
-
-/-- Step-helper test over `testBenalohParams`: instantiates `testBenalohParams`, plaintexts `1`
-vs `2`, and explicit message-shift distinguishers while keeping `(Within, ε₀, ε₁)` and `r`-th
-residuosity bounds `(h₀, h₁)` abstract per `#11120` / `#5285`. -/
-theorem benalohEnc_step_transfer_35 {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ _ : ℕ, (ZMod testBenalohParams.modulus)ˣ → Game)
-    {ε₀ ε₁ : ℕ → Resource → ℝ≥0}
-    (h₀ : Game.IndistinguishableWithin
-      (benalohRthResGame (fun _ => testBenalohParams)
-        (benalohShiftDistinguisher (fun _ => testBenalohParams) (fun _ => 1) D))
-      (benalohUniformUnitGame (fun _ => testBenalohParams)
-        (benalohShiftDistinguisher (fun _ => testBenalohParams) (fun _ => 1) D))
-      Within ε₀)
-    (h₁ : Game.IndistinguishableWithin
-      (benalohRthResGame (fun _ => testBenalohParams)
-        (benalohShiftDistinguisher (fun _ => testBenalohParams) (fun _ => 2) D))
-      (benalohUniformUnitGame (fun _ => testBenalohParams)
-        (benalohShiftDistinguisher (fun _ => testBenalohParams) (fun _ => 2) D))
-      Within ε₁) :
-    Game.IndistinguishableWithin
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => 1) D)
-      (benalohEncGame (fun _ => testBenalohParams) (fun _ => 2) D)
-      Within (fun n r => ε₀ n r + ε₁ n r) :=
-  benalohEnc_indistinguishableWithin_of_reduction_le (fun _ => testBenalohParams)
-    (fun _ => 1) (fun _ => 2) Within D h₀ h₁
-
-/-- Concrete non-vacuity refutation: `1 % 3 ≠ 2 % 3` distinguishes `testBenalohParams` ciphertexts
-with advantage `1 > 2⁻¹`. -/
-theorem benalohEnc_ne_mod_refutes_35 :
-    ¬ Game.IndistinguishableWithin
-        (benalohEncGame (fun _ => testBenalohParams) (fun _ => 1)
-          (fun (_ : Unit) _ c => PMF.pure (decide (testBenalohParams.decrypt c = some (1 % 3)))))
-        (benalohEncGame (fun _ => testBenalohParams) (fun _ => 2)
-          (fun (_ : Unit) _ c => PMF.pure (decide (testBenalohParams.decrypt c = some (1 % 3)))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_benalohEnc_indistinguishableWithin_ne_mod (fun _ => testBenalohParams)
-    (fun _ => 1) (fun _ => 2) (by decide)
-
-/-- Concrete non-vacuity refutation: re-randomizing an encryption of `2` preserves its class and is
-distinguished from an encryption of `1` with advantage `1 > 2⁻¹`. -/
-theorem benalohRerandomize_ne_dec_refutes_35 :
-    ¬ Game.IndistinguishableWithin
-        (fun (_ : Unit) _ => ((PMF.uniformOfFintype (ZMod testBenalohParams.modulus)ˣ).map
-          fun v => encrypt testBenalohParams.y testBenalohParams.r 2 1 *
-            v ^ testBenalohParams.r).bind fun z =>
-              PMF.pure (decide (testBenalohParams.decrypt z = some 1)))
-        (benalohEncGame (fun _ => testBenalohParams) (fun _ => 1)
-          (fun (_ : Unit) _ z => PMF.pure (decide (testBenalohParams.decrypt z = some 1))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  not_benalohRerandomize_indistinguishableWithin_ne_dec (fun _ => testBenalohParams)
-    (fun _ => encrypt testBenalohParams.y testBenalohParams.r 2 1) (fun _ => 1) (by decide)
-    (by rw [testBenalohParams.decrypt_encrypt (m := 2) (by decide) 1]; decide)
-
-end BenalohTests
-
-end
+/-- Concrete `params35` `r`-th residuosity reduction witness (`1 ≤ sum`) and arbitrary-`(Within, ε)`
+refutations for modular decryption (`1 % 3 ≠ 2 % 3`) and re-randomization mismatch. -/
+private theorem benaloh_reduction_witness_and_boundaries_refute {Resource : Type*}
+    (Within : ℕ → Resource → Unit → Prop) (ε : ℕ → Resource → ℝ≥0)
+    (n : ℕ) (r : Resource) (hw : Within n r ()) (hε : ε n r < 1) :
+    let dMod : Unit → ∀ _ : ℕ, (ZMod params35.modulus)ˣ → Game :=
+      fun _ _ c => PMF.pure (decide (params35.decrypt c = some (1 % params35.r)))
+    let dDec : Unit → ∀ _ : ℕ, (ZMod params35.modulus)ˣ → Game :=
+      fun _ _ z => PMF.pure (decide (params35.decrypt z = some 0))
+    let ctBad : (ZMod params35.modulus)ˣ := encrypt params35.y params35.r 1 1
+    (1 : ℝ≥0) ≤
+        Game.advantage
+          (benalohRthResGame (fun _ => params35)
+            (benalohShiftDistinguisher (fun _ => params35) (fun _ => 1) dMod) () n)
+          (benalohUniformUnitGame (fun _ => params35)
+            (benalohShiftDistinguisher (fun _ => params35) (fun _ => 1) dMod) () n) +
+        Game.advantage
+          (benalohRthResGame (fun _ => params35)
+            (benalohShiftDistinguisher (fun _ => params35) (fun _ => 2) dMod) () n)
+          (benalohUniformUnitGame (fun _ => params35)
+            (benalohShiftDistinguisher (fun _ => params35) (fun _ => 2) dMod) () n) ∧
+      ¬ Game.IndistinguishableWithin
+        (benalohEncGame (fun _ => params35) (fun _ => 1) dMod)
+        (benalohEncGame (fun _ => params35) (fun _ => 2) dMod)
+        Within ε ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (_ : Unit) _ => ((PMF.uniformOfFintype (ZMod params35.modulus)ˣ).map
+          fun v => ctBad * v ^ params35.r).bind fun z => dDec () 0 z)
+        (benalohEncGame (fun _ => params35) (fun _ => 0) dDec)
+        Within ε := by
+  intro dMod dDec ctBad
+  have hmod := advantage_benalohEncGame_ne_mod (fun _ => params35) (fun _ => 1) (fun _ => 2)
+    (n := n) (by decide : 1 % params35.r ≠ 2 % params35.r)
+  have hred := benalohEncAdvantage_le_rthResAdvantage (fun _ => params35) (fun _ => 1)
+    (fun _ => 2) dMod () n
+  have hrerand := advantage_benalohRerandomize_ne_dec (fun _ => params35) (fun _ => ctBad)
+    (fun _ => 0) (n := n) (by decide : 0 < params35.r)
+    (by decide : params35.decrypt ctBad ≠ some 0)
+  exact ⟨hmod ▸ hred,
+    Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq hmod.symm),
+    Game.IndistinguishableWithin.not_of_lt n r () hw (hε.trans_eq hrerand.symm)⟩
 
 end CslibFrontierTests.Crypto.ConcreteBatchVerifyMixnet

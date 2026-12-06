@@ -9,24 +9,22 @@ module
 
 public import CslibFrontier.Crypto.Computational.Benaloh
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Concrete Privacy and `r`-th Residuosity Transfer for Benaloh Encryption
 
 This module lifts the exact `PMF` coset-uniformity, re-randomization, and fixed-modulus `r`-th
 residuosity bridge of `CslibFrontier/Crypto/Computational/Benaloh.lean` to resource-indexed concrete
-games (`Game.IndistinguishableWithin`) and decryption-distinguisher non-vacuity refutations.
+games (`Game.IndistinguishableWithin`) and decryption-distinguisher non-vacuity witnesses.
 
 ## Model and scope
 
 * `benalohEncryptMod_indistinguishableWithin`, `benalohRerandomize_indistinguishableWithin`, and
   `benalohMul_indistinguishableWithin` are **unconditional information-theoretic** identities
   (`ε = 0` for arbitrary `Within`, even time-unbounded distinguishers).
-* `benalohEnc_indistinguishableWithin_of_reduction_le` is a conditional algebraic step helper: it
-  makes no PPT / resource-preservation claim on `benalohShiftDistinguisher`, and per `#11120` /
-  `#5285` transition-only `Within` predicates cannot satisfy non-trivial computational `r`-th
-  residuosity premises until shared description-size budgets exist (`#5285`).
+* `benalohEncAdvantage_le_rthResAdvantage` is an unconditional pointwise distributional step
+  helper (not the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): it makes no
+  PPT / resource-preservation claim on `benalohShiftDistinguisher`.
 
 ## Main definitions
 
@@ -41,12 +39,12 @@ games (`Game.IndistinguishableWithin`) and decryption-distinguisher non-vacuity 
   `Cslib.Crypto.Benaloh.benalohRerandomize_indistinguishableWithin`,
   `Cslib.Crypto.Benaloh.benalohMul_indistinguishableWithin`: game-level exact `0`-error packagings
   of `encryptDist_mod`, `rerandomize_eq_encryptDist`, and `encryptDist_mul_encryptDist`.
-* `Cslib.Crypto.Benaloh.benalohEnc_indistinguishableWithin_of_reduction_le`: conditional `2`-hop
-  `r`-th residuosity transfer helper (`abs_encryptDist_sub_le_rthResiduosity`). Makes no PPT
+* `Cslib.Crypto.Benaloh.benalohEncAdvantage_le_rthResAdvantage`: unconditional pointwise `2`-hop
+  `r`-th residuosity advantage bound (`abs_encryptDist_sub_le_rthResiduosity`). Makes no PPT
   claim on `benalohShiftDistinguisher`.
-* `Cslib.Crypto.Benaloh.not_benalohEnc_indistinguishableWithin_ne_mod`,
-  `Cslib.Crypto.Benaloh.not_benalohRerandomize_indistinguishableWithin_ne_dec`: non-vacuity
-  refutations via `P.decrypt` when `m₀ % r ≠ m₁ % r` or `P.decrypt c ≠ some m`.
+* `Cslib.Crypto.Benaloh.advantage_benalohEncGame_ne_mod`,
+  `Cslib.Crypto.Benaloh.advantage_benalohRerandomize_ne_dec`: exact `advantage = 1` non-vacuity
+  witnesses via `P.decrypt` when `m₀ % r ≠ m₁ % r` or `P.decrypt c ≠ some m`.
 -/
 
 public section
@@ -129,126 +127,105 @@ section ResiduosityTransfer
     (A : Adversary) (n : ℕ) (z : (ZMod (P n).modulus)ˣ) : Game :=
   D A n ((P n).y ^ m n * z)
 
-/-- **Conditional Benaloh `r`-th residuosity transfer helper (`…_of_reduction_le`):** bounds
-`benalohEncGame P m₀` vs. `benalohEncGame P m₁` under `Within` by the sum of the two
-`r`-th residue vs. uniform-unit distinguishing advantages of `benalohShiftDistinguisher P m₀ D`
-and `benalohShiftDistinguisher P m₁ D`. Makes no PPT claim. -/
-theorem benalohEnc_indistinguishableWithin_of_reduction_le (P : ℕ → BenalohParams)
-    (m₀ m₁ : ℕ → ℕ) {Adversary Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop)
-    (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game) {ε₀ ε₁ : ℕ → Resource → ℝ≥0}
-    (h₀ : Game.IndistinguishableWithin
-      (benalohRthResGame P (benalohShiftDistinguisher P m₀ D))
-      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ D)) Within ε₀)
-    (h₁ : Game.IndistinguishableWithin
-      (benalohRthResGame P (benalohShiftDistinguisher P m₁ D))
-      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ D)) Within ε₁) :
-    Game.IndistinguishableWithin
-      (benalohEncGame P m₀ D) (benalohEncGame P m₁ D) Within (fun n r => ε₀ n r + ε₁ n r) := by
-  intro n r A hw
+/-- **Pointwise Benaloh `r`-th residuosity advantage (`benalohEncAdvantage_le_rthResAdvantage`):**
+fixed-parameter algebraic triangle-inequality step helper (not the cited IND-CPA security theorem;
+see `#4088`, `#5285`, `#5293`). Bounds `benalohEncGame P m₀` vs. `benalohEncGame P m₁` at `(A, n)`
+by the sum of the two `r`-th residue vs. uniform-unit distinguishing advantages of
+`benalohShiftDistinguisher P m₀ D` and `benalohShiftDistinguisher P m₁ D`. Makes no PPT claim;
+compose with `Game.IndistinguishableWithin.of_reduction` for arbitrary `(SourceWithin, mapRes)`. -/
+theorem benalohEncAdvantage_le_rthResAdvantage (P : ℕ → BenalohParams) (m₀ m₁ : ℕ → ℕ)
+    {Adversary : Type*} (D : Adversary → ∀ n, (ZMod (P n).modulus)ˣ → Game)
+    (A : Adversary) (n : ℕ) :
+    Game.advantage (benalohEncGame P m₀ D A n) (benalohEncGame P m₁ D A n) ≤
+      Game.advantage
+        (benalohRthResGame P (benalohShiftDistinguisher P m₀ D) A n)
+        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ D) A n) +
+      Game.advantage
+        (benalohRthResGame P (benalohShiftDistinguisher P m₁ D) A n)
+        (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ D) A n) := by
   have hreal := (P n).abs_encryptDist_sub_le_rthResiduosity (m₀ n) (m₁ n) (D A n)
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    NNReal.coe_add]
-  have hw₀ : (Game.advantage
-      (benalohRthResGame P (benalohShiftDistinguisher P m₀ D) A n)
-      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₀ D) A n) : ℝ) ≤ ε₀ n r :=
-    NNReal.coe_le_coe.mpr (h₀ n r A hw)
-  have hw₁ : (Game.advantage
-      (benalohRthResGame P (benalohShiftDistinguisher P m₁ D) A n)
-      (benalohUniformUnitGame P (benalohShiftDistinguisher P m₁ D) A n) : ℝ) ≤ ε₁ n r :=
-    NNReal.coe_le_coe.mpr (h₁ n r A hw)
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at hw₀ hw₁
-  change |((benalohEncGame P m₀ D A n) true).toReal -
-      ((benalohEncGame P m₁ D A n) true).toReal| ≤ (ε₀ n r : ℝ) + ε₁ n r
-  exact hreal.trans (add_le_add hw₀ hw₁)
+  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability,
+    Game.coe_succProbability, NNReal.coe_add, Game.coe_advantage, Game.coe_succProbability,
+    Game.coe_succProbability, Game.coe_advantage, Game.coe_succProbability,
+    Game.coe_succProbability]
+  exact hreal
 
 end ResiduosityTransfer
 
-/-! ### Non-vacuity boundary refutations -/
+/-! ### Non-vacuity boundary refutations (`Game.advantage = 1`) -/
 
 section NonVacuity
 
-/-- **Distinct modular-class refutation (`m₀ % r ≠ m₁ % r`):** `P.decrypt` distinguishes
-`benalohEncGame P m₀` from `benalohEncGame P m₁` with advantage `1 > 2⁻¹`. -/
-theorem not_benalohEnc_indistinguishableWithin_ne_mod (P : ℕ → BenalohParams) (m₀ m₁ : ℕ → ℕ)
-    (hne : m₀ 0 % (P 0).r ≠ m₁ 0 % (P 0).r) :
-    ¬ Game.IndistinguishableWithin
-        (benalohEncGame P m₀
-          (fun (_ : Unit) n c => PMF.pure (decide ((P n).decrypt c = some (m₀ n % (P n).r)))))
-        (benalohEncGame P m₁
-          (fun (_ : Unit) n c => PMF.pure (decide ((P n).decrypt c = some (m₀ n % (P n).r)))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
-  intro h
-  have hw := h 0 () () trivial
-  have hL : benalohEncGame P m₀
-      (fun _ n c => PMF.pure (decide ((P n).decrypt c = some (m₀ n % (P n).r)))) () 0 =
-      PMF.pure true := by
+/-- **Distinct modular-class witness (`m₀ % r ≠ m₁ % r`):** `P.decrypt` distinguishes
+`benalohEncGame P m₀` from `benalohEncGame P m₁` with exact advantage `1`, refuting
+`Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_benalohEncGame_ne_mod (P : ℕ → BenalohParams) (m₀ m₁ : ℕ → ℕ)
+    {n : ℕ} (hne : m₀ n % (P n).r ≠ m₁ n % (P n).r) :
+    Game.advantage
+      (benalohEncGame P m₀
+        (fun (_ : Unit) j c => PMF.pure (decide ((P j).decrypt c = some (m₀ j % (P j).r)))) () n)
+      (benalohEncGame P m₁
+        (fun (_ : Unit) j c => PMF.pure (decide ((P j).decrypt c = some (m₀ j % (P j).r)))) () n) =
+      1 := by
+  have heval (m : ℕ → ℕ) :
+      benalohEncGame P m
+        (fun (_ : Unit) j c => PMF.pure (decide ((P j).decrypt c = some (m₀ j % (P j).r)))) () n =
+        PMF.pure (decide (m n % (P n).r = m₀ n % (P n).r)) := by
     rw [benalohEncGame, BenalohParams.encryptDist, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun u : (ZMod (P 0).modulus)ˣ =>
-        PMF.pure (decide ((P 0).decrypt (encrypt (P 0).y (P 0).r (m₀ 0) u) =
-          some (m₀ 0 % (P 0).r)))) = fun _ => PMF.pure true := by
+    have hfun : (fun u : (ZMod (P n).modulus)ˣ =>
+        PMF.pure (decide ((P n).decrypt (encrypt (P n).y (P n).r (m n) u) =
+          some (m₀ n % (P n).r)))) = fun _ =>
+        PMF.pure (decide (m n % (P n).r = m₀ n % (P n).r)) := by
       funext u
-      simp [(P 0).decrypt_encrypt_mod]
+      simp only [(P n).decrypt_encrypt_mod, Option.some.injEq]
     rw [hfun, PMF.bind_const]
-  have hR : benalohEncGame P m₁
-      (fun _ n c => PMF.pure (decide ((P n).decrypt c = some (m₀ n % (P n).r)))) () 0 =
-      PMF.pure false := by
-    rw [benalohEncGame, BenalohParams.encryptDist, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hfun : (fun u : (ZMod (P 0).modulus)ˣ =>
-        PMF.pure (decide ((P 0).decrypt (encrypt (P 0).y (P 0).r (m₁ 0) u) =
-          some (m₀ 0 % (P 0).r)))) = fun _ => PMF.pure false := by
-      funext u
-      simp [(P 0).decrypt_encrypt_mod, hne.symm]
-    rw [hfun, PMF.bind_const]
-  rw [hL, hR, Game.advantage_pure_false, Game.succProbability] at hw
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hw
-  rw [← NNReal.coe_le_coe] at hw
-  norm_num at hw
+  have hL := heval m₀
+  have hR := heval m₁
+  simp only [decide_true] at hL
+  simp only [hne.symm, decide_false] at hR
+  rw [hL, hR, Game.advantage_pure_false]
+  simp [Game.succProbability]
 
-/-- **Ciphertext-decryption consistency refutation (`decrypt c ≠ some m`):** if `(P 0).decrypt
-(c 0) ≠ some (m 0)`, re-randomizing `c 0` preserves its own decryption class and is distinguished
-from `(P 0).encryptDist (m 0)` with advantage `1 > 2⁻¹` when `m 0 < (P 0).r`. -/
-theorem not_benalohRerandomize_indistinguishableWithin_ne_dec (P : ℕ → BenalohParams)
+/-- **Ciphertext-decryption consistency witness (`decrypt c ≠ some m`):** if `(P n).decrypt
+(c n) ≠ some (m n)`, re-randomizing `c n` preserves its own decryption class and is distinguished
+from `(P n).encryptDist (m n)` with exact advantage `1` when `m n < (P n).r`, refuting
+`Game.IndistinguishableWithin` for any `(Within, ε)` with `ε n r < 1` via
+`Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_benalohRerandomize_ne_dec (P : ℕ → BenalohParams)
     (c : ∀ n, (ZMod (P n).modulus)ˣ) (m : ℕ → ℕ)
-    (hm : m 0 < (P 0).r) (hne : (P 0).decrypt (c 0) ≠ some (m 0)) :
-    ¬ Game.IndistinguishableWithin
-        (fun (_ : Unit) n => ((PMF.uniformOfFintype (ZMod (P n).modulus)ˣ).map
-          fun v => c n * v ^ (P n).r).bind fun z =>
-            PMF.pure (decide ((P n).decrypt z = some (m n))))
-        (benalohEncGame P m
-          (fun (_ : Unit) n z => PMF.pure (decide ((P n).decrypt z = some (m n)))))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
-  intro h
-  have hw := h 0 () () trivial
-  have hL : ((PMF.uniformOfFintype (ZMod (P 0).modulus)ˣ).map
-        fun v => c 0 * v ^ (P 0).r).bind
-      (fun z => PMF.pure (decide ((P 0).decrypt z = some (m 0)))) = PMF.pure false := by
+    {n : ℕ} (hm : m n < (P n).r) (hne : (P n).decrypt (c n) ≠ some (m n)) :
+    Game.advantage
+      (((PMF.uniformOfFintype (ZMod (P n).modulus)ˣ).map
+        fun v => c n * v ^ (P n).r).bind fun z =>
+          PMF.pure (decide ((P n).decrypt z = some (m n))))
+      (benalohEncGame P m
+        (fun (_ : Unit) j z => PMF.pure (decide ((P j).decrypt z = some (m j)))) () n) = 1 := by
+  have hL : ((PMF.uniformOfFintype (ZMod (P n).modulus)ˣ).map
+        fun v => c n * v ^ (P n).r).bind
+      (fun z => PMF.pure (decide ((P n).decrypt z = some (m n)))) = PMF.pure false := by
     rw [PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun v : (ZMod (P 0).modulus)ˣ =>
-        PMF.pure (decide ((P 0).decrypt (c 0 * v ^ (P 0).r) = some (m 0)))) =
+    have hfun : (fun v : (ZMod (P n).modulus)ˣ =>
+        PMF.pure (decide ((P n).decrypt (c n * v ^ (P n).r) = some (m n)))) =
         fun _ => PMF.pure false := by
       funext v
-      simp [(P 0).decrypt_rerandomize, hne]
+      simp [(P n).decrypt_rerandomize, hne]
     rw [hfun, PMF.bind_const]
   have hR : benalohEncGame P m
-      (fun _ n z => PMF.pure (decide ((P n).decrypt z = some (m n)))) () 0 =
+      (fun _ j z => PMF.pure (decide ((P j).decrypt z = some (m j)))) () n =
       PMF.pure true := by
     rw [benalohEncGame, BenalohParams.encryptDist, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun u : (ZMod (P 0).modulus)ˣ =>
-        PMF.pure (decide ((P 0).decrypt (encrypt (P 0).y (P 0).r (m 0) u) = some (m 0)))) =
+    have hfun : (fun u : (ZMod (P n).modulus)ˣ =>
+        PMF.pure (decide ((P n).decrypt (encrypt (P n).y (P n).r (m n) u) = some (m n)))) =
         fun _ => PMF.pure true := by
       funext u
-      simp [(P 0).decrypt_encrypt hm]
+      simp [(P n).decrypt_encrypt hm]
     rw [hfun, PMF.bind_const]
-  dsimp only at hw
-  rw [hL, hR, Game.advantage_comm, Game.advantage_pure_false, Game.succProbability] at hw
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hw
-  rw [← NNReal.coe_le_coe] at hw
-  norm_num at hw
+  rw [hL, hR, Game.advantage_comm, Game.advantage_pure_false]
+  simp [Game.succProbability]
 
 end NonVacuity
 
