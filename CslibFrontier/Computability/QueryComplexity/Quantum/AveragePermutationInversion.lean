@@ -26,14 +26,16 @@ permutation-inversion lower bound
 Section 6.2, Theorem 7) over `π : Equiv.Perm ι` accessed through black-box value queries:
 
 1. **Balanced-subpartition distinguishing bound (`sq_sub_avgMeasureProb_permInv_le`):** For any
-   disjoint equal-size nonempty sets `I₀, I₁ : Finset ι`, any target `target : ι`, any event `S`,
-   and any `T`-query value-query algorithm, the difference between the average acceptance
-   probability conditioned on `π.symm target ∈ I₀` and that conditioned on `π.symm target ∈ I₁`
-   obeys `(avgAcc₀ - avgAcc₁) ^ 2 ≤ 4 * T / √(#I₀)`.
-   The proof applies the weighted progress bound `valueWeightedProgress_zero_sub_le` directly to
-   Ambainis's transposition relation `permInvPermRel I₀ I₁ target` without passing to a worst-case
-   pair, bounds each pair's acceptance gap via `norm_inner_sq_add_sq_measureProb_sub_le_one`, and
-   aggregates over the `#I₀`-regular bipartite relation by Cauchy–Schwarz.
+   equal-size nonempty sets `I₀, I₁ : Finset ι` (not necessarily disjoint), any target `target : ι`,
+   any event `S`, and any `T`-query value-query algorithm, the difference between the average
+   acceptance probability conditioned on `π.symm target ∈ I₀` and that conditioned on
+   `π.symm target ∈ I₁` obeys `(avgAcc₀ - avgAcc₁) ^ 2 ≤ 4 * T / √(#I₀)`.
+   For disjoint sets, the proof applies the weighted progress bound
+   `valueWeightedProgress_zero_sub_le` directly to Ambainis's transposition relation
+   `permInvPermRel I₀ I₁ target` without passing to a worst-case pair, bounds each pair's acceptance
+   gap via `norm_inner_sq_add_sq_measureProb_sub_le_one`, and aggregates over the `#I₀`-regular
+   bipartite relation by Cauchy–Schwarz; overlapping sets reduce to the disjoint symmetric
+   difference `(I₀ \ I₁, I₁ \ I₀)` by cancelling the common `I₀ ∩ I₁` sum.
 2. **Balanced-partition decision bound (`avgCorrect_permInv_bound`):** When
    `I₀ ∪ I₁ = Finset.univ` (`Disjoint I₀ I₁`, `#I₀ = #I₁`), the uniform average probability
    `avgCorr` of correctly predicting whether `π.symm target ∈ I₀` obeys
@@ -264,11 +266,8 @@ private theorem sum_sub_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq
     exact hswap
   rw [sum_sub_distrib, h₁, h₂, mul_sub]
 
-/-- **Average-case quantum query lower bound for balanced permutation-inversion subpartitions:**
-for any `T`-query value-query algorithm and any disjoint equal-size nonempty sets
-`I₀, I₁ : Finset ι`, the squared gap between the average acceptance probabilities on
-`permInvLeft I₀ target` and `permInvRight I₁ target` is at most `4 * T / √(#I₀)`. -/
-theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
+/-- Disjoint-set case of `sq_sub_avgMeasureProb_permInv_le`. -/
+private theorem sq_sub_avgMeasureProb_permInv_le_of_disjoint {ι V W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
@@ -333,6 +332,104 @@ theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
   have hsq_sqrt : √(#I₀ : ℝ) * √(#I₀ : ℝ) = (#I₀ : ℝ) := Real.mul_self_sqrt hm_pos.le
   linear_combination 4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * hsq_sqrt
 
+/-- Cancelling the common `I₀ ∩ I₁` permutations reduces the numerator difference on `(I₀, I₁)`
+to the disjoint symmetric difference `(I₀ \ I₁, I₁ \ I₀)`. -/
+private theorem sum_permInvLeft_sub_eq_sdiff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (I₀ I₁ : Finset ι) (target : ι) (acc : Equiv.Perm ι → ℝ) :
+    (∑ π ∈ permInvLeft I₀ target, acc π) - (∑ σ ∈ permInvRight I₁ target, acc σ) =
+      (∑ π ∈ permInvLeft (I₀ \ I₁) target, acc π) -
+        (∑ σ ∈ permInvRight (I₁ \ I₀) target, acc σ) := by
+  have hsplit (J K : Finset ι) :
+      ∑ π ∈ permInvLeft J target, acc π =
+        (∑ π ∈ permInvLeft (J \ K) target, acc π) + ∑ π ∈ permInvLeft (J ∩ K) target, acc π := by
+    have hdisjP : Disjoint (permInvLeft (J \ K) target) (permInvLeft (J ∩ K) target) :=
+      disjoint_left.mpr fun _ h₁ h₂ =>
+        (mem_sdiff.mp (mem_filter.mp h₁).2).2 (mem_inter.mp (mem_filter.mp h₂).2).2
+    have hunionP : permInvLeft (J \ K) target ∪ permInvLeft (J ∩ K) target =
+        permInvLeft J target := by
+      ext π
+      by_cases hK : π.symm target ∈ K <;> simp [permInvLeft, hK]
+    rw [← hunionP, sum_union hdisjP]
+  change (∑ π ∈ permInvLeft I₀ target, acc π) - (∑ σ ∈ permInvLeft I₁ target, acc σ) =
+    (∑ π ∈ permInvLeft (I₀ \ I₁) target, acc π) - (∑ σ ∈ permInvLeft (I₁ \ I₀) target, acc σ)
+  rw [hsplit I₀ I₁, hsplit I₁ I₀, inter_comm I₁ I₀]
+  ring
+
+/-- **Average-case quantum query lower bound for equal-size permutation-inversion subsets:**
+for any `T`-query value-query algorithm and any equal-size nonempty sets `I₀, I₁ : Finset ι`
+(not necessarily disjoint), the squared gap between the average acceptance probabilities on
+`permInvLeft I₀ target` and `permInvRight I₁ target` is at most `4 * T / √(#I₀)`. -/
+theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
+    (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
+    (S : Finset (ι × V × W))
+    {I₀ I₁ : Finset ι} (hcard : #I₀ = #I₁) (hne₀ : I₀.Nonempty)
+    (target : ι) :
+    ((∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
+        (#(permInvLeft I₀ target) : ℝ) -
+      (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
+        (#(permInvRight I₁ target) : ℝ)) ^ 2 ≤
+      4 * (T : ℝ) / √(#I₀ : ℝ) := by
+  set A : Finset ι := I₀ \ I₁
+  set B : Finset ι := I₁ \ I₀
+  let acc (π : Equiv.Perm ι) : ℝ := measureProb (runValue step U ψ₀ ⇑π T) S
+  have hcardAB : #A = #B := by
+    have h0 : #A + #(I₀ ∩ I₁) = #I₀ := card_sdiff_add_card_inter I₀ I₁
+    have h1 : #B + #(I₁ ∩ I₀) = #I₁ := card_sdiff_add_card_inter I₁ I₀
+    rw [inter_comm] at h1
+    omega
+  have hdiff : (∑ π ∈ permInvLeft I₀ target, acc π) - (∑ σ ∈ permInvRight I₁ target, acc σ) =
+      (∑ π ∈ permInvLeft A target, acc π) - (∑ σ ∈ permInvRight B target, acc σ) :=
+    sum_permInvLeft_sub_eq_sdiff I₀ I₁ target acc
+  have hL_eq : #(permInvLeft I₀ target) = #(permInvRight I₁ target) :=
+    card_permInvLeft_congr hcard target target
+  rcases A.eq_empty_or_nonempty with hA0 | hAne
+  · have hB0 : B = ∅ := card_eq_zero.mp (hcardAB.symm.trans (by simp [hA0]))
+    have hzero : (∑ π ∈ permInvLeft I₀ target, acc π) / (#(permInvLeft I₀ target) : ℝ) -
+        (∑ σ ∈ permInvRight I₁ target, acc σ) / (#(permInvRight I₁ target) : ℝ) = 0 := by
+      rw [← hL_eq, ← sub_div, hdiff, hA0, hB0]
+      simp [permInvLeft, permInvRight]
+    rw [hzero, sq, mul_zero]
+    positivity
+  · have hbase := sq_sub_avgMeasureProb_permInv_le_of_disjoint step U hψ₀ T S
+      disjoint_sdiff_sdiff hcardAB hAne target
+    have hA_pos : (0 : ℝ) < #A := Nat.cast_pos.mpr (Finset.card_pos.mpr hAne)
+    have hI₀_pos : (0 : ℝ) < #I₀ := Nat.cast_pos.mpr (Finset.card_pos.mpr hne₀)
+    have hLA_eq : #(permInvLeft A target) = #(permInvRight B target) :=
+      card_permInvLeft_congr hcardAB target target
+    have hstab_pos : (0 : ℝ) < #{π : Equiv.Perm ι | π.symm target = target} :=
+      Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨1, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩)
+    have hratio : (#(permInvLeft A target) : ℝ) / (#(permInvLeft I₀ target) : ℝ) =
+        (#A : ℝ) / (#I₀ : ℝ) := by
+      rw [card_permInvLeft_eq_mul A target target, card_permInvLeft_eq_mul I₀ target target,
+        Nat.cast_mul, Nat.cast_mul, mul_div_mul_right _ _ hstab_pos.ne']
+    have hscale :
+        (∑ π ∈ permInvLeft I₀ target, acc π) / (#(permInvLeft I₀ target) : ℝ) -
+          (∑ σ ∈ permInvRight I₁ target, acc σ) / (#(permInvRight I₁ target) : ℝ) =
+        ((#A : ℝ) / (#I₀ : ℝ)) *
+          ((∑ π ∈ permInvLeft A target, acc π) / (#(permInvLeft A target) : ℝ) -
+            (∑ σ ∈ permInvRight B target, acc σ) / (#(permInvRight B target) : ℝ)) := by
+      have hLA_pos : (0 : ℝ) < #(permInvLeft A target) :=
+        Nat.cast_pos.mpr (card_permInvLeft_pos hAne target)
+      rw [← hL_eq, ← sub_div, hdiff, ← hLA_eq, ← sub_div, ← hratio]
+      field_simp
+    rw [hscale, mul_pow]
+    have hA_le : (#A : ℝ) ≤ #I₀ := Nat.cast_le.mpr (card_le_card sdiff_subset)
+    calc ((#A : ℝ) / (#I₀ : ℝ)) ^ 2 *
+            ((∑ π ∈ permInvLeft A target, acc π) / (#(permInvLeft A target) : ℝ) -
+              (∑ σ ∈ permInvRight B target, acc σ) / (#(permInvRight B target) : ℝ)) ^ 2
+        ≤ ((#A : ℝ) / (#I₀ : ℝ)) ^ 2 * (4 * (T : ℝ) / √(#A : ℝ)) := by gcongr
+      _ = 4 * (T : ℝ) * ((#A : ℝ) * √(#A : ℝ)) / (#I₀ : ℝ) ^ 2 := by
+          field_simp
+          rw [Real.sq_sqrt hA_pos.le]
+          ring
+      _ ≤ 4 * (T : ℝ) * ((#I₀ : ℝ) * √(#I₀ : ℝ)) / (#I₀ : ℝ) ^ 2 := by gcongr
+      _ = 4 * (T : ℝ) / √(#I₀ : ℝ) := by
+          field_simp
+          rw [Real.sq_sqrt hI₀_pos.le]
+
 /-! ### Balanced-partition average-case decision lower bounds -/
 
 /-- **Average-case quantum query lower bound for a balanced permutation-inversion partition:**
@@ -393,7 +490,7 @@ theorem avgCorrect_permInv_bound {ι V W : Type*}
     field_simp
     ring
   rw [heq]
-  exact sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S hdisj hcard hne₀ target
+  exact sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S hcard hne₀ target
 
 /-! ### Average-case full permutation inversion across all finite types (even or odd `|ι|`) -/
 
@@ -535,7 +632,7 @@ theorem avgSucc_permInversion_bound {ι V W : Type*}
           div_le_div_of_nonneg_right (sum_le_sum hpt) hL₁_pos.le
       _ = 1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
           rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one, sub_div, div_self hL₁_pos.ne']
-  have hbase := sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S hdisj (hI₀.trans hI₁.symm)
+  have hbase := sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S (hI₀.trans hI₁.symm)
     hne₀ target
   rw [hI₀, le_div_iff₀ (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hm))] at hbase
   have hgap : 2 * avgSucc - 1 ≤

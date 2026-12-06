@@ -13,14 +13,34 @@ import CslibFrontier.Computability.QueryComplexity.Quantum.AveragePermutationInv
 /-!
 # Ordinary-Import Tests for Average-Case Quantum Permutation Inversion
 
-Exercises the zero-query tightness of `avgCorrect_permInv_bound` and `avgSucc_permInversion_bound`,
-and concrete query lower bounds on even and odd domain sizes (including
-`avgPermInversion_lower_bound` and `avgPermInversion_measureOut_lower_bound`).
+Exercises the overlapping-subset and zero-query tightness of `sq_sub_avgMeasureProb_permInv_le`,
+`avgCorrect_permInv_bound`, and `avgSucc_permInversion_bound`, and concrete query lower bounds on
+even and odd domain sizes (including `avgPermInversion_lower_bound` and
+`avgPermInversion_measureOut_lower_bound`).
 -/
 
 open Cslib.Quantum Finset
 
 namespace CslibFrontierTests.QuantumAveragePermutationInversion
+
+/-- On overlapping equal-size subsets `{0, 1}` and `{1, 2}` of `Fin 3`, a `0`-query quantum
+algorithm has identical average acceptance probabilities on both subsets. -/
+example (step : Fin 3 → (EuclideanSpace ℂ (Fin 3) ≃ₗᵢ[ℂ] EuclideanSpace ℂ (Fin 3)))
+    (U : ℕ → ValueState (Fin 3) (Fin 3) Unit →ₗᵢ[ℂ] ValueState (Fin 3) (Fin 3) Unit)
+    {ψ₀ : ValueState (Fin 3) (Fin 3) Unit} (hψ₀ : ‖ψ₀‖ = 1)
+    (S : Finset (Fin 3 × Fin 3 × Unit)) :
+    (∑ π ∈ permInvLeft ({0, 1} : Finset (Fin 3)) 0, measureProb (runValue step U ψ₀ ⇑π 0) S) /
+        (#(permInvLeft ({0, 1} : Finset (Fin 3)) 0) : ℝ) =
+      (∑ σ ∈ permInvRight ({1, 2} : Finset (Fin 3)) 0, measureProb (runValue step U ψ₀ ⇑σ 0) S) /
+        (#(permInvRight ({1, 2} : Finset (Fin 3)) 0) : ℝ) := by
+  have h := sq_sub_avgMeasureProb_permInv_le step U hψ₀ 0 S
+    (I₀ := {0, 1}) (I₁ := {1, 2}) (by decide) (by decide) 0
+  simp only [CharP.cast_eq_zero, mul_zero, zero_div] at h
+  nlinarith [sq_nonneg
+    ((∑ π ∈ permInvLeft ({0, 1} : Finset (Fin 3)) 0, measureProb (runValue step U ψ₀ ⇑π 0) S) /
+        (#(permInvLeft ({0, 1} : Finset (Fin 3)) 0) : ℝ) -
+      (∑ σ ∈ permInvRight ({1, 2} : Finset (Fin 3)) 0, measureProb (runValue step U ψ₀ ⇑σ 0) S) /
+        (#(permInvRight ({1, 2} : Finset (Fin 3)) 0) : ℝ))]
 
 /-- At `T = 0` queries on any balanced partition of `Fin 4`, the uniform average prediction accuracy
 is forced to equal `1 / 2` exactly. -/
