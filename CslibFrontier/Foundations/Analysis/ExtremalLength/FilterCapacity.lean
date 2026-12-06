@@ -288,7 +288,7 @@ theorem MeetsGainSpec.mono {P Q : ℝ[X]} {wp ws L M c wp' ws' L' M' : ℝ}
     (hLL : L ≤ L') (hM : 0 < M') (hMM : M' ≤ M) : MeetsGainSpec P Q wp' ws' L' M' c := by
   have hc : 0 ≤ c := by
     have h0 : 0 ≤ gainSq P Q ws := by rw [gainSq]; positivity
-    have := h0.trans (h.stop ws left_mem_Ici).2
+    have := h0.trans (h.stop ws (mem_Ici.mpr le_rfl)).2
     rwa [le_div_iff₀ (hM.trans_le hMM), zero_mul] at this
   refine ⟨fun ω hω => ?_, fun ω hω => ?_⟩
   · obtain ⟨h0, h1, h2⟩ := h.pass ω ⟨hω.1, hω.2.trans hwp⟩
