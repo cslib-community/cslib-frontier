@@ -212,7 +212,7 @@ theorem le_card_interedges_compl_contract
 omit [DecidableEq V] [DecidableEq W] in
 /-- Contracting inhabited fibers with at most `|I|` slots loses at most a factor of `|I|`
 in the one-sided spectral gap. No balance condition on the fiber sizes is needed. -/
-theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty I] [Nonempty D]
+theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty D]
     (hcover : Function.Surjective (fun v => (encode v).1)) :
     (contract encode decode h G).secondEigenvalue ≤
       1 - (1 - G.secondEigenvalue) / Fintype.card I := by
@@ -222,6 +222,7 @@ theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty I] [Nonempty D]
   let s := Function.surjInv hcover
   have hs (w : W) : (encode (s w)).1 = w := Function.surjInv_eq hcover w
   have : Nonempty V := ⟨s (Classical.choice (inferInstance : Nonempty W))⟩
+  have : Nonempty I := ⟨(encode (Classical.choice ‹Nonempty V›)).2⟩
   let g (v : V) := f (encode v).1
   let c := 𝔼 v, g v
   let u (v : V) := g v - c
@@ -265,9 +266,9 @@ theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty I] [Nonempty D]
     rw [Fintype.expect_prod_type (fun p : W × (I × D) =>
       (f p.1 - f (U.rot p).1) ^ 2), Fintype.expect_prod_type (fun p : V × D =>
       (u p.1 - u (G.rot p).1) ^ 2)] at he
-    rw [U.expect_expect_sub_sq_neighbor, G.expect_expect_sub_sq_neighbor] at he
-    change m * (q * d) * (2 * ((𝔼 w, f w ^ 2) - 𝔼 w, f w * U.walk f w)) =
-      n * d * (2 * ((𝔼 v, u v ^ 2) - 𝔼 v, u v * G.walk u v)) at he
+    change m * (q * d) * (𝔼 w, 𝔼 a, (f w - f (U.neighbor w a)) ^ 2) =
+      n * d * (𝔼 v, 𝔼 a, (u v - u (G.neighbor v a)) ^ 2) at he
+    rw [U.expect_expect_sub_sq_neighbor f, G.expect_expect_sub_sq_neighbor u] at he
     apply mul_right_cancel₀ (show (2 : ℝ) * d ≠ 0 by positivity)
     nlinarith only [he]
   have gap_nonneg : 0 ≤ 1 - G.secondEigenvalue := sub_nonneg.mpr G.secondEigenvalue_le_one
@@ -276,7 +277,7 @@ theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty I] [Nonempty D]
     (Nat.cast_nonneg (Fintype.card V) : 0 ≤ n)
   have bound : (1 - G.secondEigenvalue) * (𝔼 w, f w ^ 2) ≤
       q * ((𝔼 w, f w ^ 2) - 𝔼 w, f w * U.walk f w) := by
-    apply (mul_le_mul_left hm).mp
+    apply (mul_le_mul_iff_right₀ hm).mp
     nlinarith only [hv, hg, energy_eq]
   change _ ≤ (1 - (1 - G.secondEigenvalue) / q) * _
   rw [sub_mul, one_mul, div_mul_eq_mul_div]
@@ -287,10 +288,12 @@ theorem secondEigenvalue_contract_le [Nontrivial W] [Nonempty I] [Nonempty D]
 omit [DecidableEq V] [DecidableEq W] in
 /-- Contracting inhabited fibers with at most `|I|` slots and then making the walk lazy gives
 spectral expansion at most `1 - (1 - λ(G)) / (2 |I|)`. -/
-theorem spectralExpansion_contract_lazy_le [Nontrivial W] [Nonempty I] [Nonempty D]
+theorem spectralExpansion_contract_lazy_le [Nontrivial W] [Nonempty D]
     (hcover : Function.Surjective (fun v => (encode v).1)) :
     (contract encode decode h G).lazy.spectralExpansion ≤
       1 - (1 - G.spectralExpansion) / (2 * Fintype.card I) := by
+  obtain ⟨v, _⟩ := hcover (Classical.choice (inferInstance : Nonempty W))
+  have : Nonempty I := ⟨(encode v).2⟩
   have hbound := secondEigenvalue_contract_le encode decode h G hcover
   have hgap := G.secondEigenvalue_le_spectralExpansion
   have hI : 0 < (Fintype.card I : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
@@ -347,9 +350,6 @@ theorem spectralExpansion_contractFin_lazy_le [Nonempty D] (G : RotationMap (Fin
     (hcap : m ≤ k * n) (hsize : n ≤ m) (hn : 2 ≤ n) :
     (G.contractFin hcap).lazy.spectralExpansion ≤
       1 - (1 - G.spectralExpansion) / (2 * k) := by
-  have hk : 0 < k :=
-    Nat.pos_of_mul_pos_right ((Nat.zero_lt_of_lt hn).trans_le (hsize.trans hcap))
-  have : Nonempty (Fin k) := ⟨⟨0, hk⟩⟩
   have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr hn
   simpa only [contractFin, Fintype.card_fin] using
     spectralExpansion_contract_lazy_le (finSlotEncode hcap) finSlotDecode
