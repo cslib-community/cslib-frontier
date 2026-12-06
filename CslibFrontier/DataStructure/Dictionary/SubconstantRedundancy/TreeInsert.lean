@@ -199,7 +199,7 @@ theorem sentCount_normalInsertFresh
 
 /-- `normalInsertFresh` leaves the waiting list of every node other than `nodeAt ℓ x`
 unchanged. -/
-private theorem nodeWait_normalInsertFresh_of_ne
+theorem nodeWait_normalInsertFresh_of_ne
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -237,6 +237,29 @@ private theorem nodeWait_normalInsertFresh_self
   · obtain rfl : ℓ = P.depth := by omega
     simp only [nodeWait_depth, normalInsertFresh, Function.update_self]
     exact ⟨WaitingList.dom_push .., funext fun _ => WaitingList.lookup_push ..⟩
+
+/-- `normalInsertFresh` prepends `(x_id^[ℓ], x_id^[ℓ - 1])` to the `entries` of
+`nodeAt ℓ x`. -/
+theorem nodeWait_normalInsertFresh_self_entries
+    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
+    (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
+    (hwf : st.WellFormedPadded scheme d storeLvl)
+    (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
+    (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
+    {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
+    ((st.normalInsertFresh hwf x v hx_fresh hgood').nodeWait ℓ h2 hℓ
+        (st.seeds.nodeAt ℓ hℓ x)).entries =
+      (st.seeds.idAt ℓ (by omega) hℓ x,
+       st.seeds.idAt (ℓ - 1) (by omega) (by omega) x) ::
+        (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).entries := by
+  by_cases hlt : ℓ < P.depth
+  · rw [nodeWait_inner _ h2 hlt, nodeWait_inner _ h2 hlt]
+    dsimp only [normalInsertFresh]
+    rw [dite_eq_left rfl, WaitingList.entries_push]
+  · obtain rfl : ℓ = P.depth := by omega
+    rw [nodeWait_depth, nodeWait_depth]
+    dsimp only [normalInsertFresh]
+    rw [Function.update_self, WaitingList.entries_push]
 
 /-- **Normal-path fresh insertion preserves `WellFormedPadded`** (`storeLvl` extended with
 `x ↦ 1`). -/

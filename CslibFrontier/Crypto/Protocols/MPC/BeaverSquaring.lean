@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Beaver Squaring Triples, One-Opening Squaring, SPDZ Lifting, and Odd-Prime Random Bits
@@ -188,33 +186,15 @@ theorem eval_restrict_sampleSquareShares {p m : ℕ} [NeZero p]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleSquareShares p m)).map I.restrict =
       PMF.uniformOfFintype ((i : I) → SquareShare (ZMod p)) := by
-  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
-  have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  simp only [sampleSquareShares, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp]
-  have hs : ∀ (r : Fin m → ZMod p),
-      (ProbComp.eval
-        (ProbComp.sampleAdditiveShares m ((∑ i : Fin m, r i) * (∑ i : Fin m, r i)))).map
-        (I.restrict ∘ fun (s : Fin m → ZMod p) (i : Fin m) =>
-          (⟨r i, s i⟩ : SquareShare (ZMod p))) =
-      (PMF.uniformOfFintype ((i : I) → ZMod p)).map
-        (fun sI (i : I) => (⟨I.restrict r i, sI i⟩ : SquareShare (ZMod p))) := by
-    intro r
-    rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI
-      ((∑ i : Fin m, r i) * (∑ i : Fin m, r i)), PMF.map_comp]
-    rfl
-  simp_rw [hs]
-  rw [PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => ZMod p) I (fun rI =>
-    (PMF.uniformOfFintype ((i : I) → ZMod p)).map fun sI (i : I) =>
-      (⟨rI i, sI i⟩ : SquareShare (ZMod p)))]
-  rw [PMF.uniformOfFintype_bind_map]
-  let e : (((i : I) → ZMod p) × ((i : I) → ZMod p)) ≃
-      ((i : I) → SquareShare (ZMod p)) :=
-    { toFun := fun ⟨rI, sI⟩ i => ⟨rI i, sI i⟩
-      invFun := fun t => (fun i => (t i).r, fun i => (t i).s)
+  let e : ZMod p × ZMod p ≃ SquareShare (ZMod p) :=
+    { toFun := fun ⟨r, s⟩ => ⟨r, s⟩
+      invFun := fun t => (t.r, t.s)
       left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun t => by ext i <;> rfl }
-  exact PMF.uniformOfFintype_map_equiv e
+      right_inv := fun ⟨_, _⟩ => rfl }
+  simpa only [sampleSquareShares, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_uniform, e, Equiv.coe_fn_mk] using
+    ProbComp.eval_restrict_maskedAdditiveShares I hI
+      (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i)) e
 
 /-! ### 2. One-opening Beaver squaring formula and opening uniformity -/
 
@@ -298,67 +278,11 @@ model:
 3. Each party `i` sums `d = ∑ j, msgs j` and outputs `beaverSquareShare i d t_i`. -/
 def beaverSquareProtocol (p m : ℕ) :
     Protocol m (squareTripleSpec p m) (beaverSquareSchedule p m)
-      (fun _ => ZMod p) (fun _ => Unit) (fun _ => ZMod p) where
-  sampleCoins _ := pure ()
-  steps :=
-    Steps.oracle (m := m) (spec := squareTripleSpec p m)
-      (State := fun _ => ZMod p × Unit)
-      (Out := fun _ => ZMod p)
-      (op := ()) (parties := Function.Embedding.refl (Fin m))
-      (sc := allToAllSchedule m (spec := squareTripleSpec p m) (ZMod p))
-      (fun _ _ => ())
-      (broadcastSteps m (spec := squareTripleSpec p m)
-        (Msg := ZMod p)
-        (State := fun i => (ZMod p × Unit) ×
-          (Round.oracle (spec := squareTripleSpec p m) ()
-            (Function.Embedding.refl (Fin m))).Received i)
-        (Out := fun _ => ZMod p)
-        (fun i ((x_i, _), recv) => localMaskedSquareOpening x_i (recv i rfl))
-        (fun i (_, recv) msgs => beaverSquareShare i (∑ j : Fin m, msgs j) (recv i rfl)))
-
-private def receivedSquareTriple {p m : ℕ} (i : Fin m) (ti : SquareShare (ZMod p)) :
-    (Round.oracle (spec := squareTripleSpec p m) ()
-      (Function.Embedding.refl (Fin m))).Received i :=
-  fun _ _ => ti
-
-private theorem deliverOracle_refl_eq_receivedSquareTriple {p m : ℕ}
-    (t : Fin m → SquareShare (ZMod p)) (i : Fin m) :
-    Round.deliverOracle (spec := squareTripleSpec p m) (op := ())
-      (Function.Embedding.refl (Fin m)) t i = receivedSquareTriple i (t i) :=
-  Round.received_oracle_ext fun _ hs => congrArg t hs
-
-private def beaverSquareViewOf {p m : ℕ} (i : Fin m) (x_i : ZMod p)
-    (t_i : SquareShare (ZMod p)) (msgs : Fin m → ZMod p) :
-    PartyView (fun _ => ZMod p) (fun _ => Unit) (beaverSquareSchedule p m) i where
-  input := x_i
-  coins := ()
-  received := (receivedSquareTriple i t_i,
-    receivedScheduleOfInbox (spec := squareTripleSpec p m) i msgs (allPairs m))
-
-private theorem evalWith_beaverSquareProtocol {p m : ℕ} [NeZero p]
-    (x : Fin m → ZMod p) :
-    (beaverSquareProtocol p m).evalWith (squareTripleWorld p m) x =
-      (ProbComp.eval (squareTripleFunctionality p m (fun _ => ()))).map fun t =>
-        let msgs : Fin m → ZMod p := fun j => localMaskedSquareOpening (x j) (t j)
-        let d : ZMod p := ∑ j : Fin m, msgs j
-        (fun i => beaverSquareViewOf i (x i) (t i) msgs,
-         fun i => beaverSquareShare i d (t i)) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [beaverSquareProtocol, squareTripleWorld, Steps.evalWith_oracle,
-    evalWith_broadcastSteps, PMF.map_bind, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (ProbComp.eval (squareTripleFunctionality p m (fun _ => ()))))
-    (funext fun t => congrArg PMF.pure ?_)
-  have hdeliv : ∀ i : Fin m,
-      Round.deliverOracle (spec := squareTripleSpec p m) (op := ())
-        (Function.Embedding.refl (Fin m)) t i = receivedSquareTriple i (t i) :=
-    deliverOracle_refl_eq_receivedSquareTriple t
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl (Prod.ext (hdeliv i) rfl)
-  · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-    rfl
+      (fun _ => ZMod p) (fun _ => Unit) (fun _ => ZMod p) :=
+  oracleBroadcastProtocol (spec := squareTripleSpec p m) ()
+    (fun _ _ => ())
+    (fun _ => localMaskedSquareOpening)
+    (fun i msgs ti => beaverSquareShare i (∑ j : Fin m, msgs j) ti)
 
 /-- Output correctness of `beaverSquareProtocol` (`m > 0`): on every execution in the support of
 `squareTripleWorld p m`, the parties' outputs sum to `(∑ i, x i) * (∑ i, x i)`. -/
@@ -368,7 +292,7 @@ theorem sum_output_beaverSquareProtocol {p m : ℕ} [NeZero p] [NeZero m]
         (beaverSquareSchedule p m) i) × ((i : Fin m) → ZMod p)}
     (hres : res ∈ ((beaverSquareProtocol p m).evalWith (squareTripleWorld p m) x).support) :
     (∑ i : Fin m, res.snd i) = (∑ i : Fin m, x i) * (∑ i : Fin m, x i) := by
-  rw [evalWith_beaverSquareProtocol, PMF.mem_support_map_iff] at hres
+  rw [beaverSquareProtocol, evalWith_oracleBroadcastProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨t, ht, rfl⟩ := hres
   exact sum_beaverSquareShare_eq_sq x t ((mem_support_sampleSquareShares_iff t).mp ht)
 
@@ -390,7 +314,7 @@ noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
       else msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let d : ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      beaverSquareViewOf i.val (xI i)
+      oracleBroadcastView (spec := squareTripleSpec p m) () i.val (xI i)
         { r := rI i
           s := zI i - beaverSquareBaseTerm m i.val d (rI i) }
         msgs
@@ -401,59 +325,20 @@ every proper static coalition `I ≠ Finset.univ`, realizing `sharedSquareFuncti
 theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
     PerfectSemiHonestPrivateProper (beaverSquareProtocol p m) (squareTripleWorld p m)
       (sharedSquareFunctionality m) (beaverSquareSim p m) := by
-  classical
   intro I hI x
   obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
   have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  let E : Finset (Fin m) := Finset.univ.erase j₀
-  simp only [pmf_norm, Protocol.realJoint, evalWith_beaverSquareProtocol,
-    squareTripleFunctionality, sampleSquareShares, idealJoint, sharedSquareFunctionality,
-    beaverSquareSim, bind_pure_comp, ProbComp.eval_uniform,
-    ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀,
-    PMF.uniformOfFintype_bind_map]
-  relabel_uniform
-    (fun q : (Fin m → ZMod p) × ((k : E) → ZMod p) =>
-      let (r, sE) := q
-      let d : ZMod p := ∑ j : Fin m, (x j - r j)
-      (fun k : E => beaverSquareBaseTerm m k.val d (r k.val) + sE k,
-       I.restrict r, Iᶜ.restrict fun j => x j - r j)) with q
-  · rintro ⟨r₁, sE₁⟩ ⟨r₂, sE₂⟩ h
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨hs, hrI, hC⟩
-    have hr : r₁ = r₂ := funext fun j => if hj : j ∈ I then congrFun hrI ⟨j, hj⟩ else
-      sub_right_inj.mp (congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩)
-    subst hr
-    exact Prod.ext rfl (funext fun k => add_left_cancel (congrFun hs k))
-  · have hIcard : I.card + Iᶜ.card = m := by simp
-    simp only [Fintype.card_prod, Fintype.card_coe, Fintype.card_pi, Finset.prod_const,
-      Finset.card_univ, Fintype.card_fin, ← pow_add]
-    congr 1
-    omega
-  · rcases q with ⟨r, sE⟩
-    dsimp only [Prod.map, id, Finset.restrict]
-    simp only [dite_eq_ite, ite_self]
-    let s := ProbComp.completeSharesErase j₀ ((∑ i : Fin m, r i) * (∑ i : Fin m, r i)) sE
-    let t : Fin m → SquareShare (ZMod p) := fun i => ⟨r i, s i⟩
-    let msgs : Fin m → ZMod p := fun j => localMaskedSquareOpening (x j) (t j)
-    let d : ZMod p := ∑ j : Fin m, msgs j
-    let z : Fin m → ZMod p := fun i => beaverSquareShare i d (t i)
-    have hzE : (fun k : E => beaverSquareBaseTerm m k.val d (r k.val) + sE k) = E.restrict z := by
-      ext ⟨k, hk⟩
-      simp [Finset.restrict, z, beaverSquareShare, beaverSquareBaseTerm, t, s,
-        ProbComp.completeSharesErase, (Finset.mem_erase.mp hk).left, add_assoc]
-    have hz_eq :
-        ProbComp.completeSharesErase j₀ ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
-          (fun k : E => beaverSquareBaseTerm m k.val d (r k.val) + sE k) = z := by
-      rw [hzE]
-      exact ProbComp.completeSharesErase_restrict_erase j₀
-        (sum_beaverSquareShare_eq_sq x t (ProbComp.sum_completeSharesErase j₀ _ sE))
-    refine Prod.ext
-      (funext fun ⟨i, _⟩ => congrArg (beaverSquareViewOf i (x i) · msgs) ?_) hz_eq.symm
-    ext
-    · rfl
-    · erw [hz_eq]
-      simp [z, beaverSquareShare, beaverSquareBaseTerm, t, s, d, msgs,
-        localMaskedSquareOpening, Finset.sum_sub_distrib]
+  simp only [pmf_norm, Protocol.realJoint, beaverSquareProtocol,
+    evalWith_oracleBroadcastProtocol, squareTripleWorld, squareTripleFunctionality,
+    sampleSquareShares, idealJoint, sharedSquareFunctionality, beaverSquareSim, bind_pure_comp,
+    ProbComp.eval_uniform]
+  exact Beaver.idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I x
+    (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i))
+    ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
+    (beaverSquareBaseTerm m)
+    (fun i ri si msgs => oracleBroadcastView (spec := squareTripleSpec p m) ()
+      i (x i) ⟨ri, si⟩ msgs)
+    (fun r s hs => sum_beaverSquareShare_eq_sq x (fun i => ⟨r i, s i⟩) hs)
 
 /-! ### 4. SPDZ authenticated squaring and sacrifice checks -/
 

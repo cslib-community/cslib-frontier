@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.PostTuringMachine
 public import Mathlib.Computability.Partrec
 public import Mathlib.Computability.Primrec.List
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # Partial recursiveness of `StateTransition`, `SingleTapeTM`, `TM0`, and `TM1`
@@ -409,54 +410,15 @@ omit [Primcodable Symbol] in
     tm.stepOrStay ⟨none, b⟩ = ⟨none, b⟩ := rfl
 
 omit [Primcodable Symbol] in
-lemma stepOrStay_of_transition (tm : SingleTapeTM Symbol) {c c' : tm.Cfg}
-    (h : tm.TransitionRelation c c') :
-    tm.stepOrStay c = c' := by
-  simp only [stepOrStay, TransitionRelation] at h ⊢
-  rw [h]
-  rfl
-
-omit [Primcodable Symbol] in
-lemma stepOrStay_iterate_of_none (tm : SingleTapeTM Symbol) (b : BiTape Symbol) (k : ℕ) :
-    tm.stepOrStay^[k] ⟨none, b⟩ = ⟨none, b⟩ := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, stepOrStay_of_none]
-
-omit [Primcodable Symbol] in
-lemma stepOrStay_iterate_of_relatesInSteps (tm : SingleTapeTM Symbol) {c₁ c₂ : tm.Cfg} {n : ℕ}
-    (h : Relation.RelatesInSteps tm.TransitionRelation c₁ c₂ n) :
-    tm.stepOrStay^[n] c₁ = c₂ := by
-  induction h with
-  | refl => rfl
-  | tail _ _ _ _ hstep ih =>
-    rw [Function.iterate_succ_apply', ih, tm.stepOrStay_of_transition hstep]
-
-omit [Primcodable Symbol] in
-lemma relatesWithinSteps_stepOrStay_iterate (tm : SingleTapeTM Symbol) (c : tm.Cfg) (t : ℕ) :
-    Relation.RelatesWithinSteps tm.TransitionRelation c (tm.stepOrStay^[t] c) t := by
-  induction t with
-  | zero => exact ⟨0, le_rfl, .refl _⟩
-  | succ t ih =>
-    rcases ih with ⟨n, hnt, hrel⟩
-    rw [Function.iterate_succ_apply']
-    rcases hstep : tm.step (tm.stepOrStay^[t] c) with _ | c' <;>
-      simp only [stepOrStay, hstep, Option.getD_none, Option.getD_some]
-    · exact ⟨n, by omega, hrel⟩
-    · exact ⟨n + 1, by omega, .tail _ _ _ n hrel hstep⟩
-
-omit [Primcodable Symbol] in
 /-- `tm.OutputsWithinTime l l' t` holds if and only if `t` iterations of `tm.stepOrStay` from
 `tm.initCfg l` equal `tm.haltCfg l'`. -/
 theorem outputsWithinTime_iff_stepOrStay_iterate (tm : SingleTapeTM Symbol)
     (l l' : List Symbol) (t : ℕ) :
     tm.OutputsWithinTime l l' t ↔ tm.stepOrStay^[t] (tm.initCfg l) = tm.haltCfg l' := by
-  refine ⟨fun ⟨n, hnt, hrel⟩ => ?_, fun h => by
-    rw [OutputsWithinTime, ← h]
-    exact tm.relatesWithinSteps_stepOrStay_iterate _ t⟩
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hnt
-  rw [Nat.add_comm, Function.iterate_add_apply, tm.stepOrStay_iterate_of_relatesInSteps hrel,
-    haltCfg, tm.stepOrStay_iterate_of_none]
+  refine (tm.outputsWithinTime_iff_evalsToInTime l l' t).trans ?_
+  change Nonempty _ ↔ (fun c => (tm.step c).getD c)^[t] _ = _
+  rw [StateTransition.iterate_getD_eq_iff_evalsToInTime]
+  exact ⟨fun ⟨h⟩ => ⟨h, .inr (tm.step_haltCfg l')⟩, fun ⟨h, _⟩ => ⟨h⟩⟩
 
 theorem primrec_stepOrStay (tm : SingleTapeTM Symbol) :
     Primrec tm.stepOrStay :=
