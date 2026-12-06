@@ -8,45 +8,54 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Emulation
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Security Bounds and Tampering Breaks for `fauthDuplex`
 
-This module equips the two-direction authenticated channel `fauthDuplex`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/DuplexChannel.lean`) with concrete-security
-`Game.SuccWithin` and `Game.IndistinguishableWithin` bounds together with a sharp tampering
-counterexample:
+This module is **original library infrastructure (no cited source)** complementing
+`fauthDuplex` (`CslibFrontier/Crypto/Protocols/UC/Functionality/DuplexChannel.lean`, itself an
+original pull-model adaptation after `[Canetti2020]`) with concrete-security `Game.SuccWithin` and
+`Game.IndistinguishableWithin` bounds, a `C = {1 - i}` slot-preservation invariant, and a sharp
+tampering counterexample:
 
-* **Authenticated integrity (`duplexIntegrityGame`, `fauthDuplex_integrity_succWithin`):**
-  Once an honest sender `i ∉ C` submits a valid word `w` (`dom κ w = true`), no interaction by any
-  computationally unbounded UC adversary and environment can alter slot `i`, so polling `1 - i ∉ C`
-  succeeds in observing a forged word `w' ≠ w` with probability `0` (`Game.SuccWithin` with error
-  `0` for arbitrary `Within`).
+* **Authenticated integrity (`duplexIntegrityGame`, `duplexIntegrityGame_fauthDuplex_eq_pure_false`,
+  `fauthDuplex_integrity_succWithin`):** for any `κ`-indexed message family `w : ℕ → List Bool`
+  admitted by `dom` (`dom κ (w κ) = true`) and any honest sender `i ∉ C`, `duplexIntegrityGame`
+  evaluates to `PMF.pure false` (`Game.SuccWithin` with error `0` over arbitrary `{Within}`).
+  Unlike the `1 - i ∉ C` case (which tests non-tampered delivery), when `1 - i ∈ C`
+  `corruptRouter` sets party `(1 - i)`'s `recv` output to `none`.
+* **Corrupted-peer slot preservation (`execMachine_fauthDuplex_mem_support_slot_msg`):** under
+  `i ∉ C` alone (allowing `1 - i ∈ C`), no adversary interaction (including corrupted-peer `send`
+  or `recv` calls routed through `corruptRouter`) or permitted environment program can alter
+  `(s.get i).msg` (preserving `some (w κ)` after an honest `send`, or `none` under
+  `DuplexProgNoSend i`).
 * **Unauthenticated forgery impossibility (`duplexUnauthForgeGame`,
-  `fauthDuplex_unauthForge_succWithin`):**
-  When honest sender `i ∉ C` submits no message and the environment never sends on `i`, no
-  adversarial backdoor or corrupted-peer action can synthesize a message on direction `i → 1 - i`
-  (error `0` for arbitrary `Within`).
-* **Directional slot independence (`singleDirDuplex`,
-  `fauthDuplex_dirIndep_indistinguishableWithin`):**
-  For any interaction whose queries only access direction `i → 1 - i`, `fauthDuplex` is
-  `0`-indistinguishable (`Game.IndistinguishableWithin`) from `singleDirDuplex`, which drops all
-  operations on the opposite direction `1 - i`.
-* **Sharp tampering break (`malleableDuplex`, `not_malleableDuplex_integrity_succWithin_lt`):**
-  Replacing `AuthSlot.release` on `fauthDuplex` with a bit-flipping `malleableDuplex` allows an
-  explicit `1`-query backdoor adversary `duplexTamperAdv` and `1`-call body `duplexTamperBody` to
-  force delivery of a modified word `w' ≠ w` with exact success probability `1`, refuting
-  `Game.SuccWithin` below `1` over arbitrary `{Within}`.
+  `fauthDuplex_unauthForge_succWithin`):** when honest sender `i ∉ C` never submits a word and the
+  environment body satisfies `DuplexBodyNoSend i z κ D.body`, `duplexUnauthForgeGame` achieves
+  `Game.SuccWithin` error `0` against `fun κ (_ : Unit) D => DuplexBodyNoSend i z κ D.body`.
+* **Directional slot independence (`singleDirDuplex`, `WithinDuplexDir`,
+  `fauthDuplex_dirIndep_indistinguishableWithin`):** for any interaction `(A, Z)` satisfying
+  `WithinDuplexDir dir z C κ A Z` (queries restricted to direction `dir → 1 - dir`),
+  `exec (fauthDuplex dom).toProtocol A C Z κ z` and
+  `exec (singleDirDuplex dom dir).toProtocol A C Z κ z` are `0`-indistinguishable
+  (`Game.IndistinguishableWithin`).
+* **Sharp tampering break (`malleableDuplex`, `duplexTamperWitness`,
+  `succProbability_duplexIntegrityGame_malleable_eq_one`,
+  `not_malleableDuplex_integrity_succWithin_lt`):** replacing `AuthSlot.release` with an arbitrary
+  modifier `tamper` satisfying `tamper (w κ) ≠ w κ` (e.g., `Cslib.Crypto.flipHeadBit`) lets
+  `duplexTamperWitness dir` achieve exact success probability `1`, refuting `Game.SuccWithin`
+  below `1` over any `{Within}` admitting `duplexTamperWitness dir`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.UC
 
+open Cslib.Probability
 open Machine (closeEval closeEval_pure closeEval_bind closeEval_map closeEval_sample)
-open scoped ENNReal NNReal
+open scoped NNReal
 
 section ConcreteDuplex
 
@@ -66,24 +75,37 @@ abbrev duplexExecSpec (AdvQ AdvR : Type) :=
 abbrev DuplexProtocol :=
   Protocol 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool))
 
+/-- Predicate asserting an execution program never sends on honest party `i` directly. -/
+@[expose] def DuplexProgNoSend {AdvQ AdvR α : Type} (i : Fin 2)
+    (prog : ProbOracleComp (duplexExecSpec AdvQ AdvR) α) : Prop :=
+  OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
+    | Sum.inl (j, .send _) => j ≠ i
+    | _ => True) prog
+
+/-- Predicate asserting an environment body never sends on honest party `i` directly. -/
+@[expose] def DuplexBodyNoSend {AdvQ AdvR : Type} (i : Fin 2) (z : List Bool) (κ : ℕ)
+    (body : ℕ → List Bool → ProbOracleComp (duplexExecSpec AdvQ AdvR) Unit) : Prop :=
+  DuplexProgNoSend i (body κ z)
+
 /-- Concrete integrity environment: honest sender `i` sends `w`, `body` interacts freely, and
 honest receiver `1 - i` polls `recv`; outputs `true` iff `1 - i` receives some word `w' ≠ w`. -/
 @[expose] def duplexIntegrityEnv {AdvQ AdvR : Type} (i : Fin 2) (w : List Bool)
     (body : ℕ → List Bool → ProbOracleComp (duplexExecSpec AdvQ AdvR) Unit) :
     Environment 2 AuthInput (List Bool) AdvQ AdvR :=
   fun κ z => do
-    let _ ← ProbOracleComp.query (spec := duplexExecSpec AdvQ AdvR) (Sum.inl (i, .send w))
+    let _ ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) i (.send w)
     body κ z
-    let out ← ProbOracleComp.query (spec := duplexExecSpec AdvQ AdvR) (Sum.inl (1 - i, .recv))
+    let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
     return match out with
       | none => false
       | some w' => decide (w' ≠ w)
 
-/-- Concrete integrity game for duplex channel protocols. -/
+/-- Concrete integrity game for duplex channel protocols over a `κ`-indexed message family
+`w : ℕ → List Bool`. -/
 @[expose] noncomputable def duplexIntegrityGame {AdvQ AdvR : Type} (π : DuplexProtocol)
-    (i : Fin 2) (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) (D : DuplexInteract AdvQ AdvR)
-    (κ : ℕ) : Game :=
-  (exec π D.adv C (duplexIntegrityEnv i w D.body) κ z).eval
+    (i : Fin 2) (w : ℕ → List Bool) (C : Finset (Fin 2)) (z : List Bool)
+    (D : DuplexInteract AdvQ AdvR) (κ : ℕ) : Game :=
+  (exec π D.adv C (duplexIntegrityEnv i (w κ) D.body) κ z).eval
 
 /-- Concrete unauthenticated-forgery environment: honest sender `i` never sends `w`, `body`
 interacts freely, and receiver `1 - i` polls `recv`; outputs `true` iff `some _` is received. -/
@@ -92,7 +114,7 @@ interacts freely, and receiver `1 - i` polls `recv`; outputs `true` iff `some _`
     Environment 2 AuthInput (List Bool) AdvQ AdvR :=
   fun κ z => do
     body κ z
-    let out ← ProbOracleComp.query (spec := duplexExecSpec AdvQ AdvR) (Sum.inl (1 - i, .recv))
+    let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
     return out.isSome
 
 /-- Concrete unauthenticated-forgery game for duplex channel protocols. -/
@@ -101,25 +123,21 @@ interacts freely, and receiver `1 - i` polls `recv`; outputs `true` iff `some _`
     Game :=
   (exec π D.adv C (duplexUnauthForgeEnv i D.body) κ z).eval
 
-private theorem pmf_eq_pure_of_support {α : Type*} {p : PMF α} {a : α}
-    (h : ∀ x ∈ p.support, x = a) : p = PMF.pure a := by
-  ext x
-  by_cases hx : x = a
-  · subst hx
-    have hsum : (∑' y, p y) = 1 := p.tsum_coe
-    rw [tsum_eq_single x fun y hy => by
-      by_contra hne
-      exact hy (h y (by rw [PMF.mem_support_iff]; exact hne))] at hsum
-    simp [hsum]
-  · simp only [PMF.pure_apply, hx, ↓reduceIte]
-    by_contra hne
-    exact hx (h x (by rw [PMF.mem_support_iff]; exact hne))
-
-private theorem mem_support_pure_eq {α : Type*} {a b : α} (h : b ∈ (PMF.pure a).support) :
-    b = a := by
-  rw [PMF.mem_support_iff] at h
-  by_contra hne
-  exact h (PMF.pure_apply_of_ne a b hne)
+private theorem queriesSatisfy_liftNet {n : ℕ} {In Out BackQ BackR α : Type}
+    (netProg : ProbOracleComp (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) α) :
+    OracleComp.QueriesSatisfy
+      (spec := probOracleSpec (protocolSpec n In Out (RoutedNetQ n In BackQ)
+        (RoutedNetR Out BackR)))
+      (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True)))
+      (liftNet netProg) := by
+  induction netProg using OracleComp.induction with
+  | pure a => exact .pure a
+  | query_bind q cont ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind, liftNet, Machine.liftRightProgram,
+      OracleComp.interpret_bind, OracleComp.interpret_query]
+    rcases q with k | q
+    · exact .bind (.query trivial) ih
+    · exact .bind (.query trivial) ih
 
 private theorem routed_preserves_slot_msg {dom : ℕ → List Bool → Bool} {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (κ : ℕ) (w? : Option (List Bool)) {α : Type}
@@ -128,62 +146,48 @@ private theorem routed_preserves_slot_msg {dom : ℕ → List Bool → Bool} {C 
     (s : DuplexState) (hs : (s.get i).msg = w?) :
     ∀ p ∈ (closeEval ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
       (liftNet netProg) s)).support, (p.2.get i).msg = w? := by
-  induction netProg using OracleComp.induction generalizing s with
-  | pure a =>
-    intro p hp
-    rw [liftNet] at hp
-    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, closeEval_pure] at hp
-    rcases mem_support_pure_eq hp with rfl
-    exact hs
-  | query_bind q _ ih =>
-    intro p hp
-    simp only [PFunctor.FreeM.bind_eq_bind] at hp ⊢
-    rw [liftNet] at hp
-    erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, closeEval_bind,
-      PMF.mem_support_bind_iff] at hp
-    obtain ⟨y, hy, hp'⟩ := hp
-    rcases q with k | (⟨j, x⟩ | q)
-    · change y ∈ (closeEval ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-          (Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-            (ProbOracleComp.sample (ProbComp.unifFin k))) s)).support at hy
-      rw [Machine.liftRightProgram_sample] at hy
-      erw [Machine.runFrom_sample, closeEval_map, closeEval_sample, PMF.mem_support_map_iff] at hy
-      obtain ⟨r, _, rfl⟩ := hy
-      exact ih r s hs p hp'
-    · change y ∈ (closeEval ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-          (queryNet (Sum.inl (j, x)))) s)).support at hy
-      erw [closeEval_ideal_queryNet_inl] at hy
-      by_cases hj : j ∈ C
-      · dsimp only [fauthDuplex, StateT.run] at hy
-        simp only [hj, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hy
-        rcases mem_support_pure_eq hy with rfl
+  intro p hp
+  have hinv := Machine.mem_support_closeEval_runFrom_invariant
+    (corruptRouter C ((fauthDuplex dom).toProtocol κ C))
+    (Sum.elim (fun _ => False) (fun _ => True))
+    (fun s₁ s₂ => (s₁.get i).msg = (s₂.get i).msg)
+    (fun _ => rfl) (fun h₁ h₂ => h₁.trans h₂)
+    (liftNet netProg) (queriesSatisfy_liftNet netProg) s hp ?_
+  · exact hinv.symm.trans hs
+  · rintro (⟨j, x⟩ | ⟨j, x⟩ | bq) s' y hq hy
+    · exact False.elim hq
+    · by_cases hj : j ∈ C
+      · dsimp only [corruptRouter, routeNet, fauthDuplex, IdealFunctionality.toProtocol,
+          StateT.run, Functor.map, StateT.map] at hy
+        simp only [hj, ↓reduceIte, ProbOracleComp.sample_pure] at hy
+        erw [PMF.mem_support_pure_iff] at hy
+        rcases hy with rfl
+        dsimp only
         have hne : i ≠ j := fun h => hi (h ▸ hj)
-        have hkeep : (((DuplexState.input dom j x s).2).get i).msg = w? := by
-          cases x with
-          | send v => simpa [DuplexState.input, DuplexState.get_set_of_ne _ hne] using hs
-          | recv => simpa [DuplexState.input] using hs
-        exact ih _ _ hkeep p hp'
-      · simp only [hj, ↓reduceIte] at hy
-        rcases mem_support_pure_eq hy with rfl
-        exact ih _ s hs p hp'
-    · change y ∈ (closeEval ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-          (queryNet (Sum.inr q))) s)).support at hy
-      erw [closeEval_ideal_queryNet_inr] at hy
-      dsimp only [fauthDuplex, StateT.run] at hy
-      simp only [ProbComp.eval_pure, PMF.pure_map] at hy
-      rcases mem_support_pure_eq hy with rfl
-      have hkeep : (((DuplexState.backdoor q s).2).get i).msg = w? := by
-        cases q with
-        | leak j => exact hs
-        | release j =>
-          by_cases hji : j = i
-          · subst hji
-            simp only [DuplexState.backdoor, AuthSlot.release]
-            split_ifs <;> simp [hs]
-          · simpa [DuplexState.backdoor, DuplexState.get_set_of_ne _ (Ne.symm hji)] using hs
-      exact ih _ _ hkeep p hp'
+        cases x
+        · erw [DuplexState.get_set_of_ne _ hne]
+        · rfl
+      · dsimp only [corruptRouter, routeNet, StateT.run] at hy
+        simp only [hj, ↓reduceIte] at hy
+        erw [PMF.mem_support_pure_iff] at hy
+        rcases hy with rfl
+        rfl
+    · dsimp only [corruptRouter, routeNet, fauthDuplex, IdealFunctionality.toProtocol,
+        StateT.run, Functor.map, StateT.map] at hy
+      simp only [ProbOracleComp.sample_pure] at hy
+      erw [PMF.mem_support_pure_iff] at hy
+      rcases hy with rfl
+      dsimp only
+      cases bq with
+      | leak j => rfl
+      | release j =>
+        by_cases hji : j = i
+        · subst hji
+          simp only [DuplexState.backdoor, AuthSlot.release]
+          erw [DuplexState.get_set_self]
+          split_ifs <;> rfl
+        · simp only [DuplexState.backdoor]
+          erw [DuplexState.get_set_of_ne _ (Ne.symm hji)]
 
 private theorem duplex_input_preserves_slot_msg (dom : ℕ → List Bool → Bool) (i j : Fin 2)
     (x : AuthInput) (s : DuplexState) (w? : Option (List Bool)) (allowSend : Bool)
@@ -203,188 +207,211 @@ private theorem duplex_input_preserves_slot_msg (dom : ℕ → List Bool → Boo
         simpa [DuplexState.input, AuthSlot.submit, hmsg] using hs
     · simpa [DuplexState.input, DuplexState.get_set_of_ne _ (Ne.symm hji)] using hs
 
-private theorem execMachine_preserves_slot_msg {dom : ℕ → List Bool → Bool} {C : Finset (Fin 2)}
-    {i : Fin 2} (hi : i ∉ C) {AdvQ AdvR : Type}
+/-- Under `i ∉ C` alone (allowing a corrupted peer `1 - i ∈ C`), running `prog` against
+`execMachine (fauthDuplex dom).toProtocol A κ C` preserves `(s.2.get i).msg = w?` whenever either
+`w?.isSome` (first-valid-wins keeps `some w`) or `prog` satisfies `DuplexProgNoSend i` (when
+`allowSend = false`). -/
+theorem execMachine_fauthDuplex_mem_support_slot_msg {dom : ℕ → List Bool → Bool}
+    {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool)) AdvQ AdvR)
     (κ : ℕ) (w? : Option (List Bool)) (allowSend : Bool) {α : Type}
     (prog : ProbOracleComp (duplexExecSpec AdvQ AdvR) α)
-    (hnoSend : allowSend = false → OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) (fun q => match q with
-        | Sum.inl (j, .send _) => j ≠ i
-        | _ => True)) prog)
+    (hnoSend : allowSend = false → DuplexProgNoSend i prog)
     (s : (execMachine ((fauthDuplex dom).toProtocol) A κ C).State)
     (hs : (s.2.get i).msg = w?) (hw : allowSend = true → w?.isSome) :
-    ∀ p ∈ (closeEval ((execMachine ((fauthDuplex dom).toProtocol) A κ C).runFrom prog s)).support,
-      (p.2.2.get i).msg = w? := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    intro p hp
-    erw [Machine.runFrom_pure, closeEval_pure] at hp
-    rcases mem_support_pure_eq hp with rfl
-    exact hs
-  | query_bind q cont ih =>
-    intro p hp
-    simp only [PFunctor.FreeM.bind_eq_bind] at hp ⊢
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hp
-    obtain ⟨y, hy, hp'⟩ := hp
-    have hq_tail : ∀ r, allowSend = false →
-        OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
-          | Sum.inl (j, .send _) => j ≠ i
-          | _ => True) (cont r) := fun r hal =>
-      (OracleComp.QueriesSatisfy.liftBind_iff.mp (hnoSend hal)).2 r
-    rcases q with k | (⟨j, x⟩ | a)
-    · change y ∈ (closeEval ((execMachine ((fauthDuplex dom).toProtocol) A κ C).runFrom
-          (ProbOracleComp.sample (ProbComp.unifFin k)) s)).support at hy
-      erw [Machine.runFrom_sample, closeEval_map, closeEval_sample, PMF.mem_support_map_iff] at hy
-      obtain ⟨r, _, rfl⟩ := hy
-      exact ih r (hq_tail r) s hs p hp'
-    · erw [Machine.runFrom_query] at hy
-      by_cases hj : j ∈ C
-      · simp only [execMachine_handle_inl_of_mem _ _ _ _ hj, StateT.run_pure, closeEval_pure]
-          at hy
-        rcases mem_support_pure_eq hy with rfl
-        exact ih _ (hq_tail _) s hs p hp'
-      · erw [execMachine_handle_inl_of_notMem _ _ _ _ hj] at hy
-        dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hy
-        simp only [ProbOracleComp.sample_pure, closeEval_map, closeEval_pure,
-          PMF.pure_map] at hy
-        rcases mem_support_pure_eq hy with rfl
-        have hkeep := duplex_input_preserves_slot_msg dom i j x s.2 w? allowSend hs hw
-          fun hal v hx => by
-            have hq := (OracleComp.QueriesSatisfy.liftBind_iff.mp (hnoSend hal)).1
-            subst hx
-            exact hq
-        exact ih _ (hq_tail _) (s.1, (DuplexState.input dom j x s.2).2) hkeep p hp'
-    · erw [Machine.runFrom_query, execMachine_handle_inr, closeEval_map,
-        PMF.mem_support_map_iff] at hy
-      obtain ⟨z, hz, rfl⟩ := hy
-      have hz' := routed_preserves_slot_msg hi κ w? (((A κ C).handle a).run s.1) s.2 hs z hz
-      exact ih z.1.1 (hq_tail _) (z.1.2, z.2) hz' p hp'
+    ∀ a sA sD, (a, sA, sD) ∈
+      (closeEval ((execMachine ((fauthDuplex dom).toProtocol) A κ C).runFrom prog s)).support →
+      (sD.get i).msg = w? := by
+  intro a sA sD hp
+  let Inv : (Fin 2 × AuthInput) ⊕ AdvQ → Prop := fun q =>
+    allowSend = false → match q with | .inl (j, .send _) => j ≠ i | _ => True
+  have hinv : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Inv) prog := by
+    by_cases hal : allowSend = false
+    · exact (hnoSend hal).mono fun q hq => by
+        rcases q with k | q
+        · exact trivial
+        · intro _; exact hq
+    · exact OracleComp.QueriesSatisfy.of_forall (fun q => by
+        rcases q with k | q
+        · exact trivial
+        · intro h'; exact False.elim (hal h')) prog
+  refine Machine.mem_support_closeEval_runFrom_invariant
+    (execMachine ((fauthDuplex dom).toProtocol) A κ C) Inv
+    (fun s₁ s₂ => (s₁.2.get i).msg = w? → (s₂.2.get i).msg = w?)
+    (fun _ => id) (fun h₁ h₂ h => h₂ (h₁ h)) prog hinv s hp ?_ hs
+  rintro (⟨j, x⟩ | a) s' y hq hy hs'
+  · by_cases hj : j ∈ C
+    · rw [execMachine_handle_inl_of_mem _ _ _ _ hj, StateT.run_pure, closeEval_pure,
+        PMF.mem_support_pure_iff] at hy
+      subst hy; exact hs'
+    · rw [execMachine_handle_inl_of_notMem _ _ _ _ hj] at hy
+      dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run, Functor.map,
+        StateT.map] at hy
+      simp only [ProbOracleComp.sample_pure] at hy
+      erw [PMF.mem_support_pure_iff] at hy
+      rcases hy with rfl
+      exact duplex_input_preserves_slot_msg dom i j x s'.2 w? allowSend hs' hw
+        fun hal v hx => by subst hx; exact hq hal
+  · rw [execMachine_handle_inr, closeEval_map, PMF.mem_support_map_iff] at hy
+    obtain ⟨z, hz, rfl⟩ := hy
+    exact routed_preserves_slot_msg hi κ w? (((A κ C).handle a).run s'.1) s'.2 hs' z hz
 
-/-- Honest `fauthDuplex` integrity game evaluates to `PMF.pure false` whenever `i ∉ C`, `1 - i ∉ C`,
-and `dom κ w = true`. -/
-theorem duplexIntegrityGame_fauthDuplex_eq_zero (dom : ℕ → List Bool → Bool) (i : Fin 2)
-    (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type}
-    (D : DuplexInteract AdvQ AdvR) (κ : ℕ) (hi : i ∉ C) (hrec : 1 - i ∉ C)
-    (hdom : dom κ w = true) :
+private theorem fauthDuplex_init_mem_support {dom : ℕ → List Bool → Bool} {C : Finset (Fin 2)}
+    {κ : ℕ} {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool)) AdvQ AdvR)
+    {s : (execMachine ((fauthDuplex dom).toProtocol) A κ C).State}
+    (hs : s ∈ (execMachine ((fauthDuplex dom).toProtocol) A κ C).init.eval.support) :
+    s.2 = { secParam := κ } := by
+  simp only [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
+    fauthDuplex, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.pure_bind] at hs
+  erw [PMF.mem_support_bind_iff] at hs
+  obtain ⟨sA, _, hs'⟩ := hs
+  erw [PMF.mem_support_pure_iff] at hs'
+  subst hs'
+  rfl
+
+private theorem fauthDuplex_body_recv_eq_pure_false (dom : ℕ → List Bool → Bool) (i : Fin 2)
+    (C : Finset (Fin 2)) (κ : ℕ) (w? : Option (List Bool)) (allowSend : Bool) {AdvQ AdvR : Type}
+    (D : DuplexInteract AdvQ AdvR) (z : List Bool) (hi : i ∉ C)
+    (hw : allowSend = true → w?.isSome)
+    (hnoSend : allowSend = false → DuplexBodyNoSend i z κ D.body)
+    (μ : PMF (execMachine (fauthDuplex dom).toProtocol D.adv κ C).State)
+    (hμ : ∀ s ∈ μ.support, (s.2.get i).msg = w?) :
+    (μ.bind fun s =>
+      (closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
+        (do D.body κ z
+            let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+            return out.elim false (fun v => decide (some v ≠ w?))) s)).map Prod.fst) =
+      PMF.pure false := by
+  refine PMF.bind_eq_pure_of_forall_mem_support fun s hs => ?_
+  refine (PMF.map_eq_pure_iff).mpr ?_
+  rintro ⟨b, s_end⟩ hb
+  rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb
+  obtain ⟨⟨_, sA_mid, sD_mid⟩, hmid, hrecv⟩ := hb
+  have hslot := execMachine_fauthDuplex_mem_support_slot_msg (dom := dom) hi D.adv κ w? allowSend
+    (D.body κ z) hnoSend s (hμ s hs) hw () sA_mid sD_mid hmid
+  rw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hrecv
+  obtain ⟨⟨out, s_after⟩, hout, hret⟩ := hrecv
+  rw [Machine.runFrom_query] at hout
+  have hout_false : out.elim false (fun v => decide (some v ≠ w?)) = false := by
+    by_cases hrec : 1 - i ∈ C
+    · rw [execMachine_handle_inl_of_mem _ _ _ _ hrec, StateT.run_pure, closeEval_pure] at hout
+      simp only [PMF.mem_support_pure_iff] at hout
+      rcases hout with ⟨rfl, _⟩
+      rfl
+    · rw [execMachine_handle_inl_of_notMem _ _ _ _ hrec] at hout
+      dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run, Functor.map,
+        StateT.map] at hout
+      simp only [ProbOracleComp.sample_pure] at hout
+      erw [PMF.mem_support_pure_iff] at hout
+      rcases hout with ⟨rfl, _⟩
+      simp only [DuplexState.input, AuthSlot.read, sub_sub_cancel (1 : Fin 2) i, hslot]
+      cases w? with
+      | none => simp [Option.elim]
+      | some w => by_cases hrel : (sD_mid.get i).released <;> simp [hrel]
+  rw [Machine.runFrom_pure, closeEval_pure] at hret
+  simp only [PMF.mem_support_pure_iff] at hret
+  have hbeq := congrArg Prod.fst hret
+  exact hbeq.trans hout_false
+
+/-- Honest `fauthDuplex` integrity game evaluates to `PMF.pure false` whenever `i ∉ C` and
+`dom κ (w κ) = true` (including when `1 - i ∈ C`, where `corruptRouter` returns `none`). -/
+theorem duplexIntegrityGame_fauthDuplex_eq_pure_false (dom : ℕ → List Bool → Bool) (i : Fin 2)
+    (w : ℕ → List Bool) (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type}
+    (D : DuplexInteract AdvQ AdvR) (κ : ℕ) (hi : i ∉ C) (hdom : dom κ (w κ) = true) :
     duplexIntegrityGame (fauthDuplex dom).toProtocol i w C z D κ = PMF.pure false := by
-  have hfalse : ∀ b ∈ (duplexIntegrityGame (fauthDuplex dom).toProtocol i w C z D κ).support,
-      b = false := by
-    intro b hb
-    simp only [duplexIntegrityGame, exec, Machine.run, Machine.link, duplexIntegrityEnv] at hb
-    change b ∈ (closeEval _).support at hb
-    erw [closeEval_bind, PMF.mem_support_bind_iff] at hb
-    obtain ⟨s0, hs0, hb1⟩ := hb
-    erw [closeEval_map, PMF.mem_support_map_iff] at hb1
-    obtain ⟨⟨b', s_end⟩, hb1', rfl⟩ := hb1
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb1'
-    obtain ⟨s1, hs1, hb2⟩ := hb1'
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb2
-    obtain ⟨out, hout, hb'⟩ := hb2
-    erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ _ _ _ hi] at hs1
-    dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hs1
-    simp only [ProbOracleComp.sample_pure, closeEval_map, closeEval_pure, PMF.pure_map] at hs1
-    rcases mem_support_pure_eq hs1 with rfl
-    have hinit_empty : s0.2 = { secParam := κ } := by
-      dsimp only [execMachine] at hs0
-      erw [Machine.sample_comp_init] at hs0
-      simp only [corruptRouter, fauthDuplex, IdealFunctionality.toProtocol,
-        ProbOracleComp.sample_pure, pure_bind] at hs0
-      erw [closeEval_bind, PMF.mem_support_bind_iff] at hs0
-      obtain ⟨_, _, h0⟩ := hs0
-      erw [closeEval_pure] at h0
-      exact congrArg Prod.snd (mem_support_pure_eq h0)
-    have hslot_w : (((DuplexState.input dom i (.send w) s0.2).2).get i).msg = some w := by
-      have hem : (({ secParam := κ } : DuplexState).get i) = {} := by fin_cases i <;> rfl
-      simp [DuplexState.input, AuthSlot.submit, hinit_empty, hem, hdom]
-    have hbody := execMachine_preserves_slot_msg (dom := dom) hi D.adv κ (some w) true
-      (D.body κ z) (fun h => by cases h) _ hslot_w (fun _ => rfl) out hout
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb'
-    obtain ⟨r2, hr2, hb''⟩ := hb'
-    erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ _ _ _ hrec] at hr2
-    dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hr2
-    simp only [ProbOracleComp.sample_pure, closeEval_map, closeEval_pure, PMF.pure_map] at hr2
-    rcases mem_support_pure_eq hr2 with rfl
-    have hread : ((DuplexState.input dom (1 - i) .recv out.2.2).1) =
-        if (out.2.2.get i).released then some w else none := by
-      have hsub : (1 : Fin 2) - (1 - i) = i := by fin_cases i <;> decide
-      simp only [DuplexState.input, AuthSlot.read, hsub, hbody]
-    rw [hread] at hb''
-    erw [Machine.runFrom_pure, closeEval_pure] at hb''
-    have hb'_eq := congrArg Prod.fst (mem_support_pure_eq hb'')
-    dsimp only at hb'_eq
-    rw [hb'_eq]
-    split_ifs <;> simp
-  exact pmf_eq_pure_of_support hfalse
+  have hprog :
+      duplexIntegrityEnv i (w κ) D.body κ z =
+        (do let _ ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) i (.send (w κ))
+            D.body κ z
+            let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+            return out.elim false (fun v => decide (some v ≠ some (w κ)))) := by
+    simp only [duplexIntegrityEnv]
+    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun out => ?_
+    cases out <;> simp
+  simp only [duplexIntegrityGame, exec]
+  change closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).link
+    (duplexIntegrityEnv i (w κ) D.body κ z)) = PMF.pure false
+  rw [hprog]
+  simp only [Machine.link, closeEval_bind, closeEval_sample, closeEval_map]
+  have hsplit : ∀ s0 : (execMachine (fauthDuplex dom).toProtocol D.adv κ C).State,
+      (closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
+        (do let _ ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) i (.send (w κ))
+            D.body κ z
+            let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+            return out.elim false (fun v => decide (some v ≠ some (w κ)))) s0)).map Prod.fst =
+        ((closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
+          (queryParty (AdvQ := AdvQ) (AdvR := AdvR) i (.send (w κ))) s0)).map Prod.snd).bind
+          fun s1 => (closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
+            (do D.body κ z
+                let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+                return out.elim false (fun v => decide (some v ≠ some (w κ)))) s1)).map
+            Prod.fst := fun s0 => by
+    rw [Machine.runFrom_bind, closeEval_bind, PMF.map_bind]
+    symm
+    rw [PMF.bind_map]
+    rfl
+  simp_rw [hsplit]
+  rw [← PMF.bind_bind]
+  refine fauthDuplex_body_recv_eq_pure_false dom i C κ (some (w κ)) true D z hi
+    (fun _ => rfl) (fun h => by cases h) _ fun s1 hs1 => ?_
+  rw [PMF.mem_support_bind_iff] at hs1
+  obtain ⟨s0, hs0, hx⟩ := hs1
+  rw [PMF.mem_support_map_iff] at hx
+  obtain ⟨x, hx, rfl⟩ := hx
+  rw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ _ _ _ hi] at hx
+  dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hx
+  simp only [ProbOracleComp.sample_pure, map_pure, closeEval_pure] at hx
+  erw [PMF.mem_support_pure_iff] at hx
+  subst hx
+  have hinit := fauthDuplex_init_mem_support D.adv hs0
+  have hem : (({ secParam := κ } : DuplexState).get i) = {} := by fin_cases i <;> rfl
+  simp [DuplexState.input, AuthSlot.submit, hinit, hem, hdom]
 
-/-- **Concrete authenticated integrity for `fauthDuplex`:** for any honest sender `i ∉ C`, honest
-receiver `1 - i ∉ C`, and valid word `w` (`dom κ w = true`), no computationally unbounded adversary
-or environment can cause `1 - i` to output a different word `w' ≠ w` (`Game.SuccWithin` with `0`
-error over any `Within`). -/
+/-- **Concrete authenticated integrity for `fauthDuplex`:** for any honest sender `i ∉ C` and valid
+`κ`-indexed message family `w` (`∀ κ, dom κ (w κ) = true`), no computationally unbounded adversary
+or environment can cause `1 - i` to output a different word `w' ≠ w κ` (`Game.SuccWithin` with `0`
+error over any `{Within}`). -/
 theorem fauthDuplex_integrity_succWithin (dom : ℕ → List Bool → Bool) (i : Fin 2)
-    (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR Resource : Type}
-    (Within : ℕ → Resource → DuplexInteract AdvQ AdvR → Prop)
-    (hi : i ∉ C) (hrec : 1 - i ∉ C) (hdom : ∀ κ, dom κ w = true) :
+    (w : ℕ → List Bool) (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type}
+    {Resource : Type*} (Within : ℕ → Resource → DuplexInteract AdvQ AdvR → Prop)
+    (hi : i ∉ C) (hdom : ∀ κ, dom κ (w κ) = true) :
     Game.SuccWithin (duplexIntegrityGame (fauthDuplex dom).toProtocol i w C z) Within
       (fun _ _ => 0) := by
   intro κ _ D _
-  rw [duplexIntegrityGame_fauthDuplex_eq_zero dom i w C z D κ hi hrec (hdom κ)]
+  rw [duplexIntegrityGame_fauthDuplex_eq_pure_false dom i w C z D κ hi (hdom κ)]
   simp [Game.succProbability, PMF.pure_apply]
 
-/-- Predicate asserting an environment body never sends on honest party `i` directly. -/
-@[expose] def DuplexBodyNoSend {AdvQ AdvR : Type} (i : Fin 2) (z : List Bool) (κ : ℕ)
-    (body : ℕ → List Bool → ProbOracleComp (duplexExecSpec AdvQ AdvR) Unit) : Prop :=
-  OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
-    | Sum.inl (j, .send _) => j ≠ i
-    | _ => True) (body κ z)
-
 /-- **Concrete unauthenticated-forgery impossibility for `fauthDuplex`:** when honest sender `i ∉ C`
-never submits a word and the environment body satisfies `DuplexBodyNoSend i`, no adversarial
-interaction can forge any word for receiver `1 - i ∉ C` (`Game.SuccWithin` with `0` error). -/
+never submits a word and the environment body satisfies `DuplexBodyNoSend i z κ D.body`, no
+adversarial interaction can forge a word on direction `i → 1 - i` (`Game.SuccWithin` with `0`
+error against `fun κ (_ : Unit) D => DuplexBodyNoSend i z κ D.body`). -/
 theorem fauthDuplex_unauthForge_succWithin (dom : ℕ → List Bool → Bool) (i : Fin 2)
-    (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type}
-    (hi : i ∉ C) (hrec : 1 - i ∉ C) :
+    (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type} (hi : i ∉ C) :
     Game.SuccWithin (duplexUnauthForgeGame (fauthDuplex dom).toProtocol i C z)
       (fun κ (_ : Unit) (D : DuplexInteract AdvQ AdvR) => DuplexBodyNoSend i z κ D.body)
       (fun _ _ => 0) := by
   intro κ _ D hno
-  have hfalse : ∀ b ∈ (duplexUnauthForgeGame (fauthDuplex dom).toProtocol i C z D κ).support,
-      b = false := by
-    intro b hb
-    simp only [duplexUnauthForgeGame, exec, Machine.run, Machine.link, duplexUnauthForgeEnv] at hb
-    change b ∈ (closeEval _).support at hb
-    erw [closeEval_bind, PMF.mem_support_bind_iff] at hb
-    obtain ⟨s0, hs0, hb1⟩ := hb
-    erw [closeEval_map, PMF.mem_support_map_iff] at hb1
-    obtain ⟨⟨b', s_end⟩, hb1', rfl⟩ := hb1
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb1'
-    obtain ⟨out, hout, hb'⟩ := hb1'
-    have hinit_empty : (s0.2.get i).msg = none := by
-      dsimp only [execMachine] at hs0
-      erw [Machine.sample_comp_init] at hs0
-      simp only [corruptRouter, fauthDuplex, IdealFunctionality.toProtocol,
-        ProbOracleComp.sample_pure, pure_bind] at hs0
-      erw [closeEval_bind, PMF.mem_support_bind_iff] at hs0
-      obtain ⟨_, _, h0⟩ := hs0
-      erw [closeEval_pure] at h0
-      rw [congrArg Prod.snd (mem_support_pure_eq h0)]
-      fin_cases i <;> rfl
-    have hbody := execMachine_preserves_slot_msg (dom := dom) hi D.adv κ none false
-      (D.body κ z) (fun _ => hno) s0 hinit_empty (fun h => absurd h Bool.false_ne_true) out hout
-    erw [Machine.runFrom_bind, closeEval_bind, PMF.mem_support_bind_iff] at hb'
-    obtain ⟨r2, hr2, hb''⟩ := hb'
-    erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ _ _ _ hrec] at hr2
-    dsimp only [fauthDuplex, IdealFunctionality.toProtocol, StateT.run] at hr2
-    simp only [ProbOracleComp.sample_pure, closeEval_map, closeEval_pure, PMF.pure_map] at hr2
-    rcases mem_support_pure_eq hr2 with rfl
-    have hsub : (1 : Fin 2) - (1 - i) = i := by fin_cases i <;> decide
-    have hread : ((DuplexState.input dom (1 - i) .recv out.2.2).1) = none := by
-      simp [DuplexState.input, AuthSlot.read, hsub, hbody]
-    rw [hread] at hb''
-    erw [Machine.runFrom_pure, closeEval_pure] at hb''
-    have hb'_eq := congrArg Prod.fst (mem_support_pure_eq hb'')
-    exact hb'_eq
-  rw [pmf_eq_pure_of_support hfalse]
+  have hev : duplexUnauthForgeGame (fauthDuplex dom).toProtocol i C z D κ = PMF.pure false := by
+    have hprog :
+        duplexUnauthForgeEnv i D.body κ z =
+          (do D.body κ z
+              let out ← queryParty (AdvQ := AdvQ) (AdvR := AdvR) (1 - i) .recv
+              return out.elim false (fun v => decide (some v ≠ none))) := by
+      simp only [duplexUnauthForgeEnv]
+      refine bind_congr fun _ => bind_congr fun out => ?_
+      cases out <;> rfl
+    simp only [duplexUnauthForgeGame, exec]
+    change closeEval ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).link
+      (duplexUnauthForgeEnv i D.body κ z)) = PMF.pure false
+    rw [hprog]
+    simp only [Machine.link, closeEval_bind, closeEval_sample, closeEval_map]
+    exact fauthDuplex_body_recv_eq_pure_false dom i C κ none false D z hi
+      (fun h => absurd h Bool.false_ne_true) (fun _ => hno) _ fun s0 hs0 => by
+        rw [fauthDuplex_init_mem_support D.adv hs0]
+        fin_cases i <;> rfl
+  rw [hev]
   simp [Game.succProbability, PMF.pure_apply]
 
 /-! ### Directional slot independence (`Fin 2`) -/
@@ -405,77 +432,21 @@ the reverse slot `1 - dir` pure no-ops. -/
     | .leak j => if j = dir then pure (DuplexState.backdoor (.leak j) s) else pure (none, s)
     | .release j => if j = dir then pure (DuplexState.backdoor (.release j) s) else pure (none, s)
 
-/-- Concrete directional-independence predicate: at security parameter `κ`, adversary `D.adv` and
-body `D.body` only issue party and backdoor queries pertaining to direction `dir → 1 - dir`. -/
+/-- Concrete directional-independence predicate: at security parameter `κ`, environment `Z κ z` and
+adversary `A κ C` only issue party and backdoor queries pertaining to direction `dir → 1 - dir`. -/
 @[expose] def WithinDuplexDir {AdvQ AdvR : Type} (dir : Fin 2) (z : List Bool)
-    (C : Finset (Fin 2)) (κ : ℕ) (_ : Unit) (D : DuplexInteract AdvQ AdvR) : Prop :=
+    (C : Finset (Fin 2)) (κ : ℕ)
+    (A : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool)) AdvQ AdvR)
+    (Z : Environment 2 AuthInput (List Bool) AdvQ AdvR) : Prop :=
   OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
     | Sum.inl (j, .send _) => j = dir
     | Sum.inl (j, .recv) => j = 1 - dir
-    | Sum.inr _ => True) (D.body κ z) ∧
+    | Sum.inr _ => True) (Z κ z) ∧
   ∀ a sA, OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
     | Sum.inl (j, .send _) => j = dir
     | Sum.inl (j, .recv) => j = 1 - dir
     | Sum.inr (.leak j) => j = dir
-    | Sum.inr (.release j) => j = dir) (((D.adv κ C).handle a).run sA)
-
-private theorem routed_dir_step_backdoor (dom : ℕ → List Bool → Bool) (dir : Fin 2)
-    (C : Finset (Fin 2)) (κ : ℕ) {α : Type} (bq : DuplexBackdoor)
-    (cont : RoutedNetR (List Bool) (Option (List Bool)) →
-      ProbOracleComp (netSpec (RoutedNetQ 2 AuthInput DuplexBackdoor)
-        (RoutedNetR (List Bool) (Option (List Bool)))) α)
-    (hbq : match bq with
-      | .leak j => j = dir
-      | .release j => j = dir)
-    (s₁ : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State)
-    (s₂ : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State)
-    (hs : (s₁ : DuplexState) = s₂)
-    (ih : ∀ r s₁' s₂', (s₁' : DuplexState) = s₂' →
-      Prod.map _root_.id
-          (fun s : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-            (s : DuplexState)) <$>
-        ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom (liftNet (cont r)) s₁') =
-      Prod.map _root_.id
-          (fun s : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-            (s : DuplexState)) <$>
-        ((corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-          (liftNet (cont r)) s₂')) :
-    ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-          (ProbOracleComp.query (spec := netSpec (RoutedNetQ 2 AuthInput DuplexBackdoor)
-            (RoutedNetR (List Bool) (Option (List Bool)))) (Sum.inr bq))) s₁ >>= fun x =>
-      Prod.map _root_.id
-          (fun s : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-            (s : DuplexState)) <$>
-        ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-          (liftNet (cont x.1)) x.2)) =
-    ((corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-          (ProbOracleComp.query (spec := netSpec (RoutedNetQ 2 AuthInput DuplexBackdoor)
-            (RoutedNetR (List Bool) (Option (List Bool)))) (Sum.inr bq))) s₂ >>= fun x =>
-      Prod.map _root_.id
-          (fun s : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-            (s : DuplexState)) <$>
-        ((corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-          (liftNet (cont x.1)) x.2)) := by
-  erw [Machine.liftRightProgram_query, Machine.runFrom_query, Machine.runFrom_query]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, StateT.run_map]
-  dsimp only [fauthDuplex, singleDirDuplex, IdealFunctionality.toProtocol, StateT.run]
-  cases bq with
-  | leak j =>
-    have hjd : j = dir := hbq
-    simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure]
-    erw [map_pure, map_pure, pure_bind, pure_bind]
-    rw [hs]
-    exact ih _ _ _ rfl
-  | release j =>
-    have hjd : j = dir := hbq
-    simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure]
-    erw [map_pure, pure_bind]
-    exact ih _ (DuplexState.backdoor (.release dir) s₁).2
-      (DuplexState.backdoor (.release dir) s₂).2
-      (congrArg (fun s => (DuplexState.backdoor (.release dir) s).2) hs)
+    | Sum.inr (.release j) => j = dir) (((A κ C).handle a).run sA)
 
 private theorem routed_dir_eq_singleDir (dom : ℕ → List Bool → Bool) (dir : Fin 2)
     (C : Finset (Fin 2)) (κ : ℕ) {α : Type}
@@ -488,161 +459,60 @@ private theorem routed_dir_eq_singleDir (dom : ℕ → List Bool → Bool) (dir 
       | Sum.inl (j, .recv) => j = 1 - dir
       | Sum.inr (.leak j) => j = dir
       | Sum.inr (.release j) => j = dir) netProg)
-    (s₁ : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State)
-    (s₂ : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State)
-    (hs : (s₁ : DuplexState) = s₂) :
-    Prod.map _root_.id
-        (fun s : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-          (s : DuplexState)) <$>
-      ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom (liftNet netProg) s₁) =
-    Prod.map _root_.id
-        (fun s : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-          (s : DuplexState)) <$>
-      ((corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-        (liftNet netProg) s₂) := by
-  induction netProg using OracleComp.induction generalizing s₁ s₂ with
-  | pure a =>
-    dsimp only [liftNet]
-    rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.runFrom_pure,
-      map_pure, map_pure]
-    exact congrArg pure (Prod.ext rfl hs)
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    have hq := OracleComp.QueriesSatisfy.liftBind_iff.mp hdir
-    dsimp only [liftNet]
-    rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.runFrom_bind,
-      map_bind, map_bind]
-    rcases q with k | (⟨j, x⟩ | bq)
-    · have hsamp :
-          Machine.liftRightProgram (partySpec 2 AuthInput (List Bool))
-            (OracleComp.query (spec := probOracleSpec
-              (netSpec (RoutedNetQ 2 AuthInput DuplexBackdoor)
-                (RoutedNetR (List Bool) (Option (List Bool))))) (Sum.inl k)) =
-            ProbOracleComp.sample (ProbComp.unifFin k) := rfl
-      rw [hsamp, Machine.runFrom_sample, Machine.runFrom_sample, bind_map_left, bind_map_left]
-      exact bind_congr fun r => ih r (hq.2 r) s₁ s₂ hs
-    · erw [Machine.liftRightProgram_query, Machine.runFrom_query, Machine.runFrom_query]
-      by_cases hj : j ∈ C
+    (s : DuplexState) :
+    (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom (liftNet netProg) s =
+      (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
+        (liftNet netProg) s := by
+  let M₁ := corruptRouter C ((fauthDuplex dom).toProtocol κ C)
+  let M₂ := corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)
+  let h : (q : RoutedNetQ 2 AuthInput DuplexBackdoor) →
+      ProbOracleComp (protocolSpec 2 AuthInput (List Bool)
+        (RoutedNetQ 2 AuthInput DuplexBackdoor) (RoutedNetR (List Bool) (Option (List Bool))))
+        (RoutedNetR (List Bool) (Option (List Bool))) :=
+    fun q => ProbOracleComp.query (spec := protocolSpec 2 AuthInput (List Bool)
+      (RoutedNetQ 2 AuthInput DuplexBackdoor) (RoutedNetR (List Bool) (Option (List Bool))))
+      (Sum.inr q)
+  have hrew := Machine.runFrom_interpret_intertwine M₁ M₂ h h
+    (fun q => match q with
+      | .inl (j, .send _) => j = dir | .inl (j, .recv) => j = 1 - dir
+      | .inr (.leak j) => j = dir | .inr (.release j) => j = dir)
+    (fun (s₁ : M₁.State) (s₂ : M₂.State) => (s₁ : DuplexState) = s₂)
+    netProg hdir s s rfl pure pure (fun a s₁ s₂ hs => hs ▸ rfl) ?_
+  · dsimp only [M₁, M₂] at hrew
+    exact (bind_pure _).symm.trans (hrew.trans (bind_pure _))
+  · intro q s₁ s₂ k₁ k₂ hq hs hcont
+    dsimp only [M₁, M₂, h] at hs ⊢
+    rw [hs]
+    erw [Machine.runFrom_query, Machine.runFrom_query]
+    rcases q with ⟨j, x⟩ | bq
+    · by_cases hj : j ∈ C
       · rw [corruptRouter_handle_inr_inl_of_mem _ _ hj,
           corruptRouter_handle_inr_inl_of_mem _ _ hj]
-        erw [StateT.run_map, StateT.run_map]
-        dsimp only [fauthDuplex, singleDirDuplex, IdealFunctionality.toProtocol, StateT.run]
+        dsimp only [fauthDuplex, singleDirDuplex, IdealFunctionality.toProtocol, StateT.run,
+          Functor.map, StateT.map]
         cases x with
         | send v =>
-          have hjd : j = dir := hq.1
-          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure]
-          erw [map_pure, pure_bind]
-          exact ih _ (hq.2 _)
-            (DuplexState.input dom dir (.send v) s₁).2
-            (DuplexState.input dom dir (.send v) s₂).2
-            (by change (DuplexState.input dom dir (.send v) s₁).2 =
-              (DuplexState.input dom dir (.send v) s₂).2; rw [hs])
+          have hjd : j = dir := hq
+          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+          exact hcont _ _ _ rfl
         | recv =>
-          have hjd : j = 1 - dir := hq.1
-          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure]
-          erw [map_pure, map_pure, pure_bind, pure_bind]
-          rw [hs]
-          exact ih _ (hq.2 _) _ _ rfl
+          have hjd : j = 1 - dir := hq
+          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+          exact hcont _ _ _ rfl
       · simp only [corruptRouter_handle_inr_inl_of_notMem _ _ hj, StateT.run_pure, pure_bind]
-        exact ih _ (hq.2 _) s₁ s₂ hs
-    · exact routed_dir_step_backdoor dom dir C κ bq cont
-        (by
-          cases bq with
-          | leak j => exact hq.1
-          | release j => exact hq.1) s₁ s₂ hs
-        (fun r s₁' s₂' hs' => ih r (hq.2 r) s₁' s₂' hs')
-
-private theorem fst_map_prodMap {ι : Type} {E : ι → Type} {α β γ : Type} (f : β → γ)
-    (p : ProbOracleComp E (α × β)) :
-    Prod.fst <$> (Prod.map _root_.id f <$> p) = Prod.fst <$> p := by
-  induction p using OracleComp.induction with
-  | pure a => simp [map_pure]
-  | query_bind q cont ih => simp only [PFunctor.FreeM.bind_eq_bind, map_bind, ih]
-
-private theorem execMachine_dir_step_adv (dom : ℕ → List Bool → Bool) (dir : Fin 2)
-    (C : Finset (Fin 2)) (κ : ℕ) {AdvQ AdvR α : Type}
-    (A : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool)) AdvQ AdvR)
-    (a : AdvQ) (cont : AdvR → ProbOracleComp (duplexExecSpec AdvQ AdvR) α)
-    (sA' : (liftAdversary (A κ C)).State)
-    (sP₁ : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State)
-    (sP₂ : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State)
-    (hstep :
-      Prod.map _root_.id (fun s : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-          (s : DuplexState)) <$>
-        (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-          (liftNet (((A κ C).handle a).run sA')) sP₁ =
-      Prod.map _root_.id (fun s :
-          (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-          (s : DuplexState)) <$>
-        (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-          (liftNet (((A κ C).handle a).run sA')) sP₂)
-    (ih : ∀ r sA₁' sP₁' sP₂', (sP₁' : DuplexState) = sP₂' →
-      Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-          (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-          (st.1, (st.2 : DuplexState))) <$>
-        (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom (cont r) (sA₁', sP₁') =
-      Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-          (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-          (st.1, (st.2 : DuplexState))) <$>
-        (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom (cont r) (sA₁', sP₂')) :
-    ((execMachine (fauthDuplex dom).toProtocol A κ C).runFrom
-        (ProbOracleComp.query (Sum.inr a)) (sA', sP₁) >>= fun p =>
-      Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-          (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-          (st.1, (st.2 : DuplexState))) <$>
-        (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom (cont p.1) p.2) =
-    ((execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom
-        (ProbOracleComp.query (Sum.inr a)) (sA', sP₂) >>= fun p =>
-      Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-          (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-          (st.1, (st.2 : DuplexState))) <$>
-        (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom (cont p.1) p.2) := by
-  erw [Machine.runFrom_query, Machine.runFrom_query, execMachine_handle_inr,
-    execMachine_handle_inr]
-  simp only [bind_map_left]
-  have hL :
-      ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-          (liftNet (((A κ C).handle a).run sA')) sP₁ >>= fun p =>
-        Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-            (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-            (st.1, (st.2 : DuplexState))) <$>
-          (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom
-            (cont p.1.1) (p.1.2, p.2)) =
-      ((Prod.map _root_.id (fun s :
-            (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State => (s : DuplexState)) <$>
-          (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).runFrom
-            (liftNet (((A κ C).handle a).run sA')) sP₁) >>= fun p =>
-        Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-            (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-            (st.1, (st.2 : DuplexState))) <$>
-          (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom
-            (cont p.1.1) (p.1.2, (p.2 :
-              (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State))) := by
-    simp only [bind_map_left]
-    rfl
-  have hR :
-      ((corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-          (liftNet (((A κ C).handle a).run sA')) sP₂ >>= fun p =>
-        Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-            (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-            (st.1, (st.2 : DuplexState))) <$>
-          (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom
-            (cont p.1.1) (p.1.2, p.2)) =
-      ((Prod.map _root_.id (fun s :
-            (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-            (s : DuplexState)) <$>
-          (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).runFrom
-            (liftNet (((A κ C).handle a).run sA')) sP₂) >>= fun p =>
-        Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-            (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-            (st.1, (st.2 : DuplexState))) <$>
-          (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom
-            (cont p.1.1) (p.1.2, (p.2 :
-              (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State))) := by
-    simp only [bind_map_left]
-    rfl
-  rw [hL, hR, hstep]
-  exact bind_congr fun p => ih p.1.1 p.1.2 _ _ rfl
+        exact hcont _ _ _ rfl
+    · rw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr]
+      dsimp only [fauthDuplex, singleDirDuplex, IdealFunctionality.toProtocol, StateT.run,
+        Functor.map, StateT.map]
+      cases bq with
+      | leak j =>
+        have hjd : j = dir := hq
+        simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+        exact hcont _ _ _ rfl
+      | release j =>
+        have hjd : j = dir := hq
+        simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind]
+        exact hcont _ _ _ rfl
 
 private theorem execMachine_dir_eq_singleDir (dom : ℕ → List Bool → Bool) (dir : Fin 2)
     (C : Finset (Fin 2)) (κ : ℕ) {AdvQ AdvR : Type}
@@ -657,141 +527,83 @@ private theorem execMachine_dir_eq_singleDir (dom : ℕ → List Bool → Bool) 
       | Sum.inl (j, .send _) => j = dir
       | Sum.inl (j, .recv) => j = 1 - dir
       | Sum.inr _ => True) prog)
-    (sA' : (liftAdversary (A κ C)).State)
-    (sP₁ : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State)
-    (sP₂ : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State)
-    (hsP : (sP₁ : DuplexState) = sP₂) :
-    Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-        (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State =>
-        (st.1, (st.2 : DuplexState))) <$>
-      (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom prog (sA', sP₁) =
-    Prod.map _root_.id (fun st : (liftAdversary (A κ C)).State ×
-        (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State =>
-        (st.1, (st.2 : DuplexState))) <$>
-      (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom prog (sA', sP₂) := by
-  induction prog using OracleComp.induction generalizing sA' sP₁ sP₂ with
-  | pure a =>
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, map_pure, map_pure]
-    exact congrArg pure (Prod.ext rfl (Prod.ext rfl hsP))
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    have hq := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    erw [Machine.runFrom_bind, Machine.runFrom_bind, map_bind, map_bind]
-    rcases q with k | (⟨j, x⟩ | a)
-    · change ((execMachine (fauthDuplex dom).toProtocol A κ C).runFrom
-          (ProbOracleComp.sample (ProbComp.unifFin k)) (sA', sP₁) >>= _) =
-        ((execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom
-          (ProbOracleComp.sample (ProbComp.unifFin k)) (sA', sP₂) >>= _)
-      erw [Machine.runFrom_sample, Machine.runFrom_sample, bind_map_left, bind_map_left]
-      exact bind_congr fun r => ih r (hq.2 r) sA' sP₁ sP₂ hsP
-    · erw [Machine.runFrom_query, Machine.runFrom_query]
-      by_cases hj : j ∈ C
-      · erw [execMachine_handle_inl_of_mem _ _ _ _ hj, execMachine_handle_inl_of_mem _ _ _ _ hj,
-          StateT.run_pure, StateT.run_pure, pure_bind, pure_bind]
-        exact ih _ (hq.2 _) sA' sP₁ sP₂ hsP
-      · erw [execMachine_handle_inl_of_notMem _ _ _ _ hj,
-          execMachine_handle_inl_of_notMem _ _ _ _ hj]
+    (s : (execMachine (fauthDuplex dom).toProtocol A κ C).State) :
+    (execMachine (fauthDuplex dom).toProtocol A κ C).runFrom prog s =
+      (execMachine (singleDirDuplex dom dir).toProtocol A κ C).runFrom prog s := by
+  have hrew := Machine.runFrom_intertwine
+    (execMachine (fauthDuplex dom).toProtocol A κ C)
+    (execMachine (singleDirDuplex dom dir).toProtocol A κ C)
+    (fun q => match q with
+      | .inl (j, .send _) => j = dir | .inl (j, .recv) => j = 1 - dir | .inr _ => True)
+    (fun s₁ s₂ => s₁.1 = s₂.1 ∧ (s₁.2 : DuplexState) = s₂.2)
+    prog hp s s ⟨rfl, rfl⟩ pure pure
+    (fun a s₁ s₂ ⟨h1, h2⟩ => congrArg pure (Prod.ext rfl (Prod.ext h1 h2))) ?_
+  · exact (bind_pure _).symm.trans (hrew.trans (bind_pure _))
+  · intro q s₁ s₂ k₁ k₂ hq ⟨hsA, hsP⟩ hcont
+    rcases q with ⟨j, x⟩ | a
+    · by_cases hj : j ∈ C
+      · simp only [execMachine_handle_inl_of_mem _ _ _ _ hj, StateT.run_pure, pure_bind]
+        exact hcont _ _ _ ⟨hsA, hsP⟩
+      · rw [execMachine_handle_inl_of_notMem (fauthDuplex dom).toProtocol A κ C hj,
+          execMachine_handle_inl_of_notMem (singleDirDuplex dom dir).toProtocol A κ C hj]
         dsimp only [fauthDuplex, singleDirDuplex, IdealFunctionality.toProtocol, StateT.run]
         cases x with
         | send v =>
-          have hjd : j = dir := hq.1
-          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, bind_map_left, pure_bind]
-          exact ih _ (hq.2 _) sA'
-            (DuplexState.input dom dir (.send v) sP₁).2
-            (DuplexState.input dom dir (.send v) sP₂).2
-            (by change (DuplexState.input dom dir (.send v) sP₁).2 =
-              (DuplexState.input dom dir (.send v) sP₂).2; rw [hsP])
+          have hjd : j = dir := hq
+          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, map_pure]
+          exact hcont _ _ _
+            ⟨hsA, by change (DuplexState.input _ _ _ (s₁.2 : DuplexState)).2 = _; rw [hsP]⟩
         | recv =>
-          have hjd : j = 1 - dir := hq.1
-          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, bind_map_left, pure_bind]
-          rw [hsP]
-          exact ih _ (hq.2 _) sA' _ _ rfl
-    · exact execMachine_dir_step_adv dom dir C κ A a cont sA' sP₁ sP₂
-        (routed_dir_eq_singleDir dom dir C κ (((A κ C).handle a).run sA')
-          (hadv a sA') sP₁ sP₂ hsP)
-        (fun r sA₁' sP₁' sP₂' hs' => ih r (hq.2 r) sA₁' sP₁' sP₂' hs')
+          have hjd : j = 1 - dir := hq
+          simp only [hjd, ↓reduceIte, ProbOracleComp.sample_pure, map_pure]
+          have hread : (DuplexState.input dom (1 - dir) .recv s₁.2).1 =
+              (DuplexState.input dom (1 - dir) .recv s₂.2).1 :=
+            congrArg (fun s => (DuplexState.input dom (1 - dir) .recv s).1) hsP
+          rw [hsA, hread]
+          exact hcont _ _ _ ⟨rfl, hsP⟩
+    · rw [execMachine_handle_inr (fauthDuplex dom).toProtocol A κ C a s₁,
+        execMachine_handle_inr (singleDirDuplex dom dir).toProtocol A κ C a s₂]
+      erw [hsA, hsP, routed_dir_eq_singleDir dom dir C κ (((A κ C).handle a).run s₂.1)
+        (hadv a s₂.1) s₂.2]
+      exact bind_congr fun x => by
+        rcases x with ⟨r, sA', sP'⟩
+        exact hcont r (sA', sP') (sA', sP') ⟨rfl, rfl⟩
 
-private theorem execMachine_run_sample_eq {In Out BackQ BackR AdvQ AdvR β : Type}
-    (P : Protocol 2 In Out BackQ BackR) (C : Finset (Fin 2)) (κ : ℕ)
-    (A : ExecAdversary 2 In Out BackQ BackR AdvQ AdvR)
-    (Z : ProbOracleComp (execSpec 2 In Out AdvQ AdvR) β)
-    (st : (corruptRouter C (P κ C)).State)
-    (hst : (corruptRouter C (P κ C)).init = pure st) :
-    (ProbOracleComp.sample (execMachine P A κ C).init >>=
-      fun s => Prod.fst <$> (execMachine P A κ C).runFrom Z s) =
-      ProbOracleComp.sample (liftAdversary (A κ C)).init >>= fun sA =>
-        Prod.fst <$> (execMachine P A κ C).runFrom Z (sA, st) := by
-  dsimp only [execMachine]
-  erw [Machine.sample_comp_init, hst]
-  change (ProbOracleComp.sample (pure st) >>=
-    fun sP => (ProbOracleComp.sample (liftAdversary (A κ C)).init >>=
-      fun sA => pure (sA, sP))) >>=
-    (fun s : (liftAdversary (A κ C)).State × (corruptRouter C (P κ C)).State =>
-      Prod.fst <$> (execMachine P A κ C).runFrom Z s) = _
-  rw [ProbOracleComp.sample_pure, pure_bind]
-  erw [bind_assoc]
-  exact bind_congr fun _ => pure_bind _ _
+/-- Under `WithinDuplexDir dir z C κ A Z`, executing `fauthDuplex dom` produces the exact same
+probabilistic computation as executing `singleDirDuplex dom dir`. -/
+theorem exec_fauthDuplex_eq_singleDirDuplex (dom : ℕ → List Bool → Bool) (dir : Fin 2)
+    (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type} (κ : ℕ)
+    (A : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool)) AdvQ AdvR)
+    (Z : Environment 2 AuthInput (List Bool) AdvQ AdvR)
+    (hdir : WithinDuplexDir dir z C κ A Z) :
+    exec (fauthDuplex dom).toProtocol A C Z κ z =
+      exec (singleDirDuplex dom dir).toProtocol A C Z κ z := by
+  simp only [exec, Machine.run, Machine.link]
+  have hinit : (execMachine (fauthDuplex dom).toProtocol A κ C).init =
+      (execMachine (singleDirDuplex dom dir).toProtocol A κ C).init := rfl
+  rw [hinit]
+  congr 1
+  refine bind_congr fun s => congrArg _ (execMachine_dir_eq_singleDir dom dir C κ A hdir.2
+    (Z κ z) hdir.1 s)
 
-/-- **Concrete directional slot independence (`Game.IndistinguishableWithin`):** restricted to
-queries on direction `dir → 1 - dir`, `fauthDuplex dom` is `0`-indistinguishable from
-`singleDirDuplex dom dir`. -/
+/-- **Concrete directional slot independence (`Game.IndistinguishableWithin`):** for any
+interaction `(A, Z)` whose queries satisfy `WithinDuplexDir dir z C κ A Z`, `fauthDuplex dom` is
+`0`-indistinguishable from `singleDirDuplex dom dir`. -/
 theorem fauthDuplex_dirIndep_indistinguishableWithin (dom : ℕ → List Bool → Bool) (dir : Fin 2)
-    (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type} :
+    (C : Finset (Fin 2)) (z : List Bool) {AdvQ AdvR : Type} :
     Game.IndistinguishableWithin
-      (duplexIntegrityGame (fauthDuplex dom).toProtocol dir w C z)
-      (duplexIntegrityGame (singleDirDuplex dom dir).toProtocol dir w C z)
-      (fun κ (_ : Unit) (D : DuplexInteract AdvQ AdvR) => WithinDuplexDir dir z C κ () D)
+      (fun (D : ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool))
+          AdvQ AdvR × Environment 2 AuthInput (List Bool) AdvQ AdvR) κ =>
+        (exec (fauthDuplex dom).toProtocol D.1 C D.2 κ z).eval)
+      (fun D κ => (exec (singleDirDuplex dom dir).toProtocol D.1 C D.2 κ z).eval)
+      (fun κ (_ : Unit) D => WithinDuplexDir dir z C κ D.1 D.2)
       (fun _ _ => 0) := by
-  intro κ _ D ⟨hbody, hadv⟩
-  have hprog :
-      ((execMachine (fauthDuplex dom).toProtocol D.adv κ C).run
-          (duplexIntegrityEnv dir w D.body κ z)) =
-        ((execMachine (singleDirDuplex dom dir).toProtocol D.adv κ C).run
-          (duplexIntegrityEnv dir w D.body κ z)) := by
-    have hsat : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun q => match q with
-          | Sum.inl (j, .send _) => j = dir
-          | Sum.inl (j, .recv) => j = 1 - dir
-          | Sum.inr _ => True) (duplexIntegrityEnv dir w D.body κ z) := by
-      simp only [duplexIntegrityEnv]
-      refine .bind (.query rfl) fun _ => .bind hbody fun _ => .bind (.query rfl) fun _ => .pure _
-    let st₁ : (corruptRouter C ((fauthDuplex dom).toProtocol κ C)).State := { secParam := κ }
-    let st₂ : (corruptRouter C ((singleDirDuplex dom dir).toProtocol κ C)).State :=
-      { secParam := κ }
-    have hinit : ∀ sA : (liftAdversary (D.adv κ C)).State,
-        Prod.fst <$> (execMachine (fauthDuplex dom).toProtocol D.adv κ C).runFrom
-            (duplexIntegrityEnv dir w D.body κ z) (sA, st₁) =
-          Prod.fst <$> (execMachine (singleDirDuplex dom dir).toProtocol D.adv κ C).runFrom
-            (duplexIntegrityEnv dir w D.body κ z) (sA, st₂) := by
-      intro sA
-      have hr := congrArg (Prod.fst <$> ·) (execMachine_dir_eq_singleDir dom dir C κ D.adv hadv
-        (duplexIntegrityEnv dir w D.body κ z) hsat sA st₁ st₂ rfl)
-      erw [fst_map_prodMap, fst_map_prodMap] at hr
-      exact hr
-    simp only [Machine.run, Machine.link]
-    rw [execMachine_run_sample_eq (fauthDuplex dom).toProtocol C κ D.adv _ st₁ rfl,
-      execMachine_run_sample_eq (singleDirDuplex dom dir).toProtocol C κ D.adv _ st₂ rfl]
-    exact congrArg Machine.closeProgram (congrArg (fun x =>
-      ProbOracleComp.sample (liftAdversary (D.adv κ C)).init >>= x) (funext hinit))
-  simp only [duplexIntegrityGame, exec]
-  rw [hprog]
+  intro κ _ D hdir
+  dsimp only
+  rw [exec_fauthDuplex_eq_singleDirDuplex dom dir C z κ D.1 D.2 hdir]
   simp
 
 /-! ### Sharp unauthenticated/malleable tampering break (`= 1`) -/
-
-/-- Pure tampering function that flips the first bit (or appends `[true]` to `[]`), guaranteeing
-`tamperFlip w ≠ w` for every word `w`. -/
-@[expose] def tamperFlip : List Bool → List Bool
-  | [] => [true]
-  | b :: bs => (!b) :: bs
-
-/-- `tamperFlip` always modifies its input word. -/
-theorem tamperFlip_ne (w : List Bool) : tamperFlip w ≠ w := by
-  cases w with
-  | nil => decide
-  | cons b bs =>
-    intro h
-    have : (!b) = b := (List.cons.inj h).1
-    cases b <;> simp at this
 
 /-- Unauthenticated/malleable variant of `fauthDuplex` whose `release` backdoor applies
 `tamper` to the stored word while releasing it. -/
@@ -808,105 +620,89 @@ theorem tamperFlip_ne (w : List Bool) : tamperFlip w ≠ w := by
         if t.msg.isSome then { msg := t.msg.map tamper, released := true } else t
       pure (none, s.set j t')
 
-/-- Explicit `1`-query adversary sending `DuplexBackdoor.release dir` via the routed backdoor port.
--/
-@[expose] def duplexTamperAdv (dir : Fin 2) : ExecAdversary 2 AuthInput (List Bool)
-    DuplexBackdoor (Option (List Bool))
-    Unit (RoutedNetR (List Bool) (Option (List Bool))) :=
-  fun _ _ => {
-    State := Unit
-    init := pure ()
-    handle _ := do
-      let r ← StateT.lift (ProbOracleComp.query
-        (spec := netSpec (RoutedNetQ 2 AuthInput DuplexBackdoor)
-          (RoutedNetR (List Bool) (Option (List Bool))))
-        (Sum.inr (.release dir)))
-      return r }
-
-/-- Explicit `1`-call environment body triggering `duplexTamperAdv dir`. -/
-@[expose] def duplexTamperBody : ℕ → List Bool →
-    ProbOracleComp (duplexExecSpec Unit (RoutedNetR (List Bool) (Option (List Bool)))) Unit :=
-  fun _ _ => do
-    let _ ← ProbOracleComp.query (spec := duplexExecSpec Unit
-      (RoutedNetR (List Bool) (Option (List Bool)))) (Sum.inr ())
-    pure ()
-
-/-- Packaged explicit `1`-query tampering witness against `malleableDuplex`. -/
+/-- Packaged explicit `1`-query tampering witness against `malleableDuplex`, sending
+`DuplexBackdoor.release dir` via its adversary and triggering it with `1` call in its body. -/
 @[expose] def duplexTamperWitness (dir : Fin 2) :
     DuplexInteract Unit (RoutedNetR (List Bool) (Option (List Bool))) where
-  adv := duplexTamperAdv dir
-  body := duplexTamperBody
+  adv := fun _ _ => {
+    State := Unit
+    init := pure ()
+    handle _ := StateT.lift (queryNet (NetQ := RoutedNetQ 2 AuthInput DuplexBackdoor)
+      (NetR := RoutedNetR (List Bool) (Option (List Bool))) (.inr (.release dir))) }
+  body := fun _ _ => do
+    let _ ← queryAdv ()
+    pure ()
 
-/-- Exact success probability `1` against `malleableDuplex dom tamperFlip` for
-`duplexTamperWitness`. -/
+/-- Exact success probability `1` against `malleableDuplex dom tamper` for `duplexTamperWitness`
+whenever `dir ∉ C`, `1 - dir ∉ C`, `dom κ (w κ) = true`, and `tamper (w κ) ≠ w κ`. -/
 theorem succProbability_duplexIntegrityGame_malleable_eq_one (dom : ℕ → List Bool → Bool)
-    (dir : Fin 2) (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) (κ : ℕ)
-    (hi : dir ∉ C) (hrec : 1 - dir ∉ C) (hdom : dom κ w = true) :
-    Game.succProbability (duplexIntegrityGame (malleableDuplex dom tamperFlip).toProtocol
+    (tamper : List Bool → List Bool) (dir : Fin 2) (w : ℕ → List Bool) (C : Finset (Fin 2))
+    (z : List Bool) (κ : ℕ) (hi : dir ∉ C) (hrec : 1 - dir ∉ C)
+    (hdom : dom κ (w κ) = true) (htamper : tamper (w κ) ≠ w κ) :
+    Game.succProbability (duplexIntegrityGame (malleableDuplex dom tamper).toProtocol
       dir w C z (duplexTamperWitness dir) κ) = 1 := by
-  have hev : duplexIntegrityGame (malleableDuplex dom tamperFlip).toProtocol
+  have hev : duplexIntegrityGame (malleableDuplex dom tamper).toProtocol
       dir w C z (duplexTamperWitness dir) κ = PMF.pure true := by
-    have hsub : (1 : Fin 2) - (1 - dir) = dir := by fin_cases dir <;> decide
     have hem : (({ secParam := κ } : DuplexState).get dir) = {} := by fin_cases dir <;> rfl
-    have hs1 : (DuplexState.input dom dir (.send w) { secParam := κ }).2 =
-        DuplexState.set { secParam := κ } dir { msg := some w, released := false } := by
+    have hs1 : (DuplexState.input dom dir (.send (w κ)) { secParam := κ }).2 =
+        DuplexState.set { secParam := κ } dir { msg := some (w κ), released := false } := by
       simp [DuplexState.input, AuthSlot.submit, hem, hdom]
-    simp only [duplexIntegrityGame, exec, Machine.run, Machine.link,
-      duplexIntegrityEnv, duplexTamperWitness, duplexTamperBody]
+    simp only [duplexIntegrityGame, exec, Machine.run, Machine.link, duplexIntegrityEnv]
     have hsamp :
         (ProbOracleComp.sample
-            (execMachine (malleableDuplex dom tamperFlip).toProtocol
-              (duplexTamperAdv dir) κ C).init :
+            (execMachine (malleableDuplex dom tamper).toProtocol
+              (duplexTamperWitness dir).adv κ C).init :
           ProbOracleComp OracleSpec.empty
-            (execMachine (malleableDuplex dom tamperFlip).toProtocol
-              (duplexTamperAdv dir) κ C).State) =
+            (execMachine (malleableDuplex dom tamper).toProtocol
+              (duplexTamperWitness dir).adv κ C).State) =
           pure ((), ({ secParam := κ } :
-            (corruptRouter C ((malleableDuplex dom tamperFlip).toProtocol κ C)).State)) := by
+            (corruptRouter C ((malleableDuplex dom tamper).toProtocol κ C)).State)) := by
       simp [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
-        malleableDuplex, IdealFunctionality.toProtocol, duplexTamperAdv]
+        malleableDuplex, IdealFunctionality.toProtocol, duplexTamperWitness]
     rw [hsamp]
-    erw [pure_bind]
-    erw [Machine.runFrom_bind, Machine.runFrom_query, execMachine_handle_inl_of_notMem _ _ _ _ hi]
+    erw [pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
+      execMachine_handle_inl_of_notMem _ _ _ _ hi]
     dsimp only [malleableDuplex, IdealFunctionality.toProtocol, StateT.run]
     simp only [ProbOracleComp.sample_pure, bind_map_left, pure_bind, hs1]
-    erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query,
-      execMachine_handle_inr]
-    dsimp only [duplexTamperAdv, StateT.run, liftNet]
-    erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-      Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
+    erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, execMachine_handle_inr]
+    dsimp only [duplexTamperWitness, liftNet, queryAdv, queryNet]
+    erw [StateT.run_lift, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
+    simp only [Machine.liftRightProgram_pure]
+    erw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inr_inr, StateT.run_map]
     dsimp only [malleableDuplex, IdealFunctionality.toProtocol, StateT.run]
-    simp only [ProbOracleComp.sample_pure,
-      DuplexState.get_set_self, Option.isSome_some, ↓reduceIte, Option.map_some]
+    simp only [ProbOracleComp.sample_pure, DuplexState.get_set_self, Option.isSome_some,
+      ↓reduceIte, Option.map_some]
     erw [map_pure, pure_bind]
     erw [Machine.runFrom_bind, Machine.runFrom_query,
       execMachine_handle_inl_of_notMem _ _ _ _ hrec]
     dsimp only [malleableDuplex, IdealFunctionality.toProtocol, StateT.run]
-    simp only [ProbOracleComp.sample_pure, bind_map_left, pure_bind, DuplexState.input,
-      AuthSlot.read, hsub, DuplexState.get_set_self, ↓reduceIte]
-    erw [Machine.runFrom_pure, map_pure]
-    simp only [Machine.closeProgram_pure, ProbComp.eval_pure]
-    exact congrArg PMF.pure (decide_eq_true (tamperFlip_ne w))
+    simp only [ProbOracleComp.sample_pure, pure_bind, DuplexState.input,
+      AuthSlot.read, sub_sub_cancel (1 : Fin 2) dir, DuplexState.get_set_self, ↓reduceIte,
+      Machine.runFrom_pure, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
+    exact congrArg PMF.pure (decide_eq_true htamper)
   rw [hev]
   simp [Game.succProbability, PMF.pure_apply]
 
 /-- **Sharp counterexample against unauthenticated/malleable duplex channels:** over any `{Within}`
-admitting `duplexTamperWitness dir`, `malleableDuplex dom tamperFlip` refutes `Game.SuccWithin` at
-any threshold `ε κ r < 1`. -/
-theorem not_malleableDuplex_integrity_succWithin_lt (dom : ℕ → List Bool → Bool) (dir : Fin 2)
-    (w : List Bool) (C : Finset (Fin 2)) (z : List Bool) {Resource : Type*}
+admitting `duplexTamperWitness dir`, `malleableDuplex dom tamper` refutes `Game.SuccWithin` at any
+threshold `ε κ r < 1` whenever `dom κ (w κ) = true` and `tamper (w κ) ≠ w κ`. -/
+theorem not_malleableDuplex_integrity_succWithin_lt (dom : ℕ → List Bool → Bool)
+    (tamper : List Bool → List Bool) (dir : Fin 2) (w : ℕ → List Bool) (C : Finset (Fin 2))
+    (z : List Bool) {Resource : Type*}
     {Within : ℕ → Resource →
       DuplexInteract Unit (RoutedNetR (List Bool) (Option (List Bool))) → Prop}
     {ε : ℕ → Resource → ℝ≥0} (κ : ℕ) (r : Resource)
-    (hi : dir ∉ C) (hrec : 1 - dir ∉ C) (hdom : dom κ w = true)
-    (hA : Within κ r (duplexTamperWitness dir)) (hε : ε κ r < 1) :
-    ¬ Game.SuccWithin (duplexIntegrityGame (malleableDuplex dom tamperFlip).toProtocol dir w C z)
+    (hi : dir ∉ C) (hrec : 1 - dir ∉ C) (hdom : dom κ (w κ) = true)
+    (htamper : tamper (w κ) ≠ w κ) (hA : Within κ r (duplexTamperWitness dir)) (hε : ε κ r < 1) :
+    ¬ Game.SuccWithin (duplexIntegrityGame (malleableDuplex dom tamper).toProtocol dir w C z)
       Within ε := by
   intro hsec
   have h1 : (1 : ℝ≥0) ≤ ε κ r := by
     calc (1 : ℝ≥0)
         = Game.succProbability (duplexIntegrityGame
-            (malleableDuplex dom tamperFlip).toProtocol dir w C z (duplexTamperWitness dir) κ) :=
-          (succProbability_duplexIntegrityGame_malleable_eq_one dom dir w C z κ hi hrec hdom).symm
+            (malleableDuplex dom tamper).toProtocol dir w C z (duplexTamperWitness dir) κ) :=
+          (succProbability_duplexIntegrityGame_malleable_eq_one dom tamper dir w C z κ hi hrec hdom
+            htamper).symm
       _ ≤ ε κ r := hsec κ r (duplexTamperWitness dir) hA
   exact hε.not_ge h1
 
