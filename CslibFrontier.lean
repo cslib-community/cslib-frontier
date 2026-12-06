@@ -6734,6 +6734,7 @@ public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Completene
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedBoundary
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeQuery
 public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Composite
