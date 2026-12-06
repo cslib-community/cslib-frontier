@@ -12,8 +12,8 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -28,7 +28,8 @@ models and hardness assumptions (`CslibFrontier.Crypto.Computational.BellareMica
   both choices `false` and `true`, rejection of malformed queries (wrong product `pk₀ * pk₁ ≠ C`,
   out-of-subgroup element `5`, and non-canonical trailing-`false` encoding whose numeric product
   still equals `C`), and empty-word fallback when `resp.accepted = false`.
-* **Non-vacuity of malicious-receiver CDH security (`not_bmOTMaliciousSender_const`):** for every
+* **Non-vacuity of malicious-receiver CDH security (`not_bmOTMaliciousBothMessages_const`):** for
+  every
   `DecodablePrimeOrderGroupFamily` `F` and fixed descriptor `d`, the uniform strict-PPT malicious
   receiver `zeroKeyReceiver F` (sending `pk₀ = 0`, `pk₁ = C`) recovers both random sender messages
   with probability at least `(F.order d)⁻¹ - 1 / 2 ^ n` on the constant setup `fun _ => PMF.pure d`.
@@ -187,8 +188,8 @@ private theorem zeroKeyReceiver_succ_lower (F : DecodablePrimeOrderGroupFamily) 
   exact hunif_ge.trans (Game.succProbability_le_add_of_advantage_le hadv)
 
 /-- **Malicious-receiver simultaneous-recovery security fails on any fixed group**: the `CDH`
-hypothesis in `CDH.bmOTMaliciousSenderSecure` is load-bearing. -/
-theorem not_bmOTMaliciousSender_const (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+hypothesis in `CDH.bmOTMaliciousBothMessagesSecure` is load-bearing. -/
+theorem not_bmOTMaliciousBothMessages_const (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     ∃ R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily, R.IsPPT ∧
       ¬ Negligible fun n =>
         Game.succProbability (bmOTMaliciousBothMessagesGame F (fun _ => PMF.pure d) R n) := by
@@ -288,35 +289,32 @@ private theorem zeroCRSEnv_ideal_eq_sample (F : DecodablePrimeOrderGroupFamily) 
       (ProbComp.eval (F.sampleExp n d)).bind fun cNat =>
         (ProbComp.eval (F.sampleExp n d)).bind fun uNat =>
           zeroCRSEnvIdealKernel F d n (cNat : ZMod (F.order d)) (uNat : ZMod (F.order d)) := by
+  have hc_eq : ∀ cNat : ℕ, decide (F.encode d ((cNat : ZMod (F.order d)) • F.generator d) =
+      F.encode d 0) = decide ((cNat : ZMod (F.order d)) = 0) := fun cNat => by
+    rw [← zero_smul (ZMod (F.order d)) (F.generator d)]
+    exact decide_eq_decide.mpr
+      ((F.encode_injective d).eq_iff.trans (F.smul_generator_injective d).eq_iff)
+  have hu_eq : ∀ b r uNat : ℕ,
+      decide (F.add (d, F.encode d ((uNat : ZMod (F.order d)) • F.generator d),
+        F.smul (d, b, F.encode d ((r : ZMod (F.order d)) • F.generator d))) =
+        F.encode d (F.generator d)) =
+      decide ((uNat : ZMod (F.order d)) + (b : ZMod (F.order d)) * (r : ZMod (F.order d)) = 1) :=
+    fun b r uNat => by
+      rw [F.smul_encode, F.add_encode]
+      have h1 : (uNat : ZMod (F.order d)) • F.generator d +
+          (b : ZMod (F.order d)) • ((r : ZMod (F.order d)) • F.generator d) =
+          ((uNat : ZMod (F.order d)) +
+            (b : ZMod (F.order d)) * (r : ZMod (F.order d))) • F.generator d := by
+        module
+      rw [h1]
+      refine decide_eq_decide.mpr ((F.encode_injective d).eq_iff.trans ?_)
+      simpa only [one_smul] using
+        (F.smul_generator_injective d).eq_iff (b := (1 : ZMod (F.order d)))
   simp only [bmOTSemiHonestSenderIdealGame, Game.withSetup, bmOTSetup, zeroCRSEnv,
     bmOTSemiHonestSenderSim, F.encodeElGamalPublicKey_eq_encode, F.isElem_encode, Bool.and_self,
     Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, Bool.true_and,
-    zeroCRSEnvIdealKernel, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun cNat => ?_)
-  conv_rhs => rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun b => ?_)
-  conv_rhs => rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun r =>
-    congrArg (PMF.bind _) (funext fun uNat => ?_))
-  have hc_eq : decide (F.encode d ((cNat : ZMod (F.order d)) • F.generator d) =
-      F.encode d ((0 : ZMod (F.order d)) • F.generator d)) =
-      decide ((cNat : ZMod (F.order d)) = 0) :=
-    decide_eq_decide.mpr
-      ((F.encode_injective d).eq_iff.trans (F.smul_generator_injective d).eq_iff)
-  have hu_eq : decide (F.add (d, F.encode d ((uNat : ZMod (F.order d)) • F.generator d),
-        F.smul (d, b, F.encode d ((r : ZMod (F.order d)) • F.generator d))) =
-      F.encode d ((1 : ZMod (F.order d)) • F.generator d)) =
-      decide ((uNat : ZMod (F.order d)) + (b : ZMod (F.order d)) * (r : ZMod (F.order d)) = 1) := by
-    rw [F.smul_encode, F.add_encode]
-    have h1 : (uNat : ZMod (F.order d)) • F.generator d +
-        (b : ZMod (F.order d)) • ((r : ZMod (F.order d)) • F.generator d) =
-        ((uNat : ZMod (F.order d)) +
-          (b : ZMod (F.order d)) * (r : ZMod (F.order d))) • F.generator d := by
-      module
-    rw [h1]
-    exact decide_eq_decide.mpr
-      ((F.encode_injective d).eq_iff.trans (F.smul_generator_injective d).eq_iff)
-  simp only [Nat.cast_zero, Nat.cast_one, hc_eq, hu_eq]
+    Nat.cast_zero, zero_smul, Nat.cast_one, one_smul, hc_eq, hu_eq, zeroCRSEnvIdealKernel, pmf_norm]
+  pmf_swap
 
 private theorem zeroCRSEnv_ideal_advantage_unif (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (n : ℕ) :
@@ -348,10 +346,8 @@ private theorem zeroCRSEnv_ideal_advantage_unif (F : DecodablePrimeOrderGroupFam
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
             PMF.pure (decide (c = 0) && decide (u = 1)) := by
         intro r
-        conv_lhs => arg 1; rw [← PMF.uniformOfFintype_map_sub_right
-          ((b : ZMod (F.order d)) * (r : ZMod (F.order d)))]
-        rw [PMF.bind_map]
-        simp [Function.comp_def]
+        rw [← PMF.uniformOfFintype_bind_sub_right ((b : ZMod (F.order d)) * (r : ZMod (F.order d)))]
+        simp [sub_add_cancel]
       simp [hr, PMF.bind_const]
     simp [hinner, PMF.bind_const]
   rw [zeroCRSEnv_ideal_eq_sample, ← hunif]

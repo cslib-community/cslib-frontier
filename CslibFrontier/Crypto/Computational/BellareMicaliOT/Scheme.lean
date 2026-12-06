@@ -7,12 +7,9 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
-public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
+public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -182,6 +179,41 @@ enc_structure encBMOTDecryptIn (F : PrimeOrderGroupFamily) : BMOTDecryptIn F whe
 
 /-! ### Word-level protocol algorithms and efficiency certificates -/
 
+@[local program_certificate]
+private theorem isPPTOn_sampleExp_comp (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {d : α → F.Desc}
+    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
+    IsPPTOn enc encNat (fun a => F.sampleExp (n a) (d a)) :=
+  F.isPPTOn_sampleExp hn hd
+
+@[local fun_prop]
+private theorem computableInPolyTime_encodeElGamalPublicKey_comp (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {k : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat) :
+    ComputableInPolyTime (fun a => F.encodeElGamalPublicKey (d a, k a)) enc encBits :=
+  F.computableInPolyTime_encodeElGamalPublicKey.comp (hd.prod hk)
+
+@[local fun_prop]
+private theorem computableInPolyTime_encodeElGamalEncrypt_comp (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {pk m : α → List Bool} {r : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpk : ComputableInPolyTime pk enc encBits)
+    (hm : ComputableInPolyTime m enc encBits)
+    (hr : ComputableInPolyTime r enc encNat) :
+    ComputableInPolyTime (fun a => F.encodeElGamalEncrypt (d a, pk a, m a, r a)) enc
+      (encProd encBits encBits) :=
+  F.computableInPolyTime_encodeElGamalEncrypt.comp (hd.prod (hpk.prod (hm.prod hr)))
+
+@[local fun_prop]
+private theorem computableInPolyTime_decodeElGamal_comp (F : PrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {sk : α → ℕ} {eph body : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hsk : ComputableInPolyTime sk enc encNat)
+    (heph : ComputableInPolyTime eph enc encBits)
+    (hbody : ComputableInPolyTime body enc encBits) :
+    ComputableInPolyTime (fun a => F.decodeElGamal (d a, sk a, eph a, body a)) enc encBits :=
+  F.computableInPolyTime_decodeElGamal.comp (hd.prod (hsk.prod (heph.prod hbody)))
+
 /-- Sample the CRS group element `C = c • g` as an encoded word using `F.sampleExp n d`. -/
 @[expose] noncomputable def bmOTSetup (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
     ProbComp (List Bool) := do
@@ -191,16 +223,7 @@ enc_structure encBMOTDecryptIn (F : PrimeOrderGroupFamily) : BMOTDecryptIn F whe
 /-- Uniform strict-PPT certificate for `bmOTSetup`. -/
 @[program_certificate] theorem isPPTOn_bmOTSetup (F : PrimeOrderGroupFamily) :
     IsPPTOn (encProd encUnary F.encDesc) encBits (fun p : ℕ × F.Desc => bmOTSetup F p.1 p.2) := by
-  have hsamp : IsPPTOn (encProd encUnary F.encDesc) encNat
-      (fun p : ℕ × F.Desc => F.sampleExp p.1 p.2) :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hpost : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × ℕ => F.encodeElGamalPublicKey (p.1.2, p.2))
-      (encProd (encProd encUnary F.encDesc) encNat) encBits :=
-    F.computableInPolyTime_encodeElGamalPublicKey.comp
-      ((ComputableInPolyTime.snd encUnary F.encDesc).comp (ComputableInPolyTime.fst _ _) |>.prod
-        (ComputableInPolyTime.snd _ _))
-  exact hsamp.bind_with hpost.isPPTOn
+  ppt [bmOTSetup]
 
 /-- Deterministic construction of the receiver's message `(pk₀, pk₁)` from group parameters `d`,
 CRS word `cWord`, choice bit `σ`, and exponent `b : ℕ`: `pk_σ = b • g` and
@@ -219,16 +242,7 @@ CRS word `cWord`, choice bit `σ`, and exponent `b : ℕ`: `pk_σ = b • g` and
     (hσ : ComputableInPolyTime σ enc encBool) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun a => bmOTReceiverMsgOf F (d a) (cWord a) (σ a) (b a))
       enc encBMOTReceiverMsg := by
-  have hv : ComputableInPolyTime (fun a => F.encodeElGamalPublicKey (d a, b a)) enc encBits :=
-    F.computableInPolyTime_encodeElGamalPublicKey.comp (hd.prod hb)
-  have hother : ComputableInPolyTime
-      (fun a => F.decodeElGamal (d a, 1, F.encodeElGamalPublicKey (d a, b a), cWord a))
-      enc encBits :=
-    F.computableInPolyTime_decodeElGamal.comp
-      (hd.prod ((ComputableInPolyTime.const 1).prod (hv.prod hc)))
-  have htrue := encBMOTReceiverMsg_mk_polyTime hother hv
-  have hfalse := encBMOTReceiverMsg_mk_polyTime hv hother
-  exact (ComputableInPolyTime.ite hσ htrue hfalse).of_enc_eq fun _ => rfl
+  polytime [bmOTReceiverMsgOf]
 
 /-- Receiver Round 1 query algorithm: samples `b ← F.sampleExp n d` and outputs
 `(bmOTReceiverMsgOf F d cWord σ b, b)`. -/
@@ -241,15 +255,7 @@ CRS word `cWord`, choice bit `σ`, and exponent `b : ℕ`: `pk_σ = b • g` and
 @[program_certificate] theorem isPPTOn_bmOTReceiverQuery (F : PrimeOrderGroupFamily) :
     IsPPTOn (encBMOTQueryIn F) (encProd encBMOTReceiverMsg encNat)
       (fun q : BMOTQueryIn F => bmOTReceiverQuery F q.secParam q.desc q.crs q.choice) := by
-  have hsamp : IsPPTOn (encBMOTQueryIn F) encNat
-      (fun q : BMOTQueryIn F => F.sampleExp q.secParam q.desc) :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hmsg := computableInPolyTime_bmOTReceiverMsgOf F
-    (enc := encProd (encBMOTQueryIn F) encNat)
-    (d := fun p : BMOTQueryIn F × ℕ => p.1.desc) (cWord := fun p => p.1.crs)
-    (σ := fun p => p.1.choice) (b := fun p => p.2)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  exact hsamp.bind_with (hmsg.prod (ComputableInPolyTime.snd _ _)).isPPTOn
+  ppt [bmOTReceiverQuery]
 
 /-- Sender's validity check on a receiver message: both components are canonical group encodings
 and sum to the CRS word `cWord`. -/
@@ -264,15 +270,7 @@ and sum to the CRS word `cWord`. -/
     (hd : ComputableInPolyTime d enc F.encDesc) (hc : ComputableInPolyTime cWord enc encBits)
     (hmsg : ComputableInPolyTime msg enc encBMOTReceiverMsg) :
     ComputableInPolyTime (fun a => bmOTValidQuery F (d a) (cWord a) (msg a)) enc encBool := by
-  have hp0 : ComputableInPolyTime (fun a => (msg a).pk₀) enc encBits :=
-    (by fun_prop : ComputableInPolyTime BMOTReceiverMsg.pk₀ encBMOTReceiverMsg encBits).comp hmsg
-  have hp1 : ComputableInPolyTime (fun a => (msg a).pk₁) enc encBits :=
-    (by fun_prop : ComputableInPolyTime BMOTReceiverMsg.pk₁ encBMOTReceiverMsg encBits).comp hmsg
-  have he0 := F.computableInPolyTime_isElem_app hd hp0
-  have he1 := F.computableInPolyTime_isElem_app hd hp1
-  have hsum : ComputableInPolyTime (fun a => F.add (d a, (msg a).pk₀, (msg a).pk₁)) enc encBits :=
-    F.toPrimeOrderGroupFamily.computableInPolyTime_add_comp hd hp0 hp1
-  exact ((he0.bool_and' he1).bool_and' (hsum.beq hc)).of_enc_eq fun _ => rfl
+  polytime [bmOTValidQuery]
 
 /-- Sender Round 2 response algorithm: checks `bmOTValidQuery` and, when valid, samples a shared
 exponent `r ← F.sampleExp n d` and ElGamal-encrypts `(m₀Word, m₁Word)` under `(pk₀, pk₁)`. -/
@@ -293,47 +291,7 @@ exponent `r ← F.sampleExp n d` and ElGamal-encrypts `(m₀Word, m₁Word)` und
     IsPPTOn (encBMOTRespondIn F.toPrimeOrderGroupFamily) encBMOTSenderResp
       (fun inp : BMOTRespondIn F.toPrimeOrderGroupFamily =>
         bmOTSenderRespond F inp.secParam inp.desc inp.crs inp.msg₀ inp.msg₁ inp.query) := by
-  let EIn := encBMOTRespondIn F.toPrimeOrderGroupFamily
-  have hguard := computableInPolyTime_bmOTValidQuery F (enc := EIn)
-    (d := fun x : BMOTRespondIn F.toPrimeOrderGroupFamily => x.desc)
-    (cWord := fun x => x.crs) (msg := fun x => x.query)
-    (by fun_prop) (by fun_prop) (by fun_prop)
-  have hsamp : IsPPTOn EIn encNat
-      (fun x : BMOTRespondIn F.toPrimeOrderGroupFamily => F.sampleExp x.secParam x.desc) :=
-    F.toPrimeOrderGroupFamily.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hpost : ComputableInPolyTime
-      (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ =>
-        (⟨true, F.encodeElGamalPublicKey (p.1.desc, p.2),
-          (F.encodeElGamalEncrypt (p.1.desc, p.1.query.pk₀, p.1.msg₀, p.2)).2,
-          (F.encodeElGamalEncrypt (p.1.desc, p.1.query.pk₁, p.1.msg₁, p.2)).2⟩ : BMOTSenderResp))
-      (encProd EIn encNat) encBMOTSenderResp := by
-    let EP := encProd EIn encNat
-    have hd : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.1.desc) EP F.encDesc := by
-      fun_prop
-    have hr : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.2) EP encNat := by fun_prop
-    have hp0 : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.1.query.pk₀) EP encBits := by
-      fun_prop
-    have hp1 : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.1.query.pk₁) EP encBits := by
-      fun_prop
-    have hm0 : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.1.msg₀) EP encBits := by
-      fun_prop
-    have hm1 : ComputableInPolyTime
-        (fun p : BMOTRespondIn F.toPrimeOrderGroupFamily × ℕ => p.1.msg₁) EP encBits := by
-      fun_prop
-    have heph := F.toPrimeOrderGroupFamily.computableInPolyTime_encodeElGamalPublicKey.comp
-      (hd.prod hr)
-    have hb0 := (F.toPrimeOrderGroupFamily.computableInPolyTime_encodeElGamalEncrypt.comp
-      (hd.prod (hp0.prod (hm0.prod hr)))).snd'
-    have hb1 := (F.toPrimeOrderGroupFamily.computableInPolyTime_encodeElGamalEncrypt.comp
-      (hd.prod (hp1.prod (hm1.prod hr)))).snd'
-    exact encBMOTSenderResp_mk_polyTime (ComputableInPolyTime.const true) heph hb0 hb1
-  exact IsPPTOn.cond hguard (hsamp.bind_with hpost.isPPTOn)
-    (ComputableInPolyTime.const (⟨false, [], [], []⟩ : BMOTSenderResp)).isPPTOn
+  ppt [bmOTSenderRespond]
 
 /-- Receiver output extraction: if the sender accepted, ElGamal-decrypt the chosen branch
 ciphertext with secret exponent `b`; otherwise return `[]`. -/
@@ -350,21 +308,7 @@ ciphertext with secret exponent `b`; otherwise return `[]`. -/
     ComputableInPolyTime
       (fun inp : BMOTDecryptIn F => bmOTReceiverDecrypt F inp.desc inp.choice inp.secret inp.resp)
       (encBMOTDecryptIn F) encBits := by
-  let E := encBMOTDecryptIn F
-  have hacc : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.resp.accepted) E encBool := by
-    fun_prop
-  have hσ : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.choice) E encBool := by fun_prop
-  have hb0 : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.resp.body₀) E encBits := by
-    fun_prop
-  have hb1 : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.resp.body₁) E encBits := by
-    fun_prop
-  have hbody := ComputableInPolyTime.ite hσ hb1 hb0
-  have hd : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.desc) E F.encDesc := by fun_prop
-  have hb : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.secret) E encNat := by fun_prop
-  have heph : ComputableInPolyTime (fun x : BMOTDecryptIn F => x.resp.ephemeral) E encBits := by
-    fun_prop
-  have hdec := F.computableInPolyTime_decodeElGamal.comp (hd.prod (hb.prod (heph.prod hbody)))
-  exact (ComputableInPolyTime.ite hacc hdec (ComputableInPolyTime.const [])).of_enc_eq fun _ => rfl
+  polytime [bmOTReceiverDecrypt]
 
 /-! ### Algebraic correspondence and protocol correctness -/
 
