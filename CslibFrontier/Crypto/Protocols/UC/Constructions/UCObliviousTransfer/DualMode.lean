@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
-import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -105,20 +104,10 @@ open Cslib.Crypto Probability
 @[expose] def pvwUnifExp (q : ℕ) : ProbComp ℕ :=
   Fin.val <$> ProbComp.unifFin (q - 1)
 
-
-/-- The law of `pvwUnifExp q` is the pushforward of uniform `ZMod q` under `ZMod.val`. -/
-private theorem eval_pvwUnifExp (q : ℕ) [NeZero q] :
-    (pvwUnifExp q).eval = (PMF.uniformOfFintype (ZMod q)).map ZMod.val := by
-  have hq : q - 1 + 1 = q := Nat.sub_add_cancel (NeZero.pos q)
-  let e : Fin (q - 1 + 1) ≃ ZMod q := (finCongr hq).trans (ZMod.finEquiv q).toEquiv
-  rw [pvwUnifExp, ProbComp.eval_map, ProbComp.eval_unifFin,
-    ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun i => (ZMod.val_finEquiv (finCongr hq i)).symm)
-
 /-- Binding against `pvwUnifExp q` rewrites to binding against uniform `ZMod q` via `ZMod.val`. -/
 theorem bind_eval_pvwUnifExp {α : Type} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
     (pvwUnifExp q).eval.bind f = (PMF.uniformOfFintype (ZMod q)).bind fun x => f x.val := by
-  rw [eval_pvwUnifExp, PMF.bind_map]; rfl
+  rw [pvwUnifExp, ProbComp.eval_map_unifFinVal, PMF.bind_map]; rfl
 
 /-! ### Core wire record types -/
 

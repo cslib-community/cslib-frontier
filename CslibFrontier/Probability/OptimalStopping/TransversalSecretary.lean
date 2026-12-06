@@ -191,16 +191,9 @@ private theorem foldl_priceSamplingStep_isMatching (G : L × R → Bool) (w : L 
       split_ifs with hne
       · obtain ⟨-, hG, -, hfree⟩ :=
           Finset.mem_filter.mp (Classical.choose_spec (Finset.exists_min_image _ p hne)).1
-        refine ⟨fun e he => ?_, fun u v₁ v₂ h₁ h₂ => ?_, fun u₁ u₂ v h₁ h₂ => ?_⟩
-        · exact (Finset.mem_insert.mp he).elim (fun h => h ▸ hG) (hM0.1 e)
-        · rcases Finset.mem_insert.mp h₁ with ⟨rfl, rfl⟩ | h₁ <;>
-            rcases Finset.mem_insert.mp h₂ with ⟨rfl, rfl⟩ | h₂
-          exacts [rfl, absurd (Finset.mem_image_of_mem _ h₂) ha_fresh,
-            absurd (Finset.mem_image_of_mem _ h₁) ha_fresh, hM0.2.1 _ _ _ h₁ h₂]
-        · rcases Finset.mem_insert.mp h₁ with ⟨rfl, rfl⟩ | h₁ <;>
-            rcases Finset.mem_insert.mp h₂ with ⟨rfl, rfl⟩ | h₂
-          exacts [rfl, absurd (Finset.mem_image_of_mem _ h₂) hfree,
-            absurd (Finset.mem_image_of_mem _ h₁) hfree, hM0.2.2 _ _ _ h₁ h₂]
+        exact hM0.insert hG
+          (fun _ h => absurd (Finset.mem_image_of_mem Prod.fst h) ha_fresh)
+          (fun _ h => absurd (Finset.mem_image_of_mem Prod.snd h) hfree)
       · exact hM0
     exact ih hnodup_t hM1 fun l hl =>
       notMem_fst_priceSamplingStep G w p M0 (fun h => ha_not_t (h ▸ hl))
@@ -268,15 +261,13 @@ theorem sum_le_four_mul_degree_mul_expectedPriceSampling
   let H : Finset L := Ract.image h
   -- Claim 1: `∑ e ∈ M, w e.1 ≤ d * ∑ l ∈ H, w l`.
   have hclaim1 : ∑ e ∈ M, w e.1 ≤ (d : ℝ) * ∑ l ∈ H, w l := by
-    have hinj : Set.InjOn Prod.snd (M : Set (L × R)) := fun e₁ h₁ e₂ h₂ hsnd =>
-      Prod.ext (hM.2.2 e₁.1 e₂.1 e₁.2 h₁ (hsnd ▸ h₂)) hsnd
     have hM_le_R : ∑ e ∈ M, w e.1 ≤ ∑ r ∈ Ract, w (h r) := by
       calc ∑ e ∈ M, w e.1
           ≤ ∑ e ∈ M, w (h e.2) := Finset.sum_le_sum fun ⟨l, r⟩ he =>
               hh_max r (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨l, hM.1 (l, r) he⟩⟩) l
                 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM.1 (l, r) he⟩)
         _ = ∑ r ∈ M.image Prod.snd, w (h r) :=
-            (Finset.sum_image (f := fun r => w (h r)) (fun e₁ h₁ e₂ h₂ => hinj h₁ h₂)).symm
+            (Finset.sum_image (f := fun r => w (h r)) hM.injOn_snd).symm
         _ ≤ ∑ r ∈ Ract, w (h r) := Finset.sum_le_sum_of_subset_of_nonneg
             (Finset.image_subset_iff.mpr fun ⟨l, r⟩ he =>
               Finset.mem_filter.mpr ⟨Finset.mem_univ _, l, hM.1 (l, r) he⟩)
