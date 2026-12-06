@@ -177,28 +177,6 @@ theorem sq_bigOLe {u : (σ × ℕ) × Option Bool → ℕ} (h : u ≼ spaceB enc
     (fun p => (u p + 1) ^ 2) ≼ timeB encS T S :=
   (BigOLe.of_le fun _ => Nat.le_mul_of_pos_left _ (by omega)).trans (lt_bigOLe h)
 
-/-- The step of the simulating machine, written with its components. -/
-def stepBy (m : ReadMachine σ) (p : (σ × ℕ) × Option Bool) : StepMachine.Action (σ × ℕ) Bool :=
-  let ((q, pos), a) := p
-  let isN := (m.addr q).isNone
-  let A₁ := (m.addr q).getD 0 + 1
-  let e := decide (pos = A₁)
-  let l := decide (pos < A₁)
-  let b := if isN then false else if e then a.getD false else false
-  let (q', out) := m.step q b
-  let cond := isN || e || (l && a.isNone && !decide (pos = 0))
-  if cond then ⟨(q', pos), 0, out⟩
-  else if l then ⟨(q, pos + 1), 1, []⟩
-  else ⟨(q, pos - 1), -1, []⟩
-
-theorem stepBy_eq (p : (σ × ℕ) × Option Bool) : stepBy m p = (m.toStepMachine).step p.1 p.2 := by
-  obtain ⟨⟨q, pos⟩, a⟩ := p
-  simp only [stepBy, toStepMachine, stepAt]
-  rcases m.addr q with _ | A
-  · simp
-  · rcases a with _ | a <;> by_cases h₁ : pos = A + 1 <;> by_cases h₂ : pos < A + 1 <;>
-      by_cases h₀ : pos = 0 <;> simp [h₁, h₂, h₀]
-
 /-- The time bound of a state of the simulating machine. -/
 abbrev stateT (encS : σ ↪ List Bool) (T S : σ → ℕ) (q : σ × ℕ) : ℕ :=
   (q.2 + 1) * (T q.1 + S q.1 + 2 * (encProd encS encNat q).length + 4) ^ 2
@@ -268,7 +246,7 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
     have hr := budget_comp hstep (budget_prod hq hb) hT hS
     have hz := budget_comp_linear natIsZero hpos hst
     have hc := budget_finite (encD := encBool)
-      (fun (isN, e, l, a, isZ) => isN || e || (l && a.isNone && !isZ))
+      (fun (isN, e, l, a, isZ) => isN || e || (l && (a.isNone && !isZ)))
       (budget_prod hisN (budget_prod he (budget_prod hl (budget_prod ha hz)))) hst
     -- the three results
     have hres₁ := budget_prod (encB := encProd encS encNat) (budget_prod (fst' hr) hpos)
@@ -286,8 +264,7 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
     have hall := budget_ite hc hres₁ (budget_ite hl hres₂ hres₃)
     refine ((hall.of_enc_eq (by
       rintro ⟨⟨q, pos⟩, a⟩
-      rw [← stepBy_eq]
-      dsimp only [stepBy]
+      dsimp only [toStepMachine]
       split_ifs <;> rfl)).mono 4
       (fun ((q, pos), a) => ?_) fun ((q, pos), a) => ?_)
     · have := inLen_le (encS := encS) ((q, pos), a)
