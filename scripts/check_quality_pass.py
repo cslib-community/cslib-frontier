@@ -129,41 +129,46 @@ def changed_library_files(root: Path, base: str) -> list[str]:
 
 
 def strip_fences_and_comments(text: str) -> str:
-    """Strip fenced code blocks and closed HTML comments in strictly linear `O(n)` time."""
+    """Strip fenced code blocks and closed HTML comments in linear time."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    last_close = text.rfind("-->")
     out: list[str] = []
     fence: tuple[str, int] | None = None
-    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        s = line.lstrip(" ")
-        ok = len(line) - len(s) <= 3
-        if fence is not None:
-            ch, width = fence
-            tail = s.lstrip(ch) if ok and s[:1] == ch else None
-            if tail is not None and len(s) - len(tail) >= width and not tail.strip(" \t"):
-                fence = None
-            out.append("")
-        elif ok and s[:1] in ("`", "~"):
-            ch, tail = s[0], s.lstrip(s[0])
-            w = len(s) - len(tail)
-            if w >= 3 and (ch == "~" or "`" not in tail):
-                fence = (ch, w)
-                out.append("")
-                continue
-            out.append(line)
+    pos = 0
+    line_end = -1
+    while pos < len(text):
+        # Keep the line boundary when skipping multiple comments on the same line.
+        if pos > line_end:
+            line_end = text.find("\n", pos)
+            if line_end == -1:
+                line_end = len(text)
+        in_fence = fence is not None
+        if pos == 0 or text[pos - 1] == "\n":
+            line = text[pos:line_end]
+            marker = line.lstrip(" ")
+            if len(line) - len(marker) <= 3 and marker[:1] in ("`", "~"):
+                ch = marker[0]
+                tail = marker.lstrip(ch)
+                width = len(marker) - len(tail)
+                if fence is None:
+                    if width >= 3 and (ch == "~" or "`" not in tail):
+                        fence = (ch, width)
+                elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
+                    fence = None
+        if in_fence or fence is not None:
+            out.append(text[line_end:line_end + 1])
         else:
-            out.append(line)
-    joined = "\n".join(out)
-    last_close = joined.rfind("-->")
-    if last_close == -1:
-        return joined
-    parts, pos = [], 0
-    while (start := joined.find("<!--", pos)) != -1 and start + 4 <= last_close:
-        end = joined.find("-->", start + 4)
-        parts.append(joined[pos:start])
-        if joined.find("\n", start, end) != -1:
-            parts.append("\n")
-        pos = end + 3
-    parts.append(joined[pos:])
-    return "".join(parts)
+            start = text.find("<!--", pos, line_end)
+            if start != -1 and start + 4 <= last_close:
+                end = text.find("-->", start + 4)
+                out.append(text[pos:start])
+                if text.find("\n", start, end) != -1:
+                    out.append("\n")
+                pos = end + 3
+                continue
+            out.append(text[pos:line_end + 1])
+        pos = line_end + 1
+    return "".join(out)
 
 
 def _is_header(line: str) -> bool:
@@ -375,8 +380,8 @@ def format_markdown(report: Report) -> str:
         "still applies to every accepted format (reviewers judge non-template layouts directly). "
         "Only `pull_request.body` at this workflow run was checked (`pull_request` triggers "
         "default to `opened`, `synchronize`, and `reopened`, not description edits or comments); "
-        "a newer edit or later `Quality pass:` comment by the PR author satisfies "
-        "`policy/review.md`. See `.github/pull_request_template.md` and "
+        "the snapshot can miss a complete, current `Quality pass:` supplied by the PR author "
+        "in a newer edit or comment. See `.github/pull_request_template.md` and "
         "`scripts/check_quality_pass.py`.",
     ]
     return "\n".join(lines) + "\n"
@@ -397,8 +402,8 @@ def format_notice_line(report: Report) -> str:
         ) if xs]
         detail = "; ".join(parts)
     return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
-            "every accepted format; checked PR description only — a newer edit or author comment "
-            "also satisfies policy/review.md). See the job summary.")
+            "every accepted format; the description snapshot can miss a complete, current "
+            "Quality pass supplied by the author in an edit or comment). See the job summary.")
 
 
 def escape(text: str) -> str:

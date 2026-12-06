@@ -204,6 +204,12 @@ class RecognizedTemplateTests(unittest.TestCase):
         info_bt = "```not`afence\n" + CLEAN_BODY
         self.assertFalse(cqp.check_body(info_bt).needs_notice)
 
+    def test_fence_inside_closed_html_comment(self):
+        for fence in ("```", "~~~", "   ```markdown"):
+            with self.subTest(fence=fence):
+                body = f"<!-- hidden example\n{fence}\n-->\n\n" + CLEAN_BODY
+                self.assertFalse(cqp.check_body(body).needs_notice)
+
 
 class PlaceholderAndStatusTests(unittest.TestCase):
     def test_empty_and_bare_placeholders(self):
@@ -362,7 +368,7 @@ class FormatAdvisoryTests(unittest.TestCase):
         self.assertIn("author-review requirement (`policy/review.md`, `#review-cycle`)", md)
         self.assertIn("still applies to every accepted format", md)
         self.assertIn("pull_request.body", md)
-        self.assertIn("later `Quality pass:` comment by the PR author", md)
+        self.assertIn("complete, current `Quality pass:` supplied by the PR author", md)
         self.assertIn("Non-template `Quality pass` layout detected", notice)
         self.assertIn("policy/review.md applies to every accepted format", notice)
 
@@ -471,7 +477,7 @@ class CliTests(unittest.TestCase):
             self.assertIn("empty/placeholder Q3", out)
             self.assertIn("no leading template status tag on Q5", out)
             self.assertIn("pull_request.body", summ)
-            self.assertIn("later `Quality pass:` comment by the PR author", summ)
+            self.assertIn("complete, current `Quality pass:` supplied by the PR author", summ)
             self.assertIn("still applies to every accepted format", summ)
             self.assertEqual(self._run_event(repo, base, partial, POST_CUTOFF, ["--strict"])[0], 1)
 
