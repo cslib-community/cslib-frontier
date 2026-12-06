@@ -337,9 +337,8 @@ theorem test_native_smallOp_execWithin :
         (smallOpGenProg dQry) ∧
       z.mem 0 = 777 ∧
       (∀ i : Fin 2, z.regs (res i) = WordEncoding.encode (some (0 : ℕ)) i) := by
-  obtain ⟨r, C, frontier, src, res, c, hnw, hfr_ge_all, hsrc, -, hrun⟩ :=
+  obtain ⟨r, C, frontier, src, res, c, hnw, hfr_ge, hsrc, hrun⟩ :=
     exists_emitted_not_readsWidth realizes_smallOpGen
-  have hfr_ge : 16 ≤ frontier.val := Nat.le_trans (Nat.le_add_right _ _) hfr_ge_all
   let k3 : Fin 16 := ⟨3, by decide⟩
   let d1 : Dictionary.State 16 := Function.update (Dictionary.empty 16) k3 (some 0)
   have hval_ins : (Dynamic.spec 16 64 4).valid (Dictionary.empty 16) (.insert k3 0) :=

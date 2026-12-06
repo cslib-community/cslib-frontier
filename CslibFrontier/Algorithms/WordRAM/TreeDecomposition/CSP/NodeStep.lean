@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Join
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.LeafIntro
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -217,6 +216,15 @@ theorem iterNodesProg_realizes :
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode nodeStep_realizes (fun _ _ => by
     unfold nodeStep; dsimp only; rw [memoryCost_bind', memoryCost_read]; omega)
+
+/-- Running `n₁ + n₂` iterations runs `n₁` iterations and then `n₂` more. -/
+private theorem iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ) (n₁ n₂ : ℕ)
+    (a : σ) : iterate body d (n₁ + n₂) a = iterate body d n₁ a >>= iterate body d n₂ := by
+  induction n₁ generalizing a with
+  | zero => rw [Nat.zero_add]; exact (pure_bind a _).symm
+  | succ n₁ ih =>
+    rw [Nat.succ_add]
+    exact (congrArg (body (d, a) >>= ·) (funext ih)).trans (bind_assoc _ _ _).symm
 
 theorem clientState_iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ)
     (n₁ n₂ : ℕ) (a : σ) (s : Memory.State) :

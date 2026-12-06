@@ -114,8 +114,6 @@ word widths `w` and key universes `U`:
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bMinKick_eq`,
   `Cslib.DataStructure.Dictionary.WordRAM.KickTree.le_bMinKick`: characteristic unfolding equation
   and lower bound `26224640 ≤ bMinKick c` for the non-exposed threshold exponent `bMinKick`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.hashTotalBits_le_nMax`: combined payload bit
-  count of all `numHashSeeds c` double-tabulation seeds is at most `n_max` above `kickThreshold c`.
 
 ## References
 
@@ -370,9 +368,7 @@ private theorem seedFactor_le_codeExpKick_sq (c : ℕ) :
     _ ≤ codeExpKick c * codeExpKick c := Nat.mul_le_mul h3 h4
     _ = codeExpKick c ^ 2 := (sq _).symm
 
-/-- Above `kickThreshold c`, the combined payload bit count of all `numHashSeeds c`
-double-tabulation seeds is at most `n_max`. -/
-theorem hashTotalBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+private theorem hashTotalBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     numHashSeeds c *
       (BitPackedDoubleTabulation.topEntries (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) *
         SuccinctWhp.bCharWhp n_max +

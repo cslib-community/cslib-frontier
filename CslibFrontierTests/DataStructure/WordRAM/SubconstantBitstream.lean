@@ -53,15 +53,13 @@ private theorem runNativeShared {δ α : Type} [WordEncoding δ] [WordEncoding �
           memoryState frontier y = (Memory.spec w).clientState s (prog d) ∧
           ∀ i, y.regs (res i) =
             WordEncoding.encode ((Memory.spec w).clientResult s (prog d)) i := by
-  obtain ⟨r, C, frontier, src, res, c, hwidth, hbank, hsrcBank, _, hrun⟩ :=
+  obtain ⟨r, C, frontier, src, res, c, hwidth, hbank, hsrcBank, hrun⟩ :=
     exists_emitted_not_readsWidth hreal
   refine ⟨r, C, frontier, src, res, c, hwidth, fun w d s hfit hwf hsafe hhistory => ?_⟩
-  have hbank_in : WordEncoding.width δ ≤ frontier.val :=
-    Nat.le_trans (Nat.le_add_right _ _) hbank
   let x := mkTestData frontier s.frontier (WordEncoding.encode d) s.mem
   have hstate : memoryState frontier x = s := Memory.State.ext rfl (by
     dsimp only [memoryState, x, mkTestData]
-    rw [dite_eq_right (Nat.not_lt_of_ge hbank_in), ite_eq_left rfl])
+    rw [dite_eq_right (Nat.not_lt_of_ge hbank), ite_eq_left rfl])
   have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
     dsimp only [Function.comp_apply, x, mkTestData]
     rw [dite_eq_left (show (src i).val < WordEncoding.width δ from hsrcBank i ▸ i.isLt)]
