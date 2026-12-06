@@ -2909,6 +2909,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import CslibFrontier.GameTheory.Cooperative.Scarf
 public import CslibFrontier.Probability.HashFamily.Uniform
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Passes
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.FromPrefix
