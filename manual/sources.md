@@ -1185,6 +1185,24 @@ Gabriel Bracha and Sam Toueg.
 *Journal of the ACM* 32(4), 824–840, 1985. https://doi.org/10.1145/4221.214134 . Bibliographic metadata checked via secondary indexes on 2026-11-21 UTC; the full journal text was not inspected, so no numbered section or theorem locator is asserted.
 Cited by [AsyncByzantine/Basic.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Basic.lean), [AsyncByzantine/Impossibility.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Impossibility.lean) and [AsyncByzantine/Bracha.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Bracha.lean) for the asynchronous authenticated Byzantine message-passing model and the `n > 3t` resilience threshold.
 
+<a id="brandstadtdragannicolai97"></a>
+## brandstadtdragannicolai97
+
+Andreas Brandstädt, Feodor F. Dragan and Falk Nicolai.
+“LexBFS-orderings and powers of chordal graphs.”
+*Discrete Mathematics* 171(1–3), 27–42, 1997. https://doi.org/10.1016/S0012-365X(96)00070-2 . [Author-hosted published paper](https://www.cs.kent.edu/~dragan/LBFS-ChG.pdf).
+Read on 2026-12-03: p. 29 (perfect elimination order definition and LexBFS procedure) and pp. 29–30 (property (P₁) and Lemma 2.1(1–2)).
+Independently checked by the external Codex agent `reviewer-codex-edemaine-11227` on 2026-12-05 at `a4824bc`: §2, printed pp. 28–30, including graph assumptions, procedure, (P₁), and Lemma 2.1(1–2).
+[Source-review record](https://github.com/cslib-community/cslib-frontier/pull/11227#pullrequestreview-6204858261) (agent review, not human review or approval of subsequent revisions).
+The Lean search returns visiting order, reversing the paper's numbering from `n` down to `1`; its equal-length Boolean labels record adjacency to every visited vertex with the earliest bit most significant.
+Input order chooses a legal tie.
+`isLexBFSOrder_lexBFS` formalizes the direction in Lemma 2.1(1).
+A distinct input covering the graph supplies the source's full ordering via `lexBFS_perm`; repeated inputs are a separate Lean extension.
+`IsLexBFSOrder` itself requires neither distinctness nor coverage.
+The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and allows ties to be chosen freely; no converse for our deterministic tie rule is claimed.
+The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
+No partition-refinement time or space bound is asserted.
+
 <a id="bregman73"></a>
 ## bregman73
 
@@ -1839,6 +1857,14 @@ A copy of the same manuscript (69 pages, dated August 14, 2003; SHA-256 `ac2250e
 Its printed page is the PDF page minus 3.
 Read there on 2026-11-18: Section 7.1 (key encapsulation mechanisms, with keys of `KEM.KeyLen(λ)` bits), Section 7.1.1 (soundness) and Section 7.1.2, printed pp. 38–39 (the adaptive chosen-ciphertext attack game for a KEM: Stage 1 gives the adversary the public key, Stages 2 and 4 are decryption queries, Stage 3 returns `(K†, ψ*)` with `K⁺` uniform on `ℓ`-bit strings, and `AdvCCA'` = 2 · `AdvCCA`).
 
+<a id="csirmazcsirmaz2025"></a>
+## csirmazcsirmaz2025
+
+E. P. Csirmaz and L. Csirmaz.
+"Information Inequalities for Five Random Variables."
+Preprint arXiv:2512.23316v2, 2025 (v2 dated 3 March 2026). https://arxiv.org/pdf/2512.23316v2 . Checked firsthand on 2026-12-06 UTC against the arXiv:2512.23316v2 PDF (38 pages, 1,614,467 bytes, SHA-256 `9dda45a1169f2edb632cfc6b3cafde42dd4c25089332b554dbe5c682e3cf3cba`): Section 9, Theorem 22, eq. (29) (p. 34, crediting [matus2007](#matus2007), establishing the five-variable infinite family for both `□(a, b; c, d)` and `□(a, c; b, d)` by induction on `k` via conditional independence `(cd, z | ab) = 0` and three polymatroid inequalities).
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFiveExpr`, `matusFiveAltExpr`, `matusFive_ineq_entropic`, `matusFiveAlt_ineq_entropic`, `matusFive_ineq_almostEntropic`, and `matusFiveAlt_ineq_almostEntropic` (whose `Z = B` specialization yields `matusSecond_ineq_entropic` and `matusSecond_ineq_almostEntropic`).
+
 <a id="cslib"></a>
 ## cslib
 
@@ -2112,8 +2138,8 @@ Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) alongsi
 
 Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
 "Non-Shannon Information Inequalities in Four Random Variables."
-Preprint arXiv:1104.3602v1, 2011. https://arxiv.org/pdf/1104.3602v1 . Checked firsthand on 2026-12-06 UTC against the arXiv:1104.3602v1 PDF (39 pages, 451,575 bytes, SHA-256 `0e46a1700e59d99a6dafc6340d87ac85f9709ff91d1d539409f060ba39cd52b3`): Section II, Lemma 2 (Copy Lemma, p. 3, properties C1 and C2, mapped as `(C, A, B, A')_Lean = ((A, B), C, D, R)_DFZ` in `condCopy` and `copyTuple`); Section V, eq. (37) and eq. (40) (p. 8, `s = 2` instances of `matusFirstExpr` and `dfzRule2Expr`); Section IX, eq. (80) (p. 20, quoting [matus2007](#matus2007), Corollary 3, formula (4), matching `matusFirstExpr` under `(A, B, C, D)_DFZ = (C, D, A, B)`) and eq. (82) (p. 21); and Section XI (p. 36, iterating Rule [2] from `0 ≤ I(A; B | C)`, matching `dfzRule2Expr` under `(A, B, C, D)_DFZ = (C, D, A, B)`).
-Matúš's second infinite list (Section IX, eq. (81), p. 21) and non-polyhedrality of `AlmostEntropicCone 4` are not formalized in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean).
+Preprint arXiv:1104.3602v1, 2011. https://arxiv.org/pdf/1104.3602v1 . Checked firsthand on 2026-12-06 UTC against the arXiv:1104.3602v1 PDF (39 pages, 451,575 bytes, SHA-256 `0e46a1700e59d99a6dafc6340d87ac85f9709ff91d1d539409f060ba39cd52b3`): Section II, Lemma 2 (Copy Lemma, p. 3, properties C1 and C2, mapped as `(C, A, B, A')_Lean = ((A, B), C, D, R)_DFZ` in `condCopy` and `copyTuple`); Section V, eq. (37), Theorem 5 eq. (38), and eq. (40) (pp. 8–9, `s = 2` instances of `matusFirstExpr`, `matusSecondExpr` with `C ↔ D`, and `dfzRule2Expr`); Section VI, Theorem 6 eq. (48) (p. 10, `s = 3` instance of `matusSecondExpr` with `C ↔ D`); Section IX, eq. (80) (p. 20, quoting [matus2007](#matus2007), Corollary 3, formula (4), matching `matusFirstExpr` under `(A, B, C, D)_DFZ = (C, D, A, B)`), eq. (81) (p. 21, Matúš's second infinite list, matching `matusSecondExpr` and `matusSecondExpr_eq_classic` under `(A, B, C, D)_DFZ = (C, D, A, B)`), and eq. (82) (p. 21); and Section XI (p. 36, iterating Rule [2] from `0 ≤ I(A; B | C)`, matching `dfzRule2Expr` under `(A, B, C, D)_DFZ = (C, D, A, B)`).
+Non-polyhedrality of `AlmostEntropicCone n` (`n ≥ 4`) is formalized separately in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean).
 
 <a id="dworklynchstockmeyer1988"></a>
 ## dworklynchstockmeyer1988
@@ -4705,8 +4731,8 @@ Cited by [VectorClock/Basic.lean](../CslibFrontier/Computability/Distributed/Vec
 
 František Matúš.
 "Infinitely Many Information Inequalities."
-*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the first infinite family (Corollary 3, formula (4)) and non-polyhedrality of $\overline{\Gamma^*_n}$ ($n \ge 4$) are consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section IX, eq. (80), p. 20, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 2.
-Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFirst_ineq_entropic` and `matusFirst_ineq_almostEntropic`, and in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `exists_polymatroid_not_almostEntropic_of_finset`, `almostEntropicCone_not_polyhedral`, and `entropicRegion_not_polyhedral`.
+*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the first and second infinite four-variable families, the five-variable infinite family, and non-polyhedrality of $\overline{\Gamma^*_n}$ ($n \ge 4$) are consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section IX, eqs. (80)–(81), pp. 20–21, [csirmazcsirmaz2025](#csirmazcsirmaz2025), Section 9, Theorem 22, eq. (29), p. 34, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 2.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFirst_ineq_entropic`, `matusFirst_ineq_almostEntropic`, `matusFive_ineq_entropic`, `matusFiveAlt_ineq_entropic`, `matusFive_ineq_almostEntropic`, `matusFiveAlt_ineq_almostEntropic`, `matusSecond_ineq_entropic`, and `matusSecond_ineq_almostEntropic`, and in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `exists_polymatroid_not_almostEntropic_of_finset`, `almostEntropicCone_not_polyhedral`, and `entropicRegion_not_polyhedral`.
 
 <a id="matuscsirmaz2016"></a>
 ## matuscsirmaz2016
@@ -6147,6 +6173,22 @@ John Rompel.
 Robert W. Rosenthal.
 *A Class of Games Possessing Pure-Strategy Nash Equilibria*.
 International Journal of Game Theory 2(1), 65–67, 1973. https://doi.org/10.1007/BF01737559 . Bibliographic metadata checked on 2026-11-07; the potential-function theorem is attributed as cited in Monderer–Shapley, Theorem 3.1.
+
+<a id="rosetarjanlueker76"></a>
+## rosetarjanlueker76
+
+Donald J. Rose, R. Endre Tarjan and George S. Lueker.
+“Algorithmic Aspects of Vertex Elimination on Graphs.”
+*SIAM Journal on Computing* 5(2), 266–283, 1976. https://doi.org/10.1137/0205021 . [Published journal text](https://www.scribd.com/document/1027266643/Algorithmic-Aspects-of-Vertex-Elimination-on-Graphs).
+Independently read by the external Codex agent `reviewer-codex-edemaine-11227` on 2026-12-05 at `a4824bc`: §1 p. 266 (graph assumptions), Theorem A p. 268 (attributed to Rose and Dirac), §4.2 pp. 275–276 (LEX P and correctness), and the recognition conclusion of §5.2 p. 280.
+[Source-review record](https://github.com/cslib-community/cslib-frontier/pull/11227#pullrequestreview-6204858261) (agent review, not human review or approval of subsequent revisions).
+`isPerfectEliminationOrder_reverse_lexBFS` proves LEX P functional correctness on distinct inputs whose induced graph is chordal; `isChordal_induce_iff` gives recognition.
+Boolean adjacency need agree with the graph only on input pairs.
+Lean returns visiting order and reverses it for elimination; the PEO clique condition is simpliciality in each remaining induced graph.
+The executable finite PEO check requires decidable vertex equality and adjacency.
+`isChordal_iff_exists_isPerfectEliminationOrder` gives Theorem A's complete-order existence equivalence on finite vertex types, with distinctness and coverage explicit.
+Empty and disconnected graphs are included.
+The implementation uses Boolean-list labels and the proof uses the four-point property from [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), rather than the partition-refinement implementation; no time or space bound is claimed.
 
 <a id="roth82"></a>
 ## roth82

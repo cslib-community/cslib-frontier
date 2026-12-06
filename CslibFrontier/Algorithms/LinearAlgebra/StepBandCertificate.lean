@@ -373,7 +373,7 @@ private theorem taylorAux_spec (n : ℕ) (A : List (List ℚ)) (h : ℚ) (c₀ :
       simp
 
 /-- **Soundness of the Taylor computation.** -/
-private theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
+theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
     realOfList n (taylor n A h K c).1 = ∑ j ∈ Finset.range K,
         ((h : ℝ) ^ j / j.factorial) • (realOfRows n n A ^ j *ᵥ realOfList n c) ∧
       realOfList n (taylor n A h K c).2 =
@@ -387,13 +387,15 @@ section Taylor
 
 variable {n m p : ℕ} {G : RatLTI n m p}
 
-/-- The energy seminorm `‖w‖_P`, through a factor `F` of `P`. -/
-private noncomputable abbrev nrm (F : Matrix (Fin n) (Fin n) ℝ) (w : Fin n → ℝ) : ℝ :=
+/-- The energy seminorm `‖w‖_P = ‖F w‖₂`, through a factor `F` of `P` (`wᵀ P w = ‖F w‖₂²`).
+Shared by the step-band, free-response and `L¹` checkers. -/
+noncomputable abbrev energyNorm (F : Matrix (Fin n) (Fin n) ℝ) (w : Fin n → ℝ) : ℝ :=
   ‖WithLp.toLp 2 (F *ᵥ w)‖
 
-private theorem nrm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ) :
-    nrm F (a + b) ≤ nrm F a + nrm F b := by
-  simp only [nrm, mulVec_add, WithLp.toLp_add]
+/-- The triangle inequality for the energy seminorm. -/
+theorem energyNorm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ) :
+    energyNorm F (a + b) ≤ energyNorm F a + energyNorm F b := by
+  simp only [energyNorm, mulVec_add, WithLp.toLp_add]
   exact norm_add_le _ _
 
 private theorem sq_apply_le_dotProduct_self (x : Fin p → ℝ) (i : Fin p) : x i ^ 2 ≤ x ⬝ᵥ x := by
@@ -406,20 +408,29 @@ variable {P : List (List ℚ)} {K : DecayConstants} {τ : ℚ} {F : Matrix (Fin 
   (hI : DecayInequalities G.toSystem (realOfRows n n P) K τ)
 include hF hI
 
-omit hF in
-private theorem posSemidef_lyap :
-    (-(G.toSystem.Aᵀ * realOfRows n n P +
-      realOfRows n n P * G.toSystem.A)).PosSemidef := by
-  have h := hI.decay.add (hI.posSemidef.smul (by
-    have := hI.α_pos; positivity : (0 : ℝ) ≤ 2 * (K.α : ℝ)))
-  convert h using 1
-  abel
-
-private theorem nrm_exp_le (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    nrm F (exp (t • G.toSystem.A) *ᵥ w) ≤ nrm F w := by
-  have h := dotProduct_mulVec_exp_smul_le (posSemidef_lyap hI) w ht
+omit hI in
+/-- The energy seminorm is monotone in the quadratic form: `vᵀ P v ≤ wᵀ P w` gives
+`‖v‖_P ≤ ‖w‖_P`. -/
+theorem energyNorm_le_of_dotProduct_le {v w : Fin n → ℝ}
+    (h : v ⬝ᵥ realOfRows n n P *ᵥ v ≤ w ⬝ᵥ realOfRows n n P *ᵥ w) :
+    energyNorm F v ≤ energyNorm F w := by
   rw [hF, hF] at h
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
+
+omit hI in
+/-- A quadratic bound `g² xᵀ P x ≤ e²` with `g, e ≥ 0` gives `g ‖x‖_P ≤ e`. -/
+theorem mul_energyNorm_le_of_quadForm {x : List ℚ} {g e : ℚ} (hg : 0 ≤ g) (he : 0 ≤ e)
+    (h : g ^ 2 * quadForm n P x ≤ e ^ 2) : (g : ℝ) * energyNorm F (realOfList n x) ≤ e := by
+  have h : ((g ^ 2 * quadForm n P x : ℚ) : ℝ) ≤ ((e ^ 2 : ℚ) : ℝ) := by exact_mod_cast h
+  push_cast at h
+  rw [cast_quadForm, hF, ← mul_pow] at h
+  exact (pow_le_pow_iff_left₀ (mul_nonneg (by exact_mod_cast hg) (norm_nonneg _))
+    (by exact_mod_cast he) two_ne_zero).1 h
+
+/-- The flow does not increase the energy seminorm: `‖exp (t A) w‖_P ≤ ‖w‖_P` for `t ≥ 0`. -/
+theorem energyNorm_exp_le (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
+    energyNorm F (exp (t • G.toSystem.A) *ᵥ w) ≤ energyNorm F w :=
+  energyNorm_le_of_dotProduct_le hF (dotProduct_mulVec_exp_smul_le hI.posSemidef_lyap w ht)
 
 omit hF in
 private theorem out_sq_le {o : Fin p} (w : Fin n → ℝ) :
@@ -440,6 +451,20 @@ theorem abs_output_le_nrm {o : Fin p} {g : ℚ} (hγ : K.γ ≤ g ^ 2) (hg : 0 �
   rw [hF, ← mul_pow, ← sq_abs] at h
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by positivity) two_ne_zero).1 h
 
+omit hI in
+/-- If `2 (xᵀ P x + yᵀ P y) ≤ δ²` and `δ ≥ 0`, the sum of the two energy seminorms is at
+most `δ`. This bounds the first omitted Taylor term and the rounding error together. -/
+theorem add_energyNorm_le_of_quadForm {x y : List ℚ} {δ : ℚ} (hδ : 0 ≤ δ)
+    (h : 2 * (quadForm n P x + quadForm n P y) ≤ δ ^ 2) :
+    ‖WithLp.toLp 2 (F *ᵥ realOfList n x)‖ + ‖WithLp.toLp 2 (F *ᵥ realOfList n y)‖ ≤ δ := by
+  have hc : (2 * ((realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x) +
+      (realOfList n y ⬝ᵥ realOfRows n n P *ᵥ realOfList n y)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
+    rw [← cast_quadForm, ← cast_quadForm]
+    exact_mod_cast h
+  rw [hF, hF] at hc
+  refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
+  nlinarith [sq_nonneg (energyNorm F (realOfList n x) - energyNorm F (realOfList n y))]
+
 /-- **One Taylor step in the energy norm.** Let `P` satisfy the decay inequalities of `G`, with
 `‖w‖_P = ‖F w‖₂`, and let `‖z - c‖_P ≤ r`. For `h ≥ 0`, let `T` be the Taylor sum of order
 `order` of `exp (h A) c` and `q` its first omitted term (`taylor`), both exact, and let
@@ -451,8 +476,8 @@ theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 �
     (hchk : 2 * (quadForm n P (vecLin n 1 (-1) (taylor n G.A h order cq).1 cq') +
       quadForm n P (taylor n G.A h order cq).2) ≤ δ ^ 2) :
     ‖WithLp.toLp 2 (F *ᵥ (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq'))‖ ≤ r + δ := by
-  change nrm F (z - realOfList n cq) ≤ r at hz
-  change nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq') ≤ r + δ
+  change energyNorm F (z - realOfList n cq) ≤ r at hz
+  change energyNorm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq') ≤ r + δ
   obtain ⟨hT, hQ⟩ := realOfList_taylor n G.A h order cq
   have hT : realOfList n (taylor n G.A h order cq).1 = ∑ j ∈ Finset.range order,
       ((h : ℝ) ^ j / j.factorial) • (G.toSystem.A ^ j *ᵥ realOfList n cq) := hT
@@ -471,31 +496,23 @@ theorem taylorStep_nrm_le (order : ℕ) {z : Fin n → ℝ} {h : ℚ} (hh : 0 �
     rw [hd, mulVec_sub]
     abel
   -- the Taylor remainder
-  have hR : nrm F (E *ᵥ realOfList n cq - T) ≤ nrm F Q := by
+  have hR : energyNorm F (E *ᵥ realOfList n cq - T) ≤ energyNorm F Q := by
     have h := dotProduct_mulVec_exp_smul_sub_sum_le hI.posSemidef
-      (posSemidef_lyap hI) (realOfList n cq) order (s := (h : ℝ)) (by positivity)
-    rw [← hQ, hF, hF] at h
+      hI.posSemidef_lyap (realOfList n cq) order (s := (h : ℝ)) (by positivity)
+    rw [← hQ] at h
     rw [hT]
-    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-  -- rounding and remainder together
-  have hsum : nrm F Q + nrm F d ≤ δ := by
-    have hc : (2 * ((d ⬝ᵥ realOfRows n n P *ᵥ d) +
-        (Q ⬝ᵥ realOfRows n n P *ᵥ Q)) : ℝ) ≤ (δ : ℝ) ^ 2 := by
-      rw [← cast_quadForm, ← cast_quadForm]
-      exact_mod_cast hchk
-    rw [hF, hF] at hc
-    refine (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast hδ) two_ne_zero).1 ?_
-    nlinarith [sq_nonneg (nrm F Q - nrm F d)]
-  calc nrm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq')
-      ≤ nrm F (E *ᵥ (z - realOfList n cq)) + (nrm F (E *ᵥ realOfList n cq - T) +
-          nrm F d) := by
-        have h1 := nrm_add_le F (E *ᵥ (z - realOfList n cq))
+    exact energyNorm_le_of_dotProduct_le hF h
+  have hsum : energyNorm F d + energyNorm F Q ≤ δ := add_energyNorm_le_of_quadForm hF hδ hchk
+  calc energyNorm F (exp ((h : ℝ) • G.toSystem.A) *ᵥ z - realOfList n cq')
+      ≤ energyNorm F (E *ᵥ (z - realOfList n cq)) + (energyNorm F (E *ᵥ realOfList n cq - T) +
+          energyNorm F d) := by
+        have h1 := energyNorm_add_le F (E *ᵥ (z - realOfList n cq))
           ((E *ᵥ realOfList n cq - T) + d)
-        have h2 := nrm_add_le F (E *ᵥ realOfList n cq - T) d
+        have h2 := energyNorm_add_le F (E *ᵥ realOfList n cq - T) d
         rw [hsplit]
         linarith
     _ ≤ r + δ := by
-        linarith [nrm_exp_le hF hI (z - realOfList n cq) (t := (h : ℝ)) (by positivity)]
+        linarith [energyNorm_exp_le hF hI (z - realOfList n cq) (t := (h : ℝ)) (by positivity)]
 
 end Taylor
 
@@ -790,10 +807,10 @@ private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (h
 include hγ hg in
 /-- The enclosure of the output at a grid time. -/
 private theorem abs_Yc_sub_le {t : ℝ} {cq : List ℚ} {r : ℚ}
-    (hz : nrm F (zc c G t - realOfList n cq) ≤ r) :
+    (hz : energyNorm F (zc c G t - realOfList n cq) ≤ r) :
     |Yc c G o t - ((c.yinf G o + outDev G o cq : ℚ) : ℝ)| ≤ c.g * r := by
   have h : |(G.toSystem.C *ᵥ (zc c G t - realOfList n cq)) o| ≤
-      c.g * nrm F (zc c G t - realOfList n cq) :=
+      c.g * energyNorm F (zc c G t - realOfList n cq) :=
     abs_output_le_nrm hF hI hγ hg _
   rw [Rat.cast_add, outDev, cast_getD_rowsMulVec]
   simp only [Yc, mulVec_sub, Pi.sub_apply] at h ⊢
@@ -816,12 +833,12 @@ include hF hI hX hγ hg
 /-- One accepted step gives the row's bounds and the enclosure at the next grid time. -/
 private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : ℝ))
     (hstep : c.stepOk G v o b b' q q' = true)
-    (hz : nrm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
+    (hz : energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
     (b.t : ℝ) ≤ b'.t ∧ (∀ t ∈ Icc (b.t : ℝ) b'.t, (b.lo : ℝ) ≤ Yc c G o t ∧ Yc c G o t ≤ b.hi) ∧
-      nrm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
+      energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
   obtain ⟨hh, hδ, hchk, hs, hsl, hl₁, hl₂, hu₁, hu₂⟩ := (stepOk_iff c G v o b b' q q').1 hstep
   have htt : (b.t : ℝ) + ((b'.t - b.t : ℚ) : ℝ) = b'.t := by push_cast; ring
-  have hz' : nrm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
+  have hz' : energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
     have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
     rw [← zc_add, htt] at this
     push_cast at this
@@ -867,30 +884,23 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
 omit hX in
 /-- An accepted last row bounds the response from its time on. -/
 private theorem tail_encl {b : BandRow} {q : GridPoint}
-    (htail : c.tailOk G o b q = true) (hz : nrm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
+    (htail : c.tailOk G o b q = true) (hz : energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
     ∀ t : ℝ, (b.t : ℝ) ≤ t → (b.lo : ℝ) ≤ Yc c G o t ∧ Yc c G o t ≤ b.hi := by
   intro t ht
   simp only [tailOk, tailChecks, List.all_cons, List.all_nil, Check.holds, Comparison.holds,
     Bool.cond_false, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at htail
   obtain ⟨h₁, h₂, h₃, h₄⟩ := htail
   set C₁ := realOfList n q.c
-  have hQ : ((quadForm n c.decay.P q.c : ℚ) : ℝ) = nrm F C₁ ^ 2 := by
-    rw [cast_quadForm, hF]
   have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
   have hgc : ∀ e : ℚ, 0 ≤ e → c.g ^ 2 * quadForm n c.decay.P q.c ≤ e ^ 2 →
-      (c.g : ℝ) * nrm F C₁ ≤ e := fun e he h => by
-    have h : ((c.g ^ 2 * quadForm n c.decay.P q.c : ℚ) : ℝ) ≤ ((e ^ 2 : ℚ) : ℝ) := by
-      exact_mod_cast h
-    push_cast at h
-    rw [hQ, ← mul_pow] at h
-    exact (pow_le_pow_iff_left₀ (by positivity) (by exact_mod_cast he) two_ne_zero).1 h
+      (c.g : ℝ) * energyNorm F C₁ ≤ e := fun _ he h => mul_energyNorm_le_of_quadForm hF hg he h
   have hzt : zc c G t = exp ((t - b.t) • G.toSystem.A) *ᵥ zc c G b.t := by
     rw [← zc_add]; congr 1; ring
-  have hn : nrm F (zc c G t) ≤ q.r + nrm F C₁ := by
+  have hn : energyNorm F (zc c G t) ≤ q.r + energyNorm F C₁ := by
     rw [hzt]
-    refine (nrm_exp_le hF hI _ (by linarith)).trans ?_
-    calc nrm F (zc c G b.t) = nrm F ((zc c G b.t - C₁) + C₁) := by rw [sub_add_cancel]
-      _ ≤ _ := (nrm_add_le F _ _).trans (by linarith)
+    refine (energyNorm_exp_le hF hI _ (by linarith)).trans ?_
+    calc energyNorm F (zc c G b.t) = energyNorm F ((zc c G b.t - C₁) + C₁) := by rw [sub_add_cancel]
+      _ ≤ _ := (energyNorm_add_le F _ _).trans (by linarith)
   have hout := (abs_output_le_nrm hF hI (o := o) hγ hg (zc c G t)).trans
     (mul_le_mul_of_nonneg_left hn hg')
   have e₁ := hgc _ h₁ h₃
@@ -903,7 +913,7 @@ private theorem tail_encl {b : BandRow} {q : GridPoint}
 /-- The induction along the rows. -/
 private theorem rows_encl : ∀ {rows : List BandRow} {pts : List GridPoint} {b : BandRow}
     {q : GridPoint}, rows.head? = some b → pts.head? = some q → c.rowsOk G v o rows pts = true →
-    0 ≤ (b.t : ℝ) → nrm F (zc c G b.t - realOfList n q.c) ≤ q.r →
+    0 ≤ (b.t : ℝ) → energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r →
     StepBand.EnclosesRows (Yc c G o) rows := by
   intro rows
   induction rows with
@@ -972,8 +982,8 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
       simp only [headOk, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hhead
       obtain ⟨⟨hb0, hc⟩, hr⟩ := hhead
       have hc := eq_neg_of_sumIsZero hc
-      have h0 : nrm F (zc c G b.t - realOfList n q.c) ≤ q.r := by
-        simp [zc, hb0, hc, nrm, hr]
+      have h0 : energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r := by
+        simp [zc, hb0, hc, energyNorm, hr]
       refine ⟨by simp [hb, hb0], ?_⟩
       rw [hb]
       refine StepBand.enclosesRows_congr (t₀ := 0) (fun t ht => ?_) rfl (by simp [hb0])
@@ -1008,19 +1018,43 @@ omitted term over the common denominator `M = K! eᴷ D` (`taylorZ`, `taylorZ_sp
 forms (`tayOkZ`, `tayOkZ_sound`). The row computations are those of `RowMatrix.lean` at `ℤ`:
 `rowsMulVec`, `quadForm`, `zLin`, and the scalings `ratOfZ`, `ratRowsOfZ`. -/
 
+/-- The integer Taylor sum and first omitted term, with optional observations of the terms. -/
+structure TaylorOut where
+  /-- The integer Taylor sum. -/
+  sum : List ℤ
+  /-- The integer first omitted term. -/
+  term : List ℤ
+  /-- The observations of the included terms, in order, or empty when no observer is supplied. -/
+  outs : List ℤ
+
 /-- The integer Taylor recurrence from index `j`: `K` more steps of `u ↦ ĥ (Â u)` and
-`σ ↦ (j + 1) e (σ + u)`. -/
-@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) :
-    ℕ → ℕ → List ℤ → List ℤ → List ℤ × List ℤ
-  | _, 0, u, σ => (σ, u)
-  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
-      (zLin ((j + 1) * e) ((j + 1) * e) σ u)
+`σ ↦ (j + 1) e (σ + u)`. When supplied, `observe` records one integer for each included term. -/
+@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ)
+    (observe : Option (List ℤ → ℤ)) : ℕ → ℕ → List ℤ → List ℤ → TaylorOut
+  | _, 0, u, σ => ⟨σ, u, []⟩
+  | j, K + 1, u, σ =>
+    let nextTerm := (rowsMulVec n n A u).map (hn * ·)
+    let nextSum := zLin ((j + 1) * e) ((j + 1) * e) σ u
+    match observe with
+    | none => taylorZAux n A e hn none (j + 1) K nextTerm nextSum
+    | some output =>
+      let r := taylorZAux n A e hn (some output) (j + 1) K nextTerm nextSum
+      { r with outs := output u :: r.outs }
+
+/-- Observing the included terms preserves the sum and the first omitted term. -/
+theorem taylorZAux_sum_term (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (output : List ℤ → ℤ) :
+    ∀ (K j : ℕ) (u σ : List ℤ),
+      (taylorZAux n A e hn (some output) j K u σ).sum = (taylorZAux n A e hn none j K u σ).sum ∧
+      (taylorZAux n A e hn (some output) j K u σ).term = (taylorZAux n A e hn none j K u σ).term
+  | 0, _, _, _ => ⟨rfl, rfl⟩
+  | K + 1, j, _, _ => taylorZAux_sum_term n A e hn output K (j + 1) _ _
 
 /-- The integer Taylor sum and first omitted term of order `K` at the integer center `c`, both
 over the common denominator `K! eᴷ D` when `c` is over `D` (`taylorZ_spec`). -/
 @[expose] def taylorZ (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (K : ℕ) (c : List ℤ) :
     List ℤ × List ℤ :=
-  taylorZAux n A e hn 0 K c []
+  let r := taylorZAux n A e hn none 0 K c []
+  (r.sum, r.term)
 
 /-- **The integer Taylor recurrence.** If `ĥ Z = h E A` on real vectors (`Z` the integer
 matrix, `A` the real one), the invariant `u = j! Eʲ D (hʲ / j!) Aʲ c` and
@@ -1032,10 +1066,10 @@ private theorem taylorZAux_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A :
       realOfZ n u = (j.factorial * (e : ℝ) ^ j * D) • ((h ^ j / j.factorial) • (Aq ^ j *ᵥ c)) →
       realOfZ n σ = (j.factorial * (e : ℝ) ^ j * D) •
         ∑ i ∈ Finset.range j, (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) →
-      realOfZ n (taylorZAux n A e hn j K u σ).1 =
+      realOfZ n (taylorZAux n A e hn none j K u σ).sum =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ∑ i ∈ Finset.range (j + K), (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) ∧
-        realOfZ n (taylorZAux n A e hn j K u σ).2 =
+        realOfZ n (taylorZAux n A e hn none j K u σ).term =
           ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
             ((h ^ (j + K) / (j + K).factorial) • (Aq ^ (j + K) *ᵥ c))
   | 0, j, u, σ, hu, hs => by simpa [taylorZAux] using ⟨hs, hu⟩
@@ -1070,6 +1104,29 @@ theorem taylorZ_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A : List (List
     funext i; simp)
   simpa [taylorZ] using this
 
+/-- **The scaled step.** For `A = Â / a` and a rational step `h = ĥ / d` (`h.num / h.den`), the
+integer step `ĥ Â` is `h e A` with `e = a d`: the hypothesis of `taylorZ_spec` for these data. -/
+theorem num_smul_realOfZRows_mulVec {n a : ℕ} {A : List (List ℤ)} (ha : 0 < a) (h : ℚ)
+    (w : Fin n → ℝ) : (h.num : ℝ) • (realOfZRows n A *ᵥ w) =
+      ((h : ℝ) * ((a * h.den : ℤ) : ℝ)) • (realOfRows n n (ratRowsOfZ a A) *ᵥ w) := by
+  have ha' : (a : ℝ) ≠ 0 := by positivity
+  have hn : (h.num : ℝ) = (h : ℝ) * h.den := by
+    have hd : (h.den : ℝ) ≠ 0 := by positivity
+    rw [Rat.cast_def]
+    field_simp
+  rw [realOfRows_ratRowsOfZ n a A, smul_mulVec, smul_smul, hn]
+  congr 1
+  push_cast
+  field_simp
+
+/-- Checks the squared Taylor remainder and rounding error using a precomputed integer
+Taylor sum and omitted term over `M`, and a next center `c'` over `D'`. -/
+@[expose] def tayResidualOkZ (n : ℕ) (P : List (List ℤ)) (p : ℕ) (M : ℤ)
+    (sum term c' : List ℤ) (D' : ℕ) (δ : ℚ) : Bool :=
+  let dz := zLin D' (-M) sum c'
+  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P term : ℤ) : ℚ) * D' ^ 2) ≤
+    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+
 /-- The integer form of the Taylor check of `StepBandCert.stepOk`, for `A = Â / a`,
 `P = P̂ / p`, the step `h = ĥ / d` (`h.num / h.den`) and centers `c = ĉ / D`, `c' = ĉ' / D'`:
 with `e = a d` and `M = K! eᴷ D`, the deviation `M D' (T - c') = D' σ - M ĉ'` and the omitted
@@ -1080,9 +1137,7 @@ multiplied by `p M² D'²`. -/
   let e : ℤ := a * h.den
   let tz := taylorZ n A e h.num K c
   let M : ℤ := K.factorial * e ^ K * D
-  let dz := zLin D' (-M) tz.1 c'
-  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) ≤
-    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+  tayResidualOkZ n P p M tz.1 tz.2 c' D' δ
 
 /-- **Soundness of the integer Taylor check**: an accepted `tayOkZ` gives the Taylor check of
 `StepBandCert.stepOk` for the rational data it scales. -/
@@ -1092,7 +1147,7 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
     2 * (quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
         (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c')) +
       quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2) ≤ δ ^ 2 := by
-  simp only [tayOkZ, decide_eq_true_eq] at hchk
+  simp only [tayOkZ, tayResidualOkZ, decide_eq_true_eq] at hchk
   set e : ℤ := a * h.den with he
   set M : ℤ := K.factorial * e ^ K * D with hM
   set tz := taylorZ n A e h.num K c
@@ -1102,18 +1157,7 @@ theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {
   have hD0 : (D : ℝ) ≠ 0 := by positivity
   have hD'0 : (D' : ℝ) ≠ 0 := by positivity
   have hp0 : (0 : ℝ) < p := by exact_mod_cast hp
-  have hZA : ∀ w : Fin n → ℝ, (h.num : ℝ) • (realOfZRows n A *ᵥ w) =
-      ((h : ℝ) * (e : ℝ)) • (Aq *ᵥ w) := by
-    intro w
-    have hn : (h.num : ℝ) = (h : ℝ) * h.den := by
-      have hd : (h.den : ℝ) ≠ 0 := by positivity
-      rw [Rat.cast_def]
-      field_simp
-    rw [show Aq = ((a : ℝ)⁻¹) • realOfZRows n A from realOfRows_ratRowsOfZ n a A, smul_mulVec,
-      smul_smul, hn, he]
-    congr 1
-    push_cast
-    field_simp
+  have hZA := num_smul_realOfZRows_mulVec (n := n) (A := A) ha h
   have hc : realOfZ n c = (D : ℝ) • cq := by
     rw [show cq = _ from realOfList_ratOfZ n D c, smul_smul, mul_inv_cancel₀ hD0, one_smul]
   obtain ⟨hT, hQ⟩ := taylorZ_spec n Aq A e h.num h D cq c K hZA hc
@@ -1202,10 +1246,14 @@ structure GridPointZ where
 
 variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o : Fin p)
 
-/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
-@[expose] def IntData.ok (z : IntData) : Bool :=
+/-- Whether `z` scales the state matrix of `G` and an energy matrix `P`: `a, p > 0`,
+`G.A = Â / a` and `P = P̂ / p`. The step-band and `L¹` checkers share this guard. -/
+@[expose] def IntData.scales (z : IntData) (P : List (List ℚ)) : Bool :=
   decide (0 < z.a) && decide (0 < z.p) && decide (G.A = ratRowsOfZ z.a z.A) &&
-    decide (c.decay.P = ratRowsOfZ z.p z.P)
+    decide (P = ratRowsOfZ z.p z.P)
+
+/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
+@[expose] def IntData.ok (z : IntData) : Bool := z.scales G c.decay.P
 
 /-- `StepBandCert.stepOk` with the Taylor check in integer arithmetic (`tayOkZ`). -/
 @[expose] def stepOkZ (z : IntData) (b b' : BandRow) (q q' : GridPointZ) : Bool :=
@@ -1229,12 +1277,17 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
 
 variable {c G v o}
 
+/-- What an accepted `IntData.scales` gives. -/
+theorem IntData.scales_spec {z : IntData} {P : List (List ℚ)} (hz : z.scales G P = true) :
+    0 < z.a ∧ 0 < z.p ∧ G.A = ratRowsOfZ z.a z.A ∧ P = ratRowsOfZ z.p z.P := by
+  simp only [IntData.scales, Bool.and_eq_true, decide_eq_true_eq] at hz
+  exact ⟨hz.1.1.1, hz.1.1.2, hz.1.2, hz.2⟩
+
 /-- **An accepted integer step is an accepted step.** -/
 theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
     {q q' : GridPointZ} (h : c.stepOkZ G v o z b b' q q' = true) :
     c.stepOk G v o b b' q.toGridPoint q'.toGridPoint = true := by
-  simp only [IntData.ok, Bool.and_eq_true, decide_eq_true_eq] at hz
-  obtain ⟨⟨⟨ha, hp⟩, hA⟩, hP⟩ := hz
+  obtain ⟨ha, hp, hA, hP⟩ := IntData.scales_spec hz
   simp only [stepOkZ, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hD⟩, hD'⟩, ht⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := h
   rw [stepOk_iff]

@@ -9,7 +9,7 @@ module
 
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijn
 
-/-! Boundary checks for wrapped de Bruijn clock selection and vertex packing. -/
+/-! Boundary checks for wrapped de Bruijn clock selection, vertex packing and affine shifts. -/
 
 open Cslib.PCP
 
@@ -17,7 +17,32 @@ open Cslib.PCP
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnClockCode 0 == 3 && wrappedDeBruijnClockCode 3 == 7
 
+-- A four-vertex packed domain needs a degree-three target, even at a power-of-two count.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnTargetCode 0 == 0 && wrappedDeBruijnTargetCode 4 == 11
+
 -- In the four-layer clock, X² reduces to X + 1. The same payload follows both layer words.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&
   wrappedDeBruijnVertexWord [true, true] 3 [false, true] == [true, true, false, true]
+
+-- The second bit alone selects the modulus. All four bits exercise the two cancellations.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] ==
+    [true, true, true, false, false, false] &&
+  wrappedDeBruijnShiftWord [true, true] 2 [true, true, true, true] ==
+  [false, true, false, false, false, true]
+
+-- The high layer and last payload bits differ on both the interior and wrap transitions.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnCorrectionBits 2 3 2 [false, true, true, false] true ==
+    [false, true, true, false] &&
+  wrappedDeBruijnCorrectionBits 2 3 3 [true, true, false, false] true ==
+    [true, true, true, false]
+
+-- The packed successor agrees on an ordinary transition and on the transition to layer zero.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnNeighborWord [true, true] 3 2 [false, true, true, false] true ==
+    [true, true, true, true] &&
+  wrappedDeBruijnNeighborWord [true, true] 3 3 [true, true, false, true] false ==
+    [false, false, true, false]
