@@ -62,7 +62,7 @@ contains the starting index. -/
 theorem mem_downChain_iff {m i : ℕ} (hi : 0 < i) :
     i ∈ downChain m ↔ i ≤ m ∧ m < i + lowbit i := by
   induction m using Nat.strong_induction_on with
-  | h m ih =>
+  | ind m ih =>
     by_cases hm : 0 < m
     · rw [downChain, dif_pos hm, List.mem_cons,
         ih _ (Nat.sub_lt hm (lowbit_pos hm))]
@@ -138,7 +138,7 @@ private theorem prefixCache_correct {t : FenwickTree G} {s : List G}
         (prefixCache t.tree m).lookup i = (s.take i).prod := by
   revert hm
   induction m using Nat.strong_induction_on with
-  | h m ih =>
+  | ind m ih =>
     intro hm
     by_cases hm0 : m = 0
     · subst m
@@ -174,7 +174,7 @@ private theorem prefixCache_correct {t : FenwickTree G} {s : List G}
 
 /-- The ordered product of the first `len` represented elements. Oversized queries are clamped
 to the array length. -/
-@[expose] def prefixProduct (t : FenwickTree G) (len : ℕ) : G :=
+def prefixProduct (t : FenwickTree G) (len : ℕ) : G :=
   (prefixCache t.tree (min len t.tree.size)).value
 
 /-- The cached downward traversal returns the represented prefix product in its original order. -/
@@ -235,7 +235,8 @@ private theorem applyConjugates_getElem (lookup : ℕ → G) (correction : G) :
         (lookup (m - lowbit m))⁻¹ * correction * lookup (m - lowbit m) * value)
       (List.nodup_cons.mp hn).2
       (fun q hq => hp q (List.mem_cons_of_mem m hq)) idx hi (by simpa using hs)
-    rw [applyConjugates, hrec]
+    simp only [applyConjugates]
+    rw [hrec]
     simp only [Array.getElem_modify]
     by_cases heq : idx = m
     · subst m
@@ -247,7 +248,7 @@ private theorem applyConjugates_getElem (lookup : ℕ → G) (correction : G) :
 /-- Replace one represented element. A cached prefix query and the next node determine the
 common prefix correction; every ancestor is then changed by its cached conjugate. Out-of-range
 replacements leave the array unchanged. -/
-@[expose] def replaceProduct (t : FenwickTree G) (position : ℕ) (value : G) : FenwickTree G :=
+def replaceProduct (t : FenwickTree G) (position : ℕ) (value : G) : FenwickTree G :=
   if hp : position < t.tree.size then
     let cache := prefixCache t.tree position
     let nextPrefix := cache.lookup (position + 1 - lowbit (position + 1)) * t.tree[position]'hp
