@@ -31,6 +31,9 @@ checks two rational enclosures of the decibel levels, `10 ^ (r / 10) ≤ 1 + e2`
 `P / Q` with `deg P ≤ n` and `deg Q ≤ n` satisfies `spec`. A minimum-order claim for a concrete
 specification is then one `decide +kernel` call; a certificate that is not tight enough makes the
 checker return `false`, which proves nothing. An untrusted script chooses the certificate.
+Completeness (a certificate exists for every `n` below the sharp bound) is a later item of
+milestone 6 and is not claimed here; since `Complex.landenCertOk` compares `piUpper` with
+`3.141593`, it can hold only up to a relative margin of about `2.2 · 10 ^ (-7)`.
 
 This is the "generic minimum-order checker" of #10482, milestone 6. A bound on the number of
 reactive elements of a circuit needs, besides this checker, the bound of the degree of a
