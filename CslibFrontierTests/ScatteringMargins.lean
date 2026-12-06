@@ -29,6 +29,10 @@ order, `S₁₁ S₁₂ / S₂₁ S₂₂`. Every verdict is a `decide +kernel` 
   `0.6 ∠ 30°` and `0.8 ∠ 120°`, which is exactly unitary. Passivity (`g = 1`) is on the
   boundary and stays `undecided`; `‖S v‖ ≤ 1.001 ‖v‖` and `‖S v‖ ≥ 0.999 ‖v‖` both pass, so the
   point is lossless within `0.1 %`. `S₂₁` is written as `0.8 ∠ -240°`, the same value as `S₁₂`.
+* `asymDisks`: the asymmetric center `C = [[1, 1], [0, 0]]` with radius `0`, at the boundary of
+  the two-port closed form (`H = 1 - Cᴴ C` has zero diagonal). With `‖v‖² = 5/4`, the candidate
+  `(1/2, 1)` has `‖C v‖² = 9/4` and refutes `g = 1`, while `(-1/2, 1)` has `‖C v‖² = 1/4` and would
+  not; the oracle returns the first. Reciprocity at `ε = 0` fails for the pair `(0, 1)`.
 -/
 
 set_option linter.privateModule false
@@ -36,6 +40,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ScatteringMargins
 
 open Cslib.Electrical Complex Matrix
+open Cslib.LinearAlgebra (toComplex gaussVec)
 
 /-- The exact `DB` meaning of a value pair. -/
 noncomputable def dbValue (e : ℚ × ℚ) : ℂ :=
@@ -82,14 +87,14 @@ example : |Real.cos ((60 : ℚ) * Real.pi / 180) - 1 / 2| ≤ 1 / 10 ^ 19 := by
 /-- `10^{-6.0206/20} = 1/2` within `10⁻⁵`. -/
 example : |(10 : ℝ) ^ (((-60206 / 10000 : ℚ) : ℝ) / 20) - 1 / 2| ≤ 1 / 10 ^ 5 := by
   have h := dbMagnitude_mem Precision.default (-60206 / 10000)
-  have hc : 1 / 2 - 1 / 10 ^ 5 ≤ (dbMagnitude Precision.default (-60206 / 10000)).1 ∧
-      (dbMagnitude Precision.default (-60206 / 10000)).2 ≤ 1 / 2 + 1 / 10 ^ 5 := by
+  have hc : 1 / 2 - 1 / 10 ^ 5 ≤ (dbMagnitude Precision.default (-60206 / 10000)).lo ∧
+      (dbMagnitude Precision.default (-60206 / 10000)).hi ≤ 1 / 2 + 1 / 10 ^ 5 := by
     decide +kernel
-  have h1 : (1 / 2 - 1 / 10 ^ 5 : ℝ) ≤ (dbMagnitude Precision.default (-60206 / 10000)).1 := by
+  have h1 : (1 / 2 - 1 / 10 ^ 5 : ℝ) ≤ (dbMagnitude Precision.default (-60206 / 10000)).lo := by
     have := (Rat.cast_le (K := ℝ)).2 hc.1
     push_cast at this
     exact this
-  have h2 : ((dbMagnitude Precision.default (-60206 / 10000)).2 : ℝ) ≤ 1 / 2 + 1 / 10 ^ 5 := by
+  have h2 : ((dbMagnitude Precision.default (-60206 / 10000)).hi : ℝ) ≤ 1 / 2 + 1 / 10 ^ 5 := by
     have := (Rat.cast_le (K := ℝ)).2 hc.2
     push_cast at this
     exact this
@@ -136,7 +141,7 @@ example (i j : Fin 2) :
   norm_sub_le_of_reciprocityReport_eq_nil (by norm_num) (dbDisks_contains _ _) pad_reciprocal i j
 
 /-- Exact reciprocity is undecided at any precision: the disks have positive radius. -/
-example : reciprocityReport 0 (dbDisks .default padPoint) = [(0, 1, .undecided)] := by
+example : reciprocityReport 0 (dbDisks .default padPoint) = [⟨0, 1, .undecided⟩] := by
   decide +kernel
 
 /-! ### The skirt fails -/
@@ -146,9 +151,9 @@ theorem skirt_fail :
   decide +kernel
 
 /-- The exact skirt point amplifies the vector `(1, 0)`. -/
-example : (1 : ℚ) * ‖WithLp.toLp 2 (⇑Cslib.LinearAlgebra.toComplex ∘ gaussVecOf (n := 2) [1, 0])‖ <
+example : (1 : ℚ) * ‖WithLp.toLp 2 (⇑toComplex ∘ gaussVec (n := 2) [1, 0])‖ <
     ‖WithLp.toLp 2 (skirtPoint.map dbValue *ᵥ
-      (⇑Cslib.LinearAlgebra.toComplex ∘ gaussVecOf (n := 2) [1, 0]))‖ :=
+      (⇑toComplex ∘ gaussVec (n := 2) [1, 0]))‖ :=
   lt_norm_mulVec_of_gainLeMargin (dbDisks_contains _ _) skirt_fail
 
 /-! ### A narrow failure: decided at the default precision, not at a coarse one -/
@@ -191,5 +196,48 @@ example : reciprocityReport (1 / 10 ^ 15) (maDisks .default losslessPoint) = [] 
 example : gainLeMargin GainOracle.onePort 1 (!![dbDisk .default (-1 / 10) 170]) = .pass ∧
     gainLeMargin GainOracle.onePort 1 (!![dbDisk .default (1 / 10) 170]) = .fail [1] := by
   decide +kernel
+
+/-! ### An asymmetric matrix at the zero-diagonal boundary -/
+
+/-- The center `[[1, 1], [0, 0]]`, with radius `0`. -/
+def asymDisks : Matrix (Fin 2) (Fin 2) RatDisk :=
+  !![⟨1, 0⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨0, 0⟩]
+
+/-- The exact matrix of `asymDisks`. -/
+noncomputable def asymMatrix : Matrix (Fin 2) (Fin 2) ℂ :=
+  (asymDisks.map RatDisk.center).map toComplex
+
+theorem asymDisks_contains : ∀ i j, (asymDisks i j).Contains (asymMatrix i j) := by
+  intro i j
+  simp [RatDisk.Contains, asymMatrix]
+
+/-- The two candidates against `g = 1`: `(1/2, 1)` gives `9/4 > 5/4`, `(-1/2, 1)` gives `1/4`. -/
+example :
+    let C := asymDisks.map RatDisk.center
+    let v₁ : List (QuadraticAlgebra ℚ (-1) 0) := [⟨1 / 2, 0⟩, 1]
+    let v₂ : List (QuadraticAlgebra ℚ (-1) 0) := [⟨-1 / 2, 0⟩, 1]
+    gaussNormSq (gaussVec (n := 2) v₁) = 5 / 4 ∧
+      gaussNormSq (C *ᵥ gaussVec (n := 2) v₁) = 9 / 4 ∧
+      gaussNormSq (gaussVec (n := 2) v₂) = 5 / 4 ∧
+      gaussNormSq (C *ᵥ gaussVec (n := 2) v₂) = 1 / 4 := by
+  decide +kernel
+
+theorem asym_fail : gainLeMargin GainOracle.twoPort 1 asymDisks = .fail [⟨1 / 2, 0⟩, 1] := by
+  decide +kernel
+
+/-- The exact matrix amplifies `(1/2, 1)`. -/
+example : (1 : ℚ) * ‖WithLp.toLp 2 (⇑toComplex ∘
+      gaussVec (n := 2) [⟨1 / 2, 0⟩, 1])‖ <
+    ‖WithLp.toLp 2 (asymMatrix *ᵥ (⇑toComplex ∘
+      gaussVec (n := 2) [⟨1 / 2, 0⟩, 1]))‖ :=
+  lt_norm_mulVec_of_gainLeMargin asymDisks_contains asym_fail
+
+theorem asym_beyond : reciprocityPair 0 asymDisks 0 1 = .beyond := by
+  decide +kernel
+
+/-- The exact matrix is not reciprocal: `0 < ‖S₁₂ - S₂₁‖`, from the entries `(0, 1)` and `(1, 0)`
+only. -/
+example : ((0 : ℚ) : ℝ) < ‖asymMatrix 0 1 - asymMatrix 1 0‖ :=
+  lt_norm_sub_of_reciprocityPair (asymDisks_contains 0 1) (asymDisks_contains 1 0) asym_beyond
 
 end CslibFrontierTests.ScatteringMargins
