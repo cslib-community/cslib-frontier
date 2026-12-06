@@ -29,33 +29,24 @@ namespace CslibFrontierTests.Crypto.MPCOTPrecomputation
 open Cslib
 open Cslib.Crypto.Protocols.MPC
 
-def sampleM7 : Fin 2 → Bool → ZMod 7
+private def sampleM7 : Fin 2 → Bool → ZMod 7
   | ⟨0, _⟩, bit => if bit then 5 else 2
   | ⟨1, _⟩, bit => if bit then 6 else 1
 
-def sampleR7 : Fin 2 → Bool → ZMod 7
+private def sampleR7 : Fin 2 → Bool → ZMod 7
   | ⟨0, _⟩, bit => if bit then 4 else 3
   | ⟨1, _⟩, bit => if bit then 2 else 5
 
-def sampleC7 : Fin 2 → Bool := fun j => decide (j = 0)
+private def sampleC7 : Fin 2 → Bool := fun j => decide (j = 0)
 
-def sampleB7 : Fin 2 → Bool := fun _ => true
-
-/-- Concrete algebraic recovery and output values for `otPrecompRecover` over `ZMod 7` (`k = 2`). -/
-theorem otPrecomp_zmod7_correct :
-    let u := otPrecompMaskPayload sampleM7 sampleR7 (otPrecompMaskChoice sampleC7 sampleB7)
-    let rb : Fin 2 → ZMod 7 := fun j => sampleR7 j (sampleB7 j)
-    otPrecompRecover u sampleC7 rb = (fun j => sampleM7 j (sampleC7 j)) ∧
-      otPrecompRecover u sampleC7 rb 0 = (5 : ZMod 7) ∧
-      otPrecompRecover u sampleC7 rb 1 = (1 : ZMod 7) := by
-  decide
+private def sampleB7 : Fin 2 → Bool := fun _ => true
 
 /-- Dealer-coupling boundary witness via `eval_randomOTWorld`: `randomOTWorld 2 (ZMod 7)` places
 `randomOTAnswer sampleR7 sampleB7` in its support with distinct sender pads per coordinate
 (`3 ≠ 4` at `0` and `5 ≠ 2` at `1`), and any world answer agreeing on slot `0` and slot `1`'s
 choice bits `(b, _)` must carry the selected receiver pads `(4, 2)` rather than the unchosen
 pads, yielding outputs `5` and `1` through `otPrecompRecover`. -/
-theorem randomOTWorld_zmod7_coupling :
+private theorem randomOTWorld_zmod7_coupling :
     let w := ProbComp.eval (randomOTWorld 2 (ZMod 7) () (fun _ => ()))
     randomOTAnswer sampleR7 sampleB7 ∈ w.support ∧
       ∀ ans ∈ w.support, ans 0 = sampleR7 → (ans 1).fst = sampleB7 →
@@ -67,7 +58,7 @@ theorem randomOTWorld_zmod7_coupling :
             otPrecompRecover u sampleC7 (ans 1).snd 1 = (1 : ZMod 7) := by
   intro w
   dsimp only [w]
-  rw [eval_randomOTWorld]
+  rw [eval_randomOTWorld, randomOTDist]
   refine ⟨?_, ?_⟩
   · rw [PMF.mem_support_map_iff]
     exact ⟨(sampleR7, sampleB7), Cslib.Probability.PMF.mem_support_uniformOfFintype _, rfl⟩
@@ -90,7 +81,7 @@ theorem randomOTWorld_zmod7_coupling :
 
 /-- Boundary witness: changing the selected receiver pad breaks `otPrecompRecover`, returning `2`
 instead of `5` when zeroed (`0`) and `6` instead of `5` when replaced by the unchosen pad (`3`). -/
-theorem otPrecomp_wrong_pad_boundary :
+private theorem otPrecomp_wrong_pad_boundary :
     let u := otPrecompMaskPayload sampleM7 sampleR7 (otPrecompMaskChoice sampleC7 sampleB7)
     otPrecompRecover u sampleC7 (fun _ => 0) 0 = (2 : ZMod 7) ∧
       otPrecompRecover u sampleC7 (fun _ => 0) 0 ≠ sampleM7 0 (sampleC7 0) ∧

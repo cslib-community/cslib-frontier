@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
+public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -18,13 +19,13 @@ import CslibFrontier.Probability.PMF.Uniform
 This module formalizes the static semi-honest batched 1-out-of-2 oblivious transfer construction
 from ideal Random-OT over any finite additive group `R` (`[AddGroup R]`), realizing
 `batchOTFunctionality` (from `CslibFrontier.Crypto.Protocols.MPC.BatchOT`, [Goldreich2004],
-Section 7.3.2, Eq. 7.20, p. 640) via one inputless call to an ideal Random-OT correlation
+Section 7.3.2, Eq. 7.20, p. 640) via one inputless call to the shared ideal Random-OT
+correlation `randomOTSpec k R` / `randomOTWorld k R` (`CslibFrontier.Crypto.Protocols.MPC.RandomOT`)
 followed by two online messages:
 
-1. **Ideal Random Oblivious Transfer (`randomOTSpec`, `randomOTAnswer`, `randomOTWorld`,
-   `eval_randomOTWorld`):** samples independent uniform sender pairs `r : Fin k → Bool → R` and
-   receiver choice bits `b : Fin k → Bool`, giving `r` to slot `0` and `(b, fun j => r j (b j))`
-   to slot `1`, with public joint world evaluation equation `eval_randomOTWorld`.
+1. **Shared Ideal Random-OT (`randomOTSpec`, `randomOTAnswer`, `randomOTWorld`,
+   `eval_randomOTWorld`):** imported from `CslibFrontier.Crypto.Protocols.MPC.RandomOT`, giving
+   sender pairs `r : Fin k → Bool → R` to slot `0` and `(b, fun j => r j (b j))` to slot `1`.
 2. **Static Semi-Honest Protocol (`otPrecompSchedule`, `otPrecompProtocol`, `otPrecompSim`,
    `perfectSemiHonestPrivate_otPrecomp`):** adapts the bit masking equations of Donald Beaver
    ("Precomputing Oblivious Transfer", CRYPTO '95, Section 3.2, Fig. 3, p. 104, LNCS 963,
@@ -46,9 +47,6 @@ differing from computational security in [Goldreich2004], Definitions 7.2.1 and 
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.randomOTSpec`, `Cslib.Crypto.Protocols.MPC.randomOTAnswer`,
-  `Cslib.Crypto.Protocols.MPC.randomOTWorld`:
-  ideal `k`-fold Random-OT correlation oracle and memoryless world.
 * `Cslib.Crypto.Protocols.MPC.otPrecompSchedule`, `Cslib.Crypto.Protocols.MPC.otPrecompMaskChoice`,
   `Cslib.Crypto.Protocols.MPC.otPrecompMaskPayload`, `Cslib.Crypto.Protocols.MPC.otPrecompRecover`,
   `Cslib.Crypto.Protocols.MPC.otPrecompProtocol`, `Cslib.Crypto.Protocols.MPC.otPrecompSim`:
@@ -79,58 +77,7 @@ namespace Cslib.Crypto.Protocols.MPC
 
 open Cslib.Probability Cslib.ProbComp
 
-/-! ### 1. Ideal Random Oblivious Transfer Correlation -/
-
-/-- Specification for `k` parallel 1-out-of-2 random oblivious transfers over `R`: slot `0`
-(sender) receives pairs `Fin k → Bool → R`, and slot `1` (receiver) receives random choice bits
-and selected values `(Fin k → Bool) × (Fin k → R)`. -/
-@[expose, reducible] def randomOTSpec (k : ℕ) (R : Type) : MultiOracleSpec where
-  Op := Unit
-  arity _ := 2
-  Query _ _ := Unit
-  Answer _ s := match s with | ⟨0, _⟩ => Fin k → Bool → R | ⟨1, _⟩ => (Fin k → Bool) × (Fin k → R)
-
-/-- Answer tuple for `randomOTSpec k R` from sender pairs `r` and receiver bits `b`. -/
-@[expose] def randomOTAnswer {k : ℕ} {R : Type} (r : Fin k → Bool → R) (b : Fin k → Bool) :
-    (s : Fin 2) → (randomOTSpec k R).Answer () s
-  | ⟨0, _⟩ => r
-  | ⟨1, _⟩ => (b, fun j => r j (b j))
-
-/-- Memoryless ideal world for `randomOTSpec k R`: draws independent uniform sender pairs
-`r : Fin k → Bool → R` and receiver bits `b : Fin k → Bool` and answers `randomOTAnswer r b`. -/
-noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
-    MultiOracleWorld (randomOTSpec k R) :=
-  fun _ _ => do
-    let r ← ProbComp.uniform (Fin k → Bool → R)
-    let b ← ProbComp.uniform (Fin k → Bool)
-    return randomOTAnswer r b
-
-/-- Joint evaluation law for `randomOTWorld k R`: each oracle call samples independent uniform
-sender pairs `r : Fin k → Bool → R` and receiver choice bits `b : Fin k → Bool` and returns
-`randomOTAnswer r b`. -/
-@[simp] theorem eval_randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R]
-    (op : (randomOTSpec k R).Op)
-    (q : (s : Fin ((randomOTSpec k R).arity op)) → (randomOTSpec k R).Query op s) :
-    ProbComp.eval (randomOTWorld k R op q) =
-      (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map
-        (fun p => randomOTAnswer p.fst p.snd) := by
-  simp only [randomOTWorld, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
-    PMF.uniformOfFintype_bind_map]
-
-private def randomOTSplitEquiv (k : ℕ) (R : Type) :
-    ((Fin k → Bool → R) × (Fin k → Bool)) ≃
-      (((Fin k → Bool) × (Fin k → R)) × (Fin k → R)) where
-  toFun p := ((p.snd, fun j => p.fst j (p.snd j)), fun j => p.fst j (!(p.snd j)))
-  invFun q := (fun j bit => if bit = q.fst.fst j then q.fst.snd j else q.snd j, q.fst.fst)
-  left_inv p := by
-    refine Prod.ext (funext fun j => funext fun bit => ?_) rfl
-    by_cases hbit : bit = p.snd j
-    · simp [hbit]
-    · simp [Bool.eq_not_of_ne hbit]
-  right_inv q := by
-    refine Prod.ext (Prod.ext rfl (funext fun j => by simp)) (funext fun j => by simp)
-
-/-! ### 2. Static Semi-Honest Batched OT Construction -/
+/-! ### 1. Static Semi-Honest Batched OT Construction -/
 
 /-- Communication schedule for the static semi-honest batched OT construction: one call to
 `randomOTSpec k R`, followed by masked choice bits `d` (`1 → 0`) and masked payload pairs `u`
@@ -270,7 +217,7 @@ private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
   rw [ProbComp.eval_pi_pure, PMF.pure_bind]
   simp only [otPrecompProtocol, otPrecompSteps, otPrecompSchedule,
     Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
-  rw [eval_randomOTWorld, PMF.bind_map]
+  rw [eval_randomOTWorld, randomOTDist, PMF.bind_map]
   rw [PMF.map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨r, b⟩ _ => congrArg PMF.pure ?_
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
