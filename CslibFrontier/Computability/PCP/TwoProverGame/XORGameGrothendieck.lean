@@ -31,7 +31,7 @@ advantage, together with the converse equivalence and CHSH sharpness lower bound
    `ω*(G) - τ(G) ≤ K_Kriv · (ω_c(G) - τ(G))`, where `K_Kriv = π / (2 · log (1 + √2))` is
    Krivine's constant [Krivine1979].
 3. **Converse equivalence (`grothendieck_of_xorGame_bound`):**
-   Any constant `K ≥ 0` bounding `ω*(G) - 1/2 ≤ K · (ω_c(G) - 1/2)` across finite XOR games
+   Any constant `K` bounding `ω*(G) - 1/2 ≤ K · (ω_c(G) - 1/2)` across finite XOR games
    `xorGame μ f` is a valid Grothendieck constant for all finite real matrices.
 4. **Sharpness (`quantumValue_sub_trivialWinProb_chsh`, `sqrt_two_le_of_xorGame_bound`):**
    CHSH achieves exact ratio `√2`, certifying `√2 ≤ K` for every valid XOR Grothendieck bound.
@@ -234,7 +234,7 @@ section Converse
 
 /-- Realize the `(inl, inr)` block of any real positive semidefinite matrix `M` with unit diagonal
 by unit vectors in `EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))`. -/
-theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] [Fintype n]
+private theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] [Fintype n]
     {M : Matrix (m ⊕ n) (m ⊕ n) ℝ} (hM : M.PosSemidef) (hdiag : ∀ p, M p p = 1) :
     ∃ (u' : m → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n))))
       (v' : n → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))),
@@ -260,7 +260,7 @@ theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] [Fintype
 
 /-- Realize the inner-product table `⟪u i, v j⟫` of vectors of norm at most `1` in an arbitrary
 real inner product space `H` by unit vectors in `EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))`. -/
-theorem exists_fin_unit_vectors_of_norm_le_one {m n : Type*} [Fintype m] [Fintype n]
+private theorem exists_fin_unit_vectors_of_norm_le_one {m n : Type*} [Fintype m] [Fintype n]
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
     ∃ (u' : m → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n))))
@@ -423,17 +423,84 @@ private theorem exists_xorGame_of_matrix {p q : ℕ} (B : Matrix (Fin p) (Fin q)
   rw [show B.inftyToOneNorm / (2 * Z) = (B.inftyToOneNorm / Z) / 2 by ring]
   linarith
 
+private theorem grothendieck_of_xorGame_bound_of_sum_abs_pos {K : ℝ}
+    (hK : ∀ (p q : ℕ) [NeZero p] [NeZero q] (μ : PMF (Fin p × Fin q)) (f : Fin p → Fin q → Bool),
+      (xorGame μ f).quantumValue - 1 / 2 ≤ K * ((xorGame μ f).value - 1 / 2))
+    {m n : Type*} [Fintype m] [Fintype n] [Nonempty m] [Nonempty n]
+    {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
+    (A : Matrix m n ℝ) (hZ_pos : 0 < ∑ i, ∑ j, |A i j|) (u : m → H) (v : n → H)
+    (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
+    |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * A.inftyToOneNorm := by
+  let Z : ℝ := ∑ i, ∑ j, |A i j|
+  have hZ_ne : Z ≠ 0 := hZ_pos.ne'
+  obtain ⟨M, u', v', hu', hv', hEq⟩ := abs_sum_inner_le_of_vectors A u v hu hv
+  let p := Fintype.card m
+  let q := Fintype.card n
+  have hp : NeZero p := ⟨Fintype.card_ne_zero⟩
+  have hq : NeZero q := ⟨Fintype.card_ne_zero⟩
+  let em : Fin p ≃ m := (Fintype.equivFin m).symm
+  let en : Fin q ≃ n := (Fintype.equivFin n).symm
+  let B : Matrix (Fin p) (Fin q) ℝ := A.submatrix em en
+  have hBsum : (∑ i : Fin p, ∑ j : Fin q, |B i j|) = Z := by
+    simpa only [B, Matrix.submatrix_apply] using sum_sum_equiv em en fun x y => |A x y|
+  obtain ⟨μ, f, hW, hval_G⟩ := exists_xorGame_of_matrix B (hBsum ▸ hZ_pos)
+  rw [hBsum] at hW hval_G
+  rw [inftyToOneNorm_submatrix] at hval_G
+  let G := xorGame μ f
+  have hsum_obj : ∑ i : m, ∑ j : n, A i j * inner ℝ (u' i) (v' j) =
+      Z * ∑ i : Fin p, ∑ j : Fin q,
+        G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) := by
+    rw [← sum_sum_equiv em en fun x y => A x y * inner ℝ (u' x) (v' y), Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    change B i j * _ = Z * (G.xorWeightMatrix i j * _)
+    rw [hW i j]
+    field_simp [hZ_ne]
+  have hq_le : ∑ i : Fin p, ∑ j : Fin q,
+        G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) ≤
+      2 * (G.quantumValue - 1 / 2) := by
+    obtain ⟨_, _, _, _, hmax, hopt⟩ := exists_max_unit_vectors_xorGame (isXORGame_xorGame μ f)
+    have h1 := hmax (fun i => u' (em i)) (fun j => v' (en j))
+      (fun i => hu' (em i)) (fun j => hv' (en j))
+    have htri : G.trivialWinProb = 1 / 2 := trivialWinProb_xorGame μ f
+    simp only [G, xorWeightMatrix_apply] at htri h1 hopt ⊢
+    rw [htri] at hopt
+    linarith
+  have hK_game := @hK p q hp hq μ f
+  calc |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)|
+      = Z * ∑ i : Fin p, ∑ j : Fin q,
+          G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) := hEq.trans hsum_obj
+    _ ≤ Z * (2 * (G.quantumValue - 1 / 2)) := mul_le_mul_of_nonneg_left hq_le hZ_pos.le
+    _ ≤ Z * (2 * (K * (G.value - 1 / 2))) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hK_game zero_le_two) hZ_pos.le
+    _ = K * A.inftyToOneNorm := by
+        rw [hval_G]
+        field_simp [hZ_ne]
+
 /-- **Converse of CHTW Theorem 7**
 ([Cleve, Høyer, Toner, Watrous, §5.3][CleveHoyerTonerWatrous2004]):
-any `K ≥ 0` bounding `ω*(xorGame μ f) - 1/2 ≤ K · (ω_c(xorGame μ f) - 1/2)` across finite XOR
-games on `Fin p × Fin q` is a valid Grothendieck constant for all finite real matrices. -/
-theorem grothendieck_of_xorGame_bound {K : ℝ} (hK0 : 0 ≤ K)
+any `K` bounding `ω*(xorGame μ f) - 1/2 ≤ K · (ω_c(xorGame μ f) - 1/2)` across finite XOR games
+on `Fin p × Fin q` is a valid Grothendieck constant for all finite real matrices. -/
+theorem grothendieck_of_xorGame_bound {K : ℝ}
     (hK : ∀ (p q : ℕ) [NeZero p] [NeZero q] (μ : PMF (Fin p × Fin q)) (f : Fin p → Fin q → Bool),
       (xorGame μ f).quantumValue - 1 / 2 ≤ K * ((xorGame μ f).value - 1 / 2))
     {m n : Type*} [Fintype m] [Fintype n] {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℝ H] (A : Matrix m n ℝ) (u : m → H) (v : n → H)
     (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
     |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * A.inftyToOneNorm := by
+  have hK0 : 0 ≤ K := by
+    let B₁ : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of fun _ _ => 1
+    have h1 := grothendieck_of_xorGame_bound_of_sum_abs_pos hK B₁ (by simp [B₁])
+      (fun _ => (1 : ℝ)) (fun _ => (1 : ℝ)) (by simp) (by simp)
+    have hnorm : B₁.inftyToOneNorm = 1 := by
+      refine le_antisymm ((Matrix.inftyToOneNorm_le_iff B₁).mpr fun σ τ => ?_) ?_
+      · simp only [Fin.sum_univ_one, B₁, Matrix.of_apply]
+        cases σ 0 <;> cases τ 0 <;> norm_num
+      · simpa [B₁] using Matrix.abs_sum_sign_le_inftyToOneNorm B₁ (fun _ => true) (fun _ => true)
+    simp only [Fin.sum_univ_one, B₁, Matrix.of_apply, real_inner_self_eq_norm_sq,
+      Real.norm_eq_abs, abs_one, one_pow, hnorm, mul_one] at h1
+    linarith
   by_cases hm : IsEmpty m
   · simp [mul_nonneg hK0 (Matrix.inftyToOneNorm_nonneg A)]
   by_cases hn : IsEmpty n
@@ -452,46 +519,7 @@ theorem grothendieck_of_xorGame_bound {K : ℝ} (hK0 : 0 ≤ K)
         (fun _ _ => abs_nonneg _) (Finset.mem_univ j)).trans hi.le) (abs_nonneg _))
     simp only [hA0, zero_mul, Finset.sum_const_zero, abs_zero]
     exact mul_nonneg hK0 (Matrix.inftyToOneNorm_nonneg A)
-  · obtain ⟨M, u', v', hu', hv', hEq⟩ := abs_sum_inner_le_of_vectors A u v hu hv
-    let p := Fintype.card m
-    let q := Fintype.card n
-    have hp : NeZero p := ⟨Fintype.card_ne_zero⟩
-    have hq : NeZero q := ⟨Fintype.card_ne_zero⟩
-    let em : Fin p ≃ m := (Fintype.equivFin m).symm
-    let en : Fin q ≃ n := (Fintype.equivFin n).symm
-    let B : Matrix (Fin p) (Fin q) ℝ := A.submatrix em en
-    have hBsum : (∑ i : Fin p, ∑ j : Fin q, |B i j|) = Z := by
-      simpa only [B, Matrix.submatrix_apply] using sum_sum_equiv em en fun x y => |A x y|
-    obtain ⟨μ, f, hW, hval_G⟩ := exists_xorGame_of_matrix B (hBsum ▸ hZ_pos)
-    rw [hBsum] at hW hval_G
-    rw [inftyToOneNorm_submatrix] at hval_G
-    let G := xorGame μ f
-    have hsum_obj : ∑ i : m, ∑ j : n, A i j * inner ℝ (u' i) (v' j) =
-        Z * ∑ i : Fin p, ∑ j : Fin q,
-          G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) := by
-      rw [← sum_sum_equiv em en fun x y => A x y * inner ℝ (u' x) (v' y), Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      change B i j * _ = Z * (G.xorWeightMatrix i j * _)
-      rw [hW i j]; field_simp [hZ_pos.ne']
-    have hq_le : ∑ i : Fin p, ∑ j : Fin q,
-          G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) ≤
-        2 * (G.quantumValue - 1 / 2) := by
-      obtain ⟨_, _, _, _, hmax, hopt⟩ := exists_max_unit_vectors_xorGame (isXORGame_xorGame μ f)
-      have h1 := hmax (fun i => u' (em i)) (fun j => v' (en j))
-        (fun i => hu' (em i)) (fun j => hv' (en j))
-      have htri : G.trivialWinProb = 1 / 2 := trivialWinProb_xorGame μ f
-      simp only [G, xorWeightMatrix_apply] at htri h1 hopt ⊢
-      rw [htri] at hopt; linarith
-    have hK_game := @hK p q hp hq μ f
-    calc |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)|
-        = Z * ∑ i : Fin p, ∑ j : Fin q,
-            G.xorWeightMatrix i j * inner ℝ (u' (em i)) (v' (en j)) := hEq.trans hsum_obj
-      _ ≤ Z * (2 * (G.quantumValue - 1 / 2)) := mul_le_mul_of_nonneg_left hq_le hZ_nn
-      _ ≤ Z * (2 * (K * (G.value - 1 / 2))) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hK_game zero_le_two) hZ_nn
-      _ = K * A.inftyToOneNorm := by rw [hval_G]; field_simp [hZ_pos.ne']
+  · exact grothendieck_of_xorGame_bound_of_sum_abs_pos hK A hZ_pos u v hu hv
 
 end Converse
 

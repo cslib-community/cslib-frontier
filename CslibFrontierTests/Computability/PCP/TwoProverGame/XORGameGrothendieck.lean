@@ -37,7 +37,7 @@ example :
   exact ⟨quantumValue_sub_trivialWinProb_chsh,
     quantumValue_sub_trivialWinProb_le_krivineConstant hchsh⟩
 
-example {K : ℝ} (hK0 : 0 ≤ K)
+example {K : ℝ}
     (hK : ∀ (p q : ℕ) [NeZero p] [NeZero q] (μ : PMF (Fin p × Fin q)) (f : Fin p → Fin q → Bool),
       (xorGame μ f).quantumValue - 1 / 2 ≤ K * ((xorGame μ f).value - 1 / 2)) :
     √2 ≤ K := by
@@ -82,8 +82,11 @@ example {K : ℝ} (hK0 : 0 ≤ K)
     have hsq : √2 * √2 = 2 := Real.mul_self_sqrt (by norm_num)
     calc 4 * (√2)⁻¹ = (2 * (√2 * √2)) * (√2)⁻¹ := by rw [hsq]; norm_num
       _ = 2 * √2 := by rw [mul_assoc, mul_assoc, mul_inv_cancel₀ hsqrt_ne, mul_one]
-  have hg := grothendieck_of_xorGame_bound hK0 hK A u v hu hv
+  have hg := grothendieck_of_xorGame_bound hK A u v hu hv
   rw [hinner] at hg
+  have hK0 : 0 ≤ K := by
+    by_contra h
+    nlinarith [Matrix.inftyToOneNorm_nonneg A, Real.sqrt_pos.mpr (by norm_num : (0 : ℝ) < 2)]
   have hle : 2 * √2 ≤ K * 2 := hg.trans (mul_le_mul_of_nonneg_left hnorm hK0)
   linarith
 

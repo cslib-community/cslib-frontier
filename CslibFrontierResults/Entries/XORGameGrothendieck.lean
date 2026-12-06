@@ -55,5 +55,5 @@ register_result "chtw-xor-game-grothendieck-bound" where
     Numdam seminar precursor, SHA-256 43960d5a), using Tsirelson's unit-vector characterization \
     and Matrix.grothendieck_inequality (while quantumValue_sub_trivialWinProb_le_of_grothendieck \
     abstracts over any valid Grothendieck constant K). Also proves the converse (any uniform \
-    XOR-game constant K ≥ 0 yields a valid real Grothendieck constant for all finite real \
+    XOR-game constant K yields a valid real Grothendieck constant for all finite real \
     matrices) and CHSH sharpness √2 ≤ K."
