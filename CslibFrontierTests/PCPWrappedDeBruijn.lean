@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-meta import CslibFrontier.Computability.PCP.WrappedDeBruijn
+meta import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 
 /-! Boundary checks for wrapped de Bruijn clock selection, vertex packing and affine shifts. -/
 
@@ -30,6 +30,13 @@ set_option linter.hashCommand false in
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnLayerIndex? [true, true] 3 [true, true, false, true] == some 3 &&
   wrappedDeBruijnLayerIndex? [true, true] 3 [true] == none
+
+-- Layer three and payload two select the third entry in the fourth row. Short rows reject.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnConstraint? [[], [], [], [4, 7, 9]] [true, true] 3
+    [true, true, false, true] == some 9 &&
+  wrappedDeBruijnConstraint? [[], [], [], [4, 7]] [true, true] 3
+    [true, true, false, true] == none
 
 -- The second bit alone selects the modulus. All four bits exercise the two cancellations.
 set_option linter.hashCommand false in

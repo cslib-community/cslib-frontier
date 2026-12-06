@@ -371,6 +371,13 @@ theorem length_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (pa
       modulusTail.length + payload.length := by
   simp [wrappedDeBruijnVertexWord, length_modBits]
 
+/-- Dropping the layer prefix recovers the payload. -/
+@[simp]
+theorem drop_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (payload : List Bool) :
+    (wrappedDeBruijnVertexWord modulusTail i payload).drop modulusTail.length = payload := by
+  rw [wrappedDeBruijnVertexWord, ← length_modBits modulusTail
+    (List.replicate (i - 1) false ++ [decide (0 < i)]), List.drop_left]
+
 private theorem payloadCode_eq_shift_polyOfBits {k : ℕ} (s : ℕ) (w : Fin k → ZMod 2) :
     payloadCode s w = X ^ s * polyOfBits (List.ofFn fun j => BitString.bitEquiv (w j)) := by
   have heval := aeval_polyOfBits (X : (ZMod 2)[X]) (List.ofFn fun j => BitString.bitEquiv (w j))
