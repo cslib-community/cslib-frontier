@@ -74,12 +74,9 @@ Beaver multiplication:
   `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulShare`: local masked opening `(x_i - a_i, y_i - b_i)`
   and Beaver share multiplication step.
 * `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulSchedule`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.oracleBroadcastView`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.oracleBroadcastProtocol`,
   `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulProtocol`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulSim`: one-oracle-round, one-broadcast-round protocol
-  combinator and synchronous $m$-party Beaver online multiplication protocol and proper-coalition
-  simulator.
+  `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulSim`: synchronous $m$-party Beaver online
+  multiplication protocol and proper-coalition simulator.
 * `Cslib.Crypto.Protocols.MPC.Beaver.tamperedOpening`,
   `Cslib.Crypto.Protocols.MPC.Beaver.tamperedOpeningExtract`,
   `Cslib.Crypto.Protocols.MPC.Beaver.tamperedOpeningReal`,
@@ -90,21 +87,17 @@ Beaver multiplication:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.Beaver.eval_restrict_maskedAdditiveShares`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.mem_support_beaverTripleFunctionality_iff`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.eval_restrict_beaverTripleFunctionality`: generic
-  proper-coalition marginal uniformity for masked additive shares, and support characterization
-  and marginal uniformity of `beaverTripleFunctionality`.
+* `Cslib.Crypto.Protocols.MPC.Beaver.mem_support_beaverTripleFunctionality_iff`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.eval_restrict_beaverTripleFunctionality`: support
+  characterization and proper-coalition marginal uniformity of `beaverTripleFunctionality`.
 * `Cslib.Crypto.Protocols.MPC.Beaver.sum_beaverMulShare`,
   `Cslib.Crypto.Protocols.MPC.Beaver.sum_beaverMulShare_eq_mul`: algebraic reconstruction of the
   product from Beaver output shares.
-* `Cslib.Crypto.Protocols.MPC.Beaver.evalWith_oracleBroadcastProtocol`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.idealJoint_eq_realJoint_maskedOpening`,
+* `Cslib.Crypto.Protocols.MPC.Beaver.idealJoint_eq_realJoint_maskedOpening`,
   `Cslib.Crypto.Protocols.MPC.Beaver.sum_output_beaverMulProtocol`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul`: shared evaluation
-  and masked-opening simulation identities for one-oracle-round, one-broadcast-round protocols,
-  together with output correctness and proper-coalition perfect semi-honest privacy of
-  `beaverMulProtocol` in `beaverTripleWorld` for `sharedMulFunctionality m`.
+  `Cslib.Crypto.Protocols.MPC.Beaver.perfectSemiHonestPrivateProper_beaverMul`: shared
+  masked-opening simulation identity, output correctness, and proper-coalition perfect semi-honest
+  privacy of `beaverMulProtocol` in `beaverTripleWorld` for `sharedMulFunctionality m`.
 * `Cslib.Crypto.Protocols.MPC.Beaver.tamperedOpeningExtract_eq`,
   `Cslib.Crypto.Protocols.MPC.Beaver.eval_tamperedOpeningReal`,
   `Cslib.Crypto.Protocols.MPC.Beaver.one_le_add_advantage_tamperedOpening`,
@@ -205,37 +198,6 @@ theorem sum_c_of_mem_support_beaverTripleFunctionality {p m : ℕ} [NeZero p] [N
     (∑ i : Fin m, (t i).c) = (∑ i : Fin m, (t i).a) * (∑ i : Fin m, (t i).b) :=
   (mem_support_beaverTripleFunctionality_iff u t).mp ht
 
-/-- For every proper coalition `I ≠ Finset.univ`, sampling uniform per-party masks
-`mask : Fin m → Mask` and additive shares `s` of `target mask` in a finite commutative group `G`,
-and packing each party's pair `(mask i, s i)` through an equivalence `e : Mask × G ≃ Share`, yields
-the uniform distribution on `(i : I) → Share` after restricting to `I`. -/
-theorem eval_restrict_maskedAdditiveShares {m : ℕ}
-    {Mask G Share : Type} [Fintype Mask] [Nonempty Mask] [AddCommGroup G] [Fintype G]
-    [Fintype Share] [Nonempty Share] (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
-    (target : (Fin m → Mask) → G) (e : Mask × G ≃ Share) :
-    ((PMF.uniformOfFintype (Fin m → Mask)).bind fun mask =>
-      (ProbComp.eval (ProbComp.sampleAdditiveShares m (target mask))).map fun s i =>
-        e (mask i, s i)).map I.restrict =
-      PMF.uniformOfFintype ((i : I) → Share) := by
-  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
-  have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  rw [PMF.map_bind]
-  have hs : ∀ mask : Fin m → Mask,
-      ((ProbComp.eval (ProbComp.sampleAdditiveShares m (target mask))).map fun s i =>
-        e (mask i, s i)).map I.restrict =
-      (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (I.restrict mask i, sI i) := by
-    intro mask
-    rw [PMF.map_comp, ← ProbComp.eval_restrict_sampleAdditiveShares I hI (target mask),
-      PMF.map_comp]
-    rfl
-  simp_rw [hs]
-  rw [PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => Mask) I (fun maskI =>
-    (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (maskI i, sI i)),
-    PMF.uniformOfFintype_bind_map]
-  exact PMF.uniformOfFintype_map_equiv
-    ((Equiv.arrowProdEquivProdArrow I (fun _ => Mask) (fun _ => G)).symm.trans
-      (Equiv.piCongrRight fun _ => e))
-
 /-- For every proper coalition `I ≠ Finset.univ`, the marginal distribution of `I`'s triple shares
 in `beaverTripleFunctionality` is uniform on `(i : I) → TripleShare (ZMod p)`. -/
 theorem eval_restrict_beaverTripleFunctionality {p m : ℕ} [NeZero p]
@@ -249,7 +211,7 @@ theorem eval_restrict_beaverTripleFunctionality {p m : ℕ} [NeZero p]
       left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
       right_inv := fun ⟨_, _, _⟩ => rfl }
   simpa only [sharedMulFunctionality, e, Equiv.coe_fn_mk] using
-    eval_restrict_maskedAdditiveShares I hI
+    ProbComp.eval_restrict_maskedAdditiveShares I hI
       (fun ab => (∑ i : Fin m, (ab i).1) * (∑ i : Fin m, (ab i).2)) e
 
 /-! ### Beaver share multiplication step and algebraic reconstruction -/
@@ -290,74 +252,7 @@ theorem sum_beaverMulShare_eq_mul {R : Type} [CommRing R] {m : ℕ} [NeZero m]
   simp only [Prod.fst_sum, Prod.snd_sum, localMaskedOpening, Finset.sum_sub_distrib]
   ring
 
-/-! ### One-oracle-round, one-broadcast-round protocols and masked-opening simulation -/
-
-/-- Party `i`'s `PartyView` in a one-oracle-round, one-broadcast-round unit-coin protocol,
-assembling its input `x_i`, oracle answer `ans_i`, and received broadcast vector `msgs`. -/
-@[expose] def oracleBroadcastView {spec : MultiOracleSpec} (op : spec.Op)
-    {Input Msg : Type} (i : Fin (spec.arity op)) (x_i : Input) (ans_i : spec.Answer op i)
-    (msgs : Fin (spec.arity op) → Msg) :
-    PartyView (fun _ => Input) (fun _ => Unit)
-      (.oracle op (Function.Embedding.refl (Fin (spec.arity op))) ::
-        allToAllSchedule (spec.arity op) (spec := spec) Msg) i where
-  input := x_i
-  coins := ()
-  received := (Round.receivedOracleRefl (spec := spec) (op := op) i ans_i,
-    receivedScheduleOfInbox (spec := spec) i msgs (allPairs (spec.arity op)))
-
-/-- Deterministic (unit-coin) synchronous protocol performing one full-participation oracle call
-`op` along `Function.Embedding.refl` followed by one all-to-all broadcast round
-(`broadcastSteps`). -/
-def oracleBroadcastProtocol {spec : MultiOracleSpec} (op : spec.Op)
-    {Input Msg Out : Type} [AddCommMonoid Msg]
-    (query : (i : Fin (spec.arity op)) → Input → spec.Query op i)
-    (payload : (i : Fin (spec.arity op)) → Input → spec.Answer op i → Msg)
-    (finish : (i : Fin (spec.arity op)) → (Fin (spec.arity op) → Msg) → spec.Answer op i → Out) :
-    Protocol (spec.arity op) spec
-      (.oracle op (Function.Embedding.refl (Fin (spec.arity op))) ::
-        allToAllSchedule (spec.arity op) (spec := spec) Msg)
-      (fun _ => Input) (fun _ => Unit) (fun _ => Out) where
-  sampleCoins _ := pure ()
-  steps :=
-    Steps.oracle (m := spec.arity op) (spec := spec)
-      (State := fun _ => Input × Unit) (Out := fun _ => Out)
-      (op := op) (parties := Function.Embedding.refl (Fin (spec.arity op)))
-      (sc := allToAllSchedule (spec.arity op) (spec := spec) Msg)
-      (fun i st => query i st.1)
-      (broadcastSteps (spec.arity op) (spec := spec) (Msg := Msg)
-        (State := fun i => (Input × Unit) ×
-          (Round.oracle (spec := spec) op
-            (Function.Embedding.refl (Fin (spec.arity op)))).Received i)
-        (Out := fun _ => Out)
-        (fun i ((xi, _), recv) => payload i xi (recv i rfl))
-        (fun i (_, recv) msgs => finish i msgs (recv i rfl)))
-
-/-- Evaluating `oracleBroadcastProtocol` in any world `W` queries `W op` once, broadcasts
-`payload j (x j) (ans j)` from every party `j`, and outputs `finish i msgs (ans i)`. -/
-theorem evalWith_oracleBroadcastProtocol {spec : MultiOracleSpec} (op : spec.Op)
-    {Input Msg Out : Type} [AddCommMonoid Msg]
-    (query : (i : Fin (spec.arity op)) → Input → spec.Query op i)
-    (payload : (i : Fin (spec.arity op)) → Input → spec.Answer op i → Msg)
-    (finish : (i : Fin (spec.arity op)) → (Fin (spec.arity op) → Msg) → spec.Answer op i → Out)
-    (W : MultiOracleWorld spec) (x : Fin (spec.arity op) → Input) :
-    (oracleBroadcastProtocol op query payload finish).evalWith W x =
-      (ProbComp.eval (W op (fun i => query i (x i)))).map fun ans =>
-        let msgs : Fin (spec.arity op) → Msg := fun j => payload j (x j) (ans j)
-        (fun i => oracleBroadcastView (spec := spec) op i (x i) (ans i) msgs,
-         fun i => finish i msgs (ans i)) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin (spec.arity op) =>
-    (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [oracleBroadcastProtocol, Steps.evalWith_oracle, evalWith_broadcastSteps,
-    PMF.map_bind, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (ProbComp.eval (W op (fun i => query i (x i)))))
-    (funext fun ans => congrArg PMF.pure ?_)
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · exact PartyView.ext rfl rfl (Prod.ext (Round.deliverOracle_refl_eq (op := op) ans i) rfl)
-  · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-    rfl
+/-! ### Masked-opening coalition simulation -/
 
 /-- Coalition perfect simulation identity for additive-masked Beaver-style online steps over finite
 commutative groups `Mask` and `G`: given a preprocessing distribution sampling uniform masks

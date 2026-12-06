@@ -193,7 +193,7 @@ theorem eval_restrict_sampleSquareShares {p m : ℕ} [NeZero p]
       right_inv := fun ⟨_, _⟩ => rfl }
   simpa only [sampleSquareShares, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_uniform, e, Equiv.coe_fn_mk] using
-    Beaver.eval_restrict_maskedAdditiveShares I hI
+    ProbComp.eval_restrict_maskedAdditiveShares I hI
       (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i)) e
 
 /-! ### 2. One-opening Beaver squaring formula and opening uniformity -/
@@ -279,7 +279,7 @@ model:
 def beaverSquareProtocol (p m : ℕ) :
     Protocol m (squareTripleSpec p m) (beaverSquareSchedule p m)
       (fun _ => ZMod p) (fun _ => Unit) (fun _ => ZMod p) :=
-  Beaver.oracleBroadcastProtocol (spec := squareTripleSpec p m) ()
+  oracleBroadcastProtocol (spec := squareTripleSpec p m) ()
     (fun _ _ => ())
     (fun _ => localMaskedSquareOpening)
     (fun i msgs ti => beaverSquareShare i (∑ j : Fin m, msgs j) ti)
@@ -292,8 +292,7 @@ theorem sum_output_beaverSquareProtocol {p m : ℕ} [NeZero p] [NeZero m]
         (beaverSquareSchedule p m) i) × ((i : Fin m) → ZMod p)}
     (hres : res ∈ ((beaverSquareProtocol p m).evalWith (squareTripleWorld p m) x).support) :
     (∑ i : Fin m, res.snd i) = (∑ i : Fin m, x i) * (∑ i : Fin m, x i) := by
-  rw [beaverSquareProtocol, Beaver.evalWith_oracleBroadcastProtocol,
-    PMF.mem_support_map_iff] at hres
+  rw [beaverSquareProtocol, evalWith_oracleBroadcastProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨t, ht, rfl⟩ := hres
   exact sum_beaverSquareShare_eq_sq x t ((mem_support_sampleSquareShares_iff t).mp ht)
 
@@ -315,7 +314,7 @@ noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
       else msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let d : ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      Beaver.oracleBroadcastView (spec := squareTripleSpec p m) () i.val (xI i)
+      oracleBroadcastView (spec := squareTripleSpec p m) () i.val (xI i)
         { r := rI i
           s := zI i - beaverSquareBaseTerm m i.val d (rI i) }
         msgs
@@ -330,14 +329,14 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
   obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
   have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
   simp only [pmf_norm, Protocol.realJoint, beaverSquareProtocol,
-    Beaver.evalWith_oracleBroadcastProtocol, squareTripleWorld, squareTripleFunctionality,
+    evalWith_oracleBroadcastProtocol, squareTripleWorld, squareTripleFunctionality,
     sampleSquareShares, idealJoint, sharedSquareFunctionality, beaverSquareSim, bind_pure_comp,
     ProbComp.eval_uniform]
   exact Beaver.idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I x
     (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i))
     ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
     (beaverSquareBaseTerm m)
-    (fun i ri si msgs => Beaver.oracleBroadcastView (spec := squareTripleSpec p m) ()
+    (fun i ri si msgs => oracleBroadcastView (spec := squareTripleSpec p m) ()
       i (x i) ⟨ri, si⟩ msgs)
     (fun r s hs => sum_beaverSquareShare_eq_sq x (fun i => ⟨r i, s i⟩) hs)
 
