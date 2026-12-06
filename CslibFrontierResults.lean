@@ -70,6 +70,7 @@ import CslibFrontierResults.Entries.OrderingPrinciple
 import CslibFrontierResults.Entries.RoutingBeckmann
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.PCRProjection
+import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.AdWords
