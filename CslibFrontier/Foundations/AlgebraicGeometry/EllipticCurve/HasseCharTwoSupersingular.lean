@@ -37,10 +37,7 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 ## Main results
 
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.hasScaledBInvariants_twist`: the twist has the
-  `b`-invariants
-  of `Y² + a Y = X³ + b X`.
-* `WeierstrassCurve.Manin.CharTwo.natCard_sq_add_mul_eq`: `y² + a y = v` has two solutions if
-  `tr(v / a²) = 0` and none otherwise.
+  `b`-invariants of `Y² + a Y = X³ + b X`.
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`: `#E(F) = 1 + 2 m`.
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.d_P₀_sub_Q`: `d (P₀ - Q) = 2 m + 1`.
 * `WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the normal form with
