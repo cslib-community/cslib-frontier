@@ -74,17 +74,14 @@ end Countdown
 
 variable {σf σg : Type}
 
-/-- The states of `g.comp f`, as tuples. -/
-@[expose] public def CompState.equivProd :
-    CompState σf σg ≃ (σg × ℕ) × CompPhase × σf × Countdown where
-  toFun s := (s.g, s.phase, s.f, s.cd)
-  invFun := fun (g, phase, f, cd) => ⟨g, phase, f, cd⟩
-
-/-- The states of `g.comp f`, as words. -/
-@[expose] public def encCompState (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
-    CompState σf σg ↪ List Bool :=
-  encOfEquiv CompState.equivProd
-    (encProd (encProd encG encNat) (encProd encPhase (encProd encF encCountdown)))
+/-- The framed outer state and binary position pair, framed phase, and framed inner state,
+followed by the countdown. The pair itself frames the outer state before the binary position. -/
+enc_structure encCompState (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
+    CompState σf σg where
+  g : (encProd encG encNat),
+  phase : encPhase,
+  f : encF,
+  cd : encCountdown
 
 variable {encF : σf ↪ List Bool} {encG : σg ↪ List Bool}
 
@@ -92,47 +89,8 @@ public lemma length_encCompState (s : CompState σf σg) :
     (encCompState encF encG s).length = 2 * (2 * (encG s.g.1).length + 1 + (encNat s.g.2).length)
       + 1 + (2 * (encPhase s.phase).length + 1 + (2 * (encF s.f).length + 1 +
         (2 * (encNat s.cd.k).length + 1 + (2 * 1 + 1 + (encNat s.cd.len).length)))) := by
-  simp only [encCompState, encOfEquiv_apply, CompState.equivProd, Equiv.coe_fn_mk,
-    length_encProd, Countdown.length_encCountdown]
+  simp only [encCompState_apply, encCompStateFields, length_encProd, Countdown.length_encCountdown]
   lia
-
-/-! ### Fields, as `fun_prop` rules -/
-
-section Fields
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {s : γ → CompState σf σg} {T S : γ → ℕ}
-
-lemma CompState.g_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).g) encIn (encProd encG encNat) T S :=
-  comp_linear (f := CompState.g) ((fst _ _).of_equiv CompState.equivProd) hs
-
-lemma CompState.phase_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).phase) encIn encPhase T S :=
-  comp_linear (f := CompState.phase) ((snd _ _).fst'.of_equiv CompState.equivProd) hs
-
-lemma CompState.f_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).f) encIn encF T S :=
-  comp_linear (f := CompState.f) ((snd _ _).snd'.fst'.of_equiv CompState.equivProd) hs
-
-lemma CompState.cd_inO (hs : ComputableInO s encIn (encCompState encF encG) T S) :
-    ComputableInO (fun x => (s x).cd) encIn encCountdown T S :=
-  comp_linear (f := CompState.cd) ((snd _ _).snd'.snd'.of_equiv CompState.equivProd) hs
-
-end Fields
-
-/-- Assemble a composition state from its computed fields. -/
-lemma CompState.mk_inO {γ : Type} {encIn : γ ↪ List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ T₄ S₄ : γ → ℕ}
-    {g : γ → σg × ℕ} {phase : γ → CompPhase} {f : γ → σf} {cd : γ → Countdown}
-    (hg : ComputableInO g encIn (encProd encG encNat) T₁ S₁)
-    (hp : ComputableInO phase encIn encPhase T₂ S₂) (hf : ComputableInO f encIn encF T₃ S₃)
-    (hc : ComputableInO cd encIn encCountdown T₄ S₄) :
-    ComputableInO (fun x => (⟨g x, phase x, f x, cd x⟩ : CompState σf σg)) encIn
-      (encCompState encF encG) (fun x => T₁ x + (T₂ x + (T₃ x + T₄ x)))
-      fun x => S₁ x + (S₂ x + (S₃ x + S₄ x)) :=
-  (hg.prod (hp.prod (hf.prod hc))).of_enc_eq fun _ => rfl
-
-attribute [local fun_prop] CompState.g_inO CompState.phase_inO CompState.f_inO CompState.cd_inO
-  CompState.mk_inO
 
 /-! ### Countdowns -/
 
@@ -277,13 +235,9 @@ lemma length_parts_le (s : CompState σf σg) :
     (encG s.g.1).length ≤ (encCompState encF encG s).length ∧
       (encNat s.g.2).length ≤ (encCompState encF encG s).length ∧
       (encNat s.cd.len).length ≤ (encCompState encF encG s).length := by
-  rw [length_encCompState]
-  omega
-
-lemma length_encCountdown_le (s : CompState σf σg) :
-    (encCountdown s.cd).length ≤ (encCompState encF encG s).length := by
-  rw [length_encCompState, Countdown.length_encCountdown]
-  omega
+  have hg := encCompState_g_length_le encF encG s
+  exact ⟨(length_le_encProd_left _ _ _).trans hg, (length_le_encProd_right _ _ _).trans hg,
+    (encCountdown_len_length_le s.cd).trans (encCompState_cd_length_le encF encG s)⟩
 
 section Step
 
@@ -312,6 +266,29 @@ private abbrev encRes (encF : σf ↪ List Bool) (encG : σg ↪ List Bool) :
     CompState σf σg × SignType × List Bool ↪ List Bool :=
   encProd (encCompState encF encG) (encProd encSign encBits)
 
+-- These local rules give `fun_prop` both state encoders from the full step input.
+private theorem arg_g_inO :
+    ComputableInO (fun p => p.1.g) (encArg encF encG) (encProd encG encNat)
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_g_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_phase_inO :
+    ComputableInO (fun p => p.1.phase) (encArg encF encG) encPhase
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_phase_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_f_inO :
+    ComputableInO (fun p => p.1.f) (encArg encF encG) encF
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_f_inO encF encG).comp_linear (fst _ _)
+
+private theorem arg_cd_inO :
+    ComputableInO (fun p => p.1.cd) (encArg encF encG) encCountdown
+      (fun p => (encArg encF encG p).length) fun p => (encArg encF encG p).length :=
+  (encCompState_cd_inO encF encG).comp_linear (fst _ _)
+
+attribute [local fun_prop] arg_g_inO arg_phase_inO arg_f_inO arg_cd_inO
+
 lemma length_encArg_le (p : CompState σf σg × Option Bool) :
     (encArg encF encG p).length ≤ 2 * (encCompState encF encG p.1).length + 3 := by
   rw [length_encProd]
@@ -333,7 +310,8 @@ lemma parts_bigO :
     ((fun p : CompState σf σg × Option Bool => (encCountdown p.1.cd).length) ≼
       fun p => (encCompState encF encG p.1).length) :=
   ⟨.of_le fun p => (length_parts_le p.1).1, .of_le fun p => (length_parts_le p.1).2.1,
-    .of_le fun p => (length_parts_le p.1).2.2, .of_le fun p => length_encCountdown_le p.1⟩
+    .of_le fun p => (length_parts_le p.1).2.2,
+    .of_le fun p => encCompState_cd_length_le encF encG p.1⟩
 
 lemma time_bigO :
     ((fun p : CompState σf σg × Option Bool =>
