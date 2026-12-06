@@ -4243,6 +4243,7 @@ public import CslibFrontier.Computability.Automata.MPDA.Witness
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 public import CslibFrontier.Crypto.Primitives.PRG.Game
 public import CslibFrontier.Crypto.Protocols.ThresholdRSA.Concrete
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SpaceWidth
 public import CslibFrontier.Algorithms.WordRAM.GomoryHu
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffSumBounds
