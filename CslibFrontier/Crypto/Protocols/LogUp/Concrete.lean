@@ -11,11 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.LogUp
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.TotalProbability
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 
@@ -32,24 +28,35 @@ Within)`, together with non-vacuous asymptotic `Negligible` recovery and boundar
   equal multisets (`Multiset.ofList a = Multiset.ofList b`), and `succWithin_grandProdVerifyGame`
   proves concrete `k n`-challenge soundness `((D n r : ℝ≥0) / |F n|) ^ (k n)` on distinct
   multisets of length at most `D n r`.
-* **LogUp logarithmic-derivative lookup argument** (`logUpVerifyGame`, `logUpEvalGame`):
-  `indistinguishableWithin_logUpEvalGame_valid` proves exact `0`-error completeness without pole
-  rejection, `indistinguishableWithin_logUpVerifyGame_valid` bounds pole-avoidance completeness
-  error by `(k n : ℝ≥0) * ((D n r : ℝ≥0) / q n)`, and `succWithin_logUpVerifyGame` proves concrete
+* **LogUp logarithmic-derivative lookup argument** (`logUpVerifyGame`):
+  `indistinguishableWithin_logUpVerifyGame_valid` bounds pole-avoidance completeness error by
+  `(k n : ℝ≥0) * ((D n r : ℝ≥0) / q n)`, and `succWithin_logUpVerifyGame` proves concrete
   `k n`-challenge soundness `((D n r : ℝ≥0) / q n) ^ (k n)` under the characteristic guards
   `f.length < q n` and `∀ j, m j < q n`.
 * **Asymptotic recovery** (`indistinguishable_logUpVerifyGame`): derives asymptotic
   `Game.Indistinguishable` against `PMF.pure false` when `(D n (r n) : ℝ≥0) / q n ≤ c` (`c < 1`)
   and `k` grows at least linearly (`n ≤ k n`).
 * **Non-vacuity boundary refutations**:
-  - `not_succWithin_grandProdVerifyGame_of_card_le`: degree `≥ |F|` over `ZMod 2` yields acceptance
-    probability `1` on distinct multisets.
+  - `not_succWithin_grandProdVerifyGame_of_card_le`: degree `≥ |F|` via `a = Finset.univ.toList`
+    and `b = 0 :: a` yields acceptance probability `1` on distinct multisets over any finite
+    `CommRing`.
   - `not_succWithin_logUpVerifyGame_of_charWraparound`: `f.length = q` over `ZMod q` violates the
     characteristic guard and achieves acceptance probability `((q - 1) / q) ^ k`.
-  - `not_succWithin_logUpEvalGame_of_pole`: omitting the pole guard lets `f = [0], t = []` accept at
-    `β = 0` (`0⁻¹ = 0`) with probability `1 / q` even though `|S| - 1 = 0`.
   - `not_succWithin_logUpVerifyGame_zero`: `k n₀ = 0` accepts any invalid witness with probability
     `1`.
+
+## Scope
+
+* Prover distributions (`GrandProdProver`, `LogUpProver`) are non-adaptive: `(a, b)` or `(t, f, m)`
+  is sampled once before `k n` independent uniform challenges are drawn.
+* `grandProdVerifyGame` checks existence of *some* permutation
+  (`Multiset.ofList a = Multiset.ofList b`, Bayer–Groth), not PLONK's two-challenge `(β, γ)`
+  prescribed-permutation check.
+* `logUpVerifyGame` explicitly enforces `(∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0)` on
+  every challenge coordinate because Lean's field-division convention `0⁻¹ = 0` would otherwise let
+  invalid witnesses (such as `f = [0], t = []`) collide with `0` at field poles; pole avoidance
+  incurs completeness error `(k n : ℝ≥0) * ((D n r : ℝ≥0) / q n)`, and soundness requires
+  characteristic guards `f.length < q n` and `∀ j, m j < q n`.
 
 ## Main definitions
 
@@ -57,56 +64,36 @@ Within)`, together with non-vacuous asymptotic `Negligible` recovery and boundar
   `Cslib.Crypto.Protocols.LogUp.grandProdVerifyGame`: randomized grand-product prover and `k`-fold
   challenge check `Game`.
 * `Cslib.Crypto.Protocols.LogUp.LogUpProver`,
-  `Cslib.Crypto.Protocols.LogUp.logUpVerifyGame`,
-  `Cslib.Crypto.Protocols.LogUp.logUpEvalGame`: randomized LogUp prover and `k`-fold challenge check
-  games with and without pole-avoidance checks.
+  `Cslib.Crypto.Protocols.LogUp.logUpVerifyGame`: randomized LogUp prover and `k`-fold
+  pole-avoiding challenge check `Game`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.LogUp.indistinguishableWithin_grandProdVerifyGame_valid`,
   `Cslib.Crypto.Protocols.LogUp.succWithin_grandProdVerifyGame`: concrete completeness and `k`-fold
   Schwartz–Zippel soundness for grand-product checks.
-* `Cslib.Crypto.Protocols.LogUp.indistinguishableWithin_logUpEvalGame_valid`,
-  `Cslib.Crypto.Protocols.LogUp.indistinguishableWithin_logUpVerifyGame_valid`,
+* `Cslib.Crypto.Protocols.LogUp.indistinguishableWithin_logUpVerifyGame_valid`,
   `Cslib.Crypto.Protocols.LogUp.succWithin_logUpVerifyGame`,
   `Cslib.Crypto.Protocols.LogUp.indistinguishable_logUpVerifyGame`: concrete completeness,
   soundness, and non-vacuous asymptotic recovery for LogUp.
 * `Cslib.Crypto.Protocols.LogUp.not_succWithin_grandProdVerifyGame_of_card_le`,
   `Cslib.Crypto.Protocols.LogUp.not_succWithin_logUpVerifyGame_of_charWraparound`,
-  `Cslib.Crypto.Protocols.LogUp.not_succWithin_logUpEvalGame_of_pole`,
   `Cslib.Crypto.Protocols.LogUp.not_succWithin_logUpVerifyGame_zero`: tight boundary refutations.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.LogUp
 
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem map_decide_true {α : Type*} (p : PMF α) (P : α → Prop) [DecidablePred P] :
-    (p.map fun x => decide (P x)) true = p.toOuterMeasure {x | P x} :=
-  Cslib.Probability.PMF.bind_pure_decide_apply_true p P
-
 private theorem map_decide_false {α : Type*} (p : PMF α) (P : α → Prop) [DecidablePred P] :
     (p.map fun x => decide (P x)) false = p.toOuterMeasure {x | ¬ P x} := by
-  rw [← map_decide_true p (fun x => ¬ P x), PMF.map_apply, PMF.map_apply]
-  refine tsum_congr fun x => ?_
-  by_cases hx : P x <;> simp [hx]
-
-private theorem bind_true_le_of_support {α : Type*} (p : PMF α) (k : α → PMF Bool) (pre : Set α)
-    {bound : ℝ≥0∞} (hpre : ∀ a ∈ p.support, a ∈ pre → (k a) true ≤ bound)
-    (hnot : ∀ a ∈ p.support, a ∉ pre → (k a) true = 0) :
-    (p.bind k) true ≤ bound := by
-  rw [← PMF.toOuterMeasure_apply_singleton]
-  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_add_mul p k pre {true}
-    (a₁ := bound) (a₂ := 0)
-    (fun a ha hp => by simpa only [PMF.toOuterMeasure_apply_singleton] using hpre a ha hp)
-    (fun a ha hn => by
-      simpa only [PMF.toOuterMeasure_apply_singleton] using (hnot a ha hn).le)).trans ?_
-  simpa only [mul_zero, add_zero, one_mul] using
-    mul_le_mul_of_nonneg_right (Cslib.Probability.PMF.toOuterMeasure_le_one p pre)
-      (zero_le (a := bound))
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  congr 1
+  ext x
+  simp
 
 section GrandProduct
 
@@ -119,9 +106,9 @@ structure GrandProdProver (F : ℕ → Type) where
 /-- `k n`-fold independent random-challenge grand-product verification `Game`: sample `(a, b)`
 from `P.chooseLists n` and `k n` uniform challenges `γs : Fin (k n) → F n`, accepting iff the
 shifted products agree on every challenge. -/
-noncomputable def grandProdVerifyGame {F : ℕ → Type} [∀ n, CommRing (F n)] [∀ n, DecidableEq (F n)]
-    [∀ n, Fintype (F n)] [∀ n, Nonempty (F n)] (k : ℕ → ℕ) (P : GrandProdProver F) (n : ℕ) :
-    Game :=
+@[expose] noncomputable def grandProdVerifyGame {F : ℕ → Type} [∀ n, CommRing (F n)]
+    [∀ n, DecidableEq (F n)] [∀ n, Fintype (F n)] [∀ n, Nonempty (F n)] (k : ℕ → ℕ)
+    (P : GrandProdProver F) (n : ℕ) : Game :=
   (P.chooseLists n).bind fun (a, b) =>
     (PMF.uniformOfFintype (Fin (k n) → F n)).map fun γs =>
       decide (∀ u : Fin (k n), (a.map (fun x => γs u + x)).prod = (b.map (fun x => γs u + x)).prod)
@@ -173,11 +160,11 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
         decide (∀ u : Fin (k n),
           (a.map (fun x => γs u + x)).prod = (b.map (fun x => γs u + x)).prod)) true ≤
       ((D n r : ℝ≥0∞) / (Fintype.card (F n) : ℝ≥0∞)) ^ (k n) := by
-    refine bind_true_le_of_support _ _ (P.chooseLists n).support
-      (fun ⟨a, b⟩ hab _ => ?_) (fun _ hab hn => absurd hab hn)
+    refine Cslib.Probability.PMF.bind_apply_le_on_support (P.chooseLists n) fun ⟨a, b⟩ hab => ?_
     obtain ⟨hne, hmax⟩ := hinvalid n r P hw a b hab
     dsimp only
-    rw [map_decide_true, ← Cslib.Probability.PMF.pi_uniformOfFintype,
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+      ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → F n |
         ∀ u, (a.map (fun y => x u + y)).prod = (b.map (fun y => x u + y)).prod} =
         {u : Fin (k n) → F n | ∀ i, u i ∈ {γ : F n |
@@ -199,47 +186,13 @@ structure LogUpProver (q : ℕ → ℕ) where
 
 /-- `k n`-fold independent random-challenge LogUp verification `Game` with explicit pole-avoidance
 checks `βs u + x ≠ 0` and `βs u + y ≠ 0` on every challenge coordinate `u : Fin (k n)`. -/
-noncomputable def logUpVerifyGame (q k : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
+@[expose] noncomputable def logUpVerifyGame (q k : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
     (P : LogUpProver q) (n : ℕ) : Game :=
   (P.chooseWitness n).bind fun ⟨t, f, m⟩ =>
     (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun βs =>
       decide (∀ u : Fin (k n),
         (∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0) ∧
           logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))
-
-/-- Pole-unconstrained LogUp evaluation `Game`, without excluding poles `βs u = -x` (`0⁻¹ = 0`).
-Useful both for `0`-error completeness on valid lookups and for witnessing the `0⁻¹ = 0` pole
-boundary when pole checks are omitted. -/
-noncomputable def logUpEvalGame (q k : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
-    (P : LogUpProver q) (n : ℕ) : Game :=
-  (P.chooseWitness n).bind fun ⟨t, f, m⟩ =>
-    (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun βs =>
-      decide (∀ u : Fin (k n), logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))
-
-/-- **Pole-unconstrained LogUp completeness:** on valid lookups (`t.Nodup`, `∀ x ∈ f, x ∈ t`,
-`∀ j, m j = f.count t[j]`), `logUpEvalGame` is `0`-error indistinguishable from `PMF.pure true`. -/
-theorem indistinguishableWithin_logUpEvalGame_valid {Resource : Type*} (q k : ℕ → ℕ)
-    [∀ n, Fact (Nat.Prime (q n))] {Within : ℕ → Resource → LogUpProver q → Prop}
-    (hvalid : ∀ n r P, Within n r P →
-      ∀ t f m, ⟨t, f, m⟩ ∈ (P.chooseWitness n).support →
-        t.Nodup ∧ (∀ x ∈ f, x ∈ t) ∧ (∀ j : Fin t.length, m j = f.count t[j])) :
-    Game.IndistinguishableWithin (logUpEvalGame q k) (fun _ _ => PMF.pure true) Within
-      (fun _ _ => 0) := by
-  intro n r P hw
-  dsimp only [logUpEvalGame]
-  have htrue : (P.chooseWitness n).bind (fun ⟨t, f, m⟩ =>
-      (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun βs =>
-        decide (∀ u : Fin (k n),
-          logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))) = PMF.pure true := by
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨t, f, m⟩ hmem => ?_
-    obtain ⟨ht, hf, hm⟩ := hvalid n r P hw t f m hmem
-    dsimp only
-    have hpred : (fun βs : Fin (k n) → ZMod (q n) =>
-        decide (∀ u : Fin (k n), logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))) =
-        Function.const _ true :=
-      funext fun βs => decide_eq_true fun u => logUp_complete_eval ht hf hm (βs u)
-    rw [hpred, PMF.map_const]
-  rw [htrue, Game.advantage_self]
 
 /-- **Pole-avoiding LogUp completeness:** on valid lookups with support cardinality
 `(f.toFinset ∪ t.toFinset).card ≤ D n r`, `logUpVerifyGame` differs from `PMF.pure true` by at
@@ -265,50 +218,39 @@ theorem indistinguishableWithin_logUpVerifyGame_valid {Resource : Type*} (q k : 
         decide (∀ u : Fin (k n), (∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0) ∧
           logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))) false ≤
       (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_add_mul (P.chooseWitness n) _
-      (P.chooseWitness n).support {false} (a₁ := (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)))
-      (a₂ := 0) (fun ⟨t, f, m⟩ hmem _ => ?_) (fun _ hm hn => absurd hm hn)).trans ?_
-    · obtain ⟨ht, hf, hm, hcard⟩ := hvalid n r P hw t f m hmem
-      dsimp only
-      rw [PMF.toOuterMeasure_apply_singleton, map_decide_false]
-      refine ((PMF.toOuterMeasure _).mono (s₂ := {βs : Fin (k n) → ZMod (q n) |
-          ∃ u : Fin (k n), βs u ∈ (f.toFinset ∪ t.toFinset).image (-·)}) fun βs hβs => ?_).trans
-        ?_
-      · simp only [not_forall, Set.mem_ofPred_eq] at hβs ⊢
-        obtain ⟨u, hu⟩ := hβs
-        refine ⟨u, ?_⟩
-        by_contra hnotmem
-        apply hu
-        refine ⟨fun x hx => ?_, fun y hy => ?_, logUp_complete_eval ht hf hm (βs u)⟩
-        · intro h0
-          exact hnotmem (Finset.mem_image.mpr
-            ⟨x, Finset.mem_union_left _ (List.mem_toFinset.mpr hx),
-              (eq_neg_of_add_eq_zero_left h0).symm⟩)
-        · intro h0
-          exact hnotmem (Finset.mem_image.mpr
-            ⟨y, Finset.mem_union_right _ (List.mem_toFinset.mpr hy),
-              (eq_neg_of_add_eq_zero_left h0).symm⟩)
-      · rw [← Cslib.Probability.PMF.pi_uniformOfFintype]
-        refine (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans ?_
-        calc
-          ∑ _u : Fin (k n), (PMF.uniformOfFintype (ZMod (q n))).toOuterMeasure
-              ↑((f.toFinset ∪ t.toFinset).image (-·))
-            ≤ ∑ _u : Fin (k n), ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by
-              refine Finset.sum_le_sum fun _ _ => ?_
-              rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, div_eq_mul_inv]
-              gcongr
-              have hsub : (Finset.univ.filter fun β : ZMod (q n) =>
-                  β ∈ (↑((f.toFinset ∪ t.toFinset).image (-·)) : Set (ZMod (q n)))) ⊆
-                  (f.toFinset ∪ t.toFinset).image (-·) := fun _ hx =>
-                Finset.mem_coe.mp (Finset.mem_filter.mp hx).2
-              exact_mod_cast ((Finset.card_le_card hsub).trans Finset.card_image_le).trans hcard
-          _ = (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by simp
-    · simpa only [mul_zero, add_zero, one_mul] using
-        mul_le_mul_of_nonneg_right
-          (Cslib.Probability.PMF.toOuterMeasure_le_one (P.chooseWitness n)
-            (P.chooseWitness n).support)
-          (zero_le (a := (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞))))
+    refine Cslib.Probability.PMF.bind_apply_le_on_support (P.chooseWitness n)
+      fun ⟨t, f, m⟩ hmem => ?_
+    obtain ⟨ht, hf, hm, hcard⟩ := hvalid n r P hw t f m hmem
+    dsimp only
+    rw [map_decide_false]
+    have hft : f.toFinset ∪ t.toFinset = t.toFinset :=
+      Finset.union_eq_right.mpr fun x hx => List.mem_toFinset.mpr (hf x (List.mem_toFinset.mp hx))
+    refine ((PMF.toOuterMeasure _).mono (s₂ := {βs : Fin (k n) → ZMod (q n) |
+        ∃ u : Fin (k n), βs u ∈ t.toFinset.image (-·)}) fun βs hβs => ?_).trans ?_
+    · simp only [not_forall, Set.mem_ofPred_eq] at hβs ⊢
+      obtain ⟨u, hu⟩ := hβs
+      refine ⟨u, ?_⟩
+      by_contra hnotmem
+      have hy : ∀ y ∈ t, βs u + y ≠ 0 := fun y hy h0 =>
+        hnotmem (Finset.mem_image.mpr
+          ⟨y, List.mem_toFinset.mpr hy, (eq_neg_of_add_eq_zero_left h0).symm⟩)
+      exact hu ⟨fun x hx => hy x (hf x hx), hy, logUp_complete_eval ht hf hm (βs u)⟩
+    · rw [← Cslib.Probability.PMF.pi_uniformOfFintype]
+      refine (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans ?_
+      calc
+        ∑ _u : Fin (k n), (PMF.uniformOfFintype (ZMod (q n))).toOuterMeasure
+            ↑(t.toFinset.image (-·))
+          ≤ ∑ _u : Fin (k n), ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by
+            refine Finset.sum_le_sum fun _ _ => ?_
+            rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, div_eq_mul_inv]
+            gcongr
+            have hsub : (Finset.univ.filter fun β : ZMod (q n) =>
+                β ∈ (↑(t.toFinset.image (-·)) : Set (ZMod (q n)))) ⊆
+                t.toFinset.image (-·) := fun _ hx =>
+              Finset.mem_coe.mp (Finset.mem_filter.mp hx).2
+            exact_mod_cast ((Finset.card_le_card hsub).trans Finset.card_image_le).trans
+              (hft ▸ hcard)
+        _ = (k n : ℝ≥0∞) * ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) := by simp
   have hnn := ENNReal.toNNReal_mono hfin hfail
   simpa only [ENNReal.toNNReal_mul, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hnn
 
@@ -335,11 +277,12 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
         decide (∀ u : Fin (k n), (∀ x ∈ f, βs u + x ≠ 0) ∧ (∀ y ∈ t, βs u + y ≠ 0) ∧
           logUpWitnessEval f (βs u) = logUpTableEval t m (βs u))) true ≤
       ((D n r : ℝ≥0∞) / (q n : ℝ≥0∞)) ^ (k n) := by
-    refine bind_true_le_of_support _ _ (P.chooseWitness n).support
-      (fun ⟨t, f, m⟩ hmem _ => ?_) (fun _ hm hn => absurd hm hn)
+    refine Cslib.Probability.PMF.bind_apply_le_on_support (P.chooseWitness n)
+      fun ⟨t, f, m⟩ hmem => ?_
     obtain ⟨ht, hf, hm, hinv, hdeg⟩ := hinvalid n r P hw t f m hmem
     dsimp only
-    rw [map_decide_true, ← Cslib.Probability.PMF.pi_uniformOfFintype,
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+      ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → ZMod (q n) | ∀ u, (∀ y ∈ f, x u + y ≠ 0) ∧
         (∀ y ∈ t, x u + y ≠ 0) ∧ logUpWitnessEval f (x u) = logUpTableEval t m (x u)} =
         {u : Fin (k n) → ZMod (q n) | ∀ i, u i ∈ {β : ZMod (q n) |
@@ -381,30 +324,36 @@ end LogUpGames
 
 section BoundaryRefutations
 
-/-- **Degree-vs-field-size refutation (`grandProdVerifyGame`):** over `ZMod 2`, the distinct
-multisets `[0, 1]` and `[0, 1, 0, 1]` evaluate identically at every field point `γ : ZMod 2`, so
+/-- **Degree-vs-field-size refutation (`grandProdVerifyGame`):** over any finite commutative ring
+`F n₀`, setting `a = Finset.univ.toList` and `b = 0 :: a` produces distinct multisets (of lengths
+`|F n₀|` and `|F n₀| + 1`) whose shifted products both vanish at every challenge `γ : F n₀`, so
 the verifier accepts with probability `1` for every repetition schedule `k`, refuting
 `Game.SuccWithin` at every threshold `ε n₀ r₀ < 1`. -/
-theorem not_succWithin_grandProdVerifyGame_of_card_le {Resource : Type*} (k : ℕ → ℕ)
-    (Within : ℕ → Resource → GrandProdProver (fun _ => ZMod 2) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource}
-    (P : GrandProdProver (fun _ => ZMod 2))
-    (hP : P.chooseLists n₀ = PMF.pure ([0, 1], [0, 1, 0, 1]))
+theorem not_succWithin_grandProdVerifyGame_of_card_le {F : ℕ → Type} {Resource : Type*}
+    [∀ n, CommRing (F n)] [∀ n, DecidableEq (F n)] [∀ n, Fintype (F n)] [∀ n, Nonempty (F n)]
+    (k : ℕ → ℕ) (Within : ℕ → Resource → GrandProdProver F → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (P : GrandProdProver F)
+    (hP : P.chooseLists n₀ =
+      PMF.pure ((Finset.univ : Finset (F n₀)).toList,
+        0 :: (Finset.univ : Finset (F n₀)).toList))
     (hw : Within n₀ r₀ P) (hε : ε n₀ r₀ < 1) :
-    ¬ Game.SuccWithin (grandProdVerifyGame (F := fun _ => ZMod 2) k) Within ε := by
+    ¬ Game.SuccWithin (grandProdVerifyGame k) Within ε := by
   intro hsucc
-  have h1 : Game.succProbability (grandProdVerifyGame (F := fun _ => ZMod 2) k P n₀) = 1 := by
+  have h1 : Game.succProbability (grandProdVerifyGame k P n₀) = 1 := by
     rw [Game.succProbability, grandProdVerifyGame, hP, PMF.pure_bind]
     dsimp only
-    have hpred : (fun γs : Fin (k n₀) → ZMod 2 =>
+    have hpred : (fun γs : Fin (k n₀) → F n₀ =>
         decide (∀ u : Fin (k n₀),
-          (([0, 1] : List (ZMod 2)).map (fun x => γs u + x)).prod =
-          (([0, 1, 0, 1] : List (ZMod 2)).map (fun x => γs u + x)).prod)) =
+          (((Finset.univ : Finset (F n₀)).toList).map (fun x => γs u + x)).prod =
+          ((0 :: (Finset.univ : Finset (F n₀)).toList).map (fun x => γs u + x)).prod)) =
         Function.const _ true := by
       funext γs
       refine decide_eq_true fun u => ?_
-      generalize γs u = hγ
-      fin_cases hγ <;> decide
+      have hzero :
+          (((Finset.univ : Finset (F n₀)).toList).map (fun x => γs u + x)).prod = 0 :=
+        List.prod_eq_zero (List.mem_map.mpr
+          ⟨-γs u, Finset.mem_toList.mpr (Finset.mem_univ _), add_neg_cancel (γs u)⟩)
+      rw [hzero, List.map_cons, List.prod_cons, hzero, mul_zero]
     rw [hpred, PMF.map_const]
     simp
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ P hw)
@@ -427,7 +376,8 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
       (((q n₀ - 1 : ℕ) : ℝ≥0) / (q n₀ : ℝ≥0)) ^ (k n₀) := by
     rw [Game.succProbability, logUpVerifyGame, hP, PMF.pure_bind]
     dsimp only
-    rw [map_decide_true, ← Cslib.Probability.PMF.pi_uniformOfFintype,
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+      ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n₀) → ZMod (q n₀) | ∀ u,
         (∀ y ∈ List.replicate (q n₀) (1 : ZMod (q n₀)), x u + y ≠ 0) ∧
         (∀ y ∈ ([] : List (ZMod (q n₀))), x u + y ≠ 0) ∧
@@ -473,39 +423,6 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
       rw [hcard_flt, div_eq_mul_inv]
     rw [hcoord, ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
       ENNReal.toNNReal_natCast]
-  exact not_le_of_gt hε (hprob ▸ hsucc n₀ r₀ P hw)
-
-/-- **Pole-collision refutation (`logUpEvalGame`):** without the pole-avoidance guard, the invalid
-witness `f₀ = [0], t₀ = []` has `(|S| - 1) / q = 0`, yet accepts at `β = 0` (`0⁻¹ = 0`) when
-`k n₀ = 1` with probability `1 / q n₀ > 0`, refuting `Game.SuccWithin` at any `< 1 / q`. -/
-theorem not_succWithin_logUpEvalGame_of_pole {Resource : Type*} (q k : ℕ → ℕ)
-    [∀ n, Fact (Nat.Prime (q n))] (Within : ℕ → Resource → LogUpProver q → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n₀ : ℕ} {r₀ : Resource} (hk : k n₀ = 1) (P : LogUpProver q)
-    (hP : P.chooseWitness n₀ = PMF.pure ⟨[], [(0 : ZMod (q n₀))], Fin.elim0⟩)
-    (hw : Within n₀ r₀ P) (hε : ε n₀ r₀ < 1 / (q n₀ : ℝ≥0)) :
-    ¬ Game.SuccWithin (logUpEvalGame q k) Within ε := by
-  intro hsucc
-  have hprob : Game.succProbability (logUpEvalGame q k P n₀) = 1 / (q n₀ : ℝ≥0) := by
-    rw [Game.succProbability, logUpEvalGame, hP, PMF.pure_bind]
-    dsimp only
-    rw [map_decide_true, ← Cslib.Probability.PMF.pi_uniformOfFintype,
-      show {x : Fin (k n₀) → ZMod (q n₀) | ∀ u,
-        logUpWitnessEval ([(0 : ZMod (q n₀))]) (x u) =
-          logUpTableEval ([] : List (ZMod (q n₀))) Fin.elim0 (x u)} =
-        {u : Fin (k n₀) → ZMod (q n₀) | ∀ i, u i ∈ {β : ZMod (q n₀) |
-          logUpWitnessEval ([(0 : ZMod (q n₀))]) β =
-            logUpTableEval ([] : List (ZMod (q n₀))) Fin.elim0 β}} from rfl,
-      Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_fin,
-      hk, pow_one]
-    have heq_set : {β : ZMod (q n₀) |
-        logUpWitnessEval ([(0 : ZMod (q n₀))]) β =
-          logUpTableEval ([] : List (ZMod (q n₀))) Fin.elim0 β} = {(0 : ZMod (q n₀))} := by
-      ext β
-      simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, logUpWitnessEval, logUpTableEval,
-        List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, List.length_nil,
-        Finset.univ_eq_empty, Finset.sum_empty, inv_eq_zero]
-    rw [heq_set, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, one_div]
   exact not_le_of_gt hε (hprob ▸ hsucc n₀ r₀ P hw)
 
 /-- **`k = 0` repetition refutation (`logUpVerifyGame`):** when `k n₀ = 0`, every verifier check

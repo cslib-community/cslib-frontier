@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.TotalProbability
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 
@@ -32,12 +29,25 @@ non-vacuity boundary refutations:
 * **Multi-query `q n`-attempt union bounds** (`succWithin_horsTupleMultiQueryGame`,
   `succWithin_horsPowersetMultiQueryGame`): factor-`q n` concrete union bounds across `q n`
   independent fresh target index draws.
-* **Revealed-key forgery game** (`succWithin_horsSubsetForgeryGame`): connects HORS verification
-  (`verify`, `pkGen`) and the injective-key converse (`subset_of_verify_of_injective_pk`) to
-  bound any revealed-key forgery strategy by `((r n * k n) / t n) ^ k n`.
+* **Revealed-key subset-covering unforgeability** (`succWithin_horsSubsetForgeryGame`): connects
+  HORS verification (`verify`, `pkGen`) and the injective-key converse
+  (`subset_of_verify_of_injective_pk`) to bound any `HorsForgeryAdversary` choosing `r n` revealed
+  messages by `((r n * k n) / t n) ^ k n`.
 * **Non-vacuity boundary refutations** (`not_succWithin_horsTupleSubsetGame_of_cover`,
   `not_succWithin_horsTupleSubsetGame_zero`): verify failure at probability `1` when `r * k ≥ t`
   covers `Fin t` or when `k = 0`.
+
+## Scope
+
+* Message selection is non-adaptive: `A n` (or `A.chooseMsgs n`) commits to `r n` revealed
+  messages once before the target hash `h` (or `hStar`) is sampled.
+* `horsTupleMultiQueryGame` and `horsPowersetMultiQueryGame` model `q n` independent non-adaptive
+  target draws (`Fin (q n)`), rather than adaptive signing oracle queries.
+* `horsSubsetForgeryGame` formalizes revealed-key subset-covering unforgeability:
+  `succWithin_horsSubsetForgeryGame` assumes injective `pkGen (f n) (sk n)` and explicitly
+  requires the adversary to output revealed secret keys (`∀ i, ∃ idx ∈ revealedIndices (H n) msgs,
+  σ i = sk n idx`). It does not model one-wayness of `f` or full EUF-CMA security against
+  key-inverting adversaries.
 
 ## Main definitions
 
@@ -47,7 +57,8 @@ non-vacuity boundary refutations:
 * `Cslib.Crypto.HORS.horsPowersetSubsetGame`,
   `Cslib.Crypto.HORS.horsPowersetMultiQueryGame`: single- and `q`-attempt distinct-`k`-subset
   games.
-* `Cslib.Crypto.HORS.horsSubsetForgeryGame`: revealed-key forgery game.
+* `Cslib.Crypto.HORS.HorsForgeryAdversary`,
+  `Cslib.Crypto.HORS.horsSubsetForgeryGame`: revealed-key forgery adversary and `Game`.
 
 ## Main results
 
@@ -60,34 +71,25 @@ non-vacuity boundary refutations:
   `Cslib.Crypto.HORS.not_succWithin_horsTupleSubsetGame_zero`: boundary refutations.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.HORS
 
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem map_bool_true {α : Type*} (p : PMF α) (B : α → Bool) :
-    (p.map B) true = p.toOuterMeasure {x | B x = true} := by
-  rw [PMF.map_apply, PMF.toOuterMeasure_apply]
-  refine tsum_congr fun x => ?_
-  cases h : B x <;> simp [h]
-
 private theorem succProbability_le_of_bind {α : Type*} (p : PMF α) (k : α → PMF Bool)
-    {bound : ℝ≥0∞} (hfin : bound ≠ ⊤) (hk : ∀ a, (k a) true ≤ bound) :
+    {bound : ℝ≥0∞} (hfin : bound ≠ ⊤) (hk : ∀ a ∈ p.support, (k a) true ≤ bound) :
     Game.succProbability (p.bind k) ≤ bound.toNNReal := by
-  rw [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton]
-  have hle : (p.bind k).toOuterMeasure {true} ≤ bound :=
-    Cslib.Probability.PMF.toOuterMeasure_bind_le p k {true} fun a => by
-      simpa only [PMF.toOuterMeasure_apply_singleton] using hk a
-  exact ENNReal.toNNReal_mono hfin hle
+  rw [Game.succProbability]
+  exact ENNReal.toNNReal_mono hfin (Cslib.Probability.PMF.bind_apply_le_on_support p hk)
 
 section SubsetGames
 
 /-- Single-challenge with-replacement HORS subset-resilience `Game`: an adversary distribution `A n`
 chooses `r n` signed messages `msgs`, and wins if a fresh uniform `k n`-tuple lands in
 `revealedIndices (H n) msgs`. -/
-noncomputable def horsTupleSubsetGame {M : ℕ → Type} (r t k : ℕ → ℕ) [∀ n, NeZero (t n)]
+@[expose] noncomputable def horsTupleSubsetGame {M : ℕ → Type} (r t k : ℕ → ℕ) [∀ n, NeZero (t n)]
     (H : ∀ n, M n → Fin (k n) → Fin (t n)) (A : ∀ n, PMF (Fin (r n) → M n)) (n : ℕ) :
     Game :=
   (A n).bind fun msgs =>
@@ -96,9 +98,9 @@ noncomputable def horsTupleSubsetGame {M : ℕ → Type} (r t k : ℕ → ℕ) [
 
 /-- Multi-attempt with-replacement HORS subset-resilience `Game` over `q n` independent fresh
 uniform `k n`-tuples. -/
-noncomputable def horsTupleMultiQueryGame {M : ℕ → Type} (r t k q : ℕ → ℕ) [∀ n, NeZero (t n)]
-    (H : ∀ n, M n → Fin (k n) → Fin (t n)) (A : ∀ n, PMF (Fin (r n) → M n)) (n : ℕ) :
-    Game :=
+@[expose] noncomputable def horsTupleMultiQueryGame {M : ℕ → Type} (r t k q : ℕ → ℕ)
+    [∀ n, NeZero (t n)] (H : ∀ n, M n → Fin (k n) → Fin (t n)) (A : ∀ n, PMF (Fin (r n) → M n))
+    (n : ℕ) : Game :=
   (A n).bind fun msgs =>
     (PMF.uniformOfFintype (Fin (q n) → Fin (k n) → Fin (t n))).map fun hs =>
       decide (∃ u : Fin (q n), ∀ i : Fin (k n), hs u i ∈ revealedIndices (H n) msgs)
@@ -106,21 +108,23 @@ noncomputable def horsTupleMultiQueryGame {M : ℕ → Type} (r t k q : ℕ → 
 /-- Single-challenge without-replacement HORS subset-resilience `Game`: an adversary `A n`
 chooses `r n` messages, and wins if a fresh uniform distinct `k n`-subset of `Fin (t n)` lands
 inside `revealedIndices (H n) msgs`. -/
-noncomputable def horsPowersetSubsetGame {M : ℕ → Type} (r t k : ℕ → ℕ) (hk : ∀ n, k n ≤ t n)
-    (H : ∀ n, M n → Fin (k n) → Fin (t n)) (A : ∀ n, PMF (Fin (r n) → M n)) (n : ℕ) :
-    Game :=
+@[expose] noncomputable def horsPowersetSubsetGame {M : ℕ → Type} (r t k : ℕ → ℕ)
+    (hk : ∀ n, k n ≤ t n) (H : ∀ n, M n → Fin (k n) → Fin (t n))
+    (A : ∀ n, PMF (Fin (r n) → M n)) (n : ℕ) : Game :=
   (A n).bind fun msgs =>
     (PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
-      (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk n))).map fun S =>
-        decide (S ⊆ revealedIndices (H n) msgs)
+      (Finset.powersetCard_nonempty.mpr ((hk n).trans_eq
+        ((Finset.card_univ (α := Fin (t n))).trans (Fintype.card_fin (t n))).symm))).map
+      fun S => decide (S ⊆ revealedIndices (H n) msgs)
 
 /-- Multi-attempt without-replacement HORS subset-resilience `Game` over `q n` independent fresh
 uniform distinct `k n`-subsets of `Fin (t n)`. -/
-noncomputable def horsPowersetMultiQueryGame {M : ℕ → Type} (r t k q : ℕ → ℕ)
+@[expose] noncomputable def horsPowersetMultiQueryGame {M : ℕ → Type} (r t k q : ℕ → ℕ)
     (hk : ∀ n, k n ≤ t n) (H : ∀ n, M n → Fin (k n) → Fin (t n))
     (A : ∀ n, PMF (Fin (r n) → M n)) (n : ℕ) : Game :=
   let draw := PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
-    (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk n))
+    (Finset.powersetCard_nonempty.mpr
+      ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans (Fintype.card_fin (t n))).symm))
   (A n).bind fun msgs =>
     (Cslib.Probability.PMF.pi (fun _ : Fin (q n) => draw)).map fun Ss =>
       decide (∃ u : Fin (q n), Ss u ⊆ revealedIndices (H n) msgs)
@@ -140,8 +144,8 @@ theorem succWithin_horsTupleSubsetGame {M : ℕ → Type} {Resource : Type*}
   have hle := succProbability_le_of_bind (A n) (fun msgs =>
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n))).map fun h =>
         decide (∀ i : Fin (k n), h i ∈ revealedIndices (H n) msgs))
-      hfin fun msgs => by
-    rw [map_bool_true]
+      hfin fun msgs _ => by
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
     simpa only [decide_eq_true_eq] using uniformTuple_subset_revealedIndices_le (H n) msgs
   simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
 
@@ -161,9 +165,9 @@ theorem succWithin_horsTupleMultiQueryGame {M : ℕ → Type} {Resource : Type*}
   have hle := succProbability_le_of_bind (A n) (fun msgs =>
       (PMF.uniformOfFintype (Fin (q n) → Fin (k n) → Fin (t n))).map fun hs =>
         decide (∃ u : Fin (q n), ∀ i : Fin (k n), hs u i ∈ revealedIndices (H n) msgs))
-      hfin fun msgs => by
-    rw [map_bool_true, ← Cslib.Probability.PMF.pi_uniformOfFintype]
-    simp only [decide_eq_true_eq]
+      hfin fun msgs _ => by
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+      ← Cslib.Probability.PMF.pi_uniformOfFintype]
     refine (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le
       (fun _ : Fin (q n) => PMF.uniformOfFintype (Fin (k n) → Fin (t n)))
       (fun _ => {h : Fin (k n) → Fin (t n) |
@@ -193,10 +197,12 @@ theorem succWithin_horsPowersetSubsetGame {M : ℕ → Type} {Resource : Type*}
     ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hcho_ne
   have hle := succProbability_le_of_bind (A n) (fun msgs =>
       (PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
-        (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk n))).map
+        (Finset.powersetCard_nonempty.mpr
+          ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans
+            (Fintype.card_fin (t n))).symm))).map
         fun S => decide (S ⊆ revealedIndices (H n) msgs))
-      hfin fun msgs => by
-    rw [map_bool_true]
+      hfin fun msgs _ => by
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
     simpa only [decide_eq_true_eq] using uniformPowerset_subset_revealedIndices_le (hk n) (H n) msgs
   simpa only [ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
 
@@ -220,13 +226,16 @@ theorem succWithin_horsPowersetMultiQueryGame {M : ℕ → Type} {Resource : Typ
   have hle := succProbability_le_of_bind (A n) (fun msgs =>
       (Cslib.Probability.PMF.pi (fun _ : Fin (q n) =>
         PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
-          (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk n)))).map
+          (Finset.powersetCard_nonempty.mpr
+            ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans
+              (Fintype.card_fin (t n))).symm)))).map
         fun Ss => decide (∃ u : Fin (q n), Ss u ⊆ revealedIndices (H n) msgs))
-      hfin fun msgs => by
-    rw [map_bool_true]
-    simp only [decide_eq_true_eq]
+      hfin fun msgs _ => by
+    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
     let draw := PMF.uniformOfFinset ((Finset.univ : Finset (Fin (t n))).powersetCard (k n))
-      (Finset.powersetCard_nonempty.mpr (by simpa [Finset.card_univ] using hk n))
+      (Finset.powersetCard_nonempty.mpr
+        ((hk n).trans_eq ((Finset.card_univ (α := Fin (t n))).trans
+          (Fintype.card_fin (t n))).symm))
     refine (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le (fun _ : Fin (q n) => draw)
       (fun _ => {S : Finset (Fin (t n)) | S ⊆ revealedIndices (H n) msgs})).trans ?_
     calc
@@ -244,73 +253,77 @@ end SubsetGames
 
 section ForgeryGames
 
-/-- Revealed-key HORS forgery `Game`: an adversary outputs prior-message distribution `A.1 n` and
-forgery map `A.2 n msgs hStar`; it wins when the output signature verifies under `H_updated`
-(replacing `mStar n` with fresh uniform `hStar`) and uses only keys revealed by `msgs`. -/
-noncomputable def horsSubsetForgeryGame {M SK PK : ℕ → Type} [∀ n, DecidableEq (M n)]
+/-- Randomized adversary for `horsSubsetForgeryGame`, committing non-adaptively to a
+distribution `chooseMsgs n` over `r n` prior signed messages and then producing a revealed-key
+forgery `forgeSig n msgs hStar`. -/
+structure HorsForgeryAdversary (M SK : ℕ → Type) (r t k : ℕ → ℕ) where
+  /-- Distribution over `r n` prior queried messages at parameter `n`. -/
+  chooseMsgs : ∀ n, PMF (Fin (r n) → M n)
+  /-- Revealed-key forgery strategy producing `k n` candidate secret-key components. -/
+  forgeSig : ∀ n, (Fin (r n) → M n) → (Fin (k n) → Fin (t n)) → PMF (Fin (k n) → SK n)
+
+/-- Revealed-key HORS forgery `Game`: an adversary `A : HorsForgeryAdversary M SK r t k` outputs
+prior-message distribution `A.chooseMsgs n` and forgery map `A.forgeSig n msgs hStar`; it wins when
+the output signature verifies under `H_updated` (replacing `mStar n` with fresh uniform `hStar`) and
+uses only keys revealed by `msgs`. -/
+@[expose] noncomputable def horsSubsetForgeryGame {M SK PK : ℕ → Type} [∀ n, DecidableEq (M n)]
     [∀ n, DecidableEq (SK n)] [∀ n, DecidableEq (PK n)] (r t k : ℕ → ℕ) [∀ n, NeZero (t n)]
     (f : ∀ n, SK n → PK n) (sk : ∀ n, Fin (t n) → SK n)
     (H : ∀ n, M n → Fin (k n) → Fin (t n)) (mStar : ∀ n, M n)
-    (A : (∀ n, PMF (Fin (r n) → M n)) ×
-      (∀ n, (Fin (r n) → M n) → (Fin (k n) → Fin (t n)) → PMF (Fin (k n) → SK n)))
-    (n : ℕ) : Game :=
-  let (chooseMsgs, forgeSig) := A
-  (chooseMsgs n).bind fun msgs =>
+    (A : HorsForgeryAdversary M SK r t k) (n : ℕ) : Game :=
+  (A.chooseMsgs n).bind fun msgs =>
     (PMF.uniformOfFintype (Fin (k n) → Fin (t n))).bind fun hStar =>
-      (forgeSig n msgs hStar).map fun σ =>
+      (A.forgeSig n msgs hStar).map fun σ =>
         decide (verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar)
             (mStar n) σ ∧
           ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx)
 
-/-- Concrete `Game.SuccWithin` unforgeability for `horsSubsetForgeryGame`: when `pkGen (f n) (sk n)`
-is injective, any revealed-key adversary strategy succeeds with probability at most
-`((r n * k n) / t n) ^ (k n)`. -/
+/-- **Revealed-key subset-covering unforgeability:** concrete `Game.SuccWithin` bound for
+`horsSubsetForgeryGame`: when `pkGen (f n) (sk n)` is injective, any `HorsForgeryAdversary`
+succeeds with probability at most `((r n * k n) / t n) ^ (k n)`. (Assumes revealed-key outputs
+`σ i = sk n idx` baked into `horsSubsetForgeryGame`, not one-wayness of `f`.) -/
 theorem succWithin_horsSubsetForgeryGame {M SK PK : ℕ → Type} {Resource : Type*}
     [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (SK n)] [∀ n, DecidableEq (PK n)]
     (r t k : ℕ → ℕ) [∀ n, NeZero (t n)]
     (f : ∀ n, SK n → PK n) (sk : ∀ n, Fin (t n) → SK n)
     (hpk : ∀ n, Function.Injective (pkGen (f n) (sk n)))
     (H : ∀ n, M n → Fin (k n) → Fin (t n)) (mStar : ∀ n, M n)
-    {Within : ℕ → Resource → ((∀ n, PMF (Fin (r n) → M n)) ×
-      (∀ n, (Fin (r n) → M n) → (Fin (k n) → Fin (t n)) → PMF (Fin (k n) → SK n))) → Prop} :
+    {Within : ℕ → Resource → HorsForgeryAdversary M SK r t k → Prop} :
     Game.SuccWithin (horsSubsetForgeryGame r t k f sk H mStar) Within
       (fun n _ => (((r n * k n : ℕ) : ℝ≥0) / (t n : ℝ≥0)) ^ (k n)) := by
   intro n _ A _
-  obtain ⟨chooseMsgs, forgeSig⟩ := A
   dsimp only [horsSubsetForgeryGame]
   have hfin : ((((r n * k n : ℕ) : ℝ≥0∞) / (t n : ℝ≥0∞)) ^ (k n)) ≠ ⊤ :=
     ENNReal.pow_ne_top (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
       (Nat.cast_ne_zero.mpr (NeZero.ne (t n))))
-  have hle := succProbability_le_of_bind (chooseMsgs n) (fun msgs =>
+  have hle := succProbability_le_of_bind (A.chooseMsgs n) (fun msgs =>
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n))).bind fun hStar =>
-        (forgeSig n msgs hStar).map fun σ =>
+        (A.forgeSig n msgs hStar).map fun σ =>
           decide (verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar)
               (mStar n) σ ∧
             ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx))
-      hfin fun msgs => by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_add_mul
+      hfin fun msgs _ => by
+    refine (Cslib.Probability.PMF.bind_apply_mono_on_support
       (PMF.uniformOfFintype (Fin (k n) → Fin (t n)))
-      (fun hStar => (forgeSig n msgs hStar).map fun σ =>
-        decide (verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar)
-            (mStar n) σ ∧
-          ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx))
-      {hStar | ∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs} {true}
-      (a₁ := 1) (a₂ := 0)
-      (fun _ _ _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-      (fun hStar _ hnot => ?_)).trans ?_
-    · rw [PMF.toOuterMeasure_apply_singleton, PMF.map_apply]
-      refine le_of_eq (tsum_eq_zero_iff.mpr fun σ => ?_)
-      by_cases hwin :
-          verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar) (mStar n) σ ∧
-            ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx
-      · have hcov := subset_of_verify_of_injective_pk (hpk n) hwin.1 hwin.2
-        have hcov' : ∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs := fun i => by
-          simpa only [Function.update_self] using hcov i
-        exact absurd hcov' hnot
-      · rw [decide_eq_false hwin]
-        simp
-    · simp only [mul_one, mul_zero, add_zero]
+      (g := fun hStar => PMF.pure (decide (∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs)))
+      true (fun hStar _ => ?_)).trans ?_
+    · by_cases hcov : ∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs
+      · rw [decide_eq_true hcov]
+        simp only [PMF.pure_apply, ↓reduceIte]
+        exact PMF.coe_le_one _ _
+      · rw [decide_eq_false hcov, PMF.map_apply]
+        simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
+        refine le_of_eq (tsum_eq_zero_iff.mpr fun σ => ?_)
+        by_cases hwin :
+            verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar) (mStar n) σ ∧
+              ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx
+        · have hcov' := subset_of_verify_of_injective_pk (hpk n) hwin.1 hwin.2
+          have hcov'' : ∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs := fun i => by
+            simpa only [Function.update_self] using hcov' i
+          exact absurd hcov'' hcov
+        · rw [decide_eq_false hwin]
+          simp
+    · rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
       exact uniformTuple_subset_revealedIndices_le (H n) msgs
   simpa only [ENNReal.toNNReal_pow, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using hle
 
