@@ -18,6 +18,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 * `Nat.ceil_div_eq_ceilDiv`: real quotient ceilings equal natural ceiling division.
 * `Nat.le_ceilDiv_mul`, `Nat.ceilDiv_mul_lt`: covering and overshoot bounds.
+* `Nat.ceilDiv_ceilDiv`: iterated ceiling division `(a ⌈/⌉ b) ⌈/⌉ c = a ⌈/⌉ (b * c)`.
 
 ## References
 
@@ -51,5 +52,12 @@ theorem ceil_div_eq_ceilDiv (a : ℕ) {b : ℕ} (hb : 0 < b) : ⌈(a : ℝ) / (b
   refine eq_of_forall_ge_iff fun k => ?_
   rw [Nat.ceil_le, div_le_iff₀ (Nat.cast_pos.2 hb), ceilDiv_le_iff hb]
   exact_mod_cast Iff.rfl
+
+/-- Iterated ceiling division collapses: `(a ⌈/⌉ b) ⌈/⌉ c = a ⌈/⌉ (b * c)`. -/
+theorem ceilDiv_ceilDiv {a b c : ℕ} (hb : 0 < b) (hc : 0 < c) :
+    (a ⌈/⌉ b) ⌈/⌉ c = a ⌈/⌉ (b * c) := by
+  refine eq_of_forall_ge_iff fun q => ?_
+  rw [ceilDiv_le_iff_le_mul hc, ceilDiv_le_iff_le_mul hb,
+    ceilDiv_le_iff_le_mul (Nat.mul_pos hb hc), Nat.mul_assoc]
 
 end Nat

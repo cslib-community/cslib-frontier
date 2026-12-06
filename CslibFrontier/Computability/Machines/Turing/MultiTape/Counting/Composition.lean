@@ -53,7 +53,7 @@ variable {k k' k₀ k₁ : ℕ} {Symbol State State₀ State₁ : Type} {input :
 theorem Nonblocking.outputToTape {machine : MultiTapeCTM k Symbol State}
     (h : machine.Nonblocking) : Nonblocking machine.outputToTape := by
   intro state symbol work
-  simpa [MultiTapeMachine.outputToTape] using h state symbol (fun i => work i.castSucc)
+  simpa [MultiTapeMachine.outputToTape, adapt] using h state symbol (fun i => work i.castSucc)
 
 namespace Composition
 
