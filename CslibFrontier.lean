@@ -1683,6 +1683,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.KeyDerivation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.Repetition
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
+public import CslibFrontier.Crypto.Computational.LogUp.Scheme
 public import CslibFrontier.Foundations.Quantum.Naimark
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.CoverFree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
@@ -6695,6 +6696,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsy
 public import CslibFrontier.Foundations.Computability.DistinctValues
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tournament
 public import CslibFrontier.Crypto.Computational.PRGToOneWay
+public import CslibFrontier.Crypto.Computational.LogUp.Security
 public import CslibFrontier.Foundations.Relation.Transport
 public import CslibFrontier.Algorithms.WordRAM.Yates
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
