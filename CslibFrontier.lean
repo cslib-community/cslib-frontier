@@ -7155,6 +7155,7 @@ public import CslibFrontier.Computability.Interactive.Sumcheck.Unambiguous
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Layer
 public import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
+public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
