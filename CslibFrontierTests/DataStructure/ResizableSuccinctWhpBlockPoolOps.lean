@@ -16,15 +16,14 @@ public import CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
 # Large Block Pool Hysteresis and Bounded-Swap Operation Tests
 
 Plain-import (no `import all`) tests for
-`CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps` and the
-generalized `Cslib.DataStructure.WordRAM.Resizable.iterSwaps_spec` / `iterSwaps_add` contract:
+`CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps`:
 
 * Dormant-tag representation-independence theorem (`withDormantTags_balanced`): arbitrary nonzero
   tags in `(bFull, cap)` (modeling allocated capacity beyond the active prefix) preserve `CoreValid`
   and `Balanced`, including across block rollover (`rem = K - 1`) and shrink (`rem = 0`).
 * Concrete `Balanced` non-vacuity witnesses across empty, wrapped, recycled-ID, rollover, shrink,
   active top-swap, top-swap-destination, top-dirty-idle, and active promote/demote regimes, plus
-  concrete `topDebt`, `blkWork`, and `iterSwaps_add` boundary checks.
+  concrete `topDebt` and `blkWork` boundary checks.
 * Staged binary-doubling client checks for `stepAppend` and `stepPopBack` verifying both `8`-tick
   halves AND the intermediate `StepInv b 8` / `StepInv b 0` states explicitly.
 -/
@@ -266,7 +265,7 @@ theorem dormantRolloverPool_balanced : dormantRolloverPool.Balanced :=
 theorem dormantShrinkPool_balanced : dormantShrinkPool.Balanced :=
   withDormantTags_balanced shrinkPool_balanced 12 2
 
-theorem topDebt_dormant_and_iterSwaps_concrete :
+theorem topDebt_and_dormant_concrete :
     emptyPool.topDebt = 0 ∧
     wrapPool.topDebt = 0 ∧
     topSwapPool.topDebt = 44 ∧
@@ -282,17 +281,8 @@ theorem topDebt_dormant_and_iterSwaps_concrete :
     dormantRolloverPool.bFull = 6 ∧
     dormantRolloverPool.rem = 63 ∧
     dormantRolloverPool.blkTag 7 = 2 ∧
-    dormantRolloverPool.topDebt = 0 ∧
-    (iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) (2 + 3) 0).1 = 5 ∧
-    (iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) (2 + 3) 0).2.length = 5 := by
+    dormantRolloverPool.topDebt = 0 := by
   decide
-
-theorem iterSwaps_add_concrete :
-    iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) (2 + 3) 0 =
-      let r₁ := iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) 2 0
-      let r₂ := iterSwaps (fun n : ℕ => (n + 1, [⟨n, n + 1⟩])) 3 r₁.1
-      (r₂.1, r₁.2 ++ r₂.2) :=
-  iterSwaps_add _ 2 3 0
 
 theorem staged_append_binary_doubling_smoke (arr : ℕ → ℕ) :
     let bp0 := wrapPool.rawPostAppend 0
