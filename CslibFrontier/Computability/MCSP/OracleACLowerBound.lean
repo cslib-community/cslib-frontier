@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Circuit.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Computability.MCSP.Basic
-import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.DecisionTree.IndependentRestriction
 import CslibFrontier.Computability.DecisionTree.SwitchingIndependence
@@ -39,6 +39,14 @@ are the special case `Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_si
 modular gates of both bases are read as `MOD_1` gates, which are constantly false, so circuits
 without modular gates are covered.
 
+The source counts the size of the truth table's own circuits in gates of fan-in two (Section 2.1).
+The theorems ask of a circuit only what both that measure and the De Morgan one demand: it accepts
+the truth tables of the functions with De Morgan circuits of at most `n ^ c` gates
+(`Cslib.GapMCSP.yesSet`) and rejects those of the functions with no circuit of at most
+`n ^ (2 * c)` gates over all gates of fan-in two (`Cslib.Circuits.fullInterpretation` at arity
+two). A De Morgan circuit is turned into a circuit over that basis gate for gate, so a circuit that
+solves `GapMCSP[n ^ c, n ^ (2 c)]` with both sizes counted in either way meets both demands.
+
 The proof applies, level by level, rounds of the polynomial restrictions
 (`MCSP.polynomialRestrictions`) of polylogarithmic independence, each leaving a variable free with
 probability about `n ^ (-5)`; level `i` gets enough rounds to free a variable with probability at
@@ -50,7 +58,7 @@ bounded independence (`Logic.PL.DNF.dens_filter_exists_le_pathLength_comp_hash_l
 fewer than `2 ^ (n ^ 2) / 8` gates is then shallow under some restriction leaving at least
 `n ^ (4 c)` variables free. Setting the free variables to zero gives the truth table of a function
 with a circuit of size `n ^ c`, so the shallow tree accepts every table that agrees with it on the
-variables the tree reads: too many to all have circuits of size `n ^ (2 c)`.
+variables the tree reads: too many to all have circuits of `n ^ (2 c)` gates of fan-in two.
 
 This differs from the source in the switching step for conjunctions and disjunctions. The source
 uses the pseudorandom switching lemma of Trevisan and Xue combined with the fooling theorem for
@@ -634,31 +642,67 @@ private theorem dens_filter_card_free_lt_le (hn0 : n ≠ 0) (b : Fin n) (hK : 2 
     div_le_div_iff₀ (by positivity) two_pos]
   nlinarith
 
+/-- The functions of `n` variables with a circuit of at most `s` gates over all gates of fan-in two
+have descriptions of `(s + 1) (2 ⌈log₂ (n + s + 1)⌉ + 5)` bits. -/
+private theorem ncard_computableFunctions_full_two_le (n s : ℕ) :
+    (Cslib.Circuits.computableFunctions
+        (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard ≤
+      2 ^ ((s + 1) * (2 * Nat.clog 2 (n + s + 1) + 5)) := by
+  set L := Nat.clog 2 (n + s + 1)
+  have hL : n + s + 1 ≤ 2 ^ L := Nat.le_pow_clog one_lt_two _
+  have hsq : (n + s + 1) ^ 2 ≤ 2 ^ (2 * L) := by
+    rw [mul_comm, pow_mul]
+    exact Nat.pow_le_pow_left hL 2
+  have h5 : 2 ^ (2 * L + 5) = 32 * 2 ^ (2 * L) := by rw [pow_add, mul_comm]; norm_num
+  have hs : s ≤ (n + s + 1) ^ 2 :=
+    (by omega : s ≤ n + s + 1).trans (Nat.le_self_pow two_ne_zero _)
+  have hB : fullBasisLineBound (Nat.card Bool) 2 n s ≤ 2 ^ (2 * L + 5) := by
+    have h : 16 * (n + s) ^ 2 + 2 ≤ 32 * (n + s + 1) ^ 2 := by nlinarith
+    simp only [fullBasisLineBound, Nat.card_eq_fintype_card, Fintype.card_bool]
+    norm_num only
+    exact max_le (by omega) (by omega)
+  have hrest : (s + 1) * (n + s) ≤ 2 ^ (2 * L + 5) := by
+    have h : (s + 1) * (n + s) ≤ (n + s + 1) ^ 2 := by
+      rw [sq]
+      exact Nat.mul_le_mul (by omega) (by omega)
+    omega
+  calc _ ≤ (Cslib.Circuits.computableFunctions
+          (fullInterpretation (k := 2) (Carrier := Bool)) n s).ncard * s.factorial :=
+        Nat.le_mul_of_pos_right _ s.factorial_pos
+    _ ≤ (s + 1) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s * (n + s) :=
+        card_computableFunctions_full_mul_factorial_le 2 n s
+    _ = (s + 1) * (n + s) * fullBasisLineBound (Nat.card Bool) 2 n s ^ s := by ring
+    _ ≤ 2 ^ (2 * L + 5) * (2 ^ (2 * L + 5)) ^ s :=
+        Nat.mul_le_mul hrest (Nat.pow_le_pow_left hB s)
+    _ = 2 ^ ((s + 1) * (2 * L + 5)) := by rw [← pow_succ', ← pow_mul, mul_comm]
+
 /-- **A shallow function cannot solve `GapMCSP` when many variables are free**: suppose `F` has
-decision tree complexity below `s` under `ρ`, accepts the truth tables of the yes-instances and
-rejects those of the no-instances, and completing `ρ` by zeros gives a yes-instance. Then `ρ`
-leaves fewer than `s` plus the description length of the functions with `s₂ n` gates variables
-free. -/
+decision tree complexity below `s` under `ρ`, accepts the truth tables of the yes-instances,
+rejects those of the functions with no circuit of `s₂ n` gates of fan-in two, and completing `ρ` by
+zeros gives a yes-instance. Then `ρ` leaves fewer than `s` plus the description length of the
+functions with such circuits variables free. -/
 private theorem card_free_lt_of_gap {s : ℕ} {s₁ s₂ : ℕ → ℕ} {ρ : PartialAssignment (Fin (2 ^ n))}
     {F : BitString (2 ^ n) → Bool} (hF : DecisionTree.complexity (fun x => F (ρ.fill x)) < s)
     (hyes : ∀ T, List.ofFn T ∈ yesSet s₁ → F T = true)
-    (hno : ∀ T, List.ofFn T ∈ noSet s₂ → F T = false)
+    (hno : ∀ T, (truthTable n).symm T ∉
+      Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (s₂ n) → F T = false)
     (hzero : List.ofFn (ρ.fill fun _ => false) ∈ yesSet s₁) :
-    #ρ.free < s + computableFunctionsLogBound n (s₂ n) := by
+    #ρ.free < s + (s₂ n + 1) * (2 * Nat.clog 2 (n + s₂ n + 1) + 5) := by
   obtain ⟨t, ht, hd⟩ := DecisionTree.complexity_le_iff.1
     (le_refl (DecisionTree.complexity fun x => F (ρ.fill x)))
   set Q := t.queries fun _ => false
   set V := ρ.free \ Q
   let table (S : Finset (Fin (2 ^ n))) : BooleanFunction n :=
     (truthTable n).symm (ρ.fill fun i => decide (i ∈ S))
-  have hmem (S) (hS : S ∈ V.powerset) : table S ∈ Boolean.computableFunctions n (s₂ n) := by
+  have hmem (S) (hS : S ∈ V.powerset) :
+      table S ∈ Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (s₂ n) := by
     have hacc : F (ρ.fill fun i => decide (i ∈ S)) = true := by
       have heq : t.eval (fun i => decide (i ∈ S)) = t.eval fun _ => false :=
         t.eval_eq_of_forall_mem_queries fun i hi =>
           decide_eq_false fun h => (mem_sdiff.1 (mem_powerset.1 hS h)).2 hi
       exact (ht _).symm.trans (heq.trans ((ht _).trans (hyes _ hzero)))
-    refine mem_computableFunctions_iff_complexity_le.2 (not_lt.1 fun h => ?_)
-    rw [hno _ (ofFn_mem_noSet_iff.2 h)] at hacc
+    refine not_not.1 fun h => ?_
+    rw [hno (ρ.fill fun i => decide (i ∈ S)) h] at hacc
     exact Bool.false_ne_true hacc
   have hinj : Set.InjOn table V.powerset := by
     intro S hS S' hS' h
@@ -668,8 +712,8 @@ private theorem card_free_lt_of_gap {s : ℕ} {s₁ s₂ : ℕ → ℕ} {ρ : Pa
     · have hfree : ρ i = none := mem_free.1 (mem_sdiff.1 hi).1
       simpa [fill_of_eq_none hfree] using congrFun h' i
     · exact iff_of_false (fun h => hi (mem_powerset.1 hS h)) fun h => hi (mem_powerset.1 hS' h)
-  have hcount : 2 ^ #V ≤ 2 ^ computableFunctionsLogBound n (s₂ n) := by
-    refine le_trans ?_ (card_computableFunctions_le_two_pow n (s₂ n))
+  have hcount : 2 ^ #V ≤ 2 ^ ((s₂ n + 1) * (2 * Nat.clog 2 (n + s₂ n + 1) + 5)) := by
+    refine le_trans ?_ (ncard_computableFunctions_full_two_le n (s₂ n))
     rw [← card_powerset, ← Set.ncard_coe_finset]
     exact Set.ncard_le_ncard_of_injOn table hmem hinj (Set.toFinite _)
   have hV := (Nat.pow_le_pow_iff_right one_lt_two).1 hcount
@@ -719,20 +763,21 @@ private theorem complexity_rounds_le (hn : 55 * 64 ^ 286 ≤ n) (hn0 : n ≠ 0) 
   omega
 
 /-- The number of free variables left exceeds the description length of the functions with
-`n ^ 3440` gates. -/
+`n ^ 3440` gates of fan-in two. -/
 private theorem description_lt (hn : 8 ≤ n) {m : ℕ} (hm : n ^ 6888 ≤ m) :
-    n ^ 2 + computableFunctionsLogBound n (n ^ 3440) < m / 2 := by
-  have hpoly := computableFunctionsLogBound_le_poly n (n ^ 3440)
+    n ^ 2 + (n ^ 3440 + 1) * (2 * Nat.clog 2 (n + n ^ 3440 + 1) + 5) < m / 2 := by
+  have hlog : Nat.clog 2 (n + n ^ 3440 + 1) ≤ n + n ^ 3440 + 1 :=
+    Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
   have h1 : n ≤ n ^ 3440 := le_self_pow₀ (by omega) (by decide)
   have h2 : n ^ 2 ≤ n ^ 6880 := pow_le_pow_right₀ (by omega) (by omega)
   have h3 : n ^ 6880 = n ^ 3440 * n ^ 3440 := by ring
   have h4 : n ^ 6888 = n ^ 6880 * n ^ 8 := by ring
   have h5 : 64 ≤ n ^ 8 := (show 64 ≤ 8 ^ 8 by norm_num).trans (Nat.pow_le_pow_left hn 8)
   have h6 : 1 ≤ n ^ 3440 := one_le_pow₀ (by omega)
-  have hbound : (n ^ 3440 + 1) * (2 * (n + n ^ 3440 + 1) + 3) ≤ 18 * n ^ 6880 := by
+  have hbound : (n ^ 3440 + 1) * (2 * Nat.clog 2 (n + n ^ 3440 + 1) + 5) ≤ 22 * n ^ 6880 := by
     rw [h3]
     refine (Nat.mul_le_mul (show n ^ 3440 + 1 ≤ 2 * n ^ 3440 by omega)
-      (show 2 * (n + n ^ 3440 + 1) + 3 ≤ 9 * n ^ 3440 by omega)).trans_eq ?_
+      (show 2 * Nat.clog 2 (n + n ^ 3440 + 1) + 5 ≤ 11 * n ^ 3440 by omega)).trans_eq ?_
     ring
   have h7 : 1 ≤ n ^ 6880 := one_le_pow₀ (by omega)
   have h8 : n ^ 6880 * 64 ≤ m := (Nat.mul_le_mul_left _ h5).trans (h4 ▸ hm)
@@ -847,10 +892,13 @@ is a constant `c` such that the following holds for every depth bound `d` and al
 operation with arguments other than negation. Then for every large `n`, a circuit of depth at most
 `d` on `2 ^ n` inputs over the unbounded fan-in basis with oracle gates, each computing its own
 function, whose oracle gates on level `i` have at most `O n i` arguments, and which accepts the
-truth tables in `GapMCSP.yesSet (· ^ c)` and rejects those in `GapMCSP.noSet (· ^ (2 * c))`, has
-more than `2 ^ (n ^ 2) / 8` gates. Depth and fan-in are measured on the shape of the circuit over
-`modOracleSignature` (`ModGatewiseOracleOp.forget`). The modular gates are read as `MOD_1` gates,
-which are constantly false. -/
+truth tables in `GapMCSP.yesSet (· ^ c)` and rejects those of the functions with no circuit of at
+most `n ^ (2 * c)` gates over all gates of fan-in two (`Cslib.Circuits.fullInterpretation`), has
+more than `2 ^ (n ^ 2) / 8` gates. Every circuit solving `GapMCSP[n ^ c, n ^ (2 c)]`, with both
+sizes counted in gates of fan-in two as in Section 2.1 of the source or both over the De Morgan
+basis (`GapMCSP.noSet`), accepts and rejects these tables. Depth and fan-in are measured on the
+shape of the circuit over `modOracleSignature` (`ModGatewiseOracleOp.forget`). The modular gates
+are read as `MOD_1` gates, which are constantly false. -/
 theorem exists_eventually_two_pow_sq_lt_eight_mul_size :
     ∃ c : ℕ, ∀ (d : ℕ) (O : ℕ → ℕ → ℕ), (∀ n, ∀ i ∈ Finset.Icc 1 d, 1 ≤ O n i) →
       (∀ k, ∀ᶠ n in atTop, (∏ i ∈ Finset.Icc 1 d, O n i) * n ^ k ≤ 2 ^ n) →
@@ -860,7 +908,8 @@ theorem exists_eventually_two_pow_sq_lt_eight_mul_size :
         OracleFanInByLevel (C.mapOp ModGatewiseOracleOp.forget).program cost (O n) →
         (∀ T, List.ofFn T ∈ yesSet (· ^ c) →
           C.eval (modGatewiseOracleInterpretation 1) T 0 = true) →
-        (∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
+        (∀ T, (truthTable n).symm T ∉
+            Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (n ^ (2 * c)) →
           C.eval (modGatewiseOracleInterpretation 1) T 0 = false) →
         2 ^ n ^ 2 < 8 * C.size := by
   refine ⟨1720, fun d O hpos hsmall cost hcost => ?_⟩
@@ -893,7 +942,7 @@ theorem exists_eventually_two_pow_sq_lt_eight_mul_size :
       (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith _ 0).trans hdepth)
   rw [show (2 * 1720 : ℕ) = 3440 from rfl] at hno
   have hlt : #(polynomialRestrictions hn0 b cs).free <
-      n ^ 2 + computableFunctionsLogBound n (n ^ 3440) :=
+      n ^ 2 + (n ^ 3440 + 1) * (2 * Nat.clog 2 (n + n ^ 3440 + 1) + 5) :=
     card_free_lt_of_gap (s₁ := fun m => m ^ 1720) (s₂ := fun m => m ^ 3440)
       (F := fun x => C.eval (modGatewiseOracleInterpretation 1) x 0) hout hyes hno
       (complexity_rounds_le hn hn0 b hK' cs hlen)
@@ -911,7 +960,8 @@ theorem exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle :
       ∀ᶠ n in atTop, ∀ (A : Language Bool) (C : Circuit modOracleSignature (2 ^ n) 1),
         C.depthWith cost ≤ d → OracleFanInByLevel C.program cost (O n) →
         (∀ T, List.ofFn T ∈ yesSet (· ^ c) → C.eval (modOracleInterpretation 1 A) T 0 = true) →
-        (∀ T, List.ofFn T ∈ noSet (· ^ (2 * c)) →
+        (∀ T, (truthTable n).symm T ∉
+            Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (n ^ (2 * c)) →
           C.eval (modOracleInterpretation 1 A) T 0 = false) →
         2 ^ n ^ 2 < 8 * C.size := by
   obtain ⟨c, h⟩ := exists_eventually_two_pow_sq_lt_eight_mul_size

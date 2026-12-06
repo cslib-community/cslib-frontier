@@ -219,10 +219,8 @@ theorem pi {J : Type*} [Fintype J] [DecidableEq J] (hh : IsKWiseIndependentHash 
       ext i
       simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, funext_iff, restrict]
       exact forall_comm
-    have hdens (A : J → Finset ι) : dens (Fintype.piFinset A) = ∏ j, dens (A j) := by
-      simp only [dens_eq_card_div_card, Fintype.card_piFinset, Fintype.card_fun, Nat.cast_prod,
-        prod_div_distrib, prod_const, card_univ, Nat.cast_pow]
-    rw [hset, hdens, prod_congr rfl fun j _ => hh.dens_filter_restrict_eq hT fun x => y x j,
+    rw [hset, Fintype.dens_piFinset,
+      prod_congr rfl fun j _ => hh.dens_filter_restrict_eq hT fun x => y x j,
       prod_const, card_univ, Fintype.card_fun, Nat.cast_pow, inv_pow, ← pow_mul, ← pow_mul,
       mul_comm]
 

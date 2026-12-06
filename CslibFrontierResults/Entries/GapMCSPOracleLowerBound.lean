@@ -32,22 +32,30 @@ register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
     arguments (modGatewiseOracleSignature), of depth at most d in these levels and with at most \
     O n i arguments at every oracle gate on level i, both measured on the circuit with the \
     functions forgotten (ModGatewiseOracleOp.forget), which accepts the truth tables in \
-    GapMCSP.yesSet (· ^ c) and rejects those in GapMCSP.noSet (· ^ (2 * c)), has more than \
-    2^(n^2)/8 gates, counting all gates. The circuit is arbitrary at every n. The second theorem \
-    is the same bound over modOracleSignature, where all oracle gates of a circuit answer one \
-    language, chosen with the circuit, as in Definition 11 of the source. Deviations: the source \
+    GapMCSP.yesSet (· ^ c), of the functions with a De Morgan circuit of at most n^c gates, and \
+    rejects the truth tables of the functions with no circuit of at most n^(2c) gates over all \
+    gates of fan-in two (Cslib.Circuits.fullInterpretation at arity two), has more than \
+    2^(n^2)/8 gates, counting all gates. A circuit solving GapMCSP[n^c, n^(2c)] with both sizes \
+    counted in gates of fan-in two, as in Section 2.1 of the source, or both over the De Morgan \
+    basis (GapMCSP.yesSet and GapMCSP.noSet) meets both requirements. The circuit is arbitrary \
+    at every n. The second theorem is the same bound over modOracleSignature, where all oracle \
+    gates of a circuit answer one language, chosen with the circuit, as in Definition 11 of the \
+    source. Deviations: the source \
     states the bound as non-membership in the class of polynomial size, and the proof gives the \
     larger size bound registered here; its condition ∏ O i ≤ N/(log N)^ω(1) is written as above; \
     the hypothesis O n i ≥ 1 is explicit. The switching step for AND and OR gates uses \
     Braverman's theorem on the event that the canonical decision tree is deep, in place of \
     Lemmas 54 and 55, which only enlarges c. Not claimed by this entry: Lemmas 54 and 55, \
     Theorem 18 and Corollary 19."
-  review := .externalAgentReviewed
+  review := .recorded
   reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 of both \
     theorems against the ITCS 2020 version (LIPIcs 151, article 70), Section 5.2.1, Theorem 52 \
     with its proof from p. 70:34, opening the promise sets and comparing the gate model and the \
     one-language specialization, at dcb277c5c, in \
-    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573."
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573. \
+    The rejecting hypothesis was changed after that check, from GapMCSP.noSet (· ^ (2 * c)) to \
+    the functions with no circuit over all gates of fan-in two; the changed statement has no \
+    recorded source check yet."
 
 register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: any function of shallow decision \

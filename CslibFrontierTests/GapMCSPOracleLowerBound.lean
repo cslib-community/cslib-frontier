@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
+import Cslib.Computability.Circuit.Full
 import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.MCSP.OracleACLowerBound
@@ -15,14 +16,44 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 An instance of Theorem 52 (`Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size`): two
 levels of oracle gates of fan-in at most `n + 1`, each gate with a function of its own, do not give
 circuits of polynomial size. Two oracle gates of one fan-in in such a circuit may compute different
-functions. The theorem needs its condition on the fan-in of the oracle gates: a single oracle gate
-reading all `2 ^ n` bits of the truth table solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one gate is not
-more than `2 ^ (n ^ 2) / 8`.
+functions. The theorem's demands on a circuit follow from solving the promise problem with the
+sizes of the truth table's circuits counted over the De Morgan basis, or counted in gates of fan-in
+two on both sides. The theorem needs its condition on the fan-in of the oracle gates: a single
+oracle gate reading all `2 ^ n` bits of the truth table solves `GapMCSP[n ^ c, n ^ (2 c)]`, and one
+gate is not more than `2 ^ (n ^ 2) / 8`.
 -/
 
 namespace Cslib.GapMCSP.Tests.OracleACLowerBound
 
-open Cslib.Circuits Cslib.Circuits.Boolean Filter Finset
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Filter Finset
+
+/-- A function with a De Morgan circuit of `s` gates has a circuit of at most `s` gates over all
+gates of fan-in two. -/
+private theorem mem_computableFunctions_full {n s : ℕ} {f : BooleanFunction n}
+    (h : f ∈ Cslib.Circuits.Boolean.computableFunctions n s) :
+    f ∈ Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n s := by
+  obtain ⟨c, hc, hs⟩ := h
+  obtain ⟨d, hd, hsize⟩ := c.exists_simulation_le
+    (fullInterpretation_simulatesWithCost (k := 2) Cslib.Circuits.Boolean.interpretation
+      (by intro op; cases op <;> decide +revert))
+  exact ⟨d, fun x => (congrFun hd x).trans (hc x), by omega⟩
+
+/-- A table without a circuit of `s₂ n` gates of fan-in two is a no-instance over the De Morgan
+basis. -/
+private theorem mem_noSet_of_notMem_full {s₂ : ℕ → ℕ} {n : ℕ} {T : Fin (2 ^ n) → Bool}
+    (h : (truthTable n).symm T ∉
+      Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (s₂ n)) :
+    List.ofFn T ∈ noSet s₂ :=
+  ofFn_mem_noSet_iff.2 (not_le.1 fun hc =>
+    h (mem_computableFunctions_full (mem_computableFunctions_iff_complexity_le.2 hc)))
+
+-- A yes-instance over the De Morgan basis has a circuit of that size in gates of fan-in two, so a
+-- circuit accepting every table with such a circuit accepts every De Morgan yes-instance.
+example (s₁ : ℕ → ℕ) (n : ℕ) (T : Fin (2 ^ n) → Bool) (h : List.ofFn T ∈ yesSet s₁) :
+    (truthTable n).symm T ∈
+      Cslib.Circuits.computableFunctions (fullInterpretation (k := 2)) n (s₁ n) :=
+  mem_computableFunctions_full
+    (mem_computableFunctions_iff_complexity_le.2 (ofFn_mem_yesSet_iff.1 h))
 
 -- With oracle gates of fan-in at most `n + 1` on two levels, each computing its own function, no
 -- circuit of size at most `n ^ k` solves the promise problem.
@@ -47,7 +78,7 @@ example : ∃ c : ℕ, ∀ k, ∀ᶠ n in atTop, ∀ C : Circuit modGatewiseOrac
       (fun _ _ _ => le_rfl), Nat.eventually_mul_add_one_pow_le_pow 8 k one_lt_two]
     with n hbound hsmall
   rintro C hdepth hfan hsize ⟨hyes, hno⟩
-  have hlarge := hbound C hdepth hfan hyes hno
+  have hlarge := hbound C hdepth hfan hyes fun T hT => hno T (mem_noSet_of_notMem_full hT)
   have hk : C.size ≤ (n + 1) ^ k := hsize.trans (Nat.pow_le_pow_left n.le_succ k)
   have hsq : 2 ^ n ≤ 2 ^ n ^ 2 := Nat.pow_le_pow_right two_pos (Nat.le_self_pow two_ne_zero n)
   omega

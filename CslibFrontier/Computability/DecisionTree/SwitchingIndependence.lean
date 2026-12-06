@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Data.NNRat.BigOperators
 
 /-!
 # The switching lemma for restrictions of bounded independence
@@ -79,11 +80,11 @@ private theorem dens_filter_comp_eq_sum {Y V : Type*} [Fintype Y] [Fintype V] [D
     (g : Y → V) (P : (ι → V) → Prop) [DecidablePred P] :
     (dens {W : ι → Y | P fun i => g (W i)} : ℝ) =
       ∑ ρ with P ρ, ∏ i, (dens {w | g w = ρ i} : ℝ) := by
-  have hcard : #{W : ι → Y | P fun i => g (W i)} = ∑ ρ with P ρ, ∏ i, #{w | g w = ρ i} := by
+  have hcard : #{W : ι → Y | P fun i => g (W i)} =
+      ∑ ρ with P ρ, #(Fintype.piFinset fun i => {w | g w = ρ i}) := by
     rw [card_eq_sum_card_fiberwise (f := fun W i => g (W i)) (t := {ρ | P ρ})
       fun W hW => by simpa using hW]
     refine sum_congr rfl fun ρ hρ => ?_
-    rw [← Fintype.card_piFinset]
     congr 1
     ext W
     simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
@@ -92,8 +93,7 @@ private theorem dens_filter_comp_eq_sum {Y V : Type*} [Fintype Y] [Fintype V] [D
     exact ⟨this ▸ (mem_filter.1 hρ).2, this⟩
   rw [nnratCast_dens, hcard, Nat.cast_sum, sum_div]
   refine sum_congr rfl fun ρ _ => ?_
-  simp only [nnratCast_dens, prod_div_distrib, prod_const, card_univ, Fintype.card_fun,
-    Nat.cast_prod, Nat.cast_pow]
+  rw [← nnratCast_dens, Fintype.dens_piFinset, NNRat.cast_prod]
 
 /-- The restrictions drawn from independent words that leave a variable free with probability `p`
 and fix it to either value with probability `r`, grouped by their number of free variables. -/
