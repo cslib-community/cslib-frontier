@@ -35,61 +35,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
   Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
-private def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r where
-  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
-  mem := mem
-
-private theorem runNativeShared {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {prog : δ → Memory.Prog α} {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : Realizes .exact prog WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    ∃ (r C : ℕ) (frontier : Fin r) (src : Fin (WordEncoding.width δ) → Fin r)
-      (res : Fin (WordEncoding.width α) → Fin r) (c : Code .exact r),
-      ¬c.ReadsWidth ∧
-      ∀ (w : ℕ) (d : δ) (s : Memory.State),
-        (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s → safe w d s →
-        (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (prog d)) →
-        ∃ x y : Data r,
-          x = mkTestData frontier s.frontier (WordEncoding.encode d) s.mem ∧
-          x.regs ∘ src = WordEncoding.encode d ∧ memoryState frontier x = s ∧
-          ExecWithin w c x y (C * (memoryCost (prog d) s + 1)) ∧
-          memoryState frontier y = (Memory.spec w).clientState s (prog d) ∧
-          ∀ i, y.regs (res i) =
-            WordEncoding.encode ((Memory.spec w).clientResult s (prog d)) i := by
-  obtain ⟨r, C, frontier, src, res, c, hwidth, hbank, hsrcBank, hrun⟩ :=
-    exists_emitted_not_readsWidth hreal
-  refine ⟨r, C, frontier, src, res, c, hwidth, fun w d s hfit hwf hsafe hhistory => ?_⟩
-  let x := mkTestData frontier s.frontier (WordEncoding.encode d) s.mem
-  have hstate : memoryState frontier x = s := Memory.State.ext rfl (by
-    dsimp only [memoryState, x, mkTestData]
-    rw [dite_eq_right (Nat.not_lt_of_ge hbank), ite_eq_left rfl])
-  have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp_apply, x, mkTestData]
-    rw [dite_eq_left (show (src i).val < WordEncoding.width δ from hsrcBank i ▸ i.isLt)]
-    exact congrArg (WordEncoding.encode d) (Fin.ext (hsrcBank i))
-  have hx : x.Bounded w := ⟨fun reg => by
-    dsimp only [x, mkTestData]
-    split_ifs with hinput hfrontier
-    · exact hfit ⟨reg.val, hinput⟩
-    · exact hwf.frontier_fits
-    · exact Nat.two_pow_pos w, hwf.mem_fits⟩
-  obtain ⟨y, hex, hm, hout⟩ := hrun w d x hx hsrc (hstate ▸ hsafe) (hstate ▸ hhistory)
-  rw [hstate] at hex hm hout
-  exact ⟨x, y, rfl, hsrc, hstate, by simpa only [add_zero] using hex, hm, hout⟩
-
-private theorem ne_of_reg_ne_init {r k : ℕ} {frontier : Fin r} {fVal : ℕ}
-    {vals : Fin k → ℕ} {mem : ℕ → ℕ} {x y : Data r} {reg : Fin r} {v : ℕ}
-    (hinit : x = mkTestData frontier fVal vals mem) (hy : y.regs reg = v)
-    (hv0 : v ≠ 0) (hvf : v ≠ fVal) (hvals : ∀ j, vals j ≠ v) : y ≠ x := by
-  intro heq
-  rw [heq, hinit] at hy
-  dsimp only [mkTestData] at hy
-  split at hy
-  · exact hvals ⟨reg.val, ‹_›⟩ hy
-  · split at hy
-    · exact hvf hy.symm
-    · exact hv0 hy.symm
-
 private theorem runPackUnpackCase {w Q V n' mSp q v spVal mLoVal mHiVal : ℕ}
     (h1 : 11 ≤ w ∧ V < 2 ^ w ∧ Q ≤ 2 ^ w ∧ q < Q ∧ v < V ∧ 1 ≤ n' ∧ 2 * n' < 2 ^ w ∧
       2 ^ mSp ≤ (Q * V) / n' ∧ (Q * V) / n' < 2 ^ (mSp + 1) ∧ spVal = (q * V + v) / 2 ^ mSp ∧

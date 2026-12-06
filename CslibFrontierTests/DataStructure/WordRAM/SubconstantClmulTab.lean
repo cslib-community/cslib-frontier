@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
+import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 /-!
 # Concrete and Native Word-RAM Tests for `ClmulTabProg`
@@ -34,11 +35,7 @@ namespace CslibFrontierTests.DataStructure.WordRAM.SubconstantClmulTab
 open Cslib Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
-
-private def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r where
-  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
-  mem := mem
+open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 private theorem mkTestData_memoryState {r k : ℕ} {f : Fin r} (hf : k ≤ f.val)
     (vals : Fin k → ℕ) (s : Memory.State) :
