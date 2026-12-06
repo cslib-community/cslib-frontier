@@ -328,6 +328,20 @@ theorem exists_isShape_ofLists_eq [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin
   ⟨(Cslib.RowTable.ofMatrix M).rows,
     (isShape_iff_wellFormed _).2 (Cslib.RowTable.wellFormed_ofMatrix M), ofLists_rows_ofMatrix M⟩
 
+/-- Two lists of `m` rows of `n` entries with the same matrix are equal. -/
+theorem eq_of_ofLists_eq [Zero α] {m k : ℕ} {A B : List (List α)}
+    (hA : isShape m k A = true) (hB : isShape m k B = true) (h : ofLists m k A = ofLists m k B) :
+    A = B := by
+  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hA hB
+  refine List.ext_getElem (hA.1.trans hB.1.symm) fun i hiA hiB => ?_
+  have hAi := hA.2 _ (List.getElem_mem hiA)
+  have hBi := hB.2 _ (List.getElem_mem hiB)
+  refine List.ext_getElem (hAi.trans hBi.symm) fun j hjA hjB => ?_
+  have := congrFun (congrFun h ⟨i, hA.1 ▸ hiA⟩) ⟨j, hAi ▸ hjA⟩
+  simp only [ofLists_apply, ofList_apply] at this
+  rwa [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB, List.getD_eq_getElem _ _ hjA,
+    List.getD_eq_getElem _ _ hjB] at this
+
 private theorem length_rowMap₂ [Zero α] [Zero β] (f : α → β → γ) :
     ∀ (n : ℕ) (r : List α) (s : List β), (rowMap₂ f n r s).length = n
   | 0, _, _ => rfl
@@ -722,20 +736,6 @@ private theorem length_of_mem_transpose {α : Type*} [Zero α] (n : ℕ) (rows :
     obtain ⟨k, hk, rfl⟩ := hr
     simp [ih _ (List.getElem_mem _)]
 
-/-- Two lists of `m` rows of `n` entries with the same matrix are equal. -/
-private theorem eq_of_ofLists_eq {α : Type*} [Zero α] {m k : ℕ} {A B : List (List α)}
-    (hA : isShape m k A = true) (hB : isShape m k B = true) (h : ofLists m k A = ofLists m k B) :
-    A = B := by
-  simp only [isShape, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hA hB
-  refine List.ext_getElem (hA.1.trans hB.1.symm) fun i hiA hiB => ?_
-  have hAi := hA.2 _ (List.getElem_mem hiA)
-  have hBi := hB.2 _ (List.getElem_mem hiB)
-  refine List.ext_getElem (hAi.trans hBi.symm) fun j hjA hjB => ?_
-  have := congrFun (congrFun h ⟨i, hA.1 ▸ hiA⟩) ⟨j, hAi ▸ hjA⟩
-  simp only [ofLists_apply, ofList_apply] at this
-  rwa [List.getD_eq_getElem _ _ hiA, List.getD_eq_getElem _ _ hiB, List.getD_eq_getElem _ _ hjA,
-    List.getD_eq_getElem _ _ hjB] at this
-
 /-- The transpose of `n` rows of `n` entries has `n` rows of `n` entries. -/
 private theorem isShape_transpose {α : Type*} [Zero α] {rows : List (List α)}
     (hshape : isShape n n rows = true) : isShape n n (ListMatrix.transpose n rows) = true := by
@@ -890,7 +890,7 @@ end LDLCert
 theorem transpose_eq_self_iff {n : ℕ} {rows : List (List ℚ)} (hshape : isShape n n rows = true) :
     ListMatrix.transpose n rows = rows ↔ (ofLists n n rows)ᵀ = ofLists n n rows :=
   ⟨fun h => by rw [← ofLists_transpose, h], fun h =>
-    LDLCert.eq_of_ofLists_eq (LDLCert.isShape_transpose hshape) hshape
+    eq_of_ofLists_eq (LDLCert.isShape_transpose hshape) hshape
       (by rw [ofLists_transpose, h])⟩
 
 /-! ### Lyapunov residuals -/
