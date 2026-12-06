@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -830,6 +831,163 @@ Q1–Q5 for this PR:
 """
         rep = cqp.check_body(range_intro)
         self.assertEqual(rep.placeholder_items, ("Q1",), rep)
+
+    def test_atx_heading_items_keep_body_across_blank_lines_and_end_on_setext(self):
+        spaced = """\
+## Quality pass
+
+### Q1 Reuse
+
+checked — reused `Foo.bar`.
+
+### Q2 Tactics
+
+- checked — used `ring`.
+
+### Q3
+
+checked — boundary `0` verified.
+
+### Q4: Proof structure
+
+checked — short proof.
+
+### Q5 Public surface
+
+checked — minimal exports.
+
+---
+"""
+        self.assertFalse(cqp.check_body(spaced).needs_notice)
+        for setext_tail in (
+            "\n\nValidation\n----------\n- Q4 mentioned later.\n",
+            "\nValidation\n==========\n- Q4 mentioned later.\n",
+        ):
+            body = (
+                "## Quality pass\n\n### Q1 Reuse\n\nchecked — ok.\n"
+                "### Q2 Tactics\n\nchecked — ok.\n### Q3 Hypotheses\n\nchecked — ok.\n"
+                f"### Q5 Public surface\n\nchecked — ok.{setext_tail}"
+            )
+            with self.subTest(tail=setext_tail.strip()[:20]):
+                self.assertEqual(cqp.check_body(body).missing_items, ("Q4",))
+        empty_before_setext = (
+            "## Quality pass\n\n### Q1 Reuse\n\nValidation\n----------\n"
+            "### Q2 Tactics\n\nchecked — ok.\n"
+        )
+        rep = cqp.check_body(empty_before_setext)
+        self.assertEqual(rep.placeholder_items, ("Q1",), rep)
+        self.assertEqual(rep.missing_items, ("Q2", "Q3", "Q4", "Q5"), rep)
+
+    def test_unlabelled_prose_with_trailing_or_internal_status_word(self):
+        tail = (
+            "- Q2 Tactics: checked — ok.\n- Q3 Hypotheses: checked — ok.\n"
+            "- Q4 Proof structure: checked — ok.\n- Q5 Public surface: checked — ok.\n"
+        )
+        prose_q1 = [
+            "- Q1 searched Mathlib and CSLib — clean.",
+            "- Q1 uses `wram_simp` — checked.",
+            "- Q1 internal refactor only — n/a.",
+            "- Q1 searched Mathlib: clean.",
+            "- Q1 searched Mathlib and confirmed all imports are\n  clean.",
+            "- Q1: (internal refactor only) — n/a.",
+            "- Q1 (internal refactor only). n/a.",
+            "- Q1 searched Mathlib: checked all sibling files.",
+            "- Q1 `proof_length` — clean.",
+        ]
+        for q1 in prose_q1:
+            with self.subTest(q1=q1):
+                rep = cqp.check_body(f"Quality pass:\n{q1}\n{tail}")
+                self.assertFalse(rep.has_findings, (q1, rep))
+                self.assertEqual(rep.missing_status_items, ("Q1",), (q1, rep))
+        extended_labels = (
+            "Quality pass:\n- Q1 Reuse: checked — ok.\n- Q2 Tactics: checked — ok.\n"
+            "- Q3 Hypotheses & boundary checks: checked — ok.\n"
+            "- Q4 Proof structure: checked — ok.\n"
+            "- Q5 Public surface & assumptions: checked — ok.\n"
+        )
+        self.assertFalse(cqp.check_body(extended_labels).needs_notice)
+
+    def test_header_and_label_parsing_linear_time_60kb(self):
+        payloads = [
+            "quality pass" + "*" * 60_000 + "!",
+            "quality pass:" + "*" * 60_000 + "!",
+            "Quality pass:\n- Q1 foo" + " " * 60_000 + "bar",
+            "Quality pass:\n- Q1 " + "`" * 60_000 + " foo",
+            "Quality pass:\n- Q1 " + "Reuse\n" * 10_000 + "checked — ok.",
+        ]
+        for idx, payload in enumerate(payloads):
+            with self.subTest(case=idx):
+                t0 = time.perf_counter()
+                cqp.check_body(payload)
+                self.assertLess(time.perf_counter() - t0, 0.2)
+        items = "\n".join(CLEAN_BODY.splitlines()[3:]) + "\n"
+        self.assertTrue(cqp.check_body(f"Quality pass ()\n{items}").missing_block)
+        self.assertFalse(cqp.check_body(f"Quality pass : Q1–Q5\n{items}").needs_notice)
+
+    def test_continuation_labels_wrapped_bare_headers_and_range_intros(self):
+        tail = (
+            "- Q2 Tactics: checked — ok.\n- Q3 Hypotheses: checked — ok.\n"
+            "- Q4 Proof structure: checked — ok.\n- Q5 Public surface: checked — ok.\n"
+        )
+        for bad_q1 in ("- Q1:\n  Reuse: …", "- Q1:\n  Reuse: TODO", "- Q1\n  Reuse: …",
+                       "### Q1\n\nReuse: TODO"):
+            with self.subTest(bad_q1=bad_q1):
+                rep = cqp.check_body(f"Quality pass:\n{bad_q1}\n{tail}")
+                self.assertEqual(rep.placeholder_items, ("Q1",), (bad_q1, rep))
+        self.assertFalse(
+            cqp.check_body(f"Quality pass:\n- Q1:\n  Reuse: checked — ok.\n{tail}").needs_notice
+        )
+
+        for suffix in (
+            "\n## Validation\nRan checks and finished the\nquality pass\nbefore opening.\n",
+            "\n## Validation\n- Ran checks and finished the\nquality pass\nbefore opening.\n",
+            "\n## Validation\n\nquality pass\nwas completed before opening.\n",
+        ):
+            with self.subTest(suffix=suffix.strip()[:35]):
+                self.assertFalse(cqp.check_body(CLEAN_BODY + suffix).needs_notice)
+        lazy_in_q1 = (
+            f"Quality pass:\n- Q1 Reuse: checked — ran the\nquality pass\nscript cleanly.\n{tail}"
+        )
+        self.assertFalse(cqp.check_body(lazy_in_q1).needs_notice)
+        standalone_bare = f"Summary.\n\nQuality pass\n\n- Q1 Reuse: checked — ok.\n{tail}"
+        self.assertFalse(cqp.check_body(standalone_bare).needs_notice)
+
+        sub_ph = f"## Quality pass\n\n### Q1–Q5\n- Q1 Reuse: …\n{tail}"
+        self.assertEqual(cqp.check_body(sub_ph).placeholder_items, ("Q1",))
+        self.assertFalse(
+            cqp.check_body(
+                f"## Quality pass\n\n### Q1–Q5\n- Q1 Reuse: checked — ok.\n{tail}"
+            ).needs_notice
+        )
+        self.assertEqual(
+            cqp.check_body(f"Quality pass:\n- Q1–Q5:\n  - Q1 Reuse: …\n{tail}").placeholder_items,
+            ("Q1",),
+        )
+        rep_grouped = cqp.check_body("Quality pass:\n- Q1 Reuse: …\n- Q2–Q5: see below.\n")
+        self.assertEqual(rep_grouped.placeholder_items, ("Q1",), rep_grouped)
+        self.assertEqual(rep_grouped.missing_items, ("Q2", "Q3", "Q4", "Q5"), rep_grouped)
+        peer_range = (
+            "## Quality pass\n- Q1 Reuse: checked — ok.\n- Q2 Tactics: checked — ok.\n"
+            "- Q3 Hypotheses: checked — ok.\n- Q5 Public surface: checked — ok.\n"
+            "## Q1–Q5 Appendix\n- Q4 mentioned later.\n"
+        )
+        self.assertEqual(cqp.check_body(peer_range).missing_items, ("Q4",))
+
+    def test_status_boundary_excludes_intraword_underscore(self):
+        self.assertFalse(cqp.has_status_tag("`checked_add` handles overflow."))
+        self.assertFalse(cqp.is_placeholder("`checked_todo`"))
+        self.assertFalse(cqp.has_status_tag("`checked_todo`"))
+        self.assertTrue(cqp.has_status_tag("_checked_ — reused `Foo`."))
+        self.assertTrue(cqp.has_status_tag("__checked__ — reused `Foo`."))
+        self.assertTrue(cqp.is_placeholder("_checked_"))
+        self.assertTrue(cqp.is_placeholder("__checked__"))
+        tail = (
+            "- Q2 Tactics: checked — ok.\n- Q3 Hypotheses: checked — ok.\n"
+            "- Q4 Proof structure: checked — ok.\n- Q5 Public surface: checked — ok.\n"
+        )
+        rep = cqp.check_body(f"Quality pass:\n- Q1 Reuse: `checked_add` handles overflow.\n{tail}")
+        self.assertFalse(rep.has_findings, rep)
+        self.assertEqual(rep.missing_status_items, ("Q1",), rep)
 
 
 class CliAndEventTests(unittest.TestCase):
