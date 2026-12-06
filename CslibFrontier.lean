@@ -3858,6 +3858,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Isolation
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision
 public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
+public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Insert
 public import CslibFrontier.Logics.Propositional.CNF.Planar.Crossover
@@ -7127,6 +7128,7 @@ public import CslibFrontier.Algorithms.Lean.MaxCut.Derandomized
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Defs
 public import CslibFrontier.Computability.RelationProgram
 public import CslibFrontier.Computability.Complexity.Classes.Operators
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Probabilistic.Finite
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Separation
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Operations
