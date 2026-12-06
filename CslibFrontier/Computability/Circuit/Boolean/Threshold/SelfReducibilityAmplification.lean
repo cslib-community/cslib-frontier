@@ -1452,7 +1452,7 @@ private theorem block_mod {k : ℕ} (i : ℕ) (j : Fin k) :
   rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
 
 /-- Padding a list of `m ≤ M` elements with `1`s leaves its monoid product unchanged. -/
-private theorem prod_ofFn_pad_ones {G : Type*} [Monoid G] {M m : ℕ} (hm : m ≤ M)
+theorem prod_ofFn_pad_ones {G : Type*} [Monoid G] {M m : ℕ} (hm : m ≤ M)
     (f : ∀ i < m, G) :
     (List.ofFn fun i : Fin M => if hi : i.val < m then f i.val hi else 1).prod =
       (List.ofFn fun i : Fin m => f i.val i.isLt).prod := by
@@ -1472,7 +1472,7 @@ private theorem prod_ofFn_pad_ones {G : Type*} [Monoid G] {M m : ℕ} (hm : m �
   rw [hlist, List.prod_append, List.prod_replicate, one_pow, mul_one]
 
 /-- Product of `R` row products of width `B` equals the flat `R * B` product. -/
-private theorem prod_ofFn_prod_ofFn {G : Type*} [Monoid G] {R B : ℕ} (g : ℕ → G) :
+theorem prod_ofFn_prod_ofFn {G : Type*} [Monoid G] {R B : ℕ} (g : ℕ → G) :
     (List.ofFn fun r : Fin R => (List.ofFn fun c : Fin B => g (r.val * B + c.val)).prod).prod =
       (List.ofFn fun i : Fin (R * B) => g i.val).prod := by
   induction R generalizing g with
@@ -2453,7 +2453,7 @@ private theorem StronglyDownwardSelfReducible.compl {A : Language Bool} {s : ℕ
     by nlinarith, by nlinarith, hDq⟩
 
 /-- Canonical `1`-bit encoding of `Multiplicative (ZMod 2)` mapping `0 ↦ false`, `1 ↦ true`. -/
-private def encZModTwo : Multiplicative (ZMod 2) ↪ BitString 1 :=
+def encZModTwo : Multiplicative (ZMod 2) ↪ BitString 1 :=
   ⟨fun g _ => decide (Multiplicative.toAdd g = 1), fun g₁ g₂ h => by
     have h0 : decide (Multiplicative.toAdd g₁ = 1) = decide (Multiplicative.toAdd g₂ = 1) :=
       congrFun h 0
@@ -2464,7 +2464,7 @@ private def encZModTwo : Multiplicative (ZMod 2) ↪ BitString 1 :=
     decide⟩
 
 /-- On `n`-bit inputs, `groupWordLanguage encZModTwo` is the negation of `parity n`. -/
-private theorem slice_groupWordLanguage_encZModTwo (n : ℕ) (x : BitString n) :
+theorem slice_groupWordLanguage_encZModTwo (n : ℕ) (x : BitString n) :
     (groupWordLanguage encZModTwo).slice n x = !parity n x := by
   have htoAdd_prod : ∀ L : List (Multiplicative (ZMod 2)),
       Multiplicative.toAdd L.prod = (L.map Multiplicative.toAdd).sum := fun L => by
