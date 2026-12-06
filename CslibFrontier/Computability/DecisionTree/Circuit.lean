@@ -67,6 +67,7 @@ private theorem complexity_eval_le [DecidableEq ι] {n B : ℕ}
       (fun x => out (right.eval (fun j => query j x)) x)
       (fun x => out (left.eval (fun j => query j x)) x)
     rw [hroot, Nat.zero_add] at h
+    refine h.trans ((Nat.add_le_add_right (Nat.add_le_add hright hleft) 4).trans_eq ?_)
     simp only [leafCount, nodeCount_node, Nat.mul_add, Nat.mul_one]
     omega
 
@@ -109,7 +110,7 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
     intro i hi
     have heq : query i = fun z => z (Fin.natAdd n (e ⟨i, hi⟩)) := by
       funext z
-      simp only [query, dif_pos hi]
+      simp only [query, dite_eq_left hi]
     rw [heq]
     exact complexity_wiring (I := interpretation) (fun _ : Fin 1 => Fin.natAdd n (e ⟨i, hi⟩))
   have hleaf (b : β) (j : Fin p) :
@@ -147,7 +148,7 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
     intro i hi
     have his : i ∈ t.allQueries := t.queries_subset_allQueries _ hi
     dsimp only [query]
-    rw [dif_pos his, Fin.append_right]
+    rw [dite_eq_left his, Fin.append_right]
     change F (BitString.block (batch x) (e ⟨i, his⟩)) = _
     have hblock : BitString.block (batch x) = fun j => addr (e.symm j).val x :=
       BitString.block_blocksEquiv_symm _
