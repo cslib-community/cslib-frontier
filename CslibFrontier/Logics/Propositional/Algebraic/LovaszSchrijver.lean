@@ -45,42 +45,44 @@ bounds and separations.
 ## Main definitions and results
 
 1. **Lovász–Schrijver calculi (`LS`):**
-   - `LS.Variant` (`boxLift ≤ ls ≤ lsPlus`), `LS.rules`, `LS.IsProof`, `LS.DerivableInSize`,
-     `LS.RefutableInSize`, and the round hierarchy `LS.InRound`.
-   - Soundness over `{0, 1}^V` (`LS.IsProof.eval_nonneg_of_bool`,
-     `LS.RefutableInSize.not_satisfiable`) and fractional `[0, 1]^V` soundness of `boxLift`
-     (`LS.IsProof.eval_nonneg_of_box`).
-   - Exact equivalence between `LS.InRound` and `LS.IsProof` (`LS.InRound.exists_isProof`,
-     `LS.IsProof.inRound`).
-   - Polynomial simulation of resolution (`CNF.IsProof.ls`, `CNF.RefutableInSize.ls`) and
-     completeness (`LS.exists_refutableInSize_iff_not_satisfiable`) for `LS` and `LS_+`.
+   - `LS.Variant`, `LS.rules`, `LS.IsProof`, `LS.DerivableInSize`, `LS.RefutableInSize`,
+     `LS.InRound`: variants (`boxLift ≤ ls ≤ lsPlus`), line proofs, size bounds, and round
+     hierarchy.
+   - `LS.IsProof.eval_nonneg_of_bool`, `LS.RefutableInSize.not_satisfiable`,
+     `LS.IsProof.eval_nonneg_of_box`: soundness over `{0, 1}^V` and fractional `[0, 1]^V`
+     soundness of `boxLift`.
+   - `LS.InRound.exists_isProof`, `LS.IsProof.inRound`: exact equivalence between `LS.InRound`
+     and `LS.IsProof`.
+   - `CNF.IsProof.ls`, `CNF.RefutableInSize.ls`, `LS.exists_refutableInSize_iff_not_satisfiable`:
+     polynomial simulation of resolution and completeness for `LS` and `LS_+`.
 
 2. **Dynamic Positivstellensatz (`DynamicPsatz`) and comparison with static `SOS.Psatz`:**
    - `DynamicPsatz.rules`, `DynamicPsatz.IsProof`, `DynamicPsatz.RefutableInDegree`,
-     `DynamicPsatz.RefutableInDegreeAndSize` [GrigorievHirschPasechnik2002]; degree-`2`
-     completeness over Boolean axioms via `Resolution ≤_p LS ≤_p DynamicPsatz (deg 2)`
-     (`LS.IsProof.toDynamicPsatz`, `DynamicPsatz.refutableInDegree_two_iff_not_satisfiable`).
-   - Static-to-dynamic equal-degree simulation (`SOS.Psatz.RefutableInDegree.toDynamicPsatz`) and
-     eventual equivalence (`DynamicPsatz.exists_refutableInDegree_iff_static`).
-   - Formal-degree-tracked dynamic Positivstellensatz (`DynamicPsatz.FormalRefutable`) coincides
-     with static `SOS.Psatz.RefutableInDegree` at every degree
-     (`DynamicPsatz.formalRefutable_iff_static`) and inherits the unconditional `Ω(n)` degree lower
-     bound on expander Tseitin systems
-     (`DynamicPsatz.exists_forall_dynamicPsatz_formalRefutable_le`).
-   - Fixed-degree separation `DynamicPsatz (deg 2) ⊊ StaticPsatz (deg 2)`
-     (`DynamicPsatz.exists_dynamicPsatz_two_and_not_static_two`).
+     `DynamicPsatz.RefutableInDegreeAndSize`, `LS.IsProof.toDynamicPsatz`,
+     `DynamicPsatz.refutableInDegree_two_iff_not_satisfiable`: dynamic Positivstellensatz
+     [GrigorievHirschPasechnik2002] and degree-`2` completeness over Boolean axioms via
+     `Resolution ≤_p LS ≤_p DynamicPsatz (deg 2)`.
+   - `SOS.Psatz.RefutableInDegree.toDynamicPsatz`,
+     `DynamicPsatz.exists_refutableInDegree_iff_static`: static-to-dynamic equal-degree simulation
+     and eventual equivalence.
+   - `DynamicPsatz.FormalRefutable`, `DynamicPsatz.formalRefutable_iff_static`,
+     `DynamicPsatz.exists_forall_dynamicPsatz_formalRefutable_le`: formal-degree-tracked dynamic
+     Positivstellensatz coincides with static `SOS.Psatz.RefutableInDegree` at every degree and
+     inherits the unconditional `Ω(n)` degree lower bound on expander Tseitin systems.
+   - `DynamicPsatz.exists_dynamicPsatz_two_and_not_static_two`: fixed-degree separation
+     `DynamicPsatz (deg 2) ⊊ StaticPsatz (deg 2)`.
 
 3. **Unconditional rank, degree, and size lower bounds and separations:**
-   - Exact `LS` and `LS_+` rank `n` on the Chvátal–Cook–Hartmann half-cube corner system
-     `halfCubeCornerSysPolys n` (`halfCubeCornerSysPolys_rank_exact_n`, matching
-     [ChvatalCookHartmann1989] for Chvátal–Gomory rank), plus separation
-     `boxLift ⊊ LS` (`halfCubeCornerSysPolys_not_refutable_boxLift`).
-   - Linear rank separation `LS ⊊ LS_+` on `PHP^{n+1}_n` [GrigorievHirschPasechnik2002]:
-     `LS_+` refutes `PHP^m_n` (`m > n`) in round `1` (`pigeonhole_inRound_lsPlus_one`) and size
-     `≤ 6 * (n + 1) * (m + 1) ^ 2` (`pigeonhole_lsPlus_refutableInSize`), whereas `LS` requires
-     rank at least `n - 1` (`pigeonhole_ls_rank_ge`); combining with [Haken][Haken1985] rules out
-     polynomially bounded simulation of `LS_+` by resolution
-     (`not_exists_polynomiallyBounded_resolution_of_lsPlus`).
+   - `halfCubeCornerSysPolys`, `halfCubeCornerSysPolys_rank_exact_n`,
+     `halfCubeCornerSysPolys_not_refutable_boxLift`: exact `LS` and `LS_+` rank `n` on the
+     Chvátal–Cook–Hartmann half-cube corner system (matching [ChvatalCookHartmann1989] for
+     Chvátal–Gomory rank), plus separation `boxLift ⊊ LS`.
+   - `pigeonhole_inRound_lsPlus_one`, `pigeonhole_lsPlus_refutableInSize`,
+     `pigeonhole_ls_rank_ge`, `not_exists_polynomiallyBounded_resolution_of_lsPlus`: linear rank
+     separation `LS ⊊ LS_+` on `PHP^{n+1}_n` [GrigorievHirschPasechnik2002] (`LS_+` refutes
+     `PHP^m_n` for `m > n` in round `1` and size `≤ 6 * (n + 1) * (m + 1) ^ 2`, whereas `LS`
+     requires rank at least `n - 1`), and via [Haken][Haken1985] no polynomially bounded
+     simulation of `LS_+` by resolution.
 
 ## Scope
 

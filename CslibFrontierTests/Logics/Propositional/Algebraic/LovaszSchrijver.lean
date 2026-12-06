@@ -15,8 +15,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver
 Exercises concrete witnesses and separations across `boxLift`, `LS`, `LS_+`, `DynamicPsatz`, and
 `SOS.Psatz`: half-cube corner exact rank `n` and `boxLift ⊊ LS`, `Resolution ≤_p LS`, degree-`2`
 `DynamicPsatz` strict separation from degree-`2` static `SOS.Psatz`, `PHP^4_3` linear rank
-separation `LS ⊊ LS_+` (`≥ 2` vs `1`), `Resolution ⊊ LS_+`, and the Tseitin `Ω(n)` formal-degree
-lower bound.
+separation `LS ⊊ LS_+` (`≥ 2` vs `1`), and the Tseitin `Ω(n)` formal-degree lower bound.
 -/
 
 namespace CslibFrontierTests.LovaszSchrijver
@@ -80,11 +79,6 @@ example :
   DynamicPsatz.exists_dynamicPsatz_two_and_not_static_two (R := ℝ)
 
 example :
-    ∀ (I E : Set (MvPolynomial (Fin 2) ℝ)) (d : ℕ),
-      DynamicPsatz.FormalRefutable I E d ↔ SOS.Psatz.RefutableInDegree I E d :=
-  DynamicPsatz.formalRefutable_iff_static
-
-example :
     ∃ m ≤ 120 * 2, ∃ P : ParitySystem (Fin m),
       P.length = 2 ∧ (∀ e ∈ P, #e.vars ≤ 120) ∧ (∀ a, ¬ P.Holds a) ∧
       ∀ d : ℕ, DynamicPsatz.FormalRefutable
@@ -93,7 +87,7 @@ example :
     DynamicPsatz.exists_forall_dynamicPsatz_formalRefutable_le 2 (by omega)
   exact ⟨m, hm, P, hlen, hvars, hunsat, hb ℝ⟩
 
-/-! ## `PHP^4_3` (`LS_+` round `1` vs `LS` rank `≥ 2`) and `Resolution ⊊ LS_+` -/
+/-! ## `PHP^4_3` (`LS_+` round `1` vs `LS` rank `≥ 2`) -/
 
 example :
     LS.InRound .lsPlus (SOS.Psatz.cnfIneqs (CNF.pigeonhole 4 3) :
@@ -105,13 +99,5 @@ example :
   ⟨pigeonhole_inRound_lsPlus_one (R := ℝ) (by omega),
     pigeonhole_lsPlus_refutableInSize (R := ℝ) (by omega),
     pigeonhole_ls_rank_ge (n := 3) (by omega) (R := ℝ) (by omega)⟩
-
-example :
-    ¬ ∃ f : ℕ → ℕ, Cslib.PolynomiallyBounded f ∧
-      ∀ n s, LS.RefutableInSize .lsPlus
-        (SOS.Psatz.cnfIneqs (CNF.pigeonhole (n + 1) n) :
-          Set (MvPolynomial (Fin (n + 1) × Fin n) ℝ)) s →
-        (CNF.pigeonhole (n + 1) n).RefutableInSize (f s) :=
-  not_exists_polynomiallyBounded_resolution_of_lsPlus
 
 end CslibFrontierTests.LovaszSchrijver
