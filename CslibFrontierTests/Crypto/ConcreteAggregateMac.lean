@@ -7,19 +7,17 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.AggregateMAC.Concrete
-import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Crypto.Primitives.AggregateMAC.Concrete
 
 /-!
 # Tests for concrete AggregateMAC games
 
-Non-trivial finite instantiations (`ZMod 7` RO and Base-MAC transfer, `ZMod 2` exponent-two
-cancellation attacks) verifying `aggMacStaticRO_succWithin`, `aggMacCondRO_succWithin`,
-`aggMacValidSum_succWithin`, `succWithin_aggMacFreshForge_of_baseMac`,
-`not_aggMacROUnconstrained_succWithin_of_admits`, and `not_aggMacCancelMiddle_succWithin_of_admits`.
+Non-trivial finite instantiations (`ZMod 7` RO and unconstrained-RO batch-membership boundary,
+non-adaptive base-MAC reduction check, and `ZMod 2` exponent-two cancellation attacks under
+uniform oracle distributions) with zero exported test definitions.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteAggregateMac
 
@@ -28,65 +26,63 @@ open Cslib.Crypto.Primitives.AggregateMAC
 open Cslib.Probability
 open scoped NNReal
 
-theorem aggMacStaticRO7_bound :
+private theorem aggMacStaticRO7_bound :
     let queries : ∀ _ : ℕ, Finset (Entry (Fin 2) (Fin 2)) := fun _ => {⟨0, 0⟩}
     Game.SuccWithin (aggMacStaticROGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-      queries)
-      (fun n (_ : Unit) A => (∀ v, A.pickFresh n v ∉ queries n) ∧
-        (∀ v, Nat.Coprime (entryCount (A.forge n v).entries (A.pickFresh n v))
-          (Fintype.card (ZMod 7))))
-      (fun _ _ => (7 : ℝ≥0)⁻¹) := by
+      queries) (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0)⁻¹) := by
   dsimp only
-  have h := aggMacStaticRO_succWithin (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-    (fun _ => {⟨0, 0⟩})
-    (fun n (_ : Unit) A => (∀ v, A.pickFresh n v ∉ ({⟨0, 0⟩} : Finset _)) ∧
-      (∀ v, Nat.Coprime (entryCount (A.forge n v).entries (A.pickFresh n v))
-        (Fintype.card (ZMod 7))))
-    fun _ _ _ h => h
-  simpa only [ZMod.card, Nat.cast_ofNat] using h
+  simpa only [ZMod.card, Nat.cast_ofNat] using
+    aggMacStaticRO_succWithin (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+      (fun _ => {⟨0, 0⟩}) (fun _ (_ : Unit) _ => True)
 
-theorem aggMacCondRO7_bound :
+private theorem aggMacCondRO7_bound :
     let queries : ∀ _ : ℕ, Finset (Entry (Fin 2) (Fin 2)) := fun _ => {⟨0, 0⟩}
     Game.SuccWithin (aggMacCondROGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-      queries (fun _ _ => 0))
-      (fun n (_ : Unit) A => A.eStar n ∉ queries n ∧
-        Nat.Coprime (entryCount (A.attempt n).entries (A.eStar n)) (Fintype.card (ZMod 7)))
-      (fun _ _ => (7 : ℝ≥0)⁻¹) := by
+      queries (fun _ _ => 0)) (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0)⁻¹) := by
   dsimp only
-  have h := aggMacCondRO_succWithin (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-    (fun _ => {⟨0, 0⟩}) (fun _ _ => 0)
-    (fun n (_ : Unit) A => A.eStar n ∉ ({⟨0, 0⟩} : Finset _) ∧
-      Nat.Coprime (entryCount (A.attempt n).entries (A.eStar n)) (Fintype.card (ZMod 7)))
-    fun _ _ _ h => h
-  simpa only [ZMod.card, Nat.cast_ofNat] using h
+  simpa only [ZMod.card, Nat.cast_ofNat] using
+    aggMacCondRO_succWithin (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+      (fun _ => {⟨0, 0⟩}) (fun _ _ => 0) (fun _ (_ : Unit) _ => True)
 
-theorem aggMacValidSum7_zero
-    {Resource : Type} (Within : ℕ → Resource →
-      ValidSumAdversary (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) → Prop) :
-    Game.SuccWithin (aggMacValidSumGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-      (fun _ => PMF.pure fun e => ((e.key : ZMod 7) + (e.msg : ZMod 7))))
-      Within (fun _ _ => 0) :=
-  aggMacValidSum_succWithin _ _ _ _ Within
+private theorem aggMacROUnconstrained_emptyBatch_zero :
+    let queries : ∀ _ : ℕ, Finset (Entry (Fin 2) (Fin 2)) := fun _ => {⟨0, 0⟩}
+    let emptyAttacker : StaticROAdversary (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+        queries :=
+      { forge := fun _ _ => ⟨0, Fin.elim0, 0⟩
+        pickFresh := fun _ _ => ⟨1, 1⟩ }
+    Game.succProbability (aggMacROUnconstrainedGame (fun _ => Fin 2) (fun _ => Fin 2)
+      (fun _ => ZMod 7) queries emptyAttacker 0) = 0 :=
+  succProbability_aggMacROUnconstrainedGame_eq_zero _ _ _ _ _ 0 fun _ =>
+    Or.inr (by simp [entryCount])
 
-theorem aggMacFreshForge7_transfer
-    (keyDist : ∀ _ : ℕ, PMF (ZMod 7))
-    (mac : ∀ _ : ℕ, ZMod 7 → Entry (Fin 2) (Fin 2) → ZMod 7)
-    {WithinAgg : ℕ → ℕ → AggMacFreshForger (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) →
-      Prop}
-    {WithinBase : ℕ → ℕ → BaseMacForger (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) →
-      Prop}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hBase : Game.SuccWithin (baseMacForgeGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-      (fun _ => ZMod 7) keyDist mac) WithinBase ε)
-    (mapRes : ℕ → ℕ → ℕ)
-    (hwithin : ∀ n r A, WithinAgg n r A →
-      WithinBase n (mapRes n r)
-        (aggToBaseMacForger (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) A)) :
-    Game.SuccWithin (aggMacFreshForgeGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
-      (fun _ => ZMod 7) keyDist mac) WithinAgg (fun n r => ε n (mapRes n r)) :=
-  succWithin_aggMacFreshForge_of_baseMac _ _ _ _ keyDist mac hBase mapRes hwithin
+private theorem aggMacROUnconstrained_replayUnincluded_zero :
+    let queries : ∀ _ : ℕ, Finset (Entry (Fin 2) (Fin 2)) := fun _ => {⟨0, 0⟩}
+    let replayAttacker : StaticROAdversary (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+        queries :=
+      { forge := fun _ v => ⟨1, fun _ => ⟨0, 0⟩, v ⟨⟨0, 0⟩, by decide⟩⟩
+        pickFresh := fun _ _ => ⟨1, 1⟩ }
+    Game.succProbability (aggMacROUnconstrainedGame (fun _ => Fin 2) (fun _ => Fin 2)
+      (fun _ => ZMod 7) queries replayAttacker 0) = 0 :=
+  succProbability_aggMacROUnconstrainedGame_eq_zero _ _ _ _ _ 0 fun _ =>
+    Or.inr (by simp [entryCount])
 
-theorem aggMacDupRO_zmod2_breaks :
+private theorem aggMacFreshForge7_succ_le :
+    let mac : ∀ _ : ℕ, ZMod 7 → Entry (Fin 2) (Fin 2) → ZMod 7 :=
+      fun _ sk e => sk * ((e.key : ZMod 7) + 1) + (e.msg : ZMod 7)
+    let forger : AggMacFreshForger (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) :=
+      { State := fun _ => Unit
+        queries := fun _ => pure ([⟨0, 0⟩], ())
+        finish := fun _ _ _ =>
+          pure ⟨⟨2, fun i => if i = 0 then ⟨0, 0⟩ else ⟨1, 1⟩, 0⟩, ⟨1, by decide⟩⟩ }
+    Game.succProbability (aggMacFreshForgeGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+      (fun _ => ZMod 7) (fun _ => Cslib.Probability.PMF.uniformOfFintype (ZMod 7)) mac
+      forger 0) ≤
+      Game.succProbability (baseMacForgeGame (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7)
+        (fun _ => ZMod 7) (fun _ => Cslib.Probability.PMF.uniformOfFintype (ZMod 7)) mac
+        (aggToBaseMacForger (fun _ => Fin 2) (fun _ => Fin 2) (fun _ => ZMod 7) forger) 0) :=
+  succProbability_aggMacFreshForgeGame_le _ _ _ _ _ _ _ 0
+
+private theorem aggMacDupRO_zmod2_breaks :
     let queries : ∀ _ : ℕ, Finset (Entry (Fin 2) (Fin 2)) := fun _ => {⟨0, 0⟩}
     ¬ Game.SuccWithin (aggMacROUnconstrainedGame (fun _ => Fin 2) (fun _ => Fin 2)
         (fun _ => ZMod 2) queries)
@@ -99,17 +95,19 @@ theorem aggMacDupRO_zmod2_breaks :
       (fun _ => Fin 2) (fun _ => ZMod 2) (fun _ => {⟨0, 0⟩}) (fun _ => ⟨1, 1⟩))
     (n := 0) (r := ()) (fun x => by decide +revert) (by decide) rfl (by norm_num)
 
-theorem aggMacCancelMiddle_zmod2_breaks :
+private theorem aggMacCancelMiddle_zmod2_breaks :
+    let instDist : ∀ _ : ℕ, PMF (CancelMiddleInstance (Fin 2) (Fin 2) (ZMod 2) 1 1 1) :=
+      fun _ => (Cslib.Probability.PMF.uniformOfFintype (Entry (Fin 2) (Fin 2) → ZMod 2)).map
+        fun eval => ⟨eval, fun _ => ⟨0, 0⟩, fun _ => ⟨1, 1⟩, fun _ => ⟨0, 1⟩⟩
     ¬ Game.SuccWithin (aggMacCancelMiddleGame (fun _ => Fin 2) (fun _ => Fin 2)
-        (fun _ => ZMod 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
-        (fun _ => PMF.pure (fun _ => 1, fun _ => ⟨0, 0⟩, fun _ => ⟨1, 1⟩,
-          fun _ => ⟨0, 1⟩)))
+        (fun _ => ZMod 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) instDist)
       (fun (_ : ℕ) (_ : Unit) A => A = aggMacCancelMiddleAttacker (fun _ => Fin 2)
         (fun _ => Fin 2) (fun _ => ZMod 2) (fun _ => 1) (fun _ => 1) (fun _ => 1))
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
   not_aggMacCancelMiddle_succWithin_of_admits (fun _ => Fin 2) (fun _ => Fin 2)
     (fun _ => ZMod 2) (fun _ => 1) (fun _ => 1) (fun _ => 1)
-    (fun _ => PMF.pure (fun _ => 1, fun _ => ⟨0, 0⟩, fun _ => ⟨1, 1⟩, fun _ => ⟨0, 1⟩))
+    (fun _ => (Cslib.Probability.PMF.uniformOfFintype (Entry (Fin 2) (Fin 2) → ZMod 2)).map
+      fun eval => ⟨eval, fun _ => ⟨0, 0⟩, fun _ => ⟨1, 1⟩, fun _ => ⟨0, 1⟩⟩)
     (fun (_ : ℕ) (_ : Unit) A => A = aggMacCancelMiddleAttacker (fun _ => Fin 2)
       (fun _ => Fin 2) (fun _ => ZMod 2) (fun _ => 1) (fun _ => 1) (fun _ => 1))
     (n := 0) (res := ()) (fun x => by decide +revert) rfl (by norm_num)
