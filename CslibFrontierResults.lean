@@ -1,3 +1,4 @@
+import CslibFrontierResults.Entries.CAT0Ptolemy
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
 import CslibFrontierResults.Entries.DeltaSigma

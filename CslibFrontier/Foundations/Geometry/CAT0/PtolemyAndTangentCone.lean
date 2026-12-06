@@ -18,61 +18,63 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Universal `CompleteCAT0Space` Ptolemy Inequality and Weighted Tangent-Cone Bounds
+# Complete CAT(0) Ptolemy Inequality and Supporting Tangent-Cone Lemmas
 
-This module proves two foundational results for every complete CAT(0) metric space `Y`
-(`Cslib.CompleteCAT0Space Y`), building on `Cslib.CAT0.Geodesic`, `Cslib.CAT0.Angle`, and
+This module proves the four-point Ptolemy inequality for every complete CAT(0) metric space `Y`
+(`Cslib.CompleteCAT0Space Y`) and collects supporting tangent-cone and weighted barycenter
+first-variation steps built on `Cslib.CAT0.Basic`, `Cslib.CAT0.Geodesic`, `Cslib.CAT0.Angle`, and
 `Cslib.CAT0.TangentCone`:
 
-1. **Universal `CompleteCAT0Space` Ptolemy inequality (`Cslib.CAT0.ptolemy`)**
-   [FoertschLytchakSchroeder2007, Theorem 1.3]:
-   Every quadruple `a b c d : Y` satisfies
+1. **Four-point Ptolemy inequality in complete CAT(0) spaces (`Cslib.CAT0.ptolemy`)**
+   [FoertschLytchakSchroeder2007, §§1–2]:
+   Every quadruple `a b c d : Y` in a `CompleteCAT0Space Y` satisfies
    `dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c`.
-   The proof is elementary and trigonometry-free: degenerate zero distances are handled directly;
-   otherwise the comparison triangles at `a` and `c` are placed in `ℂ`. When the comparison
-   cosines at `a` (or symmetrically at `c`) satisfy `u₁ + u₂ ≤ 0`, placing `d̄'` on the opposite
-   ray from `b̄` already yields Ptolemy via `Complex` cross-ratios; otherwise the Euclidean segment
-   `[b̄, d̄]` meets `[ā, c̄]` at `m̄ = t * |ac|` (`t ∈ (0, 1)`), where `geod a c t` yields
+   This formalizes the forward CAT(0)-implies-Ptolemy implication of
+   [FoertschLytchakSchroeder2007, Theorem 1.3] (arXiv:0705.1042) and its direct discussion in
+   `§§1–2`, restricted to complete CAT(0) spaces; the converse characterization of Theorem 1.3
+   (that Busemann convexity together with the Ptolemy inequality implies CAT(0)) is not formalized
+   here. The proof is elementary and trigonometry-free: degenerate zero distances are handled
+   directly; otherwise the comparison triangles at `a` and `c` are placed in `ℂ`. When the
+   comparison cosines at `a` (or symmetrically at `c`) satisfy `u₁ + u₂ ≤ 0`, placing `d̄'` on the
+   opposite ray from `b̄` already yields Ptolemy via `Complex` cross-ratios; otherwise the Euclidean
+   segment `[b̄, d̄]` meets `[ā, c̄]` at `m̄ = t * |ac|` (`t ∈ (0, 1)`), where `geod a c t` yields
    `dist b d ≤ dist b (geod a c t) + dist (geod a c t) d ≤ ‖b̄ - d̄‖` and `Complex` Ptolemy
    concludes.
-2. **Alexandrov secant monotonicity and weighted barycenter first variation**
-   [BridsonHaefliger1999, II.2.2, II.3.1, II.3.5, and II.3.18–II.3.19]:
-   Using `Cslib.CAT0.geod` and `Cslib.CAT0.cos₀`, we prove secant monotonicity
-   `t ↦ dist (geod p a t) (geod p b t) / t` on `(0, 1]` (`Cslib.CAT0.secant_mono`), define the
+2. **Supporting secant-ratio, tangent-cone, and barycenter first-variation steps**:
+   Using `Cslib.CAT0.geod` and `Cslib.CAT0.cos₀`, we record the secant-ratio monotonicity step
+   `t ↦ dist (geod p a t) (geod p b t) / t` on `(0, 1]` (`Cslib.CAT0.secant_mono`, a direct
+   corollary of `dist_geod_geod_le` and `geod_geod`), define the universe-polymorphic algebraic
    tangent-cone squared distance `Cslib.CAT0.tangentDistSq p a b` as
-   `dist p a ^ 2 + dist p b ^ 2 - 2 * dist p a * dist p b * cos₀ p a b`,
-   identify it both with the secant infimum (`Cslib.CAT0.tangentDistSq_eq_sInf`) and with
-   `dist (Tangent.log p a) (Tangent.log p b) ^ 2` (`Cslib.CAT0.tangentDistSq_eq_dist_log_sq`),
-   prove the weighted CAT(0) barycenter first-variation inequality for arbitrary weights
-   (`Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`, `Cslib.CAT0.barycenter_first_variation`; see
-   also [Sturm2003, Section 4, Proposition 4.3 and Theorem 4.9] for the barycenter variance
-   inequality), and deduce the weighted variance transfer inequality
-   (`Cslib.CAT0.variance_le_two_mul_tangentDistSq`).
+   `dist p a ^ 2 + dist p b ^ 2 - 2 * dist p a * dist p b * cos₀ p a b`, bridge it both to the
+   secant infimum (`Cslib.CAT0.tangentDistSq_eq_sInf`) and to
+   `dist (Tangent.log p a) (Tangent.log p b) ^ 2` (`Cslib.CAT0.tangentDistSq_eq_dist_log_sq`), and
+   derive intermediate weighted barycenter optimality and variance-transfer steps from an assumed
+   `IsBarycenter π x p` witness and `tendsto_cosRay_dist`
+   (`Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`, `Cslib.CAT0.barycenter_first_variation`,
+   `Cslib.CAT0.variance_le_two_mul_tangentDistSq`, generalizing the private uniform `Fin n` helper
+   in `Cslib.CAT0.TangentCone`). These Part 2 declarations are supporting intermediate steps built
+   on the existing `CAT0` modules, not standalone formalizations of general barycenter existence
+   or NPC characterization theorems.
 
 ## Main definitions
 
-* `Cslib.CAT0.tangentDistSq`: Alexandrov tangent-cone squared distance
+* `Cslib.CAT0.tangentDistSq`: universe-polymorphic tangent-cone squared distance
   `dist p a ^ 2 + dist p b ^ 2 - 2 * dist p a * dist p b * cos₀ p a b`.
 
 ## Main results
 
-* `Cslib.CAT0.ptolemy`: universal Ptolemy inequality in every `CompleteCAT0Space`.
-* `Cslib.CAT0.secant_mono`: Alexandrov secant monotonicity on `(0, 1]`.
-* `Cslib.CAT0.tangentDistSq_eq_sInf`, `Cslib.CAT0.tangentDistSq_eq_dist_log_sq`: equivalence of
-  `tangentDistSq` with the secant infimum and with squared distance under `Tangent.log`.
-* `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`, `Cslib.CAT0.barycenter_first_variation`:
-  weighted CAT(0) barycenter first-variation inequalities.
-* `Cslib.CAT0.variance_le_two_mul_tangentDistSq`: weighted ambient variance is at most twice the
-  tangent-cone variance at a Cartan barycenter.
+* `Cslib.CAT0.ptolemy`: four-point Ptolemy inequality in every `CompleteCAT0Space`
+  (forward CAT(0)-implies-Ptolemy direction of [FoertschLytchakSchroeder2007, Theorem 1.3] and
+  `§§1–2`, restricted to complete CAT(0) spaces).
+* Supporting intermediate steps: `Cslib.CAT0.secant_mono`, `Cslib.CAT0.tangentDistSq_eq_sInf`,
+  `Cslib.CAT0.tangentDistSq_eq_dist_log_sq`, `Cslib.CAT0.sum_mul_cos₀_le_of_isBarycenter`,
+  `Cslib.CAT0.barycenter_first_variation`, and `Cslib.CAT0.variance_le_two_mul_tangentDistSq`.
 
 ## References
 
 * [T. Foertsch, A. Lytchak, V. Schroeder, *Nonpositive Curvature and the Ptolemy
-  Inequality*][FoertschLytchakSchroeder2007], Theorem 1.3
-* [M. R. Bridson, A. Haefliger, *Metric Spaces of Non-Positive Curvature*][BridsonHaefliger1999],
-  II.2.2, II.3.1, II.3.5, and II.3.18–II.3.19
-* [K.-T. Sturm, *Probability measures on metric spaces of nonpositive curvature*][Sturm2003],
-  Section 4 (Proposition 4.3 and Theorem 4.9)
+  Inequality*][FoertschLytchakSchroeder2007], §§1–2 and the forward CAT(0)-implies-Ptolemy
+  direction of Theorem 1.3 (arXiv:0705.1042)
 -/
 
 public section
@@ -504,9 +506,13 @@ private theorem ptolemy_of_pos {a b c d : Y}
     (lt_of_le_of_ne (Real.sqrt_nonneg _) (Ne.symm hs1))
     (lt_of_le_of_ne (Real.sqrt_nonneg _) (Ne.symm hs2))
 
-/-- **Universal Ptolemy inequality in every `CompleteCAT0Space`**
-[FoertschLytchakSchroeder2007, Theorem 1.3]:
-`dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c` for all `a b c d : Y`. -/
+/-- **Four-point Ptolemy inequality in every `CompleteCAT0Space`**
+[FoertschLytchakSchroeder2007, §§1–2]:
+`dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c` for all `a b c d : Y`.
+Formalizes the forward CAT(0)-implies-Ptolemy implication of
+[FoertschLytchakSchroeder2007, Theorem 1.3] (arXiv:0705.1042) under the completeness restriction
+`CompleteCAT0Space Y`; the converse characterization via Busemann convexity is not formalized
+here. -/
 theorem ptolemy (a b c d : Y) :
     dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c := by
   by_cases hac : dist a c = 0
@@ -529,11 +535,11 @@ theorem ptolemy (a b c d : Y) :
     (lt_of_le_of_ne dist_nonneg (Ne.symm had)) (lt_of_le_of_ne dist_nonneg (Ne.symm hbc))
     (lt_of_le_of_ne dist_nonneg (Ne.symm hcd))
 
-/-! ### Part 2: Alexandrov Secant Monotonicity and Weighted Tangent-Cone Bounds -/
+/-! ### Part 2: Supporting Secant-Ratio, Tangent-Cone, and Barycenter First-Variation Steps -/
 
-/-- **Alexandrov secant monotonicity** [BridsonHaefliger1999, II.2.2 and II.3.1]:
-for every `p a b : Y`, the comparison secant ratio `t ↦ dist (geod p a t) (geod p b t) / t` is
-monotone nondecreasing on `(0, 1]`. -/
+/-- Secant-ratio monotonicity step on `(0, 1]`: for every `p a b : Y`, the ratio
+`t ↦ dist (geod p a t) (geod p b t) / t` is monotone nondecreasing on `(0, 1]`. Direct corollary
+of `dist_geod_geod_le` and `geod_geod` (`Cslib.CAT0.Geodesic`). -/
 theorem secant_mono (p a b : Y) {s t : ℝ} (hs0 : 0 < s) (hst : s ≤ t) (ht1 : t ≤ 1) :
     dist (geod p a s) (geod p b s) / s ≤ dist (geod p a t) (geod p b t) / t := by
   have ht0 : 0 < t := hs0.trans_le hst
@@ -546,8 +552,9 @@ theorem secant_mono (p a b : Y) {s t : ℝ} (hs0 : 0 < s) (hst : s ≤ t) (ht1 :
   have hmul := mul_le_mul_of_nonneg_right h ht0.le
   rwa [div_mul_eq_mul_div, div_mul_cancel₀ _ ht0.ne', mul_comm s] at hmul
 
-/-- Alexandrov tangent-cone squared distance between geodesic rays from `p` to `a` and `b`,
-defined via the Alexandrov comparison cosine `Cslib.CAT0.cos₀` [BridsonHaefliger1999, II.3.18]. -/
+/-- Tangent-cone squared distance between geodesic rays from `p` to `a` and `b`, defined
+algebraically via the comparison cosine `Cslib.CAT0.cos₀` (matching the law-of-cosines cone
+metric in `Cslib.CAT0.TangentCone`). -/
 @[expose] noncomputable def tangentDistSq (p a b : Y) : ℝ :=
   dist p a ^ 2 + dist p b ^ 2 - 2 * dist p a * dist p b * cos₀ p a b
 
@@ -648,8 +655,8 @@ theorem tangentDistSq_eq_sInf (p a b : Y) :
   filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with t ht
   exact csInf_le hbdd ⟨t, ⟨ht.1, ht.2.le⟩, rfl⟩
 
-/-- `tangentDistSq p a b` equals the squared distance between the tangent-cone logarithms
-`Tangent.log p a` and `Tangent.log p b` [BridsonHaefliger1999, II.3.18]. -/
+/-- Bridge lemma identifying `tangentDistSq p a b` with the squared distance between the
+tangent-cone logarithms `Tangent.log p a` and `Tangent.log p b` (`Cslib.CAT0.TangentCone`). -/
 theorem tangentDistSq_eq_dist_log_sq {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
     (p a b : Y) :
     tangentDistSq p a b = dist (Tangent.log p a) (Tangent.log p b) ^ 2 := by
@@ -661,11 +668,11 @@ theorem tangentDistSq_eq_dist_log_sq {Y : Type} [MetricSpace Y] [CompleteCAT0Spa
     · rfl
   rw [hnr, hnr]
 
-/-- **Weighted CAT(0) barycenter first-variation inequality (cosine form)**
-[BridsonHaefliger1999, II.3.5] [Sturm2003, Section 4]: if `p` is a barycenter of `x : ι → Y`
-with weights `π`, then for every direction `a ≠ p`,
-`∑ v, π v * dist p (x v) * cos₀ p a (x v) ≤ 0`.
-Generalizes the uniform `Fin n` case in `Cslib.CAT0.TangentCone`. -/
+/-- Intermediate first-variation step at an assumed barycenter (cosine form): if
+`hbary : IsBarycenter π x p`, then for every direction `a ≠ p`,
+`∑ v, π v * dist p (x v) * cos₀ p a (x v) ≤ 0`. Derived from `IsBarycenter` and
+`tendsto_cosRay_dist`, generalizing the private uniform `Fin n` helper in `Cslib.CAT0.TangentCone`
+to arbitrary `[Fintype ι]` weights and `{Y : Type*}`. -/
 theorem sum_mul_cos₀_le_of_isBarycenter {ι : Type*} [Fintype ι] {π : ι → ℝ}
     {x : ι → Y} {p : Y} (hbary : IsBarycenter π x p) {a : Y} (ha : a ≠ p) :
     ∑ v : ι, π v * dist p (x v) * cos₀ p a (x v) ≤ 0 := by
@@ -714,8 +721,8 @@ theorem sum_mul_cos₀_le_of_isBarycenter {ι : Type*} [Fintype ι] {π : ι →
     · exact (tendsto_cosRay_dist ha hv).const_mul (π v * dist p (x v))
   exact le_of_tendsto hlim hev
 
-/-- **CAT(0) barycenter first-variation inequality:** if `p` is a barycenter of `x : ι → Y`
-with weights `π`, then for every `a : Y`,
+/-- Intermediate first-variation step at an assumed barycenter (`tangentDistSq` form): if
+`hbary : IsBarycenter π x p`, then for every `a : Y`,
 `∑ v, π v * (dist p a ^ 2 + dist p (x v) ^ 2 - tangentDistSq p a (x v)) ≤ 0`. -/
 theorem barycenter_first_variation {ι : Type*} [Fintype ι] {π : ι → ℝ}
     {x : ι → Y} {p : Y} (hbary : IsBarycenter π x p) (a : Y) :
@@ -732,7 +739,9 @@ theorem barycenter_first_variation {ι : Type*} [Fintype ι] {π : ι → ℝ}
   · exact mul_nonpos_of_nonneg_of_nonpos (by positivity)
       (sum_mul_cos₀_le_of_isBarycenter hbary ha)
 
-/-- Weighted ambient variance is at most twice the tangent-cone variance at a Cartan barycenter. -/
+/-- Intermediate variance-transfer step at an assumed barycenter: for nonnegative weights `π` and
+`hbary : IsBarycenter π x p`, the weighted ambient variance is at most twice the tangent-cone
+variance. -/
 theorem variance_le_two_mul_tangentDistSq {V : Type*} [Fintype V] {π : V → ℝ}
     (hπ : ∀ v, 0 ≤ π v) {x : V → Y} {p : Y} (hbary : IsBarycenter π x p) :
     ∑ u : V, ∑ v : V, π u * π v * dist (x u) (x v) ^ 2 ≤
