@@ -10,55 +10,50 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import Mathlib.Data.Fintype.Pigeonhole
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Probability.PMF.Support
 
 /-!
-# Concrete Runtime Reductions and Boundary Refutations for Ajtai Hashing and SIS
+# Concrete Boundary Attacks and Refutations for SIS and Ajtai Hashing
 
-This module lifts the concrete SIS-to-Ajtai reductions of
-`CslibFrontier/Crypto/Computational/SIS/Ajtai.lean` to explicit finite-step halting machine
-budgets (`ComputesInTimeOn`, `Game.SuccWithin`) and pairs them with assumption-free boundary
-refutations (`¬ Game.SuccWithin`).
+Provides concrete `Game` wrappers (`sisFixedGame`, `sisConcreteGame`, `ajtaiWordCollisionGame`),
+explicit boundary attacks (`qBasisFixedSolver`, `qBasisSolver`, `compressingAjtaiCollider`),
+and unconditional lower bounds (`succProbability = 1`) refuting `Game.SuccWithin` (for arbitrary
+admissible `(Within, ε)` and security parameter `κ`) and asymptotic `SIS`:
 
-## Model and scope (`#5285`, `#11120`)
-
-* `WithinFixedSISTime` and `WithinFixedWordTime` require a single finite-control fair-coin
-  machine (`ComputesInTimeOn`) halting within `t` steps on every encoded matrix input. Because
-  `ComputesInTimeOn` bounds runtime without bounding machine state/description size across
-  parameter families, `ajtaiFixedWord_succWithin_of_reduction_le` and
-  `ajtaiWordHash_succWithin_of_sis_reduction_le` are **conditional finite-parameter reduction step
-  helpers** (`#5285`, `#11120`).
-* The lower-bound refutations `not_ajtaiFixedWord_succWithin_unbounded_of_compressing`,
-  `not_sisFixed_succWithin_of_q_le_beta`, and `not_sisConcreteGame_succWithin_of_q_le_beta` are
-  **unconditional**, witnessing why time bounds (when compressing `q ^ n < 2 ^ m`) and `β < q` are
-  mathematically necessary.
+* **Trivial norm regime (`q ≤ β`, `0 < m`)**: the deterministic solver returning `q · e₀` is a
+  valid short kernel vector for every matrix, yields `succProbability = 1` in both fixed-dimension
+  `sisFixedGame` and family `sisConcreteGame`, is uniform strict PPT when `P.m` and `P.q` are
+  computable in polynomial time (`isPPT_qBasisSolver`), and refutes asymptotic `SIS P` whenever
+  `0 < P.m κ ∧ P.q κ ≤ P.β κ` holds infinitely often (`not_sis_of_q_le_beta`).
+* **Compressing pigeonhole regime (`q ^ n < 2 ^ m`)**: by the pigeonhole principle on
+  `{0, 1}^m → ℤ_q^n`, `compressingAjtaiCollider` succeeds in `ajtaiWordCollisionGame` with
+  probability `1`, refuting any `Game.SuccWithin` bound `< 1` admitting it.
 
 ## Main definitions
 
-* `Cslib.Crypto.sisFixedGame`, `Cslib.Crypto.sisConcreteGame`: fixed-dimension and
-  family-indexed SIS `Game` experiments.
-* `Cslib.Crypto.ajtaiFixedWordGame`, `Cslib.Crypto.ajtaiWordCollisionGame`: fixed-dimension
-  `{0, 1}^m` and parameter-family Ajtai collision-finding `Game` experiments.
-* `Cslib.Crypto.WithinFixedSISTime`, `Cslib.Crypto.WithinFixedWordTime`,
-  `Cslib.Crypto.WithinSISTime`: explicit halting `ComputesInTimeOn` step-budget predicates.
-* `Cslib.Crypto.ajtaiSubTime`, `Cslib.Crypto.ajtaiFixedStepBound`: explicit polynomial runtime
-  overhead map for binary-vector subtraction and `SIS.encodeVec` output encoding.
+* `Cslib.Crypto.sisFixedGame`, `Cslib.Crypto.sisConcreteGame`,
+  `Cslib.Crypto.ajtaiWordCollisionGame`: concrete `Game` wrappers for fixed SIS, family SIS, and
+  family Ajtai word collisions.
+* `Cslib.Crypto.qBasisVec`, `Cslib.Crypto.qBasisFixedSolver`, `Cslib.Crypto.qBasisSolver`:
+  deterministic `q · e₀` SIS solver for the `q ≤ β` regime.
+* `Cslib.Crypto.compressingAjtaiCollider`: pigeonhole collision finder for compressing Ajtai
+  parameters (`q ^ n < 2 ^ m`).
 
 ## Main results
 
-* `Cslib.Crypto.withinFixedSISTime_ajtaiFixedWordToSIS`: machine-verified halting step-budget
-  preservation (`t ↦ ajtaiFixedStepBound m t`) via `ComputesInTimeOn.map`.
-* `Cslib.Crypto.ajtaiFixedWord_succWithin_of_sisFixedTime`,
-  `Cslib.Crypto.ajtaiFixedWord_succWithin_of_reduction_le`,
-  `Cslib.Crypto.ajtaiWordHash_succWithin_of_sis_reduction_le`: concrete `Game.SuccWithin`
-  Ajtai-from-SIS reduction theorems and conditional step helpers.
-* `Cslib.Crypto.withinSISTime_ajtaiWordCollisionToSIS_of_isPPTOn`: explicit halting runtime bound
-  for `ajtaiWordCollisionToSIS` on uniform strict PPT collision finders.
-* `Cslib.Crypto.not_ajtaiFixedWord_succWithin_unbounded_of_compressing`,
-  `Cslib.Crypto.not_sisFixed_succWithin_of_q_le_beta`,
-  `Cslib.Crypto.not_sisConcreteGame_succWithin_of_q_le_beta`: concrete boundary refutations.
+* `Cslib.Crypto.isSolution_qBasisVec`: shared correctness lemma for `q · e₀` in the `q ≤ β`
+  regime.
+* `Cslib.Crypto.succProbability_sisFixedGame_qBasisFixedSolver`,
+  `Cslib.Crypto.not_sisFixed_succWithin_of_q_le_beta`: fixed-dimension `q ≤ β` probability-`1` law
+  and `Game.SuccWithin` refutation.
+* `Cslib.Crypto.succProbability_sisConcreteGame_qBasisSolver`,
+  `Cslib.Crypto.not_sisConcreteGame_succWithin_of_q_le_beta`,
+  `Cslib.Crypto.isPPT_qBasisSolver`, `Cslib.Crypto.not_sis_of_q_le_beta`: family-level `q ≤ β`
+  concrete and asymptotic `¬ SIS P` refutations.
+* `Cslib.Crypto.succProbability_ajtaiWordCollisionGame_compressing`,
+  `Cslib.Crypto.not_ajtaiWordCollision_succWithin_of_compressing`: compressing Ajtai probability-`1`
+  collision law and `Game.SuccWithin` refutation.
 
 ## References
 
@@ -74,18 +69,9 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped _root_.Matrix NNReal
 
-/-! ### Fixed-dimension games, encodings, and halting step budgets -/
+/-! ### Concrete games and explicit boundary solvers -/
 
-section EncodingsAndGames
-
-/-- Framing embedding for `n × m` matrices over `ZMod q` via `SIS.encodeMatrix`. -/
-@[expose] def sisEncMatrix (q n m : ℕ) [NeZero q] :
-    Matrix (Fin n) (Fin m) (ZMod q) ↪ List Bool :=
-  ⟨SIS.encodeMatrix, SIS.encodeMatrix_injective⟩
-
-/-- Framing embedding for `m`-dimensional integer vectors via `SIS.encodeVec`. -/
-@[expose] def sisEncVec (m : ℕ) : (Fin m → ℤ) ↪ List Bool :=
-  ⟨SIS.encodeVec, SIS.encodeVec_injective⟩
+section GamesAndSolvers
 
 /-- Fixed-dimension SIS experiment packaged as a `Game`. -/
 @[expose] noncomputable def sisFixedGame (q n m β : ℕ) [NeZero q]
@@ -94,17 +80,7 @@ section EncodingsAndGames
 
 /-- Family-indexed SIS experiment packaged as a `Game` at security parameter `κ`. -/
 @[expose] noncomputable def sisConcreteGame (P : SISParams) (S : P.Solver) (κ : ℕ) : Game :=
-  ProbComp.eval (sisExperiment (P.q κ) (P.β κ) (S κ))
-
-/-- Fixed-dimension `{0, 1}^m` Ajtai word collision-finding experiment packaged as a `Game`: a
-finder succeeds when it outputs two distinct length-`m` words with equal `ajtaiHash`. -/
-@[expose] noncomputable def ajtaiFixedWordGame (q n m : ℕ) [NeZero q]
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool)) (_ : ℕ) : Game :=
-  ProbComp.eval do
-    let A ← ProbComp.uniform (Matrix (Fin n) (Fin m) (ZMod q))
-    let (s₁, s₂) ← F A
-    return decide (s₁.length = m ∧ s₂.length = m ∧ s₁ ≠ s₂ ∧
-      ajtaiHash A (binaryVec m s₁) = ajtaiHash A (binaryVec m s₂))
+  sisFixedGame (P.q κ) (P.n κ) (P.m κ) (P.β κ) (S κ) κ
 
 /-- Parameter-family Ajtai word collision experiment `collisionGameFor` at security parameter
 `κ`. -/
@@ -113,341 +89,204 @@ finder succeeds when it outputs two distinct length-`m` words with equal `ajtaiH
   collisionGameFor (ajtaiSetup P) (ajtaiWordHash P)
     (fun _ d s => s.length == P.m d.secParam) F κ
 
-/-- Typed fixed-dimension word-pair difference solver `s₁ - s₂ ∈ {-1, 0, 1}^m`. -/
-@[expose] def ajtaiFixedWordToSIS {q n : ℕ} (m : ℕ)
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool))
-    (A : Matrix (Fin n) (Fin m) (ZMod q)) : ProbComp (Fin m → ℤ) := do
-  let p ← F A
-  return binaryVec m p.1 - binaryVec m p.2
+/-- The first standard basis vector scaled by `q`, namely `q · e₀ ∈ ℤ^m`. -/
+@[expose] def qBasisVec (q m : ℕ) : Fin m → ℤ :=
+  fun i => if i.val = 0 then (q : ℤ) else 0
 
-/-- Halting step-budget predicate for fixed-dimension SIS solvers over `sisEncMatrix`. -/
-@[expose] def WithinFixedSISTime (q n m : ℕ) [NeZero q] (_ t : ℕ)
-    (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) : Prop :=
-  ∃ T : Matrix (Fin n) (Fin m) (ZMod q) → ℕ, (∀ A, T A ≤ t) ∧
-    ComputesInTimeOn (sisEncMatrix q n m) (sisEncVec m) T S
+/-- Deterministic SIS solver returning `q · e₀` on every fixed-dimension matrix. -/
+@[expose] def qBasisFixedSolver (q : ℕ) {n : ℕ} (m : ℕ) :
+    Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ) :=
+  fun _ => pure (qBasisVec q m)
 
-/-- Halting step-budget predicate for fixed-dimension word collision finders. -/
-@[expose] def WithinFixedWordTime (q n m : ℕ) [NeZero q] (_ t : ℕ)
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool)) : Prop :=
-  ∃ T : Matrix (Fin n) (Fin m) (ZMod q) → ℕ, (∀ A, T A ≤ t) ∧
-    ComputesInTimeOn (sisEncMatrix q n m) (encProd encBits encBits) T F
+/-- Family-indexed deterministic `q · e₀` SIS solver. -/
+@[expose] def qBasisSolver (P : SISParams) : P.Solver :=
+  fun κ => qBasisFixedSolver (P.q κ) (P.m κ)
 
-/-- Halting step-budget predicate for `SISParams.Solver` across all matrices at security parameter
-`κ`. -/
-@[expose] def WithinSISTime (P : SISParams) (κ t : ℕ) (S : P.Solver) : Prop :=
-  ∃ T : P.Input → ℕ, (∀ A, T ⟨κ, A⟩ ≤ t) ∧
-    ComputesInTimeOn P.encInput encBits T fun x => SIS.encodeVec <$> S x.secParam x.matrix
+/-- **Compressing Ajtai pigeonhole lemma**: whenever `q ^ n < 2 ^ m`, every `n × m` matrix over
+`ZMod q` admits two distinct length-`m` bitstrings with the same `ajtaiHash`. -/
+theorem exists_compressing_ajtaiWordCollision {q n m : ℕ} [NeZero q]
+    (A : Matrix (Fin n) (Fin m) (ZMod q)) (hqn : q ^ n < 2 ^ m) :
+    ∃ p : List Bool × List Bool, p.1.length = m ∧ p.2.length = m ∧ p.1 ≠ p.2 ∧
+      ajtaiHash A (binaryVec m p.1) = ajtaiHash A (binaryVec m p.2) := by
+  have hcard : Fintype.card (Fin n → ZMod q) < Fintype.card (Fin m → Bool) := by
+    simpa only [Fintype.card_fun, ZMod.card, Fintype.card_fin, Fintype.card_bool] using hqn
+  obtain ⟨v₁, v₂, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt
+    (fun v : Fin m → Bool => ajtaiHash A fun i => if v i then 1 else 0) hcard
+  refine ⟨(List.ofFn v₁, List.ofFn v₂), by simp, by simp, ?_, ?_⟩
+  · intro hlist
+    apply hne
+    ext i
+    simpa using congrArg (fun l => l.getD i.val false) hlist
+  · have hbin : ∀ v : Fin m → Bool,
+        binaryVec m (List.ofFn v) = fun i => if v i then 1 else 0 := fun v => funext fun i => by
+      simp only [binaryVec, BitString.ofList, List.getD, List.getElem?_ofFn, i.isLt, dite_true,
+        Option.getD_some]
+      cases v i <;> rfl
+    rw [hbin v₁, hbin v₂]
+    exact heq
 
-end EncodingsAndGames
+/-- Pigeonhole collision finder for `ajtaiWordHash`: whenever `q ^ n < 2 ^ m` at `x.secParam`,
+returns two distinct length-`m` bitstrings colliding under `ajtaiHash x.matrix`. -/
+@[expose] noncomputable def compressingAjtaiCollider (P : SISParams) :
+    CollisionFinderFor P.Input :=
+  fun _ x => by
+    classical
+    exact pure <|
+      if h : P.q x.secParam ^ P.n x.secParam < 2 ^ P.m x.secParam then
+        Classical.choose (exists_compressing_ajtaiWordCollision x.matrix h)
+      else
+        ([], [])
 
-/-! ### Explicit halting step-budget transformation and reductions -/
+end GamesAndSolvers
 
-section ConcreteReductions
+/-! ### `q ≤ β` boundary attacks and asymptotic `¬ SIS P` converse -/
 
-private def binaryVecSub (m : ℕ) (p : List Bool × List Bool) : Fin m → ℤ :=
-  binaryVec m p.1 - binaryVec m p.2
+section QLeBeta
 
-private theorem computableInPolyTime_encodeBinaryVecSub (m : ℕ) :
-    ComputableInPolyTime (fun p : List Bool × List Bool => SIS.encodeVec (binaryVecSub m p))
-      (encProd encBits encBits) encBits := by
-  have hbit : ComputableInPolyTime (fun b : Bool => (b.toNat : ℤ)) encBool encIntBin :=
-    .of_finite _
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encBits encBits) encUnary)
-  have hleft := hp.fst'.fst'.bitsGetDWithInput hp.snd' false
-  have hright := hp.fst'.snd'.bitsGetDWithInput hp.snd' false
-  have hm : ComputableInPolyTime (fun _ : List Bool × List Bool => m)
-      (encProd encBits encBits) encUnary := .const m
-  have h : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      (List.range m).map fun i =>
-        ((p.1.getD i false).toNat : ℤ) - ((p.2.getD i false).toNat : ℤ))
-      (encProd encBits encBits) (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput
-      (f := fun p i => ((p.1.getD i false).toNat : ℤ) - ((p.2.getD i false).toNat : ℤ))
-      (ComputableInPolyTime.range.comp hm)
-      (ComputableInPolyTime.intBin_sub' (hbit.comp hleft) (hbit.comp hright))
-  convert h.encoding_comp using 1
-  funext ⟨s₁, s₂⟩
-  refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun _ _ _ => ?_)
-  simp [binaryVecSub, binaryVec, BitString.ofList]
+/-- Whenever `0 < m` and `q ≤ β`, `q · e₀` is a valid `ℓ_∞`-SIS solution for every matrix `A`. -/
+theorem isSolution_qBasisVec {q n m β : ℕ} [NeZero q] (hm : 0 < m) (hqβ : q ≤ β)
+    (A : Matrix (Fin n) (Fin m) (ZMod q)) : SIS.IsSolution A β (qBasisVec q m) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro hzero
+    have h0 := congrFun hzero ⟨0, hm⟩
+    exact NeZero.ne q (by simpa [qBasisVec] using Int.natCast_eq_zero.mp h0)
+  · intro i
+    dsimp only [qBasisVec]
+    split_ifs
+    · rw [abs_of_nonneg (Nat.cast_nonneg _)]
+      exact_mod_cast hqβ
+    · simp
+  · ext i
+    simp [Matrix.mulVec, dotProduct, qBasisVec]
 
-private theorem exists_ajtaiSubTime (m : ℕ) :
-    ∃ t s : ℕ → ℕ, PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
-      ComputableInTimeAndSpace
-        (fun p : List Bool × List Bool => SIS.encodeVec (binaryVecSub m p))
-        (encProd encBits encBits) encBits
-        (fun p => t ((encProd encBits encBits p).length))
-        (fun p => s ((encProd encBits encBits p).length)) :=
-  let ⟨t, s, ht, hs, h⟩ := computableInPolyTime_encodeBinaryVecSub m
-  ⟨t, s, ht, hs, h⟩
+/-- Whenever `0 < m` and `q ≤ β`, `qBasisFixedSolver q m` succeeds in `sisFixedGame q n m β` with
+probability `1` at every security parameter `κ`. -/
+theorem succProbability_sisFixedGame_qBasisFixedSolver {q n m β : ℕ} [NeZero q]
+    (hm : 0 < m) (hqβ : q ≤ β) (κ : ℕ) :
+    Game.succProbability (sisFixedGame q n m β (qBasisFixedSolver q m) κ) = 1 := by
+  rw [sisFixedGame, sisExperiment, Game.succProbability]
+  simp only [qBasisFixedSolver, ProbComp.eval_bind, ProbComp.eval_pure]
+  rw [Probability.PMF.bind_eq_pure_of_forall_mem_support (b := true) fun A _ => by
+    simp [isSolution_qBasisVec hm hqβ A]]
+  simp
 
-/-- Halting clock overhead function (indexed by encoded pair length) for subtracting binary vectors
-and encoding the result via `SIS.encodeVec` at dimension `m`. -/
-noncomputable def ajtaiSubTime (m : ℕ) : ℕ → ℕ :=
-  Classical.choose (exists_ajtaiSubTime m)
+/-- Unconditional fixed-dimension `q ≤ β` refutation: for any `(Within, ε)` admitting
+`qBasisFixedSolver q m` at `(κ, r)` with `ε κ r < 1`, `Game.SuccWithin` fails. -/
+theorem not_sisFixed_succWithin_of_q_le_beta {q n m β : ℕ} [NeZero q] {Resource : Type*}
+    {Within : ℕ → Resource → (Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (κ : ℕ) (r : Resource) (hm : 0 < m) (hqβ : q ≤ β)
+    (hadmit : Within κ r (qBasisFixedSolver q m)) (hε : ε κ r < 1) :
+    ¬ Game.SuccWithin (sisFixedGame q n m β) Within ε := by
+  intro h
+  have hle := h κ r (qBasisFixedSolver q m) hadmit
+  rw [succProbability_sisFixedGame_qBasisFixedSolver hm hqβ κ] at hle
+  exact not_lt_of_ge hle hε
 
-private theorem ajtaiSubTime_spec (m : ℕ) :
-    ∃ s : ℕ → ℕ, PolynomiallyBounded (ajtaiSubTime m) ∧ PolynomiallyBounded s ∧
-      ComputableInTimeAndSpace
-        (fun p : List Bool × List Bool => SIS.encodeVec (binaryVecSub m p))
-        (encProd encBits encBits) encBits
-        (fun p => ajtaiSubTime m ((encProd encBits encBits p).length))
-        (fun p => s ((encProd encBits encBits p).length)) :=
-  Classical.choose_spec (exists_ajtaiSubTime m)
+/-- Whenever `0 < P.m κ` and `P.q κ ≤ P.β κ`, `qBasisSolver P` succeeds in `sisConcreteGame P`
+with probability `1` at `κ`. -/
+theorem succProbability_sisConcreteGame_qBasisSolver (P : SISParams) (κ : ℕ)
+    (hm : 0 < P.m κ) (hqβ : P.q κ ≤ P.β κ) :
+    Game.succProbability (sisConcreteGame P (qBasisSolver P) κ) = 1 :=
+  succProbability_sisFixedGame_qBasisFixedSolver hm hqβ κ
 
-/-- `ajtaiSubTime m` is polynomially bounded in the encoded pair bit-length. -/
-theorem ajtaiSubTime_polynomiallyBounded (m : ℕ) : PolynomiallyBounded (ajtaiSubTime m) :=
-  (ajtaiSubTime_spec m).choose_spec.1
+/-- Unconditional family `q ≤ β` refutation: for any `κ`, `r`, and `(Within, ε)` admitting
+`qBasisSolver P` with `ε κ r < 1`, `Game.SuccWithin (sisConcreteGame P) Within ε` fails. -/
+theorem not_sisConcreteGame_succWithin_of_q_le_beta (P : SISParams) {Resource : Type*}
+    {Within : ℕ → Resource → P.Solver → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (κ : ℕ) (r : Resource) (hm : 0 < P.m κ) (hqβ : P.q κ ≤ P.β κ)
+    (hadmit : Within κ r (qBasisSolver P)) (hε : ε κ r < 1) :
+    ¬ Game.SuccWithin (sisConcreteGame P) Within ε := by
+  intro h
+  have hle := h κ r (qBasisSolver P) hadmit
+  rw [succProbability_sisConcreteGame_qBasisSolver P κ hm hqβ] at hle
+  exact not_lt_of_ge hle hε
 
-/-- Explicit halting step budget for `ajtaiFixedWordToSIS m F` given finder step budget `t`. -/
-@[expose] noncomputable def ajtaiFixedStepBound (m t : ℕ) : ℕ :=
-  2 * t + (Finset.range (t + 1)).sup (ajtaiSubTime m) + 4
-
-/-- Lifting a word collision finder halted in `t` steps (`WithinFixedWordTime`) yields a fixed
-SIS solver halted in `ajtaiFixedStepBound m t` steps (`WithinFixedSISTime`). -/
-theorem withinFixedSISTime_ajtaiFixedWordToSIS {q n m : ℕ} [NeZero q] (κ t : ℕ)
-    {F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool)}
-    (hF : WithinFixedWordTime q n m κ t F) :
-    WithinFixedSISTime q n m κ (ajtaiFixedStepBound m t) (ajtaiFixedWordToSIS m F) := by
-  obtain ⟨TF, hTF_le, hTF⟩ := hF
-  obtain ⟨sSub, _, _, hTS⟩ := ajtaiSubTime_spec m
-  have hbd : ∀ A b, b ∈ (ProbComp.eval (F A)).support →
-      ajtaiSubTime m ((encProd encBits encBits) b).length ≤
-        (Finset.range (t + 1)).sup (ajtaiSubTime m) := fun A b hb => by
-    refine Finset.le_sup (Finset.mem_range.mpr ?_)
-    exact Nat.lt_succ_of_le ((hTF.length_le A hb).trans (hTF_le A))
-  have hmap := hTF.map hTS hbd
-  have heval : ∀ A, ProbComp.eval ((fun p => SIS.encodeVec (binaryVecSub m p)) <$> F A) =
-      ProbComp.eval (sisEncVec m <$> ajtaiFixedWordToSIS m F A) := fun A => by
-    simp only [ajtaiFixedWordToSIS, binaryVecSub, sisEncVec, Function.Embedding.coeFn_mk,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_def]
-  have hcomp : ComputesInTimeOn (sisEncMatrix q n m) (sisEncVec m)
-      (fun A => 2 * TF A + (Finset.range (t + 1)).sup (ajtaiSubTime m) + 4)
-      (ajtaiFixedWordToSIS m F) :=
-    computesInTimeOn_iff_encoded.mpr (hmap.congr heval)
-  refine ⟨fun _ => ajtaiFixedStepBound m t, fun _ => le_rfl, hcomp.mono fun A => ?_⟩
-  simp only [ajtaiFixedStepBound]
-  have h2 : 2 * TF A ≤ 2 * t := Nat.mul_le_mul_left 2 (hTF_le A)
-  omega
-
-private theorem ajtaiFixedWordGame_succProbability_le {q n m β : ℕ} [NeZero q]
-    (hβ : 1 ≤ β) (κ : ℕ)
-    (F : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool)) :
-    Game.succProbability (ajtaiFixedWordGame q n m F κ) ≤
-      Game.succProbability (sisFixedGame q n m β (ajtaiFixedWordToSIS m F) κ) := by
-  rw [Game.succProbability, Game.succProbability, ajtaiFixedWordGame, sisFixedGame,
-    sisExperiment]
-  unfold ajtaiFixedWordToSIS
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun A => ?_
-  gcongr
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun p => ?_
-  gcongr
-  rcases p with ⟨s₁, s₂⟩
-  by_cases h1 : s₁.length = m ∧ s₂.length = m ∧ s₁ ≠ s₂ ∧
-      ajtaiHash A (binaryVec m s₁) = ajtaiHash A (binaryVec m s₂)
-  · have h2 : SIS.IsSolution A β (binaryVec m s₁ - binaryVec m s₂) := by
-      rcases h1 with ⟨hm1, hm2, hne, hhash⟩
-      have hnz : binaryVec m s₁ - binaryVec m s₂ ≠ 0 := sub_ne_zero.mpr fun heq =>
-        hne ((binaryVec_injOn hm1 hm2) heq)
-      have hinf : ∀ i, |binaryVec m s₁ i - binaryVec m s₂ i| ≤ (β : ℤ) := fun i => by
-        have hsub : |binaryVec m s₁ i - binaryVec m s₂ i| ≤ 1 := by
-          simp only [binaryVec, BitString.ofList]
-          cases s₁.getD i false <;> cases s₂.getD i false <;> decide
-        exact hsub.trans (by exact_mod_cast hβ)
-      refine ⟨hnz, hinf, ?_⟩
-      change ajtaiHash A (binaryVec m s₁ - binaryVec m s₂) = 0
-      rw [ajtaiHash_sub, hhash, sub_self]
-    simp [h1, h2]
-  · simp only [PMF.pure_apply, h1, decide_false]
-    simp
-
-/-- Fixed-dimension concrete Ajtai collision resistance derived directly from `WithinFixedSISTime`
-SIS hardness, inflating step budgets via `ajtaiFixedStepBound m t`. -/
-theorem ajtaiFixedWord_succWithin_of_sisFixedTime {q n m β : ℕ} [NeZero q] (hβ : 1 ≤ β)
-    {ε : ℕ → ℕ → ℝ≥0} (hSIS : Game.SuccWithin (sisFixedGame q n m β) (WithinFixedSISTime q n m) ε) :
-    Game.SuccWithin (ajtaiFixedWordGame q n m) (WithinFixedWordTime q n m)
-      (fun κ t => ε κ (ajtaiFixedStepBound m t)) :=
-  fun κ t F hF => (ajtaiFixedWordGame_succProbability_le hβ κ F).trans
-    (hSIS κ (ajtaiFixedStepBound m t) (ajtaiFixedWordToSIS m F)
-      (withinFixedSISTime_ajtaiFixedWordToSIS κ t hF))
-
-/-- Conditional fixed-dimension concrete step helper from `sisFixedGame` to `ajtaiFixedWordGame`
-across arbitrary resource predicates `WithinF`, `WithinS`, and `mapRes`. Makes no PPT or
-description-size claim on arbitrary predicates (`#5285`, `#11120`). -/
-theorem ajtaiFixedWord_succWithin_of_reduction_le {q n m β : ℕ} [NeZero q] (hβ : 1 ≤ β)
-    {ResourceF ResourceS : Type*}
-    {WithinF : ℕ → ResourceF → (Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (List Bool × List Bool))
-      → Prop}
-    {WithinS : ℕ → ResourceS → (Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) → Prop}
-    (mapRes : ℕ → ResourceF → ResourceS) {ε : ℕ → ResourceS → ℝ≥0}
-    (hred : ∀ κ r F, WithinF κ r F → WithinS κ (mapRes κ r) (ajtaiFixedWordToSIS m F))
-    (hSIS : Game.SuccWithin (sisFixedGame q n m β) WithinS ε) :
-    Game.SuccWithin (ajtaiFixedWordGame q n m) WithinF (fun κ r => ε κ (mapRes κ r)) :=
-  fun κ r F hF => (ajtaiFixedWordGame_succProbability_le hβ κ F).trans
-    (hSIS κ (mapRes κ r) (ajtaiFixedWordToSIS m F) (hred κ r F hF))
-
-/-- Conditional parameter-family concrete step helper transferring `SIS` security
-(`1 ≤ P.β κ`) to Ajtai word-hash collision resistance under matching `Within` predicates and
-`mapRes`. Makes no PPT or description-size claim on arbitrary `Within` (`#5285`, `#11120`). -/
-theorem ajtaiWordHash_succWithin_of_sis_reduction_le (P : SISParams) (hβ : ∀ κ, 1 ≤ P.β κ)
-    {ResourceF ResourceS : Type*}
-    {WithinF : ℕ → ResourceF → CollisionFinderFor P.Input → Prop}
-    {WithinS : ℕ → ResourceS → P.Solver → Prop}
-    (mapRes : ℕ → ResourceF → ResourceS) {ε : ℕ → ResourceS → ℝ≥0}
-    (hred : ∀ κ r F, WithinF κ r F → WithinS κ (mapRes κ r) (ajtaiWordCollisionToSIS P F))
-    (hSIS : Game.SuccWithin (sisConcreteGame P) WithinS ε) :
-    Game.SuccWithin (ajtaiWordCollisionGame P) WithinF (fun κ r => ε κ (mapRes κ r)) :=
-  fun κ r F hw => (succProbability_collisionGameFor_ajtaiWordHash_le F (hβ κ)).trans
-    (hSIS κ (mapRes κ r) (ajtaiWordCollisionToSIS P F) (hred κ r F hw))
-
-/-- Every uniform strict PPT collision finder yields an explicit halting `WithinSISTime P κ t`
-certificate for `ajtaiWordCollisionToSIS P F` at any security parameter `κ`. -/
-theorem withinSISTime_ajtaiWordCollisionToSIS_of_isPPTOn (P : SISParams)
+/-- `qBasisSolver P` is uniform strict PPT whenever `P.m` is computable in unary polynomial time
+and `P.q` is computable in binary polynomial time from the unary security parameter. -/
+theorem isPPT_qBasisSolver (P : SISParams)
     (hm : ComputableInPolyTime P.m encUnary encUnary)
-    {F : CollisionFinderFor P.Input}
-    (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2)
-    (κ : ℕ) :
-    ∃ t, WithinSISTime P κ t (ajtaiWordCollisionToSIS P F) := by
-  have hppt := isPPT_ajtaiWordCollisionToSIS hm hF
-  obtain ⟨T, -, hT⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hppt
-  refine ⟨Finset.univ.sup fun A : Matrix (Fin (P.n κ)) (Fin (P.m κ)) (ZMod (P.q κ)) => T ⟨κ, A⟩,
-    T, fun A => Finset.le_sup (f := fun A => T ⟨κ, A⟩) (Finset.mem_univ A), ?_⟩
-  simpa only [SIS.encodeVec] using hT
+    (hq : ComputableInPolyTime P.q encUnary encNat) :
+    (qBasisSolver P).IsPPT := by
+  have hsec := SISParams.computableInPolyTime_secParam (P := P)
+  have hqInt : ComputableInPolyTime (fun p : P.Input × ℕ => (P.q p.1.secParam : ℤ))
+      (encProd P.encInput encUnary) encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp
+      (hq.comp (hsec.comp (ComputableInPolyTime.fst _ _)))
+  have hzero : ComputableInPolyTime (fun p : P.Input × ℕ => p.2 == 0)
+      (encProd P.encInput encUnary) encBool :=
+    ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd _ _) (.const 0)
+  have hlist : ComputableInPolyTime
+      (fun x : P.Input => (List.range (P.m x.secParam)).map fun i =>
+        if i == 0 then (P.q x.secParam : ℤ) else 0)
+      P.encInput (encList encIntBin) :=
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range.comp (hm.comp hsec))
+      (hzero.ite' hqInt (.const 0))
+  have hcomp : ComputableInPolyTime
+      (fun x : P.Input => SIS.encodeVec (qBasisVec (P.q x.secParam) (P.m x.secParam)))
+      P.encInput encBits := by
+    convert hlist.encoding_comp using 1
+    funext x
+    refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun _ _ _ => ?_)
+    simp [qBasisVec]
+  simpa [SISParams.Solver.IsPPT, qBasisSolver, qBasisFixedSolver] using hcomp.isPPTOn
 
-end ConcreteReductions
+/-- **Asymptotic `q ≤ β` converse (`¬ SIS P`)**: whenever `P.m` (in unary) and `P.q` (in binary)
+are computable in polynomial time from `κ` and `0 < P.m κ ∧ P.q κ ≤ P.β κ` holds for infinitely
+many `κ`, `SIS P` fails. -/
+theorem not_sis_of_q_le_beta (P : SISParams)
+    (hm : ComputableInPolyTime P.m encUnary encUnary)
+    (hq : ComputableInPolyTime P.q encUnary encNat)
+    (hfreq : ∃ᶠ κ in Filter.atTop, 0 < P.m κ ∧ P.q κ ≤ P.β κ) :
+    ¬ SIS P := by
+  intro hSIS
+  have hev : ∀ᶠ κ in Filter.atTop,
+      sisAdvantage (P.q κ) (P.β κ) (qBasisSolver P κ) < 1 := by
+    simpa using (hSIS (qBasisSolver P) (isPPT_qBasisSolver P hm hq) 0).eventually
+      (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
+  obtain ⟨κ, ⟨hmκ, hqβ⟩, hlt1⟩ := (hfreq.and_eventually hev).exists
+  have h1 : sisAdvantage (P.q κ) (P.β κ) (qBasisSolver P κ) = 1 :=
+    succProbability_sisConcreteGame_qBasisSolver P κ hmκ hqβ
+  rw [h1] at hlt1
+  exact lt_irrefl 1 hlt1
 
-/-! ### Unconditional compressing and norm-bound refutations -/
+end QLeBeta
 
-section BoundaryRefutations
+/-! ### Compressing Ajtai collision boundary (`q ^ n < 2 ^ m`) -/
 
-private theorem pmf_bind_pure_eq_true {α : Type*} (u : PMF α) (p : α → Bool)
-    (hp : ∀ a, p a = true) : (u.bind fun a => PMF.pure (p a)) = PMF.pure true := by
-  trans (u.bind fun _ => PMF.pure true)
-  · congr 1
-    funext a
-    simp [hp a]
-  · exact PMF.bind_const u (PMF.pure true)
+section CompressingAjtai
 
-/-- **Compressing pigeonhole refutation:** whenever `q ^ n < 2 ^ m`, every matrix `A` admits a
-binary collision of length `m`, so an unbounded finder wins `ajtaiFixedWordGame` with
-probability `1` and refutes any bound `ε < 1`. -/
-theorem not_ajtaiFixedWord_succWithin_unbounded_of_compressing {q n m : ℕ} [NeZero q]
-    (hqn : q ^ n < 2 ^ m) {ε : ℝ≥0} (hε : ε < 1) :
-    ¬ Game.SuccWithin (ajtaiFixedWordGame q n m) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => ε) := by
+/-- Whenever `P.q κ ^ P.n κ < 2 ^ P.m κ`, `compressingAjtaiCollider P` finds a valid length-`P.m κ`
+word collision in `ajtaiWordCollisionGame P` with probability `1`. -/
+theorem succProbability_ajtaiWordCollisionGame_compressing (P : SISParams) (κ : ℕ)
+    (hqn : P.q κ ^ P.n κ < 2 ^ P.m κ) :
+    Game.succProbability (ajtaiWordCollisionGame P (compressingAjtaiCollider P) κ) = 1 := by
+  rw [ajtaiWordCollisionGame, collisionGameFor, Game.withSetup, ajtaiSetup, Game.succProbability]
+  simp only [collisionExperiment, compressingAjtaiCollider, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  rw [Probability.PMF.bind_eq_pure_of_forall_mem_support (b := true) fun A _ => by
+    have hspec := Classical.choose_spec (exists_compressing_ajtaiWordCollision A hqn)
+    have hcol : isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) κ
+        ⟨κ, A⟩ (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).1
+        (Classical.choose (exists_compressing_ajtaiWordCollision A hqn)).2 = true := by
+      rw [isCollisionFor_eq_true_iff]
+      exact ⟨beq_iff_eq.mpr hspec.1, beq_iff_eq.mpr hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
+    simp [hqn, hcol]]
+  simp
+
+/-- Unconditional compressing pigeonhole refutation for `ajtaiWordCollisionGame`: whenever
+`P.q κ ^ P.n κ < 2 ^ P.m κ`, any `(Within, ε)` admitting `compressingAjtaiCollider P` at `(κ, r)`
+with `ε κ r < 1` refutes `Game.SuccWithin`. -/
+theorem not_ajtaiWordCollision_succWithin_of_compressing (P : SISParams) {Resource : Type*}
+    {Within : ℕ → Resource → CollisionFinderFor P.Input → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (κ : ℕ) (r : Resource) (hqn : P.q κ ^ P.n κ < 2 ^ P.m κ)
+    (hadmit : Within κ r (compressingAjtaiCollider P)) (hε : ε κ r < 1) :
+    ¬ Game.SuccWithin (ajtaiWordCollisionGame P) Within ε := by
   intro h
-  classical
-  have hcol : ∀ A : Matrix (Fin n) (Fin m) (ZMod q),
-      ∃ s₁ s₂ : List Bool, s₁.length = m ∧ s₂.length = m ∧ s₁ ≠ s₂ ∧
-        ajtaiHash A (binaryVec m s₁) = ajtaiHash A (binaryVec m s₂) := by
-    intro A
-    have hcard : Fintype.card (Fin n → ZMod q) < Fintype.card (Fin m → Bool) := by
-      simpa only [Fintype.card_fun, ZMod.card, Fintype.card_fin, Fintype.card_bool] using hqn
-    obtain ⟨v₁, v₂, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt
-      (fun v : Fin m → Bool => ajtaiHash A fun i => if v i then 1 else 0) hcard
-    refine ⟨List.ofFn v₁, List.ofFn v₂, by simp, by simp, ?_, ?_⟩
-    · intro hlist
-      apply hne
-      ext i
-      simpa using congrArg (fun l => l.getD i.val false) hlist
-    · have hbin : ∀ v : Fin m → Bool,
-          binaryVec m (List.ofFn v) = fun i => if v i then 1 else 0 := fun v => funext fun i => by
-        simp only [binaryVec, BitString.ofList, List.getD, List.getElem?_ofFn, i.isLt, dite_true,
-          Option.getD_some]
-        cases v i <;> rfl
-      rw [hbin v₁, hbin v₂]
-      exact heq
-  let witness : Matrix (Fin n) (Fin m) (ZMod q) → List Bool × List Bool := fun A =>
-    (Classical.choose (hcol A), Classical.choose (Classical.choose_spec (hcol A)))
-  have hwit : ∀ A, (witness A).1.length = m ∧ (witness A).2.length = m ∧
-      (witness A).1 ≠ (witness A).2 ∧
-      ajtaiHash A (binaryVec m (witness A).1) = ajtaiHash A (binaryVec m (witness A).2) :=
-    fun A => Classical.choose_spec (Classical.choose_spec (hcol A))
-  have h1 : Game.succProbability (ajtaiFixedWordGame q n m (fun A => pure (witness A)) 0) = 1 := by
-    rw [ajtaiFixedWordGame, Game.succProbability]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    rw [pmf_bind_pure_eq_true _ _ fun A => by simp [hwit A], PMF.pure_apply]
-    simp
-  have hle := h 0 () (fun A => pure (witness A)) trivial
-  rw [h1] at hle
+  have hle := h κ r (compressingAjtaiCollider P) hadmit
+  rw [succProbability_ajtaiWordCollisionGame_compressing P κ hqn] at hle
   exact not_lt_of_ge hle hε
 
-/-- **Constant-TM `q ≤ β` refutation for `sisFixedGame`:** when `0 < m` and `q ≤ β`, the
-constant `q · e₀` solver witnesses an explicit halting `MultiTapePTM` budget `WithinFixedSISTime`
-achieving `succProbability = 1`. -/
-theorem not_sisFixed_succWithin_of_q_le_beta {q n m β : ℕ} [NeZero q]
-    (hm : 0 < m) (hqβ : q ≤ β) {ε : ℝ≥0} (hε : ε < 1) :
-    ¬ Game.SuccWithin (sisFixedGame q n m β) (WithinFixedSISTime q n m) (fun _ _ => ε) := by
-  intro h
-  let z0 : Fin m → ℤ := fun i => if i.val = 0 then (q : ℤ) else 0
-  have hz0_sol : ∀ A : Matrix (Fin n) (Fin m) (ZMod q), SIS.IsSolution A β z0 := by
-    intro A
-    refine ⟨?_, ?_, ?_⟩
-    · intro hzero
-      have h0 := congrFun hzero ⟨0, hm⟩
-      exact NeZero.ne q (by simpa [z0] using Int.natCast_eq_zero.mp h0)
-    · intro i
-      dsimp only [z0]
-      split_ifs
-      · rw [abs_of_nonneg (Nat.cast_nonneg _)]
-        exact_mod_cast hqβ
-      · simp
-    · change ajtaiHash A z0 = 0
-      ext i
-      simp [ajtaiHash, Matrix.mulVec, dotProduct, z0]
-  have hconst : ComputableInPolyTime (fun _ : Matrix (Fin n) (Fin m) (ZMod q) => z0)
-      (sisEncMatrix q n m) (sisEncVec m) := .const z0
-  obtain ⟨tc, _, _, _, hTS⟩ := hconst
-  let bound := Finset.univ.sup fun A : Matrix (Fin n) (Fin m) (ZMod q) =>
-    tc ((sisEncMatrix q n m A).length)
-  have hw : WithinFixedSISTime q n m 0 bound (fun _ => pure z0) :=
-    ⟨_, fun A => Finset.le_sup (Finset.mem_univ A), hTS.computesInTimeOn⟩
-  have h1 : Game.succProbability (sisFixedGame q n m β (fun _ => pure z0) 0) = 1 := by
-    rw [sisFixedGame, sisExperiment, Game.succProbability]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    rw [pmf_bind_pure_eq_true _ _ fun A => by simp [hz0_sol A], PMF.pure_apply]
-    simp
-  have hle := h 0 bound (fun _ => pure z0) hw
-  rw [h1] at hle
-  exact not_lt_of_ge hle hε
-
-/-- **`q ≤ β` family refutation:** whenever `0 < P.m 0` and `P.q 0 ≤ P.β 0`, the constant `q · e₀`
-family solver achieves `succProbability = 1` at `κ = 0` and refutes any bound `ε < 1`. -/
-theorem not_sisConcreteGame_succWithin_of_q_le_beta (P : SISParams) (hm : 0 < P.m 0)
-    (hqβ : P.q 0 ≤ P.β 0) {ε : ℝ≥0} (hε : ε < 1) :
-    ¬ Game.SuccWithin (sisConcreteGame P) (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
-  intro h
-  let z0 : Fin (P.m 0) → ℤ := fun i => if i.val = 0 then (P.q 0 : ℤ) else 0
-  let solver : P.Solver := fun κ _ => pure fun i => if i.val = 0 then (P.q κ : ℤ) else 0
-  have hsol : ∀ A : Matrix (Fin (P.n 0)) (Fin (P.m 0)) (ZMod (P.q 0)),
-      SIS.IsSolution A (P.β 0) z0 := by
-    intro A
-    refine ⟨?_, ?_, ?_⟩
-    · intro hzero
-      have h0 := congrFun hzero ⟨0, hm⟩
-      exact NeZero.ne (P.q 0) (by simpa [z0] using Int.natCast_eq_zero.mp h0)
-    · intro i
-      dsimp only [z0]
-      split_ifs
-      · rw [abs_of_nonneg (Nat.cast_nonneg _)]
-        exact_mod_cast hqβ
-      · simp
-    · ext i
-      simp [Matrix.mulVec, dotProduct, z0]
-  have h1 : Game.succProbability (sisConcreteGame P solver 0) = 1 := by
-    rw [sisConcreteGame, sisExperiment, Game.succProbability]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, solver]
-    rw [pmf_bind_pure_eq_true _ _ fun A => by simp [z0, hsol A], PMF.pure_apply]
-    simp
-  have hle := h 0 () solver trivial
-  rw [h1] at hle
-  exact not_lt_of_ge hle hε
-
-end BoundaryRefutations
+end CompressingAjtai
 
 end Cslib.Crypto
