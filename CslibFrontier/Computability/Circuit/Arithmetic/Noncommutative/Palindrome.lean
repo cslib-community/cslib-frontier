@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.Circuit.Formula
 # The palindrome: non-commutative ABPs versus circuits
 
 Nisan's explicit hard polynomials ([Nisan1991NonCommutative], §4.2, Theorem 4, over two
-variables; [Saptharishi2026Survey], §11.1.1, over `n` variables) are, over the variables `X`,
+variables; [Saptharishi2026Survey], §11.1.2, over `n` variables) are, over the variables `X`,
 
 * the *palindrome* `Pal_{2m} = ∑_{|w| = m} w · reverse(w)` (`Cslib.Circuits.Arithmetic.palindrome`);
 * the *double* `Doub_{2m} = ∑_{|w| = m} w · w` (`Cslib.Circuits.Arithmetic.doubled`).
@@ -75,7 +75,7 @@ The survey only claims `poly(n, d)`.
   linear-size circuit through `f_d = x₀ f_{d-1} x₀ + x₁ f_{d-1} x₁`, and `B(f_d) = 2^Θ(d)` from
   the diagonal matrix `M_d(f_d)`.
 * [R. Saptharishi, *A survey of lower bounds in arithmetic circuit
-  complexity*][Saptharishi2026Survey], §11.1.1 (Theorem 11.4 and the remark after it), for the
+  complexity*][Saptharishi2026Survey], §11.1.2 (Theorem 11.4 and the remark after it), for the
   `n`-variable palindrome and the double; the section is unchanged from release v9.0.3.
 -/
 
@@ -94,12 +94,12 @@ noncomputable def pairedWordPoly (σ : (Fin m → X) → (Fin m → X)) : FreeAl
   ∑ u, FreeMonoid.lift (ι K) (FreeMonoid.ofFn u * FreeMonoid.ofFn (σ u))
 
 variable (K X) in
-/-- The palindrome `Pal_{2m} = ∑_{|w| = m} w · reverse(w)` ([Saptharishi2026Survey], §11.1.1). -/
+/-- The palindrome `Pal_{2m} = ∑_{|w| = m} w · reverse(w)` ([Saptharishi2026Survey], §11.1.2). -/
 noncomputable def palindrome (m : ℕ) : FreeAlgebra K X :=
   pairedWordPoly fun u : Fin m → X => u ∘ Fin.rev
 
 variable (K X) in
-/-- The double `Doub_{2m} = ∑_{|w| = m} w · w` ([Saptharishi2026Survey], §11.1.1). -/
+/-- The double `Doub_{2m} = ∑_{|w| = m} w · w` ([Saptharishi2026Survey], §11.1.2). -/
 noncomputable def doubled (m : ℕ) : FreeAlgebra K X :=
   pairedWordPoly fun u : Fin m → X => u
 
