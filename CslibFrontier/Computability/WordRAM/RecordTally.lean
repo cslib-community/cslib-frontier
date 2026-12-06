@@ -1,0 +1,127 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Mathlib.Data.List.Count
+
+/-!
+# Native tally of counter addresses
+
+Each iteration loads an address from the input stream, increments the counter at that address,
+advances the cursor and decrements the length. The counters lie outside the stream. The proof
+uses the final count at each target to bound all increments at that target.
+
+## Main definitions
+
+* `Cslib.WordRAM.RecordTally.code`: the six-register exact WordRAM tally loop.
+* `Cslib.WordRAM.RecordTally.initial`: initialize the cursor, length and loop constants.
+
+## Main results
+
+* `Cslib.WordRAM.RecordTally.address_counts_exec`: each cell gains its address multiplicity,
+  and execution takes exactly eight ticks per input address plus two for the exit.
+* `Cslib.WordRAM.RecordTally.code_size`: the loop occupies nine flat instructions.
+-/
+
+public section
+
+namespace Cslib.WordRAM.RecordTally
+
+/-- Registers zero and one hold the cursor and count, registers two and three hold one and zero,
+and registers four and five hold the current address and counter value. -/
+@[expose] def code : Code .exact 6 :=
+  .loop (.lt 3 1) <|
+    .seq (.op (.load 4 0)) <|
+      .seq (.op (.load 5 4)) <|
+        .seq (.op (.exactBin .add 5 5 2)) <|
+          .seq (.op (.store 4 5)) <|
+            .seq (.op (.exactBin .add 0 0 2)) (.op (.exactBin .sub 1 1 2))
+
+/-- The tally loop has nine flat instructions, including the control transfers. -/
+theorem code_size : code.size = 9 := by
+  unfold code
+  rfl
+
+private def step (x : Data 6) :=
+  let a := x.mem (x.regs 0)
+  let t := x.mem a + 1
+  let y := ((x.set 4 a).set 5 (x.mem a)).set 5 t
+  ((y.write a t).set 0 (x.regs 0 + 1)).set 1 (x.regs 1 - 1)
+
+private theorem fields (x : Data 6) :
+    (step x).regs 0 = x.regs 0 + 1 ∧ (step x).regs 1 = x.regs 1 - 1 ∧
+    (step x).regs 2 = x.regs 2 ∧ (step x).regs 3 = x.regs 3 ∧
+    (step x).mem = Function.update x.mem (x.mem (x.regs 0)) (x.mem (x.mem (x.regs 0)) + 1) := by
+  wram_simp [step]
+
+/-- Tally the stream from an arbitrary state with the cursor, length, one and zero registers
+initialized. The targets lie outside the stream and the final targeted counts fit the words. -/
+theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 2 = 1)
+    (hz : x.regs 3 = 0) (hlen : x.regs 1 = xs.length) (hcur : Fits w (x.regs 0 + xs.length))
+    (hin : ∀ i (hi : i < xs.length), x.mem (x.regs 0 + i) = xs[i])
+    (hsep : ∀ a ∈ xs, a < x.regs 0 ∨ x.regs 0 + xs.length ≤ a)
+    (hcap : ∀ a ∈ xs, Fits w (x.mem a + xs.count a)) :
+    ∃ y, Exec w code x y (8 * xs.length + 2) ∧ ∀ a, y.mem a = x.mem a + xs.count a := by
+  induction xs generalizing x with
+  | nil =>
+    exact ⟨x, .loop_exit (by simp [Cond.Holds, hz, hlen]), by simp⟩
+  | cons a xs ih =>
+    obtain ⟨hc, hn, h1, h0, hm⟩ := fields x
+    have head : x.mem (x.regs 0) = a := by
+      have hh := hin 0 (by simp)
+      rw [Nat.add_zero] at hh
+      exact hh.trans (by rfl)
+    have hbound := hcap a (by simp)
+    have hcur' : Fits w (x.regs 0 + 1) := by unfold Fits at *; simp at hcur; omega
+    have hvalue : Fits w (x.mem (x.mem (x.regs 0)) + 1) := by
+      rw [head]
+      simp only [List.count_cons_self] at hbound
+      exact hbound.of_le (by omega)
+    have hcount : Fits w (x.regs 1 - 1) := by unfold Fits at *; simp at hlen hcur; omega
+    have hin' (i : ℕ) (hi : i < xs.length) : (step x).mem ((step x).regs 0 + i) = xs[i] := by
+      have hs := hsep a (by simp)
+      have hne : x.regs 0 + 1 + i ≠ a := by
+        simp only [List.length_cons] at hs
+        omega
+      rw [hm, head, hc, Function.update_of_ne hne]
+      rw [Nat.add_assoc, Nat.add_comm 1 i]
+      exact (hin (i + 1) (by simp [hi])).trans (by rfl)
+    have hs' (b : ℕ) (hb : b ∈ xs) :
+        b < (step x).regs 0 ∨ (step x).regs 0 + xs.length ≤ b := by
+      have h := hsep b (by simp [hb])
+      simp only [List.length_cons] at h
+      omega
+    have hcap' (b : ℕ) (hb : b ∈ xs) : Fits w ((step x).mem b + xs.count b) := by
+      have hs := hcap b (by simp [hb])
+      rw [hm, head]
+      by_cases h : b = a
+      · subst b
+        simpa [List.count_cons_self, add_assoc, add_left_comm, add_comm] using hs
+      · rw [Function.update_of_ne h]
+        simpa only [List.count_cons_of_ne (Ne.symm h)] using hs
+    obtain ⟨y, hy, hym⟩ := ih (step x) (h1.trans ho) (h0.trans hz) (by simp [hn, hlen])
+      (by simpa [hc, Nat.add_right_comm, Nat.add_assoc] using hcur) hin' hs' hcap'
+    refine ⟨y, ?_, fun j => ?_⟩
+    · rw [show 8 * (a :: xs).length + 2 = 6 + (8 * xs.length + 2) + 2 by simp; omega]
+      unfold code at hy ⊢
+      refine Exec.loop_iter (by simp [Cond.Holds, hz, hlen]) ?_ hy
+      have hle : 1 ≤ x.regs 1 := by simp [hlen]
+      refine WP.Exact.exec ?_
+      wram_exec [ho, hcur', hvalue, hcount, hle]
+      rfl
+    · rw [hym, hm, head]
+      by_cases hj : j = a
+      · subst j; simp; omega
+      · simp [Function.update_of_ne hj, List.count_cons_of_ne (Ne.symm hj)]
+
+/-- Initial registers for the six-register native tally pass. -/
+@[expose] def initial (src size : ℕ) (mem : ℕ → ℕ) : Data 6 := ⟨![src, size, 1, 0, 0, 0], mem⟩
+
+end Cslib.WordRAM.RecordTally
