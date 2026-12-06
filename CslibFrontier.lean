@@ -4440,6 +4440,7 @@ public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Memory
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Contraction
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.Closure
 public import CslibFrontier.Computability.Circuit.Cyclic
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceExpConcavity
 public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Count
@@ -12195,6 +12196,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Encoding
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Positive
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.DescendSplit
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LiebTroppMartingale
 public import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
