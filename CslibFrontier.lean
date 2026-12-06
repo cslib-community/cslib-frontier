@@ -2535,6 +2535,7 @@ public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
 public import CslibFrontier.Foundations.Order.Changes
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousReduction
+public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ZeroChoiceTime
 public import CslibFrontier.Computability.WordRAM.ArrayAppend
 public import CslibFrontier.Tactic.FailureNote
