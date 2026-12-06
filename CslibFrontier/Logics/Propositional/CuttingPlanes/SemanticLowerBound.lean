@@ -24,10 +24,11 @@ Proves the **unconditional exponential line-count lower bound for semantic cutti
 arbitrary unbounded-coefficient integer linear inequalities (`Cslib.Logic.PL.Ineq`) on Clique vs.
 Coloring [FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]:
 
-1. **Extended-integer monotone feasible interpolation
-   (`IsSemanticRefutation.exists_monRealDAG_optInt`):** every canonical `k`-line
-   `Cslib.Logic.PL.IsSemanticRefutation` of `SemanticDerivation.initSets` over `ΓA(x, y)` and
-   `ΓB(x, z)` whose lines are `{σ | (I j).Holds σ}` for arbitrary
+1. **Unit-shared-support extended-integer monotone interpolation step
+   (`IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport`):** a step toward Clique vs.
+   Coloring (not general monotone interpolation for multi-variable positive-shared `ΓA`): every
+   canonical `k`-line `Cslib.Logic.PL.IsSemanticRefutation` of `SemanticDerivation.initSets` over
+   `ΓA(x, y)` and `ΓB(x, z)` whose lines are `{σ | (I j).Holds σ}` for arbitrary
    `I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))`—where each `E ∈ ΓA` has nonnegative shared coefficients
    supported on at most one shared variable—yields a `MonRealDAG m (WithBot ℤ)` with
    `D.binCount ≤ k` separating `ΓA`-extendible inputs (`((0 : ℤ) : WithBot ℤ) ≤ D.eval u`) from
@@ -47,9 +48,10 @@ Coloring [FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]:
 
 ## Main results
 
-* `Cslib.Logic.PL.CuttingPlanes.IsSemanticRefutation.exists_monRealDAG_optInt`: monotone
-  `WithBot ℤ` circuit interpolation for semantic cutting planes [FilmusHrubesLauria2016],
-  [Pudlak1997], [Krajicek1997].
+* `Cslib.Logic.PL.CuttingPlanes.IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport`:
+  unit-shared-support monotone `WithBot ℤ` interpolation step for semantic cutting planes (each
+  `E ∈ ΓA` mentions at most one shared variable, yielding `D.binCount ≤ k` directly for
+  Clique–Coloring; does not cover multi-variable positive-shared `ΓA` axioms).
 * `Cslib.Logic.PL.CuttingPlanes.two_pow_le_of_isSemanticRefutation_ineq_cliqueColoring`,
   `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColoring`:
   exponential and superpolynomial semantic cutting planes lower bounds on Clique–Coloring
@@ -553,16 +555,19 @@ private theorem semWireInv_semRefutationDAG [DecidableEq Y]
           trivial
         · exact absurd ⟨⟨i₁, i₂, lt₁, lt₂, sub⟩⟩ hd
 
-/-- **Monotone `WithBot ℤ` circuit interpolation for canonical `Cslib.Logic.PL.IsSemanticRefutation`
-over arbitrary integer linear inequalities** [FilmusHrubesLauria2016], [Pudlak1997],
-[Krajicek1997]. Given any canonical `k`-line semantic refutation of `ΓA(x, y)` and `ΓB(x, z)` whose
-lines are `{σ | (I j).Holds σ}` for arbitrary unbounded-coefficient
-`I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))`, where every `E ∈ ΓA` has nonnegative shared coefficients
-(`hpos`) supported on at most one shared variable (`hunit`), there exists
+/-- Unit-shared-support monotone `WithBot ℤ` interpolation step for canonical
+`Cslib.Logic.PL.IsSemanticRefutation` over arbitrary integer linear inequalities (for `ΓA` axioms
+mentioning at most one shared variable, as in clique–coloring formulas, giving `D.binCount ≤ k`
+directly; this is the unit-support step supporting the Clique–Coloring lower bound below, not
+general monotone feasible interpolation for multi-variable positive-shared `ΓA` axioms)
+[FilmusHrubesLauria2016], [Pudlak1997], [Krajicek1997]. Given any canonical `k`-line semantic
+refutation of `ΓA(x, y)` and `ΓB(x, z)` whose lines are `{σ | (I j).Holds σ}` for arbitrary
+unbounded-coefficient `I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))`, where every `E ∈ ΓA` has nonnegative
+shared coefficients (`hpos`) supported on at most one shared variable (`hunit`), there exists
 `D : MonRealDAG m (WithBot ℤ)` with `D.binCount ≤ k` separating `ΓA`-extendible inputs
 (`((0 : ℤ) : WithBot ℤ) ≤ D.eval u`) from `ΓB`-extendible inputs
 (`¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v`). -/
-public theorem IsSemanticRefutation.exists_monRealDAG_optInt
+public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
     {I : Fin k → Ineq (Fin m ⊕ (Y ⊕ Z))}
     (h : IsSemanticRefutation
@@ -629,7 +634,8 @@ private theorem exists_monRealDAG_of_isSemanticRefutation_cliqueColoring {n k r 
       (∀ x, clique n k x = true → ((0 : ℤ) : WithBot ℤ) ≤ D.eval x) ∧
       (∀ x, (graph x).Colorable r → ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval x) := by
   obtain ⟨hpos, hunit⟩ := CNF.clique_toIneqs_unit_monotone n k
-  obtain ⟨D, hbin, hA, hB⟩ := IsSemanticRefutation.exists_monRealDAG_optInt h hpos hunit
+  obtain ⟨D, hbin, hA, hB⟩ :=
+    IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport h hpos hunit
   refine ⟨D, hbin, fun x hx => ?_, fun x hx => ?_⟩
   · obtain ⟨q, hq⟩ := (CNF.exists_eval_clique_iff x).2 hx
     exact hA x q ((CNF.holds_toIneqs_iff (Sum.elim x q) _).2 hq)
@@ -679,9 +685,9 @@ public theorem not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColorin
 /-! ### Necessity of Shared-Variable Monotonicity -/
 
 /-- Dropping the shared-coefficient nonnegativity hypothesis `0 ≤ E.coeff (.inl i)` in
-`IsSemanticRefutation.exists_monRealDAG_optInt` (even when `ΓA` has unit shared support) admits a
-3-line canonical `IsSemanticRefutation` over `Ineq` for which no `MonRealDAG 1 V` over any
-`[Preorder V]` separates `ΓA` from `ΓB`. -/
+`IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport` (even when `ΓA` has unit shared
+support) admits a 3-line canonical `IsSemanticRefutation` over `Ineq` for which no `MonRealDAG 1 V`
+over any `[Preorder V]` separates `ΓA` from `ΓB`. -/
 public theorem exists_isSemanticRefutation_not_exists_monRealDAG_of_nonmonotone :
     ∃ (ΓA ΓB : Set (Ineq (Fin 1 ⊕ Empty)))
       (I : Fin 3 → Ineq (Fin 1 ⊕ (Empty ⊕ Empty))),

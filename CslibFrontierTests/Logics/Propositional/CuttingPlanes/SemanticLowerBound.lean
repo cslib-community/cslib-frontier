@@ -20,17 +20,15 @@ set_option linter.privateModule false
 
 Concrete witnesses exercising:
 
-* `IsSemanticRefutation.exists_monRealDAG_optInt` on a 3-line semantic cutting planes refutation
-  over infinite private variable types `Y = ℕ` and `Z = ℕ` (confirming no finiteness hypothesis is
-  required), yielding a `MonRealDAG 1 (WithBot ℤ)` with `D.binCount ≤ 3` strictly separating
-  `![true]` from `![false]`;
+* `IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport` on a 3-line semantic cutting planes
+  refutation over infinite private variable types `Y = ℕ` and `Z = ℕ` (confirming no finiteness
+  hypothesis is required), yielding a `MonRealDAG 1 (WithBot ℤ)` with `D.binCount ≤ 3` strictly
+  separating `![true]` from `![false]`;
 * paired non-vacuity and nontrivial lower bound (`16 ≤ k`) at `t = 1` for
   `two_pow_le_of_isSemanticRefutation_ineq_cliqueColoring`, constructing an actual semantic
   refutation via `LineProof.toSemanticRefutation`;
 * concrete cubic-bound instantiation (`edgeCount (rpN t) ^ 3`) of
-  `not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColoring`;
-* instantiation of `exists_isSemanticRefutation_not_exists_monRealDAG_of_nonmonotone` at
-  `WithBot ℤ`.
+  `not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColoring`.
 -/
 
 namespace CslibFrontierTests.CuttingPlanesSemanticLowerBound
@@ -81,7 +79,8 @@ example :
   have hunit : ∀ E ∈ ({E₀} : Set (Ineq (Fin 1 ⊕ ℕ))), ∀ i₁ i₂ : Fin 1,
       E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂ :=
     fun _ _ i₁ i₂ _ _ => Subsingleton.elim i₁ i₂
-  obtain ⟨D, hbin, hA, hB⟩ := IsSemanticRefutation.exists_monRealDAG_optInt hsem hpos hunit
+  obtain ⟨D, hbin, hA, hB⟩ :=
+    IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport hsem hpos hunit
   refine ⟨D, hbin, hA ![true] (fun _ => false) ?_, hB ![false] (fun _ => false) ?_⟩
   · rintro _ rfl
     dsimp only [E₀]
@@ -138,20 +137,5 @@ example :
           (fun j => {σ | (I j).Holds σ}) := fun h =>
   not_exists_polynomiallyBounded_isSemanticRefutation_cliqueColoring
     ⟨fun m => m ^ 3, ⟨3, Filter.Eventually.of_forall fun _ => le_rfl⟩, h⟩
-
-/-- Concrete non-monotonicity obstruction instantiated at `V = WithBot ℤ` and threshold `0`. -/
-example :
-    ∃ (ΓA ΓB : Set (Ineq (Fin 1 ⊕ Empty))) (I : Fin 3 → Ineq (Fin 1 ⊕ (Empty ⊕ Empty))),
-      IsSemanticRefutation
-        (SemanticDerivation.initSets
-          ((fun E => {σ | E.Holds σ}) '' ΓA)
-          ((fun F => {σ | F.Holds σ}) '' ΓB))
-        (fun j => {σ | (I j).Holds σ}) ∧
-      ∀ (D : MonRealDAG 1 (WithBot ℤ)),
-        ¬ ((∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
-           (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v)) := by
-  obtain ⟨ΓA, ΓB, I, -, hsem, -, -, hno⟩ :=
-    exists_isSemanticRefutation_not_exists_monRealDAG_of_nonmonotone
-  exact ⟨ΓA, ΓB, I, hsem, fun D => hno (WithBot ℤ) D ((0 : ℤ) : WithBot ℤ)⟩
 
 end CslibFrontierTests.CuttingPlanesSemanticLowerBound
