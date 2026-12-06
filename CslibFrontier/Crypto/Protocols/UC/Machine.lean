@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 
 /-!
@@ -56,6 +57,13 @@ running time: pure computation between calls, message sizes and state growth are
   imports preserves its call budget.
 * `Cslib.Crypto.Protocols.UC.Machine.closeEval_comp_handle`: the closed distribution of one
   activation of a sequential composition.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_handler_coin`: closed evaluation of a private-coin
+  activation.
+* `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_eq_interpret`,
+  `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom`: fixed-state closed evaluation of a closed
+  machine run via `OracleComp.interpret` and `ProbOracleComp.runWith`.
+* `Cslib.Crypto.Protocols.UC.Machine.eval_run_eq_bind_closeEval`: initialization decomposition of
+  `Machine.run` over `Machine.closeEval` and `Machine.runFrom`.
 * `Cslib.Crypto.Protocols.UC.Machine.runFrom_interpret_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_intertwine`,
   `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_interpret_le_intertwine`,
@@ -218,9 +226,67 @@ theorem closeEval_comp_handle (A : Machine J E) (P : Machine OracleSpec.empty J)
       (closeEval (P.runFrom ((A.handle q).run sA) sP)).map (Equiv.prodAssoc _ _ _) := by
   exact closeEval_map (Equiv.prodAssoc _ _ _) (P.runFrom ((A.handle q).run sA) sP)
 
+/-- A coin activation returns a uniform sample and leaves the state unchanged. -/
+theorem closeEval_handler_coin (M : Machine OracleSpec.empty E) (k : ℕ) (s : M.State) :
+    closeEval ((M.handler (.inl k)).run s) =
+      (ProbComp.unifFin k).eval.bind fun a => PMF.pure (a, s) := by
+  change closeEval ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) = _
+  rw [StateT.run_lift, closeEval_bind, closeEval_sample]
+  rfl
+
+/-- Closing a program interprets it, so closing is a monad morphism. -/
+private theorem isMonadHom_closeProgram :
+    IsMonadHom (ProbOracleComp OracleSpec.empty) ProbComp @closeProgram :=
+  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ℕ ⊕ Empty, probOracleSpec OracleSpec.empty⟩)
+    (sumHandler ProbComp.unifFin fun q => q.elim)
+
+/-- Fixed-state closed evaluation of a closed machine run presented as `OracleComp.interpret` over
+closed activation kernels. -/
+theorem closeEval_runFrom_eq_interpret (M : Machine OracleSpec.empty E)
+    (program : ProbOracleComp E α) (s : M.State) :
+    closeEval (M.runFrom program s) =
+      (OracleComp.interpret (m := StateT M.State PMF)
+        (fun q state => (closeProgram (M.handler q state)).eval) program).run s := by
+  simp only [closeEval, runFrom]
+  rw [OracleComp.map_run_interpret isMonadHom_closeProgram,
+    OracleComp.map_run_interpret ProbComp.isMonadHom_eval]
+
+/-- Closing and evaluating a fixed-state run of a closed machine equals `ProbOracleComp.runWith`
+against the closed evaluation of its activations. -/
+theorem closeEval_runFrom (M : Machine OracleSpec.empty E) (program : ProbOracleComp E α)
+    (s : M.State) :
+    closeEval (M.runFrom program s) =
+      ProbOracleComp.runWith (fun q t => closeEval ((M.handle q).run t)) program s := by
+  rw [closeEval_runFrom_eq_interpret, ProbOracleComp.runWith_eq_run_interpret]
+  refine congrArg
+    (fun h => (OracleComp.interpret (m := StateT M.State PMF) h program).run s)
+    (funext fun q => funext fun state => ?_)
+  rcases q with n | q
+  · refine (closeEval_handler_coin M n state).trans ?_
+    simp only [sumHandler, StateT.lift, ProbComp.eval_unifFin]; rfl
+  · rfl
+
+/-- The outcome distribution of `M.run program`: sample the initial state, run `program` from it,
+and project the output. -/
+theorem eval_run_eq_bind_closeEval (M : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
+    (M.run program).eval =
+      M.init.eval.bind fun s => (closeEval (M.runFrom program s)).map Prod.fst := by
+  change closeEval (M.link program) = _
+  simp only [link, closeEval_bind, closeEval_sample, closeEval_map]
+
 /-- Support of `closeEval (pure a)`. -/
 theorem mem_support_closeEval_pure {a x : α} :
     x ∈ (closeEval (pure a)).support ↔ x = a := by erw [closeEval_pure, PMF.mem_support_pure_iff]
+
+/-- Pure step simulation under state projection `represent` and invariant `inv`. -/
+theorem closeEval_pure_step {State State' : Type} {represent : State → State'}
+    {inv : State → Prop} {a : α} {s' : State} {t' : State'}
+    (hinv : inv s') (hrep : represent s' = t') :
+    (∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s) ∧
+      (PMF.pure (a, s')).map (fun (x, s) => (x, represent s)) =
+        closeEval (pure (a, t')) := by
+  simp only [closeEval_pure, PMF.pure_map, hrep]
+  exact ⟨fun _ _ hp => by rw [PMF.mem_support_pure_iff] at hp; cases hp; exact hinv, trivial⟩
 
 /-- Support of `closeEval (p >>= next)`. -/
 theorem mem_support_closeEval_bind {p : ProbOracleComp OracleSpec.empty α}

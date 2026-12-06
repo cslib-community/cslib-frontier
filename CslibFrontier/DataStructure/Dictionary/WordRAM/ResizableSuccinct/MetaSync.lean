@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.W
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 -- Unfolds unexposed `Memory.Prog` bodies in `WindowOps` (`winGrowRightGenProg`..).
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -595,7 +596,7 @@ theorem clientState_readCompBucketCountGenProg (d : (CompParams × ℕ) × ℕ) 
 
 @[simp] theorem runClient_state_readCompBucketCountGenProg
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (readCompBucketCountGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (readCompBucketCountGenProg d)) = s :=
   clientState_readCompBucketCountGenProg d s
 
 theorem memoryCost_readCompBucketCountGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -860,14 +861,14 @@ theorem validProg_clearCompItemGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s
 theorem validProg_readCompLMGen (c : Fin 9) {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : CompLMPre w d s) : ValidProg w 0 s (readCompLMGenProg c d) := by
   rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
   intro _
-  unfold readCompLMGenProg; simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
+  unfold readCompLMGenProg readPackedGenProg
+  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
   have hmul : (c.val + 1) * lmSubWords N w ≤ 9 * lmSubWords N w :=
     Nat.mul_le_mul_right _ c.isLt
   rw [Nat.add_one_mul] at hmul
-  refine validHistory_readPackedCompGen ⟨totalMicroBuckets N, hw, rfl,
-    effBucketPosBits_le_of_lt_pow hnU hU, hidx, ?_⟩
+  refine validHistory_readPackedProg (N := totalMicroBuckets N) hw hidx ?_
   unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLMSub offCompLM lmSubWords at *
   omega
 
@@ -888,12 +889,13 @@ theorem validProg_writeCompLMGen (c : Fin 9) {w : ℕ} {d : ((CompParams × ℕ)
 theorem validProg_readCompGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : CompGMPre w d s) : ValidProg w 0 s (readCompGMGenProg d) := by
   rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
   intro _
-  unfold readCompGMGenProg; simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedCompGen ⟨globalMetaLen N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, hidx, ?_⟩
-  unfold offCompItems offDenseToTail offTailToDense at *; omega
+  unfold readCompGMGenProg readPackedGenProg
+  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := globalMetaLen N) hw hidx ?_
+  unfold offCompItems offDenseToTail offTailToDense at *
+  omega
 
 theorem validProg_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (h : WriteCompGMPre w d s) : ValidProg w 0 s (writeCompGMGenProg d) := by
@@ -908,12 +910,13 @@ theorem validProg_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × 
 theorem validProg_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompTDGenProg d) := by
   rcases d with ⟨⟨cp, metaBase⟩, t⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, ht⟩ := h
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, ht⟩ := h
   intro _
-  unfold readCompTDGenProg; simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedCompGen ⟨maxTailItems N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, ht, ?_⟩
-  unfold offCompItems offDenseToTail at *; omega
+  unfold readCompTDGenProg readPackedGenProg
+  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := maxTailItems N) hw ht ?_
+  unfold offCompItems offDenseToTail at *
+  omega
 
 theorem validProg_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompTDGenProg d) := by
@@ -928,12 +931,13 @@ theorem validProg_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × 
 theorem validProg_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompDTGenProg d) := by
   rcases d with ⟨⟨cp, metaBase⟩, r⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hr⟩ := h
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hr⟩ := h
   intro _
-  unfold readCompDTGenProg; simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedCompGen ⟨maxTailItems N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, hr, ?_⟩
-  unfold offCompItems at *; omega
+  unfold readCompDTGenProg readPackedGenProg
+  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := maxTailItems N) hw hr ?_
+  unfold offCompItems at *
+  omega
 
 theorem validProg_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompDTGenProg d) := by

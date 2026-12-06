@@ -123,4 +123,14 @@ example (A : DetStrategy (problem NatMetric.line 2)) (b : Nat) :
         2 * A.cost ![0, 1] reqs :=
   exists_ratio_violation NatMetric.line (z := 2) (by decide) (by decide) A (by omega) b
 
+/-- General `(k, h)` lower bound against `h = 2` offline servers: `doubleCoverage 2` (`k = 3`
+servers on the line) is not `1`-competitive (`1 * (3 - 2 + 1) = 2 < 3`). -/
+example (b : Nat) :
+    ¬ ∀ reqs offStates, (problem NatMetric.line 2).ValidSchedule ![0, 1] reqs offStates →
+      (doubleCoverage 2).cost ![0, 1, 2] reqs ≤
+        1 * (problem NatMetric.line 2).scheduleCost ![0, 1] reqs offStates + b :=
+  not_competitive_kh_of_lt NatMetric.line (s₀ := ![0, 1, 2]) (z := 3)
+    (by decide) (by decide) (by omega) (by omega) ![0, 1] (doubleCoverage 2) (c := 1)
+    (by omega) b
+
 end CslibFrontierTests.KServer

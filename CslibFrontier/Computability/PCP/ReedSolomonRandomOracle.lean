@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import Mathlib.Data.Finset.Preimage
 
@@ -104,46 +104,24 @@ theorem exists_proofAddresses_reedSolomonRandomOracleCheck (bases : ReedSolomonB
       QueriesSatisfy (Sum.elim (fun _ => True) (Sum.elim (fun _ => True) (· ∈ cells)))
         (reedSolomonRandomOracleCheck bases L) := by
   classical
-  obtain ⟨paths, hpaths, hcount⟩ := ProbComp.exists_finset_support_of_binary_queries
+  let check (path : AdditiveReedSolomonPath bases L) :
+      ProbOracleComp (fun _ : L ⊕ AdditiveReedSolomonProofAddress bases L => F) Bool :=
+    liftRight path.queryPlan.oracleCheck
+  obtain ⟨addresses, hcard, hqueries⟩ := ProbOracleComp.exists_finset_query_cover_sample_bind
     (AdditiveReedSolomonPath.isQueryBounded_sampler bases L)
     (AdditiveReedSolomonPath.queriesSatisfy_sampler bases L)
-  let addresses := paths.biUnion fun path => path.queryPlan.addresses
+    (fun path => path.queryPlan.addresses) (fun path _ => path.queryPlan.card_addresses_le)
+    (next := check) (fun path _ => path.queryPlan.queriesSatisfy_oracleCheck.liftRight
+      fun _ => le_rfl)
   let cells := addresses.preimage Sum.inr Sum.inr_injective.injOn
-  refine ⟨cells, ?_, ?_⟩
-  · calc
-      cells.card ≤ addresses.card := Finset.card_le_card_of_injOn Sum.inr
-        (fun _ h => Finset.mem_preimage.mp h) Sum.inr_injective.injOn
-      _ ≤ ∑ path ∈ paths, path.queryPlan.addresses.card := Finset.card_biUnion_le
-      _ ≤ ∑ _ ∈ paths, 64 := Finset.sum_le_sum fun path _ => path.queryPlan.card_addresses_le
-      _ ≤ _ := by
-        rw [Finset.sum_const, smul_eq_mul, mul_comm paths.card]
-        exact Nat.mul_le_mul_left _ hcount
-  · unfold reedSolomonRandomOracleCheck
-    rw [ProbOracleComp.sample_eq_liftLeft]
-    let check (path : AdditiveReedSolomonPath bases L) :=
-      if path ∈ paths then liftRight (spec₁ := unifSpec) path.queryPlan.oracleCheck else pure false
-    rw [show (liftLeft (spec₂ := fun _ : L ⊕ AdditiveReedSolomonProofAddress bases L => F)
-        (AdditiveReedSolomonPath.sampler bases L) >>= fun path =>
-          liftRight path.queryPlan.oracleCheck) = _ >>= check from
-      bind_congr_on_support fun path hp => by
-        rw [support_liftLeft, ← hpaths] at hp
-        exact (ite_eq_left hp).symm]
-    change IsCostBounded _ _ (0 + 0)
-    refine (IsCostBounded.liftLeft_of_cost_inl_eq_zero
-      (fun _ => by rw [Sum.elim_inl, ite_eq_left True.intro]) _).bind fun path => ?_
-    by_cases hp : path ∈ paths
-    · rw [show check path = _ from ite_eq_left hp]
-      have hplan : QueriesSatisfy (Sum.elim (fun _ => True) (· ∈ cells))
-          path.queryPlan.oracleCheck := path.queryPlan.queriesSatisfy_oracleCheck.mono (by
-        intro a ha
-        cases a with
-        | inl _ => trivial
-        | inr a => exact Finset.mem_preimage.mpr (Finset.mem_biUnion.mpr ⟨path, hp, ha⟩))
-      exact IsCostBounded.liftRight hplan fun a => by
-        simp only [Sum.elim_inr]
-        split <;> rename_i h <;> simp [h]
-    · rw [show check path = _ from ite_eq_right hp]
-      exact .pure _ _
+  have hcells : cells.card ≤ addresses.card :=
+    Finset.card_le_card_of_injOn Sum.inr
+      (fun _ h => Finset.mem_preimage.mp h) Sum.inr_injective.injOn
+  refine ⟨cells, hcells.trans hcard, ?_⟩
+  exact hqueries.mono fun q hq => by
+    cases q with
+    | inl _ => trivial
+    | inr a => exact Finset.mem_preimage.mpr hq
 
 /-- With the original word and proof tree as deterministic external oracles, the program
 has the same Boolean outcome law as the semantic randomized check. -/

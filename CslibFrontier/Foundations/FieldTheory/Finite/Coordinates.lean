@@ -68,6 +68,11 @@ bits are zero. -/
 noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) : M :=
   ofBits B fun u => a.getD u false
 
+/-- The decoder uses only the prefix of the basis width. -/
+theorem fieldOfBits_take (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) :
+    fieldOfBits B (a.take n) = fieldOfBits B a :=
+  congrArg (ofBits B) (BitString.ofList_take n a)
+
 /-- Decoding a full list of coordinates gives the inverse basis encoding. -/
 theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
     (v : Fin n → Bool) : fieldOfBits B (List.ofFn v) = (basisEquivBits B).symm v := by
@@ -97,6 +102,22 @@ theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List B
     simp only [List.map_cons, List.sum_cons, add_smul, Finset.sum_add_distrib, ← ih,
       Function.comp_apply]
     rfl
+
+/-- XORing the ambient coordinate words selected by a basis mask encodes the corresponding
+element of the submodule. -/
+theorem listXorSelected_basisEquivBits {k : ℕ} (B : Basis (Fin n) (ZMod 2) M)
+    {S : Submodule (ZMod 2) M} (b : Basis (Fin k) (ZMod 2) S) (mask : BitString k) :
+    listXorSelected n (List.ofFn mask)
+        (List.ofFn fun i => List.ofFn (basisEquivBits B (b i).val)) =
+      List.ofFn (basisEquivBits B ((basisEquivBits b).symm mask).val) := by
+  rw [listXorSelected_eq_ofFn_sum, basisEquivBits_symm_apply, ofBits]
+  congr 1
+  change (∑ i, if mask i then basisEquivBits B (b i).val else 0) =
+    basisEquivBits B (S.subtype (∑ i, bitEquiv.symm (mask i) • b i))
+  rw [map_sum, map_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  cases mask i <;> simp [bitEquiv_symm_false, bitEquiv_symm_true]
 
 end Decode
 
