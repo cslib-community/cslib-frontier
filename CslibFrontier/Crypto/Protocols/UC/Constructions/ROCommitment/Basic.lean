@@ -468,24 +468,6 @@ private theorem closeEval_stateMap {σ α β : Type} (f : α → β)
   rw [StateT.run_map, Machine.closeEval_map]
   rfl
 
-/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a party input reduces to
-`onInput`. -/
-private theorem closeEval_toProtocol_inl {n : ℕ} {In Out BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (i : Fin n) (x : In) (s : F.State) :
-    Machine.closeEval (((F.toProtocol κ C).handle (.inl (i, x))).run s) =
-      ((F.onInput i x).run s).eval := by
-  exact Machine.closeEval_sample ((F.onInput i x).run s)
-
-/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a backdoor query reduces to
-`onBackdoor`. -/
-private theorem closeEval_toProtocol_inr {n : ℕ} {In Out BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (q : BackQ) (s : F.State) :
-    Machine.closeEval (((F.toProtocol κ C).handle (.inr q)).run s) =
-      ((F.onBackdoor q).run s).eval := by
-  exact Machine.closeEval_sample ((F.onBackdoor q).run s)
-
 /-- Initial state distribution of `corruptRouter C (roCommitProtocol ... κ C)`. -/
 theorem closeEval_real_init (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (corruptRouter C (roCommitProtocol saltBits outBits κ C)).init.eval =

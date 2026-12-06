@@ -14,11 +14,14 @@ public import CslibFrontier.Crypto.Protocols.UC.Composition
 
 Generic one-step `Machine.closeEval` and `Machine.runFrom` lemmas for a statically corrupted
 composed protocol `corruptRouter C (compose ρ σ κ C)`, factored out so hybrid protocol
-constructions (`DolevStrong`, `UCVSS`) do not duplicate `hybridWrap` / `corruptRouter` / `comp`
-plumbing.
+constructions (`DolevStrong`, `ROCommitment`, `UCVSS`) do not duplicate `hybridWrap` /
+`corruptRouter` / `comp` plumbing.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inl`,
+  `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inr`: closed single-step evaluation of
+  `IdealFunctionality.toProtocol` on party inputs and backdoor queries.
 * `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`,
   `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_toProtocol_queryParty_pure`: an honest party
   query `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler
@@ -45,14 +48,18 @@ namespace Cslib.Crypto.Protocols.UC
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
 
-private theorem closeEval_toProtocol_inl (F : IdealFunctionality n In Out NQ NR) (κ : ℕ)
+/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a party input reduces to
+`onInput`. -/
+theorem closeEval_toProtocol_inl (F : IdealFunctionality n In Out NetQ NetR) (κ : ℕ)
     (C : Finset (Fin n)) (i : Fin n) (x : In) (s : F.State) :
     Machine.closeEval (((F.toProtocol κ C).handle (.inl (i, x))).run s) =
       ((F.onInput i x).run s).eval :=
   Machine.closeEval_sample ((F.onInput i x).run s)
 
-private theorem closeEval_toProtocol_inr (F : IdealFunctionality n In Out NQ NR) (κ : ℕ)
-    (C : Finset (Fin n)) (q : NQ) (s : F.State) :
+/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a backdoor query reduces to
+`onBackdoor`. -/
+theorem closeEval_toProtocol_inr (F : IdealFunctionality n In Out NetQ NetR) (κ : ℕ)
+    (C : Finset (Fin n)) (q : NetQ) (s : F.State) :
     Machine.closeEval (((F.toProtocol κ C).handle (.inr q)).run s) =
       ((F.onBackdoor q).run s).eval :=
   Machine.closeEval_sample ((F.onBackdoor q).run s)
@@ -65,17 +72,16 @@ theorem runFrom_corruptRouter_queryParty (C : Finset (Fin n))
     (corruptRouter C P).runFrom (queryParty i x) s = (P.handle (.inl (i, x))).run s := by
   erw [Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C P hi x]; rfl
 
-/-- Specialization of `runFrom_corruptRouter_queryParty` for `F.toProtocol` when `F.onInput`
-is pure (`(F.onInput i x).run s = pure (onIn i x s)`). -/
+/-- Specialization of `runFrom_corruptRouter_queryParty` for `F.toProtocol` when
+`(F.onInput i x).run s` is pure (`(F.onInput i x).run s = pure res`). -/
 theorem runFrom_corruptRouter_toProtocol_queryParty_pure
     (F : IdealFunctionality n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (onIn : Fin n → In → F.State → Option Out × F.State)
-    (hIn : ∀ i x s, (F.onInput i x).run s = pure (onIn i x s))
-    {i : Fin n} (hi : i ∉ C) (x : In) (s : F.State) :
-    (corruptRouter C (F.toProtocol κ C)).runFrom (queryParty i x) s = pure (onIn i x s) := by
+    {i : Fin n} (hi : i ∉ C) (x : In) (s : F.State)
+    (res : Option Out × F.State) (h : (F.onInput i x).run s = pure res) :
+    (corruptRouter C (F.toProtocol κ C)).runFrom (queryParty i x) s = pure res := by
   rw [runFrom_corruptRouter_queryParty C (F.toProtocol κ C) hi x s]
   change ProbOracleComp.sample ((F.onInput i x).run s) = _
-  rw [hIn, ProbOracleComp.sample_pure]
+  rw [h, ProbOracleComp.sample_pure]
 
 /-- Closed evaluation of `corruptRouter C (compose ρ σ κ C)` on a party query `.inl (i, x)` when
 `ρ` handles honest party inputs purely as `pure (r, sρ')`: returns `none` unchanged for `i ∈ C`,

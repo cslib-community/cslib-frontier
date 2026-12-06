@@ -233,7 +233,7 @@ private theorem honest_dealer_fake_complaint_to_dealt (κ : ℕ) :
       BroadcastState.onInput, BroadcastState.onBackdoor, Option.map, pollComplainMap, hasComplaint,
       List.finRange, Fin.forall_fin_succ]
   refine ⟨?_, hchk1.1, hres, hfin.1, ?_⟩
-  · simpa [p19, stepDealerResolvePure] using hchk0.1
+  · exact hchk0.1
   · simp [VSSHybridState.partyView, hfin.1, hfin.2]
 
 private theorem negative_protocol_and_subroutine_boundaries (κ : ℕ) :

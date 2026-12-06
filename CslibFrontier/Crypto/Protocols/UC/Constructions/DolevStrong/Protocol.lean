@@ -7,9 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
 # Dolev–Strong `n`-party authenticated broadcast in the `fsyncSig`-hybrid UC model
@@ -979,14 +980,14 @@ theorem closeEval_real_stepParty (sender : Fin n) (t κ : ℕ) (C : Finset (Fin 
         (queryParty i (.readInbox : SyncSigIn n M)) stS =
         pure (some (.inbox stS.currentRound
           (if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i)), stS) :=
-      runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C _
-        (fun _ _ _ => rfl) hi _ _
+      runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C
+        hi _ _ _ rfl
     have hsend : ∀ r chains,
         (corruptRouter C ((fsyncSig n sender (t + 1) M).toProtocol κ C)).runFrom
           (queryParty i (.sendRound r chains : SyncSigIn n M)) stS =
         pure (some .ack, (stS.onInput sender (t + 1) i (.sendRound r chains)).2) := fun r ch => by
-      erw [runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C _
-        (fun _ _ _ => rfl) hi]
+      erw [runFrom_corruptRouter_toProtocol_queryParty_pure (fsyncSig n sender (t + 1) M) κ C
+        hi _ _ _ rfl]
       simp only [SyncSigState.onInput]; split_ifs <;> rfl
     simp only [hi, ↓reduceIte, liftParty_bind, liftParty_query]
     erw [Machine.runFrom_bind, hread, pure_bind]
