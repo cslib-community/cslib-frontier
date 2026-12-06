@@ -3841,6 +3841,7 @@ public import CslibFrontier.DataStructure.StateTransition.ClientSimps.Init
 public import CslibFrontier.Foundations.Analysis.ODE.PulseContamination
 public import CslibFrontier.Algorithms.Matching.Edmonds
 public import CslibFrontier.Foundations.Quantum.Clifford
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.LocalGoldreichLevinAndNWCSD
 public import CslibFrontier.Computability.Kolmogorov.Conditional
 public import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 public import CslibFrontier.Probability.Spread.Talagrand
@@ -9240,6 +9241,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNonde
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Arithmetic
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
+public import CslibFrontier.Probability.Extractor.Trevisan
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.WordProblem
 public import CslibFrontier.Computability.WordRAM.Realization.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsWords
