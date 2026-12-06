@@ -1758,6 +1758,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.DistinctParsing
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness
 public import CslibFrontier.Computability.Machines.Turing.TM2.Encoding
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCutoffs
+public import CslibFrontier.Computability.Circuit.Arithmetic.SDIT
 public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.DataStructure.Stack.Controller
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Hardness
