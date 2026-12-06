@@ -167,8 +167,7 @@ private lemma l1Norm_restrictSupport_le {N : ℕ} (S : Finset (Fin N)) (x : Fin 
     l1Norm (restrictSupport S x) ≤ l1Norm x := by
   linarith [l1Norm_split S x, l1Norm_nonneg (restrictSupport Sᶜ x)]
 
-/-- The squared coordinate `ℓ₂` norm is nonnegative. -/
-theorem l2NormSq_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2NormSq x :=
+private lemma l2NormSq_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2NormSq x :=
   Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- The coordinate `ℓ₂` norm is nonnegative. -/

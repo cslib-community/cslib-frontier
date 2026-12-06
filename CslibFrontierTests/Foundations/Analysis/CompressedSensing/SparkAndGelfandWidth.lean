@@ -133,4 +133,26 @@ example :
     (gelfandWidthL1L2_boundary 3 3).2 (by decide),
     gelfandWidth_l1_l2_ge (N := 10) (m := 2) (by decide) (by decide)⟩
 
+/-- Boundary witnesses for `N = 0`, `N = 1`, and `s = 0`: `0` queries suffice for `N = 0` or
+`s = 0`, `N = 1` requires exactly `m ≥ 1` adaptive query, and `gelfandWidthL1L2 0 0 = 0`. -/
+example :
+    (∃ P : AdaptiveLinearDecoder 0 0,
+      ∀ x : Fin 0 → ℝ, IsSparse 1 x → P.eval x = x) ∧
+    ¬ (∃ P : AdaptiveLinearDecoder 1 0,
+      ∀ x : Fin 1 → ℝ, IsSparse 1 x → P.eval x = x) ∧
+    (∃ P : AdaptiveLinearDecoder 1 1,
+      ∀ x : Fin 1 → ℝ, IsSparse 1 x → P.eval x = x) ∧
+    (∃ (A : Matrix (Fin 0) (Fin 2) ℝ) (Δ : (Fin 0 → ℝ) → (Fin 2 → ℝ)),
+      ∀ x : Fin 2 → ℝ, IsSparse 0 x → Δ (A.mulVec x) = x) ∧
+    gelfandWidthL1L2 0 0 = 0 := by
+  refine ⟨?_, ?_, ?_,
+    (exists_matrix_sparse_decoder_iff (m := 0) (N := 2) (s := 0) (by decide)).2 (by decide),
+    (gelfandWidthL1L2_boundary 0 0).2 (by decide)⟩
+  · rw [exists_adaptive_one_sparse_decoder_iff]
+    decide
+  · rw [exists_adaptive_one_sparse_decoder_iff]
+    decide
+  · rw [exists_adaptive_one_sparse_decoder_iff]
+    decide
+
 end CslibFrontierTests.Foundations.Analysis.CompressedSensing.SparkAndGelfandWidth
