@@ -1832,6 +1832,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowR
 public import CslibFrontier.Foundations.BooleanAnalysis.DegreeOneWeight
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Failure
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.FastInsert
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PoolSymmetry
 public import CslibFrontier.Foundations.Data.Code.SelfCorrection
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Chain
