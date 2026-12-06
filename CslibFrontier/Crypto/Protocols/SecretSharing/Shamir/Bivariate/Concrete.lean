@@ -18,15 +18,13 @@ This module packages the exact-`PMF` privacy and pairwise-consistency properties
 `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds over arbitrary resource predicates
 `Within`, paired with matching exact `= 1` concrete sharpness attacks:
 
-1. **Concrete `t`-threshold sub-share privacy & `(t + 1)`-party recovery break:**
+1. **Concrete `t`-threshold sub-share privacy & `(t + 1)`-party distinguishing break:**
    - `symBivarPrivacy_indistinguishableWithin` and
      `symBivarPrivacy_unconditioned_indistinguishableWithin` establish `0`-error concrete
      indistinguishability of sub-share polynomial views `{rowPoly (params.point i) : i ∈ T}`
      whenever `(T n).card ≤ (params n).threshold`.
    - `symBivarReconstructDistinguisher` achieves exact advantage `= 1` whenever
-     `(params n).threshold + 1 ≤ (T n).card` and `s₀ n ≠ s₁ n` (`advantage_symBivarReconstruct`),
-     and `symBivarReconstructGuesser` recovers the secret with probability `= 1`
-     (`succProbability_symBivarReconstruct`).
+     `(params n).threshold + 1 ≤ (T n).card` and `s₀ n ≠ s₁ n` (`advantage_symBivarReconstruct`).
 2. **Concrete bivariate consistency soundness, global binding, and sharp breaks:**
    - `bivarConsistency_succWithin` proves `0`-error soundness (`Game.SuccWithin`) against a
      cheating dealer producing degree-`≤ t` pairwise-consistent row polynomials on `H n`
@@ -45,10 +43,6 @@ This module packages the exact-`PMF` privacy and pairwise-consistency properties
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.symBivarUncondViewGame`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.symBivarReconstructDistinguisher`:
   bivariate view games and `(t + 1)`-party Lagrange distinguishing attack.
-* `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.BivarRecoveryAdversary`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.symBivarRecoveryGame`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.symBivarReconstructGuesser`:
-  secret-recovery game and `(t + 1)`-party Lagrange guesser.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.BivarConsistencyAttempt`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.BivarConsistencyAdversary`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.SymBivarPoly.bivarConsistencyWin`,
@@ -67,9 +61,8 @@ This module packages the exact-`PMF` privacy and pairwise-consistency properties
 * `SymBivarPoly.symBivarPrivacy_indistinguishableWithin`,
   `SymBivarPoly.symBivarPrivacy_unconditioned_indistinguishableWithin`:
   `0`-advantage concrete privacy for `|T n| ≤ t`.
-* `SymBivarPoly.advantage_symBivarReconstruct`,
-  `SymBivarPoly.succProbability_symBivarReconstruct`:
-  exact `= 1` distinguishing advantage and recovery probability for `t + 1 ≤ |T n|`.
+* `SymBivarPoly.advantage_symBivarReconstruct`:
+  exact `= 1` distinguishing advantage for `t + 1 ≤ |T n|`.
 * `SymBivarPoly.bivarConsistency_succWithin`,
   `SymBivarPoly.succProbability_bivarUncheckedDegree`:
   `0`-error bivariate consistency soundness and exact `= 1` unchecked-degree attack.
@@ -211,46 +204,6 @@ theorem advantage_symBivarReconstruct [∀ n, DecidableEq (F n)]
     symBivarViewGame_reconstruct_eq_pure params T s₀ s₁ hT,
     decide_eq_true rfl, decide_eq_false hne.symm]
   simp [Game.advantage, Game.succProbability]
-
-/-- Adversary attempting to recover the exact bivariate secret `s n` from `T n`'s row
-polynomials. -/
-abbrev BivarRecoveryAdversary (F Party : ℕ → Type*) [∀ n, Semiring (F n)]
-    (T : ∀ n, Finset (Party n)) :=
-  ∀ n, (T n → _root_.Polynomial (F n)) → ProbComp (F n)
-
-/-- Concrete secret-recovery game: `A` wins iff it outputs `s n` given `T n`'s row polynomials. -/
-@[expose] noncomputable def symBivarRecoveryGame [∀ n, DecidableEq (F n)]
-    (params : ∀ n, Params (F n) (Party n)) (T : ∀ n, Finset (Party n)) (s : ∀ n, F n)
-    (A : BivarRecoveryAdversary F Party T) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (SymBivarRandomness (F n) (params n).threshold)).bind fun r =>
-    (ProbComp.eval (A n fun i => (ofSecret (s n) r).rowPoly ((params n).point i))).map
-      fun guess => decide (guess = s n)
-
-/-- Honest/colluding `(t + 1)`-party Lagrange secret guesser. -/
-@[expose] noncomputable def symBivarReconstructGuesser (params : ∀ n, Params (F n) (Party n))
-    (T : ∀ n, Finset (Party n)) : BivarRecoveryAdversary F Party T :=
-  fun n v => pure (reconstruct (params n) (T n) fun i => (v i).eval 0)
-
-/-- **Probability-`1` secret recovery:** whenever `(params n).threshold + 1 ≤ (T n).card`,
-`symBivarReconstructGuesser` recovers `s n` with exact success probability `1`. -/
-theorem succProbability_symBivarReconstruct [∀ n, DecidableEq (F n)]
-    (params : ∀ n, Params (F n) (Party n)) (T : ∀ n, Finset (Party n)) (s : ∀ n, F n)
-    {n : ℕ} (hT : (params n).threshold + 1 ≤ (T n).card) :
-    Game.succProbability
-      (symBivarRecoveryGame params T s (symBivarReconstructGuesser params T) n) = 1 := by
-  have hgame :
-      symBivarRecoveryGame params T s (symBivarReconstructGuesser params T) n = PMF.pure true := by
-    simp only [symBivarRecoveryGame, symBivarReconstructGuesser, ProbComp.eval_pure, PMF.pure_map]
-    have hfun :
-        (fun r : SymBivarRandomness (F n) (params n).threshold =>
-          PMF.pure (decide (reconstruct (params n) (T n)
-            (fun i => ((ofSecret (s n) r).rowPoly ((params n).point i)).eval 0) = s n))) =
-          fun _ => PMF.pure true := by
-      funext r
-      rw [eval_zero_ofSecret_eq_reconstruct (params n) hT (s n) r, decide_eq_true rfl]
-    rw [hfun, PMF.bind_const]
-  rw [hgame]
-  simp [Game.succProbability]
 
 end PrivacyGames
 
