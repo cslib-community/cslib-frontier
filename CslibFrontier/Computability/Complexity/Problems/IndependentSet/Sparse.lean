@@ -95,8 +95,8 @@ def cliqueEdges (φ : CNF ℕ) : List (ℕ × ℕ) :=
 
 /-- The edges from each position of a clause to the complement of its literal. -/
 def conflictEdges (φ : CNF ℕ) : List (ℕ × ℕ) :=
-  φ.zipIdx.flatMap fun c =>
-    c.1.zipIdx.map fun l => (occurrenceVertex c.2 l.2, literalVertex φ (l.1.1, !l.1.2))
+  φ.zipIdx.flatMap fun (cl, i) =>
+    cl.zipIdx.map fun ((x, b), j) => (occurrenceVertex i j, literalVertex φ (x, !b))
 
 /-- The edges of the graph. -/
 def edges (φ : CNF ℕ) : List (ℕ × ℕ) := literalEdges φ ++ cliqueEdges φ ++ conflictEdges φ

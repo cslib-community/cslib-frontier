@@ -109,11 +109,6 @@ noncomputable def mkDhSimBounds (F : DecodablePrimeOrderGroupFamily)
     {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (b : ℕ) : ℕ :=
   B.ce * (B.descCap b + 1) ^ B.ke
 
-private theorem length_encAuthSlot (t : AuthSlot) :
-    (encAuthSlot t).length = 2 * (encSilentOption encBits t.msg).length + 2 := by
-  simp only [encAuthSlot_apply, encAuthSlotFields, length_encProd, encBool_apply,
-    List.length_singleton]
-
 private theorem slotMsg_length_le_encDhSimState (s : DhSimState) (i : Fin 2) :
     (encSilentOption encBits (s.auth.get i).msg).length ≤ (encDhSimState s).length := by
   have hslot : (encAuthSlot (s.auth.get i)).length ≤ (encDuplexState s.auth).length := by

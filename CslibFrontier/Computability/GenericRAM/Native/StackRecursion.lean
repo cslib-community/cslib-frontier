@@ -264,7 +264,8 @@ variable (R) in
 /-- The leaf cost of a state: the leaf certificate's bound at a pending leaf, and zero
 otherwise. -/
 def leafCost (cost : X → ℕ) (σ : State X A Y) : ℕ :=
-  σ.2.1.elim 0 fun x => if R.isLeaf x then cost x else 0
+  let (_, pending, _) := σ
+  pending.elim 0 fun x => if R.isLeaf x then cost x else 0
 
 private theorem length_pending_le {σ : State X A Y} {x : X} (hx : σ.2.1 = some x) :
     (encX x).length ≤ (encState encX encA encY σ).length := by

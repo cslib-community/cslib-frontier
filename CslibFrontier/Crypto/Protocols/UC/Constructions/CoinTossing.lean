@@ -1280,8 +1280,8 @@ theorem realizesWithin_compose_coinToss {NQ NR : Type}
     RealizesWithin (compose coinTossHybrid π) fcoin
       ((compSimPoly 4).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 3) κ) :=
-  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss
-    (fun _ _ _ _ _ => le_rfl)).mono (fun _ _ _ => by simp only [add_zero, le_rfl])
+  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss).mono
+    (fun _ _ _ => by simp only [add_zero, le_rfl])
 
 end Cslib.Crypto.Protocols.UC
 end
