@@ -46,7 +46,11 @@ public section
 
 namespace Cslib.DataStructure.RangeAggregate
 
-variable {M N : Type*} [Monoid M] [Monoid N]
+variable {M N : Type*} [Monoid M]
+
+section Monoid
+
+variable [Monoid N]
 
 /-- An elementwise update is compatible with a length-and-product cache if equal cache values
 imply equal updated products. Lists retain their order; commutativity is not assumed. -/
@@ -98,6 +102,8 @@ theorem mapAffine_correct (c : N) (φ : M →* N) (hc : ∀ x, Commute c (φ x))
   simp only [mapAffine, ofList, List.length_map, prod_map_affine c φ hc]
 
 end SegmentSummary
+
+end Monoid
 
 section Group
 
