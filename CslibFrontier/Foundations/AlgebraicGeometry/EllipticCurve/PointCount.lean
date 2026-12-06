@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Point counts of Weierstrass curves over finite fields
@@ -113,6 +114,13 @@ lemma cubicPoly_ne_zero : cubicPoly α β γ ≠ 0 :=
   (monic_cubicPoly α β γ).ne_zero
 
 end Cubic
+
+/-- Raising the cubic to the field cardinality substitutes `X ^ q` for `X`. -/
+lemma cubicPoly_pow_card {F : Type*} [Field F] [Fintype F] (α β γ : F) :
+    cubicPoly α β γ ^ Fintype.card F = (X ^ Fintype.card F) ^ 3 +
+      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
+  rw [← FiniteField.Polynomial.expand_card]
+  simp [cubicPoly]
 
 /-- The character sum `∑ₓ χ(x³ + α x² + β x + γ)` of the quadratic character `χ` of `F`. -/
 @[expose] def cubicCharSum {F : Type*} [Field F] [Fintype F] [DecidableEq F] (α β γ : F) : ℤ :=

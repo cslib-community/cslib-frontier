@@ -105,13 +105,6 @@ section Frobenius
 
 variable {F : Type*} [Field F] [Fintype F]
 
-/-- `D^q = g(T^q)` over `F`, where `q = |F|`. -/
-private lemma cubicPoly_pow_card (α β γ : F) :
-    cubicPoly α β γ ^ Fintype.card F = (X ^ Fintype.card F) ^ 3 +
-      C α * (X ^ Fintype.card F) ^ 2 + C β * X ^ Fintype.card F + C γ := by
-  rw [← FiniteField.Polynomial.expand_card]
-  simp [cubicPoly]
-
 /-- `P₁ = (D T^q, D^((q+3)/2))` lies on the twist over `F[T]`, since `D^q = g(T^q)`. -/
 lemma equation_P₁ (hF : ringChar F ≠ 2) (α β γ : F) :
     (twistPoly α β γ).toAffine.Equation (cubicPoly α β γ * X ^ Fintype.card F)

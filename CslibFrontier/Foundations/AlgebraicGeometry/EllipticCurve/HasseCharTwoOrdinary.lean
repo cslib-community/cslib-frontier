@@ -140,21 +140,17 @@ private lemma d_Q (he : e ≠ 0) : d (X ^ 2) (Q he) = 1 := by
 /-! ### The `y`-coordinate of the Frobenius point -/
 
 variable (e) in
-/-- The cubic `f = X³ + a X² + e`. -/
-@[expose] def cubic (a : k) : k[X] := X ^ 3 + C a * X ^ 2 + C e
-
-variable (e) in
 /-- `h₀ = 0`, `h_{m+1} = h_m² + T ^ (2 ^ (m + 1) - 2) f`; for `q = 2 ^ n`, `T³ h_n` is the
 `y`-coordinate of the Frobenius point. -/
 private def hSeq (a : k) : ℕ → k[X]
   | 0 => 0
-  | m + 1 => hSeq a m ^ 2 + X ^ (2 ^ (m + 1) - 2) * cubic e a
+  | m + 1 => hSeq a m ^ 2 + X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e
 
 variable (e) in
 /-- `h_m² + T^(2^m) h_m = f ^ 2 ^ m + T ^ (2 ^ (m + 1) - 2) f` in characteristic two. -/
 private lemma hSeq_sq_add (a : k) (m : ℕ) :
     hSeq e a m ^ 2 + X ^ 2 ^ m * hSeq e a m =
-      cubic e a ^ 2 ^ m + X ^ (2 ^ (m + 1) - 2) * cubic e a := by
+      cubicPoly a 0 e ^ 2 ^ m + X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e := by
   induction m with
   | zero =>
     rw [show (2 : ℕ) ^ (0 + 1) - 2 = 0 by norm_num]
@@ -166,15 +162,16 @@ private lemma hSeq_sq_add (a : k) (m : ℕ) :
     have hA : (X : k[X]) ^ (2 ^ (m + 1 + 1) - 2) = (X ^ 2 ^ m) ^ 2 * X ^ (2 ^ (m + 1) - 2) := by
       rw [← pow_mul, ← pow_add]; congr 1; omega
     have hB : (X : k[X]) ^ 2 ^ (m + 1) = (X ^ 2 ^ m) ^ 2 := by rw [← pow_mul, pow_succ]
-    have hC : cubic e a ^ 2 ^ (m + 1) = (cubic e a ^ 2 ^ m) ^ 2 := by rw [← pow_mul, pow_succ]
+    have hC : cubicPoly a 0 e ^ 2 ^ (m + 1) = (cubicPoly a 0 e ^ 2 ^ m) ^ 2 := by
+      rw [← pow_mul, pow_succ]
     simp only [hSeq]
     rw [hA, hB, hC]
-    linear_combination (hSeq e a m ^ 2 + X ^ 2 ^ m * hSeq e a m + cubic e a ^ 2 ^ m +
-        X ^ (2 ^ (m + 1) - 2) * cubic e a) * ih +
+    linear_combination (hSeq e a m ^ 2 + X ^ 2 ^ m * hSeq e a m + cubicPoly a 0 e ^ 2 ^ m +
+        X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e) * ih +
       ((-1) * X ^ 2 ^ m * hSeq e a m ^ 3 +
-        X ^ (2 ^ (m + 1) - 2) * cubic e a ^ 2 ^ m * cubic e a +
-        X ^ (2 ^ (m + 1) - 2) * cubic e a * hSeq e a m ^ 2 +
-        (X ^ (2 ^ (m + 1) - 2)) ^ 2 * cubic e a ^ 2) * CharTwo.two_eq_zero (R := k[X])
+        X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e ^ 2 ^ m * cubicPoly a 0 e +
+        X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e * hSeq e a m ^ 2 +
+        (X ^ (2 ^ (m + 1) - 2)) ^ 2 * cubicPoly a 0 e ^ 2) * CharTwo.two_eq_zero (R := k[X])
 
 end General
 
@@ -184,21 +181,14 @@ section Frobenius
 
 variable {F : Type*} [Field F] [Fintype F] [CharP F 2] {n : ℕ} {e : F}
 
-omit [CharP F 2] in
-/-- `f^q = f(T^q)` over `F`. -/
-private lemma cubic_pow_card (a e : F) :
-    cubic e a ^ Fintype.card F =
-      (X ^ Fintype.card F) ^ 3 + C a * (X ^ Fintype.card F) ^ 2 + C e := by
-  rw [← FiniteField.Polynomial.expand_card]
-  simp [cubic]
-
 /-- The key identity `h² + T^q h = f(T^q) + T^(2q - 2) f` for `h = h_n`, `q = 2 ^ n`. -/
 private lemma hSeq_core (a e : F) (hq : Fintype.card F = 2 ^ n) :
     hSeq e a n ^ 2 + X ^ Fintype.card F * hSeq e a n =
       (X ^ Fintype.card F) ^ 3 + C a * (X ^ Fintype.card F) ^ 2 + C e +
-        X ^ (2 ^ (n + 1) - 2) * cubic e a := by
+        X ^ (2 ^ (n + 1) - 2) * cubicPoly a 0 e := by
   have h := hSeq_sq_add e a n
-  rw [← hq, cubic_pow_card] at h
+  rw [← hq, cubicPoly_pow_card] at h
+  simp only [C_0, zero_mul, add_zero] at h
   exact h
 
 omit [CharP F 2] in
@@ -218,7 +208,7 @@ private lemma equation_P₀ (a : F) (hq : Fintype.card F = 2 ^ n) :
   rw [Affine.equation_iff]
   simp only [twistPoly]
   rw [pow_add]
-  simp only [cubic] at hcore hE ⊢
+  simp only [cubicPoly, C_0, zero_mul, add_zero] at hcore hE ⊢
   linear_combination X ^ 6 * hcore + X ^ 4 * (X ^ 3 + C a * X ^ 2 + C e) * hE +
     (C a * (X ^ Fintype.card F) ^ 2 * X ^ 6) * CharTwo.two_eq_zero (R := F[X])
 
@@ -247,7 +237,7 @@ private lemma numGL_eq (a e : F) (hq : Fintype.card F = 2 ^ n) :
     numGL a e n = X ^ 2 * numer a e n := by
   have hcore := hSeq_core a e hq
   have hE := X_pow_sub_two_mul hq
-  simp only [numGL, numer, cubic] at hcore hE ⊢
+  simp only [numGL, numer, cubicPoly, C_0, zero_mul, add_zero] at hcore hE ⊢
   linear_combination X ^ 2 * hcore - (X ^ 3 + C a * X ^ 2 + C e) * hE +
     (X ^ (2 ^ (n + 1) - 2) * X ^ 2 * C e + X ^ (2 ^ (n + 1) - 2) * X ^ 4 * C a +
       X ^ (2 ^ (n + 1) - 2) * X ^ 5 + X ^ Fintype.card F * X * C e + X ^ Fintype.card F * X ^ 4 -
@@ -257,24 +247,19 @@ private lemma numGL_eq (a e : F) (hq : Fintype.card F = 2 ^ n) :
 /-! ### Degrees and values -/
 
 omit [Fintype F] [CharP F 2] in
-private lemma natDegree_cubic_le (a e : F) : (cubic e a).natDegree ≤ 3 := by
-  unfold cubic
-  compute_degree!
-
-omit [Fintype F] [CharP F 2] in
 /-- `2 deg h_m ≤ 3 · 2 ^ m`. -/
 private lemma natDegree_hSeq_le (a e : F) (m : ℕ) : 2 * (hSeq e a m).natDegree ≤ 3 * 2 ^ m := by
   induction m with
   | zero => simp [hSeq]
   | succ m ih =>
-    have hf := natDegree_cubic_le a e
+    have hf := (natDegree_cubicPoly a 0 e).le
     have h1 : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
     have h3 := Nat.one_le_two_pow (n := m)
     simp only [hSeq]
     have hA := natDegree_pow_le (p := hSeq e a m) (n := 2)
-    have hB : (X ^ (2 ^ (m + 1) - 2) * cubic e a).natDegree ≤ 2 ^ (m + 1) - 2 + 3 :=
+    have hB : (X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e).natDegree ≤ 2 ^ (m + 1) - 2 + 3 :=
       natDegree_mul_le.trans (by rw [natDegree_X_pow]; omega)
-    have := natDegree_add_le (hSeq e a m ^ 2) (X ^ (2 ^ (m + 1) - 2) * cubic e a)
+    have := natDegree_add_le (hSeq e a m ^ 2) (X ^ (2 ^ (m + 1) - 2) * cubicPoly a 0 e)
     omega
 
 omit [Fintype F] in
@@ -287,7 +272,7 @@ private lemma trace_succ' (m : ℕ) (u : F) : trace (m + 1) u = trace m u ^ 2 + 
 omit [Fintype F] in
 /-- `h_m(c) = c ^ 2 ^ m · tr_m(f(c) / c²)` for `c ≠ 0`. -/
 private lemma eval_hSeq (a e : F) {c : F} (hc : c ≠ 0) (m : ℕ) :
-    (hSeq e a m).eval c = c ^ 2 ^ m * trace m (c⁻¹ ^ 2 * (cubic e a).eval c) := by
+    (hSeq e a m).eval c = c ^ 2 ^ m * trace m (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
   induction m with
   | zero => simp [hSeq, trace]
   | succ m ih =>
@@ -306,7 +291,7 @@ private lemma eval_hSeq_zero_ne (a : F) (he : e ≠ 0) {m : ℕ} (hm : 1 ≤ m) 
   | zero => omega
   | succ m ih =>
     rcases Nat.eq_zero_or_pos m with rfl | hpos
-    · simp [hSeq, cubic, he]
+    · simp [hSeq, cubicPoly, he]
     · have h1 : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
       have h3 : 2 ≤ 2 ^ m := by
         calc 2 = 2 ^ 1 := rfl
@@ -348,7 +333,7 @@ private lemma eval_numer (a e c : F) :
 
 /-- `h(c) = c · tr(f(c) / c²)` for `c ≠ 0`, `q = 2 ^ n`. -/
 private lemma eval_hSeq_card (a e : F) (hq : Fintype.card F = 2 ^ n) {c : F} (hc : c ≠ 0) :
-    (hSeq e a n).eval c = c * trace n (c⁻¹ ^ 2 * (cubic e a).eval c) := by
+    (hSeq e a n).eval c = c * trace n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
   rw [eval_hSeq a e hc, ← hq, FiniteField.pow_card]
 
 /-! ### The height of `P₀ - Q` -/
@@ -357,7 +342,7 @@ variable [DecidableEq F]
 
 /-- The `n`-term Frobenius sum of `f(c) / c²`. It lies in `{0, 1}` when `F` has `2 ^ n`
 elements. -/
-@[expose] def traceAt (n : ℕ) (a e c : F) : F := trace n (c⁻¹ ^ 2 * (cubic e a).eval c)
+@[expose] def traceAt (n : ℕ) (a e c : F) : F := trace n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c)
 
 /-- `1` at `c = 0`, and `2` or `0` elsewhere according to `traceAt`. When `F` has `2 ^ n`
 elements and `e ≠ 0`, this counts the points over `c` and gives the exponent of `T - c` in
@@ -377,7 +362,7 @@ private lemma pow_dvd_numer (a e : F) (hq : Fintype.card F = 2 ^ n) (c : F) :
     simp only [expo, ite_true, ne_eq, not_true_eq_false, false_and, ite_false, add_zero,
       Nat.reduceSub, pow_one, map_zero, sub_zero]
     exact dvd_mul_right X _
-  rcases trace_eq_zero_or_one hq (c⁻¹ ^ 2 * (cubic e a).eval c) with h0 | h1
+  rcases trace_eq_zero_or_one hq (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) with h0 | h1
   · have h0' : traceAt n a e c = 0 := h0
     have : expo n a e c = 2 := by simp [expo, hc, h0']
     rw [this, Nat.sub_self, pow_zero]
@@ -494,9 +479,10 @@ theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n)
   rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦
     (curve a e).toAffine.Equation x y), Nat.card_sigma]
   refine Finset.sum_congr rfl fun c _ ↦ ?_
-  have heq (y : F) : (curve a e).toAffine.Equation c y ↔ y ^ 2 + c * y = (cubic e a).eval c := by
+  have heq (y : F) :
+      (curve a e).toAffine.Equation c y ↔ y ^ 2 + c * y = (cubicPoly a 0 e).eval c := by
     rw [Affine.equation_iff]
-    simp only [curve, cubic, eval_add, eval_mul, eval_pow, eval_X, eval_C]
+    simp only [curve, cubicPoly, eval_add, eval_mul, eval_pow, eval_X, eval_C, zero_mul, add_zero]
     constructor <;> intro h <;> linear_combination h
   rw [Nat.card_congr (Equiv.subtypeEquivRight heq)]
   by_cases hc : c = 0
@@ -504,7 +490,7 @@ theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n)
     have : expo n a e 0 = 1 := by simp [expo]
     rw [this]
     simp only [zero_mul, add_zero]
-    have h0 : (cubic e a).eval 0 = e := by simp [cubic]
+    have h0 : (cubicPoly a 0 e).eval 0 = e := by simp [cubicPoly]
     rw [h0]
     exact natCard_sqrt e
   · rw [natCard_sq_add_mul_eq hc hq]
