@@ -95,12 +95,6 @@ theorem toList_balance (kv : α × β) (l r : MapAVL α β) :
   all_goals simp [toList_rotateRight, toList_rotateLeft, toList_mkNode, toList_node',
     List.append_assoc]
 
-private theorem toList_mkNodeAt (right : Bool) (kv : α × β) (child sibling : MapAVL α β) :
-    MapAVL.toList (AVLTree.mkNodeAt right kv child sibling) =
-      if right then sibling.toList ++ kv :: child.toList
-      else child.toList ++ kv :: sibling.toList := by
-  cases right <;> simp [AVLTree.mkNodeAt, toList_mkNode]
-
 private theorem toList_balanceAt (right : Bool) (kv : α × β) (child sibling : MapAVL α β) :
     MapAVL.toList (AVLTree.balanceAt right kv child sibling) =
       if right then sibling.toList ++ kv :: child.toList
@@ -171,33 +165,43 @@ structure ZipperFrame (α β : Type) where
      else ltE.eval OI (.cons key (.cons f.key .nil)) = true) ∧
     ZipperValid OI ltE key rest p origRoot
 
-private theorem rebuildBalance_step_toList (hord : LawfulMapEq OI eqE)
-    (f : ZipperFrame (k.denote S) (v.denote S)) (key : k.denote S)
-    {hole newHole : MapAVL (k.denote S) (v.denote S)}
-    (hkeys : ∀ p ∈ newHole.toList,
+private theorem get_eq_some_mem (OI : OpsInterp S O) (eqE ltE : Expr O [k, k] .bool)
+    (x : k.denote S) {w₀ : v.denote S} :
+    ∀ {t : MapAVL (k.denote S) (v.denote S)},
+      t.get OI eqE ltE x = some w₀ →
+      ∃ q ∈ t.toList, eqE.eval OI (.cons q.1 (.cons x .nil)) = true
+  | .nil, hg => by cases hg
+  | .node (k₀, v₀) _ l r, hg => by
+    rw [get] at hg
+    split at hg <;> rename_i heq
+    · exact ⟨(k₀, v₀), by simp [toList_node], heq⟩
+    · split at hg
+      · obtain ⟨q, hq, he⟩ := get_eq_some_mem OI eqE ltE x hg
+        exact ⟨q, by simp [toList_node, hq], he⟩
+      · obtain ⟨q, hq, he⟩ := get_eq_some_mem OI eqE ltE x hg
+        exact ⟨q, by simp [toList_node, hq], he⟩
+
+private theorem keys_of_get_update (hord : LawfulMapOrd OI eqE ltE)
+    {key : k.denote S} {val : v.denote S} {hole newHole : MapAVL (k.denote S) (v.denote S)}
+    (hnewOrd : Ordered OI ltE newHole)
+    (hget : ∀ x, newHole.get OI eqE ltE x =
+      if eqE.eval OI (.cons x (.cons key .nil)) then some val else hole.get OI eqE ltE x) :
+    ∀ p ∈ newHole.toList,
       eqE.eval OI (.cons p.1 (.cons key .nil)) = true ∨
-      ∃ q ∈ hole.toList, eqE.eval OI (.cons p.1 (.cons q.1 .nil)) = true) :
-    let p : MapAVL (k.denote S) (v.denote S) :=
-      AVLTree.mkNodeAt f.right (f.key, f.val) hole f.sibling
-    let p' : MapAVL (k.denote S) (v.denote S) :=
-      AVLTree.balanceAt f.right (f.key, f.val) newHole f.sibling
-    ∀ q ∈ MapAVL.toList p',
-      eqE.eval OI (.cons q.1 (.cons key .nil)) = true ∨
-      ∃ q₀ ∈ MapAVL.toList p, eqE.eval OI (.cons q.1 (.cons q₀.1 .nil)) = true := by
-  intro p p' q hq
-  cases hdir : f.right <;>
-    simp only [p', toList_balanceAt, hdir, Bool.false_eq_true, ↓reduceIte,
-      List.mem_append, List.mem_cons] at hq
-  · rcases hq with hq | rfl | hq
-    · exact (hkeys q hq).imp_right fun ⟨q₀, hq₀, h⟩ =>
-        ⟨q₀, by simp [p, toList_mkNodeAt, hdir, hq₀], h⟩
-    · exact Or.inr ⟨(f.key, f.val), by simp [p, toList_mkNodeAt, hdir], hord.eq_refl _⟩
-    · exact Or.inr ⟨q, by simp [p, toList_mkNodeAt, hdir, hq], hord.eq_refl _⟩
-  · rcases hq with hq | rfl | hq
-    · exact Or.inr ⟨q, by simp [p, toList_mkNodeAt, hdir, hq], hord.eq_refl _⟩
-    · exact Or.inr ⟨(f.key, f.val), by simp [p, toList_mkNodeAt, hdir], hord.eq_refl _⟩
-    · exact (hkeys q hq).imp_right fun ⟨q₀, hq₀, h⟩ =>
-        ⟨q₀, by simp [p, toList_mkNodeAt, hdir, hq₀], h⟩
+      ∃ q ∈ hole.toList, eqE.eval OI (.cons p.1 (.cons q.1 .nil)) = true := by
+  intro p hp
+  have his : (newHole.get OI eqE ltE p.1).isSome := by
+    rw [Ordered.get_eq_mapLookup hord p.1 hnewOrd, isSome_mapLookup]
+    exact ⟨p, hp, hord.eq_refl p.1⟩
+  rw [hget p.1] at his
+  by_cases hpk : eqE.eval OI (.cons p.1 (.cons key .nil)) = true
+  · exact Or.inl hpk
+  · simp only [Bool.eq_false_iff.2 hpk, Bool.false_eq_true, ↓reduceIte] at his
+    cases hg : hole.get OI eqE ltE p.1 with
+    | none => simp [hg] at his
+    | some w₀ =>
+      obtain ⟨q, hq, heq⟩ := get_eq_some_mem OI eqE ltE p.1 hg
+      exact Or.inr ⟨q, hq, (hord.eq_symm _ _).trans heq⟩
 
 private theorem parent_height_bounds {α β : Type} (f : ZipperFrame α β)
     {hole newHole p' : MapAVL α β}
@@ -244,11 +248,7 @@ private theorem rebuildBalance_step_valid (hord : LawfulMapOrd OI eqE ltE)
       AVLTree.mkNodeAt f.right (f.key, f.val) hole f.sibling
     let p' : MapAVL (k.denote S) (v.denote S) :=
       AVLTree.balanceAt f.right (f.key, f.val) newHole f.sibling
-    Valid OI ltE p' ∧ p.cachedHeight ≤ p'.cachedHeight ∧ p'.cachedHeight ≤ p.cachedHeight + 1 ∧
-      ∀ q ∈ MapAVL.toList p',
-        eqE.eval OI (.cons q.1 (.cons key .nil)) = true ∨
-        ∃ q₀ ∈ MapAVL.toList p, eqE.eval OI (.cons q.1 (.cons q₀.1 .nil)) = true := by
-  have htl := rebuildBalance_step_toList hord.toLawfulMapEq f key hkeys
+    Valid OI ltE p' ∧ p.cachedHeight ≤ p'.cachedHeight ∧ p'.cachedHeight ≤ p.cachedHeight + 1 := by
   cases hdir : f.right
   · simp only [AVLTree.mkNodeAt, AVLTree.mkNode, hdir, Bool.false_eq_true, ↓reduceIte]
       at hpValid hlt
@@ -259,8 +259,7 @@ private theorem rebuildBalance_step_valid (hord : LawfulMapOrd OI eqE ltE)
       hpk_r (by omega) (by omega)
     have ⟨hpLo', hpHi'⟩ := parent_height_bounds f hhLo hhHi ⟨hl1, hl2⟩ hlo hhi heqH
     simp only [AVLTree.balanceAt, hdir, Bool.false_eq_true, ↓reduceIte] at hpLo' hpHi' ⊢
-    exact ⟨hv', hpLo', hpHi', by simpa only [AVLTree.balanceAt, hdir, Bool.false_eq_true,
-      ↓reduceIte] using htl⟩
+    exact ⟨hv', hpLo', hpHi'⟩
   · simp only [AVLTree.mkNodeAt, AVLTree.mkNode, hdir, ↓reduceIte] at hpValid hlt
     obtain ⟨⟨hol, _, hl_pk, hpk_r⟩, ⟨_, hcl, _⟩, ⟨hr1, hr2, hbl, _⟩⟩ := hpValid
     obtain ⟨hv', hlo, hhi, heqH⟩ := valid_and_height_balance hord f.key f.val ⟨hol, hcl, hbl⟩ hnewV
@@ -271,7 +270,7 @@ private theorem rebuildBalance_step_valid (hord : LawfulMapOrd OI eqE ltE)
       (p' := AVLTree.balance (f.key, f.val) f.sibling newHole)
       (by omega) (by omega) (fun h1 h2 => by rw [heqH h2 h1]; omega)
     simp only [AVLTree.balanceAt, hdir, ↓reduceIte] at hpLo' hpHi' ⊢
-    exact ⟨hv', hpLo', hpHi', by simpa only [AVLTree.balanceAt, hdir, ↓reduceIte] using htl⟩
+    exact ⟨hv', hpLo', hpHi'⟩
 
 private theorem rebuildBalance_step_get (hord : LawfulMapOrd OI eqE ltE)
     (f : ZipperFrame (k.denote S) (v.denote S)) (key : k.denote S) (val : v.denote S)
@@ -348,9 +347,6 @@ theorem rebuildBalance_spec (hord : LawfulMapOrd OI eqE ltE) {cap δ : ℕ}
     (hsz : newHole.numNodes = hole.numNodes + δ)
     (hhLo : hole.cachedHeight ≤ newHole.cachedHeight)
     (hhHi : newHole.cachedHeight ≤ hole.cachedHeight + 1)
-    (hkeys : ∀ p ∈ newHole.toList,
-      eqE.eval OI (.cons p.1 (.cons key .nil)) = true ∨
-      ∃ q ∈ hole.toList, eqE.eval OI (.cons p.1 (.cons q.1 .nil)) = true)
     (hget : ∀ x, newHole.get OI eqE ltE x =
       if eqE.eval OI (.cons x (.cons key .nil)) then some val else hole.get OI eqE ltE x)
     (hroom : (mapLookup OI eqE origRoot.toList key).isSome ∨ origRoot.numNodes < cap) :
@@ -369,10 +365,10 @@ theorem rebuildBalance_spec (hord : LawfulMapOrd OI eqE ltE) {cap δ : ℕ}
     simp [hroom]
   | cons f rest ih =>
     obtain ⟨hpValid, hlt, hz'⟩ := hz
-    obtain ⟨hv', hpLo, hpHi, hkeys'⟩ :=
-      rebuildBalance_step_valid hord f key hpValid hlt hnewV hhLo hhHi hkeys
+    obtain ⟨hv', hpLo, hpHi⟩ := rebuildBalance_step_valid hord f key hpValid hlt hnewV hhLo hhHi
+      (keys_of_get_update hord hnewV.1 hget)
     have hget' := rebuildBalance_step_get hord f key val hpValid.1 hlt hnewV.1 hv'.1 hget
-    refine ih hz' hv' ?_ hpLo hpHi hkeys' hget'
+    refine ih hz' hv' ?_ hpLo hpHi hget'
     rw [AVLTree.numNodes_balanceAt, AVLTree.numNodes_mkNodeAt, hsz]
     omega
 
@@ -464,13 +460,14 @@ private theorem mkNodeFieldsBank_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     {l rT : MapAVL (k.denote S) (v.denote S)} (x : Data 12)
     (hzero : x.regs 3 = 0) (hone : x.regs 4 = 1) (hfit0 : Fits w (x.regs 0))
     (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
-    (hlN : l.cachedHeight ≤ l.numNodes) (hrN : rT.cachedHeight ≤ rT.numNodes)
     (hl : MapRepAt BRep k v (x.regs 0) x.mem l (x.regs 7))
     (hr : MapRepAt BRep k v (x.regs 0) x.mem rT (x.regs 8)) :
     ∃ y, ExecWithin w mkNodeFieldsBank x y 25 ∧ y.mem = x.mem ∧
       y.regs 9 = 1 + max l.cachedHeight rT.cachedHeight ∧
       y.regs 10 = l.numNodes + 1 + rT.numNodes ∧
       ∀ j : Fin 12, j ≠ 2 → j ≠ 9 → j ≠ 10 → j ≠ 11 → y.regs j = x.regs j := by
+  have hlN := AVLTree.height_le_numNodes hl.heightConsistent
+  have hrN := AVLTree.height_le_numNodes hr.heightConsistent
   have hfitH : Fits w (1 + max l.cachedHeight rT.cachedHeight) := hfitSz.of_le (by omega)
   have hfitL1 : Fits w (l.numNodes + 1) := hfitSz.of_le (by omega)
   apply WP.exists_execWithin; dsimp only [mkNodeFieldsBank]
@@ -514,7 +511,6 @@ private theorem mkNodeBank_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     {k₀ : k.denote S} {v₀ : v.denote S} {l rT : MapAVL (k.denote S) (v.denote S)} (x : Data 12)
     (hpos : 1 ≤ x.regs 0) (hzero : x.regs 3 = 0) (hone : x.regs 4 = 1)
     (hfitHp : Fits w (x.regs 0 + 6)) (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
-    (hlN : l.cachedHeight ≤ l.numNodes) (hrN : rT.cachedHeight ≤ rT.numNodes)
     (hk : ValRep BRep (x.regs 0) x.mem k k₀ (x.regs 5))
     (hv : ValRep BRep (x.regs 0) x.mem v v₀ (x.regs 6))
     (hl : MapRepAt BRep k v (x.regs 0) x.mem l (x.regs 7))
@@ -524,7 +520,7 @@ private theorem mkNodeBank_execWithin {BRep : BaseRepr S w} {k v : Ty B}
       MapRepAt BRep k v (x.regs 0 + 6) y.mem (AVLTree.mkNode (k₀, v₀) l rT) (y.regs 1) := by
   have hfit0 : Fits w (x.regs 0) := hfitHp.of_le (by omega)
   apply WP.exists_execWithin; dsimp only [mkNodeBank]
-  apply WP.seq; wram_call (mkNodeFieldsBank_execWithin x hzero hone hfit0 hfitSz hlN hrN hl hr)
+  apply WP.seq; wram_call (mkNodeFieldsBank_execWithin x hzero hone hfit0 hfitSz hl hr)
     with x₄ ⟨hx₄m, hx₄9, hx₄10, hx₄r⟩
   have hx₄0 : x₄.regs 0 = x.regs 0 := hx₄r 0 (by decide) (by decide) (by decide) (by decide)
   have hx₄4 : x₄.regs 4 = 1 := (hx₄r 4 (by decide) (by decide) (by decide) (by decide)).trans hone
@@ -532,7 +528,6 @@ private theorem mkNodeBank_execWithin {BRep : BaseRepr S w} {k v : Ty B}
   have hx₄6 := hx₄r 6 (by decide) (by decide) (by decide) (by decide)
   have hx₄7 := hx₄r 7 (by decide) (by decide) (by decide) (by decide)
   have hx₄8 := hx₄r 8 (by decide) (by decide) (by decide) (by decide)
-  have hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1) := hfitSz.of_le (by omega)
   have halloc : ∃ y, ExecWithin w (allocWords 0 1 2 4 ![5, 6, 7, 8, 9, 10]) x₄ y 15 ∧
       y.regs 0 = x₄.regs 0 + 6 ∧
       PrefixFrame (x₄.regs 0) (x₄.regs 0) (y.regs 0) x₄.mem y.mem ∧
@@ -543,7 +538,7 @@ private theorem mkNodeBank_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     obtain ⟨y, hy, r⟩ := MapAVL.Rep.allocWords_node (BRep := BRep) (l := l) (rT := rT)
       0 1 2 4 5 6 7 8 9 10 x₄ (by omega) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      hx₄4 (hx₄0 ▸ hfitHp) hfitH hfitSz (by rw [hx₄9, Nat.add_comm]) hx₄10
+      hx₄4 (hx₄0 ▸ hfitHp) hfitSz (by rw [hx₄9, Nat.add_comm]) hx₄10
       (by simpa only [hx₄0, hx₄m, hx₄5] using hk)
       (by simpa only [hx₄0, hx₄m, hx₄6] using hv)
       (by simpa only [hx₄0, hx₄m, hx₄7] using hl)
@@ -560,7 +555,6 @@ private theorem mkNodeCode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
       kReg, vReg, lReg, rReg, balDiff, balS1, balS2]).Nodup)
     (hpos : 1 ≤ x.regs 0) (hzero : x.regs 2 = 0) (hone : x.regs 3 = 1)
     (hfitHp : Fits w (x.regs 0 + 6)) (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
-    (hlN : l.cachedHeight ≤ l.numNodes) (hrN : rT.cachedHeight ≤ rT.numNodes)
     (hk : ValRep BRep (x.regs 0) x.mem k k₀ (x.regs kReg))
     (hv : ValRep BRep (x.regs 0) x.mem v v₀ (x.regs vReg))
     (hl : MapRepAt BRep k v (x.regs 0) x.mem l (x.regs lReg))
@@ -575,7 +569,7 @@ private theorem mkNodeCode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     ![balHp, dst, balCur, balZero, balOne, kReg, vReg, lReg, rReg, balDiff, balS1, balS2]
   have hinj : Function.Injective f := List.nodup_ofFn.1 hnd
   obtain ⟨y, hy, hyhp, hext, hrep⟩ := mkNodeBank_execWithin (x.comap f) hpos hzero hone hfitHp
-    hfitSz hlN hrN hk hv hl hr
+    hfitSz hk hv hl hr
   change y.regs 0 = x.regs 0 + 6 at hyhp
   change PrefixFrame (x.regs 0) (x.regs 0) (x.regs 0 + 6) x.mem y.mem at hext
   change MapRepAt BRep k v (x.regs 0 + 6) y.mem (AVLTree.mkNode (k₀, v₀) l rT) (y.regs 1) at hrep
@@ -668,10 +662,6 @@ private structure HeavyChildCtx (BRep : BaseRepr S w) {k v : Ty B} (right : Bool
     (x : Data 24) (k₀ ck : k.denote S) (v₀ cv : v.denote S) (chh : ℕ)
     (l rT cl cr : MapAVL (k.denote S) (v.denote S)) : Prop where
   root : BalanceRootCtx BRep k v x k₀ v₀ l rT
-  hlHC : l.HeightConsistent
-  hrHC : rT.HeightConsistent
-  hclHC : cl.HeightConsistent
-  hcrHC : cr.HeightConsistent
   hch : (if right then rT else l) =
     AVLTree.nodeSide right (ck, cv) chh (if right then cr else cl) (if right then cl else cr)
   heavy : (if right then l else rT).cachedHeight + 1 < chh
@@ -708,10 +698,9 @@ private theorem loadMapNode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
 
 private theorem rep_nodeSide_of_height_pos {BRep : BaseRepr S w} {k v : Ty B}
     {hpVal ptr : ℕ} {mem : ℕ → ℕ} {t : MapAVL (k.denote S) (v.denote S)}
-    (side : Bool) (htHC : t.HeightConsistent) (htPos : 0 < t.cachedHeight)
+    (side : Bool) (htPos : 0 < t.cachedHeight)
     (hrep : MapRepAt BRep k v hpVal mem t ptr) :
     ∃ a b h outer inner, t = AVLTree.nodeSide side (a, b) h outer inner ∧
-      outer.HeightConsistent ∧ inner.HeightConsistent ∧
       MapRepAt BRep k v hpVal mem
         (.node (a, b) h (if side then inner else outer) (if side then outer else inner))
         ptr := by
@@ -720,41 +709,23 @@ private theorem rep_nodeSide_of_height_pos {BRep : BaseRepr S w} {k v : Ty B}
   | node ab h l r =>
     rcases ab with ⟨a, b⟩
     cases side
-    · exact ⟨a, b, h, l, r, rfl, htHC.2.1, htHC.2.2, hrep⟩
-    · exact ⟨a, b, h, r, l, rfl, htHC.2.2, htHC.2.1, hrep⟩
+    · exact ⟨a, b, h, l, r, rfl, hrep⟩
+    · exact ⟨a, b, h, r, l, rfl, hrep⟩
 
 private theorem doubleChildren_bounds {BRep : BaseRepr S w} {k v : Ty B} {right : Bool}
     {x : Data 24} {k₀ ck gk : k.denote S} {v₀ cv gv : v.denote S} {chh gh : ℕ}
     {l rT cl cr outerG innerG : MapAVL (k.denote S) (v.denote S)}
     (hctx : HeavyChildCtx BRep right x k₀ ck v₀ cv chh l rT cl cr)
-    (hgc : (if right then cl else cr) = AVLTree.nodeSide (!right) (gk, gv) gh outerG innerG)
-    (houG : outerG.HeightConsistent) (hinG : innerG.HeightConsistent) :
+    (hgc : (if right then cl else cr) = AVLTree.nodeSide (!right) (gk, gv) gh outerG innerG) :
     let gl := if right then outerG else innerG
     let gr := if right then innerG else outerG
     let lNew := AVLTree.mkNode (if right then k₀ else ck, if right then v₀ else cv)
       (if right then l else cl) gl
     let rNew := AVLTree.mkNode (if right then ck else k₀, if right then cv else v₀)
       gr (if right then cr else rT)
-    (if right then l else cl).cachedHeight ≤ (if right then l else cl).numNodes ∧
-      (if right then cr else rT).cachedHeight ≤ (if right then cr else rT).numNodes ∧
-      gl.cachedHeight ≤ gl.numNodes ∧ gr.cachedHeight ≤ gr.numNodes ∧
-      lNew.cachedHeight ≤ lNew.numNodes ∧ rNew.cachedHeight ≤ rNew.numNodes ∧
-      Fits w (lNew.numNodes + 1 + rNew.numNodes) ∧
+    Fits w (lNew.numNodes + 1 + rNew.numNodes) ∧
       Fits w ((if right then l else cl).numNodes + 1 + gl.numNodes) ∧
       Fits w (gr.numNodes + 1 + (if right then cr else rT).numNodes) := by
-  dsimp only
-  have hleftN := AVLTree.height_le_numNodes (t := if right then l else cl)
-    (by cases right <;> [exact hctx.hclHC; exact hctx.hlHC])
-  have hrightN := AVLTree.height_le_numNodes (t := if right then cr else rT)
-    (by cases right <;> [exact hctx.hrHC; exact hctx.hcrHC])
-  have hglN := AVLTree.height_le_numNodes (t := if right then outerG else innerG)
-    (by cases right <;> [exact hinG; exact houG])
-  have hgrN := AVLTree.height_le_numNodes (t := if right then innerG else outerG)
-    (by cases right <;> [exact houG; exact hinG])
-  have hlNew := AVLTree.cachedHeight_mkNode_le_numNodes
-    (a := (if right then k₀ else ck, if right then v₀ else cv)) hleftN hglN
-  have hrNew := AVLTree.cachedHeight_mkNode_le_numNodes
-    (a := (if right then ck else k₀, if right then cv else v₀)) hgrN hrightN
   have hszEq : (AVLTree.mkNode (if right then k₀ else ck, if right then v₀ else cv)
         (if right then l else cl) (if right then outerG else innerG)).numNodes + 1 +
       (AVLTree.mkNode (if right then ck else k₀, if right then cv else v₀)
@@ -764,7 +735,7 @@ private theorem doubleChildren_bounds {BRep : BaseRepr S w} {k v : Ty B} {right 
     cases right <;> simp only [Bool.false_eq_true, ↓reduceIte] at hch' hgc' ⊢ <;>
       rw [hch', hgc'] <;> simp only [AVLTree.numNodes_mkNode, AVLTree.numNodes_nodeSide] <;> omega
   have hfitNew : Fits w _ := hszEq ▸ hctx.root.fitSz
-  exact ⟨hleftN, hrightN, hglN, hgrN, hlNew, hrNew, hfitNew,
+  exact ⟨hfitNew,
     hfitNew.of_le (by simp only [AVLTree.numNodes_mkNode]; omega),
     hfitNew.of_le (by simp only [AVLTree.numNodes_mkNode]; omega)⟩
 
@@ -785,8 +756,6 @@ private theorem doubleChildrenCore {BRep : BaseRepr S w} {k v : Ty B}
     (hfitHp : Fits w (x.regs 0 + 18))
     (hfitL : Fits w (l₁.numNodes + 1 + gL.numNodes))
     (hfitR : Fits w (gR.numNodes + 1 + r₂.numNodes))
-    (hl₁N : l₁.cachedHeight ≤ l₁.numNodes) (hr₂N : r₂.cachedHeight ≤ r₂.numNodes)
-    (hgLN : gL.cachedHeight ≤ gL.numNodes) (hgRN : gR.cachedHeight ≤ gR.numNodes)
     (hk₁ : ValRep BRep (x.regs 0) x.mem k k₁ (x.regs k₁Reg))
     (hv₁ : ValRep BRep (x.regs 0) x.mem v v₁ (x.regs v₁Reg))
     (hl₁ : MapRepAt BRep k v (x.regs 0) x.mem l₁ (x.regs l₁Reg))
@@ -827,7 +796,7 @@ private theorem doubleChildrenCore {BRep : BaseRepr S w} {k v : Ty B}
   apply WP.seq
   wram_call (mkNodeCode_execWithin (BRep := BRep) (k₀ := k₁) (v₀ := v₁) (l := l₁) (rT := gL)
     balTmpL k₁Reg v₁Reg l₁Reg balGL y₁ hnd₁ (by omega) hz₁ ho₁
-    (hy₁0 ▸ hfitHp.of_le (by omega)) hfitL hl₁N hgLN hk₁' hv₁' hl₁' (hy₁0 ▸ hm₁ ▸ hgl))
+    (hy₁0 ▸ hfitHp.of_le (by omega)) hfitL hk₁' hv₁' hl₁' (hy₁0 ▸ hm₁ ▸ hgl))
     with y₂ ⟨hy₂, hext₂, hrep₂, hfr₂⟩
   have hy₂0 : y₂.regs 0 = x.regs 0 + 6 := by omega
   have hz₂ : y₂.regs balZero = 0 :=
@@ -849,7 +818,7 @@ private theorem doubleChildrenCore {BRep : BaseRepr S w} {k v : Ty B}
     wram_simp [hy₂, hfr₂]
     exact hgr.frame (hy₁0 ▸ hext₁₂)
   wram_call (mkNodeCode_execWithin (BRep := BRep) (k₀ := k₂) (v₀ := v₂) (l := gR) (rT := r₂)
-    balTmpR k₂Reg v₂Reg balGR r₂Reg y₂ hnd₂ hpos₂ hz₂ ho₂ hfit₂ hfitR hgRN hr₂N
+    balTmpR k₂Reg v₂Reg balGR r₂Reg y₂ hnd₂ hpos₂ hz₂ ho₂ hfit₂ hfitR
     hk₂' hv₂' hgr₂ hr₂') with y₃ ⟨hy₃, hext₃, hrep₃, hfr₃⟩
   have h12 : ∀ n, n + 6 + 6 = n + 12 := fun n => by omega
   have hext₁₃ : PrefixFrame (x.regs 0) (x.regs 0) (x.regs 0 + 12) x.mem y₃.mem :=
@@ -865,7 +834,6 @@ private theorem balanceDoubleChildren_execWithin {BRep : BaseRepr S w} {k v : Ty
     {l rT cl cr outerG innerG : MapAVL (k.denote S) (v.denote S)} {right : Bool}
     {x : Data 24} (hctx : HeavyChildCtx BRep right x k₀ ck v₀ cv chh l rT cl cr)
     (hgc : (if right then cl else cr) = AVLTree.nodeSide (!right) (gk, gv) gh outerG innerG)
-    (houG : outerG.HeightConsistent) (hinG : innerG.HeightConsistent)
     (hgcRep : MapRepAt BRep k v (x.regs 0) x.mem
       (.node (gk, gv) gh (if right then outerG else innerG) (if right then innerG else outerG))
       (x.regs (if right then balCL else balCR))) :
@@ -882,18 +850,15 @@ private theorem balanceDoubleChildren_execWithin {BRep : BaseRepr S w} {k v : Ty
       MapRepAt BRep k v (x.regs 0 + 12) y.mem lNew (y.regs balTmpL) ∧
       MapRepAt BRep k v (x.regs 0 + 12) y.mem rNew (y.regs balTmpR) ∧
       y.regs balZero = 0 ∧ y.regs balOne = 1 := by
-  obtain ⟨hleftN, hrightN, hglN, hgrN, _, _, _, hfitL, hfitR⟩ :=
-    doubleChildren_bounds hctx hgc houG hinG
+  obtain ⟨_, hfitL, hfitR⟩ := doubleChildren_bounds hctx hgc
   cases right
   · exact doubleChildrenCore balCR balCK balCV balCL balK balV balR x
       (by decide) (by decide) (by decide) (by decide)
-      hctx.root.pos hctx.root.zero hctx.root.one hctx.root.fitHp
-      hfitL hfitR hleftN hrightN hglN hgrN
+      hctx.root.pos hctx.root.zero hctx.root.one hctx.root.fitHp hfitL hfitR
       hctx.hck hctx.hcv hctx.hcl hctx.root.hk hctx.root.hv hctx.root.hr hgcRep
   · exact doubleChildrenCore balCL balK balV balL balCK balCV balCR x
       (by decide) (by decide) (by decide) (by decide)
-      hctx.root.pos hctx.root.zero hctx.root.one hctx.root.fitHp
-      hfitL hfitR hleftN hrightN hglN hgrN
+      hctx.root.pos hctx.root.zero hctx.root.one hctx.root.fitHp hfitL hfitR
       hctx.root.hk hctx.root.hv hctx.root.hl hctx.hck hctx.hcv hctx.hcr hgcRep
 
 private theorem balanceDouble_execWithin {BRep : BaseRepr S w} {k v : Ty B}
@@ -904,20 +869,19 @@ private theorem balanceDouble_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     ∃ y, ExecWithin w (balanceDoubleCode right) x y 132 ∧ y.regs 0 ≤ x.regs 0 + 18 ∧
       PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
       MapRepAt BRep k v (y.regs 0) y.mem (AVLTree.balance (k₀, v₀) l rT) (y.regs 1) := by
-  obtain ⟨gk, gv, gh, outerG, innerG, hgc, houG, hinG, hgcRep⟩ :=
+  obtain ⟨gk, gv, gh, outerG, innerG, hgc, hgcRep⟩ :=
     rep_nodeSide_of_height_pos (!right) (t := if right then cl else cr)
       (ptr := x.regs (if right then balCL else balCR))
-      (by cases right <;> [exact hctx.hcrHC; exact hctx.hclHC]) (by omega)
-      (by cases right <;> [exact hctx.hcr; exact hctx.hcl])
+      (by omega) (by cases right <;> [exact hctx.hcr; exact hctx.hcl])
   have hgcRep' : MapRepAt BRep k v (x.regs 0) x.mem
       (.node (gk, gv) gh (if right then outerG else innerG) (if right then innerG else outerG))
       (x.regs (if right then balCL else balCR)) := by
     cases right <;> exact hgcRep
-  obtain ⟨_, _, _, _, hlNew, hrNew, hfitNew, _, _⟩ := doubleChildren_bounds hctx hgc houG hinG
+  obtain ⟨hfitNew, _, _⟩ := doubleChildren_bounds hctx hgc
   apply WP.exists_execWithin
   dsimp only [balanceDoubleCode]
   apply WP.seq
-  wram_call (balanceDoubleChildren_execWithin hctx hgc houG hinG hgcRep')
+  wram_call (balanceDoubleChildren_execWithin hctx hgc hgcRep')
     with y₁ ⟨hy₁0, hext₁, hgk₁, hgv₁, hl₁, hr₁, hzero₁, hone₁⟩
   wram_call (mkNodeCode_execWithin (BRep := BRep) (k₀ := gk) (v₀ := gv)
     (l := AVLTree.mkNode (if right then k₀ else ck, if right then v₀ else cv)
@@ -925,7 +889,7 @@ private theorem balanceDouble_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     (rT := AVLTree.mkNode (if right then ck else k₀, if right then cv else v₀)
       (if right then innerG else outerG) (if right then cr else rT))
     balDst balGK balGV balTmpL balTmpR y₁ (by decide)
-    (by omega) hzero₁ hone₁ (hctx.root.fitHp.of_le (by omega)) hfitNew hlNew hrNew
+    (by omega) hzero₁ hone₁ (hctx.root.fitHp.of_le (by omega)) hfitNew
     (hy₁0.symm ▸ hgk₁) (hy₁0.symm ▸ hgv₁) (hy₁0.symm ▸ hl₁) (hy₁0.symm ▸ hr₁))
     with y₂ ⟨hy₂0, hext₂, hrep₂, -⟩
   have hbal : AVLTree.balance (k₀, v₀) l rT = AVLTree.mkNode (gk, gv)
@@ -964,18 +928,8 @@ private theorem singleRotate_bounds {BRep : BaseRepr S w} {k v : Ty B} {right : 
     let l₁ := if right then l else cr
     let r₁ := if right then cl else rT
     let mid := AVLTree.mkNode (k₀, v₀) l₁ r₁
-    l₁.cachedHeight ≤ l₁.numNodes ∧ r₁.cachedHeight ≤ r₁.numNodes ∧
-      mid.cachedHeight ≤ mid.numNodes ∧
-      cl.cachedHeight ≤ cl.numNodes ∧ cr.cachedHeight ≤ cr.numNodes ∧
-      Fits w ((if right then mid else cl).numNodes + 1 + (if right then cr else mid).numNodes) ∧
+    Fits w ((if right then mid else cl).numNodes + 1 + (if right then cr else mid).numNodes) ∧
       Fits w (l₁.numNodes + 1 + r₁.numNodes) := by
-  have ⟨hl₁N, hr₁N⟩ :
-      (if right then l else cr).cachedHeight ≤ (if right then l else cr).numNodes ∧
-      (if right then cl else rT).cachedHeight ≤ (if right then cl else rT).numNodes := by
-    cases right
-    · exact ⟨AVLTree.height_le_numNodes hctx.hcrHC, AVLTree.height_le_numNodes hctx.hrHC⟩
-    · exact ⟨AVLTree.height_le_numNodes hctx.hlHC, AVLTree.height_le_numNodes hctx.hclHC⟩
-  have hmidN := AVLTree.cachedHeight_mkNode_le_numNodes (a := (k₀, v₀)) hl₁N hr₁N
   have hszEq : (if right then AVLTree.mkNode (k₀, v₀) (if right then l else cr)
         (if right then cl else rT) else cl).numNodes + 1 +
       (if right then cr else AVLTree.mkNode (k₀, v₀) (if right then l else cr)
@@ -985,8 +939,7 @@ private theorem singleRotate_bounds {BRep : BaseRepr S w} {k v : Ty B} {right : 
     cases right <;> simp only [Bool.false_eq_true, ↓reduceIte] at hch' ⊢ <;>
       rw [hch'] <;> simp only [AVLTree.numNodes_mkNode, AVLTree.numNodes_nodeSide] <;> omega
   have hfitRes : Fits w _ := hszEq ▸ hctx.root.fitSz
-  exact ⟨hl₁N, hr₁N, hmidN, AVLTree.height_le_numNodes hctx.hclHC,
-    AVLTree.height_le_numNodes hctx.hcrHC, hfitRes,
+  exact ⟨hfitRes,
     hfitRes.of_le (by cases right <;> simp only [Bool.false_eq_true, ↓reduceIte,
       AVLTree.numNodes_mkNode] <;> omega)⟩
 
@@ -1028,7 +981,7 @@ private theorem balanceSingle_execWithin {BRep : BaseRepr S w} {k v : Ty B}
   let l₁ := if right then l else cr
   let r₁ := if right then cl else rT
   let mid := AVLTree.mkNode (k₀, v₀) l₁ r₁
-  obtain ⟨hl₁N, hr₁N, hmidN, hclN, hcrN, hfitRes, hfitMid⟩ := singleRotate_bounds hctx
+  obtain ⟨hfitRes, hfitMid⟩ := singleRotate_bounds hctx
   have hpos₀ := hctx.root.pos
   have hfitMid' : Fits w (x.regs 0 + 6) := hctx.root.fitHp.of_le (by omega)
   apply WP.exists_execWithin
@@ -1038,7 +991,7 @@ private theorem balanceSingle_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     (l := l₁) (rT := r₁) (if right then balTmpL else balTmpR) balK balV
     (if right then balL else balCR) (if right then balCL else balR) x
     (by cases right <;> decide) hpos₀ hctx.root.zero hctx.root.one
-    hfitMid' hfitMid hl₁N hr₁N hctx.root.hk hctx.root.hv ?_ ?_)
+    hfitMid' hfitMid hctx.root.hk hctx.root.hv ?_ ?_)
     with v₄ ⟨hy₄, hext₄, hrep₄, hfr₄⟩
   · have hpos₄ : 1 ≤ v₄.regs 0 := by omega
     have hz₄ : v₄.regs balZero = 0 :=
@@ -1059,7 +1012,7 @@ private theorem balanceSingle_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     wram_call (mkNodeCode_execWithin (BRep := BRep) (k₀ := ck) (v₀ := cv)
       (l := if right then mid else cl) (rT := if right then cr else mid)
       balDst balCK balCV (if right then balTmpL else balCL) (if right then balCR else balTmpR) v₄
-      (by cases right <;> decide) hpos₄ hz₄ ho₄ hfit₄ hfitRes ?_ ?_
+      (by cases right <;> decide) hpos₄ hz₄ ho₄ hfit₄ hfitRes
       (hval₄ hctx.hck (.inl rfl)) (hval₄ hctx.hcv (.inr rfl)) ?_ ?_)
       with v₅ ⟨hy₅, hext₅, hrep₅, -⟩
     · have hbal := balanceSingle_tree (k₀, v₀) hctx.hch hctx.heavy hnotlt
@@ -1067,8 +1020,6 @@ private theorem balanceSingle_execWithin {BRep : BaseRepr S w} {k v : Ty B}
       have hext₄₅ : PrefixFrame (x.regs 0) (x.regs 0) (x.regs 0 + 12) x.mem v₅.mem :=
         hext₄.trans_frontier (by simpa only [hy₄, hv₅0] using hext₅)
       exact ⟨by omega, by omega, hv₅0 ▸ hext₄₅, by simpa only [hy₅, hy₄, hbal] using hrep₅⟩
-    · cases right <;> [exact hclN; exact hmidN]
-    · cases right <;> [exact hmidN; exact hcrN]
     · cases right <;> [(wram_simp [hy₄, hfr₄]; exact hctx.hcl.frame hext₄);
         (wram_simp [hy₄]; exact hrep₄)]
     · cases right <;> [(wram_simp [hy₄]; exact hrep₄);
@@ -1113,8 +1064,6 @@ private theorem mkHeavyChildCtx {BRep : BaseRepr S w} {k v : Ty B} {right : Bool
       x₁.regs j = x.regs j)
     (hm₂ : x₂.mem = x₁.mem) (hfr₂ : ∀ j, j ≠ balHL → j ≠ balCur → x₂.regs j = x₁.regs j)
     (hm₃ : x₃.mem = x₂.mem) (hfr₃ : ∀ j, j ≠ balHR → j ≠ balCur → x₃.regs j = x₂.regs j)
-    (hlHC : l.HeightConsistent) (hrHC : rT.HeightConsistent)
-    (hclHC : cl.HeightConsistent) (hcrHC : cr.HeightConsistent)
     (hch : (if right then rT else l) = AVLTree.nodeSide right (ck, cv) chh
       (if right then cr else cl) (if right then cl else cr))
     (heavy : (if right then l else rT).cachedHeight + 1 < chh)
@@ -1134,7 +1083,7 @@ private theorem mkHeavyChildCtx {BRep : BaseRepr S w} {k v : Ty B} {right : Bool
           (hfr₁ j (fin_ne_of_gt7 (by decide) hj) (fin_ne_of_gt7 (by decide) hj)
             (fin_ne_of_gt7 (by decide) hj) (fin_ne_of_gt7 (by decide) hj)
             (fin_ne_of_gt7 (by decide) hj))),
-    hlHC, hrHC, hclHC, hcrHC, hch, heavy, ?_, ?_, ?_, ?_⟩
+    hch, heavy, ?_, ?_, ?_, ?_⟩
   · wram_simp [hx₃0, hm, hfr₃, hfr₂]; exact hck
   · wram_simp [hx₃0, hm, hfr₃, hfr₂]; exact hcv
   · wram_simp [hx₃0, hm, hfr₃, hfr₂]; exact hcl
@@ -1143,11 +1092,9 @@ private theorem mkHeavyChildCtx {BRep : BaseRepr S w} {k v : Ty B} {right : Bool
 private theorem heavyChild_unpack {BRep : BaseRepr S w} {k v : Ty B}
     {k₀ : k.denote S} {v₀ : v.denote S} {l rT : MapAVL (k.denote S) (v.denote S)}
     (right : Bool) (x : Data 24) (hctx : BalanceRootCtx BRep k v x k₀ v₀ l rT)
-    (hlHC : l.HeightConsistent) (hrHC : rT.HeightConsistent)
     (hheavy : (if right then l else rT).cachedHeight + 1 <
       (if right then rT else l).cachedHeight) :
     ∃ (ck : k.denote S) (cv : v.denote S) (chh : ℕ) (cl cr : MapAVL (k.denote S) (v.denote S)),
-      cl.HeightConsistent ∧ cr.HeightConsistent ∧
       (if right then rT else l) = AVLTree.nodeSide right (ck, cv) chh
         (if right then cr else cl) (if right then cl else cr) ∧
       (if right then l else rT).cachedHeight + 1 < chh ∧
@@ -1155,13 +1102,11 @@ private theorem heavyChild_unpack {BRep : BaseRepr S w} {k v : Ty B}
       MapRepAt BRep k v (x.regs 0) x.mem (.node (ck, cv) chh cl cr)
         (x.regs (if right then balR else balL)) := by
   have hfit0 : Fits w (x.regs 0) := hctx.fitHp.of_le (by omega)
-  have hchHC : (if right then rT else l).HeightConsistent := by
-    cases right <;> [exact hlHC; exact hrHC]
   have hchRep0 : MapRepAt BRep k v (x.regs 0) x.mem (if right then rT else l)
       (x.regs (if right then balR else balL)) := by
     cases right <;> [exact hctx.hl; exact hctx.hr]
-  obtain ⟨ck, cv, chh, outer, inner, hch0, houHC, hinHC, hchRep⟩ :=
-    rep_nodeSide_of_height_pos right hchHC (by omega) hchRep0
+  obtain ⟨ck, cv, chh, outer, inner, hch0, hchRep⟩ :=
+    rep_nodeSide_of_height_pos right (by omega) hchRep0
   let cl := if right then inner else outer; let cr := if right then outer else inner
   have hch : (if right then rT else l) = AVLTree.nodeSide right (ck, cv) chh
       (if right then cr else cl) (if right then cl else cr) := by
@@ -1170,22 +1115,20 @@ private theorem heavyChild_unpack {BRep : BaseRepr S w} {k v : Ty B}
     rw [hch, AVLTree.cachedHeight_nodeSide] at hheavy; exact hheavy
   have hchBound : Fits w (x.regs (if right then balR else balL) + 3) := by
     cases hchRep; exact hfit0.of_le (by omega)
-  refine ⟨ck, cv, chh, cl, cr, by cases right <;> [exact houHC; exact hinHC],
-    by cases right <;> [exact hinHC; exact houHC], hch, hheavy', hchBound, ?_⟩
+  refine ⟨ck, cv, chh, cl, cr, hch, hheavy', hchBound, ?_⟩
   cases right <;> exact hchRep
 
 private theorem balanceHeavy_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     {k₀ : k.denote S} {v₀ : v.denote S} {l rT : MapAVL (k.denote S) (v.denote S)}
     (right : Bool) (x : Data 24) (hctx : BalanceRootCtx BRep k v x k₀ v₀ l rT)
-    (hlHC : l.HeightConsistent) (hrHC : rT.HeightConsistent)
     (hheavy : (if right then l else rT).cachedHeight + 1 <
       (if right then rT else l).cachedHeight) :
     ∃ y, ExecWithin w (balanceHeavyCode right) x y 152 ∧ y.regs 0 ≤ x.regs 0 + 18 ∧
       PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
       MapRepAt BRep k v (y.regs 0) y.mem (AVLTree.balance (k₀, v₀) l rT) (y.regs 1) := by
   have hfit0 : Fits w (x.regs 0) := hctx.fitHp.of_le (by omega)
-  obtain ⟨ck, cv, chh, cl, cr, hclHC, hcrHC, hch, hheavy', hchBound, hchRep⟩ :=
-    heavyChild_unpack right x hctx hlHC hrHC hheavy
+  obtain ⟨ck, cv, chh, cl, cr, hch, hheavy', hchBound, hchRep⟩ :=
+    heavyChild_unpack right x hctx hheavy
   apply WP.exists_execWithin
   dsimp only [balanceHeavyCode]
   apply WP.seq
@@ -1215,17 +1158,14 @@ private theorem balanceHeavy_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     balHR balCR balCur balZero y₂ (by decide) hz₂ hfit0 hcr') with y₃ ⟨hhR, hm₃, hfr₃⟩
   have hy₃0 : y₃.regs 0 = x.regs 0 := (hfr₃ 0 (by decide) (by decide)).trans hy₂0
   have hmem₃ : y₃.mem = x.mem := hm₃.trans (hm₂.trans hm₁)
+  have hheavyCtx := mkHeavyChildCtx hctx hm₁ hfr₁ hm₂ hfr₂ hm₃ hfr₃ hch hheavy' hck hcv hcl hcr
   wram_exec * [hhL, hhR, hfr₃, hfr₂, hfr₁]
-  · wram_call (balanceDouble_execWithin (right := right)
-      (mkHeavyChildCtx hctx hm₁ hfr₁ hm₂ hfr₂ hm₃ hfr₃ hlHC hrHC hclHC hcrHC hch hheavy'
-        hck hcv hcl hcr)
+  · wram_call (balanceDouble_execWithin (right := right) hheavyCtx
       (by revert hc; cases right <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         wram_simp [hhL, hhR, hfr₃, hfr₂] <;> exact id))
       with v₄ ⟨hsp, hext, hrep⟩
     exact ⟨by omega, hy₃0 ▸ hsp, hy₃0 ▸ hmem₃ ▸ hext, hrep⟩
-  · wram_call (balanceSingle_execWithin (right := right)
-      (mkHeavyChildCtx hctx hm₁ hfr₁ hm₂ hfr₂ hm₃ hfr₃ hlHC hrHC hclHC hcrHC hch hheavy'
-        hck hcv hcl hcr)
+  · wram_call (balanceSingle_execWithin (right := right) hheavyCtx
       (by revert hc; cases right <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         wram_simp [hhL, hhR, hfr₃, hfr₂] <;> exact id))
       with v₄ ⟨hsp, hext, hrep⟩
@@ -1247,10 +1187,8 @@ theorem balanceCode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
       PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
       MapAVL.Rep w (y.regs 0) y.mem (ValRep BRep (y.regs 0) y.mem k)
         (ValRep BRep (y.regs 0) y.mem v) (AVLTree.balance (k₀, v₀) l rT) (y.regs 1) := by
-  have hlHC := hl.heightConsistent
-  have hrHC := hr.heightConsistent
-  have hlN := AVLTree.height_le_numNodes hlHC
-  have hrN := AVLTree.height_le_numNodes hrHC
+  have hlN := AVLTree.height_le_numNodes hl.heightConsistent
+  have hrN := AVLTree.height_le_numNodes hr.heightConsistent
   have hfit0 : Fits w (x.regs 0) := hfitHp.of_le (by omega)
   have hroot : BalanceRootCtx BRep k v x k₀ v₀ l rT :=
     ⟨hpos, hzero, hone, hfitHp, hfitSz, hk, hv, hl, hr⟩
@@ -1274,12 +1212,12 @@ theorem balanceCode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
     (hfr₂ 3 (by decide) (by decide)).trans ((hfr₁ 3 (by decide) (by decide)).trans hone)
   wram_exec * [hhL, hhR, ho₂, hfr₁, hfr₂]
   · wram_call (balanceHeavy_execWithin false _
-      (hroot.of_diff hm₁ hfr₁ hm₂ hfr₂ rfl fun j hj => Function.update_of_ne hj _ _) hlHC hrHC
-      hc) with v₃ ⟨hsp, hext, hrep⟩
+      (hroot.of_diff hm₁ hfr₁ hm₂ hfr₂ rfl fun j hj => Function.update_of_ne hj _ _) hc)
+      with v₃ ⟨hsp, hext, hrep⟩
     exact ⟨by omega, hv₂0 ▸ hsp, hv₂0 ▸ (hm₂.trans hm₁) ▸ hext, hrep⟩
   · wram_call (balanceHeavy_execWithin true _
       (hroot.of_diff hm₁ hfr₁ hm₂ hfr₂ rfl fun j hj =>
-        (Function.update_of_ne hj _ _).trans (Function.update_of_ne hj _ _)) hlHC hrHC hc)
+        (Function.update_of_ne hj _ _).trans (Function.update_of_ne hj _ _)) hc)
       with v₃ ⟨hsp, hext, hrep⟩
     exact ⟨by omega, hv₂0 ▸ hsp, hv₂0 ▸ (hm₂.trans hm₁) ▸ hext, hrep⟩
   · have hm₃ := hm₂.trans hm₁
@@ -1292,12 +1230,9 @@ theorem balanceCode_execWithin {BRep : BaseRepr S w} {k v : Ty B}
         (l.cachedHeight + 1)).regs 0) = x.regs 0 := by
       simpa only [Data.set_regs, Function.update_of_ne (by decide : (0 : Fin 24) ≠ balDiff)]
         using hv₂0
-    have hfit₃ : Fits w ((((v₂.set balDiff (rT.cachedHeight + 1)).set balDiff
-        (l.cachedHeight + 1)).regs 0) + 6) :=
-      hx₃0.symm ▸ (hfitHp.of_le (by omega) : Fits w (x.regs 0 + 6))
     wram_call (mkNodeCode_execWithin (BRep := BRep) (k₀ := k₀) (v₀ := v₀) (l := l) (rT := rT)
-      balDst balK balV balL balR _ hnd hx₃.pos hx₃.zero hx₃.one hfit₃
-      hx₃.fitSz hlN hrN hx₃.hk hx₃.hv hx₃.hl hx₃.hr) with v₃ ⟨hy0, hext, hrep, -⟩
+      balDst balK balV balL balR _ hnd hx₃.pos hx₃.zero hx₃.one (hx₃.fitHp.of_le (by omega))
+      hx₃.fitSz hx₃.hk hx₃.hv hx₃.hl hx₃.hr) with v₃ ⟨hy0, hext, hrep, -⟩
     have hbal : AVLTree.balance (k₀, v₀) l rT = AVLTree.mkNode (k₀, v₀) l rT :=
       AVLTree.balanceAt_balanced false (k₀, v₀) l rT
         ‹¬rT.cachedHeight + 1 < l.cachedHeight› ‹¬l.cachedHeight + 1 < rT.cachedHeight›

@@ -74,9 +74,9 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   `allocCons_not_readsWidth`, `allocCons_isRandFree`, `ValRep.allocCons_execWithin`,
   `ValRep.load_head`, `ValRep.load_tail`: certified `O(1)` Word-RAM constructors and destructors
   for every algebraic and list type.
-- `MapTreeRep.allocWords_node`, `MapTreeRep.height_execWithin`, `MapTreeRep.size_execWithin`,
-  `ValRep.mapSize_execWithin`: certified `O(1)` 6-word map-node allocation and cached height/size
-  reads (`≤ 5` instructions).
+- `MapAVL.Rep.allocWords_node`, `MapTreeRep.allocWords_node`, `MapTreeRep.height_execWithin`,
+  `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`: certified `O(1)` 6-word map-node
+  allocation and cached height/size reads (`≤ 5` instructions).
 -/
 
 public section
@@ -839,7 +839,6 @@ theorem MapAVL.Rep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
     (hr_cur : rReg ≠ cursor) (hh_cur : hReg ≠ cursor) (hsz_cur : szReg ≠ cursor)
     (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
     (hone : x.regs one = 1) (hfitHp : Fits w (x.regs hp + 6))
-    (hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1))
     (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
     (hhReg : x.regs hReg = max l.cachedHeight rT.cachedHeight + 1)
     (hszReg : x.regs szReg = l.numNodes + 1 + rT.numNodes)
@@ -869,6 +868,9 @@ theorem MapAVL.Rep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
     · exact hcell 3
     · simpa [hhReg, Block.Realizes, Block.read] using hcell 4
     · simpa [hszReg, Block.Realizes, Block.read] using hcell 5
+  have hlN := AVLTree.height_le_numNodes hl.heightConsistent
+  have hrN := AVLTree.height_le_numNodes hr.heightConsistent
+  have hfitH : Fits w (max l.cachedHeight rT.cachedHeight + 1) := hfitSz.of_le (by omega)
   exact ⟨y, hy, hyhp, hext,
     .node (hydst ▸ hpos) (by omega) (hydst ▸ hfitHp.of_le (by omega)) hfitH hfitSz rfl hcell'
       (ValRep.frame hext hk) (ValRep.frame hext hv)
@@ -906,7 +908,7 @@ theorem MapTreeRep.allocWords_node {k v : Ty B} {kVal : k.denote S} {vVal : v.de
     at hfitSz hszReg
   obtain ⟨y, hy, hyhp, hext, hrep, hyregs⟩ := MapAVL.Rep.allocWords_node hp dst cursor one kReg
     vReg lReg rReg hReg szReg x hpos hone_ne hk_cur hv_cur hl_cur hr_cur hh_cur hsz_cur hdst_cur
-    hdst_one hdst_hp hhp_cur hone hfitHp hfitH hfitSz hhReg hszReg hk hv htl htr
+    hdst_one hdst_hp hhp_cur hone hfitHp hfitSz hhReg hszReg hk hv htl htr
   exact ⟨y, hy, hyhp, hext, ⟨_, hrep, rfl, rfl⟩, hyregs⟩
 
 private theorem MapTreeRep.read_cached_field {α β : Type} {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop}

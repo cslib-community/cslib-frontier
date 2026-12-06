@@ -208,13 +208,6 @@ theorem numNodes_mkNode (a : α) (l r : AVLTree α) :
     (mkNode a l r).numNodes = 1 + l.numNodes + r.numNodes :=
   numNodes_node _ _ _ _
 
-/-- `mkNode`'s cached height never exceeds its node count when its children satisfy the bound. -/
-theorem cachedHeight_mkNode_le_numNodes {a : α} {l r : AVLTree α}
-    (hl : l.cachedHeight ≤ l.numNodes) (hr : r.cachedHeight ≤ r.numNodes) :
-    (mkNode a l r).cachedHeight ≤ (mkNode a l r).numNodes := by
-  rw [cachedHeight_mkNode, numNodes_mkNode]
-  omega
-
 /-- Single right rotation around `a` and a nonempty left child. -/
 @[expose] def rotateRight (a : α) : AVLTree α → AVLTree α → AVLTree α
   | .node la _ ll lr, r => mkNode la ll (mkNode a lr r)
