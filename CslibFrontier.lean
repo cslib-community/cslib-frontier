@@ -9364,6 +9364,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Vect
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
 public import CslibFrontier.Foundations.BooleanAnalysis.ResilientComposition
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Intersection
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Extension
 public import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
@@ -9528,6 +9529,7 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Communication.CliqueIndependentSet
+public import CslibFrontier.Computability.Communication.Nondeterministic.Ambiguity
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Planar
 public import CslibFrontier.Probability.Product.MapMeasure
 public import CslibFrontier.Computability.Pebbling.Pyramid
