@@ -5297,6 +5297,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Configurations
 public import CslibFrontier.Computability.WordRAM.Multiword.Arithmetic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary.Clock
+public import CslibFrontier.Foundations.RingTheory.AffineComponentDimension
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply
 public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
