@@ -69,15 +69,6 @@ variable (P : DecodablePairingGroupFamily)
     ComputableInPolyTime (fun a => P.isElem₀ (d a, w a)) enc encBool :=
   DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
 
-theorem isElem₀_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
-    P.isElem₀ (d, P.G₀.encode d x) = true :=
-  P.toDecodableG₀.isElem_encode d x
-
-theorem exists_decode₀_eq_some_of_isElem {d : P.G₀.Desc} {w : List Bool}
-    (h : P.isElem₀ (d, w) = true) :
-    ∃ x : P.G₀.Carrier d, P.decode₀ d w = some x ∧ P.G₀.encode d x = w :=
-  P.toDecodableG₀.exists_decode_eq_some_of_isElem h
-
 /-- Build a `DecodablePairingGroupFamily` from a `DecodablePrimeOrderGroupFamily` for `G₀` and
 the remaining pairing components. -/
 abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)
@@ -142,15 +133,6 @@ variable (P : BiDecodablePairingGroupFamily)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => P.isElem₁ (d a, w a)) enc encBool :=
   DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
-
-theorem isElem₁_encode (d : P.G₀.Desc) (x : P.G₁.Carrier d) :
-    P.isElem₁ (d, P.G₁.encode d x) = true :=
-  P.G₁Dec.isElem_encode d x
-
-theorem exists_decode₁_eq_some_of_isElem {d : P.G₀.Desc} {w : List Bool}
-    (h : P.isElem₁ (d, w) = true) :
-    ∃ u : P.G₁.Carrier d, P.decode₁ d w = some u ∧ P.G₁.encode d u = w :=
-  P.G₁Dec.exists_decode_eq_some_of_isElem h
 
 /-- Extend a `DecodablePairingGroupFamily` to a `BiDecodablePairingGroupFamily` by supplying a
 canonical polynomial-time recognizable decoder for `G₁`. -/

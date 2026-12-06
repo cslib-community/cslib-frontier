@@ -387,7 +387,9 @@ private theorem computableInPolyTime_naiveBLSAggregateWord (P : BiDecodablePairi
     intro n sig w hw
     dsimp only [blsAggregateElem] at hw
     split_ifs at hw with his
-    obtain ⟨y, _, hy⟩ := P.exists_decode₀_eq_some_of_isElem his
+    obtain ⟨y, _, hy⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem his
+    change P.G₀.Carrier (d n) at y
+    change P.G₀.encode (d n) y = sig at hy
     exact ⟨y, by rw [← Option.some.inj hw, hy]⟩
   have hpar : ComputableInPolyTime
       (fun t : List Bool × List (List Bool) × List (List Bool) × List (List Bool) =>
@@ -444,7 +446,10 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
     intro n pr w hw
     dsimp only [blsVerifyElem] at hw
     split_ifs at hw with hcond
-    obtain ⟨u, _, hu⟩ := P.exists_decode₁_eq_some_of_isElem (Bool.and_eq_true _ _ |>.mp hcond).2
+    obtain ⟨u, _, hu⟩ :=
+      P.G₁Dec.exists_decode_eq_some_of_isElem (Bool.and_eq_true _ _ |>.mp hcond).2
+    change P.G₁.Carrier (d n) at u
+    change P.G₁.encode (d n) u = _ at hu
     refine ⟨P.pair (d n) (H (d n) pr.2) u, ?_⟩
     rw [← Option.some.inj hw, ← hu, P.pairEncoded_encode]
   have hpar : ComputableInPolyTime
@@ -546,9 +551,14 @@ noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
       Decoder.decode_enc _ _
     dsimp only [blsBaseVerify]
     rw [hdecPk]
+    have hs : P.isElem₀ (d n, P.G₀.encode (d n)
+        ((α : ZMod (P.G₀.order (d n))) • H (d n) msg)) = true :=
+      P.toDecodableG₀.isElem_encode (d n) _
+    have hpk : P.isElem₁ (d n, P.G₁.encode (d n)
+        ((α : ZMod (P.G₀.order (d n))) • P.G₁.generator (d n))) = true :=
+      P.G₁Dec.isElem_encode (d n) _
     simp only [beq_self_eq_true, P.G₁.smul_encode, P.G₀.smul_encode,
-      P.isElem₀_encode, P.isElem₁_encode, P.pairEncoded_encode, LinearMap.map_smul,
-      LinearMap.smul_apply, Bool.and_self]
+      hs, hpk, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, Bool.and_self]
 
 /-- Naive BLS aggregate signature scheme ([BonehShoup2023], Section 15.5.2, equation (15.10),
 p. 630, without proofs of possession or distinct-message enforcement) instantiated as a
@@ -662,8 +672,9 @@ private theorem blsAggregateStep_encode (P : BiDecodablePairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (n : ℕ) (a b : P.G₀.Carrier (d n)) :
     blsAggregateStep P d n (some (P.G₀.encode (d n) a)) (P.G₀.encode (d n) b) =
       some (P.G₀.encode (d n) (a + b)) := by
+  have hb : P.isElem₀ (d n, P.G₀.encode (d n) b) = true := P.toDecodableG₀.isElem_encode (d n) b
   simp only [blsAggregateStep, optionGroupStep, blsAggregateElem, Option.elim_some,
-    P.isElem₀_encode, ↓reduceIte, P.G₀.add_encode]
+    hb, ↓reduceIte, P.G₀.add_encode]
 
 private theorem blsAggregateVerifyStep_encode (P : BiDecodablePairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (n : ℕ)
@@ -674,9 +685,9 @@ private theorem blsAggregateVerifyStep_encode (P : BiDecodablePairingGroupFamily
   have hdec : (Decoder.unary.pair Decoder.bits).decode
       (encProd encUnary encBits (n, P.G₁.encode (d n) u)) = (n, P.G₁.encode (d n) u) :=
     Decoder.decode_enc _ _
+  have hu : P.isElem₁ (d n, P.G₁.encode (d n) u) = true := P.G₁Dec.isElem_encode (d n) u
   simp only [blsAggregateVerifyStep, optionGroupStep, blsVerifyElem, Option.elim_some, hdec,
-    beq_self_eq_true, P.isElem₁_encode, Bool.and_self, ↓reduceIte, P.pairEncoded_encode,
-    P.GT.add_encode]
+    beq_self_eq_true, hu, Bool.and_self, ↓reduceIte, P.pairEncoded_encode, P.GT.add_encode]
 
 private theorem foldl_blsAggregate_and_verify (P : BiDecodablePairingGroupFamily)
     (d : ℕ → P.G₀.Desc)
@@ -715,8 +726,13 @@ private theorem foldl_blsAggregate_and_verify (P : BiDecodablePairingGroupFamily
         have hdecFst : ((Decoder.unary.pair Decoder.bits).decode pk).fst = n :=
           hparam pk List.mem_cons_self
         rw [hdecFst] at hpkCanon hsElem hpkWordElem hpairEq
-        obtain ⟨σ, _, rfl⟩ := P.exists_decode₀_eq_some_of_isElem hsElem
-        obtain ⟨u, _, hu⟩ := P.exists_decode₁_eq_some_of_isElem hpkWordElem
+        obtain ⟨σ, _, hσ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hsElem
+        obtain ⟨u, _, hu⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hpkWordElem
+        change P.G₀.Carrier (d n) at σ
+        change P.G₀.encode (d n) σ = s at hσ
+        change P.G₁.Carrier (d n) at u
+        change P.G₁.encode (d n) u = _ at hu
+        subst hσ
         have hpair' : P.pair (d n) σ (P.G₁.generator (d n)) = P.pair (d n) (H (d n) m) u := by
           apply P.GT.encode_injective (d n)
           simpa only [P.pairEncoded_encode, ← hu] using hpairEq
@@ -762,8 +778,9 @@ theorem aggregateVerify_aggregate_naiveBLS (P : BiDecodablePairingGroupFamily)
   subst hsigAg
   simp only [naiveBLS_aggregateVerify_eq, naiveBLSAggregateVerify]
   rw [blsParamIdx_enc]
-  simp only [hfoldGT, Bool.and_eq_true, beq_iff_eq, P.isElem₀_encode, P.pairEncoded_encode,
-    hlen₁, and_self]
+  have hsig : P.isElem₀ (d n, P.G₀.encode (d n) totalSig) = true :=
+    P.toDecodableG₀.isElem_encode (d n) totalSig
+  simp only [hfoldGT, Bool.and_eq_true, beq_iff_eq, hsig, P.pairEncoded_encode, hlen₁, and_self]
 
 /-- Deterministic strict PPT rogue-key adversary ([BonehShoup2023], Section 15.5.2.1, equation
 (15.12), p. 631): given target key `pk`, computes the rogue key `pk₂ = skAdv • g₁ - pk` (as
@@ -845,7 +862,9 @@ theorem aggregateVerify_naiveBLS_roguePair (P : BiDecodablePairingGroupFamily)
   dsimp only [naiveBLSAggregateVerify]
   rw [blsParamIdx_enc, hfold]
   dsimp only [g₁]
-  simp only [P.isElem₀_encode, P.pairEncoded_encode, Bool.and_eq_true, beq_iff_eq,
+  have hsig : P.isElem₀ (d n, P.G₀.encode (d n) ((skAdv : ZMod q) • H (d n) msg)) = true :=
+    P.toDecodableG₀.isElem_encode (d n) _
+  simp only [hsig, P.pairEncoded_encode, Bool.and_eq_true, beq_iff_eq,
     List.length_cons, and_self]
 
 /-- At every security parameter `n`, `rogueKeyForger` wins Attack Game 15.2 against `naiveBLS`
