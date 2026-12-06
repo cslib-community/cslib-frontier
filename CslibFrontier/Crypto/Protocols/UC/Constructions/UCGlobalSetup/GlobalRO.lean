@@ -60,16 +60,9 @@ def gRO (outLen : ℕ → ℕ) : GlobalSetup (netSpec (List Bool) (List Bool)) :
 /-- `gRO outLen κ` makes at most `1` call per activation on every cache state. -/
 theorem gRO_isBounded (outLen : ℕ → ℕ) (κ : ℕ) : (gRO outLen κ).IsBounded 1 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q cache => ?_⟩
-  refine Machine.isQueryBounded_sample ?_
-  change (memoize (fun _ => BitString.uniformBits (outLen κ)) q cache).IsQueryBounded 1
-  cases h : cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact OracleComp.IsCostBounded.pure _ 1
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact ((BitString.uniformBits_isQueryBounded (outLen κ)).bind fun v =>
-      OracleComp.IsCostBounded.pure (v, (q, v) :: cache) 0).mono (by omega)
+  dsimp only [gRO, StateT.run]
+  exact Machine.isQueryBounded_sample
+    (OracleComp.IsCostBounded.memoize _ q cache (BitString.uniformBits_isQueryBounded (outLen κ)))
 
 /-- Closed evaluation of one `gRO outLen κ` activation reduces directly to `Cslib.memoize` over
 `BitString.uniformList (outLen κ)`. -/

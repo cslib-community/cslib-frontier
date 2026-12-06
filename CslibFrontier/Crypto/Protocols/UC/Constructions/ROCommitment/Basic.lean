@@ -360,18 +360,11 @@ def roCommitSim (saltBits outBits : ℕ → ℕ) : ROCommitSim :=
 private theorem simROEval_isQueryBounded (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
     (s : ROCommitSimState) :
     OracleComp.IsQueryBounded ((simROEval outBits κ q).run s) 1 := by
-  change OracleComp.IsQueryBounded
-    (ProbOracleComp.sample (memoize (fun _ => dyadicSample outBits κ) q s.cache) >>= _) 1
-  cases h : s.cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact ((Machine.isQueryBounded_sample ((dyadicSample_isQueryBounded outBits κ).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0)).bind (m := 0) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  dsimp only [simROEval, StateT.run]
+  exact (Machine.isQueryBounded_sample
+    (OracleComp.IsCostBounded.memoize _ q s.cache
+      (dyadicSample_isQueryBounded outBits κ))).bind
+        fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `roCommitSim` has unconditional polynomial call budget `3` across all corruption sets. -/
 theorem roCommitSim_polyBounded (saltBits outBits : ℕ → ℕ) :
