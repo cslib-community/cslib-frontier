@@ -10,14 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.BlackWhite
 public import CslibFrontier.Computability.Pebbling.Pyramid
+import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Black-white pebbling of pyramids
 
 This file determines the exact visiting and persistent black-white pebbling prices of every
-vertex of the pyramid `Π_h` (`Cslib.Pebbling.pyramid h`) in Nordström's game without sliding,
-following Klawe [Klawe1985] and Nordström [Nordstrom2015Survey].
+vertex of the pyramid `Π_h` (`Cslib.Pebbling.pyramid h`) in Nordström's game without sliding
+([Nordstrom2015Survey], Section 2, Definition 2.1), following Klawe [Klawe1985] and Nordström
+[Nordstrom2015Survey], Section 4 (Definitions 4.15–4.16).
 
 For every non-source vertex `v` at level `k = v.level ≥ 1`:
 
@@ -26,24 +29,27 @@ For every non-source vertex `v` at level `k = v.level ≥ 1`:
 * `persistentBlackWhitePebblingPrice (pyramid h) v = v.level / 2 + 3`
   (`3, 4, 4, 5, 5, 6, …` for `k = 1, 2, 3, 4, 5, 6, …`).
 
-In particular, for every `h ≥ 1`, the sink `PyramidVertex.top h` has visiting price
-`(h + 1) / 2 + 2` and persistent price `h / 2 + 3`, matching `completeBinaryTree h` and yielding
-an unconditional factor-2 separation from Cook's black pebbling price `h + 2`
-(`Cslib.Pebbling.blackPebblingPrice_pyramid_top`).
+Compared with [Klawe1985]'s sliding convention (`⌈h/2⌉ + 1` visiting, `⌊h/2⌋ + 2` persistent),
+Nordström's non-sliding convention adds `+ 1` to both formulas, matching
+`Cslib.Pebbling.blackPebblingPrice_pyramid_top` (`h + 2`, [Cook1974] via [Nordstrom2015Survey],
+Theorem 4.8) and yielding an unconditional factor-2 separation between black and black-white
+pebbling on `Π_h`.
 
 ## Proof outline
 
 1. **Upper bounds:** `persistentBlackWhitePebblable_of_four_grandpred` gives `P(k + 2) ≤ P(k) + 1`
    (even though the two inner grandchildren coincide in `Π_h`), and
    `blackWhitePebblable_of_two_pred_persistent` gives `V(k + 1) ≤ max(P(k), 3)`.
-2. **Non-sliding to sliding compression** ([Nordstrom2015Survey], Proposition 2.5): any non-sliding
-   black-white run of budget `s` between configurations of size at most `s - 1` compresses to a
-   sliding run of budget `s - 1` by eliminating every size-`s` peak.
-3. **Klawe's pyramid potential** ([Klawe1985]; [Nordstrom2015Survey]): using the measure
+2. **Non-sliding to sliding compression** (`CslibFrontier.Computability.Pebbling.BlackWhiteSliding`,
+   [Nordstrom2015Survey], Proposition 2.5): any non-sliding black-white run of budget `s` between
+   configurations of size at most `s - 1` compresses to a sliding run of budget `s - 1` by
+   eliminating every size-`s` peak.
+3. **Klawe's pyramid potential** ([Klawe1985]; [Nordstrom2015Survey], Section 4,
+   Definitions 4.15–4.16): using the measure
    `m(U) = max_{v ∈ U} (v.level + 2 · |{u ∈ U | v.level ≤ u.level}|)` and potential
-   `pot(B, W) = min { m(U) | U ∪ W hides B }`, connected-component spreading in `Π_h` proves both
-   the pyramid property (`v.level + 2 ≤ m(U)` whenever `U` blocks `v`), the limited hiding
-   cardinality property, and the source-removal potential drop.
+   `pot(B, W) = min { m(U) | U ∪ W hides B }`, connected-component spreading in `Π_h` proves the
+   pyramid property (`v.level + 2 ≤ m(U)` whenever `U` blocks `v`), the limited hiding cardinality
+   property, and the source-removal potential drop.
 4. **Sliding invariant & dual visiting bound:** every sliding run of budget `s'` maintains
    `pot(B, W) ≤ 2 · s' - 1` whenever `|B| + |W| < s'` or `W ≠ ∅`, and either
    `pot(B, ∅) ≤ 2 · s' - 1` or `m_pos(B) ≤ 2 · s' - 1` when `|B| = s', W = ∅`. For persistent
@@ -70,9 +76,13 @@ an unconditional factor-2 separation from Cook's black pebbling price `h + 2`
 
 ## References
 
-* [S. A. Cook, *An observation on time-storage trade off*][Cook1974].
-* [M. M. Klawe, *A tight bound for black and white pebbles on the pyramid*][Klawe1985].
-* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Proposition 2.5.
+* [S. A. Cook, *An observation on time-storage trade off*][Cook1974] (black pyramid lower bound
+  cited via [Nordstrom2015Survey], Theorem 4.8).
+* [M. M. Klawe, *A tight bound for black and white pebbles on the pyramid*][Klawe1985] (internal
+  JACM 1985 theorem/page locators recorded as `unverified` in the results registry).
+* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Section 2 (Definition 2.1,
+  Definition 2.4, Proposition 2.5) and Section 4 (Theorem 4.8, Definitions 4.15–4.16; 25 March 2015
+  manuscript).
 -/
 
 public section
@@ -111,558 +121,6 @@ theorem blackWhitePebblable_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.leve
     BlackWhitePebblable (pyramid h) ((v.level + 1) / 2 + 2) v :=
   blackWhitePebblable_of_graded_two_pred PyramidVertex.level
     (fun _ hv _ => pyramid_not_adj_of_level_zero hv) pyramid_graded_succ hv
-
-/-! ## Non-sliding to sliding compression (Nordström Proposition 2.5) -/
-
-/-- Remove overlapping white pebbles that already carry a black pebble. -/
-private def dedupConfig {V : Type*} [DecidableEq V] (C : BWConfig V) : BWConfig V :=
-  ⟨C.black, C.white \ C.black⟩
-
-private theorem dedupConfig_disjoint {V : Type*} [DecidableEq V] (C : BWConfig V) :
-    Disjoint (dedupConfig C).black (dedupConfig C).white :=
-  Finset.disjoint_sdiff
-
-private theorem dedupConfig_pebbles {V : Type*} [DecidableEq V] (C : BWConfig V) :
-    (dedupConfig C).pebbles = C.pebbles := by
-  ext x; simp only [dedupConfig, BWConfig.pebbles, Finset.mem_union, Finset.mem_sdiff]; tauto
-
-private theorem dedupConfig_card_le {V : Type*} [DecidableEq V] (C : BWConfig V) :
-    (dedupConfig C).card ≤ C.card :=
-  Nat.add_le_add_left (Finset.card_le_card Finset.sdiff_subset) _
-
-private theorem dedupConfig_of_disjoint {V : Type*} [DecidableEq V] {C : BWConfig V}
-    (h : Disjoint C.black C.white) : dedupConfig C = C := by
-  ext x
-  · rfl
-  · simp [dedupConfig, h.symm.sdiff_eq_left]
-
-/-- A toggling, disjoint non-sliding black-white move. -/
-private inductive BWTogStep {V : Type*} [DecidableEq V] (G : Digraph V) :
-    BWConfig V → BWConfig V → Prop where
-  | placeBlack {B W : Finset V} {v : V} (hv : v ∉ B ∪ W)
-      (hpred : ∀ u, G.Adj u v → u ∈ B ∪ W) :
-      BWTogStep G ⟨B, W⟩ ⟨insert v B, W⟩
-  | removeBlack {B W : Finset V} {v : V} (hv : v ∈ B) :
-      BWTogStep G ⟨B, W⟩ ⟨B.erase v, W⟩
-  | placeWhite {B W : Finset V} {v : V} (hv : v ∉ B ∪ W) :
-      BWTogStep G ⟨B, W⟩ ⟨B, insert v W⟩
-  | removeWhite {B W : Finset V} {v : V} (hv : v ∈ W)
-      (hpred : ∀ u, G.Adj u v → u ∈ B ∪ W) :
-      BWTogStep G ⟨B, W⟩ ⟨B, W.erase v⟩
-
-/-- A toggling, disjoint black-white move with black and white sliding. -/
-private inductive BWSlideStep {V : Type*} [DecidableEq V] (G : Digraph V) :
-    BWConfig V → BWConfig V → Prop where
-  | placeBlack {B W : Finset V} {v : V} (hv : v ∉ B ∪ W)
-      (hpred : ∀ u, G.Adj u v → u ∈ B ∪ W) :
-      BWSlideStep G ⟨B, W⟩ ⟨insert v B, W⟩
-  | removeBlack {B W : Finset V} {v : V} (hv : v ∈ B) :
-      BWSlideStep G ⟨B, W⟩ ⟨B.erase v, W⟩
-  | placeWhite {B W : Finset V} {v : V} (hv : v ∉ B ∪ W) :
-      BWSlideStep G ⟨B, W⟩ ⟨B, insert v W⟩
-  | removeWhite {B W : Finset V} {v : V} (hv : v ∈ W)
-      (hpred : ∀ u, G.Adj u v → u ∈ B ∪ W) :
-      BWSlideStep G ⟨B, W⟩ ⟨B, W.erase v⟩
-  | slideBlack {B W : Finset V} {u v : V} (huv : G.Adj u v) (hu : u ∈ B) (hv : v ∉ B ∪ W)
-      (hpred : ∀ w, G.Adj w v → w ∈ B ∪ W) :
-      BWSlideStep G ⟨B, W⟩ ⟨insert v (B.erase u), W⟩
-  | slideWhite {B W : Finset V} {u v : V} (huv : G.Adj u v) (hu : u ∉ B ∪ W) (hv : v ∈ W)
-      (hpred : ∀ w, G.Adj w v → w ≠ u → w ∈ B ∪ W) :
-      BWSlideStep G ⟨B, W⟩ ⟨B, insert u (W.erase v)⟩
-
-private theorem BWTogStep.toSlide {V : Type*} [DecidableEq V] {G : Digraph V} {C D : BWConfig V}
-    (h : BWTogStep G C D) : BWSlideStep G C D := by
-  cases h with
-  | placeBlack hv hpred => exact .placeBlack hv hpred
-  | removeBlack hv => exact .removeBlack hv
-  | placeWhite hv => exact .placeWhite hv
-  | removeWhite hv hpred => exact .removeWhite hv hpred
-
-private theorem BWSlideStep.disjoint {V : Type*} [DecidableEq V] {G : Digraph V} {C D : BWConfig V}
-    (h : BWSlideStep G C D) (hC : Disjoint C.black C.white) : Disjoint D.black D.white := by
-  cases h with
-  | placeBlack hv _ =>
-    exact Finset.disjoint_insert_left.2 ⟨mt (Finset.mem_union_right _) hv, hC⟩
-  | removeBlack _ => exact hC.mono_left (Finset.erase_subset _ _)
-  | placeWhite hv =>
-    exact Finset.disjoint_insert_right.2 ⟨mt (Finset.mem_union_left _) hv, hC⟩
-  | removeWhite _ _ => exact hC.mono_right (Finset.erase_subset _ _)
-  | slideBlack _ _ hv _ =>
-    exact Finset.disjoint_insert_left.2
-      ⟨mt (Finset.mem_union_right _) hv, hC.mono_left (Finset.erase_subset _ _)⟩
-  | slideWhite _ hu _ _ =>
-    exact Finset.disjoint_insert_right.2
-      ⟨mt (Finset.mem_union_left _) hu, hC.mono_right (Finset.erase_subset _ _)⟩
-
-private theorem BWTogStep.disjoint {V : Type*} [DecidableEq V] {G : Digraph V} {C D : BWConfig V}
-    (h : BWTogStep G C D) (hC : Disjoint C.black C.white) : Disjoint D.black D.white :=
-  h.toSlide.disjoint hC
-
-private theorem BWTogStep.card_step {V : Type*} [DecidableEq V] {G : Digraph V}
-    {C D : BWConfig V} (h : BWTogStep G C D) :
-    D.card = C.card + 1 ∨ C.card = D.card + 1 := by
-  cases h with
-  | @placeBlack B W v hv _ =>
-    have := Finset.card_insert_of_notMem (mt (Finset.mem_union_left W) hv)
-    exact .inl (by simp only [BWConfig.card]; omega)
-  | @removeBlack B W v hv =>
-    have := Finset.card_erase_add_one hv
-    exact .inr (by simp only [BWConfig.card]; omega)
-  | @placeWhite B W v hv =>
-    have := Finset.card_insert_of_notMem (mt (Finset.mem_union_right B) hv)
-    exact .inl (by simp only [BWConfig.card]; omega)
-  | @removeWhite B W v hv _ =>
-    have := Finset.card_erase_add_one hv
-    exact .inr (by simp only [BWConfig.card]; omega)
-
-/-- Reachability by disjoint toggling non-sliding moves with budget `s`. -/
-private def BWTogReach {V : Type*} [DecidableEq V] (G : Digraph V) (s : ℕ) :
-    BWConfig V → BWConfig V → Prop :=
-  Relation.ReflTransGen fun C D =>
-    BWTogStep G C D ∧ Disjoint C.black C.white ∧ Disjoint D.black D.white ∧ D.card ≤ s
-
-/-- Reachability by disjoint sliding moves with budget `s`. -/
-private def BWSlideReach {V : Type*} [DecidableEq V] (G : Digraph V) (s : ℕ) :
-    BWConfig V → BWConfig V → Prop :=
-  Relation.ReflTransGen fun C D =>
-    BWSlideStep G C D ∧ Disjoint C.black C.white ∧ Disjoint D.black D.white ∧ D.card ≤ s
-
-/-- Deduplicating every configuration in a non-sliding run yields a disjoint toggling run of the
-same budget. -/
-private theorem mTr_to_togReach {V : Type*} [DecidableEq V] {G : Digraph V}
-    (hG : ∀ v, ¬ G.Adj v v) {s : ℕ} {C D : BWConfig V} {ms : List (BWMove V)}
-    (h : (blackWhitePebbleGame G s).MTr C ms D) (hC : C.card ≤ s) :
-    BWTogReach G s (dedupConfig C) (dedupConfig D) := by
-  induction h with
-  | refl => exact .refl
-  | @stepL C₁ m C₂ ms C₃ htr _ ih =>
-    have ih' := ih htr.2
-    have hdisj₁ : Disjoint (dedupConfig C₁).black (dedupConfig C₁).white := dedupConfig_disjoint C₁
-    have hdisj₂ : Disjoint (dedupConfig C₂).black (dedupConfig C₂).white := dedupConfig_disjoint C₂
-    have hcard₂ : (dedupConfig C₂).card ≤ s := (dedupConfig_card_le C₂).trans htr.2
-    have hstep : BWTogReach G s (dedupConfig C₁) (dedupConfig C₂) := by
-      cases htr.1 with
-      | @placeBlack v hpred =>
-        by_cases hvb : v ∈ C₁.black
-        · have heq : dedupConfig ⟨insert v C₁.black, C₁.white⟩ = dedupConfig C₁ := by
-            ext <;> simp [dedupConfig, Finset.insert_eq_of_mem hvb]
-          rw [heq]; exact .refl
-        · by_cases hvw : v ∈ C₁.white
-          · -- First remove white `v` (shrinking card by 1), then place black `v`.
-            let M : BWConfig V := ⟨C₁.black, (C₁.white \ C₁.black).erase v⟩
-            have hvW : v ∈ C₁.white \ C₁.black := Finset.mem_sdiff.2 ⟨hvw, hvb⟩
-            have hpred' : ∀ u, G.Adj u v → u ∈ (dedupConfig C₁).black ∪ (dedupConfig C₁).white := by
-              intro u hu
-              have hm := hpred u hu
-              rw [← dedupConfig_pebbles] at hm
-              exact hm
-            have h1 : BWTogStep G (dedupConfig C₁) M := .removeWhite hvW hpred'
-            have hMdisj : Disjoint M.black M.white := h1.disjoint hdisj₁
-            have hMcard : M.card ≤ s := by
-              have hle : M.card ≤ (dedupConfig C₁).card :=
-                Nat.add_le_add_left (Finset.card_le_card (Finset.erase_subset _ _)) _
-              exact hle.trans ((dedupConfig_card_le C₁).trans hC)
-            have h2_eq : (⟨insert v M.black, M.white⟩ : BWConfig V) =
-                dedupConfig ⟨insert v C₁.black, C₁.white⟩ := by
-              ext x
-              · rfl
-              · simp only [M, dedupConfig, Finset.mem_erase, Finset.mem_sdiff, Finset.mem_insert]
-                tauto
-            have h2 : BWTogStep G M (dedupConfig ⟨insert v C₁.black, C₁.white⟩) := by
-              rw [← h2_eq]
-              refine .placeBlack (by simp [hvb]) fun u hu => ?_
-              have hne : u ≠ v := fun heq => hG u (heq ▸ hu)
-              rcases Finset.mem_union.1 (hpred' u hu) with hmem | hmem
-              · exact Finset.mem_union_left _ hmem
-              · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨hne, hmem⟩)
-            exact .trans (.single ⟨h1, hdisj₁, hMdisj, hMcard⟩)
-              (.single ⟨h2, hMdisj, hdisj₂, hcard₂⟩)
-          · have heq : (⟨insert v C₁.black, C₁.white \ C₁.black⟩ : BWConfig V) =
-                dedupConfig ⟨insert v C₁.black, C₁.white⟩ := by
-              ext x
-              · rfl
-              · simp only [dedupConfig, Finset.mem_sdiff, Finset.mem_insert]
-                exact ⟨fun ⟨hxw, hxb⟩ => ⟨hxw, fun h => h.elim (fun heq => hvw (heq ▸ hxw)) hxb⟩,
-                  fun ⟨hxw, hnb⟩ => ⟨hxw, fun h => hnb (.inr h)⟩⟩
-            have hvnot : v ∉ (dedupConfig C₁).black ∪ (dedupConfig C₁).white := by
-              simp [dedupConfig, hvb, hvw]
-            have hpred' : ∀ u, G.Adj u v → u ∈ (dedupConfig C₁).black ∪ (dedupConfig C₁).white := by
-              intro u hu
-              have hm := hpred u hu
-              rw [← dedupConfig_pebbles] at hm
-              exact hm
-            exact .single ⟨heq ▸ .placeBlack hvnot hpred', hdisj₁, hdisj₂, hcard₂⟩
-      | @removeBlack v =>
-        by_cases hvb : v ∈ C₁.black
-        · by_cases hvw : v ∈ C₁.white
-          · -- Remove black `v`, then place white `v`.
-            let M : BWConfig V := ⟨C₁.black.erase v, C₁.white \ C₁.black⟩
-            have h1 : BWTogStep G (dedupConfig C₁) M := .removeBlack hvb
-            have hMdisj : Disjoint M.black M.white := h1.disjoint hdisj₁
-            have hMcard : M.card ≤ s := by
-              have hle : M.card ≤ (dedupConfig C₁).card :=
-                Nat.add_le_add_right (Finset.card_le_card (Finset.erase_subset _ _)) _
-              exact hle.trans ((dedupConfig_card_le C₁).trans hC)
-            have h2_eq : (⟨M.black, insert v M.white⟩ : BWConfig V) =
-                dedupConfig ⟨C₁.black.erase v, C₁.white⟩ := by
-              ext x
-              · rfl
-              · simp only [M, dedupConfig, Finset.mem_insert, Finset.mem_sdiff, Finset.mem_erase]
-                constructor
-                · rintro (rfl | ⟨hxw, hxb⟩)
-                  · exact ⟨hvw, fun h => h.1 rfl⟩
-                  · exact ⟨hxw, fun h => hxb h.2⟩
-                · rintro ⟨hxw, hnb⟩
-                  by_cases hxv : x = v
-                  · exact .inl hxv
-                  · exact .inr ⟨hxw, fun h => hnb ⟨hxv, h⟩⟩
-            have h2 : BWTogStep G M (dedupConfig ⟨C₁.black.erase v, C₁.white⟩) := by
-              rw [← h2_eq]
-              exact .placeWhite (by simp [hvb])
-            exact .trans (.single ⟨h1, hdisj₁, hMdisj, hMcard⟩)
-              (.single ⟨h2, hMdisj, hdisj₂, hcard₂⟩)
-          · have heq : (⟨C₁.black.erase v, C₁.white \ C₁.black⟩ : BWConfig V) =
-                dedupConfig ⟨C₁.black.erase v, C₁.white⟩ := by
-              ext x
-              · rfl
-              · simp only [dedupConfig, Finset.mem_sdiff, Finset.mem_erase]
-                exact ⟨fun ⟨hxw, hxb⟩ => ⟨hxw, fun h => hxb h.2⟩,
-                  fun ⟨hxw, hnb⟩ => ⟨hxw, fun h => hnb ⟨fun heq => hvw (heq ▸ hxw), h⟩⟩⟩
-            exact .single ⟨heq ▸ .removeBlack hvb, hdisj₁, hdisj₂, hcard₂⟩
-        · have heq : dedupConfig ⟨C₁.black.erase v, C₁.white⟩ = dedupConfig C₁ := by
-            ext <;> simp [dedupConfig, Finset.erase_eq_of_notMem hvb]
-          rw [heq]; exact .refl
-      | @placeWhite v =>
-        by_cases hv : v ∈ C₁.black ∪ C₁.white
-        · have heq : dedupConfig ⟨C₁.black, insert v C₁.white⟩ = dedupConfig C₁ := by
-            ext x
-            · rfl
-            · simp only [dedupConfig, Finset.mem_sdiff, Finset.mem_insert]
-              rcases Finset.mem_union.1 hv with hvb | hvw
-              · exact ⟨fun ⟨hx, hnb⟩ => ⟨hx.elim (fun h => absurd (h ▸ hvb) hnb) id, hnb⟩,
-                  fun ⟨hx, hnb⟩ => ⟨.inr hx, hnb⟩⟩
-              · exact ⟨fun ⟨hx, hnb⟩ => ⟨hx.elim (fun h => h ▸ hvw) id, hnb⟩,
-                  fun ⟨hx, hnb⟩ => ⟨.inr hx, hnb⟩⟩
-          rw [heq]; exact .refl
-        · have hvb : v ∉ C₁.black := fun h => hv (Finset.mem_union_left _ h)
-          have hvw : v ∉ C₁.white := fun h => hv (Finset.mem_union_right _ h)
-          have heq : (⟨C₁.black, insert v (C₁.white \ C₁.black)⟩ : BWConfig V) =
-              dedupConfig ⟨C₁.black, insert v C₁.white⟩ := by
-            ext x
-            · rfl
-            · simp only [dedupConfig, Finset.mem_insert, Finset.mem_sdiff]
-              exact ⟨fun h => h.elim (fun h => ⟨.inl h, h ▸ hvb⟩) (fun ⟨hx, hn⟩ => ⟨.inr hx, hn⟩),
-                fun ⟨hx, hn⟩ => hx.elim .inl (fun h => .inr ⟨h, hn⟩)⟩
-          have hvnot : v ∉ (dedupConfig C₁).black ∪ (dedupConfig C₁).white := by
-            simp [dedupConfig, hvb, hvw]
-          exact .single ⟨heq ▸ .placeWhite hvnot, hdisj₁, hdisj₂, hcard₂⟩
-      | @removeWhite v hpred =>
-        by_cases hvW : v ∈ C₁.white \ C₁.black
-        · have heq : (⟨C₁.black, (C₁.white \ C₁.black).erase v⟩ : BWConfig V) =
-              dedupConfig ⟨C₁.black, C₁.white.erase v⟩ := by
-            ext x
-            · rfl
-            · simp only [dedupConfig, Finset.mem_erase, Finset.mem_sdiff]; tauto
-          have hpred' : ∀ u, G.Adj u v → u ∈ (dedupConfig C₁).black ∪ (dedupConfig C₁).white := by
-            intro u hu
-            have hm := hpred u hu
-            rw [← dedupConfig_pebbles] at hm
-            exact hm
-          exact .single ⟨heq ▸ .removeWhite hvW hpred', hdisj₁, hdisj₂, hcard₂⟩
-        · have heq : dedupConfig ⟨C₁.black, C₁.white.erase v⟩ = dedupConfig C₁ := by
-            ext x
-            · rfl
-            · simp only [dedupConfig, Finset.mem_sdiff, Finset.mem_erase] at hvW ⊢
-              by_cases hxv : x = v <;> simp_all
-          rw [heq]; exact .refl
-    exact .trans hstep ih'
-
-/-- Peak compression when `placeBlack v` is followed by `removeWhite w`. -/
-private theorem compress_peak_placeBlack_removeWhite {V : Type*} [DecidableEq V] {G : Digraph V}
-    (hG : ∀ v, ¬ G.Adj v v) (hAsymm : ∀ u v, G.Adj u v → ¬ G.Adj v u)
-    {s : ℕ} {B W : Finset V} {v w : V}
-    (hv : v ∉ B ∪ W) (hpred : ∀ u, G.Adj u v → u ∈ B ∪ W)
-    (hw : w ∈ W) (hpredw : ∀ u, G.Adj u w → u ∈ insert v B ∪ W)
-    (hdisjC : Disjoint B W) (hcardC : (⟨B, W⟩ : BWConfig V).card = s)
-    (hdisjC'' : Disjoint (insert v B) (W.erase w))
-    (hcardC'' : (⟨insert v B, W.erase w⟩ : BWConfig V).card ≤ s) :
-    BWSlideReach G s ⟨B, W⟩ ⟨insert v B, W.erase w⟩ := by
-  have hvB : v ∉ B := fun h => hv (Finset.mem_union_left _ h)
-  have hvW : v ∉ W := fun h => hv (Finset.mem_union_right _ h)
-  have hwv : w ≠ v := fun heq => hvW (heq ▸ hw)
-  have hwB : w ∉ B := Finset.disjoint_right.1 hdisjC hw
-  by_cases hadj1 : G.Adj w v
-  · -- `removeWhite w` → `placeBlack w` → `slideBlack w v`
-    have hnotadj2 : ¬ G.Adj v w := hAsymm w v hadj1
-    have hpredw' : ∀ u, G.Adj u w → u ∈ B ∪ W := by
-      intro u hu
-      have huv : u ≠ v := fun heq => hnotadj2 (heq ▸ hu)
-      rcases Finset.mem_union.1 (hpredw u hu) with hmem | hmem
-      · exact Finset.mem_union_left _ ((Finset.mem_insert.1 hmem).resolve_left huv)
-      · exact Finset.mem_union_right _ hmem
-    let M₁ : BWConfig V := ⟨B, W.erase w⟩
-    let M₂ : BWConfig V := ⟨insert w B, W.erase w⟩
-    have hs1 : BWSlideStep G ⟨B, W⟩ M₁ := .removeWhite hw hpredw'
-    have hM₁disj : Disjoint M₁.black M₁.white := hs1.disjoint hdisjC
-    have hM₁card : M₁.card ≤ s := by
-      have := Finset.card_le_card (Finset.erase_subset w W)
-      simp only [M₁, BWConfig.card] at hcardC ⊢
-      omega
-    have hs2 : BWSlideStep G M₁ M₂ := by
-      refine .placeBlack (by simp [hwB]) fun u hu => ?_
-      have huw : u ≠ w := fun heq => hG u (heq ▸ hu)
-      rcases Finset.mem_union.1 (hpredw' u hu) with hmem | hmem
-      · exact Finset.mem_union_left _ hmem
-      · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨huw, hmem⟩)
-    have hM₂disj : Disjoint M₂.black M₂.white := hs2.disjoint hM₁disj
-    have hM₂card : M₂.card ≤ s := by
-      have h1c := Finset.card_erase_add_one hw
-      have h2c := Finset.card_insert_of_notMem hwB
-      simp only [M₂, BWConfig.card] at hcardC ⊢
-      omega
-    have hs3_eq : (⟨insert v ((insert w B).erase w), W.erase w⟩ : BWConfig V) =
-        ⟨insert v B, W.erase w⟩ := by
-      ext <;> simp [Finset.erase_insert hwB]
-    have hs3 : BWSlideStep G M₂ ⟨insert v B, W.erase w⟩ := by
-      rw [← hs3_eq]
-      refine .slideBlack hadj1 (Finset.mem_insert_self w B) ?_ fun u hu => ?_
-      · simp [hvB, hvW, Ne.symm hwv]
-      · rcases Finset.mem_union.1 (hpred u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ (Finset.mem_insert_of_mem hmem)
-        · by_cases huw : u = w
-          · exact Finset.mem_union_left _ (huw ▸ Finset.mem_insert_self w B)
-          · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨huw, hmem⟩)
-    exact .trans (.single ⟨hs1, hdisjC, hM₁disj, hM₁card⟩)
-      (.trans (.single ⟨hs2, hM₁disj, hM₂disj, hM₂card⟩)
-        (.single ⟨hs3, hM₂disj, hdisjC'', hcardC''⟩))
-  · by_cases hadj2 : G.Adj v w
-    · -- `slideWhite v w` → `removeWhite v` → `placeBlack v`
-      let M₁ : BWConfig V := ⟨B, insert v (W.erase w)⟩
-      let M₂ : BWConfig V := ⟨B, W.erase w⟩
-      have hs1 : BWSlideStep G ⟨B, W⟩ M₁ := by
-        refine .slideWhite hadj2 hv hw fun u hu huv => ?_
-        rcases Finset.mem_union.1 (hpredw u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ ((Finset.mem_insert.1 hmem).resolve_left huv)
-        · exact Finset.mem_union_right _ hmem
-      have hM₁disj : Disjoint M₁.black M₁.white := hs1.disjoint hdisjC
-      have hM₁card : M₁.card ≤ s := by
-        have h1c := Finset.card_erase_add_one hw
-        have hvWe : v ∉ W.erase w := fun h => hvW (Finset.mem_of_mem_erase h)
-        have h2c := Finset.card_insert_of_notMem hvWe
-        simp only [M₁, BWConfig.card] at hcardC ⊢
-        omega
-      have hpredv' : ∀ u, G.Adj u v → u ∈ B ∪ W.erase w := by
-        intro u hu
-        have huw : u ≠ w := fun heq => hadj1 (heq ▸ hu)
-        rcases Finset.mem_union.1 (hpred u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ hmem
-        · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨huw, hmem⟩)
-      have hs2_eq : (⟨B, (insert v (W.erase w)).erase v⟩ : BWConfig V) = M₂ := by
-        have hvWe : v ∉ W.erase w := fun h => hvW (Finset.mem_of_mem_erase h)
-        ext <;> simp [M₂, Finset.erase_insert hvWe]
-      have hs2 : BWSlideStep G M₁ M₂ := by
-        rw [← hs2_eq]
-        refine .removeWhite (Finset.mem_insert_self v _) fun u hu => ?_
-        rcases Finset.mem_union.1 (hpredv' u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ hmem
-        · exact Finset.mem_union_right _ (Finset.mem_insert_of_mem hmem)
-      have hM₂disj : Disjoint M₂.black M₂.white := hs2.disjoint hM₁disj
-      have hM₂card : M₂.card ≤ s := by
-        have := Finset.card_le_card (Finset.erase_subset w W)
-        simp only [M₂, BWConfig.card] at hcardC ⊢
-        omega
-      have hs3 : BWSlideStep G M₂ ⟨insert v B, W.erase w⟩ :=
-        .placeBlack (by simp [hvB, hvW]) hpredv'
-      exact .trans (.single ⟨hs1, hdisjC, hM₁disj, hM₁card⟩)
-        (.trans (.single ⟨hs2, hM₁disj, hM₂disj, hM₂card⟩)
-          (.single ⟨hs3, hM₂disj, hdisjC'', hcardC''⟩))
-    · -- Neither `G.Adj w v` nor `G.Adj v w`: swap `removeWhite w` and `placeBlack v`.
-      let M : BWConfig V := ⟨B, W.erase w⟩
-      have hs1 : BWSlideStep G ⟨B, W⟩ M := by
-        refine .removeWhite hw fun u hu => ?_
-        have huv : u ≠ v := fun heq => hadj2 (heq ▸ hu)
-        rcases Finset.mem_union.1 (hpredw u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ ((Finset.mem_insert.1 hmem).resolve_left huv)
-        · exact Finset.mem_union_right _ hmem
-      have hMdisj : Disjoint M.black M.white := hs1.disjoint hdisjC
-      have hMcard : M.card ≤ s := by
-        have := Finset.card_le_card (Finset.erase_subset w W)
-        simp only [M, BWConfig.card] at hcardC ⊢
-        omega
-      have hs2 : BWSlideStep G M ⟨insert v B, W.erase w⟩ := by
-        refine .placeBlack (by simp [hvB, hvW]) fun u hu => ?_
-        have huw : u ≠ w := fun heq => hadj1 (heq ▸ hu)
-        rcases Finset.mem_union.1 (hpred u hu) with hmem | hmem
-        · exact Finset.mem_union_left _ hmem
-        · exact Finset.mem_union_right _ (Finset.mem_erase.2 ⟨huw, hmem⟩)
-      exact .trans (.single ⟨hs1, hdisjC, hMdisj, hMcard⟩)
-        (.single ⟨hs2, hMdisj, hdisjC'', hcardC''⟩)
-
-/-- A single peak `C → C' → C''` reaching cardinality `s + 1` in the middle compresses to a
-disjoint sliding sequence of budget `s` (on any loopless asymmetric digraph). -/
-private theorem compress_peak {V : Type*} [DecidableEq V] {G : Digraph V}
-    (hG : ∀ v, ¬ G.Adj v v) (hAsymm : ∀ u v, G.Adj u v → ¬ G.Adj v u)
-    {s : ℕ} {C C' C'' : BWConfig V}
-    (h1 : BWTogStep G C C') (h2 : BWTogStep G C' C'')
-    (hdisjC : Disjoint C.black C.white)
-    (hcardC : C.card = s) (hcardC' : C'.card = s + 1) (hcardC'' : C''.card ≤ s) :
-    BWSlideReach G s C C'' := by
-  have hdisjC' : Disjoint C'.black C'.white := h1.disjoint hdisjC
-  have hdisjC'' : Disjoint C''.black C''.white := h2.disjoint hdisjC'
-  cases h1 with
-  | @placeBlack B W v hv hpred =>
-    have hvB : v ∉ B := fun h => hv (Finset.mem_union_left _ h)
-    generalize hD : (⟨insert v B, W⟩ : BWConfig V) = C1 at h2 hcardC' hdisjC'
-    cases h2 with
-    | @placeBlack B1 W1 w hw _ | @placeWhite B1 W1 w hw =>
-      have := Finset.card_insert_of_notMem (mt (Finset.mem_union_left W1) hw)
-      have := Finset.card_insert_of_notMem (mt (Finset.mem_union_right B1) hw)
-      simp only [BWConfig.card] at hcardC' hcardC''
-      omega
-    | @removeBlack B1 W1 w hw =>
-      rcases BWConfig.mk.inj hD with ⟨rfl, rfl⟩
-      by_cases hwv : w = v
-      · subst hwv
-        have heq : (⟨(insert w B).erase w, W⟩ : BWConfig V) = ⟨B, W⟩ := by
-          ext <;> simp [Finset.erase_insert hvB]
-        rw [heq]
-        exact .refl
-      · have hwB : w ∈ B := (Finset.mem_insert.1 hw).resolve_left hwv
-        have hswap : (insert v B).erase w = insert v (B.erase w) :=
-          Finset.erase_insert_of_ne (Ne.symm hwv)
-        rw [hswap]
-        by_cases hadj : G.Adj w v
-        · exact .single ⟨.slideBlack hadj hwB hv hpred, hdisjC, by rwa [← hswap], by rwa [← hswap]⟩
-        · let M : BWConfig V := ⟨B.erase w, W⟩
-          have hstep1 : BWSlideStep G ⟨B, W⟩ M := .removeBlack hwB
-          have hMdisj : Disjoint M.black M.white := hstep1.disjoint hdisjC
-          have hMcard : M.card ≤ s := by
-            have := Finset.card_le_card (Finset.erase_subset w B)
-            simp only [M, BWConfig.card] at hcardC ⊢
-            omega
-          have hstep2 : BWSlideStep G M ⟨insert v (B.erase w), W⟩ := by
-            refine .placeBlack (fun h => hv ?_) fun u hu => ?_
-            · rcases Finset.mem_union.1 h with hmem | hmem
-              · exact Finset.mem_union_left _ (Finset.mem_of_mem_erase hmem)
-              · exact Finset.mem_union_right _ hmem
-            · have huw : u ≠ w := fun heq => hadj (heq ▸ hu)
-              rcases Finset.mem_union.1 (hpred u hu) with hmem | hmem
-              · exact Finset.mem_union_left _ (Finset.mem_erase.2 ⟨huw, hmem⟩)
-              · exact Finset.mem_union_right _ hmem
-          exact .trans (.single ⟨hstep1, hdisjC, hMdisj, hMcard⟩)
-            (.single ⟨hstep2, hMdisj, by rwa [← hswap], by rwa [← hswap]⟩)
-    | @removeWhite B1 W1 w hw hpredw =>
-      rcases BWConfig.mk.inj hD with ⟨rfl, rfl⟩
-      exact compress_peak_placeBlack_removeWhite hG hAsymm hv hpred hw hpredw hdisjC hcardC
-        hdisjC'' hcardC''
-  | @removeBlack B W v hv =>
-    have := Finset.card_erase_add_one hv
-    simp only [BWConfig.card] at hcardC hcardC'
-    omega
-  | @removeWhite B W v hv _ =>
-    have := Finset.card_erase_add_one hv
-    simp only [BWConfig.card] at hcardC hcardC'
-    omega
-  | @placeWhite B W v hv =>
-    have hvB : v ∉ B := fun h => hv (Finset.mem_union_left _ h)
-    have hvW : v ∉ W := fun h => hv (Finset.mem_union_right _ h)
-    generalize hD : (⟨B, insert v W⟩ : BWConfig V) = C1 at h2 hcardC' hdisjC'
-    cases h2 with
-    | @placeBlack B1 W1 w hw _ | @placeWhite B1 W1 w hw =>
-      have := Finset.card_insert_of_notMem (mt (Finset.mem_union_left W1) hw)
-      have := Finset.card_insert_of_notMem (mt (Finset.mem_union_right B1) hw)
-      simp only [BWConfig.card] at hcardC' hcardC''
-      omega
-    | @removeBlack B1 W1 w hw =>
-      rcases BWConfig.mk.inj hD with ⟨rfl, rfl⟩
-      let M : BWConfig V := ⟨B.erase w, W⟩
-      have hs1 : BWSlideStep G ⟨B, W⟩ M := .removeBlack hw
-      have hMdisj : Disjoint M.black M.white := hs1.disjoint hdisjC
-      have hMcard : M.card ≤ s := by
-        have := Finset.card_le_card (Finset.erase_subset w B)
-        simp only [M, BWConfig.card] at hcardC ⊢
-        omega
-      have hs2 : BWSlideStep G M ⟨B.erase w, insert v W⟩ := by
-        refine .placeWhite fun h => hv ?_
-        rcases Finset.mem_union.1 h with hmem | hmem
-        · exact Finset.mem_union_left _ (Finset.mem_of_mem_erase hmem)
-        · exact Finset.mem_union_right _ hmem
-      exact .trans (.single ⟨hs1, hdisjC, hMdisj, hMcard⟩)
-        (.single ⟨hs2, hMdisj, hdisjC'', hcardC''⟩)
-    | @removeWhite B1 W1 w hw hpredw =>
-      rcases BWConfig.mk.inj hD with ⟨rfl, rfl⟩
-      by_cases hwv : w = v
-      · subst hwv
-        have heq : (⟨B, (insert w W).erase w⟩ : BWConfig V) = ⟨B, W⟩ := by
-          ext <;> simp [Finset.erase_insert hvW]
-        rw [heq]
-        exact .refl
-      · have hwW : w ∈ W := (Finset.mem_insert.1 hw).resolve_left hwv
-        have hswap : (insert v W).erase w = insert v (W.erase w) :=
-          Finset.erase_insert_of_ne (Ne.symm hwv)
-        rw [hswap]
-        by_cases hadj : G.Adj v w
-        · refine .single ⟨.slideWhite hadj hv hwW fun u hu huv => ?_,
-            hdisjC, by rwa [← hswap], by rwa [← hswap]⟩
-          rcases Finset.mem_union.1 (hpredw u hu) with hmem | hmem
-          · exact Finset.mem_union_left _ hmem
-          · exact Finset.mem_union_right _ ((Finset.mem_insert.1 hmem).resolve_left huv)
-        · let M : BWConfig V := ⟨B, W.erase w⟩
-          have hs1 : BWSlideStep G ⟨B, W⟩ M := by
-            refine .removeWhite hwW fun u hu => ?_
-            have huv : u ≠ v := fun heq => hadj (heq ▸ hu)
-            rcases Finset.mem_union.1 (hpredw u hu) with hmem | hmem
-            · exact Finset.mem_union_left _ hmem
-            · exact Finset.mem_union_right _ ((Finset.mem_insert.1 hmem).resolve_left huv)
-          have hMdisj : Disjoint M.black M.white := hs1.disjoint hdisjC
-          have hMcard : M.card ≤ s := by
-            have := Finset.card_le_card (Finset.erase_subset w W)
-            simp only [M, BWConfig.card] at hcardC ⊢
-            omega
-          have hs2 : BWSlideStep G M ⟨B, insert v (W.erase w)⟩ :=
-            .placeWhite (by simp [hvB, hvW])
-          exact .trans (.single ⟨hs1, hdisjC, hMdisj, hMcard⟩)
-            (.single ⟨hs2, hMdisj, by rwa [← hswap], by rwa [← hswap]⟩)
-
-/-- Every disjoint toggling run of budget `s + 1` whose start and end configurations have size at
-most `s` compresses to a disjoint sliding run of budget `s`. -/
-private theorem compress_togReach_to_slideReach {V : Type*} [DecidableEq V] {G : Digraph V}
-    (hG : ∀ v, ¬ G.Adj v v) (hAsymm : ∀ u v, G.Adj u v → ¬ G.Adj v u)
-    {s : ℕ} {C D : BWConfig V} (h : BWTogReach G (s + 1) C D)
-    (hC : C.card ≤ s) (hD : D.card ≤ s) : BWSlideReach G s C D := by
-  have hgen :
-      ∀ {A B : BWConfig V}, BWTogReach G (s + 1) A B → B.card ≤ s →
-        (A.card ≤ s → BWSlideReach G s A B) ∧
-        (∀ P, BWTogStep G P A → Disjoint P.black P.white → P.card = s → A.card = s + 1 →
-          BWSlideReach G s P B) := by
-    intro A B hAB hB
-    induction hAB using Relation.ReflTransGen.head_induction_on with
-    | refl =>
-      exact ⟨fun _ => .refl, fun _ _ _ _ hA => by omega⟩
-    | @head X Y hXY hYB ih =>
-      obtain ⟨ih_le, ih_peak⟩ := ih
-      obtain ⟨hstepXY, hdisjX, hdisjY, hcardY⟩ := hXY
-      constructor
-      · intro hX
-        by_cases hYle : Y.card ≤ s
-        · exact .trans (.single ⟨hstepXY.toSlide, hdisjX, hdisjY, hYle⟩) (ih_le hYle)
-        · exact ih_peak X hstepXY hdisjX (by rcases hstepXY.card_step with h | h <;> omega)
-            (by omega)
-      · intro P hPX hdisjP hPeq hXeq
-        have hYle : Y.card ≤ s := by rcases hstepXY.card_step with h | h <;> omega
-        exact .trans (compress_peak hG hAsymm hPX hstepXY hdisjP hPeq hXeq hYle) (ih_le hYle)
-  exact (hgen h hD).1 hC
-
-/-- Full non-sliding to sliding compression: any non-sliding run of budget `s + 1` between
-configurations of size at most `s` compresses to a disjoint sliding run of budget `s`. -/
-private theorem mTr_to_slideReach {V : Type*} [DecidableEq V] {G : Digraph V}
-    (hG : ∀ v, ¬ G.Adj v v) (hAsymm : ∀ u v, G.Adj u v → ¬ G.Adj v u)
-    {s : ℕ} {C D : BWConfig V} {ms : List (BWMove V)}
-    (h : (blackWhitePebbleGame G (s + 1)).MTr C ms D) (hC : C.card ≤ s) (hD : D.card ≤ s) :
-    BWSlideReach G s (dedupConfig C) (dedupConfig D) :=
-  compress_togReach_to_slideReach hG hAsymm
-    (mTr_to_togReach hG h (hC.trans (Nat.le_succ s)))
-    ((dedupConfig_card_le C).trans hC) ((dedupConfig_card_le D).trans hD)
 
 /-! ## Pyramid blocking, Klawe's measure, and connected-component spreading -/
 
@@ -885,9 +343,7 @@ private theorem card_atLevel_succ_le_of_supported {h : ℕ} {K X : Finset (Pyram
     have hsub_erase :
         R.image PyramidVertex.pos ⊆ ((atLevel K k).image PyramidVertex.pos).erase m :=
       Finset.subset_erase.2 ⟨hR_pos_sub, hm_not_R⟩
-    have hle := Finset.card_le_card hsub_erase
-    have her := Finset.card_erase_add_one hm_mem
-    omega
+    finset_card
 
 /-- At every level `ℓ`, the number of vertices blocked by `X` at level `ℓ` is at most the number
 of vertices of `X` at level `≤ ℓ`. -/
@@ -1362,9 +818,9 @@ private theorem greedy_component_replace {h : ℕ} {X U W' B' : Finset (PyramidV
           dsimp only [M_K, B_K, U_K, W_K, K, j] at *
           omega
         have hY'lt : Y'.card < Y.card := by
-          have hle1 : Y'.card ≤ (ltLevel Y j).card + Z.card := Finset.card_union_le _ _
           have hsplit_Y := card_ltLevel_add_geLevel Y j
-          omega
+          have hY'_eq : Y' = ltLevel Y j ∪ Z := rfl
+          finset_card
         -- Show `K ∩ V_{≥ j} ⊆ blockedSet Z` by induction on level.
         have hK_ge_Z : ∀ w ∈ K, j ≤ w.level → w ∈ blockedSet Z := by
           intro w hwK hwj
@@ -2005,9 +1461,7 @@ private theorem klaweMeasurePos_slideBlack {h s : ℕ} {B : Finset (PyramidVerte
         dsimp only [p₂] at hl
         omega
       have hge_gap : (geLevel B (l + 1)).card + 2 ≤ (geLevel B l).card := by
-        have hle := Finset.card_le_card hsub_ge
-        rw [Finset.card_insert_of_notMem hp₁not, Finset.card_insert_of_notMem hp₂not] at hle
-        omega
+        finset_card
       have hge_new :
           (geLevel (insert ⟨l + 1, j, hlj⟩ (B.erase u)) (l + 1)).card ≤
             (geLevel B (l + 1)).card + 1 := by
@@ -2085,9 +1539,7 @@ private theorem klaweInv_slideBlack {h s : ℕ} {B W : Finset (PyramidVertex h)}
     have hB'card : (insert v (B.erase u)).card = s := by
       have hvBe : v ∉ B.erase u := fun h =>
         hv (Finset.mem_union_left _ (Finset.mem_of_mem_erase h))
-      rw [Finset.card_insert_of_notMem hvBe]
-      have := Finset.card_erase_add_one hu
-      omega
+      finset_card
     rcases hinv.2 ⟨hBcard, rfl⟩ with hpotB | hposB
     · have hpot' := hpot_of_pot hpotB
       exact ⟨fun _ => hpot', fun _ => .inl hpot'⟩
@@ -2226,24 +1678,18 @@ private theorem union_subset_blockedSet_of_mutual {h : ℕ}
       subst hvk
       let p₁ : PyramidVertex h := ⟨k, j, by omega⟩
       let p₂ : PyramidVertex h := ⟨k, j + 1, by omega⟩
-      have hfromB : (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ blockedSet (U_B ∪ W) →
-          (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∉ W →
+      have hfrom : ∀ {X Y : Finset (PyramidVertex h)}
+          (hX : X ⊆ U_B ∪ U_W)
+          (hstep : ∀ p, p.level = k → p ∈ blockedSet (X ∪ Y) → p ∈ blockedSet (U_B ∪ U_W)),
+          (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ blockedSet (X ∪ Y) →
+          (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∉ Y →
           (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ blockedSet (U_B ∪ U_W) := by
-        intro h1 hnotW
-        rcases (mem_blockedSet_succ hlj).1 h1 with hmem | ⟨hp1, hp2⟩
-        · exact subset_blockedSet _ (Finset.mem_union_left _
-            ((Finset.mem_union.1 hmem).resolve_right hnotW))
-        · exact (mem_blockedSet_succ hlj).2 (.inr
-            ⟨ih p₁ rfl (.inl hp1), ih p₂ rfl (.inl hp2)⟩)
-      have hfromW : (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ blockedSet (U_W ∪ B) →
-          (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∉ B →
-          (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ blockedSet (U_B ∪ U_W) := by
-        intro h2 hnotB
-        rcases (mem_blockedSet_succ hlj).1 h2 with hmem | ⟨hp1, hp2⟩
-        · exact subset_blockedSet _ (Finset.mem_union_right _
-            ((Finset.mem_union.1 hmem).resolve_right hnotB))
-        · exact (mem_blockedSet_succ hlj).2 (.inr
-            ⟨ih p₁ rfl (.inr hp1), ih p₂ rfl (.inr hp2)⟩)
+        intro X Y hX hstep hmem hnotY
+        rcases (mem_blockedSet_succ hlj).1 hmem with hxy | ⟨hp1, hp2⟩
+        · exact subset_blockedSet _ (hX ((Finset.mem_union.1 hxy).resolve_right hnotY))
+        · exact (mem_blockedSet_succ hlj).2 (.inr ⟨hstep p₁ rfl hp1, hstep p₂ rfl hp2⟩)
+      have hfromB := hfrom Finset.subset_union_left (fun p hp h1 => ih p hp (.inl h1))
+      have hfromW := hfrom Finset.subset_union_right (fun p hp h2 => ih p hp (.inr h2))
       rcases hv with h1 | h2
       · by_cases hw : (⟨k + 1, j, hlj⟩ : PyramidVertex h) ∈ W
         · exact hfromW (hW hw) (Finset.disjoint_right.1 hdisj hw)
@@ -2308,12 +1754,10 @@ private theorem persistent_pyramid_top_lb {h s : ℕ} (hh : h ≠ 0)
       ⟨{PyramidVertex.top h}, ∅⟩ := by rwa [Nat.sub_add_cancel (by omega)]
   have hslide := mTr_to_slideReach pyramid_irrefl (fun _ _ => pyramid_asymm) hms'
     (by simp) (by simp [BWConfig.card]; omega)
-  have hdedup0 : dedupConfig (BWConfig.empty : BWConfig (PyramidVertex h)) = .empty := by
-    ext <;> simp [dedupConfig]
-  have hdedup1 : dedupConfig (⟨{PyramidVertex.top h}, ∅⟩ : BWConfig (PyramidVertex h)) =
+  have hdedup1 : (⟨{PyramidVertex.top h}, ∅⟩ : BWConfig (PyramidVertex h)).dedup =
       ⟨{PyramidVertex.top h}, ∅⟩ := by
-    ext <;> simp [dedupConfig]
-  rw [hdedup0, hdedup1] at hslide
+    ext <;> simp [BWConfig.dedup]
+  rw [BWConfig.dedup_empty, hdedup1] at hslide
   have hinv := klaweInv_of_slideReach (by omega : 1 ≤ s - 1) hslide
   obtain ⟨U, hU, hUm⟩ := klawePot_le_iff.1 (hinv.1 (.inl (by simp [BWConfig.card]; omega)))
   have hlb := level_add_two_le_klaweMeasure (v := PyramidVertex.top h)
@@ -2337,64 +1781,40 @@ private theorem visiting_pyramid_top_lb {h s : ℕ} (hh : h ≠ 0)
       rwa [Nat.sub_add_cancel (by omega)]
     have hfwd_slide := mTr_to_slideReach pyramid_irrefl (fun _ _ => pyramid_asymm) hma'
       (by simp) (by omega)
-    have hdedup0 : dedupConfig (BWConfig.empty : BWConfig (PyramidVertex h)) = .empty := by
-      ext <;> simp [dedupConfig]
-    rw [hdedup0] at hfwd_slide
+    rw [BWConfig.dedup_empty] at hfwd_slide
     have hinv_fwd := klaweInv_of_slideReach (by omega : 1 ≤ s - 1) hfwd_slide
-    -- Build the reversed sliding run from `.empty` to `(dedupConfig C₁).swap`.
-    have hback_tog : BWTogReach (pyramid h) ((s - 1) + 1) (dedupConfig C₁) .empty := by
-      rw [← hdedup0]
-      exact mTr_to_togReach pyramid_irrefl
-        (by rwa [Nat.sub_add_cancel (by omega)] :
-          (blackWhitePebbleGame (pyramid h) ((s - 1) + 1)).MTr C₁ (msb ++ ms₂) .empty)
-        (by omega)
-    -- Every disjoint toggling step embeds into `blackWhitePebbleGame`, so we can reverse it!
-    have htog_to_mTr : ∀ {A B : BWConfig (PyramidVertex h)},
-        BWTogReach (pyramid h) s A B → ∃ ms', (blackWhitePebbleGame (pyramid h) s).MTr A ms' B := by
-      intro A B hAB
-      induction hAB with
-      | refl => exact ⟨[], .refl⟩
-      | @tail X Y _ hXY ih =>
-        obtain ⟨ms', hms'⟩ := ih
-        obtain ⟨hstep, _, _, hcardY⟩ := hXY
-        have htr : ∃ m, (blackWhitePebbleGame (pyramid h) s).Tr X m Y := by
-          cases hstep with
-          | @placeBlack B0 W0 v _ hp => exact ⟨.placeBlack v, .placeBlack hp, hcardY⟩
-          | @removeBlack B0 W0 v _ => exact ⟨.removeBlack v, .removeBlack, hcardY⟩
-          | @placeWhite B0 W0 v _ => exact ⟨.placeWhite v, .placeWhite, hcardY⟩
-          | @removeWhite B0 W0 v _ hp => exact ⟨.removeWhite v, .removeWhite hp, hcardY⟩
-        obtain ⟨m, hm⟩ := htr
-        exact ⟨ms' ++ [m], LTS.MTr.stepR _ hms' hm⟩
-    have hback_tog_s : BWTogReach (pyramid h) s (dedupConfig C₁) .empty := by
-      rwa [Nat.sub_add_cancel (by omega)] at hback_tog
-    obtain ⟨ms_d, hms_d⟩ := htog_to_mTr hback_tog_s
+    -- Build the reversed sliding run from `.empty` to `C₁.dedup.swap`.
+    have hback_tog_s : BWTogReach (pyramid h) s C₁.dedup .empty := by
+      simpa only [BWConfig.dedup_empty] using
+        mTr_to_togReach pyramid_irrefl hback_all (by omega)
+    obtain ⟨ms_d, hms_d⟩ := hback_tog_s.exists_mTr
     obtain ⟨ms_rev, hms_rev⟩ := exists_blackWhitePebbleGame_mTr_reverse pyramid_irrefl hms_d
-      ((dedupConfig_card_le C₁).trans (by omega))
+      (C₁.dedup_card_le.trans (by omega))
     have hms_rev' : (blackWhitePebbleGame (pyramid h) ((s - 1) + 1)).MTr .empty ms_rev
-        (dedupConfig C₁).swap := by
+        C₁.dedup.swap := by
       rw [Nat.sub_add_cancel (by omega)]
       simpa [BWConfig.swap_empty] using hms_rev
-    have hdisj_sw : Disjoint (dedupConfig C₁).swap.black (dedupConfig C₁).swap.white :=
-      (dedupConfig_disjoint C₁).symm
+    have hdisj_sw : Disjoint C₁.dedup.swap.black C₁.dedup.swap.white :=
+      C₁.dedup_disjoint.symm
     have hrev_slide :=
       mTr_to_slideReach pyramid_irrefl (fun _ _ => pyramid_asymm) hms_rev' (by simp)
         (by
           simpa [BWConfig.card_swap] using
-            (dedupConfig_card_le C₁).trans (by omega : C₁.card ≤ s - 1))
-    rw [hdedup0, dedupConfig_of_disjoint hdisj_sw] at hrev_slide
+            C₁.dedup_card_le.trans (by omega : C₁.card ≤ s - 1))
+    rw [BWConfig.dedup_empty, BWConfig.dedup_of_disjoint hdisj_sw] at hrev_slide
     have hinv_rev := klaweInv_of_slideReach (by omega : 1 ≤ s - 1) hrev_slide
-    let B₀ := (dedupConfig C₁).black
-    let W₀ := (dedupConfig C₁).white
-    have hdisj0 : Disjoint B₀ W₀ := dedupConfig_disjoint C₁
-    have hcard0 : B₀.card + W₀.card ≤ s - 1 := (dedupConfig_card_le C₁).trans (by omega)
+    let B₀ := C₁.dedup.black
+    let W₀ := C₁.dedup.white
+    have hdisj0 : Disjoint B₀ W₀ := C₁.dedup_disjoint
+    have hcard0 : B₀.card + W₀.card ≤ s - 1 := C₁.dedup_card_le.trans (by omega)
     let p₁ : PyramidVertex h := ⟨h - 1, 0, by omega⟩
     let p₂ : PyramidVertex h := ⟨h - 1, 1, by omega⟩
     have hp₁ : p₁ ∈ B₀ ∪ W₀ := by
       have hm := hpred p₁ (pyramid_adj.2 ⟨by simp [p₁]; omega, .inl rfl⟩)
-      rwa [← dedupConfig_pebbles] at hm
+      rwa [← BWConfig.dedup_pebbles] at hm
     have hp₂ : p₂ ∈ B₀ ∪ W₀ := by
       have hm := hpred p₂ (pyramid_adj.2 ⟨by simp [p₂]; omega, .inr rfl⟩)
-      rwa [← dedupConfig_pebbles] at hm
+      rwa [← BWConfig.dedup_pebbles] at hm
     have hp₁₂ : p₁ ≠ p₂ := fun heq => by
       have := congrArg PyramidVertex.pos heq; simp [p₁, p₂] at this
     -- Helper when a single set `S` with `p₁, p₂ ∈ S` satisfies `KlaweInv (s - 1) ⟨S, ∅⟩`.
@@ -2436,12 +1856,12 @@ private theorem visiting_pyramid_top_lb {h s : ℕ} (hh : h ≠ 0)
           omega
     by_cases hW0 : W₀ = ∅
     · rw [hW0, Finset.union_empty] at hp₁ hp₂
-      have heq_c : dedupConfig C₁ = ⟨B₀, ∅⟩ := by ext <;> simp [B₀, W₀, hW0]
+      have heq_c : C₁.dedup = ⟨B₀, ∅⟩ := by ext <;> simp [B₀, W₀, hW0]
       have hinv' : KlaweInv (s - 1) ⟨B₀, ∅⟩ := heq_c ▸ hinv_fwd
       exact finish_pure B₀ hp₁ hp₂ (by omega) hinv'
     · by_cases hB0 : B₀ = ∅
       · rw [hB0, Finset.empty_union] at hp₁ hp₂
-        have heq_c : (dedupConfig C₁).swap = ⟨W₀, ∅⟩ := by ext <;> simp [B₀, W₀, BWConfig.swap, hB0]
+        have heq_c : C₁.dedup.swap = ⟨W₀, ∅⟩ := by ext <;> simp [B₀, W₀, BWConfig.swap, hB0]
         have hinv' : KlaweInv (s - 1) ⟨W₀, ∅⟩ := heq_c ▸ hinv_rev
         exact finish_pure W₀ hp₁ hp₂ (by omega) hinv'
       · -- Both `B₀` and `W₀` are nonempty!

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.Pebbling.Path
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # The black-white pebble game
@@ -21,7 +22,7 @@ of black pebbles and a finite set `C.white` of white pebbles, using `C.card = C.
 C.white.card` pebbles in total.
 
 Following Nordström's convention without sliding ([Nordstrom2013], Definition 2.10;
-[Nordstrom2015Survey], Definition 1.1 and Proposition 2.5), a legal move either:
+[Nordstrom2015Survey], Section 2, Definition 2.1 and Proposition 2.5), a legal move either:
 
 1. places a black pebble on `v` when every immediate predecessor of `v` carries a pebble
    (`u ∈ C.black ∪ C.white`);
@@ -85,12 +86,17 @@ for instance on `completeBinaryTree 2` and `pyramid 2` the prices are `3` and `4
 ## References
 
 * [S. A. Cook and R. Sethi, *Storage requirements for deterministic polynomial time recognizable
-  languages*][CookSethi1976].
-* [M. M. Klawe, *A tight bound for black and white pebbles on the pyramid*][Klawe1985].
+  languages*][CookSethi1976] (background provenance for the black-white pebble game; internal
+  theorem/page locators not asserted here).
+* [F. Meyer auf der Heide, *A comparison of two variations of a pebble game on
+  graphs*][MeyerAufDerHeide1981] (background provenance for factor-2 black-white speedup on trees;
+  internal locators not asserted here).
+* [M. M. Klawe, *A tight bound for black and white pebbles on the pyramid*][Klawe1985] (background
+  provenance for persistent pyramid bounds; see `BlackWhitePyramid.lean`).
 * [J. Nordström, *Pebble games, proof complexity, and time-space trade-offs*][Nordstrom2013],
   Definition 2.10.
-* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Definition 1.1 and
-  Proposition 2.5.
+* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Section 2 (Definition 2.1,
+  Definition 2.4, and Proposition 2.5; 25 March 2015 manuscript).
 -/
 
 public section
@@ -159,10 +165,8 @@ theorem card_pebbles_le [DecidableEq V] (C : BWConfig V) : C.pebbles.card ≤ C.
   Finset.card_union_le _ _
 theorem card_union_le [DecidableEq V] (C D : BWConfig V) :
     (C.union D).card ≤ C.card + D.card := by
-  have h₁ := Finset.card_union_le C.black D.black
-  have h₂ := Finset.card_union_le C.white D.white
   simp only [card, union]
-  omega
+  finset_card
 
 end BWConfig
 
@@ -682,13 +686,10 @@ theorem blackWhitePebblable_of_two_pred_persistent (hG : ∀ w, ¬ G.Adj w w) {s
   have h2 : (blackWhitePebbleGame G s).Tr ⟨{y}, {z}⟩ (.placeBlack v) ⟨insert v {y}, {z}⟩ := by
     refine ⟨.placeBlack fun u hu => ?_, ?_⟩
     · rcases hpred u hu with rfl | rfl <;> simp [BWConfig.pebbles]
-    · have := Finset.card_insert_le v ({y} : Finset V)
-      simp only [BWConfig.card, Finset.card_singleton] at this ⊢; omega
+    · simp only [BWConfig.card]; finset_card
   have h3 : (blackWhitePebbleGame G s).Tr ⟨insert v {y}, {z}⟩ (.removeBlack v)
       ⟨(insert v ({y} : Finset V)).erase v, {z}⟩ :=
-    ⟨.removeBlack, by
-      have := Finset.card_le_card (Finset.erase_insert_subset v ({y} : Finset V))
-      simp only [BWConfig.card, Finset.card_singleton] at this ⊢; omega⟩
+    ⟨.removeBlack, by simp only [BWConfig.card]; finset_card⟩
   have h4 : (blackWhitePebbleGame G s).Tr ⟨(insert v ({y} : Finset V)).erase v, {z}⟩
       (.removeBlack y) ⟨∅, {z}⟩ :=
     ⟨(show ((insert v ({y} : Finset V)).erase v).erase y = ∅ by ext; simp; tauto) ▸ .removeBlack,

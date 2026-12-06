@@ -4454,6 +4454,7 @@ public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.WordRAM.Realization.NatLog
+public import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
 public import CslibFrontier.Computability.Program.Assemble
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 public import CslibFrontier.Computability.Kolmogorov.Partrec
