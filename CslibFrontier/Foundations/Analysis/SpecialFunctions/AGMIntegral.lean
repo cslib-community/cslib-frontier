@@ -8,9 +8,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.ArithmeticGeometricMean
-public import Mathlib.Analysis.SpecialFunctions.Arsinh
 public import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
-public import Mathlib.MeasureTheory.Function.JacobianOneDim
+import Mathlib.Analysis.SpecialFunctions.Arsinh
+import Mathlib.MeasureTheory.Function.JacobianOneDim
 
 /-!
 # Gauss's integral for the arithmetic-geometric mean
@@ -81,24 +81,25 @@ lemma agmIntegrand_nonneg (a b t : ℝ) : 0 ≤ agmIntegrand a b t :=
 lemma agmIntegrand_comm (a b t : ℝ) : agmIntegrand a b t = agmIntegrand b a t := by
   rw [agmIntegrand, agmIntegrand, mul_comm]
 
-/-- `t ↦ 1 / (t ^ 2 + m ^ 2)` is integrable for `m ≠ 0`. -/
-private lemma integrable_inv_sq_add_sq {m : ℝ} (hm : m ≠ 0) :
-    Integrable fun t : ℝ => (t ^ 2 + m ^ 2)⁻¹ := by
-  have h := (integrable_inv_one_add_sq.comp_div hm).const_mul (m ^ 2)⁻¹
-  refine h.congr (ae_of_all _ fun t => ?_)
+/-- The Cauchy kernel `1 / (t ^ 2 + m ^ 2)` is `m⁻² / (1 + (m⁻¹ t) ^ 2)`, the normalization of
+Mathlib's `integrable_inv_one_add_mul_sq` and `integral_univ_inv_one_add_mul_sq`. -/
+private lemma inv_sq_add_sq_eq {m : ℝ} (hm : m ≠ 0) :
+    (fun t : ℝ => (t ^ 2 + m ^ 2)⁻¹) = fun t => (m ^ 2)⁻¹ * (1 + (m⁻¹ * t) ^ 2)⁻¹ := by
+  funext t
   field_simp
   ring
 
-/-- the integral of `1 / (t ^ 2 + m ^ 2)` over `ℝ` is `pi / m` for `m > 0`. -/
+/-- `t ↦ 1 / (t ^ 2 + m ^ 2)` is integrable for `m ≠ 0`. -/
+private lemma integrable_inv_sq_add_sq {m : ℝ} (hm : m ≠ 0) :
+    Integrable fun t : ℝ => (t ^ 2 + m ^ 2)⁻¹ := by
+  rw [inv_sq_add_sq_eq hm]
+  exact (integrable_inv_one_add_mul_sq (inv_ne_zero hm)).const_mul _
+
+/-- The integral of `1 / (t ^ 2 + m ^ 2)` over `ℝ` is `pi / m` for `m > 0`. -/
 private lemma integral_inv_sq_add_sq {m : ℝ} (hm : 0 < m) :
     ∫ t : ℝ, (t ^ 2 + m ^ 2)⁻¹ = π / m := by
-  have h := Measure.integral_comp_div (fun t : ℝ => (1 + t ^ 2)⁻¹) m
-  rw [integral_univ_inv_one_add_sq, abs_of_pos hm, smul_eq_mul] at h
-  have e : (fun t : ℝ => (t ^ 2 + m ^ 2)⁻¹) = fun t => (m ^ 2)⁻¹ * (1 + (t / m) ^ 2)⁻¹ := by
-    funext t
-    field_simp
-    ring
-  rw [e, integral_const_mul, h]
+  rw [inv_sq_add_sq_eq hm.ne', integral_const_mul, integral_univ_inv_one_add_mul_sq, abs_inv,
+    abs_of_pos hm]
   field_simp
 
 /-- For `0 < m ≤ a, b` the integrand is at most `1 / (t ^ 2 + m ^ 2)`. -/
@@ -143,18 +144,15 @@ private lemma agmIntegral_eq_two_mul (a b : ℝ) :
 /-- The substitution `phi t = (t - c / t) / 2` maps `(0, ∞)` onto `ℝ`. -/
 private lemma image_Ioi_sub_div {c : ℝ} (hc : 0 < c) :
     (fun t : ℝ => (t - c / t) / 2) '' Ioi 0 = univ := by
-  refine eq_univ_of_forall fun u => ⟨u + √(u ^ 2 + c), ?_, ?_⟩
-  · have h1 : |u| < √(u ^ 2 + c) := by
-      rw [← sqrt_sq_eq_abs]
-      exact sqrt_lt_sqrt (sq_nonneg _) (by linarith)
-    exact (show (0 : ℝ) < u + √(u ^ 2 + c) by linarith [neg_abs_le u])
-  · have h1 : |u| < √(u ^ 2 + c) := by
-      rw [← sqrt_sq_eq_abs]
-      exact sqrt_lt_sqrt (sq_nonneg _) (by linarith)
-    have hpos : 0 < u + √(u ^ 2 + c) := by linarith [neg_abs_le u]
-    have hs := sq_sqrt (by positivity : 0 ≤ u ^ 2 + c)
-    field_simp
-    nlinarith
+  refine eq_univ_of_forall fun u => ?_
+  have h1 : |u| < √(u ^ 2 + c) := by
+    rw [← sqrt_sq_eq_abs]
+    exact sqrt_lt_sqrt (sq_nonneg _) (by linarith)
+  have hpos : 0 < u + √(u ^ 2 + c) := by linarith [neg_abs_le u]
+  refine ⟨u + √(u ^ 2 + c), hpos, ?_⟩
+  have hs := sq_sqrt (by positivity : 0 ≤ u ^ 2 + c)
+  field_simp
+  nlinarith
 
 /-- **Invariance under one AGM step:** `agmIntegral ((a + b) / 2) (sqrt (a b)) = agmIntegral a b`.
 The substitution `t ↦ (t - a b / t) / 2` maps `(0, ∞)` onto `ℝ` and carries the integrand for

@@ -17,7 +17,8 @@ Gauss's integral (`Real.agmIntegral_eq_pi_div_agm`) and its elementary bounds fo
 
   `agm 1 y * log (4 / y) → pi / 2`   as `y → 0 from above`,
 
-the AGM form, under Gauss's formula `K(κ) = pi / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], of
+a limit about the AGM alone. The elliptic-integral reading is separate and not formalized: under
+Gauss's formula `K(κ) = pi / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF] it becomes
 `K(κ) / log (4 / κ') → 1` as `κ' → 0`. In the expansion [DLMF, eq. 19.12.1][DLMF] of `K(κ)` in
 powers of `κ'`, `log (4 / κ')` is the `m = 0` term (`d(0) = 2 log 2`). Only this ratio limit is
 proved, not `K(κ) - log (4 / κ') → 0`: the bounds identify `pi / (2 agm 1 y)` with `log (1 / y)`
@@ -106,9 +107,11 @@ theorem tendsto_agm_one_mul_log_add (c : ℝ) :
     exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_left h2 (by linarith) (by linarith))
       (by positivity)
 
-/-- **The AGM form of `K(κ) ~ log (4 / κ')`:** `agm 1 y * log (4 / y) → pi / 2` as
-`y → 0` from above (the leading term of [DLMF, eq. 19.12.1][DLMF], with Gauss's formula
-[DLMF, eq. 19.8.5][DLMF]). -/
+/-- **The AGM limit:** `agm 1 y * log (4 / y) → pi / 2` as `y → 0` from above.
+
+This is a statement about the AGM only. Read through Gauss's formula
+`K(κ) = pi / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], which is not formalized here, it is the ratio
+limit `K(κ) / log (4 / κ') → 1` suggested by the leading term of [DLMF, eq. 19.12.1][DLMF]. -/
 theorem tendsto_agm_one_mul_log :
     Tendsto (fun y : ℝ≥0 => (agm 1 y : ℝ) * Real.log (4 / y)) (𝓝[>] 0) (𝓝 (π / 2)) := by
   refine (tendsto_agm_one_mul_log_add (Real.log 4)).congr' ?_
