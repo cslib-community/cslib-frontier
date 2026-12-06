@@ -188,7 +188,8 @@ private def firstFailedCheck (checks : Expr) : MetaM (Option MessageData) := do
   return some m!"{what}, but {← describeNamed lhs l} is not {rel} {← describeNamed rhs r}"
 
 /-- Why `c.check G v o band` is `false`, from the arguments of `StepBandCert.check`: the first
-failed check of `StepBandCert.headChecks`, and then of `StepBandCert.rowChecks`. -/
+failed check of `StepBandCert.headChecks`, and then of `StepBandCert.rowChecks`, whose checks
+are those of `StepBandCert.rowsOk` (`StepBandCert.rowsOk_eq_all`). -/
 private def explainCheck (args : Array Expr) : MetaM (Option MessageData) := do
   let #[n, m, p, c, G, v, o, band] := args | return none
   let heads :=

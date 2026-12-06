@@ -50,7 +50,7 @@ private partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char))
 /-- The value of the closed term `s : String`, reduced by the kernel, if it has at most `fuel`
 characters. -/
 def stringOf (fuel : ℕ) (s : Expr) : MetaM (Option String) := do
-  if let .lit (.strVal v) ← kernelWhnf s then return some v
+  if let .lit (.strVal v) ← kernelWhnf s then return if v.length ≤ fuel then some v else none
   return (← charsOf fuel (mkApp (mkConst ``String.toList) s)).map String.ofList
 
 /-- Run `tac`. If it fails with an error and `explain` gives a message, fail with that message
