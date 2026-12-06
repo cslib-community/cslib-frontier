@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -209,14 +209,6 @@ theorem runsInTime_toNTM_iff {t : ℕ} :
   rw [machine.runsInTime_iff_stepCoins, eval_runClosedConfigFrom_eq_map_coins, PMF.support_map,
     Set.forall_mem_image]
   simp only [BitString.mem_support_uniformList_iff, tapes_runClosedConfigFromCoins, initCfg_toNTM]
-
-/-- Halting on every supported branch of the closed fair-coin run gives a time bound on the
-nondeterministic view. -/
-theorem runsInTime_toNTM {t : ℕ}
-    (h : ∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom t
-      (machine.initialConfig input))).support, final.tapes.state = none) :
-    machine.toNTM.RunsInTime input t :=
-  machine.runsInTime_toNTM_iff.mpr h
 
 /-- The last configurations of computation paths of length `t` are the configurations supported
 by the closed fair-coin run with clock `t`. -/

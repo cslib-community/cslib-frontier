@@ -33,8 +33,6 @@ public section
 
 namespace Turing.MultiTapePTM
 
-variable {k : ℕ} {Symbol State : Type} {input : List Symbol}
-
 /-- The fair-coin table that emits `true` and halts at its first step, whatever the coin. -/
 @[expose] def acceptAll : MultiTapePTM 0 Bool Unit where
   initial := ()
