@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
-import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Handlers
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Activations of the authenticated-channel execution machines
@@ -32,19 +30,17 @@ These equations and call bounds are library infrastructure only; UC emulation/re
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.authRealMachine_handle_inl_of_mem`,
-  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_sender`,
-  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_receiver`,
-  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_inr_inl`,
-  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_net`: the activations of the protocol
-  machine.
-* `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_inl_of_notMem`,
-  `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_inl_of_mem`,
-  `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_inr_inl`,
-  `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_net`: the activations of the simulator
-  machine.
+* `Cslib.Crypto.Protocols.UC.authRealMachine_handle_sender`,
+  `Cslib.Crypto.Protocols.UC.authRealMachine_handle_net`: the non-trivial activations of the
+  protocol machine.
+* `Cslib.Crypto.Protocols.UC.authIdealMachine_handle_net`: the network activation of the
+  simulator machine.
 * `Cslib.Crypto.Protocols.UC.authChannelSim_polyBounded`: the simulator makes at most three calls
   in each activation.
+* `Cslib.Crypto.Protocols.UC.authChanStep_rejects_unsigned`: unforgeability step law rejecting
+  any unsigned message even against an adversary `deliverVerify true`.
+* `Cslib.Crypto.Protocols.UC.authRealMachine_honest_complete`: end-to-end honest-run delivery
+  completeness for arbitrary domains, security parameter, and valid `(m, pk, σ)`.
 -/
 
 public section
@@ -270,45 +266,12 @@ theorem authIdealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C) (x : AuthI
   congrFun (execMachine_handle_inl_of_mem (fauth D.msg).toProtocol (authChannelSim D) κ C hi x)
     (s, f)
 
-/-- The simulator answers an input routed to a party with `none`, without a call. -/
-theorem authIdealMachine_handle_inr_inl (q : Fin 2 × AuthInput) (s : AuthChanSimState)
-    (f : AuthState) :
-    ((authIdealMachine D κ C).handle (.inr (.inl q))).run (s, f) =
-      pure ((Sum.inl none : AuthChanRealR), (s, f)) :=
-  rfl
-
-/-- Library infrastructure (no cited result): one network call of the simulator against `fauth`
-behind the routing, with its reply mapped by `g`. -/
-private theorem runFrom_fauth_call {β : Type}
-    (g : RoutedNetR (List Bool) (Option (List Bool)) → β)
-    (q : RoutedNetQ 2 AuthInput AuthBackdoor) (f : AuthState) :
-    (corruptRouter C ((fauth D.msg).toProtocol κ C)).runFrom (liftNet (g <$> queryNet q)) f =
-      pure (g (authRouted D.msg C q f).1, (authRouted D.msg C q f).2) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_query,
-    Machine.runFrom_query, IdealFunctionality.routedStep_eq_corruptRouter,
-    fauth_routedStep_run]
-  rfl
-
-/-- Library infrastructure (no cited result): a list of calls against `fauth` folds the routed
-step over the list. -/
-private theorem runFrom_fauth_callAll (qs : List (RoutedNetQ 2 AuthInput AuthBackdoor))
-    (f : AuthState) :
-    (corruptRouter C ((fauth D.msg).toProtocol κ C)).runFrom (liftNet (padCallAll qs)) f =
-      pure ((), qs.foldl (fun f q => (authRouted D.msg C q f).2) f) := by
-  induction qs generalizing f with
-  | nil => rfl
-  | cons q qs ih =>
-    rw [padCallAll, List.foldlM_cons]
-    exact (runFrom_liftNet_bind_of_pure _ _ (runFrom_fauth_call D κ C (fun _ => ()) q f)).trans
-      (ih _)
-
 /-- Library infrastructure (no cited result): the program of the simulator on a network query. -/
 private theorem authChannelSim_handle_net (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
     (s : AuthChanSimState) :
     ((authChannelSim D κ C).handle (.inr a)).run s =
       (authLeaked <$> queryNet (.inr .leak)) >>= fun w =>
-        padCallAll (authChanFlush C (authChanStep D κ C a (authChanObserve D κ C w s)).2) >>=
+        queryNetAll (authChanFlush C (authChanStep D κ C a (authChanObserve D κ C w s)).2) >>=
           fun _ => pure ((Sum.inr (authChanStep D κ C a (authChanObserve D κ C w s)).1 :
             AuthChanRealR), (authChanStep D κ C a (authChanObserve D κ C w s)).2) :=
   rfl
@@ -322,12 +285,193 @@ theorem authIdealMachine_handle_net (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput 
   refine (execMachine_handle_inr (fauth D.msg).toProtocol (authChannelSim D) κ C (.inr a)
     (s, f)).trans ?_
   rw [authChannelSim_handle_net]
-  refine (congrArg (_ <$> ·) ((runFrom_liftNet_bind_of_pure _ _
-    (runFrom_fauth_call D κ C authLeaked (.inr .leak) f)).trans
-      ((runFrom_liftNet_bind_of_pure _ _ (runFrom_fauth_callAll D κ C _ _)).trans rfl))).trans ?_
+  have hleak := runFrom_liftNet_queryNet_map_pure
+    (corruptRouter C ((fauth D.msg).toProtocol κ C)) (authRouted D.msg C)
+    (fauth_corruptRouter_handle_inr D.msg κ C) authLeaked (.inr .leak) f
+  have hflush := fun y => runFrom_liftNet_queryNetAll
+    (corruptRouter C ((fauth D.msg).toProtocol κ C)) (authRouted D.msg C)
+    (fauth_corruptRouter_handle_inr D.msg κ C) y (authRouted D.msg C (.inr .leak) f).2
+  refine (congrArg (_ <$> ·) ((runFrom_liftNet_bind_of_pure _ _ hleak).trans
+    ((runFrom_liftNet_bind_of_pure _ _ (hflush _)).trans rfl))).trans ?_
   rfl
 
 end Ideal
+
+/-! ### Behavioral properties -/
+
+/-- Unforgeability step law: with an honest receiver (`1 ∉ C`), a released key `pk` matching the
+honest signer's `fsig` key, no pending verification or accept, and an unsigned valid message `m`,
+delivering `(m, σ)`, answering `fsig` with any adversary verdict `ok`, and ticking the receiver
+clears `candidate`, leaves `latched = none`, and leaves the honest receiver returning `none`. -/
+theorem authChanStep_rejects_unsigned (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
+    (h1 : (1 : Fin 2) ∉ C) (p : AuthChanState) (e : SigState) (pk m σ : List Bool)
+    (ok : Bool) (hreg : (p.clean D κ).reg.slot.read = some pk)
+    (hlat : p.latched = none) (hcand : p.candidate = none) (hpv : e.pendingVerify = none)
+    (hvk : e.vk = some pk) (hc : e.signerCorrupt = false)
+    (hno : ∀ σ', (σ', m) ∉ e.signedPairs) (hm : D.msg κ m = true) :
+    let qs : List (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ) :=
+      [.inl (.inr (.deliver m σ)), .inr (.inr (.deliverVerify ok)), .inl (.inr .tickReceiver)]
+    let s₃ := qs.foldl (fun s a => (authChanStep D κ C a s).2) (p, e)
+    s₃.1.latched = none ∧ s₃.1.candidate = none ∧ (s₃.1.clean D κ).output .recv = none := by
+  let p₀ := p.clean D κ
+  have hlat₀ : p₀.latched = none := by
+    simp only [p₀, AuthChanState.clean, hlat, Option.filter_none]
+  have hcand₀ : p₀.candidate = none := by
+    simp only [p₀, AuthChanState.clean, hcand, Option.filter_none]
+  let slots : SigSlots := e.toSigSlots
+  let e₁ : SigState :=
+    { e with toSigSlots := { slots with pendingVerify := some (pk, m, σ), verifyOut := none } }
+  have hs₁ : (authChanStep D κ C (.inl (.inr (.deliver m σ))) (p, e)).2 =
+      ({ p₀ with candidate := some m }, e₁) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h1, ↓reduceIte, AuthChanState.onWire, AuthChanState.onDeliver, hreg,
+      show p₀.latched = none from hlat₀,
+      show (AuthChanState.clean D κ p).latched = none from hlat₀,
+      show (AuthChanState.clean D κ p).candidate = none from hcand₀,
+      hm, Option.isNone_none, Bool.and_self, ↓reduceIte, SigScript.run, fsigOnInput_one,
+      SigSlots.onVerifier, show e.toSigSlots.pendingVerify = none from hpv]
+    rfl
+  let e₂ : SigState := (fsigOnBackdoor (.deliverVerify ok) e₁).2
+  have hs₂ : (authChanStep D κ C (.inr (.inr (.deliverVerify ok))) ({ p₀ with candidate := some m },
+      e₁)).2 = ({ p₀ with candidate := some m }, e₂) := by
+    dsimp only [authChanStep]
+    rw [sigRoutedNet_inr]
+  have hv : (e₁.verdict pk m σ ok).1 = false := e₁.verdict_of_unsigned hvk hc hno ok
+  have he₂ : e₂.verifyOut = some false := by
+    dsimp only [e₂, fsigOnBackdoor, e₁]
+    rw [hv]
+  let p₁ : AuthChanState := { p₀ with candidate := some m }
+  have hcand₁ : (p₁.clean D κ).candidate = some m := by
+    simp only [p₁, AuthChanState.clean, Option.filter_some, hm, ↓reduceIte]
+  have hlat₁ : (p₁.clean D κ).latched = none := by
+    simp only [p₁, AuthChanState.clean, hlat₀, Option.filter_none]
+  have hs₃ : (authChanStep D κ C (.inl (.inr .tickReceiver)) (p₁, e₂)).2 =
+      ({ p₁.clean D κ with candidate := none }, e₂) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h1, ↓reduceIte, AuthChanState.onWire, AuthChanState.receiverTick, hcand₁, hlat₁,
+      Option.isNone_none, ↓reduceIte, SigScript.run, fsigOnInput_one, SigSlots.onVerifier, he₂,
+      Option.map_some]
+  dsimp only
+  dsimp only [List.foldl_cons, List.foldl_nil]
+  rw [hs₁, hs₂, hs₃]
+  refine ⟨hlat₁, rfl, ?_⟩
+  simp only [AuthChanState.output, AuthChanState.clean, p₁, hlat₀, Option.filter_none]
+
+/-- Library infrastructure (no cited result): honest sender prefix reaching the wire pair `(m, σ)`
+and registered key `pk`. -/
+private theorem authChanStep_honest_wire (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
+    (h0 : (0 : Fin 2) ∉ C) (m pk σ : List Bool)
+    (hm : D.msg κ m = true) (hk : D.key κ pk = true) (hsig : D.sig κ σ = true) :
+    let s₀ : AuthChanState × SigState := ({ reg := { secParam := κ } }, { signerCorrupt := false })
+    let qs₁ : List (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ) :=
+      [.inr (.inr (.deliverKeyGen pk)), .inl (.inr .tickSender),
+       .inr (.inr (.deliverSign σ)), .inl (.inr .tickSender)]
+    qs₁.foldl (fun s a => (authChanStep D κ C a s).2) (authChanSend D κ (.send m) s₀) =
+      ({ reg := { secParam := κ, slot := { msg := some pk } }, pending := some m, keyed := true,
+         wire := some (m, σ) },
+       { signerCorrupt := false, vk := some pk, sigOut := some σ, signedPairs := [(σ, m)] }) := by
+  dsimp only [List.foldl_cons, List.foldl_nil]
+  have hs₁ : authChanSend D κ (.send m) ({ reg := { secParam := κ } }, { signerCorrupt := false }) =
+      ({ reg := { secParam := κ }, pending := some m },
+       { signerCorrupt := false, keyGenPending := true }) := by
+    simp only [authChanSend, AuthChanState.clean, Option.filter_none, AuthChanState.fresh,
+      AuthChanState.onSend, Option.isNone_none, hm, ↓reduceIte, SigScript.run, fsigOnInput_zero,
+      SigSlots.onSigner, Bool.not_false, Bool.and_self]
+    rfl
+  let e₂ : SigState := { signerCorrupt := false, vk := some pk }
+  have hs₂ : (authChanStep D κ C (.inr (.inr (.deliverKeyGen pk)))
+      ({ reg := { secParam := κ }, pending := some m },
+       { signerCorrupt := false, keyGenPending := true })).2 =
+      ({ reg := { secParam := κ }, pending := some m }, e₂) := by
+    dsimp only [authChanStep]; rw [sigRoutedNet_inr]; rfl
+  let p₃ : AuthChanState :=
+    { reg := { secParam := κ, slot := { msg := some pk } }, pending := some m, keyed := true }
+  let e₃ : SigState := { signerCorrupt := false, vk := some pk, pendingSign := some m }
+  have hs₃ : (authChanStep D κ C (.inl (.inr .tickSender))
+      ({ reg := { secParam := κ }, pending := some m }, e₂)).2 = (p₃, e₃) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h0, ↓reduceIte, AuthChanState.clean, Option.all_none, Option.filter_none,
+      Option.filter_some, hm, AuthChanState.onWire, AuthChanState.senderTick, Bool.false_eq_true,
+      SigScript.run, fsigOnInput_zero, SigSlots.onSigner, e₂, Option.map_some, Option.isSome_some,
+      Option.isNone_none, Bool.and_self, AuthChanState.register, AuthState.input, AuthSlot.submit,
+      Bool.true_and, hk]
+    rfl
+  let e₄ : SigState :=
+    { signerCorrupt := false, vk := some pk, sigOut := some σ, signedPairs := [(σ, m)] }
+  have hs₄ : (authChanStep D κ C (.inr (.inr (.deliverSign σ))) (p₃, e₃)).2 = (p₃, e₄) := by
+    dsimp only [authChanStep]; rw [sigRoutedNet_inr]; rfl
+  have hs₅ : (authChanStep D κ C (.inl (.inr .tickSender)) (p₃, e₄)).2 =
+      ({ p₃ with wire := some (m, σ) }, e₄) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h0, ↓reduceIte, p₃, AuthChanState.clean, Option.all_some, hk, Option.filter_some, hm,
+      Option.filter_none, AuthChanState.onWire, AuthChanState.senderTick, Option.isNone_none,
+      SigScript.run, fsigOnInput_zero, SigSlots.onSigner, e₄, Option.map_some, hsig]
+  rw [hs₁, hs₂, hs₃, hs₄, hs₅]
+
+/-- Completeness along an honest run: for arbitrary domains `D`, security parameter `κ`, honest
+parties (`0 ∉ C`, `1 ∉ C`), and valid `(m, pk, σ)`, running the sender activation, key generation,
+sender ticks, key release, signature delivery, receiver delivery, and receiver tick latches `m` and
+makes the honest receiver's `recv` activation of `authRealMachine` return `some m`, even when the
+adversary proposes `ok : Bool` (`false`) to `deliverVerify`. -/
+theorem authRealMachine_honest_complete (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
+    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (m pk σ : List Bool) (ok : Bool)
+    (hm : D.msg κ m = true) (hk : D.key κ pk = true) (hsig : D.sig κ σ = true) :
+    let s₀ : AuthChanState × SigState := ({ reg := { secParam := κ } }, { signerCorrupt := false })
+    let s₁ := authChanSend D κ (.send m) s₀
+    let qs : List (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ) :=
+      [.inr (.inr (.deliverKeyGen pk)), .inl (.inr .tickSender),
+       .inr (.inr (.deliverSign σ)), .inl (.inr .tickSender),
+       .inl (.inl (.inr .release)), .inl (.inr (.deliver m σ)),
+       .inr (.inr (.deliverVerify ok)), .inl (.inr .tickReceiver)]
+    let sEnd := qs.foldl (fun s a => (authChanStep D κ C a s).2) s₁
+    sEnd.1.latched = some m ∧
+      ((authRealMachine D κ C).handle (.inl (1, .recv))).run sEnd =
+        pure (some m, (sEnd.1.clean D κ, sEnd.2)) := by
+  dsimp only [List.foldl_cons, List.foldl_nil]
+  have hwire := authChanStep_honest_wire D κ C h0 m pk σ hm hk hsig
+  dsimp only [List.foldl_cons, List.foldl_nil] at hwire
+  let p₅ : AuthChanState :=
+    { reg := { secParam := κ, slot := { msg := some pk } }, pending := some m, keyed := true,
+      wire := some (m, σ) }
+  let e₄ : SigState :=
+    { signerCorrupt := false, vk := some pk, sigOut := some σ, signedPairs := [(σ, m)] }
+  let p₆ : AuthChanState :=
+    { p₅ with reg := { secParam := κ, slot := { msg := some pk, released := true } } }
+  have hs₆ : (authChanStep D κ C (.inl (.inl (.inr .release))) (p₅, e₄)).2 = (p₆, e₄) := by
+    dsimp only [authChanStep]
+    simp only [p₅, AuthChanState.clean, Option.all_some, hk, Option.filter_some, hm, hsig,
+      Bool.and_self, ↓reduceIte, Option.filter_none, authRouted, routedPure_inr, AuthState.backdoor,
+      AuthSlot.release, Option.isSome_some]
+    rfl
+  let p₇ : AuthChanState := { p₆ with candidate := some m }
+  let e₇ : SigState := { e₄ with pendingVerify := some (pk, m, σ) }
+  have hs₇ : (authChanStep D κ C (.inl (.inr (.deliver m σ))) (p₆, e₄)).2 = (p₇, e₇) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h1, ↓reduceIte, p₆, p₅, AuthChanState.clean, Option.all_some, hk,
+      Option.filter_some, hm, hsig, Bool.and_self, Option.filter_none, AuthChanState.onWire,
+      AuthChanState.onDeliver, AuthSlot.read, Option.isNone_none, SigScript.run, fsigOnInput_one,
+      SigSlots.onVerifier]
+    rfl
+  let e₈ : SigState := { e₄ with verifyOut := some true }
+  have hv₈ : e₇.verdict pk m σ ok = (true, []) := by
+    simp only [SigState.verdict, e₇, e₄, hasSignedPair, List.any_cons, List.any_nil,
+      beq_self_eq_true, Bool.and_self, Bool.or_false, eq_self, and_self, ↓reduceIte]
+  have hs₈ : (authChanStep D κ C (.inr (.inr (.deliverVerify ok))) (p₇, e₇)).2 = (p₇, e₈) := by
+    dsimp only [authChanStep]; rw [sigRoutedNet_inr]; simp only [fsigOnBackdoor, e₇, hv₈]; rfl
+  let p₉ : AuthChanState := { p₆ with latched := some m }
+  have hs₉ : (authChanStep D κ C (.inl (.inr .tickReceiver)) (p₇, e₈)).2 = (p₉, e₈) := by
+    dsimp only [authChanStep, authWireStep, AuthWireQ.party]
+    simp only [h1, ↓reduceIte, p₇, p₆, p₅, AuthChanState.clean, Option.all_some, hk,
+      Option.filter_some, hm, hsig, Bool.and_self, Option.filter_none, AuthChanState.onWire,
+      AuthChanState.receiverTick, Option.isNone_none, SigScript.run, fsigOnInput_one,
+      SigSlots.onVerifier, e₈, Option.map_some]
+    rfl
+  rw [hwire, hs₆, hs₇, hs₈, hs₉]
+  refine ⟨rfl, ?_⟩
+  refine (authRealMachine_handle_receiver D κ C h1 .recv p₉ e₈).trans ?_
+  simp only [p₉, p₆, p₅, AuthChanState.output, AuthChanState.clean, Option.all_some, hk,
+    Option.filter_some, hm, hsig, Bool.and_self, ↓reduceIte, Option.filter_none]
+  rfl
 
 /-! ### The cost of the simulator -/
 
@@ -353,14 +497,8 @@ theorem authChannelSim_polyBounded (D : AuthChanDomains) : (authChannelSim D).Po
       (authChannelSim_handle_net D κ C a s)) ?_
     refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.query _)).bind fun w => ?_
-    have hf : ∀ (_ : Unit) (q : RoutedNetQ 2 AuthInput AuthBackdoor),
-        OracleComp.IsCostBounded (fun _ => 1) ((fun _ => ()) <$>
-          queryNet (NetR := RoutedNetR (List Bool) (Option (List Bool))) q) 1 := fun _ q =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    have hcall := OracleComp.IsCostBounded.foldlM hf ()
-      (authChanFlush C (authChanStep D κ C a (authChanObserve D κ C w s)).2)
-    rw [Nat.mul_one] at hcall
-    exact (hcall.mono (length_authChanFlush_le C _)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ _
+    exact ((isQueryBounded_queryNetAll
+      (authChanFlush C (authChanStep D κ C a (authChanObserve D κ C w s)).2)).mono
+      (length_authChanFlush_le C _)).bind fun _ => OracleComp.IsCostBounded.pure _ _
 
 end Cslib.Crypto.Protocols.UC

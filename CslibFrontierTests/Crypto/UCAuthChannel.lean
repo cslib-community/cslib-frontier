@@ -23,8 +23,8 @@ on the bounded-length domain `fun κ w => decide (w.length ≤ κ)`:
 * pure simulator steps (`authChanObserve`, `authChanFlush`, `authIdealNet`) matching the protocol
   trace;
 * concrete wire-port encoding/decoding round-trips and non-codeword recovery (`authWirePort`,
-  `authChanRawPort`, `authChanSubPort`, `authChannelRealNetPort`, `padRaw`) plus state codec
-  layout, total non-codeword decoding, and length (`encAuthChanState`, `authChanStateDecoder`,
+  `authChanRawPort`, `authChanSubPort`, `authChannelRealNetPort`) plus state codec layout, total
+  non-codeword decoding, and length (`encAuthChanState`, `authChanStateDecoder`,
   `authChanSimStateDecoder`).
 -/
 
@@ -208,8 +208,8 @@ example :
       authWirePort.replyDecoder.decode [false] = some ([], []) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Composite word ports (`authChanRawPort`, `authChanSubPort`, `authChannelRealNetPort`, `padRaw`)
-preserve exact bit layouts and total decoding on routed codewords and truncated non-codewords. -/
+/-- Composite word ports (`authChanRawPort`, `authChanSubPort`, `authChannelRealNetPort`) preserve
+exact bit layouts and total decoding on routed codewords and truncated non-codewords. -/
 example :
     authChanRawPort.query (.inr .tickSender) = [true, true, true, false] ∧
       authChanRawPort.queryDecoder.decode [true, true, true, false] = .inr .tickSender ∧
@@ -227,13 +227,8 @@ example :
       authChannelRealNetPort.replyDecoder.decode
           [true, false, true, true, true, true, false, false] =
         .inr (.inl (.inr (some ([true], [false])))) ∧
-      authChannelRealNetPort.replyDecoder.decode [false, false] = .inl (some []) ∧
-      padRaw.query (.inr .leak) = [true, false] ∧
-      padRaw.queryDecoder.decode [true, false] = .inr .leak ∧
-      padRaw.queryDecoder.decode [true] = .inr .leak ∧
-      padRaw.reply (.inr (some [true, false])) = [true, true, true, false] ∧
-      padRaw.replyDecoder.decode [true, true, true, false] = .inr (some [true, false]) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      authChannelRealNetPort.replyDecoder.decode [false, false] = .inl (some []) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `encAuthChanState` literal codeword, total non-codeword decoding, exact encoded length `49`,
 and `AuthChanState` decoding round-trip on a non-empty state. -/

@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Routed
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
+public import CslibFrontier.Crypto.Protocols.UC.RoutedStep
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Probability.PMF.Bind
@@ -49,16 +51,9 @@ and adaptive-corruption secure channels are tracked in #8377.
 
 * `Cslib.Crypto.Protocols.UC.PadScheme`: one-time pads on binary words.
 * `Cslib.Crypto.Protocols.UC.PadScheme.xor`: the pad of exclusive or on words of `κ` bits.
-* `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep`: one step of a functionality seen
-  through static-corruption routing.
 * `Cslib.Crypto.Protocols.UC.PadState`, `Cslib.Crypto.Protocols.UC.padProtocol`: the protocol.
 * `Cslib.Crypto.Protocols.UC.PadSimState`, `Cslib.Crypto.Protocols.UC.padSimWith`,
   `Cslib.Crypto.Protocols.UC.padSim`: the simulator.
-
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep_eq_corruptRouter`: the routed step is
-  the network port of the ideal protocol behind `corruptRouter`.
 
 ## References
 
@@ -114,38 +109,6 @@ structure PadScheme : Type where
   secrecy : ∀ κ m, msgDom κ m →
     (keyGen κ).eval.map (fun k => (k, mask κ k m)) =
       (ctGen κ).eval.map (fun c => (unkey κ c m, c))
-
-/-! ### Routed steps -/
-
-/-- One step of the functionality `G` as it is seen through static-corruption routing with
-corrupted parties `C`: an input to a corrupted party runs the party's step, an input to an honest
-party is refused, and a backdoor query runs the backdoor step. A protocol that keeps the state of
-`G` and answers its network port with this step embeds `G` as a channel
-(`IdealFunctionality.routedStep_eq_corruptRouter`). -/
-def IdealFunctionality.routedStep {n : ℕ} {In Out BackQ BackR : Type}
-    (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n)) :
-    RoutedNetQ n In BackQ → StateT G.State ProbComp (RoutedNetR Out BackR) :=
-  routeNet C G.onInput G.onBackdoor
-
-/-- Library infrastructure (no cited result): the routed step of a functionality is the network
-port of its ideal protocol behind `corruptRouter`, as a private sample of the caller. -/
-theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ BackR : Type}
-    (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (q : RoutedNetQ n In BackQ) (s : G.State) :
-    ((corruptRouter C (G.toProtocol κ C)).handle (.inr q)).run s =
-      ProbOracleComp.sample ((G.routedStep C q).run s) := by
-  rcases q with ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte, StateT.run_map,
-        ProbOracleComp.sample_map]
-      exact StateT.run_map _ _ _
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
-      rfl
-  · rw [corruptRouter_handle_inr_inr]
-    simp only [IdealFunctionality.routedStep, routeNet, StateT.run_map, ProbOracleComp.sample_map]
-    exact StateT.run_map _ _ _
 
 /-! ### The protocol -/
 
@@ -342,10 +305,6 @@ def padFetch (b : Bool) :
     padOutput <$> queryNet (.inl (1, .recv))
   else pure none
 
-/-- Issue the network calls of a list in order and ignore the replies. -/
-def padCallAll {Q R : Type} (qs : List Q) : ProbOracleComp (netSpec Q R) Unit :=
-  qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet q) ()
-
 /-- The simulator for `padProtocol` over `fke` against `fsmt`, drawing its ciphertexts from
 `gen`. It keeps copies of the embedded authenticated channel and of the key exchange and answers
 every query to them from the copies, so the adversary sees the same interface as in the protocol.
@@ -376,7 +335,7 @@ def padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
               (if s₁.needsCt C st && decide ((1 : Fin 2) ∉ C) then gen κ else pure [])
             let s₂ := s₁.materialise P κ C (s₁.needsCt C st) got c
             let y ← ProbOracleComp.sample (s₂.step P C a)
-            padCallAll (y.2.flush P κ C)
+            queryNetAll (y.2.flush P κ C)
             pure (.inr y.1, y.2) }
 
 /-- The simulator for `padProtocol`: `padSimWith` drawing from the ciphertext sampler of the

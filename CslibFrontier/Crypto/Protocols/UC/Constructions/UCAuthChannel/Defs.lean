@@ -7,9 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Handlers
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
+public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Routed
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
 
 /-!
 # An authenticated channel from signatures and an embedded registration channel
@@ -59,11 +59,6 @@ Multi-message, multi-session and adaptive-corruption channels are tracked in #83
 * `Cslib.Crypto.Protocols.UC.authChanStep`: a network activation of the protocol over `fsig` as a
   function of the protocol state and the state of `fsig`.
 * `Cslib.Crypto.Protocols.UC.authChannelSim`: the simulator.
-
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.AuthChanState.clean_clean`: idempotence of the normal form
-  `AuthChanState.clean`.
 
 ## References
 
@@ -406,7 +401,7 @@ answered `none`, as the protocol does. On every other query it
         | .inr a => fun s => do
             let w ← authLeaked <$> queryNet (.inr .leak)
             let y := authChanStep D κ C a (authChanObserve D κ C w s)
-            padCallAll (authChanFlush C y.2)
+            queryNetAll (authChanFlush C y.2)
             pure (.inr y.1, y.2) }
 
 end Cslib.Crypto.Protocols.UC

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
@@ -19,9 +18,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 This module presents the interfaces and the simulator state of the authenticated-channel
 construction of `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Defs.lean` as bit
 words, for the uniform strict-PPT word model of `CslibFrontier/Crypto/Protocols/UC/PPT.lean`,
-reusing the `fauth` ports (`authPartyPort`, `authBack`, `padRaw`) from
-`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/Ports.lean` and
-`CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Ports.lean`, `encAuthState` /
+reusing the `fauth` ports (`authPartyPort`, `authBack`, `authIdealNetPort`) from
+`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/Ports.lean`, `encAuthState` /
 `authStateDecoder` from `CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/PPT.lean`, the
 `fsig` ports (`sigPartyPort`, `sigBackPort`, `sigIdealNetPort`) from
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Ports.lean`, and `encSigState` /
@@ -30,7 +28,7 @@ reusing the `fauth` ports (`authPartyPort`, `authBack`, `padRaw`) from
 
 * word ports (`WordPort`) with total decoders for the wire of `authChannelProtocol`, for its
   network port, and for the composed protocol-over-`fsig` network interface
-  (`authChannelRealNetPort`, alongside `padRaw` for `fauth`);
+  (`authChannelRealNetPort`, alongside `authIdealNetPort` for `fauth`);
 * an encoding of the protocol state `AuthChanState` with a total decoder, and the encoding of the
   state of the simulator `authChannelSim`, which is a copy of the protocol state together with a
   copy of the state of `fsig`.
@@ -49,16 +47,11 @@ Turing machine formulation of [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.authChanSubPort`: the wire, protocol network port, and composed
   subroutine network port.
 * `Cslib.Crypto.Protocols.UC.authChannelRealNetPort`: the network port of `authChannelProtocol`
-  over `fsig` behind static-corruption routing (`fauth` itself uses `padRaw`).
+  over `fsig` behind static-corruption routing (`fauth` itself uses `authIdealNetPort`).
 * `Cslib.Crypto.Protocols.UC.encAuthChanState`, `Cslib.Crypto.Protocols.UC.authChanStateDecoder`,
   `Cslib.Crypto.Protocols.UC.encAuthChanSimState`,
   `Cslib.Crypto.Protocols.UC.authChanSimStateDecoder`: the encodings of the protocol state and of
   the simulator state, with their total decoders.
-
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.length_encAuthChanState`: the length of the encoded protocol state
-  in terms of its components.
 
 ## References
 
@@ -103,10 +96,10 @@ pair on the wire: the empty word, or a `true` bit followed by the pair. -/
     (Decoder.option (Decoder.bits.pair Decoder.bits))
 
 /-- The word port of the network port of `authChannelProtocol`: a `false` tag bit followed by a
-routed query of the embedded key-registration channel `fauth D.key` (`padRaw`), or a `true` tag
-bit followed by a wire query of `authWirePort`. Replies carry the same tags. -/
+routed query of the embedded key-registration channel `fauth D.key` (`authIdealNetPort`), or a
+`true` tag bit followed by a wire query of `authWirePort`. Replies carry the same tags. -/
 abbrev authChanRawPort : WordPort AuthChanNetQ AuthChanNetR :=
-  WordPort.sum padRaw authWirePort
+  WordPort.sum authIdealNetPort authWirePort
 
 /-- The word port of the queries that reach the protocol or `fsig` in a network activation of the
 composed protocol: a `false` tag bit followed by a query of `authChanRawPort`, or a `true` tag
