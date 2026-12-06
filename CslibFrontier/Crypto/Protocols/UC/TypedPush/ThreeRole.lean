@@ -41,7 +41,7 @@ types or type-incompatible wiring definitions.
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_netQuery_from_adv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.support_pushWiring_proto_partyQuery_from_env`: multi-step
   port-capability isolation showing `.proto`'s `.netQuery` tokens come only from `.adv` and
-  `.partyQuery` tokens come only from the environment.
+  `.partyQuery` tokens come only from the environment, pinpointing the exact last `wireLog` entry.
 
 ## References
 
@@ -187,7 +187,7 @@ environment `Z`. -/
 
 /-- **Multi-step network-port isolation**: for *any* environment and component implementations
 wired by `pushWiring`, whenever `.proto` receives a `.netQuery` token during `runFull`, the most
-recent emission in `wireLog` was sent by `.adv` (never by the environment or `.proto`). -/
+recent emission in `wireLog` is `.fromNode .adv .netQuery nq`. -/
 theorem support_pushWiring_proto_netQuery_from_adv {PIn POut AIn AOut NIn NOut : Type}
     (S : TypedSystem (pushEnvSig PIn POut AIn AOut) (pushNodeSig PIn POut AIn AOut NIn NOut))
     (hw : S.wiring = pushWiring PIn POut AIn AOut NIn NOut)
@@ -196,23 +196,24 @@ theorem support_pushWiring_proto_netQuery_from_adv {PIn POut AIn AOut NIn NOut :
       (pushNodeSig PIn POut AIn AOut NIn NOut)}
     {st : SystemState S} (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
     (htok : ts.token = .node .proto ⟨.netQuery, nq⟩) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧ e.sender = some .adv := by
-  have htw := support_runFull_tokenWired S aux fuel hmem
-  rcases htw with h | h | ⟨e, hlast, hetok⟩
+    ts.wireLog.getLast? = some (.fromNode .adv .netQuery nq) := by
+  rcases support_runFull_tokenWired S aux fuel hmem with h | h | ⟨e, hlast, hetok⟩
   · rw [htok] at h; cases h
   · rw [htok] at h; cases h
-  · refine ⟨e, hlast, hetok, ?_⟩
-    rw [hw] at hetok; rw [htok] at hetok
+  · rw [hw, htok] at hetok
     cases e with
     | fromEnv p msg => cases p <;> cases hetok
     | fromNode src p msg =>
       cases src with
-      | adv => rfl
+      | adv =>
+        cases p with
+        | advReply => cases hetok
+        | netQuery => cases hetok; exact hlast
       | proto => cases p <;> cases hetok
 
 /-- **Multi-step party-port isolation**: for *any* environment and component implementations wired
 by `pushWiring`, whenever `.proto` receives a `.partyQuery` token during `runFull`, the most
-recent emission in `wireLog` came from the environment (`e.sender = none`), never from `.adv`. -/
+recent emission in `wireLog` is `.fromEnv .partyQuery pIn`. -/
 theorem support_pushWiring_proto_partyQuery_from_env {PIn POut AIn AOut NIn NOut : Type}
     (S : TypedSystem (pushEnvSig PIn POut AIn AOut) (pushNodeSig PIn POut AIn AOut NIn NOut))
     (hw : S.wiring = pushWiring PIn POut AIn AOut NIn NOut)
@@ -221,15 +222,16 @@ theorem support_pushWiring_proto_partyQuery_from_env {PIn POut AIn AOut NIn NOut
       (pushNodeSig PIn POut AIn AOut NIn NOut)}
     {st : SystemState S} (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
     (htok : ts.token = .node .proto ⟨.partyQuery, pIn⟩) :
-    ∃ e, ts.wireLog.getLast? = some e ∧ ts.token = e.toToken S.wiring ∧ e.sender = none := by
-  have htw := support_runFull_tokenWired S aux fuel hmem
-  rcases htw with h | h | ⟨e, hlast, hetok⟩
+    ts.wireLog.getLast? = some (.fromEnv .partyQuery pIn) := by
+  rcases support_runFull_tokenWired S aux fuel hmem with h | h | ⟨e, hlast, hetok⟩
   · rw [htok] at h; cases h
   · rw [htok] at h; cases h
-  · refine ⟨e, hlast, hetok, ?_⟩
-    rw [hw] at hetok; rw [htok] at hetok
+  · rw [hw, htok] at hetok
     cases e with
-    | fromEnv p msg => rfl
+    | fromEnv p msg =>
+      cases p with
+      | partyQuery => cases hetok; exact hlast
+      | advQuery => cases hetok
     | fromNode src p msg => cases src <;> cases p <;> cases hetok
 
 end Cslib.Crypto.Protocols.UC.TypedPush

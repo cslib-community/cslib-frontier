@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Emulation
+public import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ThreeRole
-import CslibFrontier.Languages.Probabilistic.Vector.SmallArity
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Statically Typed Pull-to-Push Bridge for `UC.exec`
@@ -24,10 +25,10 @@ on top of the generic three-role typed push vocabulary
 `ucTypedPushSystem π A C Z κ` is definitionally equal (`rfl`) to
 `execSystem (ucProtoComp π κ C) (ucAdvComp A κ C) (ucEnvComp Z κ)` over `PushRole`. The module
 proves exact Boolean output-distribution equality (`eval_exec_ucTypedPushSystem`) once `fuel` is at
-least a sufficient query-bound threshold, and lifts call-bounded `UC.Realizes` / `UC.Emulates` /
-`UC.EmulatesWithin` as well as a designated strict-PPT `UC.Computational.Witness` (when supplied
-with separate call-count bounds on `Z`, `A`, and `S`) into typed-push indistinguishability for
-embedded pull-model components.
+least a sufficient query-bound threshold, and lifts call-bounded `UC.Emulates` /
+`UC.EmulatesWithin` as well as `UC.Computational.Close` (when supplied with per-run query bounds
+on `Z` and per-activation external-query bounds on `A` and `S`) into typed-push
+indistinguishability for embedded pull-model components.
 
 ```
 +-----------------------------------------------------------------------------+
@@ -81,11 +82,11 @@ semantics while moving the 3-role wiring onto `UC.TypedPush`:
 This module embeds monolithic static-corruption `UC.exec` using call-bounded scheduler fuel
 (subroutine-hiding subsystem composition and native PPT scheduler bounds are handled separately).
 The security lifts (`typedPush_of_emulatesWithin`, `typedPush_of_emulates`, and
-`typedPush_of_witness`) quantify strictly over embedded pull-model wrappers (`ucAdvComp`,
+`typedPush_of_close`) quantify strictly over embedded pull-model wrappers (`ucAdvComp`,
 `ucEnvComp`); they say nothing about arbitrary native `PushComponent` adversaries (for example one
 that yields instead of replying) or arbitrary native `EnvComponent` environments. Moreover,
-`typedPush_of_witness` requires explicit call-count bounds on `Z`, `A`, and `S`, since strict-PPT
-eligibility alone does not supply `IsBounded`.
+`typedPush_of_close` requires explicit external-query bounds on `Z`, `A`, and `S`, since
+strict-PPT eligibility alone does not supply query bounds.
 
 ## Main definitions
 
@@ -102,10 +103,10 @@ eligibility alone does not supply `IsBounded`.
   `eval_exec_ucTypedPushSystem`, `eval_exec_ucTypedPushSystem_of_polyBounded`: exact
   output-distribution equality with `UC.exec` once `fuel` is at least a sufficient query-bound
   threshold.
-* `Cslib.Crypto.Protocols.UC.TypedPush.advantage_ucTypedPush_eq`, `typedPush_of_emulatesWithin`,
-  `typedPush_of_emulates`, `typedPush_of_witness`: lifting call-bounded `UC.EmulatesWithin`,
-  `UC.Emulates` (hence `UC.Realizes`), and call-bounded strict-PPT `UC.Computational.Witness` into
-  embedded typed-push indistinguishability.
+* `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_of_emulatesWithin`, `typedPush_of_emulates`,
+  `typedPush_of_close`: lifting call-bounded `UC.EmulatesWithin`, `UC.Emulates` (hence
+  `UC.Realizes`), and query-bounded `UC.Computational.Close` into embedded typed-push
+  indistinguishability.
 
 ## References
 
@@ -316,88 +317,6 @@ private theorem runAdvStep_sample (f : ℕ) (ts : UCSched n In Out NetQ NetR Adv
   simp only [runAdvStep, map_bind]
   rfl
 
-private theorem runAdvStep_pure {bZ_rem tA : ℕ} (r : AdvR) (sA' : (A κ C).State)
-    (sP : (π κ C).State) (q : AdvQ)
-    (cont : AdvR → ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool)
-    (houter : ∀ (r' : AdvR) (f : ℕ) (ts : UCSched n In Out NetQ NetR AdvQ AdvR)
-      (sE : Option (UCEnvCont n In Out AdvQ AdvR)) (sA'' : (A κ C).State) (sP'' : (π κ C).State),
-      ts.token = .env (.deliver ⟨.advReply, r'⟩) → ts.output = none → ts.halted = ∅ →
-      2 * bZ_rem * (tA + 1) ≤ f →
-      runEnvStep π A C Z κ f ts (ucSysState π A C Z κ sE (.idle sA'') sP'') (cont r') =
-        (some ∘ Prod.fst) <$>
-          Machine.closeProgram ((UC.execMachine π A κ C).runFrom (cont r') (sA'', sP'')))
-    {f : ℕ} {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
-    {s₁ : UCAdvState n In Out NetQ NetR AdvR (A κ C).State}
-    (ho : ts.output = none) (hh : ts.halted = ∅)
-    (hf : 1 + 2 * bZ_rem * (tA + 1) ≤ f) :
-    runAdvStep π A C Z κ f ts (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) s₁ sP)
-        (pure (r, sA')) =
-      (some ∘ Prod.fst) <$>
-        Machine.closeProgram ((UC.execMachine π A κ C).runFrom (cont r) (sA', sP)) := by
-  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-  rw [runAdvStep, UC.advance_pure, map_pure, pure_bind]
-  simp only [ucAdvAction, ucSysState_updateAdv]
-  let ts' := ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .advReply r)
-  have hrun : (fun x => x.1.output) <$>
-      runFrom (ucTypedPushSystem π A C Z κ) (f' + 1) ts'
-        (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) (.idle sA') sP) =
-      runEnvStep π A C Z κ f' ts'
-        (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) (.idle sA') sP) (cont r) := by
-    rw [runFrom_succ_env (ucTypedPushSystem π A C Z κ) f' (ts := ts')
-      (d := .deliver ⟨.advReply, r⟩) ho rfl]
-    rfl
-  exact hrun.trans (houter r f' ts' (some ⟨.inr q, cont⟩) sA' sP rfl ho hh (by omega))
-
-private theorem runAdvStep_net {bA bZ_rem tA : ℕ} {q : AdvQ} (rq : UC.RoutedNetQ n In NetQ)
-    (kA : UC.RoutedNetR Out NetR →
-      ProbOracleComp (UC.netSpec (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR))
-        (AdvR × (A κ C).State))
-    (cont : AdvR → ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool)
-    (ih : ∀ rr f' (ts' : UCSched n In Out NetQ NetR AdvQ AdvR)
-      (s₁' : UCAdvState n In Out NetQ NetR AdvR (A κ C).State) (sP' : (π κ C).State),
-      ts'.token = .node .adv ⟨.netReply, rr⟩ → ts'.output = none → ts'.halted = ∅ →
-      2 * bA + 1 + 2 * bZ_rem * (tA + 1) ≤ f' →
-      runAdvStep π A C Z κ f' ts' (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) s₁' sP')
-          (kA rr) =
-        (some ∘ Prod.fst) <$>
-          (Machine.closeProgram ((UC.corruptRouter C (π κ C)).runFrom
-              (UC.liftNet (kA rr)) sP') >>= fun ((r, sA''), sP'') =>
-            Machine.closeProgram
-              ((UC.execMachine π A κ C).runFrom (cont r) (sA'', sP''))))
-    {f : ℕ} {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
-    {s₁ : UCAdvState n In Out NetQ NetR AdvR (A κ C).State} {sP : (π κ C).State}
-    (ho : ts.output = none) (hh : ts.halted = ∅)
-    (hf : 2 * (bA + 1) + 1 + 2 * bZ_rem * (tA + 1) ≤ f) :
-    runAdvStep π A C Z κ f ts (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) s₁ sP)
-        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr rq)) kA) =
-      (some ∘ Prod.fst) <$>
-        (Machine.closeProgram ((UC.corruptRouter C (π κ C)).runFrom
-            (UC.liftNet (PFunctor.FreeM.bind (OracleComp.query (Sum.inr rq)) kA)) sP) >>=
-          fun ((r, sA'), sP') =>
-            Machine.closeProgram
-              ((UC.execMachine π A κ C).runFrom (cont r) (sA', sP'))) := by
-  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
-  rw [runAdvStep, UC.advance_query, map_pure, pure_bind]
-  simp only [ucAdvAction, ucSysState_updateAdv]
-  let ts₀ := ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .netQuery rq)
-  rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) (f' + 1) (ts := ts₀)
-    (i := .proto) (input := ⟨.netQuery, rq⟩) ho rfl (by simp [ts₀, hh])]
-  erw [ucProtoComp_handle_net, bind_map_left, map_bind]
-  rw [UC.corruptRouter_runFrom_liftRight_query, Machine.closeProgram_bind, bind_assoc, map_bind]
-  refine bind_congr fun y => ?_
-  dsimp only
-  erw [ucSysState_updateProto]
-  let ts' := ts₀.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .proto (.emit .netReply y.1)
-  have hstep : (fun x => x.1.output) <$>
-      runFrom (ucTypedPushSystem π A C Z κ) (f' + 1) ts'
-        (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) (.waiting kA) y.2) =
-      runAdvStep π A C Z κ f' ts'
-        (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) (.waiting kA) y.2) (kA y.1) := by
-    rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) f' (ts := ts')
-      (i := .adv) (input := ⟨.netReply, y.1⟩) ho rfl (by simp [ts', ts₀, hh])]
-    rfl
-  exact hstep.trans (ih y.1 f' ts' (.waiting kA) y.2 rfl ho (by simp [ts', ts₀, hh]) (by omega))
-
 private theorem runAdvStep_eq_closeProgram
     (sub : ProbOracleComp (UC.netSpec (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR))
       (AdvR × (A κ C).State))
@@ -424,104 +343,49 @@ private theorem runAdvStep_eq_closeProgram
   induction sub using OracleComp.induction generalizing bA f ts s₁ sP with
   | pure res =>
     rcases res with ⟨r, sA'⟩
-    erw [show UC.liftNet (pure (r, sA')) = pure (r, sA') from rfl, Machine.runFrom_pure,
-      Machine.closeProgram_pure, pure_bind]
-    exact runAdvStep_pure π A C Z κ r sA' sP q cont houter ho hh (by omega)
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    erw [show UC.liftNet (pure (r, sA')) = pure (r, sA') from rfl,
+      Machine.runFrom_pure, Machine.closeProgram_pure, pure_bind]
+    rw [runAdvStep, UC.advance_pure, map_pure, pure_bind]
+    simp only [ucAdvAction, ucSysState_updateAdv]
+    rw [runFrom_succ_env (ucTypedPushSystem π A C Z κ) f'
+      (ts := ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .advReply r))
+      (d := .deliver ⟨.advReply, r⟩) (by exact ho) rfl]
+    exact houter r f' _ (some ⟨.inr q, cont⟩) sA' sP rfl ho hh (by omega)
   | query_bind u kA ih =>
     rcases u with k | rq
     · have hkA : ∀ a, ProbOracleComp.IsQueryBounded (kA a) bA :=
         (OracleComp.IsCostBounded.liftBind_iff.mp hsub).2
-      rw [runAdvStep_sample, UC.corruptRouter_runFrom_liftRight_sample, Machine.closeProgram_bind,
-        Machine.closeProgram_sample, bind_assoc, map_bind]
+      rw [runAdvStep_sample]
+      erw [UC.liftRight_runFrom_sample]
+      rw [Machine.closeProgram_bind, Machine.closeProgram_sample, bind_assoc, map_bind]
       exact bind_congr fun a => ih a (hkA a) ho hh hf
     · obtain ⟨hle, hkA⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hsub
       simp only [Sum.elim_inr] at hle hkA
       obtain ⟨b', rfl⟩ : ∃ b', bA = b' + 1 := ⟨bA - 1, by omega⟩
-      exact runAdvStep_net π A C Z κ rq kA cont
-        (fun rr f' ts' s₁' sP' _ ho' hh' hf' => ih rr (hkA rr) ho' hh' hf') ho hh hf
-
-private theorem runEnvStep_party {bZ tA : ℕ} (i : Fin n) (x : In)
-    (cont : Option Out → ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool)
-    (ih : ∀ o f' (ts' : UCSched n In Out NetQ NetR AdvQ AdvR)
-      (sE' : Option (UCEnvCont n In Out AdvQ AdvR)) (sA' : (A κ C).State) (sP' : (π κ C).State),
-      ts'.token = .env (.deliver ⟨.partyReply, o⟩) → ts'.output = none → ts'.halted = ∅ →
-      2 * bZ * (tA + 1) ≤ f' →
-      runEnvStep π A C Z κ f' ts' (ucSysState π A C Z κ sE' (.idle sA') sP') (cont o) =
-        (some ∘ Prod.fst) <$>
-          Machine.closeProgram ((UC.execMachine π A κ C).runFrom (cont o) (sA', sP')))
-    {f : ℕ} {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
-    {sE : Option (UCEnvCont n In Out AdvQ AdvR)} {sA : (A κ C).State} {sP : (π κ C).State}
-    (ho : ts.output = none) (hh : ts.halted = ∅) (hf : 2 * (bZ + 1) * (tA + 1) ≤ f) :
-    runEnvStep π A C Z κ f ts (ucSysState π A C Z κ sE (.idle sA) sP)
-        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inl (i, x)))) cont) =
-      (some ∘ Prod.fst) <$>
-        Machine.closeProgram
-          ((UC.execMachine π A κ C).runFrom
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inl (i, x)))) cont) (sA, sP)) := by
-  have h2 : 2 ≤ 2 * (bZ + 1) * (tA + 1) := by nlinarith
-  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 2 := ⟨f - 2, by omega⟩
-  rw [runEnvStep, UC.advance_query, map_pure, pure_bind]
-  simp only [ucEnvAction]
-  let ts₁ := ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .partyQuery (i, x))
-  rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) (f' + 1) (ts := ts₁)
-    (i := .proto) (input := ⟨.partyQuery, (i, x)⟩) ho rfl (by simp [ts₁, hh])]
-  erw [ucProtoComp_handle_party, bind_map_left, map_bind]
-  rw [← Machine.closeProgram_map, UC.execMachine_runFrom_party, Machine.closeProgram_bind]
-  refine bind_congr fun y => ?_
-  dsimp only
-  simp only [Machine.closeProgram_map]
-  erw [ucSysState_updateProto]
-  let ts' := ts₁.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .proto (.emit .partyReply y.1)
-  have hstep : (fun x => x.1.output) <$>
-      runFrom (ucTypedPushSystem π A C Z κ) (f' + 1) ts'
-        (ucSysState π A C Z κ (some ⟨.inl (i, x), cont⟩) (.idle sA) y.2) =
-      runEnvStep π A C Z κ f' ts'
-        (ucSysState π A C Z κ (some ⟨.inl (i, x), cont⟩) (.idle sA) y.2) (cont y.1) := by
-    rw [runFrom_succ_env (ucTypedPushSystem π A C Z κ) f' (ts := ts')
-      (d := .deliver ⟨.partyReply, y.1⟩) ho rfl]
-    rfl
-  exact hstep.trans (ih y.1 f' ts' (some ⟨.inl (i, x), cont⟩) sA y.2 rfl ho (by simp [ts', ts₁, hh])
-    (by nlinarith))
-
-private theorem runEnvStep_adv {bZ tA : ℕ} (q : AdvQ)
-    (cont : AdvR → ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool)
-    (hA : (A κ C).IsBounded tA)
-    (ih : ∀ r f' (ts' : UCSched n In Out NetQ NetR AdvQ AdvR)
-      (sE' : Option (UCEnvCont n In Out AdvQ AdvR)) (sA' : (A κ C).State) (sP' : (π κ C).State),
-      ts'.token = .env (.deliver ⟨.advReply, r⟩) → ts'.output = none → ts'.halted = ∅ →
-      2 * bZ * (tA + 1) ≤ f' →
-      runEnvStep π A C Z κ f' ts' (ucSysState π A C Z κ sE' (.idle sA') sP') (cont r) =
-        (some ∘ Prod.fst) <$>
-          Machine.closeProgram ((UC.execMachine π A κ C).runFrom (cont r) (sA', sP')))
-    {f : ℕ} {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
-    {sE : Option (UCEnvCont n In Out AdvQ AdvR)} {sA : (A κ C).State} {sP : (π κ C).State}
-    (ho : ts.output = none) (hh : ts.halted = ∅) (hf : 2 * (bZ + 1) * (tA + 1) ≤ f) :
-    runEnvStep π A C Z κ f ts (ucSysState π A C Z κ sE (.idle sA) sP)
-        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inr q))) cont) =
-      (some ∘ Prod.fst) <$>
-        Machine.closeProgram
-          ((UC.execMachine π A κ C).runFrom
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inr q))) cont) (sA, sP)) := by
-  have h1 : 1 ≤ 2 * (bZ + 1) * (tA + 1) := by nlinarith
-  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-  have hsubB : ProbOracleComp.IsQueryBounded (((A κ C).handle q).run sA) tA :=
-    (hA.2 q sA).of_le fun q' => by cases q' <;> simp
-  rw [runEnvStep, UC.advance_query, map_pure, pure_bind]
-  simp only [ucEnvAction]
-  let ts' := ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .advQuery q)
-  rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) f' (ts := ts') (i := .adv)
-    (input := ⟨.advQuery, q⟩) ho rfl (by simp [ts', hh])]
-  erw [ucAdvComp_handle_advQuery]
-  rw [← Machine.closeProgram_map, UC.execMachine_runFrom_adv_split, Machine.closeProgram_bind]
-  simp only [Machine.closeProgram_map]
-  rw [← map_bind]
-  exact runAdvStep_eq_closeProgram π A C Z κ (((A κ C).handle q).run sA) hsubB cont ih
-    ho (by simp [ts', hh]) (by nlinarith)
+      obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 + 1 := ⟨f - 2, by omega⟩
+      rw [runAdvStep, UC.advance_query, map_pure, pure_bind]
+      simp only [ucAdvAction, ucSysState_updateAdv]
+      rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) (f' + 1)
+        (ts := ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv (.emit .netQuery rq))
+        (i := .proto) (input := ⟨.netQuery, rq⟩) (by exact ho) rfl (by simp [hh])]
+      erw [ucProtoComp_handle_net, bind_map_left, map_bind]
+      erw [UC.liftRight_runFrom_query]
+      rw [Machine.closeProgram_bind, bind_assoc, map_bind]
+      refine bind_congr fun y => ?_
+      dsimp only
+      erw [ucSysState_updateProto]
+      erw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) f'
+        (ts := (ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv
+          (.emit .netQuery rq)).stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .proto
+          (.emit .netReply y.1))
+        (i := .adv) (input := ⟨.netReply, y.1⟩) (by exact ho) rfl (by simp [hh])]
+      exact ih y.1 (hkA y.1) ho (by simp [hh]) (by omega)
 
 private theorem runEnvStep_eq_closeProgram
     (prog : ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool)
     {bZ tA : ℕ} (hprog : ProbOracleComp.IsQueryBounded prog bZ)
-    (hA : (A κ C).IsBounded tA)
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
     {f : ℕ} {ts : UCSched n In Out NetQ NetR AdvQ AdvR}
     {sE : Option (UCEnvCont n In Out AdvQ AdvR)} {sA : (A κ C).State} {sP : (π κ C).State}
     (ho : ts.output = none) (hh : ts.halted = ∅) (hf : 2 * bZ * (tA + 1) ≤ f) :
@@ -538,23 +402,57 @@ private theorem runEnvStep_eq_closeProgram
     rcases u with k | q
     · have hcont : ∀ a, ProbOracleComp.IsQueryBounded (cont a) bZ :=
         (OracleComp.IsCostBounded.liftBind_iff.mp hprog).2
-      rw [runEnvStep_sample, ← Machine.closeProgram_map, UC.execMachine_runFrom_sample,
-        Machine.closeProgram_bind, Machine.closeProgram_sample]
+      rw [runEnvStep_sample, ← Machine.closeProgram_map]
+      erw [UC.machine_runFrom_sample]
+      rw [map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample]
       simp only [Machine.closeProgram_map]
       exact bind_congr fun a => ih a (hcont a) ho hh hf
     · obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
       simp only [Sum.elim_inr] at hle hcont
       obtain ⟨b', rfl⟩ : ∃ b', bZ = b' + 1 := ⟨bZ - 1, by omega⟩
       rcases q with ⟨i, x⟩ | q
-      · exact runEnvStep_party π A C Z κ i x cont
-          (fun o f' ts' sE' sA' sP' _ ho' hh' hf' => ih o (hcont o) ho' hh' hf') ho hh hf
-      · exact runEnvStep_adv π A C Z κ q cont hA
-          (fun r f' ts' sE' sA' sP' _ ho' hh' hf' => ih r (hcont r) ho' hh' hf') ho hh hf
+      · have h2 : 2 ≤ 2 * (b' + 1) * (tA + 1) := by nlinarith
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 + 1 := ⟨f - 2, by omega⟩
+        rw [runEnvStep, UC.advance_query, map_pure, pure_bind]
+        simp only [ucEnvAction]
+        rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) (f' + 1)
+          (ts := ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .partyQuery (i, x)))
+          (i := .proto) (input := ⟨.partyQuery, (i, x)⟩) (by exact ho) rfl (by simp [hh])]
+        erw [ucProtoComp_handle_party, bind_map_left, map_bind]
+        rw [← Machine.closeProgram_map, UC.execMachine_runFrom_party, map_bind,
+          Machine.closeProgram_bind]
+        refine bind_congr fun y => ?_
+        dsimp only
+        simp only [Machine.closeProgram_map]
+        erw [ucSysState_updateProto]
+        erw [runFrom_succ_env (ucTypedPushSystem π A C Z κ) f'
+          (ts := (ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR)
+            (.emit .partyQuery (i, x))).stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .proto
+            (.emit .partyReply y.1))
+          (d := .deliver ⟨.partyReply, y.1⟩) (by exact ho) rfl]
+        exact ih y.1 (hcont y.1) ho (by simp [hh]) (by simp only [Nat.add_sub_cancel]; nlinarith)
+      · have h1 : 1 ≤ 2 * (b' + 1) * (tA + 1) := by nlinarith
+        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        rw [runEnvStep, UC.advance_query, map_pure, pure_bind]
+        simp only [ucEnvAction]
+        rw [runFrom_succ_node (ucTypedPushSystem π A C Z κ) f'
+          (ts := ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR) (.emit .advQuery q))
+          (i := .adv) (input := ⟨.advQuery, q⟩) (by exact ho) rfl (by simp [hh])]
+        erw [ucAdvComp_handle_advQuery]
+        rw [← Machine.closeProgram_map, UC.execMachine_runFrom_adv_split, map_bind,
+          Machine.closeProgram_bind]
+        simp only [Machine.closeProgram_map]
+        rw [← map_bind]
+        exact runAdvStep_eq_closeProgram π A C Z κ (((A κ C).handle q).run sA) (hA q sA) cont
+          (fun r f'' ts'' sE'' sA'' sP'' _ ho'' hh'' hf'' =>
+            ih r (hcont r) ho'' hh'' hf'')
+          ho (by simp [hh]) (by simp only [Nat.add_sub_cancel]; nlinarith)
 
 private theorem runFrom_ucTypedPushSystem_eq_closeProgram
     (z : List Bool) {bZ tA fuel : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsBounded tA) (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel)
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel)
     (sA : (A κ C).State) (sP : (π κ C).State) :
     (fun x => x.1.output) <$>
         runFrom (ucTypedPushSystem π A C Z κ) fuel (SchedulerState.initial z)
@@ -573,9 +471,8 @@ private theorem eval_init_ucTypedPushSystem :
         ((π κ C).init.eval).map fun sP => ucSysState π A C Z κ none (.idle sA) sP := by
   rw [eval_initSystem]
   dsimp only [FinEnum.equiv, ucTypedPushSystem, execSystem, ucEnvComp]
-  rw [ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_pi_two]
   simp only [ucAdvComp, ucProtoComp, pushRoleEquivFin2, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,
-    ProbComp.eval_map, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    OracleComp.pi_succ, OracleComp.pi_zero, pmf_norm]
   refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
   refine congrArg ((π κ C).init.eval.map) (funext fun sP => ?_)
   congr 1
@@ -585,7 +482,7 @@ private theorem eval_init_ucTypedPushSystem :
 end BridgeProof
 
 /-- **Pull-to-push output equivalence for `TypedPush.run`**: when `Z κ z` makes at most `bZ`
-external queries, each activation of `A κ C` makes at most `tA` calls, and
+external queries, each activation of `A κ C` makes at most `tA` external queries, and
 `2 * bZ * (tA + 1) + 1 ≤ fuel`, running `ucTypedPushSystem π A C Z κ` produces the exact same
 output distribution as `UC.exec π A C Z κ z` (wrapped in `some`). -/
 theorem eval_run_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
@@ -593,7 +490,8 @@ theorem eval_run_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR)
     (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsBounded tA) (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel) :
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel) :
     (run (ucTypedPushSystem π A C Z κ) z fuel).eval = (UC.exec π A C Z κ z).eval.map some := by
   rw [eval_run, eval_init_ucTypedPushSystem π A C Z κ, PMF.bind_bind]
   simp only [PMF.bind_map]
@@ -613,7 +511,8 @@ theorem eval_exec_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type
     (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR)
     (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsBounded tA) (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel) :
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : 2 * bZ * (tA + 1) + 1 ≤ fuel) :
     (exec (ucTypedPushSystem π A C Z κ) z fuel).eval = (UC.exec π A C Z κ z).eval := by
   rw [eval_exec, eval_run_ucTypedPushSystem π A C Z κ z hZ hA hfuel, PMF.map_comp]
   exact PMF.map_id _
@@ -627,28 +526,10 @@ theorem eval_exec_ucTypedPushSystem_of_polyBounded {n : ℕ} {In Out NetQ NetR A
     (κ : ℕ) (z : List Bool) {fuel : ℕ} (hfuel : 2 * pZ.eval κ * (pA.eval κ + 1) + 1 ≤ fuel) :
     (exec (ucTypedPushSystem π A C Z κ) z fuel).eval = (UC.exec π A C Z κ z).eval :=
   eval_exec_ucTypedPushSystem π A C Z κ z
-    ((hZ κ z).of_le fun q => by cases q <;> simp) (hA κ C) hfuel
+    ((hZ κ z).of_le fun q => by cases q <;> simp)
+    (fun q s => ((hA κ C).2 q s).of_le fun q' => by cases q' <;> simp) hfuel
 
-/-! ### Lifting `UC.Realizes` and `UC.Computational.Witness` to embedded `UC.TypedPush` -/
-
-/-- Exact distinguishing-advantage equality between embedded typed-push runs and `UC.exec`
-whenever `fuel` is at least the query-bound threshold for both `(Z, A)` and `(Z, S)`. -/
-theorem advantage_ucTypedPush_eq {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    (π : UC.Protocol n In Out NetQ₁ NetR₁) (φ : UC.Protocol n In Out NetQ₂ NetR₂)
-    (A : UC.ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (S : UC.ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {bZ tA tS fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : (A κ C).IsBounded tA) (hS : (S κ C).IsBounded tS)
-    (hfuelA : 2 * bZ * (tA + 1) + 1 ≤ fuel) (hfuelS : 2 * bZ * (tS + 1) + 1 ≤ fuel) :
-    Game.advantage
-        (exec (ucTypedPushSystem π A C Z κ) z fuel).eval
-        (exec (ucTypedPushSystem φ S C Z κ) z fuel).eval =
-      UC.advantage π φ A S C Z κ z := by
-  rw [eval_exec_ucTypedPushSystem π A C Z κ z hZ hA hfuelA,
-    eval_exec_ucTypedPushSystem φ S C Z κ z hZ hS hfuelS]
-  rfl
+/-! ### Lifting `UC.Emulates` and `UC.Computational.Close` to embedded `UC.TypedPush` -/
 
 /-- Lift concrete call-bounded emulation (`UC.EmulatesWithin`) into `ucTypedPushSystem`: for every
 polynomial-call-bounded embedded pull adversary `ucAdvComp A`, a polynomial-call-bounded
@@ -664,14 +545,16 @@ theorem typedPush_of_emulatesWithin {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ Ne
       S.PolyBounded pS ∧ UC.SimPolyBound g pA pS ∧
         ∀ (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) {pZ : Polynomial ℕ},
           Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
-            2 * pZ.eval κ * (pA.eval κ + pS.eval κ + 1) + 1 ≤ fuel →
+            2 * pZ.eval κ * (max (pA.eval κ) (pS.eval κ) + 1) + 1 ≤ fuel →
             Game.advantage
                 (exec (ucTypedPushSystem π A C Z κ) z fuel).eval
                 (exec (ucTypedPushSystem φ S C Z κ) z fuel).eval ≤ ε pA pZ κ := by
   obtain ⟨S, pS, hS, hSg, hadv⟩ := h AdvQ AdvR A pA hA
   refine ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z fuel hfuel => ?_⟩
-  rw [eval_exec_ucTypedPushSystem_of_polyBounded π A C Z hZ hA κ z (by nlinarith),
-    eval_exec_ucTypedPushSystem_of_polyBounded φ S C Z hZ hS κ z (by nlinarith)]
+  rw [eval_exec_ucTypedPushSystem_of_polyBounded π A C Z hZ hA κ z
+      (by nlinarith [le_max_left (pA.eval κ) (pS.eval κ)]),
+    eval_exec_ucTypedPushSystem_of_polyBounded φ S C Z hZ hS κ z
+      (by nlinarith [le_max_right (pA.eval κ) (pS.eval κ)])]
   exact hadv C Z pZ hZ κ z
 
 /-- Lift negligible-error call-bounded emulation (`UC.Emulates`) into embedded `ucTypedPushSystem`
@@ -686,7 +569,7 @@ theorem typedPush_of_emulates {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ 
         ∀ pZ : Polynomial ℕ, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
           ∀ (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR),
             Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
-              2 * pZ.eval κ * (pA.eval κ + pS.eval κ + 1) + 1 ≤ fuel →
+              2 * pZ.eval κ * (max (pA.eval κ) (pS.eval κ) + 1) + 1 ≤ fuel →
               Game.advantage
                   (exec (ucTypedPushSystem π A C Z κ) z fuel).eval
                   (exec (ucTypedPushSystem φ S C Z κ) z fuel).eval ≤ ν κ := by
@@ -694,26 +577,25 @@ theorem typedPush_of_emulates {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ 
   refine ⟨S, pS, hS, fun pZ => ?_⟩
   obtain ⟨ν, hν, hbound⟩ := hadv pZ
   refine ⟨ν, hν, fun C Z hZ κ z fuel hfuel => ?_⟩
-  rw [eval_exec_ucTypedPushSystem_of_polyBounded π A C Z hZ hA κ z (by nlinarith),
-    eval_exec_ucTypedPushSystem_of_polyBounded φ S C Z hZ hS κ z (by nlinarith)]
+  rw [eval_exec_ucTypedPushSystem_of_polyBounded π A C Z hZ hA κ z
+      (by nlinarith [le_max_left (pA.eval κ) (pS.eval κ)]),
+    eval_exec_ucTypedPushSystem_of_polyBounded φ S C Z hZ hS κ z
+      (by nlinarith [le_max_right (pA.eval κ) (pS.eval κ)])]
   exact hbound C Z hZ κ z
 
-/-- Lift a designated strict-PPT computational witness (`UC.Computational.Witness`) to
-`UC.Computational.Close` between embedded `ucTypedPushSystem` executions, conditional on explicit
-call-count bounds on `Z`, `A`, and `S` and `fuel` meeting both query-bound thresholds (embedded
-pull components only; strict-PPT eligibility alone does not supply `IsBounded`). -/
-theorem typedPush_of_witness {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
-    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
-    {p : UC.Computational.Profile n I O N₁ R₁ Q R}
-    {t : UC.Computational.Profile n I O N₂ R₂ Q R}
+/-- Lift `UC.Computational.Close` between pull executions into `UC.Computational.Close` between
+embedded `ucTypedPushSystem` executions, conditional on explicit per-run query bounds on `Z`,
+per-activation external-query bounds on `A` and `S`, and `fuel` meeting both query-bound thresholds
+(embedded pull components only; strict-PPT eligibility alone does not supply query bounds). -/
+theorem typedPush_of_close {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     {X : UC.Protocol n I O N₁ R₁} {F : UC.Protocol n I O N₂ R₂}
     {A : UC.ExecAdversary n I O N₁ R₁ Q R} {S : UC.ExecAdversary n I O N₂ R₂ Q R}
-    (w : UC.Computational.Witness party control p t X F A S)
     {C : Finset (Fin n)} {Z : UC.Environment n I O Q R}
-    (hz : p.Tests party control A C Z)
+    (hclose : UC.Computational.Close (UC.exec X A C Z) (UC.exec F S C Z))
     {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuel : ℕ → List Bool → ℕ}
     (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A κ C).IsBounded (tA κ)) (hS : ∀ κ, (S κ C).IsBounded (tS κ))
+    (hA : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
+    (hS : ∀ κ q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) (tS κ))
     (hfuelA : ∀ κ z, 2 * bZ κ z * (tA κ + 1) + 1 ≤ fuel κ z)
     (hfuelS : ∀ κ z, 2 * bZ κ z * (tS κ + 1) + 1 ≤ fuel κ z) :
     UC.Computational.Close
@@ -727,6 +609,6 @@ theorem typedPush_of_witness {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
       (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel κ z)) :=
     UC.Computational.Close.of_eval_eq fun κ z =>
       (eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelS κ z)).symm
-  exact Game.Indistinguishable.trans h1 (Game.Indistinguishable.trans (w.close C Z hz) h2)
+  exact Game.Indistinguishable.trans h1 (Game.Indistinguishable.trans hclose h2)
 
 end Cslib.Crypto.Protocols.UC.TypedPush

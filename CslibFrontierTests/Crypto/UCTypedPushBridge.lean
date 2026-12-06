@@ -364,7 +364,8 @@ private theorem fauth_typedPush_trace_and_exec (z : List Bool) (extra : ℕ) :
       ProbComp.eval_pure, PMF.pure_map]
   · have hEq := eval_exec_ucTypedPushSystem (UC.fauth authDom).toProtocol authAdv ∅
       (authEnv [true, false]) 2 z (authEnv_isQueryBounded [true, false] 2 z)
-      (authAdv_isBounded 2 ∅) (by omega : 2 * 4 * (1 + 1) + 1 ≤ 13 + (extra + 4))
+      (fun q s => ((authAdv_isBounded 2 ∅).2 q s).of_le fun q' => by cases q' <;> simp)
+      (by omega : 2 * 4 * (1 + 1) + 1 ≤ 13 + (extra + 4))
     have hStab : (exec S z (13 + (extra + 4))).eval = (exec S z (13 + extra)).eval := by
       have hNone : (run S z (13 + extra)).eval none = 0 := by
         rw [eval_run, eval_initSystem_of_pure S st₀ rfl hNode, PMF.pure_bind, hF,
@@ -570,7 +571,7 @@ private theorem fauth_typedPush_corrupt0_separates (z : List Bool) (extra : ℕ)
     rw [eval_exec, eval_run, eval_initSystem_of_pure S_cor st₀ rfl hNode, PMF.pure_bind, hF,
       ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
     rfl
-  obtain ⟨_, _, hHon, _, _⟩ := fauth_typedPush_trace_and_exec z extra
+  obtain ⟨_, _, hHon, _⟩ := fauth_typedPush_trace_and_exec z extra
   refine ⟨hCor, fun heq => ?_⟩
   rw [hHon, hCor] at heq
   have h := congrArg (fun p : PMF Bool => p true) heq
@@ -582,12 +583,8 @@ private theorem fauth_fuel1_partyQuery_from_env (z : List Bool) :
     let S := ucTypedPushSystem (UC.fauth authDom).toProtocol authAdv ∅ (authEnv [true, false]) 2
     ∃ st₁ : SystemState S,
       (expectedAuthStep1Sched, st₁) ∈ (runFull S z 1).eval.support ∧
-        ∃ e, expectedAuthStep1Sched.wireLog.getLast? = some e ∧
-          expectedAuthStep1Sched.token =
-            e.toToken (ucWiring 2 UC.AuthInput (List Bool) UC.AuthBackdoor (Option (List Bool))
-              Bool (Option (List Bool))) ∧
-          e.sender = none ∧
-          e = .fromEnv .partyQuery (0, .send [true, false]) := by
+        expectedAuthStep1Sched.wireLog.getLast? =
+          some (.fromEnv .partyQuery (0, .send [true, false])) := by
   intro S
   let st₀ : SystemState S :=
     { env := none
@@ -605,23 +602,16 @@ private theorem fauth_fuel1_partyQuery_from_env (z : List Bool) :
     rw [eval_runFull_of_pure_init S z 1 st₀ rfl hNode,
       show (1 : ℕ) = 0 + 1 by rfl, auth_honest_step1 z 0, runFrom_zero, ProbComp.eval_pure]
     exact (PMF.mem_support_pure_iff _ _).mpr rfl
-  obtain ⟨e, heLast, heTok, heSend⟩ := support_pushWiring_proto_partyQuery_from_env
-    S rfl z 1 ((0 : Fin 2), .send [true, false]) hmem rfl
-  have heEq : e = .fromEnv .partyQuery (0, .send [true, false]) := by
-    change some (.fromEnv .partyQuery (0, .send [true, false])) = some e at heLast
-    exact (Option.some.inj heLast).symm
-  exact ⟨st₁, hmem, e, heLast, heTok, heSend, heEq⟩
+  exact ⟨st₁, hmem,
+    support_pushWiring_proto_partyQuery_from_env S rfl z 1 ((0 : Fin 2), .send [true, false])
+      hmem rfl⟩
 
 private theorem fauth_fuel4_netQuery_from_adv (z : List Bool) :
     let S := ucTypedPushSystem (UC.fauth authDom).toProtocol authAdv ∅ (authEnv [true, false]) 2
     ∃ st₄ : SystemState S,
       (expectedAuthStep4Sched, st₄) ∈ (runFull S z 4).eval.support ∧
-        ∃ e, expectedAuthStep4Sched.wireLog.getLast? = some e ∧
-          expectedAuthStep4Sched.token =
-            e.toToken (ucWiring 2 UC.AuthInput (List Bool) UC.AuthBackdoor (Option (List Bool))
-              Bool (Option (List Bool))) ∧
-          e.sender = some .adv ∧
-          e = .fromNode .adv .netQuery (.inr .leak) := by
+        expectedAuthStep4Sched.wireLog.getLast? =
+          some (.fromNode .adv .netQuery (.inr .leak)) := by
   intro S
   let st₀ : SystemState S :=
     { env := none
@@ -634,11 +624,7 @@ private theorem fauth_fuel4_netQuery_from_adv (z : List Bool) :
   have hmem : (expectedAuthStep4Sched, st₄) ∈ (runFull S z 4).eval.support := by
     rw [eval_runFull_of_pure_init S z 4 st₀ rfl hNode, hstep4, ProbComp.eval_pure]
     exact (PMF.mem_support_pure_iff _ _).mpr rfl
-  obtain ⟨e, heLast, heTok, heSend⟩ := support_pushWiring_proto_netQuery_from_adv
-    S rfl z 4 (.inr .leak) hmem rfl
-  have heEq : e = .fromNode .adv .netQuery (.inr .leak) := by
-    change some (.fromNode .adv .netQuery (.inr .leak)) = some e at heLast
-    exact (Option.some.inj heLast).symm
-  exact ⟨st₄, hmem, e, heLast, heTok, heSend, heEq⟩
+  exact ⟨st₄, hmem,
+    support_pushWiring_proto_netQuery_from_adv S rfl z 4 (.inr .leak) hmem rfl⟩
 
 end CslibFrontierTests.Crypto.UCTypedPushBridge

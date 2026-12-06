@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
-import CslibFrontier.Languages.Probabilistic.Vector.SmallArity
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Fuel Monotonicity, Truncation Bounds, and Pull-to-Push Bridge for UC Execution
@@ -478,8 +479,8 @@ private theorem runAdvStep_eq_runFrom
     runAdvStep π A C Z κ f ts (ucState3 π A C Z κ (some ⟨.inr q, cont⟩) s₁ sP) sub =
       (some ∘ Prod.fst) <$>
         ((corruptRouter C (π κ C)).runFrom
-            (Machine.liftRightProgram (partySpec n In Out) sub) sP >>= fun z =>
-          (execMachine π A κ C).runFrom (cont z.1.1) (z.1.2, z.2)) := by
+            (Machine.liftRightProgram (partySpec n In Out) sub) sP >>= fun ((r, sA'), sP') =>
+          (execMachine π A κ C).runFrom (cont r) (sA', sP')) := by
   induction sub using OracleComp.induction generalizing bA f ts s₁ sP with
   | pure res =>
     rcases res with ⟨r, sA'⟩
@@ -504,7 +505,7 @@ private theorem runAdvStep_eq_runFrom
     · have hkA : ∀ a, ProbOracleComp.IsQueryBounded (kA a) bA :=
         (OracleComp.IsCostBounded.liftBind_iff.mp hsub).2
       rw [runAdvStep_sample]
-      erw [corruptRouter_runFrom_liftRight_sample]
+      erw [liftRight_runFrom_sample]
       rw [bind_assoc, map_bind]
       exact bind_congr fun a => ih a (hkA a) htarg ho hh hf
     · obtain ⟨hle, hkA⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hsub
@@ -521,7 +522,7 @@ private theorem runAdvStep_eq_runFrom
       dsimp only
       simp only [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, bind_assoc, pure_bind,
         update_ucState3_2, next_write_2_1]
-      erw [corruptRouter_runFrom_liftRight_query]
+      erw [liftRight_runFrom_query]
       simp only [bind_assoc, map_bind]
       conv_lhs =>
         erw [show (corruptRouter C (π κ C)).handle (Sum.inr rq) sP =
@@ -571,7 +572,7 @@ private theorem runEnvStep_eq_runFrom
     · have hcont : ∀ a, ProbOracleComp.IsQueryBounded (cont a) bZ :=
         (OracleComp.IsCostBounded.liftBind_iff.mp hprog).2
       rw [runEnvStep_sample]
-      erw [execMachine_runFrom_sample]
+      conv_rhs => erw [machine_runFrom_sample]; rw [map_bind]
       exact bind_congr fun a => ih a (hcont a) htarg ho hh hf
     · obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
       simp only [Sum.elim_inr] at hle hcont
@@ -591,7 +592,7 @@ private theorem runEnvStep_eq_runFrom
         dsimp only
         simp only [ucPushSystem_node_2, protoNode, StateT.run, ucState3_2, bind_assoc, pure_bind,
           update_ucState3_2, next_write_2_0]
-        erw [execMachine_runFrom_party]
+        conv_rhs => rw [execMachine_runFrom_party, map_bind]
         rw [map_bind]
         conv_lhs =>
           erw [show (corruptRouter C (π κ C)).handle (Sum.inl (i, x)) sP =
@@ -621,7 +622,7 @@ private theorem runEnvStep_eq_runFrom
         conv_lhs =>
           rw [runFrom_iterate_step_succ_of_not_mem_halted (ucPushSystem π A C Z) κ f'
             (by dsimp; exact ho) (by simp [hh])]
-        erw [execMachine_runFrom_adv_split]
+        conv_rhs => rw [execMachine_runFrom_adv_split, map_bind]
         rw [map_bind]
         let e : Envelope 3 (UCMsg n In Out NetQ NetR AdvQ AdvR) := ⟨0, 1, .backdoor, .advQuery q⟩
         trans runAdvStep π A C Z κ f' ⟨1, .deliver e, log ++ [e], halted, output⟩
@@ -680,9 +681,8 @@ theorem eval_pushRun_ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
         ((π κ C).init.eval).map fun sP => ucState3 π A C Z κ none (.idle sA) sP := by
     change ProbComp.eval
         (OracleComp.pi fun j : Fin 3 => ((ucPushSystem π A C Z).node κ j).init) = _
-    rw [ProbComp.eval_pi_three]
-    erw [PMF.pure_bind]
-    simp only [ucPushSystem, advNode, protoNode, ProbComp.eval_map, PMF.bind_map]
+    simp only [OracleComp.pi_succ, OracleComp.pi_zero, Fin.succ_zero_eq_one, Fin.succ_one_eq_two,
+      ucPushSystem, envNode, advNode, protoNode, pmf_norm]
     refine congrArg ((A κ C).init.eval.bind) (funext fun sA => ?_)
     refine congrArg ((π κ C).init.eval.map) (funext fun sP => ?_)
     funext j
