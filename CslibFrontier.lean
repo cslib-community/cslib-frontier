@@ -195,6 +195,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeLifts
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
+public import CslibFrontier.Foundations.Order.BoundedPotential.Product
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveBlocks
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
@@ -784,6 +785,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.OracleTables
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Admission
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
+public import CslibFrontier.GameTheory.Mechanism.PaymentRepair
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Para
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Delivery
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
@@ -1479,6 +1481,7 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Patches
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Encoding
+public import CslibFrontier.Foundations.Order.BoundedPotential
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Ancestry
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 public import CslibFrontier.Computability.WordRAM.Signed.Comparison
@@ -9620,6 +9623,7 @@ public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Cell
 public import CslibFrontier.Computability.MCSP.Magnification.AntiChecker
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 public import CslibFrontier.Foundations.Algebra.BigOperators.Sym
+public import CslibFrontier.Foundations.Order.BoundedPotential.Repair
 public import CslibFrontier.Computability.Interactive.GKR.Summand
 public import CslibFrontier.Algorithms.Reachability.Reingold
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
