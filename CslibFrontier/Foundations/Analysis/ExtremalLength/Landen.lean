@@ -7,7 +7,10 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
 
 /-!
 # Landen steps for the capacity of a two-slit ring
