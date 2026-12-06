@@ -42,10 +42,8 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
 
 * `Cslib.Crypto.Protocols.UC.GlobalSetup`, `Cslib.Crypto.Protocols.UC.GlobalProtocol`,
   `Cslib.Crypto.Protocols.UC.GlobalAdversary`, `Cslib.Crypto.Protocols.UC.GlobalExecAdversary`,
-  `Cslib.Crypto.Protocols.UC.GlobalEnvironment`, `Cslib.Crypto.Protocols.UC.gQueryParty`,
-  `Cslib.Crypto.Protocols.UC.gQueryAdv`, `Cslib.Crypto.Protocols.UC.liftEmptyMachine`,
-  `Cslib.Crypto.Protocols.UC.GlobalHybridProtocol`: participants, environment queries, closed
-  machine lifting, and hybrids sharing a global setup `GSpec`.
+  `Cslib.Crypto.Protocols.UC.GlobalEnvironment`,
+  `Cslib.Crypto.Protocols.UC.GlobalHybridProtocol`: participants sharing a global setup `GSpec`.
 * `Cslib.Crypto.Protocols.UC.GlobalExec`, `Cslib.Crypto.Protocols.UC.gAdvantage`: UC execution and
   distinguishing advantage with a shared global setup `G`.
 * `Cslib.Crypto.Protocols.UC.GEmulatesWithin`, `Cslib.Crypto.Protocols.UC.GRealizesWithin`,
@@ -65,13 +63,6 @@ port model; theorem and page locators in the TCC 2007 proceedings were not inspe
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.runFrom_shareRight_liftRightProgram`,
-  `Cslib.Crypto.Protocols.UC.runFrom_gLiftAdversary_liftRightProgram`,
-  `Cslib.Crypto.Protocols.UC.isBounded_liftEmptyMachine`,
-  `Cslib.Crypto.Protocols.UC.liftEmptyMachine_ideal_toProtocol`,
-  `Cslib.Crypto.Protocols.UC.handle_routeCorrupt_liftEmptyMachine`,
-  `Cslib.Crypto.Protocols.UC.routeCorrupt_liftEmptyMachine`: shared-port forwarding and lifting of
-  closed machines into `GSpec`.
 * `Cslib.Crypto.Protocols.UC.GEmulatesWithin.refl`,
   `Cslib.Crypto.Protocols.UC.GEmulatesWithin.trans`,
   `Cslib.Crypto.Protocols.UC.GEmulates.refl`, `Cslib.Crypto.Protocols.UC.GEmulates.trans`:
@@ -141,18 +132,6 @@ abbrev GlobalEnvironment (n : ℕ) (In Out AdvQ AdvR : Type) {ιG : Type} (GSpec
     Type :=
   ℕ → List Bool → ProbOracleComp (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) Bool
 
-/-- Library infrastructure (no cited result): query party `i` with input `x` on the party port of
-a global-setup execution interface (`execSpec n In Out AdvQ AdvR ⊕ₒ GSpec`). -/
-abbrev gQueryParty (i : Fin n) (x : In) :
-    ProbOracleComp (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) (Option Out) :=
-  ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) (.inl (.inl (i, x)))
-
-/-- Library infrastructure (no cited result): send query `q` to the adversary port of a global-setup
-execution interface (`execSpec n In Out AdvQ AdvR ⊕ₒ GSpec`). -/
-abbrev gQueryAdv (q : AdvQ) :
-    ProbOracleComp (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) AdvR :=
-  ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) (.inl (.inr q))
-
 /-- Viewing a closed `IdealFunctionality` as a `GlobalProtocol` that makes no calls to `GSpec`. -/
 @[expose] def IdealFunctionality.toGlobalProtocol (F : IdealFunctionality n In Out BackQ BackR) :
     GlobalProtocol n In Out BackQ BackR GSpec :=
@@ -213,6 +192,33 @@ unchanged. -/
     | .inr g => StateT.lift (ProbOracleComp.query
         (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inr g))
 
+/-! #### Activations of the forwarding machines, one case at a time -/
+
+private theorem passRight_handle_inr {ιL ιE ιI : Type} {L : ιL → Type} {E : ιE → Type}
+    {I : ιI → Type} (M : Machine (L ⊕ₒ I) E) (i : ιI) (s : M.State) :
+    ((passRight M).handle (.inr i)).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query (spec := L ⊕ₒ I) (Sum.inr i) :=
+  (StateT.run_lift _ s).trans (bind_pure_comp _ _)
+
+private theorem gLiftAdversary_handle_inl_inl
+    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (p : Fin n × In) (s : A.State) :
+    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inl (Sum.inl p))).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inl (Sum.inl p)) :=
+  (StateT.run_lift _ s).trans (bind_pure_comp _ _)
+
+private theorem gLiftAdversary_handle_inl_inr
+    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (q : AdvQ) (s : A.State) :
+    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inl (Sum.inr q))).run s =
+      liftNetWithG ((A.handle q).run s) := rfl
+
+private theorem gLiftAdversary_handle_inr
+    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (g : ιG) (s : A.State) :
+    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inr g)).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inr g) :=
+  (StateT.run_lift _ s).trans (bind_pure_comp _ _)
+
 /-- Sharing the global port commutes with composition. -/
 private theorem shareRight_comp_shareRight {ιI ιE₁ ιE₂ : Type} {I : ιI → Type}
     {E₁ : ιE₁ → Type} {E₂ : ιE₂ → Type} (A : Machine (E₁ ⊕ₒ I) E₂) (P : Machine I E₁) :
@@ -228,131 +234,6 @@ private theorem shareRight_comp_shareRight {ιI ιE₁ ιE₂ : Type} {I : ιI �
     simp only [StateT.run_lift, bind_pure_comp]
     dsimp only [shareRight]
     rfl
-
-/-- Querying the shared right port of `shareRight M` forwards directly to `I` without modifying
-`M`'s state. -/
-private theorem shareRight_handle_inr {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) (g : ιI) (s : M.State) :
-    ((shareRight M).handle (.inr g)).run s = (fun a => (a, s)) <$> ProbOracleComp.query g := by
-  dsimp only [shareRight]
-  rw [StateT.run_lift, bind_pure_comp]
-
-/-- Running a right-port program `Machine.liftRightProgram E prog` against `shareRight M` forwards
-every query directly to `I` and leaves `M`'s state unchanged. -/
-theorem runFrom_shareRight_liftRightProgram {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) (prog : ProbOracleComp I α) (s : M.State) :
-    (shareRight M).runFrom (Machine.liftRightProgram E prog) s =
-      (fun a => (a, s)) <$> prog := by
-  have h := Machine.runFrom_interpret_of_forward (shareRight M)
-    (sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec (E ⊕ₒ I)) (.inl k))
-      (fun q => ProbOracleComp.query (spec := E ⊕ₒ I) (.inr q)))
-    (sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-      (fun q => ProbOracleComp.query (spec := I) q))
-    (fun q s' => by
-      cases q with
-      | inl k => exact (shareRight M).runFrom_sample (ProbComp.unifFin k) s'
-      | inr g =>
-        change (shareRight M).runFrom (ProbOracleComp.query (.inr g)) s' =
-          (fun a => (a, s')) <$> ProbOracleComp.query g
-        rw [Machine.runFrom_query]
-        exact shareRight_handle_inr M g s')
-    prog s
-  have hid : OracleComp.interpret
-      (sumHandler
-        (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-        (fun q => ProbOracleComp.query (spec := I) q)) prog = prog := by
-    have hq : sumHandler
-        (fun k => OracleComp.query (spec := probOracleSpec I) (.inl k))
-        (fun q => ProbOracleComp.query (spec := I) q) =
-        fun q => OracleComp.query (spec := probOracleSpec I) q := by
-      funext q; cases q <;> rfl
-    rw [hq, OracleComp.interpret_query_eq_self]
-  rw [hid] at h
-  exact h
-
-/-- Running a direct `GSpec` program `Machine.liftRightProgram _ prog` against `gLiftAdversary A`
-forwards every `GSpec` call unchanged and leaves `A`'s state unchanged. -/
-theorem runFrom_gLiftAdversary_liftRightProgram
-    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR))
-    (prog : ProbOracleComp GSpec α) (s : A.State) :
-    (gLiftAdversary (n := n) (In := In) (Out := Out) A).runFrom
-        (Machine.liftRightProgram (execSpec n In Out AdvQ AdvR) prog) s =
-      (fun a => (a, s)) <$>
-        Machine.liftRightProgram (protocolSpec n In Out NetQ NetR) prog := by
-  refine Machine.runFrom_interpret_of_forward (gLiftAdversary A) _ _ (fun q s' => ?_) prog s
-  cases q with
-  | inl k => exact (gLiftAdversary A).runFrom_sample (ProbComp.unifFin k) s'
-  | inr g =>
-    change (gLiftAdversary (n := n) (In := In) (Out := Out) A).runFrom
-        (ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) (Sum.inr g)) s' =
-      (fun a => (a, s')) <$>
-        ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inr g)
-    rw [Machine.runFrom_query]
-    dsimp only [gLiftAdversary] at s' ⊢
-    rw [StateT.run_lift, bind_pure_comp]
-
-/-- Embed a closed machine `M : Machine OracleSpec.empty E` into `Machine GSpec E` without making
-any calls to `GSpec`. -/
-@[expose] def liftEmptyMachine {ιE : Type} (GSpec : ιG → Type) {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) : Machine GSpec E where
-  State := M.State
-  init := M.init
-  handle q s := ProbOracleComp.sample (Machine.closeProgram ((M.handle q).run s))
-
-/-- Lifting a closed machine preserves its per-activation call budget. -/
-theorem isBounded_liftEmptyMachine {ιE : Type} (GSpec : ιG → Type) {E : ιE → Type}
-    {M : Machine OracleSpec.empty E} {t : ℕ} (h : M.IsBounded t) :
-    (liftEmptyMachine GSpec M).IsBounded t :=
-  ⟨h.1, fun q s => Machine.isQueryBounded_sample (Machine.isQueryBounded_closeProgram (h.2 q s))⟩
-
-/-- Lifting `F.toProtocol κ C` to `GSpec` equals `F.toGlobalProtocol κ C`. -/
-theorem liftEmptyMachine_ideal_toProtocol (GSpec : ιG → Type)
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n)) :
-    liftEmptyMachine GSpec (F.toProtocol κ C) = F.toGlobalProtocol κ C := by
-  dsimp only [liftEmptyMachine, IdealFunctionality.toProtocol, IdealFunctionality.toGlobalProtocol]
-  congr 1 with q s : 2
-  rcases q with ⟨i, x⟩ | q <;> exact congrArg ProbOracleComp.sample (Machine.closeProgram_sample _)
-
-/-- Activation-level commutation of `routeCorrupt` with `liftEmptyMachine GSpec`. -/
-theorem handle_routeCorrupt_liftEmptyMachine (GSpec : ιG → Type) (C : Finset (Fin n))
-    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P.State) :
-    ((routeCorrupt C (liftEmptyMachine GSpec P)).handle q).run s =
-      ProbOracleComp.sample (Machine.closeProgram (((corruptRouter C P).handle q).run s)) := by
-  let s' : (liftEmptyMachine GSpec P).State := s
-  change ((routeCorrupt C (liftEmptyMachine GSpec P)).handle q).run s' =
-    ProbOracleComp.sample (Machine.closeProgram (((routeCorrupt C P).handle q).run s))
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | b
-  · rw [routeCorrupt_handle_inl C (liftEmptyMachine GSpec P) i x s',
-      routeCorrupt_handle_inl C P i x s]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_pure _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_pure _).symm)
-    · simp only [hi, ↓reduceIte]; rfl
-  · rw [routeCorrupt_handle_inr_inl C (liftEmptyMachine GSpec P) i x s',
-      routeCorrupt_handle_inr_inl C P i x s]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_map _ _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_map _ _).symm)
-    · simp only [hi, ↓reduceIte]
-      exact (ProbOracleComp.sample_pure _).symm.trans
-        (congrArg ProbOracleComp.sample (Machine.closeProgram_pure _).symm)
-  · rw [routeCorrupt_handle_inr_inr C (liftEmptyMachine GSpec P) b s',
-      routeCorrupt_handle_inr_inr C P b s]
-    exact (ProbOracleComp.sample_map _ _).symm.trans
-      (congrArg ProbOracleComp.sample (Machine.closeProgram_map _ _).symm)
-
-/-- Static-corruption routing commutes with `liftEmptyMachine GSpec`. -/
-theorem routeCorrupt_liftEmptyMachine (GSpec : ιG → Type)
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)) :
-    routeCorrupt C (liftEmptyMachine GSpec P) = liftEmptyMachine GSpec (corruptRouter C P) := by
-  dsimp only [routeCorrupt, corruptRouter, liftEmptyMachine]
-  congr 1 with q s : 2
-  exact handle_routeCorrupt_liftEmptyMachine GSpec C P q s
 
 /-! ### Global-setup UC execution and advantage -/
 
@@ -590,19 +471,8 @@ private theorem gLiftAdversary_dummy (n : ℕ) (NetQ NetR : Type) {ιG : Type} (
     gLiftAdversary (n := n) (In := In) (Out := Out)
       (gDummyAdversary n NetQ NetR GSpec κ C) =
       Machine.id (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) := by
-  have hhandle :
-      (gLiftAdversary (n := n) (In := In) (Out := Out)
-        (gDummyAdversary n NetQ NetR GSpec κ C)).handle =
-        (Machine.id (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)).handle := by
-    funext q s
-    rcases q with ⟨p | q⟩ | g
-    · rfl
-    · change liftNetWithG ((StateT.lift (ProbOracleComp.query
-          (spec := netSpec NetQ NetR ⊕ₒ GSpec) (Sum.inl q))).run s) = _
-      simp only [StateT.run_lift, liftNetWithG, bind_pure_comp]
-      rfl
-    · rfl
-  exact congrArg (Machine.mk PUnit (pure PUnit.unit)) hhandle
+  refine congrArg (Machine.mk PUnit (pure PUnit.unit)) (funext fun q => funext fun s => ?_)
+  rcases q with ⟨p | q⟩ | g <;> rfl
 
 private theorem gExec_eq_run_shareRight_link (G : GlobalSetup GSpec)
     (π : GlobalProtocol n In Out NetQ NetR GSpec)
@@ -633,10 +503,6 @@ theorem gExec_eq_gExec_dummy (G : GlobalSetup GSpec)
       GlobalExec G π (gDummyAdversary n _ _ GSpec) C (gAbsorbAdversary C A Z) κ z := by
   rw [gExec_eq_run_shareRight_link, gExec_dummyAdversary, gAbsorbAdversary]
 
-private theorem liftNetWithG_pure (a : α) :
-    liftNetWithG (n := n) (In := In) (Out := Out) (pure a :
-      ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) α) = pure a := rfl
-
 private theorem liftNetWithG_bind {β : Type}
     (program : ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) α)
     (next : α → ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) β) :
@@ -649,13 +515,6 @@ private theorem liftNetWithG_map {β : Type} (f : α → β)
     liftNetWithG (n := n) (In := In) (Out := Out) (f <$> program) = f <$> liftNetWithG program :=
   OracleComp.interpret_map _ _ _
 
-private theorem liftNetWithG_sample (program : ProbComp α) :
-    liftNetWithG (n := n) (In := In) (Out := Out)
-      (ProbOracleComp.sample (spec := netSpec NetQ NetR ⊕ₒ GSpec) program) =
-      ProbOracleComp.sample program := by
-  simp only [liftNetWithG, ProbOracleComp.interpret_sample]
-  exact (OracleComp.substitute_eq_interpret _ _).symm
-
 private theorem runFrom_gLiftAdversary_liftNetWithG
     (S : Machine (netSpec NetQ₂ NetR₂ ⊕ₒ GSpec) (netSpec NetQ₁ NetR₁))
     (program : ProbOracleComp (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec) α) (s : S.State) :
@@ -664,95 +523,49 @@ private theorem runFrom_gLiftAdversary_liftNetWithG
   induction program using OracleComp.induction generalizing s with
   | pure a => rfl
   | query_bind q cont ih =>
+    -- One call: a private sample, a network call answered by `S`, or a call to the global setup,
+    -- which both machines forward.
+    have hq : (gLiftAdversary (n := n) (In := In) (Out := Out) S).runFrom (liftNetWithG
+        (OracleComp.query (spec := probOracleSpec (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec)) q)) s =
+        liftNetWithG ((passRight S).runFrom (OracleComp.query q) s) := by
+      rcases q with k | nq | g
+      · exact (runFrom_query_sample (gLiftAdversary S) k s).trans ((congrArg liftNetWithG
+          (runFrom_query_sample (passRight S) k s)).trans (liftNetWithG_map _ _)).symm
+      · exact (Machine.runFrom_query (gLiftAdversary S) (.inl (.inr nq)) s).trans
+          (congrArg liftNetWithG (Machine.runFrom_query (passRight S) (.inl nq) s)).symm
+      · exact ((Machine.runFrom_query (gLiftAdversary S) (.inr g) s).trans
+          (gLiftAdversary_handle_inr S g s)).trans
+          ((congrArg liftNetWithG ((Machine.runFrom_query (passRight S) (.inr g) s).trans
+            (passRight_handle_inr S g s))).trans (liftNetWithG_map _ _)).symm
     simp only [PFunctor.FreeM.bind_eq_bind]
-    cases q with
-    | inl k =>
-      have hs : liftNetWithG (n := n) (In := In) (Out := Out)
-          (OracleComp.query (spec := probOracleSpec (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec)) (Sum.inl k)) =
-          ProbOracleComp.sample (ProbComp.unifFin k) := by
-        rw [← liftNetWithG_sample]
-        rfl
-      have hrunS : (passRight S).runFrom
-          (OracleComp.query (spec := probOracleSpec (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec)) (Sum.inl k))
-            s =
-          (fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-        (passRight S).runFrom_sample (ProbComp.unifFin k) s
-      rw [liftNetWithG_bind, hs]
-      erw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left]
-      erw [Machine.runFrom_bind, hrunS, bind_map_left, liftNetWithG_bind, liftNetWithG_sample]
-      exact bind_congr fun a => ih a s
-    | inr e =>
-      cases e with
-      | inl nq =>
-        have hq : liftNetWithG (n := n) (In := In) (Out := Out)
-            (OracleComp.query (spec := probOracleSpec (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec))
-              (Sum.inr (Sum.inl nq))) =
-            ProbOracleComp.query (spec := protocolSpec n In Out NetQ₁ NetR₁ ⊕ₒ GSpec)
-              (Sum.inl (Sum.inr nq)) := rfl
-        rw [liftNetWithG_bind, hq]
-        erw [Machine.runFrom_bind, Machine.runFrom_query]
-        erw [Machine.runFrom_bind, Machine.runFrom_query, liftNetWithG_bind]
-        exact bind_congr fun x => ih x.1 x.2
-      | inr g =>
-        have hg : liftNetWithG (n := n) (In := In) (Out := Out)
-            (OracleComp.query (spec := probOracleSpec (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec))
-              (Sum.inr (Sum.inr g))) =
-            ProbOracleComp.query (spec := protocolSpec n In Out NetQ₁ NetR₁ ⊕ₒ GSpec)
-              (Sum.inr g) := rfl
-        rw [liftNetWithG_bind, hg]
-        erw [Machine.runFrom_bind, Machine.runFrom_query]
-        erw [Machine.runFrom_bind, Machine.runFrom_query, liftNetWithG_bind]
-        have hstep₁ : ((gLiftAdversary (n := n) (In := In) (Out := Out) S).handle (Sum.inr g)).run
-              (s : (gLiftAdversary (n := n) (In := In) (Out := Out) S).State) =
-            (fun a => (a, (s : (gLiftAdversary (n := n) (In := In) (Out := Out) S).State))) <$>
-              ProbOracleComp.query
-                (spec := protocolSpec n In Out NetQ₂ NetR₂ ⊕ₒ GSpec) (Sum.inr g) := by
-          dsimp only [gLiftAdversary]
-          rw [StateT.run_lift, bind_pure_comp]
-        have hstep₂ : ((passRight S).handle (Sum.inr g)).run (s : (passRight S).State) =
-            (fun a => (a, (s : (passRight S).State))) <$> ProbOracleComp.query
-              (spec := netSpec NetQ₂ NetR₂ ⊕ₒ GSpec) (Sum.inr g) := by
-          dsimp only [passRight]
-          rw [StateT.run_lift, bind_pure_comp]
-        erw [hstep₁, hstep₂, bind_map_left, liftNetWithG_map, bind_map_left]
-        exact bind_congr fun a => ih a s
+    rw [liftNetWithG_bind]
+    erw [Machine.runFrom_bind (gLiftAdversary S), Machine.runFrom_bind (passRight S)]
+    rw [liftNetWithG_bind, hq]
+    exact bind_congr fun (a, s') => ih a s'
 
 private theorem gLiftAdversary_comp
     (A : Machine (netSpec NetQ₁ NetR₁ ⊕ₒ GSpec) (netSpec AdvQ AdvR))
     (S : Machine (netSpec NetQ₂ NetR₂ ⊕ₒ GSpec) (netSpec NetQ₁ NetR₁)) :
     gLiftAdversary (n := n) (In := In) (Out := Out) (A.comp (passRight S)) =
       (gLiftAdversary A).comp (gLiftAdversary S) := by
-  have hhandle :
-      (gLiftAdversary (n := n) (In := In) (Out := Out) (A.comp (passRight S))).handle =
-        ((gLiftAdversary A).comp (gLiftAdversary S)).handle := by
-    funext q s
-    rcases q with ⟨p | q⟩ | g
-    · change (StateT.lift (ProbOracleComp.query
-          (spec := protocolSpec n In Out NetQ₂ NetR₂ ⊕ₒ GSpec) (Sum.inl (Sum.inl p)))).run s =
-        Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
-          ((StateT.lift (ProbOracleComp.query
-            (spec := protocolSpec n In Out NetQ₁ NetR₁ ⊕ₒ GSpec) (Sum.inl (Sum.inl p)))).run s.1)
-          s.2
-      simp only [StateT.run_lift, bind_pure_comp]
-      dsimp only [gLiftAdversary]
-      rfl
-    · change liftNetWithG (Equiv.prodAssoc _ _ _ <$>
-          (passRight S).runFrom ((A.handle q).run s.1) s.2) =
-        Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
-          (liftNetWithG ((A.handle q).run s.1)) s.2
-      rw [liftNetWithG_map]
-      erw [runFrom_gLiftAdversary_liftNetWithG]
-      rfl
-    · change (StateT.lift (ProbOracleComp.query
-          (spec := protocolSpec n In Out NetQ₂ NetR₂ ⊕ₒ GSpec) (Sum.inr g))).run s =
-        Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
-          ((StateT.lift (ProbOracleComp.query
-            (spec := protocolSpec n In Out NetQ₁ NetR₁ ⊕ₒ GSpec) (Sum.inr g))).run s.1) s.2
-      simp only [StateT.run_lift, bind_pure_comp]
-      dsimp only [gLiftAdversary]
-      rfl
-  exact congrArg (Machine.mk (A.State × S.State)
-    ((A.comp (passRight S)).init)) hhandle
+  refine congrArg (Machine.mk (A.State × S.State) (A.comp (passRight S)).init)
+    (funext fun q => funext fun (sA, sS) => ?_)
+  rcases q with ⟨p | q⟩ | g
+  · refine (gLiftAdversary_handle_inl_inl (A.comp (passRight S)) p (sA, sS)).trans (Eq.symm ?_)
+    dsimp only [Machine.comp]
+    erw [gLiftAdversary_handle_inl_inl A p sA, Machine.runFrom_map, Machine.runFrom_query,
+      gLiftAdversary_handle_inl_inl S p sS, Functor.map_map, Functor.map_map]
+  · change liftNetWithG (Equiv.prodAssoc _ _ _ <$>
+        (passRight S).runFrom ((A.handle q).run sA) sS) =
+      Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
+        (liftNetWithG ((A.handle q).run sA)) sS
+    rw [liftNetWithG_map]
+    erw [runFrom_gLiftAdversary_liftNetWithG]
+    rfl
+  · refine (gLiftAdversary_handle_inr (A.comp (passRight S)) g (sA, sS)).trans (Eq.symm ?_)
+    dsimp only [Machine.comp]
+    erw [gLiftAdversary_handle_inr A g sA, Machine.runFrom_map, Machine.runFrom_query,
+      gLiftAdversary_handle_inr S g sS, Functor.map_map, Functor.map_map]
 
 /-- Running the black-box simulator `gCompSim S_D A` equals running `S_D` against the absorbed
 environment `gAbsorbAdversary C A Z`. -/
@@ -806,20 +619,11 @@ theorem gAdvantage_gCompSim_dummy (G : GlobalSetup GSpec)
 
 /-! #### Budgets for dummy adversary, black-box simulator, and absorbed environment -/
 
-/-- Lifting a network+`GSpec` program into the protocol+`GSpec` interface preserves its call
-budget. -/
-theorem isQueryBounded_liftNetWithG
+private theorem isQueryBounded_liftNetWithG
     {program : ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) α} {m : ℕ}
     (h : program.IsQueryBounded m) :
-    (liftNetWithG (n := n) (In := In) (Out := Out) program).IsQueryBounded m := by
-  dsimp only [liftNetWithG]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  cases q with
-  | inl k => exact OracleComp.IsCostBounded.query _
-  | inr e =>
-    cases e with
-    | inl q => exact OracleComp.IsCostBounded.query _
-    | inr g => exact OracleComp.IsCostBounded.query _
+    (liftNetWithG (n := n) (In := In) (Out := Out) program).IsQueryBounded m :=
+  h.interpret fun | .inl _ => .query _ | .inr (.inl _) => .query _ | .inr (.inr _) => .query _
 
 private theorem isQueryBounded_stateT_lift_query {ιI : Type} {I : ιI → Type} {State : Type}
     (q : ιI) (s : State) {t : ℕ} (ht : 1 ≤ t) :
@@ -844,8 +648,7 @@ private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E :
     | .inl e => h.2 e s
     | .inr i => isQueryBounded_stateT_lift_query (Sum.inr i) s (Nat.le_add_left 1 t)⟩
 
-/-- Forwarding a right interface `I` through `shareRight` adds at most `1` call per activation. -/
-theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
@@ -1170,22 +973,10 @@ private theorem runFrom_gLiftAdversary_liftPartyWithG
       (fun a => (a, s)) <$> liftPartyWithG (NetQ := NQ₂) (NetR := NR₂) program := by
   dsimp only [liftPartyWithG]
   refine Machine.runFrom_interpret_of_forward (gLiftAdversary S) _ _ (fun q s => ?_) program s
-  cases q with
-  | inl k => exact runFrom_query_sample _ k s
-  | inr e =>
-    cases e with
-    | inl p =>
-      change (gLiftAdversary S).runFrom (ProbOracleComp.query
-          (spec := protocolSpec n SubIn SubOut NQ₁ NR₁ ⊕ₒ GSpec) (Sum.inl (Sum.inl p))) s = _
-      rw [Machine.runFrom_query]
-      dsimp only [gLiftAdversary]
-      erw [StateT.run_lift, bind_pure_comp]
-    | inr g =>
-      change (gLiftAdversary S).runFrom (ProbOracleComp.query
-          (spec := protocolSpec n SubIn SubOut NQ₁ NR₁ ⊕ₒ GSpec) (Sum.inr g)) s = _
-      rw [Machine.runFrom_query]
-      dsimp only [gLiftAdversary]
-      erw [StateT.run_lift, bind_pure_comp]
+  rcases q with k | p | g
+  · exact runFrom_query_sample _ k s
+  · exact (Machine.runFrom_query _ _ s).trans (gLiftAdversary_handle_inl_inl S p s)
+  · exact (Machine.runFrom_query _ _ s).trans (gLiftAdversary_handle_inr S g s)
 
 private theorem runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet
     (C : Finset (Fin n))
@@ -1200,45 +991,19 @@ private theorem runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet
   rw [OracleComp.interpret_interpret]
   refine Machine.runFrom_interpret_of_forward
     (passRight (routeCorrupt C (gHybridWrap M))) _ _ (fun q s => ?_) program s
-  cases q with
-  | inl k =>
-    simp only [OracleComp.interpret_query]
+  rcases q with k | q | g
+  · simp only [OracleComp.interpret_query]
     exact runFrom_query_sample _ k s
-  | inr e =>
-    cases e with
-    | inl q =>
-      simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, Machine.runFrom_map,
-        Machine.runFrom_query]
-      change Prod.map subReply _root_.id <$> ((Sum.inr <$> StateT.lift (Sum.inr <$>
-        ProbOracleComp.query (spec := protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ)
-          (RoutedNetR SubOut NR) ⊕ₒ GSpec) (Sum.inl (Sum.inr q)))).run s) = _
-      rw [StateT.run_map, StateT.run_lift, bind_pure_comp, Functor.map_map, Functor.map_map,
-        Functor.map_map]
-      rfl
-    | inr g =>
-      dsimp only [passRight]
-      erw [ProbOracleComp.interpret_query, Machine.runFrom_query, StateT.run_lift, bind_pure_comp]
-
-private theorem gLiftAdversary_handle_inl_inl {AdvQ AdvR : Type}
-    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (p : Fin n × In) (s : A.State) :
-    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inl (Sum.inl p))).run s =
-      (fun a => (a, s)) <$> ProbOracleComp.query
-        (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inl (Sum.inl p)) := by
-  dsimp only [gLiftAdversary]
-  rw [StateT.run_lift, bind_pure_comp]
-
-private theorem gLiftAdversary_handle_inl_inr {AdvQ AdvR : Type}
-    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (q : AdvQ) (s : A.State) :
-    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inl (Sum.inr q))).run s =
-      liftNetWithG ((A.handle q).run s) := rfl
-
-private theorem gLiftAdversary_handle_inr {AdvQ AdvR : Type}
-    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (g : ιG) (s : A.State) :
-    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inr g)).run s =
-      (fun a => (a, s)) <$> ProbOracleComp.query
-        (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inr g) := by
-  dsimp only [gLiftAdversary]
-  rw [StateT.run_lift, bind_pure_comp]
+  · simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, Machine.runFrom_map,
+      Machine.runFrom_query]
+    change Prod.map subReply _root_.id <$> ((Sum.inr <$> StateT.lift (Sum.inr <$>
+      ProbOracleComp.query (spec := protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ)
+        (RoutedNetR SubOut NR) ⊕ₒ GSpec) (Sum.inl (Sum.inr q)))).run s) = _
+    rw [StateT.run_map, StateT.run_lift, bind_pure_comp, Functor.map_map, Functor.map_map,
+      Functor.map_map]
+    rfl
+  · exact (Machine.runFrom_query (passRight (routeCorrupt C (gHybridWrap M))) (.inr g) s).trans
+      (passRight_handle_inr _ g s)
 
 private theorem gHybridWrap_handle_inl
     (M : Machine (partySpec n SubIn SubOut ⊕ₒ GSpec) (protocolSpec n In Out NetQ NetR))
@@ -1315,46 +1080,33 @@ private theorem handle_swap_g
           sS) := by
   -- The outer wrapper types differ syntactically between LHS and RHS, so `erw` unfolds them.
   rcases q with (⟨i, x⟩ | ⟨i, x⟩ | q | q) | g
-  · erw [gLiftAdversary_handle_inl_inl, Machine.runFrom_map, Machine.runFrom_query]
-    erw [routeCorrupt_handle_inl, routeCorrupt_handle_inl]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      rfl
-    · simp only [hi, ↓reduceIte]
-      erw [gHybridWrap_handle_inl, gHybridWrap_handle_inl]
-      erw [runFrom_gLiftAdversary_liftPartyWithG (NQ₁ := RoutedNetQ n SubIn NQ₁)
-          (NR₁ := RoutedNetR SubOut NR₁) (NQ₂ := RoutedNetQ n SubIn NQ₂)
-          (NR₂ := RoutedNetR SubOut NR₂)]
+  · erw [gLiftAdversary_handle_inl_inl, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inl, routeCorrupt_handle_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · rfl
+    · erw [gHybridWrap_handle_inl, gHybridWrap_handle_inl,
+        runFrom_gLiftAdversary_liftPartyWithG S]
       repeat erw [Functor.map_map]
       rfl
   · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inl, liftNetWithG_map,
-      Machine.runFrom_map, Machine.runFrom_query]
-    erw [routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      erw [gHybridWrap_handle_inl, gHybridWrap_handle_inl, Machine.runFrom_map,
-        runFrom_gLiftAdversary_liftPartyWithG (NQ₁ := RoutedNetQ n SubIn NQ₁)
-          (NR₁ := RoutedNetR SubOut NR₁) (NQ₂ := RoutedNetQ n SubIn NQ₂)
-          (NR₂ := RoutedNetR SubOut NR₂)]
+      Machine.runFrom_map, Machine.runFrom_query, routeCorrupt_handle_inr_inl,
+      routeCorrupt_handle_inr_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · erw [gHybridWrap_handle_inl, gHybridWrap_handle_inl, Machine.runFrom_map,
+        runFrom_gLiftAdversary_liftPartyWithG S]
       repeat erw [Functor.map_map]
       rfl
-    · simp only [hi, ↓reduceIte]
-      rfl
+    · rfl
   · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inl, liftNetWithG_map,
-      Machine.runFrom_map, Machine.runFrom_query]
-    erw [routeCorrupt_handle_inr_inr C, routeCorrupt_handle_inr_inr C,
-      gHybridWrap_handle_inr_inl, gHybridWrap_handle_inr_inl]
+      Machine.runFrom_map, Machine.runFrom_query, routeCorrupt_handle_inr_inr C,
+      routeCorrupt_handle_inr_inr C, gHybridWrap_handle_inr_inl, gHybridWrap_handle_inr_inl]
     repeat erw [Functor.map_map]
-    erw [Machine.runFrom_map,
-      runFrom_gLiftAdversary_liftPartyWithG (NQ₁ := RoutedNetQ n SubIn NQ₁)
-        (NR₁ := RoutedNetR SubOut NR₁) (NQ₂ := RoutedNetQ n SubIn NQ₂)
-        (NR₂ := RoutedNetR SubOut NR₂)]
+    erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
     repeat erw [Functor.map_map]
     rfl
   · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
-      Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C]
-    erw [Functor.map_map]
-    erw [routeCorrupt_handle_inr_inr C, gHybridWrap_handle_inr_inr]
+      Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C, Functor.map_map,
+      routeCorrupt_handle_inr_inr C, gHybridWrap_handle_inr_inr]
     repeat erw [Functor.map_map]
     erw [Machine.runFrom_map, Machine.runFrom_query, gLiftAdversary_handle_inl_inr]
     repeat erw [Functor.map_map]
@@ -1427,29 +1179,18 @@ theorem gAdvantage_gCompose (G : GlobalSetup GSpec)
 private theorem isQueryBounded_liftPartyWithG
     {program : ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) α} {m : ℕ}
     (h : program.IsQueryBounded m) :
-    (liftPartyWithG (NetQ := NetQ) (NetR := NetR) program).IsQueryBounded m := by
-  dsimp only [liftPartyWithG]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  cases q with
-  | inl k => exact OracleComp.IsCostBounded.query _
-  | inr e =>
-    cases e with
-    | inl p => exact OracleComp.IsCostBounded.query _
-    | inr g => exact OracleComp.IsCostBounded.query _
+    (liftPartyWithG (NetQ := NetQ) (NetR := NetR) program).IsQueryBounded m :=
+  h.interpret fun | .inl _ => .query _ | .inr (.inl _) => .query _ | .inr (.inr _) => .query _
 
 private theorem isQueryBounded_gLiftSubNet
     {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR) ⊕ₒ GSpec) α}
     {m : ℕ} (h : program.IsQueryBounded m) :
     (gLiftSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) program).IsQueryBounded
-      m := by
-  dsimp only [gLiftSubNet]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  cases q with
-  | inl k => exact OracleComp.IsCostBounded.query _
-  | inr e =>
-    cases e with
-    | inl q => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    | inr g => exact OracleComp.IsCostBounded.query _
+      m :=
+  h.interpret fun
+    | .inl _ => .query _
+    | .inr (.inl _) => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+    | .inr (.inr _) => .query _
 
 private theorem isBounded_gHybridWrap
     {M : Machine (partySpec n SubIn SubOut ⊕ₒ GSpec) (protocolSpec n In Out NetQ NetR)} {t : ℕ}
@@ -1645,10 +1386,11 @@ private theorem eval_run_map_state {ιE : Type} {E : ιE → Type}
     (hstep : ∀ q s, (M₁.handle q).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s)
     (program : ProbOracleComp E α) :
     (M₁.run program).eval = (M₂.run program).eval := by
-  simp only [Machine.run, Machine.link, ← hinit, ProbOracleComp.sample_map, bind_map_left,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
+  rw [Machine.eval_run_eq_bind_closeEval M₁, Machine.eval_run_eq_bind_closeEval M₂, ← hinit,
+    ProbComp.eval_map, PMF.bind_map]
   congr 1 with s : 1
-  rw [Machine.runFrom_map_state M₁ M₂ f hstep program s, Functor.map_map]
+  dsimp only [Function.comp_apply]
+  rw [Machine.runFrom_map_state M₁ M₂ f hstep program s, Machine.closeEval_map, PMF.map_comp]
   rfl
 
 private theorem localCoinProto_handle_eq_indepCoin (κ : ℕ) (C : Finset (Fin 1))
@@ -1767,32 +1509,36 @@ private theorem eval_gExec_indepCoin_any
     erw [hq2, pure_bind, Machine.runFrom_pure]
     simp only [Option.some.injEq]
     rfl
-  rw [GlobalExec, Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    ProbComp.eval_bind]
+  rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, uniformCoinBool, PMF.map, Function.comp_def]
+    PMF.pure_bind, uniformCoinBool]
+  simp only [PMF.bind_map, Function.comp_def]
   congr 1; funext rG
-  congr 1; funext rP
-  have hstep : ∀ (sS : (S κ ∅).State),
-      (Machine.closeProgram (Prod.fst <$> (gExecMachine coinSetup
-        (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
-        ((sS, decide (rP.val = 1)), decide (rG.val = 1)))).eval =
-      PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
-    erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), map_pure,
-      Machine.closeProgram_pure, ProbComp.eval_pure]
-  have hcongr : ((S κ ∅).init.eval.bind fun sS =>
-      (Machine.closeProgram (Prod.fst <$> (gExecMachine coinSetup
-        (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
-        ((sS, decide (rP.val = 1)), decide (rG.val = 1)))).eval) =
-      ((S κ ∅).init.eval.bind fun _ =>
-        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1)))) := by
-    congr 1; funext sS
-    exact hstep sS
+  have hrP :
+      ((ProbComp.unifFin 1).eval.bind fun rP =>
+        (S κ ∅).init.eval.bind fun sS =>
+          PMF.map Prod.fst (Machine.closeEval ((gExecMachine coinSetup
+            (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
+            ((sS, decide (rP.val = 1)), decide (rG.val = 1))))) =
+      (ProbComp.unifFin 1).eval.bind fun rP =>
+        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := by
+    congr 1; funext rP
+    have hstep : ∀ (sS : (S κ ∅).State),
+        PMF.map Prod.fst (Machine.closeEval ((gExecMachine coinSetup
+          (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
+          ((sS, decide (rP.val = 1)), decide (rG.val = 1)))) =
+        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
+      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1)), Machine.closeEval_pure,
+        PMF.pure_map]
+    simp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
+      IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hstep ⊢
+    simp only [hstep, PMF.bind_const]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
-    IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hcongr
-  rw [hcongr, PMF.bind_const]
+    IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hrP ⊢
+  rw [hrP]
+  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
 
 /-- In the global-setup model with shared `coinSetup`, every simulator `S` fails to make
 `indepCoinFunc` indistinguishable from `coinReaderProto`: `coinDistinguisherEnv` achieves

@@ -100,18 +100,6 @@ theorem computableInPolyTime_numVars [DecidableEq V] (encRel : Rel ↪ List Bool
   exact (CNF.computableInPolyTime_numVars encV).comp
     (computableInPolyTime_varCNF encRel encV)
 
-/-- Dense variable relabeling `CSP.denseRelabel` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_denseRelabel [DecidableEq V] (encRel : Rel ↪ List Bool)
-    (encV : V ↪ List Bool) :
-    ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encNat) := by
-  have hunary : ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encUnary) := by
-    unfold CSP.denseRelabel CSP.relabel Constraint.relabel
-    fun_prop
-  exact (computableInPolyTime_unary_to_binary encRel).comp hunary
-
 /-- The executable arity and variable-range guard `CSP.validDeclaredCSP k` is computable in
 polynomial time. -/
 @[fun_prop]

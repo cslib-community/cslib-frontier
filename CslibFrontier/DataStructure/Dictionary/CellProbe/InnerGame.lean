@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.Coding.SetSeparator
-import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
@@ -743,6 +743,16 @@ noncomputable def innerPoolDist {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V)
     letI : Nonempty ↥(F s) := (hne s).to_subtype
     (PMF.uniformOfFintype ↥(F s)).map fun B => (s, B.val)
 
+/-- A seed and candidate occur in the pool distribution exactly when the candidate belongs
+to that seed's pool. -/
+theorem mem_support_innerPoolDist_iff {U V n : ℕ} {hU : 2 * n ≤ U} {hV : 1 ≤ V}
+    {F : HardKeyValSeed U V n → Finset (Finset (Fin U))} {hne : ∀ s, (F s).Nonempty}
+    {sb : HardKeyValSeed U V n × Finset (Fin U)} :
+    sb ∈ (innerPoolDist hU hV F hne).support ↔ sb.2 ∈ F sb.1 := by
+  classical
+  rcases sb with ⟨s, B⟩
+  simp [innerPoolDist, Subtype.exists]
+
 open Classical in
 /-- Event probability under `innerPoolDist` when every pool `F s` has constant cardinality `C`. -/
 theorem prob_innerPoolDist_eq {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V)
@@ -909,8 +919,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
     (hslot_pool : ∀ (α β : Equiv.Perm (Fin m)) pk,
       poolPk ((slotPerm t₀ m ht₀ α β).toEmbedding.trans pk) = poolPk pk)
     (huniv_pool : ∀ (τ : Equiv.Perm (Fin U)) pk,
-      poolPk (pk.trans τ.toEmbedding) = (poolPk pk).map τ.toEmbedding)
-    (_hP_ge : 2 * m - g ≤ P) :
+      poolPk (pk.trans τ.toEmbedding) = (poolPk pk).map τ.toEmbedding) :
     let F_s : HardKeyValSeed U V n → Finset (Finset (Fin U)) := fun s =>
       ((poolPk s.permKeyEmb).powersetCard m).filter fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g
     ∀ hne : ∀ s, (F_s s).Nonempty,
@@ -1158,15 +1167,10 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
   rw [hprob_μ]
   by_cases hW0 : (μ.map W) true = 0
   · rw [hW0, ENNReal.toReal_zero]; exact Real.rpow_nonneg (Nat.cast_nonneg U) _
-  have hW_mem : true ∈ ((μ.map fun ω => (W ω, ω)).map Prod.fst).support := by
-    rw [_root_.PMF.map_comp]; exact (_root_.PMF.mem_support_iff _ _).mpr hW0
   set p : PMF Ω := PMF.conditionalSnd (μ.map fun ω => (W ω, ω)) true
   have hp_supp (ω : Ω) (hω : ω ∈ p.support) :
-      IsCappedConsistent D_det step₀ (D_det.runSeq (pref_bef ω)).2 γ m t (ops_A ω) (ops_B ω) := by
-    have hmem := (PMF.mem_support_conditionalSnd_iff (μ.map fun ω => (W ω, ω)) true hW_mem ω).mp hω
-    obtain ⟨_, _, heq⟩ := (_root_.PMF.mem_support_map_iff _ _ _).mp hmem
-    rcases Prod.mk.inj heq with ⟨hw, rfl⟩
-    exact of_decide_eq_true (by simpa [W] using hw.symm)
+      IsCappedConsistent D_det step₀ (D_det.runSeq (pref_bef ω)).2 γ m t (ops_A ω) (ops_B ω) :=
+    of_decide_eq_true (PMF.eq_of_mem_support_conditionalSnd_map μ W hW0 hω)
   let C_bef (ω : Ω) := (D_det.runSeq (pref_bef ω)).2
   let S_A (ω : Ω) := D_det.probedCellsInterval step₀ (C_bef ω) (ops_A ω)
   let C_A (ω : Ω) := (D_det.runInterval step₀ (C_bef ω) (ops_A ω)).2
@@ -1514,7 +1518,7 @@ private theorem prob_and_expect_innerPool_lt_half_le {U V n t₀ m cells w : ℕ
     (fun s => by rw [insertedSet_eq_pkeyInsEmb]; exact hA_pool s.permKeyEmb)
     (IsSeedConsistent D_det t₀ m ht₀ γ t)
     (fun g hg hne_g => prob_innerPool_eq_le hU hV hm_n hg ht₀ hγ hm_lo hspace hbudget hcorr
-      poolPk hcard_pool hA_pool hdisj_pool hslot_pool huniv_pool (by omega) hne_g)
+      poolPk hcard_pool hA_pool hdisj_pool hslot_pool huniv_pool hne_g)
 
 private def sdiffPoolPk {U n : ℕ} (t₀ : ℕ) (ht : t₀ ≤ n) (pk : Fin (2 * n) ↪ Fin U) :
     Finset (Fin U) := Finset.univ \ pkeyActive pk t₀ ht
@@ -1753,7 +1757,7 @@ theorem prob_isCappedConsistent_section5_le {g : ℕ} (hg : g < m / 2) (ht₀ : 
   rw [section5Dist, toReal_map_innerPoolDist_congr (by omega) hV
     (funext fun s => by simp only [sdiffPoolPk, activeKeys_eq_pkeyActive]) _ hne]
   exact prob_innerPool_eq_le hU hV hm_n hg ht₀ hγ hm_lo hspace hbudget hcorr
-    (sdiffPoolPk t₀ (by omega)) hp.1 hp.2.1 hp.2.2.1 hp.2.2.2.1 hp.2.2.2.2 (by omega) hne
+    (sdiffPoolPk t₀ (by omega)) hp.1 hp.2.1 hp.2.2.1 hp.2.2.2.1 hp.2.2.2.2 hne
 
 open Classical in
 /-- Inner Lemma for `|A ∩ B| < m / 2` ([LiLiangYuZhou2023], Section 4.3, Lemma 4.4, p. 18 /
@@ -1798,7 +1802,7 @@ theorem prob_isCappedConsistent_segmentRest_le {r_rest g : ℕ} (hg : g < m / 2)
   rw [segmentRestDist, toReal_map_innerPoolDist_congr (by omega) hV
     (funext fun s => by simp only [segRestPoolPk, insertedSet_eq_pkeyInsEmb]) _ hne]
   exact prob_innerPool_eq_le hU hV hm_n hg ht₀ hγ hm_lo hspace hbudget hcorr
-    (segRestPoolPk t₀ r_rest hrest) hp.1 hp.2.1 hp.2.2.1 hp.2.2.2.1 hp.2.2.2.2 (by omega) hne
+    (segRestPoolPk t₀ r_rest hrest) hp.1 hp.2.1 hp.2.2.1 hp.2.2.2.1 hp.2.2.2.2 hne
 
 open Classical in
 /-- Inner Lemma on the multi-round remaining pool for `|A ∩ B| < m / 2` ([LiLiangYuZhou2023],

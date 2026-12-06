@@ -43,6 +43,8 @@ Assign review by the unanswered question. One non-authoring reviewer may cover c
 
 The [semantic-withdrawal cases](../history/case-studies.md) explain why hypotheses, adversary power and realizability need attention after successful Lean checking. They are historical diagnoses, not asserted defects in the reviewed snapshot. The circuit-synthesis case illustrates a concrete API review question: does simplifying construction preserve wire sharing and charge the actual gates?
 
+For experimental dry-run and `--shadow` evaluation across four policy-grounded review angles (emitting non-verdict pilot reports only, never posting or approving), see [Run multi-angle PR review](multi-angle-review.md).
+
 ## Queue approved work and keep its approval
 
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
@@ -178,9 +180,17 @@ access.
 python3 scripts/tender_report.py
 ```
 
-This lists PRs approved at their exact current head (an approving review of that commit or a
-verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are based
-on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+**Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
+current head. It shows the full SHA and lists authors without write access first. **Review
+deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
+whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
+checked. A filtered `--pr` scan can check a non-draft stack
+root when its number is also included. Recheck the live head and discussion and follow the
+[claim procedure](../../policy/review.md#verdicts-claims-and-holds) before reviewing.
+
+The report also lists PRs approved at their exact current head (an approving review of that commit
+or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a

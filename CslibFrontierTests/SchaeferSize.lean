@@ -71,7 +71,7 @@ private def naeSem (_ : Unit) : List Bool → Bool
 
 private theorem nae_missing : ¬ CSP.HasSchaeferPolymorphism naeArity naeSem := by
   unfold CSP.HasSchaeferPolymorphism CSP.HasPolymorphism IsPolymorphism
-    CSP.booleanRelation naeArity
+    CSP.relation naeArity
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 

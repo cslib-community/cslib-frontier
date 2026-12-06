@@ -149,6 +149,25 @@ theorem sharingPolynomial_sum {ι : Type*} (S : Finset ι)
       ∑ j ∈ S, sharingPolynomial (s j) (t j) := by
   simp only [sharingPolynomial, map_sum, Finset.mul_sum, Finset.sum_add_distrib]
 
+/-- Any polynomial of degree `< n + 1` equals `sharingPolynomial` applied to its constant term
+and the `n`-coefficient `tailPolynomial` of its degree `1..n` coefficients. -/
+theorem sharingPolynomial_tailPolynomial_coeff {n : ℕ} {f : _root_.Polynomial F}
+    (hdeg : f.degree < (n + 1 : WithBot ℕ)) :
+    sharingPolynomial (f.coeff 0)
+      (tailPolynomial n fun k : Fin n => f.coeff (k.val + 1)) = f := by
+  ext m
+  rcases m with _ | m
+  · exact coeff_zero_sharingPolynomial _ _
+  · rw [sharingPolynomial, _root_.Polynomial.coeff_add, _root_.Polynomial.coeff_C_succ, zero_add,
+      _root_.Polynomial.coeff_X_mul]
+    by_cases hm : m < n
+    · exact tailPolynomial_coeff n _ ⟨m, hm⟩
+    · have hle : n ≤ m := not_lt.mp hm
+      rw [_root_.Polynomial.coeff_eq_zero_of_degree_lt
+          ((tailPolynomial_degree_lt _ _).trans_le (by exact_mod_cast hle)),
+        _root_.Polynomial.coeff_eq_zero_of_degree_lt
+          (hdeg.trans_le (by exact_mod_cast Nat.succ_le_succ hle))]
+
 /-- Explicit Lagrange interpolation weight at `0` for evaluation points `x : ι → F`: the constant
 coefficient of the `i`-th Lagrange basis polynomial over `Finset.univ`. -/
 noncomputable def lagrangeWeightAtZero {ι : Type*} [Fintype ι] (x : ι → F) (i : ι) : F :=

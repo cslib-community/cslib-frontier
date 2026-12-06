@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.HashChain
+public import CslibFrontier.Probability.LampChart.Reports
 public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Tactic.DeriveFintype
@@ -63,12 +63,6 @@ open Finset
 namespace Cslib.Probability.LampChart
 
 variable {n : ℕ} {r : ℕ → ℕ} {ι : Type} {P M : ℕ}
-
-/-- A batch of stage `a`: a word of `r a` letters. -/
-abbrev Batch (n : ℕ) (r : ℕ → ℕ) (a : ℕ) : Type := Fin (r a) → Fin n
-
-/-- The reports of a chart: one bit string per batch. -/
-abbrev Reports (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Fin (r a) → Bool
 
 /-- A state: an array of `M` lamp values in the words, a chart and its reports. -/
 @[ext] structure State (n : ℕ) (r : ℕ → ℕ) (ι : Type) (P M : ℕ) where

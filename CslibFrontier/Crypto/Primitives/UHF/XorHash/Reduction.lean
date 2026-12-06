@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
+public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -44,13 +45,17 @@ For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, 
 ## Main results
 
 * `Cslib.Crypto.UHF.isOraclePPT_xorHashWordCollisionReduction`: certify the explicit wrapper.
+* `Cslib.Crypto.UHF.interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction`: law
+  agreement with `xorHashCollisionReduction` against any oracle table.
 * `Cslib.Crypto.UHF.succProbability_xorHashWordFamily_le`: the concrete PRF-plus-collision bound.
 * `Cslib.Crypto.UHF.isComputationalUHF_xorHashWordFamily`: the asymptotic security guarantee.
 * `Cslib.Crypto.UHF.isOraclePPT_xorHashWordMultiQueryReduction`: the bounded-list wrapper is
   uniform strict oracle PPT.
+* `Cslib.Crypto.UHF.interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction`: law
+  agreement with `xorHashMultiQueryReduction` against any oracle table.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordMultiQueryReduction`: its `Q * ℓ` query budget.
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the direct
-  multi-query advantage bound with an unordered-pair ideal term.
+  multi-query advantage bound with an unordered-pair ideal term (Boneh–Shoup Exercise 7.28).
 -/
 
 public section
@@ -395,6 +400,113 @@ theorem eval_prfRealGame_xorHashWordMultiQueryReduction {ℓ blockWidth width Q 
   refine congrArg ((PMF.uniformOfFintype (BitString n)).bind ·)
     (funext fun key => congrArg PMF.pure (decide_eq_decide.mpr ?_))
   simp only [List.mem_filter]; grind
+
+/-- For every oracle table `T` on tagged-request words, running `xorHashWordCollisionReduction`
+against `randomFunctionOracle (ℓ n + blockWidth n) T` has the exact law of the finite collision
+reduction `xorHashCollisionReduction` on the decoded guess (falling back to a repeating empty
+guess when either word message fails `xorHashWordValid`), run against the restriction of `T` to
+tagged blocks. This covers both `prfIdealGame` (uniform `T`) and `prfRealGame` (encoded keyed
+family via `randomFunctionOracle_keyed`). -/
+theorem interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
+    (ℓ blockWidth width : ℕ → ℕ)
+    (A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))) (n : ℕ)
+    (T : BitString (ℓ n + blockWidth n) → BitString (width n)) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun q : Unit × List Bool =>
+            PMF.pure (randomFunctionOracle (ℓ n + blockWidth n) T q.2)))
+        (xorHashWordCollisionReduction ℓ blockWidth width A n []) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          fun p : BitString (blockWidth n) × Fin (ℓ n) =>
+            PMF.pure (T (BitString.ofList (ℓ n + blockWidth n)
+              (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))))
+        (xorHashCollisionReduction (A (n, n) >>= fun guess =>
+          if xorHashWordValid (ℓ n) (blockWidth n) guess.first &&
+              xorHashWordValid (ℓ n) (blockWidth n) guess.second then
+            pure ⟨⟨(guess.first.take (ℓ n)).map (BitString.ofList (blockWidth n)), by
+                simpa only [List.length_map] using List.length_take_le (ℓ n) guess.first⟩,
+              ⟨(guess.second.take (ℓ n)).map (BitString.ofList (blockWidth n)), by
+                simpa only [List.length_map] using List.length_take_le (ℓ n) guess.second⟩⟩
+          else
+            pure ⟨⟨[], Nat.zero_le _⟩, ⟨[], Nat.zero_le _⟩⟩)) := by
+  let dec := decodeWordMessage (ℓ n) (blockWidth n)
+  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
+  have hrun := run_xorHashWordCollisionReduction ℓ blockWidth width A n []
+    (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
+    (randomFunctionOracle (ℓ n + blockWidth n) T)
+    (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+  rw [hrun]
+  simp only [xorHashCollisionReduction, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, run_xorHashQueries, ProbOracleComp.run_pure, pure_bind,
+    ProbComp.eval_bind, PMF.bind_bind]
+  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun guess => ?_)
+  by_cases h1 : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true <;>
+    by_cases h2 : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
+  · simp only [h1, h2, Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
+    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
+    simp only [true_and, xorHashWordFromTable]
+    exact and_congr_left' (Iff.symm ⟨fun h heq => h (congrArg dec heq),
+      fun h heq => h (eq_of_decodeWordMessage_eq h1 h2 heq)⟩)
+  all_goals simp [h1, h2]
+
+/-- For every oracle table `T` on tagged-request words, running `xorHashWordMultiQueryReduction`
+against `randomFunctionOracle (ℓ n + blockWidth n) T` has the exact law of the finite multi-query
+reduction `xorHashMultiQueryReduction (Q n)` applied to the valid messages among the first
+`Q n` entries of `A (n, n)`, run against the restriction of `T` to tagged blocks. This covers
+both `prfIdealGame` (uniform `T`) and `prfRealGame` (encoded keyed family via
+`randomFunctionOracle_keyed`). -/
+theorem interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
+    (ℓ blockWidth width Q : ℕ → ℕ)
+    (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ)
+    (T : BitString (ℓ n + blockWidth n) → BitString (width n)) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun q : Unit × List Bool =>
+            PMF.pure (randomFunctionOracle (ℓ n + blockWidth n) T q.2)))
+        (xorHashWordMultiQueryReduction ℓ blockWidth width Q A n []) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          fun p : BitString (blockWidth n) × Fin (ℓ n) =>
+            PMF.pure (T (BitString.ofList (ℓ n + blockWidth n)
+              (xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))))
+        (xorHashMultiQueryReduction (Q n)
+          ((fun gs => ((gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))).map fun m =>
+              ⟨(m.take (ℓ n)).map (BitString.ofList (blockWidth n)), by
+                simpa only [List.length_map] using List.length_take_le (ℓ n) m⟩) <$>
+            A (n, n))) := by
+  let dec := decodeWordMessage (ℓ n) (blockWidth n)
+  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
+  have hrun := run_xorHashWordMultiQueryReduction ℓ blockWidth width Q A n
+    (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
+    (randomFunctionOracle (ℓ n + blockWidth n) T)
+    (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+  rw [hrun]
+  simp only [xorHashMultiQueryReduction, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbOracleComp.run_mapM, ProbOracleComp.run_map,
+    run_xorHashQueries, ProbOracleComp.run_pure, map_pure, List.mapM_pure, pure_bind,
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun gs => ?_)
+  rw [show List.take (Q n)
+      (((gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))).map fun m =>
+        (⟨(m.take (ℓ n)).map (BitString.ofList (blockWidth n)), by
+          simpa only [List.length_map] using List.length_take_le (ℓ n) m⟩ :
+          { xs : List (BitString (blockWidth n)) // xs.length ≤ ℓ n })) = _ from
+    List.take_of_length_le (by
+      simpa only [List.length_map] using
+        (List.length_filter_le _ _).trans (List.length_take_le (Q n) gs))]
+  refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
+  simp only [List.mem_map, Prod.exists, Prod.mk.injEq]
+  constructor
+  · rintro ⟨m, hm, m', hm', hne, heq⟩
+    refine ⟨dec m, _, ⟨dec m, ⟨m, hm, rfl⟩, rfl, rfl⟩,
+      dec m', _, ⟨dec m', ⟨m', hm', rfl⟩, rfl, rfl⟩,
+      fun hdec => hne (eq_of_decodeWordMessage_eq
+        (List.mem_filter.mp hm).2 (List.mem_filter.mp hm').2 hdec), ?_⟩
+    simpa only [xorHashWordFromTable, dec, decodeWordMessage] using heq
+  · rintro ⟨_, _, ⟨_, ⟨m, hm, rfl⟩, rfl, rfl⟩, _, _, ⟨_, ⟨m', hm', rfl⟩, rfl, rfl⟩, hne, heq⟩
+    refine ⟨m, hm, m', hm', fun h => hne (congrArg dec h), ?_⟩
+    simpa only [xorHashWordFromTable, dec, decodeWordMessage] using heq
 
 private def taggedRequestEmbedding (ℓ blockWidth : ℕ) :
     BitString blockWidth × Fin ℓ ↪ BitString (ℓ + blockWidth) where

@@ -162,6 +162,35 @@ theorem validProg_iterate_of_inv {δ σ : Type} {w F : ℕ}
     rw [iterate, StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
     exact hn
 
+/-- If a safe, valid step spends at most `B` plus the drop in potential and preserves
+the invariant for the remaining steps, the whole iteration costs at most `B * n` plus the
+total drop. Admissibility is conditional on initial `ValidMem`, as in `ValidProg`. -/
+theorem validProg_iterate_potential {δ σ : Type} {w F B : ℕ}
+    {body : δ × σ → Memory.Prog σ} {safe : ℕ → δ × σ → Memory.State → Prop} {d : δ}
+    (inv : ℕ → σ → Memory.State → Prop) (pot : σ → Memory.State → ℕ)
+    (hstep : ∀ r a s, inv (r + 1) a s →
+      let p := body (d, a)
+      let a' := (Memory.spec 0).clientResult s p
+      let s' := (Memory.spec 0).clientState s p
+      safe w (d, a) s ∧ ValidProg w F s p ∧
+        memoryCost p s + pot a' s' ≤ B + pot a s ∧ inv r a' s')
+    {n : ℕ} {a : σ} {s : Memory.State} (h₀ : inv n a s) :
+    let p := iterate body d n a
+    let a' := (Memory.spec 0).clientResult s p
+    let s' := (Memory.spec 0).clientState s p
+    iterationSafe body safe w d n a s ∧ ValidProg w F s p ∧
+      memoryCost p s + pot a' s' ≤ B * n + pot a s ∧ inv 0 a' s' := by
+  induction n generalizing a s with
+  | zero => exact ⟨trivial, validProg_pure a, by simp [iterate, client_simps], h₀⟩
+  | succ n ih =>
+    obtain ⟨hs, hv, hc, hi⟩ := hstep n a s h₀
+    obtain ⟨hs', hv', hc', hi'⟩ := ih hi
+    refine ⟨⟨hs, by rw [clientResult_width, clientState_width]; exact hs'⟩,
+      validProg_bind hv hv', ?_⟩
+    rw [iterate, memoryCost_bind', StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientState_bind, Nat.mul_succ]
+    exact ⟨by omega, hi'⟩
+
 /-- A read-only loop whose `k`-th step, from `f k` at the fixed state `s`, is safe and admissible,
 leaves `s` unchanged and returns `f (k + 1)`. -/
 theorem validProg_iterate_readOnly {δ σ : Type} {w F : ℕ}
@@ -636,8 +665,7 @@ theorem validProg_popBackSlot {U V w n_max h_space : ℕ}
     valid_prog
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
     have hr0_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-    have htot₀ := hinv.multi_total_le hb_pos
-    obtain ⟨_, _, _, htail1, hslab1, htot1, _, _, hother1, -⟩ :=
+    obtain ⟨hdemote, _⟩ :=
       popBackTailRemove_effect (U := U) (V := V) (h_space := h_space) hw hb_pos s hinv hb hbc
     have hr_idx_lt : 4 + 3 * b' + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
     have hq_idx_lt : 4 + 3 * b' < globalMetaLen n_max := gmQIdx_lt hb_pos hb
@@ -646,15 +674,10 @@ theorem validProg_popBackSlot {U V w n_max h_space : ℕ}
         (hinv.multi_tail hb_pos) hb hr0_pos) ?_
     generalize
       (Memory.spec 0).clientState s (removeLastTailItemProg U V w n_max h_space (base', b')) = s₁
-      at htail1 hslab1 htot1 hother1 ⊢
+      at hdemote ⊢
     valid_prog with [clientState_readGMProg,
       clientResult_readGMProg s₁ hr_idx_lt, clientResult_readGMProg s₁ hq_idx_lt]
-    have htot1_le : gmAt base' U V w n_max h_space s₁.mem 0 * slabSize n_max +
-        gmAt base' U V w n_max h_space s₁.mem 1 ≤ n_max := by dsimp only at htot₀ htot1 ⊢; omega
-    refine validProg_demoteSlab (d := (base', b')) hw hnU hU hV hb_pos hdenv
-      ⟨hb, htail1, hslab1, ‹_›, ‹_›, fun b'' hb'' hne => ?_, htot1_le⟩
-    rw [(hother1 b'' hb'' hne).1, (hother1 b'' hb'' hne).2]
-    exact hinv.multi_r_bounds hb_pos b'' hb''
+    exact validProg_demoteSlab (d := (base', b')) hw hnU hU hV hb_pos hdenv (hdemote ‹_› ‹_›)
 
 /-! ## Section 4: Micro-Chain Accessors, Prepend/Unlink, and Search Loops -/
 

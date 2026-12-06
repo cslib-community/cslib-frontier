@@ -112,6 +112,18 @@ theorem one_sub_two_pow_le_tangent (k₀ : ℕ) {k : ℕ} (hk : 1 ≤ k) :
     exact div_le_div_of_nonneg_right hcore hpos.le
   linarith
 
+/-- Summing the supporting secants bounds the sum of `1 - 2^(1 - |support|)` over an indexed
+family of active signals using its size and total support size. -/
+theorem sum_straddle_le_tangent {σ : Signature} {n m : ℕ} {c : Circuit σ n m} {ι : Type*}
+    (k₀ : ℕ) (S : Finset ι) (signal : ι → ActiveSignal c) :
+    (∑ i ∈ S, (1 - (1 / 2 : ℝ) ^ ((support c (signal i)).ncard - 1))) ≤
+      (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * S.card +
+        (∑ i ∈ S, ((support c (signal i)).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
+  have h := Finset.sum_le_sum (s := S) fun i _ => one_sub_two_pow_le_tangent k₀
+    ((ncard_pos (toFinite _)).mpr (support_nonempty (signal i)))
+  rwa [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_comm (S.card : ℝ),
+    ← Finset.sum_div] at h
+
 /-- Discrete supporting secant of `k ↦ 2^{-k}` through `k = k₀ - 1` and `k = k₀` (`k₀ ≥ 1`). -/
 theorem two_pow_neg_ge_tangent {k₀ : ℕ} (hk₀ : 1 ≤ k₀) {k : ℕ} (hk : 1 ≤ k) :
     ((k₀ + 1 : ℝ) - k) / (2 : ℝ) ^ k₀ ≤ (1 / 2 : ℝ) ^ k := by

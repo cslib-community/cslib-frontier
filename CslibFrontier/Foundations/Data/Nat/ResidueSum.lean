@@ -17,13 +17,16 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 A count `N` that is known to lie below a modulus `m` is recovered exactly from residues modulo
 `m`: an accumulator that adds one term at a time and reduces modulo `m` ends at the sum of the terms
-modulo `m` (`Nat.foldl_range_add_mod`), and if the terms are congruent to numbers summing to
+modulo `m` (`Nat.foldl_add_mod`), and if the terms are congruent to numbers summing to
 `N < m`, it ends at `N` itself (`Nat.foldl_range_add_mod_eq_of_lt`). The accumulator is one
 residue, however many terms are added.
 
 This is how the deterministic counting simulations of #1833 obtain the exact number of accepting
 choice strings, at most `2 ^ τ`, from contractions computed modulo `2 ^ (τ + 1)` and summed over
 all movement schedules.
+
+Products admit the same reduction at each step (`Nat.foldl_mul_mod`). Both identities also hold
+for modulus zero, when remainder leaves the accumulator unchanged.
 
 ## Main results
 
@@ -35,16 +38,28 @@ public section
 
 namespace Nat
 
+/-- Reducing the accumulator after each addition computes the residue of the list sum. -/
+theorem foldl_add_mod {α : Type*} (f : α → ℕ) (m : ℕ) (l : List α) (a : ℕ) :
+    l.foldl (fun acc v => (acc + f v) % m) (a % m) = (a + (l.map f).sum) % m := by
+  induction l generalizing a with
+  | nil => simp
+  | cons v l ih =>
+    rw [List.foldl_cons, Nat.mod_add_mod, ih, List.map_cons, List.sum_cons, Nat.add_assoc]
+
+/-- Reducing the accumulator after each multiplication computes the residue of the list product. -/
+theorem foldl_mul_mod {α : Type*} (f : α → ℕ) (m : ℕ) (l : List α) (a : ℕ) :
+    l.foldl (fun acc v => acc * f v % m) (a % m) = a * (l.map f).prod % m := by
+  induction l generalizing a with
+  | nil => simp
+  | cons v l ih =>
+    rw [List.foldl_cons, Nat.mod_mul_mod, ih, List.map_cons, List.prod_cons, Nat.mul_assoc]
+
 /-- **Streaming a sum modulo `m`.** Adding the terms `f 0, …, f (n - 1)` one at a time to the
 residue of `a` and reducing modulo `m` after each step gives `(a + ∑ f i) % m`. -/
 theorem foldl_range_add_mod (f : ℕ → ℕ) (m a n : ℕ) :
     (List.range n).foldl (fun acc i => (acc + f i) % m) (a % m) =
-      (a + ∑ i ∈ Finset.range n, f i) % m := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.foldl_append, ih, List.foldl_cons, List.foldl_nil,
-      Finset.sum_range_succ, Nat.mod_add_mod, Nat.add_assoc]
+      (a + ∑ i ∈ Finset.range n, f i) % m :=
+  foldl_add_mod f m (List.range n) a
 
 /-- **Exact recovery of a count below the modulus.** If each term `f i` is congruent modulo `m`
 to `g i`, and the `g i` sum to `N < m`, the streamed sum of the `f i` modulo `m`, from `0`, is

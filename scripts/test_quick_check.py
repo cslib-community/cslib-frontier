@@ -750,19 +750,21 @@ class QuickCheckTests(unittest.TestCase):
         source_lints = ("changed-file source lints (doc-name lint skipped)",
                         [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                          "--source-only"])
-        labels = ["source hygiene (changed files)", source_lints[0],
+        dead_code = ("dead code (changed files)",
+                     [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base])
+        labels = ["source hygiene (changed files)", source_lints[0], dead_code[0],
                   "encoding readability ratchet", "projection chain ratchet"]
         with patch.object(quick, "HYGIENE_ROOTS", ("Demo/", "DemoTests/")), \
              patch.object(quick, "RATCHET_ROOT", "Demo/"):
             self.write("DemoTests/Client.lean", "import Demo.Middle\nexample : Nat := middle + 0\n")
             self.assertEqual(self.plan().checks, [
                 ("source hygiene (changed files)", [*hygiene, "DemoTests/Client.lean"]),
-                source_lints])
+                source_lints, dead_code])
             self.write("Demo/Base.lean", "def value : Nat := 2\n")
             self.assertEqual(self.plan().checks, [
                 ("source hygiene (changed files)",
-                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, encoding,
-                projection])
+                 [*hygiene, "Demo/Base.lean", "DemoTests/Client.lean"]), source_lints, dead_code,
+                encoding, projection])
             # A changed baseline already selects its ratchet; each ratchet runs once.
             for baseline in ("scripts/encoding_readability_baseline.json",
                              "scripts/projection_chains_baseline.json"):
@@ -874,14 +876,155 @@ class QuickCheckTests(unittest.TestCase):
         self.assertEqual(rc, quick.NO_FALLBACK_STATUS)
         self.assertEqual(lake_calls, [])
 
-        # Non-Lean script edit falls back to `lake lint` and propagates its exit code.
+        # Unsupported configuration/linter-input edits fall back to `lake lint` and propagate exit code.
         lake_rc[0] = 5
-        self.write("scripts/tool.py", "print(1)\n")
+        self.write("lean-toolchain", "leanprover/lean4:v4.99.0\n")
         with patch.object(quick.subprocess, "run", side_effect=fake_run), \
              patch("sys.stdout", new_callable=io.StringIO):
             rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
         self.assertEqual(rc, 5)
         self.assertEqual(lake_calls, [(["lake", "lint"], self.root)])
+
+    def test_lint_only_skips_workflow_and_script_only_changes(self):
+        self._enable_batteries_linter()
+        self.write(".github/workflows/old.yml", "name: Old\n")
+        self.write("scripts/old_helper.py", "x = 1\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        real_run = subprocess.run
+        lake_calls = []
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                lake_calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+            return real_run(cmd, *args, **kwargs)
+
+        cases = [
+            ("workflow add/edit", lambda: self.write(".github/workflows/ci.yml", "name: CI\n")),
+            ("script add/edit", lambda: self.write("scripts/ci/helper.py", "print(1)\n")),
+            # `scripts/nolints-style.txt` is read only by `lake exe lint-style`, not `lake lint`.
+            ("lint-style nolints", lambda: self.write("scripts/nolints-style.txt", "line\n")),
+            ("workflow and script deletion", lambda: (
+                (self.root / ".github/workflows/old.yml").unlink(),
+                (self.root / "scripts/old_helper.py").unlink(),
+            )),
+        ]
+        for label, mutate in cases:
+            with self.subTest(label=label):
+                self.git("reset", "--hard", "origin/main")
+                self.git("clean", "-fd")
+                lake_calls.clear()
+                mutate()
+                with patch.object(quick, "run_lint") as lint_mock, \
+                     patch.object(quick.subprocess, "run", side_effect=fake_run), \
+                     patch("sys.stdout", new_callable=io.StringIO) as out:
+                    rc = quick.run_lint_only(
+                        self.root, "origin/main",
+                        parser=lambda *_: self.fail("should skip QuickImports on workflow/script-only diff"))
+                self.assertEqual(rc, 0)
+                lint_mock.assert_not_called()
+                self.assertEqual(lake_calls, [])
+                self.assertIn("no affected library modules to lint", out.getvalue())
+
+    def test_lint_only_mixed_script_and_lean_change_lints_only_affected_modules(self):
+        self._enable_batteries_linter()
+        self.write(".github/workflows/ci.yml", "name: CI\n")
+        self.write("scripts/helper.py", "print(1)\n")
+        self.write("Demo/Middle.lean", "import Demo.Base\ndef middle : Nat := value + 2\n")
+        commands = []
+        with patch.object(quick, "run_check",
+                          side_effect=lambda _root, cmd, label, **_kw: (commands.append((label, cmd)), 0)[1]), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][0], "lint Demo.Middle")
+        self.assertIn("--no-build", commands[0][1])
+        self.assertIn("1 affected library module(s)", out.getvalue())
+
+    def test_lint_only_keeps_fallback_for_config_lint_inputs_and_script_lean(self):
+        self._enable_batteries_linter()
+        real_run = subprocess.run
+        lake_calls = []
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                lake_calls.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0)
+            return real_run(cmd, *args, **kwargs)
+
+        # Adding `scripts/nolints.json` when none exists at base must fall back.
+        self.write("scripts/nolints.json", "[]\n")
+        with patch.object(quick.subprocess, "run", side_effect=fake_run), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        self.assertEqual(lake_calls, [["lake", "lint"]])
+        self.assertIn("falls back to whole-library `lake lint`", out.getvalue())
+
+        self.write("lake-manifest.json", "{}\n")
+        self.write("lean-toolchain", "leanprover/lean4:v4.0.0\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        fallback_cases = [
+            ("lakefile.toml", lambda: self.write(
+                "lakefile.toml", (self.root / "lakefile.toml").read_text() + "# comment\n")),
+            ("lake-manifest.json", lambda: self.write("lake-manifest.json", '{"version": 1}\n')),
+            ("lean-toolchain", lambda: self.write("lean-toolchain", "leanprover/lean4:v4.1.0\n")),
+            ("scripts/nolints.json edit", lambda: self.write("scripts/nolints.json", '[["a", "b"]]\n')),
+            ("scripts/nolints.json delete", lambda: (self.root / "scripts/nolints.json").unlink()),
+            ("scripts Lean source", lambda: self.write("scripts/Tool.lean", "def main : IO Unit := pure ()\n")),
+            ("symlink under scripts", lambda: (self.root / "scripts/link.py").symlink_to(self.root / "Demo/Base.lean")),
+        ]
+        for label, mutate in fallback_cases:
+            with self.subTest(label=label):
+                self.git("reset", "--hard", "origin/main")
+                self.git("clean", "-fd")
+                lake_calls.clear()
+                mutate()
+                with patch.object(quick.subprocess, "run", side_effect=fake_run), \
+                     patch("sys.stdout", new_callable=io.StringIO) as out:
+                    rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+                self.assertEqual(rc, 0)
+                self.assertEqual(lake_calls, [["lake", "lint"]])
+                self.assertIn("falls back to whole-library `lake lint`", out.getvalue())
+
+    def test_lint_only_still_lints_library_needing_input_file_even_under_scripts(self):
+        self._enable_batteries_linter()
+        self.write("scripts/data.txt", "first\n")
+        config = (self.root / "lakefile.toml").read_text()
+        self.write("lakefile.toml",
+                   config.replace('[[lean_lib]]\nname = "Demo"\n',
+                                  '[[lean_lib]]\nname = "Demo"\nneeds = ["@/scriptData"]\n')
+                   + '[[input_file]]\nname = "scriptData"\npath = "scripts/data.txt"\ntext = true\n')
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        self.write("scripts/data.txt", "second\n")
+        plan = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+    def test_local_quick_plan_still_falls_back_on_workflow_and_script_changes(self):
+        self._enable_batteries_linter()
+        for path in (".github/workflows/ci.yml", "scripts/tool.py", "scripts/nolints-style.txt"):
+            with self.subTest(path=path):
+                self.write(path, "changed\n")
+                with self.assertRaisesRegex(quick.FullCheck, "non-Lean change"):
+                    self.plan()
+                (self.root / path).unlink()
+
+    def test_lint_unaffected_path_rejects_sensitive_and_unnormalized_paths(self):
+        for path in (".github/workflows/lean_action_ci.yml", "scripts/quick_check.py",
+                     "scripts/ci/select_checks.py", "scripts/nolints-style.txt"):
+            self.assertTrue(quick.lint_unaffected_path(path), path)
+        for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
+                     "scripts/Foo.LEAN", ".github/Foo.lean", "lakefile.toml", "lake-manifest.json",
+                     "lean-toolchain", "scripts/../lakefile.toml", "scripts/./nolints.json",
+                     "/scripts/tool.py", "scripts//tool.py"):
+            self.assertFalse(quick.lint_unaffected_path(path), path)
 
     def test_lint_only_flag_rejects_focused_and_negative_bounds(self):
         with self.assertRaises(SystemExit) as err:

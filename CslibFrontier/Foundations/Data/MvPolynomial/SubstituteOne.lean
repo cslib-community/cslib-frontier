@@ -11,16 +11,20 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Eval
 
 /-!
-# Polynomials that vanish when a variable is set to one
+# Substituting a constant for a variable
 
-The substitution `X j ↦ 1` removes `X j` from every monomial and keeps the coefficients
-(`MvPolynomial.aeval_update_X_one_monomial`). A nonzero polynomial that it sends to zero therefore
-has two monomials that differ in the exponent of `X j`. Repeating this for each variable of a
-finite set `Y` shows that a nonzero polynomial sent to zero by every substitution `X j ↦ 1`,
-`j ∈ Y`, has at least `2 ^ Y.card` monomials. The product `∏ j ∈ Y, (X j - 1)` attains the bound.
+The substitution `X j ↦ C c` removes `X j` from every monomial and multiplies its coefficient by
+the corresponding power of `c` (`MvPolynomial.aeval_update_X_C_monomial`). For `c = 1` the
+coefficients are kept, so a nonzero polynomial that `X j ↦ 1` sends to zero has two monomials that
+differ in the exponent of `X j`. Repeating this for each variable of a finite set `Y` shows that a
+nonzero polynomial sent to zero by every substitution `X j ↦ 1`, `j ∈ Y`, has at least
+`2 ^ Y.card` monomials. The product `∏ j ∈ Y, (X j - 1)` attains the bound.
 
 ## Main results
 
+* `MvPolynomial.aeval_update_X_C_monomial`,
+  `MvPolynomial.exists_mem_support_of_mem_support_aeval_update_X_C`: the monomials after the
+  substitution `X j ↦ C c`.
 * `MvPolynomial.coeff_aeval_update_X_one`: the coefficients after the substitution `X j ↦ 1`.
 * `MvPolynomial.two_pow_card_le_card_support`: the bound on the number of monomials.
 -/
@@ -33,16 +37,37 @@ open Finset
 
 variable {σ R : Type*} [DecidableEq σ] [CommSemiring R]
 
+/-- The substitution `X j ↦ C c` removes `X j` from a monomial and multiplies its coefficient by
+`c` raised to the removed exponent. -/
+theorem aeval_update_X_C_monomial (j : σ) (c : R) (m : σ →₀ ℕ) (a : R) :
+    aeval (Function.update (X : σ → MvPolynomial σ R) j (C c)) (monomial m a) =
+      monomial (m.erase j) (a * c ^ m j) := by
+  rw [aeval_monomial, algebraMap_eq, monomial_eq (s := m.erase j), C_mul, mul_assoc,
+    ← Finsupp.mul_prod_erase' m j _ fun _ => pow_zero _, Function.update_self, ← C_pow]
+  congr 2
+  refine Finsupp.prod_congr fun i hi => ?_
+  rw [Finsupp.support_erase] at hi
+  rw [Function.update_of_ne (ne_of_mem_erase hi)]
+
 /-- The substitution `X j ↦ 1` removes `X j` from a monomial. -/
 theorem aeval_update_X_one_monomial (j : σ) (m : σ →₀ ℕ) (a : R) :
     aeval (Function.update (X : σ → MvPolynomial σ R) j 1) (monomial m a) =
       monomial (m.erase j) a := by
-  rw [aeval_monomial, algebraMap_eq, monomial_eq, Finsupp.prod, Finsupp.prod,
-    Finsupp.support_erase,
-    ← Finset.prod_erase m.support (a := j) (by rw [Function.update_self, one_pow])]
-  congr 1
-  refine prod_congr rfl fun i hi => ?_
-  rw [Function.update_of_ne (ne_of_mem_erase hi), Finsupp.erase_ne (ne_of_mem_erase hi)]
+  simpa using aeval_update_X_C_monomial j 1 m a
+
+/-- Every monomial of `p` after the substitution `X j ↦ C c` comes from a monomial of `p` by
+removing `X j`, and the power of `c` for the removed exponent is nonzero. -/
+theorem exists_mem_support_of_mem_support_aeval_update_X_C {j : σ} {c : R}
+    {p : MvPolynomial σ R} {m' : σ →₀ ℕ}
+    (h : m' ∈ (aeval (Function.update (X : σ → MvPolynomial σ R) j (C c)) p).support) :
+    ∃ m ∈ p.support, m.erase j = m' ∧ c ^ m j ≠ 0 := by
+  classical
+  rw [p.as_sum, map_sum] at h
+  obtain ⟨m, hm, h⟩ := mem_biUnion.1 (support_sum h)
+  rw [aeval_update_X_C_monomial, mem_support_iff, coeff_monomial] at h
+  split_ifs at h with he
+  · exact ⟨m, hm, he, fun h0 => h (by rw [h0, mul_zero])⟩
+  · exact absurd rfl h
 
 /-- The coefficient of `m'` after the substitution `X j ↦ 1` is the sum of the coefficients of the
 monomials that become `m'` when `X j` is removed. -/

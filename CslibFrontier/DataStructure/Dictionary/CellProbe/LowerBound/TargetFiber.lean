@@ -131,10 +131,7 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
   refine PMF.toReal_map_pair_le_div_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀) o T actG
     hM_pos (fun γ sb ho => hμ_obs γ sb ((hobs_iff γ sb).mp ho)) fun sb hsupp => ?_
   by_cases ho : obs8 t₀ m ht₀ sb = o
-  · have hB_Fg : sb.2 ∈ ctx.Fg sb.1 := of_not_not fun h =>
-      (ENNReal.toReal_pos ((_root_.PMF.mem_support_iff μ_g sb).mp hsupp)
-        (PMF.apply_ne_top μ_g sb)).ne' (by dsimp only [μ_g]; rw [toReal_innerPoolDist_apply,
-          ite_eq_right h])
+  · have hB_Fg : sb.2 ∈ ctx.Fg sb.1 := mem_support_innerPoolDist_iff.mp hsupp
     rw [Finset.filter_congr fun γ _ => and_congr_left' (hobs_iff γ sb),
       Finset.filter_congr fun γ _ => hobs_iff γ sb]
     simp only [ho, true_and, Finset.filter_true, Finset.card_univ]

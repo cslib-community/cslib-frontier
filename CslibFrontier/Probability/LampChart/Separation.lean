@@ -31,11 +31,6 @@ step costs `√(cl + cS τ)`. Against the separation of the placement, this give
 (`Cslib.Probability.LampChart.separation_le`)
 `(√D₀ - 2 √cS) / √M ≤ 2 ∑ₐ √(rₐ cf J² + 4 cS tvₐ) + √(cl + cS τ)`.
 
-## Main definitions
-
-* `Cslib.Probability.LampChart.readRep`: the report of a batch, the layout bits of its first
-  letters.
-
 ## Main results
 
 * `Cslib.Probability.LampChart.separation_le`.
@@ -82,28 +77,11 @@ private theorem sqrt_expect_sq_le_sum {Ω κ : Type*} [Fintype Ω] (K : Finset �
 
 end Expect
 
-/-! ### Reports, chains and the averaged points -/
+/-! ### Hybrid batches and the averaged points -/
 
 section Setup
 
 variable {n : ℕ} {r : ℕ → ℕ} {ι : Type} {P M : ℕ} (b : ι → Fin n → Bool) (cut : ℕ → ι → ℕ)
-
-/-- **The report of a batch** under a layout: the layout bits of its first `cut` letters, then
-zeros. -/
-@[expose] def readRep (a : ℕ) (ℓ : ι) (y : Batch n r a) : Fin (r a) → Bool :=
-  fun k => decide ((k : ℕ) < cut a ℓ) && b ℓ (y k)
-
-/-- The batches of all stages. -/
-abbrev Batches (n : ℕ) (r : ℕ → ℕ) (P : ℕ) : Type := ∀ a : Fin P, Batch n r a
-
-/-- The reports of batches under a chart. -/
-@[expose] def repOf (θ : Fin P → ι) (y : Batches n r P) : Reports r P :=
-  fun a => readRep b cut a (θ a) (y a)
-
-/-- The batches of the hash chain of a word. -/
-@[expose] def chainB (σ : ∀ a, Batch n r a → Batch n r (a + 1)) (x : Batch n r 0) :
-    Batches n r P :=
-  fun a => HashChain.chain σ x a
 
 /-- The first `a` batches from the hash chain of `x`, the others from `y`. -/
 private def mixB (σ : ∀ a, Batch n r a → Batch n r (a + 1)) (a : ℕ) (x : Batch n r 0)
@@ -187,7 +165,7 @@ private theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ 
   · rw [Function.update_self]
     simp only [Rw, Rb, lt_self_iff_false, ↓reduceIte, Function.update_self, hθ]
     funext k'
-    simp only [readRep, rk]
+    simp only [readRep, Report.read_apply, rk]
     by_cases hk : k' = k
     · subst hk; simp
     · simp [hk]

@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontierTests.TIDA060021
@@ -89,6 +89,10 @@ the characteristic polynomial of degree 10, both with rational coefficients, fro
 check of #8974), exponential stability with its realization (`_guarantee`), and gain bounds on 36
 bands covering `[0, ∞)` (`_gain_bands`), with the band edges of the stage certificates plus the
 edges named above.
+
+The step band of `boardText` (overshoot and settling) is in
+`CslibFrontierTests.TIDA060021BoardStep`, which uses the public `boardLTI` and
+`board_realization` of this file.
 
 The bands are checked in rad/s on rational bands slightly wider than the hertz bands
 (`GainBand.toFreqBand`), and stated in hertz.
@@ -344,11 +348,11 @@ public abbrev boardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- **The reading of `boardText`.** -/
-theorem boardText_parse : parse boardText = .ok boardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem boardText_parse : parse boardText = .ok boardParsed := by
+  decide_parse
 
 /-- The certificate of `boardText`. -/
-def boardCert : NetlistCert where
+@[expose] public def boardCert : NetlistCert where
   dec := {
     k := 10
     r := 43
@@ -760,7 +764,7 @@ theorem board_guarantee : boardCert.Guarantee boardParsed :=
   guarantee_of_checkText_of_parse boardText_parse boardText_check
 
 /-- The checked realization of `boardText` as a rational model. -/
-def boardLTI : RatLTI 10 1 1 where
+@[expose] public def boardLTI : RatLTI 10 1 1 where
   A := boardCert.dec.A
   B := [[0], [0], [0], [0], [0], [0], [(50000000000/6237 : ℚ)], [0], [0], [0]]
   C := [[0, 0, 0, (38924968750/4473350843 : ℚ), 0, (1722343750/4473350843 : ℚ), 0,
@@ -779,7 +783,7 @@ theorem board_rows :
   decide +kernel
 
 /-- **The checked realization of `boardText` is the rational model `boardLTI`.** -/
-theorem board_realization :
+public theorem board_realization :
     boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
       boardParsed.probes = boardLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
@@ -1175,8 +1179,8 @@ public abbrev idealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- **The reading of `idealText`.** -/
-theorem idealText_parse : parse idealText = .ok idealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem idealText_parse : parse idealText = .ok idealParsed := by
+  decide_parse
 
 /-- The certificate of `idealText`. -/
 def idealCert : NetlistCert where

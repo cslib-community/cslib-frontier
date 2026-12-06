@@ -195,48 +195,36 @@ private theorem proj_call {f x : Tree} {t : Bt} {M : ℕ} {l : List (Run A)} {S 
   rw [Nat.mul_succ]
   omega
 
-set_option hygiene false in
-/-- Recover from `hf : Fm.ofTree f = F` the tag of `f` (as `h1 : f.hd.len = …`) and the decoded
-operands, by `Fm.ofTree_cases`; the branch for an unknown opcode is the `fail` case. -/
-local macro "opcode " f:term:max hf:ident : tactic =>
-  `(tactic| (rcases Fm.ofTree_cases $f with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ |
-      ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [$hf:ident] at h2 <;>
-      cases h2))
-
 /-- **The interpreter is right.** -/
 theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l) :
     ∀ f, Fm.ofTree f = F → ∀ t : Bt, t.ht ≤ H →
       ∃ l', Ev θ IF (env f x t) l' ∧ List.Forall₂ (RelJ (MM H) 0) l' (simS t l) := by
   have hM : 1000 ≤ MM H := by unfold MM; omega
-  induction h with
-  | quote c x =>
-    intro f hf t ht
-    opcode f hf
-    exact leaf_case hM (by rw [h1]; rfl) (Dt.fA (Dt.id _))
-  | id x =>
-    intro f hf t ht
-    opcode f hf
-    exact leaf_case hM (by rw [h1]; rfl) (Dt.fX (Dt.id _))
-  | @hd a x l h ih =>
-    intro f hf t ht
-    opcode f hf
-    exact IF_case (c := _) (by rw [h1]; rfl)
+  have sim_height {b : Bt} {rs : List (Run A)} {q : SimRun A}
+      (hq : q ∈ simS b rs) (ht : b.ht ≤ H) : q.left.ht ≤ H :=
+    (Bt.ht_decAll (mem_simS hq).2).trans_le ht
+  -- Decode the instruction tag and operands once for each evaluation constructor.
+  induction h <;> intro f hf t ht <;>
+    rcases Fm.ofTree_cases f with h | h | h | h | h | h | h | h | h | h | h <;>
+    obtain ⟨htag, hcode⟩ := h <;> rw [hf] at hcode <;> cases hcode
+  case quote =>
+    exact leaf_case hM (by rw [htag]; rfl) (Dt.fA (Dt.id _))
+  case id =>
+    exact leaf_case hM (by rw [htag]; rfl) (Dt.fX (Dt.id _))
+  case hd ih =>
+    exact IF_case (c := _) (by rw [htag]; rfl)
       (proj_call hM (fun _ _ => .hd (.hd (.id _))) (ih f.tl rfl t ht))
-  | @tl a x l h ih =>
-    intro f hf t ht
-    opcode f hf
-    exact IF_case (c := _) (by rw [h1]; rfl)
+  case tl ih =>
+    exact IF_case (c := _) (by rw [htag]; rfl)
       (proj_call hM (fun _ _ => .tl (.hd (.id _))) (ih f.tl rfl t ht))
-  | @cons a b x la lb ha hb iha ihb =>
-    intro f hf t ht
-    opcode f hf
-    refine IF_case (c := _) (by rw [h1]; rfl) ?_
+  case cons x la lb ha iha hb ihb =>
+    refine IF_case (c := _) (by rw [htag]; rfl) ?_
     obtain ⟨l1, e1, r1⟩ := call1_rel (iha f.tl.hd rfl t ht)
     rw [simS_flatMap (G := fun r s => (r.seq s).tick (.cons r.out s.out)) (fun _ _ => rfl)]
     refine lett_rel e1 r1 fun s _ q hq hs => ?_
     obtain ⟨s1, s2, s3, s4⟩ := hs
-    have hqt : q.left.ht ≤ H := (Bt.ht_decAll (mem_simS hq).2).trans_le ht
-    obtain ⟨l2, e2, r2⟩ := call2_rel (f := f) (o := q.run.out) (t := t) (ihb f.tl.tl rfl q.left hqt)
+    obtain ⟨l2, e2, r2⟩ := call2_rel (f := f) (o := q.run.out) (t := t)
+      (ihb f.tl.tl rfl q.left (sim_height hq ht))
     rw [← s3] at e2
     rw [List.map_eq_flatMap]
     refine lett_rel e2 r2 fun u _ p hp hu => ?_
@@ -248,31 +236,25 @@ theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l
     · simp [Run.det, s2, u2]
     · simp only [Run.det, Run.seq, Run.tick]
       linarith
-  | @ite a b c x la L ha hb hc iha ihb ihc =>
-    intro f hf t ht
-    opcode f hf
-    refine IF_case (c := _) (by rw [h1]; rfl) ?_
+  case ite x la L ha iha hb ihb hc ihc =>
+    refine IF_case (c := _) (by rw [htag]; rfl) ?_
     obtain ⟨l1, e1, r1⟩ := call1_rel (iha f.tl.hd rfl t ht)
     rw [simS_flatMap (G := fun r s => (r.seq s).tick s.out) (fun _ _ => rfl)]
     refine lett_rel e1 r1 fun s _ q hq hs => ?_
     obtain ⟨s1, s2, s3, s4⟩ := hs
-    have hqt : q.left.ht ≤ H := (Bt.ht_decAll (mem_simS hq).2).trans_le ht
+    have hqt := sim_height hq ht
     have hy : Dt θ (.hd .id) s.out (env f x t) 2 := by rw [s3]; exact .hd (.id _)
     have hv : Dt θ (.hd (.tl .id)) s.out q.run.out 3 := by rw [s3]; exact .hd (.tl (.id _))
     have ht' : Dt θ (.tl (.tl .id)) s.out q.left.enc 3 := by rw [s3]; exact .tl (.tl (.id _))
     by_cases hq0 : q.run.out = .nil
-    · obtain ⟨l2, e2, r2⟩ := ihc q.run (mem_simS hq).1 hq0 f.tl.tl.tl rfl q.left hqt
+    case' pos =>
+      obtain ⟨l2, e2, r2⟩ := ihc q.run (mem_simS hq).1 hq0 f.tl.tl.tl rfl q.left hqt
       refine ⟨_, Ev.ite_false (hq0 ▸ hv) (rec_ev hy (.tl (.tl (Dt.fA hy))) (Dt.fX hy) ht' e2), ?_⟩
-      rw [List.forall₂_map_left_iff, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-      refine r2.imp fun u p hu => ⟨?_, ?_, ?_, ?_⟩
-      · simp [Run.delay, Run.seq, Run.tick, s1, hu.th]
-      · simp [Run.delay, s2, hu.bill]
-      · simp [Run.delay, Run.tick, hu.out]
-      · have := hu.cost
-        simp only [Run.delay, Run.seq, Run.tick]
-        linarith
-    · obtain ⟨l2, e2, r2⟩ := ihb q.run (mem_simS hq).1 hq0 f.tl.tl.hd rfl q.left hqt
+    case' neg =>
+      obtain ⟨l2, e2, r2⟩ := ihb q.run (mem_simS hq).1 hq0 f.tl.tl.hd rfl q.left hqt
       refine ⟨_, Ev.ite_true hv hq0 (rec_ev hy (.hd (.tl (Dt.fA hy))) (Dt.fX hy) ht' e2), ?_⟩
+    -- Either branch has the same interpreter delay and preserves the simulated run.
+    all_goals
       rw [List.forall₂_map_left_iff, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
       refine r2.imp fun u p hu => ⟨?_, ?_, ?_, ?_⟩
       · simp [Run.delay, Run.seq, Run.tick, s1, hu.th]
@@ -281,34 +263,27 @@ theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l
       · have := hu.cost
         simp only [Run.delay, Run.seq, Run.tick]
         linarith
-  | @run a b x la lb L ha hb hL iha ihb ih =>
-    intro f hf t ht
-    opcode f hf
-    refine IF_case (c := _) (by rw [h1]; rfl) ?_
+  case run x la lb L hL ih ha iha hb ihb =>
+    refine IF_case (c := _) (by rw [htag]; rfl) ?_
     obtain ⟨l1, e1, r1⟩ := call1_rel (iha f.tl.hd rfl t ht)
     have hlist :
         (la.flatMap fun r => lb.flatMap fun s => (L r s).map fun t => ((r.seq s).seq t).tick t.out)
             =
         la.flatMap fun r => (lb.flatMap fun s => (L r s).map fun t => s.seq t).map fun u =>
             (r.seq u).tick u.out := by
-      refine List.flatMap_congr fun r _ => ?_
-      rw [List.map_flatMap]
-      refine List.flatMap_congr fun s _ => ?_
-      rw [List.map_map]
-      refine List.map_congr_left fun u _ => ?_
-      simp only [Function.comp_apply, Run.seq_assoc]
+      simp only [List.map_flatMap, List.map_map, Run.seq_assoc]
       rfl
     rw [hlist, simS_flatMap (G := fun r s => (r.seq s).tick s.out) (fun _ _ => rfl)]
     refine lett_rel e1 r1 fun s _ q hq hs => ?_
     obtain ⟨s1, s2, s3, s4⟩ := hs
-    have hqt : q.left.ht ≤ H := (Bt.ht_decAll (mem_simS hq).2).trans_le ht
+    have hqt := sim_height hq ht
     obtain ⟨l2, e2, r2⟩ := call2_rel (f := f) (o := q.run.out) (t := t) (ihb f.tl.tl rfl q.left hqt)
     rw [← s3] at e2
     rw [simS_flatMap (G := fun r s => r.seq s) (fun _ _ => rfl), List.map_flatMap]
     refine lett_rel e2 r2 fun u _ p hp hu => ?_
     obtain ⟨u1, u2, u3, u4⟩ := hu
-    have hpt : p.left.ht ≤ H := (Bt.ht_decAll (mem_simS hp).2).trans_le hqt
-    obtain ⟨l3, e3, r3⟩ := ih q.run (mem_simS hq).1 p.run (mem_simS hp).1 q.run.out rfl p.left hpt
+    obtain ⟨l3, e3, r3⟩ := ih q.run (mem_simS hq).1 p.run (mem_simS hp).1 q.run.out rfl
+      p.left (sim_height hp hqt)
     have hy : Dt θ (.hd (.hd .id)) u.out (env f x t) 3 := by rw [u3]; exact .hd (.hd (.id _))
     have hf' : Dt θ (.hd (.tl (.hd .id))) u.out q.run.out 4 :=
         by rw [u3]; exact .hd (.tl (.hd (.id _)))
@@ -323,35 +298,29 @@ theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l
     · have := hv.cost
       simp only [Run.delay, Run.seq, Run.tick, Function.comp_apply]
       linarith
-  | guess x =>
-    intro f hf t ht
-    opcode f hf
+  case guess =>
     refine IF_case (c := .cons .guess (fS .id))
-        (by rw [h1]; rfl) ⟨_, Ev.cons (.guess _) (Dt.fS (Dt.id _)), ?_⟩
+        (by rw [htag]; rfl) ⟨_, Ev.cons (.guess _) (Dt.fS (Dt.id _)), ?_⟩
     simp only [simS, Run.det, List.filterMap_cons, Bt.decAll, Option.map_some, List.filterMap_nil]
     refine .cons ⟨?_, rfl, rfl, ?_⟩ (.cons ⟨?_, rfl, rfl, ?_⟩ .nil)
     · simp [Run.seq, Run.tick]
     · simp only [Run.seq, Run.tick]; omega
     · simp [Run.seq, Run.tick]
     · simp only [Run.seq, Run.tick]; omega
-  | fail x =>
-    intro f hf t ht
-    opcode f hf
+  case fail x =>
     obtain ⟨k', hk', h'⟩ := selF_ev (cs := caseL) (b := fO .id)
         (Dt.fO (Dt.id (θ := θ) (env f x t))) (l := [])
       (fun c' hc' => by
-        rcases h1 with h1 | h1
-        · rw [h1] at hc'
+        rcases htag with htag | htag
+        · rw [htag] at hc'
           obtain rfl := Option.some.inj hc'
           exact .fail _
-        · rw [List.getElem?_eq_none (by simpa [caseL] using h1)] at hc'
+        · rw [List.getElem?_eq_none (by simpa [caseL] using htag)] at hc'
           simp at hc')
       (fun _ => rfl)
     exact ⟨_, h', by simp [simS]⟩
-  | @theta a x l h ih =>
-    intro f hf t ht
-    opcode f hf
-    refine IF_case (c := _) (by rw [h1]; rfl) ?_
+  case theta ih =>
+    refine IF_case (c := _) (by rw [htag]; rfl) ?_
     rw [simS_map (G := fun r => ⟨r.cost + 1, r.th * θ r.out.path, r.bill, .nil⟩) (fun _ => rfl),
         List.map_eq_flatMap]
     refine call0 (ih f.tl rfl t ht) fun q hq =>
@@ -360,36 +329,19 @@ theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l
     · simp [Run.seq, Run.tick, Run.det]
     · simp only [Run.seq, Run.tick, Run.det]
       linarith
-  | @mul a x l h ih =>
-    intro f hf t ht
-    opcode f hf
-    refine IF_case (c := _) (by rw [h1]; rfl) ?_
+  case mul l h ih =>
+    refine IF_case (c := _) (by rw [htag]; rfl) ?_
     have hlist : simS t (l.map fun r => (⟨r.cost + 1, r.th, r.bill ++ [r.out.path], .nil⟩ : Run A))
         =
         (simS t l).flatMap fun q => ((Bt.dec q.run.out.path q.left).map fun t' =>
           (⟨⟨q.run.cost + 1, q.run.th, q.run.bill ++ [q.run.out.path], .nil⟩, t'⟩ : SimRun
               A)).toList := by
-      clear ih h
-      induction l with
-      | nil => rfl
-      | cons r l ih =>
-        simp only [simS, List.map_cons, List.filterMap_cons, Bt.decAll_append] at ih ⊢
-        cases hd : Bt.decAll r.bill t with
-        | none =>
-          simp only [Option.bind_none, Option.map_none]
-          exact ih
-        | some t1 =>
-          simp only [Option.bind_some, Bt.decAll, Option.map_some, List.flatMap_cons]
-          cases hd2 : Bt.dec r.out.path t1 with
-          | none =>
-            simp only [Option.bind_none, Option.map_none, Option.toList_none, List.nil_append]
-            exact ih
-          | some t2 =>
-            simp only [Option.bind_some, Option.map_some, Option.toList_some, List.singleton_append]
-            rw [ih]
+      rw [← List.filterMap_eq_flatMap_toList]
+      simp only [simS, List.filterMap_map, List.filterMap_filterMap]
+      refine List.filterMap_congr rfl fun r _ => ?_
+      simp [Bt.decAll_append, Bt.decAll, Option.map_bind, Option.bind_map]
     rw [hlist]
     refine call0 (ih f.tl rfl t ht) fun q hq => ?_
-    have hqt : q.left.ht ≤ H := (Bt.ht_decAll (mem_simS hq).2).trans_le ht
     cases hd : Bt.dec q.run.out.path q.left with
     | none =>
       refine ⟨_,
@@ -405,7 +357,10 @@ theorem interp {H : ℕ} {F : Fm} {x : Tree} {l : List (Run A)} (h : Ev θ F x l
         exact hdc
       · simp [Run.det]
       · simp only [Run.det]
-        have : 60 * q.left.ht + 420 ≤ MM H := by unfold MM; omega
+        have : 60 * q.left.ht + 420 ≤ MM H := by
+          have := sim_height hq ht
+          unfold MM
+          omega
         linarith
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

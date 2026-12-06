@@ -289,8 +289,8 @@ private theorem tickOpt_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ �
 
 variable (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
   (hnext : ComputableInSpace M.next
-    (encProd encS (encProd (encOption encBool) encBool)) encS
-    fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
+    (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+    fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
   (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
   (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
 
@@ -324,16 +324,17 @@ private theorem recomputeStart_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs
 
 include hquery hnext in
 theorem recompute_next_inSpace : ComputableInSpace (recompute M d).next
-    (encProd (eRecompute σ encS) (encProd (encOption encBool) encBool)) (eRecompute σ encS)
-    fun p => (encProd (eRecompute σ encS) (encProd (encOption encBool) encBool) p).length := by
-  have hp := fst (eRecompute σ encS) (encProd (encOption encBool) encBool)
-  have hq := snd (eRecompute σ encS) (encProd (encOption encBool) encBool)
+    (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)) (eRecompute σ encS)
+    fun p =>
+      (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool) p).length := by
+  have hp := fst (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
+  have hq := snd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
   have hinner := eRecompute_inner_budget σ encS hp
   have hcfg := eRecompute_cfg_budget σ encS hp
   have hcount := eRecompute_count_budget σ encS hp
   have hfound := eRecompute_found_budget σ encS hp
   have hans : ComputableInSpace (fun q : RecomputeState σ × Option Bool × Bool => q.1.answer)
-      _ (encOption encBool) _ :=
+      _ (encSilentOption encBool) _ :=
     (budget_ite (budget_natIsZero hcount) (budget_optionSome hfound)
       (budget_const none)).of_enc_eq fun _ => by
         simp only [RecomputeState.answer, decide_eq_true_eq]
@@ -376,8 +377,8 @@ theorem exists_recognizesInSpace_recompute {α β : Type} {enc : α ↪ List Boo
     {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (hnext : ComputableInSpace M.next
-      (encProd encS (encProd (encOption encBool) encBool)) encS
-      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
     {f : α → β} (hf : ComputableInLogSpace f enc encB) (start : α → σ)

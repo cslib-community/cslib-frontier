@@ -84,22 +84,50 @@ rule 4).
 
 ## Hypotheses are checked one at a time
 
+- Decide whether each hypothesis is necessary from the *statement*, not only from Lean's
+  `unusedArguments` linter, checking strength (domain scope, `=` vs `≤`) as well as presence:
+  classify each as **dropped** (unnecessary for the statement), **derived** (implied by the
+  remaining hypotheses, except explicit guards whose implication holds only via a Lean junk
+  value—keep e.g. `HasFiniteVCDim C` alongside `1 ≤ vcDim C`, since `sSup` on `ℕ` returns `0` on
+  unbounded sets; #10956), **needed to state** (required to type the statement), or **kept**
+  (essential, backed by a concrete counterexample when dropped; #9654, #9889, #10316).
 - Every hypothesis of a corollary is needed by that corollary, not inherited from the headline it
   follows. Ask whether a stronger lemma already on `main` removes it.
+- Check natural generality before fixing a concrete domain (`Type*` instead of a fixed universe,
+  `[RCLike K]` instead of `ℝ` or `ℂ` when the proof is uniform, `[CharP F 2]` instead of `ZMod 2`
+  when only characteristic 2 is used; #10317, #10318, #10319). Avoid dropping a generality the
+  proof already establishes—such as an order predicate (`AntitoneOn`, `StrictAntiOn`) or an
+  `ε`-bound—when callers want the general statement and the specialized corollary follows
+  immediately (#9654).
 - No proof arguments the definition ignores (`sha256 input (_h : Valid input)`).
 - No hypothesis whose variables do not appear in the conclusion or in another hypothesis that
   does.
 - A hypothesis bundle repeated across many theorems becomes a `structure` or a `variable` block.
 - No auto-param (`:= by fun_prop`) on a mathematical hypothesis of a headline.
 
+## Check Lean junk values at boundaries
+
+Lean totalizes partial operations with conventional values—`x / 0 = 0`, `sSup ∅ = 0`, off-support
+`0`, truncated `ℕ` subtraction (`a - b = 0` for `a ≤ b`), `Real.log 0 = 0`—and allows degenerate
+parameter ranges such as `α ≤ 0`, `ρ < 1`, `δ ≤ 0` or `k < 2`. Check every new definition and
+statement at these boundaries: a theorem that compiles only because a junk value makes an
+inequality or equality hold trivially (or masks a missing positivity or nonemptiness hypothesis)
+misstates the mathematics. Prefer a stronger codomain (`ℝ≥0∞`, `ℕ∞`, `Option`), a division-free
+predicate or an explicit domain hypothesis over arbitrary default outputs, or verify that the
+boundary case matches the intended mathematical meaning (#7841, #9816, #9826, #9829, #9882, #9883,
+#9884, #10328).
+
 ## Words match what is proved
 
 - "Exact", "complete", "native", "uniform" and "secure" describe the theorem, not the intent. If
   only the exponent draw is native, the title does not say the scheme is.
+- Do not present `noncomputable` definitions as executable algorithms or running-time bounds
+  (#9535).
 - A module docstring describes mathematics, not the process that produced it: no review notes,
   provenance of checks or status of other PRs.
-- A sentence about the source's theorem is not placed where it reads as a claim about the Lean
-  one.
+- Attribute the source's claim and state separately what the Lean conclusion gives its caller.
+  When a proof chooses a witness by maximizing entropy, describe maximization as a proof step
+  unless the conclusion also gives an optimality guarantee.
 - A locator names the line, page or section you looked at in the pinned source.
 
 ## A stated limitation is tracked

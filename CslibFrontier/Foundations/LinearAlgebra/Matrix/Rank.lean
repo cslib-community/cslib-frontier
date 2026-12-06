@@ -26,6 +26,8 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
 ## Main results
 
 * `Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
+* `Matrix.rank_fromBlocks_zero_zero`: the rank of a block-diagonal rectangular matrix is the
+  sum of the ranks of its diagonal blocks.
 * `Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
@@ -74,6 +76,25 @@ theorem rank_add_le (A B : Matrix m n K) : (A + B).rank ≤ A.rank + B.rank := b
 /-- The rank of a difference of matrices over a field is at most the sum of their ranks. -/
 theorem rank_sub_le (A B : Matrix m n K) : (A - B).rank ≤ A.rank + B.rank := by
   simpa [sub_eq_add_neg] using rank_add_le A (-B)
+
+/-- The rank of a block-diagonal matrix is the sum of the ranks of its two rectangular blocks. -/
+theorem rank_fromBlocks_zero_zero {i j : Type*} [Finite j] (A : Matrix m n K) (B : Matrix i j K) :
+    (fromBlocks A 0 0 B).rank = A.rank + B.rank := by
+  classical
+  let := Fintype.ofFinite n
+  let := Fintype.ofFinite j
+  let e := LinearEquiv.sumArrowLequivProdArrow m i K K
+  let f := LinearEquiv.sumArrowLequivProdArrow n j K K
+  have h : e.toLinearMap.comp (fromBlocks A 0 0 B).mulVecLin =
+      (A.mulVecLin.prodMap B.mulVecLin).comp f.toLinearMap := by
+    apply LinearMap.ext
+    intro x
+    change e (fromBlocks A 0 0 B *ᵥ x) = _
+    rw [fromBlocks_mulVec, zero_mulVec, zero_mulVec, zero_add, add_zero]
+    rfl
+  rw [← finrank_range_mulVecLin, ← e.finrank_map_eq, ← LinearMap.range_comp, h,
+    LinearEquiv.range_comp, LinearMap.range_prodMap, (Submodule.prodEquiv ..).finrank_eq,
+    Module.finrank_prod, A.finrank_range_mulVecLin, B.finrank_range_mulVecLin]
 
 /-- **Rank factorization**: a matrix with finitely many columns is the product of a matrix with
 `A.rank` columns and a matrix with `A.rank` rows. The first factor lists a basis of the column

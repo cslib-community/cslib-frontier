@@ -161,7 +161,7 @@ example :
 example :
     ComputableInPolyTime (kilianTablePassesFrac toyVerifier 1 2)
       (encKilianExtractedTable encBits) encBool ∧
-    IsPPT (encOption (encKilianExtractedTable encBits))
+    IsPPT (encSilentOption (encKilianExtractedTable encBits))
       (fun n _ => kilianAmplifiedExtractor constHash toyVerifier constantProver
         (fun n => n * (n + 1)) (fun n => (n + 1) * n) 1 2 n) := by
   have hT : ComputableInPolyTime (fun n : ℕ => n * (n + 1)) encUnary encUnary := by fun_prop
@@ -187,7 +187,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     (∃ T R : ℕ → ℕ,
       ComputableInPolyTime T encUnary encUnary ∧
       ComputableInPolyTime R encUnary encUnary ∧
-      IsPPT (encOption (encKilianExtractedTable encBits))
+      IsPPT (encSilentOption (encKilianExtractedTable encBits))
         (fun n _ => kilianAmplifiedExtractor H toyVerifier constantProver T R 1 2 n) ∧
       ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
         ∀ n : ℕ,
@@ -199,7 +199,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     (∃ T R : ℕ → ℕ,
       ComputableInPolyTime T encUnary encUnary ∧
       ComputableInPolyTime R encUnary encUnary ∧
-      IsPPT (encOption (encKilianExtractedTable encBits))
+      IsPPT (encSilentOption (encKilianExtractedTable encBits))
         (fun n _ => kilianAmplifiedExtractor H toyVerifier
           rawConstantProver.toKilianProver T R 1 2 n) ∧
       ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
@@ -232,7 +232,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
         ∃ T R_rep : ℕ → ℕ,
           ComputableInPolyTime T encUnary encUnary ∧
           ComputableInPolyTime R_rep encUnary encUnary ∧
-          IsPPT (encOption (encKilianExtractedTable encBits))
+          IsPPT (encSilentOption (encKilianExtractedTable encBits))
             (fun n _ => kilianAmplifiedExtractor H V P.toKilianProver T R_rep 1 2 n) ∧
           (∀ (n : ℕ) (ext : KilianExtractedTable (List Bool)),
             some ext ∈ (ProbComp.eval

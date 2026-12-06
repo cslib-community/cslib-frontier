@@ -27,11 +27,6 @@ theorem eObservation_observation (x : List ℕ) (p cap : ℕ) :
       [decide (p = 0)] ++ eSym (((0 :: x)[p]?).map (min cap)) := by
   by_cases h : p = 0 <;> simp [observation, h, eObservation]
 
-/-- The pending movement for one exact simulated transition, using only the local head marker. -/
-def motion (d : Desc) (x : List ℕ) (c : SCfg) : SignType :=
-  markerMove c.withInputMarker.inputPos
-    (stepWith d c.withInputMarker (inputSymbol x c.inputPos)).1.inputPos
-
 /-- The movement stored at a checkpoint, initially stationary. -/
 def pendingMove (d : Desc) (x : List ℕ) : ℕ → SignType
   | 0 => 0

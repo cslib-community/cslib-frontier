@@ -382,7 +382,11 @@ Incidental causes worth fixing:
   hand (`ε–δ`, explicit matrices, cyclic rotations, tracked per-term exponents) where compactness,
   a linear map, a direct transfer, a simulation or one common base gives the same result directly.
 - **Bypassed library machinery or automation.** Manual resource, probability or game-hop proofs
-  where `ppt`, `polytime`, `pmf_swap`, `peel_binds`, `game_trans` or `enc_len` apply; manual
+  where `realize_ppt`, `ppt`, `polytime`, `option_match_to_elim`, `sum_match_to_elim`, `pmf_swap`,
+  `peel_binds`, `game_trans` or `enc_len` apply (and manual UC port/decoder tuples where
+  `PortCodec` commands `dec_structure`, `dec_inductive`, `port_equiv` apply; see
+  [Certify strict PPT and UC oracle handlers](../manual/workflows/probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers));
+  manual
   `ExecWithin`, loop, `ValidHistory`, memory-frame or register-preservation plumbing where
   `FramedTriple`, `FramedLoop` ([Algorithms are programs](../CONTRIBUTING.md#algorithms-are-programs)),
   `wram_fold`, `wram_call … framed`, `Block.HoldsList` or `CostBoundedStep` apply; hand-rolled
@@ -395,7 +399,10 @@ Incidental causes worth fixing:
   (left/right, upper/lower, floor/ceiling, signs, two near-identical constructions) proved
   separately instead of parameterized once; an invariant, setup or step equation restated inline
   across fields or copied `_aux` helpers; an invariant that splits a special first or base case
-  instead of unifying it (for example with `Option`) or carries derivable fields.
+  instead of unifying it (for example with `Option`) or carries derivable fields. If several
+  conclusions depend on the same case split, prove them together in each case. If only a few
+  fields of an invariant differ, share the uniform fields across the branches and prove the
+  remaining fields case by case.
 - **Tactic and arithmetic verbosity.** Hand monotonicity or order ladders, `Finset.sum_bij` without
   an explicit inverse (`sum_nbij'` or `card_equiv`), per-conjunct rewrites, or `erw` from
   unnormalized types where `simp`, `omega`, `linarith`, `nlinarith`, `gcongr`, `grind` or

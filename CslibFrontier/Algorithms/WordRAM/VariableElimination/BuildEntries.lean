@@ -133,203 +133,89 @@ theorem buildOutEntries_spec {w : ℕ} {args : BuildOutArgs} {outScope : List �
         3 + args.outLen + (max 1 args.dom) ^ args.outLen *
           (3 + args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1)))) := by
   dsimp only
-  unfold buildOutEntries
-  by_cases hd0 : args.dom = 0
-  · rw [ite_eq_left hd0]
-    by_cases ho0 : args.outLen = 0
-    · rw [ite_eq_left ho0]
-      have hfit1 : Fits w (s.frontier + 1) := by simpa [hd0, ho0] using hfit_fr
-      have htab_len : (bucketOutScope args.x bucket).length = 0 := by
-        rw [← hout_eq, hout_len, ho0]
-      have htab_sz : (elimBucketTable args.dom args.x bucket).entries.size = 1 := by
-        simp [elimBucketTable, hd0, htab_len]
-      have htab_list : (elimBucketTable args.dom args.x bucket).entries.toList = [0] := by
-        simp [elimBucketTable, hd0, htab_len]
-      refine ⟨validHistory_bind_step (validHistory_alloc hfit1) (validHistory_pure w _ _), ?_, ?_,
-        le_rfl, ?_, ?_, ?_⟩
-      · refine ⟨le_rfl, by change s.frontier ≤ s.frontier + 1; omega, fun a ha => ?_⟩
-        change clear s.mem s.frontier 1 a = s.mem a
-        exact clear_of_not_owns (by simp [Block.Owns]; omega)
-      · change s.frontier + 1 ≤ s.frontier + (max 1 args.dom) ^ args.outLen
-        simp [hd0, ho0]
-      · exact htab_sz.symm
-      · rw [htab_list]
-        refine ⟨by change s.frontier + 1 ≤ s.frontier + 1; omega, ?_⟩
-        refine Block.holdsList_cons_iff.mpr ⟨?_, Block.holdsList_nil _ _⟩
-        change clear s.mem s.frontier 1 s.frontier = 0
-        simp [clear]
-      · rw [memoryCost_bind', memoryCost_alloc, memoryCost_pure]
-        omega
-    · rw [ite_eq_right ho0]
-      have hfit0 : Fits w (s.frontier + 0) := by simpa using hwf.frontier_fits
-      have htab_len : (bucketOutScope args.x bucket).length ≠ 0 := by
-        rw [← hout_eq, hout_len]; exact ho0
-      have htab_sz : (elimBucketTable args.dom args.x bucket).entries.size = 0 := by
-        simp [elimBucketTable, hd0, Nat.zero_pow (Nat.pos_of_ne_zero htab_len)]
-      have htab_list : (elimBucketTable args.dom args.x bucket).entries.toList = [] :=
-        Array.toList_eq_nil_iff.mpr (Array.size_eq_zero_iff.mp htab_sz)
-      refine ⟨validHistory_bind_step (validHistory_alloc hfit0) (validHistory_pure w _ _), ?_, ?_,
-        le_rfl, ?_, ?_, ?_⟩
-      · refine ⟨le_rfl, by change s.frontier ≤ s.frontier + 0; omega, fun a ha => ?_⟩
-        change clear s.mem s.frontier 0 a = s.mem a
-        exact clear_of_not_owns (by simp [Block.Owns])
-      · change s.frontier + 0 ≤ s.frontier + (max 1 args.dom) ^ args.outLen
-        omega
-      · exact htab_sz.symm
-      · rw [htab_list]
-        exact ⟨by change s.frontier + 0 ≤ s.frontier + 0; omega, Block.holdsList_nil _ _⟩
-      · rw [memoryCost_bind', memoryCost_alloc, memoryCost_pure]
-        omega
-  · rw [ite_eq_right hd0]
-    have hdom : 0 < args.dom := Nat.pos_of_ne_zero hd0
-    have hmax_dom : max 1 args.dom = args.dom := max_eq_right hdom
-    let numEntries := args.dom ^ args.outLen
-    have hfit_fr' : Fits w (s.frontier + numEntries) := by
-      simpa [numEntries, hmax_dom] using hfit_fr
-    have hcapB' : args.dom * (bucket.map capFactor).prod ≤ B := by
-      simpa [hmax_dom] using hcapB
-    have hpow_res : (Memory.spec 0).clientResult s (powProg ⟨args.dom, args.outLen⟩) =
-        numEntries := powProg_result _ s
-    have hpow_st : (Memory.spec 0).clientState s (powProg ⟨args.dom, args.outLen⟩) = s :=
-      powProg_state _ s
-    let s₀ : Memory.State := ⟨s.mem, s.frontier + numEntries⟩
-    have hwf₀ : Memory.WellFormed w s₀ := hwf.step (o := .allocDirty numEntries) hfit_fr'
-    let env : BuildEntryEnv :=
-      ⟨args.dom, args.x, args.outPtr, args.outLen, args.bucketPtr, args.bucketLen, s.frontier⟩
-    let entryFn : ℕ → ℕ := fun idx =>
-      ∑ a : Fin args.dom,
-        (bucket.map fun f => f.evalAt args.dom fun v =>
-          if v = args.x then a.val
-          else assignScope outScope (lsbDecode args.dom outScope.length idx) v).prod
-    have hloop : ∀ (rem curIdx : ℕ) (t : Memory.State),
-        curIdx + rem = numEntries →
-        Memory.WellFormed w t →
-        t.frontier = s.frontier + numEntries →
-        PreservesBelow s.frontier s t →
-        Block.HoldsList s.frontier ((List.range curIdx).map entryFn) t.mem →
-        let p := iterate buildEntryStep env rem curIdx
-        let t' := (Memory.spec 0).clientState t p
-        (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t p) ∧
-          t'.frontier = s.frontier + numEntries ∧
-          PreservesBelow s.frontier s t' ∧
-          Block.HoldsList s.frontier ((List.range numEntries).map entryFn) t'.mem ∧
-          memoryCost p t ≤
-            rem * (3 + args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1)))) := by
-      intro rem
-      induction rem with
-      | zero =>
-        intro curIdx t hsum _ hfr hpres hlist
-        have hc : curIdx = numEntries := by omega
-        subst hc
-        exact ⟨validHistory_pure w t _, hfr, hpres, hlist, by simp [iterate]⟩
-      | succ rem ih =>
-        intro curIdx t hsum hwf_t hfr hpres hlist
-        have hout_t : HoldsIn args.outPtr outScope t := hout.mono_frontier hpres
-        have hb_t : HoldsFactorList args.bucketPtr bucket t := hb.mono_frontier hpres
-        have hs0_t : 0 < t.frontier := by omega
-        let sdArgs : SumDomainArgs :=
-          ⟨args.dom, args.x, args.outPtr, args.outLen, curIdx, args.bucketPtr, args.bucketLen⟩
-        have hsd_val := sumDomainValues_valid (w := w) (args := sdArgs) hs0_t
-          (by dsimp only [sdArgs]; rw [← hout_len]; exact hout_t.1) hb_t hlen
-        have hsd_res : (Memory.spec 0).clientResult t (sumDomainValues sdArgs) =
-            entryFn curIdx := sumDomainValues_result hout_t.2 hout_len hb_t hlen
-        have hsd_le : entryFn curIdx ≤ B := by
-          rw [← hsd_res]
-          exact (sumDomainValues_le_cap hb_t hlen).trans hcapB'
-        have hval_fit : Fits w (entryFn curIdx) := hB.of_le hsd_le
-        have haddr_lt : s.frontier + curIdx < t.frontier := by omega
-        have hstep_val : (Memory.spec w).ValidHistory t
-            ((Memory.spec w).clientHistory t (buildEntryStep (env, curIdx))) := by
+  let numEntries := args.dom ^ args.outLen
+  let perEntry := 3 + args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1)))
+  let entryFn (idx : ℕ) := ∑ a : Fin args.dom,
+    (bucket.map fun f => f.evalAt args.dom fun v =>
+      if v = args.x then a.val
+      else assignScope outScope (lsbDecode args.dom outScope.length idx) v).prod
+  have htab_len : (bucketOutScope args.x bucket).length = args.outLen := hout_eq ▸ hout_len
+  have htab_sz : (elimBucketTable args.dom args.x bucket).entries.size = numEntries := by
+    simp [elimBucketTable, htab_len, numEntries]
+  have htab_list : (elimBucketTable args.dom args.x bucket).entries.toList =
+      (List.range numEntries).map entryFn := by
+    subst outScope
+    dsimp only [numEntries]
+    rw [← hout_len, ← List.map_coe_finRange_eq_range, List.map_map]
+    simp only [elimBucketTable, Array.toList_ofFn, List.ofFn_eq_map]
+    rfl
+  have hft : Memory.FramedTriple w s (buildOutEntries args)
+      (3 + args.outLen + numEntries * perEntry) (Set.Ici s.frontier) fun r t =>
+        r = (s.frontier, numEntries) ∧ t.frontier = s.frontier + numEntries ∧
+        Block.HoldsList s.frontier ((List.range numEntries).map entryFn) t.mem := by
+    unfold buildOutEntries
+    split_ifs with hd0 hlen0
+    · have hfit : Fits w (s.frontier + 1) := by simpa [hd0, hlen0] using hfit_fr
+      simp only [numEntries, hlen0, pow_zero]
+      framed_triple
+      simp [entryFn, hd0, Block.holdsList_cons_iff, Block.holdsList_nil, clear]
+    · have hn : numEntries = 0 := by simp [numEntries, hd0, hlen0]
+      rw [hn]
+      have hfit : Fits w (s.frontier + 0) := by simpa using hwf.frontier_fits
+      framed_triple
+      exact ⟨rfl, rfl, Block.holdsList_nil _ _⟩
+    · have hdom : max 1 args.dom = args.dom := max_eq_right (Nat.pos_of_ne_zero hd0)
+      have hfit : Fits w (s.frontier + numEntries) := by simpa [hdom, numEntries] using hfit_fr
+      let env : BuildEntryEnv :=
+        ⟨args.dom, args.x, args.outPtr, args.outLen, args.bucketPtr, args.bucketLen, s.frontier⟩
+      let s₀ : Memory.State := ⟨s.mem, s.frontier + numEntries⟩
+      obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀) (body := buildEntryStep)
+        (safe := fun _ _ _ => True) (d := env) (n := numEntries) (a₀ := 0)
+        (c := perEntry) (S := Set.Ici s.frontier)
+        (fun k i t => i = k ∧ t.frontier = s.frontier + numEntries ∧
+          Block.HoldsList s.frontier ((List.range k).map entryFn) t.mem)
+        ⟨rfl, rfl, Block.holdsList_nil _ _⟩ (fun k hk i t ⟨hi, hfr, hlist⟩ hmod => by
+          subst i
+          have hpres : PreservesBelow s.frontier s t :=
+            preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩
+          have hout_t := hout.mono_frontier hpres
+          have hb_t := hb.mono_frontier hpres
+          let sumArgs : SumDomainArgs :=
+            ⟨args.dom, args.x, args.outPtr, args.outLen, k, args.bucketPtr, args.bucketLen⟩
+          have hs0_t : 0 < t.frontier := by omega
+          have hresult : (Memory.spec 0).clientResult t (sumDomainValues sumArgs) = entryFn k :=
+            sumDomainValues_result hout_t.2 hout_len hb_t hlen
+          have hsum := Memory.FramedTriple.of_readOnly
+            (sumDomainValues_valid (w := w) (args := sumArgs) hs0_t
+              (by simpa [sumArgs, ← hout_len] using hout_t.1) hb_t hlen)
+            (sumDomainValues_state sumArgs t) hresult (sumDomainValues_cost hb_t hlen hmax)
+          have hval : Fits w (entryFn k) := hB.of_le <| hresult ▸
+            (sumDomainValues_le_cap (args := sumArgs) hb_t hlen).trans
+              (by simpa [sumArgs, hdom] using hcapB)
+          refine ⟨trivial, ?_⟩
           unfold buildEntryStep
-          dsimp only [env]
-          refine validHistory_read_bind hs0_t <| validHistory_bind_step hsd_val ?_
-          rw [sumDomainValues_state, hsd_res]
-          exact validHistory_write_bind haddr_lt hval_fit (validHistory_pure w _ _)
-        let t₁ : Memory.State :=
-          ⟨Function.update t.mem (s.frontier + curIdx) (entryFn curIdx), t.frontier⟩
-        have hstep_st : (Memory.spec 0).clientState t (buildEntryStep (env, curIdx)) = t₁ := by
-          rw [buildEntryStep_state]
-          dsimp only [env]
-          rw [hsd_res]
-        have hwf₁ : Memory.WellFormed w t₁ :=
-          hwf_t.step (o := .write (s.frontier + curIdx) (entryFn curIdx)) ⟨haddr_lt, hval_fit⟩
-        have hfr₁ : t₁.frontier = s.frontier + numEntries := hfr
-        have hpres₁ : PreservesBelow s.frontier s t₁ := ⟨le_rfl, by omega,
-          fun a ha => (Function.update_of_ne (by omega) _ _).trans (hpres.2.2 a ha)⟩
-        have hlist₁ :
-            Block.HoldsList s.frontier ((List.range (curIdx + 1)).map entryFn) t₁.mem := by
-          rw [List.range_succ, List.map_append, List.map_singleton]
-          have hlen_r : ((List.range curIdx).map entryFn).length = curIdx := by simp
-          simpa [t₁, hlen_r] using hlist.append_one (entryFn curIdx)
-        have hstep_cost : memoryCost (buildEntryStep (env, curIdx)) t ≤
-            3 + args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))) := by
-          unfold buildEntryStep
-          dsimp only [env]
-          rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind',
-            sumDomainValues_state, memoryCost_bind', memoryCost_write, memoryCost_pure]
-          have hscost := sumDomainValues_cost (args := sdArgs) hb_t hlen hmax
-          dsimp only [sdArgs] at hscost
-          omega
-        obtain ⟨hv_r, hfr_r, hpres_r, hlist_r, hcost_r⟩ :=
-          ih (curIdx + 1) t₁ (by omega) hwf₁ hfr₁ hpres₁ hlist₁
-        dsimp only
-        have hiter_eq : iterate buildEntryStep env (rem + 1) curIdx =
-            (buildEntryStep (env, curIdx) >>= iterate buildEntryStep env rem) := rfl
-        rw [hiter_eq, StateTransitionSpec.clientState_bind, hstep_st, buildEntryStep_result]
-        refine ⟨validHistory_bind_step hstep_val
-          (by simpa [hstep_st, buildEntryStep_result] using hv_r), hfr_r, hpres_r, hlist_r, ?_⟩
-        rw [memoryCost_bind', hstep_st, buildEntryStep_result, Nat.succ_mul]
-        omega
-    have hpres₀ : PreservesBelow s.frontier s s₀ := ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩
-    obtain ⟨hv_l, hfr_l, hpres_l, hlist_l, hcost_l⟩ :=
-      hloop numEntries 0 s₀ (by simp) hwf₀ rfl hpres₀ (Block.holdsList_nil _ _)
-    have hpure_st {α : Type} (x : α) (t : Memory.State) :
-        (Memory.spec 0).clientState t (pure x) = t := rfl
-    have hpure_res {α : Type} (x : α) (t : Memory.State) :
-        (Memory.spec 0).clientResult t (pure x) = x := rfl
-    have ha_st : (Memory.spec 0).clientState s (Memory.allocDirty numEntries) = s₀ := rfl
-    have ha_res : (Memory.spec 0).clientResult s (Memory.allocDirty numEntries) = s.frontier := rfl
-    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      hpow_st, hpow_res,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      ha_st, ha_res,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      hpure_res, hpure_st]
-    have htab_len : (bucketOutScope args.x bucket).length = args.outLen := by
-      rw [← hout_eq, hout_len]
-    have htab_sz : (elimBucketTable args.dom args.x bucket).entries.size = numEntries := by
-      simp [elimBucketTable, htab_len, numEntries]
-    have htab_list : (elimBucketTable args.dom args.x bucket).entries.toList =
-        (List.range numEntries).map entryFn := by
-      apply List.ext_getElem
-      · simp [htab_sz]
-      · intro i hi1 hi2
-        simp only [List.getElem_map, List.getElem_range]
-        rw [Array.getElem_toList]
-        simp only [elimBucketTable, Array.getElem_ofFn, entryFn]
-        subst hout_eq
-        rfl
-    refine ⟨validHistory_bind_step (powProg_valid _ hs0) ?_, hpres_l, ?_, le_rfl, htab_sz.symm,
-      ?_, ?_⟩
-    · rw [hpow_st, hpow_res]
-      refine validHistory_bind_step (validHistory_allocDirty hfit_fr') ?_
-      rw [ha_st, ha_res]
-      exact validHistory_bind_step hv_l (validHistory_pure w _ _)
-    · rw [hfr_l, hmax_dom]
-    · rw [htab_list]
-      refine ⟨?_, hlist_l⟩
-      rw [hfr_l]
-      simp
-    · rw [memoryCost_bind', hpow_st, hpow_res, memoryCost_bind', memoryCost_allocDirty,
-        ha_st, ha_res, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-      have hpc := powProg_cost ⟨args.dom, args.outLen⟩ s
-      dsimp only at hpc
-      rw [hmax_dom]
-      change memoryCost (powProg ⟨args.dom, args.outLen⟩) s +
-        (1 + memoryCost (iterate buildEntryStep env numEntries 0) s₀) ≤
-        3 + args.outLen + numEntries *
-          (3 + args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))))
+          dsimp only [env, Prod.fst, Prod.snd]
+          framed_triple
+          · refine ⟨rfl, hfr, ?_⟩
+            rw [List.range_succ, List.map_append, List.map_singleton]
+            simpa using hlist.append_one (entryFn k)
+          · dsimp only [sumArgs, perEntry]
+            omega) fun _ _ h _ => h
+      have hpow := Memory.FramedTriple.of_readOnly (powProg_valid (w := w) _ hs0)
+        (powProg_state ⟨args.dom, args.outLen⟩ s) (powProg_result _ s) (powProg_cost _ s)
+      refine (hpow.call_eq (Set.empty_subset _) (Memory.FramedTriple.allocDirty_bind hfit
+        (hloop.call (c₂ := 0) subset_rfl fun _ t ⟨_, hfr, hlist⟩ _ =>
+          Memory.FramedTriple.pure ⟨rfl, hfr, hlist⟩))).mono ?_ fun _ _ => id
+      dsimp only
+      rw [Nat.mul_comm perEntry]
       omega
+  obtain ⟨hv, hc, hm, hr, hfr, hlist⟩ := framedTriple_iff_realization.mp hft
+  have hn : numEntries ≤ (max 1 args.dom) ^ args.outLen :=
+    Nat.pow_le_pow_left (le_max_right 1 args.dom) _
+  rw [hr]
+  exact ⟨hv, preservesBelow_of_modifies hm (.refl le_rfl), hfr.trans_le (Nat.add_le_add_left hn _),
+    le_rfl, htab_sz.symm, ⟨by simp [htab_sz, hfr], htab_list ▸ hlist⟩,
+    hc.trans (Nat.add_le_add_left (Nat.mul_le_mul_right perEntry hn) _)⟩
 
 theorem buildOutEntries_realizes :
     Realizes .exact buildOutEntries WordEncoding.encode WordEncoding.encode

@@ -45,10 +45,11 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
   from `keys`), and defers `E.decrypt` to `.poll`; party `1` runs `E.encrypt`.
 * `eval_exec_pkeProtocol_of_mem` holds for `C = {0}` and `C = {0, 1}` (the router moves party-`0`
   port access to the adversary without exposing secret keys or coins) for arbitrary `E`, needing
-  neither IND-CCA nor correctness. Honest-decryptor realization (`0 ∉ C`) is left to follow-up
-  work. Strict-PPT certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap
-  on reachable states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for
-  `pkeSim` only live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
+  neither IND-CCA nor correctness. Admissible-tester emulation for honest decryptor sets
+  (`0 ∉ C`) lives in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`. Strict-PPT
+  certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap on reachable
+  states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for `pkeSim` only
+  live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
 
 ## Main definitions
 
@@ -106,7 +107,7 @@ structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   encrypt : IsPPTOn (encKeyedInput encBits) encBits (fun p => E.encrypt p.1 p.2.1 p.2.2)
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/
   decrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.decrypt p.1 p.2.1 p.2.2)
-    (encKeyedInput encBits) (encOption encBits)
+    (encKeyedInput encBits) (encSilentOption encBits)
 
 /-! ### Canonical UC public-key encryption protocol -/
 
