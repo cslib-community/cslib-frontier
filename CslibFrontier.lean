@@ -12222,6 +12222,7 @@ public import CslibFrontier.Probability.SmallBias.AlmostIndependent
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Preflow
 public import CslibFrontier.Computability.Complexity.Classes.Time.Sublinear
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.Combined
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixSortProg
 public import CslibFrontier.Computability.Communication.BinarySearch
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
@@ -12906,6 +12907,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCo
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.CodeReplication
 public import CslibFrontier.Computability.Communication.Discrepancy
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm
 public import CslibFrontier.Computability.Circuit.Boolean.CriticalPath
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Computability.PCP.ColoringPolynomial
