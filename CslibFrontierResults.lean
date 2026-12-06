@@ -62,6 +62,7 @@ import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.MajorityApproximation
+import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.LupanovFormula

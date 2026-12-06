@@ -1,0 +1,74 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Olivia Daniels
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.DecisionTree.IndependentRestriction
+import CslibFrontier.Computability.MCSP.OracleACLowerBound
+
+/-!
+# Collected results: Gap-MCSP against constant-depth circuits with oracle gates
+-/
+
+register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
+  title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: constant-depth circuits with oracle \
+    gates of level-wise bounded fan-in need more than N^(log N)/8 gates for Gap-MCSP[n^c, n^(2c)]"
+  topic := "meta-complexity"
+  sources := [
+    { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
+      theorem := "Theorem 52",
+      locator := "ITCS 2020, Section 5.2.1, pp. 70:34–70:37; Definition 11, p. 70:12" }
+  ]
+  theorems := [Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size,
+    Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle]
+  scope := "Unconditional. There is a constant c (the proof gives 1720) such that for every depth \
+    bound d, all bounds O n i ≥ 1 for 1 ≤ i ≤ d with (∏ i ∈ [1, d], O n i)·n^k ≤ 2^n eventually \
+    for every k, and every level cost (ModOracleOp.IsLevelCost), for all large n: every circuit \
+    on N = 2^n inputs over NOT, AND and OR gates of unbounded fan-in, MOD_1 gates (constantly \
+    false) and oracle gates of every arity, each computing its own arbitrary function of its \
+    arguments (modGatewiseOracleSignature), of depth at most d in these levels and with at most \
+    O n i arguments at every oracle gate on level i, both measured on the circuit with the \
+    functions forgotten (ModGatewiseOracleOp.forget), which accepts the truth tables in \
+    GapMCSP.yesSet (· ^ c) and rejects those in GapMCSP.noSet (· ^ (2 * c)), has more than \
+    2^(n^2)/8 gates, counting all gates. The circuit is arbitrary at every n. The second theorem \
+    is the same bound over modOracleSignature, where all oracle gates of a circuit answer one \
+    language, chosen with the circuit, as in Definition 11 of the source. Deviations: the source \
+    states the bound as non-membership in the class of polynomial size, and the proof gives the \
+    larger size bound registered here; its condition ∏ O i ≤ N/(log N)^ω(1) is written as above; \
+    the hypothesis O n i ≥ 1 is explicit. The switching step for AND and OR gates uses \
+    Braverman's theorem on the event that the canonical decision tree is deep, in place of \
+    Lemmas 54 and 55, which only enlarges c. Not claimed by this entry: Lemmas 54 and 55, \
+    Theorem 18 and Corollary 19."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 of both \
+    theorems against the ITCS 2020 version (LIPIcs 151, article 70), Section 5.2.1, Theorem 52 \
+    with its proof from p. 70:34, opening the promise sets and comparing the gate model and the \
+    one-language specialization, at dcb277c5c, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573."
+
+register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
+  title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: any function of shallow decision \
+    trees is shallow under a random restriction of bounded independence"
+  topic := "meta-complexity"
+  sources := [
+    { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
+      theorem := "Lemma 56",
+      locator := "ITCS 2020, Section 5.2.1, pp. 70:35–70:36; Remark 57, p. 70:36" }
+  ]
+  theorems := [Cslib.DecisionTree.toReal_toOuterMeasure_lt_complexity_comp_fill_le]
+  scope := "Unconditional. Let D be T decision trees of depth at most k over finitely many \
+    Boolean variables and O any function of their T outputs. If the coordinates of a random \
+    partial assignment are k(s+1)-wise independent (PMF.IsKWiseIndependentCoords) and each is \
+    free with probability p satisfying p·T·k^2 ≤ 1 (no condition when T·k = 0), then the \
+    probability that O ∘ D restricted has decision tree complexity above s is at most \
+    (2e^2/(k(s+1)))^(s+1). As in Remark 57 of the source, the free probability need only be at \
+    most 1/(T k^2); the two values of a fixed variable need not be equally likely, and the \
+    outputs of the trees and of O may lie in any types."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 against \
+    the ITCS 2020 version (LIPIcs 151, article 70), Lemma 56 and Remark 57, pp. 70:35–70:36, at \
+    dcb277c5c, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183226033."
