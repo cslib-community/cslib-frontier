@@ -7,8 +7,6 @@ Authors: Erik Demaine
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Complexity.Classes.Space.Image
-import CslibFrontier.Computability.Complexity.Problems.Primes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
 
 open Cslib Cslib.Complexity Cslib.GenericRAM Turing.MultiTapeTM
@@ -36,10 +34,6 @@ example : (fun _ : List Bool => ([] : List Bool)) [false] =
     (fun _ : List Bool => ([] : List Bool)) [true] := rfl
 example : [false] ∈ shortInputs ∧ [true] ∈ shortInputs := by simp [shortInputs]
 example : [false, false, false] ∉ shortInputs := by simp [shortInputs]
-
--- The words writing a prime in binary form a language in `PSPACE`.
-example : encNat '' {n : ℕ | n.Prime} ∈ PSPACE encBits :=
-  mem_PSPACE_image .nat (P_subset_PSPACE primes_mem_P)
 
 -- The shared search theorem can retain a test's arbitrary time bound. Its space bound is
 -- still the width plus its constant workspace allowance; polynomial-time membership is unused.

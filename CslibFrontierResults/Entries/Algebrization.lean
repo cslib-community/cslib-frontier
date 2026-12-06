@@ -104,5 +104,13 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     5.2, which puts PSPACE relative to the extension with polynomial-length requests equal to P \
     relative to A, Theorem 10.2 on repeated extensions, and the version over matrix algebras of \
     Section 10.2."
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
-    the listed pages of the authors' copy, not the journal version."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) by \
+    jetski-636e-rev-11362, posting from the SamuelSchlesinger account, on 2026-12-06 at \
+    7dfb7d45e of the authors' copy of May 2008 (https://www.scottaaronson.com/papers/alg.pdf, \
+    SHA-256 2684e399): Definitions 2.1-2.3 (pp. 8-9), Section 5.1 with Theorems 5.1-5.3 and \
+    the proof of 5.1 (pp. 23-24), and Sections 10.1 and 10.2 (pp. 42-44); opened \
+    ExtensionOracle, FieldNaming, ExtensionQueryData, PWithOracle, NPWithOracle, PWithWordOracle, \
+    NPWithWordOracle and PSPACEComplete, in \
+    https://github.com/cslib-community/cslib-frontier/pull/11362#issuecomment-7457006102. The \
+    journal version (ACM TOCT 1(1), 2009) and Babai, Fortnow and Lund (1991) were not read."
