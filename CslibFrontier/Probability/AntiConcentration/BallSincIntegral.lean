@@ -13,38 +13,39 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Sinc
 public import Mathlib.MeasureTheory.Function.L1Space.Integrable
-public import Mathlib.MeasureTheory.Integral.Bochner.Set
+public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-public import Mathlib.Order.Interval.Set.Defs
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Analysis.Fourier.Inversion
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
+import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
+import Mathlib.Order.Interval.Set.Defs
 
 /-!
 # Keith Ball's Sharp $L^p$ Sinc Integral Inequality
 
-This module proves Keith Ball's sharp $L^p$ sinc integral inequality [Ball1986]:
+This module proves Keith Ball's sharp $L^p$ sinc integral inequality [Ball1986] (Proc. Amer. Math.
+Soc. 97(3):465–473; exact lemma/page locator unverified against the journal PDF):
 $$\forall p \ge 2,\qquad \frac{1}{\pi} \int_{-\infty}^{\infty} |\operatorname{sinc} t|^p\,dt
-  \le \sqrt{\frac{2}{p}}.$$
+  \le \sqrt{\frac{2}{p}},$$
+using Mathlib's `Real.sinc t = Real.sin t / t` (so `Real.sinc 0 = 1`). Equality holds at `p = 2`,
+witnessed by `integral_sinc_sq`.
 
 ## Main results
 
 - `integrable_abs_sinc_rpow`: `|Real.sinc t| ^ p` is integrable on `ℝ` for every `p > 1`.
-- `integral_abs_sinc_rpow_eq_two_mul_Ioi`: evenness folding to `Set.Ioi 0`.
 - `integral_sinc_sq`: exact `p = 2` Plancherel identity
-  `(1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2 = 1` via tent-function Fourier inversion.
-- `sinc_le_exp_neg_sq_div_six_sub_pow_four`: elementary sharp bound
-  `Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180)` on `[0, π]`.
-- `sinc_tail_integral_le`: elementary tail bound
-  `(2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤ 2 / ((p - 1) * Real.pi ^ p)`.
+  `(1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2 = 1` via tent-function Fourier inversion,
+  witnessing tightness of `ball_sinc_integral_le` at `p = 2`.
 - `ball_sinc_integral_three_le_exp`: sharp `p = 3` exponential bound
-  `(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ))`.
+  `(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ))`, used as the
+  `p = 3` endpoint for Hölder interpolation on `2 < p < 3`.
 - `ball_sinc_integral_le`: full Keith Ball sharp inequality [Ball1986] for all `p ≥ 2`, bridging
   `2 < p < 3` by Hölder interpolation between `p = 2` and `p = 3`.
-- `ball_sinc_integral_tight_at_two`: sharpness equality at `p = 2`.
 - `integral_abs_sinc_mul_rpow_le`: scaled inequality for `t ↦ |Real.sinc (c * t)| ^ p`.
 
 ## References
@@ -66,17 +67,17 @@ private noncomputable def tentComplex (x : ℝ) : ℂ :=
 /-! ### Part 1: Integrability, Evenness, Gaussian Normalization, and `p = 2` Plancherel -/
 
 /-- Pointwise inverse-modulus bound `|Real.sinc t| ≤ |t|⁻¹` for `t ≠ 0`. -/
-public theorem abs_sinc_le_inv_abs {t : ℝ} (ht : t ≠ 0) : |Real.sinc t| ≤ |t|⁻¹ := by
+private theorem abs_sinc_le_inv_abs {t : ℝ} (ht : t ≠ 0) : |Real.sinc t| ≤ |t|⁻¹ := by
   rw [Real.sinc_of_ne_zero ht, abs_div, div_eq_mul_inv]
   exact mul_le_of_le_one_left (inv_nonneg.mpr (abs_nonneg t)) (Real.abs_sin_le_one t)
 
 /-- Continuity of `t ↦ |Real.sinc t| ^ p` for `0 < p`. -/
-public theorem continuous_abs_sinc_rpow {p : ℝ} (hp : 0 < p) :
+private theorem continuous_abs_sinc_rpow {p : ℝ} (hp : 0 < p) :
     Continuous (fun t : ℝ => |Real.sinc t| ^ p) :=
   (Real.continuous_sinc.abs).rpow_const fun _ => Or.inr hp.le
 
 /-- Integrability of `|Real.sinc t| ^ p` on `Set.Ioi (0 : ℝ)` for `p > 1`. -/
-public theorem integrableOn_abs_sinc_rpow_Ioi {p : ℝ} (hp : 1 < p) :
+private theorem integrableOn_abs_sinc_rpow_Ioi {p : ℝ} (hp : 1 < p) :
     IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi (0 : ℝ)) volume := by
   have hp0 : 0 < p := by linarith
   have h1 : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioc (0 : ℝ) 1) volume :=
@@ -132,7 +133,7 @@ public theorem integrable_abs_sinc_rpow {p : ℝ} (hp : 1 < p) :
   exact (hneg.union hzero).union hpos
 
 /-- Evenness folding: `∫ t : ℝ, |Real.sinc t| ^ p = 2 * ∫ t in Set.Ioi 0, |Real.sinc t| ^ p`. -/
-public theorem integral_abs_sinc_rpow_eq_two_mul_Ioi {p : ℝ} (hp : 1 < p) :
+private theorem integral_abs_sinc_rpow_eq_two_mul_Ioi {p : ℝ} (hp : 1 < p) :
     ∫ t : ℝ, |Real.sinc t| ^ p = 2 * ∫ t in Set.Ioi (0 : ℝ), |Real.sinc t| ^ p := by
   have hint : Integrable (fun t : ℝ => |Real.sinc t| ^ p) volume :=
     integrable_abs_sinc_rpow hp
@@ -156,7 +157,7 @@ public theorem integral_abs_sinc_rpow_eq_two_mul_Ioi {p : ℝ} (hp : 1 < p) :
   ring
 
 /-- Integrability of `(Real.sinc t) ^ 2` on `ℝ`. -/
-public theorem integrable_sinc_sq : Integrable (fun t : ℝ => (Real.sinc t) ^ 2) volume := by
+private theorem integrable_sinc_sq : Integrable (fun t : ℝ => (Real.sinc t) ^ 2) volume := by
   have h := integrable_abs_sinc_rpow (p := 2) (by norm_num)
   refine h.congr (Filter.Eventually.of_forall fun t => ?_)
   simp
@@ -452,7 +453,7 @@ private theorem auxP_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
 
 /-- Elementary sharp bound on `[0, π]`:
 `Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180)`. -/
-public theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
+private theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
     (ht : t ∈ Set.Icc (0 : ℝ) Real.pi) :
     Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) := by
   set H : ℝ → ℝ := fun x => Real.sinc x * Real.exp (x ^ 2 / 6 + x ^ 4 / 180)
@@ -514,7 +515,7 @@ public theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
 
 /-- Elementary tail bound for `p > 1`:
 `(2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤ 2 / ((p - 1) * Real.pi ^ p)`. -/
-public theorem sinc_tail_integral_le {p : ℝ} (hp : 1 < p) :
+private theorem sinc_tail_integral_le {p : ℝ} (hp : 1 < p) :
     (2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤
       2 / ((p - 1) * Real.pi ^ p) := by
   have hp0 : 0 < p := by linarith
@@ -550,33 +551,6 @@ public theorem sinc_tail_integral_le {p : ℝ} (hp : 1 < p) :
         have hpip : Real.pi ^ p ≠ 0 := (Real.rpow_pos_of_pos hpi p).ne'
         have hp1 : p - 1 ≠ 0 := by linarith
         field_simp [hpi.ne', hpip, hp1]
-
-private theorem exp_neg_le_one_sub_add_sq_div_two {u : ℝ} (hu : 0 ≤ u) :
-    Real.exp (-u) ≤ 1 - u + u ^ 2 / 2 := by
-  set g : ℝ → ℝ := fun x => 1 - x + x ^ 2 / 2 - Real.exp (-x)
-  have hderiv : ∀ x : ℝ, HasDerivAt g (Real.exp (-x) - (1 - x)) x := by
-    intro x
-    have h1 : HasDerivAt (fun y : ℝ => 1 - y + y ^ 2 / 2) (-1 + x) x := by
-      have ha : HasDerivAt (fun y : ℝ => 1 - y) (-1) x :=
-        ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).congr_deriv (by ring)
-      have hb : HasDerivAt (fun y : ℝ => y ^ 2 / 2) x x :=
-        ((hasDerivAt_pow 2 x).div_const 2).congr_deriv (by ring)
-      exact ha.add hb
-    have h2 : HasDerivAt (fun y : ℝ => Real.exp (-y)) (-Real.exp (-x)) x :=
-      ((Real.hasDerivAt_exp (-x)).comp x (hasDerivAt_id x).neg).congr_deriv (by ring)
-    exact (h1.sub h2).congr_deriv (by ring)
-  have hmono : MonotoneOn g (Set.Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun x _ => (hderiv x).continuousAt.continuousWithinAt)
-      (fun x _ => (hderiv x).differentiableAt.differentiableWithinAt) ?_
-    intro x _
-    rw [(hderiv x).deriv]
-    have hle := Real.add_one_le_exp (-x)
-    linarith
-  have hge := hmono (Set.mem_Ici.mpr le_rfl) hu hu
-  simp only [g, neg_zero, Real.exp_zero, sub_zero, ne_eq, OfNat.ofNat_ne_zero,
-    not_false_eq_true, zero_pow, zero_div, add_zero, sub_self] at hge
-  linarith
 
 private theorem integrableOn_pow_mul_exp_neg_mul_sq_Ioi {b : ℝ} (hb : 0 < b) (n : ℕ) :
     IntegrableOn (fun x : ℝ => x ^ n * Real.exp (-b * x ^ 2)) (Set.Ioi (0 : ℝ)) volume := by
@@ -781,7 +755,7 @@ private theorem ball_sinc_integral_le_of_three_le {p : ℝ} (hp : 3 ≤ p) :
             ring
         _ ≤ Real.exp (-b * t ^ 2) * (1 - (p * t ^ 4 / 180) + (p * t ^ 4 / 180) ^ 2 / 2) :=
             mul_le_mul_of_nonneg_left
-              (exp_neg_le_one_sub_add_sq_div_two (by positivity)) (Real.exp_pos _).le
+              (Real.exp_neg_le_one_sub_add_sq_div_two (by positivity)) (Real.exp_pos _).le
         _ = g t := by
             simp only [g]
             ring
@@ -908,7 +882,7 @@ private theorem exp_neg_ge_one_sub_add_sub {u : ℝ} (hu : 0 ≤ u) :
         exact ((h1.add h2).sub h3).congr_deriv (by ring)
       exact (he.sub hp).congr_deriv (by ring))
     (by norm_num)
-    (fun x hx => sub_nonneg.mpr (exp_neg_le_one_sub_add_sq_div_two hx))
+    (fun x hx => sub_nonneg.mpr (Real.exp_neg_le_one_sub_add_sq_div_two hx))
     hu
   linarith
 
@@ -1262,8 +1236,10 @@ private theorem integral_Ioi_two_pi_abs_sinc_cube_le :
         div_le_div_of_nonneg_left (by norm_num) (by positivity) (by linarith)
     _ ≤ 807 / 100000 := by norm_num
 
-/-- Sharp `p = 3` exponential bound:
-`(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ))`. -/
+/-- Sharp `p = 3` exponential bound
+`(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ))`, proved via a
+degree-25 antiderivative on `[0, π]` and tail estimates on `(π, ∞)`. Used as the `p = 3` endpoint
+for Hölder interpolation in `ball_sinc_integral_le` on `2 < p < 3`. -/
 public theorem ball_sinc_integral_three_le_exp :
     (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (3 : ℝ) ≤ Real.exp (-(1 / 4 : ℝ)) := by
   have hpi : 0 < Real.pi := Real.pi_pos
@@ -1339,32 +1315,23 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
     congr 1
     simp only [q]
     field_simp [hθ0.ne']
-  have hf_meas : AEStronglyMeasurable f volume :=
-    (continuous_abs_sinc_rpow (p := 2 * (1 - θ)) (by nlinarith)).aestronglyMeasurable
-  have hg_meas : AEStronglyMeasurable g volume :=
-    (continuous_abs_sinc_rpow (p := 3 * θ) (by nlinarith)).aestronglyMeasurable
-  have hf_mem : MemLp f (ENNReal.ofReal r) volume := by
-    change eLpNorm f (ENNReal.ofReal r) volume < ⊤
-    rw [eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hr_pos).ne'
-      ENNReal.ofReal_ne_top hf_meas, ENNReal.toReal_ofReal hr_pos.le]
-    have heq : (fun t : ℝ => ‖f t‖ₑ ^ r) = fun t : ℝ => ‖|Real.sinc t| ^ (2 : ℝ)‖ₑ := by
+  have hmem : ∀ {s α β : ℝ}, 0 < s → 1 < α → 0 < β →
+      (∀ t : ℝ, (|Real.sinc t| ^ β) ^ s = |Real.sinc t| ^ α) →
+      MemLp (fun t : ℝ => |Real.sinc t| ^ β) (ENNReal.ofReal s) volume := by
+    intro s α β hs hα hβ hpow
+    change eLpNorm _ (ENNReal.ofReal s) volume < ⊤
+    rw [eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hs).ne'
+      ENNReal.ofReal_ne_top (continuous_abs_sinc_rpow hβ).aestronglyMeasurable,
+      ENNReal.toReal_ofReal hs.le]
+    have heq : (fun t : ℝ => ‖|Real.sinc t| ^ β‖ₑ ^ s) = fun t : ℝ => ‖|Real.sinc t| ^ α‖ₑ := by
       ext t
       rw [Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
         Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
-        ENNReal.ofReal_rpow_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _) hr_pos.le, hfp t]
+        ENNReal.ofReal_rpow_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _) hs.le, hpow t]
     rw [heq]
-    exact (integrable_abs_sinc_rpow (p := 2) (by norm_num)).hasFiniteIntegral
-  have hg_mem : MemLp g (ENNReal.ofReal q) volume := by
-    change eLpNorm g (ENNReal.ofReal q) volume < ⊤
-    rw [eLpNorm_lt_top_iff_lintegral_rpow_eNorm_lt_top (ENNReal.ofReal_pos.mpr hq_pos).ne'
-      ENNReal.ofReal_ne_top hg_meas, ENNReal.toReal_ofReal hq_pos.le]
-    have heq : (fun t : ℝ => ‖g t‖ₑ ^ q) = fun t : ℝ => ‖|Real.sinc t| ^ (3 : ℝ)‖ₑ := by
-      ext t
-      rw [Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
-        Real.eNorm_eq_ofReal (Real.rpow_nonneg (abs_nonneg _) _),
-        ENNReal.ofReal_rpow_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _) hq_pos.le, hgq t]
-    rw [heq]
-    exact (integrable_abs_sinc_rpow (p := 3) (by norm_num)).hasFiniteIntegral
+    exact (integrable_abs_sinc_rpow hα).hasFiniteIntegral
+  have hf_mem : MemLp f (ENNReal.ofReal r) volume := hmem hr_pos (by norm_num) (by nlinarith) hfp
+  have hg_mem : MemLp g (ENNReal.ofReal q) volume := hmem hq_pos (by norm_num) (by nlinarith) hgq
   have hholder := MeasureTheory.integral_mul_le_Lp_mul_Lq_of_nonneg hrq hf_nn hg_nn hf_mem hg_mem
   simp_rw [← hprod, hfp, hgq] at hholder
   rw [show (1 : ℝ) / r = 1 - θ by simp [r], show (1 : ℝ) / q = θ by simp [q]] at hholder
@@ -1415,8 +1382,10 @@ private theorem ball_sinc_integral_le_of_between_two_three {p : ℝ} (hp2 : 2 < 
   rw [hinv, ← one_div, div_le_div_iff₀ (Real.exp_pos _) (by linarith)]
   linarith
 
-/-- Keith Ball's (1986) sharp `L^p` sinc integral inequality for all `p ≥ 2`:
-`(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p)`. -/
+/-- Keith Ball's sharp `L^p` sinc integral inequality [Ball1986] (Proc. Amer. Math. Soc.
+97(3):465–473; exact lemma/page locator unverified against the journal PDF): for all `p ≥ 2`,
+`(1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p)`, where `Real.sinc t = sin t / t`.
+Equality holds at `p = 2` (`integral_sinc_sq`). -/
 public theorem ball_sinc_integral_le {p : ℝ} (hp : 2 ≤ p) :
     (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ p ≤ Real.sqrt (2 / p) := by
   rcases eq_or_lt_of_le hp with rfl | hp2
@@ -1428,15 +1397,6 @@ public theorem ball_sinc_integral_le {p : ℝ} (hp : 2 ≤ p) :
   · by_cases hp3 : p < 3
     · exact ball_sinc_integral_le_of_between_two_three hp2 hp3
     · exact ball_sinc_integral_le_of_three_le (not_lt.mp hp3)
-
-/-- Sharpness of Keith Ball's inequality at `p = 2`: equality holds with value `√(2 / 2) = 1`. -/
-public theorem ball_sinc_integral_tight_at_two :
-    (1 / Real.pi) * ∫ t : ℝ, |Real.sinc t| ^ (2 : ℝ) = Real.sqrt (2 / 2) := by
-  have hsq : (fun t : ℝ => |Real.sinc t| ^ (2 : ℝ)) = fun t : ℝ => (Real.sinc t) ^ 2 := by
-    ext t
-    simp
-  rw [hsq, integral_sinc_sq]
-  norm_num
 
 /-- Scaled Keith Ball inequality for `t ↦ |Real.sinc (c * t)| ^ p`:
 for `c ≠ 0` and `p ≥ 2`,

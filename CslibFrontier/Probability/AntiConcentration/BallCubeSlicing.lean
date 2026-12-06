@@ -9,13 +9,10 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Sinc
-public import Mathlib.Data.Finset.Defs
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Function.L1Space.Integrable
-public import Mathlib.MeasureTheory.Function.StronglyMeasurable.AEStronglyMeasurable
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
@@ -24,10 +21,11 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Measure.Restrict
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Probability
 public import Mathlib.Order.Interval.Set.Defs
-import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AntiConcentration.BallSincIntegral
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
 import Mathlib.MeasureTheory.Integral.MeanInequalities
 import Mathlib.MeasureTheory.Integral.Prod
@@ -39,8 +37,17 @@ import Mathlib.Probability.Independence.CharacteristicFunction
 # Keith Ball (1986) Cube-Slicing & Uniform-Sum Anti-Concentration
 
 This module proves Keith Ball's cube-slicing / uniform-sum density and slab
-anti-concentration inequalities [Ball1986], wired unconditionally to
+anti-concentration inequalities [Ball1986] (Proc. Amer. Math. Soc. 97(3):465–473; exact
+theorem/page locator unverified against the journal PDF), wired unconditionally to
 `Cslib.Probability.AntiConcentration.BallSincIntegral.integral_abs_sinc_mul_rpow_le`.
+
+Geometrically, for any nonzero normal `a : Fin n → ℝ` with Euclidean norm `σ = √(∑ i, a i ^ 2)`,
+the marginal density of `u ↦ ∑ i, a i * u i` on the unit cube `[-1/2, 1/2]^n` at `t` equals
+`σ⁻¹` times the `(n - 1)`-dimensional volume of the hyperplane section
+`{u ∈ [-1/2, 1/2]^n | ⟨a / σ, u⟩ = t / σ}`. Thus `ball_density_le` (marginal density `≤ √2 / σ`
+on every interval `[c, d]`) is the integrated form of Ball's sharp `√2` section-volume bound on
+the unit cube; equality characterization (central sections perpendicular to
+`(±1/√2, ±1/√2, 0, …, 0)`) is not formalized here.
 
 ## Main definitions
 
@@ -51,9 +58,6 @@ anti-concentration inequalities [Ball1986], wired unconditionally to
 - `charFun_uniformHalf`: `charFun uniformHalf t = (Real.sinc (t / 2) : ℂ)`.
 - `charFun_uniformHalf_sum`: characteristic function of weighted sums of i.i.d. `uniformHalf`
   coordinates equals `∏ i, (Real.sinc (a i * t / 2) : ℂ)`.
-- `integrable_prod_of_integrable_rpow`: integrability of finite products under Hölder exponents.
-- `integral_prod_le_prod_integral_rpow`: multi-factor Hölder inequality for Bochner integrals.
-- `uniformHalf_sum_Icc_le_of_ne_zero`: single-coordinate Fubini density bound `(d - c) / |a i₀|`.
 - `measureReal_Icc_le_of_integrable_charFun`: Gaussian-mollified Fourier density bound
   `μ.real (Set.Icc a b) ≤ ((1 / (2 * π)) * ∫ t, ‖charFun μ t‖) * (b - a)`.
 - `ball_density_le`: unconditional sharp `√2 / σ` cube-slicing density theorem [Ball1986].
@@ -181,16 +185,30 @@ private theorem lintegral_prod_le_prod_lintegral_rpow {ι α : Type*} [Measurabl
   refine (lintegral_congr fun x => Finset.prod_congr rfl fun i hi => ?_).trans_le h
   rw [← ENNReal.rpow_mul, mul_inv_cancel₀ (hp i hi).ne', ENNReal.rpow_one]
 
+/-- Derive `AEStronglyMeasurable f μ` from nonnegativity and `L^p` integrability (`p > 0`) via
+`f x = (f x ^ p) ^ p⁻¹`. -/
+private theorem aestronglyMeasurable_of_integrable_rpow {α : Type*} [MeasurableSpace α]
+    {μ : Measure α} {f : α → ℝ} {p : ℝ} (hf_nn : ∀ x, 0 ≤ f x)
+    (hf_int : Integrable (fun x => f x ^ p) μ) (hp : 0 < p) :
+    AEStronglyMeasurable f μ := by
+  have hcomp : AEStronglyMeasurable (fun x => (f x ^ p) ^ p⁻¹) μ :=
+    (Real.continuous_rpow_const (inv_nonneg.mpr hp.le)).comp_aestronglyMeasurable
+      hf_int.aestronglyMeasurable
+  refine hcomp.congr (Filter.Eventually.of_forall fun x => ?_)
+  dsimp only
+  rw [← Real.rpow_mul (hf_nn x), mul_inv_cancel₀ hp.ne', Real.rpow_one]
+
 /-- Integrability of a finite product of nonnegative functions from `L^{p_i}` integrability. -/
-public theorem integrable_prod_of_integrable_rpow {ι α : Type*} [MeasurableSpace α]
+private theorem integrable_prod_of_integrable_rpow {ι α : Type*} [MeasurableSpace α]
     {μ : Measure α} (s : Finset ι)
     (f : ι → α → ℝ) (p : ι → ℝ)
     (hf_nn : ∀ i ∈ s, ∀ x, 0 ≤ f i x)
-    (hf_meas : ∀ i ∈ s, AEStronglyMeasurable (f i) μ)
     (hf_int : ∀ i ∈ s, Integrable (fun x => f i x ^ p i) μ)
     (hp : ∀ i ∈ s, 0 < p i)
     (hsum : ∑ i ∈ s, (p i)⁻¹ = 1) :
     Integrable (fun x => ∏ i ∈ s, f i x) μ := by
+  have hf_meas : ∀ i ∈ s, AEStronglyMeasurable (f i) μ := fun i hi =>
+    aestronglyMeasurable_of_integrable_rpow (hf_nn i hi) (hf_int i hi) (hp i hi)
   have hmeas_prod : AEStronglyMeasurable (fun x => ∏ i ∈ s, f i x) μ :=
     Finset.aestronglyMeasurable_fun_prod s hf_meas
   refine ⟨hmeas_prod, ?_⟩
@@ -217,16 +235,17 @@ public theorem integrable_prod_of_integrable_rpow {ι α : Type*} [MeasurableSpa
   exact ENNReal.rpow_lt_top_of_nonneg (inv_nonneg.mpr (hp i hi).le) hlt.ne
 
 /-- Generalized multi-factor Hölder inequality for Bochner integrals of nonnegative functions. -/
-public theorem integral_prod_le_prod_integral_rpow {ι α : Type*} [MeasurableSpace α]
+private theorem integral_prod_le_prod_integral_rpow {ι α : Type*} [MeasurableSpace α]
     {μ : Measure α} (s : Finset ι)
     (f : ι → α → ℝ) (p : ι → ℝ)
     (hf_nn : ∀ i ∈ s, ∀ x, 0 ≤ f i x)
-    (hf_meas : ∀ i ∈ s, AEStronglyMeasurable (f i) μ)
     (hf_int : ∀ i ∈ s, Integrable (fun x => f i x ^ p i) μ)
     (hp : ∀ i ∈ s, 0 < p i)
     (hsum : ∑ i ∈ s, (p i)⁻¹ = 1) :
     ∫ x, ∏ i ∈ s, f i x ∂μ ≤ ∏ i ∈ s, (∫ x, f i x ^ p i ∂μ) ^ (p i)⁻¹ := by
-  have hint_prod := integrable_prod_of_integrable_rpow s f p hf_nn hf_meas hf_int hp hsum
+  have hf_meas : ∀ i ∈ s, AEStronglyMeasurable (f i) μ := fun i hi =>
+    aestronglyMeasurable_of_integrable_rpow (hf_nn i hi) (hf_int i hi) (hp i hi)
+  have hint_prod := integrable_prod_of_integrable_rpow s f p hf_nn hf_int hp hsum
   have h_holder := lintegral_prod_le_prod_lintegral_rpow s
     (fun i x => ENNReal.ofReal (f i x)) p
     (fun i hi => (hf_meas i hi).aemeasurable.ennreal_ofReal) hp hsum
@@ -255,7 +274,7 @@ public theorem integral_prod_le_prod_integral_rpow {ι α : Type*} [MeasurableSp
 
 /-- Conditioning on all coordinates except one nonzero coordinate `i₀` bounds the probability
 that `∑ i, a i * u i ∈ [c, d]` by `(d - c) / |a i₀|`. -/
-public theorem uniformHalf_sum_Icc_le_of_ne_zero {n : ℕ} (a : Fin n → ℝ) (i₀ : Fin n)
+private theorem uniformHalf_sum_Icc_le_of_ne_zero {n : ℕ} (a : Fin n → ℝ) (i₀ : Fin n)
     (ha : a i₀ ≠ 0) {c d : ℝ} (hcd : c ≤ d) :
     (Measure.pi fun _ : Fin n => uniformHalf).real {u | ∑ i, a i * u i ∈ Set.Icc c d} ≤
       (d - c) / |a i₀| := by
@@ -581,9 +600,12 @@ public theorem measureReal_Icc_le_of_integrable_charFun (μ : Measure ℝ) [IsPr
 
 /-! ### Part 5: Ball's Cube-Slicing Theorems -/
 
-/-- Unconditional Keith Ball sharp cube-slicing bounded-density theorem [Ball1986]:
+/-- Unconditional Keith Ball sharp cube-slicing bounded-density theorem [Ball1986] (Proc. Amer.
+Math. Soc. 97(3):465–473; exact theorem/page locator unverified against the journal PDF):
 for any `a : Fin n → ℝ` with `σ = √(∑ i, a i ^ 2) > 0` and `c ≤ d`,
-`(Measure.pi fun _ => uniformHalf).real {u | ∑ i, a i * u i ∈ Set.Icc c d} ≤ (√2 / σ) * (d - c)`. -/
+`(Measure.pi fun _ => uniformHalf).real {u | ∑ i, a i * u i ∈ Set.Icc c d} ≤ (√2 / σ) * (d - c)`.
+For unit normal `a / σ`, this is the integrated form of Ball's `√2` upper bound on the
+`(n - 1)`-dimensional volume of hyperplane sections of the unit cube `[-1/2, 1/2]^n`. -/
 public theorem ball_density_le {n : ℕ} (a : Fin n → ℝ)
     (hσ : 0 < Real.sqrt (∑ i, a i ^ 2)) {c d : ℝ} (hcd : c ≤ d) :
     (Measure.pi fun _ : Fin n => uniformHalf).real {u | ∑ i, a i * u i ∈ Set.Icc c d} ≤
@@ -658,8 +680,6 @@ public theorem ball_density_le {n : ℕ} (a : Fin n → ℝ)
       simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hi
       simp [f, hi, Real.sinc_zero]
     have hf_nn : ∀ i ∈ S, ∀ t : ℝ, 0 ≤ f i t := fun _ _ _ => abs_nonneg _
-    have hf_meas : ∀ i ∈ S, AEStronglyMeasurable (f i) volume := fun i _ =>
-      (continuous_abs.comp (Real.continuous_sinc.comp (by fun_prop))).aestronglyMeasurable
     have hf_int : ∀ i ∈ S, Integrable (fun t : ℝ => f i t ^ p i) volume := by
       intro i hi
       have hai : a i ≠ 0 := (Finset.mem_filter.mp hi).right
@@ -670,7 +690,7 @@ public theorem ball_density_le {n : ℕ} (a : Fin n → ℝ)
       simp [f, mul_div_assoc, mul_comm]
     have hcf_int : Integrable (charFun μ_sum) volume := by
       have hprod_int :=
-        integrable_prod_of_integrable_rpow S f p hf_nn hf_meas hf_int hp_pos hp_sum
+        integrable_prod_of_integrable_rpow S f p hf_nn hf_int hp_pos hp_sum
       have hcf_meas : AEStronglyMeasurable (charFun μ_sum) volume := by
         have hcf_eq : charFun μ_sum = fun t : ℝ => ∏ i : Fin n, (Real.sinc (a i * t / 2) : ℂ) :=
           funext (charFun_uniformHalf_sum a)
@@ -683,7 +703,7 @@ public theorem ball_density_le {n : ℕ} (a : Fin n → ℝ)
     have h_density := measureReal_Icc_le_of_integrable_charFun μ_sum hcf_int hcd
     refine h_density.trans (mul_le_mul_of_nonneg_right ?_ (sub_nonneg.mpr hcd))
     have h_holder :=
-      integral_prod_le_prod_integral_rpow S f p hf_nn hf_meas hf_int hp_pos hp_sum
+      integral_prod_le_prod_integral_rpow S f p hf_nn hf_int hp_pos hp_sum
     have h_each : ∀ i ∈ S, ∫ t : ℝ, f i t ^ p i ≤ 2 * Real.pi * Real.sqrt 2 / σ := by
       intro i hi
       have hai : a i ≠ 0 := (Finset.mem_filter.mp hi).right
@@ -721,9 +741,11 @@ public theorem ball_density_le {n : ℕ} (a : Fin n → ℝ)
           mul_le_mul_of_nonneg_left h_int_bound (by positivity)
       _ = Real.sqrt 2 / σ := by field_simp [Real.pi_pos.ne']
 
-/-- Unconditional Keith Ball sharp cube-slicing slab anti-concentration theorem [Ball1986]:
+/-- Unconditional Keith Ball sharp cube-slicing slab anti-concentration theorem [Ball1986] (Proc.
+Amer. Math. Soc. 97(3):465–473; exact theorem/page locator unverified against the journal PDF):
 for any `a : Fin n → ℝ` with `σ = √(∑ i, a i ^ 2) > 0`, `θ : ℝ`, and `0 ≤ Δ`,
-`(Measure.pi fun _ => uniformHalf).real {u | |∑ i, a i * u i - θ| ≤ Δ} ≤ 2 * √2 * Δ / σ`. -/
+`(Measure.pi fun _ => uniformHalf).real {u | |∑ i, a i * u i - θ| ≤ Δ} ≤ 2 * √2 * Δ / σ`.
+Obtained by instantiating `ball_density_le` on the symmetric slab `[θ - Δ, θ + Δ]`. -/
 public theorem ball_cube_slicing_le {n : ℕ} (a : Fin n → ℝ)
     (hσ : 0 < Real.sqrt (∑ i, a i ^ 2)) (θ : ℝ) {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     (Measure.pi fun _ : Fin n => uniformHalf).real {u | |∑ i, a i * u i - θ| ≤ Δ} ≤
