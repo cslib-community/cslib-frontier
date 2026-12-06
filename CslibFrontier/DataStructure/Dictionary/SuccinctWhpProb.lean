@@ -52,6 +52,12 @@ and every admissible oblivious operation prefix `ops : List (Dynamic.Op U)`,
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.GoodSeedOnWindow.goodSeedOnState_of_mem`:
   `GoodSeedOnWindow` implies `GoodSeedOnState` on every state along the trailing `2 * Q + 2`
   operations (including the target post-state for deterministic self-healing).
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.toOuterMeasure_seed_le_of_goodTop`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.toOuterMeasure_feistelBucket_dev_bot_le`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.toOuterMeasure_not_salt_inj_bucket_bot_le`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.toOuterMeasure_salt_coll_count_single_bot_le`:
+  reusable two-stage conditioning, single-bucket Feistel load-deviation, per-bucket multi-salt
+  injectivity, and local salt-collision tail bounds.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.toOuterMeasure_not_goodSeedOnWindow_le`:
   total failure probability across Stage-1 universe reduction, Stage-2 `k`-uniqueness, Feistel
   bucket load balance, multi-salt collision-freedom, and window salt-collision count is at most
@@ -108,14 +114,12 @@ noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
 /-- Pure Feistel bucket hash `ℕ → ℕ` induced by `θ_bkt`, mapping quotients `q < U` into
 `< 2 ^ bWhp n_max = numBucketsWhp n_max` via salt `0`. -/
 @[expose] def bktHash (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) : ℕ :=
-  if hq : q < U then
-    (evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (bWhp n_max) 1 θ₁ (⟨0, Nat.zero_lt_one⟩, ⟨q, hq⟩)).val
-  else 0
+  evalSaltedZero U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (bWhp n_max) θ₁ q
 
 theorem bktHash_lt (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) :
     bktHash c U n_max θ₁ q < numBucketsWhp n_max := by
-  unfold bktHash numBucketsWhp
+  unfold bktHash BitPackedDoubleTabulation.evalSaltedZero numBucketsWhp
   split_ifs with hq
   · exact (evalSalted _ _ _ _ _ _ _ _ θ₁ _).isLt
   · exact Nat.two_pow_pos _
@@ -378,17 +382,15 @@ private theorem const_mul_scale_pow_le {c n_max a k m : ℕ} (hth : whpThreshold
     (ha : a ≤ 6553600) (hkm : k < m) : a * slabScale n_max ^ k ≤ slabScale n_max ^ m := by
   have hL := (cEff_add_four_le_scaleWhp hth).1
   calc a * slabScale n_max ^ k ≤ slabScale n_max ^ (k + 1) := by
-        rw [pow_succ']; exact Nat.mul_le_mul_right _ (by omega)
+        rw [pow_succ']
+        exact Nat.mul_le_mul_right _ (by omega)
     _ ≤ slabScale n_max ^ m := Nat.pow_le_pow_right (by omega) hkm
 
+/-- When `whpThreshold c ≤ n_max`, `sMaxWhp c n_max ≤ slabScale n_max ^ 2`. -/
 private theorem sMaxWhp_le_scale_sq {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     sMaxWhp c n_max ≤ slabScale n_max ^ 2 := by
-  rw [sq]; exact Nat.mul_le_mul_right _ (cEff_add_four_le_scaleWhp hth).2
-
-private theorem numBucketsWhp_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    numBucketsWhp n_max ≤ n_max :=
-  (Nat.le_mul_of_pos_right _ (by have := slabScale_pos n_max; positivity)).trans
-    (numBucketsWhp_mul_scale_pow12_le hth)
+  rw [sq]
+  exact Nat.mul_le_mul_right _ (cEff_add_four_le_scaleWhp hth).2
 
 private theorem two_pow_fpBitsWhp (n_max : ℕ) : 2 ^ fpBitsWhp n_max = slabScale n_max ^ 36 := by
   rw [fpBitsWhp, slabScale, ← Nat.pow_mul, Nat.mul_comm]
@@ -416,42 +418,48 @@ private theorem ofReal_div_pow_le_inv_two_pow {A B E r : ℕ} (hB : 0 < B) (hAB 
         rw [inv_pow, ← pow_mul, ENNReal.ofReal_inv_of_pos (by positivity),
           ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat]
 
-/-- Pure `ℕ`-exponent criterion showing
-`(K : ℝ≥0∞) * (2 ^ D)⁻¹ ≤ (8 : ℝ≥0∞)⁻¹ * (n_max : ℝ≥0∞)⁻¹ ^ c`. -/
-private theorem mul_inv_two_pow_le_eighth_inv_pow {K D a b n_max c : ℕ}
-    (hn_pos : 0 < n_max) (hK : K ≤ 2 ^ a) (hn : n_max ≤ 2 ^ b) (hexp : 3 + a + b * c ≤ D) :
-    (K : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ D)⁻¹ ≤ (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
+private theorem mul_inv_two_pow_le_sixteenth_inv_pow {K D a b n_max c : ℕ}
+    (hn_pos : 0 < n_max) (hK : K ≤ 2 ^ a) (hn : n_max ≤ 2 ^ b) (hexp : 4 + a + b * c ≤ D) :
+    (K : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ D)⁻¹ ≤ (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
   have h2D_ne : ((2 : ℝ≥0∞) ^ D) ≠ 0 := by positivity
   have h2D_top : ((2 : ℝ≥0∞) ^ D) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top 2)
-  have h8n_ne : (8 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ c ≠ 0 :=
+  have h16n_ne : (16 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ c ≠ 0 :=
     mul_ne_zero (by norm_num) (pow_ne_zero c (Nat.cast_ne_zero.mpr hn_pos.ne'))
-  have h8n_top : (8 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ c ≠ ⊤ :=
+  have h16n_top : (16 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ c ≠ ⊤ :=
     ENNReal.mul_ne_top (by norm_num) (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
   rw [← ENNReal.inv_pow,
     ← ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
   rw [← div_eq_mul_inv, ENNReal.div_le_iff_le_mul (Or.inl h2D_ne) (Or.inl h2D_top),
     mul_comm _ ((2 : ℝ≥0∞) ^ D), ← div_eq_mul_inv,
-    ENNReal.le_div_iff_mul_le (Or.inl h8n_ne) (Or.inl h8n_top)]
-  have hnat : K * (8 * n_max ^ c) ≤ 2 ^ D := by
-    calc K * (8 * n_max ^ c)
-        ≤ 2 ^ a * (2 ^ 3 * (2 ^ b) ^ c) := by gcongr; norm_num
-      _ = 2 ^ (a + (3 + b * c)) := by
+    ENNReal.le_div_iff_mul_le (Or.inl h16n_ne) (Or.inl h16n_top)]
+  have hnat : K * (16 * n_max ^ c) ≤ 2 ^ D := by
+    calc K * (16 * n_max ^ c)
+        ≤ 2 ^ a * (2 ^ 4 * (2 ^ b) ^ c) := by
+          gcongr
+          norm_num
+      _ = 2 ^ (a + (4 + b * c)) := by
           rw [← Nat.pow_mul, ← Nat.pow_add, ← Nat.pow_add]
       _ ≤ 2 ^ D := Nat.pow_le_pow_right (by decide) (by omega)
   exact_mod_cast hnat
 
-/-- A union bound over at most `n_max ^ 2` events of probability `2 ^ (-3 * sMaxWhp c n_max)`
-costs at most `8⁻¹ * n_max⁻¹ ^ c`. -/
-private theorem mul_inv_two_pow_sMaxWhp_le {c n_max K : ℕ} (hth : whpThreshold c ≤ n_max)
-    (hK : K ≤ n_max * n_max) :
+/-- A union bound over at most `8 * n_max ^ 2` events of probability `2 ^ (-3 * sMaxWhp c n_max)`
+costs at most `16⁻¹ * n_max⁻¹ ^ c`. -/
+theorem mul_inv_two_pow_sMaxWhp_le {c n_max K : ℕ} (hth : whpThreshold c ≤ n_max)
+    (hK : K ≤ 8 * n_max ^ 2) :
     (K : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ ≤
-      (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
+      (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
   have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
     (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-  refine mul_inv_two_pow_le_eighth_inv_pow (a := 2 * Nat.log 2 n_max + 2)
-    ((whpThreshold_pos c).trans_le hth)
-    (hK.trans ((Nat.mul_le_mul hn_pow hn_pow).trans_eq (by rw [← Nat.pow_add]; ring_nf)))
-    hn_pow ?_
+  have hK_pow : K ≤ 2 ^ (2 * Nat.log 2 n_max + 5) :=
+    hK.trans (by
+      calc 8 * n_max ^ 2 ≤ 2 ^ 3 * (2 ^ (Nat.log 2 n_max + 1)) ^ 2 := by
+            gcongr
+            norm_num
+        _ = 2 ^ (2 * Nat.log 2 n_max + 5) := by
+            rw [← Nat.pow_mul, ← Nat.pow_add]
+            ring_nf)
+  refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 5)
+    ((whpThreshold_pos c).trans_le hth) hK_pow hn_pow ?_
   have hm_big : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
   have hm_le_L : Nat.log 2 n_max ≤ slabScale n_max := log_le_scaleWhp n_max
   have hc_le : c ≤ cEff c := le_max_left c 1
@@ -459,21 +467,21 @@ private theorem mul_inv_two_pow_sMaxWhp_le {c n_max K : ℕ} (hth : whpThreshold
   nlinarith
 
 /-- Two-stage conditioning for a uniform `Seed`: the top table fails `GoodTop` on `W`
-(`#W ≤ 2 * n_max`) with probability at most `2 * (8⁻¹ * n_max⁻¹ ^ c)`, so a bad event whose
-bottom-table probability given `GoodTop` is at most `2 * (8⁻¹ * n_max⁻¹ ^ c)` has probability at
-most `4 * (8⁻¹ * n_max⁻¹ ^ c)`. -/
-private theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
-    (hth : whpThreshold c ≤ n_max) {W : Finset (Fin U)} (hW : #W ≤ 2 * n_max)
+(`#W ≤ 8 * n_max`) with probability at most `2 * (16⁻¹ * n_max⁻¹ ^ c)`, so a bad event whose
+bottom-table probability given `GoodTop` is at most `2 * (16⁻¹ * n_max⁻¹ ^ c)` has probability at
+most `4 * (16⁻¹ * n_max⁻¹ ^ c)`. -/
+theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
+    (hth : whpThreshold c ≤ n_max) {W : Finset (Fin U)} (hW : #W ≤ 8 * n_max)
     (Bad : BitPackedDoubleTabulation.Seed (w0Whp U) (cTabWhp c) (dTabWhp c) (bCharWhp n_max)
       M_out → Prop)
     (hbot : ∀ α T₁, GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
         (bCharWhp n_max) (kIndepWhp c n_max) W α T₁ →
       (PMF.uniformOfFintype (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) M_out)).toOuterMeasure
         {T₂ | Bad (α, T₁, T₂)} ≤
-        (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) :
+        (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) :
     (PMF.uniformOfFintype _).toOuterMeasure {θ | Bad θ} ≤
-      ((8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) +
-        ((8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) := by
+      ((16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) +
+        ((16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c + (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c) := by
   let e := (Equiv.prodAssoc (Fin (2 ^ (w0Whp U - 1)))
     (DoubleTabTopSeed (cTabWhp c + 1) (dTabWhp c) (bCharWhp n_max))
     (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) M_out)).symm
@@ -482,21 +490,33 @@ private theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
       (bCharWhp n_max) (kIndepWhp c n_max) W p.1 p.2) Bad ?_ fun p hp => hbot p.1 p.2 hp
   rw [← toOuterMeasure_uniformOfFintype_fst e]
   have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le hth
-  have hq1 : 1 ≤ qTabWhp c := by have := le_qTabWhp c; omega
+  have hq1 : 1 ≤ qTabWhp c := by
+    have := le_qTabWhp c
+    omega
   have hm_big : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
   have hce_m : cEff c + 4 ≤ Nat.log 2 n_max :=
     (cEff_add_four_le_bMinWhp c).trans (bMinWhp_le_log hth)
   have hn_pow : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
     (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-  have hbchar_4 : Nat.log 2 n_max ≤ 4 * bCharWhp n_max + 3 := by unfold bCharWhp; omega
+  have hbchar_4 : Nat.log 2 n_max ≤ 4 * bCharWhp n_max + 3 := by
+    unfold bCharWhp
+    omega
   have hc_le : c ≤ cEff c := le_max_left c 1
   refine (toOuterMeasure_not_goodTop_le (R := rRedWhp c n_max) (M_out := M_out)
     (w0Whp_pos U) (le_two_pow_w0Whp U) hq1 rfl (two_mul_doubleTabCodeBound_le_pow_q_sub_one hth)
     W).trans (add_le_add ?_ ?_) <;> rw [div_eq_mul_inv]
-  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 2) := by rw [pow_succ]; omega
-    refine mul_inv_two_pow_le_eighth_inv_pow (a := 2 * Nat.log 2 n_max + 4) hn_pos
-      ((Nat.mul_le_mul hW_pow ((Nat.sub_le _ _).trans hW_pow)).trans_eq
-        (by rw [← pow_add]; ring_nf)) hn_pow ?_
+  · have hW_pow : #W ≤ 2 ^ (Nat.log 2 n_max + 4) := by
+      calc #W ≤ 8 * n_max := hW
+        _ ≤ 2 ^ 3 * 2 ^ (Nat.log 2 n_max + 1) := by
+            gcongr
+            norm_num
+        _ = 2 ^ (Nat.log 2 n_max + 4) := by
+            rw [← Nat.pow_add]
+            ring_nf
+    refine mul_inv_two_pow_le_sixteenth_inv_pow (a := 2 * Nat.log 2 n_max + 8) hn_pos
+      ((Nat.mul_le_mul hW_pow ((Nat.sub_le _ _).trans hW_pow)).trans_eq (by
+        rw [← pow_add]
+        ring_nf)) hn_pow ?_
     unfold rRedWhp cTabWhp
     have : 2 * (cEff c + 5) * Nat.log 2 n_max ≤
         8 * (cEff c + 5) * bCharWhp n_max + 6 * (cEff c + 5) := by nlinarith [hbchar_4]
@@ -505,13 +525,13 @@ private theorem toOuterMeasure_seed_le_of_goodTop {c U n_max M_out : ℕ}
         (kIndepWhp c n_max) ≤ 2 ^ bCharWhp n_max := by
       have := two_mul_doubleTabCodeBound_le_pow_bCharWhp hth
       omega
-    have hexp : 3 + (2 * bCharWhp n_max + 1) + (Nat.log 2 n_max + 1) * c ≤
+    have hexp : 4 + (2 * bCharWhp n_max + 1) + (Nat.log 2 n_max + 1) * c ≤
         (qTabWhp c - 1) * bCharWhp n_max * 2 := by
       unfold qTabWhp
       rw [show 4 * (cEff c + 6) + 2 - 1 = 4 * (cEff c + 6) + 1 by omega]
       nlinarith [hbchar_4]
     rw [← pow_mul]
-    exact_mod_cast mul_inv_two_pow_le_eighth_inv_pow hn_pos
+    exact_mod_cast mul_inv_two_pow_le_sixteenth_inv_pow hn_pos
       (K := 2 * doubleTabCodeBound (cTabWhp c + 1) (dTabWhp c) (qTabWhp c) (kIndepWhp c n_max) ^ 2)
       (by calc _ ≤ 2 * (2 ^ bCharWhp n_max) ^ 2 := by gcongr
             _ = 2 ^ (2 * bCharWhp n_max + 1) := by ring) hn_pow hexp
@@ -562,13 +582,14 @@ private theorem card_union_bucket_le_of_balanced {c U n_max : ℕ} (hth : whpThr
 private def keyQuotientFin {U : ℕ} (b : ℕ) (u : Fin U) : Fin U :=
   ⟨keyQuotient b u.val, (Nat.div_le_self u.val (2 ^ b)).trans_lt u.isLt⟩
 
-/-- Per-quotient `[0, 1]` bucket indicator `g` for Feistel bucket `b` on `S`, together with its
-range, expectation sum `#S / M`, and pointwise sum `X_b`. -/
+/-- Per-quotient `[0, 1]` bucket indicator `g` for Feistel bucket `b` on `S`. -/
 private def feistelQuotScore {U : ℕ} (n_max : ℕ) (S : Finset (Fin U))
     (b : Fin (numBucketsWhp n_max)) (q : Fin U) (y : Fin (2 ^ bWhp n_max)) : ℝ :=
   (#((S.filter fun u => keyQuotient (bWhp n_max) u.val = q.val).filter
     fun u => (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val) : ℝ)
 
+/-- Range `[0, 1]`, expectation sum `#S / numBucketsWhp n_max`, and pointwise sum `X_b` of
+`feistelQuotScore` over any quotient cover `W_quot : Finset (Fin U)`. -/
 private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     (S : Finset (Fin U)) (hqS : ∀ u ∈ S, keyQuotientFin (bWhp n_max) u ∈ W_quot)
     (b : Fin (numBucketsWhp n_max)) :
@@ -599,8 +620,7 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
           hne (Subtype.ext (Fin.ext heq.symm))
         simp [hval_ne]
     rw [Finset.sum_congr rfl hpoint, Finset.sum_comm]
-    refine Fintype.sum_congr _ _ fun q => ?_
-    rw [Finset.card_filter]
+    exact Fintype.sum_congr _ _ fun q => (Finset.card_filter _ _).symm
   refine ⟨?_, ?_, ?_⟩
   · intro q _ y
     refine ⟨Nat.cast_nonneg _, ?_⟩
@@ -620,44 +640,15 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     exact_mod_cast hle1
   · have hg_exp : ∀ q : W_quot,
         𝔼 y : Fin (2 ^ bWhp n_max), feistelQuotScore n_max S b q.val y =
-          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := by
-      intro q
-      have hgs (y : Fin (2 ^ bWhp n_max)) :
-          feistelQuotScore n_max S b q.val y = ∑ u ∈ S_q q,
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0 := by
-        unfold feistelQuotScore
-        rw [Finset.sum_boole]
-      simp_rw [hgs]
-      rw [expect_sum_comm]
-      have hterm_u : ∀ u ∈ S_q q,
-          (𝔼 y : Fin (2 ^ bWhp n_max),
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0) =
-            1 / (numBucketsWhp n_max : ℝ) := by
-        intro u _
-        let y₀ : Fin (2 ^ bWhp n_max) :=
-          ⟨b.val ^^^ keyLow (bWhp n_max) u.val, Nat.xor_lt_two_pow b.isLt (keyLow_lt _ _)⟩
-        have hiff : ∀ y : Fin (2 ^ bWhp n_max),
-            ((y.val ^^^ keyLow (bWhp n_max) u.val) = b.val) ↔ y = y₀ := by
-          intro y
-          constructor
-          · intro hy
-            apply Fin.ext
-            dsimp only [y₀]
-            rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-          · rintro rfl
-            dsimp only [y₀]
-            rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-        simp_rw [hiff]
-        rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, Fintype.sum_ite_eq']
-        rfl
-      rw [Finset.sum_congr rfl hterm_u, sum_const, nsmul_eq_mul, mul_one_div]
+          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := fun q => by
+      simpa [feistelQuotScore, S_q, numBucketsWhp] using
+        expect_card_xor_keyLow_eq (𝕜 := ℝ) (S_q q) b
     simp_rw [hg_exp, ← sum_div]
     congr 1
     have hcS := hpart_card (fun _ => True)
     rw [filter_true_of_mem (fun _ _ => trivial)] at hcS
     rw [hcS, Nat.cast_sum]
-    refine Fintype.sum_congr _ _ fun q => ?_
-    rw [filter_true_of_mem (fun _ _ => trivial)]
+    exact Fintype.sum_congr _ _ fun q => by rw [filter_true_of_mem (fun _ _ => trivial)]
   · intro H h1 hH
     rw [hpart_card (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val), Nat.cast_sum]
     refine Fintype.sum_congr _ _ fun q => ?_
@@ -668,6 +659,83 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     unfold feistelBucket
     rw [hqu, hH q, Nat.mod_eq_of_lt (H q).isLt]
 
+
+/-- Single-bucket bottom-table concentration bound for Feistel bucket `b`: when `W_quot` covers all
+key quotients of `S`, `#S ≤ mult * n_max` (`1 ≤ mult`), and `mult * (slabScale n_max) ^ 10 ≤ a`,
+the bucket load deviates from `#S / numBucketsWhp n_max` by at least `a` with probability at most
+`((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹`. -/
+theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
+    (hth : whpThreshold c ≤ n_max) (W_quot : Finset (Fin U))
+    {α₁ : Fin (2 ^ (w0Whp U - 1))}
+    {T₁ : DoubleTabTopSeed (cTabWhp c + 1) (dTabWhp c) (bCharWhp n_max)}
+    (hgood : GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+      (bCharWhp n_max) (kIndepWhp c n_max) W_quot α₁ T₁)
+    (S : Finset (Fin U)) (hm1 : 1 ≤ mult) (hS : #S ≤ mult * n_max)
+    (hqS : ∀ u ∈ S, ∃ q ∈ W_quot, q.val = keyQuotient (bWhp n_max) u.val)
+    (b : Fin (numBucketsWhp n_max)) (ha : mult * (slabScale n_max) ^ 10 ≤ a) :
+    (PMF.uniformOfFintype
+      (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
+      {T₂ | (a : ℝ) ≤
+        |(#(S.filter fun u =>
+            feistelBucket (bWhp n_max) (bktHash c U n_max (α₁, T₁, T₂)) u.val = b.val) : ℝ) -
+          (#S : ℝ) / (numBucketsWhp n_max : ℝ)|} ≤
+      ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
+  set r := sMaxWhp c n_max
+  set L := slabScale n_max
+  let e_in : W_quot → Fin 1 × W_quot := fun q => (⟨0, Nat.zero_lt_one⟩, q)
+  have hk_q := (isKWiseIndependentHash_evalSalted_of_goodTop (M_out := bWhp n_max) (s_max := 1)
+    Nat.one_le_two_pow (Nat.min_le_right _ _) hgood).comp
+    (fun _ _ h => (Prod.mk.inj h).2 : Function.Injective e_in)
+  have ha_pos : 0 < a := (Nat.mul_pos hm1 (pow_pos (slabScale_pos n_max) 10)).trans_le ha
+  have hqS' : ∀ u ∈ S, keyQuotientFin (bWhp n_max) u ∈ W_quot := fun u hu => by
+    obtain ⟨q, hq, heq⟩ := hqS u hu
+    exact (Fin.ext heq.symm : keyQuotientFin (bWhp n_max) u = q) ▸ hq
+  obtain ⟨hg_Icc, hsum_exp, hsum_H⟩ := feistelQuotScore_props W_quot S hqS' b
+  have hmax_le : max ((#S : ℝ) / numBucketsWhp n_max) 1 ≤ (mult : ℝ) * (2 * (L : ℝ) ^ 12) := by
+    have h2M := n_max_le_two_mul_numBuckets_scale_pow12 n_max
+    refine max_le ?_ (by exact_mod_cast Nat.mul_pos hm1 (Nat.mul_pos two_pos
+      (pow_pos (slabScale_pos n_max) 12)))
+    rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.two_pow_pos _))]
+    have hnat : #S ≤ mult * (2 * L ^ 12) * numBucketsWhp n_max :=
+      (hS.trans (Nat.mul_le_mul_left mult h2M)).trans_eq (by ring)
+    exact_mod_cast hnat
+  have hdens_le :
+      _ ≤ (r : ℝ) * (((r ^ 2 * (mult * (2 * L ^ 12)) : ℕ) : ℝ) / ((a ^ 2 : ℕ) : ℝ)) ^ r :=
+    (hk_q.dens_filter_le_abs_sum_sub_expect_of_Icc (sMaxWhp_pos c n_max) (univ : Finset W_quot)
+      _ hg_Icc (Nat.cast_pos.mpr ha_pos)).trans (by
+        rw [hsum_exp]
+        push_cast
+        gcongr)
+  have hAB : 2 ^ 4 * (r ^ 2 * (mult * (2 * L ^ 12))) ≤ a ^ 2 := by
+    calc 2 ^ 4 * (r ^ 2 * (mult * (2 * L ^ 12))) = mult * (32 * r ^ 2 * L ^ 12) := by ring
+      _ ≤ mult * (32 * (L ^ 2) ^ 2 * L ^ 12) := by
+            gcongr
+            exact sMaxWhp_le_scale_sq hth
+      _ = mult * (32 * L ^ 16) := by ring
+      _ ≤ mult * L ^ 20 := Nat.mul_le_mul_left mult
+            (const_mul_scale_pow_le hth (by norm_num) (by norm_num))
+      _ ≤ mult ^ 2 * L ^ 20 := Nat.mul_le_mul_right _ (by nlinarith)
+      _ = (mult * L ^ 10) ^ 2 := by ring
+      _ ≤ a ^ 2 := Nat.pow_le_pow_left ha 2
+  refine (toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens_le).trans ?_
+  · rw [mem_coe, mem_filter]
+    refine ⟨mem_univ _, ?_⟩
+    have hsum_T₂ := hsum_H
+      (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
+        (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
+      (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
+        unfold bktHash BitPackedDoubleTabulation.evalSaltedZero
+        simp [q.val.isLt, e_in, rRedWhp]
+    rwa [sum_sub_distrib, hsum_T₂, hsum_exp]
+  · rw [ENNReal.ofReal_mul (Nat.cast_nonneg r), ENNReal.ofReal_natCast]
+    calc (r : ℝ≥0∞) * _ ≤ (2 : ℝ≥0∞) ^ r * ((2 : ℝ≥0∞) ^ (4 * r))⁻¹ :=
+          mul_le_mul' (by exact_mod_cast (@Nat.lt_two_pow_self r).le)
+            (ofReal_div_pow_le_inv_two_pow (by positivity) hAB)
+      _ = ((2 : ℝ≥0∞) ^ (3 * r))⁻¹ := by
+          have h2r_top : ((2 : ℝ≥0∞) ^ r) ≠ ⊤ := ENNReal.pow_ne_top (by norm_num)
+          rw [show 4 * r = r + 3 * r by omega, pow_add,
+            ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl h2r_top),
+            ← mul_assoc, ENNReal.mul_inv_cancel (by positivity) h2r_top, one_mul]
 
 /-- Single-bucket bottom-table tail bound for Feistel bucket `b`. -/
 private theorem toOuterMeasure_not_balancedBucket_single_le {c U n_max : ℕ}
@@ -682,61 +750,25 @@ private theorem toOuterMeasure_not_balancedBucket_single_le {c U n_max : ℕ}
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
       {T₂ | ¬ BalancedBucketAt U n_max (bktHash c U n_max (α₁, T₁, T₂)) S b} ≤
-      (sMaxWhp c n_max : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
-  set r := sMaxWhp c n_max
-  set δ := deltaWhp n_max
-  set L := slabScale n_max
-  let e_in : W_quot → Fin 1 × W_quot := fun q => (⟨0, Nat.zero_lt_one⟩, q)
-  have hk_q := (isKWiseIndependentHash_evalSalted_of_goodTop (M_out := bWhp n_max) (s_max := 1)
-    Nat.one_le_two_pow (Nat.min_le_right _ _) hgood).comp
-    (fun _ _ h => (Prod.mk.inj h).2 : Function.Injective e_in)
-  have hM_pos : 0 < numBucketsWhp n_max := Nat.two_pow_pos _
-  have h10 : L ^ 10 ≤ δ := scaleWhp_pow10_le_deltaWhp hth
-  have hδ_pos : 0 < δ := (pow_pos (slabScale_pos n_max) 10).trans_le h10
-  obtain ⟨hg_Icc, hsum_exp, hsum_H⟩ := feistelQuotScore_props W_quot S hqS b
-  have hmax_le : max ((#S : ℝ) / numBucketsWhp n_max) 1 ≤ 2 * (L : ℝ) ^ 12 := by
-    have h2M := n_max_le_two_mul_numBuckets_scale_pow12 n_max
-    have h1 : 1 ≤ L ^ 12 := Nat.one_le_pow _ _ (slabScale_pos n_max)
-    refine max_le ?_ ?_
-    · rw [div_le_iff₀ (by positivity)]
-      exact_mod_cast (by linarith : #S ≤ 2 * L ^ 12 * numBucketsWhp n_max)
-    · exact_mod_cast (by omega : 1 ≤ 2 * L ^ 12)
-  have hdens_le :
-      _ ≤ (r : ℝ) * (((r ^ 2 * (2 * L ^ 12) : ℕ) : ℝ) / ((δ ^ 2 : ℕ) : ℝ)) ^ r :=
-    (hk_q.dens_filter_le_abs_sum_sub_expect_of_Icc (sMaxWhp_pos c n_max) (univ : Finset W_quot)
-      _ hg_Icc (Nat.cast_pos.mpr hδ_pos)).trans (by rw [hsum_exp]; push_cast; gcongr)
-  have hAB : 2 ^ 3 * (r ^ 2 * (2 * L ^ 12)) ≤ δ ^ 2 := by
-    calc 2 ^ 3 * (r ^ 2 * (2 * L ^ 12)) = 16 * r ^ 2 * L ^ 12 := by ring
-      _ ≤ 16 * (L ^ 2) ^ 2 * L ^ 12 := by gcongr; exact sMaxWhp_le_scale_sq hth
-      _ = 16 * L ^ 16 := by ring
-      _ ≤ L ^ 20 := const_mul_scale_pow_le hth (by norm_num) (by norm_num)
-      _ = (L ^ 10) ^ 2 := by ring
-      _ ≤ δ ^ 2 := by gcongr
-  refine (toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens_le).trans ?_
-  · rw [mem_coe, mem_filter]
-    refine ⟨mem_univ _, ?_⟩
-    have hsum_T₂ := hsum_H
-      (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
-        (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
-      (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
-        unfold bktHash
-        simp [q.val.isLt, e_in, rRedWhp]
-    rw [sum_sub_distrib, hsum_T₂, hsum_exp]
-    set X := #(S.filter fun u =>
-      feistelBucket (bWhp n_max) (bktHash c U n_max (α₁, T₁, T₂)) u.val = b.val)
-    have hM : (0 : ℝ) < numBucketsWhp n_max := Nat.cast_pos.mpr hM_pos
-    have he : (numBucketsWhp n_max : ℝ) * (#S / numBucketsWhp n_max) = #S :=
-      mul_div_cancel₀ _ hM.ne'
-    by_contra hlt
-    obtain ⟨h1, h2⟩ := abs_sub_lt_iff.mp (not_le.mp hlt)
-    have h1' : (numBucketsWhp n_max * X : ℝ) ≤ #S + numBucketsWhp n_max * δ := by
-      linarith [mul_lt_mul_of_pos_left h1 hM]
-    have h2' : (#S : ℝ) ≤ numBucketsWhp n_max * X + numBucketsWhp n_max * δ := by
-      linarith [mul_lt_mul_of_pos_left h2 hM]
-    exact hT₂ ⟨by exact_mod_cast h1', by exact_mod_cast h2'⟩
-  · rw [ENNReal.ofReal_mul (Nat.cast_nonneg r), ENNReal.ofReal_natCast]
-    gcongr
-    exact ofReal_div_pow_le_inv_two_pow (by positivity) hAB
+      ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
+  refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans
+    (toOuterMeasure_feistelBucket_dev_bot_le hth W_quot hgood S (mult := 1) le_rfl
+      (by simpa only [one_mul] using hS)
+      (fun u hu => ⟨keyQuotientFin (bWhp n_max) u, hqS u hu, rfl⟩) b
+      (by simpa only [one_mul] using scaleWhp_pow10_le_deltaWhp hth))
+  set X := #(S.filter fun u =>
+    feistelBucket (bWhp n_max) (bktHash c U n_max (α₁, T₁, T₂)) u.val = b.val)
+  have hM : (0 : ℝ) < numBucketsWhp n_max := Nat.cast_pos.mpr (Nat.two_pow_pos _)
+  have he : (numBucketsWhp n_max : ℝ) * (#S / numBucketsWhp n_max) = #S :=
+    mul_div_cancel₀ _ hM.ne'
+  by_contra hlt
+  simp only [Set.mem_ofPred_eq] at hlt
+  obtain ⟨h1, h2⟩ := abs_sub_lt_iff.mp (not_le.mp hlt)
+  have h1' : (numBucketsWhp n_max * X : ℝ) ≤ #S + numBucketsWhp n_max * deltaWhp n_max := by
+    linarith [mul_lt_mul_of_pos_left h1 hM]
+  have h2' : (#S : ℝ) ≤ numBucketsWhp n_max * X + numBucketsWhp n_max * deltaWhp n_max := by
+    linarith [mul_lt_mul_of_pos_left h2 hM]
+  exact hT₂ ⟨by exact_mod_cast h1', by exact_mod_cast h2'⟩
 
 /-- Conditional bottom-table tail bound for `BalancedBuckets` on a single set `S` (`#S ≤ n_max`)
 whose quotients lie in `W_quot`, given `GoodTop` on `W_quot`. -/
@@ -751,13 +783,66 @@ private theorem toOuterMeasure_not_balancedBuckets_bot_le {c U n_max : ℕ}
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (bWhp n_max))).toOuterMeasure
       {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α₁, T₁, T₂)) S} ≤
-      ((numBucketsWhp n_max * sMaxWhp c n_max : ℕ) : ℝ≥0∞) *
-        ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
+      ((numBucketsWhp n_max : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   refine (MeasureTheory.measure_mono fun T₂ hT₂ => Set.mem_iUnion.mpr (not_forall.mp hT₂)).trans <|
     (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
     (Finset.sum_le_card_nsmul _ _ _ fun b _ =>
       toOuterMeasure_not_balancedBucket_single_le hth W_quot hgood S hS hqS b).trans_eq ?_
-  rw [card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_mul, mul_assoc]
+  rw [card_univ, Fintype.card_fin, nsmul_eq_mul]
+
+/-- Per-bucket bottom-table tail bound for multi-salt intra-bucket collision-freedom on
+`S ⊆ W_all` when bucket `b` contains at most `8 * (slabScale n_max) ^ 12` keys of `S`. -/
+theorem toOuterMeasure_not_salt_inj_bucket_bot_le {c U n_max : ℕ}
+    (hth : whpThreshold c ≤ n_max) (h1 : ℕ → ℕ)
+    (W_all S : Finset (Fin U)) (hS_sub : S ⊆ W_all)
+    (b : Fin (numBucketsWhp n_max))
+    (hbkt : #(S.filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) ≤
+      8 * (slabScale n_max) ^ 12)
+    {α₂ : Fin (2 ^ (w0Whp U - 1))}
+    {T₁ : DoubleTabTopSeed (cTabWhp c + 1) (dTabWhp c) (bCharWhp n_max)}
+    (hgood : GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+      (bCharWhp n_max) (kIndepWhp c n_max) W_all α₂ T₁) :
+    (PMF.uniformOfFintype
+      (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))).toOuterMeasure
+      {T₂ | ¬ ∃ salt : Fin (sMaxWhp c n_max),
+        Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) salt)
+          (S.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
+            Set (Fin U))} ≤
+      ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
+  classical
+  set L := slabScale n_max
+  have hk_fp : IsKWiseIndependentHash (2 * sMaxWhp c n_max)
+      (fun (T₂ : DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
+        (p : Fin (sMaxWhp c n_max) × W_all) =>
+        evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) (α₂, T₁, T₂) (p.1, p.2.val)) :=
+    isKWiseIndependentHash_evalSalted_of_goodTop (sMaxWhp_le_pow_bChar hth)
+      (Nat.min_le_right _ _) hgood
+  let S_b : Finset W_all :=
+    univ.filter fun u : W_all => u.val ∈ S ∧ feistelBucket (bWhp n_max) h1 u.val.val = b.val
+  have hcard_Sb : #S_b ≤ 8 * L ^ 12 := by
+    rw [← Finset.card_map (Function.Embedding.subtype _)]
+    refine (card_le_card fun u hu => ?_).trans hbkt
+    simp only [S_b, mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply] at hu
+    obtain ⟨u', hu', rfl⟩ := hu
+    exact mem_filter.mpr hu'
+  have hAB : 2 ^ 3 * (#S_b ^ 2) ≤ 2 ^ fpBitsWhp n_max := by
+    rw [two_pow_fpBitsWhp]
+    calc 2 ^ 3 * (#S_b ^ 2) ≤ 2 ^ 3 * (8 * L ^ 12) ^ 2 := by gcongr
+      _ = 512 * L ^ 24 := by ring
+      _ ≤ L ^ 36 := const_mul_scale_pow_le hth (by norm_num) (by norm_num)
+  have hdens := hk_fp.dens_forall_salt_exists_collision_le S_b
+  rw [Fintype.card_fin, ← Nat.cast_pow] at hdens
+  refine (toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens).trans
+    (ofReal_div_pow_le_inv_two_pow (Nat.two_pow_pos _) hAB)
+  simp only [mem_coe, mem_filter, mem_univ, true_and]
+  intro s
+  have hns : ¬ Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) s) _ := fun h => hT₂ ⟨s, h⟩
+  simp only [Set.InjOn, not_forall, mem_coe, mem_filter] at hns
+  obtain ⟨u₁, ⟨hu₁, hb₁⟩, u₂, ⟨hu₂, hb₂⟩, hfp, hne⟩ := hns
+  exact ⟨⟨u₁, hS_sub hu₁⟩, mem_filter.mpr ⟨mem_univ _, hu₁, hb₁⟩,
+    ⟨u₂, hS_sub hu₂⟩, mem_filter.mpr ⟨mem_univ _, hu₂, hb₂⟩,
+    fun h => hne (congrArg Subtype.val h), Fin.ext hfp⟩
 
 /-- Conditional bottom-table tail bound for multi-salt intra-bucket collision-freedom across all
 `M` window buckets when each window bucket has size `≤ 6 * (slabScale n_max) ^ 12`. -/
@@ -777,93 +862,55 @@ private theorem toOuterMeasure_not_salt_inj_bot_le {c U n_max : ℕ}
           Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) salt)
             (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
               Set (Fin U))} ≤
-      (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
-  classical
-  set L := slabScale n_max
-  have hk_fp : IsKWiseIndependentHash (2 * sMaxWhp c n_max)
-      (fun (T₂ : DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
-        (p : Fin (sMaxWhp c n_max) × W_keys) =>
-        evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-          (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) (α₂, T₁, T₂) (p.1, p.2.val)) :=
-    isKWiseIndependentHash_evalSalted_of_goodTop (sMaxWhp_le_pow_bChar hth)
-      (Nat.min_le_right _ _) hgood
-  have hper_b : ∀ b : Fin (numBucketsWhp n_max),
-      (PMF.uniformOfFintype _).toOuterMeasure
-        {T₂ | ¬ ∃ salt : Fin (sMaxWhp c n_max),
-          Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) salt)
-            (W_keys.filter (fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :
-              Set (Fin U))} ≤
-        ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
-    intro b
-    let S_b : Finset W_keys :=
-      univ.filter fun u : W_keys => feistelBucket (bWhp n_max) h1 u.val.val = b.val
-    have hcard_Sb : #S_b ≤ 6 * L ^ 12 := by
-      rw [← Finset.card_map (Function.Embedding.subtype _)]
-      refine (card_le_card fun u hu => ?_).trans (hbkt b)
-      simp only [S_b, mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply]
-        at hu
-      obtain ⟨u', hu', rfl⟩ := hu
-      exact mem_filter.mpr ⟨u'.property, hu'⟩
-    have hAB : 2 ^ 3 * (#S_b ^ 2) ≤ 2 ^ fpBitsWhp n_max := by
-      rw [two_pow_fpBitsWhp]
-      calc 2 ^ 3 * (#S_b ^ 2) ≤ 2 ^ 3 * (6 * L ^ 12) ^ 2 := by gcongr
-        _ = 288 * L ^ 24 := by ring
-        _ ≤ L ^ 36 := const_mul_scale_pow_le hth (by norm_num) (by norm_num)
-    have hdens := hk_fp.dens_forall_salt_exists_collision_le S_b
-    rw [Fintype.card_fin, ← Nat.cast_pow] at hdens
-    refine (toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens).trans
-      (ofReal_div_pow_le_inv_two_pow (Nat.two_pow_pos _) hAB)
-    simp only [mem_coe, mem_filter, mem_univ, true_and]
-    intro s
-    have hns : ¬ Set.InjOn (fpHash c U n_max (α₂, T₁, T₂) s) _ := fun h => hT₂ ⟨s, h⟩
-    simp only [Set.InjOn, not_forall, mem_coe, mem_filter] at hns
-    obtain ⟨u₁, ⟨hu₁, hb₁⟩, u₂, ⟨hu₂, hb₂⟩, hfp, hne⟩ := hns
-    exact ⟨⟨u₁, hu₁⟩, mem_filter.mpr ⟨mem_univ _, hb₁⟩, ⟨u₂, hu₂⟩,
-      mem_filter.mpr ⟨mem_univ _, hb₂⟩, fun h => hne (congrArg Subtype.val h), Fin.ext hfp⟩
+      (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
   refine (MeasureTheory.measure_mono fun T₂ hT₂ => Set.mem_iUnion.mpr (not_forall.mp hT₂)).trans <|
     (MeasureTheory.measure_iUnion_fintype_le _ _).trans <|
-    (Finset.sum_le_card_nsmul _ _ _ fun b _ => hper_b b).trans ?_
+    (Finset.sum_le_card_nsmul _ _ _ fun b _ =>
+      toOuterMeasure_not_salt_inj_bucket_bot_le hth h1 W_keys W_keys Subset.rfl b
+        ((hbkt b).trans (Nat.mul_le_mul_right _ (by decide))) hgood).trans ?_
   rw [card_univ, Fintype.card_fin, nsmul_eq_mul]
-  exact mul_inv_two_pow_sMaxWhp_le hth
-    ((Nat.le_mul_of_pos_right _ ((whpThreshold_pos c).trans_le hth)).trans'
-      (numBucketsWhp_le hth))
+  have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le hth
+  have hM := numBucketsWhp_le hn_pos
+  exact mul_inv_two_pow_sMaxWhp_le hth (by nlinarith)
 
-/-- Conditional bottom-table tail bound on the number of keys in `W_ins` that ever collide with
-another key in their window bucket under any salt `< sMaxWhp c n_max`. -/
-private theorem toOuterMeasure_salt_coll_count_bot_le {c U n_max : ℕ}
+/-- Single-sub-epoch bottom-table tail bound on the number of keys in `W_ins ⊆ W_union ⊆ W_all`
+(`#W_ins ≤ 3 * (slabScale n_max) ^ 18`) colliding in their Feistel bucket under some salt when
+every bucket of `W_union` has size at most `8 * (slabScale n_max) ^ 12`. -/
+theorem toOuterMeasure_salt_coll_count_single_bot_le {c U n_max : ℕ}
     (hth : whpThreshold c ≤ n_max) (h1 : ℕ → ℕ)
-    (W_ins W_keys : Finset (Fin U)) (hsub_ins : W_ins ⊆ W_keys)
+    (W_all W_union W_ins : Finset (Fin U)) (hsub_u : W_union ⊆ W_all) (hsub_ins : W_ins ⊆ W_union)
     (hW_ins : #W_ins ≤ 3 * (slabScale n_max) ^ 18)
     (hbkt : ∀ b : Fin (numBucketsWhp n_max),
-      #(W_keys.filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) ≤
-        6 * (slabScale n_max) ^ 12)
+      #(W_union.filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) ≤
+        8 * (slabScale n_max) ^ 12)
     {α₂ : Fin (2 ^ (w0Whp U - 1))}
     {T₁ : DoubleTabTopSeed (cTabWhp c + 1) (dTabWhp c) (bCharWhp n_max)}
     (hgood : GoodTop U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (kIndepWhp c n_max) W_keys α₂ T₁) :
+      (bCharWhp n_max) (kIndepWhp c n_max) W_all α₂ T₁) :
     (PMF.uniformOfFintype
       (DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))).toOuterMeasure
       {T₂ | 2 * sMaxWhp c n_max ≤
         #(W_ins.filter fun u =>
-          ∃ v ∈ W_keys.filter (fun w =>
+          ∃ v ∈ W_union.filter (fun w =>
             feistelBucket (bWhp n_max) h1 w.val = feistelBucket (bWhp n_max) h1 u.val),
             u ≠ v ∧ ∃ salt : Fin (sMaxWhp c n_max),
               fpHash c U n_max (α₂, T₁, T₂) salt u =
                 fpHash c U n_max (α₂, T₁, T₂) salt v)} ≤
-      (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c := by
+      ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹ := by
   classical
   set L := slabScale n_max
   have hk_fp : IsKWiseIndependentHash (2 * sMaxWhp c n_max)
       (fun (T₂ : DoubleTabBotSeed (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
-        (p : Fin (sMaxWhp c n_max) × W_keys) =>
+        (p : Fin (sMaxWhp c n_max) × W_all) =>
         evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
           (bCharWhp n_max) (fpBitsWhp n_max) (sMaxWhp c n_max) (α₂, T₁, T₂) (p.1, p.2.val)) :=
     isKWiseIndependentHash_evalSalted_of_goodTop (sMaxWhp_le_pow_bChar hth)
       (Nat.min_le_right _ _) hgood
-  let Q_set : Finset W_keys := univ.filter fun u : W_keys => u.val ∈ W_ins
-  let W_of (u : W_keys) : Finset W_keys :=
-    univ.filter fun v : W_keys =>
-      feistelBucket (bWhp n_max) h1 v.val.val = feistelBucket (bWhp n_max) h1 u.val.val
+  let Q_set : Finset W_all := univ.filter fun u : W_all => u.val ∈ W_ins
+  let W_of (u : W_all) : Finset W_all :=
+    univ.filter fun v : W_all =>
+      v.val ∈ W_union ∧
+        feistelBucket (bWhp n_max) h1 v.val.val = feistelBucket (bWhp n_max) h1 u.val.val
   have hQ_card : #Q_set ≤ 3 * L ^ 18 := by
     rw [← Finset.card_map (Function.Embedding.subtype _)]
     refine (card_le_card fun u hu => ?_).trans hW_ins
@@ -871,36 +918,34 @@ private theorem toOuterMeasure_salt_coll_count_bot_le {c U n_max : ℕ}
       at hu
     obtain ⟨u', hu', rfl⟩ := hu
     exact hu'
-  have hw_cap : ∀ u ∈ Q_set, #(W_of u) ≤ 6 * L ^ 12 := fun u _ => by
+  have hw_cap : ∀ u ∈ Q_set, #(W_of u) ≤ 8 * L ^ 12 := fun u _ => by
     rw [← Finset.card_map (Function.Embedding.subtype _)]
     refine (card_le_card fun v hv => ?_).trans
       (hbkt ⟨_, feistelBucket_lt (bWhp n_max) h1 u.val.val⟩)
     simp only [W_of, mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply]
       at hv
     obtain ⟨v', hv', rfl⟩ := hv
-    exact mem_filter.mpr ⟨v'.property, hv'⟩
+    exact mem_filter.mpr hv'
   have hdens := hk_fp.dens_card_local_salt_colliding_ge_le Q_set W_of hw_cap
   rw [Fintype.card_fin] at hdens
-  have hAB : 2 ^ 3 * (#Q_set * (6 * L ^ 12) * sMaxWhp c n_max) ≤ 2 ^ fpBitsWhp n_max := by
+  have hAB : 2 ^ 3 * (#Q_set * (8 * L ^ 12) * sMaxWhp c n_max) ≤ 2 ^ fpBitsWhp n_max := by
     rw [two_pow_fpBitsWhp]
-    calc 2 ^ 3 * (#Q_set * (6 * L ^ 12) * sMaxWhp c n_max)
-        ≤ 2 ^ 3 * (3 * L ^ 18 * (6 * L ^ 12) * L ^ 2) := by
-          gcongr; exact sMaxWhp_le_scale_sq hth
-      _ = 144 * L ^ 32 := by ring
+    calc 2 ^ 3 * (#Q_set * (8 * L ^ 12) * sMaxWhp c n_max)
+        ≤ 2 ^ 3 * (3 * L ^ 18 * (8 * L ^ 12) * L ^ 2) := by
+          gcongr
+          exact sMaxWhp_le_scale_sq hth
+      _ = 192 * L ^ 32 := by ring
       _ ≤ L ^ 36 := const_mul_scale_pow_le hth (by norm_num) (by norm_num)
-  refine ((toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens).trans
-    (ofReal_div_pow_le_inv_two_pow (Nat.two_pow_pos _) hAB)).trans ?_
-  · simp only [mem_coe, mem_filter, mem_univ, true_and]
-    refine hT₂.trans ((card_le_card fun u hu => ?_).trans_eq
-      (card_map (Function.Embedding.subtype (· ∈ W_keys))))
-    obtain ⟨hu_ins, v, hv, hne_uv, s, hfp⟩ := mem_filter.mp hu
-    obtain ⟨hv_W, hfb_eq⟩ := mem_filter.mp hv
-    refine mem_map.mpr ⟨⟨u, hsub_ins hu_ins⟩, mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, hu_ins⟩,
-      ⟨v, hv_W⟩, mem_filter.mpr ⟨mem_univ _, hfb_eq⟩,
-      fun h => hne_uv (congrArg Subtype.val h), s, Fin.ext hfp⟩, rfl⟩
-  · have hn_pos : 0 < n_max := (whpThreshold_pos c).trans_le hth
-    simpa only [Nat.cast_one, one_mul] using
-      mul_inv_two_pow_sMaxWhp_le hth (K := 1) (Nat.mul_pos hn_pos hn_pos)
+  refine (toOuterMeasure_uniformOfFintype_le_of_dens_le _ _ (fun T₂ hT₂ => ?_) hdens).trans
+    (ofReal_div_pow_le_inv_two_pow (Nat.two_pow_pos _) hAB)
+  simp only [mem_coe, mem_filter, mem_univ, true_and]
+  refine hT₂.trans ((card_le_card fun u hu => ?_).trans_eq
+    (card_map (Function.Embedding.subtype (· ∈ W_all))))
+  obtain ⟨hu_ins, v, hv, hne_uv, s, hfp⟩ := mem_filter.mp hu
+  obtain ⟨hv_u, hfb_eq⟩ := mem_filter.mp hv
+  refine mem_map.mpr ⟨⟨u, hsub_u (hsub_ins hu_ins)⟩, mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _,
+    hu_ins⟩, ⟨v, hsub_u hv_u⟩, mem_filter.mpr ⟨mem_univ _, hv_u, hfb_eq⟩,
+    fun h => hne_uv (congrArg Subtype.val h), s, Fin.ext hfp⟩, rfl⟩
 
 /-- **Master per-operation bad-seed probability bound**:
 For every capacity `whpThreshold c ≤ n_max`, exponent `c : ℕ`, and admissible oblivious operation
@@ -923,7 +968,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
   set W_keys := Dictionary.dom s_start ∪ W_ins
   set W_quot := W_keys.image (keyQuotientFin (bWhp n_max))
   set L := slabScale n_max
-  set ε := (8 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c with hε
+  set ε := (16 : ℝ≥0∞)⁻¹ * ((n_max : ℝ≥0∞)⁻¹) ^ c with hε
   -- Window bookkeeping: the window starts in a reachable state and stays within capacity.
   obtain ⟨hv_pre, hv_suf⟩ := ((Dynamic.spec U V n_max).validHistory_append _ _ _).mp
     (by dsimp only [suf, windowSuffix]; rwa [List.take_append_drop] :
@@ -938,9 +983,7 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
   have hL_big : 6553600 ≤ L := (cEff_add_four_le_scaleWhp hth).1
   have hL18 : L ≤ L ^ 18 := Nat.le_self_pow (by norm_num) L
   have hlen_suf : suf.length ≤ 2 * L ^ 18 + 2 := length_windowSuffix_le U n_max ops
-  have hW_ins_3 : #W_ins ≤ 3 * L ^ 18 := by
-    have : #W_ins ≤ suf.length := card_opInsKeys_le suf
-    omega
+  have hW_ins_3 : #W_ins ≤ 3 * L ^ 18 := ((card_opInsKeys_le suf).trans hlen_suf).trans (by omega)
   have hW_ins_n : #W_ins ≤ n_max := hW_ins_3.trans
     ((const_mul_scale_pow_le hth (by norm_num) (by norm_num : 18 < 96)).trans
       (slabScale_pow96_le hth))
@@ -954,34 +997,27 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     · exact ⟨hW_ins_n, fun u hu => mem_image_of_mem _ (mem_union_right _ hu)⟩
     · exact ⟨hdom_seq s hs,
         fun u hu => mem_image_of_mem _ (dom_subset_union_opInsKeys _ _ s hs hu)⟩
-  have hSs_card : #Ss * (numBucketsWhp n_max * sMaxWhp c n_max) ≤ n_max * n_max := by
-    have h1 : #Ss ≤ 3 * L ^ 18 := by
-      have : #Ss ≤ #((stateSeq s_start suf).toFinset.image Dictionary.dom) + 1 :=
-        card_insert_le _ _
-      have : #((stateSeq s_start suf).toFinset.image Dictionary.dom) ≤ suf.length + 1 :=
-        card_image_le.trans ((List.toFinset_card_le _).trans_eq (length_stateSeq _ _))
-      omega
-    have h2 : #Ss * sMaxWhp c n_max ≤ n_max := by
-      calc #Ss * sMaxWhp c n_max ≤ 3 * L ^ 18 * L ^ 2 :=
-            Nat.mul_le_mul h1 (sMaxWhp_le_scale_sq hth)
-        _ = 3 * L ^ 20 := by ring
-        _ ≤ L ^ 96 := const_mul_scale_pow_le hth (by norm_num) (by norm_num)
-        _ ≤ n_max := slabScale_pow96_le hth
-    calc #Ss * (numBucketsWhp n_max * sMaxWhp c n_max)
-        = #Ss * sMaxWhp c n_max * numBucketsWhp n_max := by ring
-      _ ≤ n_max * n_max := Nat.mul_le_mul h2 (numBucketsWhp_le hth)
+  have hSs_card : #Ss * numBucketsWhp n_max ≤ 8 * n_max ^ 2 := by
+    have h1 : #Ss ≤ 3 * L ^ 18 :=
+      ((card_insert_le _ _).trans (Nat.add_le_add_right (card_image_le.trans
+        ((List.toFinset_card_le _).trans_eq (length_stateSeq _ _))) 1)).trans (by omega)
+    have h2 : #Ss ≤ n_max := h1.trans
+      ((const_mul_scale_pow_le hth (by norm_num) (by norm_num : 18 < 96)).trans
+        (slabScale_pow96_le hth))
+    have := Nat.mul_le_mul h2 (numBucketsWhp_le hn_pos)
+    nlinarith
   let G₁ (θ₁ : BktSeed c U n_max) : Prop :=
     ∀ S ∈ Ss, BalancedBuckets U n_max (bktHash c U n_max θ₁) S
   have hbkt_bad : (PMF.uniformOfFintype (BktSeed c U n_max)).toOuterMeasure
       {θ₁ | ¬ G₁ θ₁} ≤ (ε + ε) + (ε + ε) := by
-    refine toOuterMeasure_seed_le_of_goodTop hth (W := W_quot) (card_image_le.trans hW_keys_2n)
-      (fun θ₁ => ¬ G₁ θ₁) fun α T₁ hp => ?_
+    refine toOuterMeasure_seed_le_of_goodTop hth (W := W_quot)
+      ((card_image_le.trans hW_keys_2n).trans (by omega)) (fun θ₁ => ¬ G₁ θ₁) fun α T₁ hp => ?_
     calc _ ≤ ∑ S ∈ Ss, (PMF.uniformOfFintype _).toOuterMeasure
           {T₂ | ¬ BalancedBuckets U n_max (bktHash c U n_max (α, T₁, T₂)) S} :=
           (MeasureTheory.measure_mono fun T₂ hT₂ => by
             obtain ⟨S, hS, h⟩ := not_forall₂.mp hT₂
             exact Set.mem_biUnion hS h).trans (MeasureTheory.measure_biUnion_finset_le Ss _)
-      _ ≤ #Ss • (((numBucketsWhp n_max * sMaxWhp c n_max : ℕ) : ℝ≥0∞) *
+      _ ≤ #Ss • (((numBucketsWhp n_max : ℕ) : ℝ≥0∞) *
             ((2 : ℝ≥0∞) ^ (3 * sMaxWhp c n_max))⁻¹) :=
           sum_le_card_nsmul _ _ _ fun S hS => toOuterMeasure_not_balancedBuckets_bot_le hth
             W_quot hp S (hSs S hS).1 (hSs S hS).2
@@ -1000,20 +1036,26 @@ theorem toOuterMeasure_not_goodSeedOnWindow_le {c U V n_max : ℕ}
     have hbal_ins := hG₁ _ (mem_insert_self _ _)
     have hbkt_6L12 := card_union_bucket_le_of_balanced hth hdom_start hW_ins_n
       (hbal_seq _ (self_mem_stateSeq _ _)) hbal_ins
-    refine toOuterMeasure_seed_le_of_goodTop hth hW_keys_2n
+    refine toOuterMeasure_seed_le_of_goodTop hth (hW_keys_2n.trans (by omega))
       (fun θ₂ => ¬ GoodSeedOnWindow c U n_max ops (θ₁, θ₂)) fun α T₁ hp => ?_
     refine (MeasureTheory.measure_mono fun T₂ hT₂ => ?_).trans <|
       (MeasureTheory.measure_union_le _ _).trans <| add_le_add
         (toOuterMeasure_not_salt_inj_bot_le hth _ W_keys hbkt_6L12 hp)
-        (toOuterMeasure_salt_coll_count_bot_le hth _ W_ins W_keys subset_union_right
-          hW_ins_3 hbkt_6L12 hp)
+        ((toOuterMeasure_salt_coll_count_single_bot_le hth _ W_keys W_keys W_ins Subset.rfl
+          subset_union_right hW_ins_3 (fun b => (hbkt_6L12 b).trans
+            (Nat.mul_le_mul_right _ (by decide))) hp).trans (by
+            simpa only [Nat.cast_one, one_mul] using
+              mul_inv_two_pow_sMaxWhp_le hth (K := 1) (by nlinarith)))
     by_contra h
     simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, not_not] at h
     exact hT₂ ⟨fun u₁ hu₁ u₂ hu₂ heq => hp.1 hu₁ hu₂ (Fin.ext heq), hbal_seq, hbal_ins, h.1, h.2⟩
   refine (toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) G₁
-    (fun θ => ¬ GoodSeedOnWindow c U n_max ops θ) hbkt_bad hfp_cond).trans_eq ?_
+    (fun θ => ¬ GoodSeedOnWindow c U n_max ops θ) hbkt_bad hfp_cond).trans ?_
   rw [show ∀ x : ℝ≥0∞, x + x + (x + x) + (x + x + (x + x)) = 8 * x from fun x => by ring, hε,
-    ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
+    ← mul_assoc]
+  exact mul_le_of_le_one_left zero_le (by
+    rw [← div_eq_mul_inv, ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    norm_num)
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

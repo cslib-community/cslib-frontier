@@ -74,17 +74,10 @@ private theorem realizes_bufAllocMetaRt :
   all_goals
     rcases d with ⟨⟨rt, u⟩, ⟨cur, ch⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hu⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brMaxNodes] at hu ⊢
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
 
 /-- Allocate one missing child node `u := nodeAlloc` along `(cur, ch)`
 (`d = ((rt, (cur, ch)), r_nxt)`). -/
@@ -135,19 +128,16 @@ private theorem realizes_bufAllocNodeRt :
     subst hw_eq
     dsimp only [mkBufRt, brMaxNodes, brPowBChar, brBase, brHdrNA] at hcur hch hu_lt
     have hmt_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.1
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
     have hna32 : brHdrNA (mkBufRt c U V w n_max base ep) < 32 :=
       (rt_disj_le c U V w n_max base ep hep).hdrNA_lt
     have hidx_lt : cur * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
-      mul_add_lt_mul_bound hcur hch
+      child_idx_lt hcur hch
     simp only [hcs_r, hcr_r] at *
     first
     | exact henv.fits_hdr_addr hna32
-    | exact henv.fits_of_le_n_max (by dsimp [mkBufRt, brBase, brHdrNA, brPowBChar] at *; omega)
-    | exact rt_child_safe henv hep hidx_lt
+    | exact (rt_child_slot_safe henv hep (by dsimp only [mkBufRt, brPowBChar]; omega)).1
+    | exact (rt_child_slot_safe henv hep hidx_lt).2
+    | exact henv.fits_of_le_n_max (by dsimp [mkBufRt, brBase, brHdrNA] at *; omega)
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
     | (dsimp only [mkBufRt, brBase, brHdrNA, brMaxNodes] at *; omega)
 
@@ -283,27 +273,12 @@ private theorem realizes_bufEnsureStep :
   all_goals
     rcases d with ⟨rt, ⟨cur, r_cur⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hcur, hna_lt⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brMaxNodes] at hcur
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
-    have hch_lt : r_cur &&& (2 ^ bCharWhp n_max - 1) < 2 ^ bCharWhp n_max := by
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
-    have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
-        trieChildEntriesWhp c n_max := mul_add_lt_mul_bound hcur hch_lt
+    obtain ⟨hch_lt, hfit, hsafe⟩ := rt_child_step_safe henv hep hcur r_cur
+    simp only [hcs] at *
     first
-    | exact rt_child_safe henv hep hidx_lt
-    | (dsimp only [mkBufRt, brMaxNodes, brMaskBChar, brPowBChar, brBChar, brBase, brOffChild,
-         brGBits, brW] at hna_lt ⊢
-       simp only [hcs] at *
-       first
-       | exact henv.fits_of_le_n_max (hidx_lt.le.trans htc_n)
-       | exact ⟨⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩, hcur, hch_lt, hna_lt⟩)
+    | exact hsafe
+    | exact hfit
+    | exact ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hcur, hch_lt, hna_lt⟩
 
 /-- Parameter-free wrapper for `iterate bufEnsureStepProg`. -/
 def bufEnsureLoopGenProg :

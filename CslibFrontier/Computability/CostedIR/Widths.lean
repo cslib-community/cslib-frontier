@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.Core
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
 # CostedIR: result sizes, key comparators, the dictionary contract of maps
@@ -38,11 +37,13 @@ in follow-up work (#2205) therefore need one consistent comparator satisfying `L
 map, well-formed map values wherever they enter from outside, and interpretations that respect
 `MapEquiv`; its correctness is a statement up to `MapEquiv`, not an equality of lists.
 
-**Scope note.** `Expr.fits_eval_at` bounds the size of the evaluated result of an expression, as
-measured by `Ty.Fits`: the bit length of natural numbers, the entry counts and component sizes of
-lists and maps, and `S.words` on base sorts. It says nothing about machine registers, about sizes
-during an execution, or about memory. `Expr.costAt` is a declared annotation, not a running-time
-bound; compilation to `Cslib.WordRAM` is tracked in #2205.
+**Scope note.** `Expr.fits_eval_at` bounds the evaluated result as measured by `Ty.Fits`.
+Natural numbers use their bit length, base sorts use the supplied `S.words`, and lists and maps
+use the maximum of their components' widths and the bit length of their entry count. Only the
+entry-count contribution is logarithmic in the count. Since `RAM.bitLength 0 = 1`, an empty list
+or map requires width one. `MapWellFormed` separately checks capacity and key uniqueness.
+`Expr.costAt` is a declared annotation. Word-RAM compilation and its machine-level bounds
+are tracked in #2205.
 
 ## Main definitions
 
@@ -51,13 +52,17 @@ bound; compilation to `Cslib.WordRAM` is tracked in #2205.
 - `LawfulMapEq`, `LawfulMapOrd`: lawful key-equality tests and strict total-order comparators.
 - `MapWellFormed`, `MapEquiv`: well-formed association lists, and equality of all lookups.
 
+`Ty.fits_length` projects the natural-number width bound for the length of a list that fits.
+
 ## Main results
 
 - `LawfulMapOrd.nat`: the built-in comparator on `.nat` is lawful.
+- `mapLookup_append`, `LawfulMapOrd.lt_not_eq`, `mapLookup_eq_none_of_lt`,
+  `mapLookup_eq_none_of_gt`: append distribution and ordered-list lookup helpers.
 - `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, `MapEquiv.mSetVal`: the
   dictionary laws.
 - `Ty.fits_mono`, `Env.fits_mono`, `Env.fits_get`: monotonicity and projection of size bounds;
-  `Ty.fits_of_sublist`, `Ty.fits_length`, `Ty.fits_cons`, `Ty.fits_take_append`,
+  `Ty.fits_of_sublist`, `Ty.fits_cons`, `Ty.fits_take_append`,
   `Ty.fits_foldr_take`, `Ty.fits_mapLookup`, `Ty.fits_mSetVal`: closure of size bounds under
   list and map operations.
 - `Expr.fits_eval_at`: evaluating an expression in an environment that fits at `W`, under a
@@ -72,9 +77,10 @@ open Cslib
 
 /-! ## 1. Size Bounds on Values and Size-Honest Operations -/
 
-/-- Recursive size bound `W` on a value of type `t`: it bounds `S.words` on `.base`, the bit
-length on `.nat`, and the number of entries together with the sizes of the entries on `.list` and
-`.map` (whatever the capacity of the map type). -/
+/-- Recursive bit-width bound `W` on a value of type `t`: it bounds `S.words` on `.base`,
+`RAM.bitLength` on `.nat`, and `RAM.bitLength l.length` together with component bounds on `.list`
+and `.map` (whatever the capacity of the map type). An empty list or map fits exactly when
+`1 ≤ W`. -/
 @[expose] def Ty.Fits {B : Type} (S : SortInterp B) (W : ℕ) : (t : Ty B) → t.denote S → Prop
   | .base b, x => S.words b x ≤ W
   | .unit, _ => True
@@ -85,8 +91,8 @@ length on `.nat`, and the number of entries together with the sizes of the entri
   | .prod t u, x => t.Fits S W x.1 ∧ u.Fits S W x.2
   | .sum t _, .inl a => t.Fits S W a
   | .sum _ u, .inr b => u.Fits S W b
-  | .list t, l => l.length ≤ W ∧ ∀ x ∈ l, t.Fits S W x
-  | .map _ k v, l => l.length ≤ W ∧ ∀ p ∈ l, k.Fits S W p.1 ∧ v.Fits S W p.2
+  | .list t, l => RAM.bitLength l.length ≤ W ∧ ∀ x ∈ l, t.Fits S W x
+  | .map _ k v, l => RAM.bitLength l.length ≤ W ∧ ∀ p ∈ l, k.Fits S W p.1 ∧ v.Fits S W p.2
 
 /-- Size bound on an environment: every entry of `ρ` satisfies `Ty.Fits S W`. -/
 @[expose] def Env.Fits {B : Type} (S : SortInterp B) (W : ℕ) :
@@ -194,6 +200,14 @@ theorem mapLookup_cons (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
   rw [List.find?_cons]
   cases eqE.eval OI (.cons p.1 (.cons key .nil)) <;> rfl
 
+/-- `mapLookup` distributes over list append via `Option.or`. -/
+theorem mapLookup_append (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
+    (l₁ l₂ : List (k.denote S × v.denote S)) (key : k.denote S) :
+    mapLookup OI eqE (l₁ ++ l₂) key =
+      (mapLookup OI eqE l₁ key).or (mapLookup OI eqE l₂ key) := by
+  simp only [mapLookup, List.find?_append]
+  cases l₁.find? _ <;> rfl
+
 /-- A lookup succeeds exactly when some entry of the list has a matching key. -/
 theorem isSome_mapLookup (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
     (l : List (k.denote S × v.denote S)) (key : k.denote S) :
@@ -248,6 +262,35 @@ theorem mapLookup_congr (heq : LawfulMapEq OI eqE) {key key' : k.denote S}
     fun a => Bool.eq_iff_iff.2 ⟨fun ha => heq.eq_trans _ _ _ ha h,
       fun ha => heq.eq_trans _ _ _ ha ((heq.eq_symm _ _).trans h)⟩
   simp only [mapLookup, hp]
+
+/-- Strict order implies comparator non-equality under `LawfulMapOrd`. -/
+theorem LawfulMapOrd.lt_not_eq {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {x y : k.denote S} (hlt : ltE.eval OI (.cons x (.cons y .nil)) = true) :
+    eqE.eval OI (.cons x (.cons y .nil)) = false := by
+  by_contra h
+  have heq : eqE.eval OI (.cons x (.cons y .nil)) = true := Bool.eq_true_of_not_eq_false h
+  have hirr := hord.lt_irrefl y
+  rw [← hord.lt_congr_left x y y heq] at hirr
+  exact Bool.false_ne_true (hirr.symm.trans hlt)
+
+/-- If every key in `l` is strictly less than `key`, `mapLookup` returns `none`. -/
+theorem mapLookup_eq_none_of_lt {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {l : List (k.denote S × v.denote S)} {key : k.denote S}
+    (hlt : ∀ p ∈ l, ltE.eval OI (.cons p.1 (.cons key .nil)) = true) :
+    mapLookup OI eqE l key = none :=
+  Option.not_isSome_iff_eq_none.1 fun h => by
+    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
+    exact Bool.false_ne_true ((hord.lt_not_eq (hlt p hp)).symm.trans heq)
+
+/-- If `key` is strictly less than every key in `l`, `mapLookup` returns `none`. -/
+theorem mapLookup_eq_none_of_gt {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {l : List (k.denote S × v.denote S)} {key : k.denote S}
+    (hgt : ∀ p ∈ l, ltE.eval OI (.cons key (.cons p.1 .nil)) = true) :
+    mapLookup OI eqE l key = none :=
+  Option.not_isSome_iff_eq_none.1 fun h => by
+    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
+    exact Bool.false_ne_true
+      ((hord.lt_not_eq (hgt p hp)).symm.trans ((hord.eq_symm _ _).trans heq))
 
 /-- Removing the entries that match `key` does not change the lookup of a key that does not
 match `key`. -/
@@ -404,30 +447,36 @@ theorem Ty.fits_opt_iff {t : Ty B} {W : ℕ} {o : Option (t.denote S)} :
 /-- A sublist of a list that fits at `W` fits at `W`. -/
 theorem Ty.fits_of_sublist {t : Ty B} {W : ℕ} {l l' : List (t.denote S)} (h : l'.Sublist l)
     (hl : (Ty.list t).Fits S W l) : (Ty.list t).Fits S W l' :=
-  ⟨h.length_le.trans hl.1, fun x hx => hl.2 x (h.subset hx)⟩
+  ⟨(RAM.bitLength_mono h.length_le).trans hl.1, fun x hx => hl.2 x (h.subset hx)⟩
 
-/-- The number of entries of a list that fits at `W`, as a natural number, fits at `W + 1`. -/
+/-- The number of entries of a list that fits at `W`, as a natural number, fits at `W`. -/
 theorem Ty.fits_length {t : Ty B} {W : ℕ} {l : List (t.denote S)} (hl : (Ty.list t).Fits S W l) :
-    (Ty.nat).Fits S (W + 1) l.length :=
-  (RAM.bitLength_eq_max_size _).trans_le
-    (max_le ((Nat.size_le_self _).trans (hl.1.trans (Nat.le_succ W))) (Nat.le_add_left 1 W))
+    (Ty.nat).Fits S W l.length :=
+  hl.1
 
-/-- Putting an entry that fits at one bound in front of a list that fits at another gives a list
-that fits at the larger of the two bounds plus one, `max W₁ W₂ + 1`. -/
+/-- Cons fits at the maximum of the two input bounds and the bit length of the new list length. -/
 theorem Ty.fits_cons {t : Ty B} {W₁ W₂ : ℕ} {x : t.denote S} {l : List (t.denote S)}
     (hx : t.Fits S W₁ x) (hl : (Ty.list t).Fits S W₂ l) :
-    (Ty.list t).Fits S (max W₁ W₂ + 1) (x :: l) := by
-  refine ⟨Nat.succ_le_succ (hl.1.trans (le_max_right _ _)), fun y hy => ?_⟩
+    (Ty.list t).Fits S (max (max W₁ W₂) (RAM.bitLength (l.length + 1))) (x :: l) := by
+  refine ⟨by simpa only [List.length_cons] using le_max_right (max W₁ W₂) _, fun y hy => ?_⟩
   rcases List.mem_cons.1 hy with rfl | hy
   · exact Ty.fits_mono (by omega) _ _ hx
   · exact Ty.fits_mono (by omega) _ _ (hl.2 y hy)
 
-/-- The first `K` entries of the concatenation of two lists fit at the largest of the bounds of
-the two lists and `K`, that is at `max (max W₁ W₂) K`. -/
+private theorem Ty.fits_cons_succ {t : Ty B} {W₁ W₂ : ℕ} {x : t.denote S} {l : List (t.denote S)}
+    (hx : t.Fits S W₁ x) (hl : (Ty.list t).Fits S W₂ l) :
+    (Ty.list t).Fits S (max W₁ W₂ + 1) (x :: l) := by
+  have hlen := (RAM.bitLength_add_le l.length 1).trans (Nat.add_le_add_right hl.1 1)
+  exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons hx hl)
+
+/-- Taking the first `K` entries of a concatenation fits at the maximum of both input bounds
+and the bit length of the truncated length. -/
 theorem Ty.fits_take_append {t : Ty B} {W₁ W₂ : ℕ} (K : ℕ) {l₁ l₂ : List (t.denote S)}
     (h₁ : (Ty.list t).Fits S W₁ l₁) (h₂ : (Ty.list t).Fits S W₂ l₂) :
-    (Ty.list t).Fits S (max (max W₁ W₂) K) ((l₁ ++ l₂).take K) := by
-  refine ⟨(List.length_take_le _ _).trans (le_max_right _ _), fun y hy => ?_⟩
+    (Ty.list t).Fits S (max (max W₁ W₂) (RAM.bitLength (min K (l₁.length + l₂.length))))
+      ((l₁ ++ l₂).take K) := by
+  refine ⟨by simp only [List.length_take, List.length_append]; exact le_max_right _ _,
+    fun y hy => ?_⟩
   rcases List.mem_append.1 (List.mem_of_mem_take hy) with h | h
   · exact Ty.fits_mono (by omega) _ _ (h₁.2 y h)
   · exact Ty.fits_mono (by omega) _ _ (h₂.2 y h)
@@ -453,7 +502,7 @@ theorem Ty.fits_foldr_take {t u : Ty B} {W₁ W₂ D : ℕ} (K : ℕ) {l : List 
       exact hg x _ _ (Nat.le_add_right _ _)
         (Ty.fits_mono ((le_max_left W₁ W₂).trans (Nat.le_add_right _ _)) _ _
           (hl.2 x List.mem_cons_self))
-        (ih K ⟨(Nat.le_succ _).trans hl.1, fun y hy => hl.2 y (List.mem_cons_of_mem _ hy)⟩)
+        (ih K (Ty.fits_of_sublist (List.sublist_cons_self x l) hl))
 
 variable {k v : Ty B}
 
@@ -470,10 +519,11 @@ the map, the key and the value, plus one: `max W₁ (max W₂ W₃) + 1`. -/
 theorem Ty.fits_mSetVal {cap W₁ W₂ W₃ : ℕ} (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
     {l : List (k.denote S × v.denote S)} {key : k.denote S} {val : v.denote S}
     (hl : (Ty.map cap k v).Fits S W₁ l) (hk : k.Fits S W₂ key) (hv : v.Fits S W₃ val) :
-    (Ty.map cap k v).Fits S (max W₁ (max W₂ W₃) + 1) (mSetVal OI cap eqE l key val) :=
-  Ty.fits_of_sublist (t := .prod k v) (mSetVal_sublist_cons ..)
-    (Ty.fits_mono (by omega) (.list (.prod k v)) _ (Ty.fits_cons (t := .prod k v)
-      ⟨Ty.fits_mono (le_max_left W₂ W₃) _ _ hk, Ty.fits_mono (le_max_right W₂ W₃) _ _ hv⟩ hl))
+    (Ty.map cap k v).Fits S (max W₁ (max W₂ W₃) + 1) (mSetVal OI cap eqE l key val) := by
+  have hcons := Ty.fits_cons_succ (t := .prod k v) (x := (key, val))
+    ⟨Ty.fits_mono (le_max_left W₂ W₃) _ _ hk, Ty.fits_mono (le_max_right W₂ W₃) _ _ hv⟩ hl
+  rw [max_comm W₁ (max W₂ W₃)]
+  exact Ty.fits_of_sublist (t := .prod k v) (mSetVal_sublist_cons ..) hcons
 
 /-! ## 5. The Size of an Evaluated Expression (`Expr.fits_eval_at`) -/
 
@@ -487,7 +537,8 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
   -- `↓`: a map node is rewritten to `mapLookup` / `mSetVal` before `Expr.eval` unfolds it
   induction e generalizing W with
     simp only [Expr.costAt, mapSetOverhead, ↓Expr.eval_mGet, ↓Expr.eval_mSet, Expr.eval]
-  | unit | bool | nat | lt | eqN | not | and | none | anyB | nil | mEmpty => simp [Ty.Fits]
+  | unit | bool | nat | lt | eqN | not | and | none | anyB => simp [Ty.Fits]
+  | nil | mEmpty => simp [Ty.Fits]
   | var v => exact Ty.fits_mono (by omega) _ _ (Env.fits_get ρ v hρ)
   | fst a ih => exact Ty.fits_mono (by omega) _ _ (ih W ρ hρ).1
   | snd a ih => exact Ty.fits_mono (by omega) _ _ (ih W ρ hρ).2
@@ -518,20 +569,24 @@ theorem Expr.fits_eval_at {OI : OpsInterp S O} (hO : OI.SizeHonest)
     rcases h : e.eval OI ρ with x | y <;> dsimp only
     · exact Ty.fits_mono (by omega) _ _ (ihl _ _ ⟨h ▸ ihe W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩)
     · exact Ty.fits_mono (by omega) _ _ (ihr _ _ ⟨h ▸ ihe W ρ hρ, Env.fits_mono (by omega) ρ hρ⟩)
-  | cons x l ihx ihl => exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons (ihx W ρ hρ) (ihl W ρ hρ))
+  | cons x l ihx ihl =>
+    exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons_succ (ihx W ρ hρ) (ihl W ρ hρ))
   | take K n l _ ih =>
     exact Ty.fits_mono (by omega) _ _ (Ty.fits_of_sublist (List.take_sublist _ _) (ih W ρ hρ))
   | appendL K a b iha ihb =>
+    have hlen : RAM.bitLength (min K ((a.eval OI ρ).length + (b.eval OI ρ).length)) ≤ K + 1 :=
+      (RAM.bitLength_mono (Nat.min_le_left _ _)).trans (Nat.succ_le_succ (Nat.log_le_self 2 K))
     exact Ty.fits_mono (by omega) _ _ (Ty.fits_take_append K (iha W ρ hρ) (ihb W ρ hρ))
   | findB K l p ih _ =>
     exact Ty.fits_opt_iff.2 fun x hx => Ty.fits_mono (by omega) _ _
       ((ih W ρ hρ).2 x (List.mem_of_mem_take (List.mem_of_find?_eq_some hx)))
   | mapB K l f ihl ihf =>
     rw [List.map_eq_foldr]
-    refine Ty.fits_mono (by omega) _ _ (Ty.fits_foldr_take (u := .list _) (W₂ := 0)
-      (D := f.cost + 1) K (ihl W ρ hρ) ⟨Nat.zero_le _, nofun⟩ fun x A b hA hx h => ?_)
-    have := f.costAt_le_cost OI (.cons x ρ)
-    exact Ty.fits_mono (by omega) _ _ (Ty.fits_cons (ihf A _ ⟨hx, Env.fits_mono (by omega) ρ hρ⟩) h)
+    refine Ty.fits_mono (by omega) _ _ (Ty.fits_foldr_take (u := .list _) (W₂ := 1)
+      (D := f.cost + 1) K (ihl W ρ hρ) ⟨by simp, nofun⟩ fun x A b hA hx h => ?_)
+    have hcost := f.costAt_le_cost OI (.cons x ρ)
+    exact Ty.fits_mono (by omega) _ _
+      (Ty.fits_cons_succ (ihf A _ ⟨hx, Env.fits_mono (by omega) ρ hρ⟩) h)
   | foldrB K l z f ihl ihz ihf =>
     refine Ty.fits_mono (by omega) _ _ (Ty.fits_foldr_take (D := f.cost + 1) K (ihl W ρ hρ)
       (ihz W ρ hρ) fun x A b hA hx hb => ?_)
