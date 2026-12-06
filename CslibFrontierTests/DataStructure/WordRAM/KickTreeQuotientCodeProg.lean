@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg
 public import CslibFrontierTests.DataStructure.WordRAM.KickTreeQuotientCode
-import CslibFrontier.DataStructure.BallsToSlots.KickTree
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 import Mathlib.Tactic.Linarith
 
@@ -68,10 +67,6 @@ private theorem testN_lt_pow : testN < 2 ^ testW :=
   Nat.pow_lt_pow_right Nat.one_lt_two (by
     unfold testW
     omega)
-
-private theorem testU_eq_pow : testU = 2 ^ (bMinKick 0 + 2) := by
-  unfold testU testN kickThreshold
-  rw [Nat.pow_add, Nat.mul_comm]
 
 private theorem testU_lt_pow : testU < 2 ^ testW := by
   rw [testU_eq_pow]
@@ -358,62 +353,6 @@ private theorem test_witness :
     QuotientWitness testW 0 testU 2 testN 10 (mkQEnv 0 testU testW 2 testN 10) testState :=
   quotientWitness_of_seedPrefixRep le_rfl testN_lt_pow testN_le_testU testU_lt_pow.le
     test_fit32 test_seedRep
-
-private theorem testTheta_top_zero (idx : Fin 32)
-    (i : Fin (cTabKick 0 + 1)) (j : Fin (dTabKick 0)) (ch : Fin (2 ^ SuccinctWhp.bCharWhp testN)) :
-    (testTheta idx).top i j ch = ⟨0, Nat.two_pow_pos _⟩ :=
-  testTheta_eq ▸ testThetaMem_top_zero idx i j ch
-
-private theorem testTheta_bot_at_zero (idx : Fin 32) (j : Fin (dTabKick 0)) :
-    ((testTheta idx).bot j ⟨0, Nat.two_pow_pos _⟩).val = if j.val = 0 then 1 else 0 := by
-  rw [← testTheta_eq, testThetaMem_bot_eq]
-  have ⟨hb_ge, _, _⟩ := test_bChar_bounds
-  have hmod : 1 % 2 ^ SuccinctWhp.bCharWhp testN = 1 :=
-    Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))
-  dsimp only [testTheta]
-  by_cases hj : j.val = 0
-  · simp [hj, hmod]
-  · simp [hj]
-
-private theorem test_evalSalted_val (idx : Fin 32)
-    (p : Fin (2 ^ SuccinctWhp.bCharWhp testN) × Fin (2 ^ SuccinctWhp.w0Whp testU)) :
-    (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp testU) (SuccinctWhp.w0Whp testU)
-      (redBitsKick 0 testN) (cTabKick 0) (dTabKick 0) (SuccinctWhp.bCharWhp testN)
-      (SuccinctWhp.bCharWhp testN) (2 ^ SuccinctWhp.bCharWhp testN) (testTheta idx) p).val =
-      1 := by
-  set b := SuccinctWhp.bCharWhp testN
-  have h0symm : (Cslib.BitString.equivFin b).symm ⟨0, Nat.two_pow_pos b⟩ = 0 :=
-    (Cslib.BitString.equivFin b).symm_apply_eq.mpr
-      (Fin.ext (Cslib.BitString.val_equivFin_false b).symm)
-  have htup : ∀ cs, Cslib.Probability.simpleTabTuple (testTheta idx).top cs =
-      fun _ => ⟨0, Nat.two_pow_pos b⟩ := fun cs => by
-    funext j
-    unfold Cslib.Probability.simpleTabTuple Cslib.Probability.simpleTabEval
-    have hsum : (∑ i : Fin (cTabKick 0 + 1),
-        (Cslib.BitString.equivFin b).symm ((testTheta idx).top i j (cs i))) = 0 :=
-      Finset.sum_eq_zero fun i _ => by rw [testTheta_top_zero, h0symm]
-    rw [hsum]
-    exact Fin.ext (Cslib.BitString.val_equivFin_false b)
-  unfold BitPackedDoubleTabulation.evalSalted
-  rw [htup]
-  unfold Cslib.Probability.simpleTabEval
-  let j0 : Fin (dTabKick 0) := ⟨0, by decide⟩
-  have hsum : (∑ j : Fin (dTabKick 0),
-      (Cslib.BitString.equivFin b).symm ((testTheta idx).bot j ⟨0, Nat.two_pow_pos b⟩)) =
-      (Cslib.BitString.equivFin b).symm ((testTheta idx).bot j0 ⟨0, Nat.two_pow_pos b⟩) := by
-    refine Finset.sum_eq_single j0 (fun j _ hne => ?_) (fun h => (h (Finset.mem_univ _)).elim)
-    have hj0 : (testTheta idx).bot j ⟨0, Nat.two_pow_pos b⟩ = ⟨0, Nat.two_pow_pos b⟩ :=
-      Fin.ext (by rw [testTheta_bot_at_zero, ite_eq_right (fun hv => hne (Fin.ext hv))])
-    rw [hj0, h0symm]
-  rw [hsum, Equiv.apply_symm_apply, testTheta_bot_at_zero]
-  rfl
-
-private theorem test_evalSingleSeed (idx : Fin 32) (salt xWord sOut : ℕ) (hs : 1 ≤ sOut) :
-    evalSingleSeed 0 testU testN idx testTheta salt xWord sOut = 1 := by
-  unfold evalSingleSeed
-  dsimp only
-  rw [test_evalSalted_val, Nat.and_two_pow_sub_one_eq_mod]
-  exact Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))
 
 private theorem test_keyLe {u : ℕ} (hu : u < testU) :
     u ≤ (BitPackedDoubleTabulation.hpMaskM (mkQEnv 0 testU testW 2 testN 10).hp <<< 1) + 1 := by

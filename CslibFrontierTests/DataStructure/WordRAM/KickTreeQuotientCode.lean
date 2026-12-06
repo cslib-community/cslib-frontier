@@ -57,7 +57,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
   2 ^ SuccinctWhp.bWhp testN *
     (cubbiesPerFac testN + cubbySize testN * (1 + cubbySize testN))
 
-private theorem testU_eq_pow : testU = 2 ^ (bMinKick 0 + 2) := by
+/-- Concrete key-universe power identity `testU = 2 ^ (bMinKick 0 + 2)`. -/
+theorem testU_eq_pow : testU = 2 ^ (bMinKick 0 + 2) := by
   unfold testU testN kickThreshold
   rw [Nat.pow_add, Nat.mul_comm]
 
@@ -216,7 +217,8 @@ private theorem test_evalSalted_val (idx : Fin 32)
   rw [hsum, Equiv.apply_symm_apply, testTheta_bot_at_zero]
   rfl
 
-private theorem test_evalSingleSeed (idx : Fin 32) (salt xWord sOut : ℕ) (hs : 1 ≤ sOut) :
+/-- Every `evalSingleSeed` call on `testTheta` returns `1` whenever `1 ≤ sOut`. -/
+theorem test_evalSingleSeed (idx : Fin 32) (salt xWord sOut : ℕ) (hs : 1 ≤ sOut) :
     evalSingleSeed 0 testU testN idx testTheta salt xWord sOut = 1 := by
   unfold evalSingleSeed
   dsimp only

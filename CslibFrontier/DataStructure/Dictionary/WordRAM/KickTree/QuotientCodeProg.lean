@@ -54,8 +54,10 @@ auxiliary per-key hashes (`AuxKeyHashes`, `evalAuxKey`), `word_enc_structure` re
   `quotientEnv_of_seedPrefixRep`, `fits_encQEnv`: `QuotientWitness` / `QuotientEnv` construction
   from `SeedPrefixRep` and 30-word fit certificate for `encQEnv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizes_encodeKeyGen`,
-  `realizes_decodeKeyGen`, `realizes_evalAuxKeyGen`: uniform width-free (`¬ReadsWidth`, zero
-  auxiliary work) `Realizes .exact` certificates.
+  `realizes_decodeKeyGen`, `realizes_evalAuxKeyGen`, `clientState_encodeKeyGenProg`,
+  `clientState_decodeKeyGenProg`, `clientState_evalAuxKeyGenProg`: uniform width-free
+  (`¬ReadsWidth`, zero auxiliary work) `Realizes .exact` certificates and unconditional read-only
+  state preservation lemmas.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.encodeKeyProg_spec`, `decodeKeyProg_spec`,
   `evalAuxKeyProg_spec`, `memoryCost_encodeKeyProg`, `memoryCost_decodeKeyProg`,
   `memoryCost_evalAuxKeyProg`: read-only `Memory.FramedTriple` specifications (empty frame `∅`,
@@ -153,68 +155,6 @@ private theorem cubbyCapBits_le_two_mul_cubbyExp (k n_max : ℕ) :
     auxSub := evalSingleSeed c U n_max 24 θ 1 u.val (cubbyExp n_max)
     bTag := evalSingleSeed c U n_max 24 θ 2 u.val (bChunk n_max)
     z2Hash := evalSingleSeed c U n_max 24 θ 3 u.val (SuccinctWhp.bCharWhp n_max) }
-
-private theorem cubbiesPerFac_bounds_prog {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    0 < cubbiesPerFac n_max ∧
-    cubbiesPerFac n_max < 2 ^ (cubbyExp n_max + 1) ∧
-    cubbySize n_max ≤ 2 * cubbiesPerFac n_max := by
-  have hadd : SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max = Nat.log 2 n_max := by
-    have hpow := numFac_mul_scale_pow12_eq hth
-    unfold SuccinctWhp.numBucketsWhp slabScale at hpow
-    rw [← Nat.pow_mul, Nat.mul_comm _ 12, ← Nat.pow_add] at hpow
-    exact Nat.pow_right_injective (by decide : 1 < 2) hpow
-  have hF_sq : SuccinctWhp.numBucketsWhp n_max * (cubbySize n_max * cubbySize n_max) =
-      2 ^ Nat.log 2 n_max := by
-    unfold SuccinctWhp.numBucketsWhp cubbySize cubbyExp
-    rw [← Nat.pow_add, ← Nat.pow_add]
-    congr 1
-    omega
-  have hF_pos : 0 < SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-  have hn_lt : n_max < 2 * SuccinctWhp.numBucketsWhp n_max *
-      (cubbySize n_max * cubbySize n_max) := by
-    have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two n_max
-    rw [Nat.pow_succ, Nat.mul_comm, ← hF_sq, ← mul_assoc] at hlt
-    exact hlt
-  have hcf_ub : cubbiesPerFac n_max < 2 ^ (cubbyExp n_max + 1) := by
-    unfold cubbiesPerFac
-    dsimp only
-    have hdiv_lt : n_max / SuccinctWhp.numBucketsWhp n_max <
-        cubbySize n_max * (2 * cubbySize n_max) :=
-      (Nat.div_lt_iff_lt_mul hF_pos).mpr (by linarith)
-    have hcf_lt : (n_max / SuccinctWhp.numBucketsWhp n_max -
-        4 * (n_max / (SuccinctWhp.numBucketsWhp n_max * (8 * slabScale n_max ^ 2)))) /
-        cubbySize n_max < 2 * cubbySize n_max :=
-      Nat.div_lt_of_lt_mul ((Nat.sub_le _ _).trans_lt hdiv_lt)
-    calc _ < 2 * cubbySize n_max := hcf_lt
-      _ = 2 ^ (cubbyExp n_max + 1) := by
-        unfold cubbySize
-        rw [Nat.pow_succ, Nat.mul_comm]
-  let θ0 : KickSeedPrefix c n_max n_max 32 := extractSeedPrefix 0 c n_max 64 n_max 32 (fun _ => 0)
-  have hn_pos : 0 < n_max := lt_of_lt_of_le (Nat.two_pow_pos _) hth
-  have hcf_pos : 0 < cubbiesPerFac n_max :=
-    lt_of_le_of_lt (Nat.zero_le _) (valid_encodeKey hth θ0 ⟨0, hn_pos⟩).2.1
-  have huW_lt : (cubbySize n_max - 1) * 2 ^ SuccinctWhp.bWhp n_max < n_max := by
-    have h1 : (cubbySize n_max - 1) * 2 ^ SuccinctWhp.bWhp n_max <
-        2 ^ (cubbyExp n_max + SuccinctWhp.bWhp n_max) := by
-      unfold cubbySize
-      rw [Nat.pow_add]
-      exact Nat.mul_lt_mul_of_pos_right (Nat.sub_lt (Nat.two_pow_pos _) one_pos) (Nat.two_pow_pos _)
-    have hle : cubbyExp n_max + SuccinctWhp.bWhp n_max ≤ Nat.log 2 n_max := by
-      unfold cubbyExp
-      omega
-    exact h1.trans_le ((Nat.pow_le_pow_right two_pos hle).trans (Nat.pow_log_le_self 2 hn_pos.ne'))
-  have hvalW := (valid_encodeKey hth θ0 ⟨_, huW_lt⟩).2.2.1
-  have huCubW : (((cubbySize n_max - 1) * 2 ^ SuccinctWhp.bWhp n_max) >>>
-      SuccinctWhp.bWhp n_max) &&& (cubbySize n_max - 1) = cubbySize n_max - 1 := by
-    rw [Nat.shiftRight_eq_div_pow, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
-    exact Nat.and_self _
-  dsimp only [encodeKey] at hvalW
-  rw [huCubW, max_eq_right hcf_pos] at hvalW
-  have hmul_lt := Nat.lt_mul_div_succ (cubbySize n_max - 1) hcf_pos
-  have hq_le : (cubbySize n_max - 1) / cubbiesPerFac n_max + 1 ≤ 2 := by omega
-  have hlt2 := hmul_lt.trans_le (Nat.mul_le_mul_left _ hq_le)
-  have h2cf : cubbySize n_max ≤ 2 * cubbiesPerFac n_max := by omega
-  exact ⟨hcf_pos, hcf_ub, h2cf⟩
 
 /-- Named 14-word quotienting parameter record for parameter-free `Realizes .exact` compilation of
 `encodeKeyGenProg`, `decodeKeyGenProg`, and `evalAuxKeyGenProg`. -/
@@ -398,13 +338,21 @@ private theorem kickGeom_of_params {c U w n_max : ℕ}
   have h640 : 640 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max :=
     bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
-  have ⟨hcf_pos, hcf_lt, h2cf⟩ := cubbiesPerFac_bounds_prog hth
+  have hcf_lo := cubbiesPerFac_bounds hth
+  have hcf_lt := cubbiesPerFac_lt n_max
+  have hL2 : 2 ≤ slabScale n_max :=
+    (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (Dynamic.one_le_logLogFactor n_max))
+  have hpow6 : 2 ^ cubbyExp n_max = (slabScale n_max) ^ 6 := by
+    unfold cubbyExp slabScale
+    rw [← Nat.pow_mul, Nat.mul_comm]
+  have h2_6 : 64 ≤ (slabScale n_max) ^ 6 :=
+    (by decide : 64 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left hL2 6)
   refine ⟨hm_ge, hm_lt_w, hm_le_a, ha_le_w, max_eq_right (by omega), Dynamic.one_le_logLogFactor _,
-    h640, h4b, ?_, hcf_pos, hcf_lt, ?_⟩
+    h640, h4b, ?_, by omega, hcf_lt, ?_⟩
   · unfold SuccinctWhp.bWhp cubbyExp
     omega
-  · change cubbySize n_max ≤ 2 * cubbiesPerFac n_max
-    exact h2cf
+  · rw [hpow6]
+    omega
 
 private theorem fits_of_lt_pow64 {w c U k n_max base : ℕ} {qenv : QEnv} {s : Memory.State}
     (hw : QuotientWitness w c U k n_max base qenv s) {x : ℕ} (hx : x < 2 ^ 64) : Fits w x := by
@@ -1157,6 +1105,15 @@ def evalAuxKeyGenProg : QEnv × ℕ → Memory.Prog AuxKeyHashes
     let r3 ← BitPackedDoubleTabulation.evalGenProg (hp, ((sBase24, c3), uVal))
     pure ⟨r0 &&& qp.maskCap, r1 &&& qp.maskCub, r2 &&& qp.maskBChunk, r3⟩
 
+/-- `evalAuxKeyGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_evalAuxKeyGenProg (d : QEnv × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (evalAuxKeyGenProg d) = s := by
+  unfold evalAuxKeyGenProg
+  simp only [pure_bind]
+  repeat
+    rw [StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg]
+  rfl
+
 /-- Uniform width-free (`¬ReadsWidth`, zero auxiliary local work) `Realizes .exact` certificate for
 `evalAuxKeyGenProg` on 31 input words (`words 0..29` = `encQEnv`, `word 30` = key `uVal`) and
 4 output words (`encAuxKeyHashes`). -/
@@ -1206,6 +1163,18 @@ def encodeKeyGenProg : QEnv × ℕ → Memory.Prog EncodedKey
     let c21 ← pure 21
     let sPref ← nrIntraLoopGenProg ⟨qenv, pfx, c0, s1, c21⟩
     pure ⟨fac, cLocal, bWrap, sPref, quot⟩
+
+/-- `encodeKeyGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_encodeKeyGenProg (d : QEnv × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (encodeKeyGenProg d) = s := by
+  unfold encodeKeyGenProg
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind,
+    MultiLimbDoubleTabulation.clientState_evalMultiLimbGenProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_bind, clientState_nrIntraLoopGenProg]
+  rfl
 
 private theorem witness_qp_setup {w c U k n_max base : ℕ} {qenv : QEnv} {s : Memory.State}
     (hw : QuotientWitness w c U k n_max base qenv s) :
@@ -1264,18 +1233,7 @@ private theorem encodeKey_words_bounds {w c U k n_max base uVal fMask raw1 raw2 
   have hquot : ((uVal >>> qenv.qp.fBits) >>> qenv.qp.sixEll) >>> qenv.qp.sixEll <
       2 ^ fullQuotBits U n_max := by
     rw [hqp]
-    dsimp only [mkQuotientParams]
-    have ha_eq := bucketIndexBits_add_fullQuotBits hw.hnU
-    have hadd_m : SuccinctWhp.bWhp n_max + (cubbyExp n_max + cubbyExp n_max) =
-        bucketIndexBits n_max := by
-      have := g.hadd_m
-      unfold bucketIndexBits
-      omega
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
-      Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← Nat.pow_add, hadd_m]
-    have hu_a := lt_keyBits_of_le_maskM hw hu
-    rw [← ha_eq, Nat.pow_add] at hu_a
-    exact Nat.div_lt_of_lt_mul hu_a
+    exact quot_lt_fullQuotBits hw.hth (lt_keyBits_of_le_maskM hw hu)
   have hrMod : raw1 % qenv.qp.cPerFac < cubbiesPerFac n_max := by
     rw [hcper]
     exact Nat.mod_lt _ g.hcf_pos
@@ -1377,6 +1335,18 @@ def decodeKeyGenProg : QEnv × EncodedKey → Memory.Prog ℕ
     let fMask ← MultiLimbDoubleTabulation.evalMultiLimbGenProg
       ⟨hp, qp.sBase0, uRest, c0, c5, qp.fBits⟩
     pure ((ek.fac ^^^ fMask) ||| (uRest <<< qp.fBits))
+
+/-- `decodeKeyGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_decodeKeyGenProg (d : QEnv × EncodedKey) (s : Memory.State) :
+    (Memory.spec 0).clientState s (decodeKeyGenProg d) = s := by
+  unfold decodeKeyGenProg
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind, clientState_nrIntraLoopGenProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+    StateTransitionSpec.clientState_bind,
+    MultiLimbDoubleTabulation.clientState_evalMultiLimbGenProg]
+  rfl
 
 private theorem decodeKey_words_bounds {w c U k n_max base s1 raw2 raw1 fMask : ℕ}
     {qenv : QEnv} {ek : EncodedKey} {s : Memory.State}
@@ -1729,27 +1699,6 @@ private theorem evalSeed2_framedTriple {c U w k n_max base fac cLocal bWrap quot
     show base + headerWords + 2 * seedSpace c w n_max =
       base + headerWords + seedSpace c w n_max + seedSpace c w n_max by ring] using hft
 
-private theorem or_shiftLeft_eq_add_mul {lo hi h : ℕ} (hlo : lo < 2 ^ h) :
-    lo ||| (hi <<< h) = lo + 2 ^ h * hi := by
-  set x := lo + 2 ^ h * hi
-  have h1 : x &&& (2 ^ h - 1) = lo := by
-    dsimp only [x]
-    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mul_comm (2 ^ h) hi, Nat.add_mul_mod_self_right,
-      Nat.mod_eq_of_lt hlo]
-  have h2 : x >>> h = hi := by
-    dsimp only [x]
-    rw [Nat.shiftRight_eq_div_pow, Nat.mul_comm (2 ^ h) hi,
-      Nat.add_mul_div_right _ _ (Nat.two_pow_pos h), Nat.div_eq_of_lt hlo, Nat.zero_add]
-  rw [← h1, ← h2]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_or, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftLeft,
-    Nat.testBit_shiftRight]
-  by_cases hi_lt : i < h
-  · simp [hi_lt]
-  · have hge : h ≤ i := not_lt.mp hi_lt
-    simp [hi_lt, hge, Nat.add_sub_of_le hge]
-
 private def nrComposedPair (a' : ℕ) :
     (t : ℕ) → (Fin t → NRBlockFuncs a') →
       Equiv.Perm (Fin (2 ^ nrHalfLow a') × Fin (2 ^ nrHalfHigh a'))
@@ -1907,16 +1856,6 @@ private theorem nrIntra_block_framedTriple {c U w k n_max base pfx dir r : ℕ}
     (Memory.FramedTriple.call_eq hf1 subset_rfl
       (Memory.FramedTriple.call_eq hf2 subset_rfl hpure))).mono (by omega) fun _ _ h => h
 
-private theorem iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ) (n₁ n₂ : ℕ)
-    (a : σ) : iterate body d (n₁ + n₂) a = iterate body d n₁ a >>= iterate body d n₂ := by
-  induction n₁ generalizing a with
-  | zero =>
-    rw [Nat.zero_add]
-    exact (pure_bind a _).symm
-  | succ n₁ ih =>
-    rw [Nat.succ_add]
-    exact (congrArg (body (d, a) >>= ·) (funext ih)).trans (bind_assoc _ _ _).symm
-
 private theorem nrIntra_blocks_framedTriple {c U w k n_max base pfx dir : ℕ}
     {θ : KickSeedPrefix c U n_max 32} {s : Memory.State}
     (hw : QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s)
@@ -1997,7 +1936,7 @@ private theorem nrIntraLoop_framedTriple {c U w k n_max base pfx dir : ℕ}
     refine Memory.FramedTriple.pure ⟨?_, rfl⟩
     rw [mkQEnv_qp]
     dsimp only [mkQuotientParams]
-    rw [← hlow, or_shiftLeft_eq_add_mul pFinal.1.isLt]
+    rw [← hlow, Nat.or_shiftLeft_eq_add_mul pFinal.1.isLt]
     have hcomp_fin : (nrSplitEquiv (cubbyExp n_max)).symm pFinal =
         nrComposedEquiv (cubbyExp n_max) 7 blks sIn' := by
       rw [nrComposedEquiv_eq_permCongr, Equiv.permCongr_apply, Equiv.symm_symm]
