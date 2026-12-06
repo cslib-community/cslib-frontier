@@ -1386,7 +1386,7 @@ private theorem cubbyConc_loadF_and_bias {c n_max sCard loadF : ℕ}
       _ = L ^ 12 := by ring
   have hload_ub : loadF ≤ 3 * L ^ 12 := by omega
   refine ⟨hload_ub, ?_⟩
-  have h640 := mul_logLogFactor_le_bCharWhp hth
+  have h640 := bCharWhp_ge_mul_ell hth
   have hpow_b : 12 * L ^ 12 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
     calc 12 * L ^ 12 ≤ L ^ 8 * L ^ 12 :=
             Nat.mul_le_mul_right _ ((by omega : 12 ≤ L).trans (Nat.le_self_pow (by decide) L))

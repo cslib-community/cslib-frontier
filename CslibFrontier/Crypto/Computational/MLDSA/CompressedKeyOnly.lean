@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.Hint
 public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # ML-DSA compressed-verification key-only reduction

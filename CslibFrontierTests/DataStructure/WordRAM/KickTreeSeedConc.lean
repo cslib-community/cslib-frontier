@@ -191,7 +191,7 @@ theorem test_facLoad_and_cubbyLoad_concrete :
     dsimp only [u0, u1] at hv
     omega
   have hb_pos : 1 ≤ SuccinctWhp.bWhp testN := by
-    have h640 := mul_logLogFactor_le_bCharWhp (c := 0) (n_max := testN) le_rfl
+    have h640 := bCharWhp_ge_mul_ell (c := 0) (n_max := testN) le_rfl
     have hbm := le_bMinKick 0
     have hlogN : Nat.log 2 testN = bMinKick 0 := by
       unfold testN kickThreshold

@@ -154,6 +154,10 @@ appearing with nonzero coefficient in polynomials of `M`. -/
 noncomputable def monomialSpace (M : Finset (MvPolynomial V R)) : ℕ :=
   (monomials M).card
 
+/-- Distinct-monomial space equals the cardinality of `monomials M`. -/
+theorem monomialSpace_eq_card (M : Finset (MvPolynomial V R)) :
+    monomialSpace M = (monomials M).card := by rfl
+
 /-- The **total monomial space** of a configuration `M`: the sum of support sizes across the
 polynomials in `M`, counting monomials with multiplicity across distinct lines. -/
 @[expose] def totalMonomialSpace (M : Finset (MvPolynomial V R)) : ℕ :=
