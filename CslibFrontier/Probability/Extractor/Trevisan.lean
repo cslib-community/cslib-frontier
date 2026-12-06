@@ -10,16 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Reconstruction
 public import CslibFrontier.Foundations.Data.BitString.Binary
-public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Probability.Extractor.Basic
-public import CslibFrontier.Probability.HashFamily.Polynomial
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 import CslibFrontier.Foundations.Data.Code.Concatenation
+import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -579,22 +580,6 @@ private theorem inter_rrvWeakDesign_block (n m : ℕ) (hn : 1 ≤ n) (i j : Fin 
       ← List.getElem_eq_getD (h := u.isLt.trans_eq hrow_i.1.symm) (2 * n)] at hu
     rw [hu]
 
-private theorem countP_range_eq_card_filter_fin (n : ℕ) (p : ℕ → Bool) :
-    (List.range n).countP p = #(Finset.univ.filter fun u : Fin n => p u.val = true) := by
-  rw [List.countP_eq_length_filter]
-  have hcard : ((List.range n).filter p).length =
-      #(Finset.range n |>.filter fun k => p k = true) := by
-    rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-    congr 1
-    ext k
-    simp
-  rw [hcard]
-  exact Finset.card_bij (fun k hk => ⟨k, Finset.mem_range.mp (Finset.mem_filter.mp hk).1⟩)
-    (fun k hk => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hk).2⟩)
-    (fun _ _ _ _ h => congrArg Fin.val h)
-    (fun u hu => ⟨u.val, Finset.mem_filter.mpr
-      ⟨Finset.mem_range.mpr u.isLt, (Finset.mem_filter.mp hu).2⟩, rfl⟩)
-
 /-- Overlap cardinality of two blocks of `rrvWeakDesign` equals the column-match count in
 `rrvDesignRows`. -/
 private theorem card_overlap_rrvWeakDesign (n m : ℕ) (hn : 1 ≤ n) (i j : Fin m) :
@@ -605,7 +590,7 @@ private theorem card_overlap_rrvWeakDesign (n m : ℕ) (hn : 1 ≤ n) (i j : Fin
             (2 * n) := by
   rw [NisanWigderson.Design.card_overlap, inter_rrvWeakDesign_block,
     Finset.card_image_of_injective _ (rrvBlockElem_strictMono n m hn i).injective,
-    countP_range_eq_card_filter_fin]
+    List.countP_range_eq_card_filter]
   simp only [decide_eq_true_eq]
 
 /-- **RRV weak-design overlap sum bound** ([RazReingoldVadhan2002], [Vadhan2012]): for every block
