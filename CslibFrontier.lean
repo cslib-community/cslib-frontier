@@ -5531,6 +5531,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
+public import CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
 public import CslibFrontier.Foundations.Data.List.BalancedFold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
 public import CslibFrontier.GameTheory.UtilityGame.Basic
@@ -11194,6 +11195,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SpectralCut
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.DeterministicCall.Resource
 public import CslibFrontier.Crypto.Game.Statistical
+public import CslibFrontier.Logics.Propositional.Resolution.TimeSpaceTradeoff
 public import CslibFrontier.Computability.WordRAM.Realization.While
 public import CslibFrontier.Computability.PCP.Encoded.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Polynomial
