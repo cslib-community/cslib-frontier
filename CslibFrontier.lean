@@ -2210,6 +2210,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Encoding
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.OneQuery
 public import CslibFrontier.Computability.Complexity.Classes.PH.QBF
+public import CslibFrontier.Algorithms.WordRAM.PaturiPudlakZaneIsolation
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoefficientEvaluation
 public import CslibFrontier.DataStructure.StateTransition.EpochAmortized
