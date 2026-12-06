@@ -20,7 +20,7 @@ import Mathlib.Algebra.GroupWithZero.Units.Fintype
 # Bar-Ilan–Beaver Multi-Party Field Inversion and Secure Field Division
 
 This module formalizes an `MPC.Basic` field-inversion protocol step after the random-unit masking
-idea of Bar-Ilan and Beaver (PODC 1989, §3, Lemma 6 and its protocol; PDF page 5 in Beaver's copy),
+idea of [Bar-Ilan and Beaver][BarIlanBeaver1989] (§3, Lemma 6 and its protocol, PDF page 5),
 together with a consuming `MPC.Basic` secure field-division protocol built by composing inversion
 with shared multiplication:
 
@@ -73,14 +73,14 @@ with shared multiplication:
 
 ## Scope
 
-* Bar-Ilan and Beaver (PODC 1989, §3, Lemma 6 and its protocol; PDF page 5 in Beaver's copy) use
-  left masking in an arbitrary group and analyze communication and round complexity for secret
-  multiplication and random group-element generation. This module formalizes additive shares over
-  a commutative field and two ideal oracles in the passive static model; constant-round fault
-  tolerance, prefix-product protocols, and PPT efficiency certificates are out of scope.
-* The paper's §8.2 protocol for extending inversion through zero is different: here, on zero input
-  sum `∑ i, x_i = 0`, `invProtocol` opens `0` and every party outputs `0` (matching `(0 : F)⁻¹ = 0`
-  in Lean's `Field`), and for `m = 0` both sums are empty (`0`).
+* [Bar-Ilan and Beaver's group-inversion protocol][BarIlanBeaver1989] (§3, Lemma 6, PDF page 5)
+  uses left masking in an arbitrary group. The lemma bounds communication and rounds in terms of
+  secret multiplication and random group-element generation. This module formalizes additive
+  shares over a commutative field and two ideal oracles in the passive static model; constant-round
+  fault tolerance, prefix-product protocols, and PPT efficiency certificates are out of scope.
+* The paper treats private extended inversion separately in §8.2 (PDF page 8). When the input
+  sum `∑ i, x_i` is zero, `invProtocol` opens `0` and every party outputs `0`, matching
+  `(0 : F)⁻¹ = 0` in Lean. When `m = 0`, both sums are empty (`0`).
 * `invSchedule` consists of two oracle rounds (`.sampleMask` and `.sharedMul`) followed by an
   all-to-all broadcast phase; `allToAllSchedule` expands that phase to `m²` point-to-point rounds
   including self-pairs.
@@ -92,10 +92,9 @@ with shared multiplication:
 
 ## References
 
-* Judit Bar-Ilan and Donald Beaver, "Non-Cryptographic Fault-Tolerant Computing in a Constant
-  Number of Rounds of Interaction", Proceedings of the Eighth Annual ACM Symposium on Principles
-  of Distributed Computing (PODC 1989), pp. 201–209, DOI `10.1145/72981.72995` (§3, Lemma 6 and
-  its protocol; PDF page 5 in Beaver's copy).
+* [Judit Bar-Ilan and Donald Beaver, *Non-Cryptographic Fault-Tolerant Computing in a Constant
+  Number of Rounds of Interaction*][BarIlanBeaver1989], §3, Lemma 6 and its protocol.
+  PDF page numbers refer to Beaver's copy.
 -/
 
 public section
@@ -162,7 +161,7 @@ rounds including self-pairs). -/
 2. Query `.sharedMul` on `(x_i, r_i)` for additive shares `w_i` of `(∑ j, x_j) * r`.
 3. Run an all-to-all broadcast phase on `w_i`, reconstruct `u = ∑ j, w_j`, and output
    `u⁻¹ * r_i`. -/
-@[expose] def invProtocol (F : Type) [Field F] (m : ℕ) :
+def invProtocol (F : Type) [Field F] (m : ℕ) :
     Protocol m (invHybridSpec F m) (invSchedule F m)
       (fun _ => F) (fun _ => Unit) (fun _ => F) where
   sampleCoins _ := pure ()
