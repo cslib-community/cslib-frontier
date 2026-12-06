@@ -28,7 +28,9 @@ Resource-indexed concrete `Game.SuccWithin` bounds, query-count sharpness, batch
 lower bounds, and random-oracle inversion upper bounds built on
 `CslibFrontier.Crypto.Computational.DictionarySearch`. This module measures oracle calls only via
 `OracleComp.IsQueryBounded` / `WithinDictQueries`; no machine-time or constant-time bound is
-claimed.
+claimed. The `roDictInversionGame`, `succProbability_roDictInversionGame_le`, and
+`roDictInversionGame_succWithin` bounds are original/folklore query-bounded ROM statements not
+proved in `[BonehShoup2023]`, §§18.3.1.2–18.3.1.3.
 
 ## Main definitions
 
@@ -46,9 +48,9 @@ claimed.
   `Cslib.Crypto.not_withinDictQueries_dictionaryOracleInverter_of_lt`: exact `(D n).length` query
   budget and strict sharpness when `Y n` is nontrivial.
 * `Cslib.Crypto.succProbability_dictionaryOracleInversionGame_ge`,
-  `Cslib.Crypto.not_dictionaryOracleInversionGame_succWithin_lt`,
-  `Cslib.Crypto.not_dictionaryOracleInversionGame_withinDictQueries_lt`: concrete weak-secret
-  inversion lower bound `(μ n).toOuterMeasure {pw | pw ∈ D n}` and `Game.SuccWithin` refutations.
+  `Cslib.Crypto.not_dictionaryOracleInversionGame_succWithin_lt`: concrete weak-secret inversion
+  lower bound `(μ n).toOuterMeasure {pw | pw ∈ D n}` for `dictionaryOracleInverter` and conditional
+  `Game.SuccWithin` refutation over restricted caller-supplied `Within`.
 * `Cslib.Crypto.not_isQueryBounded_mapM_dictionaryPreimageSearch`: batch-search lower bound showing
   that `F₂.mapM` of separate preimage searches (`(18.1)`) requires `F₂.length * D.length` queries
   when `Y` is nontrivial, complementing `isQueryBounded_dictionaryBatchSearch` (`D.length`,
@@ -77,7 +79,10 @@ open scoped ENNReal NNReal
 section DeterministicOracle
 
 /-- Oracle-evaluated inversion game for weak-secret family `μ`, hash family `H`, derived input
-`input`, and deterministic oracle adversary `A`. -/
+`input`, and deterministic oracle adversary `A`. Because `H` is fixed outside `Game.SuccWithin`, any
+query-only or size-unbounded predicate `Within` (such as `WithinDictQueries` or runtime predicates
+without machine/program-size bounds as in `#5285`) collapses `Game.SuccWithin` unconditionally to
+`∀ n r, 1 ≤ ε n r` via a classical or hardwired `0`-query inverse of `H`. -/
 @[expose] noncomputable def dictionaryOracleInversionGame {P X Y : ℕ → Type}
     [∀ n, DecidableEq (Y n)]
     (μ : ∀ n, PMF (P n)) (H : ∀ n, X n → Y n) (input : ∀ n, P n → X n)
@@ -137,8 +142,12 @@ theorem succProbability_dictionaryOracleInversionGame_ge {P X Y : ℕ → Type}
   rw [← hfun] at hle
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
 
-/-- Any `Game.SuccWithin` bound on `dictionaryOracleInversionGame` admitting
-`dictionaryOracleInverter input D` at `(n, r)` cannot fall below `μ {pw | pw ∈ D n}`. -/
+/-- Conditional `Game.SuccWithin` refutation over a restricted caller-supplied class `Within`
+admitting `dictionaryOracleInverter input D` at `(n, r)`: no bound below `μ {pw | pw ∈ D n}`
+holds. Do not instantiate `Within` with a query-only or size-unbounded class (such as
+`WithinDictQueries` or `#5285`-unbounded time predicates), since fixing `H` outside
+`Game.SuccWithin` collapses `Game.SuccWithin` unconditionally to `∀ n r, 1 ≤ ε n r` via a
+classical/hardwired `0`-query inverse of `H`. -/
 theorem not_dictionaryOracleInversionGame_succWithin_lt {P X Y : ℕ → Type} {Resource : Type*}
     [∀ n, DecidableEq (Y n)] [∀ n, Inhabited (P n)]
     (μ : ∀ n, PMF (P n)) (H : ∀ n, X n → Y n) (input : ∀ n, P n → X n) (D : ∀ n, List (P n))
@@ -151,17 +160,6 @@ theorem not_dictionaryOracleInversionGame_succWithin_lt {P X Y : ℕ → Type} {
   have hle := (succProbability_dictionaryOracleInversionGame_ge μ H input D n).trans
     (hsucc n r (dictionaryOracleInverter input D) hw)
   exact absurd (hle.trans_lt hε) (lt_irrefl _)
-
-/-- Specialization to `WithinDictQueries`: for any query budget `q ≥ (D n).length`, no concrete
-`Game.SuccWithin` bound below `μ {pw | pw ∈ D n}` holds. -/
-theorem not_dictionaryOracleInversionGame_withinDictQueries_lt {P X Y : ℕ → Type}
-    [∀ n, DecidableEq (Y n)] [∀ n, Inhabited (P n)]
-    (μ : ∀ n, PMF (P n)) (H : ∀ n, X n → Y n) (input : ∀ n, P n → X n) (D : ∀ n, List (P n))
-    (ε : ℕ → ℕ → ℝ≥0) (n q : ℕ) (hq : (D n).length ≤ q)
-    (hε : ε n q < ((μ n).toOuterMeasure {pw | pw ∈ D n}).toNNReal) :
-    ¬ Game.SuccWithin (dictionaryOracleInversionGame μ H input) WithinDictQueries ε :=
-  not_dictionaryOracleInversionGame_succWithin_lt μ H input D WithinDictQueries ε n q
-    (withinDictQueries_dictionaryOracleInverter input D n q hq) hε
 
 private theorem dictionarySearch_nil_eq_pure {P X Y : Type}
     (input : P → X) (accept : Y → Bool) (y₀ : Y) :

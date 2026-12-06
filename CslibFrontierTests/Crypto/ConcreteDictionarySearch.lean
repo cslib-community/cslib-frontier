@@ -14,9 +14,10 @@ public import CslibFrontier.Crypto.Computational.DictionarySearch.Concrete
 
 End-to-end finite instantiations and regression checks for
 `CslibFrontier.Crypto.Computational.DictionarySearch.Concrete`: `|D|` query-budget tightness,
-3-entry batch lower bound (`6` separate queries vs `2` batch queries), weak-secret dictionary
-inversion refuting `1 / 4`, and `roDictInversionGame_succWithin` upper bound specializing to
-`2 * 8⁻¹ + 2 / 16 = 3 / 8` at `q = 1`.
+3-entry batch lower bound (`6` separate queries vs `2` batch queries), weak-secret explicit
+inverter lower bound (`≥ 1 / 2`) with restricted-`Within` refutation (`1 / 4`), and
+`roDictInversionGame_succWithin` upper bound specializing to `2 * 8⁻¹ + 2 / 16 = 3 / 8` at
+`q = 1`.
 -/
 
 public section
@@ -54,29 +55,43 @@ theorem dict_twoEntry_query_budget_and_batch :
     not_isQueryBounded_mapM_dictionaryPreimageSearch [false, true] (fun _ b => b)
       (fun _ => true) [(), (), ()] (by decide)⟩
 
-/-- Weak-secret dictionary attack with a 1-entry table `[false]` over uniform `Bool` refutes the
-concrete `WithinDictQueries` inversion bound `1 / 4`. -/
-theorem dict_bool_half_mass_breaks_quarter :
+/-- Weak-secret dictionary inversion check with 1-entry table `[false]` over uniform `Bool`:
+`dictionaryOracleInverter` achieves success probability at least `1 / 2`, and refutes
+`1 / 4` under the restricted `Within` predicate containing only that inverter. -/
+theorem dict_bool_inverter_half_mass_ge :
+    (1 / 2 : ℝ≥0) ≤
+      Game.succProbability
+        (dictionaryOracleInversionGame
+          (fun _ => PMF.uniformOfFintype Bool) (fun _ b => b)
+          (fun _ b => b)
+          (dictionaryOracleInverter (fun _ b => b) (fun _ => [false])) 0) ∧
     ¬ Game.SuccWithin
       (dictionaryOracleInversionGame
         (fun _ => PMF.uniformOfFintype Bool) (fun _ b => b)
         (fun _ b => b))
-      WithinDictQueries (fun _ _ => 1 / 4) := by
-  have hlt : (1 / 4 : ℝ≥0) <
+      (fun _ (_ : Unit) A =>
+        A = dictionaryOracleInverter (fun _ b => b) (fun _ => [false]))
+      (fun _ _ => 1 / 4) := by
+  have hmass :
       ((PMF.uniformOfFintype Bool).toOuterMeasure
-        {pw | pw ∈ ([false] : List Bool)}).toNNReal := by
-    have hmass :
+        {pw | pw ∈ ([false] : List Bool)}).toNNReal = 1 / 2 := by
+    have hval :
         (PMF.uniformOfFintype Bool).toOuterMeasure
           {pw | pw ∈ ([false] : List Bool)} =
         (2 : ℝ≥0∞)⁻¹ := by
       rw [PMF.toOuterMeasure_apply, tsum_fintype, Fintype.univ_bool]
       simp [PMF.uniformOfFintype_apply]
-    rw [hmass, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    rw [hval, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
     norm_num
-  exact not_dictionaryOracleInversionGame_withinDictQueries_lt
+  have hge := succProbability_dictionaryOracleInversionGame_ge
     (fun _ => PMF.uniformOfFintype Bool) (fun _ b => b)
-    (fun _ b => b) (fun _ => [false])
-    (fun _ _ => 1 / 4) 0 1 le_rfl hlt
+    (fun _ b => b) (fun _ => [false]) 0
+  rw [hmass] at hge
+  refine ⟨hge, not_dictionaryOracleInversionGame_succWithin_lt
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ b => b)
+    (fun _ b => b) (fun _ => [false]) _ (fun _ _ => 1 / 4) 0 () rfl ?_⟩
+  rw [hmass]
+  norm_num
 
 /-- Random-oracle inversion upper bound on `Fin 8 → Fin 16` over `WithinDictQueries`, specializing
 at `q = 1` to success probability at most `2 * 8⁻¹ + 2 / 16 = 3 / 8`. -/
