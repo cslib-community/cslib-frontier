@@ -85,8 +85,9 @@ strict-PPT co-CDH reductions and exact law equality are proved in
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`:
-  efficiency, correctness, and strong/existential equivalence for native word BLS.
+  `Cslib.Crypto.DecodablePairingGroupFamily.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.sufCmaGame_blsNativeROMScheme_eq_eufCmaGame`:
+  efficiency, correctness, and strong/existential equivalence for native word and `Forger` BLS.
 
 ## References
 
@@ -1249,6 +1250,31 @@ theorem blsNativeROMScheme_unique_of_canonical (d : P.G₀.Desc) (u : P.G₁.Car
   rw [← hσ₂, P.pairEncoded_encode, P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at hp₂
   rw [← hσ₁, ← hσ₂, P.blsTypedROMScheme_unique d u h σ₁ σ₂ hp₁ hp₂]
 
+private theorem blsNative_sufCma_worldRealize_eq_eufCma (n : ℕ) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)] (α : ZMod (P.G₀.order d))
+    (forger : ProbOracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d))
+      (List Bool × List Bool)) :
+    Interactive.World.eval (world (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
+      (worldRealize (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) forger
+        (fun verified msig pairs =>
+          verified && !@List.contains _ (@instBEqProd _ _ instBEqOfDecidableEq
+            instBEqOfDecidableEq) pairs msig)) =
+    Interactive.World.eval (world (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d α))
+      (worldRealize (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) forger
+        (fun verified ⟨msg, _⟩ pairs =>
+          verified && !@List.contains _ instBEqOfDecidableEq (pairs.map Prod.fst) msg)) :=
+  sufCma_worldRealize_eq_eufCma_of_unique
+    (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) (P.G₁.toFamily.encScalar d α)
+    (fun h sig => P.isElem₀ (d, sig) &&
+      decide (P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d (α • P.G₁.generator d)) =
+        P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d))))
+    (fun _ _ => rfl)
+    (fun m _ cache res _ hres => P.blsNativeROMScheme_sign_verifies n d α m cache res hres)
+    (fun h sig₁ sig₂ h₁ h₂ => by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂
+      exact P.blsNativeROMScheme_unique_of_canonical d (α • P.G₁.generator d) h sig₁ sig₂ h₁ h₂)
+    forger
+
 /-- **Strong = existential unforgeability for native BLS**: for every word forger, `wordSufCmaGame`
 and `wordEufCmaGame` coincide. -/
 theorem wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame (n : ℕ) (d : P.G₀.Desc)
@@ -1261,23 +1287,27 @@ theorem wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame (n : ℕ) (d : P.G�
   peel_binds keys
   supp_cases keys_mem [blsNativeROMScheme, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
     ⟨α, -, rfl⟩
-  change ZMod (P.G₀.order d) at α
   have hcontains := @List.contains_beq_congr (List Bool × List Bool)
     (@instBEqProd _ _ List.instBEq List.instBEq) _
     (@instBEqProd _ _ instBEqOfDecidableEq instBEqOfDecidableEq) _
   have hcontainsMsg := @List.contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
-  simpa only [hcontains, hcontainsMsg] using sufCma_worldRealize_eq_eufCma_of_unique
-    (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) (P.G₁.toFamily.encScalar d α)
-    (fun h sig => P.isElem₀ (d, sig) &&
-      decide (P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d (α • P.G₁.generator d)) =
-        P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d))))
-    (fun _ _ => rfl)
-    (fun m _ cache res _ hres => P.blsNativeROMScheme_sign_verifies n d α m cache res hres)
-    (fun h sig₁ sig₂ h₁ h₂ => by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂
-      exact P.blsNativeROMScheme_unique_of_canonical d (α • P.G₁.generator d) h sig₁ sig₂ h₁ h₂)
+  simpa only [hcontains, hcontainsMsg] using P.blsNative_sufCma_worldRealize_eq_eufCma n d α
     (routeWordProgram ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
       (forger (P.G₁.encode d (α • P.G₁.generator d))))
+
+/-- **Strong = existential unforgeability for native BLS `Forger` games**: for every native
+`Forger`, `sufCmaGame` and `eufCmaGame` coincide. -/
+theorem sufCmaGame_blsNativeROMScheme_eq_eufCmaGame (n : ℕ) (d : P.G₀.Desc)
+    [Fintype (P.G₀.Carrier d)]
+    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
+    sufCmaGame (P.blsNativeROMScheme n d) A = eufCmaGame (P.blsNativeROMScheme n d) A := by
+  rw [eufCmaGame_eq_worldGame]
+  unfold sufCmaGame
+  peel_binds keys s
+  supp_cases keys_mem [blsNativeROMScheme, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
+    ⟨α, -, rfl⟩
+  exact P.blsNative_sufCma_worldRealize_eq_eufCma n d α
+    (liftOracleForger (A.forge (P.G₁.encode d (α • P.G₁.generator d)) s))
 
 /-- **Native BLS SUF-CMA ↔ EUF-CMA**: strong unforgeability and existential unforgeability coincide
 in the random-oracle model. -/

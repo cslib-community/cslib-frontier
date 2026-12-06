@@ -592,7 +592,9 @@ theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
 
 /-! ### Bridging native word forgers to typed BLS and banked co-CDH -/
 
-private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- Lift a native word-level BLS `Forger` to a typed BLS `Forger` by encoding public keys and
+signing-oracle responses and decoding the candidate signature word via `P.decode₀`. -/
+@[expose] def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
     Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool) (P.G₀.Carrier d) where
   Coins := A.Coins
@@ -608,7 +610,8 @@ private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
               (P.G₀.Carrier d) (P.G₀.Carrier d)) (Sum.inr q)))
         (A.forge (P.G₁.encode d u) s)
 
-private theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- Decoding a native word-level BLS `Forger` preserves signing and random-oracle query caps. -/
+theorem callBounded_blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)} {Qs Qro : ℕ}
     (hA : A.CallBounded Qs Qro) : (blsDecodedForger P d A).CallBounded Qs Qro := by
   intro u s
@@ -670,12 +673,15 @@ private theorem interpret_handler_blsNative_eq_decoded (P : DecodablePairingGrou
       simp only [PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
       exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r.1 (r.2, state.2)
 
-private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
+/-- Quantitative native-to-typed EUF-CMA reduction for `blsNativeROMScheme`: replacing native
+`schnorrSigKeyGen` with ideal uniform keys and decoding via `blsDecodedForger` incurs at most
+`1 / 2 ^ n` additive key-sampling loss. -/
+theorem succProbability_eufCmaGame_blsNativeROMScheme_le
     (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
-    (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) A) : ℝ) ≤
-      (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d)
-        (blsDecodedForger P d A)) : ℝ) + (1 : ℝ) / 2 ^ n := by
+    Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) A) ≤
+      Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d)
+        (blsDecodedForger P d A)) + (1 : ℝ≥0) / 2 ^ n := by
   let idealScheme : Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
       (P.G₀.Carrier d) :=
     { P.blsNativeROMScheme n d with keyGen := P.G₁.toFamily.schnorrIdealKeyGen d }
@@ -725,14 +731,9 @@ private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
       exact hwin2 (by simp [List.contains_eq_mem, hdec, hpair, hfresh])
     · exact zero_le
     · exact zero_le
-  calc
-    (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) A) : ℝ)
-        ≤ (Game.succProbability (eufCmaGame idealScheme A) : ℝ) +
-            ((1 : ℝ≥0) / 2 ^ n : ℝ) := hadv
-    _ ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d)
-          (blsDecodedForger P d A)) : ℝ) + (1 : ℝ) / 2 ^ n := by
-        push_cast
-        exact add_le_add (mod_cast hideal_le) le_rfl
+  exact NNReal.coe_le_coe.mp (by
+    push_cast
+    exact hadv.trans (add_le_add (by exact_mod_cast hideal_le) le_rfl))
 
 private theorem blsBankLookupEntry_map_eq (q : ℕ) (key : List Bool)
     (tabW : List BLSBankEntry) (tabT : List (List Bool × ((Bool × ZMod q) × ℕ)))
@@ -1210,7 +1211,7 @@ theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
     exact_mod_cast dyadicSize_le (budget n)
   calc (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ)
       ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) A) : ℝ) +
-          1 / 2 ^ n := P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
+          1 / 2 ^ n := mod_cast P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
     _ ≤ 2.72 * (dyadicSize (budget n) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
