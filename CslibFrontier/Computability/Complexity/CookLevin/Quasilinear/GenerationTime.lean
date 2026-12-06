@@ -576,8 +576,8 @@ end
 for `k = 1`; see the module docstring for the differences). Let `H` be in nondeterministic time
 `O(t n)`, let `T = t n + n + 2`, and let `t n` be computable in unary from an instance whose
 encoding has length `n` within time and space `O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a
-map computable within time and space `O(T log ^ d T)` for some `d`, whose formulas have
-`O(T log³ T)` clauses and variables. -/
+map computable within time and space `O(T log ^ d T)` for some `d`, whose formulas have clauses of
+three literals, `O(T log³ T)` clauses and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) {e : ℕ}
     (ht : ComputableInO (fun a => t (enc a).length) enc encUnary
@@ -594,7 +594,7 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ Lis
       ∀ a : α,
         let T := t (enc a).length + (enc a).length + 2
         (a ∈ H ↔ f a ∈ ThreeSAT) ∧ (f a).length ≤ c * T * Nat.log 2 T ^ 3 ∧
-          ∀ d ∈ f a, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3 := by
+          (∀ d ∈ f a, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3) ∧ ∀ d ∈ f a, d.length = 3 := by
   obtain ⟨k, S, D, K, c, h⟩ := exists_formula_of_mem_NTIME hH
   have hMAXI (a : α) : (enc a).length ≤ (Layout.mk k S (timeBits K (numbers enc t a))).MAXI :=
     (h a).2.1.le.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
@@ -607,12 +607,13 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ Lis
   refine ⟨c, d, _, hd, fun a => ?_⟩
   obtain ⟨hsat, -, hl, hv⟩ := h a
   exact ⟨hsat.trans ⟨fun hs => ⟨fun d hd => (Layout.length_of_mem_formula _ _ _ hd).le, hs⟩,
-    And.right⟩, hl, hv⟩
+    And.right⟩, hl, hv, fun d hd => Layout.length_of_mem_formula _ _ _ hd⟩
 
 /-- **Nondeterministic linear time reduces to 3SAT in quasi-linear time**
 ([van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on multi-tape machines): a problem in
 nondeterministic time `O(n)` reduces to `ThreeSAT` by a map computable within time and space
-`O(n log ^ d n)` for some `d`, whose formulas have `O(n log³ n)` clauses and variables. -/
+`O(n log ^ d n)` for some `d`, whose formulas have clauses of three literals, `O(n log³ n)` clauses
+and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ List Bool}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc fun n => n) :
     ∃ (c d : ℕ) (f : α → CNF ℕ),
@@ -622,7 +623,7 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
       ∀ a : α,
         let n := (enc a).length + 2
         (a ∈ H ↔ f a ∈ ThreeSAT) ∧ (f a).length ≤ c * n * Nat.log 2 n ^ 3 ∧
-          ∀ d ∈ f a, ∀ l ∈ d, l.1 < c * n * Nat.log 2 n ^ 3 := by
+          (∀ d ∈ f a, ∀ l ∈ d, l.1 < c * n * Nat.log 2 n ^ 3) ∧ ∀ d ∈ f a, d.length = 3 := by
   have henc : ComputableInO (fun a => enc a) enc encBits (fun a => (enc a).length)
       fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
   have ht : ComputableInO (fun a => (enc a).length) enc encUnary
@@ -649,13 +650,13 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
     (fun a => (key _ d).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
     (fun a => (key _ d).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))), fun a => ?_⟩
   intro n
-  obtain ⟨hsat, hl, hv⟩ := h a
+  obtain ⟨hsat, hl, hv, hthree⟩ := h a
   have hc : c * ((enc a).length + (enc a).length + 2) *
       Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 3 ≤ c * 2 ^ 4 * n * Nat.log 2 n ^ 3 := by
     have := Nat.mul_le_mul_left c (key (enc a).length 3)
     refine (Nat.mul_assoc _ _ _).trans_le (this.trans (le_of_eq ?_))
     simp only [n]
     ring
-  exact ⟨hsat, hl.trans hc, fun d hd l hl' => (hv d hd l hl').trans_le hc⟩
+  exact ⟨hsat, hl.trans hc, fun d hd l hl' => (hv d hd l hl').trans_le hc, hthree⟩
 
 end Cslib.Complexity.CookLevin.Quasilinear
