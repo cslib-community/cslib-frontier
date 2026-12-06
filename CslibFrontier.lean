@@ -10873,6 +10873,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signatur
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.GateInterpolationSpace
 public import CslibFrontier.Computability.Distributed.ClockSync.ByzantineSync
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle.PolyTime
+public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Algorithms.Lean.CSP.WeightCost
