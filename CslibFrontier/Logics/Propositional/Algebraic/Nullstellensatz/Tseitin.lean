@@ -54,28 +54,14 @@ open Finset MvPolynomial
 variable {V E R : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
   {ends : E → Sym2 V} {χ : V → Bool} [CommRing R] [CharP R 2]
 
-/-- In characteristic `2`, **a Tseitin formula with odd total charge whose vertices have at most
-`k` edges other than self-loops has a Nullstellensatz refutation of degree `k`**: its clause
-polynomials add up to `1`. The Boolean axioms are not needed, and neither is connectivity. -/
-theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
-    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
-    NS.RefutableInDegree ((tseitinFormula ends χ).toBoolPolys R) k := by
-  -- the clauses, indexed by a vertex and an assignment of the wrong parity to its edges
-  let f : (Σ _ : V, Finset E) → MvPolynomial E R := fun p =>
-    (Clause.exclude (Multigraph.incidence ends p.1) fun i => decide (i ∈ p.2)).toBoolPoly R
-  let s : Finset (Σ _ : V, Finset E) := univ.sigma fun v =>
-    {A ∈ (Multigraph.incidence ends v).powerset |
-      parityOn (Multigraph.incidence ends v) (fun i => decide (i ∈ A)) ≠ χ v}
-  have hf : ∀ p ∈ s, f p ∈ (tseitinFormula ends χ).toBoolPolys R := fun p hp =>
-    List.mem_map.2 ⟨_, mem_tseitinFormula.2
-      ⟨p.1, List.mem_map.2 ⟨p.2, mem_toList.2 (mem_sigma.1 hp).2, rfl⟩⟩, rfl⟩
-  have hd : ∀ p ∈ s, (fun _ => (1 : MvPolynomial E R)) p ≠ 0 →
-      (f p).totalDegree + ((fun _ => (1 : MvPolynomial E R)) p).totalDegree ≤ k :=
-    fun p _ _ => by
-      rw [totalDegree_one, add_zero]
-      exact (Clause.totalDegree_toBoolPoly_le _).trans
-        ((Clause.length_exclude _ _).trans_le (hk p.1))
-  obtain ⟨P, hP, hPd⟩ := NS.exists_isProof_of_sum s f (fun _ => 1) hf hd
+/-- In characteristic `2`, the Boolean clause polynomials of a Tseitin formula with odd total
+charge sum to `1`. -/
+theorem sum_tseitin_toBoolPoly_eq_one (h : parityOn univ χ = true) :
+    ∑ p ∈ univ.sigma (fun v =>
+      {A ∈ (Multigraph.incidence ends v).powerset |
+        parityOn (Multigraph.incidence ends v) (fun i => decide (i ∈ A)) ≠ χ v}),
+      (Clause.exclude (Multigraph.incidence ends p.1) fun i => decide (i ∈ p.2)).toBoolPoly R =
+        1 := by
   -- the total charge is odd
   have hcharge : ∑ v, (if χ v then (1 : MvPolynomial E R) else 0) = 1 := by
     have hodd : #{v | χ v = true} % 2 = 1 := by simpa [parityOn] using h
@@ -91,9 +77,31 @@ theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
           CharTwo.two_nsmul]
     · intro v e
       by_cases he : (ends e).IsDiag <;> simp [he, Sym2.mem_toFinset]
-  refine ⟨P, hP.trans ?_, hPd⟩
-  simp only [mul_one, s, f]
   rw [sum_sigma, sum_congr rfl fun v _ => sum_toBoolPoly_exclude_parityOn_ne (R := R)
     (Multigraph.incidence ends v) (χ v), sum_add_distrib, hcharge, hhand, add_zero]
+
+/-- In characteristic `2`, **a Tseitin formula with odd total charge whose vertices have at most
+`k` edges other than self-loops has a Nullstellensatz refutation of degree `k`**: its clause
+polynomials add up to `1`. The Boolean axioms are not needed, and neither is connectivity. -/
+theorem ns_refutableInDegree_tseitinFormula_of_charP_two {k : ℕ}
+    (hk : ∀ v, #(Multigraph.incidence ends v) ≤ k) (h : parityOn univ χ = true) :
+    NS.RefutableInDegree ((tseitinFormula ends χ).toBoolPolys R) k := by
+  let f : (Σ _ : V, Finset E) → MvPolynomial E R := fun p =>
+    (Clause.exclude (Multigraph.incidence ends p.1) fun i => decide (i ∈ p.2)).toBoolPoly R
+  let s : Finset (Σ _ : V, Finset E) := univ.sigma fun v =>
+    {A ∈ (Multigraph.incidence ends v).powerset |
+      parityOn (Multigraph.incidence ends v) (fun i => decide (i ∈ A)) ≠ χ v}
+  have hf : ∀ p ∈ s, f p ∈ (tseitinFormula ends χ).toBoolPolys R := fun p hp =>
+    List.mem_map.2 ⟨_, mem_tseitinFormula.2
+      ⟨p.1, List.mem_map.2 ⟨p.2, mem_toList.2 (mem_sigma.1 hp).2, rfl⟩⟩, rfl⟩
+  have hd : ∀ p ∈ s, (fun _ => (1 : MvPolynomial E R)) p ≠ 0 →
+      (f p).totalDegree + ((fun _ => (1 : MvPolynomial E R)) p).totalDegree ≤ k :=
+    fun p _ _ => by
+      rw [totalDegree_one, add_zero]
+      exact (Clause.totalDegree_toBoolPoly_le _).trans
+        ((Clause.length_exclude _ _).trans_le (hk p.1))
+  obtain ⟨P, hP, hPd⟩ := NS.exists_isProof_of_sum s f (fun _ => 1) hf hd
+  refine ⟨P, hP.trans ?_, hPd⟩
+  simpa only [mul_one, s, f] using sum_tseitin_toBoolPoly_eq_one (R := R) (ends := ends) h
 
 end Cslib.Logic.PL.CNF
