@@ -1684,14 +1684,9 @@ def _advisory_import_all_targets(text: str) -> set[str] | None:
             return {imp.module for imp in header_imports if imp.is_all}
         except AmbiguousHeader:
             continue
-    # An unknown header can contain a real directive. Abstain if masked source cannot rule it out.
-    try:
-        _, syntax = masks(text)
-    except ValueError:
-        return None
-    if re.search(r"(?<![\w'.!?])import\s+all\s+", syntax):
-        return None
-    return set()
+    # Once header parsing is inconclusive, a comment-like substring in a quoted name
+    # cannot safely tell us whether a later directive is absent.
+    return None
 
 
 def find_import_all_targets(
@@ -1723,7 +1718,7 @@ def find_import_all_targets(
             "-E",
             (
                 r"(^|[^[:alnum:]_'!?])import"
-                r"([[:space:]]+all([[:space:]]|$|--|/-)|[[:space:]]*($|--|/-))"
+                r"([[:space:]]+all([[:space:]]|«|$|--|/-)|[[:space:]]*($|--|/-))"
                 if advisory else
                 r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+"
             ),

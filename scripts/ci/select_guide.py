@@ -318,7 +318,10 @@ def parse_header_details_text(
             raise AmbiguousHeader("missing module name after import")
         is_all = False
         if text.startswith("all", cur):
-            is_all = _at_token_boundary(text, cur + 3)
+            after_all = cur + 3
+            is_all = _at_token_boundary(text, after_all) or (
+                not resolve_module_paths and text.startswith("«", after_all)
+            )
             if not is_all and resolve_module_paths:
                 raise AmbiguousHeader("ambiguous 'all' prefix in import target")
             if is_all:

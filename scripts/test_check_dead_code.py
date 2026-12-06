@@ -841,6 +841,21 @@ class ImportAllTests(unittest.TestCase):
             [("pure_import", "CslibFrontier.Leaf"), ("private", "orphanProof")],
         )
 
+    def test_tracked_import_all_adjacent_to_quoted_module(self) -> None:
+        self.write("CslibFrontier/Leaf.lean",
+                   "module\npublic theorem leafProof : True := trivial\n")
+        middle = "CslibFrontier/DeadProofs.lean"
+        self.write(middle, "module\nimport CslibFrontier.Leaf\n"
+                   "public theorem publicProof : True := trivial\n")
+        self.write("CslibFrontierTests/Consumer.lean",
+                   "module\nimport all«CslibFrontier».DeadProofs\n"
+                   "public theorem fromLeaf : True := leafProof\n")
+        subprocess.check_call(["git", "init", "-q"], cwd=self.root)
+        subprocess.check_call(["git", "add", "."], cwd=self.root)
+        self.assertEqual(cdc.find_import_all_targets(self.root, advisory=True),
+                         {"CslibFrontier.DeadProofs"})
+        self.assertEqual(cdc.scan_tree(self.root, [middle], check_pure_imports=True), [])
+
     def test_inconclusive_import_all_header_suppresses_advisory_only(self) -> None:
         self.write("CslibFrontier/Leaf.lean",
                    "module\npublic theorem leafProof : True := trivial\n")
@@ -849,7 +864,7 @@ class ImportAllTests(unittest.TestCase):
                    "private theorem orphanProof : True := trivial\n"
                    "public theorem publicProof : True := trivial\n")
         self.write("Consumer.lean",
-                   "module\nimport «unresolved/path»\nimport all CslibFrontier.DeadProofs\n")
+                   "module\nimport «unresolved/path--» import all CslibFrontier.DeadProofs\n")
         self.assertIsNone(cdc.find_import_all_targets(self.root, advisory=True))
         self.assertEqual(
             [(f.kind, f.name) for f in cdc.scan_tree(
