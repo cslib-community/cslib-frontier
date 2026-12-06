@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Protocols.ProxySignature
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Game.Experiment
@@ -16,12 +17,13 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 
 /-!
-# Algebraic Games, Supplied-Fork Transfers, and Rogue-Signer Witness for Proxy Signatures
+# Algebraic Games, Pointwise Supplied-Fork Bounds, and Rogue-Signer Witness for Proxy Signatures
 
-Original algebraic `Game.SuccWithin` exercises, supplied-fork conditional transfers, and an exact
-probability-`1` rogue original-signer witness over the fixed-group two-Schnorr key-addition
-variant in `Cslib.Crypto.Protocols.ProxySignature` (inspired by Kim–Park–Won ICICS 1997 and
-Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside `Hw w pkP commitK`).
+Original algebraic `Game.SuccWithin` exercises, pointwise supplied-fork bounds to discrete-log
+secret recovery, and an exact probability-`1` rogue original-signer witness over the fixed-group
+two-Schnorr key-addition variant in `Cslib.Crypto.Protocols.ProxySignature` (inspired by
+Kim–Park–Won ICICS 1997 and Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside
+`Hw w pkP commitK`).
 
 ## Scope and relation to existing definitions and literature
 
@@ -33,24 +35,22 @@ Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside `Hw w pkP commitK`
   `Game.SuccWithin`, isolating the necessity of `Hw` key separation and warrant-equality checks.
 * **Local typed discrete-log game vs. `Cslib.Crypto.dlExperiment`
   (`CslibFrontier/Crypto/Computational/DiffieHellman/Finite.lean`) and
-  `PrimeOrderGroupFamily.discreteLogGame`:** `Cslib.Crypto.dlExperiment` draws a uniform exponent
-  over `ZMod q` and assumes a fixed valid generator without testing `g ≠ 0` inside the win event,
-  while `PrimeOrderGroupFamily.discreteLogGame` is the encoded uniform prime-order asymptotic game.
-  Here `dlogRecoveryGame` operates on typed elements of `(S n).G` under an arbitrary supplied
-  distribution `keyDist n` (supporting non-uniform or point distributions) and permits `(S n).g = 0`
-  in `Setup` while checking `(S n).g ≠ 0` inside the winning event.
+  `PrimeOrderGroupFamily.discreteLogGame`:** `Cslib.Crypto.dlExperiment` accepts an arbitrary base
+  element `g : G` (no generator premise), draws a uniform exponent over `ZMod q`, and runs
+  `dlChallenge q g A a` without testing `g ≠ 0` inside the win event, while
+  `PrimeOrderGroupFamily.discreteLogGame` is the encoded uniform prime-order asymptotic game. Here
+  `dlogRecoveryGame` applies `Game.withSetup (keyDist n)` (supporting non-uniform or point
+  distributions on `(S n).G`) to the same `dlChallenge (q n) (S n).g (B n)` step and checks
+  `(S n).g ≠ 0` inside the winning event, permitting `(S n).g = 0` in `Setup`.
 * **Supplied transcript pairs vs. rewinding (role of the public fork layer):** unlike
   `SigmaProtocol.ForkingReduction.exists_of_mem_support_fork`, which obtains forks by rewinding an
   oracle program, `delegationForkGame` and `proxySigForkGame` take adversary-supplied transcript
   pairs (`DelegationForkTranscript`, `ProxySigForkTranscript`), and `proxySigForkGame` takes an
-  arbitrary delegation generator `delGen`. The conditional transfers
-  `succWithin_suppliedDelegationFork_of_dlog` and `succWithin_suppliedProxySigFork_of_dlog` are
-  original fixed-group algebraic steps under `#4088` (with no current in-repo consumer); they
-  assume a resource-admission premise `hwithin` for the direct extractor and do **not** rewind a
-  forger or prove admissibility, time, or query bounds. Public `*_eq` equation lemmas unfold every
-  game wrapper directly to `Game.withSetup`, and `succProbability_delegationForkGame_le` /
-  `succProbability_proxySigForkGame_le` expose pointwise advantage bounds for probabilistic
-  rewinding callers (`p ∈ (0, 1)`).
+  arbitrary delegation generator `delGen`; neither rewinds a forger or proves admissibility, time,
+  or query bounds. Public `*_eq` equation lemmas unfold every game wrapper directly to
+  `Game.withSetup`, while `succProbability_delegationForkGame_le` and
+  `succProbability_proxySigForkGame_le` expose pointwise probability bounds against
+  `dlogRecoveryGame` for probabilistic rewinding callers (`p ∈ (0, 1)`).
 * **Full adaptive proxy unforgeability left open:** adaptive registration, designation, signing,
   freshness, warrant-scope enforcement, and ROM/time/query proofs for modified Triple Schnorr
   (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012),
@@ -104,10 +104,8 @@ Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside `Hw w pkP commitK`
   retained-warrant replay rejection under `verifyAuthorizedProxySig` (for consistent instances
   `inst.sig.warrant = inst.wIssued`) vs. exact `= 1` replay when the warrant check is dropped.
 * `Cslib.Crypto.Protocols.ProxySignature.succProbability_delegationForkGame_le`,
-  `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxySigForkGame_le`,
-  `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedDelegationFork_of_dlog`,
-  `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedProxySigFork_of_dlog`: pointwise
-  supplied-fork bounds and conditional transfers to `dlogRecoveryGame`.
+  `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxySigForkGame_le`: pointwise
+  supplied-fork probability bounds against `dlogRecoveryGame`.
 * `Cslib.Crypto.Protocols.ProxySignature.succProbability_origSignerRogue_eq_one`: exact
   probability-`1` acceptance witness showing original-signer `pkP`-cancellation without `skP`.
 
@@ -585,17 +583,17 @@ abbrev DlogRecoveryAdversary {q : ℕ → ℕ} [∀ n, NeZero (q n)] (S : ∀ n,
   ∀ n, (S n).G → ProbComp (ZMod (q n))
 
 /-- Local typed-group discrete-log secret-recovery game for `sk ← keyDist n`. Unlike
-`Cslib.Crypto.dlExperiment` (which draws uniformly over `ZMod q` and assumes a fixed valid
-generator without checking `g ≠ 0` inside the win event) and `PrimeOrderGroupFamily.discreteLogGame`
-(encoded uniform prime-order game), `dlogRecoveryGame` operates on typed elements of `(S n).G`,
-allows an arbitrary `keyDist n`, permits `(S n).g = 0` in `Setup`, and checks `(S n).g ≠ 0 ∧ sk' =
-sk`. -/
+`Cslib.Crypto.dlExperiment` (which draws uniformly over `ZMod q` and runs `dlChallenge` directly
+without checking `g ≠ 0`) and `PrimeOrderGroupFamily.discreteLogGame` (the encoded uniform
+prime-order game), `dlogRecoveryGame` applies `Game.withSetup (keyDist n)` (supporting arbitrary
+`keyDist n`) to the shared `dlChallenge (q n) (S n).g (B n)` step while gating the win event on
+`(S n).g ≠ 0`. -/
 @[expose] noncomputable def dlogRecoveryGame {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
     (B : DlogRecoveryAdversary S) (n : ℕ) : Game :=
   Game.withSetup (keyDist n) fun sk => do
-    let sk' ← B n (sk • (S n).g)
-    return decide ((S n).g ≠ 0 ∧ sk' = sk)
+    let ok ← dlChallenge (q n) (S n).g (B n) sk
+    return decide ((S n).g ≠ 0) && ok
 
 /-- Supplied-fork delegation adversary receiving `pkO` and outputting two explicit challenges and
 delegations in a `DelegationForkTranscript`. -/
@@ -655,34 +653,13 @@ theorem succProbability_delegationForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q 
   change ((ProbComp.eval (A n (skO • (S n).g))).map
       (fun tr => delegationForkWins (S n) (skO • (S n).g) tr)) true ≤
     ((ProbComp.eval (A n (skO • (S n).g))).map
-      (fun tr => decide ((S n).g ≠ 0 ∧
-        extractOriginalSk tr.c₁ tr.c₂ tr.del₁ tr.del₂ = skO))) true
+      (fun tr => decide ((S n).g ≠ 0) &&
+        decide (extractOriginalSk tr.c₁ tr.c₂ tr.del₁ tr.del₂ = skO))) true
   refine PMF.map_true_mono _ fun tr _ hwin => ?_
   rw [delegationForkWins, decide_eq_true_eq] at hwin
-  rw [decide_eq_true_eq]
+  rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
   obtain ⟨hg, hc, hk, h₁, h₂⟩ := hwin
   exact ⟨hg, extractOriginalSk_of_delegation_fork hg rfl hc hk h₁ h₂⟩
-
-/-- Conditional supplied-fork algebraic transfer to `dlogRecoveryGame`: given a discrete-log bound
-`hDlog` and a resource-admission premise `hwithin` for the direct extractor `delegationForkToDlog`,
-transfers `ε n (mapRes n r)` to `delegationForkGame` via `extractOriginalSk_of_delegation_fork`.
-The adversary supplies both accepting delegation transcripts and explicit challenges directly; this
-theorem does not rewind a forger or prove admissibility, time bounds, or oracle-query bounds. -/
-theorem succWithin_suppliedDelegationFork_of_dlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
-    (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
-    {ResFork ResDlog : Type*}
-    {WithinFork : ℕ → ResFork → DelegationForkAdversary S → Prop}
-    {WithinDlog : ℕ → ResDlog → DlogRecoveryAdversary S → Prop}
-    {ε : ℕ → ResDlog → ℝ≥0}
-    (hDlog : Game.SuccWithin (dlogRecoveryGame S keyDist) WithinDlog ε)
-    (mapRes : ℕ → ResFork → ResDlog)
-    (hwithin : ∀ n r A, WithinFork n r A → WithinDlog n (mapRes n r) (delegationForkToDlog S A)) :
-    Game.SuccWithin (delegationForkGame S keyDist) WithinFork
-      (fun n r => ε n (mapRes n r)) := by
-  have hred := Game.SuccWithin.of_reduction hDlog (delegationForkToDlog S) mapRes
-    (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ A _ => by
-      simpa only [one_mul, add_zero] using succProbability_delegationForkGame_le S keyDist A n
-  exact hred.mono fun _ _ => by simp
 
 /-- Supplied-fork proxy-signature adversary receiving `(pkO, pkP, del)` and outputting two explicit
 challenges and proxy-signature transcripts in a `ProxySigForkTranscript`. -/
@@ -764,38 +741,14 @@ theorem succProbability_proxySigForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q n)
   change ((ProbComp.eval (A n sup.pkO (skP • (S n).g) sup.del)).map
       (fun tr => proxySigForkWins (S n) sup.pkO (skP • (S n).g) sup.del tr)) true ≤
     ((ProbComp.eval (A n sup.pkO (skP • (S n).g) sup.del)).map
-      (fun tr => decide ((S n).g ≠ 0 ∧
-        extractProxySignerSk sup.del.respSigma tr.e₁ tr.e₂ tr.sig₁ tr.sig₂ = skP))) true
+      (fun tr => decide ((S n).g ≠ 0) &&
+        decide (extractProxySignerSk sup.del.respSigma tr.e₁ tr.e₂ tr.sig₁ tr.sig₂ =
+          skP))) true
   refine PMF.map_true_mono _ fun tr _ hwin => ?_
   rw [proxySigForkWins, decide_eq_true_eq] at hwin
-  rw [decide_eq_true_eq]
+  rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
   obtain ⟨hg, hdel, he, hdw, hdk, hw, hk, hr, h₁, h₂⟩ := hwin
   exact ⟨hg, (extractProxySk_of_sig_fork hg rfl hdel he hdw hdk hw hk hr h₁ h₂).2⟩
-
-/-- Conditional supplied-fork algebraic transfer to `dlogRecoveryGame`: given a discrete-log bound
-`hDlog` and a resource-admission premise `hwithin` for the direct extractor `sigForkToDlog`,
-transfers `ε n (mapRes n r)` to `proxySigForkGame` via `extractProxySk_of_sig_fork`. The adversary
-supplies both accepting proxy-signature transcripts and explicit challenges directly (receiving a
-delegation from an arbitrary supplied `delGen`); this theorem does not rewind a forger or prove
-admissibility, time bounds, or oracle-query bounds. -/
-theorem succWithin_suppliedProxySigFork_of_dlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
-    (S : ∀ n, Setup (q n))
-    (delGen : ∀ n, (S n).G → ProbComp (SuppliedDelegation (S n)))
-    (keyDist : ∀ n, PMF (ZMod (q n)))
-    {ResFork ResDlog : Type*}
-    {WithinFork : ℕ → ResFork → ProxySigForkAdversary S → Prop}
-    {WithinDlog : ℕ → ResDlog → DlogRecoveryAdversary S → Prop}
-    {ε : ℕ → ResDlog → ℝ≥0}
-    (hDlog : Game.SuccWithin (dlogRecoveryGame S keyDist) WithinDlog ε)
-    (mapRes : ℕ → ResFork → ResDlog)
-    (hwithin : ∀ n r A, WithinFork n r A → WithinDlog n (mapRes n r) (sigForkToDlog S delGen A)) :
-    Game.SuccWithin (proxySigForkGame S delGen keyDist) WithinFork
-      (fun n r => ε n (mapRes n r)) := by
-  have hred := Game.SuccWithin.of_reduction hDlog (sigForkToDlog S delGen) mapRes
-    (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ A _ => by
-      simpa only [one_mul, add_zero] using
-        succProbability_proxySigForkGame_le S delGen keyDist A n
-  exact hred.mono fun _ _ => by simp
 
 /-! ### Original-signer rogue `pkP`-cancellation witness (`proxyAcceptGame`) -/
 
