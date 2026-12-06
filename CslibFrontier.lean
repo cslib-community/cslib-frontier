@@ -880,6 +880,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.AndOr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
 public import CslibFrontier.Tactic.SuppCases.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
+public import CslibFrontier.Computability.BranchingProgram.PermutationIndependentSet
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ClippedTail
 public import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
@@ -1695,6 +1696,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.ManyToOne
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Correction
 public import CslibFrontier.Probability.HypothesisSelection.Likelihood
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
+public import CslibFrontier.Computability.MCSP.ReadOnceBranchingProgram
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Subdivision
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
@@ -9760,6 +9762,7 @@ public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Computability.Distributed.ABD.Impossibility
 public import CslibFrontier.Languages.Electrical.NetlistInstability
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceWrites
+public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Equation
 public import CslibFrontier.Probability.PMF.Filter

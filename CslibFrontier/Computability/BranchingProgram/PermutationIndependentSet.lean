@@ -1,0 +1,508 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Olivia Daniels
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
+public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Tactic.Ring
+
+/-!
+# Read-once nondeterministic branching programs for bipartite permutation independent set
+
+An input to the problem with parameter `n` is a set of conflict edges between pairs in
+`[n] × [n]`, given as one bit for each of the `n ^ 4` potential edges
+(`Cslib.Complexity.BipartiteEdge`). Every syntactically read-once nondeterministic branching
+program deciding Bipartite Permutation Independent Set on these bits has `n ! ≤ 2 * size`
+[Glinskih, Theorem 18][Glinskih2024], so its size is `2 ^ Ω(n log n)`.
+
+The proof passes to the complement, the bipartite permutation clique problem
+[Glinskih, Lemma 17][Glinskih2024], and counts bottlenecks
+[Glinskih, proof of Theorem 18][Glinskih2024]. For permutations `σ`, `τ` the clique graph of
+`(σ, τ)` is accepted along a route. Cut the route at the first contact at which the edges tested
+positively touch every vertex of the clique. Two cliques cut at the same node and edge can be
+recombined into an accepted graph with exactly `n ^ 2` edges, which is again a clique, and this
+forces `σ` or `τ` to agree. So each node and edge serve at most `2 * n !` of the `(n !) ^ 2` pairs.
+
+## Main definitions
+
+* `Cslib.Complexity.BipartiteEdge`: a potential conflict edge with parameter `n`.
+* `Cslib.Complexity.BipartitePermutationGraph.ofIndicator`: the graph marked by one bit for each
+  potential edge.
+
+## Main results
+
+* `Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_clique`: the lower
+  bound for bipartite permutation clique.
+* `Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_independentSet`:
+  the lower bound for bipartite permutation independent set.
+
+## References
+
+* [L. Glinskih, *Circuits and branching programs in meta-complexity*, Chapter 3][Glinskih2024]
+-/
+
+public section
+
+namespace Cslib.Complexity
+
+/-- A potential conflict edge `((j, k), (j', k'))` of a bipartite permutation graph with parameter
+`n`: it forbids `π₁ j = k` together with `π₂ j' = k'`. -/
+abbrev BipartiteEdge (n : ℕ) : Type := (Fin n × Fin n) × (Fin n × Fin n)
+
+namespace BipartitePermutationGraph
+
+variable {n : ℕ}
+
+/-- The graph with parameter `n` whose edges are those marked by `E`. -/
+@[expose] def ofIndicator (E : BipartiteEdge n → Bool) : BipartitePermutationGraph :=
+  (n, ((((List.finRange n).product (List.finRange n)).product
+      ((List.finRange n).product (List.finRange n))).filter E).map
+    fun ((j, k), (j', k')) => ((j.val, k.val), (j'.val, k'.val)))
+
+private theorem mem_ofIndicator_snd {E : BipartiteEdge n → Bool}
+    {x : (ℕ × ℕ) × (ℕ × ℕ)} :
+    x ∈ (ofIndicator E).2 ↔
+      ∃ j k j' k' : Fin n, E ((j, k), (j', k')) = true ∧
+        ((j.val, k.val), (j'.val, k'.val)) = x := by
+  simp [ofIndicator]
+
+/-- The edge `((j, k), (j', k'))` is in the graph marked by `E` exactly when `E` marks it. -/
+theorem mem_ofIndicator_snd_iff (E : BipartiteEdge n → Bool) (j k j' k' : Fin n) :
+    ((j.val, k.val), (j'.val, k'.val)) ∈ (ofIndicator E).2 ↔ E ((j, k), (j', k')) = true := by
+  rw [mem_ofIndicator_snd]
+  refine ⟨?_, fun h => ⟨j, k, j', k', h, rfl⟩⟩
+  rintro ⟨a, b, c, d, h, he⟩
+  simp only [Prod.mk.injEq, Fin.val_inj] at he
+  obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := he
+  exact h
+
+/-- The graph marked by `E` is a yes-instance of Bipartite Permutation Independent Set when some
+pair of permutations avoids all marked edges. -/
+theorem ofIndicator_mem_independentSet_iff (E : BipartiteEdge n → Bool) :
+    ofIndicator E ∈ BipartitePermutationIndependentSet ↔
+      ∃ π₁ π₂ : Equiv.Perm (Fin n), ∀ j k j' k' : Fin n, E ((j, k), (j', k')) = true →
+        ¬ (π₁ j = k ∧ π₂ j' = k') := by
+  change (∃ π₁ π₂ : Equiv.Perm (Fin n), (ofIndicator E).Satisfies π₁ π₂) ↔ _
+  refine exists_congr fun π₁ => exists_congr fun π₂ =>
+    ⟨fun h j k j' k' he ⟨h₁, h₂⟩ => ?_, fun h => ?_⟩
+  · exact h _ _ _ _ ((mem_ofIndicator_snd_iff E j k j' k').2 he) j.isLt k.isLt j'.isLt k'.isLt
+      h₁ h₂
+  · intro u₁ u₂ v₁ v₂ hx hu₁ hu₂ hv₁ hv₂ h₁ h₂
+    obtain ⟨a, b, c, d, he, hx⟩ := mem_ofIndicator_snd.1 hx
+    simp only [Prod.mk.injEq] at hx
+    obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := hx
+    exact h a b c d he ⟨h₁, h₂⟩
+
+end BipartitePermutationGraph
+
+end Cslib.Complexity
+
+namespace Cslib.BranchingPrograms.NBP
+
+open Cslib.Complexity
+
+variable {n k : ℕ}
+
+/-- The edges of the clique of `(σ, τ)`: all edges between the pairs `(j, σ j)` and the pairs
+`(j', τ j')`. -/
+private def cliqueEdges (σ τ : Equiv.Perm (Fin n)) : Finset (BipartiteEdge n) :=
+  Finset.univ.filter fun e => e.1.2 = σ e.1.1 ∧ e.2.2 = τ e.2.1
+
+private theorem mem_cliqueEdges {σ τ : Equiv.Perm (Fin n)} {e : BipartiteEdge n} :
+    e ∈ cliqueEdges σ τ ↔ e.1.2 = σ e.1.1 ∧ e.2.2 = τ e.2.1 := by
+  simp [cliqueEdges]
+
+private theorem card_cliqueEdges (σ τ : Equiv.Perm (Fin n)) :
+    (cliqueEdges σ τ).card = n ^ 2 := by
+  have h : cliqueEdges σ τ = (Finset.univ : Finset (Fin n × Fin n)).image
+      (fun p => ((p.1, σ p.1), (p.2, τ p.2))) := by
+    ext ⟨⟨a, b⟩, ⟨c, d⟩⟩
+    simp only [mem_cliqueEdges, Finset.mem_image, Finset.mem_univ, true_and, Prod.exists,
+      Prod.mk.injEq]
+    constructor
+    · rintro ⟨h₁, h₂⟩
+      exact ⟨a, c, ⟨rfl, h₁.symm⟩, rfl, h₂.symm⟩
+    · rintro ⟨x, y, ⟨rfl, h₁⟩, rfl, h₂⟩
+      exact ⟨h₁.symm, h₂.symm⟩
+  rw [h, Finset.card_image_of_injective, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
+    sq]
+  intro p q hpq
+  simp only [Prod.mk.injEq] at hpq
+  exact Prod.ext hpq.1.1 hpq.2.1
+
+/-- A set of edges contains a clique. -/
+private def HasClique (H : Finset (BipartiteEdge n)) : Prop :=
+  ∃ σ τ : Equiv.Perm (Fin n), cliqueEdges σ τ ⊆ H
+
+private theorem HasClique.sq_le_card {H : Finset (BipartiteEdge n)} (h : HasClique H) :
+    n ^ 2 ≤ H.card := by
+  obtain ⟨σ, τ, h⟩ := h
+  simpa [card_cliqueEdges] using Finset.card_le_card h
+
+private theorem HasClique.eq_cliqueEdges {H : Finset (BipartiteEdge n)} (h : HasClique H)
+    (hc : H.card ≤ n ^ 2) : ∃ σ τ : Equiv.Perm (Fin n), H = cliqueEdges σ τ := by
+  obtain ⟨σ, τ, h⟩ := h
+  exact ⟨σ, τ, (Finset.eq_of_subset_of_card_le h (by rwa [card_cliqueEdges])).symm⟩
+
+/-- The program decides bipartite permutation clique, stated with edge sets. -/
+private def DecidesClique (P : NBP (BipartiteEdge n) Bool k) : Prop :=
+  ∀ H : Finset (BipartiteEdge n), P.Accepts (fun e => decide (e ∈ H)) ↔ HasClique H
+
+/-- The edges tested positively in a sequence of tests. -/
+private def positive (l : List (BipartiteEdge n × Bool)) : Finset (BipartiteEdge n) :=
+  Finset.univ.filter fun e => (e, true) ∈ l
+
+private theorem mem_positive {l : List (BipartiteEdge n × Bool)} {e : BipartiteEdge n} :
+    e ∈ positive l ↔ (e, true) ∈ l := by
+  simp [positive]
+
+private theorem positive_append (a b : List (BipartiteEdge n × Bool)) :
+    positive (a ++ b) = positive a ∪ positive b := by
+  ext e
+  simp [mem_positive]
+
+private theorem positive_cons_true (e : BipartiteEdge n) (l : List (BipartiteEdge n × Bool)) :
+    positive ((e, true) :: l) = insert e (positive l) := by
+  ext x
+  simp [mem_positive]
+
+private theorem positive_cons_false (e : BipartiteEdge n) (l : List (BipartiteEdge n × Bool)) :
+    positive ((e, false) :: l) = positive l := by
+  ext x
+  simp [mem_positive]
+
+/-- A sequence testing no edge twice is passed by the set of its positive edges. -/
+private theorem pass_positive {l : List (BipartiteEdge n × Bool)} (h : (l.map Prod.fst).Nodup) :
+    ∀ p ∈ l, decide (p.1 ∈ positive l) = p.2 := by
+  rintro ⟨e, _ | _⟩ hp
+  · rw [decide_eq_false_iff_not, mem_positive]
+    intro h'
+    simpa using List.inj_on_of_nodup_map h h' hp rfl
+  · simpa [mem_positive] using hp
+
+private theorem card_positive_append {a b : List (BipartiteEdge n × Bool)}
+    (h : ((a ++ b).map Prod.fst).Nodup) :
+    (positive (a ++ b)).card = (positive a).card + (positive b).card := by
+  rw [positive_append, Finset.card_union_of_disjoint]
+  rw [Finset.disjoint_left]
+  intro e h₁ h₂
+  rw [List.map_append, List.nodup_append] at h
+  exact h.2.2 e (List.mem_map_of_mem (mem_positive.1 h₁)) e
+    (List.mem_map_of_mem (mem_positive.1 h₂)) rfl
+
+/-- A set of edges *touches* the clique of `(σ, τ)` when every vertex of the clique is an end of one
+of its edges. -/
+private def Touches (σ τ : Equiv.Perm (Fin n)) (Y : Finset (BipartiteEdge n)) : Prop :=
+  (∀ j, ∃ e ∈ Y, e.1 = (j, σ j)) ∧ ∀ j, ∃ e ∈ Y, e.2 = (j, τ j)
+
+private theorem touches_cliqueEdges (σ τ : Equiv.Perm (Fin n)) : Touches σ τ (cliqueEdges σ τ) :=
+  ⟨fun j => ⟨((j, σ j), (j, τ j)), by simp [mem_cliqueEdges], rfl⟩,
+    fun j => ⟨((j, σ j), (j, τ j)), by simp [mem_cliqueEdges], rfl⟩⟩
+
+/-- If the positive edges of a sequence, added to `Y`, touch the clique and `Y` does not, then there
+is a first positive test at which they do. -/
+private theorem exists_first_touch {σ τ : Equiv.Perm (Fin n)}
+    (l : List (BipartiteEdge n × Bool)) :
+    ∀ Y : Finset (BipartiteEdge n), ¬ Touches σ τ Y → Touches σ τ (Y ∪ positive l) →
+      ∃ a e b, l = a ++ (e, true) :: b ∧ ¬ Touches σ τ (Y ∪ positive a) ∧
+        Touches σ τ (insert e (Y ∪ positive a)) := by
+  induction l with
+  | nil => exact fun Y h h' => absurd (by simpa [positive] using h') h
+  | cons p l ih =>
+    intro Y h h'
+    obtain ⟨e, _ | _⟩ := p
+    · rw [positive_cons_false] at h'
+      obtain ⟨a, e', b, rfl, ha, hb⟩ := ih Y h h'
+      exact ⟨(e, false) :: a, e', b, rfl, by rwa [positive_cons_false],
+        by rwa [positive_cons_false]⟩
+    · by_cases he : Touches σ τ (insert e Y)
+      · exact ⟨[], e, l, rfl, by simpa [positive] using h, by simpa [positive] using he⟩
+      · rw [positive_cons_true, Finset.union_insert, ← Finset.insert_union] at h'
+        obtain ⟨a, e', b, rfl, ha, hb⟩ := ih (insert e Y) he h'
+        have hu : Y ∪ positive ((e, true) :: a) = insert e Y ∪ positive a := by
+          rw [positive_cons_true, Finset.union_insert, Finset.insert_union]
+        exact ⟨(e, true) :: a, e', b, rfl, by rwa [hu], by rwa [hu]⟩
+
+/-- The data attached to a clique: an accepting route, cut at the edge `e` and the node `v`. -/
+private structure Cut (P : NBP (BipartiteEdge n) Bool k) (σ τ : Equiv.Perm (Fin n)) where
+  /-- The tests before the cut. -/
+  before : List (BipartiteEdge n × Bool)
+  /-- The edge tested at the cut. -/
+  edge : BipartiteEdge n
+  /-- The tests after it. -/
+  after : List (BipartiteEdge n × Bool)
+  /-- The node of the cut. -/
+  node : Fin k
+  contact : (node, (edge, true)) ∈ P.contacts
+  suffix_mem : (edge, true) :: after ∈ P.tests node
+  glue : ∀ c ∈ P.tests node, before ++ c ∈ P.routes
+  pass : ∀ p ∈ before ++ (edge, true) :: after, decide (p.1 ∈ cliqueEdges σ τ) = p.2
+  positive_eq : positive (before ++ (edge, true) :: after) = cliqueEdges σ τ
+  not_touches : ¬ Touches σ τ (positive before)
+  touches : Touches σ τ (insert edge (positive before))
+
+variable {P : NBP (BipartiteEdge n) Bool k} {σ τ : Equiv.Perm (Fin n)}
+
+private theorem Cut.mem_routes (W : Cut P σ τ) :
+    W.before ++ (W.edge, true) :: W.after ∈ P.routes :=
+  W.glue _ W.suffix_mem
+
+private theorem Cut.edge_mem (W : Cut P σ τ) : W.edge ∈ cliqueEdges σ τ := by
+  rw [← W.positive_eq, mem_positive]
+  simp
+
+private theorem exists_cut (hn : 1 ≤ n) (h : DecidesClique P)
+    (σ τ : Equiv.Perm (Fin n)) : Nonempty (Cut P σ τ) := by
+  obtain ⟨l, hl, hpass⟩ := (accepts_iff_exists_mem_routes P _).1
+    ((h (cliqueEdges σ τ)).2 ⟨σ, τ, Finset.Subset.refl _⟩)
+  -- the route tests every edge of the clique, or a smaller graph would be accepted
+  have hfull : ∀ e ∈ cliqueEdges σ τ, (e, true) ∈ l := by
+    intro e he
+    by_contra hne
+    have hacc : P.Accepts (fun x => decide (x ∈ (cliqueEdges σ τ).erase e)) := by
+      refine (accepts_iff_exists_mem_routes P _).2 ⟨l, hl, fun p hp => ?_⟩
+      have h₁ := hpass p hp
+      by_cases hpe : p.1 = e
+      · refine absurd ?_ hne
+        have h₂ : p.2 = true := by rw [← h₁, hpe]; simpa using he
+        rwa [show p = (e, true) from Prod.ext hpe h₂] at hp
+      · rw [← h₁]
+        simp [hpe]
+    have h₁ := ((h _).1 hacc).sq_le_card
+    rw [Finset.card_erase_of_mem he, card_cliqueEdges] at h₁
+    have h₂ : 0 < (cliqueEdges σ τ).card := Finset.card_pos.2 ⟨e, he⟩
+    rw [card_cliqueEdges] at h₂
+    omega
+  have hpos : positive l = cliqueEdges σ τ := by
+    ext e
+    rw [mem_positive]
+    exact ⟨fun he => by simpa using hpass _ he, hfull e⟩
+  have h₀ : ¬ Touches σ τ ∅ := fun h => by
+    obtain ⟨e, he, _⟩ := h.1 ⟨0, hn⟩
+    simp at he
+  obtain ⟨a, e, b, rfl, ha, hb⟩ := exists_first_touch l ∅ h₀
+    (by rw [Finset.empty_union, hpos]; exact touches_cliqueEdges σ τ)
+  rw [Finset.empty_union] at ha hb
+  obtain ⟨v, hv, hs, hg⟩ := exists_cut_of_mem_routes P hl
+  exact ⟨⟨a, e, b, v, hv, hs, hg, hpass, hpos, ha, hb⟩⟩
+
+private theorem Cut.card_split (hP : P.IsReadOnce) (W : Cut P σ τ) :
+    (positive W.before).card + (positive ((W.edge, true) :: W.after)).card = n ^ 2 := by
+  rw [← card_positive_append (hP _ W.mem_routes), W.positive_eq, card_cliqueEdges]
+
+private theorem Cut.union_split (W : Cut P σ τ) :
+    cliqueEdges σ τ = positive W.before ∪ positive ((W.edge, true) :: W.after) := by
+  rw [← positive_append, W.positive_eq]
+
+/-- Two cliques cut at the same node and edge: the beginning of the first with the end of the second
+form a clique. -/
+private theorem exists_recombine (hP : P.IsReadOnce) (h : DecidesClique P)
+    {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
+    (hv : W₁.node = W₂.node) :
+    ∃ π π' : Equiv.Perm (Fin n),
+      positive W₁.before ∪ positive ((W₂.edge, true) :: W₂.after) = cliqueEdges π π' := by
+  have hr₁ : W₁.before ++ (W₂.edge, true) :: W₂.after ∈ P.routes :=
+    W₁.glue _ (hv ▸ W₂.suffix_mem)
+  have hr₂ : W₂.before ++ (W₁.edge, true) :: W₁.after ∈ P.routes :=
+    W₂.glue _ (hv ▸ W₁.suffix_mem)
+  have hacc : ∀ r ∈ P.routes, HasClique (positive r) := fun r hr =>
+    (h _).1 ((accepts_iff_exists_mem_routes P _).2 ⟨r, hr, pass_positive (hP r hr)⟩)
+  have g₁ := (hacc _ hr₁).sq_le_card
+  have g₂ := (hacc _ hr₂).sq_le_card
+  rw [card_positive_append (hP _ hr₁)] at g₁
+  rw [card_positive_append (hP _ hr₂)] at g₂
+  have c₁ := W₁.card_split hP
+  have c₂ := W₂.card_split hP
+  obtain ⟨π, π', e⟩ := (hacc _ hr₁).eq_cliqueEdges (by
+    rw [card_positive_append (hP _ hr₁)]
+    omega)
+  exact ⟨π, π', by rw [← positive_append]; exact e⟩
+
+/-- If two cliques are cut at the same node and edge, and the beginning of the second route does not
+touch the left end of the edge, then the cliques have the same `τ`. -/
+private theorem eq_right (hP : P.IsReadOnce) (h : DecidesClique P)
+    {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
+    (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
+    (hu : ¬ ∃ e ∈ positive W₂.before, e.1 = W₂.edge.1) : τ₁ = τ₂ := by
+  obtain ⟨π, π', hH⟩ := exists_recombine hP h W₁ W₂ hv
+  have h₂ : ∀ j, τ₂ j = π' j := by
+    intro j
+    have hm : (W₂.edge.1, (j, τ₂ j)) ∈ cliqueEdges σ₂ τ₂ :=
+      mem_cliqueEdges.2 ⟨(mem_cliqueEdges.1 W₂.edge_mem).1, rfl⟩
+    have hb : (W₂.edge.1, (j, τ₂ j)) ∈ positive ((W₂.edge, true) :: W₂.after) := by
+      rw [W₂.union_split, Finset.mem_union] at hm
+      exact hm.resolve_left fun hm => hu ⟨_, hm, rfl⟩
+    have := Finset.mem_union_right (positive W₁.before) hb
+    rw [hH] at this
+    exact (mem_cliqueEdges.1 this).2
+  refine Equiv.ext fun j => ?_
+  by_cases hj : (j, τ₁ j) = W₁.edge.2
+  · have := (mem_cliqueEdges.1 (he ▸ W₂.edge_mem)).2
+    rwa [← hj] at this
+  · obtain ⟨e, hm, hj'⟩ := W₁.touches.2 j
+    rcases Finset.mem_insert.1 hm with rfl | hm
+    · exact absurd hj'.symm hj
+    · have := Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm
+      rw [hH] at this
+      have := (mem_cliqueEdges.1 this).2
+      rw [hj'] at this
+      exact this.trans (h₂ j).symm
+
+/-- The same with the ends exchanged. -/
+private theorem eq_left (hP : P.IsReadOnce) (h : DecidesClique P)
+    {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
+    (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
+    (hu : ¬ ∃ e ∈ positive W₂.before, e.2 = W₂.edge.2) : σ₁ = σ₂ := by
+  obtain ⟨π, π', hH⟩ := exists_recombine hP h W₁ W₂ hv
+  have h₂ : ∀ j, σ₂ j = π j := by
+    intro j
+    have hm : ((j, σ₂ j), W₂.edge.2) ∈ cliqueEdges σ₂ τ₂ :=
+      mem_cliqueEdges.2 ⟨rfl, (mem_cliqueEdges.1 W₂.edge_mem).2⟩
+    have hb : ((j, σ₂ j), W₂.edge.2) ∈ positive ((W₂.edge, true) :: W₂.after) := by
+      rw [W₂.union_split, Finset.mem_union] at hm
+      exact hm.resolve_left fun hm => hu ⟨_, hm, rfl⟩
+    have := Finset.mem_union_right (positive W₁.before) hb
+    rw [hH] at this
+    exact (mem_cliqueEdges.1 this).1
+  refine Equiv.ext fun j => ?_
+  by_cases hj : (j, σ₁ j) = W₁.edge.1
+  · have := (mem_cliqueEdges.1 (he ▸ W₂.edge_mem)).1
+    rwa [← hj] at this
+  · obtain ⟨e, hm, hj'⟩ := W₁.touches.1 j
+    rcases Finset.mem_insert.1 hm with rfl | hm
+    · exact absurd hj'.symm hj
+    · have := Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm
+      rw [hH] at this
+      have := (mem_cliqueEdges.1 this).1
+      rw [hj'] at this
+      exact this.trans (h₂ j).symm
+
+/-- The beginning of a cut route misses the left or the right end of the edge at the cut. -/
+private theorem Cut.untouched (W : Cut P σ τ) :
+    (¬ ∃ e ∈ positive W.before, e.1 = W.edge.1) ∨
+      ¬ ∃ e ∈ positive W.before, e.2 = W.edge.2 := by
+  by_contra h
+  rw [not_or, not_not, not_not] at h
+  refine W.not_touches ⟨fun j => ?_, fun j => ?_⟩
+  · obtain ⟨e, hm, hj⟩ := W.touches.1 j
+    rcases Finset.mem_insert.1 hm with rfl | hm
+    · obtain ⟨e', hm', h'⟩ := h.1
+      exact ⟨e', hm', h'.trans hj⟩
+    · exact ⟨e, hm, hj⟩
+  · obtain ⟨e, hm, hj⟩ := W.touches.2 j
+    rcases Finset.mem_insert.1 hm with rfl | hm
+    · obtain ⟨e', hm', h'⟩ := h.2
+      exact ⟨e', hm', h'.trans hj⟩
+    · exact ⟨e, hm, hj⟩
+
+private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) (hP : P.IsReadOnce)
+    (h : DecidesClique P) : n.factorial ≤ 2 * P.size := by
+  classical
+  have W : ∀ p : Equiv.Perm (Fin n) × Equiv.Perm (Fin n), Cut P p.1 p.2 :=
+    fun p => Classical.choice (exists_cut hn h p.1 p.2)
+  let key : Equiv.Perm (Fin n) × Equiv.Perm (Fin n) → Fin k × BipartiteEdge n :=
+    fun p => ((W p).node, (W p).edge)
+  -- each node and edge serve at most `2 * n !` pairs of permutations
+  have hfib : ∀ c ∈ Finset.univ.image key,
+      (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := by
+    intro c _
+    set F := Finset.univ.filter fun p => key p = c with hF
+    set U₁ := F.filter fun p => ¬ ∃ e ∈ positive (W p).before, e.1 = (W p).edge.1 with hU₁
+    set U₂ := F.filter fun p => ¬ ∃ e ∈ positive (W p).before, e.2 = (W p).edge.2 with hU₂
+    have hsub : F ⊆ U₁ ∪ U₂ := fun p hp => by
+      rcases (W p).untouched with h | h
+      · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩)
+    have hkey : ∀ p ∈ F, ∀ q ∈ F, (W p).node = (W q).node ∧ (W p).edge = (W q).edge :=
+      fun p hp q hq => Prod.mk.inj
+        (((Finset.mem_filter.1 hp).2).trans ((Finset.mem_filter.1 hq).2).symm)
+    have h₁ : U₁.card ≤ n.factorial := by
+      refine (Finset.card_le_card_of_injOn (t := Finset.univ) Prod.fst
+        (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_).trans_eq
+        (by simp [Fintype.card_perm])
+      have hp' := Finset.mem_filter.1 hp
+      have hq' := Finset.mem_filter.1 hq
+      obtain ⟨hv, he⟩ := hkey p hp'.1 q hq'.1
+      exact Prod.ext e (eq_right hP h (W p) (W q) hv he hq'.2)
+    have h₂ : U₂.card ≤ n.factorial := by
+      refine (Finset.card_le_card_of_injOn (t := Finset.univ) Prod.snd
+        (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_).trans_eq
+        (by simp [Fintype.card_perm])
+      have hp' := Finset.mem_filter.1 hp
+      have hq' := Finset.mem_filter.1 hq
+      obtain ⟨hv, he⟩ := hkey p hp'.1 q hq'.1
+      exact Prod.ext (eq_left hP h (W p) (W q) hv he hq'.2) e
+    calc F.card ≤ (U₁ ∪ U₂).card := Finset.card_le_card hsub
+      _ ≤ U₁.card + U₂.card := Finset.card_union_le _ _
+      _ ≤ 2 * n.factorial := by omega
+  -- and there are at most as many of them as contacts
+  have himg : (Finset.univ.image key).card ≤ P.size := by
+    have : Finset.univ.image key ⊆ P.contacts.toFinset.image fun c => (c.1, c.2.1) := by
+      intro c hc
+      obtain ⟨p, -, rfl⟩ := Finset.mem_image.1 hc
+      exact Finset.mem_image.2 ⟨_, List.mem_toFinset.2 (W p).contact, rfl⟩
+    exact (Finset.card_le_card this).trans (Finset.card_image_le.trans
+      ((List.toFinset_card_le _).trans_eq (length_contacts P)))
+  have h' := Finset.card_le_mul_card_image Finset.univ _ hfib
+  rw [Finset.card_univ, Fintype.card_prod, Fintype.card_perm, Fintype.card_fin] at h'
+  refine Nat.le_of_mul_le_mul_left (h'.trans ?_) n.factorial_pos
+  calc 2 * n.factorial * (Finset.univ.image key).card ≤ 2 * n.factorial * P.size :=
+        Nat.mul_le_mul_left _ himg
+    _ = n.factorial * (2 * P.size) := by ring
+
+/-- **Bipartite permutation clique** [Glinskih, proof of Theorem 18][Glinskih2024]: a read-once
+nondeterministic branching program accepting exactly the graphs with all edges between the pairs
+`(j, π₁ j)` and the pairs `(j', π₂ j')` for some permutations has `n ! ≤ 2 * size`. -/
+theorem factorial_le_two_mul_size_of_forall_accepts_iff_clique (hn : 1 ≤ n) (hP : P.IsReadOnce)
+    (h : ∀ E : BipartiteEdge n → Bool, P.Accepts E ↔
+      ∃ π₁ π₂ : Equiv.Perm (Fin n), ∀ j j', E ((j, π₁ j), (j', π₂ j')) = true) :
+    n.factorial ≤ 2 * P.size := by
+  refine factorial_le_of_decidesClique hn hP fun H => (h _).trans ?_
+  refine exists_congr fun σ => exists_congr fun τ => ⟨fun h e he => ?_, fun h j j' => ?_⟩
+  · obtain ⟨⟨a, b⟩, ⟨c, d⟩⟩ := e
+    obtain ⟨rfl : b = σ a, rfl : d = τ c⟩ := mem_cliqueEdges.1 he
+    simpa using h a c
+  · simpa using h (mem_cliqueEdges.2 ⟨rfl, rfl⟩ : ((j, σ j), (j', τ j')) ∈ cliqueEdges σ τ)
+
+/-- **Bipartite Permutation Independent Set is hard for read-once nondeterministic branching
+programs** [Glinskih, Lemma 17 and Theorem 18][Glinskih2024]: a syntactically read-once program
+deciding it, on one bit for each potential edge with parameter `n`, has `n ! ≤ 2 * size`. -/
+theorem factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (hn : 1 ≤ n)
+    (hP : P.IsReadOnce)
+    (h : ∀ E : BipartiteEdge n → Bool,
+      P.Accepts E ↔
+        BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet) :
+    n.factorial ≤ 2 * P.size := by
+  -- exchange the two literals of every variable
+  set τ : BipartiteEdge n × Bool → List (Option (BipartiteEdge n × Bool)) :=
+    fun p => [some (p.1, !p.2)] with hτ
+  have hQ : (P.mapTests τ).IsReadOnce := hP.mapTests fun p p' q q' hq hq' e => by
+    simp only [hτ, List.mem_singleton, Option.some.injEq] at hq hq'
+    subst hq hq'
+    exact e
+  have hsize : (P.mapTests τ).size ≤ P.size :=
+    (size_mapTests_le (k := 1) (fun _ => by simp [hτ]) P).trans_eq (one_mul _)
+  refine le_trans ?_ (Nat.mul_le_mul_left 2 hsize)
+  refine factorial_le_two_mul_size_of_forall_accepts_iff_clique hn hQ fun E => ?_
+  have hacc : (P.mapTests τ).Accepts E ↔ P.Accepts fun e => !E e :=
+    accepts_mapTests_of_forall (fun p => by
+      simp only [hτ, List.mem_singleton, exists_eq_left, Option.mem_def, Option.some.injEq,
+        forall_eq']
+      cases E p.1 <;> cases p.2 <;> simp) P
+  rw [hacc, h, BipartitePermutationGraph.ofIndicator_mem_independentSet_iff]
+  refine exists_congr fun π₁ => exists_congr fun π₂ =>
+    ⟨fun h j j' => ?_, fun h j k j' k' he => ?_⟩
+  · by_contra hc
+    exact h j (π₁ j) j' (π₂ j') (by simpa using hc) ⟨rfl, rfl⟩
+  · rintro ⟨rfl, rfl⟩
+    simp [h j j'] at he
+
+end Cslib.BranchingPrograms.NBP
