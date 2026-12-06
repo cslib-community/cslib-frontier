@@ -8,8 +8,10 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
+import CslibFrontier.Probability.PairwiseIndependentHash.Affine
 import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 import CslibFrontier.Probability.PairwiseIndependentHash.Universal
 import Mathlib.Algebra.Field.ZMod
@@ -21,8 +23,9 @@ set_option linter.privateModule false
 A source with min-entropy at least `k`, hashed by an independent public two-universal family into
 a set of size `2 ^ m`, is within statistical distance `Real.sqrt (2 ^ (m - k)) / 2` of the seed
 paired with an independent uniform value. With `k = 128` and `m = 64` this is `2⁻³³`, for the
-Toeplitz family over `ZMod 2` and for uniformly random Boolean matrices. The scalar affine family
-`x ↦ a x + b` over a finite field is two-universal.
+affine Toeplitz family over `ZMod 2`, for the linear Toeplitz family of bit strings
+(`Cslib.BitString.toeplitzLinearExt`) and for uniformly random Boolean matrices. The bits form is
+`Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`.
 
 With `k` bits of min-entropy and `m = k - 2 e` output bits the bound is `2 ^ (-(e + 1))`, that of
 [Håstad, Impagliazzo, Levin, Luby][HILL1999], Section 4.5, Lemma 4.8 (p. 1378), which assumes
@@ -32,23 +35,6 @@ Rényi entropy at least `k` and a pairwise independent family. That paper does n
 namespace CslibFrontierTests.Probability.LeftoverHash
 
 open Cslib Cslib.Probability Cslib.Probability.PMF
-
-/-- The leftover hash lemma for a `k`-source and a two-universal family into `2 ^ m` values, in
-bits: the joint law of the seed and the digest is within `Real.sqrt (2 ^ (m - k)) / 2` of the
-seed paired with an independent uniform value. -/
-private theorem leftover_hash_two_pow {Seed Input Output : Type} [Fintype Seed] [Finite Input]
-    [Fintype Output] [Nonempty Output] {seed : PMF Seed} {hash : Seed → Input → Output}
-    (hhash : IsTwoUniversal seed hash) {m : ℕ} (hm : Fintype.card Output = 2 ^ m)
-    {source : PMF Input} {k : ℝ} (hk : k ≤ minEntropy source) :
-    dist (seededHash seed source hash)
-        (seed.bind fun s => (PMF.uniformOfFintype Output).map (s, ·)) ≤
-      Real.sqrt (2 ^ ((m : ℝ) - k)) / 2 := by
-  have := Fintype.ofFinite Input
-  have h := hhash.leftover_hash_of_isSource (isSource_of_le_minEntropy hk 0)
-  rw [hm, NNReal.coe_zero, zero_add] at h
-  refine h.trans_eq ?_
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, ← Real.rpow_add two_pos,
-    sub_eq_add_neg]
 
 /-- `Real.sqrt (2 ^ (64 - 128)) / 2 = 2⁻³³`. -/
 private theorem sqrt_two_rpow_sub : Real.sqrt (2 ^ (((64 : ℕ) : ℝ) - 128)) / 2 = 1 / 2 ^ 33 := by
@@ -64,8 +50,19 @@ theorem toeplitz_leftover_hash {n : ℕ} (source : PMF (Fin n → ZMod 2))
         source toeplitzHash)
       ((PMF.uniformOfFintype ((Fin (64 + n - 1) → ZMod 2) × (Fin 64 → ZMod 2))).bind
         fun s => (PMF.uniformOfFintype (Fin 64 → ZMod 2)).map (s, ·)) ≤ 1 / 2 ^ 33 :=
-  (leftover_hash_two_pow (isPairwiseIndependentHash_toeplitzHash (F := ZMod 2)).isTwoUniversal
+  ((isPairwiseIndependentHash_toeplitzHash (F := ZMod 2)).isTwoUniversal.leftover_hash_two_pow
     (m := 64) (by simp [ZMod.card]) hk).trans_eq sqrt_two_rpow_sub
+
+/-- Linear Toeplitz hashing of bit strings, with a `(63 + n)`-bit seed and no offset, extracts
+64 bits within `2⁻³³` of uniform from a source with 128 bits of min-entropy, with the seed
+public. -/
+theorem toeplitzLinearExt_leftover_hash_128_64 {n : ℕ} (source : PMF (BitString n))
+    (hk : (128 : ℝ) ≤ minEntropy source) :
+    dist (seededHash (PMF.uniformOfFintype (BitString (64 + n - 1))) source
+        fun a x => BitString.toeplitzLinearExt n 64 x a)
+      ((PMF.uniformOfFintype (BitString (64 + n - 1))).bind fun s =>
+        (PMF.uniformOfFintype (BitString 64)).map (s, ·)) ≤ 1 / 2 ^ 33 :=
+  (BitString.toeplitzLinearExt_leftover_hash n 64 hk).trans_eq sqrt_two_rpow_sub
 
 /-- Multiplying by a uniformly random Boolean `64 × n` matrix is a strong extractor for 128 bits
 of min-entropy with error `2⁻³³`. -/
@@ -85,15 +82,10 @@ example : (128 : ℝ) ≤ minEntropy (PMF.uniformOfFintype (BitString 128)) := b
   rw [minEntropy_uniformOfFintype, BitString.logb_card]
   norm_num
 
-/-- The scalar affine family `x ↦ a x + b` over a finite field, with `a` and `b` uniform, is
-two-universal. -/
-theorem isTwoUniversal_mul_add {F : Type} [Field F] [Fintype F] :
-    IsTwoUniversal (PMF.uniformOfFintype (F × F)) fun p (x : F) => p.1 * x + p.2 := by
-  classical
-  exact (isPairwiseIndependentHash_add_of_surjective
-    (AddMonoidHom.mk' (fun (a x : F) => a * x) fun a b => funext fun x => add_mul a b x)
-    fun x₁ x₂ hx c => ⟨c / (x₁ - x₂), by
-      simp only [AddMonoidHom.mk'_apply, ← mul_sub, div_mul_cancel₀ c (sub_ne_zero.2 hx)]⟩
-    ).isTwoUniversal
+-- The scalar affine family `x ↦ a x + b` over `ZMod 5` is two-universal.
+example : IsTwoUniversal (PMF.uniformOfFintype (ZMod 5 × ZMod 5)) fun p (x : ZMod 5) =>
+    p.1 * x + p.2 :=
+  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
+  isTwoUniversal_mul_add
 
 end CslibFrontierTests.Probability.LeftoverHash
