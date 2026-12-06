@@ -192,6 +192,8 @@ theorem not_condEPPRG_zeroPadLog2 (α : ℕ) :
     rw [hreal_dist, Game.coe_advantage, h1, h2]
     norm_num
   have hle := hN n hnN
+  simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
+    PMF.monad_bind_eq_bind] at hle
   rw [hadv] at hle
   norm_num at hle
 
