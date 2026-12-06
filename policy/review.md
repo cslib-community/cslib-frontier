@@ -266,7 +266,11 @@ for the whole PR and in a few lines each, with declaration names:
 
    Elaborate what you request where that is cheap. A shorter proof is a finding when it elaborates,
    keeps the main steps visible and is no slower or more brittle; joining lines with `;` does not
-   make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
+   make a proof shorter. Inspect CI's **Semicolon-packing** notice and any long (`> 60`-line)
+   unnamed `example` proofs (`scripts/proof_lengths.py --base REF`) alongside named proofs over 60
+   lines: flag `;`-packing that ducks under a review threshold (60, 100 or 200 lines) and long
+   unnamed `example` proofs that should be compressed or factored into reusable helpers. Over 100
+   lines, request changes unless the answer says, for each of the
    three, why it does not help, and why no step is a lemma worth stating—or, for a shrinking
    refactor whose rewritten proof remains over 100 lines, confirms that the PR resolved its
    diagnosed cause and that both the PR description and review record give a brief rationale naming
@@ -275,9 +279,14 @@ for the whole PR and in a few lines each, with declaration names:
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files, imports and tests asked to be
    deleted, merged, moved or made private, or that none were found. Check helper and import cleanup
-   made necessary by the change: remove any `private` helper or import (such as an import for a
+   made necessary by the change across both library modules and test files (`CslibFrontierTests/`,
+   `CslibFrontierKiCadTests/`): remove any `private` helper or import (such as an import for a
    removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
-   pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
+   pre-existing helpers in the file into the acceptance gate. Check newly added test files for
+   `module` and `-- upstream: local-only (...)` headers, and inspect the diff alongside CI's
+   pure-lemma import and hub-impact notices (`scripts/check_dead_code.py --pure-imports`,
+   `scripts/check_hub_impact.py`) for proof-only `public import`s or newly added cross-topic
+   heavy-leaf `public import`s that should be demoted to plain `import` or split. Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
    even when it has no direct call. Flag newly added `import all` and data-bearing `def ... := by`
    blocks that should be terms. Ask to delete a test that no rule requires and that would still

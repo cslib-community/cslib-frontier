@@ -23,7 +23,13 @@ Likewise, for a new or changed admitted class bounding runtime, space or input l
 checked witness showing it admits a non-trivial program or adversary appropriate to the declared
 model across parameters (not only a zero- or constant-time dummy), in a test only if the library
 has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
-empty-input query-only class), make that witness read its input across parameters.
+empty-input query-only class), make that witness read its input across parameters. For a soundness,
+knowledge or security game parameterized by a statement, commitment or cheating predicate, verify
+that the predicate admits both a satisfying instance and an unsatisfiable (or cheating-witness)
+instance rather than ruling out cheating by surjectivity or unsatisfiability (#11154). For a
+quantitative lower-bound or separation test, pick concrete parameters where the claimed bound is
+non-trivial (not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality; #11718,
+#11732).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
@@ -67,9 +73,10 @@ its presentation claims, so this is the part of a change that review exists to c
    under "Limitations", in the PR body, at the end of a docstring or in an inventory scope note
    does not meet this rule.
 3. **No vacuous headlines.** A headline—or a step landed under rule 2—whose hypotheses cannot hold
-   together, or whose conclusion follows trivially (an extractor that ignores the transcript), is a
-   misformalization even when it is documented. When a hypothesis might be unsatisfiable, check a
-   satisfying instance.
+   together, or whose conclusion follows trivially (an extractor that ignores the transcript, or a
+   soundness game whose cheating predicate is unsatisfiable—for instance because a commitment map
+   is surjective), is a misformalization even when it is documented. When a hypothesis or game
+   predicate might be unsatisfiable, check a satisfying instance.
 4. **The faithful statement supersedes its stand-ins.** A change that proves the faithful
    statement deletes or demotes every stand-in it supersedes, together with their docstrings,
    maintained manual text, `ROADMAP.md` lines and inventory entries. Search for them by
