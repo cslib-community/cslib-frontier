@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Hiding
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Concrete
+import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Security
 
 /-!
 GSW statistical-hiding regressions: composite moduli, retained adaptive state, nontrivial concrete
@@ -127,21 +127,14 @@ example : |(uniformPublicGame choose guess false true).toReal -
   norm_num [Real.sqrt_div, sqrt_sixtyFour] at h
   exact h
 
--- The concrete statistical wrapper yields the same `1 / 4` `Game.advantage` bound on
--- `choose`/`guess` via `UniformHidingAdv`.
+-- The `ℝ≥0` `Game.advantage` hiding bound yields `1 / 4` directly on `choose`/`guess`.
 example :
     Cslib.Crypto.Game.advantage
       (uniformPublicGame choose guess false) (uniformPublicGame choose guess true) ≤
         (1 / 4 : NNReal) := by
-  have h := gswUniformPublicGame_indistinguishableWithin (fun _ => 0) (fun _ => 8) (fun _ => 2)
-    (fun _ => Saved) (fun _ _ _ => True) 0 ()
-    { choose := fun _ => choose, guess := fun _ => guess } trivial
+  have h := advantage_uniformPublicGame_le (n := 0) (m := 8) (w := 2) choose guess
   have hsqrt : NNReal.sqrt ((2 : NNReal) ^ ((0 + 1) * 2) / 2 ^ 8) = 1 / 8 := by
-    apply NNReal.coe_injective
-    rw [Real.coe_sqrt]
-    push_cast
-    rw [show ((2 : ℝ) ^ ((0 + 1) * 2) / 2 ^ 8) = (1 / 8) ^ 2 by norm_num,
-      Real.sqrt_sq (by norm_num)]
+    rw [show ((2 : NNReal) ^ ((0 + 1) * 2) / 2 ^ 8) = (1 / 8) ^ 2 by norm_num, NNReal.sqrt_sq]
   have h' : Cslib.Crypto.Game.advantage
       (uniformPublicGame choose guess false) (uniformPublicGame choose guess true) ≤
         (((0 + 1) * 2 : ℕ) : NNReal) * (1 / 8) := by
