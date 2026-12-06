@@ -957,6 +957,7 @@ public import CslibFrontier.Crypto.Computational.OneWay.BPP
 public import CslibFrontier.Logics.Propositional.CSP.Table.DeltaMatroid
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCorrection
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerZero
+public import CslibFrontier.Probability.Fooling.Sandwiching
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Search
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Asymptotics
 public import CslibFrontier.Computability.Interactive.Security.Repeat
@@ -7786,6 +7787,7 @@ public import CslibFrontier.Computability.Complexity.Problems.IntegerProgramming
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Connectivity
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.OracleIteration
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.BazziRazborovDNF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ChainedHash
