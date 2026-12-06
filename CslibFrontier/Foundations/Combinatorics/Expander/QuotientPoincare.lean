@@ -34,36 +34,6 @@ variable {V W Q D : Type*}
 variable (encode : V → W × Q) (decode : W × Q → Option V) (hinv : IsPartialInv encode decode)
   (G : RotationMap V D)
 
-private theorem sum_sq_dist_contract [Fintype V] [Fintype W] [Fintype Q] [Fintype D]
-    {X : Type*} [PseudoMetricSpace X] (f : W → X) :
-    (∑ p : W × (Q × D), dist (f p.1) (f ((contract encode decode hinv G).rot p).1) ^ 2) =
-      ∑ p : V × D, dist (f (encode p.1).1) (f (encode (G.rot p).1).1) ^ 2 := by
-  classical
-  let i : V × D ↪ W × (Q × D) := ⟨contractDart encode, contractDart_injective encode decode hinv⟩
-  let F (p : W × (Q × D)) := dist (f p.1) (f ((contract encode decode hinv G).rot p).1) ^ 2
-  calc
-    _ = ∑ p ∈ univ.map i, F p := by
-      symm
-      apply sum_subset (subset_univ _)
-      rintro ⟨w, q, d⟩ _ hp
-      have hd : decode (w, q) = none := by
-        cases h : decode (w, q) with
-        | none => rfl
-        | some v =>
-          have he : encode v = (w, q) := (hinv _ _).mp h
-          exact (hp (mem_map.mpr ⟨(v, d), mem_univ _, by simp [i, contractDart, he]⟩)).elim
-      change dist (f w) (f ((contract encode decode hinv G).rot (w, (q, d))).1) ^ 2 = 0
-      rw [rot_contract, hd]
-      simp
-    _ = _ := by
-      rw [sum_map]
-      apply sum_congr rfl
-      intro p _
-      change dist (f (encode p.1).1)
-        (f ((contract encode decode hinv G).rot (contractDart encode p)).1) ^ 2 = _
-      rw [rot_contract_contractDart]
-      rfl
-
 /-- A quotient with at most `|Q|` slots per vertex increases the squared-distance comparison
 constant by at most `|Q|²`. This bound is uniform in the target space and the graph order. -/
 theorem hasPoincareBound_contract [Fintype V] [Fintype W] [Nonempty W] [Fintype Q]
@@ -107,7 +77,8 @@ theorem hasPoincareBound_contract [Fintype V] [Fintype W] [Nonempty W] [Fintype 
   change pv / (n * n) ≤ b * (ev / (n * d)) at old
   rw [← Fintype.expect_prod_type (fun p : W × W => dist (f p.1) (f p.2) ^ 2)]
   simp only [Fintype.expect_eq_sum_div_card, Fintype.card_prod, Nat.cast_mul]
-  rw [sum_sq_dist_contract encode decode hinv G]
+  rw [sum_edgeCost_contract encode decode hinv G (fun w w' => dist (f w) (f w') ^ 2)
+    (by intro w; simp)]
   change pw / (m * m) ≤ b * q ^ 2 * (ev / (m * (q * d)))
   have hev : 0 ≤ ev := sum_nonneg fun _ _ => sq_nonneg _
   calc

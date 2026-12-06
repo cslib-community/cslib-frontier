@@ -50,8 +50,8 @@ private noncomputable def tightDistOuterWithin (L : ℕ)
 
 private theorem tightOuter2_outer_bound :
     Game.IndistinguishableWithin
-      (composeOuterIdealGame (fun _ => tightOuterFunc) (fun _ => {0}) (fun _ => tightOuterSim 2)
-        (fun _ _ => ()))
+      (composeOuterIdealGame (fun _ => tightOuterFunc) (fun _ => {0})
+        (fun _ => tightOuterSim 2 {0}) (fun _ _ => ()))
       (composeOuterRealGame (fun _ => tightOuter 2) (fun _ => tightWorld) (fun _ => {0})
         (fun _ _ => ()))
       (tightDistOuterWithin 2 fun _ _ => tightSubSim) (fun _ _ => (1 / 4 : ℝ≥0)) := by

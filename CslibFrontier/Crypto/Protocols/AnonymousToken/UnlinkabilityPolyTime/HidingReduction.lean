@@ -35,11 +35,10 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.OptionMatch
 
 
@@ -204,27 +203,6 @@ noncomputable def chalPauseStepWord (preRounds : ℕ → ℕ)
   | .inl cs => chalPauseStepBody preRounds Com tag S bound sys nfGen adv a cs
   | .inr res => return .inr res
 
-private theorem isPPTOn_chalPauseStepWord (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimChalArgs (encSum encWordSimChalState encWordPauseResult))
-      (encSum encWordSimChalState encWordPauseResult)
-      (fun p => chalPauseStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
-  apply (IsPPTOn.sumElimSnd
-    (inlFn := fun p => chalPauseStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2)
-    (inrFn := fun p => pure (.inr p.2))
-    (isPPTOn_chalPauseStepBody preRounds hpreRounds Com tag htag S bound hbound sys nfGen hnfGen
-      adv hadv)
-    (by fun_prop)).congr
-  rintro ⟨a, cs | res⟩ <;> rfl
-
 /-- Standalone word-level pause prefix through the challenge spend loop, matching
 `Unlinkability.challengeLoopPause`. -/
 noncomputable def runChalPauseWord (preRounds : ℕ → ℕ)
@@ -257,6 +235,144 @@ private theorem encWordPauseResult_done_false_le {dummyNf ctx pk ctxInit : List 
   dsimp only [simPauseResMax]
   omega
 
+private theorem pauseStepBody_invariant {State Choice : Type}
+    {chooseComp : ProbComp Choice} {guard : Choice → Bool}
+    {nfComp : ProbComp (List Bool)} {hitCutoff : Prop} [Decidable hitCutoff]
+    {pauseRes : Choice → List Bool → WordPauseResult}
+    {openComp : ProbComp (List Bool)}
+    {afterOpen : Choice → List Bool → List Bool → ProbComp (Option State)}
+    {doneFalse : WordPauseResult}
+    {merge : Option State → State ⊕ WordPauseResult}
+    {stateP : State → Prop} {resP : WordPauseResult → Prop}
+    {next : State ⊕ WordPauseResult}
+    (hnext : next ∈ (ProbComp.eval do
+      let choice ← chooseComp
+      if !guard choice then
+        return .inr doneFalse
+      else
+        let nfPrime ← nfComp
+        if hitCutoff then
+          return .inr (pauseRes choice nfPrime)
+        else
+          let rPrime ← openComp
+          let next? ← afterOpen choice nfPrime rPrime
+          pure (merge next?)).support)
+    (hmergeNone : merge none = .inr doneFalse)
+    (hmergeSome : ∀ s, merge (some s) = .inl s)
+    (hdone : resP doneFalse)
+    (hpause : ∀ choice ∈ (ProbComp.eval chooseComp).support, guard choice = true →
+      ∀ nfPrime ∈ (ProbComp.eval nfComp).support,
+        hitCutoff → resP (pauseRes choice nfPrime))
+    (hcont : ∀ choice ∈ (ProbComp.eval chooseComp).support, guard choice = true →
+      ∀ nfPrime ∈ (ProbComp.eval nfComp).support,
+        ¬ hitCutoff →
+        ∀ rPrime ∈ (ProbComp.eval openComp).support,
+        ∀ nextSt, some nextSt ∈ (ProbComp.eval (afterOpen choice nfPrime rPrime)).support →
+          stateP nextSt) :
+    Sum.elim stateP resP next := by
+  simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
+  rcases hnext with ⟨choice, hch, hnext⟩
+  cases hguard : guard choice with
+  | false =>
+    simp only [hguard, Bool.not_false, ↓reduceIte, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff] at hnext
+    subst hnext
+    exact hdone
+  | true =>
+    simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+      PMF.mem_support_bind_iff] at hnext
+    rcases hnext with ⟨nfPrime, hnfP, hnext⟩
+    by_cases hcut : hitCutoff
+    · simp only [hcut, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
+      subst hnext
+      exact hpause choice hch hguard nfPrime hnfP hcut
+    · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
+      rcases hnext with ⟨rPrime, hrP, next?, hnext?, hmatch⟩
+      cases next? with
+      | none =>
+        rw [hmergeNone, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
+        subst hmatch
+        exact hdone
+      | some nextSt =>
+        rw [hmergeSome, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
+        subst hmatch
+        exact hcont choice hch hguard nfPrime hnfP hcut rPrime hrP nextSt hnext?
+
+private theorem isPPTOn_pauseLoop {Args State : Type}
+    {encArgs : Args ↪ List Bool} {encState : State ↪ List Bool}
+    {rem : Args → ℕ} {init : Args → State}
+    {step : Args → State ⊕ WordPauseResult → ProbComp (State ⊕ WordPauseResult)}
+    {stepBody : Args → State → ProbComp (State ⊕ WordPauseResult)}
+    {finish : Args → State → ProbComp WordPauseResult}
+    (hrem : ComputableInPolyTime rem encArgs encUnary)
+    (hinit : ComputableInPolyTime init encArgs encState)
+    (hstepBody : IsPPTOn (encProd encArgs encState) (encSum encState encWordPauseResult)
+      (fun p => stepBody p.1 p.2))
+    (hstepInl : ∀ a s, step a (.inl s) = stepBody a s)
+    (hstepInr : ∀ a res, step a (.inr res) = pure (.inr res))
+    (hfinish : IsPPTOn (encProd encArgs encState) encWordPauseResult (fun p => finish p.1 p.2))
+    (stateInv : Args → ℕ → State → Prop)
+    (stateSize pauseResSize : Args → ℕ)
+    (hstateSizePoly : ComputableInPolyTime stateSize encArgs encUnary)
+    (hpauseResSizePoly : ComputableInPolyTime pauseResSize encArgs encUnary)
+    (hbase : ∀ a, stateInv a 0 (init a))
+    (hstateLen : ∀ a idx s, idx ≤ rem a → stateInv a idx s → (encState s).length ≤ stateSize a)
+    (hpreserveInl : ∀ a idx s, idx < rem a → stateInv a idx s →
+      ∀ next ∈ (ProbComp.eval (stepBody a s)).support,
+        Sum.elim (stateInv a (idx + 1))
+          (fun res => (encWordPauseResult res).length ≤ pauseResSize a) next) :
+    IsPPTOn encArgs encWordPauseResult (fun a => do
+      let s ← OracleComp.iterate (rem a) (step a) (.inl (init a))
+      Sum.elim (finish a) pure s) := by
+  let sumSize : Args → ℕ := fun a => max (stateSize a) (pauseResSize a) + 1
+  let inv : Args → ℕ → State ⊕ WordPauseResult → Prop := fun a idx s =>
+    Sum.elim (stateInv a idx) (fun res => (encWordPauseResult res).length ≤ pauseResSize a) s
+  have hinitInl : ComputableInPolyTime (fun a => (Sum.inl (init a) : State ⊕ WordPauseResult))
+      encArgs (encSum encState encWordPauseResult) := by fun_prop
+  have hstep : IsPPTOn (encProd encArgs (encSum encState encWordPauseResult))
+      (encSum encState encWordPauseResult) (fun p => step p.1 p.2) := by
+    apply (IsPPTOn.sumElimSnd
+      (inlFn := fun p => stepBody p.1 p.2)
+      (inrFn := fun p => pure (.inr p.2))
+      hstepBody (by fun_prop)).congr
+    rintro ⟨a, s | res⟩
+    · exact congrArg ProbComp.eval (hstepInl a s).symm
+    · exact congrArg ProbComp.eval (hstepInr a res).symm
+  have hpreserve : ∀ a idx s, idx < rem a → inv a idx s →
+      ∀ next ∈ (ProbComp.eval (step a s)).support, inv a (idx + 1) next := by
+    intro a idx s hidx hs next hnext
+    cases s with
+    | inr res =>
+      rw [hstepInr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
+      subst hnext
+      exact hs
+    | inl st =>
+      rw [hstepInl] at hnext
+      exact hpreserveInl a idx st hidx hs next hnext
+  have hsumPoly : ComputableInPolyTime sumSize encArgs encUnary := by
+    dsimp only [sumSize]
+    fun_prop
+  have hsize : PolyBounded (fun a => (encArgs a).length) sumSize := hsumPoly.polyBounded
+  have hboundInv : ∀ a idx s, idx ≤ rem a → inv a idx s →
+      (encSum encState encWordPauseResult s).length ≤ sumSize a := by
+    intro a idx s hidx hs
+    rw [length_encSum]
+    cases s with
+    | inr res =>
+      dsimp only [Sum.elim, sumSize]
+      have : (encWordPauseResult res).length ≤ pauseResSize a := hs
+      omega
+    | inl st =>
+      have hst : (encState st).length ≤ stateSize a := hstateLen a idx st hidx hs
+      dsimp only [Sum.elim, sumSize]
+      omega
+  have hloop := (IsPPTOn.iterateWith_spec hrem hinitInl hstep inv hbase hpreserve hsize hboundInv).1
+  apply hloop.bind_with
+  exact IsPPTOn.sumElimSnd
+    (inlFn := fun p : Args × State => finish p.1 p.2)
+    (inrFn := fun p : Args × WordPauseResult => pure p.2)
+    hfinish (by fun_prop)
+
 attribute [local fun_prop] SimLoopBounds.nf_poly SimLoopBounds.bal_poly
   SimLoopBounds.ref_poly SimLoopBounds.step_poly
 
@@ -274,121 +390,69 @@ private theorem isPPTOn_runChalPauseWord (preRounds : ℕ → ℕ)
       (runChalPauseWord preRounds Com tag S bound sys nfGen adv) := by
   obtain ⟨caps, hcaps⟩ :=
     exists_simChalSpendBounds preRounds Com tag S bound hbound sys nfGen hnfGen adv hadv
-  let jMax (a : WordSimChalArgs) := a.init.j + a.rem
-  let noteMax (a : WordSimChalArgs) := caps.noteSize a
-  let stMax (a : WordSimChalArgs) := a.init.st.length + a.rem * caps.step a
-  let stateSize (a : WordSimChalArgs) := simChalStateSize caps a
-  let pauseResSize : WordSimChalArgs → ℕ := fun a =>
-    simPauseResMax a.init.pk.length a.init.ctx.length (caps.nf a) (noteMax a)
-      (caps.bal a) (caps.ref a) (stMax a) (jMax a)
-  let sumSize : WordSimChalArgs → ℕ := fun a => max (stateSize a) (pauseResSize a) + 1
-  let inv : WordSimChalArgs → ℕ → WordSimChalState ⊕ WordPauseResult → Prop := fun a idx s =>
-    match s with
-    | .inr res => (encWordPauseResult res).length ≤ pauseResSize a
-    | .inl cs => simChalWithin caps a idx cs
-  have hcount : ComputableInPolyTime (fun a : WordSimChalArgs => a.rem)
-      encWordSimChalArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordSimChalArgs => (Sum.inl a.init :
-      WordSimChalState ⊕ WordPauseResult))
-      encWordSimChalArgs (encSum encWordSimChalState encWordPauseResult) := by fun_prop
-  have hstep := isPPTOn_chalPauseStepWord preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
-  have hbase : ∀ a, inv a 0 (.inl a.init) :=
-    fun a => (hcaps a).2.1
-  have hpreserve : ∀ a idx s, idx < a.rem → inv a idx s →
-      ∀ next ∈ (ProbComp.eval
-        (chalPauseStepWord preRounds Com tag S bound sys nfGen adv a s)).support,
-        inv a (idx + 1) next := by
-    intro a idx s hidx hs next hnext
-    cases s with
-    | inr res =>
-      simp only [chalPauseStepWord, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-      subst hnext
-      exact hs
-    | inl cs =>
-      have hspend := (hcaps a).2.2 idx cs hidx hs
-      obtain ⟨hpk, hctx, hj, hn, hbalO, hrefO, hst⟩ := hs
-      simp only [chalPauseStepWord, chalPauseStepBody, ProbComp.eval_bind,
-        PMF.mem_support_bind_iff] at hnext
-      rcases hnext with ⟨choiceWord, hchW, hnext⟩
-      set choice := challengeChoiceDecoder.decode choiceWord
-      have hdn := (hcaps a).1
-      have hctxL : cs.ctx.length = a.init.ctx.length := congrArg List.length hctx
-      by_cases hguard : spendAdmissible (bound a.n) cs.noteAct.bal cs.noteAct.ref choice.debit &&
-          spendAdmissible (bound a.n) cs.balOther cs.refOther choice.debit
-      · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-          PMF.mem_support_bind_iff] at hnext
-        rcases hnext with ⟨nfPrime, hnfP, hnext⟩
-        obtain ⟨hnfPLen, htPLen, hdebLen, hchSt_raw, hcontinue⟩ :=
-          hspend choiceWord hchW hguard nfPrime hnfP
-        by_cases hcut : 2 + preRounds a.n + cs.j = a.cutoff
-        · simp only [hcut, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-          subst hnext
-          have hjLt : cs.j ≤ jMax a := by dsimp only [jMax]; omega
-          have hdmLe := length_encCommitMsg_dummy_le hctxL hdn
-          have hrealLe := length_encCommitMsg_le_of_lengths hctxL hnfPLen htPLen
-          have hpkL := congrArg List.length hpk
-          have hsnLen : (encSimNote cs.noteAct).length ≤ noteMax a :=
-            length_encSimNote_le hn
-          have hchSt : choice.st.length ≤ stMax a := hchSt_raw
-          have hcLen := length_encWordSimContinuation_chal_le cs.pk cs.ctx cs.noteAct
-            cs.balOther cs.refOther choice.st choice.debit nfPrime
-            (cs.noteAct.bal + cs.noteAct.ref - choice.debit) cs.j
-          have htot := length_encWordPauseResult_le
-            ⟨nfPrime, cs.ctx, cs.noteAct.bal + cs.noteAct.ref - choice.debit⟩
-            ⟨a.dummyNf, cs.ctx, 0⟩
-            (.chal ⟨cs.pk, cs.ctx, cs.noteAct, cs.balOther, cs.refOther, choice.st, choice.debit,
-              nfPrime, (cs.noteAct.bal + cs.noteAct.ref - choice.debit), cs.j⟩)
-          dsimp only [choice] at hcLen htot hchSt
-          dsimp only [choice, inv, pauseResSize, simPauseResMax]
-          omega
-        · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
-          rcases hnext with ⟨rPrime, hrP, next?, hnext?, hmatch⟩
-          cases next? with
-          | none =>
-            simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
-            subst hmatch
-            exact encWordPauseResult_done_false_le hctxL hdn
-          | some nextSt =>
-            simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
-            subst hmatch
-            exact hcontinue rPrime hrP nextSt hnext?
-      · have hgF : (spendAdmissible (bound a.n) cs.noteAct.bal cs.noteAct.ref choice.debit &&
-            spendAdmissible (bound a.n) cs.balOther cs.refOther choice.debit) = false :=
-          Bool.eq_false_iff.mpr hguard
-        simp only [hgF, Bool.not_false, ↓reduceIte, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hnext
-        subst hnext
-        exact encWordPauseResult_done_false_le hctxL hdn
-  have hsize : PolyBounded (fun a => (encWordSimChalArgs a).length) sumSize := by
-    have hpoly : ComputableInPolyTime sumSize encWordSimChalArgs encUnary := by
-      dsimp only [sumSize, stateSize, simChalStateSize, pauseResSize, simPauseResMax,
-        noteMax, SimLoopBounds.noteSize, simNoteMax, stMax, jMax]
-      fun_prop
-    exact hpoly.polyBounded
-  have hboundInv : ∀ a idx s, idx ≤ a.rem → inv a idx s →
-      (encSum encWordSimChalState encWordPauseResult s).length ≤ sumSize a := by
-    intro a idx s hidx hs
-    rw [length_encSum]
-    cases s with
-    | inr res =>
-      dsimp only [Sum.elim, sumSize]
-      have : (encWordPauseResult res).length ≤ pauseResSize a := hs
-      omega
-    | inl cs =>
-      have hcs : (encWordSimChalState cs).length ≤ stateSize a := simChalWithin_length hidx hs
-      dsimp only [Sum.elim, sumSize]
-      omega
-  have hloop := (IsPPTOn.iterateWith_spec hcount hinit hstep inv hbase hpreserve hsize hboundInv).1
-  apply hloop.bind_with
-  apply (IsPPTOn.sumElimSnd
-      (inlFn := fun p : WordSimChalArgs × WordSimChalState => do
+  let pauseResSize (a : WordSimChalArgs) : ℕ :=
+    simPauseResMax a.init.pk.length a.init.ctx.length (caps.nf a) (caps.noteSize a)
+      (caps.bal a) (caps.ref a) (a.init.st.length + a.rem * caps.step a) (a.init.j + a.rem)
+  have hfinish : IsPPTOn (encProd encWordSimChalArgs encWordSimChalState) encWordPauseResult
+      (fun p => do
         let g ← adv.guess p.1.n p.2.st
         let dummyMsg : CommitMsg (List Bool) (List Bool) := ⟨p.1.dummyNf, p.2.ctx, 0⟩
-        return ⟨dummyMsg, dummyMsg, .done g⟩)
-      (inrFn := fun p : WordSimChalArgs × WordPauseResult => pure p.2)
-      (by have := hadv.guess; dsimp only; fun_prop) (by fun_prop)).congr
-  rintro ⟨a, cs | res⟩ <;> rfl
+        return ⟨dummyMsg, dummyMsg, .done g⟩) := by
+    have := hadv.guess
+    dsimp only
+    fun_prop
+  have hstateSizePoly :
+      ComputableInPolyTime (simChalStateSize caps) encWordSimChalArgs encUnary := by
+    unfold simChalStateSize SimLoopBounds.noteSize simNoteMax
+    fun_prop
+  have hpauseResPoly : ComputableInPolyTime pauseResSize encWordSimChalArgs encUnary := by
+    dsimp only [pauseResSize, simPauseResMax, SimLoopBounds.noteSize, simNoteMax]
+    fun_prop
+  refine (isPPTOn_pauseLoop
+    (rem := fun a => a.rem) (init := fun a => a.init)
+    (step := chalPauseStepWord preRounds Com tag S bound sys nfGen adv)
+    (stepBody := chalPauseStepBody preRounds Com tag S bound sys nfGen adv)
+    (finish := fun a cs => do
+      let g ← adv.guess a.n cs.st
+      let dummyMsg : CommitMsg (List Bool) (List Bool) := ⟨a.dummyNf, cs.ctx, 0⟩
+      return ⟨dummyMsg, dummyMsg, .done g⟩)
+    (by fun_prop) (by fun_prop)
+    (isPPTOn_chalPauseStepBody preRounds hpreRounds Com tag htag S bound hbound sys nfGen hnfGen
+      adv hadv)
+    (fun _ _ => rfl) (fun _ _ => rfl) hfinish
+    (simChalWithin caps) (simChalStateSize caps) pauseResSize hstateSizePoly hpauseResPoly
+    (fun a => (hcaps a).2.1) (fun _ _ _ => simChalWithin_length) ?_).congr fun a => ?_
+  · intro a idx cs hidx hs next hnext
+    have hspend := (hcaps a).2.2 idx cs hidx hs
+    obtain ⟨hpk, hctx, hj, hn, hbalO, hrefO, hst⟩ := hs
+    have hdn := (hcaps a).1
+    have hctxL : cs.ctx.length = a.init.ctx.length := congrArg List.length hctx
+    dsimp only [chalPauseStepBody] at hnext
+    refine pauseStepBody_invariant hnext rfl (fun _ => rfl)
+      (encWordPauseResult_done_false_le hctxL hdn)
+      (fun choiceWord hchW hguard nfPrime hnfP _ => ?_)
+      (fun choiceWord hchW hguard nfPrime hnfP _ rPrime hrP nextSt hnext =>
+        (hspend choiceWord hchW hguard nfPrime hnfP).2.2.2.2 rPrime hrP nextSt hnext)
+    set choice := challengeChoiceDecoder.decode choiceWord
+    obtain ⟨hnfPLen, htPLen, hdebLen, hchSt, _⟩ := hspend choiceWord hchW hguard nfPrime hnfP
+    have hdmLe := length_encCommitMsg_dummy_le hctxL hdn
+    have hrealLe := length_encCommitMsg_le_of_lengths hctxL hnfPLen htPLen
+    have hpkL := congrArg List.length hpk
+    have hsnLen : (encSimNote cs.noteAct).length ≤ caps.noteSize a := length_encSimNote_le hn
+    have hcLen := length_encWordSimContinuation_chal_le cs.pk cs.ctx cs.noteAct
+      cs.balOther cs.refOther choice.st choice.debit nfPrime
+      (cs.noteAct.bal + cs.noteAct.ref - choice.debit) cs.j
+    have htot := length_encWordPauseResult_le
+      ⟨nfPrime, cs.ctx, cs.noteAct.bal + cs.noteAct.ref - choice.debit⟩
+      ⟨a.dummyNf, cs.ctx, 0⟩
+      (.chal ⟨cs.pk, cs.ctx, cs.noteAct, cs.balOther, cs.refOther, choice.st, choice.debit,
+        nfPrime, cs.noteAct.bal + cs.noteAct.ref - choice.debit, cs.j⟩)
+    dsimp only [choice] at hcLen htot hchSt
+    dsimp only [choice, pauseResSize, simPauseResMax]
+    omega
+  · simp only [runChalPauseWord, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun s => ?_)
+    cases s <;> rfl
 
 private theorem chalPauseStepWord_eq (preRounds : ℕ → ℕ)
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -431,79 +495,63 @@ private theorem run_chalPauseIterate_eq (preRounds challengeSpends : ℕ → ℕ
         pk ctx cutoff rem hrem noteAct balOther refOther st) := by
   induction rem generalizing noteAct balOther refOther st with
   | zero =>
-    simp only [OracleComp.iterate_zero, ProbComp.eval_pure, ProbComp.eval_bind, PMF.pure_bind,
-      PMF.map_bind, PMF.pure_map, challengeLoopPause, WordUnlinkAdversary.toTyped,
-      WordPauseResult.toTyped, WordSimContinuation.toTyped]
+    simp only [OracleComp.iterate_zero, challengeLoopPause, WordUnlinkAdversary.toTyped,
+      WordPauseResult.toTyped, WordSimContinuation.toTyped, pmf_norm]
   | succ rem' ih =>
     have hj : challengeSpends n - (rem' + 1) < challengeSpends n := by omega
+    have hfix (res : WordPauseResult) : OracleComp.iterate rem'
+        (chalPauseStepWord preRounds Com tag S bound sys nfGen adv
+          ⟨n, ck, dummyNf, cutoff, rem' + 1,
+            ⟨pk, ctx, noteAct, balOther, refOther, st, challengeSpends n - (rem' + 1)⟩⟩)
+        (.inr res) = pure (.inr res) :=
+      OracleComp.iterate_eq_pure _ _ _ rfl
     simp only [ProbComp.eval_bind]
     rw [OracleComp.iterate_succ_bind]
-    simp only [chalPauseStepWord, chalPauseStepBody, ProbComp.eval_bind, PMF.bind_bind,
-      PMF.map_bind, challengeLoopPause, WordUnlinkAdversary.toTyped, ProbComp.eval_map,
-      PMF.bind_map, Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun choiceWord _ => ?_
+    simp only [chalPauseStepWord, chalPauseStepBody, challengeLoopPause,
+      WordUnlinkAdversary.toTyped, pmf_norm]
+    peel_binds choiceWord
     set choice := challengeChoiceDecoder.decode choiceWord
-    by_cases hguard :
+    cases hguard :
         spendAdmissible (bound n) noteAct.bal noteAct.ref choice.debit &&
-          spendAdmissible (bound n) balOther refOther choice.debit
-    · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
+          spendAdmissible (bound n) balOther refOther choice.debit with
+    | false =>
+      simp only [Bool.not_false, ↓reduceIte, hfix, WordPauseResult.toTyped,
+        WordSimContinuation.toTyped, pmf_norm]
+    | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+      peel_binds nfPrime
       by_cases hcut : 2 + preRounds n + (challengeSpends n - (rem' + 1)) = cutoff
-      · simp only [hcut, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-        rw [OracleComp.iterate_eq_pure rem'
-          (chalPauseStepWord preRounds Com tag S bound sys nfGen adv _) _ rfl]
-        simp [WordPauseResult.toTyped, WordSimContinuation.toTyped, hj]
-      · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
-        simp only [simChalStepAfterOpen, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind,
-          PMF.bind_map, Function.comp_def, WordOpeningCommitment.openingCommitment,
-          WordProverSystem.prover]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi _ => ?_
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawResp _ => ?_
-        let resp := spendRespDecoder.decode rawResp
-        let cPrime := Com.eval n ck (encCommitMsg
+      · simp only [hcut, ↓reduceIte, hfix, WordPauseResult.toTyped, WordSimContinuation.toTyped,
+          hj, ↓reduceDIte, pmf_norm]
+      · simp only [hcut, ↓reduceIte, simChalStepAfterOpen,
+          WordOpeningCommitment.openingCommitment, WordProverSystem.prover, pmf_norm]
+        peel_binds rPrime pi rawResp
+        set resp := spendRespDecoder.decode rawResp
+        set cPrime := Com.eval n ck (encCommitMsg
           (if 2 + preRounds n + (challengeSpends n - (rem' + 1)) < cutoff then ⟨dummyNf, ctx, 0⟩
           else ⟨nfPrime, ctx, noteAct.bal + noteAct.ref - choice.debit⟩)) rPrime
-        by_cases hok : resp.refund < bound n &&
-            S.verify pk (tag n cPrime resp.refund) resp.sig
-        · dsimp only [resp, cPrime] at hok ⊢
+        cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig with
+        | false =>
+          dsimp only [resp, cPrime] at hok ⊢
+          simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte, hfix,
+            WordPauseResult.toTyped, WordSimContinuation.toTyped, pmf_norm]
+        | true =>
+          dsimp only [resp, cPrime] at hok ⊢
           simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
-            ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-          have hstepEq :
-              chalPauseStepWord preRounds Com tag S bound sys nfGen adv
-                  ⟨n, ck, dummyNf, cutoff, rem' + 1,
-                    ⟨pk, ctx, noteAct, balOther, refOther, st, challengeSpends n - (rem' + 1)⟩⟩ =
-                chalPauseStepWord preRounds Com tag S bound sys nfGen adv
-                  ⟨n, ck, dummyNf, cutoff, rem',
-                    ⟨pk, ctx, ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩,
-                      balOther + refOther - choice.debit, resp.refund, resp.st,
-                      challengeSpends n - rem'⟩⟩ :=
-            chalPauseStepWord_eq preRounds Com tag S bound sys nfGen adv _ _ rfl rfl rfl rfl
+            ↓reduceIte, pmf_norm]
+          have hstepEq := chalPauseStepWord_eq preRounds Com tag S bound sys nfGen adv
+            ⟨n, ck, dummyNf, cutoff, rem' + 1,
+              ⟨pk, ctx, noteAct, balOther, refOther, st, challengeSpends n - (rem' + 1)⟩⟩
+            ⟨n, ck, dummyNf, cutoff, rem',
+              ⟨pk, ctx, ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩,
+                balOther + refOther - choice.debit, resp.refund, resp.st,
+                challengeSpends n - rem'⟩⟩ rfl rfl rfl rfl
           have hsub : challengeSpends n - (rem' + 1) + 1 = challengeSpends n - rem' := by omega
-          simpa only [hstepEq, hsub, resp, ProbComp.eval_bind, PMF.map_bind, Function.comp_def,
-              WordUnlinkAdversary.toTyped, WordOpeningCommitment.openingCommitment,
-              WordProverSystem.prover]
+          simpa only [hstepEq, hsub, resp, pmf_norm, WordUnlinkAdversary.toTyped,
+              WordOpeningCommitment.openingCommitment, WordProverSystem.prover]
             using ih (by omega)
               ⟨nfPrime, noteAct.bal + noteAct.ref - choice.debit, resp.refund⟩
               (balOther + refOther - choice.debit) resp.refund resp.st
-        · dsimp only [resp] at hok ⊢
-          have hokF : ((spendRespDecoder.decode rawResp).refund < bound n &&
-              S.verify pk (tag n cPrime (spendRespDecoder.decode rawResp).refund)
-                (spendRespDecoder.decode rawResp).sig) = false := Bool.eq_false_iff.mpr hok
-          dsimp only [cPrime] at hokF
-          simp only [hokF, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
-            ProbComp.eval_pure, PMF.pure_bind]
-          rw [OracleComp.iterate_eq_pure rem'
-            (chalPauseStepWord preRounds Com tag S bound sys nfGen adv _) _ rfl]
-          simp [WordPauseResult.toTyped, WordSimContinuation.toTyped]
-    · have hgF : (spendAdmissible (bound n) noteAct.bal noteAct.ref choice.debit &&
-          spendAdmissible (bound n) balOther refOther choice.debit) = false :=
-        Bool.eq_false_iff.mpr hguard
-      simp only [hgF, Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-      rw [OracleComp.iterate_eq_pure rem'
-        (chalPauseStepWord preRounds Com tag S bound sys nfGen adv _) _ rfl]
-      simp [WordPauseResult.toTyped, WordSimContinuation.toTyped]
 
 /-- Step body of `prePauseStepWord` for pausing before pre-challenge slot `a.cutoff`. -/
 noncomputable def prePauseStepBody
@@ -564,25 +612,6 @@ noncomputable def prePauseStepWord
   | .inl ps => prePauseStepBody Com tag S bound sys nfGen adv a ps
   | .inr res => return .inr res
 
-private theorem isPPTOn_prePauseStepWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimPreArgs (encSum encWordSimPreState encWordPauseResult))
-      (encSum encWordSimPreState encWordPauseResult)
-      (fun p => prePauseStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
-  apply (IsPPTOn.sumElimSnd
-    (inlFn := fun p => prePauseStepBody Com tag S bound sys nfGen adv p.1 p.2)
-    (inrFn := fun p => pure (.inr p.2))
-    (isPPTOn_prePauseStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv)
-    (by fun_prop)).congr
-  rintro ⟨a, ps | res⟩ <;> rfl
-
 /-- Standalone word-level pause prefix from the pre-challenge spend loop into `runChalPauseWord`,
 matching `Unlinkability.preLoopPause`. -/
 noncomputable def runPrePauseWord
@@ -614,121 +643,67 @@ private theorem isPPTOn_runPrePauseWord
       (runPrePauseWord Com tag S bound sys nfGen preRounds challengeSpends adv) := by
   obtain ⟨caps, hcaps⟩ :=
     exists_simPreSpendBounds Com tag S bound hbound sys nfGen hnfGen adv hadv
-  let iMax (a : WordSimPreArgs) := a.init.i + a.rem
-  let noteMax (a : WordSimPreArgs) := caps.noteSize a
-  let stMax (a : WordSimPreArgs) := a.init.st.length + a.rem * caps.step a
-  let stateSize (a : WordSimPreArgs) := simPreStateSize caps a
-  let pauseResSize : WordSimPreArgs → ℕ := fun a =>
-    simPauseResMax a.init.pk.length a.init.ctx.length (caps.nf a) (noteMax a)
-      (caps.bal a) (caps.ref a) (stMax a) (iMax a)
-  let sumSize : WordSimPreArgs → ℕ := fun a => max (stateSize a) (pauseResSize a) + 1
-  let inv : WordSimPreArgs → ℕ → WordSimPreState ⊕ WordPauseResult → Prop := fun a idx s =>
-    match s with
-    | .inr res => (encWordPauseResult res).length ≤ pauseResSize a
-    | .inl ps => simPreWithin caps a idx ps
-  have hcount : ComputableInPolyTime (fun a : WordSimPreArgs => a.rem)
-      encWordSimPreArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordSimPreArgs => (Sum.inl a.init :
-      WordSimPreState ⊕ WordPauseResult))
-      encWordSimPreArgs (encSum encWordSimPreState encWordPauseResult) := by fun_prop
-  have hstep := isPPTOn_prePauseStepWord Com tag htag S bound hbound sys nfGen hnfGen adv hadv
-  have hbase : ∀ a, inv a 0 (.inl a.init) :=
-    fun a => (hcaps a).2.1
-  have hpreserve : ∀ a idx s, idx < a.rem → inv a idx s →
-      ∀ next ∈ (ProbComp.eval
-        (prePauseStepWord Com tag S bound sys nfGen adv a s)).support,
-        inv a (idx + 1) next := by
-    intro a idx s hidx hs next hnext
-    cases s with
-    | inr res =>
-      simp only [prePauseStepWord, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-      subst hnext
-      exact hs
-    | inl ps =>
-      have hspend := (hcaps a).2.2 idx ps hidx hs
-      obtain ⟨hpk, hctx, hi, hn0, hn1, hst⟩ := hs
-      simp only [prePauseStepWord, prePauseStepBody, ProbComp.eval_bind,
-        PMF.mem_support_bind_iff] at hnext
-      rcases hnext with ⟨choiceWord, hchW, hnext⟩
-      set choice := preSpendChoiceDecoder.decode choiceWord
-      set noteSel := if choice.client then ps.note1 else ps.note0
-      have hdn := (hcaps a).1
-      have hctxL : ps.ctx.length = a.init.ctx.length := congrArg List.length hctx
-      by_cases hguard : spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit
-      · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-          PMF.mem_support_bind_iff] at hnext
-        rcases hnext with ⟨nfPrime, hnfP, hnext⟩
-        obtain ⟨hnfPLen, htPLen, hdebLen, hchSt_raw, hcontinue⟩ :=
-          hspend choiceWord hchW hguard nfPrime hnfP
-        by_cases hcut : 2 + ps.i = a.cutoff
-        · simp only [hcut, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-          subst hnext
-          have hiLt : ps.i ≤ iMax a := by dsimp only [iMax]; omega
-          have hdmLe := length_encCommitMsg_dummy_le hctxL hdn
-          have hrealLe := length_encCommitMsg_le_of_lengths hctxL hnfPLen htPLen
-          have hpkL : ps.pk.length = a.init.pk.length := congrArg List.length hpk
-          have hsn0 : (encSimNote ps.note0).length ≤ noteMax a :=
-            length_encSimNote_le hn0
-          have hsn1 : (encSimNote ps.note1).length ≤ noteMax a :=
-            length_encSimNote_le hn1
-          have hchSt : choice.st.length ≤ stMax a := hchSt_raw
-          have hpLen := length_encWordSimContinuation_pre_le a.b ps.pk ps.ctx ps.note0 ps.note1
-            choice.client choice.debit choice.st nfPrime
-            (noteSel.bal + noteSel.ref - choice.debit) ps.i
-          have htot := length_encWordPauseResult_le
-            ⟨nfPrime, ps.ctx, noteSel.bal + noteSel.ref - choice.debit⟩
-            ⟨a.dummyNf, ps.ctx, 0⟩
-            (.pre ⟨a.b, ps.pk, ps.ctx, ps.note0, ps.note1, choice.client, choice.debit, choice.st,
-              nfPrime, (noteSel.bal + noteSel.ref - choice.debit), ps.i⟩)
-          dsimp only [choice, noteSel] at hpLen htot hchSt
-          dsimp only [choice, noteSel, inv, pauseResSize, simPauseResMax]
-          omega
-        · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
-          rcases hnext with ⟨rPrime, hrP, next?, hnext?, hmatch⟩
-          cases next? with
-          | none =>
-            simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
-            subst hmatch
-            exact encWordPauseResult_done_false_le hctxL hdn
-          | some nextSt =>
-            simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmatch
-            subst hmatch
-            exact hcontinue rPrime hrP nextSt hnext?
-      · simp only [hguard, Bool.not_false, ↓reduceIte, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hnext
-        subst hnext
-        exact encWordPauseResult_done_false_le hctxL hdn
-  have hsize : PolyBounded (fun a => (encWordSimPreArgs a).length) sumSize := by
-    have hpoly : ComputableInPolyTime sumSize encWordSimPreArgs encUnary := by
-      dsimp only [sumSize, stateSize, simPreStateSize, pauseResSize, simPauseResMax,
-        noteMax, SimLoopBounds.noteSize, simNoteMax, stMax, iMax]
-      fun_prop
-    exact hpoly.polyBounded
-  have hboundInv : ∀ a idx s, idx ≤ a.rem → inv a idx s →
-      (encSum encWordSimPreState encWordPauseResult s).length ≤ sumSize a := by
-    intro a idx s hidx hs
-    rw [length_encSum]
-    cases s with
-    | inr res =>
-      dsimp only [Sum.elim, sumSize]
-      have : (encWordPauseResult res).length ≤ pauseResSize a := hs
-      omega
-    | inl ps =>
-      have hps : (encWordSimPreState ps).length ≤ stateSize a := simPreWithin_length hidx hs
-      dsimp only [Sum.elim, sumSize]
-      omega
-  have hloop := (IsPPTOn.iterateWith_spec hcount hinit hstep inv hbase hpreserve hsize hboundInv).1
+  let pauseResSize (a : WordSimPreArgs) : ℕ :=
+    simPauseResMax a.init.pk.length a.init.ctx.length (caps.nf a) (caps.noteSize a)
+      (caps.bal a) (caps.ref a) (a.init.st.length + a.rem * caps.step a) (a.init.i + a.rem)
   have hchal := isPPTOn_runChalPauseWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  apply hloop.bind_with
-  apply (IsPPTOn.sumElimSnd
-      (inlFn := fun p : WordSimPreArgs × WordSimPreState =>
-        runChalPauseWord preRounds Com tag S bound sys nfGen adv
-          (p.1.challengeArgs (challengeSpends p.1.n) p.2))
-      (inrFn := fun p : WordSimPreArgs × WordPauseResult => pure p.2)
-      (hchal.preprocess (by dsimp only [WordSimPreArgs.challengeArgs]; fun_prop))
-      (by fun_prop)).congr
-  rintro ⟨a, ps | res⟩ <;> rfl
+  have hchalArgs : ComputableInPolyTime
+      (fun p : WordSimPreArgs × WordSimPreState => p.1.challengeArgs (challengeSpends p.1.n) p.2)
+      (encProd encWordSimPreArgs encWordSimPreState) encWordSimChalArgs := by
+    dsimp only [WordSimPreArgs.challengeArgs]
+    fun_prop
+  have hstateSizePoly :
+      ComputableInPolyTime (simPreStateSize caps) encWordSimPreArgs encUnary := by
+    unfold simPreStateSize SimLoopBounds.noteSize simNoteMax
+    fun_prop
+  have hpauseResPoly : ComputableInPolyTime pauseResSize encWordSimPreArgs encUnary := by
+    dsimp only [pauseResSize, simPauseResMax, SimLoopBounds.noteSize, simNoteMax]
+    fun_prop
+  refine (isPPTOn_pauseLoop
+    (rem := fun a => a.rem) (init := fun a => a.init)
+    (step := prePauseStepWord Com tag S bound sys nfGen adv)
+    (stepBody := prePauseStepBody Com tag S bound sys nfGen adv)
+    (finish := fun a ps => runChalPauseWord preRounds Com tag S bound sys nfGen adv
+      (a.challengeArgs (challengeSpends a.n) ps))
+    (by fun_prop) (by fun_prop)
+    (isPPTOn_prePauseStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv)
+    (fun _ _ => rfl) (fun _ _ => rfl) (hchal.preprocess hchalArgs)
+    (simPreWithin caps) (simPreStateSize caps) pauseResSize hstateSizePoly hpauseResPoly
+    (fun a => (hcaps a).2.1) (fun _ _ _ => simPreWithin_length) ?_).congr fun a => ?_
+  · intro a idx ps hidx hs next hnext
+    have hspend := (hcaps a).2.2 idx ps hidx hs
+    obtain ⟨hpk, hctx, hi, hn0, hn1, hst⟩ := hs
+    have hdn := (hcaps a).1
+    have hctxL : ps.ctx.length = a.init.ctx.length := congrArg List.length hctx
+    dsimp only [prePauseStepBody] at hnext
+    refine pauseStepBody_invariant hnext rfl (fun _ => rfl)
+      (encWordPauseResult_done_false_le hctxL hdn)
+      (fun choiceWord hchW hguard nfPrime hnfP _ => ?_)
+      (fun choiceWord hchW hguard nfPrime hnfP _ rPrime hrP nextSt hnext =>
+        (hspend choiceWord hchW hguard nfPrime hnfP).2.2.2.2 rPrime hrP nextSt hnext)
+    set choice := preSpendChoiceDecoder.decode choiceWord
+    set noteSel := if choice.client then ps.note1 else ps.note0
+    obtain ⟨hnfPLen, htPLen, hdebLen, hchSt, _⟩ := hspend choiceWord hchW hguard nfPrime hnfP
+    have hdmLe := length_encCommitMsg_dummy_le hctxL hdn
+    have hrealLe := length_encCommitMsg_le_of_lengths hctxL hnfPLen htPLen
+    have hpkL : ps.pk.length = a.init.pk.length := congrArg List.length hpk
+    have hsn0 : (encSimNote ps.note0).length ≤ caps.noteSize a := length_encSimNote_le hn0
+    have hsn1 : (encSimNote ps.note1).length ≤ caps.noteSize a := length_encSimNote_le hn1
+    have hpLen := length_encWordSimContinuation_pre_le a.b ps.pk ps.ctx ps.note0 ps.note1
+      choice.client choice.debit choice.st nfPrime
+      (noteSel.bal + noteSel.ref - choice.debit) ps.i
+    have htot := length_encWordPauseResult_le
+      ⟨nfPrime, ps.ctx, noteSel.bal + noteSel.ref - choice.debit⟩
+      ⟨a.dummyNf, ps.ctx, 0⟩
+      (.pre ⟨a.b, ps.pk, ps.ctx, ps.note0, ps.note1, choice.client, choice.debit, choice.st,
+        nfPrime, noteSel.bal + noteSel.ref - choice.debit, ps.i⟩)
+    dsimp only [choice, noteSel] at hpLen htot hchSt
+    dsimp only [choice, noteSel, pauseResSize, simPauseResMax]
+    omega
+  · simp only [runPrePauseWord, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun s => ?_)
+    cases s <;> rfl
 
 private theorem prePauseStepWord_eq
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -770,8 +745,7 @@ private theorem run_prePauseIterate_eq (preRounds challengeSpends : ℕ → ℕ)
         pk ctx b cutoff rem hrem note0 note1 st) := by
   induction rem generalizing note0 note1 st with
   | zero =>
-    simp only [OracleComp.iterate_zero, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      preLoopPause]
+    simp only [OracleComp.iterate_zero, preLoopPause, pmf_norm]
     cases b <;>
       simpa only [WordSimPreArgs.challengeArgs, Bool.false_eq_true, ↓reduceIte, Nat.sub_self,
           runChalPauseWord] using
@@ -779,55 +753,58 @@ private theorem run_prePauseIterate_eq (preRounds challengeSpends : ℕ → ℕ)
           dummyNf pk ctx cutoff (challengeSpends n) (le_refl _) _ _ _ st
   | succ rem' ih =>
     have hi : preRounds n - (rem' + 1) < preRounds n := by omega
+    have hfix (res : WordPauseResult) : OracleComp.iterate rem'
+        (prePauseStepWord Com tag S bound sys nfGen adv
+          ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
+            ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩)
+        (.inr res) = pure (.inr res) :=
+      OracleComp.iterate_eq_pure _ _ _ rfl
     simp only [ProbComp.eval_bind]
     rw [OracleComp.iterate_succ_bind]
-    simp only [prePauseStepWord, prePauseStepBody, ProbComp.eval_bind, PMF.bind_bind, PMF.map_bind,
-      preLoopPause, WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun choiceWord _ => ?_
+    simp only [prePauseStepWord, prePauseStepBody, preLoopPause, WordUnlinkAdversary.toTyped,
+      pmf_norm]
+    peel_binds choiceWord
     set choice := preSpendChoiceDecoder.decode choiceWord
     set noteSel := if choice.client then note1 else note0
-    by_cases hguard : spendAdmissible (bound n) noteSel.bal noteSel.ref choice.debit
-    · simp only [hguard, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
+    cases hguard : spendAdmissible (bound n) noteSel.bal noteSel.ref choice.debit with
+    | false =>
+      simp only [Bool.not_false, ↓reduceIte, hfix, WordPauseResult.toTyped,
+        WordSimContinuation.toTyped, pmf_norm]
+    | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+      peel_binds nfPrime
       by_cases hcut : 2 + (preRounds n - (rem' + 1)) = cutoff
-      · simp only [hcut, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-        rw [OracleComp.iterate_eq_pure rem'
-          (prePauseStepWord Com tag S bound sys nfGen adv _) _ rfl]
-        simp [WordPauseResult.toTyped, WordSimContinuation.toTyped, hi, noteSel]
-      · simp only [hcut, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
-        simp only [simPreStepAfterOpen, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind,
-          PMF.bind_map, Function.comp_def, WordOpeningCommitment.openingCommitment,
-          WordProverSystem.prover]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi _ => ?_
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawResp _ => ?_
-        let resp := spendRespDecoder.decode rawResp
-        let cPrime := Com.eval n ck (encCommitMsg
+      · simp only [hcut, ↓reduceIte, hfix, WordPauseResult.toTyped, WordSimContinuation.toTyped,
+          hi, ↓reduceDIte, noteSel, pmf_norm]
+      · simp only [hcut, ↓reduceIte, simPreStepAfterOpen,
+          WordOpeningCommitment.openingCommitment, WordProverSystem.prover, pmf_norm]
+        peel_binds rPrime pi rawResp
+        set resp := spendRespDecoder.decode rawResp
+        set cPrime := Com.eval n ck (encCommitMsg
           (if 2 + (preRounds n - (rem' + 1)) < cutoff then ⟨dummyNf, ctx, 0⟩
           else ⟨nfPrime, ctx, noteSel.bal + noteSel.ref - choice.debit⟩)) rPrime
-        by_cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig
-        · dsimp only [resp, noteSel, cPrime] at hok ⊢
+        cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig with
+        | false =>
+          dsimp only [resp, noteSel, cPrime] at hok ⊢
+          simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte, hfix,
+            WordPauseResult.toTyped, WordSimContinuation.toTyped, pmf_norm]
+        | true =>
+          dsimp only [resp, noteSel, cPrime] at hok ⊢
           simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
-            ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-          have hstepEq :
-              prePauseStepWord Com tag S bound sys nfGen adv
-                  ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
-                    ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩ =
-                prePauseStepWord Com tag S bound sys nfGen adv
-                  ⟨n, ck, dummyNf, b, cutoff, rem',
-                    ⟨pk, ctx,
-                      if choice.client then note0
-                      else ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩,
-                      if choice.client
-                      then ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
-                      else note1,
-                      resp.st, preRounds n - rem'⟩⟩ :=
-            prePauseStepWord_eq Com tag S bound sys nfGen adv _ _ rfl rfl rfl rfl rfl
+            ↓reduceIte, pmf_norm]
+          have hstepEq := prePauseStepWord_eq Com tag S bound sys nfGen adv
+            ⟨n, ck, dummyNf, b, cutoff, rem' + 1,
+              ⟨pk, ctx, note0, note1, st, preRounds n - (rem' + 1)⟩⟩
+            ⟨n, ck, dummyNf, b, cutoff, rem',
+              ⟨pk, ctx,
+                if choice.client then note0
+                else ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩,
+                if choice.client
+                then ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
+                else note1,
+                resp.st, preRounds n - rem'⟩⟩ rfl rfl rfl rfl rfl
           have hsub : preRounds n - (rem' + 1) + 1 = preRounds n - rem' := by omega
-          simpa only [WordSimPreArgs.challengeArgs, hstepEq, hsub, resp, ProbComp.eval_bind,
-              PMF.map_bind,
-              Function.comp_def,
+          simpa only [WordSimPreArgs.challengeArgs, hstepEq, hsub, resp, pmf_norm,
               WordUnlinkAdversary.toTyped, WordOpeningCommitment.openingCommitment,
               WordProverSystem.prover]
             using ih (by omega)
@@ -837,20 +814,6 @@ private theorem run_prePauseIterate_eq (preRounds challengeSpends : ℕ → ℕ)
                 then ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit, resp.refund⟩
                 else note1)
               resp.st
-        · dsimp only [resp, noteSel] at hok ⊢
-          have hokF : ((spendRespDecoder.decode rawResp).refund < bound n &&
-              S.verify pk (tag n cPrime (spendRespDecoder.decode rawResp).refund)
-                (spendRespDecoder.decode rawResp).sig) = false := Bool.eq_false_iff.mpr hok
-          dsimp only [cPrime, noteSel] at hokF
-          simp only [hokF, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
-            ProbComp.eval_pure, PMF.pure_bind]
-          rw [OracleComp.iterate_eq_pure rem'
-            (prePauseStepWord Com tag S bound sys nfGen adv _) _ rfl]
-          simp [WordPauseResult.toTyped, WordSimContinuation.toTyped]
-    · simp only [hguard, Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-      rw [OracleComp.iterate_eq_pure rem'
-        (prePauseStepWord Com tag S bound sys nfGen adv _) _ rfl]
-      simp [WordPauseResult.toTyped, WordSimContinuation.toTyped]
 
 /-- Input parameters to `runPauseWord`. -/
 structure WordRunPauseArgs where
@@ -1013,35 +976,37 @@ private theorem eval_runPauseWord_eq
         ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck,
           dummyNf⟩
         (adv.toTyped (preRounds n) (challengeSpends n) n) b cutoff) := by
-  simp only [runPauseWord, runPause, ProbComp.eval_bind, PMF.map_bind, WordUnlinkAdversary.toTyped,
-    ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawInit _ => ?_
+  simp only [runPauseWord, runPause, WordUnlinkAdversary.toTyped, pmf_norm]
+  peel_binds rawInit
   set initOut := initOutputDecoder.decode rawInit
-  by_cases hbounds :
-      0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 && initOut.t1 < bound n
-  · simp only [hbounds, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-      PMF.map_bind]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf0 _ => ?_
+  cases hbounds :
+      0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 && initOut.t1 < bound n with
+  | false =>
+    simp [WordPauseResult.toTyped, WordSimContinuation.toTyped]
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pmf_norm]
+    peel_binds nf0
     by_cases h0 : 0 = cutoff
     · simp [h0, WordPauseResult.toTyped, WordSimContinuation.toTyped]
-    · simp only [h0, ↓reduceIte, ProbComp.eval_bind, PMF.map_bind,
-        WordOpeningCommitment.openingCommitment, WordProverSystem.prover]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r0 _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi0 _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf1 _ => ?_
+    · simp only [h0, ↓reduceIte, WordOpeningCommitment.openingCommitment,
+        WordProverSystem.prover, pmf_norm]
+      peel_binds r0 pi0 nf1
       by_cases h1 : 1 = cutoff
       · simp [h1, WordPauseResult.toTyped, WordSimContinuation.toTyped]
-      · simp only [h1, ↓reduceIte, runPauseAfterNf1Word, ProbComp.eval_bind, ProbComp.eval_map,
-          PMF.map_bind, PMF.bind_map, Function.comp_def]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r1 _ => ?_
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1 _ => ?_
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawIss _ => ?_
-        let issResp := issueRespDecoder.decode rawIss
-        let c0 := Com.eval n ck (encCommitMsg ⟨dummyNf, initOut.ctx, 0⟩) r0
-        let c1 := Com.eval n ck (encCommitMsg ⟨dummyNf, initOut.ctx, 0⟩) r1
-        by_cases hiss : S.verify initOut.pk (tag n c0 0) issResp.s0 &&
-            S.verify initOut.pk (tag n c1 0) issResp.s1
-        · dsimp only [issResp, c0, c1] at hiss ⊢
+      · simp only [h1, ↓reduceIte, runPauseAfterNf1Word, pmf_norm]
+        peel_binds r1 pi1 rawIss
+        set issResp := issueRespDecoder.decode rawIss
+        set c0 := Com.eval n ck (encCommitMsg ⟨dummyNf, initOut.ctx, 0⟩) r0
+        set c1 := Com.eval n ck (encCommitMsg ⟨dummyNf, initOut.ctx, 0⟩) r1
+        cases hiss : S.verify initOut.pk (tag n c0 0) issResp.s0 &&
+            S.verify initOut.pk (tag n c1 0) issResp.s1 with
+        | false =>
+          dsimp only [issResp, c0, c1] at hiss ⊢
+          simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
+            pmf_norm]
+          rfl
+        | true =>
+          dsimp only [issResp, c0, c1] at hiss ⊢
           simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
             ↓reduceIte, runPrePauseWord]
           simpa only [Nat.sub_self, WordOpeningCommitment.openingCommitment,
@@ -1049,17 +1014,6 @@ private theorem eval_runPauseWord_eq
             run_prePauseIterate_eq preRounds challengeSpends Com tag S bound sys nfGen adv n ck
               dummyNf initOut.pk initOut.ctx b cutoff (preRounds n) (le_refl _)
               ⟨nf0, initOut.t0, 0⟩ ⟨nf1, initOut.t1, 0⟩ issResp.st
-        · dsimp only [issResp, c0, c1] at hiss ⊢
-          have hissF : (S.verify initOut.pk (tag n c0 0) (issueRespDecoder.decode rawIss).s0 &&
-              S.verify initOut.pk (tag n c1 0) (issueRespDecoder.decode rawIss).s1) = false :=
-            Bool.eq_false_iff.mpr hiss
-          dsimp only [c0, c1] at hissF
-          simp only [hissF, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
-            ProbComp.eval_pure, PMF.pure_map]
-          rfl
-  · have hbF : (0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 &&
-        initOut.t1 < bound n) = false := Bool.eq_false_iff.mpr hbounds
-    simp [hbF, WordPauseResult.toTyped, WordSimContinuation.toTyped]
 
 /-- Word-level `Encryption.WordAdversary` hiding reduction realizing
 `Unlinkability.unlinkHidingReduction` via dyadic slot sampling (`sampleDyadicIndex`). -/
@@ -1166,22 +1120,15 @@ theorem advantage_hidingGame_unlinkHidingReductionWord_eq
         (PMF.uniformOfFintype (Fin N)).bind fun h => slotGame bHide h.val := by
     simp only [Commitment.Scheme.hidingExperiment, lrExperiment, unlinkHidingReduction,
       OpeningCommitment.toScheme, Commitment.Scheme.commitment,
-      WordOpeningCommitment.openingCommitment, WordProverSystem.prover, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, ↓reduceIte, PMF.bind_bind, PMF.pure_bind,
-      PMF.bind_map, Function.comp_def, N]
-    conv_lhs => enter [2, ck, 2, dummyNf]; rw [PMF.bind_comm]
-    conv_lhs => enter [2, ck]; rw [PMF.bind_comm]
-    rw [PMF.bind_comm, ProbComp.eval_uniform (Fin N)]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun h _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ck _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun dummyNf _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+      WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
+      ProbComp.eval_uniform, ↓reduceIte, pmf_norm, slotGame, N]
+    peel_binds ck dummyNf b h
     have hpause := eval_runPauseWord_eq Com tag S bound sys nfGen preRounds challengeSpends adv
       n ck dummyNf b h.val
     simp only [WordOpeningCommitment.openingCommitment, WordProverSystem.prover] at hpause
-    rw [← hpause, PMF.bind_map]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun wres _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
+    rw [← hpause]
+    simp only [pmf_norm]
+    peel_binds wres r
     have hsel : (MessagePair.mk wres.msgReal wres.msgDummy).select bHide =
         if bHide then wres.msgDummy else wres.msgReal := by
       cases bHide <;> rfl
@@ -1191,7 +1138,7 @@ theorem advantage_hidingGame_unlinkHidingReductionWord_eq
         ⟨ck, dummyNf, b, h.val, wres.cont⟩
         (Com.eval n ck (encCommitMsg (if bHide then wres.msgDummy else wres.msgReal)) r)
     simp only [WordOpeningCommitment.openingCommitment, WordProverSystem.prover] at hres
-    exact congrArg (PMF.bind · fun g => PMF.pure (decide (g = b))) hres.symm
+    rw [← hres]
   have hWord (bHide : Bool) :
       Com.toCommitmentScheme.hidingGame Com.keyDist
           (unlinkHidingReductionWord Com tag S bound sys nfGen preRounds challengeSpends adv)
@@ -1200,73 +1147,42 @@ theorem advantage_hidingGame_unlinkHidingReductionWord_eq
           fun h => if h.val < N then slotGame bHide h.val else PMF.pure false := by
     simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey,
       WordOpeningCommitment.keyDist, WordOpeningCommitment.toCommitmentScheme,
-      unlinkHidingReductionWord, PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind,
-      PMF.bind_map, Function.comp_def, Decoder.decode_enc, and_true, D, N]
-    rw [PMF.bind_comm]
-    simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun h _ => ?_
+      unlinkHidingReductionWord, ProbComp.eval_sampleDyadicIndex, Decoder.decode_enc, and_true,
+      pmf_norm, D, N]
+    peel_binds h
     by_cases hlt : h.val < 2 + preRounds n + challengeSpends n
-    · simp only [hlt, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-        PMF.pure_bind, wordUnlinkHidingStateDecoder.decode_enc]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ck _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun dummyNf _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun wres _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
+    · simp only [hlt, ↓reduceIte, wordUnlinkHidingStateDecoder.decode_enc, slotGame, pmf_norm]
+      peel_binds ck dummyNf b wres r
       cases bHide <;> rfl
-    · simp only [hlt, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-        wordUnlinkHidingStateDecoder.decode_enc, resumeAfterComWord, Bool.false_eq_true,
-        decide_false, PMF.bind_const]
-  have hNne : (N : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne N
-  have hDne : (D : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne D
-  have hLHS :
-      (N : ℝ) * ((Game.succProbability (ProbComp.eval
-          ((Com.openingCommitment n).toScheme.hidingExperiment
-            (unlinkHidingReduction (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
-              (bound n) (sys.prover n) (adv.toTyped (preRounds n) (challengeSpends n) n))
-            false)) : ℝ) -
-        Game.succProbability (ProbComp.eval
-          ((Com.openingCommitment n).toScheme.hidingExperiment
-            (unlinkHidingReduction (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
-              (bound n) (sys.prover n) (adv.toTyped (preRounds n) (challengeSpends n) n))
-            true))) =
-      ∑ i ∈ Finset.range N,
-        ((Game.succProbability (slotGame false i) : ℝ) -
-          Game.succProbability (slotGame true i)) := by
-    rw [hTyped false, hTyped true, Game.succProbability_uniform, Game.succProbability_uniform]
+    · simp only [hlt, ↓reduceIte, wordUnlinkHidingStateDecoder.decode_enc, resumeAfterComWord,
+        Bool.false_eq_true, decide_false, PMF.bind_const, pmf_norm]
+  have hUniform (M : ℕ) [NeZero M] (f : Bool → ℕ → Game) :
+      (M : ℝ) * ((Game.succProbability ((PMF.uniformOfFintype (Fin M)).bind
+            fun i => f false i.val) : ℝ) -
+          Game.succProbability ((PMF.uniformOfFintype (Fin M)).bind fun i => f true i.val)) =
+        ∑ i ∈ Finset.range M,
+          ((Game.succProbability (f false i) : ℝ) - Game.succProbability (f true i)) := by
+    have hMne : (M : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne M
+    rw [Game.succProbability_uniform, Game.succProbability_uniform]
     simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, Fintype.card_fin, ← sub_div,
-      ← Finset.sum_sub_distrib, mul_div_cancel₀ _ hNne]
+      ← Finset.sum_sub_distrib, mul_div_cancel₀ _ hMne]
     exact Fin.sum_univ_eq_sum_range (fun i =>
-      (Game.succProbability (slotGame false i) : ℝ) - Game.succProbability (slotGame true i)) _
-  have hRHS :
-      (D : ℝ) * ((Game.succProbability
-          (Com.toCommitmentScheme.hidingGame Com.keyDist
-            (unlinkHidingReductionWord Com tag S bound sys nfGen preRounds challengeSpends adv)
-            false n) : ℝ) -
-        Game.succProbability
-          (Com.toCommitmentScheme.hidingGame Com.keyDist
-            (unlinkHidingReductionWord Com tag S bound sys nfGen preRounds challengeSpends adv)
-            true n)) =
-      ∑ i ∈ Finset.range N,
-        ((Game.succProbability (slotGame false i) : ℝ) -
-          Game.succProbability (slotGame true i)) := by
-    rw [hWord false, hWord true, Game.succProbability_uniform, Game.succProbability_uniform]
-    simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, Fintype.card_fin, ← sub_div,
-      ← Finset.sum_sub_distrib, mul_div_cancel₀ _ hDne]
-    have hdiff (i : Fin D) :
-        (Game.succProbability (if i.val < N then slotGame false i.val else PMF.pure false) : ℝ) -
-          Game.succProbability (if i.val < N then slotGame true i.val else PMF.pure false) =
-        if i.val < N then
-          (Game.succProbability (slotGame false i.val) : ℝ) -
-            Game.succProbability (slotGame true i.val) else 0 := by
-      split_ifs <;> simp [Game.succProbability]
-    simp only [hdiff]
-    rw [Fin.sum_univ_eq_sum_range (fun i => if i < N then
-      (Game.succProbability (slotGame false i) : ℝ) - Game.succProbability (slotGame true i)
-      else 0), ← Finset.sum_range_add_sum_Ico _ hle]
-    simp +contextual [Finset.sum_ite_of_true, Finset.sum_ite_of_false]
+      (Game.succProbability (f false i) : ℝ) - Game.succProbability (f true i)) _
+  have hdiff (i : ℕ) :
+      (Game.succProbability (if i < N then slotGame false i else PMF.pure false) : ℝ) -
+        Game.succProbability (if i < N then slotGame true i else PMF.pure false) =
+      if i < N then
+        (Game.succProbability (slotGame false i) : ℝ) - Game.succProbability (slotGame true i)
+      else 0 := by
+    split_ifs <;> simp [Game.succProbability]
   simp only [Experiment.advantage, Game.coe_advantage]
-  rw [← Nat.abs_cast N, ← Nat.abs_cast D, ← abs_mul, ← abs_mul, hLHS, hRHS]
+  rw [← Nat.abs_cast N, ← Nat.abs_cast D, ← abs_mul, ← abs_mul]
+  congr 1
+  rw [hTyped false, hTyped true, hWord false, hWord true,
+    hUniform N slotGame, hUniform D (fun b i => if i < N then slotGame b i else PMF.pure false)]
+  simp only [hdiff]
+  rw [← Finset.sum_range_add_sum_Ico _ hle]
+  simp +contextual [Finset.sum_ite_of_true, Finset.sum_ite_of_false]
 
 end HidingReduction
 

@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
 # Random-Oracle UC Commitment: Protocol, Simulator, and Shared Infrastructure
@@ -42,9 +43,8 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
   `Cslib.Crypto.Protocols.UC.roCommitSim_polyBounded`: constant polynomial call budgets.
 * `Cslib.Crypto.Protocols.UC.closeEval_real_inl_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
-  `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the
-  real and of the ideal execution, shared by the proofs for the corruption sets.
+  `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`: single-step evaluation laws of the
+  real execution, shared by the proofs for the corruption sets.
 * `Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`: every step of the real
   execution keeps the security parameter stored in the state of the random oracle.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
@@ -360,18 +360,11 @@ def roCommitSim (saltBits outBits : ℕ → ℕ) : ROCommitSim :=
 private theorem simROEval_isQueryBounded (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
     (s : ROCommitSimState) :
     OracleComp.IsQueryBounded ((simROEval outBits κ q).run s) 1 := by
-  change OracleComp.IsQueryBounded
-    (ProbOracleComp.sample (memoize (fun _ => dyadicSample outBits κ) q s.cache) >>= _) 1
-  cases h : s.cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact ((Machine.isQueryBounded_sample ((dyadicSample_isQueryBounded outBits κ).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0)).bind (m := 0) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  dsimp only [simROEval, StateT.run]
+  exact (Machine.isQueryBounded_sample
+    (OracleComp.IsCostBounded.memoize _ q s.cache
+      (dyadicSample_isQueryBounded outBits κ))).bind
+        fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `roCommitSim` has unconditional polynomial call budget `3` across all corruption sets. -/
 theorem roCommitSim_polyBounded (saltBits outBits : ℕ → ℕ) :
@@ -466,24 +459,6 @@ private theorem closeEval_stateMap {σ α β : Type} (f : α → β)
       (Machine.closeEval (p.run s)).map (Prod.map f id) := by
   rw [StateT.run_map, Machine.closeEval_map]
   rfl
-
-/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a party input reduces to
-`onInput`. -/
-private theorem closeEval_toProtocol_inl {n : ℕ} {In Out BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (i : Fin n) (x : In) (s : F.State) :
-    Machine.closeEval (((F.toProtocol κ C).handle (.inl (i, x))).run s) =
-      ((F.onInput i x).run s).eval := by
-  exact Machine.closeEval_sample ((F.onInput i x).run s)
-
-/-- Evaluating one activation of `IdealFunctionality.toProtocol` on a backdoor query reduces to
-`onBackdoor`. -/
-private theorem closeEval_toProtocol_inr {n : ℕ} {In Out BackQ BackR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-    (q : BackQ) (s : F.State) :
-    Machine.closeEval (((F.toProtocol κ C).handle (.inr q)).run s) =
-      ((F.onBackdoor q).run s).eval := by
-  exact Machine.closeEval_sample ((F.onBackdoor q).run s)
 
 /-- Initial state distribution of `corruptRouter C (roCommitProtocol ... κ C)`. -/
 theorem closeEval_real_init (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
@@ -646,21 +621,14 @@ theorem closeEval_real_inr_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : 
     Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
         (.inr (.inl (i, x)))).run (st, ro)) =
       PMF.pure ((.inl none : RoutedNetR CommitmentOutput ROCommitFullNetR), (st, ro)) := by
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-    erw [closeEval_stateMap, Machine.closeEval_comp_handle]
-    fin_cases i
-    · have h0 : (0 : Fin 2) ∈ C := hi
-      simp only [hybridWrap, roCommitHybrid, h0, ↓reduceIte, StateT.run]
-      erw [liftParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-        PMF.pure_map]; rfl
-    · have h1 : (1 : Fin 2) ∈ C := hi
-      have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
-      simp only [hybridWrap, roCommitHybrid, h1, h10, Fin.isValue, ↓reduceIte, StateT.run]
-      erw [liftParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
-        PMF.pure_map]; rfl
-  · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-    erw [StateT.run_pure, Machine.closeEval_pure]; rfl
+  dsimp only [roCommitProtocol]
+  refine closeEval_corruptRouter_compose_routed_party (roCommitHybrid saltBits)
+    (froDyadic 2 ROCommitQuery outBits).toProtocol κ C i x st ro fun hi => ?_
+  fin_cases i
+  · have h0 : (0 : Fin 2) ∈ C := hi
+    simp [roCommitHybrid, StateT.run, h0]
+  · have h1 : (1 : Fin 2) ∈ C := hi
+    simp [roCommitHybrid, StateT.run, h1]
 
 /-- Corrupted-party port queries `.inr (.inl (i, x))` to `execMachine fcom.toProtocol
 (roCommitSim ...)` always return `.inl none` without changing state. -/
@@ -673,31 +641,6 @@ theorem closeEval_ideal_inr_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C :
   simp only [liftAdversary, Machine.liftRight, roCommitSim, StateT.run,
     Machine.liftRightProgram_pure]
   erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-
-/-- Evaluating a subroutine-network query `.inr (.inr (.inr q))` on `roCommitProtocol` delegates
-directly to the inner `corruptRouter C ((froDyadic ...).toProtocol κ C)` leaving outer state
-untouched. -/
-private theorem closeEval_real_subNet (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 ROCommitQuery ROCommitQuery)
-    (st : CommitterState ℕ ROCommitQuery × ROReceiverState)
-    (ro : RandomOracleState ROCommitQuery ℕ) :
-    Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
-        (.inr (.inr (.inr q)))).run (st, ro)) =
-      (Machine.closeEval (((corruptRouter C
-        ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)).handle (.inr q)).run ro)).map
-        fun (r, ro') =>
-          ((.inr (.inr r) : RoutedNetR CommitmentOutput ROCommitFullNetR), (st, ro')) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [closeEval_stateMap, Machine.closeEval_comp_handle]
-  change PMF.map (Prod.map Sum.inr id)
-    (PMF.map (Equiv.prodAssoc _ _ _)
-      (Machine.closeEval ((corruptRouter C
-        ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)).runFrom
-        ((Sum.inr <$> queryAdv q) >>= fun r => pure (r, st)) ro))) = _
-  erw [Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-  simp only [Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_map,
-    Machine.closeEval_pure, PMF.bind_map]
-  erw [PMF.map_comp, PMF.map_comp]; rfl
 
 /-- Evaluating an `F_ro` corrupted-party port query `.inr (.inr (.inr (.inl (i, q))))` on
 `roCommitProtocol` runs `memoize` if `i ∈ C` and returns `none` otherwise. -/
@@ -715,7 +658,8 @@ theorem closeEval_real_roParty (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : 
       else
         PMF.pure ((.inr (.inr (.inl none)) : RoutedNetR CommitmentOutput ROCommitFullNetR),
           (st, ro)) := by
-  rw [closeEval_real_subNet]
+  dsimp only [roCommitProtocol]
+  erw [closeEval_corruptRouter_compose_subNet]
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte]
     rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
@@ -738,7 +682,8 @@ theorem closeEval_real_roBackdoor (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C
         fun (v, cache') =>
           ((.inr (.inr (.inr v)) : RoutedNetR CommitmentOutput ROCommitFullNetR),
             (st, { ro with cache := cache' })) := by
-  rw [closeEval_real_subNet, corruptRouter_handle_inr_inr]
+  dsimp only [roCommitProtocol]
+  erw [closeEval_corruptRouter_compose_subNet, corruptRouter_handle_inr_inr]
   erw [closeEval_stateMap, closeEval_toProtocol_inr]
   simp only [froDyadic, fro, eval_evalRandomOracle]
   erw [PMF.map_comp, PMF.map_comp]; rfl
@@ -754,14 +699,10 @@ theorem closeEval_real_plainNet_pure (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
         (.inr (.inr (.inl q)))).run (st, ro)) =
       PMF.pure ((.inr (.inl r) : RoutedNetR CommitmentOutput ROCommitFullNetR), (st', ro)) := by
-  rw [corruptRouter_handle_inr_inr]
-  erw [closeEval_stateMap, Machine.closeEval_comp_handle]
-  have hl : ((hybridWrap (NQ := RoutedNetQ 2 ROCommitQuery ROCommitQuery)
-      (NR := RoutedNetR ℕ ℕ) (roCommitHybrid saltBits κ C)).handle (.inr (.inl q))).run st =
-      pure ((.inl r : ROCommitFullNetR), st') := by
-    change liftParty ((Sum.inl <$> (roCommitHybrid saltBits κ C).handle (.inr q)).run st) = _
-    erw [StateT.run_map, h, map_pure, liftParty_pure]; rfl
-  erw [hl, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+  dsimp only [roCommitProtocol]
+  refine closeEval_corruptRouter_compose_hybridNet_pure (roCommitHybrid saltBits)
+    (froDyadic 2 ROCommitQuery outBits).toProtocol κ C q st st' ro ro r ?_
+  erw [h, liftParty_pure, Machine.runFrom_pure]
   rfl
 
 /-- Evaluating an `F_ro` corrupted-party port query on `execMachine fcom.toProtocol
@@ -817,15 +758,10 @@ theorem closeEval_real_inl_pure (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (h : ((roCommitHybrid saltBits κ C).handle (.inl (i, x))).run st = pure (r, st')) :
     Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
         (.inl (i, x))).run (st, ro)) = PMF.pure (r, (st', ro)) := by
-  rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-  erw [Machine.closeEval_comp_handle]
-  have hl : ((hybridWrap (NQ := RoutedNetQ 2 ROCommitQuery ROCommitQuery)
-      (NR := RoutedNetR ℕ ℕ) (roCommitHybrid saltBits κ C)).handle (.inl (i, x))).run st =
-      pure (r, st') := by
-    change liftParty (((roCommitHybrid saltBits κ C).handle (.inl (i, x))).run st) = _
-    erw [h, liftParty_pure]; rfl
-  erw [hl, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  dsimp only [roCommitProtocol]
+  refine (closeEval_corruptRouter_compose_party_pure (roCommitHybrid saltBits)
+    (froDyadic 2 ROCommitQuery outBits).toProtocol κ C i x st st' ro r fun _ => h).trans ?_
+  simp only [hi, ↓reduceIte]; rfl
 
 /-- Evaluating honest committer `.commit b` on `roCommitProtocol` samples a salt and runs
 `memoize` on `F_ro`. -/
@@ -915,17 +851,6 @@ theorem closeEval_real_deliverOpen_query (saltBits outBits : ℕ → ℕ) (κ : 
   simp only [Option.some.injEq]
   rfl
 
-/-- Evaluating an honest-party input on `execMachine fcom.toProtocol (roCommitSim ...)`
-reduces directly to `fcom.onInput`. -/
-theorem closeEval_ideal_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∉ C) (x : CommitmentInput) (s : ROCommitSimState) (sF : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol (roCommitSim saltBits outBits) κ C).handle
-        (.inl (i, x))).run (s, sF)) =
-      (((fcom.onInput i x).run sF).eval).map fun (r, sF') => (r, (s, sF')) := by
-  erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
-  erw [closeEval_toProtocol_inl]
-  rfl
-
 /-! ### Case `C = {0, 1}`: exact equivalence -/
 
 /-- When both parties are corrupted (`C = {0, 1}`), `roCommitProtocol` and `fcom` with
@@ -998,7 +923,9 @@ theorem eval_exec_roCommit_corruptBoth (saltBits outBits : ℕ → ℕ)
       have hmem' := (closeEval_real_plainNet_pure saltBits outBits κ {0, 1} q (.idle, .waiting)
         (.idle, .waiting) ro r hr) ▸ hmem
       cases (PMF.mem_support_pure_iff _ _).mp hmem'; rfl
-    · have hmem' := (closeEval_real_subNet saltBits outBits κ {0, 1} q (.idle, .waiting) ro) ▸ hmem
+    · have hmem' := hmem
+      dsimp only [roCommitProtocol] at hmem'
+      erw [closeEval_corruptRouter_compose_subNet] at hmem'
       obtain ⟨⟨_, _⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem'
       cases heq; rfl
   exact ProbOracleComp.runWith_map_fst_of_invariant
