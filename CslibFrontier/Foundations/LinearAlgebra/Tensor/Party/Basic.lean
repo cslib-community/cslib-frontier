@@ -111,17 +111,11 @@ theorem push_entry_ne_zero [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
     (push π t).entry (fun _ j => y j.val) ≠ 0 :=
   hy
 
-/-- A nonzero entry of the push-forward is a nonzero entry of the tensor. -/
-theorem entry_ne_zero_of_push [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
-    (π : J → I) {t : PartyTensor K J} {x : ∀ q, (push π t).Index q} (hx : (push π t).entry x ≠ 0) :
-    t.entry (fun j => x (π j) ⟨j, rfl⟩) ≠ 0 :=
-  hx
-
 /-- The push-forward has a nonzero entry exactly when the tensor does. -/
 theorem exists_push_entry_ne_zero_iff [Zero K] [DecidableEq I] [Fintype J] [DecidableEq J]
     (π : J → I) (t : PartyTensor K J) :
     (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
-  ⟨fun ⟨_, hx⟩ => ⟨_, entry_ne_zero_of_push π hx⟩, fun ⟨_, hy⟩ => ⟨_, push_entry_ne_zero π hy⟩⟩
+  ⟨fun ⟨_, hx⟩ => ⟨_, hx⟩, fun ⟨_, hy⟩ => ⟨_, push_entry_ne_zero π hy⟩⟩
 
 /-- The same legs with another array. -/
 def withEntry (t : PartyTensor K I) (v : (∀ p, t.Index p) → K) : PartyTensor K I where

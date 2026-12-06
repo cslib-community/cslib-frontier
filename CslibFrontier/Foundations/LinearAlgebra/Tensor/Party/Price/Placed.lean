@@ -213,17 +213,6 @@ theorem price_mul (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
   have hright := (P.point z).toUpperFunctional.pos_of_entry_ne_zero ht
   rw [price, price, price, (P.point z).map_mul s t, Real.log_mul hleft.ne' hright.ne', mul_add]
 
-/-- Equivalent tensors have the same price. -/
-theorem price_congr (z : I → X) {s t : PartyTensor K I} (h : AntisymmRel (· ≤ ·) s t) :
-    P.price z s = P.price z t := by
-  rw [price, price, (P.point z).toUpperFunctional.congr h]
-
-/-- The price of a power is its exponent times the original price. -/
-theorem price_pow (z : I → X) (t : PartyTensor K I) (h : ℕ) :
-    P.price z (t ^ h) = h * P.price z t := by
-  rw [price, price, (P.point z).map_pow, Real.log_pow]
-  ring
-
 /-- **(P1), one point.** A nonzero tensor with all its legs at one point has price zero: grouped at
 one party, it has spectral value `1`. -/
 theorem price_const (z₀ : X) {t : PartyTensor K I} {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) :
@@ -291,8 +280,8 @@ theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
 /-- The *weighted price* of `t` with weights `wt` on the letters of its legs, placed at `z`
 [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over `h ≥ 1` and `w` of
 `(H([t^{⊗h}]_w; z) + ∑ p, w p) / h`, over the nonzero sectors. -/
-@[expose] noncomputable def weightedPrice (z : I → X) (t : PartyTensor K I)
-    (wt : ∀ p, t.Index p → ℝ) : EReal :=
+noncomputable def weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ) :
+    EReal :=
   ⨆ (h : ℕ) (_ : 1 ≤ h) (w : I → ℝ) (_ : ∃ x, (t.sector wt h w).entry x ≠ 0),
     (((P.price z (t.sector wt h w) + ∑ p, w p) / h : ℝ) : EReal)
 
