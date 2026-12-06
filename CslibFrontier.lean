@@ -8959,6 +8959,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SeedFixing
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler.State
 public import CslibFrontier.GameTheory.Market.Welfare
 public import CslibFrontier.Foundations.Probability.BernsteinPi
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentExtraction
 public import CslibFrontier.Crypto.Computational.SIS.Polynomial
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204NTT
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness.Width
