@@ -63,6 +63,8 @@ above rank seven remains open in #10719.
   with the field-valued verifier on the decoded structured proof.
 * `exists_proof_reedSolomonEncodedOracleCheck_of_mem`: perfect completeness.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
+* `ReedSolomonModulusInput.exists_canonicalVerifier_bounds`: one uniform implementation
+  with the field-symbol, encoded resource and correctness guarantees.
 -/
 
 public section
@@ -544,6 +546,26 @@ theorem eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck {w k : �
   apply (eval_run_reedSolomonEncodedOracleCheck_eq_basisRandomCheck hw htable basis reply).trans
   exact (proof.randomCheck_eq_of_agree word _ (fun _ _ => rfl)).symm
 
+private theorem exists_proofReplies_eval_eq_structuredRandomCheck {w k : ℕ} (hw : 2 ≤ w)
+    {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} {basis : Basis (Fin k) (ZMod 2) L}
+    (proof : ReedSolomonBasisProof basis) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
+    ∃ reply : List Bool → List Bool, ∀ input : List Bool → List Bool,
+      ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+        (fun q => pure (if q.1 then reply q.2 else input q.2))) =
+        proof.randomCheck (fun z => BinaryField.fieldOfBits B (input (encode z.val))) := by
+  intro B encode parent
+  obtain ⟨reply, hreply⟩ := proof.exists_wordReplies B
+  refine ⟨reply, fun input => ?_⟩
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable basis]
+  congr 1
+  funext path cell
+  simpa only [reedSolomonProofCellRequest_tag, ite_true] using hreply path cell
+
 /-- For an input codeword, a fixed proof makes the encoded verifier accept with
 probability one. The proof works for every input reply function that decodes to the
 codeword at its encoded coordinates. The proof reply function encodes a complete
@@ -562,20 +584,8 @@ theorem exists_proof_reedSolomonEncodedOracleCheck_of_mem {w k : ℕ} (hw : 2 �
         (fun q => pure (if q.1 then proof q.2 else input q.2))) = PMF.pure true := by
   intro B encode parent
   obtain ⟨proof, haccept⟩ := ReedSolomonBasisProof.exists_randomCheck_eq_pure_true_of_mem b hword
-  obtain ⟨reply, hreply⟩ := proof.exists_wordReplies B
-  refine ⟨reply, fun input hagree => ?_⟩
-  rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable b]
-  let decoded : ReedSolomonBasisProof b := fun path cell =>
-    let request := reedSolomonProofCellRequest B path cell.val.1 cell.val.2
-    BinaryField.fieldOfBits B (if request.1 then reply request.2 else input request.2)
-  change decoded.randomCheck (fun z => BinaryField.fieldOfBits B (input (encode z.val))) =
-    PMF.pure true
-  have hdecoded : decoded = proof := by
-    funext path cell
-    simp only [decoded, reedSolomonProofCellRequest_tag, ite_true]
-    exact hreply path cell
-  rw [hdecoded, funext hagree]
-  exact haccept
+  obtain ⟨reply, hreply⟩ := exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
+  exact ⟨reply, fun input hagree => (hreply input).trans (funext hagree ▸ haccept)⟩
 
 /-- For every fixed reply function, rejection by the encoded verifier bounds the
 decoded input's relative symbol distance to the Reed–Solomon code, up to
@@ -607,5 +617,87 @@ theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
   intro B encode parent word
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable b reply]
   exact ReedSolomonBasisProof.exists_reedSolomon_close_of_randomCheck _ word
+
+namespace ReedSolomonModulusInput
+
+/-- The canonical binary-modulus verifier has a uniform halting implementation and
+a structured field-symbol proof with a bounded number of slots. The program uses at
+most 64 external queries and `k + 4 * Nat.clog 2 (k - 5)` private bits on a rank-`k`
+domain. The machine clock is polynomial in the field width `w`.
+
+This combines the resource and correctness guarantees for the encoded version of
+the verifier of [BenSassonSudan2008], Definition 6.7 and §§6.3–6.4. The explicit
+input supplies the canonical binary modulus and power-basis coordinates. One
+external call reads one symbol, using the first `w` bits of its reply with zero
+padding. The proof size counts field elements at the structured proof addresses.
+For rank at least three the strict cutoff `Nat.card L / 8` corresponds to the
+paper's inclusive degree cutoff; at smaller ranks the code is the zero code. -/
+theorem exists_canonicalVerifier_bounds :
+    ∃ (t : ReedSolomonModulusInput → ℕ) (c d : ℕ),
+      ComputesOracleInTimeAndQueriesOn enc encBool t (fun _ => 64) verify ∧
+      ∀ {w k : ℕ} (hw : 2 ≤ w) {L : Submodule (ZMod 2) (BinaryField w)}
+          (basis : Basis (Fin k) (ZMod 2) L),
+        let B := BinaryField.basis (by omega : w ≠ 0)
+        let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+        let instanceInput : ReedSolomonModulusInput :=
+          ⟨BinaryField.modulusBits w, List.ofFn (encode ∘ Subtype.val ∘ basis)⟩
+        let decode := fun (input : List Bool → List Bool) (z : L) =>
+          BinaryField.fieldOfBits B (input (encode z.val))
+        let verdict := fun (reply : Bool × List Bool → List Bool) =>
+          ProbComp.eval (instanceInput.verify.run (fun q => pure (reply q)))
+        t instanceInput ≤ c * (w + 1) ^ d ∧
+        OracleComp.IsCostBounded (Sum.elim id (fun _ => 0)) instanceInput.verify
+          (k + 4 * Nat.clog 2 (k - 5)) ∧
+        Nat.card (Σ path, reedSolomonBasisProofCells basis path) ≤
+          8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5) ∧
+        (∀ proof : ReedSolomonBasisProof basis, ∃ proofReply : List Bool → List Bool,
+          ∀ input : List Bool → List Bool,
+            verdict (fun q => if q.1 then proofReply q.2 else input q.2) =
+              proof.randomCheck (decode input)) ∧
+        (∀ word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
+          ∃ proofReply : List Bool → List Bool, ∀ input : List Bool → List Bool,
+            decode input = word →
+              verdict (fun q => if q.1 then proofReply q.2 else input q.2) = PMF.pure true) ∧
+        (∀ reply : Bool × List Bool → List Bool,
+          ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
+            (Nat.card {z : L | decode (fun address => reply (false, address)) z ≠ codeword z} :
+              ℝ≥0∞) / Nat.card L ≤ (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * verdict reply false) := by
+  obtain ⟨t, c, d, hcompute, htime⟩ := exists_width_timeAndQueries_verify
+  refine ⟨t, c, d, hcompute, ?_⟩
+  intro w k hw L basis B encode instanceInput decode verdict
+  have hw₀ : w ≠ 0 := by omega
+  have hrank : k ≤ w := by
+    simpa only [finrank_eq_card_basis basis, finrank_eq_card_basis B, Fintype.card_fin] using
+      L.finrank_le
+  have hverify : instanceInput.verify =
+      reedSolomonEncodedOracleCheck w (BinaryField.fieldTable w) instanceInput.basisWords :=
+    verify_modulusBits hw₀ _
+  have htable := BinaryField.isMulTable_fieldTable hw₀
+  refine ⟨htime instanceInput w (BinaryField.length_modulusBits hw₀) ?_ ?_,
+    ?_, natCard_reedSolomonBasisProofCells_le basis, ?_, ?_, ?_⟩
+  · simpa only [instanceInput, List.length_ofFn] using hrank
+  · intro word hword
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hword
+    simp only [encode, Function.comp_apply, List.length_ofFn, le_refl]
+  · rw [hverify]
+    simpa only [id_eq, Nat.mul_one, Nat.mul_zero, Nat.add_zero, instanceInput, List.length_ofFn]
+      using isCostBounded_reedSolomonEncodedOracleCheck id 0 w
+        (BinaryField.fieldTable w) instanceInput.basisWords
+  · intro proof
+    dsimp only [verdict]
+    rw [hverify]
+    exact exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
+  · intro word hword
+    dsimp only [verdict]
+    rw [hverify]
+    obtain ⟨reply, hreply⟩ :=
+      exists_proof_reedSolomonEncodedOracleCheck_of_mem hw htable basis hword
+    exact ⟨reply, fun input hinput => hreply input (congrFun hinput)⟩
+  · intro reply
+    dsimp only [verdict]
+    rw [hverify]
+    exact exists_reedSolomon_close_of_encoded_rejection hw htable basis reply
+
+end ReedSolomonModulusInput
 
 end Cslib.PCP
