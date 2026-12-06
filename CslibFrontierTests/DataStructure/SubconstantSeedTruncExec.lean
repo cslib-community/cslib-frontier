@@ -13,6 +13,7 @@ public import CslibFrontierTests.SubconstantParams
 import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeBuild
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.Option
+import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 
 /-!
 # Concrete Boundary and Coupling Tests for `DomPartial` and `SeedTruncExec`
@@ -52,6 +53,7 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.OracleComp
 open Cslib.Probability
+open CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 open CslibFrontierTests.SubconstantParams
 open Finset
 
@@ -82,41 +84,8 @@ example :
   have hle := h.eval_some_le true
   simp [fp, fq] at hle
 
-private abbrev canonP : TreeSchedule := canonicalSchedule sublinearRegime
-
-private theorem zero_lt_depth : 0 < canonP.depth :=
-  Nat.lt_of_lt_of_le Nat.zero_lt_two canonP.two_le_depth
-
 private theorem one_lt_depth : 1 < canonP.depth :=
   Nat.lt_of_lt_of_le (by decide) canonP.two_le_depth
-
-private theorem one_le_depth : 1 ≤ canonP.depth := one_lt_depth.le
-
-private theorem two_le_numNodes_one : 2 ≤ canonP.numNodes 1 := by
-  rw [canonP.numNodes_succ 0, canonP.numNodes_zero, one_mul]
-  dsimp only [TreeSchedule.branchFactor]
-  simpa using Nat.pow_le_pow_right Nat.two_pos (canonP.branchBits_pos 0 zero_lt_depth)
-
-private def rootNode0 : Fin (canonP.numNodes 0) := ⟨0, canonP.numNodes_pos 0⟩
-
-private def level1Node0 : Fin (canonP.numNodes 1) :=
-  ⟨0, Nat.lt_of_lt_of_le (by decide) two_le_numNodes_one⟩
-
-private def level1Node1 : Fin (canonP.numNodes 1) :=
-  ⟨1, Nat.lt_of_lt_of_le (by decide) two_le_numNodes_one⟩
-
-private theorem not_inSubtree_level1Node1 : ¬ canonP.InSubtree 1 level1Node0 1 level1Node1 := by
-  rintro ⟨_, hanc⟩
-  rw [canonP.ancestorAt_refl] at hanc
-  have hv := congrArg Fin.val hanc
-  simp [level1Node0, level1Node1] at hv
-
-private def rootSetHi : Finset (Fin canonP.paddedUniv) :=
-  canonP.paddedDom canonP.initPaddedDict
-
-private theorem rootBounds_rootSetHi :
-    canonP.nLow 0 ≤ #rootSetHi ∧ #rootSetHi ≤ canonP.nHigh 0 :=
-  ⟨canonP.matchesExternal_initPaddedDict.card_lo, canonP.matchesExternal_initPaddedDict.card_hi⟩
 
 private theorem mul_inv_two_pow_lt_one (N : ℕ) :
     (N : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ (N + 1) < 1 := by
@@ -142,6 +111,25 @@ private theorem exists_some_of_evalWith_none_lt_one
   rw [tsum_option_eq] at hsum
   simp only [hall0, tsum_zero, add_zero] at hsum
   exact hnone.ne hsum
+
+private theorem two_le_numNodes_one : 2 ≤ canonP.numNodes 1 := by
+  rw [canonP.numNodes_succ 0, canonP.numNodes_zero, one_mul]
+  dsimp only [TreeSchedule.branchFactor]
+  simpa using Nat.pow_le_pow_right Nat.two_pos (canonP.branchBits_pos 0 zero_lt_depth)
+
+private def rootNode0 : Fin (canonP.numNodes 0) := ⟨0, canonP.numNodes_pos 0⟩
+
+private def level1Node0 : Fin (canonP.numNodes 1) :=
+  ⟨0, Nat.lt_of_lt_of_le (by decide) two_le_numNodes_one⟩
+
+private def level1Node1 : Fin (canonP.numNodes 1) :=
+  ⟨1, Nat.lt_of_lt_of_le (by decide) two_le_numNodes_one⟩
+
+private theorem not_inSubtree_level1Node1 : ¬ canonP.InSubtree 1 level1Node0 1 level1Node1 := by
+  rintro ⟨_, hanc⟩
+  rw [canonP.ancestorAt_refl] at hanc
+  have hv := congrArg Fin.val hanc
+  simp [level1Node0, level1Node1] at hv
 
 private theorem cap_lt_routerRightUniv_zero : canonP.cap < canonP.routerRightUniv 0 := by
   have hsq : canonP.cap ^ 2 ≤ canonP.univ := by

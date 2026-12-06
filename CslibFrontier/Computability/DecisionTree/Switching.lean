@@ -41,6 +41,8 @@ first terms not falsified, the decoder can replay the path (`DNF.decode`, `DNF.d
 ## Main results
 
 * `Cslib.Logic.PL.DNF.decode_encode`: the encoding is invertible.
+* `Cslib.Logic.PL.DNF.pathLength_le_card_free`: query paths are no longer than the number of free
+  variables.
 * `Cslib.Logic.PL.DNF.card_filter_pathLength_le`: few restrictions leave long query paths.
 * `Cslib.Logic.PL.DNF.card_switching_le`: the switching lemma, counting version.
 
@@ -133,7 +135,8 @@ private theorem not_falsifiedBy_of_firstTerm_eq_some (ht : F.firstTerm ρ = some
     ¬ t.FalsifiedBy ρ := by
   simpa using List.find?_some ht
 
-private theorem nodup_queried (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) : (F.queried ρ).Nodup := by
+/-- If every term reads each variable once, no variable is queried twice at once. -/
+theorem nodup_queried (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) : (F.queried ρ).Nodup := by
   unfold queried
   cases ht : F.firstTerm ρ with
   | none => simp
@@ -248,7 +251,25 @@ private theorem decodeAux_none {c : List (ℕ × Bool × Bool)} (hc : c ≠ []) 
   obtain ⟨⟨j, b, e⟩, c, rfl⟩ := List.exists_cons_of_ne_nil hc
   simp only [decodeAux, Option.getD_none, Option.getD_some]
 
-variable [Fintype ι] (F)
+variable [Fintype ι]
+
+/-- If every term reads each variable once, a query path is no longer than the number of free
+variables. -/
+theorem pathLength_le_card_free (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) (ρ : PartialAssignment ι)
+    (x : ι → Bool) : F.pathLength ρ x ≤ #ρ.free := by
+  by_cases h : F.queried ρ = []
+  · simp [pathLength_of_queried_eq_nil h]
+  have := card_free_assign_lt h x
+  have ih := pathLength_le_card_free hF (ρ.assign (F.queried ρ).toFinset x) x
+  have hle := card_le_card (toFinset_queried_subset_free (F := F) (ρ := ρ))
+  rw [PartialAssignment.free_assign, card_sdiff_of_subset toFinset_queried_subset_free] at ih
+  rw [List.toFinset_card_of_nodup (nodup_queried hF)] at ih hle
+  rw [pathLength_of_queried_ne_nil h]
+  omega
+termination_by #ρ.free
+decreasing_by exact this
+
+variable (F)
 
 /-- Razborov's encoding of the first `s` queries of the canonical path of `x` from `ρ`: the
 restriction fixing the queried variables to the values satisfying their terms, and the code of
