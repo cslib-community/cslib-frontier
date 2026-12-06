@@ -121,8 +121,8 @@ private theorem cast_subsetMobius_bitVal (R : Type*) [CommRing R] (g : Finset ι
     (S : Finset ι) :
     ((subsetMobius (fun T => bitVal ℤ (g T)) S : ℤ) : R) =
       subsetMobius (fun T => bitVal R (g T)) S :=
-  (map_subsetMobius (Int.castAddHom R) (fun T => bitVal ℤ (g T)) S).trans
-    (congrArg (subsetMobius · S) (funext fun T => by cases g T <;> simp))
+  (map_subsetMobius (Int.castRingHom R).toAddMonoidHom (fun T => bitVal ℤ (g T)) S).trans
+    (congrArg (subsetMobius · S) (funext fun T => map_bitVal (Int.castRingHom R) (g T)))
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- **The `𝔽₂`-degree is at most the Fourier degree** [O'Donnell, Proposition 6.23][ODonnell2014]:

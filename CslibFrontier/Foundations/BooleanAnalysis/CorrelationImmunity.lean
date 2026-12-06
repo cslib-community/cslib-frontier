@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
+import CslibFrontier.Foundations.Data.BitString.Balanced
 
 /-!
 # Correlation immunity and Siegenthaler's theorem
@@ -155,13 +156,11 @@ theorem IsCorrelationImmune.totalDegree_le_card_sub_sub_one {R : Type*} [CommRin
     (hbal : 𝔼 x, signVal (f x) = 0) (hk : k + 1 < Fintype.card ι) :
     totalDegree (fun x => bitVal R (f x)) ≤ Fintype.card ι - k - 1 := by
   have hw : #{x | f x = true} * 2 = 2 ^ Fintype.card ι := by
-    have hb : 𝔼 x, signVal (f x) = 1 - 2 * 𝔼 x, bitVal ℝ (f x) := by
-      simp_rw [signVal_eq_one_sub_two_mul_bitVal]
-      rw [expect_sub_distrib, expect_const univ_nonempty, mul_expect]
-    simp only [hbal, bitVal, expect_ite_eq_card_div] at hb
-    have h2 : (#{x | f x = true} : ℝ) / 2 ^ Fintype.card ι * 2 = 1 := by linarith
-    rw [div_mul_eq_mul_div, div_eq_one_iff_eq (pow_ne_zero _ two_ne_zero)] at h2
-    exact_mod_cast h2
+    have hs : ∑ x, signVal (f x) = 0 := by
+      rw [expect_eq_sum_div_card, div_eq_zero_iff, card_univ] at hbal
+      exact hbal.resolve_right (by exact_mod_cast Fintype.card_ne_zero)
+    simpa [weight, Fintype.card_fun, Nat.mul_comm] using
+      isBalanced_iff.mp (sum_signVal_eq_zero_iff.mp hs)
   rw [totalDegree_le_iff_mem_lowDegree, mem_lowDegree_iff_subsetMobius_eq_zero]
   intro S hS
   have hSc : #Sᶜ + 2 ≤ Fintype.card ι ∧ #Sᶜ ≤ k := by
