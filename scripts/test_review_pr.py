@@ -57,6 +57,10 @@ def _make_trusted_checkout(dest: Path) -> str:
     for src in (ROOT / "scripts").glob("*.py"):
         if not src.name.startswith("test_"):
             shutil.copyfile(src, dest / "scripts" / src.name)
+    (dest / "scripts" / "ci").mkdir()
+    for src in (ROOT / "scripts" / "ci").glob("*.py"):
+        if not src.name.startswith("test_"):
+            shutil.copyfile(src, dest / "scripts" / "ci" / src.name)
     (dest / "policy").mkdir()
     (dest / "policy" / "review.md").write_text("# Trusted review policy\n", encoding="utf-8")
     (dest / "AGENTS.md").write_text("# Trusted AGENTS\n", encoding="utf-8")

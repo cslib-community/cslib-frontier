@@ -474,11 +474,6 @@ private theorem not_readsWidth_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) 
     simp only [loadVecUpTo, Code.ReadsWidth, Op.ReadsWidth, or_false]
     exact ih (by omega)
 
-private theorem not_readsWidth_resampleCode (w w₀ c_tab d b_char M_out : ℕ) :
-    ¬(BitPackedDoubleTabulation.resampleCode w w₀ c_tab d b_char M_out).ReadsWidth := by
-  simp [BitPackedDoubleTabulation.resampleCode, Tabulation.randFillLoop, Tabulation.randFillBody,
-    Code.readsWidth_rename, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
-
 private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
     ¬(initSetupCode c U V w n_max).ReadsWidth := by
   unfold initSetupCode
@@ -490,7 +485,8 @@ private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
       (by decide)
     simp [initLargeCode, setResampleBaseCode, resampleBktCode, resampleFpCode,
       loadCoreParamsCode, initFastCode, Code.ReadsWidth, Code.readsWidth_rename,
-      Op.ReadsWidth, Op.exactBin, not_readsWidth_resampleCode, hload, hfast]
+      Op.ReadsWidth, Op.exactBin, BitPackedDoubleTabulation.not_readsWidth_resampleCode, hload,
+      hfast]
 
 private theorem not_readsWidth_opCode (c U V w n_max : ℕ) :
     ¬(opCode c U V w n_max).ReadsWidth := by
@@ -951,7 +947,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hsm
     have henv : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit⟩
-    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU
+    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU.le
     have hlog_w := log_n_max_lt_w hth hnU hU
     have hlog_ge := log_ge_mul_ell hth
     have hell := Dynamic.one_le_logLogFactor n_max
