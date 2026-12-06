@@ -196,22 +196,6 @@ theorem clientState_readCompLMGenProg (c : Fin 9) (d : (CompParams × ℕ) × �
   rcases d with ⟨⟨cp, metaBase⟩, idx⟩
   simp only [readCompLMGenProg, readPackedGenProg, pure_bind, memoryCost_readPackedProg]
 
-private theorem packedCompPre_of_metaEnv {w metaBase idx val : ℕ} {cp : CompParams}
-    {s : Memory.State} {off k len : CompParams → ℕ}
-    (h : CompMetaEnv w cp metaBase s ∧ idx < len cp)
-    (hk_le : ∀ {U V N}, N ≤ U → U < 2 ^ w → k (mkCompParams U V w N) ≤ w)
-    (hend : ∀ U V N, off (mkCompParams U V w N) +
-        packedWords (len (mkCompParams U V w N)) (k (mkCompParams U V w N)) w ≤
-      offCompItems U w N := by
-        intro U V N
-        simp only [succinct_param_simps]
-        wram_omega) :
-    WritePackedCompPre w ((((metaBase, off cp), (k cp, cpW cp)), idx), val) s := by
-  obtain ⟨⟨U, V, N, hw, _, hnU, hU, _, rfl, hfr⟩, hidx⟩ := h
-  refine ⟨len (mkCompParams U V w N), hw, rfl, hk_le hnU hU, hidx, ?_⟩
-  have := hend U V N
-  omega
-
 private theorem readPackedPre_of_metaEnv {w metaBase idx : ℕ} {cp : CompParams}
     {s : Memory.State} {off k len : CompParams → ℕ}
     (h : CompMetaEnv w cp metaBase s ∧ idx < len cp)
@@ -225,8 +209,9 @@ private theorem readPackedPre_of_metaEnv {w metaBase idx : ℕ} {cp : CompParams
         wram_omega) :
     ∃ N, w = cpW cp ∧ 0 < w ∧ k cp ≤ w ∧ idx < N ∧
       Fits w (metaBase + off cp + packedWords N (k cp) w) := by
-  obtain ⟨N, hw, hwEq, hk, hidx, hfr⟩ := packedCompPre_of_metaEnv (val := 0) h hk_le hend
-  exact ⟨N, hwEq, hw, hk, hidx, hfr_fit.of_le hfr⟩
+  obtain ⟨⟨U, V, N, hw, _, hnU, hU, _, rfl, hfr⟩, hidx⟩ := h
+  have := hend U V N
+  exact ⟨len (mkCompParams U V w N), rfl, hw, hk_le hnU hU, hidx, hfr_fit.of_le (by omega)⟩
 
 /-- Precondition for reading from local metadata array `LM`. -/
 @[expose] def CompLMPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
@@ -251,13 +236,14 @@ def writeCompLMGenProg (c : Fin 9) : ((CompParams × ℕ) × ℕ) × ℕ → Mem
     let off ← pure (cpOffLMSub c cp)
     let k ← pure (cpLmBits cp)
     let wVal ← pure (cpW cp)
-    writePackedCompGenProg ((((metaBase, off), (k, wVal)), idx), val)
+    writePackedGenProg ((((metaBase, off), (k, wVal)), idx), val)
 
 /-- `writeCompLMGenProg` returns `()`. -/
 @[simp] theorem clientResult_writeCompLMGenProg
     (c : Fin 9) (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompLMGenProg c d) = () := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩; simp [writeCompLMGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  simp only [writeCompLMGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `LocalMeta[c, idx]` updates that packed slot and preserves `s.frontier`. -/
 theorem clientState_writeCompLMGenProg
@@ -267,7 +253,9 @@ theorem clientState_writeCompLMGenProg
       { mem := writePacked (metaBase + offCompLMSub U w N c.val)
           (effBucketPosBits N) w s.mem idx val,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompLMGenProg, cpOffLMSub_mk]
+  simp only [writeCompLMGenProg, writePackedGenProg, pure_bind, cpOffLMSub_mk, cpLmBits_mk,
+    cpW_mk]
+  rfl
 
 /-- `simp`-indexed projection form of `clientState_writeCompLMGenProg`. -/
 @[simp] theorem runClient_state_writeCompLMGenProg
@@ -283,7 +271,8 @@ theorem clientState_writeCompLMGenProg
 @[simp] theorem memoryCost_writeCompLMGenProg
     (c : Fin 9) (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompLMGenProg c d) s = 4 := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩; simp [writeCompLMGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  simp only [writeCompLMGenProg, writePackedGenProg, pure_bind, memoryCost_writePackedProg]
 
 /-- Precondition for writing to local metadata array `LM`. -/
 @[expose] def WriteCompLMPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × ℕ → Memory.State → Prop
@@ -295,11 +284,13 @@ theorem realizesBounded_writeCompLMGen (c : Fin 9) :
     RealizesBounded .exact (writeCompLMGenProg c)
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       WriteCompLMPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedCompGen
-  fin_cases c <;>
-    (realize; rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩; dsimp only at *
-     exact packedCompPre_of_metaEnv (len := fun cp => totalMicroBuckets (cpN cp)) h
-       effBucketPosBits_le_of_lt_pow)
+  have hwp := realizesBounded_writePackedGen
+  fin_cases c <;> (
+    realize
+    rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
+    dsimp only at *
+    exact readPackedPre_of_metaEnv (len := fun cp => totalMicroBuckets (cpN cp)) h
+      hmem.frontier_fits effBucketPosBits_le_of_lt_pow)
 
 /-- Read `GlobalMeta[idx]` at `metaBase` in `Memory.Prog`. -/
 def readCompGMGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
@@ -357,13 +348,14 @@ def writeCompGMGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
     let off ← pure (cpOffGM cp)
     let k ← pure (cpGmBits cp)
     let wVal ← pure (cpW cp)
-    writePackedCompGenProg ((((metaBase, off), (k, wVal)), idx), val)
+    writePackedGenProg ((((metaBase, off), (k, wVal)), idx), val)
 
 /-- `writeCompGMGenProg` returns `()`. -/
 @[simp] theorem clientResult_writeCompGMGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompGMGenProg d) = () := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩; simp [writeCompGMGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  simp only [writeCompGMGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `GlobalMeta[idx]` updates that packed slot and preserves `s.frontier`. -/
 theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Memory.State) :
@@ -371,7 +363,8 @@ theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Mem
         (writeCompGMGenProg (((mkCompParams U V w N, metaBase), idx), val)) =
       { mem := writePacked (metaBase + offCompGM U w N) (globalPtrBits N) w s.mem idx val,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompGMGenProg]
+  simp only [writeCompGMGenProg, writePackedGenProg, pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
+  rfl
 
 /-- `simp`-indexed projection form of `clientState_writeCompGMGenProg`. -/
 @[simp] theorem runClient_state_writeCompGMGenProg
@@ -386,7 +379,8 @@ theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Mem
 @[simp] theorem memoryCost_writeCompGMGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompGMGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩; simp [writeCompGMGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  simp only [writeCompGMGenProg, writePackedGenProg, pure_bind, memoryCost_writePackedProg]
 
 /-- Precondition for writing to global metadata array `GM`. -/
 @[expose] def WriteCompGMPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × ℕ → Memory.State → Prop
@@ -398,10 +392,12 @@ theorem realizesBounded_writeCompGMGen :
     RealizesBounded .exact writeCompGMGenProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       WriteCompGMPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedCompGen
-  realize; rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩; dsimp only at *
-  exact packedCompPre_of_metaEnv (len := fun cp => globalMetaLen (cpN cp)) h
-    globalPtrBits_le_of_lt_pow
+  have hwp := realizesBounded_writePackedGen
+  realize
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
+  dsimp only at *
+  exact readPackedPre_of_metaEnv (len := fun cp => globalMetaLen (cpN cp)) h
+    hmem.frontier_fits globalPtrBits_le_of_lt_pow
 
 /-- Read `TailToDense[t]` at `metaBase` in `Memory.Prog`. -/
 def readCompTDGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
@@ -457,13 +453,14 @@ def writeCompTDGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
     let off ← pure (cpOffTD cp)
     let k ← pure (cpGmBits cp)
     let wVal ← pure (cpW cp)
-    writePackedCompGenProg ((((metaBase, off), (k, wVal)), t), val)
+    writePackedGenProg ((((metaBase, off), (k, wVal)), t), val)
 
 /-- `writeCompTDGenProg` returns `()`. -/
 @[simp] theorem clientResult_writeCompTDGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompTDGenProg d) = () := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩; simp [writeCompTDGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩
+  simp only [writeCompTDGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `TailToDense[t]` updates that packed slot and preserves `s.frontier`. -/
 theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memory.State) :
@@ -471,7 +468,8 @@ theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memor
         (writeCompTDGenProg (((mkCompParams U V w N, metaBase), t), val)) =
       { mem := writePacked (metaBase + offTailToDense U w N) (globalPtrBits N) w s.mem t val,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompTDGenProg]
+  simp only [writeCompTDGenProg, writePackedGenProg, pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
+  rfl
 
 /-- `simp`-indexed projection form of `clientState_writeCompTDGenProg`. -/
 @[simp] theorem runClient_state_writeCompTDGenProg
@@ -486,7 +484,8 @@ theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memor
 @[simp] theorem memoryCost_writeCompTDGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompTDGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩; simp [writeCompTDGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩
+  simp only [writeCompTDGenProg, writePackedGenProg, pure_bind, memoryCost_writePackedProg]
 
 /-- Precondition for writing to tail map `TailToDense`. -/
 @[expose] def WriteCompTailMapPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × ℕ → Memory.State → Prop
@@ -497,9 +496,10 @@ theorem realizesBounded_writeCompTDGen :
     RealizesBounded .exact writeCompTDGenProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       WriteCompTailMapPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedCompGen
-  realize; rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
-  exact packedCompPre_of_metaEnv h globalPtrBits_le_of_lt_pow
+  have hwp := realizesBounded_writePackedGen
+  realize
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
+  exact readPackedPre_of_metaEnv h hmem.frontier_fits globalPtrBits_le_of_lt_pow
 
 /-- Read `DenseToTail[r]` at `metaBase` in `Memory.Prog`. -/
 def readCompDTGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
@@ -551,13 +551,14 @@ def writeCompDTGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
     let off ← pure (cpOffDT cp)
     let k ← pure (cpGmBits cp)
     let wVal ← pure (cpW cp)
-    writePackedCompGenProg ((((metaBase, off), (k, wVal)), r), val)
+    writePackedGenProg ((((metaBase, off), (k, wVal)), r), val)
 
 /-- `writeCompDTGenProg` returns `()`. -/
 @[simp] theorem clientResult_writeCompDTGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompDTGenProg d) = () := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩; simp [writeCompDTGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩
+  simp only [writeCompDTGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `DenseToTail[r]` updates that packed slot and preserves `s.frontier`. -/
 theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memory.State) :
@@ -565,7 +566,8 @@ theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memor
         (writeCompDTGenProg (((mkCompParams U V w N, metaBase), r), val)) =
       { mem := writePacked (metaBase + offDenseToTail U w N) (globalPtrBits N) w s.mem r val,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompDTGenProg]
+  simp only [writeCompDTGenProg, writePackedGenProg, pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
+  rfl
 
 /-- `simp`-indexed projection form of `clientState_writeCompDTGenProg`. -/
 @[simp] theorem runClient_state_writeCompDTGenProg
@@ -580,16 +582,18 @@ theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memor
 @[simp] theorem memoryCost_writeCompDTGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompDTGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩; simp [writeCompDTGenProg]
+  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩
+  simp only [writeCompDTGenProg, writePackedGenProg, pure_bind, memoryCost_writePackedProg]
 
 /-- Exact, width-independent realization certificate for `writeCompDTGenProg`. -/
 theorem realizesBounded_writeCompDTGen :
     RealizesBounded .exact writeCompDTGenProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       WriteCompTailMapPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedCompGen
-  realize; rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
-  exact packedCompPre_of_metaEnv h globalPtrBits_le_of_lt_pow
+  have hwp := realizesBounded_writePackedGen
+  realize
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, _⟩
+  exact readPackedPre_of_metaEnv h hmem.frontier_fits globalPtrBits_le_of_lt_pow
 
 /-! ## Section 2: Circular-Window Transitions, Owner-Bucket Recovery, and `fits_mkCompParams` -/
 
