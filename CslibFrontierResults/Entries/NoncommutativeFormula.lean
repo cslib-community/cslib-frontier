@@ -24,13 +24,13 @@ register_result "nisan-noncommutative-formula-abp" where
   ]
   theorems := [
     Cslib.Circuits.Formula.exists_noncommABP_size_le,
-    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_palindrome
+    Cslib.Circuits.Formula.pow_le_two_mul_leafCount_of_eq_palindrome
   ]
   corollaries := [
-    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_doubled,
+    Cslib.Circuits.Formula.pow_le_two_mul_leafCount_of_eq_doubled,
     Cslib.Circuits.Formula.ratLe_coeff_noncommPolynomial,
-    Cslib.Circuits.Formula.rank_nisanMatrix_le_two_mul_leaves,
-    Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_leaves
+    Cslib.Circuits.Formula.rank_nisanMatrix_le_two_mul_leafCount,
+    Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_leafCount
   ]
   scope := "An arithmetic formula over the arithmetic basis (addition, multiplication, constants \
     from a field K) with inputs the variables Fin n, evaluated in the free algebra with \

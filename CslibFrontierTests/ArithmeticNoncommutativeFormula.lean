@@ -16,7 +16,7 @@ The formula `x₀ x₀ + x₁ x₁` over two variables computes the palindrome `
 and three operation nodes, some homogeneous layered ABP of at most `2 * (4 + 1)` vertices computes
 it (Nisan's Lemma 1.1), and its non-commutative polynomial is that of the circuit of the formula.
 The formula `x₀ (x₀ x₀ + x₁ x₁) x₀ + x₁ (x₀ x₀ + x₁ x₁) x₁` for `Pal_4` has twelve leaves. A
-constant counts as a leaf of `Formula.leaves` but not of `Formula.leafSize`.
+constant counts as a leaf of `Formula.leafCount` but not of `Formula.leafSize`.
 -/
 
 set_option linter.privateModule false
@@ -60,21 +60,21 @@ private theorem noncommPolynomial_pal4 : pal4.noncommPolynomial = palindrome ℚ
   simp [pal4, noncommPolynomial_add', noncommPolynomial_mul', noncommPolynomial_x,
     noncommPolynomial_pal2, mul_assoc]
 
-example : pal2.leaves = 4 ∧ pal2.size = 3 := by decide +kernel
+example : pal2.leafCount = 4 ∧ pal2.size = 3 := by decide +kernel
 
-example : pal4.leaves = 12 := by decide +kernel
+example : pal4.leafCount = 12 := by decide +kernel
 
-/-- A constant is a leaf of `leaves` but not of `leafSize`: `x₀ * 2` has two leaves and one input
+/-- A constant is a leaf of `leafCount` but not of `leafSize`: `x₀ * 2` has two leaves and one input
 leaf. -/
 private def const2 : F2 := .gate (ArithOp.const (2 : ℚ)) Fin.elim0
 
-example : (mul (x 0) const2).leaves = 2 ∧ (mul (x 0) const2).leafSize = 1 := by
-  simp [mul, x, const2, Fin.sum_univ_two]
+example : (mul (x 0) const2).leafCount = 2 ∧ (mul (x 0) const2).leafSize = 1 := by
+  simp [mul, x, const2, ArithOp.arity, Fin.sum_univ_two]
 
 /-- Nisan's Lemma 1.1 on the formula for `Pal_2`: some homogeneous layered ABP of degree `2`
 with at most `2 * (4 + 1)` vertices computes it. -/
 example : ∃ A : NoncommABP ℚ (Fin 2) 2,
-    A.polynomial = palindrome ℚ (Fin 2) 1 ∧ A.size ≤ 2 * (pal2.leaves + 1) := by
+    A.polynomial = palindrome ℚ (Fin 2) 1 ∧ A.size ≤ 2 * (pal2.leafCount + 1) := by
   have h : pal2.noncommPolynomial.IsHomogeneous 2 := by
     rw [noncommPolynomial_pal2]
     exact isHomogeneous_palindrome
