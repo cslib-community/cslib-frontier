@@ -49,11 +49,14 @@ coefficient, and the last payload bit. Shifting the packed word by one position 
 this correction computes the packed successor directly.
 The target modulus search chooses a field with room for one additional coefficient beyond the
 packed word when the packed vertex count is a power of two.
+The verifier modulus search uses the query count and constraint degree bound to give the
+larger field size required for the algebraic consistency check.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
 * `Cslib.PCP.wrappedDeBruijnLayerIndex?`: recover the layer from the packed prefix.
 * `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
@@ -70,6 +73,10 @@ packed word when the packed vertex count is a power of two.
   vertex count and at most twice as many.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTargetCode`: the target code is polynomial-time
   in the unary vertex count.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode_spec`: the field size lies in the consistency
+  check's interval and strictly exceeds the evaluation-domain size.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierFieldCode`: the verifier code is
+  polynomial-time in its unary parameters.
 * `Cslib.PCP.polyOfBits_wrappedDeBruijnVertexWord`: interpreting the packed word gives the
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
@@ -183,6 +190,44 @@ theorem computableInPolyTime_wrappedDeBruijnTargetCode :
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
   unfold wrappedDeBruijnTargetCode
   fun_prop
+
+/-- Choose the modulus code for the algebraic verifier. The strict size threshold uses the
+query count, the per-query degree bound, and the evaluation-domain cardinality. If there are
+fewer than two evaluation points, return the code zero. -/
+def wrappedDeBruijnVerifierFieldCode (queries degree points : ℕ) : ℕ :=
+  wrappedDeBruijnTargetCode (100 * (queries * degree + 1) * (points - 1))
+
+/-- Field-size selection for the bound in [BenSassonSudan2008], Theorem 3.7, item 2.
+The parameters are the query count, per-query degree bound, and evaluation-domain cardinality.
+The field strictly exceeds both the domain size and the consistency threshold, and its size is
+at most twice that threshold. The interval is nonempty only for at least two domain points. -/
+theorem wrappedDeBruijnVerifierFieldCode_spec {queries degree points : ℕ} (hpoints : 1 < points) :
+    let threshold := 100 * (queries * degree + 1) * (points - 1)
+    let q := polyOfCode (wrappedDeBruijnVerifierFieldCode queries degree points)
+    Irreducible q ∧ Nat.card (AdjoinRoot q) = 2 ^ q.natDegree ∧
+      points < Nat.card (AdjoinRoot q) ∧
+      threshold < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * threshold := by
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  have hfactor : 2 ≤ 100 * (queries * degree + 1) := by omega
+  have hsize : points ≤ threshold :=
+    (show points ≤ 2 * (points - 1) by omega).trans (Nat.mul_le_mul_right _ hfactor)
+  have hpos : threshold ≠ 0 := by omega
+  obtain ⟨hirr, _, hcard, hlt, hle⟩ := wrappedDeBruijnTargetCode_spec hpos
+  exact ⟨hirr, hcard, hsize.trans_lt hlt, hlt, hle⟩
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The verifier modulus code is polynomial-time in all three unary parameters. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnVerifierFieldCode {I : Type} {enc : I ↪ List Bool}
+    {queries degree points : I → ℕ}
+    (hqueries : ComputableInPolyTime queries enc encUnary)
+    (hdegree : ComputableInPolyTime degree enc encUnary)
+    (hpoints : ComputableInPolyTime points enc encUnary) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnVerifierFieldCode (queries x) (degree x) (points x))
+      enc encUnary := by
+  unfold wrappedDeBruijnVerifierFieldCode
+  exact computableInPolyTime_wrappedDeBruijnTargetCode.comp (by fun_prop)
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=
   if i.val = 0 then 0 else (g : K) ^ (i.val - 1)
