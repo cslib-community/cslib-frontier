@@ -66,7 +66,7 @@ private theorem baseGateEval_pathBaseGate (x : BitString 2) (u v : ℕ) :
       rfl
 
 private def pathCircuit (s t : ℕ) (hs : s < 3) (ht : t < 3) : Circuit signature 2 1 :=
-  reachCircuit 2 3 pathBaseGate (by omega) pathBaseGate_wf s t hs ht
+  reachCircuit 2 3 pathBaseGate pathBaseGate_wf s t hs ht
 
 example : (pathCircuit 0 2 (by omega) (by omega)).size = 135 := by
   rw [pathCircuit, size_reachCircuit]
@@ -74,7 +74,7 @@ example : (pathCircuit 0 2 (by omega) (by omega)).size = 135 := by
 
 example : (pathCircuit 0 2 (by omega) (by omega)).depth ≤ 7 := by
   rw [pathCircuit]
-  exact (depth_reachCircuit_le 2 3 pathBaseGate (by omega) pathBaseGate_wf
+  exact (depth_reachCircuit_le 2 3 pathBaseGate pathBaseGate_wf
     0 2 (by omega) (by omega)).trans (by decide)
 
 /-- Positive reachability witness: `0 → 1 → 2` holds when both input bits are `true`. -/
@@ -153,7 +153,7 @@ private theorem emptyBaseGate_wf (n : ℕ) : BaseGateWf n 2 (emptyBaseGate n) :=
   fun _ _ _ _ => ⟨rfl, fun _ h => by cases h⟩
 
 private def emptyReachFamily (n : ℕ) : Circuit signature n 1 :=
-  reachCircuit n 2 (emptyBaseGate n) (by omega) (emptyBaseGate_wf n) 0 1 (by omega) (by omega)
+  reachCircuit n 2 (emptyBaseGate n) (emptyBaseGate_wf n) 0 1 (by omega) (by omega)
 
 example : ComputableInLogSpace
     (fun n => (⟨n, emptyReachFamily n⟩ : Σ n, Circuit signature n 1))
@@ -183,7 +183,7 @@ example : ComputableInLogSpace
     (fun _ => numGates 2)
     (fun n i => gateCode n 2 (emptyBaseGate n) i)
     (fun n => matWire n 2 (roundCount 2) 0 1)
-    (fun n => code_reachCircuit n 2 (emptyBaseGate n) (by omega) (emptyBaseGate_wf n)
+    (fun n => code_reachCircuit n 2 (emptyBaseGate n) (emptyBaseGate_wf n)
       0 1 (by omega) (by omega))
     hpoly
     (numGates_inSpace hV)

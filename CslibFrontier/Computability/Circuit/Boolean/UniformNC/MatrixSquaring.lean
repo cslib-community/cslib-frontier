@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Data.Nat.Size
 
@@ -137,8 +138,7 @@ theorem leafCount_le_two_mul {V : ℕ} (hV : 1 ≤ V) : leafCount V ≤ 2 * V :=
     _ = 2 * 2 ^ (roundCount V - 1) := pow_succ' _ _
     _ ≤ 2 * V := Nat.mul_le_mul_left 2 hpred
 
-/-- `leafCount V = 2 ^ Nat.size V ≥ 2` whenever `1 ≤ V`. -/
-theorem two_le_leafCount {V : ℕ} (hV : 1 ≤ V) : 2 ≤ leafCount V := by
+private theorem two_le_leafCount {V : ℕ} (hV : 1 ≤ V) : 2 ≤ leafCount V := by
   have := lt_leafCount V
   omega
 
@@ -188,13 +188,6 @@ private theorem matGateIdx_lt_numGates {V t u v : ℕ} (hV : 1 ≤ V) (ht : t �
   (matGateIdx_lt_round hV hu hv).trans_le
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ ht) _)
 
-private theorem mul_add_div_right_eq {a b c : ℕ} (hc : c < b) : (a * b + c) / b = a := by
-  have hb : 0 < b := lt_of_le_of_lt (Nat.zero_le c) hc
-  rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hc, Nat.zero_add]
-
-private theorem mul_add_mod_right_eq {a b c : ℕ} (hc : c < b) : (a * b + c) % b = c := by
-  rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hc]
-
 /-! ### Closed-form gate list and decoded circuit -/
 
 /-- Closed-form De Morgan gate at zero-based index `i` in the `V`-vertex repeated-squaring circuit
@@ -233,8 +226,8 @@ private theorem gateCode_baseGateIdx {n V u v : ℕ} (baseGate : ℕ → ℕ →
     gateCode n V baseGate (baseGateIdx V u v) =
       if u = v then (Op.const true, []) else baseGate u v := by
   have hlt : baseGateIdx V u v < V * V := baseGateIdx_lt hu hv
-  have hdiv : baseGateIdx V u v / V = u := mul_add_div_right_eq hv
-  have hmod : baseGateIdx V u v % V = v := mul_add_mod_right_eq hv
+  have hdiv : baseGateIdx V u v / V = u := Nat.mul_add_div_of_lt u hv
+  have hmod : baseGateIdx V u v % V = v := Nat.mul_add_mod_of_lt hv
   simp only [gateCode, hlt, ↓reduceIte, hdiv, hmod]
 
 private theorem gateCode_treeGateIdx {n V t u v j : ℕ} (baseGate : ℕ → ℕ → Op × List ℕ)
@@ -264,16 +257,16 @@ private theorem gateCode_treeGateIdx {n V t u v j : ℕ} (baseGate : ℕ → ℕ
       nlinarith
     omega
   have ht_eq : (treeGateIdx V t u v j - V * V) / roundSize V = t := by
-    rw [hsub, mul_add_div_right_eq hrem_lt]
+    rw [hsub, Nat.mul_add_div_of_lt t hrem_lt]
   have hrem_eq : (treeGateIdx V t u v j - V * V) % roundSize V =
       (u * V + v) * treeSize V + j := by
-    rw [hsub, mul_add_mod_right_eq hrem_lt]
+    rw [hsub, Nat.mul_add_mod_of_lt hrem_lt]
   have hpair_eq : ((u * V + v) * treeSize V + j) / treeSize V = u * V + v :=
-    mul_add_div_right_eq hj
+    Nat.mul_add_div_of_lt (u * V + v) hj
   have hj_eq : ((u * V + v) * treeSize V + j) % treeSize V = j :=
-    mul_add_mod_right_eq hj
-  have hu_eq : (u * V + v) / V = u := mul_add_div_right_eq hv
-  have hv_eq : (u * V + v) % V = v := mul_add_mod_right_eq hv
+    Nat.mul_add_mod_of_lt hj
+  have hu_eq : (u * V + v) / V = u := Nat.mul_add_div_of_lt u hv
+  have hv_eq : (u * V + v) % V = v := Nat.mul_add_mod_of_lt hv
   dsimp only [gateCode]
   rw [ite_eq_right hnotlt, ht_eq, hrem_eq, hpair_eq, hj_eq, hu_eq, hv_eq]
 
@@ -341,11 +334,16 @@ private theorem isCodeFrom_treeGate {n V i : ℕ} {baseGate : ℕ → ℕ → Op
 
 /-- The repeated-squaring gate list is a valid program code whenever `baseGate` satisfies
 `BaseGateWf n V`. -/
-theorem isCodeFrom_gates {n V : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ} (hV : 1 ≤ V)
+theorem isCodeFrom_gates {n V : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ}
     (hbase : BaseGateWf n V baseGate) :
     Program.IsCodeFrom signature n 0 (gates n V baseGate) := by
   refine Program.isCodeFrom_of_getElem fun i hi => ?_
   rw [length_gates] at hi
+  have hV : 1 ≤ V := by
+    by_contra h0
+    have hV0 : V = 0 := by omega
+    subst hV0
+    simp [numGates, roundSize] at hi
   simp only [gates, List.getElem_map, List.getElem_range, Nat.add_zero]
   by_cases hbase_i : i < V * V
   · have hu : i / V < V := Nat.div_lt_of_lt_mul hbase_i
@@ -360,30 +358,31 @@ theorem isCodeFrom_gates {n V : ℕ} {baseGate : ℕ → ℕ → Op × List ℕ}
       exact ⟨hlen, fun w hw => (hlt w hw).trans_le (Nat.le_add_right n i)⟩
   · exact isCodeFrom_treeGate hV hbase_i
 
-/-- **The repeated Boolean matrix-squaring circuit** on `n` inputs and `V ≥ 1` vertices, outputting
+/-- **The repeated Boolean matrix-squaring circuit** on `n` inputs and `V` vertices, outputting
 whether `t` is reachable from `s`. -/
-def reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V)
+def reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) :
     Circuit signature n 1 :=
   (Circuit.ofCode n 1 (gates n V baseGate, [matWire n V (roundCount V) s t])).get <| by
+    have hV : 1 ≤ V := by omega
     rw [Circuit.isSome_ofCode_iff]
-    refine ⟨isCodeFrom_gates hV hbase, rfl, fun w hw => ?_⟩
+    refine ⟨isCodeFrom_gates hbase, rfl, fun w hw => ?_⟩
     simp only [List.mem_singleton] at hw
     subst hw
     rw [length_gates, matWire]
     exact Nat.add_lt_add_left (matGateIdx_lt_numGates hV le_rfl hs ht) n
 
 /-- Exact serialized code of `reachCircuit`. -/
-theorem code_reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V)
+theorem code_reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) :
-    (reachCircuit n V baseGate hV hbase s t hs ht).code =
+    (reachCircuit n V baseGate hbase s t hs ht).code =
       (gates n V baseGate, [matWire n V (roundCount V) s t]) :=
   Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
 
 /-- Exact gate count of `reachCircuit`. -/
-theorem size_reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V)
+theorem size_reachCircuit (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) :
-    (reachCircuit n V baseGate hV hbase s t hs ht).size = numGates V := by
+    (reachCircuit n V baseGate hbase s t hs ht).size = numGates V := by
   rw [← Circuit.length_code_fst, code_reachCircuit, length_gates]
 
 /-! ### Depth bound -/
@@ -561,13 +560,14 @@ private theorem wireDepthsCode_tree_le {n V round u v : ℕ} {baseGate : ℕ →
 
 /-- **Quadratic-logarithmic depth bound**: `reachCircuit` has depth at most
 `1 + roundCount V * (1 + roundCount V)`. -/
-theorem depth_reachCircuit_le (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V)
+theorem depth_reachCircuit_le (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) :
-    (reachCircuit n V baseGate hV hbase s t hs ht).depth ≤
+    (reachCircuit n V baseGate hbase s t hs ht).depth ≤
       1 + roundCount V * (1 + roundCount V) := by
+  have hV : 1 ≤ V := by omega
   rw [← depthCode_code, code_reachCircuit]
   have hwf : Program.IsCodeFrom signature (List.replicate n 0).length 0 (gates n V baseGate) := by
-    simpa only [List.length_replicate] using isCodeFrom_gates hV hbase
+    simpa only [List.length_replicate] using isCodeFrom_gates hbase
   have hmat : ∀ round ≤ roundCount V, ∀ u < V, ∀ v < V,
       (wireDepthsCode n (gates n V baseGate)).getD (matWire n V round u v) 0 ≤
         1 + round * (1 + roundCount V) := by
@@ -706,7 +706,7 @@ private theorem eval_heapIdx_eq_true_iff {n V round : ℕ} (baseGate : ℕ → �
           Relation.RelatesWithinSteps
             (fun p q : Fin V => baseGateEval x (baseGate p.val q.val) = true) w v (2 ^ round) := by
   have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (gates n V baseGate) := by
-    simpa only [List.length_ofFn] using isCodeFrom_gates hV hbase
+    simpa only [List.length_ofFn] using isCodeFrom_gates hbase
   intro lvl hlvl
   induction lvl with
   | zero =>
@@ -800,14 +800,15 @@ private theorem eval_matWire_zero_eq_true_iff {n V : ℕ} (baseGate : ℕ → �
 /-- **Exact reachability semantics of `reachCircuit`**: the circuit evaluates to `true` on `x` if
 and only if `⟨t, ht⟩` is reachable from `⟨s, hs⟩` in the directed graph whose edges are the pairs
 `(u, v)` with `baseGateEval x (baseGate u v) = true`. -/
-theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ) (hV : 1 ≤ V)
+theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op × List ℕ)
     (hbase : BaseGateWf n V baseGate) (s t : ℕ) (hs : s < V) (ht : t < V) (x : BitString n) :
-    (reachCircuit n V baseGate hV hbase s t hs ht).eval interpretation x 0 = true ↔
+    (reachCircuit n V baseGate hbase s t hs ht).eval interpretation x 0 = true ↔
       Relation.ReflTransGen (fun u v : Fin V => baseGateEval x (baseGate u.val v.val) = true)
         ⟨s, hs⟩ ⟨t, ht⟩ := by
+  have hV : 1 ≤ V := by omega
   let R : Fin V → Fin V → Prop := fun u v => baseGateEval x (baseGate u.val v.val) = true
   have hwf : Program.IsCodeFrom signature (List.ofFn x).length 0 (gates n V baseGate) := by
-    simpa only [List.length_ofFn] using isCodeFrom_gates hV hbase
+    simpa only [List.length_ofFn] using isCodeFrom_gates hbase
   have hmat : ∀ round ≤ roundCount V, ∀ (u v : Fin V),
       (evalCode interpretation false (List.ofFn x) (gates n V baseGate)).getD
           (matWire n V round u.val v.val) false = true ↔
@@ -836,14 +837,14 @@ theorem eval_reachCircuit_eq_true_iff (n V : ℕ) (baseGate : ℕ → ℕ → Op
         rw [Nat.zero_add, one_mul]
         exact w.isLt.trans (lt_leafCount V)
   rw [Circuit.eval_eq_getD _ interpretation false x 0]
-  have hout : ((reachCircuit n V baseGate hV hbase s t hs ht).outputs 0).toNat =
+  have hout : ((reachCircuit n V baseGate hbase s t hs ht).outputs 0).toNat =
       matWire n V (roundCount V) s t := by
-    have hc := congrArg Prod.snd (code_reachCircuit n V baseGate hV hbase s t hs ht)
+    have hc := congrArg Prod.snd (code_reachCircuit n V baseGate hbase s t hs ht)
     simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue, List.cons.injEq,
       and_true] at hc
     exact hc
-  have hcode1 : (reachCircuit n V baseGate hV hbase s t hs ht).code.1 = gates n V baseGate :=
-    congrArg Prod.fst (code_reachCircuit n V baseGate hV hbase s t hs ht)
+  have hcode1 : (reachCircuit n V baseGate hbase s t hs ht).code.1 = gates n V baseGate :=
+    congrArg Prod.fst (code_reachCircuit n V baseGate hbase s t hs ht)
   rw [hout, hcode1]
   exact (hmat (roundCount V) le_rfl ⟨s, hs⟩ ⟨t, ht⟩).trans
     (Relation.reflTransGen_iff_relatesWithinSteps (N := 2 ^ roundCount V)
@@ -918,14 +919,9 @@ theorem matWire_inSpace {n V t u v : α → ℕ}
 theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
     (ha : ComputableInSpace a encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
-  have hlist : ComputableInSpace (fun x => [a x, b x]) encIn (encList encNat) Bs := by
-    have h1 := budget_comp_linear (ComputableInSpace.delimit encNat) ha
-    have h2 := budget_comp_linear (ComputableInSpace.delimit encNat) hb
-    exact ((h1.append h2 (g := fun x => [a x, b x]) (encD := encList encNat) fun _ => by
-      simp only [encList_cons, encList_nil, List.append_nil, encBits_apply]).weaken
-      (.add (.refl _) (.refl _)))
-  exact budget_prod (budget_const (encB := encOp) op) hlist
+    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs :=
+  budget_prod (budget_const (encB := encOp) op)
+    (budget_cons ha (budget_cons hb (budget_const [])))
 
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `i`, and the base edge-gate
 generator are computable within budget `Bs`, `gateCode` is computable within budget `Bs`. -/
