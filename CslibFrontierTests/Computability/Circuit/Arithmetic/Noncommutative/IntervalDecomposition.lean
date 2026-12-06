@@ -45,10 +45,8 @@ private def perm2Circuit (K : Type*) : Circuit (arithSignature K) 4 1 :=
   let p2 : Program (arithSignature K) 4 3 := p1.gate ⟨.add, ![.gate 0, .gate 1]⟩
   ⟨p2, fun _ => .gate 2⟩
 
-private theorem perm2Circuit_mulGateCount (K : Type*) :
-    (perm2Circuit K).mulGateCount = 2 := by
-  dsimp only [Circuit.mulGateCount, perm2Circuit]
-  rw [Fin.sum_univ_three]
+private theorem perm2Circuit_mulCost (K : Type*) :
+    (perm2Circuit K).program.cost ArithOp.mulCost = 2 := by
   rfl
 
 private theorem perm2Circuit_noncommPolynomial (K : Type*) [CommSemiring K] :
@@ -165,13 +163,21 @@ example :
    exists_doubled_circuit_of_cayleyDeterminant (m := 1) (N := 2) (by decide)
       (cayley2Circuit (ZMod 2)) (cayley2Circuit_noncommPolynomial (ZMod 2))⟩
 
-/-- Boundary case `m = 0, N = 0` for `lift_detProjEntry_cayleyDeterminant`. -/
+/-- Boundary case `m = 0, N = 0`: both `cayleyDeterminant ℚ 0` and `doubled ℚ (Fin 2) 0` equal
+`1`, and `lift_detProjEntry_cayleyDeterminant` agrees with this. -/
 example :
+    cayleyDeterminant ℚ 0 = 1 ∧
+    doubled ℚ (Fin 2) 0 = 1 ∧
     FreeAlgebra.lift ℚ (detProjEntry ℚ 0 0 (by decide)) (cayleyDeterminant ℚ 0) =
-      doubled ℚ (Fin 2) 0 :=
-  lift_detProjEntry_cayleyDeterminant ℚ (m := 0) (N := 0) (by decide)
+      doubled ℚ (Fin 2) 0 := by
+  have hdet : cayleyDeterminant ℚ 0 = 1 := by simp [cayleyDeterminant]
+  have hlift := lift_detProjEntry_cayleyDeterminant ℚ (m := 0) (N := 0) (by decide)
+  have hdbl : doubled ℚ (Fin 2) 0 = 1 := by
+    rw [← hlift, hdet, map_one]
+  exact ⟨hdet, hdbl, hlift⟩
 
-/-- Non-vacuous HWY interval decomposition on `perm2Circuit ℚ` at `d = 3`. -/
+/-- Non-vacuous HWY interval decomposition on `perm2Circuit ℚ` at `d = 3` (multiplication cost
+`2`). -/
 example :
     ∃ T : BalancedInterval 3 → Cslib.PartyTensor ℚ (Fin 3),
       (∀ I j, Fintype.card ((T I).Index j) = 4) ∧
@@ -182,6 +188,27 @@ example :
           (∀ r w w', (∀ j, ¬ I.mem j → w j = w' j) → β r w = β r w') ∧
           ∀ w, (T I).entry w = ∑ r, α r w * β r w := by
   have h := exists_interval_decomposition_of_circuit (d := 3) (by decide) (perm2Circuit ℚ)
-  rwa [perm2Circuit_mulGateCount] at h
+  rwa [perm2Circuit_mulCost] at h
+
+/-- Multiplication-free (`cost = 0`) boundary witness: `exists_interval_decomposition_of_circuit`
+gives exact rank `0` (`Fin 0`), so every slice tensor vanishes identically. -/
+example :
+    let c : Circuit (arithSignature ℚ) 2 1 :=
+      ⟨Program.empty.gate ⟨.add, ![.input 0, .input 1]⟩, fun _ => .gate 0⟩
+    c.program.cost ArithOp.mulCost = 0 ∧
+    ∃ T : BalancedInterval 3 → Cslib.PartyTensor ℚ (Fin 3),
+      (noncommWordTensor ℚ (c.noncommPolynomial 0) 3).CoveredBy T ∧
+      ∀ I w, (T I).entry w = 0 := by
+  intro c
+  have hcost : c.program.cost ArithOp.mulCost = 0 := rfl
+  obtain ⟨T, _, hcov, hrank⟩ := exists_interval_decomposition_of_circuit (d := 3) (by decide) c
+  refine ⟨hcost, T, hcov, fun I w => ?_⟩
+  obtain ⟨α, β, _, _, hentry⟩ := hrank I
+  rw [hentry]
+  have hfin : (Finset.univ : Finset (Fin (c.program.cost ArithOp.mulCost))) = ∅ := by
+    rw [Finset.eq_empty_iff_forall_notMem]
+    intro r
+    exact absurd (lt_of_lt_of_eq r.isLt hcost) (Nat.not_lt_zero _)
+  rw [hfin, Finset.sum_empty]
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition

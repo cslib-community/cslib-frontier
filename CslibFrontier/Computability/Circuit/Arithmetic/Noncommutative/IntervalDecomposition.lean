@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Pali
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
 # Noncommutative interval decomposition and `{0, ±1}` permanent/determinant projections
@@ -26,11 +27,11 @@ circuit lower bounds, following Hrubeš, Wigderson, and Yehudayoff
    even `d ≥ 4`), `Fintype.card (BalancedInterval d) ≤ d ^ 2 / 4`.
 2. **HWY noncommutative interval flattening decomposition
    (`exists_interval_decomposition_of_circuit`)**: over any commutative semiring `K`, if
-   `c : Circuit (arithSignature K) q 1` has `c.mulGateCount` multiplication gates (with arbitrary
-   additions and scalar constants free, and unrestricted intermediate degrees), then for every
-   `d ≥ 3` the degree-`d` word-coefficient tensor of `c.noncommPolynomial 0` decomposes as an
-   ordinary sum over `I : BalancedInterval d` of tensors `T I`, each of flattening rank at most
-   `max 1 c.mulGateCount` across `I.mem | ¬ I.mem`.
+   `c : Circuit (arithSignature K) q 1` has `c.program.cost ArithOp.mulCost` multiplication gates
+   (with arbitrary additions and scalar constants free, and unrestricted intermediate degrees),
+   then for every `d ≥ 3` the degree-`d` word-coefficient tensor of `c.noncommPolynomial 0`
+   decomposes as an ordinary sum over `I : BalancedInterval d` of tensors `T I`, each of
+   flattening rank at most `c.program.cost ArithOp.mulCost` across `I.mem | ¬ I.mem`.
 3. **Antipodal wire factorization of `doubled` (`antisymmRel_noncommWordTensor_doubled`)**: the
    degree-`2m` word-coefficient tensor of Nisan's double-repeat polynomial `doubled K (Fin q) m`
    (`∑_{u ∈ [q]^m} u · u`) is restriction-equivalent (`AntisymmRel (· ≤ ·)`) to the product of `m`
@@ -44,7 +45,6 @@ circuit lower bounds, following Hrubeš, Wigderson, and Yehudayoff
 
 ## Main definitions
 
-* `Cslib.Circuits.Circuit.mulGateCount`: number of multiplication gates of an arithmetic circuit.
 * `Cslib.Circuits.Arithmetic.noncommWordTensor`: degree-`d` word-coefficient `PartyTensor` of an
   element of `FreeAlgebra K (Fin q)`.
 * `Cslib.Circuits.Arithmetic.BalancedInterval`: contiguous balanced subintervals `[start, stop)`
@@ -76,24 +76,6 @@ circuit lower bounds, following Hrubeš, Wigderson, and Yehudayoff
 
 public section
 
-namespace Cslib.Circuits
-
-/-- Number of multiplication gates in an arithmetic circuit (`ArithOp.mulCost` summed over all
-program lines; addition and constant gates have `mulCost = 0`). -/
-@[expose] def Circuit.mulGateCount {K : Type*} {n m : ℕ}
-    (c : Circuit (arithSignature K) n m) : ℕ :=
-  ∑ k : Fin c.size, (c.program.lines k).op.mulCost
-
-/-- A circuit's multiplication-gate count never exceeds its total gate count `c.size`. -/
-theorem Circuit.mulGateCount_le_size {K : Type*} {n m : ℕ} (c : Circuit (arithSignature K) n m) :
-    c.mulGateCount ≤ c.size := by
-  refine (Finset.sum_le_card_nsmul Finset.univ (fun k => (c.program.lines k).op.mulCost) 1
-    fun k _ => ?_).trans_eq
-      (by simp only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one])
-  cases (c.program.lines k).op <;> simp [ArithOp.mulCost]
-
-end Cslib.Circuits
-
 namespace Cslib.Circuits.Arithmetic
 
 open FreeAlgebra Finset
@@ -118,17 +100,6 @@ theorem noncommWordTensor_entry (K : Type) [CommSemiring K] {q : ℕ}
     (g : FreeAlgebra K (Fin q)) (d : ℕ) (w : Fin d → Fin q) :
     (noncommWordTensor K g d).entry w = coeff (FreeMonoid.ofFn w) g := rfl
 
-/-- Two polynomials with identical homogeneous degree-`d` word coefficients have identical
-`noncommWordTensor` at degree `d`. -/
-theorem noncommWordTensor_congr (K : Type) [CommSemiring K] {q : ℕ}
-    {g₁ g₂ : FreeAlgebra K (Fin q)} {d : ℕ}
-    (h : ∀ w : Fin d → Fin q, coeff (FreeMonoid.ofFn w) g₁ = coeff (FreeMonoid.ofFn w) g₂) :
-    noncommWordTensor K g₁ d = noncommWordTensor K g₂ d := by
-  unfold noncommWordTensor
-  congr 1
-  funext w
-  exact h w
-
 /-! ### Balanced contiguous intervals `[start, stop)` -/
 
 /-- A balanced contiguous subinterval `[start, stop)` of `{0, …, d - 1}` of length
@@ -148,14 +119,6 @@ structure BalancedInterval (d : ℕ) where
   deriving DecidableEq
 
 namespace BalancedInterval
-
-/-- Length `stop - start` of a balanced interval. -/
-@[expose] def len {d : ℕ} (I : BalancedInterval d) : ℕ :=
-  I.stop - I.start
-
-theorem start_lt_stop {d : ℕ} (I : BalancedInterval d) : I.start < I.stop := by
-  have := I.lt_len
-  omega
 
 /-- Membership predicate `start ≤ j < stop` on `Fin d`. -/
 abbrev mem {d : ℕ} (I : BalancedInterval d) (j : Fin d) : Prop :=
@@ -306,8 +269,8 @@ private def mulGateSet (c : Circuit (arithSignature K) q 1) : Finset (Fin c.size
 
 omit [CommSemiring K] in
 private theorem card_mulGateSet (c : Circuit (arithSignature K) q 1) :
-    #(mulGateSet c) = c.mulGateCount := by
-  rw [Circuit.mulGateCount, mulGateSet, card_filter]
+    #(mulGateSet c) = c.program.cost ArithOp.mulCost := by
+  rw [Program.cost_eq_sum, mulGateSet, card_filter]
   refine sum_congr rfl fun g _ => ?_
   cases (c.program.lines g).op <;> rfl
 
@@ -379,11 +342,11 @@ private theorem exists_mulGate_linear_comb (c : Circuit (arithSignature K) q 1)
         exact absurd hmem hg
 
 /-- If `d ≥ 2` and `c.noncommPolynomial 0` has a nonzero coefficient at a word of length `d`, then
-`c` has at least one multiplication gate (`1 ≤ c.mulGateCount`). -/
-theorem one_le_mulGateCount_of_coeff_ne_zero {d : ℕ} (hd : 2 ≤ d)
+`c` has at least one multiplication gate (`1 ≤ c.program.cost ArithOp.mulCost`). -/
+theorem one_le_cost_mulCost_of_coeff_ne_zero {d : ℕ} (hd : 2 ≤ d)
     (c : Circuit (arithSignature K) q 1) {w : Fin d → Fin q}
     (hne : coeff (FreeMonoid.ofFn w) (c.noncommPolynomial 0) ≠ 0) :
-    1 ≤ c.mulGateCount := by
+    1 ≤ c.program.cost ArithOp.mulCost := by
   obtain ⟨cg, hcg⟩ := exists_mulGate_linear_comb c (c.outputs 0)
   have heq := hcg (List.ofFn w) (by simp [hd])
   have hout : coeff (FreeMonoid.ofList (List.ofFn w)) (tracePoly c (c.outputs 0)) =
@@ -736,38 +699,34 @@ private theorem outside_ofFn_eq_of_eq_on_not_mem {d : ℕ} (I : BalancedInterval
 commutative semiring `K`, for every `d ≥ 3` and every circuit `c : Circuit (arithSignature K) q 1`,
 the homogeneous degree-`d` word-coefficient tensor of `c.noncommPolynomial 0` decomposes as an
 ordinary sum over `I : BalancedInterval d` of tensors `T I`, each of flattening rank at most
-`max 1 c.mulGateCount` across `I.mem | ¬ I.mem`. -/
+`c.program.cost ArithOp.mulCost` across `I.mem | ¬ I.mem`. -/
 theorem exists_interval_decomposition_of_circuit {d : ℕ} (hd : 3 ≤ d)
     (c : Circuit (arithSignature K) q 1) :
     ∃ T : BalancedInterval d → PartyTensor K (Fin d),
       (∀ I j, Fintype.card ((T I).Index j) = q) ∧
       (noncommWordTensor K (c.noncommPolynomial 0) d).CoveredBy T ∧
       ∀ I : BalancedInterval d,
-        ∃ α β : Fin (max 1 c.mulGateCount) → (∀ j, (T I).Index j) → K,
+        ∃ α β : Fin (c.program.cost ArithOp.mulCost) → (∀ j, (T I).Index j) → K,
           (∀ r w w', (∀ j, I.mem j → w j = w' j) → α r w = α r w') ∧
           (∀ r w w', (∀ j, ¬ I.mem j → w j = w' j) → β r w = β r w') ∧
           ∀ w, (T I).entry w = ∑ r, α r w * β r w := by
   classical
   obtain ⟨env, henv⟩ := hwy_wire_decomp hd c (c.outputs 0) d (by omega) le_rfl
   let M := mulGateSet c
-  let eM : Fin #M ≃ M := M.equivFin.symm
-  have hM_le : #M ≤ max 1 c.mulGateCount := by
-    rw [card_mulGateSet]
-    exact le_max_right 1 _
-  let αI (I : BalancedInterval d) (r : Fin (max 1 c.mulGateCount)) (w : Fin d → Fin q) : K :=
-    if hr : r.val < #M then
-      coeff (FreeMonoid.ofList (((List.ofFn w).drop I.start).take (I.stop - I.start)))
-        (tracePoly c (.gate (eM ⟨r.val, hr⟩).val))
-    else 0
-  let βI (I : BalancedInterval d) (r : Fin (max 1 c.mulGateCount)) (w : Fin d → Fin q) : K :=
-    if hr : r.val < #M then
-      env (eM ⟨r.val, hr⟩).val (I.start, I.stop) ((List.ofFn w).take I.start)
-        ((List.ofFn w).drop I.stop)
-    else 0
-  refine ⟨fun I => ⟨fun _ => Fin q, fun w => ∑ r : Fin (max 1 c.mulGateCount), αI I r w * βI I r w⟩,
+  let eM : Fin (c.program.cost ArithOp.mulCost) ≃ M :=
+    (finCongr (card_mulGateSet c).symm).trans M.equivFin.symm
+  let αI (I : BalancedInterval d) (r : Fin (c.program.cost ArithOp.mulCost))
+      (w : Fin d → Fin q) : K :=
+    coeff (FreeMonoid.ofList (((List.ofFn w).drop I.start).take (I.stop - I.start)))
+      (tracePoly c (.gate (eM r).val))
+  let βI (I : BalancedInterval d) (r : Fin (c.program.cost ArithOp.mulCost))
+      (w : Fin d → Fin q) : K :=
+    env (eM r).val (I.start, I.stop) ((List.ofFn w).take I.start) ((List.ofFn w).drop I.stop)
+  refine ⟨fun I => ⟨fun _ => Fin q,
+      fun w => ∑ r : Fin (c.program.cost ArithOp.mulCost), αI I r w * βI I r w⟩,
     fun _ _ => Fintype.card_fin q, ?_, fun I => ⟨αI I, βI I, ?_, ?_, fun _ => rfl⟩⟩
   · refine PartyTensor.CoveredBy.withEntry (noncommWordTensor K (c.noncommPolynomial 0) d)
-      (fun I w => ∑ r : Fin (max 1 c.mulGateCount), αI I r w * βI I r w) fun w => ?_
+      (fun I w => ∑ r : Fin (c.program.cost ArithOp.mulCost), αI I r w * βI I r w) fun w => ?_
     have hout : (noncommWordTensor K (c.noncommPolynomial 0) d).entry w =
         coeff (FreeMonoid.ofList (List.ofFn w)) (tracePoly c (c.outputs 0)) := by
       rw [noncommWordTensor_entry, c.noncommPolynomial_eq_eval, FreeMonoid.ofFn, tracePoly]
@@ -778,26 +737,15 @@ theorem exists_interval_decomposition_of_circuit {d : ℕ} (hd : 3 ≤ d)
     change ∑ g ∈ M, coeff (FreeMonoid.ofList (((List.ofFn w).drop I.start).take (I.stop - I.start)))
         (tracePoly c (.gate g)) *
         env g (I.start, I.stop) ((List.ofFn w).take I.start) ((List.ofFn w).drop I.stop) = _
-    symm
-    rw [← sum_subset (subset_univ (univ.map (Fin.castLEEmb hM_le))), sum_map]
-    · rw [← Finset.sum_coe_sort M]
-      refine Fintype.sum_equiv eM _ _ fun r₀ => ?_
-      simp [αI, βI, r₀.isLt]
-    · intro r _ hnot
-      have hge : ¬ r.val < #M := fun hlt =>
-        hnot (mem_map.2 ⟨⟨r.val, hlt⟩, mem_univ _, Fin.ext rfl⟩)
-      simp [αI, hge]
+    rw [← Finset.sum_coe_sort M]
+    exact (Fintype.sum_equiv eM _ _ fun _ => rfl).symm
   · intro r w w' hw
     dsimp only [αI]
-    split_ifs with hr
-    · rw [slice_ofFn_eq_of_eq_on_mem I hw]
-    · rfl
+    rw [slice_ofFn_eq_of_eq_on_mem I hw]
   · intro r w w' hw
     dsimp only [βI]
-    split_ifs with hr
-    · obtain ⟨h1, h2⟩ := outside_ofFn_eq_of_eq_on_not_mem I hw
-      rw [h1, h2]
-    · rfl
+    obtain ⟨h1, h2⟩ := outside_ofFn_eq_of_eq_on_not_mem I hw
+    rw [h1, h2]
 
 end HWYDecomposition
 
