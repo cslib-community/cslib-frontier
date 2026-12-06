@@ -6239,6 +6239,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTic
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork.Concrete
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementAverage
+public import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.QuadraticTwist
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 public import CslibFrontier.Computability.DecisionTree.Restrict
