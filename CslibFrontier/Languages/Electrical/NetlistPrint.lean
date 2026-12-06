@@ -181,6 +181,7 @@ private theorem splitOnP_intercalate :
       List.splitOnP_append_cons_of_forall_mem (hw w List.mem_cons_self) _ (by decide),
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv => hw v (List.mem_cons_of_mem _ hv)]
 
+/-- The words of a printed line are the words it was printed from. -/
 theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
     words ([' '].intercalate ws) = ws := by
   rcases ws with _ | ⟨w, ws⟩
@@ -189,6 +190,7 @@ theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
       splitOnP_intercalate (List.cons_ne_nil _ _) fun v hv c hc => ((hw v hv).2 c hc).1]
     exact List.filter_eq_self.2 fun v hv => by simpa using (hw v hv).1
 
+/-- A printed line contains no line break. -/
 theorem newline_not_mem_line :
     ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
       ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
@@ -397,6 +399,7 @@ def Card.Printable : Card → Prop
   | .probeV p q => isNodeName p = true ∧ isNodeName q = true
   | .probeI n => isName n = true
 
+/-- A literal word without blanks or line breaks is a word. -/
 theorem isWord_lit {w : List Char} (hne : w ≠ [])
     (h : w.all (fun c => !isBlank c && c != '\n') = true) : IsWord w :=
   ⟨hne, fun c hc => by simpa using List.all_eq_true.1 h c hc⟩
@@ -417,7 +420,8 @@ theorem isWord_of_name {w : List Char} (h : isName w = true) : IsWord w := by
 theorem isWord_of_isNodeName {w : List Char} (h : isNodeName w = true) : IsWord w :=
   isWord_of_name (Bool.and_eq_true _ _ ▸ h).1
 
-private theorem printValue_chars {q : ℚ} :
+/-- The text of a value consists of digits, `-` and `e`. -/
+theorem printValue_chars {q : ℚ} :
     ∀ c ∈ printValue q, c.isDigit = true ∨ c = '-' ∨ c = 'e' := by
   intro c hc
   unfold printValue at hc
@@ -449,6 +453,7 @@ private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printVal
   rw [h] at this
   simp [value?, sign, digits] at this
 
+/-- The text of a decimal value is a word. -/
 theorem isWord_printValue {q : ℚ} (hq : isDecimal q = true) : IsWord (printValue q) := by
   refine ⟨printValue_ne_nil hq, fun c hc => ?_⟩
   rcases printValue_chars c hc with h | rfl | rfl
@@ -559,6 +564,7 @@ private theorem cards_cardWords :
         lower, List.map_cons, List.map_nil, end_toList, List.cons.injEq, ↓reduceIte, probeCard]
       simp +decide [hc']
 
+/-- The lines of printed lines, each ended by a line break, followed by `rest`. -/
 theorem lines_flatMap (rest : List Char) :
     ∀ {ls : List (List Char)}, (∀ l ∈ ls, ∀ c ∈ l, (c == '\n') = false) →
       lines (ls.flatMap (· ++ ['\n']) ++ rest) = ls ++ lines rest
