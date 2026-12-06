@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.TwinDH
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Twin Diffie–Hellman and Trapdoor Test: Concrete Executable and Boundary Tests
@@ -37,8 +36,6 @@ public section
 namespace CslibFrontierTests.Crypto.TwinDH
 
 open Cslib Cslib.Crypto.TwinDH
-
-instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 /-- Concrete 3-query batch over `ZMod 11` hitting three distinct trapdoor scalars `{4, 5, 10}`. -/
 @[expose] def batchZMod11 : Fin 3 → TwinQuery (ZMod 11)
@@ -86,32 +83,30 @@ issued by `advZMod7`. -/
 @[expose] def falseOracleZMod7 : TwinQuery (ZMod 7) → Bool :=
   fun _ => false
 
-private theorem evalOracle_advZMod7 (O : TwinQuery (ZMod 7) → Bool) :
-    evalOracle O advZMod7 = PMF.pure (O ⟨3, 2, 4⟩ || O ⟨3, 2, 1⟩ || O ⟨3, 2, 5⟩) := by
+private theorem evalRun_advZMod7 (O : TwinQuery (ZMod 7) → Bool) :
+    ProbComp.eval (advZMod7.run fun qry => pure (O qry)) =
+      PMF.pure (O ⟨3, 2, 4⟩ || O ⟨3, 2, 1⟩ || O ⟨3, 2, 5⟩) := by
   unfold advZMod7
-  rw [evalOracle_query_bind]
+  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
   cases O ⟨3, 2, 4⟩ with
   | true => simp
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or, evalOracle_query_bind]
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or, ProbOracleComp.run_bind,
+      ProbOracleComp.run_query, pure_bind]
     cases O ⟨3, 2, 1⟩ with
     | true => simp
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-      have hq : ProbOracleComp.query (spec := fun _ : TwinQuery (ZMod 7) => Bool) ⟨3, 2, 5⟩ =
-          (ProbOracleComp.query ⟨3, 2, 5⟩ >>= pure) := (bind_pure _).symm
-      rw [hq, evalOracle_query_bind, evalOracle_pure]
+    | false => simp
 
 /-- Executable verification of `advZMod7` over `ZMod 7` (`x₁ = 2, x₂ = 5`): each of the three
-queried triples fails `isTwinDH 7 1 2 5`, `advZMod7.IsQueryBounded 3` holds, `evalOracle` under
-`falseOracleZMod7` returns `PMF.pure false`, and the trapdoor oracle flips the output on the exact
-scalar set `{0, 1, 6}` (`card = 3`). -/
+queried triples fails `isTwinDH 7 1 2 5`, `advZMod7.IsQueryBounded 3` holds, evaluating `advZMod7`
+under `falseOracleZMod7` returns `PMF.pure false`, and the trapdoor oracle flips the output on the
+exact scalar set `{0, 1, 6}` (`card = 3`). -/
 theorem twindh_zmod7_adaptive_tree_decide :
     ¬ isTwinDH 7 (1 : ZMod 7) 2 5 ⟨3, 2, 4⟩ ∧
     ¬ isTwinDH 7 (1 : ZMod 7) 2 5 ⟨3, 2, 1⟩ ∧
     ¬ isTwinDH 7 (1 : ZMod 7) 2 5 ⟨3, 2, 5⟩ ∧
     advZMod7.IsQueryBounded 3 ∧
-    evalOracle falseOracleZMod7 advZMod7 = PMF.pure false ∧
+    ProbComp.eval (advZMod7.run fun qry => pure (falseOracleZMod7 qry)) = PMF.pure false ∧
     (Finset.univ.filter fun r : ZMod 7 =>
       trapdoorTestBool r (trapdoorShift (2 : ZMod 7) 5 r) (⟨3, 2, 4⟩ : TwinQuery (ZMod 7)) ||
         trapdoorTestBool r (trapdoorShift (2 : ZMod 7) 5 r) (⟨3, 2, 1⟩ : TwinQuery (ZMod 7)) ||
@@ -141,8 +136,9 @@ theorem twindh_zmod7_adaptive_tree_decide :
       | false =>
         simpa using ProbOracleComp.IsQueryBounded.query
           (spec := fun _ : TwinQuery (ZMod 7) => Bool) (⟨3, 2, 5⟩ : TwinQuery (ZMod 7))
-  have hf : evalOracle falseOracleZMod7 advZMod7 = PMF.pure false := by
-    rw [evalOracle_advZMod7]
+  have hf : ProbComp.eval (advZMod7.run fun qry => pure (falseOracleZMod7 qry)) =
+      PMF.pure false := by
+    rw [evalRun_advZMod7]
     rfl
   exact ⟨hnot 4, hnot 1, hnot 5, hqb, hf, by decide, by decide⟩
 

@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Crypto.Game.UntilBad
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Card
 
@@ -64,13 +63,14 @@ over any prime-order cyclic group written as an additive `ZMod q`-module `G` (`[
    - **Uniform false-accept bound:** for every `¬ isTwinDH q g (x₁ • g) (x₂ • g) qry`, acceptance
      probability is at most `(q : ℝ≥0∞)⁻¹`.
 
-4. **Adaptive `Q`-query oracle simulation (`evalOracle`, `abs_adaptive_real_sub_trapdoor_le`,
+4. **Adaptive `Q`-query oracle simulation (`abs_adaptive_real_sub_trapdoor_le`,
    `abs_adaptive_fullKey_sub_le`):**
    - Any randomized adaptive `Q`-query adversary
-     `adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool` with `adv.IsQueryBounded Q`
-     satisfies distinguishing advantage at most `(Q : ℝ) / (q : ℝ)` between the real
-     `realTwinDHOracle` and the trapdoor oracle `trapdoorTestBool r s`, both for fixed `(x₁, x₂)`
-     and averaged over full key generation `(r, s)` with fixed `x₁`.
+     `adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool` with `adv.IsQueryBounded Q`,
+     executed via `ProbComp.eval (adv.run fun qry => pure (O qry))`, satisfies distinguishing
+     advantage at most `(Q : ℝ≥0) / (q : ℝ≥0)` between `realTwinDHOracle` and
+     `trapdoorTestBool r s`, both for fixed `(x₁, x₂)` and averaged over full key generation
+     `(r, s)` with fixed `x₁`.
 
 ## Main definitions
 
@@ -84,8 +84,6 @@ over any prime-order cyclic group written as an additive `ZMod q`-module `G` (`[
 * `Cslib.Crypto.TwinDH.trapdoorTest`, `Cslib.Crypto.TwinDH.trapdoorTestBool`: propositional and
   computable Boolean trapdoor test `Z₂ + r • Z₁ = s • Y`.
 * `Cslib.Crypto.TwinDH.realTwinDHOracle`: classical Boolean indicator of `isTwinDH q g X₁ X₂`.
-* `Cslib.Crypto.TwinDH.evalOracle`: evaluate a randomized adaptive adversary against a Boolean
-  `TwinQuery G → Bool` oracle.
 
 ## Main results
 
@@ -110,15 +108,15 @@ over any prime-order cyclic group written as an additive `ZMod q`-module `G` (`[
 ## Scope
 
 * This module is an intermediate finite-group algebraic and `PMF` step toward the Trapdoor Test
-  Lemma and Strong Twin Diffie–Hellman (`2DH`) reductions. Asymptotic uniform strict-PPT reductions
-  from Strong `2DH` to `CDH` (`IsPPTOn` / `PrimeOrderGroupFamily`) and concrete PKE/KEM
-  constructions are left out of scope for future work.
+  Lemma and Strong Twin Diffie–Hellman (`2DH`) reductions tracked in #11843. Asymptotic uniform
+  strict-PPT reductions from Strong `2DH` to `CDH` (`IsPPTOn` / `PrimeOrderGroupFamily`),
+  primary-source citation/result registration, and concrete Twin-DH PKE/KEM constructions are
+  tracked in #11843.
 
 ## References
 
 * Mathematical background context: D. Cash, E. Kiltz, and V. Shoup, *The Twin Diffie–Hellman
-  Problem and Applications*, EUROCRYPT 2008 / *J. Cryptology* 2009 (not verified line-by-line at
-  source; no section/theorem locator or result-registry entry is claimed here).
+  Problem and Applications*, EUROCRYPT 2008 / *J. Cryptology* 2009.
 -/
 
 public section
@@ -126,7 +124,7 @@ public section
 namespace Cslib.Crypto.TwinDH
 
 open Cslib.Probability
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 /-! ### Core structures, predicates, and computable trapdoor test -/
 
@@ -382,31 +380,6 @@ private theorem trapdoorTest_iff_eq_unique {g : G} (hg : g ≠ 0) {x₁ x₂ y z
   · intro hr
     rw [hr, mul_assoc, inv_mul_cancel₀ hdiff, mul_one]
 
-private theorem card_filter_trapdoorTest_eq_one [Fintype G] [DecidableEq G]
-    (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) {x₁ x₂ y : ZMod q} {qry : TwinQuery G}
-    (hY : qry.Y = y • g) (hne : qry.Z₁ ≠ y • (x₁ • g)) :
-    (Finset.univ.filter fun r : ZMod q =>
-      trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry = true).card = 1 := by
-  obtain ⟨z₁, hz₁⟩ := (smul_bijective hcard hg).surjective qry.Z₁
-  obtain ⟨z₂, hz₂⟩ := (smul_bijective hcard hg).surjective qry.Z₂
-  have hset : (Finset.univ.filter fun r : ZMod q =>
-      trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry = true) =
-      {(y * x₂ - z₂) * (z₁ - y * x₁)⁻¹} := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
-      trapdoorTestBool_eq_true_iff]
-    exact trapdoorTest_iff_eq_unique hg hY hz₁.symm hz₂.symm hne r
-  rw [hset, Finset.card_singleton]
-
-private theorem uniform_map_bool_apply_true (f : ZMod q → Bool) :
-    ((PMF.uniformOfFintype (ZMod q)).map f) true =
-      ((Finset.univ.filter fun r : ZMod q => f r = true).card : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  rw [PMF.map, Function.comp_def]
-  have hdec : (fun r : ZMod q => PMF.pure (f r)) = fun r => PMF.pure (decide (f r = true)) :=
-    funext fun r => by simp only [Bool.decide_eq_true]
-  rw [hdec, PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
-  rfl
-
 /-- **Trapdoor Test exact `1 / q` probability (case 2)**: when `qry.Y = y • g` and
 `qry.Z₁ ≠ y • (x₁ • g)`, the trapdoor test accepts with exact probability `(q : ℝ≥0∞)⁻¹`. -/
 theorem eval_trapdoorTest_eq_inv_q [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q)
@@ -414,10 +387,12 @@ theorem eval_trapdoorTest_eq_inv_q [Fintype G] [DecidableEq G] (hcard : Fintype.
     (hY : qry.Y = y • g) (hne : qry.Z₁ ≠ y • (x₁ • g)) :
     ((PMF.uniformOfFintype (ZMod q)).map
       fun r => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) true = (q : ℝ≥0∞)⁻¹ := by
-  rw [uniform_map_bool_apply_true]
-  simpa only [decide_eq_true_eq, Nat.cast_one, one_mul] using
-    congrArg (fun k : ℕ => (k : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹)
-      (card_filter_trapdoorTest_eq_one hcard hg (x₂ := x₂) hY hne)
+  obtain ⟨z₁, hz₁⟩ := (smul_bijective hcard hg).surjective qry.Z₁
+  obtain ⟨z₂, hz₂⟩ := (smul_bijective hcard hg).surjective qry.Z₂
+  have hfun : (fun r : ZMod q => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) =
+      fun r => decide (r = (y * x₂ - z₂) * (z₁ - y * x₁)⁻¹) := funext fun r =>
+    decide_eq_decide.mpr (trapdoorTest_iff_eq_unique hg hY hz₁.symm hz₂.symm hne r)
+  rw [hfun, Cslib.Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
 
 /-- **Uniform single-query false-accept bound (`ℝ≥0∞`)**: for every non-Twin-DH query `qry`,
 the trapdoor test accepts with probability at most `(q : ℝ≥0∞)⁻¹`. -/
@@ -433,337 +408,67 @@ theorem eval_trapdoorTest_le_inv_q [Fintype G] [DecidableEq G] (hcard : Fintype.
     exact zero_le
   · exact le_of_eq (eval_trapdoorTest_eq_inv_q hcard hg hy.symm hZ₁)
 
-private theorem card_filter_disagree_le_one [Fintype G] [DecidableEq G]
-    (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) (x₁ x₂ : ZMod q) (qry : TwinQuery G) :
-    (Finset.univ.filter fun r : ZMod q =>
-      trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry ≠
-        realTwinDHOracle q g (x₁ • g) (x₂ • g) qry).card ≤ 1 := by
-  by_cases h : isTwinDH q g (x₁ • g) (x₂ • g) qry
-  · have hemp : (Finset.univ.filter fun r : ZMod q =>
-        trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry ≠
-          realTwinDHOracle q g (x₁ • g) (x₂ • g) qry) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro r _
-      have h1 : trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry = true :=
-        (trapdoorTestBool_eq_true_iff _ _ _).mpr (trapdoorTest_of_isTwinDH h r)
-      have h2 : realTwinDHOracle q g (x₁ • g) (x₂ • g) qry = true :=
-        (realTwinDHOracle_eq_true_iff _ _ _ _).mpr h
-      rw [h1, h2]
-      exact not_not.mpr rfl
-    rw [hemp, Finset.card_empty]
-    exact Nat.zero_le 1
-  · have h2 : realTwinDHOracle q g (x₁ • g) (x₂ • g) qry = false := by
-      cases hb : realTwinDHOracle q g (x₁ • g) (x₂ • g) qry with
-      | false => rfl
-      | true => exact absurd ((realTwinDHOracle_eq_true_iff _ _ _ _).mp hb) h
-    have hEq : (Finset.univ.filter fun r : ZMod q =>
-        trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry ≠
-          realTwinDHOracle q g (x₁ • g) (x₂ • g) qry) =
-        Finset.univ.filter fun r : ZMod q =>
-          trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry = true := by
-      ext r
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, h2, ne_eq, Bool.not_eq_false]
-    rw [hEq]
-    obtain ⟨y, hy⟩ := (smul_bijective hcard hg).surjective qry.Y
-    by_cases hZ₁ : qry.Z₁ = y • (x₁ • g)
-    · have hZ₂ : qry.Z₂ ≠ y • (x₂ • g) := fun h2 => h ⟨y, hy.symm, hZ₁, h2⟩
-      have hemp : (Finset.univ.filter fun r : ZMod q =>
-          trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry = true) = ∅ := by
-        rw [Finset.filter_eq_empty_iff]
-        intro r _
-        rw [trapdoorTestBool_eq_true_iff]
-        exact not_trapdoorTest_of_fst_eq_snd_ne hy.symm hZ₁ hZ₂ r
-      rw [hemp, Finset.card_empty]
-      exact Nat.zero_le 1
-    · exact le_of_eq (card_filter_trapdoorTest_eq_one hcard hg hy.symm hZ₁)
-
 end PrimeOrder
 
 /-! ### Adaptive `Q`-query `ProbOracleComp` oracle simulation bounds -/
 
 section AdaptiveBounds
 
-/-- Evaluate a randomized adaptive oracle adversary
-`adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool` against a deterministic Boolean oracle
-`O : TwinQuery G → Bool`. -/
-noncomputable def evalOracle {G : Type*} (O : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) : PMF Bool :=
-  OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (fun qry => PMF.pure (O qry)))
-    adv
+variable {q : ℕ} [Fact q.Prime] {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-@[simp] theorem evalOracle_pure {G : Type*} (O : TwinQuery G → Bool) (b : Bool) :
-    evalOracle O (pure b) = PMF.pure b := by
-  rw [evalOracle, OracleComp.evalWith_pure]
-
-@[simp] theorem evalOracle_query_bind {G : Type*} (O : TwinQuery G → Bool) (qry : TwinQuery G)
-    (cont : Bool → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) :
-    evalOracle O (ProbOracleComp.query qry >>= cont) = evalOracle O (cont (O qry)) := by
-  simp [evalOracle, ProbOracleComp.query, OracleComp.evalWith_bind, OracleComp.evalWith_query]
-
-private noncomputable def trackOracle {G : Type*} (ans O₁ O₂ : TwinQuery G → Bool)
-    (q : ℕ ⊕ TwinQuery G) (bad : Bool) :
-    PMF ((probOracleSpec (fun _ : TwinQuery G => Bool)) q × Bool) :=
-  match q with
-  | .inl n => (ProbComp.unifOracle n).map (·, bad)
-  | .inr qry => PMF.pure (ans qry, bad || (O₁ qry != O₂ qry))
-
-private theorem runWith_trackOracle_fst {G : Type*} (ans O₁ O₂ : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) (bad : Bool) :
-    (OracleComp.runWith (trackOracle ans O₁ O₂) adv bad).map Prod.fst = evalOracle ans adv := by
-  induction adv using OracleComp.induction generalizing bad with
-  | pure a => simp [evalOracle]
-  | query_bind q cont ih =>
-    rcases q with n | qry
-    · simp only [trackOracle, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
-        evalOracle, OracleComp.evalWith_freeMBind, OracleComp.evalWith_query,
-        OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_def]
-      exact congrArg (PMF.bind (ProbComp.unifOracle n)) (funext fun c => ih c bad)
-    · simp only [trackOracle, OracleComp.runWith_freeMBind, OracleComp.runWith_query,
-        evalOracle, OracleComp.evalWith_freeMBind, OracleComp.evalWith_query,
-        OracleComp.sumHandler, PMF.pure_bind]
-      exact ih (ans qry) (bad || (O₁ qry != O₂ qry))
-
-private theorem runWith_trackOracle_absorb {G : Type*} (ans O₁ O₂ : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) :
-    ∀ x ∈ (OracleComp.runWith (trackOracle ans O₁ O₂) adv true).support, x.snd = true := by
-  induction adv using OracleComp.induction with
-  | pure a =>
-    intro x hx
-    simp only [OracleComp.runWith_pure, PMF.mem_support_pure_iff] at hx
-    exact hx ▸ rfl
-  | query_bind q cont ih =>
-    intro x hx
-    rw [OracleComp.runWith_freeMBind, OracleComp.runWith_query, PMF.mem_support_bind_iff] at hx
-    rcases hx with ⟨⟨a, s'⟩, hs', hx⟩
-    rcases q with n | qry
-    · simp only [trackOracle, PMF.mem_support_map_iff] at hs'
-      rcases hs' with ⟨_, _, hpair⟩
-      have hsEq : s' = true := congrArg Prod.snd hpair.symm
-      subst hsEq
-      exact ih a x hx
-    · simp only [trackOracle, Bool.true_or, PMF.mem_support_pure_iff] at hs'
-      have hsEq : s' = true := congrArg Prod.snd hs'
-      subst hsEq
-      exact ih a x hx
-
-private theorem runWith_trackOracle_agree {G : Type*} (O₁ O₂ : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) (b : Bool) :
-    OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false (b, false) =
-      OracleComp.runWith (trackOracle O₂ O₁ O₂) adv false (b, false) := by
-  induction adv using OracleComp.induction with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    rcases q with n | qry
-    · simp only [OracleComp.runWith_freeMBind, OracleComp.runWith_query, trackOracle,
-        PMF.bind_map, PMF.bind_apply]
-      exact tsum_congr fun c => congrArg _ (ih c)
-    · simp only [OracleComp.runWith_freeMBind, OracleComp.runWith_query, trackOracle,
-        PMF.pure_bind, Bool.false_or]
-      by_cases hq : O₁ qry = O₂ qry
-      · simp only [hq, bne_self_eq_false]
-        exact ih (O₂ qry)
-      · have hne : (O₁ qry != O₂ qry) = true := bne_iff_ne.mpr hq
-        rw [hne]
-        have hz1 : OracleComp.runWith (trackOracle O₁ O₁ O₂) (cont (O₁ qry)) true (b, false) =
-            0 := (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
-          Bool.false_ne_true (runWith_trackOracle_absorb O₁ O₁ O₂ (cont (O₁ qry)) _ hmem)
-        have hz2 : OracleComp.runWith (trackOracle O₂ O₁ O₂) (cont (O₂ qry)) true (b, false) =
-            0 := (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
-          Bool.false_ne_true (runWith_trackOracle_absorb O₂ O₁ O₂ (cont (O₂ qry)) _ hmem)
-        rw [hz1, hz2]
-
-private theorem trackOracle_flip {G : Type*} (ans O₁ O₂ : TwinQuery G → Bool) :
-    trackOracle ans O₁ O₂ = trackOracle ans O₂ O₁ := by
-  funext q bad
-  cases q with
-  | inl n => rfl
-  | inr qry => simp [trackOracle, bne_comm]
-
-private theorem runWith_trackOracle_bad_eq {G : Type*} (O₁ O₂ : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) :
-    ((OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false).map Prod.snd) true =
-      ((OracleComp.runWith (trackOracle O₂ O₂ O₁) adv false).map Prod.snd) true := by
-  let p₁ := (OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false).map Prod.snd
-  let p₂ := (OracleComp.runWith (trackOracle O₂ O₂ O₁) adv false).map Prod.snd
-  have hfalse : p₁ false = p₂ false := by
-    simp only [p₁, p₂, PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Fintype.sum_bool]
-    have hagree := runWith_trackOracle_agree O₁ O₂ adv
-    rw [trackOracle_flip O₂ O₁ O₂] at hagree
-    simp [hagree true, hagree false]
-  have hsum : p₁ false + p₁ true = p₁ false + p₂ true := by
-    rw [add_comm, Cslib.Probability.PMF.apply_true_add_apply_false p₁, hfalse, add_comm,
-      Cslib.Probability.PMF.apply_true_add_apply_false p₂]
-  exact (ENNReal.add_right_inj (PMF.apply_ne_top p₁ false)).mp hsum
-
-private theorem evalOracle_le_add_bad {G : Type*} (O₁ O₂ : TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) (b : Bool) :
-    evalOracle O₁ adv b ≤
-      evalOracle O₂ adv b +
-        ((OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false).map Prod.snd) true := by
-  have h1 : evalOracle O₁ adv b =
-      OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false (b, false) +
-        OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false (b, true) := by
-    rw [← runWith_trackOracle_fst O₁ O₁ O₂ adv false, PMF.map_apply, tsum_fintype,
-      Fintype.sum_prod_type]
-    cases b <;> simp [add_comm]
-  have h2 : OracleComp.runWith (trackOracle O₂ O₁ O₂) adv false (b, false) ≤
-      evalOracle O₂ adv b := by
-    rw [← runWith_trackOracle_fst O₂ O₁ O₂ adv false, PMF.map_apply, tsum_fintype,
-      Fintype.sum_prod_type]
-    cases b <;> simp
-  have h3 : OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false (b, true) ≤
-      ((OracleComp.runWith (trackOracle O₁ O₁ O₂) adv false).map Prod.snd) true := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
-    cases b <;> simp
-  rw [h1, runWith_trackOracle_agree O₁ O₂ adv b]
-  exact add_le_add h2 h3
-
-private theorem bind_evalOracle_le_add_bad {α G : Type*} (μ : PMF α)
-    (O₁ O₂ : α → TwinQuery G → Bool)
-    (adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) :
-    (μ.bind fun r => evalOracle (O₁ r) adv) true ≤
-      (μ.bind fun r => evalOracle (O₂ r) adv) true +
-        (μ.bind fun r => (OracleComp.runWith (trackOracle (O₁ r) (O₁ r) (O₂ r)) adv false).map
-          Prod.snd) true := by
-  rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← tsum_add]
-  simp_rw [← mul_add]
-  exact tsum_le_tsum fun r =>
-    mul_le_mul_of_nonneg_left (evalOracle_le_add_bad (O₁ r) (O₂ r) adv true) zero_le
-
-private theorem filter_disagree_prob_le {q : ℕ} [Fact q.Prime] {G : Type*} [AddCommGroup G]
-    [Module (ZMod q) G] [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q) {g : G}
-    (hg : g ≠ 0) (x₁ x₂ : ZMod q) (qry : TwinQuery G) :
-    ((PMF.uniformOfFintype (ZMod q)).map fun r =>
-      realTwinDHOracle q g (x₁ • g) (x₂ • g) qry !=
-        trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) true ≤ (1 : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  rw [uniform_map_bool_apply_true]
-  refine mul_le_mul_of_nonneg_right ?_ zero_le
-  have hswap : (Finset.univ.filter fun r : ZMod q =>
-      (realTwinDHOracle q g (x₁ • g) (x₂ • g) qry !=
-        trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) = true) =
-      Finset.univ.filter fun r : ZMod q =>
-        trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry ≠
-          realTwinDHOracle q g (x₁ • g) (x₂ • g) qry := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    cases realTwinDHOracle q g (x₁ • g) (x₂ • g) qry <;>
+private theorem tsum_disagree_le_inv_q [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q)
+    {g : G} (hg : g ≠ 0) (x₁ x₂ : ZMod q) (qry : TwinQuery G) :
+    (∑' r : ZMod q, PMF.uniformOfFintype (ZMod q) r *
+      if (trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry !=
+          realTwinDHOracle q g (x₁ • g) (x₂ • g) qry) then (1 : ℝ≥0∞) else 0) ≤
+      (q : ℝ≥0∞)⁻¹ := by
+  by_cases h : isTwinDH q g (x₁ • g) (x₂ • g) qry
+  · have hzero : ∀ r : ZMod q,
+        (trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry !=
+          realTwinDHOracle q g (x₁ • g) (x₂ • g) qry) = false := fun r => by
+      rw [(trapdoorTestBool_eq_true_iff _ _ _).mpr (trapdoorTest_of_isTwinDH h r),
+        (realTwinDHOracle_eq_true_iff _ _ _ _).mpr h]
+      rfl
+    simp [hzero]
+  · have hfalse : realTwinDHOracle q g (x₁ • g) (x₂ • g) qry = false := by
+      cases hb : realTwinDHOracle q g (x₁ • g) (x₂ • g) qry with
+      | false => rfl
+      | true => exact absurd ((realTwinDHOracle_eq_true_iff _ _ _ _).mp hb) h
+    have hsum :
+        (∑' r : ZMod q, PMF.uniformOfFintype (ZMod q) r *
+          if (trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry !=
+              realTwinDHOracle q g (x₁ • g) (x₂ • g) qry) then (1 : ℝ≥0∞) else 0) =
+        ((PMF.uniformOfFintype (ZMod q)).map
+          fun r => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) true := by
+      rw [PMF.map_apply]
+      refine tsum_congr fun r => ?_
+      rw [hfalse]
       cases trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry <;> simp
-  rw [hswap]
-  simpa only [Nat.cast_one] using
-    (Nat.cast_le (α := ℝ≥0∞)).mpr (card_filter_disagree_le_one hcard hg x₁ x₂ qry)
-
-private theorem runWith_trackOracle_query_bad_le {G : Type*} (O₁ O₂ : TwinQuery G → Bool)
-    (qry : TwinQuery G) (cont : Bool → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool) :
-    ((OracleComp.runWith (trackOracle O₁ O₁ O₂) (OracleComp.query (Sum.inr qry) >>= cont)
-        false).map Prod.snd) true ≤
-      (if O₁ qry != O₂ qry then (1 : ℝ≥0∞) else 0) +
-        ((OracleComp.runWith (trackOracle O₁ O₁ O₂) (cont (O₁ qry)) false).map
-          Prod.snd) true := by
-  rw [← PFunctor.FreeM.bind_eq_bind, OracleComp.runWith_freeMBind, OracleComp.runWith_query]
-  simp only [trackOracle, PMF.pure_bind, Bool.false_or]
-  by_cases hne : (O₁ qry != O₂ qry) = true
-  · simp only [hne, ↓reduceIte]
-    exact le_trans (PMF.coe_le_one _ _) le_self_add
-  · simp only [Bool.eq_false_iff.mpr hne]
-    exact le_add_self
-
-private theorem bind_bad_runWith_le {q : ℕ} [Fact q.Prime] {G : Type*} [AddCommGroup G]
-    [Module (ZMod q) G] [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q) {g : G}
-    (hg : g ≠ 0) (x₁ x₂ : ZMod q) {Q : ℕ}
-    {adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool}
-    (hq : adv.IsQueryBounded Q) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (OracleComp.runWith (trackOracle (realTwinDHOracle q g (x₁ • g) (x₂ • g))
-        (realTwinDHOracle q g (x₁ • g) (x₂ • g))
-        (fun qry => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry)) adv false).map
-          Prod.snd) true ≤
-      (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  let realO := realTwinDHOracle q g (x₁ • g) (x₂ • g)
-  let trapO : ZMod q → TwinQuery G → Bool := fun r qry =>
-    trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry
-  change ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (OracleComp.runWith (trackOracle realO realO (trapO r)) adv false).map Prod.snd) true ≤ _
-  induction hq with
-  | pure a Q =>
-    simp [OracleComp.runWith_pure]
-  | liftBind q' cont Q hcont ih =>
-    rcases q' with n | qry
-    · simp only [Sum.elim_inl, Nat.add_zero] at ih ⊢
-      have hin (r : ZMod q) :
-          ((OracleComp.runWith (trackOracle realO realO (trapO r))
-              (OracleComp.query (Sum.inl n) >>= cont) false).map Prod.snd) true =
-            ((ProbComp.unifOracle n).bind fun c =>
-              (OracleComp.runWith (trackOracle realO realO (trapO r))
-                (cont c) false).map Prod.snd) true := by
-        rw [← PFunctor.FreeM.bind_eq_bind, OracleComp.runWith_freeMBind, OracleComp.runWith_query]
-        simp only [trackOracle, PMF.bind_map, PMF.map_bind, Function.comp_def]
-      rw [PMF.bind_apply]
-      simp_rw [hin]
-      rw [← PMF.bind_apply, PMF.bind_comm, PMF.bind_apply]
-      calc ∑' c, ProbComp.unifOracle n c * _
-          ≤ ∑' c, ProbComp.unifOracle n c * ((Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹) :=
-            tsum_le_tsum fun c => mul_le_mul_of_nonneg_left (ih c) zero_le
-        _ = (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-            rw [ENNReal.tsum_mul_right, (ProbComp.unifOracle n).tsum_coe, one_mul]
-    · simp only [Sum.elim_inr] at ih ⊢
-      rw [PMF.bind_apply]
-      calc ∑' r, PMF.uniformOfFintype (ZMod q) r * _
-          ≤ ∑' r, PMF.uniformOfFintype (ZMod q) r *
-              ((if realO qry != trapO r qry then (1 : ℝ≥0∞) else 0) +
-                ((OracleComp.runWith (trackOracle realO realO (trapO r))
-                  (cont (realO qry)) false).map Prod.snd) true) :=
-            tsum_le_tsum fun r => mul_le_mul_of_nonneg_left
-              (runWith_trackOracle_query_bad_le realO (trapO r) qry cont) zero_le
-        _ = ((PMF.uniformOfFintype (ZMod q)).map fun r => realO qry != trapO r qry) true +
-              ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-                (OracleComp.runWith (trackOracle realO realO (trapO r))
-                  (cont (realO qry)) false).map Prod.snd) true := by
-            simp only [mul_add, tsum_add, PMF.bind_apply, PMF.map_apply]
-            congr 1
-            refine tsum_congr fun r => ?_
-            cases realO qry != trapO r qry <;> simp
-        _ ≤ (1 : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ + (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ :=
-            add_le_add (filter_disagree_prob_le hcard hg x₁ x₂ qry) (ih (realO qry))
-        _ = ((Q + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-            rw [Nat.cast_add, Nat.cast_one, add_mul, add_comm]
-
-variable {q : ℕ} [Fact q.Prime] {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+    rw [hsum]
+    exact eval_trapdoorTest_le_inv_q hcard hg h
 
 /-- **Adaptive oracle-simulation distinguishing bound (randomized adversary)**: for any fixed
 `(x₁, x₂)` and any randomized adaptive `Q`-query adversary
 `adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool` with `adv.IsQueryBounded Q`,
 the distinguishing advantage between `realTwinDHOracle` and
 `trapdoorTestBool r (trapdoorShift x₁ x₂ r)` (with uniform `r : ZMod q`) is at most
-`(Q : ℝ) / (q : ℝ)`. -/
+`(Q : ℝ≥0) / (q : ℝ≥0)`. -/
 theorem abs_adaptive_real_sub_trapdoor_le [Fintype G] [DecidableEq G]
     (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) (x₁ x₂ : ZMod q) {Q : ℕ}
     {adv : ProbOracleComp (fun _ : TwinQuery G => Bool) Bool} (hq : adv.IsQueryBounded Q) :
-    (Game.advantage (evalOracle (realTwinDHOracle q g (x₁ • g) (x₂ • g)) adv)
+    Game.advantage
+      (ProbComp.eval (adv.run fun qry => pure (realTwinDHOracle q g (x₁ • g) (x₂ • g) qry)))
       ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-        evalOracle (fun qry => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry) adv) : ℝ) ≤
-      (Q : ℝ) / (q : ℝ) := by
+        ProbComp.eval (adv.run fun qry => pure (trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry))) ≤
+      (Q : ℝ≥0) / (q : ℝ≥0) := by
   let realO := realTwinDHOracle q g (x₁ • g) (x₂ • g)
   let trapO : ZMod q → TwinQuery G → Bool := fun r qry =>
     trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry
-  let err : ℝ≥0∞ := (Q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹
-  have herrTop : err ≠ ⊤ := ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q)
-    (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero))
-  have hbad := bind_bad_runWith_le hcard hg x₁ x₂ hq
-  have h1 : evalOracle realO adv true ≤
-      ((PMF.uniformOfFintype (ZMod q)).bind fun r => evalOracle (trapO r) adv) true + err := by
-    rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (evalOracle realO adv)]
-    exact (bind_evalOracle_le_add_bad _ (fun _ => realO) trapO adv).trans
-      (add_le_add le_rfl hbad)
-  have h2 : ((PMF.uniformOfFintype (ZMod q)).bind fun r => evalOracle (trapO r) adv) true ≤
-      evalOracle realO adv true + err := by
-    refine (bind_evalOracle_le_add_bad _ trapO (fun _ => realO) adv).trans ?_
-    rw [PMF.bind_const]
-    refine add_le_add le_rfl ((le_of_eq ?_).trans hbad)
-    simp only [PMF.bind_apply]
-    exact tsum_congr fun r => congrArg _ (runWith_trackOracle_bad_eq (trapO r) realO adv)
-  have hadv := Game.advantage_le_of_apply_le herrTop h1 h2
-  rwa [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← div_eq_mul_inv] at hadv
+  have hadv := Game.advantage_run_bind_le_of_stateless (PMF.uniformOfFintype (ZMod q))
+    trapO realO (fun r qry => trapO r qry != realO qry) (fun _ => PMF.pure) hq
+    (fun r qry h => by simpa [bne_eq_false_iff_eq] using h)
+    (fun qry => tsum_disagree_le_inv_q hcard hg x₁ x₂ qry)
+  simpa only [PMF.bind_pure, PMF.bind_const] using (Game.advantage_comm _ _).trans_le hadv
 
 /-- **Adaptive oracle-simulation bound averaged over trapdoor key generation
 (fixed `X₁ = x₁ • g`)**: for any fixed `x₁ : ZMod q` and any family of randomized adaptive `Q`-query
@@ -771,34 +476,39 @@ adversaries `adv : G → G → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool
 `∀ X₂, (adv (x₁ • g) X₂).IsQueryBounded Q`, comparing the real `isTwinDH` oracle on
 `(x₁ • g, x₂ • g)` for uniform `x₂` against the trapdoor oracle on
 `(x₁ • g, trapdoorSecond g (x₁ • g) r s)` for uniform `(r, s)` gives distinguishing advantage at
-most `(Q : ℝ) / (q : ℝ)`. -/
+most `(Q : ℝ≥0) / (q : ℝ≥0)`. -/
 theorem abs_adaptive_fullKey_sub_le [Fintype G] [DecidableEq G] (hcard : Fintype.card G = q)
     {g : G} (hg : g ≠ 0) (x₁ : ZMod q) {Q : ℕ}
     (adv : G → G → ProbOracleComp (fun _ : TwinQuery G => Bool) Bool)
     (hq : ∀ X₂ : G, (adv (x₁ • g) X₂).IsQueryBounded Q) :
-    (Game.advantage
+    Game.advantage
       ((PMF.uniformOfFintype (ZMod q)).bind fun x₂ =>
-        evalOracle (realTwinDHOracle q g (x₁ • g) (x₂ • g)) (adv (x₁ • g) (x₂ • g)))
+        ProbComp.eval
+          ((adv (x₁ • g) (x₂ • g)).run fun qry =>
+            pure (realTwinDHOracle q g (x₁ • g) (x₂ • g) qry)))
       ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
         (PMF.uniformOfFintype (ZMod q)).bind fun s =>
-          evalOracle (fun qry => trapdoorTestBool r s qry)
-            (adv (x₁ • g) (trapdoorSecond g (x₁ • g) r s))) : ℝ) ≤
-      (Q : ℝ) / (q : ℝ) := by
+          ProbComp.eval
+            ((adv (x₁ • g) (trapdoorSecond g (x₁ • g) r s)).run fun qry =>
+              pure (trapdoorTestBool r s qry))) ≤
+      (Q : ℝ≥0) / (q : ℝ≥0) := by
   have hreparam :
       ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
         (PMF.uniformOfFintype (ZMod q)).bind fun s =>
-          evalOracle (fun qry => trapdoorTestBool r s qry)
-            (adv (x₁ • g) (trapdoorSecond g (x₁ • g) r s))) =
+          ProbComp.eval
+            ((adv (x₁ • g) (trapdoorSecond g (x₁ • g) r s)).run fun qry =>
+              pure (trapdoorTestBool r s qry))) =
       ((PMF.uniformOfFintype (ZMod q)).bind fun x₂ =>
         (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          evalOracle (fun qry => trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry)
-            (adv (x₁ • g) (x₂ • g))) := by
+          ProbComp.eval
+            ((adv (x₁ • g) (x₂ • g)).run fun qry =>
+              pure (trapdoorTestBool r (trapdoorShift x₁ x₂ r) qry))) := by
     have hbind := congrArg (fun μ => μ.bind fun k : TrapdoorKey q G =>
-      evalOracle (fun qry => trapdoorTestBool k.r k.s qry) (adv k.X₁ k.X₂))
+      ProbComp.eval ((adv k.X₁ k.X₂).run fun qry => pure (trapdoorTestBool k.r k.s qry)))
       (eval_trapdoor_reparam g x₁)
     simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using hbind
   rw [hreparam]
-  exact Game.advantage_bind_le (PMF.uniformOfFintype (ZMod q)) _ _ fun x₂ =>
+  exact Game.advantage_bind_le_of_support (PMF.uniformOfFintype (ZMod q)) _ _ fun x₂ _ =>
     abs_adaptive_real_sub_trapdoor_le hcard hg x₁ x₂ (hq (x₂ • g))
 
 end AdaptiveBounds
