@@ -15,13 +15,19 @@ register_result "statistical-difference-promise-am-and-hierarchy-collapse" where
     ReducibleToSD"
   topic := "interactive proofs"
   sources := [
-    { paper := AielloHastad1991,
-      theorem := "Theorem 5.1",
-      locator := "KTH author preprint, Sec. 1, p. 2; Sec. 5, pp. 5–6 \
-        (JCSS 42(3) pagination unverified)" },
     { paper := Vadhan1999Thesis,
       theorem := "Definition 3.1.2, Corollary 4.2.2, Proposition 4.2.3, and Proposition 4.2.4",
-      locator := "MIT PhD thesis (1999), Ch. 3 §3.1, pp. 34–35; Ch. 4 §4.2, pp. 69–70" }
+      locator := "MIT PhD thesis (1999), Ch. 3 §3.1, pp. 34–35; Ch. 4 §4.2, pp. 69–70" },
+    { paper := AielloHastad1991,
+      theorem := "Theorem 5.1 (historical context: two-round IP for trusted-verifier SZK)",
+      locator := "18-page KTH author PDF, §5 p. 9, Theorem 5.1 p. 10 \
+        (model and outline pp. 5–6)" },
+    { paper := BabaiMoran1988,
+      theorem := "Proposition 2 (coNP ⊆ AM collapse to level two)",
+      locator := "JCSS 36(2) (1988) journal scan, Proposition 2 and proof, pp. 260–261" },
+    { paper := SahaiVadhan2003,
+      theorem := "§1.3 and Theorem 3.1 (broader interactive context; strict thresholds)",
+      locator := "J. ACM 50(2) (2003), §1.3 and Theorem 3.1" }
   ]
   theorems := [
     Cslib.Complexity.PromiseBPP_subset_PromiseReducibleToSD,
@@ -33,20 +39,25 @@ register_result "statistical-difference-promise-am-and-hierarchy-collapse" where
     Cslib.Complexity.PH_eq_SigmaP_two_of_coNP_subset_reducibleToSD,
     Cslib.Complexity.SigmaP_two_eq_AM_of_coNP_subset_reducibleToSD
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source check by up-srccheck-batch-c against \
-    Aiello–Håstad KTH preprint (SHA-256 0f2e39f2) and Vadhan 1999 MIT PhD thesis \
-    (SHA-256 1ac69891); SahaiVadhan2003 (JACM), Fortnow1989SZK, BoppanaHastadZachos1987, and \
-    BabaiMoran1988 paywalled/unverified; not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by coordinator-codex-edemaine at \
+    64f2483760d147bc5a39e470515c78f78dc1ac43 (not human review): \
+    https://github.com/cslib-community/cslib-frontier/pull/11576#pullrequestreview-6210209834 . \
+    Checked against Vadhan 1999 MIT PhD thesis (SHA-256 1ac69891, pp. 34–35 and 69–70: Def. \
+    3.1.2 inclusive far/near thresholds, Prop. 4.2.3 conditional collapse, Prop. 4.2.4 one-bit \
+    completeness reduction direction, Cor. 4.2.2 broader interactive context), Aiello–Håstad \
+    18-page KTH author PDF (SHA-256 0f2e39f2, §5 p. 9, Theorem 5.1 p. 10, model/outline pp. \
+    5–6, historical context), Babai–Moran journal scan (Prop. 2 and proof, pp. 260–261), \
+    Sahai–Vadhan JACM 2003 (§1.3 and Thm. 3.1, broader interactive context with strict \
+    thresholds), and Fortnow author PDF (historical background)."
   scope := "Intermediate steps for the polynomial-time downward closure PromiseReducibleToSD / \
-    ReducibleToSD of StatisticalDifference (2 / 3) (1 / 3) (not interactive PromiseSZK / SZK, \
-    whose interactive definition and Sahai–Vadhan completeness equivalence remain open under \
-    #3205). Uses PromiseAM (defined and shown closed under promise reductions in \
-    Classes/ArthurMerlin.lean), proves PromiseBPP ⊆ PromiseReducibleToSD via uniform De Morgan \
-    circuit-family compilation (CircuitValue.exists_uniformCircuitFamily), proves \
-    PromiseReducibleToSD ⊆ PromiseAM (hence StatisticalDifference (2 / 3) (1 / 3) ∈ PromiseAM) \
-    via off-promise verifier extension (ComputableInPolyTime.exists_bool_extension), and composes \
-    reducibleToSD_subset_AM with Babai–Moran and Boppana–Håstad–Zachos to obtain ReducibleToSD \
-    ⊆ Π₂ ∩ PSPACE and coNP ⊆ ReducibleToSD → PH = Σ₂ = AM (historically crediting Fortnow 1989, \
-    Sahai–Vadhan 2003, Boppana–Håstad–Zachos 1987, and Babai–Moran 1988, which remain \
-    paywalled/unverified)."
+    ReducibleToSD of StatisticalDifference (2 / 3) (1 / 3) using Vadhan Def. 3.1.2 inclusive \
+    thresholds (Sahai–Vadhan JACM 2003 uses strict thresholds; interactive PromiseSZK / SZK and \
+    Vadhan Cor. 4.2.2 / Sahai–Vadhan Thm. 3.1 completeness remain open under #3205). Uses \
+    PromiseAM (Classes/ArthurMerlin.lean), proves the reduction direction of Vadhan Prop. 4.2.4 \
+    (PromiseBPP ⊆ PromiseReducibleToSD) via uniform De Morgan circuit compilation, proves \
+    PromiseReducibleToSD ⊆ PromiseAM via off-promise verifier extension, and combines \
+    reducibleToSD_subset_AM with Vadhan Prop. 4.2.3, Babai–Moran Prop. 2, and \
+    Boppana–Håstad–Zachos (via Classes/ArthurMerlin/PH.lean) to obtain ReducibleToSD ⊆ Π₂ ∩ \
+    PSPACE and coNP ⊆ ReducibleToSD → PH = Σ₂ = AM (with Aiello–Håstad Thm. 5.1 and Fortnow \
+    author PDF providing historical interactive-SZK context)."
