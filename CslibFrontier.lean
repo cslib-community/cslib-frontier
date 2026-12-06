@@ -8863,6 +8863,7 @@ public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.C
 public import CslibFrontier.Foundations.Data.List.CourseOfValues
 public import CslibFrontier.Crypto.Primitives.AggregateMAC.Concrete
 public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
+public import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Hamming
 public import CslibFrontier.Tactic.FOOperator
 public import CslibFrontier.Probability.StatisticalDistance.Coupling
