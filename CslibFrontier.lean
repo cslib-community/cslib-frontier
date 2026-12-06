@@ -6033,6 +6033,7 @@ public import CslibFrontier.Foundations.Data.BitString.SignWord
 public import CslibFrontier.Computability.BranchingProgram.AlgebraicArithmetic
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.ShiftTest
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Identity
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.MachineGap
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Reachability
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.DeterministicTime
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.GramLaw
