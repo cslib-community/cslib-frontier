@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Concrete soundness, HVZK, and sharpness bounds for Guillou–Quisquater Sigma protocols
@@ -22,8 +20,9 @@ This module specializes the shared plain-model soundness game `SigmaProtocol.sou
 algebraic Guillou–Quisquater, Fiat–Shamir identification, and Feige–Fiat–Shamir protocols of
 `CslibFrontier/Crypto/Protocols/SigmaProtocol/GuillouQuisquater.lean`. It provides concrete
 resource-indexed soundness (`Cslib.Crypto.Game.SuccWithin`) and honest-verifier zero-knowledge
-(`Cslib.Crypto.Game.IndistinguishableWithin`) theorems, paired with exact `(Fintype.card C)⁻¹`
-guessing-prover sharpness bounds and probability-`1` collapsed-challenge breaks.
+(`Cslib.Crypto.Game.IndistinguishableWithin`) theorems. The guessing prover accepts with probability
+at least `(Fintype.card C)⁻¹`, attaining the soundness bound when its hypotheses hold. The
+collapsed-challenge prover accepts with probability `1`.
 
 ## Scope
 
@@ -69,9 +68,8 @@ guessing-prover sharpness bounds and probability-`1` collapsed-challenge breaks.
 * `Cslib.Crypto.Protocols.SigmaProtocol.indistinguishableWithin_gqHVZK`: `0`-error concrete HVZK
   over arbitrary `{Within}` for every valid `(x, y)` with `x ^ e = y`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.inv_card_le_succProbability_gqGuessProver`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_gqSoundGame_guess`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.not_succWithin_gqSoundGame_constIdx`: exact guessing
-  sharpness and probability-`1` collapsed-challenge soundness refutations over arbitrary `{Within}`.
+  `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_gqZeroExpCheatingProver_eq_one`:
+  the guessing lower bound and exact acceptance in the collapsed-challenge case.
 * `Cslib.Crypto.Protocols.SigmaProtocol.succWithin_ffsSoundGame`: concrete `(2 : ℝ≥0)⁻¹ ^ k`
   soundness for `feigeFiatShamir G k` over `SigmaProtocol.soundGame`.
 
@@ -151,12 +149,12 @@ variable (G : Type) {C : Type} [CommGroup G] [Fintype G] [DecidableEq G]
 
 /-- `ProbComp` uniform commitment sampler for `guillouQuisquater G e ι` (with no encoded
 runtime claim). -/
-@[expose] noncomputable def gqCommit (_ _ : G) : ProbComp (G × G) :=
+noncomputable def gqCommit (_ _ : G) : ProbComp (G × G) :=
   (fun r : G => (r ^ e, r)) <$> ProbComp.uniform G
 
 /-- `ProbComp` uniform simulator sampler for `guillouQuisquater G e ι` (with no encoded
 runtime claim). -/
-@[expose] noncomputable def gqSimComp (y : G) (c : C) : ProbComp (G × G) :=
+noncomputable def gqSimComp (y : G) (c : C) : ProbComp (G × G) :=
   (fun z : G => (z ^ e / y ^ ι c, z)) <$> ProbComp.uniform G
 
 omit [Fintype C] [Nonempty C] in
@@ -172,7 +170,7 @@ theorem eval_gqSimComp (y : G) (c : C) :
 
 /-- Concrete HVZK transcript-distinguishing experiment: `b = false` runs the honest
 `toInteractiveReduction` transcript on `(x, y)` and `b = true` runs `interactiveSim`. -/
-@[expose] noncomputable def gqHVZKGame (x y : G)
+noncomputable def gqHVZKGame (x y : G)
     (D : ℕ → Transcript (guillouQuisquater G e ι).interactiveSpec → ProbComp Bool)
     (b : Bool) (n : ℕ) : Game :=
   let P := guillouQuisquater G e ι
@@ -204,9 +202,8 @@ section GuillouQuisquaterSharpness
 variable (G : Type) {C : Type} [CommGroup G] [Fintype G] [DecidableEq G]
   [Fintype C] [Nonempty C] (e : ℕ) (ι : C → ℕ)
 
-/-- Single-challenge cheating prover for `guillouQuisquater G e ι`: fixes `t = (y ^ ι c₀)⁻¹` and
-always responds `z = 1`, succeeding whenever the verifier picks `c = c₀`. -/
-@[expose] def gqGuessProver (y : G) (c₀ : C) :
+/-- Send commitment `t` and respond with the group identity on every challenge. -/
+private def gqOneResponseProver (t : G) :
     ℕ → ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
         (guillouQuisquater G e ι).interactiveSpec Unit) :=
@@ -214,10 +211,32 @@ always responds `z = 1`, succeeding whenever the verifier picks `c = c₀`. -/
     pure (show ProbOracleComp OracleSpec.empty
         (G × (C → ProbOracleComp OracleSpec.empty
           (ProbOracleComp OracleSpec.empty (G × Unit)))) from
-      pure ((y ^ ι c₀)⁻¹, fun _ => pure (pure ((1 : G), ()))))
+      pure (t, fun _ => pure (pure ((1 : G), ()))))
+
+private theorem soundGame_gqOneResponseProver (y t : G) (n : ℕ) :
+    (guillouQuisquater G e ι).soundGame y (gqOneResponseProver G e ι t) n =
+      (PMF.uniformOfFintype C).map (fun c => decide (1 = t * y ^ ι c)) := by
+  have hsamplers : (guillouQuisquater G e ι).toInteractiveVerifier.samplers =
+      (ProbComp.uniform C, ()) := rfl
+  rw [soundGame, World.plain_eval_execute, hsamplers]
+  simp only [runStrategy, gqOneResponseProver, plainLaw_bind, plainLaw_sample, plainLaw_pure,
+    PMF.pure_bind, ProbComp.eval_uniform, PMF.bind_bind, PMF.map, Function.comp_def,
+    Execution.output, toInteractiveVerifier_outputOn, guillouQuisquater, commitOfTranscript,
+    challengeOfTranscript, responseOfTranscript, one_pow, decide_eq_true_eq]
+  congr 1
+  funext c
+  by_cases h : 1 = t * y ^ ι c <;> simp [h]
+
+/-- Single-challenge cheating prover for `guillouQuisquater G e ι`: fixes `t = (y ^ ι c₀)⁻¹` and
+always responds `z = 1`, succeeding whenever the verifier picks `c = c₀`. -/
+def gqGuessProver (y : G) (c₀ : C) :
+    ℕ → ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty)
+        (guillouQuisquater G e ι).interactiveSpec Unit) :=
+  gqOneResponseProver G e ι (y ^ ι c₀)⁻¹
 
 /-- `gqGuessProver y c₀` wins `(guillouQuisquater G e ι).soundGame` with probability at least
-`(Fintype.card C : ℝ≥0)⁻¹`, matching `succWithin_gqSoundGame`. -/
+`(Fintype.card C : ℝ≥0)⁻¹`. Equality holds when the hypotheses of `succWithin_gqSoundGame` apply. -/
 theorem inv_card_le_succProbability_gqGuessProver (y : G) (c₀ : C) (n : ℕ) :
     (Fintype.card C : ℝ≥0)⁻¹ ≤
       Game.succProbability
@@ -225,71 +244,27 @@ theorem inv_card_le_succProbability_gqGuessProver (y : G) (c₀ : C) (n : ℕ) :
   have hcard : (((Fintype.card C : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = PMF.uniformOfFintype C c₀ := by
     rw [PMF.uniformOfFintype_apply, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
       ENNReal.coe_natCast]
-  rw [Game.succProbability, ← ENNReal.coe_le_coe,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), hcard, soundGame, World.plain_eval_execute]
-  have hsamplers : (guillouQuisquater G e ι).toInteractiveVerifier.samplers =
-      (ProbComp.uniform C, ()) := rfl
-  rw [hsamplers]
-  simp only [runStrategy, gqGuessProver, plainLaw_bind, plainLaw_sample, plainLaw_pure,
-    PMF.pure_bind, ProbComp.eval_uniform, PMF.bind_bind, PMF.map_bind, PMF.bind_apply]
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, hcard, gqGuessProver,
+    soundGame_gqOneResponseProver, PMF.map, PMF.bind_apply]
   refine le_trans ?_ (le_tsum _ c₀)
-  simp only [PMF.map, Function.comp_def, PMF.pure_bind, toInteractiveVerifier_outputOn,
-    guillouQuisquater, commitOfTranscript, challengeOfTranscript, responseOfTranscript, one_pow,
-    inv_mul_cancel, decide_true, ↓reduceIte, PMF.pure_apply_self, mul_one, le_refl]
-
-/-- Concrete sharpness refutation over arbitrary `{Within}`: no bound strictly smaller than
-`(Fintype.card C : ℝ≥0)⁻¹` can hold against `gqGuessProver`. -/
-theorem not_succWithin_gqSoundGame_guess {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ → ProbOracleComp OracleSpec.empty
-      (ProverStrategy (ProbOracleComp OracleSpec.empty)
-        (guillouQuisquater G e ι).interactiveSpec Unit)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (y : G) (c₀ : C) {n : ℕ} {r : Resource}
-    (hw : Within n r (gqGuessProver G e ι y c₀)) (hlt : ε n r < (Fintype.card C : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin ((guillouQuisquater G e ι).soundGame y) Within ε := by
-  intro hsucc
-  have h1 := hsucc n r (gqGuessProver G e ι y c₀) hw
-  have h2 := inv_card_le_succProbability_gqGuessProver G e ι y c₀ n
-  exact not_lt_of_ge (h2.trans h1) hlt
+  simp [inv_mul_cancel]
 
 /-- Constant cheating prover `(1, fun _ => pure (1, ()))` for the collapsed-challenge case: when
 `∀ c, ι c = 0`, it wins `(guillouQuisquater G e ι).soundGame` with probability `1` for every
 `y : G`. -/
-@[expose] def gqZeroExpCheatingProver :
+def gqZeroExpCheatingProver :
     ℕ → ProbOracleComp OracleSpec.empty
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
         (guillouQuisquater G e ι).interactiveSpec Unit) :=
-  fun _ =>
-    pure (show ProbOracleComp OracleSpec.empty
-        (G × (C → ProbOracleComp OracleSpec.empty
-          (ProbOracleComp OracleSpec.empty (G × Unit)))) from
-      pure ((1 : G), fun _ => pure (pure ((1 : G), ()))))
+  gqOneResponseProver G e ι 1
 
+/-- The constant prover is always accepted when every challenge exponent is zero. -/
 theorem succProbability_gqZeroExpCheatingProver_eq_one (hι : ∀ c, ι c = 0) (y : G) (n : ℕ) :
     Game.succProbability
       ((guillouQuisquater G e ι).soundGame y (gqZeroExpCheatingProver G e ι) n) = 1 := by
-  have hsamplers : (guillouQuisquater G e ι).toInteractiveVerifier.samplers =
-      (ProbComp.uniform C, ()) := rfl
-  rw [Game.succProbability, soundGame, World.plain_eval_execute, hsamplers]
-  simp only [runStrategy, gqZeroExpCheatingProver, plainLaw_bind, plainLaw_sample,
-    plainLaw_pure, PMF.pure_bind, ProbComp.eval_uniform, PMF.bind_bind,
-    PMF.map, Function.comp_def, toInteractiveVerifier_outputOn, guillouQuisquater,
-    commitOfTranscript, challengeOfTranscript, responseOfTranscript, hι, pow_zero, one_pow,
-    mul_one, decide_true, ↓reduceIte, PMF.bind_const, PMF.pure_apply_self, ENNReal.toNNReal_one]
-
-/-- In the collapsed-challenge case (`∀ c, ι c = 0`), `gqZeroExpCheatingProver` achieves
-acceptance probability `1`, refuting `Game.SuccWithin` over arbitrary `{Within}` whenever
-`ε n r < 1`. -/
-theorem not_succWithin_gqSoundGame_constIdx {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ → ProbOracleComp OracleSpec.empty
-      (ProverStrategy (ProbOracleComp OracleSpec.empty)
-        (guillouQuisquater G e ι).interactiveSpec Unit)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (hι : ∀ c, ι c = 0) (y : G) {n : ℕ} {r : Resource}
-    (hw : Within n r (gqZeroExpCheatingProver G e ι)) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin ((guillouQuisquater G e ι).soundGame y) Within ε := by
-  intro hsucc
-  have hle := hsucc n r (gqZeroExpCheatingProver G e ι) hw
-  rw [succProbability_gqZeroExpCheatingProver_eq_one G e ι hι y n] at hle
-  exact not_lt_of_ge hle hlt
+  rw [gqZeroExpCheatingProver, soundGame_gqOneResponseProver, Game.succProbability]
+  simp only [hι, pow_zero, mul_one, decide_true, PMF.map, Function.comp_def, PMF.bind_const,
+    PMF.pure_apply_self, ENNReal.toNNReal_one]
 
 end GuillouQuisquaterSharpness
 

@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -49,8 +50,9 @@ This module proves that the Sigma-protocol security notions transfer across the 
   `SpecialSoundness.sound`, `SpecialSoundness.succWithin_soundGame`): `P.SpecialSoundness R extract`
   implies round-by-round soundness `P.toInteractiveVerifier.RbrSound (language (Function.swap R))
   langOut (1 / |C|, ())`, plain-model soundness with error `1 / |C|`, and concrete soundness
-  `Game.SuccWithin (P.soundGame y) Within (fun _ _ => (Fintype.card C : ℝ≥0)⁻¹)` over any
-  resource predicate `Within`. At the commitment prefix `some (t, none)`, a prefix is doomed unless
+  `Game.SuccWithin (P.soundGame y) Within (fun _ _ => (Fintype.card C : ℝ≥0)⁻¹)` for every false
+  statement `y ∉ language (Function.swap R)` and any resource predicate `Within`.
+  A commitment prefix `some (t, none)` is doomed unless
   two distinct challenges have accepting responses; by 2-special soundness, no false statement can
   reach a non-doomed commitment, and from a doomed commitment at most one challenge in `C` has an
   accepting response.
@@ -367,7 +369,7 @@ noncomputable def soundGame (y : Y)
       (ProverStrategy (ProbOracleComp OracleSpec.empty) P.interactiveSpec Unit))
     (n : ℕ) : Cslib.Crypto.Game :=
   (World.plain.eval (P.toInteractiveVerifier.execute (oP := OracleSpec.empty) y (pr n))).map
-    (fun res => match res.output with | some () => true | none => false)
+    (fun res => res.output.isSome)
 
 /-- As an `ℝ≥0∞`, the success probability of `P.soundGame y pr n` equals the outer measure of
 plain-model executions whose verifier output lies in `Set.univ`. -/
@@ -379,18 +381,12 @@ theorem toOuterMeasure_soundGame_eq (y : Y)
       (World.plain.eval
         (P.toInteractiveVerifier.execute (oP := OracleSpec.empty) y (pr n))).toOuterMeasure
         {r | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'} := by
-  rw [Cslib.Crypto.Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true),
+  rw [Cslib.Crypto.Game.coe_succProbability_ennreal,
     ← PMF.toOuterMeasure_apply_singleton, soundGame, PMF.toOuterMeasure_map_apply]
   congr 1
   ext res
-  cases h : res.output with
-  | none =>
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
-      true_and, h, Bool.false_eq_true, reduceCtorEq, exists_false]
-  | some u =>
-    cases u
-    exact iff_of_true (by simp only [Set.mem_preimage, Set.mem_singleton_iff, h])
-      ⟨(), Set.mem_univ _, h⟩
+  simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, Set.mem_univ,
+    true_and, Option.isSome_iff_exists]
 
 /-- **Concrete soundness transfer**: 2-special soundness of `P` implies concrete plain-model
 soundness `Cslib.Crypto.Game.SuccWithin (P.soundGame y) Within` with error

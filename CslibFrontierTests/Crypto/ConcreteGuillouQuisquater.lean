@@ -40,15 +40,19 @@ private theorem gq_fin2_fiatShamir_sound :
 
 private theorem gq_guessProver_refutes_strict :
     ¬ Game.SuccWithin ((guillouQuisquater (ZMod 5)ˣ 2 Bool.toNat).soundGame gqBase)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  not_succWithin_gqSoundGame_guess (ZMod 5)ˣ 2 Bool.toNat gqBase false
-    (n := 1) (r := ()) trivial (by norm_num)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  intro hbound
+  have h := (inv_card_le_succProbability_gqGuessProver (ZMod 5)ˣ 2 Bool.toNat gqBase false 1).trans
+    (hbound 1 () _ trivial)
+  exact (not_le_of_gt (show (1 / 4 : ℝ≥0) < (Fintype.card Bool : ℝ≥0)⁻¹ by norm_num)) h
 
 private theorem gq_constIdx_refutes_one :
     ¬ Game.SuccWithin ((guillouQuisquater (ZMod 5)ˣ 2 (fun _ : Fin 2 => 0)).soundGame gqBase)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_succWithin_gqSoundGame_constIdx (ZMod 5)ˣ 2 (fun _ : Fin 2 => 0)
-    (fun _ => rfl) gqBase (n := 1) (r := ()) trivial (by norm_num)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro hbound
+  have h := hbound 1 () (gqZeroExpCheatingProver (ZMod 5)ˣ 2 (fun _ : Fin 2 => 0)) trivial
+  rw [succProbability_gqZeroExpCheatingProver_eq_one _ _ _ (fun _ => rfl)] at h
+  exact (not_le_of_gt (show (1 / 2 : ℝ≥0) < 1 by norm_num)) h
 
 private theorem gq_hvzk_zero_error :
     Game.IndistinguishableWithin
