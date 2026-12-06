@@ -12,11 +12,12 @@ import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
 /-!
 # Concrete tests for Plain-model Yao composition transfers and leakage witnesses
 
-Exercises the conditional concrete composition transfer
+Exercises the conditional concrete composition transfers
 (`composedProtocol_garbler_indistinguishableWithin_of_transfer` with `faithfulOneBitOTProtocol` at
-`ε = 0` for `n > 0`) together with `private` toy `AND` real-vs-real execution advantage `= 1`
-leakage refutations (`leakyAndGarbling`, `transparentChoiceOTProtocol`,
-`faithfulOneBitOTProtocol`).
+`ε = 0` for `n > 0` and `composedProtocol_evaluator_indistinguishableWithin_of_transfer` over
+`prvSimGame`, lifted via `Game.IndistinguishableWithin.indistinguishable`) together with
+`private` toy `AND` real-vs-real execution advantage `= 1` leakage refutations (`leakyAndGarbling`,
+`transparentChoiceOTProtocol`, `faithfulOneBitOTProtocol`).
 -/
 
 set_option linter.privateModule false
@@ -301,6 +302,45 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
        le_of_eq (faithfulOT_garbler_perfect
          (transferQueries n andParams (andInput x₀ x₁) r_coins) n (D_OT n)))
      (fun _ _ _ _ _ _ _ => trivial)⟩
+
+/-- Client test instantiating `composedProtocol_evaluator_indistinguishableWithin_of_transfer` over
+adversary-family-indexed `prvSimGame` and lifting the `0 < n`-guarded `IndistinguishableWithin`
+garbler bound to asymptotic `Game.Indistinguishable` via `Filter.eventually_gt_atTop 0`. -/
+private theorem yao_evaluator_prvSim_and_asymptotic_bridge (x₀ x₁ : Bool) :
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => functionality leakyAndGarbling andParams) (fun _ => {1})
+        (fun n => composeSim (protocol leakyAndGarbling n andParams)
+          (evaluatorSim leakyAndGarbling (SideInfo.circ leakyAndGarbling)
+            (fun _ _ _ => pure ⟨[], [], []⟩) n andParams) (faithfulOTGarblerSim n))
+        (fun _ => andInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol leakyAndGarbling n andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {1}) (fun _ => andInput x₀ x₁))
+      (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => (1 : ℝ≥0) + 1) ∧
+    ∃ S₂ : ∀ (_n : ℕ), (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator faithfulOTSchedule ((batchOTSpec 1 (List Bool)).Query ())
+        (fun _ => Unit) ((batchOTSpec 1 (List Bool)).Answer ()) J,
+    Game.Indistinguishable
+      (composeOuterIdealGame (fun _ => functionality leakyAndGarbling andParams) (fun _ => {0})
+        (fun n => composeSim (protocol leakyAndGarbling n andParams)
+          (garblerSim leakyAndGarbling n andParams) (S₂ n)) (fun _ => andInput x₀ x₁))
+      (composeOuterRealGame (fun n => composedProtocol leakyAndGarbling n andParams
+          faithfulOneBitOTProtocol)
+        (fun _ => noOracleWorld) (fun _ => {0}) (fun _ => andInput x₀ x₁))
+      (fun _ => True) := by
+  refine ⟨composedProtocol_evaluator_indistinguishableWithin_of_transfer rfl
+    leakyAndGarbling_correct (fun _ => andParams) (SideInfo.circ leakyAndGarbling)
+    (fun _ _ _ => pure ⟨[], [], []⟩) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+    faithfulOTGarblerSim (fun _ => andInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+    (fun (_ : ℕ) (_ : Unit) (_ : ℕ → PrvSimAdversary Unit Unit) => True)
+    (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ r => r) (fun _ _ => 1) (fun _ _ => 1)
+    (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ _ _ _ _ => Game.advantage_le_one _ _)
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial), ?_⟩
+  obtain ⟨S₂, hconc⟩ := yao_faithfulOT_garbler_composed_concrete x₀ x₁
+  exact ⟨S₂, hconc.indistinguishable (fun (_ : ℕ → Unit) => True)
+    (fun _ _ =>
+      ⟨fun _ => (), trivial, (Filter.eventually_gt_atTop 0).mono fun _ hn => ⟨hn, trivial⟩⟩)
+    (fun _ _ => negligible_zero)⟩
 
 private theorem yao_transparentOT_and_leakyGarbling_broken (n : ℕ) :
     leakyAndGarbling.Correct ∧

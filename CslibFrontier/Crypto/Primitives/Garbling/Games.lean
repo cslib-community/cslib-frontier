@@ -175,8 +175,8 @@ noncomputable def prvSimExperiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : �
 /-- Concrete `prv.sim` distinguishing game (`b = false` simulated, `b = true` real) for a
 garbling scheme `G`, side information `Φ`, and simulator `S`. -/
 noncomputable def prvSimGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
-    (b : Bool) (B : PrvSimAdversary Fn σ) (n : ℕ) : Game :=
-  ProbComp.eval (prvSimExperiment G Φ n (S n) B b)
+    (b : Bool) (B : ℕ → PrvSimAdversary Fn σ) (n : ℕ) : Game :=
+  ProbComp.eval (prvSimExperiment G Φ n (S n) (B n) b)
 
 /-- The `prv.sim` advantage of an adversary against a simulator: the distinguishing advantage
 between the two experiments of `PrvSim`. -/

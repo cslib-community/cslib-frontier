@@ -116,7 +116,7 @@ theorem composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer
     (mapResOT : ℕ → Resource → ResourceOT)
     (ε_OT : ℕ → ResourceOT → ℝ≥0)
     (hot : ∀ n resOT r_coins D_OT, 0 < n →
-      r_coins ∈ (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins)).support →
+      r_coins ∈ (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).support →
       WithinOT n resOT D_OT →
       Game.advantage
         (composeOuterIdealGame (fun k => batchOTFunctionality (c k).evaluatorLen (List Bool))
@@ -126,7 +126,7 @@ theorem composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer
           (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
           (fun k => transferQueries k (c k) (x k) r_coins) D_OT n) ≤ ε_OT n resOT)
     (hwithinOT : ∀ n res r_coins D, 0 < n →
-      r_coins ∈ (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins)).support →
+      r_coins ∈ (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).support →
       Within n res D →
       WithinOT n (mapResOT n res) (fun k =>
         oneSidedTransferDistinguisher k (c k) (S₂ k) {0} (x k) r_coins (D k))) :
@@ -213,7 +213,7 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
     (x : ∀ n, (i : Fin 2) → Input (c n) i)
     {Resource ResourceG ResourceOT : Type*}
     (Within : ℕ → Resource → _ → Prop)
-    (WithinG : ℕ → ResourceG → PrvSimAdversary Fn Unit → Prop)
+    (WithinG : ℕ → ResourceG → (ℕ → PrvSimAdversary Fn Unit) → Prop)
     (WithinOT : ℕ → ResourceOT → _ → Prop)
     (mapResG : ℕ → Resource → ResourceG)
     (mapResOT : ℕ → Resource → ResourceOT)
@@ -231,9 +231,9 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
         (composeOuterRealGame OT W₂
           (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})
           (fun k => transferQueries k (c k) (x k) r_coins) D_OT n) ≤ ε_OT n resOT)
-    (hwithinG : ∀ n res D, 0 < n → Within n res D → WithinG n (mapResG n res)
-      (evaluatorDistinguisherToPrvSim (c n) (x n)
-        (composeDistinguisher (protocol G n (c n)) (S₂ n) {1} (x n) (D n))))
+    (hwithinG : ∀ n res D, 0 < n → Within n res D → WithinG n (mapResG n res) (fun k =>
+      evaluatorDistinguisherToPrvSim (c k) (x k)
+        (composeDistinguisher (protocol G k (c k)) (S₂ k) {1} (x k) (D k))))
     (hwithinOT : ∀ n res r_coins D, 0 < n →
       r_coins ∈ (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins)).support →
       Within n res D →
@@ -251,7 +251,10 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
   have hg : (prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim (c n) (x n)
       (composeDistinguisher (protocol G n (c n)) (S₂ n) {1} (x n) (D n))) : ℝ≥0∞) ≤
       ε_G n (mapResG n res) :=
-    ENNReal.coe_le_coe.mpr (hgarble n (mapResG n res) _ (hwithinG n res D hn hD))
+    ENNReal.coe_le_coe.mpr (hgarble n (mapResG n res)
+      (fun k => evaluatorDistinguisherToPrvSim (c k) (x k)
+        (composeDistinguisher (protocol G k (c k)) (S₂ k) {1} (x k) (D k)))
+      (hwithinG n res D hn hD))
   have hot' := transfer_tsum_le (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins))
     (fun k => (c k).evaluatorLen) OT W₂ {1} S₂
     (fun r_coins k => transferQueries k (c k) (x k) r_coins)
