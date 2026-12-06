@@ -319,19 +319,6 @@ def beaverMulProtocol (p m : ℕ) :
         (fun i ((xy_i, _), recv) => localMaskedOpening xy_i (recv i rfl))
         (fun i (_, recv) msgs => beaverMulShare i (∑ j : Fin m, msgs j) (recv i rfl)))
 
-/-- Party `i`'s oracle-round received record in `beaverMulProtocol` determined by its own triple
-share `ti : TripleShare (ZMod p)`. -/
-private def receivedTriple {p m : ℕ} (i : Fin m) (ti : TripleShare (ZMod p)) :
-    (Round.oracle (spec := beaverTripleSpec p m) ()
-      (Function.Embedding.refl (Fin m))).Received i :=
-  fun _ _ => ti
-
-private theorem deliverOracle_refl_eq_receivedTriple {p m : ℕ}
-    (t : Fin m → TripleShare (ZMod p)) (i : Fin m) :
-    Round.deliverOracle (spec := beaverTripleSpec p m) (op := ())
-      (Function.Embedding.refl (Fin m)) t i = receivedTriple i (t i) :=
-  Round.received_oracle_ext fun _ hs => congrArg t hs
-
 /-- Construct party `i`'s complete `PartyView` in `beaverMulProtocol` from its input `xy_i`,
 its triple share `t_i`, and the vector `msgs` of broadcast masked openings. -/
 private def beaverViewOf {p m : ℕ} (i : Fin m) (xy_i : ZMod p × ZMod p)
@@ -339,7 +326,7 @@ private def beaverViewOf {p m : ℕ} (i : Fin m) (xy_i : ZMod p × ZMod p)
     PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit) (beaverMulSchedule p m) i where
   input := xy_i
   coins := ()
-  received := (receivedTriple i t_i,
+  received := (Round.receivedOracleRefl (spec := beaverTripleSpec p m) (op := ()) i t_i,
     receivedScheduleOfInbox (spec := beaverTripleSpec p m) i msgs (allPairs m))
 
 private theorem evalWith_beaverMulProtocol {p m : ℕ} [NeZero p]
@@ -360,8 +347,9 @@ private theorem evalWith_beaverMulProtocol {p m : ℕ} [NeZero p]
     (funext fun t => congrArg PMF.pure ?_)
   have hdeliv : ∀ i : Fin m,
       Round.deliverOracle (spec := beaverTripleSpec p m) (op := ())
-        (Function.Embedding.refl (Fin m)) t i = receivedTriple i (t i) :=
-    deliverOracle_refl_eq_receivedTriple t
+        (Function.Embedding.refl (Fin m)) t i =
+        Round.receivedOracleRefl (spec := beaverTripleSpec p m) (op := ()) i (t i) :=
+    Round.deliverOracle_refl_eq (spec := beaverTripleSpec p m) (op := ()) t
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · refine PartyView.ext rfl rfl (Prod.ext (hdeliv i) rfl)
   · simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]

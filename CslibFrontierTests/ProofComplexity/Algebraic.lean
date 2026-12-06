@@ -135,53 +135,68 @@ example :
   ⟨(PC.refutableInDegree_subsetSumPoly_iff _ _).2 five_ne_zmod,
     NS.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) _ (by decide) (by simp)⟩
 
+/-- Any ring `K` of cardinality strictly greater than `k` contains an element outside the
+images of `0, …, k - 1`. -/
+private theorem exists_ne_natCast_lt {K : Type*} [Ring K] {k : ℕ}
+    (hk : k < Nat.card K) : ∃ m : K, ∀ j : ℕ, j < k → (j : K) ≠ m := by
+  by_contra h
+  push Not at h
+  have hsurj : Function.Surjective fun j : Fin k => (j.val : K) := fun m => by
+    obtain ⟨j, hj, hjm⟩ := h m
+    exact ⟨⟨j, hj⟩, hjm⟩
+  have hle := Nat.card_le_card_of_surjective _ hsurj
+  rw [Nat.card_fin] at hle
+  omega
+
 /-- The field with nine elements, of characteristic three. -/
 private abbrev GF9 := GaloisField 3 2
 
 local instance : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
 
-/-- Some element of the field with nine elements is not among `0, 1, 2, 3`. -/
-private theorem exists_ne_natCast : ∃ m : GF9, ∀ k : ℕ, k ≤ 3 → (k : GF9) ≠ m := by
-  by_contra h
-  push Not at h
-  choose k hk hkm using h
-  have hinj : Function.Injective fun m : GF9 => (⟨k m, by have := hk m; omega⟩ : Fin 4) := by
-    intro a b hab
-    simp only [Fin.mk.injEq] at hab
-    rw [← hkm a, ← hkm b, hab]
-  have := Nat.card_le_card_of_injective _ hinj
-  rw [GaloisField.card 3 2 (by norm_num), Nat.card_eq_fintype_card, Fintype.card_fin] at this
-  omega
-
-/-- The degree bound needs only `⌈n/2⌉!` to be nonzero. Over the field with nine elements, where
-`3! = 6` vanishes, `x₁ + x₂ + x₃ = m` for an `m` outside `0, 1, 2, 3` is refuted in degree `3 + 1`,
-but not in degree `⌈3/2⌉ = 2`, since `2! = 2` is nonzero. -/
-example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9,
+/-- The PC lower bound needs only `⌈n/2⌉!` to be nonzero. Over the field with nine elements, where
+`3! = 6` vanishes but `⌈3/2⌉! = 2` does not, `x₁ + x₂ + x₃ = m` for an `m` outside `0, 1, 2, 3`
+has exact PC degree threshold `⌈3/2⌉ + 1 = 3` (refutable in degrees `3` and `4`, not in degree
+`2`). -/
+example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9, ∀ d : ℕ,
     PC.RefutableInDegree ([subsetSumPoly (fun _ : Fin 3 => (1 : GF9)) m] ++ boolAxioms (Fin 3) GF9)
-      4 ∧
-    ¬ PC.RefutableInDegree
-      ([subsetSumPoly (fun _ : Fin 3 => (1 : GF9)) m] ++ boolAxioms (Fin 3) GF9) 2 := by
+      d ↔ 3 ≤ d := by
   refine ⟨?_, ?_⟩
   · rw [Fintype.card_fin, CharP.cast_eq_zero_iff GF9 3]
     decide
-  obtain ⟨m, hm⟩ := exists_ne_natCast
-  refine ⟨m, (PC.refutableInDegree_subsetSumPoly_iff _ _).2 fun x => ?_,
-    PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) m ?_ (by simp)⟩
-  · have hsum : ∑ i, (fun _ => (1 : GF9)) i * bitVal GF9 (x i) =
-        ((∑ i, if x i then 1 else 0 : ℕ) : GF9) := by
-      rw [Nat.cast_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases x i <;> simp
-    have hle : (∑ i, if x i then 1 else 0 : ℕ) ≤ 3 :=
-      calc (∑ i, if x i then 1 else 0 : ℕ) ≤ ∑ _i : Fin 3, 1 :=
-            Finset.sum_le_sum fun i _ => by split <;> omega
-        _ = 3 := by simp
-    rw [hsum]
-    exact hm _ hle
-  · have h2 : ((2 : ℕ) : GF9) ≠ 0 := by
-      rw [Ne, CharP.cast_eq_zero_iff GF9 3]
-      decide
-    exact h2
+  obtain ⟨m, hm⟩ := exists_ne_natCast_lt (K := GF9) (k := 4) (by
+    rw [GaloisField.card 3 2 (by norm_num)]; omega)
+  refine ⟨m, fun d => ?_⟩
+  have h2 : (((Fintype.card (Fin 3) + 1) / 2).factorial : GF9) ≠ 0 := by
+    rw [Fintype.card_fin, Ne, CharP.cast_eq_zero_iff GF9 3]
+    decide
+  simpa using PC.refutableInDegree_subsetSumPoly_one_iff
+    (fun j hj => hm j (by rw [Fintype.card_fin] at hj; omega)) h2 (d := d)
+
+/-- Over `GF(4)` (characteristic `2`), where `2! = 0`, the arbitrary-field PC upper bound still
+yields a degree-`3` refutation of `x₁ + x₂ + x₃ = m` for `m ∉ {0, 1}`, exercising the repeated-root
+case. -/
+example : ∃ m : GaloisField 2 2,
+    PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 3 => (1 : GaloisField 2 2)) m] ++
+        boolAxioms (Fin 3) (GaloisField 2 2)) 3 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  obtain ⟨m, hm2⟩ := exists_ne_natCast_lt (K := GaloisField 2 2) (k := 2) (by
+    rw [GaloisField.card 2 2 (by norm_num)]; omega)
+  refine ⟨m, ?_⟩
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 3) → (j : GaloisField 2 2) ≠ m := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    have h2 : (2 : GaloisField 2 2) = 0 := by
+      exact_mod_cast (CharP.cast_eq_zero_iff (GaloisField 2 2) 2 2).2 dvd_rfl
+    interval_cases j
+    · exact hm2 0 (by omega)
+    · exact hm2 1 (by omega)
+    · simpa [h2] using hm2 0 (by omega)
+    · have h3 : (3 : GaloisField 2 2) = 1 := by
+        calc (3 : GaloisField 2 2) = 2 + 1 := by norm_num
+          _ = 1 := by rw [h2, zero_add]
+      simpa [h3] using hm2 1 (by omega)
+  simpa using PC.refutableInDegree_subsetSumPoly_one (ι := Fin 3) (F := GaloisField 2 2) hm
 
 /-! ### CNF formulas -/
 
@@ -315,5 +330,40 @@ example :
       have := totalDegree_oneAddProd; omega
     have hpar := eval_parallelogram_of_totalDegree_le_one hp1
     linarith
+
+/-! ### Exact PC vs. static NS thresholds for unit-weight subset sum -/
+
+/-- Exact thresholds on `x₁ + x₂ + x₃ + x₄ = 5` over `ℚ`: dynamic polynomial calculus has exact
+threshold `⌈4/2⌉ + 1 = 3` (Impagliazzo–Pudlák–Sgall), whereas static Nullstellensatz has exact
+threshold `4 + 1 = 5` (Forbes–Shpilka–Tzameret–Wigderson; ratio `5/3`, approaching `2` as
+`n → ∞`). -/
+example (d : ℕ) :
+    (PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) d ↔ 3 ≤ d) ∧
+    (NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) d ↔ 5 ≤ d) := by
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ℚ) ≠ 5 := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    exact_mod_cast (show j ≠ 5 by omega)
+  exact ⟨by simpa using PC.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num),
+    by simpa using NS.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num)⟩
+
+/-- Over `ZMod 7` (`4! = 24 ≡ 3 ≠ 0`), `x₁ + x₂ + x₃ + x₄ = 5` has PC threshold `3` and NS
+threshold `5`. -/
+example :
+    PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 3 ∧
+    ¬ NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 4 ∧
+    NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 5 := by
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ZMod 7) ≠ 5 := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    interval_cases j <;> decide
+  exact ⟨(PC.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp),
+    NS.not_refutableInDegree_subsetSumPoly_one 5 (by decide) (by simp),
+    (NS.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp)⟩
 
 end CslibFrontierTests.ProofComplexity.Algebraic

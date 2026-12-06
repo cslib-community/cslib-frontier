@@ -74,7 +74,7 @@ example {V : Type*} [Fintype V] :
 -- concrete degree `2 * 257 ^ 12`.
 example {V E α : Type*} [Fintype E] [DecidableEq V] (G : PCP.ConstraintGraph V E α) :
     (G.preprocess RotationMap.arithmeticExpanderFamily).graph.spectralExpansion ≤
-      1 - (1 - (1 - 9 / (400 * (257 : ℝ) ^ 16))) *
+      1 - (1 - (1 - 3 / (10 * (257 : ℝ) ^ 8))) *
         ((2 * 257 ^ 12 : ℕ) : ℝ) / (2 * ((2 * 257 ^ 12 : ℕ) : ℝ) + 2) := by
   have hcard := RotationMap.card_affinePlaneFamilyLabel (ZMod.finEquiv 257).toEquiv.symm
   simpa only [hcard] using G.spectralExpansion_preprocess_le RotationMap.arithmeticExpanderFamily

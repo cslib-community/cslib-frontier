@@ -6,7 +6,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
-  For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): the monotone formula size bound `N ^ Ω(log N)` of Karchmer and Wigderson, a matching `O(log² N)` monotone depth upper bound, and the directed problem.
+  For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): a matching `O(log² N)` monotone depth upper bound, and the directed problem.
 - **Monotone circuits versus P**: a monotone language in P whose monotone circuit complexity is exponential, the gap of É. Tardos (1988).
 - **Explicit affine dispersers for logarithmic dimension** ([#4323](https://github.com/cslib-community/cslib-frontier/issues/4323)): an explicit polynomial-time affine disperser for dimension `O(log n)` (Li 2023), strengthening the unconditional `4 N - o(N)` Boolean circuit lower bounds in `P` (`O(N / log N)` and `O(N ^ (4 / 5))` thresholds) to `4 N - O(log N)`.
 - **An explicit frontier extractor** ([#7793](https://github.com/cslib-community/cslib-frontier/issues/7793)): port v1's sumset-extractor construction with an explicit family in `Complexity.P encBits` that discharges the frontier lower bounds' hypotheses.
@@ -19,7 +19,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Formalize the Kabanets–Impagliazzo implication from deterministic PIT to NEXP ⊄ P/poly or the permanent having no polynomial-size arithmetic circuits.
 - **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
   Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
-- **Non-commutative formulas and branching programs**: the reduction from general to homogeneous layered non-commutative ABPs, so that Nisan's lower bounds apply to general ABPs, and non-commutative formula lower bounds for the determinant and permanent.
+- **Non-commutative formulas and branching programs** ([#10776](https://github.com/cslib-community/cslib-frontier/issues/10776)): non-commutative formula lower bounds for the determinant and permanent, building on Nisan's lower bounds for general non-commutative ABPs.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
 - **Strassen's degree bound**: Bézout's inequality and the `n log d` multiplication lower bound for the power map.
