@@ -7047,6 +7047,7 @@ public import CslibFrontier.Computability.PointerMachine.Notation
 public import CslibFrontier.Computability.Complexity.Classes.SBP.Amplification
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.EquivDFS
+public import CslibFrontier.Foundations.BooleanAnalysis.RademacherBerryEsseen
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirst
