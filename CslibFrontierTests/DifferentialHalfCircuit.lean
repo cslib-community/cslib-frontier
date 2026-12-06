@@ -96,7 +96,7 @@ private theorem response_of_half {c : Netlist} {S : Mirror} (hS : S.check c = tr
           potential (fun j => realOfList (S.diffHalf c).size cert.z₀ (Fin.castAdd _ j)) 0) = _ at e
     rw [hz, realOfList_nil] at e
     simp only [Pi.zero_apply, potential_const_zero, potential_ground, sub_zero] at e
-    rw [← hkh, Netlist.potential_halfPotential hS (φ t) hk.le, Mirror.oddPotential, hk',
+    rw [← hkh, Netlist.potential_halfPotential (φ t) hk.le, Mirror.oddPotential, hk',
       Pi.add_apply] at e
     have e' : (potential (φ t) k - potential (φ t) k') / 2 =
         (L.toSystem.D *ᵥ S.oddInput (u t)) 0 +

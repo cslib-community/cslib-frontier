@@ -179,6 +179,12 @@ inductive Probe where
   /-- The current of branch `b` (0-based position in `Netlist.branches`). -/
   | current (b : ℕ)
 
+@[expose] section
+
+deriving instance DecidableEq for Element, Branch, Netlist, Probe
+
+end
+
 /-! ### Well-formedness -/
 
 namespace Element
@@ -547,32 +553,12 @@ private theorem Element.law_iff {n m : ℕ} {e : Element} (he : e.check n m = tr
         (e.stamp.fC : ℝ) * (potential (φ t) e.stamp.cp - potential (φ t) e.stamp.cn) +
         inputValue (w t) e.stamp.input + (e.stamp.src : ℝ)) s t := by
   cases e with
-  | resistor R =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, Rat.cast_neg, neg_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | capacitor C =>
+  | capacitor C | inductor C =>
     have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
       one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC]
-  | inductor L =>
-    have hL : (L : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hL]
-  | voltageSource E input =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_neg,
-      Rat.cast_one, neg_mul, one_mul, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | currentSource J input =>
+  | _ =>
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
-      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | vccs g cp cn =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,
-      Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
-    constructor <;> intro h <;> linarith
-  | vcvs μ cp cn =>
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero,
       Rat.cast_neg, Rat.cast_one, neg_mul, one_mul, inputValue, hasDerivWithinAt_zero_iff hs]
     constructor <;> intro h <;> linarith
 
@@ -587,15 +573,10 @@ private theorem Element.law_imp {n m : ℕ} {e : Element} (he : e.check n m = tr
   have h0 : ∀ y : ℝ, y = 0 → HasDerivWithinAt (fun _ : ℝ => (0 : ℝ)) y s t :=
     fun y hy => by rw [hy]; exact hasDerivWithinAt_const t s (0 : ℝ)
   cases e with
-  | capacitor C =>
+  | capacitor C | inductor C =>
     have hC : (C : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
       one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hC] at h ⊢
-    exact h
-  | inductor L =>
-    have hL : (L : ℝ) ≠ 0 := by simp [Element.check] at he; exact_mod_cast he.ne'
-    simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, Rat.cast_one,
-      one_mul, zero_add, inputValue, hasDerivWithinAt_const_mul_iff hL] at h ⊢
     exact h
   | _ =>
     simp only [Element.Law, Element.stamp, Rat.cast_zero, zero_mul, add_zero, zero_add,

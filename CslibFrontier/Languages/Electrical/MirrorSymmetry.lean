@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistJoin
-public import CslibFrontier.Languages.Electrical.NetlistText
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
@@ -256,7 +255,7 @@ theorem node_node (hS : S.check c = true) (k : ℕ) : S.node (S.node k) = k := b
 private theorem node_injective (hS : S.check c = true) : Function.Injective S.node :=
   Function.LeftInverse.injective (g := S.node) (node_node hS)
 
-theorem node_zero (hS : S.check c = true) : S.node 0 = 0 := (check_parts hS).2.2.2.2.1
+private theorem node_zero (hS : S.check c = true) : S.node 0 = 0 := (check_parts hS).2.2.2.2.1
 
 private theorem node_le (hS : S.check c = true) {k : ℕ} (hk : k ≤ c.nodes) : S.node k ≤ c.nodes :=
   ((check_parts hS).2.2.2.2.2.1 k hk).1
@@ -268,7 +267,7 @@ private theorem node_of_lt (hS : S.check c = true) {k : ℕ} (hk : c.nodes < k) 
 private theorem node_eq_zero_iff (hS : S.check c = true) {k : ℕ} : S.node k = 0 ↔ k = 0 := by
   rw [← node_zero hS, (node_injective hS).eq_iff, node_zero hS]
 
-theorem input_input (hS : S.check c = true) (q : ℕ) : S.input (S.input q) = q := by
+private theorem input_input (hS : S.check c = true) (q : ℕ) : S.input (S.input q) = q := by
   obtain ⟨-, -, -, h4, -, -, -, h8⟩ := check_parts hS
   by_cases hq : q < c.inputs
   · exact (h8 q hq).2
@@ -283,20 +282,20 @@ private theorem input_lt_iff (hS : S.check c = true) {q : ℕ} :
   · have : S.input q = q := by simp [input, List.getD_eq_getElem?_getD, h4, hq]
     rw [this]
 
-theorem branch_lt (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
+private theorem branch_lt (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
     S.branch b < c.branches.length := ((check_parts hS).2.2.2.2.2.2.1 b hb).1
 
-theorem branch_branch (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
+private theorem branch_branch (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
     S.branch (S.branch b) = b := ((check_parts hS).2.2.2.2.2.2.1 b hb).2.1
 
-theorem flip_branch (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
+private theorem flip_branch (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
     S.flip (S.branch b) = S.flip b := ((check_parts hS).2.2.2.2.2.2.1 b hb).2.2.1
 
-theorem isPassive_of_flip (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length)
+private theorem isPassive_of_flip (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length)
     (hf : S.flip b = true) : (c.branch b).elem.isPassive = true :=
   ((check_parts hS).2.2.2.2.2.2.1 b hb).2.2.2.1 hf
 
-theorem branch_branch_eq (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
+private theorem branch_branch_eq (hS : S.check c = true) {b : ℕ} (hb : b < c.branches.length) :
     c.branch (S.branch b) = S.image (c.branch b) (S.flip b) :=
   ((check_parts hS).2.2.2.2.2.2.1 b hb).2.2.2.2
 
@@ -331,18 +330,21 @@ theorem inputValue_mapInput (hS : S.check c = true) (w : Fin c.inputs → ℝ) (
     · simp [inputValue, hq, mapInput]
     · simp [inputValue, hq, (input_lt_iff hS).not.2 hq]
 
+/-- The action on potentials is an involution. -/
 theorem mapPotential_mapPotential (hS : S.check c = true) (φ : Fin c.nodes → ℝ) :
     S.mapPotential (S.mapPotential φ) = φ := by
   funext j
   rw [mapPotential, potential_mapPotential hS, node_node hS]
   simp [potential]
 
+/-- The action on inputs is an involution. -/
 theorem mapInput_mapInput (hS : S.check c = true) (w : Fin c.inputs → ℝ) :
     S.mapInput (S.mapInput w) = w := by
   funext q
   rw [mapInput, inputValue_mapInput hS]
   simp [inputValue, input_input hS]
 
+/-- The action on currents is an involution. -/
 theorem mapCurrent_mapCurrent (hS : S.check c = true) (i : Fin c.branches.length → ℝ) :
     S.mapCurrent (S.mapCurrent i) = i := by
   funext b
@@ -589,12 +591,19 @@ private theorem oddPotential_of_eq (φ : Fin c.nodes → ℝ) {k : ℕ} (hk : S.
     S.oddPotential φ k = 0 := by
   simp [oddPotential, hk]
 
+omit hS in
 /-- The potential of the half circuit at the renamed node `halfNode k` of a node outside side
-`B` is the odd part `(φ k - φ (σ k)) / 2` of the potential of `k`. -/
+`B` is the odd part `(φ k - φ (σ k)) / 2` of the potential of `k`. This holds for every
+`S`; nodes beyond `c.nodes` have potential `0` on both sides. -/
 theorem potential_halfPotential (φ : Fin c.nodes → ℝ) {k : ℕ} (hk : k ≤ S.node k) :
     potential (S.halfPotential c φ) (S.halfNode c k) = S.oddPotential φ k := by
   rcases hk.lt_or_eq with hk | hk
-  · have hm := mem_sideNodes hS hk
+  · by_cases hkn : k ≤ c.nodes
+    swap
+    · have hm : k ∉ S.sideNodes c := by simp [sideNodes]; omega
+      simp [halfNode, hk, List.idxOf_eq_length hm, potential, diffHalf, oddPotential,
+        show ¬ k - 1 < c.nodes by omega, show ¬ S.node k - 1 < c.nodes by omega]
+    have hm : k ∈ S.sideNodes c := by simp [sideNodes, hk, Nat.lt_succ_of_le hkn]
     have hl := List.idxOf_lt_length_of_mem hm
     simp only [halfNode, hk, ↓reduceIte, potential]
     rw [dite_eq_left_of_eq_true (eq_true ⟨by omega, by simpa [diffHalf] using hl⟩)]
@@ -634,7 +643,7 @@ private theorem halfGain_mul (φ : Fin c.nodes → ℝ) {g : ℚ} {cp cn : ℕ}
       have := node_node hS cp
       rw [he] at hp this
       omega
-    rw [hg, potential_halfPotential hS φ hp, potential_halfPotential hS φ hn]
+    rw [hg, potential_halfPotential φ hp, potential_halfPotential φ hn]
   · have hg : S.halfGain g cp cn = 2 * g := by simp [halfGain, hne, he]
     have hodd : S.oddPotential φ cn = -S.oddPotential φ cp := by
       rw [← he, oddPotential_node hS]
@@ -642,12 +651,12 @@ private theorem halfGain_mul (φ : Fin c.nodes → ℝ) {g : ℚ} {cp cn : ℕ}
     have hσ : S.node cn = cp := by rw [← he, node_node hS]
     -- `cp` lies in side `A` or in side `B`, and `cn` in the other
     by_cases hA : cp < S.node cp
-    · rw [potential_halfPotential hS φ hA.le, halfNode_of_not_lt (k := cn) (by omega)]
+    · rw [potential_halfPotential φ hA.le, halfNode_of_not_lt (k := cn) (by omega)]
       simp [potential]; ring
     · have hB : cn < S.node cn := by
         have : cp ≠ S.node cp := by rw [he]; exact hne
         omega
-      rw [halfNode_of_not_lt hA, potential_halfPotential hS φ hB.le, hodd]
+      rw [halfNode_of_not_lt hA, potential_halfPotential φ hB.le, hodd]
       simp [potential]; ring
 
 omit hS in
@@ -688,7 +697,7 @@ theorem halfCurrent_eq_zero {i : Fin c.branches.length → ℝ} (h : S.mapCurren
   have hb := (diffHalf_get (S := S) r).1
   have e := congrFun h ⟨_, hb⟩
   simp only [mapCurrent] at e
-  change S.halfSign c _ * ((current i _ - S.sign _ * current i (S.branch _)) / 2) = 0
+  simp only [halfCurrent, oddCurrent, Pi.zero_apply]
   rw [e, current, dite_eq_left_of_eq_true (eq_true hb)]
   simp
 
@@ -761,6 +770,7 @@ private theorem law_halve {n m n' m' : ℕ} {e : Element} (he : e.isPassive = tr
     convert h.const_mul a using 1
     push_cast; ring
   | _ => simp [Element.isPassive] at he
+
 private theorem halfCheck_parts (hH : S.halfCheck c = true) {b : ℕ}
     (hb : b < c.branches.length) :
     (S.branch b = b ∨ ¬ ((c.branch b).pos < S.node (c.branch b).pos ∨
@@ -890,7 +900,7 @@ private theorem IsTrajectoryOn.diffHalf_law (hS : S.check c = true) (hH : S.half
     · by_cases hq : q < c.inputs <;> simp [inputValue, oddInput, hq, Mirror.diffHalf]
   have hψ : ∀ τ x, x ≤ S.node x → potential (S.halfPotential c (φ τ)) (S.halfNode c x) =
       (potential (φ τ) x - potential (S.mapPotential (φ τ)) x) / 2 := fun τ x hx => by
-    rw [potential_halfPotential hS _ hx, oddPotential_eq hS]
+    rw [potential_halfPotential _ hx, oddPotential_eq hS]
   obtain ⟨-, hctl⟩ := halfCheck_parts hH hb
   rw [hcur]
   by_cases hfix : S.branch b = b
