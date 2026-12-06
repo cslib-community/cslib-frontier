@@ -12,8 +12,11 @@ public import CslibFrontier.Crypto.Primitives.PRF.RandomOracleModel
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Concrete random-oracle PRF bounds and key-search attacks
@@ -233,12 +236,6 @@ private theorem interpret_roKeySearchDistinguisher
       ⟨⟨i, hi⟩, hget ▸ heq⟩,
      fun ⟨i, heq⟩ => ⟨keys[i], List.getElem_mem i.isLt, heq⟩⟩)
 
-private theorem uniform_bind_const_eq {α : Type*} [Fintype α] [Nonempty α]
-    (f : α → PMF Bool) (c : ℝ≥0∞) (hc : ∀ a, f a true = c) :
-    ((PMF.uniformOfFintype α).bind f) true = c := by
-  rw [PMF.bind_apply]
-  simp_rw [hc, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
 private theorem iid_exists_eq_prob {T : Type} [Fintype T] [Nonempty T] [DecidableEq T]
     (k : ℕ) (y : T) :
     ((PMF.uniformOfFintype (Fin k → T)).bind fun v =>
@@ -279,30 +276,8 @@ private theorem uniform_embedding_miss_eq_prob
     rfl
   rw [hpull, ← PMF.iid_uniformOfFintype, PMF.iid]
   simp only [pmf_norm, Fin.cons_succ, Fin.cons_zero]
-  exact uniform_bind_const_eq _ _ fun y => by
+  exact PMF.bind_apply_of_forall _ fun y => by
     simpa [PMF.iid_uniformOfFintype] using iid_exists_eq_prob k y
-
-private theorem sum_finset_split_uniform {Key : Type} [Fintype Key] [DecidableEq Key]
-    (S : Finset Key) (p_hit p_miss : ℝ≥0∞) :
-    (∑ kStar : Key, (Fintype.card Key : ℝ≥0∞)⁻¹ *
-        (if kStar ∈ S then p_hit else p_miss)) =
-      (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p_hit +
-        ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) *
-          (Fintype.card Key : ℝ≥0∞)⁻¹ * p_miss := by
-  rw [← Finset.sum_add_sum_compl S]
-  have h1 : (∑ kStar ∈ S, (Fintype.card Key : ℝ≥0∞)⁻¹ *
-      (if kStar ∈ S then p_hit else p_miss)) =
-      (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p_hit := by
-    trans ∑ _kStar ∈ S, (Fintype.card Key : ℝ≥0∞)⁻¹ * p_hit
-    · exact Finset.sum_congr rfl fun k hk => by simp [hk]
-    · rw [Finset.sum_const, nsmul_eq_mul, mul_assoc]
-  have h2 : (∑ kStar ∈ Sᶜ, (Fintype.card Key : ℝ≥0∞)⁻¹ *
-      (if kStar ∈ S then p_hit else p_miss)) =
-      ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p_miss := by
-    trans ∑ _kStar ∈ Sᶜ, (Fintype.card Key : ℝ≥0∞)⁻¹ * p_miss
-    · exact Finset.sum_congr rfl fun k hk => by simp [Finset.mem_compl.mp hk]
-    · rw [Finset.sum_const, nsmul_eq_mul, Finset.card_compl, mul_assoc]
-  rw [h1, h2]
 
 private theorem eval_roIdeal_roKeySearchDistinguisher
     {Key X M T : Type} [Fintype M] [DecidableEq M] [Fintype T] [Nonempty T] [DecidableEq T]
@@ -313,67 +288,46 @@ private theorem eval_roIdeal_roKeySearchDistinguisher
       1 - (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ keys.length := by
   rw [eval_roIdealExperiment]
   simp_rw [interpret_roKeySearchDistinguisher, PMF.bind_comm (PMF.uniformOfFintype (M → T))]
-  exact uniform_bind_const_eq _ _ fun f => by
+  exact PMF.bind_apply_of_forall _ fun f => by
     simpa [he] using uniform_embedding_exists_eq_prob e (f x₀)
 
-private theorem one_sub_inv_pow_toReal (T : Type) [Fintype T] [Nonempty T] (k : ℕ) :
-    (1 - (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ k : ℝ≥0∞).toReal =
-      1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ k := by
-  have hT_le : (Fintype.card T : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
-  have hpow_le : (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ k ≤ 1 := pow_le_one' tsub_le_self k
-  simp [ENNReal.toReal_sub_of_le hpow_le ENNReal.one_ne_top,
-    ENNReal.toReal_sub_of_le hT_le ENNReal.one_ne_top]
-
-private theorem eval_roReal_roKeySearchDistinguisher
-    {Key X M T : Type} [Fintype M] [DecidableEq M] [Fintype T] [Nonempty T] [DecidableEq T]
-    [Fintype Key] [Nonempty Key]
-    {encode : Key → X → M} (x₀ : X) (hencode : Function.Injective fun k => encode k x₀)
-    {keys : List Key} (hnd : keys.Nodup)
-    (e : Fin keys.length ↪ M) (he : ∀ i, e i = encode keys[i] x₀) :
-    (ProbComp.eval (roRealExperiment (prependKey encode)
-        (roKeySearchDistinguisher (T := T) encode x₀ keys)) true).toReal =
-      (keys.length : ℝ) / (Fintype.card Key : ℝ) +
-        (1 - (keys.length : ℝ) / (Fintype.card Key : ℝ)) *
-          (1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length) := by
-  classical
-  rw [eval_roRealExperiment]
-  simp_rw [interpret_roKeySearchDistinguisher, prependKey_apply,
-    PMF.bind_comm (PMF.uniformOfFintype (M → T))]
-  let p_miss : ℝ≥0∞ := 1 - (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ keys.length
-  have hterm : ∀ kStar : Key,
-      ((PMF.uniformOfFintype (M → T)).bind fun O =>
-        PMF.pure (decide (∃ i : Fin keys.length, O (encode keys[i] x₀) = O (encode kStar x₀))))
-        true = if kStar ∈ keys.toFinset then 1 else p_miss := by
-    intro kStar
-    split_ifs with hk
-    · obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hk)
-      have hex : ∀ O : M → T,
-          decide (∃ j : Fin keys.length, O (encode keys[j] x₀) = O (encode kStar x₀)) = true :=
-        fun O => decide_eq_true ⟨⟨i, hi⟩, congrArg (fun k => O (encode k x₀)) hget⟩
-      simp_rw [hex]
-      simp [PMF.bind_const]
-    · have hmStar : ∀ i : Fin keys.length, e i ≠ encode kStar x₀ := fun i h =>
-        hk (List.mem_toFinset.mpr (hencode (he i ▸ h) ▸ List.getElem_mem i.isLt))
-      simpa [p_miss, he] using uniform_embedding_miss_eq_prob (T := T) e hmStar
-  rw [PMF.bind_apply, tsum_fintype]
-  simp_rw [PMF.uniformOfFintype_apply, hterm, sum_finset_split_uniform keys.toFinset 1 p_miss,
-    mul_one, List.toFinset_card_of_nodup hnd]
-  have hp_top : p_miss ≠ ⊤ := ENNReal.sub_ne_top ENNReal.one_ne_top
-  have hKey_ne : (Fintype.card Key : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [ENNReal.toReal_add
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr hKey_ne))
-    (ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr hKey_ne)) hp_top)]
-  have hS_le : keys.length ≤ Fintype.card Key := by
-    simpa [List.toFinset_card_of_nodup hnd] using Finset.card_le_univ keys.toFinset
-  have hp_toReal : p_miss.toReal = 1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length :=
-    one_sub_inv_pow_toReal T keys.length
-  have hcard_pos : (Fintype.card Key : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, hp_toReal, Nat.cast_sub hS_le]
-  field_simp
+private theorem advantage_uniform_bind_ite {Key : Type*} [Fintype Key] [Nonempty Key]
+    [DecidableEq Key] (ideal : PMF Bool) (f : Key → PMF Bool) (S : Finset Key) (p : ℝ≥0∞)
+    (hideal : ideal true = p) (hp : p ≤ 1) (hf : ∀ k, f k true = if k ∈ S then 1 else p) :
+    (Game.advantage ((PMF.uniformOfFintype Key).bind f) ideal : ℝ) =
+      ((S.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - p.toReal) := by
+  have hreal : ((PMF.uniformOfFintype Key).bind f) true =
+      (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ +
+        ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p := by
+    rw [PMF.bind_apply, tsum_fintype, ← Finset.sum_add_sum_compl S]
+    have hhit : (∑ k ∈ S, (PMF.uniformOfFintype Key) k * f k true) =
+        (S.card : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ := by
+      calc _ = ∑ _k ∈ S, (Fintype.card Key : ℝ≥0∞)⁻¹ :=
+            Finset.sum_congr rfl fun k hk => by simp [PMF.uniformOfFintype_apply, hf, hk]
+        _ = _ := by rw [Finset.sum_const, nsmul_eq_mul]
+    have hmiss : (∑ k ∈ Sᶜ, (PMF.uniformOfFintype Key) k * f k true) =
+        ((Fintype.card Key - S.card : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹ * p := by
+      calc _ = ∑ _k ∈ Sᶜ, (Fintype.card Key : ℝ≥0∞)⁻¹ * p :=
+            Finset.sum_congr rfl fun k hk => by
+              simp [PMF.uniformOfFintype_apply, hf, Finset.mem_compl.mp hk]
+        _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, Finset.card_compl, mul_assoc]
+    rw [hhit, hmiss]
+  have hKey_inv : (Fintype.card Key : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  have hp_top : p ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hp
+  have hcard : (Fintype.card Key : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hp_real : p.toReal ≤ 1 := by
+    ennreal_to_real at hp
+    exact hp
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal]
+  ennreal_to_real
+  rw [Nat.cast_sub (Finset.card_le_univ S)]
+  have hsub : ((S.card : ℝ) * (Fintype.card Key : ℝ)⁻¹ +
+        ((Fintype.card Key : ℝ) - (S.card : ℝ)) * (Fintype.card Key : ℝ)⁻¹ * p.toReal) -
+      p.toReal = ((S.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - p.toReal) := by
+    field_simp
+    ring
+  rw [hsub, abs_of_nonneg (mul_nonneg (by positivity) (sub_nonneg.mpr hp_real))]
 
 /-- **Exact key-search / query-exhaustion theorem:** under `Function.Injective fun k => encode k x₀`
 and `keys.Nodup`, the `keys.length`-RO-query distinguisher `roKeySearchDistinguisher encode x₀ keys`
@@ -391,24 +345,36 @@ theorem roAdvantage_roKeySearchDistinguisher
     have hk : keys[i] = keys[j] := hencode hij
     exact Fin.ext (List.Nodup.getElem_inj_iff hnd |>.mp hk)⟩
   have he : ∀ i, e i = encode keys[i] x₀ := fun _ => rfl
-  have hideal : (ProbComp.eval (roIdealExperiment
-      (roKeySearchDistinguisher (T := T) encode x₀ keys)) true).toReal =
-      1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length := by
-    rw [eval_roIdeal_roKeySearchDistinguisher e he]
-    exact one_sub_inv_pow_toReal T keys.length
-  rw [roAdvantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    eval_roReal_roKeySearchDistinguisher x₀ hencode hnd e he, hideal]
-  have hdiff :
-      ((keys.length : ℝ) / (Fintype.card Key : ℝ) +
-          (1 - (keys.length : ℝ) / (Fintype.card Key : ℝ)) *
-            (1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length)) -
-        (1 - (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length) =
-        ((keys.length : ℝ) / (Fintype.card Key : ℝ)) *
-          (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length := by ring
-  rw [hdiff, abs_of_nonneg]
-  refine mul_nonneg (by positivity) (pow_nonneg ?_ _)
-  have h1 : (Fintype.card T : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos)
-  linarith
+  let p_miss : ℝ≥0∞ := 1 - (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ keys.length
+  have hterm : ∀ kStar : Key,
+      ((PMF.uniformOfFintype (M → T)).bind fun O =>
+        PMF.pure (decide (∃ i : Fin keys.length, O (encode keys[i] x₀) = O (encode kStar x₀))))
+        true = if kStar ∈ keys.toFinset then 1 else p_miss := by
+    intro kStar
+    split_ifs with hk
+    · obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hk)
+      have hex : ∀ O : M → T,
+          decide (∃ j : Fin keys.length, O (encode keys[j] x₀) = O (encode kStar x₀)) = true :=
+        fun O => decide_eq_true ⟨⟨i, hi⟩, congrArg (fun k => O (encode k x₀)) hget⟩
+      simp_rw [hex]
+      simp [PMF.bind_const]
+    · have hmStar : ∀ i : Fin keys.length, e i ≠ encode kStar x₀ := fun i h =>
+        hk (List.mem_toFinset.mpr (hencode (he i ▸ h) ▸ List.getElem_mem i.isLt))
+      simpa [p_miss, he] using uniform_embedding_miss_eq_prob (T := T) e hmStar
+  have hp_toReal : 1 - p_miss.toReal = (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length := by
+    have hT_ne : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have hT_le : (Fintype.card T : ℝ≥0∞)⁻¹ ≤ 1 :=
+      ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
+    have hpow_le : (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ keys.length ≤ 1 := pow_le_one' tsub_le_self _
+    dsimp [p_miss]
+    ennreal_to_real
+    ring
+  rw [roAdvantage, eval_roRealExperiment]
+  simp_rw [interpret_roKeySearchDistinguisher, prependKey_apply,
+    PMF.bind_comm (PMF.uniformOfFintype (M → T))]
+  rw [advantage_uniform_bind_ite _ _ keys.toFinset p_miss
+    (eval_roIdeal_roKeySearchDistinguisher e he) tsub_le_self hterm,
+    List.toFinset_card_of_nodup hnd, hp_toReal]
 
 /-- Concrete refutation over arbitrary `{Within}` via `roKeySearchDistinguisher`: any error bound
 strictly below `(keys.length / |Key|) * (1 - |T|⁻¹)^keys.length` fails
@@ -449,28 +415,6 @@ theorem roWithinQueries_roCollapseDistinguisher
     (Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inl x₁)
   simpa using hq0.bind fun _ => hq1.bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem uniform_two_point_eq_prob
-    {D T : Type} [Fintype D] [DecidableEq D] [Fintype T] [Nonempty T] [DecidableEq T]
-    {d₀ d₁ : D} (hne : d₀ ≠ d₁) :
-    ((PMF.uniformOfFintype (D → T)).bind fun h =>
-      PMF.pure (decide (h d₀ = h d₁))) true = (Fintype.card T : ℝ≥0∞)⁻¹ := by
-  let e : Fin 2 ↪ D := ⟨![d₀, d₁], fun a b hab => by
-    fin_cases a <;> fin_cases b <;> simp_all⟩
-  have hpull :
-      ((PMF.uniformOfFintype (D → T)).bind fun h => PMF.pure (decide (h d₀ = h d₁))) =
-      (PMF.uniformOfFintype (Fin 2 → T)).bind fun v => PMF.pure (decide (v 0 = v 1)) := by
-    rw [← PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-    rfl
-  have hsplit :
-      (PMF.uniformOfFintype (Fin 2 → T)).bind (fun v => PMF.pure (decide (v 0 = v 1))) =
-      (PMF.uniformOfFintype T).bind fun a =>
-        (PMF.uniformOfFintype T).bind fun b => PMF.pure (decide (a = b)) := by
-    rw [← PMF.iid_uniformOfFintype]
-    simp only [PMF.iid, pmf_norm]
-    rfl
-  rw [hpull, hsplit]
-  exact uniform_bind_const_eq _ _ fun a => PMF.uniformOfFintype_bind_decide_eq_apply_true a
-
 private theorem interpret_roCollapseDistinguisher
     {X M T : Type} [DecidableEq T] (x₀ x₁ : X) (g : X → T) (O : M → T) :
     OracleComp.interpret
@@ -502,51 +446,24 @@ theorem roAdvantage_roCollapseDistinguisher
       (Fintype.card T : ℝ≥0∞)⁻¹ := by
     rw [eval_roIdealExperiment]
     simp_rw [interpret_roCollapseDistinguisher, PMF.bind_const]
-    exact uniform_two_point_eq_prob hne
-  have hreal : (ProbComp.eval (roRealExperiment (prependKey encode)
-      (roCollapseDistinguisher (M := M) (T := T) (Y := T) x₀ x₁)) true).toReal =
-      (coll.card : ℝ) / (Fintype.card Key : ℝ) +
-        (1 - (coll.card : ℝ) / (Fintype.card Key : ℝ)) * (Fintype.card T : ℝ)⁻¹ := by
-    rw [eval_roRealExperiment]
-    simp_rw [interpret_roCollapseDistinguisher, prependKey_apply,
-      PMF.bind_comm (PMF.uniformOfFintype (M → T))]
-    have hterm : ∀ kStar : Key,
-        ((PMF.uniformOfFintype (M → T)).bind fun O =>
-          PMF.pure (decide (O (encode kStar x₀) = O (encode kStar x₁)))) true =
-          if kStar ∈ coll then 1 else (Fintype.card T : ℝ≥0∞)⁻¹ := by
-      intro kStar
-      split_ifs with hk
-      · have hmk : encode kStar x₀ = encode kStar x₁ := (Finset.mem_filter.mp hk).2
-        simp [hmk, PMF.bind_const]
-      · have hmk : encode kStar x₀ ≠ encode kStar x₁ :=
-          fun h => hk (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-        exact uniform_two_point_eq_prob hmk
-    rw [PMF.bind_apply, tsum_fintype]
-    simp_rw [PMF.uniformOfFintype_apply, hterm,
-      sum_finset_split_uniform coll 1 (Fintype.card T : ℝ≥0∞)⁻¹, mul_one]
-    have hKey_ne : (Fintype.card Key : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hT_ne : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    rw [ENNReal.toReal_add
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr hKey_ne))
-      (ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        (ENNReal.inv_ne_top.mpr hKey_ne)) (ENNReal.inv_ne_top.mpr hT_ne))]
-    have hS_le : coll.card ≤ Fintype.card Key := Finset.card_le_univ coll
-    have hcard_pos : (Fintype.card Key : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_sub hS_le]
-    field_simp
-  rw [roAdvantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    hreal, hideal, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  have hdiff :
-      ((coll.card : ℝ) / (Fintype.card Key : ℝ) +
-          (1 - (coll.card : ℝ) / (Fintype.card Key : ℝ)) * (Fintype.card T : ℝ)⁻¹) -
-        (Fintype.card T : ℝ)⁻¹ =
-        ((coll.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - (Fintype.card T : ℝ)⁻¹) := by ring
-  rw [hdiff, abs_of_nonneg]
-  refine mul_nonneg (by positivity) ?_
-  have h1 : (Fintype.card T : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos)
-  linarith
+    exact PMF.eval_uniformOfFintype_pi_eq_pair hne
+  have hterm : ∀ kStar : Key,
+      ((PMF.uniformOfFintype (M → T)).bind fun O =>
+        PMF.pure (decide (O (encode kStar x₀) = O (encode kStar x₁)))) true =
+        if kStar ∈ coll then 1 else (Fintype.card T : ℝ≥0∞)⁻¹ := by
+    intro kStar
+    split_ifs with hk
+    · simp [(Finset.mem_filter.mp hk).2, PMF.bind_const]
+    · exact PMF.eval_uniformOfFintype_pi_eq_pair
+        (fun h => hk (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
+  have hT_le : (Fintype.card T : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
+  have hT_ne : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [roAdvantage, eval_roRealExperiment]
+  simp_rw [interpret_roCollapseDistinguisher, prependKey_apply,
+    PMF.bind_comm (PMF.uniformOfFintype (M → T))]
+  rw [advantage_uniform_bind_ite _ _ coll (Fintype.card T : ℝ≥0∞)⁻¹ hideal hT_le hterm]
+  ennreal_to_real
 
 /-- Concrete zero-query non-injectivity refutation over arbitrary `{Within}` via
 `roCollapseDistinguisher`. -/

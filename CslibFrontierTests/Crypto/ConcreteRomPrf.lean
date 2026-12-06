@@ -19,12 +19,11 @@ Private concrete instantiations exercising:
   `roPrependKey_keyAppend_indistinguishableWithin` on explicit `ROAdversary` instances.
 * Asymptotic `Game.Indistinguishable` instantiation via
   `roPrependKey_indistinguishable_of_queryBounded` for `keyAppend (n + 1) 1`.
-* External `module` unfolding of `@[expose] roKeySearchDistinguisher` under the weakened
-  single-point injectivity hypothesis `Function.Injective fun k => encode k x₀` (on a
-  non-`Injective2` pairing `fun k _ => k`) and a non-`ROWithinQueries` budget
-  (`ProbOracleComp.IsQueryBounded`).
+* External `module` unfolding of `@[expose] roKeySearchDistinguisher` under single-point key
+  injectivity (`Function.Injective fun k => encode k x₀`, verified on the non-`Injective2` pairing
+  `fun k _ => k`) and a non-`ROWithinQueries` budget (`ProbOracleComp.IsQueryBounded`).
 * External `module` unfolding of `@[expose] roCollapseDistinguisher` on a single-key partial
-  collision `fun k x => k && x` with a `Type 1` resource (`ULift Unit`), testing
+  collision (`fun k x => k && x`) with a `Type 1` resource (`ULift Unit`), testing
   `roAdvantage_roCollapseDistinguisher` and `not_roPrependKey_indistinguishableWithin_of_collapse`.
 -/
 
@@ -120,9 +119,9 @@ example :
     norm_num
 
 /-- External `module` unfolding of `roCollapseDistinguisher` discharges
-`ProbOracleComp.IsQueryBounded`, tests the generalized single-key partial-collision advantage
-(`1 / 4` when `encode k x := k && x` collapses only at `k = false`), and refutes
-`IndistinguishableWithin` over a `Type 1` resource `ULift Unit`. -/
+`ProbOracleComp.IsQueryBounded`, tests the single-key partial-collision advantage (`1 / 4` when
+`encode k x := k && x` collapses only at `k = false`), and refutes `IndistinguishableWithin`
+over a `Type 1` resource `ULift Unit`. -/
 example :
     ProbOracleComp.IsQueryBounded
       (roCollapseDistinguisher (M := Bool) (T := Bool) (Y := Bool) false true) 2 ∧
