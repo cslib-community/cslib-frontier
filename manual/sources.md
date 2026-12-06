@@ -375,7 +375,7 @@ An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib
 §3, p. 76, eq. (3.6): the generating function `∑_{n ≥ 0} (−q; q)_n q^{n²} / (q; q)_n` of basis partitions, attributed there to Nolan, Savage and Wilf ([nolansavagewilf1998](#nolansavagewilf1998)); the paper credits basis partitions to Hansraj Gupta and does not state their definition.
 §6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
 §6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated without proof as `Nat.Partition.AndrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
-[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [oeisa066447](#oeisa066447) as `Nat.Partition.hasSum_basisPartitions`.
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [nolansavagewilf1998](#nolansavagewilf1998) as `Nat.Partition.hasSum_basisPartitions`.
 
 <a id="angluin1980b"></a>
 ## angluin1980b
@@ -5069,7 +5069,7 @@ Publisher metadata and abstract checked by the coordinated source pass on 2026-1
 J. M. Nolan, C. D. Savage and H. S. Wilf.
 "Basis Partitions."
 *Discrete Mathematics* 179, 277–283, 1998. https://doi.org/10.1016/S0012-365X(97)00101-5 . Read on 2026-12-05 in the authors' manuscript (https://www2.math.upenn.edu/~wilf/website/Basisptn.pdf , 7 pages, undated) during AI-assisted preparation of the formalization; the page numbers below are the manuscript's, not the journal's.
-An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) read §§1–2 of the same manuscript.
+An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) read §§1–2 of the same manuscript, and a second (https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6208618470) checked Theorem 1 and the paragraph before it against `Nat.Partition.existsUnique_isBasis`.
 §1, pp. 1–2: following Gupta, the rank vector of `π` is `[π_1 − π'_1, …, π_d − π'_d]` with `d` the side of the Durfee square, and `π` is basic if its weight is the least among all partitions with its rank vector; the empty partition is basic (p. 2).
 [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) formalizes this as `Nat.Partition.rankVector` and `Nat.Partition.IsBasis`.
 §2, Theorem 1 (Gupta), p. 2: among the partitions with a given rank vector exactly one has the least weight; with the existence of a partition for every rank vector this is `Nat.Partition.existsUnique_isBasis`.
