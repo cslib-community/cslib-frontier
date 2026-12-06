@@ -3450,6 +3450,7 @@ Russell Impagliazzo, Pavel Pudlák and Jiří Sgall.
 DOI: [10.1007/s000370050024](https://doi.org/10.1007/s000370050024).
 Definition 1.2 in the [ECCC preprint TR97-042, p. 2](https://eccc.weizmann.ac.il/report/1997/042/download/#page=2) gives the algebraic pigeon's linear equation and the two families of pairwise collision equations.
 The Lean functional system enumerates each unordered collision pair once and includes the Boolean axioms explicitly.
+The all-variable consequence bound of Lemma 3.1 in the [ECCC preprint TR97-042](https://eccc.weizmann.ac.il/report/1997/042/download/) gives the degree bound for Boolean refutations in `PC.refutableInDegree_of_forall_not_isBoolSolution_max` by taking the conclusion to be `1`.
 
 <a id="impagliazzowigderson97"></a>
 ## impagliazzowigderson97

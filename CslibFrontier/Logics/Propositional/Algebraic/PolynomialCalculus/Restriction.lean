@@ -50,6 +50,9 @@ field; here they form a commutative ring (a commutative semiring for the substit
 * `Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt`,
   `Cslib.Logic.PL.PC.IsProof.exists_degree_le_of_card_support_lt_or_prod_mem`: degree reduction by
   multilinearization.
+* `Cslib.Logic.PL.PC.refutableInDegree_of_forall_not_isBoolSolution_max`,
+  `Cslib.Logic.PL.PC.refutableInDegree_max_iff`: Boolean refutation in degree
+  `max D (card σ + 1)` when the inputs have degree at most `D`.
 
 ## References
 
@@ -608,5 +611,38 @@ theorem IsProof.exists_degree_le_of_card_support_lt {ls : List (MvPolynomial σ 
     ∃ ms, IsProof F ms ∧ g ∈ ms ∧ degree ms ≤ max b d :=
   h.exists_degree_le_of_card_support_lt_or_prod_mem hg
     (fun p hp m hm => .inl (hb p hp m hm)) hbool hF hgd
+
+/-- The refutation case of the all-variable bound in Lemma 3.1 of ECCC preprint TR97-042
+[ImpagliazzoPudlakSgall1999]. A Boolean-unsatisfiable list `F` of degree-at-most-`D` polynomials
+over a field has a polynomial calculus refutation of degree at most `max D (card σ + 1)`
+from `F` and the Boolean axioms. -/
+theorem refutableInDegree_of_forall_not_isBoolSolution_max {σ K : Type*} [Fintype σ] [Field K]
+    {F : List (MvPolynomial σ K)} {D : ℕ} (hF : ∀ f ∈ F, f.totalDegree ≤ D)
+    (h : ∀ x, ¬ IsBoolSolution F x) :
+    RefutableInDegree (F ++ boolAxioms σ K) (max D (Fintype.card σ + 1)) := by
+  classical
+  obtain ⟨ls, hls, h1, -⟩ :=
+    RefutableInDegree.of_ns (NS.refutableInDegree_of_forall_not_isBoolSolution hF h)
+  have hall : ∀ f ∈ F ++ boolAxioms σ K, f.totalDegree ≤ max D (Fintype.card σ + 1) := by
+    intro f hf
+    rcases List.mem_append.1 hf with hf | hf
+    · exact (hF f hf).trans (le_max_left _ _)
+    · obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hf
+      have hi : 0 < Fintype.card σ := Fintype.card_pos_iff.2 ⟨i⟩
+      exact (totalDegree_boolAxiom_le i).trans
+        ((Nat.succ_le_succ hi).trans (le_max_right _ _))
+  obtain ⟨ms, hms, h1m, hdm⟩ := hls.exists_degree_le_of_card_support_lt
+    (b := Fintype.card σ + 1) h1
+    (fun _ _ m _ => Nat.lt_succ_of_le (Finset.card_le_univ m.support))
+    (fun _ _ i _ => List.mem_append_right _ (boolAxiom_mem_boolAxioms i)) hall (by simp)
+  exact ⟨ms, hms, h1m, hdm.trans (max_le (le_max_right _ _) le_rfl)⟩
+
+/-- Inputs of degree at most `D`, together with the Boolean axioms, have a polynomial calculus
+refutation in degree at most `max D (card σ + 1)` exactly when they have no Boolean solution. -/
+theorem refutableInDegree_max_iff {σ K : Type*} [Fintype σ] [Field K]
+    {F : List (MvPolynomial σ K)} {D : ℕ} (hF : ∀ f ∈ F, f.totalDegree ≤ D) :
+    RefutableInDegree (F ++ boolAxioms σ K) (max D (Fintype.card σ + 1)) ↔
+      ∀ x, ¬ IsBoolSolution F x :=
+  ⟨fun h x => h.not_isBoolSolution x, refutableInDegree_of_forall_not_isBoolSolution_max hF⟩
 
 end Cslib.Logic.PL.PC
