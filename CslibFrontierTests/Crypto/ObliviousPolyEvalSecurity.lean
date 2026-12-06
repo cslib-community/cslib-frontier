@@ -26,7 +26,7 @@ Concrete execution and boundary checks over the order-11 Schnorr subgroup modulo
 `PrimeOrderGroupFamily.DDH` is load-bearing in `DDH.opeExpSenderPrivacy`:
 
 1. **Scalar OPE end-to-end execution:** `opeBuildChaffPairs`, `opeSenderEvalPairs`, `opeSelectOT`,
-   and `opeReceiverReconstruct` recover `P(4) = 5 (mod 11)` for `P(y) = 3 + 2 y + y²`, `dP = 2`,
+   and `opeInterpolateZeroNat` recover `P(4) = 5 (mod 11)` for `P(y) = 3 + 2 y + y²`, `dP = 2`,
    `k = 1`, `dR = 2`, `pts = [1, 2, 3]`, while flipping a choice bit changes the OT-selected view.
 2. **Exponent-domain OPE end-to-end execution (`decide` + `opeExp_complete`):**
    `opeExpReceiverKeys`, `opeExpSenderReplyWithCoins`, and `opeExpDecryptSelected` recover the
@@ -59,7 +59,7 @@ open scoped NNReal ENNReal
 /-- Concrete scalar OPE round-trip and wrong-bit boundary on `d23` (`q = 11`):
 `P(y) = 3 + 2 y + y²`, `α = 4`, `sTail = [5]`, `rTail = [6, 7]`, `pts = [1, 2, 3]`,
 `chaff = [8, 9, 10]`, `bits = [false, true, false]` yields `P(4) = 27 ≡ 5 (mod 11)` via
-`opeReceiverReconstruct`, while flipping the first OT bit alters `opeSelectOT`. -/
+`opeInterpolateZeroNat`, while flipping the first OT bit alters `opeSelectOT`. -/
 theorem scalar_ope_d23_complete_and_boundary :
     let q := schnorrGroups.order d23
     let pCoeffs := [3, 2, 1]
@@ -67,7 +67,7 @@ theorem scalar_ope_d23_complete_and_boundary :
     let bits := [false, true, false]
     let pairs := opeBuildChaffPairs q 4 [5] pts [8, 9, 10] bits
     let evalPairs := opeSenderEvalPairs q pCoeffs [6, 7] pts pairs
-    opeReceiverReconstruct q pts (opeSelectOT bits evalPairs) = 5 ∧
+    opeInterpolateZeroNat q pts (opeSelectOT bits evalPairs) = 5 ∧
       opePolyEvalNat q pCoeffs 4 = 5 ∧
       opeSelectOT [true, true, false] evalPairs ≠ opeSelectOT bits evalPairs := by
   have hpts : (([1, 2, 3] : List ℕ).map (Nat.cast : ℕ → ZMod (schnorrGroups.order d23))).Nodup := by
@@ -222,7 +222,7 @@ private theorem eval_opeExpSenderRealGame_zeroBranchTest (F : PrimeOrderGroupFam
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have h1mod : 1 % F.order d = 1 := Nat.mod_eq_of_lt (F.prime_order d).one_lt
   have hv : OPEExpValid 1 0 1 opeZeroBranchChoice = true := by decide
-  unfold opeExpSenderRealGame opeZeroBranchTest opeExpSenderReply opeSampleMask
+  unfold opeExpSenderRealGame opeZeroBranchTest opeExpSenderReply
     opeExpSenderReplyWithCoins opeExpReceiverKeys opeBuildChaffPairs opeSenderEvalPairs
     opeEvalPointNat opePolyEvalNat opeExpEncryptBranch
   simp only [PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_pure, ProbComp.eval_bind,
@@ -232,7 +232,7 @@ private theorem eval_opeExpSenderRealGame_zeroBranchTest (F : PrimeOrderGroupFam
     ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, PMF.bind_bind, List.zip_cons_cons,
     List.zip_nil_right, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil,
     Nat.zero_mod, Nat.add_zero, Nat.one_mul, Nat.mul_one, h1mod, Bool.false_eq_true, ↓reduceIte,
-    List.headD_cons, F.smul_encode, F.add_encode, opeWordSub_encode, Nat.cast_zero, zero_smul,
+    List.headD_cons, F.smul_encode, F.add_encode, F.wordSub_encode, Nat.cast_zero, zero_smul,
     sub_zero, Nat.cast_one, one_smul]
   rw [← PMF.bind_pure_comp]
   congr 1; funext a
@@ -250,7 +250,7 @@ private theorem eval_opeExpSenderIdealGame_zeroBranchTest (F : PrimeOrderGroupFa
         (ProbComp.eval (F.sampleExp n d)).map fun (zU : ℕ) =>
           decide ((a : ZMod (F.order d)) = 0) && decide ((zU : ZMod (F.order d)) = 1) := by
   have hv : OPEExpValid 1 0 1 opeZeroBranchChoice = true := by decide
-  unfold opeExpSenderIdealGame opeZeroBranchTest opeExpSimCiphertexts opeSampleMask
+  unfold opeExpSenderIdealGame opeZeroBranchTest opeExpSimCiphertexts
     opeExpSimCiphertextsWithCoins
   simp only [PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_pure, ProbComp.eval_bind,
     hv, ↓reduceIte]
