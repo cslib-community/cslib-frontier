@@ -110,7 +110,7 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
   a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
   `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
-  is invertible, after [Lidl and Niederreiter, Theorems 8.74–8.75][LidlNiederreiter1997].
+  is invertible, after [Lidl and Niederreiter, Theorem 8.51][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.periodic_iff_aeval_shift`,
   `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
   `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
