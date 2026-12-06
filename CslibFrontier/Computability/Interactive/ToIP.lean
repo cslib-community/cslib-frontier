@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 
@@ -371,13 +372,6 @@ noncomputable def honestWordProver {α : Type} (codecs : RoundCodecs s)
   init := HonestWordState.init s P
   respond := HonestWordState.respond s codecs
 
-private theorem mem_support_of_mem_plainLaw {α : Type} {p : ProbOracleComp OracleSpec.empty α}
-    {a : α} (ha : a ∈ (plainLaw p).support) : a ∈ OracleComp.support p := by
-  have hsub : (plainLaw p).support ⊆ OracleComp.support p := by
-    rw [plainLaw, ← OracleComp.evalWith_eq_interpret, OracleComp.support_evalWith]
-    exact OracleComp.supportWith_mono (fun _ => Set.subset_univ _) p
-  exact hsub ha
-
 /-- An embedded honest word prover has the same transcript law as the typed prover, with validity
 flag `true`, if all verifier challenges and all prover messages in the strategy's support
 round-trip through their codecs. -/
@@ -418,7 +412,8 @@ theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} {Q : α
             PMF.map (fun r : Transcript s × α => (true, (x.1, r.1)))
               (plainLaw (pure x.2 >>= runStrategy s smp)) := by
         refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨m, next⟩ hmx => ?_
-        have hSupp := mem_support_of_mem_plainLaw hmx
+        rw [plainLaw, ← OracleComp.evalWith_eq_interpret] at hmx
+        have hSupp := OracleComp.mem_support_of_mem_support_evalWith hmx
         simp only [OracleComp.mem_supportWith_bind_iff, id_eq] at hSupp
         obtain ⟨st, hst, hm⟩ := hSupp
         obtain ⟨hdec, hcont⟩ := hValid st hst m next hm

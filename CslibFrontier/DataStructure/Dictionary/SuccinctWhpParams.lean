@@ -84,10 +84,12 @@ hashing, arbitrary key universes `n_max ≤ U`, value payloads `Fin V`, and arbi
   `Cslib.DataStructure.Dictionary.SuccinctWhp.key_val_bits_le_optBits_of_le_two_pow`:
   shared `(quotient, value)` and uncompressed `(key, value)` bit-accounting bounds against
   `Dynamic.optBits`.
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.totalBTreeNodesWhp_bits_le`,
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.sixteen_mul_numBuckets_le_n_max`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.totalBTreeNodesWhp_le_n_max`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.totalBTreeNodesWhp_bits_le`,
   `Cslib.DataStructure.Dictionary.SuccinctWhp.hash_tables_space_le`:
-  3-role SWAR B+-tree bit budget and combined double-tabulation word bound for
-  `whpThreshold c ≤ n_max`.
+  bucket-count, 3-role SWAR B+-tree node and bit budgets, and combined double-tabulation word
+  bound for `whpThreshold c ≤ n_max`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.whpSpace_le_succinctWords`:
   `whpSpace c U V w n_max ≤ Dynamic.succinctWords (whpSpaceFactor c) whpSpaceConst U V w n_max`
   for every `w` and every `n_max ≤ U`.
@@ -361,26 +363,35 @@ private theorem logLogFactor_le_log_log_add_two {n : ℕ} (hn4 : 4 ≤ n) (hlog2
   rw [Nat.pow_succ]
   omega
 
+/-- Whenever `2 ^ (64 * A ^ 2 + 16 * A) ≤ n_max`,
+`A * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
+theorem mul_logLogFactor_le_bCharWhp {A n_max : ℕ}
+    (hth : 2 ^ (64 * A ^ 2 + 16 * A) ≤ n_max) :
+    A * Dynamic.logLogFactor n_max ≤ bCharWhp n_max := by
+  rcases Nat.eq_zero_or_pos A with rfl | hA
+  · simp
+  · have hm : 64 * A ^ 2 + 16 * A ≤ Nat.log 2 n_max := Nat.le_log_of_pow_le Nat.one_lt_two hth
+    have hsq1 : 1 ≤ A ^ 2 := Nat.one_le_pow 2 A hA
+    have hn4 : 4 ≤ n_max := by
+      have h4 : 2 ^ 2 ≤ 2 ^ (64 * A ^ 2 + 16 * A) := Nat.pow_le_pow_right (by decide) (by omega)
+      exact (by decide : 4 ≤ 2 ^ 2).trans (h4.trans hth)
+    set m := Nat.log 2 n_max
+    have hell := logLogFactor_le_log_log_add_two hn4 (by omega : 2 ≤ m)
+    have hmul_sq := Nat.mul_log_le_add_sq Nat.one_lt_two (8 * A) m
+    have h1 : 8 * A * Dynamic.logLogFactor n_max ≤ 8 * A * (Nat.log 2 m + 2) := by gcongr
+    have h2 : 8 * A * (Nat.log 2 m + 2) = 8 * A * Nat.log 2 m + 16 * A := by ring
+    have hsq : (8 * A) * (8 * A) = 64 * A ^ 2 := by ring
+    rw [hsq] at hmul_sq
+    have h8 : 8 * (A * Dynamic.logLogFactor n_max) ≤ 2 * m := by linarith
+    unfold bCharWhp
+    change A * Dynamic.logLogFactor n_max ≤ m / 4
+    omega
+
 /-- **Core threshold separation**: for all `whpThreshold c ≤ n_max`,
 `codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
 theorem codeExpWhp_mul_ell_le_bCharWhp {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max := by
-  have hm := bMinWhp_le_log hth
-  have hbmin := le_bMinWhp c
-  have hn4 := four_le_of_whpThreshold_le hth
-  set m := Nat.log 2 n_max
-  have hell := logLogFactor_le_log_log_add_two hn4 (by omega : 2 ≤ m)
-  set A := codeExpWhp c
-  have hmul_sq := Nat.mul_log_le_add_sq Nat.one_lt_two (8 * A) m
-  have h1 : 8 * A * Dynamic.logLogFactor n_max ≤ 8 * A * (Nat.log 2 m + 2) := by gcongr
-  have h2 : 8 * A * (Nat.log 2 m + 2) = 8 * A * Nat.log 2 m + 16 * A := by ring
-  have hbm_def : bMinWhp c = 64 * A ^ 2 + 16 * A := rfl
-  have hsq : (8 * A) * (8 * A) = 64 * A ^ 2 := by ring
-  rw [hsq] at hmul_sq
-  have h8 : 8 * (A * Dynamic.logLogFactor n_max) ≤ 2 * m := by linarith
-  unfold bCharWhp
-  change A * Dynamic.logLogFactor n_max ≤ m / 4
-  omega
+    codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max :=
+  mul_logLogFactor_le_bCharWhp hth
 
 /-- When `whpThreshold c ≤ n_max`, `320 * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
 theorem bCharWhp_ge_mul_ell {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
@@ -1071,6 +1082,70 @@ private theorem largeSpaceWhp_auxBits_le {c n_max : ℕ} (hth : whpThreshold c �
   have htc' : maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max * globalPtrBits n_max ≤ n_max := htc
   linarith
 
+/-- When `whpThreshold c ≤ n_max`, `16 * numBucketsWhp n_max ≤ n_max`. -/
+theorem sixteen_mul_numBuckets_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+    16 * numBucketsWhp n_max ≤ n_max := by
+  have hL12 : 16 ≤ (slabScale n_max) ^ 12 :=
+    (by decide : 16 ≤ 2 ^ 12).trans (Nat.pow_le_pow_left (two_le_slabScale n_max) 12)
+  calc 16 * numBucketsWhp n_max
+      = numBucketsWhp n_max * 16 := Nat.mul_comm _ _
+    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ hL12
+    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
+
+/-- When `whpThreshold c ≤ n_max`, `totalBTreeNodesWhp n_max ≤ n_max`. -/
+theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+    totalBTreeNodesWhp n_max ≤ n_max := by
+  have hm_ge : 6553600 ≤ Nat.log 2 n_max := (le_bMinWhp c).trans (bMinWhp_le_log hth)
+  set m := Nat.log 2 n_max
+  set q := m / 1024
+  have hq_ge : 6400 ≤ q := by omega
+  have hm_lt_pow : m < 2 ^ (Nat.log 2 q + 11) := by
+    have hq_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two q
+    have hm_lt : m < (q + 1) * 1024 := by
+      dsimp only [q]
+      omega
+    exact hm_lt.trans_le
+      ((Nat.mul_le_mul_right 1024 hq_lt).trans_eq (by
+        rw [Nat.pow_add, Nat.pow_succ]
+        ring))
+  have hlog_m : Nat.log 2 m ≤ Nat.log 2 q + 10 :=
+    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by omega : m ≠ 0) hm_lt_pow)
+  have hell : Dynamic.logLogFactor n_max ≤ Nat.log 2 q + 12 :=
+    (logLogFactor_le_log_log_add_two (four_le_of_whpThreshold_le hth) (by omega)).trans
+      (Nat.add_le_add_right hlog_m 2)
+  have hsq := Nat.mul_log_le_add_sq Nat.one_lt_two 80 q
+  have h80_ell : 80 * Dynamic.logLogFactor n_max ≤ 3 * q :=
+    calc 80 * Dynamic.logLogFactor n_max ≤ 80 * (Nat.log 2 q + 12) := Nat.mul_le_mul_left 80 hell
+      _ = 80 * Nat.log 2 q + 960 := by ring
+      _ ≤ (q + 80 ^ 2) + 960 := Nat.add_le_add_right hsq 960
+      _ ≤ 3 * q := by omega
+  have h25600 : 160 * (160 * Dynamic.logLogFactor n_max) ≤ m :=
+    calc 160 * (160 * Dynamic.logLogFactor n_max) = 320 * (80 * Dynamic.logLogFactor n_max) := by
+          ring
+      _ ≤ 320 * (3 * q) := Nat.mul_le_mul_left 320 h80_ell
+      _ = 960 * q := by ring
+      _ ≤ 1024 * q := Nat.mul_le_mul_right q (by decide)
+      _ ≤ m := Nat.mul_div_le m 1024
+  have ht160 : 160 ≤ tMinWhp n_max :=
+    ((Nat.le_div_iff_mul_le (Nat.mul_pos (by decide) (Dynamic.one_le_logLogFactor n_max))).mpr
+      h25600).trans (le_max_right 2 _)
+  have hns_div : 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1) ≤ (slabScale n_max) ^ 12 / 4 :=
+    calc 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1)
+        ≤ 32 * (slabScale n_max) ^ 12 / 128 := Nat.div_le_div_left (by omega) (by decide)
+      _ = 32 * (slabScale n_max) ^ 12 / (32 * 4) := rfl
+      _ = (slabScale n_max) ^ 12 / 4 := Nat.mul_div_mul_left _ 4 (by decide)
+  have h4096 : 4096 ≤ (slabScale n_max) ^ 12 :=
+    (by decide : 4096 ≤ 2 ^ 12).trans (Nat.pow_le_pow_left (two_le_slabScale n_max) 12)
+  have h3ns : 3 * nSliceWhp n_max ≤ (slabScale n_max) ^ 12 := by
+    dsimp only [nSliceWhp]
+    omega
+  calc totalBTreeNodesWhp n_max
+      = numBucketsWhp n_max * (3 * nSliceWhp n_max) := by
+          unfold totalBTreeNodesWhp
+          ring
+    _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ h3ns
+    _ ≤ n_max := numBucketsWhp_mul_scale_pow12_le hth
+
 /-- Combined word space of the bucket and fingerprint double-tabulation tables is at most
 `(4 * n_max + w - 1) / w + 13` when `whpThreshold c ≤ n_max`. -/
 theorem hash_tables_space_le {c w n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
@@ -1240,6 +1315,10 @@ theorem le_two_pow_w0Whp (U : ℕ) : U ≤ 2 ^ w0Whp U := by
   · exact (hU1.trans_lt (Nat.one_lt_two_pow (w0Whp_pos U).ne')).le
   · calc U ≤ 2 ^ Nat.clog 2 U := Nat.le_pow_clog Nat.one_lt_two U
       _ ≤ 2 ^ w0Whp U := Nat.pow_le_pow_right (by decide) (le_max_right 1 _)
+
+/-- Stage-1 input bit-width `w0Whp U` fits in `w` bits whenever `0 < w` and `U ≤ 2 ^ w`. -/
+theorem w0Whp_le_w {U w : ℕ} (hw : 0 < w) (hU : U ≤ 2 ^ w) : w0Whp U ≤ w :=
+  max_le hw (Nat.clog_le_of_le_pow hU)
 
 /-- `dTabWhp c` is strictly positive. -/
 theorem dTabWhp_pos (c : ℕ) : 0 < dTabWhp c := by

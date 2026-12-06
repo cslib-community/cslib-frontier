@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Encoded additive Reed–Solomon path sampling
@@ -262,5 +264,61 @@ theorem length_basis_le_of_mem_support_sampleReedSolomonEncodedPath
     path.basis.length ≤ 6 :=
   (sampleReedSolomonEncodedPath_spec (input := encBool) (.const width) (.const table)
     (.const parent)).2 false path h
+
+private theorem eval_iterate_advance_of_ge (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) {rounds : ℕ} (hrounds : Nat.clog 2 (parent.length - 5) ≤ rounds) :
+    ProbComp.eval (OracleComp.iterate rounds (ReedSolomonEncodedPath.advance width table)
+      ⟨[], parent⟩) = ProbComp.eval (sampleReedSolomonEncodedPath width table parent) := by
+  obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_le hrounds
+  rw [OracleComp.iterate_add, ProbComp.eval_bind]
+  change (ProbComp.eval (sampleReedSolomonEncodedPath width table parent)).bind _ = _
+  refine (Probability.PMF.bind_congr_on_support _ _ _ ?_).trans (PMF.bind_pure _)
+  intro path hpath
+  have hterminal := length_basis_le_of_mem_support_sampleReedSolomonEncodedPath hpath
+  rw [OracleComp.iterate_eq_pure, ProbComp.eval_pure]
+  simp only [ReedSolomonEncodedPath.advance, ite_eq_right (Nat.not_lt.mpr hterminal)]
+
+/-- At a nonterminal node, the verifier's clocked traversal has the law of one sampled
+descent followed by a fresh traversal from the child. The first frame precedes the
+child's frames. The equation holds for arbitrary words and multiplication tables. -/
+theorem eval_sampleReedSolomonEncodedPath_of_large (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (hlarge : 6 < parent.length) :
+    ProbComp.eval (sampleReedSolomonEncodedPath width table parent) =
+      (ProbComp.eval (sampleReedSolomonPathStep width table parent)).bind fun step =>
+        (ProbComp.eval (sampleReedSolomonEncodedPath width table step.child)).map
+          fun child => ⟨step.frame :: child.frames, child.basis⟩ := by
+  let advance := ReedSolomonEncodedPath.advance width table
+  let rounds := Nat.clog 2 (parent.length - 5)
+  have hpos : 0 < rounds := Nat.clog_pos (by decide) (by omega)
+  have hrounds : rounds - 1 + 1 = rounds := by omega
+  change ProbComp.eval (OracleComp.iterate rounds advance ⟨[], parent⟩) = _
+  rw [← hrounds, OracleComp.iterate_succ_bind]
+  have hfirst : advance ⟨[], parent⟩ =
+      (fun step : ReedSolomonPathStep => ⟨[step.frame], step.child⟩) <$>
+        sampleReedSolomonPathStep width table parent := by
+    simp only [advance, ReedSolomonEncodedPath.advance, hlarge, ite_true]
+    rfl
+  rw [hfirst, bind_map_left, ProbComp.eval_bind]
+  apply Probability.PMF.bind_congr_on_support
+  intro step hstep
+  have hchild : step.child.length ≤ parent.length / 2 + 3 := by
+    obtain ⟨row, mask, rfl⟩ := mem_support_sampleReedSolomonPathStep hstep
+    rw [length_reedSolomonPathStep_child]
+    split <;> omega
+  have hremaining : Nat.clog 2 (step.child.length - 5) ≤ rounds - 1 :=
+    Nat.le_sub_one_of_lt (AdditiveReedSolomonPath.child_clog_lt hlarge hchild)
+  let prepend (path : ReedSolomonEncodedPath) : ReedSolomonEncodedPath :=
+    ⟨step.frame :: path.frames, path.basis⟩
+  have hprepend (path : ReedSolomonEncodedPath) : advance (prepend path) =
+      prepend <$> advance path := by
+    simp only [advance, prepend, ReedSolomonEncodedPath.advance]
+    split
+    · rw [Functor.map_map]
+      rfl
+    · simp only [map_pure]
+  have hiter := OracleComp.iterate_map (rounds - 1) advance advance prepend hprepend
+    (⟨[], step.child⟩ : ReedSolomonEncodedPath)
+  change ProbComp.eval (OracleComp.iterate (rounds - 1) advance (prepend ⟨[], step.child⟩)) = _
+  rw [hiter, ProbComp.eval_map, eval_iterate_advance_of_ge width table step.child hremaining]
 
 end Cslib.PCP
