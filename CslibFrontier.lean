@@ -10315,6 +10315,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeOccurrences
 public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
 public import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.EvalSpace
 public import CslibFrontier.Algorithms.LatticeReduction.RationalGramSchmidt
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 public import CslibFrontier.GameTheory.Congestion.AtomicSplittable
