@@ -3908,6 +3908,7 @@ public import CslibFrontier.Tactic.CommuteLeft
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionalityConcrete
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Vnoc
+public import CslibFrontier.Foundations.Analysis.ODE.DescriptorTransferFunction
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestSegments
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
@@ -10612,6 +10613,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.MagicSquare
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Edwards
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search
+public import CslibFrontier.Languages.Electrical.PencilTransferFunction
 public import CslibFrontier.Crypto.Computational.BBSPlusSig
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut
