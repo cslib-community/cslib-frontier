@@ -25,26 +25,24 @@ permutation-inversion lower bound
 (`CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInversion`, [Ambainis2002],
 Section 6.2, Theorem 7) over `π : Equiv.Perm ι` accessed through black-box value queries:
 
-1. **Balanced-subpartition distinguishing bound (`sq_sub_avgMeasureProb_permInv_le_of_isometry`,
-   `sq_sub_avgMeasureProb_permInv_le`):** For any disjoint equal-size nonempty sets
-   `I₀, I₁ : Finset ι`, any target `target : ι`, any event `S`, and any `T`-query value-query
-   algorithm (or unit-state family embedded into one by a linear isometry), the difference between
-   the average acceptance probability conditioned on `π.symm target ∈ I₀` and that conditioned on
-   `π.symm target ∈ I₁` obeys
-   `(avgAcc₀ - avgAcc₁) ^ 2 ≤ 4 * T / √(#I₀)`.
+1. **Balanced-subpartition distinguishing bound (`sq_sub_avgMeasureProb_permInv_le`):** For any
+   disjoint equal-size nonempty sets `I₀, I₁ : Finset ι`, any target `target : ι`, any event `S`,
+   and any `T`-query value-query algorithm, the difference between the average acceptance
+   probability conditioned on `π.symm target ∈ I₀` and that conditioned on `π.symm target ∈ I₁`
+   obeys `(avgAcc₀ - avgAcc₁) ^ 2 ≤ 4 * T / √(#I₀)`.
    The proof applies the weighted progress bound `valueWeightedProgress_zero_sub_le` directly to
    Ambainis's transposition relation `permInvPermRel I₀ I₁ target` without passing to a worst-case
    pair, bounds each pair's acceptance gap via `norm_inner_sq_add_sq_measureProb_sub_le_one`, and
    aggregates over the `#I₀`-regular bipartite relation by Cauchy–Schwarz.
-2. **Balanced-partition decision bound (`avgCorrect_permInv_bound_of_isometry`,
-   `avgCorrect_permInv_bound`):** When `I₀ ∪ I₁ = Finset.univ` (`Disjoint I₀ I₁`, `#I₀ = #I₁`),
-   the uniform average probability `avgCorr` of correctly predicting whether `π.symm target ∈ I₀`
-   obeys `(2 * avgCorr - 1) ^ 2 ≤ 4 * T / √(#I₀)`.
-3. **Average-case full inversion (`avgSucc_permInversion_bound_of_isometry`,
-   `avgSucc_permInversion_bound`, `avgSucc_permInversion_measureOut_bound`):** Averaging a disjoint
-   pair of subsets of size `⌊|ι| / 2⌋` over all relabelings `τ : Equiv.Perm ι` yields, for every
-   finite type `ι` (of even or odd cardinality) and any classical readout `out` whose uniform
-   average inversion probability `avgSucc` over `π : Equiv.Perm ι` satisfies `1 / 2 ≤ avgSucc`,
+2. **Balanced-partition decision bound (`avgCorrect_permInv_bound`):** When
+   `I₀ ∪ I₁ = Finset.univ` (`Disjoint I₀ I₁`, `#I₀ = #I₁`), the uniform average probability
+   `avgCorr` of correctly predicting whether `π.symm target ∈ I₀` obeys
+   `(2 * avgCorr - 1) ^ 2 ≤ 4 * T / √(#I₀)`.
+3. **Average-case full inversion (`avgSucc_permInversion_bound`,
+   `avgSucc_permInversion_measureOut_bound`):** Averaging a disjoint pair of subsets of size
+   `⌊|ι| / 2⌋` over all relabelings `τ : Equiv.Perm ι` yields, for every finite type `ι` (of even
+   or odd cardinality) and any classical readout `out` whose uniform average inversion probability
+   `avgSucc` over `π : Equiv.Perm ι` satisfies `1 / 2 ≤ avgSucc`,
    `(2 * avgSucc - 1) ^ 2 * √⌊|ι| / 2⌋ ≤ 4 * T`
    (sharp at `|ι| = 1` with `avgSucc = 1, T = 0` and at `|ι| = 2` with `avgSucc = 1 / 2, T = 0`).
    At average success `avgSucc ≥ 2 / 3`, this gives `|ι| / 2 ≤ 1296 * T ^ 2` for all `ι` and
@@ -54,12 +52,9 @@ Section 6.2, Theorem 7) over `π : Equiv.Perm ι` accessed through black-box val
 
 ## Main results
 
-* `Cslib.Quantum.sq_sub_avgMeasureProb_permInv_le_of_isometry`,
-  `Cslib.Quantum.sq_sub_avgMeasureProb_permInv_le`.
-* `Cslib.Quantum.avgCorrect_permInv_bound_of_isometry`,
-  `Cslib.Quantum.avgCorrect_permInv_bound`.
-* `Cslib.Quantum.avgSucc_permInversion_bound_of_isometry`,
-  `Cslib.Quantum.avgSucc_permInversion_bound`,
+* `Cslib.Quantum.sq_sub_avgMeasureProb_permInv_le`.
+* `Cslib.Quantum.avgCorrect_permInv_bound`.
+* `Cslib.Quantum.avgSucc_permInversion_bound`,
   `Cslib.Quantum.avgSucc_permInversion_measureOut_bound`.
 * `Cslib.Quantum.avgPermInversion_div_two_lower_bound`,
   `Cslib.Quantum.avgPermInversion_lower_bound`,
@@ -80,11 +75,6 @@ open Finset
 /-! ### Combinatorial fiber counts for `permInvLeft`, `permInvRight`, and `permInvPermRel` -/
 
 section Combinatorics
-
-private theorem symm_mul_swap_right {ι : Type*} [DecidableEq ι]
-    (π : Equiv.Perm ι) (j target : ι) :
-    (π * Equiv.swap (π.symm target) j).symm target = j := by
-  rw [Equiv.symm_apply_eq, Equiv.Perm.mul_apply, Equiv.swap_apply_right, Equiv.apply_symm_apply]
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -139,7 +129,7 @@ private theorem card_permInvPermRel_eq (I₀ I₁ : Finset ι) (target : ι) :
           #(I₁.image fun j => (π, π * Equiv.swap (π.symm target) j))
         = ∑ _π ∈ permInvLeft I₀ target, #I₁ :=
           sum_congr rfl fun π _ => card_image_of_injective _ fun j₁ j₂ hj => by
-            simpa only [symm_mul_swap_right] using
+            simpa only [symm_mul_swap_self] using
               congrArg (fun τ : Equiv.Perm ι => τ.symm target) (Prod.mk.inj hj).2
       _ = #(permInvLeft I₀ target) * #I₁ := by simp [smul_eq_mul]
   · intro π₁ _ π₂ _ hne
@@ -152,100 +142,79 @@ end Combinatorics
 
 /-! ### Average progress drop and balanced-subpartition lower bounds -/
 
-/-- Row-sum bound for inverse-degree adversary weights on any relation `R`. -/
-private theorem sum_invDeg_weight_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (R : Finset ((ι → ι) × (ι → ι))) (c : ℝ) (hc : 0 ≤ c)
-    (sel : ((ι → ι) × (ι → ι)) → (ι → ι)) (x : ι → ι) (i : ι) :
-    ∑ p ∈ R with p.1 i ≠ p.2 i ∧ sel p = x,
-      c / (#{q ∈ R | q.1 i ≠ q.2 i ∧ sel q = sel p} : ℝ) ≤ c := by
-  set F := {p ∈ R | p.1 i ≠ p.2 i ∧ sel p = x}
-  have hconst : ∀ p ∈ F,
-      c / (#{q ∈ R | q.1 i ≠ q.2 i ∧ sel q = sel p} : ℝ) = c / (#F : ℝ) := fun p hp => by
-    simp only [(mem_filter.mp hp).2.2, F]
-  rw [sum_congr rfl hconst, sum_const, nsmul_eq_mul]
-  by_cases hF : #F = 0
-  · simp [hF, hc]
-  · exact (mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr hF)).le
-
 /-- Pairwise product bound for the inverse-degree adversary weights on `permInvPermRel`. -/
 private theorem one_le_mul_invDeg_weight_permInv {ι : Type*} [Fintype ι] [DecidableEq ι]
     {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hcard : #I₀ = #I₁) (hne₀ : I₀.Nonempty)
     (target : ι) :
-    let emb : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι → ι) × (ι → ι)) :=
-      ⟨fun p => (⇑p.1, ⇑p.2), fun _ _ h =>
-        Prod.ext (DFunLike.coe_injective (Prod.mk.inj h).1)
-          (DFunLike.coe_injective (Prod.mk.inj h).2)⟩
-    let R := (permInvPermRel I₀ I₁ target).map emb
+    let R := (permInvPermRel I₀ I₁ target).map (permPairEmb ι)
     ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i →
       (1 : ℝ) ^ 2 ≤
         (√(#I₀ : ℝ) / (#{q ∈ R | q.1 i ≠ q.2 i ∧ q.1 = p.1} : ℝ)) *
         (√(#I₀ : ℝ) / (#{q ∈ R | q.1 i ≠ q.2 i ∧ q.2 = p.2} : ℝ)) := by
-  intro emb R p hp i hi
-  have hemb : ∀ q, emb q = (⇑q.1, ⇑q.2) := fun _ => rfl
+  intro R p hp i hi
   have hm_pos : (0 : ℝ) < #I₀ := Nat.cast_pos.mpr (Finset.card_pos.mpr hne₀)
   obtain ⟨q, hq, rfl⟩ := mem_map.mp hp
-  have hp₁ : (0 : ℝ) < #{r ∈ R | r.1 i ≠ r.2 i ∧ r.1 = (emb q).1} :=
+  have hp₁ : (0 : ℝ) < #{r ∈ R | r.1 i ≠ r.2 i ∧ r.1 = (permPairEmb ι q).1} :=
     Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨_, mem_filter.mpr ⟨hp, hi, rfl⟩⟩)
-  have hp₂ : (0 : ℝ) < #{r ∈ R | r.1 i ≠ r.2 i ∧ r.2 = (emb q).2} :=
+  have hp₂ : (0 : ℝ) < #{r ∈ R | r.1 i ≠ r.2 i ∧ r.2 = (permPairEmb ι q).2} :=
     Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨_, mem_filter.mpr ⟨hp, hi, rfl⟩⟩)
-  have hmul : #{r ∈ R | r.1 i ≠ r.2 i ∧ r.1 = (emb q).1} *
-      #{r ∈ R | r.1 i ≠ r.2 i ∧ r.2 = (emb q).2} ≤ #I₀ := by
+  have hmul : #{r ∈ R | r.1 i ≠ r.2 i ∧ r.1 = (permPairEmb ι q).1} *
+      #{r ∈ R | r.1 i ≠ r.2 i ∧ r.2 = (permPairEmb ι q).2} ≤ #I₀ := by
     refine (le_of_eq ?_).trans
-      ((card_permInvPermRel_diff_mul_le hdisj hq hi).trans (by rw [← hcard, max_self]))
+      ((card_permInvPermRel_diff_mul_le hdisj hq (by simpa only [permPairEmb_apply] using hi)).trans
+        (by rw [← hcard, max_self]))
     congr 1 <;>
       · simp only [R, filter_map, card_map]
-        exact congrArg card (filter_congr fun _ _ => by simp [hemb, DFunLike.coe_fn_eq])
+        exact congrArg card (filter_congr fun _ _ => by simp [DFunLike.coe_fn_eq])
   simp only [one_pow, div_mul_div_comm, Real.mul_self_sqrt hm_pos.le]
   exact (one_le_div (mul_pos hp₁ hp₂)).mpr (by exact_mod_cast hmul)
 
 /-- Weighted adversary progress bound summed over `permInvPermRel I₀ I₁ target` (`#I₀ = #I₁`). -/
-private theorem sum_one_sub_norm_inner_permInvPermRel_le {ι V W Ω : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype Ω]
+private theorem sum_one_sub_norm_inner_permInvPermRel_le {ι V W : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    (E : EuclideanSpace ℂ Ω →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : EuclideanSpace ℂ Ω} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (final : Equiv.Perm ι → EuclideanSpace ℂ Ω)
-    (hrun : ∀ π : Equiv.Perm ι, runValue step U (E ψ₀) ⇑π T = E (final π))
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hcard : #I₀ = #I₁) (hne₀ : I₀.Nonempty)
     (target : ι) :
-    ∑ p ∈ permInvPermRel I₀ I₁ target, (1 - ‖inner ℂ (final p.1) (final p.2)‖) ≤
+    ∑ p ∈ permInvPermRel I₀ I₁ target,
+      (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) ≤
       2 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by
-  have hEψ₀ : ‖E ψ₀‖ = 1 := by rw [E.norm_map, hψ₀]
-  let emb : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι → ι) × (ι → ι)) :=
-    ⟨fun p => (⇑p.1, ⇑p.2), fun _ _ h =>
-      Prod.ext (DFunLike.coe_injective (Prod.mk.inj h).1)
-        (DFunLike.coe_injective (Prod.mk.inj h).2)⟩
   let Rperm := permInvPermRel I₀ I₁ target
-  let R := Rperm.map emb
+  let R := Rperm.map (permPairEmb ι)
   let wt (sel : ((ι → ι) × (ι → ι)) → (ι → ι)) (p : (ι → ι) × (ι → ι)) (i : ι) : ℝ :=
     √(#I₀ : ℝ) / (#{q ∈ R | q.1 i ≠ q.2 i ∧ sel q = sel p} : ℝ)
-  have htel := valueWeightedProgress_zero_sub_le step U hEψ₀ R (fun _ => 1)
+  have htel := valueWeightedProgress_zero_sub_le step U hψ₀ R (fun _ => 1)
     (wt Prod.fst) (wt Prod.snd) (fun _ => √(#I₀ : ℝ)) (fun _ => √(#I₀ : ℝ))
     (fun _ _ => zero_le_one) (fun _ _ _ _ => by positivity) (fun _ _ _ _ => by positivity)
     (one_le_mul_invDeg_weight_permInv hdisj hcard hne₀ target)
-    (fun x _ i => sum_invDeg_weight_le R _ (Real.sqrt_nonneg _) Prod.fst x i)
-    (fun y _ i => sum_invDeg_weight_le R _ (Real.sqrt_nonneg _) Prod.snd y i) T
-  rw [valueWeightedProgress_zero step U hEψ₀ R (fun _ => 1)] at htel
+    (fun _ _ _ =>
+      sum_le_of_eq_div_card (Real.sqrt_nonneg _) fun _ hp => (mem_filter.mp hp).2.2 ▸ rfl)
+    (fun _ _ _ =>
+      sum_le_of_eq_div_card (Real.sqrt_nonneg _) fun _ hp => (mem_filter.mp hp).2.2 ▸ rfl)
+    T
+  rw [valueWeightedProgress_zero step U hψ₀ R (fun _ => 1)] at htel
   have hfst : #(R.image Prod.fst) ≤ #(permInvLeft I₀ target) :=
     (card_le_card (t := (permInvLeft I₀ target).image fun π : Equiv.Perm ι => (⇑π : ι → ι))
       fun _ hx => by
         obtain ⟨_, hp, rfl⟩ := mem_image.mp hx
         obtain ⟨q, hq, rfl⟩ := mem_map.mp hp
-        exact mem_image.mpr ⟨q.1, mem_filter.mpr ⟨mem_univ _, (mem_permInvPermRel.mp hq).1⟩, rfl⟩
+        exact mem_image.mpr
+          ⟨q.1, mem_filter.mpr ⟨mem_univ _, (mem_permInvPermRel.mp hq).1⟩, by simp⟩
     ).trans card_image_le
   have hsnd : #(R.image Prod.snd) ≤ #(permInvLeft I₀ target) :=
     ((card_le_card (t := (permInvRight I₁ target).image fun σ : Equiv.Perm ι => (⇑σ : ι → ι))
       fun _ hy => by
         obtain ⟨_, hp, rfl⟩ := mem_image.mp hy
         obtain ⟨q, hq, rfl⟩ := mem_map.mp hp
-        exact mem_image.mpr ⟨q.2, mem_filter.mpr ⟨mem_univ _, (mem_permInvPermRel.mp hq).2.1⟩, rfl⟩
+        exact mem_image.mpr
+          ⟨q.2, mem_filter.mpr ⟨mem_univ _, (mem_permInvPermRel.mp hq).2.1⟩, by simp⟩
     ).trans card_image_le).trans_eq (card_permInvLeft_congr hcard.symm target target)
-  have hemb : ∀ q, emb q = (⇑q.1, ⇑q.2) := fun _ => rfl
-  have hlhs : ∑ p ∈ Rperm, (1 - ‖inner ℂ (final p.1) (final p.2)‖) =
-      (∑ _p ∈ R, (1 : ℝ)) - valueWeightedProgress step U (E ψ₀) R (fun _ => 1) T := by
+  have hlhs : ∑ p ∈ Rperm,
+      (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) =
+      (∑ _p ∈ R, (1 : ℝ)) - valueWeightedProgress step U ψ₀ R (fun _ => 1) T := by
     rw [valueWeightedProgress, sum_sub_distrib, sum_map, sum_map]
-    simp only [hemb, one_mul, hrun, LinearIsometry.inner_map_map]
+    simp only [permPairEmb_apply, one_mul]
   rw [hlhs]
   refine htel.trans ?_
   simp only [sum_const, nsmul_eq_mul, ← add_mul, ← mul_assoc]
@@ -268,8 +237,8 @@ private theorem sum_fst_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq
   refine sum_congr rfl fun π hπ => ?_
   obtain ⟨j₀, hj₀⟩ := hne₁
   have hp₀ : (π, π * Equiv.swap (π.symm target) j₀) ∈ Rperm :=
-    mem_permInvPermRel.mpr ⟨(mem_filter.mp hπ).2, by rwa [symm_mul_swap_right],
-      by rw [symm_mul_swap_right]⟩
+    mem_permInvPermRel.mpr ⟨(mem_filter.mp hπ).2, by rwa [symm_mul_swap_self],
+      by rw [symm_mul_swap_self]⟩
   have hcf : #{p ∈ Rperm | p.1 = π} = #I₁ := card_permInvPermRel_fst hp₀
   calc ∑ x ∈ Rperm with x.1 = π, acc x.1
       = ∑ _x ∈ Rperm with _x.1 = π, acc π := sum_congr rfl fun _ hx => by
@@ -295,30 +264,27 @@ private theorem sum_sub_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq
     exact hswap
   rw [sum_sub_distrib, h₁, h₂, mul_sub]
 
-/-- **Average-case quantum query lower bound for balanced permutation-inversion subpartitions
-(isometry-lifted form):** for any state family `final` isometrically embedded into a `T`-query
-value-query algorithm and any disjoint equal-size nonempty sets `I₀, I₁ : Finset ι`, the squared
-gap between the average acceptance probabilities on `permInvLeft I₀ target` and
-`permInvRight I₁ target` is at most `4 * T / √(#I₀)`. -/
-theorem sq_sub_avgMeasureProb_permInv_le_of_isometry {ι V W Ω : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype Ω]
+/-- **Average-case quantum query lower bound for balanced permutation-inversion subpartitions:**
+for any `T`-query value-query algorithm and any disjoint equal-size nonempty sets
+`I₀, I₁ : Finset ι`, the squared gap between the average acceptance probabilities on
+`permInvLeft I₀ target` and `permInvRight I₁ target` is at most `4 * T / √(#I₀)`. -/
+theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    (E : EuclideanSpace ℂ Ω →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : EuclideanSpace ℂ Ω} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (final : Equiv.Perm ι → EuclideanSpace ℂ Ω)
-    (hrun : ∀ π : Equiv.Perm ι, runValue step U (E ψ₀) ⇑π T = E (final π))
-    (S : Finset Ω)
+    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
+    (S : Finset (ι × V × W))
     {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hcard : #I₀ = #I₁) (hne₀ : I₀.Nonempty)
     (target : ι) :
-    ((∑ π ∈ permInvLeft I₀ target, measureProb (final π) S) / (#(permInvLeft I₀ target) : ℝ) -
-      (∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) /
+    ((∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
+        (#(permInvLeft I₀ target) : ℝ) -
+      (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
         (#(permInvRight I₁ target) : ℝ)) ^ 2 ≤
       4 * (T : ℝ) / √(#I₀ : ℝ) := by
-  have hfinal_norm : ∀ π, ‖final π‖ = 1 := fun π => by
-    rw [← E.norm_map, ← hrun π, norm_runValue, E.norm_map, hψ₀]
+  have hfinal_norm : ∀ π : Equiv.Perm ι, ‖runValue step U ψ₀ ⇑π T‖ = 1 := fun _ => by
+    rw [norm_runValue, hψ₀]
   let Rperm := permInvPermRel I₀ I₁ target
-  let acc (π : Equiv.Perm ι) : ℝ := measureProb (final π) S
+  let acc (π : Equiv.Perm ι) : ℝ := measureProb (runValue step U ψ₀ ⇑π T) S
   have hm_pos : (0 : ℝ) < #I₀ := Nat.cast_pos.mpr (Finset.card_pos.mpr hne₀)
   have hsqrt_pos : 0 < √(#I₀ : ℝ) := Real.sqrt_pos.mpr hm_pos
   have hL_eq : #(permInvLeft I₀ target) = #(permInvRight I₁ target) :=
@@ -337,15 +303,21 @@ theorem sq_sub_avgMeasureProb_permInv_le_of_isometry {ι V W Ω : Type*}
   have hsq : ∑ p ∈ Rperm, (acc p.1 - acc p.2) ^ 2 ≤
       4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by
     have hstep : ∀ p ∈ Rperm,
-        (acc p.1 - acc p.2) ^ 2 ≤ 2 * (1 - ‖inner ℂ (final p.1) (final p.2)‖) := fun p _ => by
-      have hov := norm_inner_sq_add_sq_measureProb_sub_le_one
-        (hfinal_norm p.1) (hfinal_norm p.2) S
-      nlinarith [sq_nonneg (1 - ‖inner ℂ (final p.1) (final p.2)‖)]
-    have hdrop := sum_one_sub_norm_inner_permInvPermRel_le step U E hψ₀ T final hrun
-      hdisj hcard hne₀ target
+        (acc p.1 - acc p.2) ^ 2 ≤
+          2 * (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) :=
+      fun p _ => by
+        have hov := norm_inner_sq_add_sq_measureProb_sub_le_one
+          (hfinal_norm p.1) (hfinal_norm p.2) S
+        nlinarith [sq_nonneg
+          (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖)]
+    have hdrop := sum_one_sub_norm_inner_permInvPermRel_le step U hψ₀ T hdisj hcard hne₀ target
     calc ∑ p ∈ Rperm, (acc p.1 - acc p.2) ^ 2
-        ≤ ∑ p ∈ Rperm, 2 * (1 - ‖inner ℂ (final p.1) (final p.2)‖) := sum_le_sum hstep
-      _ = 2 * ∑ p ∈ Rperm, (1 - ‖inner ℂ (final p.1) (final p.2)‖) := by rw [mul_sum]
+        ≤ ∑ p ∈ Rperm,
+            2 * (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) :=
+          sum_le_sum hstep
+      _ = 2 * ∑ p ∈ Rperm,
+            (1 - ‖inner ℂ (runValue step U ψ₀ ⇑p.1 T) (runValue step U ψ₀ ⇑p.2 T)‖) := by
+          rw [mul_sum]
       _ ≤ 4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by linarith
   have hcs : ((#Rperm : ℝ) * gap) ^ 2 ≤
       (#Rperm : ℝ) * (4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ)) := by
@@ -361,44 +333,24 @@ theorem sq_sub_avgMeasureProb_permInv_le_of_isometry {ι V W Ω : Type*}
   have hsq_sqrt : √(#I₀ : ℝ) * √(#I₀ : ℝ) = (#I₀ : ℝ) := Real.mul_self_sqrt hm_pos.le
   linear_combination 4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * hsq_sqrt
 
-/-- **Average-case quantum query lower bound for balanced permutation-inversion subpartitions.** -/
-theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
+/-! ### Balanced-partition average-case decision lower bounds -/
+
+/-- **Average-case quantum query lower bound for a balanced permutation-inversion partition:**
+for any balanced partition `I₀, I₁` of `ι` (`Disjoint I₀ I₁`, `I₀ ∪ I₁ = univ`, `#I₀ = #I₁`),
+the uniform average probability `avgCorr` over `π : Equiv.Perm ι` of correctly deciding whether
+`π.symm target ∈ I₀` obeys `(2 * avgCorr - 1) ^ 2 ≤ 4 * T / √(#I₀)`. -/
+theorem avgCorrect_permInv_bound {ι V W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
     {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (S : Finset (ι × V × W))
-    {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hcard : #I₀ = #I₁) (hne₀ : I₀.Nonempty)
-    (target : ι) :
-    ((∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
-        (#(permInvLeft I₀ target) : ℝ) -
-      (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
-        (#(permInvRight I₁ target) : ℝ)) ^ 2 ≤
-      4 * (T : ℝ) / √(#I₀ : ℝ) :=
-  sq_sub_avgMeasureProb_permInv_le_of_isometry step U LinearIsometry.id hψ₀ T
-    (fun π => runValue step U ψ₀ ⇑π T) (fun _ => rfl) S hdisj hcard hne₀ target
-
-/-! ### Balanced-partition average-case decision lower bounds -/
-
-/-- **Average-case quantum query lower bound for a balanced partition (isometry-lifted form):**
-for any balanced partition `I₀, I₁` of `ι` (`Disjoint I₀ I₁`, `I₀ ∪ I₁ = univ`, `#I₀ = #I₁`),
-the uniform average probability `avgCorr` over `π : Equiv.Perm ι` of correctly deciding whether
-`π.symm target ∈ I₀` obeys `(2 * avgCorr - 1) ^ 2 ≤ 4 * T / √(#I₀)`. -/
-theorem avgCorrect_permInv_bound_of_isometry {ι V W Ω : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype Ω]
-    (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    (E : EuclideanSpace ℂ Ω →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : EuclideanSpace ℂ Ω} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (final : Equiv.Perm ι → EuclideanSpace ℂ Ω)
-    (hrun : ∀ π : Equiv.Perm ι, runValue step U (E ψ₀) ⇑π T = E (final π))
-    (S : Finset Ω)
     {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hunion : I₀ ∪ I₁ = univ)
     (hcard : #I₀ = #I₁) (target : ι) :
     let avgCorr : ℝ :=
       (∑ π : Equiv.Perm ι,
-        if π.symm target ∈ I₀ then measureProb (final π) S
-        else 1 - measureProb (final π) S) / (Fintype.card (Equiv.Perm ι) : ℝ)
+        if π.symm target ∈ I₀ then measureProb (runValue step U ψ₀ ⇑π T) S
+        else 1 - measureProb (runValue step U ψ₀ ⇑π T) S) / (Fintype.card (Equiv.Perm ι) : ℝ)
     (2 * avgCorr - 1) ^ 2 ≤ 4 * (T : ℝ) / √(#I₀ : ℝ) := by
   intro avgCorr
   have hne₀ : I₀.Nonempty := by
@@ -419,50 +371,29 @@ theorem avgCorrect_permInv_bound_of_isometry {ι V W Ω : Type*}
     have h := card_union_of_disjoint hdisjP
     rw [hunionP, card_univ, hL_eq] at h
     omega
-  have hsum : ∑ π : Equiv.Perm ι,
-      (if π.symm target ∈ I₀ then measureProb (final π) S else 1 - measureProb (final π) S) =
-      (∑ π ∈ permInvLeft I₀ target, measureProb (final π) S) +
-        ((#(permInvLeft I₀ target) : ℝ) -
-          ∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) := by
+  let acc (π : Equiv.Perm ι) : ℝ := measureProb (runValue step U ψ₀ ⇑π T) S
+  have hsum : ∑ π : Equiv.Perm ι, (if π.symm target ∈ I₀ then acc π else 1 - acc π) =
+      (∑ π ∈ permInvLeft I₀ target, acc π) +
+        ((#(permInvLeft I₀ target) : ℝ) - ∑ σ ∈ permInvRight I₁ target, acc σ) := by
     rw [← hunionP, sum_union hdisjP]
     congr 1
     · exact sum_congr rfl fun π hπ => by simp [(mem_filter.mp hπ).2]
-    · calc ∑ σ ∈ permInvRight I₁ target,
-            (if σ.symm target ∈ I₀ then measureProb (final σ) S else 1 - measureProb (final σ) S)
-          = ∑ σ ∈ permInvRight I₁ target, (1 - measureProb (final σ) S) :=
+    · calc ∑ σ ∈ permInvRight I₁ target, (if σ.symm target ∈ I₀ then acc σ else 1 - acc σ)
+          = ∑ σ ∈ permInvRight I₁ target, (1 - acc σ) :=
             sum_congr rfl fun σ hσ => by
               simp [show σ.symm target ∉ I₀ from fun h =>
                 disjoint_left.mp hdisj h (mem_filter.mp hσ).2]
-        _ = (#(permInvLeft I₀ target) : ℝ) -
-              ∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S := by
+        _ = (#(permInvLeft I₀ target) : ℝ) - ∑ σ ∈ permInvRight I₁ target, acc σ := by
             rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one, hL_eq]
   have heq : 2 * avgCorr - 1 =
-      (∑ π ∈ permInvLeft I₀ target, measureProb (final π) S) / (#(permInvLeft I₀ target) : ℝ) -
-      (∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) /
-        (#(permInvRight I₁ target) : ℝ) := by
-    simp only [avgCorr, hsum, htot, ← hL_eq, Nat.cast_mul, Nat.cast_ofNat]
+      (∑ π ∈ permInvLeft I₀ target, acc π) / (#(permInvLeft I₀ target) : ℝ) -
+      (∑ σ ∈ permInvRight I₁ target, acc σ) / (#(permInvRight I₁ target) : ℝ) := by
+    dsimp only [avgCorr]
+    rw [hsum, htot, ← hL_eq, Nat.cast_mul, Nat.cast_ofNat]
     field_simp
     ring
   rw [heq]
-  exact sq_sub_avgMeasureProb_permInv_le_of_isometry step U E hψ₀ T final hrun S
-    hdisj hcard hne₀ target
-
-/-- **Average-case quantum query lower bound for a balanced permutation-inversion partition.** -/
-theorem avgCorrect_permInv_bound {ι V W : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
-    (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (S : Finset (ι × V × W))
-    {I₀ I₁ : Finset ι} (hdisj : Disjoint I₀ I₁) (hunion : I₀ ∪ I₁ = univ)
-    (hcard : #I₀ = #I₁) (target : ι) :
-    let avgCorr : ℝ :=
-      (∑ π : Equiv.Perm ι,
-        if π.symm target ∈ I₀ then measureProb (runValue step U ψ₀ ⇑π T) S
-        else 1 - measureProb (runValue step U ψ₀ ⇑π T) S) / (Fintype.card (Equiv.Perm ι) : ℝ)
-    (2 * avgCorr - 1) ^ 2 ≤ 4 * (T : ℝ) / √(#I₀ : ℝ) :=
-  avgCorrect_permInv_bound_of_isometry step U LinearIsometry.id hψ₀ T
-    (fun π => runValue step U ψ₀ ⇑π T) (fun _ => rfl) S hdisj hunion hcard target
+  exact sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S hdisj hcard hne₀ target
 
 /-! ### Average-case full permutation inversion across all finite types (even or odd `|ι|`) -/
 
@@ -542,80 +473,11 @@ private theorem exists_disjoint_permInv_avg_ge {ι : Type*} [Fintype ι] [Decida
     show #(permInvRight (J₁.map τ.toEmbedding) target) = L from
       card_permInvLeft_congr (by rw [card_map, hJ₁, hJ₀]) target target]
 
-/-- **Average-case quantum query lower bound for inverting a uniformly random permutation
-(isometry-lifted form):** for any finite type `ι`, target `target : ι`, and classical readout
-`out : Ω → ι` whose uniform average success probability `avgSucc` over `π : Equiv.Perm ι` satisfies
-`1 / 2 ≤ avgSucc`, `(2 * avgSucc - 1) ^ 2 * √⌊|ι| / 2⌋ ≤ 4 * T`. -/
-theorem avgSucc_permInversion_bound_of_isometry {ι V W Ω : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype Ω]
-    (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    (E : EuclideanSpace ℂ Ω →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : EuclideanSpace ℂ Ω} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (final : Equiv.Perm ι → EuclideanSpace ℂ Ω)
-    (hrun : ∀ π : Equiv.Perm ι, runValue step U (E ψ₀) ⇑π T = E (final π))
-    (out : Ω → ι) (target : ι)
-    (havg : (1 / 2 : ℝ) ≤
-      (∑ π : Equiv.Perm ι,
-        measureProb (final π) (univ.filter fun x => out x = π.symm target)) /
-        (Fintype.card (Equiv.Perm ι) : ℝ)) :
-    let avgSucc : ℝ :=
-      (∑ π : Equiv.Perm ι,
-        measureProb (final π) (univ.filter fun x => out x = π.symm target)) /
-        (Fintype.card (Equiv.Perm ι) : ℝ)
-    (2 * avgSucc - 1) ^ 2 * √((Fintype.card ι / 2 : ℕ) : ℝ) ≤ 4 * (T : ℝ) := by
-  intro avgSucc
-  classical
-  have hfinal_norm : ∀ π, ‖final π‖ = 1 := fun π => by
-    rw [← E.norm_map, ← hrun π, norm_runValue, E.norm_map, hψ₀]
-  set m : ℕ := Fintype.card ι / 2
-  rcases Nat.eq_zero_or_pos m with hm0 | hm
-  · simp [hm0]
-  let p (π : Equiv.Perm ι) : ℝ :=
-    measureProb (final π) (univ.filter fun x => out x = π.symm target)
-  obtain ⟨I₀, I₁, hdisj, hI₀, hI₁, hge⟩ :=
-    exists_disjoint_permInv_avg_ge hm (Nat.mul_div_le _ 2) target p
-  let S : Finset Ω := univ.filter fun x => out x ∈ I₀
-  have hne₀ : I₀.Nonempty := Finset.card_pos.mp (hI₀ ▸ hm)
-  have hL₀_pos : (0 : ℝ) < #(permInvLeft I₀ target) :=
-    Nat.cast_pos.mpr (card_permInvLeft_pos hne₀ target)
-  have hL₁_pos : (0 : ℝ) < #(permInvRight I₁ target) :=
-    Nat.cast_pos.mpr (card_permInvLeft_pos (Finset.card_pos.mp (hI₁ ▸ hm)) target)
-  have hle₀ : (∑ π ∈ permInvLeft I₀ target, p π) / (#(permInvLeft I₀ target) : ℝ) ≤
-      (∑ π ∈ permInvLeft I₀ target, measureProb (final π) S) /
-        (#(permInvLeft I₀ target) : ℝ) := by
-    refine div_le_div_of_nonneg_right (sum_le_sum fun π hπ => measureProb_mono (final π) ?_)
-      hL₀_pos.le
-    intro x hx
-    exact mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2 ▸ (mem_filter.mp hπ).2⟩
-  have hle₁ : (∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) /
-        (#(permInvRight I₁ target) : ℝ) ≤
-      1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
-    have hpt : ∀ σ ∈ permInvRight I₁ target, measureProb (final σ) S ≤ 1 - p σ := fun σ hσ => by
-      have hd : (univ.filter fun x => out x = σ.symm target) ⊆ Sᶜ := fun _ hx =>
-        mem_compl.mpr fun hS => disjoint_left.mp hdisj
-          (mem_filter.mp hS).2 ((mem_filter.mp hx).2 ▸ (mem_filter.mp hσ).2)
-      have hu : p σ ≤ 1 - measureProb (final σ) S := by
-        refine (measureProb_mono (final σ) hd).trans ?_
-        rw [measureProb_compl, hfinal_norm σ, one_pow]
-      linarith
-    calc (∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) /
-            (#(permInvRight I₁ target) : ℝ)
-        ≤ (∑ σ ∈ permInvRight I₁ target, (1 - p σ)) / (#(permInvRight I₁ target) : ℝ) :=
-          div_le_div_of_nonneg_right (sum_le_sum hpt) hL₁_pos.le
-      _ = 1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
-          rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one, sub_div, div_self hL₁_pos.ne']
-  have hbase := sq_sub_avgMeasureProb_permInv_le_of_isometry step U E hψ₀ T final
-    hrun S hdisj (hI₀.trans hI₁.symm) hne₀ target
-  rw [hI₀, le_div_iff₀ (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hm))] at hbase
-  have hgap : 2 * avgSucc - 1 ≤
-      (∑ π ∈ permInvLeft I₀ target, measureProb (final π) S) / (#(permInvLeft I₀ target) : ℝ) -
-      (∑ σ ∈ permInvRight I₁ target, measureProb (final σ) S) /
-        (#(permInvRight I₁ target) : ℝ) := by linarith
-  exact (mul_le_mul_of_nonneg_right (sq_le_sq' (by linarith) hgap) (Real.sqrt_nonneg _)).trans hbase
-
 /-- **Average-case quantum query lower bound for inverting a uniformly random permutation**
-(original uniform average-case strengthening of [Ambainis2002], Section 6.2, Theorem 7). -/
+(original uniform average-case strengthening of [Ambainis2002], Section 6.2, Theorem 7): for any
+finite type `ι`, target `target : ι`, and classical readout `out : (ι × V × W) → ι` whose uniform
+average success probability `avgSucc` over `π : Equiv.Perm ι` satisfies `1 / 2 ≤ avgSucc`,
+`(2 * avgSucc - 1) ^ 2 * √⌊|ι| / 2⌋ ≤ 4 * T`. -/
 theorem avgSucc_permInversion_bound {ι V W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : ι → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -630,9 +492,58 @@ theorem avgSucc_permInversion_bound {ι V W : Type*}
       (∑ π : Equiv.Perm ι,
         measureProb (runValue step U ψ₀ ⇑π T) (univ.filter fun x => out x = π.symm target)) /
         (Fintype.card (Equiv.Perm ι) : ℝ)
-    (2 * avgSucc - 1) ^ 2 * √((Fintype.card ι / 2 : ℕ) : ℝ) ≤ 4 * (T : ℝ) :=
-  avgSucc_permInversion_bound_of_isometry step U LinearIsometry.id hψ₀ T
-    (fun π => runValue step U ψ₀ ⇑π T) (fun _ => rfl) out target havg
+    (2 * avgSucc - 1) ^ 2 * √((Fintype.card ι / 2 : ℕ) : ℝ) ≤ 4 * (T : ℝ) := by
+  intro avgSucc
+  classical
+  have hfinal_norm : ∀ π : Equiv.Perm ι, ‖runValue step U ψ₀ ⇑π T‖ = 1 := fun _ => by
+    rw [norm_runValue, hψ₀]
+  set m : ℕ := Fintype.card ι / 2
+  rcases Nat.eq_zero_or_pos m with hm0 | hm
+  · simp [hm0]
+  let p (π : Equiv.Perm ι) : ℝ :=
+    measureProb (runValue step U ψ₀ ⇑π T) (univ.filter fun x => out x = π.symm target)
+  obtain ⟨I₀, I₁, hdisj, hI₀, hI₁, hge⟩ :=
+    exists_disjoint_permInv_avg_ge hm (Nat.mul_div_le _ 2) target p
+  let S : Finset (ι × V × W) := univ.filter fun x => out x ∈ I₀
+  have hne₀ : I₀.Nonempty := Finset.card_pos.mp (hI₀ ▸ hm)
+  have hL₀_pos : (0 : ℝ) < #(permInvLeft I₀ target) :=
+    Nat.cast_pos.mpr (card_permInvLeft_pos hne₀ target)
+  have hL₁_pos : (0 : ℝ) < #(permInvRight I₁ target) :=
+    Nat.cast_pos.mpr (card_permInvLeft_pos (Finset.card_pos.mp (hI₁ ▸ hm)) target)
+  have hle₀ : (∑ π ∈ permInvLeft I₀ target, p π) / (#(permInvLeft I₀ target) : ℝ) ≤
+      (∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
+        (#(permInvLeft I₀ target) : ℝ) := by
+    refine div_le_div_of_nonneg_right
+      (sum_le_sum fun π hπ => measureProb_mono (runValue step U ψ₀ ⇑π T) ?_) hL₀_pos.le
+    intro x hx
+    exact mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2 ▸ (mem_filter.mp hπ).2⟩
+  have hle₁ : (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
+        (#(permInvRight I₁ target) : ℝ) ≤
+      1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
+    have hpt : ∀ σ ∈ permInvRight I₁ target,
+        measureProb (runValue step U ψ₀ ⇑σ T) S ≤ 1 - p σ := fun σ hσ => by
+      have hd : (univ.filter fun x => out x = σ.symm target) ⊆ Sᶜ := fun _ hx =>
+        mem_compl.mpr fun hS => disjoint_left.mp hdisj
+          (mem_filter.mp hS).2 ((mem_filter.mp hx).2 ▸ (mem_filter.mp hσ).2)
+      have hu : p σ ≤ 1 - measureProb (runValue step U ψ₀ ⇑σ T) S := by
+        refine (measureProb_mono (runValue step U ψ₀ ⇑σ T) hd).trans ?_
+        rw [measureProb_compl, hfinal_norm σ, one_pow]
+      linarith
+    calc (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
+            (#(permInvRight I₁ target) : ℝ)
+        ≤ (∑ σ ∈ permInvRight I₁ target, (1 - p σ)) / (#(permInvRight I₁ target) : ℝ) :=
+          div_le_div_of_nonneg_right (sum_le_sum hpt) hL₁_pos.le
+      _ = 1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
+          rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one, sub_div, div_self hL₁_pos.ne']
+  have hbase := sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S hdisj (hI₀.trans hI₁.symm)
+    hne₀ target
+  rw [hI₀, le_div_iff₀ (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hm))] at hbase
+  have hgap : 2 * avgSucc - 1 ≤
+      (∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
+        (#(permInvLeft I₀ target) : ℝ) -
+      (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
+        (#(permInvRight I₁ target) : ℝ) := by linarith
+  exact (mul_le_mul_of_nonneg_right (sq_le_sq' (by linarith) hgap) (Real.sqrt_nonneg _)).trans hbase
 
 /-- Real-valued readout probability for `measureOut` equals `measureProb` on the matching fiber. -/
 private theorem measureOut_permInv_toReal {ι V W : Type*}
