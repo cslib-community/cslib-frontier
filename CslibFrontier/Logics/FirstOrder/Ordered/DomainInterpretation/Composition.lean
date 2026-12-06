@@ -61,7 +61,7 @@ flatten each block of blocks to `l * k` source variables. -/
 noncomputable def Certificate.pullback {I : DomainInterpretation L L' k} (C : I.Certificate)
     {β : Type*} (φ : (language L').Formula (β × Fin l)) :
     (language L).Formula (β × Fin (l * k)) :=
-  (C.onFormula φ).relabel fun p => (p.1.1, finProdFinEquiv (p.1.2, p.2))
+  (C.onFormula φ).relabel fun ((b, j), i) => (b, finProdFinEquiv (j, i))
 
 /-- Compose an outer interpretation with a certified inner interpretation, flattening `(j, i)` to
 `j * k + i`. -/

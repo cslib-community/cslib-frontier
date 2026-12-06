@@ -10,26 +10,27 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.RingTheory.Specialization
+import CslibFrontier.Computability.Circuit.Arithmetic.Specialization
 
 /-!
 # Constants in an algebraically closed field of the same characteristic
 
-Appendices A and B of *VP ≠ VNP over every field* [AnthropicVPVNP2026].
-
-* `Separation.lem_transfer` (Lemma lem:transfer): a polynomial with integer coefficients that is
+* `Separation.lem_transfer` (Lemma M.1, p. 60): a polynomial with integer coefficients that is
   computed within `S` nodes over a field of characteristic `p` is computed within `S` nodes over
   every algebraically closed field `KK` of characteristic `p`.
-* `Separation.lem_transfer_approx` (Lemma lem:transfer-approx): an approximation within `s` nodes
+* `Separation.lem_transfer_approx` (Lemma N.2, p. 62): an approximation within `s` nodes
   gives a circuit with constants in `KK[ε, ε⁻¹]` whose output is `q + ε KK[ε][x]`.
 
-Both proofs push the circuit into a common ring of the two fields (`Cslib.exists_common_ring`). The
-finitely many constants are then lifted to a subring that has a homomorphism to `KK`
-(`Arithmetic.ComputedWithin.exists_finset_lift`, `Cslib.exists_specialisation`), and the circuit
-is mapped along it. In the approximate case the constants are first cut off to Laurent polynomials
-(`Arithmetic.ApproximatedWithin.exists_laurentPolynomial`), and the lift goes coefficient by
-coefficient (`AddMonoidAlgebra.range_map`).
+Appendix Q of *VP ≠ VNP over every field* [AnthropicVPVNP2026] identifies these results with
+`Paper.lem_transfer` and `Paper.lem_transfer_approx` in Table 3. Section Q.3 explains that the Lean
+formalization allows any algebraically closed target field of the same characteristic. The paper
+takes the algebraic closure of the prime field as its target.
 
-From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Paper.Transfer`.
+The exact transfer uses `Circuit.exists_specialization_of_rename_polynomial_eq` with the input
+renaming of the given circuit. The approximate transfer pushes the circuit into a common ring of
+the two fields (`Cslib.exists_common_ring`), cuts its constants off to Laurent polynomials
+(`Arithmetic.ApproximatedWithin.exists_laurentPolynomial`), and lifts their coefficients into a
+subring that has a homomorphism to `KK` (`Cslib.exists_specialisation`).
 
 ## Main results
 
@@ -44,28 +45,20 @@ open MvPolynomial
 
 variable {F : Type*} {KK : Type} [Field F] [Field KK] [IsAlgClosed KK] {X : Type*}
 
-/-- **Paper: Lemma lem:transfer.** "Let a polynomial with integer coefficients have a circuit with
-S gates over a field of characteristic p. It has one with S gates over KK." Here `KK` is any
-algebraically closed field of that characteristic. -/
+/-- **Exact transfer** [AnthropicVPVNP2026, Lemma M.1, p. 60 and Section Q.3]: a circuit for an
+integer-coefficient polynomial transfers to any algebraically closed field `KK` of the same
+characteristic with the same bound on its number of nodes, counting both inputs and gates. -/
 theorem lem_transfer (p : ℕ) [CharP F p] [CharP KK p] (q : MvPolynomial X ℤ) {S : ℕ}
     (h : ComputedWithin (map (Int.castRingHom F) q) S) :
     ComputedWithin (map (Int.castRingHom KK) q) S := by
-  obtain ⟨T, _, _, ⟨f⟩, ⟨g⟩⟩ := exists_common_ring F KK p
-  obtain ⟨C, hC⟩ := (h.map f).exists_finset_lift
-  obtain ⟨A, hA, ⟨ψ⟩⟩ := exists_specialisation g C
-  obtain ⟨Q, hQ, e⟩ := hC A.subtype fun t ht => ⟨⟨t, hA ht⟩, rfl⟩
-  have e1 : Q = map (Int.castRingHom A) q := by
-    apply map_injective A.subtype A.subtype_injective
-    rw [e, map_map, map_map]
-    exact congrArg (fun r => map r q) (Subsingleton.elim _ _)
-  have h2 := hQ.map ψ
-  rw [e1, map_map] at h2
-  exact (congrArg (fun r => ComputedWithin (map r q) S) (Subsingleton.elim _ _)).mp h2
+  obtain ⟨n, x, c, hs, hc⟩ := h
+  obtain ⟨φ, hφ⟩ := c.exists_specialization_of_rename_polynomial_eq KK p x 0 q hc
+  exact ⟨n, x, c.mapOp (ArithOp.map φ), hs, hφ⟩
 
-/-- **Paper: Lemma lem:transfer-approx.** "An approximating circuit for a polynomial with integer
-coefficients, over a field of characteristic p, gives one of the same size with constants in
-KK[ε,ε⁻¹] and output in f + εKK[ε][x]": the constants are cut off, and the argument of Lemma
-lem:transfer is applied to their coefficients. -/
+/-- **Approximate transfer** [AnthropicVPVNP2026, Lemma N.2, p. 62 and Section Q.3]: a circuit
+approximating an integer-coefficient polynomial transfers to `KK[ε, ε⁻¹]` with the same node bound.
+Its output has the prescribed constant coefficient in `ε` and no negative powers of `ε`. Here
+`KK` is any algebraically closed field of the same characteristic. -/
 theorem lem_transfer_approx (p : ℕ) [CharP F p] [CharP KK p] (q : MvPolynomial X ℤ) {s : ℕ}
     (h : ApproximatedWithin (map (Int.castRingHom F) q) s) :
     ∃ P : MvPolynomial X (LaurentPolynomial KK), ComputedWithin P s ∧
