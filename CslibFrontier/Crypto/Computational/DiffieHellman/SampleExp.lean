@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
 
 /-!
@@ -33,6 +34,9 @@ nested binds, the shape their clients use.
   draws, with loss at most `3 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_iid_sampleExp_le`: the same for `m` draws,
   as a tuple `PMF.iid`, with loss at most `m / 2 ^ n`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
+  game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
+  `sampleExp`.
 -/
 
 public section
@@ -133,5 +137,36 @@ theorem advantage_bind_iid_sampleExp_le (n : ℕ) (d : F.Desc) (m : ℕ)
   rw [PMF.piFin_const, PMF.piFin_const, PMF.iid_map, PMF.bind_map, ← ENNReal.coe_natCast,
     ← ENNReal.coe_mul, mul_one_div] at h
   exact ENNReal.coe_le_coe.1 h
+
+/-- Two `ZMod (F.order d)`-indexed game families that agree outside a single point `x₀` have
+`Game.advantage` at most `(F.order d)⁻¹ + 1 / 2 ^ n` under `F.sampleExp n d`. -/
+theorem advantage_bind_sampleExp_of_eq_of_ne (n : ℕ) (d : F.Desc) (x₀ : ZMod (F.order d))
+    (g₁ g₂ : ZMod (F.order d) → Game) (heq : ∀ x ≠ x₀, g₁ x = g₂ x) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₁ (t : ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₂ (t : ZMod (F.order d))) ≤
+      (F.order d : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ n := by
+  have hadv_le : Game.advantage
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₁ (t : ZMod (F.order d)))
+      ((ProbComp.eval (F.sampleExp n d)).bind fun t => g₂ (t : ZMod (F.order d))) ≤
+      Game.succProbability ((ProbComp.eval (F.sampleExp n d)).bind fun t =>
+        PMF.pure (decide ((t : ZMod (F.order d)) = x₀))) := by
+    refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun t => ?_
+    by_cases ht : (t : ZMod (F.order d)) = x₀
+    · simp only [ht, decide_true, PMF.pure_apply, ↓reduceIte]
+      exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
+    · rw [heq (t : ZMod (F.order d)) ht]; exact ⟨le_self_add, le_self_add⟩
+  refine hadv_le.trans ?_
+  have h1_le := F.advantage_bind_sampleExp_le n d
+    (fun t : ZMod (F.order d) => PMF.pure (decide (t = x₀)))
+  have hunif : Game.succProbability ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun t =>
+      PMF.pure (decide (t = x₀))) = (F.order d : ℝ≥0)⁻¹ := by
+    simp only [Game.succProbability, @eq_comm _ _ x₀,
+      PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_natCast]
+  have hcoe := NNReal.coe_le_coe.mpr h1_le
+  rw [Game.coe_advantage, hunif] at hcoe
+  rw [← NNReal.coe_le_coe, NNReal.coe_add]
+  exact sub_le_iff_le_add'.mp (abs_le.mp hcoe).2
 
 end Cslib.Crypto.PrimeOrderGroupFamily

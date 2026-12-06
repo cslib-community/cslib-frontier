@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # From Mathlib TM2 computations to CSLib polynomial time
@@ -71,39 +72,6 @@ namespace Turing.TM2
 
 open MultiTapeTM ComputableInPolyTime
 
-/-- A source clock may continue after halting without changing the result. -/
-theorem stepTotal_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
-    (M : Λ → Stmt Γ Λ σ) (cfg : Cfg Γ Λ σ) :
-    stepTotal M cfg = (step M cfg).getD cfg := by
-  cases cfg with | mk label v store => cases label <;> rfl
-
-private theorem iterate_bind_none {α : Type} (f : α → Option α) (n : ℕ) :
-    (fun value : Option α => value.bind f)^[n] none = none := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [Function.iterate_succ_apply', ih, Option.bind_none]
-
-/-- A successful partial run of `n` steps agrees with the padded total run, and every step before
-the last one is defined. Shared by the padded-clock and general-clock bridges. -/
-private theorem iterate_getD_of_bind {α : Type} (f : α → Option α) (n : ℕ) (a b : α)
-    (h : (fun value : Option α => value.bind f)^[n] (some a) = some b) :
-    (fun value => (f value).getD value)^[n] a = b ∧
-      ∀ i < n, (f ((fun value => (f value).getD value)^[i] a)).isSome := by
-  induction n generalizing a with
-  | zero => exact ⟨Option.some.inj h, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
-  | succ n ih =>
-    rw [Function.iterate_succ_apply, Option.bind_some] at h
-    cases hf : f a with
-    | none => rw [hf, iterate_bind_none] at h; contradiction
-    | some c =>
-      obtain ⟨h1, h2⟩ := ih c (by simpa only [hf] using h)
-      refine ⟨by simpa only [Function.iterate_succ_apply, hf, Option.getD_some] using h1,
-        fun i hi => ?_⟩
-      cases i with
-      | zero => simp [hf]
-      | succ i =>
-        simpa only [Function.iterate_succ_apply, hf, Option.getD_some] using h2 i (by omega)
-
 /-- A configuration with a defined step has a label. -/
 private theorem label_isSome_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
     {M : Λ → Stmt Γ Λ σ} {c : Cfg Γ Λ σ} (h : (step M c).isSome) : c.l.isSome := by
@@ -118,15 +86,8 @@ theorem iterate_stepTotal_of_evals (tm : FinTM2) (input : List (tm.Γ tm.k₀))
     (stepTotal tm.m)^[time] (initList tm input) = haltList tm output := by
   change StateTransition.EvalsToInTime tm.step (initList tm input)
     (some (haltList tm output)) time at h
-  have hexact : (stepTotal tm.m)^[h.steps] (initList tm input) = haltList tm output := by
-    rw [show stepTotal tm.m = (fun cfg => (tm.step cfg).getD cfg) from
-      funext (stepTotal_of_step tm.m)]
-    exact (iterate_getD_of_bind tm.step h.steps _ _ h.evals_in_steps).1
-  have hhalt : stepTotal tm.m (haltList tm output) = haltList tm output := rfl
-  rw [← Nat.sub_add_cancel h.steps_le_m]
-  exact (Function.iterate_add_apply (stepTotal tm.m) _ _ _).trans
-    ((congrArg ((stepTotal tm.m)^[time - h.steps]) hexact).trans
-      (Function.iterate_fixed hhalt _))
+  rw [show stepTotal tm.m = _ from funext (stepTotal_of_step tm.m)]
+  exact StateTransition.iterate_getD_eq_iff_evalsToInTime.mpr ⟨h, .inr rfl⟩
 
 /-- Initialization copies the source input and supplies empty auxiliary stacks. -/
 theorem initList_polyTime (tm : FinTM2) [∀ k, Finite (tm.Γ k)] :
@@ -218,7 +179,7 @@ theorem computableInTimeAndSpace_of_outputsInTime (tm : FinTM2) [∀ k, Finite (
   have hrun (a : α) :
       (stepTotal tm.m)^[(ev a).steps] (initList tm (inp a)) = haltList tm (out a) ∧
         ∀ n < (ev a).steps, ((stepTotal tm.m)^[n] (initList tm (inp a))).l.isSome := by
-    obtain ⟨h1, h2⟩ := iterate_getD_of_bind tm.step _ _ _ (ev a).evals_in_steps
+    obtain ⟨h1, h2⟩ := (ev a).toEvalsTo.iterate_getD
     rw [show stepTotal tm.m = _ from funext (stepTotal_of_step tm.m)]
     exact ⟨h1, fun n hn => label_isSome_of_step (M := tm.m) (h2 n hn)⟩
   have hiter (a : α) := iterate_haltRound (M := tm.m) (hrun a).2
