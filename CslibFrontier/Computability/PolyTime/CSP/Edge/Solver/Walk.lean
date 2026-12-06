@@ -131,7 +131,7 @@ theorem computableInPolyTime_finish : ComputableInPolyTime
   apply ComputableInPolyTime.optionElimWithInput
     (show ComputableInPolyTime (fun p : CSP Table ℕ × WalkCode => p.2.steps.reverse.head?)
       (encProd (encCSP encTable encNat) encWalkCode)
-      (encOption (encProd encNat encNat)) from by fun_prop) (by fun_prop)
+      (encSilentOption (encProd encNat encNat)) from by fun_prop) (by fun_prop)
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_finish computableInPolyTime_edges

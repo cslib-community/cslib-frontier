@@ -1017,19 +1017,11 @@ public theorem exists_refreshingTimedTranscriptRound :
     · rw [idle _ (hinvalid bits hb hv).2.1]
       exact ⟨rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
   let source := Config.emptyOracleEquiv.symm (before.withState (some round.initial))
-  let post (p : Cfg K Bool Q input) := (run (p.withState (none : Option Unit))).withState
-    (none : Option Unit)
-  have hpost (p : Cfg K Bool Q input) (hp : p ∈ round.runList (T d) source.tapes) :
-      guard.runFrom (p.withState (some guard.q₀)) (1 + extra (descLen d)) =
-        (post p).withState none := by
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hp)
-    change run (endpoint bits) = (finish bits).withState none
-    exact Cfg.ext (finishSpec bits hb).1 rfl rfl rfl rfl
-  have hseq := haltsWithin_runList_seq_ofDeterministic guard source hnon hhalt post hpost
-  refine ⟨staged, finish, hseq.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · change (runList _ _ (Sequential.left (ofDeterministic guard) source).tapes).Perm _
-    rw [hseq.2]
-    exact (hperm.map _).trans (by rw [List.map_map]; rfl)
+  have hseq := haltsWithin_runList_perm_seq_ofDeterministic guard source hnon hhalt hperm
+    finish (fun bits hb => by
+      change run (endpoint bits) = (finish bits).withState none
+      exact Cfg.ext (finishSpec bits hb).1 rfl rfl rfl rfl)
+  refine ⟨staged, finish, hseq.1, hseq.2, ?_, ?_, ?_, ?_, ?_⟩
   · intro bits hb
     exact ((finishSpec bits hb).2.2 _ (fun h => (reset.protects _ h).2.2.1 rfl)).2.trans
       (hfuel bits hb)

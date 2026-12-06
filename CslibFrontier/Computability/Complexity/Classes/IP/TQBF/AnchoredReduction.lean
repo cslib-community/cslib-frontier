@@ -236,7 +236,7 @@ theorem computableInPolyTime_withInstance {δ : Type} {encOut : δ ↪ List Bool
     ComputableInPolyTime (fun x => withInstance (u x) (d x) (f x)) encIn encOut := by
   unfold withInstance
   have hdec : ComputableInPolyTime (fun x => rawDecoder.decode (u x)) encIn
-      (encOption encRaw) := rawDecoder.computable.comp hu
+      (encSilentOption encRaw) := rawDecoder.computable.comp hu
   refine optionElimWithInput (body := fun a r => f a r.toInstance) hdec hd ?_
   exact hf.comp
     ((fst encIn encRaw).prod (computableInPolyTime_toInstance.comp (snd encIn encRaw)))

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -475,24 +476,28 @@ theorem runFcoin_sample {α : Type} (C : Finset (Fin 2)) (p : ProbComp α) (sf :
   unfold runFcoin; rw [liftNet, Machine.liftRightProgram_sample]
   erw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]; rfl
 
+private theorem runFcoin_q (C : Finset (Fin 2)) (q : RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
+    (sf : CoinTossState) : runFcoin C (queryNet q) sf = ((fcoin.routedStep C q).run sf).eval := by
+  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
+  exact (congrArg Machine.closeEval (fcoin.routedStep_eq_corruptRouter 0 C q sf)).trans
+    (Machine.closeEval_sample ((fcoin.routedStep C q).run sf))
+
 /-- Evaluating a routed party-input query under `runFcoin` invokes `fcoin.onInput` iff `i ∈ C`. -/
 theorem runFcoin_q_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInput) (sf : CoinTossState) :
     runFcoin C (queryNet (.inl (i, x))) sf =
       if i ∈ C then ((fcoin.onInput i x).run sf).eval.map (fun ⟨r, sf'⟩ => (.inl r, sf'))
       else PMF.pure (.inl none, sf) := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_mem C _ hi]
-    erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
-  · simp only [hi, ↓reduceIte, corruptRouter_handle_inr_inl_of_notMem C _ hi]; rfl
+  rw [runFcoin_q, IdealFunctionality.routedStep, routeNet_inl]
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+  · erw [StateT.run_map, ProbComp.eval_map]; rfl
+  · rfl
 
 /-- Evaluating a backdoor query under `runFcoin` invokes `fcoin.onBackdoor`. -/
 theorem runFcoin_q_inr (C : Finset (Fin 2)) (bq : CoinTossBackdoor) (sf : CoinTossState) :
     runFcoin C (queryNet (.inr bq)) sf =
       ((fcoin.onBackdoor bq).run sf).eval.map (fun ⟨r, sf'⟩ => (.inr r, sf')) := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_query]; erw [Machine.runFrom_query]
-  rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map, Machine.closeEval_sample]; rfl
+  rw [runFcoin_q, IdealFunctionality.routedStep, routeNet_inr]
+  erw [StateT.run_map, ProbComp.eval_map]; rfl
 private theorem runFcoin_poll (C sf) : runFcoin C pollFcoin sf = PMF.pure (some ⟨sf.started0,
     sf.started1, if sf.corrupt0 || sf.deliv0 then sf.coin else none⟩, sf) := by
   simp only [pollFcoin, runFcoin_bind, runFcoin_q_inr, fcoin, StateT.run, ProbComp.eval_pure,
@@ -556,12 +561,8 @@ theorem coinTossIdealStep_inl (C : Finset (Fin 2)) (i : Fin 2) (x : CoinTossInpu
     (ss : CoinTossSimState) (sf : CoinTossState) :
     coinTossIdealStep C (.inl (i, x)) (ss, sf) =
       if i ∈ C then PMF.pure (none, ss, sf)
-      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') := by
-  unfold coinTossIdealStep; by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, execMachine_handle_inl_of_mem _ _ _ _ hi]; rfl
-  · simp only [hi, ↓reduceIte]
-    erw [execMachine_handle_inl_of_notMem fcoin.toProtocol coinTossSim 0 C hi,
-      Machine.closeEval_map, Machine.closeEval_sample]; rfl
+      else ((fcoin.onInput i x).run sf).eval.map fun ⟨r, sf'⟩ => (r, ss, sf') :=
+  closeEval_execMachine_ideal_inl fcoin coinTossSim 0 C i x (ss, sf)
 
 private theorem coinTossIdealStep_inr_inl (C i x s) :
     coinTossIdealStep C (.inr (.inl (i, x))) s = PMF.pure (.inl none, s) := by
@@ -1280,8 +1281,8 @@ theorem realizesWithin_compose_coinToss {NQ NR : Type}
     RealizesWithin (compose coinTossHybrid π) fcoin
       ((compSimPoly 4).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 3) κ) :=
-  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss
-    (fun _ _ _ _ _ => le_rfl)).mono (fun _ _ _ => by simp only [add_zero, le_rfl])
+  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss).mono
+    (fun _ _ _ => by simp only [add_zero, le_rfl])
 
 end Cslib.Crypto.Protocols.UC
 end

@@ -18,7 +18,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 # Tests for procedures
 
 The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
-complete binary tree of `nand` gates, as a system of one procedure and a leaf.
+complete binary tree of `nand` gates, as a system of one procedure and a leaf. A raw procedure
+repeats a request until its reply is true.
 -/
 
 public section
@@ -58,7 +59,7 @@ end Registers
 /-! ### A loop -/
 
 /-- The encoding of the requests: an index, or no request. -/
-noncomputable abbrev encQ : Option ℕ ↪ List Bool := encOption encNat
+noncomputable abbrev encQ : Option ℕ ↪ List Bool := encSilentOption encNat
 
 /-- A round: ask for a number, and add it. -/
 noncomputable def round : Proc (encProd encNat (encProd encNat encNat)) encQ encNat encNat :=
@@ -116,10 +117,10 @@ noncomputable def residue : Proc encB encB encNat encNat :=
   κ := Unit
   finite := inferInstance
   kind q := if q.1 then some () else none
-  proc _ := residue
+  proc _ := residue.raw
   leaf := fun (((q, _), s), _) => (q.2 % 2, s)
   par := fun ((q, _), _) => q
-  kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
+  kind_space := budget_ite (encB := encSilentOption (encFinite Unit)) (fst encBool encNat)
     (budget_const (some ())) (budget_const none)
   leaf_space := budget_prod (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
     leafRegs_space.snd'
@@ -142,20 +143,20 @@ theorem length_residue {n : ℕ} {z : residue.Z} {q : Bool × ℕ} (h : residue.
 /-- The length of the frames of the system of the loop. -/
 theorem length_residues {b : Bool} {n : ℕ} (z : Option (Σ _ : Unit, residue.Z)) {m : ℕ}
     (hz : ∀ u z', z = some ⟨u, z'⟩ → (residue.enc z').length ≤ m) :
-    (encProd encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
+    (encProd encB (encSilentOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
       ((b, n), z)).length ≤ 2 * (encNat n).length + m + 20 := by
   have hb : (encBool b).length = 1 := by cases b <;> rfl
-  have ho : (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
+  have ho : (encSilentOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
       z).length ≤ m + 10 := by
     rcases z with _ | ⟨u, z⟩
-    · simp [encOption_none]
+    · simp [encSilentOption_none]
     · have h₄ := length_encFinite_lt u
       rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
       have h₅ : (Cslib.Encoding.encSigma (encFinite Unit) (fun _ => residue.enc) ⟨u, z⟩).length =
         2 * (encFinite Unit u).length + 1 + (residue.enc z).length :=
           Cslib.Encoding.length_encSigma ..
       have := hz u z rfl
-      rw [encOption_some, List.length_cons, h₅]
+      rw [encSilentOption_some, List.length_cons, h₅]
       omega
   rw [length_encProd, length_encProd]
   dsimp only
@@ -167,7 +168,7 @@ theorem calls_residues (n : ℕ) : Calls residues.body residues.encFrame encUnit
     (4 * (encNat n).length + 40) [] ((((true, n), none), none), ()) (4 * (encNat n).length + 41)
       ((residue.script (true, n)).run (fun q s => (q.2 % 2, s)) ()) := by
   refine residues.calls_proc (q := (true, n)) (k := ()) (p := (true, n)) (Inv := fun _ => True)
-    rfl rfl ((length_residues none (m := 0) (by simp)).trans (by omega))
+    rfl rfl (p₀ := residue) rfl ((length_residues none (m := 0) (by simp)).trans (by omega))
     (fun z q' hz => ?_) (fun _ _ => Nat.zero_le _) (fun z q' s hz _ => ⟨trivial, 0, ?_, ?_⟩) trivial
   · exact (length_residues (some ⟨(), z⟩) (m := 2 * (encNat n).length + 20) (by
       rintro u z' ⟨⟩
@@ -224,12 +225,12 @@ abbrev encReq : Req ↪ List Bool := encProd encNat encNat
   κ := Unit
   finite := inferInstance
   kind q := if q.1 = 0 then none else some ()
-  proc _ := gate
+  proc _ := gate.raw
   leaf := fun (((q, _), s), _) => (decide (q.2 % 2 = 1), s)
   par := fun ((q, _), _) => q
   kind_space := by
     have h := budget_ite (budget_natIsZero (fst encNat encNat))
-      (budget_const (encB := encOption (encFinite Unit)) none) (budget_const (some ()))
+      (budget_const (encB := encSilentOption (encFinite Unit)) none) (budget_const (some ()))
     exact h.of_enc_eq fun q => by simp
   leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
     (budget_const 1)) leafRegs_space.snd'
@@ -241,26 +242,26 @@ noncomputable abbrev encZ : (Σ _ : Unit, gate.Z) ↪ List Bool :=
 
 theorem length_gate (z : gate.Z) : (gate.enc z).length ≤ 10 := by
   change Unit ⊕ Bool × Option Unit at z
-  change (encSum encUnit (encProd encBool (encOption encUnit)) z).length ≤ 10
+  change (encSum encUnit (encProd encBool (encSilentOption encUnit)) z).length ≤ 10
   rcases z with z | ⟨b, _ | z⟩ <;>
-    simp [encSum_inl, encSum_inr, encOption_some, encOption_none]
+    simp [encSum_inl, encSum_inr, encSilentOption_some, encSilentOption_none]
 
 /-- The length of the frames of the depth `D`. -/
 theorem length_frame {D n i : ℕ} (hn : n ≤ D) (hi : i < 2 ^ D) (z : Option (Σ _ : Unit, gate.Z)) :
-    (encProd encReq (encOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
+    (encProd encReq (encSilentOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
   have h₁ : (encNat n).length ≤ D := (length_encNat_le_self n).trans hn
   have h₂ : (encNat i).length ≤ D := by
     rw [length_encNat_eq_size]
     exact Nat.size_le.2 hi
-  have hz : (encOption encZ z).length ≤ 25 := by
+  have hz : (encSilentOption encZ z).length ≤ 25 := by
     rcases z with _ | ⟨u, z⟩
-    · simp [encOption_none]
+    · simp [encSilentOption_none]
     · have h₃ := length_gate z
       have h₄ := length_encFinite_lt u
       rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
       have h₅ : (encZ ⟨u, z⟩).length = 2 * (encFinite Unit u).length + 1 + (gate.enc z).length :=
         Cslib.Encoding.length_encSigma ..
-      rw [encOption_some, List.length_cons, h₅]
+      rw [encSilentOption_some, List.length_cons, h₅]
       omega
   rw [length_encProd, length_encProd]
   dsimp only
@@ -296,7 +297,7 @@ theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D �
       rw [← pow_succ]; congr 1; omega
     rw [← run_gate]
     refine gates.calls_proc (q := (n + 1, i)) (k := ()) (p := (n + 1, i)) (Inv := fun _ => True)
-      (oracle := fun q s => (tree q.1 q.2, s)) rfl rfl
+      (oracle := fun q s => (tree q.1 q.2, s)) rfl rfl (p₀ := gate) rfl
       (length_frame hn hD none) (fun z _ _ => length_frame hn hD (some ⟨(), z⟩))
       (fun _ _ => Nat.zero_le _) ?_ trivial
     intro z q' s hz _
@@ -321,5 +322,21 @@ theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encPr
   exact gates.computableInSpace (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)
     (B := fun n => n * (6 * n + 31)) (b := 1) hinit (fun v => by cases v <;> rfl)
     fun n => calls_tree n n 0 [] le_rfl (by positivity)
+
+private noncomputable def awaitTrue : RawProc encUnit encUnit encBool encBool where
+  Z := Unit
+  enc := encUnit
+  start _ := ()
+  view x := if x.2.2.getD false then .inr true else .inl ((), ())
+  Saves _ _ _ := True
+  start_space := budget_const ()
+  view_space := of_finite _
+
+-- The first reply can be false, so the procedure makes a second request.
+example : awaitTrue.RunsTo () (fun _ (n : ℕ) => (decide (0 < n), n + 1))
+    ((), none) 0 (true, 2) := by
+  refine .ask (z := ()) (q := ()) rfl trivial ?_
+  refine .ask (z := ()) (q := ()) rfl trivial ?_
+  exact .ret rfl
 
 end CslibFrontierTests.Procedures
