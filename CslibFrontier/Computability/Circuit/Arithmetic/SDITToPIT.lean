@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.End
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -209,17 +208,9 @@ private def birdDetCode (n : ℕ) : List (ArithOp ℚ × List ℕ) × List ℕ :
     (birdHeaderGates k ++ birdStagesPrefix n k ++ [(ArithOp.mul, [N + 2, birdStageWire n k 0 0])],
      [finalWire])
 
-private theorem length_range_flatMap {α : Type*} (m c : ℕ) (f : ℕ → List α)
-    (hf : ∀ i, (f i).length = c) : ((List.range m).flatMap f).length = m * c := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    simp only [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.length_append,
-      ih, hf m, Nat.succ_mul]
-
 private theorem length_birdAccumPrefix (n t p m : ℕ) :
     (birdAccumPrefix n t p m).length = 3 * m := by
-  rw [birdAccumPrefix, length_range_flatMap m 3 _ (fun _ => rfl), Nat.mul_comm]
+  simp [birdAccumPrefix, List.length_flatMap, birdStepGates, List.map_const', Nat.mul_comm]
 
 private theorem length_birdEntryGates (n t p : ℕ) :
     (birdEntryGates n t p).length = birdEntrySize n := by
@@ -227,12 +218,12 @@ private theorem length_birdEntryGates (n t p : ℕ) :
     List.length_cons, List.length_nil, birdEntrySize]
 
 private theorem length_birdStagePrefix (n t P : ℕ) :
-    (birdStagePrefix n t P).length = P * birdEntrySize n :=
-  length_range_flatMap P _ _ (length_birdEntryGates n t)
+    (birdStagePrefix n t P).length = P * birdEntrySize n := by
+  simp [birdStagePrefix, List.length_flatMap, length_birdEntryGates, List.map_const']
 
 private theorem length_birdStagesPrefix (n T : ℕ) :
-    (birdStagesPrefix n T).length = T * (n * n * birdEntrySize n) :=
-  length_range_flatMap T _ _ fun t => length_birdStagePrefix n t (n * n)
+    (birdStagesPrefix n T).length = T * (n * n * birdEntrySize n) := by
+  simp [birdStagesPrefix, List.length_flatMap, length_birdStagePrefix, List.map_const']
 
 private theorem birdStageWire_lt_base {n i j : ℕ} (t' t p : ℕ) (ht : t' ≤ t)
     (hi : i < n) (hj : j < n) :
@@ -581,14 +572,6 @@ private theorem getD_append_singleton_self {α : Type*} (xs : List α) (x d : α
     (xs ++ [x]).getD xs.length d = x := by
   rw [List.getD_append_right xs [x] d xs.length le_rfl, Nat.sub_self, List.getD_cons_zero]
 
-private theorem getD_evalCode_of_lt {m : ℕ} (vals : List (MvPolynomial (Fin m) ℚ))
-    (gs : List (ArithOp ℚ × List ℕ)) {w : ℕ} (hw : w < vals.length) :
-    (evalCode (arithInterpretationWith ℚ (C : ℚ → MvPolynomial (Fin m) ℚ)) 0 vals gs).getD w 0 =
-      vals.getD w 0 := by
-  obtain ⟨tail, htail⟩ := prefix_evalCode
-    (arithInterpretationWith ℚ (C : ℚ → MvPolynomial (Fin m) ℚ)) 0 vals gs
-  rw [← htail, List.getD_append _ _ _ _ hw]
-
 private noncomputable def birdGenStage (n t : ℕ) (i j : Fin n) :
     MvPolynomial (Fin (n * n)) ℚ :=
   (BirdDet.Spec.stepEntry (genericMatrix ℚ n))^[t] (genericMatrix ℚ n) i j
@@ -668,7 +651,7 @@ private theorem evalCode_birdAccumPrefix {n t p m : ℕ} (hn : 0 < n) (hp : p < 
       evalCode_append, ← birdAccumPrefix]
     set vm := evalCode (birdPolyInterp n) 0 vals (birdAccumPrefix n t p m)
     have hget_old {w : ℕ} (hw : w < birdEntryBase n t p) : vm.getD w 0 = vals.getD w 0 :=
-      getD_evalCode_of_lt vals _ (hlen.symm ▸ hw)
+      Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (hlen.symm ▸ hw)
     have hbase0 : n * n < birdEntryBase n t p := by dsimp [birdEntryBase]; omega
     have hdPrev : vm.getD (if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1)) 0 =
         ∑ r ∈ Finset.range m,
@@ -770,10 +753,12 @@ private theorem evalCode_birdEntryGates {n t p : ℕ} (hn : 0 < n) (hp : p < n *
   rw [birdEntryGates, evalCode_append]
   set va := evalCode (birdPolyInterp n) 0 vals (birdAccumPrefix n t p n)
   have hm1_va : va.getD (n * n + 1) 0 = -1 := by
-    rw [getD_evalCode_of_lt vals _ (by rw [hlen]; dsimp [birdEntryBase]; omega), hm1]
+    rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (by rw [hlen]; dsimp [birdEntryBase]; omega),
+      hm1]
   have hij_va : va.getD (birdStageWire n 0 (p / n) (p % n)) 0 =
       genericMatrix ℚ n ⟨p / n, hi⟩ ⟨p % n, hj⟩ := by
-    rw [getD_evalCode_of_lt vals _ (hlen.symm ▸ birdStageWire_lt_base 0 t p (Nat.zero_le t) hi hj)]
+    rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _
+      (hlen.symm ▸ birdStageWire_lt_base 0 t p (Nat.zero_le t) hi hj)]
     exact hA ⟨p / n, hi⟩ ⟨p % n, hj⟩
   rw [evalCode_birdFinishEntryGates hn hp va hlen_acc hm1_va (hd_acc hn) (ht_acc hn) hij_va]
   refine ⟨by simp [hlen_acc, birdEntrySize]; omega, ?_⟩
@@ -801,10 +786,12 @@ private theorem evalCode_preserves_birdHeader {n : ℕ}
       ∀ u v : Fin n,
         (evalCode (birdPolyInterp n) 0 vals gs).getD (birdStageWire n 0 u.val v.val) 0 =
           genericMatrix ℚ n u v := by
-  refine ⟨by rw [getD_evalCode_of_lt vals gs (by omega), h0],
-    by rw [getD_evalCode_of_lt vals gs (by omega), hm1], fun u v => ?_⟩
+  refine ⟨by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), h0],
+    by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), hm1],
+    fun u v => ?_⟩
   have : v.val + n * u.val < n * n := by nlinarith [u.isLt, v.isLt]
-  rw [getD_evalCode_of_lt vals gs (by dsimp [birdStageWire]; omega), hA u v]
+  rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs
+    (by dsimp [birdStageWire]; omega), hA u v]
 
 private theorem evalCode_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n)
     (vals : List (MvPolynomial (Fin (n * n)) ℚ))
@@ -835,7 +822,7 @@ private theorem evalCode_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n)
       have hbase0 := birdStageWire_lt_base t t 0 le_rfl u.isLt v.isLt
       have hmul : (t * (n * n) + 0) * birdEntrySize n = t * (n * n * birdEntrySize n) := by ring
       dsimp only [birdEntryBase] at hbase0
-      rw [getD_evalCode_of_lt vals _ (by omega), hS u v]
+      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (by omega), hS u v]
     obtain ⟨hlen_next, hval_next⟩ :=
       evalCode_birdEntryGates hn (by omega) vP hlen_base h0' hm1' hA' hS'
     refine ⟨by rw [hlen_next]; dsimp only [birdEntryBase]; ring, fun u v huv => ?_⟩
@@ -847,7 +834,7 @@ private theorem evalCode_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n)
             (t * (n * n) + P) * (3 * n + 3) :=
           Nat.mul_le_mul_right _ (by omega)
         nlinarith
-      rw [getD_evalCode_of_lt vP _ hw_lt]
+      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vP _ hw_lt]
       exact hout_P u v hlt
     · have hdiv : P / n = u.val := by
         rw [← heq, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt v.isLt, Nat.zero_add]
@@ -954,7 +941,8 @@ theorem polynomial_birdDetCircuit (n : ℕ) :
       evalCode_birdStagesPrefix m k vHdr hvHdr_len hvHdr_0 hvHdr_m1 hvHdr_A
     set vStages := evalCode (birdPolyInterp m) 0 vHdr (birdStagesPrefix m k)
     have hsign_S : vStages.getD (m * m + 2) 0 = (-1) ^ k := by
-      rw [getD_evalCode_of_lt vHdr _ (by rw [hvHdr_len]; dsimp only [m]; omega), hvHdr_sign]
+      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vHdr _ (by rw [hvHdr_len]; dsimp only [m]; omega),
+        hvHdr_sign]
     have h00_S : vStages.getD (birdStageWire m k 0 0) 0 = birdGenStage m k 0 0 := hout_S 0 0
     rw [evalCode_cons_mul, hsign_S, h00_S]
     change (vStages ++ [_]).getD _ 0 = _
