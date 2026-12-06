@@ -73,7 +73,7 @@ example {h : ℕ} (hh : 0 < h) :
     (ProbComp.eval (verifySeeded (poweringProbes 2 1 h)
       (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0) true).toReal ≤
       (1 + 3 / (h : ℝ)) / 4 := by
-  simpa using eval_verifySeeded_poweringProbes_true_le 2 hh
-    (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0
+  convert eval_verifySeeded_poweringProbes_true_le 2 hh (n := 1)
+    (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0 using 1 <;> norm_num
 
 end CslibFrontierTests.FreivaldsSmallBias
