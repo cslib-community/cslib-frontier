@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import all CslibFrontierTests.NetlistText
 import CslibFrontier.Languages.Electrical.NetlistPrint
 
@@ -44,8 +44,8 @@ C1 /out 0 1e-6
 
 /-- The round trip, by the theorem and by evaluation. -/
 example : parse (print rcParsed) = .ok rcParsed := parse_print rcParsed_isPrintable
-example : parse (print rcParsed) = .ok rcParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+example : parse (print rcParsed) = .ok rcParsed := by
+  decide_parse
 
 theorem rcPrint_check : checkText (print rcParsed) rcCert = true := by decide +kernel
 
@@ -81,8 +81,8 @@ C1 /out 0 1e-9
 " := by decide +kernel
 
 example : parse (print rcNano) = .ok rcNano := parse_print rcNano_isPrintable
-example : parse (print rcNano) = .ok rcNano :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+example : parse (print rcNano) = .ok rcNano := by
+  decide_parse
 
 /-! ### Outside the normal form -/
 

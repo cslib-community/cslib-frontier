@@ -531,7 +531,7 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
     {Z : Environment (family G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (encoding G encFn)) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encReductionState (G := G) encFn) (evaluatorToPrvSim samp Z) where
   choose := by
     have hprog : IsPPTOn (encProd encUnary encUnit)
@@ -548,7 +548,8 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
     rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
-    let E := encProd encUnary (encProd (encReductionState (G := G) encFn) (encOption encPrvView))
+    let E := encProd encUnary (encProd (encReductionState (G := G) encFn)
+      (encSilentOption encPrvView))
     have houts : ComputableInPolyTime
         (fun p : ℕ × ReductionState G × Option PrvView =>
           encPi encBits fun _ : Fin 2 => p.2.1.output) E encBits :=
@@ -618,7 +619,7 @@ theorem isPPT_oneSidedEvaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ �
     {Z : Environment (oneSidedFamily G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (oneSidedEncoding G encFn)) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encReductionState (G := G) encFn) (oneSidedEvaluatorToPrvSim samp Z) := by
   have h := isPPT_evaluatorToPrvSim hinLen hev hsamp (isPPT_liftEvaluatorEnv hZ)
   refine ⟨h.choose.congr fun ⟨k, ()⟩ => ?_, h.guess⟩

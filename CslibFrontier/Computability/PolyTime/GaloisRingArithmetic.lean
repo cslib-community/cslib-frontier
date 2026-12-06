@@ -33,7 +33,7 @@ import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# Arithmetic modulo `2 ^ p` and a monic polynomial, on coefficient lists
+# Arithmetic modulo a number and a monic polynomial, on coefficient lists
 
 The coefficient rings of the contraction algorithm of [OpenAI2026ETH] (Appendix D.4.1, p. 57) are
 `A_p = (ℤ / 2 ^ p)[U] / (f)` for a monic `f ∈ ℤ[U]` of degree `e`. An element is represented in the
@@ -43,6 +43,14 @@ The monic polynomial is given by the list `fl` of its coefficients below the lea
 the Galois ring `(ℤ / 2 ^ p)[U] / (f)`; nothing here needs irreducibility.
 
 The value of a coefficient list `c` is `∑ i < e, c i U ^ i` in `A_p` (`GaloisRingArith.val`).
+
+Multiplication works in the same way in `(ℤ / n)[U] / (f)` for every modulus `n`
+(`GaloisRingArith.ModRing`, `GaloisRingArith.modVal`, `GaloisRingArith.mulMod`), for instance in a
+finite field given by its characteristic and a monic irreducible polynomial. For positive `n` it is
+correct and, with `n` in binary, polynomial-time (`GaloisRingArith.modVal_mulMod`,
+`GaloisRingArith.computableInPolyTime_mulMod`). A reduced coefficient list is determined by its
+value, and for nonzero `n` every element is the value of one (`GaloisRingArith.eq_of_modVal_eq`,
+`GaloisRingArith.exists_modVal_eq`). The operations on `A_p` are the case `n = 2 ^ p`.
 
 * **Addition** (`GaloisRingArith.add`) adds coordinates modulo `2 ^ p`.
 * **Multiplication by `U`** (`GaloisRingArith.mulX`) shifts the coordinates up and subtracts the top
@@ -71,7 +79,10 @@ by inversion modulo two and Newton lifting that the source names (Appendix D.4.1
 ## Main definitions
 
 * `Cslib.GaloisRingArith.monicOf`: the monic polynomial with given lower coefficients.
-* `Cslib.GaloisRingArith.val`: the value of a coefficient list.
+* `Cslib.GaloisRingArith.val`, `Cslib.GaloisRingArith.modVal`: the value of a coefficient list.
+* `Cslib.GaloisRingArith.addSmulMod`, `Cslib.GaloisRingArith.mulXMod`,
+  `Cslib.GaloisRingArith.mulMod`, `Cslib.GaloisRingArith.prodMod`: adding a multiple,
+  multiplication by `U`, multiplication and products of lists modulo `n`.
 * `Cslib.GaloisRingArith.add`, `Cslib.GaloisRingArith.mulX`, `Cslib.GaloisRingArith.mul`,
   `Cslib.GaloisRingArith.one`, `Cslib.GaloisRingArith.pow`, `Cslib.GaloisRingArith.neg`,
   `Cslib.GaloisRingArith.sub`: addition, multiplication by `U`, multiplication, the unit, powers,
@@ -86,6 +97,11 @@ by inversion modulo two and Newton lifting that the source names (Appendix D.4.1
   `Cslib.GaloisRingArith.val_pow`, `Cslib.GaloisRingArith.val_neg`,
   `Cslib.GaloisRingArith.val_sub`, `Cslib.GaloisRingArith.val_seed`,
   `Cslib.GaloisRingArith.val_mul_inv`: correctness.
+* `Cslib.GaloisRingArith.modVal_mulMod`, `Cslib.GaloisRingArith.modVal_prodMod`,
+  `Cslib.GaloisRingArith.coeff_modByMonicHom_modVal`, `Cslib.GaloisRingArith.eq_of_modVal_eq`,
+  `Cslib.GaloisRingArith.exists_modVal_eq`: products and coordinates modulo `n`.
+* `Cslib.GaloisRingArith.computableInPolyTime_mulMod`,
+  `Cslib.GaloisRingArith.computableInPolyTime_prodMod`: polynomial time with the modulus in binary.
 * `Cslib.GaloisRingArith.computableInPolyTime_add`,
   `Cslib.GaloisRingArith.computableInPolyTime_mulX`,
   `Cslib.GaloisRingArith.computableInPolyTime_mul`,
@@ -116,43 +132,81 @@ theorem monic_monicOf (fl : List ℕ) : (monicOf fl).Monic := by
   intro i hi
   exact (degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr (mem_range.mp hi))
 
-/-- The ring `A_p = (ℤ / 2 ^ p)[U] / (f)` for `f = monicOf fl`. -/
-abbrev Ring (p : ℕ) (fl : List ℕ) : Type :=
-  AdjoinRoot ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))
+/-- `monicOf fl` has degree `fl.length`. -/
+theorem natDegree_monicOf (fl : List ℕ) : (monicOf fl).natDegree = fl.length := by
+  unfold monicOf
+  rw [natDegree_add_eq_left_of_degree_lt, natDegree_X_pow]
+  rw [degree_X_pow]
+  refine (degree_sum_le _ _).trans_lt ?_
+  rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
+  intro i hi
+  exact (degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr (mem_range.mp hi))
 
-/-- The value `∑ i < e, c i U ^ i` of a coefficient list in `A_p`, with `e = fl.length`.
-Coordinates past `e` are ignored and missing ones are zero. -/
-noncomputable def val (p : ℕ) (fl c : List ℕ) : Ring p fl :=
-  ∑ i ∈ range fl.length, ((c.getD i 0 : ℕ) : Ring p fl) * AdjoinRoot.root _ ^ i
+/-- The reduction of `monicOf fl` modulo `n`. -/
+theorem map_monicOf (n : ℕ) (fl : List ℕ) : (monicOf fl).map (Int.castRingHom (ZMod n)) =
+    X ^ fl.length + ∑ i ∈ range fl.length, C ((fl.getD i 0 : ℕ) : ZMod n) * X ^ i := by
+  simp [monicOf, Polynomial.map_sum]
+
+/-- The ring `(ℤ / n)[U] / (f)` for `f = monicOf fl`. -/
+abbrev ModRing (n : ℕ) (fl : List ℕ) : Type :=
+  AdjoinRoot ((monicOf fl).map (Int.castRingHom (ZMod n)))
+
+/-- The ring `A_p = (ℤ / 2 ^ p)[U] / (f)` for `f = monicOf fl`. -/
+abbrev Ring (p : ℕ) (fl : List ℕ) : Type := ModRing (2 ^ p) fl
+
+/-- The value `∑ i < e, c i U ^ i` of a coefficient list in `(ℤ / n)[U] / (f)`, with
+`e = fl.length`. Coordinates past `e` are ignored and missing ones are zero. -/
+noncomputable def modVal (n : ℕ) (fl c : List ℕ) : ModRing n fl :=
+  ∑ i ∈ range fl.length, ((c.getD i 0 : ℕ) : ModRing n fl) * AdjoinRoot.root _ ^ i
+
+/-- The value of a coefficient list in `A_p`. -/
+noncomputable def val (p : ℕ) (fl c : List ℕ) : Ring p fl := modVal (2 ^ p) fl c
 
 /-- Coordinatewise sum modulo `2 ^ p`. -/
 def add (p : ℕ) (fl c d : List ℕ) : List ℕ :=
   (List.range fl.length).map fun i => (c.getD i 0 + d.getD i 0) % 2 ^ p
 
-/-- Add `k` times `d` to `c`, coordinatewise modulo `2 ^ p`. -/
-def addSmul (p : ℕ) (fl c : List ℕ) (k : ℕ) (d : List ℕ) : List ℕ :=
-  (List.range fl.length).map fun i => (c.getD i 0 + k * d.getD i 0) % 2 ^ p
+/-- Add `k` times `d` to `c`, coordinatewise modulo `n`. -/
+def addSmulMod (n : ℕ) (fl c : List ℕ) (k : ℕ) (d : List ℕ) : List ℕ :=
+  (List.range fl.length).map fun i => (c.getD i 0 + k * d.getD i 0) % n
 
-/-- Multiplication by `U`: shift the coordinates up and subtract the top coordinate times the
-lower coefficients of `f`, modulo `2 ^ p`. -/
-def mulX (p : ℕ) (fl c : List ℕ) : List ℕ :=
+/-- Add `k` times `d` to `c`, coordinatewise modulo `2 ^ p`. -/
+def addSmul (p : ℕ) (fl c : List ℕ) (k : ℕ) (d : List ℕ) : List ℕ := addSmulMod (2 ^ p) fl c k d
+
+/-- Multiplication by `U` modulo `n`: shift the coordinates up and subtract the top coordinate
+times the lower coefficients of `f`. -/
+def mulXMod (n : ℕ) (fl c : List ℕ) : List ℕ :=
   (List.range fl.length).map fun i =>
-    ((0 :: c).getD i 0 + (2 ^ p - c.getD (fl.length - 1) 0 * fl.getD i 0 % 2 ^ p)) % 2 ^ p
+    ((0 :: c).getD i 0 + (n - c.getD (fl.length - 1) 0 * fl.getD i 0 % n)) % n
+
+/-- Multiplication by `U` modulo `2 ^ p`. -/
+def mulX (p : ℕ) (fl c : List ℕ) : List ℕ := mulXMod (2 ^ p) fl c
 
 /-- The zero element, with `e` coordinates. -/
 def zero (fl : List ℕ) : List ℕ := (List.range fl.length).map fun _ => 0
 
-/-- One step of shift-and-add multiplication by `c`: from `(U ^ i d, ∑ j < i, c j U ^ j d)`,
-add `c i U ^ i d` to the accumulator and multiply the current power by `U`. -/
-def mulStep (p : ℕ) (fl c : List ℕ) (s : List ℕ × List ℕ) (i : ℕ) : List ℕ × List ℕ :=
-  (mulX p fl s.1, addSmul p fl s.2 (c.getD i 0) s.1)
+/-- One step of shift-and-add multiplication by `c` modulo `n`: from
+`(U ^ i d, ∑ j < i, c j U ^ j d)`, add `c i U ^ i d` to the accumulator and multiply the current
+power by `U`. -/
+def mulStepMod (n : ℕ) (fl c : List ℕ) (s : List ℕ × List ℕ) (i : ℕ) : List ℕ × List ℕ :=
+  (mulXMod n fl s.1, addSmulMod n fl s.2 (c.getD i 0) s.1)
 
-/-- **Multiplication** by shift-and-add. -/
-def mul (p : ℕ) (fl c d : List ℕ) : List ℕ :=
-  ((List.range fl.length).foldl (mulStep p fl c) (d, zero fl)).2
+/-- One step of shift-and-add multiplication by `c` modulo `2 ^ p`. -/
+def mulStep (p : ℕ) (fl c : List ℕ) (s : List ℕ × List ℕ) (i : ℕ) : List ℕ × List ℕ :=
+  mulStepMod (2 ^ p) fl c s i
+
+/-- **Multiplication modulo `n`** by shift-and-add. -/
+def mulMod (n : ℕ) (fl c d : List ℕ) : List ℕ :=
+  ((List.range fl.length).foldl (mulStepMod n fl c) (d, zero fl)).2
+
+/-- **Multiplication** modulo `2 ^ p`. -/
+def mul (p : ℕ) (fl c d : List ℕ) : List ℕ := mulMod (2 ^ p) fl c d
 
 /-- The unit element `1`, with `e` coordinates. -/
 def one (fl : List ℕ) : List ℕ := (List.range fl.length).map fun i => if i = 0 then 1 else 0
+
+/-- The product of a list of elements modulo `n`. -/
+def prodMod (n : ℕ) (fl : List ℕ) (l : List (List ℕ)) : List ℕ := l.foldl (mulMod n fl) (one fl)
 
 /-- **Powers** `c ^ k`, by `k` multiplications; the exponent is read in unary. -/
 def pow (p : ℕ) (fl c : List ℕ) (k : ℕ) : List ℕ :=
@@ -185,51 +239,41 @@ inverts `x` modulo `2` (`val_mul_inv`), in particular for every unit of a Galois
 def inv (p : ℕ) (fl x : List ℕ) : List ℕ :=
   (List.range p).foldl (fun y _ => newton p fl x y) (seed p fl x)
 
-/-! ### Correctness -/
+/-! ### Correctness modulo any number -/
 
-section Correctness
+section ModCorrectness
 
-variable {p : ℕ} {fl : List ℕ}
+variable {n : ℕ} {fl : List ℕ}
 
-theorem natCast_two_pow : ((2 ^ p : ℕ) : Ring p fl) = 0 := by
-  rw [← map_natCast (algebraMap (ZMod (2 ^ p)) (Ring p fl)), ZMod.natCast_self, map_zero]
+theorem natCast_modulus : (n : ModRing n fl) = 0 := by
+  rw [← map_natCast (algebraMap (ZMod n) (ModRing n fl)), ZMod.natCast_self, map_zero]
 
-theorem natCast_mod_two_pow (x : ℕ) : ((x % 2 ^ p : ℕ) : Ring p fl) = (x : Ring p fl) := by
-  conv_rhs => rw [← Nat.mod_add_div x (2 ^ p)]
-  rw [Nat.cast_add, Nat.cast_mul, natCast_two_pow, zero_mul, add_zero]
+theorem natCast_mod_modulus (x : ℕ) : ((x % n : ℕ) : ModRing n fl) = (x : ModRing n fl) := by
+  conv_rhs => rw [← Nat.mod_add_div x n]
+  rw [Nat.cast_add, Nat.cast_mul, natCast_modulus, zero_mul, add_zero]
 
 /-- The root satisfies `U ^ e = -∑ i < e, fl i U ^ i`. -/
 theorem root_pow_length :
-    (AdjoinRoot.root _ : Ring p fl) ^ fl.length =
-      -∑ i ∈ range fl.length, ((fl.getD i 0 : ℕ) : Ring p fl) * AdjoinRoot.root _ ^ i := by
-  have hmap : (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))) = X ^ fl.length +
-      ∑ i ∈ range fl.length, C ((fl.getD i 0 : ℕ) : ZMod (2 ^ p)) * X ^ i := by
-    simp [monicOf, Polynomial.map_sum]
-  have h := AdjoinRoot.eval₂_root ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))
-  conv at h => lhs; arg 3; rw [hmap]
+    (AdjoinRoot.root _ : ModRing n fl) ^ fl.length =
+      -∑ i ∈ range fl.length, ((fl.getD i 0 : ℕ) : ModRing n fl) * AdjoinRoot.root _ ^ i := by
+  have h := AdjoinRoot.eval₂_root ((monicOf fl).map (Int.castRingHom (ZMod n)))
+  conv at h => lhs; arg 3; rw [map_monicOf]
   simp only [eval₂_add, eval₂_finsetSum, eval₂_mul, eval₂_natCast, eval₂_X_pow,
     map_natCast] at h
   exact eq_neg_of_add_eq_zero_left h
 
-@[simp] theorem val_zero : val p fl (zero fl) = 0 := by
+@[simp] theorem modVal_zero : modVal n fl (zero fl) = 0 := by
   refine sum_eq_zero fun i hi => ?_
   rw [zero, List.getD_eq_getElem _ _ (by simpa using hi)]
   simp
 
-/-- **Addition is correct.** -/
-theorem val_add (c d : List ℕ) : val p fl (add p fl c d) = val p fl c + val p fl d := by
-  rw [val, val, val, ← sum_add_distrib]
+/-- **Adding a multiple is correct modulo `n`.** -/
+theorem modVal_addSmulMod (c : List ℕ) (k : ℕ) (d : List ℕ) :
+    modVal n fl (addSmulMod n fl c k d) = modVal n fl c + (k : ModRing n fl) * modVal n fl d := by
+  rw [modVal, modVal, modVal, mul_sum, ← sum_add_distrib]
   refine sum_congr rfl fun i hi => ?_
-  rw [add, List.getD_eq_getElem _ _ (by simpa using hi)]
-  simp only [List.getElem_map, List.getElem_range, natCast_mod_two_pow, Nat.cast_add, add_mul]
-
-/-- **Adding a multiple is correct.** -/
-theorem val_addSmul (c : List ℕ) (k : ℕ) (d : List ℕ) :
-    val p fl (addSmul p fl c k d) = val p fl c + (k : Ring p fl) * val p fl d := by
-  rw [val, val, val, mul_sum, ← sum_add_distrib]
-  refine sum_congr rfl fun i hi => ?_
-  rw [addSmul, List.getD_eq_getElem _ _ (by simpa using hi)]
-  simp only [List.getElem_map, List.getElem_range, natCast_mod_two_pow, Nat.cast_add,
+  rw [addSmulMod, List.getD_eq_getElem _ _ (by simpa using hi)]
+  simp only [List.getElem_map, List.getElem_range, natCast_mod_modulus, Nat.cast_add,
     Nat.cast_mul]
   ring
 
@@ -249,65 +293,178 @@ private theorem shift_sub_mul_sum {R : Type*} [CommRing R] (r : R) (cs fs : ℕ 
   · exact sum_congr rfl fun i _ => by ring
   · exact sum_congr rfl fun i _ => by ring
 
-/-- **Multiplication by `U` is correct.** -/
-theorem val_mulX (c : List ℕ) :
-    val p fl (mulX p fl c) = AdjoinRoot.root _ * val p fl c := by
+/-- **Multiplication by `U` is correct modulo a positive `n`.** -/
+theorem modVal_mulXMod (hn : 0 < n) (c : List ℕ) :
+    modVal n fl (mulXMod n fl c) = AdjoinRoot.root _ * modVal n fl c := by
   -- Each coordinate is the shifted coordinate minus the top coordinate times `fl i`.
-  have hcoord (i : ℕ) (hi : i < fl.length) : (((mulX p fl c).getD i 0 : ℕ) : Ring p fl) =
-      (if i = 0 then 0 else (c.getD (i - 1) 0 : Ring p fl)) -
-        (c.getD (fl.length - 1) 0 : Ring p fl) * (fl.getD i 0 : Ring p fl) := by
-    rw [mulX, List.getD_eq_getElem _ _ (by simpa using hi)]
-    simp only [List.getElem_map, List.getElem_range, natCast_mod_two_pow, Nat.cast_add]
-    rw [Nat.cast_sub (Nat.mod_lt _ (Nat.two_pow_pos p)).le, natCast_two_pow, natCast_mod_two_pow,
-      Nat.cast_mul]
+  have hcoord (i : ℕ) (hi : i < fl.length) : (((mulXMod n fl c).getD i 0 : ℕ) : ModRing n fl) =
+      (if i = 0 then 0 else (c.getD (i - 1) 0 : ModRing n fl)) -
+        (c.getD (fl.length - 1) 0 : ModRing n fl) * (fl.getD i 0 : ModRing n fl) := by
+    rw [mulXMod, List.getD_eq_getElem _ _ (by simpa using hi)]
+    simp only [List.getElem_map, List.getElem_range, natCast_mod_modulus, Nat.cast_add]
+    rw [Nat.cast_sub (Nat.mod_lt _ hn).le, natCast_modulus, natCast_mod_modulus, Nat.cast_mul]
     rcases i with _ | i <;> simp [sub_eq_add_neg]
   rcases Nat.eq_zero_or_pos fl.length with he | he
-  · simp [val, he]
+  · simp [modVal, he]
   obtain ⟨e, he'⟩ := Nat.exists_eq_add_of_lt he
   rw [Nat.zero_add] at he'
-  have hroot := root_pow_length (p := p) (fl := fl)
-  rw [val, val, sum_congr rfl fun i hi => by rw [hcoord i (mem_range.mp hi)]]
+  have hroot := root_pow_length (n := n) (fl := fl)
+  rw [modVal, modVal, sum_congr rfl fun i hi => by rw [hcoord i (mem_range.mp hi)]]
   rw [he', Nat.add_sub_cancel] at *
-  exact shift_sub_mul_sum _ (fun i => (c.getD i 0 : Ring p fl)) (fun i => (fl.getD i 0 : Ring p fl))
-    e hroot
+  exact shift_sub_mul_sum _ (fun i => (c.getD i 0 : ModRing n fl))
+    (fun i => (fl.getD i 0 : ModRing n fl)) e hroot
 
-/-- **Multiplication is correct.** -/
-theorem val_mul (c d : List ℕ) : val p fl (mul p fl c d) = val p fl c * val p fl d := by
+/-- **Multiplication is correct modulo a positive `n`.** -/
+theorem modVal_mulMod (hn : 0 < n) (c d : List ℕ) :
+    modVal n fl (mulMod n fl c d) = modVal n fl c * modVal n fl d := by
   -- After `j` steps the state is `(U ^ j d, ∑ i < j, c i U ^ i d)`.
   have hinv (j : ℕ) :
-      val p fl ((List.range j).foldl (mulStep p fl c) (d, zero fl)).1 =
-          AdjoinRoot.root _ ^ j * val p fl d ∧
-        val p fl ((List.range j).foldl (mulStep p fl c) (d, zero fl)).2 =
-          (∑ i ∈ range j, ((c.getD i 0 : ℕ) : Ring p fl) * AdjoinRoot.root _ ^ i) * val p fl d := by
+      modVal n fl ((List.range j).foldl (mulStepMod n fl c) (d, zero fl)).1 =
+          AdjoinRoot.root _ ^ j * modVal n fl d ∧
+        modVal n fl ((List.range j).foldl (mulStepMod n fl c) (d, zero fl)).2 =
+          (∑ i ∈ range j, ((c.getD i 0 : ℕ) : ModRing n fl) * AdjoinRoot.root _ ^ i) *
+            modVal n fl d := by
     induction j with
     | zero => simp
     | succ j ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, mulStep]
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, mulStepMod]
       refine ⟨?_, ?_⟩
-      · rw [val_mulX, ih.1, pow_succ]; ring
-      · rw [val_addSmul, ih.1, ih.2, sum_range_succ]; ring
-  rw [mul, (hinv fl.length).2]
+      · rw [modVal_mulXMod hn, ih.1, pow_succ]; ring
+      · rw [modVal_addSmulMod, ih.1, ih.2, sum_range_succ]; ring
+  rw [mulMod, (hinv fl.length).2]
   rfl
 
 /-- **The unit is correct.** -/
-@[simp] theorem val_one : val p fl (one fl) = 1 := by
+@[simp] theorem modVal_one : modVal n fl (one fl) = 1 := by
   rcases Nat.eq_zero_or_pos fl.length with he | he
   · -- The defining polynomial is `1`, so the ring is trivial.
-    have h1 : (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))) = 1 := by
+    have h1 : (monicOf fl).map (Int.castRingHom (ZMod n)) = 1 := by
       simp [monicOf, he]
-    have h : (1 : Ring p fl) = 0 := by
-      rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))),
+    have h : (1 : ModRing n fl) = 0 := by
+      rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod n)))),
         AdjoinRoot.mk_eq_zero, h1]
-    simp [val, he, h]
+    simp [modVal, he, h]
   · obtain ⟨e, he'⟩ := Nat.exists_eq_add_of_lt he
     rw [Nat.zero_add] at he'
-    rw [val, he', sum_range_succ']
+    rw [modVal, he', sum_range_succ']
     simp only [one, he']
     rw [sum_eq_zero fun i hi => by
       rw [List.getD_eq_getElem _ _ (by simp at hi ⊢; omega)]
       simp]
     rw [List.getD_eq_getElem _ _ (by simp)]
     simp
+
+/-- **Products are correct modulo a positive `n`.** -/
+theorem modVal_prodMod (hn : 0 < n) (l : List (List ℕ)) :
+    modVal n fl (prodMod n fl l) = (l.map (modVal n fl)).prod := by
+  have h (c : List ℕ) :
+      modVal n fl (l.foldl (mulMod n fl) c) = modVal n fl c * (l.map (modVal n fl)).prod := by
+    induction l generalizing c with
+    | nil => simp
+    | cons a l ih => rw [List.foldl_cons, ih, modVal_mulMod hn, List.map_cons, List.prod_cons,
+        mul_assoc]
+  rw [prodMod, h, modVal_one, one_mul]
+
+/-- A coefficient list is the class of the polynomial with those coefficients. -/
+theorem modVal_eq_mk (c : List ℕ) : modVal n fl c = AdjoinRoot.mk _
+    (∑ i ∈ range fl.length, C ((c.getD i 0 : ℕ) : ZMod n) * X ^ i) := by
+  simp only [modVal, map_sum, map_mul, map_pow, AdjoinRoot.mk_X, map_natCast]
+
+/-- The coordinates of the value of a coefficient list, read off by division by the monic
+polynomial. -/
+theorem coeff_modByMonicHom_modVal (c : List ℕ) (i : ℕ) :
+    (AdjoinRoot.modByMonicHom ((monic_monicOf fl).map (Int.castRingHom (ZMod n)))
+      (modVal n fl c)).coeff i = if i < fl.length then ((c.getD i 0 : ℕ) : ZMod n) else 0 := by
+  rcases subsingleton_or_nontrivial (ZMod n) with _ | _
+  · exact Subsingleton.elim _ _
+  rw [modVal_eq_mk, AdjoinRoot.modByMonicHom_mk,
+    (modByMonic_eq_self_iff ((monic_monicOf fl).map _)).mpr]
+  · simp only [finsetSum_coeff, coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero,
+      sum_ite_eq, mem_range]
+  · rw [(monic_monicOf fl).degree_map, degree_eq_natDegree (monic_monicOf fl).ne_zero,
+      natDegree_monicOf]
+    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr
+      fun i hi => ?_)
+    exact (degree_C_mul_X_pow_le _ _).trans_lt (by exact_mod_cast mem_range.mp hi)
+
+/-- **A reduced coefficient list is determined by its value.** -/
+theorem eq_of_modVal_eq {c d : List ℕ} (hc : c.length = fl.length) (hd : d.length = fl.length)
+    (hcn : ∀ x ∈ c, x < n) (hdn : ∀ x ∈ d, x < n) (h : modVal n fl c = modVal n fl d) :
+    c = d := by
+  refine List.ext_getElem (hc.trans hd.symm) fun i hic hid => ?_
+  have := congrArg (fun y => (AdjoinRoot.modByMonicHom
+    ((monic_monicOf fl).map (Int.castRingHom (ZMod n))) y).coeff i) h
+  simp only [coeff_modByMonicHom_modVal, hc ▸ hic, ↓reduceIte, List.getD_eq_getElem _ _ hic,
+    List.getD_eq_getElem _ _ hid] at this
+  have := (ZMod.natCast_eq_natCast_iff' _ _ _).mp this
+  rwa [Nat.mod_eq_of_lt (hcn _ (List.getElem_mem hic)),
+    Nat.mod_eq_of_lt (hdn _ (List.getElem_mem hid))] at this
+
+/-- **Every element is the value of a reduced coefficient list**, for a nonzero modulus. -/
+theorem exists_modVal_eq [NeZero n] (y : ModRing n fl) :
+    ∃ r : List ℕ, r.length = fl.length ∧ (∀ x ∈ r, x < n) ∧ modVal n fl r = y := by
+  have hg : ((monicOf fl).map (Int.castRingHom (ZMod n))).Monic := (monic_monicOf fl).map _
+  rcases subsingleton_or_nontrivial (ZMod n) with _ | _
+  · have : Subsingleton (ModRing n fl) :=
+      (AdjoinRoot.of ((monicOf fl).map (Int.castRingHom (ZMod n)))).codomain_trivial
+    exact ⟨zero fl, by simp [zero], by simp [zero, Nat.pos_of_neZero n], Subsingleton.elim _ _⟩
+  have he : ((monicOf fl).map (Int.castRingHom (ZMod n))).natDegree = fl.length := by
+    rw [(monic_monicOf fl).natDegree_map, natDegree_monicOf]
+  set P := AdjoinRoot.modByMonicHom hg y
+  refine ⟨(List.range fl.length).map fun i => (P.coeff i).val, by simp, ?_, ?_⟩
+  · intro x hx
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+    exact ZMod.val_lt _
+  · have hsum := (AdjoinRoot.powerBasis' hg).basis.sum_repr y
+    have hrepr : ∀ i, (AdjoinRoot.powerBasis' hg).basis.repr y i = P.coeff i := fun _ => rfl
+    rw [PowerBasis.coe_basis] at hsum
+    simp only [AdjoinRoot.powerBasis'_gen, hrepr] at hsum
+    rw [Fin.sum_univ_eq_sum_range (fun i => P.coeff i • AdjoinRoot.root _ ^ i),
+      AdjoinRoot.powerBasis'_dim, he] at hsum
+    conv_rhs => rw [← hsum]
+    rw [modVal]
+    refine sum_congr rfl fun i hi => ?_
+    rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range,
+      Algebra.smul_def, ← map_natCast (algebraMap (ZMod n) _), ZMod.natCast_zmod_val]
+
+end ModCorrectness
+
+/-! ### Correctness -/
+
+section Correctness
+
+variable {p : ℕ} {fl : List ℕ}
+
+theorem natCast_two_pow : ((2 ^ p : ℕ) : Ring p fl) = 0 := natCast_modulus
+
+theorem natCast_mod_two_pow (x : ℕ) : ((x % 2 ^ p : ℕ) : Ring p fl) = (x : Ring p fl) :=
+  natCast_mod_modulus x
+
+@[simp] theorem val_zero : val p fl (zero fl) = 0 := modVal_zero
+
+/-- **Addition is correct.** -/
+theorem val_add (c d : List ℕ) : val p fl (add p fl c d) = val p fl c + val p fl d := by
+  simp only [val, modVal]
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun i hi => ?_
+  rw [add, List.getD_eq_getElem _ _ (by simpa using hi)]
+  simp only [List.getElem_map, List.getElem_range, natCast_mod_two_pow, Nat.cast_add, add_mul]
+
+/-- **Adding a multiple is correct.** -/
+theorem val_addSmul (c : List ℕ) (k : ℕ) (d : List ℕ) :
+    val p fl (addSmul p fl c k d) = val p fl c + (k : Ring p fl) * val p fl d :=
+  modVal_addSmulMod c k d
+
+/-- **Multiplication by `U` is correct.** -/
+theorem val_mulX (c : List ℕ) : val p fl (mulX p fl c) = AdjoinRoot.root _ * val p fl c :=
+  modVal_mulXMod (Nat.two_pow_pos p) c
+
+/-- **Multiplication is correct.** -/
+theorem val_mul (c d : List ℕ) : val p fl (mul p fl c d) = val p fl c * val p fl d :=
+  modVal_mulMod (Nat.two_pow_pos p) c d
+
+/-- **The unit is correct.** -/
+@[simp] theorem val_one : val p fl (one fl) = 1 := modVal_one
 
 /-- **Powers are correct.** -/
 theorem val_pow (c : List ℕ) (k : ℕ) : val p fl (pow p fl c k) = val p fl c ^ k := by
@@ -319,7 +476,8 @@ theorem val_pow (c : List ℕ) (k : ℕ) : val p fl (pow p fl c k) = val p fl c 
 
 /-- **Negation is correct.** -/
 theorem val_neg (c : List ℕ) : val p fl (neg p fl c) = -val p fl c := by
-  rw [val, val, ← sum_neg_distrib]
+  simp only [val, modVal]
+  rw [← sum_neg_distrib]
   refine sum_congr rfl fun i hi => ?_
   rw [neg, List.getD_eq_getElem _ _ (by simpa using hi)]
   simp only [List.getElem_map, List.getElem_range, natCast_mod_two_pow]
@@ -396,9 +554,16 @@ end Correctness
 @[simp] theorem length_add (p : ℕ) (fl c d : List ℕ) : (add p fl c d).length = fl.length := by
   simp [add]
 
+@[simp] theorem length_addSmulMod (n : ℕ) (fl c : List ℕ) (k : ℕ) (d : List ℕ) :
+    (addSmulMod n fl c k d).length = fl.length := by
+  simp [addSmulMod]
+
 @[simp] theorem length_addSmul (p : ℕ) (fl c : List ℕ) (k : ℕ) (d : List ℕ) :
     (addSmul p fl c k d).length = fl.length := by
   simp [addSmul]
+
+@[simp] theorem length_mulXMod (n : ℕ) (fl c : List ℕ) : (mulXMod n fl c).length = fl.length := by
+  simp [mulXMod]
 
 @[simp] theorem length_mulX (p : ℕ) (fl c : List ℕ) : (mulX p fl c).length = fl.length := by
   simp [mulX]
@@ -409,31 +574,53 @@ theorem lt_of_mem_add {p : ℕ} {fl c d : List ℕ} {x : ℕ} (hx : x ∈ add p 
   obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
   exact Nat.mod_lt _ (Nat.two_pow_pos p)
 
+theorem lt_of_mem_addSmulMod {n : ℕ} (hn : 0 < n) {fl c : List ℕ} {k : ℕ} {d : List ℕ} {x : ℕ}
+    (hx : x ∈ addSmulMod n fl c k d) : x < n := by
+  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+  exact Nat.mod_lt _ hn
+
 theorem lt_of_mem_addSmul {p : ℕ} {fl c : List ℕ} {k : ℕ} {d : List ℕ} {x : ℕ}
-    (hx : x ∈ addSmul p fl c k d) : x < 2 ^ p := by
-  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-  exact Nat.mod_lt _ (Nat.two_pow_pos p)
+    (hx : x ∈ addSmul p fl c k d) : x < 2 ^ p :=
+  lt_of_mem_addSmulMod (Nat.two_pow_pos p) hx
 
-theorem lt_of_mem_mulX {p : ℕ} {fl c : List ℕ} {x : ℕ} (hx : x ∈ mulX p fl c) : x < 2 ^ p := by
+theorem lt_of_mem_mulXMod {n : ℕ} (hn : 0 < n) {fl c : List ℕ} {x : ℕ}
+    (hx : x ∈ mulXMod n fl c) : x < n := by
   obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-  exact Nat.mod_lt _ (Nat.two_pow_pos p)
+  exact Nat.mod_lt _ hn
 
-theorem length_mul (p : ℕ) (fl c d : List ℕ) : (mul p fl c d).length = fl.length := by
+theorem lt_of_mem_mulX {p : ℕ} {fl c : List ℕ} {x : ℕ} (hx : x ∈ mulX p fl c) : x < 2 ^ p :=
+  lt_of_mem_mulXMod (Nat.two_pow_pos p) hx
+
+@[simp] theorem length_mulMod (n : ℕ) (fl c d : List ℕ) :
+    (mulMod n fl c d).length = fl.length := by
   rcases Nat.eq_zero_or_pos fl.length with he | he
-  · simp [mul, he, zero]
+  · simp [mulMod, he, zero]
   obtain ⟨e, he'⟩ := Nat.exists_eq_add_of_lt he
-  rw [mul, Nat.zero_add] at *
-  rw [he', List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, mulStep,
-    length_addSmul, he']
+  rw [mulMod, Nat.zero_add] at *
+  rw [he', List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, mulStepMod,
+    length_addSmulMod, he']
 
-theorem lt_of_mem_mul {p : ℕ} {fl c d : List ℕ} {x : ℕ} (hx : x ∈ mul p fl c d) : x < 2 ^ p := by
+theorem length_mul (p : ℕ) (fl c d : List ℕ) : (mul p fl c d).length = fl.length :=
+  length_mulMod ..
+
+theorem lt_of_mem_mulMod {n : ℕ} (hn : 0 < n) {fl c d : List ℕ} {x : ℕ}
+    (hx : x ∈ mulMod n fl c d) : x < n := by
   rcases Nat.eq_zero_or_pos fl.length with he | he
-  · simp [mul, he, zero] at hx
+  · simp [mulMod, he, zero] at hx
   obtain ⟨e, he'⟩ := Nat.exists_eq_add_of_lt he
   rw [Nat.zero_add] at he'
-  rw [mul, he', List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-    mulStep] at hx
-  exact lt_of_mem_addSmul hx
+  rw [mulMod, he', List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+    mulStepMod] at hx
+  exact lt_of_mem_addSmulMod hn hx
+
+theorem lt_of_mem_mul {p : ℕ} {fl c d : List ℕ} {x : ℕ} (hx : x ∈ mul p fl c d) : x < 2 ^ p :=
+  lt_of_mem_mulMod (Nat.two_pow_pos p) hx
+
+@[simp] theorem length_prodMod (n : ℕ) (fl : List ℕ) (l : List (List ℕ)) :
+    (prodMod n fl l).length = fl.length := by
+  rcases l.eq_nil_or_concat with rfl | ⟨l, a, rfl⟩
+  · simp [prodMod, one]
+  · simp [prodMod]
 
 /-! ### Polynomial time -/
 
@@ -464,11 +651,6 @@ theorem computableInPolyTime_tabulate {n : α → ℕ} {g : α → ℕ → ℕ}
     ComputableInPolyTime (fun x => (List.range (n x)).map (g x)) encIn (encList encNat) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn) hg
 
-private theorem length_polyTime {fl : α → List ℕ}
-    (hfl : ComputableInPolyTime fl encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (fl x).length) encIn encUnary :=
-  (ComputableInPolyTime.length_list encNat).comp hfl
-
 /-- **Addition is polynomial-time**, with the precision in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_add {p : α → ℕ} {fl c d : α → List ℕ}
@@ -479,10 +661,28 @@ theorem computableInPolyTime_add {p : α → ℕ} {fl c d : α → List ℕ}
     ComputableInPolyTime (fun x => add (p x) (fl x) (c x) (d x)) encIn (encList encNat) := by
   have h1 := ComputableInPolyTime.fst encIn encUnary
   have h2 := ComputableInPolyTime.snd encIn encUnary
-  exact computableInPolyTime_tabulate (length_polyTime hfl)
+  exact computableInPolyTime_tabulate hfl.length_list'
     (computableInPolyTime_mod_two_pow (ComputableInPolyTime.binary_add.comp
       ((computableInPolyTime_getD (hc.comp h1) h2).prod
         (computableInPolyTime_getD (hd.comp h1) h2))) (hp.comp h1))
+
+/-- **Adding a multiple modulo `n` is polynomial-time**, with the modulus in binary. -/
+@[fun_prop]
+theorem computableInPolyTime_addSmulMod {n k : α → ℕ} {fl c d : α → List ℕ}
+    (hn : ComputableInPolyTime n encIn encNat)
+    (hfl : ComputableInPolyTime fl encIn (encList encNat))
+    (hc : ComputableInPolyTime c encIn (encList encNat))
+    (hk : ComputableInPolyTime k encIn encNat)
+    (hd : ComputableInPolyTime d encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => addSmulMod (n x) (fl x) (c x) (k x) (d x)) encIn
+      (encList encNat) := by
+  have h1 := ComputableInPolyTime.fst encIn encUnary
+  have h2 := ComputableInPolyTime.snd encIn encUnary
+  exact computableInPolyTime_tabulate hfl.length_list'
+    (ComputableInPolyTime.binary_mod.comp ((ComputableInPolyTime.binary_add.comp
+      ((computableInPolyTime_getD (hc.comp h1) h2).prod
+        (ComputableInPolyTime.binary_mul' (hk.comp h1)
+          (computableInPolyTime_getD (hd.comp h1) h2)))).prod (hn.comp h1)))
 
 /-- **Adding a multiple is polynomial-time**, with the precision in unary. -/
 @[fun_prop]
@@ -493,14 +693,29 @@ theorem computableInPolyTime_addSmul {p k : α → ℕ} {fl c d : α → List �
     (hk : ComputableInPolyTime k encIn encNat)
     (hd : ComputableInPolyTime d encIn (encList encNat)) :
     ComputableInPolyTime (fun x => addSmul (p x) (fl x) (c x) (k x) (d x)) encIn
-      (encList encNat) := by
+      (encList encNat) :=
+  computableInPolyTime_addSmulMod (ComputableInPolyTime.binary_two_pow.comp hp) hfl hc hk hd
+
+/-- **Multiplication by `U` modulo `n` is polynomial-time**, with the modulus in binary. -/
+@[fun_prop]
+theorem computableInPolyTime_mulXMod {n : α → ℕ} {fl c : α → List ℕ}
+    (hn : ComputableInPolyTime n encIn encNat)
+    (hfl : ComputableInPolyTime fl encIn (encList encNat))
+    (hc : ComputableInPolyTime c encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => mulXMod (n x) (fl x) (c x)) encIn (encList encNat) := by
   have h1 := ComputableInPolyTime.fst encIn encUnary
   have h2 := ComputableInPolyTime.snd encIn encUnary
-  exact computableInPolyTime_tabulate (length_polyTime hfl)
-    (computableInPolyTime_mod_two_pow (ComputableInPolyTime.binary_add.comp
-      ((computableInPolyTime_getD (hc.comp h1) h2).prod
-        (ComputableInPolyTime.binary_mul' (hk.comp h1)
-          (computableInPolyTime_getD (hd.comp h1) h2)))) (hp.comp h1))
+  have hshift := computableInPolyTime_getD
+    (ComputableInPolyTime.cons' (ComputableInPolyTime.const 0) (hc.comp h1)) h2
+  have htop := computableInPolyTime_getD (hc.comp h1)
+    (ComputableInPolyTime.unary_sub' (hfl.comp h1).length_list'
+      (ComputableInPolyTime.const 1))
+  have hsub := ComputableInPolyTime.binary_mod.comp
+    ((ComputableInPolyTime.binary_mul' htop (computableInPolyTime_getD (hfl.comp h1) h2)).prod
+      (hn.comp h1))
+  exact computableInPolyTime_tabulate hfl.length_list'
+    (ComputableInPolyTime.binary_mod.comp ((ComputableInPolyTime.binary_add.comp (hshift.prod
+      (ComputableInPolyTime.binary_sub' (hn.comp h1) hsub))).prod (hn.comp h1)))
 
 /-- **Multiplication by `U` is polynomial-time**, with the precision in unary. -/
 @[fun_prop]
@@ -508,21 +723,8 @@ theorem computableInPolyTime_mulX {p : α → ℕ} {fl c : α → List ℕ}
     (hp : ComputableInPolyTime p encIn encUnary)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hc : ComputableInPolyTime c encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => mulX (p x) (fl x) (c x)) encIn (encList encNat) := by
-  have h1 := ComputableInPolyTime.fst encIn encUnary
-  have h2 := ComputableInPolyTime.snd encIn encUnary
-  have hshift := computableInPolyTime_getD
-    (ComputableInPolyTime.cons' (ComputableInPolyTime.const 0) (hc.comp h1)) h2
-  have htop := computableInPolyTime_getD (hc.comp h1)
-    (ComputableInPolyTime.unary_sub' (length_polyTime (hfl.comp h1))
-      (ComputableInPolyTime.const 1))
-  have hsub := computableInPolyTime_mod_two_pow
-    (ComputableInPolyTime.binary_mul' htop (computableInPolyTime_getD (hfl.comp h1) h2))
-    (hp.comp h1)
-  exact computableInPolyTime_tabulate (length_polyTime hfl)
-    (computableInPolyTime_mod_two_pow (ComputableInPolyTime.binary_add.comp (hshift.prod
-      (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_two_pow.comp (hp.comp h1))
-        hsub))) (hp.comp h1))
+    ComputableInPolyTime (fun x => mulX (p x) (fl x) (c x)) encIn (encList encNat) :=
+  computableInPolyTime_mulXMod (ComputableInPolyTime.binary_two_pow.comp hp) hfl hc
 
 /-- A reduced coefficient list, with `e` coordinates below `2 ^ p`, is at most
 `e (2 p + 1)` long in binary. -/
@@ -540,6 +742,12 @@ theorem length_encList_le {p e : ℕ} {c : List ℕ} (hlen : c.length = e)
           omega
     _ = e * (2 * p + 1) := by rw [List.length_map, hlen, smul_eq_mul]
 
+/-- The zero element is polynomial-time. -/
+theorem computableInPolyTime_zero {fl : α → List ℕ}
+    (hfl : ComputableInPolyTime fl encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => zero (fl x)) encIn (encList encNat) :=
+  computableInPolyTime_tabulate (g := fun _ _ => 0) hfl.length_list' (ComputableInPolyTime.const 0)
+
 /-- The unit is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_one {fl : α → List ℕ}
@@ -547,7 +755,7 @@ theorem computableInPolyTime_one {fl : α → List ℕ}
     ComputableInPolyTime (fun x => one (fl x)) encIn (encList encNat) := by
   have h2 := ComputableInPolyTime.snd encIn encUnary
   refine computableInPolyTime_tabulate (g := fun _ i => if i = 0 then 1 else 0)
-    (length_polyTime hfl) ?_
+    hfl.length_list' ?_
   refine (ComputableInPolyTime.ite (encMid := encNat) (c := fun q : α × ℕ => q.2 == 0)
     ((ComputableInPolyTime.beq (h2) (ComputableInPolyTime.const 0)))
     (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)).of_enc_eq fun q => ?_
@@ -568,25 +776,24 @@ private theorem polyBounded_reduced {p : α → ℕ} {fl : α → List ℕ}
       (fun x => 3 * ((fl x).length * (2 * p x + 1)) + 1) := by
   growth_poly
 
-/-- **Multiplication is polynomial-time**, with the precision in unary. Every intermediate pair is
-reduced after its first step, so its length is bounded by the precision and the degree. -/
-@[fun_prop]
-theorem computableInPolyTime_mul {p : α → ℕ} {fl c d : α → List ℕ}
-    (hp : ComputableInPolyTime p encIn encUnary)
+/-- **Multiplication modulo a positive `n` is polynomial-time**, with the modulus in binary.
+Every intermediate pair is reduced after its first step, so its length is bounded by the length of
+the modulus and the degree. -/
+theorem computableInPolyTime_mulMod {n : α → ℕ} {fl c d : α → List ℕ}
+    (hn : ComputableInPolyTime n encIn encNat) (h0 : ∀ x, 0 < n x)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hc : ComputableInPolyTime c encIn (encList encNat))
     (hd : ComputableInPolyTime d encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => mul (p x) (fl x) (c x) (d x)) encIn (encList encNat) := by
+    ComputableInPolyTime (fun x => mulMod (n x) (fl x) (c x) (d x)) encIn (encList encNat) := by
   let encS := encProd (encList encNat) (encList encNat)
   have hinit : ComputableInPolyTime (fun x => (d x, zero (fl x))) encIn encS :=
-    hd.prod (computableInPolyTime_tabulate (g := fun _ _ => 0) (length_polyTime hfl)
-      (ComputableInPolyTime.const 0))
+    hd.prod (computableInPolyTime_zero hfl)
   have hrange : ComputableInPolyTime (fun x => List.range (fl x).length) encIn
       (encList encUnary) :=
-    ComputableInPolyTime.range.comp (length_polyTime hfl)
+    ComputableInPolyTime.range.comp hfl.length_list'
   -- The step, on the input, the state and the unary index.
   have hstep : ComputableInPolyTime
-      (fun q : (α × (List ℕ × List ℕ)) × ℕ => mulStep (p q.1.1) (fl q.1.1) (c q.1.1) q.1.2 q.2)
+      (fun q : (α × (List ℕ × List ℕ)) × ℕ => mulStepMod (n q.1.1) (fl q.1.1) (c q.1.1) q.1.2 q.2)
       (encProd (encProd encIn encS) encUnary) encS := by
     have hq := ComputableInPolyTime.fst (encProd encIn encS) encUnary
     have hx := hq.fst'
@@ -594,20 +801,59 @@ theorem computableInPolyTime_mul {p : α → ℕ} {fl c d : α → List ℕ}
     have hi := ComputableInPolyTime.snd (encProd encIn encS) encUnary
     have hcur := (ComputableInPolyTime.fst (encList encNat) (encList encNat)).comp hs
     have hacc := (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hs
-    exact (computableInPolyTime_mulX (hp.comp hx) (hfl.comp hx) hcur).prod
-      (computableInPolyTime_addSmul (hp.comp hx) (hfl.comp hx) hacc
+    exact (computableInPolyTime_mulXMod (hn.comp hx) (hfl.comp hx) hcur).prod
+      (computableInPolyTime_addSmulMod (hn.comp hx) (hfl.comp hx) hacc
         (computableInPolyTime_getD (hc.comp hx) hi) hcur)
   -- Every step's output is reduced, hence of bounded length.
-  have hgrowth := polyBounded_reduced hp hfl
+  have hgrowth := polyBounded_reduced (p := fun x => (n x).size)
+    (ComputableInPolyTime.binary_size.comp hn) hfl
   have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary)
-    (step := fun x s i => mulStep (p x) (fl x) (c x) s i) hinit
+    (step := fun x s i => mulStepMod (n x) (fl x) (c x) s i) hinit
     ⟨hrange, hstep, inferInstance, inferInstance⟩ ⟨hgrowth, fun x s i _ => ?_⟩
   · exact (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hfold
-  · have hcur := length_encList_le (length_mulX (p x) (fl x) s.1) fun _ h => lt_of_mem_mulX h
-    have hacc := length_encList_le (length_addSmul (p x) (fl x) s.2 ((c x).getD i 0) s.1)
-      fun _ h => lt_of_mem_addSmul h
-    enc_len [mulStep, encS]
+  · have hcur := length_encList_le (p := (n x).size) (length_mulXMod (n x) (fl x) s.1)
+      fun _ h => (lt_of_mem_mulXMod (h0 x) h).trans (Nat.lt_size_self _)
+    have hacc := length_encList_le (p := (n x).size)
+      (length_addSmulMod (n x) (fl x) s.2 ((c x).getD i 0) s.1)
+      fun _ h => (lt_of_mem_addSmulMod (h0 x) h).trans (Nat.lt_size_self _)
+    enc_len [mulStepMod, encS]
+
+/-- **Multiplication is polynomial-time**, with the precision in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_mul {p : α → ℕ} {fl c d : α → List ℕ}
+    (hp : ComputableInPolyTime p encIn encUnary)
+    (hfl : ComputableInPolyTime fl encIn (encList encNat))
+    (hc : ComputableInPolyTime c encIn (encList encNat))
+    (hd : ComputableInPolyTime d encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => mul (p x) (fl x) (c x) (d x)) encIn (encList encNat) :=
+  computableInPolyTime_mulMod (ComputableInPolyTime.binary_two_pow.comp hp)
+    (fun _ => Nat.two_pow_pos _) hfl hc hd
+
+/-- **Products modulo a positive `n` are polynomial-time**, with the modulus in binary. -/
+theorem computableInPolyTime_prodMod {n : α → ℕ} {fl : α → List ℕ} {l : α → List (List ℕ)}
+    (hn : ComputableInPolyTime n encIn encNat) (h0 : ∀ x, 0 < n x)
+    (hfl : ComputableInPolyTime fl encIn (encList encNat))
+    (hl : ComputableInPolyTime l encIn (encList (encList encNat))) :
+    ComputableInPolyTime (fun x => prodMod (n x) (fl x) (l x)) encIn (encList encNat) := by
+  have hstep : ComputableInPolyTime
+      (fun q : (α × List ℕ) × List ℕ => mulMod (n q.1.1) (fl q.1.1) q.1.2 q.2)
+      (encProd (encProd encIn (encList encNat)) (encList encNat)) (encList encNat) := by
+    have hq := ComputableInPolyTime.fst (encProd encIn (encList encNat)) (encList encNat)
+    have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp hq
+    have hacc := (ComputableInPolyTime.snd encIn (encList encNat)).comp hq
+    exact computableInPolyTime_mulMod (hn.comp hx) (fun _ => h0 _) (hfl.comp hx) hacc
+      (ComputableInPolyTime.snd _ _)
+  have hgrowth := polyBounded_reduced (p := fun x => (n x).size)
+    (ComputableInPolyTime.binary_size.comp hn) hfl
+  exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    (encA := encList encNat) (encL := encList (encList encNat))
+    (step := fun x acc a => mulMod (n x) (fl x) acc a) (computableInPolyTime_one hfl)
+    ⟨hl, hstep, inferInstance, inferInstance⟩
+    ⟨hgrowth, fun x acc a _ => by
+      have := length_encList_le (p := (n x).size) (length_mulMod (n x) (fl x) acc a)
+        fun _ h => (lt_of_mem_mulMod (h0 x) h).trans (Nat.lt_size_self _)
+      omega⟩
 
 /-- **Powers are polynomial-time**, with the precision and the exponent in unary. -/
 @[fun_prop]
@@ -643,7 +889,7 @@ theorem computableInPolyTime_neg {p : α → ℕ} {fl c : α → List ℕ}
     ComputableInPolyTime (fun x => neg (p x) (fl x) (c x)) encIn (encList encNat) := by
   have h1 := ComputableInPolyTime.fst encIn encUnary
   have h2 := ComputableInPolyTime.snd encIn encUnary
-  exact computableInPolyTime_tabulate (length_polyTime hfl)
+  exact computableInPolyTime_tabulate hfl.length_list'
     (computableInPolyTime_mod_two_pow (ComputableInPolyTime.binary_sub'
       (ComputableInPolyTime.binary_two_pow.comp (hp.comp h1))
       (computableInPolyTime_mod_two_pow (computableInPolyTime_getD (hc.comp h1) h2)
@@ -692,7 +938,7 @@ theorem computableInPolyTime_seed {p : α → ℕ} {fl x : α → List ℕ}
     (encA := encUnary) (encL := encList encUnary)
     (step := fun a s _ => seedStep (p a) (fl a) s)
     (hx.prod (computableInPolyTime_one hfl))
-    ⟨ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_sub' (length_polyTime hfl)
+    ⟨ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_sub' hfl.length_list'
       (ComputableInPolyTime.const 1)), hstep, inferInstance, inferInstance⟩
     ⟨polyBounded_reduced hp hfl, fun a s _ _ => ?_⟩
   · exact hfold.snd'

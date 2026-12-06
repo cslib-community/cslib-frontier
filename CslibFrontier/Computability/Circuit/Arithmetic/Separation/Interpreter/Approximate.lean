@@ -202,51 +202,20 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
   have hB2 := le_max_right B B'
   -- basic inequalities
   obtain ⟨hX3, hX2⟩ := pow_bounds hX10
-  obtain ⟨sU, sW, hsU, hsW, hcst⟩ := cst_bounds hcst
+  obtain ⟨sU, sW, hsU, hsW, hcst'⟩ := cst_bounds hcst
   have hu4 : 2000 ≤ u := by omega
   have hu1 : 1 ≤ u := by omega
-  have hh1 : 5 * h ≤ h * α := by rw [Nat.mul_comm h α]; exact Nat.mul_le_mul_right _ hα
-  have hα32 : α * (16 * h - 32) = 16 * (h * α) - 32 * α := by
-    rw [Nat.mul_sub]
-    congr 1
-    · ring
-    · ring
-  have hαh : 17 * α ≤ h * α := Nat.mul_le_mul_right _ hh
-  have he3 : h * α + 3 ≤ e := by omega
-  have he4 : 16 * h ≤ e := by omega
-  have hH : 16 * h ≤ e + 9 := by omega
-  have pu : ∀ a, u ^ (a + 1) = u * u ^ a := fun a => by rw [pow_succ]; ring
+  obtain ⟨hh1, hαh, hα32⟩ := scale_param_bounds hh hα
+  have pu : ∀ a, u ^ (a + 1) = u * u ^ a := pow_succ' u
   obtain ⟨pbig, ppos⟩ := scale_bounds hu4
-  -- the tries of powers
-  have hnBX : ∀ (K₀ : KT E[T;T⁻¹]) (B₀ : ℕ), K₀.nds ≤ u ^ (h * α) → B₀ + 1 ≤ X → ∀ c,
-      c * X ^ 2 ≤ 1000 * X ^ 3 →
-      (K₀.expand B₀).nds * (c * X) ≤ 2 * u ^ (h * α + 1) := by
-    intro K₀ B₀ h0 h1 c hc
-    calc (K₀.expand B₀).nds * (c * X) ≤ K₀.nds * (2 * X) * (c * X) :=
-          Nat.mul_le_mul_right _ ((KT.nds_expand B₀ K₀).trans (Nat.mul_le_mul_left _ (by omega)))
-      _ = K₀.nds * (2 * (c * X ^ 2)) := by ring
-      _ ≤ u ^ (h * α) * (2 * u) := Nat.mul_le_mul h0 (by omega)
-      _ = 2 * u ^ (h * α + 1) := by rw [pow_succ]; ring
-  obtain ⟨nB, hnB⟩ : ∃ n, n = (K.expand B).nds := ⟨_, rfl⟩
-  obtain ⟨nB', hnB'⟩ : ∃ n, n = (K'.expand B').nds := ⟨_, rfl⟩
-  have hb : ∀ c,
-      c * X ^ 2 ≤ 1000 * X ^ 3 → nB * (c * X) ≤ 2 * u ^ (h * α + 1) ∧ nB' * (c * X) ≤ 2 * u ^
-          (h * α + 1) :=
-    fun c hc => ⟨hnB ▸ hnBX K B hK (by omega) c hc, hnB' ▸ hnBX K' B' hK' (by omega) c hc⟩
-  -- the cut
-  obtain ⟨G, hG⟩ := hC (u ^ (e + 9)) (u ^ (α * (16 * h - 32) + 1)) (pow_le_pow_right₀ hu1 hH)
-    (pow_le_pow_right₀ hu1 he2) (by
-      rw [← pow_add]
-      exact pow_le_pow_right₀ hu1 (by omega))
-  obtain ⟨f, hf⟩ : ∃ f, e = f + 15 := ⟨e - 15, by omega⟩
-  obtain ⟨g, hg⟩ : ∃ g, e + 11 = g + 16 * h := ⟨e + 11 - 16 * h, by omega⟩
+  have hb : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 →
+      (K.expand B).nds * (c * X) ≤ 2 * u ^ (h * α + 1) ∧
+      (K'.expand B').nds * (c * X) ≤ 2 * u ^ (h * α + 1) :=
+    fun c hc => ⟨nds_expand_mul_le (B := B) hK (by omega) hXu hc,
+      nds_expand_mul_le (B := B') hK' (by omega) hXu hc⟩
+  obtain ⟨G, f, g, hf, hg, hG, hτ', hs, htG, hLn⟩ :=
+    round_plain_bounds hh hα hC hcst hK hps (show K.ht + B + J + 1 ≤ X by omega) hX10 hXu he1 he2
   have hJX : J + 1 ≤ X := by omega
-  have hnBJ : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 → c * (nB * (J + 1)) ≤ u ^ (h * α + 1 + 1) :=
-    fun c hc => by
-      calc c * (nB * (J + 1)) ≤ c * (nB * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
-        _ = nB * (c * X) := by ring
-        _ ≤ 2 * u ^ (h * α + 1) := (hb c hc).1
-        _ ≤ u ^ (h * α + 1 + 1) := by have := pbig (h * α + 1); omega
   obtain ⟨e', he'⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
   have hpos := ppos (16 * h - 16)
   have hLP : (u ^ (16 * h - 16) + 30) * u ^ g + 10 ≤ u ^ (e - 4) := by
@@ -259,70 +228,32 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
     have h3 := ppos (e - 5)
     rw [show e - 5 + 1 = e - 4 by omega] at h2
     omega
-  have hn : ∀ q ∈ (K.expand B).budg J, Span (nB * 2 ^ J * (2 ^ B * M)) q.2 :=
-    fun q hq => hnB ▸ span_expand_budg hM hq
+  have hn : ∀ q ∈ (K.expand B).budg J, Span ((K.expand B).nds * 2 ^ J * (2 ^ B * M)) q.2 :=
+    fun q hq => span_expand_budg hM hq
   refine ⟨_, _, ?_,
       prop_approx_acc_round hD hp hJ hn hG (tG := u ^ f) (Ln := u ^ g)
-          (t := u ^ e) ?_ ?_ ?_ ?_ ?_ ?_, ?_⟩
+          (t := u ^ e) hτ' hs htG hLn ?_ ?_, ?_⟩
   · -- the exponent of the rescaling
-    have h1 : nB ≤ 2 ^ J := by
-      calc nB ≤ nB * (1 * X) := Nat.le_mul_of_pos_right _ (by omega)
+    have h1 : (K.expand B).nds ≤ 2 ^ J := by
+      calc (K.expand B).nds ≤ (K.expand B).nds * (1 * X) := Nat.le_mul_of_pos_right _ (by omega)
         _ ≤ 2 * u ^ (h * α + 1) := (hb 1 (by omega)).1
         _ ≤ u ^ (h * α + 1 + 1) := by have := pbig (h * α + 1); omega
         _ ≤ u ^ (e + 8) := pow_le_pow_right₀ hu1 (by omega)
         _ ≤ 2 ^ J := hJ.le
-    calc nB * 2 ^ J * (2 ^ B * M) + 1 ≤ 2 ^ J * 2 ^ J * (2 ^ B * M) + 2 ^ J * 2 ^ J *
+    calc (K.expand B).nds * 2 ^ J * (2 ^ B * M) + 1 ≤ 2 ^ J * 2 ^ J * (2 ^ B * M) + 2 ^ J * 2 ^ J *
         (2 ^ B * M) := by
           refine Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1)) ?_
           exact Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos J) (Nat.two_pow_pos J))
             (Nat.mul_pos (Nat.two_pow_pos B) (by omega))
       _ = 2 ^ (J + J + B + 1) * M := by rw [pow_succ, pow_add, pow_add]; ring
       _ ≤ _ := Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num) (by omega))
-  · -- time of the plain instances
-    rw [← hnB]
-    have m1 : MM (K.ht + B + J + 1) + 2 ≤ u := by
-      unfold MM
-      omega
-    have m2 : 40 * (nB * (J + 1)) ≤ u ^ (e + 8) := by
-      calc 40 * (nB * (J + 1)) ≤ u ^ (h * α + 1 + 1) := hnBJ 40 (by omega)
-        _ ≤ u ^ (e + 8) := pow_le_pow_right₀ hu1 (by omega)
-    have m3 : 40 ≤ u ^ (e + 8) := by
-      have h7 : 2000 * u ^ (e + 7) ≤ u ^ (e + 8) := pbig (e + 7)
-      have := ppos (e + 7)
-      omega
-    calc MM (K.ht + B + J + 1) * u ^ (e + 8) + 40 * (nB * (J + 1)) + 40
-        ≤ (MM (K.ht + B + J + 1) + 2) * u ^ (e + 8) := by rw [add_mul]; omega
-      _ ≤ u * u ^ (e + 8) := Nat.mul_le_mul_right _ m1
-      _ = u ^ (e + 9) := (pu (e + 8)).symm
-  · -- size of the plain instances
-    rw [← hnB, ← hsW]
-    have m1 : sW + 3 ≤ u ^ (α * (16 * h - 32)) := by
-      calc sW + 3 ≤ u ^ 1 := by rw [pow_one]; omega
-        _ ≤ _ := pow_le_pow_right₀ hu1 (by omega)
-    have m2 : p.size ≤ u ^ (α * (16 * h - 32)) := hps.trans (pow_le_pow_right₀ hu1 (by
-      have : 4 * h * α = 4 * (h * α) := by ring
-      omega))
-    have m3 : (u ^ α) ^ (16 * h - 32) = u ^ (α * (16 * h - 32)) := by rw [← pow_mul]
-    have m4 : 4 * (nB * (J + 1)) ≤ u ^ (α * (16 * h - 32)) := by
-      calc 4 * (nB * (J + 1)) ≤ u ^ (h * α + 1 + 1) := hnBJ 4 (by omega)
-        _ ≤ _ := pow_le_pow_right₀ hu1 (by omega)
-    have := pbig (α * (16 * h - 32))
-    rw [m3]
-    omega
-  · intro k hk
-    rw [show e + 9 = f + 24 by omega, pow_add] at hk
-    exact Nat.le_of_mul_le_mul_right hk (ppos 24)
-  · intro k hk
-    rw [← pow_add, show e + 9 + 2 = g + 16 * h by omega, pow_add] at hk
-    exact Nat.le_of_mul_le_mul_right hk (ppos _)
   · -- the run of the list fits into the digits
     exact lt_of_le_of_lt (hLP.trans (pow_le_pow_right₀ hu1 (by omega))) hJ
   · -- time
-    rw [← hnB, ← hnB']
-    have m1 : (8 * J + 10) * nB ≤ u ^ e' ∧ (8 * J + 10) * nB' ≤ u ^ e' ∧ 40 * (nB' * (J + 1)) ≤ u ^
-        e' := by
+    have m1 : (8 * J + 10) * (K.expand B).nds ≤ u ^ e' ∧
+        (8 * J + 10) * (K'.expand B').nds ≤ u ^ e' ∧
+        40 * ((K'.expand B').nds * (J + 1)) ≤ u ^ e' := by
       have h9 := hb 9 (by omega)
-      have h40 := (hb 40 (by omega)).2
       have h3 : 2 * u ^ (h * α + 1) ≤ u ^ e' := by
         have := pbig (h * α + 1)
         exact le_trans (by omega : _ ≤ u ^ (h * α + 1 + 1)) (pow_le_pow_right₀ hu1 (by omega))
@@ -334,10 +265,8 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
       · refine (Nat.mul_le_mul_right _ e8).trans ?_
         rw [Nat.mul_comm]
         exact h9.2.trans h3
-      · refine le_trans ?_ (h40.trans h3)
-        calc 40 * (nB' * (J + 1)) ≤ 40 * (nB' * X) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
-          _ = nB' * (40 * X) := by ring
+      · exact (mul_nds_expand_mul_le hK' (by omega) hJX hXu (c := 40) (by omega)).trans
+          (pow_le_pow_right₀ hu1 (by omega))
     have m2 : u ^ f ≤ u ^ e' := pow_le_pow_right₀ hu1 (by omega)
     have m3 : MM (K'.ht + B' + J + 1) * ((u ^ (16 * h - 16) + 30) * u ^ g + 10) ≤ u ^ e' := by
       calc MM (K'.ht + B' + J + 1) * ((u ^ (16 * h - 16) + 30) * u ^ g + 10) ≤ u * u ^ (e - 4) := by
@@ -363,7 +292,7 @@ private theorem prop_approx_acc_round_num {h : ℕ} (hh : 17 ≤ h) {u α : ℕ}
         K₀.nds ≤ u ^ (h * α) → pre.length ≤ 1 →
         K₀.ht + B₀ + J + 1 ≤ X → (gt id J B₀ K₀ pre).code.size ≤ 2 * u ^ (h * α + 1) := by
       intro K₀ B₀ pre h0 h1 h2
-      have s4 := hnBX K₀ B₀ h0 (by omega) (18 * X) (by
+      have s4 := nds_expand_mul_le (B := B₀) h0 (by omega) hXu (c := 18 * X) (by
         rw [show 18 * X * X ^ 2 = 18 * X ^ 3 by ring]
         omega)
       refine (size_gt id J B₀ K₀ pre (B₀ + J) (fun i hi => (show id i ≤ B₀ + J from hi.le))).trans
@@ -412,13 +341,7 @@ theorem prop_approx_acc_next {h : ℕ} (hh : 17 ≤ h) {u α : ℕ} (hα : 5 ≤
   have hαX : 2 * α + 2 ≤ X := by
     have : (2 * α + 2) * 1 ≤ (2 * α + 2) * (J + 1) := Nat.mul_le_mul_left _ (by omega)
     omega
-  have hh1 : 5 * h ≤ h * α := by rw [Nat.mul_comm h α]; exact Nat.mul_le_mul_right _ hα
-  have hαh : 17 * α ≤ h * α := Nat.mul_le_mul_right _ hh
-  have hα32 : α * (16 * h - 32) = 16 * (h * α) - 32 * α := by
-    rw [Nat.mul_sub]
-    congr 1
-    · ring
-    · ring
+  obtain ⟨hh1, hαh, hα32⟩ := scale_param_bounds hh hα
   have e16 : 16 * h * α = 16 * (h * α) := by ring
   have e4 : 4 * h * α = 4 * (h * α) := by ring
   have e17 : 16 * h * (2 * α) = 32 * (h * α) := by ring

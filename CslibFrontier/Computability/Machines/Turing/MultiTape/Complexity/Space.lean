@@ -10,26 +10,23 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.OptionMatch
 
 /-!
-# Views and their codes in polynomial time
+# The configuration graph on view codes
 
 The step relation of the views of a machine with finitely many states
 (`Turing.MultiTapeNTM.ViewStep`) is decided by `Turing.MultiTapeNTM.viewStepB`: a halted view
 steps only to itself, and a running view to the summarized result of one of the finitely many
-actions its transition relation permits for its control and read symbols. The test is
-polynomial-time in the encoded pair of views: it branches on the finite key of the first view,
-and each branch compares the second view with the results of a fixed finite list of fixed actions.
+actions its transition relation permits for its control and read symbols. The resource bounds
+for this test and the edge test are in
+`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge`.
 
 For Savitch's theorem the views are written as words of one width: the code of a view is a zero
 tag followed by its encoding padded by `Cslib.BitString.padWord`, and the accepting code is the
@@ -39,8 +36,8 @@ steps to, and the code of a halted view with output `[true]` to every word with 
 words with tag zero decode to some view, which is harmless: every word with tag zero reachable
 from the code of the initial view decodes to a view reachable from the initial view. Acceptance
 is then reachability of the accepting code
-(`Turing.MultiTapeNTM.accepts_iff_reflTransGen_codeStep`), and the edge test, the initial code and
-the accepting code are polynomial-time.
+(`Turing.MultiTapeNTM.accepts_iff_reflTransGen_codeStep`). The initial and accepting codes are
+polynomial-time.
 
 ## Main definitions
 
@@ -52,15 +49,11 @@ the accepting code are polynomial-time.
 ## Main results
 
 * `Turing.MultiTapeNTM.viewStepB_iff`: the test decides `Turing.MultiTapeNTM.ViewStep`.
-* `Turing.MultiTapeNTM.computableInPolyTime_viewStepB`: the test is polynomial-time.
-* `Turing.MultiTapeNTM.computableInPolyTime_decodeView`: reading the view of a computed code is
-  polynomial-time.
 * `Turing.MultiTapeNTM.accepts_iff_reflTransGen_codeStep`: acceptance is reachability of the
   accepting code.
-* `Turing.MultiTapeNTM.computableInPolyTime_codeEdge`,
-  `Turing.MultiTapeNTM.computableInPolyTime_viewCode_initView`,
-  `Turing.MultiTapeNTM.computableInPolyTime_acceptCode`: the edge test, the initial code and the
-  accepting code are polynomial-time.
+* `Turing.MultiTapeNTM.computableInPolyTime_viewCode_initView`,
+  `Turing.MultiTapeNTM.computableInPolyTime_acceptCode`: the initial and accepting codes are
+  polynomial-time.
 
 ## References
 
@@ -118,45 +111,6 @@ theorem viewStepB_iff {finite next : FiniteCfg k Bool State} :
   · simp
   · simp only [List.any_eq_true, decide_eq_true_eq, mem_actions]
 
-/-- **The step test is polynomial-time** in the encoded pair of views. -/
-theorem computableInPolyTime_viewStepB :
-    ComputableInPolyTime ntm.viewStepB (encProd encFiniteCfg encFiniteCfg) encBool := by
-  classical
-  -- branch on the finite key of the first view
-  let key (views : FiniteCfg k Bool State × FiniteCfg k Bool State) :
-      Option State × Option Bool × (Fin k → Option Bool) :=
-    (views.1.state, views.1.inputSymbol, views.1.workTapeSymbols)
-  let branch (tag : Option State × Option Bool × (Fin k → Option Bool))
-      (views : FiniteCfg k Bool State × FiniteCfg k Bool State) : Bool :=
-    match tag.1 with
-    | none => decide (views.2 = views.1)
-    | some state => (ntm.actions state tag.2.1 tag.2.2).any
-        fun action => decide (views.2 = (views.1.step action).summarizeOutput)
-  have heq : ntm.viewStepB = fun views => branch (key views) views := by
-    funext views
-    rfl
-  have hfst := ComputableInPolyTime.fst (encFiniteCfg (k := k) (State := State))
-    (encFiniteCfg (k := k) (State := State))
-  have hsnd := ComputableInPolyTime.snd (encFiniteCfg (k := k) (State := State))
-    (encFiniteCfg (k := k) (State := State))
-  rw [heq]
-  refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _))) ?_ fun tag => ?_
-  · exact (ComputableInPolyTime.finiteCfg_state.comp hfst).prod
-      ((ComputableInPolyTime.finiteCfg_inputSymbol.comp hfst).prod
-        (ComputableInPolyTime.finiteCfg_workTapeSymbols.comp hfst))
-  · rcases tag with ⟨_ | state, symbol, work⟩
-    · exact ComputableInPolyTime.decide_eq' hsnd hfst
-    · -- a fixed finite list of actions, each compared by its own certificate
-      dsimp only [branch]
-      induction ntm.actions state symbol work with
-      | nil => exact ComputableInPolyTime.const false
-      | cons action actions ih =>
-        simp only [List.any_cons]
-        exact ComputableInPolyTime.bool_or.comp ((ComputableInPolyTime.decide_eq' hsnd
-          ((ComputableInPolyTime.finiteCfg_summarizeOutput.comp
-            (ComputableInPolyTime.finiteCfg_step action)).comp hfst)).prod ih)
-
 /-! ### Codes of views -/
 
 /-- The code of a view for encodings of length at most `width`: a zero tag, then its encoding
@@ -172,6 +126,12 @@ def acceptCode (width : ℕ) : List Bool := List.replicate (2 * width + 2) true
 noncomputable def decodeView : List Bool → Option (FiniteCfg k Bool State)
   | false :: code => some (decodeFiniteCfg (undelimit code))
   | _ => none
+
+/-- Reading the view of a code, by cases on its tag. -/
+theorem decodeView_eq (code : List Bool) :
+    decodeView code = if code.headD true then none else
+      some (decodeFiniteCfg (k := k) (State := State) (undelimit code.tail)) := by
+  rcases code with _ | ⟨_ | _, code⟩ <;> rfl
 
 open scoped Classical in
 /-- **The edge test of codes.** A code of a view `finite` has an edge to every code with tag one
@@ -270,52 +230,11 @@ theorem accepts_iff_reflTransGen_codeStep {input : List Bool} {width : ℕ}
     · simp [acceptCode, List.replicate_succ, decodeView] at hfinite
     · exact hacc
 
-/-! ### The edge test in polynomial time -/
-
-/-- Reading the view of a code, by cases on its tag. -/
-theorem decodeView_eq (code : List Bool) :
-    decodeView code = if code.headD true then none else
-      some (decodeFiniteCfg (k := k) (State := State) (undelimit code.tail)) := by
-  rcases code with _ | ⟨_ | _, code⟩ <;> rfl
+/-! ### Computing the initial and accepting codes -/
 
 section Certificate
 
 variable {α : Type} {encA : α ↪ List Bool}
-
-/-- Reading the view of a computed code is polynomial-time. -/
-theorem computableInPolyTime_decodeView {code : α → List Bool}
-    (hcode : ComputableInPolyTime code encA encBits) :
-    ComputableInPolyTime (fun a => decodeView (k := k) (State := State) (code a)) encA
-      (encOption encFiniteCfg) := by
-  simp only [decodeView_eq]
-  exact ComputableInPolyTime.ite' ((ComputableInPolyTime.headD (encA := encBool) true).comp hcode)
-    (.const none)
-    ((ComputableInPolyTime.optionSome _).comp
-      (ComputableInPolyTime.decodeFiniteCfg.comp (ComputableInPolyTime.undelimit.comp
-      ((ComputableInPolyTime.tail (encA := encBool)).comp hcode))))
-
-/-- **The edge test of codes is polynomial-time.** -/
-theorem computableInPolyTime_codeEdge
-    {code next : α → List Bool} (hcode : ComputableInPolyTime code encA encBits)
-    (hnext : ComputableInPolyTime next encA encBits) :
-    ComputableInPolyTime (fun a => ntm.codeEdge (code a) (next a)) encA encBool := by
-  classical
-  unfold codeEdge
-  option_match_to_elim
-  have hfst := ComputableInPolyTime.fst encA (encFiniteCfg (k := k) (State := State))
-  have hsnd := ComputableInPolyTime.snd encA (encFiniteCfg (k := k) (State := State))
-  refine (computableInPolyTime_decodeView hcode).optionElimWithInput (.const false) ?_
-  refine ComputableInPolyTime.ite'
-    ((ComputableInPolyTime.headD (encA := encBool) false).comp (hnext.comp hfst)) ?_ ?_
-  · exact ComputableInPolyTime.bool_and.comp
-      (((ComputableInPolyTime.of_finite fun state : Option State =>
-          decide (state = none)).comp (ComputableInPolyTime.finiteCfg_state.comp hsnd)).prod
-      (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.finiteCfg_output.comp hsnd) (.const [true])))
-  · refine (computableInPolyTime_decodeView (hnext.comp hfst)).optionElimWithInput
-      (.const false) ?_
-    exact ntm.computableInPolyTime_viewStepB.comp
-      ((hsnd.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
 
 /-- The code of the initial view of a computed input is polynomial-time, for a polynomial-time
 width. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
 /-!
 # Runtime Key Reduction and Trinomial-Field Horner Loop for `ReducedKWise`
@@ -100,7 +101,7 @@ private theorem realizesBounded_innerClmulStepGen :
     have hsh_lt :
         (((uLimb <<< rChunk w₀ b b') + (curR &&& (2 ^ rChunk w₀ b b' - 1))) &&&
           (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b') < w :=
-      (Nat.mul_lt_mul_of_pos_right (and_two_pow_sub_one_lt _ _)
+      (Nat.mul_lt_mul_of_pos_right (Nat.and_two_pow_sub_one_lt _ _)
         (have := reducedChunkBits_pos (rStep w₀ b b'); by omega)).trans_le hpack_le)
   all_goals try omega
   all_goals try fits [hmem.frontier_fits]
@@ -147,7 +148,7 @@ private theorem innerClmulLoop_spec {w w₀ b b' k hashBase prodBase i uLimb rVa
         subst hst
         let curR := rVal >>> (m * rChunk w₀ b b')
         let vLimb := curR &&& (2 ^ rChunk w₀ b b' - 1)
-        have hv_lt : vLimb < 2 ^ rChunk w₀ b b' := and_two_pow_sub_one_lt curR _
+        have hv_lt : vLimb < 2 ^ rChunk w₀ b b' := Nat.and_two_pow_sub_one_lt curR _
         let idx := (uLimb <<< rChunk w₀ b b') + vLimb
         have hidx_lt : idx < 2 ^ (2 * rChunk w₀ b b') := by dsimp only [idx]; fits
         have hidx_u : idx >>> rChunk w₀ b b' = uLimb := by
@@ -168,7 +169,7 @@ private theorem innerClmulLoop_spec {w w₀ b b' k hashBase prodBase i uLimb rVa
         have hcl_lt := clmul_lt_two_pow_two_mul hu_lt hv_lt
         let lo := clmul uLimb vLimb &&& (2 ^ rChunk w₀ b b' - 1)
         let hi := clmul uLimb vLimb >>> rChunk w₀ b b'
-        have hlo_lt : lo < 2 ^ rChunk w₀ b b' := and_two_pow_sub_one_lt _ _
+        have hlo_lt : lo < 2 ^ rChunk w₀ b b' := Nat.and_two_pow_sub_one_lt _ _
         have hhi_lt : hi < 2 ^ rChunk w₀ b b' := by
           dsimp only [hi]; rw [Nat.shiftRight_eq_div_pow]
           exact Nat.div_lt_of_lt_mul (by rwa [← pow_add, ← two_mul])
@@ -212,7 +213,7 @@ private theorem innerClmulLoop_spec {w w₀ b b' k hashBase prodBase i uLimb rVa
             hpTwoC_mk, hpMask2C_mk]
           refine ⟨hlt_t, hlt_p0, ⟨hlt_p0,
             (Nat.xor_lt_two_pow (hprod_s (i + m) (by omega))
-              (and_two_pow_sub_one_lt _ _)).trans hpowc⟩, hlt_p1, ⟨hlt_p1, ?_⟩, trivial⟩
+              (Nat.and_two_pow_sub_one_lt _ _)).trans hpowc⟩, hlt_p1, ⟨hlt_p1, ?_⟩, trivial⟩
           change Fits w (Function.update s.mem (prodBase + (i + m)) _ (prodBase + (
             i + m) + 1) ^^^ _)
           rw [Function.update_of_ne (by omega), hcl_eq]

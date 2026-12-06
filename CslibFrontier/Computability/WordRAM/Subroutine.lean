@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.WramOmega
 
 This file provides the step-independent Word-RAM machine infrastructure for relocatable bounded-span
 subroutines (`SubroutineCode`, `SubroutineBase`), along with general structured-code helpers
-(`appendCode`, `execWithin_append`, `ExecWithin.loop_potential_retain`, `Data.*`).
+(`appendCode`, `exec_append`, `execWithin_append`, `ExecWithin.loop_potential_retain`, `Data.*`).
 
 State-transition data-structure implementations built on `SubroutineBase` live in
 `CslibFrontier/DataStructure/WordRAM/StateTransition.lean`
@@ -44,6 +44,8 @@ State-transition data-structure implementations built on `SubroutineBase` live i
 ## Main results
 
 * `Cslib.WordRAM.ExecWithin.loop_potential_retain`: potential-retaining loop rule for nested loops.
+* `Cslib.WordRAM.exec_append`, `Cslib.WordRAM.execWithin_append`: exact and bounded
+  instruction-count composition along `appendCode`.
 * `Cslib.WordRAM.SubroutineCode.zeroFillCode_exec`: generic `4 * space + 6` zero-fill execution.
 * `Cslib.WordRAM.SubroutineBase.initFresh_exec`, `Cslib.WordRAM.SubroutineBase.initFresh_rename`,
   `Cslib.WordRAM.SubroutineBase.initClear_exec`, `Cslib.WordRAM.SubroutineBase.initClear_rename`,
@@ -90,16 +92,23 @@ def appendCode {B : Basis} {r : ℕ} : Code B r → Code B r → Code B r
   | .seq c₁ c₂, d => .seq c₁ (appendCode c₂ d)
   | c, d => .seq c d
 
+/-- Exact instruction-count execution rule for `appendCode`. -/
+theorem exec_append {B : Basis} {r w T₁ T₂ : ℕ} {c d : Code B r} {x y z : Data r}
+    (h₁ : Exec w c x y T₁) (h₂ : Exec w d y z T₂) :
+    Exec w (appendCode c d) x z (T₁ + T₂) := by
+  induction c generalizing x T₁ with
+  | seq c₁ c₂ _ ih =>
+    match h₁ with
+    | Program.Exec.seq ha hb => simpa only [appendCode, Nat.add_assoc] using ha.seq (ih hb)
+  | _ => exact h₁.seq h₂
+
 /-- Bounded-step execution rule for `appendCode`. -/
 theorem execWithin_append {B : Basis} {r w T₁ T₂ : ℕ} {c d : Code B r} {x y z : Data r}
     (h₁ : ExecWithin w c x y T₁) (h₂ : ExecWithin w d y z T₂) :
     ExecWithin w (appendCode c d) x z (T₁ + T₂) := by
-  induction c generalizing x T₁ with
-  | seq c₁ c₂ _ ih =>
-    obtain ⟨n, hn, he⟩ := h₁
-    cases he with
-    | seq he₁ he₂ => exact (he₁.within.seq (ih he₂.within)).mono (by omega)
-  | op _ | branch _ _ _ _ _ | loop _ _ _ | rand _ _ => exact h₁.seq h₂
+  obtain ⟨_, ha, he⟩ := h₁
+  obtain ⟨_, hb, hf⟩ := h₂
+  exact ⟨_, Nat.add_le_add ha hb, exec_append he hf⟩
 
 /-- **Potential-retaining loop rule.** Like `ExecWithin.loop_potential`, but retains the remaining
 exit potential `Φ z` on the left of `T + Φ z ≤ Φ x + 2` so that amortized data-structure credit

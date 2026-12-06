@@ -31,8 +31,11 @@ local facts.
 
 Named `program_certificate` proofs are tried before their implementations unfold. Local routine
 certificates use recomputing logspace composition, including calls
-on prepared tuple arguments. Search stays in `ComputableInLogSpace`: it never converts a goal
-to polynomial time or to a tidy predicate. Importing this module adds no `fun_prop` transition.
+on prepared tuple arguments. During search, primitive encodings stay
+irreducible in the local environment copy, and `logspace` tries bounded `fun_prop` directly before
+booting Aesop without duplicating an unchanged root search on fallback. Search stays in
+`ComputableInLogSpace`: it never converts a goal to polynomial time or to a tidy predicate.
+Importing this module adds no `fun_prop` transition.
 When the search fails, its error ends with a note naming the certificates and bounds to supply.
 
 ## Main definitions
@@ -124,9 +127,12 @@ private meta def namedCertificate : Aesop.RuleTac :=
 
 /-- Composition closes ordinary leaves; bounded construction is a separate alternative. -/
 @[aesop unsafe 95% tactic (rule_sets := [LogSpace])]
-private meta def compositional : TacticM Unit := withMainContext do
+private meta def compositional : TacticM Unit := withMainContext <|
+    Cslib.Tactic.withEncodingGuard do
   unless (← getMainTarget).isAppOf ``ComputableInLogSpace do
     throwError "expected a logspace goal"
+  if ← Cslib.Tactic.isFailedFastPath then
+    throwError "root goal already failed compositional fast path"
   Term.withoutErrToSorry <| withoutRecover do
     evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))
 
@@ -153,8 +159,14 @@ elab_rules : tactic
         routine, with the goal's encodings, or unfold a definition with `logspace [f]`. \
         An answer vector `(List.range (r a)).map (f a)` also needs a hypothesis \
         `∀ a, r a ≤ k`." do
-      evalTactic (← `(tactic| solve |
-        aesop (config := { terminal := true, enableSimp := false })
-          (rule_sets := [LogSpace])))
+      Cslib.Tactic.withEncodingGuard <|
+        Cslib.Tactic.withFunPropFastPath
+            (fun _ => pure true)
+            (fun ranRoot => do
+              ranRoot.set true
+              evalTactic (← `(tactic| solve | fun_prop (config := { maxSteps := 256 })))) do
+          evalTactic (← `(tactic| solve |
+            aesop (config := { terminal := true, enableSimp := false })
+              (rule_sets := [LogSpace])))
 
 end

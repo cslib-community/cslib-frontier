@@ -156,7 +156,7 @@ abbrev encWordBindingWitness : BindingWitness (List Bool) (List Bool) ↪ List B
 /-- Encoding of an optional bit-string binding witness. -/
 abbrev encOptionWordBindingWitness :
     Option (BindingWitness (List Bool) (List Bool)) ↪ List Bool :=
-  encOption encWordBindingWitness
+  encSilentOption encWordBindingWitness
 
 /-- Encoding of a public word pair `(spk, ck)` or `(msg, sig)`. -/
 abbrev encWordPair : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
@@ -511,7 +511,7 @@ theorem computableInPolyTime_findBindingWitness {Message : Type} {encM : Message
           List (Payload Message (List Bool) × List Bool) =>
         findBindingWitness (target p.1.1 p.1.2) p.2.1 p.2.2)
       (encProd encParamInput (encProd (encPayloadOf encM) (encPayloadLogOf encM)))
-      (encOption (encBindingWitnessOf encM)) :=
+      (encSilentOption (encBindingWitnessOf encM)) :=
   ComputableInPolyTime.optionMapWithInput
     (ComputableInPolyTime.findWithInput (by fun_prop) (by polytime)) (by fun_prop)
 
@@ -534,7 +534,7 @@ theorem isPPTOn_bindingReductionWord {Message : Type} {encM : Message ↪ List B
       (fun p : ℕ × List Bool × Message × List Bool => target p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encTargetArgsOf encM) encBits)
     (D : Decoder encM) {A : WordExtractedForgerOf Message} (hA : IsOraclePPT (encTokenOf encM) A) :
-    IsPPTOn encParamInput (encOption (encBindingWitnessOf encM))
+    IsPPTOn encParamInput (encSilentOption (encBindingWitnessOf encM))
       (fun p => bindingReductionWord S target D A p.1 p.2) := by
   have _ := isPPTOn_runExtractedWord S htarget D hA
   have _ := computableInPolyTime_findBindingWitness htarget
@@ -958,7 +958,7 @@ def WordExtractedAdversary.toTyped (A : WordExtractedAdversary) (n : ℕ) (ck : 
   fun spk =>
     ProbOracleComp.simulate
       (fun req : Unit × List Bool =>
-        encOption encBits <$> ProbOracleComp.query (wordRequestDecoder.decode req.2))
+        encSilentOption encBits <$> ProbOracleComp.query (wordRequestDecoder.decode req.2))
       (A n (encWordPair (spk, ck)))
 
 /-- Extracting `Request.outputPayload` from a bit-string `Request` is computable in plain
@@ -1144,7 +1144,7 @@ theorem computableInPolyTime_findNoteForgery :
       (findNoteForgery :
         List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) →
           Option (Token (Credit.Note (List Bool) (List Bool)) (List Bool) (List Bool)))
-      encRequestLog (encOption encNoteToken) := by
+      encRequestLog (encSilentOption encNoteToken) := by
   have _ := computableInPolyTime_requestOutputPayload
   have hcert : ComputableInPolyTime
       (fun reqs : List (Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) =>
@@ -1180,7 +1180,7 @@ theorem computableInPolyTime_findNoteForgery :
       | .spend s => some (⟨s.inputPayload, s.signature⟩ :
           Token (Credit.Note (List Bool) (List Bool)) (List Bool) (List Bool))
   have hbody : ComputableInPolyTime (fun q : _ × _ => bodyForged q.1 q.2)
-      (encProd encRequestLog encWordRequest) (encOption encNoteToken) :=
+      (encProd encRequestLog encWordRequest) (encSilentOption encNoteToken) :=
     computableInPolyTime_requestElim
       (fun _ _ =>
         (none : Option (Token (Credit.Note (List Bool) (List Bool)) (List Bool) (List Bool))))
@@ -1192,7 +1192,7 @@ theorem computableInPolyTime_findNoteForgery :
   exact (ComputableInPolyTime.optionElimWithInput (body := bodyForged)
     (ComputableInPolyTime.findWithInput (encA := encWordRequest) ComputableInPolyTime.id' htest)
     (ComputableInPolyTime.const none) hbody).of_enc_eq fun reqs =>
-      congrArg (encOption encNoteToken) (findNoteForgery_eq_find reqs _)
+      congrArg (encSilentOption encNoteToken) (findNoteForgery_eq_find reqs _)
 
 /-- Parameterized stateful handler for word-level note-forgery reductions: decodes each
 `Request`, checks `accept`, queries the external note signing oracle with `sigBound`-truncation on
@@ -1213,9 +1213,9 @@ def noteForgerHandlerWordOf (sigBound : ℕ → ℕ → ℕ)
     let out := decReq.outputPayload
     let tgt := target n keys out
     let sig ← List.take (sigBound n tgt.length) <$> ProbOracleComp.query ((), encNotePayload out)
-    return (encOption encBits (some sig), accepted ++ [decReq])
+    return (encSilentOption encBits (some sig), accepted ++ [decReq])
   else
-    return (encOption encBits none, accepted)
+    return (encSilentOption encBits none, accepted)
 
 /-- `noteForgerHandlerWordOf` is uniform strict oracle PPT whenever `sigBound`, `accept`, and
 `target` are computable in polynomial time. -/
@@ -1553,7 +1553,7 @@ private theorem computableInPolyTime_noteBindingCollisionOrTrivial
       (fun q : (ℕ × List Bool) ×
           Option (BindingWitness (Credit.Note (List Bool) (List Bool)) (List Bool)) =>
         Conservation.noteBindingCollisionOrTrivial (com q.1.1 q.1.2) q.2)
-      (encProd encParamInput (encOption (encBindingWitnessOf encCreditNote)))
+      (encProd encParamInput (encSilentOption (encBindingWitnessOf encCreditNote)))
       encWordBindingCollision := by
   have hcom' := computableInPolyTime_com_uncurry hcom
   dsimp only [Conservation.noteBindingCollisionOrTrivial, Conservation.noteBindingCollision]

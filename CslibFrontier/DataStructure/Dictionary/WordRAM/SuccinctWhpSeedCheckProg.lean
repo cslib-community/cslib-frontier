@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -705,15 +705,6 @@ private theorem chk_quot_safe {c U V w n_max base idx : ℕ}
       (WhpLargeEnv.seg_end_le c U V w n_max).1
   exact ⟨N, trivial, h1, h2, h3, h4⟩
 
-private theorem chk_bm_safe {c U V w n_max base idx : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hidx : idx < 16 * numBucketsWhp n_max) :
-    ∃ N, True ∧ 0 < w ∧ globalPtrBits n_max ≤ w ∧ idx < N ∧
-      Fits w (base + offBktMeta c U V w n_max + packedWords N (globalPtrBits n_max) w) := by
-  obtain ⟨N, _, h1, h2, h3, h4⟩ :=
-    henv.packed_safe_of_le (globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1) hidx
-      (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  exact ⟨N, trivial, h1, h2, h3, h4⟩
-
 /-! ### Part 3a: Bucket load-balance loop (`checkAllBalancedCsr`) -/
 
 /-- Step checking `checkBalancedBucketNat M δ N (fbStart (b + 1) - fbStart b)`
@@ -855,10 +846,7 @@ private theorem chkBalLoop_spec {c U V w n_max base N : ℕ}
       ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   intro crt M fbMem rem b₀ ok₀ hle hok
   have hw := henv.2.1
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   subst hok
   unfold chkBalLoopProg
   obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_iterate_readOnly (n := rem)
@@ -1120,6 +1108,43 @@ private theorem realizes_csrRKeyAt :
         readPacked_lt (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem i⟩
   )
 
+/-- Shared specification for `scanBucketLoopProg` followed by `readPackedGenProg` at `idx` and a
+read-only continuation `k b q`. -/
+private theorem csrLookupQuot_bind_spec {c U V w n_max base idx r : ℕ} {s : Memory.State}
+    {k : ℕ → ℕ → Memory.Prog ℕ}
+    (henv : WhpLargeEnv c U V w n_max w base) (hidx : idx < n_max)
+    (hk :
+      let b := csrBucketOfIdx
+        (fun b => readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem b)
+        idx (numBucketsWhp n_max)
+      let q := readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem idx
+      (Memory.spec 0).clientState s (k b q) = s ∧
+      (Memory.spec 0).clientResult s (k b q) = r ∧
+      ValidProg w (base + largeSpaceWhp c U V w n_max) s (k b q)) :
+    let crt := mkChkRt c U V w n_max base
+    let prog := do
+      let sb ← scanBucketLoopProg
+        (((((ckBase crt, ckOffFb crt), (ckGBits crt, ckW crt)), (1, idx)), (0, 0)), ckM crt)
+      let q ← readPackedGenProg (((ckBase crt, ckOffQ crt), (ckQBits crt, ckW crt)), idx)
+      k sb.2 q
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog = r ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
+  intro crt prog
+  have hq_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).1
+  obtain ⟨_, hsb_st, hsb_res, hsb_vp⟩ :=
+    scanBucketLoop_invariant (target := idx) henv (Or.inl ⟨rfl, rfl⟩) (s := s)
+  simp only [Nat.one_mul] at hsb_res
+  dsimp only [prog, crt, mkChkRt, ckBase, ckW, ckM, ckGBits, ckQBits, ckOffFb, ckOffQ]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [clientState_bind, hsb_st, hsb_res, clientState_bind, clientState_readPackedGen,
+      clientResult_readPackedGen]; exact hk.1
+  · rw [clientResult_bind, hsb_st, hsb_res, clientResult_bind, clientState_readPackedGen,
+      clientResult_readPackedGen]; exact hk.2.1
+  · refine validProg_bind hsb_vp ?_; rw [hsb_st, hsb_res]
+    refine validProg_bind (validProg_readPacked henv.2.1 hidx hq_b) ?_
+    rw [clientState_readPackedGen, clientResult_readPackedGen]; exact hk.2.2
+
 /-- `csrRKeyAtProg` reads `rKeyAt i` read-only for every `i < n_max`: the key-reader
 specification consumed by `pdOuterLoop_spec`. -/
 private theorem csrRKeyAtProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
@@ -1140,29 +1165,13 @@ private theorem csrRKeyAtProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U 
       (if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0) ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (csrRKeyAtProg (ch, i)) := by
   intro ch fbMem qMem i hi
-  have hw := henv.2.1
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).1
-  have hq_b : base + offQuotWhp c w n_max +
-      packedWords n_max (quotBitsWhp U n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
-  obtain ⟨_, hsb_st, hsb_res, hsb_vp⟩ :=
-    scanBucketLoop_invariant (target := i) henv (Or.inl ⟨rfl, rfl⟩) (s := s)
-  simp only [Nat.one_mul] at hsb_res
   obtain ⟨hrk_st, hrk_res, _, hrk_vp⟩ := rKeyOfQuotRtProg_spec
     (b := csrBucketOfIdx fbMem i (numBucketsWhp n_max)) (q := qMem i) henv hseed (s := s)
   refine ⟨⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed⟩, hi⟩, ?_⟩
-  dsimp only [ch]
-  unfold csrRKeyAtProg
-  dsimp only [mkChkRt, ckBase, ckW, ckM, ckGBits, ckQBits, ckOffFb, ckOffQ]
-  simp only [pure_bind]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hsb_st, hsb_res, clientState_bind, clientState_readPackedGen,
-      clientResult_readPackedGen]; exact hrk_st
-  · rw [clientResult_bind, hsb_st, hsb_res, clientResult_bind, clientState_readPackedGen,
-      clientResult_readPackedGen]; exact hrk_res
-  · refine validProg_bind hsb_vp ?_; rw [hsb_st, hsb_res]
-    refine validProg_bind (validProg_readPacked hw hi hq_b) ?_
-    rw [clientState_readPackedGen, clientResult_readPackedGen]; exact hrk_vp
+  dsimp only [ch]; unfold csrRKeyAtProg; simp only [pure_bind]
+  exact csrLookupQuot_bind_spec
+    (k := fun b q => rKeyOfQuotRtProg ((mkHashRt c U w n_max base, b), q))
+    henv hi ⟨hrk_st, hrk_res, hrk_vp⟩
 
 private theorem realizes_rKeyInnerStep :
     Realizes .exact (pdInnerStepProg csrRKeyAtProg)
@@ -1302,30 +1311,14 @@ private theorem csrFpAtProg_spec {c U V w n_max base salt lo len : ℕ} {θ : Se
     ValidProg w (base + largeSpaceWhp c U V w n_max) s (csrFpAtProg (cfg, t)) := by
   intro cfg fbMem qMem t ht
   have hidx : lo + t < n_max := by omega
-  have hw := henv.2.1
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).1
-  have hq_b : base + offQuotWhp c w n_max +
-      packedWords n_max (quotBitsWhp U n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
-  obtain ⟨_, hsb_st, hsb_res, hsb_vp⟩ :=
-    scanBucketLoop_invariant (target := lo + t) henv (Or.inl ⟨rfl, rfl⟩) (s := s)
-  simp only [Nat.one_mul] at hsb_res
   obtain ⟨hfp_st, hfp_res, _, hfp_vp⟩ := fpOfQuotRtProg_spec (salt := salt)
     (b := csrBucketOfIdx fbMem (lo + t) (numBucketsWhp n_max)) (q := qMem (lo + t)) henv hseed
     (s := s)
   refine ⟨⟨⟨c, U, V, w, n_max, θ, henv, rfl, rfl, hseed⟩, hidx⟩, ?_⟩
-  dsimp only [cfg]
-  unfold csrFpAtProg
-  dsimp only [mkChkRt, ckBase, ckW, ckM, ckGBits, ckQBits, ckOffFb, ckOffQ]
-  simp only [pure_bind]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hsb_st, hsb_res, clientState_bind, clientState_readPackedGen,
-      clientResult_readPackedGen]; exact hfp_st
-  · rw [clientResult_bind, hsb_st, hsb_res, clientResult_bind, clientState_readPackedGen,
-      clientResult_readPackedGen]; exact hfp_res
-  · refine validProg_bind hsb_vp ?_; rw [hsb_st, hsb_res]
-    refine validProg_bind (validProg_readPacked hw hidx hq_b) ?_
-    rw [clientState_readPackedGen, clientResult_readPackedGen]; exact hfp_vp
+  dsimp only [cfg]; unfold csrFpAtProg; simp only [pure_bind]
+  exact csrLookupQuot_bind_spec
+    (k := fun b q => fpOfQuotRtProg (((mkHashRt c U w n_max base, salt), b), q))
+    henv hidx ⟨hfp_st, hfp_res, hfp_vp⟩
 
 private theorem realizes_fpInnerStep :
     Realizes .exact (pdInnerStepProg csrFpAtProg)
@@ -1615,11 +1608,7 @@ private theorem writeSaltResultProg_spec {c U V w n_max base b allOk s1 : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hw := henv.2.1
   have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
   have hidx : 16 * b + 1 < 16 * numBucketsWhp n_max := by omega
   dsimp only
   unfold writeSaltResultProg; dsimp only
@@ -1829,12 +1818,8 @@ private theorem findSaltsBktLoop_spec {c U V w n_max base : ℕ} {θ : SeedWhp c
   have hsMax_lt := (large_bounds_lt_n_max hth).2.2.2.2.1
   have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) hseg.2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hq_le_bm := offQuot_le_offBktMeta c U V w n_max
@@ -2108,9 +2093,9 @@ private theorem realizes_checkGoodSeedBody :
 returning `1` iff `ok = true` and storing `(checkGoodSeedOnState c U n_max θ csr).2 b` at
 `offBktMeta[16 * b + 1]` for every `b < numBucketsWhp n_max`. -/
 @[irreducible] def checkGoodSeedOnStateGenProg (d : WhpParams × ℕ) : Memory.Prog ℕ := do
-  let wp := d.1
-  let crt ← mkChkRtGenProg (wp.1, d.2)
-  let hrt ← mkHashRtGenProg d
+  let (wp, base) := d
+  let crt ← mkChkRtGenProg (wp.1, base)
+  let hrt ← mkHashRtGenProg (wp, base)
   checkGoodSeedBodyProg (crt, hrt)
 
 theorem realizes_checkGoodSeedOnStateGen :
@@ -2190,9 +2175,7 @@ theorem checkGoodSeedOnStateGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWh
     (w := w) (n_max := n_max) (base := base) hth s
   set crt := mkChkRt c U V w n_max base
   set hrt := mkHashRt c U w n_max base
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
   -- Identify `fbMem` and `qMem` on `s` with `csr.fbStart` and `csr.qArr`
   set fbMem := fun b => readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem b
   set qMem := fun k => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem k

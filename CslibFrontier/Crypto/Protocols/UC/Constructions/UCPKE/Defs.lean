@@ -43,12 +43,21 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
   `Cslib.Crypto.Protocols.UC.Execution`. Party `0` runs `E.keyGen`, stores the marker
   `RealReady0.keyReady` (so `.deliver0` moves `keys` without copying `pk`, and `.poll` reads `pk`
   from `keys`), and defers `E.decrypt` to `.poll`; party `1` runs `E.encrypt`.
-* `eval_exec_pkeProtocol_of_mem` holds for `C = {0}` and `C = {0, 1}` (the router moves party-`0`
-  port access to the adversary without exposing secret keys or coins) for arbitrary `E`, needing
-  neither IND-CCA nor correctness. Honest-decryptor realization (`0 ∉ C`) is left to follow-up
-  work. Strict-PPT certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap
-  on reachable states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for
-  `pkeSim` only live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
+* **Sealed-key corruption model (`(0 : Fin 2) ∈ C`)**: `pkeProtocol E` ignores the static
+  corruption set `C` (`fun κ _ => ...`), seals `(pk, sk)` inside `RealPKEState` (`pending0` before
+  `.deliver0`, `keys` thereafter), and discards key-generation coins without exposing them on any
+  port. Under `corruptRouter C`, static corruption of decryptor `0 ∈ C` (`C = {0}` or
+  `C = {0, 1}`) only redirects party `0`'s typed input/output port (`PKEInput`/`PKEOutput`) to the
+  adversary: the corrupted decryptor neither learns `sk` or key-generation coins nor chooses `pk`
+  (honest `E.keyGen κ` still runs), and can only invoke `E.decrypt κ sk c` black-box through
+  `.decrypt`/`.deliver0`/`.poll` (strictly weaker than Canetti–Herzog Byzantine decryptor
+  corruption with key exposure). Under this sealed-key model, `eval_exec_pkeProtocol_of_mem` holds
+  for `C = {0}` and `C = {0, 1}` for arbitrary `E`, needing neither IND-CCA nor correctness.
+  Admissible-tester emulation for honest decryptor sets
+  (`0 ∉ C`) lives in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`. Strict-PPT
+  certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap on reachable
+  states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for `pkeSim` only
+  live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
 
 ## Main definitions
 
@@ -106,7 +115,7 @@ structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   encrypt : IsPPTOn (encKeyedInput encBits) encBits (fun p => E.encrypt p.1 p.2.1 p.2.2)
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/
   decrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.decrypt p.1 p.2.1 p.2.2)
-    (encKeyedInput encBits) (encOption encBits)
+    (encKeyedInput encBits) (encSilentOption encBits)
 
 /-! ### Canonical UC public-key encryption protocol -/
 
@@ -143,7 +152,17 @@ structure RealPKEState : Type where
 
 /-- Two-party pull-port UC public-key encryption protocol built from `E`, targeting the
 `cslib-frontier` variant `fpke` ([Canetti2020], Section 7.2, p. 28:74). Party `0` runs `E.keyGen`
-and `E.decrypt`; party `1` runs `E.encrypt`. Results wait until delivery via `PKENetQ`. -/
+and `E.decrypt`; party `1` runs `E.encrypt`. Results wait until delivery via `PKENetQ`.
+
+**Sealed-key corruption model:** `pkeProtocol E` ignores the static corruption set `C`
+(`fun κ _ => ...`), seals the sampled key pair `(pk, sk)` inside `RealPKEState` (`pending0` before
+`.deliver0`, `keys` thereafter), and discards key-generation coins without exposing them on any
+port. When the decryptor is statically corrupted (`(0 : Fin 2) ∈ C`, i.e., `C = {0}` or
+`C = {0, 1}`), `corruptRouter C` only redirects party `0`'s typed input/output port
+(`PKEInput`/`PKEOutput`) to the adversary: the corrupted decryptor neither learns `sk` or
+key-generation coins nor chooses `pk` (honest `E.keyGen κ` still runs), and can only invoke
+`E.decrypt κ sk c` black-box through `.decrypt`, `.deliver0`, and `.poll`. This is strictly weaker
+than Canetti–Herzog Byzantine decryptor corruption with key exposure. -/
 @[expose] def pkeProtocol (E : WordPKEScheme) : Protocol 2 PKEInput PKEOutput PKENetQ Unit :=
   fun κ _ =>
   { State := RealPKEState
@@ -762,7 +781,14 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
 
 /-- Exact real/ideal execution equality when decryptor `0 : Fin 2` is statically corrupted:
 `pkeProtocol E` with any adversary `A` induces the exact same output distribution as `fpke` with
-`compSim (pkeSim E) A` for every environment `Z`, security parameter `κ`, and auxiliary input. -/
+`compSim (pkeSim E) A` for every environment `Z`, security parameter `κ`, and auxiliary input.
+
+This holds under `pkeProtocol`'s sealed-key corruption model: `pkeProtocol E` ignores `C`, seals
+`(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards
+key-generation coins without exposing them on any port, so a statically corrupted decryptor
+(`(0 : Fin 2) ∈ C`) only drives party `0`'s port interface via `corruptRouter C` and neither
+learns `sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor
+corruption with key exposure). -/
 theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)

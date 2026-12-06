@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -476,11 +476,7 @@ theorem writeLocStateGenProg_spec {c U V w n_max base b loc val : ℕ} {s : Memo
     calc b * totalLoc + loc < b * totalLoc + totalLoc := Nat.add_lt_add_left hloc _
       _ = (b + 1) * totalLoc := by ring
       _ ≤ numBucketsWhp n_max * totalLoc := Nat.mul_le_mul_right _ hb
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.1
-  have hseg_b : base + offLocState c U V w n_max +
-      packedWords (numBucketsWhp n_max * totalLoc) 2 w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hseg_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.1
   obtain ⟨hof_st, hof_res, hof_mc⟩ :=
     locStateOffsetProg_spec (totalLoc := totalLoc) (w := w) (b := b) (loc := loc) hw s
   have hk0_eq : (if w - bitOffset 2 w idx < 2 then w - bitOffset 2 w idx else 2) =
@@ -823,18 +819,12 @@ theorem scanBucketLoop_invariant {c U V w n_max base offArr stride target : ℕ}
       refine ⟨⟨c, U, V, w, n_max, henv, rfl, rfl, hk, hmode⟩, ?_, ?_, ?_⟩ <;>
         unfold scanBucketStepProg <;> dsimp only [cfg] <;> simp only [pure_bind]
       · rcases hmode with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · have hfb_b : base + offFbStart c U V w n_max +
-              packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤
-              base + largeSpaceWhp c U V w n_max := by
-            rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+        · have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
           refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
           rw [clientState_readPackedGen]
           refine validProg_bind (validProg_readPacked hw (by omega) hfb_b) ?_
           split_ifs <;> exact validProg_pure _
-        · have hbm_b : base + offBktMeta c U V w n_max +
-              packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
-              base + largeSpaceWhp c U V w n_max := by
-            rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
+        · have hbm_b := seg_add_le (base := base) hseg.2.2.2.2.1
           refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
           rw [clientState_readPackedGen]
           refine validProg_bind (validProg_readPacked hw (by omega) hbm_b) ?_
@@ -1014,22 +1004,10 @@ private theorem permEvalActDestProg_invariant {c U V w n_max base mode x : ℕ} 
   have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
     (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
-  have hbp_b : base + offBackPtr c U V w n_max +
-      packedWords (numBucketsWhp n_max * capBackWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.1 _
-  have hpo_b : base + offPoolOwner c U V w n_max +
-      packedWords (poolSizeWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) hseg.2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
+  have hbp_b := seg_add_le (base := base) hseg.2.2.2.2.2.2.1
+  have hpo_b := seg_add_le (base := base) hseg.2.2.2.2.2.2.2.2.1
   obtain ⟨_, hsb_st, _, hsb_vp⟩ :=
     scanBucketLoop_invariant (target := x) henv (Or.inl ⟨rfl, rfl⟩) (s := s)
   dsimp only
@@ -1356,15 +1334,9 @@ private theorem permInnerLoop_safe_and_valid {c U V w n_max base mode : ℕ}
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hq_b : base + offQuotWhp c w n_max +
-      packedWords n_max (quotBitsWhp U n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.1 _
-  have hv_b : base + offValWhp c U w n_max +
-      packedWords n_max (valBits V) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.1 _
-  have hpa_b : base + offPermAct c U V w n_max +
-      packedWords n_max (12 * logLogFactor n_max + 4) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.1 _
+  have hq_b := seg_add_le (base := base) hseg.1
+  have hv_b := seg_add_le (base := base) hseg.2.1
+  have hpa_b := seg_add_le (base := base) hseg.2.2.1
   have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
     have : 32 ≤ largeSpaceWhp c U V w n_max := by
       dsimp only [largeSpaceWhp]; omega
@@ -1612,10 +1584,7 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, hpa_w, _, _, _⟩ := perm_bounds henv
   have hdisj := perm_seg_disjoint c U V w n_max
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hpa_b : base + offPermAct c U V w n_max +
-      packedWords n_max (12 * logLogFactor n_max + 4) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.1 _
+  have hpa_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.1
   have hbit_lt : ∀ b : Bool, (if b then 1 else 0) < 2 ^ (12 * logLogFactor n_max + 4) := by
     intro b; cases b <;> simp
   unfold permInitActLoopProg
@@ -1924,15 +1893,9 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
   obtain ⟨_, _, _, _, _, hpa_w, hqk_w, hvk_w, _⟩ := perm_bounds henv
   have hdisj := perm_seg_disjoint c U V w n_max
   have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hq_b : base + offQuotWhp c w n_max +
-      packedWords n_max (quotBitsWhp U n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.1 _
-  have hv_b : base + offValWhp c U w n_max +
-      packedWords n_max (valBits V) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.1 _
-  have hpa_b : base + offPermAct c U V w n_max +
-      packedWords n_max (12 * logLogFactor n_max + 4) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.1 _
+  have hq_b := seg_add_le (base := base) hseg.1
+  have hv_b := seg_add_le (base := base) hseg.2.1
+  have hpa_b := seg_add_le (base := base) hseg.2.2.1
   have h0_lt : 0 < 2 ^ (12 * logLogFactor n_max + 4) := Nat.two_pow_pos _
   unfold permOuterLoopProg
   obtain ⟨-, hvp, -, htm', hinv', hfr'⟩ := validProg_iterate_of_inv (w := w)
@@ -2290,13 +2253,8 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
   intro M fb prt s hfb hout
   have hw := henv.2.1
   obtain ⟨_, _, h16M, _, _, _, _, _, hg_w⟩ := perm_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hfb_end : offFbStart c U V w n_max +
@@ -2425,9 +2383,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   set prt := mkPermRt c U V w n_max base
   have hfb_le_n : ∀ x ≤ M, fb x ≤ n_max := fun x hx =>
     (hfb_mono x M hx le_rfl).trans hv.fastToCsr_spec.1.2.2.1
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hfb_b := seg_add_le (base := base) hseg.2.2.2.2.2.1
   have hfb_end : offFbStart c U V w n_max +
       packedWords (M + 1) (globalPtrBits n_max) w = offBackPtr c U V w n_max := rfl
   have hbm_end : offBktMeta c U V w n_max +

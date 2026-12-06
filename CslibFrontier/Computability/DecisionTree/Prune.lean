@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Edward Lockhart
 -/
 
 module
@@ -34,10 +34,17 @@ queries transfer to every tree.
 
 * `Cslib.DecisionTree.eval_prune_of_agrees`: agreeing inputs retain their output.
 * `Cslib.DecisionTree.weightedCost_prune_le_of_agrees`: their weighted query cost does not grow.
+* `Cslib.DecisionTree.queries_prune_subset_of_agrees`,
+  `Cslib.DecisionTree.queries_prune_empty_subset`: pruning only removes queried coordinates.
 * `Cslib.DecisionTree.depth_prune_le_card_free`: each initially free coordinate is read at most
   once along any remaining structural path.
-* `Cslib.DecisionTree.queriesDistinctFrom_prune`, `Cslib.DecisionTree.leafCount_prune_le`: pruned
-  trees never repeat a query and have no more leaves.
+* `Cslib.DecisionTree.queriesDistinctFrom_prune`, `Cslib.DecisionTree.leafCount_prune_le`,
+  `Cslib.DecisionTree.QueriesDistinctFrom.queries_update_of_mem`: pruned trees never repeat a
+  query, do not depend on coordinates in the forbidden set, and have no more leaves.
+* `Cslib.DecisionTree.QueriesDistinctFrom.exists_card_queries_eq_depth`: some input makes a tree
+  without repeated queries query as many variables as its depth.
+* `Cslib.DecisionTree.complexity_eval_fill_le`: a tree that queries few of the variables a
+  restriction leaves free computes a function of small decision tree complexity under it.
 
 ## References
 
@@ -197,5 +204,84 @@ theorem queriesDistinctFrom_prune {ρ : PartialAssignment ι} {A : Finset ι}
         · rw [Function.update_of_ne hji]; exact hA j ((Finset.mem_insert.1 hj).resolve_left hji)
       simp only [prune, hρ]
       exact ⟨fun hi => hA i hi hρ, ih₀ (hA' false), ih₁ (hA' true)⟩
+
+/-- Pruning only drops already-determined queries on any input agreeing with `ρ`. -/
+theorem queries_prune_subset_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι)
+    {x : ι → Bool} (hx : ρ.Agrees x) : (t.prune ρ).queries x ⊆ t.queries x := by
+  induction t generalizing ρ with
+  | leaf _ => simp [prune]
+  | node i left right ihl ihr =>
+    cases hρ : ρ i with
+    | some b =>
+      have hxi : x i = b := hx i b hρ
+      cases b
+      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_false] using
+          (ihl ρ hx).trans (Finset.subset_insert i _)
+      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_true] using
+          (ihr ρ hx).trans (Finset.subset_insert i _)
+    | none =>
+      have hupd := hx.update (i := i) rfl
+      cases hxi : x i <;>
+        simp only [prune, hρ, queries_node, hxi, Bool.cond_false, Bool.cond_true]
+      · exact Finset.insert_subset_insert i (ihl _ (by simpa only [hxi] using hupd))
+      · exact Finset.insert_subset_insert i (ihr _ (by simpa only [hxi] using hupd))
+
+theorem queries_prune_empty_subset (t : DecisionTree ι β) (x : ι → Bool) :
+    (t.prune PartialAssignment.empty).queries x ⊆ t.queries x :=
+  queries_prune_subset_of_agrees t _ (PartialAssignment.agrees_empty x)
+
+/-- A tree avoiding `A` makes the same queries after updating any coordinate `i ∈ A`. -/
+theorem QueriesDistinctFrom.queries_update_of_mem {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) {i : ι} (hi : i ∈ A) (x : ι → Bool) (b : Bool) :
+    t.queries (Function.update x i b) = t.queries x :=
+  t.queries_eq_of_forall_mem_queries fun j hj =>
+    Function.update_of_ne (fun hji : j = i => h.notMem_queries x hj (hji.symm ▸ hi)) b x
+
+/-- A tree that never repeats a query has an input on which it queries as many variables as its
+depth: the answers along a longest path are consistent. -/
+theorem QueriesDistinctFrom.exists_card_queries_eq_depth {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) : ∃ x, (t.queries x).card = t.depth := by
+  induction t generalizing A with
+  | leaf b => exact ⟨fun _ => false, rfl⟩
+  | node i t₀ t₁ ih₀ ih₁ =>
+    obtain ⟨-, h₀, h₁⟩ := h
+    have hstep (b : Bool) (u : DecisionTree ι β) (hu : u.QueriesDistinctFrom (insert i A))
+        (hnode : ∀ x : ι → Bool, x i = b → (node i t₀ t₁).queries x = insert i (u.queries x))
+        (ih : ∃ x, (u.queries x).card = u.depth) :
+        ∃ x, ((node i t₀ t₁).queries x).card = u.depth + 1 := by
+      obtain ⟨x, hx⟩ := ih
+      have hq := hu.queries_update_of_mem (Finset.mem_insert_self i A) x b
+      refine ⟨Function.update x i b, ?_⟩
+      rw [hnode _ (Function.update_self i b x), hq, Finset.card_insert_of_notMem, hx]
+      exact fun hi => hu.notMem_queries x hi (Finset.mem_insert_self i A)
+    rcases le_total t₀.depth t₁.depth with hle | hle
+    · rw [depth_node, max_eq_right hle]
+      exact hstep true t₁ h₁ (fun x hx => by rw [queries_node, hx, Bool.cond_true]) (ih₁ h₁)
+    · rw [depth_node, max_eq_left hle]
+      exact hstep false t₀ h₀ (fun x hx => by rw [queries_node, hx, Bool.cond_false]) (ih₀ h₀)
+
+/-- If on every input agreeing with `ρ` a tree queries at most `s` of the variables that `ρ`
+leaves free, the function it computes under `ρ` has decision tree complexity at most `s`: prune
+the queries that `ρ` and earlier queries answer. -/
+theorem complexity_eval_fill_le [Fintype ι] (t : DecisionTree ι β) (ρ : PartialAssignment ι)
+    {s : ℕ} (h : ∀ x, (t.queries (ρ.fill x) ∩ ρ.free).card ≤ s) :
+    complexity (fun x => t.eval (ρ.fill x)) ≤ s := by
+  have hu : (t.prune ρ).QueriesDistinctFrom ρ.support :=
+    queriesDistinctFrom_prune (fun j hj => Option.isSome_iff_ne_none.1
+      (PartialAssignment.mem_support.1 hj)) t
+  have hfill (x : ι → Bool) : ∀ j ∈ (t.prune ρ).queries x, ρ.fill x j = x j := fun j hj => by
+    refine PartialAssignment.fill_of_eq_none ?_ x
+    have := hu.notMem_queries x hj
+    rwa [PartialAssignment.mem_support, Option.not_isSome_iff_eq_none] at this
+  have heval : (t.prune ρ).Computes fun x => t.eval (ρ.fill x) := fun x => by
+    rw [← (t.prune ρ).eval_eq_of_forall_mem_queries (hfill x),
+      eval_prune_of_agrees t ρ (PartialAssignment.agrees_fill ρ x)]
+  obtain ⟨x, hx⟩ := hu.exists_card_queries_eq_depth
+  refine (complexity_le_depth heval).trans (hx ▸ (Finset.card_le_card fun j hj => ?_).trans (h x))
+  refine Finset.mem_inter.2 ⟨?_, PartialAssignment.mem_free.2 ?_⟩
+  · rw [← (t.prune ρ).queries_eq_of_forall_mem_queries (hfill x)] at hj
+    exact queries_prune_subset_of_agrees t ρ (PartialAssignment.agrees_fill ρ x) hj
+  · have := hu.notMem_queries x hj
+    rwa [PartialAssignment.mem_support, Option.not_isSome_iff_eq_none] at this
 
 end Cslib.DecisionTree

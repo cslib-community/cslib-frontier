@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
 /-!
 # Runtime `ReducedKWise` Parameters and Four-Russians Table Initialization
@@ -288,7 +289,7 @@ private theorem realizesBounded_initTableWrite :
       rw [Nat.shiftRight_eq_div_pow _ (rPack w w₀ b b'),
         Nat.shiftRight_eq_div_pow _ (rPack w w₀ b b')]
       exact Nat.div_le_div_right hprev_le
-    have hsub_lt := and_two_pow_sub_one_lt idx (rPack w w₀ b b')
+    have hsub_lt := Nat.and_two_pow_sub_one_lt idx (rPack w w₀ b b')
     set sh := (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')
     have hsh_lt : sh < w := packSlot_sh_lt hc_lt.le
     have hpSh_lt :
@@ -329,7 +330,7 @@ private theorem realizesBounded_initTableStepGen :
   · refine ⟨w₀, b, b', k, hc_lt, rfl, hidx, hfr, ?_,
         clmulTab_prev_limb (w := w) (tBase := ReducedKWise.tabBase hashBase w₀ b b' k) hidx hentry⟩
     change (s.mem _ &&& ((1 <<< _) - 1)) < _
-    rw [Nat.shiftLeft_eq, one_mul]; exact and_two_pow_sub_one_lt _ _
+    rw [Nat.shiftLeft_eq, one_mul]; exact Nat.and_two_pow_sub_one_lt _ _
 
 private theorem initTableGenProg_aux {w w₀ b b' k hashBase : ℕ} {s₀ : Memory.State}
     (hc_lt : 2 * rChunk w₀ b b' < w)
@@ -379,7 +380,7 @@ private theorem initTableGenProg_aux {w w₀ b b' k hashBase : ℕ} {s₀ : Memo
         have htBase_end :
             ReducedKWise.tabBase hashBase w₀ b b' k + reducedTableWords (rStep w₀ b b') w ≤
               s.frontier := by wram_omega
-        have hsub_lt := and_two_pow_sub_one_lt idx (rPack w w₀ b b')
+        have hsub_lt := Nat.and_two_pow_sub_one_lt idx (rPack w w₀ b b')
         have hsh_lt : (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b') < w :=
           packSlot_sh_lt hc_lt.le
         let sh := (idx &&& (2 ^ rPack w w₀ b b' - 1)) * (2 * rChunk w₀ b b')
@@ -542,9 +543,9 @@ private theorem realizesBounded_karatsubaHalf :
     have hq3 : ((α >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1)) *
         ((x' >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1)) <
           2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) := by
-      have h2 := and_two_pow_sub_one_lt (x' >>> ((w₀ - 1) / 2)) ((w₀ - 1) - 2 * ((w₀ - 1) / 2))
+      have h2 := Nat.and_two_pow_sub_one_lt (x' >>> ((w₀ - 1) / 2)) ((w₀ - 1) - 2 * ((w₀ - 1) / 2))
       have hle1 : (α >>> ((w₀ - 1) / 2)) &&& (2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1) ≤ 1 := by
-        have h1 := and_two_pow_sub_one_lt (α >>> ((w₀ - 1) / 2)) ((w₀ - 1) - 2 * ((w₀ - 1) / 2))
+        have h1 := Nat.and_two_pow_sub_one_lt (α >>> ((w₀ - 1) / 2)) ((w₀ - 1) - 2 * ((w₀ - 1) / 2))
         have : 2 ^ 1 = 2 := rfl
         wram_omega [this]
       exact lt_of_le_of_lt (by calc _ ≤ 1 * _ := Nat.mul_le_mul_right _ hle1
@@ -593,10 +594,10 @@ theorem realizesBounded_reduceKeyGen :
     have hhalf_lt : (Memory.spec 0).clientResult s
         (karatsubaHalfProg (mkHashParams w w₀ b b' k, s.mem hashBase,
           uVal &&& (2 ^ (w₀ - 1) - 1))) < 2 ^ (w₀ - 1) := by
-      dsimp only [karatsubaHalfProg]; exact and_two_pow_sub_one_lt _ (w₀ - 1))
+      dsimp only [karatsubaHalfProg]; exact Nat.and_two_pow_sub_one_lt _ (w₀ - 1))
   all_goals try omega
   all_goals try exact ⟨w₀, b, b', k, hw₀_pos, hw₀_le, hc_lt, rfl, hα_lt,
-    and_two_pow_sub_one_lt _ (w₀ - 1)⟩
+    Nat.and_two_pow_sub_one_lt _ (w₀ - 1)⟩
   all_goals fits
 
 /-- Single word zeroing step subroutine. -/

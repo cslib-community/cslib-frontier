@@ -2032,6 +2032,8 @@ theorem fastCutHighProbCode_law {n w : ℕ} {W : Fin n → Fin n → ℕ}
   exact (ExecRandLaw.seq_det ⟨n_s, hn_s, e_s⟩ hloop).mono
     (fun _ h => h.modifies_ws) le_rfl le_rfl
 
+-- Use the support and failure theorems for the amplified law without expanding its oracle trials.
+attribute [local irreducible] Lean.Karger.fastCutHighProbLaw in
 /-- Structured `ProbComp` specification of `fastCutHighProbCode`. -/
 theorem fastCutHighProbCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (hn : 2 ≤ n) (hW : IsMultigraph W)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.ElGamal.Algebra
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -206,30 +207,31 @@ variable (F : PrimeOrderGroupFamily)
 /-! ### Group-element ElGamal encryption and decryption -/
 
 /-- Algebraic ElGamal encryption of a group element `m : F.Carrier d` under public key
-`u : F.Carrier d` with randomness `β : ZMod (F.order d)`. -/
+`u : F.Carrier d` with randomness `β : ZMod (F.order d)` (`Cslib.Crypto.ElGamal.encrypt` at the
+generator of `F.Carrier d`). -/
 def elGamalEncrypt (d : F.Desc) (u m : F.Carrier d) (β : ZMod (F.order d)) :
     F.Carrier d × F.Carrier d :=
-  (β • F.generator d, β • u + m)
+  ElGamal.encrypt (F.generator d) u m β
 
 /-- Under a genuine public key `u = α • g`, the second ciphertext component is
 `(α * β) • g + m`. -/
 theorem elGamalEncrypt_smul_generator (d : F.Desc) (α β : ZMod (F.order d)) (m : F.Carrier d) :
     F.elGamalEncrypt d (α • F.generator d) m β =
-      (β • F.generator d, (α * β) • F.generator d + m) := by
-  simp only [elGamalEncrypt, smul_smul, mul_comm β α]
+      (β • F.generator d, (α * β) • F.generator d + m) :=
+  ElGamal.encrypt_smul_generator (F.generator d) m α β
 
 /-- Algebraic ElGamal decryption of a ciphertext pair `(v, e)` using secret key
-`α : ZMod (F.order d)`. -/
+`α : ZMod (F.order d)` (`Cslib.Crypto.ElGamal.decrypt`). -/
 def elGamalDecrypt (d : F.Desc) (α : ZMod (F.order d)) (ct : F.Carrier d × F.Carrier d) :
     F.Carrier d :=
-  ct.2 - α • ct.1
+  ElGamal.decrypt α ct
 
 /-- **ElGamal decryption correctness**: decrypting an encryption under `u = α • g` with secret key
 `α` recovers the message `m`. -/
 @[simp] theorem elGamalDecrypt_elGamalEncrypt (d : F.Desc) (α β : ZMod (F.order d))
     (m : F.Carrier d) :
-    F.elGamalDecrypt d α (F.elGamalEncrypt d (α • F.generator d) m β) = m := by
-  simp only [elGamalDecrypt, elGamalEncrypt, smul_smul, mul_comm β α, add_sub_cancel_left]
+    F.elGamalDecrypt d α (F.elGamalEncrypt d (α • F.generator d) m β) = m :=
+  ElGamal.decrypt_encrypt (F.generator d) m α β
 
 /-- Word-level ElGamal public-key computation: given `(d, a)`, compute `encode ((a : ZMod q) • g)`
 as `F.smul (d, a, F.encode d (F.generator d))`. -/
@@ -300,7 +302,7 @@ def encodeElGamalEncrypt (input : F.Desc × List Bool × List Bool × ℕ) : Lis
     F.encodeElGamalEncrypt (d, F.encode d u, F.encode d m, b) =
       (F.encode d (F.elGamalEncrypt d u m (b : ZMod (F.order d))).1,
         F.encode d (F.elGamalEncrypt d u m (b : ZMod (F.order d))).2) := by
-  simp only [encodeElGamalEncrypt, elGamalEncrypt, F.smul_encode, F.add_encode]
+  simp only [encodeElGamalEncrypt, elGamalEncrypt, ElGamal.encrypt, F.smul_encode, F.add_encode]
 
 /-- Word-level ElGamal encryption is computable in polynomial time. -/
 theorem computableInPolyTime_encodeElGamalEncrypt :
@@ -323,7 +325,7 @@ theorem decodeElGamal_encode (d : F.Desc) (a : ℕ) (v e : F.Carrier d) :
     F.decodeElGamal (d, a, F.encode d v, F.encode d e) =
       F.encode d (F.elGamalDecrypt d (a : ZMod (F.order d)) (v, e)) := by
   simp only [decodeElGamal, F.smul_encode, ZMod.natCast_sub_mod_eq_neg, neg_smul, F.add_encode,
-    elGamalDecrypt, sub_eq_add_neg]
+    elGamalDecrypt, ElGamal.decrypt, sub_eq_add_neg]
 
 /-- Encoded ElGamal decryption of an honest encryption recovers the encoded message. -/
 @[simp] theorem decodeElGamal_elGamalEncrypt (d : F.Desc) (a : ℕ) (β : ZMod (F.order d))

@@ -33,7 +33,8 @@ Taking `k = 1` gives Subbotovskaya's `n ^ (3 / 2)` lower bound for parity
 (`Boolean.pow_three_le_formulaSize_parity_sq`), the first superlinear formula lower bound.
 Averaging over all extensions with `k` free bits bounds the average restricted formula size, ready
 to be combined with a union bound in Andreev's theorem
-(`Boolean.sum_extensions_formulaSize_sub_sq_le`, `Boolean.exists_mem_formulaSize_sub_sq_le`).
+(`Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
+`Boolean.exists_mem_formulaSize_sub_sq_le`).
 
 ## Main definitions
 
@@ -55,7 +56,7 @@ to be combined with a union bound in Andreev's theorem
 * `Cslib.Circuits.Boolean.pow_three_le_formulaSize_parity_sq`,
   `Cslib.Circuits.Boolean.pow_three_le_leafSize_sq_of_computes_parity`: Subbotovskaya's
   `n ^ (3 / 2)` formula leaf-size lower bound for parity.
-* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_sq_le`,
+* `Cslib.Circuits.Boolean.sum_extensions_formulaSize_sub_card_sq_le`,
   `Cslib.Circuits.Boolean.exists_mem_formulaSize_sub_sq_le`: average shrinkage over all extensions
   leaving `k` inputs free, and existence of a small restriction inside any dense subset.
 
@@ -532,10 +533,10 @@ theorem pow_three_le_leafSize_sq_of_computes_parity {F : Formula signature n}
 /-- **Subbotovskaya's average shrinkage** over all extensions of `ρ₀` with `k` free inputs:
 for `1 ≤ k ≤ |ρ₀.free|`, the sum `S_k = ∑ ρ ∈ ρ₀.extensions k, L(f↾ρ)` and the count
 `N_k = |ρ₀.extensions k|` satisfy
-`(S_k - k * N_k) ^ 2 * |ρ₀.free| ^ 3 ≤ L(f↾ρ₀) ^ 2 * k ^ 3 * N_k ^ 2`. -/
-theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
+`(S_k - N_k) ^ 2 * |ρ₀.free| ^ 3 ≤ L(f↾ρ₀) ^ 2 * k ^ 3 * N_k ^ 2`. -/
+theorem sum_extensions_formulaSize_sub_card_sq_le (f : BooleanFunction n)
     (ρ₀ : PartialAssignment (Fin n)) {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ #ρ₀.free) :
-    (∑ ρ ∈ ρ₀.extensions k, formulaSize (f ∘ ρ.fill) - k * #(ρ₀.extensions k)) ^ 2 *
+    (∑ ρ ∈ ρ₀.extensions k, formulaSize (f ∘ ρ.fill) - #(ρ₀.extensions k)) ^ 2 *
         (#ρ₀.free) ^ 3 ≤
       formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * #(ρ₀.extensions k) ^ 2 := by
   set s := #ρ₀.free
@@ -555,7 +556,7 @@ theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
       · obtain ⟨c, hc⟩ :=
           Option.ne_none_iff_exists'.1 fun h => hi (PartialAssignment.mem_free.2 h)
         rw [hc, hext i c hc]
-    rw [hexts, sum_singleton, card_singleton, mul_one, one_pow, mul_one]
+    rw [hexts, sum_singleton, card_singleton, one_pow, mul_one]
     gcongr; omega
   | succ d ih =>
     set t := k + 1
@@ -581,24 +582,24 @@ theorem sum_extensions_formulaSize_sub_sq_le (f : BooleanFunction n)
             rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one]
     have hcard_rec : (s - k) * N_k = 2 * t * N_t := by
       simpa [t] using PartialAssignment.mul_card_extensions_sub_one ρ₀ (by omega : 1 ≤ t)
-    have hsub_rec : (s - k) * (S_k - k * N_k) ≤ (2 * t - 3) * (S_t - t * N_t) := by
-      rw [Nat.mul_sub_left_distrib, Nat.mul_sub_left_distrib, mul_left_comm, hcard_rec]
-      have h2 : (2 * t - 3) * (t * N_t) + N_t ≤ k * (2 * t * N_t) := by
-        obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
-        change (2 * m + 1) * ((m + 2) * N_t) + N_t ≤ (m + 1) * (2 * (m + 2) * N_t)
-        nlinarith
+    have hsub_rec : (s - k) * (S_k - N_k) ≤ (2 * t - 3) * (S_t - N_t) := by
+      rw [Nat.mul_sub_left_distrib, Nat.mul_sub_left_distrib, hcard_rec]
+      have h2 : (2 * t - 3) * N_t + N_t ≤ 2 * t * N_t := by
+        calc
+          _ = (2 * t - 3 + 1) * N_t := by rw [Nat.add_mul, Nat.one_mul]
+          _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
       omega
     have hpoly : t * (2 * t - 3) ^ 2 ≤ 4 * k ^ 3 := by
       obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
       change (m + 2) * (2 * m + 1) ^ 2 ≤ 4 * (m + 1) ^ 3
       nlinarith
-    have hsq : ((s - k) * (S_k - k * N_k)) ^ 2 ≤ ((2 * t - 3) * (S_t - t * N_t)) ^ 2 := by gcongr
+    have hsq : ((s - k) * (S_k - N_k)) ^ 2 ≤ ((2 * t - 3) * (S_t - N_t)) ^ 2 := by gcongr
     have hsk : 0 < s - k := by omega
     refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < 4 * t ^ 3 * (s - k) ^ 2)
-    calc (S_k - k * N_k) ^ 2 * s ^ 3 * (4 * t ^ 3 * (s - k) ^ 2)
-        = 4 * t ^ 3 * s ^ 3 * ((s - k) * (S_k - k * N_k)) ^ 2 := by ring
-      _ ≤ 4 * t ^ 3 * s ^ 3 * ((2 * t - 3) * (S_t - t * N_t)) ^ 2 := by gcongr
-      _ = 4 * t ^ 3 * (2 * t - 3) ^ 2 * ((S_t - t * N_t) ^ 2 * s ^ 3) := by ring
+    calc (S_k - N_k) ^ 2 * s ^ 3 * (4 * t ^ 3 * (s - k) ^ 2)
+        = 4 * t ^ 3 * s ^ 3 * ((s - k) * (S_k - N_k)) ^ 2 := by ring
+      _ ≤ 4 * t ^ 3 * s ^ 3 * ((2 * t - 3) * (S_t - N_t)) ^ 2 := by gcongr
+      _ = 4 * t ^ 3 * (2 * t - 3) ^ 2 * ((S_t - N_t) ^ 2 * s ^ 3) := by ring
       _ ≤ 4 * t ^ 3 * (2 * t - 3) ^ 2 * (L₀ ^ 2 * t ^ 3 * N_t ^ 2) := by gcongr
       _ = t * (2 * t - 3) ^ 2 * (L₀ ^ 2 * t ^ 3 * (2 * t * N_t) ^ 2) := by ring
       _ ≤ 4 * k ^ 3 * (L₀ ^ 2 * t ^ 3 * (2 * t * N_t) ^ 2) := by gcongr
@@ -635,7 +636,11 @@ theorem exists_mem_formulaSize_sub_sq_le (f : BooleanFunction n)
     rw [Nat.sub_mul, Nat.mul_sub_left_distrib, ← mul_assoc]
     omega
   have hsq : ((L' - 2 * k) * N_k) ^ 2 ≤ (2 * (S_k - k * N_k)) ^ 2 := by gcongr
-  have havg := sum_extensions_formulaSize_sub_sq_le f ρ₀ hk1 hk
+  have havg : (S_k - k * N_k) ^ 2 * (#ρ₀.free) ^ 3 ≤
+      formulaSize (f ∘ ρ₀.fill) ^ 2 * k ^ 3 * N_k ^ 2 := by
+    refine le_trans ?_ (sum_extensions_formulaSize_sub_card_sq_le f ρ₀ hk1 hk)
+    gcongr
+    simpa only [one_mul] using Nat.mul_le_mul_right N_k hk1
   refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < N_k ^ 2)
   calc (L' - 2 * k) ^ 2 * (#ρ₀.free) ^ 3 * N_k ^ 2
       = ((L' - 2 * k) * N_k) ^ 2 * (#ρ₀.free) ^ 3 := by ring

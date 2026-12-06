@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeC
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 import CslibFrontier.Computability.PolyTime.BudgetTuples
 import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
-import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -90,14 +89,11 @@ namespace Cslib.Circuits.Frontier.ContractionSchedule
 
 /-! ### The schedule -/
 
-/-- `⌊log₂ s⌋` in unary from `s` in unary. -/
-private theorem log_polyTime : ComputableInPolyTime (Nat.log 2) encUnary encUnary :=
-  ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary
-
 /-- **The taper is polynomial-time**, in unary from the scale and the depth in unary. -/
 theorem taper_polyTime : ComputableInPolyTime (fun q : ℕ × ℕ => taper q.1 q.2)
     (encProd encUnary encUnary) encUnary := by
-  have hlog := log_polyTime.comp (ComputableInPolyTime.fst encUnary encUnary)
+  have hlog :=
+    ComputableInPolyTime.unary_log_two.comp (ComputableInPolyTime.fst encUnary encUnary)
   exact ComputableInPolyTime.binary_to_unary_bounded
     (ComputableInPolyTime.binary_div.comp ((ComputableInPolyTime.unary_to_binary.comp hlog).prod
       (ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.unary_add'
@@ -118,7 +114,8 @@ in unary. -/
 theorem slotBits_polyTime : ComputableInPolyTime (fun q : ℕ × ℕ => slotBits q.1 q.2)
     (encProd encUnary encUnary) encUnary := by
   have hd := ComputableInPolyTime.snd encUnary encUnary
-  have hlog := log_polyTime.comp (ComputableInPolyTime.fst encUnary encUnary)
+  have hlog :=
+    ComputableInPolyTime.unary_log_two.comp (ComputableInPolyTime.fst encUnary encUnary)
   have hterm : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => taper p.1.1 p.2)
       (encProd (encProd encUnary encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (taper_polyTime.comp
@@ -165,7 +162,8 @@ theorem taperStep_polyTime :
 theorem leafSize_polyTime : ComputableInPolyTime leafSize encUnary encUnary :=
   ComputableInPolyTime.binary_to_unary_bounded
     (ComputableInPolyTime.binary_div.comp (ComputableInPolyTime.unary_to_binary.prod
-      (ComputableInPolyTime.binary_sqrt' (ComputableInPolyTime.unary_to_binary.comp log_polyTime))))
+      (ComputableInPolyTime.binary_sqrt'
+        (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.unary_log_two))))
     (ComputableInPolyTime.id' (encIn := encUnary)) fun _ => Nat.div_le_self _ _
 
 /-- **The degree bound is polynomial-time**: `2 ^ (9 ⌊log₂ s⌋ / 10 + 2)` in binary from `s` in
@@ -551,7 +549,7 @@ theorem start_polyTime : ComputableInPolyTime (scheme ev mk).start (encCall encT
   have hst' : ComputableInPolyTime (fun x : Call T => cursorStart (weights x)) (encCall encT)
       ChildCursor.encState := hst
   have h : ComputableInPolyTime (scheme ev mk).start (encCall encT)
-      (encProd (encOption ChildCursor.encState)
+      (encProd (encSilentOption ChildCursor.encState)
         (encProd (encList encNat) (encProd (encList encNat) (encList (encList encNat))))) :=
     ((ComputableInPolyTime.optionSome _).comp hst').prod
       ((computableInPolyTime_one fl_polyTime).prod ((computableInPolyTime_zero fl_polyTime).prod
@@ -610,19 +608,19 @@ theorem next_polyTime
       (encProd (encCall encT) ChildCursor.encState)
       (encProd encNat (DescribedNetwork.encDescribed (VertexDesc.enc encT)))) :
     ComputableInPolyTime (fun p : Call T × Frame => (scheme ev mk).next p.1 p.2)
-      (encProd (encCall encT) encFrame) (encOption (encCall encT)) := by
+      (encProd (encCall encT) encFrame) (encSilentOption (encCall encT)) := by
   have hc : ComputableInPolyTime (fun p : Call T × Frame => p.2.1) (encProd (encCall encT) encFrame)
-      (encOption ChildCursor.encState) := by fun_prop
+      (encSilentOption ChildCursor.encState) := by fun_prop
   have hbody : ComputableInPolyTime (fun r : (Call T × Frame) × State => some (child r.1.1 mk r.2))
       (encProd (encProd (encCall encT) encFrame) ChildCursor.encState)
-        (encOption (encCall encT)) := by
+        (encSilentOption (encCall encT)) := by
     have h := (ComputableInPolyTime.optionSome (encCall encT)).comp ((child_polyTime hmk).comp
       (((ComputableInPolyTime.fst (encCall encT) encFrame).comp (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _)))
     exact h
   have h := ComputableInPolyTime.optionElimWithInput
     (body := fun (p : Call T × Frame) (c : State) => some (child p.1 mk c)) hc
-    (ComputableInPolyTime.const (encOut := encOption (encCall encT)) none) hbody
+    (ComputableInPolyTime.const (encOut := encSilentOption (encCall encT)) none) hbody
   refine h.of_enc_eq fun p => ?_
   rcases p with ⟨x, _ | c, acc⟩ <;> rfl
 
@@ -650,7 +648,7 @@ private theorem absorbState_polyTime :
 private theorem absorbCursor_polyTime :
     ComputableInPolyTime (fun r : AbsorbIn T => cursorNext (weights r.1.1.1) (nodePrec r.1.1.1)
       (nodes r.1.1.1).length (numPoints r.1.1.1) 64 r.2) (encAbsorbIn encT)
-        (encOption encState) := by
+        (encSilentOption encState) := by
   have hx := absorbCall_polyTime (encT := encT)
   have hc := absorbState_polyTime (encT := encT)
   have ht := stateNode_polyTime.comp hc
@@ -746,7 +744,8 @@ theorem absorb_polyTime :
       (fun p : (Call T × Frame) × (ℕ × List ℕ) => (scheme ev mk).absorb p.1.1 p.1.2 p.2)
       (encProd (encProd (encCall encT) encFrame) encValue) encFrame := by
   have hc : ComputableInPolyTime (fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2.1)
-      (encProd (encProd (encCall encT) encFrame) encValue) (encOption ChildCursor.encState) := by
+      (encProd (encProd (encCall encT) encFrame) encValue)
+        (encSilentOption ChildCursor.encState) := by
     fun_prop
   have hfallback : ComputableInPolyTime (fun p : (Call T × Frame) × (ℕ × List ℕ) => p.1.2)
       (encProd (encProd (encCall encT) encFrame) encValue) encFrame := by fun_prop

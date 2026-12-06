@@ -116,8 +116,8 @@ theorem fieldOfBits_basis (hw : w ≠ 0) (a : List Bool) :
 
 /-- The element with the bits of `v` as coordinates. -/
 theorem fieldOfBits_ofFn (hw : w ≠ 0) (v : BitString w) :
-    fieldOfBits (BinaryField.basis hw) (List.ofFn v) = (equivBits hw).symm v := by
-  simp [fieldOfBits_basis]
+    fieldOfBits (BinaryField.basis hw) (List.ofFn v) = (equivBits hw).symm v :=
+  fieldOfBits_ofFn_eq_basisEquivBits_symm (BinaryField.basis hw) v
 
 /-- The bits of the element with given coordinates. -/
 theorem equivBits_fieldOfBits (hw : w ≠ 0) (a : List Bool) (j : Fin w) :

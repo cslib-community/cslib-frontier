@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Probability.Uniform.ZModSMul
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -164,16 +165,6 @@ section Prime
 variable {q : ℕ} [Fact q.Prime] {G₁ G₂ GT : Type*} [AddCommGroup G₁] [Module (ZMod q) G₁]
   [AddCommGroup G₂] [Module (ZMod q) G₂] [AddCommGroup GT] [Module (ZMod q) GT]
 
-private theorem map_affine_smul_uniform {H : Type*} [AddCommGroup H] [Module (ZMod q) H]
-    [Fintype H] (hcard : Fintype.card H = q) {v : H} (hv : v ≠ 0) (c : H) :
-    (PMF.uniformOfFintype (ZMod q)).map (fun r : ZMod q => c + r • v) =
-      PMF.uniformOfFintype H := by
-  have hinj : Function.Injective fun r : ZMod q => c + r • v :=
-    (add_right_injective c).comp (smul_left_injective (ZMod q) hv)
-  have hbij : Function.Bijective fun r : ZMod q => c + r • v :=
-    (Fintype.bijective_iff_injective_and_card _).mpr ⟨hinj, by rw [ZMod.card, hcard]⟩
-  exact PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
-
 namespace Params
 
 variable (P : Params q G₁ G₂ GT)
@@ -232,8 +223,8 @@ randomness `r : ZMod q` makes the header `(P.encrypt pk id r m).u` uniform on `G
 theorem map_encrypt_u_uniform [Fintype G₂] (hcard : Fintype.card G₂ = q)
     {pk : G₂} {id : ZMod q} (hpk : pk + id • P.g₂ ≠ 0) (m : GT) :
     (PMF.uniformOfFintype (ZMod q)).map (fun r => (P.encrypt pk id r m).u) =
-      PMF.uniformOfFintype G₂ := by
-  simpa [encrypt, zero_add] using map_affine_smul_uniform hcard hpk (0 : G₂)
+      PMF.uniformOfFintype G₂ :=
+  PMF.uniformOfFintype_map_smul_of_card_eq hcard hpk
 
 /-- Marginal uniformity of `ct.v`: when `|GT| = q` and `pair g₁ g₂ ≠ 0`, uniform ephemeral
 randomness `r : ZMod q` makes the payload `(P.encrypt pk id r m).v` uniform on `GT`. -/
@@ -241,7 +232,7 @@ theorem map_encrypt_v_uniform [Fintype GT] (hcard : Fintype.card GT = q)
     (hgt : P.pair P.g₁ P.g₂ ≠ 0) (pk : G₂) (id : ZMod q) (m : GT) :
     (PMF.uniformOfFintype (ZMod q)).map (fun r => (P.encrypt pk id r m).v) =
       PMF.uniformOfFintype GT :=
-  map_affine_smul_uniform hcard hgt m
+  PMF.uniformOfFintype_map_add_smul_of_card_eq hcard hgt m
 
 end Params
 

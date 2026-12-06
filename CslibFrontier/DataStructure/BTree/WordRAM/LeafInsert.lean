@@ -38,11 +38,6 @@ private def leafInsertPre1 : Code .standard 20 := ram[
   rDst ← rNumK;
   rLim ← rNumK - rSlot ]
 
-private def leafInsertPre2 : Code .standard 20 := ram[
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc + rDeg;
-  rSrc ← rSrc - rOne ]
-
 private def leafInsertPost : Code .standard 20 := ram[
   rTmp1 ← rSrc + rSlot;
   *rTmp1 ← rVal;
@@ -60,7 +55,7 @@ private def leafInsertPost : Code .standard 20 := ram[
 def leafInsertCode : Code .standard 20 := ram[
   ⟪leafInsertPre1⟫;
   ⟪shiftLoop⟫;
-  ⟪leafInsertPre2⟫;
+  ⟪advanceSrc⟫;
   ⟪shiftLoop⟫;
   ⟪leafInsertPost⟫ ]
 
@@ -91,7 +86,7 @@ theorem leafInsertCode_spec {w base capNodes t u m slot k v : ℕ} {x : Data 20}
     with x₂ ⟨hb₂, hmem₂, hreg₂⟩
   case hbdd => wram_bounded <;> fits
   simp only [Data.set_mem] at hmem₂
-  wram_exec * [leafInsertPre2, hav_eq]
+  wram_exec * [advanceSrc, hav_eq]
   wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot))
     with x₄ ⟨hb₄, hmem₄, hreg₄⟩
   case hbdd => wram_bounded <;> fits
@@ -192,11 +187,11 @@ theorem initSingleCode_spec {w base capNodes t k v : ℕ} {x : Data 20}
     simp only [Block.mem_footprint, Block.Owns] at heq ha0_le ⊢; omega]
 
 theorem not_readsWidth_leafInsertCode : ¬leafInsertCode.ReadsWidth := by
-  simp [leafInsertCode, leafInsertPre1, leafInsertPre2, leafInsertPost,
+  simp [leafInsertCode, leafInsertPre1, advanceSrc, leafInsertPost,
     Code.ReadsWidth, Op.ReadsWidth, Op.bin, not_readsWidth_shiftLoop]
 
 theorem isRandFree_leafInsertCode : leafInsertCode.IsRandFree := by
-  simp [leafInsertCode, leafInsertPre1, leafInsertPre2, leafInsertPost,
+  simp [leafInsertCode, leafInsertPre1, advanceSrc, leafInsertPost,
     Code.IsRandFree, isRandFree_shiftLoop]
 
 theorem not_readsWidth_overwriteValCode : ¬overwriteValCode.ReadsWidth := by decide

@@ -117,6 +117,29 @@ private theorem thin_envelopes_of_bounds {L m N Q A Z : ℕ}
           omega
   exact ⟨by omega, hee⟩
 
+/-- Common base bounds for `Z = (N + Q + A + 2) ^ 2` in the thin regime `D m ^ 18 ≤ N` at any
+level `L ≤ 21 * m`. -/
+public theorem thin_base_bounds {L m N Q A : ℕ} (hL21 : L ≤ 21 * m) (hN : D m ^ 18 ≤ N) :
+    let Z := (N + Q + A + 2) ^ 2
+    1 ≤ Z ∧ N ≤ Z ∧ Q ≤ Z ∧ A ≤ Z ∧ 10 ^ L ≤ Z ∧ 7 ^ L ≤ Z ∧ L ≤ Z := by
+  let S := N + Q + A + 2
+  let Z := S ^ 2
+  have hs : 2 ≤ S := by dsimp only [S]; omega
+  have hz : 1 ≤ Z := Nat.one_le_pow _ _ (by omega)
+  have hsz : S ≤ Z := Nat.le_self_pow (by decide) _
+  have hNN : N ≤ S := by dsimp only [S]; omega
+  have hp : 10 ^ L ≤ N ^ 2 := by
+    calc 10 ^ L ≤ 10 ^ (21 * m) := Nat.pow_le_pow_right (by decide) hL21
+      _ = (10 ^ 21) ^ m := by rw [pow_mul]
+      _ ≤ (4 ^ 36) ^ m := Nat.pow_le_pow_left (by decide) m
+      _ = (D m ^ 18) ^ 2 := by simp only [D, ← pow_mul]; exact congrArg _ (by ring)
+      _ ≤ N ^ 2 := Nat.pow_le_pow_left hN 2
+  have h10 : 10 ^ L ≤ Z := hp.trans (Nat.pow_le_pow_left hNN 2)
+  exact ⟨hz, hNN.trans hsz, (show Q ≤ S by dsimp only [S]; omega).trans hsz,
+    (show A ≤ S by dsimp only [S]; omega).trans hsz, h10,
+    (Nat.pow_le_pow_left (by decide : 7 ≤ 10) _).trans h10,
+    (Nat.lt_pow_self (by decide : 1 < 10)).le.trans h10⟩
+
 /-- **Thin-regime envelopes at any level up to `21 * m`.** In the source regime
 `D m ^ 18 ≤ N`, at every level `L` with `m ≤ L ≤ 21 * m`, the layout's magnitude, word budget
 and memory end are bounded by explicit polynomials in `N + Q + A + 2`. The deliberately loose
@@ -125,27 +148,9 @@ public theorem thin_envelopes_of_le (L m N Q A : ℕ) (hm : m ≤ L) (hL21 : L �
     (hN : D m ^ 18 ≤ N) :
     magnitudeBound L A + wordBudget L m N Q + 1 ≤ 2 ^ 40 * (N + Q + A + 2) ^ 10 ∧
       memoryEnd L m N Q ≤ 128 * (N + Q + A + 2) ^ 4 := by
-  let S := N + Q + A + 2
-  let Z := S ^ 2
-  have hs : 2 ≤ S := by dsimp only [S]; omega
-  have hz : 1 ≤ Z := Nat.one_le_pow _ _ (by omega)
-  have hsz : S ≤ Z := Nat.le_self_pow (by decide) _
-  have hNN : N ≤ S := by dsimp only [S]; omega
-  have hN0 : N ≤ Z := hNN.trans hsz
-  have hQ0 : Q ≤ Z := (show Q ≤ S by dsimp only [S]; omega).trans hsz
-  have hA0 : A ≤ Z := (show A ≤ S by dsimp only [S]; omega).trans hsz
-  have hp : 10 ^ L ≤ N ^ 2 := by
-    calc 10 ^ L ≤ 10 ^ (21 * m) := Nat.pow_le_pow_right (by decide) hL21
-      _ = (10 ^ 21) ^ m := by rw [pow_mul]
-      _ ≤ (4 ^ 36) ^ m := Nat.pow_le_pow_left (by decide) m
-      _ = (D m ^ 18) ^ 2 := by
-        simp only [D, ← pow_mul]
-        exact congrArg _ (by ring)
-      _ ≤ N ^ 2 := Nat.pow_le_pow_left hN 2
-  have h10 : 10 ^ L ≤ Z := hp.trans (Nat.pow_le_pow_left hNN 2)
+  let Z := (N + Q + A + 2) ^ 2
+  obtain ⟨hz, hN0, hQ0, hA0, h10, h7, hL⟩ := thin_base_bounds (Q := Q) (A := A) hL21 hN
   have h2 : 2 ^ L ≤ Z := (Nat.pow_le_pow_left (by decide : 2 ≤ 10) _).trans h10
-  have h7 : 7 ^ L ≤ Z := (Nat.pow_le_pow_left (by decide : 7 ≤ 10) _).trans h10
-  have hL : L ≤ Z := (Nat.lt_pow_self (by decide : 1 < 10)).le.trans h10
   have hD : D m ≤ Z := ((Nat.le_self_pow (by decide : 18 ≠ 0) _).trans hN).trans hN0
   have hbandpos : 0 < bandSize L m := Nat.mul_pos (K0_pos hm) (N0_pos _ _)
   have hB : numBands L m N ≤ Z := by
@@ -156,7 +161,7 @@ public theorem thin_envelopes_of_le (L m N Q A : ℕ) (hm : m ≤ L) (hL21 : L �
   have hall : PrunedQuery.epochAllowance L ≤ 2 * Z := by
     unfold PrunedQuery.epochAllowance
     omega
-  simpa only [Z, S, ← pow_mul, Nat.reduceMul] using
+  simpa only [Z, ← pow_mul, Nat.reduceMul] using
     thin_envelopes_of_bounds hz hN0 hQ0 hA0 h10 h2 h7 hL hD hB hall
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct

@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
 -- `import all` bridges unexposed `HoldsTrie` to `TrieRep` via `HoldsTrie.iff_exists_trieRep`.
 import all CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -308,10 +309,7 @@ private theorem exec_trieSetLoop :
     have hbd : b < d := by omega
     have hcond : (Cond.lt rTrieBit Reg.dim).Holds s := by
       simp [Cond.holds_lt, hb, hd, hbd]
-    obtain ⟨n₁, hn₁, hex₁⟩ := hstep
-    obtain ⟨n₂, hn₂, hex₂⟩ := hrec
-    cases hex₂ with
-    | seq hex_loop hex_store =>
+    obtain ⟨_, _, _, hloop, hstore, hcost⟩ := ExecWithin.seq_iff.mp hrec
     -- The rebuilt child's cells are old child cells or fresh; below `free`, `y` agrees with `u`
     -- off the old child cells, and with `s` off the slot too.
     have hSc' : ∀ a ∈ S_c', a ∈ Sc ∨ a ∈ Set.Ico free free₂ := fun a ha => by
@@ -328,7 +326,7 @@ private theorem exec_trieSetLoop :
     have hys : ∀ a, a < free → a ∉ Sc → a ≠ cur + rem % 2 → y.mem a = s.mem a :=
       fun a ha haS hne => (hyu a ha haS).trans (huframe a hne fun h => absurd h.1 (by omega))
     refine ⟨y, {cur, cur + 1} ∪ S_c' ∪ So, free₂,
-      ⟨_, by omega, Exec.seq (Exec.loop_iter hcond hex₁ hex_loop) hex_store⟩, hyfree,
+      ((ExecWithin.loop_iter hcond hstep hloop).seq hstore).mono (by omega), hyfree,
       by omega, by omega, ?_, fun a ha => ?_, ?_⟩
     · rintro a ((ha | ha) | ha)
       · exact Or.inl (Or.inl (Or.inl ha))

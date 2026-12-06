@@ -68,6 +68,8 @@ public section
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall closedBall_mono)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 /-- Per-vertex width bound of the matched-edge pair-insertion layout at a concentrated Gaussian
@@ -189,34 +191,15 @@ private theorem dependsOn_unmatchedVecStraddleEvent (M : Set E) {vec : E → Euc
   · rfl
   · exact propext (Multigraph.edgeStraddles_congr fun e he => vecScore_congr hsupp he hω)
 
-omit [Fintype V] in
-private theorem closedBall_tgt_subset_src (hloop : G.Loopless) (e : E) (R : ℕ) :
-    closedBall G.toSimpleGraph (G.tgt e) (R + 1) ⊆
-      closedBall G.toSimpleGraph (G.src e) (R + 2) := by
-  intro z hz
-  change G.toSimpleGraph.edist (G.src e) z ≤ ((R + 2 : ℕ) : ℕ∞)
-  have hadj : G.toSimpleGraph.Adj (G.src e) (G.tgt e) :=
-    ⟨⟨e, rfl⟩, hloop e⟩
-  have h1 : G.toSimpleGraph.edist (G.src e) (G.tgt e) ≤ 1 :=
-    SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl hadj)
-  have hz' : G.toSimpleGraph.edist (G.tgt e) z ≤ ((R + 1 : ℕ) : ℕ∞) := hz
-  calc G.toSimpleGraph.edist (G.src e) z
-      ≤ G.toSimpleGraph.edist (G.src e) (G.tgt e) +
-          G.toSimpleGraph.edist (G.tgt e) z := SimpleGraph.edist_triangle
-    _ ≤ 1 + ((R + 1 : ℕ) : ℕ∞) := add_le_add h1 hz'
-    _ = ((R + 2 : ℕ) : ℕ∞) := by push_cast; ring
-
-private theorem vecScore_congr_of_outer (hloop : G.Loopless) {vec : E → EuclideanSpace ℝ V}
+private theorem vecScore_congr_of_outer {vec : E → EuclideanSpace ℝ V}
     {R : ℕ} (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
       ∀ {z : V}, z ∉ closedBall G.toSimpleGraph v (R + 1) → vec e z = 0)
     {e f : E} (hf : f ∈ (G.incidenceSet (G.src e) \ {e}) ∪ (G.incidenceSet (G.tgt e) \ {e}))
     {ω ω' : V → ℝ} (hω : ∀ z ∈ closedBall G.toSimpleGraph (G.src e) (R + 2), ω z = ω' z) :
     vecScore vec ω f = vecScore vec ω' f := by
   rcases hf with hf | hf
-  · refine vecScore_congr hsupp hf.1 fun z hz => hω z ?_
-    exact (show G.toSimpleGraph.edist (G.src e) z ≤ ((R + 1 : ℕ) : ℕ∞) from hz).trans
-      (by exact_mod_cast Nat.le_succ (R + 1))
-  · exact vecScore_congr hsupp hf.1 fun z hz => hω z (closedBall_tgt_subset_src hloop e R hz)
+  · exact vecScore_congr hsupp hf.1 fun z hz => hω z (closedBall_mono (Nat.le_succ (R + 1)) hz)
+  · exact vecScore_congr hsupp hf.1 fun z hz => hω z (closedBall_tgt_subset e (R + 1) hz)
 
 private theorem measurableSet_pairAnyVecEvent [Finite E] (M : Set E)
     (vec : E → EuclideanSpace ℝ V) (t : ℝ) (e : E) :
@@ -236,7 +219,7 @@ private theorem measurableSet_pairBothVecEvent [Finite E] (M : Set E)
   · exact (measurableSet_vecStraddlesOn vec t _).inter (measurableSet_vecStraddlesOn vec t _)
   · exact MeasurableSet.empty
 
-private theorem dependsOn_pairAnyVecEvent (hloop : G.Loopless) (M : Set E)
+private theorem dependsOn_pairAnyVecEvent (M : Set E)
     {vec : E → EuclideanSpace ℝ V} {R : ℕ}
     (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
       ∀ {z : V}, z ∉ closedBall G.toSimpleGraph v (R + 1) → vec e z = 0)
@@ -248,10 +231,10 @@ private theorem dependsOn_pairAnyVecEvent (hloop : G.Loopless) (M : Set E)
   unfold pairAnyVecEvent
   split_ifs with he
   · simp only [mem_ofPred_eq, eq_iff_iff]
-    exact G.pairStraddlesAny_congr fun f hf => vecScore_congr_of_outer hloop hsupp hf hω
+    exact G.pairStraddlesAny_congr fun f hf => vecScore_congr_of_outer hsupp hf hω
   · rfl
 
-private theorem dependsOn_pairBothVecEvent (hloop : G.Loopless) (M : Set E)
+private theorem dependsOn_pairBothVecEvent (M : Set E)
     {vec : E → EuclideanSpace ℝ V} {R : ℕ}
     (hsupp : ∀ {v : V} {e : E}, e ∈ G.incidenceSet v →
       ∀ {z : V}, z ∉ closedBall G.toSimpleGraph v (R + 1) → vec e z = 0)
@@ -263,7 +246,7 @@ private theorem dependsOn_pairBothVecEvent (hloop : G.Loopless) (M : Set E)
   unfold pairBothVecEvent
   split_ifs with he
   · simp only [mem_ofPred_eq, eq_iff_iff]
-    exact G.pairStraddlesBoth_congr fun f hf => vecScore_congr_of_outer hloop hsupp hf hω
+    exact G.pairStraddlesBoth_congr fun f hf => vecScore_congr_of_outer hsupp hf hω
   · rfl
 
 theorem measurableSet_unmatchedStraddleEvent [Finite E] (M : Set E) (q : ℝ) (R : ℕ)
@@ -283,17 +266,17 @@ theorem measurableSet_pairBothEvent [Finite E] (M : Set E) (q : ℝ) (R : ℕ) (
     (e : E) : MeasurableSet (pairBothEvent G M q R t e) :=
   measurableSet_pairBothVecEvent M (edgeVector G q R) t e
 
-theorem dependsOn_pairAnyEvent (hloop : G.Loopless) (M : Set E) (q : ℝ) (R : ℕ)
+theorem dependsOn_pairAnyEvent (M : Set E) (q : ℝ) (R : ℕ)
     (t : ℝ) (e : E) :
     DependsOn (· ∈ pairAnyEvent G M q R t e)
       (closedBall G.toSimpleGraph (G.src e) (R + 2)) :=
-  dependsOn_pairAnyVecEvent hloop M (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) t e
+  dependsOn_pairAnyVecEvent M (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) t e
 
-theorem dependsOn_pairBothEvent (hloop : G.Loopless) (M : Set E) (q : ℝ) (R : ℕ)
+theorem dependsOn_pairBothEvent (M : Set E) (q : ℝ) (R : ℕ)
     (t : ℝ) (e : E) :
     DependsOn (· ∈ pairBothEvent G M q R t e)
       (closedBall G.toSimpleGraph (G.src e) (R + 2)) :=
-  dependsOn_pairBothVecEvent hloop M (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) t e
+  dependsOn_pairBothVecEvent M (fun {_ _} he {_} hz => edgeVector_apply_eq_zero he hz) t e
 
 private theorem vertexOverlap_three_le_succ (R : ℕ) :
     (vertexOverlap 3 R : ℝ) ≤ (vertexOverlap 3 (R + 1) : ℕ) := by
@@ -438,10 +421,10 @@ theorem exists_good_matching_sample_of_vec_mean [Fintype E] (hloop : G.Loopless)
     have hS := measureReal_deviation_unmatchedVecStraddleEvent_le hdeg M hsupp (grid i) hcpos
     have hA := measureReal_deviation_closedBall_src_le hloop h3 R
       (measurableSet_pairAnyVecEvent M vec (grid i))
-      (dependsOn_pairAnyVecEvent hloop M hsupp (grid i)) hcpos
+      (dependsOn_pairAnyVecEvent M hsupp (grid i)) hcpos
     have hB := measureReal_deviation_closedBall_src_le hloop h3 R
       (measurableSet_pairBothVecEvent M vec (grid i))
-      (dependsOn_pairBothVecEvent hloop M hsupp (grid i)) hcpos
+      (dependsOn_pairBothVecEvent M hsupp (grid i)) hcpos
     refine ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add hS hA)) hB)).trans_eq ?_
     ring

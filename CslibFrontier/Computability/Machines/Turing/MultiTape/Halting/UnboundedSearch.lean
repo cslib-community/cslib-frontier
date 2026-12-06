@@ -62,13 +62,13 @@ unary, there is one fixed binary multi-tape Turing machine with finitely many st
 * the machine halts on `encIn a` exactly when some stage succeeds. -/
 theorem exists_unboundedSearch {f : α → ℕ → Option β}
     (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd encIn encUnary)
-      (encOption encOut)) :
+      (encSilentOption encOut)) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State) (C D : ℕ),
       (∀ a t b, (∀ s < t, f a s = none) → f a t = some b →
         tm.ComputesInTimeAndSpace (encIn a) (encOut b)
           (C * (t + (encIn a).length + 1) ^ D) (C * (t + (encIn a).length + 1) ^ D)) ∧
       (∀ a, tm.Halts (encIn a) ↔ ∃ t, (f a t).isSome) := by
-  let encS : Option (α × ℕ) ↪ List Bool := encOption (encProd encIn encUnary)
+  let encS : Option (α × ℕ) ↪ List Bool := encSilentOption (encProd encIn encUnary)
   have hinit : ComputableInPolyTime (fun a => some (a, 0)) encIn encS :=
     (optionSome _).comp (id'.prod (const 0))
   have hnext : ComputableInPolyTime
@@ -93,7 +93,7 @@ theorem exists_unboundedSearch {f : α → ℕ → Option β}
     have hrun := hterm a t (2 * (encIn a).length + t + 2)
       (fun n hn => by
         rw [hstate n hn]
-        simp only [encS, encOption_some, encProd_apply, encUnary_apply, List.length_cons,
+        simp only [encS, encSilentOption_some, encProd_apply, encUnary_apply, List.length_cons,
           List.length_append, length_delimit, List.length_replicate]
         omega)
       (fun n hn => by simp [hstate (n + 1) hn, encS])

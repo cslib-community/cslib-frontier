@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pairwise bag-independence Word-RAM scan (`indepBagProg`)
@@ -180,7 +181,6 @@ private theorem noAdjScanProg_realizes :
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hx_lt, hadj_h, hxs_h, hxs_len, hxs_lt,
       hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     refine iterationSafe_of_stepInv _ _ w _
       (fun (j : ℕ) (st : NoAdjState) (t : Memory.State) =>
         j ≤ d.len ∧ st.cur + j = d.ptr + d.len ∧ st.ok ≤ 1 ∧
@@ -193,16 +193,10 @@ private theorem noAdjScanProg_realizes :
       calc d.x * m + t.mem st.cur < d.x * m + m := Nat.add_lt_add_left hu_lt _
         _ = (d.x + 1) * m := by rw [Nat.succ_mul]
         _ ≤ m * m := Nat.mul_le_mul_right m hx_lt
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hmul_fit : Fits w (d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum1_fit : Fits w (d.adjPtr + d.x * d.numVerts) := hnv ▸ hadj_fit.of_le (by omega)
-    have hsum2_fit : Fits w (d.adjPtr + d.x * d.numVerts + t.mem st.cur) :=
-      hnv ▸ hadj_fit.of_le (by omega)
-    have h2_ne : 2 ≠ 0 := by decide
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, hadj_t, hrem_next⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
-    · change (st.cur + 1) + j = d.ptr + d.len
-      omega
+    refine ⟨?_, Nat.le_of_succ_le hj_le,
+      by change (st.cur + 1) + j = d.ptr + d.len; omega, ?_, hadj_t, hrem_next⟩
+    · rw [hnv]
+      repeat (first | split | omega | wram_omega)
     · change (if st.ok = 1 then
           if st.curM % 2 = 1 then
             if t.mem (d.adjPtr + d.x * d.numVerts + t.mem st.cur) = 0 then 1 else 0
@@ -374,8 +368,6 @@ theorem indepBagProg_realizes :
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, m, adjL, xs, hadjL_len, hnv, hadj_h, hxs_h, hxs_len, hxs_lt,
       hadj_fit, hptr_fit⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
-    have h2_ne : 2 ≠ 0 := by decide
     refine iterationSafe_of_stepInv _ _ w _
       (fun (j : ℕ) (st : IndepBagState) (t : Memory.State) =>
         j ≤ d.bagLen ∧ st.remLen = j ∧ st.cur + j = d.bagPtr + d.bagLen ∧ st.ok ≤ 1 ∧
@@ -384,8 +376,6 @@ theorem indepBagProg_realizes :
       ⟨le_rfl, rfl, rfl, le_rfl, hadj_h,
         by simpa only [Nat.sub_self, List.drop_zero] using hxs_h⟩
     obtain ⟨hu_lt, hrem_next⟩ := holdsIn_drop_step hxs_len hj_le hxs_lt hrem
-    have hcur_fit : Fits w (st.cur + 1) := hptr_fit.of_le (by omega)
-    have hrem_ge1 : 1 ≤ st.remLen := by omega
     have htail_len : (xs.drop (d.bagLen - j)).length = st.remLen - 1 := by
       rw [List.length_drop]; omega
     have htail_lt : ∀ v ∈ xs.drop (d.bagLen - j), v < m :=
@@ -403,8 +393,9 @@ theorem indepBagProg_realizes :
       repeat (first
         | split
         | exact ⟨h2, m, adjL, xs.drop (d.bagLen - j), hadjL_len, hnv, hu_lt, hadj_t, hrem_next,
-            htail_len, htail_lt, hadj_fit, hptr_fit.of_le (by omega)⟩
-        | assumption
+            htail_len, htail_lt, hadj_fit, by wram_omega⟩
+        | omega
+        | wram_omega
         | refine And.intro ?_ ?_)
     · simp only [hres_ev, hr_na]
       split_ifs <;> omega

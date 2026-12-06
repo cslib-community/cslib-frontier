@@ -108,11 +108,9 @@ import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.AnyOrder
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NoncommABP
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Sparse
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseOrbit
@@ -708,8 +706,8 @@ register_result "goldreich-pf-not-subset-pc" where
   ]
   theorems := [Cslib.Complexity.exists_polyTimeSolvable_not_mem_FNP]
   scope := "Instances and solutions are words (encBits). PF membership is spelled out \
-    (polynomial length bound and a polynomial-time SolvesSearch solver with encOption encBits \
-    output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
+    (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption \
+    encBits output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
     relation for the undecidable self-halting problem. Outside-fleet six-point source check: \
     review 5953896605 on PR #6407."
 
@@ -2351,10 +2349,12 @@ register_result "chor-goldreich" where
     fails at k₁ + k₂ = n. Information-theoretic; no running time asserted."
 
 register_result "schoening" where
-  title := "Schöning: 3-SAT in time (4/3)^n on the randomized word RAM"
+  title := "Schöning's 3-SAT algorithm on the randomized word RAM with base 4/3 and \
+    polynomial overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified, locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.Schoening.ampProgram_spec,
@@ -2362,12 +2362,18 @@ register_result "schoening" where
     Cslib.Algorithms.WordRAM.Schoening.ampProgram_failure_le_exp,
     Cslib.Algorithms.WordRAM.Schoening.ampTime_le
   ]
-  scope := "One fixed program of the library's unit-cost randomized word RAM over the standard \
-    basis (truncated subtraction, x / 0 = 0, x % 0 = x; unit-cost rand), for every clause width \
-    k ≥ 3 and words of O(log(n + k + L + c)) bits on input k :: c :: encode φ of length L: up \
-    to R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c trials, every path halting within \
-    900(n + k + L + 1)³(2 - 2/k)^n(c + 1) steps, no false positives, failure probability \
-    exactly (1 - p)^R and at most e^(-c) on satisfiable k-CNFs. k = 3 gives (4/3)^n; not PPSZ."
+  scope := "Section 2 analyzes a 3n-step walk with uniform start and literal choice and gives \
+    the exponential time bound up to a polynomial factor. The Lean Word-RAM realization uses \
+    one fixed program on k :: c :: encode φ for φ : CNF (Fin n), k ≥ 3, and confidence c : Nat. \
+    Here L is the word length of the full input k :: c :: encode φ. The standard basis has \
+    truncated subtraction, x / 0 = 0, x % 0 = x, and exact uniform draws via unit-cost rand. \
+    The word width w satisfies L + 6n + 4k + 2c + counterLen k n c + 2 < 2^w, attainable with \
+    O(log(n + k + L + c)) bits. Its multiword binary counter gives at most \
+    R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c trials. Every path halts within \
+    900(n + k + L + 1)³(2 - 2/k)^n(c + 1) instructions with at most 4nR rand calls. An accepting \
+    execution leaves a satisfying assignment in memory. Failure is exactly (1 - p)^R for the \
+    ideal one-trial success probability p, and at most exp(-c) on satisfiable formulas with \
+    clauses of length at most k. The exponential base is 4/3 at k = 3."
 
 register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
@@ -2495,18 +2501,20 @@ register_result "matrix-multiplication" where
   title := "Matrix multiplication: the exponent is at most 9/4"
   topic := "algebraic complexity"
   sources := [
-    { paper := Pass2026, theorem := unverified, locator := unverified },
-    { paper := OpenAI2026MatrixMultiplication, theorem := unverified, locator := unverified }
+    { paper := AmanovVanDenBergZuiddam2026, theorem := "Theorem 1.1", locator := "v1, §1, p. 2" },
+    { paper := Pass2026, theorem := "Theorem 1.1", locator := "v2, §1, p. 1 and §4.3, p. 19" },
+    { paper := OpenAI2026MatrixMultiplication, theorem := "Theorem 1.1",
+      locator := "October 2, 2026, §1, p. 1" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.MatrixMultiplication.admissibleExponent_nine_quarters,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_le_nine_quarters
   ]
-  scope := "Over every field of characteristic zero, every τ > 9/4 is an admissible exponent: \
-    for every ε > 0, exact n × n matrix multiplication has nonuniform arithmetic circuits of \
-    at most c·n^(τ + ε) gates, addition, multiplication and constant gates each charged one, \
-    inputs and outputs free; hence ω ≤ 9/4. No uniform generation, explicit constants or \
-    integer bit complexity."
+  scope := "Over every field and for each ε > 0, exact n × n matrix multiplication has \
+    nonuniform formal polynomial circuits of size at most c·n^(9/4 + ε). The constant may \
+    depend on ε and the field. Addition, multiplication and constant gates each cost one, \
+    with free inputs and outputs. Pass supplies the polynomial packing for the proof. \
+    His explicit integer algorithm and its bit complexity are separate results."
 
 register_result "depth-five-imm" where
   title := "OpenAI: homogeneous depth-five circuits for iterated matrix multiplication"
@@ -2641,83 +2649,25 @@ register_result "hitting-set-set-multilinear-depth-three" where
     the source's. Existence and size of an explicit set only: no bit complexity and no \
     black-box algorithm model."
 
-register_result "hitting-set-constant-depth" where
-  title := "Subexponential hitting sets for constant-depth formulas from the LST lower bound"
-  topic := "algebraic complexity"
-  sources := [
-    { paper := LimayeSrinivasanTavenas2021, theorem := "Corollary 6, via Lemma 18",
-      locator := "printed p. 5 and §6 p. 13, ECCC TR21-081 rev. 1" },
-    { paper := ChouKumarSolomon2019, theorem := "Theorem 2.3",
-      locator := "printed p. 3 (arXiv:1803.05933v1)" },
-    { paper := BhattacharjeeEtAl2025, theorem := "Theorems 4.1 and 6.1",
-      locator := "printed pp. 19–20 and 28 (arXiv:2506.23214v1)" }
-  ]
-  theorems := [
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_rpow,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_circuit_rpow,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet,
-    Cslib.Circuits.Arithmetic.eventually_card_constantDepthHittingSet_le,
-    Cslib.Circuits.Arithmetic.eventually_isHittingSet_constantDepthHittingSet_circuit
-  ]
-  scope := "Over a field of characteristic zero, for every product-depth Δ, exponent c and \
-    real ε > 0, for all large n: an explicit set of at most 2^(n^ε) points of Kⁿ containing a \
-    non-root of every nonzero polynomial computed by an unbounded fan-in formula of \
-    product-depth at most Δ with at most n^c nodes, and, at a larger exponent, by a simple \
-    circuit of product-depth at most Δ with at most n^c gates. A finite form of LST \
-    Corollary 6, which is an identity test with running time (s^(Δ+1) n)^O(n^μ) for depth \
-    o(log log log n): here constant product-depth, existence and size of an explicit set with \
-    non-explicit large-n thresholds, no running time or uniformity, characteristic zero only."
-
 register_result "hitting-set-noncommutative-abp" where
-  title := "Quasipolynomial hitting sets of matrices for non-commutative ABPs"
+  title := "Forbes–Shpilka transfer to matrix hitting sets for homogeneous layered ABPs"
   topic := "algebraic complexity"
   sources := [
     { paper := ForbesShpilka2013,
-      theorem := "Construction 4.1, Lemmas 4.2, 4.3, 4.5 and Theorem 4.6, for homogeneous \
-        layered programs; not Corollary 4.7",
-      locator := "§1.1 pp. 2–3, §4 pp. 22–24 (arXiv:1209.2408v2)" },
-    { paper := AgrawalGurjarKorwarSaxena2015,
-      theorem := "Theorem 1, in the adapted form of hitting-set-roabp-unknown-order",
-      locator := "§1 and §3 of arXiv:1406.7535" }
+      theorem := "Construction 4.1 and Theorem 4.6, specialized to homogeneous layered programs",
+      locator := "§1.1 pp. 2–3, §4 pp. 22–24 (arXiv:1209.2408v2)" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.exists_mem_noncommABPHittingSet_lift_ne_zero,
     Cslib.Circuits.Arithmetic.card_noncommABPHittingSet_le
   ]
-  scope := "Over a field of characteristic zero, an explicit set of n-tuples of \
-    (d + 1) × (d + 1) matrices such that every nonzero polynomial computed by a homogeneous \
-    layered non-commutative branching program of degree d in n variables with all layers of \
-    width at most W is nonzero at one of the tuples. The set is the image of the hitting set \
-    for read-once oblivious programs in d variables, width W and layer degree n - 1, so its \
-    size is (ndW)^O(log d). The reduction to read-once oblivious programs is that of \
-    Forbes–Shpilka; the hitting set for those is the library's adaptation of \
-    Agrawal–Gurjar–Korwar–Saxena (a different weight family, levels combined one at a \
-    time), not Forbes–Shpilka's generator, so the size is neither paper's bound. Homogeneous \
-    layered programs only. No white-box algorithm and no bit complexity."
-
-register_result "hitting-set-roabp-unknown-order" where
-  title := "Quasipolynomial hitting sets for ROABPs in an unknown order"
-  topic := "algebraic complexity"
-  sources := [
-    { paper := AgrawalGurjarKorwarSaxena2015,
-      theorem := "Theorem 1, for univariate layers, in characteristic zero; Lemmas 6 and 8",
-      locator := "§1 and §3 of arXiv:1406.7535" }
-  ]
-  theorems := [
-    Cslib.Circuits.Arithmetic.isHittingSet_roabpHittingSet,
-    Cslib.Circuits.Arithmetic.card_roabpHittingSet_le,
-    Cslib.Circuits.Arithmetic.roabpPrime_le
-  ]
-  scope := "Over a field of characteristic zero, an explicit set of points of Fⁿ that contains \
-    a non-root of every nonzero n-variate polynomial computed by a width-w read-once \
-    oblivious branching program in some order of the variables with layer entries of degree \
-    at most δ; the set does not depend on the order. Its size is at most \
-    (⌈lg n⌉ + 1) p^⌈lg n⌉ (nδ(nδp + 1 + p)^⌈lg n⌉ + 1) for a prime p ≤ 2(2n²w⁸ + δ + 1), \
-    which is (nδw)^O(log n). Univariate layers only, not the source's sparse-factor layers. \
-    The weights are aⁱ⁺¹ mod p for one prime p instead of the source's (δ + 1)ⁱ mod q over \
-    many primes, and the levels are combined one at a time, so the bound is not the \
-    source's. Characteristic zero only. Existence and size of an explicit set: no bit \
-    complexity and no black-box algorithm model."
+  scope := "Over a field of characteristic zero, the Forbes–Shpilka transfer for homogeneous \
+    layered non-commutative branching programs of degree d in n variables with width at most W. \
+    The finite hitting set consists of n-tuples of (d + 1) × (d + 1) matrices. It is the image \
+    of the library's finite hitting set for read-once oblivious programs in d variables, \
+    width W and layer degree n - 1. Its cardinality is bounded by the size of that set. The \
+    ROABP construction uses basis isolation after Agrawal–Gurjar–Korwar–Saxena and provides a \
+    cardinality bound. Forbes–Shpilka's explicit generator and bound in Corollary 4.7 remain open."
 
 register_result "hitting-set-sparse" where
   title := "Ben-Or–Tiwari: a hitting set for sparse polynomials"
@@ -2923,20 +2873,23 @@ register_result "ppz-success" where
     semantics only: these declarations do not certify native runtime."
 
 register_result "schoening-success" where
-  title := "Schöning randomized k-SAT success bound"
+  title := "Schöning's single-trial success bound for k-SAT"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified,
-      locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Complexity.Schoening.trial_success_of_length_le,
     Cslib.Complexity.Schoening.trial_success
   ]
-  scope := "Satisfiable CNF over a finite variable type, width at most k ≥ 3, uniform start \
-    and 3n local-search steps. Lower bound ((k-1)/k)^(k-3) · (k/(2(k-1)))^n / \
-    (3n+1). Explicit factors are this formalization’s constants; no native runtime \
-    assertion."
+  scope := "Section 2 bounds the success probability of the 3n-step walk up to a polynomial \
+    factor. Lean takes a satisfiable CNF of width at most k ≥ 3 over a finite variable type V, \
+    with n = |V|. The trial starts with a uniform assignment, chooses a literal occurrence \
+    uniformly from the first falsified clause at each step, and keeps any satisfying assignment \
+    reached, including at the last step. The PMF success lower bound is \
+    ((k-1)/k)^(k-3) · (k/(2(k-1)))^n / (3n+1), or (3/4)^n / (3n+1) for k = 3. The explicit \
+    factors are from the Lean analysis. This is a probability bound on one trial."
 
 register_result "ov-sat-transfer" where
   title := "Williams split-and-list transfer from OV to SAT"
@@ -4864,8 +4817,11 @@ register_result "formula-magnification-locality" where
     N times that many input leaves, under one fixed oracle (encoded SuccinctMCSP) for all \
     lengths, when n ≤ s(n) and 0 < δ(n). Formulas only: for the [q, ℓ, a]-Circuit classes \
     (LocalCircuitClass) the Gap-MCSP [OPS19] bullet is registered as gap-mcsp-oracle-circuits \
-    and the MCSP [MMW19] bullet as mmw-merge-tree-locality; the other bullets of Proposition 63 \
-    and the locality barrier (Theorem 59) are not formalized."
+    and the MCSP [MMW19] bullet as mmw-merge-tree-locality; the [OPS19] Gap-MKtP bullet is \
+    registered as gap-mktp-local-xor-formulas, the [OS18] k-Vertex-Cover bullet as \
+    vertex-cover-local-ac0 and the [AK10] bullet, for pure oracle circuits, as \
+    chopr-allender-koucky-locality. The [LW13] bullet of Proposition 63 and the locality \
+    barrier (Theorem 59) are not formalized."
 
 register_result "mmw-merge-tree-locality" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: the McKay–Murray–Williams merge tree \
@@ -5041,8 +4997,8 @@ register_result "goldreich-kolmogorov-universal" where
     encProd encBits encBits (eDesc (desc eS eBit M'), x) U halts with output o exactly when M' \
     halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
-    naturals, top without a description. Universality is a hypothesis: an unclocked native \
-    universal machine (Theorem 1.9) is not constructed. Outside-fleet source check: \
+    naturals, top without a description. A native machine satisfying the hypothesis exists by \
+    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9). Outside-fleet source check: \
     https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222"
 
 register_result "symmetry-of-information" where
@@ -5680,10 +5636,12 @@ register_result "cnf-prefix-branching" where
     at k = 2. Combinatorial search-tree specification; no native machine runtime asserted here."
 
 register_result "schoening-multitape" where
-  title := "Schöning: randomized k-SAT in time (2(k - 1)/k)^n on fair-coin multitape machines"
+  title := "Schöning's k-SAT algorithm on fair-coin multitape machines with base \
+    2(k - 1)/k and polynomial input overhead"
   topic := "SAT algorithms"
   sources := [
-    { paper := Schoening1999, theorem := unverified, locator := unverified }
+    { paper := Schoening1999, theorem := "k-SAT algorithm and analysis",
+      locator := "FOCS 1999, Section 2 (The Algorithm), pp. 410–411" }
   ]
   theorems := [
     Cslib.Complexity.Schoening.half_mul_succeedProb_trial_le_fairTrial,
@@ -5691,13 +5649,18 @@ register_result "schoening-multitape" where
     Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_KSAT,
     Cslib.Complexity.Schoening.exists_decidesWithBoundedErrorInTime_ThreeSAT
   ]
-  scope := "For every fixed clause width k >= 3 and amplification parameter c : Nat, one \
-    finite-control fair-coin MultiTapePTM on encCNF (CNF Nat) using w = 2n + k + 3 bits per \
-    sampleModNat step and a binary encNat countdown over 2 * schoeningTrials k φ.numVars c trials \
-    halts on every branch within C * (((2(k - 1))/k) ^ φ.numVars * (|encCNF φ| + 1) ^ E) steps \
-    and C * (|encCNF φ| + 1) ^ E work-tape cells (toNTM.RunsInSpace), outputs PMF.pure [false] \
-    outside KSAT k, and accepts every φ in KSAT k with probability >= 1 - exp(-c) (>= 2/3 at \
-    c = 2, giving (4/3)^n on ThreeSAT)."
+  scope := "Section 2 uses exact uniform literal choice and gives the exponential base up to \
+    a polynomial factor. For each fixed width k ≥ 3 and confidence c : Nat, Lean supplies one \
+    strict finite-control fair-coin MultiTapePTM on encCNF (CNF Nat), with n = φ.numVars and \
+    L the input length in bits. It reduces w = 2n + k + 3 fair bits modulo the clause length at \
+    each sampled step. If every clause has length at most k, the fair-coin trial preserves at \
+    least half the ideal one-trial success probability. The binary encNat countdown has 2R \
+    iterations and draws a fresh independent trial while none has succeeded, with \
+    R = ⌈(3n + 1)(2(k - 1)/k)^n (k/(k - 1))^(k - 3)⌉·c. There are constants C and E depending on \
+    k and c such that every branch halts within C * (2(k - 1)/k)^n * (L + 1)^E steps and uses at \
+    most C * (L + 1)^E work-tape cells. It rejects outside KSAT k with probability one and \
+    accepts inputs in KSAT k with probability at least 1 - exp(-c). At c = 2 this gives acceptance \
+    probability at least 2/3 on yes-instances, with exponential base 4/3 for ThreeSAT."
 
 section
 open Cslib.Communication
@@ -8300,28 +8263,24 @@ register_result "prf-mac-suf-cma" where
     { paper := BonehShoup2023, theorem := "Theorem 6.2", locator := "Section 6.3, p. 224" }
   ]
   theorems := [
-    Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC,
-    Cslib.Crypto.succProbability_sufCmaGame_prfMAC_le
+    Cslib.Crypto.PseudorandomFunctionOver.sufCma_prfMACOver,
+    Cslib.Crypto.succProbability_sufCmaGame_prfMACOver_le
   ]
-  scope := "Let F be a PseudorandomFunction: n-bit keys, inputs and outputs, deterministic \
-    polynomial-time evaluation, secure against adaptive uniform oracle-PPT tests, with queries \
-    of another length answered by the empty word (Attack Game 4.2 and Definition 4.2, \
-    pp. 132–133). This is Theorem 6.2's PRF over (K, X, Y) with K = X = Y = {0,1}^n, so \
-    |Y| = 2^n is super-poly. The MAC proved secure is prfMAC, the deterministic MAC derived from \
-    F in Section 6.3 (p. 223): a uniform n-bit key, the tag F(k, m) of an n-bit message, and \
-    verification by recomputing the tag. It is a MACScheme, whose fields certify strict PPT key \
-    generation and tagging, polynomial-time verification and correctness on n-bit messages. The \
-    notion is SUFCMA (Attack Game 6.1 and Definition 6.2, pp. 218–219), against uniform strict \
-    oracle-PPT forgers in the standard model: a forgery wins when it is a valid pair on an n-bit \
-    message that the tagging oracle never returned. As in the source, tagging queries and the \
-    forgery lie in the message space of n-bit words: the tagging oracle answers a query of \
-    another length with the empty word, without tagging or recording it, and a candidate tag \
-    that is not an n-bit word never verifies, so the notion is Definition 6.2 for prfMAC on \
-    n-bit messages. The reduction macToPrfDistinguisher forwards each n-bit tagging query to \
-    its PRF oracle, refuses the others itself, and is certified oracle PPT \
-    (isOraclePPT_macToPrfDistinguisher). Asymptotic; succProbability_sufCmaGame_prfMAC_le, \
-    in the same module, is the theorem's bound MACadv[A, I] ≤ PRFadv[B, F] + 1/2^n, with \
-    1/2^n = 1/|Y|."
+  scope := "Theorem 6.2 in the strict uniform oracle-PPT word model. At parameter n the PRF's \
+    key, message and tag spaces (K, X, Y) are bit words of widths n, inLen n and outLen n, \
+    respectively. The message-width schedule is polynomial-time on unary inputs. The PRF is \
+    polynomial-time evaluable and secure in the real versus random-function game \
+    (Attack Game 4.2 and Definition 4.2, pp. 132–133). The assumption that |Y| is super-poly \
+    is stated as negligibility of 1/2^(outLen n). The deterministic prfMACOver uses a uniform \
+    key, tags a message with the PRF value and verifies by recomputing it. The word games \
+    answer wrong-width signing queries with the empty word without recording them. Verification \
+    rejects off-domain messages and tags. Security is SUFCMA (Attack Game 6.1 and Definition \
+    6.2, pp. 218–219). Deterministic tagging makes a fresh valid pair equivalent to a valid \
+    tag on a fresh message, as used in (6.5). For every forger A, the concrete bound is \
+    MACadv[A, I] ≤ PRFadv[B, F] + 1/2^(outLen n) for the explicit macToPrfOnDistinguisher B. \
+    Its strict oracle-PPT certificate and Q+1 bound are isOraclePPT_macToPrfOnDistinguisher \
+    and isQueryBounded_macToPrfOnDistinguisher. The length-preserving theorem specializes both \
+    schedules to n. The uniform theorem on arbitrary typed domains remains open in #5801."
 
 register_result "encrypt-then-mac-authenticated-encryption" where
   title := "Encrypt-then-MAC is authenticated encryption, many-time and one-time"

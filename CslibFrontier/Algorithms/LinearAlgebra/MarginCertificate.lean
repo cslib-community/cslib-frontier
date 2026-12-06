@@ -136,16 +136,6 @@ private theorem ofReal_mul_mem_phaseSector {t K : ℝ} (hK : 0 < K) {w : ℂ}
 
 /-! ### Polynomials of the phase -/
 
-/-- The value at `ω` of `P (ω²)`, from the coefficient list `spreadSq P`. -/
-private theorem aeval_spreadSq (P : List ℚ) (ω : ℝ) :
-    aeval ω (ofCoeffList (spreadSq P)) = aeval (ω ^ 2) (ofCoeffList P) := by
-  induction P with
-  | nil => simp [spreadSq]
-  | cons a l ih =>
-    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih, map_zero,
-      zero_add]
-    ring
-
 namespace RatLTI
 
 variable {n m p : ℕ} (G : RatLTI n m p)
@@ -220,13 +210,6 @@ of `Q`, and `P₁ ≥ 0`, `P₂ ≥ 0` (`sectorPolys`) on `[B.lo, B.hi]`. -/
   G.resolventOk && decide (0 ≤ B.lo) && rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi &&
     nonnegOn (G.sectorPolys i j t).1 B.lo B.hi && nonnegOn (G.sectorPolys i j t).2 B.lo B.hi
 
-/-- The band of `ω ≥ 0` in a `FreqBand`, as the set that `nonnegOn` sees. -/
-private theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
-    ω ∈ bandSet B.lo B.hi := by
-  obtain ⟨h1, h2⟩ := hω
-  rw [abs_of_nonneg h0] at h1 h2
-  exact ⟨h1, h2⟩
-
 /-- **Soundness of the phase-sector check**: at every `ω ≥ 0` of the band, `i ω I - A` is
 invertible and `-H (i ω) i j` lies in `phaseSector t`. -/
 theorem neg_mem_phaseSector_of_phaseSectorOn {i : Fin p} {j : Fin m} {B : FreqBand} {t : ℚ}
@@ -237,8 +220,8 @@ theorem neg_mem_phaseSector_of_phaseSectorOn {i : Fin p} {j : Fin m} {B : FreqBa
   obtain ⟨⟨⟨⟨hc, hlo⟩, hQ⟩, hP₁⟩, hP₂⟩ := h
   obtain ⟨hq, hU⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
   refine ⟨hU, (G.neg_mem_phaseSector_iff hc i j t hq.ne').2 ⟨?_, ?_⟩⟩
-  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₁ (mem_bandSet h0 hω)
-  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₂ (mem_bandSet h0 hω)
+  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₁ (FreqBand.mem_bandSet h0 hω)
+  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₂ (FreqBand.mem_bandSet h0 hω)
 
 /-- **Phase-sector verdict**: `phaseSectorOn`, or a rational `ω ≥ 0` of the band that passes
 `pointOk` and at which `P₁ < 0` or `P₂ < 0`, searched among `witnessCandidates` for `P₁` and

@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Algebra.BigOperators.Group.Finset.Preimage
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -505,55 +506,28 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
 
 /-! ### Rectangle discrepancy induction for `GT_n` -/
 
-/-- Injectivity of `Fin.snoc · b` on any subset of `BitString m`. -/
-private theorem snoc_injOn (m : ℕ) (b : Bool) (S : Finset (BitString (m + 1))) :
-    Set.InjOn (fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b)
-      ((fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b) ⁻¹'
-        (S : Set (BitString (m + 1)))) := by
-  intro u₁ _ u₂ _ h
-  simpa [Fin.init_snoc] using congrArg Fin.init h
+/-- Restrict a bitstring set to a fixed most significant bit and remove that bit. -/
+private noncomputable def highBitSlice {m : ℕ} (S : Finset (BitString (m + 1))) (b : Bool) :
+    Finset (BitString m) :=
+  S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u b)
+    (Fin.snoc_left_injective (α := fun _ => Bool) b).injOn
 
-/-- Helper: splitting a sum over a `Finset (BitString (m + 1))` by the most significant bit
-`Fin.last m`. -/
+/-- Split a sum according to the most significant bit. -/
 private theorem sum_bitString_succ_split {m : ℕ} (S : Finset (BitString (m + 1)))
     (g : BitString (m + 1) → ℝ) :
-    ∑ x ∈ S, g x =
-      (∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false)
-          (snoc_injOn m false S), g (Fin.snoc (α := fun _ => Bool) x' false)) +
-      (∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true)
-          (snoc_injOn m true S), g (Fin.snoc (α := fun _ => Bool) x' true)) := by
+    ∑ x ∈ S, g x = (∑ u ∈ highBitSlice S false, g (Fin.snoc u false)) +
+      ∑ u ∈ highBitSlice S true, g (Fin.snoc u true) := by
   classical
-  have hdisj : Disjoint (S.filter fun x => x (Fin.last m) = false)
-      (S.filter fun x => x (Fin.last m) = true) := by
-    rw [Finset.disjoint_left]
-    intro x h0 h1
-    simp only [Finset.mem_filter] at h0 h1
-    exact Bool.false_ne_true (h0.2.symm.trans h1.2)
-  have hunion : S = (S.filter fun x => x (Fin.last m) = false) ∪
-      (S.filter fun x => x (Fin.last m) = true) := by
-    ext x
-    simp only [Finset.mem_union, Finset.mem_filter]
-    cases hx : x (Fin.last m) <;> simp
-  conv_lhs => rw [hunion, Finset.sum_union hdisj]
-  have hside (b : Bool) :
-      ∑ x ∈ S.filter (fun x => x (Fin.last m) = b), g x =
-        ∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u b)
-          (snoc_injOn m b S), g (Fin.snoc (α := fun _ => Bool) x' b) := by
-    refine Finset.sum_bij (fun x _ => Fin.init x) (fun x hx => ?_) ?_ ?_ ?_
-    · simp only [Finset.mem_filter] at hx
-      rw [Finset.mem_preimage, ← hx.2, Fin.snoc_init_self]
-      exact hx.1
-    · intro x₁ hx₁ x₂ hx₂ hinit
-      simp only [Finset.mem_filter] at hx₁ hx₂
-      rw [← Fin.snoc_init_self x₁, ← Fin.snoc_init_self x₂, hinit, hx₁.2, hx₂.2]
-    · intro u hu
-      rw [Finset.mem_preimage] at hu
-      exact ⟨Fin.snoc (α := fun _ => Bool) u b,
-        Finset.mem_filter.mpr ⟨hu, Fin.snoc_last _ _⟩, Fin.init_snoc _ _⟩
-    · intro x hx
-      simp only [Finset.mem_filter] at hx
-      rw [← hx.2, Fin.snoc_init_self]
-  rw [hside false, hside true]
+  have hrange (b : Bool) (x : BitString (m + 1)) :
+      x ∈ Set.range (fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b) ↔
+        x (Fin.last m) = b := by
+    constructor
+    · rintro ⟨u, rfl⟩
+      exact Fin.snoc_last _ _
+    · intro hx
+      exact ⟨Fin.init x, hx ▸ Fin.snoc_init_self x⟩
+  simp only [highBitSlice, Finset.sum_preimage', hrange]
+  simpa using (Finset.sum_filter_add_sum_filter_not S (fun x => x (Fin.last m) = false) g).symm
 
 /-- Nonempty strict rectangle discrepancy bound: for every `m : ℕ` and
 nonempty rectangle `S × T` in `BitString (m + 1) × BitString (m + 1)`, the rectangle
@@ -569,53 +543,27 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
   | zero =>
     have hS1 : (1 : ℝ) ≤ S.card := by exact_mod_cast hS.card_pos
     have hT1 : (1 : ℝ) ≤ T.card := by exact_mod_cast hT.card_pos
-    have hprod_ge : (1 / 4 : ℝ) ≤ (S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ)) := by
-      nlinarith
     have hsqrt_ge : (1 / 2 : ℝ) ≤
         Real.sqrt ((S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ))) := by
-      rw [show (1 / 2 : ℝ) = Real.sqrt (1 / 4) by
-        rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
-      exact Real.sqrt_le_sqrt hprod_ge
-    have hsum_le :
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-            signVal (greaterThanBits 1 x y)| ≤ 1 := by
-      calc
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-            signVal (greaterThanBits 1 x y)|
-          ≤ ∑ x ∈ S, |∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-              signVal (greaterThanBits 1 x y)| := Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ x ∈ S, ∑ y ∈ T, |(greaterThanDistSucc 0 (x, y)).toReal *
-              signVal (greaterThanBits 1 x y)| :=
-            Finset.sum_le_sum fun _ _ => Finset.abs_sum_le_sum_abs _ _
-        _ = ∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal := by
-            refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-            rw [abs_mul, abs_signVal, mul_one, abs_of_nonneg ENNReal.toReal_nonneg]
-        _ ≤ ∑ x : BitString 1, ∑ y : BitString 1, (greaterThanDistSucc 0 (x, y)).toReal := by
-            refine (Finset.sum_le_sum fun x _ =>
-              Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans ?_
-            exact Finset.sum_le_univ_sum_of_nonneg fun _ =>
-              Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg
-        _ = 1 := by
-            rw [← Fintype.sum_prod_type', Cslib.Probability.PMF.sum_toReal]
+      apply (Real.le_sqrt (by norm_num) (by positivity)).2
+      nlinarith
+    have hsum := abs_sum_le_discrepancy (greaterThanDistSucc 0) (greaterThanBits 1) S T
+    rw [discrepancy_eq_viewProtocol] at hsum
+    have hsum_le := hsum.trans ViewProtocol.discrepancy_le_one
     simp only [zero_add, Nat.cast_one, Real.sqrt_one, div_one]
     linarith
   | succ m ih =>
-    let S₀ : Finset (BitString (m + 1)) :=
-      S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false) (snoc_injOn (m + 1) false S)
-    let S₁ : Finset (BitString (m + 1)) :=
-      S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true) (snoc_injOn (m + 1) true S)
-    let T₀ : Finset (BitString (m + 1)) :=
-      T.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false) (snoc_injOn (m + 1) false T)
-    let T₁ : Finset (BitString (m + 1)) :=
-      T.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true) (snoc_injOn (m + 1) true T)
-    have hScard : S₀.card + S₁.card = S.card := by
-      have := sum_bitString_succ_split S (fun _ => (1 : ℝ))
+    let S₀ := highBitSlice S false
+    let S₁ := highBitSlice S true
+    let T₀ := highBitSlice T false
+    let T₁ := highBitSlice T true
+    have card_split (A : Finset (BitString (m + 2))) :
+        (highBitSlice A false).card + (highBitSlice A true).card = A.card := by
+      have := sum_bitString_succ_split A (fun _ => (1 : ℝ))
       simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at this
       exact_mod_cast this.symm
-    have hTcard : T₀.card + T₁.card = T.card := by
-      have := sum_bitString_succ_split T (fun _ => (1 : ℝ))
-      simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at this
-      exact_mod_cast this.symm
+    have hScard : S₀.card + S₁.card = S.card := card_split S
+    have hTcard : T₀.card + T₁.card = T.card := card_split T
     let n : ℕ := m + 2
     have hn2 : 2 ≤ n := by omega
     have hSpos : (0 : ℝ) < S.card := by exact_mod_cast hS.card_pos
@@ -652,30 +600,18 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
         field_simp [hApos.ne']
     obtain ⟨hs1, hs₀_eq, hs₁_eq⟩ := hdens S S₀ S₁ hSpos hScard
     obtain ⟨ht1, ht₀_eq, ht₁_eq⟩ := hdens T T₀ T₁ hTpos hTcard
-    -- Split the rectangle sum into the 4 quadrant rectangles `S₀×T₀`, `S₁×T₁`, `S₀×T₁`, `S₁×T₀`.
-    have hsplit :
-        (∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc (m + 1) (x, y)).toReal *
-            signVal (greaterThanBits (m + 2) x y)) =
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          (2 / (n : ℝ)) * (p - q) * s * t := by
-      rw [sum_bitString_succ_split S]
-      simp_rw [sum_bitString_succ_split T, Finset.sum_add_distrib]
+    let weight (k : ℕ) (x y : BitString (k + 1)) :=
+      (greaterThanDistSucc k (x, y)).toReal * signVal (greaterThanBits (k + 1) x y)
+    let rect (k : ℕ) (A B : Finset (BitString (k + 1))) := ∑ x ∈ A, ∑ y ∈ B, weight k x y
+    let quadrant (b c : Bool) (A B : Finset (BitString (m + 1))) :=
+      ∑ x ∈ A, ∑ y ∈ B, weight (m + 1) (Fin.snoc x b) (Fin.snoc y c)
+    let coeff := ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ))
+    -- Matching high bits retain the shorter rectangle sum. Opposite bits have a constant sign.
+    have hsplit : rect (m + 1) S T = coeff * rect m S₀ T₀ + coeff * rect m S₁ T₁ +
+        (2 / (n : ℝ)) * (p - q) * s * t := by
       have hdiag (b : Bool) (A B : Finset (BitString (m + 1))) :
-          (∑ x' ∈ A, ∑ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' b))) =
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ A, ∑ y' ∈ B, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) := by
+          quadrant b b A B = coeff * rect m A B := by
+        dsimp only [quadrant, rect, weight, coeff]
         rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun x' _ => ?_
         rw [Finset.mul_sum]
@@ -687,32 +623,18 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
       have hoff (b : Bool) (A B : Finset (BitString (m + 1))) (u v : ℝ)
           (hA : (A.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * u * s)
           (hB : (B.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * v * t) :
-          (∑ x' ∈ A, ∑ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' !b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' !b))) =
-          signVal b * ((2 / (n : ℝ)) * u * v * s * t) := by
-        have hconst : ∀ x' ∈ A, ∀ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' !b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' !b)) =
-            signVal b * (2 * (n : ℝ) * (2 ^ (m + 1) : ℝ) * (2 ^ (m + 1) : ℝ))⁻¹ := by
-          intro x' _ y' _
+          quadrant b (!b) A B = signVal b * ((2 / (n : ℝ)) * u * v * s * t) := by
+        have hconst (x y : BitString (m + 1)) :
+            weight (m + 1) (Fin.snoc x b) (Fin.snoc y (!b)) =
+              signVal b * (2 * (n : ℝ) * (2 ^ (m + 1) : ℝ) * (2 ^ (m + 1) : ℝ))⁻¹ := by
+          dsimp only [weight]
           rw [greaterThanDistSucc_succ_apply_snoc, greaterThanBits_snoc]
           cases b <;>
             simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.true_eq_false,
               ↓reduceIte, signVal_false, signVal_true, one_mul, neg_one_mul, mul_one, mul_neg_one,
               ENNReal.toReal_inv, ENNReal.toReal_natCast] <;>
             (push_cast [n]; rfl)
-        rw [Finset.sum_congr rfl fun x' hx' =>
-              Finset.sum_congr rfl fun y' hy' => hconst x' hx' y' hy']
-        simp only [Finset.sum_const, nsmul_eq_mul]
+        simp only [quadrant, hconst, Finset.sum_const, nsmul_eq_mul]
         have h1 : (A.card : ℝ) = 2 * u * s * (2 ^ (m + 1) : ℝ) := by
           rw [← hA, div_mul_cancel₀ _ (by positivity)]
         have h2 : (B.card : ℝ) = 2 * v * t * (2 ^ (m + 1) : ℝ) := by
@@ -723,58 +645,39 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
       have h01 := hoff false S₀ T₁ p (1 - q) hs₀_eq ht₁_eq
       have h10 := hoff true S₁ T₀ (1 - p) q hs₁_eq ht₀_eq
       simp only [Bool.not_false, Bool.not_true, signVal_false, signVal_true] at h01 h10
+      unfold rect
+      rw [sum_bitString_succ_split S]
+      simp_rw [sum_bitString_succ_split T, Finset.sum_add_distrib]
+      change (quadrant false false S₀ T₀ + quadrant false true S₀ T₁) +
+        (quadrant true false S₁ T₀ + quadrant true true S₁ T₁) = _
       rw [hdiag false S₀ T₀, hdiag true S₁ T₁, h01, h10]
       ring
     -- Apply the induction hypothesis to `(S₀, T₀)` and `(S₁, T₁)`.
     have hbound_diag (A B : Finset (BitString (m + 1))) (u v : ℝ)
         (hA : (A.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * u * s)
         (hB : (B.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * v * t) :
-        |∑ x' ∈ A, ∑ y' ∈ B, (greaterThanDistSucc m (x', y')).toReal *
-            signVal (greaterThanBits (m + 1) x' y')| ≤
+        |rect m A B| ≤
           20 * Real.sqrt (2 * u * s * (2 * v * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ) := by
       rw [← hA, ← hB]
       by_cases hne : A.Nonempty ∧ B.Nonempty
       · exact (ih A B hne.1 hne.2).le
       · rw [not_and_or, Finset.not_nonempty_iff_eq_empty, Finset.not_nonempty_iff_eq_empty] at hne
-        rcases hne with rfl | rfl <;> simp
+        rcases hne with rfl | rfl <;> simp [rect]
     have hbound00 := hbound_diag S₀ T₀ p q hs₀_eq ht₀_eq
     have hbound11 := hbound_diag S₁ T₁ (1 - p) (1 - q) hs₁_eq ht₁_eq
-    have hcoeff_nonneg : (0 : ℝ) ≤ ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) := by positivity
-    have htri :
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc (m + 1) (x, y)).toReal *
-            signVal (greaterThanBits (m + 2) x y)| ≤
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (20 * Real.sqrt (2 * p * s * (2 * q * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ)) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (20 * Real.sqrt (2 * (1 - p) * s * (2 * (1 - q) * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ)) +
-          (2 / (n : ℝ)) * |p - q| * s * t := by
-      rw [hsplit]
-      have h1 := abs_add_le
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-        ((2 / (n : ℝ)) * (p - q) * s * t)
-      have h2 := abs_add_le
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-      have h3 : |(2 / (n : ℝ)) * (p - q) * s * t| = (2 / (n : ℝ)) * |p - q| * s * t := by
-        rw [abs_mul, abs_mul, abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 / (n : ℝ)),
-          abs_of_pos hs0, abs_of_pos ht0]
-      rw [abs_mul, abs_mul, abs_of_nonneg hcoeff_nonneg] at h2
-      have hm1 := mul_le_mul_of_nonneg_left hbound00 hcoeff_nonneg
-      have hm2 := mul_le_mul_of_nonneg_left hbound11 hcoeff_nonneg
-      linarith
+    have hcoeff : 0 ≤ coeff := by dsimp [coeff]; positivity
     have hstep := gt_induction_step_lt hn2 hs0 hs1 ht0 ht1 hp0 hp1 hq0 hq1
-    have hsub : n - 1 = m + 1 := rfl
-    rw [hsub] at hstep
-    exact htri.trans_lt hstep
+    rw [show n - 1 = m + 1 by rfl] at hstep
+    change |rect (m + 1) S T| < _
+    rw [hsplit]
+    refine lt_of_le_of_lt ?_ hstep
+    refine (abs_add_le ..).trans (add_le_add ?_ ?_)
+    · refine (abs_add_le ..).trans ?_
+      rw [abs_mul, abs_mul, abs_of_nonneg hcoeff]
+      exact add_le_add (mul_le_mul_of_nonneg_left hbound00 hcoeff)
+        (mul_le_mul_of_nonneg_left hbound11 hcoeff)
+    · rw [abs_mul, abs_mul, abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 / (n : ℝ)),
+        abs_of_pos hs0, abs_of_pos ht0]
 
 /-- General non-strict rectangle discrepancy bound for possibly empty rectangles. -/
 theorem discrepancy_greaterThanSucc_rect_le (m : ℕ) (S T : Finset (BitString (m + 1))) :

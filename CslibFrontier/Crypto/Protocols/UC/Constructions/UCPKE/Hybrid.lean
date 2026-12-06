@@ -18,7 +18,8 @@ import CslibFrontier.Probability.PMF.Map
 /-!
 # UC Public-Key Encryption: Hybrid Machine, Endpoints, and Profiles
 
-This module defines the decryption-correctness predicate `WordPKEScheme.Correct`, the deferred
+This module defines the scheme companion predicates (`WordPKEScheme.validPair`,
+`WordPKEScheme.Correct`, `WordPKEScheme.LeakagePPT`), the deferred
 hybrid machine `hybridMachine E split`, its two exact zero-error lowered endpoint equalities, and
 the real-world computational UC profile (`PKEReplyFit`, `pkeSourceProfile`) for realizing
 `fpke` (the `cslib-frontier` single-session, pull-port variant of plain
@@ -29,22 +30,29 @@ under static corruptions ([Canetti2020], Section 7.2, p. 28:74).
 `pkeSourceProfile` imposes no extra predicate on the adversary: every strict-PPT adversary `A` is
 eligible. For each `(A, C)`, when the decryptor is corrupted (`(0 : Fin 2) ∈ C`, i.e., `C = {0}` or
 `C = {0, 1}`), every strict-PPT environment `Z` is admitted unconditionally
-(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds). When the
-decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or `C = {1}`), `pkeSourceProfile` restricts
-to strict-PPT testers `Z` satisfying both `Computational.AdversaryCap` (for absorbing `A` into `Z`)
-and `PKEReplyFit` (polynomial-time computable `Computational.ReplyCap` bounds on both the real
-protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, independent of any
-proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
+(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds); this uses
+`pkeProtocol`'s sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)`
+inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards
+key-generation coins without exposing them on any port, so a corrupted decryptor `0 ∈ C` only
+drives party `0`'s port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses
+`pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure). When
+the decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or `C = {1}`), `pkeSourceProfile`
+restricts to strict-PPT testers `Z` satisfying both `Computational.AdversaryCap` (for absorbing `A`
+into `Z`) and `PKEReplyFit` (polynomial-time computable `Computational.ReplyCap` bounds on both the
+real protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, independent of
+any proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
 [Canetti2020]'s cumulative-import ITM runtime model (Definition 6) is claimed.
 
-No library theorem about `PKEReplyFit` or `pkeSourceProfile` is proved in this module yet. Both
-are defined here for the later stages of #8377, and the test module
-`CslibFrontierTests.Crypto.UCPKEHybrid` checks that a concrete environment is admitted by both.
+The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourceProfile` live in
+`CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`, while the test module
+`CslibFrontierTests.Crypto.UCPKEHybrid` checks concrete admission here.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.WordPKEScheme.Correct`: perfect decryption correctness of a
-  `WordPKEScheme` on supported keys and ciphertexts.
+* `Cslib.Crypto.Protocols.UC.WordPKEScheme.validPair`,
+  `Cslib.Crypto.Protocols.UC.WordPKEScheme.Correct`,
+  `Cslib.Crypto.Protocols.UC.WordPKEScheme.LeakagePPT`: challenge-pair admissibility, supported
+  decryption correctness, and leakage efficiency/consistency companions for `WordPKEScheme`.
 * `Cslib.Crypto.Protocols.UC.pkeExecWire`: lowered word interface for absorbed UC PKE testers.
 * `Cslib.Crypto.Protocols.UC.HybridReady0`, `Cslib.Crypto.Protocols.UC.HybridPKEState`,
   `Cslib.Crypto.Protocols.UC.hybridMachine`, `Cslib.Crypto.Protocols.UC.hybridOracle`: deferred
@@ -71,9 +79,14 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Probability
+open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### Decryption correctness -/
+/-! ### Scheme admissibility, correctness, and leakage predicates -/
+
+/-- Challenge-pair admissibility induced by `(E.validMsg, E.dummy)`: both messages are valid and
+share the same leakage representative `E.dummy`. -/
+@[expose] def WordPKEScheme.validPair (E : WordPKEScheme) (n : ℕ) (_pk m₀ m₁ : List Bool) : Bool :=
+  E.validMsg n m₀ && E.validMsg n m₁ && (E.dummy n m₀ == E.dummy n m₁)
 
 /-- Perfect decryption correctness of `E` on all supported key pairs, valid messages, and supported
 honest-key ciphertexts. -/
@@ -82,6 +95,28 @@ honest-key ciphertexts. -/
     ∀ m, E.validMsg n m = true →
       ∀ c ∈ (ProbComp.eval (E.encrypt n keys.1 m)).support,
         E.decrypt n keys.2 c = some m
+
+/-- Polynomial-time computability and self-consistency of a `WordPKEScheme`'s message validity
+predicate `validMsg` and leakage representative `dummy`. -/
+structure WordPKEScheme.LeakagePPT (E : WordPKEScheme) : Prop where
+  /-- `E.validMsg` is computable in polynomial time on `(n, m)`. -/
+  validMsg : ComputableInPolyTime (fun p : ℕ × List Bool => E.validMsg p.1 p.2)
+    (encProd encUnary encBits) encBool
+  /-- `E.dummy` is computable in polynomial time on `(n, m)`. -/
+  dummy : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
+    (encProd encUnary encBits) encBits
+  /-- `E.dummy` maps valid messages to valid messages. -/
+  dummy_valid : ∀ n m, E.validMsg n m = true → E.validMsg n (E.dummy n m) = true
+  /-- `E.dummy` is idempotent on valid messages. -/
+  dummy_idem : ∀ n m, E.validMsg n m = true → E.dummy n (E.dummy n m) = E.dummy n m
+
+/-- Every valid message `m` forms an admissible challenge pair `(m, E.dummy n m)` under
+`E.validPair`. -/
+theorem WordPKEScheme.validPair_dummy {E : WordPKEScheme} (hLeak : E.LeakagePPT)
+    {n : ℕ} (pk : List Bool) {m : List Bool} (hm : E.validMsg n m = true) :
+    E.validPair n pk m (E.dummy n m) = true := by
+  simp only [WordPKEScheme.validPair, hm, hLeak.dummy_valid n m hm, hLeak.dummy_idem n m hm,
+    beq_self_eq_true, Bool.and_self]
 
 /-! ### Execution word interface and hybrid protocol machine -/
 
@@ -200,7 +235,11 @@ its reachable activations. -/
 
 /-- Library construction (no cited definition): real-world computational UC profile for
 `pkeProtocol E`. Every strict-PPT adversary `A` is eligible (no extra restriction on `A`). When
-`(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally. When
+`(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally under
+`pkeProtocol`'s sealed-key corruption model (`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
+`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
+coins without exposing them on any port, so a corrupted decryptor only controls party `0`'s port
+interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk`). When
 `(0 : Fin 2) ∉ C`, `Z` is restricted to strict-PPT testers satisfying both
 `Computational.AdversaryCap` (for absorbing `A` into `Z`) and `PKEReplyFit` (real and ideal
 endpoint `Computational.ReplyCap`s; tracked in #5293). -/
@@ -486,7 +525,10 @@ private theorem hybrid0_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C 
            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
          exact PMF.bind_comm _ _ _)
 
-private theorem sim_step_map {S T α β : Type} (relate : S → PMF T) (s : S) (f : α → β)
+namespace UCPKEInternal
+
+/-- Transport a one-step simulation relation through a reply map `f`. -/
+theorem sim_step_map {S T α β : Type} (relate : S → PMF T) (s : S) (f : α → β)
     (μ : PMF (α × S)) (ν : T → PMF (α × T))
     (h : μ.bind (fun p => (relate p.2).map (p.1, ·)) = (relate s).bind ν) :
     (μ.map fun p => (f p.1, p.2)).bind (fun p => (relate p.2).map (p.1, ·)) =
@@ -494,7 +536,9 @@ private theorem sim_step_map {S T α β : Type} (relate : S → PMF T) (s : S) (
   have hm := congrArg (PMF.map fun p : α × T => (f p.1, p.2)) h
   simpa only [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using hm
 
-private noncomputable def routeOracle {n : ℕ} {I O NQ NR T : Type} (C : Finset (Fin n))
+/-- Routed execution step oracle induced by a protocol-level step oracle under static
+corruptions `C`. -/
+@[expose] noncomputable def routeOracle {n : ℕ} {I O NQ NR T : Type} (C : Finset (Fin n))
     (oR : (q : (Fin n × I) ⊕ NQ) → StateT T PMF (protocolSpec n I O NQ NR q)) :
     (q : (Fin n × I) ⊕ RoutedNetQ n I NQ) →
       StateT T PMF (execSpec n I O (RoutedNetQ n I NQ) (RoutedNetR O NR) q)
@@ -504,7 +548,8 @@ private noncomputable def routeOracle {n : ℕ} {I O NQ NR T : Type} (C : Finset
     else PMF.pure (.inl none, t)
   | .inr (.inr nq), t => (oR (.inr nq) t).map fun p => (.inr p.1, p.2)
 
-private theorem sim_step_corruptRouter {n : ℕ} {I O NQ NR T : Type} (C : Finset (Fin n))
+/-- Lift a protocol-level one-step simulation relation through `corruptRouter C`. -/
+theorem sim_step_corruptRouter {n : ℕ} {I O NQ NR T : Type} (C : Finset (Fin n))
     (m : Machine OracleSpec.empty (protocolSpec n I O NQ NR)) (relate : m.State → PMF T)
     (oR : (q : (Fin n × I) ⊕ NQ) → StateT T PMF (protocolSpec n I O NQ NR q)) (s : m.State)
     (hproto : ∀ pq,
@@ -530,6 +575,10 @@ private theorem sim_step_corruptRouter {n : ℕ} {I O NQ NR T : Type} (C : Finse
       simp only [Machine.closeEval_pure, PMF.map, Function.comp_def]; exact PMF.pure_bind _ _
   · rw [closeEval_corruptRouter_inr_inr C m nq s]
     exact sim_step_map relate s Sum.inr _ _ (hproto (.inr nq))
+
+end UCPKEInternal
+
+open UCPKEInternal
 
 private theorem hybrid0_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (s : HybridPKEState)
@@ -622,10 +671,15 @@ theorem eval_run_pkeProtocol_eq_runWith_hybrid_zero {E : WordPKEScheme} (hCorr :
 
 /-! ### Endpoint 2: `hybridOracle E split` equals `fpke` + `pkeSim E` (`0 ∉ C`) -/
 
-private def toPKEReady0 : HybridReady0 → PKEReady0
+namespace UCPKEInternal
+
+/-- Forget the carried ciphertext in `HybridReady0.plaintext`, projecting to `PKEReady0`. -/
+@[expose] def toPKEReady0 : HybridReady0 → PKEReady0
   | .publicKey pk => .publicKey pk
   | .decryptTable c => .decryptTable c
   | .plaintext _ m? => .plaintext m?
+
+end UCPKEInternal
 
 private def hybridToIdeal (κ : ℕ) (h : HybridPKEState) :
     Option (List Bool × List Bool) × PKEState :=
@@ -634,10 +688,16 @@ private def hybridToIdeal (κ : ℕ) (h : HybridPKEState) :
       pending0 := h.pending0, ready0 := h.ready0.map toPKEReady0
       pending1 := h.pending1, ready1 := h.ready1, table := h.table })
 
-private def hybridKeyGenInv (h : HybridPKEState) : Prop :=
+namespace UCPKEInternal
+
+/-- Reachable invariant of `hybridMachine`: a pending `.keyGen` implies no key pair is
+installed yet. -/
+@[expose] def hybridKeyGenInv (h : HybridPKEState) : Prop :=
   h.pending0 = some .keyGen → h.keys = none
 
-private theorem hybridStep_count_and_inv (E : WordPKEScheme) (split κ : ℕ) (C : Finset (Fin 2))
+/-- Each step of `hybridOracle` preserves `hybridKeyGenInv` and increases `encCount` by at
+most `1`. -/
+theorem hybridStep_count_and_inv (E : WordPKEScheme) (split κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (s : HybridPKEState)
     (hs : hybridKeyGenInv s) (a) (t : HybridPKEState)
     (ht : (a, t) ∈ (hybridOracle E split κ C q s).support) :
@@ -670,6 +730,8 @@ private theorem hybridStep_count_and_inv (E : WordPKEScheme) (split κ : ℕ) (C
          obtain ⟨_, _, hEq⟩ := Machine.mem_support_closeEval_bind.mp hv
          obtain ⟨_, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hEq)
          exact ⟨hu, by simp⟩)
+
+end UCPKEInternal
 
 private theorem hybrid_party_to_ideal (E : WordPKEScheme) (split κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : PKEInput) (s : HybridPKEState) :

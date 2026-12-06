@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Program.WP
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Init
 public import CslibFrontier.Tactic.Fits
@@ -90,6 +91,8 @@ a program.
 * `Cslib.WordRAM.WP.loop_iter`, `Cslib.WordRAM.WP.Exact.loop_iter`, `Cslib.WordRAM.WP.loop_exit`,
   `Cslib.WordRAM.WP.Exact.loop_exit`: continuing into the body of a loop whose condition holds, or
   exiting when it fails, at a stop.
+* `Cslib.WordRAM.WP.loopUntil_iter`, `Cslib.WordRAM.WP.loopUntil_exit`: continue an until
+  loop on a failed test or charge one instruction for a successful exit test.
 * `Cslib.WordRAM.WP.Exact.exists_exec`, `Cslib.WordRAM.WP.Exact.exec`: back to `Exec`; the rules
   `Cslib.WordRAM.WP.Exact.seq`, `Cslib.WordRAM.WP.Exact.const`, … are those of `WP`, and
   `Cslib.WordRAM.WP.Exact.toWP` weakens an exact count to a bound.
@@ -154,6 +157,10 @@ variable {w : ℕ} {c c₁ c₂ pos neg : Code B r} {cond : Cond r} {x y : Data 
 
 /-- Continue from an execution of `c` within `T` instructions. -/
 theorem of_execWithin (h : ExecWithin w c x y T) (hQ : Q y T) : WP w c x Q := ⟨y, T, h, hQ⟩
+
+/-- Execute the empty program without consuming any instructions. -/
+theorem skip (h : Q x 0) : WP w (.skip : Code B r) x Q :=
+  ⟨x, 0, ⟨0, le_rfl, Cslib.Program.Exec.skip⟩, h⟩
 
 /-- Weaken the postcondition. -/
 theorem mono (h : WP w c x Q) (hQ : ∀ y T, Q y T → Q' y T) : WP w c x Q' :=
@@ -233,6 +240,20 @@ theorem loop_exit {body : Code B r} (hc : ¬cond.Holds x) (h : Q x 2) :
     WP w (.loop cond body) x Q :=
   of_execWithin (ExecWithin.loop_exit hc) h
 
+/-- Continue an until loop through its body when the test fails. The test and backward jump
+cost two instructions in addition to the body and the rest of the loop. -/
+theorem loopUntil_iter {body : Code B r} (hc : ¬cond.Holds x)
+    (h : WP w body x fun y T₁ => WP w (.loopUntil cond body) y fun z T₂ => Q z (T₂ + T₁ + 2)) :
+    WP w (.loopUntil cond body) x Q :=
+  let ⟨_, T₁, he₁, _, T₂, he₂, hz⟩ := h
+  ⟨_, T₁ + T₂ + 2, Cslib.Program.ExecWithin.loopUntil_iter (I := instructionSet w B r) hc he₁ he₂,
+    Nat.add_comm T₁ T₂ ▸ hz⟩
+
+/-- Exit an until loop on its successful test, with a one-instruction budget. -/
+theorem loopUntil_exit {body : Code B r} (hc : cond.Holds x) (h : Q x 1) :
+    WP w (.loopUntil cond body) x Q :=
+  of_execWithin (Cslib.Program.ExecWithin.loopUntil_exit (I := instructionSet w B r) hc) h
+
 /-! ### Data instructions
 
 Each rule names the values the instruction reads (`hi`, `hj`, `hs`, `ha`) and computes (`hv`),
@@ -309,12 +330,14 @@ end WP
 
 /-! ## Exact instruction counts -/
 
-/-- `WP.Exact w c x Q`: at word size `w`, the structured program `c` leads from data `x` to some
+/-- The generic `Cslib.Program.WP` for the Word-RAM instruction set.
+
+`WP.Exact w c x Q`: at word size `w`, the structured program `c` leads from data `x` to some
 data `y` in exactly some number `T` of instructions such that `Q y T`. It is the
 weakest-precondition form of `Cslib.WordRAM.Exec`, with the same rules as `Cslib.WordRAM.WP`; a
 goal `∃ y, Exec w c x y T ∧ P y` is the special case `WP.Exact w c x fun y t => t = T ∧ P y`. -/
 def WP.Exact (w : ℕ) (c : Code B r) (x : Data r) (Q : Data r → ℕ → Prop) : Prop :=
-  ∃ y T, Exec w c x y T ∧ Q y T
+  Cslib.Program.WP (instructionSet w B r) c x Q
 
 namespace WP.Exact
 
@@ -324,10 +347,12 @@ variable {w : ℕ} {c c₁ c₂ pos neg : Code B r} {cond : Cond r} {x y : Data 
 /-- Continue from an execution of `c` in exactly `T` instructions. -/
 theorem of_exec (h : Exec w c x y T) (hQ : Q y T) : WP.Exact w c x Q := ⟨y, T, h, hQ⟩
 
+/-- Execute the empty program without consuming any instructions. -/
+theorem skip (h : Q x 0) : WP.Exact w (.skip : Code B r) x Q := Cslib.Program.WP.skip h
+
 /-- Weaken the postcondition. -/
 theorem mono (h : WP.Exact w c x Q) (hQ : ∀ y T, Q y T → Q' y T) : WP.Exact w c x Q' :=
-  let ⟨y, T, he, hy⟩ := h
-  ⟨y, T, he, hQ y T hy⟩
+  Cslib.Program.WP.mono h hQ
 
 /-- An exact count is in particular a bound. -/
 theorem toWP (h : WP.Exact w c x Q) : WP w c x Q :=
@@ -341,7 +366,7 @@ theorem name (h : ∀ y, y = x → WP.Exact w c y Q) : WP.Exact w c x Q := h x r
 theorem bounded (hx : x.Bounded w) (h : WP.Exact w c x fun y T => y.Bounded w → Q y T) :
     WP.Exact w c x Q :=
   let ⟨y, T, he, hy⟩ := h
-  ⟨y, T, he, hy (he.bounded hx)⟩
+  ⟨y, T, he, hy (Exec.bounded he hx)⟩
 
 /-- A run in exactly `T` instructions reaching data with property `P`. -/
 theorem exists_exec {P : Data r → Prop} (h : WP.Exact w c x fun y t => t = T ∧ P y) :
@@ -358,8 +383,7 @@ theorem exec (h : WP.Exact w c x fun y' t => t = T ∧ y' = y) : Exec w c x y T 
 last, as in `WP.seq`. -/
 theorem seq (h : WP.Exact w c₁ x fun y T₁ => WP.Exact w c₂ y fun z T₂ => Q z (T₂ + T₁)) :
     WP.Exact w (.seq c₁ c₂) x Q :=
-  let ⟨_, T₁, he₁, _, T₂, he₂, hz⟩ := h
-  ⟨_, T₁ + T₂, he₁.seq he₂, Nat.add_comm T₁ T₂ ▸ hz⟩
+  Cslib.Program.WP.seq h
 
 /-- Run `c` to data satisfying an intermediate assertion `R`, and continue from any such data. -/
 theorem cut (R : Data r → ℕ → Prop) (h : WP.Exact w c x R) (hR : ∀ y T, R y T → Q y T) :
@@ -369,12 +393,8 @@ theorem cut (R : Data r → ℕ → Prop) (h : WP.Exact w c x R) (hR : ∀ y T, 
 /-- A conditional, by cases on its condition. -/
 theorem branch (hpos : cond.Holds x → WP.Exact w pos x fun y T => Q y (T + 1))
     (hneg : ¬cond.Holds x → WP.Exact w neg x fun y T => Q y (T + 2)) :
-    WP.Exact w (.branch cond pos neg) x Q := by
-  by_cases hc : cond.Holds x
-  · obtain ⟨y, T, he, hy⟩ := hpos hc
-    exact ⟨y, T + 1, .branch_pos hc he, hy⟩
-  · obtain ⟨y, T, he, hy⟩ := hneg hc
-    exact ⟨y, T + 2, .branch_neg hc he, hy⟩
+    WP.Exact w (.branch cond pos neg) x Q :=
+  Cslib.Program.WP.branch hpos hneg
 
 /-- A conditional on `x.regs i < x.regs j`, with the compared values in closed form. -/
 theorem branch_lt {i j : Fin r} {a b : ℕ} (hi : x.regs i = a) (hj : x.regs j = b)
@@ -396,13 +416,12 @@ theorem loop_iter {body : Code B r} (hc : cond.Holds x)
     (h : WP.Exact w body x fun y T₁ =>
       WP.Exact w (.loop cond body) y fun z T₂ => Q z (T₂ + T₁ + 2)) :
     WP.Exact w (.loop cond body) x Q :=
-  let ⟨_, T₁, he₁, _, T₂, he₂, hz⟩ := h
-  ⟨_, T₁ + T₂ + 2, .loop_iter hc he₁ he₂, Nat.add_comm T₁ T₂ ▸ hz⟩
+  Cslib.Program.WP.loop_iter hc h
 
 /-- Exit a loop whose condition fails in exactly two instructions. -/
 theorem loop_exit {body : Code B r} (hc : ¬cond.Holds x) (h : Q x 2) :
     WP.Exact w (.loop cond body) x Q :=
-  of_exec (Exec.loop_exit hc) h
+  Cslib.Program.WP.loop_exit hc h
 
 section Ops
 
@@ -867,6 +886,11 @@ meta def premiseGoal (arg : Expr) (tag : Name) : MetaM MVarId := do
   arg.mvarId!.assign g
   return g.mvarId!
 
+/-- The data operation of a primitive that reduces to a deterministic instruction. -/
+meta def dataOp? (primitive : Expr) : MetaM (Option Expr) := do
+  let_expr Sum.inl _ _ o := ← whnfR primitive | return none
+  return some o
+
 /-- The rule executing the data instruction `o`, if there is one.
 
 An instruction written with `Op.const`, `Op.copy`, `Op.load`, `Op.store`, `Op.bin`, `Op.width`,
@@ -915,12 +939,14 @@ meta partial def walk (cfg : Config) (g : MVarId) : TacticM (Array MVarId) := g.
   let rule (r : Name) := if exact then exactRule r else r
   let code ← whnfR (tgt.getArg! 3)
   match code.getAppFn.constName? with
-  | some ``Code.seq => step cfg g (rule ``WP.seq)
-  | some ``Code.op =>
-    match ← opRule? (code.getArg! 2) with
+  | some ``Cslib.Program.Code.skip => step cfg g (rule ``WP.skip)
+  | some ``Cslib.Program.Code.seq => step cfg g (rule ``WP.seq)
+  | some ``Cslib.Program.Code.op =>
+    let some o ← dataOp? (code.getArg! 2) | return #[g]
+    match ← opRule? o with
     | some r => step cfg g (rule r)
     | none => return #[g]
-  | some ``Code.branch =>
+  | some ``Cslib.Program.Code.branch =>
     match (code.getArg! 2).getAppFn.constName? with
     | some ``Cond.lt => branch cfg g (rule ``WP.branch_lt)
     | some ``Cond.eq => branch cfg g (rule ``WP.branch_eq)

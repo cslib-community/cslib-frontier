@@ -72,17 +72,12 @@ private theorem realizes_bufClearEdgeRt :
   all_goals
     rcases d with ⟨rt, ⟨par, ch⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hpar⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brMaxNodes, brPowBChar] at *
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
+    have hidx : par * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
+      child_idx_lt hpar (by omega)
     first
-    | exact henv.fits_of_le_n_max ((child_idx_lt hpar (by omega)).le.trans htc_n)
-    | exact rt_child_safe henv hep (child_idx_lt hpar (by omega))
+    | exact (rt_child_slot_safe henv hep (by omega)).1
+    | exact (rt_child_slot_safe henv hep hidx).2
 
 /-- `bufClearEdgeRtProg` clears child entry `(par, ch)` when `ch` is a character, and leaves memory
 unchanged otherwise. -/
@@ -139,20 +134,15 @@ private theorem realizes_bufClearPopTailRt :
   all_goals
     rcases d with ⟨rt, u⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hu⟩ := h
-    have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
     dsimp only [mkBufRt, brMaxNodes] at hu ⊢
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     obtain ⟨hna32, hia32, _⟩ := rt_disj_le c U V w n_max base ep hep
     first
     | exact henv.fits_hdr_addr hna32
     | exact henv.fits_hdr_addr hia32
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
 
 /-- Pop branch of `bufClearOne` (`1 < na`, `u = na - 1`). -/
 @[irreducible] private def bufClearPopRtProg (d : BufRt × ℕ) : Memory.Prog Unit := do
@@ -183,18 +173,13 @@ private theorem realizes_bufClearPopRt :
   all_goals
     rcases d with ⟨rt, u⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hu, hpar_lt⟩ := h
-    have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
     dsimp only [mkBufRt, brMaxNodes] at hu hpar_lt ⊢
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     simp only [hcs] at *
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
     | exact hu
     | (simp only [mkBufRt, brMaxNodes, clientResult_readPackedGen] at *; exact hpar_lt)
@@ -231,7 +216,7 @@ private theorem realizes_bufClearRootRt :
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr hna32
     | exact henv.fits_hdr_addr hia32
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
 
 /-- Precondition for `bufClearOneRtProg`. -/
 def BufClearOnePre (w : ℕ) (p : BufRt × Unit) (s : Memory.State) : Prop :=
@@ -425,17 +410,10 @@ theorem bufClearLoop_spec {c U V w n_max base ep : ℕ}
     exact ⟨⟨c, U, V, w, n_max, base, ep, tr', henv, hep, rfl, hrep', hclr'⟩, hvp1, hmc1,
       bufClearOne tr', heq, hclr'.clearOne_step.1, hrep1, hfr1.trans hfr, hbfr.trans hbfr1⟩
   have hJk : J k () s := ⟨tr, rfl, hclr, hrep, rfl, BufEpFrame.refl _⟩
-  obtain ⟨hsafe, hvp, tr', htr', -, hrep', hfr', hbfr'⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := bufClearOneRtProg)
-    (safe := BufClearOnePre) (d := rt) (n := k) (fun j => J (k - j))
-    (fun j hj _ t h => by
-      obtain ⟨hpre, hvp1, -, hJ'⟩ :=
-        hJ (k - (j + 1)) t (by rwa [show k - (j + 1) + 1 = k - j by omega])
-      exact ⟨hpre, hvp1, hJ'⟩)
-    (a := ()) (s := s) (by rwa [Nat.sub_zero])
-  have hmc := memoryCost_iterate_le_potential bufClearOneRtProg rt J (fun _ _ => 0) _
-    (fun j _ t h => ⟨(hJ j t h).2.2.2, Nat.add_le_add_right (hJ j t h).2.2.1 0⟩) k () s hJk
-  obtain rfl : tr' = bufClearSteps k tr := by rwa [Nat.sub_self] at htr'
+  obtain ⟨hsafe, hvp, hmc, tr', htr', -, hrep', hfr', hbfr'⟩ :=
+    validProg_iterate_potential (body := bufClearOneRtProg) (safe := BufClearOnePre)
+      (B := 15) J (fun _ _ => 0) (fun r () t h => hJ r t h) hJk
+  obtain rfl : tr' = bufClearSteps k tr := htr'
   exact ⟨hsafe, hfr', hmc, hvp, hrep', hbfr'⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
