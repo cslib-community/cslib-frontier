@@ -47,7 +47,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.Freivalds
 
-open Cslib.BitString Cslib.BinaryField
+open Cslib.BitString Cslib.BinaryField Cslib.Probability
 
 /-- Expand a pair of short seeds into a block of probes, using the existing executable
 powering evaluator and its explicit binary field. The probe at `(t,j)` uses coordinate
@@ -68,7 +68,7 @@ theorem isSmallBias_poweringProbes (k n : ℕ) {h : ℕ} (hh : 0 < h) :
       ((PMF.uniformOfFintype _).map (poweringProbes k n h)) := by
   intro S hS
   have hb := isSmallBias_poweringWord (k * n) hh
-    (S.map finProdFinEquiv.toEmbedding) (hS.map _)
+    (S.map finProdFinEquiv.toEmbedding) hS.map
   simpa only [poweringProbes, bias_uniformOfFintype_map, chi_eq_prod_signVal,
     Finset.prod_map, Equiv.coe_toEmbedding] using hb
 

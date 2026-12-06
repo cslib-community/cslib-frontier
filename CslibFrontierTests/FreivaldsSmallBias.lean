@@ -45,22 +45,19 @@ private def wrong : Matrix (Fin 2) (Fin 2) (ZMod 2) := !![0, 1; 1, 1]
   (fun p : Fin 2 × Fin 0 => Fin.elim0 p.2)
 
 -- One shared fair bit gives exactly one accepting seed out of two, even with two probes.
-example : (Finset.univ.filter fun b : Bool =>
+#guard (Finset.univ.filter fun b : Bool =>
     checkBlock (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0
-      (fun _ : Fin 2 × Fin 1 => bit b) = true).card = 1 := by
-  decide
+      (fun _ : Fin 2 × Fin 1 => bit b) = true).card = 1
 
 -- Two independent fair bits give exactly one accepting block out of four.
-example : (Finset.univ.filter fun x : Fin 2 × Fin 1 → Bool =>
+#guard (Finset.univ.filter fun x : Fin 2 × Fin 1 → Bool =>
     checkBlock (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0
-      (fun p => bit (x p)) = true).card = 1 := by
-  decide
+      (fun p => bit (x p)) = true).card = 1
 
 -- A rank-two error and two probes give exactly one accepting block out of sixteen.
-example : (Finset.univ.filter fun x : Fin 2 × Fin 2 → Bool =>
+#guard (Finset.univ.filter fun x : Fin 2 × Fin 2 → Bool =>
     checkBlock (1 : Matrix (Fin 2) (Fin 2) (ZMod 2)) 1 0
-      (fun p => bit (x p)) = true).card = 1 := by
-  decide
+      (fun p => bit (x p)) = true).card = 1
 
 -- With a zero first field seed, the powers are 1, 0, ... . This seed selects the first bit.
 #guard poweringProbes 1 2 1 (![false, false], ![true, false]) (0, 0)
