@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -66,6 +68,8 @@ bounds. The converse, by hyperplane separation, is not formalized.
   no common zero.
 * `Cslib.Logic.PL.SOS.RefutableInDegree.of_sum`, `Cslib.Logic.PL.SOS.RefutableInDegree.of_list`:
   building refutations from combinations of members of `F` in any order.
+* `Cslib.Logic.PL.SOS.RefutableInDegree.of_ns`: every Nullstellensatz refutation of degree at most
+  `d` is a sum-of-squares refutation of degree at most `d`.
 
 ## References
 
@@ -156,6 +160,27 @@ theorem RefutableInDegree.of_list {F : List (MvPolynomial σ R)} {d : ℕ}
   of_sum (fun i : Fin L.length => (L.get i).1) (fun i => (L.get i).2)
     (fun i => (hL _ (List.get_mem L i)).1) (fun i => (hL _ (List.get_mem L i)).2) squares hw hsq
     ((congrArg (· + _) (Fin.sum_univ_fun_getElem L fun p => p.1 * p.2)).trans h)
+
+/-- Every Nullstellensatz refutation of degree at most `d` is a sum-of-squares refutation of
+degree at most `d` (with no square terms). -/
+theorem RefutableInDegree.of_ns {F : List (MvPolynomial σ R)} {d : ℕ}
+    (h : NS.RefutableInDegree F d) : RefutableInDegree F d := by
+  obtain ⟨P, hP, hdeg⟩ := h
+  refine Refutation.refutableInDegree
+    { mult := fun i => -P i
+      squares := []
+      eq := by
+        simp only [List.map_nil, List.sum_nil, add_zero, neg_mul, Finset.sum_neg_distrib]
+        rw [show ∑ i, P i * F.get i = ∑ i, F.get i * P i from
+          Finset.sum_congr rfl fun i _ => mul_comm _ _, hP]
+      totalDegree_mul_le := fun i => by
+        by_cases hi : P i = 0
+        · simp [hi]
+        · exact (totalDegree_mul _ _).trans (by
+            rw [totalDegree_neg, add_comm]
+            exact NS.degree_le_iff.1 hdeg i hi)
+      weight_nonneg := fun _ hp => by cases hp
+      two_mul_totalDegree_le := fun _ hp => by cases hp }
 
 /-- A **pseudo-expectation of degree `d`** for the polynomial equations `f = 0`, `f ∈ F`: a linear
 map `Ẽ` from polynomials to `R` with `Ẽ 1 = 1`, `Ẽ (s ^ 2) ≥ 0` whenever `2 deg s ≤ d`, and
