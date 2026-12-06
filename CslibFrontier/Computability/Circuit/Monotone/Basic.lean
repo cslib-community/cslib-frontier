@@ -31,6 +31,7 @@ keeping meanings and these costs (`binaryCost_toDeMorgan`).
 
 ## Main results
 
+* `Cslib.Circuits.Monotone.arity_le_two`: the monotone basis has fan-in at most two.
 * `Cslib.Circuits.Monotone.interpretation_mono`: the operations are monotone.
 
 ## References
@@ -62,6 +63,10 @@ abbrev signature : Signature where
   Arity
     | .const _ => 0
     | .and | .or => 2
+
+/-- The monotone basis has fan-in at most two. -/
+theorem arity_le_two (op : Op) : signature.Arity op ≤ 2 := by
+  cases op <;> simp
 
 /-- The Boolean interpretation of the monotone basis. -/
 def interpretation : Interpretation signature Bool
