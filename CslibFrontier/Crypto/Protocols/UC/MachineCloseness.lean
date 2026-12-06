@@ -78,14 +78,6 @@ theorem closeTo_closeEval_runFrom_bind (M₁ M₂ : Machine OracleSpec.empty E)
     · erw [runFrom_query, runFrom_query]
       exact hstep q s₁ s₂ _ _ hR fun r s₁'' s₂'' hR' => ih r s₁'' s₂'' hR'
 
-/-- The law of `M.run prog`: sample the initial state, run `prog`, and keep its result. -/
-private theorem eval_run (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
-    (M.run prog).eval =
-      M.init.eval.bind fun s => (closeEval (M.runFrom prog s)).bind fun x => PMF.pure x.fst := by
-  simp only [run, link, closeProgram_bind, closeProgram_sample, ProbComp.eval_bind,
-    closeProgram_map, ProbComp.eval_map, closeEval, PMF.map]
-  rfl
-
 /-- **Statistical closeness of `Machine.run`.** If the initial states are close by `δ` whenever
 the runs from related states are close by the budget, and every activation satisfies the step
 condition of `closeTo_closeEval_runFrom_bind`, then the two runs of any program are `δ`-close. -/
@@ -101,7 +93,7 @@ theorem closeTo_eval_run (M₁ M₂ : Machine OracleSpec.empty E)
       CloseTo ((closeEval ((M₁.handle q).run s₁')).bind k₁)
         ((closeEval ((M₂.handle q).run s₂')).bind k₂) (budget s₁')) :
     CloseTo (M₁.run prog).eval (M₂.run prog).eval δ := by
-  rw [eval_run, eval_run]
+  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval]
   exact hinit _ _ fun s₁ s₂ hR =>
     closeTo_closeEval_runFrom_bind M₁ M₂ R budget prog s₁ s₂ hR _ _
       (fun _ _ _ _ => (CloseTo.refl _).mono zero_le) hstep

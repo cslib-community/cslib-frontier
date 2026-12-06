@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 public import CslibFrontier.GameTheory.Extensive.ZeroSum
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
@@ -102,14 +100,6 @@ private theorem Node.chance_eq_chance_iff {C : Type} {instF : Fintype C} {prob :
   · rintro ⟨rfl, rfl⟩
     rfl
 
-private theorem Node.chance_inj_right {C : Type} {instF : Fintype C} {prob : C → ℝ}
-    {hprob : IsMixedStrategy prob} {next : C → ExtensiveTree ι H Act}
-    {c : C} {s₁ s₂ : Node (next c)}
-    (h : Node.chance (prob := prob) (hprob := hprob) c s₁ =
-      Node.chance (prob := prob) (hprob := hprob) c s₂) : s₁ = s₂ := by
-  obtain ⟨_, hs⟩ := Node.chance_eq_chance_iff.1 h
-  exact hs
-
 private theorem Node.decision_eq_decision_iff {i : ι} {h : H i}
     {next : Act i h → ExtensiveTree ι H Act}
     {a₁ a₂ : Act i h} {s₁ : Node (next a₁)} {s₂ : Node (next a₂)} :
@@ -120,12 +110,6 @@ private theorem Node.decision_eq_decision_iff {i : ι} {h : H i}
     exact ⟨rfl, rfl⟩
   · rintro ⟨rfl, rfl⟩
     rfl
-
-private theorem Node.decision_inj_right {i : ι} {h : H i}
-    {next : Act i h → ExtensiveTree ι H Act} {a : Act i h} {s₁ s₂ : Node (next a)}
-    (heq : Node.decision a s₁ = Node.decision a s₂) : s₁ = s₂ := by
-  obtain ⟨_, hs⟩ := Node.decision_eq_decision_iff.1 heq
-  exact hs
 
 /-- Transport a `Node` across a tree equality. -/
 private def Node.cast {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂) : Node T₁ → Node T₂ :=
@@ -140,10 +124,6 @@ private theorem Node.playerSeq_cast [DecidableEq ι] {T₁ T₂ : ExtensiveTree 
     (v : Node T₁) (i : ι) :
     (v.cast h).playerSeq i = v.playerSeq i := by
   subst h; rfl
-
-private theorem Node.cast_injective {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂) :
-    Function.Injective (Node.cast h) := by
-  subst h; exact fun _ _ heq => heq
 
 private theorem Node.cast_cast_symm {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂) (v : Node T₁) :
     (v.cast h).cast h.symm = v := by
@@ -249,69 +229,21 @@ theorem Node.playerSeq_append [DecidableEq ι] (i : ι) :
       · simp only [Node.append, Node.playerSeq, hij, ↓reduceDIte]
         exact playerSeq_append i sub u
 
-theorem Node.exists_append_append :
-    ∀ {T : ExtensiveTree ι H Act} (v : Node T) (u : Node v.subtree) (w : Node T),
-      (∃ z : Node (v.append u).subtree, (v.append u).append z = w) ↔
-        ∃ z : Node u.subtree, v.append (u.append z) = w
-  | _, .here, _, _ => Iff.rfl
-  | _, .chance c sub, u, w => by
-      cases w with
-      | here =>
-        constructor
-        · rintro ⟨_, h⟩; cases h
-        · rintro ⟨_, h⟩; cases h
-      | chance c' w' =>
-        by_cases hc : c' = c
-        · subst c'
-          have h1 : ∀ z : Node ((Node.chance c sub).append u).subtree,
-              ((Node.chance c sub).append u).append z = .chance c w' ↔
-                (sub.append u).append z = w' := fun z => by
-            dsimp only [Node.append]
-            exact ⟨fun h => (Node.chance_eq_chance_iff.1 h).2, fun h => congrArg (Node.chance c) h⟩
-          have h2 : ∀ z : Node u.subtree,
-              (Node.chance c sub).append (u.append z) = .chance c w' ↔
-                sub.append (u.append z) = w' := fun z => by
-            dsimp only [Node.append]
-            exact ⟨fun h => (Node.chance_eq_chance_iff.1 h).2, fun h => congrArg (Node.chance c) h⟩
-          simp_rw [h1, h2]
-          exact exists_append_append sub u w'
-        · constructor
-          · rintro ⟨z, hz⟩
-            obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 hz
-            exact absurd hcc.symm hc
-          · rintro ⟨z, hz⟩
-            obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 hz
-            exact absurd hcc.symm hc
-  | _, .decision a sub, u, w => by
-      cases w with
-      | here =>
-        constructor
-        · rintro ⟨_, h⟩; cases h
-        · rintro ⟨_, h⟩; cases h
-      | decision a' w' =>
-        by_cases ha : a' = a
-        · subst a'
-          have h1 : ∀ z : Node ((Node.decision a sub).append u).subtree,
-              ((Node.decision a sub).append u).append z = .decision a w' ↔
-                (sub.append u).append z = w' := fun z => by
-            dsimp only [Node.append]
-            exact ⟨fun h => (Node.decision_eq_decision_iff.1 h).2,
-              fun h => congrArg (Node.decision a) h⟩
-          have h2 : ∀ z : Node u.subtree,
-              (Node.decision a sub).append (u.append z) = .decision a w' ↔
-                sub.append (u.append z) = w' := fun z => by
-            dsimp only [Node.append]
-            exact ⟨fun h => (Node.decision_eq_decision_iff.1 h).2,
-              fun h => congrArg (Node.decision a) h⟩
-          simp_rw [h1, h2]
-          exact exists_append_append sub u w'
-        · constructor
-          · rintro ⟨z, hz⟩
-            obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 hz
-            exact absurd haa.symm ha
-          · rintro ⟨z, hz⟩
-            obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 hz
-            exact absurd haa.symm ha
+private theorem Node.append_assoc :
+    ∀ {T : ExtensiveTree ι H Act} (v : Node T) (u : Node v.subtree) (z : Node u.subtree),
+      (v.append u).append (z.cast (Node.subtree_append v u).symm) = v.append (u.append z)
+  | _, .here, _, _ => rfl
+  | _, .chance c sub, u, z => congrArg (Node.chance c) (append_assoc sub u z)
+  | _, .decision a sub, u, z => congrArg (Node.decision a) (append_assoc sub u z)
+
+theorem Node.exists_append_append {T : ExtensiveTree ι H Act}
+    (v : Node T) (u : Node v.subtree) (w : Node T) :
+    (∃ z : Node (v.append u).subtree, (v.append u).append z = w) ↔
+      ∃ z : Node u.subtree, v.append (u.append z) = w :=
+  ⟨fun ⟨z, hz⟩ => ⟨z.cast (Node.subtree_append v u), by
+      rw [← Node.append_assoc, Node.cast_cast_symm, hz]⟩,
+   fun ⟨z, hz⟩ => ⟨z.cast (Node.subtree_append v u).symm, by
+      rw [Node.append_assoc, hz]⟩⟩
 
 private theorem Node.exists_append_cast {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂)
     (v w : Node T₁) :
@@ -340,6 +272,11 @@ inside `v.subtree`. -/
 @[expose] def Node.IsSubgameRoot {T : ExtensiveTree ι H Act} (v : Node T) : Prop :=
   ∀ (i : ι) (h : H i), v.subtree.OccursInfoSet i h →
     ∀ w : Node T, w.IsDecisionOf i h → ∃ u : Node v.subtree, v.append u = w
+
+private theorem Node.isSubgameRoot_cast {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂)
+    (v : Node T₁) : (v.cast h).IsSubgameRoot ↔ v.IsSubgameRoot := by
+  subst h
+  rfl
 
 theorem Node.isSubgameRoot_here (T : ExtensiveTree ι H Act) :
     (Node.here (T := T)).IsSubgameRoot :=
@@ -453,6 +390,12 @@ noncomputable def ExtensiveTree.replaceSubtree :
         (Function.update next c (ExtensiveTree.replaceSubtree sub pay))
   | _, @Node.decision _ _ _ i h next a sub, pay =>
       .decision i h (Function.update next a (ExtensiveTree.replaceSubtree sub pay))
+
+private theorem ExtensiveTree.replaceSubtree_cast {T₁ T₂ : ExtensiveTree ι H Act} (h : T₁ = T₂)
+    (v : Node T₁) (pay : ι → ℝ) :
+    T₂.replaceSubtree (v.cast h) pay = T₁.replaceSubtree v pay := by
+  subst h
+  rfl
 
 open Classical in
 private theorem replaceSubtree_chance {C : Type} {instF : Fintype C} {prob : C → ℝ}
@@ -591,38 +534,172 @@ private theorem Node.liftReplace_decision_of_decision {i : ι} {h : H i}
   rfl
 
 open Classical in
+/-- Uniform branching-node interface shared by `ExtensiveTree.chance` and
+`ExtensiveTree.decision` for subtree replacement, node lifting, and subgame proofs. -/
+private structure BranchingStep (ι : Type u) (H : ι → Type v) (Act : ∀ i, H i → Type) where
+  Idx : Type
+  mkTree : (Idx → ExtensiveTree ι H Act) → ExtensiveTree ι H Act
+  mkNode : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx), Node (next k) → Node (mkTree next)
+  cases_node : ∀ {next : Idx → ExtensiveTree ι H Act} (w : Node (mkTree next)),
+    w = .here ∨ ∃ (k : Idx) (sub : Node (next k)), w = mkNode k sub
+  mkNode_eq_iff : ∀ {next : Idx → ExtensiveTree ι H Act} {k₁ k₂ : Idx}
+    {s₁ : Node (next k₁)} {s₂ : Node (next k₂)},
+    mkNode k₁ s₁ = mkNode k₂ s₂ ↔ ∃ h : k₁ = k₂, h ▸ s₁ = s₂
+  mkNode_ne_here : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k)),
+    mkNode k sub ≠ .here
+  subtree_mkNode : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k)),
+    (mkNode k sub).subtree = sub.subtree
+  append_mkNode : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k))
+    (u : Node (mkNode k sub).subtree),
+    (mkNode k sub).append u = mkNode k (sub.append (u.cast (subtree_mkNode k sub)))
+  isDecisionOf_here : ∀ {next₁ next₂ : Idx → ExtensiveTree ι H Act} (i : ι) (h : H i),
+    (Node.here (T := mkTree next₁)).IsDecisionOf i h →
+      (Node.here (T := mkTree next₂)).IsDecisionOf i h
+  isDecisionOf_mkNode : ∀ {next : Idx → ExtensiveTree ι H Act} (i : ι) (h : H i)
+    (k : Idx) (sub : Node (next k)),
+    (mkNode k sub).IsDecisionOf i h ↔ sub.IsDecisionOf i h
+  replaceSubtree_mk : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k))
+    (pay : ι → ℝ),
+    (mkTree next).replaceSubtree (mkNode k sub) pay =
+      mkTree (Function.update next k ((next k).replaceSubtree sub pay))
+  liftReplace_here : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k))
+    (pay : ι → ℝ) (w' : Node ((mkTree next).replaceSubtree (mkNode k sub) pay)),
+    w'.cast (replaceSubtree_mk k sub pay) = .here →
+    (mkNode k sub).liftReplace w' = .here
+  liftReplace_child : ∀ {next : Idx → ExtensiveTree ι H Act} (k : Idx) (sub : Node (next k))
+    (pay : ι → ℝ) (w' : Node ((mkTree next).replaceSubtree (mkNode k sub) pay))
+    (k' : Idx) (sub' : Node (Function.update next k ((next k).replaceSubtree sub pay) k')),
+    w'.cast (replaceSubtree_mk k sub pay) = mkNode k' sub' →
+    (mkNode k sub).liftReplace w' =
+      if hk : k' = k then
+        mkNode k (sub.liftReplace
+          (sub'.cast (by subst hk; exact Function.update_self k' _ next)))
+      else
+        mkNode k' (sub'.cast (Function.update_of_ne hk _ next))
+
+open Classical in
+private def BranchingStep.chance {C : Type} (instF : Fintype C) (prob : C → ℝ)
+    (hprob : IsMixedStrategy prob) : BranchingStep ι H Act where
+  Idx := C
+  mkTree := fun next => @ExtensiveTree.chance ι H Act C instF prob hprob next
+  mkNode := fun c sub => Node.chance (prob := prob) (hprob := hprob) c sub
+  cases_node := fun
+    | .here => Or.inl rfl
+    | .chance c sub => Or.inr ⟨c, sub, rfl⟩
+  mkNode_eq_iff := Node.chance_eq_chance_iff
+  mkNode_ne_here := fun _ _ h => by cases h
+  subtree_mkNode := fun _ _ => rfl
+  append_mkNode := fun _ _ _ => rfl
+  isDecisionOf_here := fun _ _ hw => hw
+  isDecisionOf_mkNode := fun _ _ _ _ => Iff.rfl
+  replaceSubtree_mk := fun c sub pay => replaceSubtree_chance c sub pay
+  liftReplace_here := fun c sub pay w' hwc => Node.liftReplace_chance_of_here c sub pay w' hwc
+  liftReplace_child := fun c sub pay w' c' sub' hwc =>
+    Node.liftReplace_chance_of_chance c sub pay w' c' sub' hwc
+
+open Classical in
+private def BranchingStep.decision (j : ι) (h₀ : H j) : BranchingStep ι H Act where
+  Idx := Act j h₀
+  mkTree := ExtensiveTree.decision j h₀
+  mkNode := Node.decision
+  cases_node := fun
+    | .here => Or.inl rfl
+    | .decision a sub => Or.inr ⟨a, sub, rfl⟩
+  mkNode_eq_iff := Node.decision_eq_decision_iff
+  mkNode_ne_here := fun _ _ h => by cases h
+  subtree_mkNode := fun _ _ => rfl
+  append_mkNode := fun _ _ _ => rfl
+  isDecisionOf_here := fun _ _ hw => hw
+  isDecisionOf_mkNode := fun _ _ _ _ => Iff.rfl
+  replaceSubtree_mk := fun a sub pay => replaceSubtree_decision a sub pay
+  liftReplace_here := fun a sub pay w' hwc => Node.liftReplace_decision_of_here a sub pay w' hwc
+  liftReplace_child := fun a sub pay w' a' sub' hwc =>
+    Node.liftReplace_decision_of_decision a sub pay w' a' sub' hwc
+
+private theorem BranchingStep.mkNode_inj_right (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} {k : step.Idx} {s₁ s₂ : Node (next k)}
+    (h : step.mkNode k s₁ = step.mkNode k s₂) : s₁ = s₂ :=
+  (step.mkNode_eq_iff.1 h).2
+
+private theorem BranchingStep.isSubgameRoot_child (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} {k : step.Idx} {sub : Node (next k)}
+    (hw : (step.mkNode k sub).IsSubgameRoot) : sub.IsSubgameRoot := fun i h hocc x hx => by
+  obtain ⟨u, hu⟩ := hw i h (by rwa [step.subtree_mkNode]) (step.mkNode k x)
+    ((step.isDecisionOf_mkNode i h k x).2 hx)
+  rw [step.append_mkNode] at hu
+  exact ⟨u.cast (step.subtree_mkNode k sub), step.mkNode_inj_right hu⟩
+
+private theorem BranchingStep.exists_append_cast_mkNode (step : BranchingStep ι H Act)
+    {T' Tsub : ExtensiveTree ι H Act} {next' : step.Idx → ExtensiveTree ι H Act}
+    (h1 : T' = step.mkTree next') (k : step.Idx) (h2 : next' k = Tsub)
+    (sw' : Node Tsub) (x' : Node T') (sx' : Node (next' k))
+    (hxc : x'.cast h1 = step.mkNode k sx')
+    (hsub : ∃ y : Node sw'.subtree, sw'.append y = sx'.cast h2) :
+    ∃ u : Node ((step.mkNode k (sw'.cast h2.symm)).cast h1.symm).subtree,
+      ((step.mkNode k (sw'.cast h2.symm)).cast h1.symm).append u = x' := by
+  obtain ⟨y', hy'⟩ := (Node.exists_append_cast h2.symm sw' (sx'.cast h2)).2 hsub
+  rw [Node.cast_cast_symm h2 sx'] at hy'
+  have happ : (step.mkNode k (sw'.cast h2.symm)).append
+      (y'.cast (step.subtree_mkNode k _).symm) = x'.cast h1 := by
+    rw [step.append_mkNode, Node.cast_cast_symm (step.subtree_mkNode _ _).symm, hxc, hy']
+  rw [← Node.cast_cast_symm h1 x']
+  exact (Node.exists_append_cast h1.symm _ _).2 ⟨_, happ⟩
+
+open Classical in
+private theorem BranchingStep.isDecisionOf_liftReplace_step (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} (k : step.Idx) (sub : Node (next k))
+    {pay : ι → ℝ} (i : ι) (h : H i)
+    (ih : ∀ w : Node ((next k).replaceSubtree sub pay),
+      w.IsDecisionOf i h → (sub.liftReplace w).IsDecisionOf i h)
+    (w' : Node ((step.mkTree next).replaceSubtree (step.mkNode k sub) pay))
+    (hw : w'.IsDecisionOf i h) :
+    ((step.mkNode k sub).liftReplace w').IsDecisionOf i h := by
+  have hw1 := (Node.isDecisionOf_cast (step.replaceSubtree_mk k sub pay) w' i h).2 hw
+  rcases step.cases_node (w'.cast (step.replaceSubtree_mk k sub pay)) with hwc | ⟨k', sub', hwc⟩
+  · rw [hwc] at hw1
+    rw [step.liftReplace_here k sub pay w' hwc]
+    exact step.isDecisionOf_here i h hw1
+  · rw [hwc] at hw1
+    rw [step.liftReplace_child k sub pay w' k' sub' hwc]
+    have hw' := (step.isDecisionOf_mkNode i h k' sub').1 hw1
+    split_ifs with hk
+    · exact (step.isDecisionOf_mkNode i h k _).2
+        (ih _ ((Node.isDecisionOf_cast _ sub' i h).2 hw'))
+    · exact (step.isDecisionOf_mkNode i h k' _).2 ((Node.isDecisionOf_cast _ sub' i h).2 hw')
+
+open Classical in
 private theorem Node.isDecisionOf_liftReplace (i : ι) (h : H i) :
     ∀ {T : ExtensiveTree ι H Act} (v : Node T) {pay : ι → ℝ}
       (w' : Node (T.replaceSubtree v pay)),
       w'.IsDecisionOf i h → (v.liftReplace w').IsDecisionOf i h
   | _, .here, _, .here, hw => False.elim hw
-  | _, @Node.chance _ _ _ C instF prob hprob next c sub, pay, w', hw => by
-      have hw1 : (w'.cast (replaceSubtree_chance c sub pay)).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast _ _ _ _).2 hw
-      cases hwc : w'.cast (replaceSubtree_chance c sub pay) with
-      | here =>
-        rw [hwc] at hw1
-        exact False.elim hw1
-      | chance c' sub' =>
-        rw [hwc] at hw1
-        rw [Node.liftReplace_chance_of_chance c sub pay w' c' sub' hwc]
-        split_ifs with hc
-        · exact isDecisionOf_liftReplace i h sub _ ((Node.isDecisionOf_cast _ _ _ _).2 hw1)
-        · exact (Node.isDecisionOf_cast _ _ _ _).2 hw1
-  | _, @Node.decision _ _ _ j h' next a sub, pay, w', hw => by
-      have hw1 : (w'.cast (replaceSubtree_decision a sub pay)).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast _ _ _ _).2 hw
-      cases hwc : w'.cast (replaceSubtree_decision a sub pay) with
-      | here =>
-        rw [hwc] at hw1
-        rw [Node.liftReplace_decision_of_here a sub pay w' hwc]
-        exact hw1
-      | decision a' sub' =>
-        rw [hwc] at hw1
-        rw [Node.liftReplace_decision_of_decision a sub pay w' a' sub' hwc]
-        split_ifs with ha
-        · exact isDecisionOf_liftReplace i h sub _ ((Node.isDecisionOf_cast _ _ _ _).2 hw1)
-        · exact (Node.isDecisionOf_cast _ _ _ _).2 hw1
+  | _, @Node.chance _ _ _ _ instF prob hprob _ c sub, _, w', hw =>
+      (BranchingStep.chance instF prob hprob).isDecisionOf_liftReplace_step c sub i h
+        (isDecisionOf_liftReplace i h sub) w' hw
+  | _, @Node.decision _ _ _ j h' _ a sub, _, w', hw =>
+      (BranchingStep.decision j h').isDecisionOf_liftReplace_step a sub i h
+        (isDecisionOf_liftReplace i h sub) w' hw
+
+open Classical in
+private theorem BranchingStep.playerSeq_liftReplace_step [DecidableEq ι]
+    (step : BranchingStep ι H Act) {next : step.Idx → ExtensiveTree ι H Act}
+    (k : step.Idx) (sub : Node (next k)) {pay : ι → ℝ} (i : ι)
+    (f : step.Idx → Seq H Act i → Seq H Act i)
+    (hseq : ∀ {next' : step.Idx → ExtensiveTree ι H Act} (k' : step.Idx) (s : Node (next' k')),
+      (step.mkNode k' s).playerSeq i = f k' (s.playerSeq i))
+    (ih : ∀ w : Node ((next k).replaceSubtree sub pay),
+      (sub.liftReplace w).playerSeq i = w.playerSeq i)
+    (w' : Node ((step.mkTree next).replaceSubtree (step.mkNode k sub) pay)) :
+    ((step.mkNode k sub).liftReplace w').playerSeq i = w'.playerSeq i := by
+  rw [← Node.playerSeq_cast (step.replaceSubtree_mk k sub pay) w' i]
+  rcases step.cases_node (w'.cast (step.replaceSubtree_mk k sub pay)) with hwc | ⟨k', sub', hwc⟩
+  · rw [step.liftReplace_here k sub pay w' hwc, hwc]
+    rfl
+  · rw [step.liftReplace_child k sub pay w' k' sub' hwc, hwc, hseq]
+    split_ifs with hk
+    · subst hk
+      rw [hseq, ih, Node.playerSeq_cast]
+    · rw [hseq, Node.playerSeq_cast]
 
 open Classical in
 private theorem Node.playerSeq_liftReplace [DecidableEq ι] (i : ι) :
@@ -630,36 +707,40 @@ private theorem Node.playerSeq_liftReplace [DecidableEq ι] (i : ι) :
       (w' : Node (T.replaceSubtree v pay)),
       (v.liftReplace w').playerSeq i = w'.playerSeq i
   | _, .here, _, .here => rfl
-  | _, @Node.chance _ _ _ C instF prob hprob next c sub, pay, w' => by
-      rw [← Node.playerSeq_cast (replaceSubtree_chance c sub pay) w' i]
-      cases hwc : w'.cast (replaceSubtree_chance c sub pay) with
-      | here =>
-        rw [Node.liftReplace_chance_of_here c sub pay w' hwc]
-        rfl
-      | chance c' sub' =>
-        rw [Node.liftReplace_chance_of_chance c sub pay w' c' sub' hwc]
-        split_ifs with hc
-        · rw [Node.playerSeq_chance, playerSeq_liftReplace i sub, Node.playerSeq_cast,
-            Node.playerSeq_chance]
-        · rw [Node.playerSeq_chance, Node.playerSeq_cast, Node.playerSeq_chance]
-  | _, @Node.decision _ _ _ j h' next a sub, pay, w' => by
-      rw [← Node.playerSeq_cast (replaceSubtree_decision a sub pay) w' i]
-      cases hwc : w'.cast (replaceSubtree_decision a sub pay) with
-      | here =>
-        rw [Node.liftReplace_decision_of_here a sub pay w' hwc]
-        rfl
-      | decision a' sub' =>
-        rw [Node.liftReplace_decision_of_decision a sub pay w' a' sub' hwc]
-        split_ifs with ha
-        · subst ha
-          by_cases hij : j = i
-          · subst hij
-            simp [playerSeq_liftReplace j sub, Node.playerSeq_cast]
-          · simp [hij, playerSeq_liftReplace i sub, Node.playerSeq_cast]
-        · by_cases hij : j = i
-          · subst hij
-            simp [Node.playerSeq_cast]
-          · simp [hij, Node.playerSeq_cast]
+  | _, @Node.chance _ _ _ _ instF prob hprob _ c sub, _, w' =>
+      (BranchingStep.chance instF prob hprob).playerSeq_liftReplace_step c sub i
+        (fun _ s => s) (fun _ _ => rfl) (playerSeq_liftReplace i sub) w'
+  | _, @Node.decision _ _ _ j h' _ a sub, _, w' =>
+      (BranchingStep.decision j h').playerSeq_liftReplace_step a sub i
+        (fun a => if hij : j = i then List.cons (match hij with | rfl => ⟨h', a⟩) else id)
+        (fun _ _ => by
+          dsimp only [BranchingStep.decision, Node.playerSeq]
+          split_ifs <;> rfl)
+        (playerSeq_liftReplace i sub) w'
+
+open Classical in
+private theorem BranchingStep.not_isInSubtree_liftReplace_step (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} (k : step.Idx) (sub : Node (next k))
+    {pay : ι → ℝ} {i : ι} {h : H i}
+    (ih : ∀ (w : Node ((next k).replaceSubtree sub pay)),
+      w.IsDecisionOf i h → ∀ u : Node sub.subtree, sub.append u ≠ sub.liftReplace w)
+    (w' : Node ((step.mkTree next).replaceSubtree (step.mkNode k sub) pay))
+    (hw : w'.IsDecisionOf i h) (u : Node (step.mkNode k sub).subtree) :
+    (step.mkNode k sub).append u ≠ (step.mkNode k sub).liftReplace w' := by
+  have hw1 := (Node.isDecisionOf_cast (step.replaceSubtree_mk k sub pay) w' i h).2 hw
+  rw [step.append_mkNode]
+  rcases step.cases_node (w'.cast (step.replaceSubtree_mk k sub pay)) with hwc | ⟨k', sub', hwc⟩
+  · rw [step.liftReplace_here k sub pay w' hwc]
+    exact step.mkNode_ne_here _ _
+  · rw [hwc] at hw1
+    rw [step.liftReplace_child k sub pay w' k' sub' hwc]
+    have hw' := (step.isDecisionOf_mkNode i h k' sub').1 hw1
+    split_ifs with hk
+    · intro heq
+      exact ih _ ((Node.isDecisionOf_cast _ sub' i h).2 hw') _ (step.mkNode_inj_right heq)
+    · intro heq
+      obtain ⟨hkk, _⟩ := step.mkNode_eq_iff.1 heq
+      exact hk hkk.symm
 
 open Classical in
 private theorem Node.not_isInSubtree_liftReplace_of_isDecisionOf {i : ι} {h : H i} :
@@ -667,42 +748,12 @@ private theorem Node.not_isInSubtree_liftReplace_of_isDecisionOf {i : ι} {h : H
       (w' : Node (T.replaceSubtree v pay)),
       w'.IsDecisionOf i h → ∀ u : Node v.subtree, v.append u ≠ v.liftReplace w'
   | _, .here, _, .here, hw, _ => False.elim hw
-  | _, @Node.chance _ _ _ C instF prob hprob next c sub, pay, w', hw, u => by
-      have hw1 : (w'.cast (replaceSubtree_chance c sub pay)).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast _ _ _ _).2 hw
-      cases hwc : w'.cast (replaceSubtree_chance c sub pay) with
-      | here =>
-        rw [hwc] at hw1
-        exact False.elim hw1
-      | chance c' sub' =>
-        rw [hwc] at hw1
-        rw [Node.liftReplace_chance_of_chance c sub pay w' c' sub' hwc]
-        dsimp only [Node.append]
-        split_ifs with hc
-        · intro heq
-          exact not_isInSubtree_liftReplace_of_isDecisionOf sub _
-            ((Node.isDecisionOf_cast _ sub' i h).2 hw1) u (Node.chance_inj_right heq)
-        · intro heq
-          obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 heq
-          exact hc hcc.symm
-  | _, @Node.decision _ _ _ j h' next a sub, pay, w', hw, u => by
-      have hw1 : (w'.cast (replaceSubtree_decision a sub pay)).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast _ _ _ _).2 hw
-      cases hwc : w'.cast (replaceSubtree_decision a sub pay) with
-      | here =>
-        rw [Node.liftReplace_decision_of_here a sub pay w' hwc]
-        intro heq; cases heq
-      | decision a' sub' =>
-        rw [hwc] at hw1
-        rw [Node.liftReplace_decision_of_decision a sub pay w' a' sub' hwc]
-        dsimp only [Node.append]
-        split_ifs with ha
-        · intro heq
-          exact not_isInSubtree_liftReplace_of_isDecisionOf sub _
-            ((Node.isDecisionOf_cast _ sub' i h).2 hw1) u (Node.decision_inj_right heq)
-        · intro heq
-          obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 heq
-          exact ha haa.symm
+  | _, @Node.chance _ _ _ _ instF prob hprob _ c sub, _, w', hw, u =>
+      (BranchingStep.chance instF prob hprob).not_isInSubtree_liftReplace_step c sub
+        (not_isInSubtree_liftReplace_of_isDecisionOf sub) w' hw u
+  | _, @Node.decision _ _ _ j h' _ a sub, _, w', hw, u =>
+      (BranchingStep.decision j h').not_isInSubtree_liftReplace_step a sub
+        (not_isInSubtree_liftReplace_of_isDecisionOf sub) w' hw u
 
 /-- Every information set occurring in `T.replaceSubtree v pay` also occurs in `T`. -/
 theorem ExtensiveTree.occursInfoSet_of_replaceSubtree {T : ExtensiveTree ι H Act}
@@ -814,88 +865,113 @@ theorem ExtensiveTree.isBehaviorNash_glueSubgameStrategy [DecidableEq ι]
   linarith
 
 open Classical in
-private theorem isSubgameRoot_chance_replace_same {C : Type} {instF : Fintype C} {prob : C → ℝ}
-    {hprob : IsMixedStrategy prob} {next : C → ExtensiveTree ι H Act}
-    (c₁ : C) (sw sv : Node (next c₁)) (pay : ι → ℝ)
-    (hw : (Node.chance (prob := prob) (hprob := hprob) c₁ sw).IsSubgameRoot)
-    (sw' : Node ((next c₁).replaceSubtree sv pay)) (hsw'_root : sw'.IsSubgameRoot)
+private theorem BranchingStep.isSubgameRoot_replace_same (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} (k₁ : step.Idx) (sw sv : Node (next k₁))
+    (pay : ι → ℝ) (hw : (step.mkNode k₁ sw).IsSubgameRoot)
+    (sw' : Node ((next k₁).replaceSubtree sv pay)) (hsw'_root : sw'.IsSubgameRoot)
     (hocc_sub : ∀ i h, sw'.subtree.OccursInfoSet i h → sw.subtree.OccursInfoSet i h) :
-    let hupd : Function.update next c₁ ((next c₁).replaceSubtree sv pay) c₁ =
-      (next c₁).replaceSubtree sv pay := Function.update_self _ _ _
-    (Node.cast (replaceSubtree_chance (prob := prob) (hprob := hprob) c₁ sv pay).symm
-      (Node.chance (instF := instF) (prob := prob) (hprob := hprob) c₁
-        (sw'.cast hupd.symm))).IsSubgameRoot := by
+    let hupd : Function.update next k₁ ((next k₁).replaceSubtree sv pay) k₁ =
+      (next k₁).replaceSubtree sv pay := Function.update_self _ _ _
+    (Node.cast (step.replaceSubtree_mk k₁ sv pay).symm
+      (step.mkNode k₁ (sw'.cast hupd.symm))).IsSubgameRoot := by
   intro hupd i h hocc x' hx'
-  rw [Node.subtree_cast, Node.subtree_chance, Node.subtree_cast] at hocc
-  obtain ⟨z, hz⟩ := hw i h (hocc_sub i h hocc) ((Node.chance c₁ sv).liftReplace x')
-    (Node.isDecisionOf_liftReplace i h (.chance c₁ sv) x' hx')
-  have hx1 : (x'.cast (replaceSubtree_chance c₁ sv pay)).IsDecisionOf i h :=
-    (Node.isDecisionOf_cast _ _ _ _).2 hx'
-  cases hxc : x'.cast (replaceSubtree_chance c₁ sv pay) with
-  | here =>
-    rw [hxc] at hx1
-    exact False.elim hx1
-  | chance cx sx' =>
-    rw [hxc] at hx1
-    rw [Node.liftReplace_chance_of_chance c₁ sv pay x' cx sx' hxc] at hz
-    split_ifs at hz with hcx
-    · subst cx
-      have hx_sub : (sx'.cast hupd).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast hupd sx' i h).2 hx1
-      obtain ⟨y, hy⟩ := hsw'_root i h hocc (sx'.cast hupd) hx_sub
-      obtain ⟨y', hy'⟩ := (Node.exists_append_cast hupd.symm sw' (sx'.cast hupd)).2 ⟨y, hy⟩
-      rw [Node.cast_cast_symm hupd sx'] at hy'
-      have happ1 : (Node.chance c₁ (sw'.cast hupd.symm)).append
-          (y'.cast (Node.subtree_chance c₁ _).symm) =
-          x'.cast (replaceSubtree_chance c₁ sv pay) := by
-        rw [hxc]
-        exact congrArg (Node.chance c₁) hy'
-      exact (Node.exists_append_cast (replaceSubtree_chance c₁ sv pay).symm
-        (.chance c₁ (sw'.cast hupd.symm))
-        (x'.cast (replaceSubtree_chance c₁ sv pay))).2 ⟨_, happ1⟩
-    · obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 hz
-      exact absurd hcc.symm hcx
+  rw [Node.subtree_cast, step.subtree_mkNode, Node.subtree_cast] at hocc
+  obtain ⟨z, hz⟩ := hw i h (by rw [step.subtree_mkNode]; exact hocc_sub i h hocc)
+    ((step.mkNode k₁ sv).liftReplace x')
+    (Node.isDecisionOf_liftReplace i h (step.mkNode k₁ sv) x' hx')
+  rw [step.append_mkNode] at hz
+  have hx1 := (Node.isDecisionOf_cast (step.replaceSubtree_mk k₁ sv pay) x' i h).2 hx'
+  rcases step.cases_node (x'.cast (step.replaceSubtree_mk k₁ sv pay)) with hxc | ⟨kx, sx', hxc⟩
+  · rw [step.liftReplace_here k₁ sv pay x' hxc] at hz
+    exact absurd hz (step.mkNode_ne_here _ _)
+  · rw [hxc] at hx1
+    rw [step.liftReplace_child k₁ sv pay x' kx sx' hxc] at hz
+    split_ifs at hz with hkx
+    · subst kx
+      have hx_sub :=
+        (Node.isDecisionOf_cast hupd sx' i h).2 ((step.isDecisionOf_mkNode i h k₁ sx').1 hx1)
+      exact step.exists_append_cast_mkNode (step.replaceSubtree_mk k₁ sv pay) k₁ hupd sw' x' sx' hxc
+        (hsw'_root i h hocc (sx'.cast hupd) hx_sub)
+    · obtain ⟨hkk, _⟩ := step.mkNode_eq_iff.1 hz
+      exact absurd hkk.symm hkx
 
 open Classical in
-private theorem isSubgameRoot_decision_replace_same {j : ι} {h₀ : H j}
-    {next : Act j h₀ → ExtensiveTree ι H Act}
-    (a₁ : Act j h₀) (sw sv : Node (next a₁)) (pay : ι → ℝ)
-    (hw : (Node.decision a₁ sw).IsSubgameRoot)
-    (sw' : Node ((next a₁).replaceSubtree sv pay)) (hsw'_root : sw'.IsSubgameRoot)
-    (hocc_sub : ∀ i h, sw'.subtree.OccursInfoSet i h → sw.subtree.OccursInfoSet i h) :
-    let hupd : Function.update next a₁ ((next a₁).replaceSubtree sv pay) a₁ =
-      (next a₁).replaceSubtree sv pay := Function.update_self _ _ _
-    (Node.cast (replaceSubtree_decision (i := j) (h := h₀) a₁ sv pay).symm
-      (Node.decision (i := j) (h := h₀) a₁ (sw'.cast hupd.symm))).IsSubgameRoot := by
-  intro hupd i h hocc x' hx'
-  rw [Node.subtree_cast, Node.subtree_decision, Node.subtree_cast] at hocc
-  obtain ⟨z, hz⟩ := hw i h (hocc_sub i h hocc) ((Node.decision a₁ sv).liftReplace x')
-    (Node.isDecisionOf_liftReplace i h (.decision a₁ sv) x' hx')
-  have hx1 : (x'.cast (replaceSubtree_decision a₁ sv pay)).IsDecisionOf i h :=
-    (Node.isDecisionOf_cast _ _ _ _).2 hx'
-  cases hxc : x'.cast (replaceSubtree_decision a₁ sv pay) with
-  | here =>
-    rw [Node.liftReplace_decision_of_here a₁ sv pay x' hxc] at hz
-    cases hz
-  | decision ax sx' =>
-    rw [hxc] at hx1
-    rw [Node.liftReplace_decision_of_decision a₁ sv pay x' ax sx' hxc] at hz
-    split_ifs at hz with hax
-    · subst ax
-      have hx_sub : (sx'.cast hupd).IsDecisionOf i h :=
-        (Node.isDecisionOf_cast hupd sx' i h).2 hx1
-      obtain ⟨y, hy⟩ := hsw'_root i h hocc (sx'.cast hupd) hx_sub
-      obtain ⟨y', hy'⟩ := (Node.exists_append_cast hupd.symm sw' (sx'.cast hupd)).2 ⟨y, hy⟩
-      rw [Node.cast_cast_symm hupd sx'] at hy'
-      have happ1 : (Node.decision a₁ (sw'.cast hupd.symm)).append y' =
-          x'.cast (replaceSubtree_decision a₁ sv pay) := by
-        rw [hxc]
-        exact congrArg (Node.decision a₁) hy'
-      exact (Node.exists_append_cast (replaceSubtree_decision a₁ sv pay).symm
-        (.decision a₁ (sw'.cast hupd.symm))
-        (x'.cast (replaceSubtree_decision a₁ sv pay))).2 ⟨y', happ1⟩
-    · obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 hz
-      exact absurd haa.symm hax
+private theorem BranchingStep.exists_subgameRoot_replaceSubtree_step (step : BranchingStep ι H Act)
+    {next : step.Idx → ExtensiveTree ι H Act} (k₁ : step.Idx) (sw : Node (next k₁))
+    (v : Node (step.mkTree next)) (pay : ι → ℝ)
+    (hv : v.IsSubgameRoot) (hw : (step.mkNode k₁ sw).IsSubgameRoot)
+    (hnot : ∀ u : Node v.subtree, v.append u ≠ step.mkNode k₁ sw)
+    (ih : ∀ sv : Node (next k₁), sv.IsSubgameRoot → sw.IsSubgameRoot →
+      (∀ u : Node sv.subtree, sv.append u ≠ sw) →
+      (∃ sw' : Node ((next k₁).replaceSubtree sv pay),
+          sw'.IsSubgameRoot ∧ sw'.subtree = sw.subtree ∧
+          ∀ i h, sw.subtree.OccursInfoSet i h → ¬ sv.subtree.OccursInfoSet i h) ∨
+        (∃ (u : Node sw.subtree) (sw' : Node ((next k₁).replaceSubtree sv pay)),
+          sw.append u = sv ∧ u.IsSubgameRoot ∧ sw'.IsSubgameRoot ∧
+          sw'.subtree = sw.subtree.replaceSubtree u pay)) :
+    (∃ w' : Node ((step.mkTree next).replaceSubtree v pay),
+        w'.IsSubgameRoot ∧ w'.subtree = (step.mkNode k₁ sw).subtree ∧
+        ∀ i h, (step.mkNode k₁ sw).subtree.OccursInfoSet i h → ¬ v.subtree.OccursInfoSet i h) ∨
+      (∃ (u : Node (step.mkNode k₁ sw).subtree)
+          (w' : Node ((step.mkTree next).replaceSubtree v pay)),
+        (step.mkNode k₁ sw).append u = v ∧ u.IsSubgameRoot ∧ w'.IsSubgameRoot ∧
+        w'.subtree = (step.mkNode k₁ sw).subtree.replaceSubtree u pay) := by
+  rcases step.cases_node v with rfl | ⟨k₂, sv, rfl⟩
+  · exact False.elim (hnot (step.mkNode k₁ sw) rfl)
+  · by_cases hk : k₁ = k₂
+    · subst hk
+      have hnot' : ∀ u : Node sv.subtree, sv.append u ≠ sw := fun u hu =>
+        hnot (u.cast (step.subtree_mkNode k₁ sv).symm) (by
+          rw [step.append_mkNode, Node.cast_cast_symm (step.subtree_mkNode _ _).symm, hu])
+      have hupd : Function.update next k₁ ((next k₁).replaceSubtree sv pay) k₁ =
+          (next k₁).replaceSubtree sv pay := Function.update_self _ _ _
+      rcases ih sv (step.isSubgameRoot_child hv) (step.isSubgameRoot_child hw) hnot' with
+        ⟨sw', hsw'_root, hsw'_sub, hdisj⟩ | ⟨u, sw', happ, hu_root, hsw'_root, hsw'_sub⟩
+      · refine Or.inl ⟨Node.cast (step.replaceSubtree_mk k₁ sv pay).symm
+            (step.mkNode k₁ (sw'.cast hupd.symm)),
+          step.isSubgameRoot_replace_same k₁ sw sv pay hw sw' hsw'_root
+            (fun _ _ h => hsw'_sub ▸ h), ?_, ?_⟩
+        · rw [Node.subtree_cast, step.subtree_mkNode, Node.subtree_cast, hsw'_sub,
+            step.subtree_mkNode]
+        · simpa only [step.subtree_mkNode] using hdisj
+      · refine Or.inr ⟨u.cast (step.subtree_mkNode k₁ sw).symm,
+          Node.cast (step.replaceSubtree_mk k₁ sv pay).symm (step.mkNode k₁ (sw'.cast hupd.symm)),
+          ?_, (Node.isSubgameRoot_cast _ u).2 hu_root,
+          step.isSubgameRoot_replace_same k₁ sw sv pay hw sw' hsw'_root
+            (fun _ _ h => ExtensiveTree.occursInfoSet_of_replaceSubtree u pay (hsw'_sub ▸ h)), ?_⟩
+        · rw [step.append_mkNode, Node.cast_cast_symm (step.subtree_mkNode _ _).symm, happ]
+        · rw [Node.subtree_cast, step.subtree_mkNode, Node.subtree_cast, hsw'_sub,
+            ExtensiveTree.replaceSubtree_cast]
+    · have hupd : Function.update next k₂ ((next k₂).replaceSubtree sv pay) k₁ = next k₁ :=
+        Function.update_of_ne hk _ _
+      refine Or.inl ⟨Node.cast (step.replaceSubtree_mk k₂ sv pay).symm
+          (step.mkNode k₁ (sw.cast hupd.symm)), ?_, ?_, ?_⟩
+      · intro i h hocc x' hx'
+        rw [Node.subtree_cast, step.subtree_mkNode, Node.subtree_cast] at hocc
+        obtain ⟨z, hz⟩ := hw i h (by rwa [step.subtree_mkNode])
+          ((step.mkNode k₂ sv).liftReplace x')
+          (Node.isDecisionOf_liftReplace i h (step.mkNode k₂ sv) x' hx')
+        rw [step.append_mkNode] at hz
+        rcases step.cases_node (x'.cast (step.replaceSubtree_mk k₂ sv pay)) with
+          hxc | ⟨kx, sx', hxc⟩
+        · rw [step.liftReplace_here k₂ sv pay x' hxc] at hz
+          exact absurd hz (step.mkNode_ne_here _ _)
+        · rw [step.liftReplace_child k₂ sv pay x' kx sx' hxc] at hz
+          split_ifs at hz with hkx
+          · obtain ⟨hkk, _⟩ := step.mkNode_eq_iff.1 hz
+            exact absurd hkk hk
+          · obtain ⟨rfl, hsubz⟩ := step.mkNode_eq_iff.1 hz
+            exact step.exists_append_cast_mkNode (step.replaceSubtree_mk k₂ sv pay) k₁ hupd sw
+              x' sx' hxc ⟨_, hsubz⟩
+      · rw [Node.subtree_cast, step.subtree_mkNode, Node.subtree_cast, step.subtree_mkNode]
+      · intro i h hocc_w hocc_v
+        rw [step.subtree_mkNode] at hocc_w
+        obtain ⟨u, hu⟩ := hocc_w
+        obtain ⟨z, hz⟩ := hv i h hocc_v (step.mkNode k₁ (sw.append u))
+          ((step.isDecisionOf_mkNode i h k₁ _).2 ((Node.isDecisionOf_append i h sw u).2 hu))
+        rw [step.append_mkNode] at hz
+        obtain ⟨hkk, _⟩ := step.mkNode_eq_iff.1 hz
+        exact hk hkk.symm
 
 open Classical in
 /-- Helper: when a node `w` of `T` does not lie in `v.subtree`, `w` either is disjoint from `v`
@@ -911,150 +987,31 @@ private theorem exists_subgameRoot_replaceSubtree :
         (∃ (u : Node w.subtree) (w' : Node (T.replaceSubtree v pay)),
           w.append u = v ∧ u.IsSubgameRoot ∧ w'.IsSubgameRoot ∧
           w'.subtree = w.subtree.replaceSubtree u pay)
-  | _, .here, v, pay, hv, _, _ => by
-      refine Or.inr ⟨v, .here, rfl, hv, Node.isSubgameRoot_here _, rfl⟩
-  | _, @Node.chance _ _ _ C instF prob hprob next c₁ sw, v, pay, hv, hw, hnot => by
-      cases v with
-      | here => exact False.elim (hnot (.chance c₁ sw) rfl)
-      | chance c₂ sv =>
-        by_cases hc : c₁ = c₂
-        · subst hc
-          have hsub_v : sv.IsSubgameRoot := fun i h hocc x hx => by
-            obtain ⟨u, hu⟩ := hv i h hocc (.chance c₁ x) hx
-            obtain ⟨_, hsub⟩ := Node.chance_eq_chance_iff.1 hu
-            exact ⟨u, hsub⟩
-          have hsub_w : sw.IsSubgameRoot := fun i h hocc x hx => by
-            obtain ⟨u, hu⟩ := hw i h hocc (.chance c₁ x) hx
-            obtain ⟨_, hsub⟩ := Node.chance_eq_chance_iff.1 hu
-            exact ⟨u, hsub⟩
-          have hnot' : ∀ u : Node sv.subtree, sv.append u ≠ sw := fun u hu =>
-            hnot u (congrArg (Node.chance c₁) hu)
-          have hupd : Function.update next c₁ ((next c₁).replaceSubtree sv pay) c₁ =
-              (next c₁).replaceSubtree sv pay := Function.update_self _ _ _
-          rcases exists_subgameRoot_replaceSubtree sw sv pay hsub_v hsub_w hnot' with
-            ⟨sw', hsw'_root, hsw'_sub, hdisj⟩ | ⟨u, sw', happ, hu_root, hsw'_root, hsw'_sub⟩
-          · refine Or.inl ⟨Node.cast (replaceSubtree_chance c₁ sv pay).symm
-                (.chance c₁ (sw'.cast hupd.symm)),
-              isSubgameRoot_chance_replace_same c₁ sw sv pay hw sw' hsw'_root
-                (fun _ _ h => hsw'_sub ▸ h), ?_, hdisj⟩
-            rw [Node.subtree_cast, Node.subtree_chance, Node.subtree_cast, hsw'_sub]
-            rfl
-          · refine Or.inr ⟨u, Node.cast (replaceSubtree_chance c₁ sv pay).symm
-                (.chance c₁ (sw'.cast hupd.symm)), congrArg (Node.chance c₁) happ,
-              hu_root, isSubgameRoot_chance_replace_same c₁ sw sv pay hw sw' hsw'_root
-                (fun _ _ h => ExtensiveTree.occursInfoSet_of_replaceSubtree u pay (hsw'_sub ▸ h)),
-              ?_⟩
-            rw [Node.subtree_cast, Node.subtree_chance, Node.subtree_cast, hsw'_sub]
-            rfl
-        · have hupd : Function.update next c₂ ((next c₂).replaceSubtree sv pay) c₁ = next c₁ :=
-            Function.update_of_ne hc _ _
-          refine Or.inl ⟨Node.cast (replaceSubtree_chance c₂ sv pay).symm
-              (.chance c₁ (sw.cast hupd.symm)), ?_, ?_, ?_⟩
-          · intro i h hocc x' hx'
-            rw [Node.subtree_cast, Node.subtree_chance, Node.subtree_cast] at hocc
-            obtain ⟨z, hz⟩ := hw i h hocc ((Node.chance c₂ sv).liftReplace x')
-              (Node.isDecisionOf_liftReplace i h (.chance c₂ sv) x' hx')
-            have hx1 : (x'.cast (replaceSubtree_chance c₂ sv pay)).IsDecisionOf i h :=
-              (Node.isDecisionOf_cast _ _ _ _).2 hx'
-            cases hxc : x'.cast (replaceSubtree_chance c₂ sv pay) with
-            | here =>
-              rw [hxc] at hx1
-              exact False.elim hx1
-            | chance cx sx' =>
-              rw [Node.liftReplace_chance_of_chance c₂ sv pay x' cx sx' hxc] at hz
-              split_ifs at hz with hcx
-              · obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 hz
-                exact absurd hcc hc
-              · obtain ⟨hcc, hsubz⟩ := Node.chance_eq_chance_iff.1 hz
-                subst hcc
-                obtain ⟨y', hy'⟩ := (Node.exists_append_cast hupd.symm sw
-                  (sx'.cast hupd)).2 ⟨z, hsubz⟩
-                rw [Node.cast_cast_symm hupd sx'] at hy'
-                have happ1 : (Node.chance c₁ (sw.cast hupd.symm)).append
-                    (y'.cast (Node.subtree_chance c₁ _).symm) =
-                    x'.cast (replaceSubtree_chance c₂ sv pay) := by
-                  rw [hxc]
-                  exact congrArg (Node.chance c₁) hy'
-                exact (Node.exists_append_cast (replaceSubtree_chance c₂ sv pay).symm
-                  (.chance c₁ (sw.cast hupd.symm))
-                  (x'.cast (replaceSubtree_chance c₂ sv pay))).2 ⟨_, happ1⟩
-          · rw [Node.subtree_cast, Node.subtree_chance, Node.subtree_cast, Node.subtree_chance]
-          · intro i h hocc_w hocc_v
-            obtain ⟨u, hu⟩ := hocc_w
-            obtain ⟨z, hz⟩ := hv i h hocc_v (.chance c₁ (sw.append u))
-              ((Node.isDecisionOf_append i h sw u).2 hu)
-            obtain ⟨hcc, _⟩ := Node.chance_eq_chance_iff.1 hz
-            exact hc hcc.symm
-  | _, @Node.decision _ _ _ j h₀ next a₁ sw, v, pay, hv, hw, hnot => by
-      cases v with
-      | here => exact False.elim (hnot (.decision a₁ sw) rfl)
-      | decision a₂ sv =>
-        by_cases ha : a₁ = a₂
-        · subst ha
-          have hsub_v : sv.IsSubgameRoot := fun i h hocc x hx => by
-            obtain ⟨u, hu⟩ := hv i h hocc (.decision a₁ x) hx
-            obtain ⟨_, hsub⟩ := Node.decision_eq_decision_iff.1 hu
-            exact ⟨u, hsub⟩
-          have hsub_w : sw.IsSubgameRoot := fun i h hocc x hx => by
-            obtain ⟨u, hu⟩ := hw i h hocc (.decision a₁ x) hx
-            obtain ⟨_, hsub⟩ := Node.decision_eq_decision_iff.1 hu
-            exact ⟨u, hsub⟩
-          have hnot' : ∀ u : Node sv.subtree, sv.append u ≠ sw := fun u hu =>
-            hnot u (congrArg (Node.decision a₁) hu)
-          have hupd : Function.update next a₁ ((next a₁).replaceSubtree sv pay) a₁ =
-              (next a₁).replaceSubtree sv pay := Function.update_self _ _ _
-          rcases exists_subgameRoot_replaceSubtree sw sv pay hsub_v hsub_w hnot' with
-            ⟨sw', hsw'_root, hsw'_sub, hdisj⟩ | ⟨u, sw', happ, hu_root, hsw'_root, hsw'_sub⟩
-          · refine Or.inl ⟨Node.cast (replaceSubtree_decision a₁ sv pay).symm
-                (.decision a₁ (sw'.cast hupd.symm)),
-              isSubgameRoot_decision_replace_same a₁ sw sv pay hw sw' hsw'_root
-                (fun _ _ h => hsw'_sub ▸ h), ?_, hdisj⟩
-            rw [Node.subtree_cast, Node.subtree_decision, Node.subtree_cast, hsw'_sub]
-            rfl
-          · refine Or.inr ⟨u, Node.cast (replaceSubtree_decision a₁ sv pay).symm
-                (.decision a₁ (sw'.cast hupd.symm)), congrArg (Node.decision a₁) happ,
-              hu_root, isSubgameRoot_decision_replace_same a₁ sw sv pay hw sw' hsw'_root
-                (fun _ _ h => ExtensiveTree.occursInfoSet_of_replaceSubtree u pay (hsw'_sub ▸ h)),
-              ?_⟩
-            rw [Node.subtree_cast, Node.subtree_decision, Node.subtree_cast, hsw'_sub]
-            rfl
-        · have hupd : Function.update next a₂ ((next a₂).replaceSubtree sv pay) a₁ = next a₁ :=
-            Function.update_of_ne ha _ _
-          refine Or.inl ⟨Node.cast (replaceSubtree_decision a₂ sv pay).symm
-              (.decision a₁ (sw.cast hupd.symm)), ?_, ?_, ?_⟩
-          · intro i h hocc x' hx'
-            rw [Node.subtree_cast, Node.subtree_decision, Node.subtree_cast] at hocc
-            obtain ⟨z, hz⟩ := hw i h hocc ((Node.decision a₂ sv).liftReplace x')
-              (Node.isDecisionOf_liftReplace i h (.decision a₂ sv) x' hx')
-            cases hxc : x'.cast (replaceSubtree_decision a₂ sv pay) with
-            | here =>
-              rw [Node.liftReplace_decision_of_here a₂ sv pay x' hxc] at hz
-              cases hz
-            | decision ax sx' =>
-              rw [Node.liftReplace_decision_of_decision a₂ sv pay x' ax sx' hxc] at hz
-              split_ifs at hz with hax
-              · obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 hz
-                exact absurd haa ha
-              · obtain ⟨haa, hsubz⟩ := Node.decision_eq_decision_iff.1 hz
-                subst haa
-                obtain ⟨y', hy'⟩ := (Node.exists_append_cast hupd.symm sw
-                  (sx'.cast hupd)).2 ⟨z, hsubz⟩
-                rw [Node.cast_cast_symm hupd sx'] at hy'
-                have happ1 : (Node.decision a₁ (sw.cast hupd.symm)).append
-                    (y' : Node (Node.decision a₁ (sw.cast hupd.symm)).subtree) =
-                    x'.cast (replaceSubtree_decision a₂ sv pay) := by
-                  rw [hxc]
-                  exact congrArg (Node.decision a₁) hy'
-                exact (Node.exists_append_cast (replaceSubtree_decision a₂ sv pay).symm
-                  (.decision a₁ (sw.cast hupd.symm))
-                  (x'.cast (replaceSubtree_decision a₂ sv pay))).2 ⟨y', happ1⟩
-          · rw [Node.subtree_cast, Node.subtree_decision, Node.subtree_cast, Node.subtree_decision]
-          · intro i h hocc_w hocc_v
-            obtain ⟨u, hu⟩ := hocc_w
-            obtain ⟨z, hz⟩ := hv i h hocc_v (.decision a₁ (sw.append u))
-              ((Node.isDecisionOf_append i h sw u).2 hu)
-            obtain ⟨haa, _⟩ := Node.decision_eq_decision_iff.1 hz
-            exact ha haa.symm
+  | _, .here, v, _, hv, _, _ =>
+      Or.inr ⟨v, .here, rfl, hv, Node.isSubgameRoot_here _, rfl⟩
+  | _, @Node.chance _ _ _ _ instF prob hprob _ c₁ sw, v, pay, hv, hw, hnot =>
+      (BranchingStep.chance instF prob hprob).exists_subgameRoot_replaceSubtree_step c₁ sw v pay
+        hv hw hnot (fun sv => exists_subgameRoot_replaceSubtree sw sv pay)
+  | _, @Node.decision _ _ _ j h₀ _ a₁ sw, v, pay, hv, hw, hnot =>
+      (BranchingStep.decision j h₀).exists_subgameRoot_replaceSubtree_step a₁ sw v pay
+        hv hw hnot (fun sv => exists_subgameRoot_replaceSubtree sw sv pay)
+
+private theorem BranchingStep.isBehaviorSPE_iff_of_all_subgameRoot [DecidableEq ι]
+    [∀ i h, Fintype (Act i h)] (step : BranchingStep ι H Act)
+    {T : ExtensiveTree ι H Act} (next : step.Idx → ExtensiveTree ι H Act)
+    (hT : T = step.mkTree next) (hroots : ∀ v : Node T, v.IsSubgameRoot)
+    (β : ∀ i, ∀ h : H i, Act i h → ℝ) :
+    T.IsBehaviorSPE β ↔ T.IsBehaviorNash β ∧ ∀ k : step.Idx, (next k).IsBehaviorSPE β := by
+  subst hT
+  constructor
+  · intro hspe
+    refine ⟨hspe.isBehaviorNash, fun k u _ => ?_⟩
+    simpa only [step.subtree_mkNode] using hspe (step.mkNode k u) (hroots _)
+  · rintro ⟨hroot, hchildren⟩ v hv
+    rcases step.cases_node v with rfl | ⟨k, sub, rfl⟩
+    · exact hroot
+    · rw [step.subtree_mkNode]
+      exact hchildren k sub (step.isSubgameRoot_child hv)
 
 /-- **SPE gluing across subgame replacement** ([vonStengel2007], §3.8, Algorithm 3.9):
 if `v` is a subgame root of `T`, `β_sub` is a behavioral SPE of `v.subtree` with payoff vector
@@ -1126,59 +1083,46 @@ theorem ExtensiveTree.one_le_treeSize [∀ i h, Fintype (Act i h)] :
   | @ExtensiveTree.chance _ _ _ _ _ _ _ _ => Nat.le_add_right 1 _
   | .decision _ _ _ => Nat.le_add_right 1 _
 
+private theorem lt_one_add_sum {α : Type*} [Fintype α] (f : α → ℕ) (a : α) :
+    f a < 1 + ∑ x, f x := by
+  have hle : f a ≤ ∑ x, f x := single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ a)
+  omega
+
 theorem ExtensiveTree.treeSize_eq_one_iff [∀ i h, Fintype (Act i h)]
     [∀ i h, Nonempty (Act i h)] :
     ∀ (T : ExtensiveTree ι H Act), T.treeSize = 1 ↔ ∃ w, T = .leaf w
   | .leaf w => ⟨fun _ => ⟨w, rfl⟩, fun _ => rfl⟩
-  | @ExtensiveTree.chance _ _ _ C instF prob hprob next => by
+  | @ExtensiveTree.chance _ _ _ _ instF _ hprob next => by
       let _ := instF
       obtain ⟨c, _⟩ := hprob.exists_pos
-      have hpos : 1 ≤ ∑ c' : C, (next c').treeSize :=
-        (one_le_treeSize (next c)).trans
-          (single_le_sum (f := fun c' => (next c').treeSize)
-            (fun _ _ => Nat.zero_le _) (mem_univ c))
+      have h1 := one_le_treeSize (next c)
+      have h2 := lt_one_add_sum (fun c' => (next c').treeSize) c
       simp only [treeSize, reduceCtorEq, exists_false, iff_false]
       omega
   | .decision i h next => by
       let a := Classical.arbitrary (Act i h)
-      have hpos : 1 ≤ ∑ a' : Act i h, (next a').treeSize :=
-        (one_le_treeSize (next a)).trans
-          (single_le_sum (f := fun a' => (next a').treeSize)
-            (fun _ _ => Nat.zero_le _) (mem_univ a))
+      have h1 := one_le_treeSize (next a)
+      have h2 := lt_one_add_sum (fun a' => (next a').treeSize) a
       simp only [treeSize, reduceCtorEq, exists_false, iff_false]
       omega
 
 theorem ExtensiveTree.subtree_treeSize_le [∀ i h, Fintype (Act i h)] :
     ∀ {T : ExtensiveTree ι H Act} (v : Node T), v.subtree.treeSize ≤ T.treeSize
   | _, .here => le_rfl
-  | _, @Node.chance _ _ _ _ instF _ _ next c sub => by
+  | _, @Node.chance _ _ _ _ instF _ _ next c sub =>
       let _ := instF
-      have hle : (next c).treeSize ≤ ∑ c', (next c').treeSize :=
-        single_le_sum (f := fun c' => (next c').treeSize) (fun _ _ => Nat.zero_le _) (mem_univ c)
-      calc sub.subtree.treeSize ≤ (next c).treeSize := subtree_treeSize_le sub
-        _ ≤ 1 + ∑ c', (next c').treeSize := by omega
-  | _, @Node.decision _ _ _ _ _ next a sub => by
-      have hle : (next a).treeSize ≤ ∑ a', (next a').treeSize :=
-        single_le_sum (f := fun a' => (next a').treeSize) (fun _ _ => Nat.zero_le _) (mem_univ a)
-      calc sub.subtree.treeSize ≤ (next a).treeSize := subtree_treeSize_le sub
-        _ ≤ 1 + ∑ a', (next a').treeSize := by omega
+      (subtree_treeSize_le sub).trans (lt_one_add_sum (fun c' => (next c').treeSize) c).le
+  | _, @Node.decision _ _ _ _ _ next a sub =>
+      (subtree_treeSize_le sub).trans (lt_one_add_sum (fun a' => (next a').treeSize) a).le
 
 theorem ExtensiveTree.subtree_treeSize_lt [∀ i h, Fintype (Act i h)] :
     ∀ {T : ExtensiveTree ι H Act} {v : Node T}, v ≠ .here → v.subtree.treeSize < T.treeSize
   | _, .here, hne => absurd rfl hne
-  | _, @Node.chance _ _ _ _ instF _ _ next c sub, _ => by
+  | _, @Node.chance _ _ _ _ instF _ _ next c sub, _ =>
       let _ := instF
-      have hle : (next c).treeSize ≤ ∑ c', (next c').treeSize :=
-        single_le_sum (f := fun c' => (next c').treeSize) (fun _ _ => Nat.zero_le _) (mem_univ c)
-      have hsub := subtree_treeSize_le sub
-      dsimp only [Node.subtree, treeSize]
-      omega
-  | _, @Node.decision _ _ _ _ _ next a sub, _ => by
-      have hle : (next a).treeSize ≤ ∑ a', (next a').treeSize :=
-        single_le_sum (f := fun a' => (next a').treeSize) (fun _ _ => Nat.zero_le _) (mem_univ a)
-      have hsub := subtree_treeSize_le sub
-      dsimp only [Node.subtree, treeSize]
-      omega
+      lt_of_le_of_lt (subtree_treeSize_le sub) (lt_one_add_sum (fun c' => (next c').treeSize) c)
+  | _, @Node.decision _ _ _ _ _ next a sub, _ =>
+      lt_of_le_of_lt (subtree_treeSize_le sub) (lt_one_add_sum (fun a' => (next a').treeSize) a)
 
 private theorem sum_update_treeSize {α : Type*} [Fintype α] [DecidableEq α]
     (f : α → ℕ) (a : α) (val sub : ℕ) (hval : val + sub = f a + 1) :
@@ -1195,34 +1139,20 @@ theorem ExtensiveTree.replaceSubtree_treeSize [∀ i h, Fintype (Act i h)] (pay 
       (T.replaceSubtree v pay).treeSize + v.subtree.treeSize = T.treeSize + 1
   | _, .here => by
       simp [replaceSubtree, treeSize, Nat.add_comm]
-  | _, @Node.chance _ _ _ C instF prob hprob next c sub => by
+  | _, @Node.chance _ _ _ C instF _ _ next c sub => by
       let _ := instF
       have hsum := sum_update_treeSize (fun c' : C => (next c').treeSize) c
         ((next c).replaceSubtree sub pay).treeSize sub.subtree.treeSize
         (replaceSubtree_treeSize pay sub)
-      have hupd : ∀ c' : C,
-          (Function.update next c ((next c).replaceSubtree sub pay) c').treeSize =
-            Function.update (fun c' => (next c').treeSize) c
-              ((next c).replaceSubtree sub pay).treeSize c' := fun c' => by
-        by_cases hc : c' = c
-        · subst hc; simp
-        · simp [Function.update_of_ne hc]
       dsimp only [replaceSubtree, treeSize, Node.subtree]
-      simp_rw [hupd]
+      simp_rw [Function.apply_update (fun _ (t : ExtensiveTree ι H Act) => t.treeSize)]
       omega
   | _, @Node.decision _ _ _ i h next a sub => by
       have hsum := sum_update_treeSize (fun a' : Act i h => (next a').treeSize) a
         ((next a).replaceSubtree sub pay).treeSize sub.subtree.treeSize
         (replaceSubtree_treeSize pay sub)
-      have hupd : ∀ a' : Act i h,
-          (Function.update next a ((next a).replaceSubtree sub pay) a').treeSize =
-            Function.update (fun a' => (next a').treeSize) a
-              ((next a).replaceSubtree sub pay).treeSize a' := fun a' => by
-        by_cases ha : a' = a
-        · subst ha; simp
-        · simp [Function.update_of_ne ha]
       dsimp only [replaceSubtree, treeSize, Node.subtree]
-      simp_rw [hupd]
+      simp_rw [Function.apply_update (fun _ (t : ExtensiveTree ι H Act) => t.treeSize)]
       omega
 
 private theorem isBehaviorSPE_of_no_proper_subgame [DecidableEq ι] [∀ i h, Fintype (Act i h)]
@@ -1476,6 +1406,14 @@ private theorem isBehaviorNash_toExtensiveTreeOn_iff {H : ι → Type v} {Act : 
     · subst hki; simp [β']
     · simp [Function.update_of_ne hki]
 
+private theorem isSubgameRoot_toExtensiveTreeOn {H : ι → Type v} {Act : ∀ i, H i → Type}
+    {T : PerfectInfoTree ι} {f : ∀ i, T.InfoSet i → H i} (hf : ∀ i, Function.Injective (f i))
+    {eqv : ∀ i (h : T.InfoSet i), Act i (f i h) ≃ h.Act}
+    (v : Node (T.toExtensiveTreeOn f eqv)) : v.IsSubgameRoot :=
+  fun i h ⟨z, hz⟩ _ hw =>
+    ⟨z, PerfectInfoTree.eq_of_isDecisionOf_toExtensiveTreeOn hf
+      ((Node.isDecisionOf_append i h v z).2 hz) hw⟩
+
 private theorem isBehaviorSPE_toExtensiveTreeOn_iff {H : Bool → Type v} {Act : ∀ i, H i → Type}
     [∀ i h, Fintype (Act i h)] :
     ∀ (T : PerfectInfoTree Bool) (f : ∀ i, T.InfoSet i → H i)
@@ -1493,130 +1431,26 @@ private theorem isBehaviorSPE_toExtensiveTreeOn_iff {H : Bool → Type v} {Act :
   | @PerfectInfoTree.decision _ p A instF instN next, f, hf, eqv, β, hbeh => by
       let _ := instF
       let _ := instN
-      have hroot_iff :
-          ((@PerfectInfoTree.decision Bool p A instF instN next).toExtensiveTreeOn
-              f eqv).IsBehaviorNash β ↔
-            (@PerfectInfoTree.decision Bool p A instF instN next).toExtensiveTree.IsBehaviorNash
-              (fun i h a => β i (f i h) ((eqv i h).symm a)) :=
-        isBehaviorNash_toExtensiveTreeOn_iff _ f hf eqv hbeh
-      have htree :
-          (@PerfectInfoTree.decision Bool p A instF instN next).toExtensiveTreeOn f eqv =
-            .decision p (f p .here) fun a =>
-              (next (eqv p .here a)).toExtensiveTreeOn
-                (fun i h => f i (.decision (eqv p .here a) h))
-                (fun i h => eqv i (.decision (eqv p .here a) h)) :=
-        PerfectInfoTree.toExtensiveTreeOn_decision p next f eqv
-      constructor
-      · intro hspe
-        refine ⟨hroot_iff.1 hspe.isBehaviorNash, fun a => ?_⟩
-        rw [htree] at hspe
-        have hchild : ((next a).toExtensiveTreeOn (fun i h => f i (.decision a h))
-            (fun i h => eqv i (.decision a h))).IsBehaviorSPE β := by
-          let a₀ : Act p (f p .here) := (eqv p .here).symm a
-          have ha₀ : eqv p .here a₀ = a := (eqv p .here).apply_symm_apply a
-          have hsub_eq :
-              (next (eqv p .here a₀)).toExtensiveTreeOn
-                (fun i h => f i (.decision (eqv p .here a₀) h))
-                (fun i h => eqv i (.decision (eqv p .here a₀) h)) =
-              (next a).toExtensiveTreeOn
-                (fun i h => f i (.decision a h))
-                (fun i h => eqv i (.decision a h)) := by
-            rw [ha₀]
-          intro u _
-          let v : Node (.decision p (f p .here) fun a' =>
-              (next (eqv p .here a')).toExtensiveTreeOn
-                (fun i h => f i (.decision (eqv p .here a') h))
-                (fun i h => eqv i (.decision (eqv p .here a') h))) :=
-            .decision a₀ (u.cast hsub_eq.symm)
-          have hv : v.IsSubgameRoot := by
-            intro i h ⟨z, hz⟩ w hw
-            have huniq := PerfectInfoTree.eq_of_isDecisionOf_toExtensiveTreeOn
-              (T := @PerfectInfoTree.decision Bool p A instF instN next) hf
-              (v₁ := (v.append z).cast htree.symm) (v₂ := w.cast htree.symm)
-              ((Node.isDecisionOf_cast htree.symm _ i h).2
-                ((Node.isDecisionOf_append i h v z).2 hz))
-              ((Node.isDecisionOf_cast htree.symm w i h).2 hw)
-            exact ⟨z, Node.cast_injective htree.symm huniq⟩
-          have hnash := hspe v hv
-          simpa [v, Node.subtree_cast] using hnash
-        exact (isBehaviorSPE_toExtensiveTreeOn_iff (next a)
-          (fun i h => f i (.decision a h))
-          (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
-          (fun i h => eqv i (.decision a h)) hbeh).1 hchild
-      · rintro ⟨hroot, hchildren⟩
-        have hroot' := hroot_iff.2 hroot
-        rw [htree] at hroot' ⊢
-        intro v hv
-        cases v with
-        | here => exact hroot'
-        | decision a₀ sub =>
-          let a := eqv p .here a₀
-          have hchild := (isBehaviorSPE_toExtensiveTreeOn_iff (next a)
-            (fun i h => f i (.decision a h))
-            (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
-            (fun i h => eqv i (.decision a h)) hbeh).2 (hchildren a)
-          have hsub_root : sub.IsSubgameRoot := fun i h hocc w hw => by
-            obtain ⟨z, hz⟩ := hv i h hocc (.decision a₀ w) hw
-            obtain ⟨_, hs⟩ := Node.decision_eq_decision_iff.1 hz
-            exact ⟨z, hs⟩
-          exact hchild sub hsub_root
+      rw [(BranchingStep.decision p (f p .here)).isBehaviorSPE_iff_of_all_subgameRoot _
+        (PerfectInfoTree.toExtensiveTreeOn_decision p next f eqv)
+        (isSubgameRoot_toExtensiveTreeOn hf)]
+      refine and_congr (isBehaviorNash_toExtensiveTreeOn_iff _ f hf eqv hbeh)
+        ((eqv p .here).forall_congr fun a₀ => ?_)
+      exact isBehaviorSPE_toExtensiveTreeOn_iff (next (eqv p .here a₀))
+        (fun i h => f i (.decision (eqv p .here a₀) h))
+        (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
+        (fun i h => eqv i (.decision (eqv p .here a₀) h)) hbeh
   | @PerfectInfoTree.chance _ C instF prob hprob next, f, hf, eqv, β, hbeh => by
       let _ := instF
-      have hroot_iff :
-          ((@PerfectInfoTree.chance Bool C instF prob hprob next).toExtensiveTreeOn
-              f eqv).IsBehaviorNash β ↔
-            (@PerfectInfoTree.chance Bool C instF prob hprob next).toExtensiveTree.IsBehaviorNash
-              (fun i h a => β i (f i h) ((eqv i h).symm a)) :=
-        isBehaviorNash_toExtensiveTreeOn_iff _ f hf eqv hbeh
-      have htree :
-          (@PerfectInfoTree.chance Bool C instF prob hprob next).toExtensiveTreeOn f eqv =
-            .chance prob hprob fun c =>
-              (next c).toExtensiveTreeOn
-                (fun i h => f i (.chance c h))
-                (fun i h => eqv i (.chance c h)) :=
-        PerfectInfoTree.toExtensiveTreeOn_chance prob hprob next f eqv
-      constructor
-      · intro hspe
-        refine ⟨hroot_iff.1 hspe.isBehaviorNash, fun c => ?_⟩
-        rw [htree] at hspe
-        have hchild : ((next c).toExtensiveTreeOn (fun i h => f i (.chance c h))
-            (fun i h => eqv i (.chance c h))).IsBehaviorSPE β := by
-          intro u _
-          let v : Node (.chance prob hprob fun c' =>
-              (next c').toExtensiveTreeOn
-                (fun i h => f i (.chance c' h))
-                (fun i h => eqv i (.chance c' h))) :=
-            .chance c u
-          have hv : v.IsSubgameRoot := by
-            intro i h ⟨z, hz⟩ w hw
-            have huniq := PerfectInfoTree.eq_of_isDecisionOf_toExtensiveTreeOn
-              (T := @PerfectInfoTree.chance Bool C instF prob hprob next) hf
-              (v₁ := (v.append z).cast htree.symm) (v₂ := w.cast htree.symm)
-              ((Node.isDecisionOf_cast htree.symm _ i h).2
-                ((Node.isDecisionOf_append i h v z).2 hz))
-              ((Node.isDecisionOf_cast htree.symm w i h).2 hw)
-            exact ⟨z, Node.cast_injective htree.symm huniq⟩
-          exact hspe v hv
-        exact (isBehaviorSPE_toExtensiveTreeOn_iff (next c)
-          (fun i h => f i (.chance c h))
-          (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
-          (fun i h => eqv i (.chance c h)) hbeh).1 hchild
-      · rintro ⟨hroot, hchildren⟩
-        have hroot' := hroot_iff.2 hroot
-        rw [htree] at hroot' ⊢
-        intro v hv
-        cases v with
-        | here => exact hroot'
-        | chance c sub =>
-          have hchild := (isBehaviorSPE_toExtensiveTreeOn_iff (next c)
-            (fun i h => f i (.chance c h))
-            (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
-            (fun i h => eqv i (.chance c h)) hbeh).2 (hchildren c)
-          have hsub_root : sub.IsSubgameRoot := fun i h hocc w hw => by
-            obtain ⟨z, hz⟩ := hv i h hocc (.chance c w) hw
-            obtain ⟨_, hs⟩ := Node.chance_eq_chance_iff.1 hz
-            exact ⟨z, hs⟩
-          exact hchild sub hsub_root
+      rw [(BranchingStep.chance instF prob hprob).isBehaviorSPE_iff_of_all_subgameRoot _
+        (PerfectInfoTree.toExtensiveTreeOn_chance prob hprob next f eqv)
+        (isSubgameRoot_toExtensiveTreeOn hf)]
+      refine and_congr (isBehaviorNash_toExtensiveTreeOn_iff _ f hf eqv hbeh)
+        (forall_congr' fun c => ?_)
+      exact isBehaviorSPE_toExtensiveTreeOn_iff (next c)
+        (fun i h => f i (.chance c h))
+        (fun i h₁ h₂ heq => by have := hf i heq; cases this; rfl)
+        (fun i h => eqv i (.chance c h)) hbeh
 
 /-- General `ExtensiveTree.IsBehaviorSPE` coincides with `PerfectInfoTree.IsBehaviorSPE` on every
 embedded two-player finite perfect-information game tree. -/

@@ -921,7 +921,7 @@ noncomputable def constructedReplacementDesign {n_free Q r A₀ R b : ℕ} {τ :
     evalReplacementRow_nodePoint_eq_zero_of_kernel := fun e t g hg ξ hsupp hker =>
       evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place (scopeVarOf scope) a
         (fun e' => congrArg Prod.fst (hplace_snd e')) e t g
-        (by rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
+        (by change g ≠ (place e).2.2 t; rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
     map_replacementRowScaledInt := map_varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope)
     sum_coeffNorm1_replacementRowScaledInt_le :=
       sum_coeffNorm1_varReplacementRowScaledInt_le hQ hinj_place (scopeVarOf scope) hI }
