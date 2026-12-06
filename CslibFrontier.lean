@@ -2197,6 +2197,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Sparse.OneQuery
 public import CslibFrontier.Computability.Complexity.Classes.PH.QBF
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoefficientEvaluation
+public import CslibFrontier.DataStructure.StateTransition.EpochAmortized
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.GameTheory.Mechanism.VickreyVCG
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFallback
