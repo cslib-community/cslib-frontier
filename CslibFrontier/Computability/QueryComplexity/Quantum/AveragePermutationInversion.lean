@@ -133,7 +133,7 @@ private theorem card_permInvPermRel_eq (I₀ I₁ : Finset ι) (target : ι) :
           sum_congr rfl fun π _ => card_image_of_injective _ fun j₁ j₂ hj => by
             simpa only [symm_mul_swap_self] using
               congrArg (fun τ : Equiv.Perm ι => τ.symm target) (Prod.mk.inj hj).2
-      _ = #(permInvLeft I₀ target) * #I₁ := by simp [smul_eq_mul]
+      _ = #(permInvLeft I₀ target) * #I₁ := by rw [sum_const, smul_eq_mul]
   · intro π₁ _ π₂ _ hne
     exact disjoint_left.mpr fun _ h₁ h₂ => by
       obtain ⟨_, -, rfl⟩ := mem_image.mp h₁
