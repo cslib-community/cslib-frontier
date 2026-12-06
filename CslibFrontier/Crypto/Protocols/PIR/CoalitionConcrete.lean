@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Collusion
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 public import CslibFrontier.Crypto.Protocols.PIR.LinearSummation
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
-public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -26,7 +24,8 @@ This module extends the shared single-server non-interactive PIR layer in
 `indistinguishableWithin_serverPrivacyGame_of_isPrivate`,
 `succWithin_correctnessFailureGame_of_isCorrect`, `advantage_serverPrivacyGame_predicate_eq_one`,
 and `not_indistinguishableWithin_serverPrivacyGame_of_sep`) to coalition distinguishers, concrete
-scheme families, smooth-code reductions, and CGKS lower-bound refutations (Part of #4088):
+scheme families, and CGKS lower-bound refutations (Part of #4088; smooth-code converse reductions
+live in `CslibFrontier/Crypto/Protocols/PIR/SmoothConverse.lean`):
 
 ## Main definitions
 
@@ -43,19 +42,15 @@ scheme families, smooth-code reductions, and CGKS lower-bound refutations (Part 
 * `Cslib.Crypto.Protocols.PIR.indistinguishableWithin_coalitionPrivacyGame_of_isTPrivate`,
   `Cslib.Crypto.Protocols.PIR.isTPrivate_iff_forall_indistinguishableWithin`: `0`-error concrete
   `t`-collusion security and its bidirectional characterization.
-* `Cslib.Crypto.Protocols.PIR.isStatPrivateAt_iff_forall_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.PIR.isSmoothDecoder_smoothDecoder_of_indistinguishableWithin`: concrete
-  characterization of `IsStatPrivateAt i₀ δ` and the GKST smooth-code bridge
-  ([Goldreich, Karloff, Schulman and Trevisan][GoldreichKarloffSchulmanTrevisan2006]).
 * `Cslib.Crypto.Protocols.PIR.advantage_coalitionPrivacyGame_predicate_eq_one`,
   `Cslib.Crypto.Protocols.PIR.not_indistinguishableWithin_coalitionPrivacyGame_of_sep`: exact
   `advantage = 1` coalition query separation and concrete refutation via
   `queryPredicateDistinguisher`.
-* Concrete `0`-error scheme instantiations (`indistinguishableWithin_twoServer`,
-  `indistinguishableWithin_cube`, `indistinguishableWithin_coveringCode`,
-  `indistinguishableWithin_shamir_of_card_le`, `indistinguishableWithin_shamirCube_of_card_le`)
-  paired with sharp lower-bound refutations (`not_indistinguishableWithin_twoServer_full`,
-  `not_indistinguishableWithin_shamir_succ`, `not_indistinguishableWithin_shamirCube_succ`,
+* Concrete `0`-error scheme instantiations (`indistinguishableWithin_cube`,
+  `indistinguishableWithin_coveringCode`, `indistinguishableWithin_shamir_of_card_le`,
+  `indistinguishableWithin_shamirCube_of_card_le`) paired with sharp lower-bound refutations
+  (`not_indistinguishableWithin_twoServer_full`, `not_indistinguishableWithin_shamir_succ`,
+  `not_indistinguishableWithin_shamirCube_succ`,
   `not_indistinguishableWithin_coalition_of_communication_lt`,
   `not_indistinguishableWithin_linearSummation_of_ncard_lt`;
   [Chor, Goldreich, Kushilevitz and Sudan][ChorGoldreichKushilevitzSudan1998]).
@@ -64,9 +59,6 @@ scheme families, smooth-code reductions, and CGKS lower-bound refutations (Part 
 
 * [B. Chor, O. Goldreich, E. Kushilevitz, M. Sudan, *Private information retrieval*, J. ACM 45(6),
   1998][ChorGoldreichKushilevitzSudan1998].
-* [O. Goldreich, H. Karloff, L. J. Schulman, A. Trevisan, *Lower bounds for linear locally
-  decodable codes and private information retrieval*, Computational Complexity 15(3),
-  2006][GoldreichKarloffSchulmanTrevisan2006].
 -/
 
 public section
@@ -159,36 +151,6 @@ theorem isTPrivate_iff_forall_indistinguishableWithin (P : Scheme ι S R Q A β)
   exact eval_eq_of_forall_decide_advantage_zero _ _ fun qs₀ =>
     h T hT i i' 0 () (queryPredicateDistinguisher fun qs => decide (qs = qs₀)) trivial
 
-/-- **Characterization of statistical server privacy at `i₀`:** `P.IsStatPrivateAt i₀ δ` holds if
-and only if every randomized distinguisher `test : ℕ → Q → Game` has advantage at most `δ`. -/
-theorem isStatPrivateAt_iff_forall_indistinguishableWithin (P : Scheme ι S R Q A β) (i₀ : ι)
-    (δ : ℝ≥0) :
-    P.IsStatPrivateAt i₀ δ ↔
-      ∀ s i, Game.IndistinguishableWithin
-        (fun (adv : ℕ → Q → Game) n => (ProbComp.eval (P.serverQuery s i)).bind (adv n))
-        (fun adv n => (ProbComp.eval (P.serverQuery s i₀)).bind (adv n))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => δ) := by
-  change (∀ s i, CloseTo (ProbComp.eval (P.serverQuery s i))
-    (ProbComp.eval (P.serverQuery s i₀)) (ENNReal.ofReal (δ : ℝ))) ↔ _
-  simp_rw [ENNReal.ofReal_coe_nnreal, Game.closeTo_iff_forall_advantage_bind_le]
-  exact ⟨fun h s i _ _ adv _ => h s i (adv _), fun h s i test => h s i 0 () (fun _ => test) trivial⟩
-
-/-- **GKST smooth-code bridge:** concrete `(fun _ _ _ => True, δ)`-indistinguishability of single-
-server query distributions plus `Recovers P ε` yields the locally smooth code decoder of
-[Goldreich, Karloff, Schulman and Trevisan][GoldreichKarloffSchulmanTrevisan2006] with error
-parameter `ε - |S| * δ / 2`. -/
-theorem isSmoothDecoder_smoothDecoder_of_indistinguishableWithin [Fintype S] [DecidableEq S]
-    [Fintype Q] (P : Scheme ι S R Q A Bool) (i₀ : ι) {ε : ℝ} [DecidableEq Q] (δnn : ℝ≥0)
-    (hpriv : ∀ s i, Game.IndistinguishableWithin
-      (fun (adv : ℕ → Q → Game) n => (ProbComp.eval (P.serverQuery s i)).bind (adv n))
-      (fun adv n => (ProbComp.eval (P.serverQuery s i₀)).bind (adv n))
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => δnn))
-    (hrec : P.Recovers ε) :
-    Code.IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1)
-      (ε - Fintype.card S * (δnn : ℝ) / 2) (smoothDecoder P i₀) :=
-  isSmoothDecoder_smoothDecoder P i₀ δnn.coe_nonneg
-    ((isStatPrivateAt_iff_forall_indistinguishableWithin P i₀ δnn).mpr hpriv) hrec
-
 /-- Coalition query counterpart of `advantage_serverPrivacyGame_predicate_eq_one`: any predicate
 `p` separating the support of `P.coalitionQuery T i₀` (`false`) from `P.coalitionQuery T i₁`
 (`true`) achieves exact advantage `1` via `queryPredicateDistinguisher p`. -/
@@ -229,15 +191,6 @@ end NonInteractiveAndCoalition
 section ConcreteSchemesAndLowerBounds
 
 variable {Resource : Type*}
-
-/-- **Exact `twoServer` single-server concrete privacy (`ε = 0`)** via
-`indistinguishableWithin_serverPrivacyGame_of_isPrivate`. -/
-theorem indistinguishableWithin_twoServer {ι : Type} [Fintype ι] [DecidableEq ι]
-    (s : Bool) (i i' : ι)
-    (Within : ℕ → Resource → (ℕ → (ι → Bool) → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (serverPrivacyGame (twoServer ι) s i)
-      (serverPrivacyGame (twoServer ι) s i') Within (fun _ _ => 0) :=
-  indistinguishableWithin_serverPrivacyGame_of_isPrivate (isPrivate_twoServer (ι := ι)) s i i'
 
 /-- **Exact `cube` single-server concrete privacy (`ε = 0`)** via
 `indistinguishableWithin_serverPrivacyGame_of_isPrivate`. -/

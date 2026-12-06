@@ -19,7 +19,8 @@ Exercises `CslibFrontier.Crypto.Protocols.PIR.Concrete` and
 `CslibFrontier.Crypto.Protocols.PIR.CoalitionConcrete` with explicit halting Turing-machine
 query distinguishers (`WithinViewTime`), single-server privacy vs full-coalition `advantage = 1`
 XOR attacks, Shamir `(t + 1)`-collusion refutations, cube/covering-code privacy and correctness
-checks, GKST smooth-code reduction checks, and CGKS linear-summation query-support refutations.
+checks, `evenTwoServer` reference-index privacy and support bounds, and CGKS lower-bound
+refutations.
 -/
 
 set_option linter.privateModule false
@@ -131,23 +132,6 @@ private theorem cube_and_coveringCode_concrete :
     indistinguishableWithin_coveringCode RadiusOneCover.cubeThree true _ _ _,
     succWithin_correctnessFailureGame_of_isCorrect
       (RadiusOneCover.cubeThree.isCorrect_scheme (ι := Fin 2))⟩
-
-private theorem twoServer_smoothDecoder_concrete :
-    Code.IsSmoothDecoder (smoothCode (twoServer (Fin 3)) (0 : Fin 3)) 2 3
-      ((1 / 2 : ℝ) - 2 * (0 : ℝ) / 2) (smoothDecoder (twoServer (Fin 3)) (0 : Fin 3)) := by
-  have hpriv : ∀ s i, Game.IndistinguishableWithin
-      (fun (adv : ℕ → (Fin 3 → Bool) → Game) n =>
-        (ProbComp.eval ((twoServer (Fin 3)).serverQuery s i)).bind (adv n))
-      (fun adv n => (ProbComp.eval ((twoServer (Fin 3)).serverQuery s (0 : Fin 3))).bind (adv n))
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
-    intro s i _ _ adv _
-    rw [(isPrivate_twoServer (ι := Fin 3)).eval_serverQuery_eq s i 0]
-    exact (Game.advantage_self _).le
-  have hdec :=
-    isSmoothDecoder_smoothDecoder_of_indistinguishableWithin (twoServer (Fin 3)) (0 : Fin 3) 0
-      hpriv isCorrect_twoServer.recovers
-  norm_num [Fintype.card_bool] at hdec ⊢
-  exact hdec
 
 private theorem evenTwoServer_statPrivateAt_and_support :
     Game.IndistinguishableWithin
