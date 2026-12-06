@@ -11220,6 +11220,7 @@ public import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSi
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Layout
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.ExecCtx
+public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 public import CslibFrontier.Logics.Propositional.Semantics
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
