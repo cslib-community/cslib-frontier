@@ -7712,6 +7712,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certific
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical
 public import CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp
+public import CslibFrontier.Algorithms.LinearAlgebra.MinimumOrderCertificate
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Exec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay
 public import CslibFrontier.Computability.Complexity.Problems.Knapsack.Unary
@@ -11752,7 +11753,6 @@ public import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
 public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 public import CslibFrontier.Probability.Product.Resample
-public import CslibFrontier.Algorithms.LinearAlgebra.MinimumOrderCertificate
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.PolyTime
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure.Concrete
