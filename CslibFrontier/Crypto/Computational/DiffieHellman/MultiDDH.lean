@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
@@ -113,7 +113,7 @@ given `(u, v, w)` and exponents `σ, τ : ZMod (F.order d)`, output
 `(v*, w*) = (σ • g + τ • v, σ • u + τ • w)`. -/
 @[expose] def ddhFixedURerandomize (d : F.Desc) (u v w : F.Carrier d)
     (σ τ : ZMod (F.order d)) : F.Carrier d × F.Carrier d :=
-  Cslib.Crypto.ddhFixedURerandomize (F.order d) (F.generator d) u v w σ τ
+  (σ • F.generator d + τ • v, σ • u + τ • w)
 
 /-- Algebraic action of `ddhFixedURerandomize` on multiples of the generator:
 `v* = (σ + τ * β) • g` and `w* = (α * (σ + τ * β) + τ * (γ - α * β)) • g`. -/
@@ -134,8 +134,7 @@ theorem ddhFixedUWordRerandomize_encode (d : F.Desc) (u v w : F.Carrier d) (σ �
     F.ddhFixedUWordRerandomize d (F.encode d u) (F.encode d v) (F.encode d w) σ τ =
       ((F.encode d (F.ddhFixedURerandomize d u v w σ τ).1,
         F.encode d (F.ddhFixedURerandomize d u v w σ τ).2)) := by
-  simp [ddhFixedUWordRerandomize, ddhFixedURerandomize, Cslib.Crypto.ddhFixedURerandomize,
-    F.smul_encode, F.add_encode]
+  simp [ddhFixedUWordRerandomize, ddhFixedURerandomize, F.smul_encode, F.add_encode]
 
 /-- `ddhFixedUWordRerandomize` is computable in polynomial time. -/
 theorem computableInPolyTime_ddhFixedUWordRerandomize :
@@ -237,20 +236,23 @@ theorem ddhFixedURerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)
 index type `ι` ([BonehShoup2023], Section 10.11, Exercise 10.11, p. 426). -/
 @[expose] noncomputable def multiDDHRealTupleLaw (d : F.Desc) (ι : Type*) [Fintype ι]
     [DecidableEq ι] (α : ZMod (F.order d)) : PMF (ι → F.Carrier d × F.Carrier d) :=
-  Cslib.Crypto.finiteMultiDDHRealTupleLaw (F.order d) (F.generator d) ι α
+  (PMF.uniformOfFintype (ι → ZMod (F.order d))).map fun B i =>
+    (B i • F.generator d, (α * B i) • F.generator d)
 
 /-- The Multi-DDH (I) random tuple family `i ↦ (B₀ i • g, B₁ i • g)` for an index type `ι`
 ([BonehShoup2023], Section 10.11, Exercise 10.11, p. 426). -/
 @[expose] noncomputable def multiDDHRandomTupleLaw (d : F.Desc) (ι : Type*) [Fintype ι]
     [DecidableEq ι] : PMF (ι → F.Carrier d × F.Carrier d) :=
-  Cslib.Crypto.finiteMultiDDHRandomTupleLaw (F.order d) (F.generator d) ι
+  (PMF.uniformOfFintype (ι → ZMod (F.order d) × ZMod (F.order d))).map fun B i =>
+    ((B i).1 • F.generator d, (B i).2 • F.generator d)
 
 /-- Multi-DDH (I) rerandomization ([BonehShoup2023], Exercise 10.11, p. 426): given a single
 candidate DDH triple `(u, v, w)`, draw independent `(σ i, τ i) ← ZMod q × ZMod q` for each `i : ι`
 and output `i ↦ ddhFixedURerandomize d u v w (σ i) (τ i)`. -/
 @[expose] noncomputable def multiDDHRerandomizeLaw (d : F.Desc) (ι : Type*) [Fintype ι]
     [DecidableEq ι] (u v w : F.Carrier d) : PMF (ι → F.Carrier d × F.Carrier d) :=
-  Cslib.Crypto.finiteMultiDDHRerandomizeLaw (F.order d) (F.generator d) ι u v w
+  (PMF.uniformOfFintype (ι → ZMod (F.order d) × ZMod (F.order d))).map fun r i =>
+    F.ddhFixedURerandomize d u v w (r i).1 (r i).2
 
 /-- On any real DDH triple `(α • g, β • g, (α * β) • g)`, `multiDDHRerandomizeLaw` produces
 `multiDDHRealTupleLaw d ι α` ([BonehShoup2023], Exercise 10.11). -/
@@ -614,11 +616,11 @@ private theorem multiDDHRerandomizeLaw_fin_succ_map_ofFn (d : F.Desc) (m : ℕ)
       (F.ddhFixedURerandomizeLaw d u v w).bind fun x =>
         (F.multiDDHRerandomizeLaw d (Fin m) u v w).map (fun rest => x :: List.ofFn rest) := by
   unfold ddhFixedURerandomizeLaw
-  rw [multiDDHRerandomizeLaw, Cslib.Crypto.finiteMultiDDHRerandomizeLaw,
-    ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_fin_succ,
-    Probability.PMF.pi_uniformOfFintype, ← PMF.uniformOfFintype_prod]
-  simp [multiDDHRerandomizeLaw, Cslib.Crypto.finiteMultiDDHRerandomizeLaw, ddhFixedURerandomize,
-    PMF.map_bind, PMF.bind_map, PMF.bind_bind, PMF.map_comp, Function.comp_def, List.ofFn_succ]
+  rw [multiDDHRerandomizeLaw, ← Probability.PMF.pi_uniformOfFintype,
+    Probability.PMF.pi_fin_succ, Probability.PMF.pi_uniformOfFintype,
+    ← PMF.uniformOfFintype_prod]
+  simp [multiDDHRerandomizeLaw, PMF.map_bind, PMF.bind_map, PMF.bind_bind, PMF.map_comp,
+    Function.comp_def, List.ofFn_succ]
 
 private theorem multiDDHRerandomizeLaw_fin_map_ofFn (d : F.Desc) (count : ℕ)
     (u v w : F.Carrier d) :
