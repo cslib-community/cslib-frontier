@@ -50,17 +50,19 @@ Three mechanical dead-code checks that read only Lean sources (no Lean installat
      `lemma` with plain (non-guillemet) identifier segments.
    - None of `<M>`'s exported theorem/lemma short names (nor `<M>` itself) appears in uncommented
      code outside the import header (including `s!"... {x}"` interpolations, dot notation `.foo`,
-     and qualified names `Bar.foo`), and the importer does not call whole-environment search
-     tactics (`exact?`, `apply?`, `rw?`, `hint`, `try?`).
+     and qualified names `Bar.foo`), the module is not dynamically probed via `env.contains` by a
+     tactic invoked in the importer (`growth_poly` / `negligible`), and the importer does not use
+     whole-environment search, suggestion, translation (`to_additive` / `to_dual`), or environment
+     inspection constructs (`getEnv`, `env.constants`, `assert_not_exists`, etc.).
    - Every direct `public import` of `<M>` is covered by the transitive non-meta `public import`
      closure of the importer's kept non-meta imports (resolved via a monotone fixed point so
      simultaneous removal is always safe for diamonds and chains).
    - Every namespace declared by `<M>` that appears in an `open`, `export`, or `scoped[...]`
      clause of the importer is already publicly exported by another kept import.
-   - Skips `public import`, `meta import`, `import all`, lines with `-- shake: keep` (also the
-     escape hatch for modules whose unattributed lemmas are probed dynamically via `env.contains`),
-     files with `-- shake: keep-all`, import-only hub files, non-`module` importers, and modules
-     already tracked by check #2 (`TACTIC_IMPORTS`).
+   - Bails out conservatively on files containing nested quotes/comments inside interpolated
+     strings (`s!"{"..."}"`), and skips `public import`, `meta import`, `import all`, lines with
+     `-- shake: keep`, files with `-- shake: keep-all`, import-only hub files, non-`module`
+     importers, and modules already tracked by check #2 (`TACTIC_IMPORTS`).
 
 In the default `--base REF` mode (default `origin/main`), the check compares the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
@@ -89,7 +91,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 from proof_lengths import (  # noqa: E402
+    CHAR_LITERAL,
     COMMAND_PREFIX,
+    COMMENT_SPECIAL,
+    NORMAL_SPECIAL,
+    STRING_SPECIAL,
     masks,
     scope_prefixes,
 )
@@ -724,32 +730,49 @@ _PURE_END_RE = re.compile(rf"end(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z")
 _PURE_THM_HEADER_RE = re.compile(
     r"((?:(?:public|private|protected|nonrec)\s+)*)(theorem|lemma)(?![\w'!?])"
 )
-_PURE_NONLOCAL_MACRO_KW = (
-    r"register_\w+|declare_\w+|to_additive|to_dual|enc_structure|word_enc_structure|"
-    r"enc_inductive|dec_structure|dec_inductive|port_equiv|lrat_proof|ram_eval_simp_set|"
-    r"ram_eval_simp_set_for|tactic_extension|linear_rule|add_aesop_rules|erase_aesop_rules|"
-    r"norm_cast_add_elim|initialize_simps_projections|cbv_simproc|builtin_simproc|"
-    r"builtin_dsimproc|simproc_pattern|grind_annotated|grind_propagator|reset_grind_attrs|"
-    r"irreducible_def|aux_def"
-)
-_PURE_FORBIDDEN_IN_DECL_RE = re.compile(
-    rf"(?<![\w'.!?`«])(?:where|deriving|local|{_PURE_NONLOCAL_MACRO_KW})(?![\w'!?»])"
-    r"|^[ \t]*(?:alias|prefix|postfix|infix|infixl|infixr|notation|notation3|local_notation)\b",
-    re.M,
-)
-_PURE_EXTRA_FORBIDDEN_KW_RE = re.compile(
-    rf"(?<![\w'.!?`«])(?:alias|prefix|postfix|infix|infixl|infixr|notation3|local_notation|"
-    rf"deriving|local|where|constant|{_PURE_NONLOCAL_MACRO_KW})(?![\w'!?»])"
+_PURE_FORBIDDEN_CMD_RE = re.compile(
+    rf"(?<![\w'.!?`«])(?:where|deriving|local|public|private|protected|noncomputable|"
+    rf"unsafe|partial|nonrec|meta|constant|unset_option|sudo|seal|unseal|alias|prefix|"
+    rf"postfix|infix|infixl|infixr|notation|notation3|local_notation|module|prelude|"
+    rf"add_tactic_doc|add_hint_tactic|builtin_\w+|{_SHARED_COMMAND_WORDS})(?![\w'!?»])"
+    rf"|{_INDENTED_HASH_CMD}(?![A-Za-z0-9_])"
 )
 _PUB_NS_SECTION_RE = re.compile(
     rf"(?P<mods>(?:(?:public|noncomputable|meta)\s+)*)section(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z"
+)
+_PUB_NS_SCOPE_START_RE = re.compile(
+    rf"{_EXT_MODIFIERS}(?:section|namespace|mutual|end)(?![\w'!?])"
+)
+_PUB_NS_INLINE_SCOPE_RE = re.compile(
+    r"(?<![\w'.!?`«])(?:section|namespace|mutual|end)(?![\w'!?»])"
 )
 _PUB_NS_DECL_RE = re.compile(
     rf"({_EXT_MODIFIERS})(theorem|lemma|def|abbrev|structure|class|inductive|coinductive|"
     rf"opaque|axiom)(?![\w'!?])"
 )
+_GROWTH_POLY_RE = _tactic_pat("growth_poly")
+# Pure-lemma modules whose unattributed lemmas are probed dynamically via `env.contains` by repo
+# tactics without being named at the call site. Kept when a probing tactic appears in the importer.
+# Consistency against `Automation.lean` and `Negligible.lean` is checked in `test_check_dead_code.py`.
+_DYNAMICALLY_PROBED_MODULES: dict[str, re.Pattern[str]] = {
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength": _GROWTH_POLY_RE,
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts": _GROWTH_POLY_RE,
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops": _tactic_pat(
+        "growth_poly", "negligible"
+    ),
+}
 _ENV_SEARCH_TACTIC_RE = re.compile(
-    r"(?<![A-Za-z0-9_'.`«])(?:exact\?|apply\?|rw\?|hint|try\?)(?![A-Za-z0-9_'!?»])"
+    r"(?<![A-Za-z0-9_'.`«])(?:"
+    r"exact\?|apply\?|rw\?\??|have\?|hint|try\?|"
+    r"library_search|loogle|leansearch|set_library_suggestions|"
+    r"assert_not_exists|assert_not_imported|assert_no_sorry|"
+    r"(?:insert_)?to_(?:additive|dual)(?:_for|_translation|_name_hint|_insert_cast(?:_fun)?)?"
+    r")(?![A-Za-z0-9_'!?»])"
+    r"|(?<![A-Za-z0-9_'`«])(?:"
+    r"getEnv|getConstInfo[A-Za-z0-9_']*|(?:env|Environment)\.(?:constants|contains|find\?)"
+    r")(?![A-Za-z0-9_'!?»])"
+    r"|(?<![A-Za-z0-9_'])\+suggestions(?![A-Za-z0-9_'!?»])"
+    r"|#find(?![A-Za-z0-9_'!?»])"
 )
 _OPEN_OR_EXPORT_RE = re.compile(r"(?<![\w'.!?`«])(?:open|export)(?![\w'!?»])")
 _SCOPED_BRACKET_RE = re.compile(r"(?<![\w'.!?`«])scoped\s*\[([^\]]+)\]")
@@ -758,7 +781,23 @@ _OPEN_STOP_SCAN_RE = re.compile(
     r"|(?P<semi>;)|(?P<assign>:=)|(?P<nl>\n)"
     r"|(?<![\w'.!?`«])(?P<in>in)(?![\w'!?»])"
 )
+# Strictly core-reserved Lean 4 command starters (cannot be bare namespace segments in `open` /
+# `export`; excludes non-reserved names such as `linear_rule`, `register_*`, `alias`, `lemma`, and
+# `scoped`).
+_OPEN_STOP_LINE_RE = re.compile(
+    r"^(?:@\[|#|(?:"
+    r"theorem|def|abbrev|opaque|axiom|instance|structure|class|inductive|coinductive|"
+    r"example|namespace|section|end|mutual|universe|variable|attribute|set_option|"
+    r"include|omit|open|export|syntax|macro|macro_rules|elab|elab_rules|notation|"
+    r"infixl|infixr|initialize|builtin_initialize|deriving|public|private|protected|"
+    r"noncomputable|unsafe|partial|nonrec|local|meta|run_cmd|import"
+    r")(?![\w'!?]))"
+)
+_INTERP_STR_RE = re.compile(r'[\\"{}]')
+_INTERP_EXPR_RE = re.compile(r'["{}«\']|--|/-')
+_CHAR_LIT_PREV_RE = re.compile(r"[\w'!?]")
 _LIB_MOD_PREFIX = "CslibFrontier."
+_ScopeEntry = tuple[str, str | None, bool, bool]
 
 
 @dataclass(frozen=True)
@@ -788,9 +827,111 @@ def _has_balanced_brackets(text: str, start: int, end: int) -> bool:
     return depth == 0
 
 
-def _pop_scope(
-    stack: list[tuple[str, str | None, bool]], name: str | None
-) -> bool:
+def _has_interpolated_quote(text: str) -> bool:
+    """Whether `text` has a quote, comment, or guillemet inside an interpolated string's `{...}`
+    hole (e.g. `s!"{"--"}"` or `s! "{"--"}"`), which can desynchronize `masks(text)`."""
+    if "!" not in text or '"' not in text:
+        return False
+    size = len(text)
+    depth = 0
+    prev_sig = ""
+    i = 0
+    while i < size:
+        if depth:
+            match = COMMENT_SPECIAL.search(text, i)
+            if not match:
+                return False
+            depth += 1 if match[0] == "/-" else -1
+            i = match.end()
+            continue
+        match = NORMAL_SPECIAL.search(text, i)
+        if not match:
+            return False
+        j = match.start()
+        seg = text[i:j].rstrip()
+        if seg:
+            prev_sig = seg[-1]
+        tok = match[0]
+        if tok == "--":
+            end = text.find("\n", j)
+            i = size if end < 0 else end + 1
+        elif tok == "/-":
+            depth = 1
+            i = j + 2
+        elif tok == "'":
+            lit = CHAR_LITERAL.match(text, j)
+            prev_sig = "'"
+            i = lit.end() if lit else j + 1
+        elif tok != '"':
+            close = '"' + tok[1:-1]
+            end = text.find(close, match.end())
+            if end < 0:
+                return False
+            prev_sig = close[-1]
+            i = end + len(close)
+        elif prev_sig == "!":
+            k = j + 1
+            brace = 0
+            while k < size:
+                if brace == 0:
+                    m = _INTERP_STR_RE.search(text, k)
+                    if not m:
+                        return False
+                    ch = m[0]
+                    if ch == "\\":
+                        k = m.start() + 2
+                    elif ch == "{":
+                        brace = 1
+                        k = m.end()
+                    elif ch == '"':
+                        k = m.end()
+                        break
+                    else:
+                        k = m.end()
+                else:
+                    m = _INTERP_EXPR_RE.search(text, k)
+                    if not m:
+                        return False
+                    bt = m[0]
+                    if bt == "{":
+                        brace += 1
+                        k = m.end()
+                    elif bt == "}":
+                        brace -= 1
+                        k = m.end()
+                    elif bt == "'":
+                        lit = CHAR_LITERAL.match(text, m.start())
+                        if lit:
+                            if '"' in lit[0]:
+                                return True
+                            k = lit.end()
+                        else:
+                            k = m.end()
+                    else:
+                        return True
+            else:
+                return False
+            prev_sig = '"'
+            i = k
+        else:
+            k = j + 1
+            while k < size:
+                m = STRING_SPECIAL.search(text, k)
+                if not m:
+                    return False
+                if m[0] == "\\":
+                    k = m.start() + 2
+                else:
+                    k = m.end()
+                    break
+            else:
+                return False
+            prev_sig = '"'
+            i = k
+    return False
+
+
+def _pop_scope(stack: list[_ScopeEntry], name: str | None) -> bool:
     """Pop scope entry/entries matching `end [name]`; return False on mismatch."""
     if name is None:
         if not stack or stack[-1][1] is not None:
@@ -809,11 +950,12 @@ def _pop_scope(
 
 def _iter_header_imports(
     syntax: str,
-) -> tuple[bool, list[tuple[int, int, bool, bool, bool, str]]]:
+) -> tuple[bool, list[tuple[int, int, bool, bool, bool, str]], int]:
     """Parse header import lines from comment/string-masked `syntax`.
 
-    Returns `(is_module, imports)` where each entry is
-    `(start, end, is_pub, is_meta, is_all, mod)`. Returns `(False, [])` on `prelude` files.
+    Returns `(is_module, imports, body_off)` where each entry is
+    `(start, end, is_pub, is_meta, is_all, mod)` and `body_off` is the line-start offset of the
+    first non-header line (or `len(syntax)`). Returns `(False, [], pos)` on `prelude` files.
     """
     saw_module = False
     imports: list[tuple[int, int, bool, bool, bool, str]] = []
@@ -822,18 +964,19 @@ def _iter_header_imports(
     while pos < size:
         nl = syntax.find("\n", pos)
         line_end = size if nl == -1 else nl
+        next_pos = size if nl == -1 else nl + 1
         line = syntax[pos:line_end]
         stripped = line.strip()
         if not stripped:
-            pos = line_end + 1
+            pos = next_pos
             continue
         if stripped == "prelude":
-            return False, []
+            return False, [], pos
         if stripped == "module":
             if saw_module or imports:
                 break
             saw_module = True
-            pos = line_end + 1
+            pos = next_pos
             continue
         match = _HEADER_IMPORT_FULL_RE.match(line)
         if match:
@@ -847,18 +990,24 @@ def _iter_header_imports(
                     match.group("mod"),
                 )
             )
-            pos = line_end + 1
+            pos = next_pos
             continue
         break
-    return saw_module, imports
+    return saw_module, imports, pos
 
 
-def _parse_header_pub_imports(text: str) -> tuple[str, ...]:
-    """Fast header-only extraction of non-meta, non-`all` `public import`s from a `module` file."""
-    saw_module = False
-    pub_imports: list[str] = []
+def _mask_header_prefix(text: str) -> str | None:
+    """Mask leading comments through the first non-header line, or return `None` to fall back to
+    `masks(text)` on quotes, unclosed comments, or multiline comments opened after tokens."""
     depth = 0
-    for line in text.splitlines():
+    out_lines: list[str] = []
+    pos = 0
+    size = len(text)
+    while pos < size:
+        nl = text.find("\n", pos)
+        line_end = size if nl == -1 else nl
+        line = text[pos:line_end]
+        pos = size if nl == -1 else nl + 1
         i = 0
         n = len(line)
         buf: list[str] = []
@@ -885,107 +1034,167 @@ def _parse_header_pub_imports(text: str) -> tuple[str, ...]:
                 depth += 1
                 buf.append(" ")
                 i += 2
+            elif line[i] == '"' or (
+                line[i] == "'" and (i == 0 or not _CHAR_LIT_PREV_RE.match(line[i - 1]))
+            ):
+                return None
             else:
                 buf.append(line[i])
                 i += 1
+        masked_line = "".join(buf)
+        stripped = masked_line.strip()
         if depth:
+            if stripped:
+                return None
+            out_lines.append("")
             continue
-        stripped = "".join(buf).strip()
+        out_lines.append(masked_line)
         if not stripped:
             continue
-        if stripped == "prelude":
-            return ()
-        if stripped == "module":
-            if saw_module or pub_imports:
-                break
-            saw_module = True
-            continue
-        match = _HEADER_IMPORT_FULL_RE.match(stripped)
-        if match:
-            if match.group("pub") and not match.group("meta") and not match.group("all"):
-                pub_imports.append(match.group("mod"))
+        if stripped in ("prelude", "module") or _HEADER_IMPORT_FULL_RE.match(masked_line):
             continue
         break
-    if not saw_module or depth:
+    return None if depth else "\n".join(out_lines)
+
+
+def _extract_header_pub_imports(text: str) -> tuple[str, ...]:
+    """Deduplicated non-meta, non-`all` `public import`s parsed via `_iter_header_imports`."""
+    prefix = _mask_header_prefix(text)
+    if prefix is None:
+        if _has_interpolated_quote(text):
+            return ()
+        try:
+            _, prefix = masks(text)
+        except ValueError:
+            return ()
+    is_mod, header_imports, _ = _iter_header_imports(prefix)
+    if not is_mod:
         return ()
-    return tuple(dict.fromkeys(pub_imports))
+    return tuple(
+        dict.fromkeys(
+            mod
+            for _, _, is_pub, is_meta, is_all, mod in header_imports
+            if is_pub and not is_meta and not is_all
+        )
+    )
 
 
-def _full_name_in_stack(stack: list[tuple[str, str | None, bool]], name: str) -> str:
+def _full_name_in_stack(stack: list[_ScopeEntry], name: str) -> str:
     if name.startswith("_root_."):
         return name.removeprefix("_root_.")
     ns_parts = [item[1] for item in stack if item[0] == "ns" and item[1] is not None]
     return ".".join((*ns_parts, name)) if ns_parts else name
 
 
+def _advance_ns_depth(syntax: str, start: int, end: int, depth: int) -> tuple[int, bool]:
+    """Advance bracket `depth` across `syntax[start:end]`; report negative depth or any depth-0
+    inline/indented scope keyword (`section`/`namespace`/`mutual`/`end`)."""
+    seg_start = start
+    for tok in _DEPTH_OR_NL.finditer(syntax, start, end):
+        ch = tok.group(0)
+        tpos = tok.start()
+        if depth == 0 and tpos > seg_start and _PUB_NS_INLINE_SCOPE_RE.search(syntax, seg_start, tpos):
+            return depth, True
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in _CLOSING_DELIMS:
+            depth -= 1
+            if depth < 0:
+                return depth, True
+        seg_start = tpos + 1
+    if depth == 0 and end > seg_start and _PUB_NS_INLINE_SCOPE_RE.search(syntax, seg_start, end):
+        return depth, True
+    return depth, False
+
+
 def _extract_public_namespaces(syntax: str) -> frozenset[str]:
     """Under-approximate namespaces guaranteed to be publicly registered by a `module` file.
 
-    Only records namespace prefixes of non-`private` top-level declarations marked `public` or
-    inside a non-`meta` `public section` (plus the type's own namespace for `structure`, `class`,
-    `inductive`, and `coinductive`). Stops conservatively on any scope mismatch.
+    Only records namespace prefixes of non-`private`, non-`meta` top-level declarations at bracket
+    depth 0 marked `public` or inside a non-`meta` `public section` (plus the type's own namespace
+    for `structure`, `class`, `inductive`, and `coinductive`). Stops conservatively on unbalanced
+    brackets, scope mismatches, or inline/indented scope commands.
     """
-    is_mod, _ = _iter_header_imports(syntax)
+    is_mod, _, body_off = _iter_header_imports(syntax)
     if not is_mod:
         return frozenset()
-    starts = ext_command_starts(syntax)
+    starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
     if not starts:
         return frozenset()
+    depth, drift = _advance_ns_depth(syntax, body_off, starts[0], 0)
+    if drift:
+        return frozenset()
     bounds = starts + [len(syntax)]
-    stack: list[tuple[str, str | None, bool]] = []
+    stack: list[_ScopeEntry] = []
     pub_ns: set[str] = set()
     for start, end in zip(starts, bounds[1:]):
+        if depth != 0:
+            depth, drift = _advance_ns_depth(syntax, start, end, depth)
+            if drift:
+                break
+            continue
         cmd = syntax[start:end].rstrip()
         pos = _skip_space(cmd, 0)
         while cmd.startswith("@[", pos):
             pos = _skip_space(cmd, _skip_brackets(cmd, pos + 1))
+        if pos and not _has_balanced_brackets(cmd, 0, pos):
+            break
         rest = cmd[pos:]
         in_public = stack[-1][2] if stack else False
+        in_meta = stack[-1][3] if stack else False
         sec_m = _PUB_NS_SECTION_RE.match(rest)
         if sec_m:
             mods = set(sec_m.group("mods").split())
-            sec_pub = False if "meta" in mods else (True if "public" in mods else in_public)
+            sec_meta = in_meta or "meta" in mods
+            sec_pub = False if sec_meta else (True if "public" in mods else in_public)
             sec_name = sec_m.group("name")
             if sec_name is None:
-                stack.append(("sec", None, sec_pub))
+                stack.append(("sec", None, sec_pub, sec_meta))
             else:
                 for part in sec_name.split("."):
-                    stack.append(("sec", part, sec_pub))
+                    stack.append(("sec", part, sec_pub, sec_meta))
             continue
         ns_m = _PURE_NAMESPACE_RE.match(rest)
         if ns_m:
             for part in ns_m.group("name").split("."):
-                stack.append(("ns", part, in_public))
+                stack.append(("ns", part, in_public, in_meta))
             continue
         if rest == "mutual" or rest.startswith(("mutual ", "mutual\n", "mutual\t")):
-            stack.append(("mut", None, in_public))
+            stack.append(("mut", None, in_public, in_meta))
+            depth, drift = _advance_ns_depth(syntax, start + pos + len("mutual"), end, 0)
+            if drift:
+                break
             continue
         end_m = _PURE_END_RE.match(rest)
         if end_m:
             if not _pop_scope(stack, end_m.group("name")):
                 break
             continue
+        if _PUB_NS_SCOPE_START_RE.match(rest):
+            break
         decl_m = _PUB_NS_DECL_RE.match(rest)
-        if not decl_m:
-            continue
-        mods = set(decl_m.group(1).split())
-        if "private" in mods or "meta" in mods or "local" in mods:
-            continue
-        if not (in_public or "public" in mods):
-            continue
-        kw = decl_m.group(2)
-        name_pos = _skip_space(rest, decl_m.end())
-        name_m = _NAME_RE.match(rest, name_pos)
-        if not name_m:
-            continue
-        name = name_m.group(0)
-        if "«" in name:
-            continue
-        full = _full_name_in_stack(stack, name)
-        if "." in full:
-            pub_ns |= _ns_prefixes(full.rsplit(".", 1)[0])
-        if kw in ("structure", "class", "inductive", "coinductive") and full != "_":
-            pub_ns |= _ns_prefixes(full)
+        if decl_m and not in_meta:
+            mods = set(decl_m.group(1).split())
+            if (
+                "private" not in mods
+                and "meta" not in mods
+                and "local" not in mods
+                and (in_public or "public" in mods)
+            ):
+                kw = decl_m.group(2)
+                name_pos = _skip_space(rest, decl_m.end())
+                name_m = _NAME_RE.match(rest, name_pos)
+                if name_m:
+                    name = name_m.group(0)
+                    if "«" not in name and "_" not in name.split("."):
+                        full = _full_name_in_stack(stack, name)
+                        if "." in full:
+                            pub_ns |= _ns_prefixes(full.rsplit(".", 1)[0])
+                        if kw in ("structure", "class", "inductive", "coinductive"):
+                            pub_ns |= _ns_prefixes(full)
+        depth, drift = _advance_ns_depth(syntax, start + pos, end, 0)
+        if drift:
+            break
     return frozenset(pub_ns)
 
 
@@ -1005,7 +1214,7 @@ def classify_pure_lemma_module(
     syntax: str | None = None,
 ) -> PureLemmaInfo | None:
     """Classify `text` as a strictly pure-lemma, zero-attribute `module`, or return `None`."""
-    if "theorem" not in text and "lemma" not in text:
+    if ("theorem" not in text and "lemma" not in text) or _has_interpolated_quote(text):
         return None
     if code is None or syntax is None:
         try:
@@ -1014,17 +1223,23 @@ def classify_pure_lemma_module(
             return None
     if "@[" in syntax:
         return None
-    starts = ext_command_starts(syntax)
-    if not starts or syntax[: starts[0]].strip():
+    is_mod, header_imports, body_off = _iter_header_imports(syntax)
+    if not is_mod:
+        return None
+    pub_imports: list[str] = []
+    for _start, _end, is_pub, is_meta, is_all, mod in header_imports:
+        if is_pub and (is_meta or is_all):
+            return None
+        if is_pub:
+            pub_imports.append(mod)
+    starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
+    if not starts or syntax[body_off : starts[0]].strip():
         return None
     bounds = starts + [len(syntax)]
-    seen_module = False
-    seen_body = False
     has_public = False
-    pub_imports: list[str] = []
     short_names: list[str] = []
     namespaces: set[str] = set()
-    stack: list[tuple[str, str | None, bool]] = []
+    stack: list[_ScopeEntry] = []
 
     for start, end in zip(starts, bounds[1:]):
         cmd = syntax[start:end].rstrip()
@@ -1054,32 +1269,12 @@ def classify_pure_lemma_module(
             prefix_seg = cmd[pos + head_len : in_end]
             if (
                 _has_intervening_command(syntax, start + pos + head_len, start + in_end, code=code)
-                or _PURE_EXTRA_FORBIDDEN_KW_RE.search(prefix_seg)
+                or _PURE_FORBIDDEN_CMD_RE.search(prefix_seg)
                 or _has_open_scoped_violation(cmd[pos:in_end])
             ):
                 return None
             pos = _skip_space(cmd, in_end)
         rest = cmd[pos:]
-        if rest == "module":
-            if pos != 0 or seen_module or seen_body:
-                return None
-            seen_module = True
-            continue
-        if not seen_module:
-            return None
-        imp_m = _HEADER_IMPORT_FULL_RE.match(rest)
-        if imp_m:
-            if pos != 0 or seen_body:
-                return None
-            is_pub = bool(imp_m.group("pub"))
-            is_meta = bool(imp_m.group("meta"))
-            is_all = bool(imp_m.group("all"))
-            if is_pub and (is_meta or is_all):
-                return None
-            if is_pub:
-                pub_imports.append(imp_m.group("mod"))
-            continue
-        seen_body = True
         in_public = stack[-1][2] if stack else False
         sec_m = _PURE_SECTION_RE.match(rest)
         if sec_m:
@@ -1088,17 +1283,17 @@ def classify_pure_lemma_module(
             sec_pub = True if sec_m.group("pub") else in_public
             sec_name = sec_m.group("name")
             if sec_name is None:
-                stack.append(("sec", None, sec_pub))
+                stack.append(("sec", None, sec_pub, False))
             else:
                 for part in sec_name.split("."):
-                    stack.append(("sec", part, sec_pub))
+                    stack.append(("sec", part, sec_pub, False))
             continue
         ns_m = _PURE_NAMESPACE_RE.match(rest)
         if ns_m:
             if pos != 0:
                 return None
             for part in ns_m.group("name").split("."):
-                stack.append(("ns", part, in_public))
+                stack.append(("ns", part, in_public, False))
             ns_parts = [item[1] for item in stack if item[0] == "ns" and item[1] is not None]
             if ns_parts:
                 namespaces |= _ns_prefixes(".".join(ns_parts))
@@ -1113,7 +1308,7 @@ def classify_pure_lemma_module(
             tail = rest[head_len:]
             if (
                 _has_intervening_command(syntax, start + pos + head_len, cmd_end, code=code)
-                or _PURE_EXTRA_FORBIDDEN_KW_RE.search(tail)
+                or _PURE_FORBIDDEN_CMD_RE.search(tail)
                 or _has_open_scoped_violation(rest)
             ):
                 return None
@@ -1137,14 +1332,14 @@ def classify_pure_lemma_module(
             short_names.append(name.rsplit(".", 1)[-1])
             if in_public or "public" in mods:
                 has_public = True
-        body_tail = rest[thm_m.end() :]
+        body_tail = rest[name_m.end() :]
         if (
-            _has_intervening_command(syntax, start + pos + thm_m.end(), cmd_end, code=code)
-            or _PURE_FORBIDDEN_IN_DECL_RE.search(body_tail)
+            _has_intervening_command(syntax, start + pos + name_m.end(), cmd_end, code=code)
+            or _PURE_FORBIDDEN_CMD_RE.search(body_tail)
             or _has_open_scoped_violation(body_tail)
         ):
             return None
-    if not seen_module or not has_public or not short_names:
+    if not has_public or not short_names:
         return None
     return PureLemmaInfo(
         short_names=tuple(dict.fromkeys(short_names)),
@@ -1209,7 +1404,17 @@ class ModuleIndex:
         """Return a view reading changed/added/deleted `CslibFrontier` files from git commit `ref`
         while reusing per-file caches for untouched files (with an independent closure cache)."""
         override: set[str] | None = set()
-        diff = ccf.git(self.root, "diff", "--name-only", "-z", ref, "--", "CslibFrontier")
+        diff = ccf.git(
+            self.root,
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            ref,
+            "--",
+            "CslibFrontier",
+        )
         if diff.returncode != 0:
             override = None
         else:
@@ -1258,7 +1463,7 @@ class ModuleIndex:
 
     def pub_imports(self, mod: str) -> tuple[str, ...]:
         return self._lookup(  # type: ignore[return-value]
-            mod, self._pub_cache, "pub_imports", (), _parse_header_pub_imports
+            mod, self._pub_cache, "pub_imports", (), _extract_header_pub_imports
         )
 
     def pure_lemma_info(self, mod: str) -> PureLemmaInfo | None:
@@ -1288,6 +1493,8 @@ class ModuleIndex:
 
     @staticmethod
     def _parse_pub_ns(text: str) -> frozenset[str]:
+        if _has_interpolated_quote(text):
+            return frozenset()
         try:
             _, syn = masks(text)
         except ValueError:
@@ -1336,7 +1543,9 @@ def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
                 stripped = line.lstrip(" \t")
                 if not stripped:
                     continue
-                if line[0] not in " \t" or _INDENTED_COMMAND_START.match(stripped):
+                if (om.group(0) == "open" and line[0] not in " \t") or _OPEN_STOP_LINE_RE.match(
+                    stripped
+                ):
                     end = tok.start()
                     break
         tokens.update(_IDENT_TOKEN_RE.findall(body_syntax[start:end]))
@@ -1344,13 +1553,12 @@ def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
 
 
 def _is_pure_import_covered(
-    mod: str,
     info: PureLemmaInfo,
     base_mods: set[str],
     index: ModuleIndex,
     open_tokens: frozenset[str] | None,
 ) -> bool:
-    """Whether `mod`'s direct `public import`s and any opened namespaces are covered by `base_mods`."""
+    """Whether `info`'s direct `public import`s and any opened namespaces are covered by `base_mods`."""
     needed_ns = (
         {ns for ns in info.namespaces if ns.rsplit(".", 1)[-1] in open_tokens}
         if info.namespaces and open_tokens
@@ -1365,9 +1573,8 @@ def _is_pure_import_covered(
         return False
     if needed_ns:
         # Check direct public imports first: they usually expose the same namespace immediately.
-        direct = [m for m in info.pub_imports if m in covered_mods]
-        rest = [m for m in covered_mods if m not in info.pub_imports]
-        for cmod in (*direct, *rest):
+        direct_set = set(info.pub_imports)
+        for cmod in (*info.pub_imports, *(m for m in covered_mods if m not in direct_set)):
             needed_ns -= index.public_namespaces(cmod)
             if not needed_ns:
                 return True
@@ -1385,7 +1592,7 @@ def unused_pure_lemma_imports(
     exclude_mods: set[str] | frozenset[str] = frozenset(),
 ) -> list[Finding]:
     """Return unused plain private `import CslibFrontier.<M>` lines for pure-lemma leaf modules."""
-    if _LIB_MOD_PREFIX not in text or _SHAKE_KEEP_ALL_RE.search(text):
+    if _LIB_MOD_PREFIX not in text or _SHAKE_KEEP_ALL_RE.search(text) or _has_interpolated_quote(text):
         return []
     if code is None or syntax is None:
         try:
@@ -1394,7 +1601,7 @@ def unused_pure_lemma_imports(
             return []
     if _is_import_only_hub(syntax):
         return []
-    is_mod, header_imports = _iter_header_imports(syntax)
+    is_mod, header_imports, _ = _iter_header_imports(syntax)
     if not is_mod or not header_imports:
         return []
 
@@ -1442,9 +1649,20 @@ def unused_pure_lemma_imports(
     if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
         return []
 
+    has_growth_poly: bool | None = None
     remaining: set[str] = set()
     for mod in sorted(cand_offsets):
         info = cand_info[mod]
+        probe_pat = _DYNAMICALLY_PROBED_MODULES.get(mod)
+        if probe_pat is not None and probe_pat.search(body_syntax):
+            kept_fixed.add(mod)
+            continue
+        if any(n.endswith("_apply") for n in info.short_names):
+            if has_growth_poly is None:
+                has_growth_poly = _GROWTH_POLY_RE.search(body_syntax) is not None
+            if has_growth_poly:
+                kept_fixed.add(mod)
+                continue
         if module_index.ref_pattern(mod, info).search(body_code):
             kept_fixed.add(mod)
         else:
@@ -1465,14 +1683,14 @@ def unused_pure_lemma_imports(
         changed = False
         for mod in sorted(remaining):
             others = (kept | remaining) if mod in kept else (kept | remaining) - {mod}
-            if not _is_pure_import_covered(mod, cand_info[mod], others, module_index, open_tokens):
+            if not _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
                 remaining.remove(mod)
                 kept.add(mod)
                 changed = True
 
     findings: list[Finding] = []
     for mod in sorted(remaining, key=lambda m: (cand_offsets[m], m)):
-        if not _is_pure_import_covered(mod, cand_info[mod], kept, module_index, open_tokens):
+        if not _is_pure_import_covered(cand_info[mod], kept, module_index, open_tokens):
             continue
         line = text.count("\n", 0, cand_offsets[mod]) + 1
         findings.append(
@@ -1492,13 +1710,16 @@ def unused_pure_lemma_imports(
 
 
 def _extract_import_all_targets(text: str) -> set[str]:
-    """Return module names imported via uncommented `import all` in `text`."""
-    if "import all" not in text:
+    """Return module names imported via uncommented `import all` (including multiline `import\\nall`)."""
+    if "import" not in text or "all" not in text:
         return set()
-    try:
-        _, syntax = masks(text)
-    except ValueError:
+    if _has_interpolated_quote(text):
         syntax = text
+    else:
+        try:
+            _, syntax = masks(text)
+        except ValueError:
+            syntax = text
     return {m.group(1) for m in _IMPORT_ALL_RE.finditer(syntax)}
 
 
@@ -1524,7 +1745,8 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
             "-I",
             "-z",
             "-E",
-            r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+",
+            r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import"
+            r"([[:space:]]+all([[:space:]]|$)|[[:space:]]*($|--|/-))",
             "--",
             *[f"{top}/*.lean" for top in existing_roots],
         )
@@ -1559,7 +1781,7 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "import all" in text:
+        if "import" in text and "all" in text:
             targets |= _extract_import_all_targets(text)
     if candidates is not None:
         return targets & candidates
@@ -1632,8 +1854,8 @@ _WORKER_INDEX: ModuleIndex | None = None
 def _index_lib_worker(args: tuple[str, str]) -> tuple[str, tuple[str, ...], PureLemmaInfo | None]:
     abs_path, rel = args
     text = Path(abs_path).read_text(encoding="utf-8", errors="replace")
-    pub = _parse_header_pub_imports(text)
     info = classify_pure_lemma_module(text)
+    pub = info.pub_imports if info is not None else _extract_header_pub_imports(text)
     return _module_name(rel), pub, info
 
 
