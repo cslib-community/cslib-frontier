@@ -144,9 +144,7 @@ theorem succProbability_forgeGame_tompaWollForger (params : Shamir.Params F Part
         secret + delta := by
       rw [← reconstruct_tompaWollForge_share params r.secretCoeffs secret delta hs c]
       refine congrArg _ (funext fun i => ?_)
-      by_cases hi : i = c
-      · simp [submitForgedShares, hi, authShare]
-      · simp [submitForgedShares, hi, authShare]
+      by_cases hi : i = c <;> simp [submitForgedShares, hi, authShare]
     unfold authReconstruct
     split_ifs with h <;> simp [hv, hdelta, h]
   rw [hgame, Game.succProbability, key]
@@ -174,14 +172,14 @@ theorem succProbability_forgeGame_reshareForger (params : Shamir.Params F Party)
 
 end Fixed
 
-variable {Resource : Type*} {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-  [∀ κ, DecidableEq (F κ)] {Party : Type} [Fintype Party] [DecidableEq Party]
+variable {Resource : Type*} {F Party : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+  [∀ κ, DecidableEq (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
 
 /-- **Cheating detection, concretely.** For a coalition `T κ` of at most `threshold` parties and
 an authorized reconstructing coalition `S κ`, every randomized forger wins `forgeGame` with
 probability at most `1 / |F| ^ m`, for every class of forgers. -/
-theorem forgeGame_succWithin (params : ∀ κ, Shamir.Params (F κ) Party) (m : ℕ → ℕ)
-    (T S : ℕ → Finset Party) (hT : ∀ κ, (T κ).card ≤ (params κ).threshold)
+theorem forgeGame_succWithin (params : ∀ κ, Shamir.Params (F κ) (Party κ)) (m : ℕ → ℕ)
+    (T S : ∀ κ, Finset (Party κ)) (hT : ∀ κ, (T κ).card ≤ (params κ).threshold)
     (hS : ∀ κ, Shamir.authorized (params κ) (S κ)) (secret : ∀ κ, F κ)
     (Within : ℕ → Resource →
       (∀ κ, (T κ → AuthShare (F κ) (m κ)) → ProbComp (T κ → AuthShare (F κ) (m κ))) → Prop) :

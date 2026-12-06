@@ -161,39 +161,62 @@ private theorem DealProof.map_acceptedBy_apply_true_le [Fintype C] [Nonempty C] 
 `s`, the dealer that guesses the challenge wins `dealSoundnessGame` with probability exactly
 `1 / |C|`. -/
 theorem succProbability_dealSoundnessGame_guessingDealer [Fintype C] [Nonempty C]
-    (ι : C ↪ ZMod q) (hg : setup.g ≠ 0) (pk : Party → G) {s : Finset Party}
+    (ι : C ↪ ZMod q) (pk : Party → G) {s : Finset Party}
     (hs : Shamir.authorized setup.shamir s) (d : Dealing setup) (hd : ¬ d.ValidOn pk s) (c₀ : C) :
     Game.succProbability (dealSoundnessGame ι pk s (pure (guessingDealer ι d c₀))) =
       (Fintype.card C : ℝ≥0)⁻¹ := by
   classical
+  have hiff : ∀ c, (guessingDealer ι d c₀).AcceptedBy ι pk s c ↔ c = c₀ := by
+    intro c
+    constructor
+    · intro hc
+      by_contra hne
+      have hacc : ∀ i ∈ s,
+          0 = -(ι c₀ • evalCommit setup d.commit i) + ι c • evalCommit setup d.commit i ∧
+            0 = -(ι c₀ • d.encShare i) + ι c • d.encShare i := fun i hi => by
+        simpa [dealCheck, dleqCheck, dealStatement, guessingDealer] using hc i hi
+      let setup₀ : Setup q Party G := ⟨setup.shamir, 0, setup.h⟩
+      let d₀ : Dealing setup₀ := ⟨d.commit, d.encShare⟩
+      have hev : ∀ i, evalCommit ⟨setup.shamir, 0, setup.h⟩ d.commit i =
+          evalCommit setup d.commit i := fun _ => rfl
+      have hfork : ∀ i : s,
+          DleqFork.AcceptsOn ι setup₀.g (dealStatement setup₀ pk d₀ i.val)
+            ⟨(guessingDealer ι d c₀).commit i.val, c, 0, c₀, 0, hne⟩ := fun i =>
+        ⟨by simpa [dealStatement, guessingDealer, setup₀, d₀, hev, chaumPedersen_accepts_iff]
+            using hacc i.val i.property,
+          by simp [dealStatement, guessingDealer, setup₀, d₀, hev, chaumPedersen_accepts_iff]⟩
+      obtain ⟨a, ha, -⟩ := extract_poly_of_dleq ι setup₀ pk d₀ hs _ hfork
+      refine hd ⟨0, fun j => by simpa [setup₀, d₀] using ha j, fun i hi => ?_⟩
+      have hsub : (ι c - ι c₀) • d.encShare i = 0 := by
+        rw [sub_smul, sub_eq_neg_add]
+        exact (hacc i hi).2.symm
+      have henc : d.encShare i = 0 :=
+        (smul_eq_zero.mp hsub).resolve_left (sub_ne_zero.mpr (ι.injective.ne hne))
+      simp [henc, evalPoly]
+    · rintro rfl i _
+      simp [dealCheck, dleqCheck, dealStatement, guessingDealer]
   have hgame : dealSoundnessGame ι pk s (pure (guessingDealer ι d c₀)) =
-      (PMF.uniformOfFintype C).map fun c =>
-        decide ((guessingDealer ι d c₀).AcceptedBy ι pk s c) := by
+      (PMF.uniformOfFintype C).map fun c => decide (c = c₀) := by
     simp only [dealSoundnessGame, ProbComp.eval_pure, PMF.pure_bind]
     refine congrArg (fun f => (PMF.uniformOfFintype C).map f) (funext fun c => ?_)
-    exact decide_eq_decide.mpr ⟨fun h => h.1, fun h => ⟨h, hd⟩⟩
-  have hc₀ : (guessingDealer ι d c₀).AcceptedBy ι pk s c₀ := fun i _ => by
-    simp [dealCheck, dleqCheck, dealStatement, guessingDealer]
-  have hle := DealProof.map_acceptedBy_apply_true_le ι hg pk hs (guessingDealer ι d c₀) hd
-  have hge : (Fintype.card C : ℝ≥0∞)⁻¹ ≤ ((PMF.uniformOfFintype C).map fun c =>
-      decide ((guessingDealer ι d c₀).AcceptedBy ι pk s c)) true := by
-    rw [← PMF.uniformOfFintype_bind_decide_eq_apply_true c₀]
-    exact PMF.map_true_mono _ fun c _ hc => decide_eq_true (of_decide_eq_true hc ▸ hc₀)
-  rw [hgame, Game.succProbability, le_antisymm hle hge]
+    exact decide_eq_decide.mpr ⟨fun h => (hiff c).mp h.1, fun h => ⟨(hiff c).mpr h, hd⟩⟩
+  rw [hgame, Game.succProbability, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply]
   simp
 
 end Fixed
 
-variable {Resource : Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime] {Party : Type} [Fintype Party]
-  {G C : ℕ → Type} [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
-  [∀ κ, DecidableEq (G κ)] [∀ κ, Fintype (C κ)] [∀ κ, Nonempty (C κ)]
+variable {Resource : Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
+  {Party G C : ℕ → Type} [∀ κ, Fintype (Party κ)] [∀ κ, AddCommGroup (G κ)]
+  [∀ κ, Module (ZMod (q κ)) (G κ)] [∀ κ, DecidableEq (G κ)] [∀ κ, Fintype (C κ)]
+  [∀ κ, Nonempty (C κ)]
 
 /-- **Soundness of the distribution check, concretely.** When `g ≠ 0` and the set `s κ` is
 authorized, every dealer wins `dealSoundnessGame` with probability at most `1 / |C|`, for every
 class of dealers: a dealing accepted by `s κ` is valid on `s κ` except with that probability. -/
 theorem dealSoundnessGame_succWithin (ι : ∀ κ, C κ ↪ ZMod (q κ))
-    (setup : ∀ κ, Setup (q κ) Party (G κ)) (hg : ∀ κ, (setup κ).g ≠ 0) (pk : ∀ κ, Party → G κ)
-    (s : ℕ → Finset Party) (hs : ∀ κ, Shamir.authorized (setup κ).shamir (s κ))
+    (setup : ∀ κ, Setup (q κ) (Party κ) (G κ)) (hg : ∀ κ, (setup κ).g ≠ 0)
+    (pk : ∀ κ, Party κ → G κ) (s : ∀ κ, Finset (Party κ))
+    (hs : ∀ κ, Shamir.authorized (setup κ).shamir (s κ))
     (Within : ℕ → Resource → (∀ κ, ProbComp (DealProof (setup κ) (C κ))) → Prop) :
     Game.SuccWithin (fun A κ => dealSoundnessGame (ι κ) (pk κ) (s κ) (A κ)) Within
       (fun κ _ => (Fintype.card (C κ) : ℝ≥0)⁻¹) := fun κ _ A _ => by

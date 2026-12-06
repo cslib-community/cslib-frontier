@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll.Concrete
-public import Mathlib.NumberTheory.LucasLehmer
+import Mathlib.NumberTheory.LucasLehmer
 
 /-!
 # Tests of concrete cheating detection and of the PVSS distribution check
@@ -103,8 +103,8 @@ theorem badDealing_not_validOn (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
 theorem forge_bound (p : ℕ) [Fact p.Prime] (hp : 5 < p) (m : ℕ) :
     Game.SuccWithin (forgeFamily p hp m {0, 1}) (fun _ (_ : Unit) _ => True)
       (fun _ _ => ((p : ℝ≥0) ^ m)⁻¹) :=
-  (forgeGame_succWithin (F := fun _ => ZMod p) (fun _ => params p hp) (fun _ => m)
-    (fun _ => {0, 1}) (fun _ => {0, 1, 2})
+  (forgeGame_succWithin (F := fun _ => ZMod p) (Party := fun _ => Fin 5) (fun _ => params p hp)
+    (fun _ => m) (fun _ => {0, 1}) (fun _ => {0, 1, 2})
     (fun _ => show ({0, 1} : Finset (Fin 5)).card ≤ 2 by decide) (fun _ => authorized_three p hp)
     (fun _ => 0) _).mono fun _ _ => by simp [ZMod.card]
 
@@ -134,8 +134,9 @@ theorem forge_authorized_refuted (p : ℕ) [Fact p.Prime] (hp : 5 < p) (m : ℕ)
 /-- Every dealer wins with probability at most `1 / p`. -/
 theorem deal_sound (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
     Game.SuccWithin (dealFamily p hp) (fun _ (_ : Unit) _ => True) (fun _ _ => (p : ℝ≥0)⁻¹) :=
-  (PVSS.dealSoundnessGame_succWithin (q := fun _ => p) (G := fun _ => ZMod p)
-    (C := fun _ => ZMod p) (fun _ => Function.Embedding.refl (ZMod p)) (fun _ => setup p hp)
+  (PVSS.dealSoundnessGame_succWithin (q := fun _ => p) (Party := fun _ => Fin 5)
+    (G := fun _ => ZMod p) (C := fun _ => ZMod p)
+    (fun _ => Function.Embedding.refl (ZMod p)) (fun _ => setup p hp)
     (fun _ => one_ne_zero) (fun _ _ => 1) (fun _ => {0, 1, 2}) (fun _ => authorized_three p hp)
     _).mono fun _ _ => by simp [ZMod.card]
 
@@ -145,7 +146,7 @@ theorem deal_tight (p : ℕ) [Fact p.Prime] (hp : 5 < p) {ε : ℝ≥0} (hε : �
     ¬ Game.SuccWithin (dealFamily p hp) (fun _ (_ : Unit) _ => True) (fun _ _ => ε) :=
   fun H => by
     have hadv := PVSS.succProbability_dealSoundnessGame_guessingDealer
-      (Function.Embedding.refl (ZMod p)) (setup := setup p hp) one_ne_zero (fun _ => 1)
+      (Function.Embedding.refl (ZMod p)) (setup := setup p hp) (fun _ => 1)
       (authorized_three p hp) (badDealing p hp) (badDealing_not_validOn p hp) 0
     rw [ZMod.card] at hadv
     exact not_le.mpr hε (hadv.ge.trans (H 0 () (fun _ => pure (PVSS.guessingDealer
@@ -207,5 +208,22 @@ example :
     ¬ Game.SuccWithin (dealFamily (2 ^ 127 - 1) (by norm_num)) (fun _ (_ : Unit) _ => True)
       (fun _ _ => 0) :=
   deal_tight _ _ (by norm_num)
+
+/-- Boundary witness: `PVSS.succProbability_dealSoundnessGame_guessingDealer` holds at
+`setup.g = 0` as well (unlike `dealSoundnessGame_succWithin`). -/
+example :
+    let setup₀ : PVSS.Setup 7 (Fin 5) (ZMod 7) := { setup 7 (by decide) with g := 0 }
+    let d₀ : PVSS.Dealing setup₀ := ⟨fun _ => 1, fun _ => 0⟩
+    Game.succProbability (PVSS.dealSoundnessGame (Function.Embedding.refl (ZMod 7))
+      (fun _ => 1) {0, 1, 2} (pure (PVSS.guessingDealer (Function.Embedding.refl (ZMod 7))
+        d₀ 0))) = (7 : ℝ≥0)⁻¹ := by
+  dsimp only
+  have hd : ¬ (⟨fun _ => 1, fun _ => 0⟩ :
+      PVSS.Dealing { setup 7 (by decide) with g := 0 }).ValidOn (fun _ => 1) {0, 1, 2} := by
+    rintro ⟨a, ha, -⟩
+    simpa using ha 0
+  simpa [ZMod.card] using PVSS.succProbability_dealSoundnessGame_guessingDealer
+    (Function.Embedding.refl (ZMod 7)) (fun _ => 1) (authorized_three 7 (by decide))
+    ⟨fun _ => 1, fun _ => 0⟩ hd 0
 
 end CslibFrontierTests.Crypto.ConcreteTompaWollPVSS
