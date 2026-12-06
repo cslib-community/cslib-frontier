@@ -15,8 +15,7 @@ register_result "strassen-degree-bound" where
   topic := "algebraic complexity"
   sources := [
     { paper := Strassen1973, theorem := unverified, locator := unverified },
-    { paper := BurgisserClausenShokrollahi1997, theorem := unverified,
-      locator := "Chapter 8 (\"The Degree Bound\")" }
+    { paper := BurgisserClausenShokrollahi1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Circuits.Program.graphPiece_finrank_le,
@@ -49,7 +48,10 @@ register_result "baur-strassen-single-polynomial-lower-bounds" where
   title := "Baur–Strassen Ω(n log d) power-sum and Ω(m log m) elementary symmetric lower bounds"
   topic := "algebraic complexity"
   sources := [
-    { paper := BaurStrassen1983, theorem := unverified, locator := unverified },
+    { paper := BaurStrassen1983,
+      theorem := "Theorem 1, Theorem 2, Corollary 1, and Corollary 2",
+      locator := "TCS 22(3), 1983, Sec. 2, p. 318; Sec. 3, p. 322 (Cor. 1) and \
+        pp. 323–325 (Cor. 2); Sec. 4, p. 329" },
     { paper := Strassen1973, theorem := unverified, locator := unverified },
     { paper := BurgisserClausenShokrollahi1997, theorem := unverified, locator := unverified }
   ]
@@ -78,5 +80,9 @@ register_result "baur-strassen-single-polynomial-lower-bounds" where
     (min k (n - k))! ≤ 2 ^ (3 * nonscalarMulCost) and (min k (n - k) / 2) * Nat.log 2 \
     (min k (n - k) / 2) ≤ 3 * nonscalarMulCost (with corollaries for total multiplication \
     count ArithOp.mulCost). Division gates, upper-bound constructions, and discriminant or \
-    resultant corollaries of BaurStrassen1983 are not covered; exact theorem numbers and page \
-    locators remain unverified."
+    resultant corollaries of BaurStrassen1983 are not covered; Strassen1973 and \
+    BurgisserClausenShokrollahi1997 theorem numbers and locators remain unverified."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check by up-srccheck-batch-c against \
+    BaurStrassen1983 (TCS 22(3), SHA-256 828e8c9e); Strassen1973/BCS1997 unverified; \
+    not human review."
