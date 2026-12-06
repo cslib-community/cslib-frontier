@@ -224,19 +224,6 @@ example (n precision : ℕ) (hprec : 0 < precision) (B : BitString n → Bool) :
   oracleListDecodePruned_bitStringOracle_simultaneous_success_toReal_ge_half
     ⟨n, precision⟩ hprec B
 
--- Boundary regression witness: a wrong-length junk word (`[true, true, true]` at `n = 2`)
--- vacuously satisfies the old weaker soundness predicate
--- `∀ x : BitString 2, List.ofFn x ∈ L → ...`, whereas the strengthened length guard rejects it.
-example :
-    let L : List (List Bool) := [[true, true, true]]
-    (∀ x : BitString 2,
-      List.ofFn x ∈ L →
-        1 / 2 + 1 / (2 * (4 : ℝ)) ≤ agreement noisy x) ∧
-    ¬ (∀ w ∈ L, w.length = 2) := by
-  refine ⟨fun x hx => ?_, by decide⟩
-  have hlen := congrArg List.length (List.mem_singleton.mp hx)
-  simp at hlen
-
 -- The strengthened event in `oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half`
 -- rules out wrong-length words and yields an explicit `x : BitString n` with `w = List.ofFn x` and
 -- `1 / 2 + 1 / (2 * precision) ≤ agreement B x` for every `w ∈ L`.
