@@ -806,7 +806,8 @@ theorem realizes_unpackLeafSpilloverGen :
        dsimp only [barrettQuotEst] at hstep
        omega)
 
-private theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 1 ≤ k) (hX : X < 2 ^ k) :
+/-- `Spillover.memBits X r_sp < k` whenever `1 ≤ k` and `X < 2 ^ k`. -/
+theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 1 ≤ k) (hX : X < 2 ^ k) :
     Spillover.memBits X r_sp < k := by
   rw [Spillover.memBits_eq_log_div]
   rcases Nat.eq_zero_or_pos (X / r_sp) with h0 | hpos

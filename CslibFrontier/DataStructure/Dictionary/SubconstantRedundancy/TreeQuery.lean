@@ -387,12 +387,14 @@ noncomputable def rawOverwrite
   st.rawOverwriteLoop scheme v_new 1 le_rfl (Nat.one_le_of_lt P.two_le_depth)
     (st.seeds.levelOneCoordEquiv x)
 
-private theorem sentCount_and_seeds_rawOverwriteLoop
+private theorem rawOverwriteLoop_preserves
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (v_new : Fin P.valBound) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
     (c : P.LevelCoord ℓ) :
     (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).sentCount = st.sentCount ∧
-    (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).seeds = st.seeds := by
+    (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).seeds = st.seeds ∧
+    ∀ {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth) (u : Fin (P.numNodes j)),
+      (st.rawOverwriteLoop scheme v_new ℓ h1 hℓ c).nodeWait j h2 hj u = st.nodeWait j h2 hj u := by
   induction ℓ using (_root_.measure fun ℓ => P.depth - ℓ).wf.induction with
   | h ℓ ih =>
     have next (hlt : ℓ < P.depth) :=
@@ -401,26 +403,36 @@ private theorem sentCount_and_seeds_rawOverwriteLoop
     split
     · split_ifs with _ hlt
       · exact ⟨st.sentCount_overwriteAtNode scheme h1 hℓ _ _ _,
-          st.seeds_overwriteAtNode scheme h1 hℓ _ _ _⟩
+          st.seeds_overwriteAtNode scheme h1 hℓ _ _ _,
+          fun h2 hj u => st.nodeWait_overwriteAtNode scheme h1 hℓ _ _ _ h2 hj u⟩
       · exact next hlt _
-      · exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
     · split_ifs with hlt
       · exact next hlt _
-      · exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
 
 theorem sentCount_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
     (st.rawOverwrite scheme x v_new).sentCount = st.sentCount :=
-  (st.sentCount_and_seeds_rawOverwriteLoop scheme v_new 1 le_rfl
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
     (Nat.one_le_of_lt P.two_le_depth) _).1
 
 theorem seeds_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound) :
     (st.rawOverwrite scheme x v_new).seeds = st.seeds :=
-  (st.sentCount_and_seeds_rawOverwriteLoop scheme v_new 1 le_rfl
-    (Nat.one_le_of_lt P.two_le_depth) _).2
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
+    (Nat.one_le_of_lt P.two_le_depth) _).2.1
+
+/-- Overwriting a key leaves every waiting list unchanged. -/
+theorem nodeWait_rawOverwrite
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound)
+    {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth) (u : Fin (P.numNodes j)) :
+    (st.rawOverwrite scheme x v_new).nodeWait j h2 hj u = st.nodeWait j h2 hj u :=
+  (st.rawOverwriteLoop_preserves scheme v_new 1 le_rfl
+    (Nat.one_le_of_lt P.two_le_depth) _).2.2 h2 hj u
 
 theorem wellFormedPadded_rawOverwrite
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
