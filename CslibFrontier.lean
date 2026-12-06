@@ -7237,6 +7237,7 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Dart
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.NamedStates
+public import CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination
 public import CslibFrontier.Crypto.Protocols.LogUp
 public import CslibFrontier.Logics.Propositional.ClauseSet.SubcubeFree
 public import CslibFrontier.Foundations.Data.Nat.Doubling
