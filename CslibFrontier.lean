@@ -1971,6 +1971,7 @@ public import CslibFrontier.Foundations.Control.Monad.StateT
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Concentrating
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+public import CslibFrontier.Computability.Communication.NOF.BNSChung
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenRoundCallback
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget
@@ -4447,6 +4448,7 @@ public import CslibFrontier.Crypto.Computational.PedersenCommitment
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.WordRAM.Realization.NatLog
 public import CslibFrontier.Computability.Program.Assemble
+public import CslibFrontier.Computability.Communication.NOF.MatrixMultiplication
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Computability.LogSpaceDerandomization.SamplerPrefix
