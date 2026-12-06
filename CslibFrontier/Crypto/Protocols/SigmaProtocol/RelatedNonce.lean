@@ -149,14 +149,15 @@ nonce `r` and `m₁` with the nonce `a * r + b`, under one lazily sampled random
 adversary sees both signatures and wins when it returns the signing key. -/
 @[expose] noncomputable def relatedNonceGame (ι : C ↪ ZMod q) (g : G) (a b : ZMod q)
     (m₀ m₁ : M) : Game := do
-  let keys ← (schnorrROMScheme (M := M) ι g).keyGen
-  let sk := keys.2
+  let (_, sk) ← (schnorrROMScheme (M := M) ι g).keyGen
   let r ← PMF.uniformOfFintype (ZMod q)
-  let s₀ ← (interpret (oracle C) ((schnorrROMScheme (M := M) ι g).sign sk m₀ (r • g, r))).run []
-  let s₁ ← (interpret (oracle C)
-    ((schnorrROMScheme (M := M) ι g).sign sk m₁ ((a * r + b) • g, a * r + b))).run s₀.2
-  let x ← (interpret (oracle C) (relatedNonceAttacker ι a b m₀ s₀.1 m₁ s₁.1)).run s₁.2
-  return decide (x.1 = sk.1)
+  let (σ₀, cache₀) ←
+    (interpret (oracle C) ((schnorrROMScheme (M := M) ι g).sign sk m₀ (r • g, r))).run []
+  let (σ₁, cache₁) ← (interpret (oracle C)
+    ((schnorrROMScheme (M := M) ι g).sign sk m₁ ((a * r + b) • g, a * r + b))).run cache₀
+  let (guess, _) ←
+    (interpret (oracle C) (relatedNonceAttacker ι a b m₀ σ₀ m₁ σ₁)).run cache₁
+  return decide (guess = sk.1)
 
 /-- Typed related-nonce key recovery, a step toward [BonehShoup2023], Exercise 19.1, not the cited
 result: for two different messages signed with affine-related nonces `r` and `a * r + b`,
