@@ -21,8 +21,6 @@ all functions of the corresponding leaf budget.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.card_formulaSize_le`: the number of functions with leaf size at most
-  `s` is bounded by `(2 * b + 3) ^ (2 * s)` for `0 < b` and `2 ≤ s`.
 * `Cslib.Circuits.Boolean.exists_hard_function_formulaSize_log`: some function on `b` bits
   requires at least `2 ^ b / (2 * (Nat.log 2 b + 3))` leaves for all sufficiently large `b`.
 
@@ -78,7 +76,7 @@ private def evalFormulaWord {b k : ℕ} (code : Fin k → FormulaToken b) : Bool
   fun x => ((List.ofFn code).foldl (evalToken x) []).headD false
 
 /-- Count functions of leaf size at most `s` by padded postfix words for normalized formulas. -/
-theorem card_formulaSize_le (b s : ℕ) (hb : 0 < b) (hs : 2 ≤ s) :
+private theorem card_formulaSize_le (b s : ℕ) (hb : 0 < b) (hs : 2 ≤ s) :
     (Finset.univ.filter fun f : BooleanFunction b => formulaSize f ≤ s).card ≤
       (2 * b + 3) ^ (2 * s) := by
   classical
