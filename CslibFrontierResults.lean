@@ -35,6 +35,7 @@ import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.SubsetSumPC
 import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.NashWilliamsAndRadoTransversal
+import CslibFrontierResults.Entries.UniversalTraversal
 import CslibFrontierResults.Entries.UniversalTuringMachine
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.InterpolationClients

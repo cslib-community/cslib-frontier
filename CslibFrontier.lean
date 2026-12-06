@@ -7143,6 +7143,7 @@ public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SomewhereCondenser
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Bounds
+public import CslibFrontier.Computability.Complexity.Problems.USTCON.UniversalTraversal
 public import CslibFrontier.Algorithms.Lean.BinPacking.OnlineLowerBound
 public import CslibFrontier.Computability.Complexity.Classes.BPP.RandomizedReduction
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.PolyTime
