@@ -163,7 +163,7 @@ private theorem inv_step {c S : Multiset α} (h : IsSummary k c S) (a : α) :
 /-- The sequential Misra–Gries algorithm produces a certified summary. -/
 theorem isSummary_state (s : List α) : IsSummary k ((misraGries k).state s) (s : Multiset α) := by
   induction s using List.reverseRecOn with
-  | nil => exact IsSummary.refl (by simp)
+  | nil => exact IsSummary.refl (c := (0 : Multiset α)) (by simp)
   | append_singleton s a ih =>
     rw [Algorithm.state_append, Algorithm.stateFrom_cons, Algorithm.stateFrom_nil,
       ← Multiset.coe_add, Multiset.coe_singleton, add_comm, Multiset.singleton_add]
