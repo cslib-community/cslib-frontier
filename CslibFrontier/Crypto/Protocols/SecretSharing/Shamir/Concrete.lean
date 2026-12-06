@@ -51,21 +51,21 @@ namespace Cslib.Crypto.Protocols.SecretSharing.Shamir
 open Cslib Cslib.Probability
 open scoped NNReal
 
-variable {Resource : Type*} {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-  {Party : Type} [Fintype Party]
+variable {Resource : Type*} {F Party : ℕ → Type*} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+  [∀ κ, Fintype (Party κ)]
 
 /-- The shares that the coalition `I κ` receives in a Shamir sharing of `secret κ` with uniform
 coefficients, judged by the distinguisher `D κ`. -/
-@[expose] noncomputable def coalitionViewGame (params : ∀ κ, Params (F κ) Party)
-    (I : ℕ → Finset Party) (secret : ∀ κ, F κ) (D : ∀ κ, (I κ → F κ) → ProbComp Bool) (κ : ℕ) :
-    Game :=
+@[expose] noncomputable def coalitionViewGame (params : ∀ κ, Params (F κ) (Party κ))
+    (I : ∀ κ, Finset (Party κ)) (secret : ∀ κ, F κ)
+    (D : ∀ κ, (I κ → F κ) → ProbComp Bool) (κ : ℕ) : Game :=
   ((PMF.uniformOfFintype (Randomness (params κ))).map fun coeffs (i : I κ) =>
     share (params κ) coeffs (secret κ) i).bind fun v => (D κ v).eval
 
 /-- **Threshold privacy, concretely.** The shares of a coalition of at most `threshold` parties
 for any two secrets are indistinguishable with error `0`, for every class of distinguishers. -/
-theorem coalitionView_indistinguishableWithin (params : ∀ κ, Params (F κ) Party)
-    (I : ℕ → Finset Party) (hI : ∀ κ, (I κ).card ≤ (params κ).threshold) (s₀ s₁ : ∀ κ, F κ)
+theorem coalitionView_indistinguishableWithin (params : ∀ κ, Params (F κ) (Party κ))
+    (I : ∀ κ, Finset (Party κ)) (hI : ∀ κ, (I κ).card ≤ (params κ).threshold) (s₀ s₁ : ∀ κ, F κ)
     (Within : ℕ → Resource → (∀ κ, (I κ → F κ) → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (coalitionViewGame params I s₀) (coalitionViewGame params I s₁)
       Within (fun _ _ => 0) := fun κ _ D _ => le_of_eq (by
@@ -78,16 +78,16 @@ theorem coalitionView_indistinguishableWithin (params : ∀ κ, Params (F κ) Pa
 /-- The distinguisher that reconstructs from the coalition's shares and outputs `true` exactly
 when the result is `target κ`. -/
 @[expose] noncomputable def reconstructTest [∀ κ, DecidableEq (F κ)]
-    (params : ∀ κ, Params (F κ) Party) (I : ℕ → Finset Party) (target : ∀ κ, F κ) (κ : ℕ)
-    (v : I κ → F κ) : ProbComp Bool :=
+    (params : ∀ κ, Params (F κ) (Party κ)) (I : ∀ κ, Finset (Party κ)) (target : ∀ κ, F κ)
+    (κ : ℕ) (v : I κ → F κ) : ProbComp Bool :=
   pure (decide (reconstruct (params κ) (I κ) v = target κ))
 
 /-- **Privacy fails one share above the threshold.** For an authorized coalition, the
 reconstruction test for `s₀` distinguishes sharings of `s₀` from sharings of any other secret with
 advantage `1`. -/
 theorem advantage_coalitionViewGame_reconstructTest [∀ κ, DecidableEq (F κ)]
-    (params : ∀ κ, Params (F κ) Party) (I : ℕ → Finset Party) (s₀ s₁ : ∀ κ, F κ) (κ : ℕ)
-    (hI : authorized (params κ) (I κ)) (hne : s₁ κ ≠ s₀ κ) :
+    (params : ∀ κ, Params (F κ) (Party κ)) (I : ∀ κ, Finset (Party κ)) (s₀ s₁ : ∀ κ, F κ)
+    (κ : ℕ) (hI : authorized (params κ) (I κ)) (hne : s₁ κ ≠ s₀ κ) :
     Game.advantage (coalitionViewGame params I s₀ (reconstructTest params I s₀) κ)
       (coalitionViewGame params I s₁ (reconstructTest params I s₀) κ) = 1 := by
   have key : ∀ s : ∀ κ, F κ, coalitionViewGame params I s (reconstructTest params I s₀) κ =

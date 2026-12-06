@@ -7,10 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.OPRF.Concrete
-public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Concrete
-public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Concrete
-public import Mathlib.NumberTheory.LucasLehmer
+import CslibFrontier.Crypto.Protocols.OPRF.Concrete
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Concrete
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Concrete
+import Mathlib.NumberTheory.LucasLehmer
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -43,7 +43,7 @@ The OPRF tests are over `ZMod 7` with generator `1`: the masked receiver message
 indistinguishable with error `0` for any two inputs, and the unmasked message is not.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteSecretSharingOPRF
 
@@ -60,7 +60,7 @@ local instance : Fact (Nat.Prime (2 ^ 127 - 1)) :=
 
 /-- Threshold `2` among five parties over `ZMod p` for a prime `p > 5`, with party `i` at the
 point `i + 1`. -/
-def params (p : ℕ) [Fact p.Prime] (hp : 5 < p) : Shamir.Params (ZMod p) (Fin 5) where
+private def params (p : ℕ) [Fact p.Prime] (hp : 5 < p) : Shamir.Params (ZMod p) (Fin 5) where
   threshold := 2
   threshold_lt_card := by simp
   point i := ((i.val + 1 : ℕ) : ZMod p)
@@ -73,26 +73,27 @@ def params (p : ℕ) [Fact p.Prime] (hp : 5 < p) : Shamir.Params (ZMod p) (Fin 5
     exact Nat.not_dvd_of_pos_of_lt (by omega) (by omega)
 
 /-- The Shamir shares of the coalition `I` for the secret `s`, under `params`. -/
-noncomputable abbrev shamirView (p : ℕ) [Fact p.Prime] (hp : 5 < p) (I : Finset (Fin 5))
+private noncomputable abbrev shamirView (p : ℕ) [Fact p.Prime] (hp : 5 < p) (I : Finset (Fin 5))
     (s : ZMod p) : (ℕ → (I → ZMod p) → ProbComp Bool) → ℕ → Game :=
-  Shamir.coalitionViewGame (F := fun _ => ZMod p) (fun _ => params p hp) (fun _ => I) fun _ => s
+  Shamir.coalitionViewGame (F := fun _ => ZMod p) (Party := fun _ => Fin 5)
+    (fun _ => params p hp) (fun _ => I) fun _ => s
 
 /-- The Pedersen view of the coalition `I` for the secret `s`, under `params`, in the additive
 group of `ZMod p` with generator `1`. -/
-noncomputable abbrev pedersenView (p : ℕ) [Fact p.Prime] (hp : 5 < p) (I : Finset (Fin 5))
+private noncomputable abbrev pedersenView (p : ℕ) [Fact p.Prime] (hp : 5 < p) (I : Finset (Fin 5))
     (s : ZMod p) :
     (ℕ → ZMod p → Shamir.Pedersen.Dealing (ZMod p) (ZMod p) I (params p hp).threshold →
       ProbComp Bool) → ℕ → Game :=
-  Shamir.Pedersen.hidingGame (F := fun _ => ZMod p) (G := fun _ => ZMod p) (fun _ => params p hp)
-    (fun _ => 1) (fun _ => I) fun _ => s
+  Shamir.Pedersen.hidingGame (F := fun _ => ZMod p) (G := fun _ => ZMod p) (Party := fun _ => Fin 5)
+    (fun _ => params p hp) (fun _ => 1) (fun _ => I) fun _ => s
 
 /-- The discrete-logarithm experiment in the additive group of `ZMod p` with generator `1`. -/
-noncomputable abbrev dlogFamily (p : ℕ) [Fact p.Prime] (B : ℕ → ZMod p → ProbComp (ZMod p))
-    (κ : ℕ) : Game :=
+private noncomputable abbrev dlogFamily (p : ℕ) [Fact p.Prime]
+    (B : ℕ → ZMod p → ProbComp (ZMod p)) (κ : ℕ) : Game :=
   (dlExperiment p (1 : ZMod p) (B κ)).eval
 
 /-- The Pedersen binding experiment under `params`, in the same group. -/
-noncomputable abbrev bindingFamily (p : ℕ) [Fact p.Prime] (hp : 5 < p)
+private noncomputable abbrev bindingFamily (p : ℕ) [Fact p.Prime] (hp : 5 < p)
     (A : ℕ → ZMod p →
       ProbComp (Shamir.Pedersen.Equivocation (ZMod p) (ZMod p) (Fin 5) (params p hp).threshold))
     (κ : ℕ) : Game :=
@@ -101,40 +102,41 @@ noncomputable abbrev bindingFamily (p : ℕ) [Fact p.Prime] (hp : 5 < p)
 /-! ### Shamir sharing -/
 
 /-- Two of five parties, threshold `2`: error `0` for any two secrets. -/
-theorem shamir_private (p : ℕ) [Fact p.Prime] (hp : 5 < p) (s₀ s₁ : ZMod p) :
+private theorem shamir_private (p : ℕ) [Fact p.Prime] (hp : 5 < p) (s₀ s₁ : ZMod p) :
     Game.IndistinguishableWithin (shamirView p hp {0, 1} s₀) (shamirView p hp {0, 1} s₁)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  Shamir.coalitionView_indistinguishableWithin (F := fun _ => ZMod p) _ _
+  Shamir.coalitionView_indistinguishableWithin (F := fun _ => ZMod p) (Party := fun _ => Fin 5) _ _
     (fun _ => show ({0, 1} : Finset (Fin 5)).card ≤ 2 by decide) _ _ _
 
 /-- Three of five parties, threshold `2`: error `0` fails between the secrets `0` and `1`. -/
-theorem shamir_authorized_refuted (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
+private theorem shamir_authorized_refuted (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
     ¬ Game.IndistinguishableWithin (shamirView p hp {0, 1, 2} 0) (shamirView p hp {0, 1, 2} 1)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := fun H =>
   not_le.mpr zero_lt_one ((Shamir.advantage_coalitionViewGame_reconstructTest
-    (F := fun _ => ZMod p) (fun _ => params p hp) (fun _ => {0, 1, 2}) (fun _ => 0) (fun _ => 1) 0
+    (F := fun _ => ZMod p) (Party := fun _ => Fin 5) (fun _ => params p hp)
+    (fun _ => {0, 1, 2}) (fun _ => 0) (fun _ => 1) 0
     (show 2 + 1 ≤ ({0, 1, 2} : Finset (Fin 5)).card by decide) one_ne_zero).ge.trans
     (H 0 () _ trivial))
 
 /-! ### Pedersen VSS: hiding -/
 
 /-- Two of five parties: error `1 / p` for any two secrets. -/
-theorem pedersen_hiding (p : ℕ) [Fact p.Prime] (hp : 5 < p) (s₀ s₁ : ZMod p) :
+private theorem pedersen_hiding (p : ℕ) [Fact p.Prime] (hp : 5 < p) (s₀ s₁ : ZMod p) :
     Game.IndistinguishableWithin (pedersenView p hp {0, 1} s₀) (pedersenView p hp {0, 1} s₁)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (p : ℝ≥0)⁻¹) :=
   (Shamir.Pedersen.hidingGame_indistinguishableWithin (F := fun _ => ZMod p)
-    (G := fun _ => ZMod p) (fun _ => params p hp) (fun _ => 1) (fun _ => {0, 1})
-    (fun _ => show ({0, 1} : Finset (Fin 5)).card ≤ 2 by decide) (fun _ => s₀) (fun _ => s₁)
-    _).mono fun _ _ => by simp [ZMod.card]
+    (G := fun _ => ZMod p) (Party := fun _ => Fin 5) (fun _ => params p hp) (fun _ => 1)
+    (fun _ => {0, 1}) (fun _ => show ({0, 1} : Finset (Fin 5)).card ≤ 2 by decide)
+    (fun _ => s₀) (fun _ => s₁) _).mono fun _ _ => by simp [ZMod.card]
 
 /-- No error below `1 / p` holds between the secrets `0` and `1`, even for the empty coalition. -/
-theorem pedersen_hiding_tight (p : ℕ) [Fact p.Prime] (hp : 5 < p) {ε : ℝ≥0}
+private theorem pedersen_hiding_tight (p : ℕ) [Fact p.Prime] (hp : 5 < p) {ε : ℝ≥0}
     (hε : ε < (p : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin (pedersenView p hp ∅ 0) (pedersenView p hp ∅ 1)
       (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := fun H => by
   have hadv := Shamir.Pedersen.advantage_hidingGame_zeroBaseTest (F := fun _ => ZMod p)
-    (G := fun _ => ZMod p) (fun _ => params p hp) (fun _ => 1) (fun _ => ∅) (fun _ => 0)
-    (fun _ => 1) 0 one_ne_zero one_ne_zero
+    (G := fun _ => ZMod p) (Party := fun _ => Fin 5) (fun _ => params p hp) (fun _ => 1)
+    (fun _ => ∅) (fun _ => 0) (fun _ => 1) 0 one_ne_zero one_ne_zero
   rw [ZMod.card] at hadv
   exact not_le.mpr hε (hadv.ge.trans (H 0 () _ trivial))
 
@@ -142,7 +144,7 @@ theorem pedersen_hiding_tight (p : ℕ) [Fact p.Prime] (hp : 5 < p) {ε : ℝ≥
 
 /-- A solver that answers a fixed `c`, whatever the instance, wins the discrete-logarithm
 experiment with probability at most `1 / p`. -/
-theorem dlog_oblivious (p : ℕ) [Fact p.Prime] :
+private theorem dlog_oblivious (p : ℕ) [Fact p.Prime] :
     Game.SuccWithin (dlogFamily p)
       (fun κ (_ : Unit) B => ∃ c, ∀ h, (B κ h).eval = PMF.pure c) (fun _ _ => (p : ℝ≥0)⁻¹) := by
   rintro κ _ B ⟨c, hc⟩
@@ -155,7 +157,7 @@ theorem dlog_oblivious (p : ℕ) [Fact p.Prime] :
 /-- A dealer that outputs a fixed equivocation, whatever the second base, succeeds with
 probability at most `1 / p`. Nothing is assumed: the discrete-logarithm bound is
 `dlog_oblivious`. -/
-theorem pedersen_binding_oblivious (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
+private theorem pedersen_binding_oblivious (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
     Game.SuccWithin (bindingFamily p hp)
       (fun κ (_ : Unit) A => ∃ e, ∀ h, (A κ h).eval = PMF.pure e) (fun _ _ => (p : ℝ≥0)⁻¹) := by
   rintro κ r A ⟨e, he⟩
@@ -166,13 +168,13 @@ theorem pedersen_binding_oblivious (p : ℕ) [Fact p.Prime] (hp : 5 < p) :
 
 /-- In the additive group of `ZMod p` with generator `1`, the identity function solves the
 discrete logarithm. -/
-theorem dlAdvantage_pure (p : ℕ) [Fact p.Prime] : dlAdvantage p (1 : ZMod p) pure = 1 := by
+private theorem dlAdvantage_pure (p : ℕ) [Fact p.Prime] : dlAdvantage p (1 : ZMod p) pure = 1 := by
   simp [dlAdvantage, dlExperiment, Experiment.succProbability, Game.succProbability]
 
 /-- Binding fails for the class of all dealers and any error below `1 - 1 / p`: the dealer built
 from the identity solver equivocates unless the second base is `0`. -/
-theorem pedersen_binding_unrestricted_refuted (p : ℕ) [Fact p.Prime] (hp : 5 < p) {ε : ℝ≥0}
-    (hε : ε + (p : ℝ≥0)⁻¹ < 1) :
+private theorem pedersen_binding_unrestricted_refuted (p : ℕ) [Fact p.Prime] (hp : 5 < p)
+    {ε : ℝ≥0} (hε : ε + (p : ℝ≥0)⁻¹ < 1) :
     ¬ Game.SuccWithin (bindingFamily p hp) (fun _ (_ : Unit) _ => True) (fun _ _ => ε) :=
   fun H => not_le.mpr hε (((dlAdvantage_pure p).ge.trans
     (Shamir.Pedersen.dlAdvantage_le_bindingExperiment_add (params p hp) 1 pure)).trans

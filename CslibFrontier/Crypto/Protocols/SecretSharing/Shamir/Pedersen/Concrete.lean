@@ -43,8 +43,9 @@ module applies no hardness assumption. Dealers and solvers are functions into `P
 cost attached. Where some such solver always succeeds, as the identity does in the additive group
 of `ZMod q`, the converse bound gives a dealer that equivocates with probability at least
 `1 - 1 / q`, so binding is a property of restricted classes of dealers only. A `Game.SuccWithin`
-bound for binding would have to admit a dealer by a property of the solver built from it, which is
-a premise about the reduction, and none is stated.
+bound for binding (`#4088`) would have to admit a dealer by a property of the solver built from
+it, which is a reduction-admissibility premise; computational `Game.SuccWithin` and asymptotic
+binding (`#5684`) are left out of scope here.
 
 ## Main definitions
 
@@ -89,14 +90,14 @@ open scoped NNReal ENNReal
 
 section Hiding
 
-variable {Resource : Type*} {F G : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-  [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (F κ) (G κ)] {Party : Type} [Fintype Party]
+variable {Resource : Type*} {F G Party : ℕ → Type*} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+  [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (F κ) (G κ)] [∀ κ, Fintype (Party κ)]
 
 /-- The Pedersen hiding experiment for the coalition `I κ` and the secret `secret κ`: draw a
 uniform `β`, deal with the bases `g κ` and `β • g κ`, and let the distinguisher `D κ` judge the
 second base together with all commitments and the coalition's shares. -/
-@[expose] noncomputable def hidingGame (params : ∀ κ, Params (F κ) Party) (g : ∀ κ, G κ)
-    (I : ℕ → Finset Party) (secret : ∀ κ, F κ)
+@[expose] noncomputable def hidingGame (params : ∀ κ, Params (F κ) (Party κ)) (g : ∀ κ, G κ)
+    (I : ∀ κ, Finset (Party κ)) (secret : ∀ κ, F κ)
     (D : ∀ κ, G κ → Dealing (F κ) (G κ) (I κ) (params κ).threshold → ProbComp Bool) (κ : ℕ) :
     Game :=
   (PMF.uniformOfFintype (F κ)).bind fun β =>
@@ -106,8 +107,8 @@ second base together with all commitments and the coalition's shares. -/
 /-- **Statistical hiding of Pedersen VSS, concretely.** For a uniform second base, the views of a
 coalition of at most `threshold` parties for any two secrets are indistinguishable with error
 `1 / |F|`, for every class of distinguishers: the views agree unless `β = 0`. -/
-theorem hidingGame_indistinguishableWithin (params : ∀ κ, Params (F κ) Party) (g : ∀ κ, G κ)
-    (I : ℕ → Finset Party) (hI : ∀ κ, (I κ).card ≤ (params κ).threshold) (s₀ s₁ : ∀ κ, F κ)
+theorem hidingGame_indistinguishableWithin (params : ∀ κ, Params (F κ) (Party κ)) (g : ∀ κ, G κ)
+    (I : ∀ κ, Finset (Party κ)) (hI : ∀ κ, (I κ).card ≤ (params κ).threshold) (s₀ s₁ : ∀ κ, F κ)
     (Within : ℕ → Resource →
       (∀ κ, G κ → Dealing (F κ) (G κ) (I κ) (params κ).threshold → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (hidingGame params g I s₀) (hidingGame params g I s₁) Within
@@ -125,8 +126,8 @@ theorem hidingGame_indistinguishableWithin (params : ∀ κ, Params (F κ) Party
 
 /-- The distinguisher that accepts when the second base is `0` and the first commitment is
 `target κ • g κ`. -/
-@[expose] def zeroBaseTest [∀ κ, DecidableEq (G κ)] {params : ∀ κ, Params (F κ) Party}
-    {I : ℕ → Finset Party} (g : ∀ κ, G κ) (target : ∀ κ, F κ) (κ : ℕ) (h : G κ)
+@[expose] def zeroBaseTest [∀ κ, DecidableEq (G κ)] {params : ∀ κ, Params (F κ) (Party κ)}
+    {I : ∀ κ, Finset (Party κ)} (g : ∀ κ, G κ) (target : ∀ κ, F κ) (κ : ℕ) (h : G κ)
     (view : Dealing (F κ) (G κ) (I κ) (params κ).threshold) : ProbComp Bool :=
   pure (decide (h = 0 ∧ view.commitments 0 = target κ • g κ))
 
@@ -134,8 +135,8 @@ theorem hidingGame_indistinguishableWithin (params : ∀ κ, Params (F κ) Party
 dealings of `s₀` from dealings of any other secret with advantage exactly `1 / |F|`, for every
 coalition: it accepts exactly when `β = 0` and the secret is `s₀`. -/
 theorem advantage_hidingGame_zeroBaseTest [∀ κ, DecidableEq (G κ)]
-    (params : ∀ κ, Params (F κ) Party) (g : ∀ κ, G κ) (I : ℕ → Finset Party) (s₀ s₁ : ∀ κ, F κ)
-    (κ : ℕ) (hg : g κ ≠ 0) (hne : s₁ κ ≠ s₀ κ) :
+    (params : ∀ κ, Params (F κ) (Party κ)) (g : ∀ κ, G κ) (I : ∀ κ, Finset (Party κ))
+    (s₀ s₁ : ∀ κ, F κ) (κ : ℕ) (hg : g κ ≠ 0) (hne : s₁ κ ≠ s₀ κ) :
     Game.advantage (hidingGame params g I s₀ (zeroBaseTest g s₀) κ)
       (hidingGame params g I s₁ (zeroBaseTest g s₀) κ) = (Fintype.card (F κ) : ℝ≥0)⁻¹ := by
   classical
@@ -161,7 +162,7 @@ end Hiding
 
 /-- An opening of a commitment vector: a coalition together with the share values and blinding
 shares it presents. Only the entries of parties in the coalition are used. -/
-structure Opening (F Party : Type) where
+structure Opening (F Party : Type*) where
   /-- The coalition that opens. -/
   parties : Finset Party
   /-- The share of the secret polynomial presented by each party. -/
@@ -170,7 +171,7 @@ structure Opening (F Party : Type) where
   blinding : Party → F
 
 /-- A dealer's attempt to equivocate: one commitment vector and two openings of it. -/
-structure Equivocation (F G Party : Type) (t : ℕ) where
+structure Equivocation (F G Party : Type*) (t : ℕ) where
   /-- The published commitment vector. -/
   commitments : Fin (t + 1) → G
   /-- The first opening. -/
@@ -180,7 +181,7 @@ structure Equivocation (F G Party : Type) (t : ℕ) where
 
 section Field
 
-variable {F G Party : Type} [Field F] [Fintype Party] [AddCommGroup G] [Module F G]
+variable {F G Party : Type*} [Field F] [Fintype Party] [AddCommGroup G] [Module F G]
 
 /-- The secret that the opening reconstructs. -/
 @[expose] noncomputable def Opening.secret (params : Params F Party) (o : Opening F Party) : F :=
