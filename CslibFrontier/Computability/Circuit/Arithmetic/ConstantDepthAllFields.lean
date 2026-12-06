@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SqrtDepthLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
 # All-field constant-depth and growing-depth arithmetic lower bounds
@@ -396,15 +397,6 @@ theorem tendsto_growingDepth : Tendsto growingDepth atTop atTop :=
       ((Nat.tendsto_log_atTop one_lt_two).comp
         ((Nat.tendsto_log_atTop one_lt_two).comp (Nat.tendsto_log_atTop one_lt_two))))
 
-private theorem sq_le_two_pow {k : ℕ} (hk : 4 ≤ k) : k ^ 2 ≤ 2 ^ k := by
-  induction k, hk using Nat.le_induction with
-  | base => norm_num
-  | succ k hk ih =>
-    have hstep : (k + 1) ^ 2 ≤ 2 * k ^ 2 := by nlinarith
-    calc (k + 1) ^ 2 ≤ 2 * k ^ 2 := hstep
-      _ ≤ 2 * 2 ^ k := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (k + 1) := by ring
-
 private theorem mul_cube_le_two_pow {d : ℕ} (hd : 18 ≤ d) : 28 * (d + 1) ^ 3 ≤ 2 ^ d := by
   induction d, hd using Nat.le_induction with
   | base => norm_num
@@ -434,7 +426,7 @@ private theorem tower_pow_le_d' {Kv M d' Δ A : ℕ} (hK4 : 4 ≤ Kv) (h4Δ : 4 
   calc A ^ (4 ^ Δ - 1) ≤ (2 ^ Kv) ^ (4 ^ Δ - 1) := Nat.pow_le_pow_left hA _
     _ ≤ (2 ^ Kv) ^ Kv := Nat.pow_le_pow_right Nat.one_le_two_pow (by omega)
     _ = 2 ^ (Kv ^ 2) := by rw [← pow_mul, sq]
-    _ ≤ 2 ^ (2 ^ Kv) := Nat.pow_le_pow_right two_pos (sq_le_two_pow hK4)
+    _ ≤ 2 ^ (2 ^ Kv) := Nat.pow_le_pow_right two_pos (Nat.sq_le_two_pow hK4)
     _ ≤ 2 ^ M := Nat.pow_le_pow_right two_pos h2K
     _ ≤ d' := h2M
 
@@ -447,7 +439,7 @@ private theorem mul_linear_depth_le_two_pow {a Δ Kv : ℕ} (hK4 : 4 ≤ Kv) (h�
         ≤ 80 * (a * (2 * (Kv + 1)) + (Kv + 1)) :=
           Nat.mul_le_mul_left 80 (Nat.add_le_add (Nat.mul_le_mul_left a hΔle) (by omega))
       _ = (160 * a + 80) * (Kv + 1) := by ring
-  exact hlin.trans ((mul_succ_le_sq hK).trans (sq_le_two_pow hK4))
+  exact hlin.trans ((mul_succ_le_sq hK).trans (Nat.sq_le_two_pow hK4))
 
 /-- Shared arithmetic step turning a formula lower bound `n ^ ((c + k + 2) * (2 * Δ + 1)) < node`
 into a strict lower bound `n ^ c < B` whenever `node ≤ (B + N + 1) ^ (2 * δ + 1)` with `δ ≤ Δ`
