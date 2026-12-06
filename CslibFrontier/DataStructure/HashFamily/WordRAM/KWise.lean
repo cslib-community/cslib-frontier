@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.Fits
@@ -905,7 +906,8 @@ private theorem xor_clmul_split_right (acc a v b sh : ℕ) :
     (acc ^^^ (clmul a (v &&& (2 ^ b - 1)) <<< sh)) ^^^ (clmul a (v >>> b) <<< (sh + b)) =
       acc ^^^ (clmul a v <<< sh) := by
   rw [Nat.xor_assoc, Nat.add_comm sh b, Nat.shiftLeft_add, ← Nat.shiftLeft_xor_distrib,
-    ← clmul_shiftLeft_right, ← clmul_xor_right, and_xor_shiftRight_shiftLeft]
+    ← clmul_shiftLeft_right, ← clmul_xor_right,
+    Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft]
 
 private theorem shiftLeft_lt_two_pow_two_mul {u b : ℕ} (hu : u < 2 ^ b) :
     u <<< b < 2 ^ (2 * b) ∧ u < 2 ^ (2 * b) :=
