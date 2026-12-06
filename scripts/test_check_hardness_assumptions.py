@@ -460,6 +460,132 @@ unsafe def main : IO Unit := do
         self.assertEqual(self.reading.summary["theorems"], 4)
 
 
+class LocatorRatchetTests(unittest.TestCase):
+    """Pure-Python/git tests for `--check-locator-ratchet` (no Lean build outputs needed)."""
+
+    BASELINE_REL = "scripts/hardness_assumptions_baseline.json"
+    INVENTORY_REL = "manual/programs-crypto-and-probability/assumptions.md"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="locator-ratchet-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.base_baseline = {
+            "docstrings": {},
+            "locators": {
+                "Cslib.Crypto.LegacyA": "legacy gap A",
+                "Cslib.Crypto.LegacyB": "legacy gap B",
+            },
+            "headlines": {},
+        }
+        self.base_inventory = (
+            "# Inventory\n\n"
+            "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            "|---|---|---|---|---|\n"
+            "| `DDH` | standard | [BonehShoup2023] Definition 10.8 | — | — |\n"
+            "| `LegacyA` | standard | [Gentry2009] Sec. 1 (locator not verified) | — | — |\n"
+            "| `LegacyB` | standard | [Gentry2009] Sec. 2 (locator not verified) | — | — |\n"
+        )
+        self.write(self.BASELINE_REL, c.baseline_text(self.base_baseline))
+        self.write(self.INVENTORY_REL, self.base_inventory)
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.base_sha = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_ratchet(self) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("must not invoke Lean")), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--check-locator-ratchet", "--root", str(self.root), "--base", self.base_sha,
+            ])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_unchanged_passes(self) -> None:
+        code, out, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("passed", out)
+
+    def test_shrinking_legacy_locators_passes(self) -> None:
+        shrunk = {
+            "docstrings": {},
+            "locators": {"Cslib.Crypto.LegacyA": "legacy gap A"},
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(shrunk))
+        self.write(
+            self.INVENTORY_REL,
+            self.base_inventory.replace("Sec. 2 (locator not verified)", "Sec. 2.1"),
+        )
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_net_new_locators_baseline_entry_fails(self) -> None:
+        grown = {
+            "docstrings": {},
+            "locators": {
+                **self.base_baseline["locators"],
+                "Cslib.Crypto.NewHard": "unverified",
+            },
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(grown))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn("NewHard", err)
+        self.assertIn("primary source", err)
+
+    def test_net_new_unverified_inventory_row_fails(self) -> None:
+        self.write(
+            self.INVENTORY_REL,
+            self.base_inventory
+            + "| `NewAssump` | standard | [BonehShoup2023] Thm 4 (Locator Not Verified) | — | — |\n",
+        )
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn("NewAssump", err)
+        self.assertIn("locator not verified", err)
+
+        # Marking a previously verified row as unverified is also blocked.
+        self.write(
+            self.INVENTORY_REL,
+            self.base_inventory.replace("Definition 10.8", "Definition 10.8 (locator not verified)"),
+        )
+        code2, _, err2 = self.run_ratchet()
+        self.assertEqual(code2, 1)
+        self.assertIn("DDH", err2)
+
+    def test_non_locator_docstrings_entry_passes_ratchet(self) -> None:
+        updated = {
+            "docstrings": {"Cslib.Crypto.DDH": "upstream docstring"},
+            "locators": dict(self.base_baseline["locators"]),
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(updated))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_flag_conflicts(self) -> None:
+        for extra in (["--report"], ["--list"], ["--update-baseline"],
+                      ["--json", "-"], ["--summary-json"]):
+            with self.subTest(extra=extra):
+                with self.assertRaises(SystemExit) as raised:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        c.main(["--check-locator-ratchet", *extra])
+                self.assertEqual(raised.exception.code, 2)
+
+
 class CommittedFilesTests(unittest.TestCase):
     """The inventory and the baseline themselves, which every event checks."""
 

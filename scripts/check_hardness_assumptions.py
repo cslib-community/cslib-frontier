@@ -3,6 +3,8 @@
 
 Usage: python3 scripts/check_hardness_assumptions.py [--report | --list] [--update-baseline]
            [--json FILE] [--summary-json] [--no-build-check] [--baseline FILE]
+       python3 scripts/check_hardness_assumptions.py --check-locator-ratchet [--base REF]
+           [--root DIR] [--baseline FILE] [--inventory FILE]
 
 This checks the rule on named assumptions in AGENTS.md, "Security theorems". A security theorem
 may assume named hardness assumptions: Prop-valued definitions documented as assumptions, such as
@@ -378,15 +380,106 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
     return Problems(errors, gaps)
 
 
-def load_baseline(path: Path) -> dict[str, dict[str, str]]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+def _parse_baseline(text: str, label: str) -> dict[str, dict[str, str]]:
+    data = json.loads(text)
     ok = (isinstance(data, dict) and set(data) <= set(SECTIONS) and all(
         isinstance(v, dict) and all(isinstance(k, str) and isinstance(w, str)
                                     for k, w in v.items()) for v in data.values()))
     if not ok:
-        sys.exit(f"{path}: expected {{section: {{name: justification}}}} with sections "
+        sys.exit(f"{label}: expected {{section: {{name: justification}}}} with sections "
                  f"{', '.join(SECTIONS)}")
     return {s: data.get(s, {}) for s in SECTIONS}
+
+
+def load_baseline(path: Path) -> dict[str, dict[str, str]]:
+    return _parse_baseline(path.read_text(encoding="utf-8"), str(path))
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+
+
+def _comparison_base(root: Path, ref: str) -> str:
+    """The merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
+    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    base = _git(root, "merge-base", commit, "HEAD")
+    if base.returncode == 0 and base.stdout.strip():
+        return base.stdout.strip()
+    return commit
+
+
+def _git_show_optional(root: Path, rev: str, rel: str) -> str | None:
+    """Return file contents at `rev:rel`, or `None` when the path did not exist at `rev`."""
+    res = _git(root, "show", f"{rev}:{rel}")
+    if res.returncode == 0:
+        return res.stdout
+    exists = _git(root, "cat-file", "-e", f"{rev}:{rel}")
+    if exists.returncode != 0:
+        return None
+    sys.exit(f"git show {rev}:{rel} failed: {res.stderr.strip()}")
+
+
+def check_locator_ratchet(
+    root: Path,
+    base_ref: str,
+    *,
+    baseline_path: Path | None = None,
+    inventory_path: Path | None = None,
+) -> list[str]:
+    """Pure-Python/git ratchet blocking net-new `locators` baseline entries and net-new
+    `"locator not verified"` rows in the assumptions inventory relative to `base_ref`."""
+    resolved_root = root.resolve()
+    b_path = (
+        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
+        if baseline_path is not None
+        else resolved_root / "scripts/hardness_assumptions_baseline.json"
+    )
+    i_path = (
+        (inventory_path if inventory_path.is_absolute() else resolved_root / inventory_path)
+        if inventory_path is not None
+        else resolved_root / "manual/programs-crypto-and-probability/assumptions.md"
+    )
+    cmp_base = _comparison_base(resolved_root, base_ref)
+    errors: list[str] = []
+
+    rel_baseline = b_path.resolve().relative_to(resolved_root).as_posix()
+    cur_baseline = load_baseline(b_path) if b_path.exists() else {s: {} for s in SECTIONS}
+    base_baseline_text = _git_show_optional(resolved_root, cmp_base, rel_baseline)
+    base_baseline = (
+        _parse_baseline(base_baseline_text, f"{cmp_base}:{rel_baseline}")
+        if base_baseline_text is not None
+        else {s: {} for s in SECTIONS}
+    )
+    for name in sorted(set(cur_baseline.get("locators", ())) - set(base_baseline.get("locators", ()))):
+        errors.append(
+            f"{rel_baseline}: net-new `locators` baseline entry `{short(name)}` is blocked; "
+            f'verify the locator at the primary source and remove "{UNVERIFIED}" instead of '
+            "adding baseline debt"
+        )
+
+    rel_inventory = i_path.resolve().relative_to(resolved_root).as_posix()
+    cur_rows, cur_fmt_errors = (
+        parse_inventory(i_path.read_text(encoding="utf-8")) if i_path.exists() else ([], [])
+    )
+    for fmt_err in cur_fmt_errors:
+        errors.append(f"{rel_inventory}: {fmt_err}")
+    base_inv_text = _git_show_optional(resolved_root, cmp_base, rel_inventory)
+    base_rows, _ = parse_inventory(base_inv_text) if base_inv_text is not None else ([], [])
+    base_unverified = {row.name for row in base_rows if UNVERIFIED in row.source.lower()}
+    seen_new: set[str] = set()
+    for row in cur_rows:
+        if UNVERIFIED in row.source.lower() and row.name not in base_unverified:
+            if row.name not in seen_new:
+                seen_new.add(row.name)
+                errors.append(
+                    f"{rel_inventory}:{row.line}: net-new unverified locator for "
+                    f'`{short(row.name)}` ("{UNVERIFIED}"); verify the locator at the primary '
+                    "source and remove that marker instead of adding baseline debt"
+                )
+    return errors
 
 
 def baseline_text(baseline: dict[str, dict[str, str]]) -> str:
@@ -553,6 +646,14 @@ def main(argv: list[str] | None = None) -> int:
                       help="print every difference and succeed")
     mode.add_argument("--list", action="store_true",
                       help="print the inventory with the theorems that rest on each assumption")
+    mode.add_argument(
+        "--check-locator-ratchet",
+        action="store_true",
+        help="source-only check blocking net-new `locators` baseline debt and net-new "
+             '`"locator not verified"` inventory rows relative to --base',
+    )
+    parser.add_argument("--base", default="origin/main",
+                        help="comparison ref for --check-locator-ratchet (default: origin/main)")
     parser.add_argument("--update-baseline", action="store_true",
                         help="record the current gaps, keeping existing justifications")
     parser.add_argument("--json", metavar="FILE",
@@ -562,19 +663,56 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--root", type=Path, default=None,
+                        help="repository root (default: checkout root)")
+    parser.add_argument("--baseline", type=Path, default=None)
+    parser.add_argument("--inventory", type=Path, default=None)
     args = parser.parse_args(argv)
     if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --list, --json and --summary-json do not combine with "
                      "--update-baseline")
+    if args.check_locator_ratchet and (args.update_baseline or args.json or args.summary_json):
+        parser.error("--check-locator-ratchet does not combine with "
+                     "--update-baseline, --json or --summary-json")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
+    root = args.root if args.root is not None else ROOT
+    if args.root is not None:
+        baseline_path = (
+            args.baseline
+            if args.baseline is not None
+            else root / "scripts/hardness_assumptions_baseline.json"
+        )
+        inventory_path = (
+            args.inventory
+            if args.inventory is not None
+            else root / "manual/programs-crypto-and-probability/assumptions.md"
+        )
+    else:
+        baseline_path = args.baseline if args.baseline is not None else BASELINE
+        inventory_path = args.inventory if args.inventory is not None else INVENTORY
+    if args.check_locator_ratchet:
+        ratchet_errors = check_locator_ratchet(
+            root, args.base, baseline_path=baseline_path, inventory_path=inventory_path
+        )
+        if ratchet_errors:
+            print(
+                "Hardness-assumptions locator ratchet failed (AGENTS.md, Security theorems).\n"
+                "Verify each new assumption's locator at the primary source and remove "
+                f'"{UNVERIFIED}" instead of adding baseline debt:',
+                file=sys.stderr,
+            )
+            for err in ratchet_errors:
+                print(f"  {err}", file=sys.stderr)
+            return 1
+        print("Hardness-assumptions locator ratchet passed (no net-new unverified locators).")
+        return 0
     targets = ("CslibFrontier",) if args.list else ("CslibFrontier", "CslibFrontierResults")
     if not args.no_build_check and not lo.lake_outputs_current(targets):
         sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
-    reading = scan(ROOT, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
-    rows, format_errors = parse_inventory(INVENTORY.read_text(encoding="utf-8"))
+    reading = scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
+    rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
     keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
     stdout_json = args.json == "-" or args.summary_json
     if args.list:
@@ -585,15 +723,15 @@ def main(argv: list[str] | None = None) -> int:
         elif not stdout_json:
             print(listing(rows, reading))
         return 0
-    results = registered_result_theorems(ROOT, check_build=not args.no_build_check)
-    problems = check(rows, format_errors, reading, keys, results, INVENTORY.parent)
-    baseline = load_baseline(args.baseline) if args.baseline.exists() else \
+    results = registered_result_theorems(root, check_build=not args.no_build_check)
+    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent)
+    baseline = load_baseline(baseline_path) if baseline_path.exists() else \
         {s: {} for s in SECTIONS}
     if args.update_baseline:
         updated = {s: {n: baseline[s].get(n, "") for n in problems.gaps[s]} for s in SECTIONS}
-        args.baseline.write_text(baseline_text(updated), encoding="utf-8")
+        baseline_path.write_text(baseline_text(updated), encoding="utf-8")
         empty = [f"{s}: {n}" for s in SECTIONS for n, w in updated[s].items() if not w.strip()]
-        print(f"Wrote {args.baseline}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
+        print(f"Wrote {baseline_path}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
         return 0 if not problems.errors else 1
     mode_name = "report" if args.report else "enforce"
     if args.json:

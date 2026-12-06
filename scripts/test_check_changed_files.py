@@ -246,7 +246,8 @@ class ChangedFileTests(unittest.TestCase):
         self.write("CslibFrontier/Kept.lean",
                    "/-! # Kept\n\n## Main results\n\n* `missing`: x\n-/\n"
                    "@[expose] public section\n\ntheorem t : True := trivial\n")
-        self.write("CslibFrontierTests/New.lean", "example := @kept\n")
+        self.write("CslibFrontierTests/New.lean",
+                   "module\n-- upstream: local-only (tests)\n\nexample := @kept\n")
         with mock.patch.object(c.lo, "check_outputs", side_effect=AssertionError("build read")):
             code, err = self.run_main("--source-only")
         self.assertEqual(code, 1)
@@ -255,7 +256,8 @@ class ChangedFileTests(unittest.TestCase):
         self.assertIn("CslibFrontierTests/New.lean: every example only restates", err)
         self.assertIn("Skipped the module-doc name lint", self.out.getvalue())
         self.write("CslibFrontier/Kept.lean", "def kept := 1\n")
-        self.write("CslibFrontierTests/New.lean", "example : kept = 1 := rfl\n")
+        self.write("CslibFrontierTests/New.lean",
+                   "module\n-- upstream: local-only (tests)\n\nexample : kept = 1 := rfl\n")
         self.assertEqual(self.run_main("--source-only"), (0, ""))
         self.assertIn("Changed-file source lints passed", self.out.getvalue())
         self.assertIn("Skipped the module-doc name lint", self.out.getvalue())
@@ -264,10 +266,12 @@ class ChangedFileTests(unittest.TestCase):
 
     def test_only_added_and_modified_files_are_checked(self) -> None:
         self.write("CslibFrontier/Kept.lean", "def kept := 2\n")
-        self.write("CslibFrontierTests/New.lean", "example := @kept\n")
+        self.write("CslibFrontierTests/New.lean",
+                   "module\n-- upstream: local-only (tests)\n\nexample := @kept\n")
         self.git("add", "CslibFrontierTests/New.lean")
         self.git("commit", "-qm", "change")
-        self.write("CslibFrontierTests/Untracked.lean", "example : True := trivial\n")
+        self.write("CslibFrontierTests/Untracked.lean",
+                   "module\n-- upstream: local-only (tests)\n\nexample : True := trivial\n")
         self.git("checkout", "-q", "-b", "side")
         (self.root / "CslibFrontier/Old.lean").unlink()
         self.assertEqual(c.changed_files(self.root, "origin/main"),
@@ -277,6 +281,82 @@ class ChangedFileTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(err.count("ERROR"), 1)
         self.assertIn("ERROR: CslibFrontierTests/New.lean: every example only restates", err)
+
+    def test_new_test_requires_module_and_local_only_marker(self) -> None:
+        # Missing `module` header.
+        self.write("CslibFrontierTests/NoModule.lean",
+                   "-- upstream: local-only (tests)\n\nexample : True := trivial\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("ERROR"), 1)
+        self.assertIn("CslibFrontierTests/NoModule.lean: new test file must start with a "
+                      "`module` header", err)
+        self.assertIn("-- module: exempt (<reason>)", err)
+        (self.root / "CslibFrontierTests/NoModule.lean").unlink()
+
+        # Valid `-- module: exempt (<reason>)` opt-out passes without `module`.
+        self.write("CslibFrontierTests/ExemptModule.lean",
+                   "-- module: exempt (axiom audit)\n"
+                   "-- upstream: local-only (tests)\n\nexample : True := trivial\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+        (self.root / "CslibFrontierTests/ExemptModule.lean").unlink()
+
+        # Bare `-- module: exempt`, empty reason, block comment, string literal, and trailing
+        # comment do not satisfy the opt-out.
+        for bad_opt in (
+            "-- module: exempt\n",
+            "-- module: exempt ()\n",
+            "-- module: exempt (   )\n",
+            "/- -- module: exempt (axiom audit) -/\n",
+            'def s := "-- module: exempt (axiom audit)"\n',
+            "example : True := trivial -- module: exempt (axiom audit)\n",
+        ):
+            with self.subTest(bad_opt=bad_opt):
+                self.write("CslibFrontierTests/BadExempt.lean",
+                           "-- upstream: local-only (tests)\n" + bad_opt
+                           + "\nexample : True := trivial\n")
+                code, err = self.run_main("--source-only")
+                self.assertEqual(code, 1)
+                self.assertEqual(err.count("ERROR"), 1)
+                self.assertIn("must start with a `module` header", err)
+        (self.root / "CslibFrontierTests/BadExempt.lean").unlink()
+
+        # Missing `-- upstream:` marker.
+        self.write("CslibFrontierTests/NoMarker.lean", "module\n\nexample : True := trivial\n")
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("ERROR"), 1)
+        self.assertIn("CslibFrontierTests/NoMarker.lean: new test file is missing a standalone "
+                      "`-- upstream: local-only (<reason>)` marker", err)
+        (self.root / "CslibFrontierTests/NoMarker.lean").unlink()
+
+        # Invalid `-- upstream:` markers (`candidate`, bare `local-only`, empty reason).
+        for bad in ("candidate", "local-only", "local-only ()"):
+            with self.subTest(bad=bad):
+                self.write("CslibFrontierTests/BadMarker.lean",
+                           f"module\n-- upstream: {bad}\n\nexample : True := trivial\n")
+                code, err = self.run_main("--source-only")
+                self.assertEqual(code, 1)
+                self.assertEqual(err.count("ERROR"), 1)
+                self.assertIn(f"invalid `-- upstream: {bad}` marker", err)
+                self.assertIn("-- upstream: local-only (tests)", err)
+        (self.root / "CslibFrontierTests/BadMarker.lean").unlink()
+
+        # Valid `module` + `local-only (<reason>)` under both test roots passes.
+        self.write("CslibFrontierTests/Good.lean",
+                   "module\n-- upstream: local-only (tests)\n\nexample : True := trivial\n")
+        self.write("CslibFrontierKiCadTests/Good.lean",
+                   "module\n-- upstream: local-only (kicad tests)\n\nexample : True := trivial\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+
+        # Ambiguous header falls back cleanly to regex check for `module`.
+        self.assertTrue(c.has_module_header("\tmodule\nimport CslibFrontier.Demo\n"))
+        self.assertFalse(c.has_module_header("\timport CslibFrontier.Demo\n"))
+
+    def test_modified_preexisting_test_is_not_flagged_for_module_or_upstream(self) -> None:
+        self.write("CslibFrontierTests/Old.lean", "example : 1 + 1 = 2 := rfl\n")
+        self.assertEqual(self.run_main("--source-only"), (0, ""))
+        self.assertEqual(self.run_main(), (0, ""))
 
     def test_only_changed_files_get_the_expose_lint(self) -> None:
         noop = "@[expose] public section\n\ntheorem t : True := trivial\n"

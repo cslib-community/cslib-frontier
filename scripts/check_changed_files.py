@@ -19,11 +19,14 @@ REF itself.
    (and `lake test`); stale outputs are refused unless `--no-build-check` is given.
    This is a post-build audit; the default freshness probe invokes Lake and may materialize
    dependencies.
-2. Restatement-only tests. A new file under `CslibFrontierTests/` (or another test library in
-   `TEST_DIRS`) fails when it has examples and
-   every one of them is `example … := name` (or `:= by exact name`) for a name other than `rfl`,
-   `trivial` and the like (`EVALUATION`): such a line only restates a signature, which is not a
-   test (CONTRIBUTING, review criterion 8).
+2. New test files. A new file under `CslibFrontierTests/` (or another test library in
+   `TEST_DIRS`) must start with a `module` header (or carry a standalone
+   `-- module: exempt (<reason>)` line comment for intentional internal, metaprogramming or axiom
+   tests per `CONTRIBUTING.md`), carry a standalone `-- upstream: local-only (<reason>)` marker
+   (such as `-- upstream: local-only (tests)`), and must not have examples where every one of them
+   is `example … := name` (or `:= by exact name`) for a name other than `rfl`, `trivial` and the
+   like (`EVALUATION`): such a line only restates a signature, which is not a test (CONTRIBUTING,
+   review criterion 8).
 3. Section-level `@[expose]`. A new or changed library or test file fails when an
    `@[expose] … section` header has nothing to expose: the file declares no definition and nothing
    that may generate one (`DEFINING`), so the attribute changes no declaration and only suggests
@@ -51,6 +54,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402
 from proof_lengths import command_starts, masks, signature_end  # noqa: E402
+from upstream import comment_spans, upstream_markers  # noqa: E402
+
+try:
+    from scripts.ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
+except ModuleNotFoundError:
+    _CI_DIR = str(Path(__file__).resolve().parent / "ci")
+    if _CI_DIR not in sys.path:
+        sys.path.insert(0, _CI_DIR)
+    from select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
 
 # Lean's identifiers (`Lean.isIdFirst`, `Lean.isIdRest`), with `«…»` escapes; dot-separated.
 _ID_FIRST = ("A-Za-z_α-κμ-ωΑ-ΟΡ-΢Τ-Ω"
@@ -208,7 +220,34 @@ def check_doc_names(root: Path, modules: list[str], load_ileans) -> list[str]:
             for error in unresolved_doc_names(rel, text, by_last, syntax)]
 
 
-# --- Restatement-only tests ---------------------------------------------------------------------
+# --- New test files -----------------------------------------------------------------------------
+
+LOCAL_ONLY_MARKER = re.compile(r"local-only\s+\([^)]+\)")
+MODULE_EXEMPT_MARKER = re.compile(r"^--\s*module:\s*exempt\s+\((?P<reason>[^)]+)\)\s*$")
+MODULE_HEADER_FALLBACK = re.compile(r"^[ \t]*module\b", re.M)
+
+
+def has_module_header(text: str) -> bool:
+    """Whether a Lean source file starts with the `module` header keyword."""
+    try:
+        has_module, _ = parse_header_details_text(text, resolve_module_paths=False)
+        return has_module
+    except AmbiguousHeader:
+        return bool(MODULE_HEADER_FALLBACK.search(masks(text)[1]))
+
+
+def has_module_exempt_marker(text: str) -> bool:
+    """Whether `text` carries a standalone `-- module: exempt (<reason>)` line comment with a
+    non-empty reason (outside block comments and string literals)."""
+    for start, end in comment_spans(text):
+        line_start = text.rfind("\n", 0, start) + 1
+        if text[line_start:start].strip():
+            continue
+        match = MODULE_EXEMPT_MARKER.fullmatch(text[start:end])
+        if match and match.group("reason").strip():
+            return True
+    return False
+
 
 def example_bodies(text: str) -> list[str | None]:
     """The body of each `example` in a source file, after its top-level `:=`, with comments
@@ -236,11 +275,37 @@ def restatement_only(text: str) -> bool:
 
 
 def check_new_tests(root: Path, added: list[str]) -> list[str]:
-    return [f"{rel}: every example only restates a declaration (`example … := name`); test a "
-            "concrete instance instead: a small input, a run or a counterexample"
-            for rel in added
-            if rel.startswith(TEST_DIRS) and rel.endswith(".lean")
-            and restatement_only((root / rel).read_text(encoding="utf-8"))]
+    errors: list[str] = []
+    for rel in added:
+        if not (rel.startswith(TEST_DIRS) and rel.endswith(".lean")):
+            continue
+        text = (root / rel).read_text(encoding="utf-8")
+        if not has_module_header(text) and not has_module_exempt_marker(text):
+            errors.append(
+                f"{rel}: new test file must start with a `module` header "
+                "(or carry a standalone `-- module: exempt (<reason>)` marker for intentional "
+                "internal, metaprogramming or axiom tests; policy/build-and-files.md, File rules)"
+            )
+        markers = upstream_markers(text)
+        if not markers:
+            errors.append(
+                f"{rel}: new test file is missing a standalone `-- upstream: local-only (<reason>)` "
+                "marker; add `-- upstream: local-only (tests)` "
+                "(policy/build-and-files.md, File rules)"
+            )
+        else:
+            for status in markers:
+                if not LOCAL_ONLY_MARKER.fullmatch(status):
+                    errors.append(
+                        f"{rel}: new test file has invalid `-- upstream: {status}` marker; "
+                        "add `-- upstream: local-only (tests)` (or another `local-only (<reason>)`)"
+                    )
+        if restatement_only(text):
+            errors.append(
+                f"{rel}: every example only restates a declaration (`example … := name`); test a "
+                "concrete instance instead: a small input, a run or a counterexample"
+            )
+    return errors
 
 
 # --- Section-level `@[expose]` ------------------------------------------------------------------
