@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Option
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Labelled branches of counting machines
@@ -120,11 +121,8 @@ def lts (machine : MultiTapeCTM k Symbol State) (input : List Symbol) :
 
 /-- Replay actual transitions, with no implicit padding after halting. -/
 def runBranch (machine : MultiTapeCTM k Symbol State) :
-    Cfg k Symbol State input → List ℕ → Option (Cfg k Symbol State input)
-  | cfg, [] => some cfg
-  | cfg, index :: rest => do
-      let next ← machine.step? cfg index
-      machine.runBranch next rest
+    Cfg k Symbol State input → List ℕ → Option (Cfg k Symbol State input) :=
+  fun cfg choices => choices.foldlM machine.step? cfg
 
 @[simp]
 theorem runBranch_nil (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symbol State input) :
@@ -138,12 +136,8 @@ theorem runBranch_cons (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symb
 /-- Replay is exactly the existing LTS multistep relation, with the occurrence labels retained. -/
 theorem runBranch_eq_some_iff (machine : MultiTapeCTM k Symbol State)
     (cfg final : Cfg k Symbol State input) (choices : List ℕ) :
-    machine.runBranch cfg choices = some final ↔ (machine.lts input).MTr cfg choices final := by
-  induction choices generalizing cfg with
-  | nil => simp [runBranch, Cslib.LTS.MTr.nil_iff]
-  | cons index rest ih =>
-    simp only [runBranch_cons, Option.bind_eq_some_iff, Cslib.LTS.MTr.cons_iff, lts]
-    exact exists_congr fun next => and_congr_right fun _ => ih next
+    machine.runBranch cfg choices = some final ↔ (machine.lts input).MTr cfg choices final :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr machine.step? cfg final choices
 
 theorem actions_of_halted (machine : MultiTapeCTM k Symbol State)
     {cfg : Cfg k Symbol State input} (h : cfg.Halted) : machine.actions cfg = [] := by
@@ -166,11 +160,8 @@ theorem runBranch_of_halted (machine : MultiTapeCTM k Symbol State)
 theorem runBranch_append (machine : MultiTapeCTM k Symbol State)
     (cfg : Cfg k Symbol State input) (first second : List ℕ) :
     machine.runBranch cfg (first ++ second) =
-      (machine.runBranch cfg first).bind (fun next => machine.runBranch next second) := by
-  induction first generalizing cfg with
-  | nil => rfl
-  | cons index rest ih =>
-    simp only [List.cons_append, runBranch_cons, ih, Option.bind_assoc]
+      (machine.runBranch cfg first).bind (fun next => machine.runBranch next second) :=
+  List.foldlM_append
 
 /-- Enumerate first-halting traces of at most the supplied number of actual transitions. -/
 def branches (machine : MultiTapeCTM k Symbol State) :
