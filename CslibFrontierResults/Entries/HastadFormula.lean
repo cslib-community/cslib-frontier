@@ -61,3 +61,7 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
     The source uses 2n inputs and assumes equal blocks of size n / log n. The native floor in the \
     block length gives N = Θ(n) and the same asymptotic denominator. Lean's formula model permits \
     constants and negations and counts input leaves."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet independent agent source check of the author's PDF, Theorem 8.1 \
+    (pp. 15–16) and abstract/§1 (pp. 1–2), in cslib-frontier PR #10809, issue comment 7460624733 \
+    (reusing unchanged points from PR #10464 comment 7414215289)."
