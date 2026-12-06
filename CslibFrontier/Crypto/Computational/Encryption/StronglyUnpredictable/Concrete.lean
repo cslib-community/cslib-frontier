@@ -9,33 +9,55 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 
 /-!
 # Concrete ciphertext-hit and collision bounds for strongly unpredictable encryption
 
 Packages `CiphertextHitBound`, `CiphertextHitBound.collision_le`, and `StronglyUnpredictable` from
-`CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable` into `Game.SuccWithin` and
-`Game.IndistinguishableWithin`, establishes concrete-to-asymptotic bridges, and exhibits exact `= 1`
-target-hit and collision attacks on deterministic / constant-ciphertext encryption over arbitrary
-`{Within}` resource predicates:
+`CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable` into `Game.SuccWithin`,
+establishes concrete-to-asymptotic bridges, and exhibits exact `= 1` target-hit and collision
+attacks whenever an encryption output distribution is a non-error point mass `PMF.pure (some c)`.
+Single-parameter `Game.SuccWithin` bounds fail whenever one `(n, r)` parameter admits such a
+point mass with `ε n r < 1`, whereas asymptotic `StronglyUnpredictable` fails whenever point
+masses occur at arbitrarily large parameters (`∃ᶠ n in Filter.atTop`).
 
-* **Concrete hit and collision experiments:** `ciphertextHitGame` evaluates whether a fresh
-  encryption hits an adversary-chosen non-error target `(pk, m, cStar)`; `ciphertextCollisionGame`
-  evaluates whether two fresh encryptions under adversary-chosen `(pk₁, m₁)` and `(pk₂, m₂)`
-  collide on a non-error ciphertext.
-* **Concrete bounds:** `ciphertextHit_succWithin_of_bound` and
-  `ciphertextCollision_succWithin_of_bound` lift `CiphertextHitBound` and
-  `CiphertextHitBound.collision_le` to `Game.SuccWithin` (and `Game.IndistinguishableWithin`
-  against `PMF.pure false`) over arbitrary `{Within}`.
-* **Concrete-to-asymptotic bridges:** `stronglyUnpredictable_of_ciphertextHit_succWithin` derives
-  `StronglyUnpredictable` from any `Game.SuccWithin` bound whose resource schedule uniformly covers
-  point selectors, and `negligible_ciphertextCollision_of_succWithin` yields negligible collision
-  probability via `Game.SuccWithin.indistinguishable_pure_false`.
-* **Exact `= 1` deterministic / constant-ciphertext breaks:** `deterministicHitAttack` and
-  `deterministicCollisionAttack` achieve `Game.succProbability = 1`, refuting `Game.SuccWithin`
-  over arbitrary `{Within}` and `StronglyUnpredictable` whenever any ciphertext is deterministic.
+## Main definitions
+
+* `Cslib.Crypto.Encryption.ciphertextHitGame`: concrete target-hit experiment against selector `A`.
+* `Cslib.Crypto.Encryption.ciphertextCollisionGame`: concrete two-ciphertext non-error collision
+  experiment against pair selector `A`.
+* `Cslib.Crypto.Encryption.deterministicHitAttack`: adversary deterministically submitting
+  `(pk n, m n, c n)`.
+* `Cslib.Crypto.Encryption.deterministicCollisionAttack`: adversary deterministically submitting
+  `((pk n, m n), (pk n, m n))`.
+
+## Main results
+
+* `Cslib.Crypto.Encryption.succProbability_ciphertextHitGame_pure`,
+  `Cslib.Crypto.Encryption.succProbability_ciphertextHitGame_le`,
+  `Cslib.Crypto.Encryption.ciphertextHit_succWithin_of_bound`: point evaluation and
+  `Game.SuccWithin` bound for `ciphertextHitGame`.
+* `Cslib.Crypto.Encryption.succProbability_ciphertextCollisionGame_le`,
+  `Cslib.Crypto.Encryption.ciphertextCollision_succWithin_of_bound`: `Game.SuccWithin` lifting of
+  `CiphertextHitBound.collision_le`.
+* `Cslib.Crypto.Encryption.stronglyUnpredictable_of_ciphertextHit_succWithin`,
+  `Cslib.Crypto.Encryption.stronglyUnpredictable_indistinguishable_collision`:
+  concrete-to-asymptotic `StronglyUnpredictable` and collision indistinguishability bridges.
+* `Cslib.Crypto.Encryption.succProbability_deterministicHitAttack`,
+  `Cslib.Crypto.Encryption.succProbability_deterministicCollisionAttack`,
+  `Cslib.Crypto.Encryption.not_ciphertextHit_succWithin_of_deterministic`,
+  `Cslib.Crypto.Encryption.not_ciphertextCollision_succWithin_of_deterministic`: exact `= 1`
+  single-parameter `Game.SuccWithin` refutations when `ProbComp.eval (encrypt n (pk n) (m n))` is
+  a point mass `PMF.pure (some c)`.
+* `Cslib.Crypto.Encryption.not_stronglyUnpredictable_of_frequently_pointMass`: asymptotic refutation
+  whenever `PMF.pure (some c)` point masses occur at arbitrarily large security parameters.
+
+## References
+
+* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section
+  21.4.1 (p. 872) and Section 21.9.6 (p. 897).
 -/
 
 public section
@@ -70,52 +92,13 @@ encryptions collide on a non-error (`some`) ciphertext. -/
     let c₂ ← encrypt n pk₂ m₂
     return decide (c₁ = c₂ ∧ c₁.isSome)
 
-/-- On a deterministic selector `fun n => pure (pk n, m n, cStar n)`, `ciphertextHitGame` succeeds
-with probability `((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal`. -/
-theorem succProbability_ciphertextHitGame_pure {PK Msg C : ℕ → Type} [∀ n, DecidableEq (C n)]
-    (encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n)))
-    (pk : ∀ n, PK n) (m : ∀ n, Msg n) (cStar : ∀ n, C n) (n : ℕ) :
-    Game.succProbability
-        (ciphertextHitGame encrypt (fun k => pure (pk k, m k, cStar k)) n) =
-      ((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal := by
-  unfold ciphertextHitGame Game.succProbability
-  rw [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, ProbComp.eval_bind, PMF.bind_apply]
-  have hterm : ∀ c : Option (C n),
-      (ProbComp.eval (encrypt n (pk n) (m n))) c *
-        (ProbComp.eval (pure (decide (c = some (cStar n))))) true =
-        if c = some (cStar n) then (ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))
-        else 0 := by
-    intro c
-    by_cases hc : c = some (cStar n)
-    · subst hc; simp [ProbComp.eval_pure, PMF.pure_apply]
-    · simp [hc, ProbComp.eval_pure, PMF.pure_apply]
-  simp_rw [hterm, tsum_ite_eq]
-
-/-- Helper averaging a pointwise `ENNReal` probability bound over an arbitrary distribution `μ`. -/
-private theorem bind_apply_true_le_of_pointwise {α : Type*} (μ : PMF α)
-    (k : α → ProbComp Bool) {ε : ℝ≥0}
-    (hle : ∀ a, ((ProbComp.eval (k a)) true).toNNReal ≤ ε) :
-    ((μ.bind fun a => ProbComp.eval (k a)) true).toNNReal ≤ ε := by
-  have hbound : (μ.bind fun a => ProbComp.eval (k a)) true ≤ (ε : ℝ≥0∞) := by
-    rw [PMF.bind_apply]
-    have hpoint : ∀ a, μ a * (ProbComp.eval (k a)) true ≤ μ a * (ε : ℝ≥0∞) := fun a => by
-      refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-      calc (ProbComp.eval (k a)) true
-          = (((ProbComp.eval (k a)) true).toNNReal : ℝ≥0∞) :=
-            (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm
-        _ ≤ (ε : ℝ≥0∞) := ENNReal.coe_le_coe.mpr (hle a)
-    calc ∑' a, μ a * (ProbComp.eval (k a)) true
-        ≤ ∑' a, μ a * (ε : ℝ≥0∞) := tsum_le_tsum hpoint
-      _ = (∑' a, μ a) * (ε : ℝ≥0∞) := ENNReal.tsum_mul_right
-      _ = (ε : ℝ≥0∞) := by rw [μ.tsum_coe, one_mul]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound).trans_eq (ENNReal.toNNReal_coe ε)
-
 private theorem succProbability_hit_point {PK Msg C : Type} [DecidableEq C]
     (encrypt : PK → Msg → ProbComp (Option C)) (pk : PK) (m : Msg) (cStar : C) :
-    ((ProbComp.eval do
+    Experiment.succProbability (do
       let c ← encrypt pk m
-      return decide (c = some cStar)) true).toNNReal =
+      return decide (c = some cStar)) =
       ((ProbComp.eval (encrypt pk m)) (some cStar)).toNNReal := by
+  unfold Experiment.succProbability Game.succProbability
   rw [ProbComp.eval_bind, PMF.bind_apply]
   have hterm : ∀ c : Option C,
       (ProbComp.eval (encrypt pk m)) c * (ProbComp.eval (pure (decide (c = some cStar)))) true =
@@ -126,19 +109,39 @@ private theorem succProbability_hit_point {PK Msg C : Type} [DecidableEq C]
     · simp [hc, ProbComp.eval_pure, PMF.pure_apply]
   simp_rw [hterm, tsum_ite_eq]
 
+private theorem succProbability_ciphertextHitGame_of_eval_pure {PK Msg C : ℕ → Type}
+    [∀ n, DecidableEq (C n)]
+    (encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n)))
+    {A : ∀ n, ProbComp (PK n × Msg n × C n)} {n : ℕ}
+    {pk : PK n} {m : Msg n} {cStar : C n}
+    (hA : ProbComp.eval (A n) = PMF.pure (pk, m, cStar)) :
+    Game.succProbability (ciphertextHitGame encrypt A n) =
+      ((ProbComp.eval (encrypt n pk m)) (some cStar)).toNNReal := by
+  unfold ciphertextHitGame
+  rw [ProbComp.eval_bind, hA, PMF.pure_bind]
+  dsimp only
+  exact succProbability_hit_point (encrypt n) pk m cStar
+
+/-- On a deterministic selector `fun n => pure (pk n, m n, cStar n)`, `ciphertextHitGame` succeeds
+with probability `((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal`. -/
+theorem succProbability_ciphertextHitGame_pure {PK Msg C : ℕ → Type} [∀ n, DecidableEq (C n)]
+    (encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n)))
+    (pk : ∀ n, PK n) (m : ∀ n, Msg n) (cStar : ∀ n, C n) (n : ℕ) :
+    Game.succProbability
+        (ciphertextHitGame encrypt (fun k => pure (pk k, m k, cStar k)) n) =
+      ((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal :=
+  succProbability_ciphertextHitGame_of_eval_pure encrypt (ProbComp.eval_pure _)
+
 /-- Every selector `A` has `ciphertextHitGame` success probability at most `ε` under
 `CiphertextHitBound (encrypt n) ε`. -/
 theorem succProbability_ciphertextHitGame_le {PK Msg C : ℕ → Type} [∀ n, DecidableEq (C n)]
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))} {n : ℕ} {ε : ℝ≥0}
     (hbound : CiphertextHitBound (encrypt n) ε) (A : ∀ n, ProbComp (PK n × Msg n × C n)) :
     Game.succProbability (ciphertextHitGame encrypt A n) ≤ ε := by
-  unfold ciphertextHitGame Game.succProbability
-  rw [ProbComp.eval_bind]
-  refine bind_apply_true_le_of_pointwise (ProbComp.eval (A n))
-    (fun (pk, m, cStar) => do let c ← encrypt n pk m; return decide (c = some cStar))
-    fun (pk, m, cStar) => ?_
-  rw [succProbability_hit_point (encrypt n) pk m cStar]
-  exact hbound pk m cStar
+  refine Experiment.succProbability_bind_le_of_support (A n)
+    (fun x => do let c ← encrypt n x.1 x.2.1; return decide (c = some x.2.2)) ?_
+  rintro ⟨pk, m, cStar⟩ _
+  exact (succProbability_hit_point (encrypt n) pk m cStar).le.trans (hbound pk m cStar)
 
 /-- Concrete `Game.SuccWithin` bound for `ciphertextHitGame` over arbitrary `{Within}` from
 `CiphertextHitBound`. -/
@@ -150,18 +153,6 @@ theorem ciphertextHit_succWithin_of_bound {PK Msg C : ℕ → Type} [∀ n, Deci
   fun n _ A _ => le_min (Game.succProbability_le_one _) (succProbability_ciphertextHitGame_le
     (hbound n) A)
 
-/-- Concrete `Game.IndistinguishableWithin` equivalence against `PMF.pure false` for
-`ciphertextHitGame`. -/
-theorem ciphertextHit_indistinguishableWithin_of_bound {PK Msg C : ℕ → Type}
-    [∀ n, DecidableEq (C n)] {Resource : Type*}
-    {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
-    (Within : ℕ → Resource → (∀ n, ProbComp (PK n × Msg n × C n)) → Prop)
-    {ε : ℕ → ℝ≥0} (hbound : ∀ n, CiphertextHitBound (encrypt n) (ε n)) :
-    Game.IndistinguishableWithin (ciphertextHitGame encrypt) (fun _ _ => PMF.pure false)
-      Within (fun n _ => min 1 (ε n)) :=
-  (Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
-    (ciphertextHit_succWithin_of_bound Within hbound)
-
 /-- Every pair selector `A` has `ciphertextCollisionGame` success probability at most `ε` under
 `CiphertextHitBound (encrypt n) ε`, lifting `CiphertextHitBound.collision_le`. -/
 theorem succProbability_ciphertextCollisionGame_le {PK Msg C : ℕ → Type}
@@ -169,14 +160,13 @@ theorem succProbability_ciphertextCollisionGame_le {PK Msg C : ℕ → Type}
     {n : ℕ} {ε : ℝ≥0} (hbound : CiphertextHitBound (encrypt n) ε)
     (A : ∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n))) :
     Game.succProbability (ciphertextCollisionGame encrypt A n) ≤ ε := by
-  unfold ciphertextCollisionGame Game.succProbability
-  rw [ProbComp.eval_bind]
-  refine bind_apply_true_le_of_pointwise (ProbComp.eval (A n))
-    (fun ((pk₁, m₁), (pk₂, m₂)) => do
-      let c₁ ← encrypt n pk₁ m₁
-      let c₂ ← encrypt n pk₂ m₂
-      return decide (c₁ = c₂ ∧ c₁.isSome)) fun ((pk₁, m₁), (pk₂, m₂)) => ?_
-  simpa using hbound.collision_le pk₁ pk₂ m₁ m₂
+  refine Experiment.succProbability_bind_le_of_support (A n)
+    (fun x => do
+      let c₁ ← encrypt n x.1.1 x.1.2
+      let c₂ ← encrypt n x.2.1 x.2.2
+      return decide (c₁ = c₂ ∧ c₁.isSome)) ?_
+  rintro ⟨⟨pk₁, m₁⟩, ⟨pk₂, m₂⟩⟩ _
+  exact hbound.collision_le pk₁ pk₂ m₁ m₂
 
 /-- Concrete `Game.SuccWithin` bound for `ciphertextCollisionGame` over arbitrary `{Within}` from
 `CiphertextHitBound.collision_le`. -/
@@ -188,18 +178,6 @@ theorem ciphertextCollision_succWithin_of_bound {PK Msg C : ℕ → Type}
     Game.SuccWithin (ciphertextCollisionGame encrypt) Within (fun n _ => min 1 (ε n)) :=
   fun n _ A _ => le_min (Game.succProbability_le_one _)
     (succProbability_ciphertextCollisionGame_le (hbound n) A)
-
-/-- Concrete `Game.IndistinguishableWithin` equivalence against `PMF.pure false` for
-`ciphertextCollisionGame`. -/
-theorem ciphertextCollision_indistinguishableWithin_of_bound {PK Msg C : ℕ → Type}
-    [∀ n, DecidableEq (C n)] {Resource : Type*}
-    {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
-    (Within : ℕ → Resource → (∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n))) → Prop)
-    {ε : ℕ → ℝ≥0} (hbound : ∀ n, CiphertextHitBound (encrypt n) (ε n)) :
-    Game.IndistinguishableWithin (ciphertextCollisionGame encrypt) (fun _ _ => PMF.pure false)
-      Within (fun n _ => min 1 (ε n)) :=
-  (Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
-    (ciphertextCollision_succWithin_of_bound Within hbound)
 
 /-! ### Concrete-to-asymptotic bridges for `StronglyUnpredictable` -/
 
@@ -222,30 +200,7 @@ theorem stronglyUnpredictable_of_ciphertextHit_succWithin {PK Msg C : ℕ → Ty
   refine StronglyUnpredictable.of_bound hneg fun n pk m c => ?_
   rcases hwithin n pk m c with ⟨A, hw, hA⟩
   have hs := hsucc n (r n) A hw
-  have hhit :
-      Game.succProbability (ciphertextHitGame encrypt A n) =
-        ((ProbComp.eval (encrypt n pk m)) (some c)).toNNReal := by
-    unfold ciphertextHitGame Game.succProbability
-    rw [ProbComp.eval_bind, hA, ProbComp.eval_pure, PMF.pure_bind]
-    exact succProbability_hit_point (encrypt n) pk m c
-  rwa [hhit] at hs
-
-/-- Concrete-to-asymptotic collision negligibility via
-`Game.SuccWithin.indistinguishable_pure_false`. -/
-theorem negligible_ciphertextCollision_of_succWithin {PK Msg C : ℕ → Type}
-    [∀ n, DecidableEq (C n)] {Resource : Type*}
-    {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
-    {Within : ℕ → Resource → (∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hsucc : Game.SuccWithin (ciphertextCollisionGame encrypt) Within ε)
-    {Admissible : (∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n))) → Prop}
-    (hsched : ∀ A, Admissible A →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) A)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    Game.Indistinguishable (ciphertextCollisionGame encrypt) (fun _ _ => PMF.pure false)
-      Admissible :=
-  hsucc.indistinguishable_pure_false PolyResource hsched hneg
+  rwa [succProbability_ciphertextHitGame_of_eval_pure encrypt (congrArg ProbComp.eval hA)] at hs
 
 /-- Asymptotic `StronglyUnpredictable` implies `ciphertextCollisionGame` is indistinguishable from
 `PMF.pure false` against arbitrary selector distributions. -/
@@ -259,49 +214,51 @@ theorem stronglyUnpredictable_indistinguishable_collision {PK Msg C : ℕ → Ty
   exact Game.Indistinguishable.of_negligible_succProbability fun A _ =>
     negligible_of_le hneg fun n => succProbability_ciphertextCollisionGame_le (hbound n) A
 
-/-! ### Exact `= 1` target-hit and collision attacks over arbitrary `{Within}` -/
+/-! ### Exact `= 1` point-mass attacks over arbitrary `{Within}` -/
 
-/-- Target-hit attack submitting `(pk n, m n, c n)` deterministically. -/
+/-- Target-hit attack deterministically submitting `(pk n, m n, c n)`. -/
 def deterministicHitAttack {PK Msg C : ℕ → Type}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) (c : ∀ n, C n) :
     ∀ n, ProbComp (PK n × Msg n × C n) :=
   fun n => pure (pk n, m n, c n)
 
-/-- Collision attack submitting the identical pair `((pk n, m n), (pk n, m n))`. -/
+/-- Collision attack deterministically submitting the identical pair `((pk n, m n), (pk n, m n))`.
+-/
 def deterministicCollisionAttack {PK Msg : ℕ → Type}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) :
     ∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n)) :=
   fun n => pure ((pk n, m n), (pk n, m n))
 
-/-- On any `(n, pk, m)` where `encrypt n (pk n) (m n) = pure (some c₀)`, `deterministicHitAttack`
-hits `some c₀` with exact probability `1`. -/
+/-- On any `(n, pk, m)` whose evaluated ciphertext distribution equals `PMF.pure (some (c n))`,
+`deterministicHitAttack` hits `some (c n)` with exact probability `1`. -/
 theorem succProbability_deterministicHitAttack {PK Msg C : ℕ → Type} [∀ n, DecidableEq (C n)]
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) (c : ∀ n, C n) {n : ℕ}
-    (hdet : encrypt n (pk n) (m n) = pure (some (c n))) :
+    (hdet : ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some (c n))) :
     Game.succProbability (ciphertextHitGame encrypt (deterministicHitAttack pk m c) n) = 1 := by
   have heq := succProbability_ciphertextHitGame_pure encrypt pk m c n
   unfold deterministicHitAttack
-  rw [heq, hdet, ProbComp.eval_pure, PMF.pure_apply]
+  rw [heq, hdet, PMF.pure_apply]
   simp
 
-/-- On any `(n, pk, m)` where `encrypt n (pk n) (m n) = pure (some c₀)`,
+/-- On any `(n, pk, m)` whose evaluated ciphertext distribution equals `PMF.pure (some c₀)`,
 `deterministicCollisionAttack` wins `ciphertextCollisionGame` with exact probability `1`. -/
 theorem succProbability_deterministicCollisionAttack {PK Msg C : ℕ → Type}
     [∀ n, DecidableEq (C n)] {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) {n : ℕ} {c₀ : C n}
-    (hdet : encrypt n (pk n) (m n) = pure (some c₀)) :
+    (hdet : ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some c₀)) :
     Game.succProbability (ciphertextCollisionGame encrypt (deterministicCollisionAttack pk m) n) =
       1 := by
   have hgame : ciphertextCollisionGame encrypt (deterministicCollisionAttack pk m) n =
       PMF.pure true := by
     unfold ciphertextCollisionGame deterministicCollisionAttack
-    simp [hdet, ProbComp.eval_pure]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hdet]
+    simp
   rw [hgame]
   simp [Game.succProbability]
 
-/-- Exact `= 1` hit refutation over arbitrary `{Within}` for deterministic/constant-ciphertext
-encryption. -/
+/-- Exact `= 1` single-parameter hit refutation over arbitrary `{Within}` whenever
+`ProbComp.eval (encrypt n (pk n) (m n))` is a point mass `PMF.pure (some (c n))`. -/
 theorem not_ciphertextHit_succWithin_of_deterministic {PK Msg C : ℕ → Type}
     [∀ n, DecidableEq (C n)] {Resource : Type*}
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
@@ -309,7 +266,7 @@ theorem not_ciphertextHit_succWithin_of_deterministic {PK Msg C : ℕ → Type}
     {Within : ℕ → Resource → (∀ n, ProbComp (PK n × Msg n × C n)) → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (hadm : ∃ n r,
-      encrypt n (pk n) (m n) = pure (some (c n)) ∧
+      ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some (c n)) ∧
       Within n r (deterministicHitAttack pk m c) ∧ ε n r < 1) :
     ¬ Game.SuccWithin (ciphertextHitGame encrypt) Within ε := by
   intro h
@@ -318,8 +275,8 @@ theorem not_ciphertextHit_succWithin_of_deterministic {PK Msg C : ℕ → Type}
   rw [succProbability_deterministicHitAttack pk m c hdet] at hbound
   exact not_lt_of_ge hbound hlt
 
-/-- Exact `= 1` collision refutation over arbitrary `{Within}` for deterministic/constant-ciphertext
-encryption. -/
+/-- Exact `= 1` single-parameter collision refutation over arbitrary `{Within}` whenever
+`ProbComp.eval (encrypt n (pk n) (m n))` is a point mass `PMF.pure (some c₀)`. -/
 theorem not_ciphertextCollision_succWithin_of_deterministic {PK Msg C : ℕ → Type}
     [∀ n, DecidableEq (C n)] {Resource : Type*}
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
@@ -327,7 +284,7 @@ theorem not_ciphertextCollision_succWithin_of_deterministic {PK Msg C : ℕ → 
     {Within : ℕ → Resource → (∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n))) → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (hadm : ∃ n r c₀,
-      encrypt n (pk n) (m n) = pure (some c₀) ∧
+      ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some c₀) ∧
       Within n r (deterministicCollisionAttack pk m) ∧ ε n r < 1) :
     ¬ Game.SuccWithin (ciphertextCollisionGame encrypt) Within ε := by
   intro h
@@ -336,17 +293,17 @@ theorem not_ciphertextCollision_succWithin_of_deterministic {PK Msg C : ℕ → 
   rw [succProbability_deterministicCollisionAttack pk m hdet] at hbound
   exact not_lt_of_ge hbound hlt
 
-/-- Any scheme that is deterministic on a sequence `(pk n, m n)` with output `some (c n)` fails
-asymptotic `StronglyUnpredictable`. -/
-theorem not_stronglyUnpredictable_of_deterministic {PK Msg C : ℕ → Type}
+/-- Any scheme whose evaluated ciphertext distribution equals a non-error point mass
+`PMF.pure (some c)` at arbitrarily large parameters fails asymptotic `StronglyUnpredictable`. -/
+theorem not_stronglyUnpredictable_of_frequently_pointMass {PK Msg C : ℕ → Type}
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
-    (pk : ∀ n, PK n) (m : ∀ n, Msg n) (c : ∀ n, C n)
-    (hdet : ∀ n, encrypt n (pk n) (m n) = pure (some (c n))) :
+    (hfreq : ∃ᶠ n in Filter.atTop,
+      ∃ (pk : PK n) (m : Msg n) (c : C n),
+        ProbComp.eval (encrypt n pk m) = PMF.pure (some c)) :
     ¬ StronglyUnpredictable encrypt := by
   rintro ⟨ε, hneg, hbound⟩
-  have hconst : ∀ n, (1 : ℝ≥0) ≤ ε n := fun n => by
-    have h := hbound n (pk n) (m n) (c n)
-    simpa [hdet n, ProbComp.eval_pure, PMF.pure_apply] using h
-  exact not_negligible_const one_ne_zero (negligible_of_le hneg hconst)
+  refine not_negligible_of_frequently_ge one_ne_zero ?_ hneg
+  refine hfreq.mono fun n ⟨pk, m, c, heval⟩ => ?_
+  simpa [heval, PMF.pure_apply] using hbound n pk m c
 
 end Cslib.Crypto.Encryption
