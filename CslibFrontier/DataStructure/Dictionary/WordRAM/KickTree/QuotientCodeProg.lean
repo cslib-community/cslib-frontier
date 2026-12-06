@@ -1181,7 +1181,7 @@ private theorem realizes_nrIntraStepGen :
       (appendWords encNrIntraEnv encNrIntraState) encNrIntraState
       NrIntraStepPre (fun _ _ => 0) := by
   unfold nrIntraStepGenProg
-  realize [BitPackedDoubleTabulation.realizes_evalGen]
+  realize [BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes]
   all_goals
     rcases d with ⟨⟨qenv, pfx, dir⟩, ⟨j, lo, hi⟩⟩
     obtain ⟨⟨c, U, k, n_max, base, hw⟩, hj, hdir, hpfx, hlo, hhi⟩ := h
@@ -1489,7 +1489,7 @@ theorem realizes_evalAuxKeyGen :
       (appendWords encQEnv wordWords) encAuxKeyHashes
       EncodeKeyPre (fun _ _ => 0) := by
   unfold evalAuxKeyGenProg
-  realize [BitPackedDoubleTabulation.realizes_evalGen]
+  realize [BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes]
   all_goals
     rcases d with ⟨qenv, uVal⟩
     obtain ⟨⟨c, U, k, n_max, base, hw⟩, hu⟩ := h
@@ -1614,7 +1614,7 @@ theorem realizes_encodeKeyGen :
       EncodeKeyPre (fun _ _ => 0) := by
   unfold encodeKeyGenProg
   realize [MultiLimbDoubleTabulation.realizes_evalMultiLimbGen,
-    BitPackedDoubleTabulation.realizes_evalGen, realizes_nrIntraLoopGen]
+    BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes, realizes_nrIntraLoopGen]
   all_goals
     rcases d with ⟨qenv, uVal⟩
     obtain ⟨⟨c, U, k, n_max, base, hw⟩, hu⟩ := h
@@ -1644,8 +1644,8 @@ theorem realizes_encodeKeyGen :
           (quot <<< qenv.qp.shPreQ))))
     have hfMask : fMask < 2 ^ SuccinctWhp.bWhp n_max :=
       hq_f ▸ MultiLimbDoubleTabulation.clientResult_evalMultiLimbGenProg_lt (by
-        rw [hw.hqenv]
-        rfl)
+        rw [hw.hqenv, mkQEnv_hp, BitPackedDoubleTabulation.hpMaskB_mk,
+          BitPackedDoubleTabulation.hpBChar_mk])
     obtain ⟨hfac, huCub, huSlot, hquot, hrMod, hcLocal, hbWrap, hs1⟩ :=
       encodeKey_words_bounds hw hu hfMask (raw1 := raw1) (raw2 := raw2)
     have hcub := inCub_realize hw hfac huSlot hquot
@@ -1747,7 +1747,7 @@ theorem realizes_decodeKeyGen :
       (appendWords encQEnv encEncodedKey) wordWords
       DecodeKeyPre (fun _ _ => 0) := by
   unfold decodeKeyGenProg
-  realize [realizes_nrIntraLoopGen, BitPackedDoubleTabulation.realizes_evalGen,
+  realize [realizes_nrIntraLoopGen, BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes,
     MultiLimbDoubleTabulation.realizes_evalMultiLimbGen]
   all_goals
     rcases d with ⟨qenv, ek⟩
@@ -1781,8 +1781,8 @@ theorem realizes_decodeKeyGen :
     have hs1 : s1 < 2 ^ cubbyExp n_max := hq_6 ▸ clientResult_nrIntraLoopGenProg_lt hnrPre
     have hfMask : fMask < 2 ^ SuccinctWhp.bWhp n_max :=
       hq_f ▸ MultiLimbDoubleTabulation.clientResult_evalMultiLimbGenProg_lt (by
-        rw [hw.hqenv]
-        rfl)
+        rw [hw.hqenv, mkQEnv_hp, BitPackedDoubleTabulation.hpMaskB_mk,
+          BitPackedDoubleTabulation.hpBChar_mk])
     obtain ⟨huSlot, hwrap_le, hmodLt, huRest, hfinal⟩ :=
       decodeKey_words_bounds hw hfac hbWrap hquot hs1 hfMask (raw2 := raw2) (raw1 := raw1)
     have hcub := inCub_realize hw hfac huSlot hquot
@@ -1890,24 +1890,24 @@ private theorem evalSingleSeed_and_mask {c U n_max : ℕ} {idx : Fin 32}
     Nat.mod_eq_of_lt ((Nat.sub_lt (Nat.two_pow_pos k) one_pos).trans_le
       (Nat.pow_le_pow_right two_pos hkm))]
 
-private theorem evalGen_framedTriple_hp {w : ℕ} {hp : BitPackedDoubleTabulation.HashParams}
-    {sBase salt xWord r cost : ℕ} {s : Memory.State}
-    (hpre : BitPackedDoubleTabulation.EvalGenPre w (hp, ((sBase, salt), xWord)) s)
-    (hfr : sBase + BitPackedDoubleTabulation.space w
-      (BitPackedDoubleTabulation.hpCTab hp) (BitPackedDoubleTabulation.hpD hp)
-      (BitPackedDoubleTabulation.hpBChar hp) (BitPackedDoubleTabulation.hpMOut hp) ≤ s.frontier)
+private theorem evalGen_framedTriple_hp {w w₀ R c_tab d b_char M_out sBase salt xWord r cost : ℕ}
+    {hp : BitPackedDoubleTabulation.HashParams} {s : Memory.State}
+    (hhp : hp = BitPackedDoubleTabulation.mkHashParams w w₀ R c_tab d b_char M_out)
+    (hw : 0 < w) (hs_lt : salt < 2 ^ b_char)
+    (hfr : sBase + BitPackedDoubleTabulation.space w c_tab d b_char M_out ≤ s.frontier)
     (hres : (Memory.spec 0).clientResult s
       (BitPackedDoubleTabulation.evalGenProg (hp, ((sBase, salt), xWord))) = r)
-    (hcost : 1 + 2 * BitPackedDoubleTabulation.hpD hp *
-      (BitPackedDoubleTabulation.hpCTab hp + 2) ≤ cost) :
+    (hcost : 1 + 2 * d * (c_tab + 2) ≤ cost) :
     Memory.FramedTriple w s
       (BitPackedDoubleTabulation.evalGenProg (hp, ((sBase, salt), xWord)))
       cost ∅ fun r' t => r' = r ∧ t = s :=
   Memory.FramedTriple.of_readOnly
-    (BitPackedDoubleTabulation.validHistory_evalGenProg hpre hfr)
+    (BitPackedDoubleTabulation.validHistory_evalGenProg hhp hw hs_lt hfr)
     (BitPackedDoubleTabulation.clientState_evalGenProg _ s)
     hres
-    ((BitPackedDoubleTabulation.memoryCost_evalGenProg _ s).le.trans hcost)
+    ((BitPackedDoubleTabulation.memoryCost_evalGenProg _ s).le.trans
+      (by simpa only [hhp, BitPackedDoubleTabulation.hpD_mk,
+        BitPackedDoubleTabulation.hpCTab_mk] using hcost))
 
 private theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx : Fin 32}
     {θ : KickSeedPrefix c U n_max 32} {s : Memory.State}
@@ -1924,6 +1924,9 @@ private theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx 
         r = evalSingleSeed c U n_max idx θ salt xWord (SuccinctWhp.bCharWhp n_max) ∧
         t = s := by
   have g := kickGeom_of_params hw.hth hw.hn hw.hnU hw.hU
+  have hw_pos : 0 < w := by
+    have := g.hm_lt_w
+    omega
   have hb_ge : 16 ≤ SuccinctWhp.bCharWhp n_max := by
     have := g.hm_ge
     unfold SuccinctWhp.bCharWhp
@@ -1931,24 +1934,11 @@ private theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx 
   have hs_lt : salt < 2 ^ SuccinctWhp.bCharWhp n_max :=
     (by omega : salt < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos (by omega))
   have hx_w0 : xWord < 2 ^ SuccinctWhp.w0Whp U := by rwa [g.hmax_a]
-  have hpre := evalGenPre_of_witness hw idx.isLt hsalt
-    (le_maskM_of_lt_keyBits hw hx le_rfl).2
-  rw [mkQEnv_hp, mkQEnv_qp] at hpre
-  dsimp only [mkQuotientParams] at hpre
   have hfr_idx : base + headerWords + idx.val * seedSpace c w n_max +
       BitPackedDoubleTabulation.space w (cTabKick c) (dTabKick c)
         (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) ≤ s.frontier := by
     simpa only [seedBase, seedSpace] using seed_in_frontier hfr idx.isLt
-  refine evalGen_framedTriple_hp hpre
-    (by
-      simp only [BitPackedDoubleTabulation.hpCTab_mk, BitPackedDoubleTabulation.hpD_mk,
-        BitPackedDoubleTabulation.hpBChar_mk, BitPackedDoubleTabulation.hpMOut_mk]
-      exact hfr_idx)
-    ?_
-    (by
-      simp only [BitPackedDoubleTabulation.hpCTab_mk, BitPackedDoubleTabulation.hpD_mk,
-        singleEvalCost]
-      exact le_rfl)
+  refine evalGen_framedTriple_hp rfl hw_pos hs_lt hfr_idx ?_ le_rfl
   have hsp := (BitPackedDoubleTabulation.evalProg_spec (U := 2 ^ SuccinctWhp.w0Whp U)
     (R := redBitsKick c n_max) (SuccinctWhp.w0Whp_pos U) le_rfl (hrep idx)
     ⟨salt, hs_lt⟩ ⟨xWord, hx_w0⟩).1
