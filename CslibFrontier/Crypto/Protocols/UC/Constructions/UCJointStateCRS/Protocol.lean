@@ -402,6 +402,18 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
     · simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, hclamp, StateT.run]
       exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
 
+/-- Factor out `(x, s, t)` CRS sampling from real `jucCRSProtocol` execution. -/
+theorem eval_exec_jucCRSProtocol_eq_bind_exponents (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (m κ : ℕ) (C : Finset (Fin 2)) (prog : ProbOracleComp (JucCRSExecSpec m) Bool) :
+    ((corruptRouter C (jucCRSProtocol F d m κ C)).run prog).eval =
+      (F.sampleExp κ (d κ)).eval.bind fun x =>
+        (F.sampleExp κ (d κ)).eval.bind fun s =>
+          (F.sampleExp κ (d κ)).eval.bind fun t =>
+            ((jucFixedCRSMachine F (d κ) m (crsOfExponents F (d κ) x s t) κ C).run prog).eval := by
+  rw [eval_exec_jucCRSProtocol_eq_fixedCRS]
+  simp only [crsSample, crsOfExponents, F.smul_encode, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind]
+
 /-! ### Two-phase multi-session honest completeness -/
 
 /-- Phase 1 of the two-phase honest multi-session environment: for every session `j` in the input

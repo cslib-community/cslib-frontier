@@ -386,19 +386,22 @@ theorem finite_commitmentInput : Finite CommitmentInput :=
 theorem finite_commitmentOutput : Finite CommitmentOutput :=
   Finite.of_equiv _ (ValComOutput.equivOption (E := Bool)).symm
 
+/-- Certified per-party word I/O port of `fcom`: encodes `CommitmentInput` as
+`commit b ↦ [false, b]`, `openCom ↦ [true, false]`, `query ↦ [true, true]`, and
+`CommitmentOutput` as `receipt ↦ []`, `opened b ↦ [true, b]`. -/
+def fcomIOPort : WordPort CommitmentInput CommitmentOutput where
+  query := ValComInput.equivSum.toEmbedding.trans (encSum encBool encBool)
+  queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv ValComInput.equivSum
+  reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool)
+  replyDecoder := (Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption
+
 /-- Certified binary word presentation of the two-party `fcom` party port. Built with
-`WordPort.party` over the payload encodings `commit b ↦ [false, b]`, `openCom ↦ [true, false]`,
-`query ↦ [true, true]`, `receipt ↦ []`, and `opened b ↦ [true, b]`. On the exported port a
-request is the framed unary party index followed by the payload
+`WordPort.party` over `fcomIOPort`. On the exported port a request is the framed unary party index
+followed by the payload
 (`(0, .commit b) ↦ [false, false, b]`, `(1, .query) ↦ [true, true, false, true, true]`), and
 replies are `none ↦ []`, `some .receipt ↦ [true]`, and `some (.opened b) ↦ [true, true, b]`. -/
 def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-  WordPort.party {
-    query := ValComInput.equivSum.toEmbedding.trans (encSum encBool encBool)
-    queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv ValComInput.equivSum
-    reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool)
-    replyDecoder := (Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption
-  }
+  WordPort.party fcomIOPort
 
 /-- Certified binary word presentation of the pull-based `fcom` backdoor port: requests
 `query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`, and replies

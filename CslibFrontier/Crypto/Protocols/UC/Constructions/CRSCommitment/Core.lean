@@ -171,6 +171,11 @@ theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
     clampWord bound w = w := by
   simp only [clampWord, h, ↓reduceIte]
 
+/-- Clamping a word twice is the same as clamping it once. -/
+theorem clampWord_clampWord (B : ℕ) (w : List Bool) :
+    clampWord B (clampWord B w) = clampWord B w := by
+  by_cases h : w.length ≤ B <;> simp only [clampWord, h, ↓reduceIte, List.length_nil, Nat.zero_le]
+
 /-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
 def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
   { h := clampWord bound crs.h, u := clampWord bound crs.u, v := clampWord bound crs.v }
@@ -207,6 +212,14 @@ def dualModeExtract (F : PrimeOrderGroupFamily) (desc : F.Desc)
   if c.c₂ == xC1 then some false
   else if c.c₂ == F.add (desc, xC1, wDelta) then some true
   else none
+
+/-- Modular cast identity for the straight-line extraction exponent `(t - x * s) mod q`. -/
+theorem natCast_delta_eq (q : ℕ) [NeZero q] (x s t : ℕ) :
+    (((t + q - (x * s) % q) % q : ℕ) : ZMod q) =
+      (t : ZMod q) - (x : ZMod q) * (s : ZMod q) := by
+  have hlt : (x * s) % q < q := Nat.mod_lt _ (NeZero.pos q)
+  rw [ZMod.natCast_mod, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, add_zero,
+    ZMod.natCast_mod, Nat.cast_mul]
 
 /-- Canonical group-element CRS triple for exponents `x, s, t : ZMod (F.order desc)`. -/
 def crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)

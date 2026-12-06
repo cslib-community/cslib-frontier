@@ -135,11 +135,6 @@ private theorem presample_draw_step {α State R : Type} {dR : PMF R} {read : Sta
   refine congrArg dR.bind (funext fun r => ?_)
   simp only [hsome r, PMF.pure_map]
 
-private theorem clampWord_clampWord (B : ℕ) (w : List Bool) :
-    clampWord B (clampWord B w) = clampWord B w := by
-  by_cases h : w.length ≤ B <;>
-    simp only [clampWord, h, ↓reduceIte, List.length_nil, Nat.zero_le]
-
 private theorem sanitizeSimState_simCommit_idem (B q : ℕ) (st : CRSSimState) :
     (sanitizeSimState B q (sanitizeSimState B q st)).simCommit =
       (sanitizeSimState B q st).simCommit := by
