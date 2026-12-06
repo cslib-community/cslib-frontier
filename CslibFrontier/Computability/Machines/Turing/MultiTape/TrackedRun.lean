@@ -94,18 +94,23 @@ namespace TrackedAgrees
 
 variable {w : List Bool} {c : FiniteCfg k Bool State × (Fin k → ℤ)} {cfg : Cfg k Bool State w}
 
+private theorem iff_represents {cfg : Cfg k Bool State c.1.input} :
+    TrackedAgrees c cfg ↔ c.1.Represents cfg ∧ c.2 = cfg.workTapePos :=
+  ⟨fun h => ⟨⟨h.state, Fin.ext h.inputPos, h.workTapes, h.output⟩, h.workTapePos⟩,
+    fun ⟨h, hpos⟩ => ⟨rfl, h.state, congrArg Fin.val h.inputPos, hpos, h.workTapes, h.output⟩⟩
+
 /-- Agreeing configurations read the same input symbol. -/
 theorem inputSymbol (h : TrackedAgrees c cfg) : c.1.inputSymbol = cfg.inputSymbol := by
-  obtain ⟨⟨input, state, pos, work, output⟩, positions⟩ := c
-  obtain ⟨rfl, -, hpos, -, -, -⟩ := h
-  rw [FiniteCfg.inputSymbol, Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt]
-  exact congrArg _ hpos
+  have hw := h.input
+  subst w
+  exact (iff_represents.mp h).1.inputSymbol
 
 /-- Agreeing configurations read the same work-tape symbols. -/
 theorem workTapeSymbols (h : TrackedAgrees c cfg) :
-    c.1.workTapeSymbols = cfg.workTapeSymbols :=
-  funext fun i => by
-    simpa [FiniteCfg.workTapeSymbols, Cfg.workTapeSymbols] using h.workTapes i 0
+    c.1.workTapeSymbols = cfg.workTapeSymbols := by
+  have hw := h.input
+  subst w
+  exact (iff_represents.mp h).1.workTapeSymbols
 
 /-- A work tape of agreeing configurations, at an absolute position. -/
 theorem read_sub (h : TrackedAgrees c cfg) (i : Fin k) (z : ℤ) :
@@ -118,12 +123,14 @@ end TrackedAgrees
 configuration. -/
 theorem trackedAgrees_init (tm : MultiTapeTM k Bool State) (w : List Bool) :
     TrackedAgrees (FiniteCfg.init tm.q₀ w, fun _ => 0) (tm.initCfg w) :=
-  ⟨rfl, rfl, rfl, rfl, fun _ => BiTape.represents_nil _, rfl⟩
+  TrackedAgrees.iff_represents.mpr ⟨FiniteCfg.represents_init _ _, rfl⟩
 
 /-- **One step preserves agreement.** -/
 theorem TrackedAgrees.trackedStep {tm : MultiTapeTM k Bool State} {w : List Bool}
     {c : FiniteCfg k Bool State × (Fin k → ℤ)} {cfg : Cfg k Bool State w}
     (h : TrackedAgrees c cfg) : TrackedAgrees (trackedStep tm c) (tm.step cfg) := by
+  have hw := h.input
+  subst w
   cases hs : cfg.state with
   | none =>
     rw [MultiTapeTM.step_of_halt hs]
@@ -134,14 +141,9 @@ theorem TrackedAgrees.trackedStep {tm : MultiTapeTM k Bool State} {w : List Bool
     unfold Turing.MultiTapeTM.trackedStep
     rw [h.state.trans hs]
     dsimp only
-    rw [h.inputSymbol, h.workTapeSymbols]
-    refine ⟨h.input, rfl, ?_, by rw [h.workTapePos]; rfl, fun i => ?_, ?_⟩
-    · simp only [FiniteCfg.step, Action.apply, val_moveInputPos_eq_moveInputPosNat, h.inputPos,
-        h.input]
-    · have hstep := (h.workTapes i).step ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes i)
-      cases hw : ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes i).1 <;>
-        simpa [FiniteCfg.step, Action.apply, hw] using hstep
-    · simp only [FiniteCfg.step, Action.apply, h.output]
+    obtain ⟨hrep, hpos⟩ := iff_represents.mp h
+    rw [hrep.inputSymbol, hrep.workTapeSymbols]
+    exact iff_represents.mpr ⟨hrep.step _, by rw [hpos]; rfl⟩
 
 /-- **The tracked run describes the native run.** -/
 theorem trackedAgrees_trackedRun (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
