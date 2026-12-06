@@ -25,11 +25,12 @@ across:
   distinguishers via `OracleComp.evalWith`, growing-prime asymptotic security (`∀ᶠ n`), the
   `NoSmallOrder` torsion boundary (`-1 : (ZMod 23)ˣ` vs. its order-`11` subgroup at `L = 4`), and
   arbitrary-`(Within, ε)` refutation of `batchSchnorrSmallSoundnessGame` (`4⁻¹ ≤ succProbability`);
-* `ElGamalMixnet.Concrete`: adaptive `2`-query `shuffleChallengeOracle` distinguisher via
-  `OracleComp.evalWith`, ciphertext-decryption preservation, and arbitrary-`(Within, ε)`
-  refutations when `g = 0` or `dec sk ct₀ ≠ dec sk ct₁`;
+* `ElGamalMixnet.Concrete`: adaptive `2`-query `shuffleChallengeOracle` distinguisher
+  (`Game.WithinQueries` advantage `0` and deterministic fallback evaluation via
+  `OracleComp.evalWith`), plus arbitrary-`(Within, ε)` refutations when `g = 0` or
+  `dec sk ct₀ ≠ dec sk ct₁`;
 * `BGN`: pointwise `bgnEncAdvantage_le_subgroupAdvantage` reduction composition across distinct
-  `(SourceWithin, TargetWithin, mapRes)`, witness inequality on `testBgn15`, and
+  `(SourceWithin, TargetWithin, mapRes)`, witness inequality on `testBgn15ZeroA`, and
   arbitrary-`(Within, ε)` refutations for modular `satisfiedCount % q₂` (including length `≥ q₂`)
   and `a = 0`;
 * `Benaloh`: `benalohEncAdvantage_le_rthResAdvantage` reduction composition reusing `params35`,
@@ -271,19 +272,42 @@ private def adaptiveShuffleDist :
       let r ← ProbOracleComp.query ⟨0, { size := 2, cts₀ := ![ct₀, ct₁], cts₁ := ![ct₁, ct₀] }⟩
       pure (decide ((r 0).c₁ = 0))
 
-/-- Exact `0`-advantage adaptive `shuffleOracleGame` unlinkability over `ZMod 23` (under `g = 1`,
-`sk = 7`, any `Within`) paired with `IsQueryBounded 2` verification. -/
-private theorem elgamalShuffle_adaptive_23_exact {Resource : Type*}
-    (Within : ℕ → Resource →
-      (ℕ → List Bool → ProbOracleComp (fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
-        Fin req.query.size → Ciphertext (ZMod 23)) Bool) → Prop) :
-    (∀ n, Game.WithinQueries n 2 adaptiveShuffleDist) ∧
-      Game.IndistinguishableWithin
-        (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) false)
-        (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) true)
-        Within (fun _ _ => 0) := by
-  have hqb : ∀ n, Game.WithinQueries n 2 adaptiveShuffleDist := fun n => by
-    change (adaptiveShuffleDist n []).IsQueryBounded 2
+/-- Adaptive `2`-query malformed-pair distinguisher for `shuffleChallengeOracle` exercising the
+deterministic fallback branch across both queries under `OracleComp.evalWith`. -/
+private def adaptiveShuffleFallbackDist :
+    ℕ → List Bool →
+      ProbOracleComp (fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+        Fin req.query.size → Ciphertext (ZMod 23)) Bool :=
+  fun _ _ => do
+    let ct₀ : Ciphertext (ZMod 23) := ⟨2, 5⟩
+    let ct₁ : Ciphertext (ZMod 23) := ⟨11, 17⟩
+    let out₁ ← ProbOracleComp.query ⟨0, { size := 1, cts₀ := ![ct₀], cts₁ := ![⟨0, 0⟩] }⟩
+    if (out₁ 0).c₁ = 2 then do
+      let r ← ProbOracleComp.query ⟨0, { size := 1, cts₀ := ![ct₁], cts₁ := ![⟨0, 0⟩] }⟩
+      pure (decide ((r 0).c₁ = 11))
+    else do
+      let r ← ProbOracleComp.query ⟨0, { size := 1, cts₀ := ![ct₀], cts₁ := ![⟨0, 0⟩] }⟩
+      pure (decide ((r 0).c₁ = 0))
+
+/-- Exact `0`-advantage adaptive `2`-query `shuffleOracleGame` unlinkability (`Game.WithinQueries`)
+and deterministic `OracleComp.evalWith` evaluation of `adaptiveShuffleFallbackDist` over
+`ZMod 23` (`g = 1`, `sk = 7`). -/
+private theorem elgamalShuffle_adaptive_23_exact (n : ℕ) (b : Bool) :
+    Game.advantage
+        (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+          fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+            shuffleChallengeOracle (q := 23) (1 : ZMod 23) 7 false req.query)
+          (adaptiveShuffleDist n []))
+        (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+          fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+            shuffleChallengeOracle (q := 23) (1 : ZMod 23) 7 true req.query)
+          (adaptiveShuffleDist n [])) = 0 ∧
+      OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        fun req : TaggedShuffleQuery (fun _ => ZMod 23) =>
+          shuffleChallengeOracle (q := 23) (1 : ZMod 23) 7 b req.query)
+        (adaptiveShuffleFallbackDist n []) = PMF.pure true := by
+  have hqb : ∀ k, Game.WithinQueries k 2 adaptiveShuffleDist := fun k => by
+    change (adaptiveShuffleDist k []).IsQueryBounded 2
     rw [adaptiveShuffleDist]
     refine (OracleComp.IsCostBounded.bind (n := 1) (m := 1)
       (ProbOracleComp.IsQueryBounded.query _) fun _ => ?_).mono (by decide)
@@ -292,8 +316,31 @@ private theorem elgamalShuffle_adaptive_23_exact {Resource : Type*}
       OracleComp.IsCostBounded.pure _ 0).mono (by decide)
   have hsurj : ∀ (_ : ℕ), Function.Surjective fun c : ZMod 23 => c • (1 : ZMod 23) := fun _ y =>
     ⟨y, by simp⟩
-  exact ⟨hqb, shuffleOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1)
-    (fun _ => 7) hsurj Within⟩
+  have hadv : Game.advantage
+      (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) false
+        adaptiveShuffleDist n)
+      (shuffleOracleGame (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1) (fun _ => 7) true
+        adaptiveShuffleDist n) ≤ 0 :=
+    shuffleOracle_indistinguishableWithin (fun _ => 23) (fun _ => ZMod 23) (fun _ => 1)
+      (fun _ => 7) hsurj Game.WithinQueries n 2 adaptiveShuffleDist (hqb n)
+  have hne : ∀ c : Ciphertext (ZMod 23), dec (7 : ZMod 23) c ≠ dec (7 : ZMod 23) ⟨0, 0⟩ →
+      ¬ ∃ σ : Equiv.Perm (Fin 1), ∀ i : Fin 1,
+        dec (7 : ZMod 23) ((![c] : Fin 1 → Ciphertext (ZMod 23)) i) =
+          dec (7 : ZMod 23) ((![⟨0, 0⟩] : Fin 1 → Ciphertext (ZMod 23)) (σ i)) := by
+    rintro c hc ⟨σ, hσ⟩
+    have h0 := hσ 0
+    have hfin : σ 0 = 0 := Fin.ext (by omega)
+    rw [hfin] at h0
+    exact hc h0
+  have hne₁ := hne ⟨2, 5⟩ (by decide)
+  have hne₂ := hne ⟨11, 17⟩ (by decide)
+  have hbranch : ((![⟨2, 5⟩] : Fin 1 → Ciphertext (ZMod 23)) 0).c₁ = 2 := rfl
+  refine ⟨le_antisymm (by simpa [shuffleOracleGame] using hadv) bot_le, ?_⟩
+  simp only [adaptiveShuffleFallbackDist, OracleComp.evalWith_bind, ProbOracleComp.query,
+    OracleComp.evalWith_query, OracleComp.sumHandler, shuffleChallengeOracle, hne₁, ↓reduceIte,
+    PMF.pure_bind, hbranch]
+  simp only [hne₂, ↓reduceIte, PMF.pure_bind]
+  rfl
 
 /-- Arbitrary-`(Within, ε)` refutations of `reEncGame` when `g = 0` (`advantage = 1`) or when
 `dec 7 ct₀ ≠ dec 7 ct₁` (`advantage = 1`) over `ZMod 23`. -/

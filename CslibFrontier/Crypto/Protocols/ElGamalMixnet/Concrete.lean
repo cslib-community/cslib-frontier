@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.ElGamalMixnet
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete and Query-Bounded Privacy of ElGamal Re-Encryption Mix-Nets
@@ -242,13 +243,7 @@ theorem advantage_reEncGame_ne_dec (q : ℕ → ℕ) (G : ℕ → Type*) (g : �
         PMF.pure (decide (dec (sk n) (ct n) = dec (sk n) (ct₀ n))) := by
     rw [reEncGame, reEncDist, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (q n) =>
-        PMF.pure (decide (dec (sk n) (reEnc (g n) (sk n • g n) r (ct n)) =
-          dec (sk n) (ct₀ n)))) = fun _ =>
-        PMF.pure (decide (dec (sk n) (ct n) = dec (sk n) (ct₀ n))) := by
-      funext r
-      rw [dec_reEnc]
-    rw [hfun, PMF.bind_const]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by rw [dec_reEnc]
   have hL := heval ct₀
   have hR := heval ct₁
   simp only [decide_true] at hL

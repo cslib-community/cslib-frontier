@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -141,7 +142,7 @@ theorem bgnMul_indistinguishableWithin (k : ℕ → ℕ) (G GT : ℕ → Type*)
 
 end ExactPrivacy
 
-/-! ### Conditional subgroup-decision semantic-security transfer helper -/
+/-! ### Pointwise subgroup-decision advantage inequality -/
 
 section SubgroupTransfer
 
@@ -206,7 +207,9 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
         ((PMF.uniformOfFintype (ZMod (k n))).bind fun u =>
           D A n (m • (P n).g + u • (P n).g)) =
           ((PMF.uniformOfFintype (ZMod (k n))).map fun u => u • (P n).g).bind (D A n) :=
-      fun m => by rw [← hshift m, PMF.bind_map]; rfl
+      fun m => by
+        rw [← hshift m, PMF.bind_map]
+        rfl
     dsimp only [Function.comp_def, bgnShiftDistinguisher]
     rw [hbind (m₀ n), hbind (m₁ n)]
   rw [henc_eq m₀, henc_eq m₁]
@@ -232,13 +235,8 @@ private theorem eval_bgnEvalDNFGame_ne_count (k : ℕ → ℕ) (G GT : ℕ → T
       PMF.pure (decide (satisfiedCount (φ n) (x n) % (P n).q₂ = target n)) := by
   rw [bgnEvalDNFGame, (P n).map_evalDNF, PMF.bind_map]
   dsimp only [Function.comp_def]
-  have hfun : (fun r : ZMod (k n) =>
-      PMF.pure (decide (((P n).decryptT ((P n).encT (satisfiedCount (φ n) (x n)) r)).map
-        Fin.val = some (target n)))) = fun _ =>
-      PMF.pure (decide (satisfiedCount (φ n) (x n) % (P n).q₂ = target n)) := by
-    funext r
+  exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
     simp only [(P n).decryptT_encT hgT, Option.some.injEq]
-  rw [hfun, PMF.bind_const]
 
 /-- **Distinct satisfied-count witness (`satisfiedCount % q₂`):** when `(P n).gT` has order `k n`
 and `satisfiedCount (φ₁ n) (x₁ n) % (P n).q₂ ≠ satisfiedCount (φ₂ n) (x₂ n) % (P n).q₂`,
@@ -295,12 +293,7 @@ theorem advantage_bgnEncGame_trivial_blinding (k : ℕ → ℕ) (G GT : ℕ → 
         PMF.pure (decide (m n • (P n).g = m₀ n • (P n).g)) := by
     rw [bgnEncGame, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun r : ZMod (k n) =>
-        PMF.pure (decide ((P n).enc (m n) r = m₀ n • (P n).g))) = fun _ =>
-        PMF.pure (decide (m n • (P n).g = m₀ n • (P n).g)) := by
-      funext r
-      rw [henc]
-    rw [hfun, PMF.bind_const]
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by rw [henc]
   have hL := heval m₀
   have hR := heval m₁
   simp only [decide_true] at hL

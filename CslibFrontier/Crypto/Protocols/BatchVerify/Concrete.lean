@@ -499,13 +499,16 @@ theorem batchMulPosSingletonOracle_indistinguishableWithin (L : ℕ → ℕ) (G 
           decide (∀ i, (req i).1 = (req i).2) := fun s => by
       by_cases hv : ∀ i, (req i).1 = (req i).2
       · rw [decide_eq_true (batchCheckMulPos_of_forall_eq hv s), decide_eq_true hv]
-      · have hne : (req 0).1 ≠ (req 0).2 := fun heq => hv fun i => by fin_cases i; exact heq
+      · have hne : (req 0).1 ≠ (req 0).2 := fun heq => hv fun i => by
+          fin_cases i
+          exact heq
         have hcard := card_filter_batchCheckMulPos_singleton_eq_zero (G := G n) (L := L n)
           (lhs := fun i => (req i).1) (rhs := fun i => (req i).2)
           (hord n _ fun heq => hne (eq_of_mul_inv_eq_one heq))
         have hmem : ¬ batchCheckMulPos s (fun i => (req i).1) (fun i => (req i).2) :=
-          fun hs => absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ s, hs⟩)
-            (by rw [Finset.card_eq_zero.mp hcard]; exact Finset.notMem_empty s)
+          fun hs => absurd (Finset.mem_filter.mpr ⟨Finset.mem_univ s, hs⟩) <| by
+            rw [Finset.card_eq_zero.mp hcard]
+            exact Finset.notMem_empty s
         simp [hv, hmem]
     rw [batchVerifierOracle, idealBatchOracle]
     simp only [hconst]

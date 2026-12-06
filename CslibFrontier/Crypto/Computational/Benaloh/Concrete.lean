@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Benaloh
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Privacy and `r`-th Residuosity Transfer for Benaloh Encryption
@@ -107,7 +108,7 @@ theorem benalohMul_indistinguishableWithin (P : ℕ → BenalohParams) (m₁ m�
 
 end ExactPrivacy
 
-/-! ### Conditional `r`-th residuosity transfer helper -/
+/-! ### Pointwise `r`-th residuosity advantage inequality -/
 
 section ResiduosityTransfer
 
@@ -174,13 +175,8 @@ theorem advantage_benalohEncGame_ne_mod (P : ℕ → BenalohParams) (m₀ m₁ :
         PMF.pure (decide (m n % (P n).r = m₀ n % (P n).r)) := by
     rw [benalohEncGame, BenalohParams.encryptDist, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun u : (ZMod (P n).modulus)ˣ =>
-        PMF.pure (decide ((P n).decrypt (encrypt (P n).y (P n).r (m n) u) =
-          some (m₀ n % (P n).r)))) = fun _ =>
-        PMF.pure (decide (m n % (P n).r = m₀ n % (P n).r)) := by
-      funext u
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun u _ => by
       simp only [(P n).decrypt_encrypt_mod, Option.some.injEq]
-    rw [hfun, PMF.bind_const]
   have hL := heval m₀
   have hR := heval m₁
   simp only [decide_true] at hL
@@ -207,23 +203,15 @@ theorem advantage_benalohRerandomize_ne_dec (P : ℕ → BenalohParams)
       (fun z => PMF.pure (decide ((P n).decrypt z = some (m n)))) = PMF.pure false := by
     rw [PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun v : (ZMod (P n).modulus)ˣ =>
-        PMF.pure (decide ((P n).decrypt (c n * v ^ (P n).r) = some (m n)))) =
-        fun _ => PMF.pure false := by
-      funext v
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun v _ => by
       simp [(P n).decrypt_rerandomize, hne]
-    rw [hfun, PMF.bind_const]
   have hR : benalohEncGame P m
       (fun _ j z => PMF.pure (decide ((P j).decrypt z = some (m j)))) () n =
       PMF.pure true := by
     rw [benalohEncGame, BenalohParams.encryptDist, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have hfun : (fun u : (ZMod (P n).modulus)ˣ =>
-        PMF.pure (decide ((P n).decrypt (encrypt (P n).y (P n).r (m n) u) = some (m n)))) =
-        fun _ => PMF.pure true := by
-      funext u
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun u _ => by
       simp [(P n).decrypt_encrypt hm]
-    rw [hfun, PMF.bind_const]
   rw [hL, hR, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
