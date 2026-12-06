@@ -66,8 +66,8 @@ write programs over `ℕ → ℕ`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
   `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
   for `readPacked` and `writePacked`.
-* `readPackedCode_execBounded`, `writePackedCode_execWithin`: `O(1)`-step execution certificates for
-  `readPackedCode` and `writePackedCode`.
+* `readPackedCode_execBounded`, `writePackedCode_execBounded`:
+  `O(1)`-step execution certificates for `readPackedCode` and `writePackedCode`.
 -/
 
 public section
@@ -769,13 +769,65 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
     wram_exec [hs14_9, hk1, hsum, Nat.one_shiftLeft, Nat.one_le_two_pow]
     all_goals wram_simp [hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hmem14, hc, pow_zero]
 
-private theorem execBounded_seq_exists {w L T₁ T₂ : ℕ} {c₁ c₂ : Code .exact 10}
-    {x x₁ : Data 10} {P : Data 10 → Prop}
-    (h₁ : ExecBounded w L c₁ x x₁ T₁)
-    (h₂ : ∃ x₂, ExecBounded w L c₂ x₁ x₂ T₂ ∧ P x₂) :
-    ∃ x₂, ExecBounded w L (.seq c₁ c₂) x x₂ (T₁ + T₂) ∧ P x₂ :=
-  let ⟨x₂, hx₂, hp⟩ := h₂
-  ⟨x₂, h₁.seq hx₂, hp⟩
+private def codeAddrIn {B : Basis} {r : ℕ} (P : Fin r → Prop) : Code B r → Prop
+  | .op (.load _ a) | .op (.store a _) => P a
+  | .op _ | .skip => True
+  | .seq c₁ c₂ => codeAddrIn P c₁ ∧ codeAddrIn P c₂
+  | .branch _ pos neg => codeAddrIn P pos ∧ codeAddrIn P neg
+  | .loop _ body | .loopUntil _ body => codeAddrIn P body
+  | .rand _ _ => False
+
+private instance decidableCodeAddrIn {B : Basis} {r : ℕ} (P : Fin r → Prop) [DecidablePred P] :
+    (c : Code B r) → Decidable (codeAddrIn P c)
+  | .op (.load _ a) | .op (.store a _) => inferInstanceAs (Decidable (P a))
+  | .op (.const _ _) | .op (.copy _ _) | .op (.alu _ _ _) | .skip => isTrue trivial
+  | .seq c₁ c₂ =>
+    have := decidableCodeAddrIn P c₁
+    have := decidableCodeAddrIn P c₂
+    inferInstanceAs (Decidable (_ ∧ _))
+  | .branch _ pos neg =>
+    have := decidableCodeAddrIn P pos
+    have := decidableCodeAddrIn P neg
+    inferInstanceAs (Decidable (_ ∧ _))
+  | .loop _ body | .loopUntil _ body => decidableCodeAddrIn P body
+  | .rand _ _ => isFalse id
+
+private theorem execBounded_of_exec {B : Basis} {r w L n : ℕ} {P : Fin r → Prop}
+    {c : Code B r} {x y : Data r} (h : Exec w c x y n)
+    (haddr : codeAddrIn P c) (hpres : ∀ a, P a → Code.Preserves a c)
+    (hbound : ∀ a, P a → x.regs a < L) :
+    ExecBoundedExact w L c x y n := by
+  induction h with
+  | skip => exact .skip
+  | op ho =>
+    rename_i o _ _
+    cases o with
+    | const | copy | alu => exact .op trivial ho
+    | load _ a | store a _ => exact .op (hbound a haddr) ho
+  | seq h₁ _ ih₁ ih₂ =>
+    exact .seq (ih₁ haddr.1 (fun a ha => (hpres a ha).1) hbound)
+      (ih₂ haddr.2 (fun a ha => (hpres a ha).2) fun a ha =>
+        (h₁.regs_eq (hpres a ha).1).symm ▸ hbound a ha)
+  | branch_pos hc _ ih =>
+    exact .branch_pos hc (ih haddr.1 (fun a ha => (hpres a ha).1) hbound)
+  | branch_neg hc _ ih =>
+    exact .branch_neg hc (ih haddr.2 (fun a ha => (hpres a ha).2) hbound)
+  | loop_exit hc => exact .loop_exit hc
+  | loop_iter hc hb _ ihb ihl =>
+    exact .loop_iter hc (ihb haddr hpres hbound)
+      (ihl haddr hpres fun a ha => (hb.regs_eq (hpres a ha)).symm ▸ hbound a ha)
+  | loopUntil_exit hc => exact .loopUntil_exit hc
+  | loopUntil_iter hc hb _ ihb ihl =>
+    exact .loopUntil_iter hc (ihb haddr hpres hbound)
+      (ihl haddr hpres fun a ha => (hb.regs_eq (hpres a ha)).symm ▸ hbound a ha)
+
+private theorem execBounded_of_execWithin {B : Basis} {r w L T : ℕ} {P : Fin r → Prop}
+    {c : Code B r} {x y : Data r} (h : ExecWithin w c x y T)
+    (haddr : codeAddrIn P c) (hpres : ∀ a, P a → Code.Preserves a c)
+    (hbound : ∀ a, P a → x.regs a < L) :
+    ExecBounded w L c x y T :=
+  let ⟨n, hn, he⟩ := h
+  ⟨n, hn, execBounded_of_exec he haddr hpres hbound⟩
 
 /-- `readPackedCode` executes deterministically in at most `34` instructions with every memory load
 strictly below frontier `L`, placing `readPacked (base + offset) k w x.mem idx` into `reg 2` while
@@ -794,62 +846,39 @@ theorem readPackedCode_execBounded {base offset N k w idx L : ℕ} {x : Data 10}
       x₂.regs 2 = readPacked (base + offset) k w x.mem idx := by
   obtain ⟨x₁, hex₁, hmem₁, hr0, hr1', _, hr3, hr4, hr5, hr6, hr7, hr8'⟩ :=
     addrSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 (hr1 ▸ hx.1 1) hfit_end
-  have hx₁ : x₁.Bounded w := hex₁.bounded hx
   have hsum := lowWidth_add_highWidth k w idx
   have hreg_addr : IsRegOnlyCode addrSetupCode := by
     simp [addrSetupCode, offsetSetupCode, maskSetupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]
-  let s₁ := x₁.set 9 (x₁.mem (x₁.regs 3))
-  have hl0 : ExecBounded w L (.op (B := .exact) (.load 9 3)) x₁ s₁ 1 :=
-    ExecBounded.load (hr3.symm ▸ Nat.lt_of_succ_lt hbound₁)
-  have hs₁ : s₁.Bounded w := hl0.bounded hx₁
-  let s₂ := s₁.set 9 (s₁.regs 9 >>> s₁.regs 5)
-  have hsr : ExecBounded w L (.op (.exactBin .shiftRight 9 9 5)) s₁ s₂ 1 :=
-    ExecBounded.op trivial (by
-      rw [Op.eval_exactBin, BinOp.evalExact]
-      exact Data.put_of_fits ((Nat.shiftRight_le _ _).trans_lt (hs₁.1 9)))
-  let s₃ := s₂.set 9 (s₂.regs 9 &&& s₂.regs 7)
-  have hand : ExecBounded w L (.op (.exactBin .and 9 9 7)) s₂ s₃ 1 :=
-    ExecBounded.op trivial (by
-      rw [Op.eval_exactBin, BinOp.evalExact]
-      exact Data.put_of_fits (Nat.and_lt_two_pow _ ((hsr.bounded hs₁).1 7)))
-  let s₄ := s₃.set 2 (s₃.mem (s₃.regs 4))
-  have hl1 : ExecBounded w L (.op (B := .exact) (.load 2 4)) s₃ s₄ 1 :=
-    ExecBounded.load <| by
-      wram_simp [s₃, s₂, s₁, hr4]
-      exact hbound₁
-  unfold readPackedCode readPackedFinishCode
-  refine execBounded_seq_exists (T₁ := 25) (T₂ := 9)
-    (ExecBounded.of_execWithin_regOnly hreg_addr hex₁) <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 8) hl0 <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 7) hsr <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 6) hand <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 5) hl1 ?_
-  have h4_0 : s₄.regs 0 = base + offset := by wram_simp [s₄, s₃, s₂, s₁, hr0]
-  have h4_1 : s₄.regs 1 = idx := by wram_simp [s₄, s₃, s₂, s₁, hr1']
-  have h4_2 : s₄.regs 2 = x.mem (base + offset + wordOffset k w idx + 1) := by
-    wram_simp [s₄, s₃, s₂, s₁, hr4, hmem₁]
-  have h4_6 : s₄.regs 6 = lowWidth k w idx := by wram_simp [s₄, s₃, s₂, s₁, hr6]
-  have h4_8 : s₄.regs 8 = 2 ^ highWidth k w idx - 1 := by wram_simp [s₄, s₃, s₂, s₁, hr8']
-  have h4_9 : s₄.regs 9 = (x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) &&&
-      (2 ^ lowWidth k w idx - 1) := by wram_simp [s₄, s₃, s₂, s₁, hr3, hr5, hr7, hmem₁]
-  have h4_m : s₄.mem = x.mem := by wram_simp [s₄, s₃, s₂, s₁, hmem₁]
-  refine (fun ⟨x₂, htail, hrest⟩ => ⟨x₂, ExecBounded.of_execWithin_regOnly (by
-    simp [IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]) htail, hrest⟩) (WP.exists_execWithin ?_)
-  wram_exec [h4_0, h4_1, h4_2, h4_6, h4_8, h4_9, h4_m]
-  wram_simp [h4_0, h4_1, h4_m, readPacked, readBitSlice]
-  rfl
+  obtain ⟨x₂, hex₂, hmem₂, hr0₂, hr1₂, hr2₂⟩ : ∃ x₂ : Data 10,
+      ExecWithin w readPackedFinishCode x₁ x₂ 9 ∧
+      x₂.mem = x.mem ∧ x₂.regs 0 = base + offset ∧ x₂.regs 1 = idx ∧
+      x₂.regs 2 = readPacked (base + offset) k w x.mem idx := by
+    refine WP.exists_execWithin ?_
+    unfold readPackedFinishCode
+    wram_exec [hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    wram_simp [hr0, hr1', hmem₁, readPacked, readBitSlice]
+    rfl
+  refine ⟨x₂, (ExecBounded.of_execWithin_regOnly hreg_addr hex₁).seq
+    (execBounded_of_execWithin (P := fun a : Fin 10 => a = 3 ∨ a = 4) hex₂
+      (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
+      (fun a ha => by
+        rcases ha with rfl | rfl
+        · rw [hr3]
+          omega
+        · rw [hr4]
+          exact hbound₁)),
+    hmem₂, hr0₂, hr1₂, hr2₂⟩
 
-/-- `writePackedCode` executes deterministically in at most `45` instructions, updating
-`x.mem` to `writePacked (base + offset) k w x.mem idx val` while preserving `reg 0 = base + offset`,
-`reg 1 = idx`, and `reg 2 = val`. -/
-theorem writePackedCode_execWithin {base offset N k w idx val : ℕ} {x : Data 10}
-    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N)
-    (hx : x.Bounded w)
+/-- `writePackedCode` runs in `≤ 45` instructions with all loads/stores `< L`, updating `x.mem` to
+`writePacked (base + offset) k w x.mem idx val` and preserving `reg 0, 1, 2`. -/
+theorem writePackedCode_execBounded {base offset N k w idx val L : ℕ} {x : Data 10}
+    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N) (hx : x.Bounded w)
     (hbase : x.regs 0 = base + offset) (hr1 : x.regs 1 = idx) (hr2 : x.regs 2 = val)
     (hr8 : x.regs 8 = w) (hr9 : x.regs 9 = k)
-    (hfit_end : Fits w (base + offset + packedWords N k w)) :
+    (hfit_end : Fits w (base + offset + packedWords N k w))
+    (hbound₁ : base + offset + wordOffset k w idx + 1 < L) :
     ∃ x₂ : Data 10,
-      ExecWithin w writePackedCode x x₂ 45 ∧
+      ExecBounded w L writePackedCode x x₂ 45 ∧
       x₂.mem = writePacked (base + offset) k w x.mem idx val ∧
       x₂.regs 0 = base + offset ∧
       x₂.regs 1 = idx ∧
@@ -859,12 +888,28 @@ theorem writePackedCode_execWithin {base offset N k w idx val : ℕ} {x : Data 1
   have hsum := lowWidth_add_highWidth k w idx
   have hbo := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
   have hne : base + offset + wordOffset k w idx + 1 ≠ base + offset + wordOffset k w idx := by omega
-  unfold writePackedCode writePackedFinishCode
-  refine WP.exists_execWithin (WP.seq (WP.of_execWithin hex₁ ?_))
-  wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
-  refine ⟨?_, by wram_simp [hr0, hr1', hr2'.trans hr2]⟩
-  simp only [Data.write_mem, Data.set_mem, hmem₁, writePacked, writeBitSlice,
-    Function.update_of_ne hne]
-  rfl
+  have hreg_addr : IsRegOnlyCode addrSetupCode := by
+    simp [addrSetupCode, offsetSetupCode, maskSetupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]
+  obtain ⟨x₂, hex₂, hmem₂, hr0₂, hr1₂, hr2₂⟩ : ∃ x₂ : Data 10,
+      ExecWithin w writePackedFinishCode x₁ x₂ 20 ∧
+      x₂.mem = writePacked (base + offset) k w x.mem idx val ∧
+      x₂.regs 0 = base + offset ∧ x₂.regs 1 = idx ∧ x₂.regs 2 = val := by
+    refine WP.exists_execWithin ?_
+    unfold writePackedFinishCode
+    wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    refine ⟨?_, by wram_simp [hr0, hr1', hr2'.trans hr2]⟩
+    simp only [Data.write_mem, Data.set_mem, hmem₁, writePacked, writeBitSlice,
+      Function.update_of_ne hne]
+    rfl
+  refine ⟨x₂, (ExecBounded.of_execWithin_regOnly hreg_addr hex₁).seq
+    (execBounded_of_execWithin (P := fun a : Fin 10 => a = 3 ∨ a = 4) hex₂
+      (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
+      (fun a ha => by
+        rcases ha with rfl | rfl
+        · rw [hr3]
+          omega
+        · rw [hr4]
+          exact hbound₁)),
+    hmem₂, hr0₂, hr1₂, hr2₂⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray

@@ -955,7 +955,7 @@ theorem childRouterSeedBits_pow_le (ε_inv α_inv s : ℕ) {T : ℕ} (hT : 1 ≤
 private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
     (hgap : 2 ^ s * T ≤ T ^ max α_inv 1)
     (S : Finset (Fin (2 ^ s) × Fin T))
-    (hthresh : childRouterThreshold ε_inv α_inv ≤ #S) :
+    (hthresh : childRouterThreshold ε_inv α_inv ≤ 2 ^ s * T) :
     let c := childRouterChars ε_inv
     let q := childRouterRep ε_inv α_inv
     let b := childRouterCharBits c T
@@ -969,14 +969,20 @@ private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
   have hA2 : 2 ≤ A := Nat.mul_le_mul hc (le_max_right α_inv 1)
   have hb1 : 1 ≤ b := le_max_left 1 _
   have hT_cb : T ≤ 2 ^ (c * b) := le_two_pow_mul_childRouterCharBits (by omega)
-  have hS_le : #S ≤ 2 ^ (A * b) := by
-    calc #S ≤ Fintype.card (Fin (2 ^ s) × Fin T) := card_le_univ S
-      _ = 2 ^ s * T := by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
-      _ ≤ T ^ max α_inv 1 := hgap
-      _ ≤ (2 ^ (c * b)) ^ max α_inv 1 := Nat.pow_le_pow_left hT_cb _
-      _ = 2 ^ (A * b) := by rw [← Nat.pow_mul]; congr 1; dsimp [A]; ring
+  have hdom_le : 2 ^ s * T ≤ 2 ^ (A * b) := calc
+    2 ^ s * T ≤ T ^ max α_inv 1 := hgap
+    _ ≤ (2 ^ (c * b)) ^ max α_inv 1 := Nat.pow_le_pow_left hT_cb _
+    _ = 2 ^ (A * b) := by
+      rw [← Nat.pow_mul]
+      congr 1
+      dsimp [A]
+      ring
+  have hS_le : #S ≤ 2 ^ (A * b) := calc
+    #S ≤ Fintype.card (Fin (2 ^ s) × Fin T) := card_le_univ S
+    _ = 2 ^ s * T := by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+    _ ≤ 2 ^ (A * b) := hdom_le
   have hb_min : childRouterMinB ε_inv α_inv ≤ b := Nat.le_of_mul_le_mul_left
-    ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hthresh.trans hS_le))
+    ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hthresh.trans hdom_le))
     (Nat.lt_of_lt_of_le (by decide) hA2)
   have hclogS : Nat.clog 2 (max #S 2) ≤ A * b :=
     Nat.clog_le_of_le_pow (max_le hS_le (Nat.le_self_pow (by positivity) 2))
@@ -1012,6 +1018,31 @@ private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
         dsimp [q, childRouterRep, A, c]
         ring
 
+/-- Domain-threshold mixed-domain child-router concentration: same conclusion as
+`dens_childRouter_bucketLoad_outside_le_of_threshold` assuming `childRouterThreshold ε_inv α_inv`
+lies below the domain size `2 ^ s * T` rather than `#S`. -/
+theorem dens_childRouter_bucketLoad_outside_le_of_domain_threshold {ε_inv α_inv s T : ℕ}
+    (hgap : 2 ^ s * T ≤ T ^ max α_inv 1)
+    (S : Finset (Fin (2 ^ s) × Fin T))
+    (hthresh : childRouterThreshold ε_inv α_inv ≤ 2 ^ s * T)
+    (hconc : 2 ^ s * (150 * childRouterHalfInd #S) ^ 3 ≤ #S) :
+    let c := childRouterChars ε_inv
+    let q := childRouterRep ε_inv α_inv
+    let b := childRouterCharBits c T
+    (dens {θ : ChildRouterSeed c q b s |
+      ¬ ∀ bucket : Fin (2 ^ s),
+        (#S : ℝ) / (2 ^ s : ℝ) - ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ s : ℝ)) ^ ((2 : ℝ) / 3) ≤
+            (bucketLoad (childRouterRound c q b s T θ) S bucket : ℝ) ∧
+          (bucketLoad (childRouterRound c q b s T θ) S bucket : ℝ) ≤
+            (#S : ℝ) / (2 ^ s : ℝ) + ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ s : ℝ)) ^ ((2 : ℝ) / 3)} :
+      ℝ) ≤ 1 / (4 * (#S : ℝ) ^ 2) := by
+  have hc : 1 ≤ childRouterChars ε_inv :=
+    (le_max_right ε_inv 1).trans (Nat.le_mul_of_pos_left _ (by decide))
+  have hq : 1 ≤ childRouterRep ε_inv α_inv := by wram_omega
+  exact dens_childRouter_bucketLoad_outside_le hc hq
+    (le_two_pow_mul_childRouterCharBits hc) S
+    (childRouter_code_le_of_threshold hgap S hthresh) hconc
+
 /-- **Closed-form mixed-domain child-router concentration** ([LiLiangYuZhou2024],
 `arXiv:2310.20536v1`, Appendix B, Corollary B.5(c), PDF p. 43 / printed p. 42): for pre-given
 constants `ε_inv, α_inv` with `2 ^ s * T ≤ T ^ max α_inv 1`,
@@ -1032,13 +1063,11 @@ theorem dens_childRouter_bucketLoad_outside_le_of_threshold {ε_inv α_inv s T :
             (bucketLoad (childRouterRound c q b s T θ) S bucket : ℝ) ∧
           (bucketLoad (childRouterRound c q b s T θ) S bucket : ℝ) ≤
             (#S : ℝ) / (2 ^ s : ℝ) + ((1 : ℝ) / 5) * ((#S : ℝ) / (2 ^ s : ℝ)) ^ ((2 : ℝ) / 3)} :
-      ℝ) ≤ 1 / (4 * (#S : ℝ) ^ 2) := by
-  have hc : 1 ≤ childRouterChars ε_inv :=
-    (le_max_right ε_inv 1).trans (Nat.le_mul_of_pos_left _ (by decide))
-  have hq : 1 ≤ childRouterRep ε_inv α_inv := by wram_omega
-  exact dens_childRouter_bucketLoad_outside_le hc hq
-    (le_two_pow_mul_childRouterCharBits hc) S
-    (childRouter_code_le_of_threshold hgap S hthresh) hconc
+      ℝ) ≤ 1 / (4 * (#S : ℝ) ^ 2) :=
+  dens_childRouter_bucketLoad_outside_le_of_domain_threshold hgap S
+    (hthresh.trans ((card_le_univ S).trans_eq
+      (by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin])))
+    hconc
 
 /-- **Closed-form flat-domain child-router concentration on `Fin (2 ^ L)`** ([LiLiangYuZhou2024],
 `arXiv:2310.20536v1`, Section 5.4, Lemma 5.1(c), PDF p. 32 / printed p. 31, and Appendix B,
