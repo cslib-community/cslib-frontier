@@ -22,7 +22,7 @@ This module defines the candidate unified dummy-adversary simulator `oprfSim` fo
 Exact black-box execution equality whenever the server is corrupted (`0 ∈ C`) in the typed pull
 and programmable-RO model is proved in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`
-(`eval_exec_oprf_of_serverCorrupt`, with `C = {0, 1}` specialized in `CorruptBoth.lean`), along
+(`eval_exec_oprf_of_serverCorrupt`, covering both `C = {0}` and `C = {0, 1}`), along
 with the universal until-bad advantage bound `advantage_oprf_le_bad`. Honest-server Gap-CDH /
 One-More Gap-DH reductions (`C = ∅`, `C = {1}`) and strict machine PPT remain tracked in
 `#8377`, `#5293`, and `#6043`.

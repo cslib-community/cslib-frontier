@@ -84,7 +84,7 @@ certifies constant-polynomial call budgets (`oprfRO_polyBounded`, `oprfHybrid_po
 Exact black-box execution equality whenever the server is corrupted (`0 ∈ C`) in the typed pull
 and programmable-RO model is proved in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`
-(`eval_exec_oprf_of_serverCorrupt`, with `C = {0, 1}` specialized in `CorruptBoth.lean`), along
+(`eval_exec_oprf_of_serverCorrupt`, covering both `C = {0}` and `C = {0, 1}`), along
 with the universal until-bad advantage bound `advantage_oprf_le_bad`, using the candidate simulator
 in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`,
 `oprfSim_polyBounded`) and the function-table presentation in
@@ -194,13 +194,14 @@ theorem unblindWord_smul_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.D
     Units.smul_def r h, smul_comm (k : ZMod (F.order d)) (r : ZMod (F.order d)) h,
     ← Units.smul_def r ((k : ZMod (F.order d)) • h), inv_smul_smul]
 
-/-- Blinding a valid encoded group element by a unit scalar produces a valid encoded group
+/-- Blinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
 element. -/
 theorem isElem_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (r : (ZMod (F.order d))ˣ) {w : List Bool} (hw : F.isElem (d, w) = true) :
-    F.isElem (d, blindWord F d (.ofUnit r) w) = true := by
+    (sc : UnitScalar) {w : List Bool} (hw : F.isElem (d, w) = true) :
+    F.isElem (d, blindWord F d sc w) = true := by
   obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
-  rw [blindWord_ofUnit_encode, F.isElem_encode]
+  dsimp only [blindWord]
+  rw [F.smul_encode, F.isElem_encode]
 
 /-- Unblinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
 element. -/

@@ -50,7 +50,6 @@ machine PPT remain tracked in `#8377`, `#5293`, and `#6043`.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.OPRF.UnifiedState`,
-  `Cslib.Crypto.Protocols.UC.OPRF.UnifiedState.ext`,
   `Cslib.Crypto.Protocols.UC.OPRF.preH1`,
   `Cslib.Crypto.Protocols.UC.OPRF.unifiedROStep`,
   `Cslib.Crypto.Protocols.UC.OPRF.unifiedStep`,
