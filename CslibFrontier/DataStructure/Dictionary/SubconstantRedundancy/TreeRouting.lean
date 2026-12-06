@@ -371,6 +371,17 @@ theorem primZeroToOneEquiv_fst (seeds : P.SeedAssignment) (p : P.PrimCoord 0) :
   simp only [Equiv.trans_apply, fiberPermEquiv_apply, routerPerm_apply, FeistelPerm.feistelPair,
     Equiv.prodAssoc_symm_apply, Equiv.prodCongr_apply, Prod.map_fst]
 
+/-- Top-level routing maps `p.2.2` to `PrimId 1` independently of the top seed. -/
+theorem primZeroToOneEquiv_snd (seeds : P.SeedAssignment) (p : P.PrimCoord 0) :
+    let (_, _, r) := p
+    (seeds.primZeroToOneEquiv p).2 =
+      FeistelPerm.mixedDomainEquiv (P.idBits 1) (P.idCompRightUniv 1)
+        (finCongr (rfl : P.routerRightUniv 0 = 2 ^ P.idBits 1 * P.idCompRightUniv 1) r) := by
+  unfold primZeroToOneEquiv
+  simp only [Equiv.trans_apply, fiberPermEquiv_apply, routerPerm_apply, FeistelPerm.feistelPair,
+    Equiv.prodAssoc_symm_apply, Equiv.prodCongr_apply, Prod.map_snd]
+  rfl
+
 /-- Level-1 ID compression bijection `PrimCoord 1 ≃ LevelCoord 1`. -/
 noncomputable def primOneToCoordOneEquiv (seeds : P.SeedAssignment) :
     P.PrimCoord 1 ≃ P.LevelCoord 1 :=
@@ -520,6 +531,12 @@ noncomputable def primCoordAt (seeds : P.SeedAssignment) :
 /-- At level `0`, `primCoordAt` is the seed-independent equivalence `P.paddedToPrimZeroEquiv`. -/
 @[simp] theorem primCoordAt_zero (seeds : P.SeedAssignment) (x : Fin P.paddedUniv) :
     seeds.primCoordAt 0 (Nat.zero_le _) x = P.paddedToPrimZeroEquiv x := by rfl
+
+/-- At level `1`, `primCoordAt` applies `primZeroToOneEquiv` to `paddedToPrimZeroEquiv x`. -/
+@[simp] theorem primCoordAt_one (seeds : P.SeedAssignment) (h1 : 1 ≤ P.depth)
+    (x : Fin P.paddedUniv) :
+    seeds.primCoordAt 1 h1 x = seeds.primZeroToOneEquiv (P.paddedToPrimZeroEquiv x) := by
+  rfl
 
 /-- Node reached by `x : Fin P.paddedUniv` at level `0 ≤ ℓ ≤ depth`. -/
 @[expose] noncomputable def nodeAt (seeds : P.SeedAssignment) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth)

@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PPT
@@ -213,16 +214,6 @@ theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (by fun_prop)) ?_
   ppt
 
-private theorem val_pow_mod_sq_eq_one_iff (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
-    (t : ℕ) :
-    (u : ZMod (d.modulus ^ 2)).val ^ t % (d.modulus ^ 2) = 1 ↔ u ^ t = 1 := by
-  have : Fact (1 < d.modulus ^ 2) := ⟨by have := d.one_lt_modulus; nlinarith⟩
-  rw [Units.ext_iff, Units.val_pow_eq_pow_val, Units.val_one]
-  conv_rhs => rw [← ZMod.natCast_zmod_val (u : ZMod (d.modulus ^ 2)), ← Nat.cast_pow,
-    ← ZMod.natCast_mod]
-  refine ⟨fun h => by rw [h, Nat.cast_one], fun h => ?_⟩
-  simpa only [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] using congrArg ZMod.val h
-
 private theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :
     (Paillier.powSelfHom N b) ^ N.totient = 1 := by
   rw [← map_pow, ← ZMod.card_units_eq_totient, pow_card_eq_one, map_one]
@@ -245,7 +236,8 @@ private theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))�
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · rfl
     · exact mul_comm _ _
-  rw [htot, val_pow_mod_sq_eq_one_iff]
+  have : Fact (1 < d.modulus ^ 2) := ⟨by have := d.one_lt_modulus; nlinarith⟩
+  rw [htot, val_pow_mod_eq_one_iff]
 
 /-- In `dcrRealGame`, `factorToDCR F` succeeds with the exact distribution of `modulusFactoringGame`
 on the pushed-forward modulus distribution. -/
@@ -308,55 +300,12 @@ theorem two_mul_succProbability_dcrRandomGame_factorToDCR_le (setup : ℕ → PM
     2 * Game.succProbability (dcrRandomGame setup (factorToDCR F) n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n) := by
-  rw [Game.succProbability, Game.succProbability, ← ENNReal.toNNReal_ofNat 2,
-    ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold dcrRandomGame Game.withSetup dcrRandomExperiment modulusFactoringGame factorToDCR
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
-    PMF.bind_apply, PMF.pure_apply, eq_comm (a := true)]
-  rw [← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun d => ?_
-  rw [mul_left_comm (2 : ℝ≥0∞)]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  -- Swap the uniform unit draw `y` and the factoring call `ab ← F n d.modulus`.
-  have hswap : (2 : ℝ≥0∞) * (∑' a : (ZMod (d.modulus ^ 2))ˣ,
-      (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ) a *
-        ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-          if dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = true
-            then 1 else 0) =
-      ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-        ((2 : ℝ≥0∞) * ∑' a : (ZMod (d.modulus ^ 2))ˣ,
-          (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ) a *
-            if dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = true
-              then 1 else 0) := by
-    simp_rw [← ENNReal.tsum_mul_left]
-    rw [tsum_comm]
-    refine tsum_congr fun ab => tsum_congr fun a => by ring
-  rw [hswap]
-  refine tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left ?_ zero_le
-  by_cases hfac : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus
-  · simp only [dcrTotientTest_eq_decide, hfac.1, hfac.2.1, hfac.2.2, true_and, decide_eq_true_eq,
-      and_self, ↓reduceIte]
-    rw [tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-      Finset.sum_const, nsmul_eq_mul]
-    rw [← mul_assoc]
-    have hcard_le : ((2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-        y ^ d.modulus.totient = 1)).card : ℝ≥0∞)) ≤
-        (Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞) := by
-      exact_mod_cast two_mul_card_filter_pow_totient_eq_one_le d
-    calc (2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-          y ^ d.modulus.totient = 1)).card : ℝ≥0∞) *
-          ((Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞))⁻¹
-        ≤ (Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞) *
-          ((Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞))⁻¹ := by gcongr
-      _ ≤ 1 := ENNReal.mul_inv_le_one _
-  · have hf : ∀ a : (ZMod (d.modulus ^ 2))ˣ,
-        dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = false := fun a => by
-      rw [dcrTotientTest_eq_decide]
-      exact decide_eq_false fun h => hfac ⟨h.1, h.2.1, h.2.2.1⟩
-    simp [hf]
+  unfold dcrRandomGame Game.withSetup dcrRandomExperiment factorToDCR
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  exact two_mul_succProbability_uniform_factorTest_le setup Desc.modulus F n _
+    (fun d a => a ^ d.modulus.totient = 1)
+    (fun d _ a ab => dcrTotientTest_eq_decide d a ab.1 ab.2)
+    (fun d _ => two_mul_card_filter_pow_totient_eq_one_le d)
 
 /-- The factoring success probability of `F` is at most twice the DCR distinguishing advantage of
 `factorToDCR F`. -/
@@ -366,17 +315,9 @@ theorem succProbability_modulusFactoringGame_le_two_mul_advantage_dcrGame
         (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n) ≤
       2 * Game.advantage (dcrRealGame setup (factorToDCR F) n)
         (dcrRandomGame setup (factorToDCR F) n) := by
-  have hrand := two_mul_succProbability_dcrRandomGame_factorToDCR_le setup F n
-  unfold Game.advantage
-  rw [dcrRealGame_factorToDCR, NNReal.nndist_eq]
-  set p := Game.succProbability (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n)
-  set q := Game.succProbability (dcrRandomGame setup (factorToDCR F) n)
-  have hle : q ≤ p := le_trans
-    (by simpa using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le) hrand
-  refine (NNReal.coe_le_coe.mp ?_).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) zero_le)
-  rw [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_sub hle]
-  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat] at hrand
-  linarith
+  rw [dcrRealGame_factorToDCR]
+  exact Game.succProbability_le_two_mul_advantage
+    (two_mul_succProbability_dcrRandomGame_factorToDCR_le setup F n)
 
 /-- **Decisional composite residuosity hardness implies integer factoring hardness**: if `setup`
 satisfies `DCR`, then factoring `N = d.modulus` is hard for

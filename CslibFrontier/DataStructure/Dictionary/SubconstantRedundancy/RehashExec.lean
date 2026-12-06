@@ -823,7 +823,8 @@ theorem expectedCost_execIdealTruncHistory_succ_le (hcr : P.ConcentrationReady) 
 
 /-! ## Section 5: Telescoping Per-Level Bounds and Uniform Candidate-Draw Transfers -/
 
-private theorem sum_inv_nFloor_le_two_div :
+/-- Sum of reciprocals `1 / P.nFloor j` over levels `0 ≤ j ≤ ℓ` is at most `2 / P.nFloor ℓ`. -/
+theorem sum_inv_nFloor_le_two_div :
     ∀ {ℓ : ℕ}, ℓ ≤ P.depth → ∑ j ∈ range (ℓ + 1), (1 : ℝ) / (P.nFloor j : ℝ) ≤ 2 / (P.nFloor ℓ : ℝ)
   | 0, _ => by
     have hn0 : (0 : ℝ) < P.nFloor 0 := Nat.cast_pos.mpr (P.nFloor_pos 0 (Nat.zero_le _))
