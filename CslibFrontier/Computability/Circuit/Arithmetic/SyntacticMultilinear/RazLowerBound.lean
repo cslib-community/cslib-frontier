@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
+public import CslibFrontier.Computability.Circuit.DecomposableFormula
 public import CslibFrontier.Computability.Circuit.Formula.NodeCount
 public import CslibFrontier.Computability.Circuit.Unfolding
 public import Mathlib.Data.Nat.Log
@@ -35,9 +36,8 @@ syntactically multilinear arithmetic formula computing the `n × n` generic dete
 ## Architecture
 
 1. **Syntactically multilinear formulas and heavy-spine decomposition:**
-   * Defines structural input support (`Formula.inputSupport`), gate decomposability
-     (`Formula.IsDecomposableAt`), and syntactic multilinearity
-     (`Formula.IsSyntacticallyMultilinear`), proving exact equivalence with compiled circuits
+   * Defines syntactic multilinearity for formulas (`Formula.IsSyntacticallyMultilinear`, via
+     `Formula.DecomposesOver`), proving exact equivalence with compiled circuits
      (`Formula.isSyntacticallyMultilinear_iff_toCircuit`) and preservation under tree unfolding of
      syntactically multilinear circuits (`Circuit.IsSyntacticallyMultilinear.toFormula`).
    * Decomposes any syntactically multilinear formula `F` along its heavy multiplication spine
@@ -76,8 +76,7 @@ syntactically multilinear arithmetic formula computing the `n × n` generic dete
 
 ## Main definitions
 
-* `Cslib.Circuits.Formula.inputSupport`, `Cslib.Circuits.Formula.IsDecomposableAt`,
-  `Cslib.Circuits.Formula.IsSyntacticallyMultilinear`, `Cslib.Circuits.Formula.arithPoly`.
+* `Cslib.Circuits.Formula.IsSyntacticallyMultilinear`, `Cslib.Circuits.Formula.arithPoly`.
 * `Cslib.Circuits.Arithmetic.evalInactive`, `Cslib.Circuits.Arithmetic.evalSub`.
 * `Cslib.Circuits.Arithmetic.routedBlock4`, `Cslib.Circuits.Arithmetic.activeEntry`.
 
@@ -118,45 +117,9 @@ universe v
 
 variable {σ : Signature.{v}} {N M g : ℕ}
 
-/-- Structural input support of a formula: the finset of input indices appearing at its leaves. -/
-@[expose] def Formula.inputSupport : Formula σ N → Finset (Fin N)
-  | .input i => {i}
-  | .gate _ args => Finset.univ.biUnion fun a => (args a).inputSupport
-
-/-- The input support of an input leaf is the singleton of that input index. -/
-@[simp] theorem Formula.inputSupport_input (i : Fin N) :
-    (Formula.input i : Formula σ N).inputSupport = {i} :=
-  rfl
-
-/-- The input support of a gate is the union of the supports of its child subformulas. -/
-@[simp] theorem Formula.inputSupport_gate (op : σ.Op) (args : Fin (σ.Arity op) → Formula σ N) :
-    (Formula.gate op args).inputSupport = Finset.univ.biUnion fun a => (args a).inputSupport :=
-  rfl
-
-private theorem Formula.inputSupport_eq_eval (F : Formula σ N) :
-    F.inputSupport = F.eval (supportInterpretation σ N) fun i => {i} := by
-  induction F with
-  | input i => rfl
-  | gate op args ih =>
-    ext x
-    simp [supportInterpretation, ih]
-
-private theorem Program.inputSupport_wireFormula (p : Program σ N g) (w : Wire N g) :
-    (p.wireFormula w).inputSupport = p.wireSupport w := by
-  rw [Formula.inputSupport_eq_eval, p.eval_wireFormula]
-  rfl
-
-/-- A formula is *decomposable* at operations satisfying `product` when at every node whose
-operation satisfies `product`, distinct arguments have disjoint structural input supports. -/
-@[expose] def Formula.IsDecomposableAt (product : σ.Op → Prop) : Formula σ N → Prop
-  | .input _ => True
-  | .gate op args =>
-      (product op → Pairwise fun a b => Disjoint (args a).inputSupport (args b).inputSupport) ∧
-        ∀ a, (args a).IsDecomposableAt product
-
 private theorem Program.IsDecomposableAt.wireFormula {p : Program σ N g} {product : σ.Op → Prop}
     (hp : p.IsDecomposableAt product) (w : Wire N g) :
-    (p.wireFormula w).IsDecomposableAt product := by
+    (p.wireFormula w).DecomposesOver product fun i => {i} := by
   induction p with
   | empty =>
     cases w with
@@ -168,70 +131,25 @@ private theorem Program.IsDecomposableAt.wireFormula {p : Program σ N g} {produ
     · rw [Program.wireFormula_gate, Program.gateFormula_gate_last]
       refine ⟨fun hop a b hab => ?_, fun a => ih hp.1 (line.wires a)⟩
       dsimp only
-      rw [p.inputSupport_wireFormula, p.inputSupport_wireFormula]
+      rw [p.eval_wireFormula, p.eval_wireFormula]
       exact hp.2 hop hab
     · rw [Program.wireFormula_gate_castSucc]
       exact ih hp.1 w
-
-private theorem Circuit.isDecomposableAt_pi {k : ℕ} (cs : Fin k → Circuit σ N 1)
-    {product : σ.Op → Prop} (hcs : ∀ a, (cs a).program.IsDecomposableAt product) :
-    (Circuit.pi cs).program.IsDecomposableAt product := by
-  induction k with
-  | zero => exact Program.isDecomposableAt_empty product
-  | succ k ih =>
-    change ((Circuit.pi _).program.append Wire.input (cs (Fin.last k)).program).IsDecomposableAt
-      product
-    rw [Program.isDecomposableAt_append_iff]
-    exact ⟨ih _ fun a => hcs a.castSucc,
-      (Program.isDecomposableAt_iff_decomposesOver _ _).mp (hcs (Fin.last k))⟩
-
-/-- A formula is decomposable at `product` if and only if its compiled single-output circuit is. -/
-theorem Formula.isDecomposableAt_iff_toCircuit (F : Formula σ N) (product : σ.Op → Prop) :
-    F.IsDecomposableAt product ↔ F.toCircuit.program.IsDecomposableAt product := by
-  refine ⟨fun hF => ?_, fun hc => ?_⟩
-  · induction F with
-    | input _ => exact Program.isDecomposableAt_empty product
-    | gate op args ih =>
-      obtain ⟨hop, hargs⟩ := hF
-      let cPi := Circuit.pi fun a => (args a).toCircuit
-      have hcPi : cPi.program.IsDecomposableAt product :=
-        Circuit.isDecomposableAt_pi _ fun a => ih a (hargs a)
-      change (cPi.program.append cPi.outputs (Circuit.oneGate op id).program).IsDecomposableAt
-        product
-      rw [Program.isDecomposableAt_append_iff]
-      refine ⟨hcPi, ?_⟩
-      change (Program.empty.gate ⟨op, fun a => .input a⟩).DecomposesOver product
-        fun a => cPi.program.wireSupport (cPi.outputs a)
-      rw [Program.decomposesOver_gate_iff]
-      refine ⟨Program.decomposesOver_empty _ _, fun hprod a b hab => ?_⟩
-      have hsupp : ∀ d : Fin (σ.Arity op),
-          ((Program.empty : Program σ (σ.Arity op) 0).wireSupport (.input d)).biUnion
-            (fun j => cPi.program.wireSupport (cPi.outputs j)) = (args d).inputSupport := by
-        intro d
-        have h1 : (Program.empty : Program σ (σ.Arity op) 0).wireSupport (.input d) = {d} := rfl
-        rw [h1, Finset.singleton_biUnion]
-        change cPi.eval (supportInterpretation σ N) (fun i => {i}) d = (args d).inputSupport
-        rw [Circuit.eval_pi]
-        dsimp only
-        rw [Formula.eval_toCircuit, ← Formula.inputSupport_eq_eval]
-      dsimp only
-      rw [hsupp a, hsupp b]
-      exact hop hprod hab
-  · have h := hc.wireFormula (F.toCircuit.outputs 0)
-    change (F.toCircuit.toFormula 0).IsDecomposableAt product at h
-    rwa [F.toFormula_toCircuit] at h
 
 /-- An arithmetic formula is *syntactically multilinear* when the two children of every
 multiplication gate have disjoint structural input supports. -/
 abbrev Formula.IsSyntacticallyMultilinear {K : Type*}
     (F : Formula (arithSignature K) N) : Prop :=
-  F.IsDecomposableAt (fun op : ArithOp K => op = .mul)
+  F.DecomposesOver (fun op : ArithOp K => op = .mul) fun i => {i}
 
 /-- An arithmetic formula is syntactically multilinear if and only if its compiled circuit is. -/
 theorem Formula.isSyntacticallyMultilinear_iff_toCircuit {K : Type*}
     (F : Formula (arithSignature K) N) :
     F.IsSyntacticallyMultilinear ↔ F.toCircuit.IsSyntacticallyMultilinear :=
-  F.isDecomposableAt_iff_toCircuit (fun op : ArithOp K => op = .mul)
+  ⟨Formula.DecomposesOver.isDecomposableAt_toCircuit, fun hc => by
+    have h := hc.wireFormula (F.toCircuit.outputs 0)
+    change (F.toCircuit.toFormula 0).IsSyntacticallyMultilinear at h
+    rwa [F.toFormula_toCircuit] at h⟩
 
 /-- Unfolding any output of a syntactically multilinear circuit yields a syntactically multilinear
 formula. -/
@@ -402,10 +320,15 @@ private theorem extractBuckets_spec {α : Type*} (wt : α → ℕ) {L : ℕ} (hL
       · exact hb_ge
       · exact hall b hb'
 
+/-- Structural input support of an arithmetic formula, via `supportInterpretation`. -/
+private abbrev formulaSupport {K : Type*} {N : ℕ} (F : Formula (arithSignature K) N) :
+    Finset (Fin N) :=
+  F.eval (supportInterpretation (arithSignature K) N) fun i => {i}
+
 /-- Active-variable scope of `F` with respect to an active-entry map `w : Fin (2 * m) → Fin N`. -/
 private def activeScope {K : Type*} {m N : ℕ} (w : Fin (2 * m) → Fin N)
     (F : Formula (arithSignature K) N) : Finset (Fin (2 * m)) :=
-  Finset.univ.filter fun k => w k ∈ F.inputSupport
+  Finset.univ.filter fun k => w k ∈ formulaSupport F
 
 /-- Input specialization sending `w k` to `X k` and every passive coordinate `u ∉ Set.range w` to
 the constant `C (c u)`. -/
@@ -448,7 +371,7 @@ private theorem activeScope_child_subset {K : Type*} {m N : ℕ} (w : Fin (2 * m
   intro k hk
   rw [activeScope, Finset.mem_filter] at hk ⊢
   refine ⟨Finset.mem_univ k, ?_⟩
-  rw [Formula.inputSupport_gate, Finset.mem_biUnion]
+  simp only [formulaSupport, Formula.eval_gate, supportInterpretation, Finset.mem_biUnion]
   exact ⟨a, Finset.mem_univ a, hk.2⟩
 
 private theorem vars_evalSub_subset {K : Type*} [CommSemiring K] {m N : ℕ}
@@ -470,7 +393,7 @@ private theorem vars_evalSub_subset {K : Type*} [CommSemiring K] {m N : ℕ}
           by_contra hne
           exact Finsupp.mem_support_iff.mp hvd (by simp [Ne.symm hne])
         subst hvk
-        simp [activeScope]
+        simp [activeScope, formulaSupport]
       · rw [ite_eq_right hdeq] at hd
         exact absurd rfl hd
     · rw [evalInactive_apply_inactive c fun k hk => hex ⟨k, hk⟩, MvPolynomial.vars_C]
@@ -622,7 +545,7 @@ private theorem branchSpec_mul_step {K : Type*} {m N : ℕ} (w : Fin (2 * m) →
 
 private theorem heavyBranches_spec_mul {K : Type*} [CommSemiring K] {m N : ℕ}
     {w : Fin (2 * m) → Fin N} (args : Fin 2 → Formula (arithSignature K) N)
-    (hop : Pairwise fun a b => Disjoint (args a).inputSupport (args b).inputSupport)
+    (hop : Pairwise fun a b => Disjoint (formulaSupport (args a)) (formulaSupport (args b)))
     (ih0 : (heavyBranches w (args 0)).length ≤ (args 0).size + 1 ∧
       (∀ c : Fin N → K,
         evalSub w c (args 0) = ((heavyBranches w (args 0)).map (branchPoly w c)).sum) ∧
@@ -650,7 +573,7 @@ private theorem heavyBranches_spec_mul {K : Type*} [CommSemiring K] {m N : ℕ}
   have hscope_mul :
       activeScope w (.gate .mul args) = activeScope w (args 0) ∪ activeScope w (args 1) := by
     ext k
-    simp [activeScope, Formula.inputSupport_gate, Fin.exists_fin_two]
+    simp [activeScope, formulaSupport, supportInterpretation, Fin.exists_fin_two]
   have hcard_mul : (activeScope w (.gate .mul args)).card =
       (activeScope w (args 0)).card + (activeScope w (args 1)).card := by
     rw [hscope_mul, Finset.card_union_of_disjoint hdisj01]
@@ -685,8 +608,8 @@ private theorem heavyBranches_spec {K : Type*} [CommSemiring K] {m N : ℕ}
     rcases List.mem_singleton.mp hb with rfl
     refine ⟨?_, by simp [listScope], by simp, fun _ _ => trivial⟩
     refine Finset.card_le_one.mpr fun k₁ hk₁ k₂ hk₂ => ?_
-    simp only [activeScope, Finset.mem_filter, Finset.mem_univ, true_and,
-      Formula.inputSupport_input, Finset.mem_singleton] at hk₁ hk₂
+    simp only [activeScope, formulaSupport, Finset.mem_filter, Finset.mem_univ, true_and,
+      Formula.eval_input, Finset.mem_singleton] at hk₁ hk₂
     exact hw (hk₁.trans hk₂.symm)
   | gate op args ih =>
     obtain ⟨hop, hargs⟩ := hF
@@ -698,7 +621,7 @@ private theorem heavyBranches_spec {K : Type*} [CommSemiring K] {m N : ℕ}
       rcases List.mem_singleton.mp hb with rfl
       have hempty : activeScope w (.gate (.const a) args) = ∅ := by
         ext k
-        simp [activeScope, Formula.inputSupport_gate]
+        simp [activeScope, formulaSupport, supportInterpretation]
       exact ⟨by simp [hempty], by simp [listScope], by simp, fun _ _ => trivial⟩
     | add =>
       obtain ⟨hlen0, heval0, hbr0⟩ := ih 0 (hargs 0)

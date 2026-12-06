@@ -75,8 +75,8 @@ example :
     · refine ⟨(fun _ i j hij => ?_), fun b => ?_⟩
       · fin_cases i <;> fin_cases j
         · exact absurd rfl hij
-        · simp
-        · simp
+        · simp [supportInterpretation]
+        · simp [supportInterpretation]
         · exact absurd rfl hij
       · fin_cases b
         · exact ⟨(fun h => by cases h), fun c => c.elim0⟩
