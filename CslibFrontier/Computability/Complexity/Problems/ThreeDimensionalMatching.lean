@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -645,25 +646,6 @@ private theorem perm_cycle_succ (O : List ℕ) :
     rw [hinit]
     simpa only [List.singleton_append] using List.perm_append_comm (l₁ := t) (l₂ := [a])
 
-private theorem perm_filter_append_not {α : Type*} (l : List α) (p : α → Bool) :
-    (l.filter p ++ l.filter fun x => !p x).Perm l := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    cases hp : p a
-    · simp only [List.filter_cons, hp, Bool.not_false, ↓reduceIte, Bool.false_eq_true]
-      exact List.perm_middle.trans (ih.cons a)
-    · simp only [List.filter_cons, hp, Bool.not_true, ↓reduceIte, Bool.false_eq_true,
-        List.cons_append]
-      exact ih.cons a
-
-private theorem map_getD_range_eq (O : List ℕ) :
-    (List.range O.length).map (fun j => O.getD j 0) = O := by
-  apply List.ext_getElem (by simp)
-  intro j hj _
-  simp only [List.length_map, List.length_range] at hj
-  simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem O 0 hj]
-
 /-- Under an assignment `σ` satisfying exactly one variable per clause of a distinct-variable
 exact-`3`-CNF `φ`, dividing true occurrence indices by `3` permutes `List.range φ.length`. -/
 private theorem trueOccs_map_div_three_perm {φ : CNF ℕ} (σ : ℕ → Bool)
@@ -752,7 +734,7 @@ private theorem varMatch_map_y_eq (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : Li
     refine List.map_congr_left fun o ho => ?_
     simp only [(mem_varOccs.mp ho).2, hσv, ↓reduceIte]
   · simp only [List.map_map, Function.comp_def]
-    conv_rhs => rw [← map_getD_range_eq (varOccs φ v), List.map_map]
+    conv_rhs => rw [← List.map_getD_range (varOccs φ v) 0, List.map_map]
     refine List.map_congr_left fun j hj => ?_
     have hj_lt : j < (varOccs φ v).length := List.mem_range.mp hj
     have hmem : (varOccs φ v).getD j 0 ∈ varOccs φ v := by
@@ -765,7 +747,7 @@ private theorem varMatch_map_w_eq (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : Li
   dsimp only [varMatch]
   split_ifs
   · simp [trueTriples, List.map_map, Function.comp_def]
-  · simp only [List.map_map, Function.comp_def, map_getD_range_eq]
+  · simp only [List.map_map, Function.comp_def, List.map_getD_range]
 
 private theorem varMatch_map_x_perm (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : List ℕ) (v : ℕ) :
     ((varMatch φ σ F_occ v).map ThreeDMTriple.x).Perm (varOccs φ v) := by
@@ -793,7 +775,7 @@ private theorem mem_of_oneSatisfiable {φ : CNF ℕ}
   have hT_len : T_occ.length = m := by
     simpa only [List.length_map, List.length_range] using hT_map_perm.length_eq
   have hF_len : F_occ.length = 2 * m := by
-    have hlen := (perm_filter_append_not (List.range (3 * m)) (fun o => σ (occVar φ o))).length_eq
+    have hlen := (List.filter_append_perm (fun o => σ (occVar φ o)) (List.range (3 * m))).length_eq
     rw [List.length_append, List.length_range] at hlen
     change T_occ.length + F_occ.length = 3 * m at hlen
     omega
@@ -827,8 +809,8 @@ private theorem mem_of_oneSatisfiable {φ : CNF ℕ}
       List.map_congr_left fun o ho => by
         simp [yOf, (by simpa using (List.mem_filter.mp ho).2 : σ (occVar φ o) = false)]
     refine (((perm_flatten_varOccs hcl).map yOf).trans
-      ((perm_filter_append_not (List.range (3 * m))
-        (fun o => σ (occVar φ o))).symm.map yOf)).trans ?_
+      ((List.filter_append_perm (fun o => σ (occVar φ o))
+        (List.range (3 * m))).symm.map yOf)).trans ?_
     rw [List.map_append, hT_yOf, hF_yOf, show 3 * m = m + 2 * m by omega, List.range_add]
     exact hT_map_perm.append hF_map_perm
 
