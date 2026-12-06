@@ -28,13 +28,16 @@ register_result "st-connectivity-monotone-depth" where
     Cslib.Circuits.Monotone.sq_log_le_mul_depthWith_add_of_computes_stConnectivity,
     Cslib.Circuits.Monotone.two_pow_le_leafSize_of_computes_stConnectivity
   ]
-  review := .recorded
-  reviewNote := "First two theorems: outside-authoring-fleet agent source check by \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source checks. First two theorems: \
     reviewer-codex-edemaine at aa09fc3d9, against Raz–McKenzie (FOCS 1997), Theorem 2.1 and \
     §4.1, and Karchmer–Wigderson, Corollary 4.1, in \
     https://github.com/cslib-community/cslib-frontier/pull/10728#pullrequestreview-6168427748. \
-    The third theorem against Corollary 4.2: read by the authoring side only, not yet by a \
-    non-author."
+    Third theorem: reviewer-codex-edemaine-11352 at 3063642ec, against the journal scan of \
+    Karchmer–Wigderson, pp. 255–256 and 260, Corollaries 4.1 and 4.2, with the monotone \
+    depth and size relation confirmed against Wegener, The Complexity of Boolean Functions, \
+    §7.1, Theorem 1.1, in \
+    https://github.com/cslib-community/cslib-frontier/pull/11352#pullrequestreview-6207200924."
   scope := "For distinct vertices s and t of an undirected simple graph on N vertices, s and t \
     included, with one input bit for each unordered pair of distinct vertices: every monotone \
     formula (first theorem), and every monotone circuit (second theorem), computing whether t is \

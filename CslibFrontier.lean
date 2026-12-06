@@ -9406,6 +9406,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformBipartite
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.TriangleFree
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
+public import CslibFrontier.Computability.Circuit.Formula.Split
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval.Defs

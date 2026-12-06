@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
-import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Circuit.Formula.Split
 
 /-!
 # Balancing monotone formulas
@@ -81,7 +81,7 @@ theorem exists_formula_depthWith_le_four_mul_clog (F : Formula signature n) :
       G.depthWith binaryCost ≤ 4 * Nat.clog 2 F.leafSize := by
   refine (Formula.split_induction (p := fun k F => ∃ G : Formula signature n,
       (∀ x, G.eval interpretation x = F.eval interpretation x) ∧ G.depthWith binaryCost ≤ 2 * k)
-    (fun op => by rcases op with (_ | _) | _ | _ <;> decide)
+    arity_le_two
     (fun _ F hF => (exists_depthWith_eq_zero F hF).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩)
     (fun k G C ⟨G', hG', hGd⟩ hC => ?_) F).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩
   obtain ⟨C₁, hC₁, hC₁d⟩ := hC (const true) rfl
