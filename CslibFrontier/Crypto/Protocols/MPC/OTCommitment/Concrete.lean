@@ -9,18 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Equivocation
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Extraction
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -32,34 +24,80 @@ modules (`OTCommitment`, `Extraction`, `Equivocation`, `CompleteSender`, `Sender
 `Cslib.Crypto.Game.IndistinguishableWithin` bounds, accompanied by general-`k` tightness attacks:
 
 1. **Malicious-sender double-opening binding (`bindingGame_succWithin`)**: along any round schedule
-   `k : ℕ → ℕ`, every sender succeeds with probability at most `(2 : ℝ≥0)⁻¹ ^ k n` against
-   arbitrary distinguishers/resources. The general-`k` constant-table sender `bindingGuessAdversary`
-   attains exact probability `(2 : ℝ≥0)⁻¹ ^ k` (`succProbability_bindingGuessAdversary_eq`),
-   refuting any tighter bound (`not_bindingGame_succWithin_lt`).
+   `k : ℕ → ℕ`, every sender succeeds with probability at most `(2 : ℝ≥0)⁻¹ ^ k n` for arbitrary
+   `{Resource, Within}` adversary classes (one-sided search game; no distinguisher). The
+   general-`k` constant-table sender `bindingGuessAdversary` attains exact probability
+   `(2 : ℝ≥0)⁻¹ ^ k` (`succProbability_bindingGuessAdversary_eq`).
 2. **Malicious-sender extraction simulation (`extraction_indistinguishableWithin`,
-   `completeSender_indistinguishableWithin`, `serialSender_indistinguishableWithin`,
-   `senderClosedProgram_indistinguishableWithin`)**: real execution (whether stand-alone,
-   `completeSenderReal`, or through `OTCommitment.Serial.world`) and ideal simulation are
-   indistinguishable within `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` for arbitrary distinguishers. Along
-   `k n = 2 * n`, this concrete bound recovers `Negligible` distinguishing advantage
-   (`completeSender_two_mul_negligible_of_concrete`, `serialSender_two_mul_negligible_of_concrete`).
-3. **General-`k` certified `IsOraclePPT` extraction-gap tightness (`halfFlipSenderProgram`,
-   `advantage_completeSender_halfFlipSenderProgram`,
-   `advantage_serialSender_halfFlipSenderProgram`)**: submitting `k / 2` parity-`1` tables and
+   `completeSender_indistinguishableWithin`, `serialSender_indistinguishableWithin`)**: real
+   execution (whether stand-alone, `completeSenderReal`, or through `OTCommitment.Serial.world`,
+   matching `completeSenderRealGame` pointwise by `serialSenderRealGame_eq_completeSenderRealGame`)
+   and ideal simulation are indistinguishable within `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` for
+   arbitrary distinguishers. Along `k n = 2 * n`, this concrete bound recovers `Negligible`
+   distinguishing advantage (`completeSender_two_mul_negligible_of_concrete`).
+3. **General-`k` certified `IsOraclePPTOn` extraction-gap tightness (`halfFlipSenderProgram`,
+   `advantage_completeSender_halfFlipSenderProgram`)**: submitting `k / 2` parity-`1` tables and
    `k - k / 2` parity-`0` tables forces `extract = false` (exploiting majority tie-breaking at even
    `k`) and achieves exact distinguishing advantage `(2 : ℝ≥0)⁻¹ ^ (k - k / 2)` in `k + 2` external
    queries (`isQueryBounded_halfFlipSenderProgram`) and uniform oracle PPT
    (`halfFlipSenderProgram_isOraclePPT`). Consequently no concrete `IndistinguishableWithin` bound
-   below `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` holds even against query-bounded oracle-PPT adversaries
-   (`not_completeSender_withinQueries_lt`, `not_serialSender_withinTimeAndQueries_lt`).
+   below `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` holds against query-bounded adversaries
+   (`not_completeSender_withinQueries_lt`).
 4. **Delayed-opening corrupted-receiver equivocation & serial bridge
    (`equivocation_indistinguishableWithin`, `serialReceiver_indistinguishableWithin`)**: exact
    `0`-error `Game.IndistinguishableWithin` bounds connecting `OTCommitment.equivocation_bind` and
    the explicit-schedule serial bridge `OTCommitment.Serial.receiverAdapter` to
-   `receiverClosedProgram` and `receiverReal`.
+   `receiverClosedProgram` and `receiverReal`. In `serialReceiverRealGame`,
+   `Serial.receiverAdapter`'s raw wire-opening component `raw` is projected away because it is
+   uniquely determined by the decoded opening passed to `finish`.
 
 No universal PPT-simulator realization over arbitrary `Receiver State` or arbitrary interleavings
 of `OTCommitment.Serial.world` is claimed here.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.BindingAdversary`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.bindingExperiment`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.bindingGuessAdversary`: double-opening binding
+  adversary interface and general-`k` tightness attack.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.ExtractionChallenge`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.extractionRealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.extractionIdealGame`: stand-alone extraction games.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.CompleteSenderChallenge`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSenderRealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSenderIdealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialSenderRealGame`: complete and serial-world
+  malicious-sender games.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.halfFlipSenderProgram`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.halfFlipDistinguisher`: certified oracle-PPT sender
+  and distinguisher matching the extraction gap `(2 : ℝ≥0)⁻¹ ^ (k - k / 2)`.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.EquivocationChallenge`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.equivocationRealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.equivocationIdealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.SerialReceiverChallenge`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialReceiverRealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialReceiverIdealGame`: delayed-opening equivocation
+  and serial corrupted-receiver games.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.bindingGame_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.succProbability_bindingGuessAdversary_eq`: unconditional
+  `(2 : ℝ≥0)⁻¹ ^ k n` binding bound and matching general-`k` tightness witness.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.extraction_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSender_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialSenderRealGame_eq_completeSenderRealGame`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialSender_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSender_two_mul_negligible_of_concrete`: concrete
+  `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` extraction bounds and `Negligible` recovery at `k n = 2 * n`.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.isQueryBounded_halfFlipSenderProgram`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.halfFlipSenderProgram_isOraclePPT`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.advantage_completeSender_halfFlipSenderProgram`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.not_completeSender_withinQueries_lt`: query-bounded
+  extraction tightness refuting tighter `IndistinguishableWithin` bounds.
+* `Cslib.Crypto.Protocols.MPC.OTCommitment.equivocation_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialReceiver_indistinguishableWithin`: exact
+  `0`-error delayed-opening equivocation and serial receiver simulation bounds.
 -/
 
 public section
@@ -106,12 +144,12 @@ theorem bindingGame_succWithin {Resource : Type*} (k : ℕ → ℕ)
   exact binding (adv n).sender (k n) (adv n).initial (adv n).finish
 
 /-- Constant all-`false` table sender used for the binding tightness attack. -/
-@[expose] noncomputable def zeroTableSender : Sender Unit :=
+private noncomputable def zeroTableSender : Sender Unit :=
   { choose := fun _ _ => PMF.pure (fun _ => false, ()), receive := fun _ _ => () }
 
 /-- Explicit `k`-round double-opening attack that submits all-`false` tables and outputs the pair
 `(opening false 0, opening true 0)`, which simultaneously matches `choices = fun _ => false`. -/
-@[expose] noncomputable def bindingGuessAdversary (k : ℕ) : BindingAdversary k where
+noncomputable def bindingGuessAdversary (k : ℕ) : BindingAdversary k where
   State := Unit
   sender := zeroTableSender
   initial := PMF.pure ()
@@ -166,20 +204,6 @@ theorem succProbability_bindingGuessAdversary_eq (k : ℕ) :
     Nat.card_eq_fintype_card.trans Fintype.card_unique
   rw [hcard, ENNReal.coe_pow, ENNReal.coe_inv (by norm_num), ENNReal.coe_ofNat]
   simp [ENNReal.inv_pow]
-
-/-- Any concrete binding bound admitting `bindingGuessAdversary` cannot be tighter than
-`(2 : ℝ≥0)⁻¹ ^ k n`. -/
-theorem not_bindingGame_succWithin_lt {Resource : Type*} (k : ℕ → ℕ)
-    (Within : ℕ → Resource → ((n : ℕ) → BindingAdversary (k n)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n : ℕ) (r : Resource)
-    (hw : Within n r (fun m => bindingGuessAdversary (k m)))
-    (hlt : ε n r < (2 : ℝ≥0)⁻¹ ^ k n) :
-    ¬ Game.SuccWithin (bindingExperiment k) Within ε := by
-  intro hsucc
-  have hle := hsucc n r _ hw
-  dsimp only [bindingExperiment] at hle
-  rw [succProbability_bindingGuessAdversary_eq (k n)] at hle
-  exact not_lt_of_ge hle hlt
 
 /-! ### 2. Extraction & complete-sender `Game.IndistinguishableWithin` and asymptotics -/
 
@@ -259,6 +283,13 @@ theorem completeSender_indistinguishableWithin {Resource : Type*} (k : ℕ → �
   exact coe_advantage_le_of_coupledWithin
     (completeSender_coupled (k n) (adv n).program) (adv n).distinguisher
 
+/-- `OTCommitment.Serial.world` execution via `Serial.senderAdapter` equals `completeSenderRealGame`
+pointwise. -/
+theorem serialSenderRealGame_eq_completeSenderRealGame (k : ℕ → ℕ)
+    (adv : (n : ℕ) → CompleteSenderChallenge) (n : ℕ) :
+    serialSenderRealGame k adv n = completeSenderRealGame k adv n := by
+  simp only [serialSenderRealGame, completeSenderRealGame, Serial.eval_senderAdapter]
+
 /-- **Concrete serial-world sender simulation (`Game.IndistinguishableWithin`)**: executing a
 complete sender inside `OTCommitment.Serial.world (k n)` under the honest-receiver scheduler is
 indistinguishable from `completeSenderIdeal` within `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)`. -/
@@ -267,57 +298,8 @@ theorem serialSender_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ
     Game.IndistinguishableWithin (serialSenderRealGame k) (completeSenderIdealGame k) Within
       (fun n _ => (2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)) := by
   intro n r adv hw
-  dsimp only [serialSenderRealGame]
-  rw [Serial.eval_senderAdapter]
+  rw [serialSenderRealGame_eq_completeSenderRealGame]
   exact completeSender_indistinguishableWithin k Within n r adv hw
-
-/-- A closed program-callback corrupted-sender challenge comparing `senderClosedProgram` with real
-execution in `realOpening`. -/
-structure ClosedSenderChallenge (k : ℕ) where
-  /-- Sender state type. -/
-  State : Type
-  /-- Auxiliary output type. -/
-  Output : Type
-  /-- Round table-selection callback. -/
-  choose : ℕ → State → ProbComp ((Fin 4 → Bool) × State)
-  /-- Deterministic state update on constant `()` replies. -/
-  receive : State → Unit → State
-  /-- Initial sender state. -/
-  initState : State
-  /-- Post-commit list-opening callback. -/
-  finish : ℕ → State → ProbComp (Option (Bool × List (Bool × Bool)) × Output)
-  /-- Distinguisher on `(receipt, observation, commitFinalState, auxOutput)`. -/
-  distinguisher : Phased.Observation × Phased.Observation × State × Output → Game
-
-/-- Real execution corresponding to a `ClosedSenderChallenge`. -/
-@[expose] noncomputable def senderClosedRealGame (k : ℕ → ℕ)
-    (adv : (n : ℕ) → ClosedSenderChallenge (k n)) (n : ℕ) : Game :=
-  ((realOpening (senderOfPrograms (adv n).choose (adv n).receive) (k n)
-      (PMF.pure (adv n).initState)
-      (fun final => (ProbComp.eval ((adv n).finish (k n) final)).map
-        (fun (submission, out) => (decodeOpening (k n) submission, out)))).map
-    (fun (result, final, out) =>
-      (Phased.Observation.receipt, result.elim .aborted .opened, final, out))).bind
-    (adv n).distinguisher
-
-/-- Ideal execution via `senderClosedProgram`. -/
-@[expose] noncomputable def senderClosedIdealGame (k : ℕ → ℕ)
-    (adv : (n : ℕ) → ClosedSenderChallenge (k n)) (n : ℕ) : Game :=
-  (ProbComp.eval (senderClosedProgram (adv n).choose (adv n).receive (k n)
-    (adv n).initState (adv n).finish)).bind (adv n).distinguisher
-
-/-- **Concrete closed-sender simulation (`Game.IndistinguishableWithin`)**: real execution and the
-closed phased-world simulator `senderClosedProgram` have distinguishing advantage at most
-`(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` for arbitrary `{Resource, Within}`. -/
-theorem senderClosedProgram_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ)
-    (Within : ℕ → Resource → ((n : ℕ) → ClosedSenderChallenge (k n)) → Prop) :
-    Game.IndistinguishableWithin (senderClosedRealGame k) (senderClosedIdealGame k) Within
-      (fun n _ => (2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)) := by
-  intro n _ adv _
-  exact coe_advantage_le_of_coupledWithin
-    (senderClosedProgram_coupled (adv n).choose (adv n).receive (k n)
-      (adv n).initState (adv n).finish)
-    (adv n).distinguisher
 
 /-- **Asymptotic recovery (`Negligible`) along `k n = 2 * n`**: directly from
 `completeSender_indistinguishableWithin`, distinguishing advantage between `completeSenderReal` and
@@ -336,27 +318,10 @@ theorem completeSender_two_mul_negligible_of_concrete (adv : (n : ℕ) → Compl
   exact negligible_of_eventually_le (negligible_geometric (by norm_num))
     (Filter.Eventually.of_forall hle)
 
-/-- **Asymptotic recovery (`Negligible`) for `OTCommitment.Serial.world` along `k n = 2 * n`**:
-directly from `serialSender_indistinguishableWithin`. -/
-theorem serialSender_two_mul_negligible_of_concrete (adv : (n : ℕ) → CompleteSenderChallenge) :
-    Negligible (fun n => Game.advantage
-      (serialSenderRealGame (fun m => 2 * m) adv n)
-      (completeSenderIdealGame (fun m => 2 * m) adv n)) := by
-  have h : (fun n => Game.advantage
-      (serialSenderRealGame (fun m => 2 * m) adv n)
-      (completeSenderIdealGame (fun m => 2 * m) adv n)) =
-      (fun n => Game.advantage
-        (completeSenderRealGame (fun m => 2 * m) adv n)
-        (completeSenderIdealGame (fun m => 2 * m) adv n)) := by
-    funext n
-    simp only [serialSenderRealGame, completeSenderRealGame, Serial.eval_senderAdapter]
-  rw [h]
-  exact completeSender_two_mul_negligible_of_concrete adv
-
 /-! ### 3. General-`k` certified `IsOraclePPT` extraction-gap tightness (`2⁻¹ ^ ⌈k / 2⌉`) -/
 
 /-- One OT table-submission query step with parity `b` and constant `Unit` result. -/
-@[expose] def submitTableStep (b : Bool) (_ : Unit) : WordOracleComp SenderOperation Unit := do
+private def submitTableStep (b : Bool) (_ : Unit) : WordOracleComp SenderOperation Unit := do
   let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.table (table b false), [])
   return ()
 
@@ -368,32 +333,33 @@ private theorem isQueryBounded_submitTableStep (b : Bool) :
     simp only [pure_bind]
     exact .pure () 0
 
-private theorem isQueryBounded_iterate_submitTableStep (b : Bool) (m : ℕ) :
-    ProbOracleComp.IsQueryBounded (OracleComp.iterate m (submitTableStep b) ()) m := by
-  induction m with
-  | zero => simp only [OracleComp.iterate_zero]; exact .pure () 0
-  | succ m ih =>
-    rw [OracleComp.iterate_succ]
-    refine ih.bind ?_
-    rintro ⟨⟩
-    exact isQueryBounded_submitTableStep b
+private theorem isOraclePPTOn_query_take_zero_unit {α : Type} {encA : α ↪ List Bool}
+    (op : SenderOperation) {arg : α → List Bool} (harg : ComputableInPolyTime arg encA encBits) :
+    IsOraclePPTOn encA (encFinite Unit)
+      (fun x => do
+        let _ ← List.take 0 <$> ProbOracleComp.query (op, arg x)
+        return ()) :=
+  (IsOraclePPTOn.query_take op harg (.const 0)).bind_with
+    (ComputableInPolyTime.isOraclePPTOn (by polytime))
+
+private theorem isOraclePPTOn_seq_fst {α β γ : Type}
+    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {first : α → WordOracleComp SenderOperation β}
+    {second : α → WordOracleComp SenderOperation γ}
+    (hf : IsOraclePPTOn encA encB first) (hs : IsOraclePPTOn encA encC second) :
+    IsOraclePPTOn encA encC (fun a => first a >>= fun _ => second a) :=
+  hf.bind_with (hs.preprocess (ComputableInPolyTime.fst encA encB))
 
 private theorem submitTableStep_isOraclePPT (b : Bool) :
-    IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) := by
-  have hq : IsOraclePPTOn (encFinite Unit) encBits
-      (fun _ => List.take 0 <$> ProbOracleComp.query (SenderOperation.table (table b false), [])) :=
-    IsOraclePPTOn.query_take _ (.const []) (.const 0)
-  have hret : IsOraclePPTOn (encProd (encFinite Unit) encBits) (encFinite Unit)
-      (fun _ => (pure () : WordOracleComp SenderOperation Unit)) :=
-    ComputableInPolyTime.isOraclePPTOn (by fun_prop)
-  exact hq.bind_with hret
+    IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) :=
+  isOraclePPTOn_query_take_zero_unit (SenderOperation.table (table b false)) (.const [])
 
 /-- General-`k` extraction-boundary sender: submits `k / 2` parity-`true` tables followed by
 `k - k / 2` parity-`false` tables, seals, and opens to `true` with constant `(false, true)` pairs.
 Because `strictMajority` resolves ties (`k` even) and strict deficits (`k` odd) to `false`, the
 extractor fixes `false`, whereas honest OT delivers `true` with exact probability
 `(2 : ℝ≥0)⁻¹ ^ (k - k / 2)`. -/
-@[expose] def halfFlipSenderProgram (k : ℕ) : WordOracleComp SenderOperation Unit := do
+def halfFlipSenderProgram (k : ℕ) : WordOracleComp SenderOperation Unit := do
   let _ ← OracleComp.iterate (k / 2) (submitTableStep true) ()
   let _ ← OracleComp.iterate (k - k / 2) (submitTableStep false) ()
   let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])
@@ -405,10 +371,12 @@ extractor fixes `false`, whereas honest OT delivers `true` with exact probabilit
 theorem isQueryBounded_halfFlipSenderProgram (k : ℕ) :
     ProbOracleComp.IsQueryBounded (halfFlipSenderProgram k) (k + 2) := by
   unfold halfFlipSenderProgram
-  have hk : k / 2 + (k - k / 2 + (1 + (1 + 0))) = k + 2 := by omega
+  have hk : k / 2 * 1 + ((k - k / 2) * 1 + (1 + (1 + 0))) = k + 2 := by omega
   rw [← hk]
-  refine (isQueryBounded_iterate_submitTableStep true (k / 2)).bind fun _ =>
-    (isQueryBounded_iterate_submitTableStep false (k - k / 2)).bind fun _ => ?_
+  refine (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep true)
+    (k / 2) ()).bind fun _ =>
+    (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep false)
+      (k - k / 2) ()).bind fun _ => ?_
   rw [map_eq_pure_bind, bind_assoc]
   refine (ProbOracleComp.IsQueryBounded.query _).bind (m := 1 + 0) fun _ => ?_
   simp only [pure_bind]
@@ -425,60 +393,21 @@ private theorem openingWord_true_false (k : ℕ) :
 /-- `halfFlipSenderProgram` is uniformly strict oracle PPT in the unary round count `k`. -/
 theorem halfFlipSenderProgram_isOraclePPT :
     IsOraclePPTOn encUnary (encFinite Unit) halfFlipSenderProgram := by
-  have h1 : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => OracleComp.iterate (k / 2) (submitTableStep true) ()) :=
-    IsOraclePPTOn.iterate_of_bounded_growth (ComputableInPolyTime.unary_div_const 2)
-      (.const ()) (submitTableStep_isOraclePPT true) (growth := 0) (fun _ _ _ => le_rfl)
-  have h2 : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => OracleComp.iterate (k - k / 2) (submitTableStep false) ()) :=
-    IsOraclePPTOn.iterate_of_bounded_growth (by polytime)
-      (.const ()) (submitTableStep_isOraclePPT false) (growth := 0) (fun _ _ _ => le_rfl)
-  have h3 : IsOraclePPTOn encUnary encBits
-      (fun _ => List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])) :=
-    IsOraclePPTOn.query_take SenderOperation.seal (.const []) (.const 0)
   have hword : ComputableInPolyTime
       (fun k : ℕ => openingWord (k := k) (opening true (fun _ => false))) encUnary encBits := by
     simp_rw [openingWord_true_false]
     polytime
-  have h4 : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => do
-        let _ ← List.take 0 <$> ProbOracleComp.query
-          (SenderOperation.open true, openingWord (k := k) (opening true (fun _ => false)))
-        return ()) := by
-    have hq : IsOraclePPTOn encUnary encBits
-        (fun k : ℕ => List.take 0 <$> ProbOracleComp.query
-          (SenderOperation.open true, openingWord (k := k) (opening true (fun _ => false)))) :=
-      IsOraclePPTOn.query_take (SenderOperation.open true) hword (.const 0)
-    have hret : IsOraclePPTOn (encProd encUnary encBits) (encFinite Unit)
-        (fun _ => (pure () : WordOracleComp SenderOperation Unit)) :=
-      ComputableInPolyTime.isOraclePPTOn (by polytime)
-    exact hq.bind_with hret
-  have hopen : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => do
-        let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])
-        let _ ← List.take 0 <$> ProbOracleComp.query
-          (SenderOperation.open true, openingWord (k := k) (opening true (fun _ => false)))
-        return ()) :=
-    h3.bind_with (h4.preprocess (by polytime))
-  have htail : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun k => do
-        let _ ← OracleComp.iterate (k - k / 2) (submitTableStep false) ()
-        let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])
-        let _ ← List.take 0 <$> ProbOracleComp.query
-          (SenderOperation.open true, openingWord (k := k) (opening true (fun _ => false)))
-        return ()) := by
-    simpa only [bind_assoc] using h2.bind_with (hopen.preprocess (by polytime))
-  have hres : IsOraclePPTOn encUnary (encFinite Unit) (fun k => do
-      let _ ← OracleComp.iterate (k / 2) (submitTableStep true) ()
-      let _ ← OracleComp.iterate (k - k / 2) (submitTableStep false) ()
-      let _ ← List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])
-      let _ ← List.take 0 <$> ProbOracleComp.query
-        (SenderOperation.open true, openingWord (k := k) (opening true (fun _ => false)))
-      return ()) := by
-    simpa only [bind_assoc] using h1.bind_with (htail.preprocess (by polytime))
-  exact hres.congr fun k => by
-    simp only [halfFlipSenderProgram]
-    exact fun _ _ _ => trivial
+  have h4 := isOraclePPTOn_query_take_zero_unit (SenderOperation.open true) hword
+  have h3 : IsOraclePPTOn encUnary encBits
+      (fun _ => List.take 0 <$> ProbOracleComp.query (SenderOperation.seal, [])) :=
+    IsOraclePPTOn.query_take SenderOperation.seal (.const []) (.const 0)
+  have h2 : IsOraclePPTOn encUnary (encFinite Unit)
+      (fun k => OracleComp.iterate (k - k / 2) (submitTableStep false) ()) :=
+    IsOraclePPTOn.iterate_of_bounded_growth (by polytime)
+      (.const ()) (submitTableStep_isOraclePPT false) (growth := 0) (fun _ _ _ => le_rfl)
+  have h1 := IsOraclePPTOn.iterate_of_bounded_growth (ComputableInPolyTime.unary_div_const 2)
+    (.const ()) (submitTableStep_isOraclePPT true) (growth := 0) (fun _ _ _ => le_rfl)
+  exact isOraclePPTOn_seq_fst h1 (isOraclePPTOn_seq_fst h2 (isOraclePPTOn_seq_fst h3 h4))
 
 private noncomputable def halfFlipSession (k : ℕ) : Session :=
   { tables := List.replicate (k / 2) (table true false) ++
@@ -569,10 +498,8 @@ private theorem openPairs_halfFlip_iff {k : ℕ} (c : Fin k → Bool) :
     omega
   have hts : List.ofFn (fun i : Fin k =>
       (halfFlipSession k).tables[i.val]'(by rw [hlen]; exact i.isLt)) =
-      (halfFlipSession k).tables := by
-    apply List.ext_getElem (by rw [List.length_ofFn, hlen])
-    intro n _ _
-    simp only [List.getElem_ofFn]
+      (halfFlipSession k).tables :=
+    (List.ofFn_congr hlen.symm _).trans List.ofFn_getElem
   have hacc_iff :
       Accepts c
         (fun i => ((halfFlipSession k).tables[i.val]'(by rw [hlen]; exact i.isLt))
@@ -594,23 +521,10 @@ private theorem openPairs_halfFlip_iff {k : ℕ} (c : Fin k → Bool) :
       · simp only [hi, ↓reduceIte, hc i (Nat.le_of_not_lt hi)]
         simp [opening, table, fin4ToBoolPair_boolPairToFin4]
   rw [← hts, selectedBits_ofFn, openPairs_decodeOpening, hdec]
-  simp only [openResult]
-  have hdec_iff :
-      (@decide (Accepts c (fun i => ((halfFlipSession k).tables[i.val]'(by rw [hlen]; exact i.isLt))
-        (boolPairToFin4 (false, c i))) true (opening true (fun _ => false)))
-        (Classical.propDecidable _) = true) ↔
-        Accepts c (fun i => ((halfFlipSession k).tables[i.val]'(by rw [hlen]; exact i.isLt))
-          (boolPairToFin4 (false, c i))) true (opening true (fun _ => false)) :=
-    iff_of_eq (@decide_eq_true_eq _ (Classical.propDecidable _))
-  split_ifs with hacc
-  · simp only [true_iff]
-    exact hacc_iff.mp (hdec_iff.mp hacc)
-  · simp only [false_iff]
-    intro hc
-    exact hacc (hdec_iff.mpr (hacc_iff.mpr hc))
+  simp [openResult, hacc_iff]
 
 /-- Constant-time Boolean test checking whether the terminal observation accepted `true`. -/
-@[expose] noncomputable def halfFlipDistinguisher :
+noncomputable def halfFlipDistinguisher :
     Phased.Observation × Phased.Observation × Unit → Game :=
   fun (_, obs, _) => PMF.pure (obs == Phased.Observation.opened true)
 
@@ -728,17 +642,6 @@ theorem advantage_completeSender_halfFlipSenderProgram (k : ℕ) :
   rw [Game.advantage, succProbability_real_halfFlip, succProbability_ideal_halfFlip]
   simp [Game.succProbability]
 
-/-- Exact distinguishing advantage of `halfFlipSenderProgram k` inside `OTCommitment.Serial.world k`
-under `Serial.senderAdapter`: equals `(2 : ℝ≥0)⁻¹ ^ (k - k / 2)` for every `k : ℕ`. -/
-theorem advantage_serialSender_halfFlipSenderProgram (k : ℕ) :
-    Game.advantage
-      (((Serial.world k).eval (Serial.senderAdapter k (halfFlipSenderProgram k))).bind
-        halfFlipDistinguisher)
-      ((ProbComp.eval (completeSenderIdeal k (halfFlipSenderProgram k))).bind
-        halfFlipDistinguisher) = (2 : ℝ≥0)⁻¹ ^ (k - k / 2) := by
-  simpa only [Serial.eval_senderAdapter] using
-    advantage_completeSender_halfFlipSenderProgram k
-
 private noncomputable def halfFlipChallenge (k : ℕ → ℕ) (n : ℕ) : CompleteSenderChallenge where
   Output := Unit
   program := halfFlipSenderProgram (k n)
@@ -751,44 +654,12 @@ uniform `IsOraclePPTOn` program `halfFlipSenderProgram`). -/
 theorem not_completeSender_withinQueries_lt (k : ℕ → ℕ) (ε : ℕ → ℕ → ℝ≥0)
     (n q : ℕ) (hq : k n + 2 ≤ q) (hlt : ε n q < (2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)) :
     ¬ Game.IndistinguishableWithin (completeSenderRealGame k) (completeSenderIdealGame k)
-      (fun m r adv => (adv m).program.IsQueryBounded r) ε := by
-  intro hind
-  have hb : (halfFlipChallenge k n).program.IsQueryBounded q :=
-    (isQueryBounded_halfFlipSenderProgram (k n)).mono hq
-  have hadv := hind n q (halfFlipChallenge k) hb
-  dsimp only [completeSenderRealGame, completeSenderIdealGame, halfFlipChallenge] at hadv
-  rw [advantage_completeSender_halfFlipSenderProgram (k n)] at hadv
-  exact not_lt_of_ge hadv hlt
-
-/-- **Serial-world extraction tightness**: for every `IsOraclePPTOn` round schedule `k`, no
-`Game.IndistinguishableWithin` bound strictly below `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` holds in
-`OTCommitment.Serial.world`, even when adversaries are certified `IsOraclePPTOn` with query budget
-`k n + 2 ≤ q`. -/
-theorem not_serialSender_withinTimeAndQueries_lt (k : ℕ → ℕ)
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (ε : ℕ → ℕ → ℝ≥0) (n q : ℕ) (hq : k n + 2 ≤ q)
-    (hlt : ε n q < (2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)) :
-    ¬ Game.IndistinguishableWithin (serialSenderRealGame k) (completeSenderIdealGame k)
-      (fun m r adv =>
-        ∃ _ : IsOraclePPTOn encUnary (encFinite Unit)
-            (fun j => (adv j).program >>= fun _ => pure ()),
-          (adv m).program.IsQueryBounded r) ε := by
-  intro hind
-  let adv : (m : ℕ) → CompleteSenderChallenge := halfFlipChallenge k
-  have hbind : (fun j => (adv j).program >>= fun _ => pure ()) =
-      (fun j => halfFlipSenderProgram (k j)) := by
-    funext j
-    exact bind_pure ((halfFlipChallenge k j).program)
-  have hppt : IsOraclePPTOn encUnary (encFinite Unit)
-      (fun j => (adv j).program >>= fun _ => pure ()) := by
-    rw [hbind]
-    exact halfFlipSenderProgram_isOraclePPT.preprocess hk
-  have hb : (adv n).program.IsQueryBounded q :=
-    (isQueryBounded_halfFlipSenderProgram (k n)).mono hq
-  have hadv := hind n q adv ⟨hppt, hb⟩
-  dsimp only [serialSenderRealGame, completeSenderIdealGame, adv, halfFlipChallenge] at hadv
-  rw [advantage_serialSender_halfFlipSenderProgram (k n)] at hadv
-  exact not_lt_of_ge hadv hlt
+      (fun m r adv => (adv m).program.IsQueryBounded r) ε :=
+  Game.IndistinguishableWithin.not_of_lt n q (halfFlipChallenge k)
+    ((isQueryBounded_halfFlipSenderProgram (k n)).mono hq)
+    (by
+      simpa only [completeSenderRealGame, completeSenderIdealGame, halfFlipChallenge,
+        advantage_completeSender_halfFlipSenderProgram] using hlt)
 
 /-! ### 4. Delayed-opening equivocation and serial corrupted-receiver bridge -/
 
@@ -871,7 +742,9 @@ structure SerialReceiverChallenge (k : ℕ) where
   distinguisher : Phased.Observation × Phased.Observation × List (Fin 4 × Bool) ×
     State × Later × Output → Game
 
-/-- Real execution in `OTCommitment.Serial.world (k n)` projected to list transcript format. -/
+/-- Real execution in `OTCommitment.Serial.world (k n)` projected to list transcript format.
+`Serial.receiverAdapter`'s raw wire-opening component `raw` (`_`) is projected away because it is
+uniquely determined by the decoded opening passed to `finish`. -/
 @[expose] noncomputable def serialReceiverRealGame (k : ℕ → ℕ)
     (adv : (n : ℕ) → SerialReceiverChallenge (k n)) (n : ℕ) : Game :=
   (((Serial.world (k n)).eval
@@ -893,10 +766,6 @@ structure SerialReceiverChallenge (k : ℕ) where
           if c then (ps.getD i.val (false, false)).2 else (ps.getD i.val (false, false)).1)))).bind
     (adv n).distinguisher
 
-private theorem list_getD_ofFn_eq {α : Type} {n : ℕ} (d : α) (f : Fin n → α) (i : Fin n) :
-    (List.ofFn f).getD i.val d = f i := by
-  simp [List.getD_eq_getElem?_getD]
-
 private theorem eval_receiverClosedProgram_list (k : ℕ) (adv : SerialReceiverChallenge k) :
     ProbComp.eval (receiverClosedProgram adv.choose adv.receive adv.bit k adv.initState
       (fun l st => adv.plan (fun i => l.getD i.val (0, false)) st)
@@ -912,7 +781,7 @@ private theorem eval_receiverClosedProgram_list (k : ℕ) (adv : SerialReceiverC
           (received, observed, List.ofFn transcript, final, later, out)) := by
   have hfn : ∀ t : Fin k → Fin 4 × Bool,
       (fun i : Fin k => (List.ofFn t).getD i.val (0, false)) = t := fun t => by
-    funext i; exact list_getD_ofFn_eq (0, false) t i
+    funext i; exact List.getD_ofFn t i (0, false)
   have hplan :
       (fun t st => ProbComp.eval (adv.plan (fun i => (List.ofFn t).getD i.val (0, false)) st)) =
       (fun t st => ProbComp.eval (adv.plan t st)) := by
@@ -933,7 +802,7 @@ private theorem eval_receiverClosedProgram_list (k : ℕ) (adv : SerialReceiverC
           if c then ((List.ofFn fun j => (o j false, o j true)).getD i.val (false, false)).2
           else ((List.ofFn fun j => (o j false, o j true)).getD i.val (false, false)).1) = o := by
         funext i c
-        rw [list_getD_ofFn_eq (false, false)]
+        rw [List.getD_ofFn _ i (false, false)]
         cases c <;> rfl
       simp only [Option.map_some, ho]
   rw [eval_receiverClosedProgram_eq_real, hplan]
@@ -941,7 +810,8 @@ private theorem eval_receiverClosedProgram_list (k : ℕ) (adv : SerialReceiverC
 
 /-- **Concrete serial corrupted-receiver equivocation (`Game.IndistinguishableWithin`, `0` error)**:
 under `OTCommitment.Serial.world`'s fixed honest-sender schedule, real serial receiver execution
-and closed phased-world simulation (`receiverClosedProgram`) have distinguishing advantage `0`. -/
+and closed phased-world simulation (`receiverClosedProgram`) have distinguishing advantage `0`
+(projecting away `Serial.receiverAdapter`'s raw wire-opening component `raw`). -/
 theorem serialReceiver_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ)
     (Within : ℕ → Resource → ((n : ℕ) → SerialReceiverChallenge (k n)) → Prop) :
     Game.IndistinguishableWithin (serialReceiverRealGame k) (serialReceiverIdealGame k) Within
