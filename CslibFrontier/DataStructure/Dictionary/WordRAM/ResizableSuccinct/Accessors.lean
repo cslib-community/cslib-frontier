@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -141,20 +142,13 @@ private def maskOfWidthProg (k₀ : ℕ) : Memory.Prog ℕ :=
     let half := 1 <<< (k₀ - 1)
     pure (half + (half - 1))
 
-private theorem two_pow_pred_add_sub_one {k₀ : ℕ} (hk : k₀ ≠ 0) :
-    (1 <<< (k₀ - 1)) + ((1 <<< (k₀ - 1)) - 1) = 2 ^ k₀ - 1 := by
-  rw [Nat.shiftLeft_eq, one_mul]
-  have hpow : 2 ^ k₀ = 2 ^ (k₀ - 1) * 2 := by
-    rw [← Nat.pow_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel (Nat.pos_of_ne_zero hk)]
-  have h1 : 1 ≤ 2 ^ (k₀ - 1) := Nat.one_le_two_pow
-  omega
-
 @[simp] private theorem clientResult_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (maskOfWidthProg k₀) = 2 ^ k₀ - 1 := by
   dsimp only [maskOfWidthProg]
   by_cases hk : k₀ = 0
   · subst hk; rfl
-  · rw [ite_eq_right hk]; exact two_pow_pred_add_sub_one hk
+  · rw [ite_eq_right hk]
+    exact Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)
 
 private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (maskOfWidthProg k₀) = s := by
