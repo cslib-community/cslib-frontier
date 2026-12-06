@@ -8,36 +8,64 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveSigningSimulation
-public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnly
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204SigningROM
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
 
 /-!
-# Concrete quantitative security bounds for ML-DSA
+# Concrete quantitative signing-simulation bounds for ML-DSA
 
-This module packages the ML-DSA signing-simulation and key-only theorems in the
+This module packages the ML-DSA classical-ROM and quantum-XOF signing-simulation theorems in the
 resource-indexed concrete security interface of `CslibFrontier.Crypto.Game.Concrete`:
 
-* **Adaptive ROM signing simulation (`Cslib.Crypto.Game.IndistinguishableWithin`)**: unconditional
-  concrete statistical distance bounds indexed by `(S, H)` signing and direct-hash query budgets
-  (`Cslib.Crypto.MLDSA.SigningHashWithin`) for fixed keys
-  (`Cslib.Crypto.MLDSA.fixedSigning_indistinguishableWithin`), uniform-matrix generic expanders
-  (`Cslib.Crypto.MLDSA.FIPS204.uniformSigning_indistinguishableWithin`), and FIPS 204 SHAKE256
-  challenge expansion (`Cslib.Crypto.MLDSA.FIPS204.fipsSigning_indistinguishableWithin`,
-  `Cslib.Crypto.MLDSA.FIPS204.fipsSigning_indistinguishableWithin_dyadic`), as well as the
-  adaptive quantum-XOF signing hop
-  (`Cslib.Crypto.MLDSA.FIPS204.quantumSigning_indistinguishableWithin`).
-* **Conditional concrete key-only reductions (`Cslib.Crypto.Game.SuccWithin`)**: reduction step
-  helpers transferring concrete Module-LWE and self-target Module-SIS assumptions to uncompressed
-  (`Cslib.Crypto.MLDSA.koaGame_succWithin_of_reduction_le`) and compressed
-  (`Cslib.Crypto.MLDSA.compressedKoaGame_succWithin_of_reduction_le`) key-only forgery games.
+* **Adaptive classical-ROM signing simulation (`Cslib.Crypto.Game.IndistinguishableWithin`)**:
+  unconditional concrete statistical distance bounds indexed by `(S, H)` signing and direct-hash
+  query budgets (`Cslib.Crypto.MLDSA.SigningHashWithin`) for fixed keys, uniform matrices with
+  generic expanders, and uniform matrices with FIPS 204 SHAKE256 `sampleInBall` expansion. In all
+  three classical-ROM models, signing uses independent ideal masks (`signingMaskLaw`), fixed
+  caller-supplied short secrets `(s₁, s₂)`, uncompressed `(A, t)` public keys, and a lazy ROM on
+  algebraic `(HighBits(w), msg)`.
+* **Adaptive quantum-XOF signing simulation (`Cslib.Crypto.Game.IndistinguishableWithin`)**:
+  concrete advantage bound indexed by `(S, qH)` classical signing and coherent XOF query budgets
+  (`Cslib.Crypto.MLDSA.FIPS204.QuantumSigningWithin`) comparing the fresh-expansion hybrid
+  `freshExpansionGame` (fresh independent Algorithm 34 expansion bytes per signing call/nonce) and
+  the public-pair simulator `quantumPublicPairGame`, both scoring `newDigestWin` (fresh-digest
+  forgery) only.
 
-Unlike the unconditional ROM query bounds (which hold against computationally unbounded adversaries
-within the query budget `(S, H)`), the key-only `SuccWithin` lemmas are conditional reduction steps
-that do not independently certify PPT or time complexity bounds on `forgeryDistinguisher` or
-`selfTargetReduction`.
+## Main definitions
+
+* `Cslib.Crypto.MLDSA.SigningHashWithin`: `(S, H)` signing and direct-hash query predicate.
+* `Cslib.Crypto.MLDSA.fixedSigningRealGame`, `Cslib.Crypto.MLDSA.fixedSigningSimGame`: fixed-key
+  real and simulated adaptive signing-ROM experiments.
+* `Cslib.Crypto.MLDSA.fixedSigningError`: concrete fixed-matrix simulation advantage bound.
+* `Cslib.Crypto.MLDSA.FIPS204.uniformSigningRealGame`,
+  `Cslib.Crypto.MLDSA.FIPS204.uniformSigningSimGame`: uniform-matrix adaptive signing-ROM
+  experiments with generic challenge expansion.
+* `Cslib.Crypto.MLDSA.FIPS204.fipsSigningRealGame`,
+  `Cslib.Crypto.MLDSA.FIPS204.fipsSigningSimGame`: uniform-matrix, ideal-mask adaptive
+  signing-ROM experiments with FIPS 204 SHAKE256 `sampleInBall` expansion.
+* `Cslib.Crypto.MLDSA.FIPS204.signingSimError`: concrete square-root commitment-box bound in `ℝ≥0`.
+* `Cslib.Crypto.MLDSA.FIPS204.signingSimRationalError`: explicit `noncomputable` rational upper
+  bound (with power-of-two denominator) on `signingSimError`.
+* `Cslib.Crypto.MLDSA.FIPS204.QuantumSigningWithin`: `(S, qH)` classical-signing and coherent-XOF
+  query predicate.
+* `Cslib.Crypto.MLDSA.FIPS204.quantumPublicPairGame`: public-pair simulated quantum-XOF game
+  scoring `newDigestWin`.
+
+## Main results
+
+* `Cslib.Crypto.MLDSA.fixedSigning_indistinguishableWithin`: concrete fixed-key ROM signing
+  simulation bound.
+* `Cslib.Crypto.MLDSA.FIPS204.signingSimError_le_rational`: rational upper bound on
+  `signingSimError` with power-of-two denominator.
+* `Cslib.Crypto.MLDSA.FIPS204.uniformSigning_indistinguishableWithin`: concrete uniform-matrix ROM
+  signing simulation bound.
+* `Cslib.Crypto.MLDSA.FIPS204.fipsSigning_indistinguishableWithin`: concrete ideal-mask ROM signing
+  simulation bound with SHAKE256 `sampleInBall` challenge expansion.
+* `Cslib.Crypto.MLDSA.FIPS204.fipsSigning_indistinguishableWithin_rational`: rational relaxation of
+  `fipsSigning_indistinguishableWithin`.
+* `Cslib.Crypto.MLDSA.FIPS204.quantumSigning_indistinguishableWithin`: concrete adaptive
+  quantum-XOF fresh-expansion signing simulation bound on `newDigestWin`.
 
 ## References
 
@@ -169,14 +197,15 @@ namespace FIPS204
   ((2 * (S * K) * H + (S * K).choose 2 : ℕ) : ℝ≥0) *
     ((11 / 10 : ℝ) / Real.sqrt (2 ^ s.commitmentBoxBits)).toNNReal
 
-/-- Explicit dyadic rational upper bound on `signingSimError`. -/
-@[expose] noncomputable def signingSimDyadicError (s : Level) (K S H : ℕ) : ℝ≥0 :=
+/-- Explicit rational upper bound (with power-of-two denominator) on `signingSimError`. -/
+@[expose] noncomputable def signingSimRationalError (s : Level) (K S H : ℕ) : ℝ≥0 :=
   ((2 * (S * K) * H + (S * K).choose 2 : ℕ) : ℝ≥0) *
     ((11 / 10 : ℝ≥0) / (2 : ℝ≥0) ^ (s.commitmentBoxBits / 2))
 
-/-- The irrational square-root error is bounded above by the computable dyadic bound. -/
-theorem signingSimError_le_dyadic (s : Level) (K S H : ℕ) :
-    signingSimError s K S H ≤ signingSimDyadicError s K S H := by
+/-- The square-root error is bounded above by the explicit `noncomputable` rational bound
+`signingSimRationalError` (with denominator `(2 : ℝ≥0) ^ (s.commitmentBoxBits / 2)`). -/
+theorem signingSimError_le_rational (s : Level) (K S H : ℕ) :
+    signingSimError s K S H ≤ signingSimRationalError s K S H := by
   refine mul_le_mul_of_nonneg_left ?_ zero_le
   rw [Real.toNNReal_le_iff_le_coe]
   have hsqrt : (2 : ℝ) ^ (s.commitmentBoxBits / 2) ≤ Real.sqrt ((2 : ℝ) ^ s.commitmentBoxBits) := by
@@ -186,8 +215,10 @@ theorem signingSimError_le_dyadic (s : Level) (K S H : ℕ) :
   push_cast
   exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hsqrt
 
-/-- **Concrete uniform-matrix ROM signing simulation.** Within `(S, H)` queries, the real and
-simulated uniform-matrix signing experiments are `signingSimError`-close. -/
+/-- **Concrete uniform-matrix ROM signing simulation.** Within `(S, H)` signing and direct-hash
+queries, the real and simulated uniform-matrix signing experiments—using a uniform matrix `A`,
+independent ideal masks (`signingMaskLaw`), and fixed caller-supplied short secrets
+`(s₁, s₂)`—are `signingSimError`-close. -/
 theorem uniformSigning_indistinguishableWithin (s : Level) (d ω K : ℕ) {Digest : Type}
     (dist : PMF Digest) (expand : Digest → Poly)
     (hc : ∀ c, InBall s.params.τ (expand c))
@@ -208,8 +239,12 @@ theorem uniformSigning_indistinguishableWithin (s : Level) (d ω K : ℕ) {Diges
   simp only [signingSimError, ENNReal.coe_mul, ENNReal.coe_natCast]
   rfl
 
-/-- **Concrete FIPS 204 ROM signing simulation.** Within `(S, H)` queries, the real SHAKE256
-signing experiment (`814` attempts) and its public simulator are `signingSimError`-close. -/
+/-- **Concrete FIPS 204 ROM signing simulation.** Within `(S, H)` signing and direct-hash
+queries, `fipsSigningRealGame` and `fipsSigningSimGame` are `signingSimError`-close (`814`
+attempts). Here `fipsSigningRealGame` uses independent ideal masks (`signingMaskLaw`), a uniform
+matrix `A` (not `ExpandA`), fixed caller-supplied short secrets `(s₁, s₂)` (not `ExpandS`),
+uncompressed `(A, t)` keys, and a classical lazy ROM on algebraic `(HighBits(w), msg)` where only
+challenge expansion uses SHAKE256 `sampleInBall`. -/
 theorem fipsSigning_indistinguishableWithin (s : Level)
     (s₁ : Fin s.params.ℓ → Poly) (s₂ : Fin s.params.k → Poly)
     (hs₁ : ∀ i j, |(s₁ i j).valMinAbs| ≤ s.params.η)
@@ -227,8 +262,9 @@ theorem fipsSigning_indistinguishableWithin (s : Level)
   simp only [signingSimError, ENNReal.coe_mul, ENNReal.coe_natCast]
   rfl
 
-/-- Computable dyadic rational relaxation of `fipsSigning_indistinguishableWithin`. -/
-theorem fipsSigning_indistinguishableWithin_dyadic (s : Level)
+/-- Explicit `noncomputable` rational relaxation (with power-of-two denominator) of
+`fipsSigning_indistinguishableWithin`. -/
+theorem fipsSigning_indistinguishableWithin_rational (s : Level)
     (s₁ : Fin s.params.ℓ → Poly) (s₂ : Fin s.params.k → Poly)
     (hs₁ : ∀ i j, |(s₁ i j).valMinAbs| ≤ s.params.η)
     (hs₂ : ∀ i j, |(s₂ i j).valMinAbs| ≤ s.params.η) :
@@ -236,9 +272,9 @@ theorem fipsSigning_indistinguishableWithin_dyadic (s : Level)
       (fipsSigningRealGame s s₁ s₂)
       (fipsSigningSimGame s s₁ s₂)
       (SigningHashWithin s.params (FixedBytes (digestBytes s)))
-      (fun _ r => signingSimDyadicError s 814 r.1 r.2) :=
+      (fun _ r => signingSimRationalError s 814 r.1 r.2) :=
   (fipsSigning_indistinguishableWithin s s₁ s₂ hs₁ hs₂).mono
-    fun _ r => signingSimError_le_dyadic s 814 r.1 r.2
+    fun _ r => signingSimError_le_rational s 814 r.1 r.2
 
 /-! ### Query-bounded adaptive quantum-XOF signing simulation -/
 
@@ -253,8 +289,10 @@ theorem fipsSigning_indistinguishableWithin_dyadic (s : Level)
     H.fullPairExperiment s fun rho pair =>
       (C.publicPairSigning s H rho pair).map (·.trial.newDigestWin)
 
-/-- **Concrete adaptive quantum-XOF signing simulation.** Within `(n, qH)` signing and XOF calls,
-the native private-expansion and public-pair games are `adaptiveSigningLoss`-close. -/
+/-- **Concrete adaptive quantum-XOF signing simulation.** Within `(n, qH)` classical signing and
+coherent XOF calls, the fresh-expansion hybrid `freshExpansionGame` (sampling fresh independent
+Algorithm 34 expansion bytes per signing call/nonce) and the simulated `quantumPublicPairGame`
+(both scoring `newDigestWin`, i.e., fresh-digest forgery only) are `adaptiveSigningLoss`-close. -/
 theorem quantumSigning_indistinguishableWithin (s : Level) (base : Xofs) {a b : ℕ}
     (ha : s.commitmentInputBits ≤ a) (hb : digestBytes s ≤ b) :
     Game.IndistinguishableWithin
@@ -272,82 +310,5 @@ theorem quantumSigning_indistinguishableWithin (s : Level) (base : Xofs) {a b : 
   exact hcoe
 
 end FIPS204
-
-/-! ### Conditional concrete key-only reduction step helpers -/
-
-/-- **Conditional concrete reduction step helper (uncompressed key-only security).** Given an
-assumed concrete Module-LWE bound `εLWE` on `forgeryDistinguisher` and an assumed concrete
-self-target Module-SIS bound `εST` on `selfTargetReduction`, transfers their sum to `koaGame`
-(per #5285 and #11120). This does not establish PPT or cost bounds on either reduced adversary. -/
-theorem koaGame_succWithin_of_reduction_le (P : Params) (hP : P.Valid) [NeZero P.q]
-    (secret : PMF (ZMod P.q)) (H : Hash P)
-    {Resource MLWEResource SelfTargetResource : Type*}
-    {Within : ℕ → Resource → (PublicKey P → ProbComp (List Bool × Signature P)) → Prop}
-    {MLWEWithin : ℕ → MLWEResource →
-      (Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q) →
-        (Fin P.k → Fin P.n → ZMod P.q) → ProbComp Bool) → Prop}
-    {SelfTargetWithin : ℕ → SelfTargetResource →
-      (PublicKey P → ProbComp (SelfTargetCandidate P)) → Prop}
-    {εLWE : ℕ → MLWEResource → ℝ≥0} {εST : ℕ → SelfTargetResource → ℝ≥0}
-    (mapLWE : ℕ → Resource → MLWEResource) (mapST : ℕ → Resource → SelfTargetResource)
-    (hLWE : Game.IndistinguishableWithin
-      (fun adv _ => ModuleLWE.realGame
-        (PMF.pi fun _ : Fin P.ℓ => PMF.pi fun _ : Fin P.n => secret)
-        (PMF.pi fun _ : Fin P.k => PMF.pi fun _ : Fin P.n => secret) adv)
-      (fun adv _ => ModuleLWE.randomGame adv) MLWEWithin εLWE)
-    (hST : Game.SuccWithin
-      (fun B _ => selfTargetGame P (uniformKeyLaw P) (selfTargetHash P H) (max P.γ₁ P.γ₂) B)
-      SelfTargetWithin εST)
-    (hWithinLWE : ∀ n r adv, Within n r adv →
-      MLWEWithin n (mapLWE n r) (forgeryDistinguisher P H adv))
-    (hWithinST : ∀ n r adv, Within n r adv →
-      SelfTargetWithin n (mapST n r) (selfTargetReduction P adv)) :
-    Game.SuccWithin (fun adv _ => koaGame P (keyLaw P secret) H adv) Within
-      (fun n r => εLWE n (mapLWE n r) + εST n (mapST n r)) := by
-  intro n r adv hw
-  have hle := succProbability_koaGame_le hP secret H adv
-  have hlwe := hLWE n (mapLWE n r) (forgeryDistinguisher P H adv) (hWithinLWE n r adv hw)
-  have hst := hST n (mapST n r) (selfTargetReduction P adv) (hWithinST n r adv hw)
-  exact hle.trans (add_le_add hlwe hst)
-
-/-- **Conditional concrete reduction step helper (compressed key-only security).** Given an
-assumed concrete Module-LWE bound `εLWE` on `compressedForgeryDistinguisher` and an assumed
-concrete self-target Module-SIS bound `εST` on `compressedSelfTargetReduction`, transfers their
-sum to `compressedKoaGame` (per #5285 and #11120). This does not certify PPT or cost bounds on
-either reduced adversary. -/
-theorem compressedKoaGame_succWithin_of_reduction_le (P : Params) (hP : P.Valid)
-    (hγq : 4 * P.γ₂ < P.q) [NeZero P.q] {d : ℕ} (hd : 0 < d)
-    (secret : PMF (ZMod P.q)) (H : Hash P)
-    {Resource MLWEResource SelfTargetResource : Type*}
-    {Within : ℕ → Resource → (PublicKey P → ProbComp (List Bool × CompressedSignature P)) → Prop}
-    {MLWEWithin : ℕ → MLWEResource →
-      (Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q) →
-        (Fin P.k → Fin P.n → ZMod P.q) → ProbComp Bool) → Prop}
-    {SelfTargetWithin : ℕ → SelfTargetResource →
-      (PublicKey P → ProbComp (SelfTargetCandidate P)) → Prop}
-    {εLWE : ℕ → MLWEResource → ℝ≥0} {εST : ℕ → SelfTargetResource → ℝ≥0}
-    (mapLWE : ℕ → Resource → MLWEResource) (mapST : ℕ → Resource → SelfTargetResource)
-    (hLWE : Game.IndistinguishableWithin
-      (fun adv _ => ModuleLWE.realGame
-        (PMF.pi fun _ : Fin P.ℓ => PMF.pi fun _ : Fin P.n => secret)
-        (PMF.pi fun _ : Fin P.k => PMF.pi fun _ : Fin P.n => secret) adv)
-      (fun adv _ => ModuleLWE.randomGame adv) MLWEWithin εLWE)
-    (hST : Game.SuccWithin
-      (fun B _ => selfTargetGame P (uniformKeyLaw P) (selfTargetHash P H)
-        (compressedSelfTargetRadius P d) B)
-      SelfTargetWithin εST)
-    (hWithinLWE : ∀ n r adv, Within n r adv →
-      MLWEWithin n (mapLWE n r) (compressedForgeryDistinguisher P d H adv))
-    (hWithinST : ∀ n r adv, Within n r adv →
-      SelfTargetWithin n (mapST n r) (compressedSelfTargetReduction P d adv)) :
-    Game.SuccWithin (fun adv _ => compressedKoaGame P d (keyLaw P secret) H adv) Within
-      (fun n r => εLWE n (mapLWE n r) + εST n (mapST n r)) := by
-  intro n r adv hw
-  have hle := succProbability_compressedKoaGame_le hP hγq hd secret H adv
-  have hlwe := hLWE n (mapLWE n r) (compressedForgeryDistinguisher P d H adv)
-    (hWithinLWE n r adv hw)
-  have hst := hST n (mapST n r) (compressedSelfTargetReduction P d adv)
-    (hWithinST n r adv hw)
-  exact hle.trans (add_le_add hlwe hst)
 
 end Cslib.Crypto.MLDSA
