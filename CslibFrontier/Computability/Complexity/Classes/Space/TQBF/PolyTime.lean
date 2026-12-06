@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!

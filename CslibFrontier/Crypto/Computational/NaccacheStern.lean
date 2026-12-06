@@ -10,10 +10,10 @@ module
 public import Cslib.Init
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Nat.ChineseRemainder
+import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Naccache–Stern Higher-Residuosity Additively Homomorphic Encryption
@@ -34,8 +34,11 @@ obstruction when a prime factor `s i` divides both `p - 1` and `q - 1` (`not_val
 and exact `PMF` shift, mod-`σ`, and rerandomization invariances (`eval_encProb_eq_mod`,
 `eval_rerand_encProb`, `eval_encProb_mul_eq`), following the standard textbook presentation of
 Naccache and Stern (CCS 1998) without a local PDF check (so no page or numbered theorem locators
-are claimed). The computational higher-residuosity assumption and word-level polynomial-time key
-generation are left out of scope.
+are claimed). The computational higher-residuosity assumption and its reduction to integer
+factoring are formalized in `CslibFrontier.Crypto.Computational.HigherResiduosity`, and the
+word-level encryption scheme and IND-CPA security reduction are in
+`CslibFrontier.Crypto.Computational.NaccacheStern.Security`; word-level polynomial-time key
+generation remains out of scope.
 
 ## Main definitions
 
@@ -72,9 +75,8 @@ generation are left out of scope.
   rerandomization invariance, and homomorphic distribution equality.
 
 Supporting interface lemmas `Cslib.Crypto.NaccacheStern.enc_mul_enc`,
-`Cslib.Crypto.NaccacheStern.enc_pow`,
-`Cslib.Crypto.NaccacheStern.ValidKey.orderOf_gen_pow_cofactor`, and
-`Cslib.Crypto.NaccacheStern.pow_totientVal_div_eq_one_of_dvd_both` are also provided.
+`Cslib.Crypto.NaccacheStern.enc_pow` and
+`Cslib.Crypto.NaccacheStern.ValidKey.orderOf_gen_pow_cofactor` are also provided.
 -/
 
 public section
@@ -91,6 +93,9 @@ abbrev totientVal (p q : ℕ) : ℕ := (p - 1) * (q - 1)
 /-- Message-space modulus `σ = ∏ i : Fin k, s i`, computed as a list product for kernel
 computability and direct use with `Nat.chineseRemainderOfList`. -/
 abbrev msgModulus {k : ℕ} (s : Fin k → ℕ) : ℕ := ((List.finRange k).map s).prod
+
+/-- Indexing function into a list `s : List ℕ` over `Fin s.length`. -/
+abbrev listFactors (s : List ℕ) (i : Fin s.length) : ℕ := s[i]
 
 private theorem msgModulus_eq_prod {k : ℕ} (s : Fin k → ℕ) : msgModulus s = ∏ i : Fin k, s i := by
   dsimp only [msgModulus]
@@ -140,14 +145,8 @@ instance instDecidableValidKey (p q k : ℕ) (s : Fin k → ℕ) (g : (ZMod (p *
        h.coprime_sigma_cofactor, h.gen_nontrivial⟩⟩
 
 private theorem pow_totientVal_eq_one {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
-    (u : (ZMod (p * q))ˣ) : u ^ totientVal p q = 1 := by
-  have : NeZero (p * q) := ⟨Nat.mul_ne_zero hp.ne_zero hq.ne_zero⟩
-  have hcop : Nat.Coprime p q := (Nat.coprime_primes hp hq).mpr hpq
-  have hcard : Fintype.card (ZMod (p * q))ˣ = totientVal p q := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_mul hcop, Nat.totient_prime hp,
-      Nat.totient_prime hq]
-  rw [← hcard]
-  exact pow_card_eq_one
+    (u : (ZMod (p * q))ˣ) : u ^ totientVal p q = 1 :=
+  ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) u
 
 private theorem ValidKey.s_coprime {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (hkey : ValidKey p q k s g) {i j : Fin k} (hij : i ≠ j) : Nat.Coprime (s i) (s j) :=
@@ -404,31 +403,9 @@ theorem isSigmaResidue_iff_pow_cofactor_eq_one {p q σ : ℕ}
     (hdvd : σ ∣ totientVal p q) (hcop : Nat.Coprime σ (totientVal p q / σ))
     (x : (ZMod (p * q))ˣ) :
     IsSigmaResidue p q σ x ↔ x ^ (totientVal p q / σ) = 1 := by
-  constructor
-  · rintro ⟨r, rfl⟩
-    rw [← pow_mul, Nat.mul_div_cancel' hdvd]
-    exact pow_totientVal_eq_one hp hq hpq r
-  · intro hpow
-    have hbez :
-        (σ : ℤ) * Nat.gcdA σ (totientVal p q / σ) +
-          ((totientVal p q / σ : ℕ) : ℤ) * Nat.gcdB σ (totientVal p q / σ) = 1 := by
-      have heq := Nat.gcd_eq_gcd_ab σ (totientVal p q / σ)
-      rw [hcop] at heq
-      exact heq.symm
-    refine ⟨x ^ Nat.gcdA σ (totientVal p q / σ), ?_⟩
-    have hpowZ : x ^ ((totientVal p q / σ : ℕ) : ℤ) = 1 := by
-      rw [zpow_natCast, hpow]
-    have hpart2 : x ^ (((totientVal p q / σ : ℕ) : ℤ) * Nat.gcdB σ (totientVal p q / σ)) = 1 := by
-      rw [zpow_mul, hpowZ, one_zpow]
-    calc
-      (x ^ Nat.gcdA σ (totientVal p q / σ)) ^ σ =
-          x ^ ((σ : ℤ) * Nat.gcdA σ (totientVal p q / σ)) := by
-        rw [← zpow_natCast, ← zpow_mul, mul_comm (Nat.gcdA _ _)]
-      _ = x ^ ((σ : ℤ) * Nat.gcdA σ (totientVal p q / σ)) *
-          x ^ (((totientVal p q / σ : ℕ) : ℤ) * Nat.gcdB σ (totientVal p q / σ)) := by
-        rw [hpart2, mul_one]
-      _ = x := by
-        rw [← zpow_add, hbez, zpow_one]
+  refine exists_pow_eq_iff_pow_eq_one_of_coprime (fun u => ?_) hcop x
+  rw [Nat.mul_div_cancel' hdvd]
+  exact pow_totientVal_eq_one hp hq hpq u
 
 /-- Raising `g ^ (φ / σ)` has exact multiplicative order `σ = msgModulus s`. -/
 theorem ValidKey.orderOf_gen_pow_cofactor {p q k : ℕ} {s : Fin k → ℕ}
@@ -496,45 +473,15 @@ theorem enc_same_coset_iff {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))
               (r₂ ^ σ * (r₂ ^ σ)⁻¹) * (g ^ (m₁ / σ)) ^ σ * r₁ ^ σ by ac_rfl,
           mul_inv_cancel, mul_inv_cancel, mul_one, mul_one]
 
-/-- **Cofactor obstruction**: if `d > 0` divides both `p - 1` and `q - 1` for distinct primes
-`p ≠ q`, then every unit `g : (ZMod (p * q))ˣ` satisfies `g ^ (φ / d) = 1`. -/
-theorem pow_totientVal_div_eq_one_of_dvd_both {p q d : ℕ} (hp : p.Prime) (hq : q.Prime)
-    (hpq : p ≠ q) (hd0 : 0 < d) (hdp : d ∣ p - 1) (hdq : d ∣ q - 1)
-    (g : (ZMod (p * q))ˣ) :
-    g ^ (totientVal p q / d) = 1 := by
-  have : Fact p.Prime := ⟨hp⟩
-  have : Fact q.Prime := ⟨hq⟩
-  have hcop : Nat.Coprime p q := (Nat.coprime_primes hp hq).mpr hpq
-  apply (ZMod.unitsChineseRemainder hcop).injective
-  rw [map_pow, map_one]
-  refine Prod.ext ?_ ?_
-  · have hdvd_p : p - 1 ∣ totientVal p q / d := by
-      rcases hdq with ⟨v, hv⟩
-      refine ⟨v, ?_⟩
-      rw [totientVal, hv, mul_left_comm, Nat.mul_div_right _ hd0]
-    rcases hdvd_p with ⟨v, hv⟩
-    rw [hv]
-    change (MonoidHom.fst (ZMod p)ˣ (ZMod q)ˣ)
-      (ZMod.unitsChineseRemainder hcop g ^ ((p - 1) * v)) = 1
-    rw [map_pow, pow_mul, ZMod.units_pow_card_sub_one_eq_one, one_pow]
-  · have hdvd_q : q - 1 ∣ totientVal p q / d := by
-      rcases hdp with ⟨u, hu⟩
-      refine ⟨u, ?_⟩
-      rw [totientVal, hu, mul_assoc, Nat.mul_div_right _ hd0, mul_comm]
-    rcases hdvd_q with ⟨u, hu⟩
-    rw [hu]
-    change (MonoidHom.snd (ZMod p)ˣ (ZMod q)ˣ)
-      (ZMod.unitsChineseRemainder hcop g ^ ((q - 1) * u)) = 1
-    rw [map_pow, pow_mul, ZMod.units_pow_card_sub_one_eq_one, one_pow]
-
-/-- No `ValidKey` can exist when any factor `s i` divides both `p - 1` and `q - 1`. -/
+/-- **Cofactor obstruction**: no `ValidKey` can exist when any factor `s i` divides both `p - 1`
+and `q - 1`, because then every unit `g` satisfies `g ^ (φ / s i) = 1`
+(`ZMod.units_pow_div_eq_one_of_dvd_sub_one`). -/
 theorem not_validKey_of_dvd_both {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (i : Fin k) (hdp : s i ∣ p - 1) (hdq : s i ∣ q - 1) :
     ¬ ValidKey p q k s g := by
   intro hkey
   exact hkey.gen_nontrivial i
-    (pow_totientVal_div_eq_one_of_dvd_both hkey.p_prime hkey.q_prime hkey.p_ne_q
-      (hkey.s_pos i) hdp hdq g)
+    (ZMod.units_pow_div_eq_one_of_dvd_sub_one hkey.p_prime hkey.q_prime hkey.p_ne_q hdp hdq g)
 
 /-! ### Exact `PMF` rerandomization and coset uniformity -/
 

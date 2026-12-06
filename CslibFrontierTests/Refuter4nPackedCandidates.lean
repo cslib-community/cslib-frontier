@@ -11,6 +11,8 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCandidates
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCandidates
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the packed candidates of the `4n - 9d` refuter
@@ -42,6 +44,7 @@ namespace CslibFrontierTests.Refuter4nPackedCandidates
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n Cslib.Algorithms.WordRAM.XORSATDense
+open CslibFrontierTests.Refuter4nCircuits (projCircuit xor3Circuit)
 
 /-- The packed state of `S` at the bounds `N` and `E`, with the pairs listed in `prs` and the rows
 `W` of the parameter map. -/
@@ -316,13 +319,6 @@ The refuter on one XOR gate on `3` bits takes two steps (the first moves the gat
 affine system). The packed terminal state is `pApplyStep` twice from `initialPacked`, at the
 bounds of the layout (`nameBound = 4`, `eqnBound = 22`). -/
 
-/-- One XOR gate on `3` bits (gate name `3`). -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
 /-- A step of the run on the state and on its packed state. -/
 def stepBoth {n : ℕ} (N E : ℕ) (x : State n × PackedState) : State n × PackedState :=
   match chooseStep? x.1 with
@@ -343,10 +339,6 @@ def xorEnd : State 3 × PackedState :=
 #guard ok 4 22 xorEnd.1 xorEnd.2
 #guard fits 4 22 xorEnd.2
 /-! Without a step: a zero-gate circuit is terminal from the start. -/
-
-/-- The projection on the first of `2` bits. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
 
 #guard (chooseStep? (initialState projCircuit)).isNone
 #guard (pFamilyWords 2 10 (initialPacked projCircuit)).pin₁ == 1 &&

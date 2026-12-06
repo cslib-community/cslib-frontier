@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for one candidate of the packed `4n - 9d` refuter
@@ -36,46 +38,10 @@ namespace CslibFrontierTests.Refuter4nCandidateCode
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.WordRAM
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n
+open CslibFrontierTests.Refuter4nCircuits (projCircuit constCircuit xor3Circuit and3Circuit
+  mixCircuit)
 
 /-! ### Circuits -/
-
-/-- No line on `2` bits: the output is `x₀`. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
-/-- No inputs and one constant line `g₀ = true`. -/
-def constCircuit : Circuit (fullSignature 2 Bool) 0 1 :=
-  ⟨(Program.empty : Program (fullSignature 2 Bool) 0 0).gate ⟨FullOp.con true, fun i => i.elim0⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- One XOR line on `3` bits. -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- Three lines on `2` bits: `g₀ = ¬x₀`, `g₁ = g₀ ∧ x₁` and the constant `g₂ = true`; the output
-is `g₁`. -/
-def mixCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  let p1 := (Program.empty : Program (fullSignature 2 Bool) 2 0).gate
-    ⟨FullOp.fn fun xs => !xs 0, fun _ => Wire.input ⟨0, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.con true, fun i => i.elim0⟩
-  ⟨p3, fun _ => Wire.gate ⟨1, by decide⟩⟩
-
-/-- Three AND lines on `4` bits: `g₀ = x₀ ∧ x₂`, `g₁ = x₁ ∧ x₃`, `g₂ = g₀ ∧ g₁`; the output is
-`g₂`. -/
-def and3Circuit : Circuit (fullSignature 2 Bool) 4 1 :=
-  let p0 : Program (fullSignature 2 Bool) 4 0 := Program.empty
-  let p1 := p0.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.input ⟨3, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.gate ⟨1, by decide⟩⟩
-  ⟨p3, fun _ => Wire.gate ⟨2, by decide⟩⟩
 
 /-! ### The checks -/
 

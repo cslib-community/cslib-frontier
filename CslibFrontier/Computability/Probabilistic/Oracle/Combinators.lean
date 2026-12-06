@@ -29,6 +29,8 @@ dispatch without `Inhabited` or dummy-value requirements.
   postprocessing.
 * `Cslib.Probability.IsOraclePPTOn.optionElim`, `.sumElimSnd`, `.sumElim`: `Option` and `Sum`
   branch dispatch retaining the captured input without dummy defaults.
+* `Cslib.Probability.IsOraclePPTOn.transport_snd`, `.of_sum_snd`, `.of_option_snd`: input-pair
+  equivalence transport and `Sum`/`Option` second-component branch splitting.
 -/
 
 public section
@@ -71,7 +73,7 @@ theorem IsOraclePPTOn.optionElim {Op α β γ : Type} [DecidableEq Op]
     {input : α ↪ List Bool} {payload : β ↪ List Bool} {output : γ ↪ List Bool}
     {opt : α → Option β} {onNone : α → WordOracleComp Op γ}
     {onSome : α → β → WordOracleComp Op γ}
-    (hopt : ComputableInPolyTime opt input (encOption payload))
+    (hopt : ComputableInPolyTime opt input (encSilentOption payload))
     (hNone : IsOraclePPTOn input output onNone)
     (hSome : IsOraclePPTOn (encProd input payload) output (fun p => onSome p.1 p.2)) :
     IsOraclePPTOn input output (fun a => (opt a).elim (onNone a) (onSome a)) := by
@@ -126,5 +128,45 @@ theorem IsOraclePPTOn.sumElim {Op α β γ δ : Type} [DecidableEq Op]
     IsOraclePPTOn input output
       (fun a => (s a).elim (fun b => onLeft (a, b)) fun c => onRight (a, c)) :=
   (IsOraclePPTOn.sumElimSnd hL hR).preprocess (ComputableInPolyTime.id'.prod hs)
+
+/-- Transport the second component of an `IsOraclePPTOn` input along a polynomial-time
+equivalence, allowing a handler matching a custom inductive to be certified directly on its sum
+encoding. -/
+theorem IsOraclePPTOn.transport_snd {Op α β β' γ : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {eb' : β' ↪ List Bool} {eg : γ ↪ List Bool}
+    (e : β ≃ β') (he : ComputableInPolyTime e eb eb')
+    {f : α × β → WordOracleComp Op γ}
+    (hf : IsOraclePPTOn (encProd ea eb') eg fun p => f (p.1, e.symm p.2)) :
+    IsOraclePPTOn (encProd ea eb) eg f :=
+  (hf.preprocess ((ComputableInPolyTime.fst ea eb).prod
+    (he.comp (ComputableInPolyTime.snd ea eb)))).of_eq fun ⟨_, _⟩ => by
+      dsimp only [Function.comp_def]; rw [e.symm_apply_apply]
+
+/-- Split a `Sum` second input of an `IsOraclePPTOn` goal directly on `Sum.inl` and `Sum.inr`
+without restating branch bodies. -/
+theorem IsOraclePPTOn.of_sum_snd {Op α β γ δ : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool}
+    {f : α × (β ⊕ γ) → WordOracleComp Op δ}
+    (hl : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, .inl p.2))
+    (hr : IsOraclePPTOn (encProd ea ec) ed fun p => f (p.1, .inr p.2)) :
+    IsOraclePPTOn (encProd ea (encSum eb ec)) ed f :=
+  (IsOraclePPTOn.sumElimSnd hl hr).of_eq fun ⟨_, s⟩ => by cases s <;> rfl
+
+/-- Split an `Option` second input of an `IsOraclePPTOn` goal directly on `none` and `some`
+without restating branch bodies. -/
+theorem IsOraclePPTOn.of_option_snd {Op α β δ : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ed : δ ↪ List Bool}
+    {f : α × Option β → WordOracleComp Op δ}
+    (hn : IsOraclePPTOn ea ed fun a => f (a, none))
+    (hs : IsOraclePPTOn (encProd ea eb) ed fun p => f (p.1, some p.2)) :
+    IsOraclePPTOn (encProd ea (encSilentOption eb)) ed f :=
+  (IsOraclePPTOn.optionElim (opt := fun p : α × Option β => p.2)
+    (onNone := fun p => f (p.1, none))
+    (onSome := fun p b => f (p.1, some b))
+    (ComputableInPolyTime.snd ea (encSilentOption eb))
+    (hn.preprocess (ComputableInPolyTime.fst ea (encSilentOption eb)))
+    ((hs.preprocess (((ComputableInPolyTime.fst ea (encSilentOption eb)).comp
+      (ComputableInPolyTime.fst _ eb)).prod (ComputableInPolyTime.snd _ eb))).of_eq
+      fun _ => rfl)).of_eq fun ⟨_, o⟩ => by cases o <;> rfl
 
 end Cslib.Probability

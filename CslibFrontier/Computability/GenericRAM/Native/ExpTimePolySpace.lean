@@ -194,7 +194,7 @@ theorem branch {condition : α → Bool} {f₁ f₂ : α → β}
 `(a, b)` with `value a = Option.some b`, whose encoded length is polynomially bounded by `cVal`'s
 workspace. -/
 theorem option {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    {cVal : NativeCertificate value enc (encOption eβ)}
+    {cVal : NativeCertificate value enc (encSilentOption eβ)}
     {cNone : NativeCertificate fallback enc eγ}
     {cSome : NativeCertificate body (encProd enc eβ) eγ} {Ksome : α × β → ℕ}
     (hK : ∀ a, 1 ≤ K a) (hval : cVal.FactorTimePolySpace K)

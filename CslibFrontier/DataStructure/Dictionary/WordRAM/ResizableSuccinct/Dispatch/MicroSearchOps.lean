@@ -16,8 +16,6 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Disp
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -166,13 +164,12 @@ private theorem clientState_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMHeadGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMHeadGenProg]; simp only [pure_bind]
-  exact clientState_readCompLMGenProg ⟨0, by decide⟩ _ s
+  simpa only [compReadLMHeadGenProg, pure_bind] using
+    clientState_readCompLMGenProg ⟨0, by decide⟩ ((cp, metaBase), b * cpNumMicro cp + m) s
 
 @[simp] private theorem runClient_state_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMHeadGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMHeadGenProg d)) = s :=
   clientState_compReadLMHeadGenProg d s
 
 @[simp] private theorem memoryCost_compReadLMHeadGenProg
@@ -237,13 +234,13 @@ private theorem frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMHeadGenProg d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg]
-  simp [writePackedCompGenProg, writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg, writePackedGenProg]
+  simp only [pure_bind]
+  rfl
 
 @[simp] private theorem runClient_frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMHeadGenProg d)))).frontier =
+    (runClientState ((Memory.spec 0).runClient s (compWriteLMHeadGenProg d))).frontier =
       s.frontier :=
   frontier_compWriteLMHeadGenProg d s
 
@@ -313,13 +310,12 @@ private theorem clientState_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMMod4GenProg c_base hc d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;> exact clientState_readCompLMGenProg _ _ s
+  simp only [compReadLMMod4GenProg, pure_bind]
+  split_ifs <;> apply clientState_readCompLMGenProg
 
 @[simp] private theorem runClient_state_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMMod4GenProg c_base hc d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMMod4GenProg c_base hc d)) = s :=
   clientState_compReadLMMod4GenProg c_base hc d s
 
 @[simp] private theorem memoryCost_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
@@ -418,11 +414,13 @@ private theorem frontier_compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMMod4GenProg c_base hc d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;>
-    simp [writeCompLMGenProg, writePackedCompGenProg, writeBitSliceGenProg,
-      writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMMod4GenProg]
+  simp only [pure_bind]
+  split_ifs
+  all_goals
+    dsimp only [writeCompLMGenProg, writePackedGenProg]
+    simp only [pure_bind]
+    rfl
 
 /-- Precondition for `compWriteLMMod4GenProg`. -/
 private def CompWriteLMSlotPre (w : ℕ) :
@@ -515,12 +513,12 @@ private theorem clientState_compReadLMNextGenProg
 
 @[simp] private theorem runClient_state_compReadLMPrevGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMPrevGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMPrevGenProg d)) = s :=
   clientState_compReadLMPrevGenProg d s
 
 @[simp] private theorem runClient_state_compReadLMNextGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMNextGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMNextGenProg d)) = s :=
   clientState_compReadLMNextGenProg d s
 
 @[simp] private theorem memoryCost_compReadLMPrevGenProg
@@ -545,13 +543,13 @@ private theorem clientState_compReadLMNextGenProg
 
 @[simp] private theorem runClient_frontier_compWriteLMPrevGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMPrevGenProg d)))).frontier =
+    (runClientState ((Memory.spec 0).runClient s (compWriteLMPrevGenProg d))).frontier =
       s.frontier :=
   frontier_compWriteLMMod4GenProg 1 (by decide) d s
 
 @[simp] private theorem runClient_frontier_compWriteLMNextGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMNextGenProg d)))).frontier =
+    (runClientState ((Memory.spec 0).runClient s (compWriteLMNextGenProg d))).frontier =
       s.frontier :=
   frontier_compWriteLMMod4GenProg 5 (by decide) d s
 
@@ -1095,7 +1093,7 @@ private theorem validProg_compLmUnlinkGen {w : ℕ} {d : ((CompParams × ℕ) ×
     dsimp only [s₁, StateTransitionSpec.clientState]
     split_ifs
     · exact runClient_frontier_compWriteLMNextGenProg _ s
-    · exact runClient_frontier_compWriteLMHeadGenProg _ s
+    · simp only [runClient_frontier_compWriteLMHeadGenProg]
   exact validProg_ite
     (fun hn_pos => validProg_compWriteLMPrevGen
       ⟨mkEnv s₁ hs₁, by simp only [cpN_mk]; exact ⟨hb, by omega⟩⟩)
@@ -1306,7 +1304,7 @@ theorem clientState_compReadPhysQuotGenProg
 
 @[simp] theorem runClient_state_compReadPhysQuotGenProg
     (d : (CompParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadPhysQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadPhysQuotGenProg d)) = s :=
   clientState_compReadPhysQuotGenProg d s
 
 theorem memoryCost_compReadPhysQuotGenProg_le
@@ -1419,7 +1417,7 @@ private theorem clientState_compReadPhysValGenProg
 
 @[simp] private theorem runClient_state_compReadPhysValGenProg
     (d : (CompParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadPhysValGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadPhysValGenProg d)) = s :=
   clientState_compReadPhysValGenProg d s
 
 private theorem memoryCost_compReadPhysValGenProg_le
@@ -1480,7 +1478,7 @@ private theorem clientState_compMicroFetchProg
 
 @[simp] private theorem runClient_state_compMicroFetchProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compMicroFetchProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compMicroFetchProg d)) = s :=
   clientState_compMicroFetchProg d s
 
 private theorem clientResult_compMicroFetchProg {U V w N metaBase b j : ℕ} {s : Memory.State}
