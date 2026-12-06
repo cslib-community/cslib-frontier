@@ -26,10 +26,35 @@ Given `k` Boolean `m × m` matrices `A 0, A 1, ..., A (k - 1)` over the two-elem
 `NOF.nofMatMul i j` outputs the `(i, j)`-entry of their product `A 0 * A 1 * ... * A (k - 1)`
 (`NOF.matProd`).
 
-Raz [Raz2000] used the sharp `(k - 1)`-cube BNS–Chung discrepancy criterion
-(`CslibFrontier.Computability.Communication.NOF.BNSChung`) to prove an `Ω(m / 2 ^ k)` lower bound
-on the `k`-player number-on-forehead (NOF) communication complexity of matrix multiplication over
-`𝔽₂` [BabaiNisanSzegedy1992][Chung1990][Raz2000] (see also [Jukna, Section 5.6][Jukna2012]):
+## Primary-source correspondence
+
+In [Raz, §6 ("Example: Matrix Multiplication", preprint pp. 7–8)][Raz2000] (see also
+[Jukna, §5.7, Theorem 5.17 and Lemma 5.18, draft `bool-V7.pdf`, printed pp. 146–147 / PDF
+pp. 153–154][Jukna2012]), Raz defines `F(x₁, ..., xₖ) = (x₁ · ... · xₖ)₁,₁`, the **upper-left**
+entry of the product of `k` `n × n` matrices over `GF(2)`, evaluates its uniform `k`-cube measure
+`E(f) = p_{k - 1} ≤ (k - 1) · 2 ^ (-n)`, and applies [Raz, §3, Theorem 3.1 (p. 4)][Raz2000] to
+obtain the public-coin NOF lower bound `C_{1/4}(f) = Ω(n / 2 ^ k)` (and Jukna Theorem 5.17 states
+the deterministic bound `c_k(F) = Ω(n / 2 ^ k)`). This module generalizes and refines that endpoint
+in three explicit respects:
+
+* **Arbitrary `(i, j)`-entry extension**: `NOF.nofMatMul i j` parameterizes over any fixed entry
+  `(i, j : Fin m × Fin m)` on `m × m` matrices (taking `i = 0, j = 0` recovers Raz's upper-left
+  entry `(x₁ · ... · xₖ)₁,₁`).
+* **Sharp `(k - 1)`-cube criterion**: rather than Raz's `2 ^ k`-exponent Theorem 3.2, we hold
+  player `0` un-doubled (`NOF.BNSChung`), obtaining the exact `(k - 1)`-cube expectation
+  `1 - (1 - 2 ^ (-m)) ^ (k - 1) ≤ (k - 1) / 2 ^ m` (`NOF.anchorCubeExpectation_nofMatMul`,
+  `NOF.anchorCubeExpectation_nofMatMul_le`) and the sharper `2 ^ (k - 1)` exponent.
+* **Public-coin error convention and non-asymptotic bounds**: `NOF.PublicCoin.ecomplexityFun ε f`
+  (`ViewProtocol.PublicCoin.ecomplexityFun`) measures worst-case protocol tree depth over
+  public-coin distributions with worst-case per-input error probability at most `ε` (matching
+  Raz §1, p. 2's `C_ε(f)`). `NOF.PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le` holds for
+  every error `1 / 2 - γ` (`γ > 0`, `2 ≤ k`, recovering Raz's `ε = 1 / 4` at `γ = 1 / 4`);
+  `NOF.PublicCoin.lt_of_ecomplexityFun_nofMatMul_le` and
+  `NOF.PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le` state explicit non-asymptotic
+  bounds at error `1 / 3` (`γ = 1 / 6`, which is strictly stronger as a lower bound than error
+  `1 / 4` by error monotonicity `ViewProtocol.PublicCoin.ecomplexity_anti`).
+
+## Proof outline
 
 1. **Multilinearity over the `(k - 1)`-cube**: summing `matProd (S.piecewise B A)` over all
    subsets `S ⊆ Fin r` equals `matProd (B + A)` (`sum_powerset_matProd_piecewise`). Holding player
@@ -48,7 +73,7 @@ on the `k`-player number-on-forehead (NOF) communication complexity of matrix mu
    criterion gives
    `disc(nofMatMul i j) ^ (2 ^ (k - 1)) ≤ 1 - (1 - 2 ^ (-m)) ^ (k - 1) ≤ (k - 1) / 2 ^ m`
    (`NOF.discrepancy_nofMatMul_pow_le`, `NOF.anchorCubeExpectation_nofMatMul_le`). Consequently, any
-   `c`-bit public-coin protocol with error `1 / 2 - γ` satisfies
+   `c`-bit public-coin protocol with error at most `1 / 2 - γ` satisfies
    `((m : ℝ) - log₂ (k - 1)) / 2 ^ (k - 1) - log₂ (1 / (2 γ)) ≤ c`
    (`NOF.PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le`), error-`1 / 3` public-coin
    protocols satisfy `m < 2 ^ (k - 1) * (c + 2) + ⌈log₂ (k - 1)⌉`
@@ -68,7 +93,8 @@ on the `k`-player number-on-forehead (NOF) communication complexity of matrix mu
 
 * `Cslib.Communication.NOF.anchorCubeExpectation_nofMatMul`,
   `Cslib.Communication.NOF.anchorCubeExpectation_nofMatMul_le`: exact `(k - 1)`-cube expectation
-  `1 - (1 - 2 ^ (-m)) ^ (k - 1) ≤ (k - 1) / 2 ^ m`.
+  `1 - (1 - 2 ^ (-m)) ^ (k - 1) ≤ (k - 1) / 2 ^ m` ([Raz2000], §6, p. 8; [Jukna2012], §5.7,
+  Lemma 5.18).
 * `Cslib.Communication.NOF.discrepancy_nofMatMul_pow_le`,
   `Cslib.Communication.NOF.le_of_one_le_mul_discrepancy_nofMatMul`,
   `Cslib.Communication.NOF.le_two_pow_mul_of_one_le_mul_discrepancy_nofMatMul`: uniform
@@ -77,20 +103,26 @@ on the `k`-player number-on-forehead (NOF) communication complexity of matrix mu
   `Cslib.Communication.NOF.PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le`,
   `Cslib.Communication.NOF.PublicCoin.lt_of_ecomplexityFun_nofMatMul_le`,
   `Cslib.Communication.NOF.PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le`: Raz's
-  `Ω(m / 2 ^ k)` randomized NOF lower bounds for matrix multiplication.
+  `Ω(m / 2 ^ k)` randomized NOF lower bounds for matrix multiplication ([Raz2000], §6, pp. 7–8,
+  via §3, Theorem 3.1, p. 4).
 * `Cslib.Communication.NOF.Protocol.log_bound_of_ecomplexityFun_nofMatMul_le`,
   `Cslib.Communication.NOF.Protocol.le_of_ecomplexityFun_nofMatMul_le`,
   `Cslib.Communication.NOF.Protocol.le_two_pow_mul_of_ecomplexityFun_nofMatMul_le`: Raz's
-  `Ω(m / 2 ^ k)` deterministic NOF lower bounds for matrix multiplication.
+  `Ω(m / 2 ^ k)` deterministic NOF lower bounds for matrix multiplication ([Raz2000], §6;
+  [Jukna2012], §5.7, Theorem 5.17).
 
 ## References
 
 * [R. Raz, *The BNS–Chung criterion for multi-party communication complexity*, Computational
-  Complexity 9(2), pp. 113–122][Raz2000]
+  Complexity 9(2), pp. 113–122][Raz2000] (preprint `raz-bns-chung.pdf`, §3 Theorem 3.1, p. 4;
+  §6, pp. 7–8)
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012] (author draft
+  `bool-V7.pdf`, §5.7, Theorem 5.17 and Lemma 5.18, printed pp. 146–147 / PDF pp. 153–154)
 * [L. Babai, N. Nisan and M. Szegedy, *Multiparty protocols, pseudorandom generators for logspace,
-  and time-space trade-offs*][BabaiNisanSzegedy1992]
-* [F. R. K. Chung, *Quasi-random classes of hypergraphs*][Chung1990]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Section 5.6][Jukna2012]
+  and time-space trade-offs*][BabaiNisanSzegedy1992] (cited historically via [Raz2000] and
+  [Jukna2012]; primary PDF not inspected)
+* [F. R. K. Chung, *Quasi-random classes of hypergraphs*][Chung1990] (cited historically via
+  [Raz2000] and [Jukna2012]; primary PDF not inspected)
 -/
 
 public section
@@ -370,9 +402,10 @@ private theorem one_sub_one_sub_pow_le {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
     rw [pow_succ]
     nlinarith
 
-/-- **Exact `(k - 1)`-cube expectation of multiparty matrix multiplication** [Raz2000]: with player
-`0` as the un-doubled anchor, the uniform `(k - 1)`-cube expectation of `nofMatMul i j` on `k ≥ 1`
-Boolean `m × m` matrices is `1 - (1 - 2 ^ (-m)) ^ (k - 1)`. -/
+/-- **Exact `(k - 1)`-cube expectation of multiparty matrix multiplication** ([Raz2000], §6, p. 8,
+generalized from the upper-left entry `(0, 0)` to any entry `(i, j)`): with player `0` as the
+un-doubled anchor, the uniform `(k - 1)`-cube expectation of `nofMatMul i j` on `k ≥ 1` Boolean
+`m × m` matrices is `1 - (1 - 2 ^ (-m)) ^ (k - 1)`. -/
 theorem anchorCubeExpectation_nofMatMul {k m : ℕ} (hk : 0 < k) (i j : Fin m) :
     anchorCubeExpectation (X := fun _ : Fin k => Matrix (Fin m) (Fin m) Bool)
         ⟨0, hk⟩ (nofMatMul i j) =
@@ -415,7 +448,8 @@ theorem anchorCubeExpectation_nofMatMul {k m : ℕ} (hk : 0 < k) (i j : Fin m) :
     expect_matProd_mulVec_ne_zero r (basisVec_ne_zero j)]
   rfl
 
-/-- **Bernoulli upper bound on the `(k - 1)`-cube expectation of matrix multiplication** [Raz2000]:
+/-- **Bernoulli upper bound on the `(k - 1)`-cube expectation of matrix multiplication**
+([Raz2000], §6, p. 8; [Jukna2012], §5.7, Lemma 5.18, extended to any entry `(i, j)`):
 `anchorCubeExpectation ⟨0, hk⟩ (nofMatMul i j) ≤ (k - 1) / 2 ^ m`. -/
 theorem anchorCubeExpectation_nofMatMul_le {k m : ℕ} (hk : 0 < k) (i j : Fin m) :
     anchorCubeExpectation (X := fun _ : Fin k => Matrix (Fin m) (Fin m) Bool)
@@ -471,9 +505,11 @@ private theorem div_two_pow_pos {k m : ℕ} (hk : 2 ≤ k) :
   have : (0 : ℝ) < (k - 1 : ℕ) := by exact_mod_cast (by omega : 0 < k - 1)
   positivity
 
-/-- **Raz's logarithmic randomized NOF lower bound for matrix multiplication** [Raz2000]: for
-`k ≥ 2` players holding `m × m` Boolean matrices, any `c`-bit public-coin NOF protocol computing
-`nofMatMul i j` with error at most `1 / 2 - γ` (`γ > 0`) satisfies
+/-- **Raz's logarithmic randomized NOF lower bound for matrix multiplication** ([Raz2000], §6,
+pp. 7–8, via §3, Theorem 3.1, p. 4; generalized from the upper-left entry `(0, 0)` to arbitrary
+`(i, j)` and sharpened to the `2 ^ (k - 1)` exponent): for `k ≥ 2` players holding `m × m` Boolean
+matrices, any `c`-bit public-coin NOF protocol computing `nofMatMul i j` with worst-case per-input
+error at most `1 / 2 - γ` (`γ > 0`, recovering Raz's `ε = 1 / 4` at `γ = 1 / 4`) satisfies
 `(m - log₂ (k - 1)) / 2 ^ (k - 1) - log₂ (1 / (2 γ)) ≤ c`. -/
 theorem PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 2 ≤ k) (i j : Fin m)
     {γ : ℝ} (hγ : 0 < γ)
@@ -485,9 +521,11 @@ theorem PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 
       (X := fun _ : Fin k => Matrix (Fin m) (Fin m) Bool)
       ⟨0, by omega⟩ hγ (div_two_pow_pos hk) (anchorCubeExpectation_nofMatMul_le (by omega) i j) h
 
-/-- **Raz's error-`1 / 3` randomized NOF lower bound for matrix multiplication** [Raz2000]: any
-`c`-bit public-coin NOF protocol computing `nofMatMul i j` on `k ≥ 1` Boolean `m × m` matrices
-with error at most `1 / 3` satisfies `m < 2 ^ (k - 1) * (c + 2) + Nat.clog 2 (k - 1)`. -/
+/-- **Raz's error-`1 / 3` randomized NOF lower bound for matrix multiplication** ([Raz2000], §6,
+pp. 7–8, via §3, Theorem 3.1, p. 4; generalized to arbitrary `(i, j)` and stated at worst-case
+per-input error `1 / 3`, which strengthens Raz's `1 / 4` bound by error monotonicity): any `c`-bit
+public-coin NOF protocol computing `nofMatMul i j` on `k ≥ 1` Boolean `m × m` matrices with error
+at most `1 / 3` satisfies `m < 2 ^ (k - 1) * (c + 2) + Nat.clog 2 (k - 1)`. -/
 theorem PublicCoin.lt_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k) (i j : Fin m)
     (h : PublicCoin.ecomplexityFun (1 / 3) (nofMatMul (k := k) i j) ≤ c) :
     m < 2 ^ (k - 1) * (c + 2) + Nat.clog 2 (k - 1) := by
@@ -525,10 +563,11 @@ theorem PublicCoin.lt_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k) 
             ring
     exact (Nat.pow_lt_pow_iff_right one_lt_two).mp hlt
 
-/-- **Raz's `Ω(m / 2 ^ k)` randomized NOF lower bound for matrix multiplication** [Raz2000]:
-whenever `2 * Nat.clog 2 (k - 1) ≤ m`, any `c`-bit public-coin NOF protocol computing
-`nofMatMul i j` on `k ≥ 1` Boolean `m × m` matrices with error at most `1 / 3` satisfies
-`m < 2 ^ k * (c + 2)`. -/
+/-- **Raz's `Ω(m / 2 ^ k)` randomized NOF lower bound for matrix multiplication** ([Raz2000], §6,
+pp. 7–8, via §3, Theorem 3.1, p. 4; generalized to arbitrary `(i, j)` at worst-case per-input error
+`1 / 3`, strengthening Raz's `C_{1/4}(f) = Ω(n / 2 ^ k)`): whenever `2 * Nat.clog 2 (k - 1) ≤ m`,
+any `c`-bit public-coin NOF protocol computing `nofMatMul i j` on `k ≥ 1` Boolean `m × m` matrices
+with error at most `1 / 3` satisfies `m < 2 ^ k * (c + 2)`. -/
 theorem PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k)
     (hm : 2 * Nat.clog 2 (k - 1) ≤ m) (i j : Fin m)
     (h : PublicCoin.ecomplexityFun (1 / 3) (nofMatMul (k := k) i j) ≤ c) :
@@ -607,8 +646,9 @@ theorem Protocol.le_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k) (i
   simpa only [Nat.clog_pow 2 c one_lt_two] using
     le_of_one_le_mul_discrepancy_nofMatMul (A := 2 ^ c) hk i j (by exact_mod_cast hD)
 
-/-- **Raz's `Ω(m / 2 ^ k)` deterministic NOF lower bound for matrix multiplication** [Raz2000]:
-whenever `2 * Nat.clog 2 (k - 1) ≤ m`, any exact `c`-bit deterministic NOF protocol computing
+/-- **Raz's `Ω(m / 2 ^ k)` deterministic NOF lower bound for matrix multiplication** ([Raz2000],
+§6, pp. 7–8; [Jukna2012], §5.7, Theorem 5.17, extended to arbitrary `(i, j)`): whenever
+`2 * Nat.clog 2 (k - 1) ≤ m`, any exact `c`-bit deterministic NOF protocol computing
 `nofMatMul i j` on `k ≥ 1` Boolean `m × m` matrices satisfies `m ≤ 2 ^ k * c`. -/
 theorem Protocol.le_two_pow_mul_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k)
     (hm : 2 * Nat.clog 2 (k - 1) ≤ m) (i j : Fin m)

@@ -26,29 +26,45 @@ import Mathlib.Tactic.Ring
 /-!
 # The sharp `(k - 1)`-cube BNS–Chung discrepancy criterion
 
-`CslibFrontier.Computability.Communication.NOF.Cube` bounds the uniform multiparty discrepancy
-of a `k`-player Boolean function by `disc(f) ^ (2 ^ k) ≤ E(f)` via `k` applications of
-Cauchy–Schwarz, doubling every player's input. Leaving one designated anchor player `i₀`
-un-doubled — applying Cauchy–Schwarz only to the remaining `k - 1` players `i ∈ univ.erase i₀`
-and bounding player `i₀`'s cylinder indicator by `1` after resampling `x i₀` — halves the cube
-exponent from `2 ^ k` to `2 ^ (k - 1)` and extends the criterion to arbitrary product
-distributions `PMF.pi ν` [BabaiNisanSzegedy1992][Chung1990][Raz2000]:
+`CslibFrontier.Computability.Communication.NOF.Cube` formalizes the uniform `k`-cube BNS–Chung
+discrepancy bound `disc(f) ^ (2 ^ k) ≤ E(f)` (`NOF.discrepancy_uniformOfFintype_pow_le`), matching
+[Raz, §3, Theorem 3.2 (preprint p. 4; proof in §§4–5, pp. 4–7)][Raz2000] and
+[Jukna, §5.5, Theorem 5.12 (draft `bool-V7.pdf`, printed p. 142 / PDF p. 149)][Jukna2012]
+(which credit [Chung1990] and [BabaiNisanSzegedy1992], whose primary PDFs were not inspected here).
+In Raz [Raz2000], both Theorem 3.2 and the resulting public-coin communication bound
+`C_{1/2 - ε}(f) = Ω(2 ^ (-k) log₂ (1 / E(f)) + log₂ ε)` (§3, Theorem 3.1, p. 4, via §2,
+Lemma 2.1, p. 3) are stated for the **uniform** distribution over `X₁ × ... × Xₖ` with exponent
+`2 ^ k`.
+
+This module proves two strict strengthenings of that criterion by leaving one designated anchor
+player `i₀` un-doubled — applying Cauchy–Schwarz only to the remaining `k - 1` players
+`i ∈ univ.erase i₀` and bounding player `i₀`'s cylinder indicator by `1` after resampling `x i₀`:
+
+1. **Exponent halving (`2 ^ (k - 1)` vs `2 ^ k`)**: under the uniform distribution
+   (`PMF.uniformOfFintype`), `disc(f) ^ (2 ^ (k - 1)) ≤ anchorCubeExpectation i₀ f`
+   (`NOF.discrepancy_uniformOfFintype_pow_pred_le`), which strictly strengthens Raz's Theorem 3.2
+   since `anchorCubeExpectation i₀ f ^ 2 ≤ cubeExpectation f` by Cauchy–Schwarz on the inner
+   expectation (`NOF.anchorCubeExpectation_sq_le_cubeExpectation`), and yields explicit-constant
+   non-asymptotic sharpenings of Raz's Theorem 3.1 for public-coin and deterministic protocols
+   (`NOF.PublicCoin.log_bound_of_anchorCubeExpectation_le`,
+   `NOF.Protocol.log_bound_of_anchorCubeExpectation_le`).
+2. **Arbitrary product-measure extension (`PMF.pi ν` vs uniform)**: whereas Raz's Theorems 3.1–3.2
+   and Jukna's Theorem 5.12 are stated strictly for the uniform measure, the full `(k - 1)`-cube
+   criterion here holds for every finite product distribution `PMF.pi ν`
+   (`NOF.discrepancy_pi_pow_pred_le`,
+   `NOF.PublicCoin.pow_two_mul_le_anchorCubeExpectationPMF`,
+   `NOF.Protocol.one_le_two_pow_mul_anchorCubeExpectationPMF`):
 
 `disc_{π ν}(f) ^ (2 ^ (k - 1))`
 `  ≤ 𝔼_{a, b ~ π ν} |𝔼_{c ~ ν i₀} ∏_{S ⊆ univ.erase i₀} (-1) ^ f ((S.piecewise b a)[i₀ := c])|`
 
-(`NOF.discrepancy_pi_pow_pred_le`, with uniform specialization
-`NOF.discrepancy_uniformOfFintype_pow_pred_le`).
-
-By Cauchy–Schwarz on the inner expectation, the square of `anchorCubeExpectation i₀ f` is at most
-`cubeExpectation f` (`NOF.anchorCubeExpectation_sq_le_cubeExpectation`), strictly strengthening
-`NOF.discrepancy_uniformOfFintype_pow_le`. For the generalized inner product `NOF.gip`, this
-immediately sharpens the discrepancy exponent to
-`disc(GIP) ^ (2 ^ (k - 1)) ≤ (1 - 1 / 2 ^ (k - 1)) ^ n`
-(`NOF.discrepancy_gip_pow_pred_le`), improving the deterministic and randomized BNS bounds by a
-factor of `2` (`n ≤ 4 ^ (k - 1) * c` and `n < 4 ^ (k - 1) * (c + 2)`). For multiparty matrix
-multiplication, leaving the leftmost vector/matrix player un-doubled is the key ingredient in
-Raz's `Ω(m / 2 ^ k)` lower bound [Raz2000].
+For the generalized inner product `NOF.gip` ([Jukna, §5.6, Theorem 5.15, p. 144][Jukna2012]),
+this immediately sharpens the discrepancy exponent to
+`disc(GIP) ^ (2 ^ (k - 1)) ≤ (1 - 1 / 2 ^ (k - 1)) ^ n` (`NOF.discrepancy_gip_pow_pred_le`),
+improving the deterministic and randomized BNS bounds by a factor of `2`
+(`n ≤ 4 ^ (k - 1) * c` and `n < 4 ^ (k - 1) * (c + 2)`). For multiparty matrix multiplication
+([Raz, §6, pp. 7–8][Raz2000]), leaving player `0` un-doubled yields Raz's `Ω(m / 2 ^ k)` lower
+bound with the sharper `2 ^ (k - 1)` exponent.
 
 ## Main definitions
 
@@ -65,15 +81,17 @@ Raz's `Ω(m / 2 ^ k)` lower bound [Raz2000].
 * `Cslib.Communication.NOF.discrepancy_pi_pow_pred_le`,
   `Cslib.Communication.NOF.discrepancy_uniformOfFintype_pow_pred_le`,
   `Cslib.Communication.NOF.pow_le_pow_mul_anchorCubeExpectation`: sharp `(k - 1)`-cube
-  BNS–Chung discrepancy criterion and uniform discrepancy-to-anchor-cube bridge.
+  BNS–Chung discrepancy criterion (arbitrary product measure and uniform specialization) and
+  uniform discrepancy-to-anchor-cube bridge.
 * `Cslib.Communication.NOF.anchorCubeExpectation_sq_le_cubeExpectation`: strict refinement of the
-  `2 ^ k`-exponent `NOF.cubeExpectation`.
+  `2 ^ k`-exponent `NOF.cubeExpectation` of [Raz, §3, Theorem 3.2][Raz2000].
 * `Cslib.Communication.NOF.PublicCoin.pow_two_mul_le_anchorCubeExpectationPMF`,
   `Cslib.Communication.NOF.PublicCoin.pow_two_mul_le_anchorCubeExpectation`,
+  `Cslib.Communication.NOF.Protocol.one_le_two_pow_mul_anchorCubeExpectationPMF`,
   `Cslib.Communication.NOF.Protocol.one_le_two_pow_mul_anchorCubeExpectation`,
   `Cslib.Communication.NOF.PublicCoin.log_bound_of_anchorCubeExpectation_le`,
-  `Cslib.Communication.NOF.Protocol.log_bound_of_anchorCubeExpectation_le`: direct randomized and
-  deterministic communication-complexity lower bounds from `anchorCubeExpectation`.
+  `Cslib.Communication.NOF.Protocol.log_bound_of_anchorCubeExpectation_le`: randomized and
+  deterministic communication-complexity lower bounds sharpening [Raz, §3, Theorem 3.1][Raz2000].
 * `Cslib.Communication.NOF.anchorCubeExpectation_gip`,
   `Cslib.Communication.NOF.discrepancy_gip_pow_pred_le`,
   `Cslib.Communication.NOF.Protocol.le_four_pow_pred_mul_of_ecomplexityFun_gip_le`,
@@ -82,11 +100,17 @@ Raz's `Ω(m / 2 ^ k)` lower bound [Raz2000].
 
 ## References
 
+* [R. Raz, *The BNS–Chung criterion for multi-party communication complexity*, Computational
+  Complexity 9(2), pp. 113–122][Raz2000] (preprint `raz-bns-chung.pdf`, §§1–5, pp. 1–7:
+  Lemma 2.1, Theorems 3.1 and 3.2)
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012] (author draft
+  `bool-V7.pdf`, §5.5 Theorem 5.12, printed pp. 142–144 / PDF pp. 149–151; §5.6 Theorem 5.15,
+  printed pp. 144–145 / PDF pp. 151–152)
 * [L. Babai, N. Nisan and M. Szegedy, *Multiparty protocols, pseudorandom generators for logspace,
-  and time-space trade-offs*][BabaiNisanSzegedy1992]
-* [F. R. K. Chung, *Quasi-random classes of hypergraphs*][Chung1990]
-* [R. Raz, *The BNS–Chung criterion for multi-party communication complexity*][Raz2000]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012], Section 5.6
+  and time-space trade-offs*][BabaiNisanSzegedy1992] (cited historically via [Raz2000] and
+  [Jukna2012]; primary PDF not inspected)
+* [F. R. K. Chung, *Quasi-random classes of hypergraphs*][Chung1990] (cited historically via
+  [Raz2000] and [Jukna2012]; primary PDF not inspected)
 -/
 
 public section
@@ -329,9 +353,10 @@ theorem pow_sum_pi_mul_prod_le (ν : ∀ i, PMF (X i)) (T : Finset ι) (F : (∀
             ∏ S ∈ (insert j T).powerset, F (S.piecewise b a) :=
           sum_pi_cube_resample ν hj F
 
-/-- **Sharp `(k - 1)`-cube correlation bound** [BabaiNisanSzegedy1992][Chung1990][Raz2000]:
-leaving an anchor player `i₀` un-doubled halves the exponent from `2 ^ k` to `2 ^ (k - 1)`,
-valid for every product distribution `PMF.pi ν` and every `k ≥ 1` (including `k = 1`). -/
+/-- **Sharp `(k - 1)`-cube correlation bound** (strengthening the uniform `2 ^ k`-exponent
+criterion of [Raz2000], §3, Theorem 3.2): leaving an anchor player `i₀` un-doubled halves the
+exponent from `2 ^ k` to `2 ^ (k - 1)` and extends from the uniform measure to every finite product
+distribution `PMF.pi ν` and every `k ≥ 1` (including `k = 1`). -/
 theorem abs_sum_pi_mul_prod_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (F : (∀ i, X i) → ℝ)
     (g : ι → (∀ i, X i) → ℝ) (hg : ∀ i, ∀ x (e : X i), g i (update x i e) = g i x)
     (hg1 : ∀ i, ∀ x, |g i x| ≤ 1) :
@@ -540,10 +565,10 @@ theorem anchorCubeExpectation_sq_le_cubeExpectation [∀ i, Nonempty (X i)] (i�
           powerset_univ] at hsum
         exact hsum
 
-/-- **The sharp `(k - 1)`-cube BNS–Chung discrepancy criterion for product distributions**
-[BabaiNisanSzegedy1992][Chung1990][Raz2000]: for any anchor player `i₀ : ι` and product
-distribution `PMF.pi ν`,
-`disc_{π ν}(f) ^ (2 ^ (k - 1)) ≤ anchorCubeExpectationPMF i₀ ν f`. -/
+/-- **The sharp `(k - 1)`-cube BNS–Chung discrepancy criterion for arbitrary product distributions**
+(strictly strengthening the uniform `2 ^ k`-exponent bound of [Raz2000], §3, Theorem 3.2 and
+[Jukna2012], §5.5, Theorem 5.12): for any anchor player `i₀ : ι` and any product distribution
+`PMF.pi ν`, `disc_{π ν}(f) ^ (2 ^ (k - 1)) ≤ anchorCubeExpectationPMF i₀ ν f`. -/
 theorem discrepancy_pi_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (f : (∀ i, X i) → Bool) :
     discrepancy (PMF.pi ν) f ^ (2 ^ (Fintype.card ι - 1)) ≤
       anchorCubeExpectationPMF i₀ ν f := by
@@ -567,7 +592,8 @@ theorem discrepancy_pi_pow_pred_le (i₀ : ι) (ν : ∀ i, PMF (X i)) (f : (∀
     (fun i x => by split_ifs <;> simp)
 
 /-- **The sharp `(k - 1)`-cube BNS–Chung discrepancy criterion under the uniform distribution**
-[BabaiNisanSzegedy1992][Chung1990][Raz2000]: for any anchor player `i₀ : ι`,
+(refining the uniform `2 ^ k`-exponent criterion of [Raz2000], §3, Theorem 3.2 and
+[Jukna2012], §5.5, Theorem 5.12): for any anchor player `i₀ : ι`,
 `disc(f) ^ (2 ^ (k - 1)) ≤ anchorCubeExpectation i₀ f`. -/
 theorem discrepancy_uniformOfFintype_pow_pred_le [∀ i, Nonempty (X i)] (i₀ : ι)
     (f : (∀ i, X i) → Bool) :
@@ -655,9 +681,10 @@ theorem Protocol.one_le_two_pow_mul_anchorCubeExpectation [∀ i, Nonempty (X i)
   exact Protocol.one_le_two_pow_mul_anchorCubeExpectationPMF i₀
     (fun i => PMF.uniformOfFintype (X i)) h
 
-/-- **Logarithmic randomized communication lower bound from `anchorCubeExpectation`**: if
-`anchorCubeExpectation i₀ f ≤ B` (`B > 0`), any public-coin protocol with error `1 / 2 - γ`
-(`γ > 0`) uses at least
+/-- **Logarithmic randomized communication lower bound from `anchorCubeExpectation`** (sharpening
+[Raz2000], §3, Theorem 3.1 from `2 ^ k` to `2 ^ (k - 1)` with explicit constants under the uniform
+distribution): if `anchorCubeExpectation i₀ f ≤ B` (`B > 0`), any public-coin protocol with
+worst-case per-input error at most `1 / 2 - γ` (`γ > 0`) uses at least
 `log (1 / B) / (log 2 * 2 ^ (k - 1)) - log (1 / (2 γ)) / log 2` bits. -/
 theorem PublicCoin.log_bound_of_anchorCubeExpectation_le [∀ i, Nonempty (X i)] (i₀ : ι)
     {f : (∀ i, X i) → Bool} {c : ℕ} {γ B : ℝ} (hγ : 0 < γ) (hB : 0 < B)
@@ -685,9 +712,10 @@ theorem PublicCoin.log_bound_of_anchorCubeExpectation_le [∀ i, Nonempty (X i)]
   rw [hmul, hinvB, hinvγ]
   linarith
 
-/-- **Logarithmic deterministic communication lower bound from `anchorCubeExpectation`**: if
-`anchorCubeExpectation i₀ f ≤ B` (`B > 0`), any exact deterministic protocol computing `f` uses at
-least `log (1 / B) / (log 2 * 2 ^ (k - 1))` bits. -/
+/-- **Logarithmic deterministic communication lower bound from `anchorCubeExpectation`** (sharpening
+[Raz2000], §3, Theorem 3.1 and [Jukna2012], §5.5, Theorem 5.12 from `2 ^ k` to `2 ^ (k - 1)` under
+the uniform distribution): if `anchorCubeExpectation i₀ f ≤ B` (`B > 0`), any exact deterministic
+protocol computing `f` uses at least `log (1 / B) / (log 2 * 2 ^ (k - 1))` bits. -/
 theorem Protocol.log_bound_of_anchorCubeExpectation_le [∀ i, Nonempty (X i)] (i₀ : ι)
     {f : (∀ i, X i) → Bool} {c : ℕ} {B : ℝ} (hB : 0 < B)
     (hE : anchorCubeExpectation i₀ f ≤ B) (h : Protocol.ecomplexityFun f ≤ c) :
