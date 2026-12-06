@@ -8,17 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 -- `import all`: shares private internal helpers within the `TailSlabOps` split.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailPush
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteSlab
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Amortized `O(1)` Compacted Slot Push (`compPushBackSlotGenProg`)
@@ -184,40 +182,26 @@ theorem compPushBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b q_val 
     have hc_cap : gm₀ 0 < m_cap := by omega
     have hc1_pow : gm₀ 0 + 1 < 2 ^ globalPtrBits N :=
       lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-    set s₁ := (Memory.spec 0).clientState s
-      (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), gm₀ 0), q_val))
-    set s₂ := (Memory.spec 0).clientState s₁
-      (writeCompValGenProg (((mkCompParams U V w N, itemBase), gm₀ 0), v_val))
+    set s₂ := (Memory.spec 0).clientState s
+      (writeCompItemGenProg (((mkCompParams U V w N, itemBase), gm₀ 0), (q_val, v_val)))
     set s₃ := (Memory.spec 0).clientState s₂
       (writeCompGMGenProg (((mkCompParams U V w N, metaBase), 0), gm₀ 0 + 1))
     have hs'_eq : s' = s₃ := by
-      dsimp only [s', d, compPushBackSlotGenProg, compPushBackSingleGenProg, writeCompItemGenProg]
-      simp only [bind_assoc, cpBucketBits_mk, hb0, ↓reduceIte]
+      dsimp only [s', d, compPushBackSlotGenProg, compPushBackSingleGenProg]
+      simp only [cpBucketBits_mk, hb0, ↓reduceIte]
       rw [StateTransitionSpec.clientState_bind, clientResult_readCompGMGenProg h0_lt,
-        clientState_readCompGMGenProg, StateTransitionSpec.clientState_bind,
-        StateTransitionSpec.clientState_bind]
+        clientState_readCompGMGenProg, StateTransitionSpec.clientState_bind]
     obtain ⟨hfr3, hgm3⟩ := compGmFrame_writeCompGMGenProg (metaBase := metaBase)
       (itemBase := itemBase) (U := U) (V := V) (w := w) (N := N) (m_items := gm₀ 0 + 1)
       (idx := 0) (val := gm₀ 0 + 1) henv.pos_w henv.meta_le_item h0_lt hc1_pow s₂
-    have hs1_mem : s₁.mem = writeCompQuot itemBase U V w N s.mem (gm₀ 0) q_val := by
-      dsimp only [s₁]; rw [clientState_writeCompQuotGenProg]
-    have hs2_mem : s₂.mem = writeCompVal itemBase U V w N s₁.mem (gm₀ 0) v_val := by
-      dsimp only [s₂]; rw [clientState_writeCompValGenProg]
-    have fq := writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-      (m_items := gm₀ 0 + 1) (q := q_val) henv.pos_w henv.meta_le_item (Nat.lt_succ_self _) s.mem
-    have fv := writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-      (m_items := gm₀ 0 + 1) (v := v_val) henv.pos_w henv.meta_le_item (Nat.lt_succ_self _) s₁.mem
-    rw [hs2_mem, fv.2.1, hs1_mem, fq.2.1] at hgm3
+    obtain ⟨hlm_item, hgm_item, htd_item, hdt_item, hq_item, hv_item⟩ :=
+      writeCompItemGenProg_effect henv.pos_w henv.meta_le_item (Nat.lt_succ_self (gm₀ 0))
+        hq_lt hv_lt s
+    rw [hgm_item] at hgm3
     have hframe : CompOpFrame metaBase itemBase U V w N m_cap s s' := by
       rw [hs'_eq]
-      exact (compOpFrame_writeCompQuot henv.pos_w hc_cap s).trans
-        ((compOpFrame_writeCompVal henv.pos_w hc_cap s₁).trans (CompOpFrame.of_gmFrame hfr3))
-    obtain ⟨_, _, hq_f1, hv_f1, hl_f1, hg_f1⟩ :=
-      writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) hwg htot hq_lt s_fix
-    obtain ⟨_, _, hq_f2, hv_f2, hl_f2, hg_f2⟩ :=
-      writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) hwg htot hv_lt _
+      exact (compOpFrame_writeCompItem henv.pos_w hc_cap s).trans (CompOpFrame.of_gmFrame hfr3)
+    obtain ⟨hg_f, hl_f, hq_f, hv_f⟩ := writeQuotValProg_effect hwg htot hq_lt hv_lt s_fix
     obtain ⟨_, _, hq_f3, hv_f3, hl_f3, hg_f3⟩ :=
       writeGMProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
         (h_space := epochHashSpace U (ghostW w) N) hwg h0_lt hc1_pow _
@@ -243,35 +227,33 @@ theorem compPushBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b q_val 
       have hp_idx (idx : ℕ) : physByBase N (compGmAt metaBase U w N s₃.mem 0 * slabSize N)
           (compDTAt metaBase U w N s₃.mem) idx = idx := ite_eq_left hb0
       have het0 : epochTotalSlots N (compGmAt metaBase U w N s.mem) = gm₀ 0 := ite_eq_left hb0
-      refine ⟨hgm3.trans (by rw [hg_f3, hg_f2, hg_f1, ← hcpl.gm_eq]),
-        by rw [hfr3.lm_eq, hs2_mem, fv.1, hs1_mem, fq.1, hl_f3, hl_f2, hl_f1, ← hcpl.lm_eq],
+      refine ⟨hgm3.trans (by rw [hg_f3, hg_f, ← hcpl.gm_eq]),
+        by rw [hfr3.lm_eq, hlm_item, hl_f3, hl_f, ← hcpl.lm_eq],
         by simp only [hb0, ↓reduceIte]; exact windowInv_zero _ _ _ _,
         fun i => by
-          rw [hfr3.td_eq, hs2_mem, fv.2.2.1, hs1_mem, fq.2.2.1]
+          rw [hfr3.td_eq, htd_item]
           exact hcpl.td_lt i,
         fun i => by
-          rw [hfr3.dt_eq, hs2_mem, fv.2.2.2, hs1_mem, fq.2.2.2]
+          rw [hfr3.dt_eq, hdt_item]
           exact hcpl.dt_lt i,
         fun idx hidx => ?_, fun idx hidx => ?_⟩
       · rw [htot3] at hidx ⊢
-        rw [congrFun hfr3.quot_eq idx, hs2_mem, compQuotAt_writeCompVal henv.pos_w, hs1_mem,
-          hq_f3, hq_f2, hq_f1, hp_idx]
-        by_cases heq : idx = gm₀ 0
-        · subst heq
-          rw [compQuotAt_writeCompQuot_self s.mem (Nat.lt_succ_self _) hq_lt, Function.update_self]
-        · have hlt0 : idx < gm₀ 0 := by omega
-          rw [compQuotAt_writeCompQuot_of_ne henv.pos_w s.mem heq,
-            compQuotAt_of_lt s.mem (by omega) hlt0, Function.update_of_ne heq]
+        rw [congrFun hfr3.quot_eq idx, hq_item, hq_f3, hq_f, hp_idx]
+        simp only [Function.update_apply]
+        split
+        · rfl
+        · rename_i hne
+          have hi : idx < gm₀ 0 := by omega
+          rw [compQuotAt_of_lt s.mem hidx hi]
           simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.quot_eq idx (by rwa [het0])
       · rw [htot3] at hidx ⊢
-        rw [congrFun hfr3.val_eq idx, hs2_mem, hs1_mem, hv_f3, hv_f2, hv_f1, hp_idx]
-        by_cases heq : idx = gm₀ 0
-        · subst heq
-          rw [compValAt_writeCompVal_self _ (Nat.lt_succ_self _) hv_lt, Function.update_self]
-        · have hlt0 : idx < gm₀ 0 := by omega
-          rw [compValAt_writeCompVal_of_ne henv.pos_w _ heq,
-            compValAt_writeCompQuot henv.pos_w s.mem,
-            compValAt_of_lt s.mem (by omega) hlt0, Function.update_of_ne heq]
+        rw [congrFun hfr3.val_eq idx, hv_item, hv_f3, hv_f, hp_idx]
+        simp only [Function.update_apply]
+        split
+        · rfl
+        · rename_i hne
+          have hi : idx < gm₀ 0 := by omega
+          rw [compValAt_of_lt s.mem hidx hi]
           simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.val_eq idx (by rwa [het0])
     · have hcost : memoryCost (compPushBackSlotGenProg d) s = 14 := by
         dsimp only [d, compPushBackSlotGenProg, compPushBackSingleGenProg, writeCompItemGenProg]

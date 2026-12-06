@@ -143,7 +143,7 @@ retaining both results, makes the requests of both. -/
 theorem prod {f : α → β} {g : α → γ} (hf : ComputableInPolyTimeWithOracleQueries A r f input middle)
     (hg : ComputableInPolyTimeWithOracleQueries A r' g input output) :
     ComputableInPolyTimeWithOracleQueries A (fun n => r n + r' n) (fun a => (f a, g a)) input
-      (encPair middle output) := by
+      (encProd middle output) := by
   obtain ⟨first, hfirst, hfirst_eq⟩ := hf
   obtain ⟨second, hsecond, hsecond_eq⟩ := hg
   refine ⟨fun a => do

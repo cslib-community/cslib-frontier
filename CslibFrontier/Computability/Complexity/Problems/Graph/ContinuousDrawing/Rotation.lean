@@ -104,7 +104,7 @@ theorem numericalGenusZero_iff_exists_continuous_diskCuts {G : Graph} (r : Rotat
   constructor
   · intro h
     obtain ⟨P, hP, hR⟩ := r.exists_polygonalDrawing hG h
-    obtain ⟨cuts, hcontact, _⟩ := hP.exists_diskCuts_along_germs hG
+    obtain ⟨cuts, _, hcontact, _⟩ := hP.exists_diskCuts_along_germs hG zero_lt_one
     exact ⟨P.toContinuousDrawing, hP.toContinuousDrawing, cuts, by
       simpa only [ContinuousDrawing.DiskCuts.ClockwiseOrder,
         cuts.direction_eq_of_contact_eq hcontact] using hR.clockwise⟩

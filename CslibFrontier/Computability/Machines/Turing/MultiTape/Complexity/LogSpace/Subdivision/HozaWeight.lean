@@ -67,13 +67,13 @@ theorem sourceWeight_inSpace [Inhabited Context] (encContext : Context ↪ List 
     (hr : ComputableInSpace rank encContext encNat (fun c => (encContext c).length))
     (hs : ComputableInSpace seedWidth encContext encNat (fun c => (encContext c).length))
     (hsize : seedWidth ≼ fun c => (encContext c).length)
-    (hc : let encCode := encPair (encPair encContext encNat) encNat
+    (hc : let encCode := encProd (encProd encContext encNat) encNat
       ComputableInSpace (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
         encCode encBool (fun p => (encCode p).length)) :
     ComputableInSpace (sourceWeight width rank seedWidth code) (encQuery encContext) encNat
       (fun q => (encQuery encContext q).length) := by
   let encQ := encQuery encContext
-  let encCodeContext := encPair encContext encNat
+  let encCodeContext := encProd encContext encNat
   have hid := budget_id (enc := encQ) (S := fun q => (encQ q).length) (.refl _)
   have hctx := encQuery_context_budget encContext hid
   have hlabel := encQuery_fromLabel_budget encContext hid

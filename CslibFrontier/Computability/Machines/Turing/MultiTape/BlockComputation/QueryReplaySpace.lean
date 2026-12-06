@@ -50,15 +50,15 @@ variable [Finite Q]
 
 /-- Binary numeric fields and explicit fixed families of local work cells. -/
 @[expose] noncomputable def encConfig : Config k Q ↪ List Bool :=
-  encOfEquiv Config.equivProd (encPair encNat (encPair encNat (encPair encNat
-    (encPair encNat (encPair (encFinite (Option Q)) (encPair (encPi encNat)
-      (encPair (encPi (encList encNat)) (encFinite OutputTrack))))))))
+  encOfEquiv Config.equivProd (encProd encNat (encProd encNat (encProd encNat
+    (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+      (encProd (encPi (encList encNat)) (encFinite OutputTrack))))))))
 
 /-- Read all named replay fields through their defining product encoding in native space. -/
 theorem equivProd_inSpace : ComputableInSpace (Config.equivProd (k := k) (Q := Q))
-    encConfig (encPair encNat (encPair encNat (encPair encNat
-      (encPair encNat (encPair (encFinite (Option Q)) (encPair (encPi encNat)
-        (encPair (encPi (encList encNat)) (encFinite OutputTrack))))))))
+    encConfig (encProd encNat (encProd encNat (encProd encNat
+      (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+        (encProd (encPi (encList encNat)) (encFinite OutputTrack))))))))
     (fun s => (encConfig s).length) :=
   of_inO (ComputableInO.of_eq fun _ => rfl)
 
@@ -90,8 +90,8 @@ theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) :
 
 /-- Native silent emission component; accumulated output is never copied into storage. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).emit (encPair encConfig (encOption encBool)) encBits
-      (fun p => (encPair encConfig (encOption encBool) p).length) :=
+    ComputableInSpace (machine M).emit (encProd encConfig (encSilentOption encBool)) encBits
+      (fun p => (encProd encConfig (encSilentOption encBool) p).length) :=
   budget_const []
 
 /-- Native silent final-output component. The caller reads the returned state separately. -/
@@ -130,11 +130,11 @@ theorem length_encConfig_le (s : Config k Q)
     simpa only [Fintype.card_fin, ← Nat.mul_assoc] using length_encPi_le encNat s.heads
       (fun h => (length_encNat_le_self (s.heads h)).trans (hheads h))
   have hw := length_encCells_le s.cells hcells hcodes
-  change (encPair encNat (encPair encNat (encPair encNat
-    (encPair encNat (encPair (encFinite (Option Q)) (encPair (encPi encNat)
-      (encPair (encPi (encList encNat)) (encFinite OutputTrack)))))))
+  change (encProd encNat (encProd encNat (encProd encNat
+    (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+      (encProd (encPi (encList encNat)) (encFinite OutputTrack)))))))
       (Config.equivProd s)).length ≤ _
-  simp only [length_encPair, Config.equivProd, Equiv.coe_fn_mk]
+  simp only [length_encProd, Config.equivProd, Equiv.coe_fn_mk]
   nlinarith
 
 private theorem piApplyLinear {Index Value : Type} [Fintype Index]
@@ -247,11 +247,11 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
 /-- Native step component. Transition lookup ranges only over fixed finite control, input
 symbols and the fixed tuple of work symbols; the windows themselves remain explicit lists. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).next (encPair encConfig (encOption encBool)) encConfig
-      (fun p => (encPair encConfig (encOption encBool) p).length) := by
+    ComputableInSpace (machine M).next (encProd encConfig (encSilentOption encBool)) encConfig
+      (fun p => (encProd encConfig (encSilentOption encBool) p).length) := by
   classical
-  have hs := fst (encConfig (k := k) (Q := Q)) (encOption encBool)
-  have hsymbol := snd (encConfig (k := k) (Q := Q)) (encOption encBool)
+  have hs := fst (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
+  have hsymbol := snd (encConfig (k := k) (Q := Q)) (encSilentOption encBool)
   have hp := budget_comp_linear inputPos_inSpace hs
   have hcontrol := budget_comp_linear control_inSpace hs
   have hsymbols' := budget_finite (encC := encFinite (Fin k → Option Bool)) id

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Copy
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.InputSpec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 
 /-!
 # Complete original-array adaptation and actual word accumulation
@@ -42,34 +43,6 @@ theorem matrixWordSum_eq_rawTotal {n ab bc ac : ℕ} (mem : ℕ → ℕ) (values
     Finset.sum_congr rfl fun q hq => vbc q (Finset.mem_range.mp hq),
     Finset.sum_congr rfl fun q hq => vac q (Finset.mem_range.mp hq), rawTotal_split]
 
-/-- One copy call of `exec_adapt`: copy the `N` words of a source square `s` below the workspace
-base `b` to `D ≥ b`, adding their original sum to the running total `S`. The copy registers other
-than the source, the registers below 608 and the memory below `b` are unchanged. -/
-private theorem exec_copyStep {W : ℕ} {x c : Data 640} {b s D N S : ℕ} (h1 : Fits W 1)
-    (hsrc : c.regs (copyBank 0) = s) (hdst : c.regs (copyBank 1) = D)
-    (hlen : c.regs (copyBank 2) = N) (htotal : c.regs (copyBank 7) = S)
-    (hmeta : ∀ j : Fin 640, j.val < 608 → c.regs j = x.regs j)
-    (hbelow : ∀ q < b, c.mem q = x.mem q) (hs : s + N ≤ b) (hbD : b ≤ D)
-    (hfit : Fits W (D + N + S + ArrayCopySum.wordSum x.mem s N)) :
-    ∃ c', ExecWithin W (ArrayCopySum.program.rename copyBank) c c' (8 * N + 4) ∧
-      c'.regs (copyBank 1) = D ∧ c'.regs (copyBank 2) = N ∧
-      c'.regs (copyBank 7) = S + ArrayCopySum.wordSum x.mem s N ∧
-      (∀ j : Fin 640, j.val < 608 → c'.regs j = x.regs j) ∧
-      c'.mem = ArrayCopy.copyPrefix c.mem s D N ∧ ∀ q < b, c'.mem q = x.mem q := by
-  have hsum : ArrayCopySum.wordSum c.mem s N = ArrayCopySum.wordSum x.mem s N :=
-    Finset.sum_congr rfl fun q hq => hbelow _ (by have := Finset.mem_range.mp hq; omega)
-  obtain ⟨c', hc', post, hregs⟩ := exec_copy c h1
-    (by rw [hsrc, hlen]; exact hfit.of_le (by omega))
-    (by rw [hdst, hlen]; exact hfit.of_le (by omega))
-    (by rw [htotal, hsrc, hlen, hsum]; exact hfit.of_le (by omega))
-    (by rw [hsrc, hdst, hlen]; omega)
-  refine ⟨c', by simpa only [hlen] using hc', post.dst.trans hdst, post.len.trans hlen, ?_,
-    fun j hj => (hregs j (Or.inl (by omega))).trans (hmeta j hj), ?_, fun q hq => ?_⟩
-  · simpa only [htotal, hsrc, hlen, hsum] using post.total
-  · rw [post.memory, hsrc, hdst, hlen]
-  · rw [post.memory, hdst, ArrayCopy.copyPrefix_outside (by omega)]
-    exact hbelow q hq
-
 /-- Actual stores/copies and their complete linear charge. The three sources may alias each
 other, but precede workspace. Only original source/end/sum quantities occur in the fits. -/
 theorem exec_adapt {W : ℕ} (x : Data 640)
@@ -85,68 +58,54 @@ theorem exec_adapt {W : ℕ} (x : Data 640)
       y.regs Reg.total = matrixWordSum x.mem (x.regs Reg.n)
         (x.regs Reg.ab) (x.regs Reg.bc) (x.regs Reg.ac) ∧
       ∀ j : Fin 640, j.val < 608 → y.regs j = x.regs j := by
-  let n := x.regs Reg.n
+  set n := x.regs Reg.n
+  set b := x.regs Reg.base
+  set ab := x.regs Reg.ab
+  set bc := x.regs Reg.bc
+  set ac := x.regs Reg.ac
   let N := n * n
-  let b := x.regs Reg.base
-  let ab := x.regs Reg.ab
-  let bc := x.regs Reg.bc
-  let ac := x.regs Reg.ac
   let Sa := ArrayCopySum.wordSum x.mem ab N
   let Sb := ArrayCopySum.wordSum x.mem bc N
   let Sc := ArrayCopySum.wordSum x.mem ac N
-  let T := Sa + Sb + Sc
-  have fit : Fits W (b + 4 * N + T + 1024) := hfit
-  have h1 : Fits W 1 := fit.of_le (by omega)
-  obtain ⟨h, hh, harea, hconstant, hmem, hregs⟩ := exec_header x
-    (fit.of_le (show b + 4 * N + 1024 ≤ b + 4 * N + T + 1024 by omega))
-  have hbelow (q : ℕ) (hq : q < b) : h.mem q = x.mem q :=
+  dsimp only [matrixWordSum] at hfit ⊢
+  have h1 : Fits W 1 := hfit.of_le (by omega)
+  have hsum {m : ℕ → ℕ} (hm : ∀ q < b, m q = x.mem q) {s : ℕ} (hs : s + N ≤ b) :
+      ArrayCopySum.wordSum m s N = ArrayCopySum.wordSum x.mem s N :=
+    Finset.sum_congr rfl fun q hq => hm _ (by have := Finset.mem_range.mp hq; omega)
+  refine WP.exists_execWithin ?_
+  unfold adapt
+  wram_call (exec_header x ..) with h ⟨harea, hconst, hmem, hregs⟩
+  have hbelow0 (q : ℕ) (hq : q < b) : h.mem q = x.mem q :=
     hmem ▸ headerMemory_below _ _ _ _ _ _ _ hq
-  obtain ⟨a, ha, amem, asrc, adst, alen, atotal, aregs⟩ := exec_firstCopy h hconstant
-    (by rw [hregs Reg.base (by decide)]; exact fit.of_le (by omega))
-  obtain ⟨c₁, hc₁', c₁_dst, c₁_len, c₁_total, c₁_meta, cm₁, c₁_below⟩ :=
-    exec_copyStep (s := ab) (D := b + 5) (N := N) (S := 0) h1
-      (asrc.trans (hregs Reg.ab (by decide)))
-      (by rw [adst, hregs Reg.base (by decide)]) (alen.trans harea) atotal
-      (fun j hj => (aregs j (by omega)).trans (hregs j (by omega)))
-      (fun q hq => by rw [amem]; exact hbelow q hq) hab (by omega)
-      (fit.of_le (by change b + 5 + N + 0 + Sa ≤ _; omega))
-  rw [Nat.zero_add] at c₁_total
-  rw [amem, hmem] at cm₁
-  obtain ⟨d₂, hd₂, d₂mem, d₂src, d₂dst, d₂len, d₂total, d₂regs⟩ :=
-    exec_nextCopy Reg.bc c₁ (by rw [c₁_dst, c₁_len]; exact fit.of_le (by omega))
-  obtain ⟨c₂, hc₂', c₂_dst, c₂_len, c₂_total, c₂_meta, cm₂, c₂_below⟩ :=
-    exec_copyStep (s := bc) (D := b + 5 + N) (N := N) (S := Sa) h1
-      (d₂src.trans (c₁_meta Reg.bc (by decide)))
-      (by rw [d₂dst, c₁_dst, c₁_len]) (d₂len.trans c₁_len) (d₂total.trans c₁_total)
-      (fun j hj => (d₂regs j (by omega)).trans (c₁_meta j hj))
-      (fun q hq => by rw [d₂mem]; exact c₁_below q hq) hbc (by omega)
-      (fit.of_le (by change b + 5 + N + N + Sa + Sb ≤ _; omega))
-  rw [d₂mem] at cm₂
-  obtain ⟨d₃, hd₃, d₃mem, d₃src, d₃dst, d₃len, d₃total, d₃regs⟩ :=
-    exec_nextCopy Reg.ac c₂ (by rw [c₂_dst, c₂_len]; exact fit.of_le (by omega))
-  obtain ⟨c₃, hc₃', -, -, c₃_total, c₃_meta, cm₃, -⟩ :=
-    exec_copyStep (s := ac) (D := b + 5 + N + N) (N := N) (S := Sa + Sb) h1
-      (d₃src.trans (c₂_meta Reg.ac (by decide)))
-      (by rw [d₃dst, c₂_dst, c₂_len]) (d₃len.trans c₂_len) (d₃total.trans c₂_total)
-      (fun j hj => (d₃regs j (by omega)).trans (c₂_meta j hj))
-      (fun q hq => by rw [d₃mem]; exact c₂_below q hq) hac (by omega)
-      (fit.of_le (by change b + 5 + N + N + N + (Sa + Sb) + Sc ≤ _; omega))
-  rw [d₃mem] at cm₃
-  let y := c₃.set Reg.total T
-  have hsave : ExecWithin (B := .standard) W (.op (.copy Reg.total (copyBank 7))) c₃ y 1 := by
-    simpa only [y, c₃_total] using
-      (ExecWithin.copy (B := .standard) (w := W) (d := Reg.total) (s := copyBank 7) (x := c₃))
-  refine ⟨y, (hh.seq (ha.seq (hc₁'.seq (hd₂.seq (hc₂'.seq (hd₃.seq (hc₃'.seq hsave))))))).mono
-    (by change 17 + (4 + (8 * N + 4 + (2 + (8 * N + 4 + (2 + (8 * N + 4 + 1)))))) ≤
-          24 * N + 38
-        omega), ?_, ?_, ?_⟩
-  · change c₃.mem = _
-    rw [cm₃, cm₂, cm₁]
-    rfl
-  · change (c₃.set Reg.total T).regs Reg.total = T
-    exact Function.update_self Reg.total T c₃.regs
-  · intro j hj
+  have hsumA : ArrayCopySum.wordSum h.mem (x.regs Reg.ab) (x.regs Reg.n * x.regs Reg.n) = Sa :=
+    hsum hbelow0 hab
+  wram_exec [firstCopy, harea, hconst, hregs Reg.ab (by decide), hregs Reg.base (by decide)]
+  wram_call (ArrayCopySum.exec _ h1 ..) canonical [hsumA, hab, Sa]
+    with c₁ ⟨cm₁, -, c₁_dst, c₁_len, c₁_total⟩
+  wram_simp [id, hsumA] at cm₁ c₁_dst c₁_len c₁_total
+  have hbelow1 (q : ℕ) (hq : q < b) : c₁.mem q = x.mem q := by
+    rw [cm₁, ArrayCopy.copyPrefix_outside (by omega)]; exact hbelow0 q hq
+  have hsumB : ArrayCopySum.wordSum c₁.mem (x.regs Reg.bc) (x.regs Reg.n * x.regs Reg.n) = Sb :=
+    hsum hbelow1 hbc
+  wram_exec [nextCopy, hregs Reg.bc (by decide), c₁_dst, c₁_len]
+  wram_call (ArrayCopySum.exec _ h1 ..) canonical [hsumB, hbc, c₁_total, c₁_len, Sa, Sb]
+    with c₂ ⟨cm₂, -, c₂_dst, c₂_len, c₂_total⟩
+  wram_simp [id, hsumB, c₁_total, c₁_len] at cm₂ c₂_dst c₂_len c₂_total
+  have hbelow2 (q : ℕ) (hq : q < b) : c₂.mem q = x.mem q := by
+    rw [cm₂, ArrayCopy.copyPrefix_outside (by omega)]; exact hbelow1 q hq
+  have hsumC : ArrayCopySum.wordSum c₂.mem (x.regs Reg.ac) (x.regs Reg.n * x.regs Reg.n) = Sc :=
+    hsum hbelow2 hac
+  wram_exec [nextCopy, hregs Reg.ac (by decide), c₂_dst, c₂_len]
+  wram_call (ArrayCopySum.exec _ h1 ..) canonical [hsumC, hac, c₂_total, c₂_len, Sa, Sb, Sc]
+    with c₃ ⟨cm₃, -, -, -, c₃_total⟩
+  wram_simp [id, hsumC, c₂_total, c₂_len] at cm₃ c₃_total
+  wram_exec [c₃_total]
+  refine ⟨by wram_simp [c₁_len, c₂_len]; dsimp only [n]; omega, ?_,
+    by wram_simp [Sa, Sb, Sc]; rfl, fun j hj => ?_⟩
+  · wram_simp [cm₃, cm₂, cm₁, hmem, copyMemory]; rfl
+  · have hnot : ∀ i : Fin 8, copyBank i ≠ j := fun i h => by
+      have := congrArg Fin.val h; change 620 + i.val = j.val at this; omega
     have hne : j ≠ Reg.total := Fin.ne_of_val_ne (by change j.val ≠ 608; omega)
-    simpa only [y, Data.set_regs, Function.update_of_ne hne] using c₃_meta j hj
+    wram_simp [hne, hnot, hregs j (by omega)]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime

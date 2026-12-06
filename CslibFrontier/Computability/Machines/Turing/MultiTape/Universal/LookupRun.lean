@@ -101,21 +101,21 @@ variable {encP : π ↪ List Bool}
 the space `SL`, a step is computable within the time `lookStepTime`, up to a constant, in the
 length of the arguments as well. -/
 theorem lookStep_inO {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encPair encP encNat) eSym TL SL) :
+    (hlook : ComputableInO look (encProd encP encNat) eSym TL SL) :
     ComputableInO (fun q : π × (SCfg × List ℕ) => lookStep d look q.1 q.2)
-      (encPair encP (encPair eCfg (encList encUnary))) (encPair eCfg (encList encUnary))
-      (fun q => (encPair encP (encPair eCfg (encList encUnary)) q).length +
+      (encProd encP (encProd eCfg (encList encUnary))) (encProd eCfg (encList encUnary))
+      (fun q => (encProd encP (encProd eCfg (encList encUnary)) q).length +
         lookStepTime d look TL SL q)
-      (fun q => (encPair encP (encPair eCfg (encList encUnary)) q).length +
+      (fun q => (encProd encP (encProd eCfg (encList encUnary)) q).length +
         lookStepTime d look TL SL q) := by
-  have hp := ComputableInO.fst encP (encPair eCfg (encList encUnary))
-  have hsnd := ComputableInO.snd encP (encPair eCfg (encList encUnary))
+  have hp := ComputableInO.fst encP (encProd eCfg (encList encUnary))
+  have hsnd := ComputableInO.snd encP (encProd eCfg (encList encUnary))
   have hcfg := hsnd.fst'
   have hpos := (hcfg.of_enc_eq (encC := eCfgFields)
     (g := fun q : π × (SCfg × List ℕ) => (q.2.1.state, q.2.1.inputPos, q.2.1.workTapes))
     fun _ => rfl).snd'.fst'
   have hsw := stepWith_inO.comp' (((ComputableInO.const
-    (encIn := encPair encP (encPair eCfg (encList encUnary))) (encMid := eDesc) d).prod hcfg).prod
+    (encIn := encProd encP (encProd eCfg (encList encUnary))) (encMid := eDesc) d).prod hcfg).prod
     (hlook.comp' (hp.prod hpos)))
   refine (hsw.fst'.prod (hsnd.snd'.listAppend' hsw.snd'.optionToList')).mono 16
     (fun q => ?_) fun q => ?_
@@ -145,24 +145,24 @@ within `B` bits, the run is computable within the arguments and, for every step,
 square of the length of the counter. -/
 theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool → ℕ}
     {TL' SL' : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encPair encP encNat) eSym TL' SL')
+    (hlook : ComputableInO look (encProd encP encNat) eSym TL' SL')
     (hR : ∀ q k, k ≤ ofBits q.2.2 →
       lookStepTime d look TL' SL' (q.1, (lookStep d look q.1)^[k] q.2.1) ≤ R q)
     (hB : ∀ q k, k ≤ ofBits q.2.2 →
-      (encPair encP (encPair eCfg (encList encUnary))
+      (encProd encP (encProd eCfg (encList encUnary))
         (q.1, (lookStep d look q.1)^[k] q.2.1)).length ≤ B q) :
     ComputableInO (lookRun d look)
-      (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits))
-      (encPair eCfg (encList encUnary))
-      (fun q => (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits) q).length +
+      (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits))
+      (encProd eCfg (encList encUnary))
+      (fun q => (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length +
         (ofBits q.2.2 + 1) * (R q + B q + (q.2.2.length + 1) ^ 2))
-      (fun q => (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits) q).length +
+      (fun q => (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length +
         R q + B q) := by
-  have hsnd := ComputableInO.snd encP (encPair (encPair eCfg (encList encUnary)) encBits)
+  have hsnd := ComputableInO.snd encP (encProd (encProd eCfg (encList encUnary)) encBits)
   have hn := ComputableInO.bitsToNat.comp' hsnd.snd'
-  have hinit := (ComputableInO.fst encP (encPair (encPair eCfg (encList encUnary)) encBits)).prod
+  have hinit := (ComputableInO.fst encP (encProd (encProd eCfg (encList encUnary)) encBits)).prod
     hsnd.fst'
-  have hstep := (ComputableInO.fst encP (encPair eCfg (encList encUnary))).prod
+  have hstep := (ComputableInO.fst encP (encProd eCfg (encList encUnary))).prod
     (lookStep_inO d look hlook)
   have hit := ComputableInO.iterate (n := fun q : π × (SCfg × List ℕ) × List Bool => ofBits q.2.2)
     (init := fun q => (q.1, q.2.1)) (step := fun s => (s.1, lookStep d look s.1 s.2))
@@ -182,8 +182,8 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
     (fun q => ?_) fun q => ?_
   all_goals
     have hwL : q.2.2.length ≤
-        (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits) q).length := by
-      simp only [length_encPair, encBits_apply]; omega
+        (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length := by
+      simp only [length_encProd, encBits_apply]; omega
     have hn := length_encNat_ofBits_le q.2.2
   · have hX : ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤ (q.2.2.length + 1) ^ 2 := by gcongr
     have h₂ := (Nat.mul_le_mul_left (ofBits q.2.2 + 1)

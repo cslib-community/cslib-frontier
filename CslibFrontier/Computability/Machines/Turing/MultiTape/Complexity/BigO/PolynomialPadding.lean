@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import Mathlib.Tactic.Linarith
@@ -170,7 +170,7 @@ theorem computableInO_polynomialPaddingGuard (k : ℕ) :
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) := by
   have hp : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ k ≤ p.2))
-      (encPair encNat encNat) encBool :=
+      (encProd encNat encNat) encBool :=
     ComputableInPolyTime.binary_le'
       (ComputableInPolyTime.binary_pow' (by fun_prop) (.const k))
       (.snd encNat encNat)
@@ -180,8 +180,8 @@ theorem computableInO_polynomialPaddingGuard (k : ℕ) :
   refine h.mono 12 (fun x => ?_) fun x => ?_
   all_goals
     have hu := length_undelimit_le x
-    have h₁ := Universal.length_encNat_le (undelimit x).length
-    have h₂ := Universal.length_encNat_le x.length
+    have h₁ := length_encNat_le_self (undelimit x).length
+    have h₂ := length_encNat_le_self x.length
     dsimp only [Function.comp_apply, encBits_apply]
   · have hs := Nat.pow_le_pow_left (Nat.add_le_add_right hu 1) 2
     nlinarith

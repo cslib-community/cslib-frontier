@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
-public import CslibFrontier.Algorithms.WordRAM.MergeSort
 public import CslibFrontier.Computability.WordRAM.ListOutput
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Algorithms.WordRAM.MergeSort
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
 /-!
 # Kruskal's Minimum Spanning Forest Algorithm on the Word RAM
@@ -237,6 +237,19 @@ theorem holdsEdges_init {r n : ℕ} (es : List (WeightedEdge n ℕ)) :
   have hidx : 3 + j.val = 1 + (j.val + 1 + 1) := by omega
   exact hidx ▸ hj
 
+private theorem holdsEdges_append_singleton {n : ℕ} {base : ℕ} {es : List (WeightedEdge n ℕ)}
+    {e : WeightedEdge n ℕ} {m : ℕ → ℕ} (h : HoldsEdges base es m)
+    (hu : m (base + 3 * es.length) = e.u.val)
+    (hv : m (base + 3 * es.length + 1) = e.v.val)
+    (hw : m (base + 3 * es.length + 2) = e.weight) :
+    HoldsEdges base (es ++ [e]) m := fun j hj => by
+  simp only [List.length_append, List.length_singleton] at hj
+  by_cases hjeq : j = es.length
+  · subst hjeq
+    simp [hu, hv, hw]
+  · have hj_lt : j < es.length := by omega
+    simpa [List.getElem_append_left hj_lt] using h j hj_lt
+
 /-! ## Private Union-by-Rank Forest Invariant -/
 
 private structure UFValid {n : ℕ} (p : Partition n)
@@ -329,12 +342,13 @@ private theorem ufValid_link_eq {n : ℕ} {p : Partition n}
       (Function.update par (repOf v) (repOf u))
       (Function.update rnk (repOf u) (rnk (repOf u) + 1))
       (fun z => if repOf z = repOf v then repOf u else repOf z) := by
+  let rnk' := Function.update rnk (repOf u) (rnk (repOf u) + 1)
+  have hrnk_le (z : Fin n) : rnk z ≤ rnk' z := by
+    by_cases hz : z = repOf u <;> simp [rnk', hz]
   have hru_par : par (repOf u) = repOf u := h.par_rep u
-  have hrv_par : par (repOf v) = repOf v := h.par_rep v
-  have hru_rep : repOf (repOf u) = repOf u := h.rep_of_root _ hru_par
   obtain ⟨h1, h2, h3, h4⟩ := ufValid_link_forest h hneq.symm
   refine ⟨h1, h2, h3, fun x hx => ?_, fun x => ?_, fun r hr => ?_,
-    fun a b => by rw [Partition.merge_comm]; exact h4 a b⟩
+    fun a b => Partition.merge_comm p u v ▸ h4 a b⟩
   · by_cases hx_v : x = repOf v
     · subst hx_v
       simp only [Function.update_self, Function.update_of_ne hneq.symm]
@@ -342,31 +356,28 @@ private theorem ufValid_link_eq {n : ℕ} {p : Partition n}
     · rw [Function.update_of_ne hx_v] at hx ⊢
       have hx_ne_u : x ≠ repOf u := fun hxu => hx (hxu ▸ hru_par)
       rw [Function.update_of_ne hx_ne_u]
-      have hst := h.rnk_strict x hx
-      by_cases hp_u : par x = repOf u
-      · rw [hp_u, Function.update_self]; rw [hp_u] at hst; omega
-      · rw [Function.update_of_ne hp_u]; exact hst
-  · have hle := h.rnk_le_rep x
-    by_cases hx_u : x = repOf u
-    · subst hx_u; simp [hru_rep, hneq]
+      exact (h.rnk_strict x hx).trans_le (hrnk_le (par x))
+  · by_cases hx_u : x = repOf u
+    · subst hx_u
+      simp [h.rep_of_root _ hru_par, hneq]
     · rw [Function.update_of_ne hx_u]
+      have hle := h.rnk_le_rep x
       by_cases hrep_v : repOf x = repOf v
       · simp only [hrep_v, ↓reduceIte, Function.update_self]
-        rw [hrep_v] at hle; omega
-      · by_cases hrep_u : repOf x = repOf u
-        · simp only [hrep_u, hneq, ↓reduceIte, Function.update_self]
-          rw [hrep_u] at hle; omega
-        · simp only [hrep_v, ↓reduceIte, Function.update_of_ne hrep_u]
-          exact hle
+        rw [hrep_v] at hle
+        omega
+      · simp only [hrep_v, ↓reduceIte]
+        exact hle.trans (hrnk_le (repOf x))
   · by_cases hr_v : r = repOf v
-    · subst hr_v; simp only [Function.update_self] at hr; exact absurd hr hneq
+    · subst hr_v
+      simp only [Function.update_self] at hr
+      exact absurd hr hneq
     · rw [Function.update_of_ne hr_v] at hr
       by_cases hr_u : r = repOf u
       · subst hr_u
         rw [Function.update_self, Nat.pow_succ]
         have hcu := h.two_pow_rnk (repOf u) hru_par
-        have hcv := h.two_pow_rnk (repOf v) hrv_par
-        rw [← hrnk] at hcv
+        have hcv := hrnk ▸ h.two_pow_rnk (repOf v) (h.par_rep v)
         have hunion :
             (Finset.univ.filter fun z : Fin n =>
                 (if repOf z = repOf v then repOf u else repOf z) = repOf u) =
@@ -374,13 +385,11 @@ private theorem ufValid_link_eq {n : ℕ} {p : Partition n}
                 (Finset.univ.filter fun z : Fin n => repOf z = repOf v) := by
           ext z
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
-          by_cases hzv : repOf z = repOf v <;> simp [hzv, hneq.symm]
+          split_ifs <;> grind
         have hdisj : Disjoint
             (Finset.univ.filter fun z : Fin n => repOf z = repOf u)
-            (Finset.univ.filter fun z : Fin n => repOf z = repOf v) := by
-          refine Finset.disjoint_left.mpr fun z h1 h2 => ?_
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
-          exact hneq (h1.symm.trans h2)
+            (Finset.univ.filter fun z : Fin n => repOf z = repOf v) :=
+          Finset.disjoint_filter.mpr fun _ _ h1 h2 => hneq (h1.symm.trans h2)
         rw [hunion, Finset.card_union_of_disjoint hdisj]
         omega
       · rw [Function.update_of_ne hr_u]
@@ -558,87 +567,67 @@ def kruskalProgram : Program .standard 26 := kruskalCode.program Reg.out
 
 /-! ## Setup, Key Extraction, and Stable Index Sort -/
 
+private structure KruskalRegs (n m : ℕ) (x : Data 26) : Prop where
+  zero_eq : x.regs zero = 0
+  one_eq : x.regs one = 1
+  three_eq : x.regs three = 3
+  nVerts_eq : x.regs nVerts = n
+  mEdges_eq : x.regs mEdges = m
+  edgeBase_eq : x.regs edgeBase = 3
+  keyBase_eq : x.regs keyBase = 3 + 3 * m
+  permBase_eq : x.regs permBase = 3 + 4 * m
+  bufBase_eq : x.regs bufBase = 3 + 5 * m
+  parBase_eq : x.regs parBase = 3 + 6 * m
+  rnkBase_eq : x.regs rnkBase = 3 + 6 * m + n
+  out_eq : x.regs out = 3 + 6 * m + 2 * n
+
 private theorem kruskalSetup_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (hfit : Fits w (9 * es.length + 2 * n + 4)) :
     ∃ x₁ : Data 26, ExecWithin w kruskalSetup (Data.init (encode es)) x₁ 15 ∧
       x₁.mem = (Data.init (encode es) : Data 26).mem ∧
-      x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧ x₁.regs three = 3 ∧
-      x₁.regs nVerts = n ∧ x₁.regs mEdges = es.length ∧
-      x₁.regs edgeBase = 3 ∧ x₁.regs keyBase = 3 + 3 * es.length ∧
-      x₁.regs permBase = 3 + 4 * es.length ∧ x₁.regs bufBase = 3 + 5 * es.length ∧
-      x₁.regs parBase = 3 + 6 * es.length ∧
-      x₁.regs rnkBase = 3 + 6 * es.length + n ∧
-      x₁.regs out = 3 + 6 * es.length + 2 * n := by
-  have hm1 : (Data.init (encode es) : Data 26).mem 1 = n := by
-    simp [encode]
-  have hm2 : (Data.init (encode es) : Data 26).mem 2 = es.length := by
-    simp [encode]
+      KruskalRegs n es.length x₁ := by
+  have hm1 : (Data.init (encode es) : Data 26).mem 1 = n := by simp [encode]
+  have hm2 : (Data.init (encode es) : Data 26).mem 2 = es.length := by simp [encode]
   refine WP.exists_execWithin ?_
   wram_exec [kruskalSetup, Data.init_regs, hm1, hm2]
-  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp; omega, by wram_simp; omega, by wram_simp; omega,
-    by wram_simp; omega, by wram_simp; omega, by wram_simp; omega⟩
+  refine ⟨rfl, ?_⟩
+  constructor <;> wram_simp <;> omega
 
-private structure KeyInv {n : ℕ} (es : List (WeightedEdge n ℕ)) (kb : ℕ) (x : Data 26)
-    (s : ℕ) (y : Data 26) : Prop where
-  frame : ∀ r : Fin 26, r ≠ ctr → r ≠ tmp1 → r ≠ tmp2 → r ≠ addr → y.regs r = x.regs r
-  mod : Modifies (Block.mk kb es.length).footprint x.mem y.mem
-  keys : ∀ j : ℕ, j < s → (hj : j < es.length) → y.mem (kb + j) = es[j].weight
-
-private theorem keys_exec {w n kb : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data 26)
-    (ho : x.regs one = 1) (hm : x.regs mEdges = es.length) (heb : x.regs edgeBase = 3)
-    (hkb : x.regs keyBase = kb) (hes : HoldsEdges 3 es x.mem)
-    (hdisj : 3 + 3 * es.length ≤ kb) (hfit : Fits w (kb + es.length)) :
+private theorem keys_exec {w n : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data 26)
+    (hregs : KruskalRegs n es.length x) (hes : HoldsEdges 3 es x.mem)
+    (hfit : Fits w (3 + 4 * es.length)) :
     ∃ y : Data 26, ExecWithin w keysCode x y (11 * es.length + 3) ∧
-      (∀ r : Fin 26, r ≠ ctr → r ≠ tmp1 → r ≠ tmp2 → r ≠ addr → y.regs r = x.regs r) ∧
-      Modifies (Block.mk kb es.length).footprint x.mem y.mem ∧
-      Block.HoldsList kb (es.map WeightedEdge.weight) y.mem := by
-  have hbody (v : Data 26) (hv : KeyInv es kb x (v.regs ctr) v)
-      (hlt : v.regs ctr < es.length) :
-      ∃ v' : Data 26, ExecWithin w keyBody v v' 9 ∧
-        KeyInv es kb x (v.regs ctr + 1) v' ∧ v'.regs ctr = v.regs ctr + 1 := by
-    obtain ⟨hfr, hmodK, hkeysK⟩ := hv
-    have hvo : v.regs one = 1 := (hfr one (by decide) (by decide) (by decide) (by decide)).trans ho
-    have hveb : v.regs edgeBase = 3 :=
-      (hfr edgeBase (by decide) (by decide) (by decide) (by decide)).trans heb
-    have hvkb : v.regs keyBase = kb :=
-      (hfr keyBase (by decide) (by decide) (by decide) (by decide)).trans hkb
-    have hv_es : HoldsEdges 3 es v.mem :=
-      holdsEdges_frame hes fun a ha1 ha2 => Modifies.block_iff.mp hmodK a (by dsimp only; omega)
-    have hread : v.mem (3 + (v.regs ctr + v.regs ctr + v.regs ctr) + 1 + 1) =
-        es[v.regs ctr].weight := by
-      rw [show 3 + (v.regs ctr + v.regs ctr + v.regs ctr) + 1 + 1 = 3 + 3 * v.regs ctr + 2 by
-        omega]
-      exact (hv_es _ hlt).2.2
-    refine WP.exists_execWithin ?_
-    wram_exec [keyBody, hvo, hveb, hvkb, hread]
-    refine ⟨⟨fun r h1 h2 h3 h4 => ?_, ?_, ?_⟩, by wram_simp⟩
-    · simp only [Data.write_regs, Data.set_regs, Function.update_of_ne h1,
-        Function.update_of_ne h2, Function.update_of_ne h3, Function.update_of_ne h4]
-      exact hfr r h1 h2 h3 h4
-    · wram_simp [Data.write_mem]
-      simpa only [Finset.union_self] using
-        hmodK.trans (Modifies.write_of_owns (base := kb) (n := es.length) ⟨by omega, by omega⟩ _)
-    · intro j hj hj'
-      wram_simp [Data.write_mem]
-      by_cases hjeq : j = v.regs ctr
-      · subst hjeq; exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]; exact hkeysK j (by omega) hj'
+      Modifies (Block.mk (3 + 3 * es.length) es.length).footprint x.mem y.mem ∧
+      Block.HoldsList (3 + 3 * es.length) (es.map WeightedEdge.weight) y.mem := by
+  let I (s : ℕ) (v : Data 26) : Prop :=
+    Modifies (Block.mk (3 + 3 * es.length) es.length).footprint x.mem v.mem ∧
+    ∀ j, j < s → (hj : j < es.length) → v.mem (3 + 3 * es.length + j) = es[j].weight
   refine WP.exists_execWithin ?_
-  wram_exec [keysCode]
-  refine WP.of_spec
-    (ExecWithin.loop_count (index := ctr) (limit := mEdges) (N := es.length) (T := 9)
-      (KeyInv es kb x)
-      (fun _ hq => (hq.frame mEdges (by decide) (by decide) (by decide) (by decide)).trans hm)
-      hbody (by wram_simp; omega) ?_) ?_
-  · refine ⟨fun r h1 _ _ _ => ?_, Modifies.refl _ _, fun _ hj => by wram_simp at hj⟩
-    simp only [Data.set_regs, Function.update_of_ne h1]
-  · rintro yK ⟨⟨hfrK, hmodK, hkeysK⟩, _⟩
-    refine ⟨by wram_simp; omega, hfrK, hmodK, fun j => ?_⟩
+  wram_exec * [keysCode]
+  refine WP.loop_count (N := es.length) (T := 9) I (by decide) (by regs_frame)
+    (by wram_simp [Nat.zero_le])
+    ⟨Modifies.refl _ _, fun _ hj => by wram_simp at hj⟩ ?_ ?_
+  · intro s hs v m hidx ⟨hmod, hkeys⟩
+    wram_simp [I, Data.havoc_mem] at hidx hmod hkeys
+    have hread : m (3 + (s + s + s) + 1 + 1) = es[s].weight := by
+      have h3 : 3 + (s + s + s) + 1 + 1 = 3 + 3 * s + 2 := by omega
+      rw [h3]
+      exact (Modifies.block_iff.mp hmod _ (by dsimp only; omega)).trans (hes s hs).2.2
+    wram_exec * [keyBody, hidx, hread]
+    refine ⟨by wram_simp, by mem_frame, fun j hj hj' => ?_⟩
+    wram_simp [Data.write_mem]
+    by_cases hjeq : j = s
+    · subst hjeq
+      exact Function.update_self _ _ _
+    · rw [Function.update_of_ne (by omega)]
+      exact hkeys j (by omega) hj'
+  · intro v m _ ⟨hmod, hkeys⟩
+    wram_simp [Data.havoc_mem] at hmod hkeys ⊢
+    refine ⟨by omega, hmod, fun j => ?_⟩
     have hj : j.val < es.length := by simpa using j.isLt
-    change yK.mem (kb + j.val) = (es.map WeightedEdge.weight)[j.val]
+    change m (3 + 3 * es.length + j.val) = (es.map WeightedEdge.weight)[j.val]
     rw [List.getElem_map]
-    exact hkeysK j.val hj hj
+    exact hkeys j.val hj hj
 
 private theorem getElem?_filterMap_getElem? {α : Type*} (xs : List α) :
     ∀ {perm : List ℕ} (hb : ∀ i ∈ perm, i < xs.length) {s : ℕ} (hs : s < perm.length),
@@ -652,132 +641,47 @@ private theorem getElem?_filterMap_getElem? {α : Type*} (xs : List α) :
       simpa using getElem?_filterMap_getElem? xs (fun i hi => hb i (List.mem_cons_of_mem a hi))
         (s := k) (by simpa using hs)
 
-/-- Setup, key extraction, and the stable index sort: afterwards the permutation at `permBase`
-lists the edges in the order of `sortEdges es`. -/
-private theorem prepare_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
-    (hfit : Fits w (9 * es.length + 2 * n + 4)) :
-    ∃ (x₁ yK yS : Data 26) (perm : List ℕ),
-      ExecWithin w kruskalSetup (Data.init (encode es)) x₁ 15 ∧
-      ExecWithin w keysCode x₁ yK (11 * es.length + 3) ∧
-      ExecWithin w (MergeSort.mergeSortPerm.rename sortMap) yK yS
-        (52 * es.length * Nat.clog 2 es.length + 5 * es.length + 7) ∧
-      yS.regs zero = 0 ∧ yS.regs one = 1 ∧ yS.regs three = 3 ∧
-      yS.regs nVerts = n ∧ yS.regs mEdges = es.length ∧ yS.regs edgeBase = 3 ∧
-      yS.regs permBase = 3 + 4 * es.length ∧ yS.regs parBase = 3 + 6 * es.length ∧
-      yS.regs rnkBase = 3 + 6 * es.length + n ∧ yS.regs out = 3 + 6 * es.length + 2 * n ∧
-      Modifies (Block.mk (3 + 3 * es.length) (3 * es.length)).footprint
-        (Data.init (encode es) : Data 26).mem yS.mem ∧
-      Block.HoldsList (3 + 4 * es.length) perm yS.mem ∧
-      perm.length = es.length ∧ (∀ i ∈ perm, i < es.length) ∧
-      perm.filterMap (es[·]?) = sortEdges es := by
-  obtain ⟨x₁, hex_s, hmem1, hz1, ho1, h3_1, hn1, hm1, heb1, hkb1, hpb1, hbb1, hparb1, hrb1,
-    hop1⟩ := kruskalSetup_exec es hfit
-  have hes1 : HoldsEdges 3 es x₁.mem := hmem1 ▸ holdsEdges_init es
-  obtain ⟨yK, hex_k, hfrK, hmodK, hkeys⟩ :=
-    keys_exec es x₁ ho1 hm1 heb1 hkb1 hes1 (by omega) (hfit.of_le (by omega))
-  have hfrK' (r : Fin 26) (hr : r ∉ ({ctr, tmp1, tmp2, addr} : Finset (Fin 26))) :
-      yK.regs r = x₁.regs r := by
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hr
-    exact hfrK r hr.1 hr.2.1 hr.2.2.1 hr.2.2.2
-  obtain ⟨yS, hex_sort, ⟨perm, hmodS, hperm_hold, hperm_range, hperm_stable, _,
-    hySm_c, _, hySpb_c, _⟩, hout_sort⟩ :=
-    ExecWithin.rename_post sortMap_injective
-      (MergeSort.mergeSortPerm_exec (kb := 3 + 3 * es.length) (pb := 3 + 4 * es.length)
-        (bb := 3 + 5 * es.length) (w := w)
-        (es.map WeightedEdge.weight) (yK.comap sortMap)
-        (by simpa [Data.comap, sortMap, hfrK' mEdges (by decide)] using hm1)
-        (by simpa [Data.comap, sortMap, hfrK' keyBase (by decide)] using hkb1)
-        (by simpa [Data.comap, sortMap, hfrK' permBase (by decide)] using hpb1)
-        (by simpa [Data.comap, sortMap, hfrK' bufBase (by decide)] using hbb1)
-        hkeys (by simp only [List.length_map]; omega) (by simp only [List.length_map]; omega)
-        (hfit.of_le (by simp only [List.length_map]; omega)))
-  dsimp only [Data.comap_mem] at hmodS hperm_hold
-  simp only [List.length_map] at hmodS hperm_range hySm_c
-  have hregS (r : Fin 26) (hr1 : ∀ j, sortMap j ≠ r)
-      (hr2 : r ∉ ({ctr, tmp1, tmp2, addr} : Finset (Fin 26))) : yS.regs r = x₁.regs r :=
-    (hout_sort r hr1).trans (hfrK' r hr2)
-  have hperm_len : perm.length = es.length := by simpa using hperm_range.length_eq
-  refine ⟨x₁, yK, yS, perm, hex_s, hex_k, by simpa using hex_sort,
-    (hregS zero (by decide) (by decide)).trans hz1,
-    (hregS one (by decide) (by decide)).trans ho1,
-    (hregS three (by decide) (by decide)).trans h3_1,
-    (hregS nVerts (by decide) (by decide)).trans hn1,
-    by simpa [Data.comap, sortMap] using hySm_c,
-    (hregS edgeBase (by decide) (by decide)).trans heb1,
-    by simpa [Data.comap, sortMap] using hySpb_c,
-    (hregS parBase (by decide) (by decide)).trans hparb1,
-    (hregS rnkBase (by decide) (by decide)).trans hrb1,
-    (hregS out (by decide) (by decide)).trans hop1, ?_, hperm_hold, hperm_len,
-    fun i hi => List.mem_range.mp (hperm_range.subset hi),
-    MergeSort.filterMap_getElem?_eq_mergeSort es WeightedEdge.weight hperm_range hperm_stable⟩
-  rw [Modifies.block_iff] at hmodK hmodS ⊢
-  intro a ha
-  dsimp only at ha
-  rw [hmodS a (by dsimp only; omega), hmodK a (by dsimp only; omega), hmem1]
-
 /-! ## Union-Find Initialization and `findRoot` -/
 
-private structure UFInitInv (pb rb : ℕ) (x : Data 26) (n s : ℕ) (y : Data 26) : Prop where
-  frame : ∀ r : Fin 26, r ≠ ctr → r ≠ addr → y.regs r = x.regs r
-  mod : Modifies (Block.mk pb (2 * n)).footprint x.mem y.mem
-  par_init : ∀ i : ℕ, i < s → y.mem (pb + i) = i
-  rnk_init : ∀ i : ℕ, i < s → y.mem (rb + i) = 0
-
-private theorem ufInit_exec {w n pb rb : ℕ} (x : Data 26)
-    (hz : x.regs zero = 0) (ho : x.regs one = 1) (hn : x.regs nVerts = n)
-    (hpb : x.regs parBase = pb) (hrb : x.regs rnkBase = rb)
-    (hrb_eq : rb = pb + n) (hfit : Fits w (pb + 2 * n + 1)) :
-    ∃ y : Data 26, ExecWithin w ufInitCode x y (7 * n + 3) ∧ UFInitInv pb rb x n n y := by
-  have hbody (v : Data 26) (hv : UFInitInv pb rb x n (v.regs ctr) v)
-      (hlt : v.regs ctr < n) :
-      ∃ v' : Data 26, ExecWithin w ufInitBody v v' 5 ∧
-        UFInitInv pb rb x n (v.regs ctr + 1) v' ∧ v'.regs ctr = v.regs ctr + 1 := by
-    obtain ⟨hfr, hmodU, hparU, hrnkU⟩ := hv
-    have hvz : v.regs zero = 0 := (hfr zero (by decide) (by decide)).trans hz
-    have hvo : v.regs one = 1 := (hfr one (by decide) (by decide)).trans ho
-    have hvpb : v.regs parBase = pb := (hfr parBase (by decide) (by decide)).trans hpb
-    have hvrb : v.regs rnkBase = rb := (hfr rnkBase (by decide) (by decide)).trans hrb
-    refine WP.exists_execWithin ?_
-    wram_exec [ufInitBody, hvz, hvo, hvpb, hvrb]
-    refine ⟨⟨fun r h1 h2 => ?_, ?_, ?_, ?_⟩, by wram_simp⟩
-    · simp only [Data.write_regs, Data.set_regs, Function.update_of_ne h1,
-        Function.update_of_ne h2]
-      exact hfr r h1 h2
-    · wram_simp [Data.write_mem]
-      simpa only [Finset.union_self] using
-        (hmodU.trans
-          (Modifies.write_of_owns (base := pb) (n := 2 * n) ⟨by omega, by omega⟩ _)).trans
-          (Modifies.write_of_owns (base := pb) (n := 2 * n) ⟨by omega, by omega⟩ _)
-    · intro i hi
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      by_cases hieq : i = v.regs ctr
-      · subst hieq; exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]; exact hparU i (by omega)
-    · intro i hi
-      wram_simp [Data.write_mem]
-      by_cases hieq : i = v.regs ctr
-      · subst hieq; exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact hrnkU i (by omega)
+private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
+    (hregs : KruskalRegs n m x) (hfit : Fits w (3 + 6 * m + 2 * n + 1)) :
+    ∃ y : Data 26, ExecWithin w ufInitCode x y (7 * n + 3) ∧
+      Modifies (Block.mk (3 + 6 * m) (2 * n)).footprint x.mem y.mem ∧
+      (∀ i : ℕ, i < n → y.mem (3 + 6 * m + i) = i) ∧
+      (∀ i : ℕ, i < n → y.mem (3 + 6 * m + n + i) = 0) := by
+  let I (s : ℕ) (v : Data 26) : Prop :=
+    Modifies (Block.mk (3 + 6 * m) (2 * n)).footprint x.mem v.mem ∧
+    (∀ i, i < s → v.mem (3 + 6 * m + i) = i) ∧
+    (∀ i, i < s → v.mem (3 + 6 * m + n + i) = 0)
   refine WP.exists_execWithin ?_
-  wram_exec [ufInitCode]
-  refine WP.of_spec
-    (ExecWithin.loop_count (index := ctr) (limit := nVerts) (N := n) (T := 5)
-      (UFInitInv pb rb x n)
-      (fun _ hq => (hq.frame nVerts (by decide) (by decide)).trans hn)
-      hbody (by wram_simp; omega) ?_) ?_
-  · refine ⟨fun r h1 _ => ?_, Modifies.refl _ _, fun _ hi => by wram_simp at hi,
-      fun _ hi => by wram_simp at hi⟩
-    simp only [Data.set_regs, Function.update_of_ne h1]
-  · rintro yU ⟨hPU, _⟩
-    exact ⟨by wram_simp; omega, hPU⟩
+  wram_exec * [ufInitCode]
+  refine WP.loop_count (N := n) (T := 5) I (by decide) (by regs_frame)
+    (by wram_simp [Nat.zero_le])
+    ⟨Modifies.refl _ _, fun _ hi => by wram_simp at hi, fun _ hi => by wram_simp at hi⟩ ?_ ?_
+  · intro s hs v m' hidx ⟨hmod, hpar, hrnk⟩
+    wram_simp [I, Data.havoc_mem] at hidx hmod hpar hrnk
+    wram_exec * [ufInitBody, hidx]
+    refine ⟨by wram_simp, by mem_frame, fun i hi => ?_, fun i hi => ?_⟩
+    · wram_simp [Data.write_mem]
+      rw [Function.update_of_ne (by omega)]
+      by_cases hieq : i = s
+      · subst hieq
+        exact Function.update_self _ _ _
+      · rw [Function.update_of_ne (by omega)]
+        exact hpar i (by omega)
+    · wram_simp [Data.write_mem]
+      by_cases hieq : i = s
+      · subst hieq
+        exact Function.update_self _ _ _
+      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        exact hrnk i (by omega)
+  · intro v m' _ hI
+    wram_simp [I, Data.havoc_mem] at hI ⊢
+    exact ⟨by omega, hI⟩
 
 private structure FindInv {n : ℕ} (dst : Fin 26)
-    (par : Fin n → Fin n) (repOf : Fin n → Fin n) (u : Fin n)
-    (x : Data 26) (v : Data 26) : Prop where
-  mem_eq : v.mem = x.mem
-  regs_frame : ∀ r : Fin 26, r ≠ dst → r ≠ addr → r ≠ tmp1 → r ≠ flag → v.regs r = x.regs r
+    (par repOf : Fin n → Fin n) (u : Fin n) (x_mem : ℕ → ℕ) (v : Data 26) : Prop where
+  mem_eq : v.mem = x_mem
   cur_state :
     ∃ cur : Fin n,
       v.regs dst = cur.val ∧
@@ -789,497 +693,304 @@ private theorem findRoot_exec {w n pb : ℕ} {p : Partition n}
     {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
     (huf : UFValid p par rnk repOf)
     (src dst : Fin 26)
-    (hd_z : dst ≠ zero) (hd_pb : dst ≠ parBase)
-    (hd_addr : dst ≠ addr) (hd_tmp1 : dst ≠ tmp1) (hd_flag : dst ≠ flag)
+    (hd : dst ≠ zero ∧ dst ≠ parBase ∧ dst ≠ addr ∧ dst ≠ tmp1 ∧ dst ≠ flag)
     (u : Fin n) (x : Data 26)
     (hz : x.regs zero = 0) (hpb : x.regs parBase = pb)
     (hsrc : x.regs src = u.val)
     (hpar_mem : ∀ z : Fin n, x.mem (pb + z.val) = (par z).val)
     (hfit : Fits w (pb + n)) :
     ∃ y : Data 26, ExecWithin w (findRoot src dst) x y (8 * Nat.log 2 n + 8) ∧
-      y.mem = x.mem ∧
-      (∀ r : Fin 26, r ≠ dst → r ≠ addr → r ≠ tmp1 → r ≠ flag → y.regs r = x.regs r) ∧
-      y.regs dst = (repOf u).val := by
+      y.mem = x.mem ∧ y.regs dst = (repOf u).val := by
+  obtain ⟨hd_z, hd_pb, hd_addr, hd_tmp1, hd_flag⟩ := hd
   let rnkVal : ℕ → ℕ := fun k => if hk : k < n then rnk ⟨k, hk⟩ else 0
   have hrv (z : Fin n) : rnkVal z.val = rnk z := by simp [rnkVal]
-  -- Every hop sets `dst ← c`, `addr ← parBase + c`, `tmp1 ← par c`, and `flag ← [c ≠ par c]`.
-  have hdst (v : Data 26) (c : Fin n) (fl : ℕ) :
-      ((((v.set dst c.val).set addr (pb + c.val)).set tmp1 (par c).val).set flag fl).regs dst =
-        c.val := by
-    rw [Data.set_regs_of_ne hd_flag, Data.set_regs_of_ne hd_tmp1, Data.set_regs_of_ne hd_addr,
-      Data.set_regs_self]
-  have hinv (v : Data 26) (c : Fin n) (fl : ℕ) (hfl : fl = if c = par c then 0 else 1)
-      (hmem : v.mem = x.mem)
-      (hfr : ∀ r : Fin 26, r ≠ dst → r ≠ addr → r ≠ tmp1 → r ≠ flag → v.regs r = x.regs r)
-      (hrep : repOf c = repOf u) :
-      FindInv dst par repOf u x
-        ((((v.set dst c.val).set addr (pb + c.val)).set tmp1 (par c).val).set flag fl) := by
-    refine ⟨hmem, fun r h1 h2 h3 h4 => ?_, c, hdst v c fl, ?_, hrep, ?_⟩
-    · rw [Data.set_regs_of_ne h4, Data.set_regs_of_ne h3, Data.set_regs_of_ne h2,
-        Data.set_regs_of_ne h1]
-      exact hfr r h1 h2 h3 h4
-    · rw [Data.set_regs_of_ne (show tmp1 ≠ flag by decide), Data.set_regs_self]
-    · rw [Data.set_regs_self, hfl]
-  have hbody (v : Data 26) (hv : FindInv dst par repOf u x v)
-      (hc : (Cond.lt zero flag).Holds v) :
-      ∃ v' : Data 26, ExecWithin w (findStepBody dst) v v' 6 ∧
-        FindInv dst par repOf u x v' ∧
-        Nat.log 2 n - rnkVal (v'.regs dst) < Nat.log 2 n - rnkVal (v.regs dst) := by
-    obtain ⟨hmem_v, hfr_v, cur, hdst_v, htmp1_v, hrep_v, hflag_v⟩ := hv
-    have hvz : v.regs zero = 0 :=
-      (hfr_v zero hd_z.symm (by decide) (by decide) (by decide)).trans hz
-    have hvpb : v.regs parBase = pb :=
-      (hfr_v parBase hd_pb.symm (by decide) (by decide) (by decide)).trans hpb
-    have hflag_pos : 0 < v.regs flag := by simpa only [Cond.holds_lt, hvz] using hc
-    have hcur_ne : cur ≠ par cur := fun heq => by rw [ite_eq_left heq] at hflag_v; omega
-    obtain ⟨nxt, hnxt⟩ : ∃ z, z = par cur := ⟨_, rfl⟩
-    rw [← hnxt] at htmp1_v
-    have hread_nxt : v.mem (pb + nxt.val) = (par nxt).val := by rw [hmem_v]; exact hpar_mem nxt
-    have hrnk_lt : rnk cur < rnk nxt := hnxt ▸ huf.rnk_strict cur hcur_ne.symm
-    have hrnk_le : rnk nxt ≤ Nat.log 2 n := ufValid_rnk_le_log huf nxt
-    have hrep_nxt : repOf nxt = repOf u := hnxt ▸ (huf.rep_par cur).trans hrep_v
-    have hdec : Nat.log 2 n - rnk nxt < Nat.log 2 n - rnk cur := by omega
-    have := nxt.isLt
-    refine WP.exists_execWithin ?_
-    unfold findStepBody
-    by_cases hroot : nxt = par nxt
-    · have hcond : (nxt.val = (par nxt).val) = True := eq_true (congrArg Fin.val hroot)
-      wram_exec [hvpb, htmp1_v, hread_nxt, hcond, hd_pb, hd_addr, hd_tmp1, hd_flag]
-      exact ⟨hinv v nxt 0 (by rw [ite_eq_left hroot]) hmem_v hfr_v hrep_nxt,
-        by rwa [hdst, hdst_v, hrv, hrv]⟩
-    · have hcond : (nxt.val = (par nxt).val) = False := eq_false (mt Fin.ext hroot)
-      wram_exec [hvpb, htmp1_v, hread_nxt, hcond, hd_pb, hd_addr, hd_tmp1, hd_flag]
-      exact ⟨hinv v nxt 1 (by rw [ite_eq_right hroot]) hmem_v hfr_v hrep_nxt,
-        by rwa [hdst, hdst_v, hrv, hrv]⟩
-  have hloop (fl : ℕ) (hfl : fl = if u = par u then 0 else 1) :
-      ∃ y : Data 26, ExecWithin w (.loop (.lt zero flag) (findStepBody dst))
-          ((((x.set dst u.val).set addr (pb + u.val)).set tmp1 (par u).val).set flag fl) y
-          (8 * Nat.log 2 n + 2) ∧
-        y.mem = x.mem ∧
-        (∀ r : Fin 26, r ≠ dst → r ≠ addr → r ≠ tmp1 → r ≠ flag → y.regs r = x.regs r) ∧
-        y.regs dst = (repOf u).val := by
-    obtain ⟨y, hex, ⟨hmem_y, hfr_y, cur, hdst_y, _, hrep_y, hflag_y⟩, hstop⟩ :=
-      ExecWithin.loop_invariant (cond := .lt zero flag) (body := findStepBody dst)
-        (FindInv dst par repOf u x) (fun v => Nat.log 2 n - rnkVal (v.regs dst)) (T := 6) hbody
-        (hinv x u fl hfl rfl (fun _ _ _ _ _ => rfl) rfl)
-    have hyz : y.regs zero = 0 :=
-      (hfr_y zero hd_z.symm (by decide) (by decide) (by decide)).trans hz
-    simp only [Cond.holds_lt, hyz] at hstop
-    have hcur_root : cur = par cur :=
-      Decidable.byContradiction fun hne => by rw [ite_eq_right hne] at hflag_y; omega
-    exact ⟨y, hex.mono (by omega), hmem_y, hfr_y,
-      by rw [hdst_y, ← hrep_y, huf.rep_of_root cur hcur_root.symm]⟩
+  have hpres_z : (findStepBody dst).Preserves zero := by
+    simp only [findStepBody, Code.Preserves, Op.dest, Op.bin, Option.some.injEq, ne_eq, hd_z,
+      not_false_eq_true, true_and, and_self]
+    decide
+  have hpres_pb : (findStepBody dst).Preserves parBase := by
+    simp only [findStepBody, Code.Preserves, Op.dest, Op.bin, Option.some.injEq, ne_eq, hd_pb,
+      not_false_eq_true, true_and, and_self]
+    decide
+  have hloop (x₀ : Data 26) (h0z : x₀.regs zero = 0) (h0pb : x₀.regs parBase = pb)
+      (h0 : FindInv dst par repOf u x.mem x₀) :
+      WP w (.loop (.lt zero flag) (findStepBody dst)) x₀ fun y t =>
+        t ≤ 8 * Nat.log 2 n + 2 ∧ y.mem = x.mem ∧ y.regs dst = (repOf u).val := by
+    refine WP.loop_invariant (T := 6) (FindInv dst par repOf u x.mem)
+      (fun v => Nat.log 2 n - rnkVal (v.regs dst)) h0 ?_ ?_
+    · intro v m hv hc
+      set x_v := x₀.havoc (findStepBody dst) v m
+      obtain ⟨hmem_v, cur, hdst_v, htmp1_v, hrep_v, hflag_v⟩ := hv
+      have hvz : x_v.regs zero = 0 := by rw [Data.havoc_regs_of_preserves hpres_z, h0z]
+      have hvpb : x_v.regs parBase = pb := by rw [Data.havoc_regs_of_preserves hpres_pb, h0pb]
+      have hcur_ne : cur ≠ par cur := fun heq => by
+        simp only [Cond.holds_lt, hvz, hflag_v, ite_eq_left heq] at hc
+        omega
+      set nxt := par cur
+      have hrnk_lt : rnk cur < rnk nxt := huf.rnk_strict cur hcur_ne.symm
+      have hrnk_le : rnk nxt ≤ Nat.log 2 n := ufValid_rnk_le_log huf nxt
+      have hread_nxt : x_v.mem (pb + nxt.val) = (par nxt).val := hmem_v.symm ▸ hpar_mem nxt
+      have := nxt.isLt
+      wram_exec * [findStepBody, hvpb, htmp1_v, hread_nxt, hd_pb, hd_pb.symm, hd_addr, hd_tmp1,
+        hd_flag]
+      all_goals
+        refine ⟨⟨hmem_v, nxt, by wram_simp [hd_addr, hd_tmp1, hd_flag],
+          by wram_simp, (huf.rep_par cur).trans hrep_v, ?_⟩, ?_⟩
+        · wram_simp
+          simp [Fin.ext_iff, *]
+        · wram_simp [hd_addr, hd_tmp1, hd_flag, hdst_v, hrv]
+          omega
+    · intro v m hv hstop
+      obtain ⟨hmem_v, cur, hdst_v, _, hrep_v, hflag_v⟩ := hv
+      have hvz : (x₀.havoc (findStepBody dst) v m).regs zero = 0 := by
+        rw [Data.havoc_regs_of_preserves hpres_z, h0z]
+      simp only [Cond.holds_lt, hvz] at hstop
+      have hcur_root : cur = par cur := by
+        by_contra hne
+        rw [ite_eq_right hne] at hflag_v
+        omega
+      exact ⟨by omega, hmem_v, by rw [hdst_v, ← hrep_v, huf.rep_of_root cur hcur_root.symm]⟩
   have hread_u : x.mem (pb + u.val) = (par u).val := hpar_mem u
   have := u.isLt
   refine WP.exists_execWithin ?_
-  unfold findRoot
-  by_cases hroot : u = par u
-  · have hcond : (u.val = (par u).val) = True := eq_true (congrArg Fin.val hroot)
-    wram_exec [hpb, hsrc, hread_u, hcond, hd_pb, hd_addr, hd_tmp1, hd_flag]
-    obtain ⟨y, hex, hy⟩ := hloop 0 (by rw [ite_eq_left hroot])
-    exact WP.of_execWithin hex ⟨by omega, hy⟩
-  · have hcond : (u.val = (par u).val) = False := eq_false fun h => hroot (Fin.ext h)
-    wram_exec [hpb, hsrc, hread_u, hcond, hd_pb, hd_addr, hd_tmp1, hd_flag]
-    obtain ⟨y, hex, hy⟩ := hloop 1 (by rw [ite_eq_right hroot])
-    exact WP.of_execWithin hex ⟨by omega, hy⟩
+  wram_exec * [findRoot, hread_u, hd_pb, hd_pb.symm, hd_addr, hd_tmp1, hd_flag]
+  all_goals
+    refine (hloop _ ?_ ?_ ?_).mono fun _ _ ⟨ht, hm, hd⟩ => ⟨by omega, hm, hd⟩
+    · wram_simp [hz, hd_z.symm]
+    · wram_simp [hpb, hd_pb.symm]
+    · exact ⟨rfl, u, by wram_simp [hd_addr, hd_tmp1, hd_flag], by wram_simp, rfl, by
+        wram_simp
+        simp [Fin.ext_iff, *]⟩
 
 /-! ## Kruskal Scan -/
 
-private structure ScanInv {n : ℕ} (sorted : List (WeightedEdge n ℕ))
-    (eb sb pb rb op : ℕ) (x_mem : ℕ → ℕ) (s : ℕ) (y : Data 26) : Prop where
-  zero_eq : y.regs zero = 0
-  one_eq : y.regs one = 1
-  three_eq : y.regs three = 3
-  nVerts_eq : y.regs nVerts = n
-  mEdges_eq : y.regs mEdges = sorted.length
-  edgeBase_eq : y.regs edgeBase = eb
-  permBase_eq : y.regs permBase = sb
-  parBase_eq : y.regs parBase = pb
-  rnkBase_eq : y.regs rnkBase = rb
-  out_eq : y.regs out = op
-  mod : Modifies (Block.mk pb (2 * n + 1 + 3 * sorted.length)).footprint x_mem y.mem
+private structure UFMem {n : ℕ} (m : ℕ) (p : Partition n)
+    (par : Fin n → Fin n) (rnk : Fin n → ℕ) (repOf : Fin n → Fin n)
+    (acc : List (WeightedEdge n ℕ)) (mem : ℕ → ℕ) : Prop where
+  uf : UFValid p par rnk repOf
+  par_mem : ∀ z : Fin n, mem (3 + 6 * m + z.val) = (par z).val
+  rnk_mem : ∀ z : Fin n, mem (3 + 6 * m + n + z.val) = rnk z
+  acc_mem : HoldsEdges (3 + 6 * m + 2 * n + 1) acc mem
+
+private structure ScanInv {n : ℕ} (sorted : List (WeightedEdge n ℕ)) (m : ℕ)
+    (x_mem : ℕ → ℕ) (s : ℕ) (y : Data 26) : Prop where
+  mod : Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem y.mem
   state :
-    ∃ (p : Partition n) (par : Fin n → Fin n) (rnk : Fin n → ℕ)
-      (repOf : Fin n → Fin n) (acc : List (WeightedEdge n ℕ)),
-      UFValid p par rnk repOf ∧
-      (∀ z : Fin n, y.mem (pb + z.val) = (par z).val) ∧
-      (∀ z : Fin n, y.mem (rb + z.val) = rnk z) ∧
-      acc.length ≤ s ∧
+    ∃ p par rnk repOf acc,
+      UFMem m p par rnk repOf acc y.mem ∧
       y.regs outWords = 3 * acc.length ∧
-      HoldsEdges (op + 1) acc y.mem ∧
+      acc.length ≤ s ∧
       acc ++ kruskalScan p (sorted.drop s) = kruskalScan (Partition.discrete n) sorted
 
-private theorem emitAndUnion_exec {w n m eb sb pb rb op s : ℕ}
+private theorem emitAndUnion_exec {w n m s : ℕ}
     {p : Partition n} {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (huf : UFValid p par rnk repOf)
     (e : WeightedEdge n ℕ) (acc : List (WeightedEdge n ℕ))
     (x_mem : ℕ → ℕ) (y : Data 26)
     (hs_lt : s < m) (hacc_le : acc.length ≤ s)
-    (hrb_eq : rb = pb + n) (hop_eq : op = pb + 2 * n)
-    (hfit : Fits w (op + 1 + 3 * m))
-    (hyz : y.regs zero = 0) (hyo : y.regs one = 1)
-    (hy3 : y.regs three = 3)
-    (hyn : y.regs nVerts = n) (hym : y.regs mEdges = m)
-    (hyeb : y.regs edgeBase = eb) (hysb : y.regs permBase = sb)
-    (hypb : y.regs parBase = pb) (hyrb : y.regs rnkBase = rb)
-    (hyop : y.regs out = op) (hys : y.regs ctr = s)
+    (hfit : Fits w (9 * m + 2 * n + 4))
+    (hregs : KruskalRegs n m y)
     (hyow : y.regs outWords = 3 * acc.length)
     (hyu : y.regs uReg = e.u.val) (hyv : y.regs vReg = e.v.val) (hyw : y.regs wtReg = e.weight)
     (hyru : y.regs ruReg = (repOf e.u).val) (hyrv : y.regs rvReg = (repOf e.v).val)
-    (hmod : Modifies (Block.mk pb (2 * n + 1 + 3 * m)).footprint x_mem y.mem)
-    (hpar_mem : ∀ z : Fin n, y.mem (pb + z.val) = (par z).val)
-    (hrnk_mem : ∀ z : Fin n, y.mem (rb + z.val) = rnk z)
-    (hacc_mem : HoldsEdges (op + 1) acc y.mem) :
+    (hmod : Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem y.mem)
+    (hufm : UFMem m p par rnk repOf acc y.mem) :
     ∃ z : Data 26, ExecWithin w emitAndUnionCode y z 24 ∧
-      z.regs zero = 0 ∧ z.regs one = 1 ∧ z.regs three = 3 ∧
-      z.regs nVerts = n ∧ z.regs mEdges = m ∧
-      z.regs edgeBase = eb ∧ z.regs permBase = sb ∧
-      z.regs parBase = pb ∧ z.regs rnkBase = rb ∧
-      z.regs out = op ∧ z.regs ctr = s ∧
-      Modifies (Block.mk pb (2 * n + 1 + 3 * m)).footprint x_mem z.mem ∧
-      ∃ (p' : Partition n) (par' : Fin n → Fin n) (rnk' : Fin n → ℕ)
-        (repOf' : Fin n → Fin n) (acc' : List (WeightedEdge n ℕ)),
-        UFValid p' par' rnk' repOf' ∧
-        (∀ x_v : Fin n, z.mem (pb + x_v.val) = (par' x_v).val) ∧
-        (∀ x_v : Fin n, z.mem (rb + x_v.val) = rnk' x_v) ∧
-        acc'.length ≤ s + 1 ∧
+      Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem z.mem ∧
+      ∃ p' par' rnk' repOf' acc',
+        UFMem m p' par' rnk' repOf' acc' z.mem ∧
         z.regs outWords = 3 * acc'.length ∧
-        HoldsEdges (op + 1) acc' z.mem ∧
         (if !p.rel e.u e.v then
           p' = p.merge e.u e.v ∧ acc' = acc ++ [e]
         else
           p' = p ∧ acc' = acc) := by
   set ru := repOf e.u
   set rv := repOf e.v
+  have hru_lt := ru.isLt
+  have hrv_lt := rv.isLt
+  refine WP.exists_execWithin ?_
   by_cases hsame : ru.val = rv.val
-  · have hru_eq : ru = rv := Fin.ext hsame
-    have hrel_t : p.rel e.u e.v = true := by rw [huf.rel_eq]; simp [ru, rv, hru_eq]
-    refine WP.exists_execWithin ?_
-    wram_exec [emitAndUnionCode, hyru, hyrv, hsame]
-    refine ⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hy3],
-      by wram_simp [hyn], by wram_simp [hym], by wram_simp [hyeb], by wram_simp [hysb],
-      by wram_simp [hypb], by wram_simp [hyrb], by wram_simp [hyop], by wram_simp [hys],
-      hmod, p, par, rnk, repOf, acc, huf, hpar_mem, hrnk_mem, by omega,
-      by wram_simp [hyow], hacc_mem, by simp [hrel_t]⟩
+  · have hrel_t : p.rel e.u e.v = true := by
+      rw [hufm.uf.rel_eq]
+      simp [ru, rv, Fin.ext hsame]
+    wram_exec * [emitAndUnionCode, hsame]
+    exact ⟨hmod, p, par, rnk, repOf, acc, hufm, by wram_simp *, by simp [hrel_t]⟩
   · have hneq : ru ≠ rv := fun h => hsame (congrArg Fin.val h)
-    have hrel_f : p.rel e.u e.v = false := by rw [huf.rel_eq]; simp [ru, rv, hneq]
-    have hread_ru : y.mem (rb + ru.val) = rnk ru := hrnk_mem ru
-    have hread_rv : y.mem (rb + rv.val) = rnk rv := hrnk_mem rv
-    have hrnk_ru_le := ufValid_rnk_le_log huf ru
-    have hrnk_rv_le := ufValid_rnk_le_log huf rv
+    have hrel_f : p.rel e.u e.v = false := by
+      rw [hufm.uf.rel_eq]
+      simp [ru, rv, hneq]
+    have hread_ru : y.mem (3 + 6 * m + n + ru.val) = rnk ru := hufm.rnk_mem ru
+    have hread_rv : y.mem (3 + 6 * m + n + rv.val) = rnk rv := hufm.rnk_mem rv
     have hfit_rnk1 : Fits w (rnk ru + 1) := hfit.of_le (by
-      have hlog : Nat.log 2 n ≤ n := Nat.log_le_self 2 n
-      have := ru.isLt; omega)
-    have hacc_snoc (m_after : ℕ → ℕ)
-        (hm_eq : ∀ a, op + 1 ≤ a → a < op + 1 + 3 * (acc.length + 1) →
-          m_after a =
-            Function.update (Function.update (Function.update y.mem
-              (op + 1 + 3 * acc.length) e.u.val)
-              (op + 1 + 3 * acc.length + 1) e.v.val)
-              (op + 1 + 3 * acc.length + 2) e.weight a) :
-        HoldsEdges (op + 1) (acc ++ [e]) m_after := fun j hj => by
-      simp only [List.length_append, List.length_singleton] at hj
-      rw [hm_eq _ (by omega) (by omega), hm_eq _ (by omega) (by omega),
-        hm_eq _ (by omega) (by omega)]
-      by_cases hjeq : j = acc.length
-      · subst hjeq
-        simp only [le_rfl, List.getElem_append_right, Nat.sub_self, List.getElem_singleton]
-        exact ⟨by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_self],
-          by rw [Function.update_of_ne (by omega), Function.update_self],
-          by rw [Function.update_self]⟩
-      · have hj_lt : j < acc.length := by omega
-        obtain ⟨au, av, aw⟩ := hacc_mem j hj_lt
-        simp only [List.getElem_append_left hj_lt]
-        exact ⟨by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]; exact au,
-          by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]; exact av,
-          by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]; exact aw⟩
-    have hlink (a b : Fin n) (M : ℕ → ℕ) (hM : M = Function.update (Function.update
-        (Function.update (Function.update y.mem (op + 1 + 3 * acc.length) e.u.val)
-          (op + 1 + 3 * acc.length + 1) e.v.val) (op + 1 + 3 * acc.length + 2) e.weight)
-        (pb + a.val) b.val) :
-        Modifies (Block.mk pb (2 * n + 1 + 3 * m)).footprint x_mem M ∧
-          (∀ z : Fin n, M (pb + z.val) = (Function.update par a b z).val) ∧
-          (∀ z : Fin n, M (rb + z.val) = rnk z) ∧
-          HoldsEdges (op + 1) (acc ++ [e]) M := by
-      subst hM
+      have := ufValid_rnk_le_log hufm.uf ru
+      have := Nat.log_le_self 2 n
+      omega)
+    let M_emit : ℕ → ℕ :=
+      Function.update (Function.update (Function.update y.mem
+        (3 + 6 * m + 2 * n + 1 + 3 * acc.length) e.u.val)
+        (3 + 6 * m + 2 * n + 1 + 3 * acc.length + 1) e.v.val)
+        (3 + 6 * m + 2 * n + 1 + 3 * acc.length + 1 + 1) e.weight
+    have hacc_emit : HoldsEdges (3 + 6 * m + 2 * n + 1) (acc ++ [e]) M_emit :=
+      holdsEdges_append_singleton
+        (holdsEdges_frame hufm.acc_mem fun a _ _ => by mem_frame)
+        (by mem_frame) (by mem_frame) (by mem_frame)
+    have hlink (a b : Fin n) :
+        let M := Function.update M_emit (3 + 6 * m + a.val) b.val
+        Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem M ∧
+        (∀ z : Fin n, M (3 + 6 * m + z.val) = (Function.update par a b z).val) ∧
+        (∀ z : Fin n, M (3 + 6 * m + n + z.val) = rnk z) ∧
+        HoldsEdges (3 + 6 * m + 2 * n + 1) (acc ++ [e]) M := by
       have := a.isLt
-      refine ⟨?_, fun z => ?_, fun z => ?_, hacc_snoc _ fun c hc1 hc2 => ?_⟩
-      · have hown {m₀ : ℕ → ℕ} {c : ℕ} (hc : pb ≤ c ∧ c < pb + (2 * n + 1 + 3 * m)) (v : ℕ) :=
-          Modifies.write_of_owns (m := m₀) (base := pb) (n := 2 * n + 1 + 3 * m) (a := c) hc v
-        simpa only [Finset.union_self] using
-          (((hmod.trans (hown ⟨by omega, by omega⟩ e.u.val)).trans
-            (hown ⟨by omega, by omega⟩ e.v.val)).trans
-            (hown ⟨by omega, by omega⟩ e.weight)).trans
-            (hown ⟨by omega, by omega⟩ b.val)
+      refine ⟨by mem_frame, fun z => ?_, fun z => by mem_frame [hufm.rnk_mem z],
+        holdsEdges_frame hacc_emit fun c _ _ => Function.update_of_ne (by omega) _ _⟩
+      have := z.isLt
+      by_cases hza : z = a
+      · subst hza
+        simp
+      · have hne : z.val ≠ a.val := fun h => hza (Fin.ext h)
+        rw [Function.update_of_ne hza]
+        mem_frame [hufm.par_mem z]
+    have hclose (a b : Fin n) (repOf' : Fin n → Fin n) (z : Data 26)
+        (hmem : z.mem = Function.update M_emit (3 + 6 * m + a.val) b.val)
+        (how : z.regs outWords = 3 * acc.length + 3)
+        (huf' : UFValid (p.merge e.u e.v) (Function.update par a b) rnk repOf') :
+        Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem z.mem ∧
+        ∃ p' par' rnk' repOf' acc',
+          UFMem m p' par' rnk' repOf' acc' z.mem ∧ z.regs outWords = 3 * acc'.length ∧
+          (if !p.rel e.u e.v then p' = p.merge e.u e.v ∧ acc' = acc ++ [e]
+           else p' = p ∧ acc' = acc) := by
+      obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink a b
+      refine ⟨hmem ▸ hL1, p.merge e.u e.v, Function.update par a b, rnk, repOf', acc ++ [e],
+        hmem ▸ ⟨huf', hL2, hL3, hL4⟩, by simp [how]; omega, by simp [hrel_f]⟩
+    wram_exec * [emitAndUnionCode, hsame, hread_ru, hread_rv, hfit_rnk1]
+    · exact hclose ru rv _ _ (by wram_simp [M_emit, Data.write_mem]) (by wram_simp *)
+        (ufValid_link_lt hufm.uf hneq hc)
+    · obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink rv ru
+      refine ⟨by mem_frame,
+        p.merge e.u e.v, Function.update par rv ru, Function.update rnk ru (rnk ru + 1),
+        (fun z => if repOf z = rv then ru else repOf z), acc ++ [e],
+        ⟨ufValid_link_eq hufm.uf hneq hc, fun z => ?_, fun z => ?_, ?_⟩, ?_, by simp [hrel_f]⟩
       · have := z.isLt
-        by_cases hza : z = a
-        · subst hza; simp
-        · have hne : z.val ≠ a.val := fun h => hza (Fin.ext h)
-          rw [Function.update_of_ne (by omega), Function.update_of_ne hza,
-            Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]
-          exact hpar_mem z
-      · have := z.isLt
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact hrnk_mem z
-      · rw [Function.update_of_ne (by omega)]
-    refine WP.exists_execWithin ?_
-    unfold emitAndUnionCode
-    by_cases hr_lt : rnk ru < rnk rv
-    · wram_exec [hyo, hy3, hypb, hyrb, hyop, hyow, hyu, hyv, hyw, hyru, hyrv,
-        hsame, hread_ru, hread_rv, hr_lt]
-      obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink ru rv _ rfl
-      refine ⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hy3],
-        by wram_simp [hyn], by wram_simp [hym], by wram_simp [hyeb], by wram_simp [hysb],
-        by wram_simp [hypb], by wram_simp [hyrb], by wram_simp [hyop], by wram_simp [hys],
-        ?_, p.merge e.u e.v, Function.update par ru rv, rnk,
-        (fun z => if repOf z = ru then rv else repOf z), acc ++ [e],
-        ufValid_link_lt huf hneq hr_lt, ?_, ?_,
-        by simp only [List.length_append, List.length_singleton]; omega,
-        by wram_simp [hyow]; simp only [List.length_append, List.length_singleton]; omega,
-        ?_, by simp [hrel_f]⟩
-      all_goals (wram_simp [Data.write_mem]; assumption)
-    · by_cases hr_eq : rnk ru = rnk rv
-      · wram_exec [hyo, hy3, hypb, hyrb, hyop, hyow, hyu, hyv, hyw, hyru, hyrv,
-          hsame, hread_ru, hread_rv, hr_lt, hr_eq, hfit_rnk1]
-        obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink rv ru _ rfl
-        have := ru.isLt
-        refine ⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hy3],
-          by wram_simp [hyn], by wram_simp [hym], by wram_simp [hyeb], by wram_simp [hysb],
-          by wram_simp [hypb], by wram_simp [hyrb], by wram_simp [hyop], by wram_simp [hys],
-          ?_, p.merge e.u e.v, Function.update par rv ru,
-          Function.update rnk ru (rnk ru + 1),
-          (fun z => if repOf z = rv then ru else repOf z), acc ++ [e],
-          ufValid_link_eq huf hneq hr_eq, ?_, ?_,
-          by simp only [List.length_append, List.length_singleton]; omega,
-          by wram_simp [hyow]; simp only [List.length_append, List.length_singleton]; omega,
-          ?_, by simp [hrel_f]⟩
-        · wram_simp [Data.write_mem]
-          simpa only [Finset.union_self] using
-            hL1.trans
-              (Modifies.write_of_owns (base := pb) (n := 2 * n + 1 + 3 * m) ⟨by omega, by omega⟩ _)
-        · intro x_v
-          wram_simp [Data.write_mem]
-          have := x_v.isLt
-          rw [Function.update_of_ne (by omega)]
-          exact hL2 x_v
-        · intro x_v
-          wram_simp [Data.write_mem]
-          by_cases hxv : x_v = ru
-          · subst hxv; simp [hr_eq]
-          · have hne_val : x_v.val ≠ ru.val := fun h => hxv (Fin.ext h)
-            rw [Function.update_of_ne (by omega), Function.update_of_ne hxv]
-            exact hL3 x_v
-        · wram_simp [Data.write_mem]
-          exact holdsEdges_frame hL4 fun c hc1 hc2 => Function.update_of_ne (by omega) _ _
-      · have hr_gt : rnk rv < rnk ru := by omega
-        have huf' : UFValid (p.merge e.u e.v)
-            (Function.update par rv ru) rnk
-            (fun z => if repOf z = rv then ru else repOf z) := by
-          rw [Partition.merge_comm p e.u e.v]
-          exact ufValid_link_lt huf hneq.symm hr_gt
-        wram_exec [hyo, hy3, hypb, hyrb, hyop, hyow, hyu, hyv, hyw, hyru, hyrv,
-          hsame, hread_ru, hread_rv, hr_lt, hr_eq]
-        obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink rv ru _ rfl
-        refine ⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hy3],
-          by wram_simp [hyn], by wram_simp [hym], by wram_simp [hyeb], by wram_simp [hysb],
-          by wram_simp [hypb], by wram_simp [hyrb], by wram_simp [hyop], by wram_simp [hys],
-          ?_, p.merge e.u e.v, Function.update par rv ru, rnk,
-          (fun z => if repOf z = rv then ru else repOf z), acc ++ [e],
-          huf', ?_, ?_,
-          by simp only [List.length_append, List.length_singleton]; omega,
-          by wram_simp [hyow]; simp only [List.length_append, List.length_singleton]; omega,
-          ?_, by simp [hrel_f]⟩
-        all_goals (wram_simp [Data.write_mem]; assumption)
+        wram_simp [Data.write_mem]
+        rw [Function.update_of_ne (by omega)]
+        exact hL2 z
+      · wram_simp [Data.write_mem]
+        by_cases hzu : z = ru
+        · subst hzu
+          simp [hc]
+        · have hne : z.val ≠ ru.val := fun h => hzu (Fin.ext h)
+          rw [Function.update_of_ne (by omega), Function.update_of_ne hzu]
+          exact hL3 z
+      · wram_simp [Data.write_mem]
+        exact holdsEdges_frame hL4 fun c _ _ => Function.update_of_ne (by omega) _ _
+      · wram_simp * [List.length_append, List.length_singleton]
+        omega
+    · exact hclose rv ru _ _ (by wram_simp [M_emit, Data.write_mem]) (by wram_simp *)
+        (Partition.merge_comm p e.u e.v ▸
+          ufValid_link_lt hufm.uf hneq.symm (show rnk rv < rnk ru by omega))
 
-private theorem kruskalScanBody_exec {w n eb sb pb rb op : ℕ}
+private theorem kruskalScanBody_exec {w n : ℕ}
     (es sorted : List (WeightedEdge n ℕ)) (perm : List ℕ) (x_mem : ℕ → ℕ)
-    (hperm_len : perm.length = sorted.length)
+    (hsorted_len : sorted.length = es.length)
+    (hperm_len : perm.length = es.length)
     (hperm_bound : ∀ i ∈ perm, i < es.length)
     (hsorted_eq : perm.filterMap (es[·]?) = sorted)
-    (heb_disj : eb + 3 * es.length ≤ pb) (hsb_disj : sb + sorted.length ≤ pb)
-    (hrb_eq : rb = pb + n) (hop_eq : op = pb + 2 * n)
-    (hes_mem : HoldsEdges eb es x_mem) (hperm_mem : Block.HoldsList sb perm x_mem)
-    (hfit : Fits w (op + 1 + 3 * sorted.length))
-    (y : Data 26)
-    (hy : ScanInv sorted eb sb pb rb op x_mem (y.regs ctr) y)
-    (hlt : y.regs ctr < sorted.length) :
-    ∃ z : Data 26, ExecWithin w kruskalScanBody y z (16 * Nat.log 2 n + 51) ∧
-      ScanInv sorted eb sb pb rb op x_mem (y.regs ctr + 1) z ∧
-      z.regs ctr = y.regs ctr + 1 := by
-  obtain ⟨s, hs_def⟩ : ∃ sv, y.regs ctr = sv := ⟨_, rfl⟩
-  rw [hs_def] at hy hlt ⊢
-  obtain ⟨hyz, hyo, hy3, hyn, hym, hyeb, hysb, hypb, hyrb, hyop, hmodS,
-    p, par, rnk, repOf, acc, huf, hpar_mem, hrnk_mem, hacc_le, hyow, hacc_mem, hscan_eq⟩ := hy
+    (hes_mem : HoldsEdges 3 es x_mem)
+    (hperm_mem : Block.HoldsList (3 + 4 * es.length) perm x_mem)
+    (hfit : Fits w (9 * es.length + 2 * n + 4))
+    (y : Data 26) (s : ℕ) (hs : y.regs ctr = s) (hlt : s < es.length)
+    (hregs : KruskalRegs n es.length y)
+    (hy : ScanInv sorted es.length x_mem s y) :
+    WP w kruskalScanBody y fun z t =>
+      t ≤ 16 * Nat.log 2 n + 51 ∧ z.regs ctr = s + 1 ∧
+        ScanInv sorted es.length x_mem (s + 1) z := by
+  obtain ⟨hmodS, p, par, rnk, repOf, acc, hufm, hyow, hacc_le, hscan_eq⟩ := hy
   have hs_p : s < perm.length := by omega
   have hi_lt : perm[s] < es.length := hperm_bound _ (List.getElem_mem hs_p)
-  have he_eq : sorted[s] = es[perm[s]] := by
+  have he_eq : sorted[s]'(by omega) = es[perm[s]] := by
     have h := getElem?_filterMap_getElem? es hperm_bound hs_p
-    rw [hsorted_eq, List.getElem?_eq_getElem hlt] at h
+    rw [hsorted_eq, List.getElem?_eq_getElem (by omega)] at h
     exact Option.some.inj h
-  have hread_i : y.mem (sb + s) = perm[s] :=
+  set e := sorted[s]'(by omega)
+  have hread_i : y.mem (3 + 4 * es.length + s) = perm[s] :=
     (Modifies.block_iff.mp hmodS _ (by dsimp only; omega)).trans (hperm_mem.get s hs_p)
   obtain ⟨heu, hev, hew⟩ := holdsEdges_frame hes_mem
-    (fun a ha1 ha2 => Modifies.block_iff.mp hmodS a (by dsimp only; omega)) _ hi_lt
-  obtain ⟨e, he_def⟩ : ∃ e, sorted[s] = e := ⟨_, rfl⟩
-  rw [← he_eq, he_def] at heu hev hew
-  have hload : ∃ y1 : Data 26, ExecWithin w loadScanEdge y y1 10 ∧
-      y1.mem = y.mem ∧
-      (∀ r : Fin 26, r ≠ tmp1 → r ≠ tmp2 → r ≠ addr → r ≠ uReg → r ≠ vReg → r ≠ wtReg →
-        y1.regs r = y.regs r) ∧
-      y1.regs uReg = e.u.val ∧ y1.regs vReg = e.v.val ∧ y1.regs wtReg = e.weight := by
-    have hmul3 : perm[s] + perm[s] + perm[s] = 3 * perm[s] := by omega
-    have he0 : y.mem (eb + (perm[s] + perm[s] + perm[s])) = e.u.val := by rwa [hmul3]
-    have he1 : y.mem (eb + (perm[s] + perm[s] + perm[s]) + 1) = e.v.val := by rwa [hmul3]
-    have he2 : y.mem (eb + (perm[s] + perm[s] + perm[s]) + 1 + 1) = e.weight := by
-      rwa [hmul3, Nat.add_assoc]
-    refine WP.exists_execWithin ?_
-    wram_exec [loadScanEdge, hyo, hysb, hyeb, hs_def, hread_i, he0, he1, he2]
-    refine ⟨rfl, fun r h1 h2 h3 h4 h5 h6 => ?_, by wram_simp, by wram_simp, by wram_simp⟩
-    simp only [Data.set_regs, Function.update_of_ne h1, Function.update_of_ne h2,
-      Function.update_of_ne h3, Function.update_of_ne h4, Function.update_of_ne h5,
-      Function.update_of_ne h6]
-  obtain ⟨y1, hex_load, hmem1, hfr1, hy1_u, hy1_v, hy1_w⟩ := hload
-  have hfr1' (r : Fin 26)
-      (hr : r ∉ ({tmp1, tmp2, addr, uReg, vReg, wtReg} : Finset (Fin 26))) :
-      y1.regs r = y.regs r := by
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hr
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hr
-    exact hfr1 r h1 h2 h3 h4 h5 h6
-  obtain ⟨y2, hex_fu, hmem2, hfr2, hy2_ru⟩ :=
-    findRoot_exec huf uReg ruReg (by decide) (by decide) (by decide) (by decide) (by decide)
-      e.u y1 ((hfr1' zero (by decide)).trans hyz) ((hfr1' parBase (by decide)).trans hypb)
-      hy1_u (fun z => (congrFun hmem1 _).trans (hpar_mem z)) (hfit.of_le (by omega))
-  obtain ⟨y3, hex_fv, hmem3, hfr3, hy3_rv⟩ :=
-    findRoot_exec huf vReg rvReg (by decide) (by decide) (by decide) (by decide) (by decide)
-      e.v y2
-      ((hfr2 zero (by decide) (by decide) (by decide) (by decide)).trans
-        ((hfr1' zero (by decide)).trans hyz))
-      ((hfr2 parBase (by decide) (by decide) (by decide) (by decide)).trans
-        ((hfr1' parBase (by decide)).trans hypb))
-      ((hfr2 vReg (by decide) (by decide) (by decide) (by decide)).trans hy1_v)
-      (fun z => (congrFun (hmem2.trans hmem1) _).trans (hpar_mem z)) (hfit.of_le (by omega))
-  have hmem3_eq : y3.mem = y.mem := hmem3.trans (hmem2.trans hmem1)
-  have hfr3' (r : Fin 26)
-      (hr : r ∉ ({tmp1, tmp2, addr, uReg, vReg, wtReg, ruReg, rvReg, flag} :
-        Finset (Fin 26))) :
-      y3.regs r = y.regs r := by
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hr
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hr
-    exact (hfr3 r h8 h3 h1 h9).trans ((hfr2 r h7 h3 h1 h9).trans (hfr1 r h1 h2 h3 h4 h5 h6))
-  obtain ⟨y4, hex_eu, hy4z, hy4o, hy43, hy4n, hy4m, hy4eb, hy4sb, hy4pb, hy4rb,
-    hy4op, hy4s, hmod4, p', par', rnk', repOf', acc', huf', hpar4, hrnk4, hacc4_le,
-    hy4ow, hacc4_mem, hbranch⟩ :=
-    emitAndUnion_exec huf e acc x_mem y3 hlt hacc_le hrb_eq hop_eq hfit
-      ((hfr3' zero (by decide)).trans hyz) ((hfr3' one (by decide)).trans hyo)
-      ((hfr3' three (by decide)).trans hy3) ((hfr3' nVerts (by decide)).trans hyn)
-      ((hfr3' mEdges (by decide)).trans hym) ((hfr3' edgeBase (by decide)).trans hyeb)
-      ((hfr3' permBase (by decide)).trans hysb) ((hfr3' parBase (by decide)).trans hypb)
-      ((hfr3' rnkBase (by decide)).trans hyrb) ((hfr3' out (by decide)).trans hyop)
-      ((hfr3' ctr (by decide)).trans hs_def) ((hfr3' outWords (by decide)).trans hyow)
-      ((hfr3 uReg (by decide) (by decide) (by decide) (by decide)).trans
-        ((hfr2 uReg (by decide) (by decide) (by decide) (by decide)).trans hy1_u))
-      ((hfr3 vReg (by decide) (by decide) (by decide) (by decide)).trans
-        ((hfr2 vReg (by decide) (by decide) (by decide) (by decide)).trans hy1_v))
-      ((hfr3 wtReg (by decide) (by decide) (by decide) (by decide)).trans
-        ((hfr2 wtReg (by decide) (by decide) (by decide) (by decide)).trans hy1_w))
-      ((hfr3 ruReg (by decide) (by decide) (by decide) (by decide)).trans hy2_ru)
-      hy3_rv
-      (hmem3_eq ▸ hmodS)
-      (fun z => (congrFun hmem3_eq _).trans (hpar_mem z))
-      (fun z => (congrFun hmem3_eq _).trans (hrnk_mem z))
-      (hmem3_eq ▸ hacc_mem)
-  obtain ⟨y5, hex_inc, hy5⟩ : ∃ y5 : Data 26,
-      ExecWithin w (ram[ ctr ← ctr + one ]) y4 y5 1 ∧ y5 = y4.set ctr (s + 1) := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hy4s, hy4o]
-    rfl
-  subst hy5
-  have hex_body : ExecWithin w kruskalScanBody y (y4.set ctr (s + 1))
-      (16 * Nat.log 2 n + 51) := by
-    unfold kruskalScanBody
-    exact (hex_load.seq (hex_fu.seq (hex_fv.seq (hex_eu.seq hex_inc)))).mono (by omega)
-  refine ⟨y4.set ctr (s + 1), hex_body,
-    ⟨by wram_simp [hy4z], by wram_simp [hy4o], by wram_simp [hy43],
-      by wram_simp [hy4n], by wram_simp [hy4m], by wram_simp [hy4eb], by wram_simp [hy4sb],
-      by wram_simp [hy4pb], by wram_simp [hy4rb], by wram_simp [hy4op],
-      hmod4, p', par', rnk', repOf', acc', huf', hpar4, hrnk4, hacc4_le,
-      by wram_simp [hy4ow], hacc4_mem, ?_⟩,
-    by wram_simp⟩
-  rw [List.drop_eq_getElem_cons hlt, he_def, kruskalScan_cons] at hscan_eq
-  by_cases hrel : p.rel e.u e.v = true
-  · simp only [hrel, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hbranch hscan_eq
-    rw [hbranch.1, hbranch.2]; exact hscan_eq
-  · have hrel_f : p.rel e.u e.v = false := Bool.eq_false_iff.mpr hrel
-    simp only [hrel_f, Bool.not_false, ↓reduceIte] at hbranch hscan_eq
-    rw [hbranch.1, hbranch.2, List.append_assoc, List.singleton_append]; exact hscan_eq
+    (fun a _ _ => Modifies.block_iff.mp hmodS a (by dsimp only; omega)) _ hi_lt
+  rw [← he_eq] at heu hev hew
+  have he0 : y.mem (3 + (perm[s] + perm[s] + perm[s])) = e.u.val := by
+    rwa [show perm[s] + perm[s] + perm[s] = 3 * perm[s] by omega]
+  have he1 : y.mem (3 + (perm[s] + perm[s] + perm[s]) + 1) = e.v.val := by
+    rwa [show perm[s] + perm[s] + perm[s] = 3 * perm[s] by omega]
+  have he2 : y.mem (3 + (perm[s] + perm[s] + perm[s]) + 1 + 1) = e.weight := by
+    rwa [show 3 + (perm[s] + perm[s] + perm[s]) + 1 + 1 = 3 + 3 * perm[s] + 2 by omega]
+  wram_exec * [kruskalScanBody, loadScanEdge, hs, hread_i, he0, he1, he2]
+  wram_call (findRoot_exec hufm.uf uReg ruReg (by decide) e.u _ (by regs_frame) (by regs_frame)
+    (by wram_simp) hufm.par_mem (by fits)) framed with v₁ m₁ ⟨hm₁, hru⟩
+  refine WP.seq ?_
+  wram_call (findRoot_exec hufm.uf vReg rvReg (by decide) e.v _ (by regs_frame) (by regs_frame)
+    (by wram_simp) (by simpa [Data.havoc_mem, hm₁] using hufm.par_mem) (by fits)) framed
+    with v₂ m₂ ⟨hm₂, hrv⟩
+  have hm₂_eq : m₂ = y.mem := hm₂.trans hm₁
+  refine WP.seq ?_
+  wram_call (emitAndUnion_exec (repOf := repOf) e acc x_mem _ hlt hacc_le hfit (by regs_frame)
+    (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp [hru])
+    (by wram_simp [hrv]) ..) framed [hm₂_eq, hmodS, hufm]
+    with v₃ m₃ ⟨hmod₃, p', par', rnk', repOf', acc', hufm', how', hbranch⟩
+  wram_exec * [hs]
+  refine ⟨by wram_simp, ?_, p', par', rnk', repOf', acc',
+    by simpa [Data.set_mem, Data.havoc_mem] using hufm', by wram_simp [how'], ?_, ?_⟩
+  · simpa [Data.set_mem, Data.havoc_mem] using hmod₃
+  · split_ifs at hbranch <;> simp [hbranch.2] <;> omega
+  · rw [List.drop_eq_getElem_cons (by omega : s < sorted.length), kruskalScan_cons] at hscan_eq
+    split_ifs at hbranch hscan_eq
+    · rw [hbranch.1, hbranch.2, List.append_assoc, List.singleton_append]
+      exact hscan_eq
+    · rw [hbranch.1, hbranch.2]
+      exact hscan_eq
 
-private theorem kruskalScan_exec {w n eb sb pb rb op : ℕ}
+private theorem kruskalScan_exec {w n : ℕ}
     (es sorted : List (WeightedEdge n ℕ)) (perm : List ℕ) (yU : Data 26)
-    (hperm_len : perm.length = sorted.length)
+    (hsorted_len : sorted.length = es.length)
+    (hperm_len : perm.length = es.length)
     (hperm_bound : ∀ i ∈ perm, i < es.length)
     (hsorted_eq : perm.filterMap (es[·]?) = sorted)
-    (heb_disj : eb + 3 * es.length ≤ pb) (hsb_disj : sb + sorted.length ≤ pb)
-    (hrb_eq : rb = pb + n) (hop_eq : op = pb + 2 * n)
-    (hfit : Fits w (op + 1 + 3 * sorted.length))
-    (hyUz : yU.regs zero = 0) (hyUo : yU.regs one = 1) (hyU3 : yU.regs three = 3)
-    (hyUn : yU.regs nVerts = n) (hyUm : yU.regs mEdges = sorted.length)
-    (hyUeb : yU.regs edgeBase = eb) (hyUsb : yU.regs permBase = sb)
-    (hyUpb : yU.regs parBase = pb) (hyUrb : yU.regs rnkBase = rb)
-    (hyUop : yU.regs out = op)
-    (hes_mem : HoldsEdges eb es yU.mem) (hperm_mem : Block.HoldsList sb perm yU.mem)
-    (hpar_init : ∀ i : ℕ, i < n → yU.mem (pb + i) = i)
-    (hrnk_init : ∀ i : ℕ, i < n → yU.mem (rb + i) = 0) :
+    (hfit : Fits w (9 * es.length + 2 * n + 4))
+    (hregs : KruskalRegs n es.length yU)
+    (hes_mem : HoldsEdges 3 es yU.mem)
+    (hperm_mem : Block.HoldsList (3 + 4 * es.length) perm yU.mem)
+    (hpar_init : ∀ i : ℕ, i < n → yU.mem (3 + 6 * es.length + i) = i)
+    (hrnk_init : ∀ i : ℕ, i < n → yU.mem (3 + 6 * es.length + n + i) = 0) :
     ∃ yF : Data 26,
       ExecWithin w kruskalScanCode yU yF
-        (16 * sorted.length * Nat.log 2 n + 53 * sorted.length + 5) ∧
-      Modifies (Block.mk pb (2 * n + 1 + 3 * sorted.length)).footprint yU.mem yF.mem ∧
-      yF.regs out = op ∧
+        (16 * es.length * Nat.log 2 n + 53 * es.length + 5) ∧
+      Modifies (Block.mk (3 + 6 * es.length) (2 * n + 1 + 3 * es.length)).footprint yU.mem yF.mem ∧
       outputList yF.mem (yF.regs out) =
         encodeEdges (kruskalScan (Partition.discrete n) sorted) := by
   refine WP.exists_execWithin ?_
-  wram_exec [kruskalScanCode]
-  refine WP.of_spec
-    (ExecWithin.loop_count (index := ctr) (limit := mEdges) (N := sorted.length)
-      (T := 16 * Nat.log 2 n + 51)
-      (ScanInv sorted eb sb pb rb op yU.mem)
-      (fun _ hq => hq.mEdges_eq)
-      (kruskalScanBody_exec es sorted perm yU.mem hperm_len hperm_bound hsorted_eq heb_disj
-        hsb_disj hrb_eq hop_eq hes_mem hperm_mem hfit)
-      (by wram_simp; omega) ?_) ?_
-  · refine ⟨by wram_simp [hyUz], by wram_simp [hyUo], by wram_simp [hyU3],
-      by wram_simp [hyUn], by wram_simp [hyUm], by wram_simp [hyUeb], by wram_simp [hyUsb],
-      by wram_simp [hyUpb], by wram_simp [hyUrb], by wram_simp [hyUop], Modifies.refl _ _,
-      Partition.discrete n, id, (fun _ => 0), id, [], ufValid_discrete n,
-      fun z => by wram_simp; exact hpar_init z.val z.isLt,
-      fun z => by wram_simp; exact hrnk_init z.val z.isLt,
-      Nat.zero_le _, by wram_simp; simp,
-      fun i hi => absurd hi (Nat.not_lt_zero i), by wram_simp; simp⟩
-  · rintro yS ⟨hPS, _⟩
-    obtain ⟨_, _, _, _, _, _, _, _, _, hySop, hmodS,
-      p, par, rnk, repOf, acc, _, _, _, _, hySow, hacc_mem, hscan_end⟩ := hPS
-    rw [List.drop_length, kruskalScan_nil, List.append_nil] at hscan_end
-    wram_exec [hySop, hySow]
-    refine ⟨?_, ?_, by wram_simp [hySop], ?_⟩
+  wram_exec * [kruskalScanCode]
+  refine WP.loop_count (N := es.length) (T := 16 * Nat.log 2 n + 51)
+    (ScanInv sorted es.length yU.mem) (by decide) (by regs_frame)
+    (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  · refine ⟨Modifies.refl _ _, Partition.discrete n, id, (fun _ => 0), id, [],
+      ⟨ufValid_discrete n, fun z => hpar_init z.val z.isLt, fun z => hrnk_init z.val z.isLt,
+        fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
+      by wram_simp [List.length_nil], Nat.zero_le _, by wram_simp [List.drop_zero, List.nil_append]⟩
+  · intro s hs v m hidx hy
+    exact kruskalScanBody_exec es sorted perm yU.mem hsorted_len hperm_len hperm_bound
+      hsorted_eq hes_mem hperm_mem hfit _ s hidx hs (by regs_frame) hy
+  · intro v m hctr ⟨hmodS, p, par, rnk, repOf, acc, hufm, how, hacc_le, hscan_end⟩
+    wram_simp [Data.havoc_mem] at hmodS hufm
+    rw [← hsorted_len, List.drop_length, kruskalScan_nil, List.append_nil] at hscan_end
+    wram_exec * [how]
+    refine ⟨?_, by mem_frame, ?_⟩
     · wram_simp
-      have hmul : sorted.length * (16 * Nat.log 2 n + 51 + 2) =
-          16 * sorted.length * Nat.log 2 n + 53 * sorted.length := by ring
+      have hmul : es.length * (16 * Nat.log 2 n + 51 + 2) =
+          16 * es.length * Nat.log 2 n + 53 * es.length := by ring
       omega
-    · wram_simp [Data.write_mem]
-      simpa only [Finset.union_self] using
-        hmodS.trans
-          (Modifies.write_of_owns (base := pb) (n := 2 * n + 1 + 3 * sorted.length)
-            ⟨by omega, by omega⟩ _)
-    · wram_simp [Data.write_mem, hySop]
+    · wram_simp * [Data.write_mem, Data.havoc_mem]
       rw [outputList_eq_iff, ← hscan_end, length_encodeEdges]
-      refine ⟨Function.update_self _ _ _, ?_⟩
-      exact (holdsList_of_holdsEdges hacc_mem).frame fun a ha1 ha2 => by
-        rw [Function.update_of_ne (by omega)]
+      exact ⟨Function.update_self _ _ _,
+        (holdsList_of_holdsEdges hufm.acc_mem).frame
+          fun a _ _ => Function.update_of_ne (by omega) _ _⟩
 
 /-! ## End-to-End `kruskalProgram_spec` and `SimpleGraph` Specialization -/
 
@@ -1296,49 +1007,40 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
       Block.HoldsList 1 (encode es) yF.mem ∧
       yF.regs Reg.out = 3 + 6 * es.length + 2 * n ∧
       outputList yF.mem (yF.regs Reg.out) = encodeEdges (kruskalEdges es) := by
-  obtain ⟨x₁, yK, yS, perm, hex_s, hex_k, hex_sort, hySz, hySo, hyS3, hySn, hySm, hySeb, hySsb,
-    hySpb, hySrb, hySop, hmodS, hperm_mem, hperm_len, hperm_bound, hsorted_eq⟩ :=
-    prepare_exec es hfit
   have hinit : Block.HoldsList 1 (encode es) (Data.init (encode es) : Data 26).mem :=
     (outputList_eq_iff.mp (outputList_init (encode es))).2
+  refine WP.exists_execWithin ?_
+  unfold kruskalCode
+  refine WP.seq ?_
+  wram_call (kruskalSetup_exec es hfit) framed with v₁ m₁ ⟨hm₁, hregs₁⟩
+  have hes₁ : HoldsEdges 3 es m₁ := hm₁ ▸ holdsEdges_init es
+  refine WP.seq ?_
+  wram_call (keys_exec es _ hregs₁ ..) framed [hes₁] with vK mK ⟨hmodK, hkeys⟩
+  refine WP.seq ?_
+  wram_call (MergeSort.mergeSortPerm_exec (kb := 3 + 3 * es.length) (pb := 3 + 4 * es.length)
+      (bb := 3 + 5 * es.length) (es.map WeightedEdge.weight)) renamed sortMap_injective
+      [List.length_map] with yS ⟨⟨perm, hmodS, hperm_mem, hperm_range, hperm_stable, _,
+        hySm, hySkb, hySpb, hySbb⟩, hout_sort⟩
+  case hn =>
+    rw [List.length_map]
+    regs_frame
+  simp only [List.length_map] at hmodS hperm_range hySm
+  have hregsS : KruskalRegs n es.length yS := by regs_frame
+  refine WP.seq ?_
+  wram_call (ufInit_exec yS hregsS ..) framed with vU mU ⟨hmodU, hpar_init, hrnk_init⟩
+  have hperm_len : perm.length = es.length := by simpa using hperm_range.length_eq
+  have hperm_bound : ∀ i ∈ perm, i < es.length := fun i hi =>
+    List.mem_range.mp (hperm_range.subset hi)
+  have hsorted_eq : perm.filterMap (es[·]?) = sortEdges es :=
+    MergeSort.filterMap_getElem?_eq_mergeSort es WeightedEdge.weight hperm_range hperm_stable
+  wram_call (kruskalScan_exec es (sortEdges es) perm _ (sortEdges_length es) hperm_len
+      hperm_bound hsorted_eq hfit (by regs_frame)
+      (holdsEdges_frame hes₁ fun a _ _ => by mem_frame)
+      (hperm_mem.frame fun a _ _ => by mem_frame) ..) framed [hpar_init, hrnk_init]
+    with vF mF ⟨hmodF, houtF⟩
+  refine ⟨by simp only [List.length_map]; omega, ?_, by regs_frame, houtF⟩
   have hlen := length_encode es
-  have hyS_in : Block.HoldsList 1 (encode es) yS.mem :=
-    hinit.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodS a (by dsimp only; omega)
-  have hyS_es : HoldsEdges 3 es yS.mem :=
-    holdsEdges_frame (holdsEdges_init es) fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmodS a (by dsimp only; omega)
-  obtain ⟨yU, hex_uf, hfrU, hmodU, hpar_init, hrnk_init⟩ :=
-    ufInit_exec yS hySz hySo hySn hySpb hySrb rfl (hfit.of_le (by omega))
-  have hframeU (a : ℕ) (ha : a < 3 + 6 * es.length) : yU.mem a = yS.mem a :=
-    Modifies.block_iff.mp hmodU a (by dsimp only; omega)
-  obtain ⟨yF, hex_scan, hmodF, hyFop, houtF⟩ :=
-    kruskalScan_exec (eb := 3) (sb := 3 + 4 * es.length) (pb := 3 + 6 * es.length)
-      (rb := 3 + 6 * es.length + n) (op := 3 + 6 * es.length + 2 * n)
-      es (sortEdges es) perm yU (by rw [hperm_len, sortEdges_length]) hperm_bound hsorted_eq
-      (by omega) (by rw [sortEdges_length]; omega) rfl (by omega)
-      (hfit.of_le (by rw [sortEdges_length]; omega))
-      ((hfrU zero (by decide) (by decide)).trans hySz)
-      ((hfrU one (by decide) (by decide)).trans hySo)
-      ((hfrU three (by decide) (by decide)).trans hyS3)
-      ((hfrU nVerts (by decide) (by decide)).trans hySn)
-      (by rw [sortEdges_length]; exact (hfrU mEdges (by decide) (by decide)).trans hySm)
-      ((hfrU edgeBase (by decide) (by decide)).trans hySeb)
-      ((hfrU permBase (by decide) (by decide)).trans hySsb)
-      ((hfrU parBase (by decide) (by decide)).trans hySpb)
-      ((hfrU rnkBase (by decide) (by decide)).trans hySrb)
-      ((hfrU out (by decide) (by decide)).trans hySop)
-      (holdsEdges_frame hyS_es fun a ha1 ha2 => hframeU a (by omega))
-      (hperm_mem.frame fun a ha1 ha2 => hframeU a (by omega))
-      hpar_init hrnk_init
-  simp only [sortEdges_length] at hex_scan hmodF
-  have hex_all : ExecWithin w kruskalCode (Data.init (encode es)) yF
-      (52 * es.length * Nat.clog 2 es.length + 16 * es.length * Nat.log 2 n +
-        69 * es.length + 7 * n + 33) := by
-    unfold kruskalCode
-    exact (hex_s.seq (hex_k.seq (hex_sort.seq (hex_uf.seq hex_scan)))).mono (by omega)
-  refine ⟨yF, hex_all, ?_, hyFop, houtF⟩
-  exact hyS_in.frame fun a ha1 ha2 =>
-    (Modifies.block_iff.mp hmodF a (by dsimp only; omega)).trans (hframeU a (by omega))
+  exact hinit.frame fun a _ _ => by mem_frame
 
 /-- **`O(m log m + m log n + n)` Word-RAM Kruskal Minimum Spanning Forest Theorem**
 ([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`): on any weighted undirected multigraph

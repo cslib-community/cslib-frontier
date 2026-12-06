@@ -39,10 +39,10 @@ variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
 own depth table; there is no supplied runtime, depth, validity, or correctness certificate. -/
 @[fun_prop]
 theorem isPPTOn_evaluateCircuit (D : DecryptionCircuits E secretWidth ciphertextWidth)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     (hevaluate : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))

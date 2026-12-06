@@ -152,7 +152,7 @@ The finite counting program is a code argument, not a runtime result or counting
 theorem program_size (counter : Code .standard 128) :
     (program counter).size = counter.size + 50 := by
   simp only [program, setup, body, advance, candidate, trial, count, keep, nop, PrimeTrial.program,
-    PrimeTrial.body, Code.size, Code.size_rename]
+    PrimeTrial.body, Program.Code.size, Code.size_rename]
   omega
 
 /-- A counter that does not inspect word width gives a selector that does not inspect it. -/

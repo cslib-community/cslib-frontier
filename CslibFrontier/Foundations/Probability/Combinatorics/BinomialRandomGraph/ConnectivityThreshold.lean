@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.E
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Finset.Sym
+import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Topology.Algebra.Monoid
 
 /-!
@@ -142,21 +143,20 @@ section ThresholdAsymptotics
 private theorem tendsto_mul_pow_div_self_of_tendsto_mul_sub_log {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) (m : ℕ) :
     Tendsto (fun n : ℕ => ((n : ℝ) * (p n : ℝ)) ^ m / (n : ℝ)) atTop (𝓝 0) := by
-  have hbd : ∀ᶠ n : ℕ in atTop, |(n : ℝ) * (p n : ℝ) - Real.log n - c| < 1 := by
-    filter_upwards [hp.eventually (Metric.ball_mem_nhds c zero_lt_one)] with n hn
-    rwa [Real.dist_eq] at hn
-  have hlog_big : ∀ᶠ n : ℕ in atTop, |c| + 1 ≤ Real.log n :=
-    (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).eventually (eventually_ge_atTop _)
   have hlog_div : Tendsto (fun n : ℕ => Real.log n ^ m / (n : ℝ)) atTop (𝓝 0) := by
     simpa only [Function.comp_def, one_mul, add_zero] using
       (Real.tendsto_pow_log_div_mul_add_atTop 1 0 m one_ne_zero).comp tendsto_natCast_atTop_atTop
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-    (by simpa using hlog_div.const_mul (2 ^ m))
+  refine squeeze_zero'
     (Eventually.of_forall fun n => div_nonneg (pow_nonneg
-      (mul_nonneg (Nat.cast_nonneg n) (unitInterval.nonneg _)) _) (Nat.cast_nonneg n)) ?_
-  filter_upwards [hbd, hlog_big, eventually_ge_atTop 1] with n hbn hln _
+      (mul_nonneg (Nat.cast_nonneg n) (unitInterval.nonneg _)) _) (Nat.cast_nonneg n))
+    ?_ (by simpa only [mul_zero] using hlog_div.const_mul ((2 : ℝ) ^ m))
+  filter_upwards [hp.eventually (Metric.ball_mem_nhds c zero_lt_one),
+    (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).eventually_ge_atTop (|c| + 1),
+    eventually_ge_atTop 1] with n hbn hln _
+  rw [Real.dist_eq] at hbn
   have hnp0 : 0 ≤ (n : ℝ) * (p n : ℝ) := mul_nonneg (Nat.cast_nonneg n) (unitInterval.nonneg _)
   have hle_log : (n : ℝ) * (p n : ℝ) ≤ 2 * Real.log n := by
+    simp only [Function.comp_apply] at hln
     linarith [(abs_lt.mp hbn).2, le_abs_self c]
   calc ((n : ℝ) * (p n : ℝ)) ^ m / (n : ℝ)
       ≤ (2 * Real.log n) ^ m / (n : ℝ) := by gcongr
@@ -167,8 +167,7 @@ private theorem tendsto_coe_atTop_zero {p : ℕ → I} {c : ℝ}
     Tendsto (fun n : ℕ => (p n : ℝ)) atTop (𝓝 0) := by
   refine (tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 1).congr' ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  simp [hn0]
+  simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]
 
 private theorem tendsto_one_sub_atTop_one {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
@@ -179,13 +178,10 @@ private theorem tendsto_mul_exp_neg_mul {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
     Tendsto (fun n : ℕ => (n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ))))
       atTop (𝓝 (Real.exp (-c))) := by
-  have hexp : Tendsto (fun n : ℕ => Real.exp (-((n : ℝ) * (p n : ℝ) - Real.log n)))
-      atTop (𝓝 (Real.exp (-c))) := (Real.continuous_exp.comp continuous_neg).tendsto c |>.comp hp
-  refine hexp.congr' ?_
+  refine (((Real.continuous_exp.comp continuous_neg).tendsto c).comp hp).congr' ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have hn0 : (0 : ℝ) < n := by positivity
-  rw [show -((n : ℝ) * (p n : ℝ) - Real.log n) = Real.log n + (-((n : ℝ) * (p n : ℝ))) by ring,
-    Real.exp_add, Real.exp_log hn0]
+  simp only [Function.comp_apply, neg_sub]
+  rw [Real.exp_sub, Real.exp_log (by positivity), Real.exp_neg, div_eq_mul_inv]
 
 /-- When `n p(n) - log n → c`, the expected number of isolated vertices satisfies
 `n (1 - p(n)) ^ (n - 1) → exp (-c)`. -/
@@ -193,44 +189,41 @@ theorem tendsto_mul_one_sub_pow_sub_one {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
     Tendsto (fun n : ℕ => (n : ℝ) * (1 - (p n : ℝ)) ^ (n - 1))
       atTop (𝓝 (Real.exp (-c))) := by
-  have h1sub : Tendsto (fun n : ℕ => 1 - (p n : ℝ)) atTop (𝓝 1) := tendsto_one_sub_atTop_one hp
+  have h1sub := tendsto_one_sub_atTop_one hp
   have hq_ev : ∀ᶠ n : ℕ in atTop, (1 / 2 : ℝ) < 1 - (p n : ℝ) :=
     h1sub.eventually (eventually_gt_nhds (by norm_num : (1 / 2 : ℝ) < 1))
-  have hsq : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) ^ 2) atTop (𝓝 0) := by
-    refine (tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 2).congr' ?_
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    field_simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]
+  have hsq : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) ^ 2) atTop (𝓝 0) :=
+    (tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 2).congr' <|
+      (eventually_ge_atTop 1).mono fun n hn => by
+        field_simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]
   have hlog_err : Tendsto (fun n : ℕ => (n : ℝ) * Real.log (1 - (p n : ℝ)) +
       (n : ℝ) * (p n : ℝ)) atTop (𝓝 0) := by
     refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
-      (by simpa using (hsq.div h1sub one_ne_zero).neg) tendsto_const_nhds ?_ ?_
+      (by simpa only [div_one, neg_zero] using (hsq.div h1sub one_ne_zero).neg)
+      tendsto_const_nhds ?_ ?_
     · filter_upwards [hq_ev] with n hq
       have hq0 : 0 < 1 - (p n : ℝ) := by linarith
-      have hinv := Real.log_inv (1 - (p n : ℝ)) ▸ Real.log_le_sub_one_of_pos (inv_pos.mpr hq0)
-      have hsub : (1 - (p n : ℝ))⁻¹ - 1 = (p n : ℝ) / (1 - (p n : ℝ)) := by
+      have hlog := Real.one_sub_inv_le_log_of_pos hq0
+      have hsub : 1 - (1 - (p n : ℝ))⁻¹ + (p n : ℝ) = -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) := by
         field_simp [hq0.ne']; ring
-      have halg : (n : ℝ) * (-(p n : ℝ) / (1 - (p n : ℝ)) + (p n : ℝ)) =
-          -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) := by
-        field_simp [hq0.ne']; ring
-      have hmul := mul_le_mul_of_nonneg_left (show -(p n : ℝ) / (1 - (p n : ℝ)) + (p n : ℝ) ≤
-        Real.log (1 - (p n : ℝ)) + (p n : ℝ) by linarith [neg_div (1 - (p n : ℝ)) (p n : ℝ)])
-        (Nat.cast_nonneg n)
-      linarith
+      have hmul := mul_le_mul_of_nonneg_left (show -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) ≤
+        Real.log (1 - (p n : ℝ)) + (p n : ℝ) by linarith) (Nat.cast_nonneg n)
+      dsimp only [Pi.div_apply]
+      linarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
+        (n : ℝ) * -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) by ring]
     · filter_upwards [hq_ev] with n hq
-      have hlog_ub := Real.log_le_sub_one_of_pos (show 0 < 1 - (p n : ℝ) by linarith)
-      have hm := mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n)
-        (show Real.log (1 - (p n : ℝ)) + (p n : ℝ) ≤ 0 by linarith)
-      linarith
+      have hlog_ub := Real.log_le_sub_one_of_pos (by linarith : 0 < 1 - (p n : ℝ))
+      linarith [mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n)
+        (show Real.log (1 - (p n : ℝ)) + (p n : ℝ) ≤ 0 by linarith)]
   have hpow_n : Tendsto (fun n : ℕ => (n : ℝ) * (1 - (p n : ℝ)) ^ n)
       atTop (𝓝 (Real.exp (-c))) := by
     refine ((Real.continuous_exp.tendsto (-c)).comp (by simpa using hlog_err.sub hp)).congr' ?_
     filter_upwards [eventually_ge_atTop 1, hq_ev] with n hn hq
-    have hn0 : (0 : ℝ) < n := by positivity
     rw [Function.comp_apply, show ((n : ℝ) * Real.log (1 - (p n : ℝ)) + (n : ℝ) * (p n : ℝ)) -
           ((n : ℝ) * (p n : ℝ) - Real.log n) =
         Real.log n + Real.log (1 - (p n : ℝ)) * (n : ℝ) by ring,
-      Real.exp_add, Real.exp_log hn0, ← Real.rpow_def_of_pos (by linarith : 0 < 1 - (p n : ℝ)),
-      Real.rpow_natCast]
+      Real.exp_add, Real.exp_log (by positivity),
+      ← Real.rpow_def_of_pos (by linarith : 0 < 1 - (p n : ℝ)), Real.rpow_natCast]
   have hdiv := hpow_n.div h1sub one_ne_zero
   rw [div_one] at hdiv
   refine hdiv.congr' ?_
@@ -243,13 +236,13 @@ theorem tendsto_mul_one_sub_pow_sub_one {p : ℕ → I} {c : ℝ}
 private theorem tendsto_choose_div_pow (r : ℕ) :
     Tendsto (fun n : ℕ => (n.choose r : ℝ) / (n : ℝ) ^ r) atTop (𝓝 ((r.factorial : ℝ)⁻¹)) := by
   have h1 : ∀ i : ℕ, Tendsto (fun n : ℕ => 1 - (i : ℝ) / (n : ℝ)) atTop (𝓝 1) := fun i => by
-    simpa using tendsto_const_nhds.sub
-      (tendsto_const_nhds.div_atTop (tendsto_natCast_atTop_atTop (R := ℝ)))
-  have hdiv : Tendsto (fun n : ℕ => (∏ i ∈ Finset.range r, (1 - (i : ℝ) / (n : ℝ))) /
-      (r.factorial : ℝ)) atTop (𝓝 ((r.factorial : ℝ)⁻¹)) := by
-    simpa [one_div] using (by simpa using tendsto_finsetProd (Finset.range r) fun i _ => h1 i :
-      Tendsto (fun n : ℕ => ∏ i ∈ Finset.range r, (1 - (i : ℝ) / (n : ℝ))) atTop (𝓝 1)).div_const
-      (r.factorial : ℝ)
+    simpa only [sub_zero] using (tendsto_const_nhds (x := (1 : ℝ))).sub
+      ((tendsto_const_nhds (x := (i : ℝ))).div_atTop (tendsto_natCast_atTop_atTop (R := ℝ)))
+  have hprod_lim : Tendsto (fun n : ℕ => ∏ i ∈ Finset.range r, (1 - (i : ℝ) / (n : ℝ)))
+      atTop (𝓝 1) := by
+    simpa only [Finset.prod_const_one] using tendsto_finsetProd (Finset.range r) fun i _ => h1 i
+  have hdiv := hprod_lim.div_const (r.factorial : ℝ)
+  rw [one_div] at hdiv
   refine hdiv.congr' ?_
   filter_upwards [eventually_ge_atTop (max r 1)] with n hn
   have hnr : r ≤ n := (le_max_left r 1).trans hn
@@ -259,15 +252,12 @@ private theorem tendsto_choose_div_pow (r : ℕ) :
       exact_mod_cast (mul_comm r.factorial _ ▸ Nat.descFactorial_eq_factorial_mul_choose n r).symm,
       Nat.descFactorial_eq_prod_range]
     push_cast
-    exact Finset.prod_congr rfl fun i hi =>
-      Nat.cast_sub ((Finset.mem_range.mp hi).le.trans hnr)
+    exact Finset.prod_congr rfl fun i hi => Nat.cast_sub ((Finset.mem_range.mp hi).le.trans hnr)
   have hprod : (∏ i ∈ Finset.range r, (1 - (i : ℝ) / (n : ℝ))) =
       (∏ i ∈ Finset.range r, ((n : ℝ) - i)) / (n : ℝ) ^ r := by
-    calc ∏ i ∈ Finset.range r, (1 - (i : ℝ) / (n : ℝ))
-        = ∏ i ∈ Finset.range r, (((n : ℝ) - i) / (n : ℝ)) :=
-          Finset.prod_congr rfl fun i _ => by field_simp [hn0]
-      _ = (∏ i ∈ Finset.range r, ((n : ℝ) - i)) / (n : ℝ) ^ r := by
-          rw [Finset.prod_div_distrib, Finset.prod_const, Finset.card_range]
+    rw [show (n : ℝ) ^ r = ∏ _ ∈ Finset.range r, (n : ℝ) by
+      rw [Finset.prod_const, Finset.card_range], ← Finset.prod_div_distrib]
+    exact Finset.prod_congr rfl fun i _ => by field_simp [hn0]
   rw [hprod, ← hdesc, div_right_comm, mul_div_cancel_right₀ _ (by positivity)]
 
 /-- At the connectivity threshold `n p(n) - log n → c`, the number of isolated vertices in
@@ -276,7 +266,7 @@ theorem tendsto_binomialRandom_real_natCard_isIsolated_eq {p : ℕ → I} {c : �
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) (k : ℕ) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | Nat.card {v // G.IsIsolated v} = k})
       atTop (𝓝 (Real.exp (-Real.exp (-c)) * (Real.exp (-c) ^ k / k.factorial))) := by
-  have h1sub : Tendsto (fun n : ℕ => 1 - (p n : ℝ)) atTop (𝓝 1) := tendsto_one_sub_atTop_one hp
+  have h1sub := tendsto_one_sub_atTop_one hp
   refine ProbabilityTheory.tendsto_measureReal_natCard_eq_poisson_of_factorialMoments
     (fun n => G(Fin n, p n)) (fun n v => {G : SimpleGraph (Fin n) | G.IsIsolated v})
     (fun n _ => MeasurableSet.of_discrete) (fun r => ?_) k
@@ -296,25 +286,22 @@ theorem tendsto_binomialRandom_real_natCard_isIsolated_eq {p : ℕ → I} {c : �
   have hsum_eq : ∑ S ∈ (Finset.univ : Finset (Fin n)).powersetCard r,
         G(Fin n, p n).real (⋂ v ∈ S, {G : SimpleGraph (Fin n) | G.IsIsolated v}) =
       (n.choose r : ℝ) * (1 - (p n : ℝ)) ^ (r * n - r * (r + 1) / 2) := by
-    have hterm : ∀ S ∈ (Finset.univ : Finset (Fin n)).powersetCard r,
-        G(Fin n, p n).real (⋂ v ∈ S, {G : SimpleGraph (Fin n) | G.IsIsolated v}) =
-          (1 - (p n : ℝ)) ^ (r * n - r * (r + 1) / 2) := fun S hS => by
-      rw [show (⋂ v ∈ S, {G : SimpleGraph (Fin n) | G.IsIsolated v}) =
-          {G | ∀ v ∈ S, G.IsIsolated v} from by ext G; simp,
-        binomialRandom_real_forall_isIsolated, Fintype.card_fin, (Finset.mem_powersetCard.mp hS).2]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, Finset.card_powersetCard,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    rw [Finset.sum_congr rfl fun S hS => by
+        rw [show (⋂ v ∈ S, {G : SimpleGraph (Fin n) | G.IsIsolated v}) =
+            {G | ∀ v ∈ S, G.IsIsolated v} from by ext G; simp,
+          binomialRandom_real_forall_isIsolated, Fintype.card_fin,
+          (Finset.mem_powersetCard.mp hS).2],
+      Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   have hexp_eq : r * n - r * (r + 1) / 2 + r * (r - 1) / 2 = r * (n - 1) := by
     rcases r with _ | r
     · simp
     · have hdiv_diff : (r + 1) * (r + 2) / 2 = (r + 1) * r / 2 + (r + 1) := by
         rw [show (r + 1) * (r + 2) = (r + 1) * r + 2 * (r + 1) by ring,
-          Nat.add_mul_div_left _ _ (by norm_num)]
+          Nat.add_mul_div_left _ _ two_pos]
       have hle2 : (r + 1) * (r + 2) / 2 ≤ (r + 1) * n := Nat.div_le_of_le_mul <|
         (Nat.mul_le_mul_left (r + 1) (by omega : r + 2 ≤ 2 * n)).trans_eq (by ring)
       simp only [Nat.add_sub_cancel] at hle2 ⊢
-      rw [hdiv_diff, Nat.mul_sub_one]
-      omega
+      rw [hdiv_diff, Nat.mul_sub_one]; omega
   rw [hsum_eq, div_eq_iff (pow_ne_zero _ (by linarith : 1 - (p n : ℝ) ≠ 0))]
   calc ((n.choose r : ℝ) / (n : ℝ) ^ r) * ((n : ℝ) * (1 - (p n : ℝ)) ^ (n - 1)) ^ r
       = (n.choose r : ℝ) * ((1 - (p n : ℝ)) ^ (n - 1)) ^ r := by rw [mul_pow]; field_simp [hn0]
@@ -502,31 +489,20 @@ private theorem componentGapTerm_nonneg (p : ℕ → I) (n k : ℕ) :
 private theorem tendsto_componentGap_pair {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
     Tendsto (fun n : ℕ => componentGapTerm p n 2) atTop (𝓝 0) := by
-  have hp0 : Tendsto (fun n : ℕ => (p n : ℝ)) atTop (𝓝 0) := tendsto_coe_atTop_zero hp
-  have hne := tendsto_mul_exp_neg_mul hp
+  have hp0 := tendsto_coe_atTop_zero hp
   have hexp4 : Tendsto (fun n : ℕ => Real.exp (4 * (p n : ℝ))) atTop (𝓝 1) := by
     simpa only [Function.comp_def, mul_zero, Real.exp_zero] using
       (Real.continuous_exp.tendsto (4 * 0)).comp (hp0.const_mul 4)
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-    (by simpa using ((hp0.div_const 2).mul (hne.pow 2)).mul hexp4)
-    (Eventually.of_forall fun n => componentGapTerm_nonneg p n 2) ?_
+  refine squeeze_zero' (Eventually.of_forall fun n => componentGapTerm_nonneg p n 2) ?_
+    (by simpa only [zero_div, zero_mul] using
+      ((hp0.div_const 2).mul ((tendsto_mul_exp_neg_mul hp).pow 2)).mul hexp4)
   filter_upwards [eventually_ge_atTop 2] with n hn2
   have hq_exp : (1 - (p n : ℝ)) ^ (2 * (n - 2)) ≤ Real.exp (-(2 * ((n : ℝ) - 2) * (p n : ℝ))) :=
     Real.one_sub_pow_le_exp (unitInterval.le_one _) <| by
       rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub hn2, Nat.cast_ofNat]
   have hch2 : ((n.choose 2 : ℝ) * ((2 : ℕ).choose 2 |>.choose 1 : ℝ)) ≤ (n : ℝ) ^ 2 / 2 := by
-    have h2nat : n.choose 2 * 2 = n * (n - 1) := Nat.choose_two_right n ▸
-      Nat.div_mul_cancel (Nat.even_mul_pred_self n).two_dvd
-    have h2 : (n.choose 2 : ℝ) * 2 = (n : ℝ) * ((n : ℝ) - 1) := by
-      have := congrArg (Nat.cast (R := ℝ)) h2nat
-      push_cast [Nat.cast_sub (by omega : 1 ≤ n)] at this
-      exact this
-    rw [show ((2 : ℕ).choose 2).choose 1 = 1 by decide, Nat.cast_one, mul_one]
-    linarith [Nat.cast_nonneg (α := ℝ) n]
-  have hexp_eq : ((n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ)))) ^ 2 * Real.exp (4 * (p n : ℝ)) =
-      (n : ℝ) ^ 2 * Real.exp (-(2 * ((n : ℝ) - 2) * (p n : ℝ))) := by
-    rw [mul_pow, ← Real.exp_natCast_mul, mul_assoc ((n : ℝ) ^ 2), ← Real.exp_add]
-    congr 2; push_cast; ring
+    rw [Nat.cast_choose_two, show ((2 : ℕ).choose 2).choose 1 = 1 by decide, Nat.cast_one, mul_one]
+    nlinarith [Nat.cast_nonneg (α := ℝ) n]
   have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _
   have hq_nn : 0 ≤ 1 - (p n : ℝ) := by linarith [unitInterval.le_one (p n)]
   dsimp only [componentGapTerm]
@@ -536,7 +512,11 @@ private theorem tendsto_componentGap_pair {p : ℕ → I} {c : ℝ}
         rw [pow_one]; gcongr
     _ = (p n : ℝ) / 2 * ((n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ)))) ^ 2 *
           Real.exp (4 * (p n : ℝ)) := by
-        rw [mul_assoc, mul_assoc _ (_ ^ 2), hexp_eq]; ring
+        rw [mul_pow, ← Real.exp_natCast_mul]
+        have : Real.exp (-(2 * ((n : ℝ) - 2) * (p n : ℝ))) =
+            Real.exp ((2 : ℕ) * -((n : ℝ) * (p n : ℝ))) * Real.exp (4 * (p n : ℝ)) := by
+          rw [← Real.exp_add]; congr 1; push_cast; ring
+        rw [this]; ring
 
 private theorem componentGapTerm_le {p : ℕ → I} {n k : ℕ} (hk3 : 3 ≤ k) (hkn2 : k ≤ n / 2) :
     componentGapTerm p n k ≤
@@ -551,32 +531,26 @@ private theorem componentGapTerm_le {p : ℕ → I} {n k : ℕ} (hk3 : 3 ≤ k) 
   have hch2 : ((k.choose 2).choose (k - 1) : ℝ) ≤ ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) := by
     have h := Nat.choose_le_exp_mul_div_pow (k.choose 2) (k - 1)
     have hck : ((k.choose 2 : ℝ) * Real.exp 1 / ((k - 1 : ℕ) : ℝ)) = (k : ℝ) * Real.exp 1 / 2 := by
-      have h2 : (k.choose 2 : ℝ) * 2 = (k : ℝ) * ((k - 1 : ℕ) : ℝ) := by
-        exact_mod_cast (Nat.choose_two_right k ▸
-          Nat.div_mul_cancel (Nat.even_mul_pred_self k).two_dvd : k.choose 2 * 2 = k * (k - 1))
-      rw [div_eq_div_iff (Nat.cast_ne_zero.mpr (by omega)) two_ne_zero]
-      linear_combination Real.exp 1 * h2
+      rw [Nat.cast_choose_two, Nat.cast_sub (by omega : 1 ≤ k), Nat.cast_one]
+      have hk1 : (k : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast (by omega : k ≠ 1))
+      field_simp [hk1]
     rwa [mul_comm (Real.exp 1), hck] at h
   have hq_exp : (1 - (p n : ℝ)) ^ (k * (n - k)) ≤
-      Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) := by
-    refine Real.one_sub_pow_le_exp (unitInterval.le_one _) ?_
-    rw [Nat.cast_mul, Nat.cast_sub hkn]
-    have h2k : (2 * k : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * k ≤ n)
-    have hm := mul_le_mul_of_nonneg_left (show (n : ℝ) / 2 ≤ n - k by linarith) (Nat.cast_nonneg k)
-    have := mul_le_mul_of_nonneg_right hm hp_nn
-    linarith
-  have hk0 : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+      Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) :=
+    Real.one_sub_pow_le_exp (unitInterval.le_one _) <| by
+      rw [Nat.cast_mul, Nat.cast_sub hkn]
+      have h2k : (2 * k : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * k ≤ n)
+      nlinarith [mul_le_mul_of_nonneg_left (show (n : ℝ) / 2 ≤ n - k by linarith)
+        (Nat.cast_nonneg k)]
   have hpow_comb : ((n : ℝ) * Real.exp 1 / k) ^ k * ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) *
         (p n : ℝ) ^ (k - 1) =
       ((n : ℝ) * Real.exp 1 / k) * ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) ^ (k - 1) := by
     rw [← mul_pow_sub_one (by omega : k ≠ 0), mul_assoc, mul_assoc ((n : ℝ) * Real.exp 1 / k),
       ← mul_pow, ← mul_pow]
-    congr 2
-    field_simp [hk0]
+    congr 2; field_simp [Nat.cast_ne_zero.mpr (by omega : k ≠ 0)]
   have hexp_split : Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) =
       Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) * Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ (k - 1) := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_add, Nat.cast_sub (by omega : 1 ≤ k)]
-    ring_nf
+    rw [← Real.exp_natCast_mul, ← Real.exp_add, Nat.cast_sub (by omega : 1 ≤ k)]; ring_nf
   have hAn_div : (n : ℝ) * Real.exp 1 / k ≤ (n : ℝ) * Real.exp 1 :=
     div_le_self (by positivity) (by exact_mod_cast (by omega : 1 ≤ k))
   dsimp only [componentGapTerm]
@@ -599,56 +573,39 @@ private theorem tendsto_componentGap_tail {p : ℕ → I} {c : ℝ}
   let r : ℕ → ℝ := fun n =>
     ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))
   let A : ℕ → ℝ := fun n => (n : ℝ) * Real.exp 1 * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))
+  have hexp2 : ∀ n : ℕ, Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 2 =
+      Real.exp (-((n : ℝ) * (p n : ℝ))) := fun n => by
+    rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
   have hr0 : Tendsto r atTop (𝓝 0) := by
     refine tendsto_zero_of_nonneg_of_sq_tendsto_zero (fun n => by
       have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _; dsimp [r]; positivity) ?_
-    have hsq_lim : Tendsto (fun n : ℕ =>
-        (Real.exp 1 ^ 4 / 4) * (((n : ℝ) * (p n : ℝ)) ^ 2 / (n : ℝ)) *
-          ((n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ))))) atTop (𝓝 0) := by
-      have h := (((tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 2).const_mul
-        (Real.exp 1 ^ 4 / 4)).mul hne)
-      simpa only [zero_mul, mul_zero] using h
+    have hsq_lim := ((tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 2).const_mul
+      (Real.exp 1 ^ 4 / 4)).mul hne
+    simp only [zero_mul, mul_zero] at hsq_lim
     refine hsq_lim.congr' ?_
     filter_upwards [eventually_ge_atTop 1] with n hn
-    have hexp2 : Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 2 = Real.exp (-((n : ℝ) * (p n : ℝ))) := by
-      rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
     dsimp [r]; rw [mul_pow, mul_pow, hexp2]
     field_simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]; ring
   have htail : Tendsto (fun n : ℕ => 2 * A n * r n ^ 2) atTop (𝓝 0) := by
     refine tendsto_zero_of_nonneg_of_sq_tendsto_zero (fun n => by
       have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _; dsimp [A, r]; positivity) ?_
-    have hsq_lim : Tendsto (fun n : ℕ =>
-        (Real.exp 1 ^ 10 / 4) * (((n : ℝ) * (p n : ℝ)) ^ 4 / (n : ℝ)) *
-          ((n : ℝ) * Real.exp (-((n : ℝ) * (p n : ℝ)))) ^ 3) atTop (𝓝 0) := by
-      have h := (((tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 4).const_mul
-        (Real.exp 1 ^ 10 / 4)).mul (hne.pow 3))
-      simpa only [zero_mul, mul_zero] using h
+    have hsq_lim := ((tendsto_mul_pow_div_self_of_tendsto_mul_sub_log hp 4).const_mul
+      (Real.exp 1 ^ 10 / 4)).mul (hne.pow 3)
+    simp only [zero_mul, mul_zero] at hsq_lim
     refine hsq_lim.congr' ?_
     filter_upwards [eventually_ge_atTop 1] with n hn
-    have hexp6 : Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 6 =
-        Real.exp (-((n : ℝ) * (p n : ℝ))) ^ 3 := by
-      rw [show (6 : ℕ) = 2 * 3 from rfl, pow_mul, ← Real.exp_natCast_mul]; congr 2; push_cast; ring
     dsimp [A, r]
-    rw [show (2 * ((n : ℝ) * Real.exp 1 * Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) *
-          ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2 *
-            Real.exp (-((n : ℝ) * (p n : ℝ) / 2))) ^ 2) ^ 2 =
-        ((n : ℝ) ^ 6 * Real.exp 1 ^ 10 * (p n : ℝ) ^ 4 / 4) *
-          Real.exp (-((n : ℝ) * (p n : ℝ) / 2)) ^ 6 by ring,
-      hexp6, mul_pow, mul_pow]
+    simp only [mul_pow, hexp2]
     field_simp [Nat.cast_ne_zero.mpr (by omega : n ≠ 0)]
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds htail
-    (Eventually.of_forall fun n => Finset.sum_nonneg fun k _ => componentGapTerm_nonneg p n k) ?_
+    ring
+  refine squeeze_zero'
+    (Eventually.of_forall fun n => Finset.sum_nonneg fun k _ => componentGapTerm_nonneg p n k)
+    ?_ htail
   filter_upwards [hr0.eventually (eventually_lt_nhds (by norm_num : (0 : ℝ) < 1 / 2))] with
     n hr_half
   have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _
   have hr_nn : 0 ≤ r n := by dsimp [r]; positivity
   have hA_nn : 0 ≤ A n := by dsimp [A]; positivity
-  have hstep : ∀ k ∈ Icc 3 (n / 2),
-      A n * r n ^ (k - 1) ≤ A n * r n ^ 2 * (1 / 2 : ℝ) ^ (k - 3) := fun k hk => by
-    have hk3 : 3 ≤ k := (Finset.mem_Icc.mp hk).1
-    rw [show r n ^ (k - 1) = r n ^ 2 * r n ^ (k - 3) by
-      rw [← pow_add, show 2 + (k - 3) = k - 1 by omega], ← mul_assoc]
-    gcongr
   have hsum_half : ∑ k ∈ Icc 3 (n / 2), (1 / 2 : ℝ) ^ (k - 3) ≤ 2 := by
     rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
     simp only [Nat.add_sub_cancel_left]
@@ -658,10 +615,14 @@ private theorem tendsto_componentGap_tail {p : ℕ → I} {c : ℝ}
         Finset.sum_le_sum fun k hk =>
           componentGapTerm_le (Finset.mem_Icc.mp hk).1 (Finset.mem_Icc.mp hk).2
     _ ≤ (A n * r n ^ 2) * ∑ k ∈ Icc 3 (n / 2), (1 / 2 : ℝ) ^ (k - 3) := by
-        rw [Finset.mul_sum]; exact Finset.sum_le_sum hstep
+        rw [Finset.mul_sum]
+        refine Finset.sum_le_sum fun k hk => ?_
+        have hk3 : 3 ≤ k := (Finset.mem_Icc.mp hk).1
+        rw [show r n ^ (k - 1) = r n ^ 2 * r n ^ (k - 3) by
+          rw [← pow_add, show 2 + (k - 3) = k - 1 by omega], ← mul_assoc]
+        gcongr
     _ ≤ 2 * A n * r n ^ 2 := by
-        have := mul_le_mul_of_nonneg_left hsum_half (mul_nonneg hA_nn (sq_nonneg (r n)))
-        linarith
+        linarith [mul_le_mul_of_nonneg_left hsum_half (mul_nonneg hA_nn (sq_nonneg (r n)))]
 
 /-- At the connectivity threshold `n p(n) - log n → c`, the probability that `G(Fin n, p n)` has
 no isolated vertices yet is disconnected tends to `0`. -/
@@ -672,15 +633,14 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected {p :
       atTop (𝓝 0) := by
   have hsum_all :
       Tendsto (fun n : ℕ => ∑ k ∈ Icc 2 (n / 2), componentGapTerm p n k) atTop (𝓝 0) := by
-    refine (by simpa using (tendsto_componentGap_pair hp).add (tendsto_componentGap_tail hp) :
-      Tendsto (fun n => componentGapTerm p n 2 + ∑ k ∈ Icc 3 (n / 2), componentGapTerm p n k)
-        atTop (𝓝 0)).congr' ?_
-    filter_upwards [eventually_ge_atTop 4] with n hn4
-    rw [show Icc 2 (n / 2) = insert 2 (Icc 3 (n / 2)) from by
-      ext k; simp only [Finset.mem_Icc, Finset.mem_insert]; omega,
-      Finset.sum_insert (by simp : (2 : ℕ) ∉ Icc 3 (n / 2))]
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hsum_all
-    (Eventually.of_forall fun _ => measureReal_nonneg) ?_
+    have h := (tendsto_componentGap_pair hp).add (tendsto_componentGap_tail hp)
+    rw [add_zero] at h
+    refine h.congr' <| (eventually_ge_atTop 4).mono fun n hn4 => by
+      dsimp only
+      rw [show Icc 2 (n / 2) = insert 2 (Icc 3 (n / 2)) from by
+        ext k; simp only [Finset.mem_Icc, Finset.mem_insert]; omega,
+        Finset.sum_insert (by simp : (2 : ℕ) ∉ Icc 3 (n / 2))]
+  refine squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_ hsum_all
   filter_upwards [eventually_ge_atTop 1] with n hn1
   dsimp only [componentGapTerm]
   simpa only [Fintype.card_fin] using
@@ -693,13 +653,9 @@ theorem tendsto_binomialRandom_real_connected_nhds {p : ℕ → I} {c : ℝ}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * (p n : ℝ) - Real.log n) atTop (𝓝 c)) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | G.Connected})
       atTop (𝓝 (Real.exp (-Real.exp (-c)))) := by
-  have hiso := tendsto_binomialRandom_real_forall_not_isIsolated_nhds hp
-  have hgap := tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected hp
-  have hdiff : Tendsto (fun n : ℕ =>
-      G(Fin n, p n).real {G | ∀ v, ¬G.IsIsolated v} -
-        G(Fin n, p n).real {G | (∀ v, ¬G.IsIsolated v) ∧ ¬G.Connected})
-      atTop (𝓝 (Real.exp (-Real.exp (-c)))) := by
-    simpa using hiso.sub hgap
+  have hdiff := (tendsto_binomialRandom_real_forall_not_isIsolated_nhds hp).sub
+    (tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected hp)
+  rw [sub_zero] at hdiff
   refine hdiff.congr' ?_
   filter_upwards [eventually_ge_atTop 2] with n hn2
   have hsdiff :

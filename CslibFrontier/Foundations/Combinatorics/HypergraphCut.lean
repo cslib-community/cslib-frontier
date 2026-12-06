@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.BooleanAnalysis.Influence
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Simultaneous deficits across a hypergraph cut
@@ -227,15 +228,10 @@ theorem card_lt_of_deficit_chain (S : κ → Finset ι) (U : ℕ → Finset ι) 
   have := hA t
   dsimp only [f] at heq
   let B := univ.filter fun j => ¬Disjoint (S j) (U t)ᶜ
-  have hsum : (A t).card + B.card ≤ Fintype.card κ + W := by
-    have hu := card_le_univ (A t ∪ B)
-    have hc := card_union_add_card_inter (A t) B
-    have hi : (A t ∩ B).card ≤ W := by
-      simpa only [A, B, ← filter_and] using hcross t ht
-    omega
-  have hc := card_compl_add_card (U t)
+  have hi : (A t ∩ B).card ≤ W := by
+    simpa only [A, B, ← filter_and] using hcross t ht
   rcases hcut (U t) with h | h
   · change (U t).card < (A t).card + k at h; omega
-  · change (U t)ᶜ.card < B.card + k at h; omega
+  · change (U t)ᶜ.card < B.card + k at h; finset_card
 
 end Cslib.HypergraphCut

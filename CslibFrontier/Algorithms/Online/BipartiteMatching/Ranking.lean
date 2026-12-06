@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Online.BipartiteMatching.Basic
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.TupleSampler
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -661,18 +662,14 @@ theorem sum_djkDual_eq_card {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintyp
       ext u
       simp [A]
     simp only [djkDualLeft, ← Finset.sum_filter]
-    rw [hfilt, ← A.image_fst_runMatching arrivals, Finset.sum_image]
-    intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-    exact Prod.ext hu (hM.2.1 u₁ j₁ j₂ h₁ (hu ▸ h₂))
+    rw [hfilt, ← A.image_fst_runMatching arrivals, Finset.sum_image hM.injOn_fst]
   have hright : (∑ j : Fin arrivals.length, djkDualRight y ord arrivals j) =
       ∑ e ∈ M, (1 - djkWeight K (y e.1).val) := by
-    rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd)), Finset.sum_image]
+    rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd)), Finset.sum_image hM.injOn_snd]
     · refine Finset.sum_congr rfl fun ⟨a, j⟩ haj => ?_
       have hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) = some a :=
         (A.mem_runMatching_iff arrivals a j).mp haj
       simp [djkDualRight, hc]
-    · intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-      exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ (hv ▸ h₂)) hv
     · intro j _ hnot
       unfold djkDualRight
       cases hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) with
@@ -830,20 +827,12 @@ theorem rankingGrid_competitive_ratio (K : ℕ) (hK : 0 < K)
     intro y
     rw [← sum_djkDual_eq_card y ord arrivals, Finset.sum_add_distrib]
     have hL : ∑ e ∈ M, djkDualLeft y ord arrivals e.1 ≤ ∑ u : L, djkDualLeft y ord arrivals u := by
-      have hinj : Set.InjOn Prod.fst (M : Set (L × Fin arrivals.length)) := by
-        intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-        subst hu
-        exact Prod.ext rfl (hM.2.1 u₁ j₁ j₂ h₁ h₂)
-      rw [← Finset.sum_image hinj]
+      rw [← Finset.sum_image hM.injOn_fst]
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
         fun u _ _ => djkDualLeft_nonneg y ord arrivals u
     have hR : ∑ e ∈ M, djkDualRight y ord arrivals e.2 ≤
         ∑ j : Fin arrivals.length, djkDualRight y ord arrivals j := by
-      have hinj : Set.InjOn Prod.snd (M : Set (L × Fin arrivals.length)) := by
-        intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-        subst hv
-        exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ h₂) rfl
-      rw [← Finset.sum_image hinj]
+      rw [← Finset.sum_image hM.injOn_snd]
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
         fun j _ _ => djkDualRight_nonneg y ord arrivals j
     linarith
@@ -1258,17 +1247,7 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
         ((∑ σ : Equiv.Perm (Fin n), availCount A σ t) -
           ∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) := by
   let J : Finset (Fin n) := Finset.univ.filter fun j : Fin n => t ≤ j.val
-  have hJcard : J.card = n - t := by
-    have hbij : J.card = (Finset.Ico t n).card := by
-      refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
-      · intro j hj
-        exact Finset.mem_Ico.mpr ⟨(Finset.mem_filter.mp hj).2, j.isLt⟩
-      · intro j₁ _ j₂ _ h
-        exact Fin.ext h
-      · intro m hm
-        obtain ⟨h1, h2⟩ := Finset.mem_Ico.mp hm
-        exact ⟨⟨m, h2⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩, rfl⟩
-    rw [hbij, Nat.card_Ico]
+  have hJcard : J.card = n - t := Fin.card_filter_le_val t
   have hdouble :
       (n - t) * (∑ σ : Equiv.Perm (Fin n), availCount A σ (t + 1)) =
       ∑ σ : Equiv.Perm (Fin n), ∑ j ∈ J, availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) := by

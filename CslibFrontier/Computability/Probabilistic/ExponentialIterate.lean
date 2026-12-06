@@ -31,7 +31,7 @@ reusing polynomial workspace across restarts.
 When the iteration count `count : α → ℕ` is computable in polynomial time in **binary** (`encNat`),
 `(encNat (count a)).length` is polynomial in `(input a).length` even when `count a` itself is
 exponential. Pairing a binary countdown counter with a polynomially bounded state and running clean
-phases inside `Turing.MultiTapePTM.repeatUntilBlank` produces one finite-control `MultiTapePTM`
+phases inside `Turing.MultiTapeMachine.repeatUntilBlank` produces one finite-control `MultiTapePTM`
 whose runs:
 
 * halt on every branch within `C * ((count a + 1) * ((input a).length + 1) ^ E)` steps,
@@ -122,7 +122,7 @@ theorem IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary {α : Type} {input : α
             final.tapes.state = none) ∧
           ProbComp.eval (machine.runClosed T (input a)) = μ.map encBool ∧
           machine.toNTM.RunsInSpace (input a) S := by
-  have hstep : IsPPTOn (encPair input encBool) encBool
+  have hstep : IsPPTOn (encProd input encBool) encBool
       (fun pair : α × Bool => repeatAnyStep (trialProg pair.1) pair.2) :=
     IsPPTOn.cond (ComputableInPolyTime.snd input encBool)
       (ComputableInPolyTime.const true).isPPTOn

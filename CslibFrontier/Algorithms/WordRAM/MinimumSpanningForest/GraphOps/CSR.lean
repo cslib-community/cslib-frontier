@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -364,87 +365,88 @@ private theorem realizes_csrScatterStep : Realizes .exact
     (fun _ _ => 0) :=
   realizes_csrScatterStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
-private theorem csrScatterOne_mem_slice {n adj cur : ℕ}
-    (mem : ℕ → ℕ) (off : Fin (n + 1) → ℕ) (hmono : ∀ u : Fin n, off u.castSucc ≤ off u.succ)
-    (lenOf : Fin n → ℕ) (x₀ : Fin n) (nb eIdx : ℕ)
-    (hadj_cur : adj + 2 * off ⟨n, Nat.lt_succ_self n⟩ ≤ cur)
-    (hcur : ∀ u : Fin n, mem (cur + u.val) = off u.castSucc + lenOf u)
-    (hle : lenOf x₀ < off x₀.succ - off x₀.castSucc)
-    (hsep : ∀ u : Fin n, off u.castSucc + lenOf u ≤ off u.succ) :
+/-- The half-edges at vertex `u` among the first `k` input edges, in the order the scatter loop
+writes them: edge `i` contributes `(v, i)` when its `u`-endpoint is `u`, then `(u, i)` when its
+`v`-endpoint is `u`. -/
+private def edgeHalves {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (u : Fin n) :
+    List (ℕ × ℕ) :=
+  ((List.finRange es.length).take k).flatMap fun i =>
+    (if es[i.val].u = u then [(es[i.val].v.val, i.val)] else []) ++
+      (if es[i.val].v = u then [(es[i.val].u.val, i.val)] else [])
+
+private theorem edgeHalves_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ} (hk : k < es.length)
+    (u : Fin n) :
+    edgeHalves es (k + 1) u = edgeHalves es k u ++
+      ((if es[k].u = u then [(es[k].v.val, k)] else []) ++
+        (if es[k].v = u then [(es[k].u.val, k)] else [])) := by
+  rw [edgeHalves, List.take_add_one, List.getElem?_eq_getElem (by simpa only
+    [List.length_finRange]), Option.toList_some, List.flatMap_append, List.flatMap_singleton,
+    List.getElem_finRange, edgeHalves]
+  rfl
+
+private theorem length_edgeHalves {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ}
+    (hk : k ≤ es.length) (u : Fin n) : (edgeHalves es k u).length = edgeDegPrefix es k u := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [edgeHalves_succ es hk, edgeDegPrefix_succ es hk, List.length_append, ih (by omega)]
+    split_ifs <;> rfl
+
+/-- All half-edges at `u`, reordered with the `u`-endpoint ones first. -/
+private theorem edgeHalves_perm {n : ℕ} (es : List (IndexedEdge n)) (u : Fin n) :
+    (edgeHalves es es.length u).Perm
+      (((List.finRange es.length).filter fun i => decide (es[i.val].u = u)).map
+        (fun i => (es[i.val].v.val, i.val)) ++
+       ((List.finRange es.length).filter fun i => decide (es[i.val].v = u)).map
+        (fun i => (es[i.val].u.val, i.val))) := by
+  rw [edgeHalves, List.take_of_length_le (List.length_finRange ..).le, List.map_eq_flatMap,
+    List.map_eq_flatMap, ← List.flatMap_ite, ← List.flatMap_ite]
+  exact (List.flatMap_append_perm ..).symm
+
+/-- Scatter-loop slot invariant: the cursor `cur + u` of vertex `u` points just past the filled
+prefix of `u`'s slice starting at `off u`, and that prefix holds the list `L u`. -/
+private def CSRSlots {n : ℕ} (mem : ℕ → ℕ) (cur adj : ℕ) (off : Fin (n + 1) → ℕ)
+    (L : Fin n → List (ℕ × ℕ)) : Prop :=
+  ∀ u : Fin n, mem (cur + u.val) = off u.castSucc + (L u).length ∧
+    ∀ j (hj : j < (L u).length),
+      (mem (adj + 2 * (off u.castSucc + j)), mem (adj + 2 * (off u.castSucc + j) + 1)) = (L u)[j]
+
+/-- One scatter push: writing the half-edge `e` at vertex `x₀`'s cursor and advancing that cursor
+appends `e` to `x₀`'s filled slots, provided every filled prefix stays inside its slice. -/
+private theorem CSRSlots.push {n cur adj : ℕ} {mem : ℕ → ℕ} {off : Fin (n + 1) → ℕ}
+    {L : Fin n → List (ℕ × ℕ)} (h : CSRSlots mem cur adj off L) (hmono : Monotone off)
+    (hadj : adj + 2 * off (Fin.last n) ≤ cur) (x₀ : Fin n) (e : ℕ × ℕ)
+    (hcap : ∀ u, off u.castSucc + (Function.update L x₀ (L x₀ ++ [e]) u).length ≤ off u.succ) :
     let pos := mem (cur + x₀.val)
-    let mem' := Function.update (Function.update (Function.update mem (cur + x₀.val) (pos + 1))
-      (adj + 2 * pos) nb) (adj + 2 * pos + 1) eIdx
-    (∀ u : Fin n, mem' (cur + u.val) =
-      off u.castSucc + (if u = x₀ then lenOf u + 1 else lenOf u)) ∧
-    (∀ u : Fin n, u ≠ x₀ → ∀ j < lenOf u,
-      mem' (adj + 2 * (off u.castSucc + j)) = mem (adj + 2 * (off u.castSucc + j)) ∧
-      mem' (adj + 2 * (off u.castSucc + j) + 1) = mem (adj + 2 * (off u.castSucc + j) + 1)) ∧
-    (∀ j < lenOf x₀,
-      mem' (adj + 2 * (off x₀.castSucc + j)) = mem (adj + 2 * (off x₀.castSucc + j)) ∧
-      mem' (adj + 2 * (off x₀.castSucc + j) + 1) = mem (adj + 2 * (off x₀.castSucc + j) + 1)) ∧
-    (mem' (adj + 2 * (off x₀.castSucc + lenOf x₀)) = nb ∧
-     mem' (adj + 2 * (off x₀.castSucc + lenOf x₀) + 1) = eIdx) ∧
-    (∀ a, ¬(cur ≤ a ∧ a < cur + n) → ¬(adj ≤ a ∧ a < adj + 2 * off ⟨n, Nat.lt_succ_self n⟩) →
-      mem' a = mem a) ∧
-    pos < off ⟨n, Nat.lt_succ_self n⟩ := by
-  intro pos mem'
-  have hmono' : Monotone off := Fin.monotone_iff_le_succ.mpr hmono
-  have hpos_eq : pos = off x₀.castSucc + lenOf x₀ := hcur x₀
-  have hx₀_hi : off x₀.succ ≤ off ⟨n, Nat.lt_succ_self n⟩ :=
-    hmono' (show x₀.succ.val ≤ n by rw [Fin.val_succ]; omega)
-  have hpos_lt_end : pos + 1 ≤ off ⟨n, Nat.lt_succ_self n⟩ := by omega
-  have hcur_gt : ∀ y : Fin n, ∀ q, q < 2 * off ⟨n, Nat.lt_succ_self n⟩ →
-      adj + q ≠ cur + y.val := fun y q hq => by omega
-  have hdisj_other : ∀ u : Fin n, u ≠ x₀ → ∀ j < lenOf u,
-      off u.castSucc + j ≠ pos := fun u hu j hj => by
-    have := u.isLt; have := x₀.isLt
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hu) with hlt | hlt
-    · have h1 : off u.succ ≤ off x₀.castSucc :=
-        hmono' (show u.succ.val ≤ x₀.castSucc.val by rw [Fin.val_succ, Fin.val_castSucc]; omega)
-      have h2 := hsep u
-      omega
-    · have h1 : off x₀.succ ≤ off u.castSucc :=
-        hmono' (show x₀.succ.val ≤ u.castSucc.val by rw [Fin.val_succ, Fin.val_castSucc]; omega)
-      omega
-  refine ⟨fun u => ?_, fun u hu j hj => ?_, fun j hj => ?_, ⟨?_, ?_⟩, fun a hc ha => ?_,
-    by omega⟩
-  · dsimp only [mem']
-    have hu1 : adj + 2 * pos + 1 ≠ cur + u.val := by
-      have := hcur_gt u (2 * pos + 1) (by omega); omega
-    have hu2 : adj + 2 * pos ≠ cur + u.val := hcur_gt u (2 * pos) (by omega)
-    rw [Function.update_of_ne hu1.symm, Function.update_of_ne hu2.symm]
-    by_cases hux : u = x₀
-    · subst u
-      rw [Function.update_self, hpos_eq]
-      simp only [↓reduceIte]; omega
-    · rw [Function.update_of_ne (by intro h; apply hux; exact Fin.ext (by omega))]
-      simp only [hux, ↓reduceIte]
-      exact hcur u
-  · have hne := hdisj_other u hu j hj
-    have hu_hi : off u.succ ≤ off ⟨n, Nat.lt_succ_self n⟩ :=
-      hmono' (show u.succ.val ≤ n by rw [Fin.val_succ]; omega)
-    have hsep_u := hsep u
-    have hcur1 := hcur_gt x₀ (2 * (off u.castSucc + j)) (by omega)
-    have hcur2 := hcur_gt x₀ (2 * (off u.castSucc + j) + 1) (by omega)
-    dsimp only [mem']
-    refine ⟨?_, ?_⟩ <;>
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
-  · have hcur1 := hcur_gt x₀ (2 * (off x₀.castSucc + j)) (by omega)
-    have hcur2 := hcur_gt x₀ (2 * (off x₀.castSucc + j) + 1) (by omega)
-    dsimp only [mem']
-    refine ⟨?_, ?_⟩ <;>
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
-  · dsimp only [mem']
-    rw [← hpos_eq]
-    rw [Function.update_of_ne (by omega), Function.update_self]
-  · dsimp only [mem']
-    rw [← hpos_eq, Function.update_self]
-  · dsimp only [mem']
-    have h1 := x₀.isLt
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
+    pos < off (Fin.last n) ∧
+    CSRSlots (Function.update (Function.update (Function.update mem (cur + x₀.val) (pos + 1))
+      (adj + 2 * pos) e.1) (adj + 2 * pos + 1) e.2) cur adj off
+      (Function.update L x₀ (L x₀ ++ [e])) := by
+  intro pos
+  have hpos : pos = off x₀.castSucc + (L x₀).length := (h x₀).1
+  have hx₀ := hcap x₀
+  have hx₀_last := hmono (Fin.le_last x₀.succ)
+  rw [Function.update_self, List.length_append, List.length_singleton] at hx₀
+  refine ⟨by omega, fun u => ?_⟩
+  have hu := hcap u
+  have hu_last := hmono (Fin.le_last u.succ)
+  by_cases hux : u = x₀
+  · subst u
+    simp only [Function.update_self, List.length_append, List.length_singleton]
+    refine ⟨by update_simp; omega, fun j hj => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
+    · update_simp
+      rw [(h x₀).2 j hj, List.getElem_append_left hj]
+    · update_simp
+      simp only [List.getElem_concat_length]
+  · rw [Function.update_of_ne hux] at hu ⊢
+    -- `u`'s slice lies entirely before or entirely after `x₀`'s.
+    have hord : ∀ a b : Fin n, a.val < b.val → off a.succ ≤ off b.castSucc := fun a b hab =>
+      hmono (by rw [Fin.le_iff_val_le_val, Fin.val_succ, Fin.val_castSucc]; omega)
+    have hsep := (Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hux)).imp (hord u x₀) (hord x₀ u)
+    refine ⟨by update_simp; exact (h u).1, fun j hj => ?_⟩
+    update_simp
+    exact (h u).2 j hj
 
 private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
     {es : List (IndexedEdge n)} {t₂ : Memory.State} (offFn : Fin (n + 1) → ℕ)
@@ -470,210 +472,58 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
            ((List.finRange es.length).filter fun i => decide (es[i.val].v = u)).map
             (fun i => (es[i.val].u.val, i.val))) := by
   let inv₃ (k a : ℕ) (t : Memory.State) : Prop :=
-    a = k ∧ t.frontier = fEnd ∧
-    (∀ u : Fin n, t.mem (cur + u.val) = offFn u.castSucc + edgeDegPrefix es k u) ∧
-    ∀ u : Fin n, ((List.range (edgeDegPrefix es k u)).map fun j =>
-      let p := offFn u.castSucc + j
-      (t.mem (adj + 2 * p), t.mem (adj + 2 * p + 1))).Perm
-      ((((List.finRange es.length).take k).filter fun i => decide (es[i.val].u = u)).map
-        (fun i => (es[i.val].v.val, i.val)) ++
-       (((List.finRange es.length).take k).filter fun i => decide (es[i.val].v = u)).map
-        (fun i => (es[i.val].u.val, i.val)))
+    a = k ∧ t.frontier = fEnd ∧ CSRSlots t.mem cur adj offFn (edgeHalves es k)
+  have hmono : Monotone offFn := Fin.monotone_iff_le_succ.mpr hoffFn_mono
+  have hlast : offFn (Fin.last n) = 2 * es.length := hoffVal_n
+  have hadj_cur : adj + 2 * offFn (Fin.last n) ≤ cur := by omega
   have hstep : ∀ k < es.length, ∀ a t, inv₃ k a t →
       Memory.Modifies (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) t₂ t →
       csrScatterStepSafe w (⟨edgeBase, cur, adj⟩, a) t ∧
       Memory.FramedTriple w t (csrScatterStep (⟨edgeBase, cur, adj⟩, a)) 10
         (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) (inv₃ (k + 1)) := by
-    rintro k hk a t ⟨ha, htfr, hcur_k, hperm_k⟩ ⟨hfr, hframe⟩
+    rintro k hk a t ⟨ha, htfr, hslots⟩ ⟨hfr, hframe⟩
     subst a
     obtain ⟨hu, hv, _, _⟩ :=
       ht₂_in.congr (fun x _ hx => hframe x (by omega) (by region_omega)) k hk
-    let eu := es[k].u
-    let ev := es[k].v
-    have hu' : t.mem (edgeBase + 4 * k) = eu.val := hu
-    have hv' : t.mem (edgeBase + 4 * k + 1) = ev.val := hv
-    have heu := eu.isLt
-    have hev := ev.isLt
-    let len₁ : Fin n → ℕ := fun u => edgeDegPrefix es k u
-    have hsep₁ : ∀ u : Fin n, offFn u.castSucc + len₁ u ≤ offFn u.succ := fun u => by
-      have hm := edgeDegPrefix_mono es hk.le le_rfl u
-      have hd := hoffFn_diff u
-      have hmo := hoffFn_mono u
-      dsimp only [len₁] at *
-      omega
-    have hle₁ : len₁ eu < offFn eu.succ - offFn eu.castSucc := by
-      have hm := edgeDegPrefix_mono es (show k + 1 ≤ es.length by omega) le_rfl eu
-      have hs := edgeDegPrefix_succ es hk eu
-      have hd := hoffFn_diff eu
-      dsimp only [len₁]
-      simp only [show es[k].u = eu from rfl, ↓reduceIte] at hs
-      omega
-    have hadj_cur : adj + 2 * offFn ⟨n, Nat.lt_succ_self n⟩ ≤ cur := by rw [hoffVal_n]; omega
-    obtain ⟨hcur₁, hother₁, hsame₁, hnew₁, -, hpos₁_lt⟩ :=
-      csrScatterOne_mem_slice t.mem offFn hoffFn_mono len₁ eu ev.val k hadj_cur hcur_k hle₁ hsep₁
-    let pos₁ := t.mem (cur + eu.val)
-    let tMid : Memory.State :=
-      ⟨Function.update (Function.update (Function.update t.mem (cur + eu.val) (pos₁ + 1))
-        (adj + 2 * pos₁) ev.val) (adj + 2 * pos₁ + 1) k, t.frontier⟩
-    have htMid_new : tMid.mem (adj + 2 * (offFn eu.castSucc + len₁ eu)) = ev.val ∧
-        tMid.mem (adj + 2 * (offFn eu.castSucc + len₁ eu) + 1) = k := hnew₁
-    let len₂ : Fin n → ℕ := fun u => if u = eu then len₁ u + 1 else len₁ u
-    have hsep₂ : ∀ u : Fin n, offFn u.castSucc + len₂ u ≤ offFn u.succ := fun u => by
-      dsimp only [len₂]
-      split_ifs with hue
-      · rw [hue]; have := hle₁; omega
-      · exact hsep₁ u
-    have hle₂ : len₂ ev < offFn ev.succ - offFn ev.castSucc := by
-      have hm := edgeDegPrefix_mono es (show k + 1 ≤ es.length by omega) le_rfl ev
-      have hs := edgeDegPrefix_succ es hk ev
-      have hd := hoffFn_diff ev
-      dsimp only [len₂, len₁, eu, ev] at hs hm hd ⊢
-      by_cases hee : es[k].v = es[k].u
-      · simp only [hee, ↓reduceIte] at hs hm hd ⊢; omega
-      · simp only [hee, Ne.symm hee, ↓reduceIte] at hs hm hd ⊢; omega
-    obtain ⟨hcur₂, hother₂, hsame₂, hnew₂, -, hpos₂_lt⟩ :=
-      csrScatterOne_mem_slice _ offFn hoffFn_mono len₂ ev eu.val k hadj_cur hcur₁ hle₂ hsep₂
-    rw [hoffVal_n] at hpos₁_lt hpos₂_lt
+    -- Edge `k` pushes `(v, k)` onto `u`'s slots, then `(u, k)` onto `v`'s.
+    let L₁ := Function.update (edgeHalves es k) es[k].u
+      (edgeHalves es k es[k].u ++ [(es[k].v.val, k)])
+    have hL₂ : Function.update L₁ es[k].v (L₁ es[k].v ++ [(es[k].u.val, k)]) =
+        edgeHalves es (k + 1) := funext fun u => by
+      rw [edgeHalves_succ es hk]
+      by_cases hu' : es[k].u = u <;> by_cases hv' : es[k].v = u
+      · subst hu'; simp [L₁, hv']
+      · subst hu'; simp [L₁, hv', Ne.symm hv']
+      · subst hv'; simp [L₁, hu', Ne.symm hu']
+      · simp [L₁, hu', hv', Ne.symm hu', Ne.symm hv']
+    have hcap : ∀ u, offFn u.castSucc + (edgeHalves es (k + 1) u).length ≤ offFn u.succ :=
+      fun u => by
+        have := edgeDegPrefix_mono es hk le_rfl u
+        have := hoffFn_diff u
+        have := hoffFn_mono u
+        rw [length_edgeHalves es hk]; omega
+    have hle₁ : ∀ u, (L₁ u).length ≤ (edgeHalves es (k + 1) u).length := fun u => by
+      rw [← hL₂, Function.update_apply]; split_ifs with h <;> simp [h]
+    obtain ⟨hpos₁, hslots₁⟩ := hslots.push hmono hadj_cur es[k].u (es[k].v.val, k)
+      fun u => (Nat.add_le_add_left (hle₁ u) _).trans (hcap u)
+    obtain ⟨hpos₂, hslots₂⟩ :=
+      hslots₁.push hmono hadj_cur es[k].v (es[k].u.val, k) (hL₂ ▸ hcap)
+    rw [hL₂] at hslots₂
+    rw [hlast] at hpos₁ hpos₂
     refine ⟨⟨h16, hfit_m1.of_le (by omega)⟩, ?_⟩
     unfold csrScatterStep
-    eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    on_goal 1 =>
-      dsimp only
-      framed_triple_step; framed_triple_step
-      rw [hu', hv']
-      repeat' framed_triple_step
-    on_goal 2 => omega
-    let pos₂ := tMid.mem (cur + ev.val)
-    let tEnd : Memory.State :=
-      ⟨Function.update (Function.update (Function.update tMid.mem (cur + ev.val) (pos₂ + 1))
-        (adj + 2 * pos₂) eu.val) (adj + 2 * pos₂ + 1) k, t.frontier⟩
-    have htEnd_new : tEnd.mem (adj + 2 * (offFn ev.castSucc + len₂ ev)) = eu.val ∧
-        tEnd.mem (adj + 2 * (offFn ev.castSucc + len₂ ev) + 1) = k := hnew₂
-    change inv₃ (k + 1) (k + 1) tEnd
-    refine ⟨rfl, htfr, fun u => ?_, fun u => ?_⟩
-    · dsimp only [tEnd]
-      rw [hcur₂ u, edgeDegPrefix_succ es hk u]
-      dsimp only [len₂, len₁, eu, ev]
-      split_ifs <;> subst_vars <;> omega
-    · have hs₁_u : ∀ j < len₁ u,
-          tMid.mem (adj + 2 * (offFn u.castSucc + j)) = t.mem (adj + 2 * (offFn u.castSucc + j)) ∧
-          tMid.mem (adj + 2 * (offFn u.castSucc + j) + 1) =
-            t.mem (adj + 2 * (offFn u.castSucc + j) + 1) := fun j hj => by
-        by_cases hu1 : u = eu
-        · subst u; exact hsame₁ j hj
-        · exact hother₁ u hu1 j hj
-      have hs₂_u : ∀ j < len₂ u,
-          tEnd.mem (adj + 2 * (offFn u.castSucc + j)) =
-            tMid.mem (adj + 2 * (offFn u.castSucc + j)) ∧
-          tEnd.mem (adj + 2 * (offFn u.castSucc + j) + 1) =
-            tMid.mem (adj + 2 * (offFn u.castSucc + j) + 1) := fun j hj => by
-        by_cases hu2 : u = ev
-        · subst u; exact hsame₂ j hj
-        · exact hother₂ u hu2 j hj
-      have hpref_keep :
-          ((List.range (len₁ u)).map fun j =>
-            let p := offFn u.castSucc + j
-            (tEnd.mem (adj + 2 * p), tEnd.mem (adj + 2 * p + 1))) =
-          ((List.range (len₁ u)).map fun j =>
-            let p := offFn u.castSucc + j
-            (t.mem (adj + 2 * p), t.mem (adj + 2 * p + 1))) := by
-        refine List.map_congr_left fun j hj => ?_
-        rw [List.mem_range] at hj
-        have hlen_le : len₁ u ≤ len₂ u := by dsimp only [len₂]; split_ifs <;> omega
-        obtain ⟨a1, b1⟩ := hs₂_u j (by omega)
-        obtain ⟨a2, b2⟩ := hs₁_u j hj
-        exact Prod.ext (a1.trans a2) (b1.trans b2)
-      have hperm_prev := hperm_k u
-      have htake_succ : (List.finRange es.length).take (k + 1) =
-          (List.finRange es.length).take k ++ [⟨k, hk⟩] := by
-        rw [List.take_add_one,
-          List.getElem?_eq_getElem (by simp only [List.length_finRange]; exact hk),
-          Option.toList_some]
-        simp only [List.getElem_finRange, Fin.cast_mk]
-      have hsucc_u :
-          ((List.finRange es.length).take (k + 1)).filter (fun i => decide (es[i.val].u = u)) =
-          ((List.finRange es.length).take k).filter (fun i => decide (es[i.val].u = u)) ++
-            if eu = u then [⟨k, hk⟩] else [] := by
-        rw [htake_succ, List.filter_append]
-        split_ifs with h <;> simp [eu, h]
-      have hsucc_v :
-          ((List.finRange es.length).take (k + 1)).filter (fun i => decide (es[i.val].v = u)) =
-          ((List.finRange es.length).take k).filter (fun i => decide (es[i.val].v = u)) ++
-            if ev = u then [⟨k, hk⟩] else [] := by
-        rw [htake_succ, List.filter_append]
-        split_ifs with h <;> simp [ev, h]
-      rw [hsucc_u, hsucc_v, List.map_append, List.map_append, edgeDegPrefix_succ es hk u]
-      have hcomm : ∀ A B : List (ℕ × ℕ), ∀ x : ℕ × ℕ,
-          ((A ++ B) ++ [x]).Perm ((A ++ [x]) ++ B) := fun A B x => by
-        rw [List.append_assoc A B [x], List.append_assoc A [x] B]
-        exact List.Perm.append_left A List.perm_append_comm
-      by_cases hu1 : u = eu <;> by_cases hu2 : u = ev
-      · have heu_ev : eu = ev := hu1.symm.trans hu2
-        subst u
-        simp only [show es[k].u = eu from rfl, show es[k].v = ev from rfl,
-          ← heu_ev, ↓reduceIte]
-        rw [List.range_succ, List.map_append, List.range_succ, List.map_append,
-          List.map_singleton, List.map_singleton, List.map_singleton, List.map_singleton,
-          hpref_keep]
-        have hesv_eu : (es[k].v.val, k) = (eu.val, k) :=
-          congrArg (fun x : Fin n => (x.val, k)) heu_ev.symm
-        have hesu_eu : (es[k].u.val, k) = (eu.val, k) := rfl
-        dsimp only; rw [hesv_eu, hesu_eu]
-        obtain ⟨ha1, hb1⟩ := hs₂_u (len₁ eu) (by dsimp only [len₂]; simp only [↓reduceIte]; omega)
-        have hsl1 : (tEnd.mem (adj + 2 * (offFn eu.castSucc + len₁ eu)),
-            tEnd.mem (adj + 2 * (offFn eu.castSucc + len₁ eu) + 1)) = (eu.val, k) := by
-          rw [ha1, hb1, htMid_new.1, htMid_new.2]
-          exact Prod.ext (congrArg Fin.val heu_ev.symm) rfl
-        have hl2 : len₂ ev = len₁ eu + 1 := by
-          dsimp only [len₂]; simp only [← heu_ev, ↓reduceIte]
-        have hsl2 : (tEnd.mem (adj + 2 * (offFn eu.castSucc + (len₁ eu + 1))),
-            tEnd.mem (adj + 2 * (offFn eu.castSucc + (len₁ eu + 1)) + 1)) = (eu.val, k) := by
-          rw [show offFn eu.castSucc + (len₁ eu + 1) = offFn ev.castSucc + len₂ ev by
-            rw [hl2, ← heu_ev]]
-          exact Prod.ext htEnd_new.1 htEnd_new.2
-        rw [hsl1, hsl2]
-        refine (List.Perm.append_right [(eu.val, k)]
-          ((List.Perm.append_right [(eu.val, k)] hperm_prev).trans (hcomm _ _ (eu.val, k)))).trans
-          ?_
-        simp only [List.append_assoc]
-        exact List.Perm.refl _
-      · have heuv : eu ≠ ev := fun h => hu2 (hu1.trans h)
-        subst u
-        simp only [show es[k].u = eu from rfl, show es[k].v = ev from rfl,
-          Ne.symm heuv, ↓reduceIte, Nat.add_zero, List.map_nil, List.append_nil]
-        rw [List.range_succ, List.map_append, List.map_singleton, hpref_keep]
-        obtain ⟨ha1, hb1⟩ := hs₂_u (len₁ eu) (by dsimp only [len₂]; simp only [↓reduceIte]; omega)
-        rw [ha1, hb1, htMid_new.1, htMid_new.2]
-        have hesv_ev : (es[k].v.val, k) = (ev.val, k) := rfl
-        rw [hesv_ev]
-        exact (List.Perm.append_right [(ev.val, k)] hperm_prev).trans (hcomm _ _ (ev.val, k))
-      · have hevu : ev ≠ eu := fun h => hu1 (hu2.trans h)
-        subst u
-        simp only [show es[k].u = eu from rfl, show es[k].v = ev from rfl,
-          Ne.symm hevu, ↓reduceIte, Nat.add_zero, List.map_nil, List.append_nil]
-        rw [List.range_succ, List.map_append, List.map_singleton, List.map_singleton, hpref_keep]
-        have hl2 : len₂ ev = len₁ ev := by
-          dsimp only [len₂]; simp only [hevu, ↓reduceIte]
-        have hsl : (tEnd.mem (adj + 2 * (offFn ev.castSucc + len₁ ev)),
-            tEnd.mem (adj + 2 * (offFn ev.castSucc + len₁ ev) + 1)) = (eu.val, k) := by
-          rw [← hl2]; exact Prod.ext htEnd_new.1 htEnd_new.2
-        rw [hsl]
-        have hesu_eu : (es[k].u.val, k) = (eu.val, k) := rfl
-        rw [hesu_eu]
-        exact (List.Perm.append_right [(eu.val, k)] hperm_prev).trans (by rw [List.append_assoc])
-      · simp only [show es[k].u = eu from rfl, show es[k].v = ev from rfl,
-          Ne.symm hu1, Ne.symm hu2, ↓reduceIte, Nat.add_zero, List.map_nil, List.append_nil]
-        rw [hpref_keep]
-        exact hperm_prev
+    framed_walk [hu, hv]
+    exact ⟨rfl, htfr, hslots₂⟩
   obtain ⟨hsafe₃, h₃⟩ := Memory.FramedTriple.iterate inv₃
-    ⟨rfl, ht₂_fr, fun u => by rw [edgeDegPrefix_zero, Nat.add_zero]; exact ht₂_cur u,
-      fun u => by simp only [edgeDegPrefix_zero, List.range_zero, List.map_nil, List.take_zero,
-        List.filter_nil, List.append_nil, List.Perm.refl]⟩ hstep fun _ _ h _ => h
+    ⟨rfl, ht₂_fr, fun u => ⟨by rw [ht₂_cur u]; rfl, fun j hj => absurd hj (Nat.not_lt_zero j)⟩⟩
+    hstep fun _ _ h _ => h
   refine ⟨hsafe₃, (h₃.wellFormed hwt₂).mono le_rfl
-    fun _ _ ⟨⟨_, hfr₃, _, hperm₃⟩, hwt₃⟩ => ⟨hfr₃, hwt₃, fun u => ?_⟩⟩
-  have htake_full : (List.finRange es.length).take es.length = List.finRange es.length :=
-    List.take_of_length_le (by simp)
-  simpa only [htake_full] using hperm₃ u
+    fun _ _ ⟨⟨_, hfr₃, hslots₃⟩, hwt₃⟩ => ⟨hfr₃, hwt₃, fun u => ?_⟩⟩
+  have hlen := length_edgeHalves es le_rfl u
+  convert edgeHalves_perm es u using 1
+  refine List.ext_getElem (by rw [List.length_map, List.length_range, hlen]) fun j hj _ => ?_
+  simp only [List.getElem_map, List.getElem_range]
+  exact (hslots₃ u).2 j (by simpa only [List.length_map, List.length_range, hlen] using hj)
 
 /-! ## `buildUndirCSR`: Program, Realization, and Framed Specification -/
 

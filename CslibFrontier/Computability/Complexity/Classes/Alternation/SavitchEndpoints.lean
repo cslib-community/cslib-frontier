@@ -267,7 +267,7 @@ private theorem length_levelMarks (w i : ℕ) : (levelMarks w i).length = (2 * w
 
 /-- The level marks are written in one streaming pass, in time linear in their length. -/
 private theorem computableInO_levelMarks :
-    ComputableInO (fun p : ℕ × ℕ => levelMarks p.1 p.2) (encPair encUnary encUnary) encBits
+    ComputableInO (fun p : ℕ × ℕ => levelMarks p.1 p.2) (encProd encUnary encUnary) encBits
       (fun p => (2 * p.1 + 2) * p.2 + p.1) (fun p => (2 * p.1 + 2) * p.2 + p.1) := by
   have hnext : ComputableInTimeAndSpace (id : ℕ → ℕ) encUnary encUnary
       (fun n => 4 * (encUnary n).length + 8) (fun _ => 0) :=
@@ -439,7 +439,7 @@ midpoint game, `endpointWord d` encodes the midpoint of the last level whose hal
 option. -/
 private theorem endpointWord_eq (d : Bool) {i : ℕ} {z : List Bool}
     (hz : z.length = (2 * w + 2) * i) :
-    endpointWord d (w, i, z) = encOption encBits (lastMidpoint w i z d) := by
+    endpointWord d (w, i, z) = encSilentOption encBits (lastMidpoint w i z d) := by
   rcases run_seek_levelMarks d i z hz with ⟨hn, hseek⟩ | ⟨m, _, hs, rfl | rfl, hseek⟩
   · simpa [endpointWord, hn, ZipTransducer.run_nil_nil, endpointZip] using
       congrArg List.reverse (hseek [] [])
@@ -451,7 +451,7 @@ private theorem endpointWord_eq (d : Bool) {i : ℕ} {z : List Bool}
 on a multi-tape machine within time and space `O((2 * w + 2) * i + w + |z|)`, linear in the number
 `(2 * w + 2) * i` of moves of the midpoint game. -/
 private theorem computableInO_endpointWord (d : Bool) :
-    ComputableInO (endpointWord d) (encPair encUnary (encPair encUnary encBits)) encBits
+    ComputableInO (endpointWord d) (encProd encUnary (encProd encUnary encBits)) encBits
       (fun p => (2 * p.1 + 2) * p.2.1 + p.1 + p.2.2.length)
       (fun p => (2 * p.1 + 2) * p.2.1 + p.1 + p.2.2.length) := by
   have hrev : ComputableInO List.reverse encBits encBits (fun l => (encBits l).length)
@@ -460,19 +460,19 @@ private theorem computableInO_endpointWord (d : Bool) :
       (fun l => by simp only [encBits_apply]; omega) (fun _ => by omega)
       (fun l => by simp only [encBits_apply, List.length_reverse]; omega)
   have hzip : ComputableInO (fun q : List Bool × List Bool => (endpointZip d).run .seek q.1 q.2)
-      (encPair encBits encBits) encBits (fun q => (encPair encBits encBits q).length)
-      (fun q => (encPair encBits encBits q).length) :=
+      (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
+      (fun q => (encProd encBits encBits q).length) :=
     .of_bounds (endpointZip d).computableInTimeAndSpace_run 3 (fun q => by omega)
-      (fun q => by simp only [length_encPair, encBits_apply]; omega)
+      (fun q => by simp only [length_encProd, encBits_apply]; omega)
       (fun q => (length_run_le (endpointZip d) .seek q.1 q.2).trans
-        (by simp only [length_encPair, encBits_apply]; omega))
-  have hpair := (ComputableInO.fst encUnary (encPair encUnary encBits)).prod
-    (ComputableInO.snd encUnary (encPair encUnary encBits)).fst'
+        (by simp only [length_encProd, encBits_apply]; omega))
+  have hpair := (ComputableInO.fst encUnary (encProd encUnary encBits)).prod
+    (ComputableInO.snd encUnary (encProd encUnary encBits)).fst'
   have hmarks := computableInO_levelMarks.comp hpair
-  have hz := hrev.comp_linear (ComputableInO.snd encUnary (encPair encUnary encBits)).snd'
+  have hz := hrev.comp_linear (ComputableInO.snd encUnary (encProd encUnary encBits)).snd'
   have h := hrev.comp_linear (hzip.comp_linear (hmarks.prod hz))
   refine h.mono 8 (fun p => ?_) (fun p => ?_) <;>
-  · simp only [length_encPair, encUnary_apply, encBits_apply, List.length_replicate]
+  · simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
     nlinarith
 
 /-- The pad scan: one move per mark, `false` past the end of the moves, nothing past the marks. -/
@@ -526,30 +526,30 @@ multi-tape machine within time and space `O((2 * w + 2) * i + w + |z|)`: the mov
 cut to the length of the game by the pad scan, and then the endpoint machine runs. -/
 theorem computableInO_lastMidpoint (d : Bool) :
     ComputableInO (fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
-      (encPair encUnary (encPair encUnary encBits)) (encOption encBits)
+      (encProd encUnary (encProd encUnary encBits)) (encSilentOption encBits)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length) := by
   have hzip : ComputableInO (fun q : List Bool × List Bool => padZip.run () q.1 q.2)
-      (encPair encBits encBits) encBits (fun q => (encPair encBits encBits q).length)
-      (fun q => (encPair encBits encBits q).length) :=
+      (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
+      (fun q => (encProd encBits encBits q).length) :=
     .of_bounds padZip.computableInTimeAndSpace_run 3 (fun q => by omega)
-      (fun q => by simp only [length_encPair, encBits_apply]; omega)
+      (fun q => by simp only [length_encProd, encBits_apply]; omega)
       (fun q => by
-        simp only [padZip_run, length_encPair, encBits_apply, List.length_map, List.length_range]
+        simp only [padZip_run, length_encProd, encBits_apply, List.length_map, List.length_range]
         omega)
-  have hfst := ComputableInO.fst encUnary (encPair encUnary encBits)
-  have hsnd := ComputableInO.snd encUnary (encPair encUnary encBits)
+  have hfst := ComputableInO.fst encUnary (encProd encUnary encBits)
+  have hsnd := ComputableInO.snd encUnary (encProd encUnary encBits)
   have hmarks := computableInO_levelMarks.comp (hfst.prod hsnd.fst')
   have hpad := hfst.prod (hsnd.fst'.prod (hzip.comp_linear (hmarks.prod hsnd.snd')))
   have h := computableInO_of_encOut_eq ((computableInO_endpointWord d).comp hpad)
     (g := fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
-    (encOut' := encOption encBits) fun ⟨w, i, z⟩ => by
+    (encOut' := encSilentOption encBits) fun ⟨w, i, z⟩ => by
       simp only [Function.comp_apply, encBits_apply]
       rw [endpointWord_eq d (by simp [padZip_run, length_levelMarks])]
       exact congrArg _ (lastMidpoint_congr fun p hp => by
         simp [padZip_run, List.getD_eq_getElem?_getD, length_levelMarks, hp])
   refine h.mono 40 (fun ⟨w, i, z⟩ => ?_) (fun ⟨w, i, z⟩ => ?_) <;>
-  · simp only [Function.comp_apply, padZip_run, length_encPair, encUnary_apply, encBits_apply,
+  · simp only [Function.comp_apply, padZip_run, length_encProd, encUnary_apply, encBits_apply,
       List.length_replicate, List.length_map, List.length_range, length_levelMarks]
     nlinarith [Nat.zero_le (w * i)]
 

@@ -76,7 +76,7 @@ variable {V : Type}
 
 /-- Source labels retain their encoding; local clause and slot indices are unary. -/
 def encVariable (enc : V ↪ List Bool) : Variable V ↪ List Bool :=
-  encSum enc (encPair encUnary encUnary)
+  encSum enc (encProd encUnary encUnary)
 
 private def selectedLiteral (i k : ℕ) (c : Clause V) : Literal (Variable V) :=
   if k < c.length then (c.map lift).getD k (padding 0 0) else padding i k
@@ -100,8 +100,8 @@ private theorem computableInPolyTime_aux {α : Type} {encA : α ↪ List Bool}
 @[local fun_prop]
 private theorem computableInPolyTime_selectedLiteral (enc : V ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × Clause V => selectedLiteral p.1 k p.2)
-      (encPair encUnary (encList (encPair enc encBool)))
-      (encPair (encVariable enc) encBool) := by
+      (encProd encUnary (encList (encProd enc encBool)))
+      (encProd (encVariable enc) encBool) := by
   fun_prop [lift, padding, aux, selectedLiteral]
 
 attribute [local irreducible] encVariable
@@ -111,16 +111,16 @@ private theorem computableInPolyTime_core (enc : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : ℕ × Literal (Variable V) × Literal (Variable V) × Literal (Variable V) =>
         core p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair (encPair (encVariable enc) encBool)
-        (encPair (encPair (encVariable enc) encBool) (encPair (encVariable enc) encBool))))
-      (encList (encList (encPair (encVariable enc) encBool))) := by
+      (encProd encUnary (encProd (encProd (encVariable enc) encBool)
+        (encProd (encProd (encVariable enc) encBool) (encProd (encVariable enc) encBool))))
+      (encList (encList (encProd (encVariable enc) encBool))) := by
   unfold core ExactOneGadget.disjunctionClauses Std.Sat.Literal.negate
   fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_forcePadding (enc : V ↪ List Bool) (k : ℕ) :
     ComputableInPolyTime (fun i : ℕ => forcePadding (V := V) i k) encUnary
-      (encList (encList (encPair (encVariable enc) encBool))) := by
+      (encList (encList (encProd (encVariable enc) encBool))) := by
   unfold forcePadding ExactOneGadget.forceFalseClauses
   fun_prop
 
@@ -128,7 +128,7 @@ private theorem computableInPolyTime_forcePadding (enc : V ↪ List Bool) (k : �
 @[fun_prop]
 theorem computableInPolyTime_clause (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × Clause V => clause p.1 p.2)
-      (encPair encUnary (encClause enc)) (encCNFOver (encVariable enc)) := by
+      (encProd encUnary (encClause enc)) (encCNFOver (encVariable enc)) := by
   rw [funext fun p : ℕ × Clause V => clause_eq_selected p.1 p.2]
   refine ComputableInPolyTime.listAppend'
     (ComputableInPolyTime.listAppend'
@@ -152,7 +152,7 @@ variable {V : Type}
 
 /-- Source labels retain their encoding; clause, literal, and auxiliary positions are unary. -/
 def encVariable (enc : V ↪ List Bool) : Variable V ↪ List Bool :=
-  encSum enc (encPair (encPair encUnary encUnary) encUnary)
+  encSum enc (encProd (encProd encUnary encUnary) encUnary)
 
 @[local fun_prop]
 private theorem computableInPolyTime_inl {α : Type} {encA : α ↪ List Bool}
@@ -174,27 +174,27 @@ attribute [local irreducible] encVariable
 private theorem computableInPolyTime_positiveLiteral (enc : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : (ℕ × Clause V) × (Literal V × ℕ) => positiveLiteral p.1.1 p.2.2 p.2.1)
-      (encPair (encPair encUnary (encList (encPair enc encBool)))
-        (encPair (encPair enc encBool) encUnary))
-      (encPair (encVariable enc) encBool) := by
+      (encProd (encProd encUnary (encList (encProd enc encBool)))
+        (encProd (encProd enc encBool) encUnary))
+      (encProd (encVariable enc) encBool) := by
   unfold positiveLiteral
   fun_prop
 
 private theorem computableInPolyTime_complementBlock (enc : V ↪ List Bool) :
     ComputableInPolyTime
       (fun p : (ℕ × Clause V) × (Literal V × ℕ) => complementBlock p.1.1 p.2.2 p.2.1)
-      (encPair (encPair encUnary (encList (encPair enc encBool)))
-        (encPair (encPair enc encBool) encUnary))
-      (encList (encList (encPair (encVariable enc) encBool))) := by
+      (encProd (encProd encUnary (encList (encProd enc encBool)))
+        (encProd (encProd enc encBool) encUnary))
+      (encList (encList (encProd (encVariable enc) encBool))) := by
   unfold complementBlock ExactOneGadget.complementClauses ExactOneGadget.forceFalseClauses
   fun_prop
 
 private theorem computableInPolyTime_clauseClauses (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × Clause V => clauseClauses p.1 p.2)
-      (encPair encUnary (encList (encPair enc encBool)))
-      (encList (encList (encPair (encVariable enc) encBool))) := by
-  have hzip := (ComputableInPolyTime.zipIdx (encPair enc encBool)).comp'
-    (ComputableInPolyTime.snd encUnary (encList (encPair enc encBool)))
+      (encProd encUnary (encList (encProd enc encBool)))
+      (encList (encList (encProd (encVariable enc) encBool))) := by
+  have hzip := (ComputableInPolyTime.zipIdx (encProd enc encBool)).comp'
+    (ComputableInPolyTime.snd encUnary (encList (encProd enc encBool)))
   exact ComputableInPolyTime.listAppend'
     (ComputableInPolyTime.cons'
       (ComputableInPolyTime.mapWithInput hzip (computableInPolyTime_positiveLiteral enc))
@@ -207,11 +207,11 @@ theorem computableInPolyTime_formula (enc : V ↪ List Bool) :
     ComputableInPolyTime (formula (V := V))
       (encCNFOver enc) (encCNFOver (encVariable enc)) := by
   have hswap : ComputableInPolyTime (fun p : CNF V × (Clause V × ℕ) => (p.2.2, p.2.1))
-      (encPair (encList (encList (encPair enc encBool)))
-        (encPair (encList (encPair enc encBool)) encUnary))
-      (encPair encUnary (encList (encPair enc encBool))) := by fun_prop
+      (encProd (encList (encList (encProd enc encBool)))
+        (encProd (encList (encProd enc encBool)) encUnary))
+      (encProd encUnary (encList (encProd enc encBool))) := by fun_prop
   exact ComputableInPolyTime.flatMapWithInput
-    (ComputableInPolyTime.zipIdx (encList (encPair enc encBool)))
+    (ComputableInPolyTime.zipIdx (encList (encProd enc encBool)))
     ((computableInPolyTime_clauseClauses enc).comp' hswap)
 
 end Cslib.Logic.PL.CNF.PositiveExactOne

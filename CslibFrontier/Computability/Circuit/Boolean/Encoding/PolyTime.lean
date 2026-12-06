@@ -33,7 +33,7 @@ open Turing.MultiTapeTM
 (`Cslib.Circuits.Circuit.computableInPolyTime_arity_code`). -/
 theorem computableInPolyTime_arity_code (m : ℕ) :
     ComputableInPolyTime (fun c : Σ n, Circuit signature n m => (c.1, c.2.code)) (encCircuit m)
-      (encPair encUnary encCode) :=
+      (encProd encUnary encCode) :=
   Circuit.computableInPolyTime_arity_code (σ := signature) encOp m
 
 end Cslib.Circuits.Boolean

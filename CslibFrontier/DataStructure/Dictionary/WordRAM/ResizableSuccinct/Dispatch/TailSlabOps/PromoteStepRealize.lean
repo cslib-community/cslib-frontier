@@ -8,15 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 -- `import all`: shares private internal helpers within the `TailSlabOps` split.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # `RealizesBounded` and `ValidProg` Certificates for `compPromoteStepGenProg`
@@ -60,42 +58,32 @@ private def CompPromoteReadGMPre (w : ℕ) :
         gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem
 
 private theorem compPromoteMoveItems_meta_frame
-    {metaBase itemBase U V w N m_cap b d_u d_top d_last : ℕ}
-    (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase) (hb : b < m_cap)
-    (hd_u : d_u < m_cap) (hd_top : d_top < m_cap) (hd_last : d_last < m_cap)
+    {metaBase itemBase U V w N : ℕ}
+    (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase)
+    (b d_u d_top d_last : ℕ)
     (s sm : Memory.State) (hsm : sm = (Memory.spec 0).clientState s
       (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b), (d_u, (d_top, d_last))))) :
     sm.frontier = s.frontier ∧
     compGmAt metaBase U w N sm.mem = compGmAt metaBase U w N s.mem ∧
     compTDAt metaBase U w N sm.mem = compTDAt metaBase U w N s.mem ∧
     compDTAt metaBase U w N sm.mem = compDTAt metaBase U w N s.mem := by
-  have hsm_eq : sm = (Memory.spec 0).clientState
-      ((Memory.spec 0).clientState
-        ((Memory.spec 0).clientState s
-          (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_top, d_u))))
-        (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_last, d_top))))
+  let s1 := (Memory.spec 0).clientState s
+    (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_top, d_u)))
+  let s2 := (Memory.spec 0).clientState s1
+    (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_last, d_top)))
+  have hsm_eq : sm = (Memory.spec 0).clientState s2
       (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (b, d_last))) := by
     rw [hsm]; dsimp only [compPromoteMoveItemsProg]
     rw [StateTransitionSpec.clientState_bind, clientState_readCompQuotGenProg,
       StateTransitionSpec.clientState_bind, clientState_readCompValGenProg,
       StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
       StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-  have fc1 := copyCompItem_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    hw h_order hd_top hd_u s
-  have fc2 := copyCompItem_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    hw h_order hd_last hd_top
-    ((Memory.spec 0).clientState s
-      (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_top, d_u))))
-  have fc3 := copyCompItem_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-    hw h_order hb hd_last
-    ((Memory.spec 0).clientState
-      ((Memory.spec 0).clientState s
-        (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_top, d_u))))
-      (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_last, d_top))))
+  obtain ⟨hf1, _, hg1, htd1, hdt1⟩ := copyCompItem_meta_frame (V := V) hw h_order d_top d_u s
+  obtain ⟨hf2, _, hg2, htd2, hdt2⟩ := copyCompItem_meta_frame (V := V) hw h_order d_last d_top s1
+  obtain ⟨hf3, _, hg3, htd3, hdt3⟩ := copyCompItem_meta_frame (V := V) hw h_order b d_last s2
   rw [hsm_eq]
-  exact ⟨fc3.1.trans (fc2.1.trans fc1.1), fc3.2.2.1.trans (fc2.2.2.1.trans fc1.2.2.1),
-    fc3.2.2.2.1.trans (fc2.2.2.2.1.trans fc1.2.2.2.1),
-    fc3.2.2.2.2.trans (fc2.2.2.2.2.trans fc1.2.2.2.2)⟩
+  exact ⟨hf3.trans (hf2.trans hf1), hg3.trans (hg2.trans hg1),
+    htd3.trans (htd2.trans htd1), hdt3.trans (hdt2.trans hdt1)⟩
 
 private theorem realizesBounded_compPromoteReadPtrs :
     RealizesBounded .exact compPromoteReadPtrsProg
@@ -320,7 +308,7 @@ private theorem compPromoteFinishStep_tailGMPre
     {metaBase itemBase U V w N m_cap b b_win n' q_u v_u : ℕ} {s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
-    (hb_cap : b_win < m_cap) (hn'_max : n' < maxTailItems N)
+    (hn'_max : n' < maxTailItems N)
     (hdt_lt : compDTAt metaBase U w N s.mem (b_win % maxTailItems N) < maxTailItems N)
     (htd_lt : compTDAt metaBase U w N s.mem n' < maxTailItems N)
     (htail : TailBijection N (compGmAt metaBase U w N s.mem)
@@ -330,31 +318,23 @@ private theorem compPromoteFinishStep_tailGMPre
     let s1 := (Memory.spec 0).clientState s
       (winShrinkLeftGenProg ((mkCompParams U V w N, metaBase), (b_win, n')))
     let s2 := (Memory.spec 0).clientState s1
-      (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), b_win), q_u))
-    let s3 := (Memory.spec 0).clientState s2
-      (writeCompValGenProg (((mkCompParams U V w N, itemBase), b_win), v_u))
+      (writeCompItemGenProg (((mkCompParams U V w N, itemBase), b_win), (q_u, v_u)))
     s1.frontier = s.frontier ∧
-    s2.frontier = s.frontier ∧
-    CompRemoveTailGMOnlyPre w ((mkCompParams U V w N, metaBase), b) s3 := by
-  intro s1 s2 s3
+    CompRemoveTailGMOnlyPre w ((mkCompParams U V w N, metaBase), b) s2 := by
+  intro s1 s2
   obtain ⟨hf1, _, _, _, hgm1, _, _, _⟩ :=
     winShrinkLeftGenProg_effect (metaBase := metaBase) (itemBase := itemBase) (U := U) (V := V)
       (w := w) (N := N) (m_items := m_cap) (b_win := b_win) (n_win := n')
       henv.pos_w henv.meta_le_item hn'_max s hdt_lt htd_lt
   have hf2 : s2.frontier = s.frontier := by
-    dsimp only [s2]; rw [clientState_writeCompQuotGenProg, hf1]
-  have hf3 : s3.frontier = s.frontier := by
-    dsimp only [s3]; rw [clientState_writeCompValGenProg, hf2]
-  have hgm3 : compGmAt metaBase U w N s3.mem = compGmAt metaBase U w N s.mem := by
-    dsimp only [s3]; rw [clientState_writeCompValGenProg]
-    refine (writeCompVal_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-      (m_items := m_cap) (v := v_u) henv.pos_w henv.meta_le_item hb_cap s2.mem).2.1.trans ?_
-    dsimp only [s2]; rw [clientState_writeCompQuotGenProg]
-    exact (writeCompQuot_meta_frame (metaBase := metaBase) (U := U) (V := V) (N := N)
-      (m_items := m_cap) (q := q_u) henv.pos_w henv.meta_le_item hb_cap s1.mem).2.1.trans hgm1
-  exact ⟨hf1, hf2, U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-    rfl, by rw [hf3]; exact henv.meta_le_frontier, hb_pos, hb,
-    tailBijection_of_gm_eq hgm3 htail, by rw [hgm3]; exact hr_pos⟩
+    dsimp only [s2]; rw [clientState_writeCompItemGenProg, hf1]
+  have hgm2 : compGmAt metaBase U w N s2.mem = compGmAt metaBase U w N s.mem := by
+    dsimp only [s2]; rw [clientState_writeCompItemGenProg]
+    exact (writeCompItem_meta_frame (V := V) (d := b_win) (q := q_u) (v := v_u) henv.pos_w
+      henv.meta_le_item s1.mem).2.1.trans hgm1
+  exact ⟨hf1, U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
+    rfl, by rw [hf2]; exact henv.meta_le_frontier, hb_pos, hb,
+    tailBijection_of_gm_eq hgm2 htail, by rw [hgm2]; exact hr_pos⟩
 
 private theorem realizesBounded_compPromoteFinishStep :
     RealizesBounded .exact compPromoteFinishStepProg
@@ -362,8 +342,7 @@ private theorem realizesBounded_compPromoteFinishStep :
       (WordEncoding.encode (α := Unit))
       CompPromoteFinishStepPre (fun _ _ => 0) := by
   have hwsl := realizesBounded_winShrinkLeftGen
-  have hwq := realizesBounded_writeCompQuotGen
-  have hwv := realizesBounded_writeCompValGen
+  have hwrite := realizesBounded_writeCompItemGen
   have hrm := realizesBounded_compRemoveTailGMOnlyGen
   realize
   all_goals (
@@ -371,12 +350,11 @@ private theorem realizesBounded_compPromoteFinishStep :
     dsimp only at *
     obtain ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, hb_N, hb_cap, hn'_max, hdt_lt, htd_lt,
       htail, hr_pos⟩ := h
-    obtain ⟨hf1, hf2, hrm_pre⟩ := compPromoteFinishStep_tailGMPre (q_u := q_u) (v_u := v_u)
-      henv hb_pos hb hb_cap hn'_max hdt_lt htd_lt htail hr_pos)
+    obtain ⟨hf1, hrm_pre⟩ := compPromoteFinishStep_tailGMPre (q_u := q_u) (v_u := v_u)
+      henv hb_pos hb hn'_max hdt_lt htd_lt htail hr_pos)
   · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
       henv.meta_le_frontier, hn'_max, hb_N, hdt_lt, htd_lt⟩
   · exact ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩
-  · exact ⟨m_cap, (henv.of_mem_eq (by rw [hf2])).compItemEnv, hb_cap⟩
   · exact hrm_pre
 
 private theorem compPromoteStep_sub_pre
@@ -432,7 +410,7 @@ private theorem compPromoteStep_sub_pre
   have hb_cap : b_win < m_cap := by dsimp only [b_win]; omega
   refine ⟨⟨m_cap, henv.compItemEnv, hb_cap, hd_u, hd_top, hd_last⟩, fun qv sm hsm => ?_⟩
   obtain ⟨hsm_fr, hsm_gm, hsm_td, hsm_dt⟩ := compPromoteMoveItems_meta_frame
-    (metaBase := metaBase) (V := V) henv.pos_w henv.meta_le_item hb_cap hd_u hd_top hd_last
+    (metaBase := metaBase) (V := V) henv.pos_w henv.meta_le_item b_win d_u d_top d_last
     s sm hsm
   have hn'_max : n' < maxTailItems N := lt_of_lt_of_le (by dsimp only [n']; omega) htail.ntails_le
   exact ⟨U, V, N, m_cap, rfl, henv.of_mem_eq (by rw [hsm_fr]), hb_pos, hb,
@@ -515,16 +493,14 @@ private theorem validProg_compPromoteFinishStep {w : ℕ}
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, ⟨b_win, n'⟩⟩, ⟨q_u, v_u⟩⟩
   obtain ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, hb_N, hb_cap, hn'_max, hdt_lt, htd_lt,
     htail, hr_pos⟩ := h
-  obtain ⟨hf1, hf2, hrm_pre⟩ := compPromoteFinishStep_tailGMPre (q_u := q_u) (v_u := v_u)
-    henv hb_pos hb hb_cap hn'_max hdt_lt htd_lt htail hr_pos
+  obtain ⟨hf1, hrm_pre⟩ := compPromoteFinishStep_tailGMPre (q_u := q_u) (v_u := v_u)
+    henv hb_pos hb hn'_max hdt_lt htd_lt htail hr_pos
   dsimp only [compPromoteFinishStepProg]
   refine validProg_bind
     (validProg_winShrinkLeftGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
       henv.le_pow_V, rfl, henv.meta_le_frontier, hn'_max, hb_N, hdt_lt, htd_lt⟩) ?_
   refine validProg_bind
-    (validProg_writeCompQuotGen ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩) ?_
-  refine validProg_bind
-    (validProg_writeCompValGen ⟨m_cap, (henv.of_mem_eq (by rw [hf2])).compItemEnv, hb_cap⟩) ?_
+    (validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, hb_cap⟩) ?_
   exact validProg_compRemoveTailGMOnlyGen hrm_pre
 
 private theorem validProg_compPromoteStep {w : ℕ}

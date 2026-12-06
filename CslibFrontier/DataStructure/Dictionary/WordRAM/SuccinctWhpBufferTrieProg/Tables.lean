@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou, Samuel Schlesinger
+Authors: Renfei Zhou
 -/
 
 module
@@ -17,13 +17,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 
 Internal module imported privately by `SuccinctWhpBufferTrieProg` submodules.
 
-A buffer-trie update program writes a few header words and packed-table entries. Its spec has to
-show that the final memory represents the updated `BufTrie`. `BufTables` records what the memory
-holds in each of the five regions of the trie (two header words, child table, metadata table and
-item table) as plain functions; each write updates exactly one of them by `Function.update`
-(`BufTables.writeHdrNA`, …, `BufTables.writeItems`), and `BufTables.bufTrieMemRep` reads the
-representation of the final trie off the final functions. `bufReadItemPairRtProg_step` is the
-matching read of one item's bucket and local coordinate.
+`BufTables` records the header counters `na`, `ia`, the child table `cht`, and the flat metadata
+and item tables `mdt`, `itt` held at `rt` in memory `mem`; each write updates one component by
+`Function.update` (`BufTables.writeHdrNA`, …, `BufTables.writeItems`), and `BufTables.memRep`
+reassembles `rt.MemRep`. `bufReadItemPairRtProg_step` is the matching item-pair read step.
 
 ## Main definitions
 
@@ -34,7 +31,7 @@ matching read of one item's bucket and local coordinate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.of_rep`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.writeHdrNA`,
   `BufTables.writeHdrIA`, `BufTables.writeChild`, `BufTables.writeMeta`, `BufTables.writeItems`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.bufTrieMemRep`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.memRep`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufReadItemPairRtProg_step`
 -/
 
@@ -44,7 +41,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
@@ -52,71 +48,73 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 /-! ## Table views of a buffer trie -/
 
 /-- `mem` holds the header words `na`, `ia`, the child table `cht` (indexed by node and
-character) and the flat metadata and item tables `mdt`, `itt` of the buffer trie laid out by `rt`
-at `base`. -/
-structure BufTables (base c w n_max : ℕ) (rt : BufRt) (na ia : ℕ) (cht : ℕ → ℕ → ℕ)
-    (mdt itt : ℕ → ℕ) (mem : ℕ → ℕ) : Prop where
+character) and the flat metadata and item tables `mdt`, `itt` of the buffer trie
+laid out by `rt`. -/
+structure BufTables (rt : BufRt) (na ia : ℕ) (cht : ℕ → ℕ → ℕ)
+    (mdt itt mem : ℕ → ℕ) : Prop where
   /-- The node-allocation header word. -/
-  hdrNA_eq : mem (base + brHdrNA rt) = na
+  hdrNA_eq : mem (rt.base + rt.hdrNA) = na
   /-- The item-allocation header word. -/
-  hdrIA_eq : mem (base + brHdrIA rt) = ia
+  hdrIA_eq : mem (rt.base + rt.hdrIA) = ia
   /-- The child table. -/
-  child_eq : ∀ u < maxTrieNodesWhp c n_max, ∀ ch < 2 ^ bCharWhp n_max,
-    readPacked (base + brOffChild rt) (globalPtrBits n_max) w mem (u * 2 ^ bCharWhp n_max + ch) =
-      cht u ch
+  child_eq : ∀ u < rt.maxNodes, ∀ ch < rt.powBChar, rt.rdChild mem u ch = cht u ch
   /-- The metadata table. -/
-  meta_eq : ∀ i < 6 * maxTrieNodesWhp c n_max,
-    readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem i = mdt i
+  meta_eq : ∀ i < rt.metaEntries, rt.rdMeta mem i = mdt i
   /-- The item table. -/
-  items_eq : ∀ i < 6 * qEpochWhp n_max + 6,
-    readPacked (base + brOffItems rt) (globalPtrBits n_max) w mem i = itt i
+  items_eq : ∀ i < rt.itemsEntries, rt.rdItems mem i = itt i
 
 namespace BufTables
 
-variable {base c w n_max na ia : ℕ} {rt : BufRt} {cht : ℕ → ℕ → ℕ} {mdt itt mem : ℕ → ℕ}
+variable {rt : BufRt} {na ia : ℕ} {cht : ℕ → ℕ → ℕ} {mdt itt mem : ℕ → ℕ}
 
 /-- The tables of a represented trie: its header counters and child table, and the raw metadata
 and item tables. -/
-theorem of_rep {U V ep : ℕ} {tr : BufTrie} (hrep : BufTrieMemRep base c U V w n_max ep tr mem) :
-    let rt := mkBufRt c U V w n_max base ep
-    BufTables base c w n_max rt tr.nodeAlloc tr.itemAlloc tr.trieChild
-      (readPacked (base + brOffMeta rt) (globalPtrBits n_max) w mem)
-      (readPacked (base + brOffItems rt) (globalPtrBits n_max) w mem) mem :=
-  have h := bufTrieMemRep_iff_rt.mp hrep
-  ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem of_rep {tr : BufTrie} (hrep : rt.MemRep tr mem) :
+    BufTables rt tr.nodeAlloc tr.itemAlloc tr.trieChild (rt.rdMeta mem) (rt.rdItems mem) mem :=
+  ⟨hrep.2.2.1, hrep.2.2.2.1, hrep.2.2.2.2.1, fun _ _ => rfl, fun _ _ => rfl⟩
 
 /-- Writing the node-allocation header word. -/
-theorem writeHdrNA (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
-    (hT : BufTables base c w n_max rt na ia cht mdt itt mem) (v : ℕ) :
-    BufTables base c w n_max rt v ia cht mdt itt (Function.update mem (base + brHdrNA rt) v) := by
-  obtain ⟨hna, -, hne, h32, hcm, hmi⟩ := hd
+theorem writeHdrNA {w : ℕ} (hv : rt.Valid w) (hT : BufTables rt na ia cht mdt itt mem) (v : ℕ) :
+    BufTables rt v ia cht mdt itt (Function.update mem (rt.base + rt.hdrNA) v) := by
+  have hw := hv.hw_pos
+  have hne := hv.hhdrNe
+  have hna := hv.hhdrNA
+  have hcm := hv.hdisjCM
+  have hmi := hv.hdisjMI
   exact ⟨Function.update_self .., (Function.update_of_ne (by omega) _ _).trans hT.hdrIA_eq,
-    fun u hu ch hch => (readPacked_update_outside hw (child_idx_lt hu hch)
+    fun u hu ch hch => (readPacked_update_outside hw (mul_add_lt_mul_bound hu hch)
       (Or.inl (by omega))).trans (hT.child_eq u hu ch hch),
     fun i hi => (readPacked_update_outside hw hi (Or.inl (by omega))).trans (hT.meta_eq i hi),
     fun i hi => (readPacked_update_outside hw hi (Or.inl (by omega))).trans (hT.items_eq i hi)⟩
 
 /-- Writing the item-allocation header word. -/
-theorem writeHdrIA (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
-    (hT : BufTables base c w n_max rt na ia cht mdt itt mem) (v : ℕ) :
-    BufTables base c w n_max rt na v cht mdt itt (Function.update mem (base + brHdrIA rt) v) := by
-  obtain ⟨-, hia, hne, h32, hcm, hmi⟩ := hd
+theorem writeHdrIA {w : ℕ} (hv : rt.Valid w) (hT : BufTables rt na ia cht mdt itt mem) (v : ℕ) :
+    BufTables rt na v cht mdt itt (Function.update mem (rt.base + rt.hdrIA) v) := by
+  have hw := hv.hw_pos
+  have hne := hv.hhdrNe
+  have hia := hv.hhdrIA
+  have hcm := hv.hdisjCM
+  have hmi := hv.hdisjMI
   exact ⟨(Function.update_of_ne (by omega) _ _).trans hT.hdrNA_eq, Function.update_self ..,
-    fun u hu ch hch => (readPacked_update_outside hw (child_idx_lt hu hch)
+    fun u hu ch hch => (readPacked_update_outside hw (mul_add_lt_mul_bound hu hch)
       (Or.inl (by omega))).trans (hT.child_eq u hu ch hch),
     fun i hi => (readPacked_update_outside hw hi (Or.inl (by omega))).trans (hT.meta_eq i hi),
     fun i hi => (readPacked_update_outside hw hi (Or.inl (by omega))).trans (hT.items_eq i hi)⟩
 
 /-- Writing child entry `(u, ch)`. -/
-theorem writeChild (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
-    (hT : BufTables base c w n_max rt na ia cht mdt itt mem) {u ch v : ℕ}
-    (hu : u < maxTrieNodesWhp c n_max) (hch : ch < 2 ^ bCharWhp n_max)
-    (hv : v < 2 ^ globalPtrBits n_max) :
-    BufTables base c w n_max rt na ia (Function.update cht u (Function.update (cht u) ch v)) mdt itt
-      (writePacked (base + brOffChild rt) (globalPtrBits n_max) w mem
-        (u * 2 ^ bCharWhp n_max + ch) v) := by
-  obtain ⟨hna, hia, -, h32, hcm, hmi⟩ := hd
-  have hidx := child_idx_lt hu hch
+theorem writeChild {w : ℕ} (hv : rt.Valid w) (hT : BufTables rt na ia cht mdt itt mem)
+    {u ch v : ℕ} (hu : u < rt.maxNodes) (hch : ch < rt.powBChar) (hv_lt : v < 2 ^ rt.gBits) :
+    BufTables rt na ia (Function.update cht u (Function.update (cht u) ch v)) mdt itt
+      (writePacked (rt.base + rt.offChild) rt.gBits rt.w mem (u * rt.powBChar + ch) v) := by
+  have hw := hv.hw_pos
+  have hna := hv.hhdrNA
+  have hia := hv.hhdrIA
+  have hcm := hv.hdisjCM
+  have hmi := hv.hdisjMI
+  dsimp only [BufRt.childEntries] at hcm
+  dsimp only [BufRt.metaEntries] at hmi
+  have hidx := mul_add_lt_mul_bound hu hch
+  have hch_b : ch < 2 ^ rt.bChar := lt_of_lt_of_eq hch hv.hpowBChar
   refine ⟨(writePacked_outside hw _ hidx _ (by omega)).trans hT.hdrNA_eq,
     (writePacked_outside hw _ hidx _ (by omega)).trans hT.hdrIA_eq, fun u' hu' ch' hch' => ?_,
     fun i hi => (readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))).trans
@@ -125,67 +123,100 @@ theorem writeChild (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
       (hT.items_eq i hi)⟩
   by_cases h : u' = u ∧ ch' = ch
   · obtain ⟨rfl, rfl⟩ := h
-    rw [readPacked_writePacked_self _ _ _ _ _ hv, Function.update_self, Function.update_self]
-  · rw [readPacked_writePacked_of_ne hw _ (mt (child_idx_eq_iff hch' hch).mp h),
-      hT.child_eq u' hu' ch' hch']
+    dsimp only [BufRt.rdChild]
+    rw [readPacked_writePacked_self _ _ _ _ _ hv_lt, Function.update_self, Function.update_self]
+  · have hch'_b : ch' < 2 ^ rt.bChar := lt_of_lt_of_eq hch' hv.hpowBChar
+    dsimp only [BufRt.rdChild]
+    rw [hv.hpowBChar]
+    rw [readPacked_writePacked_of_ne hw _ (mt (child_idx_eq_iff hch'_b hch_b).mp h),
+      ← hv.hpowBChar]
+    change rt.rdChild mem u' ch' = _
+    rw [hT.child_eq u' hu' ch' hch']
     by_cases hu' : u' = u
     · subst hu'
       rw [Function.update_self, Function.update_of_ne fun h' => h ⟨rfl, h'⟩]
     · rw [Function.update_of_ne hu']
 
 /-- Writing metadata entry `i`. -/
-theorem writeMeta (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
-    (hT : BufTables base c w n_max rt na ia cht mdt itt mem) {i v : ℕ}
-    (hi : i < 6 * maxTrieNodesWhp c n_max) (hv : v < 2 ^ globalPtrBits n_max) :
-    BufTables base c w n_max rt na ia cht (Function.update mdt i v) itt
-      (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w mem i v) := by
-  obtain ⟨hna, hia, -, h32, hcm, hmi⟩ := hd
+theorem writeMeta {w : ℕ} (hv : rt.Valid w) (hT : BufTables rt na ia cht mdt itt mem)
+    {i v : ℕ} (hi : i < rt.metaEntries) (hv_lt : v < 2 ^ rt.gBits) :
+    BufTables rt na ia cht (Function.update mdt i v) itt
+      (writePacked (rt.base + rt.offMeta) rt.gBits rt.w mem i v) := by
+  have hw := hv.hw_pos
+  have hna := hv.hhdrNA
+  have hia := hv.hhdrIA
+  have hcm := hv.hdisjCM
+  have hmi := hv.hdisjMI
+  dsimp only [BufRt.childEntries] at hcm
+  dsimp only [BufRt.metaEntries] at hmi hi
   exact ⟨(writePacked_outside hw _ hi _ (by omega)).trans hT.hdrNA_eq,
     (writePacked_outside hw _ hi _ (by omega)).trans hT.hdrIA_eq,
-    fun u hu ch hch => (readPacked_writePacked_disjoint hw (child_idx_lt hu hch) hi
+    fun u hu ch hch => (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hu hch) hi
       (Or.inl (by omega))).trans (hT.child_eq u hu ch hch),
-    fun j hj => readPacked_writePacked_update hw hv (hT.meta_eq j hj),
+    fun j hj => readPacked_writePacked_update hw hv_lt (hT.meta_eq j hj),
     fun j hj => (readPacked_writePacked_disjoint hw hj hi (Or.inr (by omega))).trans
       (hT.items_eq j hj)⟩
 
 /-- Writing item-table entry `i`. -/
-theorem writeItems (hd : BufRtDisj c w n_max rt) (hw : 0 < w)
-    (hT : BufTables base c w n_max rt na ia cht mdt itt mem) {i v : ℕ}
-    (hi : i < 6 * qEpochWhp n_max + 6) (hv : v < 2 ^ globalPtrBits n_max) :
-    BufTables base c w n_max rt na ia cht mdt (Function.update itt i v)
-      (writePacked (base + brOffItems rt) (globalPtrBits n_max) w mem i v) := by
-  obtain ⟨hna, hia, -, h32, hcm, hmi⟩ := hd
+theorem writeItems {w : ℕ} (hv : rt.Valid w) (hT : BufTables rt na ia cht mdt itt mem)
+    {i v : ℕ} (hi : i < rt.itemsEntries) (hv_lt : v < 2 ^ rt.gBits) :
+    BufTables rt na ia cht mdt (Function.update itt i v)
+      (writePacked (rt.base + rt.offItems) rt.gBits rt.w mem i v) := by
+  have hw := hv.hw_pos
+  have hna := hv.hhdrNA
+  have hia := hv.hhdrIA
+  have hcm := hv.hdisjCM
+  have hmi := hv.hdisjMI
+  dsimp only [BufRt.childEntries] at hcm
+  dsimp only [BufRt.metaEntries] at hmi
+  dsimp only [BufRt.itemsEntries] at hi
   exact ⟨(writePacked_outside hw _ hi _ (by omega)).trans hT.hdrNA_eq,
     (writePacked_outside hw _ hi _ (by omega)).trans hT.hdrIA_eq,
-    fun u hu ch hch => (readPacked_writePacked_disjoint hw (child_idx_lt hu hch) hi
+    fun u hu ch hch => (readPacked_writePacked_disjoint hw (mul_add_lt_mul_bound hu hch) hi
       (Or.inl (by omega))).trans (hT.child_eq u hu ch hch),
-    fun j hj => (readPacked_writePacked_disjoint hw hj hi (Or.inl (by omega))).trans
-      (hT.meta_eq j hj),
-    fun j hj => readPacked_writePacked_update hw hv (hT.items_eq j hj)⟩
+    fun j hj => by
+      dsimp only [BufRt.metaEntries] at hj
+      exact (readPacked_writePacked_disjoint hw hj hi (Or.inl (by omega))).trans
+        (hT.meta_eq j hj),
+    fun j hj => readPacked_writePacked_update hw hv_lt (hT.items_eq j hj)⟩
 
-/-- A memory whose tables agree with `tr` on its allocated nodes and items represents `tr`. -/
-theorem bufTrieMemRep {U V ep : ℕ} {tr : BufTrie}
-    (hT : BufTables base c w n_max (mkBufRt c U V w n_max base ep) tr.nodeAlloc tr.itemAlloc cht
-      mdt itt mem)
-    (hna : tr.nodeAlloc ≤ maxTrieNodesWhp c n_max) (hia : tr.itemAlloc ≤ qEpochWhp n_max)
-    (hch : ∀ u < maxTrieNodesWhp c n_max, ∀ ch < 2 ^ bCharWhp n_max, cht u ch = tr.trieChild u ch)
+/-- A memory whose tables agree with `tr` on its allocated nodes and items satisfies `rt.MemRep`. -/
+theorem memRep {tr : BufTrie} (hT : BufTables rt tr.nodeAlloc tr.itemAlloc cht mdt itt mem)
+    (hna : tr.nodeAlloc ≤ rt.maxNodes) (hia : tr.itemAlloc ≤ rt.qEp)
+    (hch : ∀ u < rt.maxNodes, ∀ ch < rt.powBChar, cht u ch = tr.trieChild u ch)
     (hpar : ∀ u, 1 ≤ u → u < tr.nodeAlloc →
-      mdt (4 * u + 0) = tr.nodeParent u ∧ mdt (4 * u + 1) = tr.nodeChar u)
+      mdt (4 * u) = tr.nodeParent u ∧ mdt (4 * u + 1) = tr.nodeChar u)
     (hlf : ∀ u < tr.nodeAlloc, mdt (4 * u + 2) = tr.nodeLeafItem u ∧
       (tr.nodeLeafItem u ≠ 0 → mdt (4 * u + 3) = tr.nodeActive u))
     (hit : ∀ id < tr.itemAlloc, itt id = tr.itemLeaf id ∧
-      itt (qEpochWhp n_max + id) = tr.itemBucket id ∧
-      itt (2 * qEpochWhp n_max + id) = tr.itemLoc id) :
-    BufTrieMemRep base c U V w n_max ep tr mem := by
-  rw [bufTrieMemRep_iff_rt]
+      itt (rt.qEp + id) = tr.itemBucket id ∧ itt (2 * rt.qEp + id) = tr.itemLoc id) :
+    rt.MemRep tr mem := by
   refine ⟨hna, hia, hT.hdrNA_eq, hT.hdrIA_eq,
     fun u hu ch hc => (hT.child_eq u hu ch hc).trans (hch u hu ch hc), fun u hu1 hu => ?_,
     fun u hu => ?_, fun j hj => ?_⟩
-  · rw [hT.meta_eq _ (by omega), hT.meta_eq _ (by omega)]
+  · rw [hT.meta_eq _ (by
+        dsimp only [BufRt.metaEntries]
+        omega),
+      hT.meta_eq _ (by
+        dsimp only [BufRt.metaEntries]
+        omega)]
     exact hpar u hu1 hu
-  · rw [hT.meta_eq _ (by omega), hT.meta_eq _ (by omega)]
+  · rw [hT.meta_eq _ (by
+        dsimp only [BufRt.metaEntries]
+        omega),
+      hT.meta_eq _ (by
+        dsimp only [BufRt.metaEntries]
+        omega)]
     exact hlf u hu
-  · rw [hT.items_eq _ (by omega), hT.items_eq _ (by omega), hT.items_eq _ (by omega)]
+  · rw [hT.items_eq _ (by
+        dsimp only [BufRt.itemsEntries]
+        omega),
+      hT.items_eq _ (by
+        dsimp only [BufRt.itemsEntries]
+        omega),
+      hT.items_eq _ (by
+        dsimp only [BufRt.itemsEntries]
+        omega)]
     exact hit j hj
 
 end BufTables
@@ -194,20 +225,19 @@ end BufTables
 
 /-- `bufReadItemPairRtProg` reads item `id`'s bucket and local coordinate from the item table
 without changing the state. -/
-theorem bufReadItemPairRtProg_step {c U V w n_max base ep id b loc : ℕ} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
-    (hid : id < qEpochWhp n_max)
-    (hb : readPacked (base + brOffItems (mkBufRt c U V w n_max base ep)) (globalPtrBits n_max) w
-      s.mem (qEpochWhp n_max + id) = b)
-    (hloc : readPacked (base + brOffItems (mkBufRt c U V w n_max base ep)) (globalPtrBits n_max) w
-      s.mem (2 * qEpochWhp n_max + id) = loc) :
-    CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
-      (bufReadItemPairRtProg (mkBufRt c U V w n_max base ep, id)) s (1, (b, loc)) 4 := by
-  have hi_seg := (rt_seg_le c U V w n_max base ep hep).items_le
+theorem bufReadItemPairRtProg_step {w : ℕ} {rt : BufRt} {id b loc : ℕ} {s : Memory.State}
+    (hv : rt.Valid w) (hid : id < rt.qEp)
+    (hb : rt.rdItems s.mem (rt.qEp + id) = b)
+    (hloc : rt.rdItems s.mem (2 * rt.qEp + id) = loc) :
+    CostBoundedStep w rt.endAddr s (bufReadItemPairRtProg (rt, id)) s (1, (b, loc)) 4 := by
+  obtain rfl := hv.hwEq
+  have hi_seg := rt.items_seg_le_end
   rw [bufReadItemPairRtProg_eq]
   simp only [pure_bind]
-  exact .mono ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hb).bind
-    ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hloc).bind (.pure s _))) le_rfl
+  exact .mono ((CostBoundedStep.readPackedGen hv.hw_pos
+      (show rt.qEp + id < 6 * rt.qEp + 6 by omega) hi_seg hb).bind
+    ((CostBoundedStep.readPackedGen hv.hw_pos
+      (show 2 * rt.qEp + id < 6 * rt.qEp + 6 by omega) hi_seg hloc).bind (.pure s _)))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

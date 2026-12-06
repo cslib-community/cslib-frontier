@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 import CslibFrontier.Languages.Electrical.SeriesBranch
+import CslibFrontier.Languages.Electrical.PortImmittance
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # A power-delivery network against a banded target impedance, from netlist text
@@ -95,7 +96,7 @@ are assumptions, not measurements. The theorems are about the circuits the texts
   admittance gives `|Z| > 12 mΩ`.
 
 The bands are checked in rad/s on rational bands slightly wider than the Table 7-9 bands
-(`band₁`, `band₂`, `band₃`, with `3.1415 < π < 3.1416`), and stated in hertz.
+(`band₁`, `band₂`, `band₃`, through `FreqBand.mem_two_pi_mul`), and stated in hertz.
 
 ## Kernel cost (`decide +kernel`, one thread)
 
@@ -160,63 +161,46 @@ def band₂ : FreqBand := ⟨6283000, some 125664000⟩
 /-- The third band, `20–50 MHz`, widened as `band₁`. -/
 def band₃ : FreqBand := ⟨125660000, some 314160000⟩
 
+/-- A frequency `f ≥ 0` in hertz of `[flo, fhi]` gives `2 π f` in a band `[blo, bhi]` that
+contains the widening `FreqBand.ofHertz` of `[flo, fhi]`. -/
+private theorem mem_band_of_hertz {blo bhi flo fhi : ℚ}
+    (hlo : blo ≤ 2 * (3141592 / 1000000) * flo) (hhi : 2 * (3141593 / 1000000) * fhi ≤ bhi)
+    {f : ℝ} (h₀ : 0 ≤ f) (h₁ : (flo : ℝ) ≤ f) (h₂ : f ≤ fhi) :
+    (⟨blo, some bhi⟩ : FreqBand).Mem (2 * π * f) :=
+  FreqBand.mem_two_pi_mul (B := ⟨flo, some fhi⟩) hlo
+    (fun _ hb => by obtain rfl := Option.mem_some_iff.1 hb; exact ⟨fhi, rfl, hhi⟩)
+    (FreqBand.mem_of_nonneg h₀ h₁ fun _ hb => by obtain rfl := Option.mem_some_iff.1 hb; exact h₂)
+
 /-- Frequencies up to `1 MHz` are in `band₁`. -/
-theorem mem_band₁ {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 10 ^ 6) : band₁.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  refine ⟨by simp only [band₁, Rat.cast_zero]; positivity, fun b hb => ?_⟩
-  simp only [band₁, Option.mem_def, Option.some.injEq] at hb
-  subst hb
-  rw [abs_of_nonneg (by positivity)]
-  push_cast
-  nlinarith [Real.pi_pos]
+theorem mem_band₁ {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 10 ^ 6) : band₁.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 0) (fhi := 1000000) (by norm_num) (by norm_num) h₀ (by simpa using h₀)
+    (by push_cast; linarith)
 
 /-- Frequencies in `1–20 MHz` are in `band₂`. -/
 theorem mem_band₂ {f : ℝ} (h₀ : 10 ^ 6 ≤ f) (h₁ : f ≤ 2 * 10 ^ 7) :
-    band₂.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have hf : 0 ≤ f := by linarith
-  refine ⟨?_, fun b hb => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [band₂]
-    push_cast
-    nlinarith
-  · simp only [band₂, Option.mem_def, Option.some.injEq] at hb
-    subst hb
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith [Real.pi_pos]
+    band₂.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 1000000) (fhi := 20000000) (by norm_num) (by norm_num) (by linarith)
+    (by push_cast; linarith) (by push_cast; linarith)
 
 /-- Frequencies in `20–50 MHz` are in `band₃`. -/
 theorem mem_band₃ {f : ℝ} (h₀ : 2 * 10 ^ 7 ≤ f) (h₁ : f ≤ 5 * 10 ^ 7) :
-    band₃.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have hf : 0 ≤ f := by linarith
-  refine ⟨?_, fun b hb => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [band₃]
-    push_cast
-    nlinarith
-  · simp only [band₃, Option.mem_def, Option.some.injEq] at hb
-    subst hb
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith [Real.pi_pos]
+    band₃.Mem (2 * π * f) :=
+  mem_band_of_hertz (flo := 20000000) (fhi := 50000000) (by norm_num) (by norm_num) (by linarith)
+    (by push_cast; linarith) (by push_cast; linarith)
 
 /-- **An admittance lower bound is an impedance upper bound.** If the lower gain check accepts
 `(1 / γ)²` for the single entry of a rational model `G` on the band `B`, then at every `ω` of
-the band the port impedance `-(H (iω))⁻¹`, with `H` the transfer function from the port voltage
-to the probed source current, has `‖-(H (iω))⁻¹‖ ≤ γ`. -/
+the band the port impedance `-(H (iω))⁻¹` (`Cslib.Electrical.drivingPointImpedance`), with `H`
+the transfer function from the port voltage to the probed source current, is at most `γ`. -/
 theorem norm_impedance_le {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand} {γ : ℚ} (hγ : 0 < γ)
     (h : G.gainGe 0 0 B ((1 / γ) ^ 2) = true) {ω : ℝ} (hω : B.Mem ω) :
-    ‖-(G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0)⁻¹‖ ≤ γ := by
+    ‖drivingPointImpedance G.toSystem ((ω : ℂ) * Complex.I)‖ ≤ γ := by
   have hγ' : (0 : ℝ) < γ := by exact_mod_cast hγ
   have hle := G.le_norm_of_gainGe (by positivity) h hω
   push_cast at hle
   have hpos : 0 < ‖G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0‖ :=
     lt_of_lt_of_le (by positivity) hle
-  rw [norm_neg, norm_inv]
+  rw [drivingPointImpedance, norm_neg, norm_inv]
   calc ‖G.toSystem.transferFunction ((ω : ℂ) * Complex.I) 0 0‖⁻¹ ≤ (1 / (γ : ℝ))⁻¹ :=
         inv_anti₀ (by positivity) hle
     _ = γ := by simp
@@ -1241,10 +1225,11 @@ theorem no10_realization :
 /-- The **port impedance** at the frequency `f` (in hertz) of a model `S` whose input is the port
 voltage and whose output is the current of the port's source in the direction of its element law
 (from the load node through `V1` to ground, so minus the current drawn by the network):
-`Z (f) = -1 / H (2π f i)`. -/
+`Z (f) = -1 / H (2π f i)`, the driving-point impedance `Cslib.Electrical.drivingPointImpedance`
+at `s = 2π f i`. -/
 noncomputable def impedance {n : Type*} [Fintype n] [DecidableEq n]
     (S : LTISystem n (Fin 1) (Fin 1)) (f : ℝ) : ℂ :=
-  -(S.transferFunction (((2 * π * f : ℝ) : ℂ) * Complex.I) 0 0)⁻¹
+  drivingPointImpedance S (((2 * π * f : ℝ) : ℂ) * Complex.I)
 
 /-- The three band checks give `|Z| ≤ γᵢ` on the three Table 7-9 bands, in hertz. -/
 theorem impedance_le_of_bands {n : ℕ} {G : RatLTI n 1 1} {γ₁ γ₂ γ₃ : ℚ} (h₁' : 0 < γ₁)
@@ -1417,7 +1402,7 @@ theorem pdnLTI_isExponentiallyStable :
 and the lumped baselines agree. -/
 theorem impedance_pdn_eq {B : FreqBand} {γsq : ℚ} (h : lumpLTI.gainGe 0 0 B γsq = true) {f : ℝ}
     (hf : B.Mem (2 * π * f)) : impedance pdnLTI.toSystem f = impedance lumpLTI.toSystem f := by
-  unfold impedance
+  unfold impedance drivingPointImpedance
   rw [pdn_transferFunction_eq (isUnit_of_isExponentiallyStable pdnLTI_isExponentiallyStable _)
     (lumpLTI.isUnit_of_gainGe h hf)]
 

@@ -354,8 +354,8 @@ theorem pointWord_polytime :
     ComputableInPolyTime
       (fun q : ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ =>
         pointWord q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2.1 q.2.2.2.2.2.2)
-      (encPair encUnary (encPair encUnary (encPair encUnary (encPair encUnary
-        (encPair encUnary (encPair encUnary encUnary))))))
+      (encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encUnary (encProd encUnary encUnary))))))
       encBits := by
   fun_prop
 

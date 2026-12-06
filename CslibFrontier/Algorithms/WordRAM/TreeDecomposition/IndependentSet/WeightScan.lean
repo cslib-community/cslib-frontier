@@ -62,40 +62,32 @@ structure ForgetWeightArgs where
   /-- Subset bit mask over `LB`. -/
   mask : ℕ
 
-/-- Tuple equivalence encoding `ForgetWeightArgs` into Word-RAM registers. -/
-@[expose] def ForgetWeightArgs.equiv : ForgetWeightArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.wtPtr, a.bagPPtr), a.bagPLen), a.bagBPtr), a.bagBLen), a.mask)
-  invFun := fun (((((wp, pp), pl), bp), bl), m) => ⟨wp, pp, pl, bp, bl, m⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `ForgetWeightArgs`. -/
+word_enc_structure encForgetWeightArgs : ForgetWeightArgs where
+  wtPtr : wordWords, bagPPtr : wordWords, bagPLen : wordWords, bagBPtr : wordWords,
+  bagBLen : wordWords, mask : wordWords
 
-instance : WordEncoding ForgetWeightArgs := .ofEquiv ForgetWeightArgs.equiv
+instance : WordEncoding ForgetWeightArgs := ⟨6, encForgetWeightArgs⟩
 
 private structure ForgetWeightEnv where
   wtPtr : ℕ
   bagPPtr : ℕ
   bagPLen : ℕ
 
-private def ForgetWeightEnv.equiv : ForgetWeightEnv ≃ (ℕ × ℕ) × ℕ where
-  toFun e := ((e.wtPtr, e.bagPPtr), e.bagPLen)
-  invFun := fun ((wp, pp), pl) => ⟨wp, pp, pl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encForgetWeightEnv : ForgetWeightEnv where
+  wtPtr : wordWords, bagPPtr : wordWords, bagPLen : wordWords
 
-private instance : WordEncoding ForgetWeightEnv := .ofEquiv ForgetWeightEnv.equiv
+private instance : WordEncoding ForgetWeightEnv := ⟨3, encForgetWeightEnv⟩
 
 private structure ForgetWeightState where
   curB : ℕ
   curT : ℕ
   acc : ℕ
 
-private def ForgetWeightState.equiv : ForgetWeightState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.curB, s.curT), s.acc)
-  invFun := fun ((cb, ct), a) => ⟨cb, ct, a⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encForgetWeightState : ForgetWeightState where
+  curB : wordWords, curT : wordWords, acc : wordWords
 
-private instance : WordEncoding ForgetWeightState := .ofEquiv ForgetWeightState.equiv
+private instance : WordEncoding ForgetWeightState := ⟨3, encForgetWeightState⟩
 
 private def forgetWeightStep (p : ForgetWeightEnv × ForgetWeightState) :
     Memory.Prog ForgetWeightState := do

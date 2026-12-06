@@ -176,15 +176,15 @@ theorem negacyclicInnerResidues {n q : α → ℕ} {a r : α → List (List ℕ)
   have hzip := (zip (encList encNat) (encList encNat)).comp (ha.prod hr)
   have hmul := Cslib.computableInPolyTime_negacyclicMulResidues.comp
     (((hn.comp (fst input _)).prod (hq.comp (fst input _))).prod
-      (snd input (encPair (encList encNat) (encList encNat))))
+      (snd input (encProd (encList encNat) (encList encNat))))
   simp only [Function.comp_def] at hmul hzip
   have hproducts := mapWithInput
     (f := fun (x : α) (y : List ℕ × List ℕ) => Cslib.negacyclicMulResidues (n x) (q x) y.1 y.2)
     hzip hmul
   have hcolumn := mapWithInput (f := fun (y : α × ℕ) (p : List ℕ) => p.getD y.2 0)
     (hproducts.comp (fst input encUnary))
-    ((listGetD (encA := encNat) 0).comp ((snd (encPair input encUnary) (encList encNat)).prod
-      ((snd input encUnary).comp (fst (encPair input encUnary) (encList encNat)))))
+    ((listGetD (encA := encNat) 0).comp ((snd (encProd input encUnary) (encList encNat)).prod
+      ((snd input encUnary).comp (fst (encProd input encUnary) (encList encNat)))))
   have hsum := binary_mod' (binary_sum.comp hcolumn) (hq.comp (fst input encUnary))
   have hrange := range.comp hn
   simp only [Function.comp_def] at hsum hrange

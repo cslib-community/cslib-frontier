@@ -78,14 +78,14 @@ enc_structure encAndOrNCLEdgeToEdge : AndOrNCLEdgeToEdge.Instance where
 theorem Vertex.computableInPolyTime_mapWithInput {E α : Type} {input : α ↪ List Bool}
     {encE : E ↪ List Bool} {v : α → Vertex E} {f : α → E → ℕ}
     (hv : ComputableInPolyTime v input (encVertex encE))
-    (hf : ComputableInPolyTime (fun p : α × E => f p.1 p.2) (encPair input encE) encNat) :
+    (hf : ComputableInPolyTime (fun p : α × E => f p.1 p.2) (encProd input encE) encNat) :
     ComputableInPolyTime (fun x => (v x).map (f x)) input (encVertex encNat) := by
   have he : ComputableInPolyTime
       (Function.uncurry (fun x (p : WeightedPort E) =>
         (⟨⟨f x p.port.edge, p.port.dir⟩, p.weight⟩ : WeightedPort ℕ)))
-      (encPair input (encWeightedPort encE)) (encWeightedPort encNat) := by
+      (encProd input (encWeightedPort encE)) (encWeightedPort encNat) := by
     have hp : ComputableInPolyTime (fun p : α × WeightedPort E => (p.1, p.2.port.edge))
-        (encPair input (encWeightedPort encE)) (encPair input encE) := by fun_prop
+        (encProd input (encWeightedPort encE)) (encProd input encE) := by fun_prop
     have hh := hf.comp hp
     change ComputableInPolyTime (fun p : α × WeightedPort E =>
       (⟨⟨f p.1 p.2.port.edge, p.2.port.dir⟩, p.2.weight⟩ : WeightedPort ℕ)) _ _

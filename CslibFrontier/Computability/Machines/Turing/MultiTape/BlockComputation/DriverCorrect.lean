@@ -143,7 +143,7 @@ theorem space_le_of_le (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (P : OuterSea
       simpa only [length_encNat_eq_size] using length_encNat_le_self (P.horizon guess)
     have hmul : k * P.horizon guess ≤ k * X := Nat.mul_le_mul_left k (by omega)
     simp only [ScheduleSearch.space, ScheduleSearch.callerSpace, ScheduleSearch.encArgs,
-      length_encPair, length_encNat_eq_size]
+      length_encProd, length_encNat_eq_size]
     nlinarith
   simp only [space, OuterSearch.space, OuterSearch.callerSpace, length_encNat_eq_size]
   nlinarith [Nat.log2_le_size N, Nat.zero_le (k * X)]

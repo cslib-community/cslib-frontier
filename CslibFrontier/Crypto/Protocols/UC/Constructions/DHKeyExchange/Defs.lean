@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 
@@ -381,7 +381,7 @@ def dhFlushBackdoor (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d
 replies. -/
 def dhCallBackdoors (F : DecodablePrimeOrderGroupFamily) (qs : List KeBackdoor) :
     ProbOracleComp (netSpec KeGroupNetQ (KeGroupNetR F)) Unit :=
-  qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet (NetR := KeGroupNetR F) (.inr q)) ()
+  queryNetAll (qs.map Sum.inr)
 
 /-- Ideal-world dummy-adversary simulator for `dhReal` against `fkeGroup`: independent of the
 parameter sampler `gen`. It reads the sampled description `d` and request flags from `fkeGroup`'s

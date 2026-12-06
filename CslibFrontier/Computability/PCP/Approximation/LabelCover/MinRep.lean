@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.CMMSA
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoundness
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -533,106 +531,43 @@ theorem minRep_mem_no [Nonempty β] [DecidableEq γ] {G : Graph (β → γ)} {Δ
 
 section Runtime
 
-variable {Input : Type} {input : Input ↪ List Bool}
-
-private theorem isPolyTime_blockWeights {L : Input → List ℕ} {n : ℕ}
-    (hL : ComputableInPolyTime L input (encList encUnary)) :
-    ComputableInPolyTime (fun x => blockWeights (L x) n) input (encList encUnary) := by
-  have hrange : ComputableInPolyTime (fun x => List.range ((L x).length * n)) input
-      (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul'
-      ((ComputableInPolyTime.length_list encUnary).comp hL) (.const n))
-  have hL₁ : ComputableInPolyTime (fun p : Input × ℕ => L p.1) (encProd input encUnary)
-      (encList encUnary) := hL.comp (.fst _ _)
-  have hk : ComputableInPolyTime (fun p : Input × ℕ => p.2) (encProd input encUnary)
-      encUnary := .snd _ _
-  have hget : ComputableInPolyTime (fun p : Input × ℕ => (L p.1).getD (p.2 / n) 0)
-      (encProd input encUnary) encUnary :=
-    ComputableInPolyTime.listGetDWithInput hL₁ (ComputableInPolyTime.unary_div' hk (.const n)) 0
-  have htest : ComputableInPolyTime
-      (fun q : (Input × ℕ) × ℕ => q.2 == (L q.1.1).getD (q.1.2 / n) 0)
-      (encProd (encProd input encUnary) encUnary) encBool :=
-    ComputableInPolyTime.unary_beq (.snd _ _) (hget.comp (.fst _ _))
-  have hcount : ComputableInPolyTime (fun p : Input × ℕ => (L p.1).count ((L p.1).getD (p.2 / n) 0))
-      (encProd input encUnary) encUnary :=
-    ComputableInPolyTime.countPWithInput hL₁ htest
-  exact ComputableInPolyTime.mapWithInput hrange hcount
-
 variable [Finite β] [Finite γ] {encC : (β → γ) ↪ List Bool}
-
-omit [Finite β] [Finite γ] in
-private theorem isPolyTime_srcs {G : Input → Graph (β → γ)}
-    (hG : ComputableInPolyTime G input (Graph.encoding encC)) :
-    ComputableInPolyTime (fun x => srcs (G x)) input (encList encUnary) := by
-  unfold srcs
-  exact ComputableInPolyTime.mapWithInput (f := fun _ (e : Edge (β → γ)) => e.src)
-    (Graph.isPolyTime_edges hG) (Edge.isPolyTime_src (.snd _ _))
-
-omit [Finite β] [Finite γ] in
-private theorem isPolyTime_dsts {G : Input → Graph (β → γ)}
-    (hG : ComputableInPolyTime G input (Graph.encoding encC)) :
-    ComputableInPolyTime (fun x => dsts (G x)) input (encList encUnary) := by
-  unfold dsts
-  exact ComputableInPolyTime.mapWithInput (f := fun _ (e : Edge (β → γ)) => e.dst)
-    (Graph.isPolyTime_edges hG) (Edge.isPolyTime_dst (.snd _ _))
-
-private theorem isPolyTime_formula {G : Input → Graph (β → γ)} {d : Input → Edge (β → γ)}
-    (hG : ComputableInPolyTime G input (Graph.encoding encC))
-    (hd : ComputableInPolyTime d input (Edge.encoding encC)) :
-    ComputableInPolyTime (fun x => formula eβ eγ (G x) (d x)) input
-      (encDNFOver encNat) := by
-  have hsrcs := isPolyTime_srcs hG
-  have hdsts := isPolyTime_dsts hG
-  have hoff : ComputableInPolyTime (fun x => (srcs (G x)).length * nβ) input encUnary :=
-    ComputableInPolyTime.unary_mul' ((ComputableInPolyTime.length_list encUnary).comp hsrcs)
-      (.const nβ)
-  have hconstraint := Edge.isPolyTime_constraint hd
-  have hlit {v : Input → ℕ} (hv : ComputableInPolyTime v input encUnary) :
-      ComputableInPolyTime (fun x => ((v x, true) : Literal ℕ)) input (encProd encNat encBool) :=
-    (ComputableInPolyTime.unary_to_binary.comp hv).prod (.const true)
-  unfold formula
-  refine ComputableInPolyTime.mapConst _ fun a _ => ?_
-  have hleft : ComputableInPolyTime (fun x => blockVar (srcs (G x)) 0 nβ (d x).src a) input
-      encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' (.const 0)
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.idxOfWithInput hsrcs
-        (Edge.isPolyTime_src hd)) (.const nβ))) (.const (a : ℕ))
-  have hlabel : ComputableInPolyTime (fun x => ((eγ ((d x).constraint (eβ.symm a)) : ℕ)))
-      input encUnary :=
-    (ComputableInPolyTime.of_finite (fun π : β → γ => ((eγ (π (eβ.symm a)) : ℕ)))).comp
-      hconstraint
-  have hright : ComputableInPolyTime (fun x => blockVar (dsts (G x)) ((srcs (G x)).length * nβ) nγ
-      (d x).dst (eγ ((d x).constraint (eβ.symm a)))) input encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hoff
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.idxOfWithInput hdsts
-        (Edge.isPolyTime_dst hd)) (.const nγ))) hlabel
-  exact (hlit hleft).cons' ((hlit hright).cons' (.const []))
 
 /-- **The Min-Rep construction is polynomial-time** for fixed finite label sets. The unary vertex
 numbers of the input bound the variable numbers, and the input's edge list bounds the unary
 weights and threshold. -/
 theorem isPolyTime_minRep :
     ComputableInPolyTime (minRep eβ eγ) (Graph.encoding encC) CMMSAInstance.encoding := by
-  have hG : ComputableInPolyTime (fun G : Graph (β → γ) => G) (Graph.encoding encC)
-      (Graph.encoding encC) := .id'
-  have hedges := Graph.isPolyTime_edges hG
-  have hsrcs := isPolyTime_srcs hG
-  have hdsts := isPolyTime_dsts hG
-  have hlen : ComputableInPolyTime (fun G : Graph (β → γ) => G.edges.length) (Graph.encoding encC)
-      encUnary := (ComputableInPolyTime.length_list _).comp hedges
-  have hweights : ComputableInPolyTime
-      (fun G : Graph (β → γ) => blockWeights (srcs G) nβ ++ blockWeights (dsts G) nγ)
-      (Graph.encoding encC) (encList encUnary) :=
-    ComputableInPolyTime.listAppend' (isPolyTime_blockWeights hsrcs)
-      (isPolyTime_blockWeights hdsts)
-  have hthreshold : ComputableInPolyTime (fun G : Graph (β → γ) => max (2 * G.edges.length) 1)
-      (Graph.encoding encC) encUnary :=
-    ComputableInPolyTime.unary_max' (.unary_mul' (.const 2) hlen) (.const 1)
-  have hformulas : ComputableInPolyTime (fun G : Graph (β → γ) => G.edges.map (formula eβ eγ G))
-      (Graph.encoding encC) (encList (encDNFOver encNat)) :=
-    ComputableInPolyTime.mapWithInput hedges
-      (isPolyTime_formula eβ eγ (hG.comp (.fst _ _)) (.snd _ _))
-  exact CMMSAInstance.isPolyTime_mk hweights hthreshold hformulas
+  have hbw {L : Graph (β → γ) → List ℕ}
+      (hL : ComputableInPolyTime L (Graph.encoding encC) (encList encUnary)) (n : ℕ) :
+      ComputableInPolyTime (fun G => blockWeights (L G) n) (Graph.encoding encC)
+        (encList encUnary) := by
+    simp only [blockWeights, List.count_eq_countP]
+    polytime
+  have hsrcs : ComputableInPolyTime (srcs (C := β → γ)) (Graph.encoding encC) (encList encUnary) :=
+    by polytime [srcs]
+  have hdsts : ComputableInPolyTime (dsts (C := β → γ)) (Graph.encoding encC) (encList encUnary) :=
+    by polytime [dsts]
+  have hformula : ComputableInPolyTime
+      (fun p : Graph (β → γ) × Edge (β → γ) => formula eβ eγ p.1 p.2)
+      (encProd (Graph.encoding encC) (Edge.encoding encC)) (encDNFOver encNat) := by
+    unfold formula
+    refine ComputableInPolyTime.mapConst _ fun a _ => ?_
+    have hlabel : ComputableInPolyTime
+        (fun p : Graph (β → γ) × Edge (β → γ) => (eγ (p.2.constraint (eβ.symm a)) : ℕ))
+        (encProd (Graph.encoding encC) (Edge.encoding encC)) encUnary :=
+      (ComputableInPolyTime.of_finite (fun π : β → γ => (eγ (π (eβ.symm a)) : ℕ))).comp
+        (by polytime)
+    have hlit {v : Graph (β → γ) × Edge (β → γ) → ℕ}
+        (hv : ComputableInPolyTime v (encProd (Graph.encoding encC) (Edge.encoding encC))
+          encUnary) :
+        ComputableInPolyTime (fun p => ((v p, true) : Literal ℕ))
+          (encProd (Graph.encoding encC) (Edge.encoding encC)) (encProd encNat encBool) :=
+      (ComputableInPolyTime.unary_to_binary.comp hv).prod (.const true)
+    exact (hlit (by polytime [blockVar])).cons' ((hlit (by polytime [blockVar])).cons' (.const []))
+  have := hbw hsrcs nβ
+  have := hbw hdsts nγ
+  polytime [minRep]
 
 end Runtime
 

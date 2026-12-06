@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # The time hierarchy with a polylogarithmic gap
@@ -27,7 +25,8 @@ for a time-constructible clock `J` and an absolute constant `k`
 (`Cslib.Complexity.exists_computableInO_timeDiagonal_polylog`). On a short description, of
 `L ≤ log n` bits, the decoded description has encoded length polynomial in `L`, so the overhead of
 the universal machine, polynomial in that length, is polylogarithmic in `n`; the symbols are bits.
-Shortness and the final test are decided in linear time.
+This is the diagonal below the cutoff `Nat.size` of `Hierarchy.TimeCutoff`, whose cost theorem it
+specializes.
 
 The diagonal argument of `Hierarchy.Time` then gives `DTIME f ⊂ DTIME g`
 [Arora and Barak, Theorem 3.1][AroraBarak09], [Sipser, Theorem 9.10][Sipser2013]:
@@ -42,9 +41,9 @@ The diagonal argument of `Hierarchy.Time` then gives `DTIME f ⊂ DTIME g`
   `f n * (Nat.size (f n) + 1)` of `Hierarchy.LogClock`.
 
 Each statement asserts an absolute exponent `k`, chosen before the bounds. The bounds are monotone
-in `k`, so one exponent serves any finitely many of them. The gap is a polylogarithmic factor,
-weaker than the textbook `f n * log (f n) = o(g n)`, which needs the diagonal to count the steps of
-the universal machine itself rather than those of the simulated machine. Here the exponent `k`
+in `k`, so one exponent serves any finitely many of them. The gap is a polylogarithmic factor.
+`Hierarchy.TimeLittleO` proves the textbook `f n * log (f n) = o(g n)` instead, by cutting the
+length of the descriptions below a more slowly growing function than `log n`. Here the exponent `k`
 comes from the polynomial overhead of the universal machine in the description and from the
 degree of the description decoder; for time-constructible `f` it also absorbs the logarithmic
 inflation of the clock `f n * (Nat.size (f n) + 1)` and the `J log J` term.
@@ -73,133 +72,55 @@ namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Filter
 
-namespace Diagonal
-
-/-- The test of the diagonal is within linear time and space. The comparison costs the length of
-its first argument times the total length, so the constant `[eBit true]` is put first. (The
-quadratic `Cslib.Complexity.Diagonal.computableInO_verdict` puts the result first.) -/
-theorem computableInO_verdict_linear :
-    ComputableInO verdict eOut encBool (fun r => (eOut r).length) fun r => (eOut r).length := by
-  have heq := (ComputableInO.eq (encList encUnary)).comp
-    ((ComputableInO.const (encMid := encList encUnary) [eBit true]).prod
-      (ComputableInO.fst (encList encUnary) encBool))
-  have hfin := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
-    (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
-  refine ((hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
-    (fun r => ?_) fun r => ?_).of_enc_eq fun r => ?_
-  rotate_left 2
-  · simp only [verdict, Function.comp_apply, encBool_apply, List.cons.injEq, and_true]
-    rw [decide_eq_decide.mpr eq_comm]
-  all_goals
-    have h₁ := length_le_encPair_left (encList encUnary) encBool r
-    enc_len [Function.comp_apply, show eBit true = 1 from rfl] at h₁ ⊢
-
-/-- The numeric core of the resources of the clocked diagonal with the `O(t log t)` universal
-machine, for the exponent `E` of its overhead: for an input of length `n` with a short framed
-description of `L` bits, a decoding time `A` linear in `n`, a decoded description of encoded length
-`D` polynomial in `L`, symbols of size `M ≤ 1` and an encoded universal input of length `I`,
-everything is within `K * (n + (log (n + 1) + 1) ^ (e * E) * Y + 1)` for the clock term
-`Y = (J + 1) * (log (J + 1) + 1)`. -/
-private theorem polylogBounds_aux (E e ce cA : ℕ) (hE : 1 ≤ E) : ∃ K, ∀ {n L A D M J I : ℕ},
-    2 ^ L ≤ n → A ≤ cA * (n + 1) → D ≤ ce * (L + 1) ^ e → M ≤ 1 →
-    I ≤ 2 * D + 1 + (2 * (3 * n) + 1 + J) →
-    n + A + (n + J) + (I + (D + M + 2) ^ E * ((J + 1) * (Nat.log 2 (J + 1) + 1))) ≤
-      K * (n + (Nat.log 2 (n + 1) + 1) ^ (e * E) * ((J + 1) * (Nat.log 2 (J + 1) + 1)) + 1) := by
-  refine ⟨cA + 2 * ce + (ce + 3) ^ E + 12, fun {n L A D M J I} hL hA hD hM hI => ?_⟩
-  set ℓ := Nat.log 2 (n + 1) + 1 with hℓ
-  set Y := (J + 1) * (Nat.log 2 (J + 1) + 1) with hY
-  set V := ℓ ^ (e * E) * Y with hV
-  have hℓ1 : 1 ≤ ℓ := Nat.le_add_left _ _
-  have hLℓ : L + 1 ≤ ℓ := Nat.succ_le_succ (Nat.le_log_of_pow_le (by norm_num)
-    (hL.trans (Nat.le_succ n)))
-  have hJY : J + 1 ≤ Y := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hYV : Y ≤ V := Nat.le_mul_of_pos_left _ (Nat.pow_pos hℓ1)
-  have hpow : (L + 1) ^ e ≤ ℓ ^ e := Nat.pow_le_pow_left hLℓ e
-  have hΛ : ℓ ^ e ≤ ℓ ^ (e * E) := Nat.pow_le_pow_right hℓ1 (Nat.le_mul_of_pos_right _ hE)
-  have hΛV : ℓ ^ (e * E) ≤ V := Nat.le_mul_of_pos_right _ (by omega)
-  have hDV : D ≤ ce * V := hD.trans (Nat.mul_le_mul_left _ ((hpow.trans hΛ).trans hΛV))
-  have hB : (D + M + 2) ^ E * Y ≤ (ce + 3) ^ E * V := by
-    have h₁ : D + M + 2 ≤ (ce + 3) * ℓ ^ e := by
-      have := Nat.mul_le_mul_left ce hpow
-      have : 1 ≤ ℓ ^ e := Nat.one_le_pow _ _ hℓ1
-      have e₁ : (ce + 3) * ℓ ^ e = ce * ℓ ^ e + 3 * ℓ ^ e := by ring
-      omega
-    calc (D + M + 2) ^ E * Y ≤ ((ce + 3) * ℓ ^ e) ^ E * Y :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h₁ E)
-      _ = (ce + 3) ^ E * V := by rw [hV, mul_pow, ← pow_mul]; ring
-  have hcA : cA * (n + 1) ≤ cA * (n + V + 1) := Nat.mul_le_mul_left _ (by omega)
-  have hce : ce * V ≤ ce * (n + V + 1) := Nat.mul_le_mul_left _ (by omega)
-  have hC : (ce + 3) ^ E * V ≤ (ce + 3) ^ E * (n + V + 1) := Nat.mul_le_mul_left _ (by omega)
-  have e₁ : (cA + 2 * ce + (ce + 3) ^ E + 12) * (n + V + 1) = cA * (n + V + 1) +
-      2 * (ce * (n + V + 1)) + (ce + 3) ^ E * (n + V + 1) + 12 * (n + V + 1) := by ring
-  rw [e₁]
-  omega
-
-end Diagonal
-
-open Diagonal in
 /-- **The clocked diagonal in time `O(n + polylog(n) · J log J)`.** There is an absolute constant
 `k` such that, for every time-constructible clock `J`, the clocked diagonal on short descriptions
 is computable within time and space `O(n + (log (n + 1) + 1) ^ k * (J n + 1) * (log (J n + 1) + 1))`
-on inputs of length `n`. It charges the shortness test, decoding, the symbols, the clock, the
-`O(t log t)` universal run and the test. -/
+on inputs of length `n`. It is the diagonal below the cutoff `Nat.size`
+(`Cslib.Complexity.timeDiagonal_eq_cutDiagonal`) with the clock computed within time `O(n + J n)`,
+so the bound is that of `Cslib.Complexity.exists_computableInO_cutDiagonal`, with
+`Nat.size n + 1 ≤ 2 * (log (n + 1) + 1)`. -/
 theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}, TimeConstructible J →
     ComputableInO (timeDiagonal J) encBits encBool
       (fun x => x.length + (Nat.log 2 (x.length + 1) + 1) ^ k *
         ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)))
       fun x => x.length + (Nat.log 2 (x.length + 1) + 1) ^ k *
         ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) := by
-  obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  obtain ⟨ce, hce⟩ := hdec.2
-  obtain ⟨cA, hcA⟩ := PolynomiallyBounded.exists_le_mul_two_pow (p := fun u => (u + 1) ^ dd)
-    (by fun_prop)
-  obtain ⟨K, hK⟩ := polylogBounds_aux 6 ed ce cA (by norm_num)
-  refine ⟨ed * 6, fun {J} hJ => ?_⟩
-  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
-  have hdesc := hdec.inO.comp hu
-  have hsym := Universal.computableInO_map_eBit
-  have hclock := hJ.computableInO
-  have hU := computableInO_universal_nlogn.comp (hdesc.prod (hsym.prod hclock))
-  have h := computableInO_shortDesc.ite (computableInO_verdict_linear.comp hU)
-    (ComputableInO.const (encMid := encBool) false)
-  obtain ⟨cO, hcO⟩ := hU.length_le
-  have hbound (x : List Bool) (hs : shortDesc x = true) :
-      x.length + ((undelimit x).length + 1) ^ dd + (x.length + J x.length) +
-          ((eIn (decodeDesc (undelimit x), x.map eBit, J x.length)).length +
-            (descLen (decodeDesc (undelimit x)) + listMax id (x.map eBit) + 2) ^ 6 *
-              ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1))) ≤
-        K * (x.length + (Nat.log 2 (x.length + 1) + 1) ^ (ed * 6) *
-          ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) + 1) := by
-    have hL : 2 ^ (undelimit x).length ≤ x.length := of_decide_eq_true hs
-    have hN := length_encList_map_eBit_le x
-    have hJ := Universal.length_encNat_le (J x.length)
-    refine hK hL ((hcA _).trans (Nat.mul_le_mul_left _ (hL.trans (Nat.le_succ _)))) (hce _)
-      (listMax_le fun a ha => ?_) ?_
-    · obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha
-      cases b <;> decide
-    · enc_len [descLen]
-  refine h.mono ((K + 1) * (cO + 1) + 2) (fun x => ?_) fun x => ?_
+  obtain ⟨k, hk⟩ := exists_computableInO_cutDiagonal
+  refine ⟨k, fun {J} hJ => ?_⟩
+  have hℓ : ComputableInO (fun x : List Bool => Nat.size x.length) encBits encNat
+      (fun x => x.length + J x.length) fun x => x.length + J x.length :=
+    (((ComputableInPolyTime.nat_inO (ComputableInPolyTime.unary_to_binary.comp
+      ComputableInPolyTime.binary_size)).comp ComputableInO.lengthNat).mono 2
+      (fun x => by omega) fun x => by omega)
+  have hJ' := hJ.computableInO.mono_le (T' := fun x => x.length + J x.length)
+    (S' := fun x => x.length + J x.length) (fun x => Nat.le_add_left _ _)
+    (fun x => Nat.le_add_left _ _)
+  rw [timeDiagonal_eq_cutDiagonal]
+  refine ((hk (T := fun n => n + J n) hℓ hJ').mono (2 ^ k + 3) (fun x => ?_) fun x => ?_)
   all_goals
-    have hO := hcO x
-    dsimp only [Function.comp_apply, encBits_apply] at hO ⊢
-    have hW : x.length ≤ x.length + (Nat.log 2 (x.length + 1) + 1) ^ (ed * 6) *
-        ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) := Nat.le_add_right _ _
-    split_ifs with hs
-    · have hT := hbound x hs
-      set W := x.length + (Nat.log 2 (x.length + 1) + 1) ^ (ed * 6) *
-        ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1))
-      have h₁ := Nat.mul_le_mul_left cO (Nat.add_le_add_right hT 1)
-      have h₂ : cO ≤ cO * (W + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-      have e₁ : ((K + 1) * (cO + 1) + 2) * (W + 1) =
-          cO * (K * (W + 1)) + K * (W + 1) + cO * (W + 1) + 3 * (W + 1) := by ring
-      have e₂ : cO * (K * (W + 1) + 1) = cO * (K * (W + 1)) + cO := by ring
+    have hsize : Nat.size x.length + 1 ≤ 2 * (Nat.log 2 (x.length + 1) + 1) := by
+      have : Nat.size x.length ≤ Nat.log 2 (x.length + 1) + 1 :=
+        Nat.size_le.mpr (Nat.lt_of_succ_lt (Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) _))
       omega
-    · set W := x.length + (Nat.log 2 (x.length + 1) + 1) ^ (ed * 6) *
-        ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1))
-      have e₁ : ((K + 1) * (cO + 1) + 2) * (W + 1) =
-          (K + 1) * (cO + 1) * (W + 1) + 2 * (W + 1) := by ring
-      omega
+    have hY1 : J x.length + 1 ≤ (J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1) :=
+      Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have hΛ0 : 1 ≤ Nat.log 2 (x.length + 1) + 1 := Nat.le_add_left _ _
+    generalize (J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1) = Y at hY1 ⊢
+    generalize Nat.log 2 (x.length + 1) + 1 = Λ at hsize hΛ0 ⊢
+    generalize Nat.size x.length = s at hsize ⊢
+    generalize J x.length = Jn at hY1 ⊢
+    generalize x.length = n
+    have h₁ : (s + 1) ^ k ≤ 2 ^ k * Λ ^ k := by
+      rw [← mul_pow]
+      exact Nat.pow_le_pow_left hsize k
+    have hΛ1 : 1 ≤ Λ ^ k := Nat.one_le_pow _ _ hΛ0
+    have h₂ : Y ≤ Λ ^ k * Y := Nat.le_mul_of_pos_left _ hΛ1
+    have h₃ := Nat.mul_le_mul_right Y h₁
+    have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    have e₁ : (2 ^ k + 3) * (n + Λ ^ k * Y + 1) =
+        2 ^ k * n + 3 * n + 2 ^ k * (Λ ^ k * Y) + 3 * (Λ ^ k * Y) + 2 ^ k + 3 := by ring
+    have e₂ : 2 ^ k * Λ ^ k * Y = 2 ^ k * (Λ ^ k * Y) := by ring
+    omega
 
 /-- The problem of the clocked diagonal is decidable within time
 `O(n + (log (n + 1) + 1) ^ k * (J n + 1) * (log (J n + 1) + 1))`, for an absolute constant `k`. -/
@@ -298,7 +219,8 @@ private theorem logClockBound_le (k : ℕ) {n m : ℕ} (hnm : n ≤ m) (hm : 1 �
 such that, if `f` is time-constructible and `n ≤ f n`, then `DTIME f` is strictly contained in
 every `DTIME g` with `(f n + 1) * (log (f n + 1) + 1) ^ k ≤ g n` eventually
 [Arora and Barak, Theorem 3.1][AroraBarak09], [Sipser, Theorem 9.10][Sipser2013]. The gap is a
-polylogarithmic factor, not the textbook `f n * log (f n) = o(g n)`. -/
+polylogarithmic factor; for the textbook `f n * log (f n) = o(g n)` see
+`Cslib.Complexity.DTIME_ssubset_DTIME_of_isLittleO`. -/
 theorem exists_DTIME_ssubset_DTIME_polylog : ∃ k, ∀ {f g : ℕ → ℕ}, TimeConstructible f →
     (∀ n, n ≤ f n) → (∀ᶠ n in atTop, (f n + 1) * (Nat.log 2 (f n + 1) + 1) ^ k ≤ g n) →
     DTIME encBits f ⊂ DTIME encBits g := by

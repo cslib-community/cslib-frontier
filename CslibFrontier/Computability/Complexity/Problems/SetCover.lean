@@ -84,7 +84,7 @@ enc_structure encSetSystem : SetSystem where
   sets : encNatSetList
 
 /-- Framed pair of a `SetSystem` and a binary target bound `k`. -/
-abbrev encSetCover : SetSystem × ℕ ↪ List Bool := encPair encSetSystem encNat
+abbrev encSetCover : SetSystem × ℕ ↪ List Bool := encProd encSetSystem encNat
 
 @[fun_prop] theorem computableInPolyTime_setSystemGround :
     ComputableInPolyTime SetSystem.ground encSetSystem (encList encNat) :=
@@ -169,7 +169,7 @@ private theorem isCoverList_toFinset_iff (S : SetSystem) {I : List ℕ}
 
 @[fun_prop] theorem computableInPolyTime_isCoverList :
     ComputableInPolyTime (fun p : SetSystem × List ℕ => p.1.isCoverList p.2)
-      (encPair encSetSystem (encList encUnary)) encBool := by
+      (encProd encSetSystem (encList encUnary)) encBool := by
   fun_prop [isCoverList]
 
 /-- The minimum number of sets needed to cover `S` when `S.Coverable` holds (and `0` otherwise). -/
@@ -300,9 +300,9 @@ theorem SetCover_mem_NP : SetCover ∈ NP encSetCover := by
     decide (q.2.length ≤ q.1.2) && q.1.1.isCoverList q.2
   have hvs : ComputableInPolyTime vs encSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
-      (encPair encSetCover (encList encUnary)) encBool := by
+      (encProd encSetCover (encList encUnary)) encBool := by
     have hlen : ComputableInPolyTime (fun q : (SetSystem × ℕ) × List ℕ => q.2.length)
-        (encPair encSetCover (encList encUnary)) encNat :=
+        (encProd encSetCover (encList encUnary)) encNat :=
       ComputableInPolyTime.unary_to_binary.comp
         ((ComputableInPolyTime.length_list encUnary).comp (snd encSetCover (encList encUnary)))
     exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.binary_le' hlen (by fun_prop))
@@ -368,7 +368,7 @@ enc_structure encWeightedSetSystem : WeightedSetSystem where
 
 /-- Framed pair of a `WeightedSetSystem` and a binary target weight bound `k`. -/
 abbrev encWeightedSetCover : WeightedSetSystem × ℕ ↪ List Bool :=
-  encPair encWeightedSetSystem encNat
+  encProd encWeightedSetSystem encNat
 
 @[fun_prop] theorem computableInPolyTime_weightedSetSystemGround :
     ComputableInPolyTime WeightedSetSystem.ground encWeightedSetSystem (encList encNat) :=
@@ -606,7 +606,7 @@ theorem WeightedSetCover_mem_NP : WeightedSetCover ∈ NP encWeightedSetCover :=
       q.1.1.toSetSystem.isCoverList q.2
   have hvs : ComputableInPolyTime vs encWeightedSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
-      (encPair encWeightedSetCover (encList encUnary)) encBool := by fun_prop
+      (encProd encWeightedSetCover (encList encUnary)) encBool := by fun_prop
   let P : (WeightedSetSystem × ℕ) → Finset ℕ → Prop := fun p I =>
     p.1.IsCover (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ∧
       p.1.coverWeight (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ≤ p.2

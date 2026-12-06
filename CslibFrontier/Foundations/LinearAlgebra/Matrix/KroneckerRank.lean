@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Exact Kronecker product rank and flat Kronecker powers
@@ -36,7 +33,6 @@ eigenvectors (`Matrix.kroneckerPow_mulVec_prod`, `Matrix.kroneckerPow_mulVec_smu
 
 ## Main results
 
-* `Matrix.exists_submatrix_det_ne_zero`: existence of a nonsingular `A.rank × A.rank` minor.
 * `Matrix.mulVec_map_eq_smul`: eigenvector/eigenvalue transfer along a ring homomorphism.
 * `Matrix.kronecker_mulVec_smul`, `Matrix.mul_prod_ne_zero_iff`: tensor products of eigenvectors
   of `A` and `B` are eigenvectors of `A ⊗ₖ B` with eigenvalue `μ * ν`, and are nonzero if and only
@@ -61,43 +57,9 @@ namespace Matrix
 open Kronecker
 open scoped BigOperators
 
-/-! ### Nonsingular `rank × rank` minors and scalar-homomorphism eigenvector transfer -/
+/-! ### Scalar-homomorphism and Kronecker eigenvector transfer -/
 
-section Minors
-
-/-- Every finite matrix `A` over a field contains an injective `A.rank × A.rank` submatrix with
-nonzero determinant. -/
-theorem exists_submatrix_det_ne_zero {m n K : Type*} [Field K] [Finite m] [Finite n]
-    (A : Matrix m n K) :
-    ∃ (r : Fin A.rank → m) (c : Fin A.rank → n),
-      Function.Injective r ∧ Function.Injective c ∧ (A.submatrix r c).det ≠ 0 := by
-  classical
-  cases nonempty_fintype m
-  obtain ⟨κ, c, hc, hspan_c, hli_c⟩ := exists_linearIndependent' K A.col
-  have : Finite κ := Finite.of_injective c hc
-  let _ : Fintype κ := Fintype.ofFinite κ
-  have hcard_c : Fintype.card κ = A.rank := by
-    rw [← finrank_span_range_col, ← hspan_c, finrank_span_eq_card hli_c]
-  have hrank_sub : (A.submatrix id c).rank = Fintype.card κ := by
-    rw [← finrank_span_range_col, show (A.submatrix id c).col = A.col ∘ c from rfl,
-      finrank_span_eq_card hli_c]
-  obtain ⟨μ, r, hr, hspan_r, hli_r⟩ := exists_linearIndependent' K (A.submatrix id c).row
-  have : Finite μ := Finite.of_injective r hr
-  let _ : Fintype μ := Fintype.ofFinite μ
-  have hcard_r : Fintype.card μ = Fintype.card κ := by
-    rw [← hrank_sub, ← finrank_span_range_row, ← hspan_r, finrank_span_eq_card hli_r]
-  let ec : Fin A.rank ≃ κ := (Fintype.equivFinOfCardEq hcard_c).symm
-  let er : Fin A.rank ≃ μ := (Fintype.equivFinOfCardEq (hcard_r.trans hcard_c)).symm
-  refine ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
-    IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
-      ?_))⟩
-  have hrow : (A.submatrix (r ∘ er) (c ∘ ec)).row =
-      LinearEquiv.funCongrLeft K K ec ∘ (((A.submatrix id c).row ∘ r) ∘ er) := by
-    ext
-    rfl
-  rw [hrow]
-  exact (hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
-    (LinearEquiv.ker _)
+section Eigenvectors
 
 /-- Eigenvector and eigenvalue equations transfer along any ring homomorphism. -/
 theorem mulVec_map_eq_smul {m R S : Type*} [Semiring R] [Semiring S] [Fintype m]
@@ -124,7 +86,7 @@ theorem mul_prod_ne_zero_iff {m n R : Type*} [MulZeroClass R] [NoZeroDivisors R]
     (fun q : m × n => u q.1 * v q.2) ≠ 0 ↔ u ≠ 0 ∧ v ≠ 0 := by
   simp [Function.ne_iff, exists_and_left, exists_and_right]
 
-end Minors
+end Eigenvectors
 
 /-! ### Exact rank of a Kronecker product -/
 
@@ -139,18 +101,12 @@ theorem rank_kronecker {l m n p K : Type*} [Field K] [Finite l] [Finite m] [Fini
   refine le_antisymm (rank_kronecker_le A B) ?_
   obtain ⟨rA, cA, _, _, hdetA⟩ := exists_submatrix_det_ne_zero A
   obtain ⟨rB, cB, _, _, hdetB⟩ := exists_submatrix_det_ne_zero B
-  have hunit : IsUnit (A.submatrix rA cA ⊗ₖ B.submatrix rB cB) :=
-    (isUnit_iff_isUnit_det _).mpr (IsUnit.mk0 _ <| by
-      rw [det_kronecker]
-      exact mul_ne_zero (pow_ne_zero _ hdetA) (pow_ne_zero _ hdetB))
-  have hrank : (A.submatrix rA cA ⊗ₖ B.submatrix rB cB).rank = A.rank * B.rank := by
-    simpa using rank_of_isUnit _ hunit
-  have hsub : A.submatrix rA cA ⊗ₖ B.submatrix rB cB =
-      (A ⊗ₖ B).submatrix (Prod.map rA rB) (Prod.map cA cB) := by
-    ext ⟨_, _⟩ ⟨_, _⟩
-    rfl
-  rw [← hrank, hsub]
-  exact rank_submatrix_le _ _ _
+  have hdet : ((A ⊗ₖ B).submatrix (Prod.map rA rB) (Prod.map cA cB)).det ≠ 0 := by
+    change (A.submatrix rA cA ⊗ₖ B.submatrix rB cB).det ≠ 0
+    rw [det_kronecker]
+    exact mul_ne_zero (pow_ne_zero _ hdetA) (pow_ne_zero _ hdetB)
+  simpa [rank_of_det_ne_zero hdet] using
+    rank_submatrix_le (A ⊗ₖ B) (Prod.map rA rB) (Prod.map cA cB)
 
 end KroneckerRank
 
@@ -280,9 +236,7 @@ theorem prod_vec_ne_zero_iff {m R : Type*} [CommMonoidWithZero R] [NoZeroDivisor
     (fun y : Fin k → m => ∏ i, v i (y i)) ≠ 0 ↔ ∀ i, v i ≠ 0 := by
   simp only [Function.ne_iff, Pi.zero_apply, Finset.prod_ne_zero_iff, Finset.mem_univ,
     forall_true_left]
-  exact ⟨fun ⟨y, hy⟩ i => ⟨y i, hy i⟩, fun h => by
-    choose y hy using h
-    exact ⟨y, hy⟩⟩
+  exact ⟨fun ⟨y, hy⟩ i => ⟨y i, hy i⟩, Classical.skolem.1⟩
 
 /-- **Rank of a Kronecker power** over a field: `(kroneckerPow A k).rank = A.rank ^ k`. -/
 @[simp]
@@ -292,12 +246,12 @@ theorem rank_kroneckerPow {m n K : Type*} [Field K] [Finite m] [Finite n]
   cases nonempty_fintype m
   induction k with
   | zero =>
-      have hli : LinearIndependent K (kroneckerPow A 0).row :=
-        Fintype.linearIndependent_iff.mpr fun g hg i => by
-          simpa [Subsingleton.elim i default, kroneckerPow] using congrFun hg default
-      simpa using hli.rank_matrix
+    have h1 : (kroneckerPow A 0).submatrix (Equiv.ofUnique (Fin 0 → n) (Fin 0 → m)) id = 1 :=
+      ext fun x y => by rw [Subsingleton.elim x y]; simp [kroneckerPow]
+    simp [← rank_submatrix (kroneckerPow A 0) (Equiv.ofUnique (Fin 0 → n) (Fin 0 → m))
+      (Equiv.refl _), h1]
   | succ k ih =>
-      rw [kroneckerPow_succ_eq_submatrix, rank_submatrix, rank_kronecker, ih, pow_succ']
+    rw [kroneckerPow_succ_eq_submatrix, rank_submatrix, rank_kronecker, ih, pow_succ']
 
 end KroneckerPow
 

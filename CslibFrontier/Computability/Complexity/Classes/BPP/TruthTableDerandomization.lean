@@ -173,7 +173,7 @@ private theorem computableInPolyTime_encodedFromTable {γ : Type} {encIn : γ �
       encIn (encList encUnary) := by
     refine filterWithInput hrange ?_
     have hget : ComputableInPolyTime (fun p : γ × ℕ => (ans p.1)[p.2]?)
-        (encPair encIn encUnary) (encOption encBool) :=
+        (encProd encIn encUnary) (encSilentOption encBool) :=
       bitsGetElem? (hans.comp (fst encIn encUnary)) (snd encIn encUnary)
     exact (optionGetDWithInput hget (const false)).of_enc_eq fun p => by
       simp [List.getD_eq_getElem?_getD]
@@ -185,7 +185,7 @@ private theorem computableInPolyTime_encodedFromTable {γ : Type} {encIn : γ �
   exact computableInPolyTime_encodedProgramFromPts M hpts hy hb hpow4
 
 private theorem computableInPolyTime_truthTableSeedDecider {α : Type} {enc : α ↪ List Bool}
-    (M : ℕ) {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (M : ℕ) {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     {seedLen nwBlock ov outLen encBlk : α → ℕ}
     (hseed : ComputableInPolyTime seedLen enc encUnary)
     (hnw : ComputableInPolyTime nwBlock enc encUnary)
@@ -202,11 +202,11 @@ private theorem computableInPolyTime_truthTableSeedDecider {α : Type} {enc : α
             listGenerator (fun y => encodedFromTable M (encBlk xa'.1) xa'.2 y) (nwBlock xa'.1)
               ((greedyMasks (seedLen xa'.1) (nwBlock xa'.1) (ov xa'.1)).take (outLen xa'.1)) z)
           (fun xa' => seedLen xa'.1) xa)
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   open ComputableInPolyTime in
-  let encXA := encPair enc encBits
-  let encXAZ := encPair encXA encBits
-  let encXAZY := encPair encXAZ encBits
+  let encXA := encProd enc encBits
+  let encXAZ := encProd encXA encBits
+  let encXAZY := encProd encXAZ encBits
   have hfst_xa : PolyBounded (fun xa : α × List Bool => (encXA xa).length)
       (fun xa => (enc xa.1).length) := by
     growth_poly
@@ -351,11 +351,11 @@ theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
       have hlen := encoding_length enc
       fun_prop
     exact binary_to_unary_bounded (binary_two_pow.comp hqLen_pt) hbound hCr
-  have hq_pt : ComputableInPolyTime q (encPair enc encUnary) encBits :=
+  have hq_pt : ComputableInPolyTime q (encProd enc encUnary) encBits :=
     listGetDWithInput
       ((bitsEnumList_of_polyBounded hqLen_pt hpow_qLen).comp (fst enc encUnary))
       (snd enc encUnary) []
-  have hd_pt : ComputableInPolyTime d (encPair enc encBits) encBool :=
+  have hd_pt : ComputableInPolyTime d (encProd enc encBits) encBool :=
     computableInPolyTime_truthTableSeedDecider M hV hseed_pt hnw_pt hov_pt hout_pt hblk_pt
       hpow_seed hpow_qLen hpow_4blk1
   refine ⟨r, q, d, ⟨hr_pt, hq_pt, hd_pt⟩, fun x => ?_⟩
@@ -378,7 +378,7 @@ theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
   set test : BooleanFunction m := fun w => V (x, List.ofFn w) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
     have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun w => by
-      rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
+      rw [htest_def, List.take_of_length_le (by simp), hVL', encProd_apply, encBits_apply]
     rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
   set ans := truthTableAnswers (q ⁻¹' B) r x with hans_def

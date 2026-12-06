@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Data.Fintype.Lattice
 
@@ -83,10 +84,9 @@ theorem exists_forall_not_adj_of_not_connected [Fintype V] [Nonempty V]
   have hclosed (a b : V) (hab : G.Adj a b) : a ∈ C ↔ b ∈ C := by
     simp only [hC, mem_filter, mem_univ, true_and]
     exact ⟨(·.trans hab.reachable), (·.trans hab.symm.reachable)⟩
-  have hsum : #C + #Cᶜ = Fintype.card V := card_add_card_compl C
   by_cases h : 2 * #C ≤ Fintype.card V
   · exact ⟨C, card_pos.2 ⟨u, by simp [hC]⟩, h, fun a ha b hb hab => hb ((hclosed a b hab).1 ha)⟩
-  · refine ⟨Cᶜ, card_pos.2 ⟨v, mem_compl.2 (by simpa [hC] using huv)⟩, by omega,
+  · refine ⟨Cᶜ, card_pos.2 ⟨v, mem_compl.2 (by simpa [hC] using huv)⟩, by finset_card,
       fun a ha b hb hab => ?_⟩
     rw [mem_compl] at ha hb
     exact ha ((hclosed a b hab).2 (not_not.1 hb))
@@ -107,24 +107,10 @@ theorem exists_connected_induce_forall_not_adj_of_not_connected {V : Type*} [Fin
     exact hnc ⟨fun a b => ((hK_mem u₀ a).mp (hall a)).symm.trans ((hK_mem u₀ b).mp (hall b))⟩
   have hdisj : Disjoint (K u₀) (K v₀) := Finset.disjoint_left.mpr fun w hwu hwv =>
     hv₀ ((hK_mem u₀ v₀).mpr (((hK_mem u₀ w).mp hwu).trans ((hK_mem v₀ w).mp hwv).symm))
-  have hsum_card : #(K u₀) + #(K v₀) ≤ Fintype.card V :=
-    Finset.card_union_of_disjoint hdisj ▸ Finset.card_le_univ _
-  have hle_half : 2 * #(K u₀) ≤ Fintype.card V := by
-    have := hu₀min v₀
-    omega
+  have hle_half : 2 * #(K u₀) ≤ Fintype.card V := by finset_card [hu₀min v₀]
   have hcard_ge_two : 2 ≤ #(K u₀) := by
-    by_contra! hlt
-    have hK_eq : K u₀ = {u₀} := Finset.eq_singleton_iff_unique_mem.mpr
-      ⟨(hK_mem u₀ u₀).mpr Reachable.rfl, fun w hw => by
-        by_contra hne
-        have h2 := Finset.card_le_card (s := {u₀, w}) (t := K u₀) fun x hx => by
-          rcases Finset.mem_insert.mp hx with hx | hx
-          · exact hx ▸ (hK_mem u₀ u₀).mpr Reachable.rfl
-          · exact Finset.mem_singleton.mp hx ▸ hw
-        rw [Finset.card_pair (Ne.symm hne)] at h2; omega⟩
-    exact hni u₀ fun w hadj => hadj.ne <| by
-      have hw := (hK_mem u₀ w).mpr hadj.reachable
-      rwa [hK_eq, Finset.mem_singleton, eq_comm] at hw
+    have ⟨w, hadj⟩ : ∃ w, G.Adj u₀ w := by by_contra! hall; exact hni u₀ hall
+    finset_card [(hK_mem u₀ u₀).mpr Reachable.rfl, (hK_mem u₀ w).mpr hadj.reachable, hadj.ne]
   have hind_conn : (G.induce (K u₀ : Set V)).Connected := by
     have hsupp : (K u₀ : Set V) = (G.connectedComponentMk u₀).supp := by
       ext

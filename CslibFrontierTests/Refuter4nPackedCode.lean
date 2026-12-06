@@ -1219,6 +1219,16 @@ def okLookup (P : PackedState) (p : ℕ) : Bool :=
   okLookup { P₀ with params := m } p && okLookup { P₂ with params := m } p
 #guard (pFindPair 4 2 P₆).isSome && (pFindPair 4 2 P₀).isNone
 
+/-- The candidate selector keeps a layout register and a low scratch register, while its
+two possible swap destinations and its temporary scratch register are outside its frame. -/
+example :
+    Reg.argN ∈ keptRegs pairCandSelChanged 0 ∧
+    Reg.wT ∈ keptRegs pairCandSelChanged 0 ∧
+    Reg.argA ∉ keptRegs pairCandSelChanged 0 ∧
+    Reg.argD ∉ keptRegs pairCandSelChanged 0 ∧
+    Reg.dB ∉ keptRegs pairCandSelChanged 0 := by
+  decide
+
 /-- Module client: the step `.degeneratePair p` on the image, the bounds of the packed state from
 `CodeOK`. -/
 example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P)

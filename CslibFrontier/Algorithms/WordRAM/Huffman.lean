@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Huffman.TwoQueue
-public import CslibFrontier.Algorithms.WordRAM.MergeSort
 public import CslibFrontier.Computability.WordRAM.ListOutput
 
-import CslibFrontier.Computability.WordRAM.Allocation
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Algorithms.WordRAM.MergeSort
+import CslibFrontier.Computability.WordRAM.MemoryView
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
@@ -86,31 +86,7 @@ open Cslib.Algorithms.Lean.Huffman
 /-- Weight of symbol `i : Fin ws.length` in weight list `ws`. -/
 @[expose] def symWeight (ws : List ℕ) (i : Fin ws.length) : ℕ := ws[i]
 
-/-! ## Private Arithmetic and Memory Helpers -/
-
-private theorem pool_step_arith {n s i₀ h₀ i₁ h₁ i₂ h₂ : ℕ}
-    (_hlt : s < n - 1) (h0 : (n - i₀) + (s - h₀) = n - s)
-    (h1 : (n - i₁) + (s - h₁) + 1 = (n - i₀) + (s - h₀))
-    (h2 : (n - i₂) + (s - h₂) + 1 = (n - i₁) + (s - h₁))
-    (hh₂ : h₂ ≤ s) :
-    (n - i₂) + (s + 1 - h₂) = n - (s + 1) := by
-  omega
-
-private theorem modifies_mono {base₁ n₁ base₂ n₂ : ℕ} {m₀ m₁ : ℕ → ℕ}
-    (h : Modifies (Block.mk base₁ n₁).footprint m₀ m₁)
-    (hlo : base₂ ≤ base₁) (hhi : base₁ + n₁ ≤ base₂ + n₂) :
-    Modifies (Block.mk base₂ n₂).footprint m₀ m₁ := by
-  rw [Modifies.block_iff] at h ⊢
-  exact fun a ha => h a (by dsimp only at ha ⊢; omega)
-
-private theorem modifies_write {base n a v : ℕ} {m₀ m₁ : ℕ → ℕ}
-    (h : Modifies (Block.mk base n).footprint m₀ m₁) (ha : base ≤ a ∧ a < base + n) :
-    Modifies (Block.mk base n).footprint m₀ (Function.update m₁ a v) := by
-  rw [Modifies.block_iff] at h ⊢
-  intro c hc
-  dsimp only at hc
-  rw [Function.update_of_ne (by omega)]
-  exact h c (by dsimp only; omega)
+/-! ## Private Arithmetic and Optimality Helpers -/
 
 private theorem map_range_sub_eq_cons {α : Type*} (f : ℕ → α) {i n : ℕ} (hi : i < n) :
     (List.range (n - i)).map (fun d => f (i + d)) =
@@ -120,6 +96,21 @@ private theorem map_range_sub_eq_cons {α : Type*} (f : ℕ → α) {i n : ℕ} 
   simp only [Nat.add_zero, Function.comp_def, List.cons.injEq, true_and]
   refine List.map_congr_left fun d _ => ?_
   rw [show i + (d + 1) = i + 1 + d by omega]
+
+private theorem ud_opt_of_huffmanBuild {ws : List ℕ} {T : CodeTree (Fin ws.length)}
+    (hbuild : IsHuffmanBuild (symWeight ws) ((List.finRange ws.length).map .leaf) T)
+    (h2 : 2 ≤ ws.length) :
+    InformationTheory.IsUniquelyDecodable T.codewordSet ∧
+    ∀ code : Fin ws.length → List Bool,
+      Set.InjOn code {a | a ∈ List.finRange ws.length} →
+      InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ List.finRange ws.length}) →
+      T.weightedPathLength (symWeight ws) ≤
+        ((List.finRange ws.length).map fun a => (code a).length * symWeight ws a).sum := by
+  have h2_fin : 2 ≤ (List.finRange ws.length).length := by simpa using h2
+  exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hbuild.leaves_perm.length_eq.symm ▸ h2_fin),
+    fun code hinj hud =>
+      (hbuild.weightedPathLength_le_of_isUniquelyDecodable
+        h2_fin (List.nodup_finRange _) (fun _ _ => Nat.zero_le _) hinj hud).2⟩
 
 /-! ## Register File (`Fin 23`) -/
 
@@ -148,7 +139,6 @@ private abbrev addr : Fin 23 := 18
 private abbrev tmp1 : Fin 23 := 19
 private abbrev tmp2 : Fin 23 := 20
 private abbrev tmp3 : Fin 23 := 21
-private abbrev sortTmp : Fin 23 := 22
 
 end Reg
 
@@ -300,6 +290,22 @@ private theorem mkQ2_snoc {n : ℕ} (hn : 0 < n) (trees : List (CodeTree (Fin n)
     have h_len : n + s = trees.length := hlen_t.symm
     rw [h_eq, h_len, List.getD_append_cons_length trees [] T, hmem_new]
 
+private def PopOnePost {n : ℕ} (hn_pos : 0 < n) (sws : List ℕ)
+    (trees : List (CodeTree (Fin n))) (wb s : ℕ) (x : Data 23)
+    (q₂ : FifoQueue (WeightedTree (Fin n) ℕ)) (y : Data 23) : Prop :=
+  ∃ q₂' : FifoQueue (WeightedTree (Fin n) ℕ),
+    y.mem = x.mem ∧
+    y.regs i1 ≤ n ∧ y.regs h2 ≤ s ∧
+    (n - y.regs i1) + (s - y.regs h2) + 1 = (n - x.regs i1) + (s - x.regs h2) ∧
+    y.regs uB < n + s ∧ Avail n (x.regs i1) (x.regs h2) s (y.regs uB) ∧
+    (∀ v, Avail n (y.regs i1) (y.regs h2) s v ↔
+      Avail n (x.regs i1) (x.regs h2) s v ∧ v ≠ y.regs uB) ∧
+    q₂'.WF ∧
+    q₂'.toList = mkQ2 hn_pos trees x.mem wb (y.regs h2) s ∧
+    popMin (mkQ1 hn_pos sws trees (x.regs i1)) q₂ =
+      some (⟨trees.getD (y.regs uB) (.leaf ⟨0, hn_pos⟩), y.regs wB⟩,
+        mkQ1 hn_pos sws trees (y.regs i1), q₂')
+
 private theorem popOne_spec {w n wb wtb s : ℕ} (hn_pos : 0 < n)
     {sws : List ℕ} (hlen : sws.length = n)
     {trees : List (CodeTree (Fin n))}
@@ -313,119 +319,78 @@ private theorem popOne_spec {w n wb wtb s : ℕ} (hn_pos : 0 < n)
     {q₂ : FifoQueue (WeightedTree (Fin n) ℕ)} (hwf : q₂.WF)
     (hq₂ : q₂.toList = mkQ2 hn_pos trees x.mem wb (x.regs h2) s) :
     ∃ y : Data 23, ExecWithin w popOne x y 11 ∧
-      ∃ (u : ℕ) (wt : ℕ) (q₂' : FifoQueue (WeightedTree (Fin n) ℕ)),
-        y.mem = x.mem ∧
-        (∀ r : Fin 23, r ≠ i1 → r ≠ h2 → r ≠ uB → r ≠ wB → r ≠ addr → r ≠ tmp1 → r ≠ tmp2 →
-          y.regs r = x.regs r) ∧
-        y.regs uB = u ∧ y.regs wB = wt ∧
-        y.regs i1 ≤ n ∧ y.regs h2 ≤ s ∧
-        (n - y.regs i1) + (s - y.regs h2) + 1 = (n - x.regs i1) + (s - x.regs h2) ∧
-        u < n + s ∧ Avail n (x.regs i1) (x.regs h2) s u ∧
-        (∀ v, Avail n (y.regs i1) (y.regs h2) s v ↔ Avail n (x.regs i1) (x.regs h2) s v ∧ v ≠ u) ∧
-        q₂'.WF ∧
-        q₂'.toList = mkQ2 hn_pos trees x.mem wb (y.regs h2) s ∧
-        popMin (mkQ1 hn_pos sws trees (x.regs i1)) q₂ =
-          some (⟨trees.getD u (.leaf ⟨0, hn_pos⟩), wt⟩,
-            mkQ1 hn_pos sws trees (y.regs i1), q₂') := by
-  have hpm := popMin_spec_toList (mkQ1 hn_pos sws trees (x.regs i1)) hwf
-  refine WP.exists_execWithin ?_
-  unfold popOne
-  by_cases hi : x.regs i1 < n
-  · have hq1_eq := mkQ1_eq_cons hn_pos sws trees hi
-    have hread1 : x.mem (wtb + x.regs i1) = sws.getD (x.regs i1) 0 := by
-      rw [List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by omega : x.regs i1 < sws.length)]
-      exact hsws.get _ (by omega)
+      PopOnePost hn_pos sws trees wb s x q₂ y := by
+  have hread1 (hi : x.regs i1 < n) : x.mem (wtb + x.regs i1) = sws.getD (x.regs i1) 0 := by
+    rw [List.getD_eq_getElem _ _ (by omega)]
+    exact hsws.get _ (by omega)
+  have hpop1 (hi : x.regs i1 < n)
+      (hle : x.regs h2 < s → sws.getD (x.regs i1) 0 ≤ x.mem (wb + x.regs h2)) :
+      popMin (mkQ1 hn_pos sws trees (x.regs i1)) q₂ =
+        some (⟨trees.getD (x.regs i1) (.leaf ⟨0, hn_pos⟩), sws.getD (x.regs i1) 0⟩,
+          mkQ1 hn_pos sws trees (x.regs i1 + 1), q₂) := by
+    have hpm := popMin_spec_toList (mkQ1 hn_pos sws trees (x.regs i1)) hwf
+    have hq1 := mkQ1_eq_cons hn_pos sws trees hi
+    rw [hq1, hq₂] at hpm
     by_cases hh : x.regs h2 < s
-    · have hq2_eq := mkQ2_eq_cons hn_pos trees x.mem wb hh
-      rw [hq1_eq, hq₂, hq2_eq] at hpm
-      dsimp only at hpm
-      by_cases hlt : x.mem (wb + x.regs h2) < sws.getD (x.regs i1) 0
-      · have hnle : ¬ (sws.getD (x.regs i1) 0 ≤ x.mem (wb + x.regs h2)) := by omega
-        simp only [hnle, ↓reduceIte] at hpm
-        rcases hpm with ⟨q₂', hpop, hwf', hto'⟩
-        wram_exec [hn, hs, hwtb, hwb, ho, hi, hh, hread1, hlt]
-        refine ⟨n + x.regs h2, x.mem (wb + x.regs h2), q₂', rfl, ?_, ?_, ?_, ?_, ?_, ?_,
-          by omega, Or.inr ⟨by omega, by omega⟩, ?_, hwf', ?_, ?_⟩
-        · intro r _ h2 h3 h4 h5 h6 h7
-          simp only [Data.set_regs, Function.update_of_ne h2, Function.update_of_ne h4,
-            Function.update_of_ne h3, Function.update_of_ne h7, Function.update_of_ne h5,
-            Function.update_of_ne h6]
-        · wram_simp
-        · wram_simp
-        · wram_simp; omega
-        · wram_simp; omega
-        · wram_simp; omega
-        · intro v; wram_simp [Avail]; omega
-        · wram_simp [hto']
-        · wram_simp; rwa [← hq1_eq] at hpop
-      · have hle : sws.getD (x.regs i1) 0 ≤ x.mem (wb + x.regs h2) := by omega
-        simp only [hle, ↓reduceIte] at hpm
-        wram_exec [hn, hs, hwtb, hwb, ho, hi, hh, hread1, hlt]
-        refine ⟨x.regs i1, sws.getD (x.regs i1) 0, q₂, rfl, ?_, ?_, ?_, ?_, ?_, ?_,
-          by omega, Or.inl ⟨le_rfl, hi⟩, ?_, hwf, ?_, ?_⟩
-        · intro r h1 _ h3 h4 h5 h6 h7
-          simp only [Data.set_regs, Function.update_of_ne h1, Function.update_of_ne h4,
-            Function.update_of_ne h3, Function.update_of_ne h7, Function.update_of_ne h5,
-            Function.update_of_ne h6]
-        · wram_simp
-        · wram_simp
-        · wram_simp; omega
-        · wram_simp; omega
-        · wram_simp; omega
-        · intro v; wram_simp [Avail]; omega
-        · wram_simp [hq₂]
-        · wram_simp; rw [hq1_eq]; exact hpm
-    · have hh_ge : s ≤ x.regs h2 := by omega
-      have hq2_eq := mkQ2_eq_nil hn_pos trees x.mem wb hh_ge
-      rw [hq1_eq, hq₂, hq2_eq] at hpm
-      dsimp only at hpm
-      wram_exec [hn, hs, hwtb, hwb, ho, hi, hh, hread1]
-      refine ⟨x.regs i1, sws.getD (x.regs i1) 0, q₂, rfl, ?_, ?_, ?_, ?_, ?_, ?_,
-        by omega, Or.inl ⟨le_rfl, hi⟩, ?_, hwf, ?_, ?_⟩
-      · intro r h1 _ h3 h4 h5 h6 _
-        simp only [Data.set_regs, Function.update_of_ne h1, Function.update_of_ne h4,
-          Function.update_of_ne h3, Function.update_of_ne h6, Function.update_of_ne h5]
-      · wram_simp
-      · wram_simp
-      · wram_simp; omega
-      · wram_simp; omega
-      · wram_simp; omega
-      · intro v; wram_simp [Avail]; omega
-      · wram_simp [hq₂]
-      · wram_simp; rw [hq1_eq]; exact hpm
-  · have hi_ge : n ≤ x.regs i1 := by omega
-    have hh : x.regs h2 < s := by omega
-    have hq1_eq := mkQ1_eq_nil hn_pos sws trees hi_ge
-    have hq2_eq := mkQ2_eq_cons hn_pos trees x.mem wb hh
-    rw [hq1_eq, hq₂, hq2_eq] at hpm
-    dsimp only at hpm
-    rcases hpm with ⟨q₂', hpop, hwf', hto'⟩
-    wram_exec [hn, hs, hwtb, hwb, ho, hi, hh]
-    refine ⟨n + x.regs h2, x.mem (wb + x.regs h2), q₂', rfl, ?_, ?_, ?_, ?_, ?_, ?_,
-      by omega, Or.inr ⟨by omega, by omega⟩, ?_, hwf', ?_, ?_⟩
-    · intro r _ h2 h3 h4 h5 _ h7
-      simp only [Data.set_regs, Function.update_of_ne h2, Function.update_of_ne h4,
-        Function.update_of_ne h3, Function.update_of_ne h7, Function.update_of_ne h5]
-    · wram_simp
-    · wram_simp
-    · wram_simp; omega
-    · wram_simp; omega
-    · wram_simp; omega
-    · intro v; wram_simp [Avail]; omega
-    · wram_simp [hto']
-    · wram_simp; rwa [← hq1_eq] at hpop
+    · rw [mkQ2_eq_cons hn_pos trees x.mem wb hh] at hpm
+      simpa only [hq1, hle hh, ↓reduceIte] using hpm
+    · rw [mkQ2_eq_nil hn_pos trees x.mem wb (by omega : s ≤ x.regs h2)] at hpm
+      rwa [hq1]
+  have hpop2 (hh : x.regs h2 < s)
+      (hlt : x.regs i1 < n → x.mem (wb + x.regs h2) < sws.getD (x.regs i1) 0) :
+      ∃ q₂' : FifoQueue (WeightedTree (Fin n) ℕ),
+        popMin (mkQ1 hn_pos sws trees (x.regs i1)) q₂ =
+          some (⟨trees.getD (n + x.regs h2) (.leaf ⟨0, hn_pos⟩), x.mem (wb + x.regs h2)⟩,
+            mkQ1 hn_pos sws trees (x.regs i1), q₂') ∧
+        q₂'.WF ∧ q₂'.toList = mkQ2 hn_pos trees x.mem wb (x.regs h2 + 1) s := by
+    have hpm := popMin_spec_toList (mkQ1 hn_pos sws trees (x.regs i1)) hwf
+    rw [hq₂, mkQ2_eq_cons hn_pos trees x.mem wb hh] at hpm
+    by_cases hi : x.regs i1 < n
+    · have hq1 := mkQ1_eq_cons hn_pos sws trees hi
+      rw [hq1] at hpm
+      have hnle : ¬(sws.getD (x.regs i1) 0 ≤ x.mem (wb + x.regs h2)) := by
+        have := hlt hi
+        omega
+      simpa only [hq1, hnle, ↓reduceIte] using hpm
+    · have hq1 := mkQ1_eq_nil hn_pos sws trees (by omega : n ≤ x.regs i1)
+      rw [hq1] at hpm
+      simpa only [hq1] using hpm
+  have finish {y : Data 23} {q₂' : FifoQueue (WeightedTree (Fin n) ℕ)}
+      (hmem : y.mem = x.mem)
+      (hstep : (y.regs i1 = x.regs i1 + 1 ∧ y.regs h2 = x.regs h2 ∧ y.regs uB = x.regs i1 ∧
+          x.regs i1 < n) ∨
+        (y.regs i1 = x.regs i1 ∧ y.regs h2 = x.regs h2 + 1 ∧ y.regs uB = n + x.regs h2 ∧
+          x.regs h2 < s))
+      (hwf' : q₂'.WF) (hto' : q₂'.toList = mkQ2 hn_pos trees x.mem wb (y.regs h2) s)
+      (hpop : popMin (mkQ1 hn_pos sws trees (x.regs i1)) q₂ =
+        some (⟨trees.getD (y.regs uB) (.leaf ⟨0, hn_pos⟩), y.regs wB⟩,
+          mkQ1 hn_pos sws trees (y.regs i1), q₂')) :
+      PopOnePost hn_pos sws trees wb s x q₂ y := by
+    refine ⟨q₂', hmem, by omega, by omega, by omega, by omega, ?_, ?_, hwf', hto', hpop⟩
+    · simp only [Avail]
+      omega
+    · intro v
+      simp only [Avail]
+      omega
+  refine WP.exists_execWithin ?_
+  wram_exec * [popOne]
+  · rename_i hi hh
+    obtain ⟨q₂', hpop, hwf', hto'⟩ := hpop2 hh (fun _ => by rwa [← hread1 hi])
+    exact finish rfl (Or.inr ⟨by wram_simp, by wram_simp, by wram_simp, hh⟩) hwf'
+      (by wram_simp [hto']) (by wram_simp [hpop])
+  · rename_i hi hh
+    exact finish rfl (Or.inl ⟨by wram_simp, by wram_simp, by wram_simp, hi⟩) hwf
+      (by wram_simp [hq₂])
+      (by wram_simp [hread1 hi, hpop1 hi (fun _ => by rw [← hread1 hi]; omega)])
+  · rename_i hi
+    exact finish rfl (Or.inl ⟨by wram_simp, by wram_simp, by wram_simp, hi⟩) hwf
+      (by wram_simp [hq₂]) (by wram_simp [hread1 hi, hpop1 hi (by omega)])
+  · obtain ⟨q₂', hpop, hwf', hto'⟩ := hpop2 (by omega) (by omega)
+    exact finish rfl (Or.inr ⟨by wram_simp, by wram_simp, by wram_simp, by omega⟩) hwf'
+      (by wram_simp [hto']) (by wram_simp [hpop])
 
 private structure MergeInv (sws : List ℕ) (hn_pos : 0 < sws.length)
-    (wtb wb pb_init fo_init : ℕ) (x_mem : ℕ → ℕ) (s : ℕ) (y : Data 23) : Prop where
-  zero_eq : y.regs zero = 0
-  one_eq : y.regs one = 1
-  len_eq : y.regs len = sws.length
-  wtBase_eq : y.regs wtBase = wtb
-  workBase_eq : y.regs workBase = wb
-  nSub1_eq : y.regs nSub1 = sws.length - 1
-  permBase_eq : y.regs permBase = pb_init
-  finalOut_eq : y.regs finalOut = fo_init
+    (wb : ℕ) (x_mem : ℕ → ℕ) (s : ℕ) (y : Data 23) : Prop where
   i1_le : y.regs i1 ≤ sws.length
   h2_le : y.regs h2 ≤ s
   pool_sz : (sws.length - y.regs i1) + (s - y.regs h2) = sws.length - s
@@ -457,17 +422,9 @@ private structure MergeInv (sws : List ℕ) (hn_pos : 0 < sws.length)
         huffmanFromSorted (symWeight sws) (List.finRange sws.length)
 
 private structure DepthInv (sws : List ℕ) (hn_pos : 0 < sws.length)
-    (wb pb_init fo_init : ℕ) (x_mem yM_mem : ℕ → ℕ)
+    (wb : ℕ) (x_mem yM_mem : ℕ → ℕ)
     (trees : List (CodeTree (Fin sws.length))) (i1_hist h2_hist : ℕ → ℕ)
     (T_root : CodeTree (Fin sws.length)) (j : ℕ) (y : Data 23) : Prop where
-  zero_eq : y.regs zero = 0
-  one_eq : y.regs one = 1
-  len_eq : y.regs len = sws.length
-  workBase_eq : y.regs workBase = wb
-  nSub1_eq : y.regs nSub1 = sws.length - 1
-  permBase_eq : y.regs permBase = pb_init
-  finalOut_eq : y.regs finalOut = fo_init
-  out_eq : y.regs out = wb + 3 * sws.length
   mem_out : y.mem (wb + 3 * sws.length) = sws.length
   mem_child : ∀ a, wb + sws.length ≤ a → a < wb + 3 * sws.length → y.mem a = yM_mem a
   mod : Modifies (Block.mk wb (5 * sws.length + 1)).footprint x_mem y.mem
@@ -507,14 +464,12 @@ private theorem popMin_perm {α β : Type} [LinearOrder β]
       rw [hto']
       exact List.perm_middle
 
-private theorem popTwo_exec {w wtb wb pb_init fo_init s : ℕ}
+private theorem popTwo_exec {w wtb wb s : ℕ}
     (sws : List ℕ) (hn_pos : 0 < sws.length)
     (trees : List (CodeTree (Fin sws.length)))
     (y : Data 23)
-    (hyz : y.regs zero = 0) (hyo : y.regs one = 1) (hyn : y.regs len = sws.length)
+    (hyo : y.regs one = 1) (hyn : y.regs len = sws.length)
     (hywtb : y.regs wtBase = wtb) (hywb : y.regs workBase = wb)
-    (hyns : y.regs nSub1 = sws.length - 1)
-    (hypb : y.regs permBase = pb_init) (hyfo : y.regs finalOut = fo_init)
     (hys : y.regs step = s)
     (hyi1 : y.regs i1 ≤ sws.length) (hyh2 : y.regs h2 ≤ s)
     (hlt : s < sws.length - 1)
@@ -523,264 +478,158 @@ private theorem popTwo_exec {w wtb wb pb_init fo_init s : ℕ}
     (hfit_wtb : Fits w (wtb + sws.length)) (hfit_wb2 : Fits w (wb + 2 * sws.length))
     {q₂ : FifoQueue (WeightedTree (Fin sws.length) ℕ)} (hwf : q₂.WF)
     (hq₂ : q₂.toList = mkQ2 hn_pos trees y.mem wb (y.regs h2) s) :
-    ∃ (y₂ : Data 23) (u_a wt_a u_b wt_b i1_mid : ℕ)
-      (q₂' q₂'' : FifoQueue (WeightedTree (Fin sws.length) ℕ)),
-      ExecWithin w mergePopTwo y y₂ 24 ∧
-      y₂.mem = y.mem ∧
-      y₂.regs zero = 0 ∧ y₂.regs one = 1 ∧ y₂.regs len = sws.length ∧
-      y₂.regs wtBase = wtb ∧ y₂.regs workBase = wb ∧ y₂.regs nSub1 = sws.length - 1 ∧
-      y₂.regs permBase = pb_init ∧ y₂.regs finalOut = fo_init ∧
-      y₂.regs step = s ∧
-      y₂.regs uA = u_a ∧ y₂.regs wA = wt_a ∧ y₂.regs uB = u_b ∧ y₂.regs wB = wt_b ∧
-      y₂.regs i1 ≤ sws.length ∧ y₂.regs h2 ≤ s ∧
-      (sws.length - y₂.regs i1) + (s + 1 - y₂.regs h2) = sws.length - (s + 1) ∧
-      u_a < sws.length + s ∧ u_b < sws.length + s ∧
-      Avail sws.length (y.regs i1) (y.regs h2) s u_a ∧
-      Avail sws.length (y.regs i1) (y.regs h2) s u_b ∧ u_b ≠ u_a ∧
-      (∀ v, Avail sws.length (y₂.regs i1) (y₂.regs h2) s v ↔
-        Avail sws.length (y.regs i1) (y.regs h2) s v ∧ v ≠ u_a ∧ v ≠ u_b) ∧
-      q₂'.WF ∧ q₂''.WF ∧
-      q₂''.toList = mkQ2 hn_pos trees y.mem wb (y₂.regs h2) s ∧
-      popMin (mkQ1 hn_pos sws trees (y.regs i1)) q₂ =
-        some (⟨trees.getD u_a (.leaf ⟨0, hn_pos⟩), wt_a⟩,
-          mkQ1 hn_pos sws trees i1_mid, q₂') ∧
-      popMin (mkQ1 hn_pos sws trees i1_mid) q₂' =
-        some (⟨trees.getD u_b (.leaf ⟨0, hn_pos⟩), wt_b⟩,
-          mkQ1 hn_pos sws trees (y₂.regs i1), q₂'') := by
-  obtain ⟨y₁, hex1, u_a, wt_a, q₂', hmem1, hfr1, huB1, hwB1, hi1_1, hh2_1, hsz1,
-    hua_lt, hua_av, hav1, hwf1, hq2_1, hpop1⟩ :=
-    popOne_spec hn_pos rfl y hyo hyn hywtb hywb hys hyi1 hyh2 (by omega) (by omega)
-      hy_sws hfit_wtb hfit_wb2 hwf hq₂
-  let y₁' : Data 23 := (y₁.set uA (y₁.regs uB)).set wA (y₁.regs wB)
-  have hy1'_sws : Block.HoldsList wtb sws y₁'.mem := hmem1 ▸ hy_sws
-  have hi1_1' : y₁'.regs i1 = y₁.regs i1 := by wram_simp [y₁']
-  have hh2_1' : y₁'.regs h2 = y₁.regs h2 := by wram_simp [y₁']
-  have hfr1' (r : Fin 23)
-      (hr : r ∉ ([i1, h2, uA, wA, uB, wB, addr, tmp1, tmp2] : List (Fin 23)) := by decide) :
-      y₁'.regs r = y.regs r := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    rcases hr with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    simp only [y₁', Data.set_regs, Function.update_of_ne h4, Function.update_of_ne h3]
-    exact hfr1 r h1 h2 h5 h6 h7 h8 h9
-  obtain ⟨y₂, hex2, u_b, wt_b, q₂'', hmem2, hfr2, huB2, hwB2, hi1_2, hh2_2, hsz2,
-    hub_lt, hub_av1, hav2, hwf2, hq2_2, hpop2⟩ :=
-    popOne_spec (s := s) (trees := trees) hn_pos rfl y₁'
-      ((hfr1' one).trans hyo) ((hfr1' len).trans hyn) ((hfr1' wtBase).trans hywtb)
-      ((hfr1' workBase).trans hywb) ((hfr1' step).trans hys)
-      (hi1_1'.trans_le hi1_1) (hh2_1'.trans_le hh2_1)
-      (by omega) (by rw [hi1_1', hh2_1']; omega)
-      hy1'_sws hfit_wtb hfit_wb2 hwf1
-      (by dsimp only [y₁', Data.set_mem]; rw [hh2_1', hmem1]; exact hq2_1)
-  simp only [hi1_1', hh2_1'] at hsz2 hub_av1 hav2 hpop2
-  have fr12 (r : Fin 23)
-      (hr : r ∉ ([i1, h2, uA, wA, uB, wB, addr, tmp1, tmp2] : List (Fin 23)) := by decide) :
-      y₂.regs r = y.regs r := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    rcases hr with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    exact (hfr2 r h1 h2 h5 h6 h7 h8 h9).trans
-      (hfr1' r (by simp [h1, h2, h3, h4, h5, h6, h7, h8, h9]))
-  have huA2 : y₂.regs uA = u_a := by
-    rw [hfr2 uA (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)]
-    wram_simp [y₁', huB1]
-  have hwA2 : y₂.regs wA = wt_a := by
-    rw [hfr2 wA (by decide) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)]
-    wram_simp [y₁', hwB1]
-  have hub_av : Avail sws.length (y.regs i1) (y.regs h2) s u_b ∧ u_b ≠ u_a :=
-    (hav1 u_b).mp hub_av1
-  have hex_pop2 : ExecWithin w mergePopTwo y y₂ 24 := by
-    unfold mergePopTwo
-    exact (hex1.seq (ExecWithin.copy.seq (ExecWithin.copy.seq hex2))).mono (by omega)
-  refine ⟨y₂, u_a, wt_a, u_b, wt_b, y₁.regs i1, q₂', q₂'', hex_pop2, hmem2.trans hmem1,
-    (fr12 zero).trans hyz, (fr12 one).trans hyo, (fr12 len).trans hyn,
-    (fr12 wtBase).trans hywtb, (fr12 workBase).trans hywb, (fr12 nSub1).trans hyns,
-    (fr12 permBase).trans hypb, (fr12 finalOut).trans hyfo, (fr12 step).trans hys,
-    huA2, hwA2, huB2, hwB2, hi1_2, hh2_2,
-    pool_step_arith hlt hpool_sz hsz1 hsz2 hh2_2,
-    hua_lt, hub_lt, hua_av, hub_av.1, hub_av.2,
-    fun v => by
-      have hv2 := hav2 v; have hv1 := hav1 v
-      exact ⟨fun h => ⟨(hv1.mp (hv2.mp h).1).1, (hv1.mp (hv2.mp h).1).2, (hv2.mp h).2⟩,
-        fun ⟨h, hna, hnb⟩ => hv2.mpr ⟨hv1.mpr ⟨h, hna⟩, hnb⟩⟩,
-    hwf1, hwf2, by simpa only [y₁', Data.set_mem, hmem1] using hq2_2, hpop1, hpop2⟩
-
-private theorem mergeTail_exec {w wtb wb pb_init fo_init s u_a wt_a u_b wt_b : ℕ}
-    (sws : List ℕ) (y₂ : Data 23)
-    (hy2_z : y₂.regs zero = 0) (hy2_o : y₂.regs one = 1) (hy2_n : y₂.regs len = sws.length)
-    (hy2_wtb : y₂.regs wtBase = wtb) (hy2_wb : y₂.regs workBase = wb)
-    (hy2_ns : y₂.regs nSub1 = sws.length - 1)
-    (hy2_pb : y₂.regs permBase = pb_init) (hy2_fo : y₂.regs finalOut = fo_init)
-    (hy2_step : y₂.regs step = s)
-    (huA2 : y₂.regs uA = u_a) (hwA2 : y₂.regs wA = wt_a)
-    (huB2 : y₂.regs uB = u_b) (hwB2 : y₂.regs wB = wt_b)
-    (hs_lt : s < sws.length - 1)
-    (hfit_mem : Fits w (wb + 5 * sws.length + 1))
-    (hfit_sum : Fits w (wt_a + wt_b)) :
-    ∃ z : Data 23, ExecWithin w mergeTail y₂ z 11 ∧
-      z.regs zero = 0 ∧ z.regs one = 1 ∧ z.regs len = sws.length ∧
-      z.regs wtBase = wtb ∧ z.regs workBase = wb ∧ z.regs nSub1 = sws.length - 1 ∧
-      z.regs permBase = pb_init ∧ z.regs finalOut = fo_init ∧
-      z.regs i1 = y₂.regs i1 ∧ z.regs h2 = y₂.regs h2 ∧
-      z.regs step = s + 1 ∧
-      z.mem = Function.update (Function.update (Function.update y₂.mem
-        (wb + s) (wt_a + wt_b)) (wb + sws.length + s) u_a)
-        (wb + 2 * sws.length + s) u_b := by
+    ∃ y₂ : Data 23, ExecWithin w mergePopTwo y y₂ 24 ∧
+      ∃ (i1_mid : ℕ) (q₂' q₂'' : FifoQueue (WeightedTree (Fin sws.length) ℕ)),
+        y₂.mem = y.mem ∧
+        y₂.regs i1 ≤ sws.length ∧ y₂.regs h2 ≤ s ∧
+        (sws.length - y₂.regs i1) + (s + 1 - y₂.regs h2) = sws.length - (s + 1) ∧
+        y₂.regs uA < sws.length + s ∧ y₂.regs uB < sws.length + s ∧
+        Avail sws.length (y.regs i1) (y.regs h2) s (y₂.regs uA) ∧
+        Avail sws.length (y.regs i1) (y.regs h2) s (y₂.regs uB) ∧
+        y₂.regs uB ≠ y₂.regs uA ∧
+        (∀ v, Avail sws.length (y₂.regs i1) (y₂.regs h2) s v ↔
+          Avail sws.length (y.regs i1) (y.regs h2) s v ∧
+            v ≠ y₂.regs uA ∧ v ≠ y₂.regs uB) ∧
+        q₂'.WF ∧ q₂''.WF ∧
+        q₂''.toList = mkQ2 hn_pos trees y.mem wb (y₂.regs h2) s ∧
+        popMin (mkQ1 hn_pos sws trees (y.regs i1)) q₂ =
+          some (⟨trees.getD (y₂.regs uA) (.leaf ⟨0, hn_pos⟩), y₂.regs wA⟩,
+            mkQ1 hn_pos sws trees i1_mid, q₂') ∧
+        popMin (mkQ1 hn_pos sws trees i1_mid) q₂' =
+          some (⟨trees.getD (y₂.regs uB) (.leaf ⟨0, hn_pos⟩), y₂.regs wB⟩,
+            mkQ1 hn_pos sws trees (y₂.regs i1), q₂'') := by
   refine WP.exists_execWithin ?_
-  wram_exec [mergeTail, hy2_o, hy2_n, hy2_wb, hy2_step, huA2, hwA2, huB2, hwB2, hfit_sum]
-  refine ⟨by wram_simp [hy2_z], by wram_simp [hy2_o], by wram_simp [hy2_n],
-    by wram_simp [hy2_wtb], by wram_simp [hy2_wb], by wram_simp [hy2_ns],
-    by wram_simp [hy2_pb], by wram_simp [hy2_fo],
-    by wram_simp, by wram_simp, by wram_simp, ?_⟩
-  wram_simp [Data.write_mem]
-  rw [show wb + sws.length + sws.length + s = wb + 2 * sws.length + s by omega]
+  unfold mergePopTwo
+  refine WP.seq ?_
+  wram_call (popOne_spec hn_pos rfl y hyo hyn hywtb hywb hys hyi1 hyh2 (by omega) (by omega)
+      hy_sws hfit_wtb hfit_wb2 hwf hq₂) framed [PopOnePost] with v₁ m₁
+    ⟨q₂', hm₁, hi1_1, hh2_1, hsz1, hua_lt, hua_av, hav1, hwf1, hq2_1, hpop1⟩
+  wram_exec *
+  wram_call (popOne_spec (s := s) (trees := trees) hn_pos rfl _ (by wram_simp [hyo])
+      (by wram_simp [hyn]) (by wram_simp [hywtb]) (by wram_simp [hywb]) (by wram_simp [hys])
+      (by wram_simp [hi1_1]) (by wram_simp [hh2_1]) (by omega) (by wram_simp; omega)
+      (by wram_simp [hm₁, hy_sws]) hfit_wtb hfit_wb2 hwf1
+      (by wram_simp [hm₁, hq2_1])) framed [PopOnePost] with v₂ m₂
+    ⟨q₂'', hm₂, hi1_2, hh2_2, hsz2, hub_lt, hub_av1, hav2, hwf2, hq2_2, hpop2⟩
+  wram_simp [hm₁] at hm₂ hq2_2
+  obtain ⟨hub_av, hub_ne_a⟩ := (hav1 (v₂ uB)).mp hub_av1
+  refine ⟨v₁ i1, q₂', q₂'', hm₂, hi1_2, hh2_2, by omega,
+    hua_lt, hub_lt, hua_av, hub_av, hub_ne_a,
+    fun v => by rw [hav2, hav1]; tauto, hwf1, hwf2, hq2_2, hpop1, hpop2⟩
 
-private theorem mergeBody_exec {w wtb wb pb_init fo_init : ℕ}
+private theorem mergeBody_exec {w wtb wb s : ℕ}
     (sws : List ℕ) (hn_pos : 0 < sws.length) (x_mem : ℕ → ℕ)
     (hsws : Block.HoldsList wtb sws x_mem)
     (hdisj : wtb + sws.length ≤ wb)
     (hfit_mem : Fits w (wb + 5 * sws.length + 1))
     (hfit_sum : Fits w sws.sum)
     (y : Data 23)
-    (hy : MergeInv sws hn_pos wtb wb pb_init fo_init x_mem (y.regs step) y)
-    (hlt : y.regs step < sws.length - 1) :
-    ∃ z, ExecWithin w mergeBody y z 35 ∧
-      MergeInv sws hn_pos wtb wb pb_init fo_init x_mem (y.regs step + 1) z ∧
-      z.regs step = y.regs step + 1 := by
-  obtain ⟨s, hs_def⟩ : ∃ s_v, y.regs step = s_v := ⟨_, rfl⟩
-  rw [hs_def] at hy hlt ⊢
-  obtain ⟨hyz, hyo, hyn, hywtb, hywb, hyns, hypb, hyfo, hyi1, hyh2, hpool_sz, hmod,
+    (hyo : y.regs one = 1) (hyn : y.regs len = sws.length)
+    (hywtb : y.regs wtBase = wtb) (hywb : y.regs workBase = wb)
+    (hstep : y.regs step = s)
+    (hy : MergeInv sws hn_pos wb x_mem s y)
+    (hlt : s < sws.length - 1) :
+    WP w mergeBody y fun z t =>
+      t ≤ 35 ∧ z.regs step = s + 1 ∧ MergeInv sws hn_pos wb x_mem (s + 1) z := by
+  obtain ⟨hyi1, hyh2, hpool_sz, hmod,
     trees, i1_hist, h2_hist, q₂, hlen_t, htrees_leaf, hi1_0, hh2_0, hi1_s, hh2_s,
     hhist, hwf, hq₂, hwt_eq, hsum_eq, hloop_eq⟩ := hy
-  have hy_sws : Block.HoldsList wtb sws y.mem :=
-    hsws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmod a (by dsimp only; omega)
-  obtain ⟨y₂, u_a, wt_a, u_b, wt_b, i1_mid, q₂', q₂'', hex_pop2, hmem2_eq,
-    hy2_z, hy2_o, hy2_n, hy2_wtb, hy2_wb, hy2_ns, hy2_pb, hy2_fo, hy2_step,
-    huA2, hwA2, huB2, hwB2, hi1_2, hh2_2, hpool_next,
-    hua_lt, hub_lt, hua_av, hub_av, hub_ne_a, hav_both,
-    hwf1, hwf2, hq2_2, hpop1, hpop2⟩ :=
-    popTwo_exec sws hn_pos trees y hyz hyo hyn hywtb hywb hyns hypb hyfo hs_def
+  have hy_sws : Block.HoldsList wtb sws y.mem := by
+    ram_keep hsws using hmod
+  unfold mergeBody
+  refine WP.seq ?_
+  wram_call (popTwo_exec sws hn_pos trees y hyo hyn hywtb hywb hstep
       hyi1 hyh2 hlt hpool_sz hy_sws (hfit_mem.of_le (by omega)) (hfit_mem.of_le (by omega))
-      hwf hq₂
-  have hperm1 := popMin_perm hwf hpop1
-  have hperm2 := popMin_perm hwf1 hpop2
-  have hperm_ab :
-      (mkQ1 hn_pos sws trees (y.regs i1) ++ q₂.toList).Perm
-        (⟨trees.getD u_a (.leaf ⟨0, hn_pos⟩), wt_a⟩ ::
-          ⟨trees.getD u_b (.leaf ⟨0, hn_pos⟩), wt_b⟩ ::
-          (mkQ1 hn_pos sws trees (y₂.regs i1) ++ q₂''.toList)) :=
-    hperm1.trans (hperm2.cons _)
+      hwf hq₂) framed with v₂ m₂
+    ⟨i1_mid, q₂', q₂'', hm₂, hi1_2, hh2_2, hpool_next, hua_lt, hub_lt, hua_av, hub_av, hub_ne_a,
+      hav_both, hwf1, hwf2, hq2_2, hpop1, hpop2⟩
+  have hperm_ab := (popMin_perm hwf hpop1).trans ((popMin_perm hwf1 hpop2).cons _)
   have hsum_ab := (hperm_ab.map WeightedTree.wt).sum_eq
   simp only [List.map_cons, List.sum_cons] at hsum_ab
-  have hwt_sum_le : wt_a + wt_b ≤ sws.sum := by omega
-  obtain ⟨z, hex_tail, hzz, hzo, hzn, hzwtb, hzwb, hzns, hzpb, hzfo,
-    hzi1, hzh2, hzstep, hzmem⟩ :=
-    mergeTail_exec sws y₂ hy2_z hy2_o hy2_n hy2_wtb hy2_wb hy2_ns hy2_pb hy2_fo hy2_step
-      huA2 hwA2 huB2 hwB2 hlt hfit_mem (hfit_sum.of_le hwt_sum_le)
-  rw [hmem2_eq] at hzmem
-  have hex_body : ExecWithin w mergeBody y z 35 := by
-    unfold mergeBody
-    exact (hex_pop2.seq hex_tail).mono (by omega)
-  obtain ⟨T_new, hT_new⟩ : ∃ t : CodeTree (Fin sws.length),
-      t = .branch (trees.getD u_a (.leaf ⟨0, hn_pos⟩)) (trees.getD u_b (.leaf ⟨0, hn_pos⟩)) :=
-    ⟨_, rfl⟩
-  have hmod_z : Modifies (Block.mk wb (3 * sws.length)).footprint x_mem z.mem := by
-    rw [hzmem]
-    exact modifies_write
-      (modifies_write (modifies_write hmod ⟨by omega, by omega⟩) ⟨by omega, by omega⟩)
-      ⟨by omega, by omega⟩
-  have hq2_z :
-      (q₂''.enqueue ⟨T_new, wt_a + wt_b⟩).toList =
-        mkQ2 hn_pos (trees ++ [T_new]) z.mem wb (z.regs h2) (s + 1) := by
-    rw [FifoQueue.toList_enqueue, hq2_2, hzh2]
-    symm
-    refine mkQ2_snoc hn_pos trees T_new y.mem z.mem wb (y₂.regs h2) s (wt_a + wt_b) hlen_t hh2_2
-      (fun k hk => ?_) ?_
-    · rw [hzmem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
-    · rw [hzmem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self]
-  have ha_wt : wt_a = (trees.getD u_a (.leaf ⟨0, hn_pos⟩)).weight (symWeight sws) :=
-    hwt_eq ⟨trees.getD u_a (.leaf ⟨0, hn_pos⟩), wt_a⟩ (hperm_ab.symm.subset List.mem_cons_self)
-  have hb_wt : wt_b = (trees.getD u_b (.leaf ⟨0, hn_pos⟩)).weight (symWeight sws) :=
-    hwt_eq ⟨trees.getD u_b (.leaf ⟨0, hn_pos⟩), wt_b⟩
-      (hperm_ab.symm.subset (List.mem_cons_of_mem _ List.mem_cons_self))
+  have hfit_wt_sum : Fits w (v₂ wA + v₂ wB) := hfit_sum.of_le (by omega)
+  wram_exec * [mergeTail, hfit_wt_sum]
+  let T_new : CodeTree (Fin sws.length) :=
+    .branch (trees.getD (v₂ uA) (.leaf ⟨0, hn_pos⟩)) (trees.getD (v₂ uB) (.leaf ⟨0, hn_pos⟩))
+  have hget {j : ℕ} (hj : j < sws.length + s) :
+      (trees ++ [T_new]).getD j (.leaf ⟨0, hn_pos⟩) = trees.getD j (.leaf ⟨0, hn_pos⟩) :=
+    List.getD_append trees [T_new] _ _ (by omega)
   have hpool_perm_next :
-      (mkQ1 hn_pos sws (trees ++ [T_new]) (z.regs i1) ++
-          (q₂''.enqueue ⟨T_new, wt_a + wt_b⟩).toList).Perm
-        (⟨T_new, wt_a + wt_b⟩ :: (mkQ1 hn_pos sws trees (y₂.regs i1) ++ q₂''.toList)) := by
-    rw [hzi1, mkQ1_append_tree hn_pos sws trees T_new (by omega),
+      (mkQ1 hn_pos sws (trees ++ [T_new]) (v₂ i1) ++
+          (q₂''.enqueue ⟨T_new, v₂ wA + v₂ wB⟩).toList).Perm
+        (⟨T_new, v₂ wA + v₂ wB⟩ :: (mkQ1 hn_pos sws trees (v₂ i1) ++ q₂''.toList)) := by
+    rw [mkQ1_append_tree hn_pos sws trees T_new (by omega),
       FifoQueue.toList_enqueue, ← List.append_assoc]
-    exact List.perm_append_singleton (⟨T_new, wt_a + wt_b⟩ : WeightedTree (Fin sws.length) ℕ) _
-  refine ⟨z, hex_body, ⟨hzz, hzo, hzn, hzwtb, hzwb, hzns, hzpb, hzfo,
-    by rw [hzi1]; exact hi1_2,
-    by rw [hzh2]; exact le_trans hh2_2 (Nat.le_succ _),
-    by rw [hzi1, hzh2]; exact hpool_next,
-    hmod_z, trees ++ [T_new],
-    (fun k => if k = s + 1 then z.regs i1 else i1_hist k),
-    (fun k => if k = s + 1 then z.regs h2 else h2_hist k),
-    q₂''.enqueue ⟨T_new, wt_a + wt_b⟩,
+    exact List.perm_append_singleton (⟨T_new, v₂ wA + v₂ wB⟩ : WeightedTree (Fin sws.length) ℕ) _
+  refine ⟨by wram_simp, by wram_simp [hi1_2], by wram_simp [Nat.le_succ_of_le hh2_2],
+    by wram_simp [hpool_next], ?_,
+    trees ++ [T_new],
+    (fun k => if k = s + 1 then v₂ i1 else i1_hist k),
+    (fun k => if k = s + 1 then v₂ h2 else h2_hist k),
+    q₂''.enqueue ⟨T_new, v₂ wA + v₂ wB⟩,
     by simp only [List.length_append, List.length_singleton, hlen_t, Nat.add_assoc],
-    fun i hi => by
-      rw [List.getD_append trees [T_new] _ _ (by omega)]
-      exact htrees_leaf i hi,
-    by simp [hi1_0], by simp [hh2_0],
-    by simp, by simp,
-    ?_, FifoQueue.wf_enqueue q₂'' ⟨T_new, wt_a + wt_b⟩, hq2_z, ?_, ?_, ?_⟩, hzstep⟩
+    fun i hi => (hget (by omega)).trans (htrees_leaf i hi),
+    by simp [hi1_0], by simp [hh2_0], by wram_simp, by wram_simp,
+    ?_, FifoQueue.wf_enqueue _ _, ?_, ?_, ?_, ?_⟩
+  · wram_simp [Data.write_mem, hm₂]
+    mem_frame
   · intro k hk
+    wram_simp [Data.write_mem, hm₂]
+    set zM := Function.update (Function.update (Function.update y.mem
+      (wb + s) (v₂ wA + v₂ wB)) (wb + sws.length + s) (v₂ uA))
+      (wb + sws.length + sws.length + s) (v₂ uB)
     by_cases hks : k < s
     · have hk_ne : k ≠ s + 1 := by omega
-      have hmem_lc : z.mem (wb + sws.length + k) = y.mem (wb + sws.length + k) := by
-        rw [hzmem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega)]
-      have hmem_rc : z.mem (wb + 2 * sws.length + k) = y.mem (wb + 2 * sws.length + k) := by
-        rw [hzmem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega)]
+      have hlc : zM (wb + sws.length + k) = y.mem (wb + sws.length + k) := by mem_frame
+      have hrc : zM (wb + 2 * sws.length + k) = y.mem (wb + 2 * sws.length + k) := by mem_frame
       rcases hhist k hks with ⟨hl, hr, hne_lr, hbr, hav_l, hav_r, hav_step⟩
-      refine ⟨by rwa [hmem_lc], by rwa [hmem_rc], by rwa [hmem_lc, hmem_rc], ?_, ?_, ?_, ?_⟩
-      · simp only [hmem_lc, hmem_rc]
-        rw [List.getD_append trees [T_new] _ _ (by omega),
-          List.getD_append trees [T_new] _ _ (by omega),
-          List.getD_append trees [T_new] _ _ (by omega)]
-        exact hbr
-      · simpa [hk_ne, hmem_lc] using hav_l
-      · simpa [hk_ne, hmem_rc] using hav_r
-      · intro v
-        simpa [hk_ne, hks.ne, hmem_lc, hmem_rc] using hav_step v
-    · have rfl_k : k = s := by omega
-      subst rfl_k
-      have hmem_lc : z.mem (wb + sws.length + k) = u_a := by
-        rw [hzmem, Function.update_of_ne (by omega), Function.update_self]
-      have hmem_rc : z.mem (wb + 2 * sws.length + k) = u_b := by
-        rw [hzmem, Function.update_self]
-      refine ⟨by rw [hmem_lc]; exact hua_lt, by rw [hmem_rc]; exact hub_lt,
-        by rw [hmem_lc, hmem_rc]; exact hub_ne_a.symm, ?_, ?_, ?_, ?_⟩
-      · simp only [hmem_lc, hmem_rc]
-        have hidx : sws.length + k = trees.length := hlen_t.symm
-        rw [hidx, List.getD_append_cons_length trees [] T_new,
-          List.getD_append trees [T_new] _ _ (by omega),
-          List.getD_append trees [T_new] _ _ (by omega), hT_new]
-      · simp [hi1_s, hh2_s, hmem_lc, hua_av]
-      · simp [hi1_s, hh2_s, hmem_rc, hub_av]
-      · intro v
-        simp only [↓reduceIte, show ¬ (k = k + 1) by omega,
-          hi1_s, hh2_s, hzi1, hzh2, hmem_lc, hmem_rc]
+      refine ⟨hlc.trans_lt hl, hrc.trans_lt hr, by rwa [hlc, hrc], ?_,
+        by simpa [hk_ne, hlc] using hav_l, by simpa [hk_ne, hrc] using hav_r,
+        fun v => by simpa [hk_ne, hks.ne, hlc, hrc] using hav_step v⟩
+      simp only [hlc, hrc, hget (by omega : sws.length + k < sws.length + s),
+        hget (by omega : y.mem (wb + sws.length + k) < sws.length + s),
+        hget (by omega : y.mem (wb + 2 * sws.length + k) < sws.length + s), hbr]
+    · obtain rfl : k = s := by omega
+      have hlc : zM (wb + sws.length + k) = v₂ uA := by
+        dsimp only [zM]
+        rw [Function.update_of_ne (by omega), Function.update_self]
+      have hrc : zM (wb + 2 * sws.length + k) = v₂ uB := by
+        dsimp only [zM]
+        rw [show wb + 2 * sws.length + k = wb + sws.length + sws.length + k by omega]
+        exact Function.update_self _ _ _
+      refine ⟨hlc.trans_lt hua_lt, hrc.trans_lt hub_lt, hlc ▸ hrc ▸ hub_ne_a.symm, ?_,
+        by simp [hi1_s, hh2_s, hlc, hua_av], by simp [hi1_s, hh2_s, hrc, hub_av], fun v => ?_⟩
+      · simp only [hlc, hrc, show sws.length + k = trees.length from hlen_t.symm,
+          List.getD_append_cons_length trees [] T_new, hget hua_lt, hget hub_lt, T_new]
+      · simp only [↓reduceIte, show ¬(k = k + 1) by omega, hi1_s, hh2_s, hlc, hrc]
         have hvb := hav_both v
         simp only [Avail] at hvb ⊢
         omega
+  · wram_simp [Data.write_mem, hm₂]
+    rw [FifoQueue.toList_enqueue, hq2_2]
+    exact (mkQ2_snoc hn_pos trees T_new y.mem _ wb (v₂ h2) s (v₂ wA + v₂ wB) hlen_t hh2_2
+      (fun k hk => by mem_frame)
+      (by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+        Function.update_self])).symm
   · intro e he
+    wram_simp at he
     rcases List.mem_cons.mp (hpool_perm_next.subset he) with rfl | hrest
-    · simp [hT_new, ha_wt, hb_wt]
+    · have ha := hwt_eq ⟨trees.getD (v₂ uA) (.leaf ⟨0, hn_pos⟩), v₂ wA⟩
+        (hperm_ab.symm.subset List.mem_cons_self)
+      have hb := hwt_eq ⟨trees.getD (v₂ uB) (.leaf ⟨0, hn_pos⟩), v₂ wB⟩
+        (hperm_ab.symm.subset (List.mem_cons_of_mem _ List.mem_cons_self))
+      exact congrArg₂ (· + ·) ha hb
     · exact hwt_eq e (hperm_ab.symm.subset
         (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hrest)))
-  · rw [(hpool_perm_next.map WeightedTree.wt).sum_eq]
+  · wram_simp
+    rw [(hpool_perm_next.map WeightedTree.wt).sum_eq]
     simp only [List.map_cons, List.sum_cons]
     omega
-  · rw [hzi1, mkQ1_append_tree hn_pos sws trees T_new (by omega), ← hloop_eq]
+  · wram_simp
+    rw [mkQ1_append_tree hn_pos sws trees T_new (by omega), ← hloop_eq]
     conv_rhs => rw [twoQueueLoop_step]
-    simp [hpop1, hpop2, hT_new]
+    simp [hpop1, hpop2, T_new]
 
-private theorem depthBody_exec {w wb pb_init fo_init : ℕ}
+private theorem depthBody_exec {w wb j : ℕ}
     (sws : List ℕ) (hn_pos : 0 < sws.length) (x_mem yM_mem : ℕ → ℕ)
     (trees : List (CodeTree (Fin sws.length))) (i1_hist h2_hist : ℕ → ℕ)
     (T_root : CodeTree (Fin sws.length))
@@ -797,17 +646,16 @@ private theorem depthBody_exec {w wb pb_init fo_init : ℕ}
           (Avail sws.length (i1_hist k) (h2_hist k) k v ∧ v ≠ u_l ∧ v ≠ u_r) ∨
             v = sws.length + k))
     (y : Data 23)
-    (hy : DepthInv sws hn_pos wb pb_init fo_init x_mem yM_mem
-      trees i1_hist h2_hist T_root (y.regs step) y)
-    (hlt : y.regs step < sws.length - 1) :
-    ∃ z, ExecWithin w depthBody y z 18 ∧
-      DepthInv sws hn_pos wb pb_init fo_init x_mem yM_mem
-        trees i1_hist h2_hist T_root (y.regs step + 1) z ∧
-      z.regs step = y.regs step + 1 := by
+    (hyo : y.regs one = 1) (hyn : y.regs len = sws.length)
+    (hywb : y.regs workBase = wb) (hyns : y.regs nSub1 = sws.length - 1)
+    (hyout : y.regs out = wb + 3 * sws.length) (hstep : y.regs step = j)
+    (hy : DepthInv sws hn_pos wb x_mem yM_mem trees i1_hist h2_hist T_root j y)
+    (hlt : j < sws.length - 1) :
+    WP w depthBody y fun z t =>
+      t ≤ 18 ∧ z.regs step = j + 1 ∧
+        DepthInv sws hn_pos wb x_mem yM_mem trees i1_hist h2_hist T_root (j + 1) z := by
   let dfltTree : CodeTree (Fin sws.length) := .leaf ⟨0, hn_pos⟩
-  set j := y.regs step with hj_def
-  obtain ⟨hyz, hyo, hyn, hywb, hyns, hypb, hyfo, hyout, hym_out, hym_child,
-    hmodD, hdepth_inv⟩ := hy
+  obtain ⟨hym_out, hym_child, hmodD, hdepth_inv⟩ := hy
   let k := sws.length - 2 - j
   have hk_lt : k < sws.length - 1 := by omega
   have hm_eq : sws.length - 1 - j = k + 1 := by omega
@@ -815,78 +663,70 @@ private theorem depthBody_exec {w wb pb_init fo_init : ℕ}
   rcases hhist k hk_lt with ⟨hl_lt, hr_lt, hne_lr, hbr_k, hav_l, hav_r, hav_step⟩
   let u_l := yM_mem (wb + sws.length + k)
   let u_r := yM_mem (wb + 2 * sws.length + k)
-  change trees.getD (sws.length + k) dfltTree =
-    .branch (trees.getD u_l dfltTree) (trees.getD u_r dfltTree) at hbr_k
-  have hy_lc : y.mem (wb + sws.length + k) = u_l := hym_child _ (by omega) (by omega)
   have hparent_av : Avail sws.length (i1_hist (sws.length - 1 - j))
       (h2_hist (sws.length - 1 - j)) (sws.length - 1 - j) (sws.length + k) := by
     rw [hm_eq]
     exact (hav_step (sws.length + k)).mpr (Or.inr rfl)
   obtain ⟨_, hd_le, hparent_enc⟩ := hdepth_inv (sws.length + k) hparent_av
   let d_val := y.mem (wb + 3 * sws.length + 1 + (sws.length + k))
-  have hy_dp : y.mem (wb + 3 * sws.length + 1 +
-      (sws.length + ((sws.length - 1 - 1) - j))) = d_val := rfl
-  have hy_lc' : y.mem (wb + sws.length + ((sws.length - 1 - 1) - j)) = u_l := by
-    simpa only [show wb + sws.length + ((sws.length - 1 - 1) - j) =
-      wb + sws.length + k by omega] using hy_lc
-  have hy_rc' : y.mem (wb + sws.length + sws.length + ((sws.length - 1 - 1) - j)) = u_r := by
-    rw [show wb + sws.length + sws.length + ((sws.length - 1 - 1) - j) =
-      wb + 2 * sws.length + k by omega]
+  have hy_dp : y.mem (wb + 3 * sws.length + 1 + (sws.length + (sws.length - 1 - 1 - j))) = d_val :=
+    rfl
+  have hy_lc' : y.mem (wb + sws.length + (sws.length - 1 - 1 - j)) = u_l := by
+    rw [show wb + sws.length + (sws.length - 1 - 1 - j) = wb + sws.length + k by omega]
     exact hym_child _ (by omega) (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [depthBody, hyo, hyn, hywb, hyns, hyout, ← hj_def, hy_dp, hy_lc', hy_rc']
-  refine ⟨⟨by wram_simp [hyz], by wram_simp [hyo], by wram_simp [hyn],
-    by wram_simp [hywb], by wram_simp [hyns], by wram_simp [hypb], by wram_simp [hyfo],
-    by wram_simp [hyout], ?_, ?_, ?_, ?_⟩, by wram_simp [← hj_def]⟩
-  · wram_simp [Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hym_out
-  · intro a ha1 ha2
-    wram_simp [Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-    exact hym_child a ha1 ha2
-  · wram_simp [Data.write_mem]
-    exact modifies_write (modifies_write hmodD ⟨by omega, by omega⟩) ⟨by omega, by omega⟩
-  · intro u hu
-    rw [hm_next] at hu
-    wram_simp [Data.write_mem]
-    by_cases hul : u = u_l
+  have hy_rc' : y.mem (wb + sws.length + sws.length + (sws.length - 1 - 1 - j)) = u_r := by
+    rw [show wb + sws.length + sws.length + (sws.length - 1 - 1 - j) = wb + 2 * sws.length + k by
+      omega]
+    exact hym_child _ (by omega) (by omega)
+  wram_exec * [depthBody, hy_dp, hy_lc', hy_rc']
+  refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame,
+    fun a ha1 ha2 => by wram_simp [Data.write_mem]; mem_frame,
+    by wram_simp [Data.write_mem]; mem_frame, ?_⟩
+  let z_mem : ℕ → ℕ :=
+    Function.update (Function.update y.mem (wb + 3 * sws.length + 1 + u_l) (d_val + 1))
+      (wb + 3 * sws.length + 1 + u_r) (d_val + 1)
+  have hchild (b : Bool) (u_c : ℕ) (hcu : u_c = cond b u_r u_l)
+      (hm : z_mem (wb + 3 * sws.length + 1 + u_c) = d_val + 1) :
+      u_c < 2 * sws.length - 1 ∧ z_mem (wb + 3 * sws.length + 1 + u_c) ≤ j + 1 ∧
+      (T_root.leaves.Nodup →
+        (trees.getD u_c dfltTree).leaves.Nodup ∧
+        ∀ (a : Fin sws.length) (c : List Bool),
+          (trees.getD u_c dfltTree).encodeSym a = some c →
+          ∃ cr, T_root.encodeSym a = some cr ∧
+            cr.length = z_mem (wb + 3 * sws.length + 1 + u_c) + c.length) := by
+    subst hcu
+    refine ⟨by cases b <;> dsimp only [cond] <;> omega, by omega, fun hnd => ?_⟩
+    obtain ⟨hnd_p, henc_p⟩ := hparent_enc hnd
+    have hnd_lr := List.nodup_append.mp (by rwa [hbr_k, CodeTree.leaves_branch] at hnd_p)
+    refine ⟨by cases b; exacts [hnd_lr.1, hnd_lr.2.1], fun a c hc => ?_⟩
+    have hmem_cw : (a, b :: c) ∈ (trees.getD (sws.length + k) dfltTree).codewords := by
+      rw [hbr_k, CodeTree.codewords]
+      cases b
+      · exact List.mem_append_left _ (List.mem_map.mpr ⟨(a, c),
+          CodeTree.mem_codewords_of_encodeSym hc, rfl⟩)
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨(a, c),
+          CodeTree.mem_codewords_of_encodeSym hc, rfl⟩)
+    obtain ⟨cr, hcr, hlen_cr⟩ :=
+      henc_p a (b :: c) ((CodeTree.encodeSym_eq_some_iff_mem_codewords hnd_p).mpr hmem_cw)
+    exact ⟨cr, hcr, by simp only [List.length_cons] at hlen_cr; omega⟩
+  intro u hu
+  rw [hm_next] at hu
+  wram_simp [Data.write_mem]
+  by_cases hul : u = u_l
+  · subst u
+    exact hchild false u_l rfl (by
+      dsimp only [z_mem]
+      rw [Function.update_of_ne (by omega), Function.update_self])
+  · by_cases hur : u = u_r
     · subst u
-      rw [Function.update_of_ne (by omega), Function.update_self]
-      refine ⟨by omega, by omega, fun hnd => ?_⟩
-      obtain ⟨hnd_p, henc_p⟩ := hparent_enc hnd
-      rw [hbr_k, CodeTree.leaves_branch, List.nodup_append] at hnd_p
-      refine ⟨hnd_p.1, fun a c hc => ?_⟩
-      have hp_c : (trees.getD (sws.length + k) dfltTree).encodeSym a =
-          some (false :: c) := by
-        simp only [hbr_k, CodeTree.encodeSym]
-        rw [hc]
-      obtain ⟨cr, hcr, hlen_cr⟩ := henc_p a (false :: c) hp_c
-      exact ⟨cr, hcr, by simp only [List.length_cons] at hlen_cr; omega⟩
-    · by_cases hur : u = u_r
-      · subst u
-        rw [Function.update_self]
-        refine ⟨by omega, by omega, fun hnd => ?_⟩
-        obtain ⟨hnd_p, henc_p⟩ := hparent_enc hnd
-        rw [hbr_k, CodeTree.leaves_branch, List.nodup_append] at hnd_p
-        refine ⟨hnd_p.2.1, fun a c hc => ?_⟩
-        have ha_in_r : a ∈ (trees.getD u_r dfltTree).leaves := by
-          rw [← CodeTree.map_fst_codewords]
-          exact List.mem_map.mpr ⟨(a, c), CodeTree.mem_codewords_of_encodeSym hc, rfl⟩
-        have ha_not_l : a ∉ (trees.getD u_l dfltTree).leaves := fun hal =>
-          hnd_p.2.2 a hal a ha_in_r rfl
-        have hp_c : (trees.getD (sws.length + k) dfltTree).encodeSym a =
-            some (true :: c) := by
-          simp only [hbr_k, CodeTree.encodeSym, CodeTree.encodeSym_eq_none_of_notMem ha_not_l]
-          rw [hc]; rfl
-        obtain ⟨cr, hcr, hlen_cr⟩ := henc_p a (true :: c) hp_c
-        exact ⟨cr, hcr, by simp only [List.length_cons] at hlen_cr; omega⟩
-      · have hu_prev : Avail sws.length (i1_hist (sws.length - 1 - j))
-            (h2_hist (sws.length - 1 - j)) (sws.length - 1 - j) u := by
-          rw [hm_eq]; exact (hav_step u).mpr (Or.inl ⟨hu, hul, hur⟩)
-        obtain ⟨hu_lt, hud_le, hu_enc⟩ := hdepth_inv u hu_prev
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact ⟨hu_lt, by omega, hu_enc⟩
+      exact hchild true u_r rfl (Function.update_self _ _ _)
+    · have hu_prev : Avail sws.length (i1_hist (sws.length - 1 - j))
+          (h2_hist (sws.length - 1 - j)) (sws.length - 1 - j) u := by
+        rw [hm_eq]
+        exact (hav_step u).mpr (Or.inl ⟨hu, hul, hur⟩)
+      obtain ⟨hu_lt, hud_le, hu_enc⟩ := hdepth_inv u hu_prev
+      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      exact ⟨hu_lt, by omega, hu_enc⟩
 
 private theorem twoQueueLoop_singleton {α β : Type} [Add β] [LinearOrder β]
     {q₁ : List (WeightedTree α β)} {q₂ : FifoQueue (WeightedTree α β)}
@@ -894,20 +734,17 @@ private theorem twoQueueLoop_singleton {α β : Type} [Add β] [LinearOrder β]
     (h1 : (q₁ = [⟨t, wt⟩] ∧ q₂.toList = []) ∨ (q₁ = [] ∧ q₂.toList = [⟨t, wt⟩])) :
     twoQueueLoop q₁ q₂ = some t := by
   rw [twoQueueLoop_step]
-  rcases h1 with ⟨hq1, hq2⟩ | ⟨hq1, hq2⟩
-  · have hpm1 := popMin_spec_toList q₁ hwf
-    rw [hq1, hq2] at hpm1; dsimp only at hpm1
-    rw [hq1, hpm1]; dsimp only
+  rcases h1 with ⟨rfl, hq2⟩ | ⟨rfl, hq2⟩
+  · have hpm1 := popMin_spec_toList [⟨t, wt⟩] hwf
     have hpm2 := popMin_spec_toList ([] : List (WeightedTree α β)) hwf
-    rw [hq2] at hpm2; dsimp only at hpm2
-    exact hpm2 ▸ rfl
+    simp only [hq2] at hpm1 hpm2
+    simp [hpm1, hpm2]
   · have hpm1 := popMin_spec_toList ([] : List (WeightedTree α β)) hwf
-    rw [hq2] at hpm1; dsimp only at hpm1
+    rw [hq2] at hpm1
     rcases hpm1 with ⟨q₂_empty, hp1, hwf_empty, hto_empty⟩
-    rw [hq1, hp1]; dsimp only
     have hpm2 := popMin_spec_toList ([] : List (WeightedTree α β)) hwf_empty
-    rw [hto_empty] at hpm2; dsimp only at hpm2
-    exact hpm2 ▸ rfl
+    rw [hto_empty] at hpm2
+    simp [hp1, hpm2]
 
 private theorem twoQueueCore_exec {w wtb wb : ℕ} (sws : List ℕ) (x : Data 23)
     (hz : x.regs zero = 0) (ho : x.regs one = 1)
@@ -920,12 +757,9 @@ private theorem twoQueueCore_exec {w wtb wb : ℕ} (sws : List ℕ) (x : Data 23
     ∃ y : Data 23, ExecWithin w twoQueueCore x y (57 * sws.length + 18) ∧
       ∃ lens : List ℕ,
         Modifies (Block.mk wb (5 * sws.length + 1)).footprint x.mem y.mem ∧
-        y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs len = sws.length ∧
-        y.regs permBase = x.regs permBase ∧ y.regs finalOut = x.regs finalOut ∧
         y.regs out = (if sws = [] then wb else wb + 3 * sws.length) ∧
         outputList y.mem (y.regs out) = lens ∧
         lens.length = sws.length ∧
-        Fits w (y.regs out + lens.length) ∧
         (sws = [] → lens = []) ∧
         (sws ≠ [] → sws.Pairwise (· ≤ ·) →
           ∃ T : CodeTree (Fin sws.length),
@@ -936,129 +770,98 @@ private theorem twoQueueCore_exec {w wtb wb : ℕ} (sws : List ℕ) (x : Data 23
   by_cases h0 : sws.length = 0
   · have hnil : sws = [] := List.length_eq_zero_iff.mp h0
     refine WP.exists_execWithin ?_
-    wram_exec [twoQueueCore, hz, hn, hwb, h0]
-    refine ⟨[], ?_, by wram_simp [hz], by wram_simp [ho], by wram_simp [hn],
-      by wram_simp, by wram_simp, by wram_simp [hnil], ?_, by simp [hnil], ?_,
-      fun _ => rfl, fun hne => absurd hnil hne⟩
-    · wram_simp
+    wram_exec * [twoQueueCore, h0]
+    refine ⟨[], ?_, by wram_simp [hnil], ?_, by simp [hnil], fun _ => rfl,
+      fun hne => absurd hnil hne⟩
+    · wram_simp [Data.write_mem]
       exact Modifies.write_of_owns (base := wb) (n := 5 * sws.length + 1) ⟨le_rfl, by omega⟩ 0
     · wram_simp
       rw [outputList_eq_iff]
       exact ⟨by simp, Block.holdsList_nil _ _⟩
-    · wram_simp
-      exact hfit_mem.of_le (by simp [hnil])
   · have hn_pos : 0 < sws.length := Nat.pos_of_ne_zero h0
     have hne_sws : sws ≠ [] := List.ne_nil_of_length_pos hn_pos
     let dfltTree : CodeTree (Fin sws.length) := .leaf ⟨0, hn_pos⟩
     refine WP.exists_execWithin ?_
-    wram_exec [twoQueueCore, hz, ho, hn, hn_pos]
-    refine WP.of_spec
-      (ExecWithin.loop_count (index := step) (limit := nSub1) (N := sws.length - 1) (T := 35)
-        (MergeInv sws hn_pos wtb wb (x.regs permBase) (x.regs finalOut) x.mem)
-        (fun _ hu => hu.nSub1_eq)
-        (mergeBody_exec sws hn_pos x.mem hsws hdisj hfit_mem hfit_sum) ?_ ?_) ?_
-    · wram_simp; omega
+    wram_exec * [twoQueueCore, hn_pos]
+    refine WP.loop_count (N := sws.length - 1) (T := 35) (MergeInv sws hn_pos wb x.mem)
+      (by decide) (by wram_simp) (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
     · let trees₀ : List (CodeTree (Fin sws.length)) := (List.finRange sws.length).map .leaf
       have hq1_0 : mkQ1 hn_pos sws trees₀ 0 =
           (List.finRange sws.length).map fun i => ⟨.leaf i, symWeight sws i⟩ := by
         apply List.ext_getElem (by simp [mkQ1])
         intro i hi1 _
         have hi_n : i < sws.length := by simpa [mkQ1] using hi1
-        have hi_fr : i < (List.finRange sws.length).length := by simpa using hi_n
-        simp [mkQ1, trees₀, symWeight, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem hi_fr, List.getElem?_eq_getElem hi_n]
-      refine ⟨by wram_simp [hz], by wram_simp [ho], by wram_simp [hn],
-        by wram_simp [hwtb], by wram_simp [hwb], by wram_simp,
-        by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp,
-        by wram_simp, Modifies.refl _ _,
+        simp [mkQ1, trees₀, symWeight, List.getElem?_eq_getElem hi_n,
+          List.getElem?_eq_getElem (by simpa using hi_n : i < (List.finRange sws.length).length)]
+      refine ⟨by wram_simp; exact Nat.zero_le _, by wram_simp, by wram_simp, Modifies.refl _ _,
         trees₀, (fun _ => 0), (fun _ => 0), FifoQueue.empty, by wram_simp; simp [trees₀],
         fun i hi => by
-          have hi_fr : i < (List.finRange sws.length).length := by simpa using hi
-          simp [trees₀, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi_fr],
-        rfl, rfl, by wram_simp, by wram_simp,
-        fun k hk => by wram_simp at hk,
-        FifoQueue.wf_empty, (mkQ2_eq_nil hn_pos trees₀ x.mem wb (by wram_simp)).symm,
-        ?_, ?_, ?_⟩
+          simp [trees₀,
+            List.getElem?_eq_getElem (by simpa using hi : i < (List.finRange sws.length).length)],
+        rfl, rfl, by wram_simp, by wram_simp, fun k hk => by wram_simp at hk,
+        FifoQueue.wf_empty, (mkQ2_eq_nil hn_pos trees₀ x.mem wb (by wram_simp)).symm, ?_, ?_, ?_⟩
       · intro e he
         wram_simp at he
         simp only [hq1_0, FifoQueue.toList_empty, List.append_nil, List.mem_map] at he
-        rcases he with ⟨i, _, rfl⟩; rfl
+        rcases he with ⟨i, _, rfl⟩
+        rfl
       · wram_simp
         simp only [hq1_0, FifoQueue.toList_empty, List.append_nil,
           List.map_map, Function.comp_def, symWeight]
         have hmap_sws : List.map (fun j : Fin sws.length => sws[j.val])
             (List.finRange sws.length) = sws := by
-          apply List.ext_getElem (by simp); intro j _ _; simp
+          apply List.ext_getElem (by simp)
+          intro j _ _
+          simp
         exact congrArg List.sum hmap_sws
       · wram_simp
         simp [hq1_0, huffmanFromSorted]
-    · rintro yM ⟨hPM, _⟩
-      obtain ⟨hyMz, hyMo, hyMn, _, hyMwb, hyMns, hyMpb, hyMfo, hyMi1, hyMh2, hpoolM_sz, hmodM,
+    · exact fun k hk v m hstep hinv =>
+        mergeBody_exec sws hn_pos x.mem hsws hdisj hfit_mem hfit_sum _
+          (by wram_simp [ho]) (by wram_simp [hn]) (by wram_simp [hwtb]) (by wram_simp [hwb])
+          hstep hinv hk
+    · intro vM mM _ hPM
+      obtain ⟨hyMi1, hyMh2, hpoolM_sz, hmodM,
         trees, i1_hist, h2_hist, q₂M, hlen_tM, htrees_leaf, hi1_0, hh2_0, hi1_end, hh2_end,
         hhist, hwfM, hq2M, _, _, hloopM_eq⟩ := hPM
+      wram_simp [Data.havoc_mem] at hyMi1 hyMh2 hpoolM_sz hmodM hi1_end hh2_end hhist hq2M hloopM_eq
       let rootIdx := 2 * sws.length - 2
-      have hroot_av : Avail sws.length (yM.regs i1) (yM.regs h2) (sws.length - 1) rootIdx := by
+      have hroot_av : Avail sws.length (vM i1) (vM h2) (sws.length - 1) rootIdx := by
         rcases Nat.eq_or_lt_of_le hn_pos with h1 | h2
-        · have rfl_n : sws.length = 1 := h1.symm
-          simp only [Avail, rootIdx, rfl_n]; omega
+        · simp only [Avail, rootIdx, ← h1]
+          omega
         · have hlast := (hhist (sws.length - 2) (by omega)).2.2.2.2.2.2 rootIdx
           rw [show sws.length - 2 + 1 = sws.length - 1 by omega, hi1_end, hh2_end] at hlast
           exact hlast.mpr (Or.inr (by omega))
-      have hsole_av : ∀ v, Avail sws.length (yM.regs i1) (yM.regs h2) (sws.length - 1) v ↔
-          v = rootIdx := by
+      have hsole_av : ∀ v, Avail sws.length (vM i1) (vM h2) (sws.length - 1) v ↔ v = rootIdx := by
         intro v
-        constructor
-        · intro hv; simp only [Avail] at hv hroot_av; omega
-        · rintro rfl; exact hroot_av
+        refine ⟨fun hv => ?_, fun hv => hv ▸ hroot_av⟩
+        simp only [Avail] at hv hroot_av
+        omega
       let T_root : CodeTree (Fin sws.length) := trees.getD rootIdx dfltTree
-      have hloop_root : twoQueueLoop (mkQ1 hn_pos sws trees (yM.regs i1)) q₂M = some T_root := by
-        by_cases hi_end : yM.regs i1 < sws.length
-        · have hh_end : sws.length - 1 ≤ yM.regs h2 := by omega
-          have hi_eq : yM.regs i1 = rootIdx :=
-            (hsole_av (yM.regs i1)).mp (Or.inl ⟨le_rfl, hi_end⟩)
-          have hq1_s :
-              mkQ1 hn_pos sws trees (yM.regs i1) = [⟨T_root, sws.getD (yM.regs i1) 0⟩] := by
-            rw [mkQ1_eq_cons hn_pos sws trees hi_end, mkQ1_eq_nil hn_pos sws trees (by omega)]
-            simp [T_root, hi_eq, dfltTree]
-          have hq2_s : q₂M.toList = [] := hq2M.trans (mkQ2_eq_nil hn_pos trees yM.mem wb hh_end)
-          exact twoQueueLoop_singleton hwfM (Or.inl ⟨hq1_s, hq2_s⟩)
-        · have hi_ge : sws.length ≤ yM.regs i1 := by omega
-          have hh_lt : yM.regs h2 < sws.length - 1 := by omega
-          have hh_eq : sws.length + yM.regs h2 = rootIdx :=
-            (hsole_av (sws.length + yM.regs h2)).mp (Or.inr ⟨by omega, by omega⟩)
-          have hq1_s : mkQ1 hn_pos sws trees (yM.regs i1) = [] :=
-            mkQ1_eq_nil hn_pos sws trees hi_ge
-          have hq2_s : q₂M.toList = [⟨T_root, yM.mem (wb + yM.regs h2)⟩] := by
-            rw [hq2M, mkQ2_eq_cons hn_pos trees yM.mem wb hh_lt,
-              mkQ2_eq_nil hn_pos trees yM.mem wb (by omega)]
-            simp [T_root, hh_eq, dfltTree]
-          exact twoQueueLoop_singleton hwfM (Or.inr ⟨hq1_s, hq2_s⟩)
+      have hloop_root : twoQueueLoop (mkQ1 hn_pos sws trees (vM i1)) q₂M = some T_root := by
+        by_cases hi_end : vM i1 < sws.length
+        · have hi_eq : vM i1 = rootIdx := (hsole_av _).mp (Or.inl ⟨le_rfl, hi_end⟩)
+          refine twoQueueLoop_singleton (wt := sws.getD (vM i1) 0) hwfM
+            (Or.inl ⟨?_, hq2M.trans (mkQ2_eq_nil hn_pos trees mM wb (by omega))⟩)
+          rw [mkQ1_eq_cons hn_pos sws trees hi_end, mkQ1_eq_nil hn_pos sws trees (by omega)]
+          simp [T_root, hi_eq, dfltTree]
+        · have hh_eq : sws.length + vM h2 = rootIdx :=
+            (hsole_av _).mp (Or.inr ⟨by omega, by omega⟩)
+          refine twoQueueLoop_singleton (wt := mM (wb + vM h2)) hwfM
+            (Or.inr ⟨mkQ1_eq_nil hn_pos sws trees (by omega), ?_⟩)
+          rw [hq2M, mkQ2_eq_cons hn_pos trees mM wb (by omega),
+            mkQ2_eq_nil hn_pos trees mM wb (by omega)]
+          simp [T_root, hh_eq, dfltTree]
       have hhuff_eq : huffmanFromSorted (symWeight sws) (List.finRange sws.length) = some T_root :=
         hloopM_eq.symm.trans hloop_root
-      wram_exec [hyMz, hyMo, hyMn, hyMwb, hyMns]
-      refine WP.of_spec
-        (ExecWithin.loop_count (index := step) (limit := nSub1) (N := sws.length - 1) (T := 18)
-          (DepthInv sws hn_pos wb (x.regs permBase) (x.regs finalOut) x.mem yM.mem
-            trees i1_hist h2_hist T_root)
-          (fun _ hu => hu.nSub1_eq)
-          (depthBody_exec sws hn_pos x.mem yM.mem trees i1_hist h2_hist T_root hfit_mem hhist)
-          ?_ ?_) ?_
-      · wram_simp; omega
-      · refine ⟨by wram_simp [hyMz], by wram_simp [hyMo], by wram_simp [hyMn],
-          by wram_simp [hyMwb], by wram_simp [hyMns], by wram_simp [hyMpb],
-          by wram_simp [hyMfo],
-          by wram_simp; omega, ?_, ?_, ?_, ?_⟩
-        · wram_simp [Data.write_mem]
-          rw [Function.update_of_ne (by omega),
-            show wb + (sws.length + sws.length + sws.length) = wb + 3 * sws.length by omega,
-            Function.update_self]
-        · intro a ha1 ha2
-          wram_simp [Data.write_mem]
-          rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        · wram_simp [Data.write_mem]
-          exact modifies_write
-            (modifies_write (modifies_mono hmodM le_rfl (by omega)) ⟨by omega, by omega⟩)
-            ⟨by omega, by omega⟩
+      wram_exec *
+      refine WP.loop_count (N := sws.length - 1) (T := 18)
+        (DepthInv sws hn_pos wb x.mem mM trees i1_hist h2_hist T_root)
+        (by decide) (by wram_simp *) (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
+      · refine ⟨by wram_simp [Data.write_mem]; mem_frame,
+          fun a ha1 ha2 => by wram_simp [Data.write_mem]; mem_frame,
+          by wram_simp [Data.write_mem]; mem_frame, ?_⟩
         · intro u hu
           wram_simp [Data.write_mem] at hu ⊢
           rw [hi1_end, hh2_end, hsole_av] at hu
@@ -1068,50 +871,39 @@ private theorem twoQueueCore_exec {w wtb wb : ℕ} (sws : List ℕ) (x : Data 23
                 (sws.length - 1 + (sws.length - 1)) := by omega
           rw [heq, Function.update_self]
           exact ⟨by omega, le_rfl, fun hnd => ⟨hnd, fun a c hc => ⟨c, hc, by omega⟩⟩⟩
-      · rintro yF ⟨hPF, _⟩
-        obtain ⟨hyFz, hyFo, hyFn, _, _, hyFpb, hyFfo, hyFout, hyFm_out, _,
-          hmodF, hdepthF⟩ := hPF
+      · exact fun k hk v m hstep hinv =>
+          depthBody_exec sws hn_pos x.mem mM trees i1_hist h2_hist T_root hfit_mem hhist _
+            (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp *)
+            (by wram_simp *; omega) hstep hinv hk
+      · intro vF mF _ hPF
+        obtain ⟨hyFm_out, _, hmodF, hdepthF⟩ := hPF
+        wram_simp [Data.havoc_mem] at hyFm_out hmodF hdepthF ⊢
         let outAddr := wb + 3 * sws.length
-        let lens := outputList yF.mem outAddr
+        let lens := outputList mF outAddr
         have hlens_len : lens.length = sws.length := by simp [lens, outAddr, hyFm_out]
-        refine ⟨by wram_simp; omega, lens, hmodF, hyFz, hyFo, hyFn, hyFpb, hyFfo,
-          by simp [hne_sws, hyFout],
-          by simp [hyFout, lens, outAddr],
-          hlens_len,
-          by rw [hyFout, hlens_len]; exact hfit_mem.of_le (by omega),
-          fun hnil => absurd hnil hne_sws,
-          fun _ hsorted => ?_⟩
+        have hout_eq : wb + (sws.length + sws.length + sws.length) = outAddr := by omega
+        refine ⟨by omega, lens, hmodF, by simp [hne_sws, hout_eq, outAddr],
+          by simp [hout_eq, lens], hlens_len, fun hnil => absurd hnil hne_sws, fun _ hsorted => ?_⟩
         have hsorted_fin : (List.finRange sws.length).Pairwise
             (fun a b : Fin sws.length => symWeight sws a ≤ symWeight sws b) := by
           rw [List.pairwise_iff_getElem] at hsorted ⊢
           intro i j hi hj hij
           simpa [symWeight] using hsorted i j (by simpa using hi) (by simpa using hj) hij
-        have hne_fin : (List.finRange sws.length : List (Fin sws.length)) ≠ [] := by
-          simp [hn_pos.ne']
         obtain ⟨T₀, hT₀_eq, hT₀_build, hT₀_perm⟩ :=
-          huffmanFromSorted_spec hne_fin hsorted_fin (fun _ _ => Nat.zero_le _)
-        have hroot_eq : T_root = T₀ := Option.some.inj (hhuff_eq.symm.trans hT₀_eq)
-        subst hroot_eq
+          huffmanFromSorted_spec (by simp [hn_pos.ne']) hsorted_fin (fun _ _ => Nat.zero_le _)
+        obtain rfl : T_root = T₀ := Option.some.inj (hhuff_eq.symm.trans hT₀_eq)
         have hnodup_root : T_root.leaves.Nodup :=
           (List.nodup_finRange _).perm hT₀_perm.symm
         refine ⟨T_root, hhuff_eq, hT₀_build, hT₀_perm, fun i => ?_⟩
-        have hi_av : Avail sws.length (i1_hist (sws.length - 1 - (sws.length - 1)))
-            (h2_hist (sws.length - 1 - (sws.length - 1)))
-            (sws.length - 1 - (sws.length - 1)) i.val := by
-          simp only [Nat.sub_self, hi1_0, hh2_0, Avail]
-          exact Or.inl ⟨Nat.zero_le _, i.isLt⟩
-        obtain ⟨_, _, hi_enc⟩ := hdepthF i.val hi_av
-        obtain ⟨_, henc_leaf⟩ := hi_enc hnodup_root
-        have hleaf_eq : trees.getD i.val dfltTree = .leaf i := htrees_leaf i.val i.isLt
-        have hleaf_enc : (trees.getD i.val dfltTree).encodeSym i = some [] := by
-          rw [hleaf_eq]; simp [CodeTree.encodeSym]
-        obtain ⟨cr, hcr, hlen_cr⟩ := henc_leaf i [] hleaf_enc
-        simp only [List.length_nil, Nat.add_zero] at hlen_cr
-        have hlens_i : lens.getD i.val 0 = yF.mem (wb + 3 * sws.length + 1 + i.val) := by
-          have hi_lt : i.val < lens.length := by omega
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi_lt]
-          simp [lens, getElem_outputList, outAddr]
-        exact ⟨cr, hcr, hlen_cr.trans hlens_i.symm⟩
+        obtain ⟨_, _, hi_enc⟩ := hdepthF i.val (by
+          rw [hi1_0, hh2_0]
+          exact Or.inl ⟨Nat.zero_le _, i.isLt⟩)
+        obtain ⟨cr, hcr, hlen_cr⟩ := (hi_enc hnodup_root).2 i [] (by
+          rw [htrees_leaf i.val i.isLt]
+          simp [CodeTree.encodeSym])
+        refine ⟨cr, hcr, ?_⟩
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        simpa [lens, getElem_outputList, outAddr] using hlen_cr
 
 /-! ## End-to-End `O(n)` Word-RAM Huffman on Pre-Sorted Weights -/
 
@@ -1161,37 +953,22 @@ theorem fromSortedCode_exec {w : ℕ} (ws : List ℕ)
               T.weightedPathLength (symWeight ws) ≤
                 ((List.finRange ws.length).map
                   fun a => (code a).length * symWeight ws a).sum)) := by
-  have hinit_ws : Block.HoldsList 1 ws (Data.init ws : Data 23).mem :=
-    (outputList_eq_iff.mp (outputList_init ws)).2
-  have hsetup : ∃ x₁ : Data 23, ExecWithin w fromSortedSetup (Data.init ws) x₁ 5 ∧
-      x₁.mem = (Data.init ws : Data 23).mem ∧
-      x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧ x₁.regs len = ws.length ∧
-      x₁.regs wtBase = 1 ∧ x₁.regs workBase = ws.length + 1 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [fromSortedSetup, Data.init_regs, Data.init_mem_zero]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
-  obtain ⟨x₁, hex_s, hmem_s, hz1, ho1, hn1, hwtb1, hwb1⟩ := hsetup
-  obtain ⟨y, hex_tq, lens, hmod_tq, _, _, _, _, _, hout_addr, hout_eq, hlens_len, _, hnil, hpos⟩ :=
-    twoQueueCore_exec ws x₁ hz1 ho1 hn1 hwtb1 hwb1
-      (hmem_s ▸ hinit_ws) (by omega) (hfit_mem.of_le (by omega)) hfit_sum
-  have hex_all : ExecWithin w fromSortedCode (Data.init ws) y (57 * ws.length + 23) :=
-    (hex_s.seq hex_tq).mono (by omega)
-  have hy_ws : Block.HoldsList 1 ws y.mem :=
-    (hmem_s ▸ hinit_ws).frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmod_tq a (by dsimp only; omega)
-  have hout_reg : y.regs Reg.out = (if ws = [] then 1 else 4 * ws.length + 1) := by
-    by_cases hws_nil : ws = []
-    · simp [hout_addr, hws_nil]
-    · simp only [hout_addr, hws_nil, ↓reduceIte]; omega
-  refine ⟨y, lens, hex_all, hy_ws, hout_reg,
-    hout_eq, hlens_len, hnil, fun hne hs => ?_⟩
+  simp_rw [exists_and_left]
+  refine WP.exists_execWithin ?_
+  wram_exec * [fromSortedCode, fromSortedSetup, Data.init_regs, Data.init_mem_zero]
+  wram_call (twoQueueCore_exec (wtb := 1) (wb := ws.length + 1) ws _ (by wram_simp) (by wram_simp)
+      (by wram_simp) (by wram_simp) (by wram_simp) (Block.holdsList_init (r := 23) ws) (by omega)
+      (hfit_mem.of_le (by omega)) hfit_sum) framed with v m
+    ⟨lens, hmod_tq, hout_addr, hout_eq, hlens_len, hnil, hpos⟩
+  have hout_reg : v out = (if ws = [] then 1 else 4 * ws.length + 1) := by
+    rw [hout_addr]
+    split_ifs with h
+    · simp [h]
+    · omega
+  refine ⟨by omega, by ram_keep Block.holdsList_init (r := 23) ws using hmod_tq, hout_reg,
+    lens, hout_eq, hlens_len, hnil, fun hne hs => ?_⟩
   obtain ⟨T, hT_eq, hT_build, hT_perm, hT_enc⟩ := hpos hne hs
-  refine ⟨T, hT_eq, hT_build, hT_perm, hT_enc, fun h2 => ?_⟩
-  have h2_fin : 2 ≤ (List.finRange ws.length).length := by simpa using h2
-  exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hT_perm.length_eq.symm ▸ h2_fin),
-    fun code hinj hud =>
-      (hT_build.weightedPathLength_le_of_isUniquelyDecodable
-        h2_fin (List.nodup_finRange _) (fun _ _ => Nat.zero_le _) hinj hud).2⟩
+  exact ⟨T, hT_eq, hT_build, hT_perm, hT_enc, ud_opt_of_huffmanBuild hT_build⟩
 
 /-- **Linear-Time `O(n)` Word-RAM Huffman Construction from Pre-Sorted Weights**
 ([VanLeeuwen1976]): on any list `ws : List ℕ` of `n = ws.length` nondecreasing symbol weights in
@@ -1232,8 +1009,10 @@ theorem fromSortedProgram_spec {w : ℕ} (ws : List ℕ)
   have hfit_out : Fits w (y.regs Reg.out + (outputList y.mem (y.regs Reg.out)).length) := by
     rw [hout_eq, hlens_len, hout_addr]
     by_cases hws_nil : ws = []
-    · subst hws_nil; exact hfit_mem.of_le (by simp)
-    · simp only [hws_nil, ↓reduceIte]; exact hfit_mem.of_le (by omega)
+    · subst hws_nil
+      exact hfit_mem.of_le (by simp)
+    · simp only [hws_nil, ↓reduceIte]
+      exact hfit_mem.of_le (by omega)
   have hex_list : ExecutesList w fromSortedProgram (.init ws) lens (t_exact + 1) := by
     rw [fromSortedProgram, ← hout_eq]
     exact hex_code.executesList Reg.out hfit_out
@@ -1286,37 +1065,10 @@ private def huffmanPostSort : Code .standard 23 :=
 def huffmanCode : Code .standard 23 :=
   .seq huffmanSetup (.seq (MergeSort.mergeSortPerm.rename sortMap) huffmanPostSort)
 
-private structure GathInv (ws sws : List ℕ) (kb pb wtb wb fo : ℕ)
-    (yS_mem : ℕ → ℕ) (s : ℕ) (v : Data 23) : Prop where
-  zero_eq : v.regs zero = 0
-  one_eq : v.regs one = 1
-  len_eq : v.regs len = ws.length
-  keyBase_eq : v.regs keyBase = kb
-  permBase_eq : v.regs permBase = pb
-  wtBase_eq : v.regs wtBase = wtb
-  workBase_eq : v.regs workBase = wb
-  finalOut_eq : v.regs finalOut = fo
-  mod : Modifies (Block.mk wtb ws.length).footprint yS_mem v.mem
-  gathered : ∀ j : ℕ, (hj : j < s) → (hj' : j < sws.length) → v.mem (wtb + j) = sws[j]
-
-private structure ScatInv (ws perm sortedLens : List ℕ) (pb tqOut fo : ℕ)
-    (yQ_mem : ℕ → ℕ) (s : ℕ) (v : Data 23) : Prop where
-  zero_eq : v.regs zero = 0
-  one_eq : v.regs one = 1
-  len_eq : v.regs len = ws.length
-  permBase_eq : v.regs permBase = pb
-  out_eq : v.regs out = tqOut
-  finalOut_eq : v.regs finalOut = fo
-  mem_fo : v.mem fo = ws.length
-  mod : Modifies (Block.mk fo (ws.length + 1)).footprint yQ_mem v.mem
-  written : ∀ j : ℕ, (hj : j < s) → (hjp : j < perm.length) →
-    v.mem (fo + 1 + perm[j]) = sortedLens.getD j 0
-
-private theorem gather_exec {w kb pb wtb wb fo : ℕ} (ws perm sws : List ℕ) (yS : Data 23)
-    (hySz : yS.regs zero = 0) (hySo : yS.regs one = 1) (hySn : yS.regs len = ws.length)
+private theorem gather_exec {w kb pb wtb : ℕ} (ws perm sws : List ℕ) (yS : Data 23)
+    (hySo : yS.regs one = 1) (hySn : yS.regs len = ws.length)
     (hySkb : yS.regs keyBase = kb) (hySpb : yS.regs permBase = pb)
-    (hySwtb : yS.regs wtBase = wtb) (hySwb : yS.regs workBase = wb)
-    (hySfo : yS.regs finalOut = fo)
+    (hySwtb : yS.regs wtBase = wtb)
     (hsws_def : sws = perm.map (ws.getD · 0))
     (hperm_len : perm.length = ws.length)
     (hperm_bound : ∀ v ∈ perm, v < ws.length)
@@ -1328,52 +1080,41 @@ private theorem gather_exec {w kb pb wtb wb fo : ℕ} (ws perm sws : List ℕ) (
     ∃ yG : Data 23,
       ExecWithin w (ram[ step ← #0; while step < len do [ ⟪gatherBody⟫ ] ]) yS yG
         (9 * ws.length + 3) ∧
-      GathInv ws sws kb pb wtb wb fo yS.mem ws.length yG := by
-  have hgath_body (v : Data 23)
-      (hv : GathInv ws sws kb pb wtb wb fo yS.mem (v.regs step) v)
-      (hlt : v.regs step < ws.length) :
-      ∃ v', ExecWithin w gatherBody v v' 7 ∧
-        GathInv ws sws kb pb wtb wb fo yS.mem (v.regs step + 1) v' ∧
-        v'.regs step = v.regs step + 1 := by
-    obtain ⟨hvz, hvo, hvn, hvkb, hvpb, hvwtb, hvwb, hvfo, hmodG, hpreG⟩ := hv
-    have hv_perm : Block.HoldsList pb perm v.mem :=
-      hperm_hold.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG a (by dsimp only; omega)
-    have hv_ws : Block.HoldsList kb ws v.mem :=
-      hyS_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG a (by dsimp only; omega)
-    have hs_lt : v.regs step < perm.length := by omega
-    have hp_lt_n : perm[v.regs step] < ws.length := hperm_bound _ (List.getElem_mem hs_lt)
-    have hread_p : v.mem (pb + v.regs step) = perm[v.regs step] := hv_perm.get _ hs_lt
-    have hread_w : v.mem (kb + perm[v.regs step]) = ws.getD perm[v.regs step] 0 := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hp_lt_n]
-      exact hv_ws.get _ hp_lt_n
-    refine WP.exists_execWithin ?_
-    wram_exec [gatherBody, hvo, hvkb, hvpb, hvwtb, hread_p, hread_w]
-    refine ⟨⟨by wram_simp [hvz], by wram_simp [hvo], by wram_simp [hvn],
-      by wram_simp [hvkb], by wram_simp [hvpb], by wram_simp [hvwtb],
-      by wram_simp [hvwb], by wram_simp [hvfo],
-      by wram_simp [Data.write_mem]; exact modifies_write hmodG ⟨by omega, by omega⟩,
-      ?_⟩, by wram_simp⟩
-    · intro j hj hj'
-      wram_simp [Data.write_mem]
-      by_cases hjeq : j = v.regs step
-      · subst hjeq; rw [Function.update_self]; simp [hsws_def]
-      · rw [Function.update_of_ne (by omega)]; exact hpreG j (by omega) hj'
+      Modifies (Block.mk wtb ws.length).footprint yS.mem yG.mem ∧
+      Block.HoldsList wtb sws yG.mem := by
+  let Inv (s : ℕ) (v : Data 23) : Prop :=
+    Modifies (Block.mk wtb ws.length).footprint yS.mem v.mem ∧
+      ∀ j, j < s → (hj' : j < sws.length) → v.mem (wtb + j) = sws[j]
   refine WP.exists_execWithin ?_
-  wram_exec
-  refine WP.of_spec
-    (ExecWithin.loop_count (index := step) (limit := len) (N := ws.length) (T := 7)
-      (GathInv ws sws kb pb wtb wb fo yS.mem)
-      (fun _ hq => hq.len_eq) hgath_body (by wram_simp; omega) ?_) ?_
-  · refine ⟨by wram_simp [hySz], by wram_simp [hySo], by wram_simp [hySn],
-      by wram_simp [hySkb], by wram_simp [hySpb],
-      by wram_simp [hySwtb], by wram_simp [hySwb],
-      by wram_simp [hySfo], Modifies.refl _ _,
-      fun _ hj => by wram_simp at hj⟩
-  · rintro yG ⟨hPG, _⟩
-    exact ⟨by wram_simp; omega, hPG⟩
+  wram_exec *
+  refine WP.loop_count (N := ws.length) (T := 7) Inv (by decide) (by wram_simp *)
+    (by wram_simp; exact Nat.zero_le _) ⟨Modifies.refl _ _, fun _ hj => by wram_simp at hj⟩ ?_ ?_
+  · intro k hk v m hstep ⟨hmodG, hpreG⟩
+    wram_simp [Data.havoc_mem] at hstep hmodG hpreG
+    have hread_p : m (pb + k) = perm[k]'(by omega) := by
+      have h : Block.HoldsList pb perm m := by ram_keep hperm_hold using hmodG
+      exact h.get k (by omega)
+    have hp_lt_n : perm[k]'(by omega) < ws.length := hperm_bound _ (List.getElem_mem (by omega))
+    have hread_w : m (kb + perm[k]'(by omega)) = ws.getD (perm[k]'(by omega)) 0 := by
+      have h : Block.HoldsList kb ws m := by ram_keep hyS_ws using hmodG
+      rw [List.getD_eq_getElem _ _ hp_lt_n]
+      exact h.get _ hp_lt_n
+    wram_exec * [gatherBody, hstep, hread_p, hread_w]
+    refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame, fun j hj hj' => ?_⟩
+    wram_simp [Data.write_mem]
+    by_cases hjeq : j = k
+    · subst hjeq
+      rw [Function.update_self]
+      simp [hsws_def]
+    · rw [Function.update_of_ne (by omega)]
+      exact hpreG j (by omega) hj'
+  · intro v m _ ⟨hmodG, hdone⟩
+    wram_simp [Data.havoc_mem] at hmodG hdone ⊢
+    exact ⟨by omega, hmodG,
+      fun i => hdone i.val (by simpa [hsws_def, hperm_len] using i.isLt) i.isLt⟩
 
 private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List ℕ) (yQ : Data 23)
-    (hyQz : yQ.regs zero = 0) (hyQo : yQ.regs one = 1) (hyQn : yQ.regs len = ws.length)
+    (hyQo : yQ.regs one = 1) (hyQn : yQ.regs len = ws.length)
     (hyQpb : yQ.regs permBase = pb) (hyQout : yQ.regs out = tqOut)
     (hyQfo : yQ.regs finalOut = fo)
     (hperm_len : perm.length = ws.length)
@@ -1392,90 +1133,56 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
         yQ yF (11 * ws.length + 5) ∧
       Modifies (Block.mk fo (ws.length + 1)).footprint yQ.mem yF.mem ∧
       yF.regs out = fo ∧ yF.mem fo = ws.length ∧
-      (∀ j : ℕ, (hj : j < ws.length) → (hjp : j < perm.length) →
+      (∀ j : ℕ, (hjp : j < perm.length) →
         yF.mem (fo + 1 + perm[j]) = sortedLens.getD j 0) := by
-  have hscat_body (v : Data 23)
-      (hv : ScatInv ws perm sortedLens pb tqOut fo yQ.mem (v.regs step) v)
-      (hlt : v.regs step < ws.length) :
-      ∃ v', ExecWithin w scatterBody v v' 9 ∧
-        ScatInv ws perm sortedLens pb tqOut fo yQ.mem (v.regs step + 1) v' ∧
-        v'.regs step = v.regs step + 1 := by
-    obtain ⟨hvz, hvo, hvn, hvpb, hvout, hvfo, hv_mfo, hmodSc, hpreSc⟩ := hv
-    have hs_p : v.regs step < perm.length := by omega
-    have hread_p : v.mem (pb + v.regs step) = perm[v.regs step] :=
-      (Modifies.block_iff.mp hmodSc _ (by dsimp only; omega)).trans (hyQ_perm.get _ hs_p)
-    have hp_lt_n : perm[v.regs step] < ws.length := hperm_bound _ (List.getElem_mem hs_p)
-    have hread_d : v.mem (tqOut + 1 + v.regs step) = sortedLens.getD (v.regs step) 0 := by
-      have h1 := Modifies.block_iff.mp hmodSc (tqOut + 1 + v.regs step) (by dsimp only; omega)
-      have hs_sl : v.regs step < sortedLens.length := by omega
-      rw [h1, ← hsorted_out, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by rw [hsorted_out]; exact hs_sl), getElem_outputList]
-      rfl
-    refine WP.exists_execWithin ?_
-    wram_exec [scatterBody, hvo, hvpb, hvout, hvfo, hread_p, hread_d]
-    refine ⟨⟨by wram_simp [hvz], by wram_simp [hvo], by wram_simp [hvn],
-      by wram_simp [hvpb], by wram_simp [hvout], by wram_simp [hvfo], ?_, ?_, ?_⟩,
-      by wram_simp⟩
-    · wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hv_mfo
-    · wram_simp [Data.write_mem]
-      exact modifies_write hmodSc ⟨by omega, by omega⟩
-    · intro j hj hjp
-      wram_simp [Data.write_mem]
-      by_cases hjeq : j = v.regs step
-      · subst hjeq; exact Function.update_self _ _ _
-      · have hne_idx : perm[j] ≠ perm[v.regs step] := fun heq =>
-          hjeq ((hperm_nodup.getElem_inj_iff (i := j) (j := v.regs step)).mp heq)
-        rw [Function.update_of_ne (by omega)]
-        exact hpreSc j (by omega) hjp
+  let Inv (s : ℕ) (v : Data 23) : Prop :=
+    v.mem fo = ws.length ∧
+      Modifies (Block.mk fo (ws.length + 1)).footprint yQ.mem v.mem ∧
+      ∀ j : ℕ, j < s → (hjp : j < perm.length) →
+        v.mem (fo + 1 + perm[j]) = sortedLens.getD j 0
   refine WP.exists_execWithin ?_
-  wram_exec [hyQn, hyQpb, hyQfo]
-  refine WP.of_spec
-    (ExecWithin.loop_count (index := step) (limit := len) (N := ws.length) (T := 9)
-      (ScatInv ws perm sortedLens pb tqOut fo yQ.mem)
-      (fun _ hq => hq.len_eq) hscat_body (by wram_simp; omega) ?_) ?_
-  · refine ⟨by wram_simp [hyQz], by wram_simp [hyQo], by wram_simp [hyQn],
-      by wram_simp [hyQpb], by wram_simp [hyQout], by wram_simp [hyQfo],
-      by wram_simp [Data.write_mem]; exact Function.update_self _ _ _,
-      by
-        wram_simp [Data.write_mem]
-        exact Modifies.write_of_owns (base := fo) (n := ws.length + 1)
-          ⟨le_rfl, by omega⟩ ws.length,
+  wram_exec *
+  refine WP.loop_count (N := ws.length) (T := 9) Inv (by decide) (by wram_simp *)
+    (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
+  · refine ⟨by wram_simp [Data.write_mem]; exact Function.update_self _ _ _, ?_,
       fun _ hj => by wram_simp at hj⟩
-  · rintro yF ⟨hPF, _⟩
-    obtain ⟨_, _, _, _, _, hyFfo, hyF_mfo, hmodSc_end, hscat_done⟩ := hPF
-    wram_exec [hyFfo]
-    exact ⟨hmodSc_end, by wram_simp, hyF_mfo, hscat_done⟩
-
-private theorem huffmanSetup_exec {w : ℕ} (ws : List ℕ)
-    (hfit_mem : Fits w (10 * ws.length + 3)) :
-    ∃ x₁ : Data 23, ExecWithin w huffmanSetup (Data.init ws) x₁ 13 ∧
-      x₁.mem = (Data.init ws : Data 23).mem ∧
-      x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧ x₁.regs len = ws.length ∧
-      x₁.regs keyBase = 1 ∧ x₁.regs permBase = ws.length + 1 ∧
-      x₁.regs bufBase = 2 * ws.length + 1 ∧
-      x₁.regs wtBase = 3 * ws.length + 1 ∧ x₁.regs workBase = 4 * ws.length + 1 ∧
-      x₁.regs finalOut = 9 * ws.length + 2 := by
-  refine WP.exists_execWithin ?_
-  wram_exec [huffmanSetup, Data.init_regs, Data.init_mem_zero]
-  exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp; omega, by wram_simp; omega,
-    by wram_simp; omega, by wram_simp; omega⟩
+    wram_simp [Data.write_mem]
+    exact Modifies.write_of_owns (base := fo) (n := ws.length + 1) ⟨le_rfl, by omega⟩ ws.length
+  · intro k hk v m hstep ⟨hv_mfo, hmodSc, hpreSc⟩
+    wram_simp [Data.havoc_mem] at hstep hv_mfo hmodSc hpreSc
+    have hs_p : k < perm.length := by omega
+    have hread_p : m (pb + k) = perm[k] := by
+      have h : Block.HoldsList pb perm m := by ram_keep hyQ_perm using hmodSc
+      exact h.get k hs_p
+    have hp_lt_n : perm[k] < ws.length := hperm_bound _ (List.getElem_mem hs_p)
+    have hread_d : m (tqOut + 1 + k) = sortedLens.getD k 0 := by
+      have h1 : m (tqOut + 1 + k) = yQ.mem (tqOut + 1 + k) := by mem_frame
+      rw [h1, ← hsorted_out, List.getD_eq_getElem _ _ (by rw [hsorted_out]; omega)]
+      simp [getElem_outputList]
+    wram_exec * [scatterBody, hstep, hread_p, hread_d]
+    refine ⟨by wram_simp, by wram_simp [Data.write_mem]; mem_frame,
+      by wram_simp [Data.write_mem]; mem_frame, fun j hj hjp => ?_⟩
+    wram_simp [Data.write_mem]
+    by_cases hjeq : j = k
+    · subst hjeq
+      exact Function.update_self _ _ _
+    · have hne_idx : perm[j] ≠ perm[k] := fun heq =>
+        hjeq ((hperm_nodup.getElem_inj_iff (i := j) (j := k)).mp heq)
+      rw [Function.update_of_ne (by omega)]
+      exact hpreSc j (by omega) hjp
+  · intro v m _ ⟨hyF_mfo, hmodSc_end, hscat_done⟩
+    wram_simp [Data.havoc_mem] at hyF_mfo hmodSc_end hscat_done ⊢
+    wram_exec *
+    wram_simp [Data.set_mem, Data.havoc_mem]
+    exact ⟨hmodSc_end, hyF_mfo, fun j hjp => hscat_done j (by omega) hjp⟩
 
 private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : List ℕ)
     (hperm_range : perm.Perm (List.range ws.length))
-    (hperm_len : perm.length = ws.length)
-    (hperm_bound : ∀ v ∈ perm, v < ws.length)
-    (hperm_nodup : perm.Nodup)
     (hsws_def : sws = perm.map (ws.getD · 0))
-    (hsws_len : sws.length = ws.length)
-    (hfl_len : finalLens.length = ws.length)
-    (hfl_perm : ∀ j : ℕ, (hj : j < ws.length) → (hjp : j < perm.length) →
+    (hfl_perm : ∀ j : ℕ, (hjp : j < perm.length) →
       finalLens.getD perm[j] 0 = sortedLens.getD j 0)
     (T_s : CodeTree (Fin sws.length))
     (hTs_build : IsHuffmanBuild (symWeight sws) ((List.finRange sws.length).map .leaf) T_s)
-    (hTs_perm : T_s.leaves.Perm (List.finRange sws.length))
     (hTs_enc : ∀ j : Fin sws.length,
       ∃ c, T_s.encodeSym j = some c ∧ c.length = sortedLens.getD j.val 0) :
     ∃ T : CodeTree (Fin ws.length),
@@ -1489,6 +1196,11 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
           InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ List.finRange ws.length}) →
           T.weightedPathLength (symWeight ws) ≤
             ((List.finRange ws.length).map fun a => (code a).length * symWeight ws a).sum) := by
+  have hperm_len : perm.length = ws.length := by simpa using hperm_range.length_eq
+  have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
+    List.mem_range.mp (hperm_range.subset hv)
+  have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
+  have hsws_len : sws.length = ws.length := by simp [hsws_def, hperm_len]
   let permFn : Fin sws.length → Fin ws.length := fun j =>
     ⟨perm[j.val]'(by omega), hperm_bound _ (List.getElem_mem (by omega))⟩
   have hpermFn_inj : Function.Injective permFn := by
@@ -1499,7 +1211,7 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
     intro j
     have hj_n : perm[j.val]'(by omega) < ws.length :=
       hperm_bound _ (List.getElem_mem (by omega))
-    simp [symWeight, permFn, hsws_def, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj_n]
+    simp [symWeight, permFn, hsws_def, List.getElem?_eq_getElem hj_n]
   let T : CodeTree (Fin ws.length) := T_s.map permFn
   have hmap_fin_perm :
       ((List.finRange sws.length).map permFn).Perm (List.finRange ws.length) := by
@@ -1516,102 +1228,17 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
       hmap_fin_perm.map CodeTree.leaf
   have hT_build : IsHuffmanBuild (symWeight ws) ((List.finRange ws.length).map .leaf) T :=
     IsHuffmanBuild.of_perm hleaf_perm.symm (hTs_build.map hweight_permFn)
-  have hT_leaves : T.leaves.Perm (List.finRange ws.length) := by
-    rw [CodeTree.leaves_map]
-    exact (hTs_perm.map permFn).trans hmap_fin_perm
-  refine ⟨T, hT_build, hT_leaves, ?_, fun h2 => ?_⟩
-  · intro i
-    have hi_mem : i ∈ (List.finRange sws.length).map permFn :=
-      hmap_fin_perm.symm.subset (List.mem_finRange i)
-    rcases List.mem_map.mp hi_mem with ⟨j, _, rfl⟩
-    obtain ⟨c, hc_enc, hc_len⟩ := hTs_enc j
-    have hT_enc_j : T.encodeSym (permFn j) = some c := by
-      simpa [T] using (CodeTree.encodeSym_map_of_injective hpermFn_inj T_s j).trans hc_enc
-    have hfl_j : finalLens.getD (permFn j).val 0 = sortedLens.getD j.val 0 :=
-      hfl_perm j.val (by omega) (by omega)
-    exact ⟨c, hT_enc_j, hc_len.trans hfl_j.symm⟩
-  · have h2_fin : 2 ≤ (List.finRange ws.length).length := by simpa using h2
-    exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hT_leaves.length_eq.symm ▸ h2_fin),
-      fun code hinj hud =>
-        (hT_build.weightedPathLength_le_of_isUniquelyDecodable
-          h2_fin (List.nodup_finRange _) (fun _ _ => Nat.zero_le _) hinj hud).2⟩
-
-private theorem setupSortGather_exec {w : ℕ} (ws : List ℕ)
-    (hfit_mem : Fits w (10 * ws.length + 3)) :
-    ∃ (x₁ yS yG : Data 23) (perm sws : List ℕ),
-      ExecWithin w huffmanSetup (Data.init ws) x₁ 13 ∧
-      ExecWithin w (MergeSort.mergeSortPerm.rename sortMap) x₁ yS
-        (52 * ws.length * Nat.clog 2 ws.length + 5 * ws.length + 7) ∧
-      ExecWithin w (ram[ step ← #0; while step < len do [ ⟪gatherBody⟫ ] ]) yS yG
-        (9 * ws.length + 3) ∧
-      yG.regs zero = 0 ∧ yG.regs one = 1 ∧ yG.regs len = ws.length ∧
-      yG.regs permBase = ws.length + 1 ∧
-      yG.regs wtBase = 3 * ws.length + 1 ∧ yG.regs workBase = 4 * ws.length + 1 ∧
-      yG.regs finalOut = 9 * ws.length + 2 ∧
-      perm.Perm (List.range ws.length) ∧ perm.length = ws.length ∧
-      (∀ v ∈ perm, v < ws.length) ∧ perm.Nodup ∧
-      sws = perm.map (ws.getD · 0) ∧ sws.length = ws.length ∧
-      sws.sum = ws.sum ∧ sws.Pairwise (· ≤ ·) ∧
-      Block.HoldsList 1 ws yG.mem ∧
-      Block.HoldsList (ws.length + 1) perm yG.mem ∧
-      Block.HoldsList (3 * ws.length + 1) sws yG.mem := by
-  have hinit_ws : Block.HoldsList 1 ws (Data.init ws : Data 23).mem :=
-    (outputList_eq_iff.mp (outputList_init ws)).2
-  obtain ⟨x₁, hex_setup, hmem1, hz1, ho1, hn1, hkb1, hpb1, hbb1, hwtb1, hwb1, hfo1⟩ :=
-    huffmanSetup_exec ws hfit_mem
-  obtain ⟨yS, hex_sort, ⟨perm, hmodS, hperm_hold, hperm_range, _, hperm_sorted,
-    hySn_c, hySkb_c, hySpb_c, _⟩, hout_sort⟩ :=
-    ExecWithin.rename_post sortMap_injective
-      (MergeSort.mergeSortPerm_exec (kb := 1) (pb := ws.length + 1) (bb := 2 * ws.length + 1)
-        ws (x₁.comap sortMap)
-        (by simpa [Data.comap, sortMap] using hn1)
-        (by simpa [Data.comap, sortMap] using hkb1)
-        (by simpa [Data.comap, sortMap] using hpb1)
-        (by simpa [Data.comap, sortMap] using hbb1)
-        (hmem1 ▸ hinit_ws) (by omega) (by omega) (hfit_mem.of_le (by omega)))
-  dsimp only [Data.comap_mem] at hmodS hperm_hold
-  have hySn : yS.regs len = ws.length := by simpa [Data.comap, sortMap] using hySn_c
-  have hySkb : yS.regs keyBase = 1 := by simpa [Data.comap, sortMap] using hySkb_c
-  have hySpb : yS.regs permBase = ws.length + 1 := by simpa [Data.comap, sortMap] using hySpb_c
-  have hySz : yS.regs zero = 0 := (hout_sort zero (by decide)).trans hz1
-  have hySo : yS.regs one = 1 := (hout_sort one (by decide)).trans ho1
-  have hySwtb : yS.regs wtBase = 3 * ws.length + 1 := (hout_sort wtBase (by decide)).trans hwtb1
-  have hySwb : yS.regs workBase = 4 * ws.length + 1 := (hout_sort workBase (by decide)).trans hwb1
-  have hySfo : yS.regs finalOut = 9 * ws.length + 2 := (hout_sort finalOut (by decide)).trans hfo1
-  have hperm_len : perm.length = ws.length := by simpa using hperm_range.length_eq
-  have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
-    List.mem_range.mp (hperm_range.subset hv)
-  have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
-  have hyS_ws : Block.HoldsList 1 ws yS.mem :=
-    (hmem1 ▸ hinit_ws).frame fun a ha1 ha2 => Modifies.block_iff.mp hmodS a (by dsimp only; omega)
-  obtain ⟨sws, hsws_def⟩ : ∃ s : List ℕ, s = perm.map (ws.getD · 0) := ⟨_, rfl⟩
-  have hsws_len : sws.length = ws.length := by simp [hsws_def, hperm_len]
-  have hsws_perm : sws.Perm ws := by
-    have hmap_range : (List.range ws.length).map (ws.getD · 0) = ws := by
-      apply List.ext_getElem (by simp)
-      intro j _ hj
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-    rw [hsws_def]
-    exact (hperm_range.map (ws.getD · 0)).trans (by rw [hmap_range])
-  have hsws_sum : sws.sum = ws.sum := hsws_perm.sum_eq
-  have hsws_sorted : sws.Pairwise (· ≤ ·) := by
-    rw [hsws_def]
-    exact List.Pairwise.map _ (fun _ _ h => h) hperm_sorted
-  obtain ⟨yG, hex_gath, hyGz, hyGo, hyGn, _, hyGpb, hyGwtb, hyGwb, hyGfo, hmodG_end,
-    hsws_mem⟩ :=
-    gather_exec ws perm sws yS hySz hySo hySn hySkb hySpb hySwtb hySwb hySfo
-      hsws_def hperm_len hperm_bound hperm_hold hyS_ws
-      (by omega) (by omega) (hfit_mem.of_le (by omega))
-  have hyG_sws : Block.HoldsList (3 * ws.length + 1) sws yG.mem := fun i =>
-    hsws_mem i.val (hsws_len ▸ (i.isLt : i.val < sws.length)) i.isLt
-  have hyG_ws : Block.HoldsList 1 ws yG.mem :=
-    hyS_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG_end a (by dsimp only; omega)
-  have hyG_perm : Block.HoldsList (ws.length + 1) perm yG.mem :=
-    hperm_hold.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodG_end a (by dsimp only; omega)
-  exact ⟨x₁, yS, yG, perm, sws, hex_setup, hex_sort, hex_gath,
-    hyGz, hyGo, hyGn, hyGpb, hyGwtb, hyGwb, hyGfo,
-    hperm_range, hperm_len, hperm_bound, hperm_nodup,
-    hsws_def, hsws_len, hsws_sum, hsws_sorted, hyG_ws, hyG_perm, hyG_sws⟩
+  refine ⟨T, hT_build, hT_build.leaves_perm, ?_, ud_opt_of_huffmanBuild hT_build⟩
+  intro i
+  have hi_mem : i ∈ (List.finRange sws.length).map permFn :=
+    hmap_fin_perm.symm.subset (List.mem_finRange i)
+  rcases List.mem_map.mp hi_mem with ⟨j, _, rfl⟩
+  obtain ⟨c, hc_enc, hc_len⟩ := hTs_enc j
+  have hT_enc_j : T.encodeSym (permFn j) = some c := by
+    simpa [T] using (CodeTree.encodeSym_map_of_injective hpermFn_inj T_s j).trans hc_enc
+  have hfl_j : finalLens.getD (permFn j).val 0 = sortedLens.getD j.val 0 :=
+    hfl_perm j.val (by omega)
+  exact ⟨c, hT_enc_j, hc_len.trans hfl_j.symm⟩
 
 /-- Structured `ExecWithin` specification of `huffmanCode`: halts within
 `52 * n * Nat.clog 2 n + 82 * n + 46` instructions, preserves the input weight slice
@@ -1646,54 +1273,75 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
               T.weightedPathLength (symWeight ws) ≤
                 ((List.finRange ws.length).map
                   fun a => (code a).length * symWeight ws a).sum)) := by
-  obtain ⟨x₁, yS, yG, perm, sws, hex_setup, hex_sort, hex_gath,
-    hyGz, hyGo, hyGn, hyGpb, hyGwtb, hyGwb, hyGfo,
-    hperm_range, hperm_len, hperm_bound, hperm_nodup,
-    hsws_def, hsws_len, hsws_sum, hsws_sorted, hyG_ws, hyG_perm, hyG_sws⟩ :=
-    setupSortGather_exec ws hfit_mem
-  obtain ⟨yQ, hex_tq, sortedLens, hmodQ, hyQz, hyQo, hyQn, hyQpb, hyQfo, hyQout,
-    hsorted_out, hsorted_len, _, _, hQ_pos⟩ :=
-    twoQueueCore_exec sws yG hyGz hyGo (by rw [hyGn, hsws_len]) hyGwtb hyGwb hyG_sws
-      (by omega) (hfit_mem.of_le (by rw [hsws_len]; omega)) (by rwa [hsws_sum])
-  have hyQ_ws : Block.HoldsList 1 ws yQ.mem :=
-    hyG_ws.frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmodQ a (by dsimp only; rw [hsws_len]; omega)
-  have hyQ_perm : Block.HoldsList (ws.length + 1) perm yQ.mem :=
-    hyG_perm.frame fun a ha1 ha2 =>
-      Modifies.block_iff.mp hmodQ a (by dsimp only; rw [hsws_len]; omega)
-  have htqOut_lt : yQ.regs out + ws.length < 9 * ws.length + 2 := by
+  simp_rw [exists_and_left]
+  refine WP.exists_execWithin ?_
+  wram_exec * [huffmanCode, huffmanSetup, Data.init_regs, Data.init_mem_zero]
+  wram_call (MergeSort.mergeSortPerm_exec (kb := 1) (pb := ws.length + 1)
+      (bb := 2 * ws.length + 1) ws ..) renamed sortMap_injective
+      [sortMap, Block.holdsList_init (r := 23) ws]
+    with yS ⟨⟨perm, hmodS, hperm_hold, hperm_range, _, hperm_sorted,
+      hySn_c, hySkb_c, hySpb_c, _⟩, hout_sort⟩
+  have hperm_len : perm.length = ws.length := by simpa using hperm_range.length_eq
+  have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
+    List.mem_range.mp (hperm_range.subset hv)
+  have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
+  have hyS_ws : Block.HoldsList 1 ws yS.mem := by
+    ram_keep Block.holdsList_init (r := 23) ws using hmodS
+  let sws : List ℕ := perm.map (ws.getD · 0)
+  have hsws_len : sws.length = ws.length := by simp [sws, hperm_len]
+  have hsws_sum : sws.sum = ws.sum := by
+    have hmap_range : (List.range ws.length).map (ws.getD · 0) = ws :=
+      List.ext_getElem (by simp) fun j _ hj => by simp [List.getElem?_eq_getElem hj]
+    exact ((hperm_range.map (ws.getD · 0)).trans (by rw [hmap_range])).sum_eq
+  have hsws_sorted : sws.Pairwise (· ≤ ·) := List.Pairwise.map _ (fun _ _ h => h) hperm_sorted
+  have hyS_wtb : yS.regs wtBase = 3 * ws.length + 1 := by
+    have h : yS.regs wtBase = ws.length + 1 + ws.length + ws.length := by regs_frame
+    omega
+  have hyS_wb : yS.regs workBase = 4 * ws.length + 1 := by
+    have h : yS.regs workBase = ws.length + 1 + ws.length + ws.length + ws.length := by regs_frame
+    omega
+  have hyS_fo : yS.regs finalOut = 9 * ws.length + 2 := by
+    have h : yS.regs finalOut = ws.length + 1 + ws.length + ws.length + ws.length +
+        (ws.length + ws.length + (ws.length + ws.length) + ws.length + 1) := by regs_frame
+    omega
+  unfold huffmanPostSort
+  refine WP.seq ?_
+  wram_call (gather_exec (kb := 1) (pb := ws.length + 1) (wtb := 3 * ws.length + 1) ws perm sws yS
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hyS_wtb rfl hperm_len
+      hperm_bound hperm_hold hyS_ws (by omega) (by omega) (hfit_mem.of_le (by omega))) framed
+    with vG mG ⟨hmodG, hyG_sws⟩
+  have hyG_ws : Block.HoldsList 1 ws mG := by ram_keep hyS_ws using hmodG
+  have hyG_perm : Block.HoldsList (ws.length + 1) perm mG := by ram_keep hperm_hold using hmodG
+  refine WP.seq ?_
+  wram_call (twoQueueCore_exec (wtb := 3 * ws.length + 1) (wb := 4 * ws.length + 1) sws _
+      (by regs_frame) (by regs_frame) (by wram_simp * [hsws_len]) (by regs_frame) (by regs_frame)
+      (by simpa only [Data.havoc_mem] using hyG_sws) (by omega)
+      (hfit_mem.of_le (by omega)) (by rwa [hsws_sum])) framed
+    with vQ mQ ⟨sortedLens, hmodQ, hyQout, hsorted_out, hsorted_len, _, hQ_pos⟩
+  have hyQ_ws : Block.HoldsList 1 ws mQ := by ram_keep hyG_ws using hmodQ
+  have hyQ_perm : Block.HoldsList (ws.length + 1) perm mQ := by ram_keep hyG_perm using hmodQ
+  have htqOut_lt : vQ out + ws.length < 9 * ws.length + 2 := by
     rw [hyQout]
     split_ifs <;> omega
-  obtain ⟨yF, hex_scat, hmodSc, hyF_out, hyF_mfo, hscat_done⟩ :=
-    scatter_exec ws perm sortedLens yQ hyQz hyQo (hyQn.trans hsws_len)
-      (hyQpb.trans hyGpb) rfl (hyQfo.trans hyGfo)
-      hperm_len hperm_bound hperm_nodup hyQ_perm hsorted_out (hsorted_len.trans hsws_len)
-      (by omega) htqOut_lt (hfit_mem.of_le (by omega))
-  have hyF_ws : Block.HoldsList 1 ws yF.mem :=
-    hyQ_ws.frame fun a ha1 ha2 => Modifies.block_iff.mp hmodSc a (by dsimp only; omega)
-  have hex_all : ExecWithin w huffmanCode (Data.init ws) yF
-      (52 * ws.length * Nat.clog 2 ws.length + 82 * ws.length + 46) := by
-    unfold huffmanCode huffmanPostSort
-    refine (hex_setup.seq (hex_sort.seq (hex_gath.seq (hex_tq.seq hex_scat)))).mono ?_
-    rw [hsws_len]
-    omega
-  let finalLens := outputList yF.mem (9 * ws.length + 2)
+  wram_call (scatter_exec (pb := ws.length + 1) (tqOut := vQ out) (fo := 9 * ws.length + 2)
+      ws perm sortedLens _ (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp)
+      (by regs_frame) hperm_len hperm_bound hperm_nodup
+      (by simpa only [Data.havoc_mem] using hyQ_perm)
+      (by simpa only [Data.havoc_mem] using hsorted_out) (hsorted_len.trans hsws_len)
+      (by omega) htqOut_lt (hfit_mem.of_le (by omega))) framed
+    with vF mF ⟨hmodSc, hyF_out, hyF_mfo, hscat_done⟩
+  let finalLens := outputList mF (9 * ws.length + 2)
   have hfl_len : finalLens.length = ws.length := by simp [finalLens, hyF_mfo]
-  have hout_eq : outputList yF.mem (yF.regs out) = finalLens := by rw [hyF_out]
-  refine ⟨yF, finalLens, hex_all, hyF_ws, hyF_out, hout_eq, hfl_len,
-    fun hnil => List.length_eq_zero_iff.mp (by simpa [hnil] using hfl_len),
+  refine ⟨by omega, by ram_keep hyQ_ws using hmodSc, hyF_out, finalLens, by rw [hyF_out],
+    hfl_len, fun hnil => List.length_eq_zero_iff.mp (by simpa [hnil] using hfl_len),
     fun hne => ?_⟩
-  have hsws_ne : sws ≠ [] := List.ne_nil_of_length_pos (hsws_len ▸ List.length_pos_iff.mpr hne)
-  obtain ⟨T_s, _, hTs_build, hTs_perm, hTs_enc⟩ := hQ_pos hsws_ne hsws_sorted
+  have hsws_ne : sws ≠ [] :=
+    List.ne_nil_of_length_pos (hsws_len ▸ List.length_pos_iff.mpr hne)
+  obtain ⟨T_s, _, hTs_build, _, hTs_enc⟩ := hQ_pos hsws_ne hsws_sorted
   refine transport_unsorted_huffman ws perm sws sortedLens finalLens
-    hperm_range hperm_len hperm_bound hperm_nodup hsws_def hsws_len hfl_len
-    (fun j hj hjp => ?_) T_s hTs_build hTs_perm hTs_enc
-  have hj_lt : perm[j] < finalLens.length := by
-    rw [hfl_len]
-    exact hperm_bound _ (List.getElem_mem hjp)
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj_lt]
-  simp only [finalLens, getElem_outputList]
-  exact hscat_done j hj hjp
+    hperm_range rfl (fun j hjp => ?_) T_s hTs_build hTs_enc
+  rw [List.getD_eq_getElem _ _ (hfl_len ▸ hperm_bound _ (List.getElem_mem hjp))]
+  simpa only [finalLens, getElem_outputList] using hscat_done j hjp
 
 /-- Compiled `O(n log n)` Word-RAM Huffman program returning the codeword-length list via
 `ExecutesList`. -/
@@ -1735,7 +1383,8 @@ theorem huffmanProgram_spec {w : ℕ} (ws : List ℕ)
   obtain ⟨yF, finalLens, ⟨t_exact, ht_le, hex_code⟩, _, hyF_out, hout_eq, hfl_len, hnil, hpos⟩ :=
     huffmanCode_exec ws hfit_mem hfit_sum
   have hfit_out : Fits w (yF.regs Reg.out + (outputList yF.mem (yF.regs Reg.out)).length) := by
-    rw [hout_eq, hyF_out, hfl_len]; exact hfit_mem.of_le (by omega)
+    rw [hout_eq, hyF_out, hfl_len]
+    exact hfit_mem.of_le (by omega)
   have hex_list : ExecutesList w huffmanProgram (.init ws) finalLens (t_exact + 1) := by
     rw [huffmanProgram, ← hout_eq]
     exact hex_code.executesList Reg.out hfit_out

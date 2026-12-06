@@ -271,6 +271,32 @@ theorem FastState.oldEp_or {fs : FastState} (h : fs.curEp = 0 ∨ fs.curEp = 1) 
 @[expose] def fpOfSalt (c U n_max : ℕ) (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) : ℕ :=
   if hs : salt < sMaxWhp c n_max then fpHash c U n_max θ₂ ⟨salt, hs⟩ u else 0
 
+/-- The fingerprint with zero for an out-of-range salt or key fits the fingerprint lane. -/
+theorem fpOfSaltOpt_lt (c U n_max salt kv : ℕ) (θ₂ : FpSeed c U n_max) :
+    (if hs : salt < sMaxWhp c n_max then
+      if hu : kv < U then fpHash c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+     else 0) < 2 ^ fpBitsWhp n_max := by
+  split_ifs with hs hu
+  exacts [fpHash_lt c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩, Nat.two_pow_pos _, Nat.two_pow_pos _]
+
+/-- The fingerprint at any candidate salt fits the fingerprint lane. -/
+theorem fpOfSalt_lt {c U n_max : ℕ} (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) :
+    fpOfSalt c U n_max θ₂ salt u < 2 ^ fpBitsWhp n_max := by
+  simpa only [fpOfSalt, u.isLt, ↓reduceDIte] using fpOfSaltOpt_lt c U n_max salt u.val θ₂
+
+/-- The fingerprint at any bucket coordinate fits the fingerprint lane. -/
+theorem fpAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
+    (salt b loc : ℕ) : fs.fpAt c U n_max θ salt b loc < 2 ^ fpBitsWhp n_max :=
+  fpOfSaltOpt_lt c U n_max salt (fs.keyValAt c U n_max θ.1 b loc) θ.2
+
+/-- The reduced key at a bucket coordinate fits the buffer trie. -/
+theorem rKeyAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
+    (b loc : ℕ) : fs.rKeyAt c U n_max θ b loc < 2 ^ (cTabWhp c * bCharWhp n_max) := by
+  dsimp only [FastState.rKeyAt]
+  split_ifs with h
+  · exact fpReducedKey_lt c U n_max θ.2 ⟨_, h⟩
+  · exact Nat.two_pow_pos _
+
 /-- Whether an active coordinate with tag `st = locState b loc` currently resides in `liveSlice[b]`:
 either `st = 1`, or `st = 2 + oldEp` after bucket `b` has already swapped in its rebuilt slice in
 Stage `2` (`rebStage = 2 ∧ rebDoneB = 1`) or during Stage `3` (`rebStage = 3`). -/
@@ -584,6 +610,34 @@ slice. -/
     (fs : FastState) : Option FastState :=
   epochTickRollover n_max (epochTickStage c U n_max θ fs)
 
+/-- Delete a fingerprint from the live slice if the coordinate is stored there. -/
+@[expose] def fastDeleteLiveSlice (n_max b tag fp : ℕ) (fs : FastState) :
+    ℕ → BTreeSlice :=
+  if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag then
+    Function.update fs.slices (fs.liveSliceIdx b)
+      (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+        (fs.slices (fs.liveSliceIdx b)) fp)
+  else fs.slices
+
+/-- Delete the fingerprint from the Overmars slice if its scan has copied the live coordinate. -/
+@[expose] def fastDeleteOvermarsSlice (n_max b loc tag fp : ℕ) (fs : FastState)
+    (slices : ℕ → BTreeSlice) : ℕ → BTreeSlice :=
+  if fs.overmarsActive b = 1 ∧ loc < fs.overmarsCursor b ∧
+      inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag then
+    Function.update slices (fs.overmarsSliceIdx b)
+      (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+        (slices (fs.overmarsSliceIdx b)) fp)
+  else slices
+
+/-- Delete the candidate fingerprint if the epoch rebuild has scanned the coordinate. -/
+@[expose] def fastDeleteRebuildSlice (n_max b loc tag fp : ℕ) (fs : FastState)
+    (rebActive : Bool) (slices : ℕ → BTreeSlice) : ℕ → BTreeSlice :=
+  if rebActive && decide (loc < fs.rebScanCursor ∧ (tag = 1 ∨ tag = 2 + fs.oldEp)) then
+    Function.update slices (fs.rebSliceIdx b)
+      (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+        (slices (fs.rebSliceIdx b)) fp)
+  else slices
+
 /-- Substep 1 of `fastDelete`: remove `(u, loc_del)` from the epoch buffers and B+-tree slices. -/
 @[expose] def fastDeleteRemove (c U n_max : ℕ) (θ : SeedWhp c U n_max) (fs : FastState)
     (u : Fin U) (b loc_del : ℕ) : FastState :=
@@ -596,48 +650,33 @@ slice. -/
     else if st_del = 3 then
       Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
     else fs.buf
-  let lIdx := fs.liveSliceIdx b
-  let slices1 :=
-    if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-      Function.update fs.slices lIdx
-        (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices lIdx) fp_live_u)
-    else fs.slices
-  let omIdx := fs.overmarsSliceIdx b
-  let slices2 :=
-    if fs.overmarsActive b = 1 ∧ loc_del < fs.overmarsCursor b ∧
-        inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-      Function.update slices1 omIdx
-        (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (slices1 omIdx) fp_live_u)
-    else slices1
+  let live := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+  let overmars := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs live
   let rebActiveB : Bool :=
     decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
       fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
       fs.rebCollision = 0)
-  let rIdx := fs.rebSliceIdx b
-  let slices3 :=
-    if rebActiveB && decide (loc_del < fs.rebScanCursor ∧
-        (st_del = 1 ∨ st_del = 2 + fs.oldEp)) then
-      Function.update slices2 rIdx
-        (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (slices2 rIdx) (fpOfSalt c U n_max θ.2 fs.rebCandSalt u))
-    else slices2
-  { fs with buf := buf1, slices := slices3 }
+  let fp_cand := fpOfSalt c U n_max θ.2 fs.rebCandSalt u
+  { fs with
+    buf := buf1
+    slices := fastDeleteRebuildSlice n_max b loc_del st_del fp_cand fs rebActiveB overmars }
+
+/-- Redirect the live slice's fingerprint to the coordinate filled by the terminal item. -/
+@[expose] def fastDeleteMoveLiveSlice (n_max b loc_del loc_last fp : ℕ) (fs : FastState) :
+    ℕ → BTreeSlice :=
+  if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc_last) then
+    Function.update fs.slices (fs.liveSliceIdx b)
+      (btreeUpdate (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+        (fs.slices (fs.liveSliceIdx b)) fp loc_del)
+  else fs.slices
 
 /-- Helper for `fastDeleteMoveLast`: relocate `loc_last → loc_del` in `liveSlice` and
 `overmarsSlice`. -/
 @[expose] def fastDeleteMoveSlices (n_max b loc_del loc_last fp_live_last : ℕ)
     (fs1 : FastState) : (ℕ → BTreeSlice) × (ℕ → ℕ) :=
   let st_last := fs1.locState b loc_last
-  let lIdx := fs1.liveSliceIdx b
   let omIdx := fs1.overmarsSliceIdx b
-  let sl_live' :=
-    if inLiveTree fs1.rebStage fs1.oldEp (fs1.rebDoneFlag b) st_last then
-      Function.update fs1.slices lIdx
-        (btreeUpdate (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs1.slices lIdx) fp_live_last loc_del)
-    else fs1.slices
+  let sl_live' := fastDeleteMoveLiveSlice n_max b loc_del loc_last fp_live_last fs1
   if fs1.overmarsActive b = 1 ∧
       inLiveTree fs1.rebStage fs1.oldEp (fs1.rebDoneFlag b) st_last then
     if loc_last < fs1.overmarsCursor b then
@@ -652,6 +691,44 @@ slice. -/
        Function.update fs1.overmarsInsCount b (fs1.overmarsInsCount b + 1))
     else (sl_live', fs1.overmarsInsCount)
   else (sl_live', fs1.overmarsInsCount)
+
+/-- Candidate rebuild after moving the terminal coordinate. -/
+structure DeleteRebuildState where
+  /-- Slice state after any candidate update, insertion, or reset. -/
+  slices : ℕ → BTreeSlice
+  /-- Salt of the resulting candidate. -/
+  salt : ℕ
+  /-- Number of coordinates scanned for the resulting candidate. -/
+  cursor : ℕ
+  /-- Number of insertions made for the resulting candidate. -/
+  insertions : ℕ
+
+/-- Move a scanned fingerprint, scan it at its new coordinate, or reset the candidate
+if scanning it detects a collision. -/
+@[expose] def fastDeleteMoveRebuild (n_max b loc_del loc_last tag fp : ℕ) (fs : FastState)
+    (rebActive : Bool) (slices : ℕ → BTreeSlice) : DeleteRebuildState :=
+  let idx := fs.rebSliceIdx b
+  let unchanged : DeleteRebuildState :=
+    ⟨slices, fs.rebCandSalt, fs.rebScanCursor, fs.rebInsCount⟩
+  if rebActive && decide (tag = 1 ∨ tag = 2 + fs.oldEp) then
+    if loc_last < fs.rebScanCursor then
+      { unchanged with
+        slices := Function.update slices idx
+          (btreeUpdate (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+            (slices idx) fp loc_del) }
+    else if loc_del < fs.rebScanCursor then
+      match btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+          (slices idx) fp with
+      | some _ => ⟨Function.update slices idx (resetBTreeSlice (slices idx)),
+          fs.rebCandSalt + 1, 0, 0⟩
+      | none =>
+        { unchanged with
+          slices := Function.update slices idx
+            (btreeInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
+              (slices idx) fp loc_del)
+          insertions := fs.rebInsCount + 1 }
+    else unchanged
+  else unchanged
 
 /-- Substep 2 of `fastDelete` (when `loc_del < loc_last`): relocate `loc_last` into `loc_del`. -/
 @[expose] def fastDeleteMoveLast (c U n_max : ℕ) (θ : SeedWhp c U n_max)
@@ -673,41 +750,19 @@ slice. -/
         (bufInsert (cTabWhp c) (bCharWhp n_max) (fs1.buf 1) rKey_last b loc_del)
     else fs1.buf
   let omPair := fastDeleteMoveSlices n_max b loc_del loc_last fp_live_last fs1
-  let sl_om' := omPair.1
-  let omIns' := omPair.2
-  let rIdx := fs1.rebSliceIdx b
-  let rebQuad :=
-    if rebActiveB && decide (st_last = 1 ∨ st_last = 2 + fs1.oldEp) then
-      if loc_last < fs1.rebScanCursor then
-        (Function.update sl_om' rIdx
-          (btreeUpdate (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (sl_om' rIdx) fp_cand_last loc_del),
-         (fs1.rebCandSalt, (fs1.rebScanCursor, fs1.rebInsCount)))
-      else if loc_del < fs1.rebScanCursor then
-        match btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (sl_om' rIdx) fp_cand_last with
-        | some _ =>
-          (Function.update sl_om' rIdx (resetBTreeSlice (sl_om' rIdx)),
-           (fs1.rebCandSalt + 1, (0, 0)))
-        | none =>
-          (Function.update sl_om' rIdx
-            (btreeInsert (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-              (sl_om' rIdx) fp_cand_last loc_del),
-           (fs1.rebCandSalt, (fs1.rebScanCursor, fs1.rebInsCount + 1)))
-      else (sl_om', (fs1.rebCandSalt, (fs1.rebScanCursor, fs1.rebInsCount)))
-    else (sl_om', (fs1.rebCandSalt, (fs1.rebScanCursor, fs1.rebInsCount)))
-  let (sl_reb', (cand', (cur', ins'))) := rebQuad
+  let rebuild := fastDeleteMoveRebuild n_max b loc_del loc_last st_last fp_cand_last fs1 rebActiveB
+    omPair.1
   { fs1 with
     quotArr := qArr'
     valArr := vArr'
     locState := Function.update fs1.locState b
       (Function.update (fs1.locState b) loc_del st_last)
     buf := buf2
-    slices := sl_reb'
-    overmarsInsCount := omIns'
-    rebCandSalt := cand'
-    rebScanCursor := cur'
-    rebInsCount := ins' }
+    slices := rebuild.slices
+    overmarsInsCount := omPair.2
+    rebCandSalt := rebuild.salt
+    rebScanCursor := rebuild.cursor
+    rebInsCount := rebuild.insertions }
 
 /-- Substep 3 of `fastDelete`: clear `loc_last`, decrement `bktCount b`, and release any backyard
 slot at `loc_last`. -/
@@ -749,22 +804,17 @@ maintain dense coordinates `0 .. bktCount b - 1`, followed by `overmarsStep` on 
 /-- Backyard pool allocation substep of `fastInsert` at coordinate `(b, X)`. -/
 @[expose] def fastInsertAlloc (n_max b X : ℕ) (fs : FastState) : FastState :=
   let cf := capFrontWhp n_max
-  let allocTriple :=
-    if cf ≤ X then
-      let k := X - cf
-      let top' := fs.poolFreeTop - 1
-      let pSlot := fs.poolFreeStack top'
-      (Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot),
-       (top',
-        Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)))
-    else
-      (fs.backPtr, (fs.poolFreeTop, fs.poolOwner))
-  let bp' := allocTriple.1
-  let rest := allocTriple.2
+  let k := X - cf
+  let top' := fs.poolFreeTop - 1
+  let pSlot := fs.poolFreeStack top'
   { fs with
-    backPtr := bp'
-    poolFreeTop := rest.1
-    poolOwner := rest.2 }
+    backPtr := if cf ≤ X then
+      Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot)
+      else fs.backPtr
+    poolFreeTop := if cf ≤ X then top' else fs.poolFreeTop
+    poolOwner := if cf ≤ X then
+      Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)
+      else fs.poolOwner }
 
 /-- Fresh-key insertion substep of `fastInsert` prior to `overmarsStep`. -/
 @[expose] def fastInsertFresh (c n_max b X q_val v rKey fp lIdx : ℕ)
@@ -1348,8 +1398,7 @@ theorem ValidFastState.fastFindLoc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_
   have hb_lt : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) h1 u.val
   have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.2 u
   have hs_lt : fs.bktSalt b < sMaxWhp c n_max := hv.bktSalt_lt b hb_lt
-  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := by
-    dsimp only [fp, fpOfSalt]; simp [hs_lt, fpHash_lt]
+  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.2 _ u
   obtain ⟨_, _, curMap, hcurV, hcurRel⟩ := hv.bufCur_valid
   obtain ⟨liveMap, hliveV, hliveRel⟩ := hv.live_valid b hb_lt
   have hcur_eq := hcurV.lookup_eq hrk_lt
@@ -1723,15 +1772,7 @@ private theorem buildBucketSlice_spec {c U n_max : ℕ} (hth : whpThreshold c �
   | succ k ih =>
     obtain ⟨m, hvm, hrel⟩ := ih (Nat.le_of_succ_le hk)
     have hk_ins : k ≤ 8 * (slabScale n_max) ^ 12 := by omega
-    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := by
-      dsimp only [fpFn]
-      set pk := if k < capFrontWhp n_max then b * capFrontWhp n_max + k
-        else numBucketsWhp n_max * capFrontWhp n_max + backPtr b (k - capFrontWhp n_max)
-      set kvk := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b (quotArr pk)
-      split_ifs with hs hu
-      · exact fpHash_lt c U n_max θ.2 ⟨salt, hs⟩ ⟨kvk, hu⟩
-      · exact Nat.two_pow_pos _
-      · exact Nat.two_pow_pos _
+    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt _ θ.2
     have hk_val : k < 2 ^ valLaneBitsWhp n_max := by
       rw [two_pow_valLaneBitsWhp]; omega
     have hins := hvm.insert_spec hth hk_ins hfp_lt hk_val

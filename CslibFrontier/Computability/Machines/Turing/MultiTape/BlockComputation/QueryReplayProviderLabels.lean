@@ -48,7 +48,7 @@ abbrev Args (k : ℕ) := ℕ × PortMap k × List Bool × ProviderWords k
 
 /-- Runtime width and all actual gate-assignment data, with no implicit label table. -/
 @[expose] noncomputable def encArgs : Args k ↪ List Bool :=
-  encPair encNat (encPair encPortMap (encPair encBits encProviderWords))
+  encProd encNat (encProd encPortMap (encProd encBits encProviderWords))
 
 /-- Reject unless the previous label and every provider label are accepted, even when a port
 is unused. Default values are extracted only under this complete acceptance guard. -/
@@ -68,13 +68,13 @@ variable [Finite Q]
 encoded arguments. Only the fixed tape and three-port families are enumerated. -/
 theorem combine_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (combine (k := k) e) encArgs
-      (encOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
+      (encSilentOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hb := fst encNat (encPair (encPortMap (k := k))
-    (encPair encBits (encProviderWords (k := k))))
-  have hrest := snd encNat (encPair (encPortMap (k := k))
-    (encPair encBits (encProviderWords (k := k))))
+  have hb := fst encNat (encProd (encPortMap (k := k))
+    (encProd encBits (encProviderWords (k := k))))
+  have hrest := snd encNat (encProd (encPortMap (k := k))
+    (encProd encBits (encProviderWords (k := k))))
   have hports := hrest.fst'
   have hpreviousWord := hrest.snd'.fst'
   have hproviderWords := hrest.snd'.snd'
@@ -98,9 +98,9 @@ theorem combine_inSpace (e : Q ≃ Fin s) :
   have hcombined := budget_comp_linear (Providers.combine_inSpace (k := k) (Q := Q)) hargs
   have hsome := budget_comp_linear
     (of_inO (ComputableInDegree.optionSome (enc₁ := encRawResult (k := k) (Q := Q))
-      (enc := encOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
+      (enc := encSilentOption (encRawResult (k := k) (Q := Q)))).inO_one) hcombined
   refine (budget_ite hguard hsome
-    (budget_const (encB := encOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
+    (budget_const (encB := encSilentOption (encRawResult (k := k) (Q := Q))) none)).of_enc_eq ?_
   intro a
   rcases a with ⟨b, ports, previousWord, providerWords⟩
   simp only [combine, empty]

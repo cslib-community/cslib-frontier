@@ -189,22 +189,22 @@ theorem computableInPolyTime_matrixDimension
 /-- All generator parameters, in unary, from `n` and `s` in unary. -/
 theorem computableInPolyTime_generatorParameters :
     ComputableInPolyTime (fun p : ℕ × ℕ => generatorParameters p.1 p.2)
-      (encPair encUnary encUnary)
-      (encPair encUnary (encPair encUnary (encPair encUnary (encPair encUnary
-        (encPair encUnary encUnary))))) := by
+      (encProd encUnary encUnary)
+      (encProd encUnary (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encUnary encUnary))))) := by
   fun_prop [generatorParameters]
 
 /-- The common dimension of the hitting list, in unary, from `n` and `s` in unary. -/
 theorem computableInPolyTime_hittingList_dimension :
     ComputableInPolyTime (fun p : ℕ × ℕ => (hittingList p.1 p.2).dimension)
-      (encPair encUnary encUnary) encUnary :=
+      (encProd encUnary encUnary) encUnary :=
   computableInPolyTime_matrixDimension (ComputableInPolyTime.fst encUnary encUnary)
     (ComputableInPolyTime.snd encUnary encUnary)
 
 /-- The common dimension of the hitting list, in binary, from `n` and `s` in unary. -/
 theorem computableInPolyTime_hittingList_dimension_binary :
     ComputableInPolyTime (fun p : ℕ × ℕ => (hittingList p.1 p.2).dimension)
-      (encPair encUnary encUnary) encNat :=
+      (encProd encUnary encUnary) encNat :=
   unary_to_binary.comp computableInPolyTime_hittingList_dimension
 
 end Cslib.Circuits.Rational

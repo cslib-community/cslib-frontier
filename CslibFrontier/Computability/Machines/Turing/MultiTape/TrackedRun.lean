@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.FiniteConfiguration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
@@ -94,18 +93,23 @@ namespace TrackedAgrees
 
 variable {w : List Bool} {c : FiniteCfg k Bool State × (Fin k → ℤ)} {cfg : Cfg k Bool State w}
 
+private theorem iff_represents {cfg : Cfg k Bool State c.1.input} :
+    TrackedAgrees c cfg ↔ c.1.Represents cfg ∧ c.2 = cfg.workTapePos :=
+  ⟨fun h => ⟨⟨h.state, Fin.ext h.inputPos, h.workTapes, h.output⟩, h.workTapePos⟩,
+    fun ⟨h, hpos⟩ => ⟨rfl, h.state, congrArg Fin.val h.inputPos, hpos, h.workTapes, h.output⟩⟩
+
 /-- Agreeing configurations read the same input symbol. -/
 theorem inputSymbol (h : TrackedAgrees c cfg) : c.1.inputSymbol = cfg.inputSymbol := by
-  obtain ⟨⟨input, state, pos, work, output⟩, positions⟩ := c
-  obtain ⟨rfl, -, hpos, -, -, -⟩ := h
-  rw [FiniteCfg.inputSymbol, Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt]
-  exact congrArg _ hpos
+  have hw := h.input
+  subst w
+  exact (iff_represents.mp h).1.inputSymbol
 
 /-- Agreeing configurations read the same work-tape symbols. -/
 theorem workTapeSymbols (h : TrackedAgrees c cfg) :
-    c.1.workTapeSymbols = cfg.workTapeSymbols :=
-  funext fun i => by
-    simpa [FiniteCfg.workTapeSymbols, Cfg.workTapeSymbols] using h.workTapes i 0
+    c.1.workTapeSymbols = cfg.workTapeSymbols := by
+  have hw := h.input
+  subst w
+  exact (iff_represents.mp h).1.workTapeSymbols
 
 /-- A work tape of agreeing configurations, at an absolute position. -/
 theorem read_sub (h : TrackedAgrees c cfg) (i : Fin k) (z : ℤ) :
@@ -118,12 +122,14 @@ end TrackedAgrees
 configuration. -/
 theorem trackedAgrees_init (tm : MultiTapeTM k Bool State) (w : List Bool) :
     TrackedAgrees (FiniteCfg.init tm.q₀ w, fun _ => 0) (tm.initCfg w) :=
-  ⟨rfl, rfl, rfl, rfl, fun _ => BiTape.represents_nil _, rfl⟩
+  TrackedAgrees.iff_represents.mpr ⟨FiniteCfg.represents_init _ _, rfl⟩
 
 /-- **One step preserves agreement.** -/
 theorem TrackedAgrees.trackedStep {tm : MultiTapeTM k Bool State} {w : List Bool}
     {c : FiniteCfg k Bool State × (Fin k → ℤ)} {cfg : Cfg k Bool State w}
     (h : TrackedAgrees c cfg) : TrackedAgrees (trackedStep tm c) (tm.step cfg) := by
+  have hw := h.input
+  subst w
   cases hs : cfg.state with
   | none =>
     rw [MultiTapeTM.step_of_halt hs]
@@ -134,14 +140,9 @@ theorem TrackedAgrees.trackedStep {tm : MultiTapeTM k Bool State} {w : List Bool
     unfold Turing.MultiTapeTM.trackedStep
     rw [h.state.trans hs]
     dsimp only
-    rw [h.inputSymbol, h.workTapeSymbols]
-    refine ⟨h.input, rfl, ?_, by rw [h.workTapePos]; rfl, fun i => ?_, ?_⟩
-    · simp only [FiniteCfg.step, Action.apply, val_moveInputPos_eq_moveInputPosNat, h.inputPos,
-        h.input]
-    · have hstep := (h.workTapes i).step ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes i)
-      cases hw : ((tm.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes i).1 <;>
-        simpa [FiniteCfg.step, Action.apply, hw] using hstep
-    · simp only [FiniteCfg.step, Action.apply, h.output]
+    obtain ⟨hrep, hpos⟩ := iff_represents.mp h
+    rw [hrep.inputSymbol, hrep.workTapeSymbols]
+    exact iff_represents.mpr ⟨hrep.step _, by rw [hpos]; rfl⟩
 
 /-- **The tracked run describes the native run.** -/
 theorem trackedAgrees_trackedRun (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
@@ -160,7 +161,7 @@ variable [Finite State]
 
 /-- The encoding of tracked storage: the finite configuration and the unary head positions. -/
 noncomputable abbrev encTrackedCfg : FiniteCfg k Bool State × (Fin k → ℤ) ↪ List Bool :=
-  encPair encFiniteCfg (encPi encIntUnary)
+  encProd encFiniteCfg (encPi encIntUnary)
 
 /-- One tracked step of a fixed machine is polynomial-time: a finite case analysis on the
 control and the symbols read selects a fixed action. -/
@@ -180,7 +181,7 @@ theorem computableInPolyTime_trackedStep (tm : MultiTapeTM k Bool State) :
     rcases c with ⟨⟨_, _ | _, _, _, _⟩, _⟩ <;> rfl
   rw [heq]
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     ((ComputableInPolyTime.finiteCfg_state.prod
       (ComputableInPolyTime.finiteCfg_inputSymbol.prod
         ComputableInPolyTime.finiteCfg_workTapeSymbols)).comp (.fst _ _))
@@ -232,20 +233,20 @@ private theorem length_encTracked_le : ∃ C : ℕ, ∀ (inputSize steps : ℕ)
   have hfin : (encFiniteCfg c.1).length ≤ C * (inputSize + steps + 0 + 1) := by
     refine le_trans ?_ (hC _ _ 0 (⟨c.1, Empty.elim⟩ : FiniteConfig k Bool State Empty)
       ⟨h.input, h.work, h.output, fun e => e.elim, fun e => e.elim⟩)
-    simp only [encFiniteConfig_apply, length_encPair]
+    simp only [encFiniteConfig_apply, length_encProd]
     lia
   have hpos : (encPi encIntUnary c.2).length ≤ k * (2 * (steps + 1) + 1) := by
     simpa using length_encPi_le encIntUnary c.2 (bound := steps + 1) fun i => by
       have := abs_le.mp (h.positions i)
       rw [length_encIntUnary]
       split <;> omega
-  simp only [length_encPair]
+  simp only [length_encProd]
   nlinarith
 
 /-- **The tracked run of a fixed machine is polynomial-time** in the input and the number of
 steps, written in unary. -/
 theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
-    ComputableInPolyTime (trackedRun tm) (encPair encBits encUnary)
+    ComputableInPolyTime (trackedRun tm) (encProd encBits encUnary)
       (encTrackedCfg) := by
   obtain ⟨C, hC⟩ := length_encTracked_le (k := k) (State := State)
   refine (ComputableInPolyTime.iterate_spec (ComputableInPolyTime.snd encBits encUnary)
@@ -255,14 +256,14 @@ theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
     (fun x => ⟨le_rfl, fun i => by simp [FiniteCfg.init, BiTape.spaceUsed, BiTape.nil,
       StackTape.length_nil], by simp [FiniteCfg.init], fun i => by simp⟩)
     (fun _ _ _ _ h => h.trackedStep)
-    (size := fun x => C * ((encPair encBits encUnary x).length +
-      (encPair encBits encUnary x).length + 1))
+    (size := fun x => C * ((encProd encBits encUnary x).length +
+      (encProd encBits encUnary x).length + 1))
     ((PolyBounded.const _).mul ((PolyBounded.self.add PolyBounded.self).add
       (PolyBounded.const 1))) ?_).1
   intro x i c hi hc
   refine (hC _ _ _ hc).trans (Nat.mul_le_mul_left C ?_)
-  have h1 := length_le_encPair_left encBits encUnary x
-  have h2 := length_le_encPair_right encBits encUnary x
+  have h1 := length_le_encProd_left encBits encUnary x
+  have h2 := length_le_encProd_right encBits encUnary x
   simp only [encBits_apply, encUnary_apply, List.length_replicate] at h1 h2
   lia
 

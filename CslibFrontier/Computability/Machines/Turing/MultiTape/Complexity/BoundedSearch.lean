@@ -44,27 +44,27 @@ conversion, binary counters, preparation and the retained input. Encoded outputs
 space, as in `ComputableInO`; this is not a sublinear transducer-space theorem. -/
 theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
     {test : C × List Bool → Bool} {Tf Sf : C × List Bool → ℕ}
-    (hf : ComputableInO test (encPair encC encBits) encBool Tf Sf)
+    (hf : ComputableInO test (encProd encC encBits) encBool Tf Sf)
     {T S : C × ℕ → ℕ}
     (hT : ∀ p w, w.length = p.2 → Tf (p.1, w) ≤ T p)
     (hS : ∀ p w, w.length = p.2 → Sf (p.1, w) ≤ S p) :
     ∃ overhead : C × ℕ → ℕ,
-      PolyBounded (fun p => (encPair encC encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       ComputableInO (fun p => (Cslib.BitString.enumList p.2).any fun w => test (p.1, w))
-        (encPair encC encUnary) encBool
+        (encProd encC encUnary) encBool
         (fun p => (2 ^ p.2 + 1) * (overhead p + T p)) (fun p => overhead p + S p) := by
   have hconvert : ComputableInPolyTime (fun p : C × List Bool => p)
-      (encPair encC (encList encBool)) (encPair encC encBits) :=
+      (encProd encC (encList encBool)) (encProd encC encBits) :=
     (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.snd _ _))
   obtain ⟨Tc, Sc, hTc, hSc, hc⟩ := hconvert.exists_computableInO
-  let ct : NativeCertificate test (encPair encC (encList encBool)) encBool :=
+  let ct : NativeCertificate test (encProd encC (encList encBool)) encBool :=
     ⟨fun p => Tc p + Tf p, fun p => Sc p + Sf p,
       by simpa only [Function.comp_def] using hf.comp hc⟩
-  let size := fun p : C × ℕ => (encPair encC encUnary p).length
+  let size := fun p : C × ℕ => (encProd encC encUnary p).length
   let B := fun p : C × ℕ => 2 * (encC p.1).length + 3 * p.2 + 1
   have hlen (p : C × ℕ) (w : List Bool) (hw : w.length = p.2) :
-      (encPair encC (encList encBool) (p.1, w)).length ≤ B p := by
+      (encProd encC (encList encBool) (p.1, w)).length ≤ B p := by
     simp [length_encList, encBool_apply, hw, B]
     omega
   obtain ⟨a, b, ht⟩ := hTc.exists_le
@@ -72,7 +72,7 @@ theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
   let PT := fun p => a * (B p + 1) ^ b
   let PS := fun p => c * (B p + 1) ^ d
   have hmono {f g : C × List Bool → ℕ} {G : C × ℕ → ℕ} {c e : ℕ}
-      (hle : ∀ q, f q ≤ c * ((encPair encC (encList encBool) q).length + 1) ^ e)
+      (hle : ∀ q, f q ≤ c * ((encProd encC (encList encBool) q).length + 1) ^ e)
       (hg : ∀ p w, w.length = p.2 → g (p.1, w) ≤ G p) (p : C × ℕ) (w : List Bool)
       (hw : w.length = p.2) :
       f (p.1, w) + g (p.1, w) ≤ c * (B p + 1) ^ e + G p :=
@@ -81,7 +81,7 @@ theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
   obtain ⟨overhead, ho, h⟩ := BooleanSearch.exists_computableInO_of_bounds ct
     (T := fun p => PT p + T p) (S := fun p => PS p + S p) (hmono ht hT) (hmono hs hS)
   have hB : PolyBounded size B := (PolyBounded.self.mul (.const 3)).mono fun p => by
-    simp only [size, B, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [size, B, length_encProd, encUnary_apply, List.length_replicate]
     omega
   have hpost := (ComputableInDegree.isSome (encList encBool)).inO_one.comp_linear h
   have heq (p : C × ℕ) : (BooleanSearch.run test p).isSome =
@@ -98,11 +98,11 @@ theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
 
 /-- Bounded existential search over words of exact unary length preserves `IsComputable`. -/
 theorem IsComputable.exists_bits {C : Type} {encC : C ↪ List Bool}
-    {test : C × List Bool → Bool} (htest : IsComputable test (encPair encC encBits) encBool) :
+    {test : C × List Bool → Bool} (htest : IsComputable test (encProd encC encBits) encBool) :
     IsComputable (fun p : C × ℕ => (Cslib.BitString.enumList p.2).any fun w => test (p.1, w))
-      (encPair encC encUnary) encBool := by
+      (encProd encC encUnary) encBool := by
   obtain ⟨Tf, Sf, hc⟩ := htest
-  have hcO : ComputableInO test (encPair encC encBits) encBool Tf Sf :=
+  have hcO : ComputableInO test (encProd encC encBits) encBool Tf Sf :=
     ⟨1, hc.mono (fun _ => by omega) fun _ => by omega,
       fun x => by cases test x <;> (simp only [encBool_apply, List.length_singleton]; omega)⟩
   let T : C × ℕ → ℕ := fun p => listMax (fun w => Tf (p.1, w)) (Cslib.BitString.enumList p.2)
@@ -114,9 +114,9 @@ theorem IsComputable.exists_bits {C : Type} {encC : C ↪ List Bool}
 
 /-- Bounded universal search over words of exact unary length preserves `IsComputable`. -/
 theorem IsComputable.forall_bits {C : Type} {encC : C ↪ List Bool}
-    {test : C × List Bool → Bool} (htest : IsComputable test (encPair encC encBits) encBool) :
+    {test : C × List Bool → Bool} (htest : IsComputable test (encProd encC encBits) encBool) :
     IsComputable (fun p : C × ℕ => (Cslib.BitString.enumList p.2).all fun w => test (p.1, w))
-      (encPair encC encUnary) encBool := by
+      (encProd encC encUnary) encBool := by
   have hnot := (IsComputable.of_finite (encIn := encBool) (encMid := encBool) Bool.not).comp
     (((IsComputable.of_finite (encIn := encBool) (encMid := encBool) Bool.not).comp
       htest).exists_bits)

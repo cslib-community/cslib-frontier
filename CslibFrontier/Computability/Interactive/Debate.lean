@@ -1179,6 +1179,27 @@ private theorem figure1_verifierSamples_ge (K : ℝ≥0) (T : ℕ) :
     192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log 100 ≤ (Params.figure1 K T).verifierSamples :=
   Nat.le_ceil _
 
+/-- The grid of `Params.figure1 K T` is at least `192 d ^ 2`, where `d = ⌈150 K⌉`, for `T ≥ 1`.
+The grid is `⌈192 d ^ 2 log (100 T)⌉`; this drops the logarithm, which is at least `1`, for callers
+whose margin does not depend on `T`. -/
+theorem Params.figure1_grid_ge_sq (K : ℝ≥0) {T : ℕ} (hT : 1 ≤ T) :
+    192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).grid := by
+  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
+  have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
+    rw [Real.le_log_iff_exp_le (by positivity)]
+    nlinarith [Real.exp_one_lt_d9]
+  exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_grid_ge K T)
+
+/-- The verifier's sample count at `Params.figure1 K T` is at least `192 d ^ 2`, where
+`d = ⌈150 K⌉`. The count is `⌈192 d ^ 2 log 100⌉`; this drops the logarithm, which is at least `1`.
+It does not depend on `T`. -/
+theorem Params.figure1_verifierSamples_ge_sq (K : ℝ≥0) (T : ℕ) :
+    192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).verifierSamples := by
+  have hlog : (1 : ℝ) ≤ Real.log 100 := by
+    rw [Real.le_log_iff_exp_le (by norm_num)]
+    linarith [Real.exp_one_lt_d9]
+  exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_verifierSamples_ge K T)
+
 private theorem figure1_pos_of_ge {n : ℕ} {x : ℝ} (hx : 0 < x) (h : x ≤ n) : 0 < n :=
   Nat.cast_pos.1 (hx.trans_le h)
 

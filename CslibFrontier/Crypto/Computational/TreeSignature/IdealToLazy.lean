@@ -169,7 +169,7 @@ private theorem run_interpret_coinRequest (M : ℕ) (x : List Bool) (L : ℕ) (c
       (coinRequest x L)).run cc = lazyCoinRequest M x L cc := by
   simp only [coinRequest, OracleComp.interpret_map, ProbOracleComp.interpret_query,
     StateT.run_map, PMF.monad_map_eq_map]
-  change (lazyCoinHandler M ((), encPair encBits encUnary (x, L)) cc).map
+  change (lazyCoinHandler M ((), encProd encBits encUnary (x, L)) cc).map
     (fun (v, s) => (v.take L, s)) = _
   simp only [lazyCoinHandler, coinRequestDecoder.decode_enc, lazyCoinRequest, PMF.map_comp,
     Function.comp_def, List.take_take, Nat.min_self]
@@ -191,7 +191,7 @@ private theorem eval_treeIdealGame_eq_lazyCoin (S : IndexedSignatureScheme) (T :
           prog := by
     simp only [treeIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine PMF.bind_congr_on_support _ _ _ fun table _ => ?_
-    have hc : ∀ x L, (randomCoinOracle M table (encPair encBits encUnary (x, L))).length ≤ L := by
+    have hc : ∀ x L, (randomCoinOracle M table (encProd encBits encUnary (x, L))).length ≤ L := by
       simp only [randomCoinOracle, coinRequestDecoder.decode_enc, List.length_take_le, implies_true]
     have hcoins : coinsOf (randomCoinOracle M table) = tableCoins M table := by
       funext _ x L; simp only [coinsOf, randomCoinOracle, coinRequestDecoder.decode_enc, tableCoins]
@@ -625,7 +625,7 @@ private noncomputable def coinGameWith (S : IndexedSignatureScheme) (T : S.Seede
     (h : Unit × List Bool → StateT (TreeState CoinCache) PMF (List Bool)) (w₀ : List Bool) :
     PMF Bool :=
   let root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
-  let pk := encPair encUnary encBits (n, root.1)
+  let pk := encProd encUnary encBits (n, root.1)
   let init : TreeState CoinCache := ⟨[(padRequest M (keyInput []), w₀)], ⟨[], [], false⟩⟩
   ((OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) h)
@@ -652,7 +652,7 @@ private theorem eval_treeIdealGame_eq_unguarded (S : IndexedSignatureScheme) (T 
   rw [hroot, PMF.bind_map]
   apply PMF.bind_congr_on_support; intro w₀ _
   set root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
-  set pk := encPair encUnary encBits (n, root.1)
+  set pk := encProd encUnary encBits (n, root.1)
   set cc₀ : CoinCache := [(padRequest M (keyInput []), w₀)]
   have hstep : ∀ req (s : TreeState CoinCache),
       ((unguardedTreeHandler depth n (coinSignBody S T depth M n) req s).map
@@ -702,7 +702,7 @@ private theorem eval_lazyTreeGame_eq_guarded (S : IndexedSignatureScheme) (T : S
   simp only [lazyTreeGame, hrootLaw, ProbOracleComp.eval_run_interpret, pmf_norm]
   apply PMF.bind_congr_on_support; intro w₀ _
   set root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
-  set pk := encPair encUnary encBits (n, root.1)
+  set pk := encProd encUnary encBits (n, root.1)
   set jInit : TreeState JointInner :=
     ⟨⟨[(padRequest M (keyInput []), w₀)], ⟨[([], root)], []⟩⟩, ⟨[], [], false⟩⟩
   have hrootLen : ([] : List Bool).length < depth n := by simp; omega
@@ -756,7 +756,7 @@ theorem succProbability_treeIdealGame_le_lazy (S : IndexedSignatureScheme) (T : 
       TreeMsg S n msg → T.signBudget keys.2 u msg ≤ N n)
     (adversary : Forger)
     (hq : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded Q) :
+      (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded Q) :
     Game.succProbability (ProbComp.eval (treeIdealGame S T depth N adversary n)) ≤
       Game.succProbability (ProbComp.eval (lazyTreeGame S depth adversary n)) +
         (Q ^ 2 : ℝ≥0) / 2 ^ (depth n + 1) := by
@@ -767,7 +767,7 @@ theorem succProbability_treeIdealGame_le_lazy (S : IndexedSignatureScheme) (T : 
       eval_lazyTreeGame_eq_guarded S T depth hdepth_pos hwidth hkgBudget hsgBudget adversary]
     refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun w₀ _ => ?_
     set root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
-    set pk := encPair encUnary encBits (n, root.1)
+    set pk := encProd encUnary encBits (n, root.1)
     have hiub := identicalUntilBad_treeHandler depth n (coinSignBody S T depth (N n) n)
     have hdiff := OracleComp.IdenticalUntilBad.bind_apply_le hiub (adversary n pk)
       ⟨[(padRequest (N n) (keyInput []), w₀)], ⟨[], [], false⟩⟩

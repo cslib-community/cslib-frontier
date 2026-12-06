@@ -58,9 +58,9 @@ theorem computableInPolyTime_decodeIntBin :
   have hmag := Decoder.nat.computableInPolyTime.comp ComputableInPolyTime.bitsTail
   have hassemble : ComputableInPolyTime
       (fun p : Bool × ℕ => if p.1 then -(p.2 : ℤ) else p.2)
-      (encPair encBool encNat) encIntBin := by
+      (encProd encBool encNat) encIntBin := by
     have hbits : ComputableInPolyTime (fun p : Bool × ℕ => p.2.bits)
-        (encPair encBool encNat) encBits :=
+        (encProd encBool encNat) encBits :=
       (ComputableInPolyTime.snd encBool encNat).of_enc_eq fun _ => rfl
     have htag := ComputableInPolyTime.bool_and.comp
       ((ComputableInPolyTime.fst encBool encNat).prod

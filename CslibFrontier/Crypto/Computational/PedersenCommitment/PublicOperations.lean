@@ -61,8 +61,8 @@ noncomputable def pedersenPublicOperations : F.pedersenScheme.PublicOperations w
     have hv : ComputableInPolyTime
         (fun p : F.PedersenKey × List Bool × List Bool × List Bool =>
           F.encodePedersenVerify ((p.1.desc, F.encode p.1.desc p.1.element), p.2))
-        (encPair F.pedersenScheme.encodeKey
-          (encPair encBits (encPair encBits encBits))) encBool := by
+        (encProd F.pedersenScheme.encodeKey
+          (encProd encBits (encProd encBits encBits))) encBool := by
       dsimp only [pedersenScheme]
       have hverify := F.computableInPolyTime_encodePedersenVerify
       fun_prop

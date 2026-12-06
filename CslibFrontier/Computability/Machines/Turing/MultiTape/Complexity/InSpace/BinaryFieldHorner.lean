@@ -72,8 +72,8 @@ theorem HornerInput.evaluate_eq (p : HornerInput) :
 
 private theorem coefficient_inSpace :
     ComputableInSpace (fun p : HornerInput × ℕ => coefficient p.1 p.2)
-      (encPair encHornerInput encNat) encCoefficients
-      (fun p => (encPair encHornerInput encNat p).length) := by
+      (encProd encHornerInput encNat) encCoefficients
+      (fun p => (encProd encHornerInput encNat p).length) := by
   have hp := fst encHornerInput encNat
   have hm := encHornerInput_modulus_budget hp
   have hl := encHornerInput_label_budget hp
@@ -82,11 +82,11 @@ private theorem coefficient_inSpace :
   have hs := budget_comp_linear natShiftRight (budget_prod hl ho)
   have hpair := budget_prod hw hs
   have hwidth : (fun p : HornerInput × ℕ => p.1.modulus.length - 1) ≼
-      fun p => (encPair encHornerInput encNat p).length := .of_le fun p => by
+      fun p => (encProd encHornerInput encNat p).length := .of_le fun p => by
     have hm := encHornerInput_modulus_length_le p.1
     have hl := length_le_length_encList encBool p.1.modulus
-    change p.1.modulus.length - 1 ≤ (encPair encHornerInput encNat p).length
-    rw [length_encPair]
+    change p.1.modulus.length - 1 ≤ (encProd encHornerInput encNat p).length
+    rw [length_encProd]
     change (encList encBool p.1.modulus).length ≤ (encHornerInput p.1).length at hm
     omega
   exact (lowBits_inSpace.comp hpair).weaken
@@ -94,7 +94,7 @@ private theorem coefficient_inSpace :
 
 private abbrev HornerState := HornerInput × ℕ × List Bool
 
-private def encHornerState := encPair encHornerInput (encPair encNat encCoefficients)
+private def encHornerState := encProd encHornerInput (encProd encNat encCoefficients)
 
 private def hornerAdvance (s : HornerState) : HornerState :=
   let i := s.2.1 - 1
@@ -110,8 +110,8 @@ private theorem listXor_eq_zipWith {width : ℕ} {u v : List Bool}
 private theorem hornerAdvance_inSpace :
     ComputableInSpace hornerAdvance encHornerState encHornerState
       (fun s => (encHornerState s).length) := by
-  have hp := fst encHornerInput (encPair encNat encCoefficients)
-  have hr := snd encHornerInput (encPair encNat encCoefficients)
+  have hp := fst encHornerInput (encProd encNat encCoefficients)
+  have hr := snd encHornerInput (encProd encNat encCoefficients)
   have hi := budget_natPred (fst' hr)
   have hm := encHornerInput_modulus_budget hp
   have hx := encHornerInput_point_budget hp
@@ -151,7 +151,7 @@ private theorem horner_state_length (p : HornerInput) (k : ℕ) :
   have hn := encHornerInput_count_length_le p
   simp only [encCoefficients, length_encList, encBool_apply, List.length_singleton,
     List.map_const', List.sum_replicate, smul_eq_mul] at hm
-  simp only [encHornerState, length_encPair, horner_input, encCoefficients,
+  simp only [encHornerState, length_encProd, horner_input, encCoefficients,
     length_encList, encBool_apply, List.length_singleton, List.map_const', List.sum_replicate,
     smul_eq_mul]
   omega
@@ -183,7 +183,7 @@ theorem HornerInput.evaluate_inSpace :
     budget_prod hid (budget_prod hn (budget_const (encB := encCoefficients) []))
   have h := budget_iterate hn hinit hornerAdvance_inSpace (fun p k _ => horner_state_length p k)
     (.of_le_linear 8 8 fun p => by omega)
-  have hout := budget_comp_linear (snd encHornerInput (encPair encNat encCoefficients)) h
+  have hout := budget_comp_linear (snd encHornerInput (encProd encNat encCoefficients)) h
   exact (budget_comp_linear (snd encNat encCoefficients) hout).of_enc_eq
     fun p => congrArg encCoefficients (horner_agrees p).symm
 

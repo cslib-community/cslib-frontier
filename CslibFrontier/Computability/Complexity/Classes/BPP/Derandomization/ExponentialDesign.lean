@@ -141,8 +141,8 @@ private theorem paddedDesign_two_pow (q k i : ℕ) :
   simp only [paddedDesign, Nat.log_pow (by norm_num : 1 < 2), min_self, expDesign]
 
 private theorem computableInPolyTime_paddedDesign (q : ℕ) :
-    ComputableInPolyTime (paddedDesign q) (encPair (encPair encUnary encNat) encUnary) encBits := by
-  set enc := encPair (encPair encUnary encNat) encUnary
+    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits := by
+  set enc := encProd (encProd encUnary encNat) encUnary
   have hs : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => min x.1.1 (Nat.log 2 x.2)) enc
       encUnary :=
     .unary_min' ((ComputableInPolyTime.fst encUnary encNat).comp (.fst _ _))
@@ -158,7 +158,7 @@ unary and `i` in binary, `expDesign q` is computable within time `O(2 ^ (δ k) (
 some `δ`. -/
 theorem computableInExpTime_expDesign (q : ℕ) :
     ∃ δ : ℝ, Complexity.ComputableInExpTime (fun p : ℕ × ℕ => expDesign q p.1 p.2)
-      (encPair encUnary encNat) encBits (fun p => p.1) δ := by
+      (encProd encUnary encNat) encBits (fun p => p.1) δ := by
   obtain ⟨C, D, h⟩ := (computableInPolyTime_paddedDesign q).exists_computableInO_pad
     (ν := fun p : ℕ × ℕ => p.1) (.fst _ _)
   have heq : (fun p : ℕ × ℕ => expDesign q p.1 p.2) = fun p => paddedDesign q (p, 2 ^ p.1) :=
@@ -180,7 +180,7 @@ exponential-time computable set system `S` as in Condition 2 of Theorem 8.18, wi
 and `i` in binary. -/
 theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
     ∃ (S : ℕ × ℕ → List Bool) (ℓ m : ℕ → ℕ) (δ c : ℝ) (k₀ : ℕ),
-      Complexity.ComputableInExpTime S (encPair encUnary encNat) encBits (fun p => p.1) δ ∧
+      Complexity.ComputableInExpTime S (encProd encUnary encNat) encBits (fun p => p.1) δ ∧
       (∀ k i, i < ℓ k → (S (k, i)).length = k ∧ #(maskBlock k (S (k, i))) = m k) ∧
       (∀ k i j, i < ℓ k → j < ℓ k → i ≠ j →
         (#(maskBlock k (S (k, i)) ∩ maskBlock k (S (k, j))) : ℝ) ≤ γ * m k) ∧

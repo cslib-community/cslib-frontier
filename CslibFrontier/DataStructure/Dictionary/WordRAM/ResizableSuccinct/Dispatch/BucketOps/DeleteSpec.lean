@@ -15,8 +15,6 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Disp
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
 -- Reads private `compDeleteFinishGenProg` and `compDeleteFoundGenProg_effect`, and unfolds finish.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteFinish
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -123,29 +121,7 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
   have henv_mid : CompEpochEnv U V w N metaBase itemBase m_items s_mid :=
     henv.of_mem_eq hmid_fr.ge
-  have h0_off : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h1_off : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h2_off : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h3_off : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have h_it : metaBase + offCompItems U w N ≤ itemBase := henv.meta_le_item
-  have hlm_mid : compLmAt metaBase U w N s_mid.mem = compLmAt metaBase U w N s.mem :=
-    compLmAt_congr henv.pos_w fun a ha => hmid_out a ha.1
-  have hgm_mid : compGmAt metaBase U w N s_mid.mem = compGmAt metaBase U w N s.mem :=
-    compGmAt_congr henv.pos_w fun a ha => hmid_out a (by omega)
-  have htd_mid : compTDAt metaBase U w N s_mid.mem = compTDAt metaBase U w N s.mem :=
-    compTDAt_congr henv.pos_w fun a ha => hmid_out a (by omega)
-  have hdt_mid : compDTAt metaBase U w N s_mid.mem = compDTAt metaBase U w N s.mem :=
-    compDTAt_congr henv.pos_w fun a ha => hmid_out a (by omega)
-  have hcpl_mid : FixedCoupled metaBase itemBase U V w N s_fix s_mid :=
-    ⟨hgm_mid.trans hcpl.gm_eq, hlm_mid.trans hcpl.lm_eq,
-      by simpa only [hgm_mid, htd_mid, hdt_mid] using hcpl.win_inv,
-      fun i => htd_mid.symm ▸ hcpl.td_lt i, fun i => hdt_mid.symm ▸ hcpl.dt_lt i,
-      fun d hd => by
-        rw [hgm_mid, compQuotAt_congr henv.pos_w fun a ha => hmid_out a (by omega), hdt_mid]
-        exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm_mid] using hd),
-      fun d hd => by
-        rw [hgm_mid, compValAt_congr henv.pos_w fun a ha => hmid_out a (by omega), hdt_mid]
-        exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm_mid] using hd)⟩
+  obtain ⟨hgm_mid, hcpl_mid⟩ := fixedCoupled_of_above_lm henv.pos_w henv.meta_le_item hcpl hmid_out
   refine ⟨found, j_del, phys_del, q_last, ?_⟩
   intro prep h_q_last d_fin prog_fin s' gm₀ gm'
   set m_last := mOfSeed U N θ q_last

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSelectors
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaBounds
+import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Ring
@@ -44,7 +45,7 @@ private theorem mem_rowSet (T : Finset (BitString c)) (pattern : T → Bool) (z 
   classical
   simp [rowSet]
 
-private theorem card_rowSet_le (T : Finset (BitString c)) (pattern : T → Bool) :
+@[circuit_bound] private theorem card_rowSet_le (T : Finset (BitString c)) (pattern : T → Bool) :
     (rowSet T pattern).card ≤ T.card :=
   card_image_le.trans ((card_filter_le _ _).trans_eq T.card_attach)
 
@@ -69,8 +70,8 @@ private theorem eval_blockFormula (f : BooleanFunction (c + d)) (center : BitStr
   exact ⟨fun ⟨_, ⟨hz, hp⟩, hcol⟩ => ⟨hz, (congrFun hcol ⟨z, hz⟩).trans hp⟩,
     fun ⟨hz, hf⟩ => ⟨columnPattern f center T i, ⟨hz, hf⟩, rfl⟩⟩
 
-private theorem leafSize_blockFormula_le (f : BooleanFunction (c + d)) (center : BitString d)
-    (T : Finset (BitString c)) :
+@[circuit_bound] private theorem leafSize_blockFormula_le (f : BooleanFunction (c + d))
+    (center : BitString d) (T : Finset (BitString c)) :
     (blockFormula f center T).leafSize ≤ 2 ^ T.card * c * T.card + d := by
   classical
   simp only [blockFormula, leafSize_orList, List.map_map, Function.comp_def, leafSize_and,
@@ -78,10 +79,8 @@ private theorem leafSize_blockFormula_le (f : BooleanFunction (c + d)) (center :
   rw [Finset.sum_map_toList, sum_add_distrib]
   have hrow : (∑ pattern : T → Bool, c * (rowSet T pattern).card) ≤
       2 ^ T.card * c * T.card := by
-    calc
-      _ ≤ ∑ _ : T → Bool, c * T.card :=
-        sum_le_sum fun pattern _ => Nat.mul_le_mul_left c (card_rowSet_le T pattern)
-      _ = _ := by simp [Nat.mul_assoc]
+    circuit_bound [Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_coe, Nat.mul_assoc]
   have hcol : (∑ pattern : T → Bool,
       (univ.filter fun i => columnPattern f center T i = pattern).card) = d := by
     simpa only [leafSize_neighborSelector] using
@@ -142,22 +141,19 @@ private theorem eval_sphereFormula (f : BooleanFunction (c + d)) (center : BitSt
   · simp only [sphereFormula, eval_and, eval_rename, Function.comp_def, Fin.append_right,
       eval_openSphere, decide_eq_false hy, Bool.false_and]
 
-private theorem leafSize_sphereFormula_le (f : BooleanFunction (c + d))
+@[circuit_bound] private theorem leafSize_sphereFormula_le (f : BooleanFunction (c + d))
     (center : BitString d) {s : ℕ} (hs : 0 < s) :
     (sphereFormula f center s).leafSize ≤
       d ^ 2 + (2 ^ c / s + 1) * (2 ^ s * c * s + d) := by
   classical
-  simp only [sphereFormula, leafSize_and, leafSize_rename, leafSize_openSphere,
-    leafSize_orList, List.map_map, Function.comp_def]
-  rw [Finset.sum_map_toList]
-  apply Nat.add_le_add_left
-  calc
-    _ ≤ ∑ _ : Fin (2 ^ c / s + 1), (2 ^ s * c * s + d) :=
-      sum_le_sum fun b _ => (leafSize_blockFormula_le f center _).trans <| by
-        have hb := card_rowBlock_le c s b hs
-        exact Nat.add_le_add_right
-          (Nat.mul_le_mul (Nat.mul_le_mul_right c (Nat.pow_le_pow_right two_pos hb)) hb) d
-    _ = _ := by simp
+  have hblk (b : Fin (2 ^ c / s + 1)) :
+      (blockFormula f center (rowBlock c s b.val)).leafSize ≤ 2 ^ s * c * s + d := by
+    have hb := card_rowBlock_le c s b hs
+    have hp : 2 ^ (rowBlock c s b.val).card ≤ 2 ^ s := Nat.pow_le_pow_right two_pos hb
+    circuit_bound
+  circuit_bound [sphereFormula, leafSize_and, leafSize_rename, leafSize_openSphere,
+    leafSize_orList, List.map_map, Function.comp_def, Finset.length_toList, Finset.card_univ,
+    Fintype.card_fin]
 
 private theorem exists_localFormula (c r s : ℕ) (hs : 0 < s)
     (f : BooleanFunction (c + 2 ^ r)) :
@@ -177,11 +173,8 @@ private theorem exists_localFormula (c r s : ℕ) (hs : 0 < s)
     simp only [F, eval_orList, List.any_map, Function.comp_def, List.any_eq_true, mem_toList,
       eval_sphereFormula, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨_, _, _, hf⟩ => hf, fun hf => ⟨center, hc, ⟨i, hy.symm⟩, hf⟩⟩
-  · simp only [F, leafSize_orList, List.map_map, Function.comp_def]
-    rw [Finset.sum_map_toList]
-    calc _ ≤ ∑ _ ∈ C, ((2 ^ r) ^ 2 + (2 ^ c / s + 1) * (2 ^ s * c * s + 2 ^ r)) :=
-        sum_le_sum fun center _ => leafSize_sphereFormula_le f center hs
-      _ = _ := by simp [hcard']
+  · circuit_bound [F, leafSize_orList, List.map_map, Function.comp_def, Finset.length_toList,
+      hcard']
 
 private theorem exists_formula_of_sections {a b B : ℕ} (f : BooleanFunction (a + b))
     (h : ∀ z : BitString a, ∃ F : Formula signature b,
@@ -199,12 +192,9 @@ private theorem exists_formula_of_sections {a b B : ℕ} (f : BooleanFunction (a
       eval_and, Bool.and_eq_true, eval_rename, Function.comp_def, Fin.append_left,
       Fin.append_right, eval_minterm, decide_eq_true_eq, exists_eq_left']
     exact (congrArg (· = true) (hsections z y)).to_iff
-  · simp only [F, leafSize_orList, List.map_map, Function.comp_def, leafSize_and,
-      leafSize_rename, leafSize_minterm]
-    rw [Finset.sum_map_toList]
-    calc _ ≤ ∑ _ : BitString a, (a + B) :=
-        sum_le_sum fun z _ => Nat.add_le_add_left (hcost z) a
-      _ = _ := by simp [BitString]
+  · circuit_bound [F, leafSize_orList, List.map_map, Function.comp_def, leafSize_and,
+      leafSize_rename, leafSize_minterm, Finset.length_toList, Finset.card_univ, BitString,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 /-- The finite local-coding construction: every Boolean function of `a + (c + 2 ^ r)`
 variables has a native De Morgan formula satisfying `formulaBound`. This is the finite

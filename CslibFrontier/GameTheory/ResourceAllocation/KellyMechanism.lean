@@ -19,6 +19,7 @@ public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -387,13 +388,8 @@ variable [Fintype ι]
 
 /-- The feasible allocation simplex `{d | G.IsFeasibleAllocation d}` is compact. -/
 theorem isCompact_isFeasibleAllocation {G : KellyGame ι} :
-    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} := by
-  refine (isCompact_univ_pi fun _ : ι => isCompact_Icc).of_isClosed_subset
-    (?_) (fun d hd i _ => ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩)
-  refine (?_ : IsClosed {d : ι → ℝ | ∀ i, 0 ≤ d i}).inter
-    (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const)
-  simpa only [Set.ofPred_forall] using
-    isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
+    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} :=
+  isCompact_nonneg_sum_le G.capacity
 
 private theorem nonempty_feasibleAllocation {G : KellyGame ι} (hC : 0 ≤ G.capacity) :
     ({d : ι → ℝ | G.IsFeasibleAllocation d}).Nonempty :=

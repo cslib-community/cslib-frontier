@@ -57,7 +57,7 @@ variable {k : ℕ} {Control Operation : Type} [DecidableEq Operation]
 `limit` symbols, is a clean phase. A query copies only the charged reply prefix. -/
 theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Operation) :
-    IsTidyOraclePPTOn (encPair encUnary encFiniteConfig) encFiniteConfig
+    IsTidyOraclePPTOn (encProd encUnary encFiniteConfig) encFiniteConfig
       (fun pair : ℕ × FiniteConfig k Bool Control Operation =>
         machine.finiteStep
           (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
@@ -94,14 +94,14 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
   cases control with
   | none => exact IsTidyOraclePPTOn.of_computableInPolyTime (by fun_prop)
   | some control =>
-    apply (IsTidyOraclePPTOn.uniform_bool (encPair encUnary encFiniteConfig)).bind_with
+    apply (IsTidyOraclePPTOn.uniform_bool (encProd encUnary encFiniteConfig)).bind_with
     apply IsTidyOraclePPTOn.finite_cases
       (tag := fun pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool =>
         (pair.1.2.tapes.inputSymbol, pair.1.2.tapes.workTapeSymbols,
           pair.1.2.answerSymbols, pair.2))
-      (tagEncoding := encPair (encFinEnum (Option Bool))
-        (encPair (encFinEnum (Fin k → Option Bool))
-          (encPair (encFinite (Operation → Option Bool)) encBool)))
+      (tagEncoding := encProd (encFinEnum (Option Bool))
+        (encProd (encFinEnum (Fin k → Option Bool))
+          (encProd (encFinite (Operation → Option Bool)) encBool)))
       (branch := fun symbols (pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool) =>
         match machine.tr control symbols.1 symbols.2.1 symbols.2.2.1 symbols.2.2.2 with
         | .step action symbol move => pure (pair.1.2.step action symbol move)
@@ -117,7 +117,7 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
         exact IsTidyOraclePPTOn.of_computableInPolyTime (by fun_prop)
       | query channel next =>
         have hreply := ((IsTidyOraclePPTOn.query_take channel).preprocess
-          (input := encPair (encPair encUnary encFiniteConfig) encBool)
+          (input := encProd (encProd encUnary encFiniteConfig) encBool)
           (prepare := fun pair : (ℕ × FiniteConfig k Bool Control Operation) × Bool =>
             ((pair.1.2.channels channel).1, pair.1.1)) (by fun_prop)).map_with
           (f := fun pair answer => pair.1.2.receive channel next answer) (by fun_prop)
@@ -144,7 +144,7 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     machine.finiteStep (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
       (fun op query => List.take (clock word) <$> ProbOracleComp.query (op, query)) cfg
-  have hstep : IsTidyOraclePPTOn (encPair encBits encFiniteConfig) encFiniteConfig
+  have hstep : IsTidyOraclePPTOn (encProd encBits encFiniteConfig) encFiniteConfig
       (fun pair => step pair.1 pair.2) :=
     (IsTidyOraclePPTOn.finiteStep machine).preprocess
       (prepare := fun pair : List Bool × FiniteConfig k Bool Control Operation =>

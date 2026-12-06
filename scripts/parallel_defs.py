@@ -82,6 +82,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+from proof_lengths import escape_github as escape  # noqa: E402
 
 BUILD_DIR = ROOT / ".lake/build/lib/lean"
 READER = ROOT / "scripts/ParallelDefs.lean"
@@ -355,12 +356,6 @@ def markdown(found: list[Finding] | list[Group], examined: int, limit: int,
     lines += [f"\nScope: {scope} Inspect the Repeated-proof-block notice for repeated tactic blocks. "
               "An empty report does not replace source search and semantic review.\n"]
     return "\n".join(lines) + "\n"
-
-
-def escape(text: str, prop: bool = False) -> str:
-    """Escape a GitHub workflow command's message, or a property value when `prop`."""
-    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def annotations(found: list[Finding] | list[Group], limit: int) -> list[str]:

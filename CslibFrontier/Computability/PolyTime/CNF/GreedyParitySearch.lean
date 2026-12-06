@@ -12,12 +12,11 @@ public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.BigOperators.Ring.List
-import Mathlib.Data.List.Dedup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Runtime greedy parity-row search for CNF formulas
@@ -105,10 +104,8 @@ theorem length_encNat_candidateTupleCount_le (m P : ℕ) :
 /-- `candidateTupleCount m P` is computable in polynomial time in binary from unary `(m, P)`. -/
 @[fun_prop] theorem computableInPolyTime_candidateTupleCount :
     ComputableInPolyTime (fun p : ℕ × ℕ => candidateTupleCount p.1 p.2)
-      (encPair encUnary encUnary) encNat := by
-  have h2m := ComputableInPolyTime.unary_to_binary.comp'
-    (ComputableInPolyTime.unary_mul' (.const 2) (ComputableInPolyTime.fst encUnary encUnary))
-  exact ComputableInPolyTime.binary_pow' h2m (ComputableInPolyTime.snd encUnary encUnary)
+      (encProd encUnary encUnary) encNat := by
+  polytime [candidateTupleCount]
 
 @[fun_prop] theorem computableInPolyTime_candidateTupleCount' {α : Type} {input : α ↪ List Bool}
     {m P : α → ℕ} (hm : ComputableInPolyTime m input encUnary)
@@ -241,14 +238,15 @@ theorem exists_fin_of_lt_candidateTupleCount {m P j : ℕ} (hj : j < candidateTu
 /-- Test tuples `γ = ((e₁, c₁), …, (e_P, c_P))` with clause indices in unary: the concatenation of
 the framed pairs, each pair the framed unary clause index `e` followed by the bit `c`. -/
 abbrev encTestPairs : List (ℕ × Bool) ↪ List Bool :=
-  encList (encPair encUnary encBool)
+  encList (encProd encUnary encBool)
 
 /-- `decodeTestTuple m P j` is computable in polynomial time from unary `(m, P)` and binary `j`. -/
 @[fun_prop] theorem computableInPolyTime_decodeTestTuple :
     ComputableInPolyTime (fun (((m, P), j) : (ℕ × ℕ) × ℕ) => decodeTestTuple m P j)
-      (encPair (encPair encUnary encUnary) encNat) encTestPairs := by
-  let encElem := encPair encUnary encBool; let encState := encPair encNat (encList encElem)
-  let encQ := encPair (encPair encUnary encState) encBool
+      (encProd (encProd encUnary encUnary) encNat) encTestPairs := by
+  let encElem := encProd encUnary encBool
+  let encState := encProd encNat (encList encElem)
+  let encQ := encProd (encProd encUnary encState) encBool
   let step (m : ℕ) (state : ℕ × List (ℕ × Bool)) : ℕ × List (ℕ × Bool) :=
     let d := if m = 0 then 0 else state.1 % (2 * m)
     (state.1 / (2 * m), state.2 ++ [(d / 2, decide (d % 2 = 1))])
@@ -256,64 +254,48 @@ abbrev encTestPairs : List (ℕ × Bool) ↪ List Bool :=
       ((List.replicate P true).foldl (fun state _ => step m state) (j, acc)).2 =
         acc ++ decodeTestTuple m P j := by
     induction P generalizing j acc with
-    | zero => simp only [List.replicate_zero, List.foldl_nil, decodeTestTuple_zero_right,
-        List.append_nil]
+    | zero =>
+      simp only [List.replicate_zero, List.foldl_nil, decodeTestTuple_zero_right, List.append_nil]
     | succ P ih =>
       rw [List.replicate_succ, List.foldl_cons, ih, decodeTestTuple_succ,
         List.append_assoc, List.singleton_append]
-  have hq1 := ComputableInPolyTime.fst (encPair encUnary encState) encBool
-  have hm_q := hq1.fst'
-  have hcur := hq1.snd'.fst'
-  have hacc := hq1.snd'.snd'
-  have hm0 := ComputableInPolyTime.decide_eq' hm_q (ComputableInPolyTime.const 0)
-  have h2m := ComputableInPolyTime.unary_to_binary.comp'
-    (ComputableInPolyTime.unary_mul' (.const 2) hm_q)
-  have hmod2m := ComputableInPolyTime.binary_mod.comp' (hcur.prod h2m)
-  have hd : ComputableInPolyTime
-      (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
-        if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat := by
-    convert hm0.ite (ComputableInPolyTime.const 0) hmod2m using 1
-    funext q; simp only [decide_eq_true_eq]
-  have hdiv2 := ComputableInPolyTime.binary_div.comp' (hd.prod (ComputableInPolyTime.const 2))
-  have hdigitIdx : ComputableInPolyTime
-      (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
-        (if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) / 2) encQ encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded hdiv2 hm_q fun q => by
-      split_ifs with hm
-      · omega
-      · have := Nat.mod_lt q.1.2.1 (show 0 < 2 * q.1.1 by omega); omega
-  have hmod2 := ComputableInPolyTime.binary_mod.comp' (hd.prod (ComputableInPolyTime.const 2))
-  have hbit := hmod2.beq (ComputableInPolyTime.const 1)
-  have hdiv2m := ComputableInPolyTime.binary_div.comp' (hcur.prod h2m)
-  have hsnoc := (ComputableInPolyTime.snoc encElem).comp' (hacc.prod (hdigitIdx.prod hbit))
+  have hd_le (m x : ℕ) : (if m = 0 then 0 else x % (2 * m)) / 2 ≤ m := by
+    split_ifs with hm
+    · omega
+    · have := Nat.mod_lt x (show 0 < 2 * m by omega)
+      omega
   have hstep : ComputableInPolyTime
-      (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => step q.1.1 q.1.2) encQ encState :=
-    hdiv2m.prod hsnoc
-  have hfst_in := ComputableInPolyTime.fst (encPair encUnary encUnary) encNat
-  have hlist := hfst_in.snd'.encoding_comp
-  have hinit := (ComputableInPolyTime.snd (encPair encUnary encUnary) encNat).prod
-    (ComputableInPolyTime.const (encOut := encList encElem) [])
-  have hpar := hfst_in.fst'
+      (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => step q.1.1 q.1.2) encQ encState := by
+    have hmod2m : ComputableInPolyTime
+        (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => q.1.2.1 % (2 * q.1.1)) encQ encNat :=
+      ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
+    have hd : ComputableInPolyTime
+        (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
+          if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat := by
+      fun_prop
+    have hdigitIdx := ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_div' hd (.const 2)) (by fun_prop) fun q =>
+      hd_le q.1.1 q.1.2.1
+    have hbit := ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.binary_mod' hd (.const 2)) (.const 1)
+    polytime [step]
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBool) (encL := encBits) (encB := encState) (encP := encUnary)
-    (par := fun p : (ℕ × ℕ) × ℕ => p.1.1) (step := fun m state _ => step m state)
-    hpar hlist hinit hstep
-    (growth := fun p => 4 * (encPair (encPair encUnary encUnary) encNat p).length + 6)
+    (par := fun p : (ℕ × ℕ) × ℕ => p.1.1) (list := fun p => List.replicate p.1.2 true)
+    (init := fun p => (p.2, [])) (step := fun m state _ => step m state)
+    (by fun_prop) (by fun_prop) (by fun_prop) hstep
+    (growth := fun p => 4 * (encProd (encProd encUnary encUnary) encNat p).length + 6)
     (((PolyBounded.const 4).mul .self).add (.const 6))
     (fun p state _ _ => by
-      have hm_le : p.1.1 ≤ (encPair (encPair encUnary encUnary) encNat p).length := by enc_len
-      have hd_le : (if p.1.1 = 0 then 0 else state.1 % (2 * p.1.1)) / 2 ≤ p.1.1 := by
-        split_ifs with hm
-        · omega
-        · have := Nat.mod_lt state.1 (show 0 < 2 * p.1.1 by omega); omega
+      have hm_le : p.1.1 ≤ (encProd (encProd encUnary encUnary) encNat p).length := by enc_len
+      have hd_le' := hd_le p.1.1 state.1
       have hdiv_le : (encNat (state.1 / (2 * p.1.1))).length ≤ (encNat state.1).length := by
         simp only [encNat_apply, Nat.size_eq_bits_len]
         exact Nat.size_le_size (Nat.div_le_self _ _)
       enc_len [step, encState, encElem, encList_append, encList_cons, encList_nil, List.append_nil])
-  have hres := hfold.snd'
-  convert hres using 1
+  convert hfold.snd' using 1
   funext p
-  simp only [encUnary_apply, hfold_acc, List.nil_append]
+  simp only [hfold_acc, List.nil_append]
 
 @[fun_prop] theorem computableInPolyTime_decodeTestTuple' {α : Type} {input : α ↪ List Bool}
     {m P j : α → ℕ} (hm : ComputableInPolyTime m input encUnary)
@@ -387,31 +369,15 @@ theorem count_true_materializeTestRow_decodeTestTuple_le (m P j : ℕ) :
 /-- `materializeTestRow` is computable in polynomial time from unary `m` and `(e, c)` pairs. -/
 @[fun_prop] theorem computableInPolyTime_materializeTestRow :
     ComputableInPolyTime (fun p : ℕ × List (ℕ × Bool) => materializeTestRow p.1 p.2)
-      (encPair encUnary encTestPairs) encBits := by
+      (encProd encUnary encTestPairs) encBits := by
   unfold materializeTestRow
-  let encElem := encPair encUnary encBool; let encIn := encPair encUnary (encList encElem)
-  have hrange := ComputableInPolyTime.range.comp'
-    (ComputableInPolyTime.fst encUnary (encList encElem))
-  have hlist := (ComputableInPolyTime.fst encIn encUnary).snd'
-  have hr1 := ComputableInPolyTime.fst (encPair encUnary encBool) encElem
-  have hr2 := ComputableInPolyTime.snd (encPair encUnary encBool) encElem
-  have heq := ComputableInPolyTime.decide_eq' hr2.fst' hr1.fst'
-  have hxor := (ComputableInPolyTime.of_finite (encOut := encBool)
-    (fun b : Bool × Bool => xor b.1 b.2)).comp' (hr1.snd'.prod hr2.snd')
-  have hstep : ComputableInPolyTime
-      (fun r : (ℕ × Bool) × (ℕ × Bool) => if r.2.1 = r.1.1 then xor r.1.2 r.2.2 else r.1.2)
-      (encPair (encPair encUnary encBool) encElem) encBool := by
-    convert heq.ite hxor hr1.snd' using 1; funext r; simp only [decide_eq_true_eq]
-  exact ComputableInPolyTime.mapToBitsWithInput hrange
-    (ComputableInPolyTime.foldlWith
-      (encA := encElem) (encL := encList encElem) (encB := encBool) (encP := encUnary)
-      (par := fun q : (ℕ × List (ℕ × Bool)) × ℕ => q.2)
-      (list := fun q : (ℕ × List (ℕ × Bool)) × ℕ => q.1.2)
-      (init := fun _ : (ℕ × List (ℕ × Bool)) × ℕ => false)
-      (step := fun e acc p => if p.1 = e then xor acc p.2 else acc)
-      (ComputableInPolyTime.snd encIn encUnary) hlist (ComputableInPolyTime.const false) hstep
-      (B := fun _ => 1) (.const 1)
-      (fun _ _ _ => by simp only [encBool_apply, List.length_singleton, le_rfl]))
+  exact ComputableInPolyTime.mapToBitsWithInput (by fun_prop)
+    (ComputableInPolyTime.foldlWithInput_of_bounded_growth (encA := encProd encUnary encBool)
+      (encL := encTestPairs) (by fun_prop)
+      ⟨by fun_prop, by fun_prop, inferInstance, inferInstance⟩
+      (growth := fun _ => 0)
+      ⟨.const 0, fun _ _ _ _ => by
+        simp only [encBool_apply, List.length_singleton, Nat.le_add_right]⟩)
 
 @[fun_prop] theorem computableInPolyTime_materializeTestRow' {α : Type} {input : α ↪ List Bool}
     {m : α → ℕ} {γ : α → List (ℕ × Bool)} (hm : ComputableInPolyTime m input encUnary)
@@ -739,16 +705,16 @@ theorem numPassing_greedyParityRows_fin {n P : ℕ} (φ : CNF (Fin n))
 
 /-- Binary encoding of the live streaming accumulator `((m, P), (rows, bestOpt))`. -/
 def encSelectBestAcc : SelectBestAcc ↪ List Bool :=
-  encPair (encPair encUnary encUnary)
-    (encPair (encList encBits) (encOption (encPair encBits encNat)))
+  encProd (encProd encUnary encUnary)
+    (encProd (encList encBits) (encSilentOption (encProd encBits encNat)))
 
 /-- Input encoding for `selectBestTestRow` (and outer-loop state): unary `(m, P)` and `rows`. -/
 def encSelectBestIn : (ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encList encBits))
+  encProd encUnary (encProd encUnary (encList encBits))
 
 /-- Input encoding for `greedyParityRows`: unary `(n, m, P)` and framed bit-rows `initRows`. -/
 def encGreedyIn : (ℕ × ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encUnary encSelectBestIn
+  encProd encUnary encSelectBestIn
 
 end Cslib.Logic.PL.CNF
 
@@ -768,14 +734,10 @@ open Finset Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
   materializeTestRow m (decodeTestTuple m P j)
 
 theorem computableInPolyTime_candRowOfState :
-    ComputableInPolyTime candRowOfState (encPair encNat encSelectBestAcc) encBits := by
-  unfold candRowOfState encSelectBestAcc
-  let encRest := encPair (encList encBits) (encOption (encPair encBits encNat))
-  let encAcc := encPair (encPair encUnary encUnary) encRest
-  have hj := ComputableInPolyTime.fst encNat encAcc
-  have hmP := (ComputableInPolyTime.snd encNat encAcc).fst'
-  exact computableInPolyTime_materializeTestRow' hmP.fst'
-    (computableInPolyTime_decodeTestTuple' hmP.fst' hmP.snd' hj)
+    ComputableInPolyTime candRowOfState (encProd encNat encSelectBestAcc) encBits := by
+  polytime [candRowOfState, encSelectBestAcc]
+
+attribute [local fun_prop] computableInPolyTime_candRowOfState
 
 /-- Existing parity-test rows extended with the candidate row at `IndexFold` state `s`. -/
 @[expose] def augCandidateRows (s : ℕ × SelectBestAcc) : List (List Bool) :=
@@ -783,15 +745,8 @@ theorem computableInPolyTime_candRowOfState :
   rows ++ [candRowOfState s]
 
 theorem computableInPolyTime_augCandidateRows :
-    ComputableInPolyTime augCandidateRows (encPair encNat encSelectBestAcc) (encList encBits) := by
-  unfold augCandidateRows
-  have hcand := computableInPolyTime_candRowOfState
-  unfold encSelectBestAcc at hcand ⊢
-  let encRest := encPair (encList encBits) (encOption (encPair encBits encNat))
-  have hrows := (ComputableInPolyTime.fst (encList encBits) _).comp'
-    ((ComputableInPolyTime.snd (encPair encUnary encUnary) encRest).comp'
-      (ComputableInPolyTime.snd encNat (encPair (encPair encUnary encUnary) encRest)))
-  exact (ComputableInPolyTime.snoc encBits).comp' (hrows.prod hcand)
+    ComputableInPolyTime augCandidateRows (encProd encNat encSelectBestAcc) (encList encBits) := by
+  polytime [augCandidateRows, encSelectBestAcc]
 
 /-- Update `SelectBestAcc` after evaluating the candidate score `p.2` at `IndexFold` state `p.1`. -/
 @[expose] def finishSelectBestStep (p : (ℕ × SelectBestAcc) × ℕ) : SelectBestAcc :=
@@ -804,34 +759,16 @@ theorem computableInPolyTime_augCandidateRows :
 
 theorem computableInPolyTime_finishSelectBestStep :
     ComputableInPolyTime finishSelectBestStep
-      (encPair (encPair encNat encSelectBestAcc) encNat) encSelectBestAcc := by
-  unfold finishSelectBestStep
-  have hcand0 := computableInPolyTime_candRowOfState
-  unfold encSelectBestAcc at hcand0 ⊢
-  let eBest := encPair encBits encNat; let encRest := encPair (encList encBits) (encOption eBest)
-  let encAcc := encPair (encPair encUnary encUnary) encRest
-  let encIn := encPair (encPair encNat encAcc) encNat
-  have hs := ComputableInPolyTime.fst (encPair encNat encAcc) encNat
-  have hval := ComputableInPolyTime.snd (encPair encNat encAcc) encNat
-  have hacc := hs.snd'
-  have hmP := hacc.fst'
-  have hrest := hacc.snd'
-  have hsomeCand := (ComputableInPolyTime.optionSome eBest).comp' ((hcand0.comp' hs).prod hval)
-  have hq_in := ComputableInPolyTime.fst encIn eBest
-  have hq_best := ComputableInPolyTime.snd encIn eBest
-  have hlt := ComputableInPolyTime.binary_lt' (hval.comp' hq_in) hq_best.snd'
-  have hsome_q := hsomeCand.comp' hq_in
-  have hbest_q := (ComputableInPolyTime.optionSome eBest).comp' hq_best
-  exact hmP.prod (hrest.fst'.prod
-    (ComputableInPolyTime.optionElimWithInput hrest.snd' hsomeCand (hlt.ite hsome_q hbest_q)))
+      (encProd (encProd encNat encSelectBestAcc) encNat) encSelectBestAcc := by
+  polytime [finishSelectBestStep, encSelectBestAcc]
 
 /-- Native callback certificate for one candidate step `selectBestStep countSys`. -/
 noncomputable def selectBestStepCertificate {countSys : List (List Bool) → ℕ}
     (cCount : NativeCertificate countSys (encList encBits) encNat) :
     NativeCertificate (selectBestStep countSys)
-      (encPair encNat encSelectBestAcc) encSelectBestAcc :=
-  let cId : NativeCertificate id (encPair encNat encSelectBestAcc)
-      (encPair encNat encSelectBestAcc) :=
+      (encProd encNat encSelectBestAcc) encSelectBestAcc :=
+  let cId : NativeCertificate id (encProd encNat encSelectBestAcc)
+      (encProd encNat encSelectBestAcc) :=
     NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
   ((NativeCertificate.ofPolyTime computableInPolyTime_finishSelectBestStep).comp
     (cId.prod (cCount.comp (NativeCertificate.ofPolyTime
@@ -841,38 +778,21 @@ private def selectBestCountIn (a : ℕ × ℕ × List (List Bool)) : ℕ := cand
 
 private theorem computableInPolyTime_selectBestCountIn :
     ComputableInPolyTime selectBestCountIn encSelectBestIn encNat := by
-  unfold selectBestCountIn encSelectBestIn
-  let encTail := encPair encUnary (encList encBits)
-  exact computableInPolyTime_candidateTupleCount'
-    (ComputableInPolyTime.fst encUnary encTail)
-    ((ComputableInPolyTime.fst encUnary (encList encBits)).comp'
-      (ComputableInPolyTime.snd encUnary encTail))
+  polytime [selectBestCountIn, encSelectBestIn]
 
 private def selectBestInitIn (a : ℕ × ℕ × List (List Bool)) : SelectBestAcc :=
   ((a.1, a.2.1), (a.2.2, none))
 
 private theorem computableInPolyTime_selectBestInitIn :
     ComputableInPolyTime selectBestInitIn encSelectBestIn encSelectBestAcc := by
-  unfold selectBestInitIn encSelectBestIn encSelectBestAcc
-  let encTail := encPair encUnary (encList encBits)
-  have hm := ComputableInPolyTime.fst encUnary encTail
-  have ht := ComputableInPolyTime.snd encUnary encTail
-  have hP := (ComputableInPolyTime.fst encUnary (encList encBits)).comp' ht
-  have hrows := (ComputableInPolyTime.snd encUnary (encList encBits)).comp' ht
-  exact (hm.prod hP).prod (hrows.prod (.const none))
+  polytime [selectBestInitIn, encSelectBestIn, encSelectBestAcc]
 
 private def extractSelectBestRow (r : ℕ × SelectBestAcc) : List Bool :=
   r.2.2.2.elim (List.replicate r.2.1.1 false) Prod.fst
 
 private theorem computableInPolyTime_extractSelectBestRow :
-    ComputableInPolyTime extractSelectBestRow (encPair encNat encSelectBestAcc) encBits := by
-  unfold extractSelectBestRow encSelectBestAcc
-  let eBest := encPair encBits encNat; let encRest := encPair (encList encBits) (encOption eBest)
-  let encAcc := encPair (encPair encUnary encUnary) encRest
-  have hacc := ComputableInPolyTime.snd encNat encAcc
-  have hrep := (ComputableInPolyTime.bitsReplicate false).comp' hacc.fst'.fst'
-  exact ComputableInPolyTime.optionElimWithInput hacc.snd'.snd' hrep
-    (ComputableInPolyTime.snd (encPair encNat encAcc) eBest).fst'
+    ComputableInPolyTime extractSelectBestRow (encProd encNat encSelectBestAcc) encBits := by
+  polytime [extractSelectBestRow, encSelectBestAcc]
 
 /-- Native streaming machine certificate for `selectBestTestRow` via `IndexFold.certificate`, for a
 fixed counter `(countSys, cCount)` supplied before runtime inputs `(m, P, rows)`. -/
@@ -895,15 +815,8 @@ private def appendSelectedRow (p : (ℕ × ℕ × List (List Bool)) × List Bool
     ℕ × ℕ × List (List Bool) := (p.1.1, p.1.2.1, p.1.2.2 ++ [p.2])
 
 private theorem computableInPolyTime_appendSelectedRow :
-    ComputableInPolyTime appendSelectedRow (encPair encSelectBestIn encBits) encSelectBestIn := by
-  unfold appendSelectedRow encSelectBestIn
-  let encTail := encPair encUnary (encList encBits)
-  let encS := encPair encUnary encTail
-  have hs := ComputableInPolyTime.fst encS encBits
-  have hrow := ComputableInPolyTime.snd encS encBits
-  have htail := hs.snd'
-  have hsnoc := (ComputableInPolyTime.snoc encBits).comp' (htail.snd'.prod hrow)
-  exact hs.fst'.prod (htail.fst'.prod hsnoc)
+    ComputableInPolyTime appendSelectedRow (encProd encSelectBestIn encBits) encSelectBestIn := by
+  polytime [appendSelectedRow, encSelectBestIn]
 
 private def greedyOuterStep (countSys : List (List Bool) → ℕ)
     (s : ℕ × ℕ × List (List Bool)) : ℕ × ℕ × List (List Bool) :=
@@ -929,9 +842,7 @@ private def greedyRoundCountIn (a : ℕ × ℕ × ℕ × List (List Bool)) : ℕ
 
 private theorem computableInPolyTime_greedyRoundCountIn :
     ComputableInPolyTime greedyRoundCountIn encGreedyIn encNat := by
-  unfold greedyRoundCountIn encGreedyIn
-  exact ComputableInPolyTime.unary_to_binary.comp'
-    (ComputableInPolyTime.unary_mul' (.const 3) (ComputableInPolyTime.fst encUnary encSelectBestIn))
+  polytime [greedyRoundCountIn, encGreedyIn]
 
 /-- Native machine certificate for the `3 * n`-round `greedyParityRows` procedure for a fixed
 counter `(countSys, cCount)`.

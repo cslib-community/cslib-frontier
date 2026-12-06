@@ -82,37 +82,37 @@ theorem length_enc_inr_le {fl : List ℕ} {m P k : ℕ} {d : PacketDesc} (h : Pa
   obtain ⟨hp, hnb, hfl', ha, hL, hi, htl, ht, hcols, hζ, hζ1, htags, hslots, hβ, hβ'⟩ := h
   have h2m : 2 * (m + 1) ≤ B := le_trans (Nat.le_mul_of_pos_right _ (by omega)) hB
   have hP1 : P + 1 ≤ B := le_trans (Nat.le_mul_of_pos_left _ (by omega)) hB
-  have hLm : 2 ^ d.1.a ≤ m + 1 := by
+  have hLm : 2 ^ d.ctx.a ≤ m + 1 := by
     rcases Nat.eq_zero_or_pos m with h0 | h0
     · rw [h0, Nat.log_zero_right, Nat.le_zero] at ha; rw [ha, h0]; simp
     · exact (two_pow_le_of_le_log ha (by omega)).trans (Nat.le_succ _)
-  have htiles : d.1.tiles ≤ 2 * (m + 1) := by
+  have htiles : d.ctx.tiles ≤ 2 * (m + 1) := by
     rw [htl, pow_succ]
     have := Nat.pow_le_pow_right (n := 2) (by norm_num) hi
     omega
-  have haL := Nat.lt_two_pow_self (n := d.1.a)
-  have hiL := Nat.lt_two_pow_self (n := d.1.i)
-  have hiL' : 2 ^ d.1.i ≤ 2 ^ d.1.a := Nat.pow_le_pow_right (by norm_num) hi
-  have hflB : d.1.fl.length ≤ B := by rw [hfl']; exact hfl
-  have hfl1' : ∀ z ∈ d.1.fl, z ≤ 1 := by rw [hfl']; exact hfl1
-  have hctx := length_enc_packetCtx_le d.1 (B := B) (by omega) hflB hfl1' (by omega) (by omega)
+  have haL := Nat.lt_two_pow_self (n := d.ctx.a)
+  have hiL := Nat.lt_two_pow_self (n := d.ctx.i)
+  have hiL' : 2 ^ d.ctx.i ≤ 2 ^ d.ctx.a := Nat.pow_le_pow_right (by norm_num) hi
+  have hflB : d.ctx.fl.length ≤ B := by rw [hfl']; exact hfl
+  have hfl1' : ∀ z ∈ d.ctx.fl, z ≤ 1 := by rw [hfl']; exact hfl1
+  have hctx := length_enc_packetCtx_le d.ctx (B := B) (by omega) hflB hfl1' (by omega) (by omega)
     (by omega) (by omega) (by omega) (by omega) hcols (hζ.trans hfl) hζ1
-  have htg : (encList (encPair encBool encNat) d.2.1).length ≤ B * (2 * (B + 3) + 1) := by
+  have htg : (encList (encProd encBool encNat) d.ports).length ≤ B * (2 * (B + 3) + 1) := by
     refine (length_encList_le _ _ (b := B + 3) fun b hb => ?_).trans
       (Nat.mul_le_mul_right _ (htags ▸ hk))
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     have := length_encNat_le_of_lt_two_pow (hslots b hb)
-    have := Nat.lt_two_pow_self (n := d.1.a)
+    have := Nat.lt_two_pow_self (n := d.ctx.a)
     omega
-  have hbeta : (encList encUnary d.2.2).length ≤ B * (2 * B + 1) := by
+  have hbeta : (encList encUnary d.exponents).length ≤ B * (2 * B + 1) := by
     refine (length_encList_le _ _ (b := B) fun b hb => ?_).trans (Nat.mul_le_mul_right _ ?_)
     · rw [encUnary_apply, List.length_replicate]
       exact (hβ' b hb).trans (hp.trans (by omega))
-    · calc d.2.2.length ≤ d.1.tiles * d.1.p := hβ
+    · calc d.exponents.length ≤ d.ctx.tiles * d.ctx.p := hβ
         _ ≤ 2 * (m + 1) * (P + 1) := Nat.mul_le_mul htiles (hp.trans (Nat.le_succ _))
         _ ≤ B := hB
   rw [length_encSum]
-  simp only [Sum.elim_inr, encPacketDesc, length_encPair]
+  simp only [Sum.elim_inr, encPacketDesc, length_encProd]
   linarith
 
 /-- **The encoded length of a call** is at most `64 (B + 1) ^ 3 + 2 B R` when its scale, depth,
@@ -126,15 +126,15 @@ theorem length_encCall_le {x : Call T} {B R : ℕ} (hs : x.scale ≤ B) (hd : x.
     (hdesc : ∀ v ∈ x.net.vertices, (VertexDesc.enc encT v.2).length ≤ R) :
     (encCall encT x).length ≤ 64 * (B + 1) ^ 3 + 2 * B * R := by
   have h1 := length_encList_le_of_le_one hfl1
-  have hv : ∀ v ∈ x.net.vertices, (encPair (encList encNat) (VertexDesc.enc encT) v).length ≤
+  have hv : ∀ v ∈ x.net.vertices, (encProd (encList encNat) (VertexDesc.enc encT) v).length ≤
       2 * (B * (2 * B + 1)) + 1 + R := fun v hv => by
-    rw [length_encPair]
+    rw [length_encProd]
     have := (length_encList_le encNat _ (b := B) fun i hi => length_encNat_le
       ((hports v hv).2 i hi)).trans (Nat.mul_le_mul_right _ (hports v hv).1)
     have := hdesc v hv
     omega
   have hvs := (length_encList_le _ _ hv).trans (Nat.mul_le_mul_right _ hV)
-  simp only [encCall, encParams, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [encCall, encParams, length_encProd, encUnary_apply, List.length_replicate,
     DescribedNetwork.encDescribed, encOfEquiv, Function.Embedding.trans_apply,
     Equiv.coe_toEmbedding, DescribedNetwork.equivProd, Equiv.coe_fn_mk] at hvs ⊢
   have h2 : B * (2 * (2 * (B * (2 * B + 1)) + 1 + R) + 1) =
@@ -206,7 +206,7 @@ theorem length_encValue_le (ev : T → List Bool → List ℕ)
     (x : Call T) :
     (encValue (x.depth, value ev mk x)).length ≤
       2 * x.depth + 1 + x.fl.length * (2 * (x.prec + 1) + 1) := by
-  rw [length_encPair, encUnary_apply, List.length_replicate]
+  rw [length_encProd, encUnary_apply, List.length_replicate]
   have := length_encList_le_of_reducedAt (reducedAt_value ev mk x)
   simp only at this ⊢
   omega
@@ -219,60 +219,74 @@ variable {ws : ℕ → List ℕ} {ps : ℕ → ℕ} {N : ℕ} {fl : List ℕ}
 
 /-- An accumulator whose product, sum and stored values are reduced at precision `N`. -/
 @[expose] def AccReduced (N : ℕ) (fl : List ℕ) (acc : ChildCursor.Acc (List ℕ)) : Prop :=
-  ReducedAt N fl acc.1 ∧ ReducedAt N fl acc.2.1 ∧ ∀ y ∈ acc.2.2, ReducedAt N fl y
+  let (prodAcc, sumAcc, stored) := acc
+  ReducedAt N fl prodAcc ∧ ReducedAt N fl sumAcc ∧ ∀ y ∈ stored, ReducedAt N fl y
 
 /-- **The accumulator stays reduced** along the children, and its stored values only grow. -/
 theorem accReduced_runAcc (vals : ChildCursor.State → List ℕ) (l : List ChildCursor.State)
     {acc : ChildCursor.Acc (List ℕ)} (h : AccReduced N fl acc) :
     AccReduced N fl (ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
         (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) vals l acc) ∧
-      acc.2.2.length ≤ (ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
-        (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) vals l
-          acc).2.2.length := by
+      (match acc with | (_, _, stored) => stored.length) ≤
+        (match ChildCursor.runAcc ws ps 64 (GaloisRingArith.mul N fl)
+            (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl)
+            vals l acc with
+          | (_, _, stored) => stored.length) := by
   induction l generalizing acc with
   | nil => exact ⟨h, le_rfl⟩
   | cons s l ih =>
     simp only [ChildCursor.runAcc, List.foldl_cons] at ih ⊢
+    rcases acc with ⟨prodAcc, sumAcc, stored⟩
+    obtain ⟨h1, h2, h3⟩ := h
     have hstep : AccReduced N fl (ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
-        (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s acc
-          (vals s)) ∧ acc.2.2.length ≤ (ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
-        (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s acc
-          (vals s)).2.2.length := by
+        (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s
+          (prodAcc, sumAcc, stored) (vals s)) ∧
+        stored.length ≤
+          (match ChildCursor.absorbAt ws ps 64 (GaloisRingArith.mul N fl)
+              (GaloisRingArith.add N fl) (GaloisRingArith.one fl) (GaloisRingArith.zero fl) s
+              (prodAcc, sumAcc, stored) (vals s) with
+            | (_, _, st) => st.length) := by
       unfold ChildCursor.absorbAt
       split_ifs
-      · exact ⟨⟨reducedAt_mul _ _ _ _, h.2.1, h.2.2⟩, le_rfl⟩
+      · exact ⟨⟨reducedAt_mul _ _ _ _, h2, h3⟩, le_rfl⟩
       · refine ⟨⟨reducedAt_one _ _, reducedAt_zero _ _, fun y hy => ?_⟩, by simp⟩
         rcases List.mem_append.mp hy with hy | hy
-        · exact h.2.2 y hy
+        · exact h3 y hy
         · rw [List.mem_singleton.mp hy]; exact reducedAt_add _ _ _ _
-      · exact ⟨⟨reducedAt_one _ _, reducedAt_add _ _ _ _, h.2.2⟩, le_rfl⟩
-    obtain ⟨h1, h2⟩ := ih hstep.1
-    exact ⟨h1, hstep.2.trans h2⟩
+      · exact ⟨⟨reducedAt_one _ _, reducedAt_add _ _ _ _, h3⟩, le_rfl⟩
+    obtain ⟨ha, hb⟩ := ih hstep.1
+    exact ⟨ha, hstep.2.trans hb⟩
 
 /-- **The encoded length of a frame** is at most `64 (B + 1) ^ 3` when its cursor state's numbers
 and exponents, the number of stored values, `N + 1` and `e` are at most `B`, and its accumulator is
 reduced at precision `N`. -/
 theorem length_encFrame_le {o : Option ChildCursor.State} {acc : ChildCursor.Acc (List ℕ)}
-    {B : ℕ} (hst : ∀ s, o = some s → s.1 ≤ B ∧ s.2.1 ≤ B ∧ s.2.2.1.length ≤ B ∧
-      (∀ b ∈ s.2.2.1, b ≤ B) ∧ s.2.2.2 ≤ B)
-    (hacc : AccReduced N fl acc) (hst' : acc.2.2.length ≤ B) (hN : N + 1 ≤ B)
-    (he : fl.length ≤ B) : (encFrame (o, acc)).length ≤ 64 * (B + 1) ^ 3 := by
+    {B : ℕ}
+    (hst : ∀ s, o = some s →
+      let (j, i, β, g) := s
+      j ≤ B ∧ i ≤ B ∧ β.length ≤ B ∧ (∀ b ∈ β, b ≤ B) ∧ g ≤ B)
+    (hacc : AccReduced N fl acc)
+    (hst' : let (_, _, stored) := acc; stored.length ≤ B)
+    (hN : N + 1 ≤ B) (he : fl.length ≤ B) :
+    (encFrame (o, acc)).length ≤ 64 * (B + 1) ^ 3 := by
+  rcases acc with ⟨prodAcc, sumAcc, stored⟩
+  obtain ⟨hprod, hsum, hstored_red⟩ := hacc
   have hred : ∀ c, ReducedAt N fl c → (encList encNat c).length ≤ B * (2 * B + 1) := fun c hc =>
     (length_encList_le_of_reducedAt hc).trans (Nat.mul_le_mul he (by omega))
-  have hopt : (encOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
-    rcases o with _ | s
-    · simp [encOption]
-    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst s rfl
+  have hopt : (encSilentOption ChildCursor.encState o).length ≤ 4 * B ^ 2 + 7 * B + 4 := by
+    rcases o with _ | ⟨j, i, β, g⟩
+    · simp [encSilentOption]
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hst (j, i, β, g) rfl
       have hβ := (length_encList_le encNat _ (b := B) fun b hb => length_encNat_le (h4 b hb)).trans
         (Nat.mul_le_mul_right _ h3)
-      simp only [encOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
-        ChildCursor.encState, length_encPair, encUnary_apply, List.length_replicate]
+      simp only [encSilentOption, Function.Embedding.coeFn_mk, Option.elim_some, List.length_cons,
+        ChildCursor.encState, length_encProd, encUnary_apply, List.length_replicate]
       linarith
   have hstored := (length_encList_le (encList encNat) _ (b := B * (2 * B + 1)) fun y hy =>
-    hred y (hacc.2.2 y hy)).trans (Nat.mul_le_mul_right _ hst')
-  have h1 := hred _ hacc.1
-  have h2 := hred _ hacc.2.1
-  simp only [encFrame, length_encPair]
+    hred y (hstored_red y hy)).trans (Nat.mul_le_mul_right _ hst')
+  have h1 := hred _ hprod
+  have h2 := hred _ hsum
+  simp only [encFrame, length_encProd]
   linarith
 
 end Frames
@@ -290,7 +304,7 @@ variable {x : Call T}
 /-- The numbers of an active call with at most `m` edges at scale `m`. -/
 theorem active_numbers (ha : active x = true) (hM : x.edges ≤ x.scale) :
     (nodes x).length ≤ 2 * x.scale ∧ numPoints x ≤ 2 * x.scale ^ 2 + 1 ∧
-      (packing x).2.1 ≤ x.scale ^ 2 ∧ shift x ≤ 48 * (x.scale + 1) ^ 4 ∧
+      NativeChild.packingNumPackets (packing x) ≤ x.scale ^ 2 ∧ shift x ≤ 48 * (x.scale + 1) ^ 4 ∧
       ∀ j, nodePrec x j ≤ x.prec + 40 * x.scale ^ 2 ∧
         2 ^ (level x ((nodes x).getD j 0) + 1) ≤ 4 * x.scale := by
   obtain ⟨haL, h12, hL, huL, hLs, hh⟩ := slots_facts ha
@@ -372,12 +386,13 @@ theorem length_encFrame_frameAt_le (ha : active x = true) (hM : x.edges ≤ x.sc
       (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, qs) := by
     rw [children]; exact hrun
   rw [← ChildCursor.runAcc_append, List.take_append_drop, hfull] at hsuf
-  have hstored : (ChildCursor.runAcc (weights x) (nodePrec x) 64
-      (GaloisRingArith.mul (wide x) x.fl) (GaloisRingArith.add (wide x) x.fl)
-      (GaloisRingArith.one x.fl) (GaloisRingArith.zero x.fl) vals ((children x).take c)
-      (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, [])).2.2.length ≤ frameBound x := by
+  have hstored : (match ChildCursor.runAcc (weights x) (nodePrec x) 64
+        (GaloisRingArith.mul (wide x) x.fl) (GaloisRingArith.add (wide x) x.fl)
+        (GaloisRingArith.one x.fl) (GaloisRingArith.zero x.fl) vals ((children x).take c)
+        (GaloisRingArith.one x.fl, GaloisRingArith.zero x.fl, []) with
+      | (_, _, stored) => stored.length) ≤ frameBound x := by
     refine hsuf.2.trans ?_
-    rw [hqlen]
+    dsimp only; rw [hqlen]
     have : (nodes x).length * numPoints x ≤ 2 * m * (2 * m ^ 2 + 1) := Nat.mul_le_mul hT hn
     have : 2 * m * (2 * m ^ 2 + 1) = 4 * m ^ 3 + 2 * m := by ring
     omega
@@ -391,7 +406,8 @@ theorem length_encFrame_frameAt_le (ha : active x = true) (hM : x.edges ≤ x.sc
     dsimp only
     refine ⟨by omega, by omega, ?_, fun b hb => ?_, by omega⟩
     · rw [hlen, weights, NativeChild.modeWeights, List.length_map, List.length_range]
-      have h1 : (packing x).2.1 * (2 ^ (level x ((nodes x).getD j 0) + 1) * nodePrec x j) ≤
+      have h1 : NativeChild.packingNumPackets (packing x) *
+          (2 ^ (level x ((nodes x).getD j 0) + 1) * nodePrec x j) ≤
           m ^ 2 * (4 * m * (p + 40 * m ^ 2)) :=
         Nat.mul_le_mul hP (Nat.mul_le_mul hlj hpj)
       have h2 : m ^ 2 * (4 * m * (p + 40 * m ^ 2)) = 4 * (m ^ 3 * p) + 160 * m ^ 5 := by ring
@@ -429,7 +445,7 @@ theorem Shape.length_le (ev : T → List Bool → List ℕ) (h₀s : x₀.scale 
     (encCall encT x).length ≤ 1000 * (Z + 1) ^ 3 ∧
       (encValue (x.depth, value ev nativeMk x)).length ≤ 1000 * (Z + 1) ^ 3 ∧
       (active x = true → ∀ vals c,
-        (encPair (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 1000 * (Z + 1) ^ 3) := by
+        (encProd (encCall encT) encFrame (x, frameAt x vals c)).length ≤ 1000 * (Z + 1) ^ 3) := by
   set m := x₀.edges with hm
   set P := x₀.prec + (m + 1) * (40 * m ^ 2) with hP
   -- The numbers of `x`.
@@ -498,7 +514,7 @@ theorem Shape.length_le (ev : T → List Bool → List ℕ) (h₀s : x₀.scale 
       have : 256 * (m + 1) ^ 5 * (x.prec + 1) ≤ 256 * (m + 1) ^ 5 * (P + 1) := by gcongr
       omega
     have hfZ : (frameBound x + 1) ^ 3 ≤ (Z + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-    rw [length_encPair]
+    rw [length_encProd]
     dsimp only
     omega
 

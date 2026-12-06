@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Snapshot
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Logic.Relation
+import CslibFrontier.Computability.Distributed.AsyncNet
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Perm.Basic
@@ -1096,12 +1097,10 @@ private theorem snapState_isSome_omega [DecidableEq P] [DecidableRel sys.graph.A
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
     (hexec : sys.snapLts.OmegaExecution ss xs) {p : P} {k j : ℕ} (hkj : k ≤ j)
     (hs : ((ss k).proc p).snapState.isSome = true) :
-    ((ss j).proc p).snapState.isSome = true := by
-  obtain ⟨s_p, hs_p⟩ := Option.isSome_iff_exists.mp hs
-  suffices ((ss j).proc p).snapState = some s_p by simp [this]
-  induction hkj with
-  | refl => exact hs_p
-  | step _ ih => exact sys.snapState_stable_tr (hexec _) ih
+    ((ss j).proc p).snapState.isSome = true :=
+  let ⟨_, hs_p⟩ := Option.isSome_iff_exists.mp hs
+  by simp [omega_persist_of_not_serves (Done := fun _ => False)
+    (fun htr h _ => sys.snapState_stable_tr htr h) hexec hkj hs_p fun _ _ _ => id]
 
 /-- Once process `p` has recorded (`snapState.isSome`) and finalized incoming recorder
 `chanRec q = .done saved`, every subsequent transition of `sys.snapLts` preserves `.done saved`. -/
@@ -1453,45 +1452,6 @@ private lemma drainEdges_spec {P S M : Type*} [DecidableEq P]
       exact (hmem src dest hin' (hex ▸ List.append_ne_nil_of_left_ne_nil hne extra)).imp
         fun _ ⟨ha₂, hdel₂⟩ => ⟨List.mem_cons_of_mem a₀ ha₂, hdel₂⟩
 
-private noncomputable def fairPhase {P S M : Type*} [Fintype P] [DecidableEq P]
-    (sys : System P S M) [DecidableRel sys.graph.Adj]
-    (hinp : sys.InputEnabled) (S_aug : SnapGlobalState P S M) :
-    List (SnapEvent P S M) × SnapGlobalState P S M :=
-  let r := drainEdges sys hinp S_aug (Finset.univ : Finset (P × P)).toList
-  if r.1.isEmpty then ([.stutter], r.2) else r
-
-private lemma fairPhase_spec {P S M : Type*} [Fintype P] [DecidableEq P]
-    (sys : System P S M) [DecidableRel sys.graph.Adj]
-    (hinp : sys.InputEnabled) (S_aug : SnapGlobalState P S M)
-    (hwf : sys.WellFormedSnapChan S_aug) :
-    let r := fairPhase sys hinp S_aug
-    sys.snapLts.MTr S_aug r.1 r.2 ∧
-    0 < r.1.length ∧
-    sys.WellFormedSnapChan r.2 ∧
-    ∀ src dest, S_aug.chan src dest ≠ [] → ∃ a ∈ r.1, a.deliversOn src dest := by
-  dsimp only [fairPhase]
-  obtain ⟨hmtr, hwf', hmem⟩ :=
-    drainEdges_spec sys hinp S_aug (Finset.univ : Finset (P × P)).toList hwf
-  set r := drainEdges sys hinp S_aug (Finset.univ : Finset (P × P)).toList
-  cases hemp : r.1.isEmpty
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨hmtr, List.length_pos_iff_ne_nil.mpr (List.isEmpty_eq_false_iff.mp hemp), hwf',
-      fun src dest => hmem src dest (Finset.mem_toList.mpr (Finset.mem_univ (src, dest)))⟩
-  · simp only [↓reduceIte, List.length_singleton, Nat.zero_lt_one, true_and]
-    have hnil : r.1 = [] := List.isEmpty_iff.mp hemp
-    rw [hnil] at hmtr hmem
-    rw [← LTS.MTr.nil_eq sys.snapLts hmtr]
-    refine ⟨LTS.MTr.single sys.snapLts ⟨trivial, rfl⟩, hwf, fun src dest hne => ?_⟩
-    obtain ⟨_, ha, _⟩ := hmem src dest (Finset.mem_toList.mpr (Finset.mem_univ (src, dest))) hne
-    cases ha
-
-private noncomputable def fairSeq {P S M : Type*} [Fintype P] [DecidableEq P]
-    (sys : System P S M) [DecidableRel sys.graph.Adj]
-    (hinp : sys.InputEnabled) (S₀ : SnapGlobalState P S M) :
-    ℕ → List (SnapEvent P S M) × SnapGlobalState P S M
-  | 0 => ([], S₀)
-  | k + 1 => fairPhase sys hinp (fairSeq sys hinp S₀ k).2
-
 /-- **Existence of fair infinite executions (non-vacuity of `FairChannels`):** if `sys` is
 input-enabled, every augmented state `S₀` with well-formed channels extends to an infinite execution
 `(ss, xs)` of `sys.snapLts` starting at `S₀` that satisfies `FairChannels ss xs`. -/
@@ -1501,33 +1461,21 @@ theorem System.InputEnabled.exists_fair_snapOmegaExecution
     {S₀ : SnapGlobalState P S M} (hwf₀ : sys.WellFormedSnapChan S₀) :
     ∃ ss xs, ss 0 = S₀ ∧ sys.snapLts.OmegaExecution ss xs ∧ FairChannels ss xs := by
   cases nonempty_fintype P
-  have hwf_seq (k : ℕ) : sys.WellFormedSnapChan (fairSeq sys hinp S₀ k).2 :=
-    Nat.rec hwf₀ (fun _ ih => (fairPhase_spec sys hinp _ ih).2.2.1) k
-  let ts : ωSequence (SnapGlobalState P S M) :=
-    ωSequence.mk fun k => (fairSeq sys hinp S₀ k).2
-  let xls : ωSequence (List (SnapEvent P S M)) :=
-    (ωSequence.mk fun k => (fairSeq sys hinp S₀ k).1).tail
-  have hseg : ∀ k, sys.snapLts.MTr (ts k) (xls k) (ts (k + 1)) ∧ 0 < (xls k).length ∧
-      sys.WellFormedSnapChan (ts (k + 1)) ∧
-      ∀ src dest, (ts k).chan src dest ≠ [] → ∃ a ∈ xls k, a.deliversOn src dest := fun k => by
-    simpa [ts, xls, fairSeq] using fairPhase_spec sys hinp (fairSeq sys hinp S₀ k).2 (hwf_seq k)
-  have hpos : ∀ k, 0 < (xls k).length := fun k => (hseg k).2.1
-  have : Inhabited (SnapEvent P S M) := ⟨.stutter⟩
-  obtain ⟨ss, hexec, hts⟩ := LTS.OmegaExecution.flatten_mTr (fun k => (hseg k).1) hpos
-  refine ⟨ss, xls.flatten, ?_, hexec, ?_⟩
-  · simpa [cumLen_zero, ts, fairSeq] using hts 0
-  · intro src dest k hne
-    by_contra! hnot
-    have hk_le : k ≤ xls.cumLen k := (cumLen_strictMono hpos).id_le k
-    obtain ⟨d, hd_eq⟩ := Nat.exists_eq_add_of_le hk_le
-    obtain ⟨extra, hextra⟩ := sys.chan_prefix_until_delivery hexec (q := src) (p := dest)
-      (k := k) (d := d) fun i _ => hnot (k + i) (Nat.le_add_right k i)
-    have hne_cum : (ts k).chan src dest ≠ [] := by
-      rw [← hts k, hd_eq, hextra]
-      exact List.append_ne_nil_of_left_ne_nil hne extra
-    obtain ⟨a, ha_mem, ha_del⟩ := (hseg k).2.2.2 src dest hne_cum
-    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem ha_mem
-    exact hnot (xls.cumLen k + i) (hk_le.trans (Nat.le_add_right _ _))
-      (by rwa [flatten_get_add xls hi hpos, heq])
+  obtain ⟨ss, xs, h0, hexec, hfair, -⟩ :=
+    exists_fair_omegaExecution_of_phase
+      (lts := sys.snapLts) (Inv := sys.WellFormedSnapChan) (ActPred := fun _ => True)
+      (Pending := fun qp : P × P => fun S => S.chan qp.1 qp.2 ≠ [])
+      (Serves := fun qp a => a.deliversOn qp.1 qp.2)
+      .stutter (fun S => drainEdges sys hinp S (Finset.univ : Finset (P × P)).toList)
+      hwf₀ (fun _ _ => ⟨trivial, rfl⟩) trivial
+      (fun S hwf => by
+        obtain ⟨hmtr, hwf', hmem⟩ :=
+          drainEdges_spec sys hinp S (Finset.univ : Finset (P × P)).toList hwf
+        exact ⟨hmtr, hwf', fun _ _ => trivial, fun qp hne =>
+          hmem qp.1 qp.2 (Finset.mem_toList.mpr (Finset.mem_univ qp)) hne⟩)
+      (fun htr hne hnd => by
+        obtain ⟨extra, hex⟩ := sys.chan_append_of_not_deliversOn htr hnd
+        exact hex ▸ List.append_ne_nil_of_left_ne_nil hne extra)
+  exact ⟨ss, xs, h0, hexec, fun src dest k hne => hfair (src, dest) k hne⟩
 
 end Cslib.Distributed.ChandyLamport

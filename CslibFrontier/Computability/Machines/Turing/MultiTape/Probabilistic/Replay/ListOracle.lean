@@ -129,11 +129,11 @@ variable [Finite Control] [Finite Operation]
 /-- The step is polynomial-time, jointly in the input, the list and the transcript. -/
 theorem computableInPolyTime_listReplyStep :
     ComputableInPolyTime (fun x : (List Bool × List (List Bool)) × List Bool =>
-      machine.listReplyStep x.1 x.2) (encPair (encPair encBits (encList encBits)) encBits)
+      machine.listReplyStep x.1 x.2) (encProd (encProd encBits (encList encBits)) encBits)
       encBits := by
   let _ := Fintype.ofFinite Operation
-  have hfst := ComputableInPolyTime.fst (encPair encBits (encList encBits)) encBits
-  have hsnd := ComputableInPolyTime.snd (encPair encBits (encList encBits)) encBits
+  have hfst := ComputableInPolyTime.fst (encProd encBits (encList encBits)) encBits
+  have hsnd := ComputableInPolyTime.snd (encProd encBits (encList encBits)) encBits
   have hcfg := machine.replayConfig_pt.comp (hfst.fst'.prod hsnd)
   have hquery := (ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp
     (machine.pendingQuery_pt.comp hcfg)

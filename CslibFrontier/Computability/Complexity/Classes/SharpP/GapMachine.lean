@@ -50,7 +50,7 @@ variable {α : Type}
 for the positive sign and `(N-f, N)` for the negative sign. Routing and buffering are charged. -/
 theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     (verifier : α × List Bool → Bool)
-    (hverify : ComputableInPolyTime verifier (encPair enc encBits) encBool) (sign : Bool) :
+    (hverify : ComputableInPolyTime verifier (encProd enc encBits) encBool) (sign : Bool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (Cfg.init machine.initial (enc a)) ∧
@@ -111,8 +111,8 @@ theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial 
 witness lengths. Its signed difference is exact; halted branches acquire no padding choices. -/
 theorem exists_verifier_difference_machine (enc : α ↪ List Bool) (p q : Polynomial ℕ)
     (positive negative : α × List Bool → Bool)
-    (hpositive : ComputableInPolyTime positive (encPair enc encBits) encBool)
-    (hnegative : ComputableInPolyTime negative (encPair enc encBits) encBool) :
+    (hpositive : ComputableInPolyTime positive (encProd enc encBits) encBool)
+    (hnegative : ComputableInPolyTime negative (encProd enc encBits) encBool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapeCTM k Bool State)
       (clock : Polynomial ℕ), machine.Nonblocking ∧ ∀ a,
         machine.HaltsWithin (clock.eval (enc a).length) (Cfg.init machine.initial (enc a)) ∧

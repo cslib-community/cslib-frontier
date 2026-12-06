@@ -77,7 +77,8 @@ semigroup property gives the rate `log 2 / T`
 * `Matrix.isHurwitz_iff_isExponentiallyStable`
 * `Matrix.exists_mem_spectrum_le_re_of_posSemidef`: a shifted Lyapunov inequality with an
   indefinite `P` puts an eigenvalue in `re μ ≥ ε`
-* `Matrix.IsHurwitz.re_lt_of_sub`: if `A - σ • 1` is Hurwitz, the spectrum lies in `re μ < σ`
+* `Matrix.isHurwitz_sub_smul_one_iff`: `A - σ • 1` is Hurwitz iff the spectrum lies in `re μ < σ`
+* `Matrix.exists_norm_le_of_forall_re_lt`: the spectrum in `re μ < -α` gives the decay rate `α`
 * `Matrix.IsHurwitz.existsUnique_lyapunov_eq`, `Matrix.IsHurwitz.posDef_of_lyapunov_eq`
 * `Matrix.existsUnique_lyapunov_eq_of_injective`, `Matrix.transpose_eq_of_lyapunov_eq`: over any
   field, an injective Lyapunov map is bijective, with symmetric solutions for symmetric data
@@ -398,22 +399,65 @@ theorem isHurwitz_iff_isExponentiallyStable {A : Matrix n n ℝ} :
     A.IsHurwitz ↔ (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
   ⟨IsHurwitz.isExponentiallyStable, isHurwitz_of_isExponentiallyStable⟩
 
-/-- **Eigenvalues to the left of a shift.** If `A - σ • 1` is Hurwitz, every complex eigenvalue
-of `A` has real part less than `σ`. -/
-theorem IsHurwitz.re_lt_of_sub {A : Matrix n n ℝ} {σ : ℝ} (h : (A - σ • 1).IsHurwitz) :
-    ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
-  intro μ hμ
-  have hA : (A - σ • 1).map (algebraMap ℝ ℂ) =
-      A.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (-(σ : ℂ)) := by
-    ext i j
-    rcases eq_or_ne i j with rfl | hij
-    · simp [algebraMap_eq_diagonal, sub_eq_add_neg]
-    · simp [algebraMap_eq_diagonal, one_apply_ne hij, hij]
-  have h' := h (μ + -(σ : ℂ)) <| by
-    rw [hA, ← spectrum.add_singleton_eq]
-    exact Set.add_mem_add hμ rfl
-  simp only [Complex.add_re, Complex.neg_re, Complex.ofReal_re] at h'
-  linarith
+/-- `A - σ • 1` read over `ℂ` is `A` read over `ℂ` plus the scalar `-σ`. -/
+private theorem map_sub_smul_one {A : Matrix n n ℝ} {σ : ℝ} :
+    (A - σ • 1).map (algebraMap ℝ ℂ) = A.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (-(σ : ℂ)) := by
+  ext i j
+  rcases eq_or_ne i j with rfl | hij
+  · simp [algebraMap_eq_diagonal, sub_eq_add_neg]
+  · simp [algebraMap_eq_diagonal, one_apply_ne hij, hij]
+
+/-- **Shifting the spectrum.** `A - σ • 1` is Hurwitz iff every eigenvalue of `A` over `ℂ` has
+real part less than `σ`. -/
+theorem isHurwitz_sub_smul_one_iff {A : Matrix n n ℝ} {σ : ℝ} :
+    (A - σ • 1).IsHurwitz ↔ ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
+  rw [IsHurwitz, map_sub_smul_one, ← spectrum.add_singleton_eq, Set.add_singleton,
+    Set.forall_mem_image]
+  simp only [← sub_eq_add_neg, Complex.sub_re, Complex.ofReal_re, sub_neg]
+
+/-- **A spectral bound gives a decay rate.** If every eigenvalue of `A` over `ℂ` has real part
+less than `-α`, then `ẋ = A x` decays at the rate `α` in the Euclidean norm: some `M` has
+`‖x t‖ ≤ M exp (-α t) ‖x 0‖` for every trajectory on `[0, ∞)` and every `t ≥ 0`. The rate `α`
+may have any sign. This is the converse of `Matrix.re_le_of_forall_norm_le`, up to the strict
+inequality. -/
+theorem exists_norm_le_of_forall_re_lt {A : Matrix n n ℝ} {α : ℝ}
+    (h : ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < -α) :
+    ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ n,
+      (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
+        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ := by
+  obtain ⟨M, β, hβ, hM⟩ := (isHurwitz_sub_smul_one_iff.2 h).isExponentiallyStable
+  refine ⟨|M|, fun x hx t ht => ?_⟩
+  have hB : toEuclideanCLM (𝕜 := ℝ) (A - (-α) • 1) =
+      toEuclideanCLM (𝕜 := ℝ) A + α • ContinuousLinearMap.id ℝ _ := by
+    rw [map_sub, map_smul, map_one]
+    ext y : 1
+    simp [sub_eq_add_neg]
+  -- `y t = exp (α t) x t` is a trajectory of the shifted system.
+  have hy : (toEuclideanCLM (𝕜 := ℝ) (A - (-α) • 1)).IsTrajectoryOn
+      (fun τ => Real.exp (α * τ) • x τ) (Ici 0) := by
+    intro τ hτ
+    have he : HasDerivWithinAt (fun τ => Real.exp (α * τ)) (Real.exp (α * τ) * α) (Ici 0) τ := by
+      simpa [mul_comm] using
+        ((hasDerivAt_id τ).const_mul α).exp.hasDerivWithinAt (s := Ici (0 : ℝ))
+    convert he.smul (hx τ hτ) using 1
+    rw [hB]
+    simp only [FunLike.coe_add, FunLike.coe_smul, Pi.add_apply, Pi.smul_apply,
+      ContinuousLinearMap.coe_id', id_eq, map_smul]
+    rw [mul_smul, smul_add]
+  have h1 := hM _ hy t ht
+  simp only [mul_zero, Real.exp_zero, one_smul, norm_smul, Real.norm_eq_abs,
+    abs_of_pos (Real.exp_pos _)] at h1
+  have hexp : Real.exp (-(β * t)) ≤ 1 := Real.exp_le_one_iff.2 (by nlinarith)
+  have h2 : Real.exp (α * t) * ‖x t‖ ≤ |M| * ‖x 0‖ :=
+    h1.trans (by
+      calc M * Real.exp (-(β * t)) * ‖x 0‖ ≤ |M| * Real.exp (-(β * t)) * ‖x 0‖ := by
+            gcongr; exact le_abs_self M
+        _ ≤ |M| * 1 * ‖x 0‖ := by gcongr
+        _ = |M| * ‖x 0‖ := by ring)
+  calc ‖x t‖ = Real.exp (-(α * t)) * (Real.exp (α * t) * ‖x t‖) := by
+        rw [← mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, one_mul]
+    _ ≤ Real.exp (-(α * t)) * (|M| * ‖x 0‖) := by gcongr
+    _ = |M| * Real.exp (-(α * t)) * ‖x 0‖ := by ring
 
 /-- **An eigenvalue to the right of `ε`.** If `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0` and
 `x₀ ⬝ᵥ P *ᵥ x₀ < 0`, then `A` has a complex eigenvalue `μ` with `ε ≤ re μ`: the shifted matrix
@@ -423,21 +467,11 @@ Hurwitz. `P` need not be definite and `ε` may have any sign. -/
 theorem exists_mem_spectrum_le_re_of_posSemidef {A P : Matrix n n ℝ} {ε : ℝ}
     (hQ : (-((A - ε • 1)ᵀ * P + P * (A - ε • 1))).PosSemidef) {x₀ : n → ℝ}
     (hx₀ : x₀ ⬝ᵥ P *ᵥ x₀ < 0) : ∃ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), ε ≤ μ.re := by
-  set B := A - ε • 1 with hBdef
-  have hB : ¬B.IsHurwitz := fun hB =>
+  have hB : ¬(A - ε • 1).IsHurwitz := fun hB =>
     not_isAsymptoticallyStable_toEuclideanCLM_of_posSemidef le_rfl
       (by simpa only [zero_smul, sub_zero] using hQ) hx₀
       hB.isExponentiallyStable.isAsymptoticallyStable
-  simp only [IsHurwitz, not_forall, not_lt] at hB
-  obtain ⟨μ, hμ, hre⟩ := hB
-  refine ⟨μ + ε, ?_, by simpa using hre⟩
-  have hA : A.map (algebraMap ℝ ℂ) = B.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (ε : ℂ) := by
-    ext i j
-    rcases eq_or_ne i j with rfl | hij
-    · simp [hBdef, algebraMap_eq_diagonal]
-    · simp [hBdef, algebraMap_eq_diagonal, one_apply_ne hij, hij]
-  rw [hA, ← spectrum.add_singleton_eq]
-  exact Set.add_mem_add hμ rfl
+  simpa only [isHurwitz_sub_smul_one_iff, not_forall, not_lt, exists_prop] using hB
 
 /-! ### The Lyapunov equation -/
 

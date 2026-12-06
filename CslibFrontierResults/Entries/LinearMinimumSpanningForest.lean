@@ -31,7 +31,10 @@ register_result "khanna-putterman-song-linear-msf-comparisons" where
     weights as in §2 (p. 11). W : Type is no restriction: injective weights in any universe \
     induce, by LinearOrder.lift', an order on E with the same comparison answers, path and msf; \
     nor is injectivity on all of E, which can be taken to be the graph's edge set. No \
-    tie-breaking corollary is registered. The running time of Theorem 1.1 / Corollary 4.2 \
-    (combining this bound with the separately formalized Pettie–Ramachandran Word-RAM algorithm \
-    Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec) is not \
-    proved here and stays open in #8325 and #8624."
+    tie-breaking corollary is registered. The word-sized natural-weight Word-RAM composition \
+    (combining this bound with \
+    Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec in \
+    Algorithms.WordRAM.MinimumSpanningForest.LinearTime) remains unregistered because its \
+    Program .standard statement assumes word-sized natural weights (Fits w e.weight) rather than \
+    an opaque-key comparison-only interface; the comparison-only Theorem 1.1 / Corollary 4.2 \
+    running-time objective (and Remark 2.7's pointer-machine realization) stays open in #8624."

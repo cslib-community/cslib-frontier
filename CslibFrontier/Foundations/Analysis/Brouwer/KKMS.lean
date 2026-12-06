@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
@@ -101,15 +102,6 @@ private theorem exists_strictSep_of_not_balanced {A : Type*} [Fintype A] [Decida
     rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
     nlinarith [hy'_le S hS]
 
-private theorem isCompact_simplex {A : Type*} [Fintype A] :
-    IsCompact {q : A → ℝ | (∀ i, 0 ≤ q i) ∧ ∑ i, q i = 1} :=
-  (isCompact_Icc (a := (0 : A → ℝ)) (b := (1 : A → ℝ))).of_isClosed_subset
-    (isClosed_Ici.inter
-      (isClosed_eq (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
-    fun q hq => ⟨hq.1, fun i => by
-      calc q i ≤ ∑ j, q j := Finset.single_le_sum (fun j _ => hq.1 j) (Finset.mem_univ i)
-        _ = 1 := hq.2⟩
-
 end Helpers
 
 /-- **The Knaster–Kuratowski–Mazurkiewicz–Shapley (KKMS) theorem** ([Shapley1973]): if
@@ -144,7 +136,7 @@ theorem exists_balanced_inter_of_kkmCover {A : Type*} [Fintype A] [DecidableEq A
     Finset.mem_filter.2 ⟨Finset.mem_univ _, hSne,
       by_contra fun hxS => (Set.mem_iInter.1 hz ⟨S, hSne, hxS⟩) hzS⟩
   have hΔ_cov : Δ ⊆ ⋃ x : Δ, U x.val := fun x hx => Set.mem_iUnion.2 ⟨⟨x, hx⟩, hmem_U x⟩
-  obtain ⟨t, ht⟩ := isCompact_simplex.elim_finite_subcover (fun x : Δ => U x.val)
+  obtain ⟨t, ht⟩ := isCompact_nonneg_sum_eq_one.elim_finite_subcover (fun x : Δ => U x.val)
     (fun x => hU_open x.val) hΔ_cov
   have hsep (x : Δ) : ∃ v : A → ℝ, 0 < ∑ i, v i ∧ ∀ S ∈ active x.val, ∑ i ∈ S, v i < 0 :=
     exists_strictSep_of_not_balanced (active x.val) (fun S hS => (Finset.mem_filter.1 hS).2.1)

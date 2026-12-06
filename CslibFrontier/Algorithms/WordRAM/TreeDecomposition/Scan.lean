@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagMask
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -60,14 +61,11 @@ structure PowArgs where
   /-- Exponent count. -/
   exp : ℕ
 
-/-- Register tuple equivalence for `PowArgs`. -/
-@[expose] def PowArgs.equiv : PowArgs ≃ ℕ × ℕ where
-  toFun a := (a.base, a.exp)
-  invFun := fun (base, exp) => ⟨base, exp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `PowArgs`. -/
+word_enc_structure encPowArgs : PowArgs where
+  base : wordWords, exp : wordWords
 
-instance : WordEncoding PowArgs := .ofEquiv PowArgs.equiv
+instance : WordEncoding PowArgs := ⟨2, encPowArgs⟩
 
 private def powStep (env : ℕ × ℕ) : Memory.Prog ℕ := do
   let _ ← Memory.read 0
@@ -140,13 +138,10 @@ private structure BagScanState where
   cur : ℕ
   found : ℕ
 
-private def BagScanState.equiv : BagScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encBagScanState : BagScanState where
+  cur : wordWords, found : wordWords
 
-private instance : WordEncoding BagScanState := .ofEquiv BagScanState.equiv
+private instance : WordEncoding BagScanState := ⟨2, encBagScanState⟩
 
 /-- Arguments `(target, base, len)` for `bagMemProg`. -/
 structure BagScanArgs where
@@ -157,14 +152,11 @@ structure BagScanArgs where
   /-- Length of the bag list. -/
   len : ℕ
 
-/-- Register tuple equivalence for `BagScanArgs`. -/
-@[expose] def BagScanArgs.equiv : BagScanArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.target, a.base), a.len)
-  invFun := fun ((target, base), len) => ⟨target, base, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `BagScanArgs`. -/
+word_enc_structure encBagScanArgs : BagScanArgs where
+  target : wordWords, base : wordWords, len : wordWords
 
-instance : WordEncoding BagScanArgs := .ofEquiv BagScanArgs.equiv
+instance : WordEncoding BagScanArgs := ⟨3, encBagScanArgs⟩
 
 private def bagMemStep (env : ℕ × BagScanState) : Memory.Prog BagScanState := do
   let v ← Memory.read env.2.cur

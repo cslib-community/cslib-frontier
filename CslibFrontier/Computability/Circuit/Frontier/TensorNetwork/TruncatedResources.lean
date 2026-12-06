@@ -90,7 +90,7 @@ theorem pointCount_le (fl : List ℕ) (P ℓ r : ℕ) (G : DescribedNetwork T) :
 private theorem length_encDescribed {T' : Type} (encT' : T' ↪ List Bool)
     (G : DescribedNetwork T') :
     (DescribedNetwork.encDescribed encT' G).length =
-      2 * G.numEdges + 1 + (encList (encPair (encList encNat) encT') G.vertices).length := by
+      2 * G.numEdges + 1 + (encList (encProd (encList encNat) encT') G.vertices).length := by
   simp [DescribedNetwork.encDescribed, DescribedNetwork.equivProd]
 
 /-- A binary-digit point has at most three bits per coordinate. -/
@@ -108,9 +108,9 @@ private theorem length_encList_digits_le (e k : ℕ) :
 /-- Copying the data `d` of a specialization into every vertex adds `2 |d|` bits per vertex, and
 at most doubles the rest. -/
 private theorem length_encList_spec_le (vs : List (List ℕ × T)) (d : ℕ × ℕ × List ℕ × List ℕ) :
-    (encList (encPair (encList encNat) (encSpecDesc encT))
+    (encList (encProd (encList encNat) (encSpecDesc encT))
         (vs.map fun v => (v.1, (v.2, d)))).length ≤
-      2 * (encList (encPair (encList encNat) encT) vs).length +
+      2 * (encList (encProd (encList encNat) encT) vs).length +
         vs.length * (2 * (encSpecData d).length) := by
   induction vs with
   | nil => simp
@@ -139,7 +139,7 @@ theorem length_encCore_coreInput_le (y : List ℕ × ℕ × ℕ × ℕ × Descri
   have hmul : G.vertices.length *
       (2 * (encSpecData (P, ℓ, fl, FastContraction.digits fl.length k)).length) ≤ L * (6 * L) :=
     Nat.mul_le_mul hkL (by omega)
-  simp only [coreInput, encCore, length_encPair, encUnary_apply, List.length_replicate,
+  simp only [coreInput, encCore, length_encProd, encUnary_apply, List.length_replicate,
     length_encDescribed, DescribedNetwork.numEdges_specNet, DescribedNetwork.vertices_specNet]
     at hspec hmul ⊢
   linarith [Nat.zero_le (L * L)]
@@ -185,7 +185,7 @@ theorem engineCertificate_le (cc : NativeCertificate core (encCore encT) (encLis
     ComputableInPolyTime.unary_to_binary.comp pointCount_polyTime
   have hcI : ComputableInPolyTime
       (fun y : List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T => (y, ([] : List (List ℕ))))
-      (encEngine encT) (encPair (encEngine encT) (encList (encList encNat))) :=
+      (encEngine encT) (encProd (encEngine encT) (encList (encList encNat))) :=
     ComputableInPolyTime.id'.prod (ComputableInPolyTime.const [])
   have hcA : ComputableInPolyTime
       (fun p : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) => p.2.1)
@@ -231,7 +231,7 @@ theorem engineCertificate_le (cc : NativeCertificate core (encCore encT) (encLis
     omega
   -- The values so far, then the snoc input, are bounded by the state.
   have hsnoc (j : ℕ) (hj : j ≤ N) :
-      (encPair (encList (encList encNat)) (encList encNat)
+      (encProd (encList (encList encNat)) (encList encNat)
         ((IndexFold.run (engineStep core) j (y, [])).2.2,
           core (coreInput (IndexFold.run (engineStep core) j (y, [])).2.1
             (IndexFold.run (engineStep core) j (y, [])).1))).length ≤ 2 * S + 1 + Yb := by
@@ -316,19 +316,19 @@ entry at `(t, bs)` plus `K (n + e + 1) ^ K`, in time and in space, for the lengt
 and the length `e` of the original entry. -/
 theorem specEntryCertificate_le :
     ∃ K : ℕ, ∀ (entry : T → List Bool → List ℕ)
-      (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+      (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
         (encList encNat)) (t : T) (P ℓ : ℕ) (fl ζ : List ℕ) (bs : List Bool),
       (specEntryCertificate entry ce).time ((t, P, ℓ, fl, ζ), bs) ≤ ce.time (t, bs) +
-          K * ((encPair (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
+          K * ((encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
             (encList encNat (entry t bs)).length + 1) ^ K ∧
         (specEntryCertificate entry ce).space ((t, P, ℓ, fl, ζ), bs) ≤ ce.space (t, bs) +
-          K * ((encPair (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
+          K * ((encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
             (encList encNat (entry t bs)).length + 1) ^ K := by
   have hcD : ComputableInPolyTime (fun q : SpecDesc T × List Bool => q.1.2)
-      (encPair (encSpecDesc encT) encBits) encSpecData :=
+      (encProd (encSpecDesc encT) encBits) encSpecData :=
     (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
   have hcE : ComputableInPolyTime (fun q : SpecDesc T × List Bool => (q.1.1, q.2))
-      (encPair (encSpecDesc encT) encBits) (encPair encT encBits) :=
+      (encProd (encSpecDesc encT) encBits) (encProd encT encBits) :=
     ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
       (ComputableInPolyTime.snd _ _)
   obtain ⟨pD, hpD, mD, bD⟩ := exists_mono_poly_cert hcD
@@ -338,11 +338,11 @@ theorem specEntryCertificate_le :
   have hU : PolyBounded id U := by growth_poly
   obtain ⟨K, hK⟩ := hU.exists_le_succ_pow
   refine ⟨K, fun entry ce t P ℓ fl ζ bs => ?_⟩
-  set n := (encPair (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length with hn
+  set n := (encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length with hn
   set Z := n + (encList encNat (entry t bs)).length with hZ
   have hUZ : U Z ≤ K * (Z + 1) ^ K := hK _ le_rfl Z
   have hnZ : n ≤ Z := by omega
-  have hH : (encPair encSpecData (encList encNat) ((P, ℓ, fl, ζ), entry t bs)).length ≤
+  have hH : (encProd encSpecData (encList encNat) ((P, ℓ, fl, ζ), entry t bs)).length ≤
       2 * Z + 1 := by
     have : (encSpecData (P, ℓ, fl, ζ)).length ≤ n := by enc_len [hn]
     enc_len at this ⊢
@@ -360,10 +360,10 @@ theorem specEntryCertificate_le :
 /-- A vertex is no longer than its network. -/
 private theorem length_vertex_le {T' : Type} (encT' : T' ↪ List Bool) (G : DescribedNetwork T')
     {v : List ℕ × T'} (hv : v ∈ G.vertices) :
-    (encPair (encList encNat) encT' v).length ≤ (DescribedNetwork.encDescribed encT' G).length := by
+    (encProd (encList encNat) encT' v).length ≤ (DescribedNetwork.encDescribed encT' G).length := by
   have h1 := List.le_sum_of_mem
-    (List.mem_map_of_mem (f := fun a => (encPair (encList encNat) encT' a).length) hv)
-  have h2 := sum_length_le_length_encList (encPair (encList encNat) encT') G.vertices
+    (List.mem_map_of_mem (f := fun a => (encProd (encList encNat) encT' a).length) hv)
+  have h2 := sum_length_le_length_encList (encProd (encList encNat) encT') G.vertices
   rw [length_encDescribed]
   omega
 
@@ -385,7 +385,7 @@ the entry certificate takes time at most `E` and space at most `ES` at every ver
 network `G` with `m` edges and every list of bits on its ports, then direct summation takes time
 at most `K (n + ES + 1) ^ K 2 ^ m (E + 1)` and space at most `K (n + ES + 1) ^ K`. -/
 theorem directCoreCertificate_le (entry : T → List Bool → List ℕ)
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (P ℓ r : ℕ) (fl ζ : List ℕ) (G : DescribedNetwork T) (E ES : ℕ),
       (∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
@@ -433,13 +433,13 @@ theorem directCoreCertificate_le (entry : T → List Bool → List ℕ)
     have hent : (encList encNat (entry v.2 bs)).length ≤ cE * (ES + 1) :=
       (hcE (v.2, bs)).trans (Nat.mul_le_mul_left _ (by omega))
     obtain ⟨h1, h2⟩ := hK₃ entry ce v.2 P ℓ fl ζ bs
-    have hq : (encPair (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
+    have hq : (encProd (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
         (encList encNat (entry v.2 bs)).length + 1 ≤ Af Z := by
       have hports := length_le_length_encList encNat v.1
       have hcE' : cE * (ES + 1) ≤ cE * (Z + 1) := Nat.mul_le_mul_left _ (by omega)
-      simp only [length_encPair, encBits_apply, Af] at hvl ⊢
+      simp only [length_encProd, encBits_apply, Af] at hvl ⊢
       omega
-    have hpow : K₃ * ((encPair (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
+    have hpow : K₃ * ((encProd (encSpecDesc encT) encBits ((v.2, P, ℓ, fl, ζ), bs)).length +
         (encList encNat (entry v.2 bs)).length + 1) ^ K₃ ≤ Uf Z :=
       Nat.mul_le_mul_left K₃ (Nat.pow_le_pow_left hq K₃)
     exact ⟨h1.trans (Nat.add_le_add hEt hpow), h2.trans (Nat.add_le_add hEs hpow),
@@ -452,12 +452,12 @@ theorem directCoreCertificate_le (entry : T → List Bool → List ℕ)
       exact Nat.mul_le_mul (by omega) (by omega))
   obtain ⟨hT, hS⟩ := hK₂ ((P, fl), G') (E + Uf Z) (ES + Uf Z) (cS * (Z + Uf Z + 1))
     (Z * (2 * Z + 3)) hv hr
-  have hin : (DescribedNetwork.encInput (encPair encUnary (encList encNat)) (encSpecDesc encT)
+  have hin : (DescribedNetwork.encInput (encProd encUnary (encList encNat)) (encSpecDesc encT)
       ((P, fl), G')).length ≤ 2 * Z + 1 := by
-    have : (DescribedNetwork.encInput (encPair encUnary (encList encNat)) (encSpecDesc encT)
+    have : (DescribedNetwork.encInput (encProd encUnary (encList encNat)) (encSpecDesc encT)
         ((P, fl), G')).length ≤ 2 * n + 1 := by enc_len [hn, DescribedNetwork.encInput, encCore]
     omega
-  have hB : K₂ * ((DescribedNetwork.encInput (encPair encUnary (encList encNat))
+  have hB : K₂ * ((DescribedNetwork.encInput (encProd encUnary (encList encNat))
       (encSpecDesc encT) ((P, fl), G')).length + cS * (Z + Uf Z + 1) + Z * (2 * Z + 3) + 1) ^ K₂ ≤
       Bf Z := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
   have hk : G'.vertices.length ≤ Z := by
@@ -492,7 +492,7 @@ most `E` and space at most `ES` at every vertex and every list of bits on its po
 `truncDirectCertificate` takes time at most `K (n + ES + 1) ^ K 2 ^ m (E + 1)` and space at most
 `K (n + ES + 1) ^ K`. -/
 theorem truncDirectCertificate_le (entry : T → List Bool → List ℕ)
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)) :
     ∃ K : ℕ, ∀ (P ℓ r : ℕ) (G : DescribedNetwork T) (E ES : ℕ),
       (∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →

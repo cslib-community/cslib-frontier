@@ -50,13 +50,10 @@ theorem mem_P_of_hasSchaeferPolymorphism (encRel : Rel ↪ List Bool) (arity : R
     (sem : Rel → List Bool → Bool) (h : HasSchaeferPolymorphism arity sem) :
     RotationCSPSAT arity sem ∈ P (CSP.encRotationInstance encRel) := by
   obtain ⟨solve, hsolve, hcorrect⟩ := CSPSAT.mem_P_of_hasSchaeferPolymorphism encRel arity sem h
-  have hcheck := (CSP.computableInPolyTime_verifyRotationCertificate encRel encNat).comp
-    (show ComputableInPolyTime
-      (fun I : CSP.RotationInstance Rel => (I.constraints, I.rotation))
-      (CSP.encRotationInstance encRel) (CSP.encCSPRotationCertificate encRel encNat) by fun_prop)
   have hsolveInput := hsolve.comp (encRotationInstance_constraints_polyTime encRel .id')
   refine ⟨fun I => CSP.verifyRotationCertificate I.constraints I.rotation && solve I.constraints,
-    ComputableInPolyTime.bool_and' hcheck hsolveInput, fun I => ?_⟩
+    ComputableInPolyTime.bool_and' (verifyRotationInstance_polyTime encRel) hsolveInput,
+    fun I => ?_⟩
   rw [Bool.and_eq_true, ← hcorrect]
   exact ⟨fun ⟨hw, hc, hs⟩ => ⟨hc, hw, hs⟩, fun ⟨hc, hw, hs⟩ => ⟨hw, hc, hs⟩⟩
 

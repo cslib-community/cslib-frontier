@@ -159,7 +159,7 @@ theorem computableInPolyTime_toTSP : ComputableInPolyTime toTSP encSymTSP encTSP
     (length_list _).comp (by fun_prop)
   have hentry : ComputableInPolyTime
       (fun r : (SymTSPInstance × ℕ) × ℕ => dist r.1.1.dist r.1.2 r.2)
-      (encPair (encPair encSymTSP encUnary) encUnary) encNat := by
+      (encProd (encProd encSymTSP encUnary) encUnary) encNat := by
     unfold dist TSP.dist
     fun_prop
   exact encTSP_mk_polyTime (mapWithInput (range.comp hn)
@@ -211,7 +211,7 @@ theorem computableInPolyTime_ofMatrix : ComputableInPolyTime ofMatrix encTSP enc
     (length_list _).comp (by fun_prop)
   have hentry : ComputableInPolyTime
       (fun r : (TSPInstance × ℕ) × ℕ => TSP.dist r.1.1.dist r.1.2 r.2)
-      (encPair (encPair encTSP encUnary) encUnary) encNat := by
+      (encProd (encProd encTSP encUnary) encUnary) encNat := by
     unfold TSP.dist
     fun_prop
   exact encSymTSP_mk_polyTime (mapWithInput (range.comp hn)

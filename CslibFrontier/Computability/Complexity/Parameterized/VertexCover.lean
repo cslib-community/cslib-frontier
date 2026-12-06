@@ -258,7 +258,7 @@ open ComputableInPolyTime in
 @[fun_prop]
 theorem computableInPolyTime_branchStep :
     ComputableInPolyTime (fun p : (Graph × List ℕ) × Bool => branchStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encGraph (encList encNat)) encBool) (encList encNat) := by
+      (encProd (encProd encGraph (encList encNat)) encBool) (encList encNat) := by
   unfold branchStep
   fun_prop
 
@@ -272,7 +272,7 @@ private theorem length_encList_branchStep_le (G : Graph) (C : List ℕ) (b : Boo
     have hlen : (encNat w).length ≤ (encGraph G).length := by
       calc (encNat w).length
           ≤ (encList encNat G.vertices).length := length_le_encList_of_mem encNat hw
-        _ ≤ (encGraph G).length := by rw [encGraph_apply, length_encPair]; dsimp only; omega
+        _ ≤ (encGraph G).length := by rw [encGraph_apply, length_encProd]; dsimp only; omega
     simp only [hstep, encList_cons, List.length_append, length_delimit]
     omega
   · simp only [branchStep, h, ↓reduceIte]
@@ -282,7 +282,7 @@ private theorem length_encList_branchStep_le (G : Graph) (C : List ℕ) (b : Boo
 private abbrev Cand : Type := (VertexCoverInstance × ℕ) × ℕ
 
 private abbrev encCand : Cand ↪ List Bool :=
-  encPair (encPair encVertexCoverInstance encUnary) encNat
+  encProd (encProd encVertexCoverInstance encUnary) encNat
 
 open ComputableInPolyTime in
 /-- Computing the `m` branching bits of path `i` is polynomial-time. -/
@@ -352,7 +352,7 @@ theorem VertexCover_decidableInExpTime_one :
     .of_computableInPolyTime VertexCover.computableInPolyTime_checkCand (fun _ => Iff.rfl)
   have hf : ComputableInPolyTime
       (fun q : VertexCoverInstance × ℕ => ((q.1, VertexCover.cap q.1), q.2))
-      (encPair encVertexCoverInstance encNat) VertexCover.encCand := by fun_prop
+      (encProd encVertexCoverInstance encNat) VertexCover.encCand := by fun_prop
   have hfA (x : VertexCoverInstance) : x ∈ VertexCover ↔ ∃ i < 2 ^ VertexCover.cap x,
       ((x, VertexCover.cap x), i) ∈
         {s : VertexCover.Cand |

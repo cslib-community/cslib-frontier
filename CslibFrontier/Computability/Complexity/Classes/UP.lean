@@ -54,7 +54,7 @@ def UP (enc : α ↪ List Bool) : Set (Set α) :=
 /-- `UP` through verifiers: at most one certificate of the specified length accepts on each input,
 and exactly one accepts on members. -/
 theorem mem_UP : A ∈ UP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
     (∀ a, acceptCount V a (p.eval (enc a).length) ≤ 1) ∧
     ∀ a, a ∈ A ↔ acceptCount V a (p.eval (enc a).length) = 1 := by
   constructor

@@ -36,7 +36,7 @@ Connects the heavy-branched sparse `𝔽₂` polynomial-system zero counter `cou
 at the Proposition 6.4 leaf schedule (§6.4, pp. 43–44) of [OpenAI, *The Exponential Time Hypothesis
 is False*][OpenAI2026ETH], parameterized solely over `branchEval : BranchEvalInput → ℕ`:
 
-- **Encoded procedures vs. specification**: `leafDensityRatio` (`encPair encUnit encUnary →
+- **Encoded procedures vs. specification**: `leafDensityRatio` (`encProd encUnit encUnary →
   encUnary`) and `branchedPolyCounter`, `branchedSparseCNFDeclaredCounter`, and
   `branchedSparseCNFLeafCounter` carry uniform `NativeCertificate` witnesses with global
   `PolyBounded` workspace; `BranchPolylogTimeBound` states the unencoded Proposition 5.3 runtime
@@ -81,7 +81,7 @@ open Cslib.GenericRAM Cslib.GenericRAM.ExhaustiveCountFallback
 open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Logic.PL.ClauseSet.Sparsification
 open Turing.MultiTapeTM
 
-private abbrev encLeafCtx := encPair encUnit encUnary
+private abbrev encLeafCtx := encProd encUnit encUnary
 
 @[expose] public section
 
@@ -204,11 +204,11 @@ private theorem exists_leafDensityRatio_le_poly (k : ℕ) :
       (Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_left hclog_le d_u))
 
 /-- **Unary `ComputableInPolyTime` certificate for `leafDensityRatio`** on `(Unit × ℕ)`
-(`encPair encUnit encUnary → encUnary`), clamping the binary `countingThresholdBase` schedule by its
+(`encProd encUnit encUnary → encUnary`), clamping the binary `countingThresholdBase` schedule by its
 polynomial unary upper bound via `ComputableInPolyTime.binary_min_unary'`. -/
 theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
-      (encPair encUnit encUnary) encUnary := by
+      (encProd encUnit encUnary) encUnary := by
   open ComputableInPolyTime in
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
   have hN_u := snd encUnit encUnary
@@ -316,11 +316,11 @@ theorem branchedSparseCNFLeafCounter_exhaustive_eq_modelCount
 `N` in unary, then the formula `ψ` encoded by `encCNF`. The pair `(c, N)` is framed, and inside it
 the empty encoding of `c` is framed before the unary `N`. -/
 abbrev encLeafInput : (Unit × ℕ) × CNF ℕ ↪ List Bool :=
-  encPair (encPair encUnit encUnary) encCNF
+  encProd (encProd encUnit encUnary) encCNF
 
 private theorem computableInPolyTime_mkPaperInputConst (k : ℕ) :
     ComputableInPolyTime (fun y : ℕ × List (List (List ℕ)) => mkPaperSparseInput y.1 k y.2)
-      (encPair encUnary encSparseSystem) encSparseSystemInput :=
+      (encProd encUnary encSparseSystem) encSparseSystemInput :=
   (computableInPolyTime_mkPaperSparseInput.comp'
     (((ComputableInPolyTime.fst encUnary encSparseSystem).prod (ComputableInPolyTime.const k)).prod
       (ComputableInPolyTime.snd encUnary encSparseSystem))).of_enc_eq fun _ => rfl
@@ -332,7 +332,7 @@ noncomputable def branchedPolyCertificate (k N₀_top N₀_branch : ℕ)
     (hbound : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
       branchEval (prepareBranchEvalInput (n', eqs')) ≤ 2 ^ n') :
     NativeCertificate (branchedPolyCounter k N₀_top N₀_branch branchEval)
-      (encPair encUnary encSparseSystem) encNat :=
+      (encProd encUnary encSparseSystem) encNat :=
   ((sparsePolyCounterCertificate N₀_top N₀_branch cBranch hbound).comp
     (NativeCertificate.ofPolyTime (computableInPolyTime_mkPaperInputConst k))).congr fun _ => rfl
 
@@ -343,7 +343,7 @@ theorem polyBounded_branchedPolyCertificate_space (k N₀_top N₀_branch : ℕ)
     (hbound : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
       branchEval (prepareBranchEvalInput (n', eqs')) ≤ 2 ^ n')
     (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space) :
-    PolyBounded (fun y => (encPair encUnary encSparseSystem y).length)
+    PolyBounded (fun y => (encProd encUnary encSparseSystem y).length)
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound).space := by
   have hmk := computableInPolyTime_mkPaperInputConst k
   unfold branchedPolyCertificate
@@ -367,7 +367,7 @@ private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
 
 private theorem computableInPolyTime_leafExhProj :
     ComputableInPolyTime (fun x : (Unit × ℕ) × CNF ℕ => (x.1.2, x.2))
-      encLeafInput (encPair encUnary encCNF) := by
+      encLeafInput (encProd encUnary encCNF) := by
   unfold encLeafInput
   fun_prop
 
@@ -457,7 +457,7 @@ threshold `N₀_br`, every feasible reduced branch `(n', sys')` with `sysMaxDegr
       branchMaxFactorWidth n' sys' ≤ C_inc * Nat.clog 2 n' ^ β →
       (cBranch.time (prepareBranchEvalInput (n', sys')) : ℝ) ≤
         (C_br : ℝ) *
-          ((encPair encUnary encSparseSystem (n', sys')).length + 1 : ℝ) ^
+          ((encProd encUnary encSparseSystem (n', sys')).length + 1 : ℝ) ^
             d_br *
           (2 : ℝ) ^ ((A_br : ℝ) * interpolationScale n')
 
@@ -610,7 +610,7 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
         IsCompiledSparseSystem k N (6 * N)
           (initialRowWeightBound (leafDensityRatio k N) m * 2 ^ k) sys →
         ((branchedPolyCertificate k N₀_top N₀_branch cBranch hbound).time (N, sys) : ℝ) ≤
-          (C_sys : ℝ) * ((encPair encUnary encSparseSystem (N, sys)).length + 1 : ℝ) ^ d_sys *
+          (C_sys : ℝ) * ((encProd encUnary encSparseSystem (N, sys)).length + 1 : ℝ) ^ d_sys *
             (2 : ℝ) ^ ((A_sys : ℝ) * interpolationScale N) := by
   obtain ⟨C_B, hCB⟩ := exists_leafDensityRatio_le_mul_clog_pow k
   set β_B := 2 * (max 2 k - 1)
@@ -662,7 +662,7 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
   have hS_le_sqrt : (HeavyBranchFold.heavyVarList N inp.2.1.2.2 sys).length ≤ N / lam.sqrt :=
     (checkTopFeasible_eq_true_iff.mp htop).2.2.2.2.2.trans
       (Nat.div_le_div_left hsqrt_le_s (Nat.sqrt_pos.mpr (by omega)))
-  set Ly := (encPair encUnary encSparseSystem (N, sys)).length
+  set Ly := (encProd encUnary encSparseSystem (N, sys)).length
   have hinp_len := add_one_le_succ_mul_pow (hMkLen (N, sys))
   have hbr_in_len := add_one_le_succ_mul_pow (hBrLen (N, sys))
   have hrho_nn : 0 ≤ interpolationScale N := interpolationScale_nonneg N
@@ -706,7 +706,7 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
     have hlen_red := (Nat.add_le_add_right (HeavyBranchFold.length_enc_reduced_le hred) 1).trans
       hbr_in_len
     have hp_br :
-        (C_br : ℝ) * ((encPair encUnary encSparseSystem (n', sys')).length + 1 : ℝ) ^ d_br ≤
+        (C_br : ℝ) * ((encProd encUnary encSparseSystem (n', sys')).length + 1 : ℝ) ^ d_br ≤
           ((C_br * (C_bl + 1) ^ d_br_all : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ (d_bl * d_br_all) := by
       exact_mod_cast comp_nat_poly_le (C := C_br) hlen_red (le_max_left d_br d_g)
     have hexp_tr : (2 : ℝ) ^ ((A_br : ℝ) * interpolationScale n') ≤
@@ -911,7 +911,7 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   have hBOf := computableInPolyTime_leafDensityRatio k
   obtain ⟨cPoly, hcPoly⟩ :
       ∃ c, c = branchedPolyCertificate k N₀_top N₀_branch cBranch hbound := ⟨_, rfl⟩
-  have hcPoly_sp : PolyBounded (fun y => (encPair encUnary encSparseSystem y).length) cPoly.space :=
+  have hcPoly_sp : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space :=
     hcPoly ▸ polyBounded_branchedPolyCertificate_space k N₀_top N₀_branch cBranch hbound hs_br
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, _, hInnerDeclT⟩ :=
     exists_sparseCNFDeclaredCertificate_bounds k (max 1 N₀_leaf) hNOf hBOf cPoly hcPoly_sp
@@ -963,7 +963,7 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
     rw [← hcPoly] at ht; set L := (encLeafInput x).length
     have hps_bound := add_one_le_succ_mul_pow (hlen.trans (hPs L))
     have hp :
-        (C_sys : ℝ) * ((encPair encUnary encSparseSystem (x.1.2, sys)).length + 1 : ℝ) ^ d_sys ≤
+        (C_sys : ℝ) * ((encProd encUnary encSparseSystem (x.1.2, sys)).length + 1 : ℝ) ^ d_sys ≤
           (C_R0 : ℝ) * (L + 1 : ℝ) ^ d_R0 := by
       rw [hC_R0]; exact_mod_cast comp_nat_poly_le hps_bound (le_rfl : d_sys ≤ d_sys)
     exact Nat.cast_le.mp ((ht.trans (mul_le_mul_of_nonneg_right hp (by positivity))).trans

@@ -221,13 +221,7 @@ theorem delRemLiveGenProg_fastStep {c U V w n_max base b st_del fp_live_u : ℕ}
     (hrep : FastMemRep base c U V w n_max fs s.mem) :
     let prog := delRemLiveGenProg (((mkWhpCoreParams c U V w n_max, base), b), (st_del, fp_live_u))
     let s' := (Memory.spec 0).clientState s prog
-    let lIdx := fs.liveSliceIdx b
-    let slices1 :=
-      if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-        Function.update fs.slices lIdx
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (fs.slices lIdx) fp_live_u)
-      else fs.slices
+    let slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
     memoryCost prog s ≤ 280 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ { fs with slices := slices1 } s s' := by
@@ -236,7 +230,7 @@ theorem delRemLiveGenProg_fastStep {c U V w n_max base b st_del fp_live_u : ℕ}
     (inLiveTreeProg_spec (w := w) (F := base + largeSpaceWhp c U V w n_max)
       (rebStage := fs.rebStage) (oldEp := fs.oldEp) (rebDoneB := fs.rebDoneFlag b) (st := st_del)
       (s := s))
-  simp only [delRemLiveGenProg, pure_bind]
+  simp only [delRemLiveGenProg, fastDeleteLiveSlice, pure_bind]
   by_cases hin : inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del = true
   · rw [ite_eq_left hin] at hIL ⊢
     have h2 := CostBoundedStep.readBkt henv hb (by decide : 2 < 10) hrep (s := s)
@@ -372,7 +366,6 @@ private theorem readInLiveTagGenProg_spec {c U V w n_max base b st : ℕ}
   unfold readInLiveTagGenProg
   exact .mono (.bind hS <| .bind hO <| .bind h8 <| .of (inLiveTreeProg_spec (w := w)
     (rebStage := fs.rebStage) (oldEp := fs.oldEp) (rebDoneB := fs.rebDoneFlag b) (st := st)))
-    (by omega)
 
 /-- Sub-helper 6.1c: delete `fp_live_u` from `overmarsSlice[b]` when active and `< overmarsCursor`.
 -/
@@ -446,14 +439,7 @@ theorem delRemOmGenProg_fastStep {c U V w n_max base b loc_del st_del fp_live_u 
     let prog := delRemOmGenProg
       ((((mkWhpCoreParams c U V w n_max, base), b), loc_del), (st_del, fp_live_u))
     let s' := (Memory.spec 0).clientState s prog
-    let omIdx := fs.overmarsSliceIdx b
-    let slices2 :=
-      if fs.overmarsActive b = 1 ∧ loc_del < fs.overmarsCursor b ∧
-          inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-        Function.update fs.slices omIdx
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (fs.slices omIdx) fp_live_u)
-      else fs.slices
+    let slices2 := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs fs.slices
     memoryCost prog s ≤ 285 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ { fs with slices := slices2 } s s' := by
@@ -463,7 +449,7 @@ theorem delRemOmGenProg_fastStep {c U V w n_max base b loc_del st_del fp_live_u 
     readInLiveTagGenProg_spec henv hce hb hrep (st := st_del) (s := s)
   simp only [getBktField] at h5 h6
   have hin_iff {x : Bool} : (if x then 1 else 0) = (1 : ℕ) ↔ x = true := by cases x <;> simp
-  simp only [delRemOmGenProg, delRemOmDeleteProg, pure_bind]
+  simp only [delRemOmGenProg, delRemOmDeleteProg, fastDeleteOvermarsSlice, pure_bind]
   by_cases hcond : fs.overmarsActive b = 1 ∧ loc_del < fs.overmarsCursor b ∧
       inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del = true
   · rw [ite_eq_left hcond]

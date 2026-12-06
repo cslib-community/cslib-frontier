@@ -116,7 +116,7 @@ theorem two_mul_length_reindex_add_one_le {g : List Bool → List Bool} {L : ℕ
     omega
   have hlen : (OneWayReindex.reindex (schedule L) (core g) x).length = 2 * n + 1 + L n := by
     change (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length = _
-    simp only [OneWayReindex.wrappedImage, length_encPair]
+    simp only [OneWayReindex.wrappedImage, length_encProd]
     rw [show (encBits (core g n (x.take (schedule L n)))).length = L n from hcore,
       show (encUnary n).length = n from List.length_replicate]
   rw [hlen]
@@ -175,7 +175,7 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     unfold schedule
     fun_prop
   have hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core g p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     have := hg.polyTime
     unfold core
     fun_prop
@@ -190,7 +190,7 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     unfold lengthPreserving fit
     fun_prop
   · have hfit_pt : ComputableInPolyTime (fun p : ℕ × List Bool => fit p.1 p.2)
-        (encPair encUnary encBits) encBits := by
+        (encProd encUnary encBits) encBits := by
       unfold fit
       fun_prop
     have hfit : IsPPT encBits (fun n image => adversary n (fit n image)) :=

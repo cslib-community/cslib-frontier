@@ -57,17 +57,11 @@ private structure ForgetInnerArgs where
   cTblPtr : ℕ
   dLim : ℕ
 
-private def ForgetInnerArgs.equiv :
-    ForgetInnerArgs ≃ ((((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    (((((((((a.mode, a.q), a.v), a.bagPtr), a.bagLen), a.m), a.cBagPtr), a.cBagLen),
-      a.cTblPtr), a.dLim)
-  invFun := fun (((((((((md, q), v), bp), bl), m), cbp), cbl), ctp), dl) =>
-    ⟨md, q, v, bp, bl, m, cbp, cbl, ctp, dl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encForgetInnerArgs : ForgetInnerArgs where
+  mode : wordWords, q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords,
+  m : wordWords, cBagPtr : wordWords, cBagLen : wordWords, cTblPtr : wordWords, dLim : wordWords
 
-private instance : WordEncoding ForgetInnerArgs := .ofEquiv ForgetInnerArgs.equiv
+private instance : WordEncoding ForgetInnerArgs := ⟨10, encForgetInnerArgs⟩
 
 private def forgetInnerStep (p : ForgetInnerArgs × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
   let a := p.1
@@ -222,17 +216,12 @@ private structure ForgetFillArgs where
   tblPtr : ℕ
   tblLen : ℕ
 
-private def ForgetFillArgs.equiv :
-    ForgetFillArgs ≃ (((((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((((((a.mode, a.q), a.v), a.bagPtr), a.bagLen), a.cBagPtr), a.cBagLen), a.cTblPtr),
-      a.dLim), a.tblPtr), a.tblLen)
-  invFun := fun ((((((((((md, q), v), bp), bl), cbp), cbl), ctp), dl), tp), tl) =>
-    ⟨md, q, v, bp, bl, cbp, cbl, ctp, dl, tp, tl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encForgetFillArgs : ForgetFillArgs where
+  mode : wordWords, q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords,
+  cBagPtr : wordWords, cBagLen : wordWords, cTblPtr : wordWords, dLim : wordWords,
+  tblPtr : wordWords, tblLen : wordWords
 
-private instance : WordEncoding ForgetFillArgs := .ofEquiv ForgetFillArgs.equiv
+private instance : WordEncoding ForgetFillArgs := ⟨11, encForgetFillArgs⟩
 
 private def forgetOuterStep (p : ForgetFillArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -396,15 +385,12 @@ structure ForgetNodeArgs where
   /-- Base address of the current node's 4-word descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `ForgetNodeArgs` into Word-RAM registers. -/
-@[expose] def ForgetNodeArgs.equiv :
-    ForgetNodeArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((((a.mode, a.q), a.v), a.varsPtr), a.varsLen), a.dChild), a.dCur)
-  invFun := fun ((((((md, q), v), vp), vl), dch), dc) => ⟨md, q, v, vp, vl, dch, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ForgetNodeArgs`. -/
+word_enc_structure encForgetNodeArgs : ForgetNodeArgs where
+  mode : wordWords, q : wordWords, v : wordWords, varsPtr : wordWords, varsLen : wordWords,
+  dChild : wordWords, dCur : wordWords
 
-instance : WordEncoding ForgetNodeArgs := .ofEquiv ForgetNodeArgs.equiv
+instance : WordEncoding ForgetNodeArgs := ⟨7, encForgetNodeArgs⟩
 
 private theorem ite_pure_do {α β : Type} (c : Prop) [Decidable c] (x y : α)
     (k : α → Memory.Prog β) :

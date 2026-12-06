@@ -23,7 +23,7 @@ task is to find, given `a`, some `w` with `R a w` [Papadimitriou, Section 10.3][
 [Arora and Barak, Section 2.5][AroraBarak09]. Solutions are bit strings, so the length of a
 solution is the length of its description, as in Megiddo and Papadimitriou
 [MegiddoPapadimitriou1991]. Instances are encoded by `enc : α ↪ List Bool`, and a verifier reads
-the pair `encPair enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Complexity.NP`.
+the pair `encProd enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Complexity.NP`.
 
 * `Cslib.Complexity.FNP`: relations that are *polynomially balanced* (every solution of `a` has
   length at most `p (enc a).length` for a polynomial `p`) and *polynomial-time decidable*. These
@@ -34,9 +34,9 @@ the pair `encPair enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Comp
 * `Cslib.Complexity.SolvesSearch R f`: a function `f : α → Option (List Bool)` *solves* `R` if
   `f a = some w` only for solutions `w` of `a`, and `f a = none` only when `a` has no solution.
 * `Cslib.Complexity.FPSearch`: the relations in `FNP` solved by a polynomial-time function, with
-  outputs encoded by `encOption encBits`. This is Papadimitriou's class `FP` of search problems
-  [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it from
-  the class of polynomial-time computable functions.
+  outputs encoded by `encSilentOption encBits`. This is Papadimitriou's class `FP` of search
+  problems [Papadimitriou, Section 10.3][Papadimitriou94]; it is named `FPSearch` to distinguish it
+  from the class of polynomial-time computable functions.
 * `Cslib.Complexity.TFNP`: the *total* relations in `FNP`, those for which every instance has a
   solution [MegiddoPapadimitriou1991].
 
@@ -173,14 +173,14 @@ polynomial `p`, and decided by a polynomial-time function of the instance and th
 solution [Papadimitriou, Section 10.3][Papadimitriou94]. -/
 def FNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
-    ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encProd enc encBits) encBool ∧
       ∀ a w, R a w ↔ V (a, w) = true}
 
 /-- The search problems in `FNP` solved by a polynomial-time function, Papadimitriou's class `FP`
 of search problems [Papadimitriou, Section 10.3][Papadimitriou94]. -/
 def FPSearch (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f}
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f}
 
 /-- The total search problems in `FNP` [Megiddo and Papadimitriou][MegiddoPapadimitriou1991]. -/
 def TFNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
@@ -190,12 +190,12 @@ variable {enc : α ↪ List Bool} {R S : α → List Bool → Prop}
 
 theorem mem_FNP : R ∈ FNP enc ↔
     (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
-      ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ∃ V : α × List Bool → Bool, ComputableInPolyTime V (encProd enc encBits) encBool ∧
         ∀ a w, R a w ↔ V (a, w) = true :=
   Iff.rfl
 
 theorem mem_FPSearch : R ∈ FPSearch enc ↔ R ∈ FNP enc ∧ ∃ f : α → Option (List Bool),
-    ComputableInPolyTime f enc (encOption encBits) ∧ SolvesSearch R f :=
+    ComputableInPolyTime f enc (encSilentOption encBits) ∧ SolvesSearch R f :=
   Iff.rfl
 
 theorem mem_TFNP : R ∈ TFNP enc ↔ R ∈ FNP enc ∧ IsTotalSearch R := Iff.rfl
@@ -211,7 +211,7 @@ of the candidate solutions of length at most `p (enc a).length` accepted by a po
 verifier. -/
 theorem mem_FNP_iff_exists_bounded : R ∈ FNP enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         ∀ a w, R a w ↔ w.length ≤ p.eval (enc a).length ∧ V (a, w) = true := by
   rw [mem_FNP]
   constructor
@@ -250,7 +250,7 @@ def verifierSearch (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List
 
 /-- The search problem of a polynomial-time verifier is in `FNP`. -/
 theorem verifierSearch_mem_FNP {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     verifierSearch enc p V ∈ FNP enc := by
   refine mem_FNP.mpr ⟨⟨p, fun a w h => h.1.le⟩,
     fun x => decide (x.2.length = p.eval (enc x.1).length) && V x, by fun_prop, fun a w => ?_⟩
@@ -381,7 +381,7 @@ polynomial-time map `g` taking a solution `w` of `f a` back to a solution `g (a,
 def SearchReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (R : α → List Bool → Prop)
     (S : β → List Bool → Prop) : Prop :=
   ∃ (f : α → β) (g : α × List Bool → List Bool), ComputableInPolyTime f encA encB ∧
-    ComputableInPolyTime g (encPair encA encBits) encBits ∧
+    ComputableInPolyTime g (encProd encA encBits) encBits ∧
       (∀ a, a ∈ searchDomain R → f a ∈ searchDomain S) ∧ ∀ a w, S (f a) w → R a (g (a, w))
 
 /-- `S` is hard for the class `𝒞` of search problems under search reductions: every problem in
@@ -419,7 +419,7 @@ variable {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List
 /-- For a total target, the one-way condition on solutions suffices for a search reduction. -/
 theorem SearchReducible.of_isTotalSearch (hT : IsTotalSearch T) {f : α → β}
     {g : α × List Bool → List Bool} (hf : ComputableInPolyTime f encA encB)
-    (hg : ComputableInPolyTime g (encPair encA encBits) encBits)
+    (hg : ComputableInPolyTime g (encProd encA encBits) encBits)
     (h : ∀ a w, T (f a) w → R a (g (a, w))) : SearchReducible encA encB R T := by
   exact ⟨f, g, hf, hg, fun a _ => hT (f a), h⟩
 

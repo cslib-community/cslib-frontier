@@ -91,10 +91,10 @@ theorem polyTime_take_forwardIterate {generator : List Bool → List Bool}
     (hlen : ∀ s, (generator s).length = s.length + 1) :
     ComputableInPolyTime
       (fun p : List Bool × ℕ => (forwardIterate generator p.2 p.1).take p.2)
-      (encPair encBits encUnary) encBits := by
+      (encProd encBits encUnary) encBits := by
   have hi : ComputableInPolyTime
       (fun p : List Bool × ℕ => iterate generator p.1.length p.2 p.1)
-      (encPair encBits encUnary) encBits :=
+      (encProd encBits encUnary) encBits :=
     polyTime_iterate (hgenerator.comp (ComputableInPolyTime.snd _ _))
       (by fun_prop) (by fun_prop) (by fun_prop)
   have heq (seed : List Bool) (count : ℕ) :

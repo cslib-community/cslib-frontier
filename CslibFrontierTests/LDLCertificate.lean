@@ -377,6 +377,17 @@ def cA₈ : LyapunovCert := ⟨⟨[[1],
 
 theorem cA₈_ok : cA₈.check 8 A₈ P₈ = true := by decide +kernel
 
+/-! ### The computed check -/
+
+/-- The kernel computes and checks the factors of a positive definite matrix. -/
+example : LDLCert.checkPosDefComputed 2 [[2, 1], [1, 2]] = true := by decide +kernel
+
+/-- An indefinite matrix is rejected. -/
+example : LDLCert.checkPosDefComputed 2 [[1, 2], [2, 1]] = false := by decide +kernel
+
+/-- Rows of the wrong shape are rejected, although `ofLists 1 1 [[1, 0]] = 1 ≻ 0`. -/
+example : LDLCert.checkPosDefComputed 1 [[1, 0]] = false := by decide +kernel
+
 end Cslib.LinearAlgebra.LDLCertificateTests
 
 

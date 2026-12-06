@@ -29,7 +29,7 @@ across the cut. A quadratic form `v ⬝ᵥ Q *ᵥ v` on a vector glued from a pa
 of the polar matrix `Q + Qᵀ` with rows `X` and columns off `X`
 (`Matrix.dotProduct_mulVec_self_eq_add`). A matrix that carries a block `R` on rows `f` and
 columns `g` and vanishes elsewhere (`Matrix.extendBlock`) has the bilinear form of `R` as its
-quadratic form (`Matrix.dotProduct_mulVec_self_eq_of_submatrix`).
+quadratic form (`Matrix.dotProduct_mulVec_eq_of_submatrix`).
 
 Block ranks grow with the block, drop by at most one per deleted row, are invariant under
 transposition and injective relabelling, and add over blocks whose rows live on disjoint sets of
@@ -49,7 +49,6 @@ columns. Cut ranks of a symmetric matrix are symmetric under complementation.
   `Matrix.blockRank_submatrix`, `Matrix.add_blockRank_le_of_disjoint`: the algebra of block ranks.
 * `Matrix.cutRank_le_add_ncard_sdiff`, `Matrix.IsSymm.cutRank_compl`: the algebra of cut ranks.
 * `Matrix.dotProduct_mulVec_self_eq_add`: a quadratic form across a cut.
-* `Matrix.dotProduct_mulVec_self_eq_of_submatrix`: a bilinear form as a quadratic form.
 
 ## References
 
@@ -62,7 +61,7 @@ namespace Matrix
 
 open Module Set Submodule
 
-variable {m n m' n' ι κ κ' K : Type*} [Field K]
+variable {m n m' n' ι K : Type*} [Field K]
 
 /-- The rank of the block of `M` with rows in `S` and columns in `T`: the dimension of the span of
 the rows of the block. It equals `Matrix.rank` of the submatrix (`Matrix.blockRank_eq_rank`) but
@@ -275,19 +274,5 @@ theorem dotProduct_mulVec_self_eq_add {R : Type*} [CommRing R] [Fintype ι] (Q :
           Set.domRestrict_apply, Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib,
           ← mul_assoc, hswap]
         ring
-
-/-- **A bilinear form as a quadratic form.** If `M` carries `R` on the rows `f` and the columns `g`
-and vanishes elsewhere, the quadratic form of `M` at `v` is the bilinear form of `R` at the parts
-`v ∘ f` and `v ∘ g`. -/
-theorem dotProduct_mulVec_self_eq_of_submatrix {S : Type*} [CommSemiring S] [Fintype ι]
-    [Fintype κ] [Fintype κ'] {R : Matrix κ κ' S} {M : Matrix ι ι S} {f : κ → ι} {g : κ' → ι}
-    (hf : Function.Injective f) (hg : Function.Injective g) (hMR : M.submatrix f g = R)
-    (hM : ∀ i j, i ∉ Set.range f ∨ j ∉ Set.range g → M i j = 0) (v : ι → S) :
-    v ⬝ᵥ M *ᵥ v = (v ∘ f) ⬝ᵥ R *ᵥ (v ∘ g) := by
-  simp only [dotProduct, mulVec, Function.comp_apply]
-  refine (Fintype.sum_of_injective f hf _ _ (fun i hi => by simp [hM i _ (Or.inl hi)])
-    fun a => congrArg (v (f a) * ·) ?_).symm
-  exact Fintype.sum_of_injective g hg _ _ (fun j hj => by simp [hM _ j (Or.inr hj)])
-    fun b => by rw [← hMR, submatrix_apply]
 
 end Matrix

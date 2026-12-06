@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Termination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Semantics.LTS.RelSeries
+import Cslib.Foundations.Semantics.FLTS.FLTSToLTS
 
 /-!
 # Nondeterministic query machines
@@ -243,20 +245,14 @@ theorem accepts_iff_exists_firstHalting :
 theorem exists_runPath_iff {s s' : σ} {n : ℕ} :
     (∃ p : M.RunPath input, p.head = s ∧ p.length = n ∧ p.last = s') ↔
       ∃ choices : List Bool, choices.length = n ∧ M.replay input choices s = s' := by
+  let flts : Cslib.FLTS σ Bool := ⟨M.step input⟩
   constructor
   · rintro ⟨p, rfl, rfl, rfl⟩
-    induction p using RelSeries.inductionOn' with
-    | singleton s => exact ⟨[], rfl, rfl⟩
-    | snoc p s hs ih =>
-      obtain ⟨choices, hlen, hchoices⟩ := ih
-      obtain ⟨choice, rfl⟩ := (show M.Step input p.last s from hs)
-      exact ⟨choices ++ [choice], by simp [hlen], by simp [replay_append, replay_cons, hchoices]⟩
-  · rintro ⟨choices, rfl, rfl⟩
-    induction choices generalizing s with
-    | nil => exact ⟨RelSeries.singleton _ s, rfl, rfl, rfl⟩
-    | cons choice choices ih =>
-      obtain ⟨p, hhead, hlen, hlast⟩ := ih (s := M.step input s choice)
-      exact ⟨p.cons s ⟨choice, hhead.symm⟩, rfl, by simp [hlen], by simp [hlast, replay_cons]⟩
+    obtain ⟨choices, h, hlen⟩ := Cslib.LTS.exists_mTr_of_relSeries (lts := flts.toLTS) p
+    exact ⟨choices, hlen, Cslib.FLTS.toLTS_mtr.mp h⟩
+  · rintro ⟨choices, rfl, h⟩
+    obtain ⟨p, hhead, hlast, hlen⟩ := ((Cslib.FLTS.toLTS_mtr (flts := flts)).mpr h).exists_relSeries
+    exact ⟨p, hhead, hlen, hlast⟩
 
 theorem reachable_init : M.Reachable input M.init := ⟨[], rfl⟩
 
@@ -424,12 +420,12 @@ open MultiTapeTM
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (choice : Bool) :
     ComputableInSpace (M.withChoice choice).next
-      (encPair encS (encOption encBool)) encS
-      fun p => (encPair encS (encOption encBool) p).length := by
+      (encProd encS (encSilentOption encBool)) encS
+      fun p => (encProd encS (encSilentOption encBool) p).length := by
   apply ComputableInSpace.budget_comp_linear hnext
   exact ComputableInSpace.budget_prod (.fst _ _)
     (ComputableInSpace.budget_prod (.snd _ _)
@@ -441,17 +437,17 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passNext (M.withChoice choice))
-      (encPair (QueryMachine.Simulation.encPass encS) encBool)
+      (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
-      fun p => (encPair (QueryMachine.Simulation.encPass encS) encBool p).length :=
+      fun p => (encProd (QueryMachine.Simulation.encPass encS) encBool p).length :=
   QueryMachine.Simulation.passNext_inSpace hquery
 
 /-- Either end-of-pass routine is computable in space linear in the encoded pass state. -/
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
     (hnext : ComputableInSpace M.next
-      (encPair encS (encPair (encOption encBool) encBool)) encS
-      fun p => (encPair encS (encPair (encOption encBool) encBool) p).length)
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
     ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))

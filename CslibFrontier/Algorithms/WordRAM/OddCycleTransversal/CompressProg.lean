@@ -776,46 +776,42 @@ theorem incOdomProg_base3At (n L : ℕ) (s : Memory.State) :
       base3At s'.mem (digitBase n) L + done' * 3 ^ L = base3At s.mem (digitBase n) L + 1 := by
   unfold incOdomProg
   simp only [client_simps]
-  obtain ⟨hL0, hcarry, _, hval⟩ := iterate_invariant_of incOdomStep n
-    (fun rem (jc : ℕ × ℕ) t =>
-      jc.1 + rem = L ∧ jc.2 ≤ 1 ∧
-        (∀ i, jc.1 ≤ i → t.mem (digitBase n + i) = s.mem (digitBase n + i)) ∧
-        base3At t.mem (digitBase n) jc.1 + jc.2 * 3 ^ jc.1 =
-          base3At s.mem (digitBase n) jc.1 + 1)
-    (fun rem jc t ⟨hsum, hcarry, habove, hval⟩ => by
+  obtain ⟨_, hcarry, _, hval⟩ := iterate_fst_inv incOdomStep n L
+    (fun j c t => c ≤ 1 ∧
+      (∀ i, j ≤ i → t.mem (digitBase n + i) = s.mem (digitBase n + i)) ∧
+      base3At t.mem (digitBase n) j + c * 3 ^ j = base3At s.mem (digitBase n) j + 1)
+    (fun j _ c t ⟨hcarry, habove, hval⟩ => by
       unfold incOdomStep
       dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
       rw [clientResult_bind_read, clientState_bind_read]
-      have hdj : t.mem (digitBase n + jc.1) = s.mem (digitBase n + jc.1) := habove jc.1 le_rfl
-      have hpre (v : ℕ) : base3At (Function.update t.mem (digitBase n + jc.1) v)
-          (digitBase n) jc.1 = base3At t.mem (digitBase n) jc.1 :=
+      have hdj : t.mem (digitBase n + j) = s.mem (digitBase n + j) := habove j le_rfl
+      have hpre (v : ℕ) : base3At (Function.update t.mem (digitBase n + j) v)
+          (digitBase n) j = base3At t.mem (digitBase n) j :=
         base3At_congr fun _ _ => Function.update_of_ne (by omega) _ _
-      have hupd (v i : ℕ) (hi : jc.1 + 1 ≤ i) :
-          Function.update t.mem (digitBase n + jc.1) v (digitBase n + i) =
+      have hupd (v i : ℕ) (hi : j + 1 ≤ i) :
+          Function.update t.mem (digitBase n + j) v (digitBase n + i) =
             s.mem (digitBase n + i) :=
         (Function.update_of_ne (by omega) _ _).trans (habove i (Nat.le_of_succ_le hi))
       split_ifs with hc hlt
       · rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-        refine ⟨by omega, Nat.zero_le _, hupd _, ?_⟩
+        refine ⟨rfl, Nat.zero_le _, hupd _, ?_⟩
         rw [hc, one_mul] at hval
         simp only [base3At, hpre, Function.update_self, zero_mul, add_zero, ← hdj,
           Nat.min_eq_left (Nat.succ_le_of_lt hlt), Nat.min_eq_left hlt.le, Nat.succ_mul]
         omega
       · rw [clientResult_bind_write, clientState_bind_write, clientResult_pure, clientState_pure]
-        refine ⟨by omega, le_rfl, hupd _, ?_⟩
+        refine ⟨rfl, le_rfl, hupd _, ?_⟩
         rw [hc, one_mul] at hval
         simp only [base3At, hpre, Function.update_self, Nat.zero_min, zero_mul, add_zero,
           one_mul, pow_succ, ← hdj, Nat.min_eq_right (Nat.le_of_not_lt hlt)]
         omega
       · rw [clientResult_pure, clientState_pure]
-        refine ⟨by omega, Nat.zero_le _, fun i hi => habove i (Nat.le_of_succ_le hi), ?_⟩
-        have hc0 : jc.2 = 0 := by omega
+        refine ⟨rfl, Nat.zero_le _, fun i hi => habove i (Nat.le_of_succ_le hi), ?_⟩
+        have hc0 : c = 0 := by omega
         rw [hc0, zero_mul, add_zero] at hval
         simp only [base3At, hdj, zero_mul, add_zero]
         omega)
-    (n := L) (a := (0, 1)) (s := s) ⟨Nat.zero_add _, le_rfl, fun _ _ => rfl, by simp [base3At]⟩
-  have hfst : ((Memory.spec 0).clientResult s (iterate incOdomStep n L (0, 1))).1 = L := by omega
-  rw [hfst] at hval
+    1 s ⟨le_rfl, fun _ _ => rfl, by simp [base3At]⟩
   exact ⟨hcarry, hval⟩
 
 /-- Enumerate up to `3 ^ L` guesses on `W` via a base-3 odometer. -/

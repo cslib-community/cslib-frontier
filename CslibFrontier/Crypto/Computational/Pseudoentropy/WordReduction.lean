@@ -86,7 +86,7 @@ theorem computableInPolyTime_predictWithCoins {α : Type} {encode : α ↪ List 
     {evaluate : α → (ℕ × List Bool) → List Bool → Bool} {parameter index : α → ℕ}
     {image matrix digest coins query : α → List Bool}
     (hevaluate : ComputableInPolyTime (fun ((a, observation), tape) => evaluate a observation tape)
-      (encPair (encPair encode (encPair encUnary encBits)) encBits) encBool)
+      (encProd (encProd encode (encProd encUnary encBits)) encBits) encBool)
     (hparameter : ComputableInPolyTime parameter encode encUnary)
     (himage : ComputableInPolyTime image encode encBits)
     (hindex : ComputableInPolyTime index encode encUnary)
@@ -119,13 +119,13 @@ theorem isPPTOn_wordInverter {α : Type} {input : α ↪ List Bool} {f : List Bo
     {image : α → List Bool}
     (hf : ComputableInPolyTime f encBits encBits)
     (hevaluate : ComputableInPolyTime (fun ((a, observation), tape) => evaluate a observation tape)
-      (encPair (encPair input (encPair encUnary encBits)) encBits) encBool)
+      (encProd (encProd input (encProd encUnary encBits)) encBits) encBool)
     (hparameter : ComputableInPolyTime parameter input encUnary)
     (himage : ComputableInPolyTime image input encBits) (c d degree : ℕ) :
     IsPPTOn input encBits
       (fun a => wordInverter f (evaluate a) c d degree (parameter a) (image a)) := by
   -- The five sampled values (coins, index, matrix, digest, masks) are kept alongside the input.
-  let e₅ := encPair (encPair (encPair (encPair (encPair input encBits) encUnary) encBits) encBits)
+  let e₅ := encProd (encProd (encProd (encProd (encProd input encBits) encUnary) encBits) encBits)
     encBits
   have hhash : ComputableInPolyTime hashCount encUnary encUnary :=
     computableInPolyTime_hashCount (by fun_prop)
@@ -136,18 +136,18 @@ theorem isPPTOn_wordInverter {α : Type} {input : α ↪ List Bool} {f : List Bo
       (fun ((p, obs), tape) => evaluate p.1.1.1.1.1.1 obs tape :
         ((((((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool) ×
           (ℕ × List Bool)) × List Bool) → Bool)
-      (encPair (encPair (encPair e₅ encBits) (encPair encUnary encBits)) encBits) encBool :=
+      (encProd (encProd (encProd e₅ encBits) (encProd encUnary encBits)) encBits) encBool :=
     hevaluate.comp (show ComputableInPolyTime
       (fun ((p, obs), tape) => ((p.1.1.1.1.1.1, obs), tape) :
         ((((((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool) ×
           (ℕ × List Bool)) × List Bool) → (α × (ℕ × List Bool)) × List Bool)
-      (encPair (encPair (encPair e₅ encBits) (encPair encUnary encBits)) encBits)
-      (encPair (encPair input (encPair encUnary encBits)) encBits) by fun_prop)
+      (encProd (encProd (encProd e₅ encBits) (encProd encUnary encBits)) encBits)
+      (encProd (encProd input (encProd encUnary encBits)) encBits) by fun_prop)
   have hpredictor : ComputableInPolyTime
       (fun p : (((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool =>
         predictWithCoins (evaluate p.1.1.1.1.1.1) (parameter p.1.1.1.1.1.1)
           (image p.1.1.1.1.1.1) p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.1.1.1.1.2 p.2)
-      (encPair e₅ encBits) encBool :=
+      (encProd e₅ encBits) encBool :=
     computableInPolyTime_predictWithCoins hevaluate' (by fun_prop) (by fun_prop)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   exact IsPPTOn.bind_with (left := encBits)
@@ -164,11 +164,11 @@ theorem isPPTOn_wordInverter {α : Type} {input : α ↪ List Bool} {f : List Bo
 theorem observation_coinBudget_le (c d n : ℕ) (image : List Bool)
     (index : Fin (hashCount n)) (matrix : BitString (hashCount n * n))
     (digest : BitString (index.val + 1)) (query : BitString n) :
-    c * ((encPair encUnary encBits (n, wordObservation image index.val (List.ofFn matrix)
+    c * ((encProd encUnary encBits (n, wordObservation image index.val (List.ofFn matrix)
       (List.ofFn digest) (List.ofFn query))).length + 1) ^ d ≤
         coinBudget c d n image.length := by
   refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)
-  simp only [wordObservation, length_encPair, encBits_apply, encUnary_apply, List.length_replicate,
+  simp only [wordObservation, length_encProd, encBits_apply, encUnary_apply, List.length_replicate,
     List.length_ofFn]
   have := index.isLt
   lia
@@ -187,7 +187,7 @@ def fixedPredictor {Image : Type*} (encodeImage : Image → List Bool)
 theorem fixedPredictor_distribution {Image : Type*} (encodeImage : Image → List Bool)
     (adversary : Distinguisher) (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input budget,
-      c * ((encPair encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
+      c * ((encProd encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
       ProbComp.eval (adversary n input) = (uniformList budget).map
         (evaluate (n, input)))
     (n imageLength : ℕ) (image : Image) (hlength : (encodeImage image).length = imageLength)
@@ -245,7 +245,7 @@ theorem eval_predictionGame {n imageLength : ℕ} {Image : Type*}
     (hlength : ∀ image, (encodeImage image).length = imageLength)
     (adversary : Distinguisher) (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input budget,
-      c * ((encPair encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
+      c * ((encProd encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
       ProbComp.eval (adversary n input) = (uniformList budget).map
         (evaluate (n, input))) :
     ProbComp.eval (predictionGame (sample f) adversary n) =
@@ -291,7 +291,7 @@ theorem word_prediction_entropy_le {n imageLength : ℕ} {Image : Type*}
     (hlength : ∀ image, (encodeImage image).length = imageLength)
     (adversary : Distinguisher) (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input budget,
-      c * ((encPair encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
+      c * ((encProd encUnary encBits (n, input)).length + 1) ^ d ≤ budget →
       ProbComp.eval (adversary n input) = (uniformList budget).map
         (evaluate (n, input)))
     (degree : ℕ) (hp : 8 * hashCount n ≤ precision degree n) :

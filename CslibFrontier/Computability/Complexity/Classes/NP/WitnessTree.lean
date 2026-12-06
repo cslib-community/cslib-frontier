@@ -92,7 +92,7 @@ structure WitnessTree {α : Type} (enc : α ↪ List Bool) (A : Set α) where
   /-- The witness length is computable in polynomial time, in unary. -/
   len_polytime : ComputableInPolyTime len enc encUnary
   /-- The verifier is computable in polynomial time. -/
-  verify_polytime : ComputableInPolyTime verify (encPair enc encBits) encBool
+  verify_polytime : ComputableInPolyTime verify (encProd enc encBits) encBool
   /-- `x ∈ A` iff some bit string of length `len x` is accepted by `verify`. -/
   mem_iff : ∀ x, x ∈ A ↔ ∃ w : List Bool, w.length = len x ∧ verify (x, w) = true
 
@@ -125,7 +125,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 /-- Every `NP` verifier `(p, V)` induces a binary witness tree with witness length
 `p.eval (enc x).length`. -/
 def ofIsVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hA : IsVerifier enc p V A) : WitnessTree enc A where
   len x := p.eval (enc x).length
   verify := V
@@ -135,12 +135,12 @@ def ofIsVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
   mem_iff := hA
 
 @[simp] theorem ofIsVerifier_len {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hA : IsVerifier enc p V A) (x : α) :
     (ofIsVerifier hV hA).len x = p.eval (enc x).length := by rfl
 
 @[simp] theorem ofIsVerifier_verify {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hA : IsVerifier enc p V A) :
     (ofIsVerifier hV hA).verify = V := by rfl
 
@@ -166,9 +166,9 @@ witness of `x`. -/
 /-- Padding a prefix to witness length is polynomial-time. -/
 theorem computableInPolyTime_pad (T : WitnessTree enc A) :
     ComputableInPolyTime (fun p : α × List Bool => pad (T.len p.1) p.2)
-      (encPair enc encBits) encBits := by
+      (encProd enc encBits) encBits := by
   have hlen : ComputableInPolyTime (fun p : α × List Bool => T.len p.1)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     T.len_polytime.comp (ComputableInPolyTime.fst enc encBits)
   unfold pad
   fun_prop
@@ -329,7 +329,7 @@ theorem computableInPolyTime_acceptsWith (T : WitnessTree enc A) {π : Type} {en
     {par : α → π} (hpar : ComputableInPolyTime par enc encP)
     {prune : π → List (List Bool) → List (List Bool)}
     (hprune : ComputableInPolyTime (fun q : π × List (List Bool) => prune q.1 (expand q.2))
-      (encPair encP (encList encBits)) (encList encBits))
+      (encProd encP (encList encBits)) (encList encBits))
     (hsub : ∀ p l, ∀ u ∈ prune p l, u ∈ l) {width : α → ℕ}
     (hwidth : PolyBounded (fun x => (enc x).length) width)
     (hlen : ∀ x l, (prune (par x) l).length ≤ width x) :

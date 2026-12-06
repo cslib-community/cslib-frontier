@@ -1077,23 +1077,10 @@ private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
     exact StepSpec.toAnd_le_and (hcc.thenStep <| .if_neg hcur_lt hw6) (by omega)
       ⟨rfl, rfl, rfl, rfl, rfl, Function.update_self _ _ _, Nat.le_succ _, omMap, hv_om⟩
 
-/-- Bounded-fuel Overmars scan loop via `Realizes.iterate₀`. -/
-@[irreducible] private def overmarsScanLoopGenProg (p : (((WhpParams × ℕ) × ℕ) × Unit) × ℕ) :
+/-- Bounded-fuel Overmars scan loop. -/
+private def overmarsScanLoopGenProg (p : (((WhpParams × ℕ) × ℕ) × Unit) × ℕ) :
     Memory.Prog Unit :=
   iterate overmarsScanOneProg p.1.1 p.2 p.1.2
-
-private theorem realizes_overmarsScanLoopGen :
-    Realizes .exact overmarsScanLoopGenProg
-      (WordEncoding.encode (α := (((WhpParams × ℕ) × ℕ) × Unit) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      (fun w p s => iterationSafe overmarsScanOneProg OvermarsScanOnePre w p.1.1 p.2 p.1.2 s)
-      (fun _ _ => 0) := by
-  unfold overmarsScanLoopGenProg
-  exact Realizes.iterate₀
-    (WordEncoding.encode (α := (WhpParams × ℕ) × ℕ))
-    (WordEncoding.encode (α := Unit))
-    realizes_overmarsScanOne
-    memoryCost_overmarsScanOneProg_pos
 
 private theorem overmarsScanLoopGenProg_spec {c U V w n_max base b : ℕ}
     {θ : SeedWhp c U n_max}
@@ -1372,7 +1359,7 @@ theorem realizes_overmarsStepGen :
       (fun _ _ => 0) := by
   unfold overmarsStepGenProg
   realize [realizes_overmarsActivateGen, realizes_readBktFieldGen,
-    realizes_overmarsScanLoopGen, realizes_overmarsFinishSwapGen]
+    realizes_overmarsScanOne, memoryCost_overmarsScanOneProg_pos, realizes_overmarsFinishSwapGen]
   all_goals (
     rcases d with ⟨⟨wp, base⟩, b⟩
     dsimp only at *
@@ -1398,11 +1385,11 @@ theorem realizes_overmarsStepGen :
     | exact hb
     | (obtain ⟨hcur16, hins16, omMap0, hv0⟩ := hscan16 (by assumption)
        obtain ⟨hce0, hor0, _, hcnt0, hq0, hbp0⟩ := overmarsAfterActivate_preserves n_max b fs
-       exact overmarsScanLoopGenProg_safe henv hb
+       exact iterationSafe_imp (overmarsScanLoopGenProg_safe henv hb
          (hce0 ▸ hce_or) (hor0 ▸ hor) (hcnt0 ▸ hcnt_le)
          hcur16 hins16 (fun i hi => hq0 ▸ hq_all i hi)
          (fun k hk => hbp0 ▸ hbp_v k (hcnt0 ▸ hk))
-         hv0 hoa_step.2.1 hrep0)
+         hv0 hoa_step.2.1 hrep0) (fun _ => rfl) (fun _ _ hs => hs))
   )
 
 private theorem overmarsStep_eq (c U n_max : ℕ) (θ : SeedWhp c U n_max) (b : ℕ)

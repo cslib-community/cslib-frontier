@@ -31,7 +31,7 @@ variable {α : Type} {enc : α ↪ List Bool} {a : ℕ}
 open Classical in
 /-- Existential quantification over a short binary interval costs one function level. -/
 theorem exists_range (D : Decoder enc) {V : α × ℕ → Bool} {r : α → ℕ}
-    (hV : V ∈ CountingFunction a (encPair enc encNat) encBool)
+    (hV : V ∈ CountingFunction a (encProd enc encNat) encBool)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x => decide (∃ i < r x, V (x, i) = true)) ∈
       CountingFunction (a + 1) enc encBool := by
@@ -45,7 +45,7 @@ theorem exists_range (D : Decoder enc) {V : α × ℕ → Bool} {r : α → ℕ}
 open Classical in
 /-- Universal quantification over a short binary interval also costs one function level. -/
 theorem forall_range (D : Decoder enc) {V : α × ℕ → Bool} {r : α → ℕ}
-    (hV : V ∈ CountingFunction a (encPair enc encNat) encBool)
+    (hV : V ∈ CountingFunction a (encProd enc encNat) encBool)
     (hr : ComputableInPolyTime r enc encNat) :
     (fun x => decide (∀ i < r x, V (x, i) = true)) ∈
       CountingFunction (a + 1) enc encBool := by
@@ -77,8 +77,8 @@ theorem firstEventTest_eq_true_iff {α : Type} (event test : α × ℕ → Bool)
 The inner universal test and outer existential test have fixed uniform evaluators. -/
 theorem firstEventTest_mem_CountingFunction {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (D : Decoder enc) {event test : α × ℕ → Bool} {r : α → ℕ}
-    (hevent : event ∈ CountingFunction a (encPair enc encNat) encBool)
-    (htest : test ∈ CountingFunction a (encPair enc encNat) encBool)
+    (hevent : event ∈ CountingFunction a (encProd enc encNat) encBool)
+    (htest : test ∈ CountingFunction a (encProd enc encNat) encBool)
     (hr : ComputableInPolyTime r enc encNat) :
     firstEventTest event test r ∈ CountingFunction (a + 2) enc encBool := by
   classical

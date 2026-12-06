@@ -914,7 +914,8 @@ private def step (S : St) (top : Bool) (s : AStep) : EM (Array Step × Returned)
       | some sub => S.steps false sub
       | none => pure #[]
     let (extra, qk) ← S.closing start q (some (n, c))
-    S.dropFrom start
+    -- Without a subproof, `¬C` takes no number, as in VeriPB (the kernel step has a subproof).
+    if sub.isNone then S.popTo start else S.dropFrom start
     let k ← S.takeKid
     let id ← S.add (normalizeParsed c) k false top
     return (#[.pbc c (ks ++ extra).toList qk], some id)

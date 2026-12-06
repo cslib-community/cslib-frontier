@@ -29,7 +29,7 @@ row in `n * n` bits: bit `j + n * i` is entry `(i, j)`. The verifier
 entries of `A`. Such certificates correspond exactly to the permutations counted by
 `zeroOnePermanent_eq_card`, so the accepting count at length `n * n` is the 0/1 permanent
 (`ZeroOnePermanent.acceptCount_verifier`). The verifier is polynomial-time on
-`encPair encBoolTable encBits`, and padding to a polynomial length in the encoded table
+`encProd encBoolTable encBits`, and padding to a polynomial length in the encoded table
 (`mem_SharpP_of_polyTime_length`) puts `ZeroOnePermanent` in #P, the membership half of Valiant's
 theorem [Valiant][Valiant1979], [Arora and Barak, Section 9.2][AroraBarak07],
 [Goldreich, Section 6.2.1][Goldreich2007Draft].
@@ -88,7 +88,7 @@ def verifier (x : List (List Bool) × List Bool) : Bool :=
 /-- The verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encBoolTable encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encBoolTable encBits) encBool := by
   unfold verifier encBoolTable
   fun_prop
 

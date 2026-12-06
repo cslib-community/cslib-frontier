@@ -12,8 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 -- Reads private `compDeleteSwapGenProg` and its effect, validity, and `compGmAt` lemmas.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -164,6 +162,7 @@ private theorem compUnlinkIfIndexed_step {metaBase itemBase U V w N m_cap b j_de
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
     (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
     (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hm_cap : totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_cap)
     (hb : b < numBuckets N) (hm : m < numMicroPerBucket N)
     (hm_last : m_last < numMicroPerBucket N)
     (hj_del_bc : j_del < bCount N (compGmAt metaBase U w N s.mem) b)
@@ -180,6 +179,9 @@ private theorem compUnlinkIfIndexed_step {metaBase itemBase U V w N m_cap b j_de
     CompEpochEnv U V w N metaBase itemBase m_cap s₁ ∧
     FixedCoupled metaBase itemBase U V w N sf₁ s₁ ∧
     compGmAt metaBase U w N s₁.mem = compGmAt metaBase U w N s.mem ∧
+    SlotStoreInv N (compGmAt metaBase U w N s₁.mem) ∧
+    totalSlots N (compGmAt metaBase U w N s₁.mem) ≤ m_cap ∧
+    1 ≤ bCount N (compGmAt metaBase U w N s.mem) b ∧
     ∃ L₁, AllChainsValid N (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) sf₁.mem) L₁ ∧
       (j_del < bCount N (compGmAt metaBase U w N s.mem) b - 1 →
         bCount N (compGmAt metaBase U w N s.mem) b - 1 < effBucketCap N →
@@ -196,10 +198,15 @@ private theorem compUnlinkIfIndexed_step {metaBase itemBase U V w N m_cap b j_de
     (m_cap := m_cap) henv.pos_w henv.meta_le_item hcpl hb hm hbounds_del
   obtain ⟨-, -, -, -, hgm_u1, L₁, hval₁, hmem₁⟩ :=
     unlinkIfIndexedProg_allChainsValid hwg hb hm hj_del_n hval hmem_del
+  have hgm1 : compGmAt metaBase U w N
+      ((Memory.spec 0).clientState s
+        (compUnlinkIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_del))).mem =
+      compGmAt metaBase U w N s.mem :=
+    hcpl1.gm_eq.trans (hgm_u1.trans hcpl.gm_eq.symm)
   exact ⟨⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
       henv.meta_le_frontier, hb, hm, hbounds_del⟩,
-    hfr1, henv.of_mem_eq (by rw [hfr1.frontier_eq]), hcpl1,
-    hcpl1.gm_eq.trans (hgm_u1.trans hcpl.gm_eq.symm), L₁, hval₁,
+    hfr1, henv.of_mem_eq (by rw [hfr1.frontier_eq]), hcpl1, hgm1,
+    hgm1.symm ▸ hslot, hgm1.symm ▸ hm_cap, Nat.one_le_of_lt hj_del_bc, L₁, hval₁,
     fun hlt hj_cap => (hmem₁ b hb m_last hm_last _).2 ⟨hmem_last hj_cap, fun ⟨_, heq⟩ => by omega⟩⟩
 
 private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b j_del m m_last : ℕ}
@@ -228,15 +235,12 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
       98 * slotPotential N (compGmAt metaBase U w N s'.mem) ≤
       98 * slotPotential N (compGmAt metaBase U w N s.mem) + 312 := by
   intro phys_del d s' s_fix'
-  have hbc_pos : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := Nat.one_le_of_lt hj_del_bc
-  obtain ⟨_, hfr1, henv1, hcpl1, hgm1, L₁, hval₁, hmem_last₁⟩ :=
-    compUnlinkIfIndexed_step henv hcpl hslot hb hm hm_last hj_del_bc hval hmem_del hmem_last
+  obtain ⟨_, hfr1, henv1, hcpl1, hgm1, hslot1, hm_cap1, hbc_pos, L₁, hval₁, hmem_last₁⟩ :=
+    compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval hmem_del hmem_last
   set s₁ := (Memory.spec 0).clientState s
     (compUnlinkIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_del))
   set sf₁ := (Memory.spec 0).clientState s_fix
     (unlinkIfIndexedProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), m), j_del))
-  have hslot1 : SlotStoreInv N (compGmAt metaBase U w N s₁.mem) := hgm1.symm ▸ hslot
-  have hm_cap1 : totalSlots N (compGmAt metaBase U w N s₁.mem) ≤ m_cap := hgm1.symm ▸ hm_cap
   set c_b := bCount N (compGmAt metaBase U w N s.mem) b
   set j_last := c_b - 1 with hj_last
   let tailProg := compDeleteFoundTailProg
@@ -315,14 +319,15 @@ private theorem realizesBounded_compDeleteFoundGen :
     rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m, m_last⟩⟩
     obtain ⟨U, V, N, m_cap, s_fix, L, rfl, henv, hcpl, hslot, hm_cap,
       hb, hm, hm_last, hj_del_bc, rfl, hval, hmem_del, hmem_last⟩ := h
-    obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, L₁, hval₁, hmem_last₁⟩ :=
-      compUnlinkIfIndexed_step henv hcpl hslot hb hm hm_last hj_del_bc hval hmem_del hmem_last)
+    obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, hslot1, hm_cap1, _, L₁, hval₁, hmem_last₁⟩ :=
+      compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval
+        hmem_del hmem_last)
   · exact hpre_u
   · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv1.meta_le_frontier, hgm1.symm ▸ hslot, hb⟩
+      rfl, henv1.meta_le_frontier, hslot1, hb⟩
   · rw [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb]
     exact ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1,
-      hgm1.symm ▸ hslot, hgm1.symm ▸ hm_cap, hb, hm_last, rfl, hgm1.symm ▸ hj_del_bc,
+      hslot1, hm_cap1, hb, hm_last, rfl, hgm1.symm ▸ hj_del_bc,
       by rw [hgm1], hval₁, hgm1.symm ▸ hmem_last₁⟩
 
 private theorem validProg_compDeleteFoundGen {w : ℕ}
@@ -331,15 +336,8 @@ private theorem validProg_compDeleteFoundGen {w : ℕ}
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m, m_last⟩⟩
   obtain ⟨U, V, N, m_cap, s_fix, L, rfl, henv, hcpl, hslot, hm_cap,
     hb, hm, hm_last, hj_del_bc, rfl, hval, hmem_del, hmem_last⟩ := h
-  have hbc_pos : 1 ≤ bCount N (compGmAt metaBase U w N s.mem) b := Nat.one_le_of_lt hj_del_bc
-  obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, L₁, hval₁, hmem_last₁⟩ :=
-    compUnlinkIfIndexed_step henv hcpl hslot hb hm hm_last hj_del_bc hval hmem_del hmem_last
-  set s₁ := (Memory.spec 0).clientState s
-    (compUnlinkIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_del))
-  set sf₁ := (Memory.spec 0).clientState s_fix
-    (unlinkIfIndexedProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (((0, b), m), j_del))
-  have hslot1 : SlotStoreInv N (compGmAt metaBase U w N s₁.mem) := hgm1.symm ▸ hslot
-  have hm_cap1 : totalSlots N (compGmAt metaBase U w N s₁.mem) ≤ m_cap := hgm1.symm ▸ hm_cap
+  obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, hslot1, hm_cap1, hbc_pos, L₁, hval₁, hmem_last₁⟩ :=
+    compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval hmem_del hmem_last
   simp only [compDeleteFoundGenProg, compDeleteFoundTailProg, pure_bind]
   refine validProg_bind (validProg_compUnlinkIfIndexedGen hpre_u)
     (validProg_bind (validProg_readCompBucketCountGen
@@ -348,13 +346,16 @@ private theorem validProg_compDeleteFoundGen {w : ℕ}
   rw [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb, hgm1]
   refine validProg_ite (fun hlt => ?_) (fun _ =>
     validProg_compPopBackSlotGen
-      ⟨U, V, N, m_cap, sf₁, rfl, henv1, hcpl1, hslot1, hb, hgm1.symm ▸ hbc_pos, hm_cap1⟩)
+      ⟨U, V, N, m_cap, _, rfl, henv1, hcpl1, hslot1, hb, hgm1.symm ▸ hbc_pos, hm_cap1⟩)
   set j_last := bCount N (compGmAt metaBase U w N s.mem) b - 1
-  have hj_last_bc1 : j_last < bCount N (compGmAt metaBase U w N s₁.mem) b :=
-    hgm1.symm ▸ Nat.sub_lt hbc_pos Nat.one_pos
+  have hj_last_bc1 : j_last < bCount N (compGmAt metaBase U w N
+      ((Memory.spec 0).clientState s
+        (compUnlinkIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_del))).mem)
+      b := by
+    rw [hgm1]; exact Nat.sub_lt hbc_pos Nat.one_pos
   refine validProg_bind
     (validProg_compDeleteSwapGen
-      ⟨U, V, N, m_cap, sf₁, L₁, rfl, henv1, hcpl1, hslot1, hm_cap1, hb, hm_last,
+      ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1, hslot1, hm_cap1, hb, hm_last,
         hlt, hj_last_bc1, by rw [hgm1], hval₁, hmem_last₁ hlt⟩) ?_
   have hpop_pre := compDeleteFoundTail_popPre
     henv1 hcpl1 hslot1 hm_cap1 hb hm_last (hgm1.symm ▸ hj_del_bc)

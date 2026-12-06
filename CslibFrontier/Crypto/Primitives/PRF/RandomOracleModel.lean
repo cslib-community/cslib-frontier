@@ -250,21 +250,10 @@ private theorem card_le_of_mem_support_runWith_tracked (f : X → T) (O : M → 
     (hQ : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) A Q)
     {z : α × Finset Key} (hz : z ∈ (ProbOracleComp.runWith (tracked encode f O) A ∅).support) :
     z.2.card ≤ Q := by
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hz
-  simpa using OracleComp.IsCostBounded.measure_le hQ
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (tracked encode f O))
-    Finset.card (fun q S res S' hres => by
-      cases q with
-      | inl n =>
-        simp only [OracleComp.sumHandler, StateT.lift, Probability.PMF.monad_bind_eq_bind,
-          Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hres
-        obtain ⟨_, _, -, rfl⟩ := hres
-        simp
-      | inr q =>
-        obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
-        exact (Prod.mk.inj heq).2 ▸ card_track_le q S)
-    (s := ∅) (s' := z.2) (result := z.1) hz
+  simpa using ProbOracleComp.IsCostBounded.measure_runWith_le hQ (tracked encode f O) Finset.card
+    (fun q S _ S' hres => by
+      obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
+      exact (Prod.mk.inj heq).2 ▸ card_track_le q S) hz
 
 /-- Until an `O`-query names the key, the challenger whose oracle is replaced on the points of
 that key by the table `f` answers as the challenger with an independent oracle. -/

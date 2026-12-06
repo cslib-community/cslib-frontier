@@ -36,7 +36,7 @@ pair. No new schedule, traversal or native counting certificate is introduced.
 * `exists_countingDepthCoeff_numGroups_le_pow_clog`: one depth-coefficient bound with degree
   `k - 2`.
 * `polyBounded_countingDepthCoeff_numGroups`: composition with a charged declared-size bound.
-* `polyBounded_countingDepthCoeff_numGroups_encPair`: the bound for a context, unary size
+* `polyBounded_countingDepthCoeff_numGroups_encProd`: the bound for a context, unary size
   and input.
 
 ## References
@@ -107,9 +107,9 @@ theorem polyBounded_countingDepthCoeff_numGroups {α : Type*} {size N : α → �
 /-- A retained context, external unary declared size and encoded input charge the numerical
 depth coefficient uniformly. The context and input encodings are arbitrary; the declared size
 is not replaced by the input's occurring support or its binary bit length. -/
-theorem polyBounded_countingDepthCoeff_numGroups_encPair {α β : Type}
+theorem polyBounded_countingDepthCoeff_numGroups_encProd {α β : Type}
     (encC : α ↪ List Bool) (encInput : β ↪ List Bool) {k : ℕ} (hk : 2 ≤ k) :
-    PolyBounded (fun x : α × ℕ × β => (encPair encC (encPair encUnary encInput) x).length)
+    PolyBounded (fun x : α × ℕ × β => (encProd encC (encProd encUnary encInput) x).length)
       (fun (_, n, _) => countingDepthCoeff k (countingThresholdBase k (max 1 (numGroups n)))) :=
   polyBounded_countingDepthCoeff_numGroups hk (by growth_poly)
 

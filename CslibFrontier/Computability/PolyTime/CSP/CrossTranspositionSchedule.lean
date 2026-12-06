@@ -416,8 +416,8 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (I : State Rel) (js s :
 
 private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
-      (encPair (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
-  let input := encPair (encState encRel) (encList encNat)
+      (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
+  let input := encProd (encState encRel) (encList encNat)
   have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
   have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
   have hb := encState_body_polyTime encRel hi
@@ -442,7 +442,7 @@ prefix storage is bounded internally from actual components and encoded symbol p
 not from a caller growth hypothesis or iterated polynomial output-size bound. -/
 theorem computableInPolyTime_transposeSchedule (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => transposeSchedule g w p.1 p.2)
-      (encPair (encState encRel) (encList encNat)) (encState encRel) := by
+      (encProd (encState encRel) (encList encNat)) (encState encRel) := by
   have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
   have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
   exact (ComputableInPolyTime.foldl_spec hj hi

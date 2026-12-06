@@ -37,7 +37,7 @@ namespace Cslib.Code.JustesenFamily
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
-private abbrev encDimensions : ℕ × ℕ ↪ List Bool := encPair encNat encNat
+private abbrev encDimensions : ℕ × ℕ ↪ List Bool := encProd encNat encNat
 
 private structure CapacityState where
   threshold : ℕ
@@ -88,7 +88,7 @@ private theorem logCapacity_le (p : ℕ × ℕ) :
   have hm := Nat.size_mul_le p.1 (p.2 + 1)
   have hsucc := Nat.size_add_le_max p.2 1
   change (p.2 + 1).size ≤ max p.2.size 1 + 1 at hsucc
-  simp only [Nat.log2_eq_size_sub_one, encDimensions, length_encPair,
+  simp only [Nat.log2_eq_size_sub_one, encDimensions, length_encProd,
     length_encNat_eq_size]
   omega
 
@@ -98,7 +98,7 @@ private theorem length_threshold_le (p : ℕ × ℕ) :
 
 /-- The numeric seed length is linear in the binary encoding of its graph dimensions. -/
 theorem codeLength_le_encodedDimensions (p : ℕ × ℕ) :
-    codeLength p.1 p.2 ≤ 268435456 * ((encPair encNat encNat p).length + 1) := by
+    codeLength p.1 p.2 ≤ 268435456 * ((encProd encNat encNat p).length + 1) := by
   have hc := (codeLength_bounds p.1 p.2).2
   rw [← Nat.log2_eq_log_two] at hc
   exact hc.trans (Nat.mul_le_mul_left _ (logCapacity_le p))
@@ -127,12 +127,12 @@ private theorem length_iterate_le (p : ℕ × ℕ) (i : ℕ) :
   rw [iterate_advance hpass hsmall]
   have hj := Nat.min_le_right i s
   have hT := length_threshold_le p
-  simp only [encDimensions, length_encPair] at hT
+  simp only [encDimensions, length_encProd] at hT
   have hp := power_le hsmall (min i s) hj
   have hlen (n : ℕ) : (encNat n).length ≤ n :=
     length_encNat_eq_size n ▸ Nat.size_le_self n
   have hpower := (hlen _).trans hp
-  simp only [encCapacityState_apply, encCapacityStateFields, length_encPair]
+  simp only [encCapacityState_apply, encCapacityStateFields, length_encProd]
   dsimp only [atScale, scaleDegree] at *
   have hd := hlen (16 * (min i s + 1))
   have ht := hlen (threshold p)
@@ -181,8 +181,8 @@ private theorem computed_eq_atScale (p : ℕ × ℕ) :
 /-- Compute the generator's chosen field degree in space linear in the binary width and
 horizon. -/
 theorem fieldDegree_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => fieldDegree p.1 p.2) (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length) :=
+    ComputableInSpace (fun p : ℕ × ℕ => fieldDegree p.1 p.2) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) :=
   (encCapacityState_degree_budget computed_inSpace).of_enc_eq fun p => by
     obtain ⟨s, hs, hd⟩ := computed_eq_atScale p
     rw [hs, hd]
@@ -190,8 +190,8 @@ theorem fieldDegree_inSpace :
 
 /-- Compute the exact Justesen seed length in space linear in the binary width and horizon. -/
 theorem codeLength_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length) := by
+    ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) := by
   have h := budget_id (BigOLe.refl fun s => (encCapacityState s).length)
   have hlength := budget_natMul
     (budget_natPred (budget_natMul (budget_const 2) (encCapacityState_power_budget h)))
@@ -207,8 +207,8 @@ enc_structure encCoordinateNumbers : CoordinateNumbers where
 
 /-- Decoding one Justesen coordinate costs space linear in the binary degree and index. -/
 theorem decodeIndex_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => decodeIndex p.1 p.2) (encPair encNat encNat)
-      encCoordinateNumbers (fun p => (encPair encNat encNat p).length) := by
+    ComputableInSpace (fun p : ℕ × ℕ => decodeIndex p.1 p.2) (encProd encNat encNat)
+      encCoordinateNumbers (fun p => (encProd encNat encNat p).length) := by
   have hdegree := fst encNat encNat
   have hindex := snd encNat encNat
   have hblock := budget_natMul (budget_const 2) hdegree
@@ -235,9 +235,9 @@ private def decodeCoordinateWord (degree index : ℕ) : CoordinateWord :=
 
 private theorem decodeCoordinateWord_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => decodeCoordinateWord p.1 p.2)
-      (encPair encNat encNat) encCoordinateWord
-      (fun p => p.1 + (encPair encNat encNat p).length) := by
-  let encDecoded := encPair encNat encCoordinateNumbers
+      (encProd encNat encNat) encCoordinateWord
+      (fun p => p.1 + (encProd encNat encNat p).length) := by
+  let encDecoded := encProd encNat encCoordinateNumbers
   let budget (p : ℕ × CoordinateNumbers) := p.1 + (encDecoded p).length
   have hin : (fun p => (encDecoded p).length) ≼ budget := .of_le fun _ => Nat.le_add_left _ _
   have hc := (snd encNat encCoordinateNumbers).weaken hin
@@ -282,17 +282,17 @@ theorem decodePointWord_inSpace :
       (fun (p : (ℕ × ℕ) × ℕ) =>
         BitString.lowBits (fieldDegree p.1.1 p.1.2)
           (decodeIndex (fieldDegree p.1.1 p.1.2) p.2).point)
-      (encPair (encPair encNat encNat) encNat) (encList encBool)
-      (fun p => (encPair (encPair encNat encNat) encNat p).length) := by
-  have hdims := fst (encPair encNat encNat) encNat
+      (encProd (encProd encNat encNat) encNat) (encList encBool)
+      (fun p => (encProd (encProd encNat encNat) encNat p).length) := by
+  have hdims := fst (encProd encNat encNat) encNat
   have hdegree := budget_comp_linear fieldDegree_inSpace hdims
-  have hindex := snd (encPair encNat encNat) encNat
+  have hindex := snd (encProd encNat encNat) encNat
   have hargs := budget_prod hdegree hindex
   have hdegreeLength :
       (fun p : (ℕ × ℕ) × ℕ => fieldDegree p.1.1 p.1.2) ≼
-        fun p => (encPair (encPair encNat encNat) encNat p).length :=
+        fun p => (encProd (encProd encNat encNat) encNat p).length :=
     (fieldDegree_le_linear.comp Prod.fst).trans (.of_le fun p => by
-      simp only [encDimensions, length_encPair]
+      simp only [encDimensions, length_encProd]
       omega)
   have hcoord := budget_comp decodeCoordinateWord_inSpace hargs
     (hdegreeLength.add hargs.length_le)
@@ -328,7 +328,7 @@ One capacity run supplies the degree and coefficient count, and the native modul
 uses workspace linear in that degree. -/
 theorem fieldContext_inSpace :
     ComputableInSpace (fun p : ℕ × ℕ => fieldContext p.1 p.2)
-      (encPair encNat encNat) encFieldContext (fun p => (encPair encNat encNat p).length) := by
+      (encProd encNat encNat) encFieldContext (fun p => (encProd encNat encNat p).length) := by
   have hstate := budget_id (BigOLe.refl fun s => (encCapacityState s).length)
   have hselect := budget_prod (encCapacityState_degree_budget hstate)
     (encCapacityState_power_budget hstate)
@@ -359,7 +359,7 @@ theorem length_fieldContext_modulus (w n : ℕ) :
 in the binary graph dimensions. -/
 theorem length_fieldContext_le_encodedDimensions :
     (fun p : ℕ × ℕ => (encFieldContext (fieldContext p.1 p.2)).length) ≼
-      fun p => (encPair encNat encNat p).length :=
+      fun p => (encProd encNat encNat p).length :=
   fieldContext_inSpace.length_le
 
 /-- Prepare one coordinate from a retained field context. The point width uses the stored
@@ -381,14 +381,14 @@ theorem fieldContext_decodeWord_eq {w n : ℕ} (j : Fin (codeLength w n)) :
 index. The stored modulus pays for all coefficients of the point word. -/
 theorem fieldContext_decodeWord_inSpace :
     ComputableInSpace (fun p : FieldContext × ℕ => p.1.decodeWord p.2)
-      (encPair encFieldContext encNat) encCoordinateWord
-      (fun p => (encPair encFieldContext encNat p).length) := by
+      (encProd encFieldContext encNat) encCoordinateWord
+      (fun p => (encProd encFieldContext encNat p).length) := by
   have hctx := fst encFieldContext encNat
   have hm := encFieldContext_modulus_budget hctx
   have hwidth := budget_natPred (budget_comp_linear (of_inO ComputableInO.lengthNat) hm)
   have hbound :
       (fun p : FieldContext × ℕ => p.1.modulus.length - 1) ≼
-        fun p => (encPair encFieldContext encNat p).length :=
+        fun p => (encProd encFieldContext encNat p).length :=
     (BigOLe.of_le fun p : FieldContext × ℕ => Nat.sub_le p.1.modulus.length 1).trans hm.length_le
   have hargs := budget_prod hwidth (snd encFieldContext encNat)
   exact (budget_comp decodeCoordinateWord_inSpace hargs (hbound.add hargs.length_le)).of_enc_eq

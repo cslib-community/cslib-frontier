@@ -25,7 +25,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.ABD
 
-open Cslib Cslib.Distributed.ABD
+open Cslib Cslib.Distributed Cslib.Distributed.ABD
 
 /-! ### Executable LTS trace runner for concrete `decide` witnesses -/
 

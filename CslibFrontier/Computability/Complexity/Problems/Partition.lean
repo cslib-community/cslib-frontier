@@ -92,7 +92,7 @@ theorem isVerifier : IsVerifier (encList encNat) Polynomial.X verifier Partition
 /-- The `Partition` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair (encList encNat) encBits) encBool :=
+    ComputableInPolyTime verifier (encProd (encList encNat) encBits) encBool :=
   computableInPolyTime_maskVerifier (encγ := encNat) (by fun_prop) (by fun_prop)
 
 /-- `Partition` belongs to `NP`. -/

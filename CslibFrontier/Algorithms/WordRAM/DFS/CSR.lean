@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -89,7 +89,20 @@ end Reg
 
 open Reg
 
-local macro "mem_upd" : tactic =>
+/-- Discharge register inequality goals on `Fin 28`. -/
+scoped macro (name := regNe) "reg_ne" : tactic =>
+  `(tactic| exact Fin.ne_of_val_ne (by simp only [ne_eq, Fin.ext_iff] at *; omega))
+
+/-- Rewrite register reads past non-overlapping register/memory updates. -/
+scoped macro (name := regsLt) "regs_lt" : tactic =>
+  `(tactic| (
+    repeat (first
+      | rw [Data.write_regs_apply]
+      | rw [Data.set_regs_of_ne (by reg_ne)])
+    try rfl))
+
+/-- Normalize memory reads across `Data.set` and `Data.write`. -/
+scoped macro (name := memUpd) "mem_upd" : tactic =>
   `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
 
 /-- Address of the forward CSR offset array in the scratch layout based at `wb`. -/

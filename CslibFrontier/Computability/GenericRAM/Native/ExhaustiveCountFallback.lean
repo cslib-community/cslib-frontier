@@ -166,17 +166,17 @@ private theorem foldl_countStep (pred : P → List Bool → Bool) (x : ℕ × P)
       exact Prod.ext rfl (by omega)
 
 private theorem prefix_payload_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
-    (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.1 = x := by
-  rw [BooleanFold.prefix_accumulator,
-    ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
-    foldl_countStep]
+    (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.1 = x :=
+  (congrArg Prod.fst (BooleanFold.prefix_accumulator ..)).trans <| by
+    rw [← List.foldl_map (f := lowBits x.1)
+        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep]
 
 private theorem prefix_count_eq (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 =
-      ((List.range j).map (lowBits x.1)).countP (pred x.2) := by
-  rw [BooleanFold.prefix_accumulator,
-    ← List.foldl_map (f := lowBits x.1) (g := fun acc word => countStep pred ((x.1, word), acc)),
-    foldl_countStep, Nat.zero_add]
+      ((List.range j).map (lowBits x.1)).countP (pred x.2) :=
+  (congrArg Prod.snd (BooleanFold.prefix_accumulator ..)).trans <| by
+    rw [← List.foldl_map (f := lowBits x.1)
+        (g := fun acc word => countStep pred ((x.1, word), acc)), foldl_countStep, Nat.zero_add]
 
 private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ × P) (j : ℕ) :
     (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 ≤ j := by
@@ -185,27 +185,28 @@ private theorem prefix_count_le_index (pred : P → List Bool → Bool) (x : ℕ
 
 private theorem run_count_eq_card_filter (pred : P → List Bool → Bool) (x : ℕ × P) :
     (BooleanFold.run (countStep pred) x.1 (x, 0)).2.2.2 =
-      (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card := by
-  rw [BooleanFold.run_accumulator, foldl_countStep, Nat.zero_add, countP_enumList]
+      (Finset.univ.filter fun σ : BitString x.1 => pred x.2 (List.ofFn σ) = true).card :=
+  (congrArg Prod.snd (BooleanFold.run_accumulator ..)).trans <| by
+    rw [foldl_countStep, Nat.zero_add, countP_enumList]
 
 open ComputableInPolyTime in
 /-- If evaluating `pred` on `(payload, word)` is polynomial-time, then one streaming `countStep`
 callback is polynomial-time. -/
 theorem computableInPolyTime_countStep {pred : P → List Bool → Bool}
-    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encPair encP encBits)
+    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encProd encP encBits)
       encBool) :
     ComputableInPolyTime (countStep pred)
-      (BooleanFold.encCallbackInput (encPair (encPair encUnary encP) encNat))
-      (encPair (encPair encUnary encP) encNat) := by
+      (BooleanFold.encCallbackInput (encProd (encProd encUnary encP) encNat))
+      (encProd (encProd encUnary encP) encNat) := by
   fun_prop [countStep]
 
 /-- Generic `NativeCertificate` for counting `n`-bit assignments satisfying `pred` via
 `BooleanFold.certificate` without materializing `enumList n`. -/
 noncomputable def countPredicateCertificate {pred : P → List Bool → Bool}
-    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encPair encP encBits)
+    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encProd encP encBits)
       encBool) :
     NativeCertificate (fun x : ℕ × P => foldCount (BooleanFold.run (countStep pred) x.1 (x, 0)))
-      (encPair encUnary encP) encNat :=
+      (encProd encUnary encP) encNat :=
   NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd
     (BooleanFold.certificate
       (NativeCertificate.linear (ComputableInO.fst encUnary encP))
@@ -214,23 +215,23 @@ noncomputable def countPredicateCertificate {pred : P → List Bool → Bool}
 
 private theorem length_prefix_accumulator_le (pred : P → List Bool → Bool) (x : ℕ × P) {j : ℕ}
     (hj : j ≤ 2 ^ x.1) :
-    (encPair (encPair encUnary encP) encNat
+    (encProd (encProd encUnary encP) encNat
       (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2).length ≤
-      3 * (encPair encUnary encP x).length + 2 := by
-  have hx_le : x.1 ≤ (encPair encUnary encP x).length := by enc_len
+      3 * (encProd encUnary encP x).length + 2 := by
+  have hx_le : x.1 ≤ (encProd encUnary encP x).length := by enc_len
   have hz_le : (BooleanFold.runPrefix (countStep pred) x.1 j (x, 0)).2.2.2 ≤ 2 ^ x.1 :=
     (prefix_count_le_index pred x j).trans hj
   have hlen_z := length_encNat_le_of_le_two_pow hz_le
   enc_len [prefix_payload_eq]
 
 private theorem countPredicateCertificate_bounds {pred : P → List Bool → Bool}
-    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encPair encP encBits)
+    (hpred : ComputableInPolyTime (fun q : P × List Bool => pred q.1 q.2) (encProd encP encBits)
       encBool) :
-    PolyBounded (fun x : ℕ × P => (encPair encUnary encP x).length)
+    PolyBounded (fun x : ℕ × P => (encProd encUnary encP x).length)
       (countPredicateCertificate hpred).space ∧
     ∃ P_ex Q_ex : ℕ × P → ℕ,
-      PolyBounded (fun x : ℕ × P => (encPair encUnary encP x).length) P_ex ∧
-      PolyBounded (fun x : ℕ × P => (encPair encUnary encP x).length) Q_ex ∧
+      PolyBounded (fun x : ℕ × P => (encProd encUnary encP x).length) P_ex ∧
+      PolyBounded (fun x : ℕ × P => (encProd encUnary encP x).length) Q_ex ∧
       ∀ x : ℕ × P, (countPredicateCertificate hpred).time x ≤ (2 ^ x.1 + 1) * P_ex x + Q_ex x := by
   obtain ⟨hspace, T, hT, htime⟩ := BooleanFold.certificate_bounds
     (NativeCertificate.linear_isPolynomial _)
@@ -308,8 +309,7 @@ private theorem monomialSum_equationToFinset_eq_zero_iff {n : ℕ} {eq : List (L
     constructor <;> intro hv
     · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₁ hm₁ v hv⟩).1 (by simpa [f] using hv)
     · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₂ hm₂ v hv⟩).2 (by simpa [f] using hv)
-  have hnd_s : (eq.map List.toFinset).Nodup :=
-    heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
+  have hnd_s := heq.nodup_map_toFinset
   have hterm (m : List ℕ) (hm : m ∈ eq) :
       monomial (ZMod 2) (f m) σ =
         monomial (ZMod 2) m.toFinset (fun v => (List.ofFn σ).getD v false) := by
@@ -385,20 +385,20 @@ theorem countSystemExhaustive_eq_zero_of_nil_mem {n : ℕ} {sys : List (List (Li
 
 open ComputableInPolyTime in
 /-- Evaluating a sparse `𝔽₂` polynomial system `sys` on `(word.getD v false)` is polynomial-time in
-the pair encoding `encPair encSparseSystem encBits`. -/
+the pair encoding `encProd encSparseSystem encBits`. -/
 theorem computableInPolyTime_evalSystem_word :
     ComputableInPolyTime
       (fun p : List (List (List ℕ)) × List Bool => evalSystem p.1 (fun v => p.2.getD v false))
-      (encPair encSparseSystem encBits) encBool := by
+      (encProd encSparseSystem encBits) encBool := by
   have hmon : ComputableInPolyTime
       (fun q : List ℕ × List Bool => q.1.all (fun v => q.2.getD v false))
-      (encPair (encList encNat) encBits) encBool :=
+      (encProd (encList encNat) encBits) encBool :=
     allWithInput (fst (encList encNat) encBits)
       (listGetD_binary (encA := encBool) (encL := encBits) false
         ((snd (encList encNat) encBits).comp (fst _ _)) (snd _ _))
   have heq : ComputableInPolyTime
       (fun q : List (List ℕ) × List Bool => evalMonomialList q.1 (fun v => q.2.getD v false))
-      (encPair (encList (encList encNat)) encBits) encBool := by
+      (encProd (encList (encList encNat)) encBits) encBool := by
     refine foldlWith (encA := encList encNat) (encL := encList (encList encNat))
       (encB := encBool) (encP := encBits)
       (par := Prod.snd) (list := Prod.fst) (init := fun _ => false)
@@ -406,27 +406,27 @@ theorem computableInPolyTime_evalSystem_word :
       (snd _ _) (fst _ _) (const false) ?_ (B := fun _ => 1) (PolyBounded.const 1)
       (fun _ _ _ => by
         cases (((_ : List (List ℕ)).take _).foldl _ false) <;> decide)
-    have hacc := (snd encBits encBool).comp (fst (encPair encBits encBool) (encList encNat))
-    have hword := (fst encBits encBool).comp (fst (encPair encBits encBool) (encList encNat))
-    have hm := snd (encPair encBits encBool) (encList encNat)
+    have hacc := (snd encBits encBool).comp (fst (encProd encBits encBool) (encList encNat))
+    have hword := (fst encBits encBool).comp (fst (encProd encBits encBool) (encList encNat))
+    have hm := snd (encProd encBits encBool) (encList encNat)
     exact (of_finite (fun r : Bool × Bool => xor r.1 r.2)).comp
       (hacc.prod (hmon.comp (hm.prod hword)))
   unfold evalSystem
   exact allWithInput (fst encSparseSystem encBits)
     (bool_not.comp (heq.comp
-      ((snd (encPair encSparseSystem encBits) (encList (encList encNat))).prod
+      ((snd (encProd encSparseSystem encBits) (encList (encList encNat))).prod
         ((snd encSparseSystem encBits).comp
-          (fst (encPair encSparseSystem encBits) (encList (encList encNat)))))))
+          (fst (encProd encSparseSystem encBits) (encList (encList encNat)))))))
 
 /-- Native resource certificate for `countSystemExhaustive` over
 `(encUnary, encSparseSystem) → encNat`. -/
 noncomputable def countSystemExhaustiveCertificate :
-    NativeCertificate countSystemExhaustive (encPair encUnary encSparseSystem) encNat :=
+    NativeCertificate countSystemExhaustive (encProd encUnary encSparseSystem) encNat :=
   countPredicateCertificate computableInPolyTime_evalSystem_word
 
 /-- `countSystemExhaustiveCertificate` uses polynomial workspace in the encoded input length. -/
 theorem polyBounded_countSystemExhaustive_space :
-    PolyBounded (fun x : ℕ × List (List (List ℕ)) => (encPair encUnary encSparseSystem x).length)
+    PolyBounded (fun x : ℕ × List (List (List ℕ)) => (encProd encUnary encSparseSystem x).length)
       countSystemExhaustiveCertificate.space :=
   (countPredicateCertificate_bounds computableInPolyTime_evalSystem_word).1
 
@@ -434,8 +434,8 @@ theorem polyBounded_countSystemExhaustive_space :
 polynomially bounded `P_ex, Q_ex`. -/
 theorem exists_countSystemExhaustive_time_le :
     ∃ P_ex Q_ex : ℕ × List (List (List ℕ)) → ℕ,
-      PolyBounded (fun x => (encPair encUnary encSparseSystem x).length) P_ex ∧
-      PolyBounded (fun x => (encPair encUnary encSparseSystem x).length) Q_ex ∧
+      PolyBounded (fun x => (encProd encUnary encSparseSystem x).length) P_ex ∧
+      PolyBounded (fun x => (encProd encUnary encSparseSystem x).length) Q_ex ∧
       ∀ x, countSystemExhaustiveCertificate.time x ≤ (2 ^ x.1 + 1) * P_ex x + Q_ex x :=
   (countPredicateCertificate_bounds computableInPolyTime_evalSystem_word).2
 
@@ -443,18 +443,18 @@ theorem exists_countSystemExhaustive_time_le :
 workspace. -/
 theorem computableInO_countSystemExhaustive :
     ∃ d : ℕ, ∃ S : ℕ × List (List (List ℕ)) → ℕ,
-      PolyBounded (fun x => (encPair encUnary encSparseSystem x).length) S ∧
-      ComputableInO countSystemExhaustive (encPair encUnary encSparseSystem) encNat
-        (fun x => 2 ^ x.1 * ((encPair encUnary encSparseSystem x).length + 1) ^ d) S := by
+      PolyBounded (fun x => (encProd encUnary encSparseSystem x).length) S ∧
+      ComputableInO countSystemExhaustive (encProd encUnary encSparseSystem) encNat
+        (fun x => 2 ^ x.1 * ((encProd encUnary encSparseSystem x).length + 1) ^ d) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT⟩ := exists_countSystemExhaustive_time_le
   obtain ⟨c, d, hcd⟩ := exists_le_mul_two_pow_of_polyBounded hP hQ hT
   refine ⟨d, countSystemExhaustiveCertificate.space, polyBounded_countSystemExhaustive_space,
     countSystemExhaustiveCertificate.computes.mono (c + 1)
       (fun x => by
         calc countSystemExhaustiveCertificate.time x
-            ≤ c * (2 ^ x.1 * ((encPair encUnary encSparseSystem x).length + 1) ^ d) := by
+            ≤ c * (2 ^ x.1 * ((encProd encUnary encSparseSystem x).length + 1) ^ d) := by
               rw [← Nat.mul_assoc]; exact hcd x
-          _ ≤ (c + 1) * (2 ^ x.1 * ((encPair encUnary encSparseSystem x).length + 1) ^ d + 1) :=
+          _ ≤ (c + 1) * (2 ^ x.1 * ((encProd encUnary encSparseSystem x).length + 1) ^ d + 1) :=
               Nat.mul_le_mul (Nat.le_succ c) (Nat.le_succ _))
       (fun x => (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos c)))⟩
 
@@ -565,18 +565,18 @@ private theorem computableInPolyTime_bitsGetD_binary {γ : Type} {encIn : γ ↪
 /-- Evaluating `φ : CNF ℕ` on `(word.getD v false)` is polynomial-time in `(encCNF, encBits)`. -/
 theorem computableInPolyTime_evalCNF_word :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1.eval (fun v => p.2.getD v false))
-      (encPair encCNF encBits) encBool := by
+      (encProd encCNF encBits) encBool := by
   unfold encCNF
   fun_prop
 
 /-- Native resource certificate for `countCNFExhaustive` over `(encUnary, encCNF) → encNat`. -/
 noncomputable def countCNFExhaustiveCertificate :
-    NativeCertificate countCNFExhaustive (encPair encUnary encCNF) encNat :=
+    NativeCertificate countCNFExhaustive (encProd encUnary encCNF) encNat :=
   countPredicateCertificate computableInPolyTime_evalCNF_word
 
 /-- `countCNFExhaustiveCertificate` uses polynomial workspace in the encoded input length. -/
 theorem polyBounded_countCNFExhaustive_space :
-    PolyBounded (fun x : ℕ × CNF ℕ => (encPair encUnary encCNF x).length)
+    PolyBounded (fun x : ℕ × CNF ℕ => (encProd encUnary encCNF x).length)
       countCNFExhaustiveCertificate.space :=
   (countPredicateCertificate_bounds computableInPolyTime_evalCNF_word).1
 
@@ -584,8 +584,8 @@ theorem polyBounded_countCNFExhaustive_space :
 bounded `P_ex, Q_ex`. -/
 theorem exists_countCNFExhaustive_time_le :
     ∃ P_ex Q_ex : ℕ × CNF ℕ → ℕ,
-      PolyBounded (fun x => (encPair encUnary encCNF x).length) P_ex ∧
-      PolyBounded (fun x => (encPair encUnary encCNF x).length) Q_ex ∧
+      PolyBounded (fun x => (encProd encUnary encCNF x).length) P_ex ∧
+      PolyBounded (fun x => (encProd encUnary encCNF x).length) Q_ex ∧
       ∀ x, countCNFExhaustiveCertificate.time x ≤ (2 ^ x.1 + 1) * P_ex x + Q_ex x :=
   (countPredicateCertificate_bounds computableInPolyTime_evalCNF_word).2
 
@@ -593,18 +593,18 @@ theorem exists_countCNFExhaustive_time_le :
 -/
 theorem computableInO_countCNFExhaustive :
     ∃ d : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
-      PolyBounded (fun x => (encPair encUnary encCNF x).length) S ∧
-      ComputableInO countCNFExhaustive (encPair encUnary encCNF) encNat
-        (fun x => 2 ^ x.1 * ((encPair encUnary encCNF x).length + 1) ^ d) S := by
+      PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
+      ComputableInO countCNFExhaustive (encProd encUnary encCNF) encNat
+        (fun x => 2 ^ x.1 * ((encProd encUnary encCNF x).length + 1) ^ d) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT⟩ := exists_countCNFExhaustive_time_le
   obtain ⟨c, d, hcd⟩ := exists_le_mul_two_pow_of_polyBounded hP hQ hT
   refine ⟨d, countCNFExhaustiveCertificate.space, polyBounded_countCNFExhaustive_space,
     countCNFExhaustiveCertificate.computes.mono (c + 1)
       (fun x => by
         calc countCNFExhaustiveCertificate.time x
-            ≤ c * (2 ^ x.1 * ((encPair encUnary encCNF x).length + 1) ^ d) := by
+            ≤ c * (2 ^ x.1 * ((encProd encUnary encCNF x).length + 1) ^ d) := by
               rw [← Nat.mul_assoc]; exact hcd x
-          _ ≤ (c + 1) * (2 ^ x.1 * ((encPair encUnary encCNF x).length + 1) ^ d + 1) :=
+          _ ≤ (c + 1) * (2 ^ x.1 * ((encProd encUnary encCNF x).length + 1) ^ d + 1) :=
               Nat.mul_le_mul (Nat.le_succ c) (Nat.le_succ _))
       (fun x => (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos c)))⟩
 

@@ -95,7 +95,7 @@ by one bit, and unary fresh-variable pairs are paired and converted to odd binar
 @[fun_prop]
 theorem computableInPolyTime_splitVarToNat :
     ComputableInPolyTime splitVarToNat
-      (encSum encNat (encPair encUnary encUnary)) encNat := by
+      (encSum encNat (encProd encUnary encUnary)) encNat := by
   change ComputableInPolyTime (fun x => splitVarCodec x) _ _
   unfold splitVarCodec
   fun_prop
@@ -126,7 +126,7 @@ theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ThreeSAT := by
 /-- Checking the clause-width bound and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   unfold verifier
   fun_prop
 

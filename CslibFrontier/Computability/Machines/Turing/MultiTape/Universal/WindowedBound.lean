@@ -46,27 +46,27 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 /-! ### Encodings -/
 
 /-- Windowed configurations: the state and the windows. -/
-abbrev eWin : Win ↪ List Bool := encPair eSym (encList eTape)
+abbrev eWin : Win ↪ List Bool := encProd eSym (encList eTape)
 
 /-- Problems of the divide-and-conquer simulation: the description, the number of steps in unary
 and the windows. -/
 abbrev Prob := Desc × ℕ × Win
 
 /-- The encoding of problems. -/
-abbrev eProb : Prob ↪ List Bool := encPair eDesc (encPair encUnary eWin)
+abbrev eProb : Prob ↪ List Bool := encProd eDesc (encProd encUnary eWin)
 
 /-- Solutions: the windows after the steps and the emitted symbols. -/
 abbrev Sol := Win × List ℕ
 
 /-- The encoding of solutions. -/
-abbrev eSol : Sol ↪ List Bool := encPair eWin (encList encUnary)
+abbrev eSol : Sol ↪ List Bool := encProd eWin (encList encUnary)
 
 /-- Saved data: the number of steps of the second half, the windows after the first half and the
 symbols it emitted. -/
 abbrev Saved := ℕ × Win × List ℕ
 
 /-- The encoding of saved data. -/
-abbrev eSaved : Saved ↪ List Bool := encPair encUnary (encPair eWin (encList encUnary))
+abbrev eSaved : Saved ↪ List Bool := encProd encUnary (encProd eWin (encList encUnary))
 
 /-! ### Bounds -/
 
@@ -93,11 +93,11 @@ theorem length_eWin_le {D B h L : ℕ} {w : Win} (hw : WInv D B h L w) :
   obtain ⟨q, ts⟩ := w
   have h₂ := length_encList_le eTape ts (b := 2 * h + 4 + 2 * L * (2 * B + 3)) fun t ht => by
     have hc := Nat.mul_le_mul_right (2 * B + 3) (hw.cells t ht)
-    simp only [cells, eTape_apply, length_encPair] at hc ⊢
+    simp only [cells, eTape_apply, length_encProd] at hc ⊢
     nlinarith [length_encIntUnary_le t.head, hw.head t ht,
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_left t.right ho),
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_right t.left ho)]
-  simp only [length_encPair, winBound]
+  simp only [length_encProd, winBound]
   nlinarith [length_eSym_le hw.state,
     Nat.mul_le_mul_right (2 * (2 * h + 4 + 2 * L * (2 * B + 3)) + 1) hw.tapes]
 
