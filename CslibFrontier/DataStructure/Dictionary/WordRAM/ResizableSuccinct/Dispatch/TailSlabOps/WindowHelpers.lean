@@ -16,8 +16,9 @@ import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 Shared internal `CompOpFrame` constructors, `TailBijection` / `SlabBijection` / `SlotStoreInv`
 congruence helpers, `WindowCoupled` circular-window write/copy/shrink lemmas,
-`writeCompItemGenProg`, and generic `K`-step slab-loop simulation and realization helpers shared
-by `DemoteSlab` and `PromoteSlab`.
+`writeCompItemGenProg`, generic `K`-step slab-loop simulation (`iterate_compSlabStep_spec`), and
+post-update `GlobalMeta` coupling (`fixedCoupled_of_gm_update`) shared by `DemoteSlab`,
+`PromoteSlab`, and `TailRemove`.
 -/
 
 -- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
@@ -514,24 +515,6 @@ private theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) �
   rw [hs1, clientState_writeCompQuotGenProg]
   exact validProg_writeCompValGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hdst⟩
 
-/-- Generic `K`-iteration slab loop program parameterized by its per-step body. -/
-private def compSlabLoopGenProg
-    (stepProg : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ)
-    (x : (((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate stepProg x.1.1 x.2 x.1.2
-
-/-- Generic `K`-step slab operation running `compSlabLoopGenProg stepProg` for `K = cpSlabSize cp`
-iterations followed by a metadata update `gmOpProg`. -/
-private def compSlabGenProg
-    (stepProg : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ)
-    (gmOpProg : (CompParams × ℕ) × ℕ → Memory.Prog Unit) :
-    (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
-  | ((cp, (metaBase, itemBase)), b) => do
-    let k0 ← pure 0
-    let K ← pure (cpSlabSize cp)
-    let _ ← compSlabLoopGenProg stepProg ((((cp, (metaBase, itemBase)), b), k0), K)
-    gmOpProg ((cp, metaBase), b)
-
 /-- Generic `m`-iteration loop simulation for compacted slab demotion and promotion steps,
 preserving `CompOpFrame`, `WindowCoupled` with window base `bWin (gm 0) (k + m)`, the fixed-side
 loop invariant `LoopInv`, linear `memoryCost = stepCost * m`, and `iterationSafe`. -/
@@ -630,11 +613,11 @@ private theorem iterate_compSlabStep_spec
     · simp only [iterationSafe, hres_s]
       exact ⟨hmkPre k s_fix s henv hstep hcpl hm_cap, hsafe_m⟩
 
-/-- Converts a post-loop `WindowCoupled` state into `FixedCoupled` after a metadata-only
-`GlobalMeta` slab update (`compGmPopSlabGenProg` / `compGmPushSlabGenProg`) whose updated slab and
-tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves `lmAt`, `quotAt`,
-and `valAt`. -/
-private theorem fixedCoupled_of_gmSlab_update
+/-- Converts a `WindowCoupled` state into `FixedCoupled` after a metadata-only `GlobalMeta`
+update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
+updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
+`lmAt`, `quotAt`, and `valAt`. -/
+private theorem fixedCoupled_of_gm_update
     {metaBase itemBase U V w N b_win n_win : ℕ} {s_fix₁ s_fix₂ s₁ s₂ : Memory.State}
     (hb_pos : 0 < bucketBits N)
     (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix₁ s₁)
@@ -663,58 +646,5 @@ private theorem fixedCoupled_of_gmSlab_update
     exact hcpl.quot_eq idx (htot ▸ hidx)
   · rw [htot, congrFun hfr.val_eq idx, hb_win, hfr.dt_eq, hv_f]
     exact hcpl.val_eq idx (htot ▸ hidx)
-
-/-- Generic `RealizesBounded .exact` certificate for `compSlabGenProg`. -/
-private theorem realizesBounded_compSlabGen
-    {stepProg : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ}
-    {stepPre : ℕ → (((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) → Memory.State → Prop}
-    {gmOpProg : (CompParams × ℕ) × ℕ → Memory.Prog Unit}
-    {gmOpPre : ℕ → (CompParams × ℕ) × ℕ → Memory.State → Prop}
-    {SlabPre : ℕ → (CompParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop}
-    (hstep : RealizesBounded .exact stepProg
-      (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ)) stepPre (fun _ _ => 0))
-    (hstep_cost : ∀ x s, 1 ≤ memoryCost (stepProg x) s)
-    (hgm : RealizesBounded .exact gmOpProg
-      (WordEncoding.encode (α := (CompParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := Unit)) gmOpPre (fun _ _ => 0))
-    (hsub : ∀ {w d s}, SlabPre w d s →
-      iterationSafe stepProg stepPre w d (cpSlabSize d.1.1) 0 s ∧
-      gmOpPre w ((d.1.1, d.1.2.1), d.2)
-        ((Memory.spec 0).clientState s (iterate stepProg d (cpSlabSize d.1.1) 0))) :
-    RealizesBounded .exact (compSlabGenProg stepProg gmOpProg)
-      (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      SlabPre (fun _ _ => 0) := by
-  have hloop : RealizesBounded .exact (compSlabLoopGenProg stepProg)
-      (WordEncoding.encode (α := (((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w x s => iterationSafe stepProg stepPre w x.1.1 x.2 x.1.2 s)
-      (fun _ _ => 0) :=
-    RealizesBounded.iterate₀
-      (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      hstep hstep_cost
-  realize
-  · exact (hsub h).1
-  · exact (hsub h).2
-
-/-- Generic `ValidProg` certificate for `compSlabGenProg`. -/
-private theorem validProg_compSlabGen
-    {stepProg : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ}
-    {stepPre : ℕ → (((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) → Memory.State → Prop}
-    {gmOpProg : (CompParams × ℕ) × ℕ → Memory.Prog Unit}
-    {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ} {s : Memory.State}
-    (hsafe : iterationSafe stepProg stepPre w d (cpSlabSize d.1.1) 0 s)
-    (hstep_valid : ∀ x s', stepPre w x s' → ValidProg w 0 s' (stepProg x))
-    (hgm_valid : ValidProg w 0
-      ((Memory.spec 0).clientState s (iterate stepProg d (cpSlabSize d.1.1) 0))
-      (gmOpProg ((d.1.1, d.1.2.1), d.2))) :
-    ValidProg w 0 s (compSlabGenProg stepProg gmOpProg d) := by
-  rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩
-  simp only [compSlabGenProg, compSlabLoopGenProg, pure_bind]
-  exact validProg_bind
-    (validProg_iterate (cpSlabSize cp) 0 s (fun _ _ hs => hstep_valid _ _ hs) hsafe)
-    hgm_valid
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

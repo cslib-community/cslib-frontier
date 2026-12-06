@@ -16,7 +16,6 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Disp
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepEffect
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepRealize
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 
 /-!
@@ -50,8 +49,10 @@ attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClie
 attribute [local simp] prog_memoryCost_write
 
 /-- Demote the top full slab of bucket `b` into `K = slabSize N` tail items. -/
-private def compDemoteSlabGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit :=
-  compSlabGenProg compDemoteStepGenProg compGmPopSlabGenProg
+private def compDemoteSlabGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
+  | ((cp, (metaBase, itemBase)), b) => do
+    let _ ← iterate compDemoteStepGenProg ((cp, (metaBase, itemBase)), b) (cpSlabSize cp) 0
+    compGmPopSlabGenProg ((cp, metaBase), b)
 
 /-- Precondition for `compDemoteSlabGenProg`. -/
 private def CompDemoteSlabPre (w : ℕ) : (CompParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop
@@ -114,8 +115,9 @@ private theorem compDemoteSlab_loop_step {metaBase itemBase U V w N m_cap b : �
       (fun _ s_fix' _ henv' hst hcpl' hcap =>
         ⟨U, V, N, m_cap, s_fix', rfl, henv', hb_pos, hst, hcpl', hcap⟩)
       (slabSize N) 0 s_fix s (Nat.zero_add _).le henv hloop0 hcpl0 hm_cap0
-  rw [Nat.zero_add, Nat.sub_self, Nat.add_zero] at hcpl_loop
-  exact ⟨hfr_loop, hcpl_loop, by simpa only [Nat.zero_add] using hloopK, hcost_loop, hsafe_loop⟩
+  rw [Nat.zero_add] at hcpl_loop hloopK
+  rw [Nat.sub_self, Nat.add_zero] at hcpl_loop
+  exact ⟨hfr_loop, hcpl_loop, hloopK, hcost_loop, hsafe_loop⟩
 
 private theorem compDemoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
     {s_fix s : Memory.State}
@@ -155,8 +157,7 @@ private theorem compDemoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
       hloopK.slab_bij hloopK.qb_pos
   have hs'_eq : s' = (Memory.spec 0).clientState s₁
       (compGmPopSlabGenProg ((mkCompParams U V w N, metaBase), b)) := by
-    simp only [s', d, compDemoteSlabGenProg, compSlabGenProg, compSlabLoopGenProg, pure_bind,
-      cpSlabSize_mk]
+    simp only [s', d, compDemoteSlabGenProg, cpSlabSize_mk]
     rw [StateTransitionSpec.clientState_bind]
   have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix₁
       (gmPopSlabProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) := by
@@ -166,13 +167,12 @@ private theorem compDemoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
   have hf_fields := gmPopSlab_preserves_tail hloopK.b_lt hslab1
   refine ⟨hs'_eq ▸ hfr_loop.trans (CompOpFrame.of_gmFrame hfr_pop), ?_, ?_⟩
   · rw [hs'_eq, hs_fix'_eq]
-    exact fixedCoupled_of_gmSlab_update hb_pos hcpl_loop hfr_pop
+    exact fixedCoupled_of_gm_update hb_pos hcpl_loop hfr_pop
       (by rw [hgm_pop, hgm_fpop, hcpl_loop.gm_eq])
       (by rw [hgm_pop, hf_fields.1])
       (by rw [hgm_pop, hf_fields.2.1])
       hl_fpop hq_fpop hv_fpop
-  · simp only [d, compDemoteSlabGenProg, compSlabGenProg, compSlabLoopGenProg, pure_bind,
-      cpSlabSize_mk, Realization.memoryCost_bind', hcost_loop]
+  · simp only [d, compDemoteSlabGenProg, cpSlabSize_mk, Realization.memoryCost_bind', hcost_loop]
     exact Nat.add_le_add_left (memoryCost_compGmPopSlabGenProg_le _ _) _
 
 private theorem compDemoteSlab_subgoals {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
@@ -194,16 +194,21 @@ private theorem realizesBounded_compDemoteSlabGen :
     RealizesBounded .exact compDemoteSlabGenProg
       (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
-      CompDemoteSlabPre (fun _ _ => 0) :=
-  realizesBounded_compSlabGen realizesBounded_compDemoteStep
-    one_le_memoryCost_compDemoteStepGenProg realizesBounded_compGmPopSlabGen
-    compDemoteSlab_subgoals
+      CompDemoteSlabPre (fun _ _ => 0) := by
+  have hstep := realizesBounded_compDemoteStep
+  have hcost := one_le_memoryCost_compDemoteStepGenProg
+  have hpop := realizesBounded_compGmPopSlabGen
+  realize
+  · exact (compDemoteSlab_subgoals h).1
+  · exact (compDemoteSlab_subgoals h).2
 
 private theorem validProg_compDemoteSlabGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompDemoteSlabPre w d s) :
-    ValidProg w 0 s (compDemoteSlabGenProg d) :=
-  let ⟨hsafe, hpop⟩ := compDemoteSlab_subgoals h
-  validProg_compSlabGen hsafe (fun _ _ hs => validProg_compDemoteStep hs)
+    ValidProg w 0 s (compDemoteSlabGenProg d) := by
+  obtain ⟨hsafe, hpop⟩ := compDemoteSlab_subgoals h
+  rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩
+  exact validProg_bind
+    (validProg_iterate (cpSlabSize cp) 0 s (fun _ _ hs => validProg_compDemoteStep hs) hsafe)
     (validProg_compGmPopSlabGen hpop)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
