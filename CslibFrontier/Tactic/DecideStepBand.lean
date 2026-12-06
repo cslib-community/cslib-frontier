@@ -264,15 +264,15 @@ private def explainMaxLe (b M : Expr) : MetaM (Option MessageData) := do
   return some m!"the band is not bounded above by {← describeRat M}: {row} has the bounds \
     {bounds}"
 
-/-- The conjuncts of a proposition. -/
+/-- The conjuncts of a proposition, with metadata removed at every level. -/
 private partial def conjuncts (e : Expr) : List Expr :=
-  match_expr e with
+  match_expr e.consumeMData with
   | And a b => conjuncts a ++ conjuncts b
-  | _ => [e]
+  | _ => [e.consumeMData]
 
 /-- Why the false acceptance claim `lhs = true` is false, for the step-band checks. -/
 private def explainAcceptance (lhs : Expr) : MetaM (Option MessageData) := do
-  let lhs ← instantiateMVars lhs
+  let lhs := (← instantiateMVars lhs).consumeMData
   match lhs.getAppFn.constName?, lhs.getAppArgs with
   | some ``Cslib.LinearAlgebra.StepBandCert.check, args => explainCheck args
   | some ``Cslib.LinearAlgebra.StepBand.settles, #[b, yf, ε, Ts] => explainSettles b yf ε Ts
@@ -308,7 +308,7 @@ syntax (name := decideStepBand) "decide_step_band" : tactic
 def evalDecideStepBand : Tactic := fun _ => do
   let tgt ← instantiateMVars (← getMainTarget)
   withExplanation (evalTactic (← `(tactic| decide +kernel))) do
-    for P in conjuncts tgt.consumeMData do
+    for P in conjuncts tgt do
       match ← explainConjunct P with
       | some none => continue
       | some (some msg) => return some m!"decide_step_band: {msg}"

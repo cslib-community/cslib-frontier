@@ -94,9 +94,8 @@ integer rows into accepted rational rows, so `StepBandCert.encloses` applies unc
   `Cslib.LinearAlgebra.StepBand.Encloses.mem_rows`.
 * `Cslib.LinearAlgebra.StepBandCert.encloses`,
   `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse`.
-* `Cslib.LinearAlgebra.StepBandCert.stepOk_iff`: the comparisons of a step, and
-  `Cslib.LinearAlgebra.StepBandCert.rowsOk_eq_all`: the rows are checked as the diagnostics list
-  them.
+* `Cslib.LinearAlgebra.StepBandCert.rowsOk_eq_all`: the rows are checked as the diagnostics
+  list them.
 * `Cslib.LinearAlgebra.taylorZ_spec`, `Cslib.LinearAlgebra.tayOkZ_sound`,
   `Cslib.LinearAlgebra.StepBandCert.stepOk_of_stepOkZ`,
   `Cslib.LinearAlgebra.StepBandCert.rowsOk_of_rowsOkZ`: soundness of the integer steps.
@@ -672,17 +671,6 @@ rest of the band. -/
   | b :: b' :: bs, q :: q' :: qs => c.stepOk G v o b b' q q' && rowsOk (b' :: bs) (q' :: qs)
   | _, _ => false
 
-/-- `StepBandCert.rowsOk` of a single row is its last-row check. -/
-@[simp] theorem rowsOk_singleton (b : BandRow) (q : GridPoint) :
-    c.rowsOk G v o [b] [q] = c.tailOk G o b q := by
-  simp [rowsOk]
-
-/-- `StepBandCert.rowsOk` of two or more rows: the first step, then the rows from the second. -/
-theorem rowsOk_cons_cons (b b' : BandRow) (bs : List BandRow) (q q' : GridPoint)
-    (qs : List GridPoint) : c.rowsOk G v o (b :: b' :: bs) (q :: q' :: qs) =
-      (c.stepOk G v o b b' q q' && c.rowsOk G v o (b' :: bs) (q' :: qs)) := by
-  simp [rowsOk]
-
 /-- **The rows are checked as the diagnostics list them**: `StepBandCert.rowsOk` holds exactly
 when every check of `StepBandCert.rowChecks` holds. -/
 theorem rowsOk_eq_all :
@@ -690,7 +678,7 @@ theorem rowsOk_eq_all :
       c.rowsOk G v o rows pts = (rowChecks rows pts).all (RowCheck.holds c G v o)
   | [b], [q] => by simp [rowsOk, rowChecks, RowCheck.holds]
   | b :: b' :: bs, q :: q' :: qs => by
-    simp [rowsOk_cons_cons, rowChecks, RowCheck.holds, rowsOk_eq_all (b' :: bs) (q' :: qs)]
+    simp [rowsOk, rowChecks, RowCheck.holds, rowsOk_eq_all (b' :: bs) (q' :: qs)]
   | [], [] | [], [_] | [], _ :: _ :: _ | [_], [] | [_], _ :: _ :: _ | _ :: _ :: _, []
   | _ :: _ :: _, [_] => rfl
 
@@ -932,13 +920,13 @@ private theorem rows_encl : ∀ {rows : List BandRow} {pts : List GridPoint} {b 
       cases rest with
       | nil =>
         cases ps with
-        | nil => exact tail_encl hF hI hγ hg (by simpa using h) hz
+        | nil => exact tail_encl hF hI hγ hg h hz
         | cons _ _ => simp [rowsOk] at h
       | cons b' bs =>
         cases ps with
         | nil => simp [rowsOk] at h
         | cons q' qs =>
-          rw [rowsOk_cons_cons, Bool.and_eq_true] at h
+          rw [rowsOk, Bool.and_eq_true] at h
           obtain ⟨hle, hrow, hz'⟩ := row_encl hF hI hX hγ hg h0 h.1 hz
           exact ⟨hle, hrow, ih (pts := q' :: qs) rfl rfl h.2 (h0.trans hle) hz'⟩
 
@@ -1258,10 +1246,10 @@ theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
 theorem rowsOk_of_rowsOkZ {z : IntData} (hz : z.ok c G = true) :
     ∀ (rows : List BandRow) (pts : List GridPointZ), c.rowsOkZ G v o z rows pts = true →
       c.rowsOk G v o rows (pts.map GridPointZ.toGridPoint) = true
-  | [_], [_], h => by simpa [rowsOkZ] using h
+  | [_], [_], h => h
   | _ :: _ :: _, _ :: _ :: _, h => by
     rw [rowsOkZ, Bool.and_eq_true] at h
-    rw [List.map_cons, List.map_cons, rowsOk_cons_cons, stepOk_of_stepOkZ hz h.1, Bool.true_and]
+    rw [List.map_cons, List.map_cons, rowsOk, stepOk_of_stepOkZ hz h.1, Bool.true_and]
     exact rowsOk_of_rowsOkZ hz _ _ h.2
   | [], _, h | [_], [], h | [_], _ :: _ :: _, h | _ :: _ :: _, [], h
   | _ :: _ :: _, [_], h => by simp [rowsOkZ] at h
