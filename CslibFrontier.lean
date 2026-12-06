@@ -10577,6 +10577,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import CslibFrontier.Foundations.Computability.RecursiveInRecursion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Weights
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinarySoundness
+public import CslibFrontier.Computability.Pebbling.BlackWhiteBinaryTree
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 public import CslibFrontier.Computability.Circuit.Rational.Rectangular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Proc
