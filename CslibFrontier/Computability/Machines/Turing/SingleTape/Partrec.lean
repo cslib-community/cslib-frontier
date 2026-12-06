@@ -415,7 +415,7 @@ omit [Primcodable Symbol] in
 theorem outputsWithinTime_iff_stepOrStay_iterate (tm : SingleTapeTM Symbol)
     (l l' : List Symbol) (t : ℕ) :
     tm.OutputsWithinTime l l' t ↔ tm.stepOrStay^[t] (tm.initCfg l) = tm.haltCfg l' := by
-  refine (evalsToInTime_some_iff_relatesWithinSteps tm.step _ _ t).symm.trans ?_
+  refine (tm.outputsWithinTime_iff_evalsToInTime l l' t).trans ?_
   change Nonempty _ ↔ (fun c => (tm.step c).getD c)^[t] _ = _
   rw [StateTransition.iterate_getD_eq_iff_evalsToInTime]
   exact ⟨fun ⟨h⟩ => ⟨h, .inr (tm.step_haltCfg l')⟩, fun ⟨h, _⟩ => ⟨h⟩⟩

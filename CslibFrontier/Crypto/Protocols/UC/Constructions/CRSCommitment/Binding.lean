@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # CRS-Hybrid Dual-Mode DDH Commitment: Completeness and Binding
@@ -276,13 +275,6 @@ private theorem crsSample_eval_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
             PMF.pure (crsOfExponents F (d κ) x s t) := by
   simp only [crsSample, crsOfExponents, ProbComp.eval_bind, ProbComp.eval_pure,
     F.smul_encode]
-
-private theorem natCast_delta_eq (q : ℕ) [NeZero q] (x s t : ℕ) :
-    (((t + q - (x * s) % q) % q : ℕ) : ZMod q) =
-      (t : ZMod q) - (x : ZMod q) * (s : ZMod q) := by
-  have hlt : (x * s) % q < q := Nat.mod_lt _ (NeZero.pos q)
-  rw [ZMod.natCast_mod, Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_self, add_zero,
-    ZMod.natCast_mod, Nat.cast_mul]
 
 /-! ### Fixed-CRS reduction -/
 
@@ -687,7 +679,7 @@ private theorem execIdeal_init_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → 
     pure (sA, (ValComState.idle : CommitmentState))) = _
   simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, simInitCorrupt, crsOfExponents,
-    F.smul_encode, natCast_delta_eq, ZMod.val_natCast]
+    F.smul_encode, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul, ZMod.val_natCast]
 
 namespace CRSCommitmentInternal
 
@@ -959,41 +951,10 @@ theorem advantage_crsCommit_corruptCommitter_le (F : PrimeOrderGroupFamily) (d :
       (fun q st => Machine.closeEval
         (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st))
       (Z κ z) (simInitCorrupt F desc x s t, .idle)).map Prod.fst
-  have hinner : ∀ x s : ZMod qOrd,
-      Game.advantage
-        ((F.sampleExp κ desc).eval.bind fun t => realG x s (t : ZMod qOrd))
-        ((F.sampleExp κ desc).eval.bind fun t => idealG x s (t : ZMod qOrd)) ≤
-        (qOrd : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ := by
-    intro x s
-    have hbad : ∀ t : ℕ, (t : ZMod qOrd) ≠ x * s →
-        realG x s (t : ZMod qOrd) = idealG x s (t : ZMod qOrd) := fun t ht =>
-      eval_fixedCRS_eq_ideal_corruptCommitter_of_ne F d κ h0 h1 x s t ht (Z κ z)
-    have hadv_le : Game.advantage
-        ((F.sampleExp κ desc).eval.bind fun t => realG x s (t : ZMod qOrd))
-        ((F.sampleExp κ desc).eval.bind fun t => idealG x s (t : ZMod qOrd)) ≤
-        Game.succProbability ((F.sampleExp κ desc).eval.bind fun t =>
-          PMF.pure (decide ((t : ZMod qOrd) = x * s))) := by
-      refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun t => ?_
-      by_cases ht : (t : ZMod qOrd) = x * s
-      · simp only [ht, decide_true, PMF.pure_apply, ↓reduceIte]
-        exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
-      · rw [hbad t ht]; exact ⟨le_self_add, le_self_add⟩
-    refine hadv_le.trans ?_
-    have h1_le := F.advantage_bind_sampleExp_le κ desc
-      (fun t : ZMod qOrd => PMF.pure (decide (t = x * s)))
-    have hunif : Game.succProbability ((PMF.uniformOfFintype (ZMod qOrd)).bind fun t =>
-        PMF.pure (decide (t = x * s))) = (qOrd : ℝ≥0)⁻¹ := by
-      simp only [Game.succProbability, @eq_comm _ _ (x * s),
-        PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ENNReal.toNNReal_inv,
-        ENNReal.toNNReal_natCast]
-    have hcoe := NNReal.coe_le_coe.mpr h1_le
-    rw [Game.coe_advantage, hunif] at hcoe
-    rw [← NNReal.coe_le_coe, NNReal.coe_add]
-    have hsub := (abs_le.mp hcoe).2
-    push_cast at hsub ⊢
-    linarith
   refine Game.advantage_bind_le_nnreal _ _ _ fun x => ?_
   refine Game.advantage_bind_le_nnreal _ _ _ fun s => ?_
-  exact hinner (x : ZMod qOrd) (s : ZMod qOrd)
+  exact F.advantage_bind_sampleExp_of_eq_of_ne κ desc ((x : ZMod qOrd) * s)
+    (realG (x : ZMod qOrd) (s : ZMod qOrd)) (idealG (x : ZMod qOrd) (s : ZMod qOrd))
+    fun t ht => eval_fixedCRS_eq_ideal_corruptCommitter_of_ne F d κ h0 h1 x s t ht (Z κ z)
 
 end Cslib.Crypto.Protocols.UC

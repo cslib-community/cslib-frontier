@@ -155,6 +155,11 @@ and stack). -/
 abbrev storage (c : Cfg k Symbol StackSym State input) : Storage Symbol State k :=
   c.tapes.storage
 
+/-- Map the optional control state, leaving the tapes and the stack unchanged. -/
+def mapState {State' : Type*} (f : Option State → Option State')
+    (cfg : Cfg k Symbol StackSym State input) : Cfg k Symbol StackSym State' input :=
+  ⟨Turing.Cfg.mapState f cfg.tapes, cfg.stack⟩
+
 /-- The initial configuration for starting state `q₀` and `input`: standard multi-tape initial
 configuration with an empty pushdown stack. -/
 @[simp]
@@ -163,12 +168,26 @@ def init (q₀ : State) (input : List Symbol) : Cfg k Symbol StackSym State inpu
 
 end Cfg
 
+/-- Map the optional successor state, leaving the tape effects and stack operation unchanged. -/
+def Action.mapState {k : ℕ} {Symbol StackSym State State' : Type*}
+    (f : Option State → Option State') (act : Action k Symbol StackSym State) :
+    Action k Symbol StackSym State' :=
+  ⟨{act.tape with state := f act.tape.state}, act.stackOp⟩
+
 /-- Apply an `AuxPDA.Action` to a configuration. Returns `none` on stack underflow (`pop` on an
 empty stack). -/
 def Action.apply? {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
     (act : Action k Symbol StackSym State) (cfg : Cfg k Symbol StackSym State input) :
     Option (Cfg k Symbol StackSym State input) :=
   (act.stackOp.apply? cfg.stack).map fun stack' => ⟨act.tape.apply cfg.tapes, stack'⟩
+
+/-- Mapping states commutes with action application, including stack underflow. -/
+theorem Action.apply?_mapState {k : ℕ} {Symbol StackSym State State' : Type*} {input : List Symbol}
+    (f : Option State → Option State') (act : Action k Symbol StackSym State)
+    (cfg : Cfg k Symbol StackSym State input) :
+    (act.mapState f).apply? (cfg.mapState f) = (act.apply? cfg).map (Cfg.mapState f) := by
+  simp only [Action.apply?, Option.map_map]
+  rfl
 
 lemma Action.apply?_eq_some_iff {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
     {act : Action k Symbol StackSym State} {cfg cfg' : Cfg k Symbol StackSym State input} :
