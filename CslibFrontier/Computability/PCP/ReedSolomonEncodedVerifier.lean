@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
@@ -26,8 +29,10 @@ uses at most the supplied coordinate width from each reply.
 The program is strict oracle PPT in the supplied unary width, multiplication table and root
 basis. For an explicit binary modulus and basis words, `ReedSolomonModulusInput.verify`
 computes the table from the modulus and uses its coefficient count minus one as the width.
-It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64 external
-queries for `k` root basis words. The resource bounds apply to arbitrary encodings and replies.
+For a modulus with `w + 1` coefficients and at most `w` basis words of length at most `w`,
+the realizing machine halts within a polynomial in `w`. For `k` root basis words, the
+verifier program draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64
+external queries. The program bounds apply to arbitrary encodings and replies.
 A single finite address set covers the proof channel across all runs. A table of fixed-width
 replies on just those addresses preserves the decision distribution for every fixed input word.
 For root ranks at most seven, the decision distribution agrees with the codec-backed
@@ -256,6 +261,48 @@ theorem isCostBounded_reedSolomonEncodedOracleCheck (coinCost : ℕ → ℕ) (qu
     ReedSolomonLeafRequestPlan.length_requests_ofPathFrames_le width table path.frames path.basis
   exact (isCostBounded_reedSolomonLeafOracleCheck table plan coinCost queryCost).mono
     (Nat.mul_le_mul_right _ hrequests)
+
+namespace ReedSolomonModulusInput
+
+private theorem length_enc_add_one_le (input : ReedSolomonModulusInput) {w : ℕ}
+    (hmodulus : input.modulus.length = w + 1) (hrank : input.basisWords.length ≤ w)
+    (hwords : ∀ word ∈ input.basisWords, word.length ≤ w) :
+    (enc input).length + 1 ≤ 4 * (w + 1) ^ 2 := by
+  have hsize := length_encList_le_mul encBits hrank
+    (fun word hw => by simpa only [encBits_apply] using hwords word hw)
+  change (encProd encBits (encList encBits) (input.modulus, input.basisWords)).length + 1 ≤ _
+  rw [length_encProd, encBits_apply, hmodulus]
+  nlinarith
+
+/-- One intrinsically halting machine realizes the verifier. The verifier program
+has a bound of 64 external queries. If the modulus has `w + 1` coefficients and the
+input has at most `w` basis words of length at most `w`, the machine's time is polynomial
+in `w`. -/
+theorem exists_width_timeAndQueries_verify :
+    ∃ (t : ReedSolomonModulusInput → ℕ) (c d : ℕ),
+      ComputesOracleInTimeAndQueriesOn enc encBool t (fun _ => 64) verify ∧
+        ∀ (input : ReedSolomonModulusInput) (w : ℕ),
+          input.modulus.length = w + 1 → input.basisWords.length ≤ w →
+          (∀ word ∈ input.basisWords, word.length ≤ w) →
+          t input ≤ c * (w + 1) ^ d := by
+  obtain ⟨t, hpoly, htime⟩ :=
+    isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp isOraclePPTOn_verify
+  obtain ⟨c, d, hclock⟩ := hpoly.exists_le
+  refine ⟨t, c * 4 ^ d, 2 * d, ⟨htime, ?_⟩, ?_⟩
+  · intro input
+    unfold verify
+    simpa only [Nat.mul_zero, Nat.mul_one, Nat.zero_add] using
+      isCostBounded_reedSolomonEncodedOracleCheck (fun _ => 0) 1
+        (input.modulus.length - 1) (BinaryField.powerMulTable input.modulus) input.basisWords
+  · intro input w hmodulus hrank hwords
+    refine (hclock input).trans ?_
+    calc
+      _ ≤ c * (4 * (w + 1) ^ 2) ^ d :=
+        Nat.mul_le_mul_left c (Nat.pow_le_pow_left
+          (length_enc_add_one_le input hmodulus hrank hwords) d)
+      _ = _ := by rw [mul_pow, ← pow_mul, mul_assoc]
+
+end ReedSolomonModulusInput
 
 /-- All proof requests of the encoded program lie in a single set of at most
 `64 * 2 ^ (k + 4 * Nat.clog 2 (k - 5))` addresses, where `k` is the root basis length.
