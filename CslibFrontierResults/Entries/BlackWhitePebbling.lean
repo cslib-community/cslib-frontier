@@ -19,13 +19,16 @@ register_result "black-white-pebbling-sliding-compression" where
   sources := [
     { paper := Nordstrom2015Survey,
       theorem := "Proposition 2.5",
-      locator := "Section 2 (25 March 2015 manuscript, PebblingSurveyTMP.pdf)" }
+      locator := "Section 2.2, Definition 2.1 (p. 8), Definition 2.4 & Proposition 2.5 (p. 9; \
+        25 March 2015 manuscript, PebblingSurveyTMP.pdf)" }
   ]
   theorems := [
     Cslib.Pebbling.mTr_to_slideReach,
     Cslib.Pebbling.compress_togReach_to_slideReach
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
+    Nordstrom2015Survey PebblingSurveyTMP.pdf (25 March 2015, SHA-256 9fe79725); not human review."
   scope := "On any loopless asymmetric digraph G : Digraph V, every non-sliding black-white \
     pebbling run of budget s + 1 between configurations of size at most s compresses to a \
     disjoint sliding run (BWSlideReach G s) of budget s between their deduplicated configurations. \
@@ -42,12 +45,13 @@ register_result "black-white-pebbling-pyramid-klawe" where
       theorem := unverified,
       locator := unverified },
     { paper := Nordstrom2015Survey,
-      theorem := unverified,
-      locator := "Section 4 (Definitions 4.15–4.16; Theorem 4.8 for black pyramid price; \
+      theorem := "Theorem 4.2, Theorem 4.8, Theorem 4.20",
+      locator := "Section 4 (Theorem 4.2, p. 14; Definition 4.5, p. 15; Theorem 4.8, p. 18; \
+        Definitions 4.15–4.16, p. 20; Lemma 4.18, p. 21; Lemma 4.19 & Theorem 4.20, p. 23; \
         25 March 2015 manuscript)" },
     { paper := Cook1974,
       theorem := unverified,
-      locator := "cited via Nordstrom2015Survey Theorem 4.8" }
+      locator := unverified }
   ]
   theorems := [
     Cslib.Pebbling.blackWhitePebblingPrice_pyramid,
@@ -58,7 +62,10 @@ register_result "black-white-pebbling-pyramid-klawe" where
     Cslib.Pebbling.two_mul_blackWhitePebblingPrice_pyramid_top_le,
     Cslib.Pebbling.two_mul_persistentBlackWhitePebblingPrice_pyramid_top_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
+    Nordstrom2015Survey PebblingSurveyTMP.pdf (25 March 2015, SHA-256 9fe79725); Klawe1985 and \
+    Cook1974 paywalled/unverified; not human review."
   scope := "In Nordström's non-sliding black-white pebble game on the height-h pyramid Π_h \
     (Cslib.Pebbling.pyramid h), every non-source vertex v (v.level ≠ 0) has exact visiting \
     black-white pebbling price (v.level + 1) / 2 + 2 and persistent black-white pebbling price \
