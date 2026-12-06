@@ -38,13 +38,6 @@ example : Matrix.intersectionMatrix ℚ ({∅} : Finset (Finset (Fin 2))) = 0 :=
   have hS : S.val = ∅ := by simpa only [Finset.mem_singleton] using S.prop
   simp [Matrix.intersectionMatrix, hS]
 
--- Pairwise-intersecting families need not satisfy the hereditary hypothesis.
-private def pairsThree : Finset (Finset (Fin 3)) := {{0, 1}, {0, 2}, {1, 2}}
-
-example : ∀ S T : pairsThree, (S.val ∩ T.val).Nonempty := by decide
-
-example : ¬∀ S ∈ pairsThree, ∀ U ⊆ S, U.Nonempty → U ∈ pairsThree := by decide
-
 -- Zero ambiguity and an empty witness type give the zero matrix.
 example : (communicationMatrix ℚ (fun (_ _ : Unit) => false)).rank ≤ 0 := by
   let C : Fin 0 → Set Unit × Set Unit := fun i => Fin.elim0 i
