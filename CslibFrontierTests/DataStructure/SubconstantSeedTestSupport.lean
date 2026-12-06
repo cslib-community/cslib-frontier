@@ -14,13 +14,17 @@ public import CslibFrontierTests.SubconstantParams
 /-!
 # Shared Test Fixtures for Subconstant-Redundancy Seed Samplers
 
-Shared `canonicalSchedule sublinearRegime` root-occupancy fixtures (`canonP`, `zero_lt_depth`,
-`one_le_depth`, `rootSetHi`, `card_rootSetHi`, `sentinel0`, `sentinel0_mem_rootSetHi`, `rootSetLo`,
-`card_rootSetLo`, `rootBounds_rootSetHi`, `rootBounds_rootSetLo`) reused across
-`SubconstantSingleNodeExec`, `SubconstantSeedTruncExec`, and `SubconstantRehashExec`.
+Shared `canonicalSchedule sublinearRegime` root-occupancy and universe/capacity fixtures (`canonP`,
+`zero_lt_depth`, `one_le_depth`, `four_le_sublinear_univ`, `two_lt_canonP_cap`,
+`mul_inv_two_pow_lt_one`, `rootSetHi`, `card_rootSetHi`, `sentinel0`, `sentinel0_mem_rootSetHi`,
+`rootSetLo`, `card_rootSetLo`, `rootBounds_rootSetHi`, `rootBounds_rootSetLo`) reused across
+`SubconstantTreeModel`, `SubconstantSingleNodeExec`, `SubconstantSeedTruncExec`,
+`SubconstantRehashExec`, and `SubconstantTreeExec`.
 -/
 
 public section
+
+open scoped ENNReal
 
 namespace CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 
@@ -39,6 +43,31 @@ theorem zero_lt_depth : 0 < canonP.depth :=
 /-- Depth of `canonP` is at least `1`. -/
 theorem one_le_depth : 1 ≤ canonP.depth :=
   Nat.le_trans (by decide) canonP.two_le_depth
+
+/-- Concrete universe lower bound `4 ≤ canonP.univ`. -/
+theorem four_le_sublinear_univ : 4 ≤ canonP.univ := by
+  rw [canonicalSchedule_univ sublinearRegime]
+  have := sublinearRegime.two_mul_n_le_univ
+  have := sublinearRegime.two_le_n
+  omega
+
+/-- Concrete capacity lower bound `2 < canonP.cap`. -/
+theorem two_lt_canonP_cap : 2 < canonP.cap := by
+  rw [canonicalSchedule_cap sublinearRegime]
+  have h16 : 16 ≤ testN := (by decide : 16 ≤ 2 ^ 4).trans
+    ((Nat.pow_le_pow_right Nat.two_pos (ValidRegime.four_le_thresholdLogN 1 1)).trans
+      sublinearRegime.n_ge_threshold)
+  omega
+
+/-- Retry exhaustion bound `(N : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ (N + 1) < 1` for `fuel = N + 1`. -/
+theorem mul_inv_two_pow_lt_one (N : ℕ) : (N : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ (N + 1) < 1 := by
+  have hlt : N < 2 ^ (N + 1) :=
+    Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self N))
+  have h2ne0 : (2 : ℝ≥0∞) ^ (N + 1) ≠ 0 := pow_ne_zero _ two_ne_zero
+  have h2net : (2 : ℝ≥0∞) ^ (N + 1) ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
+  rw [← ENNReal.inv_pow, ← div_eq_mul_inv,
+    ENNReal.div_lt_iff (Or.inl h2ne0) (Or.inl h2net), one_mul]
+  exact_mod_cast hlt
 
 /-- Initial padded domain of `canonP.initPaddedDict`. -/
 @[expose] def rootSetHi : Finset (Fin canonP.paddedUniv) :=

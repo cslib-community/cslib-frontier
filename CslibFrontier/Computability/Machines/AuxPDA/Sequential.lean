@@ -133,22 +133,23 @@ def start (second : CountingAuxPDA k Symbol StackSym Second)
 /-- A second-phase configuration embedded in the combined control states. -/
 def right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) :
     AuxPDA.Cfg k Symbol StackSym (First ⊕ Second) input :=
-  ⟨cfg.tapes.mapState (Option.map .inr), cfg.stack⟩
+  cfg.mapState (Option.map .inr)
 
 /-- Redirect a first-phase halt to the entry of the second phase. -/
 private def leftAction (next : Second) (act : AuxPDA.Action k Symbol StackSym First) :
     AuxPDA.Action k Symbol StackSym (First ⊕ Second) :=
-  ⟨{act.tape with state := some (act.tape.state.elim (.inr next) .inl)}, act.stackOp⟩
+  act.mapState (fun q => some (q.elim (.inr next) .inl))
 
 /-- Embed an action from the second phase, preserving halting. -/
 private def rightAction (act : AuxPDA.Action k Symbol StackSym Second) :
     AuxPDA.Action k Symbol StackSym (First ⊕ Second) :=
-  ⟨{act.tape with state := act.tape.state.map .inr}, act.stackOp⟩
+  act.mapState (Option.map .inr)
 
 theorem left_halted (second : CountingAuxPDA k Symbol StackSym Second)
     (cfg : AuxPDA.Cfg k Symbol StackSym First input) (h : cfg.Halted) :
     left second cfg = right (start second cfg) := by
-  simp [left, right, start, Cfg.mapState, Cfg.withState, show cfg.tapes.state = none from h]
+  simp [left, right, start, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, Cfg.withState,
+    show cfg.tapes.state = none from h]
 
 end Sequential
 
@@ -194,7 +195,7 @@ private theorem actions_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
   cases hs : cfg.tapes.state with
   | none => exact (h hs).elim
   | some q =>
-    have hl : (left second cfg).tapes.state = some (.inl q) := by simp [left, Cfg.mapState, hs]
+    have hl : (left second cfg).tapes.state = some (.inl q) := by simp [left, hs]
     rw [actions, actions, hl, hs]
     rfl
 
@@ -202,39 +203,24 @@ private theorem actions_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) 
     (first.seq second).actions (right cfg) = (second.actions cfg).map
       (rightAction (First := First)) := by
   cases hs : cfg.tapes.state with
-  | none => simp [actions, right, Cfg.mapState, hs]
+  | none => simp [actions, right, AuxPDA.Cfg.mapState, hs]
   | some q =>
     have hr : (right (First := First) cfg).tapes.state = some (.inr q) := by
-      simp [right, Cfg.mapState, hs]
+      simp [right, AuxPDA.Cfg.mapState, hs]
     rw [actions, actions, hr, hs]
     rfl
-
-private theorem apply_leftAction (cfg : AuxPDA.Cfg k Symbol StackSym First input)
-    (act : AuxPDA.Action k Symbol StackSym First) :
-    (leftAction second.q₀ act).apply? (left second cfg) =
-      (act.apply? cfg).map (left second) := by
-  unfold AuxPDA.Action.apply?
-  change ((act.stackOp.apply? cfg.stack).map _) = _
-  cases act.stackOp.apply? cfg.stack <;> rfl
-
-private theorem apply_rightAction (cfg : AuxPDA.Cfg k Symbol StackSym Second input)
-    (act : AuxPDA.Action k Symbol StackSym Second) :
-    (rightAction (First := First) act).apply? (right cfg) = (act.apply? cfg).map right := by
-  unfold AuxPDA.Action.apply?
-  change ((act.stackOp.apply? cfg.stack).map _) = _
-  cases act.stackOp.apply? cfg.stack <;> rfl
 
 private theorem step_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
     (h : ¬ cfg.Halted) (i : ℕ) :
     (first.seq second).step? (left second cfg) i =
       (first.step? cfg i).map (left second) :=
   step?_map_actions first (first.seq second) (left second) (leftAction second.q₀)
-    cfg (actions_left first second cfg h) (apply_leftAction second cfg) i
+    cfg (actions_left first second cfg h) (fun act => act.apply?_mapState _ cfg) i
 
 private theorem step_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) (i : ℕ) :
     (first.seq second).step? (right cfg) i = (second.step? cfg i).map right :=
   step?_map_actions second (first.seq second) right (rightAction (First := First))
-    cfg (actions_right first second cfg) (apply_rightAction cfg) i
+    cfg (actions_right first second cfg) (fun act => act.apply?_mapState _ cfg) i
 
 private theorem runBranch_left {cfg final : AuxPDA.Cfg k Symbol StackSym First input}
     {indices : List ℕ} (h : first.runBranch cfg indices = some final) :
@@ -379,7 +365,7 @@ theorem runBranch_eq_some_iff_unique_prefix
       (by
         have hh : final.tapes.state = none := hfinal
         change (right final).tapes.state = none
-        simp [right, Cfg.mapState, hh]) indices h
+        simp [right, AuxPDA.Cfg.mapState, hh]) indices h
     refine (existsUnique_congr fun before => ?_).mp hs
     apply exists_congr
     intro middle
@@ -464,10 +450,10 @@ theorem haltsWithin_right {cfg : AuxPDA.Cfg k Symbol StackSym Second input} {fue
     (first.seq second).HaltsWithin fuel (right cfg) := by
   suffices (first.seq second).HaltsWithin (fuel + 0) (right cfg) from this
   refine haltsWithin_map_actions second (first.seq second) right rightAction
-    (fun c _ => actions_right first second c) (fun c act => apply_rightAction c act) h ?_
+    (fun c _ => actions_right first second c) (fun c act => act.apply?_mapState _ c) h ?_
   intro _ out _ hh
   have he : out.tapes.state = none := hh
-  exact .halt (by change (right out).tapes.state = none; simp [right, Cfg.mapState, he])
+  exact .halt (by change (right out).tapes.state = none; simp [right, AuxPDA.Cfg.mapState, he])
 
 /-- A uniform bound on each reachable continuation gives the sum of the phase clocks. -/
 theorem haltsWithin_left {cfg : AuxPDA.Cfg k Symbol StackSym First input} {fuel bound : ℕ}
@@ -476,7 +462,7 @@ theorem haltsWithin_left {cfg : AuxPDA.Cfg k Symbol StackSym First input} {fuel 
       middle.Halted → second.HaltsWithin bound (start second middle)) :
     (first.seq second).HaltsWithin (fuel + bound) (left second cfg) := by
   refine haltsWithin_map_actions first (first.seq second) (left second) (leftAction second.q₀)
-    (actions_left first second) (apply_leftAction second) h ?_
+    (actions_left first second) (fun c act => act.apply?_mapState _ c) h ?_
   intro indices middle hr hh
   rw [left_halted second middle hh]
   exact haltsWithin_right first second (hcontinuation indices middle hr hh)
@@ -582,12 +568,12 @@ def start (phase : (tag : Tag) → CountingAuxPDA k Symbol StackSym (State tag))
 /-- Tag a configuration with its phase, preserving halting and all machine data. -/
 def embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input) :
     AuxPDA.Cfg k Symbol StackSym (Option (Σ tag, State tag)) input :=
-  ⟨cfg.tapes.mapState (Option.map fun state => some ⟨tag, state⟩), cfg.stack⟩
+  cfg.mapState (Option.map fun state => some ⟨tag, state⟩)
 
 /-- Tag a phase instruction without changing its stack or tape effects. -/
 def action (tag : Tag) (act : AuxPDA.Action k Symbol StackSym (State tag)) :
     AuxPDA.Action k Symbol StackSym (Option (Σ tag, State tag)) :=
-  ⟨{act.tape with state := act.tape.state.map fun state => some ⟨tag, state⟩}, act.stackOp⟩
+  act.mapState (Option.map fun state => some ⟨tag, state⟩)
 
 end Dispatch
 
@@ -619,28 +605,19 @@ private theorem actions_many_embed (tag : Tag)
     (dispatchMany phase choices).actions (embed tag cfg) =
       ((phase tag).actions cfg).map (action tag) := by
   cases hs : cfg.tapes.state with
-  | none => simp [actions, embed, Cfg.mapState, hs]
+  | none => simp [actions, embed, AuxPDA.Cfg.mapState, hs]
   | some q =>
     have he : (embed tag cfg).tapes.state = some (some ⟨tag, q⟩) := by
-      simp [embed, Cfg.mapState, hs]
+      simp [embed, AuxPDA.Cfg.mapState, hs]
     rw [actions, actions, he, hs]
     rfl
-
-private theorem apply_action (tag : Tag) (act : AuxPDA.Action k Symbol StackSym (State tag))
-    (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input) :
-    (action tag act).apply? (embed tag cfg) = (act.apply? cfg).map (embed tag) := by
-  unfold AuxPDA.Action.apply?
-  change ((act.stackOp.apply? cfg.stack).map _) = _
-  cases act.stackOp.apply? cfg.stack <;> rfl
 
 private theorem step_many_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input)
     (index : ℕ) :
     (dispatchMany phase choices).step? (embed tag cfg) index =
-      ((phase tag).step? cfg index).map (embed tag) := by
-  simp only [step?, actions_many_embed phase choices, List.getElem?_map, Option.bind_map]
-  cases ((phase tag).actions cfg)[index]? with
-  | none => rfl
-  | some act => exact apply_action tag act cfg
+      ((phase tag).step? cfg index).map (embed tag) :=
+  step?_map_actions (phase tag) (dispatchMany phase choices) (embed tag) (action tag)
+    cfg (actions_many_embed phase choices tag cfg) (fun act => act.apply?_mapState _ cfg) index
 
 private theorem actions_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input) :
     (dispatch phase select).actions (embed tag cfg) =
@@ -656,7 +633,8 @@ private theorem step_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input) :
     let tag := selected select cfg
     (dispatch phase select).step? (entry State cfg) 0 = some (embed tag (start phase tag cfg)) := by
   rw [step?, actions_entry]
-  simp [AuxPDA.Action.apply?, Turing.Action.apply, entry, start, embed, Cfg.mapState, Cfg.withState]
+  simp [AuxPDA.Action.apply?, Turing.Action.apply, entry, start, embed, AuxPDA.Cfg.mapState,
+    Turing.Cfg.mapState, Cfg.withState]
 
 /-- Dispatch preserves determinism when every selectable phase is deterministic. -/
 theorem actions_length_le_one
@@ -703,7 +681,7 @@ private theorem step_many_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input)
   | none => rfl
   | some tag =>
     simp [Dispatch.entryAction, AuxPDA.Action.apply?, Turing.Action.apply, entry, start, embed,
-      Cfg.mapState, Cfg.withState]
+      AuxPDA.Cfg.mapState, Turing.Cfg.mapState, Cfg.withState]
 
 /-- The first occurrence selects a phase by its position in the offered list. The remaining
 indices replay the phase itself. Out-of-range initial indices fail. -/
@@ -737,7 +715,8 @@ theorem runBranch_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input)
 theorem embed_halted_iff (tag : Tag)
     (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input) :
     (embed tag cfg).Halted ↔ cfg.Halted := by
-  cases hs : cfg.tapes.state <;> simp [AuxPDA.Cfg.Halted, Cfg.Halted, embed, Cfg.mapState, hs]
+  cases hs : cfg.tapes.state <;>
+    simp [AuxPDA.Cfg.Halted, Cfg.Halted, embed, AuxPDA.Cfg.mapState, hs]
 
 /-- Tagging a running phase leaves its complete occurrence traces unchanged. -/
 theorem branches_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input)
@@ -802,7 +781,7 @@ theorem haltsWithin_many_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input) 
     let tag := offered[i.cast hlen]
     have ht := h tag (List.getElem_mem (i.cast hlen).isLt)
     have hl := haltsWithin_map_actions (phase tag) machine (embed tag) (action tag) (bound := 0)
-      (fun c _ => actions_many_embed phase choices tag c) (fun c act => apply_action tag act c)
+      (fun c _ => actions_many_embed phase choices tag c) (fun c act => act.apply?_mapState _ c)
       ht (fun _ out _ hh => .halt ((embed_halted_iff tag out).mpr hh))
     simpa only [Nat.add_zero] using hl
 
@@ -838,7 +817,7 @@ def test (guard : Option Symbol → (Fin k → Option Symbol) → Option StackSy
 /-- A body configuration in the loop. A halted body returns to the guard state. -/
 private def embed (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
     AuxPDA.Cfg k Symbol StackSym (Option State) input :=
-  ⟨cfg.tapes.mapState some, cfg.stack⟩
+  cfg.mapState some
 
 /-- Position the loop's control at the guard while preserving all tapes and the stack. -/
 def check (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
@@ -859,7 +838,7 @@ def finish (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
 /-- Embed a body action, returning a halt to the loop guard. -/
 private def liftAction (act : AuxPDA.Action k Symbol StackSym State) :
     AuxPDA.Action k Symbol StackSym (Option State) :=
-  ⟨{act.tape with state := some act.tape.state}, act.stackOp⟩
+  act.mapState some
 
 end Loop
 
@@ -890,22 +869,15 @@ private theorem actions_embed (cfg : AuxPDA.Cfg k Symbol StackSym State input)
   cases hs : cfg.tapes.state with
   | none => exact (live hs).elim
   | some q =>
-    have he : (embed cfg).tapes.state = some (some q) := by simp [embed, Cfg.mapState, hs]
+    have he : (embed cfg).tapes.state = some (some q) := by simp [embed, AuxPDA.Cfg.mapState, hs]
     rw [actions, actions, he, hs]
     rfl
-
-private theorem apply_liftAction (act : AuxPDA.Action k Symbol StackSym State)
-    (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
-    (liftAction act).apply? (embed cfg) = (act.apply? cfg).map embed := by
-  unfold AuxPDA.Action.apply?
-  change ((act.stackOp.apply? cfg.stack).map _) = _
-  cases act.stackOp.apply? cfg.stack <;> rfl
 
 private theorem step_embed (cfg : AuxPDA.Cfg k Symbol StackSym State input)
     (live : ¬ cfg.Halted) (i : ℕ) :
     (body.repeatWhile guard).step? (embed cfg) i = (body.step? cfg i).map embed :=
   step?_map_actions body (body.repeatWhile guard) embed liftAction cfg
-    (actions_embed body guard cfg live) (fun act => apply_liftAction act cfg) i
+    (actions_embed body guard cfg live) (fun act => act.apply?_mapState _ cfg) i
 
 private theorem step_check (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
     (body.repeatWhile guard).step? (check cfg) 0 =
@@ -913,11 +885,12 @@ private theorem step_check (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
   rw [step?, actions_check]
   cases ht : test guard cfg <;>
     simp [AuxPDA.Action.apply?, Turing.Action.apply, embed, enter, finish, check,
-      Cfg.mapState, Cfg.withState]
+      AuxPDA.Cfg.mapState, Turing.Cfg.mapState, Cfg.withState]
 
 private theorem embed_halted (cfg : AuxPDA.Cfg k Symbol StackSym State input) (hh : cfg.Halted) :
     embed cfg = check cfg := by
-  simp [embed, check, Cfg.mapState, Cfg.withState, show cfg.tapes.state = none from hh]
+  simp [embed, check, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, Cfg.withState,
+    show cfg.tapes.state = none from hh]
 
 private theorem runBranch_embed {cfg out : AuxPDA.Cfg k Symbol StackSym State input}
     {indices : List ℕ} (hr : body.runBranch cfg indices = some out) :
@@ -1029,7 +1002,7 @@ private theorem haltsWithin_embed {cfg : AuxPDA.Cfg k Symbol StackSym State inpu
       middle.Halted → (body.repeatWhile guard).HaltsWithin bound (check middle)) :
     (body.repeatWhile guard).HaltsWithin (fuel + bound) (embed cfg) := by
   refine haltsWithin_map_actions body (body.repeatWhile guard) embed liftAction
-    (actions_embed body guard) (fun c act => apply_liftAction act c) h ?_
+    (actions_embed body guard) (fun c act => act.apply?_mapState _ c) h ?_
   intro indices out hr hh
   rw [embed_halted out hh]
   exact hcontinuation indices out hr hh

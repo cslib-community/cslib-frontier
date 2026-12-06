@@ -12,6 +12,7 @@ public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import CslibFrontier.Foundations.Data.BiTape
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
 import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Foundations.Computability.StateTransition.Steps
 
 /-!
 # Equivalence between `SingleTapeTM` and Mathlib's `TM0` and `TM1`
@@ -58,41 +59,6 @@ namespace Cslib.Turing.SingleTapeTM
 variable {Symbol : Type} [Inhabited Symbol] [Fintype Symbol]
 
 /-! ## Connection with `StateTransition` -/
-
-lemma flip_bind_iterate_eq_some_iff {σ : Type*} (f : σ → Option σ) (a b : σ) (n : ℕ) :
-    (flip bind f)^[n] (some a) = some b ↔ RelatesInSteps (fun x y => y ∈ f x) a b n := by
-  induction n generalizing b with
-  | zero =>
-    simp
-  | succ n ih =>
-    rw [Function.iterate_succ_apply', RelatesInSteps.succ_iff]
-    constructor
-    · intro h
-      rcases hx : (flip bind f)^[n] (some a) with _ | c
-      · rw [hx] at h
-        cases h
-      · rw [hx] at h
-        exact ⟨c, (ih c).mp hx, h⟩
-    · rintro ⟨c, hrel, hstep⟩
-      rw [(ih c).mpr hrel]
-      exact hstep
-
-lemma evalsTo_some_iff_relatesInSteps {σ : Type*} (f : σ → Option σ) (a b : σ) :
-    Nonempty (EvalsTo f a (some b)) ↔ ∃ n, RelatesInSteps (fun x y => y ∈ f x) a b n := by
-  constructor
-  · rintro ⟨⟨n, hn⟩⟩
-    exact ⟨n, (flip_bind_iterate_eq_some_iff f a b n).mp hn⟩
-  · rintro ⟨n, hn⟩
-    exact ⟨⟨n, (flip_bind_iterate_eq_some_iff f a b n).mpr hn⟩⟩
-
-lemma evalsToInTime_some_iff_relatesWithinSteps {σ : Type*} (f : σ → Option σ) (a b : σ) (m : ℕ) :
-    Nonempty (EvalsToInTime f a (some b) m) ↔
-      RelatesWithinSteps (fun x y => y ∈ f x) a b m := by
-  constructor
-  · rintro ⟨⟨⟨n, hn⟩, hnm⟩⟩
-    exact ⟨n, hnm, (flip_bind_iterate_eq_some_iff f a b n).mp hn⟩
-  · rintro ⟨n, hnm, hn⟩
-    exact ⟨⟨⟨n, (flip_bind_iterate_eq_some_iff f a b n).mpr hn⟩, hnm⟩⟩
 
 @[simp] lemma step_haltCfg (tm : SingleTapeTM Symbol) (l : List Symbol) :
     tm.step (tm.haltCfg l) = none := rfl

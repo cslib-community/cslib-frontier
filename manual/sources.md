@@ -404,6 +404,7 @@ With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (
 [VandermondeCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts.lean) defines minor tables, lists of cuts writing every Vandermonde minor table at distinct parameters as sums of products, and the bound of Proposition 13 as a proposition about an infinite field (`NoPortsCutBound`), with exact sums in place of the proposition's Zariski closure.
 [VandermondeCuts/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/NoPorts.lean) proves that bound from the lamp certificate (Lemma 11), the weighted price rules and a variant of Lemma 12 with `d²` grid points and a bound in probability, all taken as hypotheses (`NoPortsSources`), with the price bound for displacements keeping every supply distance in `[1/2, 2]`; its proof uses Taylor bounds for the transport cost, Bernstein's inequality and a union bound over the cuts, where the manuscript averages exponential moments.
 [IncidenceCNF/Dichotomy.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Dichotomy.lean) derives the conclusion of Theorem 1 (a `2 ^ (N ^ δ)` lower bound for syntactically multilinear circuits computing `P`, and Corollaries 2 and 3 for d-Ds and read-once parity programs over a field of characteristic two) from either case bound taken as a hypothesis about an infinite field: a `2 ^ (m ^ ε)` size bound for circuits computing `HC_m`, adapted from Theorem 12.2 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (a border bound there) through the complete-graph projection on `O(m²)` vertices, which gives every `δ < ε / 4` instead of the manuscript's `ε / 2` from sparse graphs, or `NoPortsCutBound`, which also gives `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))`; in characteristic two it states both from the bounds over a chosen infinite extension field of the same characteristic, such as the uncountable algebraically closed field of Proposition 13 (the algebraic closure of a finite field is countable).
+These case bounds are hypotheses whose proofs remain open under #8623, so this is a step of Theorem 1 and Corollaries 2 and 3, not those results.
 [CAT0/Cone.lean](../CslibFrontier/Foundations/Geometry/CAT0/Cone.lean) defines the pairing and Euclidean cones of Section 4.2 (a tip, dilations and the cone law), their finite `ℓ²` products and centered points, and proves the symmetrization step of the proof of Theorem 17: from centered points `U_i` with `∑ |U_i|² = d` and suppliers of the translates, the points `d^{-1/2} (U_{i+h})_h` and `d^{-1/2} (Z_{f,h})_h` are unit, centered and pair at least `B` at every incidence.
 [Probabilistic.lean](../CslibFrontier/Computability/Circuit/Probabilistic.lean) proves the reduction of Section 10.2 (the proof of Corollary 5) for decomposable probabilistic circuits with binary products and binary weighted sums of either sign over any field, with leaves for functions of one variable: a circuit with `s` units computing a nonzero multiple of a Boolean function on the cube gives a syntactically multilinear circuit with at most `5 s + 2` gates computing its multilinear representative.
 [VandermondeCuts/OneBias.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/OneBias.lean) proves that variant of Lemma 12 by the manuscript's argument, the insertion argument of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 10.3, from the threshold flags, threshold ranks, recovery formula and Lemma 9.4 of that paper, Sections 8–11, and the characteristic-two step `B_θ(T_C) ≥ λ(C)` of Lemma 12 itself, all taken as hypotheses (`FlagSources`); it is a conditional step, not Lemma 12.
@@ -720,6 +721,16 @@ Donald Beaver and Stuart Haber.
 Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658, 307–323, 1993. https://doi.org/10.1007/3-540-47555-9_26 . Bibliographic metadata as in the library bibliography.
 The primary text was not inspected, and no theorem number is claimed.
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
+
+<a id="behrend1946"></a>
+## behrend1946
+
+F. A. Behrend.
+"On Sets of Integers Which Contain No Three Terms in Arithmetical Progression."
+*Proceedings of the National Academy of Sciences* 32(12), 331–332, December 1946.
+DOI: [10.1073/pnas.32.12.331](https://doi.org/10.1073/pnas.32.12.331).
+Bibliographic metadata checked via Crossref on 2026-12-06; the original PNAS text was not directly inspected, so no internal theorem number is claimed.
+[ExactlyNUpperBound.lean](../CslibFrontier/Computability/Communication/NOF/ExactlyNUpperBound.lean) builds directly on Mathlib's `Behrend.threeAPFree_image_sphere` (`Mathlib.Combinatorics.Additive.AP.Three.Behrend`) to construct a `2 ^ (4 * Nat.sqrt (Nat.log 2 m) + 8)`-color corner-free coloring of `{0, …, m - 1}²` (`NOF.ExactlyN.exists_behrend_cornerFree_coloring`) and the resulting `O(√log N)` deterministic NOF upper bound (`NOF.ExactlyN.ecomplexityFun_le_behrend`).
 
 <a id="beigelgill92"></a>
 ## beigelgill92
@@ -1426,6 +1437,16 @@ The Lean docstrings also cite the textbook treatment in Li and Vitányi, *An Int
 Amit Chakrabarti.
 *Data Stream Algorithms: Lecture Notes*.
 Dartmouth College, latest update July 1, 2025. https://www.cs.dartmouth.edu/~ac/Teach/data-streams-lecnotes.pdf . Locators checked against that PDF on 2026-11-07 UTC: Unit 1 (Section 1.1 for the MAJORITY and FREQUENT problems, Algorithm 1 and Theorem 1.3.1 for Misra–Gries, Exercise 1-1 for the `(m − m̂)/k` sharpening), Section 2.4 (the median trick) and Section 5.3 (Algorithms 7–8 and equations (5.1)–(5.7) for the Count-Sketch).
+
+<a id="chandrafurstlipton1983"></a>
+## chandrafurstlipton1983
+
+Ashok K. Chandra, Merrick L. Furst and Richard J. Lipton.
+"Multi-Party Protocols."
+*Proceedings of the 15th Annual ACM Symposium on Theory of Computing (STOC 1983)*, 94–99, 1983.
+DOI: [10.1145/800061.808737](https://doi.org/10.1145/800061.808737).
+Bibliographic metadata checked via Crossref on 2026-12-06; the paywalled STOC 1983 proceedings PDF was not directly inspected, so no internal theorem number or exact constant is claimed.
+[ExactlyN.lean](../CslibFrontier/Computability/Communication/NOF/ExactlyN.lean) proves the corners-theorem lower bound (`NOF.ExactlyN.lt_ecomplexityFun`, `NOF.ExactlyN.tendsto_ecomplexityFun`), and [ExactlyNUpperBound.lean](../CslibFrontier/Computability/Communication/NOF/ExactlyNUpperBound.lean) proves the corner-free coloring converse (`NOF.ExactlyN.coloringProtocol`, `NOF.ExactlyN.ecomplexityFun_le_of_isCornerFree`) and Behrend `O(√log N)` upper bound (`NOF.ExactlyN.ecomplexityFun_le_behrend`).
 
 <a id="chandrahadzilacostoueg1996"></a>
 ## chandrahadzilacostoueg1996
@@ -2753,6 +2774,7 @@ ECCC TR24-109, revision 2 (27 December 2024). https://eccc.weizmann.ac.il/report
 Oded Goldreich.
 *Foundations of Cryptography, Volume 2: Basic Applications*.
 Cambridge University Press, 2004. https://doi.org/10.1017/CBO9780511721656 . Author's chapter listing and draft availability: https://www.wisdom.weizmann.ac.il/~oded/foc-vol2.html . Author page checked; the full published chapter was not independently audited here.
+Cited by [GMW2PC/Protocol.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/GMW2PC/Protocol.lean) for the textbook presentation in §7.3.3–7.3.4 (Constructions 7.3.7 and 7.3.9, Proposition 7.3.10, Theorem 7.3.11, pp. 643–649), §7.5.2.3 (Construction 7.5.10, p. 706), and §7.5.2.4 (Theorem 7.5.12, p. 707) using the locators recorded in [CircuitEval.lean](../CslibFrontier/Crypto/Protocols/MPC/CircuitEval.lean) and [PolyTime.lean](../CslibFrontier/Crypto/Protocols/MPC/PolyTime.lean), with disclosed deviations to the De Morgan basis and to two 1-out-of-2 bit-OTs (party `0` as sender in both; `.and` share formulas matching `q = 2` of `MPC.shareMulFromOTOut` in [OTMultiplication.lean](../CslibFrontier/Crypto/Protocols/MPC/OTMultiplication.lean), `.or` adding linear `a ⊕ b` via `a ∨ b = a ⊕ b ⊕ (a ∧ b)`, cf. `twoPartyMulProtocol` in [SharedMul.lean](../CslibFrontier/Crypto/Protocols/MPC/SharedMul.lean) and [bs23](#bs23) Exercises 23.4–23.5, pp. 1093–1094).
 
 <a id="goldreich98frag"></a>
 ## goldreich98frag
