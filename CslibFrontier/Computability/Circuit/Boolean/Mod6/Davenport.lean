@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Fin.Append
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pigeonhole
@@ -23,8 +23,10 @@ import Mathlib.Data.Fintype.Pigeonhole
 Formalizes the exact Davenport-constant boundary `D(ℤ / m ℤ) = m` for computing `AND_m` with a
 single weighted modular gate, contrasted with `k < m` and paired with a period-`m` obstruction for
 symmetric `MOD_2 ∘ MOD_m` circuits and an explicit `29`-gate `{0, 1}`-weight subset `MOD_2 ∘ MOD_6`
-circuit for `AND_6`, bridged directly to canonical `Cslib.Circuits.Boolean.modGate`
-[ChattopadhyayGoyalPudlakTherien2006]:
+circuit for `AND_6`, bridged directly to canonical `Cslib.Circuits.Boolean.modGate`.
+[ChattopadhyayGoyalPudlakTherien2006] provides the `MOD_2 ∘ MOD_m` circuit-complexity context; the
+elementary Davenport-constant sharpness proof, the symmetric period-`m` barrier, and the explicit
+`29`-gate `{0, 1}`-weight `AND_6` construction here are self-contained.
 
 1. **Davenport constant `D(ℤ / m ℤ) = m` (proved universally for all `m ≥ 1`):**
    * Pigeonhole on prefix sums `0, s₁, …, s_m ∈ ZMod m` yields a non-empty zero-sum subset
@@ -67,8 +69,6 @@ circuit for `AND_6`, bridged directly to canonical `Cslib.Circuits.Boolean.modGa
   impossibility for `AND_m`.
 * `Cslib.Circuits.Boolean.Mod6.single_shifted_modGate_computes_and`: positive contrast for `k < m`.
 * `Cslib.Circuits.Boolean.Mod6.symmetric_mod2_mod_period`: period-`m` obstruction `f 0ᵐ = f 1ᵐ`.
-* `Cslib.Circuits.Boolean.Mod6.shiftedSubsetMod6_eq`: arithmetic characterization of
-  `shiftedSubsetMod6`.
 * `Cslib.Circuits.Boolean.Mod6.length_and6SubsetGates`,
   `Cslib.Circuits.Boolean.Mod6.eval_and6SubsetMod2Mod6_eq_and`: exact `64 / 64` verification of the
   `29`-gate `{0, 1}`-weight `MOD_2 ∘ MOD_6` circuit for `AND_6`.
@@ -198,14 +198,6 @@ theorem no_single_weightedModGate_computes_and {m : ℕ} [NeZero m] (g : Weighte
     rw [heval_eq, hall_val, decide_eq_false hx_ne_all]
     decide
 
-private theorem weight_append {a b : ℕ} (u : BitString a) (v : BitString b) :
-    BitString.weight (Fin.append u v) = BitString.weight u + BitString.weight v := by
-  rw [BitString.weight_eq_sum_toNat, BitString.weight_eq_sum_toNat, BitString.weight_eq_sum_toNat,
-    Fin.sum_univ_add]
-  congr 1
-  · exact Finset.sum_congr rfl fun i _ => by rw [Fin.append_left]
-  · exact Finset.sum_congr rfl fun j _ => by rw [Fin.append_right]
-
 /-- Positive contrast for `k < m`: a single shifted `modGate m` gate (padding `x` with `m - k`
 copies of `true`, then negating) computes `AND_k` identically. -/
 theorem single_shifted_modGate_computes_and {m k : ℕ} (hk : k < m) (x : BitString k) :
@@ -216,8 +208,7 @@ theorem single_shifted_modGate_computes_and {m k : ℕ} (hk : k < m) (x : BitStr
   have hcard :
       BitString.weight (Fin.append x (fun _ : Fin (m - k) => true)) =
         BitString.weight x + (m - k) := by
-    rw [weight_append]
-    simp [BitString.weight]
+    simp [BitString.weight, Fin.card_filter_append (· = true)]
   rw [hcard, Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, not_ne_iff,
     decide_eq_true_iff]
   have hw_le : BitString.weight x ≤ k := BitString.weight_le_length x
@@ -231,12 +222,7 @@ theorem single_shifted_modGate_computes_and {m k : ℕ} (hk : k < m) (x : BitStr
     intro i
     exact congrFun hx i
   · intro hall
-    have hweq : BitString.weight x = k := by
-      unfold BitString.weight
-      have hf : (Finset.univ.filter fun j : Fin k => x j = true) = Finset.univ := by
-        ext j
-        simp [hall j]
-      rw [hf, Finset.card_univ, Fintype.card_fin]
+    have hweq : BitString.weight x = k := by simp [BitString.weight, hall]
     rw [hweq, Nat.add_sub_cancel' hk.le, Nat.mod_self]
 
 /-- **Symmetric unit-weight `MOD_2 ∘ MOD_m` period-`m` barrier**: for every `m ≥ 1`, every shifted
@@ -276,8 +262,7 @@ theorem shiftedSubsetMod6_eq (mask : BitString 6) (c : ℕ) (x : BitString 6) :
         mask i = true ∧ x i = true).card + c) % 6 ≠ 0) := by
   unfold shiftedSubsetMod6 modGate
   change decide (BitString.weight (Fin.append (fun i => mask i && x i) (fun _ => true)) % 6 ≠ 0) = _
-  rw [weight_append]
-  simp [BitString.weight, Bool.and_eq_true]
+  simp [BitString.weight, Fin.card_filter_append (· = true), Bool.and_eq_true]
 
 /-- Exact `29`-gate `{0, 1}`-weight subset `MOD_2 ∘ MOD_6` circuit computing `AND_6`:
 * `6` singletons (`c = 0`),
