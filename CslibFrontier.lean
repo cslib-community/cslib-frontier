@@ -1364,6 +1364,7 @@ public import CslibFrontier.Logics.Propositional.Parity.DepthThree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
+public import CslibFrontier.Computability.PropertyTesting.Boolean.SharpLinearityAndGroupBLR
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
 public import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.FoolingSet
