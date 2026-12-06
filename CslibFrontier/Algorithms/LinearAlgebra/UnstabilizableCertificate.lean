@@ -357,7 +357,7 @@ private theorem exists_eq_vecMul_of_vecMul_eq_zero {ι : Type*} [Finite ι]
     simpa [smul_vecMul, hcast, hb0] using hw
   refine ⟨fun i => c (Sum.inl i), ?_⟩
   rw [← hc, vecMul_eq_sum]
-  simp [hzero, Function.comp_def]
+  simp only [hzero, zero_smul, Finset.sum_const_zero, add_zero]
   rfl
 
 /-- **The uncontrollable part.** For rational `A` and `B` there are a rational `r × n` matrix `W`
