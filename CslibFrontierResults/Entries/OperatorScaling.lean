@@ -60,11 +60,11 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
     ∏ i, x i ≤ exp (-min η 1 / 6) matching GGOW Lemma 5.1 (whereas Linial–Samorodnitsky–\
     Wigderson journal Lemma 3.10, p. 557, has the local expansion 1 - Δ/2 + O(Δ^(3/2))), \
     per-step exponential capacity progress (Lemma 5.2), and the common analytic capacity-growth \
-    step exists_exactIter_dsDist_lt: under exp (-t * γ / 6) < capacity (rightNorm A), an exact \
-    iterate j ≤ t enters dsDist < γ. GGOW v4 Theorems 2.14 and 5.3 are sources for this \
-    capacity-growth argument (Theorem 2.14 uses a lower bound in the integer-input rank decision \
-    analysis, Theorem 5.3 concludes a multiplicative approximation to capacity, and Gurvits \
-    Theorem 4.6 is the related qualitative convergence result). Unconditional capacity lower \
-    bounds from ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20) are tracked in #11594; \
-    finite-precision bit-complexity rounding and the polynomial-time decision algorithm are \
-    outside this entry."
+    step exists_exactIter_dsDist_lt: when A is rank non-decreasing (¬ IsRankDecreasing A 1), \
+    γ ≤ 1, and exp (-t * γ / 6) < capacity (rightNorm A), an exact iterate j ≤ t enters \
+    dsDist < γ. GGOW v4 Theorems 2.14 and 5.3 are sources for this capacity-growth argument \
+    (Theorem 2.14 uses a lower bound in the integer-input rank decision analysis, Theorem 5.3 \
+    concludes a multiplicative approximation to capacity, and Gurvits Theorem 4.6 is the related \
+    qualitative convergence result). Unconditional capacity lower bounds from \
+    ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20) are tracked in #11594; finite-precision \
+    bit-complexity rounding and the polynomial-time decision algorithm are outside this entry."
