@@ -208,27 +208,36 @@ example {SourceResource TargetResource : Type}
   gddGame_succWithin_of_incGDD (by norm_num) hval hInc mapRes hwithin
 
 /-- Malformed-input and partial-rank domain boundaries: `S = 0`, non-strict radius `r ≤ γ * φ L`,
-`g = 0` in `incGDDGame`, non-discrete `L = (⊤ : Submodule ℤ ℝ)` at `γ = -1` in `givpGame`, and the
-partial-rank axis lattice `ℤ × {0} ⊂ ℝ²` in `gddGame` all have exact success probability `0`. -/
-example (κ : ℕ) (solverG : GIVPSolver ℝ) (solverD : GDDSolver (Fin 2 → ℝ)) :
+`g = 0` on an otherwise valid and solved `IncGDDInstance`, non-discrete
+`L = (⊤ : Submodule ℤ ℝ)` at `γ = -1` in `givpGame`, and the partial-rank axis lattice
+`ℤ × {0} ⊂ ℝ²` at solved target `t = 0` in `gddGame` all have exact success probability `0`. -/
+example (κ : ℕ) (solverG : GIVPSolver ℝ) :
     let S : Fin (finrank ℤ (stdSupLattice 1)) → (Fin 2 → ℝ) :=
       fun i => Pi.basisFun ℝ (Fin 2) (Fin.cast (finrank_stdSupLattice 1) i)
     let badZeroS : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, (fun _ => 0), 0, 1⟩
     let badRadius : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, 0, 1 / 2⟩
+    let validInst : IncGDDInstance (Fin 2 → ℝ) := ⟨stdSupLattice 1, S, 0, 1⟩
     let axisZ1R2 : Submodule ℤ (Fin 2 → ℝ) :=
       Submodule.span ℤ {Pi.single (0 : Fin 2) (1 : ℝ)}
     Game.succProbability (incGDDGame (fun _ => 0) 1 8 (fun _ => PMF.pure badZeroS)
       (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0 ∧
     Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 8 (fun _ => PMF.pure badRadius)
       (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0 ∧
-    Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 0 (fun _ => PMF.pure badZeroS)
-      (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0 ∧
+    (IsValidLattice validInst.L ∧
+      IncGDD.IsValidInstance (fun _ => 1) (1 / 2) validInst.L validInst.S validInst.r ∧
+      IncGDD.IsSolution 0 validInst.L validInst.S validInst.t validInst.r 0 ∧
+      Game.succProbability (incGDDGame (fun _ => 1) (1 / 2) 0 (fun _ => PMF.pure validInst)
+        (zeroIncGDDSolver (Fin 2 → ℝ)) κ) = 0) ∧
     Game.succProbability (givpGame (fun _ => 1) (-1) (fun _ => PMF.pure (⊤ : Submodule ℤ ℝ))
       solverG κ) = 0 ∧
     ¬ IsValidLattice axisZ1R2 ∧
-    Game.succProbability (gddGame (fun _ => 1) (1 / 2)
-      (fun _ => PMF.pure ⟨axisZ1R2, ![0, 1]⟩) solverD κ) = 0 := by
-  intro S badZeroS badRadius axisZ1R2
+    (GDD.IsSolution (fun _ => 1) (1 / 2) axisZ1R2 0 0 ∧
+      Game.succProbability (gddGame (fun _ => 1) (1 / 2)
+        (fun _ => PMF.pure ⟨axisZ1R2, 0⟩) (fun _ _ => PMF.pure 0) κ) = 0) := by
+  intro S badZeroS badRadius validInst axisZ1R2
+  have hS_indep : LinearIndependent ℝ S :=
+    (Pi.basisFun ℝ (Fin 2)).linearIndependent.comp _ (Fin.cast_injective _)
+  have hS_mem : ∀ i, S i ∈ stdSupLattice 1 := fun _ => Submodule.subset_span ⟨_, rfl⟩
   have hbadS : ¬ IncGDD.IsValidInstance (fun _ => 0) 1 badZeroS.L badZeroS.S badZeroS.r := by
     intro hv
     have hi : 0 < finrank ℤ (stdSupLattice 1) := by simp [finrank_stdSupLattice]
@@ -238,6 +247,11 @@ example (κ : ℕ) (solverG : GIVPSolver ℝ) (solverD : GDDSolver (Fin 2 → �
     intro hv
     have hlt := hv.radius_gt
     norm_num [badRadius] at hlt
+  have hvalidInst :
+      IncGDD.IsValidInstance (fun _ => 1) (1 / 2) validInst.L validInst.S validInst.r :=
+    ⟨hS_indep, hS_mem, by norm_num [validInst]⟩
+  have hsolZeroG : IncGDD.IsSolution 0 validInst.L validInst.S validInst.t validInst.r 0 :=
+    ⟨validInst.L.zero_mem, by norm_num [validInst]⟩
   have hbadAxis : ¬ IsValidLattice axisZ1R2 := by
     intro hlat
     have hmem : Pi.single (1 : Fin 2) (1 : ℝ) ∈ (⊤ : Submodule ℝ (Fin 2 → ℝ)) :=
@@ -252,7 +266,10 @@ example (κ : ℕ) (solverG : GIVPSolver ℝ) (solverD : GDDSolver (Fin 2 → �
     rcases Submodule.mem_span_singleton.1 (hle hmem) with ⟨c, hc⟩
     have h1 := congrFun hc 1
     simp at h1
-  refine ⟨?_, ?_, ?_, ?_, hbadAxis, ?_⟩
+  have hsolAxis : GDD.IsSolution (fun _ => 1) (1 / 2) axisZ1R2 0 0 :=
+    ⟨axisZ1R2.zero_mem, by norm_num⟩
+  refine ⟨?_, ?_, ⟨isValidLattice_stdSupLattice 1, hvalidInst, hsolZeroG, ?_⟩, ?_, hbadAxis,
+    ⟨hsolAxis, ?_⟩⟩
   · simp [incGDDGame, hbadS, Game.succProbability]
   · simp only [incGDDGame, PMF.pure_bind, hbadR, and_false, false_and, decide_false,
       Game.succProbability]

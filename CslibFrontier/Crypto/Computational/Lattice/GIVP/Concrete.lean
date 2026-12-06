@@ -42,9 +42,10 @@ This module defines concrete search-game interfaces and **original resource-para
 * **Full-rank discrete lattice promise (`IsValidLattice`):** Following [MicciancioRegev2007]
   §2 footnote 7, every game requires `IsValidLattice`, enforcing `DiscreteTopology L`, full real
   span `Submodule.span ℝ (L : Set E) = ⊤` (matching Mathlib's `IsZLattice ℝ L`),
-  `Module.Finite ℤ L`, `Module.Free ℤ L`, and `0 < finrank ℤ L`. This excludes dense submodules
-  (`⊤ ⊂ ℝ`), rank-`0` submodules, and partial-rank submodules (such as `ℤ × {0} ⊂ ℝ²`) whose real
-  span omits valid targets `t : E`.
+  `Module.Finite ℤ L`, and `0 < finrank ℤ L` (`Module.Free ℤ L` follows automatically from
+  `finite` and `ℤ`-torsion-freeness via `Module.free_of_finite_type_torsion_free'`). This excludes
+  dense submodules (`⊤ ⊂ ℝ`), rank-`0` submodules, and partial-rank submodules (such as
+  `ℤ × {0} ⊂ ℝ²`) whose real span omits valid targets `t : E`.
 * **Ambient space, norm, absent basis encoding, and real parameters:** Unlike
   [MicciancioRegev2007] Definitions 2.6, 2.7, and 5.6 (lattices in `ℝⁿ` with Euclidean `ℓ₂` norm
   represented by concrete basis matrices), games parameterize over any real normed vector space
@@ -92,15 +93,17 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Crypto.Game Module
-open scoped ENNReal NNReal
+open scoped NNReal
 
 section Games
 
 /-- Full-rank discrete positive-rank lattice promise for `L : Submodule ℤ E` inside a real normed
 space `E`: `L` carries the discrete subspace topology, spans all of `E` over `ℝ` (corresponding to
 Mathlib's `IsZLattice ℝ L` and [MicciancioRegev2007] §2 footnote 7's full-rank restriction), is
-finitely generated and free over `ℤ`, and has `0 < finrank ℤ L`. This excludes dense submodules
-(`⊤ ⊂ ℝ`), rank-`0` submodules, and proper-subspace lattices (such as `ℤ × {0} ⊂ ℝ²`). -/
+finitely generated over `ℤ` (hence automatically `ℤ`-free via
+`Module.free_of_finite_type_torsion_free'`), and has `0 < finrank ℤ L`. This excludes dense
+submodules (`⊤ ⊂ ℝ`), rank-`0` submodules, and proper-subspace lattices (such as
+`ℤ × {0} ⊂ ℝ²`). -/
 structure IsValidLattice {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (L : Submodule ℤ E) : Prop where
   /-- Subspace topology on `L` is discrete. -/
@@ -109,8 +112,6 @@ structure IsValidLattice {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   span_top : Submodule.span ℝ (L : Set E) = ⊤
   /-- `L` is finitely generated over `ℤ`. -/
   finite : Module.Finite ℤ L
-  /-- `L` is free over `ℤ`. -/
-  free : Module.Free ℤ L
   /-- `L` has positive rank over `ℤ`. -/
   rank_pos : 0 < finrank ℤ L
 
@@ -257,7 +258,7 @@ theorem givpGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup
 
 /-- Decreasing `g` relaxes `IncGDD` (`‖S‖ / g + r` grows when `0 < g' ≤ g`), preserving
 `IncGDD.IsSolution`. -/
-theorem incGDD_isSolution_mono_g {E : Type*} [NormedAddCommGroup E]
+private theorem incGDD_isSolution_mono_g {E : Type*} [NormedAddCommGroup E]
     {g g' : ℝ} {L : Submodule ℤ E} {S : Fin (finrank ℤ L) → E} {t : E}
     {x₀ : E} {r₀ : ℝ}
     (hx : IncGDD.IsSolution g L S t r₀ x₀) (hg' : 0 < g') (hg : g' ≤ g) :
@@ -282,7 +283,7 @@ theorem incGDDGame_succWithin_mono_g {E Resource : Type*} [NormedAddCommGroup E]
 
 /-- Every `GDD^φ_γ` solution also solves `IncGDD` on valid instances with `r > γ * φ L` and
 `0 < g`. -/
-theorem incGDD_isSolution_of_gdd {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+private theorem incGDD_isSolution_of_gdd {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ g : ℝ} {L : Submodule ℤ E} {S : Fin (finrank ℤ L) → E}
     {t : E} {r : ℝ} {x : E}
     (hval : IncGDD.IsValidInstance φ γ L S r) (hg : 0 < g)
@@ -378,7 +379,7 @@ theorem isValidLattice_stdSupLattice (n : ℕ) : IsValidLattice (stdSupLattice n
   let b : Basis (Fin (n + 1)) ℤ (stdSupLattice n) :=
     Basis.span ((Pi.basisFun ℝ (Fin (n + 1))).linearIndependent.restrict_scalars' ℤ)
   refine ⟨ZSpan.discreteTopology_pi_basisFun, ZSpan.span_top (Pi.basisFun ℝ (Fin (n + 1))),
-    Module.Finite.of_basis b, Module.Free.of_basis b, ?_⟩
+    Module.Finite.of_basis b, ?_⟩
   rw [finrank_stdSupLattice]
   exact Nat.succ_pos n
 
