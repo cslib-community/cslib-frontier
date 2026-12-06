@@ -97,7 +97,12 @@ stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory repor
 `scripts/check_security_premises.py` and the reduction-witness check
 `scripts/check_reduction_witnesses.py` report for the changed modules and baseline
 ([Security theorems](statements.md#security-theorems)): each item is a prompt to open a statement,
-a baseline entry does not clear one, and a clean report is not evidence.
+a baseline entry does not clear one, and a clean report is not evidence. Unfold the admitted class
+before classifying it as (ii). Check whether it contains a witness for a constructed reduction,
+whether length caps cover the actual game inputs, and what the machine witness charges.
+Use the [concrete resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof)
+for pointwise time bounds. In numerical examples, identify the premises instantiated by the test
+and the ones it still assumes.
 
 **Ask what should not exist.** For each new public declaration, definition, file and test, ask
 whether the library is better with it ([taste.md](taste.md)). Is it used by a caller in this PR, by

@@ -117,7 +117,7 @@ abbrev OneHotView (L : Type) (n : ℕ) : Type := (Fin (n + 1) → L) × (Fin n �
 /-- The reduction's evaluation, against oracle `O`: the ciphertexts of the gadget whose evaluator
 holds the labels `A`, and the evaluator's one-hot labels. Step `t` asks `O` once, at the label at
 the hot position, the tweak of that position and the new input bit. -/
-def oracleSteps (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) :
+@[expose] def oracleSteps (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) :
     (n : ℕ) → (Fin (n + 1) → Bool) → (Fin (n + 1) → L) →
       ProbOracleComp (fun _ : CCR.Query L T => L) ((Fin n → L) × ((Fin (n + 1) → Bool) → L))
   | 0, _, A => pure (Fin.elim0, fun _ => A 0)
@@ -239,7 +239,7 @@ private theorem runSteps_oracle [Module (ZMod 2) L] (H : L → T → L)
 variable [Fintype L]
 
 /-- The simulator: uniform input labels and uniform ciphertexts. It sees only `n`. -/
-noncomputable def simulate (n : ℕ) : ProbComp (OneHotView L n) := do
+@[expose] noncomputable def simulate (n : ℕ) : ProbComp (OneHotView L n) := do
   let A ← ProbComp.uniform (Fin (n + 1) → L)
   let ct ← ProbComp.uniform (Fin n → L)
   return (A, ct)
@@ -262,7 +262,8 @@ on the labels of the bits of `x` and the ciphertexts. -/
 
 /-- The circular correlation robustness adversary: sample the input labels uniformly, compute the
 ciphertexts with one oracle query per step, and run `D` on the labels and ciphertexts. -/
-noncomputable def reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ)
+@[expose] noncomputable def reduction (H : L → T → L)
+    (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ)
     (x : Fin (n + 1) → Bool) (D : OneHotView L n → ProbComp Bool) :
     ProbOracleComp (fun _ : CCR.Query L T => L) Bool := do
   let A ← ProbOracleComp.sample (ProbComp.uniform (Fin (n + 1) → L))
