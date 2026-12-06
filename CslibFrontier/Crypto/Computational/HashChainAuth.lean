@@ -7,29 +7,23 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.OneWay
-public import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 public import CslibFrontier.Crypto.Protocols.HashChainAuth
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Computational security of Lamport / S/KEY hash-chain authentication
@@ -52,10 +46,10 @@ to asymptotic and concrete computational security on bit strings (`List Bool`).
    such that every revealed step `r ∈ [1, d n]` satisfies `r < skip`. Modeling `f` as a
    `OneWayPermutation` is essential: arbitrary `OneWay` functions can collapse after two steps
    (`CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample`), whereas a one-way
-   permutation keeps every intermediate chain value uniform on `{0,1}ⁿ` (`uniformList_map_iterate`,
-   applying equally to TESLA keys `otp f seed n k`) and embeds directly into
-   `RepeatedInversion.SlotBound` with concrete loss factor `dyadicSize (d n)` via the certified
-   strict-PPT reduction `hashChainInverter` (`isPPT_hashChainInverter`).
+   permutation keeps every intermediate chain value uniform on `{0,1}ⁿ` (via
+   `BitString.uniformList_map_of_bijective`, applying equally to TESLA keys `otp f seed n k`) and
+   embeds directly into `RepeatedInversion.SlotBound` with concrete loss factor `dyadicSize (d n)`
+   via the certified strict-PPT reduction `hashChainInverter` (`isPPT_hashChainInverter`).
 3. **Single-state skip unforgeability (`hashChainStateGame`, `hashChainStateInverter`,
    `OneWayPermutation.hashChainState_secure`)**: at any fixed polynomial-time step schedule
    `s n < d n`, bridging `Protocols.HashChainAuth.probComp_verifySkip_le_inversionExperiment` gives
@@ -73,11 +67,12 @@ to asymptotic and concrete computational security on bit strings (`List Bool`).
 ## Main results
 
 * `Cslib.Crypto.succProbability_hashChainAuthGame_le`,
-  `Cslib.Crypto.OneWayPermutation.hashChainAuth_secure`: concrete `dyadicSize (d n)` bound and
-  asymptotic adaptive security of S/KEY hash-chain authentication from any `OneWayPermutation`.
+  `Cslib.Crypto.OneWayPermutation.hashChainAuth_secure`: concrete `dyadicSize (d n)` bound (for
+  any length-preserving bijection) and asymptotic adaptive security of S/KEY hash-chain
+  authentication from any `OneWayPermutation`.
 * `Cslib.Crypto.succProbability_hashChainStateGame_le`,
-  `Cslib.Crypto.OneWayPermutation.hashChainState_secure`: exact factor-`1` concrete bound and
-  asymptotic security for fixed-state `verifySkip` verification.
+  `Cslib.Crypto.OneWayPermutation.hashChainState_secure`: exact factor-`1` concrete bound (for any
+  length-preserving bijection) and asymptotic security for fixed-state `verifySkip` verification.
 
 ## References
 
@@ -94,26 +89,26 @@ open scoped ENNReal NNReal
 
 /-! ### Encodings and polynomial-time hash-chain operations -/
 
-/-- Framed word encoding of `VerifierState (List Bool)` with unary `step` and `limit` counters, so
-iterated chain verification up to `limit` stays in polynomial time. -/
+/-- Framed raw bit string `current`, framed unary `step`, and unary `limit` for `VerifierState`.
+Unary counters keep iterated chain verification up to `limit` in polynomial time. -/
 enc_structure encVerifierState : VerifierState (List Bool) where
   current : encBits,
   step : encUnary,
   limit : encUnary
 
-/-- Framed word encoding for `otp` inputs `(seed, limit, step)`. -/
+/-- Framed raw bit string `seed`, framed unary `limit`, and unary `step` (`otp` inputs). -/
 abbrev encOtpArgs : (List Bool × ℕ × ℕ) ↪ List Bool :=
   encProd encBits (encProd encUnary encUnary)
 
-/-- Framed word encoding for `verifySkip` inputs `(state, skip, token)`. -/
+/-- Framed `encVerifierState`, framed unary `skip`, and raw bit string `token` (`verifySkip`). -/
 abbrev encSkipArgs : (VerifierState (List Bool) × ℕ × List Bool) ↪ List Bool :=
   encProd encVerifierState (encProd encUnary encBits)
 
-/-- Framed word encoding for hash-chain forger outputs `(skip, token)`. -/
+/-- Framed unary `skip` followed by raw bit string `token` (hash-chain forger outputs). -/
 abbrev encHashChainOut : (ℕ × List Bool) ↪ List Bool :=
   encProd encUnary encBits
 
-/-- Framed word encoding for state-based S/KEY forger inputs `(n, state)`. -/
+/-- Framed unary `n` followed by `encVerifierState` `state` (state-based S/KEY forger inputs). -/
 abbrev encHashChainStateIn : (ℕ × VerifierState (List Bool)) ↪ List Bool :=
   encProd encUnary encVerifierState
 
@@ -124,25 +119,12 @@ abbrev HashChainForger := ℕ → List Bool → WordOracleComp Unit (ℕ × List
 /-- A non-oracle S/KEY forger attacking a given `VerifierState`. -/
 abbrev HashChainStateForger := ℕ → VerifierState (List Bool) → ProbComp (ℕ × List Bool)
 
-/-- Iterating a length-preserving function preserves bit length. -/
-theorem length_iterate_eq {f : List Bool → List Bool}
-    (hlen : ∀ word, (f word).length = word.length) (m : ℕ) (x : List Bool) :
-    (f^[m] x).length = x.length :=
-  congrFun (Function.iterate_invariant (g := List.length) (funext hlen) m) x
-
-/-- Every iterate of a `OneWayPermutation` preserves uniform bitstrings on `{0,1}ⁿ`. In
-particular, every S/KEY token and TESLA key `otp f seed n k` has a uniform distribution. -/
-theorem uniformList_map_iterate {f : List Bool → List Bool} (hf : OneWayPermutation f)
-    (m n : ℕ) : (BitString.uniformList n).map f^[m] = BitString.uniformList n := by
-  induction m with
-  | zero => exact PMF.map_id _
-  | succ m ih =>
-    rw [Function.iterate_succ', ← PMF.map_comp, ih]
-    exact hf.uniformList_map n
-
-private theorem eval_map_iterate_sampleList {f : List Bool → List Bool} (hf : OneWayPermutation f)
+private theorem eval_map_iterate_sampleList {f : List Bool → List Bool}
+    (hf : Function.Bijective f) (hlen : ∀ word, (f word).length = word.length)
     (m n : ℕ) : ProbComp.eval (f^[m] <$> BitString.sampleList n) = BitString.uniformList n := by
-  rw [ProbComp.eval_map, BitString.eval_sampleList, uniformList_map_iterate hf]
+  rw [ProbComp.eval_map, BitString.eval_sampleList]
+  exact BitString.uniformList_map_of_bijective f^[m] (hf.iterate m)
+    (fun x => congrFun (Function.iterate_invariant (g := List.length) (funext hlen) m) x) n
 
 section PolyTime
 
@@ -417,7 +399,7 @@ theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits)
     (hlen : ∀ word, (f word).length = word.length)
     (hd : ComputableInPolyTime d encUnary encUnary)
-    {adversary : HashChainForger} (hadversary : IsOraclePPT (encProd encUnary encBits) adversary) :
+    {adversary : HashChainForger} (hadversary : IsOraclePPT encHashChainOut adversary) :
     IsPPT encBits (hashChainInverter f d adversary) := by
   have hres : ComputableInPolyTime (fun p : ChainCtx × List Bool => p.1.challenge.length)
       (encProd encChainCtx encBits) encUnary :=
@@ -431,7 +413,9 @@ theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}
     dsimp only [chainHandler] at hres
     split_ifs at hres <;>
       simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
-      subst hres <;> simp [length_iterate_eq hlen]
+      subst hres
+    · exact (congrFun (Function.iterate_invariant (g := List.length) (funext hlen) _) _).le
+    · simp
   have hrun := IsOraclePPT.isPPTOn_runState (resources := fun ctx _ => ctx.challenge.length)
     hadversary (computableInPolyTime_chainPrepare hf hlen hd)
     (isPPTOn_chainHandler hf hlen hd) (ComputableInPolyTime.const ()) (fun _ _ => True)
@@ -730,10 +714,11 @@ private theorem sum_range_branch_le_dyadic {f : List Bool → List Bool} (d : �
         rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')
           (ENNReal.natCast_ne_top _), one_mul]
 
-/-- Concrete adaptive security bound for `hashChainAuthGame`: any `HashChainForger` wins at
-security parameter `n` with probability at most `dyadicSize (d n)` times the inversion success of
-`hashChainInverter f d adversary` against the `OneWayPermutation` `f`. -/
-theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool} (hf : OneWayPermutation f)
+/-- Concrete adaptive security bound for `hashChainAuthGame`: for any length-preserving bijection
+`f`, any `HashChainForger` wins at security parameter `n` with probability at most
+`dyadicSize (d n)` times the inversion success of `hashChainInverter f d adversary` against `f`. -/
+theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool}
+    (hf : Function.Bijective f) (hlen : ∀ word, (f word).length = word.length)
     (d : ℕ → ℕ) (adversary : HashChainForger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) ≤
       dyadicSize (d n) *
@@ -749,7 +734,7 @@ theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool} (hf :
           (d n) (toRepeatedForger n adversary)) := by
       rw [hgame, Game.succProbability, eval_hashChainAuthGame_eq_repeated f hD adversary]
       exact succProbability_repeatedIterateUnrevealedExperiment_of_injective idx
-        (BitString.sampleList n) hf.bijective.injective 1 hD (toRepeatedForger n adversary)
+        (BitString.sampleList n) hf.injective 1 hD (toRepeatedForger n adversary)
     have hstep2 := succProbability_repeatedIterateExperiment_le_sum idx (BitString.sampleList n)
       f 1 hD (toRepeatedForger n adversary)
     rw [one_mul] at hstep2
@@ -766,7 +751,7 @@ theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool} (hf :
       simp only [Nat.mod_eq_of_lt hg', Experiment.succProbability, Game.succProbability,
         inversionExperiment]
       refine congrArg (fun μ : PMF Bool => (μ true).toNNReal) ?_
-      rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf,
+      rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf hlen,
         BitString.eval_sampleList]
       refine PMF.bind_congr_on_support _ _ _ fun c _ => ?_
       rw [ProbComp.eval_bind, ProbComp.eval_bind,
@@ -805,7 +790,7 @@ polynomial-time chain depth schedule, every strict oracle-PPT forger wins `hashC
 negligible probability. -/
 theorem OneWayPermutation.hashChainAuth_secure {f : List Bool → List Bool}
     (hf : OneWayPermutation f) {d : ℕ → ℕ} (hd : ComputableInPolyTime d encUnary encUnary)
-    (adversary : HashChainForger) (hadversary : IsOraclePPT (encProd encUnary encBits) adversary) :
+    (adversary : HashChainForger) (hadversary : IsOraclePPT encHashChainOut adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) := by
   have hneg := hf.oneWay.inversion_negligible _
@@ -813,7 +798,7 @@ theorem OneWayPermutation.hashChainAuth_secure {f : List Bool → List Bool}
   have hpoly : PolynomiallyBounded (fun n => dyadicSize (d n)) :=
     (ComputableInPolyTime.unary_dyadicSize.comp hd).polynomiallyBounded
   exact negligible_of_le (hneg.polynomiallyBounded_mul hpoly)
-    (succProbability_hashChainAuthGame_le hf d adversary)
+    (succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary)
 
 /-! ### Fixed-state skip unforgeability (bridging `probComp_verifySkip_le_inversionExperiment`) -/
 
@@ -879,10 +864,12 @@ theorem isPPT_hashChainStateInverter {f : List Bool → List Bool} {d s : ℕ �
       (hadversary.preprocess hst).map_with (hiter.comp (ComputableInPolyTime.snd _ _))
   exact (IsPPTOn.ite hcond hthen (ComputableInPolyTime.const []).isPPTOn).isPPT
 
-/-- Exact factor-`1` concrete bound connecting `hashChainStateGame` to `inversionGame` via
+/-- Exact factor-`1` concrete bound connecting `hashChainStateGame` to `inversionGame` for any
+length-preserving bijection `f`, via
 `Protocols.HashChainAuth.probComp_verifySkip_le_inversionExperiment`. -/
 theorem succProbability_hashChainStateGame_le {f : List Bool → List Bool}
-    (hf : OneWayPermutation f) (d s : ℕ → ℕ) (adversary : HashChainStateForger) (n : ℕ) :
+    (hf : Function.Bijective f) (hlen : ∀ word, (f word).length = word.length)
+    (d s : ℕ → ℕ) (adversary : HashChainStateForger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (hashChainStateGame f d s adversary n)) ≤
       Game.succProbability
         (ProbComp.eval (inversionGame f (hashChainStateInverter f d s adversary) n)) := by
@@ -905,7 +892,7 @@ theorem succProbability_hashChainStateGame_le {f : List Bool → List Bool}
             convert hprot
         _ = ProbComp.eval (inversionGame f (hashChainStateInverter f d s adversary) n) true := by
             simp only [inversionGame, inversionExperiment, hashChainStateInverter, hs, ite_true]
-            rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf,
+            rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf hlen,
               BitString.eval_sampleList]
     exact Game.succProbability_mono hle
   · simp [hashChainStateGame, hs, Game.succProbability]
@@ -922,6 +909,6 @@ theorem OneWayPermutation.hashChainState_secure {f : List Bool → List Bool}
       Game.succProbability (ProbComp.eval (hashChainStateGame f d s adversary n)) :=
   negligible_of_le (hf.oneWay.inversion_negligible _
     (isPPT_hashChainStateInverter hf.oneWay.polyTime hf.length_eq hd hs hadversary))
-    (succProbability_hashChainStateGame_le hf d s adversary)
+    (succProbability_hashChainStateGame_le hf.bijective hf.length_eq d s adversary)
 
 end Cslib.Crypto

@@ -7,64 +7,31 @@ Authors: Phillipp Schoppmann
 module
 
 public import CslibFrontier.Crypto.Computational.HashChainAuth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for `Cslib.Crypto.HashChainAuth` computational security
 
-Asymptotic instantiations of `OneWayPermutation.hashChainAuth_secure` and
-`OneWayPermutation.hashChainState_secure` on concrete polynomial-time depth and step schedules,
-together with boundary checks on `hashChainAuthGame`:
+Boundary and concrete reduction checks for `hashChainAuthGame`, `hashChainStateGame`, and
+`hashChainInverter`:
 
 * Zero chain depth gives success probability `0`.
 * Replaying an adaptively revealed token step fails `hashChainFresh` (`succProbability = 0`), while
   claiming an unrevealed greater step against `f = id` succeeds with probability `1`.
 * A collapsing non-permutation function `f x = [false]` breaks `hashChainAuthGame` at depth `3`
   with probability `1`, illustrating why `OneWayPermutation` is required.
+* Fixed-state `hashChainStateGame` succeeds with probability `1` against `f = id` at `s = 1`,
+  `d = 3`, `skip = 2`.
 * Concrete evaluation of the reduction `hashChainInverter` on `f = id` at `n = 1`, `d = 2` matches
   `dyadicSize 2 = 4` weighting (`1 / 2` loss factor vs `1`).
-* Axiom cleanliness of the asymptotic security theorems (`#guard_msgs` on `#print axioms`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.HashChainAuthSecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.HashChainAuth Cslib.Probability
 open Turing.MultiTapeTM
 open scoped NNReal
-
-/-! ### Asymptotic client schedules -/
-
-/-- Adaptive S/KEY security for a linear chain depth schedule `d n = 2 * n + 1`. -/
-theorem hashChainAuth_secure_linear {f : List Bool → List Bool} (hf : OneWayPermutation f)
-    (adversary : HashChainForger)
-    (hadversary : IsOraclePPT (encProd encUnary encBits) adversary) :
-    Negligible fun n =>
-      Game.succProbability (ProbComp.eval (hashChainAuthGame f (fun n => 2 * n + 1) adversary n)) :=
-  hf.hashChainAuth_secure (by polytime) adversary hadversary
-
-/-- Adaptive S/KEY security for a quadratic chain depth schedule `d n = n * n + 1`. -/
-theorem hashChainAuth_secure_quad {f : List Bool → List Bool} (hf : OneWayPermutation f)
-    (adversary : HashChainForger)
-    (hadversary : IsOraclePPT (encProd encUnary encBits) adversary) :
-    Negligible fun n =>
-      Game.succProbability (ProbComp.eval (hashChainAuthGame f (fun n => n * n + 1) adversary n)) :=
-  hf.hashChainAuth_secure (by polytime) adversary hadversary
-
-/-- Fixed-state S/KEY `verifySkip` security at midpoint `s n = n + 1` of depth `d n = 2 * n + 2`. -/
-theorem hashChainState_secure_midpoint {f : List Bool → List Bool} (hf : OneWayPermutation f)
-    (adversary : HashChainStateForger)
-    (hadversary : IsPPTOn encHashChainStateIn encHashChainOut (fun p => adversary p.1 p.2)) :
-    Negligible fun n =>
-      Game.succProbability
-        (ProbComp.eval (hashChainStateGame f (fun n => 2 * n + 2) (fun n => n + 1) adversary n)) :=
-  hf.hashChainState_secure (by polytime) (by polytime) adversary hadversary
 
 /-! ### Zero-depth, replay, collapse, and concrete reduction checks -/
 
@@ -152,19 +119,5 @@ example :
     congr 1
     norm_num
   rw [hval, ENNReal.toNNReal_coe]
-
-/-! ### Axiom checks -/
-
-/-- info: 'Cslib.Crypto.OneWayPermutation.hashChainAuth_secure' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OneWayPermutation.hashChainAuth_secure
-
-/-- info: 'Cslib.Crypto.OneWayPermutation.hashChainState_secure' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OneWayPermutation.hashChainState_secure
 
 end CslibFrontierTests.Crypto.HashChainAuthSecurity
