@@ -167,11 +167,12 @@ theorem exists_transferFunction_eq_div_of_check {d : DecouplingCert}
     ∃ P Q : ℝ[X], Q = (c.realization d probes).A.charpoly ∧ P.natDegree ≤ c.mna.E.rank ∧
       Q.natDegree = c.mna.E.rank ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
         (c.realization d probes).transferFunction s o q = aeval s P / aeval s Q := by
-  have h := exists_transferFunction_eq_div_rank
-    (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList) hd)
-    (realOfRows probes.length c.size (c.probeRows probes)) o q
-  rw [DecouplingCert.realization_toDecoupling] at h
-  exact h
+  have he : c.realization d probes =
+      (DecouplingCert.toDecoupling (m := c.inputs) (G := c.gRows) (b := c.bList) hd).realization
+        (realOfRows probes.length c.size (c.probeRows probes)) :=
+    (DecouplingCert.realization_toDecoupling hd _ _).symm
+  rw [he]
+  exact exists_transferFunction_eq_div_rank _ _ o q
 
 end Netlist
 

@@ -126,12 +126,13 @@ theorem ladder_degree (P Q : ℝ[X]) (hQ : Q ≠ 0)
 through the decoupling of the accepted certificate. -/
 example : ∃ P Q : ℝ[X], Q = ladderSys.A.charpoly ∧ max P.natDegree Q.natDegree ≤ 2 ∧
     ∀ s : ℂ, aeval s Q ≠ 0 → ladderSys.transferFunction s o₀ 0 = aeval s P / aeval s Q := by
-  have h := ladder.exists_transferFunction_eq_div
-    (DecouplingCert.toDecoupling (m := ladder.inputs) (G := ladder.gRows) (b := ladder.bList)
-      ladderDec_check) (realOfRows ladderProbes.length ladder.size (ladder.probeRows ladderProbes))
-    o₀ 0
-  rw [DecouplingCert.realization_toDecoupling, ladder_reactiveCount] at h
-  exact h
+  have he : ladderSys =
+      (DecouplingCert.toDecoupling (m := ladder.inputs) (G := ladder.gRows) (b := ladder.bList)
+        ladderDec_check).realization
+        (realOfRows ladderProbes.length ladder.size (ladder.probeRows ladderProbes)) :=
+    (DecouplingCert.realization_toDecoupling ladderDec_check _ _).symm
+  rw [he]
+  exact ladder_reactiveCount ▸ ladder.exists_transferFunction_eq_div _ _ o₀ 0
 
 /-! ### A capacitor-only loop: the plain bound is not tight -/
 
@@ -168,8 +169,10 @@ theorem loop_reactiveCount : loop.reactiveCount = 2 := rfl
 
 /-- `rank E = 1` for the capacitor-only loop, below its two capacitors. -/
 theorem loop_rank : loop.mna.E.rank = 1 := by
-  simpa using (DecouplingCert.toDecoupling (m := loop.inputs) (G := loop.gRows) (b := loop.bList)
-    loopDec_check).card_eq_rank.symm
+  have h := (DecouplingCert.toDecoupling (m := loop.inputs) (G := loop.gRows) (b := loop.bList)
+    loopDec_check).card_eq_rank
+  rw [Fintype.card_fin] at h
+  exact h.symm
 
 /-- **The capacitor-only loop has one state.** Every transfer function of the loop, from the
 source to any probe, has degree at most `1 < 2 = #C` (at most: a probe can see the zero transfer
