@@ -19,8 +19,9 @@ value with `a % 2 ^ n`; this is the bound callers use to show a masked field fit
 `Nat.mask_split_pow` packages the low/high split `(s &&& ((1 <<< k) - 1)) + (s >>> k) * 2 ^ k = s`
 together with the low-part bound, `Nat.two_pow_pred_add_sub_one` constructs `2 ^ k - 1` from
 `1 <<< (k - 1)` when `1 ≤ k`, and `Nat.or_eq_xor_of_and_eq_zero`,
-`Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`, and
-`Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft` relate disjoint OR/XOR bit-slice reconstruction.
+`Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`,
+`Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft`, and `Nat.or_shiftLeft_eq_add_mul` relate
+disjoint OR/XOR bit-slice reconstruction.
 -/
 
 public section
@@ -60,6 +61,22 @@ theorem and_two_pow_sub_one_xor_shiftRight_shiftLeft (a c : ℕ) :
     (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a :=
   (Nat.or_eq_xor_of_and_eq_zero (Nat.and_two_pow_sub_one_and_shiftLeft a (a >>> c) c)).symm.trans
     (Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft a c)
+
+/-- Bitwise OR of a `< 2 ^ h` low part and an `h`-bit left-shifted high part equals
+`lo + 2 ^ h * hi`. -/
+theorem or_shiftLeft_eq_add_mul {lo hi h : ℕ} (hlo : lo < 2 ^ h) :
+    lo ||| (hi <<< h) = lo + 2 ^ h * hi := by
+  set x := lo + 2 ^ h * hi
+  have h1 : x &&& (2 ^ h - 1) = lo := by
+    dsimp only [x]
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mul_comm (2 ^ h) hi, Nat.add_mul_mod_self_right,
+      Nat.mod_eq_of_lt hlo]
+  have h2 : x >>> h = hi := by
+    dsimp only [x]
+    rw [Nat.shiftRight_eq_div_pow, Nat.mul_comm (2 ^ h) hi,
+      Nat.add_mul_div_right _ _ (Nat.two_pow_pos h), Nat.div_eq_of_lt hlo, Nat.zero_add]
+  rw [← h1, ← h2]
+  exact Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft x h
 
 /-- Split a natural number into its low `k` masked bits and high `s >>> k` quotient, together with
 the `2 ^ k` upper bound on the masked low part. -/

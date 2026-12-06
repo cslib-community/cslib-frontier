@@ -10,28 +10,15 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Positions
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.GetD
 
 /-!
 # Contracting an explicit tensor network by direct summation
@@ -207,78 +194,42 @@ bit word `word` unframed (`encBits`). -/
 abbrev encWeightInput : (ℕ × ExplicitTensorNetwork ℕ) × List Bool ↪ List Bool :=
   encProd (encProd encUnary encExplicitNetwork) encBits
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mod'
+
+/-- Deconstructing an explicit network into its number of edges and vertices is polynomial-time. -/
+@[local fun_prop]
+private theorem equivProd_polyTime :
+    ComputableInPolyTime (DescribedNetwork.equivProd (T := List ℕ)) encExplicitNetwork
+      (encProd encUnary encVertices) :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
 /-- The vertices of a network, read from its encoding. -/
+@[local fun_prop]
 private theorem vertices_polyTime :
     ComputableInPolyTime (fun d : ExplicitTensorNetwork ℕ => d.vertices) encExplicitNetwork
-      encVertices :=
-  (ComputableInPolyTime.snd encUnary encVertices).comp
-    (ComputableInPolyTime.of_eq (f := DescribedNetwork.equivProd) fun _ => rfl)
+      encVertices := by
+  change ComputableInPolyTime (fun d => (DescribedNetwork.equivProd d).2) _ _
+  polytime
 
 /-- The weight of the current word modulo `2 ^ P` is computable in polynomial time. -/
 theorem weightMod_polyTime :
     ComputableInPolyTime (fun q : (ℕ × ExplicitTensorNetwork ℕ) × List Bool =>
       weightMod q.1.1 q.1.2 q.2) encWeightInput encNat := by
-  -- The modulus `2 ^ P`, the vertices and the word.
-  have hP := (ComputableInPolyTime.fst encUnary encExplicitNetwork).comp
-    (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits)
-  have hmod := ComputableInPolyTime.binary_two_pow.comp hP
-  have hverts := vertices_polyTime.comp ((ComputableInPolyTime.snd encUnary encExplicitNetwork).comp
-    (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits))
-  have hinit : ComputableInPolyTime (fun q : (ℕ × ExplicitTensorNetwork ℕ) × List Bool =>
-      1 % 2 ^ q.1.1) encWeightInput encNat :=
-    (ComputableInPolyTime.snd encNat encNat).comp
-      (ComputableInPolyTime.binary_divMod.comp ((ComputableInPolyTime.const 1).prod hmod))
-  -- One step of the product: multiply by the entry at the bits on the ports, modulo `2 ^ P`.
-  let encStep := encProd (encProd encWeightInput encNat) (encProd (encList encNat) (encList encNat))
-  have hq : ComputableInPolyTime
-      (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) => p.1.1)
-      encStep encWeightInput :=
-    (ComputableInPolyTime.fst encWeightInput encNat).comp
-      (ComputableInPolyTime.fst (encProd encWeightInput encNat) _)
-  have hacc : ComputableInPolyTime
-      (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) => p.1.2)
-      encStep encNat :=
-    (ComputableInPolyTime.snd encWeightInput encNat).comp
-      (ComputableInPolyTime.fst (encProd encWeightInput encNat) _)
-  have hv := ComputableInPolyTime.snd (encProd encWeightInput encNat)
-    (encProd (encList encNat) (encList encNat))
-  have hports := (ComputableInPolyTime.fst (encList encNat) (encList encNat)).comp hv
-  have htable := (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hv
-  have hbit : ComputableInPolyTime
-      (fun z : ((((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ)) × ℕ =>
-        z.1.1.1.2.getD z.2 false) (encProd encStep encNat) encBool :=
-    ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
-      ((ComputableInPolyTime.snd (encProd encUnary encExplicitNetwork) encBits).comp
-        (hq.comp (ComputableInPolyTime.fst encStep encNat)))
-      (ComputableInPolyTime.snd encStep encNat)
-  have hbits := ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput (f := fun p i => p.1.1.2.getD i false) hports hbit)
-  have hindex := ComputableInPolyTime.bitsBinaryValue.comp
-    (ComputableInPolyTime.bitsReverse.comp hbits)
-  have hentry := ComputableInPolyTime.listGetD_binary (encA := encNat) (encL := encList encNat) 0
-    htable hindex
-  have hstepMod := ComputableInPolyTime.binary_two_pow.comp
-    ((ComputableInPolyTime.fst encUnary encExplicitNetwork).comp
-    ((ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encBits).comp hq))
-  have hstep : ComputableInPolyTime
-      (fun p : (((ℕ × ExplicitTensorNetwork ℕ) × List Bool) × ℕ) × (List ℕ × List ℕ) =>
-        p.1.2 * entry p.2.2 (p.2.1.map fun i => p.1.1.2.getD i false) % 2 ^ p.1.1.1.1)
-      encStep encNat := by
-    have h := (ComputableInPolyTime.snd encNat encNat).comp
-      (ComputableInPolyTime.binary_divMod.comp
-        ((ComputableInPolyTime.binary_mul' hacc hentry).prod hstepMod))
-    refine ComputableInPolyTime.of_enc_eq h fun p => ?_
-    simp only [Function.comp_def, entry, lsbValue_eq_binaryValue_reverse]
-  have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
+  unfold weightMod
+  refine ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encProd (encList encNat) (encList encNat)) (encL := encVertices)
-    (step := fun q acc v => acc * entry v.2 (v.1.map fun i => q.2.getD i false) % 2 ^ q.1.1)
-    hinit ⟨hverts, hstep, inferInstance, inferInstance⟩
-    (growth := fun q => q.1.1)
-    ⟨PolyBounded.of_forall_le 1 1 fun q => by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, pow_one, one_mul]; omega,
-      fun q acc v _ => (length_encNat_le_of_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))).trans
+    (by polytime) ⟨by polytime, ?_, inferInstance, inferInstance⟩
+    (growth := fun q : (ℕ × ExplicitTensorNetwork ℕ) × List Bool => q.1.1)
+    ⟨by growth_poly, fun _ _ _ _ =>
+      (length_encNat_le_of_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))).trans
         (Nat.le_add_left _ _)⟩
-  exact hfold
+  have hentry : ComputableInPolyTime (fun p => entry p.2.2 (readPositions p.2.1 p.1.1.2))
+      (encProd (encProd encWeightInput encNat) (encProd (encList encNat) (encList encNat)))
+      encNat := by
+    simp only [entry, lsbValue_eq_binaryValue_reverse]
+    exact ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime)
+  dsimp only [readPositions] at hentry
+  polytime
 
 /-- The encoding of the live state `((P, d), acc)` of direct summation: the precision `P` in unary
 (framed) paired with the network `d` (`encExplicitNetwork`), that pair framed, followed by the
@@ -290,18 +241,14 @@ abbrev encSumState : (ℕ × ExplicitTensorNetwork ℕ) × ℕ ↪ List Bool :=
 `BooleanFold` callback input: the width and the current word, and the live state. -/
 theorem sumStep_polyTime :
     ComputableInPolyTime sumStep (encProd (encProd encUnary encBits) encSumState) encSumState := by
-  have hstate := ComputableInPolyTime.snd (encProd encUnary encBits) encSumState
-  have hpd := (ComputableInPolyTime.fst (encProd encUnary encExplicitNetwork) encNat).comp hstate
-  have hacc := (ComputableInPolyTime.snd (encProd encUnary encExplicitNetwork) encNat).comp hstate
-  have hword := (ComputableInPolyTime.snd encUnary encBits).comp
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encSumState)
-  have hweight := weightMod_polyTime.comp (hpd.prod hword)
-  have hmod := ComputableInPolyTime.binary_two_pow.comp
-    ((ComputableInPolyTime.fst encUnary encExplicitNetwork).comp hpd)
-  have hsum := (ComputableInPolyTime.snd encNat encNat).comp
-    (ComputableInPolyTime.binary_divMod.comp
-      ((ComputableInPolyTime.binary_add.comp (hacc.prod hweight)).prod hmod))
-  exact hpd.prod hsum
+  have hweight := weightMod_polyTime.comp
+    (encIn := encProd (encProd encUnary encBits) encSumState)
+    (g := fun p => (p.2.1, p.1.2)) (by polytime)
+  dsimp only [Function.comp_def] at hweight
+  change ComputableInPolyTime
+    (fun p : (ℕ × List Bool) × ((ℕ × ExplicitTensorNetwork ℕ) × ℕ) =>
+      (p.2.1, (p.2.2 + weightMod p.2.1.1 p.2.1.2 p.1.2) % 2 ^ p.2.1.1)) _ _
+  polytime
 
 /-! ### The streaming loop -/
 
@@ -320,11 +267,10 @@ theorem runPrefix_sumStep (P : ℕ) (d : ExplicitTensorNetwork ℕ) (j : ℕ) :
 /-- The width of the loop: the number of edges, in unary. -/
 theorem numEdges_polyTime :
     ComputableInPolyTime (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ => x.2.2.numEdges)
-      encContractionInput encUnary :=
-  (ComputableInPolyTime.fst encUnary encVertices).comp
-    ((ComputableInPolyTime.of_eq (f := DescribedNetwork.equivProd) fun _ => rfl).comp
-      ((ComputableInPolyTime.snd encNat encExplicitNetwork).comp
-        (ComputableInPolyTime.snd encUnary (encProd encNat encExplicitNetwork))))
+      encContractionInput encUnary := by
+  change ComputableInPolyTime
+    (fun x : ℕ × ℕ × ExplicitTensorNetwork ℕ => (DescribedNetwork.equivProd x.2.2).1) _ _
+  polytime [encContractionInput]
 
 /-- The initial live state: the precision, the network and a zero accumulator. -/
 theorem initial_polyTime :
@@ -445,20 +391,16 @@ private theorem sum_lt_two_pow_length (t : List ℕ) : t.sum < 2 ^ (encList encN
   | nil => simp
   | cons e t ih =>
     have he : e < 2 ^ (encNat e).length := by
-      change e < 2 ^ e.bits.length
-      rw [Nat.size_eq_bits_len]
-      exact Nat.lt_size_self e
-    have h1 : 2 ^ (encNat e).length ≤ 2 ^ (2 * (encNat e).length + (encList encNat t).length) :=
-      Nat.pow_le_pow_right two_pos (by omega)
-    have h2 : 2 ^ (encList encNat t).length ≤
-        2 ^ (2 * (encNat e).length + (encList encNat t).length) :=
-      Nat.pow_le_pow_right two_pos (by omega)
-    have hlen : (encList encNat (e :: t)).length =
-        2 * (encNat e).length + (encList encNat t).length + 1 := by
-      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList]
-      omega
-    rw [List.sum_cons, hlen, pow_succ]
-    omega
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.lt_size_self e
+    have h1 : e < 2 ^ ((encNat e).length + (encList encNat t).length) :=
+      he.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _))
+    have h2 : t.sum < 2 ^ ((encNat e).length + (encList encNat t).length) :=
+      ih.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))
+    calc (e :: t).sum
+        < 2 ^ ((encNat e).length + (encList encNat t).length + 1) := by
+          rw [List.sum_cons, pow_succ]
+          omega
+      _ ≤ 2 ^ (encList encNat (e :: t)).length := Nat.pow_le_pow_right two_pos (by enc_len)
 
 private theorem entry_le_sum (t : List ℕ) (bs : List Bool) : entry t bs ≤ t.sum := by
   unfold entry
@@ -476,36 +418,27 @@ private theorem prod_le_two_pow_length (vs : List (List ℕ × List ℕ)) (f : L
   | cons v vs ih =>
     have hv : f v ≤ 2 ^ (encList encNat v.2).length :=
       (hf v List.mem_cons_self).trans (sum_lt_two_pow_length v.2).le
-    have hvs := ih fun w hw => hf w (List.mem_cons_of_mem _ hw)
-    have hlen : (encVertices (v :: vs)).length =
-        2 * (2 * (encList encNat v.1).length + 1 + (encList encNat v.2).length) + 1 +
-          (encVertices vs).length := by
-      rw [length_encList, List.map_cons, List.sum_cons, ← length_encList, length_encProd]
-    rw [List.map_cons, List.prod_cons, hlen]
-    calc f v * (vs.map f).prod
-        ≤ 2 ^ (encList encNat v.2).length * 2 ^ (encVertices vs).length := Nat.mul_le_mul hv hvs
+    calc ((v :: vs).map f).prod
+        ≤ 2 ^ (encList encNat v.2).length * 2 ^ (encVertices vs).length :=
+          Nat.mul_le_mul hv (ih fun w hw => hf w (List.mem_cons_of_mem _ hw))
       _ = 2 ^ ((encList encNat v.2).length + (encVertices vs).length) := (pow_add _ _ _).symm
-      _ ≤ _ := Nat.pow_le_pow_right two_pos (by omega)
+      _ ≤ 2 ^ (encVertices (v :: vs)).length :=
+          Nat.pow_le_pow_right two_pos (by enc_len [encVertices])
 
 /-- **The contraction is below `2 ^ |d|`**, for `|d|` the encoded length of the network: each
 table entry is at most the sum of its table, and there are `2 ^ m` assignments. -/
 theorem contraction_lt_two_pow_length (d : ExplicitTensorNetwork ℕ) :
     d.contraction < 2 ^ (encExplicitNetwork d).length := by
-  have hw (x : Fin d.numEdges → Bool) :
-      (d.vertices.map fun v => entry v.2 (d.portBits x v.1)).prod ≤
-        2 ^ (encVertices d.vertices).length :=
-    prod_le_two_pow_length _ _ fun v _ => entry_le_sum _ _
-  have hlen : (encExplicitNetwork d).length =
-      2 * d.numEdges + 1 + (encVertices d.vertices).length := by
-    change (encProd encUnary encVertices (d.numEdges, d.vertices)).length = _
-    rw [length_encProd, encUnary_apply, List.length_replicate]
   calc d.contraction
       ≤ ∑ _x : Fin d.numEdges → Bool, 2 ^ (encVertices d.vertices).length :=
-        Finset.sum_le_sum fun x _ => hw x
+        Finset.sum_le_sum fun x _ => prod_le_two_pow_length _ _ fun v _ => entry_le_sum _ _
     _ = 2 ^ (d.numEdges + (encVertices d.vertices).length) := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
           Fintype.card_fin, smul_eq_mul, pow_add]
-    _ < 2 ^ (encExplicitNetwork d).length := Nat.pow_lt_pow_right one_lt_two (by omega)
+    _ < 2 ^ (encExplicitNetwork d).length :=
+        Nat.pow_lt_pow_right one_lt_two
+          (by enc_len [encExplicitNetwork, encOfEquiv_apply, DescribedNetwork.equivProd,
+            Equiv.coe_fn_mk, encVertices])
 
 /-- Capping the precision at the encoded length of the network does not change the residue. -/
 theorem contraction_mod_two_pow_min (P : ℕ) (d : ExplicitTensorNetwork ℕ) :
@@ -524,13 +457,7 @@ def capPrecision (x : ℕ × ℕ × ExplicitTensorNetwork ℕ) : ℕ × ℕ × E
 precision in unary. -/
 theorem capPrecision_polyTime :
     ComputableInPolyTime capPrecision encBinaryInput encContractionInput := by
-  have hrd := ComputableInPolyTime.snd encNat (encProd encNat encExplicitNetwork)
-  have hd := (ComputableInPolyTime.snd encNat encExplicitNetwork).comp hrd
-  have hbits : ComputableInPolyTime (fun d : ExplicitTensorNetwork ℕ => encExplicitNetwork d)
-      encExplicitNetwork encBits := ComputableInPolyTime.of_eq fun _ => rfl
-  have hlen := ComputableInPolyTime.length_bits_comp (hbits.comp hd)
-  exact (ComputableInPolyTime.binary_min_unary' hlen
-    (ComputableInPolyTime.fst encNat (encProd encNat encExplicitNetwork))).prod hrd
+  polytime [capPrecision, inputNetwork, encContractionInput]
 
 /-- **Direct summation with the precision in binary**: cap the precision, then sum directly. The
 input `(P, r, d)` is encoded as `P` in binary, then `r` in binary and the network, and the output is

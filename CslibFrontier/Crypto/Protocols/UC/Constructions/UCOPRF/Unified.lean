@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.IdealModel
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -40,12 +40,17 @@ static corruption sets `C : Finset (Fin 2)` and couples the function-table ideal
 The unified flagged kernel (`unifiedStep`) and ideal coupling (`eval_idealFn_eq_unified`) are
 original proof-engineering constructions in the local typed pull model (adapted to the
 [BonehShoup2023] Theorem 4.7 game-hopping framework, not results lifted verbatim from a paper).
-The real-side coupling and downstream advantage / Gap-CDH / one-more Gap-DH reductions are split
-into follow-up modules tracked in `#8377`, `#5293`, and `#6043`.
+The real-side coupling (`eval_realFn_eq_unified`), exact corrupted-server equality (`0 ∈ C`,
+`eval_exec_oprf_of_serverCorrupt`), and universal until-bad advantage bound
+(`advantage_oprf_le_bad`) are proved in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`, while downstream
+honest-server Gap-CDH / one-more Gap-DH reductions (`C = ∅`, `C = {1}`) and strict
+machine PPT remain tracked in `#8377`, `#5293`, and `#6043`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.OPRF.UnifiedState`,
+  `Cslib.Crypto.Protocols.UC.OPRF.preH1`,
   `Cslib.Crypto.Protocols.UC.OPRF.unifiedROStep`,
   `Cslib.Crypto.Protocols.UC.OPRF.unifiedStep`,
   `Cslib.Crypto.Protocols.UC.OPRF.unifiedUnflagged`.
@@ -95,6 +100,18 @@ structure UnifiedState (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) : Type 
   h2 : List Bool × List Bool → Option ℕ := fun _ => none
   /-- Lazy `foprf` random-function table `(keyTag?, x) ↦ digest`. -/
   table : Option (List Bool) × List Bool → Option ℕ := fun _ => none
+
+/-- Componentwise extensionality for `UnifiedState F d`. -/
+theorem UnifiedState.ext {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
+    {s₁ s₂ : UnifiedState F d} (h₁ : s₁.allowed = s₂.allowed) (h₂ : s₁.used = s₂.used)
+    (h₃ : s₁.serverUsed = s₂.serverUsed) (h₄ : s₁.pending = s₂.pending)
+    (h₅ : s₁.resp = s₂.resp) (h₆ : s₁.ready = s₂.ready) (h₇ : s₁.h1 = s₂.h1)
+    (h₈ : s₁.h1Other = s₂.h1Other) (h₉ : s₁.h2 = s₂.h2) (h₁₀ : s₁.table = s₂.table) :
+    s₁ = s₂ := by
+  cases s₁
+  cases s₂
+  subst h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀
+  rfl
 
 open Classical in
 /-- Unified random-oracle transition kernel returning `(reply, (nextState, stepBad))`.
@@ -326,7 +343,8 @@ private theorem IdealUInv.simBlinded_eq_none {F : DecodablePrimeOrderGroupFamily
     have := (hinv.simBlinded_prop sb hb).1
     simp [hp] at this
 
-private noncomputable abbrev preH1 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+/-- Pre-resolve a finite list of `H₁(d, ·)` trapdoor unit queries from `Uniform (ZMod q)ˣ`. -/
+noncomputable abbrev preH1 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     List (List Bool) → (List Bool → Option (ZMod (F.order d))ˣ) →
       PMF (List Bool → Option (ZMod (F.order d))ˣ) :=
   RandomOracle.answerList fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ
@@ -1098,42 +1116,24 @@ theorem eval_idealFn_eq_unified (F : DecodablePrimeOrderGroupFamily) (outBits : 
     (ProbOracleComp.runWith (idealFnHandler F outBits κ C d k) P {}).map Prod.fst =
       (ProbOracleComp.runWith (OracleComp.withBadFlag (unifiedStep F outBits κ C d k false))
         P ({}, false)).map Prod.fst := by
-  have hdrop : (ProbOracleComp.runWith (idealGhostHandler F outBits κ C d k) P {}).map Prod.fst =
-      (ProbOracleComp.runWith (idealFnHandler F outBits κ C d k) P {}).map Prod.fst := by
-    have hst := congrArg (PMF.map Prod.fst)
-      (ProbOracleComp.runWith_map_state (idealGhostHandler F outBits κ C d k)
-        (idealFnHandler F outBits κ C d k) (fun g : IdealGhost F d => g.st)
-        (fun q g => by
-          simp only [idealGhostHandler, PMF.map_comp]
-          exact (congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)).trans (PMF.map_id _))
-        P {})
-    simpa only [PMF.map_comp, Function.comp_def] using hst
-  have hker := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_simulation_of_invariant
-      (idealGhostHandler F outBits κ C d k) (unifiedUnflagged F outBits κ C d k false)
-      (idealUKernel F C d) (fun g : IdealGhost F d => IdealUInv F C d g.st)
-      (fun q g hg r g' hy => idealU_keep F outBits κ C d k q g hg (r, g') hy)
-      (fun q g hg => (idealU_step F outBits κ C d k q g hg).symm)
-      P {} ⟨fun _ => rfl, fun _ => ⟨fun _ => rfl, fun _ h => nomatch h⟩, fun _ h => nomatch h⟩)
-  have hconst : ∀ y : α × IdealGhost F d,
-      ((idealUKernel F C d y.2).map fun s₁ => (y.1, s₁)).map Prod.fst = PMF.pure y.1 := fun y => by
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    dsimp only [Function.comp_def]
-    exact PMF.bind_const _ _
-  simp only [PMF.map_bind, hconst] at hker
-  have hinit : idealUKernel F C d {} = PMF.pure {} := by
-    simp only [idealUKernel, pendingDist, preH1, RandomOracle.answerList, PMF.pure_bind,
-      PMF.pure_map, ite_self]
-  have hker' : (ProbOracleComp.runWith (idealGhostHandler F outBits κ C d k) P {}).map Prod.fst =
-      (ProbOracleComp.runWith (unifiedUnflagged F outBits κ C d k false) P {}).map Prod.fst := by
-    change ((ProbOracleComp.runWith (idealGhostHandler F outBits κ C d k) P {}).bind
-      fun a => PMF.pure a.1) = _
-    rw [hker, hinit, PMF.pure_bind]
+  have hmain := ProbOracleComp.runWith_map_fst_eq_of_ghost_kernel
+    (idealFnHandler F outBits κ C d k) (idealGhostHandler F outBits κ C d k)
+    (unifiedUnflagged F outBits κ C d k false) (fun g : IdealGhost F d => g.st)
+    (idealUKernel F C d) (fun g : IdealGhost F d => IdealUInv F C d g.st) {} {} {} rfl
+    ⟨fun _ => rfl, fun _ => ⟨fun _ => rfl, fun _ h => nomatch h⟩, fun _ h => nomatch h⟩
+    (fun q g => by
+      simp only [idealGhostHandler, PMF.map_comp]
+      exact (congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)).trans (PMF.map_id _))
+    (fun q g hg r g' hy => idealU_keep F outBits κ C d k q g hg (r, g') hy)
+    (fun q g hg => idealU_step F outBits κ C d k q g hg)
+    (by simp only [idealUKernel, pendingDist, preH1, RandomOracle.answerList, PMF.pure_bind,
+      PMF.pure_map, ite_self])
+    P
   have hflag := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_withBadFlag_map_fst
     (unifiedStep F outBits κ C d k false) (unifiedUnflagged F outBits κ C d k false)
     (fun _ _ => rfl) P {} false)
   rw [PMF.map_comp] at hflag
-  rw [← hdrop, hker', ← hflag]
+  rw [hmain, ← hflag]
   rfl
 
 end Cslib.Crypto.Protocols.UC.OPRF
