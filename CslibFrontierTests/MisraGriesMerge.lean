@@ -23,34 +23,31 @@ open Cslib.Streaming Cslib.Streaming.MisraGries
 
 -- Weights 3, 2, and 1 require two cancellation rounds to fit in a single counter.
 example : compress 1 ({0, 0, 0, 1, 1, 2} : Multiset ℕ) = {0} := by
-  decide
+  decide +kernel
 
 example : compress 0 ({0, 0, 1} : Multiset ℕ) = 0 := by
-  decide
+  decide +kernel
 
 example : compress 2 (0 : Multiset ℕ) = 0 := by
-  decide
+  decide +kernel
 
 -- Below the capacity, repeated weights are retained exactly.
 example : compress 2 ({0, 0, 0, 1, 1} : Multiset ℕ) = {0, 0, 0, 1, 1} := by
-  decide
+  decide +kernel
 
 -- Merge outputs need not be associative: the theorem preserves the error guarantee.
 example :
     merge 1 (merge 1 ({0} : Multiset ℕ) {1}) {2} ≠
       merge 1 {0} (merge 1 {1} {2}) := by
-  decide
+  decide +kernel
 
 /-- Nine weighted items distributed across three batches; item zero occurs five times. -/
 private def weightedBatches : FreeMagma (Multiset ℕ) :=
   .mul (.mul (.of {0, 0, 1}) (.of {0, 0, 2})) (.of {3, 3, 0})
 
--- The heavy-hitter theorem applies after compression at the leaves and both internal merges.
-example : 0 ∈ mergeTree 1 weightedBatches :=
-  mem_mergeTree_of_card_lt_mul_count (by decide)
-
+-- Compression at the leaves and both internal merges retains the majority item.
 example : mergeTree 1 weightedBatches = {0} := by
-  decide
+  decide +kernel
 
 -- Existing sequential summaries can be merged directly, with a smaller output budget.
 example (s₁ s₂ : List ℕ) :

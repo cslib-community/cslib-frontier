@@ -24,10 +24,11 @@ error budget by at most one. At a merge, the two input error budgets and the com
 budget add. Consequently the same certificate holds after an arbitrary binary merge tree:
 the error guarantee has no dependence on the tree depth.
 
-This formalizes the mergeable-summary error argument of
+This formalizes the error and counter-cap argument for the `MergeableMinError` branch of
 [Agarwal, Cormode, Huang, Phillips, Wei, and Yi, *Mergeable Summaries*,
-Lemma 2.1 and Theorem 2.2][AgarwalCormodeHuangPhillipsWeiYi2013]. The implementation here is
-repeated integer cancellation; this file makes no machine-time claim for compression.
+Theorem 2.2][AgarwalCormodeHuangPhillipsWeiYi2013], using the invariant of Lemma 2.1.
+The implementation here is repeated integer cancellation; this file makes no machine-time
+or native-storage claim for compression.
 
 ## Main definitions
 
@@ -71,7 +72,7 @@ private theorem card_sub_dedup_lt (c : Multiset α) (hc : 0 < c.toFinset.card) :
 The multiset multiplicities are integer weights. Each recursive call removes a nonempty layer,
 so the total counter mass strictly decreases. -/
 @[expose] def compress (k : ℕ) (c : Multiset α) : Multiset α :=
-  if h : c.toFinset.card ≤ k then c else compress k (c - c.dedup)
+  if c.toFinset.card ≤ k then c else compress k (c - c.dedup)
 termination_by c.card
 decreasing_by
   exact card_sub_dedup_lt c (by omega)
@@ -110,7 +111,7 @@ theorem IsSummary.merge {k k₁ k₂ : ℕ} {c₁ c₂ S₁ S₂ : Multiset α}
     IsSummary k (merge k c₁ c₂) (S₁ + S₂) := by
   obtain ⟨D₁, hD₁, hcount₁⟩ := h₁.decrements
   obtain ⟨D₂, hD₂, hcount₂⟩ := h₂.decrements
-  have hc : IsSummary k (merge k c₁ c₂) (c₁ + c₂) :=
+  have hc : IsSummary k (Cslib.Streaming.MisraGries.merge k c₁ c₂) (c₁ + c₂) :=
     isSummary_compress k (c₁ + c₂)
   obtain ⟨D, hD, hcount⟩ := hc.decrements
   refine ⟨hc.le.trans (add_le_add h₁.le h₂.le), hc.card_toFinset_le,

@@ -118,9 +118,6 @@ structure IsSummary (k : ℕ) (c S : Multiset α) : Prop where
 theorem IsSummary.refl {c : Multiset α} (hc : c.toFinset.card ≤ k) : IsSummary k c c :=
   ⟨le_rfl, hc, ⟨0, by simp, fun x => by simp⟩⟩
 
-private theorem inv_zero : IsSummary k (0 : Multiset α) 0 :=
-  IsSummary.refl (by simp)
-
 private theorem inv_step {c S : Multiset α} (h : IsSummary k c S) (a : α) :
     IsSummary k (step k c a) (a ::ₘ S) := by
   obtain ⟨hle, hcard, D, hD, hcount⟩ := h
@@ -166,7 +163,7 @@ private theorem inv_step {c S : Multiset α} (h : IsSummary k c S) (a : α) :
 /-- The sequential Misra–Gries algorithm produces a certified summary. -/
 theorem isSummary_state (s : List α) : IsSummary k ((misraGries k).state s) (s : Multiset α) := by
   induction s using List.reverseRecOn with
-  | nil => exact inv_zero
+  | nil => exact IsSummary.refl (by simp)
   | append_singleton s a ih =>
     rw [Algorithm.state_append, Algorithm.stateFrom_cons, Algorithm.stateFrom_nil,
       ← Multiset.coe_add, Multiset.coe_singleton, add_comm, Multiset.singleton_add]
