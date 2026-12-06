@@ -82,7 +82,9 @@ MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec
 DECL = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
 )
-EXAMPLE_DECL = re.compile(r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(example)\b", re.M)
+EXAMPLE_DECL = re.compile(
+    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))", re.M
+)
 EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS

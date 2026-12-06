@@ -148,11 +148,10 @@ jobs:
       - name: "Projection chain report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_projection_chains.py --report
-      # Orphaned `private` declarations (under `CslibFrontier/`, `CslibFrontierTests/`, and
-      # `CslibFrontierKiCadTests/`) and unused single-tactic imports (`import Mathlib.Tactic.*`)
-      # newly introduced or orphaned by a pull request's edits. Pre-existing dead code in touched
-      # files is noted without failing; merge groups and pushes skip the step so already-approved
-      # queued PRs are not ejected. Sources only: no Lean.
+      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
+      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
+      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
+      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
       - name: "Dead code (changed files)"
         if: github.event_name == 'pull_request'
         env:

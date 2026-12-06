@@ -388,6 +388,21 @@ class HubImpactTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("No modified library modules exceed", buf.getvalue())
 
+    def test_unterminated_comment_or_string_exits_zero(self):
+        base = self.seed_heavy_leaf_graph()
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Broken.lean",
+            "module\n/- unterminated comment\n",
+        )
+        with redirect_stdout(io.StringIO()) as buf:
+            rc = hub.main([
+                "--root", str(self.root),
+                "--base", base,
+                "--heavy-leaf-deps", "4",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("No modified library modules exceed", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

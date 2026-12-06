@@ -222,9 +222,9 @@ def check_doc_names(root: Path, modules: list[str], load_ileans) -> list[str]:
 
 # --- New test files -----------------------------------------------------------------------------
 
-LOCAL_ONLY_MARKER = re.compile(r"local-only\s+\([^)]+\)")
+LOCAL_ONLY_MARKER = re.compile(r"local-only\s+\([^)]*\S[^)]*\)")
 MODULE_EXEMPT_MARKER = re.compile(r"^--\s*module:\s*exempt\s+\((?P<reason>[^)]+)\)\s*$")
-MODULE_HEADER_FALLBACK = re.compile(r"^[ \t]*module\b", re.M)
+MODULE_HEADER_FALLBACK = re.compile(r"\A\s*module(?![\w'!?])")
 
 
 def has_module_header(text: str) -> bool:

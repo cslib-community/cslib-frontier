@@ -330,8 +330,8 @@ class ChangedFileTests(unittest.TestCase):
                       "`-- upstream: local-only (<reason>)` marker", err)
         (self.root / "CslibFrontierTests/NoMarker.lean").unlink()
 
-        # Invalid `-- upstream:` markers (`candidate`, bare `local-only`, empty reason).
-        for bad in ("candidate", "local-only", "local-only ()"):
+        # Invalid `-- upstream:` markers (`candidate`, bare `local-only`, empty/whitespace reason).
+        for bad in ("candidate", "local-only", "local-only ()", "local-only (   )"):
             with self.subTest(bad=bad):
                 self.write("CslibFrontierTests/BadMarker.lean",
                            f"module\n-- upstream: {bad}\n\nexample : True := trivial\n")
@@ -349,9 +349,13 @@ class ChangedFileTests(unittest.TestCase):
                    "module\n-- upstream: local-only (kicad tests)\n\nexample : True := trivial\n")
         self.assertEqual(self.run_main("--source-only"), (0, ""))
 
-        # Ambiguous header falls back cleanly to regex check for `module`.
+        # Ambiguous header falls back cleanly to anchored check at the start of masked syntax.
         self.assertTrue(c.has_module_header("\tmodule\nimport CslibFrontier.Demo\n"))
         self.assertFalse(c.has_module_header("\timport CslibFrontier.Demo\n"))
+        self.assertFalse(c.has_module_header(
+            "\timport CslibFrontier.Demo\n\nstructure S where\n  module : Nat\n"
+        ))
+        self.assertFalse(c.has_module_header("\timport CslibFrontier.Demo\n\nmodule\n"))
 
     def test_modified_preexisting_test_is_not_flagged_for_module_or_upstream(self) -> None:
         self.write("CslibFrontierTests/Old.lean", "example : 1 + 1 = 2 := rfl\n")

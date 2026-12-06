@@ -674,6 +674,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_locator_ratchet and (args.update_baseline or args.json or args.summary_json):
         parser.error("--check-locator-ratchet does not combine with "
                      "--update-baseline, --json or --summary-json")
+    if args.root is not None and not args.check_locator_ratchet:
+        parser.error("--root requires --check-locator-ratchet")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
     root = args.root if args.root is not None else ROOT

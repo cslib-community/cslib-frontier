@@ -252,7 +252,10 @@ def _topic_key(mod: str) -> tuple[str, ...]:
 
 def _is_import_only_file(text: str) -> bool:
     """Return True if the non-comment/non-string body has only `module`/`prelude`/`import`."""
-    syntax = masks(text)[1]
+    try:
+        syntax = masks(text)[1]
+    except ValueError:
+        return False
     pos = _IMPORT_HEADER_RE.match(syntax).end()
     while match := _IMPORT_LINE_RE.match(syntax, pos):
         pos = match.end()
@@ -313,13 +316,19 @@ def _analyze_modified(
     return hits
 
 
-def analyze(root: Path, base: str, threshold: int = DEFAULT_THRESHOLD
-            ) -> tuple[list[tuple[str, int, int]], int]:
+def analyze(
+    root: Path,
+    base: str,
+    threshold: int = DEFAULT_THRESHOLD,
+    *,
+    _modified: list[str] | None = None,
+    _graph: tuple[ReverseGraph, int] | None = None,
+) -> tuple[list[tuple[str, int, int]], int]:
     """Return `([(rel_path, direct, transitive), ...], total_modules)` meeting `threshold`."""
-    modified = modified_library_modules(root, base)
+    modified = modified_library_modules(root, base) if _modified is None else _modified
     if not modified:
         return [], 0
-    graph, total = build_reverse_graph(root)
+    graph, total = build_reverse_graph(root) if _graph is None else _graph
     return _analyze_modified(graph, modified, threshold), total
 
 
@@ -330,12 +339,13 @@ def heavy_leaf_public_imports(
     min_deps: int = DEFAULT_HEAVY_LEAF_DEPS,
     max_importers: int = HEAVY_LEAF_MAX_IMPORTERS,
     _lib_graphs: tuple[dict[str, set[str]], dict[str, set[str]]] | None = None,
+    _changed: tuple[str, list[tuple[str, str]]] | None = None,
 ) -> list[tuple[str, str, int, int, int]]:
     """Return advisory `(rel, dep, rev_lib, total_fwd, delta)` for added cross-topic heavy-leaf
     `public import`s."""
     if min_deps <= 0:
         return []
-    cmp_base, changed = changed_library_modules(root, base)
+    cmp_base, changed = changed_library_modules(root, base) if _changed is None else _changed
     if not changed:
         return []
     if _lib_graphs is None:
@@ -499,15 +509,21 @@ def main(argv: list[str] | None = None) -> int:
                         help="emit GitHub Actions notice annotations and step summary")
     args = parser.parse_args(argv)
     try:
-        modified = modified_library_modules(args.root, args.base)
-        _, changed = (
-            changed_library_modules(args.root, args.base)
-            if args.heavy_leaf_deps > 0
-            else ("", [])
-        )
+        if args.heavy_leaf_deps > 0:
+            cmp_base, changed = changed_library_modules(args.root, args.base)
+            modified = [rel for status, rel in changed if status == "M"]
+        else:
+            cmp_base, changed = "", []
+            modified = modified_library_modules(args.root, args.base)
         if modified or changed:
             graph, total, pub_imports, lib_any_importers = _scan_import_graphs(args.root)
-            hits = _analyze_modified(graph, modified, args.threshold)
+            hits, total = analyze(
+                args.root,
+                args.base,
+                threshold=args.threshold,
+                _modified=modified,
+                _graph=(graph, total),
+            )
             heavy_hits = (
                 heavy_leaf_public_imports(
                     args.root,
@@ -515,6 +531,7 @@ def main(argv: list[str] | None = None) -> int:
                     min_deps=args.heavy_leaf_deps,
                     max_importers=args.heavy_leaf_max_importers,
                     _lib_graphs=(pub_imports, lib_any_importers),
+                    _changed=(cmp_base, changed),
                 )
                 if args.heavy_leaf_deps > 0
                 else []

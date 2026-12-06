@@ -56,16 +56,16 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `source-checks` (and local `scripts/check.sh` / `--quick`) runs
 `scripts/check_dead_code.py --base REF` to catch newly introduced or refactor-orphaned unattributed
-`private` declarations under `CslibFrontier/`, `CslibFrontierTests/` and
-`CslibFrontierKiCadTests/` (exempting `import all` targets and `## Main ...`
+`private` declarations under `CslibFrontier/` (exempting `import all` targets and `## Main ...`
 module-docstring entries) and unused plain private imports of tracked single-tactic
 `Mathlib.Tactic.*` and leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`,
 excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shake: keep` and
 `-- shake: keep-all`; pre-existing findings in modified files are noted without blocking;
-`--report` and `--list PREFIX` audit the tree), and runs
+`--report` and `--list PREFIX` audit the tree). On `pull_request` runs, `source-checks` (and local
+`scripts/check.sh`) also runs
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
-`manual/programs-crypto-and-probability/assumptions.md` on PRs. Also on `pull_request` runs,
+`manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts

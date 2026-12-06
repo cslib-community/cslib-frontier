@@ -10,8 +10,7 @@ Mechanical dead-code checks that read only Lean sources (no Lean installation or
 Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly advisory
 (`--pure-imports`, always exiting 0, run in CI's non-blocking `pr-notices` job):
 
-1. Orphaned `private` declarations (under `CslibFrontier/`, `CslibFrontierTests/`,
-   `CslibFrontierKiCadTests/`).
+1. Orphaned `private` declarations (under `CslibFrontier/`).
    Flags top-level `private theorem`, `private lemma`, `private def` and `private abbrev`
    declarations that have zero references outside their own command span within the file.
    Exemptions that avoid false positives:
@@ -77,10 +76,10 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
      library module can occasionally require adding a direct `import` to a non-`module` client.
    - Under `CslibFrontier/`, `--pure-imports` also reports proof-only or unused `public import
      CslibFrontier.<M>` lines (`public_pure_import`) in library `module` files (not imported via
-     `import all`) when `<M>` is a pure-lemma module whose exported lemmas are referenced only
-     inside top-level `theorem`/`lemma`/`example` proof bodies (or nowhere in the file, without
-     dynamic probing) and whose `public import`s and opened namespaces are already covered by the
-     file's other `public` non-meta imports. Demote proof-only ones to plain `import`, remove
+     `import all`) when `<M>` is a pure-lemma module (not dynamically probed or in an
+     environment-searching file) whose exported lemmas are referenced only inside top-level
+     `theorem`/`lemma`/`example` proof bodies (or nowhere in the file) and whose `public import`s
+     and opened namespaces are already covered by the file's other `public` non-meta imports. Demote proof-only ones to plain `import`, remove
      unused ones, or add `-- shake: keep` if downstream clients intentionally rely on re-export.
 
 In the default `--base REF` mode (default `origin/main`), checks 1 and 2 compare the working tree
@@ -624,7 +623,7 @@ def orphaned_private_decls(
     code: str | None = None,
     syntax: str | None = None,
 ) -> list[Finding]:
-    """Return orphaned `private theorem|lemma|def|abbrev` declarations in a Lean source file."""
+    """Return orphaned `private theorem|lemma|def|abbrev` declarations in a library source file."""
     if "private" not in text:
         return []
     if code is None or syntax is None:
@@ -1811,11 +1810,13 @@ def public_pure_lemma_imports(
     body_code = "".join(code_chars)
     body_syntax = "".join(syn_chars)
 
+    if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
+        return []
+
     non_proof_code = _mask_proof_bodies(body_code, syntax, body_off)
     if non_proof_code is None:
         return []
 
-    has_env_search = _ENV_SEARCH_TACTIC_RE.search(body_syntax) is not None
     probe_hits: dict[re.Pattern[str], bool] = {}
 
     def _uses_tactic(pat: re.Pattern[str]) -> bool:
@@ -1826,8 +1827,6 @@ def public_pure_lemma_imports(
         return hit
 
     def _is_dynamically_probed(mod: str, info: PureLemmaInfo) -> bool:
-        if has_env_search:
-            return True
         probe_pat = _DYNAMICALLY_PROBED_MODULES.get(mod)
         if probe_pat is not None and _uses_tactic(probe_pat):
             return True
@@ -1844,16 +1843,12 @@ def public_pure_lemma_imports(
     for mod in sorted(cand_offsets):
         info = cand_info[mod]
         ref_pat = module_index.ref_pattern(mod, info)
-        if ref_pat.search(non_proof_code):
+        if ref_pat.search(non_proof_code) or _is_dynamically_probed(mod, info):
             pub_kept_fixed.add(mod)
             continue
         if ref_pat.search(body_code):
             used_in_proofs.add(mod)
-            pub_remaining.add(mod)
-        elif _is_dynamically_probed(mod, info):
-            pub_kept_fixed.add(mod)
-        else:
-            pub_remaining.add(mod)
+        pub_remaining.add(mod)
     if not pub_remaining:
         return []
 
@@ -2019,7 +2014,7 @@ def scan_text(
     module_index: ModuleIndex | None = None,
 ) -> list[Finding]:
     """Run enabled dead-code checks on a single file's source text."""
-    need_private = check_private and rel.startswith(CHECKED_ROOTS) and "private" in text
+    need_private = check_private and rel.startswith(LIBRARY_ROOT) and "private" in text
     has_keep_all = _SHAKE_KEEP_ALL_RE.search(text) is not None
     need_tactic_imports = (
         check_imports

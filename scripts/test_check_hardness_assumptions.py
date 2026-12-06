@@ -584,6 +584,12 @@ class LocatorRatchetTests(unittest.TestCase):
                     with contextlib.redirect_stderr(io.StringIO()):
                         c.main(["--check-locator-ratchet", *extra])
                 self.assertEqual(raised.exception.code, 2)
+        with self.assertRaises(SystemExit) as raised:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                c.main(["--root", str(self.root), "--report"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--root requires --check-locator-ratchet", err.getvalue())
 
 
 class CommittedFilesTests(unittest.TestCase):

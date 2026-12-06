@@ -423,20 +423,13 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].name, "Foo.Bar.orphan")
 
-    def test_test_files_flag_orphaned_private_declarations(self) -> None:
+    def test_test_files_do_not_flag_private_declarations(self) -> None:
         body = (
-            "private def used_helper : Nat := 7\n"
             "private def witness : Nat := 42\n"
             "private theorem test_case : 1 + 1 = 2 := rfl\n"
-            "example : used_helper = 7 := rfl\n"
         )
-        for rel in ("CslibFrontierTests/Sample.lean", "CslibFrontierKiCadTests/Sample.lean"):
-            with self.subTest(rel=rel):
-                found = self.check(body, rel=rel)
-                self.assertEqual(
-                    [(f.kind, f.name) for f in found],
-                    [("private", "witness"), ("private", "test_case")],
-                )
+        self.assertEqual(self.check(body, rel="CslibFrontierTests/Sample.lean"), [])
+        self.assertEqual(self.check(body, rel="CslibFrontierKiCadTests/Sample.lean"), [])
 
 
 class UnusedTacticImportTests(unittest.TestCase):
@@ -1044,66 +1037,6 @@ class ChangedFilesAndCliTests(unittest.TestCase):
         code, out, err = self.run_main("--base", "HEAD")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("1 changed Lean file(s)", out)
-
-    def test_test_file_private_decls_base_ratchet_and_import_all_exemption(self) -> None:
-        self.write(
-            "CslibFrontierTests/PreTest.lean",
-            "module\n"
-            "private def old_dead_test : Nat := 1\n"
-            "private def live_test_helper : Nat := 2\n"
-            "example : live_test_helper = 2 := rfl\n",
-        )
-        self.write(
-            "CslibFrontierKiCadTests/ExposedTest.lean",
-            "module\nprivate def exposed_kicad : Nat := 3\n",
-        )
-        self.write(
-            "CslibFrontierTests/AllImportTest.lean",
-            "module\nimport all CslibFrontierKiCadTests.ExposedTest\nexample : True := trivial\n",
-        )
-        self.git("add", ".")
-        self.git("commit", "-qm", "add-test-files")
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-
-        # Touching a test file with a pre-existing orphaned private keeps it informational (exit 0).
-        self.write(
-            "CslibFrontierTests/PreTest.lean",
-            "module\n-- comment\n"
-            "private def old_dead_test : Nat := 1\n"
-            "private def live_test_helper : Nat := 2\n"
-            "example : live_test_helper = 2 := rfl\n",
-        )
-        code_pre, out_pre, err_pre = self.run_main("--base", "origin/main")
-        self.assertEqual((code_pre, err_pre), (0, ""))
-        self.assertIn("old_dead_test", out_pre)
-
-        # `import all` exempts `CslibFrontierKiCadTests/ExposedTest.lean` even when modified.
-        self.write(
-            "CslibFrontierKiCadTests/ExposedTest.lean",
-            "module\nprivate def exposed_kicad : Nat := 3\nprivate def also_exposed : Nat := 4\n",
-        )
-        code_exp, _, err_exp = self.run_main("--base", "origin/main")
-        self.assertEqual((code_exp, err_exp), (0, ""))
-
-        # Refactoring `PreTest.lean` to orphan `live_test_helper` and adding a dead private in
-        # `CslibFrontierKiCadTests/NewKiCad.lean` both fail CI (exit 1).
-        self.write(
-            "CslibFrontierTests/PreTest.lean",
-            "module\n"
-            "private def old_dead_test : Nat := 1\n"
-            "private def live_test_helper : Nat := 2\n"
-            "example : 2 = 2 := rfl\n",
-        )
-        self.write(
-            "CslibFrontierKiCadTests/NewKiCad.lean",
-            "module\nprivate theorem dead_kicad : True := trivial\n",
-        )
-        code_fail, out_fail, err_fail = self.run_main("--base", "origin/main")
-        self.assertEqual(code_fail, 1)
-        self.assertIn("live_test_helper", err_fail)
-        self.assertIn("dead_kicad", err_fail)
-        self.assertNotIn("old_dead_test", err_fail)
-        self.assertIn("old_dead_test", out_fail)
 
 
 class UnusedPureLemmaImportTests(unittest.TestCase):
@@ -2622,8 +2555,20 @@ class PublicPureLemmaImportTests(unittest.TestCase):
                 "module\npublic import CslibFrontier.Leaf\n\ntheorem t : True := by growth_poly\n",
             ),
             (
+                "CslibFrontier/DynamicProbeAndProofUsed.lean",
+                "module\npublic import CslibFrontier.Leaf\n\n"
+                "@[expose] public def d : True := by growth_poly\n"
+                "theorem t : True := encFoo_apply\n",
+            ),
+            (
                 "CslibFrontier/EnvSearchUnused.lean",
                 "module\npublic import CslibFrontier.Leaf\n\ntheorem t : True := by exact?\n",
+            ),
+            (
+                "CslibFrontier/EnvSearchAndProofUsed.lean",
+                "module\npublic import CslibFrontier.Leaf\n\n"
+                "run_cmd do let env ← Lean.getEnv; pure ()\n"
+                "theorem t : True := encFoo_apply\n",
             ),
         ]
         for rel, text in skip_cases:

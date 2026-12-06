@@ -1133,6 +1133,10 @@ class ProofLengthsTests(unittest.TestCase):
             "private example (n : Nat) : n = n\n"
             "  | 0 => rfl\n"
             "  | k + 1 => rfl\n\n"
+            "example.{u} (α : Type u) : α → α := id\n\n"
+            "-- Non-example identifiers starting with `example` must not match.\n"
+            "example.foo := trivial\n"
+            "example' := trivial\n\n"
             "-- Exotic syntax with no := or equation clauses: skipped gracefully.\n"
             "#guard_msgs in\n"
             "example : Nat\n\n"
@@ -1143,9 +1147,10 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in pl.scan(source, "CslibFrontier/Crypto/Ex.lean")], ["kept"])
 
         entries = pl.scan_example_bodies(source, "CslibFrontier/Crypto/Ex.lean")
-        self.assertEqual(len(entries), 2)
+        self.assertEqual(len(entries), 3)
         first, first_body = entries[0]
         second, second_body = entries[1]
+        third, third_body = entries[2]
         self.assertEqual(first["kind"], "example")
         self.assertEqual(first["line"], 5)
         self.assertEqual(first["name"], "example (line 5)")
@@ -1163,6 +1168,12 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual(second["full_name"], "Foo.Bar.example (line 8)")
         self.assertEqual(second["body_lines"], 2)
         self.assertEqual(second_body, "| 0 => rfl\n| k + 1 => rfl")
+
+        self.assertEqual(third["kind"], "example")
+        self.assertEqual(third["line"], 13)
+        self.assertEqual(third["full_name"], "Foo.Bar.example (line 13)")
+        self.assertEqual(third["body_lines"], 1)
+        self.assertEqual(third_body, "id")
 
         test_entries = pl.scan_example_bodies(source, "CslibFrontierTests/Crypto/ExTest.lean")
         self.assertEqual(test_entries[0][0]["group"], "Tests")
