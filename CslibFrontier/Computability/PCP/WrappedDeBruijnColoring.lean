@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.PCP.ColoringPolynomial
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.Lagrange
@@ -28,13 +30,18 @@ The translated copy of the vertex set checks membership in the color alphabet. T
 copies fill the evaluation subspace. Eighteen fixed affine maps suffice for all these
 queries: the identity, translation back to the vertex image, and sixteen successor shifts.
 
-The executable constraint lookup reads a layer-major table using the packed vertex.
+The executable tabulation builds a layer-major table from a callback on raw vertices.
+The constraint lookup reads that table using a packed vertex.
 
 ## Main results
 
 * `Cslib.PCP.wrappedDeBruijnConstraint?_vertexWord`: the lookup selects the prescribed entry
   for each packed vertex, with payloads numbered least significant bit first.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnConstraint`: lookup runs in polynomial time.
+* `Cslib.PCP.wrappedDeBruijnConstraint?_constraintTable`: looking up a tabulated constraint
+  returns the callback's value on the original vertex.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnConstraintTable`: tabulation takes polynomial
+  time with a polynomial-time callback, a unary layer count, and polynomially many payloads.
 * `Cslib.PCP.exists_wrappedDeBruijnColoringPolynomial`: vanishing on the evaluation
   subspace characterizes colorings satisfying the given local constraints.
 
@@ -109,6 +116,44 @@ theorem computableInPolyTime_wrappedDeBruijnConstraint {I A : Type}
   | some i =>
     simp only [Option.bind_eq_bind, Option.bind_some, Option.elim_some]
     cases (table x)[i]? <;> rfl
+
+/-- Tabulate a callback on layer indices and fixed-width payloads. Rows are in increasing
+layer order and each row enumerates payloads in little-endian order. -/
+def wrappedDeBruijnConstraintTable {A : Type} (layers width : ℕ)
+    (constraint : ℕ → List Bool → A) : List (List A) :=
+  (List.range layers).map fun layer => (BitString.enumList width).map (constraint layer)
+
+/-- Lookup in the executable table agrees with the original callback on a packed vertex. -/
+theorem wrappedDeBruijnConstraint?_constraintTable {A : Type} {l : List Bool}
+    [Fact (Irreducible (polyOfBits (l ++ [true])))] (g : (AdjoinRoot (polyOfBits (l ++ [true])))ˣ)
+    (hg : (g : AdjoinRoot (polyOfBits (l ++ [true]))) = AdjoinRoot.root (polyOfBits (l ++ [true])))
+    {k : ℕ} (constraint : ℕ → List Bool → A) (i : Fin (orderOf g + 1)) (w : BitString k) :
+    wrappedDeBruijnConstraint? (wrappedDeBruijnConstraintTable (orderOf g + 1) k constraint)
+      l (orderOf g) (wrappedDeBruijnVertexWord l i.val (List.ofFn w)) =
+        some (constraint i.val (List.ofFn w)) := by
+  simpa only [wrappedDeBruijnConstraintTable, List.map_range_eq_ofFn, BitString.enumList_eq_ofFn,
+    List.map_ofFn, Function.comp_def] using
+    wrappedDeBruijnConstraint?_vertexWord g hg (fun j v => constraint j.val (List.ofFn v)) i w
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Tabulation is polynomial-time under a unary layer count, a unary payload width with a
+polynomially bounded number of words, and a uniform polynomial-time constraint callback. -/
+theorem computableInPolyTime_wrappedDeBruijnConstraintTable {I A : Type}
+    {enc : I ↪ List Bool} {encA : A ↪ List Bool} {layers width : I → ℕ}
+    {constraint : I → ℕ → List Bool → A}
+    (hlayers : ComputableInPolyTime layers enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hbudget : PolyBounded (fun x => (enc x).length) (fun x => 2 ^ width x))
+    (hconstraint : ComputableInPolyTime
+      (fun p : (I × ℕ) × List Bool => constraint p.1.1 p.1.2 p.2)
+      (encProd (encProd enc encUnary) encBits) encA) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnConstraintTable (layers x) (width x) (constraint x))
+      enc (encList (encList encA)) := by
+  unfold wrappedDeBruijnConstraintTable
+  exact mapWithInput (unary_range' hlayers)
+    (mapWithInput ((bitsEnumList_of_polyBounded hwidth hbudget).comp (fst enc encUnary))
+      hconstraint)
 
 /-- A semantic arithmetization step in [BenSassonSudan2008], §5.2. The first entry of each
 local predicate is the vertex's color, followed by its zero and one successors. The

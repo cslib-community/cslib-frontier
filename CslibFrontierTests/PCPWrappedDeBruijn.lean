@@ -38,6 +38,14 @@ set_option linter.hashCommand false in
   wrappedDeBruijnConstraint? [[], [], [], [4, 7]] [true, true] 3
     [true, true, false, true] == none
 
+-- Tabulation preserves the layer and payload orders and gives one column at width zero.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnConstraint?
+    (wrappedDeBruijnConstraintTable 4 2 fun layer word =>
+      10 * layer + (if word[1]? == some true then 2 else 1))
+    [true, true] 3 [true, true, false, true] == some 32 &&
+  wrappedDeBruijnConstraintTable 2 0 (fun layer word => layer + word.length) == [[0], [1]]
+
 -- The second bit alone selects the modulus. All four bits exercise the two cancellations.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] ==
