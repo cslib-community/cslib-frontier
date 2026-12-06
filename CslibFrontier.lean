@@ -1975,6 +1975,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Gadget
 public import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Step
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Recursive
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMAsymptotics
 public import CslibFrontier.Logics.Propositional.CNF.PolynomialTests
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicFirstFlag
@@ -8597,6 +8598,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residu
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ZeroCoinTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verifier
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMIntegral
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ClassicalSoundness
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Retained
