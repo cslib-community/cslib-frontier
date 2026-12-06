@@ -15,6 +15,11 @@ public import Cslib.Foundations.Semantics.LTS.Basic
 
 For a labelled step function returning `Option`, folding the function over a trace succeeds
 exactly when the corresponding labelled multistep relation holds.
+
+## Main results
+
+* `Cslib.LTS.foldlM_eq_some_iff_mTr`: successful replay is equivalent to a labelled
+  multistep execution in the graph of the partial step function.
 -/
 
 namespace Cslib.LTS
