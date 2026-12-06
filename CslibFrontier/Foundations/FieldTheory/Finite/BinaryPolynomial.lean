@@ -363,12 +363,8 @@ theorem polyOfBits_modBits (l f : List Bool) :
 with coefficient list `f` exactly when the remainder `modBits` vanishes. -/
 theorem modBits_all_false_iff (l f : List Bool) :
     (∀ b ∈ modBits (l ++ [true]) f, b = false) ↔ polyOfBits (l ++ [true]) ∣ polyOfBits f := by
-  rw [← polyOfBits_eq_zero_iff, ← AdjoinRoot.mk_eq_zero, ← mk_polyOfBits_modBits,
-    AdjoinRoot.mk_eq_zero]
-  refine ⟨fun h => h ▸ dvd_zero _, fun h => eq_zero_of_dvd_of_degree_lt h ?_⟩
-  rw [degree_eq_natDegree (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true])),
-    natDegree_polyOfBits_append_true, ← length_modBits l f]
-  exact degree_polyOfBits_lt _
+  have hp := monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true]))
+  rw [← polyOfBits_eq_zero_iff, polyOfBits_modBits, modByMonic_eq_zero_iff_dvd hp]
 
 private theorem natDegree_polyOfCode_eq_log (m : ℕ) : (polyOfCode m).natDegree = Nat.log 2 m := by
   rcases eq_or_ne m 0 with rfl | hm
