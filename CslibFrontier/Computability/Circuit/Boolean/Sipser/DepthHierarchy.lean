@@ -138,9 +138,10 @@ theorem AC0GateDepth_subset_AC0 (d : ℕ) : AC0GateDepth d ⊆ AC0 :=
   fun _ ⟨s, hs, hC⟩ => ConstDepth.mem_iff.2 ⟨d, s, hs, hC⟩
 
 /-- **`AC0` is the union of its exact gate-depth levels.** -/
-theorem iUnion_AC0GateDepth_eq_AC0 : (⋃ d, AC0GateDepth d) = AC0 := by
-  ext L
-  simp only [Set.mem_iUnion, AC0GateDepth, Set.mem_ofPred_eq, AC0, ConstDepth.mem_iff]
+theorem iUnion_AC0GateDepth_eq_AC0 : (⋃ d, AC0GateDepth d) = AC0 :=
+  Set.Subset.antisymm (Set.iUnion_subset AC0GateDepth_subset_AC0) fun _ hL =>
+    let ⟨d, s, hs, hC⟩ := ConstDepth.mem_iff.1 hL
+    Set.mem_iUnion.2 ⟨d, s, hs, hC⟩
 
 namespace Sipser
 
@@ -824,14 +825,6 @@ private theorem liftBlock_extends_of_extends {n r m : ℕ} {ρ : PartialAssignme
     rw [liftBlock_apply_notMem _ _ _ hnot] at hi ⊢
     exact hi
 
-/-- Evaluating a filled lifted block restriction on an embedded coordinate agrees with filling the
-block restriction directly. -/
-private theorem fill_liftBlock_emb {n r m : ℕ} (ρ : PartialAssignment (Fin n))
-    (emb : Fin r × Fin m ↪ Fin n) (σ : PartialAssignment (Fin r × Fin m))
-    (x : BitString n) (p : Fin r × Fin m) :
-    (liftBlock ρ emb σ).fill x (emb p) = σ.fill (x ∘ emb) p := by
-  simp only [PartialAssignment.fill, liftBlock_apply_emb, Function.comp_apply]
-
 /-- Extend a block-valid restriction `σ` by fixing every free coordinate outside the chosen
 surviving pairs `(iSurv a, kSurv a)` to the killing polarity `!botIsAnd`. -/
 private noncomputable def killNonSurviving {r m R : ℕ} (botIsAnd : Bool)
@@ -1045,7 +1038,7 @@ private theorem altTree_collapse_two_layers {n w₀ gSize m : ℕ} (botIsAnd : B
     have hfill (j : Fin m) :
         (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, w), j))) =
           σ'.fill (x ∘ embBlock) (finProdFinEquiv (u, w), j) :=
-      fill_liftBlock_emb ρ embBlock σ' x (finProdFinEquiv (u, w), j)
+      fill_liftBlock_apply_emb ρ embBlock σ' x (finProdFinEquiv (u, w), j)
     simp only [blockGateEval, hfill]
   cases hbot : botIsAnd with
   | true =>
