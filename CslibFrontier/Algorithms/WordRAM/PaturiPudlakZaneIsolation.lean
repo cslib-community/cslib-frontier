@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -678,7 +679,6 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
       PartialAt y.mem Tb (ppzSeedRun φ π seed (i + 1)) := by
   have hw2 : Fits w (Tb + 2 * n) := hw.of_le (by omega)
   have : Fits w (Tb + n + i) := hw.of_le (by omega)
-  have : Fits w (Tb + 2 * n) := hw2
   have : Fits w (Tb + 2 * n + i) := hw.of_le (by omega)
   have : Fits w (Tb + (π ⟨i, hi⟩).val) := hw.of_le (by
     have := (π ⟨i, hi⟩).isLt
@@ -859,19 +859,6 @@ theorem eval_of_detBallSearch_eq_some {φ : CNF (Fin n)} {r : ℕ} {σ τ : Fin 
       obtain ⟨l, -, hl⟩ := List.exists_of_findSome?_eq_some h
       exact ih hl
 
-private theorem isSome_findSome?_of_mem {α β : Type*} {xs : List α} {f : α → Option β} {a : α}
-    (ha : a ∈ xs) (hf : (f a).isSome = true) : (xs.findSome? f).isSome = true := by
-  induction xs with
-  | nil => cases ha
-  | cons x xs ih =>
-    simp only [List.findSome?_cons]
-    cases hx : f x with
-    | some _ => rfl
-    | none =>
-      rcases List.mem_cons.mp ha with rfl | ha'
-      · simp [hx] at hf
-      · exact ih ha'
-
 /-- Completeness of `detBallSearch`: if `σs` satisfies `φ` within Hamming distance `r` of `σ`,
 `detBallSearch φ r σ` returns a satisfying assignment. -/
 theorem detBallSearch_isSome_of_hammingDist_le {φ : CNF (Fin n)} {σs : Fin n → Bool}
@@ -897,7 +884,8 @@ theorem detBallSearch_isSome_of_hammingDist_le {φ : CNF (Fin n)} {σs : Fin n �
         have hpos : 0 < hammingDist σ σs :=
           Nat.pos_of_ne_zero fun h0 => hne (congrFun (hammingDist_eq_zero.mp h0) l.1)
         omega
-      exact isSome_findSome?_of_mem hl (ih hd')
+      exact Option.isSome_iff_ne_none.mpr fun h =>
+        Option.isSome_iff_ne_none.mp (ih hd') (List.findSome?_eq_none_iff.mp h _ hl)
 
 /-- Leaf count bound: on a `k`-CNF (`k ≥ 1`), `detBallLeaves φ r σ ≤ k ^ r`. -/
 theorem detBallLeaves_le_pow {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)}
@@ -930,20 +918,6 @@ theorem detBallLeaves_le_pow {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)}
           _ ≤ k * k ^ r := Nat.mul_le_mul_right _ hc
           _ = k ^ (r + 1) := by rw [pow_succ']
 
-private def allAssigns : (m : ℕ) → List (Fin m → Bool)
-  | 0 => [Fin.elim0]
-  | m + 1 => (allAssigns m).map (Fin.cons false) ++ (allAssigns m).map (Fin.cons true)
-
-private theorem mem_allAssigns : ∀ (m : ℕ) (σ : Fin m → Bool), σ ∈ allAssigns m
-  | 0, σ => by
-    have : σ = Fin.elim0 := funext fun i => i.elim0
-    simp [allAssigns, this]
-  | m + 1, σ => by
-    rw [allAssigns, List.mem_append, List.mem_map, List.mem_map, ← Fin.cons_self_tail σ]
-    cases σ 0
-    · exact Or.inl ⟨Fin.tail σ, mem_allAssigns m _, rfl⟩
-    · exact Or.inr ⟨Fin.tail σ, mem_allAssigns m _, rfl⟩
-
 private theorem card_hammingBall_eq_ballSize (r : ℕ) (y : Fin n → Bool) :
     (univ.filter fun c : Fin n → Bool => hammingDist c y ≤ r).card = ballSize n r := by
   have hcancel : ∀ a b : Fin n → Bool, a + b + b = a := fun a b =>
@@ -971,7 +945,7 @@ def greedyCoveringCode (n r : ℕ) : List (Fin n → Bool) :=
   Cslib.Algorithms.Lean.SetCover.greedy
     (fun c : Fin n → Bool => univ.filter fun y => hammingDist c y ≤ r)
     (fun _ => (1 : ℚ))
-    (allAssigns n)
+    (Cslib.BitString.enum n)
     univ
 
 /-- Every `y : Fin n → Bool` lies within Hamming distance `r` of some center in
@@ -980,8 +954,8 @@ theorem mem_greedyCoveringCode_cover (n r : ℕ) (y : Fin n → Bool) :
     ∃ c ∈ greedyCoveringCode n r, hammingDist c y ≤ r := by
   obtain ⟨c, hc, hy⟩ := Cslib.Algorithms.Lean.SetCover.greedy_covers
     (S := fun c : Fin n → Bool => univ.filter fun z => hammingDist c z ≤ r)
-    (w := fun _ => (1 : ℚ)) (J := allAssigns n) (U := univ)
-    (fun a _ => ⟨a, mem_allAssigns n a, by simp⟩) y (mem_univ y)
+    (w := fun _ => (1 : ℚ)) (J := Cslib.BitString.enum n) (U := univ)
+    (fun a _ => ⟨a, Cslib.BitString.mem_enum n a, by simp⟩) y (mem_univ y)
   exact ⟨c, hc, (mem_filter.mp hy).2⟩
 
 /-- `greedyCoveringCode n r` contains at most `2 ^ n` codewords. -/
@@ -990,7 +964,7 @@ theorem length_greedyCoveringCode_le_two_pow (n r : ℕ) :
   simpa [greedyCoveringCode, Fintype.card_fin, Fintype.card_bool] using
     (Cslib.Algorithms.Lean.SetCover.length_greedy_le
       (S := fun c : Fin n → Bool => univ.filter fun y => hammingDist c y ≤ r)
-      (w := fun _ => (1 : ℚ)) (J := allAssigns n) (U := univ))
+      (w := fun _ => (1 : ℚ)) (J := Cslib.BitString.enum n) (U := univ))
 
 /-- **Chvátal harmonic size bound on `greedyCoveringCode`** ([Chvatal1979];
 [Williamson and Shmoys, Theorem 1.12][WilliamsonShmoys2011]): instantiating
@@ -1003,15 +977,15 @@ theorem length_greedyCoveringCode_le_harmonic (n r : ℕ) :
   let S : (Fin n → Bool) → Finset (Fin n → Bool) :=
     fun c => univ.filter fun y => hammingDist c y ≤ r
   have hlen : ((greedyCoveringCode n r).length : ℚ) =
-      ((Cslib.Algorithms.Lean.SetCover.greedy S (fun _ => (1 : ℚ)) (allAssigns n) univ).map
-        (fun _ => (1 : ℚ))).sum := by
+      ((Cslib.Algorithms.Lean.SetCover.greedy S (fun _ => (1 : ℚ))
+        (Cslib.BitString.enum n) univ).map (fun _ => (1 : ℚ))).sum := by
     simp [greedyCoveringCode, S]
   have hVpos : (0 : ℚ) < ballSize n r := by exact_mod_cast ballSize_pos n r
   have hbound := Cslib.Algorithms.Lean.SetCover.sum_greedy_le_harmonic_mul_fractional
-    (S := S) (w := fun _ => (1 : ℚ)) (J := allAssigns n) (U := univ) (C := univ)
+    (S := S) (w := fun _ => (1 : ℚ)) (J := Cslib.BitString.enum n) (U := univ) (C := univ)
     (x := fun _ => (ballSize n r : ℚ)⁻¹) (d := ballSize n r)
     (fun _ _ => zero_le_one)
-    (fun c _ => mem_allAssigns n c)
+    (fun c _ => Cslib.BitString.mem_enum n c)
     (fun _ _ => by positivity)
     (fun y _ => by
       have hcard : (univ.filter fun c : Fin n → Bool => y ∈ S c).card = ballSize n r := by
@@ -1076,7 +1050,9 @@ theorem coveringCodeKSAT_complete_iff (k : ℕ) (φ : CNF (Fin n)) :
     exact ⟨τ, eval_of_coveringCodeKSAT_eq_some hτ⟩
   · rintro ⟨σs, hσs⟩
     obtain ⟨c, hc, hd⟩ := mem_greedyCoveringCode_cover n (n / (k + 1)) σs
-    exact isSome_findSome?_of_mem hc (detBallSearch_isSome_of_hammingDist_le hσs hd)
+    exact Option.isSome_iff_ne_none.mpr fun h =>
+      Option.isSome_iff_ne_none.mp (detBallSearch_isSome_of_hammingDist_le hσs hd)
+        (List.findSome?_eq_none_iff.mp h _ hc)
 
 private theorem pow_succ_le_three_mul_ballSize_mul_pow {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
     ((k : ℝ) + 1) ^ n ≤
