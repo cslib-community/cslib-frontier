@@ -43,13 +43,13 @@ register_result "mcsp-ac0-lower-bound" where
     (SHA-256 71343970) / ECCC TR02-028 (13707526); published JACM/SICOMP paywalled; \
     not human review."
   scope := "Unconditional lower bounds for GapMCSP and MCSP against nonuniform constant-depth \
-    unbounded fan-in Boolean circuits (Circuits.Boolean.AC0 and constant-depth quasipolynomial \
-    size 2 ^ ((Nat.log2 (N + 1) + 1) ^ c)). Truth tables of length N = 2 ^ n are evaluated under \
-    the De Morgan circuit-size measure (complexity Boolean.interpretation). Proves that no \
-    constant-depth quasipolynomial-size family separates GapMCSP.yesSet s₁ from \
-    GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) for any superpolynomial yes-threshold s₁, whence \
-    GapMCSP.yesSet s ∉ AC0 whenever s is superpolynomial and eventually at most 2 ^ n / (5 * n) \
-    (in particular s n = 2 ^ n / (5 * n)). Proof route: deduplicating input wires removes the \
-    explicit FanInAtMost hypothesis from Braverman's theorem [Braverman2010], and degree-< k \
-    polynomials over BinaryField n yield k-wise independent truth tables of De Morgan circuit \
-    size at most n + k * (13 * n ^ 2 + 8 * n)."
+    unbounded fan-in Boolean circuits (Circuits.Boolean.AC0 and constant-depth eventually \
+    quasipolynomial size 2 ^ ((Nat.log2 (N + 1) + 1) ^ c)). Truth tables of length N = 2 ^ n are \
+    evaluated under the De Morgan circuit-size measure (complexity Boolean.interpretation). Proves \
+    that for any superpolynomial yes-threshold s₁ eventually at most 2 ^ n / (5 * n), no \
+    constant-depth eventually quasipolynomial-size family eventually separates GapMCSP.yesSet s₁ \
+    from GapMCSP.noSet (fun m => 2 ^ m / (5 * m)), whence GapMCSP.yesSet s ∉ AC0 (in particular \
+    s n = 2 ^ n / (5 * n)). Proof route: deduplicating input wires removes the explicit \
+    FanInAtMost hypothesis from Braverman's theorem [Braverman2010], and degree-< k polynomials \
+    over BinaryField n yield k-wise independent truth tables of De Morgan circuit size at most \
+    n + k * (13 * n ^ 2 + 8 * n)."

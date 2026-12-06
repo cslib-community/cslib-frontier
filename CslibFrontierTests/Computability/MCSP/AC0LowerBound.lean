@@ -19,10 +19,10 @@ Exercises:
 1. Concrete small-arity (`n = 4`, `k = 2`) instantiation of
    `Cslib.MCSP.exists_isKWiseIndependent_lowComplexity`, showing the witness distribution is
    nonempty, `2`-wise independent, and supported on truth tables of circuit size `≤ 484`.
-2. Concrete subexponential-threshold instantiation `s n = 2 ^ Nat.sqrt n` of both
-   `Cslib.MCSP.gapMCSP_yesSet_notMem_AC0` and
-   `Cslib.MCSP.not_exists_quasipoly_constDepth_separates_gapMCSP` (also specialized to polynomial
-   size `(N + 1) ^ c`).
+2. Concrete subexponential-threshold instantiation `s n = 2 ^ Nat.sqrt n` of
+   `Cslib.MCSP.gapMCSP_yesSet_notMem_AC0`, eventual promise disjointness / unconstrained
+   separability, and `Cslib.MCSP.not_exists_quasipoly_constDepth_separates_gapMCSP` (specialized to
+   eventually polynomial size `(N + 1) ^ c`).
 3. Direct client check of `Cslib.MCSP.mcsp_shannonThreshold_notMem_AC0`.
 -/
 
@@ -79,32 +79,61 @@ private theorem eventually_two_pow_sqrt_le_shannon :
 example : GapMCSP.yesSet (fun n => 2 ^ Nat.sqrt n) ∉ Circuits.Boolean.AC0 :=
   gapMCSP_yesSet_notMem_AC0 superpoly_two_pow_sqrt eventually_two_pow_sqrt_le_shannon
 
+/-- Non-vacuity witness: for `s n = 2 ^ Nat.sqrt n`, the yes- and no-sets of
+`GapMCSP[s, 2 ^ n / (5 * n)]` are eventually disjoint on `BitString (2 ^ n)`, so unconstrained
+separating Boolean functions genuinely exist for all large `n`. -/
+example :
+    ∀ᶠ n in atTop,
+      (∀ T : BitString (2 ^ n),
+        ¬ (List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) ∧
+          List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)))) ∧
+      ∃ f : BitString (2 ^ n) → Bool,
+        (∀ T : BitString (2 ^ n),
+          List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) → f T = true) ∧
+        (∀ T : BitString (2 ^ n),
+          List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) → f T = false) := by
+  classical
+  filter_upwards [eventually_two_pow_sqrt_le_shannon] with n hn
+  have hdisj : ∀ T : BitString (2 ^ n),
+      ¬ (List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) ∧
+        List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m))) := by
+    rintro T ⟨hyes, hno⟩
+    rw [GapMCSP.ofFn_mem_yesSet_iff] at hyes
+    rw [GapMCSP.ofFn_mem_noSet_iff] at hno
+    omega
+  refine ⟨hdisj, fun T => decide (List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m)),
+    fun T hyes => by simp [hyes], fun T hno => ?_⟩
+  have hnot : List.ofFn T ∉ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) :=
+    fun hyes => hdisj T ⟨hyes, hno⟩
+  simp [hnot]
+
 example :
     ¬ ∃ (d c : ℕ) (C : ∀ N, Circuit Unbounded.signature N 1),
-        (∀ N, (C N).depth ≤ d ∧ (C N).size ≤ (N + 1) ^ c) ∧
-        (∀ n, ∀ T : BitString (2 ^ n),
-          List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) →
-            (C (2 ^ n)).eval Unbounded.interpretation T 0 = true) ∧
-        (∀ n, ∀ T : BitString (2 ^ n),
-          List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) →
-            (C (2 ^ n)).eval Unbounded.interpretation T 0 = false) := by
-  rintro ⟨d, c, C, hbound, hyes, hno⟩
+        (∀ᶠ N in atTop, (C N).depth ≤ d ∧ (C N).size ≤ (N + 1) ^ c) ∧
+        (∀ᶠ n in atTop,
+          (∀ T : BitString (2 ^ n),
+            List.ofFn T ∈ GapMCSP.yesSet (fun m => 2 ^ Nat.sqrt m) →
+              (C (2 ^ n)).eval Unbounded.interpretation T 0 = true) ∧
+          (∀ T : BitString (2 ^ n),
+            List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) →
+              (C (2 ^ n)).eval Unbounded.interpretation T 0 = false)) := by
+  rintro ⟨d, c, C, hbound, hsep⟩
   refine not_exists_quasipoly_constDepth_separates_gapMCSP superpoly_two_pow_sqrt
-    ⟨d, c + 1, C, fun N => ⟨(hbound N).1, ?_⟩, hyes, hno⟩
-  rcases eq_or_ne N 0 with rfl | hN0
-  · exact (hbound 0).2.trans (by simp only [zero_add, one_pow]; exact Nat.one_le_two_pow)
-  · have hlog1 : 1 ≤ Nat.log2 (N + 1) := (Nat.le_log2 (by omega)).2 (by omega)
-    have hlt : N + 1 < 2 ^ (Nat.log2 (N + 1) + 1) := Nat.lt_log2_self
-    have h1 : (N + 1) ^ c ≤ 2 ^ (c * (Nat.log2 (N + 1) + 1)) := by
-      calc (N + 1) ^ c ≤ (2 ^ (Nat.log2 (N + 1) + 1)) ^ c := Nat.pow_le_pow_left hlt.le c
-        _ = 2 ^ (c * (Nat.log2 (N + 1) + 1)) := by rw [← pow_mul, mul_comm]
-    have h2 : c * (Nat.log2 (N + 1) + 1) ≤ (Nat.log2 (N + 1) + 1) ^ (c + 1) := by
-      have hc : c ≤ (Nat.log2 (N + 1) + 1) ^ c :=
-        Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega : 2 ≤ Nat.log2 (N + 1) + 1) c)
-      calc c * (Nat.log2 (N + 1) + 1)
-          ≤ (Nat.log2 (N + 1) + 1) ^ c * (Nat.log2 (N + 1) + 1) := Nat.mul_le_mul_right _ hc
-        _ = (Nat.log2 (N + 1) + 1) ^ (c + 1) := (pow_succ _ _).symm
-    exact (hbound N).2.trans (h1.trans (Nat.pow_le_pow_right two_pos h2))
+    eventually_two_pow_sqrt_le_shannon ⟨d, c + 1, C, ?_, hsep⟩
+  filter_upwards [hbound, eventually_ge_atTop 1] with N hCN hN1
+  refine ⟨hCN.1, ?_⟩
+  have hlog1 : 1 ≤ Nat.log2 (N + 1) := (Nat.le_log2 (by omega)).2 (by omega)
+  have hlt : N + 1 < 2 ^ (Nat.log2 (N + 1) + 1) := Nat.lt_log2_self
+  have h1 : (N + 1) ^ c ≤ 2 ^ (c * (Nat.log2 (N + 1) + 1)) := by
+    calc (N + 1) ^ c ≤ (2 ^ (Nat.log2 (N + 1) + 1)) ^ c := Nat.pow_le_pow_left hlt.le c
+      _ = 2 ^ (c * (Nat.log2 (N + 1) + 1)) := by rw [← pow_mul, mul_comm]
+  have h2 : c * (Nat.log2 (N + 1) + 1) ≤ (Nat.log2 (N + 1) + 1) ^ (c + 1) := by
+    have hc : c ≤ (Nat.log2 (N + 1) + 1) ^ c :=
+      Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega : 2 ≤ Nat.log2 (N + 1) + 1) c)
+    calc c * (Nat.log2 (N + 1) + 1)
+        ≤ (Nat.log2 (N + 1) + 1) ^ c * (Nat.log2 (N + 1) + 1) := Nat.mul_le_mul_right _ hc
+      _ = (Nat.log2 (N + 1) + 1) ^ (c + 1) := (pow_succ _ _).symm
+  exact hCN.2.trans (h1.trans (Nat.pow_le_pow_right two_pos h2))
 
 example : GapMCSP.yesSet (fun n => 2 ^ n / (5 * n)) ∉ Circuits.Boolean.AC0 :=
   mcsp_shannonThreshold_notMem_AC0

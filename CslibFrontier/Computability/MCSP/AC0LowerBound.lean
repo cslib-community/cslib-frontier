@@ -66,9 +66,9 @@ pseudorandomness proof via Braverman's theorem [Braverman2010]:
   distribution supported on functions of De Morgan circuit size `≤ n + k * (13 * n ^ 2 + 8 * n)`.
 * `Cslib.MCSP.yesThreshold_lt_of_separates_gapMCSP`: quantitative finite lower bound on any
   constant-depth circuit separating `GapMCSP[s₁, 2 ^ n / (5 * n)]`.
-* `Cslib.MCSP.not_exists_quasipoly_constDepth_separates_gapMCSP`: no constant-depth
-  quasipolynomial-size circuit family separates `GapMCSP[s₁, 2 ^ n / (5 * n)]` for superpolynomial
-  `s₁`.
+* `Cslib.MCSP.not_exists_quasipoly_constDepth_separates_gapMCSP`: no constant-depth eventually
+  quasipolynomial-size circuit family eventually separates `GapMCSP[s₁, 2 ^ n / (5 * n)]` for
+  superpolynomial `s₁` eventually bounded by `2 ^ n / (5 * n)`.
 * `Cslib.MCSP.gapMCSP_yesSet_notMem_AC0`: `GapMCSP.yesSet s ∉ AC⁰` for any superpolynomial `s`
   eventually bounded by `2 ^ n / (5 * n)`.
 * `Cslib.MCSP.mcsp_shannonThreshold_notMem_AC0`: `GapMCSP.yesSet (fun n => 2 ^ n / (5 * n)) ∉ AC⁰`.
@@ -132,18 +132,6 @@ private noncomputable def polyHashBit {n : ℕ} (hn : n ≠ 0) (k : ℕ)
     (coeff : Fin k → BinaryField n) (i : Fin (2 ^ n)) : Bool :=
   bitZeroHom hn (Probability.polynomialHash coeff ((BinaryField.equivFin hn).symm i))
 
-/-- Projecting one output wire of a multi-output circuit preserves gate count and semantics on that
-output. -/
-private def projOutput {σ : Signature} {n m : ℕ} (C : Circuit σ n m) (j : Fin m) :
-    Circuit σ n 1 where
-  program := C.program
-  outputs := fun _ => C.outputs j
-
-private theorem eval_projOutput {σ : Signature} {α : Type*} (I : Interpretation σ α) {n m : ℕ}
-    (C : Circuit σ n m) (j : Fin m) (x : Fin n → α) :
-    (projOutput C j).eval I x 0 = C.eval I x j :=
-  rfl
-
 /-- **`k`-wise independent distribution supported on low-complexity truth tables**: evaluating
 uniformly random degree-`< k` polynomials over `BinaryField n` and taking bit `0` yields a
 `k`-wise independent distribution on `BitString (2 ^ n)` whose every outcome is the truth table of
@@ -163,10 +151,11 @@ theorem exists_isKWiseIndependent_lowComplexity {n : ℕ} (hn : n ≠ 0) (k : �
   intro T hT
   obtain ⟨coeff, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hT
   obtain ⟨q, hq_comp, hq_size⟩ := exists_binaryFieldPolynomial_circuit hn coeff
-  refine (complexity_le_of_computes (projOutput q ⟨0, Nat.pos_of_ne_zero hn⟩) ?_).trans hq_size
+  refine (complexity_le_of_computes
+    (q.comapOutputs fun _ => ⟨0, Nat.pos_of_ne_zero hn⟩) ?_).trans hq_size
   rw [Circuit.computes_single_iff]
   intro x
-  rw [eval_projOutput, hq_comp x, truthTable_symm_apply]
+  rw [Circuit.eval_comapOutputs, Function.comp_apply, hq_comp x, truthTable_symm_apply]
   change BinaryField.equivBits hn
       (Probability.polynomialHash coeff ((BinaryField.equivBits hn).symm x))
       ⟨0, Nat.pos_of_ne_zero hn⟩ =
@@ -176,10 +165,7 @@ theorem exists_isKWiseIndependent_lowComplexity {n : ℕ} (hn : n ≠ 0) (k : �
       ⟨0, Nat.pos_of_ne_zero hn⟩
   have hsymm : (BinaryField.equivFin hn).symm (BitString.equivFin n x) =
       (BinaryField.equivBits hn).symm x := by
-    apply (BinaryField.equivFin hn).injective
-    rw [Equiv.apply_symm_apply]
-    simp only [BinaryField.equivFin, Equiv.trans_apply, AddEquiv.toEquiv_eq_coe,
-      EquivLike.coe_coe, AddEquiv.apply_symm_apply]
+    simp [BinaryField.equivFin]
   rw [hsymm]
 
 /-! ### Finite Braverman separation lower bound for `GapMCSP` -/
@@ -339,32 +325,43 @@ private theorem not_forall_ge_separates_gapMCSP {s₁ : ℕ → ℕ}
 
 /-- **Unconditional constant-depth quasipolynomial-size lower bound for `GapMCSP`**
 (after [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006], via [Braverman2010]):
-for every superpolynomial threshold `s₁`, no constant-depth circuit family of quasipolynomial size
-`2 ^ ((Nat.log2 (N + 1) + 1) ^ c)` separates `GapMCSP.yesSet s₁` from
-`GapMCSP.noSet (fun m => 2 ^ m / (5 * m))`. -/
+for every superpolynomial threshold `s₁` eventually at most `2 ^ n / (5 * n)`, no constant-depth
+circuit family of eventually quasipolynomial size `2 ^ ((Nat.log2 (N + 1) + 1) ^ c)` eventually
+separates `GapMCSP.yesSet s₁` from `GapMCSP.noSet (fun m => 2 ^ m / (5 * m))`. -/
 theorem not_exists_quasipoly_constDepth_separates_gapMCSP {s₁ : ℕ → ℕ}
-    (hsuper : ∀ a : ℕ, ∃ n₀, ∀ n ≥ n₀, n ^ a ≤ s₁ n) :
+    (hsuper : ∀ a : ℕ, ∃ n₀, ∀ n ≥ n₀, n ^ a ≤ s₁ n)
+    (hle : ∀ᶠ n in Filter.atTop, s₁ n ≤ 2 ^ n / (5 * n)) :
     ¬ ∃ (d c : ℕ) (C : ∀ N, Circuit Unbounded.signature N 1),
-        (∀ N, (C N).depth ≤ d ∧ (C N).size ≤ 2 ^ ((Nat.log2 (N + 1) + 1) ^ c)) ∧
-        (∀ n, ∀ T : BitString (2 ^ n),
-          List.ofFn T ∈ GapMCSP.yesSet s₁ →
-            (C (2 ^ n)).eval Unbounded.interpretation T 0 = true) ∧
-        (∀ n, ∀ T : BitString (2 ^ n),
-          List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) →
-            (C (2 ^ n)).eval Unbounded.interpretation T 0 = false) := by
-  rintro ⟨d, c, C, hbound, hyes, hno⟩
-  refine not_forall_ge_separates_gapMCSP hsuper (d := d) (c := c) (n₁ := 1) fun n hn => ?_
+        (∀ᶠ N in Filter.atTop,
+          (C N).depth ≤ d ∧ (C N).size ≤ 2 ^ ((Nat.log2 (N + 1) + 1) ^ c)) ∧
+        (∀ᶠ n in Filter.atTop,
+          (∀ T : BitString (2 ^ n),
+            List.ofFn T ∈ GapMCSP.yesSet s₁ →
+              (C (2 ^ n)).eval Unbounded.interpretation T 0 = true) ∧
+          (∀ T : BitString (2 ^ n),
+            List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) →
+              (C (2 ^ n)).eval Unbounded.interpretation T 0 = false)) := by
+  rintro ⟨d, c, C, hbound, hsep⟩
+  obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 hbound
+  obtain ⟨n₁, hn₁⟩ := eventually_atTop.1 hsep
+  obtain ⟨n₂, _⟩ := eventually_atTop.1 hle
+  refine not_forall_ge_separates_gapMCSP hsuper (d := d) (c := c)
+    (n₁ := max (max n₁ n₂) (max N₀ 1)) fun n hn => ?_
+  have hn₁' : n₁ ≤ n := ((le_max_left _ _).trans (le_max_left _ _)).trans hn
+  have hN₀' : N₀ ≤ 2 ^ n :=
+    (((le_max_left _ _).trans (le_max_right _ _)).trans hn).trans Nat.lt_two_pow_self.le
+  have hn1 : 1 ≤ n := ((le_max_right _ _).trans (le_max_right _ _)).trans hn
   have hlog : Nat.log2 (2 ^ n + 1) ≤ n := by
     have hlt : 2 ^ n + 1 < 2 ^ (n + 1) := by
-      have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right two_pos hn
+      have h2 : 2 ≤ 2 ^ n := by simpa only [pow_one] using Nat.pow_le_pow_right two_pos hn1
       rw [pow_succ]
       omega
     have := (Nat.log2_lt (by omega : 2 ^ n + 1 ≠ 0)).2 hlt
     omega
+  have hC := hN₀ (2 ^ n) hN₀'
   have hsize : (C (2 ^ n)).size ≤ 2 ^ ((n + 1) ^ c) :=
-    (hbound (2 ^ n)).2.trans
-      (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left (by omega) c))
-  exact ⟨C (2 ^ n), (hbound (2 ^ n)).1, hsize, hyes n, hno n⟩
+    hC.2.trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left (by omega) c))
+  exact ⟨C (2 ^ n), hC.1, hsize, (hn₁ n hn₁').1, (hn₁ n hn₁').2⟩
 
 /-- **Unconditional `GapMCSP ∉ AC⁰`**
 (after [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006], via [Braverman2010]):
