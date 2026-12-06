@@ -765,6 +765,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Foundations.Combinatorics.Packing.Bins
 public import CslibFrontier.Crypto.Computational.Encryption.OneWay
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.InnerProduct
+public import CslibFrontier.Computability.Automata.Tree.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CrossingLabels
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
