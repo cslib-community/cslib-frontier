@@ -163,7 +163,8 @@ theorem prefixLinearComplexity_succ_of_generatesPrefix {n : ℕ} {u : ℕ → K}
 polynomial, from index `2 * linearComplexity u` on. -/
 theorem eventually_prefixLinearComplexity_eq {u : ℕ → K} (hu : minpoly u ≠ 0) :
     ∀ᶠ n in Filter.atTop, prefixLinearComplexity n u = linearComplexity u :=
-  Filter.eventually_atTop.2 ⟨2 * linearComplexity u, fun _ hn => prefixLinearComplexity_eq hu hn⟩
+  Filter.eventually_atTop.2 ⟨2 * linearComplexity u, fun _ hn =>
+    prefixLinearComplexity_eq hu (Nat.le_succ_of_le hn)⟩
 
 /-! ### Coefficient lists -/
 
@@ -573,11 +574,12 @@ theorem berlekampMassey_eq_minpoly {u : ℕ → K} (hu : minpoly u ≠ 0) {n : �
   have hdeg : (ofCoeffs (berlekampMassey ((List.range n).map u)).1).natDegree =
       linearComplexity u := by
     rw [(berlekampMassey_correct _).2.1, ← prefixLinearComplexity_eq_berlekampMassey,
-      prefixLinearComplexity_eq hu hn]
+      prefixLinearComplexity_eq hu (Nat.le_succ_of_le hn)]
   have hann := aeval_shift_eq_zero_of_generatesPrefix hu hgen (by omega)
   refine ⟨eq_of_monic_of_dvd_of_natDegree_le (monic_minpoly hu) hgen.1
     (minpoly_dvd_iff.2 hann) hdeg.le, ?_⟩
-  rw [← prefixLinearComplexity_eq_berlekampMassey, prefixLinearComplexity_eq hu hn]
+  rw [← prefixLinearComplexity_eq_berlekampMassey,
+    prefixLinearComplexity_eq hu (Nat.le_succ_of_le hn)]
 
 /-- **For an `N`-periodic sequence, `2N` terms suffice**: run on them, the algorithm returns the
 minimal polynomial and the linear complexity. No certificate is needed. -/
