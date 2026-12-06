@@ -94,13 +94,17 @@ label. -/
 noncomputable def randomWalk : MarkovChain V where
   step x := (PMF.uniformOfFintype D).map (G.neighbor x)
 
+omit [Fintype V] [DecidableEq V] in
+/-- A step of the random walk is the image of a uniform edge label under the neighbor map. -/
+theorem randomWalk_apply_eq_map (x : V) :
+    G.randomWalk x = (PMF.uniformOfFintype D).map (G.neighbor x) := by rfl
+
 omit [Fintype V] in
 /-- The transition probabilities of the random walk are the edge multiplicities divided by the
 degree. -/
 theorem randomWalk_apply (x y : V) :
     G.randomWalk x y = G.edgeCount x y / Fintype.card D := by
-  change ((PMF.uniformOfFintype D).map (G.neighbor x)) y = _
-  rw [PMF.map_apply, tsum_fintype]
+  rw [randomWalk_apply_eq_map, PMF.map_apply, tsum_fintype]
   simp [PMF.uniformOfFintype_apply, ← sum_filter, div_eq_mul_inv, edgeCount_eq_card_filter,
     eq_comm]
 

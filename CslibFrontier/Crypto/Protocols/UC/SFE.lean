@@ -651,7 +651,7 @@ private theorem eval_runFrom_fsfe_corrupt_invariant {n : ℕ} {In Out α : Type}
 
 /-- A network-port activation of the routed `fsfe f` at a corrupted party returns
 `SFEState.input`. -/
-private theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
+theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) {i : Fin n} (hi : i ∈ C) (x : SFEInput In)
     (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inl (i, x)))).run s =
@@ -661,7 +661,7 @@ private theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C :
   rfl
 
 /-- A backdoor activation of the routed `fsfe f` returns `SFEState.backdoor`. -/
-private theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
+theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) (b : SFEBackdoor n) (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inr b))).run s =
       pure (.inr (SFEState.backdoor b s).fst, (SFEState.backdoor b s).snd) := by
@@ -810,11 +810,13 @@ theorem eval_runFrom_fsfe_corrupt_eq {n : ℕ} {In Out α : Type}
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) program) h
 
 /-- **Honest-input privacy (input-vector form):** two full input vectors `x₁, x₂ : Fin n → In`
-agreeing on `C` and producing identical `f`-outputs on `C` induce identical `C`-and-backdoor
-behavior across every network-port program `liftNet program`. -/
+producing identical `f`-outputs on `C` induce identical `C`-and-backdoor behavior across every
+network-port program `liftNet program` (even when `x₁` and `x₂` differ on `C`, since every
+party slot is already populated so `.input` activations are no-ops, status exposes only flags,
+and polls reveal only `f`-outputs on `C`). -/
 theorem eval_runFrom_fsfe_corrupt_inputs_eq {n : ℕ} {In Out α : Type}
     (C : Finset (Fin n)) (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
-    {x₁ x₂ : Fin n → In} (hxC : ∀ i ∈ C, x₁ i = x₂ i) (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
+    {x₁ x₂ : Fin n → In} (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
     (delivered : Fin n → Bool) (aborted : Bool)
     (program : ProbOracleComp
       (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
@@ -826,12 +828,25 @@ theorem eval_runFrom_fsfe_corrupt_inputs_eq {n : ℕ} {In Out α : Type}
         ((corruptRouter C ((fsfe f).toProtocol κ C)).runFrom (liftNet program)
           { inputs := fun i => some (x₂ i),
             delivered := delivered, aborted := aborted })).eval := by
-  refine eval_runFrom_fsfe_corrupt_eq C f κ ?_ program
-  refine ⟨fun i hi => by simp [hxC i hi], fun _ => rfl, rfl, rfl, fun y₁ y₂ hy₁ hy₂ _ i hi => ?_⟩
-  have heq₁ : y₁ = x₁ := funext fun j => hy₁ j (x₁ j) rfl
-  have heq₂ : y₂ = x₂ := funext fun j => hy₂ j (x₂ j) rfl
-  subst heq₁ heq₂
-  exact hfC i hi
+  refine eval_runFrom_fsfe_corrupt_invariant C f κ (fun _ => True)
+    (fun s₁ s₂ => s₁.inputs = (fun i => some (x₁ i)) ∧ s₂.inputs = (fun i => some (x₂ i)) ∧
+      s₁.delivered = s₂.delivered ∧ s₁.aborted = s₂.aborted)
+    (fun q s₁ s₂ _ ⟨hs1, hs2, hdel, hab⟩ => by
+      refine fsfe_net_step f κ q _ ⟨hs1, hs2, hdel, hab⟩ (fun i hi x _ => ?_) (fun b _ => ?_)
+      · cases x with
+        | input _ => simp [SFEState.input, hs1, hs2, hdel, hab]
+        | query =>
+          have h1 : s₁.eval? f = some (f x₁) := by simp [SFEState.eval?, hs1]
+          have h2 : s₂.eval? f = some (f x₂) := by simp [SFEState.eval?, hs2]
+          simp [SFEState.input, SFEState.partyOutput, h1, h2, hs1, hs2, hdel, hab, hfC i hi]
+      · cases b with
+        | query => simp [SFEState.backdoor, SFEState.status, hs1, hs2, hdel, hab]
+        | deliver _ =>
+          cases ha : s₂.aborted <;>
+            simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab, ha]
+        | abort => simp [SFEState.backdoor, hs1, hs2, hdel])
+    program (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) program)
+    ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem sfePreOutputEquiv_step {n : ℕ} {In Out : Type}
     {C : Finset (Fin n)} (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)

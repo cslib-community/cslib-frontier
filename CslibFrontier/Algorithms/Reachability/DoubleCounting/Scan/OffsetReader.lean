@@ -144,7 +144,7 @@ theorem length_loaded_le (r : Request) (s : Context) (h : load r = some s)
   omega
 
 /-- Uniform native load: parameter preparation is shared, and only a binary offset is attached. -/
-theorem load_inSpace : ComputableInSpace load encRequest (encOption encContext)
+theorem load_inSpace : ComputableInSpace load encRequest (encSilentOption encContext)
     (fun r => (encRequest r).length) := by
   have hid := of_inO (ComputableInO.of_eq (encIn := encRequest) (encMid := encRequest) fun _ => rfl)
   have hp := budget_comp_linear prepare_inSpace (encRequest_parameters_budget hid)
@@ -153,7 +153,7 @@ theorem load_inSpace : ComputableInSpace load encRequest (encOption encContext)
   have hsome := budget_optionSome (QueryMachine.encLocated_mk_budget State encState ho hs)
   have hnone :=
     budget_const (Bs := fun a => (encRequest a).length) (encIn := encRequest)
-      (encB := encOption encContext) none
+      (encB := encSilentOption encContext) none
   exact (budget_comp_linear (optionElimSnd hnone hsome) (budget_prod hid hp)).of_enc_eq
     fun r => by cases hp : prepare r.parameters <;> simp [load, hp]
 

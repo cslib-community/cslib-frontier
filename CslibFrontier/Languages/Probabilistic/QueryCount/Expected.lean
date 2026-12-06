@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Expected query cost
@@ -44,10 +45,14 @@ randomized data structure whose answers depend on its state, with its own Wald i
 
 ## Main results
 
-* `Cslib.OracleComp.expectedCost_bind`: expected costs add under sequencing.
+* `Cslib.OracleComp.expectedCost_bind`, `Cslib.OracleComp.expectedCost_bind_congr`,
+  `Cslib.OracleComp.expectedCost_bind_of_zero`, `Cslib.OracleComp.expectedCost_comm_independent`:
+  Wald's identity, support-guarded continuation congruence, zero-cost prefix elimination, and
+  commutativity of independent oracle computations.
 * `Cslib.OracleComp.expectedCost_le_of_isCostBounded`: a budget bounds the expected cost.
-* `Cslib.OracleComp.expectedCost_sum`, `Cslib.OracleComp.expectedCost_mono`: linearity and
-  monotonicity in the cost.
+* `Cslib.OracleComp.expectedCost_sum`, `Cslib.OracleComp.expectedCost_mono`,
+  `Cslib.OracleComp.expectedCost_foldlM_congr`: linearity, monotonicity, and `List.foldlM`
+  congruence in the cost.
 * `Cslib.OracleComp.expectedCost_interpret`: the expected cost of a program run through a handler.
 -/
 
@@ -105,6 +110,37 @@ theorem expectedCost_bind (program : OracleComp spec α) (next : α → OracleCo
     simp only [ih, mul_add, tsum_add, PMF.bind_apply, ← ENNReal.tsum_mul_left,
       ← ENNReal.tsum_mul_right, mul_assoc]
     exact congrArg (_ + ·) tsum_comm
+
+/-- Sequencing `program` with two continuations whose expected costs agree on every supported
+output yields the same total expected cost. -/
+theorem expectedCost_bind_congr {γ : Type v} (program : OracleComp spec α)
+    {f : α → OracleComp spec β} {g : α → OracleComp spec γ}
+    (hfg : ∀ a ∈ (evalWith h program).support,
+      expectedCost h cost (f a) = expectedCost h cost (g a)) :
+    expectedCost h cost (program >>= f) = expectedCost h cost (program >>= g) := by
+  rw [expectedCost_bind, expectedCost_bind]
+  exact congrArg (_ + ·) (Probability.PMF.tsum_mul_congr_support _ hfg)
+
+/-- If `program` has zero expected cost and `next` has constant expected cost `c` on every
+supported output of `program`, then `program >>= next` has expected cost `c`. -/
+theorem expectedCost_bind_of_zero (program : OracleComp spec α) (next : α → OracleComp spec β)
+    {c : ℝ≥0∞} (hp : expectedCost h cost program = 0)
+    (hnext : ∀ a ∈ (evalWith h program).support, expectedCost h cost (next a) = c) :
+    expectedCost h cost (program >>= next) = c := by
+  rw [expectedCost_bind, hp, zero_add]
+  exact Probability.PMF.tsum_mul_eq_const_of_support _ hnext
+
+/-- Swapping two independent oracle computations `pB` and `pT` preserves `expectedCost`. -/
+theorem expectedCost_comm_independent {τ δ : Type v}
+    (pB : OracleComp spec β) (pT : OracleComp spec τ) (cont : τ → β → OracleComp spec δ) :
+    expectedCost h cost (pB >>= fun b' => pT >>= fun tr => cont tr b') =
+      expectedCost h cost (pT >>= fun tr => pB >>= cont tr) := by
+  simp only [expectedCost_bind, mul_add, tsum_add, Probability.PMF.tsum_mul_const]
+  rw [add_left_comm]
+  congr 2
+  simp only [← ENNReal.tsum_mul_left]
+  rw [tsum_comm]
+  exact tsum_congr fun _ => tsum_congr fun _ => mul_left_comm _ _ _
 
 /-- Postprocessing the result makes no call. -/
 @[simp] theorem expectedCost_map (f : α → β) (program : OracleComp spec α) :
@@ -174,6 +210,19 @@ theorem expectedCost_mono {cost cost' : ι → ℝ≥0∞} (hcost : cost ≤ cos
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind, expectedCost_query_bind, expectedCost_query_bind]
     exact add_le_add (hcost q) (tsum_le_tsum fun a => mul_le_mul_right (ih a) _)
+
+/-- Two cost functions whose single-step expected costs agree across all elements of `l` yield the
+same expected cost for `l.foldlM f init`. -/
+theorem expectedCost_foldlM_congr {γ : Type*} {c₁ c₂ : ι → ℝ≥0∞}
+    {f : α → γ → OracleComp spec α} :
+    ∀ (l : List γ) (init : α),
+      (∀ a, ∀ b ∈ l, expectedCost h c₁ (f a b) = expectedCost h c₂ (f a b)) →
+      expectedCost h c₁ (l.foldlM f init) = expectedCost h c₂ (l.foldlM f init)
+  | [], _, _ => by simp
+  | b :: l, init, hf => by
+    rw [List.foldlM_cons, expectedCost_bind, expectedCost_bind, hf init b List.mem_cons_self]
+    exact congrArg (_ + ·) (tsum_congr fun a' => congrArg (_ * ·)
+      (expectedCost_foldlM_congr l a' fun a b' hb' => hf a b' (List.mem_cons_of_mem b hb')))
 
 end Cost
 
