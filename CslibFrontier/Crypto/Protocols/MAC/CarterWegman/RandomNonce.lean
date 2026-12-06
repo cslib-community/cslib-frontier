@@ -22,19 +22,14 @@ import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -298,10 +293,7 @@ Theorem 7.9, p. 270): the candidate `out = ((m', x'), t')` was not returned by a
 @[expose]
 def checkRandomNonceSUF (hash : K → M → Y) (k : K) (padFn : N → Y) (tr : List ((M × N) × Y))
     (out : (M × N) × Y) : Bool :=
-  let cand := out.1
-  let m' := cand.1
-  let x' := cand.2
-  let t' := out.2
+  let ((m', x'), t') := out
   !tr.contains out && verify hash k (padFn x') m' t'
 
 /-- Randomized Carter–Wegman EUF-CMA (message-freshness) verification predicate: the message
@@ -309,10 +301,7 @@ def checkRandomNonceSUF (hash : K → M → Y) (k : K) (padFn : N → Y) (tr : L
 `verify hash k (padFn x') m' t' = true`. -/
 def checkRandomNonceEUF (hash : K → M → Y) (k : K) (padFn : N → Y) (tr : List ((M × N) × Y))
     (out : (M × N) × Y) : Bool :=
-  let cand := out.1
-  let m' := cand.1
-  let x' := cand.2
-  let t' := out.2
+  let ((m', x'), t') := out
   !(tr.map (fun ((m, _), _) => m)).contains m' && verify hash k (padFn x') m' t'
 
 private def checkRandomNonceOrCollision (hash : K → M → Y) (k : K) (padFn : N → Y)
@@ -325,15 +314,17 @@ theorem checkRandomNonceEUF_imp_checkRandomNonceSUF (hash : K → M → Y) (k : 
     (tr : List ((M × N) × Y)) (out : (M × N) × Y) :
     checkRandomNonceEUF hash k padFn tr out = true →
       checkRandomNonceSUF hash k padFn tr out = true := by
+  rcases out with ⟨⟨m', x'⟩, t'⟩
   simp only [checkRandomNonceEUF, checkRandomNonceSUF, Bool.and_eq_true, Bool.not_eq_true',
     List.contains_eq_mem, decide_eq_false_iff_not, List.mem_map]
   rintro ⟨hnotm, hv⟩
-  exact ⟨fun hout => hnotm ⟨out, hout, rfl⟩, hv⟩
+  exact ⟨fun hout => hnotm ⟨((m', x'), t'), hout, rfl⟩, hv⟩
 
 private theorem checkRandomNonceSUF_imp_checkRandomNonceOrCollision (hash : K → M → Y) (k : K)
     (padFn : N → Y) (tr : List ((M × N) × Y)) (out : (M × N) × Y) :
     checkRandomNonceSUF hash k padFn tr out = true →
       checkRandomNonceOrCollision hash k padFn tr out = true := by
+  rcases out with ⟨⟨m', x'⟩, t'⟩
   unfold checkRandomNonceSUF checkRandomNonceOrCollision checkNonceSUF
   cases decide (tr.map (fun e => e.1.2)).Nodup <;> simp
 
@@ -707,9 +698,6 @@ theorem isOraclePPT_prfRandomNonceToPrfDistinguisher
       (encKeyedInput encBits) encBits)
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (prfRandomNonceToPrfDistinguisher msgLen seed hash adversary) := by
-  have hhash' : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => hash p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits := hhash
   have hhandler : IsOraclePPTOn
       (encHandlerCall encLogCaller (encFinite Unit) (encList (encProd encBits encBits)))
       (encProd encBits (encList (encProd encBits encBits)))
@@ -727,16 +715,14 @@ theorem isOraclePPT_prfRandomNonceToPrfDistinguisher
     (by dsimp only; simp only [List.contains_eq_mem]; fun_prop)
   intro np k request queriedPairs result hresult
   dsimp only [cwRandomNonceLogHandler] at hresult
-  by_cases hcond : (request.2.length == msgLen np.1) = true
-  · simp only [hcond, ↓reduceIte, OracleComp.mem_supportWith_bind_iff,
-      OracleComp.mem_supportWith_map_iff] at hresult
-    rcases hresult with ⟨nonce, hnonce, pad, -, rfl⟩
+  split at hresult
+  · supp_cases hresult with ⟨nonce, hnonce, pad, -, rfl⟩
     have hnonceLen : nonce.length = np.1 :=
       BitString.length_of_mem_support_uniformList
         (by simpa [ProbOracleComp.support_sample, BitString.eval_sampleList] using hnonce)
     exact ⟨by dsimp only; enc_len [hnonceLen, BitString.length_listXor],
       by dsimp only; enc_len [hnonceLen, BitString.length_listXor]⟩
-  · obtain rfl : result = ([], queriedPairs) := by simpa [Bool.eq_false_iff.mpr hcond] using hresult
+  · supp_cases hresult
     exact ⟨by simp, by enc_len⟩
 
 /-- **Real-game simulation for `prfRandomNonceToPrfDistinguisher`**, a step of the proof of
@@ -870,52 +856,20 @@ private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
     let run := ProbOracleComp.runWith randomNonceSimHandler
       (adaptRandomNonceForger msgLen adversary n) []
     run.map Prod.fst = ProbComp.eval (randomNonceSimulateForger msgLen adversary n) ∧
-      ∀ res ∈ run.support, res.1.2 = (res.2.map ofRandomBitTriple).reverse := by
-  let rep (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :=
-    (tr.map ofRandomBitTriple).reverse
-  let step (q : Unit × List Bool)
-      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :=
-    (ProbOracleComp.runWith randomNonceSimHandler (adaptRandomNonceStep msgLen n q (rep tr))
-      tr).map fun ((reply, _), tr') => (reply, tr')
-  have hstep (q : Unit × List Bool)
-      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
-      (step q tr).map (fun (reply, tr') => (reply, rep tr', tr')) =
-        (ProbOracleComp.runWith randomNonceSimHandler (adaptRandomNonceStep msgLen n q (rep tr))
-          tr).map (fun ((reply, log), tr') => (reply, log, tr')) := by
-    unfold step adaptRandomNonceStep
-    by_cases hvalid : (q.2.length == msgLen n) = true
-    · have hlen := beq_iff_eq.mp hvalid
-      simp [hvalid, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        randomNonceSimHandler, rep, PMF.map, ofRandomBitTriple, pmf_norm,
-        BitString.ofFn_ofList hlen]
-    · simp [Bool.eq_false_iff.mpr hvalid, PMF.map]
-  have hword (q : Unit × List Bool)
-      (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
-      (step q tr).map (fun (reply, tr') => (reply, rep tr')) =
-        ProbComp.eval (cwRandomNonceSimWordStep msgLen n q (rep tr)) := by
-    unfold step adaptRandomNonceStep cwRandomNonceSimWordStep
-    by_cases hvalid : (q.2.length == msgLen n) = true
-    · have hlen := beq_iff_eq.mp hvalid
-      simp [hvalid, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        randomNonceSimHandler, PMF.map, ProbComp.eval_bind, BitString.eval_sampleList,
-        BitString.uniformList, rep, ofRandomBitTriple, pmf_norm, BitString.ofFn_ofList hlen]
-    · simp [Bool.eq_false_iff.mpr hvalid, PMF.map]
-  have hrun := ProbOracleComp.runWith_run_interpret_map (adaptRandomNonceStep msgLen n)
-    randomNonceSimHandler step rep id hstep (adversary n []) []
-  dsimp only [adaptRandomNonceForger]
-  simp only [show rep [] = [] from rfl, id_eq] at hrun
-  rw [hrun]
-  constructor
-  · rw [PMF.map_comp]
-    unfold randomNonceSimulateForger
-    rw [ProbOracleComp.eval_runState]
-    simpa only [Function.comp_def, id_eq, show rep [] = [] from rfl] using
-      ProbOracleComp.runWith_map_state step
-        (fun q log => ProbComp.eval (cwRandomNonceSimWordStep msgLen n q log))
-        rep hword (adversary n []) []
-  · intro res hres
-    rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out, tr⟩, _, rfl⟩
-    rfl
+      ∀ out log tr, ((out, log), tr) ∈ run.support → log = (tr.map ofRandomBitTriple).reverse := by
+  refine runWith_adapt_eq_eval_runState_of_rep (adaptRandomNonceStep msgLen n)
+    randomNonceSimHandler (cwRandomNonceSimWordStep msgLen n)
+    (fun tr => (tr.map ofRandomBitTriple).reverse) (fun q tr => ?_) (adversary n []) []
+  dsimp only [adaptRandomNonceStep, cwRandomNonceSimWordStep]
+  by_cases hvalid : (q.2.length == msgLen n) = true
+  · have hlen := beq_iff_eq.mp hvalid
+    simp only [hvalid, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      randomNonceSimHandler, PMF.map, pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList, BitString.uniformList]
+    refine ⟨rfl, fun reply log tr' hres => ?_⟩
+    supp_cases hres with ⟨x, t, ⟨rfl, rfl⟩, rfl⟩
+    simp [ofRandomBitTriple, BitString.ofFn_ofList hlen]
+  · simp +contextual [Bool.eq_false_iff.mpr hvalid]
 
 private def unpackRandomNonceTag (entry : List Bool × List Bool) :
     (List Bool × List Bool) × List Bool :=
@@ -975,48 +929,6 @@ theorem isPPTOn_randomNonceToDUF {msgLen : ℕ → ℕ} {adversary : Forger}
       (randomNonceToDUF msgLen adversary) :=
   (isPPTOn_randomNonceSimulateForger hmsgLen hadversary).map_with
     (polyTime_randomNoncePredictWord hmsgLen)
-
-private theorem eval_randomNonceToDUF_eq_typed (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
-    let run := ProbOracleComp.runWith randomNonceSimHandler
-      (adaptRandomNonceForger msgLen adversary n) []
-    ProbComp.eval (randomNonceToDUF msgLen adversary n) = run.map fun ((out, _), tr) =>
-      match nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
-      | none =>
-        let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
-        ⟨⟨msg, msg⟩, []⟩
-      | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
-  obtain ⟨hrun, hrepr⟩ := eval_randomNonceSimulateForger_eq_typed msgLen adversary n
-  dsimp only
-  rw [randomNonceToDUF, ProbComp.eval_map, ← hrun, PMF.map_comp]
-  apply map_congr_on_support
-  rintro ⟨⟨out, log⟩, tr⟩ hmem
-  have hlog : log = (tr.map ofRandomBitTriple).reverse := hrepr _ hmem
-  change randomNoncePredictWord (msgLen n) n out log = _
-  rw [hlog]
-  exact randomNoncePredictWord_eq_typed msgLen n out tr
-
-private theorem differenceGame_randomNonceToDUF_eq {K : ℕ → Type} [∀ n, Fintype (K n)]
-    [∀ n, Nonempty (K n)] (msgLen : ℕ → ℕ) (keyCode : ∀ n, K n ↪ List Bool)
-    (hash : ℕ → List Bool → List Bool → List Bool) (adversary : Forger) (n : ℕ) :
-    let run := ProbOracleComp.runWith randomNonceSimHandler
-      (adaptRandomNonceForger msgLen adversary n) []
-    UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)
-      (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
-      encBitString (fun p => randomNonceToDUF msgLen adversary p.1) n =
-      run.bind fun ((out, _), tr) =>
-        ((PMF.uniformOfFintype (K n)).map (keyCode n)).bind fun k =>
-          PMF.pure (checkNonceDifference
-            (fun k msg => BitString.ofList n (hash n k (List.ofFn msg)))
-            k tr (toRandomBitTriple msgLen n out)) := by
-  simp only [UHF.differenceGame, ProbComp.eval_pure, Game.withSetup_pure,
-    ProbComp.eval_bind, ProbComp.eval_uniform, eval_randomNonceToDUF_eq_typed,
-    PMF.bind_map, Function.comp_def, encBitString_apply]
-  apply congrArg (PMF.bind _)
-  funext res
-  rcases res with ⟨⟨out, log⟩, tr⟩
-  cases hguess : nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
-  | none => simp [checkNonceDifference, hguess]
-  | some guess => simp [checkNonceDifference, hguess, UHF.DifferenceGuess.check, List.ofFn_inj]
 
 private theorem isQueryBounded_adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ)
     {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
@@ -1133,16 +1045,12 @@ private theorem eval_prfIdealGame_prfRandomNonceToPrfDistinguisher_le_typed
           (ProbOracleComp.runWith (randomNonceFnHandler hashBit k table)
             (adaptRandomNonceForger msgLen adversary n) []).bind fun ((out, _), tr) =>
               PMF.pure (checkRandomNonceSUF hashBit k table tr
-                (toRandomBitTriple msgLen n out))) true := by
-  dsimp only
-  let hashBit : List Bool → BitString (msgLen n) → BitString n :=
-    fun k m => BitString.ofList n (hash n k (List.ofFn m))
-  unfold prfRandomNonceToPrfDistinguisher
-  exact eval_prfIdealGame_prfLogDistinguisher_le seed (cwRandomNonceLogHandler msgLen hash)
-    adversary _ _ n (randomNonceFnHandler hashBit) (adaptRandomNonceStep msgLen n) []
+                (toRandomBitTriple msgLen n out))) true :=
+  eval_prfIdealGame_prfLogDistinguisher_le seed (cwRandomNonceLogHandler msgLen hash)
+    adversary _ _ n (randomNonceFnHandler _) (adaptRandomNonceStep msgLen n) []
     (fun tr init => tr.map ofRandomBitTriple <+ init.reverse)
     (fun k table res =>
-      checkRandomNonceSUF hashBit k table res.2 (toRandomBitTriple msgLen n res.1.1))
+      checkRandomNonceSUF _ k table res.2 (toRandomBitTriple msgLen n res.1.1))
     (List.Sublist.refl [])
     (step_cwRandomNonceLogHandler_randomFunctionOracle msgLen hash n)
     (cwRandomNonceAccept_imp_checkRandomNonceSUF msgLen hash n)
@@ -1188,8 +1096,19 @@ private theorem eval_prfIdealGame_prfRandomNonceToPrfDistinguisher_le_duf
     (fun k (msg : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn msg)))
     (isQueryBounded_adaptRandomNonceStep msgLen n hq []) fun res =>
       toRandomBitTriple msgLen n res.1
+  obtain ⟨hsim, hrepr⟩ := eval_randomNonceSimulateForger_eq_typed msgLen adversary n
+  have hduf := differenceGame_eq_bind_checkNonceDifference msgLen keyCode hash
+    (randomNonceToDUF msgLen adversary) n _ (randomNoncePredictWord (msgLen n) n)
+    (fun tr => (tr.map ofRandomBitTriple).reverse) (toRandomBitTriple msgLen n)
+    (by rw [randomNonceToDUF, ProbComp.eval_map, hsim]) hrepr
+    (fun out tr => by
+      have hw := randomNoncePredictWord_eq_typed msgLen n out tr
+      cases h : nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) <;>
+        simp only [h] at hw ⊢
+      · rw [hw]
+      · exact hw)
   rw [hseed] at h ⊢
-  rw [differenceGame_randomNonceToDUF_eq]
+  rw [hduf]
   refine h.trans (add_le_add (add_le_add ?_ ?_) le_rfl)
   · simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       sum_range_div_le Q (Fintype.card (BitString n))

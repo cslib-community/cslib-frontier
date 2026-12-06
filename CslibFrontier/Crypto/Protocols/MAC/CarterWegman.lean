@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Encoding
-public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -20,9 +18,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.HashFamily.UniformOffset
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -397,10 +397,7 @@ variable [DecidableEq M] [DecidableEq Y]
 @[expose]
 def checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (m_idx, r_idx) => decide (m' ≠ m_idx) && verify hash k r_idx m' t'
@@ -411,10 +408,7 @@ indices), `m'` was never queried in any issued slot (`!(pads.map Prod.fst).conta
 `verify hash k r_idx m' t' = true`. -/
 def checkCounterEUF (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (_, r_idx) =>
@@ -427,10 +421,7 @@ was issued (`pads[idx]? = some (m_idx, r_idx)`, returning `false` on unissued in
 @[expose]
 def checkCounterSUF (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) : Bool :=
-  let idx := out.1
-  let cand := out.2
-  let m' := cand.1
-  let t' := cand.2
+  let (idx, m', t') := out
   match pads[idx]? with
   | none => false
   | some (m_idx, r_idx) =>
@@ -442,18 +433,20 @@ output. -/
 theorem checkCounterSUF_eq_checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) :
     checkCounterSUF hash k pads out = checkCounterSlot hash k pads out := by
+  rcases out with ⟨idx, m', t'⟩
   dsimp only [checkCounterSUF, checkCounterSlot]
-  cases pads[out.1]? with
+  cases pads[idx]? with
   | none => rfl
-  | some p => exact decide_ne_pair_and_verify_eq hash k p.2 p.1 out.2
+  | some p => exact decide_ne_pair_and_verify_eq hash k p.2 p.1 (m', t')
 
 /-- Issued-counter global message freshness implies issued-slot message freshness at the target
 counter `idx`. -/
 theorem checkCounterEUF_imp_checkCounterSlot (hash : K → M → Y) (k : K) (pads : List (M × Y))
     (out : ℕ × M × Y) :
     checkCounterEUF hash k pads out = true → checkCounterSlot hash k pads out = true := by
+  rcases out with ⟨idx, m', t'⟩
   dsimp only [checkCounterEUF, checkCounterSlot]
-  cases hget : pads[out.1]? with
+  cases hget : pads[idx]? with
   | none => simp
   | some p =>
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
