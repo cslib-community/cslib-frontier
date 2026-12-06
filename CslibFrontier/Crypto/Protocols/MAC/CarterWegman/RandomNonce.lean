@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Bind
@@ -857,8 +858,10 @@ private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
       (adaptRandomNonceForger msgLen adversary n) []
     run.map Prod.fst = ProbComp.eval (randomNonceSimulateForger msgLen adversary n) ∧
       ∀ out log tr, ((out, log), tr) ∈ run.support → log = (tr.map ofRandomBitTriple).reverse := by
-  refine runWith_adapt_eq_eval_runState_of_rep (adaptRandomNonceStep msgLen n)
-    randomNonceSimHandler (cwRandomNonceSimWordStep msgLen n)
+  dsimp only [randomNonceSimulateForger]
+  rw [ProbOracleComp.eval_runState]
+  refine ProbOracleComp.runWith_run_interpret_map_fst_of_rep (adaptRandomNonceStep msgLen n)
+    randomNonceSimHandler (fun q log => ProbComp.eval (cwRandomNonceSimWordStep msgLen n q log))
     (fun tr => (tr.map ofRandomBitTriple).reverse) (fun q tr => ?_) (adversary n []) []
   dsimp only [adaptRandomNonceStep, cwRandomNonceSimWordStep]
   by_cases hvalid : (q.2.length == msgLen n) = true
@@ -1102,11 +1105,8 @@ private theorem eval_prfIdealGame_prfRandomNonceToPrfDistinguisher_le_duf
     (fun tr => (tr.map ofRandomBitTriple).reverse) (toRandomBitTriple msgLen n)
     (by rw [randomNonceToDUF, ProbComp.eval_map, hsim]) hrepr
     (fun out tr => by
-      have hw := randomNoncePredictWord_eq_typed msgLen n out tr
-      cases h : nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) <;>
-        simp only [h] at hw ⊢
-      · rw [hw]
-      · exact hw)
+      rw [randomNoncePredictWord_eq_typed]
+      cases nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) <;> rfl)
   rw [hseed] at h ⊢
   rw [hduf]
   refine h.trans (add_le_add (add_le_add ?_ ?_) le_rfl)

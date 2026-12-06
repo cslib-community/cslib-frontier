@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.Counter
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
-public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -92,10 +91,8 @@ are in `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations`.
   (Boneh–Shoup Attack Game 7.4, after Theorem 7.10).
 * `Cslib.Crypto.Protocols.CarterWegman.isPPTOn_nonceToDUF`: the strict-PPT certificate for the
   difference-prediction reduction.
-* `Cslib.Crypto.Protocols.CarterWegman.runWith_adapt_eq_eval_runState_of_rep`,
-  `Cslib.Crypto.Protocols.CarterWegman.differenceGame_eq_bind_checkNonceDifference`: shared
-  word-to-typed forger-simulation coupling and `UHF.differenceGame` reduction lemmas reused by
-  `CarterWegman.RandomNonce`.
+* `Cslib.Crypto.Protocols.CarterWegman.differenceGame_eq_bind_checkNonceDifference`: shared
+  `UHF.differenceGame` reduction lemma reused by `CarterWegman.RandomNonce`.
 * `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfRealGame_prfNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfIdealGame_prfNonceToPrfDistinguisher_le`,
@@ -1002,64 +999,16 @@ private noncomputable def adaptNonceForger (msgLen : ℕ → ℕ) (adversary : N
     (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
     (adaptNonceStep msgLen n)) (adversary n [])).run []
 
-/-- Couple an adapted `ProbOracleComp` run against a typed stateful handler (`runWith`) with a
-stateful `ProbComp` word-level simulation (`runState`) when the word log is deterministically
-represented as `rep tr` of the typed state `tr`: if each adapted query preserves `log' = rep tr'`
-on its support and has `(reply, log')` marginal matching `wordStep`, then the full runs share the
-same `(out, log)` marginal and satisfy `log = rep tr` throughout the support. -/
-theorem runWith_adapt_eq_eval_runState_of_rep
-    {Query Query' S E α : Type} {spec : Query → Type} {spec' : Query' → Type}
-    (adaptStep : (q : Query) → StateT S (ProbOracleComp spec') (spec q))
-    (typedHandler : (q : Query') → StateT E PMF (spec' q))
-    (wordStep : (q : Query) → StateT S ProbComp (spec q))
-    (rep : E → S)
-    (hstep : ∀ q e,
-      let rhs := ProbOracleComp.runWith typedHandler (adaptStep q (rep e)) e
-      rhs.map Prod.fst = ProbComp.eval (wordStep q (rep e)) ∧
-        ∀ reply log e', ((reply, log), e') ∈ rhs.support → log = rep e')
-    (prog : ProbOracleComp spec α) (e₀ : E) :
-    let run := ProbOracleComp.runWith typedHandler
-      ((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        adaptStep) prog).run (rep e₀)) e₀
-    run.map Prod.fst = ProbComp.eval ((prog.runState wordStep).run (rep e₀)) ∧
-      ∀ out log e', ((out, log), e') ∈ run.support → log = rep e' := by
-  let step (q : Query) (e : E) :=
-    (ProbOracleComp.runWith typedHandler (adaptStep q (rep e)) e).map
-      fun ((reply, _), e') => (reply, e')
-  have hcompat (q : Query) (e : E) :
-      (step q e).map (fun (reply, e') => (reply, rep e', e')) =
-        (ProbOracleComp.runWith typedHandler (adaptStep q (rep e)) e).map
-          fun ((reply, log), e') => (reply, log, e') := by
-    rw [PMF.map_comp]
-    refine PMF.map_congr_on_support _ _ _ fun ⟨⟨reply, log⟩, e'⟩ hres => ?_
-    simp only [Function.comp_def, (hstep q e).2 reply log e' hres]
-  have hword (q : Query) (e : E) :
-      (step q e).map (fun (reply, e') => (reply, rep e')) = ProbComp.eval (wordStep q (rep e)) := by
-    rw [PMF.map_comp, ← (hstep q e).1]
-    refine PMF.map_congr_on_support _ _ _ fun ⟨⟨reply, log⟩, e'⟩ hres => ?_
-    simp only [Function.comp_def, (hstep q e).2 reply log e' hres]
-  have hrun := ProbOracleComp.runWith_run_interpret_map adaptStep typedHandler step rep id
-    hcompat prog e₀
-  simp only [id_eq] at hrun
-  rw [hrun]
-  refine ⟨?_, fun out log e' hres => ?_⟩
-  · rw [PMF.map_comp, ProbOracleComp.eval_runState]
-    simpa only [Function.comp_def] using
-      ProbOracleComp.runWith_map_state step (fun q s => ProbComp.eval (wordStep q s))
-        rep hword prog e₀
-  · rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out', tr⟩, _, h⟩
-    simp only [Prod.mk.injEq] at h
-    rw [← h.1.2, h.2]
-
 private theorem eval_nonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
     (adversary : NonceMACForger) (n : ℕ) :
     let run := ProbOracleComp.runWith nonceSimHandler (adaptNonceForger msgLen adversary n) []
     run.map Prod.fst = ProbComp.eval (nonceSimulateForger msgLen adversary n) ∧
       ∀ out log tr, ((out, log), tr) ∈ run.support → log = (tr.map ofBitTriple).reverse := by
-  refine runWith_adapt_eq_eval_runState_of_rep (adaptNonceStep msgLen n) nonceSimHandler
-    (cwNonceSimWordStep msgLen n) (fun tr => (tr.map ofBitTriple).reverse)
-    (fun q tr => ?_) (adversary n []) []
+  dsimp only [nonceSimulateForger]
+  rw [ProbOracleComp.eval_runState]
+  refine ProbOracleComp.runWith_run_interpret_map_fst_of_rep (adaptNonceStep msgLen n)
+    nonceSimHandler (fun q log => ProbComp.eval (cwNonceSimWordStep msgLen n q log))
+    (fun tr => (tr.map ofBitTriple).reverse) (fun q tr => ?_) (adversary n []) []
   dsimp only [adaptNonceStep, cwNonceSimWordStep]
   set msg := undelimit q.2
   set nonce := dropDelimited q.2
@@ -1125,12 +1074,8 @@ theorem differenceGame_eq_bind_checkNonceDifference
   rw [hrepr out log tr hmem]
   have hw := hword out tr
   cases hguess : nonceDifferenceGuess tr (cand out) with
-  | none =>
-    rw [hguess] at hw
-    simp [checkNonceDifference, hguess, hw]
-  | some guess =>
-    rw [hguess] at hw
-    simp [checkNonceDifference, hguess, hw, UHF.DifferenceGuess.check, List.ofFn_inj]
+  | none => simp_all [checkNonceDifference]
+  | some guess => simp_all [checkNonceDifference, UHF.DifferenceGuess.check, List.ofFn_inj]
 
 private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
     (hash : ℕ → List Bool → List Bool → List Bool)
@@ -1274,15 +1219,12 @@ private theorem eval_prfIdealGame_prfNonceToPrfDistinguisher_le_duf
     (nonceToDUF msgLen adversary) n _ (noncePredictWord (msgLen n) n)
     (fun tr => (tr.map ofBitTriple).reverse) (toBitTriple (msgLen n) n)
     (by rw [nonceToDUF, ProbComp.eval_map, hsim]) hrepr
-    (fun ((msg, nonce), tag) tr => by
-      have hw : noncePredictWord (msgLen n) n ((msg, nonce), tag) (tr.map ofBitTriple).reverse =
-          _ := noncePredictWord_eq_typed (msgLen n) n ((msg, nonce), tag) tr
+    (fun out tr => by
+      rw [show @ofBitTriple (msgLen n) n =
+          Prod.map (Prod.map List.ofFn List.ofFn) List.ofFn from rfl,
+        noncePredictWord_eq_typed]
       dsimp only [toBitTriple]
-      cases h : nonceDifferenceGuess tr
-          ((BitString.ofList (msgLen n) msg, BitString.ofList n nonce), BitString.ofList n tag)
-        <;> simp only [h] at hw ⊢
-      · rw [hw]
-      · exact hw)
+      cases nonceDifferenceGuess tr _ <;> rfl)
   rw [hseed] at h ⊢
   rw [hduf]
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using h
