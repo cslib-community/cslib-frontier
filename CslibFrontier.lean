@@ -2217,6 +2217,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Efficient
+public import CslibFrontier.Computability.Circuit.Arithmetic.EquivariantReynolds
 public import CslibFrontier.Logics.Propositional.CSP.Quadratic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.FastInsert
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
