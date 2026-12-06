@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 
 /-!
 # Workspace of the buffered-input handoff
@@ -44,8 +43,8 @@ theorem workTapePos_runFrom_prepareInput_mem_window (mark : Symbol)
       workTapes := Function.update cfg.workTapes (Fin.natAdd k 1)
         (Function.update (cfg.workTapes (Fin.natAdd k 1)) (-1) (some mark)) }
   have hmark : marker.runFrom (cfg.withState (some marker.q₀)) 2 = mid := by
-    rw [runFrom_markWork_tapeEmb _ _ _ rfl]
-    simp [mid, Cfg.withState, hflag]
+    simp [marker, runFrom_tapeEmb, oneTapeCfg, Cfg.withState, extendTapes_q₀,
+      runFrom_markWork, embed_tapeEmb, mid, hflag]
   have hP₀ (m : ℕ) (hm : m < 2) (j : Fin (k + 2)) :
       (marker.runFrom (cfg.withState (some marker.q₀)) m).workTapePos j ∈ window bound := by
     rcases (show m = 0 ∨ m = 1 by omega) with rfl | rfl
