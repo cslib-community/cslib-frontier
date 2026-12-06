@@ -445,6 +445,11 @@ def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_resul
 
 def pack(root: Path, output: Path, env: dict) -> str:
     context = source_context(root, env, "merge_group")
+    outcome = env.get("PACKAGES_CACHE_OUTCOME", "")
+    hit = env.get("PACKAGES_CACHE_HIT", "")
+    require(outcome == "success" and hit == "true",
+            "Dependencies were not restored from the Actions packages cache "
+            f"(outcome={outcome or 'unset'!r}, cache-hit={hit or 'unset'!r})")
     run_id, attempt = (int(env.get(key, "0")) for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
     require(positive(run_id) and positive(attempt), "Invalid producer run identity")
     require(not output.resolve().is_relative_to(root.resolve()),

@@ -60,6 +60,9 @@ tuples gives a better constant.
   `Cslib.Probability.IsKWiseIndependentHash.comp_surjective_addMonoidHom`: preservation of
   `k`-wise independence under seed equivalences, injective domain maps, output equivalences, and
   surjective additive group homomorphisms.
+* `Cslib.Probability.IsKWiseIndependentHash.pi`,
+  `Cslib.Probability.IsKWiseIndependentHash.uncurry`: independent copies of a family read side by
+  side are `k`-wise independent, and so are the letters of a family of `k`-wise independent words.
 * `Cslib.Probability.isKWiseIndependentHash_of_surjective`: an additive family whose restrictions
   to sets of at most `k` points are onto is `k`-wise independent.
 * `Cslib.Probability.isKWiseIndependentHash_id`: a uniformly random function is `k`-wise
@@ -203,6 +206,23 @@ theorem expect_prod (hh : IsKWiseIndependentHash k h) {T : Finset X} (hT : #T �
     card_univ, ← Fintype.prod_sum, Fintype.card_fun, Nat.cast_pow, inv_pow]
 
 end Expect
+
+/-- **Independent copies read side by side**: if each `i j` is drawn independently, the values
+`j ↦ h (i j) x` of finitely many copies of a `k`-wise independent family form a `k`-wise
+independent family. -/
+theorem pi {J : Type*} [Fintype J] [DecidableEq J] (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k fun (i : J → ι) x j => h (i j) x where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    have hset : ({i : J → ι | T.restrict (fun x j => h (i j) x) = y} : Finset (J → ι)) =
+        Fintype.piFinset fun j => {i | T.restrict (h i) = fun x => y x j} := by
+      ext i
+      simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, funext_iff, restrict]
+      exact forall_comm
+    rw [hset, Fintype.dens_piFinset,
+      prod_congr rfl fun j _ => hh.dens_filter_restrict_eq hT fun x => y x j,
+      prod_const, card_univ, Fintype.card_fun, Nat.cast_pow, inv_pow, ← pow_mul, ← pow_mul,
+      mul_comm]
 
 /-- Postcomposing the output values with a surjective additive group homomorphism `π : Y →+ Z`
 between finite additive groups preserves `k`-wise independence. -/
@@ -451,5 +471,47 @@ theorem isKWiseIndependentHash_id [Fintype X] [DecidableEq X] [Nonempty Y] (k : 
     dsimp only [id_eq]
     rw [Finset.dens_eq_card_div_card, hcard_filter, hcard_all, Nat.cast_mul, Nat.cast_pow,
       div_mul_cancel_right₀ hrest_ne]
+
+/-- **Independent words give independent letters**: if the values of a family are words
+`Z → Y` and any `k` of them are independent and uniform, then so are any `k` of their letters. -/
+theorem IsKWiseIndependentHash.uncurry {Z : Type*} [Fintype Z] [DecidableEq Z] {k : ℕ}
+    {h : ι → X → Z → Y} (hh : IsKWiseIndependentHash k h) :
+    IsKWiseIndependentHash k fun i (p : X × Z) => h i p.1 p.2 where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    -- the letters asked of the word at `x`
+    let F (x : X) : Finset Z := {z | (x, z) ∈ T}
+    let good (x : X) (w : Z → Y) : Prop := ∀ z (hz : (x, z) ∈ T), w z = y ⟨(x, z), hz⟩
+    have hword : ∀ x ∈ T.image Prod.fst,
+        (𝔼 w : Z → Y, if good x w then (1 : ℚ≥0) else 0) = ((Fintype.card Y : ℚ≥0) ^ #(F x))⁻¹ := by
+      intro x hx
+      obtain ⟨p, hp, -⟩ := mem_image.1 hx
+      have : Nonempty Y := ⟨y ⟨p, hp⟩⟩
+      have hF (z : F x) : (x, z.val) ∈ T := (mem_filter.1 z.property).2
+      rw [Fintype.expect_boole,
+        ← (isKWiseIndependentHash_id (X := Z) (Y := Y) #(F x)).dens_filter_restrict_eq le_rfl
+          fun z => y ⟨(x, z.val), hF z⟩]
+      refine congrArg (fun A => ((dens A : ℚ≥0))) (filter_congr fun w _ => ?_)
+      simp only [good, id_eq, funext_iff, restrict]
+      exact ⟨fun hw z => hw _ (hF z), fun hw z hz => hw ⟨z, mem_filter.2 ⟨mem_univ z, hz⟩⟩⟩
+    have hcard : ∑ x ∈ T.image Prod.fst, #(F x) = #T := by
+      refine Eq.symm ((card_eq_sum_card_image Prod.fst T).trans (sum_congr rfl fun x _ => ?_))
+      refine card_nbij' Prod.snd (Prod.mk x) (fun p hp => ?_) (fun z hz => ?_) (fun p hp => ?_)
+        fun _ _ => rfl
+      · obtain ⟨hpT, rfl⟩ := mem_filter.1 hp
+        exact mem_filter.2 ⟨mem_univ _, hpT⟩
+      · exact mem_filter.2 ⟨(mem_filter.1 hz).2, rfl⟩
+      · obtain ⟨-, rfl⟩ := mem_filter.1 hp
+        rfl
+    have hiff (i : ι) : T.restrict (fun p => h i p.1 p.2) = y ↔
+        ∀ x ∈ T.image Prod.fst, good x (h i x) := by
+      refine ⟨fun hi x _ z hz => congrFun hi ⟨(x, z), hz⟩, fun hi => funext fun p => ?_⟩
+      exact hi p.val.1 (mem_image_of_mem _ p.property) p.val.2 p.property
+    simp only [hiff]
+    have hbool := Fintype.expect_boole (𝕜 := ℚ≥0) fun i => ∀ x ∈ T.image Prod.fst, good x (h i x)
+    rw [NNRat.cast_id] at hbool
+    simp only [← hbool, ← Finset.prod_boole]
+    rw [hh.expect_prod (card_image_le.trans hT) fun x w => if good x w then (1 : ℚ≥0) else 0,
+      prod_congr rfl hword, prod_inv_distrib, prod_pow_eq_pow_sum, hcard]
 
 end Cslib.Probability

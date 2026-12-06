@@ -79,7 +79,7 @@ example (w : List Bool) (t : ℕ) :
 -- Actual native initialization can be followed by the existing native range/result check.
 example : ComputableInSpace
     (fun p : Parameters => result ((prepare p).getD ⟨0, 0, 0, 0, false⟩))
-    encParameters (encOption encNat) (fun p => (encParameters p).length) := by
+    encParameters (encSilentOption encNat) (fun p => (encParameters p).length) := by
   have hs : ComputableInSpace
       (fun p : Parameters => (prepare p).getD ⟨0, 0, 0, 0, false⟩)
       encParameters encState (fun p => (encParameters p).length) :=

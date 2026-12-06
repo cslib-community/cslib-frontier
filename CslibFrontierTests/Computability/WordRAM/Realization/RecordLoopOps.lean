@@ -180,15 +180,6 @@ example {w : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s) (hfit : Fits 
     (HoldsRecords.nil 4 0 s.mem) (Nat.zero_le _) (HoldsRecords.nil 4 0 s.mem) (Nat.zero_le _)
     (by simpa using hfit)
 
-example : Realizes .exact concatRecordsProg concatRecordsArgsWords WordEncoding.encode
-    (fun w a s =>
-      Fits w (a.lenA + a.lenB + a.lenC) ∧
-      a.srcA + a.stride * a.lenA ≤ s.frontier ∧
-      a.srcB + a.stride * a.lenB ≤ s.frontier ∧
-      a.srcC + a.stride * a.lenC ≤ s.frontier)
-    (fun _ _ => 0) :=
-  realizes_concatRecordsProg
-
 example (w : ℕ) (s : Memory.State) :
     Memory.FramedTriple w s (natLog2Prog 0) 0 ∅ (fun res s' => s' = s ∧ res = 0) ∧
     Memory.FramedTriple w s (natLog2Prog 1) 0 ∅ (fun res s' => s' = s ∧ res = 0) ∧

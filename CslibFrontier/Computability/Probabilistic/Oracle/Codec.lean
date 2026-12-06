@@ -289,7 +289,7 @@ theorem IsOraclePPTOn.wordOracle_state
     {stateEncoding : State ↪ List Bool}
     {typed : Caller → Q → StateT State (WordOracleComp External) R}
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encProd opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
@@ -313,7 +313,7 @@ theorem IsOraclePPTOn.wordOracle_state
     dsimp only [EIn, encHandlerCall]; fun_prop
   have hopt : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => c.decodeQuery x.2.1)
-      EIn (encOption queryEncoding) := hdecode.comp hreq
+      EIn (encSilentOption queryEncoding) := hdecode.comp hreq
   have hgetQ : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).getD defaultQuery)
       EIn queryEncoding := by fun_prop
@@ -362,7 +362,7 @@ theorem IsOraclePPTOn.run_wordOracle_open
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encProd opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
