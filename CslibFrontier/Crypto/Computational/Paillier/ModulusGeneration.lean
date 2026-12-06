@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.StatisticalDistance.Filter
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum.Prime
 

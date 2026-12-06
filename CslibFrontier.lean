@@ -6702,6 +6702,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreePro
 public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Learning
 public import CslibFrontier.Foundations.BooleanAnalysis.Convolution
+public import CslibFrontier.Probability.StatisticalDistance.Filter
 public import CslibFrontier.Computability.WordRAM.Multiword
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Bits
