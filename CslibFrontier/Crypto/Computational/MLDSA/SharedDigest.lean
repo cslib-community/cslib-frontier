@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixSampling
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
