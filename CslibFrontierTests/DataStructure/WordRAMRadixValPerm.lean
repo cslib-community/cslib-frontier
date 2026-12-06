@@ -437,15 +437,6 @@ theorem test_radix_stability_and_orderEmbOfFin :
   exact sorted_perm_eq_orderEmbOfFin (f := fun x : Fin 8 => 10 * x.val) hS (by decide)
     (by decide) hmem hps.1 hps.2 r
 
-private theorem readPacked_1_4_64_0 (mem : ℕ → ℕ) : readPacked 1 4 64 mem 0 = mem 1 % 16 := by
-  simp only [readPacked, readBitSlice, wordOffset, bitOffset, Nat.zero_mod, Nat.zero_mul,
-    Nat.sub_zero, Nat.shiftRight_zero]
-  rw [show 0 / 64 * 4 + 0 / 64 = 0 from rfl, show min 4 64 = 4 from rfl,
-    show 4 - 4 = 0 from rfl, show (16 : ℕ) = 2 ^ 4 from rfl]
-  simp only [Nat.pow_zero, Nat.sub_self, Nat.and_zero, Nat.zero_shiftLeft,
-    Nat.xor_zero, Nat.add_zero]
-  exact Nat.and_two_pow_sub_one_eq_mod _ 4
-
 private theorem native_radix_stage :
     let e : RadixSortEnv := ⟨2, 0, 5, 0, 8, 3, 4, 4, 0, 2, 4, 64⟩
     ∃ (r1 C1 : ℕ) (c1 : Code .exact r1) (x1 y1 : Data r1),
@@ -557,7 +548,6 @@ theorem test_valPerm_len0 :
   have ha : ValPermArraysValid 64 a nF nF s₀ :=
     mk_valPerm_valid 2 rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (fun i => i.elim0) (fun i => i.elim0)
-  have hap : packedWords 0 4 64 = 2 := by decide
   have hpre := permutePackedProg_framedTriple hwf ha ⟨fun i => i.elim0⟩ (p := p) (dstIdx := dstIdx)
     rfl rfl (by decide) (by decide) (fun i => i.elim0)
     (fun x hx => by simp [PackedPermEnv.valsReg, PackedPermEnv.dstReg, p] at hx)
