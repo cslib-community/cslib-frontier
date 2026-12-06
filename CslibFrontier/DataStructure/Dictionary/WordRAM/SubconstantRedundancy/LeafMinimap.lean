@@ -29,7 +29,8 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024]; [Pat
 (`minimapLookupHeaderGenProg`), full query (`minimapQueryGenProg`), and in-place overwrite
 (`minimapOverwriteGenProg`) into parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified
 via `Memory.FramedTriple` and `Realizes .exact`. Atomic key replacement with relocation
-(`Minimap.replace`) and the full dynamic dictionary tree remain open under `#5349`.
+(`Minimap.replace`) is realized in `LeafMinimapReplace`; the full dynamic dictionary tree remains
+open under `#5349`.
 
 The bitstream layout, register records, and Word-RAM realizations are original formalization
 infrastructure over `Minimap`.
@@ -201,7 +202,8 @@ private theorem MinimapTablesRep.subEntryBits_pos (htab : MinimapTablesRep e X s
   rw [hb0, pow_zero] at hlt
   omega
 
-private theorem MinimapTablesRep.hdrBits_pos (htab : MinimapTablesRep e X scheme mem) :
+/-- The leaf header width `e.hdrBits` is positive whenever `MinimapTablesRep` holds. -/
+theorem MinimapTablesRep.hdrBits_pos (htab : MinimapTablesRep e X scheme mem) :
     0 < e.hdrBits := by
   by_contra h0
   have hb0 : e.hdrBits = 0 := by omega
@@ -218,7 +220,8 @@ private theorem MinimapTablesRep.valBound_pos {Q V : ℕ}
   rw [mul_zero, Spillover.spillUniv_of_le (Nat.zero_le _)] at hpos
   omega
 
-private theorem MinimapTablesRep.header_add_mul_lt_pow (htab : MinimapTablesRep e X scheme mem)
+/-- Mixed-radix leaf header `sp + K ^ n' * sub` fits in `e.hdrBits` bits. -/
+theorem MinimapTablesRep.header_add_mul_lt_pow (htab : MinimapTablesRep e X scheme mem)
     {sp sub : ℕ} (hsp : sp < (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf)
     (hsub : sub < e.uLeaf.choose e.nLeaf) :
     sp + (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf * sub < 2 ^ e.hdrBits :=
@@ -421,7 +424,8 @@ def minimapLookupHeaderGenProg : MinimapEnv × (ℕ × ℕ) → Memory.Prog Mini
       e.subTabOff = mmSubTabOff e ∧ mmLookupEndOff e ≤ totalBits ∧
       Fits w totalBits ∧ e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem minimap_powK_off_lt {totalBits r : ℕ} {e : MinimapEnv}
+/-- Every entry `r ≤ e.nLeaf` of the `powK` table lies strictly inside `[0, totalBits)`. -/
+theorem minimap_powK_off_lt {totalBits r : ℕ} {e : MinimapEnv}
     (hhb_pos : 0 < e.hdrBits) (hr : r ≤ e.nLeaf) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.mmTabBitOff + r * e.hdrBits < totalBits := by
   have := add_mul_le_mul (c := e.hdrBits) (show r < e.nLeaf + 1 by omega)
@@ -612,7 +616,8 @@ variable {w totalBits Q V : ℕ} {ctx : MinimapLeafCtx}
   {scheme : DynamicMatching.Scheme ctx.env.uLeaf ctx.env.nLeaf}
   {enc : Minimap.FixedEncoded ctx.env.uLeaf ctx.env.nLeaf (Q * V)} {s : Memory.State}
 
-private theorem LeafCtxValid.spillUniv_le (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) :
+/-- Spillover radix `Spillover.spillUniv (Q * V) nLeaf` fits within `2 ^ w`. -/
+theorem LeafCtxValid.spillUniv_le (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) :
     Spillover.spillUniv (Q * V) ctx.env.nLeaf ≤ 2 ^ w := by
   have hch : 1 ≤ ctx.env.uLeaf.choose ctx.env.nLeaf := Nat.choose_pos hc.tables_rep.nLeaf_le_uLeaf
   have hpow : Spillover.spillUniv (Q * V) ctx.env.nLeaf ≤
@@ -622,7 +627,8 @@ private theorem LeafCtxValid.spillUniv_le (hc : LeafCtxValid w totalBits Q V ctx
     (hc.tables_rep.hdrUniv_le_pow.trans
       (Nat.pow_le_pow_right two_pos (hc.env_w ▸ hc.tables_rep.hdrBits_le_w)))
 
-private theorem LeafCtxValid.memBits_lt (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) :
+/-- Payload slot width `ctx.spill.memBits` fits strictly below `2 * w`. -/
+theorem LeafCtxValid.memBits_lt (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) :
     ctx.spill.memBits < 2 * w := by
   rw [hc.memBits_eq]
   have hw := hc.w_ge
@@ -632,14 +638,16 @@ private theorem LeafCtxValid.memBits_lt (hc : LeafCtxValid w totalBits Q V ctx s
       (Nat.mul_lt_mul_of_pos_left hc.valBound_lt (Nat.two_pow_pos w))
   exact memBits_lt_of_lt_two_pow (by omega) hprod
 
-private theorem LeafCtxValid.slot_bd (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
+/-- Every slot `b : Fin ctx.env.nLeaf` fits inside `[0, totalBits)`. -/
+theorem LeafCtxValid.slot_bd (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
     (b : Fin ctx.env.nLeaf) :
     ctx.loc.slotsBitOff + b.val * ctx.spill.memBits + ctx.spill.memBits ≤ totalBits := by
   have := add_mul_le_mul (c := ctx.spill.memBits) b.isLt
   have := hc.slots_bd
   omega
 
-private theorem minimap_leaf_setup (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) {u : ℕ}
+/-- Shared safety setup for reading a leaf header and invoking `minimapLookupHeaderGenProg`. -/
+theorem minimap_leaf_setup (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) {u : ℕ}
     (hu_lt : u < ctx.env.uLeaf) (hfit_tb : Fits w totalBits) :
     BitAccessPre w ⟨ctx.env.streamBase, ctx.loc.hdrBitOff, ctx.env.hdrBits, ctx.env.w⟩ s ∧
     MinimapLookupHeaderPre w (ctx.env, (enc.header.val, u)) s := by
@@ -1000,6 +1008,40 @@ theorem minimapOverwrite_framedTriple (hc : LeafCtxValid w totalBits Q V ctx sch
 
 end
 
+/-- Shared `Memory.FramedTriple` short-circuit for leaf updates that read the header, call
+`minimapLookupHeaderGenProg`, and return `()` when `lkp.found = 0`. -/
+theorem minimapGuard_framedTriple_of_notMem {w totalBits X : ℕ} {ctx : MinimapLeafCtx}
+    {scheme : DynamicMatching.Scheme ctx.env.uLeaf ctx.env.nLeaf} {s : Memory.State}
+    (hew : ctx.env.w = w) (hhdr_bd : ctx.loc.hdrBitOff + ctx.env.hdrBits ≤ totalBits)
+    (htab_bd : mmLookupEndOff ctx.env ≤ totalBits)
+    (hfr : ctx.env.streamBase + packedWords totalBits 1 w ≤ s.frontier)
+    (htab : MinimapTablesRep ctx.env X scheme s.mem)
+    (hdr : Fin (Minimap.headerUniv ctx.env.uLeaf ctx.env.nLeaf X ctx.env.nLeaf))
+    (hhdr : readBitsAt ctx.env.streamBase ctx.loc.hdrBitOff ctx.env.hdrBits w s.mem = hdr.val)
+    (u : Fin ctx.env.uLeaf)
+    (hu : u ∉ ((Minimap.headerEquiv ctx.env.uLeaf ctx.env.nLeaf
+      (Spillover.spillUniv X ctx.env.nLeaf)).symm hdr).1.val)
+    (body : ℕ → MinimapLookupResult → Memory.Prog Unit) :
+    Memory.FramedTriple w s
+      (do
+        let h ← readBitsAtGenProg
+          ⟨ctx.env.streamBase, ctx.loc.hdrBitOff, ctx.env.hdrBits, ctx.env.w⟩
+        let lkp ← minimapLookupHeaderGenProg (ctx.env, (h, u.val))
+        if lkp.found = 0 then pure () else body h lkp)
+      8 ∅ fun _ t => t = s := by
+  have hhdr_pos := htab.hdrBits_pos
+  have hw : 0 < w := hew ▸ hhdr_pos.trans_le htab.hdrBits_le_w
+  refine (readBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
+    (a := ⟨ctx.env.streamBase, ctx.loc.hdrBitOff, ctx.env.hdrBits, ctx.env.w⟩) (s := s)
+    hew hw (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right hhdr_pos) hhdr_bd) hfr).call_eq
+    (c₂ := 6) subset_rfl ?_
+  rw [hhdr]
+  refine (minimapLookupHeader_framedTriple hew htab_bd hfr htab hdr u).call (c₂ := 0)
+    subset_rfl fun lkp t₂ ⟨ht₂, hlkp₂⟩ _ => ?_
+  rw [Minimap.lookupHeader_of_notMem scheme hu] at hlkp₂
+  rw [ht₂, hlkp₂, ite_eq_left rfl]
+  exact Memory.FramedTriple.pure rfl
+
 /-- `Memory.FramedTriple` specification for `minimapOverwriteGenProg` on an absent key
 (`u` outside the decoded active set of `hdr`), proving cost `≤ 8`, empty modifies-set, and exact
 state preservation (`t = s`). -/
@@ -1015,20 +1057,8 @@ theorem minimapOverwrite_framedTriple_of_notMem {w totalBits X : ℕ} {ctx : Min
     (hu : u ∉ ((Minimap.headerEquiv ctx.env.uLeaf ctx.env.nLeaf
       (Spillover.spillUniv X ctx.env.nLeaf)).symm hdr).1.val) (q v : ℕ) :
     Memory.FramedTriple w s (minimapOverwriteGenProg (ctx, ⟨u.val, q, v⟩)) 8 ∅ fun _ t =>
-      t = s := by
-  have hhdr_pos := htab.hdrBits_pos
-  have hw : 0 < w := hew ▸ hhdr_pos.trans_le htab.hdrBits_le_w
-  dsimp only [minimapOverwriteGenProg]
-  refine (readBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
-    (a := ⟨ctx.env.streamBase, ctx.loc.hdrBitOff, ctx.env.hdrBits, ctx.env.w⟩) (s := s)
-    hew hw (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right hhdr_pos) hhdr_bd) hfr).call_eq
-    (c₂ := 6) subset_rfl ?_
-  rw [hhdr]
-  refine (minimapLookupHeader_framedTriple hew htab_bd hfr htab hdr u).call (c₂ := 0)
-    subset_rfl fun lkp t₂ ⟨ht₂, hlkp₂⟩ _ => ?_
-  rw [Minimap.lookupHeader_of_notMem scheme hu] at hlkp₂
-  rw [ht₂, hlkp₂, ite_eq_left rfl]
-  exact Memory.FramedTriple.pure rfl
+      t = s :=
+  minimapGuard_framedTriple_of_notMem hew hhdr_bd htab_bd hfr htab hdr hhdr u hu _
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `minimapOverwriteGenProg`. -/
 theorem realizes_minimapOverwriteGen :

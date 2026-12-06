@@ -49,6 +49,7 @@ or projection chains, together with shared codec and lowered-call certificate he
 * `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_pure`, `.lowerWith_sample`, `.lowerWith_bind`,
   `.lowerWith_queryPure`, `.lowerWith_forwardParty`: port-parameterized `ProbOracleComp.lowerWith`
   combinators over `WordInterface.net port`.
+* `Cslib.Crypto.Protocols.UC.clampWord_clampWord`: clamping an already-clamped word is idempotent.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`: clamping a word to a unary bound is
   computable in polynomial time.
 -/
@@ -190,6 +191,11 @@ theorem length_clampWord_le (bound : ℕ) (w : List Bool) : (clampWord bound w).
   split_ifs with h
   · exact h
   · exact Nat.zero_le _
+
+/-- Clamping an already-clamped word is idempotent. -/
+theorem clampWord_clampWord (bound : ℕ) (w : List Bool) :
+    clampWord bound (clampWord bound w) = clampWord bound w :=
+  clampWord_of_le (length_clampWord_le bound w)
 
 /-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}

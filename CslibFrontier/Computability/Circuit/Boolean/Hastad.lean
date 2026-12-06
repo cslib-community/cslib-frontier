@@ -60,6 +60,8 @@ every free bit. The counted form also bounds the Fourier tails of small circuits
   `k`, leaving a `1 / (16 k + 1)` fraction of the free bits.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le`: random
   restrictions make small circuits of constant depth shallow.
+* `Cslib.Circuits.Boolean.Unbounded.exists_shallow_of_computes`: existence of a restriction
+  collapsing a small unbounded-fan-in circuit to a shallow decision tree.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_computes_parity`: Håstad's theorem for
   circuits.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_formula_computes_parity`: Håstad's theorem
@@ -319,12 +321,15 @@ theorem shallow_output {C : Circuit signature n 1} (hs : 2 ≤ s)
     exact hρ k (by simpa only [Circuit.outputDepths, Function.comp_apply, hw,
       Program.wireDepths_gateWire] using C.outputDepths_le_depth 0)
 
-/-- **Håstad's theorem** for circuits with unbounded fan-in. A circuit of depth `d` computing the
-parity of `n` bits has at least `2 ^ s` gates, for every `s ≥ 2` with `s (16 s + 1) ^ d ≤ n`. -/
-theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
-    (hC : C.Computes interpretation (single (parity n))) (hs : 2 ≤ s)
-    (hn : s * (16 * s + 1) ^ C.depth ≤ n) : 2 ^ s ≤ C.size := by
-  by_contra! hS
+/-- **Håstad shallow-tree collapse** for circuits with unbounded fan-in: a circuit of depth `d`
+and size `< 2 ^ s` (`2 ≤ s`, `s (16 s + 1) ^ d ≤ n`) collapses under some restriction leaving
+`n / (16 * s + 1) ^ d` coordinates free to a function of decision-tree depth `< s`. -/
+theorem exists_shallow_of_computes {f : BooleanFunction n} {C : Circuit signature n 1}
+    (hC : C.Computes interpretation (single f)) (hs : 2 ≤ s) (hsize : C.size < 2 ^ s)
+    (hn : s * (16 * s + 1) ^ C.depth ≤ n) :
+    ∃ ρ : PartialAssignment (Fin n),
+      ρ.free.card = n / (16 * s + 1) ^ C.depth ∧ Shallow s ρ f := by
+  classical
   set ℓ := n / (16 * s + 1) ^ C.depth
   -- fewer than all restrictions leaving `ℓ` bits free make some gate deep
   have h := two_pow_mul_card_filter_exists_not_shallow_le (p := C.program) hs hn C.depth le_rfl
@@ -335,15 +340,23 @@ theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
       ¬ Shallow s ρ fun x => C.program.eval interpretation x k} <
       #(PartialAssignment.withFree (Fin n) ℓ) :=
     Nat.lt_of_mul_lt_mul_left (a := 2 ^ s) (h.trans_lt
-      (Nat.mul_lt_mul_of_pos_right ((card_filter_le _ _).trans_lt (by simpa using hS)) hW))
+      (Nat.mul_lt_mul_of_pos_right ((card_filter_le _ _).trans_lt (by simpa using hsize)) hW))
   obtain ⟨ρ, hρ, hgood⟩ := exists_mem_notMem_of_card_lt_card hlt
   have hout := shallow_output hs fun k hk =>
     by_contra fun hdeep => hgood (mem_filter.2 ⟨hρ, k, hk, hdeep⟩)
-  have hpar : (fun x => C.program.trace interpretation x (C.outputs 0)) = parity n :=
+  have hf_eq : (fun x => C.program.trace interpretation x (C.outputs 0)) = f :=
     funext fun x => congrFun (hC x) 0
-  rw [hpar] at hout
-  exact not_shallow_parity ((PartialAssignment.mem_withFree.1 hρ).symm ▸
-    Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hn) hout
+  rw [hf_eq] at hout
+  exact ⟨ρ, PartialAssignment.mem_withFree.1 hρ, hout⟩
+
+/-- **Håstad's theorem** for circuits with unbounded fan-in. A circuit of depth `d` computing the
+parity of `n` bits has at least `2 ^ s` gates, for every `s ≥ 2` with `s (16 s + 1) ^ d ≤ n`. -/
+theorem two_pow_le_size_of_computes_parity {C : Circuit signature n 1}
+    (hC : C.Computes interpretation (single (parity n))) (hs : 2 ≤ s)
+    (hn : s * (16 * s + 1) ^ C.depth ≤ n) : 2 ^ s ≤ C.size := by
+  by_contra! hS
+  obtain ⟨ρ, hfree, hout⟩ := exists_shallow_of_computes hC hs hS hn
+  exact not_shallow_parity (hfree.symm ▸ Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hn) hout
 
 /-- **Håstad's theorem** for formulas with unbounded fan-in. A formula of depth `d` computing the
 parity of `n` bits has at least `2 ^ s` operation nodes, for every `s ≥ 2` with

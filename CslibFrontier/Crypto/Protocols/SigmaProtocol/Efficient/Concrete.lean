@@ -265,7 +265,11 @@ theorem chvzk_computationalSpecialHVZK_of_indistinguishableWithin
   ppt := hppt
   accepts := hacc
   indistinguishable encτ :=
-    (hbound encτ).indistinguishable PolyResource (hsched encτ) hneg
+    (hbound encτ).indistinguishable PolyResource
+      (fun A hA =>
+        let ⟨r, hr, hw⟩ := hsched encτ A hA
+        ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+      hneg
 
 end ConcreteCHVZK
 
