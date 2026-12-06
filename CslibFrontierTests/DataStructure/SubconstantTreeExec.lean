@@ -37,20 +37,6 @@ open Cslib.DataStructure.Dictionary.SubconstantRedundancy Cslib.OracleComp
 open CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 open CslibFrontierTests.SubconstantParams
 
-/-- Concrete universe lower bound `4 ≤ canonP.univ`. -/
-theorem four_le_sublinear_univ : 4 ≤ canonP.univ := by
-  rw [canonicalSchedule_univ sublinearRegime]
-  have := sublinearRegime.two_mul_n_le_univ
-  have := sublinearRegime.two_le_n
-  omega
-
-private theorem two_lt_canonP_cap : 2 < canonP.cap := by
-  rw [canonicalSchedule_cap sublinearRegime]
-  have h16 : 16 ≤ testN := (by decide : 16 ≤ 2 ^ 4).trans
-    ((Nat.pow_le_pow_right Nat.two_pos (ValidRegime.four_le_thresholdLogN 1 1)).trans
-      sublinearRegime.n_ge_threshold)
-  omega
-
 private theorem endToEnd_validHistory
     (k₁ k₂ : Fin canonP.univ) (hk12 : k₁ ≠ k₂) (k₃ : Fin canonP.univ) :
     (Dynamic.spec canonP.univ canonP.valBound canonP.cap).ValidHistory
@@ -115,13 +101,7 @@ theorem endToEnd_execHistory_trace_and_query_weight_bound
   have hk23 : k₂ ≠ k₃ := Fin.ne_of_val_ne (by decide : (1 : ℕ) ≠ 2)
   have hvh := endToEnd_validHistory k₁ k₂ hk12 k₃
   let N := (1 + 2 * ops.countP Dynamic.Op.isUpdate) * canonP.sumNumNodes (canonP.depth + 1)
-  have hfuel_lt : (N : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ (N + 1) < 1 := by
-    have hlt : N < 2 ^ (N + 1) :=
-      Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self N))
-    rw [← ENNReal.inv_pow, ← div_eq_mul_inv, ENNReal.div_lt_iff
-      (Or.inl (pow_ne_zero _ two_ne_zero)) (Or.inl (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)),
-      one_mul]
-    exact_mod_cast hlt
+  have hfuel_lt : (N : ℝ≥0∞) * (2⁻¹ : ℝ≥0∞) ^ (N + 1) < 1 := mul_inv_two_pow_lt_one N
   have hnone_lt : evalWith canonP.seedDrawLaw (canonP.execHistory fuel scheme ops) none < 1 :=
     (canonP.evalWith_execHistory_none_le sublinearConcentrationReady fuel scheme hvh).trans_lt
       hfuel_lt

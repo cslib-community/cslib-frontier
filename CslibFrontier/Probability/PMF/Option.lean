@@ -25,6 +25,8 @@ whole joint law. This recovers an aborted commitment's mass without discarding t
 * `Cslib.Probability.PMF.tsum_some_mul_eq_map`: reindexing a `some`-sum via `Option.map`.
 * `Cslib.Probability.PMF.map_option_prod_apply_some`: erasure preserves every successful atom.
 * `Cslib.Probability.PMF.ext_prod_option`: the marginal and erased projection determine the law.
+* `Cslib.Probability.PMF.exists_some_ne_zero_of_none_lt_one`: mass `< 1` at `none` implies a
+  positive `some` outcome.
 -/
 
 public section
@@ -87,5 +89,16 @@ theorem ext_prod_option {α β : Type*} {p q : PMF (α × Option β)}
         _ ≤ 1 := PMF.coe_le_one _ _
     apply (ENNReal.add_left_inj hfinite).mp
     convert h using 2 <;> apply tsum_congr <;> intro b <;> cases b <;> simp [hsome]
+
+/-- If an option-valued PMF assigns mass strictly less than `1` to `none`, then some `some x`
+has positive probability. -/
+theorem exists_some_ne_zero_of_none_lt_one {α : Type*} (p : PMF (Option α))
+    (h : p none < 1) : ∃ x : α, p (some x) ≠ 0 := by
+  by_contra hall
+  push Not at hall
+  have hsum : ∑' o, p o = 1 := PMF.tsum_coe p
+  rw [tsum_option_eq] at hsum
+  simp only [hall, tsum_zero, add_zero] at hsum
+  exact h.ne hsum
 
 end Cslib.Probability.PMF

@@ -43,10 +43,13 @@ Material deviations from [LiLiangYuZhou2024, Section 5.5]:
   (through `rehashSubtreeOfPre`), pulling spliced components from whole-domain canonical
   `buildTreeFromSeeds` and potentially rebuilding strict ancestors at `1 ≤ j < ℓ₀` when `2 ≤ ℓ₀`
   (accordingly, `LocalizedSubtreeRepair` excludes strict ancestors along the modified key's path).
-* Every `OracleComp.expectedCost` bound measures a synthetic `P.nFloor ℓ`-weighted seed-draw query
-  count (`TreeSchedule.seedDrawLevelWeight`) over candidate seed draws only (including rejected
-  retries): local deterministic tree operations carry zero cost, no Word-RAM running-time theorem
-  is claimed, and `Lemma 5.3` plus Word-RAM compilation remain open under `#5349`.
+* Boundary equations (`TreeSchedule.execInit_fuel_zero`, `TreeSchedule.execHistory_fuel_zero`,
+  `TreeState.execRawInsertFresh_of_invalid`, `TreeState.execRawDeleteMem_of_invalid`) capture
+  `fuel = 0` and invalid-domain rejection; every `OracleComp.expectedCost` bound measures a
+  synthetic `P.nFloor ℓ`-weighted seed-draw query count (`TreeSchedule.seedDrawLevelWeight`) over
+  candidate seed draws only (including rejected retries): local deterministic tree operations carry
+  zero cost, no Word-RAM running-time theorem is claimed, and `Lemma 5.3` plus Word-RAM
+  compilation remain open under `#5349`.
 
 ## Main definitions
 
@@ -57,9 +60,7 @@ Material deviations from [LiLiangYuZhou2024, Section 5.5]:
 
 ## Main results
 
-* `TreeSchedule.execInit_fuel_zero`, `TreeSchedule.execHistory_fuel_zero`,
-  `TreeState.execRawInsertFresh_of_invalid`, `TreeState.execRawDeleteMem_of_invalid`,
-  `TreeState.execInsert_of_full_no_sentinels`.
+* `TreeState.execInsert_of_full_no_sentinels`.
 * `TreeState.mem_support_execRawInsertFresh_untouched`,
   `TreeState.mem_support_execRawDeleteMem_untouched`,
   `TreeState.evalWith_execRawInsertFresh_none_le`, `TreeState.evalWith_execRawDeleteMem_none_le`.
@@ -366,9 +367,8 @@ private theorem idealRun_append (sts₁ sts₂ : List P.PaddedStep)
   List.foldlM_append
 
 private theorem initPaddedDict_rootBounds (P : TreeSchedule) :
-    P.nLow 0 ≤ #(P.paddedDom P.initPaddedDict) ∧ #(P.paddedDom P.initPaddedDict) ≤ P.nHigh 0 := by
-  rw [P.nLow_zero_eq, P.nHigh_zero_eq]
-  exact ⟨P.matchesExternal_initPaddedDict.card_lo, P.matchesExternal_initPaddedDict.card_hi⟩
+    P.nLow 0 ≤ #(P.paddedDom P.initPaddedDict) ∧ #(P.paddedDom P.initPaddedDict) ≤ P.nHigh 0 :=
+  ⟨P.matchesExternal_initPaddedDict.card_lo, P.matchesExternal_initPaddedDict.card_hi⟩
 
 private theorem mem_support_dite_none {α : Type} {p : Prop} [Decidable p]
     {f : p → OracleComp P.seedDrawSpec (Option α)} {a : α}
@@ -1335,15 +1335,7 @@ theorem exists_some_mem_support_execHistory (hcr : P.ConcentrationReady) (fuel :
       trace = ((Dynamic.spec P.univ P.valBound P.cap).run (Dictionary.empty P.univ) ops).2 := by
   have hnone_lt : evalWith P.seedDrawLaw (P.execHistory fuel scheme ops) none < 1 :=
     (P.evalWith_execHistory_none_le hcr fuel scheme hvh).trans_lt hlt
-  have hex : ∃ p, evalWith P.seedDrawLaw (P.execHistory fuel scheme ops) (some p) ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    have hsum : ∑' o, evalWith P.seedDrawLaw (P.execHistory fuel scheme ops) o = 1 :=
-      PMF.tsum_coe _
-    rw [tsum_option_eq] at hsum
-    simp only [hall, tsum_zero, add_zero] at hsum
-    exact hnone_lt.ne hsum
-  obtain ⟨⟨st', trace⟩, hne⟩ := hex
+  obtain ⟨⟨st', trace⟩, hne⟩ := PMF.exists_some_ne_zero_of_none_lt_one _ hnone_lt
   have hmem := mem_support_of_mem_support_evalWith ((PMF.mem_support_iff _ _).mpr hne)
   exact ⟨st', trace, hmem, P.mem_support_execHistory hvh hmem⟩
 
@@ -1355,35 +1347,16 @@ section QueryWeightBounds
 
 variable {P : TreeSchedule}
 
-private theorem sum_inv_nFloor_le_two_div_ennreal :
-    ∀ {k : ℕ}, k ≤ P.depth →
-      ∑ j ∈ Finset.range (k + 1), (P.nFloor j : ℝ≥0∞)⁻¹ ≤ 2 / (P.nFloor k : ℝ≥0∞)
-  | 0, _ => by
-    rw [Nat.zero_add, Finset.range_one, Finset.sum_singleton, div_eq_mul_inv]
-    simpa only [one_mul] using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0∞) ≤ 2) zero_le
-  | m + 1, hk => by
-    have hm : m < P.depth := Nat.lt_of_succ_le hk
-    have h2 : 2 * P.nFloor (m + 1) ≤ P.nFloor m :=
-      (Nat.mul_le_mul_right _ ((show 2 = 2 ^ 1 by decide) ▸
-        Nat.pow_le_pow_right Nat.two_pos (P.branchBits_pos m hm))).trans (P.nFloor_step_le m hm)
-    have h2e : (2 : ℝ≥0∞) * (P.nFloor (m + 1) : ℝ≥0∞) ≤ (P.nFloor m : ℝ≥0∞) := by
-      exact_mod_cast h2
-    have hdiv : 2 / (P.nFloor m : ℝ≥0∞) ≤ (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ := by
-      rw [ENNReal.div_le_iff (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (P.nFloor_pos m hm.le)))
-        (ENNReal.natCast_ne_top _)]
-      have hne0 : (P.nFloor (m + 1) : ℝ≥0∞) ≠ 0 :=
-        Nat.cast_ne_zero.mpr (Nat.ne_of_gt (P.nFloor_pos (m + 1) hk))
-      calc (2 : ℝ≥0∞)
-          = (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ * (2 * (P.nFloor (m + 1) : ℝ≥0∞)) := by
-            rw [mul_left_comm, ENNReal.inv_mul_cancel hne0 (ENNReal.natCast_ne_top _), mul_one]
-        _ ≤ (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ * (P.nFloor m : ℝ≥0∞) :=
-            mul_le_mul_of_nonneg_left h2e zero_le
-    rw [Finset.sum_range_succ]
-    calc ∑ j ∈ Finset.range (m + 1), (P.nFloor j : ℝ≥0∞)⁻¹ + (P.nFloor (m + 1) : ℝ≥0∞)⁻¹
-        ≤ 2 / (P.nFloor m : ℝ≥0∞) + (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ :=
-          add_le_add (sum_inv_nFloor_le_two_div_ennreal hm.le) le_rfl
-      _ ≤ (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ + (P.nFloor (m + 1) : ℝ≥0∞)⁻¹ := add_le_add hdiv le_rfl
-      _ = 2 / (P.nFloor (m + 1) : ℝ≥0∞) := by rw [← two_mul, div_eq_mul_inv]
+private theorem sum_inv_nFloor_le_two_div_ennreal {k : ℕ} (hk : k ≤ P.depth) :
+    ∑ j ∈ Finset.range (k + 1), (P.nFloor j : ℝ≥0∞)⁻¹ ≤ 2 / (P.nFloor k : ℝ≥0∞) := by
+  have hle := ENNReal.ofReal_le_ofReal (P.sum_inv_nFloor_le_two_div hk)
+  rw [ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity),
+    ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (P.nFloor_pos k hk)), ENNReal.ofReal_ofNat,
+    ENNReal.ofReal_natCast] at hle
+  refine (Finset.sum_congr rfl fun j hj => ?_).symm.trans_le hle
+  rw [one_div, ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr
+    (P.nFloor_pos j ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)).trans hk))),
+    ENNReal.ofReal_natCast]
 
 private theorem expectedCost_execIdealSeedSteps_weighted_le (hcr : P.ConcentrationReady)
     {S₀ : Finset (Fin P.paddedUniv)} (hS₀ : P.nLow 0 ≤ #S₀ ∧ #S₀ ≤ P.nHigh 0)
