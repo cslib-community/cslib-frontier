@@ -18,8 +18,8 @@ import Mathlib.FieldTheory.Finiteness
 
 A static data structure stores linear forms of an input. After reading a set of cells, the image
 under the requested linear map of their common kernel describes the answers still undetermined
-by those observations. If that image always has at least `R` elements after at most `t` probes,
-an arbitrary adaptive decoder succeeds on at most a `1 / R` fraction of all inputs.
+by those observations. If every set of at most `t` cells leaves at least `R` residual values,
+with `R > 0`, an arbitrary adaptive decoder succeeds on at most a `1 / R` fraction of all inputs.
 
 The proof injects successful inputs paired with hidden target values into the full input space.
 It translates a successful input by a vector invisible to every cell on its execution. Locality
@@ -82,7 +82,12 @@ theorem mem_residualSpace (stored : Cell → Module.Dual K V) (target : V →ₗ
       ∃ v, (∀ i ∈ cells, stored i v = 0) ∧ target v = y := by
   simp [residualSpace, Submodule.mem_map, Submodule.mem_iInf, LinearMap.mem_ker]
 
-variable [Finite V] [Finite W]
+variable [Finite V]
+
+private instance (stored : Cell → Module.Dual K V) (target : V →ₗ[K] W)
+    (cells : Finset Cell) : Finite (residualSpace stored target cells) := by
+  change Finite (target '' (↑(⨅ i : cells, LinearMap.ker (stored i)) : Set V))
+  infer_instance
 
 /-- Hidden target cardinality bounds uniform-input success, even with adaptive probes and
 arbitrary nonlinear decoding. The budget counts actual requests, including repeated reads. -/

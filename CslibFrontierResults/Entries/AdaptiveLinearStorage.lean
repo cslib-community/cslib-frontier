@@ -29,16 +29,18 @@ register_result "adaptive-linear-storage-normalization" where
     pp. 15–17, and the actual OracleComp, interpret, queriesWith and interpret_id_congr \
     definitions. Accepted the algebraic generalization from finite coordinate spaces to \
     arbitrary vector spaces over a field and the use of each execution's probe count. \
-    Agent review, not human review; the quantitative entries are not asserted to be Ko's lemma."
+    Agent review, not human review; the quantitative entries are not asserted to be Ko's lemma. \
+    Source-check record: \
+    https://github.com/cslib-community/cslib-frontier/pull/11394#issuecomment-7452512827"
   scope := "A terminating deterministic read-only OracleComp decoder reads fixed scalar \
     linear forms and exactly computes a fixed scalar linear target on every input vector. \
     On every reference execution, its queried forms span the target, and there exist fixed \
     coefficients on a finite cell set, of cardinality at most that execution's probe count, \
-    that recover the target on every input. Repeated requests count toward probe length. No finite field, \
-    finite-dimensionality or globally finite address-space assumption is needed. Original \
-    coordinates are available only when included among the stored forms. Local computation \
-    and the computation of extracted coefficients are uncharged; no machine-time, randomized \
-    decoder or multiphase-conjecture claim is made."
+    that recover the target on every input. Repeated requests count toward probe length. \
+    No finite field, finite-dimensionality or globally finite address-space assumption is needed. \
+    Original coordinates are available only when included among the stored forms. \
+    Local computation and computation of extracted coefficients are uncharged; no machine-time, \
+    randomized decoder or multiphase-conjecture claim is made."
 
 register_result "adaptive-linear-storage-success" where
   title := "Residual target cardinality bounds adaptive linear-memory success with finite advice"
@@ -51,9 +53,9 @@ register_result "adaptive-linear-storage-success" where
     Cslib.DataStructure.Linear.card_blockSums_success_advice_mul_le]
   scope := "Library-original statements and proofs, without a claim of publication novelty. \
     On the uniform full finite input vector space V, a deterministic decoder making at most \
-    t adaptive reads of fixed linear forms succeeds on at most 1/R of inputs whenever every \
-    set of at most t cells leaves at least R target changes in the image of its common \
-    kernel. Arbitrary input-dependent advice in a finite alphabet H multiplies the bound \
+    t adaptive reads of fixed linear forms succeeds on at most 1/R of inputs for positive R \
+    whenever every set of at most t cells leaves at least R target changes in the image of its \
+    common kernel. Arbitrary input-dependent advice in a finite alphabet H multiplies the bound \
     by at most |H|; every fixed advice value's decoder must respect the budget on every \
     input. Residual dimension r over F_q gives R = q^r. For k disjoint nonempty blocks \
     of length ell and raw-coordinate reads, R = q^(k - floor(t/ell)), with natural-number \

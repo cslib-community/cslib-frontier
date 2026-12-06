@@ -79,18 +79,18 @@ private theorem pow_unfinished_le_card_residualSpace [Finite K] (S : Finset (I �
   let U : Finset I := Finset.univ \ completeBlocks S
   have hUcard : U.card = Nat.card I - (completeBlocks S).card := by
     simp [U, Finset.card_sdiff_of_subset (Finset.subset_univ (completeBlocks S))]
-  have hmissing : ∀ i : U, ∃ j : J, (i.1, j) ∉ S := by
+  have hmissing : ∀ i : U, ∃ j : J, (i.val, j) ∉ S := by
     intro i
-    have hi := (Finset.mem_sdiff.mp i.2).2
+    have hi := (Finset.mem_sdiff.mp i.property).2
     simpa only [completeBlocks, Finset.mem_filter, Finset.mem_univ, true_and,
       not_forall] using hi
   let missing (i : U) : J := Classical.choose (hmissing i)
-  have hmissing' (i : U) : (i.1, missing i) ∉ S := Classical.choose_spec (hmissing i)
+  have hmissing' (i : U) : (i.val, missing i) ∉ S := Classical.choose_spec (hmissing i)
   let place (z : U → K) (c : I × J) : K :=
     if hi : c.1 ∈ U then
       if c.2 = missing ⟨c.1, hi⟩ then z ⟨c.1, hi⟩ else 0
     else 0
-  have hplace (z : U → K) (i : U) : blockSums (place z) i.1 = z i := by
+  have hplace (z : U → K) (i : U) : blockSums (place z) i.val = z i := by
     simp [place, i.property]
   have hzero (z : U → K) (c : I × J) (hc : c ∈ S) : place z c = 0 := by
     by_cases hi : c.1 ∈ U
@@ -108,11 +108,15 @@ private theorem pow_unfinished_le_card_residualSpace [Finite K] (S : Finset (I �
   have hinj : Function.Injective embed := by
     intro z z' hz
     funext i
-    have hi := congrFun (congrArg Subtype.val hz) i.1
-    change blockSums (place z) i.1 = blockSums (place z') i.1 at hi
+    have hi := congrFun (congrArg Subtype.val hz) i.val
+    change blockSums (place z) i.val = blockSums (place z') i.val at hi
     simpa only [hplace] using hi
   have hcard := Nat.card_le_card_of_injective embed hinj
   simpa only [Nat.card_fun, Nat.card_eq_finsetCard, hUcard] using hcard
+
+omit [Fintype I] [DecidableEq I] [DecidableEq J]
+
+variable [Finite I]
 
 /-- An array with `k` disjoint blocks of `ℓ > 0` field elements retains at least
 `q ^ (k - t / ℓ)` possible changes to its block sums after reading at most `t` raw entries.
@@ -122,9 +126,12 @@ theorem pow_sub_div_le_card_residualSpace_blockSums [Finite K] [Nonempty J]
     Nat.card K ^ (Nat.card I - t / Nat.card J) ≤
       Nat.card (residualSpace (fun c : I × J => LinearMap.proj c)
         (blockSums (K := K)) S) := by
+  classical
+  let : Fintype I := Fintype.ofFinite I
   have hcomplete : (completeBlocks S).card ≤ t / Nat.card J :=
-    (Nat.le_div_iff_mul_le Nat.card_pos).2 ((completeBlocks_card_mul_le S).trans hS)
-  exact (Nat.pow_le_pow_right Nat.card_pos
+    (Nat.le_div_iff_mul_le (Nat.card_pos (α := J))).2
+      ((completeBlocks_card_mul_le S).trans hS)
+  exact (Nat.pow_le_pow_right (Nat.card_pos (α := K))
     (Nat.sub_le_sub_left hcomplete (Nat.card I))).trans
       (pow_unfinished_le_card_residualSpace S)
 
@@ -138,6 +145,7 @@ theorem card_blockSums_success_mul_le [Finite K] [Nonempty J]
       Nat.card {x : (I × J) → K //
         interpret (m := Id) (fun c => x c) program = blockSums x} ≤
       Nat.card K ^ (Nat.card I * Nat.card J) := by
+  classical
   have h := card_success_mul_le (fun c : I × J => LinearMap.proj c)
     (blockSums (K := K)) program hquery
     (fun S hS => pow_sub_div_le_card_residualSpace_blockSums S hS)
@@ -155,6 +163,7 @@ theorem card_blockSums_success_advice_mul_le [Finite K] [Nonempty J]
       Nat.card {x : (I × J) → K //
         interpret (m := Id) (fun c => x c) (program (advice x)) = blockSums x} ≤
       Nat.card H * Nat.card K ^ (Nat.card I * Nat.card J) := by
+  classical
   have h := card_success_advice_mul_le (fun c : I × J => LinearMap.proj c)
     (blockSums (K := K)) program advice hquery
     (fun S hS => pow_sub_div_le_card_residualSpace_blockSums S hS)

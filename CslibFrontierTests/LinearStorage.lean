@@ -51,7 +51,16 @@ private def adaptive (K : Type) [Field K] [DecidableEq K] :
 
 private theorem adaptive_correct {K : Type} [Field K] [DecidableEq K] (x : K × K) :
     interpret (m := Id) (fun i => stored K i x) (adaptive K) = target K x := by
-  by_cases h : x.1 = 0 <;> simp [adaptive, stored, target, h]
+  rw [adaptive, interpret_id_query_bind]
+  change interpret (m := Id) (fun i => stored K i x)
+    (if x.1 = 0 then query Cell.right else do
+      let _again ← query Cell.left
+      query Cell.total) = target K x
+  by_cases h : x.1 = 0
+  · rw [ite_eq_left h, interpret_query]
+    simp [stored, target, h]
+  · rw [ite_eq_right h, interpret_id_query_bind, interpret_query]
+    rfl
 
 section Adaptive
 
@@ -92,7 +101,7 @@ example {K Index : Type} {V : Type*} [Field K] [AddCommGroup V] [Module K V]
     ∃ (S : Finset Index) (coeff : S → K), S.card = 0 ∧
       ∀ x, ∑ i : S, coeff i * memory i x = 0 := by
   obtain ⟨S, coeff, hcard, hdecode⟩ :=
-    exists_nonadaptive_linear_decoder memory 0 (pure 0) (fun _ => by simp) (0 : V)
+    exists_nonadaptive_linear_decoder memory 0 (pure 0) (fun _ => rfl) (0 : V)
   refine ⟨S, coeff, Nat.eq_zero_of_le_zero ?_, ?_⟩
   · simpa only [queriesWith_pure, List.length_nil] using hcard
   · simpa only [LinearMap.zero_apply] using hdecode
