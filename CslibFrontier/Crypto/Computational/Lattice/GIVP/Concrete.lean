@@ -12,67 +12,79 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import Mathlib.LinearAlgebra.StdBasis
 import CslibFrontier.Crypto.Game.Order
+import Mathlib.Algebra.Module.ZLattice.Basic
 import Mathlib.Algebra.Order.Round
-import Mathlib.Analysis.Normed.Group.Constructions
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
-# Concrete Security Bounds and Refutations for GDD, GIVP, and IncGDD
+# Resource-Parametric Transfers and Conditional Refutations for `GDD`, `GIVP`, and `IncGDD`
 
-This module lifts the lattice problem predicates `Cslib.Crypto.GDD.IsSolution`,
-`Cslib.Crypto.GIVP.IsSolution`, and `Cslib.Crypto.IncGDD.IsSolution` from
-`CslibFrontier/Crypto/Computational/Lattice/GIVP.lean` ([MicciancioRegev2007], Definitions 2.6, 2.7,
-and 5.6) to concrete resource-indexed `Game.SuccWithin` experiments with valid challenge domain
-checks (`IsValidLattice` and `IncGDD.IsValidInstance`), together with exact probability-`1`
-refutations over arbitrary `{Within}` admissibility predicates:
+This module defines concrete search-game interfaces and **original resource-parametric
+`Game.SuccWithin` transfers and conditional refutations** lifting
+`Cslib.Crypto.GDD.IsSolution`, `Cslib.Crypto.GIVP.IsSolution`, and
+`Cslib.Crypto.IncGDD.IsSolution` from `CslibFrontier/Crypto/Computational/Lattice/GIVP.lean`
+([MicciancioRegev2007], Definitions 2.6, 2.7, and 5.6).
 
-* Valid positive-rank discrete lattice promise `IsValidLattice` (requiring discrete subspace
-  topology, finite free `ℤ`-module structure, and positive rank `0 < finrank ℤ L`, excluding
-  degenerate rank-`0` or dense submodules such as `⊤ ⊂ ℝ`), and named challenge records
-  `GDDInstance`, `IncGDDInstance`, and `RevealedGIVPInstance`.
-* Concrete experiments `gddGame`, `givpGame`, `incGDDGame`, and candidate-family-revealing
-  `revealedGIVPGame`, returning `false` on challenges outside the valid domain (`IsValidLattice`
-  for all games, plus `IncGDD.IsValidInstance` for `incGDDGame`).
-* Monotonicity, parameter-scaling, and `IncGDD`-to-`GDD` `Game.SuccWithin` transfers
-  (`gddGame_succWithin_mono`, `gddGame_succWithin_of_param_le`, `givpGame_succWithin_mono`,
-  `givpGame_succWithin_of_param_le`, `incGDDGame_succWithin_mono_g`, `gddGame_succWithin_of_incGDD`,
-  via `incGDDSolverOfGDD` and `Game.SuccWithin.of_reduction`).
-* Standard `ℤ^{n+1}` lattice `stdSupLattice` (`isValidLattice_stdSupLattice`), rounding solvers
-  (`stdGDDSolver`, `stdIncGDDSolver`), standard-basis solver `stdGIVPSolver`, zero-target solver
-  `zeroIncGDDSolver`, and candidate-family-echoing solver `revealCandidateSolver` refuting naive
-  `Game.SuccWithin` bounds below `1` over arbitrary `{Within}`.
+## Framing and scope
+
+* **Resource-parametric transfers, not machine-encoded reductions:**
+  `gddGame_succWithin_of_incGDD` proves that marginal `gddGame` success is bounded by
+  `incGDDGame` success via `incGDDSolverOfGDD` and `Game.SuccWithin.of_reduction` with
+  multiplicative factor `1` and additive error `0`, taking arbitrary caller-supplied `mapRes` and
+  `hwithin`. Neither the statement nor the proof fixes a lattice/machine representation or bounds
+  runtime or query overhead (cf. `#4088`, `#5285`).
+* **Conditional exact-`1` refutations:** `not_gddGame_succWithin_stdSupLattice`,
+  `not_givpGame_succWithin_stdSupLattice`, and `not_incGDDGame_succWithin_stdSupLattice` are
+  conditioned on a resource hypothesis `hA : Within κ r solver` admitting the displayed
+  deterministic solver at `(κ, r)`.
+
+## Lattice domain and parameter conventions relative to `[MicciancioRegev2007]`
+
+* **Full-rank discrete lattice promise (`IsValidLattice`):** Following [MicciancioRegev2007]
+  §2 footnote 7, every game requires `IsValidLattice`, enforcing `DiscreteTopology L`, full real
+  span `Submodule.span ℝ (L : Set E) = ⊤` (matching Mathlib's `IsZLattice ℝ L`),
+  `Module.Finite ℤ L`, `Module.Free ℤ L`, and `0 < finrank ℤ L`. This excludes dense submodules
+  (`⊤ ⊂ ℝ`), rank-`0` submodules, and partial-rank submodules (such as `ℤ × {0} ⊂ ℝ²`) whose real
+  span omits valid targets `t : E`.
+* **Ambient space, norm, absent basis encoding, and real parameters:** Unlike
+  [MicciancioRegev2007] Definitions 2.6, 2.7, and 5.6 (lattices in `ℝⁿ` with Euclidean `ℓ₂` norm
+  represented by concrete basis matrices), games parameterize over any real normed vector space
+  `[NormedAddCommGroup E] [NormedSpace ℝ E]` (witnessed on `Fin (n + 1) → ℝ` with the `Pi`
+  supremum norm), receive `L : Submodule ℤ E` directly without fixing a basis encoding, accept
+  real `γ : ℝ`, enforce `r > γ · φ(L)` via `IncGDD.IsValidInstance`, and in `incGDDGame`
+  explicitly enforce `0 < g` (rejecting `g ≤ 0`, avoiding Lean's `‖S‖ / 0 = 0` junk value in
+  `IncGDD.IsSolution 0` where the condition would otherwise collapse to `x ∈ L ∧ ‖x - t‖ ≤ r`).
 
 ## Main definitions
 
-* `Cslib.Crypto.IsValidLattice`, `Cslib.Crypto.GDDInstance`, `Cslib.Crypto.IncGDDInstance`,
-  `Cslib.Crypto.RevealedGIVPInstance`: valid discrete lattice predicate and challenge records.
-* `Cslib.Crypto.GDDSolver`, `Cslib.Crypto.GIVPSolver`, `Cslib.Crypto.IncGDDSolver`,
-  `Cslib.Crypto.RevealedGIVPSolver`: solver interfaces.
+* `Cslib.Crypto.IsValidLattice`, `Cslib.Crypto.GDDInstance`, `Cslib.Crypto.IncGDDInstance`:
+  full-rank discrete lattice promise and challenge records (`IncGDDInstance.toGDDInstance`).
+* `Cslib.Crypto.GDDSolver`, `Cslib.Crypto.GIVPSolver`, `Cslib.Crypto.IncGDDSolver`: solver
+  interfaces.
 * `Cslib.Crypto.gddGame`, `Cslib.Crypto.givpGame`, `Cslib.Crypto.incGDDGame`,
-  `Cslib.Crypto.revealedGIVPGame`, `Cslib.Crypto.incGDDSolverOfGDD`: concrete lattice search games
-  and solver reduction.
+  `Cslib.Crypto.incGDDSolverOfGDD`: concrete lattice search games and solver lift.
 * `Cslib.Crypto.stdSupLattice`, `Cslib.Crypto.roundVecSup`, `Cslib.Crypto.stdGDDSolver`,
-  `Cslib.Crypto.stdGIVPSolver`, `Cslib.Crypto.revealCandidateSolver`,
-  `Cslib.Crypto.stdIncGDDSolver`, `Cslib.Crypto.zeroIncGDDSolver`: standard-lattice witness and
-  concrete attack solvers.
+  `Cslib.Crypto.stdGIVPSolver`, `Cslib.Crypto.zeroIncGDDSolver`: standard-lattice witness and
+  concrete attack solvers (with `incGDDSolverOfGDD (stdGDDSolver n)` serving as the lifted
+  incremental rounding solver).
 
 ## Main results
 
 * `Cslib.Crypto.gddGame_succWithin_mono`, `Cslib.Crypto.gddGame_succWithin_of_param_le`,
   `Cslib.Crypto.givpGame_succWithin_mono`, `Cslib.Crypto.givpGame_succWithin_of_param_le`,
   `Cslib.Crypto.incGDDGame_succWithin_mono_g`, `Cslib.Crypto.gddGame_succWithin_of_incGDD`:
-  concrete `Game.SuccWithin` monotonicity, parameter-scaling, and `IncGDD`-to-`GDD` transfers.
+  resource-parametric `Game.SuccWithin` monotonicity, parameter-scaling, and `IncGDD`-to-`GDD`
+  transfers.
 * `Cslib.Crypto.isValidLattice_stdSupLattice`,
   `Cslib.Crypto.not_gddGame_succWithin_stdSupLattice`,
   `Cslib.Crypto.not_givpGame_succWithin_stdSupLattice`,
-  `Cslib.Crypto.not_revealedGIVPGame_succWithin`,
   `Cslib.Crypto.not_incGDDGame_succWithin_stdSupLattice`,
-  `Cslib.Crypto.succProbability_incGDDGame_zero`: exact probability-`1` attacks and refutations.
+  `Cslib.Crypto.succProbability_incGDDGame_zero`: exact probability-`1` solvers and conditional
+  refutations.
 
 ## References
 
 * [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
-  Measures*][MicciancioRegev2007], Definitions 2.6, 2.7, and 5.6.
+  Measures*][MicciancioRegev2007], §2 footnote 7 and Definitions 2.6, 2.7, and 5.6.
 -/
 
 public section
@@ -84,13 +96,17 @@ open scoped ENNReal NNReal
 
 section Games
 
-/-- Validity promise for a discrete positive-rank lattice `L : Submodule ℤ E`: `L` carries the
-discrete subspace topology, is finitely generated and free over `ℤ`, and has `0 < finrank ℤ L`
-(excluding dense submodules such as `⊤ ⊂ ℝ` and degenerate rank-`0` submodules). -/
-structure IsValidLattice {E : Type*} [NormedAddCommGroup E] (L : Submodule ℤ E) :
-    Prop where
+/-- Full-rank discrete positive-rank lattice promise for `L : Submodule ℤ E` inside a real normed
+space `E`: `L` carries the discrete subspace topology, spans all of `E` over `ℝ` (corresponding to
+Mathlib's `IsZLattice ℝ L` and [MicciancioRegev2007] §2 footnote 7's full-rank restriction), is
+finitely generated and free over `ℤ`, and has `0 < finrank ℤ L`. This excludes dense submodules
+(`⊤ ⊂ ℝ`), rank-`0` submodules, and proper-subspace lattices (such as `ℤ × {0} ⊂ ℝ²`). -/
+structure IsValidLattice {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) : Prop where
   /-- Subspace topology on `L` is discrete. -/
   discrete : DiscreteTopology L
+  /-- `L` spans the ambient space `E` over `ℝ`. -/
+  span_top : Submodule.span ℝ (L : Set E) = ⊤
   /-- `L` is finitely generated over `ℤ`. -/
   finite : Module.Finite ℤ L
   /-- `L` is free over `ℤ`. -/
@@ -116,19 +132,11 @@ structure IncGDDInstance (E : Type*) [AddCommGroup E] where
   /-- Radius bound `r`. -/
   r : ℝ
 
-/-- Forget the basis `S` and radius `r` to obtain the underlying `GDD` challenge `(L, t)`. -/
+/-- Forget the candidate family `S` and radius `r` to obtain the underlying `GDD` challenge
+`(L, t)`. -/
 @[expose] def IncGDDInstance.toGDDInstance {E : Type*} [AddCommGroup E]
     (inst : IncGDDInstance E) : GDDInstance E :=
   ⟨inst.L, inst.t⟩
-
-/-- Named challenge instance `(L, S)` for candidate-family-revealing `GIVP^φ_γ`, pairing a
-lattice `L` with a revealed candidate family `S : Fin (finrank ℤ L) → E` (an independent lattice
-family in `L`, not necessarily a `ℤ`-basis of `L`). -/
-structure RevealedGIVPInstance (E : Type*) [AddCommGroup E] where
-  /-- Challenge lattice. -/
-  L : Submodule ℤ E
-  /-- Revealed candidate family of `finrank ℤ L` vectors in `E`. -/
-  S : Fin (finrank ℤ L) → E
 
 /-- Randomized concrete `GDD^φ_γ` solver receiving security parameter `κ` and challenge
 `inst : GDDInstance E`. -/
@@ -145,14 +153,10 @@ abbrev GIVPSolver (E : Type*) [AddCommGroup E] : Type _ :=
 abbrev IncGDDSolver (E : Type*) [AddCommGroup E] : Type _ :=
   ℕ → IncGDDInstance E → PMF E
 
-/-- Candidate-family-revealing `GIVP^φ_γ` solver receiving security parameter `κ` and challenge
-`inst : RevealedGIVPInstance E`. -/
-abbrev RevealedGIVPSolver (E : Type*) [AddCommGroup E] : Type _ :=
-  ℕ → (inst : RevealedGIVPInstance E) → PMF (Fin (finrank ℤ inst.L) → E)
-
-/-- Concrete `GDD^φ_γ` success game against challenge sampler `sampleGDD`: requires the sampled
-challenge lattice `inst.L` to satisfy `IsValidLattice` in addition to `GDD.IsSolution`. -/
-@[expose] noncomputable def gddGame {E : Type*} [NormedAddCommGroup E]
+/-- Concrete `GDD^φ_γ` success game against challenge sampler `sampleGDD` in ambient real normed
+space `E` (without basis encoding): requires `IsValidLattice inst.L` (full-rank discrete lattice)
+in addition to `GDD.IsSolution`. -/
+@[expose] noncomputable def gddGame {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (φ : Submodule ℤ E → ℝ) (γ : ℝ)
     (sampleGDD : ℕ → PMF (GDDInstance E))
     (solver : GDDSolver E) (κ : ℕ) : Game :=
@@ -160,8 +164,9 @@ challenge lattice `inst.L` to satisfy `IsValidLattice` in addition to `GDD.IsSol
     @decide (IsValidLattice inst.L ∧ GDD.IsSolution φ γ inst.L inst.t x)
       (Classical.propDecidable _)
 
-/-- Concrete `GIVP^φ_γ` success game against lattice sampler `sampleL`: requires the sampled
-lattice `L` to satisfy `IsValidLattice` in addition to `GIVP.IsSolution`. -/
+/-- Concrete `GIVP^φ_γ` success game against lattice sampler `sampleL` in ambient real normed space
+`E` (without basis encoding): requires `IsValidLattice L` (full-rank discrete lattice) in addition
+to `GIVP.IsSolution`. -/
 @[expose] noncomputable def givpGame {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (φ : Submodule ℤ E → ℝ) (γ : ℝ)
     (sampleL : ℕ → PMF (Submodule ℤ E))
@@ -169,23 +174,24 @@ lattice `L` to satisfy `IsValidLattice` in addition to `GIVP.IsSolution`. -/
   (sampleL κ).bind fun L => (solver κ L).map fun v =>
     @decide (IsValidLattice L ∧ GIVP.IsSolution φ γ L v) (Classical.propDecidable _)
 
-/-- Concrete `IncGDD^φ_{γ, g}` success game against instance sampler `sampleIncGDD`: requires both
-the valid-lattice promise (`IsValidLattice inst.L`) and the valid-instance promise
-(`IncGDD.IsValidInstance φ γ inst.L inst.S inst.r`) in addition to `IncGDD.IsSolution`. -/
+/-- Concrete `IncGDD^φ_{γ, g}` success game against instance sampler `sampleIncGDD` in ambient
+real normed space `E`: requires `IsValidLattice inst.L`, `0 < g` (so `‖S‖ / 0 = 0` cannot turn
+`g = 0` into `x ∈ L ∧ ‖x - t‖ ≤ r`), and `IncGDD.IsValidInstance φ γ inst.L inst.S inst.r`
+in addition to `IncGDD.IsSolution`. -/
 @[expose] noncomputable def incGDDGame {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (φ : Submodule ℤ E → ℝ) (γ g : ℝ) (sampleIncGDD : ℕ → PMF (IncGDDInstance E))
     (solver : IncGDDSolver E) (κ : ℕ) : Game :=
   (sampleIncGDD κ).bind fun inst => (solver κ inst).map fun x =>
-    @decide (IsValidLattice inst.L ∧ IncGDD.IsValidInstance φ γ inst.L inst.S inst.r ∧
+    @decide (IsValidLattice inst.L ∧ 0 < g ∧ IncGDD.IsValidInstance φ γ inst.L inst.S inst.r ∧
       IncGDD.IsSolution g inst.L inst.S inst.t inst.r x) (Classical.propDecidable _)
 
 end Games
 
 section Transfers
 
-/-- Monotonicity of concrete `Game.SuccWithin` for `GDD^φ_γ`: hardening at larger `γ'` implies
-hardening at smaller `γ` whenever `0 ≤ φ inst.L` on supported instances. -/
-theorem gddGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E]
+/-- Resource-parametric monotonicity of `Game.SuccWithin` for `GDD^φ_γ`: hardening at larger `γ'`
+implies hardening at smaller `γ` whenever `0 ≤ φ inst.L` on supported instances. -/
+theorem gddGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ γ' : ℝ} {sampleGDD : ℕ → PMF (GDDInstance E)}
     {Within : ℕ → Resource → GDDSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : γ ≤ γ')
@@ -199,10 +205,11 @@ theorem gddGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E]
   intro inst hinst _ _ ⟨hv, hx⟩
   exact ⟨hv, hx.mono (hφ κ inst hinst) hγ⟩
 
-/-- Parameter-scaling `Game.SuccWithin` transfer for `GDD`: if `φ inst.L ≤ c * ψ inst.L` on
-supported instances and `0 ≤ γ`, hardness of `GDD^ψ_{γ * c}` implies hardness of `GDD^φ_γ`. -/
+/-- Resource-parametric parameter-scaling `Game.SuccWithin` transfer for `GDD`: if
+`φ inst.L ≤ c * ψ inst.L` on supported instances and `0 ≤ γ`, hardness of `GDD^ψ_{γ * c}` implies
+hardness of `GDD^φ_γ`. -/
 theorem gddGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup E]
-    {φ ψ : Submodule ℤ E → ℝ} {γ c : ℝ} {sampleGDD : ℕ → PMF (GDDInstance E)}
+    [NormedSpace ℝ E] {φ ψ : Submodule ℤ E → ℝ} {γ c : ℝ} {sampleGDD : ℕ → PMF (GDDInstance E)}
     {Within : ℕ → Resource → GDDSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : 0 ≤ γ)
     (hφψ : ∀ κ inst, inst ∈ (sampleGDD κ).support → φ inst.L ≤ c * ψ inst.L)
@@ -217,7 +224,7 @@ theorem gddGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup 
   rw [mul_assoc]
   exact mul_le_mul_of_nonneg_left (hφψ κ inst hinst) hγ
 
-/-- Monotonicity of concrete `Game.SuccWithin` for `GIVP^φ_γ` in `γ`. -/
+/-- Resource-parametric monotonicity of `Game.SuccWithin` for `GIVP^φ_γ` in `γ`. -/
 theorem givpGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ γ' : ℝ} {sampleL : ℕ → PMF (Submodule ℤ E)}
     {Within : ℕ → Resource → GIVPSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
@@ -232,7 +239,8 @@ theorem givpGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [No
   intro L hL _ _ ⟨hlat, hv⟩
   exact ⟨hlat, hv.mono (hφ κ L hL) hγ⟩
 
-/-- Parameter-scaling `Game.SuccWithin` transfer for `GIVP` via `GIVP.IsSolution.of_param_le`. -/
+/-- Resource-parametric parameter-scaling `Game.SuccWithin` transfer for `GIVP` via
+`GIVP.IsSolution.of_param_le`. -/
 theorem givpGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] {φ ψ : Submodule ℤ E → ℝ} {γ c : ℝ} {sampleL : ℕ → PMF (Submodule ℤ E)}
     {Within : ℕ → Resource → GIVPSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
@@ -257,8 +265,8 @@ theorem incGDD_isSolution_mono_g {E : Type*} [NormedAddCommGroup E]
   refine ⟨hx.mem, hx.dist_le.trans ?_⟩
   exact add_le_add (div_le_div_of_nonneg_left (norm_nonneg S) hg' hg) le_rfl
 
-/-- Concrete `Game.SuccWithin` monotonicity for `IncGDD` in `g`: hardness of `IncGDD` with smaller
-denominator `g'` implies hardness with larger denominator `g`. -/
+/-- Resource-parametric `Game.SuccWithin` monotonicity for `IncGDD` in `g`: hardness of `IncGDD`
+with smaller denominator `0 < g'` implies hardness with larger denominator `g' ≤ g`. -/
 theorem incGDDGame_succWithin_mono_g {E Resource : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ g g' : ℝ} {sampleIncGDD : ℕ → PMF (IncGDDInstance E)}
     {Within : ℕ → Resource → IncGDDSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
@@ -269,8 +277,8 @@ theorem incGDDGame_succWithin_mono_g {E Resource : Type*} [NormedAddCommGroup E]
   refine le_trans ?_ (h κ r solver hW)
   dsimp only [incGDDGame]
   refine succProbability_bind_le_of_imp (sampleIncGDD κ) (solver κ) _ _ ?_
-  intro inst _ _ _ ⟨hlat, hval, hx⟩
-  exact ⟨hlat, hval, incGDD_isSolution_mono_g hx hg' hg⟩
+  intro inst _ _ _ ⟨hlat, _, hval, hx⟩
+  exact ⟨hlat, hg', hval, incGDD_isSolution_mono_g hx hg' hg⟩
 
 /-- Every `GDD^φ_γ` solution also solves `IncGDD` on valid instances with `r > γ * φ L` and
 `0 < g`. -/
@@ -290,11 +298,12 @@ of an `IncGDDInstance`. -/
     IncGDDSolver E :=
   fun κ inst => solver κ inst.toGDDInstance
 
-/-- Concrete reduction from `IncGDD^φ_{γ, g}` to `GDD^φ_γ` on the `(L, t)` marginal
-`sampleIncGDD κ |>.map IncGDDInstance.toGDDInstance`: lifting a `GDDSolver` via
-`incGDDSolverOfGDD` (ignoring `S` and `r`) transfers `(WithinInc, ε)`-hardness of valid `IncGDD`
-instances (via `Game.SuccWithin.of_reduction`) to `(WithinGDD, fun κ res => ε κ (mapRes κ res))`
-on `gddGame`. -/
+/-- Resource-parametric conditional transfer step from `IncGDD^φ_{γ, g}` to `GDD^φ_γ` on the
+`(L, t)` marginal `sampleIncGDD κ |>.map IncGDDInstance.toGDDInstance`: lifting a `GDDSolver` via
+`incGDDSolverOfGDD` bounds target `gddGame` success by `1 * ε κ (mapRes κ res) + 0` via
+`Game.SuccWithin.of_reduction`. Because `mapRes` and the solver admissibility bridge `hwithin` are
+supplied abstractly as hypotheses, neither the statement nor the proof fixes a machine encoding or
+accounts for runtime or query overhead (`#5285`). -/
 theorem gddGame_succWithin_of_incGDD {E SourceResource TargetResource : Type*}
     [NormedAddCommGroup E] [NormedSpace ℝ E] {φ : Submodule ℤ E → ℝ} {γ g : ℝ}
     {sampleIncGDD : ℕ → PMF (IncGDDInstance E)}
@@ -318,7 +327,7 @@ theorem gddGame_succWithin_of_incGDD {E SourceResource TargetResource : Type*}
         simpa [PMF.map, Function.comp_apply, PMF.bind_bind, PMF.pure_bind] using
           succProbability_bind_le_of_imp (sampleIncGDD κ)
             (fun inst => solver κ inst.toGDDInstance) _ _ fun inst hinst x _ ⟨hlat, hx⟩ =>
-            ⟨hlat, hval κ inst hinst, incGDD_isSolution_of_gdd (hval κ inst hinst) hg hx⟩
+            ⟨hlat, hg, hval κ inst hinst, incGDD_isSolution_of_gdd (hval κ inst hinst) hg hx⟩
 
 end Transfers
 
@@ -363,18 +372,15 @@ theorem one_le_norm_stdSupLattice {n : ℕ} {v : Fin (n + 1) → ℝ}
     _ = ‖v i‖ := by rw [hk, Real.norm_eq_abs]
     _ ≤ ‖v‖ := norm_le_pi_norm v i
 
-/-- `stdSupLattice n` satisfies `IsValidLattice`. -/
+/-- `stdSupLattice n` satisfies `IsValidLattice`, reusing Mathlib's
+`ZSpan.discreteTopology_pi_basisFun` and `ZSpan.span_top`. -/
 theorem isValidLattice_stdSupLattice (n : ℕ) : IsValidLattice (stdSupLattice n) := by
   let b : Basis (Fin (n + 1)) ℤ (stdSupLattice n) :=
     Basis.span ((Pi.basisFun ℝ (Fin (n + 1))).linearIndependent.restrict_scalars' ℤ)
-  refine ⟨?_, Module.Finite.of_basis b, Module.Free.of_basis b, ?_⟩
-  · refine discreteTopology_iff_isOpen_singleton.mpr fun ⟨x, hx⟩ =>
-      Metric.isOpen_singleton_iff.mpr ⟨1, zero_lt_one, fun ⟨y, hy⟩ hxy => Subtype.ext ?_⟩
-    by_contra hne
-    have hge := one_le_norm_stdSupLattice ((stdSupLattice n).sub_mem hy hx) (sub_ne_zero.2 hne)
-    exact not_lt_of_ge hge (by simpa [Subtype.dist_eq, dist_eq_norm] using hxy)
-  · rw [finrank_stdSupLattice]
-    exact Nat.succ_pos n
+  refine ⟨ZSpan.discreteTopology_pi_basisFun, ZSpan.span_top (Pi.basisFun ℝ (Fin (n + 1))),
+    Module.Finite.of_basis b, Module.Free.of_basis b, ?_⟩
+  rw [finrank_stdSupLattice]
+  exact Nat.succ_pos n
 
 /-- Coordinatewise nearest-integer rounding in `Fin (n + 1) → ℝ`. -/
 @[expose] noncomputable def roundVecSup (n : ℕ) (t : Fin (n + 1) → ℝ) : Fin (n + 1) → ℝ :=
@@ -416,7 +422,8 @@ theorem succProbability_gddGame_stdSupLattice {n : ℕ}
   exact ⟨isValidLattice_stdSupLattice n,
     roundVecSup_mem_stdSupLattice n inst.t, (norm_roundVecSup_sub_le n inst.t).trans hbound⟩
 
-/-- Exact `GDD` refutation over arbitrary `{Within}` on `stdSupLattice n`. -/
+/-- Conditional `GDD` refutation on `stdSupLattice n`: whenever `Within κ r` admits
+`stdGDDSolver n`, no `Game.SuccWithin` bound with `ε κ r < 1` can hold. -/
 theorem not_gddGame_succWithin_stdSupLattice {Resource : Type*} {n : ℕ}
     {φ : Submodule ℤ (Fin (n + 1) → ℝ) → ℝ} {γ : ℝ}
     {sampleGDD : ℕ → PMF (GDDInstance (Fin (n + 1) → ℝ))}
@@ -459,7 +466,8 @@ theorem succProbability_givpGame_stdSupLattice {n : ℕ}
     fun i => Submodule.subset_span ⟨_, rfl⟩, fun i => ?_⟩
   simpa [Pi.norm_single] using hbound
 
-/-- Exact `GIVP` refutation over arbitrary `{Within}` on `stdSupLattice n`. -/
+/-- Conditional `GIVP` refutation on `stdSupLattice n`: whenever `Within κ r` admits
+`stdGIVPSolver n`, no `Game.SuccWithin` bound with `ε κ r < 1` can hold. -/
 theorem not_givpGame_succWithin_stdSupLattice {Resource : Type*} {n : ℕ}
     {φ : Submodule ℤ (Fin (n + 1) → ℝ) → ℝ} {γ : ℝ}
     (Within : ℕ → Resource → GIVPSolver (Fin (n + 1) → ℝ) → Prop)
@@ -469,54 +477,9 @@ theorem not_givpGame_succWithin_stdSupLattice {Resource : Type*} {n : ℕ}
     ¬ Game.SuccWithin (givpGame φ γ (fun _ => PMF.pure (stdSupLattice n))) Within ε :=
   not_succWithin_of_eq_one (succProbability_givpGame_stdSupLattice κ hbound) hA hε
 
-/-- Candidate-family-revealing `GIVP^φ_γ` success game against `(L, S)` challenge sampler
-`sampleInst`: enforces `IsValidLattice inst.L` alongside `GIVP.IsSolution φ γ inst.L v`. -/
-@[expose] noncomputable def revealedGIVPGame {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (φ : Submodule ℤ E → ℝ) (γ : ℝ)
-    (sampleInst : ℕ → PMF (RevealedGIVPInstance E))
-    (solver : RevealedGIVPSolver E) (κ : ℕ) : Game :=
-  (sampleInst κ).bind fun inst => (solver κ inst).map fun v =>
-    @decide (IsValidLattice inst.L ∧ GIVP.IsSolution φ γ inst.L v) (Classical.propDecidable _)
-
-/-- Candidate-family-echoing solver returning `inst.S` verbatim. -/
-@[expose] noncomputable def revealCandidateSolver (E : Type*) [AddCommGroup E] :
-    RevealedGIVPSolver E :=
-  fun _ inst => PMF.pure inst.S
-
-/-- Whenever `inst.L` is a valid lattice and the revealed candidate family `inst.S` satisfies
-`GIVP.IsSolution φ γ inst.L inst.S`, `revealCandidateSolver` succeeds with probability `1`. -/
-theorem succProbability_revealedGIVPGame_eq_one {E : Type*} [NormedAddCommGroup E]
-    [NormedSpace ℝ E] {φ : Submodule ℤ E → ℝ} {γ : ℝ}
-    (sampleInst : ℕ → PMF (RevealedGIVPInstance E)) (κ : ℕ)
-    (hsol : ∀ inst ∈ (sampleInst κ).support,
-      IsValidLattice inst.L ∧ GIVP.IsSolution φ γ inst.L inst.S) :
-    Game.succProbability (revealedGIVPGame φ γ sampleInst (revealCandidateSolver E) κ) = 1 := by
-  dsimp only [revealedGIVPGame]
-  refine succProbability_bind_eq_one_of_forall (sampleInst κ) (revealCandidateSolver E κ) _ ?_
-  intro inst hi v hv
-  have hveq : v = inst.S := by simpa [revealCandidateSolver] using hv
-  rw [hveq]
-  exact hsol inst hi
-
-/-- Candidate-family-revealing `GIVP` refutation over arbitrary `{Within}` for any ambient space
-`E`. -/
-theorem not_revealedGIVPGame_succWithin {E Resource : Type*} [NormedAddCommGroup E]
-    [NormedSpace ℝ E] {φ : Submodule ℤ E → ℝ} {γ : ℝ}
-    {sampleInst : ℕ → PMF (RevealedGIVPInstance E)}
-    (Within : ℕ → Resource → RevealedGIVPSolver E → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {κ : ℕ} {r : Resource}
-    (hsol : ∀ inst ∈ (sampleInst κ).support,
-      IsValidLattice inst.L ∧ GIVP.IsSolution φ γ inst.L inst.S)
-    (hA : Within κ r (revealCandidateSolver E)) (hε : ε κ r < 1) :
-    ¬ Game.SuccWithin (revealedGIVPGame φ γ sampleInst) Within ε :=
-  not_succWithin_of_eq_one (succProbability_revealedGIVPGame_eq_one sampleInst κ hsol) hA hε
-
-/-- Coordinatewise-rounding `IncGDD` solver on `Fin (n + 1) → ℝ`. -/
-@[expose] noncomputable def stdIncGDDSolver (n : ℕ) : IncGDDSolver (Fin (n + 1) → ℝ) :=
-  fun _ inst => PMF.pure (roundVecSup n inst.t)
-
-/-- `stdIncGDDSolver n` solves `IncGDD^φ_{γ, g}` with probability `1` on any valid-instance
-sampler supported on `stdSupLattice n` with `0 < g` and `1 / 2 ≤ inst.r`. -/
+/-- Lifting `stdGDDSolver n` via `incGDDSolverOfGDD` solves `IncGDD^φ_{γ, g}` with probability
+`1` on any valid-instance sampler supported on `stdSupLattice n` with `0 < g` and
+`1 / 2 ≤ inst.r`. -/
 theorem succProbability_incGDDGame_stdSupLattice {n : ℕ}
     {φ : Submodule ℤ (Fin (n + 1) → ℝ) → ℝ} {γ g : ℝ}
     (sampleIncGDD : ℕ → PMF (IncGDDInstance (Fin (n + 1) → ℝ))) (κ : ℕ)
@@ -524,19 +487,24 @@ theorem succProbability_incGDDGame_stdSupLattice {n : ℕ}
     (hinst : ∀ inst ∈ (sampleIncGDD κ).support,
       inst.L = stdSupLattice n ∧ IncGDD.IsValidInstance φ γ inst.L inst.S inst.r ∧
         (1 / 2 : ℝ) ≤ inst.r) :
-    Game.succProbability (incGDDGame φ γ g sampleIncGDD (stdIncGDDSolver n) κ) = 1 := by
+    Game.succProbability
+      (incGDDGame φ γ g sampleIncGDD (incGDDSolverOfGDD (stdGDDSolver n)) κ) = 1 := by
   dsimp only [incGDDGame]
-  refine succProbability_bind_eq_one_of_forall (sampleIncGDD κ) (stdIncGDDSolver n κ) _ ?_
+  refine succProbability_bind_eq_one_of_forall (sampleIncGDD κ)
+    (incGDDSolverOfGDD (stdGDDSolver n) κ) _ ?_
   intro inst hi x hx
-  have hxeq : x = roundVecSup n inst.t := by simpa [stdIncGDDSolver] using hx
+  have hxeq : x = roundVecSup n inst.t := by
+    simpa [incGDDSolverOfGDD, stdGDDSolver, IncGDDInstance.toGDDInstance] using hx
   subst hxeq
   obtain ⟨hL, hval, hr⟩ := hinst inst hi
-  refine ⟨hL ▸ isValidLattice_stdSupLattice n, hval,
+  refine ⟨hL ▸ isValidLattice_stdSupLattice n, hg, hval,
     hL ▸ roundVecSup_mem_stdSupLattice n inst.t, ?_⟩
   have hdiv : 0 ≤ ‖inst.S‖ / g := div_nonneg (norm_nonneg _) hg.le
   linarith [norm_roundVecSup_sub_le n inst.t]
 
-/-- Exact `IncGDD` refutation over arbitrary `{Within}` on `stdSupLattice n`. -/
+/-- Conditional `IncGDD` refutation on `stdSupLattice n`: whenever `Within κ r` admits the lifted
+rounding solver `incGDDSolverOfGDD (stdGDDSolver n)`, no `Game.SuccWithin` bound with `ε κ r < 1`
+can hold. -/
 theorem not_incGDDGame_succWithin_stdSupLattice {Resource : Type*} {n : ℕ}
     {φ : Submodule ℤ (Fin (n + 1) → ℝ) → ℝ} {γ g : ℝ}
     {sampleIncGDD : ℕ → PMF (IncGDDInstance (Fin (n + 1) → ℝ))}
@@ -546,7 +514,7 @@ theorem not_incGDDGame_succWithin_stdSupLattice {Resource : Type*} {n : ℕ}
     (hinst : ∀ inst ∈ (sampleIncGDD κ).support,
       inst.L = stdSupLattice n ∧ IncGDD.IsValidInstance φ γ inst.L inst.S inst.r ∧
         (1 / 2 : ℝ) ≤ inst.r)
-    (hA : Within κ r (stdIncGDDSolver n)) (hε : ε κ r < 1) :
+    (hA : Within κ r (incGDDSolverOfGDD (stdGDDSolver n))) (hε : ε κ r < 1) :
     ¬ Game.SuccWithin (incGDDGame φ γ g sampleIncGDD) Within ε :=
   not_succWithin_of_eq_one (succProbability_incGDDGame_stdSupLattice sampleIncGDD κ hg hinst) hA hε
 
@@ -570,7 +538,7 @@ theorem succProbability_incGDDGame_zero {E : Type*} [NormedAddCommGroup E] [Norm
   have hxeq : x = 0 := by simpa [zeroIncGDDSolver] using hx
   subst hxeq
   obtain ⟨hlat, hval, ht⟩ := hinst inst hi
-  refine ⟨hlat, hval, inst.L.zero_mem, ?_⟩
+  refine ⟨hlat, hg, hval, inst.L.zero_mem, ?_⟩
   have hdiv : 0 ≤ ‖inst.S‖ / g := div_nonneg (norm_nonneg _) hg.le
   have h0 : ‖(0 : E) - inst.t‖ = ‖inst.t‖ := by simp
   linarith
