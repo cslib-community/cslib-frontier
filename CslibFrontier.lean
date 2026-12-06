@@ -4630,6 +4630,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialCopy
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ClosedWronskian
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Majority
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Kernel
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Source
@@ -10788,6 +10789,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 public import CslibFrontier.DataStructure.FenwickTree.Basic
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.ParallelNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyCorrect
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
 public import CslibFrontier.Crypto.Computational.HardCore.NoUniversal
