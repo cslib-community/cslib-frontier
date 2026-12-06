@@ -81,17 +81,18 @@ This module defines `oprfRO`, `oprfHybrid`, and `oprfReal`, proves honest-run co
 certifies constant-polynomial call budgets (`oprfRO_polyBounded`, `oprfHybrid_polyBounded`,
 `oprfReal_polyBounded`).
 
-Exact black-box execution equality at the fixed both-corrupted set `C = {0, 1}` in the typed pull
+Exact black-box execution equality whenever the server is corrupted (`0 ∈ C`) in the typed pull
 and programmable-RO model is proved in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean`
-(`eval_exec_oprf_corruptBoth`), using the candidate simulator in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`, `oprfSim_polyBounded`)
-and the function-table presentation in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Model.lean`. The remaining corruption cases
-(`C = {0}` exact simulation, and Gap-CDH / one-more gap Diffie–Hellman reductions for `C = ∅` and
-`C = {1}`) and strict machine polynomial-time execution remain tracked in #8377
-(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), #5293,
-and #6043.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`
+(`eval_exec_oprf_of_serverCorrupt`, covering both `C = {0}` and `C = {0, 1}`), along
+with the universal until-bad advantage bound `advantage_oprf_le_bad`, using the candidate simulator
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Sim.lean` (`oprfSim`,
+`oprfSim_polyBounded`) and the function-table presentation in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/Model.lean`. The remaining honest-server
+Gap-CDH / one-more gap Diffie–Hellman reductions (`C = ∅`, `C = {1}`) and strict machine
+polynomial-time execution remain tracked in `#8377`
+(https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), `#5293`,
+and `#6043`.
 
 ## Main definitions
 
@@ -121,7 +122,9 @@ and #6043.
   `Cslib.Crypto.Protocols.UC.OPRF.oprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfReal_polyBounded`: constant-polynomial call budgets.
 
-The algebraic cancellation lemma `unblindWord_smul_blindWord` supports `oprfHonestRun_eval`.
+The algebraic cancellation and round-trip lemmas (`unblindWord_smul_blindWord`, `isElem_blindWord`,
+`isElem_unblindWord`, `blindWord_unblindWord`, `unblindWord_blindWord`, `unblindWord_unblindWord`)
+support `oprfHonestRun_eval` and downstream UC proofs.
 
 ## References
 
@@ -190,6 +193,47 @@ theorem unblindWord_smul_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.D
   rw [blindWord_ofUnit_encode, F.smul_encode, unblindWord_ofUnit_encode, F.smul_encode,
     Units.smul_def r h, smul_comm (k : ZMod (F.order d)) (r : ZMod (F.order d)) h,
     ← Units.smul_def r ((k : ZMod (F.order d)) • h), inv_smul_smul]
+
+/-- Blinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
+element. -/
+theorem isElem_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sc : UnitScalar) {w : List Bool} (hw : F.isElem (d, w) = true) :
+    F.isElem (d, blindWord F d sc w) = true := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
+  dsimp only [blindWord]
+  rw [F.smul_encode, F.isElem_encode]
+
+/-- Unblinding a valid encoded group element by any `UnitScalar` produces a valid encoded group
+element. -/
+theorem isElem_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sc : UnitScalar) {b : List Bool} (hb : F.isElem (d, b) = true) :
+    F.isElem (d, unblindWord F d sc b) = true := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hb
+  dsimp only [unblindWord]
+  rw [F.smul_encode, F.isElem_encode]
+
+/-- Blinding after unblinding by the same unit `r` recovers any valid encoded group element. -/
+theorem blindWord_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r : (ZMod (F.order d))ˣ) {u : List Bool} (hu : F.isElem (d, u) = true) :
+    blindWord F d (.ofUnit r) (unblindWord F d (.ofUnit r) u) = u := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hu
+  rw [unblindWord_ofUnit_encode, blindWord_ofUnit_encode, smul_inv_smul]
+
+/-- Unblinding after blinding by the same unit `r` recovers any valid encoded group element. -/
+theorem unblindWord_blindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r : (ZMod (F.order d))ˣ) {w : List Bool} (hw : F.isElem (d, w) = true) :
+    unblindWord F d (.ofUnit r) (blindWord F d (.ofUnit r) w) = w := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
+  rw [blindWord_ofUnit_encode, unblindWord_ofUnit_encode, inv_smul_smul]
+
+/-- Unblinding by a product unit `r * t` factors as unblinding by `r` then by `t`. -/
+theorem unblindWord_unblindWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r t : (ZMod (F.order d))ˣ) {b : List Bool} (hb : F.isElem (d, b) = true) :
+    unblindWord F d (.ofUnit (r * t)) b =
+      unblindWord F d (.ofUnit t) (unblindWord F d (.ofUnit r) b) := by
+  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hb
+  rw [unblindWord_ofUnit_encode, unblindWord_ofUnit_encode, unblindWord_ofUnit_encode,
+    mul_inv_rev, mul_smul]
 
 /-! ### Local random oracle `oprfRO` -/
 

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Linear.ToeplitzLowerBound
 import CslibFrontier.Computability.Circuit.FanIn
+meta import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 
 /-!
 # Boundary tests for the binary Toeplitz lower bound
@@ -32,6 +33,13 @@ example : let A := interleave orientedKernel 2 32
 
 example : binaryToeplitz 6 4 2 = 1 ∧ binaryToeplitz 6 4 1 = 0 ∧ binaryToeplitz 6 0 0 = 0 := by
   decide
+
+-- The root of X^4 + X^3 + X^2 + X + 1 has order five in the supplied table.
+set_option linter.hashCommand false in
+#guard
+  let table := Cslib.BinaryField.powerMulTable [true, true, true, true, true]
+  Cslib.BinaryField.exactOrder 4 table 5 [false, true] &&
+    !Cslib.BinaryField.exactOrder 4 table 15 [false, true]
 
 private def twoParities : Matrix (Fin 2) (Fin 2) (ZMod 2) := fun _ _ => 1
 

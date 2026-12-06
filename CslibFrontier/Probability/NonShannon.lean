@@ -1176,14 +1176,12 @@ theorem vamos4Vec_not_mem_almostEntropic : vamos4Vec ∉ AlmostEntropicCone 4 :=
 @[expose] def vamosVec {n : ℕ} (hn : 4 ≤ n) (S : Finset (Fin n)) : ℝ :=
   vamos4Vec (Finset.univ.filter fun i : Fin 4 => (⟨i.val, lt_of_lt_of_le i.isLt hn⟩ : Fin n) ∈ S)
 
-/-- **Zhang–Yeung separation for all `n ≥ 4`** ([ZhangYeung1998], Section II, Theorem 4,
-eq. (26), p. 1443): for every `n ≥ 4`, `AlmostEntropicCone n ≠ {h | IsPolymatroid h}`. -/
-theorem almostEntropicCone_ne_polymatroids {n : ℕ} (hn : 4 ≤ n) :
-    AlmostEntropicCone n ≠ {h | IsPolymatroid h} := by
+/-- `vamosVec hn` is a Shannon polymatroid for every `n ≥ 4`. -/
+theorem vamosVec_isPolymatroid {n : ℕ} (hn : 4 ≤ n) : IsPolymatroid (vamosVec hn) := by
   let emb : Fin 4 ↪ Fin n :=
     ⟨fun i => ⟨i.val, lt_of_lt_of_le i.isLt hn⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
   let restrict4 (S : Finset (Fin n)) : Finset (Fin 4) := Finset.univ.filter fun i => emb i ∈ S
-  have hpm : IsPolymatroid (vamosVec hn) :=
+  exact
     { empty_eq := by
         simpa [vamosVec] using vamos4Vec_isPolymatroid.empty_eq
       mono := fun hST => vamos4Vec_isPolymatroid.mono fun i hi => by
@@ -1200,6 +1198,15 @@ theorem almostEntropicCone_ne_polymatroids {n : ℕ} (hn : 4 ≤ n) :
           vamos4Vec (restrict4 S) + vamos4Vec (restrict4 T)
         rw [hu, hi]
         exact vamos4Vec_isPolymatroid.submod (restrict4 S) (restrict4 T) }
+
+/-- **Zhang–Yeung separation for all `n ≥ 4`** ([ZhangYeung1998], Section II, Theorem 4,
+eq. (26), p. 1443): for every `n ≥ 4`, `AlmostEntropicCone n ≠ {h | IsPolymatroid h}`. -/
+theorem almostEntropicCone_ne_polymatroids {n : ℕ} (hn : 4 ≤ n) :
+    AlmostEntropicCone n ≠ {h | IsPolymatroid h} := by
+  let emb : Fin 4 ↪ Fin n :=
+    ⟨fun i => ⟨i.val, lt_of_lt_of_le i.isLt hn⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
+  let restrict4 (S : Finset (Fin n)) : Finset (Fin 4) := Finset.univ.filter fun i => emb i ∈ S
+  have hpm : IsPolymatroid (vamosVec hn) := vamosVec_isPolymatroid hn
   have hmap : ∀ A : Finset (Fin 4), vamosVec hn (A.map emb) = vamos4Vec A := fun A => by
     have hfilt : restrict4 (A.map emb) = A := by
       ext i
